@@ -1,0 +1,16 @@
+schema: 1
+slug: wl-juicer
+class: device
+lifecycle: scaffolded
+visibility: private
+remote: https://github.com/jakewesterberg/wl-juicer.git
+
+summary: >-
+  Pump-based reward system, controlled by a BNC input. Same class as wl-shook
+  and wl-sync, so wl-shook's spec-to-schematic-to-board playbook applies. Driven
+  by wl-mllib's tasks, which reach it through the sync box's GPIO rather than
+  directly.
+
+# No runs_on, builds_on or third_party: no schematic, no firmware, no code yet.
+# The BNC control line is an electrical contract, not a software artifact, and
+# belongs in an interface note of the kind wl-shook keeps — not in publishes.
