@@ -23,9 +23,21 @@ mechanism — but **`C_c` = 220 pF does**. Substitute the real device's capacita
 ## Reading the result
 
 ```bash
-ngspice -b current_source_loop.cir
+ngspice -b current_source_loop.cir && python3 loop_margin.py
 ```
 
-Loop gain is `T = v(s)/v(sbrk)`. Phase margin is the phase of `T` at the frequency where `|T|`
-crosses 0 dB. Sweeping `CC` and reading the crossover is the whole procedure; `VCELL` should be
-checked at both 8.4 V and 6.4 V, though the compensated loop proved insensitive to it.
+```
+crossover       12.41 kHz
+phase margin     67.9 deg
+settling ~3/fc    242 us  (step period is 1000 us)
+```
+
+`loop_margin.py` exits non-zero below 60 degrees, so it works as a gate rather than as a number to
+eyeball. **Confirm it can fail** before trusting it — set `CC=0.001p` (removing the compensation)
+and re-run; it should report **-50.1 deg** and exit 1. A stability check that passes at every value
+is not checking anything.
+
+Loop gain is `T = v(s)/v(sbrk)`. `T` starts near 180 degrees because the op-amp inverts, and lags
+as frequency rises; the loop is unstable when the phase reaches zero with `|T|` still above unity.
+`VBAT` should be checked at both 8.4 V and 6.4 V, though the compensated loop proved insensitive
+to it (67.9 vs 67.7 degrees).

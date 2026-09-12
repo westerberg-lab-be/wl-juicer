@@ -35,9 +35,11 @@ Cb   inj sbrk 1k
 
 .control
 op
+print v(g) v(s) v(d)
 ac dec 201 1 1e8
 let tdb = db(mag(v(s)/v(sbrk)))
 let tph = 180/pi*cph(v(s)/v(sbrk))
-wrdata OUTFILE tdb tph
+* phase margin is tph where tdb crosses 0 dB -- see loop_margin.py
+wrdata loop_gain.txt tdb tph
 .endc
 .end
