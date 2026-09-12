@@ -557,16 +557,29 @@ Specify a low-dropout part and state its dropout against *pack-cutoff minus 134 
 The implementer needed a cutoff voltage to close the `+5V` dropout budget, found the spec never
 stated one, and flagged the assumption rather than burying it. It matters more than it looks:
 
-| BMS cutoff | Pack | Under a dose (−134 mV) | `+5V` LDO headroom |
-|---|---|---|---|
-| 2.50 V/cell | 5.00 V | 4.87 V | **−0.13 V — the rail collapses** |
-| 2.75 V/cell | 5.50 V | 5.37 V | +0.37 V |
-| 3.00 V/cell | 6.00 V | 5.87 V | +0.87 V |
+> **Corrected again 2026-09-12, same day, by Task 5's review — the first version of this table
+> was wrong and set the floor too low.** It computed headroom above the LDO's **output** and
+> omitted the LDO's own **dropout** entirely. An LDO needs `V_in ≥ V_out + V_dropout`; a table
+> that stops at `V_out` is measuring the wrong thing, and it made a 66 mV margin look like
+> 366 mV. The implementer's original 3.00 V/cell assumption — which this spec overrode — was
+> right.
+
+The governing inequality, stated in full rather than as a headroom figure:
+
+**`V_pack_cutoff − 134 mV (dose sag) ≥ 5.00 V + V_dropout`**
+
+| BMS cutoff | Pack | Under a dose | Margin @ 300 mV dropout | @ 200 mV |
+|---|---|---|---|---|
+| 2.50 V/cell | 5.00 V | 4.87 V | **−0.434 V — the rail collapses** | −0.334 V |
+| 2.75 V/cell | 5.50 V | 5.37 V | **+0.066 V — technically positive, not a margin** | +0.166 V |
+| **3.00 V/cell** | **6.00 V** | **5.87 V** | **+0.566 V** | +0.666 V |
 
 **2.5 V/cell is a common Li-ion BMS cutoff and it breaks this design** — the `+5V` rail would
 fall out of regulation *while a reward is being delivered*, before the BMS ever protects the
-cells. So: **specify a pack whose BMS cuts at ≥ 2.75 V/cell**, and treat it as a procurement
-constraint rather than a detail.
+cells. **Specify a pack whose BMS cuts at ≥ 3.00 V/cell**, which is also a common value, and
+treat it as a procurement constraint rather than a detail. 2.75 V/cell clears zero and nothing
+else; 66 mV is not a margin against a datasheet dropout figure that is itself temperature- and
+load-dependent.
 
 **And do not rely on the BMS for it.** The supervisor monitors `VBAT_SENSE` and **inhibits above
 the BMS threshold**, so a flat pack makes the box refuse to arm — witness line to FAULT (§2.2) —
