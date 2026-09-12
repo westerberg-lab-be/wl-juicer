@@ -2,9 +2,9 @@
 * Design spec section 5.3. Run: ngspice -b current_source_loop.cir
 * Loop is broken at the sense node by Lb (DC short, AC open) and injected through Cb.
 * Loop gain T = v(s)/v(sbrk); phase margin is the phase of T where |T| = 0 dB.
-.param VBAT=8.4 RSENSE=0.33 ISET=0.67 RCOIL=2.6 LCOIL=1m
+.param VBAT=8.4 RSENSE=0.33 ISET=0.67 RCOIL=5.6 LCOIL=3.08m
 .param AOL=1e5 GBWP=1e7 ROUTP=100
-.param RG=100 RFB=10k CC=220p
+.param RG=100 RFB=10k CC=470p
 
 .subckt opamp vp vn vo aol=1e5 gbw=1e6 rout=100
 Eg 1 0 vp vn {aol}

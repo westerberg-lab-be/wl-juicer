@@ -344,12 +344,12 @@ Linear drive is normally rejected on efficiency. The duty cycle rescues it:
 
 | | |
 |---|---|
-| Motor class | NEMA-11 bipolar, ~0.67 A/phase, ~2.6 Ω, **low-inductance winding** |
-| Coil voltage needed | I·R = 1.74 V + L·di/dt ≈ 2.35 V → **~4.1 V minimum** |
+| Motor | **NEMA11-13-01D-AMT112S**, bipolar, 0.67 A/phase, **5.6 Ω, 3.08 mH** (§5.1) |
+| Coil voltage needed | I·R = **3.75 V**; rise to setpoint in 0.33–0.49 ms off the 6.4–8.4 V rail |
 | Rail | **2S Li-ion direct, 6.4–8.4 V** — no regulator between battery and drive |
-| Pass dissipation | 3.1 W/phase (battery empty) to 4.5 W/phase (full) |
-| Motor I²R | 2.3 W |
-| **Total during a dose** | **8.6–11.3 W** |
+| Pass dissipation | **1.8 W/phase (battery empty) to 3.1 W/phase (full)** |
+| Motor I²R | **5.0 W** |
+| **Total during a dose** | **8.6–11.3 W** (unchanged — total is `2·V_rail·I` regardless of R) |
 | Dose energy | **1.7–2.3 J** |
 
 A heatsinked TO-220 pass device sees ~11 W for 200 ms — about 1 J, inside its transient
@@ -362,11 +362,41 @@ with far more to gain from it.
 
 ### 5.1 Motor selection constraint
 
-At 200 steps/rev and 1000 steps/s the step period is 1 ms. A typical motor's L/R is
-~1.35 ms, so phase current would not settle and torque would fall. **The motor spec
-therefore includes τ = L/R ≤ ⅓ of the step period** — a low-inductance winding — or the
-dose lengthens to ~300 ms. Buying the right motor is preferred to quietly accepting reduced
-torque.
+> **Corrected 2026-09-12, during Task 1's parts research. The constraint this section
+> originally stated was wrong, and it was wrong in a way that rejected the design's own
+> example motor.** It read: *"the motor spec therefore includes τ = L/R ≤ ⅓ of the step
+> period — a low-inductance winding — or the dose lengthens to ~300 ms."*
+>
+> `τ = L/R` is the settling constant of a coil driven by a **fixed voltage**, asymptoting to
+> `V/R`. This design does not do that: §5 drives each phase from a **linear current source**
+> with rail headroom, which slews the coil at very nearly the full rail until the setpoint is
+> reached. The governing number is therefore the time to reach `I`, not the time to reach
+> `V/R`:
+>
+> **`t_rise = −(L/R) · ln(1 − I·R / V_rail)`**
+>
+> The original rule's own worked example gives it away: the motor §5's table is built around
+> (2.6 Ω, 1.35 mH) has τ = 1.35 ms and **fails** the stated rule by 4×, yet actually reaches
+> 0.67 A in **0.31–0.43 ms** — a third of a 1 ms step. A constraint that rejects the part the
+> surrounding arithmetic assumes is a mis-statement, not a finding about the market.
+
+**The real constraint: `t_rise` ≤ ⅓ of the step period, evaluated at the *low* rail** (6.4 V,
+battery empty — the worst case, and the one an empty-battery session actually runs at).
+
+| Candidate | R | L | τ = L/R | `t_rise` @ 6.4 V | @ 8.4 V |
+|---|---|---|---|---|---|
+| **NEMA11-13-01D-AMT112S** (adopted) | 5.6 Ω | 3.08 mH | 0.550 ms | **0.485 ms** | 0.325 ms |
+| NEMA11-18-02D-AMT112S (1.3 A) | 2.1 Ω | 1.02 mH | 0.485 ms | 0.270 ms | 0.191 ms |
+| the assumed motor this spec was written around | 2.6 Ω | 3.51 mH | 1.350 ms | 0.429 ms | 0.314 ms |
+
+At the **nominal 200 ms dose** (1.00 ms/step) the adopted motor rises in 33–49 % of a step.
+**The ~300 ms fallback is not needed and is not invoked**, so `T_fault` stays at **400 ms**
+and no published interface constant moves.
+
+**Adopted: NEMA11-13-01D-AMT112S at 0.67 A/phase** — target current unchanged, so the sense
+resistor and `V_ref` are unchanged too. Its 5.6 Ω is higher than the 2.6 Ω this spec assumed,
+which **shifts dissipation out of the pass device and into the coil** (§5's table). That is an
+improvement: total power is `2·V_rail·I` either way, but the semiconductor runs cooler.
 
 ### 5.2 Dose geometry: one dose = one full revolution
 
@@ -424,15 +454,30 @@ op-amp output ──[ R_gate 100 Ω ]── MOSFET gate
 `R_fb` makes the inverting input a real summing junction; `C_c` then sets a dominant pole;
 `R_gate` isolates the op-amp output from `C_iss`.
 
-| `C_c` | Crossover | Phase margin | Settling ≈ 3/f_c |
-|---|---|---|---|
-| 150 pF | 17.3 kHz | 60.0° | 174 µs |
-| **220 pF** | **12.4 kHz** | **67.9°** | **242 µs** |
-| 330 pF | 8.5 kHz | 74.5° | 351 µs |
+> **Re-swept 2026-09-12 against the real motor.** The values below originally read
+> 220 pF / 12.4 kHz / 67.9°, derived against the 2.6 Ω / 1 mH winding this spec assumed before
+> Task 1 chose a part. Against the adopted **5.6 Ω / 3.08 mH** coil that same 220 pF gives only
+> **45.8°** — the larger coil impedance raises the drain swing and so raises the `C_gd`
+> feedthrough that §5.3 already identified as the dominant term.
 
-**220 pF is the recommendation.** Settling at 242 µs sits comfortably inside the 1 ms step period,
-and the result is **insensitive to battery state**: 67.9° at 8.4 V and 67.7° at 6.4 V. An ordinary
-10 MHz jellybean op-amp is then fine, so the part choice stops being exotic.
+| `C_c` (real coil) | Crossover | Phase margin | Settling ≈ 3/f_c |
+|---|---|---|---|
+| 220 pF *(old value)* | 9.5 kHz | **45.8°** | 315 µs |
+| 330 pF | 7.1 kHz | 54.4° | 422 µs |
+| **470 pF** | **5.4 kHz** | **61.8°** | **558 µs** |
+| 680 pF | 3.9 kHz | 68.8° | 767 µs |
+
+**470 pF is the recommendation**, still insensitive to battery state (61.8° at 8.4 V, 61.6° at
+6.4 V). `R_gate` was swept over 10 Ω–470 Ω and moves the margin by under a degree: the lag is
+Miller feedthrough, not the gate-drive network, so 100 Ω stands.
+
+**One consequence worth stating, because it did not exist at 220 pF.** Loop settling is now
+**558 µs against a coil current rise of 325–485 µs** (§5.1) — the loop has become the *slower*
+of the two, so current establishment costs ~56 % of a 1 ms step rather than being dominated by
+the coil. That is acceptable for a peristaltic head at low back-pressure, but it is thin, and
+it makes one part choice load-bearing that would otherwise be routine: **the pass MOSFET must
+be selected for low `C_rss`.** `C_gd` is the term eating the margin, so Task 8 Step 2b's
+re-sweep is now a selection criterion and not merely a confirmation.
 
 **This requirement and §7.5's are the same requirement.** A 12.4 kHz loop crossover cannot produce
 the ~200 kHz oscillation the uncompensated version would, and it is consistent with the ≥ 1 µs
@@ -984,12 +1029,20 @@ Included because a spec that lists only its strengths is itself a check that can
 - **The EMI claim is unmeasured.** §7.1's magnetic-coupling estimate is arithmetic on a
   plausible field. The only test that counts — recording the rig's noise floor with the pump
   cycling versus idle — requires hardware that does not exist.
-- **No pump head or motor has been selected.** §5.1's inductance constraint and §5.2's
-  geometry constraint are requirements on a part not yet chosen, and they may not both be
-  satisfiable off the shelf.
+- ~~**No pump head or motor has been selected.**~~ **Closed 2026-09-12 by Task 1.** Motor:
+  NEMA11-13-01D-AMT112S (§5.1). Pump head: a currently-sold pumphead states 0.05 mL/rev at
+  1.0 mm ID in its own documentation, so §5.2's geometry is satisfiable off the shelf. The
+  fear this entry recorded — that the two constraints could not both be met — turned out to
+  rest on §5.1 being mis-stated rather than on the market; see §5.1's correction block.
+  **What remains open:** three vendors' stepper-head catalogues could not be read from this
+  environment (JS-rendered), so the head is shortlisted rather than locked, and one
+  alternative motor's figures are unverified because the vendor site refused connections.
 - **The SONOCHECK is not priced or quoted.** Its version is now resolved (ABD05.56, from the
   ordering table against §8's 2.4 mm OD tube), but cost is still estimated from class. This
   is the reason for decision 14 rather than an argument against the part.
+- **The stability result now uses the real coil but still a generic MOSFET.** §5.3's sweep was
+  re-run against the adopted motor's actual 5.6 Ω / 3.08 mH winding; the pass device's
+  capacitances are still assumed, so `C_c` remains provisional until Task 8 Step 2b.
 - **The stability result rests on a generic MOSFET model.** SS5.3's numbers use a level-1 NMOS with assumed C_iss = 500 pF / C_rss = 50 pF, because no part is chosen yet. The topology conclusion is robust -- the uncompensated loop oscillates across every GBW tried, and C_gd feedthrough is the dominant mechanism -- but **C_c must be re-verified against the real device's capacitances** once Task 1 selects the MOSFET. Treat 220 pF as a starting value, not a final one.
 - **The EMC rule set does not cover the enclosure.** `kicad-happy:emc` states plainly that it
   "cannot account for enclosure effects (shielding, apertures, seams)" and catches ~70% of
