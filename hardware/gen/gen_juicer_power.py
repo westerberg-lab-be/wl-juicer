@@ -38,8 +38,10 @@ Five stages, matching the brief's own step numbering:
      _place_sensor_rail()'s own docstring for why that reading was rejected), gated by a
      QUIET-controlled P-FET, with its own bulk/HF decoupling, a polyfuse rated under the
      sensor's own 200mA ceiling, and a TVS for overvoltage. The +5V LDO's dropout is worked
-     through explicitly against a documented pack-cutoff assumption (the spec states the sag,
-     134mV, but never states a hard BMS cutoff voltage -- flagged, not silently assumed).
+     through explicitly against design spec Sec.5.4's own governing inequality
+     (`V_pack_cutoff - 134mV >= 5.00V + V_dropout`) and its now-mandatory >=3.00V/cell BMS
+     floor -- a requirement Task 5's own review caused the spec to state precisely, not an
+     assumption this file carries unilaterally (see fix-round-1 notes in task-5-report.md).
   5. CHASSIS<->GND, bonded at exactly this one point through 1M ohm || 10nF.
 
 Run directly: `python3 hardware/gen/gen_juicer_power.py` (writes
@@ -47,6 +49,7 @@ hardware/juicer/sheets/power.kicad_sch). Requires hardware/juicer/juicer.kicad_s
 exist (Task 4's own output) -- build() reads it to compute this file's real root+sheet-symbol
 ancestor path, exactly as gen_breakout_power.py does for its own parent.
 """
+import re
 from pathlib import Path
 
 from kicad_sch import Sch, find_root_uuid, find_sheet_instance_path, pin_pos, write_project_stub
@@ -459,6 +462,12 @@ def _place_charger_interlock(sch, refs):
         "Connector", "USB_C_Receptacle_PowerOnly_6P", j2_ref, "USB-C sink (power only, no PD)",
         X_J2, Y_J2, footprint=FOOTPRINT_USB_C_6P,
     )
+    # A9/B9 (both VBUS_RAW) and A12/B12 (both GND) are the stock symbol's own redundant,
+    # stacked-at-one-point contacts (USB-C's real connector has two physical pins per
+    # function for cable-orientation independence; the schematic symbol draws both at the
+    # same (x,y)) -- so their labels land on identical coordinates, same net both times. Not
+    # a repeat of the Q1/U1 coordinate-collision bug fix-round-1 found (that was two
+    # DIFFERENT nets on one point); confirmed harmless here since it is one net, twice.
     j2_map = {"A9": "VBUS_RAW", "B9": "VBUS_RAW", "A12": "GND", "B12": "GND", "A5": "CC1", "B5": "CC2", "SH": "CHASSIS"}
     for num, net in j2_map.items():
         x, y = pin_pos(X_J2, Y_J2, j2_pins[num])
@@ -524,8 +533,8 @@ def _place_sensor_rail(sch, refs):
     second LDO almost no headroom under completely ordinary conditions (input approx
     output), not merely under the dose-sag/BMS-cutoff corner Step 4 is actually worried
     about -- a fragile topology for no real benefit. Feeding U3 directly from VBAT (6.0-
-    8.4V even at this file's own assumed BMS cutoff, see build()'s own dropout annotation)
-    gives 1-3.4V of headroom instead of a few hundred mV, and is no less consistent with
+    8.4V even at the BMS floor design spec Sec.5.4 now requires, see build()'s own dropout
+    annotation) gives 1-3.4V of headroom instead of a few hundred mV, and is no less consistent with
     "every logic rail is an LDO [off VBAT]" (Step 3's own framing, and design spec Sec.5's
     "every logic rail is an LDO"). This also means QUIET-gating the sensor rail protects it
     from more than just the 5kHz-modulation coupling problem Sec.6.2 names: VBAT's own
@@ -564,13 +573,18 @@ def _place_sensor_rail(sch, refs):
     is a BOM-lock decision, same PROVISIONAL-value treatment Task 4 gave PumpMotor_4W_Keyed/
     Encoder_4W_Keyed's own un-sourced dimensions.
 
-    D1 (PTVS5V0Z1USK, +5V_ABD -> GND): "Protect the lines of power supply against
-    overvoltage!" (same datasheet quote). A 5V0-standoff part is the closest match in this
-    family to the rail's own 5.0-5.2V normal range (no 6V0 exists in the installed PTVS
-    sub-family checked) -- standard practice for a 5V rail (a TVS's own leakage at just
-    above standoff is small, not a regulation-region concern the way a zener's would be),
-    but flagged as a judgment call pending the sensor's own real absolute-max rating, not
-    given in the design spec, at BOM lock.
+    D1 (PTVS5V0Z1USK, cathode(K)->+5V_ABD, anode(A)->GND): "Protect the lines of power supply
+    against overvoltage!" (same datasheet quote). Cathode on the rail, anode on the return --
+    the standard unidirectional-TVS orientation for a positive rail, so the device sits
+    reverse-biased (blocking) in normal operation and only avalanches above its rated standoff
+    voltage (FIX ROUND 1: this was wired backwards in the first commit -- anode on the rail,
+    cathode on GND, which forward-biases it continuously instead; caught by review, since both
+    pins are "passive"-typed and invisible to ERC -- see the placement site's own comment).
+    A 5V0-standoff part is the closest match in this family to the rail's own 5.0-5.2V normal
+    range (no 6V0 exists in the installed PTVS sub-family checked) -- standard practice for a
+    5V rail (a TVS's own leakage at just above standoff is small, not a regulation-region
+    concern the way a zener's would be), but flagged as a judgment call pending the sensor's
+    own real absolute-max rating, not given in the design spec, at BOM lock.
 
     Bulk (10uF) + HF (100nF) decoupling on +5V_ABD itself, AFTER F1 -- closest to the
     eventual sensor connector (placed on Task 9's own sheet, per that sheet's own
@@ -592,11 +606,22 @@ def _place_sensor_rail(sch, refs):
     u3_ref, _ = place_tps7a4501(sch, X_U3, Y_U3, "LDO3_IN", "GND", "+5V_ABD_PRE", "31.6k", "10.0k", refs)
 
     f1 = two_pin(sch, "Device", "Polyfuse", "F", "150mA hold (1206 PPTC class, MPN BOM-locked later)", X_F1, Y_F1, "+5V_ABD_PRE", "+5V_ABD", footprint=FOOTPRINT_FUSE)
+    # FIX ROUND 1 -- Critical, caught by review: this TVS was wired backwards (anode on the
+    # rail, cathode on GND), which forward-biases it continuously rather than holding it
+    # reverse-biased/blocking until an overvoltage event. A unidirectional TVS protecting a
+    # positive rail needs its CATHODE on the rail and ANODE on the return, so that VBAT-side
+    # potential (higher) sits at the cathode and GND (lower) at the anode -- reverse bias in
+    # normal operation, avalanche-and-clamp only above its rated standoff voltage. Both pins
+    # are "passive"-typed on this symbol, so ERC has no basis to catch a reversed diode -- the
+    # bug is only visible by checking the part's electrical FUNCTION against its net
+    # assignment, not by anything net-topology-based. See task-5-report.md's fix-round-1
+    # section for the full pin-by-pin audit this finding triggered across every polarised
+    # part on this sheet (P-FETs' S/D, the LDOs' IN/OUT, this TVS -- the only one wrong).
     d1 = sch.next_ref("D")
     d1_pins = sch.place("Diode", "PTVS5V0Z1USK", d1, "PTVS5V0Z1USK", X_D1, Y_D1, footprint=FOOTPRINT_TVS)
-    x, y = pin_pos(X_D1, Y_D1, d1_pins["2"])  # A
+    x, y = pin_pos(X_D1, Y_D1, d1_pins["1"])  # K (cathode) -- the rail
     sch.label("+5V_ABD", x, y)
-    x, y = pin_pos(X_D1, Y_D1, d1_pins["1"])  # K
+    x, y = pin_pos(X_D1, Y_D1, d1_pins["2"])  # A (anode) -- the return
     sch.label("GND", x, y)
 
     c_bulk = two_pin(sch, "Device", "C", "C", "10uF", X_ABDCAP, Y_ABDCAP, "+5V_ABD", "GND", footprint=FOOTPRINT_C_BULK)
@@ -675,21 +700,22 @@ def _place_annotations(sch):
     ], X_NOTE, Y_NOTE3)
 
     note_block(sch, [
-        "+5V LDO DROPOUT BUDGET (design spec Sec.5.4 + this file's own assumption, flagged as such):",
-        "Dose sag is 134mV = 1.34A x ~100mOhm pack+wiring resistance (Sec.5.4's own SPICE figure).",
-        "The design spec states this sag but never states a hard BMS over-discharge cutoff voltage.",
-        "ASSUMED HERE: 6.0V (3.00V/cell), a commonly-cited protected-2S-pack ODP threshold, chosen",
-        "because it sits below the spec's own 6.4V 'battery empty' design floor -- confirm against the",
-        "real BMS datasheet at BOM lock.",
-        "Worst-case LDO input: 6.0V - 0.134V = 5.87V (pack-cutoff minus the dose sag).",
+        "+5V LDO DROPOUT BUDGET -- design spec Sec.5.4's own governing inequality, stated in full",
+        "(not as a headroom figure -- a headroom-only table is what dropped this term the first time):",
+        "  V_pack_cutoff - 134mV (dose sag) >= 5.00V + V_dropout",
+        "Dose sag = 134mV = 1.34A x ~100mOhm pack+wiring resistance (Sec.5.4's own SPICE figure).",
+        "Sec.5.4 REQUIRES the pack's BMS cut off at >=3.00V/cell (6.00V pack) -- a procurement",
+        "constraint this sheet's own review caused the spec to state, not an assumption carried here:",
+        "2.75V/cell clears only +66mV ('not a margin' per spec); 2.50V/cell collapses the rail outright.",
+        "Worst-case LDO input: 6.00V - 0.134V = 5.866V (pack-cutoff minus the dose sag).",
         "U1/U3 (TPS7A4501): 300mV dropout typical AT ITS FULL RATED 1.5A (ti.com) -- used as a",
         "conservative ceiling; real dropout at this rail's actual light load will be lower (PMOS-pass",
         "topology, unlike a bipolar-pass part's base-drive dropout floor -- see place_tps7a4501()).",
-        "5.87V - 0.30V = 5.57V > 5.00V target: still in FULL REGULATION, ~566mV of margin, even at",
-        "the assumed BMS cutoff during a simultaneous dose.",
+        "5.866V >= 5.00V + 0.30V (5.30V required): satisfied, +566mV to spare -- matches spec Sec.5.4's",
+        "own table exactly, even at the required BMS floor during a simultaneous dose.",
         "A 7805-class part (~2V dropout, per brief) fails well before that: even at the spec's own",
-        "6.4V 'empty' point, a dose sags it to 6.27V, and 6.27V - 2.0V = 4.27V < 5.0V -- out of",
-        "regulation only while a reward is being delivered, the worst possible failure signature.",
+        "6.4V 'empty' point, a dose sags it to 6.27V, and 6.27V < 5.00V + 2.0V (7.00V required) -- out",
+        "of regulation only while a reward is being delivered, the worst possible failure signature.",
     ], X_NOTE, Y_NOTE4)
 
     note_block(sch, [
@@ -778,11 +804,45 @@ def build() -> tuple[Sch, dict]:
     return sch, refs
 
 
+_GLOBAL_LABEL_RE = re.compile(r'\(global_label "([^"]+)"')
+
+
+def self_check(rendered: str) -> None:
+    """FIX ROUND 1 -- Minor, coordinator's own call: confirms every CONTRACT_NETS entry
+    actually appears as a genuine `(global_label "...")` in the RENDERED output, before
+    main() writes it to disk. `assert len(CONTRACT_NETS) == 7` (module scope) checks only
+    the cardinality of the declared set, never that the generator's own output agrees with
+    it -- exactly the "a typo here fails there, far from its cause" risk the brief itself
+    names, and until now nothing in-repo caught it short of shelling out to
+    `kicad-cli sch export netlist` by hand.
+
+    Added HERE, not deferred to Task 10, on purpose: this is the SAME class of check
+    `gen_wl_juicer_footprints.py`'s and `gen_wl_juicer_lib.py`'s own `self_check()` already
+    run automatically inside their own `main()` before writing to disk (Task 4) -- a
+    generator confirming its own claim about its own output, fast, with no external tool,
+    the moment IT runs, catching a mistake at its own source rather than downstream. Task
+    10's own job (asserting the UNION across all five sheets is exactly 17, per the plan) is
+    broader and cross-sheet, and stays exactly that -- this does not anticipate or duplicate
+    it, it is this sheet's own first line of defense ahead of it, the same way every other
+    sheet in this project's own generator family (Tasks 6-9) should carry one too, since this
+    sheet is the one setting the pattern they copy.
+    """
+    present = set(_GLOBAL_LABEL_RE.findall(rendered))
+    missing = CONTRACT_NETS - present
+    assert not missing, (
+        f"CONTRACT_NETS declares {sorted(missing)} but no (global_label \"...\") with that "
+        f"exact text appears anywhere in the rendered output -- this generator's own claim "
+        f"about what it produces does not match what it actually wrote"
+    )
+
+
 def main():
     sch, refs = build()
+    rendered = sch.render(paper="A2")
+    self_check(rendered)
     OUT.mkdir(parents=True, exist_ok=True)
     sch_path = OUT / "power.kicad_sch"
-    sch_path.write_text(sch.render(paper="A2"))
+    sch_path.write_text(rendered)
     write_project_stub(OUT.parent / "juicer.kicad_pro")  # no-op if already written by gen_juicer.py
     print(f"wrote {sch_path} ({sch_path.stat().st_size} bytes)")
     print(f"reference counters: {sch.ref_counters}")
