@@ -574,6 +574,79 @@ recording differ):
 | Pack | **2S2P Li-ion, ~7 Ah, ~52 Wh** |
 | Runtime | **~27 h**, ≈ 6–7 worst-case sessions between charges |
 
+### 7.5 EMC design rules, and where they come from
+
+**Added 2026-09-12 after running this design against the `kicad-happy:emc` rule set** (44 rule
+IDs, 18 categories; `references/pcb-emc-rules.md`). The analyzer itself consumes KiCad analyzer
+JSON and cannot run before a schematic exists — the plan runs it at schematic and at layout — but
+its thresholds are design inputs now rather than an audit later. Every formula below was
+re-derived and checked against the reference's own stated verification values before being used.
+
+The rule set is also honest about its ceiling, and that ceiling matters here: it "cannot account
+for enclosure effects (shielding, apertures, seams)" and "cannot guarantee compliance". §14
+records what that leaves unmeasured.
+
+**Two findings changed the design.**
+
+**1. The H-bridge gate slew rate now has a number, and it is the cheapest dB on this board.**
+§5 said only "slew-limit deliberately". The trapezoidal-spectrum envelope (EE-002; Paul, *Intro
+to EMC* Ch. 3 §3.2) gives the corner as `f₂ = 1/(π·t_r)`, above which amplitude falls at
+−40 dB/decade instead of −20:
+
+| Gate `t_r` | `f₂` | At 30 MHz |
+|---|---|---|
+| 10 ns | 31.8 MHz | still on the −20 dB/dec slope |
+| 1 µs | 318 kHz | ~**39 dB** further down |
+
+**Specify `t_r ≥ 1 µs`.** A 1 µs transition inside a 1 ms step period costs **0.1 %** of the
+period and nothing else — there is no efficiency penalty in a linear drive. This is the single
+best return in the design.
+
+**2. A common-mode choke at each BNC, which this design did not have.** IO-001 wants a ferrite,
+CM choke or TVS within 25 mm of an external connector, and the rationale is the part that
+matters: common-mode current on attached cables dominates radiated emission at 30–300 MHz, and
+the quantity involved is microamps. The reference's worked example — 5 µA on a 1 m cable at
+100 MHz gives 46.4 dBµV/m at 3 m, which our own evaluation of
+`E = µ₀·f·L·I_CM/r` reproduces exactly — is the anchor.
+
+This design's coax runs 2–3 m *through the recording environment*. The 360° shield bond (§7.2)
+addresses the shield's continuity, not the common-mode current flowing on it. **Add a
+common-mode choke at each BNC**, inboard of the bond. Cheap, and it attacks the dominant
+mechanism rather than a secondary one.
+
+**Three things this design already got right, recorded so they are not undone:** series
+resistance and clamps at every panel pin (IO-001), no switching regulator in session (SW-001,
+SW-002, SW-003 have nothing to flag), and a 4-layer stackup (SU-001).
+
+**Rules that become placement constraints at layout:**
+
+| Rule | Constraint | Why it applies here |
+|---|---|---|
+| CK-001/002/003 | Step clock on an **inner layer**, net **< 100 mm**, and **≥ 10 mm from either BNC** | §4.2's crystal + 74HC4060 chain is a clock. This design treated it purely as timing and never as an emitter |
+| ES-001 | Each BAT54S clamp and the sensor-rail TVS **within 10 mm** of the connector it protects | 8 kV IEC 61000-4-2 is 37.5 GA/s; each nH of path inductance is ~37.5 V of overshoot |
+| ES-002 | **≥ 2 ground vias within 3 mm** of every clamp/TVS ground pad | Two parallel vias halve the path inductance |
+| VS-001 | Stitching-via pitch **≤ 12 mm** | λ/20 at the lowest cavity mode of a ~120 × 100 mm board (EE-001: `f₁₀ ≈ 596 MHz`, `f₀₁ ≈ 715 MHz`) |
+| BE-002 | Ground pour within 2 mm of **≥ 90 %** of the board perimeter | Edge radiation from the plane pair |
+| BE-003 | Tighter stitching within a 10 mm radius of both BNCs | External connectors |
+| TH-001 | Bulk MLCC on `VBAT` rated **≥ 25 V**, or polymer bulk with C0G for HF | `VBAT` runs 6.4–8.4 V; a 16 V X7R at 8.4 V loses most of its capacitance, moving its SRF and opening a hole in the PDN — under a 200 ms, ~1.3 A pulsed load |
+| TH-002 | **No ferrite within 10 mm** of the linear pass devices | They dissipate up to 11 W in bursts; ferrite permeability falls 30–50 % when hot, so the sensor-rail filter would quietly stop filtering |
+| PD-001/003 | Close the PDN target at the drive's load point, not at the LDO | The dose is a ~1.3 A step; `Z_target = V × 5 % / (0.5 × I_transient)` |
+
+**Two rules will fire and should not be "fixed":**
+
+- **GP-005 (multiple ground domains)** — `GND` and `CHASSIS` are deliberately separate, bonded at
+  exactly one point through 1 MΩ ∥ 10 nF (§7.2). A second bond is the defect; the finding is not.
+- **SW-001 (switching harmonics)** — the battery charger is a switcher. It **cannot run in
+  session**: the mechanical interlock (§7.3) makes RUN and charging mutually exclusive.
+
+**One tension between two of this design's own decisions, named rather than left implicit.**
+Decision 12 chose a **quick-release lid** for serviceability. SH-001 treats an enclosure seam as
+a slot antenna at `f = c/2L`: a 150 mm unbroken seam resonates at 1 GHz, a 250 mm one at 600 MHz
+— the latter sitting on top of this board's own cavity modes. A quick-release lid buys
+serviceability by giving up seam continuity. **Restore it with a conductive gasket** (fingerstock
+or conductive elastomer, ~€15). The BNC and tube apertures themselves are not the problem —
+9.5 mm and 6 mm slots resonate at 15.8 GHz and 25 GHz, far above anything this board produces.
+
 ---
 
 ## 8. Fluid path and mechanics
@@ -655,6 +728,7 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
 | 8 | Ultrasonic air sensor, not optical | Optical inverts sign between clear water and opaque juice; both are used (§6.2) |
 | 9 | Tube selection precedes sensor ordering | The sensor version is sized to the specific tube. **Resolved:** §8's 2.4 mm OD tube selects ABD05.56 |
 | 14 | Air sensor is a populate-or-don't drop-in | It is the only unquoted part and the largest cost risk; the slot costs a connector, an LDO and a chassis footprint. A printed dummy block keeps the fluid path identical so fitting it later needs no recalibration (§6.4) |
+| 16 | Gate slew-limited to >= 1 us; CM choke at each BNC; conductive lid gasket | From the kicad-happy:emc rule set (SS7.5). The slew figure is ~39 dB at 30 MHz for 0.1% of the step period; the CM choke attacks the dominant radiated mechanism, which the shield bond alone does not; the gasket pays back what decision 12's quick-release lid gave up |
 | 15 | Box announces its own configuration on the witness line | Delivered volume and `T_fault` both depend on numbers that otherwise reach the session snapshot only via a human reading DIP switches. Opposite polarity, baseline, width and arm state from dose pulses, and a hardware multiplexer means the supervisor still cannot forge a dose (§2.2.1, §4.3) |
 | 10 | Three-state witness on one line | `wl-sync` has one spare front-panel port; its pull-ups make absence detectable if the idle state is LOW |
 | 11 | Mechanical charge interlock, not a checklist line | `wl-shook` documented the failure and accepted a checklist; this closes it for near-zero cost |
@@ -798,6 +872,11 @@ Included because a spec that lists only its strengths is itself a check that can
 - **The SONOCHECK is not priced or quoted.** Its version is now resolved (ABD05.56, from the
   ordering table against §8's 2.4 mm OD tube), but cost is still estimated from class. This
   is the reason for decision 14 rather than an argument against the part.
+- **The EMC rule set does not cover the enclosure.** `kicad-happy:emc` states plainly that it
+  "cannot account for enclosure effects (shielding, apertures, seams)" and catches ~70% of
+  common board-level mistakes. So SS7.2's whole shielding and bonding scheme, SS7.5's lid
+  gasket, and the stainless unions are outside anything the analyzer will check. The bring-up
+  test with the lid off and the union bond lifted is the only evidence they do anything.
 - **The dummy block's tube-path equivalence is asserted, not measured.** §6.4's whole claim —
   that fitting the sensor later needs no recalibration — rests on it, and the test plan's
   last row is the only thing that would establish it.
