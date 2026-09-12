@@ -143,6 +143,25 @@ emits a short burst of **20 ms LOW-going pulses while the line is otherwise HIGH
 fixed preamble, then revolutions-per-dose, then capability flags (air sensor fitted, float
 switch fitted). The line then settles LOW = armed.
 
+> **A frame is terminated by an observed LOW longer than the config-pulse ceiling (35 ms) —
+> added 2026-09-12, because without it the format was ambiguous.** Task 3's review found that
+> a frame truncated partway through its last field decodes *confidently and wrongly*: a
+> 2-pulse flags field cut to 1 pulse reported `air_sensor_fitted=False` when the truth was
+> `True`. The cause was not the decoder. **A complete frame and a truncated one both ended in
+> a long HIGH, so nothing on the line distinguished them** — the format had no terminator, and
+> the implementer correctly refused to guess one rather than paper over it.
+>
+> The terminator costs nothing physically, because in the primary case it is **what already
+> happens**: arming pulls the line LOW, and any LOW above the 35 ms ceiling is unambiguous
+> against a 20 ms config pulse. The configuration-change-while-disarmed case emits the same
+> LOW deliberately. There is no collision with the 50 ms minimum inter-dose gap, because that
+> gap occurs between dose pulses **while armed** and a frame is anchored by its preamble.
+>
+> **A frame with no observed terminator decodes to nothing.** At a record boundary that is the
+> conservative answer and the right one: this frame is what tells a reader whether a dose count
+> means *volume delivered* or *revolutions completed* (§6.4), so a wrong answer is worse than
+> no answer.
+
 **The two encodings cannot be confused, structurally rather than by convention:**
 
 | | Polarity | Baseline | Width | Arm state |
