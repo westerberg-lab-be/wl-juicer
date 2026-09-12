@@ -1,0 +1,661 @@
+# wl-juicer design spec
+
+**Written 2026-09-12.** A metered-dose peristaltic reward device for the primate rig,
+replacing the Crist Instrument gravity-feed solenoid dispenser.
+
+Every claim below about another repository was checked by opening that repository's own
+files and reading the passage relied on, per this repo's `CLAUDE.md`. File paths are cited
+so the next reader can re-check rather than trust. Nothing here has been fabricated,
+assembled or measured — see §13.
+
+---
+
+## 1. What this is, and what it replaces
+
+A sealed, battery-powered, shielded box containing a stepper-driven peristaltic pump head.
+**One BNC in, one BNC out.** Every rising edge on the input delivers exactly one calibrated
+**50 µL** dose. Every dose *actually delivered* emits one pulse on the output.
+
+It replaces a Crist gravity-feed dispenser (bottle + solenoid + interface box). The two
+failures being designed out:
+
+- **Air bubbles stop flow.** A gravity head of ~20 cm of water is ~0.3 kPa. The Laplace
+  pressure of a bubble lodged in a narrow tube can exceed that, so flow stops entirely. A
+  positive-displacement pump generates many times that and pushes the bubble through.
+- **Calibration drifts.** Gravity delivery rate depends on fluid resistance, which changes
+  as biofilm accumulates. Published work on liquid reward delivery notes both the drift and
+  the non-linearity of valve-open-time versus volume at small volumes.
+
+Both failures are *silent* in the current system: nothing in the record distinguishes a
+delivered reward from a commanded one. Making that distinction recordable is as much the
+point of this design as the pump is.
+
+### 1.1 Prior art considered
+
+- **Mitz 2005**, *A liquid-delivery device that provides precise reward control*
+  (J Neurosci Methods; PMID 16168492) — pressurised reservoir, solenoid, on-board
+  calibration tables with interpolation, calibrated directly in mL. The precision
+  reference. **Rejected** as an architecture: a pressurised reservoir meters by *time*, and
+  this design requires metering by *displacement* (§3).
+- Automated macaque training rigs drive juice peristaltic pumps from an Arduino + L298N
+  H-bridge (PMC13220691) with no timing or noise characterisation. Establishes that
+  peristaltic juice delivery for NHP works; contributes nothing to the hard parts.
+- Typical NHP reward volumes in the literature are **0.08–0.17 mL** per trial, and
+  MonkeyLogic's manual reward defaults to a 100 ms pulse. Both informed the 50 µL dose.
+
+---
+
+## 2. Interfaces
+
+### 2.1 Inbound — from `wl-sync` `J6`, "Reward driver out"
+
+Read from `wl-sync/hardware/gen/gen_breakout_taskpc_digital.py`
+(`_place_reward_or()`, and the `FINDING M3, 2026-08-16` comment block):
+
+| Property | Value |
+|---|---|
+| Source | 74HCT32 OR gate output (`RWD_DLVR`), +5 V logic |
+| Polarity | **Active-HIGH**, idle LOW, pulses HIGH |
+| Series impedance | **100 Ω** (`R203`) between gate and BNC centre pin |
+| Shell | `DGND` (sync-box digital ground) |
+| Manual-button path | fixed **~199 ms** one-shot (74HCT123, `U69`) |
+| Task-PC path | `RWD_CMD`, width set by the controller |
+
+`R203` exists because that pin's problem is fault current, and its justification is
+explicit: *"into a solenoid driver's own high-impedance logic input it costs nothing."*
+**This design honours that premise** — §4.1 presents ~4.9 kΩ, so the 100 Ω costs 100 mV.
+
+`wl-sync`'s `hardware/README.md` also records that **MonkeyLogic's `RewardPolarity` must be
+`HIGH`** to match that board. Unchanged by this design.
+
+**We are edge-triggered. Pulse width carries no information to this device.** See §3.
+
+### 2.2 Outbound — the witness line, to `wl-sync` `J5B`
+
+`wl-sync` has exactly one spare front-panel BNC port. `hardware/gen/bnc_dual.py`'s
+`spare_port` docstring names it: *"The FRONT spare is J5B, the second port of
+taskpc-digital's own reward-remote body."* It is physically on the reward connector body,
+which is the right place for a reward return line.
+
+One port, so witness and fault share it. Every `wl-sync` input uses **pull-ups** (10 kΩ to
++5 V; 1 kΩ on the frame-time input) and there are no pull-downs, which rules out an
+idle-HIGH pedestal in the `wl-shook` style. Inverting it turns the pull-up into the
+absence detector:
+
+| Line state | Meaning |
+|---|---|
+| **LOW** (we actively sink) | armed, healthy, idle |
+| **HIGH pulse, ~200 ms** | one dose. **Rising edge = encoder-confirmed rotor onset (±1 ms). Falling edge = encoder-confirmed completion of the revolution.** Pulse width is the true delivery interval |
+| **HIGH for > T_fault** | fault, inhibited, priming/purging, powered off, cable unplugged, **or a dose that started and failed to complete** |
+
+`T_fault = nominal dose duration + 200 ms`, where nominal dose duration = revolutions ×
+the revolution period (200 ms at the nominal 1000 steps/s) — so **400 ms at the nominal
+one-revolution dose**. Stated against the revolution period rather than a hardcoded 200 ms
+because §5.1 may lengthen it to ~300 ms if the motor's inductance constraint forces it. It is a fixed number once the box is commissioned, and it is recorded
+in the session snapshot alongside the dose calibration (§9) — a decoder needs both, and
+neither is guessable from the line.
+
+The pulse *is* the delivery interval rather than a token marking it. Three properties fall
+out of that, none of which a fixed-width pulse would give:
+
+- The **rising edge carries the ±1 ms timing guarantee** and sits immediately before fluid
+  motion, rather than 200 ms after it at end-of-dose.
+- The **falling edge is the completion proof.** A dose that starts and stalls simply never
+  produces one, and decays into the fault state on the 400 ms threshold — the failure mode
+  and the fault encoding are the same mechanism, so there is nothing extra to get wrong.
+- **Delivered volume is the count of *completed* pulses** (those with a falling edge inside
+  400 ms), so a partial dose is excluded from the welfare count by construction.
+
+At the 4 doses/s sustained maximum the line is HIGH 200 ms, LOW 50 ms — hardware enforces a
+minimum 50 ms LOW between dose pulses (§3.1), so consecutive doses can never merge into
+something a reader would score as a stuck-HIGH fault.
+
+Consequences:
+
+- **Counting completed pulses gives delivered volume exactly**: N × µL/dose. Not a
+  calibrated estimate of an open time — a count of positive displacements.
+- **A flat battery, a dead box or an unplugged cable is a recorded state**, not silence.
+  `wl-shook`'s design spec lists "no low-battery cutoff, fails silently" as an accepted
+  unresolved risk (its decision 9); the same failure is closed here at no cost.
+- Dose pulses are active-HIGH, matching house convention for event lines.
+
+### 2.3 What §2.2 asks of `wl-sync` — a board change
+
+`J5B` exists as a connector but is not wired to an input. Receiving this line needs one
+inbound channel: 100 Ω + BAT54S clamp + one LVC541 channel + one buffer channel, the same
+front end every other `wl-sync` input has. `wl-sync/hardware/README.md` records that
+several buffer banks are fully spent (`U10` "spent its last 5 spare channels"), so channel
+availability must be confirmed, not assumed.
+
+**`wl-sync` has no `.kicad_pcb` yet.** This ask is therefore cheap now and a respin later.
+It is the reason the interface note (§11.1) is an early deliverable rather than a closing one.
+
+**Fallback if no channel is free:** route the witness to a spare Intan or NI input instead.
+Loses co-location with the reward connector; loses nothing electrically.
+
+### 2.4 A naming hazard to raise with `wl-sync`, not to fix unilaterally
+
+`wl-sync` currently calls the OR-gate output `RWD_DLVR` and optocouples it to both NI and
+Intan as *reward delivered*. Once this device exists, that net is **reward commanded**
+(including manual), and the `J5B` line is reward *delivered*. The nets are theirs to name;
+the interface note raises the ambiguity and proposes the distinction.
+
+---
+
+## 3. Dose model: volume is doses, not time
+
+`wl-expcontroller/docs/superpowers/specs/2026-08-31-S6-io-subsystem-design.md` §4 states
+the current model verbatim:
+
+> **Volume is time**, so the pump calibration (ml per ms) is what makes the accounting mean
+> anything. [...] An uncalibrated pump makes every fluid number fiction.
+
+and, of the reward line, *"we never drive the pump"*. Its open item #4 is "Pump calibration
+procedure and schedule", blocking "fluid accounting meaning anything".
+
+**This design breaks "volume is time" deliberately.** A peristaltic pump's mL-per-ms is not
+constant — motor dynamics dominate at short pulse widths, so a 50 ms pulse delivers far less
+than half what a 100 ms pulse does. Honouring the existing contract with a bare pump would
+silently corrupt welfare accounting in exactly the regime the rig uses most.
+
+Instead:
+
+- **One rising edge → one dose of 50 µL.** Pulse width discarded.
+- **A larger reward is a burst of N pulses = N doses.** Quantised, and since `wl-sync`
+  records every edge, delivered volume is a count.
+- Dose size is a calibration constant (§9), set by DIP switches, recorded in the session
+  snapshot.
+
+This closes `wl-expcontroller` open item #4 and upgrades its §4 claim — *"Our commanded
+total is a lower bound on fluid delivered"* — from a bound to a measurement.
+
+### 3.1 Rates and queueing
+
+| | |
+|---|---|
+| Dose duration | 200 ms (200 steps at 1000 steps/s) |
+| Dose period incl. settle | 250 ms → **max sustained 4 doses/s** |
+| Dose queue depth | 15; overflow raises FAULT |
+| Hardware minimum re-trigger interval | 250 ms, enforced by a monostable independent of firmware |
+| Minimum LOW between dose pulses | **50 ms** — follows from the two rows above, and is what keeps consecutive doses from merging into an apparent stuck-HIGH fault (§2.2) |
+
+A burst arriving faster than the pump can run is absorbed by the queue and delivered at the
+sustained rate; the witness reports each dose as it actually happens, so the record stays
+truthful about timing rather than about intent.
+
+---
+
+## 4. Signal chain and the dose sequencer
+
+### 4.1 Input
+
+```
+J6 ──coax── BNC ── 100 Ω ──┬── BAT54S clamp (+5 V / GND)
+                           └── 3.6 kΩ ── optocoupler LED (TLP2361-class) ── GND
+                                              │ isolated
+                                              └── Schmitt ── REWARD_IN
+```
+
+LED current: (5 V − 1.2 V) / (3600 + 100) Ω = **1.03 mA**. The 100 Ω costs 103 mV; the
+HCT32 sees an equivalent DC load of ~4.9 kΩ — the high-impedance logic input `R203`'s
+comment assumes. Series R + BAT54S clamp is this lab's established panel convention.
+
+Optocoupler propagation is tens of ns, irrelevant against the ±1 ms budget, and the witness
+(§6.1) is derived from the encoder rather than from this edge in any case.
+
+### 4.2 Dose sequencer — hardware only
+
+```
+crystal ─→ 74HC4060 divider ─→ step clock (1 kHz)
+                                    │
+REWARD_IN ─→ edge detect ─→ [dose queue, up/down counter, depth 15]
+                                    │
+                        ┌───────────▼────────────┐
+                        │ 74HC40103 ×2 (16-bit)  │  preset = revolutions × 200 steps
+                        │ presettable down-count │  counts down, then stops
+                        └───────────┬────────────┘
+                                    │ AND: ARM (from supervisor)
+                                    │ AND: rate-limit monostable
+                                    ▼
+                              step pulses → §5 linear drive
+```
+
+Discrete 74HC logic, matching the house style (`wl-sync` uses 74HCT123/32/14 for its own
+reward path). Auditable, no firmware, deterministic timing.
+
+**Dose size is set in whole revolutions, never in steps, and is nominally 1.** Two cascaded
+74HC40103 give a 16-bit preset; the DIP switches set it to an integer multiple of 200 steps.
+Keeping every setting a whole number of revolutions is what makes §5.2's phase-repeatability
+property true for all of them rather than only for the nominal one. A preset that is *not* a
+multiple of 200, or is outside 1–4 revolutions, is a configuration error: the supervisor
+detects it and refuses to assert `ARM` — a use of its inhibit-only authority (§4.3) that
+needs no new mechanism.
+
+**This is a commissioning setting, not the reward-scaling mechanism.** Routine variation in
+reward magnitude is by burst count from the task (decision 3); the DIP exists so the box can
+be brought up against a different head geometry or recovered after a tube-bore change. The
+1–4 bound is what keeps the witness pulse width, and therefore `T_fault` (§2.2), inside a
+range a reader can interpret — an unbounded setting would let a dose pulse become
+indistinguishable from a stuck line.
+
+Finer adjustment than 50 µL comes from tube bore at calibration, not from trimming the step
+count. Trimming steps would buy resolution by giving up the rotor-phase guarantee, which is
+the wrong trade.
+
+### 4.3 Supervisor MCU — can only ever subtract
+
+Reads the encoder, air sensor, float switch, battery and temperature. Drives exactly two
+things: `ARM` (one AND-gate input) and `QUIET` (§6.2).
+
+**It has no path to generate a step pulse.** A hung, wrong or malicious supervisor can stop
+rewards; it cannot cause one, enlarge one, or speed them up. `wl-expcontroller`'s
+architecture doc lists "reward scheduling and per-delivery limits" among modules requiring
+human review as welfare-critical; this obtains the property by construction rather than by
+review.
+
+---
+
+## 5. Motor drive — linear, not chopped
+
+A MOSFET H-bridge per phase that **changes state only at step boundaries and never PWMs**.
+Current magnitude set by a linear regulator in each bridge's low-side return: op-amp +
+sense resistor + pass MOSFET. The only switching events in the motor path are ~1 kHz
+direction transitions, deliberately slew-limited since there is no efficiency penalty.
+
+Rejected alternative: a modern low-noise chopper (TMC2209/TMC5160). €5 and smaller, but it
+is a switching regulator bolted to two inductors 1.5 m from a headstage, chopping at
+20–50 kHz with harmonics into VHF. Containing that is strictly worse than not creating it.
+
+Linear drive is normally rejected on efficiency. The duty cycle rescues it:
+
+| | |
+|---|---|
+| Motor class | NEMA-11 bipolar, ~0.67 A/phase, ~2.6 Ω, **low-inductance winding** |
+| Coil voltage needed | I·R = 1.74 V + L·di/dt ≈ 2.35 V → **~4.1 V minimum** |
+| Rail | **2S Li-ion direct, 6.4–8.4 V** — no regulator between battery and drive |
+| Pass dissipation | 3.1 W/phase (battery empty) to 4.5 W/phase (full) |
+| Motor I²R | 2.3 W |
+| **Total during a dose** | **8.6–11.3 W** |
+| Dose energy | **1.7–2.3 J** |
+
+A heatsinked TO-220 pass device sees ~11 W for 200 ms — about 1 J, inside its transient
+thermal impedance — then seconds to cool.
+
+**The whole box contains no switching regulator.** Battery → LDOs → logic; battery → linear
+current sources → motor. The charger is a switcher, but runs only out of session and behind
+a mechanical interlock (§7.3). This is `wl-shook`'s all-analog reasoning applied to a device
+with far more to gain from it.
+
+### 5.1 Motor selection constraint
+
+At 200 steps/rev and 1000 steps/s the step period is 1 ms. A typical motor's L/R is
+~1.35 ms, so phase current would not settle and torque would fall. **The motor spec
+therefore includes τ = L/R ≤ ⅓ of the step period** — a low-inductance winding — or the
+dose lengthens to ~300 ms. Buying the right motor is preferred to quietly accepting reduced
+torque.
+
+### 5.2 Dose geometry: one dose = one full revolution
+
+A peristaltic head has flow ripple tied to roller position, so a dose that is an arbitrary
+fraction of a revolution leaves the rotor at a different phase each time and dose-to-dose
+variability follows the ripple.
+
+One roller pitch was considered and fails on arithmetic: 200 steps ÷ 3 rollers = 66.67, not
+an integer. **One dose = one full revolution — 200 steps exactly, rotor geometrically back
+where it started, any roller count.**
+
+Head geometry follows: 50 µL per revolution with a ~20 mm rotor (62.8 mm circumference)
+requires a tube bore of √(4 × 50 µL / (π × 62.8 mm)) = **1.0 mm ID**. A standard size.
+
+---
+
+## 6. Delivery proof
+
+There is **no lick detector and none planned**, so the witness line is the only evidence a
+reward occurred. It has to detect failure, not merely report success.
+
+### 6.1 Rotor encoder
+
+A rotor-shaft encoder, read independently of the drive. **Step counting is not a witness** —
+a stalled motor counts steps happily. The witness pulse is emitted on encoder-confirmed
+completion of a revolution, which is what fixes it to ±1 ms.
+
+### 6.2 Air-in-line sensor
+
+Both juice and plain water are used, so the detector must be fluid-independent. **Optical is
+disqualified**: with clear water, refraction dominates and a liquid-filled tube passes
+*more* light; with opaque juice, absorption dominates and a liquid-filled tube passes
+*less*. A fixed threshold calibrated on juice reads a water-filled line as air. Ultrasonic
+detection is insensitive to opacity.
+
+**SONOTEC SONOCHECK ABD05**, from its technical data sheet (Rev 4.7L, 2024-01-30):
+
+| | |
+|---|---|
+| Detects | bubbles > 0.3 µL |
+| Supply | +5.0 V ±0.2 V, **max 100 mV ripple**, ≤ 60 mA |
+| Output | TTL logic, serial or PWM (configurable) |
+| Response | 0.2–2 ms, typ 1 ms |
+| Measuring cycle | **200 µs (5 kHz pulse repetition)** |
+| Coupling | dry, no gel; tube clips in |
+| Fluids | "saline and water"; "low-viscosity fluids which contain **no or only little filler**" |
+| EMC | developed against EN 60601-1-2 |
+
+Cyclic self-test and self-adjustment to ambient are built in.
+
+**The 5 kHz repetition rate is in the spike band**, and supply-current modulation is the
+coupling path. Handled by the **`QUIET` gate**: the sequencer power-gates the sensor off for
+the dose window plus a guard. Air sits in a line for seconds, so sampling between trials
+catches it equally well.
+
+**This bounds what the witness can claim, and the claim is worded to match.** With the
+sensor gated off during delivery, a dose pulse asserts *"the rotor turned a full revolution,
+and the line was liquid at the last sample before this dose"* — not that it was liquid
+throughout. A bubble arriving mid-dose is caught on the next sample, one dose late. That is
+an accepted limit, not an oversight: closing it would mean running a 5 kHz emitter through
+the reward-locked window, which is the one thing this design most wants to avoid.
+
+Two documented cautions, neither fatal here:
+- *"Any solution which consists of foam will be detected as air."* Agitating the reservoir
+  mid-session can produce false air alarms.
+- The sensor version is sized to the specific tube, so **tube selection precedes ordering**
+  (§8, §10 decision 9).
+
+Fluid is confirmed clear/filtered juice or water, which is inside spec.
+
+### 6.2.1 Power-up state
+
+**The box powers up in FAULT and stays there until it is explicitly armed** — witness HIGH,
+`ARM` de-asserted, no dose possible. Arming requires the supervisor to have seen a liquid
+line, a reservoir above the float switch, a valid dose preset (§4.2) and a healthy battery.
+Power-up is therefore indistinguishable in the record from any other fault, which is the
+intent: a box that has just been switched on has not yet proved anything.
+
+### 6.3 Reservoir float switch
+
+A low-level switch (~€4) so a session can be stopped cleanly before the line runs dry rather
+than after. Redundant with the air sensor by design — it warns earlier.
+
+---
+
+## 7. Power, grounding and shielding
+
+### 7.1 What shielding is and is not for here
+
+**Radiated magnetic coupling from the motor is negligible, and aluminium would not stop it
+anyway.** A stepper's stray field is a few gauss at 10 mm; at 1.5 m that is (10/1500)³ ≈
+3×10⁻⁶ of it, ~0.1 nT. Into a generous 100 cm² cable loop at 1 kHz: dB/dt ≈ 5.6×10⁻⁷ T/s,
+giving **~6 nV**. Orders of magnitude under any relevant noise floor. **No mu-metal.**
+
+The real coupling paths are conducted and capacitive, via the two things that leave the box:
+the cables and the fluid.
+
+### 7.2 Scheme
+
+- **Die-cast aluminium enclosure is the shield.** Both coax shields bonded **360° at the
+  point of entry**, so enclosure + braid + `wl-sync` chassis is one continuous shield. Both
+  coaxes run the same route, keeping the loop between them small.
+- **Internal circuitry floats relative to the enclosure** — the input optocoupler and the
+  isolated output see to that. Internal 0 V is referenced to chassis at a single point
+  through 1 MΩ ∥ 10 nF: potential defined, no DC loop.
+- **Stainless barb union on the outlet, inside the box, bonded to the enclosure.** This is
+  the triboelectric defence. Silicone and soft PVC generate static charge where a roller
+  slides over them, which couples into high-impedance measurements at the roller-passage
+  frequency; megohms of series fluid resistance barely attenuate a high-impedance current
+  source. Draining the fluid column at the box boundary does.
+- **Second stainless union at the booth wall** in mounting case A (§7.4), bonded to the
+  booth shield — the standard treatment for any conductor penetrating a shield.
+- Motor body bonded to the enclosure; motor leads twisted and short.
+- Tube penetrations are ~6 mm holes, far below λ/20 even at 1 GHz. Not leaks.
+- **No viewing window** — a permanent hole in the shield, and the air sensor already reports
+  what it would show. The lid is **quick-release** instead, so tube changes and inspection
+  take seconds.
+- **No continuously-lit panel indicator.** `wl-shook`'s design spec (decision 11) forbids any
+  panel light source in front of an animal performing visual psychophysics; indicators here
+  are momentary-check only. Liveness is carried by the witness line (§2.2), in the data,
+  where it is more useful anyway.
+
+### 7.3 Charge interlock
+
+`wl-shook`'s interface note records the failure precisely: a USB cable left plugged in bonds
+the reference to mains earth the instant it mates, **even with charging inhibited**, because
+the interlock cuts charge current, not the physical connection. It settled for a checklist
+line and a bright LED, with no electrical interlock behind them.
+
+This design uses a **mechanical interlock**: a sliding cover plate that either exposes the
+charge jack *or* permits the power switch to reach RUN — never both. A machined or printed
+plate, near-zero cost, making the failure impossible rather than discouraged.
+
+### 7.4 Battery and runtime
+
+Two mounting cases must both work, so the harder one sets the design:
+
+- **Case A** — pump outside the booth wall at a facilities-installed passthrough. Motor EMI
+  never enters the shielded volume. Preferred.
+- **Case B** — pump inside the booth on the wall, ~1.5 m from the animal, 2–3 m of tubing.
+  Strictly harder. **Designed to.** Case A then comes free.
+
+Case B is only defensible battery-powered and floating, so that is the design.
+
+Sizing against the stated worst case (session size is highly variable; training and
+recording differ):
+
+| | |
+|---|---|
+| Worst case assumed | 5000 rewards in 4 h, 2 doses each |
+| Motor duty | 10 000 × 200 ms / 14 400 s = **13.9 %** |
+| Average draw | 1.4 W motor + ~0.5 W logic = **~1.9 W** |
+| Worst-case session | **~7.6 Wh** |
+| Pack | **2S2P Li-ion, ~7 Ah, ~52 Wh** |
+| Runtime | **~27 h**, ≈ 6–7 worst-case sessions between charges |
+
+---
+
+## 8. Fluid path and mechanics
+
+```
+[1 L vented bottle] → inlet → [PERISTALTIC HEAD] → [SONOCHECK] → [SS union ⏚] ─│enclosure│─→ 2–3 m PE line → plastic spout
+   0.2 µm hydrophobic            1.0 mm ID          1.6 × 2.4 mm    bonded          (case A: 2nd SS union ⏚ at booth wall)
+      vent filter               Pharmed BPT
+```
+
+- **The reservoir must be vented.** A sealed bottle pulls vacuum, and the pump then
+  cavitates or draws air past the tube — reintroducing the original failure by another
+  route. A 0.2 µm hydrophobic filter vents without contaminating.
+- **Pump tube: Pharmed BPT, 1.0 mm ID.** 10–50× silicone's flex life and far lower gas
+  permeability. It is the only consumable.
+- **Delivery line: PE, 1.6 mm ID × 2.4 mm OD.** Three constraints converge here. (1) The
+  SONOCHECK datasheet requires a flexible, smooth-walled tube with wall thickness 10–20 % of
+  OD; 0.4/2.4 = 17 %, and PE is on its accepted-materials list. (2) PE is far less compliant
+  than silicone, which is what keeps fluid-onset lag small. (3) 1.6 mm ID holds a 2.5 m run
+  to **5.0 mL** of standing fluid rather than 17.7 mL at 3 mm ID — less biofilm, faster
+  flush. It is also the bore used for the column-resistance figures in §8.1.
+- **Plastic spout (PEEK or PP), not stainless.** With no lick sensing, a metal spout would
+  be a floating conductor in the animal's mouth for no benefit. A plastic spout leaves the
+  bonded union at the box as the fluid column's only drain, which is where it should be.
+- **PRIME and PURGE** are momentary panel switches running the head continuously forward and
+  reverse. **While priming or purging, the witness line is held in the FAULT state**, so the
+  record shows "not armed" rather than a flood of phantom doses. Prime and purge can never
+  contaminate the welfare count.
+- **Bubbles become a logged event.** Positive displacement pushes a bubble through rather
+  than stalling on it, but a dose delivered while a bubble passes is short. The air sensor
+  catches exactly that: supervisor de-asserts `ARM`, witness goes to FAULT, affected trials
+  are identifiable afterwards.
+
+### 8.1 The fluid column as a conductor
+
+Fruit juice measures 1.3–6.3 mS/cm (Palaniappan & Sastry 1991, *J Food Process Eng* 14(4);
+conductivity *falls* with solids content, so diluted juice sits at the high end). For a
+column, R = L/(σA), at σ = 0.3 S/m:
+
+| Bore | Resistance |
+|---|---|
+| 1.6 mm ID | **~1.7 MΩ/m** |
+| 0.8 mm ID | **~6.6 MΩ/m** |
+
+A 3 m run is therefore a ~5 MΩ series resistor, not a short. 100 mV of common mode at the
+far end injects ~20 nA, ~1 µV across a 50 kΩ electrode — tolerable, and worse as the far end
+gets dirtier. What resistance does **not** fix is triboelectric charge injection, which is
+why §7.2 terminates the column at the shield boundary rather than relying on its resistance.
+
+---
+
+## 9. Calibration and maintenance
+
+**Volume = dose count × µL/dose.**
+
+- **Procedure:** gravimetric. Run 100 doses into a tared vessel, weigh, divide. Minutes.
+- **Record:** µL/dose, date, fluid, tube batch, DIP settings. Into the session snapshot, as
+  `wl-expcontroller` S6 §4 already requires of pump calibration identity.
+- **Per fluid.** Water and juice differ; dose depends on viscosity and back-pressure.
+- **Schedule driven by use, not calendar.** Peristaltic tube fatigues and the dose creeps
+  down. The supervisor counts **total revolutions since tube change**, giving an objective
+  recalibrate/replace trigger.
+- **Cleaning:** the path is flushable end to end by running cleaning solution through it.
+  Tube is replaceable. Documented daily flush.
+
+---
+
+## 10. Decisions register
+
+| # | Decision | Rationale |
+|---|---|---|
+| 1 | Peristaltic, positive displacement | Bubble immunity and no wetted valve — the two stated failures of the Crist system |
+| 2 | Fixed metered dose per edge; volume is doses | A peristaltic pump's mL-per-ms is non-linear at short pulses; honouring "volume is time" would silently corrupt welfare accounting (§3) |
+| 3 | Larger reward = burst of N pulses | Makes delivered volume a count rather than an estimate; `wl-sync` already records every edge |
+| 4 | ±1 ms binds the **witness**, not fluid arrival | Fluid-arrival jitter is dominated by tubing compliance and priming; a fixed latency is harmless, unmeasured jitter is not. Same reasoning as `wl-shook`'s pedestal |
+| 5 | Hardware-timed dose; MCU can only inhibit | Welfare property by construction, not by code review |
+| 6 | Linear motor drive, no switching regulator anywhere | Recording spans Neuropixels, Intan, EEG and ECoG; 7–14 % duty makes linear drive affordable (§5) |
+| 7 | Battery, floating, die-cast aluminium enclosure | Mounting case B (inside the booth, 1.5 m from the animal) is only defensible this way, and it makes case A free |
+| 8 | Ultrasonic air sensor, not optical | Optical inverts sign between clear water and opaque juice; both are used (§6.2) |
+| 9 | Tube selection precedes sensor ordering | The sensor version is sized to the specific tube |
+| 10 | Three-state witness on one line | `wl-sync` has one spare front-panel port; its pull-ups make absence detectable if the idle state is LOW |
+| 11 | Mechanical charge interlock, not a checklist line | `wl-shook` documented the failure and accepted a checklist; this closes it for near-zero cost |
+| 12 | No window, quick-release lid | Shield integrity without making tube changes a chore |
+| 13 | Plastic spout | No lick sensing planned, so a metal spout is a floating conductor at the animal for no benefit |
+
+---
+
+## 11. What this owes other repositories
+
+### 11.1 `wl-sync` interface note — the early deliverable
+
+Written here and handed over as-is, following `wl-shook/docs/interface-note.md`. Contents:
+
+- Claims `J5B`; specifies the three-state encoding (§2.2)
+- Confirms we present ~4.9 kΩ to `J6`, so `R203`'s premise holds (§4.1)
+- **Asks for one inbound channel for `J5B`** — a board change, needed before `wl-sync` lays
+  out its PCB (§2.3)
+- **Asks that the manual reward one-shot emit a burst**, default 4 pulses = 200 µL, since
+  one 199 ms one-shot is one edge is one 50 µL dose, which is too small for a hand reward
+- Raises the `RWD_DLVR` naming ambiguity (§2.4) without presuming to fix it
+
+### 11.2 `wl-expcontroller` interface note
+
+Its S6 §4 "Volume is time" is superseded by "volume is doses"; open item #4 closes with the
+§9 procedure. Tasks must emit N pulses for N doses, and the note states the minimum
+inter-pulse interval accepted (§3.1).
+
+### 11.3 `wl-works` checklist lines
+
+In the challenge-response form its checklist design §2.1 requires:
+
+```
+wl-juicer … ARMED, witness LOW
+wl-juicer charge port … COVERED
+wl-juicer line … PRIMED
+wl-juicer calibration … CURRENT
+```
+
+### 11.4 This repo's `wl.yaml`
+
+Per `CLAUDE.md`: `lifecycle` off `scaffolded`; `builds_on: [dws]`; `runs_on: []` (a board —
+nothing it produces runs on a lab host, same as `wl-shook`); `third_party` gaining `kicad`
+(schematic and board generated from Python) and `python >=3.11`. **No `requires` edge** —
+the file's existing comment already called this correctly: the BNC line "is an electrical
+contract, not a software artifact, and belongs in an interface note." Then `wl-check`.
+
+---
+
+## 12. Test plan, with negative controls
+
+`wl-shook`'s first lesson is that a check which cannot fail is the default rather than the
+exception — it accumulated nineteen. Every check below therefore has an explicit negative
+control.
+
+| Check | Negative control |
+|---|---|
+| Dose repeatability, gravimetric, 100 doses | run with a deliberately worn/loose tube; confirm CV degrades |
+| Witness **rising**-edge jitter ≤ ±1 ms vs. input edge | stall the rotor by hand; confirm **no** witness pulse at all |
+| Witness **falling** edge marks true completion | stall the rotor *mid-dose*; confirm the pulse never falls and the line decays into FAULT at 400 ms |
+| Consecutive doses at 4/s stay separable | confirm the 50 ms LOW gap survives in the sync record at the sustained maximum |
+| Fluid-arrival latency (measured once; becomes the fixed offset) | drain the line; confirm latency changes and the air sensor fires |
+| Air sensor on water **and** juice | inject a deliberate bubble in each |
+| Disconnection recorded as FAULT | unplug the BNC; confirm FAULT appears in the sync record |
+| Prime/purge produce no phantom doses | prime for 30 s; confirm zero dose pulses recorded |
+| **Rig noise floor, pump cycling vs. idle** | — see §14 |
+
+Board-level order of operations follows `wl-shook/docs/lessons-for-future-projects.md` §11:
+spec and decisions register; part selection from primary sources; footprint sanity
+(courtyard-encloses-pads, borrowing its `tests/test_placement.py`); schematic, ERC and
+netlist contract tests on topology *and* absolute values; placement then geometry tests;
+routing with preferred layer directions; pour checks that the fill is one region, then DRC
+from the board; procurement check with real part numbers; bring-up checks that name what has
+never been measured.
+
+**One footprint warning inherited and already paid for:**
+`wl-shook/docs/wl-sync-bnc-warning.md` records that
+`Connector_Coaxial:BNC_PanelMountable_Vertical` has a 15.24 mm annular pad around a 9.65 mm
+drill sitting 12.7 mm off-centre, **outside its own courtyard** — on `wl-shook` it landed a
+hole through two op-amps and no courtyard-based check caught it. Use a PCB-mount part:
+`Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`, orderable as **Amphenol RF 112404**
+(*not* TE `1-1478204-0`, which that document records as obsolete with zero stock).
+
+---
+
+## 13. Cost
+
+The stated budget is "no more than a few hundred euros". Estimated by class, not quoted:
+
+| | € |
+|---|---|
+| OEM stepper peristaltic head + low-inductance NEMA-11 motor | 60–120 |
+| Linear drive (2 × op-amp, sense, pass MOSFETs, H-bridges, heatsinks) | ~25 |
+| Rotor encoder, reservoir float switch | ~10 |
+| **SONOCHECK ABD05 (or Introtek equivalent)** | **150–350, quote required** |
+| Dose sequencer (74HC logic, crystal, DIP) + supervisor MCU | ~12 |
+| Input optocoupler, isolated output, clamps | ~8 |
+| 2S2P Li-ion ~7 Ah + BMS + charger + fuel gauge | 45–65 |
+| LDOs, passives, misc | ~30 |
+| 2 × BNC (Amphenol RF 112404), panel parts, 2 × SS union, tubing | ~55 |
+| 4-layer PCB, 5 off | ~30 |
+| Die-cast aluminium enclosure + quick-release lid + interlock plate | 35–55 |
+| **Total** | **~460–760** |
+
+**The air sensor is the single largest and least certain line**, and it is the one the
+budget was explicitly extended to accommodate. Without it the total is ~€310–410. If the
+quote comes back above the top of this range, the decision to revisit is decision 8
+(ultrasonic vs. optical), not the rest of the design — and revisiting it means accepting
+that air detection works for juice or for water but not reliably for both.
+
+---
+
+## 14. What this design does not know
+
+Included because a spec that lists only its strengths is itself a check that cannot fail.
+
+- **Nothing has been fabricated, assembled or measured.** Every figure here is derived or
+  from a datasheet. Not one is a measurement.
+- **The EMI claim is unmeasured.** §7.1's magnetic-coupling estimate is arithmetic on a
+  plausible field. The only test that counts — recording the rig's noise floor with the pump
+  cycling versus idle — requires hardware that does not exist.
+- **No pump head or motor has been selected.** §5.1's inductance constraint and §5.2's
+  geometry constraint are requirements on a part not yet chosen, and they may not both be
+  satisfiable off the shelf.
+- **The SONOCHECK is not priced or quoted**, and its version depends on a tube not yet
+  selected. Cost is estimated from class, not from a quote.
+- **`wl-sync` channel availability for `J5B` is unconfirmed** (§2.3), and its README records
+  several buffer banks fully spent.
+- **Fluid-arrival latency is asserted to be a stable fixed offset.** That is the premise
+  decision 4 rests on, and it is untested. If it drifts with priming state or reservoir
+  level, the reward-locked analysis it is meant to enable is weakened.
