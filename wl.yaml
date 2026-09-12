@@ -1,7 +1,7 @@
 schema: 1
 slug: wl-juicer
 class: device
-lifecycle: scaffolded
+lifecycle: active
 visibility: private
 remote: https://github.com/jakewesterberg/wl-juicer.git
 
@@ -11,6 +11,25 @@ summary: >-
   by wl-mllib's tasks, which reach it through the sync box's GPIO rather than
   directly.
 
-# No runs_on, builds_on or third_party: no schematic, no firmware, no code yet.
-# The BNC control line is an electrical contract, not a software artifact, and
-# belongs in an interface note of the kind wl-shook keeps — not in publishes.
+# Nothing this package produces runs on a lab host: it is a board whose schematic
+# and PCB are generated from Python, same as wl-shook. Its toolchain is what
+# needs a machine.
+runs_on: []
+builds_on: [dws]
+
+# No requires edge: the BNC control line to wl-sync is an electrical contract,
+# not a software artifact, and belongs in an interface note of the kind
+# wl-shook keeps (docs/wl-sync-interface-note.md) -- not in requires or
+# publishes.
+third_party:
+  - name: kicad
+    constraint: ">=10"
+    where: dws
+    why: >-
+      The schematic and board are generated from Python into KiCad sources
+      (hardware/gen/*.py), so KiCad is a build dependency, not just a viewer.
+      The floor is 10 because the vendored generators emit the modern
+      (property ...) form rather than legacy fp_text.
+  - name: python
+    constraint: ">=3.11"
+    why: The floor wl-sync declares; matching it keeps one floor in the lab, not two.

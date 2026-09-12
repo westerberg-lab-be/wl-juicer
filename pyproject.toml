@@ -1,0 +1,20 @@
+[project]
+name = "wl-juicer"
+version = "0.1.0"
+description = "Metered-dose peristaltic reward device: one calibrated dose per BNC edge"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+cad = ["build123d>=0.5"]
+dev = ["pytest>=8.0", "build123d>=0.5"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["wl_juicer*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
