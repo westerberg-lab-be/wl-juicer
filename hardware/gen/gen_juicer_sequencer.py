@@ -18,10 +18,7 @@ FIVE STAGES, matching the brief's own step numbering:
 
   2. THE DOSE QUEUE: REWARD_IN's rising edge, shaped by a monostable into a single clean
      clock edge, increments a 74HC193 up/down counter (depth 15). Overflow (~CO) is
-     wired out as QUEUE_OVERFLOW -- real, and NOT a contract net (Task 7's own
-     CONTRACT_NETS is exactly seven; see _place_queue_counter()'s own docstring for why
-     this is a documented, not silent, gap against the brief's "asserts a fault to the
-     supervisor").
+     wired out as QUEUE_OVERFLOW -- a real CONTRACT NET as of fix round 1 (see below).
 
   3. THE DOWN-COUNTER, preset in whole revolutions: four cascaded 74HC193 (NOT two
      74HC40103 -- no such symbol exists anywhere in this machine's installed KiCad
@@ -29,7 +26,8 @@ FIVE STAGES, matching the brief's own step numbering:
      substitution, same discipline Task 6 used for TLP291-for-TLP2361). 16 raw DIP
      switch positions set the preset directly -- see that function's docstring for why
      the 1-4 revolution bound is a SUPERVISOR check (spec Sec.4.2), not a hardware
-     restriction on what the switches can be set to.
+     restriction on what the switches can be set to. The same 16 switch outputs also
+     feed _place_preset_readback()'s own shift register (fix round 1).
 
   4. CONTROL LOGIC: the ARM gate, the hardware rate limiter, the DOSE_ACTIVE latch, the
      QUIET derivation, and PRIME/PURGE. See _place_control_logic()'s and
@@ -38,6 +36,18 @@ FIVE STAGES, matching the brief's own step numbering:
 
   5. THE PANEL: PRIME, PURGE, and a momentary-only health-check button+LED -- never a
      continuously-lit indicator (spec Sec.7.2, wl-shook decision 11).
+
+FIX ROUND 1 (commits 1da1a47, 24b3596 -- coordinator review of the first build):
+CONTRACT_NETS grew 7 -> 12 for this sheet (project-wide 17 -> 22). The rate limiter
+(Step 4) is no longer an RC monostable -- a -6% tolerance budget the witness decoder's
+own correctness depends on cannot be met by a part that varies +-20%
+(_place_rate_limit_counter()'s own docstring has the full derivation). ARM moved from
+consumed to PRODUCED here, an AND gate (ARM = ARM_SW AND NOT PRIME AND NOT PURGE)
+replacing an NPN open-collector override that assumed a driver topology this sheet
+could not guarantee (_place_control_logic()). QUEUE_OVERFLOW and a new 16-bit preset
+shift register (_place_preset_readback(), PRESET_CLK/DATA/LOAD) now actually reach a
+supervisor sheet that still does not exist, rather than dead-ending as documented gaps.
+See NOTE8 for the full index.
 
 Run directly: `python3 hardware/gen/gen_juicer_sequencer.py` (writes
 hardware/juicer/sheets/sequencer.kicad_sch). Requires hardware/juicer/juicer.kicad_sch
@@ -62,13 +72,29 @@ INTERFACE_SCH = OUT / "interface.kicad_sch"
 SEQUENCER_SHEETFILE = "sheets/sequencer.kicad_sch"
 
 # ---------------------------------------------------------------------------
-# Contract nets -- given verbatim by the coordinator's "Exact values" dispatch, matching
-# plan Task 7's own "Interfaces" line exactly. STEP_CLK is real but deliberately NOT
-# here -- it never leaves this sheet (module docstring, stage 1). QUEUE_OVERFLOW is also
-# real and deliberately not here -- see _place_queue_counter()'s own docstring.
+# Contract nets -- FIX ROUND 1 (commits 1da1a47, 24b3596): the project-wide list grew
+# 17 -> 22, and this sheet's own share of it changed shape, not just size:
+#
+#   ARM moved FROM Task 9 (consumed) TO Task 7 (produced) -- PRIME/PURGE and the
+#   supervisor both need to de-assert it, and open-drain contention on one net was
+#   the wrong way to let two sources do that against ARM's own pull-down default.
+#   The supervisor now drives ARM_SW (consumed here) and this sheet gates it:
+#   ARM = ARM_SW AND NOT PRIME AND NOT PURGE (_place_control_logic()).
+#
+#   QUEUE_OVERFLOW, PRESET_CLK, PRESET_DATA and PRESET_LOAD are newly real contract
+#   nets -- the previous build already derived QUEUE_OVERFLOW correctly but had
+#   nowhere to send it (see the fix-round-1 note in _place_queue_counter()'s own
+#   docstring, since superseded); the preset-readback trio is new
+#   (_place_preset_readback()).
+#
+# STEP_CLK is still real but deliberately NOT here -- it never leaves this sheet.
 # ---------------------------------------------------------------------------
-CONTRACT_NETS = {"REWARD_IN", "ARM", "STEP", "DIR", "DOSE_ACTIVE", "QUIET", "QUIET_SW"}
-assert len(CONTRACT_NETS) == 7
+CONTRACT_NETS = {
+    "REWARD_IN", "ARM_SW", "QUIET_SW",                              # consumed
+    "STEP", "DIR", "DOSE_ACTIVE", "QUIET", "ARM", "QUEUE_OVERFLOW",  # produced
+    "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD",                     # produced
+}
+assert len(CONTRACT_NETS) == 12
 
 # ---------------------------------------------------------------------------
 # Footprints. Every one checked directly against this machine's installed KiCad
@@ -79,7 +105,6 @@ FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
 FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"          # reused for every cap on
 # this sheet including the 1uF/220nF timing caps -- 0603 X7R at 1uF/16V is a routine,
 # widely stocked part; no larger case needed.
-FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"                  # NPN override transistor
 FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"      # 74HC00/74LS08/74LS32/74HC14
 FOOTPRINT_SOIC16 = "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"      # 74HC193/74HC123/74HC4060
 FOOTPRINT_LED = "LED_SMD:LED_0603_1608Metric"
@@ -150,15 +175,21 @@ Y_ROW6 = GRID(6 * ROW_PITCH)
 X_SWC, Y_SWC = GRID(20), Y_ROW6               # SW5: momentary health-check button
 X_POR, Y_POR = GRID(76.2), Y_ROW6             # POR RC network
 
-# Rows 7+: on-sheet annotation text blocks.
-Y_NOTE1 = GRID(7 * ROW_PITCH)    # step clock value + T_fault + EMC layout constraints
-Y_NOTE2 = GRID(8 * ROW_PITCH)    # edge detect (verbatim)
-Y_NOTE3 = GRID(9 * ROW_PITCH)    # down-counter preset bound + commissioning note
-Y_NOTE4 = GRID(10 * ROW_PITCH)   # rate limiter (verbatim)
-Y_NOTE5 = GRID(11 * ROW_PITCH)   # QUIET derivation
-Y_NOTE6 = GRID(12 * ROW_PITCH)   # PRIME/PURGE (verbatim) + panel (verbatim)
-Y_NOTE7 = GRID(13 * ROW_PITCH)   # control-logic design notes (the mid-dose re-trigger fix)
-Y_NOTE8 = GRID(14 * ROW_PITCH)   # build-incompleteness: QUEUE_OVERFLOW, DIP-preset visibility
+# Row 7 -- fix round 1: the crystal-derived rate-limit counter (replaces the RC
+# monostable) and the preset-readback shift register (PRESET_CLK/DATA/LOAD).
+Y_ROW7 = GRID(7 * ROW_PITCH)
+X_U15, Y_U15 = GRID(20), Y_ROW7               # U15/U16: 74HC193 x2, rate-limit counter
+X_U17, Y_U17 = GRID(139.7), Y_ROW7            # U17/U18: 74HC165 x2, preset shift register
+
+# Rows 8+: on-sheet annotation text blocks.
+Y_NOTE1 = GRID(8 * ROW_PITCH)    # step clock value + T_fault + EMC layout constraints
+Y_NOTE2 = GRID(9 * ROW_PITCH)    # edge detect (verbatim)
+Y_NOTE3 = GRID(10 * ROW_PITCH)   # down-counter preset bound + commissioning note
+Y_NOTE4 = GRID(11 * ROW_PITCH)   # rate limiter -- now a counter, fix round 1
+Y_NOTE5 = GRID(12 * ROW_PITCH)   # QUIET derivation
+Y_NOTE6 = GRID(13 * ROW_PITCH)   # PRIME/PURGE (verbatim) + panel (verbatim)
+Y_NOTE7 = GRID(14 * ROW_PITCH)   # control-logic design notes (re-trigger fix, ARM gate)
+Y_NOTE8 = GRID(15 * ROW_PITCH)   # build-incompleteness + preset readback + fix round 1 index
 NOTE_DY = GRID(5.08)
 
 
@@ -479,12 +510,17 @@ def _place_monostables(sch, refs):
     of margin) and short enough to be a negligible fraction of even the shortest step
     period.
 
-    U8 unit A -- the rate limiter (NOTE4, verbatim quote). Same trigger as the LOAD
-    pulse (DOSE_ACTIVE rising = a dose just started), width ~252ms (560k x 1uF x 0.45).
-    ~Q idles HIGH ("ready") and goes LOW for that ~250ms window after every dose start
-    -- fed into _place_control_logic()'s own DOSE_START gate as RATE_LIMIT_READY, so no
-    new dose can START inside 250ms of the previous one starting, independent of the
-    supervisor and the queue, exactly the brief's own words.
+    U8 unit A -- FIX ROUND 1: REMOVED, tied off (see _place_control_logic()'s own
+    docstring for its replacement). The rate limiter is no longer a monostable at all:
+    commits 1da1a47/24b3596 found the 50ms gap between a 250ms re-trigger interval and
+    a 200ms dose is not slack, it is the margin design spec Sec.2.2's own witness
+    decoder needs to keep consecutive doses separable from a configuration frame (the
+    35ms ceiling, Sec.2.2.1) -- a -6% tolerance budget against a 74HC123's routine
+    +-20%. Replaced with a crystal-derived counter (RATE_LIMIT_READY,
+    _place_control_logic()) at ~50ppm instead. This unit's pins are tied off below
+    (A/B/Clr/Cext/RCext -> GND, Q/~Q -> no_connect) rather than left unplaced, matching
+    this sheet's own "never leave a CMOS pin floating, tie off or no_connect" rule for
+    every other genuinely-unused unit on this sheet.
 
     U8 unit B -- the QUIET guard. Triggered on DOSE_ACTIVE's FALLING edge (dose just
     ended), width ~50ms (510k x 220nF x 0.45) -- a JUDGEMENT CALL, not a value the
@@ -503,7 +539,6 @@ def _place_monostables(sch, refs):
     specs = [
         ("U7", X_U7, Y_U7, 1, "REWARD_IN", "rising", "22k", "1nF", "REWARD_EDGE_N", True),
         ("U7", X_U7, Y_U7 + SAT_DY * 3, 2, "DOSE_ACTIVE", "rising", "22k", "1nF", "PRESET_LOAD_N", True),
-        ("U8", X_U8, Y_U8, 1, "DOSE_ACTIVE", "rising", "560k", "1uF", "RATE_LIMIT_READY", True),
         ("U8", X_U8, Y_U8 + SAT_DY * 3, 2, "DOSE_ACTIVE", "falling", "510k", "220nF", "GUARD_PULSE", False),
     ]
     # Keyed by PACKAGE (both units of one physical 74HC123 share one reference
@@ -550,6 +585,22 @@ def _place_monostables(sch, refs):
                 footprint=FOOTPRINT_C_SMALL)
         two_pin(sch, "Device", "R", "R", r_val, x - SAT_DX, y + GRID(10.16), rc_node + "B", "+5V",
                 footprint=FOOTPRINT_R)
+
+    # FIX ROUND 1: U8 unit 1 (the former rate-limiter monostable) is genuinely unused
+    # now -- tied off rather than left unplaced, matching this sheet's own convention
+    # for every other unused gate/unit. Placed at U8's ORIGINAL unit-1 origin
+    # (X_U8, Y_U8), which pkg_pos["U8"] no longer points to now that unit 2 is the
+    # first (and only) real entry for this package in `specs` -- confirmed distinct
+    # from pkg_pos["U8"]'s own location (further down, +2*SAT_DX offset again for the
+    # power unit/decoupling cap) by the coordinate-collision scan, not assumed.
+    u8_tie_pins = sch.place("74xx", "74HC123", mono_refs["U8"], "SN74HC123AN", X_U8, Y_U8, unit=1,
+                             footprint=FOOTPRINT_SOIC16)
+    for pnum in ("1", "2", "3", "14", "15"):        # A, B, Clr, Cext, RCext
+        px, py = pin_pos(X_U8, Y_U8, u8_tie_pins[pnum])
+        sch.label("GND", px, py)
+    for pnum in ("4", "13"):                        # ~Q, Q
+        px, py = pin_pos(X_U8, Y_U8, u8_tie_pins[pnum])
+        sch.no_connect(px, py)
 
     for pkg_key, ref in mono_refs.items():
         x, y = pkg_pos[pkg_key]
@@ -605,10 +656,9 @@ def _tie_unused_gate(sch, libname, symname, ref, unit, value, x, y, footprint=""
 
 
 def _place_control_logic(sch, refs):
-    """Step 4b: the ARM gate, the DOSE_ACTIVE latch, and the QUIET derivation --
-    gate-level, built from 2-input AND/OR/NAND packages plus the shared 74HC14
-    inverter package (Step 4a's monostables and Step 5's PRIME/PURGE both feed in
-    here; DIR and QUIET_SW's own logic sit in _place_prime_purge()/here respectively).
+    """Step 4b: the ARM gate, the DOSE_ACTIVE latch, the rate-limit latch, and the
+    QUIET derivation -- gate-level, built from 2-input AND/OR/NAND packages plus the
+    shared 74HC14 inverter package.
 
     SUBSTITUTION NOTE: 74HC08 (AND) and 74HC32 (OR) have no installed KiCad symbol of
     that exact name (grepped and confirmed -- same situation gen_juicer_interface.py's
@@ -616,32 +666,60 @@ def _place_control_logic(sch, refs):
     geometry, no flattening needed) -- placed here by that real name, Value overridden
     to the actually-intended HC-family part, exactly the established pattern.
 
-    THE GATE-LEVEL DESIGN, derived from the brief's own block diagram (spec Sec.4.2)
-    plus one correctness fix found while deriving it (see below):
+    THE GATE-LEVEL DESIGN (FIX ROUND 1: `ARM` and `RATE_LIMIT_READY` both changed --
+    commits 1da1a47/24b3596):
 
-        QUEUE_NOT_EMPTY = OR(OR(QUEUE_QA,QUEUE_QB), OR(QUEUE_QC,QUEUE_QD))
-        DOSE_ACTIVE_BAR = NAND(DOSE_DONE_CLK, DOSE_ACTIVE)      -- latch, half 2
-        DOSE_ACTIVE     = NAND(SET_BAR, DOSE_ACTIVE_BAR)        -- latch, half 1
-        SET_BAR         = NOT(DOSE_START_POS)
-        DOSE_START_POS  = AND(AND(QUEUE_NOT_EMPTY, RATE_LIMIT_READY), AND(ARM, DOSE_ACTIVE_BAR))
-        GATED_STEP      = AND(AND(STEP_CLK, ARM), DOSE_ACTIVE)
-        STEP            = OR(GATED_STEP, PRIME_BYPASS_STEP)      -- contract net
-        QUIET           = OR(OR(DOSE_ACTIVE, GUARD_PULSE), QUIET_SW)   -- contract net
-        QUEUE_OVERFLOW  = NOT(QUEUE_CO_N)
+        QUEUE_NOT_EMPTY      = OR(OR(QUEUE_QA,QUEUE_QB), OR(QUEUE_QC,QUEUE_QD))
+        ARM_GATE_X           = AND(ARM_SW, PRIME_RAW)
+        ARM                  = AND(ARM_GATE_X, PURGE_RAW)             -- contract net, PRODUCED
+        RATE_LIMIT_READY_BAR = NAND(PRESET_LOAD_N, RATE_LIMIT_READY)  -- rate latch, half 2
+        RATE_LIMIT_READY     = NAND(RATE_BO_N, RATE_LIMIT_READY_BAR)  -- rate latch, half 1
+        DOSE_ACTIVE_BAR      = NAND(DOSE_DONE_CLK, DOSE_ACTIVE)       -- dose latch, half 2
+        DOSE_ACTIVE          = NAND(SET_BAR, DOSE_ACTIVE_BAR)         -- dose latch, half 1
+        SET_BAR              = NOT(DOSE_START_POS)
+        DOSE_START_POS       = AND(AND(QUEUE_NOT_EMPTY, RATE_LIMIT_READY), AND(ARM, DOSE_ACTIVE_BAR))
+        GATED_STEP           = AND(AND(STEP_CLK, ARM), DOSE_ACTIVE)
+        STEP                 = OR(GATED_STEP, PRIME_BYPASS_STEP)      -- contract net
+        QUIET                = OR(OR(DOSE_ACTIVE, GUARD_PULSE), QUIET_SW)  -- contract net
+        QUEUE_OVERFLOW       = NOT(QUEUE_CO_N)                        -- contract net
 
-    THE FIX, found deriving this and worth recording rather than silently baking in:
-    DOSE_START_POS's own AND tree originally (first pass, before this was written to
-    disk) omitted the DOSE_ACTIVE_BAR term -- i.e. "start a new dose whenever the queue
-    is non-empty, the rate limiter is ready, and ARM is asserted", with no check that
-    the PREVIOUS dose had actually finished. Rate-limit windows are fixed at ~250ms
-    while a dose can run up to 800ms (4 revolutions) -- so for any queued burst longer
-    than one dose, the rate limiter re-opens WHILE THE DOWN-COUNTER IS STILL COUNTING
-    the first dose, and this gate would have re-fired the LOAD-pulse monostable mid-
-    dose, tearing the preset out from under an in-progress count. DOSE_ACTIVE_BAR
-    (free from the latch's own second output -- a NAND latch already computes NOT-Q
-    as a side effect of computing Q) closes it: a new dose can only START once the
-    latch has actually reset, i.e. once the PREVIOUS one's ~BO has fired. NOTE7 repeats
-    this for a reader who has not opened this docstring.
+    `ARM` MOVED HERE FROM A CONSUMED NET (fix round 1): the first build's own hardware
+    ARM override (an NPN open-collector pulldown, `_place_prime_purge()`) was flagged
+    in that report as assuming Task 9's future driver would tolerate contention against
+    it. The coordinator's own fix removes the assumption entirely rather than
+    documenting around it: `ARM` is no longer a net two independent sources fight over
+    -- it is this sheet's own AND-gate OUTPUT, `ARM = ARM_SW AND NOT PRIME AND NOT
+    PURGE`, with `ARM_SW` (the supervisor's own request, a new contract net, consumed)
+    as the only other input. `PRIME_RAW`/`PURGE_RAW` ARE `NOT PRIME_ACTIVE`/
+    `NOT PURGE_ACTIVE` already -- both idle HIGH (pulled up, per `_place_prime_purge()`)
+    and go LOW exactly while their own switch is held, which is precisely the
+    complement of the active-HIGH `PRIME_ACTIVE`/`PURGE_ACTIVE` signals
+    (`PRIME_ACTIVE = NOT(PRIME_RAW)` already, so `PRIME_RAW = NOT(PRIME_ACTIVE)` by the
+    same equation) -- reused directly rather than adding two more inverters. No
+    open-drain, no contention, no assumption about any other sheet's own output stage.
+    `_place_prime_purge()` no longer places any override transistor at all.
+
+    THE RATE-LIMIT LATCH (fix round 1, replacing the RC monostable entirely -- see
+    NOTE4 for why an RC network cannot be trusted here): built identically to the
+    `DOSE_ACTIVE` latch, one level down. `RATE_BO_N` is the rate-limit counter's own
+    final `~BO` (_place_rate_limit_counter()) -- fires once, exactly 250 `STEP_CLK`
+    edges (250.000ms at the crystal's own accuracy) after the counter was last loaded.
+    `PRESET_LOAD_N` (the SAME pulse that loads the dose down-counter, since both need
+    to reset at exactly the same dose-start instant) resets it back to LOW at the start
+    of every dose. This is a level, not a re-derived timeout: `RATE_LIMIT_READY` reads
+    LOW for exactly the 250 edges after a dose starts and HIGH from the 250th edge
+    onward, with no RC tolerance anywhere in the chain.
+
+    THE MID-DOSE RE-TRIGGER FIX (unchanged from the first build, still load-bearing):
+    `DOSE_START_POS`'s own AND tree needs the `DOSE_ACTIVE_BAR` term because rate-limit
+    windows (now 250 crystal-accurate ms, same nominal value as before) are shorter
+    than a full 4-revolution dose (800ms) -- so for any queued burst longer than one
+    dose, the rate limiter re-opens WHILE THE DOWN-COUNTER IS STILL COUNTING the first
+    dose, and without this term the LOAD-pulse monostable would re-fire mid-dose,
+    tearing the preset out from under an in-progress count. `DOSE_ACTIVE_BAR` (free
+    from the latch's own second output) closes it: a new dose can only START once the
+    PREVIOUS one's own `~BO` has fired. NOTE7 repeats this for a reader who has not
+    opened this docstring.
 
     QUEUE decrements on DOSE COMPLETION, not on dose START, as a direct consequence:
     the queue's own count therefore always reads "doses not yet fully delivered",
@@ -688,6 +766,8 @@ def _place_control_logic(sch, refs):
     u10 = gate_pkg(X_U10, Y_U10, ("74LS08", "SN74HC08N"), [
         (1, "STEP_CLK_AND_ARM", "DOSE_ACTIVE", "GATED_STEP"),
         (2, "STEP_CLK", "PRIME_OR_PURGE", "PRIME_BYPASS_STEP"),
+        (3, "ARM_SW", "PRIME_RAW", "ARM_GATE_X"),      # fix round 1: the ARM gate,
+        (4, "ARM_GATE_X", "PURGE_RAW", "ARM"),         # replacing the NPN override; contract net
     ])
     u11 = gate_pkg(X_U11, Y_U11, ("74LS32", "SN74HC32N"), [
         (1, "GATED_STEP", "PRIME_BYPASS_STEP", "STEP"),          # contract net
@@ -712,6 +792,13 @@ def _place_control_logic(sch, refs):
     two_pin(sch, "Device", "R", "R", "100k", X_U11 + SAT_DX, Y_U11 + 3 * GATE_DY,
             "QUIET_SW", "GND", footprint=FOOTPRINT_R)
 
+    # ARM_SW: same "producer doesn't exist yet" situation, same fix -- fix round 1
+    # made ARM_SW (not ARM) the net Task 9 will eventually drive, idle baseline
+    # unchanged (disarmed-by-default): pulled to GND so ARM_SW, and therefore ARM
+    # itself (AND-gated, never wired-AND), both read LOW with nothing driving them.
+    two_pin(sch, "Device", "R", "R", "100k", X_U10 + SAT_DX, Y_U10 + 3 * GATE_DY,
+            "ARM_SW", "GND", footprint=FOOTPRINT_R)
+
     # The DOSE_ACTIVE latch -- two cross-coupled NAND gates, the cross-coupling made
     # entirely by matching LABEL TEXT (unit1's 2nd input and unit2's output share the
     # name DOSE_ACTIVE_BAR; unit2's 2nd input and unit1's output share DOSE_ACTIVE),
@@ -722,9 +809,16 @@ def _place_control_logic(sch, refs):
            "SET_BAR", "DOSE_ACTIVE_BAR", "DOSE_ACTIVE", footprint=FOOTPRINT_SOIC14)
     _gate2(sch, "74xx", "74HC00", u13_ref, 2, "74HC00", X_U13, Y_U13 + GATE_DY,
            "DOSE_DONE_CLK", "DOSE_ACTIVE", "DOSE_ACTIVE_BAR", footprint=FOOTPRINT_SOIC14)
-    for unit in (3, 4):
-        _tie_unused_gate(sch, "74xx", "74HC00", u13_ref, unit, "74HC00",
-                          X_U13, Y_U13 + (unit - 1) * GATE_DY)
+    # FIX ROUND 1: units 3/4 (tied off in the first build) are now the rate-limit
+    # latch -- identical NAND-latch structure to units 1/2, one level down. SET_BAR
+    # equivalent is RATE_BO_N (the rate-limit counter's own ~BO, already active LOW --
+    # no inversion needed, same reasoning as DOSE_DONE_CLK feeding unit 2 above).
+    # RESET_BAR equivalent is PRESET_LOAD_N -- the SAME dose-start pulse that loads the
+    # dose down-counter, so both latches reset at exactly the same instant.
+    _gate2(sch, "74xx", "74HC00", u13_ref, 3, "74HC00", X_U13, Y_U13 + 2 * GATE_DY,
+           "RATE_BO_N", "RATE_LIMIT_READY_BAR", "RATE_LIMIT_READY", footprint=FOOTPRINT_SOIC14)
+    _gate2(sch, "74xx", "74HC00", u13_ref, 4, "74HC00", X_U13, Y_U13 + 3 * GATE_DY,
+           "PRESET_LOAD_N", "RATE_LIMIT_READY", "RATE_LIMIT_READY_BAR", footprint=FOOTPRINT_SOIC14)
     pwr13_y = Y_U13 + 4 * GATE_DY
     pwr13 = sch.place("74xx", "74HC00", u13_ref, "74HC00", X_U13, pwr13_y, unit=5)
     gx, gy = pin_pos(X_U13, pwr13_y, pwr13["7"])
@@ -770,6 +864,144 @@ def _place_control_logic(sch, refs):
     refs["inverter_u"] = u14_ref
 
 
+def _place_rate_limit_counter(sch, refs):
+    """FIX ROUND 1 (commits 1da1a47, 24b3596): the hardware rate limiter, rebuilt as a
+    crystal-derived counter after the first build's RC monostable was found to have a
+    tolerance budget the recorded data's own interpretation depends on -- see NOTE4.
+
+    Two cascaded 74HC193 (8 bits, ripple-borrow, LSB->MSB -- identical cascading
+    technique to _place_down_counter(), one level smaller), preset HARDWIRED to 249
+    (never DIP-switch-set -- this is an architectural constant, not a commissioning
+    value): binary 11111001 -- low nibble 1001 (A=1,B=0,C=0,D=1), high nibble 1111
+    (A=B=C=D=1). Loaded on the SAME `PRESET_LOAD_N` pulse that loads the dose
+    down-counter (both must reset at exactly the same dose-start instant), then counts
+    down on `STEP_CLK` directly -- free-running, not gated, same simplification
+    `_place_down_counter()` already uses: 249, 248, ..., 1, 0, then the 250th edge
+    underflows (0 -> 255) and the MSB stage's own `~BO` pulses LOW then back HIGH.
+    That rising edge is `RATE_BO_N`, consumed by `_place_control_logic()`'s own
+    rate-limit latch as its SET_BAR-equivalent input.
+
+    THE FENCEPOST, worked through rather than assumed: loading N and counting down,
+    the K-th DOWN edge leaves the count at N-K; the count first goes negative (borrow)
+    at K=N+1. For the borrow to land on the 250th edge (250 x 1ms = 250.000ms after
+    load), N+1=250, i.e. N=249, not 250. Preset 250 would have given 251ms.
+
+    CPU (count-up, pin 5) tied +5V on both stages -- never used. CLR (pin 14) tied to
+    `POR`, same power-on-clear net as the queue and dose down-counter, for the same
+    reason (an undefined power-on count here would give an undefined, possibly-zero
+    rate-limit window at first boot, defeating the welfare limit on the very first
+    dose after power-up). `~CO` and QA-QD unused on both stages, no_connect --
+    nothing external reads this counter's instantaneous value, only its borrow event.
+    """
+    stage_refs = []
+    presets = (
+        (X_U15, "+5V", "GND", "GND", "+5V"),          # LSB: A,B,C,D = 1,0,0,1 = 0x9
+        (X_U15 + DOWN_COUNTER_DX, "+5V", "+5V", "+5V", "+5V"),  # MSB: 1,1,1,1 = 0xF
+    )
+    down_in = "STEP_CLK"  # LSB's own DOWN source -- free-running, not gated (same
+    # simplification _place_down_counter() already uses for its own LSB stage)
+    for i, (x, a_net, b_net, c_net, d_net) in enumerate(presets):
+        ref = sch.next_ref("U")
+        pins = sch.place("74xx", "74HC193", ref, "74HC193", x, Y_U15,
+                          footprint=FOOTPRINT_SOIC16,
+                          extra_props={"Description": f"4-bit down-counter, nibble {i} of the "
+                                                       f"fixed 249-count (250ms) rate-limit timer"})
+        down_net = down_in if i == 0 else "RATE_BORROW_0"
+        bo_net = "RATE_BO_N" if i == 1 else "RATE_BORROW_0"
+        used = {
+            "15": a_net, "1": b_net, "10": c_net, "9": d_net,
+            "11": "PRESET_LOAD_N", "14": "POR",
+            "5": "+5V", "4": down_net, "13": bo_net,
+            "8": "GND", "16": "+5V",
+        }
+        for num, net in used.items():
+            px, py = pin_pos(x, Y_U15, pins[num])
+            sch.label(net, px, py)
+        for num in ("3", "2", "6", "7", "12"):
+            px, py = pin_pos(x, Y_U15, pins[num])
+            sch.no_connect(px, py)
+        decouple(sch, x, Y_U15)
+        stage_refs.append(ref)
+
+    refs["rate_limit_counter_u"] = stage_refs
+
+
+def _place_preset_readback(sch, refs):
+    """FIX ROUND 1 (commits 1da1a47, 24b3596): the supervisor must both VALIDATE the
+    16-bit step preset (design spec Sec.4.2: a non-multiple of 200, or outside 1-4
+    revolutions, is a configuration error it refuses to arm on) and ANNOUNCE it (Sec.
+    2.2.1) -- so it needs the value, and 16 more parallel nets is the wrong way to
+    move it (Task 7's own CONTRACT_NETS is not a place to add 16 entries for one
+    number). Two cascaded 74HC165 (real, installed, extends-free -- no substitution
+    needed) parallel-load the SAME 16 `DIP_BITn` nets `_place_down_counter()` already
+    wires to the down-counter's own preset inputs (one physical DIP switch position,
+    two independent consumers -- no duplicate switches), then shift the whole word out
+    serially over exactly three wires.
+
+    PIN FUNCTION, real, extracted before wiring: `~PL` (pin 1, active LOW) is
+    parallel-load -- while LOW, Q7 tracks D7 combinatorially; must be HIGH to shift.
+    `CP` (pin 2) is the shift clock, rising-edge. `~CE` (pin 15, active LOW) is clock
+    inhibit -- tied GND (permanently enabled), same "active-low enable tied
+    permanently enabled" convention `gen_juicer_interface.py`'s own U6 `/E` pin
+    already established for this project. `DS` (pin 10) is the serial input, for
+    cascading. `Q7`/`~Q7` (pins 9/7) are the serial outputs.
+
+    CASCADE: U18 (bits 8-15, the far device) has its own `DS` tied GND (nothing feeds
+    into the start of the chain) and its `Q7` feeds U17 (bits 0-7)'s own `DS`. U17's
+    `Q7` is `PRESET_DATA` -- the one wire the supervisor actually reads. Exact
+    serial bit order (which of the 16 bits appears first after a load-then-clock
+    sequence) is a property of this real, standard cascade, documented here rather
+    than asserted, for Task 9's own firmware to read off directly: U18 (bits 8-15)
+    is FARTHER from the output, so ITS bits shift out LAST.
+
+    `~PL` = `PRESET_LOAD`, `CP` = `PRESET_CLK` -- BOTH newly consumed contract nets,
+    driven by the supervisor (the natural master of a readout it initiates), undriven
+    until Task 9 exists. Given weak defaults matching each pin's own safe idle
+    reading: `PRESET_LOAD` pulled to +5V (idle = shift mode, not continuously
+    re-loading), `PRESET_CLK` pulled to GND (idle LOW, so the supervisor's first real
+    clock pulse is a clean rising edge) -- same "producer doesn't exist yet" pattern
+    as `QUIET_SW`/`ARM_SW`, same fix.
+    """
+    # Pull resistors placed at a THIRD column (X_U17 - 2*SAT_DX), clear of BOTH U17's
+    # own pins AND its decoupling cap (which decouple() itself places at
+    # X_U17-SAT_DX) -- an earlier draft used X_U17-SAT_DX for these too and put the
+    # PRESET_LOAD pull-up's own pin exactly on top of that decoupling cap's GND pin,
+    # caught by the coordinate-collision scan as a GND/PRESET_LOAD merge.
+    two_pin(sch, "Device", "R", "R", "100k", X_U17 - 2 * SAT_DX, Y_U17,
+            "+5V", "PRESET_LOAD", footprint=FOOTPRINT_R)
+    two_pin(sch, "Device", "R", "R", "100k", X_U17 - 2 * SAT_DX, Y_U17 + SAT_DY,
+            "PRESET_CLK", "GND", footprint=FOOTPRINT_R)
+
+    stage_refs = []
+    stages = (
+        (X_U17, [f"DIP_BIT{n}" for n in range(0, 8)], "SHIFT_8_15", "PRESET_DATA"),   # U17: near
+        (X_U17 + DOWN_COUNTER_DX, [f"DIP_BIT{n}" for n in range(8, 16)], "GND", "SHIFT_8_15"),  # U18: far
+    )
+    for x, bit_nets, ds_net, q7_net in stages:
+        ref = sch.next_ref("U")
+        pins = sch.place("74xx", "74HC165", ref, "74HC165", x, Y_U17,
+                          footprint=FOOTPRINT_SOIC16,
+                          extra_props={"Description": "8-bit parallel-in/serial-out shift "
+                                                       "register -- preset readback"})
+        d_pins = {0: "11", 1: "12", 2: "13", 3: "14", 4: "3", 5: "4", 6: "5", 7: "6"}
+        used = {
+            "1": "PRESET_LOAD", "2": "PRESET_CLK", "15": "GND",   # ~PL, CP, ~CE
+            "10": ds_net, "9": q7_net,
+            "8": "GND", "16": "+5V",
+        }
+        for bit_offset, pnum in d_pins.items():
+            used[pnum] = bit_nets[bit_offset]
+        for num, net in used.items():
+            px, py = pin_pos(x, Y_U17, pins[num])
+            sch.label(net, px, py)
+        px, py = pin_pos(x, Y_U17, pins["7"])   # ~Q7, unused complementary output
+        sch.no_connect(px, py)
+        decouple(sch, x, Y_U17)
+        stage_refs.append(ref)
+
+    refs["preset_shift_u"] = stage_refs
+
+
 def _place_prime_purge(sch, refs):
     """Step 5a: PRIME (forward) and PURGE (reverse) -- two momentary panel switches
     that run the head continuously, bypassing the dose counter entirely, and that must
@@ -796,30 +1028,26 @@ def _place_prime_purge(sch, refs):
     so one inverter correctly serves all three cases (normal / prime / purge) with no
     separate case for "normal operation" to get wrong.
 
-    THE HARDWARE ARM OVERRIDE (Q1, Transistor_BJT:Q_NPN_EBC -- extends-free root,
-    Value overridden to 2N3904, the real, common small-signal NPN part; SAME
-    substitution pattern as every 74xx part on this sheet placed by its real base
-    symbol name -- checked: Transistor_BJT:2N3904's own symbol DOES exist but extends
-    Q_NPN_EBC and overrides a `ki_fp_filters` property its parent does not itself
-    define, which trips kicad_sch.py's own _flatten_extends() assertion; Q_NPN_EBC
-    itself is real, extends-free, and pin-verified (1=E,2=B,3=C) before use, exactly
-    kicad_sch.py's own documented escape hatch for this situation -- see that
-    assertion's own message). Base driven from PRIME_OR_PURGE through a 1k resistor;
-    emitter to GND; collector directly on ARM -- an open-collector pulldown, HIGH
-    impedance (no effect on ARM at all) whenever neither switch is held, and a hard
-    pull to GND whenever either is. This satisfies "de-assert ARM in hardware, not
-    only via the supervisor" literally: nothing about this path runs through Task 9.
+    THE ARM GATE (FIX ROUND 1 -- replaces an NPN open-collector override entirely,
+    not merely re-documents it): the first build de-asserted ARM via a transistor
+    pulling the net LOW, flagged in that report as assuming Task 9's own future driver
+    would tolerate contention against it. That assumption is gone, not satisfied:
+    `_place_control_logic()` now makes `ARM` this sheet's own AND-gate OUTPUT --
+    `ARM = ARM_SW AND NOT PRIME AND NOT PURGE` -- with `ARM_SW` (a new contract net)
+    as the supervisor's own request. `PRIME_RAW`/`PURGE_RAW` (this function's own
+    switch nodes, BEFORE the Schmitt clean-up) serve directly as the "NOT PRIME"/
+    "NOT PURGE" terms: each already idles HIGH and goes LOW exactly while its switch
+    is held, which is the exact complement of `PRIME_ACTIVE`/`PURGE_ACTIVE` by the
+    same equation that defines them (`PRIME_ACTIVE = NOT(PRIME_RAW)`), so no extra
+    inverter is needed to get "NOT PRIME" -- it already exists under a different name.
+    No open-drain, no contention, no assumption about anyone else's output stage:
+    `ARM = 0` whenever either switch is held, full stop, by construction of an AND
+    gate, not by one signal overpowering another.
 
-    ARM IS A CONSUME-ONLY NET FOR THIS SHEET (CONTRACT_NETS: "Consumes: ... ARM") -- Q1
-    does not make this sheet a PRODUCER of ARM; it is a safety override that is
-    electrically silent except while active. NOTE7 states plainly, as a requirement
-    forward onto Task 9's own design (same pattern gen_juicer_interface.py's own
-    R16/R17/R18 already used for "the real producer doesn't exist yet"): Task 9's own
-    ARM driver must tolerate this override -- e.g. by driving ARM through its own
-    series resistor, or by itself being open-drain -- since a hard, unresisted
-    push-pull HIGH fighting Q1's saturated pulldown is the one topology this override
-    cannot be safe against, and this sheet has no way to guarantee Task 9 will not
-    build exactly that.
+    THIS SHEET NOW PRODUCES `ARM` (CONTRACT_NETS updated to match) -- Task 6's own
+    witness mux, which consumes `ARM`, is unaffected: it never cared who produced it
+    (the coordinator's own note, confirmed true by inspection -- that mux reads `ARM`
+    by label like any other global net).
 
     THE EMERGENT WITNESS-FAULT PROPERTY, worth recording because it is not obvious:
     this sheet does NOT separately force the witness line anywhere -- de-asserting ARM
@@ -831,7 +1059,7 @@ def _place_prime_purge(sch, refs):
     HIGH absent an active configuration announcement -- exactly "HIGH beyond T_fault"
     per spec Sec.2.2's own table, i.e. FAULT. No new logic on this sheet reaches the
     witness line directly; the property falls out of a gate Task 6 already built,
-    triggered by the one thing this sheet DOES own (ARM).
+    triggered by the one thing this sheet's own AND gate now produces (ARM).
 
     A DOSE INTERRUPTED MID-FLIGHT BY PRIME/PURGE simply pauses, not corrupts: ARM
     dropping cuts GATED_STEP (_place_control_logic()) immediately, freezing the
@@ -859,23 +1087,11 @@ def _place_prime_purge(sch, refs):
         sch.label(raw_net, px, py)
         two_pin(sch, "Device", "R", "R", "10k", x + SAT_DX, y, raw_net, "+5V", footprint=FOOTPRINT_R)
         refs[f"{raw_net.lower()}_sw"] = sw_ref
-
-    q_ref = sch.next_ref("Q")
-    pins = sch.place("Transistor_BJT", "Q_NPN_EBC", q_ref, "2N3904", X_QOV, Y_QOV,
-                      footprint=FOOTPRINT_SOT23,
-                      extra_props={"Description": "Hardware ARM override -- open-collector "
-                                                   "pulldown during PRIME/PURGE"})
-    px, py = pin_pos(X_QOV, Y_QOV, pins["1"])
-    sch.label("GND", px, py)
-    px, py = pin_pos(X_QOV, Y_QOV, pins["3"])
-    sch.label("ARM", px, py)
-    r_base = two_pin(sch, "Device", "R", "R", "1k", X_QOV - SAT_DX, Y_QOV,
-                      "PRIME_OR_PURGE", "ARM_OVERRIDE_BASE", footprint=FOOTPRINT_R)
-    px, py = pin_pos(X_QOV, Y_QOV, pins["2"])
-    sch.label("ARM_OVERRIDE_BASE", px, py)
-
-    refs["arm_override_q"] = q_ref
-    refs["arm_override_base_r"] = r_base
+    # FIX ROUND 1: the NPN open-collector ARM override (Q1) is REMOVED -- ARM is now
+    # this sheet's own AND-gate output (_place_control_logic()), not a net any switch
+    # here pulls directly. X_QOV/Y_QOV (the override's old panel-row slot) is left
+    # unused rather than reclaimed, so a future diff against the first build's own
+    # layout stays legible.
 
 
 def _place_panel_and_por(sch, refs):
@@ -1010,7 +1226,8 @@ def _place_annotations(sch):
     ], X_NOTE, Y_NOTE3)
 
     note_block(sch, [
-        "STEP 4 -- ARM GATE AND THE HARDWARE RATE LIMITER (verbatim):",
+        "STEP 4 -- ARM GATE AND THE HARDWARE RATE LIMITER (verbatim, still true of the",
+        "welfare property; the MECHANISM below is fix round 1, commits 1da1a47/24b3596):",
         "",
         "\"This monostable is a welfare limit. It is independent of the supervisor and",
         "of the queue: no firmware state, and no burst from the task, can raise the",
@@ -1018,12 +1235,24 @@ def _place_annotations(sch):
         "doses separable on the witness line is a consequence of this part, so",
         "changing it changes how the recorded line decodes.\"",
         "",
-        "U8 unit A: triggered on DOSE_ACTIVE's own rising edge, Rext=560k/Cext=1uF ->",
-        "tw = 0.45 x R x C = 252 ms (nominal K-factor; 0.28-0.45 across vendors/",
-        "process -- bench-verify against the real sourced 74HC123 at BOM lock).",
-        "RATE_LIMIT_READY (~Q) gates DOSE_START_POS (_place_control_logic()) --",
-        "200 ms dose + 50 ms enforced minimum LOW = 250 ms period = 4 doses/s max,",
-        "exactly spec Sec.3.1's own table.",
+        "FIX ROUND 1 -- WHY THIS IS A COUNTER, NOT THE RC MONOSTABLE THE QUOTE ABOVE",
+        "ORIGINALLY DESCRIBED: gap = T_retrigger - T_dose = 250-200 = 50 ms is not",
+        "slack -- it is the margin design spec Sec.2.2's own witness decoder needs to",
+        "keep two doses from decoding as one Sec.2.2.1 CONFIGURATION FRAME (ceiling",
+        "35 ms), which would silently drop reward events from the welfare count.",
+        "Tolerance budget on T_retrigger: -6%. A 74HC123 varies +-20% routinely once",
+        "K-factor/R/C tolerances stack; at -10% (225 ms) the gap is 25 ms and doses",
+        "merge. A timing constant the RECORDED DATA'S OWN INTERPRETATION depends on",
+        "does not belong in an RC network.",
+        "",
+        "THE FIX: count STEP_CLK instead (_place_rate_limit_counter()). Two 74HC193,",
+        "preset 249 (fencepost: N+1 edges to borrow, so N=249 gives exactly the 250th",
+        "edge = 250.000 ms at the crystal's own ~50 ppm), loaded by the same",
+        "PRESET_LOAD_N pulse that presets the dose down-counter. RATE_LIMIT_READY",
+        "(a NAND latch, _place_control_logic(), set by this counter's own final ~BO,",
+        "reset by PRESET_LOAD_N) gates DOSE_START_POS -- 200 ms dose + 50 ms enforced",
+        "minimum LOW = 250 ms period = 4 doses/s max, exactly spec Sec.3.1's own table,",
+        "now at crystal accuracy rather than a nominal RC K-factor.",
     ], X_NOTE, Y_NOTE4)
 
     note_block(sch, [
@@ -1058,11 +1287,14 @@ def _place_annotations(sch):
         "welfare count. This is not a convenience interlock; it is what keeps a count",
         "of delivered pulses meaning what it says.\"",
         "",
-        "Both switches de-assert ARM in hardware via Q1, an open-collector NPN",
-        "pulldown (_place_prime_purge()) -- not only via the supervisor. The witness-",
-        "into-FAULT property is an EMERGENT consequence of that, not separate logic:",
-        "see _place_prime_purge()'s own docstring for exactly how ARM LOW routes",
-        "through Task 6's already-committed witness mux to a continuously-HIGH",
+        "Both switches de-assert ARM in hardware -- not only via the supervisor -- via",
+        "an AND gate, not a contested net (FIX ROUND 1, commit 1da1a47: ARM = ARM_SW",
+        "AND NOT PRIME AND NOT PURGE, _place_control_logic()). The first build used an",
+        "NPN open-collector pulldown here; removed, not merely re-justified, once ARM",
+        "became this sheet's own gate output rather than a net two sources shared. The",
+        "witness-into-FAULT property is an EMERGENT consequence of ARM=0, not separate",
+        "logic: see _place_prime_purge()'s own docstring for exactly how ARM LOW",
+        "routes through Task 6's already-committed witness mux to a continuously-HIGH",
         "WITNESS_OUT.",
         "",
         "PANEL INDICATION IS MOMENTARY-CHECK ONLY (verbatim):",
@@ -1084,47 +1316,78 @@ def _place_annotations(sch):
         "THE MID-DOSE RE-TRIGGER FIX: DOSE_START_POS = AND(AND(QUEUE_NOT_EMPTY,",
         "RATE_LIMIT_READY), AND(ARM, DOSE_ACTIVE_BAR)) -- the DOSE_ACTIVE_BAR term is",
         "load-bearing, not decoration. Without it, a queued burst longer than one dose",
-        "(rate-limit window ~250ms, a 4-revolution dose runs 800ms) lets the rate",
+        "(rate-limit window 250ms, a 4-revolution dose runs 800ms) lets the rate",
         "limiter re-open WHILE THE DOWN-COUNTER IS STILL COUNTING the first dose,",
         "re-firing the LOAD-pulse monostable and tearing the preset out from under an",
         "in-progress count. DOSE_ACTIVE_BAR (the NAND latch's own second output, free)",
         "closes it: a new dose can only start once the PREVIOUS one's own ~BO has",
         "actually fired.",
         "",
-        "REQUIREMENT FORWARD ONTO TASK 9 (same pattern as gen_juicer_interface.py's",
-        "own R16/R17/R18 -- \"the real producer doesn't exist yet\"): Q1",
-        "(_place_prime_purge()) pulls ARM to GND as an open-collector override. Task",
-        "9's own ARM driver must tolerate this -- e.g. its own series resistor, or",
-        "itself open-drain -- since an unresisted push-pull HIGH fighting Q1's",
-        "saturated pulldown is the one topology this override is not safe against,",
-        "and this sheet cannot guarantee Task 9 will avoid it.",
+        "FIX ROUND 1 (commit 1da1a47): the ARM override is now a gate, not a contested",
+        "net -- ARM = ARM_SW AND NOT PRIME AND NOT PURGE (U10 gates 3/4). This removed",
+        "the first build's own forward requirement on Task 9's output stage (an NPN",
+        "pulldown fighting a hypothetical push-pull HIGH) rather than merely",
+        "documenting around it: there is no longer any net two independent sources",
+        "drive, so no assumption about Task 9's own driver topology is needed.",
+        "",
+        "NOT SIMULATED, STATED PLAINLY SO BRING-UP INHERITS IT RATHER THAN",
+        "REDISCOVERING IT: both this latch's own SET/RESET transitions and the rate-",
+        "limit latch's identical structure were verified by hand-tracing the NAND",
+        "truth table (task-7-report.md) and by netlist/ERC (real pins, real nets, zero",
+        "coordinate collisions) -- NOT by gate-propagation-delay simulation. The",
+        "borrow-triggered asynchronous reset (both latches) is the standard,",
+        "long-precedented 74193 technique for this; its FINE timing margin against the",
+        "gated clock's own edge is not something kicad-cli or this generator can",
+        "check. Task 16 bench item: confirm no missed or duplicated steps/rate-limit",
+        "windows across the DIP-switch and STEP_CLK extremes actually built, not just",
+        "the ones reasoned about here.",
+        "",
+        "THE DOSE_ACTIVE LATCH'S POWER-ON STATE IS UNDEFINED (NAND latches have none)",
+        "-- WHY THAT IS BOUNDED, CHECKED AGAINST WHAT IS ACTUALLY BUILT, NOT ASSUMED:",
+        "ARM = AND(ARM_SW, PRIME_RAW, PURGE_RAW) reads LOW at cold power-up regardless",
+        "of DOSE_ACTIVE's own state (ARM_SW is pulled to GND with no producer yet, per",
+        "spec Sec.6.2.1's own power-up-in-FAULT posture) -- so GATED_STEP = AND(STEP_",
+        "CLK, ARM, DOSE_ACTIVE) stays LOW no matter what DOSE_ACTIVE reads, and no STEP",
+        "pulse -- therefore no rotor motion -- can occur. Separately, the witness pulse",
+        "(DOSE_PULSE) is the SUPERVISOR's own encoder-confirmed signal (design spec",
+        "Sec.6.1), never wired from this sheet's own DOSE_ACTIVE at all -- confirmed by",
+        "grep of this file's own net list, not assumed from the block diagram. A",
+        "spurious power-on DOSE_ACTIVE=1 therefore cannot produce a dose or a witness",
+        "pulse; it self-corrects within one STEP_CLK period (1ms) of arming, once",
+        "ARM=1 lets the POR-cleared down-counter run and immediately underflow.",
     ], X_NOTE, Y_NOTE7)
 
     note_block(sch, [
-        "THIS BUILD IS INCOMPLETE, two ways, both documented rather than silently",
-        "dropped or silently exceeded (Task 7's own CONTRACT_NETS is EXACTLY the seven",
-        "the coordinator's dispatch names -- no eighth slot invented here):",
+        "FIX ROUND 1 INDEX (commits 1da1a47, 24b3596 -- full reasoning in each cited",
+        "function's own docstring, not repeated here):",
+        "  1. Rate limiter: RC monostable -> crystal-derived counter (NOTE4,",
+        "     _place_rate_limit_counter()). A -6% tolerance budget cannot be met by a",
+        "     part that varies +-20%.",
+        "  2. Contract nets 17 -> 22: QUEUE_OVERFLOW, PRESET_CLK/DATA/LOAD, ARM_SW",
+        "     added -- see CONTRACT_NETS' own module-level comment.",
+        "  3. ARM: moved from consumed to PRODUCED here, an AND gate replacing an NPN",
+        "     open-collector override (NOTE6/NOTE7, _place_control_logic()).",
         "",
-        "1. QUEUE_OVERFLOW (U2's own ~CO, inverted by U14 unit 5) is a real, correctly",
-        "   derived, active-HIGH fault signal -- \"Overflow asserts a fault to the",
-        "   supervisor\" per the brief -- but has no contract net to carry it to Task",
-        "   9, which does not exist yet. It is a plain net, ready to be read by name",
-        "   the moment that sheet exists (this file's own idiom needs no hierarchical",
-        "   pin for that), but that connection is not made here.",
+        "WHAT WAS PREVIOUSLY A DOCUMENTED GAP AND IS NOW CLOSED: QUEUE_OVERFLOW",
+        "(U2's own ~CO, inverted by U14 unit 5) and the 16-bit preset now both reach",
+        "Task 9 for real -- QUEUE_OVERFLOW as a contract net directly, the preset via",
+        "_place_preset_readback()'s own 74HC165 cascade over PRESET_CLK/DATA/LOAD",
+        "(three wires, not sixteen). Neither is invented ahead of Task 9's own design:",
+        "both are exactly the nets the coordinator's own dispatch names.",
         "",
-        "2. The supervisor's own preset-validation (spec Sec.4.2: reject a setting",
-        "   that is not a whole multiple of 200 steps, or outside 1-4 revolutions) has",
-        "   no wired path to see these 16 DIP_BITn nets either, for the same reason.",
-        "   Task 9's own sheet will need its own tap onto them by name.",
+        "STILL UNDRIVEN UNTIL TASK 9 EXISTS (same pattern, same fix, each documented",
+        "at its own placement site): ARM_SW (pulled to GND, disarmed-by-default,",
+        "_place_control_logic()), PRESET_LOAD (pulled to +5V, idle=shift-mode) and",
+        "PRESET_CLK (pulled to GND, idle=ready-for-a-clean-rising-edge), both",
+        "_place_preset_readback()). All three are weak (100k) and will be overpowered",
+        "trivially once Task 9's real push-pull outputs exist, same precedent",
+        "gen_juicer_interface.py's own R16/R17/R18 set.",
         "",
-        "3. PART SUBSTITUTIONS, no installed KiCad symbol for the brief's exact class",
-        "   (same discipline as #1/#2 -- named plainly, not smoothed over): 74HC40103",
-        "   -> four 74HC193 (_place_down_counter()); 74HC08/74HC32 -> 74LS08/74LS32",
-        "   root symbols, Value-overridden (_place_control_logic()); Transistor_BJT:",
-        "   2N3904's own symbol extends Q_NPN_EBC in a way kicad_sch.py's own",
-        "   _flatten_extends() cannot resolve (a `ki_fp_filters` override with no",
-        "   parent definition) -- placed as Q_NPN_EBC directly, Value=2N3904",
-        "   (_place_prime_purge()).",
+        "PART SUBSTITUTIONS, no installed KiCad symbol for the brief's exact class",
+        "(named plainly, not smoothed over): 74HC40103 -> four 74HC193",
+        "(_place_down_counter()); 74HC08/74HC32 -> 74LS08/74LS32 root symbols, Value-",
+        "overridden (_place_control_logic()). 74HC165 (_place_preset_readback())",
+        "needed NO substitution -- it is itself a real, installed, extends-free part.",
     ], X_NOTE, Y_NOTE8)
 
 
@@ -1157,6 +1420,8 @@ def build() -> tuple[Sch, dict]:
     _place_queue_counter(sch, refs)
     _place_down_counter(sch, refs)
     _place_monostables(sch, refs)
+    _place_rate_limit_counter(sch, refs)      # fix round 1
+    _place_preset_readback(sch, refs)         # fix round 1
     _place_control_logic(sch, refs)
     _place_prime_purge(sch, refs)
     _place_panel_and_por(sch, refs)
