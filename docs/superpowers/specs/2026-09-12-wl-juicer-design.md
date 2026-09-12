@@ -286,6 +286,11 @@ total is a lower bound on fluid delivered"* — from a bound to a measurement.
 > under-delivers. `QUEUE_OVERFLOW` must also **latch** until cleared: a momentary level pulse can
 > be missed entirely by a supervisor not watching at that instant. Dropping requests beyond the
 > depth is acceptable and recordable; losing the queue's contents while reporting nothing is not.
+>
+> The latch needs a clear line: **`QUEUE_OVERFLOW_CLR_N`**, active-low, driven by the
+> supervisor (§4.3), idling HIGH so **a hung or absent supervisor leaves the fault standing**
+> rather than silently clearing it. Polarity is in the name deliberately — this is exactly
+> the class of signal that inverts silently.
 
 > **Why the rate limiter is a counter and not an RC monostable — added 2026-09-12 from Task 7.**
 > That 50 ms is not slack; it is the margin the witness decoder needs. It must stay above the
