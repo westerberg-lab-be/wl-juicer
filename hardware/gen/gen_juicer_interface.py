@@ -164,10 +164,11 @@ X_R3, Y_R3 = GRID(20), Y_ROW2            # R3: 100k pull-up, opto1 collector -> 
 # (fix round 1: was 47k -- see _place_input_chain()'s own docstring and NOTE1)
 X_U2, Y_U2 = GRID(60.96), Y_ROW2         # U2: 74HC14, unit 1 (the real Schmitt gate)
 
-# Row 3: the witness mux + its three defensive pull resistors -- own private row.
+# Row 3: the witness mux + its two remaining defensive pull resistors -- own private
+# row. (A third, on ARM, was removed at Task 7 fix round 3 -- ARM now has a real
+# low-impedance driver project-wide; see _place_witness_mux()'s own docstring.)
 Y_ROW3 = GRID(3 * ROW_PITCH)
 X_U3, Y_U3 = GRID(101.6), Y_ROW3 + GRID(25.4)  # U3: 74LS157 (74HC157-class mux)
-X_R4, Y_R4 = GRID(20), Y_ROW3             # R4: 100k, ARM -> GND (disarmed-by-default)
 X_R5, Y_R5 = GRID(20), Y_ROW3 + SAT_DY    # R5: 100k, DOSE_PULSE -> GND (idle-LOW)
 X_R6, Y_R6 = GRID(20), Y_ROW3 + 2 * SAT_DY  # R6: 100k, CFG_PULSE -> +5V (idle-HIGH)
 
@@ -437,17 +438,29 @@ def _place_witness_mux(sch, refs):
     each tied to GND, each Z output no_connect -- same "never leave a CMOS input
     floating" discipline as U2's own unused gates.
 
-    R4/R5/R6: THIS BUILD IS INCOMPLETE -- Task 9 (the sequencer sheet that actually
-    drives ARM/DOSE_PULSE/CFG_PULSE) does not exist yet, so without these three weak
-    (100k) pull resistors, S/I0a/I1a would float exactly the way gen_juicer_power.py's
-    own Q3_GATE would have floated against QUIET before that file's own defensive pull-up
-    (same fix, same reasoning, restated in NOTE7): each resistor's DIRECTION matches that
-    net's own idle baseline (design spec Sec.2.2/2.2.1), not an arbitrary choice --
-    R4 pulls ARM to GND (disarmed-by-default, matching Sec.6.2.1's power-up-in-FAULT
-    posture), R5 pulls DOSE_PULSE to GND (its own idle-LOW baseline), R6 pulls CFG_PULSE
-    to +5V (its own idle-HIGH baseline). 100k is weak enough that Task 9's real push-pull
-    outputs will overpower all three trivially once that sheet exists, exactly as
-    gen_juicer_power.py's own docstring states for QUIET/Q3_GATE.
+    R5/R6: THIS BUILD IS INCOMPLETE -- Task 9 (the sequencer sheet that actually
+    drives DOSE_PULSE/CFG_PULSE) does not exist yet, so without these two weak (100k)
+    pull resistors, I0a/I1a would float exactly the way gen_juicer_power.py's own
+    Q3_GATE would have floated against QUIET before that file's own defensive pull-up
+    (same fix, same reasoning, restated in NOTE7): each resistor's DIRECTION matches
+    that net's own idle baseline (design spec Sec.2.2/2.2.1), not an arbitrary choice
+    -- R5 pulls DOSE_PULSE to GND (its own idle-LOW baseline), R6 pulls CFG_PULSE to
+    +5V (its own idle-HIGH baseline). 100k is weak enough that Task 9's real
+    push-pull outputs will overpower both trivially once that sheet exists, exactly
+    as gen_juicer_power.py's own docstring states for QUIET/Q3_GATE.
+
+    NO DEFENSIVE PULL ON S (ARM) -- REMOVED, Task 7 fix round 3, not merely
+    superseded: ARM now has a real, low-impedance driver project-wide (the sequencer
+    sheet's own AND gate, gen_juicer_sequencer.py's _place_control_logic(), which
+    also carries the disarmed-by-default posture ARM's own weak pull-down used to
+    provide -- ARM_SW, one of that gate's own inputs, is itself pulled to GND with no
+    supervisor yet, giving the identical power-up-disarmed result Sec.6.2.1 asks for,
+    one level removed). A second, independent 100k pull-down on the same net was
+    flagged as vestigial dead weight by the coordinator's own review (harmless
+    against an HC gate, but unexplained if left in place) -- removed rather than kept
+    with a comment, since this project's own precedent (the first build's NPN ARM
+    override, similarly superseded) is to remove a part once its job is done by
+    construction elsewhere, not to leave it as an artifact needing a footnote.
     """
     u3_ref = sch.next_ref("U")
     pins = sch.place(
@@ -467,13 +480,14 @@ def _place_witness_mux(sch, refs):
         sch.no_connect(px, py)
 
     cap = two_pin(sch, "Device", "C", "C", "100nF", X_U3 - SAT_DX, Y_U3, "+5V", "GND", footprint=FOOTPRINT_C_SMALL)
-    r4 = two_pin(sch, "Device", "R", "R", "100k", X_R4, Y_R4, "ARM", "GND", footprint=FOOTPRINT_R)
+    # FIX ROUND 3 (Task 7, commit a20ea26 series): R4, ARM's own vestigial pull-down,
+    # REMOVED here -- see this function's own docstring for why it is no longer
+    # needed and why removal (not a "kept, here's why" comment) is the right call.
     r5 = two_pin(sch, "Device", "R", "R", "100k", X_R5, Y_R5, "DOSE_PULSE", "GND", footprint=FOOTPRINT_R)
     r6 = two_pin(sch, "Device", "R", "R", "100k", X_R6, Y_R6, "+5V", "CFG_PULSE", footprint=FOOTPRINT_R)
 
     refs["witness_mux_u"] = u3_ref
     refs["witness_mux_decouple_c"] = cap
-    refs["arm_pulldown_r"] = r4
     refs["dose_pulse_pulldown_r"] = r5
     refs["cfg_pulse_pullup_r"] = r6
 
@@ -667,17 +681,25 @@ def _place_annotations(sch):
     ], X_NOTE, Y_NOTE6)
 
     note_block(sch, [
-        "THIS BUILD IS INCOMPLETE: Task 9 (sequencer) does not exist yet, so ARM,",
+        "THIS BUILD IS INCOMPLETE: Task 9 (sequencer) does not exist yet, so",
         "DOSE_PULSE and CFG_PULSE are undriven in this commit. Same situation",
         "gen_juicer_power.py's own QUIET/Q3_GATE faced against Task 7 -- same fix, weak",
         "pull resistors matching each net's own idle baseline, overpowered trivially once",
         "Task 9's real push-pull outputs exist:",
-        "  R4 100k: ARM -> GND        (disarmed-by-default, spec Sec.6.2.1)",
-        "  R5 100k: DOSE_PULSE -> GND  (matches its own idle-LOW baseline, Sec.2.2)",
-        "  R6 100k: CFG_PULSE -> +5V   (matches its own idle-HIGH baseline, Sec.2.2.1)",
+        "  100k: DOSE_PULSE -> GND     (matches its own idle-LOW baseline, Sec.2.2)",
+        "  100k: +5V -> CFG_PULSE      (matches its own idle-HIGH baseline, Sec.2.2.1)",
         "kicad-cli sch erc still reports one warning per net -- expected and accepted,",
         "matching Task 5's own precedent for QUIET, not silenced by these resistors",
         "(100k is deliberately weak).",
+        "",
+        "ARM IS DIFFERENT (Task 7 fix round 3): it is driven project-wide by the",
+        "sequencer sheet's own AND gate (ARM = ARM_SW AND NOT PRIME AND NOT PURGE) --",
+        "a real, low-impedance source, not an undriven net. This sheet's own former",
+        "defensive pull-down on ARM (100k to GND, disarmed-by-default) was removed",
+        "rather than kept: it became vestigial dead weight once that gate existed, and",
+        "the disarmed-by-default posture it provided is preserved anyway (the",
+        "sequencer's own ARM_SW is itself pulled to GND with no supervisor yet, giving",
+        "the identical power-up-disarmed result one level removed).",
         "",
         "PART SUBSTITUTIONS (no installed KiCad symbol for the brief's exact class):",
         "U1/U4 placed as Isolator:TLP291(Y,E) (real, installed, currently-produced)",
