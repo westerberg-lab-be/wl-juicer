@@ -846,10 +846,24 @@ to EMC* Ch. 3 §3.2) gives the corner as `f₂ = 1/(π·t_r)`, above which ampli
 period and nothing else — there is no efficiency penalty in a linear drive. This is the single
 best return in the design.
 
-**2. A common-mode choke at each BNC, which this design did not have.** IO-001 wants a ferrite,
-CM choke or TVS within 25 mm of an external connector, and the rationale is the part that
-matters: common-mode current on attached cables dominates radiated emission at 30–300 MHz, and
-the quantity involved is microamps. The reference's worked example — 5 µA on a 1 m cable at
+**2. Common-mode suppression on each BNC, which this design did not have.** IO-001 wants a
+ferrite, CM choke or TVS within 25 mm of an external connector, and the rationale is the part
+that matters: common-mode current on attached cables dominates radiated emission at 30–300 MHz,
+and the quantity involved is microamps.
+
+> **Corrected 2026-09-12 by Task 6, which found this unimplementable as written.** This section
+> originally said "add a common-mode choke at each BNC, inboard of the bond" — as though it were
+> a board component. **It is not, and a series part on the centre conductor does not do it.**
+> Common-mode current on a coax flows on the **outside of the shield**; a bead in series with
+> the centre conductor filters *differential* noise and leaves the CM path untouched. Choking it
+> requires the centre and shield to pass through a **common** core — which, for a panel BNC whose
+> shield lands on the enclosure at the connector, means a **clip-on ferrite on the cable**, not a
+> footprint on the PCB.
+>
+> So: **CM suppression here is an assembly and BOM item — one clip-on ferrite per coax** — and
+> the sheet must say so, or a later reader will believe the board does something it cannot. A
+> series bead on the centre conductor may still earn its place for differential noise, but it
+> must not be labelled as the CM measure. The reference's worked example — 5 µA on a 1 m cable at
 100 MHz gives 46.4 dBµV/m at 3 m, which our own evaluation of
 `E = µ₀·f·L·I_CM/r` reproduces exactly — is the anchor.
 
