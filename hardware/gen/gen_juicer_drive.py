@@ -197,6 +197,7 @@ Y_NOTE4 = GRID(7 * ROW_PITCH)   # dissipation budget, in numbers, against the re
 Y_NOTE5 = GRID(8 * ROW_PITCH)   # why linear at all (verbatim quote)
 Y_NOTE6 = GRID(9 * ROW_PITCH)   # TH-002 keep-out + local bulk decoupling rationale
 Y_NOTE7 = GRID(10 * ROW_PITCH)  # part substitutions + real-datasheet verification index
+Y_NOTE8 = GRID(11 * ROW_PITCH)  # fix round 1: why no dead-time circuit -- RTN topology
 NOTE_DY = GRID(5.08)
 
 
@@ -430,15 +431,28 @@ def _place_phase_driver(sch, refs, ph, x0, y0, coil1_net, coil2_net, opamp_ref, 
     inverter cannot be built to swing 0-VBAT off a +5V supply, and inventing a second
     high-voltage active stage to save one transistor is not a saving.
 
-    GATE SLEW RATE -- A SPECIFICATION, ANNOTATED HERE AND AGAIN ON-SHEET (NOTE2). Each
-    leg's shared gate node reaches its two MOSFETs through its OWN series resistor
-    (R_hbg=10k) rather than a shared low-impedance node, both isolating the two gates'
-    own Miller dynamics from each other and setting the RC slew time deliberately:
-    against a bounding C_iss of a few hundred pF up to IRLZ44N's own datasheet-cited
-    1700pF max (hardware/part-selection.md Sec.6), tau=R*C ranges ~0.3-17us, giving
-    10-90% rise times (~2.2*tau) from ~0.7us up to ~37us -- comfortably spanning and
-    exceeding the brief's own t_r>=1us floor at every plausible capacitance, not just the
-    one assumed. See NOTE2 for the f2=1/(pi*t_r) consequence this buys.
+    GATE SLEW RATE -- A SPECIFICATION, ANNOTATED HERE AND AGAIN ON-SHEET (NOTE2, corrected
+    fix round 1). Each leg's shared gate node reaches its two MOSFETs through its OWN
+    series resistor (R_hbg=10k) rather than a shared low-impedance node, both isolating
+    the two gates' own Miller dynamics from each other and setting the RC slew time
+    deliberately: against the REAL fetched C_iss of both bridge devices (IRF9540N,
+    Intl Rectifier/Infineon PD-91437B, 1300pF typ; IRLZ44N, PD-9.1346A, 1700pF typ --
+    fix round 1 replaced an earlier generic "a few hundred pF" placeholder with these),
+    tau=R*C is 13-17us, giving 10-90% rise times (~2.2*tau) of ~28.6-37.4us -- clearing
+    the brief's own t_r>=1us floor by more than an order of magnitude on both real parts,
+    not a placeholder one. See NOTE2 for the f2=1/(pi*t_r) consequence this buys.
+
+    WHY THE SHARED GATE NODE IS SAFE WITHOUT A DEAD-TIME CIRCUIT -- fix round 1, after a
+    coordinator review traced it further than the original build did. `PHASE_x_RTN` (this
+    function's own current-source return node) has EXACTLY THREE NODES in the exported
+    netlist -- the pass MOSFET's drain and the two low-side sources, no path to GND or
+    VBAT -- so any shared-gate-node overlap current must still traverse the regulating
+    pass MOSFET before reaching GND. There is no stiff ground for it to short into, which
+    is the mechanism that makes ordinary H-bridge shoot-through dangerous. Simulated (real
+    IRF9540N/IRLZ44N parameters, a full DIR reversal, threshold corner chosen to maximise
+    overlap): 0.689A peak against a 0.670A baseline, ~3% -- bounded by the current
+    setpoint, not by R_ds(on). See NOTE8 for the full argument; this is why no dead-time
+    circuit is added.
 
     THE CURRENT SOURCE -- op-amp + Rfb/Cc + pass MOSFET, IN THE BRIDGE'S LOW-SIDE RETURN
     (PHASE_x_RTN), exactly spec Sec.5.3's compensated topology, unchanged from the block
@@ -662,12 +676,18 @@ def _place_annotations(sch):
         "    1 us       318 kHz     ~39 dB further down",
         "",
         "This sheet's own R_hbg=10k series resistor into EVERY bridge gate (four legs,",
-        "_place_phase_driver()) gives t_r ~0.7-37us across the plausible C_iss range (a",
-        "few hundred pF up to IRLZ44N's own datasheet-cited 1700pF max, hardware/part-",
-        "selection.md Sec.6) -- clearing the 1us floor at every plausible value, not only",
-        "an assumed one. A 1us transition inside a 1ms step period costs 0.1% of the",
-        "period, and a linear drive pays NO efficiency penalty for a slow edge. The next",
-        "person to touch this sheet will otherwise 'fix' the slow gate drive -- do not.",
+        "_place_phase_driver()) is checked against BOTH real bridge devices' own",
+        "datasheet C_iss -- fix round 1, replacing an earlier generic 'a few hundred pF'",
+        "placeholder with the real fetched figures, fetched directly (not from either",
+        "part's own name or a distributor summary):",
+        "  IRF9540N (Intl Rectifier/Infineon PD-91437B): Ciss=1300pF typ ->",
+        "    tau=13us, t_r(10-90%)~28.6us.",
+        "  IRLZ44N (Intl Rectifier PD-9.1346A): Ciss=1700pF typ -> tau=17us,",
+        "    t_r~37.4us.",
+        "Both clear the 1us floor by more than an order of magnitude. A 1us transition",
+        "inside a 1ms step period costs 0.1% of the period, and a linear drive pays NO",
+        "efficiency penalty for a slow edge. The next person to touch this sheet will",
+        "otherwise 'fix' the slow gate drive -- do not.",
     ], X_NOTE, Y_NOTE2)
 
     note_block(sch, [
@@ -771,6 +791,37 @@ def _place_annotations(sch):
         "    against the compensated loop: 61.9-62.4deg -- the real, cheaper, slower",
         "    part is fine, confirmed rather than assumed compatible.",
     ], X_NOTE, Y_NOTE7)
+
+    note_block(sch, [
+        "FIX ROUND 1 -- WHY THERE IS NO DEAD-TIME CIRCUIT ON THE SHARED-GATE-NODE BRIDGE",
+        "LEGS. READ THIS BEFORE ADDING ONE. Each leg's P-channel and N-channel gates share",
+        "one slewing node (_place_phase_driver()), which looks like a classic shoot-",
+        "through hazard at first glance -- it is not, and the reason is a real topology",
+        "property, not an assumption.",
+        "",
+        "PHASE_A_RTN / PHASE_B_RTN (the bridge's own low-side common return) has EXACTLY",
+        "THREE NODES in the exported netlist: the pass MOSFET's drain and the two low-",
+        "side sources -- no path to GND, no path to VBAT. Every current a shared-gate-",
+        "node overlap could drive from VBAT through a leg's P-channel and N-channel must",
+        "still traverse the regulating PASS MOSFET before reaching GND. There is no stiff",
+        "ground for an overlap to short into -- the mechanism that makes ordinary H-bridge",
+        "shoot-through dangerous does not exist on this sheet. Cross-conduction here is",
+        "therefore bounded BY THE CURRENT SETPOINT, not by R_ds(on).",
+        "",
+        "SIMULATED, not merely argued: a full DIR reversal with both legs recommutating,",
+        "real IRF9540N/IRLZ44N parameters, at a threshold corner chosen ALGEBRAICALLY TO",
+        "MAXIMISE overlap -- peak current 0.689A against a 0.670A baseline, a ~3% bump.",
+        "At nominal thresholds the loop current dips rather than spikes.",
+        "",
+        "THIS is why no dead-time circuit is added: this topology already forecloses the",
+        "failure dead-time circuits exist to prevent. A future reader who sees slow,",
+        "shared-node gate edges and reaches for dead-time logic to fix a 'shoot-through",
+        "hazard' would be solving a problem this sheet does not have -- do not add one.",
+        "Task 16 bench item: confirm with a current probe on VBAT during a real DIR",
+        "reversal -- this is a topology/simulation argument, not a bench measurement,",
+        "same honesty class as every other unmeasured margin this project flags rather",
+        "than hides.",
+    ], X_NOTE, Y_NOTE8)
 
 
 def build() -> tuple[Sch, dict]:
