@@ -13,5 +13,6 @@
 	(lib (name "Connector_JST") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Connector_JST.pretty") (options "") (descr "JST connector footprints www.jst.com"))
 	(lib (name "Connector_USB") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Connector_USB.pretty") (options "") (descr "USB connector footprints"))
 	(lib (name "Fuse") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Fuse.pretty") (options "") (descr "Fuse and fuse holder footprints"))
+	(lib (name "Inductor_SMD") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Inductor_SMD.pretty") (options "") (descr "Inductor footprints, surface mount -- registered here for L_0603_1608Metric, used for the BNC-line ferrite beads (Task 6)"))
 	(lib (name "wl-juicer") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-juicer.pretty") (options "") (descr "wl-juicer custom footprints: ABD05 sensor pigtail (keyed), pump motor connector (keyed), rotor encoder connector (keyed)"))
 )
