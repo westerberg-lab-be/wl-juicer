@@ -60,8 +60,10 @@ behind it.
 line — and we'd like it to land on `J5B`. It's already physically on the reward connector body,
 which is the right place for a reward-delivery return signal to live.
 
-**The ask:** the same front end every other `wl-sync` input already has — 100 Ω series +
-BAT54S clamp + one LVC541 channel + one buffer channel.
+**The ask has two parts.**
+
+**1. One inbound channel** — the same front end every other `wl-sync` input already has:
+100 Ω series + BAT54S clamp + one LVC541 channel + one buffer channel.
 
 **Channel availability needs to be confirmed, not assumed.** `wl-sync/hardware/README.md`
 records that `U10` "spent its last 5 spare channels"; `U11` and `U15` spent 2 each. We can't
@@ -83,10 +85,21 @@ Minimum 50 ms LOW between consecutive dose pulses, hardware-enforced (max sustai
 4 doses/s) — so consecutive doses can never merge into something that reads as a stuck-HIGH
 fault.
 
-**One constraint on your side of the connector: no pull-down.** The existing 10 kΩ pull-up is
-load-bearing for this to work as designed — it's what makes an unplugged cable read HIGH
-(FAULT) rather than as a healthy idle line. We put idle at LOW specifically so your board's
-existing pull-up-as-absence-detector convention keeps working unmodified.
+**2. A bias resistor on that channel, pulling toward HIGH.** We checked rather than assumed:
+`_place_inbound()` gives each of your 19 existing inbound channels 100 Ω and a BAT54S clamp and
+nothing else, and `bidirectional_clamp()` places only the diode pair — no bias resistor, on any
+of them. Without one, an unplugged cable on this channel floats into the clamp and an LVC541
+input rather than settling anywhere, which is indeterminate on your side and unreadable as
+FAULT on ours.
+
+We're stating the requirement, not the topology, in the same spirit as ask 2 below: the
+resistor needs to hold the line HIGH whenever nothing on our end is driving it, because our
+idle state is LOW (we actively sink it) and every fault condition — including disconnection —
+is HIGH on this line. The direction matters: a bias toward LOW would be worse than none at all,
+since it would make an unplugged cable read as a healthy, armed line instead of a fault,
+silently defeating the one property this ask exists to buy. Value and placement are yours to
+choose — this board already carries 10 kΩ (on `RWD_BTN`) and 1 kΩ (on the frame-time input)
+elsewhere, as reference points if either is useful.
 
 ---
 
@@ -122,9 +135,10 @@ someone reading two similarly-named signals and guessing which is which.
 
 ## Summary
 
-1. **Wire `J5B` to an inbound channel** (100 Ω + BAT54S clamp + LVC541 + buffer) for our
-   witness line, if a channel is free — otherwise we'll use a spare Intan/NI input instead, at
-   the cost of co-location only.
+1. **Wire `J5B` to an inbound channel** — 100 Ω + BAT54S clamp + LVC541 + buffer, same as any
+   other `wl-sync` input, plus **a bias resistor pulling that channel HIGH**, which no standard
+   input currently has — for our witness line. If no channel is free, we'll use a spare
+   Intan/NI input instead, at the cost of co-location only.
 2. **Make the manual reward one-shot emit a configurable burst**, default 4 edges.
 
 We'd like a yes/no on ask 1 before we lay out our own board, since the answer decides which
