@@ -138,7 +138,7 @@ def _intervals(transitions: Sequence[Transition], record_end_ms: float) -> list[
 
 def _config_frames(
     iv: list[_Interval], is_short_low: list[bool]
-) -> tuple[list[bool], dict[int, ConfigAnnouncement]]:
+) -> tuple[list[bool], dict[int, ConfigAnnouncement | Fault], dict[int, int]]:
     """Validate candidate config frames looked ahead from each short LOW interval.
 
     A frame is valid only if it is anchored by an exact 3-pulse preamble field
@@ -149,29 +149,41 @@ def _config_frames(
     which, since every interval is either HIGH, a short LOW, or a long LOW, can
     only be a long (terminating) LOW. Reaching one mid-scan (`j < n`) means the
     frame closed there; running out of transitions first (`j == n`) without
-    ever seeing one means it didn't, and a truncated frame -- however far
-    record_end_ms extends past its last real pulse -- decodes to nothing
-    instead of guessing. Returns which interval indices are consumed by a
-    validated frame (including its terminator), and each frame's
-    ConfigAnnouncement keyed by its starting index.
+    ever seeing one means it didn't.
 
-    This closes Task 3 review finding I4 (a frame truncated partway through its
-    last field used to decode confidently and wrongly): the old rule inferred
-    "frame done" from a big-enough HIGH gap, which a truncated field and a
-    complete one could both produce identically off record_end_ms alone -- see
-    task-3-report.md's "Fix round 1b" for the proof that no HIGH-gap-based
-    threshold could ever have told them apart. The new rule instead keys off a
-    LOW interval's own witnessed width against CONFIG_PULSE_MAX_MS, which is
-    conclusive the instant it's crossed regardless of what record_end_ms is:
-    a LOW interval cannot exceed 35 ms while still being a config pulse in
-    progress, so seeing it exceed 35 ms (whether that's confirmed by a
-    subsequent real transition or simply by continuous, uninterrupted recorded
-    time up to record_end_ms) is not a guess about the future -- it's already
-    true.
+    Fix round 2: an attempt is config traffic -- consumed either way, never
+    noise for decode()'s bridging loop -- as soon as it is *preamble-anchored*
+    (`fields[0] == 3`), whether or not everything after the preamble validates.
+    Previously only a *fully validated* attempt's span was consumed; a
+    rejected one (even a preamble-anchored one) left every pulse unconsumed,
+    and the bridging loop (which skips unconsumed is_short_low pulses as noise,
+    per C2) would bridge straight through it, merging an aborted announcement
+    into the surrounding HIGH run and reporting the whole thing as a
+    completed, delivered Dose. An attempt that never matches the preamble at
+    all (`fields[0] != 3`, e.g. a single stray glitch) is genuinely not config
+    traffic and is left exactly as unconsumed noise, for the bridging loop to
+    treat as before -- that is what C2 depends on and this round must not
+    disturb.
+
+    A fully validated attempt is keyed (by its starting index) to its
+    ConfigAnnouncement, exactly as before. A preamble-anchored but otherwise
+    rejected one -- too few fields, or no terminator ever observed -- is keyed
+    to a Fault instead: config frames are only ever emitted while disarmed
+    (spec 2.2.1), and disarmed *is* the fault state (spec 2.2), so a span
+    containing an aborted announcement genuinely was one. That Fault ends at
+    the terminator's own start when one was observed (the line is ARMED from
+    there, not faulted -- LOW means idle, not fault), else None (still
+    unresolved at record_end_ms). Its exclusive end index is returned
+    separately (`fault_span_end`), so decode()'s bridging loop -- reaching this
+    attempt from a still-open HIGH run before it, e.g. one that began before
+    recording started -- can absorb the whole rejected span into that run
+    (forcing it to Fault) rather than stopping at its edge, exactly as it
+    absorbs plain noise.
     """
     n = len(iv)
     consumed = [False] * n
-    announcements: dict[int, ConfigAnnouncement] = {}
+    outcomes: dict[int, ConfigAnnouncement | Fault] = {}
+    fault_span_end: dict[int, int] = {}
     i = 0
     while i < n:
         if not is_short_low[i] or consumed[i]:
@@ -193,10 +205,19 @@ def _config_frames(
         # The loop above can only stop with j < n by reaching an interval that
         # is neither is_short_low nor HIGH -- i.e. a LOW longer than
         # CONFIG_PULSE_MAX_MS: the terminator. j == n means it ran out of
-        # transitions first, with no terminator ever observed.
+        # transitions first, with no terminator ever observed. fields always
+        # has at least one entry here: start_idx itself is is_short_low, so
+        # `pulses` is already >= 1 before the loop can exit.
         frame_closed = j < n
+        terminator_start = iv[j].start if frame_closed else None
         if frame_closed:
             j += 1  # the terminator itself belongs to this frame
+        preamble_anchored = fields[0] == 3
+        if not preamble_anchored:
+            # Never matched the preamble at all -- not config traffic, just
+            # noise. Leave it unconsumed for decode()'s bridging loop, as before.
+            i = j
+            continue
         if frame_closed and len(fields) >= 3 and fields[0] == 3:
             # I6: fields[2] == 0 would make flags == -1, and Python's infinite-
             # precision negative-int bitwise AND then reports BOTH capability
@@ -216,16 +237,25 @@ def _config_frames(
                 f"unreachable: flags field decoded with {fields[2]} pulses"
             )
             flags = fields[2] - 1
-            announcements[start_idx] = ConfigAnnouncement(
+            outcomes[start_idx] = ConfigAnnouncement(
                 t_ms=iv[start_idx].start,
                 revolutions_per_dose=fields[1],
                 air_sensor_fitted=bool(flags & 0b01),
                 float_switch_fitted=bool(flags & 0b10),
             )
-            for k in range(start_idx, j):
-                consumed[k] = True
+        else:
+            # Preamble-anchored but otherwise rejected: still config traffic,
+            # not noise (fix round 2) -- the box was disarmed for this whole
+            # span, so it is a Fault, never a Dose, regardless of duration.
+            outcomes[start_idx] = Fault(
+                start_ms=iv[start_idx].start,
+                end_ms=terminator_start,
+            )
+            fault_span_end[start_idx] = j
+        for k in range(start_idx, j):
+            consumed[k] = True
         i = j
-    return consumed, announcements
+    return consumed, outcomes, fault_span_end
 
 
 def decode(
@@ -262,47 +292,62 @@ def decode(
         interval.level == 0 and (interval.end - interval.start) <= CONFIG_PULSE_MAX_MS and i != 0
         for i, interval in enumerate(iv)
     ]
-    consumed, announcements = _config_frames(iv, is_short_low)
+    consumed, outcomes, fault_span_end = _config_frames(iv, is_short_low)
 
     events: list[Dose | Fault | ConfigAnnouncement] = []
     i = 0
     while i < n:
         if consumed[i]:
-            if i in announcements:
-                events.append(announcements[i])
+            if i in outcomes:
+                events.append(outcomes[i])
             i += 1
             continue
         if iv[i].level == 0:
-            # Baseline LOW, or a short LOW that _config_frames rejected: on its
-            # own it produces no event. A rejected short LOW is bridged into the
-            # surrounding HIGH run below, when the HIGH interval before it is processed.
+            # Baseline LOW, or a short LOW that never matched a preamble at
+            # all: on its own it produces no event. That kind of short LOW is
+            # bridged into the surrounding HIGH run below, when the HIGH
+            # interval before it is processed.
             i += 1
             continue
-        # A HIGH run. Bridge over any short LOW that isn't part of a validated
-        # frame -- that LOW is noise, not a real gap, so it must not fragment
-        # what is otherwise one continuous HIGH span.
+        # A HIGH run. Bridge over anything that isn't real armed/idle context:
+        # plain noise (a short LOW that never matched a preamble), or a
+        # preamble-anchored attempt that did but was then rejected (fix round
+        # 2) -- neither is a real gap, so neither may fragment what is
+        # otherwise one continuous HIGH span. A rejected attempt also forces
+        # the whole merged span to Fault: it was config traffic, not a dose,
+        # for however much of the span it covers (I4 x C2 -- see task-3-report.md).
         start, end, observed_end = iv[i].start, iv[i].end, iv[i].observed_end
         observed_start = iv[i].observed_start
         k = i
+        forced_fault = False
         while True:
             nxt = k + 1
-            bridges = (
+            if (
                 nxt + 1 < n
                 and iv[nxt].level == 0
                 and not consumed[nxt]
                 and is_short_low[nxt]
                 and iv[nxt + 1].level == 1
-            )
-            if not bridges:
-                break
-            k = nxt + 1
-            end, observed_end = iv[k].end, iv[k].observed_end
+            ):
+                k = nxt + 1
+                end, observed_end = iv[k].end, iv[k].observed_end
+                continue
+            if nxt in fault_span_end:
+                rejected = outcomes[nxt]
+                forced_fault = True
+                k = fault_span_end[nxt] - 1
+                if rejected.end_ms is not None:
+                    end, observed_end = rejected.end_ms, True
+                else:
+                    observed_end = False
+                continue
+            break
         duration = end - start
-        if duration < config.t_fault_ms:
+        if forced_fault or duration >= config.t_fault_ms:
+            events.append(Fault(start_ms=start, end_ms=end if observed_end else None))
+        else:
             onset_ms = start if observed_start else None
             events.append(Dose(onset_ms=onset_ms, completion_ms=end if observed_end else None))
-        else:
-            events.append(Fault(start_ms=start, end_ms=end if observed_end else None))
         i = k + 1
     return events
 

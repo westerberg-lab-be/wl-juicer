@@ -187,7 +187,16 @@ def test_truncated_config_frame_with_no_terminator_decodes_to_nothing():
     decode to no ConfigAnnouncement at all -- not a confident, wrong one. Before
     fix round 1c this produced ConfigAnnouncement(revolutions_per_dose=2,
     air_sensor_fitted=False, float_switch_fitted=False) -- both flags silently
-    wrong relative to the intended air_sensor_fitted=True, float_switch_fitted=False."""
+    wrong relative to the intended air_sensor_fitted=True, float_switch_fitted=False.
+
+    Fix round 2: asserts the complete event list, not just the absence of a
+    ConfigAnnouncement -- a check of only what's missing cannot catch what's
+    produced in its place, and this fixture did produce something in place of
+    it (an open-ended Fault swallowing the whole record) throughout the window
+    where the I4 x C2 interaction defect was live. The preamble-anchored but
+    unterminated attempt is config traffic, not noise (fix round 2), so it and
+    the 1000 ms of HIGH before it merge into one Fault: the box was disarmed
+    for the entire unresolved span, not delivering a dose."""
     t, tr = 1000.0, [Transition(0.0, 1)]
 
     def field(n, gap_after):
@@ -203,4 +212,29 @@ def test_truncated_config_frame_with_no_terminator_decodes_to_nothing():
 
     for extra in (201.0, 400.0, 1000.0, 5000.0):
         events = decode(tr, CFG, record_end_ms=t + extra)
-        assert not any(isinstance(e, ConfigAnnouncement) for e in events)
+        assert events == [Fault(start_ms=0.0, end_ms=None)]
+        assert volume_ul(events, CFG) == 0.0
+
+
+def test_aborted_config_frame_is_not_counted_as_a_delivered_dose():
+    """Fix round 2: the I4 x C2 interaction. I4 (fix round 1c) marked a frame's
+    pulses consumed only inside the validated branch, so a rejected attempt
+    left every pulse unconsumed; C2's bridging loop (fix round 1a) then had no
+    way to tell that config traffic from generic noise and bridged straight
+    through it, merging an aborted announcement into the surrounding HIGH run
+    and reporting the whole thing as one completed, delivered Dose.
+
+    A valid 3-pulse preamble, one pulse into the next field, then a genuine
+    return to LOW (the box aborting or re-arming mid-announcement): no fluid
+    was delivered, and it must decode to a Fault, never a Dose -- config
+    frames are only emitted while disarmed (spec 2.2.1), and disarmed *is*
+    the fault state (spec 2.2), so a span containing an aborted announcement
+    genuinely was one."""
+    tr = [
+        Transition(0.0, 1), Transition(5.0, 0), Transition(25.0, 1), Transition(45.0, 0),
+        Transition(65.0, 1), Transition(85.0, 0), Transition(105.0, 1), Transition(205.0, 0),
+        Transition(225.0, 1), Transition(245.0, 0),
+    ]
+    events = decode(tr, CFG, record_end_ms=5245.0)
+    assert events == [Fault(start_ms=0.0, end_ms=245.0)]
+    assert volume_ul(events, CFG) == 0.0
