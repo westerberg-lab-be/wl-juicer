@@ -70,11 +70,20 @@ use instead. See BNC_FOOTPRINT below.
 """
 from __future__ import annotations
 
+import math
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kicad_pcb import _find_balanced, _split_children, _child_tag, footprint_pads  # noqa: E402
+import kicad_pcb  # noqa: E402 -- imported as a MODULE (not `from kicad_pcb import ...`)
+# so tests/test_footprint.py can reach this exact module object via
+# `from hardware.gen.gen_wl_juicer_footprints import kicad_pcb` and share ONE
+# _FOOTPRINT_CACHE with the pad-geometry functions below -- see fix round 3's own
+# report section ("one implementation, not two") for why that identity matters: a
+# bare `import kicad_pcb` here and a dotted `import hardware.gen.kicad_pcb` elsewhere
+# are TWO DIFFERENT module objects with two different caches, confirmed empirically
+# before relying on it.
 
 OUT_DIR = Path(__file__).resolve().parent.parent / "lib" / "wl-juicer.pretty"
 
@@ -175,10 +184,10 @@ def self_check(modname: str, text: str, expected_numbered_pads: int) -> None:
     discipline as gen_wl_sync_footprints.py's self_check()."""
     start = text.find(f'(footprint "{modname}"')
     assert start == 0, f"{modname}: footprint block must start the file"
-    block = _find_balanced(text, start)
+    block = kicad_pcb._find_balanced(text, start)
     numbered = [
-        c for c in _split_children(block)
-        if _child_tag(c) == "pad" and not c.startswith('(pad ""')
+        c for c in kicad_pcb._split_children(block)
+        if kicad_pcb._child_tag(c) == "pad" and not c.startswith('(pad ""')
     ]
     assert len(numbered) == expected_numbered_pads, (
         f"{modname}: {len(numbered)} numbered pads, expected {expected_numbered_pads}"
@@ -247,6 +256,146 @@ def build_keyed_header(
 
 
 # ---------------------------------------------------------------------------
+# Pad copper-extent geometry -- ONE implementation, shared by _verify_bnc_registration()
+# below AND tests/test_footprint.py (which imports these names rather than carrying its
+# own copy). Coordinator fix round 3: an earlier version of this project had this exact
+# logic once in each file, and the two agreed only by luck (every pad either file
+# actually checked happened to be a circle or rect at rot=0, where anchor-only and
+# copper-extent comparisons cannot disagree) -- precisely the failure
+# wl-shook/docs/lessons-for-future-projects.md Sec.3a describes: "an earlier fix had
+# tested the rectangle... the area looked solved" and the shallower copy survived a full
+# DRC-checked routing run and a written report before the gap was found.
+#
+# The vendored hardware/gen/kicad_pcb.py's own footprint_pads() returns only each pad's
+# ANCHOR point (x, y, angle) -- never size, shape or drill -- so it cannot answer "does
+# the courtyard enclose this pad's COPPER" on its own. Nothing here edits that vendored
+# file; this is new, local parsing on top of it.
+# ---------------------------------------------------------------------------
+_PAD_HEAD_RE = re.compile(r'^\(pad\s+"([^"]*)"\s+\S+\s+(\S+)')
+_AT_RE = re.compile(r"\(at\s+(-?[\d.]+)\s+(-?[\d.]+)(?:\s+(-?[\d.]+))?\s*\)")
+_SIZE_RE = re.compile(r"\(size\s+(-?[\d.]+)\s+(-?[\d.]+)\)")
+_RECT_DELTA_RE = re.compile(r"\(rect_delta\s+(-?[\d.]+)\s+(-?[\d.]+)\)")
+
+
+class Pad:
+    """One pad's raw geometry, straight out of the library master: anchor (x, y),
+    rotation, shape, `size` (w, h -- itself a BOUNDING BOX per wl-shook's own lesson,
+    not the shape's true area), and `rect_delta` (dx, dy; zero for every shape but
+    trapezoid)."""
+
+    __slots__ = ("number", "shape", "x", "y", "rot", "w", "h", "delta_x", "delta_y")
+
+    def __init__(self, number, shape, x, y, rot, w, h, delta_x=0.0, delta_y=0.0):
+        self.number, self.shape = number, shape
+        self.x, self.y, self.rot, self.w, self.h = x, y, rot, w, h
+        self.delta_x, self.delta_y = delta_x, delta_y
+
+
+class CustomPadShapeNotSupported(NotImplementedError):
+    """Raised by pad_geometry() on a `custom` shaped pad -- see pad_geometry()'s own
+    docstring for why this check refuses rather than grades one."""
+
+
+def pad_geometry(lib: str, mod: str) -> list[Pad]:
+    """Every pad's real geometry (shape, size, rotation, rect_delta) for one footprint.
+    Parsed directly from the library master text using kicad_pcb.py's own quote-aware
+    splitters (_split_children/_child_tag), not by editing that vendored file.
+
+    Raises CustomPadShapeNotSupported on a `custom` shaped pad. A custom pad's `size` is
+    only an anchor/bookkeeping field -- its real copper lives entirely in a
+    `(primitives ...)` block this function does not parse. Silently grading it against
+    `size` would silently UNDER-state its extent (confirmed against a real example,
+    BatteryHolder_Keystone_1057_1x2032's pad 1: `size (1 1)` while its actual primitive
+    polygon spans roughly 3.1 x 3.5mm) -- exactly the "default that silently
+    under-states" failure wl-shook/docs/lessons-for-future-projects.md Sec.3a describes.
+    A check that cannot correctly grade a shape must say so, not report a wrong number;
+    support for `custom` must be added deliberately, by someone who parses
+    `(primitives ...)`, before a custom-shape pad is used anywhere this check covers.
+    """
+    pads = []
+    for child in kicad_pcb._split_children(kicad_pcb.extract_footprint(lib, mod)):
+        if kicad_pcb._child_tag(child) != "pad":
+            continue
+        head = _PAD_HEAD_RE.match(child)
+        assert head, f"{lib}:{mod}: malformed pad block: {child[:60]!r}"
+        number, shape = head.group(1), head.group(2)
+        if shape == "custom":
+            raise CustomPadShapeNotSupported(
+                f"{lib}:{mod}: pad {number!r} is shape 'custom' -- this check cannot "
+                f"grade a custom pad's real extent (its copper lives in "
+                f"`(primitives ...)`, not `size`); support must be added deliberately "
+                f"before a custom-shape pad is used"
+            )
+        at = _AT_RE.search(child)
+        size = _SIZE_RE.search(child)
+        assert at and size, f"{lib}:{mod}: pad {number!r} missing at/size"
+        delta = _RECT_DELTA_RE.search(child)
+        pads.append(Pad(
+            number=number, shape=shape,
+            x=float(at.group(1)), y=float(at.group(2)), rot=float(at.group(3) or 0.0),
+            w=float(size.group(1)), h=float(size.group(2)),
+            delta_x=float(delta.group(1)) if delta else 0.0,
+            delta_y=float(delta.group(2)) if delta else 0.0,
+        ))
+    return pads
+
+
+def pad_copper_bbox(pad: Pad) -> tuple[float, float, float, float]:
+    """`(x0, y0, x1, y1)`: this pad's real COPPER bounding box in the footprint's own
+    local frame -- NOT its anchor point, and NOT its unrotated `size` -- accounting for
+    shape, `rect_delta`, and rotation. Over-stating a round/oval pad's extent as its own
+    size rectangle is the safe direction for an ENCLOSES check specifically (see this
+    generator's module-level notes and wl-shook/docs/lessons-for-future-projects.md
+    Sec.3a's own second rule: which way a simplification errs depends on the use).
+
+    circle: radius = w/2, rotation-invariant.
+    rect / roundrect / oval: axis-aligned bbox of a (w x h) rectangle rotated by `rot`
+    degrees -- half-extent x = |w/2*cos(rot)| + |h/2*sin(rot)|,
+                half-extent y = |w/2*sin(rot)| + |h/2*cos(rot)|. Oval is bounded as a
+    rect (conservative -- the true oval is smaller, which is the safe direction here).
+    trapezoid: same rotated-rectangle formula, but the PRE-rotation half-extents are
+    widened by half of `rect_delta` on the CROSS axis first (rect_delta.y widens the
+    X half-extent, rect_delta.x widens the Y half-extent) -- matches pcbnew's own
+    corner construction: corners at (+-w/2 +- rect_delta.y/2, +-h/2 +- rect_delta.x/2).
+    Verified against real stock geometry (RF_Antenna:Texas_SWRA416_868MHz_915MHz pad 1,
+    size 0.4x0.8, rect_delta (0, 0.3), rot 180 deg): this formula gives half-extent-x
+    0.35mm, matching pcbnew's own GetEffectivePolygon() exactly (a plain rotated-rect
+    read of the same pad gives 0.20mm -- a 75% under-statement, the defect this branch
+    fixes).
+    """
+    if pad.shape == "circle":
+        return (pad.x - pad.w / 2, pad.y - pad.w / 2, pad.x + pad.w / 2, pad.y + pad.w / 2)
+
+    half_w = pad.w / 2 + abs(pad.delta_y) / 2
+    half_h = pad.h / 2 + abs(pad.delta_x) / 2
+    theta = math.radians(pad.rot)
+    c, s = abs(math.cos(theta)), abs(math.sin(theta))
+    hx = half_w * c + half_h * s
+    hy = half_w * s + half_h * c
+    return (pad.x - hx, pad.y - hy, pad.x + hx, pad.y + hy)
+
+
+def pads_whose_copper_extent_is_outside_courtyard(lib: str, mod: str) -> list[str]:
+    """Every pad whose real COPPER bounding box (not its bare anchor point -- see
+    pad_copper_bbox()) is not fully enclosed by its own footprint's courtyard. The one
+    comparison every caller of this module (and tests/test_footprint.py) builds from."""
+    courtyard = kicad_pcb.footprint_courtyard(lib, mod)
+    if not courtyard:
+        return []
+    cx0, cy0, cx1, cy1 = courtyard
+    bad = []
+    for pad in pad_geometry(lib, mod):
+        px0, py0, px1, py1 = pad_copper_bbox(pad)
+        if not (cx0 - 1e-6 <= px0 and px1 <= cx1 + 1e-6 and cy0 - 1e-6 <= py0 and py1 <= cy1 + 1e-6):
+            bad.append(
+                f"{lib}:{mod}: pad {pad.number} copper extent ({px0:.3f}, {py0:.3f})-"
+                f"({px1:.3f}, {py1:.3f}) [anchor ({pad.x}, {pad.y}), shape {pad.shape}, "
+                f"size {pad.w}x{pad.h}] lies outside its own courtyard {courtyard}"
+            )
+    return bad
+
+
+# ---------------------------------------------------------------------------
 # 1. ABD05_Pigtail_5W_Keyed
 # ---------------------------------------------------------------------------
 def _verify_abd05_matches_stock_jst_xh() -> None:
@@ -257,7 +406,7 @@ def _verify_abd05_matches_stock_jst_xh() -> None:
     time, not merely asserted in a comment. Guards against this project's own installed
     KiCad stock library ever changing that footprint out from under this claim.
     """
-    pads = footprint_pads("Connector_JST", "JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical")
+    pads = kicad_pcb.footprint_pads("Connector_JST", "JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical")
     assert len(pads) == 5, f"stock JST XH 5-pos: {len(pads)} pads, expected 5"
     got = sorted((x, y) for insts in pads.values() for (x, y, _rot) in insts)
     want = sorted((i * 2.5, 0.0) for i in range(5))
@@ -388,22 +537,16 @@ def assert_only_the_correct_bnc_is_used(footprint_ids) -> None:
 
 def _verify_bnc_registration() -> None:
     """Confirms, against the real installed stock library (not the warning document's
-    own prose), that BNC_FOOTPRINT's pads all lie within its courtyard and
-    BNC_FOOTPRINT_FORBIDDEN's do not -- i.e. that this project's own courtyard-based
-    check (tests/test_footprint.py) would actually accept the one and reject the other.
+    own prose), that BNC_FOOTPRINT's pads' real COPPER all lies within its courtyard and
+    BNC_FOOTPRINT_FORBIDDEN's does not -- i.e. that this project's own courtyard-based
+    check (pads_whose_copper_extent_is_outside_courtyard(), also used directly by
+    tests/test_footprint.py -- ONE implementation, not a second copy here that could
+    silently drift from it) would actually accept the one and reject the other.
     """
-    from kicad_pcb import footprint_courtyard  # noqa: PLC0415 -- only this check needs it
-
     for lib_mod, must_all_be_inside in ((BNC_FOOTPRINT, True), (BNC_FOOTPRINT_FORBIDDEN, False)):
         lib, mod = lib_mod.split(":", 1)
-        courtyard = footprint_courtyard(lib, mod)
-        assert courtyard, f"{lib_mod}: no courtyard drawn -- cannot verify"
-        x0, y0, x1, y1 = courtyard
-        pads = footprint_pads(lib, mod)
-        all_inside = all(
-            x0 - 1e-6 <= px <= x1 + 1e-6 and y0 - 1e-6 <= py <= y1 + 1e-6
-            for insts in pads.values() for (px, py, _rot) in insts
-        )
+        assert kicad_pcb.footprint_courtyard(lib, mod), f"{lib_mod}: no courtyard drawn -- cannot verify"
+        all_inside = not pads_whose_copper_extent_is_outside_courtyard(lib, mod)
         assert all_inside == must_all_be_inside, (
             f"{lib_mod}: expected all-pads-inside-courtyard={must_all_be_inside}, "
             f"got {all_inside}"
