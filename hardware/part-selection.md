@@ -514,6 +514,71 @@ publishes one for this part) at the actual expected V_DS, not use the 180 pF/15 
 values from the 25 V table directly** — the real numbers feeding the C_c re-sweep are very
 likely somewhat higher than the typ-at-25V figures recorded above.
 
+### 6.1 Task 8 Step 2b result — Fig. 5 read at the real V_DS, C_c re-swept, IRF510PBF confirmed
+
+**Fetched the same Vishay document (91015, Rev. D) directly** (`www.vishay.com/docs/91015/irf510.pdf`,
+this session) rather than reasoning from the 25 V headline figures above, per this repo's
+`CLAUDE.md` and the caveat this document itself raised. `ngspice`'s own `op` analysis on
+`hardware/spice/current_source_loop.cir` gives the real operating point directly rather than
+the "4–6 V" estimate: **V_DS = v(d) − v(s) = 4.43 V at V_BAT = 8.4 V (full), 2.43 V at
+V_BAT = 6.4 V (empty)** — both well left of the 25 V table, exactly the concern raised above.
+
+Fig. 5 is a log-V_DS/linear-pF chart with no printed data table, so it was read by pixel
+position rather than by eye: the PDF page was rendered at 6× (≈432 dpi) with PyMuPDF, the
+plot's own axis frame and gridlines were located from the rendered pixels (linear regression
+against the labelled 10⁰/10¹ decade ticks gave 548 px/decade, R² effectively exact — every
+one of the 13 intermediate log-spaced gridlines the chart itself draws landed within 2 px of
+this fit), and the three curves (C_iss/C_oss/C_rss) were isolated from the gridlines by
+requiring a run of ≥3 dark pixels not coincident with a known gridline row. **Validated
+against the datasheet's own printed numbers before being trusted at the real operating
+point**: read at the V_DS = 25 V gridline, the method returns C_iss ≈ 181–182 pF,
+C_oss ≈ 80–82 pF, C_rss ≈ 15–15.6 pF against the table's own 180/81/15 pF typ — within 2 pF
+on all three, i.e. at the resolution of the chart's own line weight.
+
+| V_DS | Reading point | C_iss (pF) | C_rss = C_gd (pF) | C_gs = C_iss−C_gd (pF) |
+|---|---|---|---|---|
+| 25 V | table cross-check | 181 | 15 | 166 |
+| 4.43 V | **V_BAT = 8.4 V (full) — committed default** | 210 | 40 | 170 |
+| 2.43 V | **V_BAT = 6.4 V (empty) — worst case** | 225 | 56 | 169 |
+
+**`C_gs` is essentially flat (~170 pF) across the whole real operating range; `C_gd` is what
+moves (40→56 pF, empty battery worse, as expected — lower V_DS narrows the depletion region
+under the gate-drain overlap).** Both real `C_gd` values sit *close to* the SPICE model's old
+*assumed* 50 pF, not dramatically below it as hoped — the empty-battery corner (56 pF) is
+actually slightly *above* the old assumption. Re-swept `C_c` in `current_source_loop.cir`
+with the real values substituted (`Cgs=170p Cgd=40p`, `VBAT=8.4` — the committed default) and
+cross-checked at the empty-battery corner (`Cgs=169p Cgd=56p`, `VBAT=6.4`):
+
+| `C_c` | V_BAT | crossover | phase margin | settling ≈3/f_c |
+|---|---|---|---|---|
+| **470 pF** | 8.4 V | 5.37 kHz | **61.9°** | 559 µs |
+| **470 pF** | 6.4 V | 5.32 kHz | **61.6°** | 564 µs |
+| 0.001 pF (negative control) | 8.4 V | 120.1 kHz | **−30.7°** | 25 µs |
+
+**This reproduces spec §5.3's already-quoted re-sweep (5.4 kHz / 61.8° / 558 µs, 61.6° at
+6.4 V) to within rounding** — meaning that result already *was* computed against real IRF510
+figures, not the placeholder 500 pF/50 pF this document's own §6 caveat (above) worried about.
+**Accept ≥ 60° holds at both battery corners; the negative control fails cleanly (−30.7°),
+confirming the check can fail.**
+
+**One honest finding this re-sweep adds, not previously stated: `C_gd` barely moves the
+result at all within the range a reasonable low-`C_rss` TO-220 part actually offers.**
+Re-run with `C_gd` swept 10–56 pF at fixed `C_c` = 150 pF: phase margin moved from 38.2° to
+39.6° — under 1.5° across a >5× change in `C_gd`. `C_gs` matters even less (450 pF → 50 pF at
+fixed `C_gd` = 50 pF changed the margin by < 0.2° at every `C_c` tried). **The loop's margin
+at the adopted coil is governed by `R_fb`/`C_c` and the coil's own impedance, not by which
+specific low-`C_rss` MOSFET is fitted** — so "pick a lower-`C_rss` part than IRF510" would not
+have bought the margin this document's own §6 speculated it might; IRF510PBF is confirmed
+adequate as specified, not merely convenient. **No `C_c` value found satisfies both ≥ 60°
+phase margin and < 300 µs settling simultaneously with `R_fb` fixed at 10 kΩ** (the pair
+trades off directly and monotonically through `C_c` — 200 pF gives 44°/297 µs, 430 pF gives
+60.1°/520 µs); the design accepts the margin side of that trade (470 pF), matching spec
+§5.3's own resolution and its explicitly annotated consequence (loop settling now exceeds the
+coil's own current-rise time). Recorded here rather than silently reconciled, per this
+project's own house rule against a check that cannot fail.
+
+**IRF510PBF stands as the pass MOSFET, C_c = 470 pF stands, R_fb = 10 kΩ stands unchanged.**
+
 ---
 
 ## 7. Budget cross-check against spec §13

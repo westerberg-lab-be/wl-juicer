@@ -19,8 +19,18 @@ Vbat  vb 0 {VBAT}
 Rcoil vb dr {RCOIL}
 Lcoil dr d {LCOIL}
 M1    d g s 0 PWRNMOS W=1 L=1
-Cgs   g s 450p
-Cgd   g d 50p
+* Cgs/Cgd -- Task 8 Step 2b, real Vishay IRF510PBF, read off the datasheet's own Fig.5
+* ("Typical Capacitance vs. Drain-to-Source Voltage") AT THE REAL OPERATING V_DS, not the
+* 25V headline table (Ciss=180p/Coss=81p/Crss=15p, which this circuit's own DC op-point
+* shows is the wrong V_DS by a factor of 5-10x). op() below prints v(d)-v(s): at this
+* file's own default VBAT=8.4V that is 4.43V, where Fig.5 reads Ciss=210pF/Crss=40pF
+* (pixel-measured off the vendor's own curve, cross-checked against the SAME figure's
+* 25V-point, which reproduced the datasheet table's 180/81/15pF to within 2pF -- see
+* hardware/part-selection.md Sec.6 for the full reading and the empty-battery corner
+* (VBAT=6.4V, V_DS=2.43V: Ciss=225p/Crss=56p). Cgd = Crss directly (datasheet's own
+* legend: "Crss = Cgd"); Cgs = Ciss - Crss (same legend: "Ciss = Cgs + Cgd").
+Cgs   g s 170p
+Cgd   g d 40p
 Rs    s 0 {RSENSE}
 
 Vref  vp 0 {ISET*RSENSE}
