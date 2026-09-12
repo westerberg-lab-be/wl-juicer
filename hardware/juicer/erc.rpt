@@ -1,7 +1,10 @@
-ERC report (2026-09-12T15:58:05, Encoding UTF8)
+ERC report (2026-09-12T17:52:41, Encoding UTF8)
 Report includes: Errors, Warnings
 
 ***** Sheet /
+[isolated_pin_label]: Label connected to only one pin
+    ; warning
+    @(-17.78 mm, 483.87 mm): Global Label 'QUIET'
 
 ***** Sheet /power/
 
@@ -13,7 +16,7 @@ Report includes: Errors, Warnings
 
 ***** Sheet /sensors/
 
- ** ERC messages: 0  Errors 0  Warnings 0
+ ** ERC messages: 1  Errors 0  Warnings 1
 
  ** Ignored checks:
     - Global label only appears once in the schematic

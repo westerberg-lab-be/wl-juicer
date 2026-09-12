@@ -1,0 +1,794 @@
+"""Generator for hardware/juicer/sheets/power.kicad_sch -- Task 5
+(.superpowers/sdd/2026-09-12-wl-juicer/task-5-brief.md): wl-juicer's power sheet, the first
+real (component-populated) sheet in this project's hierarchy. Every other sheet (Tasks 6-9)
+consumes the seven contract nets this file produces (CONTRACT_NETS below); Task 10 asserts
+the union across all five sheets is exactly 17.
+
+Same house idiom as every sheet in this family of projects (read wl-sync's own
+hardware/gen/gen_breakout_power.py first -- it is the worked example this file follows):
+every component pin gets a global label at its own exact schematic coordinate; two pins
+share a net iff their labels share text; no wires are drawn. Global labels connect
+project-wide by name (kicad_sch.py's own documented KiCad semantics), which is what lets a
+net produced here be consumed on sheets 6-9 with no hierarchical sheet pins.
+
+THE CENTRAL COMMITMENT THIS SHEET HAS TO HONOUR: no switching regulator anywhere except the
+charger, and the charger cannot run while the box is in RUN (mechanical + electrical
+interlock, Step 2). Every rail is an LDO off VBAT.
+
+Five stages, matching the brief's own step numbering:
+
+  1. Pack (2S2P Li-ion, ~7Ah, ~52Wh, protected/BMS), a DPDT power switch, and the VBAT-gating
+     high-current P-FET the switch's first pole actually drives (routing the ~1.3-2.6A motor
+     current through the switch's OWN small contacts would repeat -- at higher current -- the
+     exact mistake wl-shook's own Task 4 plan corrected for its charge-path FET: "The FET
+     carries the... current while the switch pole carries only gate current"). VCELL (cell
+     side) is a real net, deliberately not a contract net.
+  2. USB-C sink (power-only receptacle, 5.1k CC pulldowns, no PD), and the interlock: a P-FET
+     gates VBUS itself (not the charger's CE pin) so any mainstream charger works -- wl-shook
+     tried requiring an externally-driven CE and documented exactly why that was wrong
+     (verified directly against wl-shook/docs/superpowers/plans/2026-08-13-wl-shook.md before
+     writing the annotation below, per this repo's own CLAUDE.md rule). SW_CHG_INH is a real
+     net, deliberately not a contract net. The charger IC itself (a boost-capable Li-ion
+     charge controller -- plain 5V USB-C with no PD cannot directly CV/CC-charge an 8.4V-max
+     2S pack, so it is necessarily a step-up part) is a BOM-lock decision out of this task's
+     scope (hardware/part-selection.md's own scope ruling); this sheet builds the interlock,
+     which is correct regardless of which charger IC eventually populates that footprint.
+  3. +5V and +3V3, each its own LDO off VBAT (never cascaded off each other).
+  4. +5V_ABD: a THIRD independent LDO off VBAT (not cascaded off +5V -- see
+     _place_sensor_rail()'s own docstring for why that reading was rejected), gated by a
+     QUIET-controlled P-FET, with its own bulk/HF decoupling, a polyfuse rated under the
+     sensor's own 200mA ceiling, and a TVS for overvoltage. The +5V LDO's dropout is worked
+     through explicitly against a documented pack-cutoff assumption (the spec states the sag,
+     134mV, but never states a hard BMS cutoff voltage -- flagged, not silently assumed).
+  5. CHASSIS<->GND, bonded at exactly this one point through 1M ohm || 10nF.
+
+Run directly: `python3 hardware/gen/gen_juicer_power.py` (writes
+hardware/juicer/sheets/power.kicad_sch). Requires hardware/juicer/juicer.kicad_sch to already
+exist (Task 4's own output) -- build() reads it to compute this file's real root+sheet-symbol
+ancestor path, exactly as gen_breakout_power.py does for its own parent.
+"""
+from pathlib import Path
+
+from kicad_sch import Sch, find_root_uuid, find_sheet_instance_path, pin_pos, write_project_stub
+
+OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
+JUICER_ROOT_SCH = OUT.parent / "juicer.kicad_sch"
+POWER_SHEETFILE = "sheets/power.kicad_sch"  # exactly as juicer.kicad_sch's own (sheet ...)
+# block spells its Sheetfile property (gen_juicer.py's f"sheets/{name}.kicad_sch") --
+# find_sheet_instance_path() matches on this literal string.
+
+# ---------------------------------------------------------------------------
+# Contract nets (task-5-brief.md, "Interfaces: Produces"). Task 10 asserts the union across
+# all five sheets is exactly 17 -- a typo here fails there, far from its cause, so this is a
+# module constant checked once, right here, rather than spelled out again at each call site.
+# ---------------------------------------------------------------------------
+CONTRACT_NETS = {"VBAT", "+5V", "+3V3", "GND", "CHASSIS", "+5V_ABD", "VBAT_SENSE"}
+assert len(CONTRACT_NETS) == 7
+
+# Consumed, not produced, by this sheet -- Task 7 (sequencer) produces it. Referenced here
+# only in comments/docstrings; QUIET is not asserted anywhere as this file's own output.
+
+# ---------------------------------------------------------------------------
+# Footprints. Every one checked directly against this machine's installed KiCad footprint
+# library (ls'd the real .pretty directory; not assumed from a symbol's own default) before
+# being written in here, matching Task 4's own discipline for the custom parts.
+# ---------------------------------------------------------------------------
+FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
+FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"       # 100nF/10nF -- decoupling, feed-forward
+FOOTPRINT_C_BULK = "Capacitor_SMD:C_0805_2012Metric"        # 10uF bulk at LDO IN/OUT pins
+# VBAT's OWN bulk MLCC -- TH-001 (design spec Sec.7.5 rules table): "VBAT runs 6.4-8.4V; a
+# 16V X7R at 8.4V loses most of its capacitance". A 1210 case is used (one size up from 0805)
+# because a >=25V-rated X7R at a useful capacitance (here, 22uF) needs the extra dielectric
+# volume a bigger case buys -- see _place_pack_and_switch()'s own docstring for the specific
+# part and the derating figure used.
+FOOTPRINT_C_BULK_HV = "Capacitor_SMD:C_1210_3225Metric"
+FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"               # AO3401A (Q2, Q3)
+FOOTPRINT_TO220 = "Package_TO_SOT_THT:TO-220-3_Vertical"    # IRF9540N (Q1) -- same TO-220
+# hand-solderable family as hardware/part-selection.md Sec.6's own IRF510PBF (the drive's
+# pass MOSFET), matching this project's global hand-solderability constraint.
+FOOTPRINT_TO263_5 = "Package_TO_SOT_SMD:TO-263-5_TabPin3"   # TPS7A4501KTT's own stock
+# Footprint property, confirmed present in this machine's installed
+# Package_TO_SOT_SMD.pretty (both already registered project-wide, Task 4).
+FOOTPRINT_SLIDE_DPDT = "Button_Switch_THT:SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm"
+# Switch:SW_Slide_DPDT's own stock Footprint property -- a real Wuerth part.
+FOOTPRINT_TVS = "Diode_SMD:Nexperia_DSN1608-2_1.6x0.8mm"    # PTVS5V0Z1USK's own stock Footprint
+FOOTPRINT_FUSE = "Fuse:Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder"  # same hand-solder
+# discipline as every other footprint in this file; "Fuse" is a NEW fp-lib-table row (see
+# build(), same well-precedented addition wl-sync's own gen_breakout_power.py needed for the
+# identical reason: a polyfuse footprint with no home in any library Task 4 already registered).
+FOOTPRINT_USB_C_6P = "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"
+# A real, stock, power-only (no D+/D-) 6-position USB-C receptacle land -- matches the
+# Connector:USB_C_Receptacle_PowerOnly_6P symbol's own 6-contact-plus-shield pinout exactly.
+# "Connector_USB" is a NEW fp-lib-table row (see build()).
+FOOTPRINT_JST_VH = "Connector_JST:JST_VH_B2P-VH_1x02_P3.96mm_Vertical"  # the pack connector's
+# real footprint -- JST VH (3.96mm pitch, ~10A/contact class) rather than a plain 2.54mm
+# header, because this 2-pin net (VCELL) carries the SAME current VBAT does downstream (the
+# motor's ~1.3-2.6A pulsed draw), not just logic current. "Connector_JST" is a NEW
+# fp-lib-table row (see build()) -- the ABD05 pigtail's own land is a CUSTOM footprint
+# (hardware/lib/wl-juicer.pretty, Task 4), not this stock library, so Task 4 never added it.
+
+# ---------------------------------------------------------------------------
+# Layout grid -- every coordinate an exact multiple of 1.27mm (KiCad's schematic connection
+# grid), same GRID() helper and reasoning as every sibling generator's own.
+# ---------------------------------------------------------------------------
+G = 1.27
+
+
+def GRID(v: float) -> float:
+    return round(round(v / G) * G, 2)
+
+
+SAT_DX = GRID(38.1)   # satellite (divider/decoupling) horizontal offset from its own anchor
+SAT_DY = GRID(20.32)  # satellite vertical offset / stacked-row spacing
+
+# Stage anchor coordinates -- one (X, Y) per placed connector/switch/IC; every satellite
+# passive (divider resistors, decoupling caps) sits at a fixed offset from its own stage's
+# anchor via the helper functions below, matching every sibling generator's own convention.
+#
+# EVERY stage that uses place_tps7a4501() or reaches multiple SAT_DX/SAT_DY columns (i.e.
+# anything with its own divider/decoupling network, not just a bare connector or a single
+# unadorned FET) gets its OWN, fully private ROW -- Y values at least ROW_PITCH apart, never
+# shared with any other such stage -- rather than trying to hand-verify that two different
+# stages' own satellite reaches (anchor +/- up to 3*SAT_DX horizontally, +/- SAT_DY
+# vertically) don't numerically collide. That hand-verification was tried first and missed
+# a real one: X_U1 + 2*SAT_DX landed exactly on the first draft's own X_Q3 (both 304.8), and
+# Y_U1 - SAT_DY landed exactly on that draft's own Y_Q3 - SAT_DY (both 0.0) -- two entirely
+# different components' pins at an IDENTICAL coordinate, which this framework's own
+# connectivity model (coincident points join, same as two labels sharing text) turned into a
+# real short between +5V/Q3_GATE and GND/VBAT (kicad-cli sch erc's own multiple_net_names/
+# pin_to_pin violations caught it). Row isolation makes the whole class of mistake
+# impossible rather than merely re-checking this one instance harder.
+ROW_PITCH = GRID(101.6)
+
+# Row 1 (Y=20.32): pack, DPDT switch, VBAT-gating FET -- no divider networks, small reach.
+X_J1, Y_J1 = GRID(20), GRID(20)          # J1: battery pack connector (JST VH)
+X_SW1, Y_SW1 = GRID(76.2), GRID(20)      # SW1: DPDT slide switch
+X_Q1, Y_Q1 = GRID(132.08), GRID(20)      # Q1: IRF9540N, VBAT-gating pass FET
+
+# Row 2: VBAT's own bulk/HF bank -- private row (3 caps in a line, reaches to +2*SAT_DX).
+Y_VBULK = GRID(1 * ROW_PITCH)
+X_VBULK = GRID(20)
+
+# Row 3: USB-C sink, CC pulldowns, VBUS-interlock FET, charger-module placeholder -- no
+# divider networks, small reach.
+Y_ROW3 = GRID(2 * ROW_PITCH)
+X_J2, Y_J2 = GRID(20), Y_ROW3            # J2: USB-C receptacle, power-only
+X_CC, Y_CC0 = GRID(60.96), Y_ROW3 + GRID(5.08)  # CC1/CC2 5.1k pulldowns (stacked rows)
+X_Q2, Y_Q2 = GRID(96.52), Y_ROW3         # Q2: AO3401A, VBUS-interrupt FET
+X_J3, Y_J3 = GRID(132.08), Y_ROW3        # J3: charger module placeholder (BOM-lock later)
+
+# Row 4: U1 (+5V) -- private row (own divider + CIN/COUT, reaches -2*SAT_DX to +3*SAT_DX).
+X_U1, Y_U1 = GRID(228.6), GRID(3 * ROW_PITCH)   # U1: TPS7A4501KTT -- VBAT -> +5V
+
+# Row 5: U2 (+3V3) -- private row, same reasoning.
+X_U2, Y_U2 = GRID(228.6), GRID(4 * ROW_PITCH)   # U2: TPS7A4501KTT -- VBAT -> +3V3
+
+# Row 6: +5V_ABD chain -- private row. Q3/F1/D1/ABDCAP have no divider networks of their
+# own; U3 does (same -2*SAT_DX..+3*SAT_DX reach as U1/U2) -- X columns spaced far enough
+# apart (>=140mm centre-to-centre) that U3's own reach cannot touch its row-neighbours.
+Y_ROW6 = GRID(5 * ROW_PITCH)
+X_Q3, Y_Q3 = GRID(20), Y_ROW6            # Q3: AO3401A, QUIET-gated FET (VBAT -> LDO3 IN)
+X_U3, Y_U3 = GRID(160), Y_ROW6           # U3: TPS7A4501KTT -- (Q3) -> +5V_ABD (pre-fuse)
+X_F1, Y_F1 = GRID(340), Y_ROW6           # F1: polyfuse, +5V_ABD_PRE -> +5V_ABD
+X_D1, Y_D1 = GRID(370), Y_ROW6 + GRID(17.78)  # D1: PTVS5V0Z1USK TVS, +5V_ABD -> GND
+X_ABDCAP, Y_ABDCAP = GRID(390), Y_ROW6   # +5V_ABD's own post-fuse bulk + HF caps
+
+# Row 7: VBAT_SENSE -- private row (small reach, R+C only).
+Y_ROW7 = GRID(6 * ROW_PITCH)
+X_SENSE, Y_SENSE = GRID(20), Y_ROW7
+
+# Row 8: CHASSIS <-> GND single-point reference (Step 5): 1M ohm || 10nF, exactly once.
+Y_ROW8 = GRID(7 * ROW_PITCH)
+X_TIE, Y_TIE = GRID(20), Y_ROW8
+
+# Row 9: PWR_FLAGs -- see build() for exactly which nets need one and why (derived from
+# each real stock symbol's own pin ELECTRICAL TYPE, not assumed).
+Y_PWRFLAG = GRID(8 * ROW_PITCH)
+X_PWRFLAG0 = GRID(20)
+PWRFLAG_DX = GRID(20.32)
+
+# Rows 10+: on-sheet annotation text blocks (Sch.text() -- documentation only, no
+# electrical meaning, so these cannot collide with anything electrical regardless of exact
+# placement -- generous spacing here is only for human readability, not correctness).
+X_NOTE = GRID(20)
+Y_NOTE1 = GRID(9 * ROW_PITCH)               # Step 1: runtime derivation
+Y_NOTE2 = GRID(10 * ROW_PITCH)               # Step 2: charger interlock (verbatim)
+Y_NOTE3 = GRID(11 * ROW_PITCH)               # Step 3: no switching regulator (verbatim)
+Y_NOTE4 = GRID(12 * ROW_PITCH)               # Step 4a: +5V LDO dropout budget
+Y_NOTE5 = GRID(13 * ROW_PITCH)               # Step 4b: bulk-cap-does-nothing-for-sag + TH-001
+Y_NOTE6 = GRID(14 * ROW_PITCH)               # Step 5: single-point-reference warning
+NOTE_DY = GRID(5.08)
+
+
+def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> None:
+    """Place one multi-line documentation note -- Sch.text() forbids embedded newlines
+    (kicad_sch.py's own module docstring), so a paragraph is one call per line, stacked at a
+    fixed NOTE_DY row pitch, matching every sibling generator's own convention for this."""
+    for i, line in enumerate(lines):
+        sch.text(line, x, y0 + i * NOTE_DY)
+
+
+# ---------------------------------------------------------------------------
+# Shared placement helpers -- duplicated rather than imported from wl-sync's own
+# gen_breakout_power.py (kicad_sch.py, not another project's generator, is this project's
+# shared machinery; see hardware/README.md's own convention on this, followed already by
+# gen_juicer.py).
+# ---------------------------------------------------------------------------
+
+
+def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint=""):
+    """Place a 2-pin part between two labelled nets. Same pattern as every sibling
+    generator's own two_pin()."""
+    ref = sch.next_ref(ref_prefix)
+    pins = sch.place(libname, symname, ref, value, x, y, footprint=footprint)
+    x1, y1 = pin_pos(x, y, pins["1"])
+    sch.label(net1, x1, y1)
+    x2, y2 = pin_pos(x, y, pins["2"])
+    sch.label(net2, x2, y2)
+    return ref
+
+
+TPS7A4501_VREF = 1.21  # V -- TI's own product page for the TPS7A45 family states the
+# adjustable variant's output range as "1.21V to 20V"; this is the ADJ pin's internal
+# regulation setpoint (same role LM317's 1.25V or wl-sync's own TPS7A49-family 1.185V play
+# for their own adjustable parts). Verified via ti.com, not assumed from a generic "close
+# to 1.2V" family guess -- see task-5-report.md.
+
+
+def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs):
+    """Place one TPS7A4501KTT (hardware/juicer/sym-lib-table's own stock Regulator_Linear
+    entry, Task 4 -- NOT a custom symbol; unlike wl-sync's own TPS7A4901/TPS7A3001, which
+    needed one) -- IN, GND, OUT to the given nets, SHDN tied directly to IN (always enabled;
+    every instance on this sheet is gated further upstream by its own FET where gating is
+    needed at all -- Q3 for U3 -- rather than by this pin, so no instance needs its SHDN
+    pin driven independently). ADJ gets its own instance-scoped feedback net (f"{ref}_FB"),
+    wired through an OUT->FB / FB->GND divider (r1_val / r2_val) plus a 10nF feed-forward
+    cap across r1 -- same transient-response reasoning as wl-sync's own fb_divider()
+    docstring gives for its analogous TPS7A49-family usage. CIN (10uF + 100nF, at the IN
+    pin) and COUT (10uF + 100nF, at the OUT pin) are placed here too, both referenced to
+    gnd_net -- TI's own TPS7A45 datasheet stability/transient-response guidance (same class
+    of requirement as every adjustable LDO in this family), not merely decorative.
+
+    Real part: TI TPS7A4501KTT, TO-263-5, Vin abs max 20V (comfortably above VBAT's 8.4V
+    with margin for charger-adjacent transients), 1.5A rated, PMOS-pass ("Low-Noise
+    Fast-Transient-Response... LDO", its own stock-symbol Description property -- a
+    precision, low-output-noise topology, the same general class as wl-sync's own
+    TPS7A49/TPS7A30 family, NOT a bipolar three-terminal part). Dropout: TI's own product
+    page states 300mV typical AT ITS FULL RATED 1.5A -- used in this file's own dropout
+    budget (see _place_linear_rails()) as a deliberately conservative UPPER BOUND even
+    though every instance here runs far below 1.5A, because a PMOS-pass LDO's dropout
+    shrinks with load current (Rds(on) x Iload), unlike the bipolar/Darlington-pass topology
+    wl-shook's own Task 4 plan flagged as a trap for exactly this "run a big part at light
+    load" reasoning ("That pass-device architecture has a base-drive-related dropout floor
+    that does not shrink toward zero at light load the way a MOSFET-pass LDO's does" --
+    read directly from wl-shook/docs/superpowers/plans/2026-08-13-wl-shook.md before relying
+    on the distinction here, per this repo's own CLAUDE.md rule).
+    """
+    ref = sch.next_ref("U")
+    pins = sch.place("Regulator_Linear", "TPS7A4501KTT", ref, "TPS7A4501KTT", x, y, footprint=FOOTPRINT_TO263_5)
+    fb_net = f"{ref}_FB"
+    for num, net in (("2", in_net), ("3", gnd_net), ("4", out_net), ("1", in_net)):
+        px, py = pin_pos(x, y, pins[num])
+        sch.label(net, px, py)
+    px, py = pin_pos(x, y, pins["5"])  # ADJ
+    sch.label(fb_net, px, py)
+
+    r1 = two_pin(sch, "Device", "R", "R", r1_val, x - 2 * SAT_DX, y - SAT_DY, out_net, fb_net, footprint=FOOTPRINT_R)
+    r2 = two_pin(sch, "Device", "R", "R", r2_val, x - 2 * SAT_DX, y, fb_net, gnd_net, footprint=FOOTPRINT_R)
+    cff = two_pin(sch, "Device", "C", "C", "10nF", x - SAT_DX, y - SAT_DY, fb_net, out_net, footprint=FOOTPRINT_C_SMALL)
+    cin_bulk = two_pin(sch, "Device", "C", "C", "10uF", x, y + SAT_DY, in_net, gnd_net, footprint=FOOTPRINT_C_BULK)
+    cin_hf = two_pin(sch, "Device", "C", "C", "100nF", x + SAT_DX, y + SAT_DY, in_net, gnd_net, footprint=FOOTPRINT_C_SMALL)
+    cout_bulk = two_pin(sch, "Device", "C", "C", "10uF", x + 2 * SAT_DX, y - SAT_DY, out_net, gnd_net, footprint=FOOTPRINT_C_BULK)
+    cout_hf = two_pin(sch, "Device", "C", "C", "100nF", x + 3 * SAT_DX, y - SAT_DY, out_net, gnd_net, footprint=FOOTPRINT_C_SMALL)
+
+    refs.setdefault("ldo", []).append(ref)
+    refs.setdefault("ldo_divider_r", []).extend([r1, r2])
+    refs.setdefault("ldo_cap", []).extend([cff, cin_bulk, cin_hf, cout_bulk, cout_hf])
+    return ref, fb_net
+
+
+def _place_pack_and_switch(sch, refs):
+    """Step 1: the pack, its connector, the DPDT power switch, and the high-current FET the
+    switch's first pole actually drives.
+
+    J1 (Connector_Generic:Conn_01x02, FOOTPRINT_JST_VH): the 2S2P protected pack's own
+    2-terminal output (VCELL, GND) -- a BMS-protected pack presents charge and discharge
+    through the SAME two terminals (design spec Sec.7.4; brief Step 1), so this one
+    connector is both the "plug in the pack" point and, downstream through J3/Q2 (Step 2),
+    the charge-input point. JST VH (3.96mm pitch, ~10A/contact class), not a plain 2.54mm
+    header: VCELL carries the SAME current VBAT does further downstream (the motor's
+    ~1.3-2.6A pulsed draw, design spec Sec.5.4's own 1.34A-step simulation), not merely
+    logic current.
+
+    SW1 (Switch:SW_Slide_DPDT, a real Wuerth WS-SLTV part per its own stock Footprint
+    property): "DPDT: one pole gates VBAT, the second drives SW_CHG_INH" (brief Step 1).
+    Pin map read directly off the installed symbol (kicad_sch.py's own extract_symbol()/
+    unit_pins(), not assumed): pins 1/2/3 = pole 1's throw-A / common / throw-C; pins 4/5/6
+    = pole 2's throw-A / common / throw-C (the pole-2 pins are drawn mirrored, at rot=180,
+    but the LETTER is what ties a throw position across both poles -- pin1's "A" and pin4's
+    "A" make contact simultaneously, one mechanical actuator moving both poles together;
+    confirmed against the symbol's own geometry, not assumed from pin numbering).
+
+    POLE 1 (VBAT path) does NOT carry VBAT's real current directly -- see Q1's own
+    docstring below for why. It instead carries only Q1's gate-drive: common (pin2) is
+    PWR_SW; throw-A (pin1, "RUN") ties PWR_SW to GND; throw-C (pin3, "CHG/OFF") ties
+    PWR_SW to VCELL.
+
+    POLE 2 (SW_CHG_INH) is unchanged from a direct read of the brief: common (pin5) is
+    SW_CHG_INH; throw-A (pin4, "RUN") ties it to VBUS_RAW (Q2's own source -- Vgs=0, OFF,
+    charging inhibited); throw-C (pin6, "CHG/OFF") ties it to GND (Q2 ON, charging
+    permitted). See _place_charger_interlock() for Q2 itself.
+
+    Both poles' "RUN" and "CHG/OFF" positions are the SAME mechanical position (one
+    actuator): in RUN, PWR_SW=GND (Q1 ON, board powered) AND SW_CHG_INH=VBUS_RAW (Q2 OFF,
+    charging blocked) simultaneously -- exactly the mutual exclusivity Step 2's own
+    annotation states. In CHG/OFF, PWR_SW=VCELL (Q1 OFF, board unpowered -- the box cannot
+    run while charging) AND SW_CHG_INH=GND (Q2 ON, charging permitted) simultaneously.
+
+    No pull-up is added on PWR_SW or SW_CHG_INH: both switch positions are break-before-
+    make/make-before-break CONTACTS, not open-collector-style signals, so each resting
+    position already defines its own node solidly (a real gap exists only during the
+    momentary act of switching, not in either resting state) -- unlike Q3's own QUIET-driven
+    gate (_place_sensor_rail()), whose driving sheet does not exist yet in this build and
+    which therefore DOES get a defensive pull-up.
+
+    Q1 (IRF9540N, TO-220, -23A/-100V/117mOhm per its own stock Description property):
+    carries VCELL->VBAT's real current (the whole board's load, dominated by the motor's
+    ~1.3-2.6A pulsed draw), gated by PWR_SW. Source=VCELL, Drain=VBAT, Gate=PWR_SW. This
+    is NOT the brief's own literal words ("one pole gates VBAT") wired the naive way
+    (routing VBAT's real current through the switch's own small slide contacts) -- that
+    naive reading repeats, at HIGHER current, the exact defect wl-shook's own Task 4 plan
+    corrected for its charge-path FET after finding it the hard way: "routing 500mA through
+    a DPDT rated for a few hundred mA would trade one problem for another... The FET
+    carries the... current while the switch pole carries only gate current" (read directly
+    from wl-shook/docs/superpowers/plans/2026-08-13-wl-shook.md, per CLAUDE.md's own rule,
+    before adopting this topology here). A small Wuerth slide switch's own contact rating is
+    nowhere near this board's real ~2.6A peak; IRF9540N's is, by more than 8x.
+
+    VCELL and PWR_SW are both real nets, deliberately not contract nets (brief Step 1;
+    PWR_SW is this file's own addition, needed by the FET-based topology above, and stays
+    exactly as local as VCELL/SW_CHG_INH by the same construction -- no other sheet has any
+    reason to reference either name).
+    """
+    j1_ref = sch.next_ref("J")
+    j1_pins = sch.place(
+        "Connector_Generic", "Conn_01x02", j1_ref, "Battery pack (2S2P Li-ion, protected/BMS)",
+        X_J1, Y_J1, footprint=FOOTPRINT_JST_VH,
+    )
+    x, y = pin_pos(X_J1, Y_J1, j1_pins["1"])
+    sch.label("VCELL", x, y)
+    x, y = pin_pos(X_J1, Y_J1, j1_pins["2"])
+    sch.label("GND", x, y)
+
+    sw1_ref = sch.next_ref("SW")
+    sw1_pins = sch.place("Switch", "SW_Slide_DPDT", sw1_ref, "SW_Slide_DPDT", X_SW1, Y_SW1, footprint=FOOTPRINT_SLIDE_DPDT)
+    sw1_map = {"1": "GND", "2": "PWR_SW", "3": "VCELL", "4": "VBUS_RAW", "5": "SW_CHG_INH", "6": "GND"}
+    for num, net in sw1_map.items():
+        x, y = pin_pos(X_SW1, Y_SW1, sw1_pins[num])
+        sch.label(net, x, y)
+
+    q1_ref = sch.next_ref("Q")
+    q1_pins = sch.place("Transistor_FET", "IRF9540N", q1_ref, "IRF9540N", X_Q1, Y_Q1, footprint=FOOTPRINT_TO220)
+    q1_map = {"1": "PWR_SW", "2": "VBAT", "3": "VCELL"}  # G, D, S
+    for num, net in q1_map.items():
+        x, y = pin_pos(X_Q1, Y_Q1, q1_pins[num])
+        sch.label(net, x, y)
+
+    # VBAT's own bulk MLCC bank (TH-001, design spec Sec.7.5): "Bulk MLCC on VBAT rated
+    # >=25V, or polymer bulk with C0G for HF." Two Murata GRM32-series-class 22uF/25V X7R
+    # parts (1210 case -- one size up from 0805, needed to fit a useful capacitance at this
+    # voltage rating) for bulk, plus one 100nF C0G/NP0 part for HF/1us-edge decoupling (C0G
+    # dielectric specifically because it does NOT exhibit meaningful DC-bias capacitance
+    # loss at all, unlike X7R -- TH-001's own "or... C0G for HF" alternative, used here
+    # ALONGSIDE the >=25V X7R bulk rather than instead of it).
+    #
+    # DERATING FIGURE ACTUALLY USED (not the 22uF nominal value): at VBAT's own worst-case
+    # 8.4V bias, a 1210-case X7R part sits at 8.4/25 = 33.6% of its rated voltage. Published
+    # general X7R-in-1210-case DC-bias behaviour (checked live this session; the specific
+    # adopted MPN's own Murata SimSurfing curve was not retrievable and should be confirmed
+    # at BOM lock) puts capacitance retention in roughly the 80-85% band at this voltage
+    # fraction -- this file uses ~85% (~18.7uF effective per part, ~37uF combined) as the
+    # number actually budgeted against, not 44uF nominal. This derating is NOT what fights
+    # the dose sag (see the Step 4 annotation: SPICE shows 134mV at 100uF-2200uF alike,
+    # because the 200ms flat-top is far longer than any practical RC here) -- it matters
+    # only for how much real HF/edge decoupling this bank actually provides.
+    c_bulk1 = two_pin(sch, "Device", "C", "C", "22uF 25V X7R (GRM32-class, ~85% retained at 8.4V)", X_VBULK, Y_VBULK, "VBAT", "GND", footprint=FOOTPRINT_C_BULK_HV)
+    c_bulk2 = two_pin(sch, "Device", "C", "C", "22uF 25V X7R (GRM32-class, ~85% retained at 8.4V)", X_VBULK + SAT_DX, Y_VBULK, "VBAT", "GND", footprint=FOOTPRINT_C_BULK_HV)
+    c_hf = two_pin(sch, "Device", "C", "C", "100nF C0G/NP0 50V", X_VBULK + 2 * SAT_DX, Y_VBULK, "VBAT", "GND", footprint=FOOTPRINT_C_SMALL)
+
+    refs["j1"] = j1_ref
+    refs["sw1"] = sw1_ref
+    refs["q1"] = q1_ref
+    refs["vbat_bulk"] = [c_bulk1, c_bulk2, c_hf]
+
+
+def _place_charger_interlock(sch, refs):
+    """Step 2: USB-C sink, the CC pulldowns, and the VBUS interlock.
+
+    J2 (Connector:USB_C_Receptacle_PowerOnly_6P, a real stock symbol -- power-only, no D+/
+    D-): pin map read directly off the installed symbol (kicad_sch.py's own extract_symbol()/
+    unit_pins()), not assumed -- A9/B9 = VBUS (both, tied together), A12/B12 = GND (both,
+    tied together), A5 = CC1, B5 = CC2, SH = SHIELD. VBUS's two pins and GND's two pins are
+    genuinely typed "passive" on this symbol (checked directly, not assumed from the net
+    name) -- see build()'s own power_flag() reasoning for why this matters.
+
+    SHIELD ties to CHASSIS, not GND -- the connector's own metal shell is enclosure-side
+    hardware, the same "coax shields bonded... at the point of entry" treatment design spec
+    Sec.7.2 gives every other externally-facing shield on this board. Tying it to GND
+    instead would be a SECOND GND<->CHASSIS path, exactly the ground loop Step 5's own
+    annotation warns against -- so this is not a free choice, it follows directly from the
+    single-point-reference rule Step 5 states.
+
+    5.1k CC pulldowns (brief Step 2, verbatim value) on CC1 and CC2, to GND: the standard
+    USB-C "sink, default 5V, no PD negotiation" advertisement -- deliberately no CC-handling
+    IC, since default/no-PD is exactly what this design wants (brief: "no PD negotiation").
+
+    Q2 (AO3401A, SOT-23, -4.0A/-30V per its own stock Description property): the VBUS
+    interlock FET itself. Source=VBUS_RAW, Drain=VBUS_GATED, Gate=SW_CHG_INH (driven
+    directly by SW1's own pole 2 -- see _place_pack_and_switch()) -- "gate VBUS, not the
+    charger's CE pin" (brief Step 2, and wl-shook's own documented reason, verified against
+    wl-shook/docs/superpowers/plans/2026-08-13-wl-shook.md before writing this: requiring an
+    externally-driven CE "disqualified both mainstream hand-solderable candidates... and
+    drove the design onto a single-source part"). No series gate resistor here (unlike Q3,
+    _place_sensor_rail()) -- SW_CHG_INH is a slow, mechanically-switched signal, not a fast
+    digital edge, so there is no ringing/EMI concern a series resistor would address.
+
+    J3 (Connector_Generic:Conn_01x03) is a PLACEHOLDER for the charger module itself, not a
+    specific real part -- deliberately. Plain 5V USB-C with no PD cannot directly CV/CC-
+    charge an 8.4V-max 2S pack (a boost stage is structurally required somewhere), so the
+    real charger IC is necessarily a step-up part; picking the exact MPN is a BOM-lock
+    decision (hardware/part-selection.md's own scope ruling: "Ordering, quoting, stock and
+    lead time are explicitly out of scope" for this class of task) genuinely independent of
+    the interlock this sheet is responsible for -- VBUS is gated UPSTREAM of the charger
+    (brief Step 2), so the interlock's correctness does not depend on which charger
+    eventually populates J3. Pin map (this file's own choice, stated once at the
+    placement site, same convention every generic connector in this file uses): pin1 =
+    VBUS_GATED (module's own power input), pin2 = GND, pin3 = CHG_OUT (module's own charge
+    output, landing on VCELL -- the same two-terminal pack interface J1 already uses, since
+    a protected pack is charged and discharged through the same terminals).
+
+    Annotate (brief Step 2, verbatim -- independently verified against
+    wl-shook/docs/interface-note.md before writing it here, per CLAUDE.md's own rule: that
+    document states plainly that a plugged-in USB cable "bonds the analog reference to
+    mains earth... even with charging inhibited by the power switch, because that interlock
+    cuts charge current" and that wl-shook shipped "no electrical interlock standing behind"
+    its own checklist-line-plus-LED mitigation -- both claims hold up against the source).
+    """
+    j2_ref = sch.next_ref("J")
+    j2_pins = sch.place(
+        "Connector", "USB_C_Receptacle_PowerOnly_6P", j2_ref, "USB-C sink (power only, no PD)",
+        X_J2, Y_J2, footprint=FOOTPRINT_USB_C_6P,
+    )
+    j2_map = {"A9": "VBUS_RAW", "B9": "VBUS_RAW", "A12": "GND", "B12": "GND", "A5": "CC1", "B5": "CC2", "SH": "CHASSIS"}
+    for num, net in j2_map.items():
+        x, y = pin_pos(X_J2, Y_J2, j2_pins[num])
+        sch.label(net, x, y)
+
+    cc1 = two_pin(sch, "Device", "R", "R", "5.1k", X_CC, Y_CC0, "CC1", "GND", footprint=FOOTPRINT_R)
+    cc2 = two_pin(sch, "Device", "R", "R", "5.1k", X_CC, Y_CC0 + SAT_DY, "CC2", "GND", footprint=FOOTPRINT_R)
+
+    q2_ref = sch.next_ref("Q")
+    q2_pins = sch.place("Transistor_FET", "AO3401A", q2_ref, "AO3401A", X_Q2, Y_Q2, footprint=FOOTPRINT_SOT23)
+    q2_map = {"1": "SW_CHG_INH", "2": "VBUS_RAW", "3": "VBUS_GATED"}  # G, S, D
+    for num, net in q2_map.items():
+        x, y = pin_pos(X_Q2, Y_Q2, q2_pins[num])
+        sch.label(net, x, y)
+
+    j3_ref = sch.next_ref("J")
+    j3_pins = sch.place(
+        "Connector_Generic", "Conn_01x03", j3_ref,
+        "Charger module (boost-capable Li-ion charger, BOM-locked later)",
+        X_J3, Y_J3, footprint="Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+    )
+    j3_map = {"1": "VBUS_GATED", "2": "GND", "3": "VCELL"}
+    for num, net in j3_map.items():
+        x, y = pin_pos(X_J3, Y_J3, j3_pins[num])
+        sch.label(net, x, y)
+
+    refs["j2"] = j2_ref
+    refs["cc_pulldown"] = [cc1, cc2]
+    refs["q2"] = q2_ref
+    refs["j3"] = j3_ref
+
+
+def _place_linear_rails(sch, refs):
+    """Step 3: +5V and +3V3, each its own TPS7A4501KTT off VBAT -- never cascaded off each
+    other, and (see _place_sensor_rail()'s own docstring) not the source for +5V_ABD either.
+
+    U1 (+5V): R1=31.6k, R2=10.0k -> Vout = 1.21 * (1 + 31.6/10.0) = 5.034V (+0.67%, E96
+    rounding -- same acceptance band wl-sync's own fb_divider() call sites use). Budgeted
+    for the 74HC logic this board's other sheets place (Tasks 6-8) -- a modest load, well
+    inside TPS7A4501's own 1.5A rating; see build()'s own dropout-budget annotation for the
+    worst-case-input-voltage analysis this rail actually needs to survive.
+
+    U2 (+3V3): R1=17.4k, R2=10.0k -> Vout = 1.21 * (1 + 17.4/10.0) = 3.315V (+0.47%).
+    Carries only the supervisor (brief Step 3) -- light, low-single-digit-mA load, so its
+    own dropout margin at any VBAT this board considers valid is large by construction and
+    is not separately worked through the way +5V's is (brief's own emphasis is squarely on
+    +5V, per its dropout-under-a-dose framing).
+    """
+    u1_ref, _ = place_tps7a4501(sch, X_U1, Y_U1, "VBAT", "GND", "+5V", "31.6k", "10.0k", refs)
+    u2_ref, _ = place_tps7a4501(sch, X_U2, Y_U2, "VBAT", "GND", "+3V3", "17.4k", "10.0k", refs)
+    refs["u1_5v"] = u1_ref
+    refs["u2_3v3"] = u2_ref
+
+
+def _place_sensor_rail(sch, refs):
+    """Step 4: +5V_ABD -- the gated, filtered air-sensor rail.
+
+    SOURCED FROM VBAT, NOT CASCADED OFF +5V -- a judgment call, made explicitly rather than
+    silently, and worth recording why. Brief Step 3's own words ("+5V carries the 74HC
+    logic and, when fitted, the air sensor's 60mA") read, on a first pass, like +5V_ABD's
+    LDO should take +5V as its own input. That reading was tried and rejected: the sensor
+    wants +5.0V +-0.2V, and cascading a second LDO off an already-~5.0V rail leaves that
+    second LDO almost no headroom under completely ordinary conditions (input approx
+    output), not merely under the dose-sag/BMS-cutoff corner Step 4 is actually worried
+    about -- a fragile topology for no real benefit. Feeding U3 directly from VBAT (6.0-
+    8.4V even at this file's own assumed BMS cutoff, see build()'s own dropout annotation)
+    gives 1-3.4V of headroom instead of a few hundred mV, and is no less consistent with
+    "every logic rail is an LDO [off VBAT]" (Step 3's own framing, and design spec Sec.5's
+    "every logic rail is an LDO"). This also means QUIET-gating the sensor rail protects it
+    from more than just the 5kHz-modulation coupling problem Sec.6.2 names: VBAT's own
+    134mV dose-sag (Sec.5.4) never reaches +5V_ABD at all, because QUIET gates the sensor
+    OFF for exactly the window that sag occurs in. Flagged here for review -- cheap to
+    revisit if a future task's own measurement disagrees.
+
+    Q3 (AO3401A, SOT-23): Source=VBAT, Drain=LDO3_IN (a local node, this LDO instance's own
+    input), Gate=Q3_GATE. A 1k series resistor sits between QUIET (the real, cross-sheet
+    signal Task 7/sequencer will produce) and Q3_GATE -- unlike Q2/Q1's own switch-driven
+    gates, QUIET is a genuine fast digital edge from another sheet, so a damping resistor is
+    ordinary practice on a project this EMI-conscious (design spec Sec.7.5 already specifies
+    a slew-rate ceiling for a different set of gate drives on this same board). A 100k
+    pull-up from Q3_GATE to VBAT (Q3's own source) is also added, DELIBERATELY, unlike Q2/
+    Q1: QUIET's own driving sheet (Task 7) does not exist yet in this build (kicad_sch.py's
+    own documented behaviour: a `(sheet ...)` referencing a not-yet-existing child file is
+    treated as empty), so without this pull-up Q3_GATE would float in exactly the state this
+    project is in right now -- the pull-up's own safe default (HIGH = Vgs~=0 = Q3 OFF = the
+    sensor rail unpowered) matches the design's own "populate-or-don't"/power-up-safe
+    posture (design spec Sec.6.2.1: "The box powers up in FAULT... until explicitly armed").
+    Once Task 7 exists and drives QUIET low outside the dose+guard window, that drive
+    overpowers the weak 100k pull-up and the rail runs normally.
+
+    U3 (TPS7A4501KTT, same divider as U1: R1=31.6k, R2=10.0k -> 5.034V): IN=LDO3_IN,
+    OUT=+5V_ABD_PRE (a local, pre-fuse node -- see F1 below for why this is not simply
+    "+5V_ABD" yet).
+
+    F1 (polyfuse, +5V_ABD_PRE -> +5V_ABD): "There is no fuse in the sensor. The maximum
+    current must be rated to 200mA!" (design spec Sec.6.4, quoting the ABD05's own
+    datasheet) -- U3's own internal current limit is nowhere near this (a 1.5A-rated part's
+    limit sits far above 200mA), so an explicit series PPTC is required, not optional. A
+    150mA-hold-class 1206 PPTC is specified generically (value string, not a specific real
+    MPN) -- comfortably under the sensor's own 200mA ceiling with margin for tolerance/
+    temperature derating, and comfortably above its ~60mA normal draw (~2.5x) -- consistent
+    with hardware/part-selection.md's own scope ruling that a specific orderable part number
+    is a BOM-lock decision, same PROVISIONAL-value treatment Task 4 gave PumpMotor_4W_Keyed/
+    Encoder_4W_Keyed's own un-sourced dimensions.
+
+    D1 (PTVS5V0Z1USK, +5V_ABD -> GND): "Protect the lines of power supply against
+    overvoltage!" (same datasheet quote). A 5V0-standoff part is the closest match in this
+    family to the rail's own 5.0-5.2V normal range (no 6V0 exists in the installed PTVS
+    sub-family checked) -- standard practice for a 5V rail (a TVS's own leakage at just
+    above standoff is small, not a regulation-region concern the way a zener's would be),
+    but flagged as a judgment call pending the sensor's own real absolute-max rating, not
+    given in the design spec, at BOM lock.
+
+    Bulk (10uF) + HF (100nF) decoupling on +5V_ABD itself, AFTER F1 -- closest to the
+    eventual sensor connector (placed on Task 9's own sheet, per that sheet's own
+    "Consumes: +5V_ABD" interface -- this sheet's job is the rail, not the connector; see
+    hardware/lib/wl-juicer.kicad_sym's own ABD05_Pigtail_5W, Task 4, which Task 9 will
+    place) -- where the sensor's own <100mV ripple spec is actually measured, matching U3's
+    own separate, upstream (pre-fuse) COUT which exists for the LDO's own loop stability, a
+    genuinely distinct requirement from the sensor's own ripple budget.
+    """
+    q3_ref = sch.next_ref("Q")
+    q3_pins = sch.place("Transistor_FET", "AO3401A", q3_ref, "AO3401A", X_Q3, Y_Q3, footprint=FOOTPRINT_SOT23)
+    q3_map = {"1": "Q3_GATE", "2": "VBAT", "3": "LDO3_IN"}  # G, S, D
+    for num, net in q3_map.items():
+        x, y = pin_pos(X_Q3, Y_Q3, q3_pins[num])
+        sch.label(net, x, y)
+    r_gate = two_pin(sch, "Device", "R", "R", "1k", X_Q3 - SAT_DX, Y_Q3 - SAT_DY, "QUIET", "Q3_GATE", footprint=FOOTPRINT_R)
+    r_pullup = two_pin(sch, "Device", "R", "R", "100k", X_Q3, Y_Q3 - SAT_DY, "Q3_GATE", "VBAT", footprint=FOOTPRINT_R)
+
+    u3_ref, _ = place_tps7a4501(sch, X_U3, Y_U3, "LDO3_IN", "GND", "+5V_ABD_PRE", "31.6k", "10.0k", refs)
+
+    f1 = two_pin(sch, "Device", "Polyfuse", "F", "150mA hold (1206 PPTC class, MPN BOM-locked later)", X_F1, Y_F1, "+5V_ABD_PRE", "+5V_ABD", footprint=FOOTPRINT_FUSE)
+    d1 = sch.next_ref("D")
+    d1_pins = sch.place("Diode", "PTVS5V0Z1USK", d1, "PTVS5V0Z1USK", X_D1, Y_D1, footprint=FOOTPRINT_TVS)
+    x, y = pin_pos(X_D1, Y_D1, d1_pins["2"])  # A
+    sch.label("+5V_ABD", x, y)
+    x, y = pin_pos(X_D1, Y_D1, d1_pins["1"])  # K
+    sch.label("GND", x, y)
+
+    c_bulk = two_pin(sch, "Device", "C", "C", "10uF", X_ABDCAP, Y_ABDCAP, "+5V_ABD", "GND", footprint=FOOTPRINT_C_BULK)
+    c_hf = two_pin(sch, "Device", "C", "C", "100nF", X_ABDCAP + SAT_DX, Y_ABDCAP, "+5V_ABD", "GND", footprint=FOOTPRINT_C_SMALL)
+
+    refs["q3"] = q3_ref
+    refs["q3_gate_r"] = [r_gate, r_pullup]
+    refs["u3_5v_abd"] = u3_ref
+    refs["abd_fuse"] = f1
+    refs["abd_tvs"] = d1
+    refs["abd_cap"] = [c_bulk, c_hf]
+
+
+def _place_vbat_sense_and_chassis_ref(sch, refs):
+    """Step 5's own CHASSIS<->GND reference, plus VBAT_SENSE -- grouped in one function since
+    both are small, single-purpose additions with no other stage to belong to.
+
+    VBAT_SENSE (contract net; Task 9's own brief: "VBAT_SENSE divider into the supervisor's
+    ADC" -- the DIVIDER itself is Task 9's own component, built on its own sheet, not here).
+    This sheet's job is to hand Task 9 a PROTECTED tap of VBAT, not a pre-scaled voltage:
+    a 10k series resistor (fault-current limiting -- a short on this net, which travels to
+    a different sheet, is capped at VBAT/10k <= ~0.84mA rather than loading VBAT directly)
+    plus a 100nF filter cap to GND (a simple RC low-pass, ~159Hz corner -- battery voltage is
+    a slowly-varying quantity, so this only rejects motor/switching noise, never the signal
+    of interest). 10k is small against any plausible high-impedance ADC divider Task 9 might
+    build (typically >=100k total, to keep quiescent drain low over long idle periods), so it
+    perturbs that future divider's own ratio by well under 10% -- an interface note for
+    whoever builds Task 9, not a promise this file can enforce.
+
+    CHASSIS<->GND (Step 5, verbatim ask): 1M ohm || 10nF, placed as two ordinary parts (NOT
+    a NetTie -- a NetTie means "these are actually the same net, kept nominally separate
+    for bookkeeping", which is wl-sync's own AGND/DGND situation, not this one; GND and
+    CHASSIS here are genuinely different potentials joined through a real, finite-impedance
+    bridge, which is exactly what R+C in parallel between two independently-labelled nets
+    already models with no extra part needed).
+    """
+    r_sense = two_pin(sch, "Device", "R", "R", "10k", X_SENSE, Y_SENSE, "VBAT", "VBAT_SENSE", footprint=FOOTPRINT_R)
+    c_sense = two_pin(sch, "Device", "C", "C", "100nF", X_SENSE + SAT_DX, Y_SENSE, "VBAT_SENSE", "GND", footprint=FOOTPRINT_C_SMALL)
+
+    r_tie = two_pin(sch, "Device", "R", "R", "1M", X_TIE, Y_TIE, "GND", "CHASSIS", footprint=FOOTPRINT_R)
+    c_tie = two_pin(sch, "Device", "C", "C", "10nF", X_TIE + SAT_DX, Y_TIE, "GND", "CHASSIS", footprint=FOOTPRINT_C_SMALL)
+
+    refs["vbat_sense"] = [r_sense, c_sense]
+    refs["chassis_ref"] = [r_tie, c_tie]
+
+
+def _place_annotations(sch):
+    """Every `Sch.text()` note the brief asks for, in the same order as the steps that ask
+    for them. Two blocks (charger interlock, no-switching-regulator) are VERBATIM quotes
+    from the brief -- reproduced exactly, wrapped only at existing clause boundaries, not
+    paraphrased. Both were independently checked against wl-shook's own source documents
+    before being committed here (see _place_charger_interlock()'s and this project's
+    CLAUDE.md's own "before you write a claim about another repository" rule); both hold up.
+    """
+    note_block(sch, [
+        "RUNTIME (worst case, design spec Sec.7.4):",
+        "5000 rewards / 4h at 2 doses each = 10000 doses x 200ms = 2000s motor-on time.",
+        "Motor duty = 2000s / 14400s session = 13.9%.",
+        "Average power = ~1.4W motor + ~0.5W logic = ~1.9W average.",
+        "Energy per worst-case session = ~1.9W x 4h = ~7.6Wh.",
+        "Pack = 2S2P Li-ion, ~7Ah, ~52Wh, protected/BMS.",
+        "Runtime = ~52Wh / 1.9W = ~27h -- about 6-7 worst-case sessions between charges.",
+    ], X_NOTE, Y_NOTE1)
+
+    note_block(sch, [
+        "VBUS to the charger is interrupted by the power switch. But the interlock that matters is",
+        "mechanical: a sliding cover plate exposes the charge jack or permits RUN, never both. Cutting",
+        "charge current does not cut the galvanic path — wl-shook documented exactly this failure and",
+        "settled for a checklist line. This board does not.",
+    ], X_NOTE, Y_NOTE2)
+
+    note_block(sch, [
+        "No switching regulator anywhere on this board. The motor runs from VBAT through linear",
+        "current sources; every logic rail is an LDO. The charger is the only switcher and it cannot run",
+        "while the box is in RUN.",
+    ], X_NOTE, Y_NOTE3)
+
+    note_block(sch, [
+        "+5V LDO DROPOUT BUDGET (design spec Sec.5.4 + this file's own assumption, flagged as such):",
+        "Dose sag is 134mV = 1.34A x ~100mOhm pack+wiring resistance (Sec.5.4's own SPICE figure).",
+        "The design spec states this sag but never states a hard BMS over-discharge cutoff voltage.",
+        "ASSUMED HERE: 6.0V (3.00V/cell), a commonly-cited protected-2S-pack ODP threshold, chosen",
+        "because it sits below the spec's own 6.4V 'battery empty' design floor -- confirm against the",
+        "real BMS datasheet at BOM lock.",
+        "Worst-case LDO input: 6.0V - 0.134V = 5.87V (pack-cutoff minus the dose sag).",
+        "U1/U3 (TPS7A4501): 300mV dropout typical AT ITS FULL RATED 1.5A (ti.com) -- used as a",
+        "conservative ceiling; real dropout at this rail's actual light load will be lower (PMOS-pass",
+        "topology, unlike a bipolar-pass part's base-drive dropout floor -- see place_tps7a4501()).",
+        "5.87V - 0.30V = 5.57V > 5.00V target: still in FULL REGULATION, ~566mV of margin, even at",
+        "the assumed BMS cutoff during a simultaneous dose.",
+        "A 7805-class part (~2V dropout, per brief) fails well before that: even at the spec's own",
+        "6.4V 'empty' point, a dose sags it to 6.27V, and 6.27V - 2.0V = 4.27V < 5.0V -- out of",
+        "regulation only while a reward is being delivered, the worst possible failure signature.",
+    ], X_NOTE, Y_NOTE4)
+
+    note_block(sch, [
+        "VBAT bulk capacitance does NOT fight the dose sag -- SPICE (Sec.5.4) shows 134mV at every",
+        "value from 100uF to 2200uF, because a 200ms flat-top is far longer than any practical RC.",
+        "The sag is purely I x R_pack. Bulk capacitance here is for the 1us gate edges and HF",
+        "decoupling only.",
+        "",
+        "TH-001 (design spec Sec.7.5): VBAT runs 6.4-8.4V; a 16V X7R at 8.4V loses most of its",
+        "capacitance. This board uses >=25V-rated X7R (1210 case) for bulk instead. Derating figure",
+        "actually used: at 8.4V (33.6% of the 25V rating), general published X7R-in-1210-case DC-bias",
+        "behaviour puts retention at roughly 80-85% -- ~18.7uF effective per 22uF part, not 22uF",
+        "nominal. C0G/NP0 (no meaningful DC-bias loss at any voltage) is used for the separate HF cap.",
+    ], X_NOTE, Y_NOTE5)
+
+    note_block(sch, [
+        "CHASSIS is the enclosure. Internal GND floats relative to it and is referenced at EXACTLY",
+        "ONE POINT, here, through 1M ohm || 10nF (R/C above). This is the ONLY GND<->CHASSIS",
+        "connection anywhere on this board -- a second one is a ground loop, and a netlist reads as",
+        "connected either way, so nothing downstream would catch it. Any other sheet's shield/earth",
+        "bond must land on CHASSIS, never directly on GND.",
+    ], X_NOTE, Y_NOTE6)
+
+
+def build() -> tuple[Sch, dict]:
+    """Returns (sch, refs) -- same role-name-to-refdes convention every sibling generator's
+    own build() uses.
+
+    `sch` is constructed with an explicit `instance_path_prefix`, read off the REAL,
+    already-committed juicer.kicad_sch (this file's own parent sheet), exactly as
+    gen_breakout_power.py does for its own parent -- see kicad_sch.py's Sch class docstring
+    and find_sheet_instance_path() for why a child sheet must not fall back to Sch's own
+    hierarchy-root default.
+    """
+    juicer_text = JUICER_ROOT_SCH.read_text()
+    juicer_root_uuid = find_root_uuid(juicer_text)
+    instance_path = find_sheet_instance_path(juicer_text, juicer_root_uuid, POWER_SHEETFILE)
+
+    sch = Sch(project="juicer", instance_path_prefix=instance_path)
+    refs: dict = {}
+
+    _place_pack_and_switch(sch, refs)
+    _place_charger_interlock(sch, refs)
+    _place_linear_rails(sch, refs)
+    _place_sensor_rail(sch, refs)
+    _place_vbat_sense_and_chassis_ref(sch, refs)
+    _place_annotations(sch)
+
+    # PWR_FLAGs -- derived from each real stock symbol's own pin ELECTRICAL TYPE (checked
+    # directly via kicad_sch.py's own extract_symbol()/unit_pins(), not assumed), following
+    # kicad_sch.py's own power_flag() rule: only a net with a power_in-typed pin somewhere on
+    # it, and no power_out-typed pin anywhere on it, needs one.
+    #   VBAT: Q1.Drain (passive) plus U1/U2's own IN pins, which ARE power_in-typed on
+    #     TPS7A4501KTT -- no power_out anywhere on VBAT -- flagged.
+    #   GND: every LDO's own GND pin is power_in-typed on this symbol (checked directly,
+    #     not assumed to be "passive" the way a plain ground return often is) -- no
+    #     power_out anywhere on GND -- flagged.
+    #   +5V_ABD: U3's own power_out OUT pin drives +5V_ABD_PRE, a DIFFERENT net name --
+    #     F1 (the polyfuse)'s pins are passive, so nothing power_out-typed sits on the final,
+    #     post-fuse "+5V_ABD" net itself. Same situation gen_breakout_power.py's own
+    #     ISO_P15_FILT/ISO_N15_FILT already document: a filter/fuse's whole job is to make
+    #     the downstream node a different net from the upstream one, so the downstream net
+    #     needs its own flag even though it is genuinely driven.
+    #   LDO3_IN: the SAME situation as +5V_ABD, one step upstream -- Q3's own Drain pin
+    #     (passive, not power_out) is the only thing driving it, and U3's own IN pin on it
+    #     IS power_in-typed. Missed in the first pass (reasoned through +5V_ABD/F1 but not
+    #     LDO3_IN/Q3, which is the identical pattern one node earlier) and found the honest
+    #     way -- a real `kicad-cli sch erc` run reported it, not anticipated up front. Fixed
+    #     here rather than left for a reviewer to catch, and left in this comment so the
+    #     pattern ("a FET's drain, or a fuse/filter's downstream side, is never power_out-
+    #     typed -- the node after it still needs its own flag") is visible for Tasks 6-9.
+    #   +5V, +3V3: U1/U2's own OUT pins ARE power_out-typed -- already driven, no flag (and
+    #     flagging them anyway would trip ERC's OWN "two power outputs on one net" rule
+    #     instead of satisfying anything, per kicad_sch.py's own power_flag() docstring).
+    #   VCELL, VBUS_RAW, VBUS_GATED, CHASSIS: every pin checked on each of these is
+    #     passive-typed (connector pins, switch contacts, FET source/drain, R/C) -- no
+    #     power_in pin anywhere on any of them, so ERC's power_pin_not_driven rule has
+    #     nothing to fire on regardless of a flag -- none added. Verified empirically
+    #     against the real `kicad-cli sch erc` run (the same run that found the LDO3_IN gap
+    #     above), not merely reasoned here -- see task-5-report.md.
+    sch.power_flag("VBAT", GRID(X_PWRFLAG0), GRID(Y_PWRFLAG))
+    sch.power_flag("GND", GRID(X_PWRFLAG0 + PWRFLAG_DX), GRID(Y_PWRFLAG))
+    sch.power_flag("+5V_ABD", GRID(X_PWRFLAG0 + 2 * PWRFLAG_DX), GRID(Y_PWRFLAG))
+    sch.power_flag("LDO3_IN", GRID(X_PWRFLAG0 + 3 * PWRFLAG_DX), GRID(Y_PWRFLAG))
+
+    return sch, refs
+
+
+def main():
+    sch, refs = build()
+    OUT.mkdir(parents=True, exist_ok=True)
+    sch_path = OUT / "power.kicad_sch"
+    sch_path.write_text(sch.render(paper="A2"))
+    write_project_stub(OUT.parent / "juicer.kicad_pro")  # no-op if already written by gen_juicer.py
+    print(f"wrote {sch_path} ({sch_path.stat().st_size} bytes)")
+    print(f"reference counters: {sch.ref_counters}")
+    print(f"CONTRACT_NETS ({len(CONTRACT_NETS)}): {sorted(CONTRACT_NETS)}")
+    return refs
+
+
+if __name__ == "__main__":
+    main()
