@@ -1,0 +1,1020 @@
+"""Generator for hardware/juicer/sheets/sensors.kicad_sch -- Task 9, the last schematic
+sheet: sensors and supervisor. (.superpowers/sdd/2026-09-12-wl-juicer/task-9-brief.md,
+superseded on contract-net shape by the task-9 assignment itself -- see "CONTRACT SHAPE"
+below.)
+
+Same house idiom as every sibling generator (gen_juicer_power.py / _interface.py /
+_sequencer.py / _drive.py, all read first): every component pin gets a global label at its
+own exact schematic coordinate; two pins share a net iff their labels share text; no wires.
+
+THE PROPERTY THIS SHEET MUST NOT BREAK -- verified from the netlist on Task 7's sheet, and
+restated here rather than re-derived: the supervisor MCU can only ever INHIBIT a dose. It has
+no path to generate one. This sheet places the MCU and gives it exactly the pins enumerated
+below; `STEP`, `DIR` and `WITNESS_OUT` never appear as label text anywhere in this file, and
+self_check() below treats that as a hard assertion, not a hope.
+
+CONTRACT SHAPE, per the task-9 assignment (which corrects task-9-brief.md's own stale
+Step-6 snippet -- that snippet predates Task 7's real build and still says "ARM" where
+Task 7's own CONTRACT_NETS says "ARM_SW", and omits QUEUE_OVERFLOW_CLR_N/PRESET_CLK/
+PRESET_DATA/PRESET_LOAD entirely). Confirmed against gen_juicer_sequencer.py's own
+CONTRACT_NETS directly, not against the brief file:
+  Produces: DOSE_PULSE, CFG_PULSE, ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N.
+  Consumes: +5V_ABD, +3V3, DOSE_ACTIVE, VBAT_SENSE, QUEUE_OVERFLOW, PRESET_CLK, PRESET_DATA,
+            PRESET_LOAD, +5V, GND.
+`ARM` itself is Task 7's own AND-gate output (`ARM = ARM_SW AND NOT PRIME AND NOT PURGE`)
+and never appears on this sheet at all -- this sheet drives the request, not the gate.
+
+THE VOLTAGE-DOMAIN FINDING THIS TASK MADE, NOT ASSUMED -- the reason this sheet is bigger
+than "an MCU and some connectors". The brief specifies "STM32G0 or RP2040, 3.3V"; every
+sibling sheet's logic (74HC-family, per gen_juicer_sequencer.py's own CONTRACT_NETS
+comments) runs at +5V. Two real datasheets, fetched this task (see the verification index
+in _place_annotations()), turn that into a concrete, checkable problem rather than a vague
+worry:
+  - SONOTEC's own ABD05 sheet (Rev 4.7L, 2024-01-30, re-fetched and read directly rather
+    than trusted from part-selection.md's paraphrase): ABD-OUT is "5V logic, TTL, push-
+    pull" -- a real driver, not open-drain, with no output-voltage number given beyond its
+    +-5mA current rating. A 3.3V input pin reading a 0-5V swing risks exceeding its own
+    absolute-max rating on every part in this family unless the pin is confirmed 5V-
+    tolerant, which this task could not confirm for either candidate MCU family within this
+    session's reach (see _place_annotations() NOTE7) -- so this sheet does not gamble on
+    it, and divides instead.
+  - Same Sky's NEMA11-AMT112S combo datasheet (page 2, "AMT112S ENCODER ELECTRICAL",
+    fetched directly): "channels CMOS voltage: A, B, Z", VDD 4.5-5.5V, output high >=VDD-
+    0.1V -- the encoder is ALSO a 5V CMOS push-pull source. part-selection.md Sec.4 flagged
+    this half of the datasheet as Task 9's own to read; this is that reading.
+  - The REVERSE direction is just as real: every signal THIS sheet's MCU drives into
+    Task 7's 74HC-family logic (ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, PRESET_CLK,
+    PRESET_LOAD) and into Task 6's 74HC157 witness mux (DOSE_PULSE, CFG_PULSE) must clear
+    standard 74HC V_IH(min)=0.7*VCC=3.5V at VCC=5V. A 3.3V CMOS push-pull HIGH (~2.9-3.3V
+    typical guaranteed V_OH) does not reliably clear that bar -- textbook 3.3V-into-5V-HC
+    incompatibility, invisible to `kicad-cli sch erc` (which checks pin-type compatibility,
+    never voltage compatibility) and invisible to a netlist diff, exactly the CLAUDE.md
+    failure class this project keeps finding by opening real documents instead of trusting
+    a part's reputation.
+
+  THE FIX, both directions, reusing precedented building blocks rather than inventing new
+  ones:
+  - 5V source into the MCU (ABD_OUT, ENCODER A/B, PRESET_DATA, DOSE_ACTIVE, QUEUE_OVERFLOW):
+    a plain resistive divider (down_shift(), 33k/56k) -- no cap, so quadrature edge timing
+    is untouched; see that function's own docstring for the arithmetic and the margin at
+    both ends of the encoder's 4.5-5.5V VDD range.
+  - MCU output into 5V logic (ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, PRESET_CLK,
+    PRESET_LOAD, DOSE_PULSE, CFG_PULSE): two SN74HCT04 hex inverters (TI SDLS/CMOS-input,
+    TTL-compatible V_IH -- the exact same real part (SN74HCT14D) Task 7's own shared
+    Schmitt package already substitutes onto a 74HC14 root symbol, so this sheet is
+    extending a technique this project already trusted, not introducing a new one). Placed
+    directly by its own real name -- `74HCT04` exists in this machine's installed 74xx
+    library, no substitution needed (confirmed by extract_symbol(), unlike 74HC14/HCT14).
+    See up_shift_inverting()/up_shift_noninverting() for why some of the seven need one
+    inverter stage and some need two: each signal's OWN required idle state when the MCU is
+    absent/hung/in reset drives that choice, not a preference.
+  - ABD_IN is the one MCU-driven signal into the 5V domain that is NOT run through a
+    shifter -- see _place_abd05()'s own docstring for the worked V_IH margin (ABD-IN's
+    real rated H = 3.0-5.5V, confirmed from the same fetched sheet) that makes a direct
+    connection defensible rather than assumed.
+
+SIX STAGES:
+  1. ROTOR ENCODER (_place_encoder): Encoder_4W connector (Task 4) + 2 down-shift dividers.
+  2. ABD05 SLOT (_place_abd05): ABD05_Pigtail_5W connector (Task 4), the fail-safe pull-up,
+     shield-to-GND, ABD-IN direct to the MCU's UART, ABD-OUT down-shifted.
+  3. FLOAT SWITCH + BYPASS LINK + VBAT_SENSE DIVIDER (_place_float_bypass_vbat): three small,
+     independent additions grouped for the same reason gen_juicer_power.py's own
+     _place_vbat_sense_and_chassis_ref() groups two -- no other stage to belong to.
+  4. PRESET INTERFACE (_place_preset_interface): PRESET_DATA down-shifted; PRESET_CLK/
+     PRESET_LOAD handed to Stage 5's up-shifters.
+  5. LEVEL SHIFTERS (_place_level_shifters): the two SN74HCT04 packages plus the down-shift
+     dividers for DOSE_ACTIVE/QUEUE_OVERFLOW (grouped here, not with Stage 1-4's own
+     connectors, because every net this stage touches is a bare cross-sheet contract net
+     with no connector of its own).
+  6. SUPERVISOR MCU (_place_mcu): STM32G030C8Tx (LQFP48), every pin this sheet needs
+     assigned to a real, confirmed-present symbol pin; NRST pull-up; SWD header; power.
+
+PART SUBSTITUTIONS: none needed this task -- every real part used (74HCT04, STM32G030C8Tx,
+the ABD05/Encoder connectors already built at Task 4) exists directly in an installed
+library under its own real name, confirmed via extract_symbol()/unit_pins() before use, the
+same discipline as every substitution Tasks 6-8 made when a part was NOT directly present.
+
+Run directly: `python3 hardware/gen/gen_juicer_sensors.py` (writes
+hardware/juicer/sheets/sensors.kicad_sch). Requires hardware/juicer/juicer.kicad_sch (Task 4)
+and hardware/juicer/sheets/{power,interface,sequencer,drive}.kicad_sch (Tasks 5-8) to already
+exist -- build() reads all five: the first for this file's own real ancestor path, the
+latter four for find_max_refs()/merge_max_refs() (this is the project's FIFTH and last real
+sheet, so all four already-committed siblings must be seeded past).
+"""
+import re
+from pathlib import Path
+
+from kicad_sch import (
+    Sch, find_max_refs, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos,
+    write_project_stub,
+)
+
+OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
+JUICER_ROOT_SCH = OUT.parent / "juicer.kicad_sch"
+POWER_SCH = OUT / "power.kicad_sch"
+INTERFACE_SCH = OUT / "interface.kicad_sch"
+SEQUENCER_SCH = OUT / "sequencer.kicad_sch"
+DRIVE_SCH = OUT / "drive.kicad_sch"
+SENSORS_SHEETFILE = "sheets/sensors.kicad_sch"
+
+# ---------------------------------------------------------------------------
+# Contract nets -- see module docstring "CONTRACT SHAPE" for why this differs from
+# task-9-brief.md's own Step 6 snippet, and confirmed against gen_juicer_sequencer.py's
+# own CONTRACT_NETS (the real, already-built other side of ARM_SW/QUIET_SW/
+# QUEUE_OVERFLOW_CLR_N/PRESET_CLK/PRESET_DATA/PRESET_LOAD) rather than against the brief.
+# ---------------------------------------------------------------------------
+CONTRACT_NETS = {"DOSE_PULSE", "CFG_PULSE", "ARM_SW", "QUIET_SW", "QUEUE_OVERFLOW_CLR_N"}
+assert len(CONTRACT_NETS) == 5
+
+CONSUMES = {
+    "+5V_ABD", "+3V3", "DOSE_ACTIVE", "VBAT_SENSE", "QUEUE_OVERFLOW",
+    "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD", "+5V", "GND",
+}
+assert len(CONSUMES) == 10
+
+# Nets this sheet must NEVER label -- the welfare property, asserted mechanically in
+# self_check() rather than left as a comment someone has to remember to re-check.
+FORBIDDEN_NETS = {"STEP", "DIR", "WITNESS_OUT"}
+
+# ---------------------------------------------------------------------------
+# Footprints -- every one checked directly against this machine's installed KiCad
+# footprint libraries before use (ls/grep of the real .pretty directories), same
+# discipline as every sibling generator.
+# ---------------------------------------------------------------------------
+FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
+FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"
+FOOTPRINT_C_BULK = "Capacitor_SMD:C_1206_3216Metric"           # MCU local bulk decoupling
+FOOTPRINT_MCU = "Package_QFP:LQFP-48_7x7mm_P0.5mm"              # STM32G030C8T6's real package
+FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"       # SN74HCT04
+FOOTPRINT_ABD_CONN = "wl-juicer:ABD05_Pigtail_5W_Keyed"         # Task 4's own custom footprint
+FOOTPRINT_ENCODER_CONN = "wl-juicer:Encoder_4W_Keyed"           # Task 4's own custom footprint
+FOOTPRINT_PINHDR_2 = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
+FOOTPRINT_PINHDR_4 = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"
+
+# ---------------------------------------------------------------------------
+# Layout grid -- same GRID() helper and "name rows/columns by ROLE, never by reference
+# designator" discipline gen_juicer_drive.py's own module comment explains at length
+# (refdes shift whenever find_max_refs() seeds a different value; a role name makes no
+# claim this file does not control).
+# ---------------------------------------------------------------------------
+G = 1.27
+
+
+def GRID(v: float) -> float:
+    return round(round(v / G) * G, 2)
+
+
+SAT_DX = GRID(38.1)
+SAT_DY = GRID(20.32)
+GATE_DY = GRID(12.7)
+ROW_PITCH = GRID(139.7)
+
+X_NOTE = GRID(20)
+
+Y_ROW_ENCODER = GRID(0)
+Y_ROW_ABD05 = GRID(1 * ROW_PITCH)
+Y_ROW_FLOAT_BYPASS_VBAT = GRID(2 * ROW_PITCH)
+Y_ROW_PRESET = GRID(3 * ROW_PITCH)
+Y_ROW_LEVEL_SHIFT = GRID(4 * ROW_PITCH)
+Y_ROW_MCU = GRID(5 * ROW_PITCH) + GRID(38.1)  # the MCU's own 48 pins need more vertical
+# room either side of its row origin than any other single part on this sheet -- extra
+# offset so its own topmost pins cannot reach back into the level-shifter row above.
+
+Y_NOTE1 = GRID(7 * ROW_PITCH)
+Y_NOTE2 = Y_NOTE1 + GRID(63.5)
+Y_NOTE3 = Y_NOTE2 + GRID(63.5)
+Y_NOTE4 = Y_NOTE3 + GRID(63.5)
+Y_NOTE5 = Y_NOTE4 + GRID(63.5)
+Y_NOTE6 = Y_NOTE5 + GRID(63.5)
+Y_NOTE7 = Y_NOTE6 + GRID(63.5)
+NOTE_DY = GRID(5.08)
+
+# Per-stage X columns -- one constant per sub-cluster within a row, spaced generously
+# (SAT_DX-multiples) so no cluster's own pins can reach into its row-neighbour's, same
+# collision-by-construction discipline every sibling generator's own X constants use.
+X_ENC_CONN, X_ENC_DIV = GRID(20), GRID(76.2)
+
+X_ABD_CONN, X_ABD_DIV = GRID(20), GRID(76.2)
+
+X_FLOAT_CONN, X_BYPASS_CONN, X_VBAT_DIV = GRID(20), GRID(76.2), GRID(139.7)
+
+X_PRESET_DIV = GRID(20)
+
+X_LVL1, X_LVL2 = GRID(20), GRID(76.2)
+X_DA_DIV, X_QO_DIV = GRID(139.7), GRID(190.5)
+
+X_MCU = GRID(139.7)
+X_MCU_NRST, X_MCU_SWD = GRID(20), GRID(76.2)
+
+
+def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> None:
+    """One multi-line documentation note -- Sch.text() forbids embedded newlines, so a
+    paragraph is one call per line, stacked at NOTE_DY -- same convention as every sibling
+    generator's own note_block()."""
+    for i, line in enumerate(lines):
+        sch.text(line, x, y0 + i * NOTE_DY)
+
+
+# ---------------------------------------------------------------------------
+# Shared placement helpers -- duplicated rather than imported, same convention every
+# sibling generator's own module comment gives for this.
+# ---------------------------------------------------------------------------
+
+
+def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint=""):
+    """Place a 2-pin part between two labelled nets. Identical to every sibling
+    generator's own two_pin()."""
+    ref = sch.next_ref(ref_prefix)
+    pins = sch.place(libname, symname, ref, value, x, y, footprint=footprint)
+    x1, y1 = pin_pos(x, y, pins["1"])
+    sch.label(net1, x1, y1)
+    x2, y2 = pin_pos(x, y, pins["2"])
+    sch.label(net2, x2, y2)
+    return ref
+
+
+def decouple(sch, x, y, supply="+3V3", value="100nF"):
+    """One decoupling cap, `supply`<->GND, placed just to the left of an IC at (x, y) --
+    same per-package convention as every sibling generator, extended with a `supply`
+    parameter because this is the first sheet with two IC supply domains on it (+3V3 for
+    the MCU, +5V for the level-shifter packages)."""
+    return two_pin(sch, "Device", "C", "C", value, x - SAT_DX, y, supply, "GND",
+                    footprint=FOOTPRINT_C_SMALL)
+
+
+def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
+    """A 5V-logic source into a 3.3V-only MCU input: a plain RESISTIVE divider, no
+    capacitor, so it never distorts an edge (the encoder's own quadrature timing is what
+    this sheet must not slow down). Ra=33k (src_net -> dst_net), Rb=56k (dst_net -> GND).
+
+    ARITHMETIC, worked once here rather than re-derived at each call site. Ratio =
+    56/(33+56) = 0.629. Across every real source this sheet down-shifts (ABD-OUT: 5V TTL
+    push-pull, +-5mA rated per SONOTEC's own Rev 4.7L sheet; the AMT112S encoder: 4.5-5.5V
+    CMOS, output high >=VDD-0.1V per Same Sky's own page 2; PRESET_DATA/DOSE_ACTIVE/
+    QUEUE_OVERFLOW: ordinary 74HC-family +5V outputs) the loading this divider presents
+    (5V/89k = 56uA) is negligible against every one of those drivers' own current rating,
+    so it never pulls the SOURCE side down measurably. At the worst-case LOW end of the
+    encoder's own supply range (VDD=4.5V, output high=VDD-0.1V=4.4V): dst_net=4.4*0.629=
+    2.77V. At the HIGH end of any of these sources (5.5V): dst_net=3.46V -- inside the
+    3.3V rail's own usual absolute-max window (commonly VDD+0.3V=3.6V) but flagged in
+    _place_annotations() NOTE7 as the reason this divider's own 3.46V ceiling, not just its
+    typical 2.8-3.1V operating point, belongs in that same check.
+
+    `fail_safe_pullup_net`, only set by _place_abd05() for ABD_OUT: an EXTRA resistor
+    (10k, src_net -> that net) -- the brief's own "this one resistor is the whole
+    fail-safe" pull-up. It lives here (not as a separate call) so the divider and the
+    fail-safe pull-up are visibly one circuit sharing one src_net node, not two circuits a
+    reader has to reconcile by hand.
+    """
+    ra = two_pin(sch, "Device", "R", "R", "33k", x, y, src_net, dst_net, footprint=FOOTPRINT_R)
+    rb = two_pin(sch, "Device", "R", "R", "56k", x, y + SAT_DY, dst_net, "GND", footprint=FOOTPRINT_R)
+    rpu = None
+    if fail_safe_pullup_net is not None:
+        rpu = two_pin(sch, "Device", "R", "R", "10k", x - SAT_DX, y, fail_safe_pullup_net,
+                       src_net, footprint=FOOTPRINT_R)
+    return ra, rb, rpu
+
+
+# ---------------------------------------------------------------------------
+# Up-shifters -- SN74HCT04 (placed as real "74HCT04", no substitution). Per-unit A/Y pin
+# numbers confirmed directly via unit_pins() before use (not assumed from the common
+# 74x04 pinout, even though it happens to match): unit 1={A:1,Y:2}, 2={3,4}, 3={5,6},
+# 4={A:9,Y:8}, 5={A:11,Y:10}, 6={A:13,Y:12}; unit 7 is the shared power pseudo-unit
+# (7=GND, 14=VCC), same "pwr = sch.place(..., unit=N)" convention gen_juicer_drive.py's
+# own _place_phase_sequencer() established for a 74HC86 package.
+# ---------------------------------------------------------------------------
+_HCT04_AY = {1: ("1", "2"), 2: ("3", "4"), 3: ("5", "6"), 4: ("9", "8"), 5: ("11", "10"), 6: ("13", "12")}
+
+
+def inv_unit(sch, ref, x, y, unit, in_net, out_net):
+    pins = sch.place("74xx", "74HCT04", ref, "74HCT04", x, y, unit=unit)
+    a_num, y_num = _HCT04_AY[unit]
+    ax, ay = pin_pos(x, y, pins[a_num])
+    sch.label(in_net, ax, ay)
+    yx, yy = pin_pos(x, y, pins[y_num])
+    sch.label(out_net, yx, yy)
+
+
+def up_shift_inverting(sch, ref, x, y, unit, mcu_pre_net, out_net):
+    """ONE inverter stage: MCU HIGH -> out_net LOW; MCU absent/LOW -> out_net HIGH. Used
+    exactly where the 5V-side contract net's OWN required idle-when-undriven state is
+    HIGH (QUEUE_OVERFLOW_CLR_N -- literally active-low by name; PRESET_LOAD -- Task 7's
+    own sequencer sheet already pulls it to +5V, "idle = shift mode"; CFG_PULSE -- Task 6's
+    own R6 already pulls it to +5V, "idle-HIGH baseline"). `mcu_pre_net` gets a 100k
+    pull-down to GND here (see up_shift_noninverting()'s own docstring for why every one
+    of the seven pre-shifter nodes gets this SAME pull-down regardless of which shape
+    follows it)."""
+    two_pin(sch, "Device", "R", "R", "100k", x - SAT_DX, y, mcu_pre_net, "GND", footprint=FOOTPRINT_R)
+    inv_unit(sch, ref, x, y, unit, mcu_pre_net, out_net)
+
+
+def up_shift_noninverting(sch, ref, x, y0, unit_a, unit_b, mcu_pre_net, mid_net, out_net):
+    """TWO cascaded inverter stages (double inversion): MCU HIGH -> out_net HIGH; MCU
+    absent/LOW -> out_net LOW. Used exactly where the 5V-side net's own name is
+    active-HIGH and its required idle-when-undriven state is LOW -- ARM_SW (disarmed by
+    default), QUIET_SW (not forcing quiet by default), PRESET_CLK (Task 7's own sequencer
+    sheet already pulls it to GND, "idle LOW"), DOSE_PULSE (Task 6's own R5 already pulls
+    it to GND, "idle-LOW baseline").
+
+    THE PULL-DOWN ON `mcu_pre_net`, THE SAME ONE up_shift_inverting() PLACES, AND WHY IT
+    IS NOT OPTIONAL HERE. Before this sheet existed, gen_juicer_sequencer.py and
+    gen_juicer_interface.py each already placed a 100k placeholder pull on ARM_SW/
+    QUIET_SW/PRESET_CLK/PRESET_LOAD/DOSE_PULSE/CFG_PULSE themselves, sized to be
+    overpowered once a real producer existed (their own documented "producer doesn't
+    exist yet" fix). That placeholder lives on the 5V side of a shifter this sheet now
+    inserts, so it no longer protects the thing that actually needs a defined default: the
+    FIRST transistor-equivalent stage's own input. A floating 74HCT04 input (MCU absent,
+    hung, or mid-reset with its GPIO genuinely Hi-Z) is not a safe unknown the way a
+    floating wire is -- CMOS inputs left floating pick up whatever noise is nearby and can
+    sit at an indeterminate logic level, which an inverter chain then amplifies into an
+    indeterminate OUTPUT on a contract net this project has spent four sequencer fix
+    rounds making sure always resolves to ITS OWN documented idle state. 100k is the same
+    weak-pull magnitude used everywhere else on this project for exactly this "give an
+    undriven CMOS input a real DC path to its safe default" purpose (gen_juicer_drive.py's
+    own STEP/DIR-adjacent placeholders, gen_juicer_sequencer.py's own ARM_SW/QUIET_SW
+    pulls before this sheet existed) -- weak enough that the MCU's own push-pull output
+    (driven through R_base implicitly by simply being a low-impedance source relative to
+    100k) dominates the instant it drives either level, strong enough to define the node
+    when it does not.
+    """
+    two_pin(sch, "Device", "R", "R", "100k", x - SAT_DX, y0, mcu_pre_net, "GND", footprint=FOOTPRINT_R)
+    inv_unit(sch, ref, x, y0, unit_a, mcu_pre_net, mid_net)
+    inv_unit(sch, ref, x, y0 + GATE_DY, unit_b, mid_net, out_net)
+
+
+def _place_encoder(sch, refs):
+    """Stage 1: the rotor encoder -- read independently of the drive (this sheet has no
+    electrical connection to STEP/DIR/WITNESS_OUT; self_check() asserts it).
+
+    "Step counting is not a witness -- a stalled motor counts steps happily. DOSE_PULSE
+    rises on encoder-confirmed rotor onset and falls on encoder-confirmed completion of
+    the revolution. That is the entire basis of the +/-1 ms guarantee and of the claim
+    that a dose happened."
+
+    CONNECTOR: wl-juicer:Encoder_4W (Task 4; 1=VCC, 2=GND, 3=A, 4=B -- fixed by that
+    task's own brief, "Context the brief cannot know"). This sheet does not revisit that
+    pinout: it is already committed and already matches the real part below.
+
+    THE REAL PART, READ THIS TASK (Same Sky/CUI NEMA11-AMT112S combo datasheet, page 2,
+    "AMT112S ENCODER" -- part-selection.md Sec.3.1 fetched the same PDF for the MOTOR half
+    and explicitly left "the encoder half is out of scope for Task 1 -- Task 9 owns
+    encoder selection"; this is that reading, not a re-derivation): VDD 4.5-5.5V, 16mA typ
+    unloaded. Channels A/B/Z, CMOS voltage square wave, output high >=VDD-0.1V, output low
+    <=0.1V, +-15mA/channel. Only A/B are wired here -- Z (index) and the encoder's own
+    TX_ENC+/RX_ENC+/MCLRB configuration lines (present on the physical 17-pin motor+
+    encoder combo connector, page 5 of the same sheet) are not part of Task 4's
+    already-built 4-pin connector and are out of this sheet's scope to add; Task 9b's own
+    dose-completion logic (not this sheet) decodes A/B quadrature against the known PPR,
+    not the index pulse.
+
+    VCC -> +5V (matches the real part's 4.5-5.5V VDD, not +3V3). A and B are 5V CMOS
+    push-pull outputs -- each goes through down_shift() (its own docstring has the
+    arithmetic) before reaching the MCU, with NO filter cap on either channel, deliberately,
+    so the divider adds no lag to an edge this sheet's whole +/-1 ms claim depends on
+    downstream (Task 9b) decoding cleanly. A disconnected/unplugged encoder leaves
+    down_shift()'s own Rb (56k, dst_net->GND) as the only remaining DC path, so the
+    MCU-side node reads a defined LOW rather than floating -- not a safety inversion (no
+    encoder activity already degrades gracefully to "never confirms a revolution", the
+    pre-existing T_fault timeout path, not a new hazard this sheet introduces).
+    """
+    conn_ref = sch.next_ref("J")
+    pins = sch.place("wl-juicer", "Encoder_4W", conn_ref, "Encoder_4W", X_ENC_CONN, Y_ROW_ENCODER,
+                      footprint=FOOTPRINT_ENCODER_CONN,
+                      extra_props={"Description": "Rotor quadrature encoder, read "
+                                                   "independently of the drive (Step 1)"})
+    conn_map = {"1": "+5V", "2": "GND", "3": "ENCODER_A", "4": "ENCODER_B"}
+    for num, net in conn_map.items():
+        px, py = pin_pos(X_ENC_CONN, Y_ROW_ENCODER, pins[num])
+        sch.label(net, px, py)
+
+    down_shift(sch, X_ENC_DIV, Y_ROW_ENCODER, "ENCODER_A", "ENCODER_A_MCU")
+    down_shift(sch, X_ENC_DIV, Y_ROW_ENCODER + GRID(3 * SAT_DY), "ENCODER_B", "ENCODER_B_MCU")
+
+    refs["encoder_conn_j"] = conn_ref
+
+
+def _place_abd05(sch, refs):
+    """Stage 2: the ABD05 slot, designed for absence (spec Sec.6.4 -- "populate-or-don't").
+
+    CONNECTOR: wl-juicer:ABD05_Pigtail_5W (Task 4; 1=+5V, 2=GND, 3=ABD_IN, 4=ABD_OUT,
+    5=SHIELD -- matches the sensor's fixed pigtail wire-colour order red/blue/yellow/
+    white/shield, per that symbol's own docstring). Pin 1 -> `+5V_ABD` (the gated, fused,
+    TVS-protected rail gen_juicer_power.py's own _place_sensor_rail() already built for
+    exactly this connector -- "closest to the eventual sensor connector (placed on Task
+    9's own sheet)", that function's own docstring, read before wiring this). Pin 5
+    (SHIELD) -> GND: "the datasheet states it is not connected inside the sensor" (SONOTEC
+    Rev 4.7L, 2024-01-30, p.4's own table, re-fetched and read directly this task: "The
+    shield is not connected in sensor. It must be connected to GND (blue) on the side of
+    MDEV" -- confirms the brief's paraphrase verbatim rather than merely repeating it).
+
+    THE FAIL-SAFE, ANNOTATED BECAUSE IT IS NOT GUESSABLE:
+
+    "ABD-OUT: liquid = L, air = H, and the sensor's own cyclic self-test reports internal
+    error as H too. With this pull-up, absent / unpowered / disconnected / broken-cable
+    also read H. Every failure mode converges on the same unsafe state and the arming rule
+    is one comparison. Do not replace this with a pull-down or a presence-detect input."
+
+    R (10k, ABD_OUT -> +5V_ABD) is that one resistor -- down_shift()'s own
+    `fail_safe_pullup_net` parameter, so it and the 3.3V divider it feeds are drawn as one
+    circuit off one node, not two a reader has to reconcile. It does its job regardless of
+    whether the sensor's own output stage is driving (SONOTEC's own sheet: "5V logic, TTL,
+    push-pull", +-5mA rated -- a real driver easily overpowers a 10k pull whenever it IS
+    driving) or absent (nothing left to override a 10k pull-up but the divider's own Ra,
+    which down_shift()'s own docstring already shows is far too weak to matter). ABD_OUT
+    then goes through the SAME down_shift() divider every other 5V source on this sheet
+    uses (module docstring's "THE VOLTAGE-DOMAIN FINDING") -- ABD-OUT's own datasheet
+    entry gives no output-voltage number beyond the +-5mA current rating, so this sheet
+    treats it exactly like the encoder's confirmed 5V CMOS swing rather than assume a
+    lower one.
+
+    ABD-IN -- ROUTED DIRECTLY TO THE MCU'S UART, NO SHIFTER, AND WHY THAT IS A CHECKED
+    DECISION AND NOT A GAP. "ABD-IN is the UART receive line in the sensor's default Mode
+    0 ... so interface-mode configuration and commanded self-test stay reachable without a
+    board change" -- this sheet does not implement that protocol (Task 9b's concern, and
+    may never be exercised), it only has to make the wire safe to exist. SONOTEC's own
+    sheet, p.4, "Electrical specification of input and output": ABD-IN is "5V logic, TTL
+    ... Internal pull up 10kOhm to +5V ... Ratings: L=-0.2..1.0V, H=3.0..5.5V." The
+    MCU drives this pin from a UART TX (push-pull, +3V3 logic) -- the ONE MCU-driven
+    signal into the 5V domain this sheet does NOT run through a level shifter, because the
+    direction that matters (MCU HIGH) faces NO opposing current: ABD-IN's own internal
+    10k pull-up already pulls toward +5V, i.e. the SAME direction, so the node settles at
+    the MCU's own open-circuit output-high voltage (typically within tens of mV of +3V3
+    under negligible load) rather than at some IR-drop-reduced value -- comfortably clear
+    of the sensor's own 3.0V H-threshold with margin, unlike the worst-case-loaded V_OH
+    figure a datasheet's guaranteed-minimum table would show for a real, current-sinking
+    load. (When the MCU drives LOW, it only has to sink the pull-up's own ~0.5mA, trivial
+    for any GPIO, landing well inside the sensor's own -0.2..1.0V L window.) Flagged here
+    as a checked, not assumed, simplification -- see _place_annotations() NOTE7 for the
+    one open item this reasoning does NOT close (the sensor's OWN L/H thresholds are
+    known; the chosen MCU family's exact guaranteed V_OH at near-zero load is the figure
+    this task could not pull from a fetched datasheet table within this session).
+    """
+    conn_ref = sch.next_ref("J")
+    pins = sch.place("wl-juicer", "ABD05_Pigtail_5W", conn_ref, "ABD05_Pigtail_5W",
+                      X_ABD_CONN, Y_ROW_ABD05, footprint=FOOTPRINT_ABD_CONN,
+                      extra_props={"Description": "SONOTEC SONOCHECK ABD05.56 air-in-line "
+                                                   "sensor slot -- populate-or-don't "
+                                                   "(spec Sec.6.4)"})
+    conn_map = {"1": "+5V_ABD", "2": "GND", "3": "ABD_IN", "4": "ABD_OUT", "5": "GND"}
+    for num, net in conn_map.items():
+        px, py = pin_pos(X_ABD_CONN, Y_ROW_ABD05, pins[num])
+        sch.label(net, px, py)
+
+    down_shift(sch, X_ABD_DIV, Y_ROW_ABD05, "ABD_OUT", "ABD_OUT_MCU",
+                fail_safe_pullup_net="+5V_ABD")
+
+    refs["abd05_conn_j"] = conn_ref
+
+
+def _place_float_bypass_vbat(sch, refs):
+    """Stage 3: three small, independent additions with no other stage to belong to --
+    same grouping reason gen_juicer_power.py's own _place_vbat_sense_and_chassis_ref()
+    gives for its own pair.
+
+    RESERVOIR FLOAT SWITCH (spec Sec.6.3, "~EUR4 ... redundant with the air sensor by
+    design -- it warns earlier"). A generic 2-pin connector (Connector_Generic:Conn_01x02
+    -- no custom keyed part: unlike the ABD05/encoder cables this is a plain 2-wire switch
+    with no polarity or pinout ambiguity to justify one), FUNCTIONALLY specified rather
+    than by a manufacturer's own NO/NC label (those vary by which reference position a
+    vendor calls "normal"): CONTACTS CLOSED when the reservoir is above the float, OPEN
+    when below -- the specific commercial part is chosen and oriented to match this truth
+    table at BOM lock (same PROVISIONAL-value treatment this project already gives the
+    polyfuse/TVS-family generic values). Pin1->GND, pin2->FLOAT_RAW; FLOAT_RAW pulled to
+    +3V3 (10k) so CLOSED (reservoir OK) reads LOW and OPEN-or-disconnected (low reservoir,
+    OR a broken switch/wire) reads HIGH -- the same "every failure mode converges on the
+    unsafe reading" convergence the ABD_OUT pull-up uses, applied to a second sensor.
+    Debounced with a 1uF cap to GND (tau~10ms with the 10k pull-up) -- generous against a
+    mechanical float's own bounce, and harmless here because nothing downstream needs this
+    level to change faster than a human notices the reservoir draining.
+
+    THE AIR-SENSOR BYPASS LINK -- A PHYSICAL LINK ON THE BOARD, NEVER SOFTWARE. Same
+    generic 2-pin header as the float switch (a shorting shunt, not a soldered bridge, so
+    it stays field-serviceable without rework). Pin1->GND, pin2->AIR_SENSOR_BYPASS,
+    pulled to +3V3 (10k): shunt ABSENT (default) reads HIGH = bypass OFF = ABD_OUT is
+    trusted; shunt INSTALLED reads LOW = bypass ON = the supervisor ignores ABD_OUT and
+    arms anyway. Default-absent-means-safe matches this project's "populate-or-don't"
+    posture everywhere else it appears (gen_juicer_power.py's own Q3_GATE pull-up
+    docstring makes the identical argument for a different net).
+
+    "With the bypass set, a dose pulse means 'the rotor completed a revolution' and no
+    longer 'and the line was liquid'. For wl-expcontroller the dose count degrades from
+    volume delivered to revolutions completed. The float switch is upstream of the pump
+    and cannot see an air-locked delivery line, so nothing else covers this."
+
+    VBAT_SENSE DIVIDER INTO THE SUPERVISOR'S ADC. gen_juicer_power.py's own
+    _place_vbat_sense_and_chassis_ref() already hands this sheet a PROTECTED tap of VBAT
+    through its OWN 10k series resistor ("VBAT_SENSE") plus a 100nF filter, explicitly
+    "not a pre-scaled voltage ... the DIVIDER itself is Task 9's own component" -- this is
+    that divider: R_top=20k (VBAT_SENSE -> VBAT_ADC), R_bot=10k (VBAT_ADC -> GND).
+
+    THE ARITHMETIC MUST INCLUDE THE POWER SHEET'S OWN 10k, NOT TREAT IT AS NEGLIGIBLE --
+    caught re-deriving this note, not left at a first-pass number. VBAT_SENSE is a bare
+    resistor midpoint with no buffer, so the real circuit is a THREE-resistor series
+    string (VBAT --10k(power sheet)-- VBAT_SENSE --20k(here)-- VBAT_ADC --10k(here)--
+    GND), not a two-resistor divider with a negligible 10k in front of it: that function's
+    own "under 10%" perturbation claim assumed a future divider `>=100k total` (its own
+    docstring's words) -- this one totals 30k, so the upstream 10k is a full quarter of
+    the string, not a rounding error. Exact ratio VBAT_ADC/VBAT = 10/(10+20+10) = 1/4,
+    not 1/3. VBAT/4 puts the pack's own 6.00V BMS cutoff (spec Sec.5.4, 3.00V/cell x 2S)
+    at 1.500V on the ADC, the 6.4V "battery empty" convention (spec Sec.5) at 1.600V, and
+    the 8.4V full-charge ceiling at 2.100V -- all comfortably inside the MCU's own 3.3V
+    ADC full scale with margin, and still arithmetic a firmware reader can check by eye,
+    just a different fraction than a two-resistor reading of this sheet alone would
+    suggest. A 100nF filter cap at VBAT_ADC (its own RC corner, dominated by
+    R_top||R_bot~6.7k, sits far below anything but battery-voltage-scale drift, matching
+    the power sheet's own reasoning for its twin cap on VBAT_SENSE itself).
+    """
+    float_ref = sch.next_ref("J")
+    float_pins = sch.place("Connector_Generic", "Conn_01x02", float_ref, "FLOAT_SW",
+                            X_FLOAT_CONN, Y_ROW_FLOAT_BYPASS_VBAT, footprint=FOOTPRINT_PINHDR_2,
+                            extra_props={"Description": "Reservoir low-level float switch, "
+                                                         "debounced (Step 3)"})
+    fx, fy = pin_pos(X_FLOAT_CONN, Y_ROW_FLOAT_BYPASS_VBAT, float_pins["1"])
+    sch.label("GND", fx, fy)
+    fx, fy = pin_pos(X_FLOAT_CONN, Y_ROW_FLOAT_BYPASS_VBAT, float_pins["2"])
+    sch.label("FLOAT_RAW", fx, fy)
+    two_pin(sch, "Device", "R", "R", "10k", X_FLOAT_CONN, Y_ROW_FLOAT_BYPASS_VBAT - SAT_DY,
+            "+3V3", "FLOAT_RAW", footprint=FOOTPRINT_R)
+    two_pin(sch, "Device", "C", "C", "1uF", X_FLOAT_CONN, Y_ROW_FLOAT_BYPASS_VBAT + SAT_DY,
+            "FLOAT_RAW", "GND", footprint=FOOTPRINT_C_SMALL)
+
+    bypass_ref = sch.next_ref("J")
+    bypass_pins = sch.place("Connector_Generic", "Conn_01x02", bypass_ref, "BYPASS_JP",
+                             X_BYPASS_CONN, Y_ROW_FLOAT_BYPASS_VBAT, footprint=FOOTPRINT_PINHDR_2,
+                             extra_props={"Description": "Shunt installed = ignore ABD_OUT "
+                                                          "and arm anyway (spec Sec.6.4)"})
+    bx, by = pin_pos(X_BYPASS_CONN, Y_ROW_FLOAT_BYPASS_VBAT, bypass_pins["1"])
+    sch.label("GND", bx, by)
+    bx, by = pin_pos(X_BYPASS_CONN, Y_ROW_FLOAT_BYPASS_VBAT, bypass_pins["2"])
+    sch.label("AIR_SENSOR_BYPASS", bx, by)
+    two_pin(sch, "Device", "R", "R", "10k", X_BYPASS_CONN, Y_ROW_FLOAT_BYPASS_VBAT - SAT_DY,
+            "+3V3", "AIR_SENSOR_BYPASS", footprint=FOOTPRINT_R)
+
+    two_pin(sch, "Device", "R", "R", "20k", X_VBAT_DIV, Y_ROW_FLOAT_BYPASS_VBAT,
+            "VBAT_SENSE", "VBAT_ADC", footprint=FOOTPRINT_R)
+    two_pin(sch, "Device", "R", "R", "10k", X_VBAT_DIV, Y_ROW_FLOAT_BYPASS_VBAT + SAT_DY,
+            "VBAT_ADC", "GND", footprint=FOOTPRINT_R)
+    two_pin(sch, "Device", "C", "C", "100nF", X_VBAT_DIV + SAT_DX, Y_ROW_FLOAT_BYPASS_VBAT,
+            "VBAT_ADC", "GND", footprint=FOOTPRINT_C_SMALL)
+
+    refs["float_conn_j"] = float_ref
+    refs["bypass_conn_j"] = bypass_ref
+
+
+def _place_preset_interface(sch, refs):
+    """Stage 4: PRESET_DATA down-shifted into the MCU. PRESET_CLK and PRESET_LOAD are the
+    MCU's own outputs INTO the sequencer sheet's 74HC165 chain (Task 7's own docstring:
+    "~PL=PRESET_LOAD, CP=PRESET_CLK -- BOTH newly consumed contract nets" on that sheet,
+    i.e. driven from here) -- both cross the same 3.3V-into-5V-HC gap this sheet's whole
+    level-shifter stage exists for, so they are placed there (_place_level_shifters()),
+    not here, to keep every up-shifted signal's pull-down/inverter bookkeeping in one
+    place.
+
+    PRESET_DATA is the near 74HC165 stage's own Q7 -- "the one wire the supervisor reads"
+    (Task 7's own docstring) -- a bare +5V CMOS shift-register output, so it takes the
+    same down_shift() every other 5V source on this sheet uses; no fail-safe pull-up is
+    added here (unlike ABD_OUT) because an idle/undriven shift register has no
+    "unsafe-if-absent" reading to converge on -- it is read only synchronously with
+    PRESET_CLK/PRESET_LOAD pulses the MCU itself issues, so there is no interval where a
+    floating PRESET_DATA could be mistaken for a real bit.
+
+    VALIDATION AND ANNOUNCEMENT of the shifted-in preset word are Task 9b's own job
+    (`preset_is_legal()`, `config_frame()` in wl_juicer/supervisor.py -- not this sheet):
+    this stage's only job is to make the three wires real and level-safe.
+    """
+    down_shift(sch, X_PRESET_DIV, Y_ROW_PRESET, "PRESET_DATA", "PRESET_DATA_MCU")
+
+
+def _place_level_shifters(sch, refs):
+    """Stage 5: the seven MCU-driven signals that cross into Task 6/7's +5V 74HC-family
+    logic, plus the two remaining bare +5V sources this sheet reads (DOSE_ACTIVE,
+    QUEUE_OVERFLOW) -- everything the module docstring's "THE VOLTAGE-DOMAIN FINDING"
+    section explains, gathered in one stage because every net here is a bare cross-sheet
+    contract net with no connector of its own to hang the function off instead.
+
+    TWO SN74HCT04 PACKAGES, 11 OF 12 UNITS USED, ONE TIED OFF (same "spare units tied
+    off, unused input to GND, output no_connect" convention gen_juicer_drive.py's own
+    _place_phase_sequencer() uses for its 74HC86 package's own 4th unit):
+
+    Package 1 (u_lvl1): unit1=QUEUE_OVERFLOW_CLR_N (1 stage -- idle HIGH-when-undriven is
+    what this signal's OWN name requires), unit2=PRESET_LOAD (1 stage -- Task 7's own
+    sequencer sheet already pulls this to +5V, "idle=shift mode"), unit3=CFG_PULSE (1
+    stage -- Task 6's own R6 already pulls this to +5V, "idle-HIGH baseline"),
+    units4+5=ARM_SW (2 stages, cascaded -- disarmed-by-default requires idle LOW), unit6
+    spare (tied off).
+
+    Package 2 (u_lvl2): units1+2=QUIET_SW (2 stages -- not-forcing-quiet-by-default
+    requires idle LOW), units3+4=PRESET_CLK (2 stages -- Task 7's own sequencer sheet
+    already pulls this to GND, "idle LOW"), units5+6=DOSE_PULSE (2 stages -- Task 6's own
+    R5 already pulls this to GND, "idle-LOW baseline"). All 6 units used, none spare.
+
+    See up_shift_inverting()/up_shift_noninverting()'s own docstrings for the arithmetic
+    and for why the 100k pull-down on every one of these seven pre-shifter nodes is not
+    optional.
+
+    DOSE_ACTIVE and QUEUE_OVERFLOW are the two remaining CONSUMES entries that are bare
+    +5V 74HC-family outputs read by this sheet's MCU -- down_shift() (no fail-safe
+    pull-up needed; neither has an "absent reads unsafe" requirement the way ABD_OUT
+    does: DOSE_ACTIVE is read only to know a dose is in flight, and QUEUE_OVERFLOW is
+    read only to know whether to keep asserting QUEUE_OVERFLOW_CLR_N -- an undriven read
+    of either just means "nothing to report", not a hazard).
+    """
+    u_lvl1 = sch.next_ref("U")
+    up_shift_inverting(sch, u_lvl1, X_LVL1, Y_ROW_LEVEL_SHIFT + 0 * GATE_DY, 1,
+                        "QUEUE_OVERFLOW_CLR_N_MCU", "QUEUE_OVERFLOW_CLR_N")
+    up_shift_inverting(sch, u_lvl1, X_LVL1, Y_ROW_LEVEL_SHIFT + 1 * GATE_DY, 2,
+                        "PRESET_LOAD_MCU", "PRESET_LOAD")
+    up_shift_inverting(sch, u_lvl1, X_LVL1, Y_ROW_LEVEL_SHIFT + 2 * GATE_DY, 3,
+                        "CFG_PULSE_MCU", "CFG_PULSE")
+    up_shift_noninverting(sch, u_lvl1, X_LVL1, Y_ROW_LEVEL_SHIFT + 3 * GATE_DY, 4, 5,
+                           "ARM_SW_MCU", "ARM_SW_MID", "ARM_SW")
+    pins6 = sch.place("74xx", "74HCT04", u_lvl1, "74HCT04", X_LVL1,
+                       Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, unit=6)
+    ax, ay = pin_pos(X_LVL1, Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, pins6["13"])
+    sch.label("GND", ax, ay)
+    yx, yy = pin_pos(X_LVL1, Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, pins6["12"])
+    sch.no_connect(yx, yy)
+    pwr1_y = Y_ROW_LEVEL_SHIFT + 6 * GATE_DY
+    pwr1 = sch.place("74xx", "74HCT04", u_lvl1, "74HCT04", X_LVL1, pwr1_y, unit=7)
+    gx, gy = pin_pos(X_LVL1, pwr1_y, pwr1["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_LVL1, pwr1_y, pwr1["14"])
+    sch.label("+5V", vx, vy)
+    # FIX ROUND 1 -- decouple() places its cap at (x-SAT_DX, y); calling it at
+    # Y_ROW_LEVEL_SHIFT (unit1's own row) coincided EXACTLY with up_shift_inverting()'s
+    # own pull-down resistor for unit1 (also placed at x-SAT_DX, same y), merging "+5V"
+    # and "QUEUE_OVERFLOW_CLR_N_MCU" onto one point -- caught by kicad-cli sch erc's own
+    # multiple_net_names + pin_to_pin warnings, not by inspection. Placed at the power
+    # unit's own row instead, where nothing else in this package reaches.
+    lvl1_c = decouple(sch, X_LVL1, pwr1_y, supply="+5V")
+
+    u_lvl2 = sch.next_ref("U")
+    up_shift_noninverting(sch, u_lvl2, X_LVL2, Y_ROW_LEVEL_SHIFT + 0 * GATE_DY, 1, 2,
+                           "QUIET_SW_MCU", "QUIET_SW_MID", "QUIET_SW")
+    up_shift_noninverting(sch, u_lvl2, X_LVL2, Y_ROW_LEVEL_SHIFT + 2 * GATE_DY, 3, 4,
+                           "PRESET_CLK_MCU", "PRESET_CLK_MID", "PRESET_CLK")
+    up_shift_noninverting(sch, u_lvl2, X_LVL2, Y_ROW_LEVEL_SHIFT + 4 * GATE_DY, 5, 6,
+                           "DOSE_PULSE_MCU", "DOSE_PULSE_MID", "DOSE_PULSE")
+    pwr2_y = Y_ROW_LEVEL_SHIFT + 6 * GATE_DY
+    pwr2 = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, pwr2_y, unit=7)
+    gx, gy = pin_pos(X_LVL2, pwr2_y, pwr2["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_LVL2, pwr2_y, pwr2["14"])
+    sch.label("+5V", vx, vy)
+    lvl2_c = decouple(sch, X_LVL2, pwr2_y, supply="+5V")  # see FIX ROUND 1 note above u_lvl1
+
+    down_shift(sch, X_DA_DIV, Y_ROW_LEVEL_SHIFT, "DOSE_ACTIVE", "DOSE_ACTIVE_MCU")
+    down_shift(sch, X_QO_DIV, Y_ROW_LEVEL_SHIFT, "QUEUE_OVERFLOW", "QUEUE_OVERFLOW_MCU")
+
+    refs["level_shift_u"] = [u_lvl1, u_lvl2]
+    refs["level_shift_decouple_c"] = [lvl1_c, lvl2_c]
+
+
+_MCU_PIN_MAP = {
+    # power
+    "4": "+3V3",   # VBAT -- no separate RTC coin-cell backup on this board; tied to +3V3
+    "5": "+3V3",   # VREF+ -- tied to the digital supply; VBAT_SENSE is a coarse battery
+                   # check, not a precision measurement, so no separate filtered reference
+                   # is spent on it
+    "6": "+3V3",   # VDD
+    "7": "GND",    # VSS
+    "10": "MCU_NRST",
+    # analog
+    "11": "VBAT_ADC",           # PA0
+    # encoder (down-shifted)
+    "12": "ENCODER_A_MCU",      # PA1
+    "13": "ENCODER_B_MCU",      # PA2
+    # ABD05
+    "14": "ABD_OUT_MCU",        # PA3 (down-shifted)
+    "28": "ABD_IN",             # PA8 -- UART TX, direct (see _place_abd05())
+    # float switch / bypass link
+    "15": "FLOAT_RAW",          # PA4
+    "16": "AIR_SENSOR_BYPASS",  # PA5
+    # DIP preset shift register (PRESET_DATA down-shifted; CLK/LOAD up-shifted)
+    "17": "PRESET_DATA_MCU",    # PA6
+    "33": "PRESET_CLK_MCU",     # PA9/PA11 (default, no remap)
+    "34": "PRESET_LOAD_MCU",    # PA10/PA12 (default, no remap)
+    # produced, up-shifted
+    "19": "ARM_SW_MCU",                 # PB0
+    "20": "QUIET_SW_MCU",               # PB1
+    "21": "QUEUE_OVERFLOW_CLR_N_MCU",   # PB2
+    "22": "DOSE_PULSE_MCU",             # PB10
+    "23": "CFG_PULSE_MCU",              # PB11
+    # consumed, down-shifted
+    "24": "DOSE_ACTIVE_MCU",    # PB12
+    "25": "QUEUE_OVERFLOW_MCU",  # PB13
+    # SWD (standard ARM Cortex-M pin assignment on every STM32 part -- not part-specific)
+    "35": "MCU_SWDIO",          # PA13
+    "36": "MCU_SWCLK",          # PA14
+}
+
+
+def _place_mcu(sch, refs):
+    """Stage 6: the supervisor MCU. STM32G030C8Tx, LQFP48 -- placed by its own real name,
+    no substitution needed (`74HCT04`-style extract_symbol() confirms it exists directly
+    in this machine's installed MCU_ST_STM32G0 library). Real pin NUMBERS and NAMES below
+    were extracted from that same installed symbol via unit_pins() before writing this
+    function (not typed from memory/a marketing pinout diagram) -- see
+    _place_annotations() NOTE6 for the verification index this belongs to.
+
+    3.3V, per the brief ("STM32G0 or RP2040, 3.3V"). This part's own real symbol carries a
+    SINGLE VDD/VSS pair (pins 6/7) plus VBAT (pin4, RTC/backup-domain supply -- tied to
+    +3V3 here since this board has no separate coin-cell backup) and VREF+ (pin5, ADC
+    reference -- also tied to +3V3: VBAT_SENSE is a coarse battery-level check, not a
+    precision measurement, so no separate filtered reference is spent on it).
+
+    EVERY PIN THIS SHEET NEEDS IS ASSIGNED IN _MCU_PIN_MAP ABOVE, TO A REAL, CONFIRMED-
+    PRESENT PHYSICAL PIN NUMBER -- 24 of 48 used, the rest no_connect()'d (including pins
+    29/32, "NC/PA9"/"NC/PA10", which are no_connect-TYPED in the installed symbol itself:
+    this specific small-package STM32G0 variant remaps PA9/PA11 and PA10/PA12 onto shared
+    physical pads 33/34 via an option byte this board does not set, so 33/34 behave as
+    plain PA9/PA10 -- used here for PRESET_CLK/PRESET_LOAD -- and 29/32 carry nothing).
+
+    WHAT THIS SHEET DOES NOT CLAIM TO HAVE VERIFIED, STATED PLAINLY RATHER THAN GLOSSED
+    OVER (see _place_annotations() NOTE7): which internal peripheral (USART instance, ADC
+    channel, TIM encoder-mode input) each assigned pin's own alternate-function mux
+    resolves to is a Task 9b firmware/reference-manual question, not a schematic one -- any
+    GPIO is electrically identical for this sheet's purposes, and every signal here is a
+    plain digital or analog level, not a bus needing a specific AF. PA8 (UART TX to
+    ABD_IN) in particular is a provisional pin choice pending Task 9b confirming a USART
+    TX alternate function actually exists there against RM0454 -- flagged, not assumed.
+
+    NRST: pulled up 10k to +3V3 (standard practice; no supervisor/brownout IC added --
+    VBAT_SENSE's own low-battery inhibit, read in firmware, is what this design already
+    uses to keep the box from arming into a failing rail, per the brief's own arming-
+    conditions note; a second, silicon-level brownout circuit would duplicate that
+    without changing the board's own behaviour).
+
+    SWD (PA13/PA14 -- the standard ARM Cortex-M debug pin assignment on every STM32 part,
+    not something specific to this one): a bare 4-pin header (+3V3, SWDIO, SWCLK, GND) so
+    firmware can be loaded at all. Not asked for explicitly in the brief, but a board with
+    no way to program its own MCU is not a real board -- same category of "obviously
+    needed, not scope creep" as the decoupling caps below.
+    """
+    mcu_ref = sch.next_ref("U")
+    pins = sch.place("MCU_ST_STM32G0", "STM32G030C8Tx", mcu_ref, "STM32G030C8Tx",
+                      X_MCU, Y_ROW_MCU, footprint=FOOTPRINT_MCU,
+                      extra_props={"Description": "Supervisor MCU -- inhibit-only: no "
+                                                   "connection to STEP/DIR/WITNESS_OUT"})
+    for num, pin_obj in pins.items():
+        px, py = pin_pos(X_MCU, Y_ROW_MCU, pin_obj)
+        if num in _MCU_PIN_MAP:
+            sch.label(_MCU_PIN_MAP[num], px, py)
+        else:
+            sch.no_connect(px, py)
+
+    two_pin(sch, "Device", "R", "R", "10k", X_MCU_NRST, Y_ROW_MCU - SAT_DY,
+            "+3V3", "MCU_NRST", footprint=FOOTPRINT_R)
+    mcu_c1 = decouple(sch, X_MCU, Y_ROW_MCU, supply="+3V3")
+    mcu_c2 = two_pin(sch, "Device", "C", "C", "1uF", X_MCU_NRST, Y_ROW_MCU + SAT_DY,
+                      "+3V3", "GND", footprint=FOOTPRINT_C_BULK)
+
+    swd_ref = sch.next_ref("J")
+    swd_pins = sch.place("Connector_Generic", "Conn_01x04", swd_ref, "SWD",
+                          X_MCU_SWD, Y_ROW_MCU, footprint=FOOTPRINT_PINHDR_4,
+                          extra_props={"Description": "SWD programming header -- +3V3, "
+                                                       "SWDIO, SWCLK, GND"})
+    swd_map = {"1": "+3V3", "2": "MCU_SWDIO", "3": "MCU_SWCLK", "4": "GND"}
+    for num, net in swd_map.items():
+        px, py = pin_pos(X_MCU_SWD, Y_ROW_MCU, swd_pins[num])
+        sch.label(net, px, py)
+
+    refs["mcu_u"] = mcu_ref
+    refs["mcu_decouple_c"] = [mcu_c1, mcu_c2]
+    refs["swd_conn_j"] = swd_ref
+
+
+def _place_annotations(sch):
+    """The brief's own explicit demand, repeated for the encoder, the ABD05 table, the
+    bypass cost and the arming conditions: "Annotate" means on the rendered sheet
+    (sch.text()), not only in this generator's own Python docstrings -- so every verbatim
+    quote below is placed here even though the placement functions above already carry
+    the same reasoning for a future maintainer reading the generator instead of the
+    schematic.
+    """
+    note_block(sch, [
+        "SENSORS AND SUPERVISOR SHEET (Task 9) -- the last schematic sheet. Rotor",
+        "encoder witness, ABD05 air-in-line sensor slot, reservoir float switch, air-",
+        "sensor bypass link, VBAT_SENSE divider, DIP-preset readback interface, and the",
+        "supervisor MCU that arbitrates all of it.",
+        "",
+        "THE PROPERTY THIS SHEET MUST NOT BREAK: the supervisor MCU can only ever INHIBIT",
+        "a dose. It has no path to generate one. This sheet's own MCU has NO electrical",
+        "connection to STEP, DIR or WITNESS_OUT -- self_check() in the generator asserts",
+        "that none of those three strings appears anywhere in this file's own rendered",
+        "output, mechanically, not as a comment someone has to remember to re-check.",
+        "",
+        "CONTRACT_NETS produced (5): ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, DOSE_PULSE,",
+        "CFG_PULSE. Consumed (10): +5V_ABD, +3V3, DOSE_ACTIVE, VBAT_SENSE,",
+        "QUEUE_OVERFLOW, PRESET_CLK, PRESET_DATA, PRESET_LOAD, +5V, GND. `ARM` itself is",
+        "Task 7's own AND-gate output and never appears on this sheet.",
+        "",
+        "House idiom, identical to every sibling sheet: a global label at every pin's own",
+        "exact coordinate; two pins share a net iff their labels match; no wires drawn.",
+    ], X_NOTE, Y_NOTE1)
+
+    note_block(sch, [
+        "THE ROTOR ENCODER -- AND WHY IT IS NOT STEP COUNTING (Step 1, verbatim):",
+        "",
+        '"Step counting is not a witness -- a stalled motor counts steps happily.',
+        "DOSE_PULSE rises on encoder-confirmed rotor onset and falls on encoder-",
+        "confirmed completion of the revolution. That is the entire basis of the +/-1 ms",
+        'guarantee and of the claim that a dose happened."',
+        "",
+        "Read independently of the drive (Task 8's own sheet) -- no shared net with STEP",
+        "or DIR anywhere in this project's netlist.",
+    ], X_NOTE, Y_NOTE2)
+
+    note_block(sch, [
+        "THE ABD05 SLOT, DESIGNED FOR ABSENCE. ABD_OUT gets a pull-up to +5V_ABD -- this",
+        "one resistor is the whole fail-safe (verbatim):",
+        "",
+        '"ABD-OUT: liquid = L, air = H, and the sensor\'s own cyclic self-test reports',
+        "internal error as H too. With this pull-up, absent / unpowered / disconnected /",
+        "broken-cable also read H. Every failure mode converges on the same unsafe state",
+        "and the arming rule is one comparison. Do not replace this with a pull-down or a",
+        'presence-detect input."',
+        "",
+        "ABD-IN routes to the supervisor's UART (direct, no shifter -- see NOTE7): the",
+        "UART receive line in the sensor's default Mode 0, so interface-mode",
+        "configuration and commanded self-test stay reachable without a board change.",
+    ], X_NOTE, Y_NOTE3)
+
+    note_block(sch, [
+        "THE AIR-SENSOR BYPASS IS A PHYSICAL LINK, NEVER SOFTWARE. What it costs",
+        "(verbatim):",
+        "",
+        '"With the bypass set, a dose pulse means \'the rotor completed a revolution\' and',
+        "no longer 'and the line was liquid'. For wl-expcontroller the dose count",
+        "degrades from volume delivered to revolutions completed. The float switch is",
+        "upstream of the pump and cannot see an air-locked delivery line, so nothing else",
+        'covers this."',
+        "",
+        "With the shunt set, the supervisor ignores ABD_OUT, arms anyway, and clears the",
+        "capability flag in the configuration announcement (Task 9b) so the degraded",
+        "semantics reach the recorded data.",
+    ], X_NOTE, Y_NOTE4)
+
+    note_block(sch, [
+        "ARMING CONDITIONS -- ON THE SHEET (verbatim):",
+        "",
+        '"Powers up in FAULT and stays there until armed. ARM_SW requires: ABD_OUT low',
+        "(or the bypass link set), reservoir above the float switch, a DIP preset that is",
+        "a whole number of revolutions in 1-4, and VBAT_SENSE above the low-battery",
+        "inhibit threshold -- which sits ABOVE the pack's BMS cutoff, so the box refuses",
+        "to arm before the +5V rail can fall out of regulation mid-dose. A flat pack must",
+        'fault, not brown out."',
+        "",
+        "The pack's BMS cutoff is specified at >=3.00V/cell (design spec Sec.5.4) for",
+        "exactly that reason. VBAT_ADC = VBAT/4 -- the exact 3-resistor ratio including",
+        "the power sheet's own upstream 10k (_place_float_bypass_vbat()'s own docstring",
+        "has the full arithmetic; it is NOT a negligible perturbation on this sheet's own",
+        "30k divider). The 6.00V (2S x 3.00V/cell) cutoff reads 1.500V; the low-battery",
+        "inhibit threshold Task 9b sets in firmware must sit above that with real margin.",
+    ], X_NOTE, Y_NOTE5)
+
+    note_block(sch, [
+        "THE VOLTAGE-DOMAIN FINDING THIS TASK MADE (module docstring has the full",
+        "reasoning): the brief specifies a 3.3V MCU; every sibling sheet's logic runs at",
+        "+5V. Two real, fetched datasheets confirmed a real, checkable problem rather",
+        "than a vague worry -- SONOTEC ABD05 Rev 4.7L (2024-01-30): ABD-OUT is '5V logic,",
+        "TTL, push-pull'. Same Sky NEMA11-AMT112S combo sheet, p.2: the encoder is also",
+        "5V CMOS (VDD 4.5-5.5V, output high >=VDD-0.1V). Both get a plain resistive",
+        "divider (down_shift(), 33k/56k, no cap) into the MCU -- so do PRESET_DATA,",
+        "DOSE_ACTIVE and QUEUE_OVERFLOW, the project's own ordinary 74HC-family outputs.",
+        "",
+        "The REVERSE direction is real too: a 3.3V CMOS HIGH does not reliably clear",
+        "standard 74HC's own V_IH(min)=0.7*VCC=3.5V at VCC=5V -- invisible to ERC, which",
+        "checks pin-type compatibility, never voltage compatibility. ARM_SW, QUIET_SW,",
+        "QUEUE_OVERFLOW_CLR_N, PRESET_CLK, PRESET_LOAD, DOSE_PULSE and CFG_PULSE each",
+        "cross through one or two SN74HCT04 stages (TTL-compatible input, 5V CMOS",
+        "output) before reaching 5V-domain logic -- the same real part (SN74HCT14D)",
+        "Task 7's own shared Schmitt package already substitutes onto a 74HC14 root",
+        "symbol, extended here rather than invented.",
+        "",
+        "REAL-DATASHEET VERIFICATION INDEX, THIS TASK:",
+        "  - SONOTEC SONOCHECK ABD05.xx Technical Data Sheet, Revision 4.7L, 2024-01-30",
+        "    (sonotecusa.com) -- p.4 electrical spec table (ABD-IN/ABD-OUT ratings,",
+        "    shield note), p.1 revision block (matches part-selection.md's own citation).",
+        "  - Same Sky NEMA11-AMT112S combo datasheet, rev 1.03 2024-09-12",
+        "    (sameskydevices.com/cuidevices.com) -- p.2 'AMT112S ENCODER ELECTRICAL' and",
+        "    'INCREMENTAL CHARACTERISTICS' tables (part-selection.md Sec.3.1 fetched the",
+        "    same PDF for the motor half only; this is the encoder half it left open).",
+        "  - 74HCT04 and STM32G030C8Tx: confirmed present, by their own real names, in",
+        "    this machine's installed 74xx.kicad_sym / MCU_ST_STM32G0.kicad_sym via",
+        "    extract_symbol()/unit_pins() before use -- no Value-override substitution",
+        "    needed for either, unlike 74HC14/SN74HCT14D.",
+    ], X_NOTE, Y_NOTE6)
+
+    note_block(sch, [
+        "PART SUBSTITUTIONS: none this task -- every real part (74HCT04, STM32G030C8Tx,",
+        "the Task-4-built ABD05/Encoder connectors) is placed by its own real name.",
+        "",
+        "OPEN ITEMS, FLAGGED RATHER THAN GLOSSED OVER:",
+        "  - ABD_IN is driven directly from the MCU's 3.3V UART TX with no level shifter",
+        "    (_place_abd05() has the worked margin against ABD-IN's own real H>=3.0V",
+        "    rating). This is the one MCU-driven signal into the 5V domain not run",
+        "    through a shifter; correct by this sheet's own reasoning, not yet bench-",
+        "    confirmed (Task 16 bench item, same honesty class as every other unmeasured",
+        "    margin this project flags rather than hides).",
+        "  - Which internal peripheral (USART/ADC/TIM-encoder) each assigned GPIO's own",
+        "    alternate function resolves to is a Task 9b/RM0454 question, not a",
+        "    schematic one -- _MCU_PIN_MAP's own comments name the intended role per",
+        "    pin; PA8 for UART TX specifically is provisional pending that confirmation.",
+        "  - The encoder's own Z (index) channel and its TX_ENC+/RX_ENC+/MCLRB",
+        "    configuration lines exist on the physical motor+encoder combo connector but",
+        "    are not part of Task 4's already-built 4-pin Encoder_4W connector -- a",
+        "    pre-existing scope boundary this sheet does not revisit.",
+        "  - down_shift()'s own 33k/56k divider gives 2.77-3.46V at the MCU pin across a",
+        "    4.5-5.5V source range (worst case at the encoder's own 5.5V VDD ceiling) --",
+        "    inside the common 3.3V-rail absolute-max window (VDD+0.3V=3.6V) but closer",
+        "    to it than the divider's typical 2.8-3.1V operating point suggests. Confirm",
+        "    the chosen MCU part's own absolute-max V_IN against 3.46V, not just 3.3V,",
+        "    before BOM lock.",
+        "",
+        "QUEUE_OVERFLOW_CLR_N idles HIGH whenever this sheet's MCU is absent, hung, or",
+        "mid-reset (up_shift_inverting()'s own pull-down default) -- a hung or absent",
+        "supervisor leaves the overflow fault standing rather than silently clearing it,",
+        "matching Task 7's own naming of this net (active-low, idle-HIGH by contract).",
+    ], X_NOTE, Y_NOTE7)
+
+
+def build() -> tuple[Sch, dict]:
+    """Returns (sch, refs) -- same convention every sibling generator's own build() uses.
+
+    This is the project's FIFTH and LAST real sheet -- ref_start is seeded from all four
+    already-committed siblings via merge_max_refs(), the same extension
+    gen_juicer_drive.py's own build() used for its three (power/interface/sequencer, before
+    drive itself existed)."""
+    juicer_text = JUICER_ROOT_SCH.read_text()
+    juicer_root_uuid = find_root_uuid(juicer_text)
+    instance_path = find_sheet_instance_path(juicer_text, juicer_root_uuid, SENSORS_SHEETFILE)
+    ref_start = merge_max_refs(
+        find_max_refs(POWER_SCH.read_text()),
+        find_max_refs(INTERFACE_SCH.read_text()),
+        find_max_refs(SEQUENCER_SCH.read_text()),
+        find_max_refs(DRIVE_SCH.read_text()),
+    )
+
+    sch = Sch(project="juicer", instance_path_prefix=instance_path, ref_start=ref_start)
+    refs: dict = {}
+
+    _place_encoder(sch, refs)
+    _place_abd05(sch, refs)
+    _place_float_bypass_vbat(sch, refs)
+    _place_preset_interface(sch, refs)
+    _place_level_shifters(sch, refs)
+    _place_mcu(sch, refs)
+    _place_annotations(sch)
+
+    return sch, refs
+
+
+_GLOBAL_LABEL_RE = re.compile(r'\(global_label "([^"]+)"')
+
+
+def self_check(rendered: str) -> None:
+    """Confirms every CONTRACT_NETS entry (produced) and every CONSUMES entry actually
+    appears as a genuine `(global_label "...")` in the RENDERED output, same pattern as
+    every sibling generator's own self_check() -- AND, new on this sheet, confirms that
+    none of FORBIDDEN_NETS (STEP/DIR/WITNESS_OUT) appears at all: the welfare property
+    this sheet must not break, checked mechanically against the same rendered text rather
+    than left to a reviewer's memory."""
+    present = set(_GLOBAL_LABEL_RE.findall(rendered))
+    missing_produced = CONTRACT_NETS - present
+    assert not missing_produced, (
+        f"CONTRACT_NETS declares {sorted(missing_produced)} but no (global_label \"...\") "
+        f"with that exact text appears anywhere in the rendered output"
+    )
+    missing_consumed = CONSUMES - present
+    assert not missing_consumed, (
+        f"CONSUMES declares {sorted(missing_consumed)} but no (global_label \"...\") with "
+        f"that exact text appears anywhere in the rendered output -- this sheet claims to "
+        f"consume a net it never actually wires to anything"
+    )
+    forbidden_present = FORBIDDEN_NETS & present
+    assert not forbidden_present, (
+        f"{sorted(forbidden_present)} appear as (global_label \"...\") on the supervisor "
+        f"sheet -- the supervisor MCU must have NO electrical connection to STEP, DIR or "
+        f"WITNESS_OUT (Task 10 asserts this structurally; this is the schematic-side half "
+        f"of that guarantee)"
+    )
+
+
+def main():
+    sch, refs = build()
+    rendered = sch.render(paper="A2")
+    self_check(rendered)
+    OUT.mkdir(parents=True, exist_ok=True)
+    sch_path = OUT / "sensors.kicad_sch"
+    sch_path.write_text(rendered)
+    write_project_stub(OUT.parent / "juicer.kicad_pro")  # no-op if already written
+    print(f"wrote {sch_path} ({sch_path.stat().st_size} bytes)")
+    print(f"reference counters: {sch.ref_counters}")
+    print(f"CONTRACT_NETS produced ({len(CONTRACT_NETS)}): {sorted(CONTRACT_NETS)}")
+    print(f"CONSUMES ({len(CONSUMES)}): {sorted(CONSUMES)}")
+    return refs
+
+
+if __name__ == "__main__":
+    main()
