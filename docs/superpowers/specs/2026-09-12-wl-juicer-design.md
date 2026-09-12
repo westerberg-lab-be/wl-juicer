@@ -862,8 +862,9 @@ Written here and handed over as-is, following `wl-shook/docs/interface-note.md`.
 
 - Claims `J5B`; specifies the three-state encoding (§2.2)
 - Confirms we present ~4.9 kΩ to `J6`, so `R203`'s premise holds (§4.1)
-- **Asks for one inbound channel for `J5B`** — a board change, needed before `wl-sync` lays
-  out its PCB (§2.3)
+- **Asks for two things on `J5B`** — an inbound channel, *and* a bias pull-up on it, because
+  the standard front end has none and without one an unplugged cable floats rather than
+  reading FAULT. A board change, needed before `wl-sync` lays out its PCB (§2.3)
 - **Asks that the manual reward one-shot emit a burst**, default 4 pulses = 200 µL, since
   one 199 ms one-shot is one edge is one 50 µL dose, which is too small for a hand reward
 - Raises the `RWD_DLVR` naming ambiguity (§2.4) without presuming to fix it
