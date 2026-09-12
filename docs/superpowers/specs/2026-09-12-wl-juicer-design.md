@@ -553,6 +553,26 @@ regulator (≈2 V dropout) **fails here**, quietly, and only while a reward is b
 Specify a low-dropout part and state its dropout against *pack-cutoff minus 134 mV*, at the full
 `+5V` load including the air sensor's 60 mA.
 
+**The pack's BMS cutoff is a design input, not a free variable — added 2026-09-12 from Task 5.**
+The implementer needed a cutoff voltage to close the `+5V` dropout budget, found the spec never
+stated one, and flagged the assumption rather than burying it. It matters more than it looks:
+
+| BMS cutoff | Pack | Under a dose (−134 mV) | `+5V` LDO headroom |
+|---|---|---|---|
+| 2.50 V/cell | 5.00 V | 4.87 V | **−0.13 V — the rail collapses** |
+| 2.75 V/cell | 5.50 V | 5.37 V | +0.37 V |
+| 3.00 V/cell | 6.00 V | 5.87 V | +0.87 V |
+
+**2.5 V/cell is a common Li-ion BMS cutoff and it breaks this design** — the `+5V` rail would
+fall out of regulation *while a reward is being delivered*, before the BMS ever protects the
+cells. So: **specify a pack whose BMS cuts at ≥ 2.75 V/cell**, and treat it as a procurement
+constraint rather than a detail.
+
+**And do not rely on the BMS for it.** The supervisor monitors `VBAT_SENSE` and **inhibits above
+the BMS threshold**, so a flat pack makes the box refuse to arm — witness line to FAULT (§2.2) —
+rather than brown out mid-dose. Defence in depth, and it keeps the failure detected rather than
+silent, which is the same principle the rest of the design turns on.
+
 **`V_ref` for the current sources comes from the regulated `+5V` rail, never from `VBAT`.**
 Note what this does and does not protect: dose *volume* is geometric — it is set by encoder-
 confirmed revolutions, not by current — so a current droop cannot change the delivered volume.
