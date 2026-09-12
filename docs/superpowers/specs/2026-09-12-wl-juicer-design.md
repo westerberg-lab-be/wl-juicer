@@ -253,10 +253,39 @@ total is a lower bound on fluid delivered"* — from a bound to a measurement.
 | | |
 |---|---|
 | Dose duration | 200 ms (200 steps at 1000 steps/s) |
-| Dose period incl. settle | 250 ms → **max sustained 4 doses/s** |
-| Dose queue depth | 15; overflow raises FAULT |
-| Hardware minimum re-trigger interval | 250 ms, enforced by a **counter off the crystal step clock**, independent of firmware — see below |
+| Inter-dose gap | **≥ 50 ms, measured from dose COMPLETION** — see below |
+| Dose period | dose duration + 50 ms → 250 ms and **4 doses/s at the nominal 1-revolution dose**; 850 ms and 1.18/s at 4 revolutions |
+| Dose queue depth | 15. **Saturates — never wraps.** Overflow latches `QUEUE_OVERFLOW` until the supervisor clears it — see below |
+| Hardware re-trigger inhibit | **50 ms counted from dose COMPLETION**, off the crystal step clock, independent of firmware — see below |
 | Minimum LOW between dose pulses | **50 ms** — follows from the two rows above, and is what keeps consecutive doses from merging into an apparent stuck-HIGH fault (§2.2) |
+
+> **Why the limiter counts from dose COMPLETION — corrected 2026-09-12 by Task 7's review.**
+> This table used to say "250 ms minimum re-trigger interval" and "max sustained 4 doses/s",
+> both written while implicitly assuming a 1-revolution dose. Measured from dose *start*, a
+> 250 ms inhibit delivers the required gap only at 1 revolution:
+>
+> | Preset | Dose | Ready at | Gap |
+> |---|---|---|---|
+> | 1 rev | 200 ms | 250 ms | 50 ms ✓ |
+> | 2 rev | 400 ms | 250 ms | **~1 ms — doses merge** |
+> | 4 rev | 800 ms | 250 ms | **~1 ms — doses merge** |
+>
+> 2–4 revolutions are **spec-legal presets** (§4.2), so this is reachable configuration rather
+> than misuse — and the point of putting the limiter in hardware was to stop depending on an
+> operator convention.
+>
+> **The invariant is the gap, not the period.** Count 50 ms from `DOSE_DONE`: period = dose
+> duration + 50 ms, giving 250 ms / 4 doses/s at 1 revolution exactly as before, and
+> 850 ms / 1.18 doses/s at 4. That fall-off is **the correct welfare property, not a side
+> effect** — a fixed doses-per-second cap would permit four times the *volume* per second at a
+> 4-revolution preset. Volume rate is what matters to an animal; dose rate was a proxy that
+> coincided with it at exactly one setting.
+>
+> **And the queue must saturate rather than wrap.** A bare binary counter rolls 15→0 on the next
+> edge, which does not lose one request — it forgets fifteen pending doses and silently
+> under-delivers. `QUEUE_OVERFLOW` must also **latch** until cleared: a momentary level pulse can
+> be missed entirely by a supervisor not watching at that instant. Dropping requests beyond the
+> depth is acceptable and recordable; losing the queue's contents while reporting nothing is not.
 
 > **Why the rate limiter is a counter and not an RC monostable — added 2026-09-12 from Task 7.**
 > That 50 ms is not slack; it is the margin the witness decoder needs. It must stay above the
