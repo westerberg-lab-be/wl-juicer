@@ -255,8 +255,22 @@ total is a lower bound on fluid delivered"* — from a bound to a measurement.
 | Dose duration | 200 ms (200 steps at 1000 steps/s) |
 | Dose period incl. settle | 250 ms → **max sustained 4 doses/s** |
 | Dose queue depth | 15; overflow raises FAULT |
-| Hardware minimum re-trigger interval | 250 ms, enforced by a monostable independent of firmware |
+| Hardware minimum re-trigger interval | 250 ms, enforced by a **counter off the crystal step clock**, independent of firmware — see below |
 | Minimum LOW between dose pulses | **50 ms** — follows from the two rows above, and is what keeps consecutive doses from merging into an apparent stuck-HIGH fault (§2.2) |
+
+> **Why the rate limiter is a counter and not an RC monostable — added 2026-09-12 from Task 7.**
+> That 50 ms is not slack; it is the margin the witness decoder needs. It must stay above the
+> **35 ms config-pulse ceiling** (§2.2.1) or two consecutive doses decode as a *configuration
+> frame*, silently dropping reward events from the welfare count.
+>
+> `gap = T_retrigger − T_dose = 250 − 200 ms`, so the tolerance budget on `T_retrigger` is
+> **−6 %**. A 74HC123's width varies **±20 %** routinely once K-factor, R and C tolerances stack.
+> At −10 % the gap is 25 ms and the doses merge.
+>
+> The sequencer already carries a crystal-derived 1 kHz step clock. Counting 250 of its edges
+> gives the same interval at ~50 ppm. **A timing constant that the recorded data's interpretation
+> depends on does not belong in an RC network** — and the coupling is invisible from the sheet
+> that hosts it, since the consequence lands three tasks away in the decoder.
 
 A burst arriving faster than the pump can run is absorbed by the queue and delivered at the
 sustained rate; the witness reports each dose as it actually happens, so the record stays
@@ -294,7 +308,7 @@ REWARD_IN ─→ edge detect ─→ [dose queue, up/down counter, depth 15]
                         │ presettable down-count │  counts down, then stops
                         └───────────┬────────────┘
                                     │ AND: ARM (from supervisor)
-                                    │ AND: rate-limit monostable
+                                    │ AND: rate-limit counter (crystal-derived)
                                     ▼
                               step pulses → §5 linear drive
 ```
