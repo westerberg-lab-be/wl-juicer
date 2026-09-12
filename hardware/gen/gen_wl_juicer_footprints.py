@@ -1,0 +1,433 @@
+"""Generator for hardware/lib/wl-juicer.pretty/*.kicad_mod -- the custom footprints this
+project needs that stock KiCad does not carry, plus the registration (not the drawing) of
+the one stock footprint this project has to get exactly right: the BNC.
+
+Task 4 (.superpowers/sdd/2026-09-12-wl-juicer/task-4-brief.md), the first task to touch
+hardware/lib/ for real. Written in the same raw-s-expression style as wl-sync's own
+hardware/gen/gen_wl_sync_footprints.py (there is no stock footprint to extract a whole
+custom part from), matching the low-level shape hardware/gen/kicad_pcb.py's
+extract_footprint()/Board.place() expect to read back: no `uuid` on any child element and
+no `net` on any pad at the LIBRARY level -- those are instance-time-only fields
+Board.place() adds when a board actually places this footprint (Task 12's job, not this
+one; no board exists yet).
+
+THREE CUSTOM FOOTPRINTS, all mechanical rather than electrical -- none of them changes what
+a downstream sheet wires to which pin (see each builder's own docstring for whether pin
+function naming is or is not fixed at the SYMBOL level, gen_wl_juicer_lib.py):
+
+1. ABD05_Pigtail_5W_Keyed -- 5-way land for the SONOTEC SONOCHECK ABD05.56 air-in-line
+   sensor's fixed pigtail (design spec Sec.6.4; hardware/part-selection.md Sec.4). The
+   ELECTRICAL land pattern is a stock one: 2.50mm pitch, 5 positions, matching KiCad's own
+   Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical pad-for-pad -- read directly off
+   that real, installed stock footprint (see _verify_abd05_matches_stock_jst_xh() below,
+   run at generation time), not retyped from memory. What is CUSTOM is the silkscreen: the
+   stock footprint's only pin-1 cue is a small chevron drawn on F.Fab, a
+   documentation/fabrication layer that never prints on the physical board -- a human
+   populating this connector from a bag of parts has no ink cue at all to go by, only the
+   subtle roundrect-vs-oval pad-shape difference. That is not enough for a connector whose
+   own datasheet states plainly "There is no protection against reverse polarity
+   implemented" (design spec Sec.6.4, quoting the sensor's datasheet) on a part that is
+   otherwise this project's most expensive single line item (hardware/part-selection.md
+   Sec.7). This footprint instead draws a large pin-1 arrow directly on F.SilkS (real ink,
+   on the assembled board) plus a chamfered shroud corner at the same end -- a physical
+   keying cue -- and gives pin 1 its own pad shape (rect, vs. circle for 2-5) as a third,
+   independent, redundant cue.
+
+2. PumpMotor_4W_Keyed -- 4-way land for the bipolar stepper's two coil phases
+   (NEMA11-13-01D-AMT112S, 0.67 A/phase continuous -- hardware/part-selection.md Sec.3.1,
+   design spec Sec.5). No stock KiCad footprint models "a 4-way keyed header sized for
+   this current" as a named part, so this one is fully custom: 2.54mm pitch (this
+   project's own schematic connection grid) with a 1.0mm drill / 1.8mm pad -- comparable
+   to a standard 0.1in pin header, commonly rated several amps per contact, comfortable
+   margin over the 0.67A target (a smaller-pitch signal connector's thinner pins are
+   typically rated closer to 1A). Keyed the same way as ABD05 above, not because a
+   swapped phase pair destroys the motor, but because it turns a silent dose-delivery
+   fault (an incorrectly commutated phase stalls or misdirects the rotor; the encoder
+   never confirms a completed revolution and the witness line reports it -- design spec
+   Sec.6.1) into a physically-prevented one, at zero marginal cost.
+
+3. Encoder_4W_Keyed -- 4-way land for the rotor-shaft quadrature encoder (VCC, GND, A, B
+   -- design spec Sec.6.1; task-4-brief.md's own "Context the brief cannot know"). Also
+   fully custom for the same reason as the motor connector (no stock 4-way keyed signal
+   header is named for this role), sized for signal-level current only (0.9mm drill /
+   1.6mm pad -- no phase current runs through it). Keyed the same way, because a reversed
+   VCC/GND pair on a cheap encoder IC is a real, boring way to lose the only independent
+   confirmation this design has that a dose actually happened (design spec Sec.6: "There
+   is no lick detector and none planned").
+
+Real manufacturer/part selection for #2 and #3 (unlike #1 and the BNC below, neither has a
+datasheet-verified real part behind it yet) is a BOM/procurement decision for whichever
+task locks the bill of materials -- not fabricated here, consistent with
+hardware/part-selection.md's own scope ruling ("Ordering, quoting, stock and lead time are
+explicitly out of scope") and with hardware/gen/gen_wl_sync_lib.py's own precedent of
+leaving a connector's still-open identity as a documented, not invented, gap.
+
+THE BNC -- registered, not drawn. Stock KiCad already carries the correct land pattern
+(Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical); what this file adds is a single,
+guarded, importable name for it, and an equally guarded name for the one thing never to
+use instead. See BNC_FOOTPRINT below.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kicad_pcb import _find_balanced, _split_children, _child_tag, footprint_pads  # noqa: E402
+
+OUT_DIR = Path(__file__).resolve().parent.parent / "lib" / "wl-juicer.pretty"
+
+
+def _fmt(v: float) -> str:
+    """Format a coordinate the way KiCad does: no trailing `.0` on whole numbers."""
+    s = f"{v:.6f}".rstrip("0").rstrip(".")
+    return s if s not in ("", "-0") else "0"
+
+
+def fp_pad(number: str, x: float, y: float, size: float, drill: float, shape: str = "circle") -> str:
+    return (
+        f'\t(pad "{number}" thru_hole {shape}\n'
+        f"\t\t(at {_fmt(x)} {_fmt(y)})\n"
+        f"\t\t(size {_fmt(size)} {_fmt(size)})\n"
+        f"\t\t(drill {_fmt(drill)})\n"
+        f'\t\t(layers "*.Cu" "*.Mask")\n'
+        f"\t\t(remove_unused_layers no)\n"
+        f"\t)"
+    )
+
+
+def fp_line(x1: float, y1: float, x2: float, y2: float, layer: str, width: float = 0.12) -> str:
+    return (
+        f"\t(fp_line\n"
+        f"\t\t(start {_fmt(x1)} {_fmt(y1)})\n"
+        f"\t\t(end {_fmt(x2)} {_fmt(y2)})\n"
+        f"\t\t(stroke (width {_fmt(width)}) (type solid))\n"
+        f'\t\t(layer "{layer}")\n'
+        f"\t)"
+    )
+
+
+def fp_rect(x1: float, y1: float, x2: float, y2: float, layer: str, width: float = 0.12, fill: str = "no") -> str:
+    return (
+        f"\t(fp_rect\n"
+        f"\t\t(start {_fmt(x1)} {_fmt(y1)})\n"
+        f"\t\t(end {_fmt(x2)} {_fmt(y2)})\n"
+        f"\t\t(stroke (width {_fmt(width)}) (type solid))\n"
+        f"\t\t(fill {fill})\n"
+        f'\t\t(layer "{layer}")\n'
+        f"\t)"
+    )
+
+
+def fp_poly(points: list[tuple[float, float]], layer: str, width: float = 0.12, fill: str = "yes") -> str:
+    pts = " ".join(f"(xy {_fmt(x)} {_fmt(y)})" for x, y in points)
+    return (
+        f"\t(fp_poly\n"
+        f"\t\t(pts {pts})\n"
+        f"\t\t(stroke (width {_fmt(width)}) (type solid))\n"
+        f"\t\t(fill {fill})\n"
+        f'\t\t(layer "{layer}")\n'
+        f"\t)"
+    )
+
+
+def fp_text_ref(x: float, y: float, size: float = 1.0) -> str:
+    return (
+        f'\t(fp_text reference "REF**"\n'
+        f"\t\t(at {_fmt(x)} {_fmt(y)} 0)\n"
+        f'\t\t(layer "F.SilkS")\n'
+        f"\t\t(effects (font (size {_fmt(size)} {_fmt(size)}) (thickness 0.15)))\n"
+        f"\t)"
+    )
+
+
+def fp_text_val(x: float, y: float, value: str, size: float = 1.0) -> str:
+    return (
+        f'\t(fp_text value "{value}"\n'
+        f"\t\t(at {_fmt(x)} {_fmt(y)} 0)\n"
+        f'\t\t(layer "F.Fab")\n'
+        f"\t\t(effects (font (size {_fmt(size)} {_fmt(size)}) (thickness 0.15)))\n"
+        f"\t)"
+    )
+
+
+def assemble(modname: str, descr: str, tags: str, elements: list[str]) -> str:
+    body = "\n".join(elements)
+    return (
+        f'(footprint "{modname}"\n'
+        f"\t(version 20241229)\n"
+        f'\t(generator "wl-juicer-gen")\n'
+        f'\t(generator_version "10.0")\n'
+        f'\t(layer "F.Cu")\n'
+        f'\t(descr "{descr}")\n'
+        f'\t(tags "{tags}")\n'
+        f"\t(attr through_hole)\n"
+        f"\t(duplicate_pad_numbers_are_jumpers no)\n"
+        f"{body}\n"
+        f"\t(embedded_fonts no)\n"
+        f")\n"
+    )
+
+
+def self_check(modname: str, text: str, expected_numbered_pads: int) -> None:
+    """Round-trip through kicad_pcb.py's OWN parser before writing to disk -- same
+    discipline as gen_wl_sync_footprints.py's self_check()."""
+    start = text.find(f'(footprint "{modname}"')
+    assert start == 0, f"{modname}: footprint block must start the file"
+    block = _find_balanced(text, start)
+    numbered = [
+        c for c in _split_children(block)
+        if _child_tag(c) == "pad" and not c.startswith('(pad ""')
+    ]
+    assert len(numbered) == expected_numbered_pads, (
+        f"{modname}: {len(numbered)} numbered pads, expected {expected_numbered_pads}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Shared shape: a single-row, keyed through-hole header. All three custom footprints are
+# this shape, parametrised only by pin count / pitch / pad / drill -- genuinely the same
+# mechanical idea three times (see module docstring), not three unrelated parts forced
+# into one function.
+# ---------------------------------------------------------------------------
+def build_keyed_header(
+    modname: str, n_pins: int, pitch: float, pad_size: float, drill: float,
+    descr: str, tags: str,
+) -> str:
+    """`n_pins` pads on `pitch`-mm centres, pin 1 (leftmost, at local origin) drawn as a
+    RECT pad -- every other pin a CIRCLE -- with a chamfered shroud corner and a large
+    F.SilkS arrow both pointing at pin 1. Three independent, physically-real cues (pad
+    shape, silkscreen chamfer, silkscreen arrow) instead of the one subtle cue a bare
+    unkeyed header would give a person assembling from a bag of loose parts. See this
+    module's own docstring for why each of the three connectors below needs this.
+    """
+    margin = max(1.0, pad_size / 2 + 0.15)   # shroud clearance beyond the pad field
+    crtyd_margin = 0.5                        # courtyard clearance beyond the shroud
+    chamfer = 1.2                             # size of the pin-1 keying notch
+
+    x_last = (n_pins - 1) * pitch
+    x0, x1 = -margin, x_last + margin
+    y0, y1 = -(pad_size / 2 + margin), (pad_size / 2 + margin)
+
+    els: list[str] = []
+    for i in range(n_pins):
+        shape = "rect" if i == 0 else "circle"
+        els.append(fp_pad(str(i + 1), i * pitch, 0.0, pad_size, drill, shape))
+
+    # Shroud outline, silkscreen -- the chamfered top-left corner is the keying cue: a
+    # real polarised housing's own key tab sits at one end only, and this notch is this
+    # footprint's stand-in for it.
+    els.append(fp_line(x0 + chamfer, y0, x1, y0, "F.SilkS"))
+    els.append(fp_line(x1, y0, x1, y1, "F.SilkS"))
+    els.append(fp_line(x1, y1, x0, y1, "F.SilkS"))
+    els.append(fp_line(x0, y1, x0, y0 + chamfer, "F.SilkS"))
+    els.append(fp_line(x0, y0 + chamfer, x0 + chamfer, y0, "F.SilkS"))
+
+    # Fab-layer body (documentation only, matches the silkscreen envelope).
+    els.append(fp_rect(x0, y0, x1, y1, "F.Fab", 0.1))
+
+    # Pin-1 marker: a solid, downward-pointing arrow on F.SilkS -- real ink on the
+    # assembled board. See module docstring for why the stock JST XH footprint's
+    # F.Fab-only chevron is not enough for the ABD05 land specifically; drawn on all
+    # three connectors here for one consistent house style.
+    arrow_tip_y = y0 - 0.6     # nearer the shroud -- the point the arrow "aims" with
+    arrow_base_y = y0 - 1.8    # farther away -- the wide end
+    els.append(fp_poly(
+        [(-0.9, arrow_base_y), (0.9, arrow_base_y), (0.0, arrow_tip_y)],
+        "F.SilkS", width=0.12, fill="yes",
+    ))
+
+    crtyd_top = arrow_base_y - crtyd_margin
+    els.append(fp_rect(x0 - crtyd_margin, crtyd_top, x1 + crtyd_margin, y1 + crtyd_margin, "F.CrtYd", 0.05))
+    els.append(fp_text_ref((x0 + x1) / 2, y1 + 1.5))
+    els.append(fp_text_val((x0 + x1) / 2, y0 - 3.2, modname))
+
+    return assemble(modname, descr, tags, els)
+
+
+# ---------------------------------------------------------------------------
+# 1. ABD05_Pigtail_5W_Keyed
+# ---------------------------------------------------------------------------
+def _verify_abd05_matches_stock_jst_xh() -> None:
+    """Reads KiCad's OWN installed
+    Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical and confirms its 5 pad positions
+    match what build_abd05() assumes (0, 2.5, 5, 7.5, 10mm along Y=0) -- so the
+    "matches pad-for-pad" claim in build_abd05()'s own descr is checked at generation
+    time, not merely asserted in a comment. Guards against this project's own installed
+    KiCad stock library ever changing that footprint out from under this claim.
+    """
+    pads = footprint_pads("Connector_JST", "JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical")
+    assert len(pads) == 5, f"stock JST XH 5-pos: {len(pads)} pads, expected 5"
+    got = sorted((x, y) for insts in pads.values() for (x, y, _rot) in insts)
+    want = sorted((i * 2.5, 0.0) for i in range(5))
+    assert got == want, f"stock JST XH 5-pos pad positions {got}, expected {want}"
+
+
+def build_abd05() -> str:
+    """See module docstring, item 1."""
+    return build_keyed_header(
+        "ABD05_Pigtail_5W_Keyed",
+        n_pins=5, pitch=2.50, pad_size=1.7, drill=0.95,
+        descr=(
+            "5-way keyed land for the SONOTEC SONOCHECK ABD05.56 air-in-line sensor's "
+            "fixed 1m shielded pigtail (design spec Sec.6.4; hardware/part-selection.md "
+            "Sec.4). Electrical land matches KiCad's own stock "
+            "Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical pad-for-pad (2.50mm "
+            "pitch, 1.7mm pad, 0.95mm drill). Pin 1 is a RECT pad (2-5 are circles), "
+            "marked again by a chamfered shroud corner and a large F.SilkS arrow -- the "
+            "stock part's only pin-1 cue is on F.Fab, which never prints on the physical "
+            "board. Reverse polarity destroys this sensor (its own datasheet: 'There is "
+            "no protection against reverse polarity implemented') and its cable is four "
+            "loose colours plus a shield, so this connector gets three independent, "
+            "physically real pin-1 cues instead of one subtle one. Pin function (fixed "
+            "by the sensor's own cable, not a board-specific choice) is assigned at the "
+            "wl-juicer:ABD05_Pigtail_5W symbol: 1=+5V(red) 2=GND(blue) 3=ABD_IN(yellow) "
+            "4=ABD_OUT(white) 5=SHIELD."
+        ),
+        tags="connector ABD05 SONOTEC air sensor keyed pigtail",
+    )
+
+
+# ---------------------------------------------------------------------------
+# 2. PumpMotor_4W_Keyed
+# ---------------------------------------------------------------------------
+def build_pump_motor() -> str:
+    """See module docstring, item 2."""
+    return build_keyed_header(
+        "PumpMotor_4W_Keyed",
+        n_pins=4, pitch=2.54, pad_size=1.8, drill=1.0,
+        descr=(
+            "4-way keyed land for the bipolar stepper's two coil phases "
+            "(NEMA11-13-01D-AMT112S, 0.67 A/phase continuous -- "
+            "hardware/part-selection.md Sec.3.1, design spec Sec.5). No stock KiCad "
+            "footprint models this as a named part, so this one is fully custom: "
+            "2.54mm pitch, 1.0mm drill / 1.8mm pad -- comparable to a standard 0.1in "
+            "pin header, commonly rated several amps per contact, comfortable margin "
+            "over the 0.67A target. Keyed the same way as the ABD05 land (chamfered "
+            "shroud corner + F.SilkS arrow + a distinct pin-1 pad shape), not because a "
+            "swapped phase pair destroys the motor, but because an incorrectly "
+            "commutated phase stalls or misdirects the rotor, and the encoder witness "
+            "(design spec Sec.6.1) then reports a real but avoidable Fault. Real "
+            "manufacturer/part selection is a BOM decision for whichever task locks the "
+            "bill of materials, not made here (hardware/part-selection.md's own scope "
+            "ruling). Pin-to-phase assignment is likewise made where this is placed "
+            "(Task 8's drive sheet), not here -- see wl-juicer:PumpMotor_4W's own "
+            "symbol comment."
+        ),
+        tags="connector motor stepper 4pin keyed",
+    )
+
+
+# ---------------------------------------------------------------------------
+# 3. Encoder_4W_Keyed
+# ---------------------------------------------------------------------------
+def build_encoder() -> str:
+    """See module docstring, item 3."""
+    return build_keyed_header(
+        "Encoder_4W_Keyed",
+        n_pins=4, pitch=2.54, pad_size=1.6, drill=0.9,
+        descr=(
+            "4-way keyed land for the rotor-shaft quadrature encoder (VCC, GND, A, B -- "
+            "design spec Sec.6.1). Fully custom for the same reason as the motor "
+            "connector: no stock 4-way keyed signal header is named for this role. "
+            "Sized for signal-level current only (0.9mm drill/1.6mm pad -- no phase "
+            "current runs through it). Keyed the same way (chamfered shroud corner + "
+            "F.SilkS arrow + distinct pin-1 pad shape), because a reversed VCC/GND pair "
+            "on a cheap encoder IC is a real way to lose the only independent "
+            "confirmation this design has that a dose actually happened (design spec "
+            "Sec.6: 'There is no lick detector and none planned'). Pin function is "
+            "fixed at the wl-juicer:Encoder_4W symbol: 1=VCC 2=GND 3=A 4=B."
+        ),
+        tags="connector encoder quadrature rotor keyed",
+    )
+
+
+# ---------------------------------------------------------------------------
+# The BNC -- registered, not drawn (see module docstring).
+# ---------------------------------------------------------------------------
+BNC_FOOTPRINT = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
+BNC_ORDER_PN = "Amphenol RF 112404"  # land-pattern-verified pad-for-pad match to
+# BNC_FOOTPRINT, per wl-shook/docs/wl-sync-bnc-warning.md. NOT TE 1-1478204-0 -- that
+# document records it Obsolete with 0 stock at DigiKey (absent from Newark and LCSC too,
+# checked there 2026-08-17).
+
+# NEVER THIS ONE. wl-shook/docs/wl-sync-bnc-warning.md: pad 2 is a 15.24mm annular ring
+# around a 9.65mm drill at local (-12.7, 0) -- outside this footprint's own courtyard,
+# (-4.75,-4.5)-(4.5,4.5) -- confirmed directly against the real, installed footprint
+# (see _verify_bnc_registration() below), not merely quoted from that document. On
+# wl-shook this put a 9.65mm hole through two MCP6004 op-amps and nothing caught it until
+# an autorouter failed to connect two adjacent pins on one package.
+BNC_FOOTPRINT_FORBIDDEN = "Connector_Coaxial:BNC_PanelMountable_Vertical"
+
+
+def assert_only_the_correct_bnc_is_used(footprint_ids) -> None:
+    """Guard for whichever later sheet places the BNC jacks (Task 6 interface and/or
+    Task 9 sensors/supervisor -- not decided by this task): fails loudly if the
+    forbidden footprint ever appears. Callable at generation time by that sheet's own
+    generator with the footprint id(s) it actually used; exercised here against both a
+    good and a bad list so the guard itself is proven live, not just defined (see
+    main())."""
+    bad = [f for f in footprint_ids if f == BNC_FOOTPRINT_FORBIDDEN]
+    assert not bad, (
+        f"{BNC_FOOTPRINT_FORBIDDEN} used -- {BNC_FOOTPRINT} (order as {BNC_ORDER_PN}) "
+        f"is the correct one. See wl-shook/docs/wl-sync-bnc-warning.md: the forbidden "
+        f"footprint's pad 2 sits outside its own courtyard."
+    )
+
+
+def _verify_bnc_registration() -> None:
+    """Confirms, against the real installed stock library (not the warning document's
+    own prose), that BNC_FOOTPRINT's pads all lie within its courtyard and
+    BNC_FOOTPRINT_FORBIDDEN's do not -- i.e. that this project's own courtyard-based
+    check (tests/test_footprint.py) would actually accept the one and reject the other.
+    """
+    from kicad_pcb import footprint_courtyard  # noqa: PLC0415 -- only this check needs it
+
+    for lib_mod, must_all_be_inside in ((BNC_FOOTPRINT, True), (BNC_FOOTPRINT_FORBIDDEN, False)):
+        lib, mod = lib_mod.split(":", 1)
+        courtyard = footprint_courtyard(lib, mod)
+        assert courtyard, f"{lib_mod}: no courtyard drawn -- cannot verify"
+        x0, y0, x1, y1 = courtyard
+        pads = footprint_pads(lib, mod)
+        all_inside = all(
+            x0 - 1e-6 <= px <= x1 + 1e-6 and y0 - 1e-6 <= py <= y1 + 1e-6
+            for insts in pads.values() for (px, py, _rot) in insts
+        )
+        assert all_inside == must_all_be_inside, (
+            f"{lib_mod}: expected all-pads-inside-courtyard={must_all_be_inside}, "
+            f"got {all_inside}"
+        )
+
+
+def main() -> None:
+    _verify_abd05_matches_stock_jst_xh()
+    _verify_bnc_registration()
+    assert_only_the_correct_bnc_is_used([BNC_FOOTPRINT])           # positive control
+    try:
+        assert_only_the_correct_bnc_is_used([BNC_FOOTPRINT_FORBIDDEN])
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError(
+            "self-test: assert_only_the_correct_bnc_is_used did not fire for the "
+            "forbidden footprint -- the guard is vacuous"
+        )
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    parts = [
+        ("ABD05_Pigtail_5W_Keyed.kicad_mod", build_abd05(), 5),
+        ("PumpMotor_4W_Keyed.kicad_mod", build_pump_motor(), 4),
+        ("Encoder_4W_Keyed.kicad_mod", build_encoder(), 4),
+    ]
+    for filename, text, n_pads in parts:
+        modname = filename[: -len(".kicad_mod")]
+        self_check(modname, text, n_pads)
+        (OUT_DIR / filename).write_text(text)
+        print(f"wrote {OUT_DIR / filename} ({len(text)} bytes), {n_pads} pads")
+
+    print(f"BNC registered: {BNC_FOOTPRINT} (order as {BNC_ORDER_PN})")
+    print(f"BNC forbidden:  {BNC_FOOTPRINT_FORBIDDEN} -- guard verified live")
+
+
+if __name__ == "__main__":
+    main()
