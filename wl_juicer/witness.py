@@ -24,8 +24,15 @@ from typing import Sequence
 # test_consecutive_doses_at_the_sustained_maximum_stay_separable.
 CONFIG_PULSE_MAX_MS = 35.0          # a LOW pulse longer than this is not config
 CONFIG_INTRA_FIELD_GAP_MAX_MS = 50.0
-CONFIG_FRAME_END_GAP_MS = 200.0
 FAULT_MARGIN_MS = 200.0
+# Spec 2.2.1, amended 2026-09-12: a frame is terminated by an observed LOW
+# longer than CONFIG_PULSE_MAX_MS -- i.e. any LOW interval that is not itself
+# is_short_low. This is the same LOW the box already emits when settling to
+# armed (or re-announcing while disarmed); the format previously specified no
+# terminator at all, which is what let a frame truncated mid-field decode
+# confidently and wrongly (Task 3 review finding I4). No separate "frame end"
+# duration constant is needed: CONFIG_PULSE_MAX_MS already is one, on the same
+# LOW-interval axis _config_frames is already measuring.
 
 
 @dataclass(frozen=True)
@@ -135,24 +142,32 @@ def _config_frames(
     """Validate candidate config frames looked ahead from each short LOW interval.
 
     A frame is valid only if it is anchored by an exact 3-pulse preamble field
-    AND the scan positively reaches a >= CONFIG_FRAME_END_GAP_MS gap (`frame_closed`)
-    rather than running out of transitions while still ambiguous. Returns which
-    interval indices are consumed by a validated frame, and each frame's
+    AND terminated by an *observed* LOW: a LOW interval that is not itself
+    is_short_low (spec 2.2.1, amended 2026-09-12, fix round 1c). The scan below
+    consumes short-low pulses and HIGH gaps exactly as before to build up
+    `fields`; it stops the moment it reaches an interval that is neither --
+    which, since every interval is either HIGH, a short LOW, or a long LOW, can
+    only be a long (terminating) LOW. Reaching one mid-scan (`j < n`) means the
+    frame closed there; running out of transitions first (`j == n`) without
+    ever seeing one means it didn't, and a truncated frame -- however far
+    record_end_ms extends past its last real pulse -- decodes to nothing
+    instead of guessing. Returns which interval indices are consumed by a
+    validated frame (including its terminator), and each frame's
     ConfigAnnouncement keyed by its starting index.
 
-    KNOWN UNCLOSED RISK (I4): `frame_closed` does not require iv[j].observed_end
-    -- an unobserved trailing HIGH span (recording ends before the next real
-    transition) can still satisfy `gap >= CONFIG_FRAME_END_GAP_MS`, using
-    record_end_ms as a stand-in for a gap nothing actually confirmed ended. A
-    field truncated partway through (e.g. an intended 2-pulse flags field cut
-    to 1) is then indistinguishable from a genuine, complete field whose real
-    trailing silence simply outlasted the recording: both are N real pulses
-    followed by one synthetic tail >= 200 ms, for every N and every tail length
-    (verified: this does not scale away -- a tail of 5000 ms reproduces it just
-    as a bare-minimum 201 ms tail does). Requiring iv[j].observed_end here
-    closes it, but breaks test_config_frame_decodes_revolutions_and_capability_flags,
-    whose own valid frame closes via this exact unobserved-tail path. Left open;
-    see task-3-report.md's "Fix round 1b" for the proof and the tradeoff.
+    This closes Task 3 review finding I4 (a frame truncated partway through its
+    last field used to decode confidently and wrongly): the old rule inferred
+    "frame done" from a big-enough HIGH gap, which a truncated field and a
+    complete one could both produce identically off record_end_ms alone -- see
+    task-3-report.md's "Fix round 1b" for the proof that no HIGH-gap-based
+    threshold could ever have told them apart. The new rule instead keys off a
+    LOW interval's own witnessed width against CONFIG_PULSE_MAX_MS, which is
+    conclusive the instant it's crossed regardless of what record_end_ms is:
+    a LOW interval cannot exceed 35 ms while still being a config pulse in
+    progress, so seeing it exceed 35 ms (whether that's confirmed by a
+    subsequent real transition or simply by continuous, uninterrupted recorded
+    time up to record_end_ms) is not a guess about the future -- it's already
+    true.
     """
     n = len(iv)
     consumed = [False] * n
@@ -163,7 +178,7 @@ def _config_frames(
             i += 1
             continue
         start_idx = i
-        j, pulses, fields, frame_closed = i, 0, [], False
+        j, pulses, fields = i, 0, []
         while j < n and (is_short_low[j] or iv[j].level == 1):
             if is_short_low[j]:
                 pulses += 1
@@ -172,13 +187,16 @@ def _config_frames(
                 if gap > CONFIG_INTRA_FIELD_GAP_MAX_MS:
                     fields.append(pulses)
                     pulses = 0
-                    if gap >= CONFIG_FRAME_END_GAP_MS:
-                        j += 1
-                        frame_closed = True
-                        break
             j += 1
         if pulses:
             fields.append(pulses)
+        # The loop above can only stop with j < n by reaching an interval that
+        # is neither is_short_low nor HIGH -- i.e. a LOW longer than
+        # CONFIG_PULSE_MAX_MS: the terminator. j == n means it ran out of
+        # transitions first, with no terminator ever observed.
+        frame_closed = j < n
+        if frame_closed:
+            j += 1  # the terminator itself belongs to this frame
         if frame_closed and len(fields) >= 3 and fields[0] == 3:
             # I6: fields[2] == 0 would make flags == -1, and Python's infinite-
             # precision negative-int bitwise AND then reports BOTH capability

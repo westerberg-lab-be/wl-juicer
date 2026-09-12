@@ -57,9 +57,17 @@ def test_consecutive_doses_at_the_sustained_maximum_stay_separable():
 
 
 def test_config_frame_decodes_revolutions_and_capability_flags():
-    """Frame: 3-pulse preamble, 2 pulses (rev=2), 2 pulses (flags=1: air yes, float no).
+    """Frame: 3-pulse preamble, 2 pulses (rev=2), 2 pulses (flags=1: air yes, float no),
+    terminated by the line settling LOW = armed (spec 2.2.1, amended 2026-09-12).
 
     Config pulses are 20 ms LOW; 20 ms HIGH inside a field, 100 ms HIGH between fields.
+
+    Fix round 1c: this fixture used to end in a long HIGH with no terminating LOW at
+    all -- that modelled the wire format incompletely (a real box always settles LOW
+    after the last field), not a looser assertion. The frame now ends the way a real
+    one does, and fix round 1c's decoder requires exactly that observed LOW to decode
+    a frame at all (see test_truncated_config_frame_with_no_terminator_decodes_to_nothing
+    for the case where it's absent).
     """
     t, tr = 1000.0, [Transition(0.0, 1)]
 
@@ -72,7 +80,8 @@ def test_config_frame_decodes_revolutions_and_capability_flags():
 
     field(3, 100.0)
     field(2, 100.0)
-    field(2, 400.0)
+    field(2, 100.0)
+    tr.append(Transition(t, 0))  # settles LOW = armed: the frame's terminator
 
     events = decode(tr, CFG, record_end_ms=t + 1000.0)
     announcements = [e for e in events if isinstance(e, ConfigAnnouncement)]
@@ -162,10 +171,36 @@ def test_config_flags_field_never_decodes_below_one_pulse():
 
     field(3, 100.0)   # preamble
     field(2, 100.0)   # revolutions = 2
-    field(1, 400.0)   # flags field at its minimum: 1 pulse -> flags = 0
+    field(1, 100.0)   # flags field at its minimum: 1 pulse -> flags = 0
+    tr.append(Transition(t, 0))  # settles LOW = armed: the frame's terminator
 
     events = decode(tr, CFG, record_end_ms=t + 1000.0)
     announcements = [e for e in events if isinstance(e, ConfigAnnouncement)]
     assert len(announcements) == 1
     assert announcements[0].air_sensor_fitted is False
     assert announcements[0].float_switch_fitted is False
+
+
+def test_truncated_config_frame_with_no_terminator_decodes_to_nothing():
+    """I4: an intended 2-pulse flags field cut to 1 pulse, with no LOW terminator
+    ever observed (the recording simply ends while the line is still HIGH), must
+    decode to no ConfigAnnouncement at all -- not a confident, wrong one. Before
+    fix round 1c this produced ConfigAnnouncement(revolutions_per_dose=2,
+    air_sensor_fitted=False, float_switch_fitted=False) -- both flags silently
+    wrong relative to the intended air_sensor_fitted=True, float_switch_fitted=False."""
+    t, tr = 1000.0, [Transition(0.0, 1)]
+
+    def field(n, gap_after):
+        nonlocal t
+        for _ in range(n):
+            tr.append(Transition(t, 0)); t += 20.0
+            tr.append(Transition(t, 1)); t += 20.0
+        t += gap_after - 20.0
+
+    field(3, 100.0)   # preamble
+    field(2, 100.0)   # revolutions = 2
+    field(1, 100.0)   # flags field: intended 2 pulses, cut to 1 -- no terminator follows
+
+    for extra in (201.0, 400.0, 1000.0, 5000.0):
+        events = decode(tr, CFG, record_end_ms=t + extra)
+        assert not any(isinstance(e, ConfigAnnouncement) for e in events)
