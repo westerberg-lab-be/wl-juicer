@@ -1,3 +1,5 @@
+import pytest
+
 from wl_juicer.witness import (
     ConfigAnnouncement, Dose, Fault, JuicerConfig, Transition, decode, volume_ul,
 )
@@ -88,6 +90,38 @@ def test_config_pulse_ceiling_stays_clear_of_the_inter_dose_gap():
     """
     from wl_juicer.witness import CONFIG_PULSE_MAX_MS
     assert 20.0 < CONFIG_PULSE_MAX_MS < 50.0
+
+
+def test_record_ending_mid_dose_has_no_confirmed_completion():
+    """C1: a HIGH interval still open at record_end_ms has no observed falling
+    edge, so it must not be reported -- or counted toward volume -- as complete."""
+    tr = [Transition(0.0, 0), Transition(1000.0, 1)]
+    events = decode(tr, CFG, record_end_ms=1150.0)
+    assert events == [Dose(onset_ms=1000.0, completion_ms=None)]
+    assert volume_ul(events, CFG) == 0.0
+
+
+def test_a_noise_glitch_does_not_erase_the_fault_around_it():
+    """C2: a 10 ms LOW glitch is not anchored by a valid 3-pulse preamble, so it
+    is noise. The HIGH intervals either side of it must merge back into one
+    fault instead of the trailing fault-length HIGH vanishing."""
+    tr = [
+        Transition(0.0, 0), Transition(1000.0, 1),
+        Transition(1020.0, 0), Transition(1030.0, 1),
+    ]
+    events = decode(tr, CFG, record_end_ms=5000.0)
+    assert events == [Fault(start_ms=1000.0, end_ms=None)]
+
+
+def test_duplicated_rising_edge_raises_instead_of_double_counting():
+    """C3: transitions that share a timestamp (or otherwise fail to strictly
+    alternate) must raise, naming the offending index, not decode into two doses."""
+    tr = [
+        Transition(0.0, 0), Transition(1000.0, 1),
+        Transition(1000.0, 1), Transition(1200.0, 0),
+    ]
+    with pytest.raises(ValueError, match=r"transition 2\b"):
+        decode(tr, CFG, record_end_ms=2000.0)
 
 
 def test_config_pulses_never_decode_as_doses():

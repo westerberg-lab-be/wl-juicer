@@ -53,12 +53,18 @@ class Transition:
 
 @dataclass(frozen=True)
 class Dose:
+    """A HIGH interval whose duration classifies it as a dose (< t_fault_ms).
+
+    completion_ms is None when record_end_ms was reached before a falling edge
+    was observed: the onset is solid evidence, but there is no confirmed
+    completion, and volume_ul() must not count it as delivered.
+    """
     onset_ms: float
-    completion_ms: float
+    completion_ms: float | None
 
     @property
-    def duration_ms(self) -> float:
-        return self.completion_ms - self.onset_ms
+    def duration_ms(self) -> float | None:
+        return None if self.completion_ms is None else self.completion_ms - self.onset_ms
 
 
 @dataclass(frozen=True)
@@ -75,12 +81,92 @@ class ConfigAnnouncement:
     float_switch_fitted: bool
 
 
-def _intervals(transitions, record_end_ms):
+@dataclass(frozen=True)
+class _Interval:
+    level: int
+    start: float
+    end: float
+    observed_end: bool   # False: `end` is record_end_ms, not an observed transition
+
+
+def _validate(transitions: Sequence[Transition]) -> None:
+    """Reject a malformed transition sequence instead of silently normalising it.
+
+    This is a welfare-relevant decode: a traceback beats a plausible wrong number.
+    Transitions must be strictly time-ordered with strictly alternating levels.
+    """
+    for i in range(1, len(transitions)):
+        prev, cur = transitions[i - 1], transitions[i]
+        if cur.t_ms <= prev.t_ms:
+            raise ValueError(
+                f"transition {i} (t_ms={cur.t_ms}) does not strictly follow "
+                f"transition {i - 1} (t_ms={prev.t_ms}): timestamps must strictly increase"
+            )
+        if cur.level == prev.level:
+            raise ValueError(
+                f"transition {i} (t_ms={cur.t_ms}) repeats level {cur.level} of "
+                f"transition {i - 1}: levels must strictly alternate"
+            )
+
+
+def _intervals(transitions: Sequence[Transition], record_end_ms: float) -> list[_Interval]:
+    n = len(transitions)
     out = []
     for i, tr in enumerate(transitions):
-        end = transitions[i + 1].t_ms if i + 1 < len(transitions) else record_end_ms
-        out.append((tr.level, tr.t_ms, end))
+        observed_end = i + 1 < n
+        end = transitions[i + 1].t_ms if observed_end else record_end_ms
+        out.append(_Interval(tr.level, tr.t_ms, end, observed_end))
     return out
+
+
+def _config_frames(
+    iv: list[_Interval], is_short_low: list[bool]
+) -> tuple[list[bool], dict[int, ConfigAnnouncement]]:
+    """Validate candidate config frames looked ahead from each short LOW interval.
+
+    A frame is valid only if it is anchored by an exact 3-pulse preamble field
+    AND the scan positively reaches a >= CONFIG_FRAME_END_GAP_MS gap (`frame_closed`)
+    rather than running out of transitions while still ambiguous. Returns which
+    interval indices are consumed by a validated frame, and each frame's
+    ConfigAnnouncement keyed by its starting index.
+    """
+    n = len(iv)
+    consumed = [False] * n
+    announcements: dict[int, ConfigAnnouncement] = {}
+    i = 0
+    while i < n:
+        if not is_short_low[i] or consumed[i]:
+            i += 1
+            continue
+        start_idx = i
+        j, pulses, fields, frame_closed = i, 0, [], False
+        while j < n and (is_short_low[j] or iv[j].level == 1):
+            if is_short_low[j]:
+                pulses += 1
+            else:
+                gap = iv[j].end - iv[j].start
+                if gap > CONFIG_INTRA_FIELD_GAP_MAX_MS:
+                    fields.append(pulses)
+                    pulses = 0
+                    if gap >= CONFIG_FRAME_END_GAP_MS:
+                        j += 1
+                        frame_closed = True
+                        break
+            j += 1
+        if pulses:
+            fields.append(pulses)
+        if frame_closed and len(fields) >= 3 and fields[0] == 3:
+            flags = fields[2] - 1
+            announcements[start_idx] = ConfigAnnouncement(
+                t_ms=iv[start_idx].start,
+                revolutions_per_dose=fields[1],
+                air_sensor_fitted=bool(flags & 0b01),
+                float_switch_fitted=bool(flags & 0b10),
+            )
+            for k in range(start_idx, j):
+                consumed[k] = True
+        i = j
+    return consumed, announcements
 
 
 def decode(
@@ -88,59 +174,75 @@ def decode(
     config: JuicerConfig,
     record_end_ms: float,
 ) -> list[Dose | Fault | ConfigAnnouncement]:
-    iv = _intervals(sorted(transitions, key=lambda t: t.t_ms), record_end_ms)
+    """Decode a witness line's transitions into doses, faults and config announcements.
 
-    # A LOW interval is a config pulse if it is short. Everything else LOW is baseline.
-    is_cfg = [
-        lvl == 0 and (end - start) <= CONFIG_PULSE_MAX_MS and i not in (0,)
-        for i, (lvl, start, end) in enumerate(iv)
+    `transitions` must be strictly time-ordered with strictly alternating levels;
+    one that shares a timestamp with, or repeats the level of, its predecessor
+    raises ValueError naming the offending index rather than being silently
+    normalised (there is no lick detector -- this line is the only evidence a
+    reward happened, so a traceback beats a plausible wrong number).
+
+    A HIGH interval still open at record_end_ms has no confirmed completion:
+    Dose.completion_ms and Fault.end_ms are None rather than record_end_ms.
+    """
+    _validate(transitions)
+    iv = _intervals(transitions, record_end_ms)
+    n = len(iv)
+
+    # A LOW interval is a config-pulse CANDIDATE if it is short. Whether it is
+    # really a config pulse is decided by _config_frames, not by width alone.
+    is_short_low = [
+        interval.level == 0 and (interval.end - interval.start) <= CONFIG_PULSE_MAX_MS and i != 0
+        for i, interval in enumerate(iv)
     ]
+    consumed, announcements = _config_frames(iv, is_short_low)
 
     events: list[Dose | Fault | ConfigAnnouncement] = []
     i = 0
-    while i < len(iv):
-        lvl, start, end = iv[i]
-        if lvl == 0 and not is_cfg[i]:
+    while i < n:
+        if consumed[i]:
+            if i in announcements:
+                events.append(announcements[i])
             i += 1
             continue
-        if is_cfg[i]:
-            j, pulses, fields = i, 0, []
-            while j < len(iv) and (is_cfg[j] or iv[j][0] == 1):
-                if is_cfg[j]:
-                    pulses += 1
-                elif iv[j][0] == 1:
-                    gap = iv[j][2] - iv[j][1]
-                    if gap > CONFIG_INTRA_FIELD_GAP_MAX_MS:
-                        fields.append(pulses)
-                        pulses = 0
-                        if gap >= CONFIG_FRAME_END_GAP_MS:
-                            j += 1
-                            break
-                j += 1
-            if pulses:
-                fields.append(pulses)
-            if len(fields) >= 3 and fields[0] == 3:
-                flags = fields[2] - 1
-                events.append(ConfigAnnouncement(
-                    t_ms=start,
-                    revolutions_per_dose=fields[1],
-                    air_sensor_fitted=bool(flags & 0b01),
-                    float_switch_fitted=bool(flags & 0b10),
-                ))
-            i = j
+        if iv[i].level == 0:
+            # Baseline LOW, or a short LOW that _config_frames rejected: on its
+            # own it produces no event. A rejected short LOW is bridged into the
+            # surrounding HIGH run below, when the HIGH interval before it is processed.
+            i += 1
             continue
-        # lvl == 1, not inside a config frame
+        # A HIGH run. Bridge over any short LOW that isn't part of a validated
+        # frame -- that LOW is noise, not a real gap, so it must not fragment
+        # what is otherwise one continuous HIGH span.
+        start, end, observed_end = iv[i].start, iv[i].end, iv[i].observed_end
+        k = i
+        while True:
+            nxt = k + 1
+            bridges = (
+                nxt + 1 < n
+                and iv[nxt].level == 0
+                and not consumed[nxt]
+                and is_short_low[nxt]
+                and iv[nxt + 1].level == 1
+            )
+            if not bridges:
+                break
+            k = nxt + 1
+            end, observed_end = iv[k].end, iv[k].observed_end
         duration = end - start
         if duration < config.t_fault_ms:
-            events.append(Dose(onset_ms=start, completion_ms=end))
+            events.append(Dose(onset_ms=start, completion_ms=end if observed_end else None))
         else:
-            still_high = (i == len(iv) - 1)
-            events.append(Fault(start_ms=start, end_ms=None if still_high else end))
-        i += 1
+            events.append(Fault(start_ms=start, end_ms=end if observed_end else None))
+        i = k + 1
     return events
 
 
 def volume_ul(events, config: JuicerConfig) -> float:
-    """Delivered volume is the count of COMPLETED doses. A dose that never completed
-    is a Fault, not a short Dose, so it cannot contribute here."""
-    return sum(1 for e in events if isinstance(e, Dose)) * config.ul_per_dose
+    """Delivered volume is the count of doses with BOTH edges observed. A dose
+    whose completion was never observed (completion_ms is None) has no confirmed
+    delivery and cannot contribute here, nor can a HIGH interval that crossed the
+    fault threshold (a Fault, not a Dose)."""
+    return sum(
+        1 for e in events if isinstance(e, Dose) and e.completion_ms is not None
+    ) * config.ul_per_dose
