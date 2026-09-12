@@ -349,6 +349,90 @@ where it started, any roller count.**
 Head geometry follows: 50 µL per revolution with a ~20 mm rotor (62.8 mm circumference)
 requires a tube bore of √(4 × 50 µL / (π × 62.8 mm)) = **1.0 mm ID**. A standard size.
 
+### 5.3 Loop stability — the topology in §5 oscillates as written
+
+**Added 2026-09-12 after SPICE simulation on ngspice 47.** The `kicad-happy:spice` skill states
+plainly that "regulator control loop stability" is **not** among the things it simulates
+(behavioural models cover DC feedback only), and it needs analyzer JSON from a schematic that does
+not exist yet — so this testbench was hand-built on its simulator backend. The question was too
+important to defer: **an oscillating linear current source is precisely the switching noise source
+this entire design exists to avoid**, and worse than a chopper, because it is unintentional,
+unplanned-for and unfiltered.
+
+**§5 as written — "op-amp + sense resistor + pass MOSFET" with no compensation — does not work.**
+
+| Op-amp GBW | Crossover | Phase margin | |
+|---|---|---|---|
+| 10 MHz (an ordinary part) | 209 kHz | **−33°** | **oscillates** |
+| 1 MHz | 75 kHz | +7.7° | marginal, rings |
+| 100 kHz | 16.6 kHz | +61° | stable, but an odd part to specify |
+
+**Two mechanisms, separated by simulation rather than guessed at.** Removing `C_gd` entirely
+recovers ~36° (−32.6° → +3.8° at 10 MHz GBW), so **Miller feedthrough from the swinging drain
+dominates** — the coil is ~1 kΩ at these frequencies, so the drain node is anything but stiff, and
+`C_gd` carries it straight back to the gate. The residual +3.8° says the loop is simply too fast
+as well. Both have to be fixed.
+
+**The obvious compensation does nothing, and the reason is worth recording.** A capacitor from the
+op-amp output to its inverting input changed the margin by less than a degree at every value from
+100 pF to 10 nF. The inverting input in this topology is tied *directly to the sense node*, which
+is a low-impedance node driven hard by the source follower — there is no summing junction to
+compensate. Anyone who reaches for Miller compensation here will conclude the simulation is broken.
+
+**The fix, with values and margin:**
+
+```
+sense node ──[ R_fb 10 kΩ ]──┬── op-amp inverting input
+                             │
+op-amp output ──[ C_c 220 pF ]┘
+
+op-amp output ──[ R_gate 100 Ω ]── MOSFET gate
+```
+
+`R_fb` makes the inverting input a real summing junction; `C_c` then sets a dominant pole;
+`R_gate` isolates the op-amp output from `C_iss`.
+
+| `C_c` | Crossover | Phase margin | Settling ≈ 3/f_c |
+|---|---|---|---|
+| 150 pF | 17.3 kHz | 60.0° | 174 µs |
+| **220 pF** | **12.4 kHz** | **67.9°** | **242 µs** |
+| 330 pF | 8.5 kHz | 74.5° | 351 µs |
+
+**220 pF is the recommendation.** Settling at 242 µs sits comfortably inside the 1 ms step period,
+and the result is **insensitive to battery state**: 67.9° at 8.4 V and 67.7° at 6.4 V. An ordinary
+10 MHz jellybean op-amp is then fine, so the part choice stops being exotic.
+
+**This requirement and §7.5's are the same requirement.** A 12.4 kHz loop crossover cannot produce
+the ~200 kHz oscillation the uncompensated version would, and it is consistent with the ≥ 1 µs
+gate slew EMC asks for. Slow is what both want.
+
+**The DC operating point confirms §5's table** rather than merely agreeing with it: simulated
+0.670 A through the sense resistor, 1.742 V across the coil, and 4.31 W in the pass device at
+VBAT = 8.4 V.
+
+### 5.4 PDN under a dose — and one constraint it imposes
+
+Simulated as a 1.34 A step (both phases) for 200 ms with 1 µs edges, into a ~100 mΩ pack-plus-
+wiring resistance.
+
+**Bulk capacitance on `VBAT` does nothing for this load, and specifying more is waste.** Sag is
+**134 mV at every value tried from 100 µF to 2200 µF** — a 200 ms flat-top is far longer than any
+practical RC, so the sag is purely `I × R_pack`. Bulk capacitance is still needed for the 1 µs
+edges and for HF decoupling; it is not a lever on the dose-length droop.
+
+**The real constraint this exposes is the `+5V` LDO's dropout.** At a 6.4 V pack the rail sits at
+**6.27 V during a dose**, leaving 1.27 V of headroom — and less at the BMS cutoff. A 7805-class
+regulator (≈2 V dropout) **fails here**, quietly, and only while a reward is being delivered.
+Specify a low-dropout part and state its dropout against *pack-cutoff minus 134 mV*, at the full
+`+5V` load including the air sensor's 60 mA.
+
+**`V_ref` for the current sources comes from the regulated `+5V` rail, never from `VBAT`.**
+Note what this does and does not protect: dose *volume* is geometric — it is set by encoder-
+confirmed revolutions, not by current — so a current droop cannot change the delivered volume.
+What it would change is **torque margin**, and a stall is caught by the encoder as a missing
+witness pulse. Referencing `V_ref` to the regulated rail keeps phase current constant across the
+pack's whole discharge, so torque margin does not quietly erode across a session.
+
 ---
 
 ## 6. Delivery proof
@@ -728,6 +812,7 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
 | 8 | Ultrasonic air sensor, not optical | Optical inverts sign between clear water and opaque juice; both are used (§6.2) |
 | 9 | Tube selection precedes sensor ordering | The sensor version is sized to the specific tube. **Resolved:** §8's 2.4 mm OD tube selects ABD05.56 |
 | 14 | Air sensor is a populate-or-don't drop-in | It is the only unquoted part and the largest cost risk; the slot costs a connector, an LDO and a chassis footprint. A printed dummy block keeps the fluid path identical so fitting it later needs no recalibration (§6.4) |
+| 17 | Current loop dominant-pole compensated: R_fb 10k, C_c 220 pF, R_gate 100R | SPICE says the uncompensated topology in SS5 oscillates at ~209 kHz with an ordinary op-amp (PM -33 deg). Compensated it runs 12.4 kHz / 68 deg, settling 242 us inside a 1 ms step, and is insensitive to battery state (SS5.3) |
 | 16 | Gate slew-limited to >= 1 us; CM choke at each BNC; conductive lid gasket | From the kicad-happy:emc rule set (SS7.5). The slew figure is ~39 dB at 30 MHz for 0.1% of the step period; the CM choke attacks the dominant radiated mechanism, which the shield bond alone does not; the gasket pays back what decision 12's quick-release lid gave up |
 | 15 | Box announces its own configuration on the witness line | Delivered volume and `T_fault` both depend on numbers that otherwise reach the session snapshot only via a human reading DIP switches. Opposite polarity, baseline, width and arm state from dose pulses, and a hardware multiplexer means the supervisor still cannot forge a dose (§2.2.1, §4.3) |
 | 10 | Three-state witness on one line | `wl-sync` has one spare front-panel port; its pull-ups make absence detectable if the idle state is LOW |
@@ -872,6 +957,7 @@ Included because a spec that lists only its strengths is itself a check that can
 - **The SONOCHECK is not priced or quoted.** Its version is now resolved (ABD05.56, from the
   ordering table against §8's 2.4 mm OD tube), but cost is still estimated from class. This
   is the reason for decision 14 rather than an argument against the part.
+- **The stability result rests on a generic MOSFET model.** SS5.3's numbers use a level-1 NMOS with assumed C_iss = 500 pF / C_rss = 50 pF, because no part is chosen yet. The topology conclusion is robust -- the uncompensated loop oscillates across every GBW tried, and C_gd feedthrough is the dominant mechanism -- but **C_c must be re-verified against the real device's capacitances** once Task 1 selects the MOSFET. Treat 220 pF as a starting value, not a final one.
 - **The EMC rule set does not cover the enclosure.** `kicad-happy:emc` states plainly that it
   "cannot account for enclosure effects (shielding, apertures, seams)" and catches ~70% of
   common board-level mistakes. So SS7.2's whole shielding and bonding scheme, SS7.5's lid
