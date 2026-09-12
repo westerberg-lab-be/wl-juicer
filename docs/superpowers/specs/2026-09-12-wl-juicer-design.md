@@ -380,18 +380,48 @@ with far more to gain from it.
 > 0.67 A in **0.31–0.43 ms** — a third of a 1 ms step. A constraint that rejects the part the
 > surrounding arithmetic assumes is a mis-statement, not a finding about the market.
 
-**The real constraint: `t_rise` ≤ ⅓ of the step period, evaluated at the *low* rail** (6.4 V,
-battery empty — the worst case, and the one an empty-battery session actually runs at).
+> **Second correction, same day, from Task 1's review.** The first pass replaced the τ rule
+> with "`t_rise` ≤ ⅓ of the step period at the low rail" — and then declared the adopted part
+> compliant without applying it. **485 µs against a 333 µs threshold is a 46 % miss**, not a
+> pass. Stating a criterion and not applying it is worse than the original error, because it
+> reads as verified.
+>
+> The ⅓ figure was itself a proxy. What actually bears on whether the rotor turns is **average
+> current over a step**, since torque follows current. So state that instead, and state its
+> value.
 
-| Candidate | R | L | τ = L/R | `t_rise` @ 6.4 V | @ 8.4 V |
-|---|---|---|---|---|---|
-| **NEMA11-13-01D-AMT112S** (adopted) | 5.6 Ω | 3.08 mH | 0.550 ms | **0.485 ms** | 0.325 ms |
-| NEMA11-18-02D-AMT112S (1.3 A) | 2.1 Ω | 1.02 mH | 0.485 ms | 0.270 ms | 0.191 ms |
-| the assumed motor this spec was written around | 2.6 Ω | 3.51 mH | 1.350 ms | 0.429 ms | 0.314 ms |
+**The constraint: average phase current ≥ 75 % of setpoint over one step, at the low rail**
+(6.4 V, battery empty — the case an end-of-charge session actually runs at).
 
-At the **nominal 200 ms dose** (1.00 ms/step) the adopted motor rises in 33–49 % of a step.
-**The ~300 ms fallback is not needed and is not invoked**, so `T_fault` stays at **400 ms**
-and no published interface constant moves.
+| Candidate | R | L | τ | `t_rise` @6.4 V | avg current @6.4 V | @8.4 V |
+|---|---|---|---|---|---|---|
+| **NEMA11-13-01D-AMT112S** (adopted, 0.67 A) | 5.6 Ω | 3.08 mH | 0.550 ms | 0.485 ms | **79 %** | 85 % |
+| NEMA11-18-02D-AMT112S (1.3 A) | **1.3 Ω** | **0.63 mH** | 0.485 ms | 0.149 ms | 93 % | 95 % |
+| the assumed motor this spec was written around | 2.6 Ω | 3.51 mH | 1.350 ms | 0.429 ms | 81 % | 86 % |
+
+*(The 1.3 A row read 2.1 Ω / 1.02 mH until Task 1's review caught it — `L` had been
+back-computed from τ against a wrong `R` instead of read from the table. The corrected figures
+make that alternative **better** than the error showed, which is the direction that matters:
+the mistake flattered the option this spec went on to adopt.)*
+
+**Adopted: NEMA11-13-01D at 0.67 A/phase, nominal 200 ms dose, `T_fault` stays 400 ms.** At
+79 % average current the torque derate is ~21 % at worst-case charge.
+
+> **This is a margin call made without a measured load torque, and it is recorded as one.**
+> A peristaltic head's load is dominated by tube-occlusion friction, which is roughly constant
+> and modest, and steppers are normally specified with far more headroom than 21 %. But nobody
+> has measured this pump. Two things make the call defensible rather than optimistic:
+> **the failure mode is detected, not silent** — insufficient torque means a stalled or
+> step-losing rotor, the encoder never confirms a completed revolution, and the witness line
+> decays into FAULT (§2.2) — and **two escape routes stay open with known costs**:
+>
+> | If the bench disagrees | Gets | Costs |
+> |---|---|---|
+> | 300 ms dose, same motor | 86 % avg | `T_fault` 400 → 500 ms, a published constant |
+> | NEMA11-18-02D at 1.3 A | 93 % avg | battery 28 h → 16 h; pass dissipation up; sense resistor and `V_ref` change |
+>
+> **Task 16 must measure this** — no missed steps at 6.4 V with the tube at its tightest
+> occlusion — before the margin is treated as closed.
 
 **Adopted: NEMA11-13-01D-AMT112S at 0.67 A/phase** — target current unchanged, so the sense
 resistor and `V_ref` are unchanged too. Its 5.6 Ω is higher than the 2.6 Ω this spec assumed,
@@ -479,13 +509,14 @@ it makes one part choice load-bearing that would otherwise be routine: **the pas
 be selected for low `C_rss`.** `C_gd` is the term eating the margin, so Task 8 Step 2b's
 re-sweep is now a selection criterion and not merely a confirmation.
 
-**This requirement and §7.5's are the same requirement.** A 12.4 kHz loop crossover cannot produce
-the ~200 kHz oscillation the uncompensated version would, and it is consistent with the ≥ 1 µs
-gate slew EMC asks for. Slow is what both want.
+**This requirement and §7.5's are the same requirement.** A **5.4 kHz** loop crossover cannot
+produce the ~200 kHz oscillation the uncompensated version would, and it is consistent with the
+≥ 1 µs gate slew EMC asks for. Slow is what both want.
 
-**The DC operating point confirms §5's table** rather than merely agreeing with it: simulated
-0.670 A through the sense resistor, 1.742 V across the coil, and 4.31 W in the pass device at
-VBAT = 8.4 V.
+**The DC operating point confirms §5's table** rather than merely agreeing with it —
+**re-simulated against the adopted motor**, not carried over: 0.670 A through the sense
+resistor, **3.751 V across the coil** (I·R = 0.67 × 5.6 = 3.752 V) and **2.97 W in the pass
+device** at VBAT = 8.4 V, matching §5's corrected 1.8–3.1 W/phase row.
 
 ### 5.4 PDN under a dose — and one constraint it imposes
 
@@ -1040,6 +1071,12 @@ Included because a spec that lists only its strengths is itself a check that can
 - **The SONOCHECK is not priced or quoted.** Its version is now resolved (ABD05.56, from the
   ordering table against §8's 2.4 mm OD tube), but cost is still estimated from class. This
   is the reason for decision 14 rather than an argument against the part.
+- **The motor's torque margin is a calculated 79 %, not a measured one.** §5.1 adopts a part
+  whose average phase current at the low rail is 79 % of setpoint, against a stated 75 %
+  floor. No load torque has been measured on any pump head, so the floor itself is a
+  judgement. The failure mode is detected rather than silent (§2.2), and two escape routes
+  are costed in §5.1 — but until Task 16 runs the missed-step check at 6.4 V with a tight
+  tube, this is the thinnest margin in the design.
 - **The stability result now uses the real coil but still a generic MOSFET.** §5.3's sweep was
   re-run against the adopted motor's actual 5.6 Ω / 3.08 mH winding; the pass device's
   capacitances are still assumed, so `C_c` remains provisional until Task 8 Step 2b.
