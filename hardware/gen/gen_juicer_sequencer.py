@@ -135,51 +135,80 @@ ROW_PITCH = GRID(139.7)  # wider than the sibling sheets' 101.6mm: this sheet's 
 
 X_NOTE = GRID(20)
 
+# FIX ROUND 2: every coordinate constant below is named for its ROLE, and every
+# inline comment describes that role rather than naming a reference designator.
+# ref_start seeds this sheet's own next_ref() calls from find_max_refs() on both
+# sibling sheets (build()'s own docstring) -- so every refdes here is assigned by
+# PLACEMENT ORDER against a seed that depends on how many parts Tasks 5/6 happen to
+# place, and shifts again if either sibling, or this sheet's own earlier stages,
+# ever change. A comment that names "U8" is a claim this file cannot keep: it was
+# already wrong once (round 1's own coordinator review found all ten of this
+# sheet's inline refdes comments stale against the exported netlist, none of them
+# electrically wrong, all of them misleading at layout/bring-up). Naming the
+# function instead of the designator is the fix that cannot go stale, because it
+# makes no claim about something this file does not control.
+
 # Row 0: step clock -- crystal, 74HC4060, oscillator components.
 Y_ROW0 = GRID(0)
-X_Y1, Y_Y1 = GRID(20), Y_ROW0                # Y1: crystal
-X_U1, Y_U1 = GRID(76.2), Y_ROW0              # U1: 74HC4060
+X_XTAL, Y_XTAL = GRID(20), Y_ROW0                # the crystal
+X_CLOCK_DIV, Y_CLOCK_DIV = GRID(76.2), Y_ROW0    # the 74HC4060 divider
 
 # Row 1: the dose queue -- 74HC193 up/down counter + its NOT-EMPTY OR-tree taps.
 Y_ROW1 = GRID(1 * ROW_PITCH)
-X_U2, Y_U2 = GRID(20), Y_ROW1                # U2: 74HC193, the queue
+X_QUEUE, Y_QUEUE = GRID(20), Y_ROW1              # the dose-queue counter (74HC193)
 
 # Row 2: the down-counter cascade (4x 74HC193) + 16-bit DIP preset.
 Y_ROW2 = GRID(2 * ROW_PITCH)
-X_U3, Y_U3 = GRID(20), Y_ROW2                # U3..U6: 74HC193 x4, LSB->MSB
-X_SW1, Y_SW1 = GRID(20), Y_ROW2 + GRID(63.5)     # SW1: DIP x08, bits 0-7
-X_SW2, Y_SW2 = GRID(139.7), Y_ROW2 + GRID(63.5)  # SW2: DIP x08, bits 8-15
+X_DOWN_COUNTER, Y_DOWN_COUNTER = GRID(20), Y_ROW2      # down-counter cascade, LSB stage
+# (4x 74HC193, LSB->MSB at successive DOWN_COUNTER_DX offsets from here)
+X_DIP_LO, Y_DIP_LO = GRID(20), Y_ROW2 + GRID(63.5)     # DIP bank, preset bits 0-7
+X_DIP_HI, Y_DIP_HI = GRID(139.7), Y_ROW2 + GRID(63.5)  # DIP bank, preset bits 8-15
 
 # Row 3: the four monostables (2x 74HC123) + their RC timing networks.
 Y_ROW3 = GRID(3 * ROW_PITCH)
-X_U7, Y_U7 = GRID(20), Y_ROW3                # U7: 74HC123 (REWARD edge-shaper, LOAD pulse)
-X_U8, Y_U8 = GRID(101.6), Y_ROW3             # U8: 74HC123 (rate limiter, QUIET guard)
+X_MONO_EDGE, Y_MONO_EDGE = GRID(20), Y_ROW3        # monostable package: REWARD edge
+# shaper (unit 1) + LOAD-pulse shaper (unit 2)
+X_MONO_GUARD, Y_MONO_GUARD = GRID(101.6), Y_ROW3   # monostable package: unit 1 tied
+# off (fix round 1 removed the rate-limit monostable that lived here); unit 2 is the
+# QUIET guard
 
 # Row 4: control logic -- AND x2 packages, OR x2 packages, NAND latch, inverters.
 Y_ROW4 = GRID(4 * ROW_PITCH)
-X_U9, Y_U9 = GRID(20), Y_ROW4                 # U9: 74LS08 (AND), gates 1-4
-X_U10, Y_U10 = GRID(76.2), Y_ROW4             # U10: 74LS08 (AND), gates 1-2 used
-X_U11, Y_U11 = GRID(132.08), Y_ROW4           # U11: 74LS32 (OR), gates 1-4
-X_U12, Y_U12 = GRID(187.96), Y_ROW4           # U12: 74LS32 (OR), gates 1-3 used
-X_U13, Y_U13 = GRID(20), Y_ROW4 + GRID(63.5)  # U13: 74HC00 (NAND latch), gates 1-2
-X_U14, Y_U14 = GRID(76.2), Y_ROW4 + GRID(63.5)  # U14: 74HC14 (inverters), all 6 used
+X_AND_DOSE_START, Y_AND_DOSE_START = GRID(20), Y_ROW4        # AND package: the dose-
+# start tree (QUEUE_NOT_EMPTY/RATE_LIMIT_READY/ARM/DOSE_ACTIVE_BAR) + STEP_CLK_AND_ARM
+X_AND_STEP_ARM, Y_AND_STEP_ARM = GRID(76.2), Y_ROW4          # AND package: GATED_STEP,
+# PRIME_BYPASS_STEP, and (fix round 1) the ARM gate
+X_OR_STEP_QUIET, Y_OR_STEP_QUIET = GRID(132.08), Y_ROW4      # OR package: STEP,
+# PRIME_OR_PURGE, QUIET (all 4 gates used)
+X_OR_QUEUE_EMPTY, Y_OR_QUEUE_EMPTY = GRID(187.96), Y_ROW4    # OR package: the
+# QUEUE_NOT_EMPTY tree (3 of 4 gates used)
+X_LATCHES, Y_LATCHES = GRID(20), Y_ROW4 + GRID(63.5)         # NAND package: the
+# DOSE_ACTIVE latch (gates 1/2) and (fix round 1) the rate-limit latch (gates 3/4)
+X_INVERTERS, Y_INVERTERS = GRID(76.2), Y_ROW4 + GRID(63.5)   # the shared 74HC14
+# package: all 6 inverter units used
 
-# Row 5: PRIME/PURGE panel switches + the hardware ARM override.
+# Row 5: PRIME/PURGE panel switches.
 Y_ROW5 = GRID(5 * ROW_PITCH)
-X_SWP, Y_SWP = GRID(20), Y_ROW5               # SW3: PRIME
-X_SWG, Y_SWG = GRID(60.96), Y_ROW5            # SW4: PURGE
-X_QOV, Y_QOV = GRID(101.6), Y_ROW5            # Q1: NPN ARM override
+X_SWP, Y_SWP = GRID(20), Y_ROW5               # PRIME (momentary panel switch)
+X_SWG, Y_SWG = GRID(60.96), Y_ROW5            # PURGE (momentary panel switch)
+X_QOV, Y_QOV = GRID(101.6), Y_ROW5            # UNUSED as of fix round 1: the first
+# build's own NPN ARM-override transistor sat here; removed when ARM became this
+# sheet's own AND-gate output (_place_control_logic()) rather than a contested net.
+# Left unused rather than reclaimed, so a diff against the first build stays legible.
 
 # Row 6: the panel that must not glow (momentary health check) + power-on-clear.
 Y_ROW6 = GRID(6 * ROW_PITCH)
-X_SWC, Y_SWC = GRID(20), Y_ROW6               # SW5: momentary health-check button
-X_POR, Y_POR = GRID(76.2), Y_ROW6             # POR RC network
+X_SWC, Y_SWC = GRID(20), Y_ROW6               # the momentary health-check button
+X_POR, Y_POR = GRID(76.2), Y_ROW6             # the power-on-clear RC network
 
 # Row 7 -- fix round 1: the crystal-derived rate-limit counter (replaces the RC
 # monostable) and the preset-readback shift register (PRESET_CLK/DATA/LOAD).
 Y_ROW7 = GRID(7 * ROW_PITCH)
-X_U15, Y_U15 = GRID(20), Y_ROW7               # U15/U16: 74HC193 x2, rate-limit counter
-X_U17, Y_U17 = GRID(139.7), Y_ROW7            # U17/U18: 74HC165 x2, preset shift register
+X_RATE_COUNTER, Y_RATE_COUNTER = GRID(20), Y_ROW7      # rate-limit counter, LSB stage
+# (2x 74HC193, LSB->MSB at DOWN_COUNTER_DX from here)
+X_PRESET_SHIFT, Y_PRESET_SHIFT = GRID(139.7), Y_ROW7   # preset-readback shift
+# register, near stage (2x 74HC165 -- see _place_preset_readback()'s own docstring
+# for which stage is "near" vs "far" in the cascade)
 
 # Rows 8+: on-sheet annotation text blocks.
 Y_NOTE1 = GRID(8 * ROW_PITCH)    # step clock value + T_fault + EMC layout constraints
@@ -234,10 +263,14 @@ def _place_step_clock(sch, refs):
     circuit", not assumed from a hobbyist schematic or from training memory alone, per
     this repo's own CLAUDE.md rule -- an oscillator that never starts is a first-order
     functional defect and this project's own house rule is to open the source, not
-    reason from a name). Fig.13 draws the crystal (+ Rs, "current limiting") between
-    pins 11 and 10, a feedback bias resistor Rc ("broader frequency response") in
-    parallel across that same 11-10 span, and load caps C1 (pin 11 -> GND) / C2
-    (pin 10 -> GND). Pin 9 is a separate, internally-buffered tap (not part of the
+    reason from a name). Fig.13 draws the crystal (+ a series resistor, "current
+    limiting") between pins 11 and 10, a feedback bias resistor ("broader frequency
+    response") in parallel across that same 11-10 span, and two load caps (pin 11 ->
+    GND, pin 10 -> GND) -- the datasheet's own figure calls these four parts Rs, Rc,
+    C1 and C2, a labelling convention that belongs to TI's own drawing, not a claim
+    about which reference designators this generator assigns them (see this file's
+    own FIX ROUND 2 note, module-level coordinate-constants block, for why). Pin 9 is
+    a separate, internally-buffered tap (not part of the
     oscillator loop) -- left no_connect, matching this project's "never leave a CMOS
     pin undocumented" discipline via an explicit marker rather than a bare gap. Pin 12
     (Master Reset) is confirmed ACTIVE HIGH directly from the same datasheet's Fig.1
@@ -253,36 +286,37 @@ def _place_step_clock(sch, refs):
     torque constraint at 200 ms -- the fallback that would have forced 667 Hz/300 ms
     was NOT invoked; see NOTE1 for the full consequence table).
 
-    Rs=1k (current limiting, per the datasheet's own note), Rc=10M (bias, "broader
-    frequency response" per the same note -- a standard, non-critical CMOS-inverter
-    oscillator bias value), C1=C2=18pF (a common HC-49 fundamental-mode load
-    capacitance point; PROVISIONAL pending the real sourced crystal's own CL spec at
-    BOM lock, same "PROVISIONAL, rebuild against the real part" discipline this
-    project's own custom connector footprints already carry).
+    The series resistor is 1k (current limiting, per the datasheet's own note); the
+    feedback bias resistor is 10M ("broader frequency response" per the same note --
+    a standard, non-critical CMOS-inverter oscillator bias value); both load caps are
+    18pF (a common HC-49 fundamental-mode load capacitance point; PROVISIONAL pending
+    the real sourced crystal's own CL spec at BOM lock, same "PROVISIONAL, rebuild
+    against the real part" discipline this project's own custom connector footprints
+    already carry).
     """
-    y1 = two_pin(sch, "Device", "Crystal", "Y", "4.096MHz", X_Y1, Y_Y1,
+    y1 = two_pin(sch, "Device", "Crystal", "Y", "4.096MHz", X_XTAL, Y_XTAL,
                  "OSC_IN", "XTAL_MID", footprint=FOOTPRINT_CRYSTAL)
-    r_rs = two_pin(sch, "Device", "R", "R", "1k", X_Y1 + SAT_DX, Y_Y1,
+    r_rs = two_pin(sch, "Device", "R", "R", "1k", X_XTAL + SAT_DX, Y_XTAL,
                     "XTAL_MID", "OSC_OUT", footprint=FOOTPRINT_R)
-    r_rc = two_pin(sch, "Device", "R", "R", "10M", X_Y1, Y_Y1 + SAT_DY,
+    r_rc = two_pin(sch, "Device", "R", "R", "10M", X_XTAL, Y_XTAL + SAT_DY,
                     "OSC_IN", "OSC_OUT", footprint=FOOTPRINT_R)
-    c1 = two_pin(sch, "Device", "C", "C", "18pF", X_Y1, Y_Y1 - SAT_DY,
+    c1 = two_pin(sch, "Device", "C", "C", "18pF", X_XTAL, Y_XTAL - SAT_DY,
                  "OSC_IN", "GND", footprint=FOOTPRINT_C_SMALL)
-    c2 = two_pin(sch, "Device", "C", "C", "18pF", X_Y1 + SAT_DX, Y_Y1 - SAT_DY,
+    c2 = two_pin(sch, "Device", "C", "C", "18pF", X_XTAL + SAT_DX, Y_XTAL - SAT_DY,
                  "OSC_OUT", "GND", footprint=FOOTPRINT_C_SMALL)
 
     u1_ref = sch.next_ref("U")
-    pins = sch.place("74xx", "74HC4060", u1_ref, "74HC4060", X_U1, Y_U1,
+    pins = sch.place("74xx", "74HC4060", u1_ref, "74HC4060", X_CLOCK_DIV, Y_CLOCK_DIV,
                       footprint=FOOTPRINT_SOIC16,
                       extra_props={"Description": "14-stage ripple counter/divider + oscillator"})
     used = {"11": "OSC_IN", "10": "OSC_OUT", "12": "GND", "8": "GND", "16": "+5V", "1": "STEP_CLK"}
     for num, net in used.items():
-        px, py = pin_pos(X_U1, Y_U1, pins[num])
+        px, py = pin_pos(X_CLOCK_DIV, Y_CLOCK_DIV, pins[num])
         sch.label(net, px, py)
     for num in ("9", "2", "3", "4", "5", "6", "7", "13", "14", "15"):
-        px, py = pin_pos(X_U1, Y_U1, pins[num])
+        px, py = pin_pos(X_CLOCK_DIV, Y_CLOCK_DIV, pins[num])
         sch.no_connect(px, py)
-    cap = decouple(sch, X_U1, Y_U1)
+    cap = decouple(sch, X_CLOCK_DIV, Y_CLOCK_DIV)
 
     refs["osc_xtal"] = y1
     refs["osc_rs"] = r_rs
@@ -337,7 +371,7 @@ def _place_queue_counter(sch, refs):
     in normal operation -- there is nothing meaningful to cascade it to.
     """
     u2_ref = sch.next_ref("U")
-    pins = sch.place("74xx", "74HC193", u2_ref, "74HC193", X_U2, Y_U2,
+    pins = sch.place("74xx", "74HC193", u2_ref, "74HC193", X_QUEUE, Y_QUEUE,
                       footprint=FOOTPRINT_SOIC16,
                       extra_props={"Description": "4-bit up/down counter -- the dose queue, depth 15"})
     used = {
@@ -351,11 +385,11 @@ def _place_queue_counter(sch, refs):
         "8": "GND", "16": "+5V",
     }
     for num, net in used.items():
-        px, py = pin_pos(X_U2, Y_U2, pins[num])
+        px, py = pin_pos(X_QUEUE, Y_QUEUE, pins[num])
         sch.label(net, px, py)
-    px, py = pin_pos(X_U2, Y_U2, pins["13"])                      # ~BO: unreachable state
+    px, py = pin_pos(X_QUEUE, Y_QUEUE, pins["13"])                      # ~BO: unreachable state
     sch.no_connect(px, py)
-    cap = decouple(sch, X_U2, Y_U2)
+    cap = decouple(sch, X_QUEUE, Y_QUEUE)
 
     refs["queue_u"] = u2_ref
     refs["queue_decouple_c"] = cap
@@ -435,9 +469,9 @@ def _place_down_counter(sch, refs):
     """
     stage_refs = []
     for i in range(4):
-        x = X_U3 + i * DOWN_COUNTER_DX
+        x = X_DOWN_COUNTER + i * DOWN_COUNTER_DX
         ref = sch.next_ref("U")
-        pins = sch.place("74xx", "74HC193", ref, "74HC193", x, Y_U3,
+        pins = sch.place("74xx", "74HC193", ref, "74HC193", x, Y_DOWN_COUNTER,
                           footprint=FOOTPRINT_SOIC16,
                           extra_props={"Description": f"4-bit down-counter, nibble {i} "
                                                        f"(bits {4*i}-{4*i+3}) of the 16-bit step preset"})
@@ -451,12 +485,12 @@ def _place_down_counter(sch, refs):
             "8": "GND", "16": "+5V",
         }
         for num, net in used.items():
-            px, py = pin_pos(x, Y_U3, pins[num])
+            px, py = pin_pos(x, Y_DOWN_COUNTER, pins[num])
             sch.label(net, px, py)
         for num in ("3", "2", "6", "7", "12"):
-            px, py = pin_pos(x, Y_U3, pins[num])
+            px, py = pin_pos(x, Y_DOWN_COUNTER, pins[num])
             sch.no_connect(px, py)
-        decouple(sch, x, Y_U3)
+        decouple(sch, x, Y_DOWN_COUNTER)
         stage_refs.append(ref)
 
     # 16 DIP switch positions -> 16 preset bits. SW_DIP_x08 pin k (1-8, left column)
@@ -465,7 +499,7 @@ def _place_down_counter(sch, refs):
     # wiring (pin 1 and pin 16 share one Y, pin 2/15 the next, etc.), not assumed from
     # the part's name alone.
     dip_refs = []
-    for sw_idx, (x_sw, y_sw, bit0) in enumerate(((X_SW1, Y_SW1, 0), (X_SW2, Y_SW2, 8))):
+    for sw_idx, (x_sw, y_sw, bit0) in enumerate(((X_DIP_LO, Y_DIP_LO, 0), (X_DIP_HI, Y_DIP_HI, 8))):
         ref = sch.next_ref("SW")
         pins = sch.place("Switch", "SW_DIP_x08", ref, f"DIP preset bits {bit0}-{bit0 + 7}",
                           x_sw, y_sw, footprint=FOOTPRINT_SW_DIP8)
@@ -497,23 +531,25 @@ def _place_monostables(sch, refs):
     timeout, making retriggerable-vs-one-shot a distinction without a difference in
     every instance on this sheet).
 
-    U7 unit A -- REWARD_IN edge shaper. REWARD_IN's own pulse WIDTH is discarded by
-    construction here, not merely by policy (NOTE2): triggered on REWARD_IN's rising
-    edge, this monostable's ~Q output is a FIXED ~10us pulse regardless of how long
-    REWARD_IN itself stayed HIGH. Its trailing (LOW-to-HIGH) edge clocks the queue
-    counter's UP input -- "one rising edge, one increment", exactly and only.
+    THE EDGE/LOAD PACKAGE (placed at X_MONO_EDGE, Y_MONO_EDGE), unit A -- REWARD_IN
+    edge shaper. REWARD_IN's own pulse WIDTH is discarded by construction here, not
+    merely by policy (NOTE2): triggered on REWARD_IN's rising edge, this monostable's
+    ~Q output is a FIXED ~10us pulse regardless of how long REWARD_IN itself stayed
+    HIGH. Its trailing (LOW-to-HIGH) edge clocks the queue counter's UP input -- "one
+    rising edge, one increment", exactly and only.
 
-    U7 unit B -- LOAD pulse. Triggered on DOSE_ACTIVE's own rising edge (the same event
-    that starts a dose), ~Q gives a ~10us active-LOW pulse on PRESET_LOAD_N -- long
-    enough to reliably latch the DIP-switch word into all four down-counter stages
-    (74193's own load pulse requirement is tens of ns; this is two orders of magnitude
-    of margin) and short enough to be a negligible fraction of even the shortest step
-    period.
+    SAME PACKAGE, unit B -- LOAD pulse. Triggered on DOSE_ACTIVE's own rising edge
+    (the same event that starts a dose), ~Q gives a ~10us active-LOW pulse on
+    PRESET_LOAD_N -- long enough to reliably latch the DIP-switch word into all four
+    down-counter stages (74193's own load pulse requirement is tens of ns; this is two
+    orders of magnitude of margin) and short enough to be a negligible fraction of
+    even the shortest step period.
 
-    U8 unit A -- FIX ROUND 1: REMOVED, tied off (see _place_control_logic()'s own
-    docstring for its replacement). The rate limiter is no longer a monostable at all:
-    commits 1da1a47/24b3596 found the 50ms gap between a 250ms re-trigger interval and
-    a 200ms dose is not slack, it is the margin design spec Sec.2.2's own witness
+    THE GUARD PACKAGE (placed at X_MONO_GUARD, Y_MONO_GUARD), unit A -- FIX ROUND 1:
+    REMOVED, tied off (see _place_control_logic()'s own docstring for its
+    replacement). The rate limiter is no longer a monostable at all: commits
+    1da1a47/24b3596 found the 50ms gap between a 250ms re-trigger interval and a
+    200ms dose is not slack, it is the margin design spec Sec.2.2's own witness
     decoder needs to keep consecutive doses separable from a configuration frame (the
     35ms ceiling, Sec.2.2.1) -- a -6% tolerance budget against a 74HC123's routine
     +-20%. Replaced with a crystal-derived counter (RATE_LIMIT_READY,
@@ -522,7 +558,7 @@ def _place_monostables(sch, refs):
     this sheet's own "never leave a CMOS pin floating, tie off or no_connect" rule for
     every other genuinely-unused unit on this sheet.
 
-    U8 unit B -- the QUIET guard. Triggered on DOSE_ACTIVE's FALLING edge (dose just
+    SAME PACKAGE, unit B -- the QUIET guard. Triggered on DOSE_ACTIVE's FALLING edge (dose just
     ended), width ~50ms (510k x 220nF x 0.45) -- a JUDGEMENT CALL, not a value the
     brief pins down: long enough for residual flow/vibration to settle before the air
     sensor resumes sampling, short enough not to meaningfully shrink the sensor's own
@@ -537,9 +573,9 @@ def _place_monostables(sch, refs):
     modification.
     """
     specs = [
-        ("U7", X_U7, Y_U7, 1, "REWARD_IN", "rising", "22k", "1nF", "REWARD_EDGE_N", True),
-        ("U7", X_U7, Y_U7 + SAT_DY * 3, 2, "DOSE_ACTIVE", "rising", "22k", "1nF", "PRESET_LOAD_N", True),
-        ("U8", X_U8, Y_U8 + SAT_DY * 3, 2, "DOSE_ACTIVE", "falling", "510k", "220nF", "GUARD_PULSE", False),
+        ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE, 1, "REWARD_IN", "rising", "22k", "1nF", "REWARD_EDGE_N", True),
+        ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE + SAT_DY * 3, 2, "DOSE_ACTIVE", "rising", "22k", "1nF", "PRESET_LOAD_N", True),
+        ("GUARD", X_MONO_GUARD, Y_MONO_GUARD + SAT_DY * 3, 2, "DOSE_ACTIVE", "falling", "510k", "220nF", "GUARD_PULSE", False),
     ]
     # Keyed by PACKAGE (both units of one physical 74HC123 share one reference
     # designator), NOT by (x, y) -- the two units of one package are deliberately
@@ -586,20 +622,21 @@ def _place_monostables(sch, refs):
         two_pin(sch, "Device", "R", "R", r_val, x - SAT_DX, y + GRID(10.16), rc_node + "B", "+5V",
                 footprint=FOOTPRINT_R)
 
-    # FIX ROUND 1: U8 unit 1 (the former rate-limiter monostable) is genuinely unused
-    # now -- tied off rather than left unplaced, matching this sheet's own convention
-    # for every other unused gate/unit. Placed at U8's ORIGINAL unit-1 origin
-    # (X_U8, Y_U8), which pkg_pos["U8"] no longer points to now that unit 2 is the
-    # first (and only) real entry for this package in `specs` -- confirmed distinct
-    # from pkg_pos["U8"]'s own location (further down, +2*SAT_DX offset again for the
+    # FIX ROUND 1: the guard package's own unit 1 (the former rate-limiter
+    # monostable) is genuinely unused now -- tied off rather than left unplaced,
+    # matching this sheet's own convention for every other unused gate/unit. Placed
+    # at this package's ORIGINAL unit-1 origin (X_MONO_GUARD, Y_MONO_GUARD), which
+    # pkg_pos["GUARD"] no longer points to now that unit 2 is the first (and only)
+    # real entry for this package in `specs` -- confirmed distinct from
+    # pkg_pos["GUARD"]'s own location (further down, +2*SAT_DX offset again for the
     # power unit/decoupling cap) by the coordinate-collision scan, not assumed.
-    u8_tie_pins = sch.place("74xx", "74HC123", mono_refs["U8"], "SN74HC123AN", X_U8, Y_U8, unit=1,
+    guard_tie_pins = sch.place("74xx", "74HC123", mono_refs["GUARD"], "SN74HC123AN", X_MONO_GUARD, Y_MONO_GUARD, unit=1,
                              footprint=FOOTPRINT_SOIC16)
     for pnum in ("1", "2", "3", "14", "15"):        # A, B, Clr, Cext, RCext
-        px, py = pin_pos(X_U8, Y_U8, u8_tie_pins[pnum])
+        px, py = pin_pos(X_MONO_GUARD, Y_MONO_GUARD, guard_tie_pins[pnum])
         sch.label("GND", px, py)
     for pnum in ("4", "13"):                        # ~Q, Q
-        px, py = pin_pos(X_U8, Y_U8, u8_tie_pins[pnum])
+        px, py = pin_pos(X_MONO_GUARD, Y_MONO_GUARD, guard_tie_pins[pnum])
         sch.no_connect(px, py)
 
     for pkg_key, ref in mono_refs.items():
@@ -662,7 +699,7 @@ def _place_control_logic(sch, refs):
 
     SUBSTITUTION NOTE: 74HC08 (AND) and 74HC32 (OR) have no installed KiCad symbol of
     that exact name (grepped and confirmed -- same situation gen_juicer_interface.py's
-    own U6 hit for "74HC157"). 74LS08/74LS32 ARE installed and extends-free (real pin
+    own witness mux hit for "74HC157"). 74LS08/74LS32 ARE installed and extends-free (real pin
     geometry, no flattening needed) -- placed here by that real name, Value overridden
     to the actually-intended HC-family part, exactly the established pattern.
 
@@ -733,7 +770,7 @@ def _place_control_logic(sch, refs):
 
         Each of the 5 units (4 gates + power) is placed at its OWN y = y + (unit-1) x
         GATE_DY, never all at the shared package origin -- gen_juicer_interface.py's
-        own U2 (74HC14) establishes exactly this per-unit vertical stacking, and an
+        own Schmitt-inverter package establishes exactly this per-unit vertical stacking, and an
         earlier draft of this function placed every unit at the identical (x, y)
         instead. Caught by kicad-cli sch erc, not by inspection (the exact "invisible
         in a code read" failure mode this task's own brief warns about): four gates'
@@ -757,46 +794,47 @@ def _place_control_logic(sch, refs):
         decouple(sch, x, y)
         return ref
 
-    u9 = gate_pkg(X_U9, Y_U9, ("74LS08", "SN74HC08N"), [
+    u9 = gate_pkg(X_AND_DOSE_START, Y_AND_DOSE_START, ("74LS08", "SN74HC08N"), [
         (1, "QUEUE_NOT_EMPTY", "RATE_LIMIT_READY", "DOSE_START_X"),
         (2, "ARM", "DOSE_ACTIVE_BAR", "DOSE_START_Y"),
         (3, "DOSE_START_X", "DOSE_START_Y", "DOSE_START_POS"),
         (4, "STEP_CLK", "ARM", "STEP_CLK_AND_ARM"),
     ])
-    u10 = gate_pkg(X_U10, Y_U10, ("74LS08", "SN74HC08N"), [
+    u10 = gate_pkg(X_AND_STEP_ARM, Y_AND_STEP_ARM, ("74LS08", "SN74HC08N"), [
         (1, "STEP_CLK_AND_ARM", "DOSE_ACTIVE", "GATED_STEP"),
         (2, "STEP_CLK", "PRIME_OR_PURGE", "PRIME_BYPASS_STEP"),
         (3, "ARM_SW", "PRIME_RAW", "ARM_GATE_X"),      # fix round 1: the ARM gate,
         (4, "ARM_GATE_X", "PURGE_RAW", "ARM"),         # replacing the NPN override; contract net
     ])
-    u11 = gate_pkg(X_U11, Y_U11, ("74LS32", "SN74HC32N"), [
+    u11 = gate_pkg(X_OR_STEP_QUIET, Y_OR_STEP_QUIET, ("74LS32", "SN74HC32N"), [
         (1, "GATED_STEP", "PRIME_BYPASS_STEP", "STEP"),          # contract net
         (2, "PRIME_ACTIVE", "PURGE_ACTIVE", "PRIME_OR_PURGE"),
         (3, "DOSE_ACTIVE", "GUARD_PULSE", "QUIET_PARTIAL"),
         (4, "QUIET_PARTIAL", "QUIET_SW", "QUIET"),               # contract net
     ])
-    u12 = gate_pkg(X_U12, Y_U12, ("74LS32", "SN74HC32N"), [
+    u12 = gate_pkg(X_OR_QUEUE_EMPTY, Y_OR_QUEUE_EMPTY, ("74LS32", "SN74HC32N"), [
         (1, "QUEUE_QA", "QUEUE_QB", "QUEUE_OR_AB"),
         (2, "QUEUE_QC", "QUEUE_QD", "QUEUE_OR_CD"),
         (3, "QUEUE_OR_AB", "QUEUE_OR_CD", "QUEUE_NOT_EMPTY"),
     ])
 
     # QUIET_SW: THIS BUILD IS INCOMPLETE -- Task 9 (its real producer) does not exist
-    # yet, so without this weak (100k) pull-down U11 gate 4's own second input would
-    # float exactly the way gen_juicer_interface.py's own ARM/DOSE_PULSE/CFG_PULSE
-    # would have floated before that sheet's own R16/R17/R18 -- same fix, same
-    # reasoning. Direction matches QUIET_SW's own idle baseline (inactive = not
-    # forcing quiet = LOW, so QUIET's OR does not stick HIGH with nothing driving it).
-    # 100k is weak enough that Task 9's real push-pull output will overpower it
-    # trivially once that sheet exists, same precedent those three resistors set.
-    two_pin(sch, "Device", "R", "R", "100k", X_U11 + SAT_DX, Y_U11 + 3 * GATE_DY,
+    # yet, so without this weak (100k) pull-down the STEP/QUIET OR package's own final
+    # gate second input would float exactly the way gen_juicer_interface.py's own
+    # ARM/DOSE_PULSE/CFG_PULSE would have floated before that sheet's own defensive
+    # pull resistors -- same fix, same reasoning. Direction matches QUIET_SW's own
+    # idle baseline (inactive = not forcing quiet = LOW, so QUIET's OR does not stick
+    # HIGH with nothing driving it). 100k is weak enough that Task 9's real push-pull
+    # output will overpower it trivially once that sheet exists, same precedent those
+    # three resistors set.
+    two_pin(sch, "Device", "R", "R", "100k", X_OR_STEP_QUIET + SAT_DX, Y_OR_STEP_QUIET + 3 * GATE_DY,
             "QUIET_SW", "GND", footprint=FOOTPRINT_R)
 
     # ARM_SW: same "producer doesn't exist yet" situation, same fix -- fix round 1
     # made ARM_SW (not ARM) the net Task 9 will eventually drive, idle baseline
     # unchanged (disarmed-by-default): pulled to GND so ARM_SW, and therefore ARM
     # itself (AND-gated, never wired-AND), both read LOW with nothing driving them.
-    two_pin(sch, "Device", "R", "R", "100k", X_U10 + SAT_DX, Y_U10 + 3 * GATE_DY,
+    two_pin(sch, "Device", "R", "R", "100k", X_AND_STEP_ARM + SAT_DX, Y_AND_STEP_ARM + 3 * GATE_DY,
             "ARM_SW", "GND", footprint=FOOTPRINT_R)
 
     # The DOSE_ACTIVE latch -- two cross-coupled NAND gates, the cross-coupling made
@@ -805,9 +843,9 @@ def _place_control_logic(sch, refs):
     # same "connectivity is by label, not by wire" idiom this whole file uses -- no
     # special feedback mechanism needed beyond it.
     u13_ref = sch.next_ref("U")
-    _gate2(sch, "74xx", "74HC00", u13_ref, 1, "74HC00", X_U13, Y_U13,
+    _gate2(sch, "74xx", "74HC00", u13_ref, 1, "74HC00", X_LATCHES, Y_LATCHES,
            "SET_BAR", "DOSE_ACTIVE_BAR", "DOSE_ACTIVE", footprint=FOOTPRINT_SOIC14)
-    _gate2(sch, "74xx", "74HC00", u13_ref, 2, "74HC00", X_U13, Y_U13 + GATE_DY,
+    _gate2(sch, "74xx", "74HC00", u13_ref, 2, "74HC00", X_LATCHES, Y_LATCHES + GATE_DY,
            "DOSE_DONE_CLK", "DOSE_ACTIVE", "DOSE_ACTIVE_BAR", footprint=FOOTPRINT_SOIC14)
     # FIX ROUND 1: units 3/4 (tied off in the first build) are now the rate-limit
     # latch -- identical NAND-latch structure to units 1/2, one level down. SET_BAR
@@ -815,23 +853,24 @@ def _place_control_logic(sch, refs):
     # no inversion needed, same reasoning as DOSE_DONE_CLK feeding unit 2 above).
     # RESET_BAR equivalent is PRESET_LOAD_N -- the SAME dose-start pulse that loads the
     # dose down-counter, so both latches reset at exactly the same instant.
-    _gate2(sch, "74xx", "74HC00", u13_ref, 3, "74HC00", X_U13, Y_U13 + 2 * GATE_DY,
+    _gate2(sch, "74xx", "74HC00", u13_ref, 3, "74HC00", X_LATCHES, Y_LATCHES + 2 * GATE_DY,
            "RATE_BO_N", "RATE_LIMIT_READY_BAR", "RATE_LIMIT_READY", footprint=FOOTPRINT_SOIC14)
-    _gate2(sch, "74xx", "74HC00", u13_ref, 4, "74HC00", X_U13, Y_U13 + 3 * GATE_DY,
+    _gate2(sch, "74xx", "74HC00", u13_ref, 4, "74HC00", X_LATCHES, Y_LATCHES + 3 * GATE_DY,
            "PRESET_LOAD_N", "RATE_LIMIT_READY", "RATE_LIMIT_READY_BAR", footprint=FOOTPRINT_SOIC14)
-    pwr13_y = Y_U13 + 4 * GATE_DY
-    pwr13 = sch.place("74xx", "74HC00", u13_ref, "74HC00", X_U13, pwr13_y, unit=5)
-    gx, gy = pin_pos(X_U13, pwr13_y, pwr13["7"])
+    pwr13_y = Y_LATCHES + 4 * GATE_DY
+    pwr13 = sch.place("74xx", "74HC00", u13_ref, "74HC00", X_LATCHES, pwr13_y, unit=5)
+    gx, gy = pin_pos(X_LATCHES, pwr13_y, pwr13["7"])
     sch.label("GND", gx, gy)
-    vx, vy = pin_pos(X_U13, pwr13_y, pwr13["14"])
+    vx, vy = pin_pos(X_LATCHES, pwr13_y, pwr13["14"])
     sch.label("+5V", vx, vy)
-    decouple(sch, X_U13, Y_U13)
+    decouple(sch, X_LATCHES, Y_LATCHES)
 
     # The six inverters this sheet needs, all on one 74HC14 package (6 units, 0 spare):
     # DIR, PRIME/PURGE de-bounce-and-clean, the latch's own SET_BAR, the overflow
     # inverter, and the POR Schmitt buffer (_place_panel_and_por()). Same per-unit pin
-    # map gen_juicer_interface.py's own U2/U5 already established and this file reuses
-    # verbatim: unit n -> (in, out) = (1,2)/(3,4)/(5,6)/(9,8)/(11,10)/(13,12), power
+    # map gen_juicer_interface.py's own Schmitt-inverter package already established
+    # and this file reuses verbatim: unit n -> (in, out) =
+    # (1,2)/(3,4)/(5,6)/(9,8)/(11,10)/(13,12), power
     # on unit 7 (7=GND, 14=VCC).
     u14_ref = sch.next_ref("U")
     inv_map = [
@@ -843,20 +882,20 @@ def _place_control_logic(sch, refs):
         (6, "13", "12", "POR_RC_RAW", "POR"),
     ]
     for unit, in_p, out_p, in_net, out_net in inv_map:
-        uy = Y_U14 + (unit - 1) * GATE_DY
-        pins = sch.place("74xx", "74HC14", u14_ref, "SN74HCT14D", X_U14, uy, unit=unit,
+        uy = Y_INVERTERS + (unit - 1) * GATE_DY
+        pins = sch.place("74xx", "74HC14", u14_ref, "SN74HCT14D", X_INVERTERS, uy, unit=unit,
                           footprint=FOOTPRINT_SOIC14)
-        px, py = pin_pos(X_U14, uy, pins[in_p])
+        px, py = pin_pos(X_INVERTERS, uy, pins[in_p])
         sch.label(in_net, px, py)
-        px, py = pin_pos(X_U14, uy, pins[out_p])
+        px, py = pin_pos(X_INVERTERS, uy, pins[out_p])
         sch.label(out_net, px, py)
-    pwr14_y = Y_U14 + 6 * GATE_DY
-    pwr14 = sch.place("74xx", "74HC14", u14_ref, "SN74HCT14D", X_U14, pwr14_y, unit=7)
-    gx, gy = pin_pos(X_U14, pwr14_y, pwr14["7"])
+    pwr14_y = Y_INVERTERS + 6 * GATE_DY
+    pwr14 = sch.place("74xx", "74HC14", u14_ref, "SN74HCT14D", X_INVERTERS, pwr14_y, unit=7)
+    gx, gy = pin_pos(X_INVERTERS, pwr14_y, pwr14["7"])
     sch.label("GND", gx, gy)
-    vx, vy = pin_pos(X_U14, pwr14_y, pwr14["14"])
+    vx, vy = pin_pos(X_INVERTERS, pwr14_y, pwr14["14"])
     sch.label("+5V", vx, vy)
-    decouple(sch, X_U14, Y_U14)
+    decouple(sch, X_INVERTERS, Y_INVERTERS)
 
     refs["and_u"] = [u9, u10]
     refs["or_u"] = [u11, u12]
@@ -895,14 +934,14 @@ def _place_rate_limit_counter(sch, refs):
     """
     stage_refs = []
     presets = (
-        (X_U15, "+5V", "GND", "GND", "+5V"),          # LSB: A,B,C,D = 1,0,0,1 = 0x9
-        (X_U15 + DOWN_COUNTER_DX, "+5V", "+5V", "+5V", "+5V"),  # MSB: 1,1,1,1 = 0xF
+        (X_RATE_COUNTER, "+5V", "GND", "GND", "+5V"),          # LSB: A,B,C,D = 1,0,0,1 = 0x9
+        (X_RATE_COUNTER + DOWN_COUNTER_DX, "+5V", "+5V", "+5V", "+5V"),  # MSB: 1,1,1,1 = 0xF
     )
     down_in = "STEP_CLK"  # LSB's own DOWN source -- free-running, not gated (same
     # simplification _place_down_counter() already uses for its own LSB stage)
     for i, (x, a_net, b_net, c_net, d_net) in enumerate(presets):
         ref = sch.next_ref("U")
-        pins = sch.place("74xx", "74HC193", ref, "74HC193", x, Y_U15,
+        pins = sch.place("74xx", "74HC193", ref, "74HC193", x, Y_RATE_COUNTER,
                           footprint=FOOTPRINT_SOIC16,
                           extra_props={"Description": f"4-bit down-counter, nibble {i} of the "
                                                        f"fixed 249-count (250ms) rate-limit timer"})
@@ -915,12 +954,12 @@ def _place_rate_limit_counter(sch, refs):
             "8": "GND", "16": "+5V",
         }
         for num, net in used.items():
-            px, py = pin_pos(x, Y_U15, pins[num])
+            px, py = pin_pos(x, Y_RATE_COUNTER, pins[num])
             sch.label(net, px, py)
         for num in ("3", "2", "6", "7", "12"):
-            px, py = pin_pos(x, Y_U15, pins[num])
+            px, py = pin_pos(x, Y_RATE_COUNTER, pins[num])
             sch.no_connect(px, py)
-        decouple(sch, x, Y_U15)
+        decouple(sch, x, Y_RATE_COUNTER)
         stage_refs.append(ref)
 
     refs["rate_limit_counter_u"] = stage_refs
@@ -942,17 +981,18 @@ def _place_preset_readback(sch, refs):
     parallel-load -- while LOW, Q7 tracks D7 combinatorially; must be HIGH to shift.
     `CP` (pin 2) is the shift clock, rising-edge. `~CE` (pin 15, active LOW) is clock
     inhibit -- tied GND (permanently enabled), same "active-low enable tied
-    permanently enabled" convention `gen_juicer_interface.py`'s own U6 `/E` pin
-    already established for this project. `DS` (pin 10) is the serial input, for
-    cascading. `Q7`/`~Q7` (pins 9/7) are the serial outputs.
+    permanently enabled" convention `gen_juicer_interface.py`'s own witness mux's
+    `/E` pin already established for this project. `DS` (pin 10) is the serial
+    input, for cascading. `Q7`/`~Q7` (pins 9/7) are the serial outputs.
 
-    CASCADE: U18 (bits 8-15, the far device) has its own `DS` tied GND (nothing feeds
-    into the start of the chain) and its `Q7` feeds U17 (bits 0-7)'s own `DS`. U17's
-    `Q7` is `PRESET_DATA` -- the one wire the supervisor actually reads. Exact
-    serial bit order (which of the 16 bits appears first after a load-then-clock
-    sequence) is a property of this real, standard cascade, documented here rather
-    than asserted, for Task 9's own firmware to read off directly: U18 (bits 8-15)
-    is FARTHER from the output, so ITS bits shift out LAST.
+    CASCADE: the FAR stage (bits 8-15) has its own `DS` tied GND (nothing feeds
+    into the start of the chain) and its `Q7` feeds the NEAR stage (bits 0-7)'s own
+    `DS`. The near stage's `Q7` is `PRESET_DATA` -- the one wire the supervisor
+    actually reads. Exact serial bit order (which of the 16 bits appears first
+    after a load-then-clock sequence) is a property of this real, standard cascade,
+    documented here rather than asserted, for Task 9's own firmware to read off
+    directly: the far stage (bits 8-15) is FARTHER from the output, so ITS bits
+    shift out LAST.
 
     `~PL` = `PRESET_LOAD`, `CP` = `PRESET_CLK` -- BOTH newly consumed contract nets,
     driven by the supervisor (the natural master of a readout it initiates), undriven
@@ -962,24 +1002,25 @@ def _place_preset_readback(sch, refs):
     clock pulse is a clean rising edge) -- same "producer doesn't exist yet" pattern
     as `QUIET_SW`/`ARM_SW`, same fix.
     """
-    # Pull resistors placed at a THIRD column (X_U17 - 2*SAT_DX), clear of BOTH U17's
-    # own pins AND its decoupling cap (which decouple() itself places at
-    # X_U17-SAT_DX) -- an earlier draft used X_U17-SAT_DX for these too and put the
-    # PRESET_LOAD pull-up's own pin exactly on top of that decoupling cap's GND pin,
-    # caught by the coordinate-collision scan as a GND/PRESET_LOAD merge.
-    two_pin(sch, "Device", "R", "R", "100k", X_U17 - 2 * SAT_DX, Y_U17,
+    # Pull resistors placed at a THIRD column (X_PRESET_SHIFT - 2*SAT_DX), clear of
+    # BOTH the near stage's own pins AND its decoupling cap (which decouple() itself
+    # places at X_PRESET_SHIFT-SAT_DX) -- an earlier draft used X_PRESET_SHIFT-SAT_DX
+    # for these too and put the PRESET_LOAD pull-up's own pin exactly on top of that
+    # decoupling cap's GND pin, caught by the coordinate-collision scan as a
+    # GND/PRESET_LOAD merge.
+    two_pin(sch, "Device", "R", "R", "100k", X_PRESET_SHIFT - 2 * SAT_DX, Y_PRESET_SHIFT,
             "+5V", "PRESET_LOAD", footprint=FOOTPRINT_R)
-    two_pin(sch, "Device", "R", "R", "100k", X_U17 - 2 * SAT_DX, Y_U17 + SAT_DY,
+    two_pin(sch, "Device", "R", "R", "100k", X_PRESET_SHIFT - 2 * SAT_DX, Y_PRESET_SHIFT + SAT_DY,
             "PRESET_CLK", "GND", footprint=FOOTPRINT_R)
 
     stage_refs = []
     stages = (
-        (X_U17, [f"DIP_BIT{n}" for n in range(0, 8)], "SHIFT_8_15", "PRESET_DATA"),   # U17: near
-        (X_U17 + DOWN_COUNTER_DX, [f"DIP_BIT{n}" for n in range(8, 16)], "GND", "SHIFT_8_15"),  # U18: far
+        (X_PRESET_SHIFT, [f"DIP_BIT{n}" for n in range(0, 8)], "SHIFT_8_15", "PRESET_DATA"),   # near stage
+        (X_PRESET_SHIFT + DOWN_COUNTER_DX, [f"DIP_BIT{n}" for n in range(8, 16)], "GND", "SHIFT_8_15"),  # far stage
     )
     for x, bit_nets, ds_net, q7_net in stages:
         ref = sch.next_ref("U")
-        pins = sch.place("74xx", "74HC165", ref, "74HC165", x, Y_U17,
+        pins = sch.place("74xx", "74HC165", ref, "74HC165", x, Y_PRESET_SHIFT,
                           footprint=FOOTPRINT_SOIC16,
                           extra_props={"Description": "8-bit parallel-in/serial-out shift "
                                                        "register -- preset readback"})
@@ -992,11 +1033,11 @@ def _place_preset_readback(sch, refs):
         for bit_offset, pnum in d_pins.items():
             used[pnum] = bit_nets[bit_offset]
         for num, net in used.items():
-            px, py = pin_pos(x, Y_U17, pins[num])
+            px, py = pin_pos(x, Y_PRESET_SHIFT, pins[num])
             sch.label(net, px, py)
-        px, py = pin_pos(x, Y_U17, pins["7"])   # ~Q7, unused complementary output
+        px, py = pin_pos(x, Y_PRESET_SHIFT, pins["7"])   # ~Q7, unused complementary output
         sch.no_connect(px, py)
-        decouple(sch, x, Y_U17)
+        decouple(sch, x, Y_PRESET_SHIFT)
         stage_refs.append(ref)
 
     refs["preset_shift_u"] = stage_refs
@@ -1008,22 +1049,25 @@ def _place_prime_purge(sch, refs):
     force the witness line into FAULT and de-assert ARM in hardware for their whole
     duration (NOTE6, verbatim quote).
 
-    SW3/SW4 (Switch:SW_Push, momentary NO): each switch's far side idles HIGH via its
-    own 10k pull-up (PRIME_RAW/PURGE_RAW), pulled LOW while physically held; U14's
-    units 2/3 (_place_control_logic()) Schmitt-clean each into an active-HIGH
-    PRIME_ACTIVE/PURGE_ACTIVE -- debounce is not safety-critical here (a bounced edge
-    during PRIME/PURGE only costs a harmless extra or missing step or two while the
-    head is already running continuously and uncounted; see NOTE6's own "never
-    contaminate the welfare count" -- that property comes from ARM/witness gating, not
-    from clean switch edges), but a Schmitt buffer is cheap and this project's own
-    established convention for every real-world mechanical input (gen_juicer_interface.py's
-    own U5), so it is used here too rather than argued away.
+    PRIME and PURGE (Switch:SW_Push, momentary NO): each switch's far side idles HIGH
+    via its own 10k pull-up (PRIME_RAW/PURGE_RAW), pulled LOW while physically held;
+    two units of the shared inverter package (_place_control_logic()) Schmitt-clean
+    each into an active-HIGH PRIME_ACTIVE/PURGE_ACTIVE -- debounce is not
+    safety-critical here (a bounced edge during PRIME/PURGE only costs a harmless
+    extra or missing step or two while the head is already running continuously and
+    uncounted; see NOTE6's own "never contaminate the welfare count" -- that property
+    comes from ARM/witness gating, not from clean switch edges), but a Schmitt buffer
+    is cheap and this project's own established convention for every real-world
+    mechanical input (gen_juicer_interface.py's own Schmitt-inverter stage), so it is
+    used here too rather than argued away.
 
-    STEP/DIR BYPASS: PRIME_OR_PURGE (_place_control_logic(), U11 gate 2) AND'd with
-    STEP_CLK gives PRIME_BYPASS_STEP, OR'd into STEP alongside the normal dose path
-    (U11 gate 1) -- so either switch alone drives the head continuously at the raw
-    1kHz step rate for as long as it is held, completely bypassing the queue and the
-    down-counter. DIR (_place_control_logic(), U14 unit 1) = NOT(PURGE_ACTIVE): HIGH
+    STEP/DIR BYPASS: PRIME_OR_PURGE (_place_control_logic(), one gate on the shared
+    STEP/QUIET OR package) AND'd with STEP_CLK gives PRIME_BYPASS_STEP, OR'd into
+    STEP alongside the normal dose path (another gate on that same package) -- so
+    either switch alone drives the head continuously at the raw 1kHz step rate for as
+    long as it is held, completely bypassing the queue and the down-counter. DIR
+    (_place_control_logic(), one unit of the shared inverter package) =
+    NOT(PURGE_ACTIVE): HIGH
     (forward) whenever PURGE is not held -- normal dosing AND PRIME both want forward,
     so one inverter correctly serves all three cases (normal / prime / purge) with no
     separate case for "normal operation" to get wrong.
@@ -1053,7 +1097,8 @@ def _place_prime_purge(sch, refs):
     this sheet does NOT separately force the witness line anywhere -- de-asserting ARM
     is sufficient by construction, because gen_juicer_interface.py's own witness mux
     (Task 6, already committed) already gives WITNESS_OUT = ARM ? DOSE_PULSE :
-    CFG_PULSE, and CFG_PULSE idles HIGH (that sheet's own R18 pulls it to +5V, matching
+    CFG_PULSE, and CFG_PULSE idles HIGH (that sheet's own defensive pull resistor
+    holds it at +5V, matching
     spec Sec.2.2.1's "otherwise HIGH" framing for the config channel). ARM LOW during
     PRIME/PURGE therefore selects CFG_PULSE onto WITNESS_OUT, which reads continuously
     HIGH absent an active configuration announcement -- exactly "HIGH beyond T_fault"
@@ -1087,18 +1132,19 @@ def _place_prime_purge(sch, refs):
         sch.label(raw_net, px, py)
         two_pin(sch, "Device", "R", "R", "10k", x + SAT_DX, y, raw_net, "+5V", footprint=FOOTPRINT_R)
         refs[f"{raw_net.lower()}_sw"] = sw_ref
-    # FIX ROUND 1: the NPN open-collector ARM override (Q1) is REMOVED -- ARM is now
-    # this sheet's own AND-gate output (_place_control_logic()), not a net any switch
-    # here pulls directly. X_QOV/Y_QOV (the override's old panel-row slot) is left
-    # unused rather than reclaimed, so a future diff against the first build's own
-    # layout stays legible.
+    # FIX ROUND 1: the NPN open-collector ARM-override transistor is REMOVED -- ARM
+    # is now this sheet's own AND-gate output (_place_control_logic()), not a net any
+    # switch here pulls directly. X_QOV/Y_QOV (the override's old panel-row slot) is
+    # left unused rather than reclaimed, so a future diff against the first build's
+    # own layout stays legible.
 
 
 def _place_panel_and_por(sch, refs):
     """Step 5b: the panel that must not glow -- a momentary-only health-check button,
     and this sheet's own power-on-clear (POR).
 
-    SW5 + R + LED: a single momentary button in series with a current-limit resistor
+    The health-check button, a series resistor, and an LED: a single momentary
+    button in series with a current-limit resistor
     and an LED, straight across +5V/GND -- no latch, no logic, nothing to hold it lit
     a moment longer than the button is physically pressed. This is deliberately a bare
     power-presence check ("is +5V actually up") and NOT an attempt to encode battery
@@ -1107,9 +1153,10 @@ def _place_panel_and_por(sch, refs):
     scope this sheet was not asked for. NOTE6 (verbatim quote) is why this exists at
     all rather than a normal power LED.
 
-    POR: R_POR(100k)/C_POR(1uF) from +5V charge POR_RC_RAW from 0V toward +5V with a
-    ~100ms time constant after power-up; _place_control_logic()'s own U14 unit 6
-    (74HC14, Schmitt) inverts it, so the POR net this sheet actually uses is HIGH
+    POR: a 100k resistor and a 1uF capacitor from +5V charge POR_RC_RAW from 0V
+    toward +5V with a ~100ms time constant after power-up; _place_control_logic()'s
+    own shared inverter package (one Schmitt unit) inverts it, so the POR net this
+    sheet actually uses is HIGH
     immediately at cold power-on and falls LOW (Schmitt threshold, roughly RC*0.7-0.8,
     ~75-80ms here) once the cap has charged -- a clean, de-glitched, ACTIVE-HIGH reset
     pulse feeding CLR on the queue counter and all four down-counter stages
@@ -1158,7 +1205,7 @@ def _place_annotations(sch):
     boundaries, same practice every sibling _place_annotations() establishes.
     """
     note_block(sch, [
-        "STEP 1 -- STEP CLOCK: 4.096 MHz crystal / 74HC4060 (U1, Q12 = /4096) =",
+        "STEP 1 -- STEP CLOCK: 4.096 MHz crystal / 74HC4060 divider (Q12 = /4096) =",
         "1000.000 Hz STEP_CLK exactly. Real, but deliberately NOT a contract net -- it",
         "never leaves this sheet.",
         "",
@@ -1173,13 +1220,14 @@ def _place_annotations(sch):
         "",
         "LAYOUT CONSTRAINTS FOR TASK 12 (spec Sec.7.5, CK-001/002/003) -- this is a",
         "clock and must be treated as an EMI source, not pure timing:",
-        "  1. Route STEP_CLK and the crystal chain (Y1, R_Rs, R_Rc, C1, C2, U1's own",
-        "     pins 9/10/11) on an INNER layer -- outer-layer microstrip radiates more",
+        "  1. Route STEP_CLK and the crystal chain (the crystal, its series and",
+        "     feedback resistors, its two load caps, and the divider's own pins",
+        "     9/10/11) on an INNER layer -- outer-layer microstrip radiates more",
         "     than shielded stripline.",
         "  2. Keep the STEP_CLK net UNDER 100 mm total.",
-        "  3. Keep every segment of it AT LEAST 10 mm from either BNC (interface.kicad_sch's",
-        "     J4/J5) -- a clock near a connector aperture couples into the attached",
-        "     cable and turns the coax into the radiator.",
+        "  3. Keep every segment of it AT LEAST 10 mm from either BNC (the two panel",
+        "     connectors on interface.kicad_sch) -- a clock near a connector aperture",
+        "     couples into the attached cable and turns the coax into the radiator.",
     ], X_NOTE, Y_NOTE1)
 
     note_block(sch, [
@@ -1191,11 +1239,11 @@ def _place_annotations(sch):
         "corrupt welfare accounting in exactly the regime the rig uses most. Volume is",
         "doses. See the interface note.\"",
         "",
-        "Structurally enforced, not merely observed: U7 unit A's monostable turns",
-        "REWARD_IN's rising edge into a FIXED ~10us pulse regardless of how long",
-        "REWARD_IN itself stayed HIGH -- the queue counter (U2) physically cannot see",
-        "the input's own pulse width, because nothing downstream of the monostable",
-        "carries it.",
+        "Structurally enforced, not merely observed: the REWARD-edge-shaper",
+        "monostable turns REWARD_IN's rising edge into a FIXED ~10us pulse regardless",
+        "of how long REWARD_IN itself stayed HIGH -- the queue counter physically",
+        "cannot see the input's own pulse width, because nothing downstream of the",
+        "monostable carries it.",
     ], X_NOTE, Y_NOTE2)
 
     note_block(sch, [
@@ -1203,7 +1251,7 @@ def _place_annotations(sch):
         "74HC193 (NOT two 74HC40103 -- no such symbol exists in this machine's",
         "installed KiCad libraries; see _place_down_counter()'s own docstring for the",
         "substitution). Value = revolutions x 200 steps, set directly by 16 raw DIP",
-        "switch positions (SW1/SW2).",
+        "switch positions (the two 8-way DIP banks).",
         "",
         "WHY THE 1-4 REVOLUTION BOUND EXISTS (it looks arbitrary otherwise): a preset",
         "that is not a whole number of revolutions leaves the rotor at a different",
@@ -1257,7 +1305,7 @@ def _place_annotations(sch):
 
     note_block(sch, [
         "STEP 5 -- DOSE_ACTIVE AND THE QUIET DERIVATION. QUIET = OR(DOSE_ACTIVE,",
-        "GUARD_PULSE, QUIET_SW), built from two 74LS32-rooted OR gates (U11 gates 3/4).",
+        "GUARD_PULSE, QUIET_SW), built from two of the shared 74LS32-rooted OR gates.",
         "",
         "THIS REFINES DESIGN SPEC SEC.4.3, which gives the supervisor SOLE control of",
         "QUIET -- see the plan's own \"Net naming convention\" note. Gating the air",
@@ -1265,18 +1313,19 @@ def _place_annotations(sch):
         "measuring cycle sits in the spike band), but the dose WINDOW is known",
         "precisely HERE (DOSE_ACTIVE is this sheet's own latch output) and only",
         "approximately by firmware, and the hardware term costs exactly one",
-        "monostable (U8 unit B). The supervisor keeps the ability to force quiet",
+        "monostable (the guard package's own unit B). The supervisor keeps the",
+        "ability to force quiet",
         "(QUIET_SW, OR'd in, contract net, undriven until Task 9 exists); it loses",
         "sole control. Task 17 reflects this back into the spec (plan-level note,",
         "already recorded).",
         "",
         "GUARD_PULSE is anchored to DOSE_ACTIVE's FALLING edge with a FIXED ~50ms",
-        "width (U8 unit B), not to the rising edge with a width sized to the dose",
-        "itself: the dose portion of QUIET's coverage is already given for free by",
-        "DOSE_ACTIVE being OR'd in directly, so the guard only ever needs to add a",
-        "fixed tail -- correct at every DIP-switch preset (200-800ms) with no",
-        "re-derivation, where a rising-edge-triggered monostable sized for \"dose +",
-        "guard\" would need re-sizing every time the preset changed.",
+        "width (the guard package's own unit B), not to the rising edge with a width",
+        "sized to the dose itself: the dose portion of QUIET's coverage is already",
+        "given for free by DOSE_ACTIVE being OR'd in directly, so the guard only ever",
+        "needs to add a fixed tail -- correct at every DIP-switch preset (200-800ms)",
+        "with no re-derivation, where a rising-edge-triggered monostable sized for",
+        "\"dose + guard\" would need re-sizing every time the preset changed.",
     ], X_NOTE, Y_NOTE5)
 
     note_block(sch, [
@@ -1305,8 +1354,9 @@ def _place_annotations(sch):
         "witness line, in the recorded data, where it is more useful than on a panel",
         "nobody is watching.\"",
         "",
-        "SW5+LED (_place_panel_and_por()): a bare power-presence check, no logic, no",
-        "latch -- lit only for as long as the button is physically held.",
+        "The health-check button and LED (_place_panel_and_por()): a bare",
+        "power-presence check, no logic, no latch -- lit only for as long as the",
+        "button is physically held.",
     ], X_NOTE, Y_NOTE6)
 
     note_block(sch, [
@@ -1324,7 +1374,8 @@ def _place_annotations(sch):
         "actually fired.",
         "",
         "FIX ROUND 1 (commit 1da1a47): the ARM override is now a gate, not a contested",
-        "net -- ARM = ARM_SW AND NOT PRIME AND NOT PURGE (U10 gates 3/4). This removed",
+        "net -- ARM = ARM_SW AND NOT PRIME AND NOT PURGE (two more gates on the",
+        "STEP/ARM AND package). This removed",
         "the first build's own forward requirement on Task 9's output stage (an NPN",
         "pulldown fighting a hypothetical push-pull HIGH) rather than merely",
         "documenting around it: there is no longer any net two independent sources",
@@ -1369,7 +1420,8 @@ def _place_annotations(sch):
         "     open-collector override (NOTE6/NOTE7, _place_control_logic()).",
         "",
         "WHAT WAS PREVIOUSLY A DOCUMENTED GAP AND IS NOW CLOSED: QUEUE_OVERFLOW",
-        "(U2's own ~CO, inverted by U14 unit 5) and the 16-bit preset now both reach",
+        "(the queue counter's own ~CO, inverted by one of the shared 74HC14 gates)",
+        "and the 16-bit preset now both reach",
         "Task 9 for real -- QUEUE_OVERFLOW as a contract net directly, the preset via",
         "_place_preset_readback()'s own 74HC165 cascade over PRESET_CLK/DATA/LOAD",
         "(three wires, not sixteen). Neither is invented ahead of Task 9's own design:",
@@ -1380,8 +1432,9 @@ def _place_annotations(sch):
         "_place_control_logic()), PRESET_LOAD (pulled to +5V, idle=shift-mode) and",
         "PRESET_CLK (pulled to GND, idle=ready-for-a-clean-rising-edge), both",
         "_place_preset_readback()). All three are weak (100k) and will be overpowered",
-        "trivially once Task 9's real push-pull outputs exist, same precedent",
-        "gen_juicer_interface.py's own R16/R17/R18 set.",
+        "trivially once Task 9's real push-pull outputs exist, same precedent set by",
+        "gen_juicer_interface.py's own defensive pull resistors on ARM/DOSE_PULSE/",
+        "CFG_PULSE.",
         "",
         "PART SUBSTITUTIONS, no installed KiCad symbol for the brief's exact class",
         "(named plainly, not smoothed over): 74HC40103 -> four 74HC193",
