@@ -27,8 +27,9 @@ function naming is or is not fixed at the SYMBOL level, gen_wl_juicer_lib.py):
    subtle roundrect-vs-oval pad-shape difference. That is not enough for a connector whose
    own datasheet states plainly "There is no protection against reverse polarity
    implemented" (design spec Sec.6.4, quoting the sensor's datasheet) on a part that is
-   otherwise this project's most expensive single line item (hardware/part-selection.md
-   Sec.7). This footprint instead draws a large pin-1 arrow directly on F.SilkS (real ink,
+   otherwise this project's most expensive single line item (design spec Sec.13: "The air
+   sensor is the single largest and least certain line -- and the only unquoted one").
+   This footprint instead draws a large pin-1 arrow directly on F.SilkS (real ink,
    on the assembled board) plus a chamfered shroud corner at the same end -- a physical
    keying cue -- and gives pin 1 its own pad shape (rect, vs. circle for 2-5) as a third,
    independent, redundant cue.
