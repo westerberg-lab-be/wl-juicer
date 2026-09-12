@@ -1,13 +1,16 @@
-ERC report (2026-09-12T19:26:33, Encoding UTF8)
+ERC report (2026-09-12T20:35:26, Encoding UTF8)
 Report includes: Errors, Warnings
 
 ***** Sheet /
 [isolated_pin_label]: Label connected to only one pin
     ; warning
-    @(-17.78 mm, 483.87 mm): Global Label 'QUIET'
+    @(83.82 mm, 622.30 mm): Global Label 'DIR'
 [isolated_pin_label]: Label connected to only one pin
     ; warning
-    @(68.58 mm, 203.20 mm): Global Label 'REWARD_IN'
+    @(83.82 mm, 673.10 mm): Global Label 'QUEUE_OVERFLOW'
+[isolated_pin_label]: Label connected to only one pin
+    ; warning
+    @(139.70 mm, 558.80 mm): Global Label 'STEP'
 
 ***** Sheet /power/
 
@@ -19,7 +22,7 @@ Report includes: Errors, Warnings
 
 ***** Sheet /sensors/
 
- ** ERC messages: 2  Errors 0  Warnings 2
+ ** ERC messages: 3  Errors 0  Warnings 3
 
  ** Ignored checks:
     - Global label only appears once in the schematic
