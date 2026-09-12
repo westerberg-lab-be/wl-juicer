@@ -30,6 +30,21 @@ Three stages, matching the brief's own step numbering:
      or unplugged box into a recorded FAULT rather than silence. See
      _place_output_driver()'s own docstring.
 
+FIX ROUND 1 (coordinator review, task-6-report.md's own "Concerns" section triggered
+this): three changes, none touching net topology. (1) R3 (input pull-up) raised 47k ->
+100k, and TLP291's CTR rank pinned explicitly (TLP291_RANK) -- see place_tlp291()'s and
+_place_input_chain()'s own docstrings and NOTE1 for the closed-not-deferred margin
+arithmetic, worked against Toshiba's real datasheet (fetched and read directly, not
+assumed, per this repo's own CLAUDE.md rule). (2) The ferrite beads (FB1/FB2) are
+relabelled everywhere as differential-mode-only: the coordinator's own review found that
+a series bead cannot touch common-mode current on a coax (which flows on the shield's
+OUTSIDE), so design spec Sec.7.5's original "common-mode choke" ask was corrected at its
+source (spec commit 4ca5163) to a clip-on ferrite on the assembled cable -- a BOM/
+assembly item, not a schematic part; NOTE2 says so on-sheet now. (3) place_tlp291()'s own
+Description property now states plainly that TLP291 (phototransistor, CTR-dependent) is
+a substitution in KIND for TLP2361 (logic-output, CTR-independent), not merely a slower
+part in the same class.
+
 CONTRACT_NETS is exactly the five nets task-6-brief.md's coordinator-supplied "Exact
 values" section names -- not the brief's own, narrower "Interfaces: Produces: REWARD_IN"
 line, which omits WITNESS_OUT (this sheet's OTHER produced net, the mux's output) because
@@ -132,7 +147,8 @@ ROW_PITCH = GRID(101.6)
 # Row 0: input BNC, ferrite, 100R series -- the raw panel entry, small reach.
 Y_ROW0 = GRID(0)
 X_J1, Y_J1 = GRID(20), Y_ROW0            # J1: RWD_IN_BNC panel jack
-X_FB1, Y_FB1 = GRID(60.96), Y_ROW0       # FB1: input ferrite (CM-choke substitute)
+X_FB1, Y_FB1 = GRID(60.96), Y_ROW0       # FB1: input ferrite (differential-mode only --
+# NOT the common-mode measure; see NOTE2, fix round 1)
 X_R1, Y_R1 = GRID(96.52), Y_ROW0         # R1: 100R series (the R203-premise resistor)
 
 # Row 1: BAT54S clamp, 3.6k, opto1 (LED side of the input isolator) -- own private row.
@@ -144,7 +160,8 @@ X_U1, Y_U1 = GRID(101.6), Y_ROW1         # U1: TLP291 (TLP2361-class stand-in), 
 # Row 2: pull-up + 74HC14 Schmitt (7 units stacked) -> REWARD_IN. Private row: 7 units at
 # GATE_DY=12.7mm reach ~88.9mm, well inside ROW_PITCH=101.6mm before Row 3 begins.
 Y_ROW2 = GRID(2 * ROW_PITCH)
-X_R3, Y_R3 = GRID(20), Y_ROW2            # R3: 47k pull-up, opto1 collector -> +5V
+X_R3, Y_R3 = GRID(20), Y_ROW2            # R3: 100k pull-up, opto1 collector -> +5V
+# (fix round 1: was 47k -- see _place_input_chain()'s own docstring and NOTE1)
 X_U2, Y_U2 = GRID(60.96), Y_ROW2         # U2: 74HC14, unit 1 (the real Schmitt gate)
 
 # Row 3: the witness mux + its three defensive pull resistors -- own private row.
@@ -163,7 +180,8 @@ X_D2, Y_D2 = GRID(101.6), Y_ROW4         # D2: BAT54S clamp on WITNESS_DRV
 # Row 5: witness output panel -- series R, ferrite, BNC. Own private row.
 Y_ROW5 = GRID(5 * ROW_PITCH)
 X_R8, Y_R8 = GRID(20), Y_ROW5            # R8: 100R series (panel convention)
-X_FB2, Y_FB2 = GRID(60.96), Y_ROW5       # FB2: output ferrite (CM-choke substitute)
+X_FB2, Y_FB2 = GRID(60.96), Y_ROW5       # FB2: output ferrite (differential-mode only --
+# NOT the common-mode measure; see NOTE2, fix round 1)
 X_J2, Y_J2 = GRID(101.6), Y_ROW5         # J2: WITNESS_BNC panel jack
 
 # Rows 6+: on-sheet annotation text blocks -- documentation only, no electrical meaning.
@@ -233,16 +251,32 @@ def bidirectional_clamp(sch, x, y, net_signal, net_hi, net_lo):
     return ref
 
 
-def place_tlp291(sch, x, y, led_a_net, led_k_net, pt_e_net, pt_c_net, value_suffix=""):
+TLP291_RANK = "(Y,E)"  # FIX ROUND 1 (coordinator review): Toshiba's own ordering
+# convention (TLP291 datasheet 2014-09-22, p.2 Note1: "Specify both the part number and
+# a rank in this format when ordering (e.g.) rank GB: TLP291 (GB,E" -- closed here with a
+# trailing ")" for a clean schematic Value field; Toshiba's own catalogue notation leaves
+# it open) -- Rank Y (marking
+# "YE") is the CHEAPEST rank that still carries a GUARANTEED minimum: CTR 50-150% at
+# IF=5mA, VCE=5V, Ta=25C (same table, p.2). Ordering the bare, unranked part risks any
+# CTR in the full 50-400% band with no guarantee which; Rank Y pins the FLOOR this
+# sheet's own margin arithmetic below is computed against. "E" = RoHS-compatible (Note4);
+# a TP (tape&reel) suffix is a packaging detail for BOM-lock, not an electrical one.
+
+
+def place_tlp291(sch, x, y, led_a_net, led_k_net, pt_e_net, pt_c_net):
     """Place one Isolator:TLP291 -- see module docstring's "PART SUBSTITUTION" note (and
     the on-sheet NOTE7 annotation) for why this stands in for the brief's own
     "TLP2361-class" naming: grepped every .kicad_sym under this machine's installed KiCad
-    symbols directory for "TLP2361" and found none anywhere; TLP291 ("DC Optocoupler, Vce
-    80V, CTR 50-100%, SOP4" -- its own real, installed stock Description) is Toshiba's
-    own currently-produced part in the same simple LED+phototransistor class, and is
-    placed here BY NAME (not as a generic stand-in with an overridden Value pointing at
-    a different real MPN, unlike this project's 74xx substitutions below) -- the Value
-    property says so plainly rather than claiming to be a part that isn't on this board.
+    symbols directory for "TLP2361" and found none anywhere. TLP291 is Toshiba's own
+    currently-produced part in the same LED+phototransistor MECHANICAL class, placed here
+    BY NAME -- but NOT the same ELECTRICAL class, and the Value/Description below say so
+    plainly rather than implying otherwise (FIX ROUND 1, coordinator review: the previous
+    Description -- "TLP2361-class opto: LED + phototransistor, isolated" -- read as if
+    TLP2361 and TLP291 were interchangeable; they are not). TLP2361 is a LOGIC-OUTPUT
+    coupler (photodiode + detector IC; its output does not depend on CTR at all).
+    TLP291 is a bare PHOTOTRANSISTOR coupler, whose output current is CTR x I_F -- a
+    real, worse-in-kind substitution, not merely a slower one. See NOTE1 for the CTR
+    margin arithmetic this substitution actually requires.
 
     Pin function verified directly against the symbol's own drawn graphic (pin NAMEs are
     blank on this symbol; number alone is not evidence of function) -- see
@@ -251,12 +285,16 @@ def place_tlp291(sch, x, y, led_a_net, led_k_net, pt_e_net, pt_c_net, value_suff
     (the triangle's own bar, on pin 2's wire), pin 4 = phototransistor collector (the
     plain, arrow-free lead), pin 3 = phototransistor emitter (the leg carrying the small
     filled arrowhead, standard NPN-emitter convention). This function's own parameter
-    order (led_a, led_k, pt_e, pt_c) matches that pin order exactly -- 1,2,3,4.
+    order (led_a, led_k, pt_e, pt_c) matches that pin order exactly -- 1,2,3,4. CONFIRMED
+    (fix round 1) against Toshiba's own TLP291 datasheet (2014-09-22, p.1 "Pin
+    Configuration": "1:ANODE 2:CATHODE 3:EMITTER 4:COLLECTOR") -- the graphic-based read
+    and the datasheet's own text agree exactly.
     """
     ref = sch.next_ref("U")
     pins = sch.place(
-        "Isolator", "TLP291", ref, f"TLP291{value_suffix}", x, y, footprint=FOOTPRINT_SOIC4,
-        extra_props={"Description": "TLP2361-class opto: LED + phototransistor, isolated"},
+        "Isolator", "TLP291", ref, f"TLP291{TLP291_RANK}", x, y, footprint=FOOTPRINT_SOIC4,
+        extra_props={"Description": "Phototransistor optocoupler (CTR-dependent output) "
+                                     "substituted for logic-output TLP2361 -- see NOTE1"},
     )
     for num, net in (("1", led_a_net), ("2", led_k_net), ("3", pt_e_net), ("4", pt_c_net)):
         px, py = pin_pos(x, y, pins[num])
@@ -273,9 +311,11 @@ def _place_input_chain(sch, refs):
     shield bond (design spec Sec.7.2; NOTE2 restates why a second GND<->CHASSIS path here
     would be a ground loop the netlist cannot distinguish from a correct one).
 
-    FB1 (Device:FerriteBead, "CM-choke substitute" -- see NOTE2 for the judgment call):
-    RWD_IN_BNC -> RWD_IN_L, in series with the centre conductor only, inboard of the
-    shield bond (spec Sec.7.5, IO-001).
+    FB1 (Device:FerriteBead): RWD_IN_BNC -> RWD_IN_L, in series with the centre
+    conductor only. FIX ROUND 1 (coordinator review, spec commit 4ca5163): this is
+    DIFFERENTIAL-mode/general HF suppression, NOT the common-mode measure design spec
+    Sec.7.5 originally (and wrongly) asked for as a board part -- see NOTE2, which is
+    where that correction is now recorded on-sheet.
 
     R1 (100R): RWD_IN_L -> RWD_IN_PROT. This is wl-sync's own R203 value, reused
     deliberately, not independently chosen -- see NOTE1.
@@ -283,24 +323,29 @@ def _place_input_chain(sch, refs):
     D1 (bidirectional_clamp, hi=+5V/lo=GND): taps RWD_IN_PROT, same panel-pin-clamp
     convention as every input on this board's peer projects.
 
-    R2 (3.6k) + U1 (TLP291, "TLP2361-class"): RWD_IN_PROT -> R2 -> LED anode; LED cathode
-    -> GND. THE ARITHMETIC THIS PAIR EXISTS TO SATISFY (NOTE1 restates it on-sheet):
-    (5V - 1.2V) / (3600 + 100) ohm = 1.03 mA -- wl-sync's own R203 comment
-    (gen_breakout_taskpc_digital.py:1590, read directly before this was written, per this
-    repo's own CLAUDE.md rule) justifies its 100 ohm value on the premise that the far
-    end is "a high-impedance logic input"; 103 mV dropped across that 100 ohm (~4.9 kOhm
-    equivalent DC load) is what MAKES that premise true. R2/R1 are therefore fixed by a
-    justification written on ANOTHER team's board, not free parameters of this one.
+    R2 (3.6k) + U1 (TLP291, substituted for "TLP2361-class" -- see place_tlp291()'s own
+    docstring for why this is a substitution in KIND, not just part number): RWD_IN_PROT
+    -> R2 -> LED anode; LED cathode -> GND. THE ARITHMETIC THIS PAIR EXISTS TO SATISFY
+    (NOTE1 restates it on-sheet): (5V - 1.2V) / (3600 + 100) ohm = 1.03 mA -- wl-sync's
+    own R203 comment (gen_breakout_taskpc_digital.py:1590, read directly before this was
+    written, per this repo's own CLAUDE.md rule) justifies its 100 ohm value on the
+    premise that the far end is "a high-impedance logic input"; 103 mV dropped across
+    that 100 ohm (~4.9 kOhm equivalent DC load) is what MAKES that premise true. R2/R1
+    are therefore fixed by a justification written on ANOTHER team's board, not free
+    parameters of this one -- which is exactly why the CTR margin below has to be closed
+    on the PULL-UP side, not by touching this current.
 
-    R3 (47k, not a smaller "obvious" value like 10k): pulls U1's phototransistor
-    collector to +5V, feeding the Schmitt input. Sized up from a first-pass 10k
-    specifically because R2/R1 (and therefore the LED current) are NOT adjustable here --
-    TLP291's own "CTR 50-100%" spec means worst-case collector current at 1.03 mA of LED
-    drive could be as low as ~0.5 mA; a 47k pull-up only needs ~0.09 mA to pull the node
-    below 74HCT14's 0.8V VIL, giving comfortable margin over that worst case without
-    touching the one current this sheet is not allowed to change. See task-6-report.md's
-    concerns section: TLP291's real CTR-vs-IF curve at exactly 1.03 mA is worth
-    re-confirming against a datasheet (or the eventual real, BOM-locked part) at bring-up.
+    R3 (100k -- FIX ROUND 1, raised from a first-pass 47k on coordinator review): pulls
+    U1's phototransistor collector to +5V, feeding the Schmitt input. Required collector
+    current to pull the node fully to 0V through 100k is 5V/100k = 0.050 mA; at the FIXED
+    1.03 mA LED current this demands CTR >= 4.9%. TLP291 Rank Y (TLP291_RANK, ordered
+    explicitly -- see that constant's own comment) GUARANTEES CTR >= 50% at IF=5mA,
+    VCE=5V -- 10.2x margin AT THAT CONDITION. NOTE1 gives the honest remainder: Toshiba's
+    own datasheet has NO guaranteed minimum at 1.03 mA (5x below the 5mA characterisation
+    point) for any rank, only a reference IC/IF-IF curve explicitly marked "not
+    guaranteed by production test" -- read directly (TLP291 datasheet, 2014-09-22, p.6)
+    before writing this, per this repo's own CLAUDE.md rule, and reported as what it
+    actually is: reference, not guarantee.
 
     U2 (74xx:74HC14, unit 1 only carries real work): REWARD_IN_RAW -> REWARD_IN [contract
     net]. 74HCT14 has no distinct installed symbol (checked directly, same situation
@@ -332,7 +377,7 @@ def _place_input_chain(sch, refs):
     d1 = bidirectional_clamp(sch, X_D1, Y_D1, "RWD_IN_PROT", "+5V", "GND")
     r2 = two_pin(sch, "Device", "R", "R", "3.6k", X_R2, Y_R2, "RWD_IN_PROT", "RWD_LED_A", footprint=FOOTPRINT_R)
     u1 = place_tlp291(sch, X_U1, Y_U1, "RWD_LED_A", "GND", "GND", "REWARD_IN_RAW")
-    r3 = two_pin(sch, "Device", "R", "R", "47k", X_R3, Y_R3, "+5V", "REWARD_IN_RAW", footprint=FOOTPRINT_R)
+    r3 = two_pin(sch, "Device", "R", "R", "100k", X_R3, Y_R3, "+5V", "REWARD_IN_RAW", footprint=FOOTPRINT_R)
 
     u2_ref = sch.next_ref("U")
     p1 = sch.place(
@@ -467,12 +512,14 @@ def _place_output_driver(sch, refs):
     convention as D1, protecting this board's own driver transistor from whatever
     wl-sync's cable end can inject.
 
-    R8 (100R) + FB2 (ferrite) + J2: WITNESS_DRV -> R8 -> WITNESS_L -> FB2 -> WITNESS_BNC
-    -> J2's centre pin; J2's shell -> CHASSIS. Same series-R-then-clamp-then-choke
-    topology as the input side, mirrored -- "every panel connection on this board carries
-    both" (Step 3's own brief text), and the 100R reuses this board's own established
-    panel-series value (R1's own value, NOTE1) since nothing here calls for a different
-    one.
+    R8 (100R) + FB2 (ferrite, differential-mode only -- FIX ROUND 1, see NOTE2) + J2:
+    WITNESS_DRV -> R8 -> WITNESS_L -> FB2 -> WITNESS_BNC -> J2's centre pin; J2's shell ->
+    CHASSIS. Same series-R-then-clamp-then-ferrite topology as the input side, mirrored --
+    "every panel connection on this board carries both" (Step 3's own brief text), and
+    the 100R reuses this board's own established panel-series value (R1's own value,
+    NOTE1) since nothing here calls for a different one. Common-mode suppression on this
+    line is a clip-on ferrite on the assembled coax (BOM item, NOTE2) -- FB2 does not
+    provide it.
     """
     r7 = two_pin(sch, "Device", "R", "R", "470", X_R7, Y_R7, "+5V", "WITNESS_LED_A", footprint=FOOTPRINT_R)
     u4 = place_tlp291(sch, X_U4, Y_U4, "WITNESS_LED_A", "WITNESS_OUT", "GND", "WITNESS_DRV")
@@ -518,6 +565,22 @@ def _place_annotations(sch):
         "load -- silently breaks a justification written on ANOTHER team's board, not",
         "just this one. R1=100R and R2=3.6k are therefore fixed by that arithmetic, not",
         "free parameters of this sheet.",
+        "",
+        "CTR MARGIN, CLOSED NOT DEFERRED (FIX ROUND 1, coordinator review): U1 is TLP291,",
+        "not TLP2361 (no installed symbol -- see place_tlp291()); TLP291's output current",
+        "is CTR x I_F, so at a FIXED 1.03mA this sheet cannot raise LED current for margin",
+        "-- R3 (the collector pull-up) is the only lever. R3=100k needs I_C=5V/100k=",
+        "0.050mA to pull the node fully LOW, i.e. CTR>=4.9% at 1.03mA. TLP291 Rank Y",
+        "(ordered explicitly -- TLP291_RANK) GUARANTEES CTR>=50% at IF=5mA, VCE=5V (Toshiba",
+        "TLP291 datasheet, 2014-09-22, p.2/p.4) -- 10.2x margin AT THAT CONDITION.",
+        "HONEST REMAINDER: Toshiba publishes NO guaranteed CTR minimum at 1.03mA for any",
+        "rank -- only a reference IC/IF-IF curve (same datasheet, p.6), explicitly marked",
+        "\"presented for reference only and not guaranteed by production test\". That curve",
+        "is still rising from 0.1mA through a peak near 5-10mA, with no collapse by 1mA --",
+        "consistent with, but not a guarantee of, margin at the real operating point. If a",
+        "guaranteed number ever matters more than this reference curve, the fix is a",
+        "logic-output opto (HCPL-0201/-0211/-2201/6N137 class, all installed in Isolator),",
+        "not a bigger R3.",
     ], X_NOTE, Y_NOTE1)
 
     note_block(sch, [
@@ -527,22 +590,29 @@ def _place_annotations(sch):
         "on the power sheet (Task 5, 1M ohm || 10nF) -- a second bond anywhere, including",
         "here, is a ground loop a netlist cannot distinguish from a correct one.",
         "",
-        "COMMON-MODE CHOKE, each BNC line, inboard of the shield bond (spec Sec.7.5,",
-        "IO-001): CM current on attached cables dominates radiated coupling at 30-300MHz,",
-        "and the scale is microamps -- 5uA on a 1m cable at 100MHz gives 46.4dBuV/m at 3m.",
-        "This board's coax runs 2-3m through the recording environment. The shield bond",
-        "fixes the shield's CONTINUITY; it does nothing about common-mode current already",
-        "flowing on it.",
+        "COMMON-MODE CURRENT ON THIS BOARD'S COAX (spec Sec.7.5, IO-001) dominates",
+        "radiated coupling at 30-300MHz, and the scale is microamps -- 5uA on a 1m cable",
+        "at 100MHz gives 46.4dBuV/m at 3m. This board's coax runs 2-3m through the",
+        "recording environment. The shield bond fixes the shield's CONTINUITY; it does",
+        "nothing about common-mode current already flowing on it.",
         "",
-        "JUDGMENT CALL: IO-001 itself offers \"a ferrite, CM choke or TVS\" as equivalent",
-        "mitigations. A true differential 2-winding CM choke needs a second, genuinely",
-        "distinct return conductor threaded through its other winding -- this board's",
-        "shield bonds solidly and directly to CHASSIS (no series impedance permitted",
-        "there, previous paragraph), so there is no separate local-return conductor",
-        "available without inventing a split-ground topology this board does not",
-        "otherwise use. FB1/FB2 (a single 2-pin Device:FerriteBead each, in series with",
-        "the centre conductor only) is placed instead -- the simpler of IO-001's own named",
-        "options, not a downgrade from it.",
+        "FIX ROUND 1 -- THE SPEC WAS WRONG, NOT THE IMPLEMENTATION (coordinator review,",
+        "spec commit 4ca5163): Sec.7.5 originally asked for \"a common-mode choke at each",
+        "BNC\" as though it were a board part. It is not. Common-mode current on a coax",
+        "flows on the OUTSIDE of the shield; a series part on the centre conductor (FB1/",
+        "FB2) is DIFFERENTIAL-mode only and cannot touch it. Choking CM needs the centre",
+        "conductor AND the shield through a COMMON core -- for a panel BNC whose shield",
+        "bonds to the enclosure at the connector (this sheet's own 360-degree bond,",
+        "previous paragraph), that means a CLIP-ON FERRITE ON THE ASSEMBLED CABLE, not a",
+        "footprint on this board.",
+        "",
+        "CM SUPPRESSION ON RWD_IN_BNC AND WITNESS_BNC IS THEREFORE A BOM/ASSEMBLY ITEM --",
+        "one clip-on ferrite per coax, specified at BOM lock, NOT a symbol on this",
+        "schematic. FB1/FB2 remain placed because a series bead still earns its place for",
+        "differential-mode/general HF noise on the centre conductor -- but they are NOT",
+        "the common-mode measure, and must not be read as one. A series part sitting where",
+        "a reader expects the CM measure is worse than no part: it makes the board look",
+        "like it addresses a mechanism it cannot touch.",
     ], X_NOTE, Y_NOTE2)
 
     note_block(sch, [
@@ -610,16 +680,17 @@ def _place_annotations(sch):
         "(100k is deliberately weak).",
         "",
         "PART SUBSTITUTIONS (no installed KiCad symbol for the brief's exact class):",
-        "U1/U4 placed as Isolator:TLP291 (real, installed, currently-produced) standing in",
-        "for \"TLP2361-class\" -- grepped every .kicad_sym on this machine, no TLP2361",
-        "anywhere. TLP2361 is documented elsewhere as a fast photologic coupler; TLP291 is",
-        "a plain phototransistor coupler and therefore slower (microseconds, not the tens-",
-        "of-ns this sheet's own arithmetic note assumes) -- immaterial against this",
-        "design's ~1ms/200ms timing budget, but worth re-checking TLP291's real CTR-vs-IF",
-        "curve at exactly 1.03mA (or the eventual real BOM-locked part's own) at bring-up;",
-        "R3=47k (input pull-up) is sized up from 10k specifically for margin against that.",
-        "FB1/FB2 placed as a single 2-pin Device:FerriteBead per line, not a 4-pin",
-        "differential common-mode choke -- see the panel/CM-choke note above for why.",
+        "U1/U4 placed as Isolator:TLP291(Y,E) (real, installed, currently-produced)",
+        "standing in for \"TLP2361-class\" -- grepped every .kicad_sym on this machine, no",
+        "TLP2361 anywhere. This is a substitution IN KIND, not just speed: TLP2361 is a",
+        "LOGIC-OUTPUT coupler (CTR-independent); TLP291 is a bare PHOTOTRANSISTOR coupler",
+        "(output = CTR x I_F). See NOTE1 for the CTR margin this substitution actually",
+        "requires, closed against Toshiba's real datasheet, not deferred to bring-up.",
+        "",
+        "FB1/FB2 placed as a single 2-pin Device:FerriteBead per line -- differential-mode",
+        "only, NOT the common-mode measure. See NOTE2 (FIX ROUND 1): design spec Sec.7.5's",
+        "own \"common-mode choke\" ask was wrong as a board part; CM suppression on this",
+        "line is a clip-on ferrite on the assembled cable, a BOM item, not a symbol here.",
     ], X_NOTE, Y_NOTE7)
 
 
