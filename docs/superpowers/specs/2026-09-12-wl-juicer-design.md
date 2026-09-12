@@ -87,6 +87,7 @@ absence detector:
 | **LOW** (we actively sink) | armed, healthy, idle |
 | **HIGH pulse, ~200 ms** | one dose. **Rising edge = encoder-confirmed rotor onset (±1 ms). Falling edge = encoder-confirmed completion of the revolution.** Pulse width is the true delivery interval |
 | **HIGH for > T_fault** | fault, inhibited, priming/purging, powered off, cable unplugged, **or a dose that started and failed to complete** |
+| **Short LOW pulses (20 ms) while the line is HIGH** | configuration announcement, emitted while **disarmed** only — see §2.2.1 |
 
 `T_fault = nominal dose duration + 200 ms`, where nominal dose duration = revolutions ×
 the revolution period (200 ms at the nominal 1000 steps/s) — so **400 ms at the nominal
@@ -109,6 +110,33 @@ out of that, none of which a fixed-width pulse would give:
 At the 4 doses/s sustained maximum the line is HIGH 200 ms, LOW 50 ms — hardware enforces a
 minimum 50 ms LOW between dose pulses (§3.1), so consecutive doses can never merge into
 something a reader would score as a stuck-HIGH fault.
+
+#### 2.2.1 Configuration announcement
+
+**The problem it solves is not the air sensor; it is that two numbers a decoder needs are
+otherwise carried only by a human.** Delivered volume is `completed pulses × µL/dose`, and
+`T_fault` derives from the dose setting — so revolutions-per-dose and the fitted capability
+set have to reach the session snapshot. Before this, they did so by someone reading DIP
+switches onto a checklist, which is precisely the kind of fact this lab has learned not to
+trust.
+
+On each transition into the armed state, and again on any configuration change, the box
+emits a short burst of **20 ms LOW-going pulses while the line is otherwise HIGH**: a
+fixed preamble, then revolutions-per-dose, then capability flags (air sensor fitted, float
+switch fitted). The line then settles LOW = armed.
+
+**The two encodings cannot be confused, structurally rather than by convention:**
+
+| | Polarity | Baseline | Width | Arm state |
+|---|---|---|---|---|
+| Dose | HIGH-going | LOW | ≥ 200 ms | armed only |
+| Config | LOW-going | HIGH | 20 ms | disarmed only |
+
+Opposite polarity, opposite baseline, an order of magnitude apart in width, and mutually
+exclusive arm states. A decoder that confuses them has to get all four wrong at once.
+
+See §4.3 for why letting the supervisor drive this line does not cost the "can only
+subtract" property.
 
 Consequences:
 
@@ -244,14 +272,28 @@ the wrong trade.
 
 ### 4.3 Supervisor MCU — can only ever subtract
 
-Reads the encoder, air sensor, float switch, battery and temperature. Drives exactly two
-things: `ARM` (one AND-gate input) and `QUIET` (§6.2).
+Reads the encoder, air sensor, float switch, battery and temperature. Drives exactly three
+things: `ARM` (one AND-gate input), `QUIET` (§6.2), and the configuration announcement
+(§2.2.1).
 
 **It has no path to generate a step pulse.** A hung, wrong or malicious supervisor can stop
 rewards; it cannot cause one, enlarge one, or speed them up. `wl-expcontroller`'s
 architecture doc lists "reward scheduling and per-delivery limits" among modules requiring
 human review as welfare-critical; this obtains the property by construction rather than by
 review.
+
+**Nor can it forge a dose on the witness line**, despite driving that line during the
+announcement. One hardware gate sources the witness output from the encoder path while
+`ARM` is asserted and from the supervisor while it is not:
+
+```
+WITNESS = ARM ? encoder_dose_pulse : mcu_config_pulse
+```
+
+A dose pulse is by definition HIGH-going from a LOW baseline, and the LOW baseline exists
+only in the armed state — where the supervisor's driver is physically disconnected. So the
+supervisor can say what the box *is*, and never that it *delivered*. The distinction is
+enforced by the multiplexer, not by firmware discipline.
 
 ---
 
@@ -340,8 +382,32 @@ detection is insensitive to opacity.
 | Coupling | dry, no gel; tube clips in |
 | Fluids | "saline and water"; "low-viscosity fluids which contain **no or only little filler**" |
 | EMC | developed against EN 60601-1-2 |
+| Cable | fixed 1 m shielded pigtail, 4 poles + shield; **shield is not connected inside the sensor** |
 
 Cyclic self-test and self-adjustment to ambient are built in.
+
+**Part, resolved against the tube already specified in §8.** The ordering table sizes the
+sensor by tube OD, and the specified PE delivery line is 1.6 mm ID × 2.4 mm OD:
+
+> **ABD05.56** — rectangular — channel width 1.8 mm — typical tube OD **2.4 mm** — order
+> number **200 02 0057**
+
+An exact match, so no sample-and-wait round trip is needed to size it. The order numbers in
+that table run irregularly (`.55`→`0056`, `.56`→`0057`), so confirm the number at quote.
+Rectangular is the mountable version (§6.4).
+
+**Output polarity is what makes the whole failure story converge** (default Mode 0):
+
+| Condition | ABD-OUT |
+|---|---|
+| Liquid | **L** |
+| Air / bubble | **H** |
+| Internal error, from its own cyclic self-test | **H** |
+
+With a pull-up on our side, **absent, unpowered, disconnected and broken-cable also read
+H**. Every failure mode — including sensor death mid-session and "never fitted" — lands on
+the same unsafe state, and the supervisor's arming rule is one comparison: ABD-OUT must be
+LOW. Sensor health arrives free on the same wire.
 
 **The 5 kHz repetition rate is in the spike band**, and supply-current modulation is the
 coupling path. Handled by the **`QUIET` gate**: the sequencer power-gates the sensor off for
@@ -375,6 +441,65 @@ intent: a box that has just been switched on has not yet proved anything.
 
 A low-level switch (~€4) so a session can be stopped cleanly before the line runs dry rather
 than after. Redundant with the air sensor by design — it warns earlier.
+
+### 6.4 The air sensor as a drop-in
+
+The ABD05 is the largest and least certain line in the budget (§13), and it is the only part
+here whose price is unquoted. **It is therefore designed as populate-or-don't**: the board
+and chassis are built for it, the box runs without it, and fitting it later requires no
+rework and — critically — **no recalibration**.
+
+**Electrical slot.** A 5-way keyed connector matching the fixed pigtail: +5 V (red), GND
+(blue), ABD-IN (yellow), ABD-OUT (white), and shield, which we tie to GND at our end because
+the datasheet states it is not connected inside the sensor. Three of its requirements are
+obligations rather than options:
+
+- *"There is no fuse in the sensor. The maximum current must be rated to 200 mA! The power
+  consumption must be limited in MDEV."* → the feed is current-limited (polyfuse or
+  current-limited LDO). This is on us; the sensor will not protect itself.
+- *"There is no protection against reverse polarity implemented."* → the connector is keyed.
+- *"Protect the lines of power supply against overvoltage!"* → TVS on the feed.
+
+Its own filtered LDO, because ±0.2 V with < 100 mV ripple is tight, power-gated by `QUIET`
+(§6.2). **ABD-IN routes to the supervisor's UART** — it is the UART receive line in default
+Mode 0 — so interface-mode configuration and commanded self-test remain reachable later
+without touching the board.
+
+**Mechanical slot**, from the datasheet's own drawings for the rectangular version:
+
+| | |
+|---|---|
+| Envelope | **35 × 35 × 30 mm** |
+| Mounting | **2 × M4 threaded, depth 8**, on a 27 mm diagonal |
+| Tube entry | channel on the top face; tube drops in, so tube changes need no unbolting |
+| Cable | approx Ø3, exits the bottom face |
+
+The chassis plate carries that footprint whether or not the sensor is bought. **When
+unfitted, a printed dummy block of the same footprint holds the delivery tube at the same
+channel height and on the same path.** That is the detail that makes this a genuine drop-in
+rather than a rebuild: the fluid path is geometrically identical either way, so §9's dose
+calibration and the fluid-latency constant behind decision 4 both survive the upgrade
+unchanged. Without the dummy block, fitting the sensor would silently move the tube and
+invalidate both.
+
+**Degraded mode, stated honestly.** The bypass is a physical link on the board, never a
+software setting. With it set:
+
+- A dose pulse means *"the rotor completed a revolution"* — and no longer *"and the line was
+  liquid."* For `wl-expcontroller`, the dose count degrades from **volume delivered** to
+  **revolutions completed** (§11.2).
+- A dry or air-locked delivery line is undetectable. The reservoir float switch (§6.3) is
+  the only remaining fluid check, and it sits upstream of the pump, so it cannot see an
+  air-locked delivery line at all.
+- The capability flag in the configuration announcement (§2.2.1) is cleared, so **the
+  degraded semantics are visible in the recorded data**, not merely on a checklist. This is
+  the reason §2.2.1 exists at all.
+
+**Fallback if the quote is unacceptable.** The decision to revisit is decision 8 (ultrasonic
+vs. optical), not the rest of the design. An Introtek equivalent (BD8/BD9 or MABS) drops
+into the same slot — same 5 V/TTL interface class, same mounting approach. Substituting an
+*optical* sensor means accepting detection that works for juice or for water but not
+reliably for both, which is the trade decision 8 was made to avoid.
 
 ---
 
@@ -528,7 +653,9 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
 | 6 | Linear motor drive, no switching regulator anywhere | Recording spans Neuropixels, Intan, EEG and ECoG; 7–14 % duty makes linear drive affordable (§5) |
 | 7 | Battery, floating, die-cast aluminium enclosure | Mounting case B (inside the booth, 1.5 m from the animal) is only defensible this way, and it makes case A free |
 | 8 | Ultrasonic air sensor, not optical | Optical inverts sign between clear water and opaque juice; both are used (§6.2) |
-| 9 | Tube selection precedes sensor ordering | The sensor version is sized to the specific tube |
+| 9 | Tube selection precedes sensor ordering | The sensor version is sized to the specific tube. **Resolved:** §8's 2.4 mm OD tube selects ABD05.56 |
+| 14 | Air sensor is a populate-or-don't drop-in | It is the only unquoted part and the largest cost risk; the slot costs a connector, an LDO and a chassis footprint. A printed dummy block keeps the fluid path identical so fitting it later needs no recalibration (§6.4) |
+| 15 | Box announces its own configuration on the witness line | Delivered volume and `T_fault` both depend on numbers that otherwise reach the session snapshot only via a human reading DIP switches. Opposite polarity, baseline, width and arm state from dose pulses, and a hardware multiplexer means the supervisor still cannot forge a dose (§2.2.1, §4.3) |
 | 10 | Three-state witness on one line | `wl-sync` has one spare front-panel port; its pull-ups make absence detectable if the idle state is LOW |
 | 11 | Mechanical charge interlock, not a checklist line | `wl-shook` documented the failure and accepted a checklist; this closes it for near-zero cost |
 | 12 | No window, quick-release lid | Shield integrity without making tube changes a chore |
@@ -556,6 +683,12 @@ Its S6 §4 "Volume is time" is superseded by "volume is doses"; open item #4 clo
 §9 procedure. Tasks must emit N pulses for N doses, and the note states the minimum
 inter-pulse interval accepted (§3.1).
 
+It must also state the **degraded semantics**: with the air sensor unfitted (§6.4), a dose
+count is *revolutions completed*, not *volume delivered*. The capability flag in the
+configuration announcement (§2.2.1) is what tells a reader which of the two a given session
+recorded, so the note specifies that encoding as part of the contract rather than leaving it
+an internal detail.
+
 ### 11.3 `wl-works` checklist lines
 
 In the challenge-response form its checklist design §2.1 requires:
@@ -565,6 +698,7 @@ wl-juicer … ARMED, witness LOW
 wl-juicer charge port … COVERED
 wl-juicer line … PRIMED
 wl-juicer calibration … CURRENT
+wl-juicer air sensor … FITTED
 ```
 
 ### 11.4 This repo's `wl.yaml`
@@ -593,6 +727,10 @@ control.
 | Air sensor on water **and** juice | inject a deliberate bubble in each |
 | Disconnection recorded as FAULT | unplug the BNC; confirm FAULT appears in the sync record |
 | Prime/purge produce no phantom doses | prime for 30 s; confirm zero dose pulses recorded |
+| Unplugging the air sensor refuses arming | with the bypass link set, confirm it *does* arm and the capability flag clears — a bypass that changes nothing observable is not a bypass |
+| Configuration announcement decodes | change one DIP and confirm the decoded revolutions-per-dose changes with it |
+| Supervisor cannot forge a dose | drive the announcement output continuously while armed; confirm **no** pulse reaches the witness line |
+| **Dummy block preserves calibration** | calibrate with the dummy block, fit the sensor, recalibrate; confirm the two agree inside the dose CV — this is the claim §6.4 rests on |
 | **Rig noise floor, pump cycling vs. idle** | — see §14 |
 
 Board-level order of operations follows `wl-shook/docs/lessons-for-future-projects.md` §11:
@@ -622,7 +760,7 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 | OEM stepper peristaltic head + low-inductance NEMA-11 motor | 60–120 |
 | Linear drive (2 × op-amp, sense, pass MOSFETs, H-bridges, heatsinks) | ~25 |
 | Rotor encoder, reservoir float switch | ~10 |
-| **SONOCHECK ABD05 (or Introtek equivalent)** | **150–350, quote required** |
+| Air-sensor slot: keyed connector, filtered LDO, polyfuse, TVS, printed dummy block | ~8 |
 | Dose sequencer (74HC logic, crystal, DIP) + supervisor MCU | ~12 |
 | Input optocoupler, isolated output, clamps | ~8 |
 | 2S2P Li-ion ~7 Ah + BMS + charger + fuel gauge | 45–65 |
@@ -630,13 +768,18 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 | 2 × BNC (Amphenol RF 112404), panel parts, 2 × SS union, tubing | ~55 |
 | 4-layer PCB, 5 off | ~30 |
 | Die-cast aluminium enclosure + quick-release lid + interlock plate | 35–55 |
-| **Total** | **~460–760** |
+| **Base build, sensor slot fitted but empty** | **~320–420** |
+| **+ SONOCHECK ABD05.56, dropped in later or at build** | **+150–350, quote required** |
+| **Total, fully populated** | **~470–770** |
 
-**The air sensor is the single largest and least certain line**, and it is the one the
-budget was explicitly extended to accommodate. Without it the total is ~€310–410. If the
-quote comes back above the top of this range, the decision to revisit is decision 8
-(ultrasonic vs. optical), not the rest of the design — and revisiting it means accepting
-that air detection works for juice or for water but not reliably for both.
+**The air sensor is the single largest and least certain line** — and the only unquoted one.
+Decision 14 makes that a schedule problem rather than a budget gate: the base build stands
+on its own at ~€320–420, and the sensor drops into a slot that costs ~€8 to reserve, with no
+rework and no recalibration when it arrives (§6.4).
+
+If the quote comes back unacceptable, the thing to revisit is decision 8 (ultrasonic vs.
+optical), not the rest of the design — and revisiting it means accepting air detection that
+works for juice or for water but not reliably for both.
 
 ---
 
@@ -652,8 +795,12 @@ Included because a spec that lists only its strengths is itself a check that can
 - **No pump head or motor has been selected.** §5.1's inductance constraint and §5.2's
   geometry constraint are requirements on a part not yet chosen, and they may not both be
   satisfiable off the shelf.
-- **The SONOCHECK is not priced or quoted**, and its version depends on a tube not yet
-  selected. Cost is estimated from class, not from a quote.
+- **The SONOCHECK is not priced or quoted.** Its version is now resolved (ABD05.56, from the
+  ordering table against §8's 2.4 mm OD tube), but cost is still estimated from class. This
+  is the reason for decision 14 rather than an argument against the part.
+- **The dummy block's tube-path equivalence is asserted, not measured.** §6.4's whole claim —
+  that fitting the sensor later needs no recalibration — rests on it, and the test plan's
+  last row is the only thing that would establish it.
 - **`wl-sync` channel availability for `J5B` is unconfirmed** (§2.3), and its README records
   several buffer banks fully spent.
 - **Fluid-arrival latency is asserted to be a stable fixed offset.** That is the premise
