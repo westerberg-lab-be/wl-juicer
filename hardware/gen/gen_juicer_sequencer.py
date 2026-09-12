@@ -87,14 +87,22 @@ SEQUENCER_SHEETFILE = "sheets/sequencer.kicad_sch"
 #   docstring, since superseded); the preset-readback trio is new
 #   (_place_preset_readback()).
 #
+#
+# FIX ROUND 4: QUEUE_OVERFLOW_CLR_N joins the list as CONSUMED (this sheet's share
+# 12 -> 13). Round 3 derived the need for it, refused to invent it, and flagged it;
+# the spec and the plan then ratified it as the project's 23rd contract net --
+# active-LOW, produced by Task 9, idling HIGH so a hung or absent supervisor leaves
+# the fault STANDING. The name carries its polarity deliberately. Declared here now
+# that it is ruled, so this generator's own claim matches the project's.
+#
 # STEP_CLK is still real but deliberately NOT here -- it never leaves this sheet.
 # ---------------------------------------------------------------------------
 CONTRACT_NETS = {
-    "REWARD_IN", "ARM_SW", "QUIET_SW",                              # consumed
+    "REWARD_IN", "ARM_SW", "QUIET_SW", "QUEUE_OVERFLOW_CLR_N",      # consumed
     "STEP", "DIR", "DOSE_ACTIVE", "QUIET", "ARM", "QUEUE_OVERFLOW",  # produced
     "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD",                     # produced
 }
-assert len(CONTRACT_NETS) == 12
+assert len(CONTRACT_NETS) == 13
 
 # ---------------------------------------------------------------------------
 # Footprints. Every one checked directly against this machine's installed KiCad
@@ -341,22 +349,56 @@ def _place_step_clock(sch, refs):
 def _place_queue_counter(sch, refs):
     """Step 2: the dose queue -- REWARD_IN's rising edge, shaped into one clean clock
     edge by a monostable (_place_monostables(), unit MONO_A1), increments this 74HC193
-    up/down counter (depth 15, i.e. exactly the 4 bits this part gives). Decremented on
-    dose completion by DOSE_DONE_CLK (the down-counter cascade's own final ~BO,
-    _place_down_counter()) -- so the queue always reads "doses not yet completed",
-    including whichever one is currently in progress; see _place_control_logic()'s own
-    docstring for why that is the correct convention given this sheet's DOSE_ACTIVE-
-    gated start condition, not merely a convenient one.
+    up/down counter (depth 15, i.e. exactly the 4 bits this part gives). Decremented
+    once per dose by PRESET_LOAD_N (fix round 4 -- see below), so the queue reads
+    "doses REQUESTED BUT NOT YET DISPATCHED". The in-flight dose is NOT in this count;
+    it is accounted for by DOSE_ACTIVE_BAR in _place_control_logic()'s own start tree,
+    which is what actually prevents a second dispatch against a still-running dose.
+
+    FIX ROUND 4 -- DOWN WAS DOSE_DONE_CLK, AND THAT WAS TWO DEFECTS, NOT A CONVENTION.
+    Rounds 0-3 wired this pin to DOSE_DONE_CLK (the dose down-counter cascade's own
+    final ~BO) and documented the queue as "doses not yet COMPLETED, including the one
+    in flight". Read against the real part, neither half of that was true:
+
+      (a) SCLS122D p.2, verbatim: "the borrow (~BO) output produces a low-level pulse
+          WHILE the count is zero (all outputs low) and DOWN is low". ~BO is a LEVEL,
+          not an edge. Between doses the dose down-counter sits at 0000 AND its own
+          DOWN input (GATED_STEP) is frozen LOW -- because GATED_STEP is ANDed with
+          DOSE_ACTIVE, which the completing borrow just cleared. So DOSE_DONE_CLK is
+          held LOW for the WHOLE inter-dose interval, not pulsed: it rises at the next
+          dose's parallel LOAD and falls at that dose's completion. This counter
+          therefore never decremented at completion at all -- it decremented on
+          DOSE_DONE_CLK's RISING edge, i.e. at the NEXT dose's start. The stated
+          convention and the built circuit disagreed, and the built one was right by
+          accident: had the decrement really landed at completion, QUEUE_NOT_EMPTY
+          would still have read 1 at the instant DOSE_ACTIVE_BAR released.
+      (b) Worse, a DOWN input held LOW between doses violates the part's own stated
+          operating condition on EVERY reward edge: SCLS122D p.4 note B, verbatim --
+          "When counting up, count-down input must be high; when counting down,
+          count-up input must be high." Same class of defect as the saturation gate's
+          (see _place_queue_guard()), on the other clock pin of the same chip.
+
+    The fix keeps the behaviour the circuit actually had and makes the pin legal:
+    DOWN is now PRESET_LOAD_N, the ~10us active-LOW dose-START pulse
+    (_place_monostables()) that already loads the dose down-counter. It idles HIGH
+    (note B satisfied for every up-count), pulses exactly once per dose, and its
+    TRAILING rising edge -- the edge that decrements -- lands ~10us AFTER the load
+    that has already pulled DOSE_ACTIVE_BAR low, so the decrement is strictly ordered
+    behind the latch hold rather than racing it.
 
     PIN FUNCTION (real, extracted from the installed 74xx:74HC193 symbol, not assumed):
     A/B/C/D (15/1/10/9) are the parallel PRESET data inputs -- unused on this instance
     (this counter is never parallel-loaded, only counted), tied GND rather than left
     floating. UP (5) / DOWN (4) are the two count-clock inputs (74193's own operating
     requirement: BOTH idle HIGH, and only the active one is pulsed low-then-high for a
-    count to register). DOWN gets the down-counter's own ~BO directly, as before.
+    count to register -- SCLS122D p.4 note B, and this is the ONLY instance of the part
+    on this sheet where both clock pins carry a real signal, so it is the only one
+    where note B constrains anything). Fix round 4 makes both pins idle HIGH: DOWN is
+    PRESET_LOAD_N (above), UP is GATED_UP, now forced to idle-HIGH rather than LOW when
+    the queue saturates (_place_queue_guard()).
     FIX ROUND 3: UP no longer gets REWARD_EDGE_N directly -- it gets GATED_UP
-    (_place_queue_guard()), REWARD_EDGE_N ANDed with QUEUE_ROOM, so a 16th edge
-    arriving at count 15 is BLOCKED rather than wrapping the count to 0000. Round 1's
+    (_place_queue_guard()), the shaped reward edge suppressed when the queue is full,
+    so a 16th edge arriving at count 15 is BLOCKED rather than wrapping to 0000. Round 1's
     own version wired REWARD_EDGE_N straight to UP: a bare modulo-16 counter with no
     interlock, so a 16th edge didn't lose one request, it silently forgot all fifteen
     pending doses -- the coordinator's own important finding, fixed in
@@ -401,7 +443,7 @@ def _place_queue_counter(sch, refs):
         "11": "+5V",                                              # ~LOAD: inactive
         "14": "POR",                                              # CLR: power-on-clear
         "5": "GATED_UP",                                          # UP -- fix round 3
-        "4": "DOSE_DONE_CLK",                                     # DOWN
+        "4": "PRESET_LOAD_N",                                     # DOWN -- fix round 4
         "3": "QUEUE_QA", "2": "QUEUE_QB", "6": "QUEUE_QC", "7": "QUEUE_QD",
         "8": "GND", "16": "+5V",
     }
@@ -436,17 +478,47 @@ def _place_queue_guard(sch, refs):
         X           = AND(QUEUE_QA, QUEUE_QB)
         Y           = AND(QUEUE_QC, QUEUE_QD)
         QUEUE_ROOM  = NAND(X, Y)                    -- HIGH unless count==1111
-        GATED_UP    = AND(REWARD_EDGE_N, QUEUE_ROOM)
+        GATED_UP    = NAND(QUEUE_ROOM, REWARD_EDGE_P)   -- fix round 4; was an AND
 
-    QUEUE_ROOM HIGH (room available) lets GATED_UP follow REWARD_EDGE_N exactly, the
-    same edge that would have clocked UP directly before this fix. QUEUE_ROOM LOW
-    (count==1111, no room) forces GATED_UP to a constant LOW regardless of
-    REWARD_EDGE_N -- the queue's own UP pin never sees another rising edge until a
-    real dose completion (DOWN) makes room again, so the count HOLDS at 15 rather
-    than wrapping. GATED_UP idling LOW instead of the usual HIGH once saturated is a
-    real deviation from 74193's normal "both clocks idle HIGH" convention, but a
-    constant level (either level) never produces a spurious edge, so it is safe --
-    stated plainly rather than silently relied on.
+    THE SUPPRESSION POLARITY -- FIX ROUND 4, AND THE ROUND-3 VERSION WAS WRONG TWICE.
+    Round 3 wrote `GATED_UP = AND(REWARD_EDGE_N, QUEUE_ROOM)` and defended forcing the
+    line LOW at saturation with "a constant level (either level) never produces a
+    spurious edge". Both the premise and the conclusion fail against the real part:
+
+      (1) It violates the part's own stated operating condition. SCLS122D p.4 note B,
+          verbatim: "When counting up, count-down input must be high; when counting
+          down, count-up input must be high." Count 15 is exactly the state a
+          legitimate dose-dispatch decrement on DOWN has to fire from, and the round-3
+          gate holds UP LOW throughout it. The datasheet's requirement is about the
+          LEVEL, not about edges, and its own logic diagram (p.3) shows UP and DOWN
+          feeding shared steering gates ahead of every flip-flop -- so "no spurious
+          edge" does not answer it.
+      (2) The constant level was not even constant. QUEUE_ROOM is a live function of
+          the queue's own outputs, so the moment a decrement takes the count 15 -> 14,
+          QUEUE_ROOM rises, and an AND with REWARD_EDGE_N (idle HIGH) turns that into a
+          RISING EDGE ON UP -- re-incrementing straight back to 15. Once saturated the
+          round-3 queue could never come down: every decrement was undone by the gate
+          that was supposed to be protecting it. The gate manufactured the very edge
+          its own docstring said a constant level could not produce.
+
+    The fix suppresses the edge by forcing the line to its IDLE-HIGH state instead of
+    LOW, which satisfies note B and removes the manufactured edge in one change:
+    `GATED_UP = NAND(QUEUE_ROOM, REWARD_EDGE_P)`, where REWARD_EDGE_P is the reward
+    shaper's Q output (the true complement of REWARD_EDGE_N, taken from the same
+    monostable's other pin -- previously no_connect -- rather than synthesised by an
+    extra inverter, so no Q/~Q skew is ever combined).
+
+      - Room available (QUEUE_ROOM=1): GATED_UP = NOT(REWARD_EDGE_P) = REWARD_EDGE_N.
+        Bit-for-bit the waveform the UP pin saw before this whole guard existed: idle
+        HIGH, ~10us LOW, incrementing on the trailing rising edge.
+      - Full (QUEUE_ROOM=0): GATED_UP = 1, constant HIGH -- idle, note-B-legal, and
+        the request is dropped (and latched as a fault, below) instead of wrapping.
+      - Decrement 15 -> 14 (QUEUE_ROOM 0 -> 1) with no request in flight
+        (REWARD_EDGE_P = 0, its idle): GATED_UP = NAND(1,0) = 1, and it was
+        NAND(0,0) = 1 before. NO TRANSITION AT ALL -- defect (2) is structurally gone,
+        not merely made unlikely.
+      - Increment 14 -> 15 (QUEUE_ROOM 1 -> 0) happens only just AFTER GATED_UP's own
+        rising edge has been taken; the gate then drives HIGH -> HIGH. No glitch.
 
     THE OVERFLOW-EVENT MONOSTABLE catches the QUALIFIED edge -- REWARD_EDGE_N's own
     rising edge, but ONLY the ones that arrive while QUEUE_ROOM is LOW -- using the
@@ -461,21 +533,43 @@ def _place_queue_guard(sch, refs):
     active-LOW pulse -- a genuine SET-bar event, not a state sample.
 
     THE LATCH: `QUEUE_OVERFLOW = NAND(OVERFLOW_EVENT_N, QUEUE_OVERFLOW_BAR)`,
-    `QUEUE_OVERFLOW_BAR = NAND(QUEUE_OVERFLOW_CLR_N, QUEUE_OVERFLOW)` -- identical
+    `QUEUE_OVERFLOW_BAR = NAND(OVERFLOW_RESET_N, QUEUE_OVERFLOW)` -- identical
     structure to the DOSE_ACTIVE and rate-limit latches. `QUEUE_OVERFLOW` remains the
     same contract net fix round 1 already established (still produced, still real);
     only its own derivation changed, from a momentary inverted `~CO` to a genuine
     latch.
 
-    `QUEUE_OVERFLOW_CLR_N` (the latch's own RESET-bar) HAS NO CONTRACT NET YET AND
-    NONE IS INVENTED HERE -- per the coordinator's own instruction ("tell me if it
-    needs a new contract net rather than inventing one"). No existing consumed net
-    (`ARM_SW`, `QUIET_SW`, `PRESET_CLK`, `PRESET_LOAD`) means "acknowledge this
-    fault" without overloading a different, already-defined supervisor action, so
-    this sheet proposes -- and does NOT assume -- a new contract net,
-    `QUEUE_OVERFLOW_CLR`, for Task 9 to drive. Pulled to +5V (idle HIGH = not
-    clearing) in the meantime: the SAFE default for an unimplemented clear path is
-    "the fault stays latched", not "the fault silently self-clears". See NOTE9.
+    `QUEUE_OVERFLOW_CLR_N` IS NOW CONTRACT NET 23, RATIFIED -- not a proposal. Round 3
+    flagged the need and refused to invent the net; the spec and plan took it
+    (docs/superpowers/specs/...design.md "The latch needs a clear line", and the plan's
+    own net-naming table): active-LOW, produced by Task 9, idling HIGH so a hung or
+    absent supervisor leaves the fault STANDING rather than silently clearing it.
+    Fix round 4 declares it here (CONTRACT_NETS 12 -> 13, consumed) and uses the ruled
+    spelling -- the trailing `_N` -- in every note on this sheet. Still pulled to +5V
+    locally because Task 9 does not exist as a file yet, same "producer doesn't exist"
+    precedent as ARM_SW/QUIET_SW; the pull direction IS the ruled idle state, not a
+    placeholder guess.
+
+    POWER-ON STATE -- FIX ROUND 4, AND NOBODY HAD MADE THE ARGUMENT. As built in round
+    3 this was two bare NAND gates with no CLR, unreached by POR (which covered the
+    five 74193 CLR pins only), with both control inputs idling HIGH and no engineered
+    ordering between them: a cross-coupled NAND latch in that condition comes up
+    genuinely undetermined. The consequence was bounded -- QUEUE_OVERFLOW feeds nothing
+    that can cause a dose -- but a fault indicator that can come up spuriously set
+    trains people to ignore it, which is the whole value of latching it. So the latch
+    is brought under POR rather than argued around: its RESET-bar is now
+    `OVERFLOW_RESET_N = AND(QUEUE_OVERFLOW_CLR_N, POR_N)`, asserted LOW if EITHER the
+    supervisor is clearing or the power-on pulse is active. POR_N is the Schmitt
+    inverter's own clean active-LOW POR (_place_control_logic(), inverter unit 5, tied
+    off until this round).
+
+    WHY THE POWER-ON CLEAR ACTUALLY RESOLVES, rather than merely being asserted: the
+    only signal that can fight it is the SET input OVERFLOW_EVENT_N, and that is a
+    monostable ~Q whose pulse is ~10us wide. POR is ~75-80ms. Even in the worst case
+    -- the 74HC123 powering up mid-pulse -- OVERFLOW_EVENT_N is back HIGH within 10us,
+    four orders of magnitude before POR releases, so the latch spends the overwhelming
+    majority of the POR window with RESET asserted and SET inactive, which is exactly
+    the cleared state, and it is that state POR leaves behind. See NOTE9.
     """
     # Same explicit-ref multi-gate-package pattern as every other stage on this sheet
     # (gate_pkg() lives inside _place_control_logic() as a closure, so it is not
@@ -519,12 +613,17 @@ def _place_queue_guard(sch, refs):
     gate_u = and_pkg(X_QUEUE_GATE, Y_QUEUE_GATE, [
         (1, "QUEUE_QA", "QUEUE_QB", "QUEUE_AND_AB"),
         (2, "QUEUE_QC", "QUEUE_QD", "QUEUE_AND_CD"),
-        (3, "REWARD_EDGE_N", "QUEUE_ROOM", "GATED_UP"),
+        # FIX ROUND 4: the overflow latch's reset-bar is the supervisor's own
+        # QUEUE_OVERFLOW_CLR_N ANDed with POR_N, so power-on clears the latch too.
+        (3, "QUEUE_OVERFLOW_CLR_N", "POR_N", "OVERFLOW_RESET_N"),
     ])
     latch_u = nand_pkg(X_QUEUE_LATCH, Y_QUEUE_LATCH, [
         (1, "QUEUE_AND_AB", "QUEUE_AND_CD", "QUEUE_ROOM"),
         (2, "OVERFLOW_EVENT_N", "QUEUE_OVERFLOW_BAR", "QUEUE_OVERFLOW"),
-        (3, "QUEUE_OVERFLOW_CLR_N", "QUEUE_OVERFLOW", "QUEUE_OVERFLOW_BAR"),
+        (3, "OVERFLOW_RESET_N", "QUEUE_OVERFLOW", "QUEUE_OVERFLOW_BAR"),
+        # FIX ROUND 4: the saturating UP gate, an AND no longer (see docstring) --
+        # NAND(QUEUE_ROOM, REWARD_EDGE_P) forces GATED_UP to idle HIGH when full.
+        (4, "QUEUE_ROOM", "REWARD_EDGE_P", "GATED_UP"),
     ])
     two_pin(sch, "Device", "R", "R", "100k", X_QUEUE_LATCH + SAT_DX, Y_QUEUE_LATCH + 3 * GATE_DY,
             "+5V", "QUEUE_OVERFLOW_CLR_N", footprint=FOOTPRINT_R)
@@ -731,20 +830,25 @@ def _place_monostables(sch, refs):
     orders of magnitude of margin) and short enough to be a negligible fraction of
     even the shortest step period.
 
-    THE GUARD PACKAGE (placed at X_MONO_GUARD, Y_MONO_GUARD), unit A -- FIX ROUND 1
-    removed the RC-timed rate limiter that lived here entirely (a crystal-derived
-    counter replaced it, _place_rate_limit_counter()); FIX ROUND 3 (commit a20ea26)
-    gives this unit a NEW job rather than leaving it tied off: the rate-limit
-    counter's own reload trigger. Triggered on DOSE_ACTIVE's FALLING edge -- dose
-    COMPLETION, not dose start, the coordinator's own critical finding against round
-    1's version (RATE_LIMIT_READY was set 250ms after a dose STARTED, which is only
-    a correct 50ms-after-END gap at the 1-revolution preset; at 2-4 revolutions the
-    next dose could start within gate delays of completion, reintroducing the
-    sub-35ms-gap failure rounds 1/2 existed to prevent). ~Q gives the same ~10us
-    active-LOW pulse shape as the LOAD-pulse unit above, here named `RATE_LOAD_N` --
-    it both reloads the rate-limit counter to its 49-count preset AND resets the
-    rate-limit-ready latch, so the 50ms gap is timed from EVERY dose's own real
-    completion, regardless of how long that dose ran.
+    SAME PACKAGE, unit A's OTHER OUTPUT -- FIX ROUND 4 labels the reward shaper's Q
+    pin (previously no_connect) as `REWARD_EDGE_P`, the true complement of
+    `REWARD_EDGE_N` straight off the part. _place_queue_guard()'s own saturating UP
+    gate needs the active-HIGH sense; taking it from this pin rather than adding an
+    inverter means no gate ever combines Q with ~Q, so the two outputs' few-ns
+    switching skew can never open a decoding window between them.
+
+    THE GUARD PACKAGE (placed at X_MONO_GUARD, Y_MONO_GUARD), unit A -- UNUSED, TIED
+    OFF. Round 1 removed the RC-timed rate limiter that lived here (a crystal-derived
+    counter replaced it, _place_rate_limit_counter()); round 3 repurposed the freed
+    unit as `RATE_LOAD_N`, a dose-COMPLETION pulse reloading that counter; FIX ROUND 4
+    removes that pulse from the design entirely and ties this unit off again. The
+    reason is the whole point of round 4's critical fix and is worth stating where the
+    part is: a monostable in the path from dose completion to the rate limiter put the
+    BLOCKING signal a full trigger-to-output delay BEHIND the PERMITTING one, so the
+    safe outcome was the slow one. The replacement needs no pulse at all -- the rate
+    counter's ~LOAD is held asserted by `DOSE_ACTIVE_BAR` for the entire dose and
+    released by the completion itself, which is a level, is free, and cannot be late.
+    See _place_rate_limit_counter()'s own docstring for the structural argument.
 
     SAME PACKAGE, unit B -- the QUIET guard. Triggered on DOSE_ACTIVE's FALLING edge (dose just
     ended), width ~50ms (510k x 220nF x 0.45) -- a JUDGEMENT CALL, not a value the
@@ -760,11 +864,13 @@ def _place_monostables(sch, refs):
     the falling edge with a fixed guard is correct for every preset value without
     modification.
     """
+    # (pkg, x, y, unit, trigger, edge, Rext, Cext, out_net, use_qbar, other_net)
+    # `other_net` names the unit's OTHER output when both are genuinely used (fix
+    # round 4, REWARD_EDGE_P); None leaves it no_connect, as every unit did before.
     specs = [
-        ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE, 1, "REWARD_IN", "rising", "22k", "1nF", "REWARD_EDGE_N", True),
-        ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE + SAT_DY * 3, 2, "DOSE_ACTIVE", "rising", "22k", "1nF", "PRESET_LOAD_N", True),
-        ("GUARD", X_MONO_GUARD, Y_MONO_GUARD, 1, "DOSE_ACTIVE", "falling", "22k", "1nF", "RATE_LOAD_N", True),
-        ("GUARD", X_MONO_GUARD, Y_MONO_GUARD + SAT_DY * 3, 2, "DOSE_ACTIVE", "falling", "510k", "220nF", "GUARD_PULSE", False),
+        ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE, 1, "REWARD_IN", "rising", "22k", "1nF", "REWARD_EDGE_N", True, "REWARD_EDGE_P"),
+        ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE + SAT_DY * 3, 2, "DOSE_ACTIVE", "rising", "22k", "1nF", "PRESET_LOAD_N", True, None),
+        ("GUARD", X_MONO_GUARD, Y_MONO_GUARD + SAT_DY * 3, 2, "DOSE_ACTIVE", "falling", "510k", "220nF", "GUARD_PULSE", False, None),
     ]
     # Keyed by PACKAGE (both units of one physical 74HC123 share one reference
     # designator), NOT by (x, y) -- the two units of one package are deliberately
@@ -777,7 +883,7 @@ def _place_monostables(sch, refs):
     # many (one physical part split across two).
     pkg_pos = {}
     mono_refs = {}
-    for pkg_key, x, y, unit, trig, edge, r_val, c_val, out_net, use_qbar in specs:
+    for pkg_key, x, y, unit, trig, edge, r_val, c_val, out_net, use_qbar, other_net in specs:
         if pkg_key not in mono_refs:
             mono_refs[pkg_key] = sch.next_ref("U")
         ref = mono_refs[pkg_key]
@@ -800,7 +906,10 @@ def _place_monostables(sch, refs):
         px, py = pin_pos(x, y, pins[out_pin])
         sch.label(out_net, px, py)
         px, py = pin_pos(x, y, pins[other_pin])
-        sch.no_connect(px, py)
+        if other_net is None:
+            sch.no_connect(px, py)
+        else:
+            sch.label(other_net, px, py)
         rc_node = f"{out_net}_RC"
         px, py = pin_pos(x, y, pins[pin_cext])
         sch.label(rc_node, px, py)
@@ -811,10 +920,25 @@ def _place_monostables(sch, refs):
         two_pin(sch, "Device", "R", "R", r_val, x - SAT_DX, y + GRID(10.16), rc_node + "B", "+5V",
                 footprint=FOOTPRINT_R)
 
-    # FIX ROUND 3: the guard package's own unit 1 is USED again (RATE_LOAD_N, per
-    # this function's own docstring) -- pkg_pos["GUARD"] therefore correctly points
-    # at (X_MONO_GUARD, Y_MONO_GUARD), unit 1's own origin, since it is once more the
-    # FIRST entry for this package in `specs`. No separate tie-off needed.
+    # FIX ROUND 4: the guard package's own unit 1 is UNUSED again -- the rate-limit
+    # counter no longer needs a dose-completion reload pulse, because its ~LOAD is now
+    # held asserted by DOSE_ACTIVE_BAR for the whole dose and released by the
+    # completion itself (_place_rate_limit_counter()). Tied off explicitly here, and
+    # pkg_pos["GUARD"] is pinned to unit 1's own origin BY HAND rather than left to
+    # setdefault(): with unit 1 out of `specs`, the first GUARD entry is now unit 2 at
+    # y + SAT_DY*3, and letting the power pseudo-unit and its decoupling cap follow
+    # that origin would silently move two parts a whole row -- the same class of
+    # coordinate accident this file's own scan exists to catch, avoided by
+    # construction rather than found afterwards.
+    pkg_pos["GUARD"] = (X_MONO_GUARD, Y_MONO_GUARD)
+    guard_idle = sch.place("74xx", "74HC123", mono_refs["GUARD"], "SN74HC123AN",
+                            X_MONO_GUARD, Y_MONO_GUARD, unit=1, footprint=FOOTPRINT_SOIC16)
+    for pnum in ("1", "2", "3", "14", "15"):        # A, B, Clr, Cext, RCext
+        px, py = pin_pos(X_MONO_GUARD, Y_MONO_GUARD, guard_idle[pnum])
+        sch.label("GND", px, py)                    # Clr LOW = held cleared, inactive
+    for pnum in ("4", "13"):                        # ~Q, Q
+        px, py = pin_pos(X_MONO_GUARD, Y_MONO_GUARD, guard_idle[pnum])
+        sch.no_connect(px, py)
 
     for pkg_key, ref in mono_refs.items():
         x, y = pkg_pos[pkg_key]
@@ -887,7 +1011,8 @@ def _place_control_logic(sch, refs):
         QUEUE_NOT_EMPTY      = OR(OR(QUEUE_QA,QUEUE_QB), OR(QUEUE_QC,QUEUE_QD))
         ARM_GATE_X           = AND(ARM_SW, PRIME_RAW)
         ARM                  = AND(ARM_GATE_X, PURGE_RAW)             -- contract net, PRODUCED
-        RATE_LIMIT_READY_BAR = NAND(RATE_LOAD_N, RATE_LIMIT_READY)    -- rate latch, half 2
+        POR_N                = NOT(POR)                               -- fix round 4
+        RATE_LIMIT_READY_BAR = NAND(DOSE_ACTIVE_BAR, RATE_LIMIT_READY)-- rate latch, half 2
         RATE_LIMIT_READY     = NAND(RATE_BO_N, RATE_LIMIT_READY_BAR)  -- rate latch, half 1
         DOSE_ACTIVE_BAR      = NAND(DOSE_DONE_CLK, DOSE_ACTIVE)       -- dose latch, half 2
         DOSE_ACTIVE          = NAND(SET_BAR, DOSE_ACTIVE_BAR)         -- dose latch, half 1
@@ -917,21 +1042,23 @@ def _place_control_logic(sch, refs):
     open-drain, no contention, no assumption about any other sheet's own output stage.
     `_place_prime_purge()` no longer places any override transistor at all.
 
-    THE RATE-LIMIT LATCH (fix round 1, replacing the RC monostable entirely; RE-
-    TRIGGERED at fix round 3 -- see NOTE4 for both the original RC-tolerance argument
-    and the round-3 re-derivation): built identically to the `DOSE_ACTIVE` latch, one
-    level down. `RATE_BO_N` is the rate-limit counter's own final `~BO`
-    (_place_rate_limit_counter()) -- fires once, 50 `STEP_CLK` edges (50.0-50.5ms,
-    see that function's own docstring for the honest precision figure) after the
-    counter was last loaded. `RATE_LOAD_N` (fix round 3: a NEW monostable pulse fired
-    on DOSE_ACTIVE's own FALLING edge -- dose COMPLETION -- not the LOAD-pulse
-    monostable's rising-edge/dose-START pulse used through round 1) resets it back to
-    LOW at the END of every dose, regardless of that dose's own length. This is a
-    level, not a re-derived timeout: `RATE_LIMIT_READY` reads LOW for exactly the 50
-    edges after a dose ENDS and HIGH from the 50th edge onward, with no RC tolerance
-    anywhere in the chain, and a FIXED 50ms floor on the gap after every dose
-    regardless of preset -- see _place_rate_limit_counter()'s own docstring for why
-    round 1's dose-START trigger was wrong at every preset above 1 revolution.
+    THE RATE-LIMIT LATCH (fix round 1, replacing the RC monostable entirely; re-
+    triggered at round 3; RESET REBUILT at FIX ROUND 4 -- see NOTE4 and
+    _place_rate_limit_counter()'s own docstring for the full history and the
+    structural argument): built identically to the `DOSE_ACTIVE` latch, one level
+    down. `RATE_BO_N` is the rate-limit counter's own final `~BO` -- asserts 49.5-50.5
+    ms after that counter's ~LOAD is released. The RESET input is `DOSE_ACTIVE_BAR`,
+    a LEVEL held LOW for the whole dose, and it is the SAME net that holds the
+    counter loaded, so `RATE_LIMIT_READY` is LOW from the instant a dose starts until
+    50ms after it ends, at every preset, with no RC tolerance anywhere in the chain.
+
+    Round 3 used `RATE_LOAD_N`, a pulse a monostable made from DOSE_ACTIVE's own
+    falling edge. That put the blocking signal DOWNSTREAM of the transition it had to
+    beat, and the permitting signal (this latch's own `DOSE_ACTIVE_BAR` input, 3 gates
+    to `DOSE_START_POS`) was strictly shallower. Round 4's reset does not transition
+    at dose completion at all -- it was already asserted, one whole dose earlier -- so
+    there is nothing left to win or lose. That is the property, not "the parts are
+    fast enough".
 
     THE MID-DOSE RE-TRIGGER FIX (unchanged in mechanism since the first build, still
     load-bearing, and now INDEPENDENT of the rate limiter's own timing rather than
@@ -947,11 +1074,12 @@ def _place_control_logic(sch, refs):
     for a reader who has not
     opened this docstring.
 
-    QUEUE decrements on DOSE COMPLETION, not on dose START, as a direct consequence:
-    the queue's own count therefore always reads "doses not yet fully delivered",
-    correctly including whichever one is currently mid-flight, and the fix above is
-    what makes that safe (a second dose cannot be dispatched against the same pending
-    count while the first is still using it).
+    THE QUEUE DECREMENTS ON DOSE DISPATCH (fix round 4 -- see _place_queue_counter()
+    for the datasheet reading that forced this, and for why rounds 0-3 documented the
+    opposite while building this). The count reads "requested but not yet dispatched";
+    the in-flight dose is accounted for by the `DOSE_ACTIVE_BAR` term above, which is
+    what actually prevents a second dispatch against a running dose -- not by the
+    queue's own value, which never did that job even when the docstring said it did.
     """
     def gate_pkg(x, y, value, gates):
         """Place one 4-gate package's power unit plus each (unit, in1, in2, out) triple
@@ -1047,8 +1175,12 @@ def _place_control_logic(sch, refs):
     # itself now reset at dose END, not dose START.
     _gate2(sch, "74xx", "74HC00", u13_ref, 3, "74HC00", X_LATCHES, Y_LATCHES + 2 * GATE_DY,
            "RATE_BO_N", "RATE_LIMIT_READY_BAR", "RATE_LIMIT_READY", footprint=FOOTPRINT_SOIC14)
+    # FIX ROUND 4: RESET_BAR equivalent is now DOSE_ACTIVE_BAR -- a LEVEL held LOW for
+    # the whole dose, not a completion PULSE. See _place_rate_limit_counter()'s own
+    # docstring for why a signal derived downstream of DOSE_ACTIVE's transition could
+    # not block the restart that same transition permits.
     _gate2(sch, "74xx", "74HC00", u13_ref, 4, "74HC00", X_LATCHES, Y_LATCHES + 3 * GATE_DY,
-           "RATE_LOAD_N", "RATE_LIMIT_READY", "RATE_LIMIT_READY_BAR", footprint=FOOTPRINT_SOIC14)
+           "DOSE_ACTIVE_BAR", "RATE_LIMIT_READY", "RATE_LIMIT_READY_BAR", footprint=FOOTPRINT_SOIC14)
     pwr13_y = Y_LATCHES + 4 * GATE_DY
     pwr13 = sch.place("74xx", "74HC00", u13_ref, "74HC00", X_LATCHES, pwr13_y, unit=5)
     gx, gy = pin_pos(X_LATCHES, pwr13_y, pwr13["7"])
@@ -1064,19 +1196,23 @@ def _place_control_logic(sch, refs):
     # this file reuses verbatim: unit n -> (in, out) =
     # (1,2)/(3,4)/(5,6)/(9,8)/(11,10)/(13,12), power on unit 7 (7=GND, 14=VCC).
     #
-    # FIX ROUND 3: unit 5 (previously QUEUE_CO_N -> QUEUE_OVERFLOW, inverting the
-    # queue counter's own raw ~CO) is now TIED OFF, not removed from the package --
-    # QUEUE_OVERFLOW is a genuine latch now (_place_queue_guard()), derived from a
-    # qualified edge, never from ~CO (see _place_queue_counter()'s own docstring for
-    # why a clock-dependent pin was the wrong thing to gate or invert in the first
-    # place). No new use was found for the freed unit, so it is tied off rather than
-    # left to look reusable.
+    # Round 3 freed unit 5 (it had inverted the queue counter's raw ~CO into
+    # QUEUE_OVERFLOW, before that fault became a genuine latch in
+    # _place_queue_guard()) and tied it off. FIX ROUND 4 uses it: POR_N. All six
+    # inverter units are now real.
     u14_ref = sch.next_ref("U")
     inv_map = [
         (1, "1", "2", "PURGE_ACTIVE", "DIR"),                # contract net DIR
         (2, "3", "4", "PRIME_RAW", "PRIME_ACTIVE"),
         (3, "5", "6", "PURGE_RAW", "PURGE_ACTIVE"),
         (4, "9", "8", "DOSE_START_POS", "SET_BAR"),
+        # FIX ROUND 4: unit 5, tied off since round 3, now produces the clean
+        # active-LOW power-on reset the QUEUE_OVERFLOW latch needs
+        # (_place_queue_guard()). Inverting the already-de-glitched POR rather than
+        # tapping POR_RC_RAW a second time keeps one Schmitt threshold in the chain,
+        # so POR and POR_N are exact complements at one instant rather than two RC
+        # crossings that could overlap or gap.
+        (5, "11", "10", "POR", "POR_N"),
         (6, "13", "12", "POR_RC_RAW", "POR"),
     ]
     for unit, in_p, out_p, in_net, out_net in inv_map:
@@ -1087,13 +1223,6 @@ def _place_control_logic(sch, refs):
         sch.label(in_net, px, py)
         px, py = pin_pos(X_INVERTERS, uy, pins[out_p])
         sch.label(out_net, px, py)
-    tie_uy = Y_INVERTERS + 4 * GATE_DY  # unit 5's own origin
-    tie_pins = sch.place("74xx", "74HC14", u14_ref, "SN74HCT14D", X_INVERTERS, tie_uy, unit=5,
-                          footprint=FOOTPRINT_SOIC14)
-    px, py = pin_pos(X_INVERTERS, tie_uy, tie_pins["11"])
-    sch.label("GND", px, py)
-    px, py = pin_pos(X_INVERTERS, tie_uy, tie_pins["10"])
-    sch.no_connect(px, py)
     pwr14_y = Y_INVERTERS + 6 * GATE_DY
     pwr14 = sch.place("74xx", "74HC14", u14_ref, "SN74HCT14D", X_INVERTERS, pwr14_y, unit=7)
     gx, gy = pin_pos(X_INVERTERS, pwr14_y, pwr14["7"])
@@ -1112,6 +1241,73 @@ def _place_rate_limit_counter(sch, refs):
     """FIX ROUND 1 (commits 1da1a47, 24b3596): the hardware rate limiter, rebuilt as a
     crystal-derived counter after the first build's RC monostable was found to have a
     tolerance budget the recorded data's own interpretation depends on -- see NOTE4.
+
+    FIX ROUND 4 -- THE BLOCKING PATH MUST NOT BE ABLE TO LOSE A RACE, AND UNDER ROUND
+    3 IT COULD. Round 3 (below) correctly moved the 50ms window from "after dose START"
+    to "after dose END". It paid for that by generating the blocking signal DOWNSTREAM
+    of the very transition it has to beat:
+
+        permit a restart   DOSE_DONE_CLK v -> DOSE_ACTIVE_BAR ^ -> DOSE_START_Y ^
+                           -> DOSE_START_POS ^                          3 gate delays
+        block  a restart   DOSE_DONE_CLK v -> DOSE_ACTIVE v -> GUARD monostable
+                           trigger-to-output -> RATE_LOAD_N v -> rate latch
+                           -> RATE_LIMIT_READY v -> DOSE_START_X v
+                                          3 gate delays PLUS a monostable, ~10x worse
+
+    Both paths start at the same edge; the safe one is the long one. Worse, with
+    DOSE_START_X stably HIGH through the preceding dose, the dose latch is not even
+    latched at that moment (DOSE_DONE_CLK held LOW forces DOSE_ACTIVE_BAR HIGH, so
+    DOSE_ACTIVE degenerates to NOT(SET_BAR)), so losing that race does not produce a
+    marginal glitch -- it produces a full second dose, gap zero.
+
+    THE ROUND-4 TOPOLOGY, AND WHY IT IS NOT A RACE THAT IS MERELY WON:
+
+        rate latch SET     = RATE_BO_N            (unchanged: the counter's own ~BO)
+        rate latch RESET   = DOSE_ACTIVE_BAR      (was RATE_LOAD_N, a completion pulse)
+        rate counter ~LOAD = DOSE_ACTIVE_BAR      (was RATE_LOAD_N)
+
+    `DOSE_ACTIVE_BAR` is LOW for the entire duration of a dose. So for that entire
+    duration (200-800ms) the rate latch is held RESET -- `RATE_LIMIT_READY` LOW -- and
+    the counter is held LOADED at its preset, which keeps `RATE_BO_N` HIGH, so the SET
+    input cannot contend. At the completion event, therefore:
+
+      - `DOSE_START_X = AND(QUEUE_NOT_EMPTY, RATE_LIMIT_READY)` DOES NOT TRANSITION.
+        It has been 0 since the dose began. There is NO PATH from `DOSE_DONE_CLK`'s
+        falling edge to `RATE_LIMIT_READY`, so there is no second path to race the
+        permitting one along. A race needs two paths out of one event; round 4 leaves
+        one. Depth of the blocking term from the completion event is not "deeper" --
+        it is undefined, because the edge does not reach it.
+      - `DOSE_START_POS = AND(DOSE_START_X, DOSE_START_Y)` therefore has an input that
+        is already 0 and stays 0 while the permitting input rises. `SET_BAR` never
+        falls, and `DOSE_ACTIVE` goes LOW cleanly -- no runt on a net four other
+        things (two monostables, QUIET, GATED_STEP) are edge-sensitive to.
+      - The permit can only open when `RATE_BO_N` fires, >=49.5ms later, from a
+        crystal-derived count. That is not a margin over gate delay; it is a different
+        order of causation.
+
+    THE SAME ARGUMENT AT THE OTHER END, because a fix that only looks at completion is
+    how round 3 went wrong: at dose START, every path that removes the start condition
+    now passes through `DOSE_ACTIVE_BAR`'s FALLING edge -- the rate reset included --
+    and that is the same edge that establishes the latch's own hold. So SET can never
+    be released before the hold exists. (This is precisely why the rate latch's reset
+    is NOT `PRESET_LOAD_N`: that pulse reaches `SET_BAR` in ~5 gate delays, while
+    `DOSE_ACTIVE_BAR` only falls after the parallel load ripples through four cascaded
+    borrow outputs -- roughly twice that. Resetting the rate latch from the load pulse
+    would have aborted every dose a few tens of ns after starting it. Checked before
+    writing it, not after.)
+
+    FIX ROUND 4, THE FENCEPOST, RE-DERIVED AGAINST THE REAL PART: preset 49 -> 50.
+    Round 3 argued "N+1 edges to borrow, so N=49 gives the borrow on the 50th edge".
+    That is the fencepost for the UNDERFLOW (0000 -> 1111), which is not when ~BO
+    asserts. SCLS122D p.2, verbatim: "the borrow (~BO) output produces a low-level
+    pulse WHILE the count is zero (all outputs low) and DOWN is low" -- i.e. ~BO
+    asserts after the Nth counting edge, during the following LOW half-period, one
+    whole period EARLIER than round 3 assumed. With the load released at an arbitrary
+    phase t1 in (0, T], the gap is t1 + (N-1)T + T/2, i.e. ((N-0.5)T, (N+0.5)T]:
+    preset 49 gives 48.5-49.5ms, not the 50.0-50.5ms round 3 reported. Preset 50 gives
+    49.5-50.5ms -- 50ms +-0.5ms, centred, and honestly stated. Both are clear of the
+    35ms config-pulse ceiling; the point is that the number on the sheet should be the
+    number the part produces.
 
     FIX ROUND 3 (commit a20ea26) -- RE-TRIGGERED FROM DOSE COMPLETION, NOT DOSE START,
     AND RECOUNTED FOR 50ms, NOT 250ms. Round 1's own version loaded on `PRESET_LOAD_N`
@@ -1132,41 +1328,58 @@ def _place_rate_limit_counter(sch, refs):
     volume/s of a 1-revolution one, and volume rate is what matters to the animal.
 
     Two cascaded 74HC193 (8 bits, ripple-borrow, LSB->MSB -- identical cascading
-    technique to _place_down_counter(), one level smaller), preset HARDWIRED to 49
-    (never DIP-switch-set -- this is an architectural constant, not a commissioning
-    value): binary 00110001 -- low nibble 0001 (A=1,B=0,C=0,D=0), high nibble 0011
-    (A=1,B=1,C=0,D=0). Loaded on `RATE_LOAD_N`, then counts down on `STEP_CLK`
-    directly -- free-running, not gated, same simplification `_place_down_counter()`
-    already uses: 49, 48, ..., 1, 0, then the 50th edge underflows (0 -> 255) and the
-    MSB stage's own `~BO` pulses LOW then back HIGH. That rising edge is `RATE_BO_N`,
-    consumed by `_place_control_logic()`'s own rate-limit latch as its
-    SET_BAR-equivalent input.
+    technique to _place_down_counter(), one level smaller), preset HARDWIRED to 50
+    (fix round 4, was 49 -- never DIP-switch-set either way; this is an architectural
+    constant, not a commissioning value): binary 00110010 -- low nibble 0010
+    (A=0,B=1,C=0,D=0), high nibble 0011 (A=1,B=1,C=0,D=0), 3x16 + 2 = 50, re-added by
+    hand against the A=LSB bit-to-pin map confirmed from SCLS122D's own clear/load/
+    count waveform (p.4, "Load (preset) to binary 13" drawn as A=1,B=0,C=1,D=1).
+    ~LOAD is held asserted by `DOSE_ACTIVE_BAR` for the whole dose and released by the
+    dose's own completion; the counter then counts down on `STEP_CLK` directly --
+    free-running, not gated, same simplification `_place_down_counter()` already uses:
+    50, 49, ..., 1, 0, and `~BO` goes LOW during the LOW half-period that follows the
+    50th edge. That is `RATE_BO_N`, consumed by `_place_control_logic()`'s own
+    rate-limit latch as its SET_BAR-equivalent input.
 
-    THE FENCEPOST, worked through rather than assumed: loading N and counting down,
-    the K-th DOWN edge leaves the count at N-K; the count first goes negative (borrow)
-    at K=N+1. For the borrow to land on the 50th edge, N+1=50, i.e. N=49, not 50.
-    Preset 50 would have given 51 edges.
+    THE HONEST FIGURE, not overstated: the COUNT is cycle-accurate at the crystal's own
+    ~50ppm, but two effects make the delivered gap a small range rather than a number.
+    (a) `~BO` is level-sensitive, not a synchronous edge -- it asserts during the LOW
+    half-period after the 50th edge, so +T/2. (b) ~LOAD releases at an arbitrary phase
+    relative to `STEP_CLK`, so the first counting edge lands anywhere in (0, T]. Net:
+    49.5-50.5ms, and that is what the sheet says. A third effect is worth naming for
+    the direction it pushes: if that first edge lands inside the part's own ~LOAD-
+    release setup window it may not be counted, which costs one more period -- 51.5ms,
+    LONGER. The FLOOR is 49.5ms and nothing in the chain can push below it, which is
+    the end that matters: it is the floor that has to clear the 35ms config-pulse
+    ceiling, and it does so by 14.5ms. Stated as a range rather than a number because
+    that is what the part produces.
 
-    THE HONEST FIGURE, not overstated (fix round 3 -- the coordinator's own finding):
-    50 STEP_CLK edges is 50.000ms of COUNTING, cycle-accurate at the crystal's own
-    ~50ppm -- but the DERIVED `~BO` SIGNAL itself is level-sensitive (LOW exactly
-    while count==0000 AND the DOWN pin is currently LOW), not a clean synchronous
-    edge count, so its own assertion can lag the 50th edge by up to one STEP_CLK
-    HALF-PERIOD (~0.5ms, since STEP_CLK is a ~50% duty 1kHz square wave). The real
-    figure is 50.0-50.5ms, not a bare "50.000ms" -- immaterial to the margin (still
-    comfortably clear of the 35ms config-pulse ceiling) but not what a decoder should
-    be told if asked for the exact number.
+    AFTER THE BORROW the counter keeps free-running (255, 254, ... borrow again every
+    256ms), re-SETting an already-set latch. Harmless, and deliberately not gated: the
+    only thing that could make a spurious borrow matter is it arriving while the latch
+    is meant to be held RESET, and it structurally cannot -- the reset (DOSE_ACTIVE_BAR
+    LOW) and ~LOAD are the SAME signal, so whenever the latch is held reset the counter
+    is held loaded at 50 and `~BO` is HIGH. One net does both jobs, which is why they
+    cannot drift apart.
 
-    CPU (count-up, pin 5) tied +5V on both stages -- never used. CLR (pin 14) tied to
-    `POR`, same power-on-clear net as the queue and dose down-counter, for the same
-    reason (an undefined power-on count here would give an undefined, possibly-zero
-    rate-limit window at first boot, defeating the welfare limit on the very first
-    dose after power-up). `~CO` and QA-QD unused on both stages, no_connect --
-    nothing external reads this counter's instantaneous value, only its borrow event.
+    CPU (count-up, pin 5) tied +5V on both stages -- never used, and SCLS122D p.4 note
+    B ("when counting down, count-up input must be high") is satisfied by construction
+    rather than by timing. CLR (pin 14) tied to `POR`, same power-on-clear net as the
+    queue and dose down-counter, and note A ("CLR overrides LOAD, data, and count
+    inputs") means the POR clear wins over the new ~LOAD tie without an ordering
+    argument. At power-up the counter is cleared to 0000 while ~LOAD is inactive
+    (DOSE_ACTIVE_BAR is HIGH -- the dose down-counter is POR-cleared to 0000 with
+    GATED_STEP frozen LOW, so DOSE_DONE_CLK is LOW and forces it), so `~BO` pulses on
+    the first STEP_CLK low phase and `RATE_LIMIT_READY` comes up HIGH deterministically
+    within one 1ms period: the first dose after power-up is not rate-limited against a
+    previous dose that did not happen, which is correct, and it is reached by a real
+    set path rather than by an undefined latch happening to land the right way up.
+    `~CO` and QA-QD unused on both stages, no_connect -- nothing external reads this
+    counter's instantaneous value, only its borrow event.
     """
     stage_refs = []
     presets = (
-        (X_RATE_COUNTER, "+5V", "GND", "GND", "GND"),          # LSB: A,B,C,D = 1,0,0,0 = 0x1
+        (X_RATE_COUNTER, "GND", "+5V", "GND", "GND"),          # LSB: A,B,C,D = 0,1,0,0 = 0x2
         (X_RATE_COUNTER + DOWN_COUNTER_DX, "+5V", "+5V", "GND", "GND"),  # MSB: 1,1,0,0 = 0x3
     )
     down_in = "STEP_CLK"  # LSB's own DOWN source -- free-running, not gated (same
@@ -1181,7 +1394,9 @@ def _place_rate_limit_counter(sch, refs):
         bo_net = "RATE_BO_N" if i == 1 else "RATE_BORROW_0"
         used = {
             "15": a_net, "1": b_net, "10": c_net, "9": d_net,
-            "11": "RATE_LOAD_N", "14": "POR",
+            "11": "DOSE_ACTIVE_BAR", "14": "POR",   # ~LOAD -- fix round 4, held for
+            #                                         the whole dose, released by its
+            #                                         own completion (see docstring)
             "5": "+5V", "4": down_net, "13": bo_net,
             "8": "GND", "16": "+5V",
         }
@@ -1535,14 +1750,38 @@ def _place_annotations(sch):
         "Two doses then decode as a CONFIGURATION FRAME -- the exact failure rounds",
         "1/2 existed to prevent, reintroduced through a different door.",
         "",
-        "THE FIX: the rate-limit counter now loads on RATE_LOAD_N, a pulse fired on",
-        "DOSE_ACTIVE's own FALLING edge -- dose COMPLETION, not start -- and counts",
-        "only 50 STEP_CLK edges (preset 49; fencepost: N+1 edges to borrow, so N=49",
-        "gives the 50th edge). RATE_LIMIT_READY therefore reads LOW for 50.0-50.5ms",
-        "AFTER EVERY DOSE'S OWN COMPLETION (not overstated as a bare \"50.000ms\" --",
-        "the ~BO signal itself is level-sensitive, lagging the true edge count by up",
-        "to one STEP_CLK half-period, ~0.5ms; immaterial to the margin, stated",
-        "honestly anyway), regardless of that dose's own length:",
+        "ROUND 3's FIX: reload the counter from a monostable pulse fired on",
+        "DOSE_ACTIVE's own FALLING edge -- dose COMPLETION, not start. Right window,",
+        "wrong place to generate it; see FIX ROUND 4 below.",
+        "",
+        "FIX ROUND 4 -- THE SAFE OUTCOME MUST NOT BE THE SLOW ONE. Round 3 derived",
+        "the blocking signal DOWNSTREAM of the very transition it has to beat:",
+        "  permit: DOSE_DONE_CLK v -> DOSE_ACTIVE_BAR ^ -> AND -> AND      3 gates",
+        "  block : DOSE_DONE_CLK v -> DOSE_ACTIVE v -> MONOSTABLE -> latch",
+        "          -> AND                              3 gates + a monostable",
+        "Same edge, two paths, and the safe one an order of magnitude longer. With",
+        "the queue non-empty the dose latch is not even holding at that instant",
+        "(DOSE_DONE_CLK is a LEVEL, held LOW between doses, which pins",
+        "DOSE_ACTIVE_BAR HIGH), so losing that race does not make a glitch -- it",
+        "makes a whole second dose, gap zero.",
+        "",
+        "THE ROUND-4 TOPOLOGY: the rate latch's RESET and the rate counter's ~LOAD",
+        "are BOTH the level DOSE_ACTIVE_BAR, which is LOW for the entire dose. So",
+        "RATE_LIMIT_READY is LOW from the instant a dose STARTS, and the counter is",
+        "held at its preset so no borrow can re-arm it mid-dose. At the completion",
+        "event the blocking term DOES NOT TRANSITION AT ALL: there is no path from",
+        "DOSE_DONE_CLK to RATE_LIMIT_READY, so there is no race to win or lose --",
+        "not a deeper path, NO path. The permit can only open 49.5-50.5ms later,",
+        "when the crystal-derived counter borrows. This is a structural property of",
+        "the topology, not a claim that the parts are fast enough.",
+        "",
+        "FIX ROUND 4 ALSO CORRECTS THE FENCEPOST: preset 49 -> 50. ~BO asserts WHILE",
+        "the count is zero and DOWN is low (SCLS122D p.2), i.e. after the Nth edge",
+        "during the following low half-period -- one whole period earlier than round",
+        "3's underflow-based N+1 reasoning. Preset 49 gave 48.5-49.5ms, not the",
+        "50.0-50.5ms round 3 reported. Preset 50 gives 49.5-50.5ms:",
+        "RATE_LIMIT_READY reads LOW for that long after every dose completion,",
+        "regardless of that dose's own length:",
         "  1 rev: period = 200 + 50  =  250ms ->  4.0  doses/s (unchanged)",
         "  2 rev: period = 400 + 50  =  450ms ->  2.2  doses/s",
         "  3 rev: period = 600 + 50  =  650ms ->  1.5  doses/s",
@@ -1615,6 +1854,27 @@ def _place_annotations(sch):
         "CONTROL-LOGIC DESIGN NOTES (full derivation: _place_control_logic()'s own",
         "docstring).",
         "",
+        "FIX ROUND 4 -- READ THIS BEFORE CHANGING ANY TRIGGER ON THIS SHEET. The",
+        "DOSE_ACTIVE latch's RESET input (DOSE_DONE_CLK) is a LEVEL, not a pulse:",
+        "SCLS122D p.2 says ~BO is low WHILE the count is zero and DOWN is low, and",
+        "GATED_STEP is frozen low the moment DOSE_ACTIVE clears -- so DOSE_DONE_CLK",
+        "stays LOW for the WHOLE inter-dose interval and only rises at the next",
+        "dose's parallel load. Consequence: between doses this latch is NOT latching.",
+        "DOSE_ACTIVE_BAR is pinned HIGH, so DOSE_ACTIVE degenerates to NOT(SET_BAR)",
+        "and follows DOSE_START_POS combinationally. Everything that keeps a dose from",
+        "starting has to be TRUE ALREADY at the completion instant; nothing may rely",
+        "on becoming true in response to it. That is the whole of round 4's critical",
+        "fix (NOTE4), and it is the property a future change is most likely to break.",
+        "",
+        "THE DUAL PROPERTY AT DOSE START: every path that removes the start condition",
+        "passes through DOSE_ACTIVE_BAR's own FALLING edge, which is the same edge",
+        "that establishes the latch's hold -- so SET can never be released before the",
+        "hold exists. This is why the rate latch is reset by DOSE_ACTIVE_BAR and NOT",
+        "by PRESET_LOAD_N: the load pulse reaches SET_BAR in ~5 gate delays, while",
+        "DOSE_ACTIVE_BAR only falls after that same load ripples through four cascaded",
+        "borrow outputs -- roughly twice as long. Resetting the rate latch from the",
+        "load pulse would have aborted every dose tens of ns after starting it.",
+        "",
         "THE MID-DOSE RE-TRIGGER FIX: DOSE_START_POS = AND(AND(QUEUE_NOT_EMPTY,",
         "RATE_LIMIT_READY), AND(ARM, DOSE_ACTIVE_BAR)) -- the DOSE_ACTIVE_BAR term is",
         "load-bearing, not decoration. Without it, a queued burst longer than one dose",
@@ -1645,8 +1905,13 @@ def _place_annotations(sch):
         "windows across the DIP-switch and STEP_CLK extremes actually built, not just",
         "the ones reasoned about here.",
         "",
-        "THE DOSE_ACTIVE LATCH'S POWER-ON STATE IS UNDEFINED (NAND latches have none)",
-        "-- WHY THAT IS BOUNDED, CHECKED AGAINST WHAT IS ACTUALLY BUILT, NOT ASSUMED:",
+        "THE DOSE_ACTIVE LATCH'S POWER-ON STATE (fix round 4 strengthens this from",
+        "\"undefined but bounded\" to DETERMINED, without weakening the old argument,",
+        "which still stands on its own): POR clears the dose down-counter to 0000 and",
+        "GATED_STEP is LOW (ARM is LOW), so DOSE_DONE_CLK is LOW, so DOSE_ACTIVE_BAR",
+        "is HIGH, so DOSE_ACTIVE = DOSE_START_POS = 0 because ARM = 0. There is no",
+        "undefined latch state to bound at cold power-up. THE INDEPENDENT ARGUMENT,",
+        "still true and still the one to rely on if a part behaves unexpectedly:",
         "ARM = AND(ARM_SW, PRIME_RAW, PURGE_RAW) reads LOW at cold power-up regardless",
         "of DOSE_ACTIVE's own state (ARM_SW is pulled to GND with no producer yet, per",
         "spec Sec.6.2.1's own power-up-in-FAULT posture) -- so GATED_STEP = AND(STEP_",
@@ -1682,6 +1947,24 @@ def _place_annotations(sch):
         "     ARM has had a real low-impedance driver since fix round 1 and the",
         "     resistor's own job was already done elsewhere.",
         "",
+        "FIX ROUND 4 INDEX (see NOTE4 and NOTE9 for the reasoning):",
+        "  1. CRITICAL. The rate limiter's RESET is now the LEVEL DOSE_ACTIVE_BAR,",
+        "     which is also the rate counter's ~LOAD -- so RATE_LIMIT_READY is LOW",
+        "     from dose START and DOES NOT TRANSITION at dose completion. Round 3",
+        "     generated it downstream of the same edge it had to beat, through a",
+        "     monostable, and the blocking path lost to the permitting one (NOTE4).",
+        "  2. The saturating UP gate forces GATED_UP to its IDLE-HIGH state when the",
+        "     queue is full, not LOW -- satisfying SCLS122D note B, and removing a",
+        "     spurious UP edge the round-3 AND manufactured every time the queue",
+        "     decremented from 15 (NOTE9).",
+        "  3. The queue's DOWN pin is PRESET_LOAD_N, a real idle-HIGH pulse, not",
+        "     DOSE_DONE_CLK, which is a level held LOW between doses (NOTE9).",
+        "  4. The QUEUE_OVERFLOW latch is cleared by POR, so it cannot come up",
+        "     spuriously set (NOTE9).",
+        "  5. Rate-limit preset 49 -> 50: ~BO asserts WHILE count==0 and DOWN is low,",
+        "     one period earlier than round 3's underflow fencepost assumed (NOTE4).",
+        "  6. QUEUE_OVERFLOW_CLR_N declared as contract net 23, consumed.",
+        "",
         "WHAT WAS PREVIOUSLY A DOCUMENTED GAP AND IS NOW CLOSED: the 16-bit preset now",
         "reaches Task 9 for real via _place_preset_readback()'s own 74HC165 cascade",
         "over PRESET_CLK/DATA/LOAD (three wires, not sixteen) -- not invented ahead of",
@@ -1693,9 +1976,9 @@ def _place_annotations(sch):
         "at its own placement site): ARM_SW (pulled to GND, disarmed-by-default,",
         "_place_control_logic()), PRESET_LOAD (pulled to +5V, idle=shift-mode),",
         "PRESET_CLK (pulled to GND, idle=ready-for-a-clean-rising-edge, both",
-        "_place_preset_readback()), and (fix round 3) QUEUE_OVERFLOW_CLR_N (pulled to",
-        "+5V, idle=not-clearing, _place_queue_guard() -- see NOTE9 for why this is a",
-        "PROPOSED contract net, QUEUE_OVERFLOW_CLR, not an invented one). All four are",
+        "_place_preset_readback()), and QUEUE_OVERFLOW_CLR_N (pulled to +5V,",
+        "idle=not-clearing, _place_queue_guard() -- contract net 23 as of fix round 4,",
+        "ratified by the spec and plan, no longer merely proposed). All four are",
         "weak (100k) and will be overpowered trivially once Task 9's real push-pull",
         "outputs exist, same precedent set by gen_juicer_interface.py's own defensive",
         "pull resistors on DOSE_PULSE/CFG_PULSE.",
@@ -1723,12 +2006,43 @@ def _place_annotations(sch):
         "reads LOW only when the queue is already at 1111 (15) -- a combinational",
         "function of the counter's own STATE, never of ~CO (which depends on the UP",
         "pin's own CURRENT level, making it unsuitable to gate UP with in the first",
-        "place: that would be feedback, not detection). GATED_UP = AND(REWARD_EDGE_N,",
-        "QUEUE_ROOM) reaches the counter's real UP pin: while there is room, it",
-        "follows REWARD_IN's own shaped edge exactly; once full, it is held LOW",
-        "regardless, so a 16th request is DROPPED, not silently absorbed into a wrong",
-        "count. Dropping a request beyond the depth is acceptable and recordable;",
+        "place: that would be feedback, not detection). That part is unchanged and",
+        "was right. Dropping a request beyond the depth is acceptable and recordable;",
         "losing the other fifteen is not.",
+        "",
+        "FIX ROUND 4 -- SUPPRESS THE EDGE, DO NOT PULL THE LINE LOW TO DO IT. Round 3",
+        "wrote GATED_UP = AND(REWARD_EDGE_N, QUEUE_ROOM), which forces UP LOW at count",
+        "15 and defended that with \"a constant level never produces a spurious edge\".",
+        "Two things are wrong with it:",
+        "  (1) SCLS122D p.4 note B, verbatim: \"When counting up, count-down input must",
+        "      be high; when counting down, count-up input must be high.\" Count 15 is",
+        "      exactly the state a legitimate decrement on DOWN fires from. The",
+        "      datasheet constrains the LEVEL, not edge behaviour, and its own logic",
+        "      diagram (p.3) shows UP and DOWN feeding shared steering gates ahead of",
+        "      every flip-flop -- \"no spurious edge\" does not answer it.",
+        "  (2) The level was not constant. QUEUE_ROOM is live, so the moment a",
+        "      decrement took the count 15 -> 14 the AND turned that rise into a",
+        "      RISING EDGE ON UP, re-incrementing straight back to 15. Once saturated",
+        "      the round-3 queue could never come down: the guard gate manufactured",
+        "      the very edge its own note said a constant level could not produce.",
+        "",
+        "THE FIX, one gate: GATED_UP = NAND(QUEUE_ROOM, REWARD_EDGE_P), taking the",
+        "active-HIGH shaped edge from the reward monostable's OWN Q pin (previously",
+        "no_connect) rather than inverting ~Q, so nothing ever combines Q with ~Q.",
+        "  room  (QUEUE_ROOM=1): GATED_UP = REWARD_EDGE_N -- bit-for-bit the waveform",
+        "        the UP pin saw before any of this guarding existed.",
+        "  full  (QUEUE_ROOM=0): GATED_UP = 1, the IDLE level. Edge suppressed AND",
+        "        note B satisfied, which is the whole point.",
+        "  15 -> 14 with no request in flight: NAND(0,0)=1 becomes NAND(1,0)=1. NO",
+        "        TRANSITION. Defect (2) is structurally gone, not merely unlikely.",
+        "",
+        "THE SAME NOTE-B READING APPLIES TO THIS COUNTER'S OTHER CLOCK PIN, and round",
+        "4 fixes that too: DOWN was DOSE_DONE_CLK, which is a LEVEL held LOW for the",
+        "whole inter-dose interval (~BO is low WHILE the count is zero and DOWN is",
+        "low -- SCLS122D p.2 -- and GATED_STEP is frozen low once DOSE_ACTIVE clears),",
+        "so every reward edge counted UP with DOWN held LOW. DOWN is now PRESET_LOAD_N,",
+        "the dose-start pulse: idles HIGH, one pulse per dose, decrementing on its own",
+        "trailing edge. See _place_queue_counter().",
         "",
         "THE LATCH: an overflow-event monostable triggers on REWARD_EDGE_N's own rising",
         "edge, but ONLY while QUEUE_ROOM is LOW -- using the 74123 family's own native",
@@ -1739,14 +2053,38 @@ def _place_annotations(sch):
         "stays HIGH until explicitly cleared, not until the next queue-draining dose",
         "happens to bring the count back under 15.",
         "",
-        "QUEUE_OVERFLOW_CLR_N HAS NO CONTRACT NET YET, AND NONE IS INVENTED HERE: no",
-        "existing consumed net on this sheet (ARM_SW, QUIET_SW, PRESET_CLK,",
-        "PRESET_LOAD) means \"acknowledge this fault\" without overloading an already-",
-        "defined supervisor action with a second, unrelated meaning. This sheet",
-        "proposes QUEUE_OVERFLOW_CLR as a new contract net for Task 9 to drive, and",
-        "pulls the latch's own reset-bar to +5V (idle = not clearing) in the",
-        "meantime -- the safe default for an unbuilt clear path is \"the fault stays",
-        "latched\", not \"it silently self-clears\".",
+        "QUEUE_OVERFLOW_CLR_N IS NOW CONTRACT NET 23, RATIFIED -- round 3 flagged the",
+        "need and refused to invent the net; the spec and plan took it. Active-LOW",
+        "(the polarity is in the name deliberately -- this is exactly the class of",
+        "signal that inverts silently), produced by Task 9, idling HIGH so a hung or",
+        "absent supervisor leaves the fault STANDING rather than silently clearing it.",
+        "This sheet declares it as consumed (CONTRACT_NETS 12 -> 13) and still pulls",
+        "it to +5V locally only because Task 9 does not exist as a file yet; the pull",
+        "direction IS the ruled idle state, not a placeholder guess.",
+        "",
+        "FIX ROUND 4 -- THE LATCH NOW COMES UP CLEARED, AND THAT IS AN ENGINEERED",
+        "PROPERTY, NOT AN ARGUMENT. As built in round 3 this was two bare NAND gates",
+        "with no CLR, not reached by POR, both control inputs idling HIGH and no",
+        "ordering between them: genuinely undetermined at power-on. The consequence",
+        "was bounded (QUEUE_OVERFLOW feeds nothing that can cause a dose) but nobody",
+        "had made that argument, and a fault indicator that can come up spuriously set",
+        "trains people to ignore it -- which destroys the value of latching it at all.",
+        "So the latch is brought under POR rather than argued around:",
+        "  OVERFLOW_RESET_N = AND(QUEUE_OVERFLOW_CLR_N, POR_N)",
+        "asserted LOW if EITHER the supervisor is clearing or the power-on pulse is",
+        "active. POR_N is the shared Schmitt package's own sixth inverter (tied off",
+        "until this round), inverting the already-de-glitched POR so POR and POR_N",
+        "are exact complements at ONE threshold crossing rather than two.",
+        "WHY IT RESOLVES: the only signal that can fight the reset is the SET input,",
+        "a ~10us monostable pulse, against a ~75-80ms POR. Even powering up mid-pulse,",
+        "SET is inactive four orders of magnitude before POR releases, so the state",
+        "POR leaves behind is the cleared one.",
+        "THE RATE-LIMIT LATCH WAS CHECKED FOR THE SAME GAP and does not have it: its",
+        "SET input is the rate counter's ~BO, and that counter IS POR-cleared to 0000",
+        "with its ~LOAD inactive, so ~BO pulses on the first STEP_CLK low phase and",
+        "RATE_LIMIT_READY comes up HIGH deterministically within 1ms of POR release.",
+        "Correct (there is no previous dose to be separated from) and reached by a",
+        "real set path, not by an undefined latch landing the right way up.",
     ], X_NOTE, Y_NOTE9)
 
 
