@@ -132,3 +132,40 @@ def test_config_pulses_never_decode_as_doses():
         tr.append(Transition(t, 1)); t += 20.0
     events = decode(tr, CFG, record_end_ms=t + 1000.0)
     assert not any(isinstance(e, Dose) for e in events)
+
+
+def test_record_beginning_mid_dose_has_no_confirmed_onset():
+    """I5: if the recording begins with the line already HIGH, transitions[0]'s
+    timestamp is only when recording started, not a witnessed rising edge -- it
+    must not be reported as an encoder-confirmed onset. The falling edge here
+    *is* observed, so completion_ms is still reported and volume still counts it."""
+    tr = [Transition(0.0, 1), Transition(200.0, 0)]
+    events = decode(tr, CFG, record_end_ms=1000.0)
+    assert events == [Dose(onset_ms=None, completion_ms=200.0)]
+    assert volume_ul(events, CFG) == 50.0
+
+
+def test_config_flags_field_never_decodes_below_one_pulse():
+    """I6 invariant: a validated config frame's flags field can never carry
+    fewer than 1 pulse (flags = fields[2] - 1 would go negative, and Python's
+    negative-int bitwise AND would then report both capability flags as
+    fitted). 1 pulse -- the smallest a real field ever reaches -- must decode
+    to flags=0 (both False), not raise the assertion that guards this."""
+    t, tr = 1000.0, [Transition(0.0, 1)]
+
+    def field(n, gap_after):
+        nonlocal t
+        for _ in range(n):
+            tr.append(Transition(t, 0)); t += 20.0
+            tr.append(Transition(t, 1)); t += 20.0
+        t += gap_after - 20.0
+
+    field(3, 100.0)   # preamble
+    field(2, 100.0)   # revolutions = 2
+    field(1, 400.0)   # flags field at its minimum: 1 pulse -> flags = 0
+
+    events = decode(tr, CFG, record_end_ms=t + 1000.0)
+    announcements = [e for e in events if isinstance(e, ConfigAnnouncement)]
+    assert len(announcements) == 1
+    assert announcements[0].air_sensor_fitted is False
+    assert announcements[0].float_switch_fitted is False

@@ -55,16 +55,23 @@ class Transition:
 class Dose:
     """A HIGH interval whose duration classifies it as a dose (< t_fault_ms).
 
+    onset_ms is None when the recording began with the line already HIGH: the
+    rising edge that would have proven onset happened before recording started
+    and was never witnessed, so there is no encoder-confirmed (+/-1 ms) onset --
+    only the recording's own start time, which is not the same claim.
+
     completion_ms is None when record_end_ms was reached before a falling edge
     was observed: the onset is solid evidence, but there is no confirmed
     completion, and volume_ul() must not count it as delivered.
     """
-    onset_ms: float
+    onset_ms: float | None
     completion_ms: float | None
 
     @property
     def duration_ms(self) -> float | None:
-        return None if self.completion_ms is None else self.completion_ms - self.onset_ms
+        if self.onset_ms is None or self.completion_ms is None:
+            return None
+        return self.completion_ms - self.onset_ms
 
 
 @dataclass(frozen=True)
@@ -86,7 +93,10 @@ class _Interval:
     level: int
     start: float
     end: float
-    observed_end: bool   # False: `end` is record_end_ms, not an observed transition
+    observed_end: bool     # False: `end` is record_end_ms, not an observed transition
+    observed_start: bool   # False: `start` is merely the recording's own start time --
+                            # i.e. this is transitions[0] and its level was never entered
+                            # by a witnessed edge, only found already in that state.
 
 
 def _validate(transitions: Sequence[Transition]) -> None:
@@ -115,7 +125,7 @@ def _intervals(transitions: Sequence[Transition], record_end_ms: float) -> list[
     for i, tr in enumerate(transitions):
         observed_end = i + 1 < n
         end = transitions[i + 1].t_ms if observed_end else record_end_ms
-        out.append(_Interval(tr.level, tr.t_ms, end, observed_end))
+        out.append(_Interval(tr.level, tr.t_ms, end, observed_end, observed_start=i != 0))
     return out
 
 
@@ -129,6 +139,20 @@ def _config_frames(
     rather than running out of transitions while still ambiguous. Returns which
     interval indices are consumed by a validated frame, and each frame's
     ConfigAnnouncement keyed by its starting index.
+
+    KNOWN UNCLOSED RISK (I4): `frame_closed` does not require iv[j].observed_end
+    -- an unobserved trailing HIGH span (recording ends before the next real
+    transition) can still satisfy `gap >= CONFIG_FRAME_END_GAP_MS`, using
+    record_end_ms as a stand-in for a gap nothing actually confirmed ended. A
+    field truncated partway through (e.g. an intended 2-pulse flags field cut
+    to 1) is then indistinguishable from a genuine, complete field whose real
+    trailing silence simply outlasted the recording: both are N real pulses
+    followed by one synthetic tail >= 200 ms, for every N and every tail length
+    (verified: this does not scale away -- a tail of 5000 ms reproduces it just
+    as a bare-minimum 201 ms tail does). Requiring iv[j].observed_end here
+    closes it, but breaks test_config_frame_decodes_revolutions_and_capability_flags,
+    whose own valid frame closes via this exact unobserved-tail path. Left open;
+    see task-3-report.md's "Fix round 1b" for the proof and the tradeoff.
     """
     n = len(iv)
     consumed = [False] * n
@@ -156,6 +180,23 @@ def _config_frames(
         if pulses:
             fields.append(pulses)
         if frame_closed and len(fields) >= 3 and fields[0] == 3:
+            # I6: fields[2] == 0 would make flags == -1, and Python's infinite-
+            # precision negative-int bitwise AND then reports BOTH capability
+            # flags as fitted (-1 & 0b01 == 1, -1 & 0b10 == 2 -- both truthy).
+            # This is unreachable, not merely unlikely: every field after the
+            # first is only ever appended (above) immediately after resetting
+            # `pulses`, and the sole way to reach the NEXT `fields.append` is to
+            # first cross a LOW interval -- which either increments `pulses` (if
+            # is_short_low) or, if it doesn't, fails this loop's own while-condition
+            # and exits *before* any further append. So a field can never be
+            # appended with pulses still at 0. _validate()'s strict-alternation
+            # guarantee is what makes "two consecutive HIGH intervals" (which
+            # could otherwise close a field twice with nothing counted between)
+            # impossible in `iv`. Assert rather than silently guard: if this ever
+            # fires, an invariant this code depends on has broken elsewhere.
+            assert fields[2] >= 1, (
+                f"unreachable: flags field decoded with {fields[2]} pulses"
+            )
             flags = fields[2] - 1
             announcements[start_idx] = ConfigAnnouncement(
                 t_ms=iv[start_idx].start,
@@ -184,6 +225,14 @@ def decode(
 
     A HIGH interval still open at record_end_ms has no confirmed completion:
     Dose.completion_ms and Fault.end_ms are None rather than record_end_ms.
+
+    Precondition: the recording is expected to begin with the line LOW (armed,
+    idle) -- see design spec 2.2. If it instead begins with the line already
+    HIGH, `transitions[0]`'s timestamp is only when recording started, not a
+    witnessed rising edge: decode() has no way to know whether the line went
+    HIGH before recording began. That initial span is still classified as a
+    Dose or Fault by its observed duration, but Dose.onset_ms is None rather
+    than that timestamp, since there is no encoder-confirmed onset to report.
     """
     _validate(transitions)
     iv = _intervals(transitions, record_end_ms)
@@ -215,6 +264,7 @@ def decode(
         # frame -- that LOW is noise, not a real gap, so it must not fragment
         # what is otherwise one continuous HIGH span.
         start, end, observed_end = iv[i].start, iv[i].end, iv[i].observed_end
+        observed_start = iv[i].observed_start
         k = i
         while True:
             nxt = k + 1
@@ -231,7 +281,8 @@ def decode(
             end, observed_end = iv[k].end, iv[k].observed_end
         duration = end - start
         if duration < config.t_fault_ms:
-            events.append(Dose(onset_ms=start, completion_ms=end if observed_end else None))
+            onset_ms = start if observed_start else None
+            events.append(Dose(onset_ms=onset_ms, completion_ms=end if observed_end else None))
         else:
             events.append(Fault(start_ms=start, end_ms=end if observed_end else None))
         i = k + 1
