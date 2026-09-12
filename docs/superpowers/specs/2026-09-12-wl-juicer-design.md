@@ -77,10 +77,28 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 taskpc-digital's own reward-remote body."* It is physically on the reward connector body,
 which is the right place for a reward return line.
 
-One port, so witness and fault share it. Every `wl-sync` input uses **pull-ups** (10 kΩ to
-+5 V; 1 kΩ on the frame-time input) and there are no pull-downs, which rules out an
-idle-HIGH pedestal in the `wl-shook` style. Inverting it turns the pull-up into the
-absence detector:
+One port, so witness and fault share it.
+
+> **Correction, 2026-09-12, made during Task 0's review — this section rested on a false
+> premise.** It previously read: *"Every `wl-sync` input uses pull-ups (10 kΩ to +5 V; 1 kΩ on
+> the frame-time input) and there are no pull-downs."* **That is wrong.** It generalised two
+> special-purpose parts into an input convention instead of reading the input stage, which is
+> the precise failure `CLAUDE.md` warns about.
+>
+> Checked directly this time: `_place_inbound()`
+> (`wl-sync/hardware/gen/gen_breakout_taskpc_digital.py:1138-1153`) gives each of the 19
+> inbound channels **100 Ω plus a BAT54S clamp and nothing else**, and `bidirectional_clamp()`
+> (same file, :448-480) places only the diode pair — no resistor, on any of the 19. The only
+> 10 kΩ on that sheet is at :1544, on `RWD_BTN`: a mechanical-switch and remote-jack debounce
+> pull-up, not an input convention. The only 1 kΩ is on a different sheet
+> (`gen_breakout_comparators.py:658`), for the frame-time comparator.
+>
+> **Consequence: a disconnected cable on a standard `wl-sync` inbound channel does not read
+> HIGH — it floats** into a clamp and an LVC541 CMOS input, which is indeterminate and may
+> oscillate. The encoding below is unchanged, but the absence detector is **not free**, and
+> §2.3 now has to ask for it.
+
+The line carries three states:
 
 | Line state | Meaning |
 |---|---|
@@ -149,11 +167,25 @@ Consequences:
 
 ### 2.3 What §2.2 asks of `wl-sync` — a board change
 
-`J5B` exists as a connector but is not wired to an input. Receiving this line needs one
-inbound channel: 100 Ω + BAT54S clamp + one LVC541 channel + one buffer channel, the same
-front end every other `wl-sync` input has. `wl-sync/hardware/README.md` records that
-several buffer banks are fully spent (`U10` "spent its last 5 spare channels"), so channel
-availability must be confirmed, not assumed.
+`J5B` exists as a connector but is not wired to an input. Two things are needed, and the
+second was missed until Task 0's review.
+
+**1. One inbound channel** — 100 Ω + BAT54S clamp + one LVC541 channel + one buffer channel,
+the same front end every other `wl-sync` input has. `wl-sync/hardware/README.md:1058-1079`
+shows `U10`'s channel table fully populated ("spent its last 5 spare channels"), so channel
+availability must be confirmed, not assumed. *(Narrowed 2026-09-12: this spec previously said
+"several buffer banks are fully spent"; only `U10` is supportable from the source — `U11` and
+`U15` show unassigned channels. The ask is unchanged.)*
+
+**2. A bias pull-up on that channel** — because the standard front end has none, and without
+one an unplugged cable floats rather than reading FAULT (see §2.2's correction). Value is
+`wl-sync`'s to choose; this board's own precedents are 10 kΩ on `RWD_BTN` and 1 kΩ on the
+frame-time input. **State the requirement, not the topology** — the same courtesy §11.1's
+second ask already extends.
+
+Without item 2, the witness line's most valuable property — that a dead, unpowered or
+unplugged box is a *recorded* state rather than silence — does not exist, and nothing on
+either board would reveal its absence.
 
 **`wl-sync` has no `.kicad_pcb` yet.** This ask is therefore cheap now and a respin later.
 It is the reason the interface note (§11.1) is an early deliverable rather than a closing one.
@@ -815,7 +847,7 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
 | 17 | Current loop dominant-pole compensated: R_fb 10k, C_c 220 pF, R_gate 100R | SPICE says the uncompensated topology in SS5 oscillates at ~209 kHz with an ordinary op-amp (PM -33 deg). Compensated it runs 12.4 kHz / 68 deg, settling 242 us inside a 1 ms step, and is insensitive to battery state (SS5.3) |
 | 16 | Gate slew-limited to >= 1 us; CM choke at each BNC; conductive lid gasket | From the kicad-happy:emc rule set (SS7.5). The slew figure is ~39 dB at 30 MHz for 0.1% of the step period; the CM choke attacks the dominant radiated mechanism, which the shield bond alone does not; the gasket pays back what decision 12's quick-release lid gave up |
 | 15 | Box announces its own configuration on the witness line | Delivered volume and `T_fault` both depend on numbers that otherwise reach the session snapshot only via a human reading DIP switches. Opposite polarity, baseline, width and arm state from dose pulses, and a hardware multiplexer means the supervisor still cannot forge a dose (§2.2.1, §4.3) |
-| 10 | Three-state witness on one line | `wl-sync` has one spare front-panel port; its pull-ups make absence detectable if the idle state is LOW |
+| 10 | Three-state witness on one line, idle LOW | `wl-sync` has one spare front-panel port, so witness and fault must share it. Idle-LOW keeps dose pulses active-HIGH per house convention and lets a bias pull-up — **which §2.3 asks `wl-sync` to add**, because its inbound channels have none — make a dead or unplugged box read as FAULT. Corrected 2026-09-12: this spec originally claimed such pull-ups already existed |
 | 11 | Mechanical charge interlock, not a checklist line | `wl-shook` documented the failure and accepted a checklist; this closes it for near-zero cost |
 | 12 | No window, quick-release lid | Shield integrity without making tube changes a chore |
 | 13 | Plastic spout | No lick sensing planned, so a metal spout is a floating conductor at the animal for no benefit |
