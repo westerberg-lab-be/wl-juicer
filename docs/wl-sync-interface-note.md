@@ -1,0 +1,138 @@
+# wl-juicer → wl-sync interface note
+
+**Written 2026-09-12.** `wl-juicer` is a new metered-dose peristaltic reward device for the
+primate rig. It is driven by a BNC from `wl-sync`'s `J6` ("Reward driver out") and reports back
+on a second BNC. This note states two asks against `wl-sync`'s board.
+
+**Why now:** `wl-sync`'s breakout board has no `.kicad_pcb` yet.
+`wl-shook/docs/wl-sync-bnc-warning.md` records it plainly: "`wl-sync`'s breakout board has
+**no `.kicad_pcb` yet**, so it has not been bitten." Independently, `wl-sync/hardware/breakout/`
+contains no `.kicad_pcb` of its own — the only `.kicad_pcb` anywhere in the `wl-sync` tree is
+`hardware/mule/mule.kicad_pcb`, a different board entirely. Both asks below are a one-line
+change today and a board respin once layout starts.
+
+Full derivation for everything here lives in `wl-juicer`'s own design spec —
+`docs/superpowers/specs/2026-09-12-wl-juicer-design.md`, §2.1–§2.4 — which is the binding
+version if anything below looks abridged. This note restates only the parts that are
+`wl-sync`'s business.
+
+---
+
+## 1. The contract we already depend on
+
+Read from `wl-sync/hardware/gen/gen_breakout_taskpc_digital.py` (`_place_reward_or()`, and its
+`FINDING M3, 2026-08-16` comment block):
+
+| Property | Value |
+|---|---|
+| Source | 74HCT32 OR-gate output (`RWD_DLVR`), +5 V logic |
+| Polarity | Active-HIGH, idle LOW, pulses HIGH |
+| Series impedance | 100 Ω (`R203`), between the gate and `J6`'s centre pin |
+| Shell | `DGND` |
+| Manual-button path (`J4`) | fixed ~199 ms one-shot (`U69`, Nexperia 74HCT123D) |
+| Task-PC path | `RWD_CMD`, pulse width set by the controller |
+
+`R203`'s own comment states its reason — "this pin's problem is FAULT CURRENT, not
+transmission-line matching" — and justifies the value because "into a solenoid driver's own
+high-impedance logic input it costs nothing."
+
+**`wl-juicer` isn't the solenoid driver that comment was written against, but it presents the
+same class of load, and honours that premise.** Our input stage draws ~1 mA of optocoupler LED
+current through that same 100 Ω — an equivalent DC load of ~4.9 kΩ — so the 100 Ω costs us
+103 mV, not a logic-level problem (full derivation in our own spec §4.1). We are also
+edge-triggered: pulse width carries no information to us, so `RWD_CMD`'s controller-set width
+and the manual path's fixed ~199 ms both simply mean "one dose."
+
+`wl-sync/hardware/README.md` also records that "MonkeyLogic's `RewardPolarity` setting must be
+`HIGH` to match this board" — unaffected by anything in this note; we don't touch that side of
+the contract.
+
+---
+
+## 2. Ask 1 — wire `J5B` to an inbound channel for our witness line
+
+`wl-sync/hardware/gen/bnc_dual.py`'s `spare_port` docstring gives the board's spare-port count
+as "1 front, 2 back" and names the front one: "The FRONT spare is J5B, the second port of
+taskpc-digital's own reward-remote body." It exists as a connector today; nothing is wired
+behind it.
+
+`wl-juicer` reports every dose it actually delivers on a second BNC of its own — our witness
+line — and we'd like it to land on `J5B`. It's already physically on the reward connector body,
+which is the right place for a reward-delivery return signal to live.
+
+**The ask:** the same front end every other `wl-sync` input already has — 100 Ω series +
+BAT54S clamp + one LVC541 channel + one buffer channel.
+
+**Channel availability needs to be confirmed, not assumed.** `wl-sync/hardware/README.md`
+records that `U10` "spent its last 5 spare channels"; `U11` and `U15` spent 2 each. We can't
+tell from here whether a buffer channel is actually free for this. **If none is,** we'll route
+our witness to a spare Intan or NI input instead, which costs co-location with the reward
+connector and nothing electrically.
+
+**The signal itself**, so the input stage is designed against what it will actually carry
+(idle is LOW — we actively sink the line):
+
+| Line state | Meaning |
+|---|---|
+| **LOW** | armed, healthy, idle (`wl-juicer` actively sinks) |
+| **HIGH pulse, ~200 ms** | one dose. Rising edge = encoder-confirmed rotor onset (±1 ms). Falling edge = encoder-confirmed completion of the revolution. Pulse width is the true delivery interval |
+| **HIGH for > `T_fault`** | fault, inhibited, priming/purging, powered off, cable unplugged, or a dose that started and failed to complete. `T_fault` = nominal dose duration + 200 ms = 400 ms at the nominal one-revolution dose |
+| **Short 20 ms LOW-going pulses**, line otherwise HIGH | a configuration announcement, emitted only while disarmed |
+
+Minimum 50 ms LOW between consecutive dose pulses, hardware-enforced (max sustained rate is
+4 doses/s) — so consecutive doses can never merge into something that reads as a stuck-HIGH
+fault.
+
+**One constraint on your side of the connector: no pull-down.** The existing 10 kΩ pull-up is
+load-bearing for this to work as designed — it's what makes an unplugged cable read HIGH
+(FAULT) rather than as a healthy idle line. We put idle at LOW specifically so your board's
+existing pull-up-as-absence-detector convention keeps working unmodified.
+
+---
+
+## 3. Ask 2 — make the manual reward one-shot emit a burst
+
+One press of `J4` currently fires `U69` once — one ~199 ms pulse, one edge. On our side, one
+edge is one 50 µL dose, which is too small for a hand-delivered reward.
+
+**The ask:** have the manual path emit N edges instead of one, default N = 4 (= 200 µL), with
+N configurable on your board. We're stating the requirement, not a design for meeting it — the
+button, its debounce network, and the 74HCT123 one-shot are your circuit, and it isn't ours to
+say how one edge becomes several inside it.
+
+One thing in favour of making the change: `RWD_DLVR` already feeds both your NI and Intan
+optocouplers, so once the manual path emits a 4-pulse burst, it is recorded as 4 reward events
+on both systems — which is exactly what 4 doses should look like in the data. Nothing else
+changes on either side.
+
+---
+
+## 4. A naming question we're raising, not answering
+
+Today, `RWD_DLVR` means reward *delivered* to everything reading it. Once `wl-juicer` exists,
+that stops being quite true: `RWD_DLVR` — including bursts from the manual path — becomes
+reward *commanded*, and our witness line on `J5B` becomes the first signal anywhere in this
+system that means reward actually *delivered*.
+
+We think that distinction is worth having separate names for, but the nets and what they're
+called are `wl-sync`'s call, not ours. We're raising it here so it isn't rediscovered later by
+someone reading two similarly-named signals and guessing which is which.
+
+---
+
+## Summary
+
+1. **Wire `J5B` to an inbound channel** (100 Ω + BAT54S clamp + LVC541 + buffer) for our
+   witness line, if a channel is free — otherwise we'll use a spare Intan/NI input instead, at
+   the cost of co-location only.
+2. **Make the manual reward one-shot emit a configurable burst**, default 4 edges.
+
+We'd like a yes/no on ask 1 before we lay out our own board, since the answer decides which
+connector our witness line lands on — a "no" doesn't touch anything else in this note.
+
+---
+
+**Status.** `wl-juicer` has no schematic yet either — only the design spec cited above and two
+SPICE testbenches (`hardware/spice/`) for the motor-drive loop and PDN, neither relevant to
+this interface. Every `wl-sync` fact in this note was read from the file cited beside it, not
+assumed or carried over from an earlier draft.
