@@ -55,9 +55,12 @@ worry:
   THE FIX, both directions, reusing precedented building blocks rather than inventing new
   ones:
   - 5V source into the MCU (ABD_OUT, ENCODER A/B, PRESET_DATA, DOSE_ACTIVE, QUEUE_OVERFLOW):
-    a plain resistive divider (down_shift(), 33k/56k) -- no cap, so quadrature edge timing
-    is untouched; see that function's own docstring for the arithmetic and the margin at
-    both ends of the encoder's 4.5-5.5V VDD range.
+    a plain resistive divider (down_shift(), 33k/47k as of FIX ROUND 1 -- was 33k/56k) --
+    no cap, so quadrature edge timing is untouched; see that function's own docstring for
+    the arithmetic and the margin at both ends of THIS BOARD's own real +5V/+5V_ABD range
+    (traced to Task 5's LDOs), not the encoder's own generic 4.5-5.5V acceptable-supply
+    range, which is a different (and looser) ceiling than what this board can ever
+    actually present.
   - MCU output into 5V logic (ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, PRESET_CLK,
     PRESET_LOAD, DOSE_PULSE, CFG_PULSE): two SN74HCT04 hex inverters (TI SDLS/CMOS-input,
     TTL-compatible V_IH -- the exact same real part (SN74HCT14D) Task 7's own shared
@@ -245,20 +248,91 @@ def decouple(sch, x, y, supply="+3V3", value="100nF"):
 def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     """A 5V-logic source into a 3.3V-only MCU input: a plain RESISTIVE divider, no
     capacitor, so it never distorts an edge (the encoder's own quadrature timing is what
-    this sheet must not slow down). Ra=33k (src_net -> dst_net), Rb=56k (dst_net -> GND).
+    this sheet must not slow down). Ra=33k (src_net -> dst_net), Rb=47k (dst_net -> GND).
 
-    ARITHMETIC, worked once here rather than re-derived at each call site. Ratio =
-    56/(33+56) = 0.629. Across every real source this sheet down-shifts (ABD-OUT: 5V TTL
-    push-pull, +-5mA rated per SONOTEC's own Rev 4.7L sheet; the AMT112S encoder: 4.5-5.5V
-    CMOS, output high >=VDD-0.1V per Same Sky's own page 2; PRESET_DATA/DOSE_ACTIVE/
-    QUEUE_OVERFLOW: ordinary 74HC-family +5V outputs) the loading this divider presents
-    (5V/89k = 56uA) is negligible against every one of those drivers' own current rating,
-    so it never pulls the SOURCE side down measurably. At the worst-case LOW end of the
-    encoder's own supply range (VDD=4.5V, output high=VDD-0.1V=4.4V): dst_net=4.4*0.629=
-    2.77V. At the HIGH end of any of these sources (5.5V): dst_net=3.46V -- inside the
-    3.3V rail's own usual absolute-max window (commonly VDD+0.3V=3.6V) but flagged in
-    _place_annotations() NOTE7 as the reason this divider's own 3.46V ceiling, not just its
-    typical 2.8-3.1V operating point, belongs in that same check.
+    FIX ROUND 1 -- Important, review-caught: the original Ra/Rb (33k/56k) and the
+    worst-case model behind it were wrong IN KIND, not just in value. That model reasoned
+    from each downstream device's own generic absolute-max input rating (an assumed 5.5V
+    SOURCE), when every source this function actually shifts (ABD_OUT, ENCODER_A/B,
+    PRESET_DATA, DOSE_ACTIVE, QUEUE_OVERFLOW) is driven from THIS BOARD'S OWN +5V/+5V_ABD
+    rails -- both produced by Task 5's TPS7A4501KTT LDOs (gen_juicer_power.py's own
+    _place_linear_rails()/_place_sensor_rail(): U1 and U3, both R1=31.6k top(OUT->FB)/
+    R2=10.0k bottom(FB->GND)) -- and an LDO-regulated rail cannot simply run 10% high the
+    way a bare "5.5V source" assumption implies. The real ceiling is set by the LDO's OWN
+    reference tolerance across its operating envelope, not by a downstream part's
+    absolute-max rating.
+
+    THE REAL +5V / +5V_ABD RANGE, worked from TI's own datasheet, not assumed. TI
+    "TPS7A45xx Low-Noise Fast-Transient-Response 1.5-A Low-Dropout Voltage Regulators"
+    (literature number SLVS720F, "JUNE 2008 - REVISED NOVEMBER 2015", ti.com -- fetched
+    directly, not a distributor mirror), Section 7.5 "Electrical Characteristics", the
+    VADJ ("ADJ pin voltage") row for TPS7A4501, "Full range" column (TJ=-40 to 125C,
+    VIN=2.5V to 20V, ILOAD=1mA to 1.5A -- the full line/load/temperature envelope, not
+    just the 25C column): VADJ = 1.174V min / 1.21V typ / 1.246V max. Combined with Task
+    5's own R1=31.6k/R2=10.0k, both treated as 1%-tolerance parts -- Task 5's own docstring
+    calls these values "E96 rounding" (gen_juicer_power.py), and E96 is, by the standard
+    IEC 60063 convention, the 1%-tolerance value series (E24 is 5%, E192 is 0.5%); this
+    repository states no more specific number than that series choice, so 1% is what is
+    actually traceable here, not an independent assumption -- VOUT = VADJ*(1+R1/R2)
+    worst-case:
+      LOW:  VADJ=1.174V, R1=31.28k (31.6k*0.99), R2=10.10k (10.0k*1.01) -> 4.81V
+      HIGH: VADJ=1.246V, R1=31.92k (31.6k*1.01), R2=9.90k (10.0k*0.99)  -> 5.26V
+    So the real +5V/+5V_ABD range this board can ever present is **4.81-5.26V**, not the
+    old model's assumed-from-nowhere 5.5V ceiling.
+
+    A SECOND, SMALLER TERM THE OLD MODEL ALSO NEVER CONSIDERED, flagged rather than
+    silently folded in: TI's same Section 7.5 also specifies an ADJ-pin bias current
+    (IADJ: 3uA typ at 25C, 7uA max over the full range) that adds IADJ*R1(top) directly to
+    VOUT (TI's own Equation 1, Section 8.3.1 -- TI's OWN "R1"/"R2" letters are the
+    OPPOSITE of this file's: TI's R1 is the bottom/ADJ-to-GND resistor and TI's R2 is the
+    top/OUT-to-ADJ resistor; this docstring uses THIS file's own R1(top)/R2(bottom)
+    convention throughout, translated from TI's formula, to avoid exactly that mix-up for
+    a future reader comparing directly against the TI PDF). TI's own text recommends
+    keeping the bottom resistor under ~4.17k "to minimize errors in the output voltage
+    caused by the ADJ pin bias current"; Task 5's own R2(bottom)=10.0k is more than double
+    that, so the fuller worst-case HIGH is 5.26V + up to ~0.22V = **~5.49V**, not 5.26V.
+    This divider's own margin below is checked against the more conservative 5.49V figure.
+    The +5V/+5V_ABD LDO configuration itself is gen_juicer_power.py's own file (Task 5),
+    not reopened by this task -- flagged here as a real, datasheet-traceable open item for
+    a future fix round on that sheet (see _place_annotations() NOTE7), not fixed here.
+
+    THE WORST-CASE-LOW SOURCE: the encoder's own datasheet (Same Sky NEMA11-AMT112S combo
+    sheet, rev 1.03, 2024-09-12, p.2, "AMT112S ENCODER" electrical table: output high >=
+    VDD-0.1V) applied to THIS board's own real VDD floor (4.81V, above) rather than the
+    encoder's own generic 4.5V acceptable-supply floor: 4.81-0.1 = **4.71V** is the lowest
+    a driven-HIGH source on this sheet ever actually presents.
+
+    THE NEW RATIO. Ra=33k (unchanged) / Rb=47k (was 56k) -- both real E24 values, the same
+    class as the pair they replace, so this stays an ordinary logic-level-shifting
+    divider, not a precision one; ratio = 47/(33+47) = 0.5875. Checked at 5% resistor
+    tolerance (these two are ordinary E24 parts, not the LDO feedback network's own 1%):
+      LOW  (source 4.71V): dst = 2.65V
+      HIGH (source 5.49V): dst = 3.36V   (3.22V using the 5.26V figure alone)
+    Checked against the REAL MCU numbers -- ST "STM32G030x6/x8" datasheet, DS12991 Rev 1,
+    st.com (fetched via an academic mirror after st.com's own server would not complete a
+    direct fetch from this session; the FT/non-FT pin classification this relies on is a
+    fixed silicon/pinout fact, not something a later datasheet revision changes). Table 12
+    "Pin assignment and description" confirms the currently-assigned pin, PA8 (LQFP48 pin
+    28, still provisional -- see NOTE7), has Pin type "I/O", not "FT": an ordinary,
+    non-5V-tolerant input, the same family every other MCU input on this sheet uses.
+      - Table 48 "I/O static characteristics", VIH row, CMOS-standard/tested-in-production:
+        VIH(min) = 0.7*VDDIO1. Evaluated at +3V3's OWN worst-case HIGH, not its nominal (a
+        higher VDD raises the bar this signal must clear) -- computed the same way as the
+        +5V range above, from U2's own R1=17.4k/R2=10.0k: 3.46-3.58V -> VIH(min) =
+        2.42-2.51V. Margin at this divider's own worst-case LOW (2.65V): **+146 to
+        +232mV**, positive at both ends of a fully-stacked corner (every tolerance at its
+        own extreme, in the least favorable direction, simultaneously) that is itself
+        pessimistic.
+      - Table 18 "Voltage characteristics" (absolute maximum ratings): "Input voltage on
+        any other pin" (i.e. non-FT -- what PA8, and every MCU input this sheet uses, is)
+        = a FIXED 4.0V, not VDD-relative -- looser than this docstring's own prior
+        "commonly VDD+0.3V=3.6V" generic assumption. Headroom at this divider's own
+        worst-case HIGH (3.36V): **0.64V**, comfortably clear.
+    33k/47k -- the review's own suggested pair -- holds under this board's real numbers,
+    independently verified rather than adopted on say-so, at both ends. It is also a
+    meaningfully lower worst-case HIGH than the pair it replaces (3.36V vs the old pair's
+    own 3.58V under this SAME corrected model -- the old pair was never actually the
+    "3.46V" the retired docstring claimed either), which is the actual point of the change.
 
     `fail_safe_pullup_net`, only set by _place_abd05() for ABD_OUT: an EXTRA resistor
     (10k, src_net -> that net) -- the brief's own "this one resistor is the whole
@@ -267,7 +341,7 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     reader has to reconcile by hand.
     """
     ra = two_pin(sch, "Device", "R", "R", "33k", x, y, src_net, dst_net, footprint=FOOTPRINT_R)
-    rb = two_pin(sch, "Device", "R", "R", "56k", x, y + SAT_DY, dst_net, "GND", footprint=FOOTPRINT_R)
+    rb = two_pin(sch, "Device", "R", "R", "47k", x, y + SAT_DY, dst_net, "GND", footprint=FOOTPRINT_R)
     rpu = None
     if fail_safe_pullup_net is not None:
         rpu = two_pin(sch, "Device", "R", "R", "10k", x - SAT_DX, y, fail_safe_pullup_net,
@@ -363,16 +437,49 @@ def _place_encoder(sch, refs):
     <=0.1V, +-15mA/channel. Only A/B are wired here -- Z (index) and the encoder's own
     TX_ENC+/RX_ENC+/MCLRB configuration lines (present on the physical 17-pin motor+
     encoder combo connector, page 5 of the same sheet) are not part of Task 4's
-    already-built 4-pin connector and are out of this sheet's scope to add; Task 9b's own
-    dose-completion logic (not this sheet) decodes A/B quadrature against the known PPR,
-    not the index pulse.
+    already-built 4-pin connector and are out of this sheet's scope to add.
+
+    RETRACTION (FIX ROUND 1, Critical, review-caught): an earlier version of this
+    docstring claimed Task 9b's own dose-completion logic "decodes A/B quadrature against
+    the known PPR." No such number exists anywhere in this project, and it is not knowable
+    from this board as built -- that claim is retracted, not merely reworded. The SAME
+    datasheet page (Same Sky NEMA11-AMT112S combo sheet, rev 1.03, 2024-09-12, p.2,
+    "INCREMENTAL CHARACTERISTICS" table, note 1) states the encoder's quadrature
+    resolution is "programmed with AMT Viewpoint (TM) PC software" over its own
+    TX_ENC+/RX_ENC+ serial pins (same page 5 combo connector: pin 1=TX_ENC+, pin
+    2=RX_ENC+), selectable among 22 discrete values from 48 to 4096 PPR, "default
+    resolution set to 400 PPR" -- and those two pins are exactly the ones the paragraph
+    above already says are not on Task 4's 4-pin connector. This board therefore has NO
+    electrical readback of what PPR a given physical unit was actually set to at
+    commissioning; any scheme that counts A/B edges against an ASSUMED PPR rests on a
+    number this board cannot verify, silently, per revolution. The revolution-completion
+    mechanism is UNRESOLVED, not merely undocumented -- it is Task 9c's own scope ("The
+    witness comes from the encoder, not the supervisor"), which reads the SAME datasheet's
+    index (Z) channel instead: one pulse per revolution regardless of PPR, closing the
+    unknowable-PPR problem rather than merely documenting around it. This sheet does not
+    implement that fix, and does not assume one exists yet.
+
+    A DIFFERENT, easily-conflated number, defused here while this claim is being retracted
+    (the same review flagged both): `STEPS_PER_REVOLUTION = 200` (design spec Sec.4.2: "preset
+    = revolutions x 200 steps", the same constant Task 7's own hardware preset counter uses;
+    also task-9b-brief.md's own firmware draft) is the STEPPER MOTOR's own full-step count
+    (1.8deg/step x 200 = 360deg), a count of the drive's own commanded steps
+    (gen_juicer_drive.py's STEP/DIR side of this board) in the motor's own electrical
+    full-step units -- Same Sky's own combo datasheet (p.1: "Same Sky AMT112S encoder +
+    LIN Engineering stepper motor") mounts the AMT112S encoder module on this exact
+    motor's OWN rear shaft, so the encoder's (unresolved) PPR count and the motor's own
+    200-step count describe the same physical shaft, in two independent, non-interchangeable
+    units -- before even asking whether a gearbox or pump-head coupling sits between that
+    shaft and the tube roller, which this project has not established as of this task.
+    "200" is not a stand-in for, evidence for, or convertible into, the encoder's own
+    unresolved PPR, and must not be used as one by Task 9b or Task 9c.
 
     VCC -> +5V (matches the real part's 4.5-5.5V VDD, not +3V3). A and B are 5V CMOS
     push-pull outputs -- each goes through down_shift() (its own docstring has the
     arithmetic) before reaching the MCU, with NO filter cap on either channel, deliberately,
     so the divider adds no lag to an edge this sheet's whole +/-1 ms claim depends on
     downstream (Task 9b) decoding cleanly. A disconnected/unplugged encoder leaves
-    down_shift()'s own Rb (56k, dst_net->GND) as the only remaining DC path, so the
+    down_shift()'s own Rb (47k, dst_net->GND) as the only remaining DC path, so the
     MCU-side node reads a defined LOW rather than floating -- not a safety inversion (no
     encoder activity already degrades gracefully to "never confirms a revolution", the
     pre-existing T_fault timeout path, not a new hazard this sheet introduces).
@@ -443,11 +550,38 @@ def _place_abd05(sch, refs):
     of the sensor's own 3.0V H-threshold with margin, unlike the worst-case-loaded V_OH
     figure a datasheet's guaranteed-minimum table would show for a real, current-sinking
     load. (When the MCU drives LOW, it only has to sink the pull-up's own ~0.5mA, trivial
-    for any GPIO, landing well inside the sensor's own -0.2..1.0V L window.) Flagged here
-    as a checked, not assumed, simplification -- see _place_annotations() NOTE7 for the
-    one open item this reasoning does NOT close (the sensor's OWN L/H thresholds are
-    known; the chosen MCU family's exact guaranteed V_OH at near-zero load is the figure
-    this task could not pull from a fetched datasheet table within this session).
+    for any GPIO, landing well inside the sensor's own -0.2..1.0V L window.)
+
+    A THIRD CASE, ADDED FIX ROUND 1 (Minor, review-caught): the two cases above only cover
+    the MCU actively driving. During reset, during boot, or if this pin is ever left
+    configured as a plain input, the MCU's own GPIO is Hi-Z, and neither analysis applies.
+    ST's own "STM32G030x6/x8" datasheet (DS12991 Rev 1, st.com) Table 12 "Pin assignment
+    and description" gives the currently-assigned pin, PA8 (LQFP48 pin 28, still
+    provisional -- see NOTE7), Pin type "I/O", not "FT": PA8 is NOT 5V-tolerant. Table 18
+    "Voltage characteristics" (absolute maximum ratings) gives the absolute max input
+    voltage for exactly this ("any other pin", i.e. non-FT) case as a FIXED 4.0V, not
+    VDD-relative. So with the MCU Hi-Z, ABD-IN's own internal 10k pull-up (SONOTEC's own
+    sheet, above) pulling toward +5V_ABD (this board's real range, 4.81-5.49V -- see
+    down_shift()'s own docstring for how that range is derived) does not reach +5V_ABD at
+    the pin: it forward-biases PA8's own internal ESD/protection clamp diode to +3V3
+    instead. Reasoned clamp current (this board's own real +3V3 rail, not a generic VDD
+    assumption, plus a typical small-signal silicon diode drop -- ST does not tabulate an
+    exact forward voltage for a standard, non-FT pin's clamp path, so this is a reasoned
+    estimate, not a datasheet-guaranteed number): roughly (5.49V - ~4.0V) / 10k = on the
+    order of 150 microamps. A benign, microamp-class clamp current, not a real stress:
+    two to three orders of magnitude below the 5mA-class per-pin injection limit this same
+    datasheet gives elsewhere (Table 19), and a tiny fraction of the 25mA total-injection
+    budget it sets across every I/O and control pin combined. This third case is therefore
+    also safe -- but, unlike the other two, only the sensor's own thresholds and this
+    board's own rail range are datasheet-guaranteed here; the exact clamp voltage depends
+    on a diode characteristic ST does not publish for a standard I/O pin, so the current
+    above is a bound, not a certainty, same honesty class as the rest of this reasoning.
+
+    Flagged here as a checked, not assumed, simplification -- see _place_annotations()
+    NOTE7 for the one open item this reasoning does NOT close (the sensor's OWN L/H
+    thresholds are known; the chosen MCU family's exact guaranteed V_OH at near-zero load
+    is the figure this task could not pull from a fetched datasheet table within this
+    session).
     """
     conn_ref = sch.next_ref("J")
     pins = sch.place("wl-juicer", "ABD05_Pigtail_5W", conn_ref, "ABD05_Pigtail_5W",
@@ -823,6 +957,15 @@ def _place_annotations(sch):
         "",
         "Read independently of the drive (Task 8's own sheet) -- no shared net with STEP",
         "or DIR anywhere in this project's netlist.",
+        "",
+        "RETRACTION (FIX ROUND 1): this sheet's previous text said dose-completion logic",
+        'decodes A/B "against the known PPR." No such number exists in this project or on',
+        "this board -- the AMT112S's PPR is set over TX_ENC+/RX_ENC+ serial pins (Same Sky",
+        "combo sheet rev 1.03, p.2/p.5), which are not on Task 4's 4-pin connector. The",
+        "revolution-completion mechanism is UNRESOLVED; it is Task 9c's own scope, via the",
+        "index (Z) channel, not an assumed PPR. STEPS_PER_REVOLUTION=200 (spec Sec.4.2) is",
+        "the STEPPER MOTOR's own full-step count, a different counting unit on the same",
+        "shaft -- not a stand-in for this encoder's own (unresolved) PPR.",
     ], X_NOTE, Y_NOTE2)
 
     note_block(sch, [
@@ -880,8 +1023,11 @@ def _place_annotations(sch):
         "than a vague worry -- SONOTEC ABD05 Rev 4.7L (2024-01-30): ABD-OUT is '5V logic,",
         "TTL, push-pull'. Same Sky NEMA11-AMT112S combo sheet, p.2: the encoder is also",
         "5V CMOS (VDD 4.5-5.5V, output high >=VDD-0.1V). Both get a plain resistive",
-        "divider (down_shift(), 33k/56k, no cap) into the MCU -- so do PRESET_DATA,",
-        "DOSE_ACTIVE and QUEUE_OVERFLOW, the project's own ordinary 74HC-family outputs.",
+        "divider (down_shift(), 33k/47k as of FIX ROUND 1 -- was 33k/56k, no cap) into the",
+        "MCU -- so do PRESET_DATA, DOSE_ACTIVE and QUEUE_OVERFLOW, the project's own",
+        "ordinary 74HC-family outputs. The divider's real ceiling traces to Task 5's own",
+        "TPS7A4501 LDOs (this board's actual +5V/+5V_ABD range), not to the encoder's own",
+        "generic 4.5-5.5V acceptable-supply spec -- see down_shift()'s own docstring.",
         "",
         "The REVERSE direction is real too: a 3.3V CMOS HIGH does not reliably clear",
         "standard 74HC's own V_IH(min)=0.7*VCC=3.5V at VCC=5V -- invisible to ERC, which",
@@ -904,6 +1050,10 @@ def _place_annotations(sch):
         "    this machine's installed 74xx.kicad_sym / MCU_ST_STM32G0.kicad_sym via",
         "    extract_symbol()/unit_pins() before use -- no Value-override substitution",
         "    needed for either, unlike 74HC14/SN74HCT14D.",
+        "  - FIX ROUND 1 adds: TI 'TPS7A45xx...LDO Regulators', SLVS720F, ti.com --",
+        "    Sec.7.5 VADJ/IADJ, Sec.8.3.1 Eq.1. ST 'STM32G030x6/x8', DS12991 Rev 1,",
+        "    st.com (via academic mirror) -- Table 12 pin type, Table 18/48 voltage",
+        "    limits and VIH. See down_shift()'s own docstring for how each is used.",
     ], X_NOTE, Y_NOTE6)
 
     note_block(sch, [
@@ -916,7 +1066,10 @@ def _place_annotations(sch):
         "    rating). This is the one MCU-driven signal into the 5V domain not run",
         "    through a shifter; correct by this sheet's own reasoning, not yet bench-",
         "    confirmed (Task 16 bench item, same honesty class as every other unmeasured",
-        "    margin this project flags rather than hides).",
+        "    margin this project flags rather than hides). FIX ROUND 1 adds the Hi-Z",
+        "    case (reset/boot/left-as-input): PA8 is confirmed NOT 5V-tolerant (ST",
+        "    DS12991 Table 12), so ABD-IN's own 10k pull-up clamps through PA8's own",
+        "    ESD diode to +3V3 at roughly 150uA -- benign, not bench-confirmed either.",
         "  - Which internal peripheral (USART/ADC/TIM-encoder) each assigned GPIO's own",
         "    alternate function resolves to is a Task 9b/RM0454 question, not a",
         "    schematic one -- _MCU_PIN_MAP's own comments name the intended role per",
@@ -924,13 +1077,22 @@ def _place_annotations(sch):
         "  - The encoder's own Z (index) channel and its TX_ENC+/RX_ENC+/MCLRB",
         "    configuration lines exist on the physical motor+encoder combo connector but",
         "    are not part of Task 4's already-built 4-pin Encoder_4W connector -- a",
-        "    pre-existing scope boundary this sheet does not revisit.",
-        "  - down_shift()'s own 33k/56k divider gives 2.77-3.46V at the MCU pin across a",
-        "    4.5-5.5V source range (worst case at the encoder's own 5.5V VDD ceiling) --",
-        "    inside the common 3.3V-rail absolute-max window (VDD+0.3V=3.6V) but closer",
-        "    to it than the divider's typical 2.8-3.1V operating point suggests. Confirm",
-        "    the chosen MCU part's own absolute-max V_IN against 3.46V, not just 3.3V,",
-        "    before BOM lock.",
+        "    pre-existing scope boundary this sheet does not revisit, and the reason this",
+        "    board has no electrical readback of a given unit's configured PPR (Task 9c",
+        "    owns the fix -- see the encoder note above).",
+        "  - down_shift()'s own 33k/47k divider (FIX ROUND 1 -- was 33k/56k) gives",
+        "    2.65-3.36V at the MCU pin across this board's own real 4.71-5.49V source",
+        "    range (traced to Task 5's LDOs, not the encoder's generic 4.5-5.5V spec) --",
+        "    clear of both the MCU's real V_IH(min) (~2.42-2.51V, ST DS12991 Table 48)",
+        "    and its real non-FT absolute-max V_IN (a fixed 4.0V, ST DS12991 Table 18).",
+        "    See down_shift()'s own docstring for the full worked margin both ends.",
+        "  - NEW, FIX ROUND 1: TI's own TPS7A4501 datasheet (SLVS720F Sec.8.3.1) also",
+        "    specifies an ADJ-pin bias current (up to 7uA) that adds directly to VOUT and",
+        "    recommends keeping the bottom feedback resistor under ~4.17k to bound it;",
+        "    Task 5's own U1/U2/U3 (gen_juicer_power.py) use 10.0k there, over twice that.",
+        "    Folded into this divider's own worst-case-HIGH figure above, but the +5V/",
+        "    +5V_ABD/+3V3 LDO dividers THEMSELVES are Task 5's file, not reopened by this",
+        "    task -- flagged for a future fix round on gen_juicer_power.py, not fixed here.",
         "",
         "QUEUE_OVERFLOW_CLR_N idles HIGH whenever this sheet's MCU is absent, hung, or",
         "mid-reset (up_shift_inverting()'s own pull-down default) -- a hung or absent",
