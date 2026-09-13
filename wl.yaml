@@ -2,6 +2,19 @@ schema: 1
 slug: wl-juicer
 class: device
 lifecycle: active
+status:
+  phase: >-
+    Schematic complete across five sheets, ERC clean, netlist exported. The witness
+    path -- the only evidence a reward reached the animal, since there is no lick
+    detector -- is under an extended fix loop on the sequencer sheet. No PCB layout
+    yet, nothing ordered, nothing built.
+  next: >-
+    Close the witness fix loop, then the LDO feedback rescale (Task 5b), supervisor
+    firmware, netlist contract tests, BOM lock and its human sign-off gate, then
+    layout.
+  describes: >-
+    docs/superpowers/plans/2026-09-12-wl-juicer.md, executing against
+    docs/superpowers/specs/2026-09-12-wl-juicer-design.md.
 visibility: private
 remote: https://github.com/jakewesterberg/wl-juicer.git
 
@@ -33,3 +46,13 @@ third_party:
   - name: python
     constraint: ">=3.11"
     why: The floor wl-sync declares; matching it keeps one floor in the lab, not two.
+  - name: ngspice
+    constraint: ">=47"
+    where: dws
+    why: >-
+      Two hand-written testbenches in hardware/spice/ answer questions the design
+      rests on and the kicad-happy:spice skill explicitly does not simulate --
+      it lists "regulator control loop stability" among its exclusions. They found
+      that the linear current source oscillates uncompensated (-33 degrees phase
+      margin) and fixed it at 61.8 degrees, which is design spec section 5.3.
+      Without a simulator that result cannot be re-derived, only believed.
