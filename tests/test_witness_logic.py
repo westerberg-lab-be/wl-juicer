@@ -57,6 +57,31 @@ fails if it collapses. Swept properly, the round-3 circuit is blind in 38 of 200
 configurations rather than 10 of 2280 -- the blind band does not disappear at other
 offsets, it MOVES.
 
+WHY THE DOSE WINDOW WAS REBUILT AT FIX ROUND 5 -- READ THIS BEFORE MAKING `Bench.dose()`
+COUNT WALL-CLOCK STEPS AGAIN. Rounds 2-4 drove `DOSE_ACTIVE` HIGH for exactly `200N`
+WALL-CLOCK commanded steps. The board does not do that. Its dose down-counter counts
+`GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE` with `ARM = RUN_PERMIT AND PARK_N AND
+ARM_SW`, so **a button press freezes the dose counter** -- `RUN_PERMIT` goes LOW while the
+button is held and `PARK_N` goes LOW for the park that follows -- and `DOSE_ACTIVE` stays
+HIGH until the head has actually been commanded its `200N` steps. Every mid-dose button
+case in this file therefore ran on a timeline the board cannot produce, and one of them
+reported a delivered rotation of 0.0005 revolutions where the board delivers 0.5. The
+window is now counted in DOSE STEPS CONSUMED with `RUN_PERMIT` and `PARK_N` read out of
+the netlist, and `prime_at`/`purge_at` are in those units. Two consequences worth knowing:
+`REV_ARM`'s `PARK_N` term is not distinguishable at all on "(stall latched, dose
+certified)" once the window is right -- it is distinguishable on THE PARK, which is what
+its claim was always about -- and a mid-dose PRIME now MOVES THE HEAD, which round 4's
+harness did not do while the test that used it described a prime that does.
+AND ONE TRAP THE REBUILD FELL INTO ON THE WAY, RECORDED BECAUSE IT DELETED A CRITICAL
+WITHOUT ANY TEST NOTICING: the rotor trajectory's argument is NOT the dose counter. The
+first version of the rebuilt loop passed `rotor(consumed)`, which freezes the rotor the
+instant the last commanded step is issued -- so a lagging rotor could not catch up and a
+jammed one stopped ringing, in exactly the interval ("late, not absent") where both of
+those are the behaviour under test. The under-delivery sweep stayed green and the round-5
+negative control silently stopped reproducing its own defect. `phase` is a separate
+accumulator that advances whenever the PRIME/PURGE bypass is NOT driving the head, so it
+runs through the idle tail and freezes only while the bypass moves the rotor instead.
+
 WHAT IS SIMULATED. Every device and every connection is read out of this project's own
 schematics (via `test_netlist.build_graph()`), so a change to the generator changes what
 this file tests without anyone remembering to update it. Device behaviour comes from the
@@ -146,6 +171,16 @@ V_FLOOR = 192                   # WD_HI Q3.Q2.Q1 asserts at v >= 192 (fix round 
 #                                 it a crossing is not a revolution mark
 V_TRIP = 223                    # WD_HI TCU asserts at v = 223
 
+# FIX ROUND 5. The completion gate's freshness term is `IDX_FRESH_SYNC`, two flip-flops
+# clocked by `WD_CLK` downstream of `IDX_FRESH`, so the fall can land up to TWO commanded
+# steps after the crossing that causes it. It is bounded ABOVE only -- every assertion on
+# the fall below is `steps <= fall <= steps + FALL_SYNC_STEPS`, which is STRICTER than the
+# `approx(steps, abs=1.0)` it replaces on the side that matters: the pulse must never fall
+# EARLY. See `_place_witness()`'s fix-round-5 block for why the synchroniser is what closes
+# the trip/reset race, and for the two-order-of-magnitude margin this latency buys against
+# spec Sec.2.2's own T_fault budget.
+FALL_SYNC_STEPS = 2
+
 SIM_PARTS = {"74HC86", "74HC00", "74HC14", "74LS27", "74LS20", "74LS32", "74HC74",
              "74HC193", "74LS08"}
 # FIX ROUND 3 ADDED TWO PART TYPES TO THE MODEL, and both additions are the point rather
@@ -169,6 +204,8 @@ WITNESS_NETS = {
     # fix round 4 -- the direction samplers
     "ENCODER_A_N", "ENCODER_B_N", "REV_ARM", "REV_A_UP_N", "REV_A_DN_N",
     "REV_B_UP_N", "REV_B_DN_N", "REV_A", "REV_B", "REVERSED", "STALL_S_ANY",
+    # fix round 5 -- the freshness synchroniser
+    "IDX_FRESH_S1", "IDX_FRESH_SYNC",
 }
 GATE4 = {1: ("1", "2", "3"), 2: ("4", "5", "6"), 3: ("9", "10", "8"), 4: ("12", "13", "11")}
 NOR3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
@@ -180,7 +217,7 @@ CTR_D = ["15", "1", "10", "9"]  # D0..D3
 
 # The devices the witness stage is expected to be built from, checked in Sim.__init__ so
 # that a redesign forces this file to be read again rather than merely re-run.
-# TWENTY-ONE devices, of which SEVENTEEN are the witness stage. The other four are here
+# TWENTY-TWO devices, of which EIGHTEEN are the witness stage. The other four are here
 # because they carry a witness net and the model must therefore cover them -- and covering
 # them is the point rather than an inconvenience:
 #   * the shared 74HC14 inverter package, which produces DIR, PRIME_ACTIVE, PURGE_ACTIVE,
@@ -194,7 +231,7 @@ CTR_D = ["15", "1", "10", "9"]  # D0..D3
 #     the direction samplers are allowed to latch a reverse. Reading that gate out of the
 #     schematic is the whole reason it is placed as a gate rather than modelled: the arming
 #     term is the part of fix round 4 that was wrong twice before it was right.
-EXPECTED_PARTS = {"74HC86": 1, "74HC74": 7, "74LS27": 1, "74LS20": 2,
+EXPECTED_PARTS = {"74HC86": 1, "74HC74": 8, "74LS27": 1, "74LS20": 2,
                   "74HC00": 3, "74HC14": 1, "74LS32": 2, "74HC193": 2,
                   "74LS08": 2}
 
@@ -762,14 +799,44 @@ class Bench:
         return parked
 
     def dose(self, revolutions, rotor=None, stall_at=None, slip=0.0, idle_tail=300,
-             coast=0.0, coast_steps=15, prime_at=None, purge_at=None):
+             coast=0.0, coast_steps=15, prime_at=None, purge_at=None, max_wall=None):
         """One dose. `rotor` is a trajectory (see the ROTOR TRAJECTORIES block above);
         when it is omitted the premise-keeping `rotor_uniform` is built from `stall_at`,
-        `slip` and `coast`, which is exactly what every round-2 caller meant. `prime_at`
-        is a commanded step at which somebody presses PRIME for 10 steps mid-dose.
+        `slip` and `coast`, which is exactly what every round-2 caller meant.
 
-        Returns (rise, fall, turned): the two edges in commanded steps from this dose's
-        start, and the NET rotation this dose produced, in revolutions."""
+        WHY THE DOSE WINDOW IS COUNTED THE WAY IT IS (FIX ROUND 5) -- READ THIS BEFORE
+        CHANGING IT BACK. Rounds 2-4 drove `DOSE_ACTIVE` HIGH for exactly `200N`
+        WALL-CLOCK commanded steps. The board does not do that. The dose down-counter
+        counts `GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE` with
+        `ARM = RUN_PERMIT AND PARK_N AND ARM_SW` (_place_control_logic()), so **a button
+        press FREEZES the dose counter** -- `RUN_PERMIT` goes LOW while the button is
+        held and `PARK_N` goes LOW for the park that follows -- and `DOSE_ACTIVE` stays
+        HIGH until the head has actually been commanded its `200N` steps. Every
+        `prime_at`/`purge_at` case in this file therefore ran on a timeline the board
+        cannot produce: the dose "ended" during the park, and the delivered-rotation
+        figure one of them reported (0.0005 rev) was an artefact of the window closing
+        while the counter was standing still, not a board behaviour.
+        So the dose window is now counted in DOSE STEPS CONSUMED, and `RUN_PERMIT` and
+        `PARK_N` are read OUT OF THE BOARD to decide whether this sub-tick consumed one:
+        exactly the two terms of `ARM` this sheet produces. `prime_at`/`purge_at` are in
+        dose steps consumed -- what the board counts -- and the button is then held for
+        ten WALL-CLOCK steps, because an operator holds a button for a DURATION while the
+        counter is frozen underneath them.
+        `rise`/`fall` stay in WALL-CLOCK steps from the dose's start, which is the
+        physical timeline a scope would see, and which is identical to the old meaning in
+        every case where no button is pressed (then `consumed == wall` exactly).
+
+        `prime_at` AND `purge_at` BOTH MOVE THE HEAD, and `prime_at` did not until fix
+        round 5. Round 4's docstring for this method said in as many words that a
+        mid-flight PRIME "deliberately does not" move the head, while
+        `test_a_dose_contaminated_by_a_mid_flight_prime_is_not_certified` described a
+        prime that does -- a prime that does not prime is not a prime, and the one real
+        thing a mid-dose button does to the welfare count is run the head UNCOUNTED. It
+        now runs in the board's own `DIR` for as long as the button or its park holds the
+        step train, forwards for a PRIME and backwards for a PURGE.
+
+        Returns (rise, fall, turned): the two edges in WALL-CLOCK commanded steps from
+        this dose's start, and the NET rotation this dose produced, in revolutions."""
         if rotor is None:
             rotor = rotor_uniform(revolutions, stall_at=stall_at, slip=slip, coast=coast,
                                   coast_steps=coast_steps)
@@ -783,36 +850,87 @@ class Bench:
         was_high = self.sim.net["DOSE_PULSE"]
         self.sim.tick(DOSE_ACTIVE=True)
         rise = fall = None
-        for step in range(1, steps + idle_tail + 1):
-            in_dose = step <= steps
-            if prime_at is not None:
-                self.prime_raw = not (prime_at <= step < prime_at + 10)
-            if purge_at is not None:
-                self.purge_raw = not (purge_at <= step < purge_at + 10)
+        consumed = 0.0
+        # `phase` is the argument the TRAJECTORY is a function of, and it is NOT the same
+        # quantity as `consumed`. It advances on every sub-tick in which the head is not
+        # being driven by the PRIME/PURGE bypass instead -- so it keeps running through
+        # the IDLE TAIL, where there is no step train at all but a lagging rotor is still
+        # catching up and a jammed one is still ringing. "Late, not absent" is a statement
+        # about exactly that interval. `consumed` stops at `steps`; `phase` does not.
+        phase = 0.0
+        pressed_at = None
+        tail_left = idle_tail
+        # WHAT THE MID-DOSE BUTTON CASES ACTUALLY HAVE TO OBSERVE (fix round 5). Whether
+        # a stall is latched does not separate the placed board from the board with
+        # `REV_ARM`'s `PARK_N` term removed -- BOTH latch one, and on the placed board it
+        # is the early-crossing trip doing it, which is correct behaviour for a dose
+        # somebody purged in mid-flight. What separates them is WHERE THE HEAD STOPS:
+        # with `PARK_N` the purge's index park runs to completion, and without it the
+        # samplers fire on the purge's own deliberate reverse, `STALL` clears `PARK`, and
+        # the park is aborted within a step or two of the button coming up -- leaving the
+        # head off the index. So the harness records the park, not just the latch.
+        self.dose_park_steps = 0          # wall-clock steps for which PARK was set
+        self.park_end_offset = None       # counts from the index when PARK last cleared
+        park_was = self.sim.net["PARK"]
+        # The ceiling is a harness guard, not a board behaviour: a frozen dose counter
+        # plus a park that can run for up to 255 commanded steps has to terminate
+        # somewhere. `self.dose_wall` reports what it actually took, so a case that
+        # silently hit the ceiling is visible rather than quietly truncated.
+        if max_wall is None:
+            max_wall = steps + idle_tail + 600
+        wall = 0
+        while wall < max_wall:
+            wall += 1
+            in_dose = consumed < steps
+            for at, attr in ((prime_at, "prime_raw"), (purge_at, "purge_raw")):
+                if at is None:
+                    continue
+                if pressed_at is None and consumed >= at:
+                    pressed_at = wall
+                setattr(self, attr, not (pressed_at is not None
+                                         and pressed_at <= wall < pressed_at + 10))
             for sub in range(NSUB):
-                # STEP stops when the dose does: `GATED_STEP` is cut by the same
-                # latch reset that drops DOSE_ACTIVE (_place_control_logic()), and
-                # PRIME/PURGE -- the only other STEP source -- is not held here except
-                # where `prime_at`/`purge_at` say so, in which case the bypass keeps it
-                # running.
+                # The two step sources, exactly as the control row builds them:
+                #   bypass     = PRIME_BYPASS_STEP = STEP_CLK AND (PRIME OR PURGE OR PARK)
+                #   dose_step  = GATED_STEP        = STEP_CLK AND ARM AND DOSE_ACTIVE,
+                #                with ARM = RUN_PERMIT AND PARK_N AND ARM_SW (ARM_SW is
+                #                the supervisor's and is asserted throughout here).
+                # Both are READ OUT OF THE BOARD rather than assumed: `PARK`, `PARK_N`
+                # and `RUN_PERMIT` are nets of the simulated netlist.
                 bypass = (not self.prime_raw or not self.purge_raw
                           or self.sim.net["PARK"])
-                gated = in_dose or bypass
-                t = step - 1 + (sub + 1) / float(NSUB)
-                # `purge_at` MOVES THE HEAD, which `prime_at` deliberately does not.
-                # A mid-flight PURGE runs the head BACKWARDS -- that is the whole point
-                # of it -- and the offset accumulates on top of the dose trajectory so
-                # that the dose resumes from wherever the purge and its park left the
-                # rotor, rather than teleporting back onto the commanded curve.
-                if purge_at is not None and bypass:
+                armed = self.sim.net["RUN_PERMIT"] and self.sim.net["PARK_N"]
+                dose_step = in_dose and armed
+                gated = dose_step or bypass
+                # A BYPASS STEP MOVES THE HEAD UNCOUNTED, in the board's own direction --
+                # forwards for a PRIME and its park, backwards for a PURGE and its park.
+                # The offset accumulates ON TOP of the dose trajectory so the dose
+                # resumes from wherever the button left the rotor rather than teleporting
+                # back onto the commanded curve.
+                if bypass:
                     uncounted += self.direction * COUNTS_PER_STEP / NSUB
+                else:
+                    phase += 1.0 / NSUB
+                if dose_step:
+                    consumed += 1.0 / NSUB
                 high = self._sub(sub < NSUB // 2, gated, in_dose,
-                                 start_shaft + rotor(t) + uncounted)
-                now = step - 1 + sub / NSUB
+                                 start_shaft + rotor(phase) + uncounted)
+                now = wall - 1 + sub / NSUB
                 if rise is None and high and not was_high:
                     rise = now
                 elif (rise is not None or was_high) and fall is None and not high:
                     fall = now
+                park_now = self.sim.net["PARK"]
+                if park_was and not park_now:
+                    self.park_end_offset = (self.shaft - self.idx_start) % CPR
+                park_was = park_now
+            if self.sim.net["PARK"]:
+                self.dose_park_steps += 1
+            if not in_dose:
+                tail_left -= 1
+                if tail_left <= 0:
+                    break
+        self.dose_wall = wall
         self.prime_raw = self.purge_raw = True
         return rise, fall, (self.shaft - start_shaft) / CPR
 
@@ -1013,15 +1131,73 @@ def test_arm_is_held_low_for_the_whole_of_an_index_park(graph):
     )
 
 
+def test_the_dose_counter_is_frozen_by_a_button_and_so_is_the_harness(graph):
+    """THE STRUCTURAL FACT THE FIX-ROUND-5 HARNESS REBUILD RESTS ON, and then the harness
+    behaviour that is supposed to follow from it -- asserted in that order, because for
+    three rounds the harness modelled a dose window the board cannot produce and nothing
+    said so.
+
+    STRUCTURALLY: the dose down-counter's DOWN input is `GATED_STEP`, and `GATED_STEP` is
+    `AND(AND(STEP_CLK, ARM), DOSE_ACTIVE)`. With `ARM = AND(AND(RUN_PERMIT, PARK_N),
+    ARM_SW)` (the test above), holding a panel button takes `RUN_PERMIT` LOW and the park
+    that follows takes `PARK_N` LOW, so **no commanded step is issued and the dose counter
+    does not move** -- while `DOSE_ACTIVE` stays latched HIGH, because the thing that drops
+    it is the counter reaching zero.
+
+    BEHAVIOURALLY: the same dose therefore takes LONGER IN WALL-CLOCK TIME when somebody
+    presses a button, by the button hold plus its whole index park, and still delivers its
+    full complement of commanded steps. Round 4's harness instead ended the dose window on
+    schedule and reported the rotation the head had managed by then."""
+    part, ins = _driver(graph, "GATED_STEP")
+    assert part == "74LS08" and "DOSE_ACTIVE" in ins, f"GATED_STEP is {part}{tuple(ins)}"
+    other = [n for n in ins if n != "DOSE_ACTIVE"]
+    assert len(other) == 1
+    part, gate_ins = _driver(graph, other[0])
+    assert (part, gate_ins) == ("74LS08", ["ARM", "STEP_CLK"]), (
+        f"GATED_STEP's other term is {part}{tuple(gate_ins)} -- the dose counter is no "
+        f"longer gated by ARM, so a button press would no longer freeze it and "
+        f"`Bench.dose()`'s window model has to be re-derived"
+    )
+    free = Bench(graph, ALIGNED_ON)
+    free.dose(2, idle_tail=100)
+    pressed = Bench(graph, ALIGNED_ON)
+    pressed.dose(2, purge_at=200, idle_tail=100)
+    assert free.dose_wall == 2 * STEPS_PER_REV + 100, (
+        f"an uninterrupted dose took {free.dose_wall} wall-clock steps, not "
+        f"{2 * STEPS_PER_REV + 100} -- with no button held the two counts must coincide"
+    )
+    assert pressed.dose_wall >= free.dose_wall + 10 + 40, (
+        f"a dose interrupted by a PURGE at step 200 took {pressed.dose_wall} wall-clock "
+        f"steps against {free.dose_wall} uninterrupted. The board freezes its dose counter "
+        f"for the button hold AND the whole of the park that follows, so the interrupted "
+        f"one has to be materially longer; if it is not, the harness is back to counting "
+        f"the dose window in wall-clock steps"
+    )
+    assert pressed.dose_park_steps >= 40, (
+        f"the purge's park ran {pressed.dose_park_steps} commanded steps, so this case is "
+        f"not reaching the park at all"
+    )
+
+
 def test_the_completion_gate_requires_the_dose_to_have_started_at_the_index(graph):
     """The one-line structural statement of the fix: `HOMED` is a term of the gate that
     resets `DOSE_PULSE`. Without it the fall is a claim about where the rotor STOPPED
     relative to the index, which bounds how far it turned only if it also STARTED
-    there."""
+    there.
+
+    FIX ROUND 5 CHANGES ONE OF THE FOUR TERMS AND NOT THEIR NUMBER: the freshness term is
+    `IDX_FRESH_SYNC`, the raw read through two flip-flops clocked by `WD_CLK`, because the
+    raw one is three devices downstream of `ENCODER_Z` and the reverse trip that must block
+    this gate is six downstream of `ENCODER_A`/`ENCODER_B` -- so on a backward entry into
+    the index window the reset arrived first and the gate glitched a certified dose out of
+    a rotor that had turned 0.0001 revolutions. `tests/test_timed_model.py` is where that
+    is measured; this is the structural half."""
     part, ins = _driver(graph, "DOSE_PULSE_RESET_N")
-    assert (part, ins) == ("74LS20", ["DA_N", "HOMED_OR_PARK", "IDX_FRESH", "STALL_N"]), (
+    assert (part, ins) == ("74LS20",
+                           ["DA_N", "HOMED_OR_PARK", "IDX_FRESH_SYNC", "STALL_N"]), (
         f"the completion gate is {part}{tuple(ins)} -- fix round 2 requires all four "
-        f"terms, on a 4-input NAND, and the HOMED one closes the phase hole"
+        f"terms, on a 4-input NAND, the HOMED one closes the phase hole, and fix round 5 "
+        f"requires the freshness term to be the SYNCHRONISED one"
     )
     part, ins = _driver(graph, "HOMED_OR_PARK")
     assert (part, ins) == ("74LS20", ["+5V", "+5V", "HOMED_N", "PARK_N"]), (
@@ -1242,8 +1418,9 @@ def test_a_healthy_dose_produces_one_pulse_of_the_right_width(graph, revolutions
         f"N={revolutions}: the pulse rose {rise:.3f} commanded steps ({rise:.3f} ms at "
         f"1 kHz) after the dose began -- §2.2 allows ±1 ms"
     )
-    assert fall == pytest.approx(steps, abs=1.0), (
-        f"N={revolutions}: fell at step {fall}, expected the last commanded step ({steps})"
+    assert steps <= fall <= steps + FALL_SYNC_STEPS, (
+        f"N={revolutions}: fell at step {fall}, expected the last commanded step ({steps}) "
+        f"plus at most {FALL_SYNC_STEPS} for the freshness synchroniser"
     )
     assert turned == pytest.approx(revolutions, abs=0.01)
 
@@ -1335,7 +1512,8 @@ def test_back_to_back_doses_each_complete_on_their_own_evidence(graph, idx_start
     for i in range(4):
         rise, fall, turned = bench.dose(1, idle_tail=60)
         assert rise is not None and fall is not None, f"dose {i + 1} did not complete"
-        assert fall == pytest.approx(STEPS_PER_REV, abs=1.0), f"dose {i + 1} fell at {fall}"
+        assert STEPS_PER_REV <= fall <= STEPS_PER_REV + FALL_SYNC_STEPS, (
+            f"dose {i + 1} fell at {fall}")
         assert turned == pytest.approx(1.0, abs=0.01)
         bench.idle(50)
 
@@ -1397,7 +1575,8 @@ def test_a_dose_after_a_prime_released_anywhere_completes_normally(graph, releas
         f"a healthy {revolutions}-revolution dose after a PRIME released at "
         f"p = {release_phase:.2f} did not complete"
     )
-    assert fall == pytest.approx(revolutions * STEPS_PER_REV, abs=1.0)
+    assert (revolutions * STEPS_PER_REV <= fall
+            <= revolutions * STEPS_PER_REV + FALL_SYNC_STEPS)
     assert turned == pytest.approx(revolutions, abs=0.01)
 
 
@@ -1497,10 +1676,23 @@ def test_a_dose_contaminated_by_a_mid_flight_prime_is_not_certified(graph):
     wherever the rotor ended up. Round 1 could certify that -- and could certify it having
     delivered MORE than the commanded volume, since the prime's own rotation counted
     toward nothing. HOMED's reset is RUN_PERMIT, so pressing either button clears it for
-    the remainder of the dose in flight."""
+    the remainder of the dose in flight.
+
+    FIX ROUND 5: THIS TEST DESCRIBED A HARNESS THAT DID NOT EXIST UNTIL NOW. `prime_at`
+    pressed the button without running the head -- `Bench.dose()`'s own docstring said so
+    in as many words, "`purge_at` MOVES THE HEAD, which `prime_at` deliberately does not"
+    -- so the "uncounted motion" this test names was zero and the OVER-delivery it exists
+    to refuse could not happen in the model. Both buttons now run the head in the board's
+    own `DIR`, and the first assertion below is that the uncounted motion is real, because
+    a test whose premise is not established is not testing anything."""
     bench = Bench(graph, ALIGNED_ON)
     rise, fall, turned = bench.dose(2, prime_at=150)
     assert rise is not None
+    assert turned > 2.0 + 0.05, (
+        f"the mid-flight PRIME delivered {turned:.4f} revolutions against a commanded 2.0 "
+        f"-- it is supposed to run the head UNCOUNTED and OVER-deliver, which is the whole "
+        f"reason the dose must not be certified. A prime that does not prime is not a prime"
+    )
     assert fall is None, (
         f"a dose interrupted by a PRIME was certified after {turned:.3f} revolutions of "
         f"largely uncounted motion"
@@ -1569,7 +1761,20 @@ def test_the_under_delivery_bound_is_zero_for_every_forward_trajectory(graph):
 
     THE SECOND ASSERTION IS A BUDGET, NOT A ZERO. It pins how many of these configurations
     are blind so the residual cannot grow silently; `test_p_ring_...` pins that it still
-    exists at all."""
+    exists at all.
+
+    FIX ROUND 5 SPLITS THE SWEEP FROM ITS ASSERTIONS, so that the identical sweep can be
+    run against the DELAY-ANNOTATED model as well (tests/test_timed_model.py). It is the
+    same function, not a second sweep that resembles it: round 4's headline "0.0000%" was
+    produced by a model that cannot represent the defect round 5 found, and the answer to
+    that is to run the sweep somewhere else, not to write another one."""
+    runs, offsets_seen, worst, worst_case, blind = under_delivery_sweep(graph)
+    _assert_under_delivery(runs, offsets_seen, worst, worst_case, blind)
+
+
+def under_delivery_sweep(graph):
+    """The sweep itself, with no assertions in it -- see the caller above for what it is
+    and why each axis is there. Returns (runs, offsets_seen, worst, worst_case, blind)."""
     worst = 0.0
     worst_case = None
     blind = []
@@ -1629,6 +1834,10 @@ def test_the_under_delivery_bound_is_zero_for_every_forward_trajectory(graph):
                                 worst, worst_case = shortfall, (
                                     idx_start, release_phase, purge, revolutions, stall_at,
                                     slip, turned)
+    return runs, offsets_seen, worst, worst_case, blind
+
+
+def _assert_under_delivery(runs, offsets_seen, worst, worst_case, blind):
     assert runs >= 2400, f"the sweep shrank to {runs} configurations"
     assert len(offsets_seen) >= 6, (
         f"the sweep only reached rest offsets {sorted(offsets_seen)}. That is the axis "
@@ -2398,30 +2607,57 @@ def test_negative_control_arming_the_samplers_without_the_park_term_breaks_a_mid
     `prime_at` never moved the head, it only pressed the button, so a mid-flight PURGE
     modelled that way is a purge that does not purge. `Bench.dose(purge_at=...)` runs the
     head in the board's own `DIR` for as long as the button or its park holds the step
-    train, and accumulates that motion on top of the dose trajectory."""
+    train, and accumulates that motion on top of the dose trajectory.
+
+    FIX ROUND 5 -- THE MECHANISM ABOVE IS RIGHT AND THIS TEST WAS MEASURING THE WRONG
+    THING, WHICH IS WORTH MORE THAN THE RESULT. Round 4 compared `(STALL, fall is not
+    None)` between the two boards and found a difference only because the dose window was
+    wall-clock: `Bench.dose()` drove `DOSE_ACTIVE` for 200N WALL-CLOCK steps, so the dose
+    "ended" while the park was still running and the comparison was made on a timeline the
+    board cannot produce. Counted the way the board counts it -- `GATED_STEP` is frozen
+    while `ARM` is LOW, so a button press STOPS the dose counter -- **0 of 8 purge points
+    separate the two boards on that pair**. BOTH latch a stall, and on the placed board it
+    is the EARLY-CROSSING trip doing it, which is the correct response to a dose somebody
+    purged in mid-flight.
+    WHAT SEPARATES THEM IS THE PARK, which is what the claim was always about: with
+    `PARK_N` the purge's index park runs 49-199 commanded steps and ends ON the index;
+    without it the samplers fire on the purge's own deliberate reverse, `STALL` clears
+    `PARK`, and the park is aborted after the 10 steps of the button hold, leaving the head
+    80 to 720 quadrature counts from the index. 10 of 10 purge points separate them on
+    that, at N = 1, 2 and 4."""
     ref, pins = gate_pins(graph, "REV_ARM")
     broken = rewired(graph, {(ref, p): "DOSE_PULSE" for p in pins})
-    differs = []
-    for purge_at in (100, 200, 250, 300):
-        outs = []
-        for board in (graph, broken):
+    placed_rows, without_rows = [], []
+    for revolutions, purge_at in ((1, 50), (1, 150), (1, 195), (2, 100), (2, 250),
+                                  (2, 395), (4, 400), (4, 700)):
+        for board, rows in ((graph, placed_rows), (broken, without_rows)):
             bench = Bench(board, ALIGNED_ON)
-            _r, fall, _t = bench.dose(2, purge_at=purge_at, idle_tail=300)
-            outs.append((bench.sim.net["STALL"], fall is not None))
-        if outs[0] != outs[1]:
-            differs.append((purge_at, outs[0], outs[1]))
-    assert differs, (
-        "with the PARK_N term removed, NO mid-dose purge behaved differently. Either the "
-        "term has stopped being load-bearing -- in which case `_place_witness()`'s claim "
-        "for it is now wrong and should be deleted along with the gate -- or this scenario "
-        "no longer reaches the state it is aiming at (line HIGH, PARK set, head running "
-        "backwards). Do not delete this test to make it pass"
+            bench.dose(revolutions, purge_at=purge_at, idle_tail=300)
+            assert bench.park_end_offset is not None, (
+                f"N={revolutions} purge_at={purge_at}: no park ran at all, so this case "
+                f"never reached the state it is aiming at (line HIGH, PARK set, head "
+                f"running backwards)"
+            )
+            off = min(bench.park_end_offset, CPR - bench.park_end_offset)
+            rows.append((revolutions, purge_at, bench.dose_park_steps, off))
+    differs = [(a, b) for a, b in zip(placed_rows, without_rows) if a != b]
+    assert len(differs) == len(placed_rows), (
+        f"only {len(differs)} of {len(placed_rows)} mid-dose purges behaved differently "
+        f"with the PARK_N term removed. Either the term has stopped being load-bearing -- "
+        f"in which case `_place_witness()`'s claim for it is now wrong and should be "
+        f"deleted along with the gate -- or this scenario no longer reaches the state it "
+        f"is aiming at. Do not delete this test to make it pass"
     )
-    for purge_at, placed, without in differs:
-        assert placed[0] is False and without[0] is True, (
-            f"at purge_at={purge_at} the placed board latched {placed[0]} and the board "
-            f"without PARK_N latched {without[0]}; the term is supposed to be what stops "
-            f"the samplers firing on the purge's own park"
+    for (n, at, steps_p, off_p), (_n, _at, steps_w, off_w) in zip(placed_rows,
+                                                                  without_rows):
+        assert off_p <= COUNTS_PER_STEP, (
+            f"N={n} purge_at={at}: the PLACED board's purge park ended {off_p:.1f} counts "
+            f"from the index after {steps_p} steps -- it is supposed to end ON it"
+        )
+        assert off_w > COUNTS_PER_STEP and steps_w < steps_p, (
+            f"N={n} purge_at={at}: without PARK_N the park ran {steps_w} steps and ended "
+            f"{off_w:.1f} counts from the index; the term is supposed to be what stops the "
+            f"samplers firing on the purge's own reverse and aborting its park"
         )
 
 

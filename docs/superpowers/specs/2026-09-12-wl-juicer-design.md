@@ -768,16 +768,78 @@ witness** — a stalled motor counts steps happily.
 > has two consequences instead of one** — coarser is more forgiving of a twitch and blinder
 > to a sub-count ring, finer is the reverse — and the 96 floor is unchanged.
 >
-> **The one genuine residual is a race, not a band.** The index window's edges *are* count
-> boundaries, so a backward `Z` edge and the `A`/`B` edge that reveals it are simultaneous;
-> the stall trip and the completion reset then race by roughly one counter-load time. It
-> matters only where a ring's *first* backward boundary crossing of the whole dose is also
-> the crossing that would certify it. The model resolves it in favour of the trip; §12 asks
-> for a scope.
+> ~~**The one genuine residual is a race, not a band.** ... The model resolves it in favour
+> of the trip; §12 asks for a scope.~~ **Wrong, and corrected by fix round 5 below: the
+> reset wins that race, and the model that "resolved" it could not see a race at all.**
 >
 > **Cost: three packages, 41 → 44 project-wide** (two `74HC74`, one `74HC00`), plus three
 > units that were tied off doing real work. No new part types. §13's cost table is stale by
 > more than this round; Task 11 owes it a reconciliation.
+
+> **Fix round 5, 2026-09-13 — the race round 4 flagged resolves *against* the witness, and
+> the model that said otherwise had abolished the race rather than resolved it.**
+>
+> A backward entry into the index window produces the `Z` edge and the `A`/`B` edge that
+> reveals it at the same instant. Round 4 called the two paths "five stages each" and said
+> the trip was shorter "by roughly one counter-load time". **It is three devices against
+> six, and the counter load is on the *reset* side:** `Z` → index latch → `74HC193`
+> parallel load → the inverter that makes `IDX_FRESH` is 17 + 25 + 14 = **56 ns**, while
+> `A` → channel inverter → sampler → collapse `NAND` → two `OR`s → the inverting `NAND` →
+> the stall latch's `~SD` is **82 ns**. The completion gate emits a **26 ns LOW glitch**
+> onto the witness latch's `~RD`, whose guaranteed minimum pulse width is 20 ns. The latch
+> clears and **the dose is certified having turned 0.0001–0.0006 revolutions**, with the
+> fall landing inside `T_fault` so §2.2 scores it as delivered — and the board then reads
+> `STALL` latched *and* the line LOW: it counts the phantom dose and faults on the next one.
+> At the −40…+85 °C maxima the gap is 84 ns, so the defect is **worse** at temperature.
+>
+> **Why no test caught it, which is the half worth keeping.** The behavioural model settles
+> every gate to a fixed point before any latch reads an asynchronous input. That is a
+> correctness fix for what it was written against, and for this it is the wrong tool — not
+> because it resolves the race the wrong way but because **it abolishes the race**, so no
+> check written against it can see one, whichever way the silicon would go. The check and
+> the claim shared the assumption that gate delays do not matter, and they failed together.
+> **A delay-annotated event simulator over the same placed netlist is now part of the
+> repository** (`tests/timedsim.py`, `tests/test_timed_model.py`) with per-device delays
+> cited to the manufacturers' own datasheets, an asserted equivalence against the zero-delay
+> model everywhere the two must agree, and every `P-RING` claim run against **six** delay
+> sets: datasheet typ, datasheet max, and a uniform 12 ns, each with and without the
+> `74HC74`'s guaranteed 20 ns minimum asynchronous pulse width.
+>
+> **Shortening the trip path is not the fix.** Moving the reverse term out of the stall
+> latch and into the completion gate as a level — the repair this section previously
+> pointed at — leaves five devices against three: it wins by 2 ns at datasheet typicals and
+> loses by 24 ns under a uniform 12 ns. A race between two combinational paths out of one
+> event cannot be closed by counting gates.
+>
+> **What closes it: the reset leaves the encoder's edge domain.** The completion gate's
+> freshness term is now `IDX_FRESH_SYNC`, two `74HC74` stages clocked by `WD_CLK`, so it
+> cannot rise until the **second** step-clock edge after the crossing — a millisecond after
+> the stall latch has settled in 82 ns. The gate emits no glitch at all rather than a narrow
+> one, and the ordering is structural: it holds for every per-device delay whatever. One
+> stage is not enough (it subtracts one flip-flop delay and leaves ~36 ns under the uniform
+> model); the second stage also covers the metastability the first can suffer.
+>
+> **The price.** One package, **44 → 45 project-wide**; the witness stage 17 → 18. **The
+> fall is up to two commanded steps late** — 2 ms on a 200 ms pulse, measured at exactly one
+> step on every healthy dose — against a `T_fault` budget of 200 ms that round 3's own
+> completion deadline already spends 223 ms of in the late-crossing case. **The rise is
+> untouched**, so §2.2's ±1 ms rising-edge guarantee stands unchanged. The effective
+> freshness threshold becomes 96–98 commanded steps; the closure needs ≤ 131 at N = 4. The
+> one number outside this section that moves is the **observed inter-dose LOW at the
+> sustained maximum, ~50 ms → ~48 ms**, against the 35 ms config-pulse ceiling of §2.2.1 —
+> margin 15 ms → 13 ms, recorded because it moved rather than because it is close.
+>
+> **And one harness fault that had to be fixed before any of that could be trusted.** The
+> behavioural harness drove `DOSE_ACTIVE` for exactly `200N` **wall-clock** commanded steps.
+> The board counts `GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE`, so a button press
+> **freezes the dose counter** and `DOSE_ACTIVE` stays HIGH — every mid-dose button case in
+> the suite ran on a timeline the board cannot produce. Re-measured on a correct window,
+> `REV_ARM`'s `PARK_N` term **survives**: 0 of 8 purge points separate the placed board from
+> the board without it on "stall latched / dose certified" (both latch one, and on the
+> placed board it is the early-crossing trip doing it, correctly), but 10 of 10 separate
+> them on **the park** — with `PARK_N` the purge's index park runs 49–199 steps and ends on
+> the index; without it the samplers fire on the purge's own reverse, `STALL` clears `PARK`,
+> and the park is aborted 80–720 quadrature counts off the index.
 **Part.** `Same Sky NEMA11-AMT112S` (the encoder half of the motor adopted in §5.1),
 datasheet rev 1.03 dated 09/12/2024, p.2. It emits three CMOS channels at +5 V: `A`, `B`
 and **`Z`, the index — "one pulse per 360 degree rotation"**, asserted for one quadrature
@@ -914,11 +976,17 @@ is 0% for **every** trajectory, not merely every forward one.
 
 The only thing (g) cannot see is a reversal *smaller* than one quadrature count — and a ring
 confined inside a single count cannot cross the index window's edge, because that edge *is*
-a count boundary, so it produces no index edge and certifies nothing. **The residual is
-therefore not a band but a race:** a backward `Z` edge and the `A`/`B` edge that reveals it
-are simultaneous, so the stall trip and the completion reset race by roughly one
-counter-load time, and it matters only where a ring's *first* backward boundary crossing of
-the whole dose is also the crossing that would certify it. **§12 asks for a scope on it.**
+a count boundary, so it produces no index edge and certifies nothing. What round 4 left here
+was therefore not a band but a **race**: a backward `Z` edge and the `A`/`B` edge that
+reveals it are simultaneous, and it matters only where a ring's *first* backward boundary
+crossing of the whole dose is also the crossing that would certify it. Round 4 said the trip
+won that race "by roughly one counter-load time". **The counter load is on the reset side
+and the reset won it by 26 ns, certifying doses that turned 0.0001 revolutions in 18 of 600
+ring configurations. Fix round 5 closes it** — the freshness term now reaches the completion
+gate through a two-stage synchroniser clocked by `WD_CLK`, so the blocking term settles a
+full step-clock period before the enabling term can rise, and the ordering no longer depends
+on any per-device delay. Checked across six delay models. §12's scope row stands as a
+confirmation of a closed property rather than a check on an open one.
 
 **What slip this tolerates, in numbers.** "Zero slip tolerance" and "23 commanded steps of
 room between 200 and 223" are both true, and they are the same statement seen from two
@@ -1507,7 +1575,7 @@ control.
 | **The index park lands the rotor on the index from any release phase** | prime and release the button at a dozen different points around one revolution; after each, confirm the head runs on and stops, and that the next dose completes. Then run one with the encoder unplugged and confirm the park ends on the 223-step trip rather than running the head dry. This replaces the round-1 line "confirm the rotor's rest phase is inside the commissioning band", which was checking a band that no longer exists |
 | **A dose that did not start at the index is never certified** | with the head jogged to an arbitrary phase and no prime, command a dose and stall the rotor two steps after its single index crossing; confirm the pulse never falls. This is the round-1 defect: that build emitted a full-length pulse here after 0.535 revolutions |
 | **A jammed rotor that RINGS about the index is not a complete dose** | jam the head deliberately, with the drive energised, while the rotor is parked on the index — the state every dose starts in — and confirm the pulse never falls. Round 2 certified 100% under-delivery here from ±0.135° of residual motion, and round 3 still did for a ring whose crossings landed in the honest 192–223 step window. Fix round 4 refuses it on **direction** rather than timing, so the bench version no longer needs a ring frequency: jam the head at several amplitudes and rates and confirm the pulse never falls at any of them. Also jam it with the rotor parked **just past the index window's far edge**, which is the one case the fix leaves as a race (below) |
-| **The reverse trip wins its race against the completion reset** | the index window's edges *are* quadrature count boundaries, so a backward `Z` edge and the `A`/`B` edge that reveals it are simultaneous, and two five-stage paths then race: `A`/`B` → sampler → gates → `STALL` `~SD` → `STALL_N`, against `Z` → index latch → counter reload → `Q3` → `IDX_FRESH`. §6.1 argues the trip path is shorter by roughly one counter-load time and the simulation resolves it that way; **that is an assumption, not a measurement**. Scope `STALL` and `DOSE_PULSE` together while a jammed rotor rings with its turning point inside the index window, at N = 1, where the certifying crossing is the rotor's first backward boundary crossing of the whole dose. Any ring that crosses a second boundary is caught a half-period earlier with no race |
+| **The completion gate emits no glitch when a backward `Z` edge and its `A`/`B` edge arrive together** | the index window's edges *are* quadrature count boundaries, so those two edges are simultaneous. The reset path (`Z` → index latch → counter reload → `Q3` → `IDX_FRESH`) is **three** devices and the trip path (`A`/`B` → channel inverter → sampler → collapse gates → `STALL` `~SD` → `STALL_N`) is **six** — round 4 had this the wrong way round, and the reset beat the trip by 26 ns, clearing the witness latch and certifying a dose that turned 0.0001 revolutions. Fix round 5 puts the freshness term through a two-stage synchroniser clocked by `WD_CLK`, so it cannot rise until the second step-clock edge. **Scope `DOSE_PULSE` and `STALL` together** while a jammed rotor rings with its turning point just past the index window's far edge, at N = 1: the line must stay HIGH and must show **no runt LOW pulse at all**, not merely no full fall. A single-shot trigger armed below 50 ns on `DOSE_PULSE` is the measurement; any ring that crosses a second count boundary is caught a half-period earlier with no race to see |
 | **The direction samplers do not cry wolf on a head that delivered** | the price of fix round 4: the samplers fire on **one quadrature count** of backward shaft motion — 0.225° at 400 PPR, 0.9375° at the 96 PPR floor. A rotor in sync does not reverse at all (its instantaneous velocity goes negative only when its oscillation's peak speed exceeds the commanded speed, measured at 1.59 full motor steps of amplitude at 100 Hz, against a two-step pull-out angle). **Measure the rotor's velocity ripple at worst-case charge** — the same scope capture as the lag-growth row below — and confirm 100 consecutive doses all complete. If nuisance faults appear, the commissioning lever is the PPR setting: coarser is more tolerant and blinder, finer is stricter, and the 96 floor is the bottom |
 | **One PRIME, however brief, always recovers a faulted box** | fault a dose (jam the head), then TAP `PRIME` for well under a second, at several different delays after the fault; confirm the witness line drops as the button goes down, the head parks on the index, and the next dose completes. Round 2 could strand the box here: a short tap tripped the stall watchdog a few steps into the park, aborted it off the index, and left a state no dose could clear |
 | **The watchdog's gated clock produces no extra edges** | `WD_CLK = STEP OR (STEP_CLK AND DOSE_PULSE)` gates one clock with a signal derived from that clock's own consumer. §6.1 argues it can only ever *extend* a HIGH phase, never insert one, because `DOSE_PULSE` can rise only while `DOSE_ACTIVE` is asserted and the step train is therefore already running. Scope `STEP_CLK`, `STEP` and `WD_CLK` together across a dose boundary and a witness rise and confirm the edge count matches the commanded step count; a gated clock is exactly the kind of argument that should be measured rather than trusted |
@@ -1565,8 +1633,9 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 
 > **The `~€12` sequencer line is stale and has been since Task 9c's fix rounds began, and
 > it is recorded here rather than quietly adjusted.** It was estimated against a sequencer
-> and witness stage of **34** 74xx packages. Fix round 3 took the project to 41 and fix
-> round 4 to **44**, plus 77 decoupling capacitors. At jellybean 74HC/74LS prices a package
+> and witness stage of **34** 74xx packages. Fix round 3 took the project to 41, fix round 4
+> to 44 and fix round 5 to **45** (one `74HC74`, the freshness synchroniser), plus 77
+> decoupling capacitors. At jellybean 74HC/74LS prices a package
 > is roughly €0.20–0.50 in ones, so the logic alone is now nearer €15–25 than €12 — not a
 > budget gate against a "few hundred euros" ceiling, but the line no longer means what it
 > says, and the growth arrived a few packages at a time with nobody adding them up.

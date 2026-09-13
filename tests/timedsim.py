@@ -1,0 +1,379 @@
+"""A DELAY-ANNOTATED EVENT SIMULATOR over the same placed netlist `test_witness_logic.py`
+reads, because a zero-delay model is the wrong tool for a circuit whose correctness turns
+on which of two paths arrives first.
+
+WHY THIS FILE EXISTS, AND WHY IT IS NOT A TIDY-UP.
+`Sim` in tests/test_witness_logic.py settles every combinational output to a fixed point
+BEFORE any latch reads an asynchronous input -- its own docstring states that as a
+correctness fix, and it is one, for the class of defect it was written against. But it
+does not resolve a race between two paths out of one event in favour of one of them: **it
+abolishes the race.** Iteration order is irrelevant; no ordering of gate evaluations can
+produce a transient at all, so no glitch can exist, so no check written against that model
+can see one. Fix round 4 shipped a claim -- "the trip path is the shorter of the two by
+roughly one counter-load time, and the model resolves it that way" -- whose truth the
+model could not have tested either way, and which was false: the counter load is on the
+RESET side, and the reset wins by 26 ns at datasheet typicals.
+THE CHECK AND THE CLAIM SHARED AN ASSUMPTION, SO THEY FAILED TOGETHER. That is the fifth
+time in this task; see `_place_witness()`'s fix-round-3 block for the other four. The
+remedy is not a better zero-delay model. It is a second model whose assumptions are
+different, run against the same netlist, with the equivalence between them asserted
+(tests/test_timed_model.py) so that a divergence is a finding rather than a bug in this
+file.
+
+WHAT IT MODELS AND WHAT IT DOES NOT.
+  * TRANSPORT DELAY, NOT INERTIAL. Every device output is scheduled at `t + tpd`
+    regardless of how narrow the resulting pulse is, so a glitch of any width propagates.
+    That is deliberate and it is conservative in the direction that matters: real 74HC
+    does attenuate very narrow pulses, so a glitch this model shows may be narrower or
+    absent on silicon -- but a glitch it does NOT show cannot appear on silicon either.
+    `tw_min` adds the opposite bound (below).
+  * `tw_min`, OPTIONAL: an asynchronous 74HC74 input pulse narrower than this is treated
+    as having no effect at all. Set it to the datasheet's guaranteed minimum pulse width
+    (20 ns at VCC = 4.5 V, -40 to +85 C) to model the OTHER extreme -- a part that ignores
+    everything it is not required to respond to. A claim that holds with and without it
+    holds for every part between the two.
+  * NO setup/hold checking and no metastability model. A `D` input that changes inside a
+    flip-flop's setup window is simply sampled at its value at the clock edge. Where that
+    matters it is stated in the design (`_place_witness()`, fix round 5) rather than
+    simulated, because a simulator cannot settle a metastable resolution time either.
+  * NO wire delay, no load-dependent derating, no supply or temperature gradient across
+    the board. Every instance of a part type gets the same number.
+
+THE DELAYS ARE THE PLACED PARTS' OWN, FROM THE MANUFACTURERS' OWN DATASHEETS, read out of
+the PDF rather than from memory of the 7400 family. All figures VCC = 4.5 V, CL = 50 pF.
+`TYP` is the 25 C typical column; `MAX` is the -40 C to +85 C maximum column, which is the
+commercial temperature range this box is specified over:
+
+  part placed        parameter            typ   max   datasheet
+  74HC00             nA,nB -> nY            9    23   Nexperia 74HC_HCT00 Rev.11, 2025-04-29
+  74HC86             nA,nB -> nY           14    30   Nexperia 74HC_HCT86 Rev.7,  2024-04-02
+  74HC74             nCP -> nQ,nQbar       17    44   Nexperia 74HC_HCT74 Rev.9,  2024-04-02
+  74HC74             nSD -> nQ,nQbar       18    50   "
+  74HC74             nRD -> nQ,nQbar       19    50   "
+  74HC74             tW(nSD,nRD LOW) min   (7)   20   "   -- a MINIMUM, used as `tw_min`
+  74HC193            PL -> Qn              25    55   Nexperia 74HC_HCT193 Rev.8, 2024-03-14
+  74HC193            MR -> Qn              21    50   "
+  74HC193            CPU -> Qn             23    54   "
+  74HC193            CPU -> TCU            14    31   "
+  SN74HC32N          A,B -> Y              10    25   TI SCLS200F, revised 2021-04
+  SN74HC08N          A,B -> Y              10    25   TI SCLS081J, revised 2025-02
+  SN74HC20N          A..D -> Y             14    28   TI SCLS086G, revised 2021-04
+  SN74HC27N          A,B,C -> Y            10    23   TI SCLS088E, revised 2021-06
+  SN74HCT14D         A -> Y                20    40   TI SCLS225G, revised 2016-11
+
+`UNIFORM` is not a datasheet: it is a stress model that gives every device the same 12 ns,
+which is what a path-DEPTH argument looks like when the per-device numbers stop helping.
+It is the model under which "shorten the trip path by two gates" stops working, and it is
+in the suite for exactly that reason.
+
+PROVENANCE. This file is the reviewer's own working simulator, taken as it stood at
+`.superpowers/sdd/2026-09-12-wl-juicer/reviewer-timedsim/timedsim.py` and extended with
+the MAX/UNIFORM tables and their citations. **Do not rewrite it from a description of what
+it does.** Rewriting a model from prose is how a model drifts back to its author's
+assumptions, which is the whole failure this file exists to break.
+"""
+import heapq
+
+GATE4 = {1: ("1", "2", "3"), 2: ("4", "5", "6"), 3: ("9", "10", "8"), 4: ("12", "13", "11")}
+NOR3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
+NAND4 = {1: ("1", "2", "4", "5", "6"), 2: ("9", "10", "12", "13", "8")}
+INV6 = {1: ("1", "2"), 2: ("3", "4"), 3: ("5", "6"),
+        4: ("9", "8"), 5: ("11", "10"), 6: ("13", "12")}
+DFF = {1: {"R": "1", "D": "2", "C": "3", "S": "4", "Q": "5", "QN": "6"},
+       2: {"R": "13", "D": "12", "C": "11", "S": "10", "Q": "9", "QN": "8"}}
+CTR_Q = ["3", "2", "6", "7"]
+CTR_D = ["15", "1", "10", "9"]
+
+# The keys are the KiCad symbol names this project places, plus one key per 74HC74 and
+# 74HC193 timing arc, because those parts have materially different delays per arc and the
+# race is decided by exactly which arc each path uses.
+TYP = {
+    "74HC00": 9,
+    "74HC86": 14,
+    "74LS32": 10,      # placed as SN74HC32N
+    "74LS08": 10,      # placed as SN74HC08N
+    "74LS20": 14,      # placed as SN74HC20N
+    "74LS27": 10,      # placed as SN74HC27N
+    "74HC14": 20,      # placed as SN74HCT14D
+    "FF_CP": 17,
+    "FF_SD": 18,
+    "FF_RD": 19,
+    "CTR_PL": 25,
+    "CTR_MR": 21,
+    "CTR_CP": 23,
+    "CTR_TC": 14,
+}
+MAX = {
+    "74HC00": 23,
+    "74HC86": 30,
+    "74LS32": 25,
+    "74LS08": 25,
+    "74LS20": 28,
+    "74LS27": 23,
+    "74HC14": 40,
+    "FF_CP": 44,
+    "FF_SD": 50,
+    "FF_RD": 50,
+    "CTR_PL": 55,
+    "CTR_MR": 50,
+    "CTR_CP": 54,
+    "CTR_TC": 31,
+}
+UNIFORM = {k: 12 for k in TYP}
+# 74HC74 tW(nSD, nRD LOW), VCC = 4.5 V, -40 to +85 C: 20 ns minimum (Nexperia Rev.9
+# Table 8). A part is only GUARANTEED to respond to an asynchronous pulse at least this
+# wide; it is permitted to respond to narrower ones and typically does above ~7 ns.
+TW_MIN_ASYNC = 20
+
+DELAY_MODELS = {
+    "typ": (TYP, None),
+    "max": (MAX, None),
+    "uniform12": (UNIFORM, None),
+    "typ+tw": (TYP, TW_MIN_ASYNC),
+    "max+tw": (MAX, TW_MIN_ASYNC),
+    "uniform12+tw": (UNIFORM, TW_MIN_ASYNC),
+}
+
+SIM_PARTS = {"74HC86", "74HC00", "74HC14", "74LS27", "74LS20", "74LS32", "74HC74",
+             "74HC193", "74LS08"}
+
+
+class TimedSim:
+    """Drop-in replacement for `test_witness_logic.Sim`: same constructor signature from
+    the harness's point of view (a graph), same `tick(**inputs) -> DOSE_PULSE`, same
+    `.net` dict. Everything else is different on purpose."""
+
+    def __init__(self, graph, witness_nets, delays=None, tw_min=None):
+        self.D = dict(TYP)
+        if delays:
+            self.D.update(delays)
+        self.tw_min = tw_min          # if set, async pulses narrower than this are ignored
+        self.pin, self.part = {}, {}
+        for ref, pins in graph.comp_pins.items():
+            nets = {graph.pin_net[(ref, p)] for p in pins}
+            part = graph.lib_id[ref].split(":", 1)[1]
+            if part in SIM_PARTS and nets & witness_nets:
+                self.pin[ref] = {p: graph.pin_net[(ref, p)] for p in pins}
+                self.part[ref] = part
+        self.net = {"+5V": True, "GND": False}
+        self.ff, self.ffclk, self.ctr, self.ctrclk = {}, {}, {}, {}
+        for ref, part in self.part.items():
+            if part == "74HC74":
+                for u in (1, 2):
+                    self.ff[(ref, u)] = (True, False)
+                    self.ffclk[(ref, u)] = False
+            elif part == "74HC193":
+                self.ctr[ref], self.ctrclk[ref] = 0, False
+        # sensitivity list: net -> [(ref, pin)]
+        self.sens = {}
+        for ref, pins in self.pin.items():
+            for p, n in pins.items():
+                self.sens.setdefault(n, set()).add((ref, p))
+        self.pending = {}             # net -> last scheduled value
+        self.ffpend = {}              # (ref,u) -> last scheduled state
+        self.ctrpend = {}
+        self.q = []
+        self.seq = 0
+        self.t = 0
+        self.async_low_since = {}     # (ref,u,'S'/'R') -> time it went low
+        self.events = 0
+
+    # -- helpers ---------------------------------------------------------
+    def g(self, ref, pin):
+        return self.net.get(self.pin[ref][pin], False)
+
+    def push(self, t, kind, payload):
+        self.seq += 1
+        heapq.heappush(self.q, (t, self.seq, kind, payload))
+
+    def set_net(self, t, net, val):
+        """Schedule a net to take `val` at time t (transport delay already applied)."""
+        if self.pending.get(net, self.net.get(net, False)) == val:
+            return
+        self.pending[net] = val
+        self.push(t, "net", (net, val))
+
+    # -- device evaluation ------------------------------------------------
+    def eval_comb(self, ref, t):
+        part = self.part[ref]
+        have = self.pin[ref]
+        d = self.D[part]
+        if part in ("74HC00", "74HC86", "74LS32", "74LS08"):
+            for a, b, y in GATE4.values():
+                if y in have:
+                    va, vb = self.g(ref, a), self.g(ref, b)
+                    r = {"74HC00": not (va and vb), "74HC86": va ^ vb,
+                         "74LS32": va or vb, "74LS08": va and vb}[part]
+                    self.set_net(t + d, have[y], r)
+        elif part == "74HC14":
+            for a, y in INV6.values():
+                if y in have:
+                    self.set_net(t + d, have[y], not self.g(ref, a))
+        elif part == "74LS27":
+            for a, b, c, y in NOR3.values():
+                if y in have:
+                    self.set_net(t + d, have[y],
+                                 not (self.g(ref, a) or self.g(ref, b) or self.g(ref, c)))
+        elif part == "74LS20":
+            for a, b, c, e, y in NAND4.values():
+                if y in have:
+                    self.set_net(t + d, have[y], not (self.g(ref, a) and self.g(ref, b)
+                                                      and self.g(ref, c) and self.g(ref, e)))
+
+    def drive_ff_outputs(self, ref, u, t):
+        m = DFF[u]
+        q, qn = self.ff[(ref, u)]
+        if m["Q"] in self.pin[ref]:
+            self.set_net(t, self.pin[ref][m["Q"]], q)
+        if m["QN"] in self.pin[ref]:
+            self.set_net(t, self.pin[ref][m["QN"]], qn)
+
+    def drive_ctr_outputs(self, ref, t):
+        have = self.pin[ref]
+        for i, qn in enumerate(CTR_Q):
+            if qn in have:
+                self.set_net(t, have[qn], bool(self.ctr[ref] >> i & 1))
+
+    def eval_ctr_tcu(self, ref, t):
+        have = self.pin[ref]
+        if "12" in have:
+            self.set_net(t + self.D["CTR_TC"], have["12"],
+                         not (self.ctr[ref] == 15 and not self.g(ref, "5")))
+
+    def notify(self, ref, pin, t):
+        part = self.part[ref]
+        if part == "74HC74":
+            for u, m in DFF.items():
+                if pin == m["C"]:
+                    clk = self.g(ref, pin)
+                    prev = self.ffclk[(ref, u)]
+                    self.ffclk[(ref, u)] = clk
+                    if clk and not prev and self.g(ref, m["S"]) and self.g(ref, m["R"]):
+                        dval = self.g(ref, m["D"])
+                        st = (dval, not dval)
+                        self.ffpend[(ref, u)] = st
+                        self.push(t + self.D["FF_CP"], "ffstate", (ref, u, st))
+                elif pin in (m["S"], m["R"]):
+                    s, r = self.g(ref, m["S"]), self.g(ref, m["R"])
+                    if not s and not r:
+                        st, d = (True, True), self.D["FF_SD"]
+                    elif not s:
+                        st, d = (True, False), self.D["FF_SD"]
+                    elif not r:
+                        st, d = (False, True), self.D["FF_RD"]
+                    else:
+                        # released: nothing to do; minimum-pulse-width check below
+                        key = (ref, u, "S" if pin == m["S"] else "R")
+                        t0 = self.async_low_since.pop(key, None)
+                        if (self.tw_min is not None and t0 is not None
+                                and t - t0 < self.tw_min):
+                            # too narrow to be guaranteed -- cancel the pending change
+                            self.ffpend.pop((ref, u), None)
+                        continue
+                    key = (ref, u, "S" if pin == m["S"] else "R")
+                    self.async_low_since.setdefault(key, t)
+                    if self.ffpend.get((ref, u), self.ff[(ref, u)]) != st:
+                        self.ffpend[(ref, u)] = st
+                        self.push(t + d, "ffstate", (ref, u, st))
+        elif part == "74HC193":
+            if pin == "14" or pin == "11" or pin in CTR_D:
+                if self.g(ref, "14"):
+                    new, d = 0, self.D["CTR_MR"]
+                elif not self.g(ref, "11"):
+                    new = sum(self.g(ref, dd) << i for i, dd in enumerate(CTR_D))
+                    d = self.D["CTR_PL"]
+                else:
+                    return
+                if self.ctrpend.get(ref, self.ctr[ref]) != new:
+                    self.ctrpend[ref] = new
+                    self.push(t + d, "ctrstate", (ref, new))
+            elif pin == "5":
+                clk = self.g(ref, "5")
+                prev = self.ctrclk[ref]
+                self.ctrclk[ref] = clk
+                if clk and not prev and not self.g(ref, "14") and self.g(ref, "11"):
+                    new = (self.ctrpend.get(ref, self.ctr[ref]) + 1) % 16
+                    self.ctrpend[ref] = new
+                    self.push(t + self.D["CTR_CP"], "ctrstate", (ref, new))
+                self.eval_ctr_tcu(ref, t)
+        else:
+            self.eval_comb(ref, t)
+
+    def initialize(self):
+        """Evaluate every device once, from the seeded state, so that nets nothing has
+        driven yet reach their real values (the zero-delay model's `_comb()` does this
+        implicitly by scanning every device on every pass)."""
+        for _ in range(30):
+            before = (dict(self.net), dict(self.ff), dict(self.ctr))
+            for ref, part in self.part.items():
+                if part == "74HC74":
+                    for u in (1, 2):
+                        self.drive_ff_outputs(ref, u, 0)
+                elif part == "74HC193":
+                    self.drive_ctr_outputs(ref, 0)
+                    self.eval_ctr_tcu(ref, 0)
+                else:
+                    self.eval_comb(ref, 0)
+            self._drain()
+            # level-sensitive inputs that were already at their asserted value when the
+            # model was seeded never produce a net CHANGE, so force one evaluation of
+            # every asynchronous input and every counter load/clear.
+            for ref, part in self.part.items():
+                if part == "74HC74":
+                    for u, m in DFF.items():
+                        for role in ("S", "R"):
+                            if m[role] in self.pin[ref]:
+                                self.notify(ref, m[role], 0)
+                elif part == "74HC193":
+                    for p in ("14", "11"):
+                        if p in self.pin[ref]:
+                            self.notify(ref, p, 0)
+            self._drain()
+            if (self.net, self.ff, self.ctr) == before:
+                break
+
+    def _drain(self):
+        guard = 0
+        t = 0
+        while self.q:
+            guard += 1
+            self.events += 1
+            if guard > 400000:
+                raise AssertionError("timed model did not settle")
+            t, _s, kind, payload = heapq.heappop(self.q)
+            if kind == "net":
+                net, val = payload
+                if self.net.get(net) == val:
+                    continue
+                self.net[net] = val
+                for (ref, pin) in self.sens.get(net, ()):
+                    self.notify(ref, pin, t)
+            elif kind == "ffstate":
+                ref, u, st = payload
+                if self.ff[(ref, u)] == st:
+                    continue
+                self.ff[(ref, u)] = st
+                self.drive_ff_outputs(ref, u, t)
+            elif kind == "ctrstate":
+                ref, new = payload
+                if self.ctr[ref] == new:
+                    continue
+                self.ctr[ref] = new
+                self.drive_ctr_outputs(ref, t)
+                self.eval_ctr_tcu(ref, t)
+
+    # -- the outer interface, matching Sim ---------------------------------
+    def tick(self, **inputs):
+        self.t = 0
+        t = 0
+        changed = []
+        for n, v in inputs.items():
+            if self.net.get(n) != v:
+                changed.append((n, v))
+            self.net[n] = v
+            self.pending[n] = v
+        for n, v in changed:
+            for (ref, pin) in self.sens.get(n, ()):
+                self.notify(ref, pin, t)
+        self._drain()
+        return self.net["DOSE_PULSE"]

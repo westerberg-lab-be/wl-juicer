@@ -316,6 +316,12 @@ def test_reachability_catches_a_spare_mcu_pin_wired_into_the_witness_input(graph
     ("REV_B_UP_N", "DOSE_PULSE"), ("REV_B_DN_N", "DOSE_PULSE"),
     ("REV_A", "DOSE_PULSE"), ("REV_B", "DOSE_PULSE"),
     ("REVERSED", "DOSE_PULSE"), ("STALL_S_ANY", "DOSE_PULSE"),
+    # fix round 5 -- the freshness synchroniser. Both stages sit directly in the fall
+    # path: `IDX_FRESH_SYNC` IS the completion gate's freshness term, and `IDX_FRESH_S1`
+    # is the only thing that drives it. A supervisor pin able to hold either one HIGH
+    # could certify a dose outright, which makes them the two most consequential nets
+    # added in this round.
+    ("IDX_FRESH_S1", "DOSE_PULSE"), ("IDX_FRESH_SYNC", "DOSE_PULSE"),
 ])
 def test_reachability_catches_a_spare_mcu_pin_on_any_net_the_witness_stage_gained(
         graph, supervisor, net, target):
