@@ -52,6 +52,13 @@ worry:
     failure class this project keeps finding by opening real documents instead of trusting
     a part's reputation.
 
+  FIX ROUND 2 UPDATE: this session confirmed, from ST's own DS12991 Rev 3 (April 2020, via
+  mirror -- st.com itself remains unreachable from every session that has tried, this one
+  included) rather than Rev 1's blank/unpopulated field, that the specific MCU pins
+  down_shift() and ABD_IN both use ARE marked "FT" (5V-tolerant) in Table 12. Every
+  divider stays anyway -- see down_shift()'s own docstring for why 5V-tolerance does not
+  retire a resistive divider on this particular board.
+
   THE FIX, both directions, reusing precedented building blocks rather than inventing new
   ones:
   - 5V source into the MCU (ABD_OUT, ENCODER A/B, PRESET_DATA, DOSE_ACTIVE, QUEUE_OVERFLOW):
@@ -282,19 +289,51 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
 
     A SECOND, SMALLER TERM THE OLD MODEL ALSO NEVER CONSIDERED, flagged rather than
     silently folded in: TI's same Section 7.5 also specifies an ADJ-pin bias current
-    (IADJ: 3uA typ at 25C, 7uA max over the full range) that adds IADJ*R1(top) directly to
-    VOUT (TI's own Equation 1, Section 8.3.1 -- TI's OWN "R1"/"R2" letters are the
-    OPPOSITE of this file's: TI's R1 is the bottom/ADJ-to-GND resistor and TI's R2 is the
-    top/OUT-to-ADJ resistor; this docstring uses THIS file's own R1(top)/R2(bottom)
-    convention throughout, translated from TI's formula, to avoid exactly that mix-up for
-    a future reader comparing directly against the TI PDF). TI's own text recommends
-    keeping the bottom resistor under ~4.17k "to minimize errors in the output voltage
-    caused by the ADJ pin bias current"; Task 5's own R2(bottom)=10.0k is more than double
-    that, so the fuller worst-case HIGH is 5.26V + up to ~0.22V = **~5.49V**, not 5.26V.
-    This divider's own margin below is checked against the more conservative 5.49V figure.
-    The +5V/+5V_ABD LDO configuration itself is gen_juicer_power.py's own file (Task 5),
-    not reopened by this task -- flagged here as a real, datasheet-traceable open item for
-    a future fix round on that sheet (see _place_annotations() NOTE7), not fixed here.
+    (IADJ) that adds IADJ*R1(top) directly to VOUT (TI's own Equation 1, Section 8.3.1 --
+    TI's OWN "R1"/"R2" letters are the OPPOSITE of this file's: TI's R1 is the bottom/
+    ADJ-to-GND resistor and TI's R2 is the top/OUT-to-ADJ resistor; this docstring uses
+    THIS file's own R1(top)/R2(bottom) convention throughout, translated from TI's
+    formula, to avoid exactly that mix-up for a future reader comparing directly against
+    the TI PDF).
+
+    FIX ROUND 2 -- WORDING CORRECTION, same 7uA figure, different justification for it.
+    FIX ROUND 1 wrote "7uA max over the full range". Re-read directly against Section 7.5:
+    IADJ's own row gives TYP 3 / MAX 7uA at 25C ONLY -- there is no separate "Full range"
+    (TJ=-40 to 125C) row for IADJ at all, unlike VADJ, VOUT, VDO and IGND in that same
+    table, each of which carries its own 25C row AND its own full-range row. Using the 25C
+    MAX as a stand-in for the full operating range, as this docstring still does below, is
+    a defensible conservative engineering choice -- it is NOT what Section 7.5 itself
+    states. Said plainly because the distinction matters to a future reader checking this
+    docstring against the TI PDF directly: the 7uA used below is an assumption this
+    project makes on top of what TI publishes, not a number TI itself guarantees across
+    temperature.
+
+    TI's own text recommends keeping the bottom resistor under ~4.17k "to minimize errors
+    in the output voltage caused by the ADJ pin bias current"; Task 5's own R2(bottom)=
+    10.0k is more than double that, so the fuller worst-case HIGH is 5.26V + up to ~0.22V
+    = **~5.49V**, not 5.26V. This divider's own margin below is checked against the more
+    conservative 5.49V figure. The +5V/+5V_ABD LDO configuration itself is
+    gen_juicer_power.py's own file (Task 5), not reopened by this task -- flagged here as
+    a real, datasheet-traceable open item for a future fix round on that sheet (see
+    _place_annotations() NOTE7), not fixed here.
+
+    THE SAME IADJ TERM ALSO REACHES +3V3 (U2, R1=17.4k/R2=10.0k) -- FIX ROUND 1 flagged
+    this too, but checked it against the wrong ceiling; retracted and corrected here, FIX
+    ROUND 2. Folded in the same way, +3V3's own worst-case HIGH is ~3.58V (the same figure
+    this docstring's own VIH(min) paragraph below already computes from U2's divider, for
+    a different purpose). FIX ROUND 1's own report compared that figure to "the MCU's
+    3.6V absolute-max supply rating" -- the wrong table. ST's own DS12991 (see below for
+    which revision and where this docstring got it): Table 21 "General operating
+    conditions", VDD/DDA row, gives 3.6V as the RECOMMENDED OPERATING ceiling, not an
+    absolute maximum. The actual absolute maximum is Table 18 "Voltage characteristics"
+    (Section 5.2, "Absolute maximum ratings"), VDD row: a FIXED 4.0V -- the same table
+    this docstring already cites below for the divider's own pin-voltage question. So
+    +3V3's real margin against actual device damage is **~420mV** (3.58V to 4.0V), not
+    the ~20mV the retracted comparison implied -- comfortably clear. It does still sit
+    only **~19-20mV inside** the 3.6V RECOMMENDED ceiling, a real, if far smaller,
+    design-margin note worth keeping rather than erasing -- both facts stated plainly,
+    neither standing in for the other. Also gen_juicer_power.py's own divider (Task 5),
+    not reopened by this task -- not fixed here, same as the +5V/+5V_ABD case above.
 
     THE WORST-CASE-LOW SOURCE: the encoder's own datasheet (Same Sky NEMA11-AMT112S combo
     sheet, rev 1.03, 2024-09-12, p.2, "AMT112S ENCODER" electrical table: output high >=
@@ -308,13 +347,31 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     tolerance (these two are ordinary E24 parts, not the LDO feedback network's own 1%):
       LOW  (source 4.71V): dst = 2.65V
       HIGH (source 5.49V): dst = 3.36V   (3.22V using the 5.26V figure alone)
-    Checked against the REAL MCU numbers -- ST "STM32G030x6/x8" datasheet, DS12991 Rev 1,
-    st.com (fetched via an academic mirror after st.com's own server would not complete a
-    direct fetch from this session; the FT/non-FT pin classification this relies on is a
-    fixed silicon/pinout fact, not something a later datasheet revision changes). Table 12
-    "Pin assignment and description" confirms the currently-assigned pin, PA8 (LQFP48 pin
-    28, still provisional -- see NOTE7), has Pin type "I/O", not "FT": an ordinary,
-    non-5V-tolerant input, the same family every other MCU input on this sheet uses.
+    Checked against the REAL MCU numbers -- ST "STM32G030x6/x8" datasheet, DS12991. FIX
+    ROUND 1 read Rev 1 (2019, via an academic mirror) and concluded the assigned pins were
+    NOT 5V-tolerant; FIX ROUND 2 re-checked directly against a newer revision and found
+    that reading was an artifact of an early, unpopulated field, not a real electrical
+    finding -- corrected below. (st.com's own server would still not complete a fetch from
+    this session -- the third attempt in this project's history, after FIX ROUND 1's own
+    failed try -- so this, too, is a mirror reading, disclosed rather than silently
+    upgraded: DS12991 Rev 3, April 2020, fetched from
+    m5stack.oss-cn-shenzhen.aliyuncs.com, a product-documentation CDN operated by
+    M5Stack, a third-party module vendor unrelated to ST or this project.)
+
+    Table 12 "Pin assignment and description" has TWO separate columns relevant here --
+    "Pin type" (S / I / I/O / RST) and, separately, "I/O structure" (blank, or FT with an
+    optional suffix: _a/_e/_f and combinations, "options for FT I/Os" per Table 11's own
+    legend, which defines plain FT as "5 V tolerant I/O"). FIX ROUND 1's own Rev 1 copy
+    has the I/O structure column BLANK for every single pin in the entire table, not only
+    the ones this sheet uses -- an unpopulated field in an early revision, not a per-pin
+    finding. Rev 3 populates the same column, and reads "FT" (bare or suffixed) for every
+    one of the six real MCU pins this function's own six instances on this sheet target:
+    PA1 (ENCODER_A_MCU), PA2 (ENCODER_B_MCU), PA3 (ABD_OUT_MCU), PA6 (PRESET_DATA_MCU),
+    PB12 (DOSE_ACTIVE_MCU), PB13 (QUEUE_OVERFLOW_MCU) -- see _MCU_PIN_MAP in _place_mcu()
+    for the net-to-pin assignment. All six are very likely 5V-tolerant. (PA8/ABD_IN, this
+    sheet's one MCU-driven signal into the 5V domain, is NOT one of this function's own
+    destinations -- see _place_abd05()'s own docstring for that pin's own FT reading and
+    what it changes there.)
       - Table 48 "I/O static characteristics", VIH row, CMOS-standard/tested-in-production:
         VIH(min) = 0.7*VDDIO1. Evaluated at +3V3's OWN worst-case HIGH, not its nominal (a
         higher VDD raises the bar this signal must clear) -- computed the same way as the
@@ -322,17 +379,37 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
         2.42-2.51V. Margin at this divider's own worst-case LOW (2.65V): **+146 to
         +232mV**, positive at both ends of a fully-stacked corner (every tolerance at its
         own extreme, in the least favorable direction, simultaneously) that is itself
-        pessimistic.
-      - Table 18 "Voltage characteristics" (absolute maximum ratings): "Input voltage on
-        any other pin" (i.e. non-FT -- what PA8, and every MCU input this sheet uses, is)
-        = a FIXED 4.0V, not VDD-relative -- looser than this docstring's own prior
-        "commonly VDD+0.3V=3.6V" generic assumption. Headroom at this divider's own
-        worst-case HIGH (3.36V): **0.64V**, comfortably clear.
+        pessimistic. (Unaffected by the FT correction above -- VIH is a Table 48 figure,
+        not a Table 18 one.)
+      - Table 18 "Voltage characteristics" (Section 5.2, absolute maximum ratings): an FT
+        pin's own row ("Input voltage on FT_xx") gives VDD+4.0V, not the fixed 4.0V "any
+        other pin" row FIX ROUND 1 used -- these ARE FT pins, so the FT_xx row is the one
+        that actually applies. Using +3V3's own real range (3.46-3.58V) for VDD: **7.46 to
+        7.58V**, not a fixed 4.0V. Headroom at this divider's own worst-case HIGH (3.36V):
+        **at least ~4.10V** (pairing +3V3's own worst-case-LOW corner, 3.46V, against this
+        divider's own worst-case-HIGH output -- the most conservative combination, since
+        the two ride on independent LDOs) -- far more headroom than FIX ROUND 1's own
+        (already-corrected-once) 0.64V figure, not merely a little more, because that
+        figure used the wrong row.
     33k/47k -- the review's own suggested pair -- holds under this board's real numbers,
     independently verified rather than adopted on say-so, at both ends. It is also a
     meaningfully lower worst-case HIGH than the pair it replaces (3.36V vs the old pair's
     own 3.58V under this SAME corrected model -- the old pair was never actually the
     "3.46V" the retired docstring claimed either), which is the actual point of the change.
+
+    KEEPING THE DIVIDERS ANYWAY, BELT-AND-BRACES (FIX ROUND 2). FT status on these pins
+    means a bare 5V logic signal could, in principle, land on one of them directly with no
+    divider at all. This project keeps every divider regardless, for three independent
+    reasons, none of them "the FT reading might be wrong" alone: (1) that reading rests on
+    a mirror, not on st.com's own server, for every revision this project has ever managed
+    to fetch -- real evidence, but not first-party evidence; (2) this board sits roughly
+    1.5m from a Neuropixels headstage inside a Faraday booth, where the series impedance a
+    divider's own top resistor provides is worth keeping on its own merits, independent of
+    the voltage-level question; (3) down_shift()'s own `fail_safe_pullup_net` parameter
+    (ABD_OUT's fail-safe pull-up, see _place_abd05()) shares this same resistor block, so
+    removing the divider there would mean re-architecting the fail-safe, not simply
+    deleting two resistors. Trading verified margin for unverified simplification is the
+    wrong direction on this board -- so the redundancy is noted here, not acted on.
 
     `fail_safe_pullup_net`, only set by _place_abd05() for ABD_OUT: an EXTRA resistor
     (10k, src_net -> that net) -- the brief's own "this one resistor is the whole
@@ -552,36 +629,65 @@ def _place_abd05(sch, refs):
     load. (When the MCU drives LOW, it only has to sink the pull-up's own ~0.5mA, trivial
     for any GPIO, landing well inside the sensor's own -0.2..1.0V L window.)
 
-    A THIRD CASE, ADDED FIX ROUND 1 (Minor, review-caught): the two cases above only cover
-    the MCU actively driving. During reset, during boot, or if this pin is ever left
-    configured as a plain input, the MCU's own GPIO is Hi-Z, and neither analysis applies.
-    ST's own "STM32G030x6/x8" datasheet (DS12991 Rev 1, st.com) Table 12 "Pin assignment
-    and description" gives the currently-assigned pin, PA8 (LQFP48 pin 28, still
-    provisional -- see NOTE7), Pin type "I/O", not "FT": PA8 is NOT 5V-tolerant. Table 18
-    "Voltage characteristics" (absolute maximum ratings) gives the absolute max input
-    voltage for exactly this ("any other pin", i.e. non-FT) case as a FIXED 4.0V, not
-    VDD-relative. So with the MCU Hi-Z, ABD-IN's own internal 10k pull-up (SONOTEC's own
-    sheet, above) pulling toward +5V_ABD (this board's real range, 4.81-5.49V -- see
-    down_shift()'s own docstring for how that range is derived) does not reach +5V_ABD at
-    the pin: it forward-biases PA8's own internal ESD/protection clamp diode to +3V3
-    instead. Reasoned clamp current (this board's own real +3V3 rail, not a generic VDD
-    assumption, plus a typical small-signal silicon diode drop -- ST does not tabulate an
-    exact forward voltage for a standard, non-FT pin's clamp path, so this is a reasoned
-    estimate, not a datasheet-guaranteed number): roughly (5.49V - ~4.0V) / 10k = on the
-    order of 150 microamps. A benign, microamp-class clamp current, not a real stress:
-    two to three orders of magnitude below the 5mA-class per-pin injection limit this same
-    datasheet gives elsewhere (Table 19), and a tiny fraction of the 25mA total-injection
-    budget it sets across every I/O and control pin combined. This third case is therefore
-    also safe -- but, unlike the other two, only the sensor's own thresholds and this
-    board's own rail range are datasheet-guaranteed here; the exact clamp voltage depends
-    on a diode characteristic ST does not publish for a standard I/O pin, so the current
-    above is a bound, not a certainty, same honesty class as the rest of this reasoning.
+    A THIRD CASE, ADDED FIX ROUND 1 (Minor, review-caught), CORRECTED FIX ROUND 2: the two
+    cases above only cover the MCU actively driving. During reset, during boot, or if this
+    pin is ever left configured as a plain input, the MCU's own GPIO is Hi-Z, and neither
+    analysis applies.
 
-    Flagged here as a checked, not assumed, simplification -- see _place_annotations()
-    NOTE7 for the one open item this reasoning does NOT close (the sensor's OWN L/H
-    thresholds are known; the chosen MCU family's exact guaranteed V_OH at near-zero load
-    is the figure this task could not pull from a fetched datasheet table within this
-    session).
+    RETRACTION. FIX ROUND 1 read PA8 as NOT 5V-tolerant (ST DS12991 Rev 1, Table 12: Pin
+    type "I/O", I/O structure column blank) and built this case on PA8's own internal
+    ESD/protection clamp diode forward-biasing to +3V3 at roughly 150 microamps. FIX ROUND
+    2 re-read Table 12 in a newer ST revision -- st.com's own server again would not
+    complete a fetch from this session, same as every prior attempt this project has made
+    against it, so this is fetched from an independent mirror, disclosed rather than
+    silently upgraded: DS12991 Rev 3, April 2020, from
+    m5stack.oss-cn-shenzhen.aliyuncs.com, a product-documentation CDN operated by
+    M5Stack, a third-party module vendor unrelated to ST or this project (see
+    down_shift()'s own docstring for the same finding applied to this sheet's other six
+    MCU pins). Rev 1's own I/O structure column is BLANK for every pin in the entire
+    table, not only PA8 -- an unpopulated field in an early revision, not a per-pin
+    electrical finding. Rev 3 populates the same column with "FT" for PA8 (LQFP48 pin 28),
+    and Table 11's own legend (identical wording in both revisions) defines FT as "5 V
+    tolerant I/O". PA8 is very likely 5V-tolerant. The clamp-diode mechanism above is
+    therefore RETRACTED: on an FT pin, ST's own Table 18 gives the absolute max input
+    voltage as VDD+4.0V (row "Input voltage on FT_xx"), not the fixed 4.0V "any other pin"
+    row FIX ROUND 1 used -- so the clamp path FIX ROUND 1 reasoned about likely never
+    engages at all, because +5V_ABD's own worst-case high (5.49V -- down_shift()'s own
+    docstring has the derivation) never approaches PA8's own real absolute max (VDD+4.0V,
+    7.46-7.58V using +3V3's own real 3.46-3.58V range) in the first place.
+
+    THE RE-DERIVED CASE. With the MCU Hi-Z, ABD-IN's own internal 10k pull-up (SONOTEC's
+    own sheet, above) pulling toward +5V_ABD simply pulls PA8 toward +5V_ABD's own real
+    voltage directly -- no clamp event, because that voltage sits well inside PA8's own FT
+    input range rather than beyond it. The only current that flows is PA8's own ordinary
+    pad leakage, not a clamp current: ST's own Table 48 "I/O static characteristics" gives
+    input leakage current as a MAX of 600nA for VIN between VDDIO1 and VDDIO1+1V (all
+    pins), and, for the "_e" FT sub-variant specifically, a MAX of 150nA out to 5.5V --
+    three to four orders of magnitude below FIX ROUND 1's own retracted ~150-MICROAMP
+    clamp-current estimate, regardless of exactly which row bounds PA8 (PA8 itself is a
+    bare "FT" pin in Table 12, not "_e" -- ST does not publish a leakage figure past
+    VDDIO1+1V for that exact sub-type, so an exact nanoamp number for PA8 specifically
+    beyond that point is not tabulated; every row that IS published for any FT-family pin
+    at any tested voltage is nanoamp-class, not microamp-class, which is the point). Table
+    18's own footnote on the FT_xx row adds one condition: to sustain a voltage higher
+    than 4V, the pin's own internal pull-up/pull-down must be disabled -- true by default
+    here, since Table 12's own note states every I/O resets into analog-input mode, which
+    carries no weak pull, and this pin is never configured otherwise except by the MCU
+    actively driving it (the other two cases above).
+
+    THE DIVIDERS ELSEWHERE ON THIS SHEET STAY, BELT-AND-BRACES, DESPITE THIS FINDING --
+    see down_shift()'s own docstring for why FT status on these pins does not retire the
+    resistive dividers feeding them; the same reasoning covers ABD_OUT's own fail-safe
+    pull-up, which lives in that same divider block.
+
+    Flagged here as a checked, not assumed, simplification, same as FIX ROUND 1 -- see
+    _place_annotations() NOTE7 for the one open item this reasoning does NOT close (the
+    sensor's OWN L/H thresholds are known; the chosen MCU family's exact guaranteed V_OH at
+    near-zero load is the figure this task could not pull from a fetched datasheet table
+    within this session). The FT reading itself is now corrected against a newer ST
+    revision, but -- like every ST reading in this docstring, sourced from a mirror rather
+    than st.com directly -- carries that same disclosed provenance, not a first-party ST
+    fetch.
     """
     conn_ref = sch.next_ref("J")
     pins = sch.place("wl-juicer", "ABD05_Pigtail_5W", conn_ref, "ABD05_Pigtail_5W",
@@ -1054,6 +1160,15 @@ def _place_annotations(sch):
         "    Sec.7.5 VADJ/IADJ, Sec.8.3.1 Eq.1. ST 'STM32G030x6/x8', DS12991 Rev 1,",
         "    st.com (via academic mirror) -- Table 12 pin type, Table 18/48 voltage",
         "    limits and VIH. See down_shift()'s own docstring for how each is used.",
+        "  - FIX ROUND 2 adds: ST 'STM32G030x6/x8', DS12991 Rev 3 (April 2020) -- st.com",
+        "    itself again would not complete a fetch this round either, so this is a",
+        "    mirror too (m5stack.oss-cn-shenzhen.aliyuncs.com, a third-party module",
+        "    vendor's own CDN, disclosed rather than upgraded silently). Table 11 FT",
+        "    legend, Table 12 I/O structure column (supersedes FIX ROUND 1's Rev 1",
+        "    reading -- that column was blank there for every pin, not evidence of a",
+        "    non-FT finding), Table 21 general operating conditions (the MCU's 3.6V is",
+        "    a recommended ceiling, not the absolute max), Table 48 leakage current.",
+        "    TI SLVS720F Sec.7.5 re-read: IADJ has no 'Full range' row, 25C-only.",
     ], X_NOTE, Y_NOTE6)
 
     note_block(sch, [
@@ -1066,10 +1181,14 @@ def _place_annotations(sch):
         "    rating). This is the one MCU-driven signal into the 5V domain not run",
         "    through a shifter; correct by this sheet's own reasoning, not yet bench-",
         "    confirmed (Task 16 bench item, same honesty class as every other unmeasured",
-        "    margin this project flags rather than hides). FIX ROUND 1 adds the Hi-Z",
-        "    case (reset/boot/left-as-input): PA8 is confirmed NOT 5V-tolerant (ST",
-        "    DS12991 Table 12), so ABD-IN's own 10k pull-up clamps through PA8's own",
-        "    ESD diode to +3V3 at roughly 150uA -- benign, not bench-confirmed either.",
+        "    margin this project flags rather than hides). FIX ROUND 1 added a Hi-Z",
+        "    case (reset/boot/left-as-input) built on PA8 being NOT 5V-tolerant, clamping",
+        "    through an ESD diode to +3V3 at roughly 150uA. FIX ROUND 2 RETRACTS that:",
+        "    a newer ST revision (DS12991 Rev 3, via mirror -- st.com unreachable again)",
+        "    shows PA8 IS FT (5V-tolerant) -- Rev 1's blank field was unpopulated, not a",
+        "    finding. No clamp event likely occurs at all; PA8 simply sees +5V_ABD",
+        "    directly, well inside its own real absolute max (VDD+4.0V). See",
+        "    _place_abd05()'s own docstring for the re-derivation.",
         "  - Which internal peripheral (USART/ADC/TIM-encoder) each assigned GPIO's own",
         "    alternate function resolves to is a Task 9b/RM0454 question, not a",
         "    schematic one -- _MCU_PIN_MAP's own comments name the intended role per",
@@ -1084,15 +1203,25 @@ def _place_annotations(sch):
         "    2.65-3.36V at the MCU pin across this board's own real 4.71-5.49V source",
         "    range (traced to Task 5's LDOs, not the encoder's generic 4.5-5.5V spec) --",
         "    clear of both the MCU's real V_IH(min) (~2.42-2.51V, ST DS12991 Table 48)",
-        "    and its real non-FT absolute-max V_IN (a fixed 4.0V, ST DS12991 Table 18).",
-        "    See down_shift()'s own docstring for the full worked margin both ends.",
+        "    and, FIX ROUND 2 correction, its real FT absolute-max V_IN (VDD+4.0V, ST",
+        "    DS12991 Table 18 -- these pins are FT, not the non-FT 'any other pin' row",
+        "    FIX ROUND 1 used; ~7.5V, not a fixed 4.0V). See down_shift()'s own",
+        "    docstring for the full worked margin both ends, and for why the dividers",
+        "    stay despite the FT reading (belt-and-braces, three independent reasons).",
         "  - NEW, FIX ROUND 1: TI's own TPS7A4501 datasheet (SLVS720F Sec.8.3.1) also",
-        "    specifies an ADJ-pin bias current (up to 7uA) that adds directly to VOUT and",
-        "    recommends keeping the bottom feedback resistor under ~4.17k to bound it;",
-        "    Task 5's own U1/U2/U3 (gen_juicer_power.py) use 10.0k there, over twice that.",
-        "    Folded into this divider's own worst-case-HIGH figure above, but the +5V/",
-        "    +5V_ABD/+3V3 LDO dividers THEMSELVES are Task 5's file, not reopened by this",
-        "    task -- flagged for a future fix round on gen_juicer_power.py, not fixed here.",
+        "    specifies an ADJ-pin bias current (25C MAX 7uA, no separate full-range row",
+        "    per Sec.7.5 -- FIX ROUND 2 wording correction; 7uA still used below as a",
+        "    conservative stand-in) that adds directly to VOUT and recommends keeping",
+        "    the bottom feedback resistor under ~4.17k to bound it; Task 5's own",
+        "    U1/U2/U3 (gen_juicer_power.py) use 10.0k there, over twice that. Folded",
+        "    into this divider's own worst-case-HIGH figure above. FIX ROUND 2 adds:",
+        "    the same term reaches +3V3 too -- its ~3.58V worst-case high is ~420mV",
+        "    clear of the MCU's real 4.0V absolute max (DS12991 Table 18), not the",
+        "    ~20mV FIX ROUND 1 reported against the WRONG table (Table 21's 3.6V is a",
+        "    recommended operating ceiling, not an absolute max); it does still sit",
+        "    only ~19-20mV inside that recommended ceiling. The +5V/+5V_ABD/+3V3 LDO",
+        "    dividers THEMSELVES are Task 5's file, not reopened by this task --",
+        "    flagged for a future fix round on gen_juicer_power.py, not fixed here.",
         "",
         "QUEUE_OVERFLOW_CLR_N idles HIGH whenever this sheet's MCU is absent, hung, or",
         "mid-reset (up_shift_inverting()'s own pull-down default) -- a hung or absent",
