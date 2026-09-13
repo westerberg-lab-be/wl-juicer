@@ -662,6 +662,18 @@ witness** — a stalled motor counts steps happily.
 > never wrong; this section is what makes it true. The mechanism below is the one built,
 > on `sequencer.kicad_sch`, and it is stated in enough detail that a builder can check the
 > board against it.
+>
+> **Amended 2026-09-13, at Task 9c fix round 1.** The rewrite above was right about the
+> architecture and wrong about two things in the half of it that decides whether a dose is
+> *certified*, and the paragraphs below are the corrected ones. The stall detector's reset
+> depended on the index's **level**, which the commissioning instruction in this very
+> section switches on — so on a correctly commissioned board the detector could never
+> latch. And the fall required **one** index crossing, so a 4-revolution dose was certified
+> complete after one revolution: up to 75% under-delivery reported as success, at a preset
+> §4.2 makes legal with a screwdriver. Both are closed below, by one per-revolution
+> watchdog rather than by softening the instruction. The bound this section used to record
+> as "not built" is now built, and the under-delivery figure is 0% across §4.2's whole
+> range.
 
 **Part.** `Same Sky NEMA11-AMT112S` (the encoder half of the motor adopted in §5.1),
 datasheet rev 1.03 dated 09/12/2024, p.2. It emits three CMOS channels at +5 V: `A`, `B`
@@ -677,28 +689,62 @@ rests, silently and once per revolution, on a number this board cannot verify. T
 does not: one pulse per revolution, *whatever* the resolution. That is why completion is
 keyed to the index and not to a count.
 
+**The one quantity the circuit measures.** Two cascaded `74HC193` hold `v`, the number of
+commanded step pulses since the rotor last crossed the index. They count `STEP` up and are
+reloaded to zero by the index's **rising edge** — shaped into a pulse at most one step wide
+by a flip-flop, so that the counters' level-sensitive `~LOAD` is never driven by `Z`
+itself. Everything else is two thresholds on `v`, read straight off the high counter:
+
+| Threshold | Signal | What it means |
+|---|---|---|
+| `v ≥ 96` steps | high counter's own `Q3` | **not fresh.** Blocks the fall, and forces the line HIGH if nothing else has. |
+| `v = 223` steps | high counter's `TCU` | **stalled.** Latches a fault that blocks the fall across the counter's own wrap. |
+
 **The three claims the line makes, and how each is obtained.**
 
 | Edge | Claim | Mechanism |
 |---|---|---|
-| **Rises** | the rotor moved | `A XOR B` changes state at every one of the `4R` quadrature transitions per revolution. Its value is captured into a flip-flop at the instant the sequencer raises `DOSE_ACTIVE` — the rotor is stationary then, so there is no sampling race — and the first subsequent difference sets a latch that sets the pulse. |
-| **Falls** | the dose is complete | Three latched levels, ANDed: every commanded step has been issued, the **index's rising edge** was seen during this dose, and the rotor never stopped. |
-| **Holds HIGH** | something is wrong | Fifteen commanded steps with no encoder motion in either direction latches a stall, which both forces the line HIGH and blocks the fall. |
+| **Rises** | the rotor moved | `A XOR B` changes state at every one of the `4R` quadrature transitions per revolution. Its value is captured into a flip-flop at the instant the sequencer raises `DOSE_ACTIVE` — the rotor is stationary then, so there is no sampling race — and the first subsequent difference sets a latch that sets the pulse. If no transition ever comes — dead drive, open coil, seized head, unplugged encoder — `v` reaching 96 forces the same latch instead, so the line is HIGH within 96 ms and the failure is never reported as silence. |
+| **Falls** | the dose is complete | Three latched levels, ANDed: every commanded step has been issued, the rotor crossed the index within the last 96 commanded steps, and no stall is latched. |
+| **Holds HIGH** | something is wrong | Either of the two thresholds above. Within a dose the stall latch can only *set*, so a trip anywhere in a dose disqualifies that dose whatever the rotor does afterwards. |
 
-**Level versus edge, and which edge.** A dose is a whole number of revolutions and §5.2
-returns the rotor to the same phase every time, so **if the encoder's zero is set to the
-rest angle the index is already asserted while the rotor is stationary.** A design that
-waits for the next index *pulse* after the dose ends therefore waits forever. Completion
-is keyed to the index's **rising edge**, latched into a flip-flop whose clear is released
-when `DOSE_ACTIVE` rises — so the level already standing at dose start is not mistaken for
-a crossing, and the crossing that counts is one that happened *during* the dose. Testing
-`Z` as a level at dose end would be marginally tighter when the zero is aligned and would
-fail on every single dose when it is not; the edge latch is correct either way.
+**Nothing reads the index as a level.** `Z` reaches exactly one pin on the board: the clock
+of the index-edge latch. That is not a stylistic preference, it is the repair of a defect.
+Through Task 9c's first build the stall latch's reset was `NOR(Z, POR)` — held asserted for
+as long as `Z` was HIGH — while this very section told the builder to put the index window
+*on* the rotor's rest angle, which leaves `Z` HIGH at rest. On a correctly commissioned
+board the stall detector could therefore never latch, and a seized head delivered nothing
+while the line read "armed, healthy, idle". The stall latch now clears at power-on, or
+while a human holds `PRIME` or `PURGE`, and at no other time. Clearing it on the index was
+tried and is also wrong: a rotor turning at three-quarters of the commanded rate trips it
+and clears it once per revolution, and lands the clearing crossing on the last commanded
+step.
 
 **Why the fall is an AND of levels and not a sequence.** With the zero aligned, the final
 index crossing and the last commanded step fall within one index width of each other
 (0.225° at 400 PPR). Any circuit that had to decide which came *first* would race exactly
-at the commissioned alignment. Three latched levels into one gate have no such order.
+at the commissioned alignment. Three latched levels into one gate have no such order. And
+because the step train stops when the dose does, `v` freezes at the last commanded step —
+so a rotor that reaches its final revolution a few milliseconds *after* the step train
+ends still reloads the counter, and the pulse still falls. Late, not absent.
+
+**Why 96 and 223 steps, and what they close.** An honest revolution is exactly 200
+commanded steps between index crossings: a revolution is 200 steps (§5.2) and the index
+fires once per revolution whatever the PPR, so there is no resolution term and no phase
+term in that number. A *lost* revolution is 400 steps. The stall trip therefore belongs in
+(202, 400), and 223 sits 10% above the honest figure and 44% below a lost one — both
+margins in milliseconds of a crystal-derived 1 kHz clock, neither depending on a component
+tolerance. 96 is the companion threshold the high counter's `Q3` gives for free at that
+trip.
+
+The 96 is what closes the hole this section previously recorded as a bound. If fewer than
+`N` crossings happened during an `N`-revolution dose, then `v` at the last commanded step
+is at least `223 − 23N` — 200, 177, 154, 131 and 108 steps for `N` = 1…5 — all above 96, so
+the fall is blocked. The rotor cannot outrun the step train, so `N` crossings is also the
+most it can make. **A dose whose pulse falls therefore turned exactly `N` revolutions:
+under-delivery is 0% at every preset §4.2 permits, with one revolution of margin beyond.**
+At `N ≥ 6` the argument does not close — anyone widening §4.2's 1–4 bound has to revisit
+this paragraph, not just the DIP table.
 
 **The PPR floor is 96, and the design does not depend on the exact value.** Onset is
 detected one quadrature count after motion begins — `90/R` mechanical degrees, or `50/R`
@@ -714,36 +760,56 @@ chain uses `R` at all — the index is once per revolution regardless — so bet
 bench pass with the manufacturer's own PC tool, and both belong on the build checklist:
 
 1. **Resolution ≥ 96 PPR.** Below it the ±1 ms onset guarantee is not met.
-2. **Zero position set to the rotor's rest angle.** The circuit is correct without this —
-   it never completes a dose the rotor did not turn — but with it the falling edge
-   certifies a whole revolution to within one index width, and a rotor that loses even
-   that much never re-enters the window, so the dose correctly fails to complete instead
-   of being reported as delivered.
+2. **Zero position set to the rotor's rest angle.** Still load-bearing, and now with a
+   tolerance a human can hit. Write `p` for the fraction of a revolution the rotor sits
+   *past* the index when stopped; a dose is a whole number of revolutions so `p` is the
+   same at the start and end of every dose, and the final crossing of a healthy dose lands
+   `200p` commanded steps before the last step. The fall needs that under 96, i.e.
+   **`p < 0.48`: the index anywhere in the 173° of shaft rotation preceding the rest
+   angle.** Setting the zero *to* the rest angle puts `p` at 0, dead centre of that band —
+   where the previous build's version of this requirement had to land inside a 0.225°
+   window, invisibly, with nothing on the board able to tell which side it got.
+   **This setting is now self-verifying:** a unit outside the band faults on its first test
+   dose instead of quietly certifying a fraction of a revolution.
+
+**One operational consequence, because it is the price of the closure above.**
+`PRIME` and `PURGE` (§7.2) run the head continuously and uncounted, and leave the rotor
+wherever the button was released. If that lands `p` above 0.48, every subsequent dose
+faults — never a false completion, but it does not clear itself. **Jog the head back to its
+rest angle, or re-run the zero, after priming or purging.** Holding either button also
+clears a latched stall, which is the intended recovery: it is the one action that
+demonstrates the head turns, and the witness line already reads FAULT for its whole
+duration (§4.2, via `ARM`).
 
 **What the line does in each failure case.** Every row below is simulated on every test
 run, against a gate-level model built out of the schematic itself rather than out of the
 intent (`tests/test_witness_logic.py`), with the rotor modelled as a shaft angle driving
-A, B and Z. That is not a substitute for the bench — §12's negative controls still have to
-be run against real hardware — but it means the table is checked rather than asserted.
+A, B and Z. Every row runs at **both** index alignments — window *on* the rest angle, which
+is what requirement 2 above instructs, and window one count *before* it, which is the only
+case the first build's tests modelled and the reason its defect went unnoticed. That is not
+a substitute for the bench — §12's negative controls still have to be run against real
+hardware — but it means the table is checked rather than asserted.
 
 | Case | Witness line |
 |---|---|
-| Normal 1-revolution dose | rises one quadrature count after motion (0.125 ms at 400 PPR), falls when the last step has been issued and the index has been crossed. Width is the true delivery interval. |
-| Normal 2–4 revolution dose | same; the index latch closes on the first crossing and the pulse is set once — **one** pulse, not one per revolution |
-| Rotor stalls immediately, or never moves at all | no quadrature transition → stall latches at 15 steps (~15 ms) → line forced HIGH and held → fault at `T_fault` |
-| Rotor stalls mid-dose | same detector, same result, at any dose size |
-| Rotor loses steps but still crosses the index | no stall (it is still moving); if the crossing has not happened when the last step is issued, the fall simply waits for it — the pulse is **late, not absent**, and its width is the honest delivery interval |
-| Encoder unplugged, dead, or a broken conductor | all three channels are pulled to GND on the board, so there is no motion to see → stall → line HIGH → fault. **Without the stall detector this case, and a dead drive, would produce no rising edge at all and §2.2 reads a LOW line as "armed, healthy, idle"** — a commanded dose that delivered nothing, recorded as nothing having happened |
+| Normal 1-revolution dose | rises one quadrature count after motion (0.125 ms at 400 PPR), falls on the final index crossing at the last commanded step. Width is the true delivery interval. |
+| Normal 2–4 revolution dose | same; the pulse latch is set once, so **one** pulse, not one per revolution |
+| Rotor stalls immediately, or never moves at all | no quadrature transition and no index edge → the line is forced HIGH at `v = 96` (96 ms) and the fall is blocked from then on → fault at `T_fault` |
+| Rotor stalls mid-dose | the crossings stop; 96 steps later the fall is blocked, 223 steps later the latch sets → fault, at any dose size and any point in the dose |
+| **Rotor stalls at exactly 1.000, 2.000 or 3.000 revolutions of a 2–4 revolution dose** | fault. This is the case that parks the rotor exactly where a healthy dose would end — inside the index window, if the zero is aligned — so no test of `Z` alone can distinguish it. The counter can: either the trip lands before the last step, or `v` at the last step is ≥ 96 |
+| Cumulative slip, any dose size | a rotor turning slower than commanded takes more than 200 steps per crossing; above 223 the latch sets, and below it the `N`th crossing lands after the step train has stopped, so `v ≥ 96` holds the fall off |
+| Rotor loses steps but still crosses the index | if the crossing has not happened when the last step is issued, the fall simply waits for it — the step train has stopped, so `v` is frozen and a rotor that coasts into the window still completes. The pulse is **late, not absent** |
+| Encoder unplugged, dead, or a broken conductor | all three channels are pulled to GND on the board, so no index edge ever arrives → line HIGH at 96 steps → fault. **Without that threshold this case, and a dead drive, would produce no rising edge at all and §2.2 reads a LOW line as "armed, healthy, idle"** — a commanded dose that delivered nothing, recorded as nothing having happened |
+| Back-to-back doses at §3.1's sustained maximum | the final crossing of each dose leaves the counter reloaded and there is no step train in the gap to advance it, so each dose starts with no carried-over debt and is judged on its own evidence |
 | Supervisor hung, wrong, or hostile | it has no pin on any net in this chain, and cannot produce, lengthen or shorten the pulse by any means |
 
-**What this does not certify, stated rather than left to be discovered.** The index fires
-once per revolution, so for a dose of 2–4 revolutions the latch closes on the *first*
-crossing: a rotor that keeps turning but slips cumulatively — never actually stopping —
-can under-deliver without tripping either the index test or the stall detector. Closing
-that needs a divide-by-200 on the step train and a count of index crossings against
-commanded revolutions. It does not arise at the nominal one-revolution dose (§4.2, §5.2),
-where a slip large enough to matter prevents the final crossing outright. Recorded as a
-bound on the claim, not built.
+**What this still does not certify, stated rather than left to be discovered.** Not volume.
+The claim is that the rotor turned `N` revolutions; §5.2's geometry is what converts that
+to microlitres, and a collapsed tube or a dry reservoir turns the rotor exactly as well as
+juice does. §6.2's air sensor and §6.3's float switch cover that, and this does not. Nor
+does anything here enforce §4.2's rule that the preset is a whole multiple of 200 steps —
+that remains the supervisor's check, and below about 96 steps there is no revolution for
+the closure above to certify.
 
 ### 6.2 Air-in-line sensor
 
@@ -1195,6 +1261,9 @@ control.
 | Dose repeatability, gravimetric, 100 doses | run with a deliberately worn/loose tube; confirm CV degrades |
 | Witness **rising**-edge jitter ≤ ±1 ms vs. input edge | stall the rotor by hand; confirm **no** witness pulse at all |
 | Witness **falling** edge marks true completion | stall the rotor *mid-dose*; confirm the pulse never falls and the line decays into FAULT at 400 ms |
+| **A stall on an exact revolution boundary is not a complete dose** | set 4 revolutions, stall the rotor after exactly one; confirm the pulse never falls. This parks the rotor precisely where a healthy dose ends, so it is the case that looks most like success — and the one the first build of §6.1 certified as success |
+| **Both asynchronous inputs of the `DOSE_PULSE` and `MOVED` flip-flops are momentarily asserted on every dose** | scope `~SD`/`~RD` of each at the falling edge. They are driven from the same `DOSE_ACTIVE` edge about one gate delay apart; §6.1 argues the outcome converges to the safe value from either order, and this is the measurement that checks the argument rather than trusting it |
+| **The rotor's rest phase is inside the commissioning band** | after setting the encoder zero, and again after any prime or purge, run one dose and confirm it completes. A unit whose rest phase is more than 0.48 revolutions past the index faults on every dose — the check *is* the first dose |
 | Consecutive doses at 4/s stay separable | confirm the 50 ms LOW gap survives in the sync record at the sustained maximum |
 | Fluid-arrival latency (measured once; becomes the fixed offset) | drain the line; confirm latency changes and the air sensor fires |
 | Air sensor on water **and** juice | inject a deliberate bubble in each |

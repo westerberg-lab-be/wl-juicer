@@ -426,10 +426,10 @@ def test_the_witness_chain_carries_no_supervisor_net(graph):
     no net whose name ends in `_MCU` may touch any component that also touches a net in
     the DOSE_PULSE generation chain. Cheaper than the reachability walk, narrower, and
     it fails with a name a reader can act on."""
-    chain = {"ENCODER_A", "ENCODER_B", "ENCODER_Z", "ENC_XOR", "ENC_XOR_N", "ENC_REF",
-             "ENC_DIFF", "MOVED_N", "IDX_SEEN", "IDX_ARM", "WIT_IDLE", "STALL", "STALL_N",
-             "STALL_R_N", "WD_CO0_N", "WD_CO1_N", "DA_N", "DOSE_PULSE_RESET_N",
-             "DOSE_PULSE"}
+    chain = {"ENCODER_A", "ENCODER_B", "ENCODER_Z", "ENC_XOR", "ENC_REF", "ENC_DIFF",
+             "MOVED_N", "IDX_TICK", "IDX_TICK_N", "IDX_ACK_N", "IDX_FRESH", "STALL_CLR",
+             "STALL_R_N", "STALL_N", "WD_CARRY_N", "WD_TRIP_N", "WD_HI_Q3", "DA_N",
+             "DOSE_PULSE_RESET_N", "DOSE_PULSE"}
     missing = chain - set(graph.net_pins)
     assert not missing, (
         f"{sorted(missing)} do not exist in the schematic -- this test names the witness "
