@@ -272,10 +272,15 @@ X_ENC_PULLS = GRID(45.72)    # its three 100k channel pull-downs
 X_WIT_XOR = GRID(88.9)       # 74HC86: x4 quadrature decode + two inverters
 X_WIT_FF1 = GRID(144.78)     # 74HC74: ENC_REF capture + the MOVED latch
 X_WIT_FF2 = GRID(200.66)     # 74HC74: the IDX_TICK edge latch + DOSE_PULSE itself
-X_WIT_NAND3 = GRID(256.54)   # 74LS10: the STALL latch + the completion AND
-X_WIT_FF3 = GRID(312.42)     # 74HC74: IDX_ACK, the STEP-domain reload acknowledge
-X_WIT_WD_LO = GRID(368.3)    # 74HC193: per-revolution watchdog, low nibble
-X_WIT_WD_HI = GRID(424.18)   # 74HC193: per-revolution watchdog, high nibble
+X_WIT_NOR3 = GRID(256.54)    # FIX ROUND 2: 74LS27 (triple 3-input NOR), replacing the
+# 74LS10 -- RUN_PERMIT, PANEL_CLEAR and PARK_R_N are each an AND of active-LOW terms,
+# which is one NOR gate apiece and was two NAND units apiece
+X_WIT_FF3 = GRID(312.42)     # 74HC74: IDX_ACK + the STALL latch
+X_WIT_FF4 = GRID(368.3)      # FIX ROUND 2: 74HC74 -- the PARK latch + the HOMED sample
+X_WIT_NAND4 = GRID(424.18)   # FIX ROUND 2: 74LS20 -- the completion gate, now four
+# inputs because HOMED joined it
+X_WIT_WD_LO = GRID(480.06)   # 74HC193: per-revolution watchdog, low nibble
+X_WIT_WD_HI = GRID(535.94)   # 74HC193: per-revolution watchdog, high nibble
 
 # Rows 9+: on-sheet annotation text blocks.
 Y_NOTE1 = GRID(9 * ROW_PITCH)    # step clock value + T_fault + EMC layout constraints
@@ -1060,8 +1065,8 @@ def _place_control_logic(sch, refs):
     from dose completion, and the queue counter gated/latched -- commit a20ea26):
 
         QUEUE_NOT_EMPTY      = OR(OR(QUEUE_QA,QUEUE_QB), OR(QUEUE_QC,QUEUE_QD))
-        ARM_GATE_X           = AND(ARM_SW, PRIME_RAW)
-        ARM                  = AND(ARM_GATE_X, PURGE_RAW)             -- contract net, PRODUCED
+        ARM_GATE_X           = AND(RUN_PERMIT, PARK_N)                -- fix round 2
+        ARM                  = AND(ARM_GATE_X, ARM_SW)                -- contract net, PRODUCED
         POR_N                = NOT(POR)                               -- fix round 4
         RATE_LIMIT_READY_BAR = NAND(DOSE_ACTIVE_BAR, RATE_LIMIT_READY)-- rate latch, half 2
         RATE_LIMIT_READY     = NAND(RATE_BO_N, RATE_LIMIT_READY_BAR)  -- rate latch, half 1
@@ -1070,8 +1075,19 @@ def _place_control_logic(sch, refs):
         SET_BAR              = NOT(DOSE_START_POS)
         DOSE_START_POS       = AND(AND(QUEUE_NOT_EMPTY, RATE_LIMIT_READY), AND(ARM, DOSE_ACTIVE_BAR))
         GATED_STEP           = AND(AND(STEP_CLK, ARM), DOSE_ACTIVE)
+        PRIME_OR_PURGE_OR_PARK = OR(PRIME_OR_PURGE, PARK)             -- fix round 2
+        PRIME_BYPASS_STEP    = AND(STEP_CLK, PRIME_OR_PURGE_OR_PARK)  -- fix round 2
         STEP                 = OR(GATED_STEP, PRIME_BYPASS_STEP)      -- contract net
         QUIET                = OR(OR(DOSE_ACTIVE, GUARD_PULSE), QUIET_SW)  -- contract net
+
+    FIX ROUND 2 -- THE INDEX PARK REACHES THIS FUNCTION IN THREE GATES AND NO NEW
+    PACKAGE. `PARK` and `RUN_PERMIT` are produced by _place_witness(); read that
+    function's own docstring for why they exist. What changes here: the PRIME/PURGE step
+    bypass is gated by `PRIME_OR_PURGE_OR_PARK` (a previously tied-off OR unit) so the
+    head keeps running to the next index crossing after the button is released, and ARM
+    gains `PARK_N` so the box is NOT armed while that is happening. `RUN_PERMIT` replaces
+    the `PRIME_RAW`/`PURGE_RAW` pair in the ARM tree with the identical function plus a
+    POR term -- the same two AND units, one fewer thing to get wrong.
 
     QUEUE_OVERFLOW's own gate-level design moved to _place_queue_guard() (fix round 3
     -- it grew from one inverter into a saturating gate plus a real latch, and earned
@@ -1084,14 +1100,15 @@ def _place_control_logic(sch, refs):
     documenting around it: `ARM` is no longer a net two independent sources fight over
     -- it is this sheet's own AND-gate OUTPUT, `ARM = ARM_SW AND NOT PRIME AND NOT
     PURGE`, with `ARM_SW` (the supervisor's own request, a new contract net, consumed)
-    as the only other input. `PRIME_RAW`/`PURGE_RAW` ARE `NOT PRIME_ACTIVE`/
-    `NOT PURGE_ACTIVE` already -- both idle HIGH (pulled up, per `_place_prime_purge()`)
-    and go LOW exactly while their own switch is held, which is precisely the
-    complement of the active-HIGH `PRIME_ACTIVE`/`PURGE_ACTIVE` signals
-    (`PRIME_ACTIVE = NOT(PRIME_RAW)` already, so `PRIME_RAW = NOT(PRIME_ACTIVE)` by the
-    same equation) -- reused directly rather than adding two more inverters. No
-    open-drain, no contention, no assumption about any other sheet's own output stage.
-    `_place_prime_purge()` no longer places any override transistor at all.
+    as the only other input. No open-drain, no contention, no assumption about any other
+    sheet's own output stage. `_place_prime_purge()` no longer places any override
+    transistor at all. FIX ROUND 2 keeps that equation exactly and sources the
+    "NOT PRIME AND NOT PURGE" half from `RUN_PERMIT` -- one NOR unit in
+    `_place_witness()` that the stall latch and the HOMED sample already needed -- rather
+    than from the two raw switch nodes. Round 1 used `PRIME_RAW`/`PURGE_RAW` because they
+    were the complements already to hand; `RUN_PERMIT` is the same function of the
+    Schmitt-CLEANED signals with POR folded in, so the ARM tree gains a de-glitched input
+    and an explicit power-up LOW for no extra gate.
 
     THE RATE-LIMIT LATCH (fix round 1, replacing the RC monostable entirely; re-
     triggered at round 3; RESET REBUILT at FIX ROUND 4 -- see NOTE4 and
@@ -1170,9 +1187,22 @@ def _place_control_logic(sch, refs):
     ])
     u10 = gate_pkg(X_AND_STEP_ARM, Y_AND_STEP_ARM, ("74LS08", "SN74HC08N"), [
         (1, "STEP_CLK_AND_ARM", "DOSE_ACTIVE", "GATED_STEP"),
-        (2, "STEP_CLK", "PRIME_OR_PURGE", "PRIME_BYPASS_STEP"),
-        (3, "ARM_SW", "PRIME_RAW", "ARM_GATE_X"),      # fix round 1: the ARM gate,
-        (4, "ARM_GATE_X", "PURGE_RAW", "ARM"),         # replacing the NPN override; contract net
+        # FIX ROUND 2: the step bypass is driven by PRIME_OR_PURGE_OR_PARK, not
+        # PRIME_OR_PURGE -- the index park (_place_witness()) keeps the head running past
+        # the button's release, to the next index crossing, so the rotor's rest phase is
+        # the index at any release point and the witness's completion test has the
+        # v_start = 0 it needs. Bounded by the watchdog: a latched stall clears PARK.
+        (2, "STEP_CLK", "PRIME_OR_PURGE_OR_PARK", "PRIME_BYPASS_STEP"),
+        # FIX ROUND 2: ARM = ARM_SW AND RUN_PERMIT AND PARK_N, still two AND units.
+        # RUN_PERMIT (_place_witness()'s own NOR unit) is NOT PRIME AND NOT PURGE AND
+        # NOT POR, so this gate keeps the round-1 property verbatim and gains two things:
+        # the POR term makes ARM's power-up LOW explicit rather than inherited from
+        # ARM_SW's pull-down, and PARK_N holds ARM LOW for the whole of an index park --
+        # without which the park would run the head with the witness mux reading
+        # "armed, healthy, idle" (NOTE6 forbids exactly that), and a queued dose could
+        # start on top of the park's own step train.
+        (3, "RUN_PERMIT", "PARK_N", "ARM_GATE_X"),
+        (4, "ARM_GATE_X", "ARM_SW", "ARM"),            # contract net
     ])
     u11 = gate_pkg(X_OR_STEP_QUIET, Y_OR_STEP_QUIET, ("74LS32", "SN74HC32N"), [
         (1, "GATED_STEP", "PRIME_BYPASS_STEP", "STEP"),          # contract net
@@ -1184,6 +1214,9 @@ def _place_control_logic(sch, refs):
         (1, "QUEUE_QA", "QUEUE_QB", "QUEUE_OR_AB"),
         (2, "QUEUE_QC", "QUEUE_QD", "QUEUE_OR_CD"),
         (3, "QUEUE_OR_AB", "QUEUE_OR_CD", "QUEUE_NOT_EMPTY"),
+        # FIX ROUND 2: unit 4 was tied off; it is now the whole cost, in gates, of the
+        # index park outside the witness stage itself.
+        (4, "PRIME_OR_PURGE", "PARK", "PRIME_OR_PURGE_OR_PARK"),
     ])
 
     # QUIET_SW: THIS BUILD IS INCOMPLETE -- Task 9 (its real producer) does not exist
@@ -1697,21 +1730,53 @@ def _place_panel_and_por(sch, refs):
 
 
 # ---------------------------------------------------------------------------
-# TASK 9c -- the witness generator. Per-unit pin map for the one gate package this
-# stage adds that _GATE4_PINS above does not cover, read from the installed symbol via
-# unit_pins() before use rather than typed from a remembered pinout:
-#   74LS10 (triple 3-input NAND): unit -> (inA, inB, inC, out). NOTE unit 1's own C
-#   input is pin 13, which the 2-input 7400-family map does not place anything on.
-# FIX ROUND 1 removed the 74HC02 from this stage entirely -- of its three live units,
-# WIT_IDLE and IDX_ARM no longer exist at all and STALL_R_N is now made from two of the
-# 74LS10's own units -- so _NOR4_PINS went with it.
-_NAND3_PINS = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
+# TASK 9c -- the witness generator. Per-unit pin maps for the two gate packages this
+# stage uses that _GATE4_PINS above does not cover, both read from the installed symbol
+# via unit_pins() before use rather than typed from a remembered pinout.
+#
+# FIX ROUND 2 REPLACED THE 74LS10 (triple 3-input NAND) WITH A 74LS27 (triple 3-input
+# NOR) AND ADDED A 74LS20 (dual 4-input NAND). Every term this stage needs from a
+# multi-input gate is an AND OF ACTIVE-LOW SIGNALS -- "no button held AND power-on is
+# over", "no index tick AND no stall AND no POR" -- which is De Morgan's NOR of the
+# active-HIGH originals, i.e. ONE gate each. Under NAND each cost two units (a NAND3
+# plus an inverting NAND3), which is why the first build had to spend a whole package
+# to produce two signals. The three NOR units below produce three.
+#   74LS27 (triple 3-input NOR): unit -> (inA, inB, inC, out)
+#   74LS20 (dual 4-input NAND):  unit -> (inA, inB, inC, inD, out). NOTE pins 3 and 11
+#   are NOT internally connected on this part, which is why the input numbering skips.
+# Both confirmed against Texas Instruments' own datasheets before any pin was wired:
+#   - "SNx4HC27 Triple 3-Input NOR Gates", SCLS088E, December 1982 - revised June 2021,
+#     Section 5 Pin Functions: 1A 1, 1B 2, 2A 3, 2B 4, 2C 5, 2Y 6, GND 7, 3Y 8, 3A 9,
+#     3B 10, 3C 11, 1Y 12, 1C 13, VCC 14. Section 3: "Each gate performs the Boolean
+#     function Y = A + B + C (inverted) in positive logic."
+#   - "SNx4HC20 Dual 4-Input NAND Gates", SCLS086G, December 1982 - revised April 2021,
+#     Section 5 Pin Functions: 1A 1, 1B 2, NC 3 and 11 ("Not internally connected"),
+#     1C 4, 1D 5, 1Y 6, GND 7, 2Y 8, 2A 9, 2B 10, 2C 12, 2D 13, VCC 14. Section 3:
+#     "Each gate performs the Boolean function Y = A . B . C . D (inverted)".
+# SUBSTITUTION, same as 74LS08/74LS32 elsewhere on this sheet: no "74HC27" or
+# "74HC20" symbol is installed, so the extends-free "74LS27"/"74LS20" symbols are
+# placed with their Value overridden to the real parts, SN74HC27N and SN74HC20N.
+_NOR3_PINS = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
+_NAND4_PINS = {1: ("1", "2", "4", "5", "6"), 2: ("9", "10", "12", "13", "8")}
 
 
-def _nand3(sch, ref, unit, x, y, in1, in2, in3, out):
-    pins = sch.place("74xx", "74LS10", ref, "SN74HC10N", x, y, unit=unit, footprint=FOOTPRINT_SOIC14)
-    a, b, c, o = _NAND3_PINS[unit]
+def _nor3(sch, ref, unit, x, y, in1, in2, in3, out):
+    pins = sch.place("74xx", "74LS27", ref, "SN74HC27N", x, y, unit=unit, footprint=FOOTPRINT_SOIC14)
+    a, b, c, o = _NOR3_PINS[unit]
     for pnum, net in ((a, in1), (b, in2), (c, in3)):
+        px, py = pin_pos(x, y, pins[pnum])
+        sch.label(net, px, py)
+    px, py = pin_pos(x, y, pins[o])
+    sch.label(out, px, py)
+
+
+def _nand4(sch, ref, unit, x, y, ins, out):
+    """One 4-input NAND. Unused inputs are tied to +5V by the caller (a NAND's identity
+    element), never left floating -- the same "unused INPUT is tied" convention every
+    gate package on this sheet uses."""
+    pins = sch.place("74xx", "74LS20", ref, "SN74HC20N", x, y, unit=unit, footprint=FOOTPRINT_SOIC14)
+    a, b, c, d, o = _NAND4_PINS[unit]
+    for pnum, net in zip((a, b, c, d), ins):
         px, py = pin_pos(x, y, pins[pnum])
         sch.label(net, px, py)
     px, py = pin_pos(x, y, pins[o])
@@ -1801,6 +1866,76 @@ def _place_witness(sch, refs):
     one 74HC74 package is added. Seven packages before, seven after.
 
     =================================================================================
+    FIX ROUND 2. THE ROUND-1 CLOSURE WAS CONDITIONAL ON SOMETHING NOTHING CHECKED, AND
+    INSIDE THE BAND IT DOCUMENTED AS SAFE IT CERTIFIED UP TO 46.5% UNDER-DELIVERY.
+
+    Round 1 reported the rotor's rest phase `p` as a commissioning band -- "p < 0.48,
+    and a unit outside it faults on its first dose" -- and treated that as a trade
+    between tolerance and packages. It is not a trade. It is a hole, and the round-1
+    sweep could not see it because it swept only p ~ 0: the under-delivery sweep ran at
+    two alignments one quadrature count apart, both of them p ~ 0, so the whole interior
+    of the band went untested. Run at p = 0.47, N = 1, with the rotor stalling two steps
+    after its single index crossing, the round-1 circuit produces a full-length,
+    perfectly normal-looking pulse after 0.535 revolutions. 46.5% under-delivery,
+    certified as a complete dose, INSIDE the band the sheet told the builder to aim for.
+    At N = 4 the same case gives 11.6%. The mechanism is simple once seen: `v_end < 96`
+    is a statement about where the rotor stopped RELATIVE TO THE INDEX, and it is only a
+    statement about how far it TURNED if the rotor also STARTED at the index.
+
+    WHY "COUNT CROSSINGS AND REQUIRE K = N" DOES NOT FIX IT, WHICH IS WHAT THE OBVIOUS
+    REPAIR WOULD BE. From a start phase `p`, the K-th index crossing happens after
+    exactly `K - p` revolutions of shaft rotation. So K crossings prove `phi > K - 1`,
+    and nothing better, because `p` can be anything below 1. At N = 1 that is a proof of
+    nothing at all: a rotor resting 0.99 revolutions past the index crosses once after
+    turning 1% of a revolution, and K = N = 1 certifies it. The same probe above is the
+    demonstration -- at p = 0.47 the rotor crossed exactly once, so K = N held while the
+    dose was 46.5% short. INDEX CROSSINGS ALONE CANNOT CERTIFY A WHOLE REVOLUTION; the
+    only exact, phase-free measurement they offer is "between crossing i and crossing j
+    the rotor turned exactly j - i revolutions", and a dose of 200N commanded steps can
+    never contain the N+1 crossings that would need.
+
+    WHAT DOES FIX IT. The board's best lower bound on rotation is
+        phi >= K - v_start/200
+    where `v_start` is the watchdog's own value at the instant the dose starts -- the
+    commanded steps since the last crossing -- because the rotor cannot be AHEAD of the
+    commanded phase, so `p <= v_start/200`. That bound is tight. **0% under-delivery
+    therefore requires v_start = 0: the rotor must be AT the index when the dose
+    begins.** Everything below follows from making that true by construction and then
+    checking it rather than assuming it:
+
+      * THE INDEX PARK. `PRIME`/`PURGE` are the only thing that moves the rotor
+        uncounted, and they used to stop wherever the button was released. They now keep
+        the step train running past the release until the rotor next reaches the index
+        (`PARK`, an SR latch set by the button and cleared by `IDX_TICK`), so a prime
+        ENDS AT THE INDEX from any release phase. The bound is the watchdog itself: a
+        stall trip also clears `PARK`, so a dead encoder costs at most 223 further
+        commanded steps of priming rather than running the head forever.
+      * THE HOMED CHECK. `IDX_TICK` is set by a crossing and cleared by the next
+        commanded step, and the step train stops between doses -- so `IDX_TICK` sampled
+        at dose start IS the predicate `v_start = 0`. It is sampled into `HOMED` on
+        `DOSE_ACTIVE`'s rising edge and ANDed into the completion gate. A dose that did
+        not start at the index cannot be certified, whatever it does afterwards.
+      * `POR` NOW CLEARS `IDX_TICK` INSTEAD OF SETTING IT. Round 1 had power-on set it,
+        which would have made `HOMED` read TRUE at power-up with the rotor's phase
+        genuinely unknown -- the same hole, at the one moment it is guaranteed to be
+        open. The first dose after a power-on now cannot be certified until a prime has
+        parked the head, which is the honest answer: the board does not know where the
+        rotor is, and priming is the start-of-session operation that tells it.
+
+    WHAT THAT RETIRES. The rest-phase band is GONE -- not widened. So is commissioning
+    requirement 2 (set the encoder's zero to the rotor's rest angle): the index may sit
+    anywhere on the circle, because the park moves the ROTOR to the INDEX rather than
+    asking a human to move the index to the rotor. The PPR floor (requirement 1) stands;
+    it was never about phase.
+
+    COST: two packages, 7 -> 9. One 74HC74 (PARK + HOMED) and one 74LS20 (the completion
+    gate grew a fourth input). The 74LS10 is replaced 1:1 by a 74LS27, whose three NOR
+    units produce `RUN_PERMIT`, `PANEL_CLEAR` and `PARK_R_N` where NAND units produced
+    two signals. `STALL_CLR`/`STALL_R_N` are renamed `RUN_PERMIT_N`/`RUN_PERMIT`, because
+    the same term now gates `ARM` as well as resetting the stall latch and naming it
+    after one of its two consumers was already misleading.
+
+    =================================================================================
     THE PART THIS DEPENDS ON, FROM THE MANUFACTURER'S OWN DOCUMENT (Step 1).
     Same Sky (formerly CUI Devices) "SERIES: NEMA11-AMT112S | DESCRIPTION: STEPPER
     SERVO MOTOR", datasheet dated 09/12/2024, revision 1.03 ("CUI Devices rebranded to
@@ -1854,14 +1989,14 @@ def _place_witness(sch, refs):
         the clock input, makes the circuit highly tolerant to slower clock rise and fall
         times." THREE packages of it now: an edge-triggered latch is the right primitive
         for "remember that this edge happened", which is the whole of the C1 fix.
-      - "74HC10; 74HCT10 Triple 3-input NAND gate", Rev. 5, 20 February 2024. Table 2:
-        A = 1, 3, 9; B = 2, 4, 10; C = 13, 5, 11; Y = 12, 6, 8; GND 7, VCC 14 -- unit
-        1's own C input is pin 13, which is NOT where the 2-input 7400-family map
-        (_GATE4_PINS) would put anything. SUBSTITUTION, same as 74LS08/74LS32 elsewhere
-        on this sheet: no "74HC10" symbol is installed, so the extends-free "74LS10"
-        symbol is placed with its Value overridden to the real part, SN74HC10N.
-      - The 74HC02 citation that stood here in the first build is deleted with the
-        package: no NOR unit survives in this stage.
+      - FIX ROUND 2: the 74HC10 citation that stood here is deleted with the package.
+        The two gate packages this stage now uses are cited in full at _NOR3_PINS /
+        _NAND4_PINS above, from Texas Instruments' own datasheets: SCLS088E (SNx4HC27
+        triple 3-input NOR, rev. June 2021) and SCLS086G (SNx4HC20 dual 4-input NAND,
+        rev. April 2021). Both are read from the installed symbol via unit_pins() before
+        a pin is wired, and both were checked line by line against those Pin Functions
+        tables -- including the 74HC20's pins 3 and 11, which the datasheet marks "Not
+        internally connected" and which nothing here places a label on.
 
     ---------------------------------------------------------------------------------
     TRAP 1, AND WHY THE PREMISE BEHIND IT IS A COMMISSIONING REQUIREMENT, NOT A FACT.
@@ -1880,23 +2015,20 @@ def _place_witness(sch, refs):
     this sheet, the CLOCK of IDX_TICK, so only its RISING EDGE is ever observed, and the
     level standing at dose start is invisible to every gate downstream.
 
-    THE COMMISSIONING ALIGNMENT IS STILL LOAD-BEARING, but it now buys something a
-    builder can check and it has 384x more tolerance than the index window. Write `p`
-    for the rotor's REST PHASE: the fraction of a revolution the rotor sits PAST the
-    index when it is stopped (p = 0 when the zero is set to the rest angle). A dose is a
-    whole number of revolutions (spec Sec.5.2) so p is the same at the start and the end
-    of every dose, and the LAST index crossing of a healthy dose therefore falls
-    `200p` commanded steps before the last commanded step. The fall requires that gap to
-    be under 96 steps, so the requirement on commissioning is
+    FIX ROUND 2: THE COMMISSIONING ALIGNMENT IS NO LONGER LOAD-BEARING AT ALL, AND THE
+    REQUIREMENT IS RETIRED RATHER THAN WIDENED. Round 1 turned the 0.225 deg window into
+    a 173 deg band (`p < 0.48`) and called that a self-verifying setting. It is not
+    self-verifying: OUTSIDE the band a unit faults visibly, but INSIDE it a stall two
+    steps past the rotor's single index crossing is certified as a complete dose, short
+    by up to 46.5% at N = 1 (the probe in the fix-round-2 block above). A band whose
+    interior mis-certifies is not a tolerance, it is an untested region.
 
-        p < 0.48 revolutions  --  the index must lie within the 173 degrees of shaft
-                                  rotation preceding the rotor's rest angle,
-
-    rather than "inside a 0.225 deg window". Setting the zero TO the rest angle puts p
-    at 0, dead centre of that band. And a unit that is outside it FAULTS ON EVERY DOSE,
-    loudly and on the first test dose, instead of silently certifying a fraction of a
-    revolution -- so the setting is self-verifying on the bench, which is the property
-    the first build did not have.
+    What replaces it: THE ROTOR IS MOVED TO THE INDEX INSTEAD OF THE INDEX TO THE ROTOR.
+    `PRIME`/`PURGE` end with an index park (below), so the rotor's rest phase is ~0 after
+    every prime no matter where the button was released, and `HOMED` refuses to certify
+    any dose that did not start there. The encoder's zero may therefore sit anywhere on
+    the circle: it cancels out of every statement this stage makes. NOTE10 retires the
+    requirement explicitly rather than leaving a stale instruction on the sheet.
 
     ---------------------------------------------------------------------------------
     TRAP 2 -- ONSET LATENCY IS PPR-DEPENDENT, AND THE FLOOR IS 96 PPR, NOT 400.
@@ -1938,18 +2070,30 @@ def _place_witness(sch, refs):
         IDX_FRESH          = XOR(WD_HI_Q3, +5V)                  [inverter: v < 96]
         DA_N               = XOR(DOSE_ACTIVE, +5V)               [inverter]
         MOVED_N            = DFF(D=1, C=ENC_DIFF, ~S=IDX_FRESH, ~R=DOSE_ACTIVE).~Q
-        IDX_TICK           = DFF(D=1, C=ENCODER_Z, ~S=POR_N, ~R=IDX_ACK_N).Q
+        IDX_TICK           = DFF(D=1, C=ENCODER_Z, ~S=+5V, ~R=IDX_ACK_N).Q
         IDX_TICK_N         = the same flip-flop's .~Q
-        IDX_ACK_N          = DFF(D=IDX_TICK, C=STEP, ~S=+5V, ~R=POR_N).~Q
+        IDX_ACK_N          = DFF(D=IDX_TICK, C=STEP, ~S=POR_N, ~R=+5V).~Q
         WD_LO = 74HC193: CPU=STEP,       CPD=+5V, D0-3=0000, ~PL=IDX_TICK_N, MR=POR,
                          TCU=WD_CARRY_N
         WD_HI = 74HC193: CPU=WD_CARRY_N, CPD=+5V, D0-3=0010, ~PL=IDX_TICK_N, MR=POR,
                          TCU=WD_TRIP_N, Q3=WD_HI_Q3
-        STALL_CLR          = NAND3(PRIME_RAW, PURGE_RAW, POR_N)
-        STALL_R_N          = NAND3(STALL_CLR, STALL_CLR, STALL_CLR)  [inverter]
-        STALL_N            = DFF(~S=WD_TRIP_N, ~R=STALL_R_N).~Q       [SR latch]
-        DOSE_PULSE_RESET_N = NAND3(DA_N, IDX_FRESH, STALL_N)
-        DOSE_PULSE         = DFF(~S=MOVED_N, ~R=DOSE_PULSE_RESET_N).Q [SR latch]
+        RUN_PERMIT         = NOR3(PRIME_ACTIVE, PURGE_ACTIVE, POR)
+        PANEL_CLEAR        = NOR3(PRIME_ACTIVE, PURGE_ACTIVE, GND)
+        PARK_R_N           = NOR3(IDX_TICK, STALL, POR)
+        STALL / STALL_N    = DFF(~S=WD_TRIP_N, ~R=RUN_PERMIT).Q/.~Q    [SR latch]
+        PARK / PARK_N      = DFF(~S=PANEL_CLEAR, ~R=PARK_R_N).Q/.~Q    [SR latch]
+        HOMED_N            = DFF(D=IDX_TICK, C=DOSE_ACTIVE, ~S=+5V,
+                                 ~R=RUN_PERMIT).~Q   [Q = "started at the index"]
+        HOMED_OR_PARK      = NAND4(HOMED_N, PARK_N, +5V, +5V)     [De Morgan OR]
+        DOSE_PULSE_RESET_N = NAND4(DA_N, IDX_FRESH, STALL_N, HOMED_OR_PARK)
+        DOSE_PULSE         = DFF(D=GND, C=POR_N, ~S=MOVED_N,
+                                 ~R=DOSE_PULSE_RESET_N).Q     [SR latch + a POR clear]
+
+    and, in _place_control_logic() (this sheet's own control row), the three gates the
+    park needs -- no new package, one of them a unit that was previously tied off:
+        PRIME_OR_PURGE_OR_PARK = OR(PRIME_OR_PURGE, PARK)      [was an unused OR unit]
+        PRIME_BYPASS_STEP      = AND(STEP_CLK, PRIME_OR_PURGE_OR_PARK)   [input changed]
+        ARM                    = AND(AND(RUN_PERMIT, PARK_N), ARM_SW)    [inputs changed]
 
     THE ONE QUANTITY THIS STAGE MEASURES is `v`, the number of commanded STEP pulses
     since the rotor last crossed the index. WD_LO/WD_HI hold it: they count STEP up, and
@@ -2024,27 +2168,79 @@ def _place_witness(sch, refs):
       watchdog once per revolution AND clears it once per revolution, and lands the
       clearing crossing at the last commanded step, so a 4-revolution dose was certified
       after 3. A latch that the fault condition itself can clear is not a latch.
-      The reset is therefore STALL_R_N = PRIME_RAW AND PURGE_RAW AND POR_N: power-on, or
-      a human holding PRIME or PURGE. Within a dose the latch can only SET, so a trip
-      anywhere in a dose disqualifies that dose no matter what the rotor does afterwards;
-      between doses nothing clears it either, so a latched stall survives until somebody
-      intervenes. Clearing it by running the head is the right acknowledgement -- it is
-      the one action that demonstrates the head turns -- and PRIME/PURGE already force
-      the witness line into FAULT for their whole duration (NOTE6), so nothing is being
-      hidden while the latch is held clear. A dose boundary was considered and rejected:
-      DOSE_ACTIVE falling is the same instant the completion NAND3 is evaluated, so a
-      dose-end clear races the certification it is supposed to gate, and a dose-start
-      clear needs an edge shaper this stage has no spare flip-flop for.
+      The reset is therefore RUN_PERMIT = NOT(PRIME_ACTIVE OR PURGE_ACTIVE OR POR):
+      power-on, or a human holding PRIME or PURGE. (Round 1 called this net STALL_R_N and
+      built it from the RAW switch nodes through two NAND units; fix round 2 renames it,
+      because the same term now gates ARM as well, and takes it off the SCHMITT-CLEANED
+      PRIME_ACTIVE/PURGE_ACTIVE instead -- one 74LS27 NOR unit, one de-glitched input.)
+      Within a dose the latch can only SET, so a trip anywhere in a dose disqualifies
+      that dose no matter what the rotor does afterwards; between doses nothing clears it
+      either, so a latched stall survives until somebody intervenes. Clearing it by
+      running the head is the right acknowledgement -- it is the one action that
+      demonstrates the head turns -- and PRIME/PURGE already force the witness line into
+      FAULT for their whole duration (NOTE6), so nothing is being hidden while the latch
+      is held clear. A dose boundary was considered and rejected: DOSE_ACTIVE falling is
+      the same instant the completion gate is evaluated, so a dose-end clear races the
+      certification it is supposed to gate, and a dose-start clear needs an edge shaper
+      this stage has no spare flip-flop for.
       BOTH ASYNCHRONOUS INPUTS of the STALL latch can only be asserted together while
       PRIME or PURGE is held (an index crossing reloads the counter and releases
       WD_TRIP_N, so the trip and a crossing are mutually exclusive). 74HC74 Table 3 gives
       Q-bar = H there, i.e. "not stalled" -- but DOSE_ACTIVE stays latched HIGH through a
-      PRIME (NOTE6), so DA_N holds the completion NAND3 off regardless, and when the
+      PRIME (NOTE6), so DA_N holds the completion gate off regardless, and when the
       button releases ~RD de-asserts with ~SD still LOW and the latch takes the SET.
       MR = POR makes both counters read 0 at power-up, so TCU_H is inactive and the
       latch comes up cleared DETERMINISTICALLY -- the same standard fix round 4 applied
-      to the QUEUE_OVERFLOW latch -- and STALL_R_N is asserted through POR release as
+      to the QUEUE_OVERFLOW latch -- and RUN_PERMIT is asserted through POR release as
       well, so the two paths agree rather than one relying on the other.
+
+    ---------------------------------------------------------------------------------
+    THE INDEX PARK (FIX ROUND 2), WHICH IS WHAT MAKES v_start = 0 TRUE RATHER THAN HOPED.
+    PARK is a 74HC74 unit used as a pure SR latch, with no clock at all:
+        ~S = PANEL_CLEAR -- LOW for exactly as long as PRIME or PURGE is physically held
+        ~R = PARK_R_N = NOR3(IDX_TICK, STALL, POR)
+    and PARK is OR'd into the PRIME/PURGE step bypass (_place_control_logic()), so the
+    step train runs while PARK is set. Read it as a sentence: "pressing a button requests
+    a park; reaching the index, latching a stall, or powering on ends it."
+      WHY THE SET IS A LEVEL AND NOT AN EDGE. The obvious build is a flip-flop clocked by
+      the button's RELEASE edge. That edge is also, exactly, POR's own release edge when
+      the reset term includes POR_N -- the two would be released within a gate delay of
+      each other out of 74HC74 Table 3's ambiguous row, and losing that race parks the
+      head at power-up, i.e. delivers an unrequested dose into the line the moment the
+      box is switched on. A level SET cannot: at power-on no button is held, ~S is HIGH,
+      POR holds ~R LOW, and PARK comes up CLEARED with no race to lose.
+      WHAT HAPPENS WHILE THE BUTTON IS HELD. Crossings arrive continuously (the head is
+      running), so ~R pulses LOW once per revolution while ~S is held LOW. Table 3's
+      Q = H, Q-bar = H applies for that one step; PARK reads SET either way, the step
+      bypass is already asserted by PRIME_OR_PURGE itself, and ARM is already LOW from
+      RUN_PERMIT. Nothing downstream can tell the difference.
+      WHAT HAPPENS AT RELEASE. If IDX_TICK is HIGH at that instant -- the operator let go
+      within one step of a crossing -- ~R is still asserted and PARK clears immediately:
+      correct, the rotor is already at the index. Otherwise PARK stays set and the step
+      train continues to the next crossing, at most one revolution (200 steps, 200 ms).
+      THE BOUND ON A DEAD ENCODER. A park with no crossing coming runs v up to the 223
+      trip; WD_TRIP_N sets the STALL latch (RUN_PERMIT is HIGH again by then), STALL
+      clears PARK, and the head stops. Worst case 223 further commanded steps of
+      priming -- 255 on a board that has not yet seen one index crossing, since MR = POR
+      clears the counters rather than loading their preset -- and the box is left with a
+      latched stall, which is the correct report.
+      THE ONE REAL-SILICON WART, STATED NOT HIDDEN: PARK clears asynchronously from
+      IDX_TICK, so if the crossing lands while STEP_CLK is HIGH the final bypass pulse is
+      truncated. That is the same thing ARM dropping already does to GATED_STEP
+      (_place_prime_purge()'s own docstring), it costs at most one step of UNCOUNTED
+      priming motion, and the counters are being parallel-loaded by that very crossing
+      while it happens.
+
+    THE HOMED CHECK (FIX ROUND 2) -- the predicate `v_start = 0`, for free.
+    IDX_TICK is set by a crossing and cleared by the NEXT COMMANDED STEP. Between doses
+    there are no commanded steps. So `IDX_TICK` standing HIGH at a dose start says
+    exactly "no step has been issued since the rotor was last at the index", which is
+    `v_start = 0`, which is the whole of the closure's precondition. HOMED samples it on
+    DOSE_ACTIVE's rising edge (the signal has been stable for at least the 50 ms
+    inter-dose gap of spec Sec.3.1, so there is no sampling race) and holds it for the
+    dose. Its ~RD is RUN_PERMIT, so holding PRIME or PURGE mid-dose ALSO clears it: a
+    dose whose rotor was moved uncounted while it was in flight can no longer be
+    certified, which round 1 could not say.
 
     THE TRIP COUNT IS CHOSEN, NOT ROUNDED. It has to sit ABOVE the worst-case honest
     revolution and BELOW the point where a lost revolution goes unnoticed:
@@ -2067,16 +2263,18 @@ def _place_witness(sch, refs):
     ---------------------------------------------------------------------------------
     THE CLOSURE -- WHY C2 IS CLOSED AND NOT MERELY NARROWED. Claim: when DOSE_PULSE
     falls, the rotor has turned AT LEAST the commanded N revolutions, for every N spec
-    Sec.4.2 allows.
-    Facts used: (a) the rotor cannot outrun the step train, so in 200N commanded steps
-    it turns at most N revolutions; (b) the rotor passes the index once per revolution;
-    (c) the fall requires v < 96 at the last commanded step, i.e. a crossing within the
-    last 96 steps; (d) no gap between consecutive crossings exceeded 223 steps, or the
-    latch would be set and the fall blocked.
-    Let K be the number of crossings during the dose and `p` the rest phase. The dose
-    spans 200N steps; v started at 200p and ended under 96; each of the K crossings
-    resets v; so 200p + 200N = (sum of K gaps) + v_end, with every gap <= 223:
-        v_end >= 200p + 200N - 223K  >=  200N - 223K.
+    Sec.4.2 allows, AT ANY ROTOR PHASE THE BOX CAN BE IN.
+    Facts used: (a) the rotor cannot outrun the step train, so over any interval it turns
+    at most (commanded steps)/200 revolutions; (b) the rotor passes the index once per
+    revolution; (c) HOMED requires v_start = 0 -- no commanded step since the last
+    crossing -- so by (a) the rotor's start phase p is 0; (d) the fall requires v < 96 at
+    the last commanded step, i.e. a crossing within the last 96 steps; (e) no gap between
+    consecutive crossings exceeded 223 steps, or the latch would be set and the fall
+    blocked.
+    Let K be the number of crossings during the dose. The dose spans 200N steps; v
+    started at 0 and ended under 96; each of the K crossings resets v; so
+    200N = (sum of K gaps) + v_end, with every gap <= 223:
+        v_end >= 200N - 223K.
     If K <= N-1 then v_end >= 200N - 223(N-1) = 223 - 23N, and for the fall we need
     v_end < 96:
         N = 1:  v_end >= 200   (no crossing at all)   -- blocked
@@ -2085,18 +2283,63 @@ def _place_witness(sch, refs):
         N = 4:  v_end >= 131                          -- blocked
         N = 5:  v_end >= 108                          -- blocked
         N = 6:  v_end >=  80                          -- NOT blocked
-    So K >= N for every N <= 5, and by (a) K <= N, hence K = N exactly: the rotor turned
-    exactly the commanded number of revolutions. UNDER-DELIVERY BOUND: 0% at N = 1, 2, 3
-    and 4 -- the whole range Sec.4.2 permits -- with one whole revolution of margin
-    beyond it. The bound is stated with its own expiry: at N >= 6 this argument does not
-    close, and if anyone ever widens Sec.4.2's 1-4 they must revisit this paragraph, not
-    just the DIP table.
-    THE CONVERSE, so the claim is not one-sided: a dose that falls short does NOT fall.
-    Any step loss at all pushes the Nth crossing past the end of the step train, the
-    rotor stops before reaching it, v_end stays >= 96 and the line stays HIGH into
-    FAULT. There is no slip tolerance in the completion test, only in the fault trip --
-    which is the correct direction for a welfare device, and is the same strictness the
-    first build already had at N = 1.
+    So K >= N for every N <= 5, and by (a) K <= N, hence K = N exactly. With p = 0 from
+    (c), K crossings means exactly K revolutions of shaft rotation, so the rotor turned
+    exactly the commanded number. UNDER-DELIVERY BOUND: 0% at N = 1, 2, 3 and 4 -- the
+    whole range Sec.4.2 permits -- with one whole revolution of margin beyond it. The
+    bound is stated with its own expiry: at N >= 6 this argument does not close, and if
+    anyone ever widens Sec.4.2's 1-4 they must revisit this paragraph, not just the DIP
+    table.
+    STEP (c) IS THE ONE ROUND 1 DID NOT HAVE, and it is the whole difference. Round 1
+    substituted "p is the same at the start and the end of every dose" -- true of a
+    HEALTHY dose, and therefore useless as a premise in an argument about unhealthy ones.
+    Without (c) the bound is `phi >= K - v_start/200`, which at v_start = 200p is `N - p`:
+    the 46.5% the probe above measures.
+
+    WHAT SLIP THIS TOLERATES, IN NUMBERS RATHER THAN ADJECTIVES, because "zero slip
+    tolerance" and "23 steps of room between 200 and 223" are both true and sound like
+    they cannot be:
+      * PER REVOLUTION the gap between consecutive crossings may be anything from 200 to
+        223 commanded steps: **23 steps, 11.5% of a revolution, 41.4 deg of shaft, 23 ms
+        at 1 kHz.** That is a LAG budget. A stepper's rotor trails the commanded phase by
+        its load angle, and the gap between two crossings is 200 + (the growth in lag
+        across that revolution).
+      * ACROSS A 4-REVOLUTION DOSE the lag may therefore grow by up to 23 steps in every
+        one of the four revolutions -- 92 steps, 0.46 revolutions, 166 deg -- without the
+        stall latch tripping. And the dose still COMPLETES, because the step train stops
+        at the last commanded step and v freezes: the rotor settles its lag out, crosses
+        the index during the tail, reloads the counter and the pulse falls LATE. The
+        completion test does not require the rotor to be on time. It requires it to
+        ARRIVE.
+      * WHAT IS TOLERATED AT ZERO is PERMANENT LOST MOTION. A rotor that loses ground and
+        does not get it back never reaches the Nth crossing, v_end stays >= 96, the pulse
+        never falls. That is not a separate strictness from "0% under-delivery": lost
+        motion IS under-delivery -- one lost full step is 1.8 deg of shaft, 0.5% of a
+        one-revolution dose -- and a witness that absorbed it would be certifying a short
+        dose by exactly the amount it absorbed. The two statements are the same statement.
+      * WHY THAT IS THE RIGHT SHAPE FOR AN UNMEASURED TORQUE MARGIN (spec Sec.5.1 adopts
+        the head at 79% average current with ~21% derate at worst-case charge and NO
+        measured load torque; Task 16 owes that measurement). A stepper does not degrade
+        gracefully into "0.2% step loss" -- that is a belt or a DC-motor failure mode. It
+        either holds sync, in which case the lag stays inside the pull-out angle (two full
+        steps for a 1.8 deg hybrid, an EIGHTH of the 23-step budget above) and every dose
+        completes, possibly late; or it pulls out, in which case it slips a whole
+        electrical cycle -- four full steps, 7.2 deg, 2% of a revolution -- and the dose
+        really is short and MUST fault. There is no regime in which this witness cries
+        wolf on a head that delivered. The bench number Task 16 should actually take is
+        not "does it lose steps" but "how much does the lag GROW within one revolution at
+        worst-case charge", against a budget of 23 ms.
+      * THE KNEE, if someone later wants more lag budget anyway. The closure needs
+        T_fresh <= 200N - T_trip(N-1) for every N in 1..4, worst at N = 4:
+        T_fresh <= 800 - 3*T_trip. At T_trip = 223 that allows T_fresh up to 131 and we
+        use 96. T_trip = 240 forces T_fresh <= 80; T_trip = 256 forces T_fresh <= 32;
+        **T_trip = 266 (33% lag budget) forces T_fresh <= 2, and past it no threshold
+        pair keeps 0% under-delivery at N = 4 at all.** Getting there also means giving up
+        the single-Q3 read, which pins (T_fresh, T_trip) = (16(8-h), 16(16-h)) and makes
+        223 the largest trip that closes -- so more budget costs decode gates AND eats the
+        margin that lets a late crossing land. 23 ms is already two orders of magnitude
+        past a stepper's settling; the knee is recorded so the trade is visible, not
+        because this build should move toward it.
 
     ---------------------------------------------------------------------------------
     READ AS THREE CLAIMS:
@@ -2106,15 +2349,17 @@ def _place_witness(sch, refs):
       edge is the first quadrature transition of this dose. MOVED latches it; MOVED_N
       sets the DOSE_PULSE flip-flop. Latency is one quadrature count (Trap 2). If no
       transition ever comes, IDX_FRESH forces it at v = 96 instead.
-      FALL -- "every commanded step was issued AND the rotor crossed the index within
-      the last 96 of them AND no stall is latched." All three are LEVELS ANDed in one
-      NAND3, so the falling edge does not depend on the ORDER in which the last step and
-      the final index crossing arrive. That matters: with the zero aligned those two
-      events are within one index width of each other, and any circuit that had to
-      decide which came first would race exactly at the commissioned alignment.
-      HOLD -- "something is wrong." Either IDX_FRESH is LOW (no recent crossing) or
-      STALL_N is LOW (223 steps without one); either blocks the reset unconditionally,
-      and IDX_FRESH also forces the line HIGH in the first place.
+      FALL -- "this dose STARTED at the index AND every commanded step was issued AND the
+      rotor crossed the index within the last 96 of them AND no stall is latched." All
+      four are LEVELS ANDed in one NAND4 (the HOMED term is really HOMED OR PARK, which
+      matters only between doses -- see the placement comment on that gate), so the falling edge does not depend on the ORDER
+      in which the last step and the final index crossing arrive. That matters: those two
+      events land within one index width of each other on a healthy dose, and any circuit
+      that had to decide which came first would race on every successful delivery.
+      HOLD -- "something is wrong." IDX_FRESH LOW (no recent crossing), STALL_N LOW (223
+      steps without one), or HOMED LOW (the dose did not begin at the index, so nothing
+      this stage can measure bounds how far the rotor actually turned); any one blocks the
+      reset unconditionally, and IDX_FRESH also forces the line HIGH in the first place.
 
     BOTH ASYNCHRONOUS INPUTS OF TWO FLIP-FLOPS ARE MOMENTARILY ASSERTED ON EVERY DOSE.
     Raised by the fix-round-1 review and confirmed here; it is safe, and it is on the
@@ -2143,12 +2388,15 @@ def _place_witness(sch, refs):
 
     CASE TABLE, checked against task-9c-brief.md's own required behaviour and the fix
     round's own additions -- SIMULATED, not only reasoned about. tests/test_witness_logic.py
-    builds a gate-level model of the seven devices below out of this project's own
+    builds a gate-level model of the nine devices below out of this project's own
     schematics (so it tests what is placed, not what was intended), drives a rotor model
     that produces A/B/Z from a shaft angle, and runs every row AT BOTH INDEX ALIGNMENTS
-    -- window ON the rest angle (what Sec.6.1 instructs) and window one count BEFORE it
-    (what the first build's tests modelled, and the only case they modelled). Figures
-    are that simulation's, at the factory-default 400 PPR:
+    -- window ON the rest angle and window one count BEFORE it, one quadrature count
+    apart, which is all the encoder's zero can still mean now that the park sets the rest
+    phase. FIX ROUND 2 ADDED THE AXIS THAT MATTERED: every behavioural case also runs
+    after a PRIME RELEASED AT A SWEPT PHASE, 0.00 to 0.95 of a revolution in twentieths,
+    because the interior of round 1's documented band is where its defect lived and its
+    sweep had no axis that entered it. Figures are that simulation's, at 400 PPR:
       Normal 1-revolution dose     rises 0.09 commanded steps (~94 us) after the dose
                                    begins, falls on the final index crossing at the last
                                    commanded step. Width = the true delivery interval.
@@ -2177,24 +2425,41 @@ def _place_witness(sch, refs):
                                    has stopped so v is frozen, and a rotor that coasts
                                    into the window still completes. LATE, not absent.
       Encoder unplugged            A/B/Z pulled LOW -> no edges -> HIGH at 96 -> FAULT.
+                                   A park started with the cable out ends on the 223
+                                   trip rather than running the head indefinitely.
       Back-to-back doses           the final crossing of dose n leaves IDX_TICK set and
                                    v = 0 with no STEP to clear it, so dose n+1 starts
-                                   from a reloaded counter; MOVED is cleared by
-                                   DOSE_ACTIVE going LOW; the 50 ms minimum LOW gap of
-                                   spec Sec.3.1 is untouched by this stage.
+                                   from a reloaded counter AND reads HOMED; MOVED is
+                                   cleared by DOSE_ACTIVE going LOW; the 50 ms minimum
+                                   LOW gap of spec Sec.3.1 is untouched by this stage.
+      PRIME released anywhere      FIX ROUND 2. The park runs the head on to the next
+      on the circle                index crossing, so the rotor rests at the index from
+                                   any release phase and the NEXT dose completes
+                                   normally. Round 1 faulted forever above p = 0.48 and,
+                                   worse, mis-certified by up to 46.5% below it.
+      Dose still in flight when    HOMED is cleared by RUN_PERMIT while the button is
+      PRIME/PURGE is pressed       held and is not re-sampled until the next dose start,
+                                   so the contaminated dose cannot be certified. Round 1
+                                   could certify it (and could certify it OVER-delivered,
+                                   since the prime's own rotation counted toward nothing).
+      First dose after power-on,   POR clears IDX_TICK, so HOMED reads LOW and the dose
+      with no prime                cannot be certified. The rotor's phase genuinely is
+                                   unknown at power-up; priming is what tells the board
+                                   where it is. Fail-safe, self-announcing, one PRIME to
+                                   recover -- and it is the start-of-session operation
+                                   anyway.
       Supervisor hung/wrong/       it has no pin on any net in this stage, which
       hostile                      tests/test_netlist.py asserts by transitive
                                    reachability rather than by net-name membership.
 
     WHAT THIS DOES NOT CERTIFY, STATED PLAINLY.
-      1. THE ROTOR'S REST PHASE `p` MUST BE UNDER 0.48 REVOLUTIONS (above). Commissioning
-         sets it to 0. The one operation that can move it is PRIME/PURGE, which runs the
-         head continuously and uncounted (_place_prime_purge()) and leaves the rotor
-         wherever the operator released the button. If that lands p above 0.48, EVERY
-         subsequent dose faults -- fail-safe, never a false completion, but it does not
-         clear itself and the head has to be jogged back. It is on the sheet (NOTE10) and
-         in spec Sec.6.1 as a post-prime step. It is the price of the C2 closure and it
-         is the one place this stage is less forgiving than the build it replaces.
+      1. A ROTOR TURNED BY HAND. Every bound here rests on "the rotor cannot be ahead of
+         the commanded phase", which is true of a stepper under power and false of a
+         shaft somebody turned with the drive off. Turning the head past the index by
+         hand between doses sets IDX_TICK and would read as HOMED. The motor's holding
+         current is what prevents it; nothing on this sheet does, and nothing could.
+         (Round 1's entry here was the `p < 0.48` rest-phase band. It is retired: the
+         park sets the rest phase, so there is no band left to violate.)
       2. NOTHING HERE MEASURES VOLUME. The claim is "the rotor turned N revolutions";
          spec Sec.5.2's geometry is what converts that to microlitres, and a collapsed
          tube or a dry reservoir turns the rotor exactly as well as juice does. That is
@@ -2267,14 +2532,28 @@ def _place_witness(sch, refs):
 
     # --- flip-flops: the index edge latch and DOSE_PULSE itself ----------------
     u_ff2 = sch.next_ref("U")
+    # FIX ROUND 2: ~SD is +5V, not POR_N. Power-on now CLEARS this flip-flop (through
+    # IDX_ACK, whose own ~SD is POR_N, holding IDX_ACK_N LOW until the first commanded
+    # step). Round 1 had POR SET it, which made HOMED read "the rotor is at the index"
+    # at power-up -- when it is the one moment the phase is guaranteed unknown.
     _dff(sch, u_ff2, 1, X_WIT_FF2, Y_ROW_WITNESS + 0 * GATE_DY,
-         d="+5V", c="ENCODER_Z", s_n="POR_N", r_n="IDX_ACK_N", q="IDX_TICK", q_n="IDX_TICK_N")
-    # DOSE_PULSE is this flip-flop used as a pure SR latch: D and C are tied LOW so it
-    # never clocks, and the asynchronous ~S/~R are the only things that move it. A
-    # cross-coupled NAND pair would do the same job in two more gates; a 74HC74 unit
-    # was already here.
+         d="+5V", c="ENCODER_Z", s_n="+5V", r_n="IDX_ACK_N", q="IDX_TICK", q_n="IDX_TICK_N")
+    # DOSE_PULSE: an SR latch on its asynchronous ~S/~R, plus ONE clock edge in its
+    # whole life. D is tied LOW and the clock is POR_N, which rises exactly once, when
+    # the power-on reset releases -- so the line is driven LOW at power-up and the clock
+    # never fires again.
+    # FIX ROUND 2 ADDED THAT CLOCK, and it is not a tidiness extra. Round 1 got its
+    # power-up LOW for free: DOSE_PULSE_RESET_N was NAND3(DA_N, IDX_FRESH, STALL_N) and
+    # all three read HIGH at power-on, so the reset was asserted. HOMED is the fourth
+    # input now and it reads LOW at power-on BY DESIGN (the rotor's phase is unknown),
+    # which de-asserts the reset and would have left this latch's power-up state to
+    # whatever the die felt like -- a board coming up HIGH reads as a permanent fault the
+    # moment it is armed. POR_N's own rising edge is the right clock for it: it happens
+    # ~80 ms after the rails are up (not during the ramp, where an edge is not a
+    # promise), and at that instant both asynchronous inputs are released, so 74HC74
+    # Table 4's clocked row is the one that applies.
     _dff(sch, u_ff2, 2, X_WIT_FF2, Y_ROW_WITNESS + 3 * GATE_DY,
-         d="GND", c="GND", s_n="MOVED_N", r_n="DOSE_PULSE_RESET_N", q="DOSE_PULSE", q_n=None)
+         d="GND", c="POR_N", s_n="MOVED_N", r_n="DOSE_PULSE_RESET_N", q="DOSE_PULSE", q_n=None)
     ff2_pwr_y = Y_ROW_WITNESS + 6 * GATE_DY
     pwr = sch.place("74xx", "74HC74", u_ff2, "74HC74", X_WIT_FF2, ff2_pwr_y, unit=3,
                     footprint=FOOTPRINT_SOIC14)
@@ -2290,12 +2569,17 @@ def _place_witness(sch, refs):
     # after a crossing and releases one STEP edge after that. ~RD = POR_N so it comes up
     # cleared and cannot hold IDX_TICK down through power-on.
     u_ff3 = sch.next_ref("U")
+    # FIX ROUND 2: ~SD/~RD swapped. POR now SETS IDX_ACK, so IDX_ACK_N is LOW through
+    # power-on and holds IDX_TICK cleared until the first commanded step clocks a 0
+    # through and arms it. See the fix-round-2 block in this function's own docstring
+    # for why "IDX_TICK set at power-up" was the same hole at its worst moment.
     _dff(sch, u_ff3, 1, X_WIT_FF3, Y_ROW_WITNESS + 0 * GATE_DY,
-         d="IDX_TICK", c="STEP", s_n="+5V", r_n="POR_N", q=None, q_n="IDX_ACK_N")
+         d="IDX_TICK", c="STEP", s_n="POR_N", r_n="+5V", q=None, q_n="IDX_ACK_N")
     # The STALL latch: a 74HC74 used as a pure SR latch, exactly as DOSE_PULSE is.
-    # Only ~Q is wanted (STALL_N feeds the completion NAND3), so Q is no_connect.
+    # FIX ROUND 2 wires Q as well: STALL (active HIGH) is one of the three terms of
+    # PARK_R_N, so a latched stall also ends an index park.
     _dff(sch, u_ff3, 2, X_WIT_FF3, Y_ROW_WITNESS + 3 * GATE_DY,
-         d="GND", c="GND", s_n="WD_TRIP_N", r_n="STALL_R_N", q=None, q_n="STALL_N")
+         d="GND", c="GND", s_n="WD_TRIP_N", r_n="RUN_PERMIT", q="STALL", q_n="STALL_N")
     ff3_pwr_y = Y_ROW_WITNESS + 6 * GATE_DY
     pwr = sch.place("74xx", "74HC74", u_ff3, "74HC74", X_WIT_FF3, ff3_pwr_y, unit=3,
                     footprint=FOOTPRINT_SOIC14)
@@ -2305,27 +2589,102 @@ def _place_witness(sch, refs):
     sch.label("+5V", vx, vy)
     decouple(sch, X_WIT_FF3, Y_ROW_WITNESS)
 
-    # --- the stall latch's clear term and the completion AND, all three NAND3 --
-    # STALL_R_N = PRIME_RAW AND PURGE_RAW AND POR_N, built as a NAND3 followed by a
-    # NAND3 inverter: the latch is held cleared at power-on and for as long as a human
-    # holds PRIME or PURGE, and at no other time. Both switch nodes idle HIGH through
-    # their own 10k pull-ups and go LOW while held (_place_prime_purge()), so they are
-    # already the "NOT PRIME"/"NOT PURGE" terms the ARM gate uses -- no extra inverter.
-    u_n3 = sch.next_ref("U")
-    _nand3(sch, u_n3, 1, X_WIT_NAND3, Y_ROW_WITNESS + 0 * GATE_DY,
-           "PRIME_RAW", "PURGE_RAW", "POR_N", "STALL_CLR")
-    _nand3(sch, u_n3, 2, X_WIT_NAND3, Y_ROW_WITNESS + 1 * GATE_DY,
-           "STALL_CLR", "STALL_CLR", "STALL_CLR", "STALL_R_N")
-    _nand3(sch, u_n3, 3, X_WIT_NAND3, Y_ROW_WITNESS + 2 * GATE_DY,
-           "DA_N", "IDX_FRESH", "STALL_N", "DOSE_PULSE_RESET_N")
-    n3_pwr_y = Y_ROW_WITNESS + 3 * GATE_DY
-    pwr = sch.place("74xx", "74LS10", u_n3, "SN74HC10N", X_WIT_NAND3, n3_pwr_y, unit=4,
+    # --- flip-flops: the index PARK and the HOMED sample (fix round 2) -------------
+    # Both are what make `v_start = 0` true and then checked, which is the whole of the
+    # fix: PARK moves the rotor to the index after every prime, HOMED refuses to certify
+    # a dose that did not begin there. Both are documented in full in this function's
+    # own docstring; the one line worth having at the placement is that PARK is a LEVEL-
+    # set SR latch on purpose -- an edge-clocked version shares its clock edge with POR's
+    # own release and can park the head at power-up, which delivers juice nobody asked
+    # for.
+    u_ff4 = sch.next_ref("U")
+    _dff(sch, u_ff4, 1, X_WIT_FF4, Y_ROW_WITNESS + 0 * GATE_DY,
+         d="GND", c="GND", s_n="PANEL_CLEAR", r_n="PARK_R_N", q="PARK", q_n="PARK_N")
+    # HOMED: only ~Q leaves the package, and it is named for the state the flip-flop
+    # HOLDS (Q = "this dose started at the index"), not for its own polarity. Q itself is
+    # no-connected because the one gate that consumes this signal wants the complement:
+    # `HOMED OR PARK` is built by De Morgan as NAND(HOMED_N, PARK_N), so feeding Q out as
+    # well would be a driven net with no consumer -- which tests/test_netlist.py's
+    # single-pin-net check refuses, and rightly.
+    _dff(sch, u_ff4, 2, X_WIT_FF4, Y_ROW_WITNESS + 3 * GATE_DY,
+         d="IDX_TICK", c="DOSE_ACTIVE", s_n="+5V", r_n="RUN_PERMIT",
+         q=None, q_n="HOMED_N")
+    ff4_pwr_y = Y_ROW_WITNESS + 6 * GATE_DY
+    pwr = sch.place("74xx", "74HC74", u_ff4, "74HC74", X_WIT_FF4, ff4_pwr_y, unit=3,
                     footprint=FOOTPRINT_SOIC14)
-    gx, gy = pin_pos(X_WIT_NAND3, n3_pwr_y, pwr["7"])
+    gx, gy = pin_pos(X_WIT_FF4, ff4_pwr_y, pwr["7"])
     sch.label("GND", gx, gy)
-    vx, vy = pin_pos(X_WIT_NAND3, n3_pwr_y, pwr["14"])
+    vx, vy = pin_pos(X_WIT_FF4, ff4_pwr_y, pwr["14"])
     sch.label("+5V", vx, vy)
-    decouple(sch, X_WIT_NAND3, Y_ROW_WITNESS)
+    decouple(sch, X_WIT_FF4, Y_ROW_WITNESS)
+
+    # --- the three AND-of-active-LOW terms, one NOR unit each (fix round 2) --------
+    # Every one of these is "none of these three things is happening", which is one NOR
+    # gate and was two NAND units in round 1:
+    #   RUN_PERMIT  -- no button held, and power-on is over. Resets the STALL latch and
+    #                  the HOMED sample, and is the first term of ARM.
+    #   PANEL_CLEAR -- no button held. PARK's own ~SD; deliberately WITHOUT the POR term,
+    #                  so that POR's release is not simultaneously a park request.
+    #   PARK_R_N    -- no index tick, no latched stall, no POR. The three ways a park
+    #                  ends, in one gate, all read as levels.
+    # PRIME_ACTIVE/PURGE_ACTIVE are the Schmitt-cleaned switch signals
+    # (_place_control_logic()'s own 74HC14 units 2 and 3), not the raw switch nodes.
+    u_nor = sch.next_ref("U")
+    _nor3(sch, u_nor, 1, X_WIT_NOR3, Y_ROW_WITNESS + 0 * GATE_DY,
+          "PRIME_ACTIVE", "PURGE_ACTIVE", "POR", "RUN_PERMIT")
+    _nor3(sch, u_nor, 2, X_WIT_NOR3, Y_ROW_WITNESS + 1 * GATE_DY,
+          "PRIME_ACTIVE", "PURGE_ACTIVE", "GND", "PANEL_CLEAR")
+    _nor3(sch, u_nor, 3, X_WIT_NOR3, Y_ROW_WITNESS + 2 * GATE_DY,
+          "IDX_TICK", "STALL", "POR", "PARK_R_N")
+    nor_pwr_y = Y_ROW_WITNESS + 3 * GATE_DY
+    pwr = sch.place("74xx", "74LS27", u_nor, "SN74HC27N", X_WIT_NOR3, nor_pwr_y, unit=4,
+                    footprint=FOOTPRINT_SOIC14)
+    gx, gy = pin_pos(X_WIT_NOR3, nor_pwr_y, pwr["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_WIT_NOR3, nor_pwr_y, pwr["14"])
+    sch.label("+5V", vx, vy)
+    decouple(sch, X_WIT_NOR3, Y_ROW_WITNESS)
+
+    # --- the completion gate, now four inputs (fix round 2) -----------------------
+    # HOMED joined DA_N, IDX_FRESH and STALL_N, so the gate outgrew the triple 3-input
+    # NAND.
+    # WHY THE FOURTH TERM IS `HOMED OR PARK` AND NOT `HOMED` ALONE. §2.2 reads a LOW line
+    # as "armed, healthy, idle", and a dose that faulted leaves this latch HIGH with
+    # nothing to bring it down: the reset needs a crossing (IDX_FRESH) and there is no
+    # step train between doses to produce one. Round 1 got its clear from the next PRIME,
+    # for free -- crossings arrive while the head runs and its three-term gate was
+    # satisfied. Adding HOMED took that away, because HOMED is LOW for exactly as long as
+    # a button is held. Without this OR the box comes out of a prime still reading FAULT,
+    # and the next dose produces a FALLING edge with no rising edge to match it. The OR
+    # is one spare 4-input NAND unit reading the HOMED flip-flop's own ~Q (De Morgan:
+    # NAND(HOMED_N, PARK_N) = HOMED OR PARK) -- no package, no gate that was not already
+    # in the socket.
+    # IT DOES NOT WEAKEN THE HOMED TERM. `PARK` can only be set while a button is held or
+    # a park is running, and in both cases either no dose is active (DA_N blocks nothing,
+    # the reset is *meant* to fire and clear a stale line) or a dose IS active and DA_N
+    # is LOW, which blocks the gate outright. A dose cannot END during a park either: its
+    # own step train needs ARM, which PARK_N holds LOW.
+    # ONE RESIDUAL, STATED RATHER THAN DISCOVERED LATER. The clear needs IDX_FRESH HIGH
+    # while PARK is set. Through a normal prime that is robust -- crossings arrive once
+    # per revolution while the button is held and the reset then stays asserted for up to
+    # 96 steps. But after a dose that faulted with v >= 96, a prime TAPPED for fewer steps
+    # than it takes to reach the first crossing leaves only the terminating crossing, at
+    # which IDX_FRESH rises about two gate delays BEHIND PARK_N -- so a stale HIGH may
+    # survive that one case. Never a false completion; the next completed dose clears it;
+    # priming a line takes seconds and the first crossing is inside 200 ms.
+    u_n4 = sch.next_ref("U")
+    _nand4(sch, u_n4, 1, X_WIT_NAND4, Y_ROW_WITNESS + 0 * GATE_DY,
+           ("DA_N", "IDX_FRESH", "STALL_N", "HOMED_OR_PARK"), "DOSE_PULSE_RESET_N")
+    _nand4(sch, u_n4, 2, X_WIT_NAND4, Y_ROW_WITNESS + 1 * GATE_DY,
+           ("HOMED_N", "PARK_N", "+5V", "+5V"), "HOMED_OR_PARK")
+    n4_pwr_y = Y_ROW_WITNESS + 2 * GATE_DY
+    pwr = sch.place("74xx", "74LS20", u_n4, "SN74HC20N", X_WIT_NAND4, n4_pwr_y, unit=3,
+                    footprint=FOOTPRINT_SOIC14)
+    gx, gy = pin_pos(X_WIT_NAND4, n4_pwr_y, pwr["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_WIT_NAND4, n4_pwr_y, pwr["14"])
+    sch.label("+5V", vx, vy)
+    decouple(sch, X_WIT_NAND4, Y_ROW_WITNESS)
 
     # --- the per-revolution watchdog: v = commanded steps since the last index -
     # WD_LO holds v mod 16 (preset 0000), WD_HI holds 2 + v/16 (preset 0010 = 2, D1 on
@@ -2371,8 +2730,9 @@ def _place_witness(sch, refs):
 
     refs["encoder_conn_j"] = conn_ref
     refs["witness_xor_u"] = u_xor
-    refs["witness_ff_u"] = [u_ff1, u_ff2, u_ff3]
-    refs["witness_nand3_u"] = u_n3
+    refs["witness_ff_u"] = [u_ff1, u_ff2, u_ff3, u_ff4]
+    refs["witness_nor3_u"] = u_nor
+    refs["witness_nand4_u"] = u_n4
     refs["stall_watchdog_u"] = wd_refs
 
 
@@ -2833,8 +3193,11 @@ def _place_annotations(sch):
 
     note_block(sch, [
         "TASK 9c -- THE WITNESS COMES FROM THE ENCODER, NOT THE SUPERVISOR.",
-        "(FIX ROUND 1: the fall now proves N whole revolutions, and nothing in this",
-        "stage reads the index as a LEVEL. See _place_witness()'s own docstring.)",
+        "(FIX ROUND 2: the dose must now START at the index, and PRIME/PURGE put it",
+        "there. Commissioning requirement 2 -- set the encoder zero to the rotor's rest",
+        "angle -- IS RETIRED. See _place_witness()'s own docstring for the full",
+        "derivation, and read the retraction below before acting on any older copy of",
+        "this note.)",
         "",
         "DOSE_PULSE is produced on this sheet (_place_witness(), row 18) from the rotor",
         "encoder's own A, B and Z channels. NO MCU PIN SITS ON ANY NET IN THAT CHAIN.",
@@ -2846,7 +3209,8 @@ def _place_annotations(sch):
         "since the rotor last crossed the index. Two cascaded 74HC193 hold it: they",
         "count STEP up and are reloaded to zero by the index's RISING EDGE, shaped into",
         "a one-STEP-wide pulse by IDX_TICK so that ~LOAD is never driven by a level.",
-        "Everything below is two thresholds on that number.",
+        "Everything below is two thresholds on that number, plus one question asked",
+        "once per dose: WAS v ZERO WHEN THE DOSE STARTED?",
         "",
         "HOW THE PULSE IS MADE:",
         "  RISES  on the first quadrature transition after the dose starts. ENC_XOR =",
@@ -2856,22 +3220,35 @@ def _place_annotations(sch):
         "         ever comes -- dead drive, open coil, seized head, unplugged encoder --",
         "         v reaching 96 forces MOVED instead, so the line is HIGH within 96 ms",
         "         and the failure is never reported as silence.",
-        "  FALLS  when the sequencer has issued every commanded step AND the rotor",
-        "         crossed the index within the last 96 commanded steps AND no stall is",
-        "         latched. All three are latched LEVELS ANDed in one NAND3, so the",
-        "         falling edge does not depend on which of the last step and the final",
-        "         index crossing arrives first -- they are within one index width of",
-        "         each other when the encoder zero is aligned, and a circuit that had to",
-        "         order them would race exactly at the commissioned alignment.",
-        "  HOLDS  HIGH whenever v cannot be brought back under 96: no recent crossing",
-        "         blocks the fall directly, and 223 commanded steps without one latches",
-        "         STALL, which blocks it across the counter's own wrap. WITHIN A DOSE",
-        "         THAT LATCH CAN ONLY SET, so a trip anywhere in a dose disqualifies",
-        "         that dose whatever the rotor does afterwards. It clears at POR, or",
-        "         while a human holds PRIME or PURGE -- the one action that shows the",
-        "         head turns. Clearing it on the index was tried and is WRONG: a rotor",
-        "         at 3/4 speed trips and clears it once per revolution and lands the",
-        "         clearing crossing on the last step, certifying 3 of 4 revolutions.",
+        "  FALLS  when THIS DOSE STARTED AT THE INDEX (HOMED) AND the sequencer has",
+        "         issued every commanded step AND the rotor crossed the index within",
+        "         the last 96 commanded steps AND no stall is latched. All four are",
+        "         latched LEVELS ANDed in one NAND4, so the falling edge does not depend",
+        "         on which of the last step and the final index crossing arrives first --",
+        "         they land within one index width of each other on every healthy dose,",
+        "         and a circuit that had to order them would race on every delivery.",
+        "  HOLDS  HIGH whenever v cannot be brought back under 96, whenever 223 commanded",
+        "         steps pass without a crossing (STALL latches, which blocks the fall",
+        "         across the counter's own wrap), or whenever the dose did not begin at",
+        "         the index. WITHIN A DOSE THE STALL LATCH CAN ONLY SET, so a trip",
+        "         anywhere in a dose disqualifies that dose whatever the rotor does",
+        "         afterwards. It clears at POR, or while a human holds PRIME or PURGE --",
+        "         the one action that shows the head turns. Clearing it on the index was",
+        "         tried and is WRONG: a rotor at 3/4 speed trips and clears it once per",
+        "         revolution and lands the clearing crossing on the last step,",
+        "         certifying 3 of 4 revolutions.",
+        "",
+        "THE INDEX PARK (FIX ROUND 2) -- WHY PRIME AND PURGE NOW KEEP RUNNING FOR UP TO",
+        "ONE MORE REVOLUTION AFTER YOU LET GO. This is deliberate and it is not a bug.",
+        "PARK is an SR latch set for as long as either button is held and cleared by the",
+        "next index crossing, and it is OR'd into the PRIME/PURGE step bypass, so the",
+        "head always stops ON THE INDEX from any release point. ARM stays LOW for the",
+        "whole park (the witness line therefore reads FAULT throughout, per NOTE6, and no",
+        "queued dose can start on top of it). If the encoder never answers, the 223-step",
+        "stall trip clears PARK instead: at most 223 ms more priming, and a latched",
+        "stall to report it. AT MOST ONE REVOLUTION -- 200 ms, 50 uL (spec Sec.5.2's own",
+        "head geometry) -- INTO A LINE THAT IS BEING PRIMED ANYWAY. Do not add a",
+        "\"stop immediately\" override without reading the closure below.",
         "",
         "WHY 96 AND 223. An honest revolution is EXACTLY 200 commanded steps between",
         "index crossings (spec Sec.5.2: one revolution = 200 steps; the index fires once",
@@ -2879,43 +3256,70 @@ def _place_annotations(sch):
         "belongs in (202, 400): 223 sits 10% above the honest figure and 44% below a",
         "lost one, in milliseconds of a 1 kHz clock, with no component tolerance in it.",
         "96 is the companion threshold WD_HI's own Q3 gives for free at that trip.",
-        "THE CLOSURE, which is what the 96 buys: if fewer than N crossings happened, v",
-        "at the last commanded step is at least 223 - 23N -- 200, 177, 154, 131 and 108",
-        "steps for N = 1..5 -- all above 96, so the fall is blocked. The rotor cannot",
-        "outrun the step train, so N crossings is also the most it can make. A dose that",
-        "falls therefore turned EXACTLY N revolutions: 0% under-delivery at every preset",
-        "spec Sec.4.2 allows, with one revolution of margin beyond. AT N >= 6 THIS",
-        "ARGUMENT DOES NOT CLOSE -- widening Sec.4.2's 1-4 bound means revisiting it.",
+        "(BOTH ARE 32 STEPS HIGHER -- 128 and 255 -- ON A BOARD THAT HAS NOT YET SEEN ONE",
+        "INDEX CROSSING: MR is tied to POR, so power-up CLEARS the counters instead of",
+        "loading their (h=2, 0) preset. That is the price of a deterministic power-up, it",
+        "cannot reach the closure -- a dose needs HOMED, HOMED needs a crossing, and that",
+        "crossing loads the preset -- and after any crossing the thresholds are exact.)",
+        "THE CLOSURE: HOMED gives v = 0 at the dose start, so the rotor starts ON the",
+        "index; if fewer than N crossings then happened, v at the last commanded step is",
+        "at least 223 - 23N -- 200, 177, 154, 131 and 108 steps for N = 1..5 -- all above",
+        "96, so the fall is blocked. The rotor cannot outrun the step train, so N",
+        "crossings is also the most it can make. A dose that falls therefore turned",
+        "EXACTLY N revolutions: 0% under-delivery at every preset spec Sec.4.2 allows,",
+        "with one revolution of margin beyond. AT N >= 6 THIS ARGUMENT DOES NOT CLOSE --",
+        "widening Sec.4.2's 1-4 bound means revisiting it.",
         "",
-        "TWO COMMISSIONING REQUIREMENTS. Neither is readable from this board, both are",
-        "set on the same AMT Viewpoint(TM) bench pass, and both belong on the build",
-        "checklist (Same Sky NEMA11-AMT112S datasheet rev 1.03, 09/12/2024, p.2 notes",
-        "1 and 2):",
+        "WHAT SLIP THIS TOLERATES, IN NUMBERS. PER REVOLUTION the gap between crossings",
+        "may run from 200 to 223 commanded steps: 23 steps, 11.5% of a revolution,",
+        "41.4 deg of shaft, 23 ms. That is a LAG budget, not a lost-motion budget -- and",
+        "lag is forgiven completely, because STEP stops at the last commanded step and v",
+        "freezes, so a rotor that settles its lag out and crosses during the tail still",
+        "completes, LATE. Across a 4-revolution dose the lag may grow 23 steps in each of",
+        "the four (92 steps, 166 deg) and the dose still completes. WHAT IS TOLERATED AT",
+        "ZERO IS PERMANENT LOST MOTION, because lost motion IS under-delivery: one lost",
+        "full step is 1.8 deg, 0.5% of a one-revolution dose. A stepper holds sync (lag",
+        "inside the pull-out angle, ~2 full steps -- an EIGHTH of the budget above) or",
+        "pulls out and loses a whole electrical cycle (4 steps, 2% of a revolution), in",
+        "which case the dose really is short. TASK 16 SHOULD MEASURE HOW MUCH THE LAG",
+        "GROWS WITHIN ONE REVOLUTION at worst-case charge, against 23 ms -- not whether",
+        "it loses steps. Spec Sec.5.1's torque margin is still unmeasured.",
+        "",
+        "ONE COMMISSIONING REQUIREMENT, not readable from this board, set with the",
+        "manufacturer's own PC tool (Same Sky NEMA11-AMT112S datasheet rev 1.03,",
+        "09/12/2024, p.2 note 1):",
         "  1. RESOLUTION >= 96 PPR. Onset detection granularity is one quadrature count",
         "     = 90/R mechanical degrees; the +-1 ms guarantee in spec Sec.2.2 needs that",
         "     to be smaller than one 1.8 deg motor step, i.e. R >= 50, so 96 is the",
         "     lowest selectable value that qualifies. The factory default 400 PPR gives",
         "     0.225 deg (0.125 ms) -- 4x margin. ONLY 48 PPR FAILS; do not program it.",
-        "  2. ZERO POSITION SET TO THE ROTOR'S REST ANGLE. A dose is a whole number of",
-        "     revolutions (spec Sec.5.2), so the rotor stops at the same angle every",
-        "     time; write p for the fraction of a revolution it sits PAST the index when",
-        "     stopped. The final crossing of a healthy dose lands 200p commanded steps",
-        "     before the last step, so the fall needs p < 0.48 -- the index anywhere in",
-        "     the 173 deg of shaft rotation PRECEDING the rest angle. Setting the zero",
-        "     TO the rest angle puts p at 0, dead centre. THIS IS NOW SELF-VERIFYING: a",
-        "     unit outside the band faults on its first test dose instead of quietly",
-        "     certifying a fraction of a revolution, so the bench can see it.",
         "",
-        "ONE OPERATIONAL CONSEQUENCE, because it is the price of the closure above:",
-        "PRIME and PURGE run the head uncounted and leave the rotor wherever the button",
-        "was released. If that lands p above 0.48, EVERY subsequent dose faults -- never",
-        "a false completion, but it does not clear itself. JOG THE HEAD BACK TO ITS REST",
-        "ANGLE (or re-run One Touch Zero) after priming or purging.",
+        "RETRACTED AT FIX ROUND 2 -- REQUIREMENT 2, \"ZERO POSITION SET TO THE ROTOR'S",
+        "REST ANGLE\". Do not perform it and do not reinstate it. Round 1 asked for the",
+        "index to lie within the 173 deg preceding the rest angle (p < 0.48) and called",
+        "that self-verifying because a unit outside the band faults. It is not: INSIDE",
+        "the band a rotor that stalls two steps after its one index crossing was",
+        "certified as a complete dose, 46.5% short at N = 1 and 11.6% at N = 4. The fault",
+        "outside the band was visible; the mis-certification inside it was not. The park",
+        "above replaces the requirement entirely -- the ROTOR is moved to the INDEX, so",
+        "the encoder's zero may sit anywhere on the circle and cancels out of every",
+        "statement this stage makes.",
+        "",
+        "ONE OPERATIONAL CONSEQUENCE, stated because it is a real behaviour change:",
+        "THE FIRST DOSE AFTER A POWER-ON, WITH NO PRIME, CANNOT BE CERTIFIED. POR clears",
+        "IDX_TICK, so HOMED reads LOW: at power-up the rotor's phase genuinely is unknown",
+        "and the board says so rather than guessing. PRIME once (the start-of-session",
+        "operation anyway) and it parks, and every dose after that is judged normally.",
+        "Holding PRIME or PURGE DURING a dose also clears HOMED, so a dose whose rotor",
+        "was moved uncounted mid-flight cannot be certified either.",
         "",
         "WHAT IT STILL DOES NOT CERTIFY: volume. The claim is that the rotor turned N",
         "revolutions; spec Sec.5.2's geometry is what converts that to microlitres, and",
         "a collapsed tube or a dry reservoir turns the rotor exactly as well as juice",
         "does. Sec.6.2's air sensor and Sec.6.3's float switch cover that, not this.",
+        "Nor a rotor turned BY HAND with the drive off: every bound here rests on the",
+        "rotor being unable to lead the commanded phase, which holding current gives and",
+        "no gate on this sheet can.",
     ], X_NOTE, Y_NOTE10)
 
 

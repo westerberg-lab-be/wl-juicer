@@ -426,9 +426,15 @@ def test_the_witness_chain_carries_no_supervisor_net(graph):
     no net whose name ends in `_MCU` may touch any component that also touches a net in
     the DOSE_PULSE generation chain. Cheaper than the reachability walk, narrower, and
     it fails with a name a reader can act on."""
+    # FIX ROUND 2 of Task 9c: `STALL_CLR`/`STALL_R_N` are renamed `RUN_PERMIT_N`(gone, the
+    # NOR makes RUN_PERMIT in one gate)/`RUN_PERMIT`, and the index park adds
+    # PANEL_CLEAR/PARK/PARK_N/PARK_R_N/HOMED_N/HOMED_OR_PARK. Listed explicitly, as the
+    # docstring says, so that renaming a net empties this set loudly rather than quietly --
+    # which is exactly what this round's rename did.
     chain = {"ENCODER_A", "ENCODER_B", "ENCODER_Z", "ENC_XOR", "ENC_REF", "ENC_DIFF",
-             "MOVED_N", "IDX_TICK", "IDX_TICK_N", "IDX_ACK_N", "IDX_FRESH", "STALL_CLR",
-             "STALL_R_N", "STALL_N", "WD_CARRY_N", "WD_TRIP_N", "WD_HI_Q3", "DA_N",
+             "MOVED_N", "IDX_TICK", "IDX_TICK_N", "IDX_ACK_N", "IDX_FRESH", "RUN_PERMIT",
+             "PANEL_CLEAR", "PARK_R_N", "PARK", "PARK_N", "HOMED_N", "HOMED_OR_PARK",
+             "STALL", "STALL_N", "WD_CARRY_N", "WD_TRIP_N", "WD_HI_Q3", "DA_N",
              "DOSE_PULSE_RESET_N", "DOSE_PULSE"}
     missing = chain - set(graph.net_pins)
     assert not missing, (
