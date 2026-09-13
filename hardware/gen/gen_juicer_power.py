@@ -571,7 +571,9 @@ def _place_sensor_rail(sch, refs):
     temperature derating, and comfortably above its ~60mA normal draw (~2.5x) -- consistent
     with hardware/part-selection.md's own scope ruling that a specific orderable part number
     is a BOM-lock decision, same PROVISIONAL-value treatment Task 4 gave PumpMotor_4W_Keyed/
-    Encoder_4W_Keyed's own un-sourced dimensions.
+    Encoder_5W_Keyed's own un-sourced dimensions (widened from a 4-way land at Task 9c,
+    when the encoder's index channel became load-bearing -- the PROVISIONAL ruling on
+    those dimensions is unchanged).
 
     D1 (PTVS5V0Z1USK, cathode(K)->+5V_ABD, anode(A)->GND): "Protect the lines of power supply
     against overvoltage!" (same datasheet quote). Cathode on the rail, anode on the return --

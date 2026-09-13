@@ -1,0 +1,115 @@
+"""Checks on this project's own custom schematic symbols (hardware/lib/wl-juicer.kicad_sym,
+built by hardware/gen/gen_wl_juicer_lib.py) and on their agreement with the custom
+footprints that pair with them.
+
+WHY A SYMBOL NEEDS ITS OWN TEST. A symbol and its footprint are joined by nothing but pin
+NUMBERS: `Sch.place(..., footprint="wl-juicer:...")` records a string, and KiCad matches
+symbol pin "5" to footprint pad "5" at netlist time with no complaint if one of them has
+no pad 5 at all. The generator's own self_check() already round-trips each symbol through
+kicad_sch.py's parser, but it checks the symbol against itself; nothing checked the
+symbol against the footprint until this file.
+
+WHAT MADE THAT CONCRETE. Task 9c widened `Encoder_4W` to `Encoder_5W` (pin 5 = Z, the
+encoder's index channel) because the witness pulse is now derived from the index rather
+than from the supervisor. That change had to land in four places at once -- the symbol,
+its `_EXPECTED_PIN_COUNTS` entry, the footprint's pad count, and the footprint name every
+placement cites -- and three of those four are strings. A Task-4 deliverable changing
+under a later finding is exactly when a cross-check earns its keep.
+"""
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+GEN = REPO_ROOT / "hardware" / "gen"
+if str(GEN) not in sys.path:
+    sys.path.insert(0, str(GEN))
+
+import kicad_pcb  # noqa: E402
+from kicad_sch import extract_symbol, unit_pins  # noqa: E402
+from hardware.gen import gen_wl_juicer_lib as lib  # noqa: E402
+
+SYM_LIB = REPO_ROOT / "hardware" / "lib" / "wl-juicer.kicad_sym"
+PRETTY = REPO_ROOT / "hardware" / "lib" / "wl-juicer.pretty"
+
+# symbol name -> footprint name. Kept explicit rather than derived by string surgery:
+# the pairing is a design decision, and a naming convention that happens to hold today is
+# not the same thing as one this project has committed to.
+SYMBOL_TO_FOOTPRINT = {
+    "ABD05_Pigtail_5W": "ABD05_Pigtail_5W_Keyed",
+    "PumpMotor_4W": "PumpMotor_4W_Keyed",
+    "Encoder_5W": "Encoder_5W_Keyed",
+}
+
+
+def test_the_symbol_library_on_disk_is_what_the_generator_produces():
+    """A generated artefact that has drifted from its generator is a lie about where it
+    came from -- the same discipline every sheet in this project holds to."""
+    assert SYM_LIB.is_file(), f"{SYM_LIB} missing -- run hardware/gen/gen_wl_juicer_lib.py"
+    lib.self_check()
+    for name in lib._SYMBOL_NAMES:
+        assert f'(symbol "{name}"' in SYM_LIB.read_text(), (
+            f"{name} is declared by the generator but absent from {SYM_LIB.name} -- "
+            f"re-run hardware/gen/gen_wl_juicer_lib.py"
+        )
+
+
+def test_every_symbol_has_the_pin_count_the_generator_declares():
+    """`_EXPECTED_PIN_COUNTS` is the generator's own claim; this reads the pins back out
+    of the written library through the same parser Sch.place() uses at placement time."""
+    for name, expected in lib._EXPECTED_PIN_COUNTS.items():
+        pins = unit_pins(extract_symbol("wl-juicer", name), name, 1)
+        assert len(pins) == expected, f"{name}: {len(pins)} pins, expected {expected}"
+        assert sorted(pins, key=int) == [str(i) for i in range(1, expected + 1)], (
+            f"{name}: pin numbers {sorted(pins, key=int)} are not a contiguous 1..{expected}"
+        )
+
+
+def test_each_symbol_and_its_footprint_agree_on_pin_numbers():
+    """Pin numbers are the only thing joining a symbol to its footprint. If they disagree,
+    KiCad produces a netlist with pads missing from it and says nothing."""
+    for symbol, footprint in SYMBOL_TO_FOOTPRINT.items():
+        mod = PRETTY / f"{footprint}.kicad_mod"
+        assert mod.is_file(), (
+            f"{mod} missing -- run hardware/gen/gen_wl_juicer_footprints.py"
+        )
+        sym_pins = set(unit_pins(extract_symbol("wl-juicer", symbol), symbol, 1))
+        pads = set(kicad_pcb.footprint_pads("wl-juicer", footprint))
+        assert sym_pins == pads, (
+            f"{symbol} has pins {sorted(sym_pins, key=int)} but {footprint} has pads "
+            f"{sorted(pads, key=int)} -- a pin with no pad is silently absent from the "
+            f"netlist, and a pad with no pin is an unconnected hole in the board"
+        )
+
+
+def test_the_encoder_symbol_carries_the_index_channel_on_pin_five():
+    """Task 9c's own change, pinned down by name and position rather than only by count.
+
+    Pins 1-4 keep their Task-4 assignment (VCC, GND, A, B) so that nothing already wired
+    against this symbol re-maps, and the index lands as pin 5. The pin FUNCTIONS are real
+    -- they come from the manufacturer's own connector table (Same Sky NEMA11-AMT112S
+    datasheet rev 1.03, 09/12/2024, p.5 "ENCODER CONNECTIONS": +5 V, GND, A+, B+, Z+) --
+    so the symbol names them, and this test is what keeps those names honest.
+    """
+    pins = unit_pins(extract_symbol("wl-juicer", "Encoder_5W"), "Encoder_5W", 1)
+    assert {n: p.name for n, p in pins.items()} == {
+        "1": "VCC", "2": "GND", "3": "A", "4": "B", "5": "Z",
+    }
+
+
+def test_no_generator_still_refers_to_the_retired_four_way_encoder():
+    """`Encoder_4W` / `Encoder_4W_Keyed` no longer exist. A stale reference to either
+    would fail at placement time with a library error -- but only for the generator that
+    still carries it, and gen_juicer_power.py cites the footprint by name in PROSE, where
+    nothing would ever fail at all."""
+    stale = {}
+    for path in sorted(GEN.glob("*.py")):
+        hits = [i + 1 for i, line in enumerate(path.read_text().splitlines())
+                if "Encoder_4W" in line and "Encoder_5W" not in line]
+        if hits:
+            stale[path.name] = hits
+    assert not stale, (
+        f"stale references to the retired 4-way encoder symbol/footprint: {stale}"
+    )

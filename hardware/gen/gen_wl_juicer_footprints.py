@@ -47,8 +47,9 @@ function naming is or is not fixed at the SYMBOL level, gen_wl_juicer_lib.py):
    never confirms a completed revolution and the witness line reports it -- design spec
    Sec.6.1) into a physically-prevented one, at zero marginal cost.
 
-3. Encoder_4W_Keyed -- 4-way land for the rotor-shaft quadrature encoder (VCC, GND, A, B
-   -- design spec Sec.6.1; task-4-brief.md's own "Context the brief cannot know"). Also
+3. Encoder_5W_Keyed -- 5-way land for the rotor-shaft quadrature encoder (VCC, GND, A, B,
+   Z -- design spec Sec.6.1; task-4-brief.md's own "Context the brief cannot know", plus
+   the index channel added at Task 9c as pin 5, pins 1-4 unmoved). Also
    fully custom for the same reason as the motor connector (no stock 4-way keyed signal
    header is named for this role), sized for signal-level current only (0.9mm drill /
    1.6mm pad -- no phase current runs through it). Keyed the same way, because a reversed
@@ -475,17 +476,17 @@ def build_pump_motor() -> str:
 
 
 # ---------------------------------------------------------------------------
-# 3. Encoder_4W_Keyed
+# 3. Encoder_5W_Keyed
 # ---------------------------------------------------------------------------
 def build_encoder() -> str:
     """See module docstring, item 3."""
     return build_keyed_header(
-        "Encoder_4W_Keyed",
-        n_pins=4, pitch=2.54, pad_size=1.6, drill=0.9,
+        "Encoder_5W_Keyed",
+        n_pins=5, pitch=2.54, pad_size=1.6, drill=0.9,
         descr=(
-            "4-way keyed land for the rotor-shaft quadrature encoder (VCC, GND, A, B -- "
-            "design spec Sec.6.1). Fully custom for the same reason as the motor "
-            "connector: no stock 4-way keyed signal header is named for this role. "
+            "5-way keyed land for the rotor-shaft quadrature encoder (VCC, GND, A, B, Z "
+            "-- design spec Sec.6.1). Fully custom for the same reason as the motor "
+            "connector: no stock 5-way keyed signal header is named for this role. "
             "Sized for signal-level current only (0.9mm drill/1.6mm pad -- no phase "
             "current runs through it). PROVISIONAL: these dimensions are reasoned from "
             "first principles (standard signal-header sizing), not read off a "
@@ -496,7 +497,10 @@ def build_encoder() -> str:
             "on a cheap encoder IC is a real way to lose the only independent "
             "confirmation this design has that a dose actually happened (design spec "
             "Sec.6: 'There is no lick detector and none planned'). Pin function is "
-            "fixed at the wl-juicer:Encoder_4W symbol: 1=VCC 2=GND 3=A 4=B."
+            "fixed at the wl-juicer:Encoder_5W symbol: 1=VCC 2=GND 3=A 4=B 5=Z. WIDENED "
+            "AT TASK 9c from a 4-way land: pins 1-4 keep their Task-4 positions exactly "
+            "and only pad 5 (the index channel) is added, so nothing already laid out "
+            "against this footprint moves."
         ),
         tags="connector encoder quadrature rotor keyed",
     )
@@ -571,7 +575,7 @@ def main() -> None:
     parts = [
         ("ABD05_Pigtail_5W_Keyed.kicad_mod", build_abd05(), 5),
         ("PumpMotor_4W_Keyed.kicad_mod", build_pump_motor(), 4),
-        ("Encoder_4W_Keyed.kicad_mod", build_encoder(), 4),
+        ("Encoder_5W_Keyed.kicad_mod", build_encoder(), 5),
     ]
     for filename, text, n_pads in parts:
         modname = filename[: -len(".kicad_mod")]

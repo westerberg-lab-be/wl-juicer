@@ -273,7 +273,7 @@
 		)
 		(embedded_fonts no)
 	)
-	(symbol "Encoder_4W"
+	(symbol "Encoder_5W"
 		(pin_names
 			(offset 1.016)
 		)
@@ -283,7 +283,7 @@
 		(in_pos_files yes)
 		(duplicate_pin_numbers_are_jumpers no)
 		(property "Reference" "J"
-			(at -15.24 7.62 0)
+			(at -15.24 8.89 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -292,8 +292,8 @@
 				)
 			)
 		)
-		(property "Value" "Encoder_4W"
-			(at -15.24 -7.62 0)
+		(property "Value" "Encoder_5W"
+			(at -15.24 -8.89 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -324,7 +324,7 @@
 				)
 			)
 		)
-		(property "Description" "4-way connector to the rotor-shaft quadrature encoder (design spec Sec.6.1) -- read independently of the drive; the encoder-confirmed source of the witness pulse ('step counting is not a witness -- a stalled motor counts steps happily'). Pin 1 = VCC, 2 = GND, 3 = A (quadrature channel A), 4 = B (quadrature channel B). See wl-juicer:Encoder_4W_Keyed for the matching keyed footprint."
+		(property "Description" "5-way connector to the rotor-shaft quadrature encoder (design spec Sec.6.1) -- read independently of the drive; the encoder-confirmed source of the witness pulse ('step counting is not a witness -- a stalled motor counts steps happily'). Pin 1 = VCC, 2 = GND, 3 = A (quadrature channel A), 4 = B (quadrature channel B), 5 = Z (index: 'one pulse per 360 degree rotation', Same Sky NEMA11-AMT112S datasheet rev 1.03 dated 09/12/2024, p.2 'INCREMENTAL CHARACTERISTICS'; the encoder's own pin 12 'Z+' on the 17-way combo connector, same sheet p.5 'ENCODER CONNECTIONS'). The index is what makes revolution completion knowable without knowing the PPR -- which this board has no way to read back, because the resolution is programmed over TX_ENC+/RX_ENC+ serial pins that are not on this connector. See wl-juicer:Encoder_5W_Keyed for the matching keyed footprint."
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -335,7 +335,7 @@
 				)
 			)
 		)
-		(property "ki_keywords" "connector encoder quadrature rotor keyed"
+		(property "ki_keywords" "connector encoder quadrature index rotor keyed"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -346,10 +346,10 @@
 				)
 			)
 		)
-		(symbol "Encoder_4W_0_1"
+		(symbol "Encoder_5W_0_1"
 			(rectangle
-				(start -15.24 5.08)
-				(end 15.24 -5.08)
+				(start -15.24 6.35)
+				(end 15.24 -6.35)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -359,9 +359,9 @@
 				)
 			)
 		)
-		(symbol "Encoder_4W_1_1"
+		(symbol "Encoder_5W_1_1"
 			(pin passive line
-				(at -19.05 3.81 0)
+				(at -19.05 5.08 0)
 				(length 3.81)
 				(name "VCC"
 					(effects (font (size 1.27 1.27)))
@@ -371,7 +371,7 @@
 				)
 			)
 			(pin passive line
-				(at -19.05 1.27 0)
+				(at -19.05 2.54 0)
 				(length 3.81)
 				(name "GND"
 					(effects (font (size 1.27 1.27)))
@@ -381,7 +381,7 @@
 				)
 			)
 			(pin passive line
-				(at -19.05 -1.27 0)
+				(at -19.05 0.0 0)
 				(length 3.81)
 				(name "A"
 					(effects (font (size 1.27 1.27)))
@@ -391,12 +391,22 @@
 				)
 			)
 			(pin passive line
-				(at -19.05 -3.81 0)
+				(at -19.05 -2.54 0)
 				(length 3.81)
 				(name "B"
 					(effects (font (size 1.27 1.27)))
 				)
 				(number "4"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin passive line
+				(at -19.05 -5.08 0)
+				(length 3.81)
+				(name "Z"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "5"
 					(effects (font (size 1.27 1.27)))
 				)
 			)

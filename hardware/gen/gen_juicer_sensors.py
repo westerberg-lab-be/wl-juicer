@@ -83,8 +83,11 @@ worry:
     real rated H = 3.0-5.5V, confirmed from the same fetched sheet) that makes a direct
     connection defensible rather than assumed.
 
-SIX STAGES:
-  1. ROTOR ENCODER (_place_encoder): Encoder_4W connector (Task 4) + 2 down-shift dividers.
+FIVE STAGES (SIX UNTIL TASK 9c, WHICH MOVED THE ROTOR ENCODER OFF THIS SHEET -- the
+supervisor no longer reads it, and the witness generator that does now lives on
+sequencer.kicad_sch; see gen_juicer_sequencer.py's own _place_witness(). The stage
+numbers below keep their original values so a diff against the Task 9 build stays
+legible; stage 1 no longer exists):
   2. ABD05 SLOT (_place_abd05): ABD05_Pigtail_5W connector (Task 4), the fail-safe pull-up,
      shield-to-GND, ABD-IN direct to the MCU's UART, ABD-OUT down-shifted.
   3. FLOAT SWITCH + BYPASS LINK + VBAT_SENSE DIVIDER (_place_float_bypass_vbat): three small,
@@ -133,18 +136,39 @@ SENSORS_SHEETFILE = "sheets/sensors.kicad_sch"
 # own CONTRACT_NETS (the real, already-built other side of ARM_SW/QUIET_SW/
 # QUEUE_OVERFLOW_CLR_N/PRESET_CLK/PRESET_DATA/PRESET_LOAD) rather than against the brief.
 # ---------------------------------------------------------------------------
-CONTRACT_NETS = {"DOSE_PULSE", "CFG_PULSE", "ARM_SW", "QUIET_SW", "QUEUE_OVERFLOW_CLR_N"}
-assert len(CONTRACT_NETS) == 5
+# TASK 9c: DOSE_PULSE is no longer produced here. It is produced on
+# sequencer.kicad_sch from the encoder's own A/B/Z channels (gen_juicer_sequencer.py's
+# _place_witness()), with no MCU pin anywhere in its path -- which is what design spec
+# Sec.4.3 has always required and what this sheet, as built at Task 9, quietly broke.
+CONTRACT_NETS = {"CFG_PULSE", "ARM_SW", "QUIET_SW", "QUEUE_OVERFLOW_CLR_N"}
+assert len(CONTRACT_NETS) == 4
 
+# TASK 9c: DOSE_ACTIVE is no longer consumed here either. Its divider put an MCU pin
+# one 33k resistor away from a net that feeds GATED_STEP and therefore STEP -- a
+# transitive path from the supervisor to the step train, and the same defect class this
+# task exists to remove, found while building the reachability test rather than by
+# reading the sheet. The supervisor does not need it: arming is gated on the air
+# sensor, the float switch, the preset word and the battery (spec Sec.6.2.1), and the
+# configuration announcement is emitted only while disarmed, when no dose can be in
+# flight.
 CONSUMES = {
-    "+5V_ABD", "+3V3", "DOSE_ACTIVE", "VBAT_SENSE", "QUEUE_OVERFLOW",
+    "+5V_ABD", "+3V3", "VBAT_SENSE", "QUEUE_OVERFLOW",
     "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD", "+5V", "GND",
 }
-assert len(CONSUMES) == 10
+assert len(CONSUMES) == 9
 
 # Nets this sheet must NEVER label -- the welfare property, asserted mechanically in
 # self_check() rather than left as a comment someone has to remember to re-check.
-FORBIDDEN_NETS = {"STEP", "DIR", "WITNESS_OUT"}
+#
+# TASK 9c WIDENS THIS from {STEP, DIR, WITNESS_OUT} to the whole DOSE_PULSE generation
+# chain. The old three were necessary and not sufficient: DOSE_PULSE itself was never
+# on the list, and it was produced here, from an MCU pin. Every net below now belongs
+# to the witness path on sequencer.kicad_sch, and none of them may appear on the
+# supervisor's own sheet in any form.
+FORBIDDEN_NETS = {
+    "STEP", "DIR", "WITNESS_OUT", "DOSE_PULSE", "DOSE_ACTIVE",
+    "ENCODER_A", "ENCODER_B", "ENCODER_Z",
+}
 
 # ---------------------------------------------------------------------------
 # Footprints -- every one checked directly against this machine's installed KiCad
@@ -157,7 +181,6 @@ FOOTPRINT_C_BULK = "Capacitor_SMD:C_1206_3216Metric"           # MCU local bulk 
 FOOTPRINT_MCU = "Package_QFP:LQFP-48_7x7mm_P0.5mm"              # STM32G030C8T6's real package
 FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"       # SN74HCT04
 FOOTPRINT_ABD_CONN = "wl-juicer:ABD05_Pigtail_5W_Keyed"         # Task 4's own custom footprint
-FOOTPRINT_ENCODER_CONN = "wl-juicer:Encoder_4W_Keyed"           # Task 4's own custom footprint
 FOOTPRINT_PINHDR_2 = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
 FOOTPRINT_PINHDR_4 = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"
 
@@ -202,7 +225,11 @@ NOTE_DY = GRID(5.08)
 # Per-stage X columns -- one constant per sub-cluster within a row, spaced generously
 # (SAT_DX-multiples) so no cluster's own pins can reach into its row-neighbour's, same
 # collision-by-construction discipline every sibling generator's own X constants use.
-X_ENC_CONN, X_ENC_DIV = GRID(20), GRID(76.2)
+# TASK 9c: X_ENC_CONN/X_ENC_DIV retired with Stage 1 -- the encoder connector and its
+# two dividers moved to sequencer.kicad_sch, which is where the witness is now made.
+# Y_ROW_ENCODER below is left in place and deliberately EMPTY rather than renumbering
+# every other row: the row numbers carry no electrical meaning and a renumbering diff
+# would bury the real change.
 
 X_ABD_CONN, X_ABD_DIV = GRID(20), GRID(76.2)
 
@@ -366,9 +393,11 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     the ones this sheet uses -- an unpopulated field in an early revision, not a per-pin
     finding. Rev 3 populates the same column, and reads "FT" (bare or suffixed) for every
     one of the six real MCU pins this function's own six instances on this sheet target:
-    PA1 (ENCODER_A_MCU), PA2 (ENCODER_B_MCU), PA3 (ABD_OUT_MCU), PA6 (PRESET_DATA_MCU),
-    PB12 (DOSE_ACTIVE_MCU), PB13 (QUEUE_OVERFLOW_MCU) -- see _MCU_PIN_MAP in _place_mcu()
-    for the net-to-pin assignment. All six are very likely 5V-tolerant. (PA8/ABD_IN, this
+    PA3 (ABD_OUT_MCU), PA6 (PRESET_DATA_MCU), PB13 (QUEUE_OVERFLOW_MCU) -- see
+    _MCU_PIN_MAP in _place_mcu() for the net-to-pin assignment. All are very likely
+    5V-tolerant. (This list read six pins until Task 9c, which removed the PA1/PA2
+    encoder taps and the PB12 DOSE_ACTIVE tap along with their dividers -- see
+    _MCU_PIN_MAP for why a divider is a path, not a buffer.) (PA8/ABD_IN, this
     sheet's one MCU-driven signal into the 5V domain, is NOT one of this function's own
     destinations -- see _place_abd05()'s own docstring for that pin's own FT reading and
     what it changes there.)
@@ -491,90 +520,6 @@ def up_shift_noninverting(sch, ref, x, y0, unit_a, unit_b, mcu_pre_net, mid_net,
     two_pin(sch, "Device", "R", "R", "100k", x - SAT_DX, y0, mcu_pre_net, "GND", footprint=FOOTPRINT_R)
     inv_unit(sch, ref, x, y0, unit_a, mcu_pre_net, mid_net)
     inv_unit(sch, ref, x, y0 + GATE_DY, unit_b, mid_net, out_net)
-
-
-def _place_encoder(sch, refs):
-    """Stage 1: the rotor encoder -- read independently of the drive (this sheet has no
-    electrical connection to STEP/DIR/WITNESS_OUT; self_check() asserts it).
-
-    "Step counting is not a witness -- a stalled motor counts steps happily. DOSE_PULSE
-    rises on encoder-confirmed rotor onset and falls on encoder-confirmed completion of
-    the revolution. That is the entire basis of the +/-1 ms guarantee and of the claim
-    that a dose happened."
-
-    CONNECTOR: wl-juicer:Encoder_4W (Task 4; 1=VCC, 2=GND, 3=A, 4=B -- fixed by that
-    task's own brief, "Context the brief cannot know"). This sheet does not revisit that
-    pinout: it is already committed and already matches the real part below.
-
-    THE REAL PART, READ THIS TASK (Same Sky/CUI NEMA11-AMT112S combo datasheet, page 2,
-    "AMT112S ENCODER" -- part-selection.md Sec.3.1 fetched the same PDF for the MOTOR half
-    and explicitly left "the encoder half is out of scope for Task 1 -- Task 9 owns
-    encoder selection"; this is that reading, not a re-derivation): VDD 4.5-5.5V, 16mA typ
-    unloaded. Channels A/B/Z, CMOS voltage square wave, output high >=VDD-0.1V, output low
-    <=0.1V, +-15mA/channel. Only A/B are wired here -- Z (index) and the encoder's own
-    TX_ENC+/RX_ENC+/MCLRB configuration lines (present on the physical 17-pin motor+
-    encoder combo connector, page 5 of the same sheet) are not part of Task 4's
-    already-built 4-pin connector and are out of this sheet's scope to add.
-
-    RETRACTION (FIX ROUND 1, Critical, review-caught): an earlier version of this
-    docstring claimed Task 9b's own dose-completion logic "decodes A/B quadrature against
-    the known PPR." No such number exists anywhere in this project, and it is not knowable
-    from this board as built -- that claim is retracted, not merely reworded. The SAME
-    datasheet page (Same Sky NEMA11-AMT112S combo sheet, rev 1.03, 2024-09-12, p.2,
-    "INCREMENTAL CHARACTERISTICS" table, note 1) states the encoder's quadrature
-    resolution is "programmed with AMT Viewpoint (TM) PC software" over its own
-    TX_ENC+/RX_ENC+ serial pins (same page 5 combo connector: pin 1=TX_ENC+, pin
-    2=RX_ENC+), selectable among 22 discrete values from 48 to 4096 PPR, "default
-    resolution set to 400 PPR" -- and those two pins are exactly the ones the paragraph
-    above already says are not on Task 4's 4-pin connector. This board therefore has NO
-    electrical readback of what PPR a given physical unit was actually set to at
-    commissioning; any scheme that counts A/B edges against an ASSUMED PPR rests on a
-    number this board cannot verify, silently, per revolution. The revolution-completion
-    mechanism is UNRESOLVED, not merely undocumented -- it is Task 9c's own scope ("The
-    witness comes from the encoder, not the supervisor"), which reads the SAME datasheet's
-    index (Z) channel instead: one pulse per revolution regardless of PPR, closing the
-    unknowable-PPR problem rather than merely documenting around it. This sheet does not
-    implement that fix, and does not assume one exists yet.
-
-    A DIFFERENT, easily-conflated number, defused here while this claim is being retracted
-    (the same review flagged both): `STEPS_PER_REVOLUTION = 200` (design spec Sec.4.2: "preset
-    = revolutions x 200 steps", the same constant Task 7's own hardware preset counter uses;
-    also task-9b-brief.md's own firmware draft) is the STEPPER MOTOR's own full-step count
-    (1.8deg/step x 200 = 360deg), a count of the drive's own commanded steps
-    (gen_juicer_drive.py's STEP/DIR side of this board) in the motor's own electrical
-    full-step units -- Same Sky's own combo datasheet (p.1: "Same Sky AMT112S encoder +
-    LIN Engineering stepper motor") mounts the AMT112S encoder module on this exact
-    motor's OWN rear shaft, so the encoder's (unresolved) PPR count and the motor's own
-    200-step count describe the same physical shaft, in two independent, non-interchangeable
-    units -- before even asking whether a gearbox or pump-head coupling sits between that
-    shaft and the tube roller, which this project has not established as of this task.
-    "200" is not a stand-in for, evidence for, or convertible into, the encoder's own
-    unresolved PPR, and must not be used as one by Task 9b or Task 9c.
-
-    VCC -> +5V (matches the real part's 4.5-5.5V VDD, not +3V3). A and B are 5V CMOS
-    push-pull outputs -- each goes through down_shift() (its own docstring has the
-    arithmetic) before reaching the MCU, with NO filter cap on either channel, deliberately,
-    so the divider adds no lag to an edge this sheet's whole +/-1 ms claim depends on
-    downstream (Task 9b) decoding cleanly. A disconnected/unplugged encoder leaves
-    down_shift()'s own Rb (47k, dst_net->GND) as the only remaining DC path, so the
-    MCU-side node reads a defined LOW rather than floating -- not a safety inversion (no
-    encoder activity already degrades gracefully to "never confirms a revolution", the
-    pre-existing T_fault timeout path, not a new hazard this sheet introduces).
-    """
-    conn_ref = sch.next_ref("J")
-    pins = sch.place("wl-juicer", "Encoder_4W", conn_ref, "Encoder_4W", X_ENC_CONN, Y_ROW_ENCODER,
-                      footprint=FOOTPRINT_ENCODER_CONN,
-                      extra_props={"Description": "Rotor quadrature encoder, read "
-                                                   "independently of the drive (Step 1)"})
-    conn_map = {"1": "+5V", "2": "GND", "3": "ENCODER_A", "4": "ENCODER_B"}
-    for num, net in conn_map.items():
-        px, py = pin_pos(X_ENC_CONN, Y_ROW_ENCODER, pins[num])
-        sch.label(net, px, py)
-
-    down_shift(sch, X_ENC_DIV, Y_ROW_ENCODER, "ENCODER_A", "ENCODER_A_MCU")
-    down_shift(sch, X_ENC_DIV, Y_ROW_ENCODER + GRID(3 * SAT_DY), "ENCODER_B", "ENCODER_B_MCU")
-
-    refs["encoder_conn_j"] = conn_ref
 
 
 def _place_abd05(sch, refs):
@@ -832,9 +777,11 @@ def _place_level_shifters(sch, refs):
     section explains, gathered in one stage because every net here is a bare cross-sheet
     contract net with no connector of its own to hang the function off instead.
 
-    TWO SN74HCT04 PACKAGES, 11 OF 12 UNITS USED, ONE TIED OFF (same "spare units tied
+    TWO SN74HCT04 PACKAGES, 9 OF 12 UNITS USED, THREE TIED OFF (same "spare units tied
     off, unused input to GND, output no_connect" convention gen_juicer_drive.py's own
-    _place_phase_sequencer() uses for its 74HC86 package's own 4th unit):
+    _place_phase_sequencer() uses for its 74HC86 package's own 4th unit). THE COUNT WAS
+    11-OF-12 UNTIL TASK 9c; it is 9-of-12 now, and this paragraph is the accounting the
+    brief asked to be kept honest against what is actually placed:
 
     Package 1 (u_lvl1): unit1=QUEUE_OVERFLOW_CLR_N (1 stage -- idle HIGH-when-undriven is
     what this signal's OWN name requires), unit2=PRESET_LOAD (1 stage -- Task 7's own
@@ -845,8 +792,22 @@ def _place_level_shifters(sch, refs):
 
     Package 2 (u_lvl2): units1+2=QUIET_SW (2 stages -- not-forcing-quiet-by-default
     requires idle LOW), units3+4=PRESET_CLK (2 stages -- Task 7's own sequencer sheet
-    already pulls this to GND, "idle LOW"), units5+6=DOSE_PULSE (2 stages -- Task 6's own
-    R5 already pulls this to GND, "idle-LOW baseline"). All 6 units used, none spare.
+    already pulls this to GND, "idle LOW"), units5+6 SPARE (tied off).
+
+    TASK 9c REMOVED THE DOSE_PULSE UP-SHIFTER that used to occupy units 5+6 of package
+    2. Those two stages were the mechanism by which MCU pin PB10 reached the witness
+    mux's armed-state data input -- i.e. the mechanism by which a hung, wrong or hostile
+    supervisor could forge a complete, well-formed dose pulse with the rotor stationary.
+    DOSE_PULSE is now produced on sequencer.kicad_sch from the encoder
+    (gen_juicer_sequencer.py's _place_witness()). Task 6's own R5 (100k, DOSE_PULSE ->
+    GND) stays where it is: it is now a trivial load on a real 74HC74 push-pull output
+    rather than the only thing defining the net, but that sheet is not this task's to
+    change.
+
+    ONE REMAINING CONSUMED NET, NOT TWO. DOSE_ACTIVE's own down-shift divider is gone
+    too -- see _MCU_PIN_MAP. QUEUE_OVERFLOW keeps its divider: it is a latched fault
+    flag the supervisor must read to know whether to keep asserting
+    QUEUE_OVERFLOW_CLR_N, and nothing downstream of it can cause a dose.
 
     See up_shift_inverting()/up_shift_noninverting()'s own docstrings for the arithmetic
     and for why the 100k pull-down on every one of these seven pre-shifter nodes is not
@@ -893,8 +854,18 @@ def _place_level_shifters(sch, refs):
                            "QUIET_SW_MCU", "QUIET_SW_MID", "QUIET_SW")
     up_shift_noninverting(sch, u_lvl2, X_LVL2, Y_ROW_LEVEL_SHIFT + 2 * GATE_DY, 3, 4,
                            "PRESET_CLK_MCU", "PRESET_CLK_MID", "PRESET_CLK")
-    up_shift_noninverting(sch, u_lvl2, X_LVL2, Y_ROW_LEVEL_SHIFT + 4 * GATE_DY, 5, 6,
-                           "DOSE_PULSE_MCU", "DOSE_PULSE_MID", "DOSE_PULSE")
+    # TASK 9c: units 5 and 6 used to be the DOSE_PULSE up-shifter -- the two 74HCT04
+    # stages that carried MCU pin PB10 onto the witness mux's armed-state data input.
+    # Removed, not repointed: tied off with the same unused-input convention every other
+    # spare gate on this project uses.
+    for spare_unit, in_pin, out_pin in ((5, "11", "10"), (6, "13", "12")):
+        spare_y = Y_ROW_LEVEL_SHIFT + (spare_unit - 1) * GATE_DY
+        spins = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, spare_y,
+                           unit=spare_unit)
+        ax, ay = pin_pos(X_LVL2, spare_y, spins[in_pin])
+        sch.label("GND", ax, ay)
+        yx, yy = pin_pos(X_LVL2, spare_y, spins[out_pin])
+        sch.no_connect(yx, yy)
     pwr2_y = Y_ROW_LEVEL_SHIFT + 6 * GATE_DY
     pwr2 = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, pwr2_y, unit=7)
     gx, gy = pin_pos(X_LVL2, pwr2_y, pwr2["7"])
@@ -903,7 +874,9 @@ def _place_level_shifters(sch, refs):
     sch.label("+5V", vx, vy)
     lvl2_c = decouple(sch, X_LVL2, pwr2_y, supply="+5V")  # see FIX ROUND 1 note above u_lvl1
 
-    down_shift(sch, X_DA_DIV, Y_ROW_LEVEL_SHIFT, "DOSE_ACTIVE", "DOSE_ACTIVE_MCU")
+    # TASK 9c: the DOSE_ACTIVE down-shift divider that used to sit at X_DA_DIV is gone
+    # -- see _MCU_PIN_MAP's own comment for why a 33k resistor from an MCU pin to a net
+    # that feeds GATED_STEP is a path and not a nicety.
     down_shift(sch, X_QO_DIV, Y_ROW_LEVEL_SHIFT, "QUEUE_OVERFLOW", "QUEUE_OVERFLOW_MCU")
 
     refs["level_shift_u"] = [u_lvl1, u_lvl2]
@@ -921,9 +894,14 @@ _MCU_PIN_MAP = {
     "10": "MCU_NRST",
     # analog
     "11": "VBAT_ADC",           # PA0
-    # encoder (down-shifted)
-    "12": "ENCODER_A_MCU",      # PA1
-    "13": "ENCODER_B_MCU",      # PA2
+    # TASK 9c: PA1/PA2 (ENCODER_A_MCU / ENCODER_B_MCU) and PB12 (DOSE_ACTIVE_MCU) are
+    # deliberately UNASSIGNED, alongside PB10 (DOSE_PULSE_MCU). Each of the four sat one
+    # 33k divider resistor away from a net in the witness or step chain, and a resistor
+    # is a two-terminal, bidirectional part: with the encoder unplugged, an MCU pin
+    # driving ENCODER_A_MCU HIGH would pull ENCODER_A to ~3.3V through 33k with nothing
+    # opposing it, which is a forged quadrature edge into the onset detector. High
+    # impedance is not physical disconnection (spec Sec.4.3), so the taps are removed
+    # rather than argued to be harmless. Left unassigned; not repurposed in this task.
     # ABD05
     "14": "ABD_OUT_MCU",        # PA3 (down-shifted)
     "28": "ABD_IN",             # PA8 -- UART TX, direct (see _place_abd05())
@@ -938,10 +916,8 @@ _MCU_PIN_MAP = {
     "19": "ARM_SW_MCU",                 # PB0
     "20": "QUIET_SW_MCU",               # PB1
     "21": "QUEUE_OVERFLOW_CLR_N_MCU",   # PB2
-    "22": "DOSE_PULSE_MCU",             # PB10
     "23": "CFG_PULSE_MCU",              # PB11
     # consumed, down-shifted
-    "24": "DOSE_ACTIVE_MCU",    # PB12
     "25": "QUEUE_OVERFLOW_MCU",  # PB13
     # SWD (standard ARM Cortex-M pin assignment on every STM32 part -- not part-specific)
     "35": "MCU_SWDIO",          # PA13
@@ -1039,39 +1015,56 @@ def _place_annotations(sch):
         "supervisor MCU that arbitrates all of it.",
         "",
         "THE PROPERTY THIS SHEET MUST NOT BREAK: the supervisor MCU can only ever INHIBIT",
-        "a dose. It has no path to generate one. This sheet's own MCU has NO electrical",
-        "connection to STEP, DIR or WITNESS_OUT -- self_check() in the generator asserts",
-        "that none of those three strings appears anywhere in this file's own rendered",
-        "output, mechanically, not as a comment someone has to remember to re-check.",
+        "a dose. It has no path to generate one, and -- TASK 9c -- no path to REPORT one",
+        "either. This sheet's own MCU has NO electrical connection to STEP, DIR,",
+        "WITNESS_OUT, DOSE_PULSE, DOSE_ACTIVE or any encoder channel; self_check() in the",
+        "generator asserts that none of those strings appears anywhere in this file's own",
+        "rendered output, and tests/test_netlist.py proves the stronger claim it cannot",
+        "-- that no MCU pin REACHES any of them through components and nets.",
         "",
-        "CONTRACT_NETS produced (5): ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, DOSE_PULSE,",
-        "CFG_PULSE. Consumed (10): +5V_ABD, +3V3, DOSE_ACTIVE, VBAT_SENSE,",
-        "QUEUE_OVERFLOW, PRESET_CLK, PRESET_DATA, PRESET_LOAD, +5V, GND. `ARM` itself is",
-        "Task 7's own AND-gate output and never appears on this sheet.",
+        "WHAT TASK 9c REMOVED FROM THIS SHEET, AND WHY IT MATTERED: DOSE_PULSE was",
+        "produced here, from MCU pin PB10 through two 74HCT04 stages, straight onto the",
+        "witness mux's armed-state input. A supervisor that simply lowered PB10 on",
+        "schedule forged a complete, well-formed dose pulse with the rotor stationary,",
+        "and with no lick detector anywhere in this design nothing could contradict it.",
+        "Design spec Sec.4.3 requires that driver to be PHYSICALLY DISCONNECTED in the",
+        "armed state. It is now: DOSE_PULSE comes from the encoder, on",
+        "sequencer.kicad_sch. The rotor encoder connector went with it (the supervisor",
+        "does not read the encoder any more), and so did the DOSE_ACTIVE tap, whose own",
+        "33k divider put an MCU pin one resistor from a net that feeds STEP.",
+        "",
+        "CONTRACT_NETS produced (4): ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, CFG_PULSE.",
+        "Consumed (9): +5V_ABD, +3V3, VBAT_SENSE, QUEUE_OVERFLOW, PRESET_CLK,",
+        "PRESET_DATA, PRESET_LOAD, +5V, GND. `ARM` itself is Task 7's own AND-gate output",
+        "and never appears on this sheet.",
         "",
         "House idiom, identical to every sibling sheet: a global label at every pin's own",
         "exact coordinate; two pins share a net iff their labels match; no wires drawn.",
     ], X_NOTE, Y_NOTE1)
 
     note_block(sch, [
-        "THE ROTOR ENCODER -- AND WHY IT IS NOT STEP COUNTING (Step 1, verbatim):",
+        "THE ROTOR ENCODER IS NO LONGER ON THIS SHEET (Task 9c). It moved, connector and",
+        "all, to sequencer.kicad_sch, because the supervisor no longer reads it and the",
+        "logic that does -- the witness generator -- has to sit with STEP and",
+        "DOSE_ACTIVE. See that sheet's NOTE10 and _place_witness()'s own docstring.",
         "",
-        '"Step counting is not a witness -- a stalled motor counts steps happily.',
-        "DOSE_PULSE rises on encoder-confirmed rotor onset and falls on encoder-",
-        "confirmed completion of the revolution. That is the entire basis of the +/-1 ms",
-        'guarantee and of the claim that a dose happened."',
+        "Why it moved rather than staying and being tapped twice: a second consumer is",
+        "only harmless if it is genuinely separate, and a resistive divider is not. With",
+        "the encoder unplugged, an MCU pin driving the divider's own midpoint HIGH would",
+        "pull ENCODER_A to roughly 3.3V through 33k with nothing opposing it -- a forged",
+        "quadrature edge into the onset detector. High impedance is not physical",
+        "disconnection (design spec Sec.4.3), so the tap was removed, not defended.",
         "",
-        "Read independently of the drive (Task 8's own sheet) -- no shared net with STEP",
-        "or DIR anywhere in this project's netlist.",
-        "",
-        "RETRACTION (FIX ROUND 1): this sheet's previous text said dose-completion logic",
-        'decodes A/B "against the known PPR." No such number exists in this project or on',
-        "this board -- the AMT112S's PPR is set over TX_ENC+/RX_ENC+ serial pins (Same Sky",
-        "combo sheet rev 1.03, p.2/p.5), which are not on Task 4's 4-pin connector. The",
-        "revolution-completion mechanism is UNRESOLVED; it is Task 9c's own scope, via the",
-        "index (Z) channel, not an assumed PPR. STEPS_PER_REVOLUTION=200 (spec Sec.4.2) is",
-        "the STEPPER MOTOR's own full-step count, a different counting unit on the same",
-        "shaft -- not a stand-in for this encoder's own (unresolved) PPR.",
+        "WHAT THE PREVIOUS RETRACTION LEFT OPEN IS NOW CLOSED. FIX ROUND 1 retracted a",
+        "claim that dose completion 'decodes A/B against the known PPR' -- no such number",
+        "is knowable from this board, because the AMT112S's resolution is programmed over",
+        "TX_ENC+/RX_ENC+ serial pins that are not on the connector. The mechanism that",
+        "replaces it is the INDEX (Z) channel: 'one pulse per 360 degree rotation'",
+        "regardless of PPR (Same Sky NEMA11-AMT112S datasheet rev 1.03 dated 09/12/2024,",
+        "p.2 'INCREMENTAL CHARACTERISTICS'), landed as pin 5 of the widened Encoder_5W",
+        "connector. STEPS_PER_REVOLUTION=200 (spec Sec.4.2) remains the STEPPER MOTOR's",
+        "own full-step count -- a different counting unit on the same shaft, still not a",
+        "stand-in for the encoder's PPR, and still not used as one.",
     ], X_NOTE, Y_NOTE2)
 
     note_block(sch, [
@@ -1193,12 +1186,12 @@ def _place_annotations(sch):
         "    alternate function resolves to is a Task 9b/RM0454 question, not a",
         "    schematic one -- _MCU_PIN_MAP's own comments name the intended role per",
         "    pin; PA8 for UART TX specifically is provisional pending that confirmation.",
-        "  - The encoder's own Z (index) channel and its TX_ENC+/RX_ENC+/MCLRB",
-        "    configuration lines exist on the physical motor+encoder combo connector but",
-        "    are not part of Task 4's already-built 4-pin Encoder_4W connector -- a",
-        "    pre-existing scope boundary this sheet does not revisit, and the reason this",
-        "    board has no electrical readback of a given unit's configured PPR (Task 9c",
-        "    owns the fix -- see the encoder note above).",
+        "  - CLOSED AT TASK 9c: the encoder's own Z (index) channel is now landed, as pin",
+        "    5 of wl-juicer:Encoder_5W, on sequencer.kicad_sch. Its TX_ENC+/RX_ENC+/MCLRB",
+        "    configuration lines are still not on this board, so a given unit's PPR and",
+        "    its zero position are still not electrically readable here -- both are now",
+        "    COMMISSIONING requirements written on that sheet's NOTE10 (>= 96 PPR, zero",
+        "    set to the rotor's rest angle) rather than open questions.",
         "  - down_shift()'s own 33k/47k divider (FIX ROUND 1 -- was 33k/56k) gives",
         "    2.65-3.36V at the MCU pin across this board's own real 4.71-5.49V source",
         "    range (traced to Task 5's LDOs, not the encoder's generic 4.5-5.5V spec) --",
@@ -1250,7 +1243,6 @@ def build() -> tuple[Sch, dict]:
     sch = Sch(project="juicer", instance_path_prefix=instance_path, ref_start=ref_start)
     refs: dict = {}
 
-    _place_encoder(sch, refs)
     _place_abd05(sch, refs)
     _place_float_bypass_vbat(sch, refs)
     _place_preset_interface(sch, refs)

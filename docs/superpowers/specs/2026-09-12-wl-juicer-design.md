@@ -648,11 +648,102 @@ pack's whole discharge, so torque margin does not quietly erode across a session
 There is **no lick detector and none planned**, so the witness line is the only evidence a
 reward occurred. It has to detect failure, not merely report success.
 
-### 6.1 Rotor encoder
+### 6.1 Rotor encoder — how the witness pulse is actually made
 
-A rotor-shaft encoder, read independently of the drive. **Step counting is not a witness** —
-a stalled motor counts steps happily. The witness pulse is emitted on encoder-confirmed
-completion of a revolution, which is what fixes it to ±1 ms.
+A rotor-shaft encoder, read independently of the drive. **Step counting is not a
+witness** — a stalled motor counts steps happily.
+
+> **Rewritten 2026-09-13, at Task 9c.** This section used to be three sentences that
+> asserted "the witness pulse is emitted on encoder-confirmed completion of a revolution"
+> without defining what that meant, and as built through Task 9 it was not even true:
+> `DOSE_PULSE` originated at supervisor pin `PB10` and reached the witness multiplexer
+> through two `74HCT04` stages, so a supervisor that lowered `PB10` on schedule forged a
+> complete, well-formed dose pulse with the rotor stationary. §4.3 is unchanged and was
+> never wrong; this section is what makes it true. The mechanism below is the one built,
+> on `sequencer.kicad_sch`, and it is stated in enough detail that a builder can check the
+> board against it.
+
+**Part.** `Same Sky NEMA11-AMT112S` (the encoder half of the motor adopted in §5.1),
+datasheet rev 1.03 dated 09/12/2024, p.2. It emits three CMOS channels at +5 V: `A`, `B`
+and **`Z`, the index — "one pulse per 360 degree rotation"**, asserted for one quadrature
+count (`90/R` mechanical degrees at `R` PPR). All three are landed on the board's own
+5-way encoder connector; `Z` is pin 5.
+
+**What the index guarantees that a count cannot.** The AMT112S's quadrature resolution is
+programmed over serial pins that are **not on this board**, selectable across 22 values
+from 48 to 4096 PPR with a factory default of 400. So there is no electrical readback of
+what a given unit was set to, and any scheme that counts A/B edges against an assumed PPR
+rests, silently and once per revolution, on a number this board cannot verify. The index
+does not: one pulse per revolution, *whatever* the resolution. That is why completion is
+keyed to the index and not to a count.
+
+**The three claims the line makes, and how each is obtained.**
+
+| Edge | Claim | Mechanism |
+|---|---|---|
+| **Rises** | the rotor moved | `A XOR B` changes state at every one of the `4R` quadrature transitions per revolution. Its value is captured into a flip-flop at the instant the sequencer raises `DOSE_ACTIVE` — the rotor is stationary then, so there is no sampling race — and the first subsequent difference sets a latch that sets the pulse. |
+| **Falls** | the dose is complete | Three latched levels, ANDed: every commanded step has been issued, the **index's rising edge** was seen during this dose, and the rotor never stopped. |
+| **Holds HIGH** | something is wrong | Fifteen commanded steps with no encoder motion in either direction latches a stall, which both forces the line HIGH and blocks the fall. |
+
+**Level versus edge, and which edge.** A dose is a whole number of revolutions and §5.2
+returns the rotor to the same phase every time, so **if the encoder's zero is set to the
+rest angle the index is already asserted while the rotor is stationary.** A design that
+waits for the next index *pulse* after the dose ends therefore waits forever. Completion
+is keyed to the index's **rising edge**, latched into a flip-flop whose clear is released
+when `DOSE_ACTIVE` rises — so the level already standing at dose start is not mistaken for
+a crossing, and the crossing that counts is one that happened *during* the dose. Testing
+`Z` as a level at dose end would be marginally tighter when the zero is aligned and would
+fail on every single dose when it is not; the edge latch is correct either way.
+
+**Why the fall is an AND of levels and not a sequence.** With the zero aligned, the final
+index crossing and the last commanded step fall within one index width of each other
+(0.225° at 400 PPR). Any circuit that had to decide which came *first* would race exactly
+at the commissioned alignment. Three latched levels into one gate have no such order.
+
+**The PPR floor is 96, and the design does not depend on the exact value.** Onset is
+detected one quadrature count after motion begins — `90/R` mechanical degrees, or `50/R`
+ms at the nominal 1.8 °/ms. The ±1 ms guarantee of §2.2 needs that to be smaller than one
+1.8° motor step, so that the first transition necessarily falls inside the first commanded
+step: `90/R ≤ 1.8`, i.e. `R ≥ 50`. Of the AMT112S's selectable resolutions, **only 48 PPR
+fails**; 96 is the lowest that qualifies and the factory default 400 sits four times above
+it, putting the first transition an eighth of a step in (0.125 ms). Nothing else in the
+chain uses `R` at all — the index is once per revolution regardless — so between 96 and
+4096 PPR the design is insensitive to the value.
+
+**Two commissioning settings, neither readable from the board.** Both are set on the same
+bench pass with the manufacturer's own PC tool, and both belong on the build checklist:
+
+1. **Resolution ≥ 96 PPR.** Below it the ±1 ms onset guarantee is not met.
+2. **Zero position set to the rotor's rest angle.** The circuit is correct without this —
+   it never completes a dose the rotor did not turn — but with it the falling edge
+   certifies a whole revolution to within one index width, and a rotor that loses even
+   that much never re-enters the window, so the dose correctly fails to complete instead
+   of being reported as delivered.
+
+**What the line does in each failure case.** Every row below is simulated on every test
+run, against a gate-level model built out of the schematic itself rather than out of the
+intent (`tests/test_witness_logic.py`), with the rotor modelled as a shaft angle driving
+A, B and Z. That is not a substitute for the bench — §12's negative controls still have to
+be run against real hardware — but it means the table is checked rather than asserted.
+
+| Case | Witness line |
+|---|---|
+| Normal 1-revolution dose | rises one quadrature count after motion (0.125 ms at 400 PPR), falls when the last step has been issued and the index has been crossed. Width is the true delivery interval. |
+| Normal 2–4 revolution dose | same; the index latch closes on the first crossing and the pulse is set once — **one** pulse, not one per revolution |
+| Rotor stalls immediately, or never moves at all | no quadrature transition → stall latches at 15 steps (~15 ms) → line forced HIGH and held → fault at `T_fault` |
+| Rotor stalls mid-dose | same detector, same result, at any dose size |
+| Rotor loses steps but still crosses the index | no stall (it is still moving); if the crossing has not happened when the last step is issued, the fall simply waits for it — the pulse is **late, not absent**, and its width is the honest delivery interval |
+| Encoder unplugged, dead, or a broken conductor | all three channels are pulled to GND on the board, so there is no motion to see → stall → line HIGH → fault. **Without the stall detector this case, and a dead drive, would produce no rising edge at all and §2.2 reads a LOW line as "armed, healthy, idle"** — a commanded dose that delivered nothing, recorded as nothing having happened |
+| Supervisor hung, wrong, or hostile | it has no pin on any net in this chain, and cannot produce, lengthen or shorten the pulse by any means |
+
+**What this does not certify, stated rather than left to be discovered.** The index fires
+once per revolution, so for a dose of 2–4 revolutions the latch closes on the *first*
+crossing: a rotor that keeps turning but slips cumulatively — never actually stopping —
+can under-deliver without tripping either the index test or the stall detector. Closing
+that needs a divide-by-200 on the step train and a count of index crossings against
+commanded revolutions. It does not arise at the nominal one-revolution dose (§4.2, §5.2),
+where a slip large enough to matter prevents the final crossing outright. Recorded as a
+bound on the claim, not built.
 
 ### 6.2 Air-in-line sensor
 

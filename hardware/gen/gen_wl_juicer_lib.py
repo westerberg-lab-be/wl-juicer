@@ -36,9 +36,14 @@ sheet calls Sch.place(..., footprint="wl-juicer:...")):
   "4"), the same judgment call wl-sync's own gen_wl_sync_lib.py makes for its MDR68/
   mini-XLR connectors, for the identical reason: naming these pins now would invent an
   assignment a later sheet would then have to contradict or silently inherit unreviewed.
-- Encoder_4W: pin function IS fixed, directly by task-4-brief.md's own "Context the
+- Encoder_5W: pin function IS fixed, directly by task-4-brief.md's own "Context the
   brief cannot know" (VCC, GND, A, B) -- named for real function, same reasoning as
-  ABD05_Pigtail_5W above.
+  ABD05_Pigtail_5W above. WIDENED AT TASK 9c from Encoder_4W to Encoder_5W: pin 5 = Z,
+  the encoder's own index channel. Pins 1-4 keep their Task-4 assignment exactly, so
+  nothing already wired against this symbol re-maps; only the new pin is added. This is
+  a Task-4 deliverable changing under a later finding, recorded as such rather than
+  presented as the original design -- see gen_juicer_sequencer.py's own _place_witness()
+  for why the index is now load-bearing (design spec Sec.6.1).
 """
 from __future__ import annotations
 
@@ -211,28 +216,34 @@ SYM_MOTOR = build_symbol(
 )
 
 # ---------------------------------------------------------------------------
-# 3. Encoder_4W -- pin function fixed directly by task-4-brief.md's own "Context the
-#    brief cannot know" (VCC, GND, A, B).
+# 3. Encoder_5W -- pin function fixed directly by task-4-brief.md's own "Context the
+#    brief cannot know" (VCC, GND, A, B), widened at Task 9c with pin 5 = Z (index).
 # ---------------------------------------------------------------------------
 SYM_ENCODER = build_symbol(
-    "Encoder_4W",
+    "Encoder_5W",
     "J",
-    "Encoder_4W",
-    "4-way connector to the rotor-shaft quadrature encoder (design spec Sec.6.1) -- "
+    "Encoder_5W",
+    "5-way connector to the rotor-shaft quadrature encoder (design spec Sec.6.1) -- "
     "read independently of the drive; the encoder-confirmed source of the witness "
     "pulse ('step counting is not a witness -- a stalled motor counts steps happily'). "
-    "Pin 1 = VCC, 2 = GND, 3 = A (quadrature channel A), 4 = B (quadrature channel B). "
-    "See wl-juicer:Encoder_4W_Keyed for the matching keyed footprint.",
-    "connector encoder quadrature rotor keyed",
+    "Pin 1 = VCC, 2 = GND, 3 = A (quadrature channel A), 4 = B (quadrature channel B), "
+    "5 = Z (index: 'one pulse per 360 degree rotation', Same Sky NEMA11-AMT112S "
+    "datasheet rev 1.03 dated 09/12/2024, p.2 'INCREMENTAL CHARACTERISTICS'; the "
+    "encoder's own pin 12 'Z+' on the 17-way combo connector, same sheet p.5 'ENCODER "
+    "CONNECTIONS'). The index is what makes revolution completion knowable without "
+    "knowing the PPR -- which this board has no way to read back, because the "
+    "resolution is programmed over TX_ENC+/RX_ENC+ serial pins that are not on this "
+    "connector. See wl-juicer:Encoder_5W_Keyed for the matching keyed footprint.",
+    "connector encoder quadrature index rotor keyed",
     "",
-    [("1", "VCC"), ("2", "GND"), ("3", "A"), ("4", "B")],
+    [("1", "VCC"), ("2", "GND"), ("3", "A"), ("4", "B"), ("5", "Z")],
     hide_pin_names=False,
 )
 
 
 SYMBOLS = [SYM_ABD05, SYM_MOTOR, SYM_ENCODER]
-_SYMBOL_NAMES = ["ABD05_Pigtail_5W", "PumpMotor_4W", "Encoder_4W"]
-_EXPECTED_PIN_COUNTS = {"ABD05_Pigtail_5W": 5, "PumpMotor_4W": 4, "Encoder_4W": 4}
+_SYMBOL_NAMES = ["ABD05_Pigtail_5W", "PumpMotor_4W", "Encoder_5W"]
+_EXPECTED_PIN_COUNTS = {"ABD05_Pigtail_5W": 5, "PumpMotor_4W": 4, "Encoder_5W": 5}
 
 
 def self_check() -> None:

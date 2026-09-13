@@ -1,0 +1,447 @@
+"""The welfare property, measured rather than asserted: the supervisor MCU cannot reach
+`STEP`, `DIR`, `DOSE_PULSE` or `WITNESS_OUT` through any chain of components and nets.
+
+WHY THIS FILE EXISTS, AND WHAT IT REPLACES. Design spec Sec.4.3 promises that in the
+armed state "the supervisor's driver is **physically disconnected**" from the witness
+line, and that the distinction is "enforced by the multiplexer, not by firmware
+discipline". Through Task 9 that was false: `DOSE_PULSE` -- the mux's armed-state data
+input, and therefore `WITNESS_OUT` itself whenever `ARM` is asserted -- originated at MCU
+pin PB10 and reached the mux through two 74HCT04 stages. A supervisor that simply lowered
+PB10 on schedule forged a complete, well-formed dose pulse with the rotor stationary, and
+with no lick detector anywhere in this design nothing could contradict it.
+
+**The check that let that through was net-name membership**: nothing on the supervisor's
+sheet was labelled `WITNESS_OUT`, so the sheet's own self_check() passed. It is still
+there (gen_juicer_sensors.py's FORBIDDEN_NETS, widened at Task 9c), and it is still
+worth having as a cheap guard that fires at generation time -- but it is NOT the
+property, and `test_name_membership_alone_does_not_catch_the_historical_defect` below
+proves it by showing the name check passing on a graph that carries the defect.
+
+WHAT "REACHES" MEANS HERE -- the device model, stated because a reachability result is
+only as honest as its model:
+
+  * A net joins every pin labelled with its text (the house idiom: a global label at each
+    pin's own coordinate, no wires). Connectivity is read from this project's OWN
+    schematics, not from an exported netlist, so the test needs no kicad-cli.
+  * A PASSIVE multi-terminal part -- resistor, capacitor, ferrite, connector, switch,
+    optocoupler, transistor, anything whose pins are all passive/unspecified -- is
+    traversed BETWEEN ANY TWO OF ITS TERMINALS, in either direction. That is what those
+    parts physically do, and it is the conservative choice: it is how the MCU reaches
+    `DOSE_ACTIVE` through a 33 k divider, which is exactly the kind of "it is only a
+    monitoring tap" path this test is meant to refuse.
+  * An ACTIVE device is traversed only from the INPUT pins of one unit to the OUTPUT
+    pins of THAT SAME UNIT. Two things fall out, and both matter:
+      - never input-to-input. Two inputs of one gate are not connected to each other.
+      - never across units of one package. Unit 4 of a 74HCT04 and unit 3 of the same
+        74HCT04 share a die and a supply, not a signal path. Treating a package as one
+        node produces spectacular false positives -- it "finds" a path from ARM_SW_MCU to
+        CFG_PULSE through the level-shifter package, routing around the CFG_PULSE_MCU cut
+        entirely -- and a check that cries wolf on every design is a check nobody runs.
+    Unit membership is read from each placed symbol instance, which lists exactly the
+    pins of its own unit.
+  * Traversal is CUT at the power rails, and at `ARM_SW` and `CFG_PULSE_MCU`. Those two
+    are where the supervisor's authority legitimately ends: it may request arming
+    (Sec.4.3, "can only ever subtract") and it may drive the configuration announcement
+    onto the line while DISARMED (Sec.2.2.1). Everything past those cuts is the hardware's
+    own.
+
+The model is deliberately NOT symmetric through active devices. Walking backwards from a
+gate's output to its own inputs would model something a CMOS output stage cannot do (it
+connects to the rails, not to its own gate inputs), and it would condemn the supervisor
+merely for READING `PRESET_DATA` -- which is a 74HC165 output it is supposed to read.
+"""
+import re
+import sys
+from collections import defaultdict, deque
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+GEN = REPO_ROOT / "hardware" / "gen"
+if str(GEN) not in sys.path:
+    sys.path.insert(0, str(GEN))
+
+from kicad_sch import extract_symbol, pin_pos, unit_pins  # noqa: E402
+
+SHEETS = REPO_ROOT / "hardware" / "juicer" / "sheets"
+
+# The three targets the supervisor must not be able to command, plus the one it must not
+# be able to report on. Spec Sec.4.2 (no path to generate a step pulse) and Sec.4.3 (nor
+# to forge a dose on the witness line).
+TARGETS = ("STEP", "DIR", "DOSE_PULSE", "WITNESS_OUT")
+
+# Cuts. Power rails first: every device on the board shares them, so a walk that crossed
+# them would reach everything and prove nothing.
+RAILS = frozenset({"GND", "+5V", "+3V3", "+5V_ABD", "VBAT"})
+# Then the two signals the supervisor is SUPPOSED to drive, cut at the point where its
+# authority ends rather than pretended away.
+CUTS = frozenset({"ARM_SW", "CFG_PULSE_MCU"})
+
+_PASSIVE_TYPES = frozenset({"passive", "unspecified", "no_connect", "free"})
+_DRIVER_TYPES = frozenset({"output", "tri_state", "open_collector", "open_emitter",
+                           "bidirectional", "power_out"})
+_SINK_TYPES = frozenset({"input", "bidirectional"})
+
+
+class Graph:
+    """Components, units, pins, nets -- everything the walk needs, and nothing else."""
+
+    def __init__(self):
+        self.pin_net = {}        # (ref, pin) -> net name
+        self.pin_type = {}       # (ref, pin) -> electrical type
+        self.pin_unit = {}       # (ref, pin) -> unit number (as a string)
+        self.lib_id = {}         # ref -> lib_id
+        self.net_pins = defaultdict(list)   # net -> [(ref, pin)]
+        self.comp_pins = defaultdict(list)  # ref -> [pin]
+
+    def add(self, ref, pin, unit, etype, net, lib_id):
+        self.pin_net[(ref, pin)] = net
+        self.pin_type[(ref, pin)] = etype
+        self.pin_unit[(ref, pin)] = unit
+        self.lib_id[ref] = lib_id
+        self.net_pins[net].append((ref, pin))
+        self.comp_pins[ref].append(pin)
+
+
+def _symbol_blocks(text):
+    """Yield each placed symbol instance's s-expression block, by brace matching -- the
+    same technique every generator in hardware/gen uses to read a symbol back."""
+    i = 0
+    needle = "\t(symbol\n\t\t(lib_id "
+    while True:
+        i = text.find(needle, i)
+        if i < 0:
+            return
+        depth, j = 0, i
+        while True:
+            c = text[j]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        yield text[i:j + 1]
+        i = j + 1
+
+
+def build_graph():
+    """Reconstruct the project's connectivity from its own .kicad_sch files.
+
+    Two pins share a net iff a global label with the same text sits at each of their
+    exact coordinates -- the house idiom, so this is not an approximation of the netlist,
+    it is the same rule the netlist exporter applies.
+    """
+    g = Graph()
+    sheets = sorted(SHEETS.glob("*.kicad_sch"))
+    assert sheets, f"no sheets under {SHEETS} -- run the generators in hardware/gen first"
+    for path in sheets:
+        text = path.read_text()
+        labels = {}
+        for m in re.finditer(
+            r'\(global_label "([^"]+)"\n\t\t\(shape \w+\)\n\t\t\(at ([-\d.]+) ([-\d.]+)', text
+        ):
+            labels[(round(float(m.group(2)), 3), round(float(m.group(3)), 3))] = m.group(1)
+        for block in _symbol_blocks(text):
+            lib_id = re.search(r'\(lib_id "([^"]+)"\)', block).group(1)
+            at = re.search(r"\(at ([-\d.]+) ([-\d.]+) (\d+)\)", block)
+            x, y = float(at.group(1)), float(at.group(2))
+            unit = re.search(r"\(unit (\d+)\)", block).group(1)
+            ref = re.search(r'\(property "Reference" "([^"]+)"', block).group(1)
+            lib, sym = lib_id.split(":", 1)
+            geom = unit_pins(extract_symbol(lib, sym), sym, int(unit))
+            for num in re.findall(r'\n\t\t\(pin "([^"]+)"', block):
+                if num not in geom:
+                    continue
+                px, py = pin_pos(x, y, geom[num])
+                net = labels.get((round(px, 3), round(py, 3)))
+                if net is None:
+                    continue   # no_connect, or an intentionally dangling pin
+                g.add(ref, num, unit, geom[num].etype, net, lib_id)
+    return g
+
+
+def reachable(g, seed_nets, cuts=CUTS, rails=RAILS, extra_edges=()):
+    """Every net reachable from `seed_nets` under the device model in this file's
+    docstring. `extra_edges` injects (ref, pin, net) nodes -- used only by the negative
+    controls below, to put the historical defect back and watch this check refuse it."""
+    net_pins = {k: list(v) for k, v in g.net_pins.items()}
+    pin_net = dict(g.pin_net)
+    comp_pins = {k: list(v) for k, v in g.comp_pins.items()}
+    for ref, pin, net in extra_edges:
+        net_pins.setdefault(net, []).append((ref, pin))
+        pin_net[(ref, pin)] = net
+        comp_pins.setdefault(ref, []).append(pin)
+        # An injected MCU pin is a real GPIO: give it a real electrical type and unit so
+        # the model treats it exactly as it treats every other pin on that part, rather
+        # than falling through to a default.
+        g.pin_type.setdefault((ref, pin), "bidirectional")
+        g.pin_unit.setdefault((ref, pin), g.pin_unit.get((ref, comp_pins[ref][0]), "1"))
+
+    seen, trace, queue = set(), {}, deque()
+    for n in seed_nets:
+        if n not in cuts and n not in rails:
+            seen.add(n)
+            queue.append(n)
+    while queue:
+        net = queue.popleft()
+        for ref, pin in net_pins.get(net, ()):
+            etype = g.pin_type.get((ref, pin), "passive")
+            passive_part = all(g.pin_type.get((ref, p), "passive") in _PASSIVE_TYPES
+                               for p in comp_pins[ref])
+            if passive_part:
+                outs = [p for p in comp_pins[ref] if p != pin]
+            else:
+                if etype not in _SINK_TYPES:
+                    continue
+                unit = g.pin_unit.get((ref, pin))
+                outs = [p for p in comp_pins[ref]
+                        if g.pin_type.get((ref, p)) in _DRIVER_TYPES
+                        and g.pin_unit.get((ref, p)) == unit]
+            for p in outs:
+                nxt = pin_net[(ref, p)]
+                if nxt in cuts or nxt in rails or nxt in seen:
+                    continue
+                seen.add(nxt)
+                trace[nxt] = (net, ref, pin, p)
+                queue.append(nxt)
+    return seen, trace
+
+
+def format_path(trace, target):
+    out, cur = [], target
+    while cur in trace:
+        src, ref, in_pin, out_pin = trace[cur]
+        out.append(f"    {src} --[{ref} pin {in_pin} -> pin {out_pin}]--> {cur}")
+        cur = src
+    out.append(f"    (seed) {cur}")
+    return "\n".join(reversed(out))
+
+
+@pytest.fixture(scope="module")
+def graph():
+    return build_graph()
+
+
+@pytest.fixture(scope="module")
+def supervisor(graph):
+    """The supervisor MCU, found by its library id rather than by a reference designator.
+    Every refdes on this project is assigned by placement order against a find_max_refs()
+    seed, so it shifts whenever any earlier sheet gains or loses a part -- naming one here
+    would be a claim this file cannot keep."""
+    refs = sorted({r for r, lib in graph.lib_id.items() if "STM32" in lib})
+    assert len(refs) == 1, f"expected exactly one STM32 on the board, found {refs}"
+    ref = refs[0]
+    nets = sorted({graph.pin_net[(ref, p)] for p in graph.comp_pins[ref]})
+    return ref, nets
+
+
+def test_supervisor_cannot_reach_the_step_or_witness_path(graph, supervisor):
+    """THE welfare property. Spec Sec.4.2: the supervisor "has no path to generate a step
+    pulse". Spec Sec.4.3: "Nor can it forge a dose on the witness line ... the
+    supervisor's driver is physically disconnected [in the armed state]."."""
+    ref, seeds = supervisor
+    seen, trace = reachable(graph, seeds)
+    hits = [t for t in TARGETS if t in seen]
+    assert not hits, (
+        f"the supervisor ({ref}) REACHES {hits} -- design spec Sec.4.3 requires its driver "
+        f"to be physically disconnected from the witness line in the armed state, and "
+        f"Sec.4.2 that it have no path to a step pulse:\n"
+        + "\n\n".join(format_path(trace, t) for t in hits)
+    )
+
+
+def test_the_supervisor_still_reaches_what_it_is_supposed_to(graph, supervisor):
+    """A property test that only ever passes is a property test that has stopped
+    measuring. The supervisor DOES legitimately reach the things it reads and the
+    inhibits it drives, and if this ever stops being true the test above has become
+    vacuous -- most likely because build_graph() silently produced an empty or
+    disconnected graph."""
+    _ref, seeds = supervisor
+    seen, _ = reachable(graph, seeds)
+    for expected in ("ABD_OUT", "VBAT_SENSE", "PRESET_DATA", "QUEUE_OVERFLOW",
+                     "QUIET_SW", "PRESET_CLK"):
+        assert expected in seen, (
+            f"the supervisor no longer reaches {expected!r}, which it is supposed to read "
+            f"or drive -- this test guards against the reachability check passing "
+            f"vacuously on a broken graph"
+        )
+
+
+def test_reachability_catches_a_spare_mcu_pin_wired_into_the_witness_input(graph, supervisor):
+    """NEGATIVE CONTROL, committed rather than run once by hand: wire a spare MCU pin
+    into the witness generator's own input stage and confirm this check refuses it.
+
+    PB10 is the pin that carried the historical defect (it drove `DOSE_PULSE_MCU` into
+    two 74HCT04 stages and onto the mux), and it is deliberately left unassigned on the
+    supervisor sheet, so it is the honest pin to use. `ENCODER_A` is the first net in the
+    DOSE_PULSE generation chain."""
+    ref, seeds = supervisor
+    seen, trace = reachable(graph, seeds + ["ENCODER_A"],
+                            extra_edges=[(ref, "22", "ENCODER_A")])
+    hits = [t for t in TARGETS if t in seen]
+    assert hits, (
+        "an MCU pin wired straight into ENCODER_A did NOT make this check fail -- the "
+        "check has stopped measuring the property it exists to measure"
+    )
+    assert "DOSE_PULSE" in hits, (
+        f"the injected defect was caught, but not on DOSE_PULSE ({hits}) -- the path this "
+        f"test is about is the one from the encoder input to the witness line"
+    )
+
+
+def test_name_membership_alone_does_not_catch_the_historical_defect(graph, supervisor):
+    """The check that DID let the defect through, run against the defect, so the record
+    shows why the reachability check had to replace it.
+
+    Reconstructs the Task 9 topology exactly: MCU pin PB10 on `DOSE_PULSE_MCU`, two
+    inverter stages to `DOSE_PULSE`, which the mux selects onto `WITNESS_OUT` whenever
+    ARM is asserted. Net-name membership -- "is any MCU pin labelled STEP, DIR or
+    WITNESS_OUT?" -- reports the board clean. Reachability does not.
+    """
+    ref, seeds = supervisor
+    inv = "U_HISTORICAL_74HCT04"
+    edges = [
+        (ref, "22", "DOSE_PULSE_MCU"),
+        (inv, "11", "DOSE_PULSE_MCU"), (inv, "10", "DOSE_PULSE_MID"),
+        (inv, "13", "DOSE_PULSE_MID"), (inv, "12", "DOSE_PULSE"),
+    ]
+    # The historical package is a stand-in, so give it the same shape the real one has:
+    # a passive-free part whose pins are inputs and outputs, unit-paired.
+    graph.pin_type.update({(inv, "11"): "input", (inv, "10"): "output",
+                           (inv, "13"): "input", (inv, "12"): "output"})
+    graph.pin_unit.update({(inv, "11"): "5", (inv, "10"): "5",
+                           (inv, "13"): "6", (inv, "12"): "6"})
+    graph.comp_pins[inv] = ["11", "10", "13", "12"]
+    try:
+        mcu_labels = {graph.pin_net[(ref, p)] for p in graph.comp_pins[ref]}
+        mcu_labels.add("DOSE_PULSE_MCU")
+        name_check_says = sorted(set(TARGETS) & mcu_labels)
+        assert not name_check_says, (
+            "setup error: the name check was supposed to pass on the historical defect"
+        )
+
+        seen, trace = reachable(graph, seeds + ["DOSE_PULSE_MCU"], extra_edges=edges)
+        assert "DOSE_PULSE" in seen and "WITNESS_OUT" in seen, (
+            "reachability did not catch the historical defect -- this test is the reason "
+            "the name check was replaced, and it has stopped demonstrating that:\n"
+            + format_path(trace, "DOSE_PULSE")
+        )
+    finally:
+        for key in list(graph.pin_type):
+            if key[0] == inv:
+                del graph.pin_type[key]
+        for key in list(graph.pin_unit):
+            if key[0] == inv:
+                del graph.pin_unit[key]
+        graph.comp_pins.pop(inv, None)
+
+
+def test_no_two_components_share_a_pin_coordinate():
+    """Connectivity here is by coordinate, so two DIFFERENT components' pins landing on
+    one point merge two nets silently. It has happened twice on this project (the level
+    shifter's decoupling cap onto a pull-down, and four gates of one package placed at
+    one origin) and ERC caught it both times -- but ERC catches it as a confusing
+    pin_to_pin error, and this reports the coordinate.
+
+    Pins of the SAME component may legitimately coincide: the stock
+    Connector:USB_C_Receptacle_PowerOnly_6P symbol draws its A9/B9 (VBUS) and A12/B12
+    (GND) pairs on one point each, by design.
+    """
+    offenders = {}
+    for path in sorted(SHEETS.glob("*.kicad_sch")):
+        text = path.read_text()
+        points = defaultdict(list)
+        for block in _symbol_blocks(text):
+            lib_id = re.search(r'\(lib_id "([^"]+)"\)', block).group(1)
+            at = re.search(r"\(at ([-\d.]+) ([-\d.]+) (\d+)\)", block)
+            x, y = float(at.group(1)), float(at.group(2))
+            unit = re.search(r"\(unit (\d+)\)", block).group(1)
+            ref = re.search(r'\(property "Reference" "([^"]+)"', block).group(1)
+            lib, sym = lib_id.split(":", 1)
+            geom = unit_pins(extract_symbol(lib, sym), sym, int(unit))
+            for num in re.findall(r'\n\t\t\(pin "([^"]+)"', block):
+                if num not in geom:
+                    continue
+                px, py = pin_pos(x, y, geom[num])
+                points[(round(px, 3), round(py, 3))].append(f"{ref}.{num}")
+        for point, refs in points.items():
+            if len({r.split(".")[0] for r in refs}) > 1:
+                offenders[f"{path.name} {point}"] = refs
+    assert not offenders, f"two components' pins on one coordinate: {offenders}"
+
+
+def test_every_global_label_and_no_connect_sits_on_a_real_pin():
+    """A label placed anywhere but on a pin connects nothing, and a no_connect placed
+    anywhere but on a pin marks nothing -- both are silent in ERC and in the netlist."""
+    orphans = {}
+    for path in sorted(SHEETS.glob("*.kicad_sch")):
+        text = path.read_text()
+        pins = set()
+        for block in _symbol_blocks(text):
+            lib_id = re.search(r'\(lib_id "([^"]+)"\)', block).group(1)
+            at = re.search(r"\(at ([-\d.]+) ([-\d.]+) (\d+)\)", block)
+            x, y = float(at.group(1)), float(at.group(2))
+            unit = re.search(r"\(unit (\d+)\)", block).group(1)
+            lib, sym = lib_id.split(":", 1)
+            geom = unit_pins(extract_symbol(lib, sym), sym, int(unit))
+            for num in re.findall(r'\n\t\t\(pin "([^"]+)"', block):
+                if num in geom:
+                    px, py = pin_pos(x, y, geom[num])
+                    pins.add((round(px, 3), round(py, 3)))
+        bad = []
+        for m in re.finditer(
+            r'\(global_label "([^"]+)"\n\t\t\(shape \w+\)\n\t\t\(at ([-\d.]+) ([-\d.]+)', text
+        ):
+            pt = (round(float(m.group(2)), 3), round(float(m.group(3)), 3))
+            if pt not in pins:
+                bad.append(f"label {m.group(1)} at {pt}")
+        for m in re.finditer(r"\(no_connect\n\t\t\(at ([-\d.]+) ([-\d.]+)\)", text):
+            pt = (round(float(m.group(1)), 3), round(float(m.group(2)), 3))
+            if pt not in pins:
+                bad.append(f"no_connect at {pt}")
+        if bad:
+            orphans[path.name] = bad
+    assert not orphans, f"labels/no-connects not on any pin: {orphans}"
+
+
+def test_no_net_has_only_one_pin(graph):
+    """`kicad-cli sch erc` on this project has "Global label only appears once in the
+    schematic" in its IGNORED list, so a net with exactly one pin on it -- a typo in a
+    label, a producer that was removed, a consumer that was never placed -- passes ERC
+    silently. This is the check that does not."""
+    singles = {net: pins[0] for net, pins in graph.net_pins.items() if len(pins) == 1}
+    assert not singles, (
+        f"nets with exactly one pin -- each is a signal that goes nowhere: {singles}"
+    )
+
+
+def test_the_witness_chain_carries_no_supervisor_net(graph):
+    """The sheet-level guards in both generators expressed as one project-wide check:
+    no net whose name ends in `_MCU` may touch any component that also touches a net in
+    the DOSE_PULSE generation chain. Cheaper than the reachability walk, narrower, and
+    it fails with a name a reader can act on."""
+    chain = {"ENCODER_A", "ENCODER_B", "ENCODER_Z", "ENC_XOR", "ENC_XOR_N", "ENC_REF",
+             "ENC_DIFF", "MOVED_N", "IDX_SEEN", "IDX_ARM", "WIT_IDLE", "STALL", "STALL_N",
+             "STALL_R_N", "WD_CO0_N", "WD_CO1_N", "DA_N", "DOSE_PULSE_RESET_N",
+             "DOSE_PULSE"}
+    missing = chain - set(graph.net_pins)
+    assert not missing, (
+        f"{sorted(missing)} do not exist in the schematic -- this test names the witness "
+        f"chain explicitly so that renaming a net cannot silently empty it"
+    )
+    offenders = {}
+    for ref, pins in graph.comp_pins.items():
+        nets = {graph.pin_net[(ref, p)] for p in pins}
+        if nets & chain:
+            mcu = sorted(n for n in nets if n.endswith("_MCU"))
+            if mcu:
+                offenders[ref] = mcu
+    assert not offenders, (
+        f"supervisor nets on a component in the DOSE_PULSE chain: {offenders}"
+    )

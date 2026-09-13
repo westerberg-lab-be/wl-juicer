@@ -127,7 +127,7 @@ def test_a_footprint_whose_courtyard_is_too_small_is_actually_caught(monkeypatch
     no longer reaches its own last pad, and confirms the same inside-courtyard logic the
     test above uses actually reports it.
     """
-    lib, mod = "wl-juicer", "Encoder_4W_Keyed"
+    lib, mod = "wl-juicer", "Encoder_5W_Keyed"
     key = f"{lib}:{mod}"
     good = kicad_pcb.extract_footprint(lib, mod)  # also populates/confirms the cache entry
 

@@ -37,6 +37,17 @@ FIVE STAGES, matching the brief's own step numbering:
   5. THE PANEL: PRIME, PURGE, and a momentary-only health-check button+LED -- never a
      continuously-lit indicator (spec Sec.7.2, wl-shook decision 11).
 
+  6. THE WITNESS GENERATOR (Task 9c, _place_witness()): the rotor encoder's own
+     connector (A, B and -- new at Task 9c -- the index channel Z) and the 74HC logic
+     that turns them into `DOSE_PULSE`. This is what makes spec Sec.4.3's promise true
+     rather than merely written: the supervisor has no pin on any net in that chain, so
+     in the armed state its driver really is physically disconnected from the witness
+     line. It lives on THIS sheet and not on the supervisor's because it must count
+     STEP and gen_juicer_sensors.py's own self_check() forbids STEP from appearing
+     there -- see _place_witness()'s docstring for the full reasoning, including the
+     two traps (the rotor rests AT the index; onset latency is PPR-dependent) and the
+     96 PPR commissioning floor the x4 quadrature decode sets.
+
 FIX ROUND 1 (commits 1da1a47, 24b3596 -- coordinator review of the first build):
 CONTRACT_NETS grew 7 -> 12 for this sheet (project-wide 17 -> 22). The rate limiter
 (Step 4) is no longer an RC monostable -- a -6% tolerance budget the witness decoder's
@@ -101,8 +112,17 @@ CONTRACT_NETS = {
     "REWARD_IN", "ARM_SW", "QUIET_SW", "QUEUE_OVERFLOW_CLR_N",      # consumed
     "STEP", "DIR", "DOSE_ACTIVE", "QUIET", "ARM", "QUEUE_OVERFLOW",  # produced
     "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD",                     # produced
+    "DOSE_PULSE",                                                   # produced, Task 9c
 }
-assert len(CONTRACT_NETS) == 13
+assert len(CONTRACT_NETS) == 14
+
+# TASK 9c: nets this sheet must NEVER label. The supervisor MCU lives on
+# sensors.kicad_sch and every net it touches there is named `<something>_MCU`; the
+# witness generator on THIS sheet must share none of them. Asserted mechanically in
+# self_check() rather than left as a comment, the mirror image of
+# gen_juicer_sensors.py's own FORBIDDEN_NETS -- so the "no MCU pin in the DOSE_PULSE
+# path" property is enforced from both sides of the sheet boundary, not just one.
+FORBIDDEN_LABEL_SUFFIX = "_MCU"
 
 # ---------------------------------------------------------------------------
 # Footprints. Every one checked directly against this machine's installed KiCad
@@ -121,6 +141,9 @@ FOOTPRINT_CRYSTAL = "Crystal:Crystal_HC49-4H_Vertical"         # THT, hand-solde
 # one THT-shaped part this sheet needs.
 FOOTPRINT_SW_PUSH = "Button_Switch_THT:SW_PUSH_6mm"
 FOOTPRINT_SW_DIP8 = "Button_Switch_THT:SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm"
+FOOTPRINT_ENCODER_CONN = "wl-juicer:Encoder_5W_Keyed"          # Task 4's own custom
+# footprint, widened from 4 to 5 ways at Task 9c (gen_wl_juicer_footprints.py) when the
+# encoder's index channel became the thing the witness pulse is made of.
 
 # ---------------------------------------------------------------------------
 # Layout grid -- same GRID() helper and ROW_PITCH discipline as every sibling generator.
@@ -228,6 +251,22 @@ X_QUEUE_LATCH, Y_QUEUE_LATCH = GRID(76.2), Y_ROW8    # NAND package: QUEUE_ROOM
 X_MONO_OVERFLOW, Y_MONO_OVERFLOW = GRID(132.08), Y_ROW8   # monostable package:
 # the overflow-event shaper (unit A used, unit B tied off)
 
+# Row 18 -- TASK 9c: the witness generator (encoder connector + the logic that turns
+# its A/B/Z into DOSE_PULSE). Placed BELOW the existing annotation rows rather than
+# inserted at row 9, purely so none of Y_NOTE1..9 renumber: every one of those
+# constants is referenced by _place_annotations() and a renumbering diff would bury the
+# real change. Row indices carry no electrical meaning on this sheet.
+Y_ROW_WITNESS = GRID(18 * ROW_PITCH)
+X_ENC_CONN = GRID(20)        # the 5-way encoder connector
+X_ENC_PULLS = GRID(45.72)    # its three 100k channel pull-downs
+X_WIT_XOR = GRID(88.9)       # 74HC86: x4 quadrature decode + two inverters
+X_WIT_FF1 = GRID(144.78)     # 74HC74: ENC_REF capture + the MOVED latch
+X_WIT_FF2 = GRID(200.66)     # 74HC74: the IDX_SEEN latch + DOSE_PULSE itself
+X_WIT_NAND3 = GRID(256.54)   # 74LS10: the STALL latch + the completion AND
+X_WIT_NOR = GRID(312.42)     # 74HC02: STALL_R_N, WIT_IDLE, IDX_ARM
+X_WIT_WD0 = GRID(368.3)      # 74HC193: stall watchdog, ENC_XOR phase 0
+X_WIT_WD1 = GRID(424.18)     # 74HC193: stall watchdog, ENC_XOR phase 1
+
 # Rows 9+: on-sheet annotation text blocks.
 Y_NOTE1 = GRID(9 * ROW_PITCH)    # step clock value + T_fault + EMC layout constraints
 Y_NOTE2 = GRID(10 * ROW_PITCH)   # edge detect (verbatim)
@@ -238,6 +277,8 @@ Y_NOTE6 = GRID(14 * ROW_PITCH)   # PRIME/PURGE (verbatim) + panel (verbatim)
 Y_NOTE7 = GRID(15 * ROW_PITCH)   # control-logic design notes (re-trigger fix, ARM gate)
 Y_NOTE8 = GRID(16 * ROW_PITCH)   # build-incompleteness + preset readback + fix-round index
 Y_NOTE9 = GRID(17 * ROW_PITCH)   # fix round 3: queue saturation + latched overflow
+Y_NOTE10 = GRID(19 * ROW_PITCH)  # TASK 9c: the witness generator, its PPR floor and
+# its commissioning requirements (below the witness row itself, row 18)
 NOTE_DY = GRID(5.08)
 
 
@@ -1645,6 +1686,534 @@ def _place_panel_and_por(sch, refs):
     refs["por_c"] = c_por
 
 
+# ---------------------------------------------------------------------------
+# TASK 9c -- the witness generator. Per-unit pin maps for the two gate packages this
+# stage adds that _GATE4_PINS above does not cover, both read from the installed
+# symbols via unit_pins() before use rather than typed from a remembered pinout:
+#   74HC02 (quad 2-input NOR): unit -> (inA, inB, out). NOTE the output pin number is
+#   BELOW its own inputs on units 1 and 2 -- the real 7402 layout, which is NOT the
+#   7400/7408/7432/7486 layout _GATE4_PINS encodes. Using _GATE4_PINS here would have
+#   silently swapped an input for an output.
+_NOR4_PINS = {1: ("2", "3", "1"), 2: ("5", "6", "4"), 3: ("8", "9", "10"), 4: ("11", "12", "13")}
+#   74LS10 (triple 3-input NAND): unit -> (inA, inB, inC, out).
+_NAND3_PINS = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
+
+
+def _nor2(sch, ref, unit, x, y, in1, in2, out):
+    pins = sch.place("74xx", "74HC02", ref, "74HC02", x, y, unit=unit, footprint=FOOTPRINT_SOIC14)
+    a, b, o = _NOR4_PINS[unit]
+    for pnum, net in ((a, in1), (b, in2)):
+        px, py = pin_pos(x, y, pins[pnum])
+        sch.label(net, px, py)
+    px, py = pin_pos(x, y, pins[o])
+    sch.label(out, px, py)
+
+
+def _nand3(sch, ref, unit, x, y, in1, in2, in3, out):
+    pins = sch.place("74xx", "74LS10", ref, "SN74HC10N", x, y, unit=unit, footprint=FOOTPRINT_SOIC14)
+    a, b, c, o = _NAND3_PINS[unit]
+    for pnum, net in ((a, in1), (b, in2), (c, in3)):
+        px, py = pin_pos(x, y, pins[pnum])
+        sch.label(net, px, py)
+    px, py = pin_pos(x, y, pins[o])
+    sch.label(out, px, py)
+
+
+# 74HC74 (dual D flip-flop with asynchronous ~S/~R): unit -> pin roles, read from the
+# installed symbol via unit_pins() before use. Unit 3 is the power pseudo-unit.
+_DFF_PINS = {
+    1: {"R": "1", "D": "2", "C": "3", "S": "4", "Q": "5", "QN": "6"},
+    2: {"R": "13", "D": "12", "C": "11", "S": "10", "Q": "9", "QN": "8"},
+}
+
+
+def _dff(sch, ref, unit, x, y, d, c, s_n, r_n, q=None, q_n=None):
+    """One 74HC74 flip-flop. `q`/`q_n` None -> that output is no_connect()'d (the same
+    "an unused OUTPUT is no-connected, an unused INPUT is tied" convention every
+    counter on this sheet already uses for its QA-QD)."""
+    pins = sch.place("74xx", "74HC74", ref, "74HC74", x, y, unit=unit, footprint=FOOTPRINT_SOIC14)
+    m = _DFF_PINS[unit]
+    for role, net in (("D", d), ("C", c), ("S", s_n), ("R", r_n)):
+        px, py = pin_pos(x, y, pins[m[role]])
+        sch.label(net, px, py)
+    for role, net in (("Q", q), ("QN", q_n)):
+        px, py = pin_pos(x, y, pins[m[role]])
+        if net is None:
+            sch.no_connect(px, py)
+        else:
+            sch.label(net, px, py)
+
+
+def _tie_unused_nor(sch, ref, unit, x, y):
+    """A spare 74HC02 unit: both inputs to GND, output no_connect -- the same "never
+    leave a CMOS input floating" convention every other spare gate on this project
+    uses (_tie_unused_gate() above, for the 7400-family pin map)."""
+    pins = sch.place("74xx", "74HC02", ref, "74HC02", x, y, unit=unit, footprint=FOOTPRINT_SOIC14)
+    a, b, o = _NOR4_PINS[unit]
+    for pnum in (a, b):
+        px, py = pin_pos(x, y, pins[pnum])
+        sch.label("GND", px, py)
+    px, py = pin_pos(x, y, pins[o])
+    sch.no_connect(px, py)
+
+
+def _place_witness(sch, refs):
+    """TASK 9c, Step 3: DOSE_PULSE, derived from the ENCODER, with no MCU pin anywhere
+    in its path. This is the stage that makes design spec Sec.4.3's own promise true --
+    "in the armed state the supervisor's driver is physically disconnected ... enforced
+    by the multiplexer, not by firmware discipline" -- rather than merely asserted.
+
+    WHY IT IS ON THIS SHEET AND NOT ON THE SUPERVISOR'S (a deliberate deviation from
+    task-9c-brief.md, which names gen_juicer_sensors.py). The watchdog below must count
+    STEP, and the encoder must reach this logic; gen_juicer_sensors.py's own
+    self_check() asserts that STEP/DIR/WITNESS_OUT never appear as a label on the
+    supervisor's sheet, mechanically. Building the witness generator there would have
+    required WEAKENING that assertion in the same commit that exists because a weak
+    check let a defect through. This sheet carries no MCU pin at all (its own
+    self_check() now asserts that no `*_MCU` label appears here), so the separation is
+    structural on both sides instead of relaxed on one.
+
+    ---------------------------------------------------------------------------------
+    THE PART THIS DEPENDS ON, FROM THE MANUFACTURER'S OWN DOCUMENT (Step 1).
+    Same Sky (formerly CUI Devices) "SERIES: NEMA11-AMT112S | DESCRIPTION: STEPPER
+    SERVO MOTOR", datasheet dated 09/12/2024, revision 1.03 ("CUI Devices rebranded to
+    Same Sky", p.6 REVISION HISTORY), fetched directly from the manufacturer's own
+    domain sameskydevices.com (/product/resource/nema11-amt112s.pdf), not a distributor
+    mirror:
+      - p.2, "AMT112S ENCODER / INCREMENTAL CHARACTERISTICS": channels = "CMOS Voltage:
+        A, B, Z"; index = "one pulse per 360 degree rotation". So the index exists, and
+        it is one pulse per REVOLUTION regardless of the programmed PPR.
+      - p.2, "ENCODER WAVEFORMS", Figure 1 and its parameter table: with R = resolution,
+        T (period) = 360/R mechanical degrees, P (pulse width) = T/2, S (A/B state
+        width) = P/2, and I (INDEX WIDTH) = P/2. So the index is asserted for exactly
+        T/4 = 90/R mechanical degrees -- ONE quadrature count of the 4R counts in a
+        revolution. At the factory-default 400 PPR that is 0.225 deg; at the selectable
+        minimum 48 PPR, 1.875 deg. Both are enormous against any logic setup time, and
+        both are far SHORTER than one 1.8 deg motor step at 400 PPR -- which matters,
+        see THE ALIGNMENT QUESTION below.
+      - p.5, "ENCODER CONNECTIONS" (the 17-way combo connector, mating part JAE
+        FI-W17S): pin 12 = "Z+", alongside pin 10 = "A+", pin 8 = "B+", pin 6 = "+5 V",
+        pin 4 = "GND". The index IS on a conductor this board can land, on the same
+        connector as A and B -- so Step 1's stop-and-report condition does not apply.
+      - p.2, "AMT112S ENCODER / ELECTRICAL": VDD 4.5-5.5 V, output high >= VDD-0.1 V,
+        output low <= 0.1 V, 15 mA/channel, rise/fall 8 ns. Z is the same 5 V CMOS
+        push-pull driver as A and B, so it needs no level shift into 74HC at +5 V.
+      - p.2, note 2: "Zero position alignment set with AMT One Touch Zero(TM) module,
+        AMT Viewpoint(TM) PC software, or serial commands." The index ANGLE is settable
+        at commissioning. This is the same bench operation that sets the resolution
+        (note 1: "Resolution programmed with AMT Viewpoint(TM) PC software. Default
+        resolution set to 400 PPR."), and neither is readable from this board.
+
+    ---------------------------------------------------------------------------------
+    THE LOGIC PARTS, EACH CONFIRMED AGAINST ITS OWN MANUFACTURER DATASHEET before its
+    pins were wired -- pin numbers, active levels and the one behaviour each device is
+    being relied on for. Fetched directly from Nexperia (assets.nexperia.com), not from
+    a distributor mirror or from memory of the 7400 family:
+      - "74HC193; 74HCT193 Presettable synchronous 4-bit binary up/down counter",
+        Rev. 8, 14 March 2024. Table 2 pin description: D0-D3 = 15, 1, 10, 9; CPD = 4;
+        CPU = 5; PL = 11 (asynchronous parallel load, active LOW); TCU = 12 (terminal
+        count up, active LOW); TCD = 13; MR = 14 (asynchronous master reset, active
+        HIGH); GND 8, VCC 16. Behaviour relied on: the up-count configuration, the
+        count-15 TCU assertion and the MR override, all quoted under THE STALL WATCHDOG
+        below. Already this sheet's own counter of choice (four in the dose
+        down-counter, two in the rate limiter), so no new part family is introduced.
+      - "74HC74; 74HCT74 Dual D-type flip-flop with set and reset; positive
+        edge-trigger", Rev. 9, 2 April 2024. Table 2: 1RD 1, 1D 2, 1CP 3, 1SD 4, 1Q 5,
+        1Q-bar 6, GND 7, 2Q-bar 8, 2Q 9, 2SD 10, 2CP 11, 2D 12, 2RD 13, VCC 14 -- nSD
+        and nRD are both "asynchronous ... (active LOW)". Table 3 (the asynchronous
+        table) gives the case this stage actually depends on: with nSD and nRD BOTH
+        LOW, nQ = H and nQ-bar = H, and Table 4 confirms the clock is LOW-to-HIGH
+        edge-triggered. Section 1 adds a property worth having on the two encoder-
+        derived clocks: "Schmitt-trigger action in the clock input, makes the circuit
+        highly tolerant to slower clock rise and fall times." NEW PART FAMILY on this
+        board, and the only one this stage adds: an edge-triggered latch is the right
+        primitive for "remember that this edge happened", and building four of them
+        from cross-coupled NANDs would cost more packages, not fewer.
+      - "74HC10; 74HCT10 Triple 3-input NAND gate", Rev. 5, 20 February 2024. Table 2:
+        A = 1, 3, 9; B = 2, 4, 10; C = 13, 5, 11; Y = 12, 6, 8; GND 7, VCC 14 -- note
+        that unit 1's own C input is pin 13, which is NOT where the 2-input 7400-family
+        map (_GATE4_PINS) would put anything, and is exactly the kind of assumption
+        that produces a schematic that passes ERC and is wrong. SUBSTITUTION, same as
+        74LS08/74LS32 elsewhere on this sheet: no "74HC10" symbol is installed, so the
+        extends-free "74LS10" symbol is placed with its Value overridden to the real
+        intended part, SN74HC10N.
+      - "74HC02; 74HCT02 Quad 2-input NOR gate", Rev. 9, 15 February 2024. Table 2:
+        Y = 1, 4, 10, 13; A = 2, 5, 8, 11; B = 3, 6, 9, 12. The OUTPUT of units 1 and 2
+        is numerically BELOW their own inputs -- the real 7402 layout, and again not
+        the 7400/7408/7432/7486 layout _GATE4_PINS encodes. _NOR4_PINS above exists
+        because of that difference; using _GATE4_PINS here would have wired an input
+        where an output belongs.
+
+    ---------------------------------------------------------------------------------
+    TRAP 1, AND WHY THE PREMISE BEHIND IT IS A COMMISSIONING REQUIREMENT, NOT A FACT.
+    task-9c-brief.md states it as given: "The rotor rests AT the index ... at rest the
+    index is already asserted." That is true only if the encoder's zero has been set so
+    that the index WINDOW contains the rotor's rest angle. The window is 90/R degrees
+    wide (0.225 deg at 400 PPR) and the rest angle repeats every 1.8 deg step, so for an
+    arbitrarily assembled unit the rest angle falls inside the window about one time in
+    eight. It is a fixed property of a given assembly: if it is not true, it is not true
+    for every dose that box ever delivers.
+
+    So this circuit is built to be CORRECT either way, and TIGHT when the alignment is
+    done. Write alpha for the rotor angle, measured from the rest position in
+    revolutions, at which the index's RISING edge occurs; alpha lies in (0, 1].
+      - Aligned (rest inside the window): Z is HIGH at rest, falls as the rotor leaves
+        the window, and rises again one revolution later at alpha = 1 - (rest offset
+        inside the window), so alpha is within one index width of 1 -- 0.999375 or
+        better at 400 PPR. The falling edge then certifies a whole revolution to within
+        0.225 deg, and a rotor that loses more than that never re-enters the window at
+        all, so even sub-degree step loss shows up as a dose that never completes.
+      - Unaligned: Z is LOW at rest and alpha is wherever the index happens to sit. The
+        circuit still works -- it never completes a dose the rotor did not at least
+        partly turn -- but the falling edge then certifies only "the rotor reached
+        alpha", which can be much less than a revolution.
+    THE COMMISSIONING NOTE THEREFORE SAYS: set the encoder zero to the rotor's rest
+    position on the same bench pass that sets the resolution. The board cannot check
+    this; what it CAN do is fail safe if it is wrong, which it does.
+
+    A design that waits for "the next index pulse AFTER the dose ends" waits forever in
+    the aligned case, because at rest the rotor is inside the window and Z is already
+    HIGH with no edge left to come. This circuit does not do that. It uses the index's
+    own RISING edge, latched into a flip-flop whose clear is RELEASED at dose start
+    (IDX_ARM below), so the level already standing at dose start is not mistaken for a
+    crossing, and the crossing that matters is the one that happens DURING the dose. The
+    alternative -- testing Z as a LEVEL at dose end -- is tighter when the alignment is
+    right and fails on every single dose when it is not, so the edge latch dominates it.
+
+    ---------------------------------------------------------------------------------
+    TRAP 2 -- ONSET LATENCY IS PPR-DEPENDENT, AND THE FLOOR IS 96 PPR, NOT 400.
+    Spec Sec.2.2 requires the rising edge to mark encoder-confirmed rotor onset within
+    +-1 ms. Detection granularity is set by how far the shaft must turn before the
+    encoder output this circuit watches changes at all:
+      - Watching channel A alone, that is one A period, 360/R degrees -- 200 ms / R in
+        time at the nominal 200 ms revolution: 0.5 ms at 400 PPR but 4.2 ms at 48 PPR,
+        which fails +-1 ms outright. This is the figure task-9c-brief.md quotes.
+      - This circuit does not watch A alone. ENC_XOR = A XOR B changes state at EVERY
+        one of the 4R quadrature transitions in a revolution (the standard x4 decode:
+        the quadrature state sequence 00-10-11-01 makes A XOR B toggle on each step of
+        it), and ENC_DIFF compares ENC_XOR against a reference captured at dose start,
+        so the FIRST transition in EITHER direction is detected. Granularity is
+        therefore ONE QUADRATURE COUNT, 360/(4R) = 90/R degrees.
+      - In time, at the nominal 1.8 deg/ms: (90/R)/1.8 = 50/R ms. 0.125 ms at the
+        factory-default 400 PPR; 0.52 ms at 96 PPR; 1.04 ms at 48 PPR.
+      - The rotor is accelerating out of rest during the first step, so the uniform-
+        velocity figure understates it. The bound that does not depend on the rotor's
+        acceleration profile is angular: if one quadrature count is smaller than one
+        full motor step (1.8 deg), the first transition necessarily occurs DURING the
+        first commanded step, hence within that step's own 1 ms period. That needs
+        90/R <= 1.8, i.e. R >= 50.
+      - The AMT112S's selectable resolutions (same datasheet page) are 48, 96, 100,
+        125, 192, 200, 250, 256, 360, 384, 400, 500, 512, 768, 800, 1000, 1024, 1600,
+        2000, 2048, 2500, 4096. **The floor is 96 PPR** -- the lowest selectable value
+        above 50, at which one quadrature count is 0.9375 deg, just over half a step.
+        Only 48 PPR fails. The factory default of 400 sits 4x above the floor and puts
+        the first transition an eighth of a step in.
+    COMMISSIONING NOTE, ON THE SHEET (NOTE10): do not program this encoder below 96 PPR.
+    The board cannot read the setting back, and 48 PPR breaks the +-1 ms guarantee.
+
+    ---------------------------------------------------------------------------------
+    THE CIRCUIT. Every net below is local to this sheet except DOSE_PULSE (produced),
+    and DOSE_ACTIVE / STEP / POR / POR_N (already on this sheet).
+
+        ENC_XOR            = XOR(ENCODER_A, ENCODER_B)                [x4 decode]
+        ENC_XOR_N          = XOR(ENC_XOR, +5V)                        [inverter]
+        DA_N               = XOR(DOSE_ACTIVE, +5V)                    [inverter]
+        ENC_REF            = DFF(D=ENC_XOR, C=DOSE_ACTIVE)            [captured at start]
+        ENC_DIFF           = XOR(ENC_XOR, ENC_REF)                    [0 at start]
+        MOVED/MOVED_N      = DFF(D=1, C=ENC_DIFF, ~S=STALL_N, ~R=DOSE_ACTIVE)
+        IDX_SEEN           = DFF(D=1, C=ENCODER_Z, ~S=POR_N, ~R=IDX_ARM)
+        WIT_IDLE           = NOR(DOSE_ACTIVE, DOSE_PULSE)
+        IDX_ARM            = NOR(WIT_IDLE, WIT_IDLE)                  [inverter]
+        WD0                = 74HC193: CPU=STEP, ~PL=ENC_XOR,   D0-3=0, MR=POR
+        WD1                = 74HC193: CPU=STEP, ~PL=ENC_XOR_N, D0-3=0, MR=POR
+        STALL              = NAND3(WD_CO0_N, WD_CO1_N, STALL_N)       [latch, half 1]
+        STALL_N            = NAND3(STALL_R_N, STALL, STALL)           [latch, half 2]
+        STALL_R_N          = NOR(ENCODER_Z, POR)
+        DOSE_PULSE_RESET_N = NAND3(DA_N, IDX_SEEN, STALL_N)
+        DOSE_PULSE         = DFF(~S=MOVED_N, ~R=DOSE_PULSE_RESET_N)   [SR latch]
+
+    READ AS THREE CLAIMS:
+      RISE -- "the rotor moved." ENC_REF captures the quadrature parity at the instant
+      DOSE_ACTIVE goes HIGH (the rotor is stationary then, so there is no sampling race),
+      ENC_DIFF is 0 immediately after that capture by construction, and its first RISING
+      edge is the first quadrature transition of this dose. MOVED latches it; MOVED_N
+      sets the DOSE_PULSE flip-flop. Latency is one quadrature count (above).
+      FALL -- "the sequencer issued every commanded step AND the encoder confirms the
+      rotor crossed the index during this dose AND the rotor never stopped." All three
+      are LEVELS held in flip-flops, ANDed in one NAND3, so the falling edge does not
+      depend on the ORDER in which the last step and the index crossing arrive. That
+      matters: with the encoder zero aligned to the rest angle those two events are
+      within one index width of each other, and any circuit that had to decide which
+      came first would have a race exactly at the commissioned alignment.
+      HOLD -- "something is wrong." STALL_N LOW blocks the reset unconditionally and
+      also forces MOVED HIGH (the flip-flop's own ~S), so the line goes HIGH even when
+      the rotor never moved at all and stays HIGH past T_fault.
+
+    THE STALL WATCHDOG, AND WHY TWO COUNTERS. WD0/WD1 are two 74HC193 (the same part
+    this sheet already uses four of) counting UP on STEP from a hardwired preset of
+    0000, each asynchronously reloaded to 0 through ~LOAD by OPPOSITE phases of
+    ENC_XOR. Whichever phase ENC_XOR is currently in holds one counter at zero; the
+    other counts. A quadrature transition swaps them, so in healthy operation neither
+    ever leaves 0 for long: one ENC_XOR phase lasts 50/R ms = 50/R steps, i.e. 0.125
+    steps at the factory-default 400 PPR and 0.52 steps at the 96 PPR floor.
+      THE TRIP POINT, FROM THE PART'S OWN DATASHEET rather than from the pin name:
+      Nexperia "74HC193; 74HCT193 Presettable synchronous 4-bit binary up/down
+      counter", Rev. 8, 14 March 2024, Section 1: "When the circuit has reached the
+      maximum count state of 15, the next HIGH-to-LOW transition of CPU will cause TCU
+      to go LOW." Loaded to 0000, the counter reaches 15 on the 15th LOW-to-HIGH
+      transition of CPU and TCU (pin 12) asserts on that same pulse's falling edge. So
+      the trip is FIFTEEN commanded steps -- about 15 ms at 1 kHz -- with no encoder
+      motion in either direction.
+      Margins: it cannot false-trip (15 steps against a healthy 0.52-step phase is 29x
+      at the PPR floor and 120x at the default -- equivalently, it fires only if the
+      rotor is turning at under ~1% of the commanded rate, which is a stall) and it
+      cannot miss one (15 steps fits inside even the shortest 200-step dose).
+      One counter alone cannot do this: a stall freezes ENC_XOR in one of its two
+      states, and a single counter reloaded on that state would be held at zero for
+      half of all possible stalls, detecting nothing.
+      THE UP-COUNT CONFIGURATION IS THE DATASHEET'S OWN, not an inference from the pin
+      names: same section, "If the CPU clock is pulsed while CPD is held HIGH, the
+      device will count up" -- CPD (pin 4) is tied to +5V here and CPU (pin 5) carries
+      STEP. It is the mirror image of the configuration _place_down_counter() and
+      _place_rate_limit_counter() already use on this sheet for counting down.
+      MR = POR makes both counters read 0 at power-up -- same section: "A HIGH level
+      on the master reset (MR) input will disable the parallel load gates, override
+      both clock inputs and set all outputs (Q0 to Q3) LOW" -- so TCU is inactive and
+      the STALL latch comes up cleared DETERMINISTICALLY. Same standard fix round 4
+      applied to the QUEUE_OVERFLOW latch, for the same reason: a fault flag that can
+      come up spuriously set trains people to ignore it. Without MR, the counter not
+      currently held loaded would power up in an arbitrary state, and one state in
+      sixteen is 15 -- a spurious stall on roughly one power-up in sixteen.
+      The latch clears only when the rotor actually reaches the index again
+      (STALL_R_N = NOR(ENCODER_Z, POR)), so a jam is not forgiven by merely twitching.
+
+    A NOTE ON A FAILURE MODE THAT IS OTHERWISE SILENT: an UNPLUGGED ENCODER pulls
+    ENCODER_A/B/Z to GND through the three 100k pull-downs placed below, so ENC_XOR is
+    static, WD1 counts, and the line goes HIGH at 15 steps and stays there. Without the
+    watchdog that case -- like a dead drive or an open motor coil -- would produce NO
+    rising edge at all, and spec Sec.2.2 reads a LOW line as "armed, healthy, idle". A
+    commanded dose that delivered nothing would have been recorded as nothing having
+    happened. Spec Sec.5.1 already states the intended behaviour ("the encoder never
+    confirms a completed revolution, and the witness line decays into FAULT"); the
+    watchdog is what makes that true when the rotor produces no motion whatsoever.
+
+    THE SELF-TERMINATING RESET IS SAFE BY CONSTRUCTION, NOT BY TIMING. When the dose
+    completes, DOSE_PULSE_RESET_N goes LOW, the flip-flop clears, DOSE_PULSE falls,
+    WIT_IDLE rises, IDX_ARM falls, IDX_SEEN clears, and DOSE_PULSE_RESET_N returns
+    HIGH. That release path runs THROUGH the flip-flop's own output plus three more
+    gates, so it cannot possibly complete before the flip-flop has already cleared --
+    the thing that ends the reset is caused by the reset having worked. No gate-delay
+    budget is being relied on anywhere in this stage.
+
+    CASE TABLE, checked against task-9c-brief.md's own required behaviour -- and
+    SIMULATED, not only reasoned about: tests/test_witness_logic.py builds a gate-level
+    model of the seven devices below out of this project's own schematics (so it tests
+    what is placed, not what was intended), drives a rotor model that produces A/B/Z from
+    a shaft angle, and runs every row. Figures in the table are that simulation's, at the
+    factory-default 400 PPR:
+      Normal 1-revolution dose     rises 0.09 commanded steps (~94 us) after the dose
+                                   begins -- one quadrature count of rotation -- and
+                                   falls on the last commanded step. Width = the true
+                                   delivery interval, as spec Sec.2.2 requires.
+      Normal 4-revolution dose     identical; IDX_SEEN latches on the first crossing and
+                                   the flip-flop is set once, so ONE pulse, not four.
+      Rotor stalls immediately     no quadrature transition -> watchdog trips at step
+                                   14.5 (simulated; the 15th STEP pulse's falling edge)
+                                   -> MOVED forced -> line HIGH; reset blocked by
+                                   STALL_N -> HIGH past T_fault -> FAULT.
+      Rotor stalls mid-dose        same watchdog, same result, at any N. (This is the
+                                   case a "one index crossing per dose" design misses
+                                   for N >= 2: the crossing has already happened.)
+      Loses steps, still crosses   no stall (the rotor is still moving); if the crossing
+                                   has not happened when the last step is issued, the
+                                   reset simply waits for it -- the pulse is LATE, not
+                                   absent, and its width is the honest delivery
+                                   interval.
+      Supervisor hung/wrong/hostile  it has no pin on any net in this stage, which
+                                   tests/test_netlist.py asserts by transitive
+                                   reachability rather than by net-name membership.
+      Encoder unplugged            A/B/Z pulled LOW -> no motion to see -> watchdog ->
+                                   line HIGH -> FAULT, rather than the silence a LOW
+                                   line would mean.
+      Loses 2% of steps, zero      the final index crossing sits one index width before
+      ALIGNED to the rest angle     the end of the revolution, so the rotor never reaches
+                                   it: the dose correctly fails to complete. This is the
+                                   concrete thing the commissioning alignment buys, and
+                                   tests/test_witness_logic.py checks both halves of it.
+
+    WHAT THIS DOES NOT CERTIFY, STATED PLAINLY. The index gives one crossing per
+    revolution, so the falling edge certifies the rotor reached the LAST crossing it
+    made -- within (1 - alpha) of a revolution of the commanded end, which the
+    commissioning alignment shrinks to one index width. Two residual limits:
+      1. For a dose of N >= 2 revolutions, IDX_SEEN latches on the FIRST crossing, so a
+         rotor that turns continuously but SLIPS cumulatively (a stepper losing an
+         electrical cycle now and then, never actually stopping) can under-deliver
+         without tripping either the index test or the watchdog. Closing this needs a
+         divide-by-200 chain on STEP and a count of index crossings against commanded
+         revolutions -- roughly three more packages -- and it does not arise at the
+         nominal 1-revolution dose (spec Sec.4.2/5.2), where a slip large enough to
+         matter stops the final crossing happening at all. Not built; named here so the
+         bound is on the record rather than discovered later.
+      2. If the encoder zero is NOT aligned to the rest angle and alpha is small, the
+         falling edge certifies less rotation than it appears to. Same mitigation: the
+         commissioning note.
+    """
+    conn_ref = sch.next_ref("J")
+    cpins = sch.place("wl-juicer", "Encoder_5W", conn_ref, "Encoder_5W",
+                      X_ENC_CONN, Y_ROW_WITNESS, footprint=FOOTPRINT_ENCODER_CONN,
+                      extra_props={"Description": "Rotor quadrature encoder + index, read "
+                                                  "independently of the drive -- the only "
+                                                  "source of DOSE_PULSE (spec Sec.6.1)"})
+    for num, net in (("1", "+5V"), ("2", "GND"), ("3", "ENCODER_A"),
+                     ("4", "ENCODER_B"), ("5", "ENCODER_Z")):
+        px, py = pin_pos(X_ENC_CONN, Y_ROW_WITNESS, cpins[num])
+        sch.label(net, px, py)
+    # One 100k pull-down per encoder channel. The encoder's own 5 V CMOS push-pull
+    # output (15 mA/channel) overpowers 100k by four orders of magnitude when it is
+    # present; when it is NOT -- unplugged cable, dead encoder, broken conductor --
+    # these are what give the three inputs a defined LOW instead of a floating CMOS
+    # input, and a defined LOW is what makes the stall watchdog above fire. Same weak-
+    # pull magnitude and same "give an undriven CMOS input a real DC path to its safe
+    # default" purpose as every other 100k on this project.
+    for i, net in enumerate(("ENCODER_A", "ENCODER_B", "ENCODER_Z")):
+        two_pin(sch, "Device", "R", "R", "100k", X_ENC_PULLS, Y_ROW_WITNESS + i * SAT_DY,
+                net, "GND", footprint=FOOTPRINT_R)
+
+    # --- quadrature x4 decode + the two inverters this stage needs -------------
+    u_xor = sch.next_ref("U")
+    _gate2(sch, "74xx", "74HC86", u_xor, 1, "74HC86", X_WIT_XOR, Y_ROW_WITNESS + 0 * GATE_DY,
+           "ENCODER_A", "ENCODER_B", "ENC_XOR", footprint=FOOTPRINT_SOIC14)
+    _gate2(sch, "74xx", "74HC86", u_xor, 2, "74HC86", X_WIT_XOR, Y_ROW_WITNESS + 1 * GATE_DY,
+           "ENC_XOR", "ENC_REF", "ENC_DIFF", footprint=FOOTPRINT_SOIC14)
+    # Units 3 and 4 are XORs used as INVERTERS (one input tied to +5V: A XOR 1 = ~A).
+    # Deliberate, not a shortage workaround dressed up: it keeps this stage at three
+    # gate packages with every unit doing real work, instead of adding a sixth package
+    # for two inversions and tying four units off.
+    _gate2(sch, "74xx", "74HC86", u_xor, 3, "74HC86", X_WIT_XOR, Y_ROW_WITNESS + 2 * GATE_DY,
+           "ENC_XOR", "+5V", "ENC_XOR_N", footprint=FOOTPRINT_SOIC14)
+    _gate2(sch, "74xx", "74HC86", u_xor, 4, "74HC86", X_WIT_XOR, Y_ROW_WITNESS + 3 * GATE_DY,
+           "DOSE_ACTIVE", "+5V", "DA_N", footprint=FOOTPRINT_SOIC14)
+    xor_pwr_y = Y_ROW_WITNESS + 4 * GATE_DY
+    pwr = sch.place("74xx", "74HC86", u_xor, "74HC86", X_WIT_XOR, xor_pwr_y, unit=5,
+                    footprint=FOOTPRINT_SOIC14)
+    gx, gy = pin_pos(X_WIT_XOR, xor_pwr_y, pwr["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_WIT_XOR, xor_pwr_y, pwr["14"])
+    sch.label("+5V", vx, vy)
+    decouple(sch, X_WIT_XOR, Y_ROW_WITNESS)
+
+    # --- flip-flops: the reference capture and the "rotor moved" latch ---------
+    u_ff1 = sch.next_ref("U")
+    _dff(sch, u_ff1, 1, X_WIT_FF1, Y_ROW_WITNESS + 0 * GATE_DY,
+         d="ENC_XOR", c="DOSE_ACTIVE", s_n="+5V", r_n="+5V", q="ENC_REF", q_n=None)
+    _dff(sch, u_ff1, 2, X_WIT_FF1, Y_ROW_WITNESS + 3 * GATE_DY,
+         d="+5V", c="ENC_DIFF", s_n="STALL_N", r_n="DOSE_ACTIVE", q=None, q_n="MOVED_N")
+    ff1_pwr_y = Y_ROW_WITNESS + 6 * GATE_DY
+    pwr = sch.place("74xx", "74HC74", u_ff1, "74HC74", X_WIT_FF1, ff1_pwr_y, unit=3,
+                    footprint=FOOTPRINT_SOIC14)
+    gx, gy = pin_pos(X_WIT_FF1, ff1_pwr_y, pwr["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_WIT_FF1, ff1_pwr_y, pwr["14"])
+    sch.label("+5V", vx, vy)
+    decouple(sch, X_WIT_FF1, Y_ROW_WITNESS)
+
+    # --- flip-flops: the index latch and DOSE_PULSE itself ---------------------
+    u_ff2 = sch.next_ref("U")
+    _dff(sch, u_ff2, 1, X_WIT_FF2, Y_ROW_WITNESS + 0 * GATE_DY,
+         d="+5V", c="ENCODER_Z", s_n="POR_N", r_n="IDX_ARM", q="IDX_SEEN", q_n=None)
+    # DOSE_PULSE is this flip-flop used as a pure SR latch: D and C are tied LOW so it
+    # never clocks, and the asynchronous ~S/~R are the only things that move it. A
+    # cross-coupled NAND pair would do the same job in two more gates; a 74HC74 unit
+    # was already here.
+    _dff(sch, u_ff2, 2, X_WIT_FF2, Y_ROW_WITNESS + 3 * GATE_DY,
+         d="GND", c="GND", s_n="MOVED_N", r_n="DOSE_PULSE_RESET_N", q="DOSE_PULSE", q_n=None)
+    ff2_pwr_y = Y_ROW_WITNESS + 6 * GATE_DY
+    pwr = sch.place("74xx", "74HC74", u_ff2, "74HC74", X_WIT_FF2, ff2_pwr_y, unit=3,
+                    footprint=FOOTPRINT_SOIC14)
+    gx, gy = pin_pos(X_WIT_FF2, ff2_pwr_y, pwr["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_WIT_FF2, ff2_pwr_y, pwr["14"])
+    sch.label("+5V", vx, vy)
+    decouple(sch, X_WIT_FF2, Y_ROW_WITNESS)
+
+    # --- the stall latch and the completion AND, all three NAND3 units ---------
+    u_n3 = sch.next_ref("U")
+    _nand3(sch, u_n3, 1, X_WIT_NAND3, Y_ROW_WITNESS + 0 * GATE_DY,
+           "WD_CO0_N", "WD_CO1_N", "STALL_N", "STALL")
+    _nand3(sch, u_n3, 2, X_WIT_NAND3, Y_ROW_WITNESS + 1 * GATE_DY,
+           "STALL_R_N", "STALL", "STALL", "STALL_N")
+    _nand3(sch, u_n3, 3, X_WIT_NAND3, Y_ROW_WITNESS + 2 * GATE_DY,
+           "DA_N", "IDX_SEEN", "STALL_N", "DOSE_PULSE_RESET_N")
+    n3_pwr_y = Y_ROW_WITNESS + 3 * GATE_DY
+    pwr = sch.place("74xx", "74LS10", u_n3, "SN74HC10N", X_WIT_NAND3, n3_pwr_y, unit=4,
+                    footprint=FOOTPRINT_SOIC14)
+    gx, gy = pin_pos(X_WIT_NAND3, n3_pwr_y, pwr["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_WIT_NAND3, n3_pwr_y, pwr["14"])
+    sch.label("+5V", vx, vy)
+    decouple(sch, X_WIT_NAND3, Y_ROW_WITNESS)
+
+    # --- the three NOR terms ---------------------------------------------------
+    u_nor = sch.next_ref("U")
+    _nor2(sch, u_nor, 1, X_WIT_NOR, Y_ROW_WITNESS + 0 * GATE_DY,
+          "ENCODER_Z", "POR", "STALL_R_N")
+    _nor2(sch, u_nor, 2, X_WIT_NOR, Y_ROW_WITNESS + 1 * GATE_DY,
+          "DOSE_ACTIVE", "DOSE_PULSE", "WIT_IDLE")
+    # NOR with both inputs on one net = inverter. IDX_ARM is therefore
+    # DOSE_ACTIVE OR DOSE_PULSE: the index latch is held CLEARED only while the witness
+    # line is at its armed-idle LOW baseline with no dose in flight, and is armed from
+    # the instant DOSE_ACTIVE rises -- before the rotor can have turned far enough to
+    # cross the index, so no crossing of this dose can be swallowed by the clear.
+    _nor2(sch, u_nor, 3, X_WIT_NOR, Y_ROW_WITNESS + 2 * GATE_DY,
+          "WIT_IDLE", "WIT_IDLE", "IDX_ARM")
+    _tie_unused_nor(sch, u_nor, 4, X_WIT_NOR, Y_ROW_WITNESS + 3 * GATE_DY)
+    nor_pwr_y = Y_ROW_WITNESS + 4 * GATE_DY
+    pwr = sch.place("74xx", "74HC02", u_nor, "74HC02", X_WIT_NOR, nor_pwr_y, unit=5,
+                    footprint=FOOTPRINT_SOIC14)
+    gx, gy = pin_pos(X_WIT_NOR, nor_pwr_y, pwr["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_WIT_NOR, nor_pwr_y, pwr["14"])
+    sch.label("+5V", vx, vy)
+    decouple(sch, X_WIT_NOR, Y_ROW_WITNESS)
+
+    # --- the two stall watchdog counters ---------------------------------------
+    wd_refs = []
+    for i, (x, load_net, co_net) in enumerate((
+        (X_WIT_WD0, "ENC_XOR", "WD_CO0_N"),
+        (X_WIT_WD1, "ENC_XOR_N", "WD_CO1_N"),
+    )):
+        ref = sch.next_ref("U")
+        pins = sch.place("74xx", "74HC193", ref, "74HC193", x, Y_ROW_WITNESS,
+                         footprint=FOOTPRINT_SOIC16,
+                         extra_props={"Description": f"Stall watchdog {i}: 15 commanded "
+                                                     f"steps with no encoder motion "
+                                                     f"(ENC_XOR phase {i})"})
+        used = {
+            "15": "GND", "1": "GND", "10": "GND", "9": "GND",   # preset A-D = 0000
+            "11": load_net,     # ~LOAD -- held asserted for one phase of ENC_XOR
+            "14": "POR",        # CLR -- deterministic 0000 at power-up
+            "5": "STEP",        # CPU -- one commanded step per count
+            "4": "+5V",         # CPD -- held HIGH: the datasheet's own up-count setup
+            "12": co_net,       # TCU -- LOW at max count 15, on CPU's next falling edge
+            "8": "GND", "16": "+5V",
+        }
+        for num, net in used.items():
+            px, py = pin_pos(x, Y_ROW_WITNESS, pins[num])
+            sch.label(net, px, py)
+        for num in ("3", "2", "6", "7", "13"):   # QA-QD and ~BO unused
+            px, py = pin_pos(x, Y_ROW_WITNESS, pins[num])
+            sch.no_connect(px, py)
+        decouple(sch, x, Y_ROW_WITNESS)
+        wd_refs.append(ref)
+
+    refs["encoder_conn_j"] = conn_ref
+    refs["witness_xor_u"] = u_xor
+    refs["witness_ff_u"] = [u_ff1, u_ff2]
+    refs["witness_nand3_u"] = u_n3
+    refs["witness_nor_u"] = u_nor
+    refs["stall_watchdog_u"] = wd_refs
+
+
 def _place_annotations(sch):
     """Every Sch.text() note the brief asks for. NOTE2, NOTE4, and the two quotes in
     NOTE6 are VERBATIM (em-dashes rendered as "--", matching every sibling sheet's own
@@ -1916,13 +2485,26 @@ def _place_annotations(sch):
         "of DOSE_ACTIVE's own state (ARM_SW is pulled to GND with no producer yet, per",
         "spec Sec.6.2.1's own power-up-in-FAULT posture) -- so GATED_STEP = AND(STEP_",
         "CLK, ARM, DOSE_ACTIVE) stays LOW no matter what DOSE_ACTIVE reads, and no STEP",
-        "pulse -- therefore no rotor motion -- can occur. Separately, the witness pulse",
-        "(DOSE_PULSE) is the SUPERVISOR's own encoder-confirmed signal (design spec",
-        "Sec.6.1), never wired from this sheet's own DOSE_ACTIVE at all -- confirmed by",
-        "grep of this file's own net list, not assumed from the block diagram. A",
-        "spurious power-on DOSE_ACTIVE=1 therefore cannot produce a dose or a witness",
-        "pulse; it self-corrects within one STEP_CLK period (1ms) of arming, once",
-        "ARM=1 lets the POR-cleared down-counter run and immediately underflow.",
+        "pulse -- therefore no rotor motion -- can occur.",
+        "",
+        "CORRECTED AT TASK 9c. This note used to read: the witness pulse (DOSE_PULSE)",
+        "\"is the SUPERVISOR's own encoder-confirmed signal (design spec Sec.6.1)\".",
+        "That was false in two ways and it is where the defect Task 9c exists to fix",
+        "was first written down. It was not encoder-confirmed: as built through Task 9,",
+        "DOSE_PULSE originated at MCU pin PB10 and reached the witness mux through two",
+        "74HCT04 stages, so a supervisor that simply lowered PB10 on schedule forged a",
+        "complete, well-formed dose pulse with the rotor stationary. And it was not the",
+        "supervisor's to own at all: spec Sec.4.3 requires the supervisor's driver to be",
+        "PHYSICALLY DISCONNECTED from the line in the armed state. DOSE_PULSE is now",
+        "produced on THIS sheet by _place_witness(), from the encoder's own A/B/Z",
+        "channels, with no MCU pin on any net in its path -- see NOTE10.",
+        "",
+        "A spurious power-on DOSE_ACTIVE=1 still cannot produce a dose: it self-corrects",
+        "within one STEP_CLK period (1ms) of arming, once ARM=1 lets the POR-cleared",
+        "down-counter run and immediately underflow. It cannot produce a witness pulse",
+        "either, but for a different reason than the retracted text gave: DOSE_PULSE now",
+        "rises only on a confirmed ENCODER transition (MOVED), and a rotor that has not",
+        "turned produces none.",
     ], X_NOTE, Y_NOTE7)
 
     note_block(sch, [
@@ -2087,6 +2669,58 @@ def _place_annotations(sch):
         "real set path, not by an undefined latch landing the right way up.",
     ], X_NOTE, Y_NOTE9)
 
+    note_block(sch, [
+        "TASK 9c -- THE WITNESS COMES FROM THE ENCODER, NOT THE SUPERVISOR.",
+        "",
+        "DOSE_PULSE is produced on this sheet (_place_witness(), row 18) from the rotor",
+        "encoder's own A, B and Z channels. NO MCU PIN SITS ON ANY NET IN THAT CHAIN.",
+        "That is what design spec Sec.4.3 means by \"the supervisor's driver is",
+        "physically disconnected\" in the armed state, and what Sec.6.1 now defines.",
+        "As built through Task 9 it was not true: DOSE_PULSE started at MCU pin PB10.",
+        "",
+        "HOW THE PULSE IS MADE:",
+        "  RISES  on the first quadrature transition after the dose starts. ENC_XOR =",
+        "         A XOR B changes on all 4R transitions per revolution; ENC_REF samples",
+        "         it at DOSE_ACTIVE's rising edge (rotor stationary, no race); the first",
+        "         time they differ, MOVED latches and sets the pulse.",
+        "  FALLS  when the sequencer has issued every commanded step AND the encoder has",
+        "         confirmed the index was crossed during this dose AND the rotor never",
+        "         stopped. All three are latched LEVELS ANDed in one NAND3, so the",
+        "         falling edge does not depend on which of the last step and the index",
+        "         crossing arrives first -- they are within one index width of each",
+        "         other when the encoder zero is aligned, and a circuit that had to",
+        "         order them would race exactly at the commissioned alignment.",
+        "  HOLDS  HIGH past T_fault whenever the rotor stopped: 15 commanded steps with",
+        "         no encoder motion in either direction sets STALL, which blocks the",
+        "         fall AND forces the line HIGH. An unplugged encoder, a dead drive or",
+        "         an open motor coil all land here rather than producing silence.",
+        "",
+        "TWO COMMISSIONING REQUIREMENTS. Neither is readable from this board, both are",
+        "set on the same AMT Viewpoint(TM) bench pass, and both belong on the build",
+        "checklist (Same Sky NEMA11-AMT112S datasheet rev 1.03, 09/12/2024, p.2 notes",
+        "1 and 2):",
+        "  1. RESOLUTION >= 96 PPR. Onset detection granularity is one quadrature count",
+        "     = 90/R mechanical degrees; the +-1 ms guarantee in spec Sec.2.2 needs that",
+        "     to be smaller than one 1.8 deg motor step, i.e. R >= 50, so 96 is the",
+        "     lowest selectable value that qualifies. The factory default 400 PPR gives",
+        "     0.225 deg (0.125 ms) -- 4x margin. ONLY 48 PPR FAILS; do not program it.",
+        "  2. ZERO POSITION SET TO THE ROTOR'S REST ANGLE. A dose is a whole number of",
+        "     revolutions (spec Sec.5.2), so the rotor stops at the same angle every",
+        "     time. Put the index window on that angle and the falling edge certifies a",
+        "     whole revolution to within one index width (0.225 deg at 400 PPR), and a",
+        "     rotor that loses even that much never re-enters the window, so the dose",
+        "     correctly fails to complete. The circuit is CORRECT without this -- it",
+        "     never completes a dose the rotor did not turn -- but the falling edge then",
+        "     certifies less rotation than it appears to.",
+        "",
+        "WHAT IT DOES NOT CERTIFY: the index fires once per revolution, so for a dose of",
+        "2-4 revolutions the latch closes on the FIRST crossing. A rotor that keeps",
+        "turning but slips cumulatively can under-deliver without tripping either the",
+        "index test or the stall watchdog. Closing that needs a divide-by-200 on STEP",
+        "and a count of crossings against commanded revolutions. It does not arise at",
+        "the nominal 1-revolution dose (spec Sec.4.2/5.2). Recorded, not built.",
+    ], X_NOTE, Y_NOTE10)
+
 
 def build() -> tuple[Sch, dict]:
     """Returns (sch, refs) -- same convention every sibling generator's own build()
@@ -2123,6 +2757,7 @@ def build() -> tuple[Sch, dict]:
     _place_control_logic(sch, refs)
     _place_prime_purge(sch, refs)
     _place_panel_and_por(sch, refs)
+    _place_witness(sch, refs)                 # Task 9c
     _place_annotations(sch)
 
     return sch, refs
@@ -2134,13 +2769,29 @@ _GLOBAL_LABEL_RE = re.compile(r'\(global_label "([^"]+)"')
 def self_check(rendered: str) -> None:
     """Confirms every CONTRACT_NETS entry actually appears as a genuine
     `(global_label "...")` in the RENDERED output, before main() writes it to disk --
-    identical purpose and pattern to every sibling generator's own self_check()."""
+    identical purpose and pattern to every sibling generator's own self_check().
+
+    TASK 9c adds the second half: no label on this sheet may end in `_MCU`. The
+    supervisor MCU is on sensors.kicad_sch and every net it touches there carries that
+    suffix, so this is the sheet-side half of "no MCU pin anywhere in the DOSE_PULSE
+    path" -- the mirror of gen_juicer_sensors.py's own FORBIDDEN_NETS check. Neither
+    check IS the welfare property (tests/test_netlist.py proves that by transitive
+    reachability through the exported netlist, which is what a name check cannot do);
+    they are the cheap structural guards that make an accidental violation loud at
+    generation time instead of at review time."""
     present = set(_GLOBAL_LABEL_RE.findall(rendered))
     missing = CONTRACT_NETS - present
     assert not missing, (
         f"CONTRACT_NETS declares {sorted(missing)} but no (global_label \"...\") with "
         f"that exact text appears anywhere in the rendered output -- this generator's "
         f"own claim about what it produces does not match what it actually wrote"
+    )
+    mcu_labels = sorted(n for n in present if n.endswith(FORBIDDEN_LABEL_SUFFIX))
+    assert not mcu_labels, (
+        f"{mcu_labels} appear as (global_label \"...\") on the sequencer sheet -- every "
+        f"net whose name ends in {FORBIDDEN_LABEL_SUFFIX!r} is a supervisor-MCU net, and "
+        f"this sheet carries STEP, DIR and the whole DOSE_PULSE generation chain. No MCU "
+        f"pin may sit on any net here (design spec Sec.4.3)"
     )
 
 
