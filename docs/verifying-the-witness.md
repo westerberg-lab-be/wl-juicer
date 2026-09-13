@@ -13,7 +13,7 @@ the system will ever contradict it.
 That is why the supervisor MCU has no electrical path to `DOSE_PULSE` (§4.3), why the
 completion test is built from discrete logic rather than firmware, and why this file exists.
 
-## The one thing that has gone wrong, ten times
+## The one thing that has gone wrong, eleven times
 
 Across the whole build of this circuit, **not once has the circuit been carelessly built.**
 Every defect that survived into a commit survived because **a check encoded the same
@@ -65,13 +65,21 @@ controls here were discovered to be passing by accident: with only their own mec
 disconnected, a *different* mechanism refused the case anyway. Check both directions — disable
 the fix, and disable everything else.
 
-**5. Prefer structural arguments to thresholds.** Three successive closures were timing
-heuristics — a floor, a window, a rate — and each left a residual shaped like "some ring rate
-defeats it", because a timing argument has a rate axis and a ring has a rate. The closure that
-held has no rate, amplitude or threshold in it: the index window is one quadrature count wide,
-so both its edges are count boundaries, so a ring either produces no index edge at all or
-crosses a boundary backwards. When a fix needs a number tuned, that is a signal the property
-has not been found yet.
+**5. Prefer structural arguments to thresholds — and when one fails, change the domain rather
+than the number.** Three successive closures were timing heuristics — a floor, a window, a rate
+— and each left a residual shaped like "some ring rate defeats it", because a timing argument
+has a rate axis and a ring has a rate.
+
+Both closures that held did the same thing instead. *Direction:* the index window is one
+quadrature count wide, so both its edges are count boundaries, so a ring either produces no
+index edge at all or crosses a boundary backwards — no rate, amplitude or threshold in the
+argument. *The trip/reset race:* the obvious repair shortened the trip path by one gate, which
+wins by 2 ns at typicals and loses by 24 ns under a uniform delay model — a coin-flip dressed
+as a fix. The repair that held moved the reset out of the encoder's edge domain through a
+two-stage synchroniser, so the margin is one step-clock period rather than nanoseconds. One
+stage is not enough, and the arithmetic for why lives in the docstring.
+
+When a fix needs a number tuned, the property has not been found yet.
 
 **6. Count parts every time, do not copy the count.** Package count went 34 → 44 across three
 fix rounds, a few per round, with nobody adding them up. Two separate documents carried stale
@@ -84,3 +92,8 @@ figures, including — twice — the paragraph whose purpose was to catch stale 
   against the grid you did not.
 - Write your premise down where the argument lives, not in a commit message.
 - Assume the next defect is in your check. It has been, every time.
+
+The most recent instance was caught by rule 4 and nothing else. A rebuilt rotor loop made the
+trajectory a function of dose steps consumed, which freezes the rotor through the idle tail —
+exactly where "late, not absent" lives. Every test passed, **and the negative control silently
+stopped reproducing its own defect.** Only running the control with its fix removed caught it.
