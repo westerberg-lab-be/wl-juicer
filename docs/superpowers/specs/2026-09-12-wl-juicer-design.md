@@ -720,6 +720,64 @@ witness** — a stalled motor counts steps happily.
 > is left is stated rather than claimed closed: a ring whose half-period lands where an
 > honest revolution's crossing-to-crossing gap lands is still certified, and no choice of
 > thresholds can separate the two.
+
+> **Fix round 4, 2026-09-13 — the residual above is closed, and the reason it took four
+> rounds is that all three earlier rounds answered the same question.**
+>
+> Rounds 1–3 each asked *when* the rotor reached the index: a level became an edge, then a
+> start position, then a floor and a deadline. **A crossing has no sign.** One index pulse
+> per revolution yields crossings, and crossings do not determine rotation without a
+> direction — which is why every round's residual had the same shape ("some ring rate
+> defeats it") and why round 3 could prove, correctly, that no threshold removes it. The
+> sign was on the board the whole time: `A` and `B` are landed and were decoded for their
+> *transitions* and never for their *direction*.
+>
+> **Four `74HC74` units now sample each encoder channel on the other channel's edges** —
+> quadrature's one guarantee is that A and B never change together, so this is race-free
+> with no comparator and no fast clock — covering all four quadrature boundaries. A
+> **backward** transition, while the witness line is HIGH and no index park is running,
+> latches the stall. The index window is one quadrature count wide, so **both of its edges
+> are count boundaries**: a ring that never crosses a count boundary produces no index edge
+> and can certify nothing, and one that does crosses a boundary backwards once per cycle.
+> There is no rate, amplitude or threshold in that argument, and none in the measurement:
+> **1152 ring configurations — PRIME and PURGE × 8 rest offsets × amplitudes from 0.2 to 64
+> quadrature counts × half-periods from 96 to 240 commanded steps — none certified.**
+>
+> **All four samplers are needed, and that is two of the three packages.** Which quadrature
+> boundary the index sits on is `idx_start mod 4`, set by the encoder's programmed zero at
+> commissioning — a bench operation this board cannot read. Measured by disabling samplers
+> in the placed netlist: the one- and two-flip-flop versions certify rings at some zero
+> settings and not others. Fewer than four re-creates a commissioning dependence, which is
+> exactly what round 2 spent a round retiring for the rest phase.
+>
+> **Round 3's own statement of the residual was wrong in two places, and both are corrected
+> rather than quietly dropped.** "Ten of 2280 configurations" was meaningless: whether a
+> ring is blind turns on the rotor's sub-count rest offset and *no axis in that sweep varied
+> it* — it moved only because doses ran in sequence. Swept properly the round-3 circuit is
+> blind in **38 of 200**, and the blind band does not vanish at other offsets, it *moves*.
+> And the "2.2–2.6 Hz" bench figure was the frequency-band claim the same section forbids,
+> restated as a bench instruction; it is deleted.
+>
+> **The price, stated rather than absorbed.** The samplers fire on **one quadrature count**
+> of backward shaft motion — 0.225° at the factory-default 400 PPR, 0.9375° at the 96 PPR
+> floor — so a dose that *did* deliver is refused if the shaft gives a full count back while
+> the line is HIGH. A rotor in sync does not: its instantaneous velocity goes negative only
+> when its oscillation's peak speed exceeds the commanded speed, measured at **1.59 full
+> motor steps of amplitude at 100 Hz** and 3.2 at 50 Hz, against a 1.8° hybrid's two-step
+> pull-out angle. That margin is not comfortable and §12 carries it. **The PPR setting now
+> has two consequences instead of one** — coarser is more forgiving of a twitch and blinder
+> to a sub-count ring, finer is the reverse — and the 96 floor is unchanged.
+>
+> **The one genuine residual is a race, not a band.** The index window's edges *are* count
+> boundaries, so a backward `Z` edge and the `A`/`B` edge that reveals it are simultaneous;
+> the stall trip and the completion reset then race by roughly one counter-load time. It
+> matters only where a ring's *first* backward boundary crossing of the whole dose is also
+> the crossing that would certify it. The model resolves it in favour of the trip; §12 asks
+> for a scope.
+>
+> **Cost: three packages, 41 → 44 project-wide** (two `74HC74`, one `74HC00`), plus three
+> units that were tied off doing real work. No new part types. §13's cost table is stale by
+> more than this round; Task 11 owes it a reconciliation.
 **Part.** `Same Sky NEMA11-AMT112S` (the encoder half of the motor adopted in §5.1),
 datasheet rev 1.03 dated 09/12/2024, p.2. It emits three CMOS channels at +5 V: `A`, `B`
 and **`Z`, the index — "one pulse per 360 degree rotation"**, asserted for one quadrature
@@ -841,23 +899,26 @@ derived "at most `N` crossings" from "the rotor cannot outrun the step train", w
 invalid, because that fact bounds net *rotation* and crossings are not monotone in it. The
 192-step floor is what makes "at most `N`" a statement about the thing `N` actually counts.
 
-**And the argument does not prove its converse, which is where the residual lives.** It
-proves that `N` honoured crossings at legal spacings are *consistent with* `N` revolutions.
-It does not prove that only `N` revolutions can produce them — and a rotor oscillating
-across the index, one of whose crossings lands in that same 192–223 step window with none
-in 32–192, produces exactly the same evidence while turning nothing. **That is the blind
-spot; it is stated on `v` and not on frequency, and no threshold choice removes it: the
-acceptance band *is* the lag budget, so narrowing one spends the other, step for step.**
-Whether a given ring is blind depends on its amplitude and period **and on where inside one
-commanded step the park happened to leave the rotor** — measured from the under-delivery
-sweep, a 3.1 Hz ring of ±8 quadrature counts about a rest position 6 counts past the index
-puts its first crossing at `v` = 194 and is certified having turned nothing, while the same
-ring 4 counts past the index crosses at `v` = 180 and faults.
-Closing it means watching the shaft *between* crossings — a quadrature travel counter (two
-more counters, and a threshold in counts that silently weakens as the encoder is programmed
-finer) or a direction decode at the index (one flip-flop and one spare gate input, and a
-per-assembly bit that fails loudly if wrong). **§12 carries the bench measurement that
-decides whether the band is reachable on real hardware at all.**
+**The converse is what fix round 4 supplies, and it is the step every earlier round was
+missing.** Steps (a)–(f) prove that `N` honoured crossings at legal spacings are *consistent
+with* `N` revolutions. They do not prove that only `N` revolutions can produce them — and a
+rotor oscillating across the index, one of whose crossings lands in that same 192–223 step
+window with none in 32–192, produces exactly the same evidence while turning nothing. **No
+threshold choice removes that: the acceptance band *is* the lag budget, so narrowing one
+spends the other, step for step.** Fix round 4 therefore adds a step that is not about
+timing at all — **(g) no backward quadrature transition happened while the witness line was
+HIGH**, because one would have latched the stall and blocked the fall. With (g) the shaft's
+quadrature position is monotone non-decreasing across the whole dose to within one count, so
+the `N` crossings are `N` distinct forward passes of the index and the under-delivery bound
+is 0% for **every** trajectory, not merely every forward one.
+
+The only thing (g) cannot see is a reversal *smaller* than one quadrature count — and a ring
+confined inside a single count cannot cross the index window's edge, because that edge *is*
+a count boundary, so it produces no index edge and certifies nothing. **The residual is
+therefore not a band but a race:** a backward `Z` edge and the `A`/`B` edge that reveals it
+are simultaneous, so the stall trip and the completion reset race by roughly one
+counter-load time, and it matters only where a ring's *first* backward boundary crossing of
+the whole dose is also the crossing that would certify it. **§12 asks for a scope on it.**
 
 **What slip this tolerates, in numbers.** "Zero slip tolerance" and "23 commanded steps of
 room between 200 and 223" are both true, and they are the same statement seen from two
@@ -950,7 +1011,8 @@ against real hardware — but it means the table is checked rather than asserted
 | Normal 1-revolution dose | rises one quadrature count after motion (0.125 ms at 400 PPR), falls on the final index crossing at the last commanded step. Width is the true delivery interval. |
 | Normal 2–4 revolution dose | same; the pulse latch is set once, so **one** pulse, not one per revolution |
 | Rotor never moves at all, and is perfectly still | no quadrature transition and no index edge → the line is forced HIGH at `v = 96` (96 ms) and the fall is blocked from then on → fault at `T_fault` |
-| **Rotor jams at the start of a dose and RINGS about the index** | fault — as of fix round 3. This is the case round 2 certified at **100% under-delivery** from ±0.135° of residual motion, and it is the likeliest mechanical failure there is, because the park starts every dose with the rotor *in* the index window. Every swing produces a `Z` edge; round 2 honoured all of them. Now a crossing fewer than 192 commanded steps after the last honoured one is not a revolution mark, and one arriving with `32 ≤ v < 192` during a dose latches the stall. **Except** for a ring one of whose crossings lands in the honest 192–223 step window with none in 32–192 — premise `P-RING`, see the closure above |
+| **Rotor jams at the start of a dose and RINGS about the index** | fault — as of fix round 3. This is the case round 2 certified at **100% under-delivery** from ±0.135° of residual motion, and it is the likeliest mechanical failure there is, because the park starts every dose with the rotor *in* the index window. Every swing produces a `Z` edge; round 2 honoured all of them. Now a crossing fewer than 192 commanded steps after the last honoured one is not a revolution mark, and one arriving with `32 ≤ v < 192` during a dose latches the stall. **And as of fix round 4, no exception**: the ring whose crossings land in the honest 192–223 step window — round 3's `P-RING` residual, which no index-*timing* test at any threshold could separate from a revolution — is refused on **direction**. A ring must cross a quadrature count boundary backwards once per cycle, and four flip-flops now watch all four boundaries. Measured over 1152 ring configurations spanning both priming operations, eight rest offsets, amplitudes from 0.2 to 64 quadrature counts and half-periods from 96 to 240 commanded steps: none certified |
+| **Rotor delivers the whole dose but gives ground back mid-flight** | fault, if it gives back **one full quadrature count** (0.225° at 400 PPR, 0.9375° at the 96 PPR floor) while the witness line is HIGH; a smaller retreat faults only when it straddles a count boundary. This is fix round 4's price and it is in the safe direction — a delivered dose refused, loudly, recoverable with one `PRIME`. A rotor that holds sync does not retreat at all: its instantaneous velocity goes negative only when its oscillation's peak speed exceeds the commanded speed, measured at 1.59 full motor steps of amplitude at 100 Hz |
 | Rotor stalls mid-dose | the crossings stop; 96 steps later the fall is blocked, 223 steps later the latch sets → fault, at any dose size and any point in the dose |
 | **Rotor stalls at exactly 1.000, 2.000 or 3.000 revolutions of a 2–4 revolution dose** | fault. This is the case that parks the rotor exactly where a healthy dose would end — inside the index window, if the zero is aligned — so no test of `Z` alone can distinguish it. The counter can: either the trip lands before the last step, or `v` at the last step is ≥ 96 |
 | Cumulative slip, any dose size | a rotor turning slower than commanded takes more than 200 steps per crossing; above 223 the latch sets, and below it the `N`th crossing lands after the step train has stopped, so `v ≥ 96` holds the fall off |
@@ -978,11 +1040,12 @@ holding current gives and which no gate on the sheet can. Turning the head past 
 hand between doses sets the index-edge latch and reads as `HOMED` — though fix round 3's
 floor **bounds** what that can hide: a shaft moved more than 4% of a revolution off the index
 reaches the index too early in the next dose, the crossing is refused, and the dose faults.
-Round 2's version of this hole was unbounded; it is now 4%. **And not a rotor ringing across
-the index so that one of its crossings lands in the same 192–223 step window an honest
-revolution's crossing lands in**, for the reason given with the closure above: the evidence
-is then identical to a healthy revolution's. §12 carries the bench measurement, and closing
-it needs the shaft watched *between* crossings.
+Round 2's version of this hole was unbounded; it is now 4%. **A rotor ringing across the
+index is no longer on this list** — fix round 4's direction samplers refuse it, because a
+ring crosses a quadrature count boundary backwards once per cycle and all four boundaries
+are watched. What takes its place is not a blind spot but a price, in the other direction:
+**a dose that did deliver is refused if the shaft gives back one quadrature count** (0.225°
+at 400 PPR, 0.9375° at the 96 PPR floor) while the witness line is HIGH.
 
 ### 6.2 Air-in-line sensor
 
@@ -1443,7 +1506,9 @@ control.
 | **Both asynchronous inputs of the `DOSE_PULSE` and `MOVED` flip-flops are momentarily asserted on every dose** | scope `~SD`/`~RD` of each at the falling edge. They are driven from the same `DOSE_ACTIVE` edge about one gate delay apart; §6.1 argues the outcome converges to the safe value from either order, and this is the measurement that checks the argument rather than trusting it |
 | **The index park lands the rotor on the index from any release phase** | prime and release the button at a dozen different points around one revolution; after each, confirm the head runs on and stops, and that the next dose completes. Then run one with the encoder unplugged and confirm the park ends on the 223-step trip rather than running the head dry. This replaces the round-1 line "confirm the rotor's rest phase is inside the commissioning band", which was checking a band that no longer exists |
 | **A dose that did not start at the index is never certified** | with the head jogged to an arbitrary phase and no prime, command a dose and stall the rotor two steps after its single index crossing; confirm the pulse never falls. This is the round-1 defect: that build emitted a full-length pulse here after 0.535 revolutions |
-| **A jammed rotor that RINGS about the index is not a complete dose** | jam the head deliberately, with the drive energised, while the rotor is parked on the index — the state every dose starts in — and confirm the pulse never falls. Round 2 certified 100% under-delivery here from ±0.135° of residual motion. And **measure the rotor's ring frequency while it is jammed**: §6.1's witness is blind to a ring one of whose index crossings lands in the same 192–223 commanded-step window a real revolution's crossing lands in, with none in 32–192, because that is the same evidence. It is **not** a narrow frequency band: whether a ring is blind depends on its amplitude and period and on where inside one commanded step the rotor came to rest, and the sweep hits it at 3.1 Hz and slower. Measure the amplitude and rate the head actually rings at when jammed; §6.1 names what closing it would cost, and both candidates need the shaft watched *between* crossings |
+| **A jammed rotor that RINGS about the index is not a complete dose** | jam the head deliberately, with the drive energised, while the rotor is parked on the index — the state every dose starts in — and confirm the pulse never falls. Round 2 certified 100% under-delivery here from ±0.135° of residual motion, and round 3 still did for a ring whose crossings landed in the honest 192–223 step window. Fix round 4 refuses it on **direction** rather than timing, so the bench version no longer needs a ring frequency: jam the head at several amplitudes and rates and confirm the pulse never falls at any of them. Also jam it with the rotor parked **just past the index window's far edge**, which is the one case the fix leaves as a race (below) |
+| **The reverse trip wins its race against the completion reset** | the index window's edges *are* quadrature count boundaries, so a backward `Z` edge and the `A`/`B` edge that reveals it are simultaneous, and two five-stage paths then race: `A`/`B` → sampler → gates → `STALL` `~SD` → `STALL_N`, against `Z` → index latch → counter reload → `Q3` → `IDX_FRESH`. §6.1 argues the trip path is shorter by roughly one counter-load time and the simulation resolves it that way; **that is an assumption, not a measurement**. Scope `STALL` and `DOSE_PULSE` together while a jammed rotor rings with its turning point inside the index window, at N = 1, where the certifying crossing is the rotor's first backward boundary crossing of the whole dose. Any ring that crosses a second boundary is caught a half-period earlier with no race |
+| **The direction samplers do not cry wolf on a head that delivered** | the price of fix round 4: the samplers fire on **one quadrature count** of backward shaft motion — 0.225° at 400 PPR, 0.9375° at the 96 PPR floor. A rotor in sync does not reverse at all (its instantaneous velocity goes negative only when its oscillation's peak speed exceeds the commanded speed, measured at 1.59 full motor steps of amplitude at 100 Hz, against a two-step pull-out angle). **Measure the rotor's velocity ripple at worst-case charge** — the same scope capture as the lag-growth row below — and confirm 100 consecutive doses all complete. If nuisance faults appear, the commissioning lever is the PPR setting: coarser is more tolerant and blinder, finer is stricter, and the 96 floor is the bottom |
 | **One PRIME, however brief, always recovers a faulted box** | fault a dose (jam the head), then TAP `PRIME` for well under a second, at several different delays after the fault; confirm the witness line drops as the button goes down, the head parks on the index, and the next dose completes. Round 2 could strand the box here: a short tap tripped the stall watchdog a few steps into the park, aborted it off the index, and left a state no dose could clear |
 | **The watchdog's gated clock produces no extra edges** | `WD_CLK = STEP OR (STEP_CLK AND DOSE_PULSE)` gates one clock with a signal derived from that clock's own consumer. §6.1 argues it can only ever *extend* a HIGH phase, never insert one, because `DOSE_PULSE` can rise only while `DOSE_ACTIVE` is asserted and the step train is therefore already running. Scope `STEP_CLK`, `STEP` and `WD_CLK` together across a dose boundary and a witness rise and confirm the edge count matches the commanded step count; a gated clock is exactly the kind of argument that should be measured rather than trusted |
 | **A `PURGE` moves fluid only backwards** | purge with the outlet over a scale, release the button anywhere in a revolution, and confirm nothing is delivered forward while the park finishes. Round 2 delivered up to 50 µL forward here |
@@ -1487,7 +1552,7 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 | Linear drive (2 × op-amp, sense, pass MOSFETs, H-bridges, heatsinks) | ~25 |
 | Rotor encoder, reservoir float switch | ~10 |
 | Air-sensor slot: keyed connector, filtered LDO, polyfuse, TVS, printed dummy block | ~8 |
-| Dose sequencer (74HC logic, crystal, DIP) + supervisor MCU | ~12 |
+| Dose sequencer (74HC logic, crystal, DIP) + supervisor MCU | ~12 — **stale; see below** |
 | Input optocoupler, isolated output, clamps | ~8 |
 | 2S2P Li-ion ~7 Ah + BMS + charger + fuel gauge | 45–65 |
 | LDOs, passives, misc | ~30 |
@@ -1497,6 +1562,16 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 | **Base build, sensor slot fitted but empty** | **~320–420** |
 | **+ SONOCHECK ABD05.56, dropped in later or at build** | **+150–350, quote required** |
 | **Total, fully populated** | **~470–770** |
+
+> **The `~€12` sequencer line is stale and has been since Task 9c's fix rounds began, and
+> it is recorded here rather than quietly adjusted.** It was estimated against a sequencer
+> and witness stage of **34** 74xx packages. Fix round 3 took the project to 41 and fix
+> round 4 to **44**, plus 77 decoupling capacitors. At jellybean 74HC/74LS prices a package
+> is roughly €0.20–0.50 in ones, so the logic alone is now nearer €15–25 than €12 — not a
+> budget gate against a "few hundred euros" ceiling, but the line no longer means what it
+> says, and the growth arrived a few packages at a time with nobody adding them up.
+> **Task 11 owes this table a reconciliation against the actual BOM**, not just a price for
+> the parts it happens to list.
 
 **The air sensor is the single largest and least certain line** — and the only unquoted one.
 Decision 14 makes that a schedule problem rather than a budget gate: the base build stands

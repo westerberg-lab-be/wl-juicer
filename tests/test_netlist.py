@@ -305,6 +305,17 @@ def test_reachability_catches_a_spare_mcu_pin_wired_into_the_witness_input(graph
     ("STEP_N", "DOSE_PULSE"), ("WD_HI_Q1", "DOSE_PULSE"), ("WD_HI_Q2", "DOSE_PULSE"),
     ("V_GE_32", "DOSE_PULSE"),
     ("PARK_REV", "DIR"),
+    # fix round 4 -- the direction samplers. Every one of these is inside the DOSE_PULSE
+    # generation chain: they reach the stall latch, which gates the fall. `REV_ARM` is in
+    # the list too even though it only holds the samplers cleared, because a supervisor
+    # that could hold it LOW could disable the reverse trip without touching a data path,
+    # which is exactly the shape of the Task 9 defect this walk exists to catch.
+    ("ENCODER_A_N", "DOSE_PULSE"), ("ENCODER_B_N", "DOSE_PULSE"),
+    ("REV_ARM", "DOSE_PULSE"),
+    ("REV_A_UP_N", "DOSE_PULSE"), ("REV_A_DN_N", "DOSE_PULSE"),
+    ("REV_B_UP_N", "DOSE_PULSE"), ("REV_B_DN_N", "DOSE_PULSE"),
+    ("REV_A", "DOSE_PULSE"), ("REV_B", "DOSE_PULSE"),
+    ("REVERSED", "DOSE_PULSE"), ("STALL_S_ANY", "DOSE_PULSE"),
 ])
 def test_reachability_catches_a_spare_mcu_pin_on_any_net_the_witness_stage_gained(
         graph, supervisor, net, target):

@@ -40,6 +40,23 @@ swept across the whole circle. `test_the_release_phase_sweep_is_actually_a_circl
 `test_the_two_alignments_are_actually_different` both fail if a future edit collapses
 either axis, because both axes have now each hidden a Critical exactly once.
 
+WHY IT GREW AN AXIS AT FIX ROUND 4 -- READ THIS BEFORE TOUCHING `REST_OFFSETS`.
+Round 3 reported the P-RING blind set as "10 of 2280 configurations" and, in the same
+paragraph, that whether a ring is blind turns on the rotor's SUB-COUNT REST OFFSET. Both
+were true; together they said the number meant nothing, because no axis in that sweep
+varied the offset. It moved at all only because the sweep ran doses in SEQUENCE and a ring
+trajectory leaves the shaft at a fractional position -- an accident of ordering. Every
+`Bench` in the file started at shaft 0, so the whole 2280-configuration sweep visited TWO
+offsets, both integers, and only two because the alignments are one count apart.
+The offset is a property of the ASSEMBLY: every commanded step moves the shaft exactly
+`COUNTS_PER_STEP` counts and the park stops on a step boundary, so the shaft's position
+modulo one commanded step is fixed at power-on by where the rotor physically sits relative
+to the encoder's zero, and nothing the board can do changes it. It is now
+`Bench(rest_offset=...)`, an axis of every sweep, and `test_the_rest_offset_axis_is_real`
+fails if it collapses. Swept properly, the round-3 circuit is blind in 38 of 200 ring
+configurations rather than 10 of 2280 -- the blind band does not disappear at other
+offsets, it MOVES.
+
 WHAT IS SIMULATED. Every device and every connection is read out of this project's own
 schematics (via `test_netlist.build_graph()`), so a change to the generator changes what
 this file tests without anyone remembering to update it. Device behaviour comes from the
@@ -130,7 +147,7 @@ V_FLOOR = 192                   # WD_HI Q3.Q2.Q1 asserts at v >= 192 (fix round 
 V_TRIP = 223                    # WD_HI TCU asserts at v = 223
 
 SIM_PARTS = {"74HC86", "74HC00", "74HC14", "74LS27", "74LS20", "74LS32", "74HC74",
-             "74HC193"}
+             "74HC193", "74LS08"}
 # FIX ROUND 3 ADDED TWO PART TYPES TO THE MODEL, and both additions are the point rather
 # than housekeeping. The 74HC00 carries the new honour/trip logic. The 74HC14 is the
 # sequencer's shared inverter package, and it is here so that `DIR` -- which decides
@@ -149,6 +166,9 @@ WITNESS_NETS = {
     "IDX_RAW", "WD_HI_Q1", "WD_HI_Q2", "V_LT_192", "IDX_HONOUR", "EARLY_N",
     "STALL_S_X", "STALL_S_N", "WD_MR", "PARK_REV", "DIR",
     "WD_RUN_N", "STEP_N", "WD_CLK", "V_GE_32",
+    # fix round 4 -- the direction samplers
+    "ENCODER_A_N", "ENCODER_B_N", "REV_ARM", "REV_A_UP_N", "REV_A_DN_N",
+    "REV_B_UP_N", "REV_B_DN_N", "REV_A", "REV_B", "REVERSED", "STALL_S_ANY",
 }
 GATE4 = {1: ("1", "2", "3"), 2: ("4", "5", "6"), 3: ("9", "10", "8"), 4: ("12", "13", "11")}
 NOR3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
@@ -160,16 +180,23 @@ CTR_D = ["15", "1", "10", "9"]  # D0..D3
 
 # The devices the witness stage is expected to be built from, checked in Sim.__init__ so
 # that a redesign forces this file to be read again rather than merely re-run.
-# SIXTEEN devices, of which FOURTEEN are the witness stage. The other two are here because
-# they carry a witness net and the model must therefore cover them -- and covering them is
-# the point rather than an inconvenience:
+# TWENTY-ONE devices, of which SEVENTEEN are the witness stage. The other four are here
+# because they carry a witness net and the model must therefore cover them -- and covering
+# them is the point rather than an inconvenience:
 #   * the shared 74HC14 inverter package, which produces DIR, PRIME_ACTIVE, PURGE_ACTIVE,
 #     POR and POR_N. Modelling it is what lets the harness READ the park's direction out of
 #     the schematic instead of supplying it.
 #   * one of the control row's two 74LS32 OR packages, whose fourth unit is
 #     OR(PRIME_OR_PURGE, PARK) -- the park's own step bypass.
-EXPECTED_PARTS = {"74HC86": 1, "74HC74": 5, "74LS27": 1, "74LS20": 2,
-                  "74HC00": 2, "74HC14": 1, "74LS32": 2, "74HC193": 2}
+#   * both 74LS08 AND packages, as of fix round 4. One carries the control row's own
+#     ARM/step-bypass gates; the other carries the queue guard's formerly tied-off fourth
+#     unit, which now produces `REV_ARM` = AND(DOSE_PULSE, PARK_N) -- the window in which
+#     the direction samplers are allowed to latch a reverse. Reading that gate out of the
+#     schematic is the whole reason it is placed as a gate rather than modelled: the arming
+#     term is the part of fix round 4 that was wrong twice before it was right.
+EXPECTED_PARTS = {"74HC86": 1, "74HC74": 7, "74LS27": 1, "74LS20": 2,
+                  "74HC00": 3, "74HC14": 1, "74LS32": 2, "74HC193": 2,
+                  "74LS08": 2}
 
 
 class Sim:
@@ -255,6 +282,10 @@ class Sim:
                     for a, b, y in GATE4.values():
                         if y in have:
                             self.s(ref, y, self.g(ref, a) or self.g(ref, b))
+                elif part == "74LS08":
+                    for a, b, y in GATE4.values():
+                        if y in have:
+                            self.s(ref, y, self.g(ref, a) and self.g(ref, b))
                 elif part == "74HC14":
                     for a, y in INV6.values():
                         if y in have:
@@ -462,6 +493,63 @@ def rotor_ratcheting(revolutions, creep, amplitude, period):
     return traj
 
 
+def rotor_backlash(revolutions, at, counts):
+    """KEEPS the delivery, BREAKS P-FORWARD by exactly `counts` quadrature counts once.
+    The rotor turns normally, gives back `counts` at commanded step `at` over four steps,
+    takes it straight back, and finishes the full commanded rotation on time.
+
+    THIS IS WHAT FIX ROUND 4 COSTS, expressed as a trajectory rather than as a worry. The
+    direction samplers fire on ONE backward count boundary, so this is the knob that says
+    where the line actually is: under one count nothing happens, at one count the dose
+    faults. It is here so the threshold is a measured number in both directions rather
+    than a claim that healthy rotors never reverse.
+
+    `counts` IS THE BACKWARD EXCURSION ITSELF, not a rate: the rotor holds the position it
+    had reached at `at` for eight commanded steps, dips `counts` below it and comes back,
+    and then carries on at the commanded rate -- so it delivers the whole rotation eight
+    commanded steps LATE, which is inside the lag budget and is what a real recovery looks
+    like. TWO EARLIER DRAFTS OF THIS FUNCTION WERE WRONG IN THE SAME DIRECTION and both are
+    worth recording. The first subtracted a ramp from the uniform trajectory, which against
+    8 counts/step of commanded motion never went backwards at all and reported a clean
+    sweep to 16 counts. The second made the lost ground up over the rest of the dose, which
+    at N = 1 is an 8.7% overspeed -- so it arrived EARLY, landed under the 192-step floor,
+    and was refused for a reason that had nothing to do with direction. A trajectory that
+    probes one mechanism has to leave the others alone."""
+    steps = revolutions * STEPS_PER_REV
+    dwell = 8.0
+    assert at + dwell < steps, "the backlash has to finish inside the dose"
+
+    def traj(t):
+        if t <= at:
+            return t * COUNTS_PER_STEP
+        if t <= at + dwell:
+            return at * COUNTS_PER_STEP - counts * math.sin(
+                math.pi * (t - at) / dwell)
+        return min(t - dwell, float(steps)) * COUNTS_PER_STEP
+    return traj
+
+
+def rotor_resonant(revolutions, amplitude, period):
+    """BREAKS P-UNIFORM, and breaks P-FORWARD only above a threshold this makes explicit.
+    A stepper rotor in sync does not track the commanded phase smoothly -- it oscillates
+    about it at its own natural frequency, tens to hundreds of hertz. This delivers the
+    full rotation with that oscillation superimposed.
+
+    The instantaneous velocity goes negative -- which is the only thing a direction decode
+    can see -- exactly when `2*pi*amplitude/period` exceeds `COUNTS_PER_STEP`, i.e. when
+    the oscillation's peak speed exceeds the commanded speed. That is the same statement as
+    "the rotor is no longer in sync", and it is why a direction decode is not a threshold
+    somebody chose: it fires on the physics, not on a number."""
+    steps = revolutions * STEPS_PER_REV
+
+    def traj(t):
+        ring = amplitude * math.sin(2.0 * math.pi * min(t, steps) / period)
+        if t > steps:
+            ring *= max(0.0, 1.0 - (t - steps) / 15.0)
+        return min(t, float(steps)) * COUNTS_PER_STEP + ring
+    return traj
+
+
 def rotor_leading(revolutions, excess):
     """BREAKS the closure's fact (a), "the rotor cannot outrun the step train": this one
     turns `excess` faster than commanded, so it arrives at each index crossing EARLY.
@@ -552,12 +640,26 @@ class Bench:
     """
 
     def __init__(self, graph, idx_start, encoder_present=True, park=True,
-                 release_phase=0.0, hold_revs=1.0, idx_width=IDX_WIDTH):
+                 release_phase=0.0, hold_revs=1.0, idx_width=IDX_WIDTH, rest_offset=0.0):
         self.sim = Sim(graph)
         self.idx_start = idx_start
         self.present = encoder_present
         self.idx_width = idx_width
-        self.shaft = 0.0
+        # THE AXIS FIX ROUND 4 ADDS, AND THE REASON IT IS AN INPUT RATHER THAN A RESULT.
+        # Every commanded step moves the shaft exactly COUNTS_PER_STEP quadrature counts,
+        # and the park stops on a STEP boundary -- so the shaft's position modulo one
+        # commanded step is an INVARIANT of the whole session, fixed at power-on by where
+        # the rotor physically happened to be sitting relative to the encoder's zero. It
+        # is a property of the assembly. Nothing on the board sets it, nothing reads it,
+        # and no prime or purge can change it.
+        # It is also what decides whether a ring is blind (fix round 3's own measurement:
+        # the same 3.1 Hz ring certifies 0.0000 revolutions at one offset and faults at
+        # another), and until this round it was not an axis at all -- every Bench in the
+        # suite started at shaft 0, so the 2280-configuration sweep visited exactly TWO
+        # of its values, both of them integers, and both only because the two index
+        # alignments are one count apart. `test_the_rest_offset_axis_is_real` is the
+        # guard that stops it collapsing back.
+        self.shaft = float(rest_offset)
         self.prime_raw = True          # switch node idles HIGH (10k pull-up)
         self.purge_raw = True
         a, b, z = encoder(self.shaft, idx_start, encoder_present, idx_width)
@@ -660,7 +762,7 @@ class Bench:
         return parked
 
     def dose(self, revolutions, rotor=None, stall_at=None, slip=0.0, idle_tail=300,
-             coast=0.0, coast_steps=15, prime_at=None):
+             coast=0.0, coast_steps=15, prime_at=None, purge_at=None):
         """One dose. `rotor` is a trajectory (see the ROTOR TRAJECTORIES block above);
         when it is omitted the premise-keeping `rotor_uniform` is built from `stall_at`,
         `slip` and `coast`, which is exactly what every round-2 caller meant. `prime_at`
@@ -676,6 +778,7 @@ class Bench:
                 "pass a trajectory or the uniform-rotor shorthand, not both"
             )
         start_shaft = self.shaft
+        uncounted = 0.0
         steps = revolutions * STEPS_PER_REV
         was_high = self.sim.net["DOSE_PULSE"]
         self.sim.tick(DOSE_ACTIVE=True)
@@ -684,21 +787,33 @@ class Bench:
             in_dose = step <= steps
             if prime_at is not None:
                 self.prime_raw = not (prime_at <= step < prime_at + 10)
+            if purge_at is not None:
+                self.purge_raw = not (purge_at <= step < purge_at + 10)
             for sub in range(NSUB):
                 # STEP stops when the dose does: `GATED_STEP` is cut by the same
                 # latch reset that drops DOSE_ACTIVE (_place_control_logic()), and
                 # PRIME/PURGE -- the only other STEP source -- is not held here except
-                # where `prime_at` says so, in which case the bypass keeps it running.
-                gated = in_dose or not self.prime_raw or self.sim.net["PARK"]
+                # where `prime_at`/`purge_at` say so, in which case the bypass keeps it
+                # running.
+                bypass = (not self.prime_raw or not self.purge_raw
+                          or self.sim.net["PARK"])
+                gated = in_dose or bypass
                 t = step - 1 + (sub + 1) / float(NSUB)
+                # `purge_at` MOVES THE HEAD, which `prime_at` deliberately does not.
+                # A mid-flight PURGE runs the head BACKWARDS -- that is the whole point
+                # of it -- and the offset accumulates on top of the dose trajectory so
+                # that the dose resumes from wherever the purge and its park left the
+                # rotor, rather than teleporting back onto the commanded curve.
+                if purge_at is not None and bypass:
+                    uncounted += self.direction * COUNTS_PER_STEP / NSUB
                 high = self._sub(sub < NSUB // 2, gated, in_dose,
-                                 start_shaft + rotor(t))
+                                 start_shaft + rotor(t) + uncounted)
                 now = step - 1 + sub / NSUB
                 if rise is None and high and not was_high:
                     rise = now
                 elif (rise is not None or was_high) and fall is None and not high:
                     fall = now
-        self.prime_raw = True
+        self.prime_raw = self.purge_raw = True
         return rise, fall, (self.shaft - start_shaft) / CPR
 
     def idle(self, steps=50):
@@ -727,8 +842,17 @@ def graph():
 
 def run_dose(graph, revolutions, idx_start, **kw):
     bench_kw = {k: kw.pop(k) for k in ("encoder_present", "park", "release_phase",
-                                       "hold_revs") if k in kw}
+                                       "hold_revs", "rest_offset") if k in kw}
     return Bench(graph, idx_start, **bench_kw).dose(revolutions, **kw)
+
+
+# THE REST OFFSET, AS AN AXIS. The shaft's position modulo one commanded step is fixed by
+# the assembly and nothing on the board can change it; see `Bench.__init__`. A PRIME's
+# forward park leaves the rotor `rest_offset` counts past the index and a PURGE's reverse
+# park leaves it `-rest_offset`, so the two operations sample this axis in opposite
+# directions and both have to be swept.
+REST_OFFSETS = [0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 7.5]
+REST_OFFSETS_COARSE = [0.0, 1.0, 2.5, 4.0, 6.0, 7.5]
 
 
 # ---------------------------------------------------------------------------
@@ -767,6 +891,45 @@ def test_the_release_phase_sweep_is_actually_a_circle():
     assert any(0.4 < p < 0.5 for p in RELEASE_PHASES_COARSE), (
         "the coarse sweep no longer visits the phase at which round 1 mis-certified"
     )
+
+
+@pytest.mark.parametrize("purge", [False, True])
+def test_the_rest_offset_axis_is_real(graph, purge):
+    """THE AXIS FIX ROUND 4 ADDS, guarded the way the other two are, and for the same
+    reason: it has hidden something exactly once.
+
+    Round 3 measured the P-RING blind set at 10 of 2280 configurations and said, in the
+    same paragraph, that whether a ring is blind turns on the rotor's sub-count rest
+    offset -- a quantity no axis in that sweep varied. Both statements were true and
+    together they said the number was meaningless. The offset only moved at all because
+    the sweep ran doses in SEQUENCE and a ring trajectory leaves the shaft at a fractional
+    position; nothing chose it.
+
+    This asserts the two facts the axis rests on. First, the offset is exactly
+    `rest_offset` modulo one commanded step after a PRIME's forward park and its negative
+    after a PURGE's reverse one -- so the axis really does reach the whole range, from both
+    directions. Second, it SURVIVES the park, which is what makes it a property of the
+    assembly rather than of the operator: every commanded step is exactly
+    `COUNTS_PER_STEP` counts and the park stops on a step boundary, so nothing the board
+    can do changes it."""
+    seen = set()
+    for offset in REST_OFFSETS:
+        bench = Bench(graph, ALIGNED_ON, park=False, rest_offset=offset)
+        bench.prime(release_phase=0.25, purge=purge)
+        landed = (bench.shaft - ALIGNED_ON) % COUNTS_PER_STEP
+        want = (-offset if purge else offset) % COUNTS_PER_STEP
+        assert landed == pytest.approx(want, abs=1e-6), (
+            f"a {'PURGE' if purge else 'PRIME'} park from rest offset {offset} left the "
+            f"rotor {landed} counts into its commanded step, not {want} -- the offset is "
+            f"supposed to be an invariant of the assembly that no park can move"
+        )
+        seen.add(round(landed, 6))
+    assert len(seen) >= 8, (
+        f"the rest-offset axis only reaches {sorted(seen)}; it is the variable that "
+        f"decides whether a ring is blind and it must be swept across a whole commanded "
+        f"step, not collapsed onto the integers"
+    )
+    assert any(s != int(s) for s in seen), "the axis has no sub-count values in it"
 
 
 # ---------------------------------------------------------------------------
@@ -916,8 +1079,15 @@ def test_a_crossing_below_the_floor_is_neither_a_revolution_mark_nor_ignored(gra
     )
     ref, m = dff_unit(graph, "STALL")
     assert graph.pin_net[(ref, m["S"])] == "STALL_S_N"
+    # FIX ROUND 4 PUT A THIRD TRIP ON THIS LATCH, so the inverter's input is
+    # `STALL_S_ANY` and not `STALL_S_X`. The two active-LOW trips are still collapsed
+    # together first, which is what this checks; the reverse trip joins them on the OR
+    # package and is checked in `test_p_forward_is_now_read_off_the_encoder_instead_of_
+    # assumed`.
     part, ins = _driver(graph, "STALL_S_N")
-    assert (part, ins) == ("74HC00", ["STALL_S_X", "STALL_S_X"])
+    assert (part, ins) == ("74HC00", ["STALL_S_ANY", "STALL_S_ANY"])
+    part, ins = _driver(graph, "STALL_S_ANY")
+    assert (part, ins) == ("74LS32", ["REVERSED", "STALL_S_X"])
     part, ins = _driver(graph, "STALL_S_X")
     assert (part, ins) == ("74HC00", ["EARLY_N", "WD_TRIP_N"]), (
         f"the stall latch's set is {part}{tuple(ins)}; it must be the AND of BOTH "
@@ -958,6 +1128,80 @@ def test_the_watchdog_is_zeroed_by_either_panel_button(graph):
         assert graph.pin_net[(ref, "14")] == "WD_MR", f"{ref}'s MR is not WD_MR"
     part, ins = _driver(graph, "WD_MR")
     assert (part, ins) == ("74HC00", ["PANEL_CLEAR", "POR_N"])
+
+
+def test_p_forward_is_now_read_off_the_encoder_instead_of_assumed(graph):
+    """THE STRUCTURAL STATEMENT OF FIX ROUND 4, and of why it is a closure rather than a
+    fourth threshold.
+
+    Rounds 1-3 each closed a hole with a statement about the TIMING of index crossings --
+    a level became an edge, then a start position, then a floor and a deadline. A single
+    index pulse per revolution yields CROSSINGS, and crossings do not determine rotation
+    without a SIGN, which is why every round's residual had the same shape: some ring rate
+    defeats it. `P-FORWARD` -- the rotor does not reverse across the index -- was named as
+    a premise at round 3 and left unchecked, and `P-RING` is exactly the set of
+    trajectories that violate it undetectably.
+
+    The sign was on the board the whole time. `A` and `B` are landed. Four flip-flops
+    sample one channel on each edge of the other -- the textbook race-free quadrature
+    decode, since A and B never change together -- so EVERY backward count boundary is
+    seen, whichever of the four the encoder's programmed zero happens to put the index on.
+
+    This test reads all four out of the netlist, because the whole value of the fix is that
+    it is four and not one: with fewer samplers the guarantee depends on the commissioning
+    setting again, and `test_the_cheaper_direction_decodes_all_leave_a_hole` measures what
+    that costs."""
+    part, ins = _driver(graph, "REV_ARM")
+    assert (part, ins) == ("74LS08", ["DOSE_PULSE", "PARK_N"]), (
+        f"REV_ARM is {part}{tuple(ins)}; it must be AND(DOSE_PULSE, PARK_N). DOSE_PULSE "
+        f"rather than DOSE_ACTIVE because the crossing that certifies a dose routinely "
+        f"lands in the tail AFTER DOSE_ACTIVE has fallen, and PARK_N because a PURGE's "
+        f"park is a deliberate reverse that also drives the line HIGH once v passes "
+        f"{V_FRESH}. Both halves have their own negative control below"
+    )
+    part, ins = _driver(graph, "ENCODER_A_N")
+    assert (part, ins) == ("74HC00", ["ENCODER_A", "ENCODER_A"])
+    part, ins = _driver(graph, "ENCODER_B_N")
+    assert (part, ins) == ("74HC00", ["ENCODER_B", "ENCODER_B"])
+    # clock, D, the asynchronous input that holds a DISARMED sampler, and which output
+    # carries the active-LOW "this edge was backwards" sense.
+    for net, clock, data, hold, sense in (
+        ("REV_A_UP_N", "ENCODER_A", "ENCODER_B", "R", "QN"),
+        ("REV_A_DN_N", "ENCODER_A_N", "ENCODER_B", "S", "Q"),
+        ("REV_B_UP_N", "ENCODER_B", "ENCODER_A", "S", "Q"),
+        ("REV_B_DN_N", "ENCODER_B_N", "ENCODER_A", "R", "QN"),
+    ):
+        ref, m = dff_unit(graph, net)
+        assert graph.pin_net[(ref, m["C"])] == clock, (
+            f"{net}'s sampler is clocked by {graph.pin_net[(ref, m['C'])]}, not {clock}"
+        )
+        assert graph.pin_net[(ref, m["D"])] == data, (
+            f"{net}'s sampler reads {graph.pin_net[(ref, m['D'])]}; a quadrature decode "
+            f"must sample the OTHER channel, which is the half that makes it race-free"
+        )
+        assert graph.pin_net[(ref, m[hold])] == "REV_ARM", (
+            f"{net}'s sampler is not held in the FORWARD state by REV_ARM on its "
+            f"{'~RD' if hold == 'R' else '~SD'}, so a disarmed stage does not read forward"
+        )
+        assert graph.pin_net[(ref, m[sense])] == net, (
+            f"{net} does not come off the output whose HIGH means 'no reverse'"
+        )
+    part, ins = _driver(graph, "REV_A")
+    assert (part, ins) == ("74HC00", ["REV_A_DN_N", "REV_A_UP_N"])
+    part, ins = _driver(graph, "REV_B")
+    assert (part, ins) == ("74HC00", ["REV_B_DN_N", "REV_B_UP_N"])
+    part, ins = _driver(graph, "REVERSED")
+    assert (part, ins) == ("74LS32", ["REV_A", "REV_B"])
+    part, ins = _driver(graph, "STALL_S_ANY")
+    assert (part, ins) == ("74LS32", ["REVERSED", "STALL_S_X"]), (
+        f"STALL_S_ANY is {part}{tuple(ins)}; the reverse trip must join the other two on "
+        f"the stall latch's asynchronous set"
+    )
+    part, ins = _driver(graph, "STALL_S_N")
+    assert (part, ins) == ("74HC00", ["STALL_S_ANY", "STALL_S_ANY"]), (
+        "the stall latch's set no longer inverts STALL_S_ANY, so one of the three trips "
+        "does not reach it"
+    )
 
 
 def test_a_purge_keeps_the_head_in_reverse_for_the_whole_of_its_park(graph):
@@ -1310,8 +1554,10 @@ def test_the_under_delivery_bound_is_zero_for_every_forward_trajectory(graph):
         follows a purge's own reverse park is covered;
       * the ROTOR TRAJECTORY -- uniform, and RINGING.
     `test_the_release_phase_sweep_is_actually_a_circle` and
-    `test_the_ring_sweep_has_both_sides_of_the_blind_band` fail first if either is
-    collapsed.
+    `test_the_ring_sweep_spans_the_band_no_timing_test_could_catch` fail first if either
+    is collapsed -- and fix round 4 adds a third, the REST OFFSET, guarded by
+    `test_the_rest_offset_axis_is_real`, which is the axis round 3's own residual turned
+    on and which no sweep varied.
 
     WHY TWO ASSERTIONS AND NOT ONE. The 0% claim is a claim about rotors for which
     P-FORWARD holds -- ones that do not reverse across the index. It is FALSE as a claim
@@ -1328,12 +1574,23 @@ def test_the_under_delivery_bound_is_zero_for_every_forward_trajectory(graph):
     worst_case = None
     blind = []
     runs = 0
+    offsets_seen = set()
     for idx_start in (ALIGNED_ON, ALIGNED_BEFORE):
-        for release_phase in (0.0, 0.25, 0.47, 0.62, 0.90):
+      # THREE REST OFFSETS, CHOSEN SO A PURGE MIRRORS EACH ONE ONTO A DIFFERENT VALUE
+      # (a purge's reverse park lands at -offset mod one commanded step), so the two
+      # priming operations between them reach SIX distinct offsets rather than three.
+      # The release-phase axis is three rather than round 3's five to pay for it; the
+      # park makes the release phase irrelevant by construction and two dedicated tests
+      # sweep it across the whole circle, whereas nothing else sweeps the offset.
+      for rest_offset in (0.5, 2.0, 6.5):
+        for release_phase in (0.0, 0.47, 0.90):
             for purge in (False, True):
                 for revolutions in (1, 2, 3, 4):
-                    bench = Bench(graph, idx_start, park=False)
+                    bench = Bench(graph, idx_start, park=False,
+                                  rest_offset=rest_offset)
                     bench.prime(release_phase=release_phase, purge=purge)
+                    offsets_seen.add(round((bench.shaft - idx_start)
+                                           % COUNTS_PER_STEP, 6))
                     steps = revolutions * STEPS_PER_REV
                     trajectories = [
                         ("uniform", None, None, None),
@@ -1348,7 +1605,7 @@ def test_the_under_delivery_bound_is_zero_for_every_forward_trajectory(graph):
                     trajectories += [("uniform", None, r * STEPS_PER_REV + 1, None)
                                      for r in range(1, revolutions)]
                     for kind, jam, stall_at, half in trajectories:
-                        for slip in (0.0, 0.01, 0.05):
+                        for slip in (0.0, 0.05):
                             if kind == "uniform":
                                 rotor = rotor_uniform(revolutions, stall_at=stall_at,
                                                       slip=slip)
@@ -1372,36 +1629,50 @@ def test_the_under_delivery_bound_is_zero_for_every_forward_trajectory(graph):
                                 worst, worst_case = shortfall, (
                                     idx_start, release_phase, purge, revolutions, stall_at,
                                     slip, turned)
-    assert runs >= 1400, f"the sweep shrank to {runs} configurations"
+    assert runs >= 2400, f"the sweep shrank to {runs} configurations"
+    assert len(offsets_seen) >= 6, (
+        f"the sweep only reached rest offsets {sorted(offsets_seen)}. That is the axis "
+        f"fix round 4 added and the one that decided blindness before it was an axis at "
+        f"all; a sweep that collapses it is round 3's sweep with more rows"
+    )
     assert worst <= 0.0001, (
         f"the largest under-delivery certified as a complete dose, among rotors that do "
         f"not reverse across the index, is {100 * worst:.2f}% "
         f"(idx_start, release_phase, purge, N, stall_at, slip, revolutions turned) = "
         f"{worst_case}"
     )
-    # RING_BLIND_BUDGET, RING_PERIODS_CAUGHT and RING_BLIND_LO/HI are defined with the
-    # premise tests further down, next to the measurement that produced them.
+    # RING_BLIND_BUDGET and RING_PERIODS_CAUGHT are defined with the premise tests
+    # further down, next to the measurement that produced them. The budget is ZERO as of
+    # fix round 4; it was 10 at round 3, on a sweep with no rest-offset axis.
     assert len(blind) <= RING_BLIND_BUDGET, (
-        f"{len(blind)} of {runs} configurations are P-RING blind spots, up from the "
-        f"{RING_BLIND_BUDGET} measured at fix round 3. The residual has GROWN -- read "
-        f"`_place_witness()`'s P-RING entry before assuming this is a test to retune:\n  "
+        f"{len(blind)} of {runs} configurations are P-RING blind spots, against a budget "
+        f"of {RING_BLIND_BUDGET}. Read `_place_witness()`'s P-RING entry before assuming "
+        f"this is a test to retune -- a non-zero value here is a welfare claim:\n  "
         + "\n  ".join(str(b) for b in blind[:12])
     )
 
 
-def test_the_ring_sweep_has_both_sides_of_the_blind_band(graph):
-    """THE AXIS FIX ROUND 3 ADDED, guarded the same way the other two are. A ring sweep
-    that only visited half-periods inside the blind band would report nothing; one that
-    only visited fast rings would miss the slow ones the completion deadline catches.
-    Both ends have to be in it."""
+def test_the_ring_sweep_spans_the_band_no_timing_test_could_catch(graph):
+    """THE AXIS FIX ROUND 3 ADDED, guarded the same way the other three are -- and the
+    guard is a different one now, because the thing it was guarding has gone.
+
+    Round 3's version asserted that the ring sweep visited BOTH SIDES of a documented blind
+    band and, crucially, that no half-period INSIDE that band appeared in the caught list:
+    with a timing-only closure, a ring at ~200 commanded steps per crossing is
+    indistinguishable from a revolution, so a caught case in there would have meant the
+    measurement was wrong. Fix round 4 does not distinguish them by timing, so the band is
+    now in the caught list on purpose, and the guard that matters is that it is IN it --
+    plus the fast and slow ends, which the floor and the deadline are still the only things
+    catching."""
     assert min(RING_PERIODS_CAUGHT) <= 4, "the ring sweep has no fast rings in it"
     assert max(RING_PERIODS_CAUGHT) >= 600, "the ring sweep has no slow rings in it"
-    assert any(p < RING_BLIND_LO for p in RING_PERIODS_CAUGHT)
-    assert any(p > RING_BLIND_HI for p in RING_PERIODS_CAUGHT)
-    assert not any(RING_BLIND_LO <= p <= RING_BLIND_HI for p in RING_PERIODS_CAUGHT), (
-        "a half-period inside the documented blind band is in the CAUGHT list; either "
-        "the band has moved or the list is wrong, and either way one of them is a lie"
-    )
+    for p in RING_PERIODS_ROUND3_BLIND:
+        assert p in RING_PERIODS_CAUGHT, (
+            f"half-period {p} was blind at fix round 3 and is not in the caught list, so "
+            f"nothing here checks that round 4 closed it"
+        )
+    assert any(p < 192 for p in RING_PERIODS_CAUGHT), "no sub-floor ring in the sweep"
+    assert any(p > 223 for p in RING_PERIODS_CAUGHT), "no past-the-deadline ring"
 
 
 
@@ -1439,6 +1710,19 @@ def dff_unit(graph, q_net):
     return ref, DFF[int(graph.pin_unit[(ref, pin)])]
 
 
+def gate_pins(graph, net):
+    """(ref, [input pin numbers]) of the single gate unit that drives `net` -- what a
+    negative control needs in order to re-wire one gate's inputs rather than a whole net."""
+    drivers = [(r, p) for (r, p), n in graph.pin_net.items()
+               if n == net and graph.pin_type[(r, p)] == "output"]
+    assert len(drivers) == 1, f"{net} is driven by {drivers}"
+    ref, pin = drivers[0]
+    unit = graph.pin_unit[(ref, pin)]
+    return ref, sorted((p for p in graph.comp_pins[ref]
+                        if graph.pin_unit[(ref, p)] == unit
+                        and graph.pin_type[(ref, p)] == "input"), key=int)
+
+
 def counter_refs(graph):
     """(low nibble ref, high nibble ref) of the per-revolution watchdog."""
     hi = [r for r in graph.comp_pins
@@ -1452,11 +1736,35 @@ def counter_refs(graph):
     return lo[0], hi[0]
 
 
+def without_samplers(graph, *nets):
+    """A copy of the netlist with the named direction samplers switched off, by tying
+    each one's CLOCK to GND so it never captures and its output sits at the FORWARD value
+    `REV_ARM` holds it to. That is what a board built with fewer flip-flops would do, so
+    it is how the cheaper versions of fix round 4 are measured rather than argued about."""
+    patches = {}
+    for net in nets:
+        ref, m = dff_unit(graph, net)
+        patches[(ref, m["C"])] = "GND"
+    return rewired(graph, patches)
+
+
+# The four samplers, by the net each one drives. `x1` is one flip-flop (channel A's
+# rising edge only), `x2` two on one channel, `x2b` two on different channels, `x4` all
+# four. See `test_the_cheaper_direction_decodes_all_leave_a_hole`.
+SAMPLER_SETS = {
+    "x1": ("REV_A_DN_N", "REV_B_UP_N", "REV_B_DN_N"),
+    "x2": ("REV_B_UP_N", "REV_B_DN_N"),
+    "x2b": ("REV_A_DN_N", "REV_B_DN_N"),
+    "x4": (),
+}
+ALL_SAMPLERS = ("REV_A_UP_N", "REV_A_DN_N", "REV_B_UP_N", "REV_B_DN_N")
+
+
 def certifies_a_ring(graph, half_period, amplitude=8.0, revolutions=1, jam_at=1,
-                     idx_start=ALIGNED_ON, idle_tail=260):
+                     idx_start=ALIGNED_ON, idle_tail=260, rest_offset=0.0):
     """Does this (possibly sabotaged) board certify a dose in which the rotor jammed at
     `jam_at` and merely oscillated about the index from then on?"""
-    bench = Bench(graph, idx_start, release_phase=0.37)
+    bench = Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset)
     _rise, fall, turned = bench.dose(
         revolutions, rotor=rotor_ringing(revolutions, jam_at, amplitude, 2 * half_period),
         idle_tail=idle_tail)
@@ -1476,24 +1784,24 @@ def certifies_a_ring(graph, half_period, amplitude=8.0, revolutions=1, jam_at=1,
 # NET ROTATION and whose conclusion counted CROSSINGS.
 # ---------------------------------------------------------------------------
 
+# FIX ROUND 4: THE BAND THAT USED TO BE BLIND IS IN THIS LIST NOW. Round 3's list stopped
+# at 176 and resumed at 256, with the interval between them carried as a measured residual
+# -- a ring whose crossings land where an honest revolution's land, which no index-TIMING
+# test at any threshold can separate from a revolution. The direction samplers do not
+# separate it by timing; they refuse it because the rotor went backwards, which is true of
+# every ring at every rate.
 RING_PERIODS_CAUGHT = [1, 2, 4, 8, 16, 32, 64, 96, 128, 160, 176,
+                       184, 192, 200, 210, 220, 240,
                        256, 300, 400, 600, 800]
-# The blind band, measured. See
-# `test_p_ring_a_ring_inside_the_honest_revolution_band_is_still_certified`.
-#
-# AND THE BUDGET FOR THE UNDER-DELIVERY SWEEP. Measured at fix round 3: 10 of that
-# sweep's 2280 configurations are P-RING blind spots, and all ten are the SAME ring --
-# N = 1, jammed at the first step, half-period 160 commanded steps -- run after a PURGE,
-# at every release phase and both alignments. The prime-parked runs of the identical
-# trajectory are all refused. That is the offset sensitivity isolated: the trajectory is
-# not what decides it, WHERE INSIDE ONE COMMANDED STEP THE PARK LEFT THE ROTOR is, and
-# the purge's reverse park leaves a different sub-count offset from the prime's forward
-# one. Two of those ten are also the same rotor motion as their slip = 0.0 neighbours,
-# which are refused: with a jam at step 1 there is no pre-jam motion for `slip` to scale,
-# so the two are byte-identical trajectories separated only by the state the previous
-# dose's recovery prime left behind.
-RING_BLIND_LO, RING_BLIND_HI = 184, 240
-RING_BLIND_BUDGET = 10
+# The half-periods round 3 measured as BLIND, kept as their own list so that the claim
+# "this round closed exactly that band" is checkable rather than implied by an edit.
+RING_PERIODS_ROUND3_BLIND = [184, 192, 200, 210, 220, 240]
+# The under-delivery sweep's budget for ring configurations it certifies. Round 3's was
+# 10, measured, on a sweep with no rest-offset axis; with the axis added and the samplers
+# placed it is ZERO, which is the first time in this task a residual has been a zero
+# rather than a number. If this ever needs raising again, read `_place_witness()`'s P-RING
+# entry first: a non-zero value here is a welfare claim, not a tuning parameter.
+RING_BLIND_BUDGET = 0
 
 
 @pytest.mark.parametrize("idx_start", ALIGNMENTS)
@@ -1569,38 +1877,107 @@ def test_p_forward_the_jam_may_land_anywhere_including_the_first_step(graph, jam
     )
 
 
-def test_p_ring_a_ring_inside_the_honest_revolution_band_is_still_certified(graph):
-    """PREMISE P-RING, VIOLATED -- AND THE BOARD IS FOOLED. The residual, pinned rather
-    than claimed closed, and named as a premise because that is what it is.
+@pytest.mark.parametrize("half_period", RING_PERIODS_ROUND3_BLIND)
+@pytest.mark.parametrize("rest_offset", REST_OFFSETS)
+def test_p_ring_the_band_round_3_could_not_see_is_refused_at_every_rest_offset(
+        graph, half_period, rest_offset):
+    """PREMISE P-RING, CLOSED -- and this test replaces one that asserted the opposite.
 
-    WHAT THE FIX BOUNDS UNCONDITIONALLY: the gap between two consecutive HONOURED
-    crossings is at least 192 and at most 223 commanded steps, for every trajectory
-    whatsoever. That is a property of the counter and two gates, not of the rotor.
-    WHAT IT DOES NOT BOUND: the step from "K honoured crossings at legal gaps" to "K
-    revolutions". Legal gaps are consistent with K revolutions; they do not imply them.
+    Round 3 shipped `test_p_ring_a_ring_inside_the_honest_revolution_band_is_still_
+    certified`, a CHARACTERISATION test whose assertion was that the board is fooled. It
+    was the honest thing to write at the time and it is the right thing to delete now: the
+    residual it pinned was a ring one of whose crossings lands where an honest revolution's
+    index-to-index gap lands, which no index-TIMING test at any threshold can separate from
+    a revolution. That argument was correct and it is not the argument this round makes.
+    The direction samplers do not separate the two by timing. They refuse the ring because
+    the rotor WENT BACKWARDS, which is true of every ring at every rate and is false of
+    every revolution.
 
-    A ring whose half-period lands where an honest revolution's index-to-index gap lands
-    IS still certified, and no threshold choice can change that: the board's only
-    phase-exact observation is "the rotor is at the index", an honest revolution puts 200
-    commanded steps between two of those, and a rotor that crosses the index every ~200
-    commanded steps without going anywhere puts exactly the same thing there. The
-    acceptance band IS the lag budget; narrowing it to shrink the blind spot spends the
-    tolerance that lets a lagging rotor complete.
-
-    This test exists so the residual cannot silently WIDEN, so that nobody reads the
-    tests above as "the ring attack is closed", and so that it fails loudly if the band
-    ever MOVES. It is bounded, not closed. See `_place_witness()`'s own P-RING entry for
-    why no threshold choice removes it, for what closing it would cost (a quadrature
-    travel counter or a direction decode, either of which reintroduces a commissioning
-    dependence), and for the bench measurement that would tell us whether the band is
-    reachable on real hardware at all."""
-    assert certifies_a_ring(graph, 210), (
-        "the ring at a half-period of 210 commanded steps is no longer certified. That "
-        "is an IMPROVEMENT, not a failure -- but it means the blind band has moved and "
-        "this file's own statement of the residual is now wrong; re-measure it"
+    Swept across the whole of that band AND across the rest offset, because the offset is
+    what decided blindness before and a fix that closed the band at one offset and not
+    another would look identical to this one at the offset round 3 happened to run."""
+    assert not certifies_a_ring(graph, half_period, rest_offset=rest_offset), (
+        f"a rotor that turned nothing, ringing with a half-period of {half_period} "
+        f"commanded steps at rest offset {rest_offset}, was certified as a complete dose. "
+        f"This is exactly round 3's residual and this round exists to close it"
     )
-    assert not certifies_a_ring(graph, RING_BLIND_LO - 8), "the blind band widened below"
-    assert not certifies_a_ring(graph, RING_BLIND_HI + 16), "the blind band widened above"
+
+
+@pytest.mark.parametrize("amplitude", [0.5, 1.0, 2.0, 8.0, 64.0])
+@pytest.mark.parametrize("rest_offset", REST_OFFSETS_COARSE)
+def test_p_ring_the_closure_does_not_depend_on_the_rings_amplitude(graph, amplitude,
+                                                                   rest_offset):
+    """AND THE OTHER AXIS, because "it works at +-8 counts" is what round 3's sweep could
+    have said about a fix that only works at +-8 counts.
+
+    THE ARGUMENT THIS IS TESTING, stated so a failure can be read against it: the index
+    window is ONE quadrature count wide (datasheet I = P/2), so BOTH of its edges are count
+    boundaries. A ring that never crosses a count boundary therefore produces no index edge
+    at all and cannot certify anything; a ring that does cross one, crosses it backwards
+    once per cycle, and all four samplers together see every count boundary. There is no
+    amplitude in that argument, which is why there is no amplitude in the result."""
+    assert not certifies_a_ring(graph, 210, amplitude=amplitude,
+                                rest_offset=rest_offset), (
+        f"a ring of +-{amplitude} quadrature counts ({amplitude * 360.0 / CPR:.3f} deg) "
+        f"at rest offset {rest_offset} was certified having turned nothing"
+    )
+
+
+def test_the_cheaper_direction_decodes_all_leave_a_hole(graph):
+    """WHY FIX ROUND 4 IS THREE PACKAGES AND NOT ONE, measured rather than argued -- this
+    is the test the cost question is actually about, and the answer is not "four is more
+    thorough", it is "fewer than four re-creates a commissioning dependence".
+
+    Each sampler sees ONE of the four quadrature boundaries in the backward direction.
+    WHICH boundary the index sits on is `idx_start mod 4`, set by the encoder's programmed
+    zero at commissioning -- an AMT Viewpoint bench operation this board cannot read. So a
+    cheaper decode is not uniformly worse. It is worse AT SOME ALIGNMENTS, which is the
+    failure mode that gets built, passes its own bench test, and is never seen again.
+
+    MEASURED, by tying the unwanted samplers' clocks to GND so the netlist itself supplies
+    the cheaper board rather than an argument about one:
+
+        idx_start mod 4:    x1   x2   x2b   x4      rings certified, of 36
+                    0:       3    0     3    0
+                    1:       2    2     2    0
+                    2:       0    0     0    0
+                    3:       0    0     0    0
+
+    Every cheaper decode leaks at SOME alignment; none of them leaks at all four; and
+    reading any single row would have justified shipping one of them.
+
+    THE GRID BELOW IS TRIMMED to three offsets, two amplitudes and two half-periods per
+    alignment -- 12 rings per cell rather than the 36 the table was measured over -- because
+    the full version is six minutes on its own. It keeps the ALIGNMENT axis whole, which is
+    the axis the argument is about. THE REST OFFSET COULD NOT BE TRIMMED AS FAR AS THE FIRST
+    DRAFT TRIMMED IT: x2's only leaks in the whole table are at alignment 1, rest offset 2.0,
+    and a grid of offsets {0.5, 1.0} therefore reported x2 as clean -- which would have
+    turned this test's own cost argument upside down while passing. Offset 2.0 is in the list
+    because a measurement found it there, not because the list looks tidy."""
+    offsets = [0.5, 1.0, 2.0]
+    amplitudes = [0.5, 2.0]
+    halves = [200, 210]
+    leaks = {name: {} for name in SAMPLER_SETS}
+    for idx_mod_4 in (0, 1, 2, 3):
+        idx_start = (CPR + idx_mod_4) % CPR
+        for name, disabled in SAMPLER_SETS.items():
+            board = without_samplers(graph, *disabled) if disabled else graph
+            leaks[name][idx_mod_4] = [
+                (o, a, h) for o in offsets for a in amplitudes for h in halves
+                if certifies_a_ring(board, h, amplitude=a, rest_offset=o,
+                                    idx_start=idx_start)]
+    for idx_mod_4, hits in leaks["x4"].items():
+        assert hits == [], (
+            f"the placed four-sampler decode certified {len(hits)} rings at index "
+            f"alignment {idx_mod_4} (mod 4): {hits[:6]}"
+        )
+    for name in ("x1", "x2", "x2b"):
+        assert any(leaks[name].values()), (
+            f"the {name} decode left no hole at ANY index alignment "
+            f"({ {k: len(v) for k, v in leaks[name].items()} }). That is not a failure of "
+            f"the board -- it is this test no longer justifying the packages the extra "
+            f"samplers cost, and the cost argument in `_place_witness()` needs re-measuring"
+        )
 
 
 @pytest.mark.parametrize("revolutions", [1, 2, 4])
@@ -1764,6 +2141,86 @@ def test_p_geometry_a_preset_that_is_not_a_whole_revolution_never_over_reports(g
         )
 
 
+@pytest.mark.parametrize("counts,any_certify", [(0.0, True), (0.1, True), (0.5, True),
+                                                (0.75, False), (1.0, False),
+                                                (2.0, False), (8.0, False)])
+def test_the_price_of_the_direction_samplers_is_one_quadrature_count(graph, counts,
+                                                                     any_certify):
+    """WHAT FIX ROUND 4 COSTS, AS A NUMBER, in the direction that matters for an animal:
+    how much backward shaft motion makes the board refuse a dose it actually delivered.
+
+    The rotor here loses sync briefly, gives `counts` quadrature counts of ground back and
+    takes it straight home, and finishes the full commanded revolution eight commanded
+    steps late -- comfortably inside the 23-step lag budget. The dose is genuinely
+    complete; the only question is whether the board says so.
+
+    THE ANSWER IS SHARP AND IT IS NOT A THRESHOLD ANYBODY CHOSE. The samplers fire on a
+    backward COUNT BOUNDARY, so a retreat of one full quadrature count always crosses one
+    and always faults, and a retreat smaller than that faults only when it happens to
+    straddle a boundary -- which is a coin whose bias is the retreat itself. One quadrature
+    count is 0.225 deg at the factory-default 400 PPR and 0.9375 deg at the 96 PPR floor,
+    so the tolerance is a COMMISSIONING LEVER, and it moves the right way: programming the
+    encoder coarser makes the board more forgiving of a twitch and blinder to a small ring,
+    programming it finer does the reverse. That trade is now explicit, which it was not
+    when the same setting only controlled onset latency.
+
+    `test_a_rotor_that_stays_in_sync_is_never_refused` is the other half: an in-sync rotor
+    does not retreat at all, at any resolution."""
+    results = []
+    for rest_offset in REST_OFFSETS:
+        bench = Bench(graph, ALIGNED_ON, release_phase=0.37, rest_offset=rest_offset)
+        _r, fall, turned = bench.dose(1, rotor=rotor_backlash(1, 100, counts))
+        assert turned == pytest.approx(1.0, abs=0.01), (
+            f"the backlash trajectory itself under-delivered ({turned:.4f} rev), so this "
+            f"is not measuring what it claims to"
+        )
+        results.append(fall is not None)
+    assert any(results) is any_certify, (
+        f"a rotor that delivered the whole revolution while giving back {counts} "
+        f"quadrature counts ({counts * 360.0 / CPR:.3f} deg) completed at "
+        f"{sum(results)}/{len(results)} rest offsets. A retreat of a full count must "
+        f"ALWAYS be refused and a retreat under half a count must sometimes be tolerated"
+    )
+
+
+@pytest.mark.parametrize("period,amplitude,expect_fall", [
+    (10.0, 4.0, True), (10.0, 8.0, True), (10.0, 12.0, True),
+    (10.0, 14.0, False), (10.0, 20.0, False),
+    (20.0, 16.0, True), (20.0, 30.0, False),
+])
+def test_a_rotor_that_stays_in_sync_is_never_refused_for_reversing(graph, period,
+                                                                   amplitude,
+                                                                   expect_fall):
+    """THE OTHER HALF OF THE PRICE, and the reason the samplers are not a heuristic.
+
+    A stepper rotor does not track the commanded phase smoothly -- it oscillates about it
+    at its own natural frequency, tens to hundreds of hertz -- so "the rotor never goes
+    backwards" is a claim about a real oscillating body and deserves a number rather than
+    an assurance. The shaft's instantaneous velocity goes negative exactly when the
+    oscillation's peak speed exceeds the commanded speed, i.e. when
+    `2*pi*amplitude/period > COUNTS_PER_STEP`; below that the rotor is always moving
+    forwards however much it wobbles, and the samplers cannot fire.
+
+    Measured here at 100 Hz (period 10 commanded steps), where that threshold is 12.7
+    quadrature counts = **1.59 full motor steps of oscillation amplitude**, and at 50 Hz,
+    where it is 25.4 counts = 3.2 full steps. A 1.8 deg hybrid's pull-out angle is two full
+    steps: a rotor oscillating by more than that has lost sync by definition, and a dose it
+    was part of SHOULD fault. But the margin at 100 Hz is 1.59 against 2.0, which is not
+    comfortable, and that number belongs in the bench plan rather than in a paragraph
+    asserting that healthy rotors behave."""
+    _r, fall, turned = run_dose(graph, 1, ALIGNED_ON,
+                                rotor=rotor_resonant(1, amplitude, period))
+    assert turned == pytest.approx(1.0, abs=0.01), "the trajectory under-delivered"
+    assert (fall is not None) is expect_fall, (
+        f"a rotor delivering the full revolution while oscillating +-{amplitude} counts "
+        f"({amplitude / COUNTS_PER_STEP:.2f} full steps) at a period of {period} commanded "
+        f"steps {'completed' if fall is not None else 'faulted'}; its peak oscillation "
+        f"speed is {2 * math.pi * amplitude / period:.2f} counts/step against a commanded "
+        f"{COUNTS_PER_STEP:.0f}, so it does "
+        f"{'' if 2 * math.pi * amplitude / period > COUNTS_PER_STEP else 'not '}reverse"
+    )
+
+
 def test_a_hand_turn_inside_the_floors_margin_is_the_whole_residual(graph):
     """The exact size of what a hand-turned shaft can still hide: `p` up to the floor's
     margin, so `phi >= K - p` gives at most 4% under-delivery at N = 1 -- against the
@@ -1811,9 +2268,19 @@ def test_negative_control_without_the_192_step_floor_a_ring_is_certified(graph):
     The two mechanisms are INDEPENDENT, which this control has to work around rather than
     hide: the early-crossing trip reads `V_LT_192` and not `IDX_TICK`, so it still fires on
     a mid-rate ring even with the floor disconnected. Only a ring fast enough to reload `v`
-    below the arming threshold isolates the floor."""
+    below the arming threshold isolates the floor.
+
+    FIX ROUND 4 ADDED A THIRD INDEPENDENT MECHANISM AND THIS CONTROL FAILED BECAUSE OF IT,
+    WHICH IS WORTH THE PARAGRAPH. With only the floor disconnected the ring is now refused
+    anyway -- the direction samplers catch it, because it is a ring and every ring reverses.
+    The control was therefore passing-by-accident in waiting: had it been written today it
+    would have "confirmed" the floor while measuring something else entirely. So the
+    samplers are disabled here TOO, which is what isolating the floor now means. That three
+    mechanisms overlap on this case is the point rather than an inconvenience; a control
+    that quietly passes because a NEWER mechanism caught the defect is the same failure as a
+    check that cannot fail."""
     ref, m = dff_unit(graph, "IDX_TICK")
-    broken = rewired(graph, {(ref, m["D"]): "+5V"})
+    broken = rewired(without_samplers(graph, *ALL_SAMPLERS), {(ref, m["D"]): "+5V"})
     # A FAST ring, deliberately: with every crossing honoured, `v` is reloaded before it
     # ever reaches the 32-step arming threshold, so the early-crossing trip never arms and
     # the floor is the only thing left that could refuse the dose. At a SLOWER ring the
@@ -1845,13 +2312,117 @@ def test_negative_control_without_the_completion_deadline_a_slow_ring_is_certifi
     the last commanded step is issued -- so the completion test waits for its final index
     crossing for ever. A rotor that wanders into the window a second later then reloads
     the counter and certifies the dose. `WD_CLK` is what puts a deadline on "late, not
-    absent"."""
+    absent".
+
+    FIX ROUND 4's SAMPLERS ARE DISABLED HERE TOO, for the same reason as the floor control
+    above: with only the deadline removed a slow ring is now refused anyway, because it is
+    still a ring and every ring reverses. Isolating the deadline means taking the newer
+    mechanism out of the way first."""
     lo, _hi = counter_refs(graph)
-    broken = rewired(graph, {(lo, "5"): "STEP"})
+    broken = rewired(without_samplers(graph, *ALL_SAMPLERS), {(lo, "5"): "STEP"})
     assert certifies_a_ring(broken, 600, idle_tail=800), (
         "a ring with a 600-step half-period was refused even with the watchdog clocked "
         "from STEP alone, so this control no longer isolates the deadline"
     )
+
+
+def test_negative_control_without_the_direction_samplers_the_ring_returns(graph):
+    """FIX ROUND 4's OWN CONTROL. Take the reverse trip off the stall latch -- put
+    `STALL_S_N` back on `STALL_S_X`, which is round 3's wiring exactly -- and the ring at a
+    half-period of 210 commanded steps is certified again, having turned nothing.
+
+    That ring is the one round 3 shipped a passing test for, asserting it IS certified. So
+    this control is also the regression proof that the round-3 residual was real and that
+    this round's fix is what removed it, rather than some other edit having moved the band
+    somewhere the new tests do not look."""
+    ref, pins = gate_pins(graph, "STALL_S_N")
+    broken = rewired(graph, {(ref, p): "STALL_S_X" for p in pins})
+    assert certifies_a_ring(broken, 210), (
+        "with the reverse trip disconnected a ring that turned nothing was still refused, "
+        "so this control no longer isolates what the direction samplers are for"
+    )
+    assert not certifies_a_ring(graph, 210), "and with it connected, it is refused"
+
+
+@pytest.mark.parametrize("rest_offset", [0.0, 1.0, 2.0])
+def test_negative_control_arming_the_samplers_on_dose_active_misses_the_tail(
+        graph, rest_offset):
+    """THE FIRST OF TWO THINGS I GOT WRONG ABOUT `REV_ARM` BEFORE MEASURING, kept as a
+    test because the wrong version looks completely reasonable.
+
+    Arming the samplers on `DOSE_ACTIVE` -- "watch the direction while the dose is
+    running" -- is the obvious choice and it leaves the hole open. The crossing that
+    certifies a ring routinely lands in the TAIL, after the last commanded step and after
+    `DOSE_ACTIVE` has fallen: the whole point of the completion deadline is that the board
+    waits there for a late crossing. A sampler cleared at that moment cannot see the
+    reversal that produced the crossing it is waiting for. Measured: with `REV_ARM` on
+    `DOSE_ACTIVE`, rings that the placed board refuses are certified again."""
+    ref, pins = gate_pins(graph, "REV_ARM")
+    broken = rewired(graph, {(ref, p): "DOSE_ACTIVE" for p in pins})
+    blind = [h for h in (200, 210, 220)
+             if certifies_a_ring(broken, h, amplitude=0.5, rest_offset=rest_offset)]
+    if rest_offset == 1.0:
+        assert blind, (
+            "arming on DOSE_ACTIVE alone no longer lets a ring through, so this control "
+            "no longer shows why the arm is DOSE_PULSE"
+        )
+    for h in blind:
+        assert not certifies_a_ring(graph, h, amplitude=0.5, rest_offset=rest_offset), (
+            f"the placed board certifies the same ring (half-period {h}), so the arming "
+            f"term is not what separates them"
+        )
+
+
+def test_negative_control_arming_the_samplers_without_the_park_term_breaks_a_mid_dose_purge(
+        graph):
+    """THE SECOND ONE, AND I HAD THE MECHANISM WRONG UNTIL THE SWEEP SAID SO -- which is
+    recorded here rather than quietly corrected, because the wrong version is the more
+    plausible-sounding of the two.
+
+    WHAT I WROTE FIRST, AND WHY IT IS FALSE. "`REV_ARM = AND(DOSE_PULSE, PARK_N)`; drop the
+    `PARK_N` term and a PURGE breaks, because a purge's park is a deliberate reverse and the
+    line goes HIGH partway through any park longer than 96 commanded steps." The first half
+    is right and the second is not. During a STANDALONE park `DOSE_ACTIVE` is LOW, which
+    asserts `MOVED`'s `~RD` while `IDX_FRESH` asserts its `~SD`, and 74HC74 Table 3's
+    both-inputs-LOW row then gives Q-bar = H -- so `DOSE_PULSE`'s own `~SD` is NOT asserted,
+    the line stays LOW, and the samplers are disarmed whether or not `PARK_N` is in the
+    term. Measured: with the term removed, no standalone purge at any release phase latches
+    anything. The control failed and the claim was wrong.
+
+    WHAT IT IS ACTUALLY FOR, measured. The line can be HIGH with `PARK` set only while
+    `DOSE_ACTIVE` is also HIGH -- i.e. a button pressed DURING a dose, where `DA_N` LOW
+    holds the completion gate off and `MOVED` is already set. A mid-flight PURGE is then a
+    deliberate reverse with the witness line HIGH, and without `PARK_N` the samplers latch a
+    stall on it; `STALL` clears `PARK`, and the purge's park is aborted off the index.
+    THAT case needed a second correction before it could be seen at all: round 3's
+    `prime_at` never moved the head, it only pressed the button, so a mid-flight PURGE
+    modelled that way is a purge that does not purge. `Bench.dose(purge_at=...)` runs the
+    head in the board's own `DIR` for as long as the button or its park holds the step
+    train, and accumulates that motion on top of the dose trajectory."""
+    ref, pins = gate_pins(graph, "REV_ARM")
+    broken = rewired(graph, {(ref, p): "DOSE_PULSE" for p in pins})
+    differs = []
+    for purge_at in (100, 200, 250, 300):
+        outs = []
+        for board in (graph, broken):
+            bench = Bench(board, ALIGNED_ON)
+            _r, fall, _t = bench.dose(2, purge_at=purge_at, idle_tail=300)
+            outs.append((bench.sim.net["STALL"], fall is not None))
+        if outs[0] != outs[1]:
+            differs.append((purge_at, outs[0], outs[1]))
+    assert differs, (
+        "with the PARK_N term removed, NO mid-dose purge behaved differently. Either the "
+        "term has stopped being load-bearing -- in which case `_place_witness()`'s claim "
+        "for it is now wrong and should be deleted along with the gate -- or this scenario "
+        "no longer reaches the state it is aiming at (line HIGH, PARK set, head running "
+        "backwards). Do not delete this test to make it pass"
+    )
+    for purge_at, placed, without in differs:
+        assert placed[0] is False and without[0] is True, (
+            f"at purge_at={purge_at} the placed board latched {placed[0]} and the board "
+            f"without PARK_N latched {without[0]}; the term is supposed to be what stops "
+            f"the samplers firing on the purge's own park"
+        )
 
 
 def test_negative_control_without_park_rev_a_purge_parks_forward(graph):

@@ -299,9 +299,16 @@ X_WIT_NAND4B = GRID(703.58)  # FIX ROUND 3: 74LS20 #2 -- the v >= 192 decode and
 # early-crossing detector
 X_WIT_NAND2B = GRID(759.46)  # FIX ROUND 3: 74HC00 #2 -- the watchdog's own clock, which
 # keeps running on STEP_CLK for as long as the witness line is still HIGH
-X_WIT_OR = GRID(815.34)      # FIX ROUND 3: 74LS32 -- one unit, the v >= 32 arming read
-# for the early-crossing detector. Three units spare; nothing else on this stage wants
-# an OR, and they are tied off rather than given make-work.
+X_WIT_OR = GRID(815.34)      # FIX ROUND 3: 74LS32 -- the v >= 32 arming read for the
+# early-crossing detector, and (FIX ROUND 4) the two units that OR the reverse-rotation
+# trip into the stall latch's set. One unit left tied off.
+X_WIT_DIR_A = GRID(871.22)   # FIX ROUND 4: 74HC74 -- the two channel-A direction
+# samplers, one on each edge of A
+X_WIT_DIR_B = GRID(927.1)    # FIX ROUND 4: 74HC74 -- the two channel-B direction
+# samplers, one on each edge of B
+X_WIT_NAND2C = GRID(982.98)  # FIX ROUND 4: 74HC00 #3 -- the two channel inverters that
+# give the falling-edge samplers their clocks, and the two gates that collapse the four
+# direction samples into one "the rotor went backwards" term
 
 # Rows 9+: on-sheet annotation text blocks.
 Y_NOTE1 = GRID(9 * ROW_PITCH)    # step clock value + T_fault + EMC layout constraints
@@ -693,6 +700,20 @@ def _place_queue_guard(sch, refs):
         # FIX ROUND 4: the overflow latch's reset-bar is the supervisor's own
         # QUEUE_OVERFLOW_CLR_N ANDed with POR_N, so power-on clears the latch too.
         (3, "QUEUE_OVERFLOW_CLR_N", "POR_N", "OVERFLOW_RESET_N"),
+        # TASK 9c FIX ROUND 4, and it belongs to _place_witness() rather than to the
+        # queue -- this unit was tied off and an AND of two existing nets is what the
+        # witness stage's direction samplers need for their asynchronous hold, so it is
+        # taken here rather than spending a package on it. `REV_ARM` is HIGH exactly
+        # while the witness line is HIGH and no index park is running: the window in
+        # which the rotor is supposed to be turning FORWARD under power and nothing
+        # else. Read _place_witness()'s `REV_ARM` block for why both terms are
+        # load-bearing and for the first reason I gave for the second one, which the
+        # sweep refuted: DOSE_PULSE rather than DOSE_ACTIVE because the crossing that
+        # certifies a dose routinely lands after DOSE_ACTIVE has fallen, and NOT PARK
+        # because a PURGE pressed DURING a dose is a deliberate reverse with the line
+        # HIGH. (A STANDALONE park cannot reach that state: DOSE_ACTIVE is LOW, so
+        # MOVED sits in 74HC74 Table 3's both-inputs-LOW row and the line stays LOW.)
+        (4, "DOSE_PULSE", "PARK_N", "REV_ARM"),
     ])
     latch_u = nand_pkg(X_QUEUE_LATCH, Y_QUEUE_LATCH, [
         (1, "QUEUE_AND_AB", "QUEUE_AND_CD", "QUEUE_ROOM"),
@@ -2066,36 +2087,31 @@ def _place_witness(sch, refs):
     without going anywhere puts exactly the same thing there. The acceptance band IS the
     lag budget. Narrowing it to shrink the blind spot spends the tolerance that lets a
     lagging rotor complete, one for one.
-    IT IS PINNED THREE WAYS so it can neither grow nor vanish unnoticed:
-    `test_p_ring_a_ring_inside_the_honest_revolution_band_is_still_certified` (it still
-    exists), the under-delivery sweep's own RING_BLIND_BUDGET of 10 (it has not grown),
-    and `test_p_forward_a_rotor_that_rings_about_the_index_is_not_a_dose` over 96
-    configurations either side of it (everything else is still refused).
-      WHAT WOULD CLOSE IT, AND WHY THIS BUILD DID NOT. Both candidates require watching
-      the shaft BETWEEN crossings, and both reintroduce a commissioning dependence of the
-      kind round 2 spent a whole round retiring:
-        - A QUADRATURE TRAVEL COUNTER: require N quadrature transitions between honoured
-          crossings. Two more 74HC193 and a decode. Its threshold is in COUNTS, and one
-          revolution is 4R counts for a programmable R between 96 and 4096 PPR, so a
-          threshold safe at 96 PPR (<= 384 counts) is only 5.6 degrees at 4096 PPR -- the
-          guarantee silently WEAKENS as the encoder is programmed finer, which is the
-          worst possible failure direction for a commissioning setting.
-        - A DIRECTION DECODE at the index: honour only crossings taken in the dose
-          direction, which turns a symmetric ring's honoured crossings into one per FULL
-          cycle and trips the 223 watchdog. One flip-flop and one spare gate input, so it
-          is nearly free -- but "the dose direction" in quadrature terms depends on how
-          the encoder is mounted and how the motor's coils are wired, i.e. a per-assembly
-          bit. It fails LOUDLY if wrong (no crossing is ever honoured, so every dose
-          faults, fixed by swapping A and B at the connector), which is the good kind of
-          commissioning requirement. It is ALSO not a closure: an x1 decode updates only
-          on channel A's rising edge, so a ring whose amplitude never crosses an A edge in
-          the reverse direction keeps a stale "forward" reading.
-      THE BENCH MEASUREMENT THAT SETTLES IT, for spec Sec.12: jam the head deliberately
-      with the drive energised and measure the rotor's ring frequency. This witness is
-      blind between about 2.2 and 2.6 Hz and nowhere else. A stepper rotor in its own
-      detent well rings at tens to hundreds of hertz; if the measured frequency is an
-      order of magnitude clear of the band, the residual is theoretical, and if it is not,
-      the direction decode above is the fix and it costs one package.
+    ALL OF THE ABOVE IS SUPERSEDED BY FIX ROUND 4, AND IS KEPT AS THE RECORD OF WHY.
+    Round 3 pinned this residual three ways and recommended that round 4 treat closing it
+    as live. Round 4 closed it -- and not by choosing better thresholds; the argument
+    above, that no threshold choice can, is still correct. See the fix-round-4 block
+    below. TWO THINGS IN ROUND 3'S OWN STATEMENT OF THE RESIDUAL WERE ALSO WRONG, both in
+    the same direction, and both are the kind of wrong this task keeps producing:
+      * "TEN OF 2280 CONFIGURATIONS" WAS MEANINGLESS, and the same paragraph said why
+        without drawing the conclusion: whether a ring is blind turns on the rotor's
+        sub-count rest offset, and NO AXIS IN THAT SWEEP VARIED IT. The offset moved at
+        all only because the sweep ran doses in sequence and a ring trajectory leaves the
+        shaft at a fractional position; nothing chose it. Swept properly -- it is
+        `Bench(rest_offset=...)` now, and an axis of every sweep -- the round-3 circuit is
+        blind in 38 of 200 ring configurations, not 10 of 2280. The blind band does not
+        vanish at other offsets. It MOVES: half-period 210 commanded steps at offset 0,
+        160 at offset 7, and there is one somewhere for every offset in between.
+      * THE 2.2-2.6 Hz BENCH FIGURE WAS THE FREQUENCY-BAND CLAIM THE SAME BLOCK FORBIDS,
+        restated as a bench instruction. Deleted rather than corrected.
+      A QUADRATURE TRAVEL COUNTER stays rejected for the reason round 3 gave, and the
+      reason is worth keeping because round 4's decode is its mirror image: the travel
+      counter's threshold is in COUNTS, one revolution is 4R counts for a programmable R
+      between 96 and 4096 PPR, so a threshold safe at 96 PPR is only 5.6 degrees at 4096
+      PPR. The guarantee silently WEAKENS as the encoder is programmed finer, which is the
+      worst failure direction a commissioning setting can have. The direction samplers
+      have the OPPOSITE gradient -- finer makes them stricter, and strictness here is
+      loud -- which is the half of the argument round 3 did not have.
 
     TWO REAL BEHAVIOURS FIXED IN THE SAME ROUND, both found by the same review:
       * A PURGE'S PARK RAN THE HEAD FORWARD. `DIR = NOT(PURGE_ACTIVE)` returned to the
@@ -2117,6 +2133,145 @@ def _place_witness(sch, refs):
         is zeroed and `IDX_FRESH` rises with it, and the park that follows the release
         always starts from a zeroed counter and therefore always has its full 255-step
         allowance to reach an index that is at most 200 steps away.
+
+    =================================================================================
+    FIX ROUND 4. P-RING IS CLOSED, AND THE REASON IT TOOK FOUR ROUNDS IS THAT ROUNDS 1-3
+    ALL ANSWERED THE SAME QUESTION -- "when did the rotor reach the index?" -- WHICH
+    CANNOT DISTINGUISH A REVOLUTION FROM A RING AT ANY THRESHOLD.
+
+    C4 -- A CROSSING HAS NO SIGN, AND THE SIGN WAS ON THE BOARD ALL ALONG. Every closure
+    this task shipped was a statement about the TIMING of index crossings: a level became
+    an edge (round 1), then a start position (round 2), then a floor and a deadline
+    (round 3). One index pulse per revolution yields CROSSINGS, and crossings do not
+    determine rotation without a DIRECTION. That is why every round's residual had the
+    same shape -- "some ring rate defeats it" -- and why round 3 could prove, correctly,
+    that no choice of thresholds removes it: a rotor crossing the index every ~200
+    commanded steps without going anywhere puts exactly the evidence there that an honest
+    revolution does. The acceptance band IS the lag budget.
+    `A` and `B` are landed on this connector and decoded for their TRANSITIONS (ENC_XOR,
+    the x4 onset detector) and never for their SIGN. That is the whole of this fix.
+
+    WHAT IS PLACED: FOUR DIRECTION SAMPLERS, and the count is the point.
+    Quadrature's one useful guarantee is that A and B never change together, so sampling
+    ONE channel on an EDGE of the OTHER is inherently race-free and yields the direction
+    of that transition -- no comparator, no state machine, no clock faster than the
+    encoder. Four 74HC74 units cover all four edges:
+
+        REV_A_UP_N = DFF(D=ENCODER_B, C=ENCODER_A,   ~S=+5V,     ~R=REV_ARM).~Q
+        REV_A_DN_N = DFF(D=ENCODER_B, C=ENCODER_A_N, ~S=REV_ARM, ~R=+5V).Q
+        REV_B_UP_N = DFF(D=ENCODER_A, C=ENCODER_B,   ~S=REV_ARM, ~R=+5V).Q
+        REV_B_DN_N = DFF(D=ENCODER_A, C=ENCODER_B_N, ~S=+5V,     ~R=REV_ARM).Q-bar
+        REV_A      = NAND2(REV_A_UP_N, REV_A_DN_N)
+        REV_B      = NAND2(REV_B_UP_N, REV_B_DN_N)
+        REVERSED   = OR(REV_A, REV_B)
+        STALL_S_ANY= OR(STALL_S_X, REVERSED)   [STALL_S_N now inverts THIS]
+        REV_ARM    = AND(DOSE_PULSE, PARK_N)   [a formerly tied-off 74LS08 unit]
+        ENCODER_A_N / ENCODER_B_N = NAND2(x, x)
+
+    Each sampler exports whichever of Q and Q-bar is HIGH for FORWARD, so all four nets
+    are active-LOW "this edge went backwards" and the two NANDs need no inverter. The
+    asynchronous input that holds a disarmed sampler is chosen per unit (~RD where the
+    forward sense is Q LOW, ~SD where it is Q HIGH), so a disarmed stage reads FORWARD.
+
+    WHY THIS IS A CLOSURE AND NOT A FOURTH THRESHOLD. The index window is ONE quadrature
+    count wide -- the manufacturer's own `I = P/2`, quoted below -- so BOTH of its edges
+    ARE count boundaries. Therefore: a trajectory that never crosses a count boundary
+    produces no index edge at all and can certify nothing; a trajectory that produces
+    repeated index edges must cross a count boundary backwards, once per cycle; and all
+    four samplers together see EVERY count boundary crossed backwards. There is no rate,
+    no amplitude and no threshold anywhere in that argument, which is why the measured
+    result has none either: swept over rest offset x amplitude x half-period x index
+    alignment, nothing rings its way to a certified dose. The closure's P-FORWARD stops
+    being a premise and becomes a CHECKED property, which is the first time in four
+    rounds that a premise has moved in that direction.
+
+    WHY FOUR SAMPLERS AND NOT ONE OR TWO -- THE TWO PACKAGES THIS ARGUMENT COSTS.
+    One sampler (A's rising edge) sees a reversal only across one boundary in every four
+    quadrature counts; two on one channel, one in every two. WHICH boundary the index
+    sits on is set by the encoder's programmed zero -- a bench operation this board
+    cannot read. So fewer than four makes the welfare guarantee depend on a commissioning
+    setting again, which is precisely what round 2 spent a whole round retiring for the
+    rest phase. MEASURED on the placed circuit, by tying the unwanted samplers' clocks to
+    GND (`test_the_cheaper_direction_decodes_all_leave_a_hole`): at index alignments where
+    they fail, the one- and two-sampler decodes certify rings that four refuses, and which
+    alignments those are depends on the residue the zero lands on. The cheaper decodes are
+    not uniformly worse -- they are worse AT SOME ALIGNMENTS, which is the failure mode
+    that gets shipped and not caught.
+
+    `REV_ARM` IS THE PART I GOT WRONG TWICE BEFORE MEASURING, so both wrong versions are
+    committed as negative controls rather than described:
+      * ARMED ON `DOSE_ACTIVE` -- the obvious choice, "watch the direction while the dose
+        is running" -- LEAVES THE HOLE OPEN. The crossing that certifies a ring routinely
+        lands in the TAIL, after the last commanded step: the completion deadline exists
+        precisely so the board can wait there for a late crossing. A sampler cleared at
+        that moment cannot see the reversal that produced the crossing it is waiting for.
+      * ARMED ON `DOSE_PULSE` ALONE BREAKS A MID-FLIGHT PURGE -- AND THE FIRST REASON I
+        WROTE FOR THIS TERM WAS WRONG, WHICH IS RECORDED BECAUSE IT SOUNDED BETTER THAN
+        THE TRUE ONE. I wrote: "a purge's park is a deliberate reverse and the line goes
+        HIGH partway through any park longer than 96 commanded steps, so the samplers
+        latch a stall mid-park." The second half is false. During a STANDALONE park
+        DOSE_ACTIVE is LOW, which asserts MOVED's ~RD while IDX_FRESH asserts its ~SD, and
+        74HC74 Table 3's both-inputs-LOW row gives Q-bar = H -- so DOSE_PULSE's own ~SD is
+        never asserted and the line stays LOW. Measured: with PARK_N removed, no
+        standalone purge at any release phase latches anything.
+        THE REAL CASE is a button pressed DURING a dose. The line can be HIGH with PARK
+        set only while DOSE_ACTIVE is also HIGH (DA_N LOW holds the completion gate off
+        and MOVED is already set), and a mid-flight PURGE is then a deliberate reverse
+        with the line HIGH: without PARK_N the samplers latch a stall on it, STALL clears
+        PARK, and the purge's park is aborted off the index. Measured at
+        `purge_at` = 200-300 commanded steps of a two-revolution dose.
+        SEEING IT AT ALL NEEDED A SECOND CORRECTION: round 3's `prime_at` pressed the
+        button without moving the head, so a mid-flight purge modelled that way is a purge
+        that does not purge. The harness now runs the head in the board's own DIR for as
+        long as the button or its park holds the step train.
+      `AND(DOSE_PULSE, PARK_N)` reads as the sentence it is: watch the direction while the
+      witness line is HIGH and no park is running, which is exactly the interval in which
+      the rotor is supposed to be turning forward under power. It costs no package -- the
+      queue guard's fourth AND unit was tied off -- and it does not rest on the 74HC74
+      ambiguous row the way arming on the line alone would.
+
+    WHAT IT COSTS, IN THE DIRECTION THAT MATTERS FOR AN ANIMAL. The samplers fire on ONE
+    backward quadrature count, so a dose that genuinely delivered is refused if the shaft
+    ever gives back a full count while the line is HIGH: 0.225 deg at the factory-default
+    400 PPR, 0.9375 deg at the 96 PPR floor. A retreat SMALLER than one count faults only
+    when it happens to straddle a boundary, which is a coin whose bias is the retreat.
+    Measured (`test_the_price_of_the_direction_samplers_is_one_quadrature_count`): a full
+    count is refused at every rest offset, half a count at some, a tenth at few.
+      IS THAT A REAL RISK? A stepper rotor oscillates about the commanded phase at its own
+      natural frequency; its instantaneous velocity goes negative -- the only thing a
+      direction decode can see -- exactly when the oscillation's peak speed exceeds the
+      commanded speed, i.e. when 2*pi*A/T > 8 counts per step. Measured against the placed
+      logic at 100 Hz (T = 10 commanded steps): the threshold is A = 12.7 counts, which is
+      1.59 FULL MOTOR STEPS of oscillation amplitude; at 50 Hz it is 3.2 full steps. A
+      1.8 deg hybrid's pull-out angle is two full steps, so a rotor that trips this has
+      lost sync and a dose it was part of SHOULD fault -- but 1.59 against 2.0 is not a
+      comfortable margin and it belongs on the bench list (spec Sec.12) rather than in a
+      sentence asserting that healthy rotors behave.
+      THE COMMISSIONING LEVER, now that the PPR setting has a second consequence: coarser
+      makes the board more tolerant of a twitch and blinder to a sub-count ring; finer
+      does the reverse. Both directions are LOUD at the 96 PPR floor -- see the residual
+      below -- which is why the floor is unchanged.
+
+    THE ONE THING THIS FIX DEPENDS ON THAT SIMULATION CANNOT SETTLE, stated plainly.
+    The index window's edges ARE count boundaries, so the Z rising edge of a BACKWARD
+    entry and the A-or-B edge that reveals it are SIMULTANEOUS. Two paths then race:
+      trip   A/B edge -> sampler DFF -> NAND2 -> OR -> OR -> NAND2 -> STALL ~SD -> STALL_N
+      reset  Z edge -> IDX_TICK DFF -> ~PL -> 193 async load -> Q3 -> XOR -> NAND4 -> ~RD
+    Five stages each; on typical 74HC numbers the trip path is the shorter of the two by
+    roughly one counter-load time, and the model resolves it that way -- `Sim` applies all
+    clock edges, then settles the asynchronous inputs, so STALL_N is LOW before the reset
+    is evaluated. THAT IS AN ASSUMPTION, NOT A MEASUREMENT. It only matters for a ring
+    whose FIRST backward count boundary of the whole dose is the certifying crossing --
+    i.e. a ring confined inside two adjacent counts straddling the index edge, which is
+    the N = 1, single-transition case. Any ring that crosses a second boundary is caught a
+    half-period earlier with no race at all. Spec Sec.12 carries it.
+
+    COST: THREE PACKAGES, 41 -> 44 PROJECT-WIDE, and it is reported rather than absorbed.
+    Two 74HC74 (the four samplers) and one 74HC00 (the two channel inverters and the two
+    collapse gates). No new part TYPES. Three units that were tied off are now doing real
+    work -- two 74LS32 ORs on this stage and the queue guard's fourth 74LS08 AND, which
+    produces `REV_ARM`. The witness stage is 14 packages -> 17; spec Sec.13's cost table
+    is stale by more than this round and Task 11 owes it a reconciliation.
 
     =================================================================================
     THE PART THIS DEPENDS ON, FROM THE MANUFACTURER'S OWN DOCUMENT (Step 1).
@@ -2260,8 +2415,19 @@ def _place_witness(sch, refs):
         IDX_RAW            = DFF(D=+5V, C=ENCODER_Z, ~S=+5V, ~R=IDX_ACK_N).Q
         IDX_ACK_N          = DFF(D=IDX_RAW, C=STEP, ~S=POR_N, ~R=+5V).~Q
         EARLY_N            = NAND4(IDX_RAW, V_LT_192, WD_HI_Q3, DOSE_ACTIVE)
-        STALL_S_X          = NAND2(WD_TRIP_N, EARLY_N)
-        STALL_S_N          = NAND2(STALL_S_X, STALL_S_X)   [inverter: AND of both trips]
+        STALL_S_X          = NAND2(WD_TRIP_N, EARLY_N)  [both active-LOW trips]
+        ENCODER_A_N        = NAND2(ENCODER_A, ENCODER_A)         [inverter, fix round 4]
+        ENCODER_B_N        = NAND2(ENCODER_B, ENCODER_B)         [inverter, fix round 4]
+        REV_ARM            = AND(DOSE_PULSE, PARK_N)   [the samplers' arming window]
+        REV_A_UP_N         = DFF(D=ENCODER_B, C=ENCODER_A,   ~S=+5V,     ~R=REV_ARM).~Q
+        REV_A_DN_N         = DFF(D=ENCODER_B, C=ENCODER_A_N, ~S=REV_ARM, ~R=+5V).Q
+        REV_B_UP_N         = DFF(D=ENCODER_A, C=ENCODER_B,   ~S=REV_ARM, ~R=+5V).Q
+        REV_B_DN_N         = DFF(D=ENCODER_A, C=ENCODER_B_N, ~S=+5V,     ~R=REV_ARM).~Q
+        REV_A              = NAND2(REV_A_UP_N, REV_A_DN_N)
+        REV_B              = NAND2(REV_B_UP_N, REV_B_DN_N)
+        REVERSED           = OR(REV_A, REV_B)            [the rotor went backwards]
+        STALL_S_ANY        = OR(STALL_S_X, REVERSED)     [all three trips, active HIGH]
+        STALL_S_N          = NAND2(STALL_S_ANY, STALL_S_ANY)     [inverter]
         WD_MR              = NAND2(POR_N, PANEL_CLEAR)     [POR OR PRIME OR PURGE]
         WD_RUN_N           = NAND2(STEP_CLK, DOSE_PULSE)
         STEP_N             = NAND2(STEP, STEP)             [inverter]
@@ -2511,69 +2677,74 @@ def _place_witness(sch, refs):
       P-FORWARD  Within a dose the rotor does not reverse across the index window.
                  THIS IS THE ONE ROUND 2 ASSUMED SILENTLY. It is NOT implied by
                  P-POWERED: "cannot lead the commanded phase" says nothing about a rotor
-                 that has lost sync and is ringing in place. ROUND 3 CHECKS IT EVERYWHERE
-                 EXCEPT ONE INTERVAL, and that interval is P-RING below.
+                 that has lost sync and is ringing in place. Round 3 checked it everywhere
+                 except one interval, and that interval was P-RING below.
+                 FIX ROUND 4: IT IS NO LONGER A PREMISE AT ALL. The four direction
+                 samplers read the sign of every quadrature transition off `A` and `B`, so
+                 a rotor that reverses by one count while the line is HIGH latches the
+                 stall. What remains is the weaker, checkable P-FWD-CHK below.
                  VIOLATED BY: `rotor_ringing` and `rotor_ratcheting` in
                  `test_p_forward_a_rotor_that_rings_about_the_index_is_not_a_dose` and
                  `test_p_forward_a_ratcheting_rotor_never_certifies_a_short_dose`, swept
                  over amplitude, half-period, forward creep, jam point, N and alignment.
 
-      P-RING     The rotor does not cross the index at a SUSTAINED RHYTHM OF 192 TO 223
-                 COMMANDED STEPS while turning less than a revolution between crossings.
-                 THIS ONE IS NOT CHECKED AND CANNOT BE, and saying so precisely is more
-                 useful than the fix itself.
-                 WHAT IS UNCONDITIONAL: the gap between two consecutive HONOURED
-                 crossings is at least 192 and at most 223 commanded steps FOR EVERY
-                 TRAJECTORY WHATSOEVER. That is a property of the counter and the two
-                 gates, not of the rotor, and it holds against any motion physics allows.
-                 WHAT IS CONDITIONAL: the step from "K honoured crossings at legal gaps"
-                 to "K revolutions". Legal gaps are CONSISTENT with K revolutions; they
-                 do not imply them. The set of trajectories that produce legal gaps while
-                 turning nothing is exactly the set that crosses the index every 192-223
-                 commanded steps -- and an honest revolution's own gap tolerance IS that
-                 same interval, so no index-timing test at any threshold can separate
-                 them. Narrowing the acceptance band to shrink the blind band spends the
-                 lag budget one step for one step.
-                 AND THE CAUGHT SET IS NOT "ANYTHING FASTER THAN THE FLOOR". The
-                 rule is stated on `v` -- steps since the last HONOURED crossing -- and
-                 an ignored crossing does NOT reload `v`, so what matters is the sequence
-                 of `v` values at raw crossings, not the intervals between them. A
-                 trajectory is blind IFF NO RAW CROSSING EVER LANDS IN [32, 192). The
-                 first three rows below are the mechanisms that cover everything else;
-                 the fourth is what is left:
-                   a crossing in [32, 192)  early-crossing FAULT, directly.
-                   crossings only below 32  the rotor must leave and re-enter the window
-                                            inside 32 commanded steps and then stay away
-                                            for 160 more, which is the >= 192 case below
-                                            with jitter on the front of it.
-                   nothing until v > 223    the watchdog reaches the trip and STALL
-                                            latches -- during the dose, and after it too,
-                                            because WD_CLK keeps counting while the line
-                                            is HIGH.
-                   crossings at 192 <= v <= 223  BLIND. This is P-RING.
-                 THE 96-STEP VERSION OF THIS ARGUMENT WAS WRONG, and the way it was wrong
-                 is worth keeping: with the arming threshold at 96 a ring's two edges per
-                 cycle could sit either side of the band (83 and 200), so the blind set
-                 included a 5 Hz oscillation of +-0.45 degrees rather than only the
-                 P-RING set proper. It was found by probing a RATCHETING rotor -- forward
-                 creep with fallbacks -- after the symmetric-ring sweep had reported the
-                 band closed. Sweeping one family of trajectories is not sweeping the
-                 space, which is the round's own lesson recurring one level down.
-                 VIOLATED BY:
-                 `test_p_ring_a_ring_inside_the_honest_revolution_band_is_still_certified`,
-                 which asserts the board IS fooled -- a characterisation test, like
-                 P-POWERED's, so that the residual cannot silently widen and so that
-                 nobody reads the tests above as "the ring attack is closed". It is
-                 bounded, not closed.
-                 HOW REACHABLE IT IS, MEASURED rather than argued: in the
-                 1440-configuration under-delivery sweep it is hit by ring trajectories at
-                 3.1 Hz and slower, depending on where inside one commanded step the park
-                 happened to leave the rotor. It is NOT the narrow frequency band an
-                 earlier draft of this docstring claimed. Spec Sec.12 carries the bench
-                 measurement, and fix round 4 should treat closing this as live rather
-                 than optional: the two candidates above cost one to three packages and
-                 both need sweeping properly, which is why this round states the residual
-                 rather than adding a third mechanism it could not have swept in time.
+      P-FWD-CHK  FIX ROUND 4 REPLACES P-RING WITH A CHECK, and the entry P-RING used to
+                 occupy is kept below it because the argument in it is still true and is
+                 the reason this one exists.
+                 THE PREMISE NOW: a backward shaft movement of at least ONE QUADRATURE
+                 COUNT, while the witness line is HIGH and no park is running, is seen.
+                 That is not an assumption about the rotor -- it is a property of four
+                 flip-flops sampling each channel on the other's edges, and the only thing
+                 it assumes about the encoder is that A and B are in quadrature, which is
+                 what makes an encoder an encoder.
+                 VIOLATED BY: `rotor_backlash`, in
+                 `test_the_price_of_the_direction_samplers_is_one_quadrature_count` -- a
+                 rotor that delivers the whole revolution but gives ground back. RESULT:
+                 a retreat of one full count is refused at every rest offset, and a
+                 retreat below one count is refused only when it straddles a boundary. So
+                 the premise is exact at one count and probabilistic below it, and the
+                 failure direction is a dose that WAS delivered being refused -- loud,
+                 recoverable with one PRIME, and the right direction.
+                 AND BY: `rotor_resonant`, in
+                 `test_a_rotor_that_stays_in_sync_is_never_refused_for_reversing`, which
+                 is the other side: a rotor oscillating about the commanded phase does not
+                 retreat at all until its peak oscillation speed exceeds the commanded
+                 speed (2*pi*A/T > 8 counts/step), measured at 1.59 full motor steps of
+                 amplitude at 100 Hz and 3.2 at 50 Hz.
+
+      P-RING     RETIRED AT FIX ROUND 4. Kept in full because the argument is correct and
+                 because it is what says why the fix had to be a DIRECTION rather than a
+                 fourth threshold.
+                 IT SAID: the rotor does not cross the index at a sustained rhythm of 192
+                 to 223 commanded steps while turning less than a revolution between
+                 crossings -- and that this could not be checked. The unconditional half
+                 is still true and still load-bearing: the gap between two consecutive
+                 HONOURED crossings is at least 192 and at most 223 commanded steps for
+                 every trajectory whatsoever, a property of the counter and two gates. The
+                 conditional half was the hole: legal gaps are CONSISTENT with K
+                 revolutions, they do not imply them, and the set of trajectories that
+                 produce legal gaps while turning nothing is exactly the set that crosses
+                 the index every 192-223 commanded steps -- which is also an honest
+                 revolution's own tolerance, so NO INDEX-TIMING TEST AT ANY THRESHOLD CAN
+                 SEPARATE THEM. That remains true. Round 4 does not separate them by
+                 timing. It refuses the ring because the rotor went BACKWARDS, which every
+                 ring does once per cycle and no revolution does at all.
+                 WHY THAT IS A COMPLETE ANSWER AND NOT A FOURTH APPROXIMATION: the index
+                 window is one quadrature count wide, so both its edges ARE count
+                 boundaries. A trajectory that never crosses a count boundary produces no
+                 index edge and certifies nothing; one that produces repeated index edges
+                 crosses a count boundary backwards once per cycle; and the four samplers
+                 see every count boundary. No rate, no amplitude, no threshold.
+                 MEASURED: 1152 ring configurations -- PRIME and PURGE x 8 rest offsets x
+                 amplitudes from 0.2 to 64 quadrature counts x half-periods from 96 to 240
+                 commanded steps -- and ZERO certified. The round-3 circuit is blind in 38
+                 of 200 of the same grid.
+                 WHAT IS LEFT, AND IT IS A RACE RATHER THAN A BAND: a ring confined inside
+                 two adjacent counts straddling the index edge makes its FIRST backward
+                 boundary crossing the same event as the crossing that certifies, so the
+                 trip and the reset race. See the fix-round-4 block; the model resolves it
+                 in favour of the trip and a scope has to confirm it.
+
 
       P-EXACT    A stalled rotor is not necessarily a STILL rotor. Round 2's model set the
                  advance to zero at a stall, which made the two the same thing and hid the
@@ -2650,11 +2821,30 @@ def _place_witness(sch, refs):
     have. Round 2 derived K <= N from fact (a) applied to CROSSINGS, which is invalid:
     (a) bounds net rotation and crossings are not monotone in it. The floor is what makes
     K <= N true about the thing K actually counts.
-    AND THE ARGUMENT DOES NOT PROVE THE CONVERSE. It proves that K = N honoured crossings
-    at legal spacings are consistent with N revolutions; it does not prove that only N
-    revolutions can produce them, and the blind band recorded above is exactly the set of
-    rotor behaviours that produce them without turning. That gap is stated here rather
-    than papered over, because papering over it is what rounds 1 and 2 did.
+    THE CONVERSE IS WHAT FIX ROUND 4 ADDS, and it is the step every previous round was
+    missing. Steps (a)-(f) prove that K = N honoured crossings at legal spacings are
+    CONSISTENT with N revolutions. They do not prove that only N revolutions produce them,
+    and round 3's blind band was exactly the set of rotor behaviours that produce them
+    without turning. Fix round 4 supplies (g): NO BACKWARD QUADRATURE TRANSITION HAPPENED
+    while the witness line was HIGH, because one would have latched the stall and blocked
+    the fall. With (g), the shaft's quadrature position is monotone non-decreasing across
+    the whole dose to within one count -- so the K crossings are K DISTINCT passes of the
+    index in the forward direction, and with p = 0 from (c) the rotor turned at least
+    K - 1/(4R) revolutions. K = N, so the under-delivery bound is 0% and it no longer
+    depends on the rotor's trajectory at all, only on the encoder being in quadrature.
+    WHAT (g) DOES NOT COVER, both stated rather than left to be found:
+      * A REVERSAL SMALLER THAN ONE QUADRATURE COUNT. A ring confined inside a single count
+        cannot cross the index window's edge -- that edge IS a count boundary -- so it
+        produces no index edge and can certify nothing. The residual is therefore not a
+        band but a RACE, in the one case where the first backward boundary crossing of the
+        whole dose is also the crossing that certifies; the fix-round-4 block states it and
+        spec Sec.12 carries it to the bench.
+      * THE DOSE'S FIRST QUADRATURE TRANSITION. The line goes HIGH on that transition (it
+        is what MOVED is), so the samplers are armed one transition late and the first one
+        is invisible to them. It cannot by itself certify anything: a crossing at v ~ 0 is
+        below the 192-step floor AND below the 32-step arming threshold, so it is neither
+        honoured nor a fault, and every reversal after it is armed. One transition, at the
+        one moment the rotor is provably at the index.
 
     WHAT SLIP THIS TOLERATES, IN NUMBERS RATHER THAN ADJECTIVES, because "zero slip
     tolerance" and "23 steps of room between 200 and 223" are both true and sound like
@@ -2780,14 +2970,20 @@ def _place_witness(sch, refs):
       Rotor jams and RINGS about   THIS IS THE C3 CASE, and it is the one round 2
       the index                    certified at 100% under-delivery from +-0.135 deg of
                                    residual motion. Every swing produces a Z edge; round
-                                   2 honoured every one of them. Now a crossing under
-                                   192 commanded steps after the last honoured one is
-                                   not a revolution mark, and one in [96, 192) during a
-                                   dose latches the stall -> FAULT for every ring except
-                                   P-RING set recorded in the fix-round-3 block above:
-                                   a ring one of whose crossings lands in the honest
-                                   [192, 223] window, which no index-timing test can
-                                   separate from a healthy revolution.
+                                   2 honoured every one of them. Round 3 added a floor
+                                   (a crossing under 192 commanded steps after the last
+                                   honoured one is not a revolution mark) and a fault for
+                                   a crossing in [32, 192) during a dose -- which caught
+                                   every ring EXCEPT one whose crossings land in the
+                                   honest [192, 223] window, and no index-timing test at
+                                   any threshold can separate that from a revolution.
+                                   FIX ROUND 4 CLOSES IT, and not by timing: a ring must
+                                   cross a quadrature count boundary BACKWARDS once per
+                                   cycle, the four direction samplers see every count
+                                   boundary, and a backward transition while the line is
+                                   HIGH latches the stall -> FAULT, at every rate, every
+                                   amplitude and every rest offset. Measured over 1152
+                                   ring configurations: none certified.
       Rotor stalls mid-dose        the crossings stop; 96 steps later the fall is
                                    blocked, 223 steps later the latch sets -> FAULT, at
                                    any N and at any point in the dose.
@@ -2869,12 +3065,16 @@ def _place_witness(sch, refs):
          current is still what prevents the hand turn; nothing on this sheet does.
          (Round 1's entry here was the `p < 0.48` rest-phase band. It is retired: the
          park sets the rest phase, so there is no band left to violate.)
-      1b. A ROTOR RINGING ACROSS THE INDEX so that one of its crossings lands in the
-         [192, 223] window an honest revolution's crossing lands in, with none in
-         [32, 192). Premise P-RING. Measured as reachable at ring rates of 3.1 Hz and
-         slower depending on the rotor's sub-count rest offset -- NOT a narrow frequency
-         band. See the fix-round-3 block above for why no threshold choice removes it,
-         what closing it would cost, and the bench measurement spec Sec.12 now carries.
+      1b. RETIRED AT FIX ROUND 4. This entry was "a rotor ringing across the index so that
+         one of its crossings lands in the [192, 223] window an honest revolution's lands
+         in" -- premise P-RING, a 100%-under-delivery hole. The four direction samplers
+         close it: a ring crosses a quadrature count boundary backwards once per cycle and
+         all four boundaries are watched. What replaces it is not a blind spot but a
+         PRICE, and it belongs in the other direction: a dose that DID deliver is refused
+         if the shaft gives back one quadrature count (0.225 deg at 400 PPR) while the
+         line is HIGH. See the fix-round-4 block for the measured numbers on both sides,
+         and for the one genuine residual -- a race, not a band, when a ring's first
+         backward boundary crossing is also the crossing that would certify it.
       2. NOTHING HERE MEASURES VOLUME. The claim is "the rotor turned N revolutions";
          spec Sec.5.2's geometry is what converts that to microlitres, and a collapsed
          tube or a dry reservoir turns the rotor exactly as well as juice does. That is
@@ -3174,7 +3374,14 @@ def _place_witness(sch, refs):
     for unit, in1, in2, out, uy in (
         (1, "V_LT_192", "PARK_N", "IDX_HONOUR", 0),
         (2, "WD_TRIP_N", "EARLY_N", "STALL_S_X", 1),
-        (3, "STALL_S_X", "STALL_S_X", "STALL_S_N", 2),
+        # FIX ROUND 4: the input is `STALL_S_ANY`, not `STALL_S_X`. There are THREE
+        # trips now -- the 223-step watchdog, the early crossing, and a rotor that
+        # turned BACKWARDS -- and the third arrives active-HIGH from the direction
+        # samplers, so the two active-LOW trips are collapsed first (STALL_S_X) and the
+        # reverse is OR'd on afterwards (STALL_S_ANY, on the OR package below). This
+        # unit is still the one inverter that turns "some trip" into the latch's
+        # active-LOW ~SD.
+        (3, "STALL_S_ANY", "STALL_S_ANY", "STALL_S_N", 2),
         (4, "POR_N", "PANEL_CLEAR", "WD_MR", 3),
     ):
         _gate2(sch, "74xx", "74HC00", u_nand2, unit, "74HC00",
@@ -3282,13 +3489,24 @@ def _place_witness(sch, refs):
     # side of the fault band. Measured: a 5 Hz ring of +-2 quadrature counts puts them at
     # 83 and 200, certifying a dose that turned nothing. One OR gate closes that whole
     # family. Three units of this package are spare; nothing else here wants an OR.
+    # FIX ROUND 4 TAKES TWO OF THE THREE SPARE UNITS, which is why they were left as
+    # units of a real package rather than as a note saying "an OR would be nice here":
+    #   REVERSED    = OR(REV_A, REV_B) -- either encoder channel saw a backward
+    #                 quadrature transition while the samplers were armed.
+    #   STALL_S_ANY = OR(STALL_S_X, REVERSED) -- the third stall trip, joined to the two
+    #                 the NAND package already collapsed. Active HIGH; the NAND unit that
+    #                 used to invert STALL_S_X now inverts this instead.
     u_or = sch.next_ref("U")
-    _gate2(sch, "74xx", "74LS32", u_or, 1, "SN74HC32N", X_WIT_OR, Y_ROW_WITNESS,
-           "WD_HI_Q2", "WD_HI_Q3", "V_GE_32", footprint=FOOTPRINT_SOIC14)
-    for unit in (2, 3, 4):
-        _tie_unused_gate(sch, "74xx", "74LS32", u_or, unit, "SN74HC32N",
-                         X_WIT_OR, Y_ROW_WITNESS + (unit - 1) * GATE_DY,
-                         footprint=FOOTPRINT_SOIC14)
+    for unit, in1, in2, out in (
+        (1, "WD_HI_Q2", "WD_HI_Q3", "V_GE_32"),
+        (2, "REV_A", "REV_B", "REVERSED"),
+        (3, "STALL_S_X", "REVERSED", "STALL_S_ANY"),
+    ):
+        _gate2(sch, "74xx", "74LS32", u_or, unit, "SN74HC32N",
+               X_WIT_OR, Y_ROW_WITNESS + (unit - 1) * GATE_DY, in1, in2, out,
+               footprint=FOOTPRINT_SOIC14)
+    _tie_unused_gate(sch, "74xx", "74LS32", u_or, 4, "SN74HC32N",
+                     X_WIT_OR, Y_ROW_WITNESS + 3 * GATE_DY, footprint=FOOTPRINT_SOIC14)
     or_pwr_y = Y_ROW_WITNESS + 4 * GATE_DY
     pwr = sch.place("74xx", "74LS32", u_or, "SN74HC32N", X_WIT_OR, or_pwr_y, unit=5,
                     footprint=FOOTPRINT_SOIC14)
@@ -3350,12 +3568,113 @@ def _place_witness(sch, refs):
         decouple(sch, x, Y_ROW_WITNESS)
         wd_refs.append(ref)
 
+    # --- FIX ROUND 4: THE DIRECTION SAMPLERS ---------------------------------------
+    # THE ONE PIECE OF EVIDENCE THIS BOARD ALREADY HAD AND WAS NOT USING. `A` and `B`
+    # are landed and decoded for their TRANSITIONS (ENC_XOR) but never for their SIGN.
+    # Every closure this task has shipped has been a statement about the TIMING of index
+    # crossings -- a floor, a window, a rate -- and a single index pulse per revolution
+    # gives CROSSINGS, which do not determine rotation without a sign. That is why each
+    # round's residual was shaped like "some ring rate defeats it": timing arguments have
+    # a rate axis, and a jammed rotor has a rate.
+    #
+    # WHAT THESE FOUR FLIP-FLOPS DO. The standard quadrature rule: A and B never change
+    # together, so sampling one channel on an edge of the OTHER is inherently race-free
+    # and gives the direction of that transition. Four samplers cover all four edges:
+    #
+    #   unit           clock         D            FORWARD means        exported
+    #   A rising       ENCODER_A     ENCODER_B    B LOW  (00 -> 10)    ~Q = REV_A_UP_N
+    #   A falling      ENCODER_A_N   ENCODER_B    B HIGH (11 -> 01)     Q = REV_A_DN_N
+    #   B rising       ENCODER_B     ENCODER_A    A HIGH (10 -> 11)     Q = REV_B_UP_N
+    #   B falling      ENCODER_B_N   ENCODER_A    A LOW  (01 -> 00)    ~Q = REV_B_DN_N
+    #
+    # Each sampler exports whichever of its two outputs is HIGH for FORWARD, so all four
+    # exported nets are active-LOW "this edge was backwards", and the asynchronous input
+    # that holds a disarmed sampler is chosen per unit (~RD where the forward sense is Q
+    # LOW, ~SD where it is Q HIGH) so that a disarmed stage always reads FORWARD.
+    #
+    # WHY ALL FOUR, WHICH IS TWO PACKAGES RATHER THAN ONE. A single sampler (A's rising
+    # edge alone) detects a reversal only when the shaft crosses one boundary in every
+    # four quadrature counts; two samplers on one channel, one boundary in two. Which
+    # boundary the INDEX sits on is set by the encoder's programmed zero -- so anything
+    # less than all four makes the guarantee depend on a commissioning setting again,
+    # which is exactly what fix round 2 spent a round retiring. With all four, EVERY
+    # count boundary crossed backwards is seen, and that is what turns this from a
+    # measured band into an argument: the index window's own edges ARE count boundaries
+    # (the window is one count wide, datasheet I = P/2), so a ring that never crosses a
+    # count boundary cannot produce an index edge either, and one that does is caught.
+    # Measured cost of the cheaper versions is in the fix-round-4 block above.
+    #
+    # WHAT IT COSTS IN NUISANCE, STATED HERE BECAUSE IT IS THE PRICE. The detector fires
+    # on ONE quadrature count of backward shaft motion -- 0.225 deg at the factory
+    # default 400 PPR, 0.9375 deg at the 96 PPR floor. A stepper that holds sync never
+    # reverses at all, so a rotor that trips this has pulled out; but the threshold is
+    # tight, and it is tighter the finer the encoder is programmed. That is the OPPOSITE
+    # failure direction from the quadrature travel counter fix round 3 rejected: too fine
+    # a setting makes this cry wolf, which is loud, not silent.
+    u_ff6 = sch.next_ref("U")
+    _dff(sch, u_ff6, 1, X_WIT_DIR_A, Y_ROW_WITNESS + 0 * GATE_DY,
+         d="ENCODER_B", c="ENCODER_A", s_n="+5V", r_n="REV_ARM",
+         q=None, q_n="REV_A_UP_N")
+    _dff(sch, u_ff6, 2, X_WIT_DIR_A, Y_ROW_WITNESS + 3 * GATE_DY,
+         d="ENCODER_B", c="ENCODER_A_N", s_n="REV_ARM", r_n="+5V",
+         q="REV_A_DN_N", q_n=None)
+    ff6_pwr_y = Y_ROW_WITNESS + 6 * GATE_DY
+    pwr = sch.place("74xx", "74HC74", u_ff6, "74HC74", X_WIT_DIR_A, ff6_pwr_y, unit=3,
+                    footprint=FOOTPRINT_SOIC14)
+    gx, gy = pin_pos(X_WIT_DIR_A, ff6_pwr_y, pwr["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_WIT_DIR_A, ff6_pwr_y, pwr["14"])
+    sch.label("+5V", vx, vy)
+    decouple(sch, X_WIT_DIR_A, Y_ROW_WITNESS)
+
+    u_ff7 = sch.next_ref("U")
+    _dff(sch, u_ff7, 1, X_WIT_DIR_B, Y_ROW_WITNESS + 0 * GATE_DY,
+         d="ENCODER_A", c="ENCODER_B", s_n="REV_ARM", r_n="+5V",
+         q="REV_B_UP_N", q_n=None)
+    _dff(sch, u_ff7, 2, X_WIT_DIR_B, Y_ROW_WITNESS + 3 * GATE_DY,
+         d="ENCODER_A", c="ENCODER_B_N", s_n="+5V", r_n="REV_ARM",
+         q=None, q_n="REV_B_DN_N")
+    ff7_pwr_y = Y_ROW_WITNESS + 6 * GATE_DY
+    pwr = sch.place("74xx", "74HC74", u_ff7, "74HC74", X_WIT_DIR_B, ff7_pwr_y, unit=3,
+                    footprint=FOOTPRINT_SOIC14)
+    gx, gy = pin_pos(X_WIT_DIR_B, ff7_pwr_y, pwr["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_WIT_DIR_B, ff7_pwr_y, pwr["14"])
+    sch.label("+5V", vx, vy)
+    decouple(sch, X_WIT_DIR_B, Y_ROW_WITNESS)
+
+    # The two channel inverters the falling-edge samplers clock from, and the two gates
+    # that collapse four active-LOW "this edge was backwards" nets into two active-HIGH
+    # ones. `REV_A` and `REV_B` are NANDs rather than ORs precisely because the samplers
+    # hand back the active-LOW sense for free on the output that is already unused:
+    # NAND(no-reverse, no-reverse) IS "either was a reverse", with no inverter anywhere.
+    # THE SHARED 74HC14 HAS NO SPARE UNIT (DIR, PRIME_ACTIVE, PURGE_ACTIVE, SET_BAR, POR
+    # and POR_N are all six), which is why the inverters are NAND units here.
+    u_nand2c = sch.next_ref("U")
+    for unit, in1, in2, out, uy in (
+        (1, "ENCODER_A", "ENCODER_A", "ENCODER_A_N", 0),
+        (2, "ENCODER_B", "ENCODER_B", "ENCODER_B_N", 1),
+        (3, "REV_A_UP_N", "REV_A_DN_N", "REV_A", 2),
+        (4, "REV_B_UP_N", "REV_B_DN_N", "REV_B", 3),
+    ):
+        _gate2(sch, "74xx", "74HC00", u_nand2c, unit, "74HC00",
+               X_WIT_NAND2C, Y_ROW_WITNESS + uy * GATE_DY, in1, in2, out,
+               footprint=FOOTPRINT_SOIC14)
+    n2c_pwr_y = Y_ROW_WITNESS + 4 * GATE_DY
+    pwr = sch.place("74xx", "74HC00", u_nand2c, "74HC00", X_WIT_NAND2C, n2c_pwr_y, unit=5,
+                    footprint=FOOTPRINT_SOIC14)
+    gx, gy = pin_pos(X_WIT_NAND2C, n2c_pwr_y, pwr["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_WIT_NAND2C, n2c_pwr_y, pwr["14"])
+    sch.label("+5V", vx, vy)
+    decouple(sch, X_WIT_NAND2C, Y_ROW_WITNESS)
+
     refs["encoder_conn_j"] = conn_ref
     refs["witness_xor_u"] = u_xor
-    refs["witness_ff_u"] = [u_ff1, u_ff2, u_ff3, u_ff4, u_ff5]
+    refs["witness_ff_u"] = [u_ff1, u_ff2, u_ff3, u_ff4, u_ff5, u_ff6, u_ff7]
     refs["witness_nor3_u"] = u_nor
     refs["witness_nand4_u"] = [u_n4, u_n4b]
-    refs["witness_nand2_u"] = [u_nand2, u_nand2b]
+    refs["witness_nand2_u"] = [u_nand2, u_nand2b, u_nand2c]
     refs["witness_or_u"] = u_or
     refs["stall_watchdog_u"] = wd_refs
 
@@ -3977,15 +4296,31 @@ def _place_annotations(sch):
         "rotor being unable to lead the commanded phase, which holding current gives and",
         "no gate on this sheet can. The 192-step floor BOUNDS that one at 4% of a",
         "revolution -- a bigger hand turn faults the next dose -- but does not remove it.",
-        "AND NOT A ROTOR RINGING ACROSS THE INDEX so that one of its crossings lands in",
-        "the same [192, 223] window an honest revolution's crossing lands in, with none",
-        "in [32, 192). Everything else is caught; THAT cannot be separated from a real",
-        "revolution by index timing at any threshold, because it is the same evidence.",
-        "Measured reachable at ring rates of 3.1 Hz and slower depending on where inside",
-        "one commanded step the park left the rotor. TASK 16 SHOULD MEASURE THE ROTOR'S",
-        "RING BEHAVIOUR UNDER A DELIBERATE JAM; closing this needs the shaft watched",
-        "BETWEEN crossings -- a quadrature travel counter or a direction decode -- and",
-        "_place_witness()'s own fix-round-3 block costs both.",
+        "",
+        "A FOURTH CHECK, ADDED AT FIX ROUND 4: THE ROTOR'S DIRECTION, READ OFF A AND B.",
+        "Rounds 1-3 all asked WHEN the rotor reached the index. A crossing has no sign, so",
+        "a rotor crossing the index every ~200 commanded steps without going anywhere puts",
+        "exactly the evidence there that a real revolution does -- and no threshold can",
+        "separate them, because the acceptance band IS the lag budget. Four 74HC74 units",
+        "now sample each encoder channel on the OTHER channel's edges (A and B never change",
+        "together, so it is race-free), covering all four quadrature boundaries; a BACKWARD",
+        "transition while the witness line is HIGH and no park is running latches the stall.",
+        "The index window is ONE count wide, so its edges ARE count boundaries: a ring that",
+        "never crosses one produces no index edge at all, and one that does is seen. ALL",
+        "FOUR SAMPLERS ARE NEEDED because which boundary the index sits on is set by the",
+        "encoder's programmed zero, which this board cannot read -- measured, one- and",
+        "two-sampler versions certify rings at some zero settings and not others.",
+        "THE PRICE, STATED: the samplers fire on ONE quadrature count of backward shaft",
+        "motion -- 0.225 deg at 400 PPR, 0.9375 deg at the 96 PPR floor -- so a dose that",
+        "DID deliver is refused if the shaft gives a full count back while the line is",
+        "HIGH. A rotor in sync does not: its instantaneous velocity goes negative only when",
+        "its oscillation's peak speed exceeds the commanded speed, measured at 1.59 full",
+        "motor steps of amplitude at 100 Hz. TASK 16 SHOULD MEASURE THE ROTOR'S VELOCITY",
+        "RIPPLE at worst-case charge, and should scope the one race this fix leaves: the",
+        "backward Z edge and the A/B edge that reveals it are simultaneous, so the stall",
+        "trip and the completion reset race by roughly one counter-load time.",
+        "THE PPR SETTING NOW HAS TWO CONSEQUENCES, not one: coarser is more forgiving of a",
+        "twitch and blinder to a sub-count ring, finer is the reverse. The 96 floor stands.",
     ], X_NOTE, Y_NOTE10)
 
 
