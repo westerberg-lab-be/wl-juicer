@@ -295,6 +295,34 @@ def test_reachability_catches_a_spare_mcu_pin_wired_into_the_witness_input(graph
     )
 
 
+@pytest.mark.parametrize("net,target", [
+    # Every net fix round 3 of Task 9c added, with the contract net it can reach. All but
+    # one are inside the DOSE_PULSE generation chain; PARK_REV is not -- it drives DIR
+    # only, which is why it is listed against DIR and not quietly left out.
+    ("IDX_RAW", "DOSE_PULSE"), ("IDX_HONOUR", "DOSE_PULSE"), ("V_LT_192", "DOSE_PULSE"),
+    ("EARLY_N", "DOSE_PULSE"), ("STALL_S_X", "DOSE_PULSE"), ("STALL_S_N", "DOSE_PULSE"),
+    ("WD_MR", "DOSE_PULSE"), ("WD_CLK", "DOSE_PULSE"), ("WD_RUN_N", "DOSE_PULSE"),
+    ("STEP_N", "DOSE_PULSE"), ("WD_HI_Q1", "DOSE_PULSE"), ("WD_HI_Q2", "DOSE_PULSE"),
+    ("V_GE_32", "DOSE_PULSE"),
+    ("PARK_REV", "DIR"),
+])
+def test_reachability_catches_a_spare_mcu_pin_on_any_net_the_witness_stage_gained(
+        graph, supervisor, net, target):
+    """The control above, extended to every net fix round 3 added. A welfare property
+    that is checked only on the nets somebody remembered to list is a name check wearing
+    a reachability check's clothes; this asserts that each new node really is inside the
+    transitive walk, one net at a time, so a future edit that accidentally isolates one
+    of them shows up here rather than in a review."""
+    ref, seeds = supervisor
+    assert net in graph.net_pins, f"{net} is not a net on this board"
+    seen, _trace = reachable(graph, seeds + [net], extra_edges=[(ref, "22", net)])
+    assert target in seen, (
+        f"an MCU pin wired straight onto {net} did NOT reach {target} -- either that net "
+        f"is not actually in the path any more, or the walk has stopped traversing it"
+    )
+    assert target in TARGETS, f"{target} is not one of the guarded contract nets"
+
+
 def test_name_membership_alone_does_not_catch_the_historical_defect(graph, supervisor):
     """The check that DID let the defect through, run against the defect, so the record
     shows why the reachability check had to replace it.
@@ -352,6 +380,13 @@ def test_no_two_components_share_a_pin_coordinate():
     Pins of the SAME component may legitimately coincide: the stock
     Connector:USB_C_Receptacle_PowerOnly_6P symbol draws its A9/B9 (VBUS) and A12/B12
     (GND) pairs on one point each, by design.
+
+    SO THIS SCAN DOES NOT COVER THE HISTORICAL "four gates of one package at one origin"
+    BUG -- those pins share a refdes, and excluding same-refdes collisions is what lets
+    the USB symbol through. That case is covered only by `kicad-cli sch erc`, which
+    reports it as a pile of pin_to_pin "Output and Output are connected" violations.
+    Stated here because the docstring names the bug and a reader could otherwise take
+    this test to be the thing that catches it.
     """
     offenders = {}
     for path in sorted(SHEETS.glob("*.kicad_sch")):
@@ -450,4 +485,35 @@ def test_the_witness_chain_carries_no_supervisor_net(graph):
                 offenders[ref] = mcu
     assert not offenders, (
         f"supervisor nets on a component in the DOSE_PULSE chain: {offenders}"
+    )
+
+
+def test_no_two_sheets_use_the_same_reference_designator():
+    """Every sheet generator seeds its own `ref_start` from `find_max_refs()` on the
+    sheets generated BEFORE it, so the numbering is only unique if the sheets are
+    regenerated in order after any sheet grows. Nothing checked that until fix round 3
+    of task 9c, when the witness stage grew by four packages, the sequencer's `U`
+    counter ran from 37 to 41, and U38-U40 collided with three real parts on
+    drive.kicad_sch -- two different components sharing one reference designator on one
+    board, which `build_graph()` above then silently MERGED into single components with
+    pins on both sheets' nets. ERC did not see it (each sheet is internally consistent),
+    the reachability walk did not see it, and the only reason it surfaced at all is that
+    a behavioural test started reading nets from the wrong sheet.
+
+    `#PWR` symbols are excluded: they are per-sheet power-flag pseudo-components and
+    KiCad numbers them independently on every sheet by design."""
+    owners = defaultdict(set)
+    for path in sorted(SHEETS.glob("*.kicad_sch")):
+        text = path.read_text()
+        for block in _symbol_blocks(text):
+            ref = re.search(r'\(property "Reference" "([^"]+)"', block).group(1)
+            if ref.startswith("#"):
+                continue
+            owners[ref].add(path.name)
+    clashes = {ref: sorted(sheets) for ref, sheets in owners.items() if len(sheets) > 1}
+    assert not clashes, (
+        f"these reference designators name a different physical part on more than one "
+        f"sheet: {clashes}. Re-run the generators in build order "
+        f"(power, interface, sequencer, drive, sensors) -- each seeds its numbering from "
+        f"the ones before it"
     )

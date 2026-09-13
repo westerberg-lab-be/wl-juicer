@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "440e53fd-22f4-48c3-8907-832f0a656e2c")
+	(uuid "9d0c30c9-af7c-465a-b52c-55ad5659cfdb")
 	(paper "A2")
 	(lib_symbols
 (symbol "74xx:74LS191"
@@ -3088,8 +3088,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "f0448570-1ff7-46c9-a9cc-6d2d4c633bf3")
-		(property "Reference" "U38"
+		(uuid "b09d8743-4e56-4af0-973e-247c4dcd4f73")
+		(property "Reference" "U43"
 			(at 22.352 0.0 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -3109,26 +3109,26 @@
 			(at 20.32 0.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "23a5e9ad-0da2-45ca-bc5e-20184af04c21"))
-		(pin "2" (uuid "bace5a0a-ce46-4dd1-b4ed-aacc87ea11e8"))
-		(pin "3" (uuid "77897e29-a1a4-4fa2-b960-1c8abb68ae5b"))
-		(pin "4" (uuid "6bd752ec-4f03-46dc-b115-af6800ca5ae5"))
-		(pin "5" (uuid "750e92ff-8f08-436e-8874-c76aaf9bfab4"))
-		(pin "6" (uuid "bab48006-a531-4a02-9a1b-a425df18d1c8"))
-		(pin "7" (uuid "f493d08b-7cfe-4037-a36f-c3e7be76e7b6"))
-		(pin "8" (uuid "dc77df8f-78cf-41e1-96d1-49bde9c92f09"))
-		(pin "9" (uuid "66959bcb-7dac-4f30-87e0-3c7f417d2093"))
-		(pin "10" (uuid "97ae5ee4-48db-4968-8ea4-35f39ab1eafc"))
-		(pin "11" (uuid "7ad416a2-f9e6-45a4-bffe-e3295ec8a7a8"))
-		(pin "12" (uuid "fd41753a-b319-470d-83e7-e337b5427320"))
-		(pin "13" (uuid "6a61f552-5987-44ee-8dd1-ae1ae7ee2986"))
-		(pin "14" (uuid "7d4965ec-495f-45f2-b41c-68b3ad542b72"))
-		(pin "15" (uuid "9385a88f-7f32-4508-90f2-0db3c2508456"))
-		(pin "16" (uuid "c6157a3e-f799-43d3-b46a-46f9130fbb2e"))
+		(pin "1" (uuid "37c56853-50ca-4d05-a904-d29b6c11afbb"))
+		(pin "2" (uuid "ed3139d0-fcd0-4988-95af-d702185bf6fe"))
+		(pin "3" (uuid "32cc372e-d4e9-48b0-9974-25869bcab34f"))
+		(pin "4" (uuid "93050779-8195-4412-b7fc-3d26f289735f"))
+		(pin "5" (uuid "4c9a3243-4ee3-4f68-bd4a-15ae7d31eb8d"))
+		(pin "6" (uuid "1e2616b5-7c9c-44c9-8d92-12f166129800"))
+		(pin "7" (uuid "d55b81a2-666b-4a5f-9b22-e6110927f0c9"))
+		(pin "8" (uuid "92bb83d9-00a4-42ab-9887-e5ad60df0012"))
+		(pin "9" (uuid "cb4c641b-d6c9-4312-b398-02f401a54b91"))
+		(pin "10" (uuid "42a429f0-c6a1-46d1-98c9-33270392a2fc"))
+		(pin "11" (uuid "a5873f6c-6191-4f90-a166-c4cad817e0fb"))
+		(pin "12" (uuid "8cad5680-8bc8-4d4e-bda4-9961ce0c78a9"))
+		(pin "13" (uuid "82ba2f71-297b-4f86-9cb4-69668452ee4d"))
+		(pin "14" (uuid "31658976-36db-47a2-89ec-c8da0de2f672"))
+		(pin "15" (uuid "a2ca99a2-4480-4299-8a89-f750981ff177"))
+		(pin "16" (uuid "6c4450a7-8c30-4337-951f-70fbcedd7965"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "U38") (unit 1)
+					(reference "U43") (unit 1)
 				)
 			)
 		)
@@ -3137,7 +3137,7 @@
 		(shape bidirectional)
 		(at 7.620000000000001 12.7 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "19f392f6-be6f-4fad-b6dd-2454a4f7e6c3")
+		(uuid "eb8a94a2-c966-4cca-bbea-b924fb69b424")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 7.620000000000001 12.7 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3147,7 +3147,7 @@
 		(shape bidirectional)
 		(at 7.620000000000001 5.08 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "365598fe-d270-44e1-9d7a-25e3a9c41460")
+		(uuid "4f35a4f4-e991-444c-a013-62e455c1ea3c")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 7.620000000000001 5.08 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3157,7 +3157,7 @@
 		(shape bidirectional)
 		(at 7.620000000000001 10.16 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "558e2f96-55ce-4bcf-ba6c-2b41f4f704fa")
+		(uuid "916ed45e-70bd-4ea6-a17c-055b93166779")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 7.620000000000001 10.16 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3167,7 +3167,7 @@
 		(shape bidirectional)
 		(at 7.620000000000001 2.54 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "5b5b70fe-275d-4b10-a59c-243820d718d5")
+		(uuid "418dbe7f-3c63-4b22-974d-522357fecfcc")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 7.620000000000001 2.54 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3177,7 +3177,7 @@
 		(shape bidirectional)
 		(at 7.620000000000001 -10.16 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "a718a528-f21c-4cbe-9e64-6c51192aba5e")
+		(uuid "de1360ca-a4a8-4849-ad73-e1741ebd4dd4")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 7.620000000000001 -10.16 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3187,7 +3187,7 @@
 		(shape bidirectional)
 		(at 7.620000000000001 -7.62 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "669be6ba-620c-4fd6-bfeb-533e38bf6ed2")
+		(uuid "d19014fa-7582-4b93-8c90-e2e725fd1b56")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 7.620000000000001 -7.62 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3197,7 +3197,7 @@
 		(shape bidirectional)
 		(at 7.620000000000001 -5.08 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "191f2caa-b38c-4947-87a7-97740905c94b")
+		(uuid "c97caa5c-aa27-43d0-9a2d-a75a47dc3d39")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 7.620000000000001 -5.08 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3207,7 +3207,7 @@
 		(shape bidirectional)
 		(at 7.620000000000001 -2.54 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "31a4ce5e-cc6d-4f0a-83d2-7633881d9da8")
+		(uuid "96b02366-9ce4-4a3a-acf3-a621b7cda98d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 7.620000000000001 -2.54 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3217,7 +3217,7 @@
 		(shape bidirectional)
 		(at 33.019999999999996 -10.16 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "6815d3b8-43a5-4504-beaa-04126ac19f3e")
+		(uuid "8fa83fe7-0d35-4506-b774-e277d0d93913")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 33.019999999999996 -10.16 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3227,7 +3227,7 @@
 		(shape bidirectional)
 		(at 33.019999999999996 -7.62 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "0d3079ad-eefd-4fab-a1ec-7370ea243d98")
+		(uuid "3763556d-3b65-426f-9bea-57c4d73d45ec")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 33.019999999999996 -7.62 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3237,7 +3237,7 @@
 		(shape bidirectional)
 		(at 20.32 20.32 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "1f74bc2f-2537-4d7e-93e1-aa3a5ff0919b")
+		(uuid "f4328a2e-58bc-4945-aea1-a2ce5d7eb9fd")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 20.32 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3247,7 +3247,7 @@
 		(shape bidirectional)
 		(at 20.32 -17.78 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "dbcedba1-13df-444c-bf62-a02bb07bfd79")
+		(uuid "c588900c-edb0-4a56-a0af-388cbfc663c8")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 -17.78 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3255,19 +3255,19 @@
 	)
 	(no_connect
 		(at 33.019999999999996 -5.08)
-		(uuid "e60fdfc7-1f4e-4abf-b245-279a839039f2")
+		(uuid "b3694a60-a587-46bc-864f-59cc782e9eae")
 	)
 	(no_connect
 		(at 33.019999999999996 -2.54)
-		(uuid "102f7d8e-6003-4313-a08f-940f312995ff")
+		(uuid "74ae12b2-fa9e-493f-ada5-2c2caab9a112")
 	)
 	(no_connect
 		(at 33.019999999999996 7.62)
-		(uuid "8797e439-58c1-4abf-93c6-853b20887175")
+		(uuid "3b3675f7-711e-46a9-af9b-c6f138635b2b")
 	)
 	(no_connect
 		(at 33.019999999999996 2.54)
-		(uuid "0d0bd4bf-1d46-4426-b4ff-6684b672684c")
+		(uuid "bb121772-de21-45dc-8f44-b740f7defed5")
 	)
 	(symbol
 		(lib_id "Device:C")
@@ -3277,8 +3277,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "bcebf18f-ba5d-43f2-9944-088b3d330c0d")
-		(property "Reference" "C62"
+		(uuid "63bf84b0-62a8-478e-8756-b55ed7d72fd0")
+		(property "Reference" "C67"
 			(at -15.748000000000001 0.0 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -3294,12 +3294,12 @@
 			(at -17.78 0.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "e77fe9b7-6ac1-44ba-b1f7-99c157f75151"))
-		(pin "2" (uuid "60ba2d28-bbed-4843-8670-940136d1becd"))
+		(pin "1" (uuid "c345f277-77b4-492e-9f32-163ef4045de3"))
+		(pin "2" (uuid "3db34e38-5b9d-411c-8399-6c9e399fc456"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "C62") (unit 1)
+					(reference "C67") (unit 1)
 				)
 			)
 		)
@@ -3308,7 +3308,7 @@
 		(shape bidirectional)
 		(at -17.78 -3.81 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "4f832886-50d7-4128-802b-53ba112953c5")
+		(uuid "317fac75-5b4e-4d30-9aae-208310f3ba92")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at -17.78 -3.81 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3318,7 +3318,7 @@
 		(shape bidirectional)
 		(at -17.78 3.81 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "74673edb-43a1-4950-bd26-abf14d5c31dd")
+		(uuid "c5646568-8fd0-44e5-9481-88f8c11e83c1")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at -17.78 3.81 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3332,8 +3332,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "8c541312-0e4d-47d4-b4e5-368ff06ccd34")
-		(property "Reference" "U39"
+		(uuid "61c1db26-a6e9-46ae-bce0-7d0497875b45")
+		(property "Reference" "U44"
 			(at 78.232 0.0 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -3349,13 +3349,13 @@
 			(at 76.2 0.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "2cc0c456-b769-45d0-a3a7-68e4b96f5f0d"))
-		(pin "2" (uuid "e8ac8086-e50b-4148-a0e8-e207fb796992"))
-		(pin "3" (uuid "2d978e47-2729-4a68-88bc-0b077a9b4212"))
+		(pin "1" (uuid "e1bcaf7a-3bcd-4492-ab13-30988a21329c"))
+		(pin "2" (uuid "bb7aa598-4d2d-41fa-a5b5-5fb2f5f27f85"))
+		(pin "3" (uuid "cf238256-54c3-4e4e-b844-954893afdc75"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "U39") (unit 1)
+					(reference "U44") (unit 1)
 				)
 			)
 		)
@@ -3364,7 +3364,7 @@
 		(shape bidirectional)
 		(at 68.58 -2.54 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "d46c1763-3d92-4607-9dbe-fa5242674d59")
+		(uuid "d755e0d2-5b85-4cec-8b6c-304258880c9b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 68.58 -2.54 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3374,7 +3374,7 @@
 		(shape bidirectional)
 		(at 68.58 2.54 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "e5e27c54-8c6d-4166-8a69-4d05b7fc5201")
+		(uuid "78a36979-759b-4000-bb99-541545514420")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 68.58 2.54 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3384,7 +3384,7 @@
 		(shape bidirectional)
 		(at 83.82000000000001 0.0 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "0e86b07b-0809-4c4d-9298-949a38e42259")
+		(uuid "ccf107e7-ec56-4716-b2d5-b45b57fd9c2d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 83.82000000000001 0.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3398,8 +3398,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "1e880f83-42ab-4a49-a371-10953d9d063f")
-		(property "Reference" "U39"
+		(uuid "ffc7eea2-ab8e-4f99-a28b-78e0557f9b61")
+		(property "Reference" "U44"
 			(at 78.232 12.7 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -3415,13 +3415,13 @@
 			(at 76.2 12.7 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "4" (uuid "c05bcd30-a9d5-4a09-bf10-4762b71b0853"))
-		(pin "5" (uuid "017e325a-fb85-413a-a98c-0ec06b081563"))
-		(pin "6" (uuid "e30a66ea-db54-416d-9745-3938e9a87c64"))
+		(pin "4" (uuid "059881b6-6d4e-4a5e-b945-e35487934cb1"))
+		(pin "5" (uuid "fec743aa-dfff-40d8-841c-68c86991ae4d"))
+		(pin "6" (uuid "c199964d-944d-41e8-bd29-918a5dba0f03"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "U39") (unit 2)
+					(reference "U44") (unit 2)
 				)
 			)
 		)
@@ -3430,7 +3430,7 @@
 		(shape bidirectional)
 		(at 68.58 10.16 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "3df0cc47-18b7-4df4-a699-c40e363fa038")
+		(uuid "a8f880ef-2f70-4ee0-8eeb-7e437b107276")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 68.58 10.16 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3440,7 +3440,7 @@
 		(shape bidirectional)
 		(at 68.58 15.239999999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "14f1ca35-4935-4135-b268-a14f4f788b35")
+		(uuid "f10b97c3-2ccf-4702-99a3-1f9fc52737f2")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 68.58 15.239999999999998 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3450,7 +3450,7 @@
 		(shape bidirectional)
 		(at 83.82000000000001 12.7 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "fcaf7d83-a36a-407c-ade8-4168ca0e59df")
+		(uuid "2b76637a-d070-4ffe-844f-72dec6c1f985")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 83.82000000000001 12.7 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3464,8 +3464,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "a27403a5-5c3f-4012-9873-27669339cd67")
-		(property "Reference" "U39"
+		(uuid "7b21ce4b-902f-456a-9bf0-15157a29d441")
+		(property "Reference" "U44"
 			(at 78.232 25.4 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -3481,13 +3481,13 @@
 			(at 76.2 25.4 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "8" (uuid "4f005e4e-1348-4cab-82c5-c804781360b7"))
-		(pin "9" (uuid "eec3a5ba-b883-4772-85cd-2c8f9583e7f2"))
-		(pin "10" (uuid "b9f4f36e-be95-4af4-a38a-8bea32637754"))
+		(pin "8" (uuid "2b5bcbf8-81a7-4812-8873-231703232290"))
+		(pin "9" (uuid "55e7532b-215d-4b27-be9b-9cb6ac01e3e9"))
+		(pin "10" (uuid "ec91c2fe-0f73-4acf-9d75-b7371314e613"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "U39") (unit 3)
+					(reference "U44") (unit 3)
 				)
 			)
 		)
@@ -3496,7 +3496,7 @@
 		(shape bidirectional)
 		(at 68.58 22.86 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "d45e094a-3d60-46c5-9253-8eff19426c65")
+		(uuid "cd7101a2-0db0-43a8-b6a3-ac7309ed6c30")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 68.58 22.86 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3506,7 +3506,7 @@
 		(shape bidirectional)
 		(at 68.58 27.939999999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "c257bf65-d547-49fc-88e5-860893d56bec")
+		(uuid "90334628-e251-43b3-87e1-7a269a28259b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 68.58 27.939999999999998 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3516,7 +3516,7 @@
 		(shape bidirectional)
 		(at 83.82000000000001 25.4 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "d04962de-af97-4de3-9797-dad57bc49c2b")
+		(uuid "ac685ad1-43fc-4a4c-8180-fdefe9ba340a")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 83.82000000000001 25.4 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3530,8 +3530,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "8cc1f6e1-e4d3-41a1-a6af-f7cba7a21ceb")
-		(property "Reference" "U39"
+		(uuid "af552d46-b6c4-4ec2-972b-87becba568bc")
+		(property "Reference" "U44"
 			(at 78.232 38.099999999999994 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -3547,13 +3547,13 @@
 			(at 76.2 38.099999999999994 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "11" (uuid "82e8d013-213d-4943-9842-5b6f027e589c"))
-		(pin "12" (uuid "9ad5c98c-6fc6-4841-a6a7-e6b848d84dd9"))
-		(pin "13" (uuid "46cf4a25-b0a4-442f-8db4-2b97dbde29b5"))
+		(pin "11" (uuid "8fef09e6-a16e-4e8c-ade9-4430f3d4aa92"))
+		(pin "12" (uuid "6ebb664d-6b6a-4f6b-b309-bdac1a129372"))
+		(pin "13" (uuid "7cfdb7f2-7182-4ebf-8e93-c12efade05dd"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "U39") (unit 4)
+					(reference "U44") (unit 4)
 				)
 			)
 		)
@@ -3562,7 +3562,7 @@
 		(shape bidirectional)
 		(at 68.58 35.559999999999995 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "5150f6b6-6d83-401e-bd8f-18b1c0f485c9")
+		(uuid "ed08a110-3ab8-475b-86be-0672b44a1212")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 68.58 35.559999999999995 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3572,7 +3572,7 @@
 		(shape bidirectional)
 		(at 68.58 40.63999999999999 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "7ee47c21-7723-47ce-b617-a03fe51e1108")
+		(uuid "7c53e5c7-47b1-4c70-abc8-a8c138cab3ed")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 68.58 40.63999999999999 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3580,7 +3580,7 @@
 	)
 	(no_connect
 		(at 83.82000000000001 38.099999999999994)
-		(uuid "a04f6de2-43ee-489e-8909-0fdbc8cb4fb6")
+		(uuid "c644c100-0e17-4241-a8c5-5eeb0e87471e")
 	)
 	(symbol
 		(lib_id "74xx:74HC86")
@@ -3590,8 +3590,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "629fbabe-3e38-492f-ba55-26c517fb96b6")
-		(property "Reference" "U39"
+		(uuid "39849ac6-3c3e-43bd-b986-3e993661a440")
+		(property "Reference" "U44"
 			(at 78.232 50.8 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -3607,12 +3607,12 @@
 			(at 76.2 50.8 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "7" (uuid "cb676978-4add-476f-ab9d-e88a766d2f71"))
-		(pin "14" (uuid "e4204fc0-470f-482e-882b-23145eaac7ea"))
+		(pin "7" (uuid "d5d90780-d86f-4b40-96f5-3a0848fd6a85"))
+		(pin "14" (uuid "8a7a2426-a720-417c-ac46-19a83b44dd62"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "U39") (unit 5)
+					(reference "U44") (unit 5)
 				)
 			)
 		)
@@ -3621,7 +3621,7 @@
 		(shape bidirectional)
 		(at 76.2 63.5 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "d564aa68-a32a-4926-ba57-288a86a37372")
+		(uuid "f68ba038-af6a-4c40-90cb-97a843397321")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 76.2 63.5 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3631,7 +3631,7 @@
 		(shape bidirectional)
 		(at 76.2 38.099999999999994 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "d8340964-0af5-4e1b-a95d-45652addfcd7")
+		(uuid "0395db22-c1ef-43f3-8476-08162c1d7319")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 76.2 38.099999999999994 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3645,8 +3645,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "689586a0-d11e-402f-9610-610469e10ba1")
-		(property "Reference" "C63"
+		(uuid "eb5f4027-78a5-4832-98bc-ca089ff1d935")
+		(property "Reference" "C68"
 			(at 40.132000000000005 0.0 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -3662,12 +3662,12 @@
 			(at 38.1 0.0 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "4c400305-46cc-4561-9631-794d6c99c8ec"))
-		(pin "2" (uuid "28360bd0-4a45-44ce-a9c4-1889fa32769c"))
+		(pin "1" (uuid "bb881445-4610-40bb-ada7-ae688ce56f5d"))
+		(pin "2" (uuid "9baa85e2-e303-4970-9bcf-70f982a70bb7"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "C63") (unit 1)
+					(reference "C68") (unit 1)
 				)
 			)
 		)
@@ -3676,7 +3676,7 @@
 		(shape bidirectional)
 		(at 38.1 -3.81 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "a33f5508-67b9-4550-a673-023202fd61f6")
+		(uuid "5ea5e1fc-db56-47a2-9da6-74e8238f4162")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 38.1 -3.81 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3686,7 +3686,7 @@
 		(shape bidirectional)
 		(at 38.1 3.81 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "3df1ed67-596f-4875-85a1-2fad2672eb8a")
+		(uuid "6f8544b2-15d9-4c02-8d1d-765f1e1e16ac")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 38.1 3.81 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3700,7 +3700,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "7acad902-cf11-4ed2-beaa-dbb6bf6b0158")
+		(uuid "2767b0b0-38cc-47a3-b201-547ae12ebe54")
 		(property "Reference" "Q4"
 			(at 22.352 165.1 0)
 			(effects (font (size 1.27 1.27)))
@@ -3721,9 +3721,9 @@
 			(at 20.32 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "425a3a36-07af-4989-8334-d38da63cf128"))
-		(pin "2" (uuid "9b49427a-c364-4552-af87-acbc2ad2637d"))
-		(pin "3" (uuid "05bc61e8-8208-4fee-91ab-4319e0305705"))
+		(pin "1" (uuid "7e743fc2-afd2-48d9-a07d-60195f227c76"))
+		(pin "2" (uuid "da7be6e1-fc60-4b29-aa36-9de11c76e0c8"))
+		(pin "3" (uuid "2b9553cb-d4a5-4140-9616-26d3469b573a"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -3736,7 +3736,7 @@
 		(shape bidirectional)
 		(at 22.86 170.18 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "bfbae41a-6079-41ad-849e-f52dc3a2f107")
+		(uuid "44f78625-c5c3-4b9c-ac12-8061dc8860ad")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 22.86 170.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3746,7 +3746,7 @@
 		(shape bidirectional)
 		(at 15.24 165.1 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "820f768e-0c6f-4811-b6b1-3191970ba3fc")
+		(uuid "76a42361-be96-4857-92d3-6f596e8dcd13")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 15.24 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3756,7 +3756,7 @@
 		(shape bidirectional)
 		(at 22.86 160.01999999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "33d180ec-a451-4cf0-a50c-3c8febcc95e2")
+		(uuid "eb189ce2-0618-4565-8351-1315a5a210b5")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 22.86 160.01999999999998 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3770,7 +3770,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "a4e618c6-0dd0-473e-b6ff-cc41e0c35608")
+		(uuid "0571f1bd-c5cf-429c-b3c0-65f775842146")
 		(property "Reference" "R54"
 			(at 22.352 144.78 0)
 			(effects (font (size 1.27 1.27)))
@@ -3787,8 +3787,8 @@
 			(at 20.32 144.78 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "d3d35498-d5cd-4160-bf96-3b5dc9168092"))
-		(pin "2" (uuid "7b061ab9-13a3-47b2-945a-527498bbe650"))
+		(pin "1" (uuid "404ee2ad-44e2-4780-b447-b9f031d47c9e"))
+		(pin "2" (uuid "18c0f74c-314e-4f83-8cba-e3a9202b4224"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -3801,7 +3801,7 @@
 		(shape bidirectional)
 		(at 20.32 140.97 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "4194b04d-3e29-4a60-9e92-9170154c580a")
+		(uuid "8d7c24ed-01db-45b6-8096-4c1beb338e8e")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 140.97 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3811,7 +3811,7 @@
 		(shape bidirectional)
 		(at 20.32 148.59 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "5678f744-bd90-4e0e-a3c3-7df2e9becdcb")
+		(uuid "874f3d95-139e-41d0-b52e-ceb96e7a145b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 148.59 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3825,7 +3825,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "e115f6ca-7e36-4d19-a2f4-ebae0999867c")
+		(uuid "bc28e254-56c5-4bf8-8ad6-912192f7f9fe")
 		(property "Reference" "R55"
 			(at 22.352 185.42 0)
 			(effects (font (size 1.27 1.27)))
@@ -3842,8 +3842,8 @@
 			(at 20.32 185.42 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "d046b4a9-556f-45d9-963e-53085d1df8ac"))
-		(pin "2" (uuid "650a5829-a399-414c-b3eb-e86a4f3b3e63"))
+		(pin "1" (uuid "8d9d7f03-e25c-4472-81cd-6cccc12b5954"))
+		(pin "2" (uuid "bbc0cbf3-8a94-4617-9a5f-f6d4f782c5eb"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -3856,7 +3856,7 @@
 		(shape bidirectional)
 		(at 20.32 181.60999999999999 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "fc8702f7-68f1-4cfc-8007-37bf293e0b7d")
+		(uuid "851798ae-941e-4a47-98eb-aa75ea0617b0")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 181.60999999999999 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3866,7 +3866,7 @@
 		(shape bidirectional)
 		(at 20.32 189.23 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "a96cf0b4-4859-44dc-a64f-c714693c42f4")
+		(uuid "b6bf3092-9b8a-4c7e-85ef-473525623caf")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 189.23 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3880,7 +3880,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "7b2274de-b74e-4123-9246-10c881d6950d")
+		(uuid "1476098a-def0-45ef-98ef-abbc9d45d68e")
 		(property "Reference" "Q5"
 			(at 98.552 165.1 0)
 			(effects (font (size 1.27 1.27)))
@@ -3901,9 +3901,9 @@
 			(at 96.52000000000001 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "e6f5fef6-a937-4d29-9237-2b824fc490f2"))
-		(pin "2" (uuid "946c4b0c-4ddc-40e3-b04d-f52361eaa751"))
-		(pin "3" (uuid "202b0bd3-81e1-4d4c-93cb-248951760eb2"))
+		(pin "1" (uuid "09ba9e63-aa74-458d-870e-108a3602383b"))
+		(pin "2" (uuid "e6e1da8e-f5f2-487f-b984-cf63059d55f2"))
+		(pin "3" (uuid "cb4189e0-f4f1-4991-809e-b8301cc3eec6"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -3916,7 +3916,7 @@
 		(shape bidirectional)
 		(at 99.06000000000002 170.18 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "bc5aae42-6864-4209-91a2-bb534b571828")
+		(uuid "9b847cc6-cb76-4aff-b98d-02a583e1fe0c")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 99.06000000000002 170.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3926,7 +3926,7 @@
 		(shape bidirectional)
 		(at 91.44000000000001 165.1 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "eadf7f6d-1dfc-47c7-8782-c9baff8097d0")
+		(uuid "f67293f2-d052-4e8d-a615-acaa691e1955")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 91.44000000000001 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3936,7 +3936,7 @@
 		(shape bidirectional)
 		(at 99.06000000000002 160.01999999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "db30f719-d9e6-4029-a88b-839c83dba2b5")
+		(uuid "8e3662f2-abe0-4851-9494-7a3a505880a7")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 99.06000000000002 160.01999999999998 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3950,7 +3950,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "91905f30-65f5-4dfe-a097-f871c4cc2481")
+		(uuid "a49f08e0-f51d-4811-bb8b-6bffbedb07e6")
 		(property "Reference" "R56"
 			(at 98.552 144.78 0)
 			(effects (font (size 1.27 1.27)))
@@ -3967,8 +3967,8 @@
 			(at 96.52000000000001 144.78 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "42bbc806-e2b8-446a-8907-2cfe7617699e"))
-		(pin "2" (uuid "a3f496bb-3407-4168-a440-4c4566529a2d"))
+		(pin "1" (uuid "a9cdb6a8-6bab-450c-b8c3-e3186ebfe59f"))
+		(pin "2" (uuid "f9bea3dc-f317-4363-93f0-a09ec5d462b1"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -3981,7 +3981,7 @@
 		(shape bidirectional)
 		(at 96.52000000000001 140.97 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "e782ba69-6a6e-4922-b623-2cc5586fde6b")
+		(uuid "0c3857ed-097c-429b-890a-c86df9d313d3")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 96.52000000000001 140.97 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -3991,7 +3991,7 @@
 		(shape bidirectional)
 		(at 96.52000000000001 148.59 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "9ffa0ae1-0d46-4c89-ac69-978bc301cc5d")
+		(uuid "0ff1366d-d969-4dc0-bd04-f246370f6d9d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 96.52000000000001 148.59 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4005,7 +4005,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "15862c55-9a91-47ee-942f-af099db96247")
+		(uuid "aa4ce72d-ff18-4c5b-a7cc-1199cf8e5179")
 		(property "Reference" "R57"
 			(at 98.552 185.42 0)
 			(effects (font (size 1.27 1.27)))
@@ -4022,8 +4022,8 @@
 			(at 96.52000000000001 185.42 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "2d4fa04f-20a0-48a9-911e-68b69fc5c436"))
-		(pin "2" (uuid "af0925b3-07a1-4f98-bbb9-5757799b2289"))
+		(pin "1" (uuid "4a9a94c7-10df-4ace-8772-f2261c189744"))
+		(pin "2" (uuid "64a1ee33-7751-4ce5-95e1-4179d17cda33"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4036,7 +4036,7 @@
 		(shape bidirectional)
 		(at 96.52000000000001 181.60999999999999 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "5e087aca-f18d-4c2f-8494-6e089a258708")
+		(uuid "5eb91ad9-fbc9-40c6-a47d-6a12f152cef7")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 96.52000000000001 181.60999999999999 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4046,7 +4046,7 @@
 		(shape bidirectional)
 		(at 96.52000000000001 189.23 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "f19b9d33-774a-4e0d-807d-ae53d074ec1c")
+		(uuid "5939aa79-6b89-4fdd-a8d1-cc6f99d4db71")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 96.52000000000001 189.23 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4060,7 +4060,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "99270630-8a61-463c-85c4-c2572ff3d5bb")
+		(uuid "692f3223-65e3-418d-b206-cf7855a5ba44")
 		(property "Reference" "Q6"
 			(at 174.752 165.1 0)
 			(effects (font (size 1.27 1.27)))
@@ -4077,9 +4077,9 @@
 			(at 172.72 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "a078e26b-a834-4f24-8b83-716e70936bd6"))
-		(pin "2" (uuid "cd06fbc0-6af6-4b90-bfd0-840d3e021724"))
-		(pin "3" (uuid "2ed2cf58-4fc6-406a-bbf3-8ba1428d3e5f"))
+		(pin "1" (uuid "c37fd397-8912-4f4c-b0ba-7c33e5c68b60"))
+		(pin "2" (uuid "2894be34-3b60-485c-9ac4-10d348083aba"))
+		(pin "3" (uuid "acf45894-e035-4d2e-a69d-34cea88b19b5"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4092,7 +4092,7 @@
 		(shape bidirectional)
 		(at 167.64 165.1 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "f1449080-fdc4-4a70-ba8c-5fa9a41f1374")
+		(uuid "8a3ed69b-82d2-46bb-98e7-47df0997833c")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 167.64 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4102,7 +4102,7 @@
 		(shape bidirectional)
 		(at 175.26 160.01999999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "57d29f57-dd80-4c45-8718-cf84933a4f2b")
+		(uuid "45e05207-09d9-4ad3-9927-60a050c1c46e")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 175.26 160.01999999999998 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4112,7 +4112,7 @@
 		(shape bidirectional)
 		(at 175.26 170.18 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "52658892-056a-43cb-9e97-3f326de52f7b")
+		(uuid "07da04c4-cdeb-4720-acba-0b13ae778946")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 175.26 170.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4126,7 +4126,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "3720430d-f544-4f77-94e4-649bf5dbce95")
+		(uuid "c840649b-d962-4f8d-afeb-c12646e4f758")
 		(property "Reference" "Q7"
 			(at 212.852 165.1 0)
 			(effects (font (size 1.27 1.27)))
@@ -4143,9 +4143,9 @@
 			(at 210.82 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "4ae5a52b-5c4a-48a1-b243-4af2ac5a5a8d"))
-		(pin "2" (uuid "36dcee9f-cc36-41f4-81d1-277d77199ccf"))
-		(pin "3" (uuid "6e869065-7ca7-4d33-b445-9561981fae4e"))
+		(pin "1" (uuid "93fda7b6-5323-4b14-880d-c1b54f8a4033"))
+		(pin "2" (uuid "86afca7b-8c43-4973-b765-5a29a67d0c76"))
+		(pin "3" (uuid "21cb8d0a-f1fb-4749-abf5-5a324912f452"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4158,7 +4158,7 @@
 		(shape bidirectional)
 		(at 205.73999999999998 165.1 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "c0074a76-dc85-46da-a6f1-17f518e6e2d0")
+		(uuid "f61bdcb3-2f63-410b-b752-785032124b3d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 205.73999999999998 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4168,7 +4168,7 @@
 		(shape bidirectional)
 		(at 213.35999999999999 160.01999999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "b3b03854-7676-4a17-bae0-76a04684bb3b")
+		(uuid "cc665c19-da86-402e-a8fe-65b6e63c5e4b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 213.35999999999999 160.01999999999998 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4178,7 +4178,7 @@
 		(shape bidirectional)
 		(at 213.35999999999999 170.18 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "0f7d5813-44a7-47de-b16d-04354985211e")
+		(uuid "111c8cdd-ef43-4701-b575-4ad0c48dcaa9")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 213.35999999999999 170.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4192,7 +4192,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "94c93e63-3ead-465d-a704-1cfe5647de43")
+		(uuid "9ad01687-5044-4bfe-a6ce-11fa7aa88a52")
 		(property "Reference" "Q8"
 			(at 250.952 165.1 0)
 			(effects (font (size 1.27 1.27)))
@@ -4209,9 +4209,9 @@
 			(at 248.92 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "fe6660c7-d898-4e5a-a26e-9db6e7b9f2b7"))
-		(pin "2" (uuid "fdf8134e-3122-4b15-929e-f64815be78e9"))
-		(pin "3" (uuid "71d94453-4a71-4a22-b793-0091f82e9fe0"))
+		(pin "1" (uuid "d7714bc4-a311-4d3d-8f15-fe88ff5a79bd"))
+		(pin "2" (uuid "73f445d6-6b2c-4699-a705-04406e212988"))
+		(pin "3" (uuid "b58a46fa-bdd9-4d0b-a3b2-5b1abfeb2704"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4224,7 +4224,7 @@
 		(shape bidirectional)
 		(at 243.83999999999997 165.1 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "781ad719-6672-452b-829f-d16e5e6513e2")
+		(uuid "8cad7ff1-1fd6-46b4-a94c-0037da74d781")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 243.83999999999997 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4234,7 +4234,7 @@
 		(shape bidirectional)
 		(at 251.45999999999998 160.01999999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "e53dbd2a-376c-47e3-a04d-c1dbcbdfe28f")
+		(uuid "d06d787f-0b95-49fd-80ed-49f22d950cb4")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 251.45999999999998 160.01999999999998 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4244,7 +4244,7 @@
 		(shape bidirectional)
 		(at 251.45999999999998 170.18 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "f2f95477-0d33-45a3-9ed7-8cfa44658e5d")
+		(uuid "f59b5e97-442b-4c0a-9e46-ca294061ec40")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 251.45999999999998 170.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4258,7 +4258,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "d6bdc9f9-cbeb-4fa7-a64a-c5a27c3cea6f")
+		(uuid "af228293-c2b6-41b5-a0d9-57c0133f740c")
 		(property "Reference" "Q9"
 			(at 289.05199999999996 165.1 0)
 			(effects (font (size 1.27 1.27)))
@@ -4275,9 +4275,9 @@
 			(at 287.02 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "34c9d759-ad07-4cb8-8e72-30e4b2da0644"))
-		(pin "2" (uuid "01ef27b3-55da-498b-92b4-cd8a4894ba23"))
-		(pin "3" (uuid "d20c5aed-adf1-42fc-b5b4-e9a507e661f5"))
+		(pin "1" (uuid "2a976e77-1099-4f94-bb9f-ae8fd3d7e7da"))
+		(pin "2" (uuid "cfe7f6e0-b71b-4088-9b83-088fa5c82cd0"))
+		(pin "3" (uuid "2a2f055d-2136-458d-9cd3-5d6d82215a94"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4290,7 +4290,7 @@
 		(shape bidirectional)
 		(at 281.94 165.1 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "7a94a2f4-0a09-44a7-a4d2-813db0b5efe4")
+		(uuid "5e6fea39-360a-4cc2-b88e-0ba5d904dbe0")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 281.94 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4300,7 +4300,7 @@
 		(shape bidirectional)
 		(at 289.56 160.01999999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "d23fa1e6-df5c-4f0b-846a-7de04c9cebc1")
+		(uuid "fff0717b-cecd-482e-af9d-3e90499bdce1")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 289.56 160.01999999999998 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4310,7 +4310,7 @@
 		(shape bidirectional)
 		(at 289.56 170.18 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "2bcf981e-2e02-4b97-9a0e-fe527e9ad5c1")
+		(uuid "a4dcab40-fb67-4a8e-8ef3-6439f3db0245")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 289.56 170.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4324,7 +4324,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "99e2d527-2442-4784-bc51-ead9adbd7de5")
+		(uuid "b60644bd-5357-41ad-aad6-cf403dc36311")
 		(property "Reference" "R58"
 			(at 174.752 144.78 0)
 			(effects (font (size 1.27 1.27)))
@@ -4341,8 +4341,8 @@
 			(at 172.72 144.78 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "8381e4fd-d49e-4561-aadc-a67ceb478644"))
-		(pin "2" (uuid "412d4400-7696-490b-83c3-f92e1b2ecd54"))
+		(pin "1" (uuid "39e994da-7e62-454a-9b6e-4024361316b8"))
+		(pin "2" (uuid "c7ccebce-9201-4667-8a23-b295fb907e3d"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4355,7 +4355,7 @@
 		(shape bidirectional)
 		(at 172.72 140.97 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "b28f2e30-c477-4a12-a5f1-023d6cbe76fe")
+		(uuid "91795115-00d1-4846-ba0c-646b48aa77d2")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 172.72 140.97 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4365,7 +4365,7 @@
 		(shape bidirectional)
 		(at 172.72 148.59 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "5bc38f6c-24c7-497a-9740-e07f255e1699")
+		(uuid "e2e920be-affa-4b7b-9c58-9112559fd0de")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 172.72 148.59 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4379,7 +4379,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "9899130c-c90b-4f91-a434-b8cf5bfae86e")
+		(uuid "8a04ce0e-359d-4bb6-a635-d8aa3d511b37")
 		(property "Reference" "R59"
 			(at 250.952 144.78 0)
 			(effects (font (size 1.27 1.27)))
@@ -4396,8 +4396,8 @@
 			(at 248.92 144.78 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "260c5d55-100f-4759-87ef-dd7a77b0c0de"))
-		(pin "2" (uuid "ad3f6d08-b6da-43ff-941d-38a31ea5234e"))
+		(pin "1" (uuid "558db65a-dc06-4ccb-8390-eb91464231e7"))
+		(pin "2" (uuid "81d6408d-b618-419c-bb44-c3d3dc95ad4f"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4410,7 +4410,7 @@
 		(shape bidirectional)
 		(at 248.92 140.97 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "24a0f2a6-9e9f-4197-be3c-3d962c918dad")
+		(uuid "30d8b8e2-d2ac-4acb-8c25-1a91fd2b7fb2")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 248.92 140.97 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4420,7 +4420,7 @@
 		(shape bidirectional)
 		(at 248.92 148.59 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "4ae824b5-5a62-488c-bba1-e384d694a1b1")
+		(uuid "b318d979-1b30-45c5-8a35-481c44ad457b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 248.92 148.59 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4434,7 +4434,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "a29c69f6-d643-4584-b4ea-10c62dad1dde")
+		(uuid "d5fd2347-0164-4cd3-9934-5cf39214c279")
 		(property "Reference" "R60"
 			(at 212.852 144.78 0)
 			(effects (font (size 1.27 1.27)))
@@ -4451,8 +4451,8 @@
 			(at 210.82 144.78 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "7975fb38-c20e-4e98-8e66-d3271b431c6a"))
-		(pin "2" (uuid "b8e93fd2-7c4c-4b3d-b5ca-00999cc03a7c"))
+		(pin "1" (uuid "38e2fef4-8c08-45be-b1cc-b64a138a40c8"))
+		(pin "2" (uuid "90cf18f0-4e88-4587-8e66-1869c6b542e3"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4465,7 +4465,7 @@
 		(shape bidirectional)
 		(at 210.82 140.97 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "a6357c24-7923-4ac4-a1ad-6aabc0f4de70")
+		(uuid "c9a55587-37c0-4d57-9a53-9fbef40ead71")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 210.82 140.97 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4475,7 +4475,7 @@
 		(shape bidirectional)
 		(at 210.82 148.59 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "f833ec32-4fa4-4ba9-98ab-16a3f3f6543e")
+		(uuid "c75467d6-6866-4337-aa26-411553720bd7")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 210.82 148.59 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4489,7 +4489,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "60cfcaa4-b4c3-4a84-9f9e-4aa45ec75f6f")
+		(uuid "7ccfdfe9-d51f-42bb-9c62-df60a53aaa43")
 		(property "Reference" "R61"
 			(at 289.05199999999996 144.78 0)
 			(effects (font (size 1.27 1.27)))
@@ -4506,8 +4506,8 @@
 			(at 287.02 144.78 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "a7884f47-e1ee-497b-a2bf-94c9537acad3"))
-		(pin "2" (uuid "0a930b67-d9a1-4ccb-aafd-2537ebd13bac"))
+		(pin "1" (uuid "0e86f558-68a5-4162-9852-032b252b4600"))
+		(pin "2" (uuid "b8f2c283-6259-4486-97cb-5071ff6373e6"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4520,7 +4520,7 @@
 		(shape bidirectional)
 		(at 287.02 140.97 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "2a7c6e09-435b-4094-a67d-c56326d4aa75")
+		(uuid "fbe86271-cba2-4206-9c7b-33d584b8b499")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 287.02 140.97 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4530,7 +4530,7 @@
 		(shape bidirectional)
 		(at 287.02 148.59 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "30282764-de90-4c74-bbf5-c9477f04d207")
+		(uuid "fedd1e41-d4c1-443c-a29d-66cda31483bd")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 287.02 148.59 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4544,8 +4544,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "511f26f4-2130-4baa-931a-c0b3d5c1f334")
-		(property "Reference" "C64"
+		(uuid "ac64e4fa-e24f-4399-9a77-8501ee746f73")
+		(property "Reference" "C69"
 			(at 174.752 205.74 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -4561,12 +4561,12 @@
 			(at 172.72 205.74 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "cf8275af-919c-4c2d-b995-8017071ee60c"))
-		(pin "2" (uuid "e3456af7-667b-485a-b639-b24bc9fcf13d"))
+		(pin "1" (uuid "cb389e66-2978-45f8-b340-8e0bc7b6aff1"))
+		(pin "2" (uuid "b8daeced-5635-46ad-a41e-e55e8108bace"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "C64") (unit 1)
+					(reference "C69") (unit 1)
 				)
 			)
 		)
@@ -4575,7 +4575,7 @@
 		(shape bidirectional)
 		(at 172.72 201.93 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "1ada39f2-6cfe-4ac6-a3d5-0a00eb82d190")
+		(uuid "bc1550fe-b124-454d-9f74-b071a16dc661")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 172.72 201.93 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4585,7 +4585,7 @@
 		(shape bidirectional)
 		(at 172.72 209.55 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "b2692622-3ff9-4c26-8652-20429c9ebf06")
+		(uuid "5077b777-da11-47d0-9250-7ee3e9881713")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 172.72 209.55 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4599,8 +4599,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "c318933f-28f7-49d5-bd0d-ca561096b028")
-		(property "Reference" "C65"
+		(uuid "3c54e38b-6b4f-4bfa-85df-04ab488dfaf5")
+		(property "Reference" "C70"
 			(at 212.852 205.74 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -4616,12 +4616,12 @@
 			(at 210.82 205.74 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "f4a50b6f-02bc-41d6-821f-f589efdb6f9e"))
-		(pin "2" (uuid "0f7e88fb-4d3f-47bc-9c97-d962be6266d2"))
+		(pin "1" (uuid "1b423bd1-2160-4e45-a333-c5fcacb2ade2"))
+		(pin "2" (uuid "54947094-00e0-49a4-b4a5-a63da8eb0c56"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "C65") (unit 1)
+					(reference "C70") (unit 1)
 				)
 			)
 		)
@@ -4630,7 +4630,7 @@
 		(shape bidirectional)
 		(at 210.82 201.93 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "472dd1dd-f7f5-4954-9888-26a9d114cfde")
+		(uuid "bdb93f11-b6bc-4073-9287-804a9a4753c7")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 210.82 201.93 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4640,7 +4640,7 @@
 		(shape bidirectional)
 		(at 210.82 209.55 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "9de6307a-52e0-4334-a361-038c8e5876af")
+		(uuid "7eaa969a-797d-48f3-b206-a646fde3bffd")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 210.82 209.55 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4654,7 +4654,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "d77f15d2-6b4f-419f-8a55-44eddc08368c")
+		(uuid "5f747f58-e035-43d3-b7d1-4548689ac899")
 		(property "Reference" "Q10"
 			(at 365.25199999999995 165.1 0)
 			(effects (font (size 1.27 1.27)))
@@ -4675,9 +4675,9 @@
 			(at 363.21999999999997 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "2ef60b60-3e13-41a6-b351-fc500c322bed"))
-		(pin "2" (uuid "ddb00767-7b04-4e55-9584-de610f4e4bfa"))
-		(pin "3" (uuid "c415a409-d03c-4e5f-bdd0-ab557f2f591d"))
+		(pin "1" (uuid "3f176cc2-27cb-4f93-8cc1-ef60cc8923a1"))
+		(pin "2" (uuid "0b4a65b0-fad4-4835-b160-1bda9b29ade3"))
+		(pin "3" (uuid "8c413bc2-bc81-475a-a5ef-91f0d2937b4d"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4690,7 +4690,7 @@
 		(shape bidirectional)
 		(at 358.14 165.1 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "ca144d85-2b1e-47d2-bd54-87bf789abd77")
+		(uuid "39608391-f64b-4bea-a939-f105f5bd02ef")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 358.14 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4700,7 +4700,7 @@
 		(shape bidirectional)
 		(at 365.76 160.01999999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "dceee3b4-2f3d-4450-b27e-3b9dbee7ddf7")
+		(uuid "39cb2d44-672a-4d6a-ad0e-331012d8069b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 365.76 160.01999999999998 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4710,7 +4710,7 @@
 		(shape bidirectional)
 		(at 365.76 170.18 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "819d64e8-3c3b-4b1c-8e79-56655d084871")
+		(uuid "2f87e3da-1e5d-40cc-965a-f237af628812")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 365.76 170.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4724,7 +4724,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "d455042b-29f6-40c9-86dd-746c2f610da5")
+		(uuid "de1926d4-ad29-4ab3-bf6e-247d0dd7a406")
 		(property "Reference" "R62"
 			(at 403.352 165.1 0)
 			(effects (font (size 1.27 1.27)))
@@ -4741,8 +4741,8 @@
 			(at 401.32 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "e469649a-1729-4628-bec8-1159c8ae0f1a"))
-		(pin "2" (uuid "a45d65f4-31b7-4149-974a-f4975e82d549"))
+		(pin "1" (uuid "c625a3a4-0d2e-4db9-9188-ca6655a1295c"))
+		(pin "2" (uuid "9da907a9-c53d-4f24-92cb-8ddf456a750e"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4755,7 +4755,7 @@
 		(shape bidirectional)
 		(at 401.32 161.29 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "4d86eff1-cef6-41a2-80c8-a7bc7957960d")
+		(uuid "f7f12f4c-31f2-4f58-a737-8c238798e118")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 401.32 161.29 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4765,7 +4765,7 @@
 		(shape bidirectional)
 		(at 401.32 168.91 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "8ff35360-34ee-4357-adb2-70ccf52ed22d")
+		(uuid "00d5fdff-a05d-490e-8d19-97649c581ab7")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 401.32 168.91 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4779,7 +4779,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "88f98f53-9e95-451c-b5bb-6e14d88aa36e")
+		(uuid "abb8f889-71d4-4fba-8d0a-98d189e262c6")
 		(property "Reference" "R63"
 			(at 441.452 165.1 0)
 			(effects (font (size 1.27 1.27)))
@@ -4796,8 +4796,8 @@
 			(at 439.42 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "dc54308e-87ad-453f-ba0f-f3a1a5d6fa34"))
-		(pin "2" (uuid "0c312b77-a786-48cf-8284-703cb4eaffa9"))
+		(pin "1" (uuid "e9d551c2-9f79-4a49-a9a5-c01694874d9f"))
+		(pin "2" (uuid "8ffea999-018a-49f0-afa1-6654739fcdd6"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4810,7 +4810,7 @@
 		(shape bidirectional)
 		(at 439.42 161.29 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "63963aa3-4455-498e-a523-94bad160a82a")
+		(uuid "7a032e8e-813c-40a5-baaa-9dc798f65624")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 439.42 161.29 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4820,7 +4820,7 @@
 		(shape bidirectional)
 		(at 439.42 168.91 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "b2dd5ac8-f57d-4bd3-8dbd-de1e79e82bfd")
+		(uuid "c91b15ba-6dd7-4b00-8527-4b3320f1807a")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 439.42 168.91 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4834,8 +4834,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "5234c859-149f-4932-86a2-d37a17129ab6")
-		(property "Reference" "C66"
+		(uuid "8d22a469-6dec-41c0-baa4-0b1f995dda44")
+		(property "Reference" "C71"
 			(at 441.452 185.42 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -4851,12 +4851,12 @@
 			(at 439.42 185.42 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "bb6350e3-342b-4552-add5-a9f3e2ca1dfd"))
-		(pin "2" (uuid "1d4e0ea8-e112-462e-b9f7-121a6a2c7fd2"))
+		(pin "1" (uuid "d01ddf6b-57a5-433b-a907-49d985202ba3"))
+		(pin "2" (uuid "7f32ebd9-24d7-49cd-8e86-163c9fae7194"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "C66") (unit 1)
+					(reference "C71") (unit 1)
 				)
 			)
 		)
@@ -4865,7 +4865,7 @@
 		(shape bidirectional)
 		(at 439.42 181.60999999999999 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "1c722221-9971-4582-8c3b-2a88809dbca0")
+		(uuid "6f1d41fc-4738-47f9-b5cc-8c873259df2f")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 439.42 181.60999999999999 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4875,7 +4875,7 @@
 		(shape bidirectional)
 		(at 439.42 189.23 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "e0763579-aa47-4198-b6f6-1dce4a04c6fc")
+		(uuid "0506ad68-eae7-4918-8859-0c68dc994a7d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 439.42 189.23 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4889,8 +4889,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "89e2091a-a2ad-44ec-ab1f-099b37e568c3")
-		(property "Reference" "U40"
+		(uuid "e3bbefb2-e5bd-4b3d-9b3a-02f3ba69cabc")
+		(property "Reference" "U45"
 			(at 479.55199999999996 165.1 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -4910,13 +4910,13 @@
 			(at 477.52 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "b2320116-b217-4422-8b9a-3872cabf4cbf"))
-		(pin "2" (uuid "88a99447-6c4b-4ff1-b63e-b785b630baa5"))
-		(pin "3" (uuid "dcddf68e-6897-4e54-beb9-e9bf2baabe16"))
+		(pin "1" (uuid "01c1ac1f-37c3-469a-a52a-0914cfe93130"))
+		(pin "2" (uuid "c47bfb9b-eeb8-423f-927c-e4c474cd425f"))
+		(pin "3" (uuid "a6e46402-9a37-42bf-8452-4ab044d7f0d5"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "U40") (unit 1)
+					(reference "U45") (unit 1)
 				)
 			)
 		)
@@ -4925,7 +4925,7 @@
 		(shape bidirectional)
 		(at 485.14 165.1 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "9f8a1be5-66e8-47a8-a45b-ad74ad921970")
+		(uuid "dfa12a2b-4e5c-4cc4-8cdb-3f1c40f395b6")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 485.14 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4935,7 +4935,7 @@
 		(shape bidirectional)
 		(at 469.9 167.64 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "3ec836dc-4f6d-498b-be54-c7bd2b01406b")
+		(uuid "1fd9c6ac-2810-4f95-960b-ffc959846956")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 469.9 167.64 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4945,7 +4945,7 @@
 		(shape bidirectional)
 		(at 469.9 162.56 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "cee26d9f-bc37-48d0-8e8d-28f4e97f2c34")
+		(uuid "c7c9f488-f8ab-44b2-8b5c-195f30115d93")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 469.9 162.56 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -4959,7 +4959,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "3971c7a2-247a-4afa-9915-cb065b48830b")
+		(uuid "3c238c81-5885-4a42-8911-9c3c2d455ee2")
 		(property "Reference" "R64"
 			(at 517.652 165.1 0)
 			(effects (font (size 1.27 1.27)))
@@ -4976,8 +4976,8 @@
 			(at 515.62 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "3f292c3c-7cd3-4d8a-8cb0-95e604e69c11"))
-		(pin "2" (uuid "20b0d0ca-c444-45d0-9617-cecff7e7de5e"))
+		(pin "1" (uuid "62213420-3e16-4d6e-ad78-9db203e2da8f"))
+		(pin "2" (uuid "9eba7c20-dd90-46f1-827f-1f0baa99c9e4"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -4990,7 +4990,7 @@
 		(shape bidirectional)
 		(at 515.62 161.29 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "5fc6eb8c-24a8-454d-b4c4-885d76cc9347")
+		(uuid "5329d4fd-b5ba-4f40-a6b9-3c1f489cb72b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 515.62 161.29 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5000,7 +5000,7 @@
 		(shape bidirectional)
 		(at 515.62 168.91 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "14326b20-a64c-4fe8-a9d2-d6bab8a04235")
+		(uuid "7973277b-ed60-49b3-8bbe-5db1f457e485")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 515.62 168.91 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5014,7 +5014,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "6677a674-b6a9-4317-b15a-e487851f14fc")
+		(uuid "a538f043-d037-4e61-bbde-0696ec6e2b2e")
 		(property "Reference" "Q11"
 			(at 22.352 330.2 0)
 			(effects (font (size 1.27 1.27)))
@@ -5035,9 +5035,9 @@
 			(at 20.32 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "8b4728b9-023d-47d3-9951-5cf48c7371ae"))
-		(pin "2" (uuid "8f891acb-04a2-43aa-902c-21c5f291eee8"))
-		(pin "3" (uuid "51485c83-6da7-4051-b48f-235ce900ca1d"))
+		(pin "1" (uuid "7b297774-f716-47b5-ad93-509f83ee1c06"))
+		(pin "2" (uuid "1d299107-f7ea-4249-947a-953d9abb6845"))
+		(pin "3" (uuid "d4fc8052-f4ed-42ef-86e2-f24125a4f999"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5050,7 +5050,7 @@
 		(shape bidirectional)
 		(at 22.86 335.28 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "dc9d0e5a-0fee-41ca-8171-5e8e001f064b")
+		(uuid "83123a02-2d01-417c-b390-fc8a718c6f6f")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 22.86 335.28 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5060,7 +5060,7 @@
 		(shape bidirectional)
 		(at 15.24 330.2 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "9727c9d7-da34-45ff-aa55-0f632ced3c52")
+		(uuid "1fa3b814-b499-4147-8063-d99d3ccc09d4")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 15.24 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5070,7 +5070,7 @@
 		(shape bidirectional)
 		(at 22.86 325.12 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "30ac6858-0007-437c-bbe3-e74a701eac56")
+		(uuid "8f5801bb-44a7-418f-97dc-139c250ca077")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 22.86 325.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5084,7 +5084,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "22ca93d8-0871-4e5b-a33e-cc1ac6c35206")
+		(uuid "01114a64-9b61-4632-8311-155ef94d2812")
 		(property "Reference" "R65"
 			(at 22.352 309.88 0)
 			(effects (font (size 1.27 1.27)))
@@ -5101,8 +5101,8 @@
 			(at 20.32 309.88 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "3dded907-7606-4810-9e7c-10799e364d77"))
-		(pin "2" (uuid "8e33ee99-c737-4724-8ce7-84965209a76c"))
+		(pin "1" (uuid "1d281bff-eb44-4fbe-b6b3-17695fefd79c"))
+		(pin "2" (uuid "345ad264-92bd-41c6-a19b-e6aeb0db1029"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5115,7 +5115,7 @@
 		(shape bidirectional)
 		(at 20.32 306.07 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "dcf19289-a78c-4784-a789-e7782f2a59c7")
+		(uuid "677c69ed-dcf7-482b-95d8-a33253a726a1")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 306.07 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5125,7 +5125,7 @@
 		(shape bidirectional)
 		(at 20.32 313.69 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "5b927a84-5903-4e75-8a1e-a9b5090811d9")
+		(uuid "d56bb061-b8d7-4af3-ad83-df630791efa6")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 313.69 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5139,7 +5139,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "fa5b965c-f857-4bba-8bf2-058ecca5697a")
+		(uuid "7e1959f0-ebda-4f67-9cb1-48a1e52be2c1")
 		(property "Reference" "R66"
 			(at 22.352 350.52 0)
 			(effects (font (size 1.27 1.27)))
@@ -5156,8 +5156,8 @@
 			(at 20.32 350.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "40d82e94-9699-4e00-8e4f-e3b1f4692250"))
-		(pin "2" (uuid "e88e6f40-8fff-4cb8-a725-b58e571ad373"))
+		(pin "1" (uuid "4fecc75b-ea74-423a-b7e1-5e2dd1603c93"))
+		(pin "2" (uuid "cf929ee1-6fbd-4f25-9f5e-144f7e751f1a"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5170,7 +5170,7 @@
 		(shape bidirectional)
 		(at 20.32 346.71 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "78f50ba4-dfac-4f24-a3cd-5bbee0f76254")
+		(uuid "8c61f9b2-150f-4db7-9c7f-a3f38c01fe2d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 346.71 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5180,7 +5180,7 @@
 		(shape bidirectional)
 		(at 20.32 354.33 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "a0b3a3ce-0533-47a7-8780-e787f7a37e7f")
+		(uuid "bf0ae5f2-7e42-4032-b22f-4d0b506122e3")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 354.33 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5194,7 +5194,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "4dc4e1c1-b66a-4100-bb5c-bce2e5635b64")
+		(uuid "79faece3-0f22-45e6-b458-b906ee4ec44b")
 		(property "Reference" "Q12"
 			(at 98.552 330.2 0)
 			(effects (font (size 1.27 1.27)))
@@ -5215,9 +5215,9 @@
 			(at 96.52000000000001 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "dd0a590d-6646-4de0-841f-10bafb3a4f29"))
-		(pin "2" (uuid "bd627aed-5699-4128-9a05-b298f3671148"))
-		(pin "3" (uuid "d3a6aebf-7c62-4f18-9757-b41baa838f4a"))
+		(pin "1" (uuid "8dd5d1a8-0414-45d4-9740-aa75c1af9cba"))
+		(pin "2" (uuid "3f7f7003-94ed-45f4-8054-70b54e3c4c51"))
+		(pin "3" (uuid "3e7a0fbf-80de-437c-800f-bdc6691e0e5c"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5230,7 +5230,7 @@
 		(shape bidirectional)
 		(at 99.06000000000002 335.28 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "5fb8ab0c-8c1a-4a62-aaac-545e49cce554")
+		(uuid "3c36ed11-61eb-4642-ae59-80f8912a4f37")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 99.06000000000002 335.28 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5240,7 +5240,7 @@
 		(shape bidirectional)
 		(at 91.44000000000001 330.2 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "c24606bd-4c1e-40f2-9d2f-a2313de65cf3")
+		(uuid "d37ff294-f9cd-4522-bee2-a58523a65130")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 91.44000000000001 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5250,7 +5250,7 @@
 		(shape bidirectional)
 		(at 99.06000000000002 325.12 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "45605a0a-e1f0-4aeb-ba19-636fbae5bf90")
+		(uuid "39fa9943-a6ee-43b3-9c88-5ccd03af207f")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 99.06000000000002 325.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5264,7 +5264,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "8c8b8bad-a407-4eed-977e-2759d8329504")
+		(uuid "2aac4a28-ff58-4371-b435-bfd96381f6f7")
 		(property "Reference" "R67"
 			(at 98.552 309.88 0)
 			(effects (font (size 1.27 1.27)))
@@ -5281,8 +5281,8 @@
 			(at 96.52000000000001 309.88 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "ac76d1b3-83fb-4a05-bb34-a67a5971f007"))
-		(pin "2" (uuid "6d429e30-c31a-4a6d-b863-3713fa99b475"))
+		(pin "1" (uuid "e2fecb1d-dfde-4e65-9b27-a485d209f7d8"))
+		(pin "2" (uuid "9971ab3a-80ab-4795-8ba5-db474a366aeb"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5295,7 +5295,7 @@
 		(shape bidirectional)
 		(at 96.52000000000001 306.07 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "2af01fd3-e621-4785-b35a-c75660f8f0e5")
+		(uuid "e7dbdf27-6f6a-4068-a1bc-587172841bb8")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 96.52000000000001 306.07 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5305,7 +5305,7 @@
 		(shape bidirectional)
 		(at 96.52000000000001 313.69 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "56f3ea12-2ebf-4859-8795-4621969db04c")
+		(uuid "2e7d04b1-d4f7-4f13-a496-1ab9fc4efbaa")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 96.52000000000001 313.69 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5319,7 +5319,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "80f95251-ba35-4257-9a23-683d6d83f04c")
+		(uuid "f54aeca4-9f24-4c97-8c9b-b0dc95b32e15")
 		(property "Reference" "R68"
 			(at 98.552 350.52 0)
 			(effects (font (size 1.27 1.27)))
@@ -5336,8 +5336,8 @@
 			(at 96.52000000000001 350.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "fb653e05-3022-4f2e-b9dc-510f23583b52"))
-		(pin "2" (uuid "afa5b01f-1f9c-4598-9172-9e4cd72f9993"))
+		(pin "1" (uuid "ea5f45f8-04a9-46a3-a4f8-d380c51a12ef"))
+		(pin "2" (uuid "5846452d-3b40-4de8-98c5-550d6fb55484"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5350,7 +5350,7 @@
 		(shape bidirectional)
 		(at 96.52000000000001 346.71 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "4ba88bd1-a818-4bd2-a88d-4846436e3a3b")
+		(uuid "ea569bd9-8fcc-4dc3-8c69-363be637b220")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 96.52000000000001 346.71 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5360,7 +5360,7 @@
 		(shape bidirectional)
 		(at 96.52000000000001 354.33 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "2e49ba8d-e384-4b33-9489-485a6172f4b7")
+		(uuid "04ebb440-0887-4a80-b460-0946ca25c790")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 96.52000000000001 354.33 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5374,7 +5374,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "90cf510a-1180-434d-9c11-ef3f9c8d0ef6")
+		(uuid "7345e847-5c47-4531-8b10-c4ff1c1c5c60")
 		(property "Reference" "Q13"
 			(at 174.752 330.2 0)
 			(effects (font (size 1.27 1.27)))
@@ -5391,9 +5391,9 @@
 			(at 172.72 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "4654fe9f-d04a-416b-a565-9ef59dc654de"))
-		(pin "2" (uuid "fe730a99-f949-4b84-a80b-f12ff1b74b2f"))
-		(pin "3" (uuid "7466d1d1-a2a9-4cbe-84cc-0f657bd4e310"))
+		(pin "1" (uuid "18fb0dd4-aea8-40a8-8f2a-8dd8acad95da"))
+		(pin "2" (uuid "2f08c1a0-43c3-4703-a7c6-36fc4856a17d"))
+		(pin "3" (uuid "f8bcfc0c-8912-4368-869c-513786a163b6"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5406,7 +5406,7 @@
 		(shape bidirectional)
 		(at 167.64 330.2 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "c61d7779-53bf-406f-984a-d7ac7073c83e")
+		(uuid "719024e4-8c2c-4750-8800-7e353a332476")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 167.64 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5416,7 +5416,7 @@
 		(shape bidirectional)
 		(at 175.26 325.12 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "4c49f2b5-eeee-4370-8aa3-b42ffc6bec0c")
+		(uuid "d88aed2a-045c-4b87-982b-c2e9caa272b3")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 175.26 325.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5426,7 +5426,7 @@
 		(shape bidirectional)
 		(at 175.26 335.28 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "49191ab4-d85c-422b-baf3-cba1cc2b400f")
+		(uuid "28ff3a59-90fa-437b-9539-2b682f28a22e")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 175.26 335.28 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5440,7 +5440,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "234529b1-2893-4caf-8c89-51a19b9cfe75")
+		(uuid "56692ed1-5100-4410-91b8-76f942db7e6e")
 		(property "Reference" "Q14"
 			(at 212.852 330.2 0)
 			(effects (font (size 1.27 1.27)))
@@ -5457,9 +5457,9 @@
 			(at 210.82 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "8bd146a0-0d0f-457c-a911-fa550a294fd4"))
-		(pin "2" (uuid "c55f3c32-57b4-49ac-b479-2658e5aecb6a"))
-		(pin "3" (uuid "6a97c01e-2bb6-427b-8489-fc01c22c55df"))
+		(pin "1" (uuid "45521ddf-cae8-43a5-9e0f-6aa03c531389"))
+		(pin "2" (uuid "1bc58f49-4f28-4ef1-bdbf-b8ee3c77e3cd"))
+		(pin "3" (uuid "4b03fbee-b5e5-4f95-ad71-7e7f70422432"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5472,7 +5472,7 @@
 		(shape bidirectional)
 		(at 205.73999999999998 330.2 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "86d6700f-e816-48d3-9567-06c620f39fdb")
+		(uuid "e189bc0a-e832-4a46-9233-8d2419c2ffd9")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 205.73999999999998 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5482,7 +5482,7 @@
 		(shape bidirectional)
 		(at 213.35999999999999 325.12 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "f2e8ec9d-f2c3-492d-9a0c-627977ac50c6")
+		(uuid "25fad56e-9bac-4683-8859-05411fd0665f")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 213.35999999999999 325.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5492,7 +5492,7 @@
 		(shape bidirectional)
 		(at 213.35999999999999 335.28 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "24f02190-a320-4b50-bb0e-e5c35abb18da")
+		(uuid "13072c40-113e-493c-90ce-6dcc3d8248c3")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 213.35999999999999 335.28 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5506,7 +5506,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "73b99834-85da-4492-8881-c5dcc8f30652")
+		(uuid "7622d772-0657-4bc0-9c60-c4d364197e56")
 		(property "Reference" "Q15"
 			(at 250.952 330.2 0)
 			(effects (font (size 1.27 1.27)))
@@ -5523,9 +5523,9 @@
 			(at 248.92 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "8989c9bf-48b9-4717-8a0c-720b0aa6156d"))
-		(pin "2" (uuid "fed97ef7-e435-42a8-9ac2-7e895d6ec51a"))
-		(pin "3" (uuid "2654c4ff-fd22-4bdc-b6d7-4ce0f41fb56d"))
+		(pin "1" (uuid "d47c91d3-3e15-4597-8ec7-7adb73499365"))
+		(pin "2" (uuid "fdbbe446-75c2-423b-93a2-02262718be23"))
+		(pin "3" (uuid "7b462025-1407-4673-8c48-d21e275fd38a"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5538,7 +5538,7 @@
 		(shape bidirectional)
 		(at 243.83999999999997 330.2 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "443c3053-77e0-416c-9000-10a9aa1499aa")
+		(uuid "ee799954-6a6d-4b86-a5c0-117f9be125fb")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 243.83999999999997 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5548,7 +5548,7 @@
 		(shape bidirectional)
 		(at 251.45999999999998 325.12 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "7fcc5afc-bd0d-4434-a0db-e5bfd7583701")
+		(uuid "da517c26-5e64-4d71-979b-02d7aa437d02")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 251.45999999999998 325.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5558,7 +5558,7 @@
 		(shape bidirectional)
 		(at 251.45999999999998 335.28 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "6e74cd35-ebb4-4c21-babf-49e2b99907c2")
+		(uuid "1aa1fca2-925f-4033-b57e-e1513713410a")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 251.45999999999998 335.28 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5572,7 +5572,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "0098384c-fe04-42ad-aef5-d258f3548ae7")
+		(uuid "48ebd394-fde6-458a-a3bd-b365c204b3a6")
 		(property "Reference" "Q16"
 			(at 289.05199999999996 330.2 0)
 			(effects (font (size 1.27 1.27)))
@@ -5589,9 +5589,9 @@
 			(at 287.02 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "99ddb9cd-7ff3-4fb1-a766-0c2a823b4e05"))
-		(pin "2" (uuid "0ace2814-0572-4f39-8436-013f763b2d67"))
-		(pin "3" (uuid "2d81c787-a5d3-447a-a010-124cca93e17d"))
+		(pin "1" (uuid "8782ac51-5a57-4d9e-bdfc-df8851733e9c"))
+		(pin "2" (uuid "d3f65a78-86c7-40a9-a8eb-5c7676d48afe"))
+		(pin "3" (uuid "4d35d289-8a4e-49f5-bd13-069d35aab11c"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5604,7 +5604,7 @@
 		(shape bidirectional)
 		(at 281.94 330.2 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "39299849-ef7d-4850-9c95-88f107627bb1")
+		(uuid "7399407a-867b-4b3b-a213-252e86d7c248")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 281.94 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5614,7 +5614,7 @@
 		(shape bidirectional)
 		(at 289.56 325.12 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "962162da-683d-4d8e-97e3-93d5bddb767a")
+		(uuid "7dfc7a23-a1d4-46ab-b9f1-5b8efce1984b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 289.56 325.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5624,7 +5624,7 @@
 		(shape bidirectional)
 		(at 289.56 335.28 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "da32ad05-8729-4bb3-ae1c-bdc224eefbc8")
+		(uuid "168c3a25-8812-4d75-a54f-cfaad3c9274e")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 289.56 335.28 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5638,7 +5638,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "31711f72-a95f-4d90-af17-3df2eab2d2a9")
+		(uuid "2bb5cd9d-c352-4b27-9a51-e4f96bf22f6a")
 		(property "Reference" "R69"
 			(at 174.752 309.88 0)
 			(effects (font (size 1.27 1.27)))
@@ -5655,8 +5655,8 @@
 			(at 172.72 309.88 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "ccff20c9-cd08-43a8-b641-e7fe5f7cffdf"))
-		(pin "2" (uuid "0992f3dd-5bc3-4816-8d76-0c6f2988594d"))
+		(pin "1" (uuid "b0fb90d6-3e54-44f2-880b-2cd62d2d9dd4"))
+		(pin "2" (uuid "2b693e7a-27a9-4c56-839d-bc96b77547cf"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5669,7 +5669,7 @@
 		(shape bidirectional)
 		(at 172.72 306.07 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "d7dfce8f-1514-41a6-8124-a54eecd82c92")
+		(uuid "969772d6-d14f-45a6-8364-2cd2951b7a0b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 172.72 306.07 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5679,7 +5679,7 @@
 		(shape bidirectional)
 		(at 172.72 313.69 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "c66015da-5a1b-484e-b5f6-997faf0907df")
+		(uuid "d568d3b4-7d40-4562-a572-ad7693dd78a0")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 172.72 313.69 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5693,7 +5693,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "44ad7df2-0b98-4df5-80c9-3b2d733c2c57")
+		(uuid "9f02c7d0-95db-449b-bbac-b19e76e37c7b")
 		(property "Reference" "R70"
 			(at 250.952 309.88 0)
 			(effects (font (size 1.27 1.27)))
@@ -5710,8 +5710,8 @@
 			(at 248.92 309.88 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "259c1458-383f-4693-a445-65a24ef8c07f"))
-		(pin "2" (uuid "7762c96a-2122-4561-a177-e6d362418a51"))
+		(pin "1" (uuid "2430b4ea-fa8b-4309-8cdd-411f8b47ccb3"))
+		(pin "2" (uuid "c0bb71b7-38fe-4f54-abfa-b4137826fc1f"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5724,7 +5724,7 @@
 		(shape bidirectional)
 		(at 248.92 306.07 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "ae4e0bfa-a830-4f4c-8788-d605851e6951")
+		(uuid "017a74e0-1655-4ffb-bb4c-72a11c07a815")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 248.92 306.07 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5734,7 +5734,7 @@
 		(shape bidirectional)
 		(at 248.92 313.69 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "d8586fbb-2a1b-41c4-a030-1bf60eed9ace")
+		(uuid "b2170ee7-545c-4592-b82a-15888c30e49d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 248.92 313.69 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5748,7 +5748,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "682debf2-7b4d-4512-ad3f-acefbbb70055")
+		(uuid "2de85e32-85cd-4459-9465-67abb6d20770")
 		(property "Reference" "R71"
 			(at 212.852 309.88 0)
 			(effects (font (size 1.27 1.27)))
@@ -5765,8 +5765,8 @@
 			(at 210.82 309.88 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "f50fb7e0-aa7b-45c5-9fd3-c939bd00fcf8"))
-		(pin "2" (uuid "43106842-a4de-42e0-8c9c-a9d56aedb234"))
+		(pin "1" (uuid "93d4e592-8188-41e6-bbd1-0f9898ead52b"))
+		(pin "2" (uuid "60af6cf1-f760-47db-bfc7-90bc4239a0ae"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5779,7 +5779,7 @@
 		(shape bidirectional)
 		(at 210.82 306.07 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "00bb5ed1-8451-4b3e-9554-3f36b2d48737")
+		(uuid "cc253e04-401d-41c3-9bd6-6e2379dcb3fd")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 210.82 306.07 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5789,7 +5789,7 @@
 		(shape bidirectional)
 		(at 210.82 313.69 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "cb065d80-ed47-4406-a596-13a2ac06eef5")
+		(uuid "521809b8-ea93-4511-9e2c-b61a103fef1d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 210.82 313.69 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5803,7 +5803,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "69bcb037-6516-426d-8c47-4d6459f94304")
+		(uuid "8c369ce3-78c1-4a0f-843b-47861f5d7eb3")
 		(property "Reference" "R72"
 			(at 289.05199999999996 309.88 0)
 			(effects (font (size 1.27 1.27)))
@@ -5820,8 +5820,8 @@
 			(at 287.02 309.88 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "5a426226-5751-4f4e-89fc-00576a15462f"))
-		(pin "2" (uuid "46f1a637-1e2c-4b8e-a9f8-fe54ef96b7de"))
+		(pin "1" (uuid "cbc1278c-642c-46cf-ac1a-aa793470a434"))
+		(pin "2" (uuid "91864725-7219-4c5f-8a38-d140f40ee3c6"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -5834,7 +5834,7 @@
 		(shape bidirectional)
 		(at 287.02 306.07 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "41895882-bf91-4480-a31c-d96ebd70ed6a")
+		(uuid "503ce830-3624-482b-901e-69c0d1dd2e85")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 287.02 306.07 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5844,7 +5844,7 @@
 		(shape bidirectional)
 		(at 287.02 313.69 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "c4835d09-d51e-42f7-966c-c3f0b96c6cb5")
+		(uuid "cfa61e54-76cf-458e-8dbb-c5eb935c328e")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 287.02 313.69 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5858,8 +5858,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "a7756ed2-5b93-42f2-9a58-a7d203310368")
-		(property "Reference" "C67"
+		(uuid "e975eb3b-4d09-4fbb-9089-0d7c320a3e3e")
+		(property "Reference" "C72"
 			(at 174.752 370.84 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -5875,12 +5875,12 @@
 			(at 172.72 370.84 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "f5338cb4-b8d0-4134-b3a9-409b1720dea3"))
-		(pin "2" (uuid "ed7bcea4-685a-458b-9609-9b75e4d03068"))
+		(pin "1" (uuid "aad6c885-1270-459d-a000-1468f0d4ffdb"))
+		(pin "2" (uuid "306fe580-9b58-4b2a-a7dc-6ee1acbe638f"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "C67") (unit 1)
+					(reference "C72") (unit 1)
 				)
 			)
 		)
@@ -5889,7 +5889,7 @@
 		(shape bidirectional)
 		(at 172.72 367.03 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "0ee979ae-b601-43e8-81ca-4b05dfc9a62e")
+		(uuid "6cc0d629-b8e6-463e-a6a9-33e98c9485df")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 172.72 367.03 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5899,7 +5899,7 @@
 		(shape bidirectional)
 		(at 172.72 374.65 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "318bd059-2def-4f61-8ab7-82e48b31672c")
+		(uuid "8a72b53c-7ab1-49a6-95cc-b03f824d7f33")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 172.72 374.65 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5913,8 +5913,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "9d83260d-c9ce-43d8-92d2-7e44d5d21530")
-		(property "Reference" "C68"
+		(uuid "7486b89d-9c6c-4e7e-8787-37dddaa262c3")
+		(property "Reference" "C73"
 			(at 212.852 370.84 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -5930,12 +5930,12 @@
 			(at 210.82 370.84 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "797f717e-af8a-4628-bd82-9d9115b9fdcb"))
-		(pin "2" (uuid "5cde61ed-db76-44dc-91a8-7631e0730c81"))
+		(pin "1" (uuid "4697f6cd-c35d-4bd9-a131-917b886b420f"))
+		(pin "2" (uuid "03924def-9854-438d-b490-696b5e0eede0"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "C68") (unit 1)
+					(reference "C73") (unit 1)
 				)
 			)
 		)
@@ -5944,7 +5944,7 @@
 		(shape bidirectional)
 		(at 210.82 367.03 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "ec108393-e517-4648-9814-4ebae22a0748")
+		(uuid "ef56087b-0603-4720-9700-558df49aec5b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 210.82 367.03 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5954,7 +5954,7 @@
 		(shape bidirectional)
 		(at 210.82 374.65 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "8a367f9b-0623-47c5-b642-1ca6693c4dd8")
+		(uuid "102697b5-c227-4d7b-bf67-d1ebc9db9675")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 210.82 374.65 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -5968,7 +5968,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "da8b4e2e-f0c4-4a50-82df-922de673f007")
+		(uuid "e89a02a4-866d-4bc1-a759-e116a8da7989")
 		(property "Reference" "Q17"
 			(at 365.25199999999995 330.2 0)
 			(effects (font (size 1.27 1.27)))
@@ -5989,9 +5989,9 @@
 			(at 363.21999999999997 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "273f1e14-2db0-4461-9e27-9793d501c30c"))
-		(pin "2" (uuid "20e51011-4e14-4a6a-b2a4-b1eaa909538f"))
-		(pin "3" (uuid "70571f6a-6702-4a84-a4db-aff286e6431c"))
+		(pin "1" (uuid "d28aef00-05a9-43e3-9acb-23deb346b061"))
+		(pin "2" (uuid "3a7738e2-4175-4444-8798-c67de86f094d"))
+		(pin "3" (uuid "3cfd7805-114d-4d9d-bdfa-af6caf22964f"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -6004,7 +6004,7 @@
 		(shape bidirectional)
 		(at 358.14 330.2 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "25fafb0f-f3f2-4b38-88d3-ab0f9f04a313")
+		(uuid "5d93b63f-6b1f-4963-8acc-1da9aaf054f9")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 358.14 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6014,7 +6014,7 @@
 		(shape bidirectional)
 		(at 365.76 325.12 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "9922a25e-a37a-49f3-bd37-dcdf05289065")
+		(uuid "7a8c4143-439d-432b-a2a8-5c1d4b6dd719")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 365.76 325.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6024,7 +6024,7 @@
 		(shape bidirectional)
 		(at 365.76 335.28 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "3ee1d947-65bf-423b-877b-69041bd264e8")
+		(uuid "d497797f-ec5e-42b8-b148-b356e22605a4")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 365.76 335.28 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6038,7 +6038,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "06896075-073a-4d48-8116-8516c2b0cbc9")
+		(uuid "a58d8d2d-7a8f-4816-871c-a3b65bc688bc")
 		(property "Reference" "R73"
 			(at 403.352 330.2 0)
 			(effects (font (size 1.27 1.27)))
@@ -6055,8 +6055,8 @@
 			(at 401.32 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "b282a475-d2d7-4f2f-a4a8-070beda64450"))
-		(pin "2" (uuid "56ea4cc4-7c9e-4401-8d90-9cca3ac4d401"))
+		(pin "1" (uuid "d98d9a99-61d6-4078-a74f-6a846c61cd3b"))
+		(pin "2" (uuid "16de742b-6552-4408-9c54-cb48e8764b56"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -6069,7 +6069,7 @@
 		(shape bidirectional)
 		(at 401.32 326.39 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "ca741801-024a-46e2-a065-e31c91b3f4ec")
+		(uuid "d2d4841d-8e48-45b9-9841-4b274ec75ad6")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 401.32 326.39 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6079,7 +6079,7 @@
 		(shape bidirectional)
 		(at 401.32 334.01 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "1fba65f5-79e6-4445-89cb-06cbafb72ac6")
+		(uuid "f70253e0-b4f6-4283-ac96-cc27b7b4880a")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 401.32 334.01 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6093,7 +6093,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "bd766e07-7718-499e-a3ee-41357ac8fa9c")
+		(uuid "59acd29f-eebf-4c61-9504-03c2370744f3")
 		(property "Reference" "R74"
 			(at 441.452 330.2 0)
 			(effects (font (size 1.27 1.27)))
@@ -6110,8 +6110,8 @@
 			(at 439.42 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "cada6d95-2782-4775-abce-1894fd9fc1f9"))
-		(pin "2" (uuid "fa43ead0-7c09-4a20-8ce8-a1c003a826d8"))
+		(pin "1" (uuid "4c7969ab-6298-44ea-8dd4-db51d6c86360"))
+		(pin "2" (uuid "c44f5a19-681c-460f-ab7a-e6f462dc662d"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -6124,7 +6124,7 @@
 		(shape bidirectional)
 		(at 439.42 326.39 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "11437ad2-7250-4827-a05a-646f5c332a45")
+		(uuid "9528faef-bb8e-42d7-91be-981dc3825c41")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 439.42 326.39 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6134,7 +6134,7 @@
 		(shape bidirectional)
 		(at 439.42 334.01 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "3765a4c4-2ac7-400f-9963-773456a9819a")
+		(uuid "c8bfc73b-c027-446b-b951-2bcffea0042b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 439.42 334.01 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6148,8 +6148,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "22931c1a-0389-4838-93a3-6f8a02634a50")
-		(property "Reference" "C69"
+		(uuid "a01efae6-024b-43cf-a57f-4f8bebcbcff3")
+		(property "Reference" "C74"
 			(at 441.452 350.52 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -6165,12 +6165,12 @@
 			(at 439.42 350.52 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "b16db163-9eb3-4e37-9a2c-18eba65a3ee7"))
-		(pin "2" (uuid "76a57cfe-9a90-4488-9f3d-ad45e5af0794"))
+		(pin "1" (uuid "7d2a142f-5e4b-4fa4-bb45-46989b6fc60d"))
+		(pin "2" (uuid "ebb6dd73-f1f8-4157-8a68-e67261c893f3"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "C69") (unit 1)
+					(reference "C74") (unit 1)
 				)
 			)
 		)
@@ -6179,7 +6179,7 @@
 		(shape bidirectional)
 		(at 439.42 346.71 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "76f6b9ed-83e2-4e1b-9865-423d1ac65989")
+		(uuid "da17595a-ec97-4979-bcad-7fd6218baed7")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 439.42 346.71 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6189,7 +6189,7 @@
 		(shape bidirectional)
 		(at 439.42 354.33 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "0bc8390f-eba9-4eaf-bab8-5922c77ad5ae")
+		(uuid "0f8fa477-c439-4ad6-a9f1-cf7bd71c9266")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 439.42 354.33 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6203,8 +6203,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "c098722c-e1eb-49c2-a11c-e9d2d55a7626")
-		(property "Reference" "U40"
+		(uuid "a97dd66f-15a4-4637-8461-9a02b939940d")
+		(property "Reference" "U45"
 			(at 479.55199999999996 330.2 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -6224,13 +6224,13 @@
 			(at 477.52 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "5" (uuid "cd323a4a-54db-41d5-a71b-37fe65439667"))
-		(pin "6" (uuid "b6581872-d226-4180-abd9-ac9f0e20fc0e"))
-		(pin "7" (uuid "1421e8bc-5e2f-4239-a255-e7e609056d58"))
+		(pin "5" (uuid "3a9ad8a7-a7e5-4d31-a934-6a92c335ac44"))
+		(pin "6" (uuid "0a068ae1-cdd1-4312-bc28-1852d26bc96a"))
+		(pin "7" (uuid "40ac1561-a9ed-4355-acd9-e9e80f54ef02"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "U40") (unit 2)
+					(reference "U45") (unit 2)
 				)
 			)
 		)
@@ -6239,7 +6239,7 @@
 		(shape bidirectional)
 		(at 485.14 330.2 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "9278852b-500d-43a4-8519-0b8c15e945c8")
+		(uuid "a905c33a-71d2-4e4f-9b58-118219a5ce71")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 485.14 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6249,7 +6249,7 @@
 		(shape bidirectional)
 		(at 469.9 332.74 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "e7f5d499-0584-4274-ade8-17639ea17e62")
+		(uuid "fc5efc97-0c04-4ada-94a7-ee79697ba2e4")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 469.9 332.74 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6259,7 +6259,7 @@
 		(shape bidirectional)
 		(at 469.9 327.65999999999997 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "da638b9d-3941-48ad-b58a-3620ad499b15")
+		(uuid "42661e76-436e-432a-9bd5-e71d4d821d2c")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 469.9 327.65999999999997 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6273,7 +6273,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "a0739395-6162-44bc-ad1c-ea2247ff8b20")
+		(uuid "7ea8b3dd-91aa-4860-80f1-d0f37d9334c1")
 		(property "Reference" "R75"
 			(at 517.652 330.2 0)
 			(effects (font (size 1.27 1.27)))
@@ -6290,8 +6290,8 @@
 			(at 515.62 330.2 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "f5b189a3-2944-4c59-a9ad-de6059a9c81a"))
-		(pin "2" (uuid "b9ef097c-5819-4d64-80e7-77e0736ee6e3"))
+		(pin "1" (uuid "fe68ada5-0a9e-441e-a6f3-8e0b721ed1fe"))
+		(pin "2" (uuid "df7f6473-ea7d-4c84-a71a-fdd6c5f1c8e2"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -6304,7 +6304,7 @@
 		(shape bidirectional)
 		(at 515.62 326.39 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "38ba2808-561f-4079-9851-d6bf415a0888")
+		(uuid "34c5c157-5965-4ea4-a325-017a9db63b91")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 515.62 326.39 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6314,7 +6314,7 @@
 		(shape bidirectional)
 		(at 515.62 334.01 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "44601c59-8350-402a-b421-83840467a3e9")
+		(uuid "4ee0d90a-a52f-4e7b-91ca-98b081b7276d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 515.62 334.01 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6328,8 +6328,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "6665f25e-a005-4952-b61d-6e212c798162")
-		(property "Reference" "U40"
+		(uuid "3a8da9b4-840c-4dd1-ba88-c01118e75f00")
+		(property "Reference" "U45"
 			(at 479.55199999999996 205.74 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -6345,12 +6345,12 @@
 			(at 477.52 205.74 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "4" (uuid "1a928aec-205e-4ce7-87de-f97ff6c834dc"))
-		(pin "8" (uuid "4c308753-3395-41fa-8c19-de6b9676b4c1"))
+		(pin "4" (uuid "2239be40-4e0b-4d41-bb11-2e972a3abc53"))
+		(pin "8" (uuid "c74197d7-5491-4d53-8d29-121ce8d216ea"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "U40") (unit 3)
+					(reference "U45") (unit 3)
 				)
 			)
 		)
@@ -6359,7 +6359,7 @@
 		(shape bidirectional)
 		(at 474.97999999999996 213.36 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "b07956e2-c9f0-43fd-ab44-8c1fc50bd79d")
+		(uuid "b64b4468-756b-4e75-94a5-b7ba61e66b54")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 474.97999999999996 213.36 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6369,7 +6369,7 @@
 		(shape bidirectional)
 		(at 474.97999999999996 198.12 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "4478eb0f-2eb0-4f65-8453-eb7fd3a3bb1e")
+		(uuid "48355845-d9a6-462b-a81d-60e66380ac2c")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 474.97999999999996 198.12 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6383,8 +6383,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "e9a8a59d-0eea-42be-a584-3b98b6cdf108")
-		(property "Reference" "C70"
+		(uuid "c6f77ed0-5283-4090-ad42-813fcabd58b1")
+		(property "Reference" "C75"
 			(at 441.45199999999994 205.74 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -6400,12 +6400,12 @@
 			(at 439.41999999999996 205.74 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "aca101c6-cd5d-4724-b8fa-96bb972d1cae"))
-		(pin "2" (uuid "6700a73c-1b8c-4492-bd85-987fbd5bf630"))
+		(pin "1" (uuid "42ff2a03-b69c-46bc-96eb-7dd099345434"))
+		(pin "2" (uuid "6a320cda-2dc2-49d5-9880-864a3f6d8b2b"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "C70") (unit 1)
+					(reference "C75") (unit 1)
 				)
 			)
 		)
@@ -6414,7 +6414,7 @@
 		(shape bidirectional)
 		(at 439.41999999999996 201.93 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "e08bf636-f356-410d-97a3-71567a0830a1")
+		(uuid "b25a7c81-6953-4b45-bc92-ed96da99bb77")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 439.41999999999996 201.93 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6424,7 +6424,7 @@
 		(shape bidirectional)
 		(at 439.41999999999996 209.55 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "a30dab2a-fbd0-4bf2-b6fc-1cfff41da29f")
+		(uuid "92248e10-ffc7-4dbe-b916-79b90360d2ff")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 439.41999999999996 209.55 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6438,7 +6438,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "656256c9-7a54-4d5b-b075-864b768f7c4c")
+		(uuid "233a0397-697e-4ef8-b855-a112bd6f0e7a")
 		(property "Reference" "R76"
 			(at 22.352 495.3 0)
 			(effects (font (size 1.27 1.27)))
@@ -6455,8 +6455,8 @@
 			(at 20.32 495.3 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "b6e07679-6aba-41b3-ab5f-2484feb7caad"))
-		(pin "2" (uuid "2e7d06fc-1a1b-4c71-97f0-87402abf86e0"))
+		(pin "1" (uuid "a5bcdc80-39a1-4d14-892c-4c8e5d81b701"))
+		(pin "2" (uuid "406f442a-0e10-4a71-93ab-d163594bd5bb"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -6469,7 +6469,7 @@
 		(shape bidirectional)
 		(at 20.32 491.49 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "bfcb1dd0-ca19-4f50-8e40-28a5820103e3")
+		(uuid "967b7460-81d4-4fc7-9438-fe8b9065ad67")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 491.49 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6479,7 +6479,7 @@
 		(shape bidirectional)
 		(at 20.32 499.11 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "5917f6d6-d8b1-4d0f-b442-355414d36824")
+		(uuid "0872a75a-f2dc-433e-8b48-9599c7c5ece2")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 499.11 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6493,7 +6493,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "4a187863-e88c-47c3-a49a-f444cec60e57")
+		(uuid "6fad699a-9ac6-4e0f-85d4-bec88b9479a9")
 		(property "Reference" "R77"
 			(at 22.352 515.62 0)
 			(effects (font (size 1.27 1.27)))
@@ -6510,8 +6510,8 @@
 			(at 20.32 515.62 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "c27a41a3-c1c8-46c2-b1bc-284e3068735b"))
-		(pin "2" (uuid "7be5c0c4-15c0-4ed1-840b-5487894b5e3c"))
+		(pin "1" (uuid "88b68459-de89-488c-9b7f-73a9b6831417"))
+		(pin "2" (uuid "acb8406f-bac6-4448-a750-1c5a19bade85"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -6524,7 +6524,7 @@
 		(shape bidirectional)
 		(at 20.32 511.81 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "7971c9ca-d479-4dfd-947d-1122f2ab5864")
+		(uuid "b30c84fb-644e-43e8-9300-1b450cdf2bfa")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 511.81 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6534,7 +6534,7 @@
 		(shape bidirectional)
 		(at 20.32 519.43 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "c89b24e9-94e8-4b24-9d46-dc8093c03ec3")
+		(uuid "6eacd7e7-3acc-424a-bb3c-b485acee86f2")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 20.32 519.43 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6548,8 +6548,8 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "cd9fc840-a410-4bf4-868a-453add52331a")
-		(property "Reference" "C71"
+		(uuid "2903dfc7-4616-4079-b761-0a45af90666c")
+		(property "Reference" "C76"
 			(at 60.452 495.3 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -6565,12 +6565,12 @@
 			(at 58.42 495.3 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "1edfee85-7ca6-4627-869f-1b773132850d"))
-		(pin "2" (uuid "2a56f2f8-4388-4eb2-8199-ba64c925d709"))
+		(pin "1" (uuid "af70c5a7-a64f-42d1-a6ba-8b4526ee0223"))
+		(pin "2" (uuid "8829e3f0-ab73-49b2-8fd3-044dce0946e5"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
-					(reference "C71") (unit 1)
+					(reference "C76") (unit 1)
 				)
 			)
 		)
@@ -6579,7 +6579,7 @@
 		(shape bidirectional)
 		(at 58.42 491.49 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "b3fd0792-8542-42a6-a8e3-c6e219485b27")
+		(uuid "73a4c89a-047a-469e-898b-2f15140800ff")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 58.42 491.49 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6589,7 +6589,7 @@
 		(shape bidirectional)
 		(at 58.42 499.11 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "1e2abe66-a70c-454d-a534-3423b1e68bd4")
+		(uuid "486c4d01-567f-4312-8be8-40e0e7368160")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 58.42 499.11 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6603,7 +6603,7 @@
 		(in_bom yes)
 		(on_board yes)
 		(dnp no)
-		(uuid "17a01470-88dc-4037-b215-d2ff59668e8f")
+		(uuid "8f5ca9cb-e288-4967-9b37-b0e3d50c9fcd")
 		(property "Reference" "J7"
 			(at 78.232 495.3 0)
 			(effects (font (size 1.27 1.27)))
@@ -6624,10 +6624,10 @@
 			(at 76.2 495.3 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(pin "1" (uuid "8a5182ab-d30f-4746-9303-691d363500df"))
-		(pin "2" (uuid "d2ae514c-72ce-4753-9bca-434bfaba87a7"))
-		(pin "3" (uuid "8a0c083e-94a5-48ec-a764-a594f2d9c119"))
-		(pin "4" (uuid "bf8bc451-f70f-440b-9ed2-ada249f88d1f"))
+		(pin "1" (uuid "3614ab16-09d3-41ee-96eb-177610bce923"))
+		(pin "2" (uuid "e587e43c-d0c2-4109-b831-2c5047e96a62"))
+		(pin "3" (uuid "6a6aeb2d-c906-489b-8722-c4cdc81d8356"))
+		(pin "4" (uuid "931b9578-2567-419d-8dd6-18aa7b4fdbb1"))
 		(instances
 			(project "juicer"
 				(path "/5ff42986-6237-43b0-83cd-851b57ca0619/16a0e633-a98b-410e-ad47-8e754fa18c59"
@@ -6640,7 +6640,7 @@
 		(shape bidirectional)
 		(at 71.12 491.49 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "cb45c87e-773b-4343-a30a-18f7d4117363")
+		(uuid "500556e9-13fc-490d-91cc-384bf046af2f")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 71.12 491.49 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6650,7 +6650,7 @@
 		(shape bidirectional)
 		(at 71.12 494.03000000000003 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "b0f4c9f6-bb15-4a54-a80c-fa0a7b5eb11a")
+		(uuid "3e633340-7c64-422e-a6cf-9f5fb4372d32")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 71.12 494.03000000000003 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6660,7 +6660,7 @@
 		(shape bidirectional)
 		(at 71.12 496.57 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "9c6e3495-acab-4bbe-8035-30befd796c22")
+		(uuid "693a5785-8d2b-4cf2-ba3a-bdc8fb4ff922")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 71.12 496.57 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6670,7 +6670,7 @@
 		(shape bidirectional)
 		(at 71.12 499.11 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "d30e8735-df49-404a-a656-b77ea5ed4433")
+		(uuid "9dd47e90-2a4a-443f-a2c9-afa4dad0a957")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 71.12 499.11 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -6679,742 +6679,742 @@
 	(text "DRIVE SHEET (Task 8): two MOSFET H-bridges (P-channel high side / N-channel low"
 		(at 20.32 660.4 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "377f5e77-0817-47cf-a30b-a11ba6ff008c")
+		(uuid "293bec45-7619-433e-b915-0b2299835db7")
 	)
 	(text "side), changing state only at ~1kHz step boundaries. THIS SHEET CONTAINS NO"
 		(at 20.32 665.48 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "893b7b39-5d4a-4da7-9527-db68f4a17564")
+		(uuid "cd955bf9-2a66-4bc4-830e-dd056da01dfc")
 	)
 	(text "SWITCHING REGULATOR -- current magnitude per phase is a linear regulator"
 		(at 20.32 670.56 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "67bfecf4-de2a-4598-a71d-6e01d02bfd84")
+		(uuid "d3298f9e-e34f-43bd-934b-63bcf904248b")
 	)
 	(text "(op-amp + sense resistor + pass MOSFET) in the bridge's own low-side return,"
 		(at 20.32 675.64 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "9c5c8603-7982-4bf1-9397-5e97f90712a1")
+		(uuid "e5be1e5e-9c35-48c8-a280-ba32e9ac35df")
 	)
 	(text "never a chopper. See NOTE5 for why, verbatim from this task's own brief."
 		(at 20.32 680.72 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "3b87d1bb-55ff-4c54-add9-36ab2eaa6807")
+		(uuid "6e7cdd64-6f80-428a-a920-7744b5cc6ef8")
 	)
 	(text ""
 		(at 20.32 685.8 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "ecb1f953-e0e5-475b-ac31-ec69db806ccf")
+		(uuid "383f4bfc-d2ad-46dd-af2d-4b434d576819")
 	)
 	(text "CONTRACT_NETS produced: NONE -- this sheet is a pure consumer of Tasks 5/7's own"
 		(at 20.32 690.88 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "ab4186f7-ac70-4766-a173-eece8d86f30f")
+		(uuid "3a2b6d0d-0131-4f1f-8f42-442d50d7e59a")
 	)
 	(text "nets (confirmed by self_check() against the rendered output below, not merely"
 		(at 20.32 695.96 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "96b285ca-4581-440d-abed-5dc46d9778e4")
+		(uuid "6e16f6e3-252b-4c97-826a-878c1e8efc0c")
 	)
 	(text "asserted in this text). Consumed: STEP, DIR (Task 7); VBAT, +5V, GND (Task 5)."
 		(at 20.32 701.04 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "f9e6ae62-b0a5-4d28-b7f9-d8223a1dc4d2")
+		(uuid "d45559a9-d299-49cb-a152-76371ef2e50f")
 	)
 	(text ""
 		(at 20.32 706.12 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "0f63bc3c-00d8-416e-90f3-721f7e0456a4")
+		(uuid "1e896bdf-9edb-4824-9aa3-f1a307e539ae")
 	)
 	(text "House idiom, identical to every sibling sheet: a global label at every pin's own"
 		(at 20.32 711.1999999999999 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "2cf81490-83e1-4e72-9831-de5b3c4c2864")
+		(uuid "f3955e5f-2eb4-4c41-a524-fb49416d02ff")
 	)
 	(text "exact coordinate; two pins share a net iff their labels match; no wires drawn."
 		(at 20.32 716.28 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "6fc2b93e-f938-4bde-8bce-c93aba088253")
+		(uuid "b8e42feb-296e-402f-8051-0c82b4514b14")
 	)
 	(text "GATE SLEW RATE -- A SPECIFICATION, NOT A PREFERENCE (this task's own brief,"
 		(at 20.32 825.5 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "d651ddd5-d46f-4d76-ab98-c294df6c12fd")
+		(uuid "43b0c895-31f3-4c8b-b1c9-b4cf2aaaae25")
 	)
 	(text "verbatim). Trapezoidal-envelope corner f2 = 1/(pi*t_r), above which amplitude"
 		(at 20.32 830.58 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "80f68859-eaae-4980-9bf4-bf495f0baee5")
+		(uuid "d8cb5275-c630-48c9-aae9-030db9f395a1")
 	)
 	(text "falls at -40dB/decade instead of -20:"
 		(at 20.32 835.66 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "8e202448-a578-4f94-a69d-2e0fb08a05a5")
+		(uuid "5e2bf016-bdd8-4fc8-9241-7c480ed4c30a")
 	)
 	(text ""
 		(at 20.32 840.74 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "e3225443-3353-497c-beed-b1f16d4af263")
+		(uuid "e12755ac-4de3-41ef-969d-233970391d68")
 	)
 	(text "    t_r        f2          at 30 MHz"
 		(at 20.32 845.82 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "0a126266-00ca-4770-b751-7ca13340d477")
+		(uuid "7b995aba-8a4e-47db-88eb-d94795d434b0")
 	)
 	(text "    10 ns      31.8 MHz    still on the -20 dB/dec slope"
 		(at 20.32 850.9 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "64ea012d-e9c3-42f4-aba7-eb163e3fad24")
+		(uuid "00cb6fc6-04fe-4dde-835c-2531c54be5e6")
 	)
 	(text "    1 us       318 kHz     ~39 dB further down"
 		(at 20.32 855.98 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "ac040b64-14da-410c-b39b-53fe9c63d578")
+		(uuid "32ddfaa6-944f-476d-ac5f-0d1ae64c0c2a")
 	)
 	(text ""
 		(at 20.32 861.06 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "52438abc-28d6-401b-b841-aac6ff38d89a")
+		(uuid "e5a5e2b8-c54c-4c92-bed5-1997efd0d98c")
 	)
 	(text "This sheet's own R_hbg=10k series resistor into EVERY bridge gate (four legs,"
 		(at 20.32 866.14 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "248e5aff-7032-4ec9-bfa0-6d9857fcdea9")
+		(uuid "7432b972-977e-4565-9882-0152bab042cd")
 	)
 	(text "_place_phase_driver()) is checked against BOTH real bridge devices' own"
 		(at 20.32 871.22 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "f882b824-353c-451c-b643-eb4151f4b8db")
+		(uuid "f3004ea1-9bad-45b0-b0e2-72bcbd6b5685")
 	)
 	(text "datasheet C_iss -- fix round 1, replacing an earlier generic 'a few hundred pF'"
 		(at 20.32 876.3 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "3af45daf-01e6-48a9-9847-a0e8df060082")
+		(uuid "9540e482-a396-40e8-9644-5a985e235fd2")
 	)
 	(text "placeholder with the real fetched figures, fetched directly (not from either"
 		(at 20.32 881.38 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "60816689-a0c0-4262-b54a-2d013c252296")
+		(uuid "c9187e51-385b-48a8-92d6-f2f91d8a8527")
 	)
 	(text "part's own name or a distributor summary):"
 		(at 20.32 886.46 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "d35b162f-0a0e-4f1e-92c6-b65a81dd4317")
+		(uuid "abefb086-7aba-4677-874a-683662ddd26a")
 	)
 	(text "  IRF9540N (Intl Rectifier/Infineon PD-91437B): Ciss=1300pF typ ->"
 		(at 20.32 891.54 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "11692e3c-a487-40b3-8a32-ba070ea97b8d")
+		(uuid "e4d4d855-deef-49a2-b3d2-a393014d94cf")
 	)
 	(text "    tau=13us, t_r(10-90%)~28.6us."
 		(at 20.32 896.62 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "aa5ff24e-a421-40dd-bcc9-177cc2e10f7d")
+		(uuid "c4e19654-16da-4d50-8b5e-082c9efddbc8")
 	)
 	(text "  IRLZ44N (Intl Rectifier PD-9.1346A): Ciss=1700pF typ -> tau=17us,"
 		(at 20.32 901.7 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "6e1f87fa-883a-42e6-bbde-8c057240dc14")
+		(uuid "6fff8a08-9560-4851-a215-3dbabf2a070f")
 	)
 	(text "    t_r~37.4us."
 		(at 20.32 906.78 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "6abb9c17-5995-45a1-9acb-b81cfc95d9ba")
+		(uuid "063d2ad6-803b-446b-85f6-6b15131c3651")
 	)
 	(text "Both clear the 1us floor by more than an order of magnitude. A 1us transition"
 		(at 20.32 911.86 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "fe9807d1-c25f-4f80-bda9-3193c9c232f3")
+		(uuid "c5b68103-76b5-4f97-a326-0bb0e361a417")
 	)
 	(text "inside a 1ms step period costs 0.1% of the period, and a linear drive pays NO"
 		(at 20.32 916.94 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "e8762979-250b-4700-b6f5-678606e9c60c")
+		(uuid "55ab0980-02f6-45ed-9ef5-87e7bf81b3e0")
 	)
 	(text "efficiency penalty for a slow edge. The next person to touch this sheet will"
 		(at 20.32 922.02 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "95422144-3cc8-427e-bddb-d3d99525ffea")
+		(uuid "5225572f-f83d-433d-98ce-715dbc625349")
 	)
 	(text "otherwise 'fix' the slow gate drive -- do not."
 		(at 20.32 927.1 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "de43e8cc-3b04-43ee-b7b9-134406572290")
+		(uuid "5e796df4-6523-428d-a03f-9aaa91daff34")
 	)
 	(text "WHY R_fb IS LOAD-BEARING, NOT DECORATION (spec Sec.5.3; re-verified this task"
 		(at 20.32 990.6 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "9e7b9979-cd83-4cca-92f3-f3e805fd0ed2")
+		(uuid "9b70c3f1-8f41-4e6a-a27a-41bc6f5c91cc")
 	)
 	(text "against the REAL IRF510PBF at its real V_DS, hardware/part-selection.md Sec.6.1,"
 		(at 20.32 995.6800000000001 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "7ab4dacb-2f1e-4c21-9c3d-70aac4760158")
+		(uuid "e91b30cc-0c83-4cca-9873-7898f92fc182")
 	)
 	(text "not the placeholder capacitances the spec's own SPICE table used before Task 1"
 		(at 20.32 1000.76 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "3cc79383-52d3-4c46-b112-589d733e1ccf")
+		(uuid "0dd66560-3c4d-49ff-94a1-5b39d33b95b9")
 	)
 	(text "chose a motor). Without R_fb the op-amp's inverting input sits DIRECTLY on the"
 		(at 20.32 1005.84 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "32b7a1a7-390c-43bb-b210-17c50d3e2a14")
+		(uuid "29af64a9-c39d-4ea9-813c-4cf902d63df9")
 	)
 	(text "sense node -- a low-impedance point held stiff by the pass MOSFET's own source-"
 		(at 20.32 1010.9200000000001 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "7f75816e-b2d0-4b82-8d30-dac9dcf50439")
+		(uuid "db7ee6f7-5930-4e3c-a57d-2d0fda30897a")
 	)
 	(text "follower action, with no summing junction for a compensation cap to act against."
 		(at 20.32 1016.0 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "47e59962-04ef-4645-a788-49fa3acd0cf6")
+		(uuid "5a019868-8caa-42b4-8cc6-2a10c3c84aae")
 	)
 	(text "SPICE confirms: a capacitor placed straight across the op-amp's own two inputs"
 		(at 20.32 1021.08 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "8d4c83f2-6c00-41ca-b2df-dea86865661e")
+		(uuid "29bb0604-d9f0-4727-90cf-af3a97094d76")
 	)
 	(text "changes the phase margin by LESS THAN A DEGREE at any value from 100pF to 10nF."
 		(at 20.32 1026.16 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "778cbf8b-0802-434e-a6f9-4ac44baa63c0")
+		(uuid "626fa95f-a483-44bf-be3d-8474002ca28a")
 	)
 	(text "Anyone who omits R_fb and reaches for that topology will conclude the simulator"
 		(at 20.32 1031.24 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "d32b3f35-6b98-46cc-912f-c9166066047c")
+		(uuid "17d835f0-bc52-4881-a323-3d6ca2920a65")
 	)
 	(text "is broken."
 		(at 20.32 1036.32 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "9d0f6411-9492-4866-ba4c-179d35104923")
+		(uuid "e2cee2ef-fc73-4496-a149-a0d18fda2295")
 	)
 	(text ""
 		(at 20.32 1041.4 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "f8a866e4-dfb2-4240-8ff4-5d1a66582fbf")
+		(uuid "13e4dc45-6b3f-4211-a646-02d026575c5a")
 	)
 	(text "The real fix, as placed on this sheet: R_fb=10k from the sense node to the"
 		(at 20.32 1046.48 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "b1c6f743-b1e2-45d9-a5e7-1970180b9f48")
+		(uuid "1ac0f861-60c9-47ef-a384-621b141397a8")
 	)
 	(text "inverting input (a genuine impedance, giving C_c something to integrate"
 		(at 20.32 1051.56 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "9de9cceb-1d6c-4221-b69b-7bfd2a1b5a19")
+		(uuid "8934e37a-81ef-43e6-8be6-24a98c0cb6ed")
 	)
 	(text "against); C_c=470pF from the op-amp's OUTPUT to that same inverting-input node"
 		(at 20.32 1056.64 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c2cf475d-14e5-42c9-a5df-11504692c997")
+		(uuid "d1d2a883-2c34-4232-ac26-40fe8093edbd")
 	)
 	(text "(a dominant-pole compensator, not a plain input-referred cap); R_gate=100R"
 		(at 20.32 1061.72 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c92422d1-b956-40bf-872e-2a0354db44c2")
+		(uuid "504b1bd0-f5f5-4a34-94fc-2c44b901d185")
 	)
 	(text "isolating the op-amp's output from the pass MOSFET's own C_iss. R_gate was swept"
 		(at 20.32 1066.8 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c7513059-d3b4-4efb-9ee1-37f185edaf23")
+		(uuid "9898699a-43ff-4eb8-b861-1ec004da0fba")
 	)
 	(text "10-470R in spec Sec.5.3 and moves the margin under a degree -- the lag is C_gd"
 		(at 20.32 1071.88 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "43796dad-1e98-4bda-a5ab-3a6fe3bca335")
+		(uuid "99f58a1c-65cd-4d23-8f00-53df2736ba65")
 	)
 	(text "Miller feedthrough via the coil's own AC impedance, not the gate network; 100R"
 		(at 20.32 1076.96 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "612a0512-9bb2-4bc1-a797-ef4f6c3b6c72")
+		(uuid "a4953280-55a3-4a51-b364-a050a84f704c")
 	)
 	(text "stands."
 		(at 20.32 1082.04 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "2619b680-2719-446a-8acf-8e8217d0252c")
+		(uuid "db2ecf97-a9e1-45c0-84d7-e4eeff8b6364")
 	)
 	(text ""
 		(at 20.32 1087.1200000000001 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c93c99b6-806f-4ea7-8722-93582f7461d0")
+		(uuid "4e3387da-8fcb-4be0-b418-d9503428c1cc")
 	)
 	(text "CONFIRMED THIS TASK, against real IRF510PBF Cgd/Cgs (40-56pF / 169-170pF, read"
 		(at 20.32 1092.2 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "e5f44a9e-d780-454b-be86-04d9be2a39d4")
+		(uuid "432dc7ef-b494-4a74-a0cf-7167f257727c")
 	)
 	(text "off Vishay's own Fig.5 at the real V_DS=2.43-4.43V, NOT the 25V headline table --"
 		(at 20.32 1097.28 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "86ab983e-0697-4254-86bf-3b75dd51a0a5")
+		(uuid "fbe8967d-08bd-4495-8c41-ac9641f73135")
 	)
 	(text "part-selection.md Sec.6.1): crossover 5.37kHz, phase margin 61.9deg, settling"
 		(at 20.32 1102.3600000000001 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "ae7cae84-dd22-4f08-8db1-ed3bec828701")
+		(uuid "e164bbf8-6f99-4673-9320-3c1d9c17e7d2")
 	)
 	(text "~559us at VBAT=8.4V; 61.6deg/564us at 6.4V -- insensitive to battery state."
 		(at 20.32 1107.44 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "039ae973-a978-41a5-a5be-205934783dd3")
+		(uuid "590cc02b-447a-4b54-83f9-be7ddf33de5d")
 	)
 	(text "Negative control (Cc=0.001pF): -30.7deg -- confirms the check can fail."
 		(at 20.32 1112.52 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "e760b586-0961-42e0-a392-e72c0ae39205")
+		(uuid "4c9a9f34-844c-4bcd-947e-75f05a49294a")
 	)
 	(text ""
 		(at 20.32 1117.6 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "0151c805-959b-4846-952f-ba05dd0ec145")
+		(uuid "d8248c3b-39a6-4929-9dda-72facaa02e69")
 	)
 	(text "ONE CONSEQUENCE, ACCEPTED RATHER THAN HIDDEN: loop settling (559us) now EXCEEDS"
 		(at 20.32 1122.68 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "bbb6f6c6-ebe3-4670-9be4-bdb9005322c8")
+		(uuid "4e579168-91f0-4abf-9659-98559f97947d")
 	)
 	(text "the coil's own current rise (325-485us) -- current establishment costs ~56% of a"
 		(at 20.32 1127.76 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "e8a591ec-2ef1-48c6-922c-6a0caa79a6f4")
+		(uuid "4554b17f-f545-4730-b568-b359020617c2")
 	)
 	(text "1ms step. No C_c value gives BOTH >=60deg margin AND <300us settling"
 		(at 20.32 1132.8400000000001 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "6338cf39-0e5c-4aa7-9b28-19c3dddb6eba")
+		(uuid "507f38fe-d37d-4a7d-bee0-a6984b93362d")
 	)
 	(text "simultaneously with R_fb fixed at 10k (swept this task, part-selection.md"
 		(at 20.32 1137.92 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "d54d7651-0b27-409a-bf4a-e3bfbe90c36f")
+		(uuid "74733865-c098-48f7-9c0a-affc1054b4fa")
 	)
 	(text "Sec.6.1) -- margin and settling trade off directly through C_c alone. This"
 		(at 20.32 1143.0 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "5b5e143f-6af7-4b6e-a45a-8bb9af4d4156")
+		(uuid "e4582e6f-fc61-4f01-9974-ecece2da2b57")
 	)
 	(text "design keeps the margin: an underdamped loop rings, and ringing is exactly the"
 		(at 20.32 1148.08 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "478c8147-7578-4714-b179-2fae54a42a43")
+		(uuid "ceb6e381-3f17-453d-b169-68b8168eb794")
 	)
 	(text "switching-noise-like behaviour this whole sheet exists to avoid."
 		(at 20.32 1153.16 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "25aee486-85f2-4297-86bf-c19759e7270b")
+		(uuid "0b304e16-7229-4562-b845-2f9801129866")
 	)
 	(text "DISSIPATION BUDGET -- against NEMA11-13-01D-AMT112S (0.67A/phase, 5.6ohm,"
 		(at 20.32 1155.7 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "da9de718-029c-430d-bdcd-6998c5c9ed90")
+		(uuid "146ed9b8-5c93-4505-9de3-bda7761babc6")
 	)
 	(text "3.08mH), the motor Task 1 actually adopted, not spec's original placeholder."
 		(at 20.32 1160.78 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "010f7c54-08a1-4be4-8027-3fb49ff60593")
+		(uuid "16379b7b-ae6c-4994-a391-e17c38560eba")
 	)
 	(text "Closed here in numbers:"
 		(at 20.32 1165.8600000000001 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "339614a6-7e1e-4cc9-b070-217b81865158")
+		(uuid "2c6c6e1d-8f48-403b-91af-dde12477cca1")
 	)
 	(text ""
 		(at 20.32 1170.94 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "b215dc6a-744d-4496-a13d-82a6d64b696d")
+		(uuid "85f86376-c4ce-409e-b1b2-c569466cad4b")
 	)
 	(text "    Rail            VBAT 6.4-8.4V, direct, no regulator"
 		(at 20.32 1176.02 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "14368700-e38b-436c-a10d-0b3da6f3370a")
+		(uuid "1842394c-82a6-484b-94c4-50db85b30055")
 	)
 	(text "    Coil I*R        0.67A x 5.6ohm = 3.75V"
 		(at 20.32 1181.1000000000001 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "77958c79-2d7c-4920-bb03-7af912b470f7")
+		(uuid "7d19a8b6-a0fa-49db-b399-3ecb49b69e3d")
 	)
 	(text "    Pass device     1.8 W/phase (VBAT=6.4V, empty) to 3.1 W/phase (8.4V, full)"
 		(at 20.32 1186.18 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "8d8e8f89-dc3b-4ffd-9ccf-d7bd5595f413")
+		(uuid "93f3162f-9bed-4a23-9940-5cd633d8c3e8")
 	)
 	(text "    Motor I2R       2 x (0.67A)^2 x 5.6ohm = 5.0 W"
 		(at 20.32 1191.26 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "db491040-ef5d-4fec-9aa5-5bf094b6809b")
+		(uuid "b0b44426-7099-4949-8030-d161411dc4e7")
 	)
 	(text "                    (BOTH phases dissipating together -- two-phase-full-step,"
 		(at 20.32 1196.3400000000001 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "bac8b594-f579-402e-8048-6fa4c831eb69")
+		(uuid "c60f776c-a46d-4cc8-9dc2-ef2c022c10d7")
 	)
 	(text "                    not wave drive; see this file's own module docstring)"
 		(at 20.32 1201.42 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "067f5cf7-a638-47e4-b92c-062e1c92c1ab")
+		(uuid "0da83d74-2331-44bc-9746-0a6e7c117781")
 	)
 	(text "    Total per dose  8.6-11.3 W for 200ms = 1.7-2.3 J"
 		(at 20.32 1206.5 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "8edb6f2a-2e18-4b5a-8504-7370e352c884")
+		(uuid "5579d1cc-1e68-47d7-ac2d-1bacf9777305")
 	)
 	(text ""
 		(at 20.32 1211.5800000000002 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "50cbde93-8e5a-4a99-aaf6-fafd55f58a1e")
+		(uuid "193e1833-042d-4c49-950f-91994103e7c6")
 	)
 	(text "SIZE THE HEATSINK AGAINST THE TRANSIENT THERMAL IMPEDANCE, NOT THE STEADY-STATE"
 		(at 20.32 1216.66 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "38fb5cd3-c1fb-4e9d-9549-ed91b2c896ee")
+		(uuid "5eaf0b51-46b8-49f3-adda-9d1404a1f218")
 	)
 	(text "FIGURE: ~11W for 200ms is about 1J, then seconds to cool at this design's own"
 		(at 20.32 1221.74 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "5aad66c4-c434-41bf-8805-306823e38db4")
+		(uuid "d0025616-1b10-4223-91d8-5b04e545284d")
 	)
 	(text "~7-14% duty cycle. Someone will otherwise size this for 11W continuous and fit a"
 		(at 20.32 1226.8200000000002 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "7fa01a89-791a-45bf-86d6-8cbd9102cc53")
+		(uuid "cb5d0a9e-61c1-47d1-b226-f8893355bd1b")
 	)
 	(text "heatsink that does not exist."
 		(at 20.32 1231.9 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "ea97ceb7-a03a-4c67-85be-4dc2ff7d66df")
+		(uuid "f0ad6c06-9a04-4208-92b3-4fa6b13816d0")
 	)
 	(text "WHY THIS IS LINEAR AT ALL -- verbatim, per this task's own brief:"
 		(at 20.32 1320.8 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c0ea196c-239a-40f9-9258-bfae1d9baa83")
+		(uuid "48952ece-0507-4116-bc99-3fa5cd832336")
 	)
 	(text ""
 		(at 20.32 1325.8799999999999 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "3e658c92-3386-4763-834c-8e03b0b47685")
+		(uuid "636a4f6c-3e1b-4c5e-80cc-bb61f4016997")
 	)
 	(text "\"Linear drive is normally the wrong choice and here it is the right one,"
 		(at 20.32 1330.96 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c8002f08-9f61-4493-a262-7f337d8df464")
+		(uuid "2c696551-9664-4135-a55a-3e3b5b8f9c11")
 	)
 	(text "because the duty cycle is ~7-14%. A TMC2209-class chopper is EUR 5 and smaller,"
 		(at 20.32 1336.04 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "a6caa709-6cd1-4756-bbfd-3fb252f6cb5a")
+		(uuid "563d5f41-1064-4633-aeb5-5ccae2a5f5e2")
 	)
 	(text "but it is a switching regulator bolted to two inductors 1.5 m from a"
 		(at 20.32 1341.12 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c065d718-068a-4355-82c9-cd04c8e16430")
+		(uuid "43e9ea53-3c02-46db-a194-1c1dbbb37736")
 	)
 	(text "Neuropixels headstage, chopping at 20-50 kHz with harmonics into VHF. The"
 		(at 20.32 1346.2 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "1dd254e9-53a4-4a03-83fc-c42814ab1f7a")
+		(uuid "cbbd1ca9-3b6b-49fd-b3a1-3bffd2f55251")
 	)
 	(text "recording spans Neuropixels, Intan, EEG and ECoG. Not creating that noise beats"
 		(at 20.32 1351.28 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c60bb985-23ad-4f63-a072-8cdeeaf3f8b9")
+		(uuid "a09585c1-c751-42f9-b5e6-6fee2782c77c")
 	)
 	(text "containing it. Do not \"optimise\" this to a chopper.\""
 		(at 20.32 1356.36 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "f350ecf8-bc07-420c-b170-86ec91204e07")
+		(uuid "9a96a6b5-b78d-4ba7-a887-eb1a347cf48f")
 	)
 	(text "TH-002 KEEP-OUT (a layout constraint, not enforceable from a schematic -- recorded"
 		(at 20.32 1485.9 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "dc7ac151-4766-4fcc-adaa-0e3b22a59abb")
+		(uuid "2b797b20-88d7-49d2-8cf0-a212468f9274")
 	)
 	(text "here for whoever lays out the board): NO FERRITE BEAD WITHIN 10mm OF THE PASS"
 		(at 20.32 1490.98 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "08a02d10-5a46-42a8-84a5-d9acf28d6de9")
+		(uuid "cbbc2c43-1a76-427f-8241-dc88e92e03a7")
 	)
 	(text "DEVICES. They dissipate up to 11W in bursts; ferrite permeability falls 30-50%"
 		(at 20.32 1496.0600000000002 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "230d23e8-1aa8-47fd-83cd-5c3e2e934b4b")
+		(uuid "de9257d3-5bbc-45ad-8236-e2db1c0b74b3")
 	)
 	(text "when hot, so a filter placed there stops filtering exactly when current is"
 		(at 20.32 1501.14 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "7021134a-2f9e-445b-9cd6-0cf0c4303940")
+		(uuid "f4a3ddc5-ab18-4837-bac7-3592a274a914")
 	)
 	(text "flowing. This sheet places no ferrite anywhere near them by construction."
 		(at 20.32 1506.22 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "90c2cbe7-69ec-46ee-a611-69290f8cb4c4")
+		(uuid "fdcced57-f730-46d5-ab06-4ebd5a2699a1")
 	)
 	(text ""
 		(at 20.32 1511.3000000000002 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "b7be3b4d-a4de-47f0-a5b6-d8ee7a828bcb")
+		(uuid "436df10c-b79f-4816-8d7f-66473798ae4e")
 	)
 	(text "LOCAL BULK DECOUPLING (Step 4): 22uF/25V X7R + 100nF placed at each phase's own"
 		(at 20.32 1516.38 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "17507005-c40a-4de9-9bfc-e9d7af60b6fd")
+		(uuid "bafe0e11-0a24-4de5-82cb-46b778ff8082")
 	)
 	(text "bridge VBAT feed, so the dose current's own edges are supplied locally rather"
 		(at 20.32 1521.46 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "0c55df1a-9e9e-4833-b737-ef54e3c84356")
+		(uuid "e840ef80-9566-434a-b2cd-18747bb26ead")
 	)
 	(text "than travelling the length of the board to the power sheet's own VBAT bank."
 		(at 20.32 1526.5400000000002 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "09d7d9eb-d845-4467-9d5b-d96437b17c55")
+		(uuid "a5a8b7e4-3f22-47c3-aefe-eea6629a4f32")
 	)
 	(text "PART SUBSTITUTIONS -- no installed KiCad symbol for the exact class, named"
 		(at 20.32 1651.0 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "9a06c383-d8ea-4f09-867c-f58a0f6dc535")
+		(uuid "8e3f5118-7360-4d75-a99b-bb954af56595")
 	)
 	(text "plainly rather than smoothed over:"
 		(at 20.32 1656.08 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "e3ac0d29-dc46-4358-bfd1-e860b06c2649")
+		(uuid "13d4c79f-9fb3-40f4-83e6-3c41efa3561c")
 	)
 	(text "  74HC191 -> 74xx:74LS191 root symbol, Value-overridden (no 74HC191 entry in"
 		(at 20.32 1661.16 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "45e171ac-f6f8-4bc2-86ca-e1255de70a77")
+		(uuid "123ca462-ad70-4bab-b914-046e42a2a9cb")
 	)
 	(text "             this machine's installed library, confirmed by grep; SN74HC191 is"
 		(at 20.32 1666.24 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "08615f83-8532-44c3-a099-fcca406465d6")
+		(uuid "e2f22ffd-72ab-465d-a8ed-999e19b43faf")
 	)
 	(text "             a real, orderable TI part)."
 		(at 20.32 1671.32 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "eee224de-5188-4647-864d-2854919b9e4a")
+		(uuid "18268224-9377-4334-b6ad-f085bf79c0f4")
 	)
 	(text "  IRF510PBF -> Transistor_FET:Q_NMOS_GDS root symbol, Value-overridden (no"
 		(at 20.32 1676.4 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "7d695647-a590-43b7-8b8b-cbd3306786db")
+		(uuid "1ee87ec1-3b9b-4ed0-8fb0-db0c34942e02")
 	)
 	(text "             dedicated IRF510 entry; IRF9540N and IRLZ44N below both ARE real,"
 		(at 20.32 1681.48 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "09bed3c6-89f1-495d-b0c8-9ed66607b203")
+		(uuid "8683f53d-0e57-4e72-8aa3-49d111c6753f")
 	)
 	(text "             dedicated, extends-free symbols -- checked directly, no"
 		(at 20.32 1686.56 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "6e8e0d44-4374-45a1-ab85-54298db2c78d")
+		(uuid "f9c6a3fe-a86a-4d4e-885b-29365a24d7ae")
 	)
 	(text "             substitution needed for either)."
 		(at 20.32 1691.64 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "cd253946-8f37-45f4-a604-b0d3b06bb880")
+		(uuid "89e4b9a2-f30f-4222-aa6c-ca4fb57fc434")
 	)
 	(text ""
 		(at 20.32 1696.72 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "e19d3118-73f5-453c-8088-ca72d027cc4c")
+		(uuid "3345b71b-e9d9-423d-8580-812424900636")
 	)
 	(text "REAL-DATASHEET VERIFICATION THIS TASK (CLAUDE.md's own rule, extended to"
 		(at 20.32 1701.8 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "fb1da73b-230a-4d65-aa77-ba59967edb08")
+		(uuid "02ae0b80-0c12-4e9c-8d7e-fa1e9f823b20")
 	)
 	(text "vendors, same discipline Task 7 applied to TI's CD4060B):"
 		(at 20.32 1706.88 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "4a13f404-8ab4-4d33-b805-f895f47897df")
+		(uuid "e4ac7a02-4d97-49c1-8efc-442e7ee4a85d")
 	)
 	(text "  - Vishay IRF510PBF (91015 Rev.D): Fig.5 pixel-read at the real V_DS, not the"
 		(at 20.32 1711.96 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "21dbdb3a-2549-4433-8866-796193e328a3")
+		(uuid "636d9545-a321-4ae0-880e-2de070f66eb7")
 	)
 	(text "    25V table -- hardware/part-selection.md Sec.6.1 has the full method/result."
 		(at 20.32 1717.04 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "153db1c7-4808-4010-98e7-0968b3a0ace9")
+		(uuid "10b4fec7-7ef3-4805-a652-1e704f79e663")
 	)
 	(text "  - TI SN74LS191 (SDLS072): CLK/D-U/CTEN/~LOAD polarity confirmed from the"
 		(at 20.32 1722.12 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "754099fc-293b-49cb-80fe-ccb85a1a9aa0")
+		(uuid "f68579e4-769f-4bc4-a934-44087620b55e")
 	)
 	(text "    datasheet's own logic and timing diagrams -- NOT assumed from the more"
 		(at 20.32 1727.2 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "59dae85e-90ed-4f02-bcf5-d828772a6152")
+		(uuid "936a97d6-0b0d-4a57-8351-47395cbc25c3")
 	)
 	(text "    common 74193 family's own (different!) dual-clock behaviour."
 		(at 20.32 1732.28 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "4a064282-bea9-43d6-835d-8c6de600647c")
+		(uuid "c4d047aa-a721-4035-8250-65ff220d0ec1")
 	)
 	(text "  - LM2904's real GBW (~0.7-1.1MHz, well below the 'ordinary 10MHz op-amp' spec"
 		(at 20.32 1737.36 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "aef95993-4a6d-41d3-8435-1844a334a393")
+		(uuid "438d94fe-ad9b-4357-baff-29f6c593a1dd")
 	)
 	(text "    Sec.5.3 used to demonstrate the uncompensated loop's instability) re-checked"
 		(at 20.32 1742.44 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "9304d752-5c65-49ce-99d4-4dd2e92feb5b")
+		(uuid "5e3a1fbf-d7b6-4ab1-95f7-1a987fd5688f")
 	)
 	(text "    against the compensated loop: 61.9-62.4deg -- the real, cheaper, slower"
 		(at 20.32 1747.52 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "3113a61d-d959-48d5-8e9e-9a7db97b75d8")
+		(uuid "efe03b92-c7ee-47ed-bc0d-50d532c0b00a")
 	)
 	(text "    part is fine, confirmed rather than assumed compatible."
 		(at 20.32 1752.6 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "50a7095a-a9cb-4c2e-baf3-d6122ee4bed7")
+		(uuid "f0fe5305-7e24-44a3-9f9c-31e3adfdfa69")
 	)
 	(text "FIX ROUND 1 -- WHY THERE IS NO DEAD-TIME CIRCUIT ON THE SHARED-GATE-NODE BRIDGE"
 		(at 20.32 1816.1 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "81bbd306-1050-4386-b0c6-e6bbcf557d45")
+		(uuid "3a954e97-3771-48ab-a01f-e7661d143898")
 	)
 	(text "LEGS. READ THIS BEFORE ADDING ONE. Each leg's P-channel and N-channel gates share"
 		(at 20.32 1821.1799999999998 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "1c31cd04-4806-48dd-8def-e6a25042afd9")
+		(uuid "aa65fe9e-56ad-4281-8e23-cb49d4faeedb")
 	)
 	(text "one slewing node (_place_phase_driver()), which looks like a classic shoot-"
 		(at 20.32 1826.26 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "9cd7492d-66e4-4463-ac0e-a18d29a100db")
+		(uuid "4557d890-59ee-423b-8fc8-c7cad7d57a86")
 	)
 	(text "through hazard at first glance -- it is not, and the reason is a real topology"
 		(at 20.32 1831.34 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "8dafca43-9c7b-4279-a091-5153abf1247a")
+		(uuid "41ebf3b2-d208-4e80-a46d-4928e14c56a7")
 	)
 	(text "property, not an assumption."
 		(at 20.32 1836.4199999999998 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "49a2a425-f3d2-436f-9f73-8a3a4f5ea26d")
+		(uuid "6f4d8d66-6079-42aa-9ab7-d9f4e5931e72")
 	)
 	(text ""
 		(at 20.32 1841.5 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c7db5a6d-3716-4718-8a5a-81a19876eca9")
+		(uuid "d4e0c0eb-1354-41bc-b4d0-ca0ab04e350e")
 	)
 	(text "PHASE_A_RTN / PHASE_B_RTN (the bridge's own low-side common return) has EXACTLY"
 		(at 20.32 1846.58 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "b47dca78-0289-4dd3-bf00-8f65f1aba051")
+		(uuid "849a2698-2bf2-4316-9070-8329ff9c8cae")
 	)
 	(text "THREE NODES in the exported netlist: the pass MOSFET's drain and the two low-"
 		(at 20.32 1851.6599999999999 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "54c43e8d-db4b-45b3-94a6-519605113d8a")
+		(uuid "58c17f0e-4de6-4b6f-bb1a-5b3a177e5c8d")
 	)
 	(text "side sources -- no path to GND, no path to VBAT. Every current a shared-gate-"
 		(at 20.32 1856.74 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "69767e66-f9f1-449c-a35b-27cc26e157ef")
+		(uuid "a1e80088-3372-4851-8231-aea85491f082")
 	)
 	(text "node overlap could drive from VBAT through a leg's P-channel and N-channel must"
 		(at 20.32 1861.82 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "75fc9530-fa2a-493c-b713-2af0f8d15113")
+		(uuid "6d1b47d9-a69f-4242-b4d2-a34abc33d197")
 	)
 	(text "still traverse the regulating PASS MOSFET before reaching GND. There is no stiff"
 		(at 20.32 1866.8999999999999 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "6435420d-c28e-4210-a986-d0da54a09377")
+		(uuid "81dc86da-558c-4da8-bea7-2122f4a818f9")
 	)
 	(text "ground for an overlap to short into -- the mechanism that makes ordinary H-bridge"
 		(at 20.32 1871.98 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "abf07142-1e79-406d-b831-98500d4cbbb1")
+		(uuid "0f7a1485-eb7f-4c86-9f64-c5ccc8eb165e")
 	)
 	(text "shoot-through dangerous does not exist on this sheet. Cross-conduction here is"
 		(at 20.32 1877.06 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "a841075a-d47c-40f1-a766-ae99d8d80fe6")
+		(uuid "1912eaae-dfff-4b02-9fed-613e8210dbfa")
 	)
 	(text "therefore bounded BY THE CURRENT SETPOINT, not by R_ds(on)."
 		(at 20.32 1882.1399999999999 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c89697d5-577c-431b-9612-eff4dec203b6")
+		(uuid "d3332421-610a-41bd-a572-8a7c70b9693c")
 	)
 	(text ""
 		(at 20.32 1887.2199999999998 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "37eaf376-e442-4264-8395-fa4c7f80e68f")
+		(uuid "db4b6609-2c92-43b1-8abd-e11a11a5d99a")
 	)
 	(text "SIMULATED, not merely argued: a full DIR reversal with both legs recommutating,"
 		(at 20.32 1892.3 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "67c55223-ebed-4184-b52f-209d03b8d45d")
+		(uuid "b336eb64-49a5-4ae1-a76e-c198d446f1d6")
 	)
 	(text "real IRF9540N/IRLZ44N parameters, at a threshold corner chosen ALGEBRAICALLY TO"
 		(at 20.32 1897.3799999999999 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "3b0c133d-f99d-4a7b-946f-b18436651cf8")
+		(uuid "2e560b59-c037-466b-b4ca-10576dfb9057")
 	)
 	(text "MAXIMISE overlap -- peak current 0.689A against a 0.670A baseline, a ~3% bump."
 		(at 20.32 1902.4599999999998 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "dec3780e-695b-45c5-a5d0-690ffdff9e1c")
+		(uuid "c72932e9-b89e-4adf-8b7f-0801b1d68096")
 	)
 	(text "At nominal thresholds the loop current dips rather than spikes."
 		(at 20.32 1907.54 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "7989e565-7509-4a38-b608-b70eeeb12306")
+		(uuid "92689358-6d9b-4703-96bf-94a6733f56a1")
 	)
 	(text ""
 		(at 20.32 1912.62 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "d09b2c78-a6c7-475b-a345-4eee2ab94d0e")
+		(uuid "27b9e595-bbac-439d-a033-443214ddc806")
 	)
 	(text "THIS is why no dead-time circuit is added: this topology already forecloses the"
 		(at 20.32 1917.6999999999998 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "6334fe8a-26ff-4987-83fb-0b92d47389fb")
+		(uuid "44138778-d2fb-45fd-bea0-7119964b9fcb")
 	)
 	(text "failure dead-time circuits exist to prevent. A future reader who sees slow,"
 		(at 20.32 1922.78 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "5f2114c7-d2e4-46a4-9b2c-bd3b090efd95")
+		(uuid "0f3f75d9-4ee8-4058-8bc2-4f6bad2095e9")
 	)
 	(text "shared-node gate edges and reaches for dead-time logic to fix a 'shoot-through"
 		(at 20.32 1927.86 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c9e17409-06a2-44f1-ade0-18714cd0435d")
+		(uuid "318e7744-c254-4798-9a60-f51e46c13e65")
 	)
 	(text "hazard' would be solving a problem this sheet does not have -- do not add one."
 		(at 20.32 1932.9399999999998 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "270285b5-1273-42a0-b2cc-861c424c5015")
+		(uuid "611a03fc-7e9a-4bb4-8a10-cf25d53f1386")
 	)
 	(text "Task 16 bench item: confirm with a current probe on VBAT during a real DIR"
 		(at 20.32 1938.02 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "b67fc9ac-ede3-4889-9de3-352c4368c037")
+		(uuid "f1e45aa1-25c8-421f-998b-fb9c923740d5")
 	)
 	(text "reversal -- this is a topology/simulation argument, not a bench measurement,"
 		(at 20.32 1943.1 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "a06c4926-30e0-4a95-89bd-98d8d2f10451")
+		(uuid "4bdf20b3-9739-4d9c-8e2d-6ac8475bb7d2")
 	)
 	(text "same honesty class as every other unmeasured margin this project flags rather"
 		(at 20.32 1948.1799999999998 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "c8ec7653-9756-48d1-95ed-cb312370aad5")
+		(uuid "9308edce-a1de-47f5-8a56-d4b32361c391")
 	)
 	(text "than hides."
 		(at 20.32 1953.26 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "75def547-0fad-4bd4-9513-567b7f155733")
+		(uuid "82f5f074-beec-4e26-856c-eecd05f7b1dc")
 	)
 	(embedded_fonts no)
 )
