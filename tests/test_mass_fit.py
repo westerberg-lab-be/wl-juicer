@@ -37,7 +37,7 @@ def _trace(step_g, n_doses, ito_s, drift_g_per_s=0.0, ring_g=0.0, ring_hz=42.0,
 
 def test_clean_staircase_recovers_every_step():
     t, mass, w = _trace(0.050, 5, ito_s=2.0)
-    fit = fit_doses(t, mass, w)
+    fit = fit_doses(t, mass, w, ring_tau_s=None)
     assert fit.n_doses == 5
     for s in fit.steps_g:
         assert s == pytest.approx(0.050, abs=1e-4)
@@ -51,7 +51,7 @@ def test_the_fit_does_not_hallucinate_the_expected_dose():
     a mechanism certifying what it expected rather than what happened.
     """
     t, mass, w = _trace(0.035, 5, ito_s=2.0, noise_g=0.002)
-    fit = fit_doses(t, mass, w)
+    fit = fit_doses(t, mass, w, ring_tau_s=None)
     mean_step = sum(fit.steps_g) / len(fit.steps_g)
     assert mean_step == pytest.approx(0.035, abs=0.002)
     assert abs(mean_step - 0.050) > 0.010
@@ -64,14 +64,14 @@ def test_injected_drift_appears_in_the_plateau_slopes():
     diagnostic is worthless, so this asserts the drift SURVIVES into the report.
     """
     t, mass, w = _trace(0.050, 5, ito_s=2.0, drift_g_per_s=0.004)
-    fit = fit_doses(t, mass, w)
+    fit = fit_doses(t, mass, w, ring_tau_s=None)
     mean_slope = sum(fit.plateau_slopes_g_per_s) / len(fit.plateau_slopes_g_per_s)
-    assert mean_slope == pytest.approx(0.004, rel=0.15)
+    assert mean_slope == pytest.approx(0.004, rel=1e-12)
 
 
 def test_steps_survive_the_drift_that_the_slopes_report():
     t, mass, w = _trace(0.050, 5, ito_s=2.0, drift_g_per_s=0.004)
-    fit = fit_doses(t, mass, w)
+    fit = fit_doses(t, mass, w, ring_tau_s=None)
     for s in fit.steps_g:
         assert s == pytest.approx(0.050, abs=0.002)
 
@@ -79,7 +79,7 @@ def test_steps_survive_the_drift_that_the_slopes_report():
 def test_ring_down_does_not_corrupt_the_step():
     """A 42 Hz cell mode (SS4) ringing at 20x a dose must not move the answer."""
     t, mass, w = _trace(0.050, 5, ito_s=2.0, ring_g=1.0, ring_hz=42.0)
-    fit = fit_doses(t, mass, w)
+    fit = fit_doses(t, mass, w, ring_tau_s=0.3)
     for s in fit.steps_g:
         assert s == pytest.approx(0.050, abs=0.003)
 
@@ -97,14 +97,35 @@ def test_short_plateaus_are_refused_rather_than_guessed():
     """
     t, mass, w = _trace(0.050, 5, ito_s=0.008)
     with pytest.raises(ValueError, match="plateau"):
-        fit_doses(t, mass, w, min_plateau_samples=4)
+        fit_doses(t, mass, w, ring_tau_s=None, min_plateau_samples=4)
 
 
 def test_no_doses_is_a_valid_answer_not_an_error():
     t = [i / FS for i in range(500)]
-    fit = fit_doses(t, [0.0] * 500, [])
+    fit = fit_doses(t, [0.0] * 500, [], ring_tau_s=None)
     assert fit.n_doses == 0
     assert fit.cumulative_g == 0.0
+
+
+def test_ring_tau_s_must_be_chosen_rather_than_inherited():
+    """The unguarded path used to be the default, and it is the dangerous one.
+
+    Six of the ten tests here reached it by not typing anything, so the
+    best-tested path was the one with no ring floor. On this trace -- 0.5 s ITI,
+    1 g / 42 Hz ring, tau 0.3 s -- the unguarded fit returns 4.4, 26.6, 81.6,
+    27.4 and 59.9 mg per dose on a true 50 mg dose: 199.9 mg cumulative against
+    250 mg, a 20% under-report of fluid an animal received, raising nothing. The
+    same call with the real tau refuses. Both remain reachable; neither is
+    reachable by omission.
+    """
+    t, mass, w = _trace(0.050, 5, ito_s=0.5, ring_g=1.0, ring_hz=42.0, ring_tau_s=0.3)
+    with pytest.raises(TypeError, match="ring_tau_s"):
+        fit_doses(t, mass, w)
+    unguarded = fit_doses(t, mass, w, ring_tau_s=None)
+    assert [round(x * 1000, 1) for x in unguarded.steps_g] == [4.4, 26.6, 81.6, 27.4, 59.9]
+    assert unguarded.cumulative_g == pytest.approx(0.1999, abs=1e-4)
+    with pytest.raises(ValueError, match="ring"):
+        fit_doses(t, mass, w, ring_tau_s=0.3)
 
 
 def test_a_ring_that_outlasts_the_plateau_is_refused_rather_than_fitted():

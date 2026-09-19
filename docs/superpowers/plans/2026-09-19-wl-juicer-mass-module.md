@@ -410,10 +410,15 @@ dose size — a fit that does can reproduce 50 µL from noise, which is juicer �
 - Consumes: nothing from Task M1 at runtime (it works in grams, not volts); callers decode first.
 - Produces: `DoseFit` (frozen dataclass with `steps_g: list[float]`,
   `cumulative_g: float`, `plateau_slopes_g_per_s: list[float]`, `n_doses: int`) and
-  `fit_doses(t_s, mass_g, dose_windows, settle_s=0.05, min_plateau_samples=4,
-  ring_tau_s=None, min_plateau_taus=5.0) -> DoseFit`, where `dose_windows` is a list of
+  `fit_doses(t_s, mass_g, dose_windows, *, ring_tau_s, settle_s=0.05,
+  min_plateau_samples=4, min_plateau_taus=5.0) -> DoseFit`, where `dose_windows` is a list of
   `(t_start, t_end)` taken from the witness record and `ring_tau_s` is the ring-down time
   constant Task M14's `ringdown.py` identifies from the dose impulses (§4).
+  **`ring_tau_s` is required and keyword-only.** It had a `None` default, and `None` skips the
+  ring floor entirely: on the 0.5 s ITI / 1 g / 42 Hz / 0.3 s scenario the defaulted call
+  returns 199.9 mg against 250 mg true, a 20% silent under-report, where the same call with the
+  real tau refuses. A caller with no identified ring must now write `ring_tau_s=None` at the
+  call site, where a reader can see the choice being made.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -458,7 +463,7 @@ def _trace(step_g, n_doses, ito_s, drift_g_per_s=0.0, ring_g=0.0, ring_hz=42.0,
 
 def test_clean_staircase_recovers_every_step():
     t, mass, w = _trace(0.050, 5, ito_s=2.0)
-    fit = fit_doses(t, mass, w)
+    fit = fit_doses(t, mass, w, ring_tau_s=None)
     assert fit.n_doses == 5
     for s in fit.steps_g:
         assert s == pytest.approx(0.050, abs=1e-4)
@@ -472,7 +477,7 @@ def test_the_fit_does_not_hallucinate_the_expected_dose():
     a mechanism certifying what it expected rather than what happened.
     """
     t, mass, w = _trace(0.035, 5, ito_s=2.0, noise_g=0.002)
-    fit = fit_doses(t, mass, w)
+    fit = fit_doses(t, mass, w, ring_tau_s=None)
     mean_step = sum(fit.steps_g) / len(fit.steps_g)
     assert mean_step == pytest.approx(0.035, abs=0.002)
     assert abs(mean_step - 0.050) > 0.010
@@ -485,14 +490,14 @@ def test_injected_drift_appears_in_the_plateau_slopes():
     diagnostic is worthless, so this asserts the drift SURVIVES into the report.
     """
     t, mass, w = _trace(0.050, 5, ito_s=2.0, drift_g_per_s=0.004)
-    fit = fit_doses(t, mass, w)
+    fit = fit_doses(t, mass, w, ring_tau_s=None)
     mean_slope = sum(fit.plateau_slopes_g_per_s) / len(fit.plateau_slopes_g_per_s)
-    assert mean_slope == pytest.approx(0.004, rel=0.15)
+    assert mean_slope == pytest.approx(0.004, rel=1e-12)
 
 
 def test_steps_survive_the_drift_that_the_slopes_report():
     t, mass, w = _trace(0.050, 5, ito_s=2.0, drift_g_per_s=0.004)
-    fit = fit_doses(t, mass, w)
+    fit = fit_doses(t, mass, w, ring_tau_s=None)
     for s in fit.steps_g:
         assert s == pytest.approx(0.050, abs=0.002)
 
@@ -500,7 +505,7 @@ def test_steps_survive_the_drift_that_the_slopes_report():
 def test_ring_down_does_not_corrupt_the_step():
     """A 42 Hz cell mode (SS4) ringing at 20x a dose must not move the answer."""
     t, mass, w = _trace(0.050, 5, ito_s=2.0, ring_g=1.0, ring_hz=42.0)
-    fit = fit_doses(t, mass, w)
+    fit = fit_doses(t, mass, w, ring_tau_s=0.3)
     for s in fit.steps_g:
         assert s == pytest.approx(0.050, abs=0.003)
 
@@ -518,14 +523,35 @@ def test_short_plateaus_are_refused_rather_than_guessed():
     """
     t, mass, w = _trace(0.050, 5, ito_s=0.008)
     with pytest.raises(ValueError, match="plateau"):
-        fit_doses(t, mass, w, min_plateau_samples=4)
+        fit_doses(t, mass, w, ring_tau_s=None, min_plateau_samples=4)
 
 
 def test_no_doses_is_a_valid_answer_not_an_error():
     t = [i / FS for i in range(500)]
-    fit = fit_doses(t, [0.0] * 500, [])
+    fit = fit_doses(t, [0.0] * 500, [], ring_tau_s=None)
     assert fit.n_doses == 0
     assert fit.cumulative_g == 0.0
+
+
+def test_ring_tau_s_must_be_chosen_rather_than_inherited():
+    """The unguarded path used to be the default, and it is the dangerous one.
+
+    Six of the ten tests here reached it by not typing anything, so the
+    best-tested path was the one with no ring floor. On this trace -- 0.5 s ITI,
+    1 g / 42 Hz ring, tau 0.3 s -- the unguarded fit returns 4.4, 26.6, 81.6,
+    27.4 and 59.9 mg per dose on a true 50 mg dose: 199.9 mg cumulative against
+    250 mg, a 20% under-report of fluid an animal received, raising nothing. The
+    same call with the real tau refuses. Both remain reachable; neither is
+    reachable by omission.
+    """
+    t, mass, w = _trace(0.050, 5, ito_s=0.5, ring_g=1.0, ring_hz=42.0, ring_tau_s=0.3)
+    with pytest.raises(TypeError, match="ring_tau_s"):
+        fit_doses(t, mass, w)
+    unguarded = fit_doses(t, mass, w, ring_tau_s=None)
+    assert [round(x * 1000, 1) for x in unguarded.steps_g] == [4.4, 26.6, 81.6, 27.4, 59.9]
+    assert unguarded.cumulative_g == pytest.approx(0.1999, abs=1e-4)
+    with pytest.raises(ValueError, match="ring"):
+        fit_doses(t, mass, w, ring_tau_s=0.3)
 
 
 def test_a_ring_that_outlasts_the_plateau_is_refused_rather_than_fitted():
@@ -631,9 +657,10 @@ def fit_doses(
     t_s: list[float],
     mass_g: list[float],
     dose_windows: list[tuple[float, float]],
+    *,
+    ring_tau_s: float | None,
     settle_s: float = 0.05,
     min_plateau_samples: int = 4,
-    ring_tau_s: float | None = None,
     min_plateau_taus: float = 5.0,
 ) -> DoseFit:
     """Fit each dose's step as the difference between the plateaus either side.
@@ -642,22 +669,35 @@ def fit_doses(
     to baseline -- fluid momentum, dose-synchronous tube tension, ring-down --
     cancels out of a difference of two identically-shaped windows.
 
-    `settle_s` is the time allowed after each dose's end for the system to settle
-    before beginning the post-dose plateau measurement. Default 0.05 s exactly
-    matches the spec's 50 ms minimum inter-dose gap; a dose at that hardware floor
-    yields zero plateau duration and is refused.
+    `ring_tau_s` is REQUIRED and keyword-only, because its absence is a decision
+    and must be made where it can be read. It is the ring-down time constant the
+    module identifies from the dose impulses (spec SS4). When given, plateaus
+    shorter than `min_plateau_taus * ring_tau_s` are REFUSED rather than fitted:
+    below that there is no ring-free portion of the plateau from which to take
+    the drift slope, and the result is not merely noisy but wrong by tens of
+    percent in both directions. Measured at 0.5 s ITI with a 1 g / 42 Hz / 0.3 s
+    ring: per-dose estimates of 4.4, 26.6, 81.6, 27.4 and 59.9 mg on a true
+    50 mg dose, cumulating to 199.9 mg against 250 mg -- a 20% under-report that
+    raises nothing. A caller with no identified ring writes `ring_tau_s=None`
+    and takes that risk visibly; it must not inherit it by omission.
+
+    `settle_s` is the time allowed after each dose's end before the post-dose
+    plateau begins. The 0.05 s default is a conservative choice and nothing more.
+    It is NOT derived from the spec's 50 ms figure: that figure is an inter-dose
+    GAP (SS6.4), not a settling time, and SS4 declines to require settling at all
+    -- "what the ring-down removal needs is not that the structure settle".
+    Against a 0.3 s ring, 0.05 s is 0.17 time constants, so the window opens with
+    the ring still at 85% of its amplitude, which is the opposite of settled.
+    What the default does have is a hard consequence: at an inter-dose gap
+    <= `settle_s` the post-window has zero or negative duration, so the estimator
+    REFUSES. SS10's "per-dose precision degrades with rate, as predicted" control
+    must therefore pass `settle_s` explicitly to reach its most informative
+    point, juicer SS3.1's 50 ms sustained maximum; at the default it is refused
+    there rather than measured.
 
     `min_plateau_samples` is the minimum number of samples required in each plateau.
     Both the full plateau and the late-half plateau (from the plateau's midpoint)
     must meet this threshold; otherwise the fit is refused rather than attempted.
-
-    `ring_tau_s` is the ring-down time constant the module identifies from the
-    dose impulses (spec SS4). When given, plateaus shorter than
-    `min_plateau_taus * ring_tau_s` are REFUSED rather than fitted: below that
-    there is no ring-free portion of the plateau from which to take the drift
-    slope, and the result is not merely noisy but wrong by tens of percent in
-    both directions. Measured at 0.5 s ITI with a 1 g / 0.3 s ring: per-dose
-    estimates from 4 mg to 82 mg on a true 50 mg dose.
     """
     if not dose_windows:
         return DoseFit([], 0.0, [], 0)
@@ -712,7 +752,7 @@ def fit_doses(
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `python3 -m pytest tests/test_mass_fit.py -v`
-Expected: PASS, 10 tests
+Expected: PASS, 11 tests
 
 - [ ] **Step 5: Commit**
 

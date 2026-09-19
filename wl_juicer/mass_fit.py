@@ -58,9 +58,10 @@ def fit_doses(
     t_s: list[float],
     mass_g: list[float],
     dose_windows: list[tuple[float, float]],
+    *,
+    ring_tau_s: float | None,
     settle_s: float = 0.05,
     min_plateau_samples: int = 4,
-    ring_tau_s: float | None = None,
     min_plateau_taus: float = 5.0,
 ) -> DoseFit:
     """Fit each dose's step as the difference between the plateaus either side.
@@ -69,22 +70,35 @@ def fit_doses(
     to baseline -- fluid momentum, dose-synchronous tube tension, ring-down --
     cancels out of a difference of two identically-shaped windows.
 
-    `settle_s` is the time allowed after each dose's end for the system to settle
-    before beginning the post-dose plateau measurement. Default 0.05 s exactly
-    matches the spec's 50 ms minimum inter-dose gap; a dose at that hardware floor
-    yields zero plateau duration and is refused.
+    `ring_tau_s` is REQUIRED and keyword-only, because its absence is a decision
+    and must be made where it can be read. It is the ring-down time constant the
+    module identifies from the dose impulses (spec SS4). When given, plateaus
+    shorter than `min_plateau_taus * ring_tau_s` are REFUSED rather than fitted:
+    below that there is no ring-free portion of the plateau from which to take
+    the drift slope, and the result is not merely noisy but wrong by tens of
+    percent in both directions. Measured at 0.5 s ITI with a 1 g / 42 Hz / 0.3 s
+    ring: per-dose estimates of 4.4, 26.6, 81.6, 27.4 and 59.9 mg on a true
+    50 mg dose, cumulating to 199.9 mg against 250 mg -- a 20% under-report that
+    raises nothing. A caller with no identified ring writes `ring_tau_s=None`
+    and takes that risk visibly; it must not inherit it by omission.
+
+    `settle_s` is the time allowed after each dose's end before the post-dose
+    plateau begins. The 0.05 s default is a conservative choice and nothing more.
+    It is NOT derived from the spec's 50 ms figure: that figure is an inter-dose
+    GAP (SS6.4), not a settling time, and SS4 declines to require settling at all
+    -- "what the ring-down removal needs is not that the structure settle".
+    Against a 0.3 s ring, 0.05 s is 0.17 time constants, so the window opens with
+    the ring still at 85% of its amplitude, which is the opposite of settled.
+    What the default does have is a hard consequence: at an inter-dose gap
+    <= `settle_s` the post-window has zero or negative duration, so the estimator
+    REFUSES. SS10's "per-dose precision degrades with rate, as predicted" control
+    must therefore pass `settle_s` explicitly to reach its most informative
+    point, juicer SS3.1's 50 ms sustained maximum; at the default it is refused
+    there rather than measured.
 
     `min_plateau_samples` is the minimum number of samples required in each plateau.
     Both the full plateau and the late-half plateau (from the plateau's midpoint)
     must meet this threshold; otherwise the fit is refused rather than attempted.
-
-    `ring_tau_s` is the ring-down time constant the module identifies from the
-    dose impulses (spec SS4). When given, plateaus shorter than
-    `min_plateau_taus * ring_tau_s` are REFUSED rather than fitted: below that
-    there is no ring-free portion of the plateau from which to take the drift
-    slope, and the result is not merely noisy but wrong by tens of percent in
-    both directions. Measured at 0.5 s ITI with a 1 g / 0.3 s ring: per-dose
-    estimates from 4 mg to 82 mg on a true 50 mg dose.
     """
     if not dose_windows:
         return DoseFit([], 0.0, [], 0)
