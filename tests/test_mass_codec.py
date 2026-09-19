@@ -1,7 +1,7 @@
 import pytest
 from wl_juicer.mass import (
     Status, FaultCode, decode, encode_valid, encode_fault,
-    FULL_SCALE_G, VOLTS_PER_GRAM, V_ZERO, V_MAX, V_OVER_TOL,
+    FULL_SCALE_G, VOLTS_PER_GRAM, V_ZERO, V_MAX, V_FAULT_TOL, V_OVER_TOL,
 )
 
 
@@ -79,10 +79,19 @@ def test_every_fault_code_round_trips():
 
 
 def test_fault_codes_are_separated_by_more_than_decode_tolerance():
-    """A code table whose entries can be confused by noise is not a code table."""
+    """A code table whose entries can be confused by noise is not a code table.
+
+    The hard-coded 0.4 that stood here could not fail for the reason the name
+    gives: it never read the tolerance. Raising V_FAULT_TOL from 0.2 to 0.25 makes
+    every adjacent pair of decode windows touch, so the eight midpoints satisfy two
+    codes at once and the loop silently returns whichever comes first in FaultCode
+    order -- and all nine tests stayed green. The comparison is strict because two
+    closed +-tol windows are disjoint only when the gap EXCEEDS 2*tol; `>=` still
+    passes at 0.25.
+    """
     volts = sorted(encode_fault(f) for f in FaultCode)
     gaps = [b - a for a, b in zip(volts, volts[1:])]
-    assert min(gaps) >= 0.4
+    assert min(gaps) > 2 * V_FAULT_TOL
 
 
 def test_guard_band_is_its_own_answer():
