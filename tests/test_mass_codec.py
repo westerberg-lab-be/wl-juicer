@@ -38,6 +38,39 @@ def test_no_failure_decodes_as_valid_zero_delivered():
         assert r.grams is None
 
 
+def test_no_failure_decodes_as_valid_zero_delivered_anywhere_in_the_range():
+    """SS3.3's central property again -- swept, not sampled.
+
+    Ten discrete points let two real mutations through. Returning
+    MassReading(Status.VALID, grams=0.0) from the unnamed-invalid fall-through --
+    exactly what SS3.3 forbids -- kept all nine tests green, and so did moving the
+    VALID gate from `volts >= V_ZERO` to `volts > V_GUARD_HI`, which decodes the
+    (0.05, 0.1) V band as VALID with NEGATIVE grams. -6 V to +6 V in 0.1 mV steps
+    is 120001 points and runs in ~0.2 s, and it includes -0.5 V and 0.05 V
+    exactly, the two boundary points nothing else touched. Both edges are
+    EXCLUSIVE, which is not obvious from the constants: -0.5 V is not guard but
+    unnamed-invalid, and +0.05 V is not guard but absent.
+    """
+    zero_grams_at = []
+    for i in range(120001):
+        v = round(-6.0 + i * 1e-4, 4)
+        r = decode(v)
+        if v < V_ZERO:
+            assert r.status is not Status.VALID, f"{v} V decoded as VALID"
+        if r.status is Status.VALID:
+            assert r.grams is not None and r.grams >= 0.0, f"{v} V -> {r.grams} g"
+            if r.grams == 0.0:
+                zero_grams_at.append(v)
+        else:
+            assert r.grams is None, f"{v} V -> {r.grams} g as {r.status}"
+    assert zero_grams_at == [V_ZERO]
+    assert decode(-0.5).status is Status.INVALID
+    assert decode(-0.5).fault is FaultCode.UNKNOWN
+    assert decode(-0.4999).status is Status.GUARD
+    assert decode(0.05).status is Status.ABSENT
+    assert decode(0.0501).status is Status.GUARD
+
+
 def test_every_fault_code_round_trips():
     for f in FaultCode:
         r = decode(encode_fault(f))
