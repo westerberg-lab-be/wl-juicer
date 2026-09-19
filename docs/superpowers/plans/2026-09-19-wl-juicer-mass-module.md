@@ -1778,7 +1778,7 @@ git commit -m "bringup: mass module measured, including what the negative contro
 
 ### Task M17: Close the loop **[agent]**
 
-- [ ] **Step 1: Replace §13's estimates with measurements**
+- [ ] **Step 1: Replace §13's estimates with measurements, and close the gaps the code found**
 
 §13 lists ten things this design does not know. Every one that Task M16 measured gets replaced with
 the measurement, and every one still open stays listed. The largest is **the mechanical noise
@@ -1787,6 +1787,41 @@ floor. Task M16 Step 5 produces that number.
 
 Do not delete entries that are still true. juicer §14 keeps its closed entries struck through with
 the task that closed them, and that is the format.
+
+**Then the reconciliation list.** Writing Tasks M1 and M2 found four places where the spec is
+underdetermined or overstated and the code had to decide. Each is decided in code today, tested,
+and commented at the decision site; none of them is in the spec. Every one goes back into §3.3,
+§4 or §6.4 here — or, where the code should change instead, gets a task. They also feed Step 4.
+
+1. **§3.3 defines nothing in (0.05, 0.1) V.** The table jumps from "0 V, or nothing connected"
+   to "+0.1 V, valid, zero delivered", and gives the guard band as −0.5 to 0 V. `decode()` has to
+   answer for the band between, and answers `GUARD` — so the guard region's real upper edge is
+   `V_ZERO`, not 0 V. That divergence is why `V_GUARD_HI = 0.0` was deleted rather than corrected:
+   `decode(0.0)` returns `ABSENT`. Either §3.3's guard row says "−0.5 to +0.1 V" or the encoding
+   gains a defined band; it cannot stay silent, because Task M14's firmware mirrors this file.
+
+2. **§3.3 defines nothing above +5.0 V.** `decode()` resolves it permissively: anything up to
+   `V_MAX + V_OVER_TOL` decodes `VALID` with `grams` clamped to exactly 500.0, so 5.2 V absorbs
+   20.408 g — **408 doses of 50 mg** — with no status change. The clamp is now tested at both
+   edges, but the margin's width is a decision §3.3 never made. It is also the top of full scale,
+   where a real module that has genuinely delivered 500 g sits, so refusing instead of clamping
+   is not obviously safer. Decide it in the spec.
+
+3. **§6.4's 50 ms row is not reachable at `fit_doses`'s default.** The table gives 12 samples,
+   7.1 mg and 14% of a dose at a 50 ms inter-dose gap and concludes the design *"constrains no
+   paradigm"*. `settle_s` defaults to 0.05 s, and at a gap ≤ `settle_s` the post-window has zero
+   or negative duration, so the estimator refuses rather than returning 7.1 mg. The 50 ms figure
+   is a *gap*, not a settling time — §4 declines to require settling at all — and 0.05 s is 0.17
+   ring time constants, so the window would open with the ring at 85% amplitude anyway. The
+   default is deliberately not moving: changing it would silently move every past and future
+   fit's answer. So §6.4's claim needs the qualification, and §10's *"per-dose precision degrades
+   with rate, as predicted"* control must pass `settle_s` explicitly to reach its most
+   informative point.
+
+4. **§3.3's refill marker has no reader.** §3.3 drops into the invalid region and re-tares
+   *"rather than emit a downward jump that preprocessing must guess at"*, but no task consumed
+   that marker until **Task M2a**. `fit_doses` carries a bounded backstop (`retare_sigmas`), and
+   a backstop is not an owner. Confirm M2a shipped, and that §3.3 names the reader.
 
 - [ ] **Step 2: `wl-expcontroller` interface note**
 
