@@ -432,8 +432,14 @@ FS = 250.0
 
 
 def _trace(step_g, n_doses, ito_s, drift_g_per_s=0.0, ring_g=0.0, ring_hz=42.0,
-           ring_tau_s=0.3, noise_g=0.0, seed=1):
-    """Synthetic staircase. Dose at t=1.0, then every (0.2 + ito_s)."""
+           ring_tau_s=0.3, noise_g=0.0, seed=1, ito_jitter_s=0.0):
+    """Synthetic staircase. Dose at t=1.0, then every (0.2 + ito_s).
+
+    `ito_jitter_s` draws each inter-dose interval uniformly from
+    ito_s +- ito_jitter_s, so consecutive plateaus stop being the same length.
+    That is the precondition the ring cancellation rests on, and primate rigs
+    jitter their ITIs by design.
+    """
     import random
     rng = random.Random(seed)
     dose_dur = 0.2
@@ -441,6 +447,8 @@ def _trace(step_g, n_doses, ito_s, drift_g_per_s=0.0, ring_g=0.0, ring_hz=42.0,
     for _ in range(n_doses):
         windows.append((t0, t0 + dose_dur))
         t0 += dose_dur + ito_s
+        if ito_jitter_s:
+            t0 += rng.uniform(-ito_jitter_s, ito_jitter_s)
     total = t0 + ito_s
     n = int(total * FS)
     t = [i / FS for i in range(n)]
@@ -629,6 +637,55 @@ def test_a_true_zero_dose_may_measure_negative_and_is_still_reported():
     assert fit.cumulative_g == pytest.approx(0.0, abs=0.002)
 
 
+def test_iti_jitter_costs_per_dose_accuracy_but_not_the_session_total():
+    """The ring cancellation's one precondition that nothing varied.
+
+    mass_fit's docstring says the contamination cancels "when each is evaluated at
+    the same offset within its own window" -- consecutive plateaus being the same
+    shape. Every other test here passes one scalar ito_s, so every window is
+    identical by construction, and primate rigs jitter ITIs by design.
+
+    Measured on the same 1 g / 42 Hz / 0.3 s ring at 2 s mean ITI with +-0.5 s of
+    jitter: worst per-dose error 3.77 mg on this trace and 5.60 mg over seeds
+    1-40, five more of which the ring floor refuses outright, against 1.77 mg for
+    the uniform-ITI trace -- past the +-3 mg that test enforces. The session total
+    is not what suffers: cumulative error is -2.43 mg on 250 mg here, 1.0%, and
+    -7.5 to +9.0 mg over those seeds, because the per-dose errors are not
+    one-signed. The per-dose number is what a calibration-drift claim rests on.
+    """
+    t, mass, w = _trace(0.050, 5, ito_s=2.0, ring_g=1.0, ring_hz=42.0, ring_tau_s=0.3)
+    uniform = max(abs(s - 0.050) for s in fit_doses(t, mass, w, ring_tau_s=0.3).steps_g)
+
+    t, mass, w = _trace(0.050, 5, ito_s=2.0, ring_g=1.0, ring_hz=42.0,
+                        ring_tau_s=0.3, ito_jitter_s=0.5)
+    fit = fit_doses(t, mass, w, ring_tau_s=0.3)
+    jittered = max(abs(s - 0.050) for s in fit.steps_g)
+
+    assert uniform == pytest.approx(0.00177, abs=1e-5)
+    assert jittered == pytest.approx(0.00377, abs=1e-5)
+    assert jittered > 0.003
+    assert jittered < 0.006
+    assert fit.cumulative_g == pytest.approx(0.250, abs=0.010)
+
+
+def test_the_first_and_last_dose_carry_an_edge_bias_the_interior_doses_do_not():
+    """The first pre-window contains no ring; the last post-window is longer.
+
+    Measured on a 1 g / 42 Hz / 0.3 s ring at a uniform 2 s ITI: dose 1 reads
+    1.772 mg low, dose 5 reads 0.513 mg high, and the three interior doses all
+    read 0.990 mg low. The interior figure is what the cancellation is worth; the
+    two edges are what it cannot reach. Task M2a owns the first window, because
+    only the caller knows where a segment begins.
+    """
+    t, mass, w = _trace(0.050, 5, ito_s=2.0, ring_g=1.0, ring_hz=42.0, ring_tau_s=0.3)
+    errs = [s - 0.050 for s in fit_doses(t, mass, w, ring_tau_s=0.3).steps_g]
+    assert errs[0] == pytest.approx(-0.001772, abs=1e-6)
+    assert errs[-1] == pytest.approx(+0.000513, abs=1e-6)
+    for e in errs[1:-1]:
+        assert e == pytest.approx(-0.000990, abs=1e-6)
+    assert abs(errs[0]) > max(abs(e) for e in errs[1:-1])
+
+
 def test_late_half_plateau_too_short_is_refused():
     """The late-half plateau (from midpoint to end) must also meet min_plateau_samples.
 
@@ -675,6 +732,24 @@ Evaluating both at an absolute midpoint instead puts them ~one dose period apart
 in dose-relative coordinates, so any ring-induced slope error is multiplied by
 that lever arm. Measured on a 1 g / 42 Hz ring at 2 s ITI: 6.7 mg of bias on a
 50 mg dose -- 13%, silent, and in the direction of under-reporting delivery.
+
+EDGE ASYMMETRY, AND WHAT IT COSTS. That cancellation needs consecutive windows to
+be the same shape, and two of them are not. The FIRST dose's pre-window is
+whatever precedes it, which at the start of a record holds no ring at all; the
+LAST dose's post-window runs to the end of the trace rather than to the next
+dose. Measured on a 1 g / 42 Hz / 0.3 s ring at a uniform 2 s ITI: dose 1 reads
+1.77 mg low and dose 5 reads 0.51 mg high, against 0.99 mg low for the three
+interior doses. Jitter the ITI and the same mechanism reaches every dose: at 2 s
+mean with +-0.5 s of jitter the worst per-dose error measured 3.77 mg on the
+trace test_iti_jitter_costs_per_dose_accuracy_but_not_the_session_total uses and
+5.60 mg over seeds 1-40, past the +-3 mg the uniform-ITI ring test enforces.
+Primate rigs jitter ITIs by design, so this is the ordinary case, not an edge one.
+
+The welfare total is not what is at risk: cumulative error over those same 40
+jittered traces ran -7.5 to +9.0 mg on 250 mg delivered, because the per-dose
+errors are not one-signed and largely cancel in the sum. What is at risk is the
+per-dose number, and the per-dose number is what any calibration-drift claim
+rests on. Task M2a owns the first window's missing ring.
 """
 
 from dataclasses import dataclass
@@ -872,7 +947,7 @@ def fit_doses(
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `python3 -m pytest tests/test_mass_fit.py -v`
-Expected: PASS, 13 tests
+Expected: PASS, 15 tests
 
 - [ ] **Step 5: Commit**
 

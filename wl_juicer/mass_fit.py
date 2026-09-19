@@ -19,6 +19,24 @@ Evaluating both at an absolute midpoint instead puts them ~one dose period apart
 in dose-relative coordinates, so any ring-induced slope error is multiplied by
 that lever arm. Measured on a 1 g / 42 Hz ring at 2 s ITI: 6.7 mg of bias on a
 50 mg dose -- 13%, silent, and in the direction of under-reporting delivery.
+
+EDGE ASYMMETRY, AND WHAT IT COSTS. That cancellation needs consecutive windows to
+be the same shape, and two of them are not. The FIRST dose's pre-window is
+whatever precedes it, which at the start of a record holds no ring at all; the
+LAST dose's post-window runs to the end of the trace rather than to the next
+dose. Measured on a 1 g / 42 Hz / 0.3 s ring at a uniform 2 s ITI: dose 1 reads
+1.77 mg low and dose 5 reads 0.51 mg high, against 0.99 mg low for the three
+interior doses. Jitter the ITI and the same mechanism reaches every dose: at 2 s
+mean with +-0.5 s of jitter the worst per-dose error measured 3.77 mg on the
+trace test_iti_jitter_costs_per_dose_accuracy_but_not_the_session_total uses and
+5.60 mg over seeds 1-40, past the +-3 mg the uniform-ITI ring test enforces.
+Primate rigs jitter ITIs by design, so this is the ordinary case, not an edge one.
+
+The welfare total is not what is at risk: cumulative error over those same 40
+jittered traces ran -7.5 to +9.0 mg on 250 mg delivered, because the per-dose
+errors are not one-signed and largely cancel in the sum. What is at risk is the
+per-dose number, and the per-dose number is what any calibration-drift claim
+rests on. Task M2a owns the first window's missing ring.
 """
 
 from dataclasses import dataclass
