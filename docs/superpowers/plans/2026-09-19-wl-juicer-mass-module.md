@@ -869,11 +869,24 @@ def fit_doses(
     -12.2 at 17 mg per-sample noise. The 8.0 default sits between: 2x clear of the
     worst noise excursion measured, 1.5x inside the worst re-tare measured.
 
-    It is a backstop and is deliberately bounded. A re-tare landing exactly at a
-    plateau's midpoint splits its evidence evenly across two steps, and at 17 mg
-    per-sample noise each half reaches only 6.5 sigma and passes -- measured; at
-    10 mg and below it is caught. Buying that case back would cost the tube-out
-    control its margin, so the precondition above, not this, is what must hold.
+    It is a backstop and is deliberately bounded, and the bound is a MAGNITUDE,
+    not a placement. A level shift inside a plateau moves that plateau's mean by
+    the shift times the fraction of the plateau after it, so a small shift lands
+    inside the step's own noise however it is placed. Bisected to 1 mg, sweeping
+    placement 0.05-0.95 over three seeds, the smallest shift caught at EVERY
+    placement is:
+
+        ITI 0.5 s  110 mg at 2 mg/sample noise,  546 mg at 17 mg
+        ITI 2.0 s  115 mg                        242 mg
+        ITI 5.0 s  110 mg                        188 mg
+
+    Below that band a spurious shift is absorbed silently. That is acceptable
+    only because it is not what this guard is for: SS3.3's re-tare follows a
+    REFILL of a 1 L reservoir, so it is hundreds of grams. Checked at 5 g, 50 g
+    and 400 g across all four cadences and every placement -- 228/228 caught,
+    with no false refusal in 1200 true-zero traces. Buying the sub-gram band
+    back would cost the tube-out control its margin, so the precondition above,
+    not this, is what must hold for anything smaller than a refill.
     """
     if not dose_windows:
         return DoseFit([], 0.0, [], 0)
@@ -966,7 +979,8 @@ writes the caller between them, and that seam is where the silent failures live.
 the seam absent: a re-tare inside a 6-dose trace fits as steps of 50.0, 50.0, 50.0, −104.1, 4.1
 and 50.0 mg, cumulating to 100.0 mg against 300 mg truly delivered — a 67% under-report of
 fluid an animal received. Task M2's `retare_sigmas` catches that one, but a backstop is not an
-owner: it misses a re-tare landing exactly at a plateau midpoint at 17 mg per-sample noise.
+owner: it is bounded by MAGNITUDE, absorbing level shifts below ~110-550 mg depending on
+cadence and noise. Refill-scale re-tares -- what SS3.3 actually signals -- are caught 228/228.
 
 **Files:**
 - Create: `wl_juicer/mass_session.py`, `tests/test_mass_session.py`
@@ -1788,7 +1802,7 @@ floor. Task M16 Step 5 produces that number.
 Do not delete entries that are still true. juicer §14 keeps its closed entries struck through with
 the task that closed them, and that is the format.
 
-**Then the reconciliation list.** Writing Tasks M1 and M2 found four places where the spec is
+**Then the reconciliation list.** Writing Tasks M1 and M2 found five places where the spec is
 underdetermined or overstated and the code had to decide. Each is decided in code today, tested,
 and commented at the decision site; none of them is in the spec. Every one goes back into §3.3,
 §4 or §6.4 here — or, where the code should change instead, gets a task. They also feed Step 4.
@@ -1806,6 +1820,13 @@ and commented at the decision site; none of them is in the spec. Every one goes 
    edges, but the margin's width is a decision §3.3 never made. It is also the top of full scale,
    where a real module that has genuinely delivered 500 g sits, so refusing instead of clamping
    is not obviously safer. Decide it in the spec.
+
+5. **§6.4's whole precision table is 7–12× optimistic, and §6.4 now carries the correction
+   in place.** The arithmetic omitted the late-half slope's lever arm, which dominates the two
+   plateau-mean terms it did count. Measured SD against the shipped estimator at 17 mg
+   per-sample: 27.0 mg at 500 ms (vs 2.2), 7.6 mg at 2 s (vs 1.1), 4.9 mg at 5 s (vs 0.70).
+   §10's rate-degradation control would otherwise have read a spec error as a hardware fault.
+   M17 confirms the amended table against bench data rather than against the derivation.
 
 3. **§6.4's 50 ms row is not reachable at `fit_doses`'s default.** The table gives 12 samples,
    7.1 mg and 14% of a dose at a 50 ms inter-dose gap and concludes the design *"constrains no

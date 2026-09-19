@@ -156,11 +156,24 @@ def fit_doses(
     -12.2 at 17 mg per-sample noise. The 8.0 default sits between: 2x clear of the
     worst noise excursion measured, 1.5x inside the worst re-tare measured.
 
-    It is a backstop and is deliberately bounded. A re-tare landing exactly at a
-    plateau's midpoint splits its evidence evenly across two steps, and at 17 mg
-    per-sample noise each half reaches only 6.5 sigma and passes -- measured; at
-    10 mg and below it is caught. Buying that case back would cost the tube-out
-    control its margin, so the precondition above, not this, is what must hold.
+    It is a backstop and is deliberately bounded, and the bound is a MAGNITUDE,
+    not a placement. A level shift inside a plateau moves that plateau's mean by
+    the shift times the fraction of the plateau after it, so a small shift lands
+    inside the step's own noise however it is placed. Bisected to 1 mg, sweeping
+    placement 0.05-0.95 over three seeds, the smallest shift caught at EVERY
+    placement is:
+
+        ITI 0.5 s  110 mg at 2 mg/sample noise,  546 mg at 17 mg
+        ITI 2.0 s  115 mg                        242 mg
+        ITI 5.0 s  110 mg                        188 mg
+
+    Below that band a spurious shift is absorbed silently. That is acceptable
+    only because it is not what this guard is for: SS3.3's re-tare follows a
+    REFILL of a 1 L reservoir, so it is hundreds of grams. Checked at 5 g, 50 g
+    and 400 g across all four cadences and every placement -- 228/228 caught,
+    with no false refusal in 1200 true-zero traces. Buying the sub-gram band
+    back would cost the tube-out control its margin, so the precondition above,
+    not this, is what must hold for anything smaller than a refill.
     """
     if not dose_windows:
         return DoseFit([], 0.0, [], 0)

@@ -395,6 +395,29 @@ BOM lock.)*
 §3.1's sustained maximum — and the design therefore constrains no paradigm. Precision
 degrades gracefully with cadence rather than failing at a threshold.
 
+> **Amended 2026-09-19, and the table above is optimistic by 7–12×.** The arithmetic that
+> produced it counted only the two plateau-mean terms and **omitted the late-half slope's
+> lever arm entirely** — `(c_b − c_a)² · sd² / sxx_l`, which dominates the plateau means by
+> more than an order of magnitude, because the drift slope is fitted on half a plateau and
+> then extrapolated across the gap between two plateau centroids. Measured against the
+> shipped estimator at 17 mg per-sample differential noise, 40 seeds:
+>
+> | Inter-dose gap | this table says | measured SD | ratio |
+> |---|---|---|---|
+> | 50 ms | 7.1 mg | *refused* — see reconciliation item 3 | — |
+> | 500 ms | 2.2 mg | **27.0 mg** | 12.3× |
+> | 2 s | 1.1 mg | **7.6 mg** | 6.9× |
+> | 5 s | 0.70 mg | **4.9 mg** | 7.0× |
+>
+> So **§10's control "per-dose precision degrades with rate, as predicted" will find precision
+> 7–12× worse than predicted at every cadence**, and would have been read as a hardware fault
+> rather than a spec error. The *shape* of the claim survives — precision still degrades
+> gracefully with cadence, and a 2 s ITI still resolves a 50 mg dose at ~15% — but "resolved
+> across the whole rate range" now rests on the 50 ms row, which the estimator refuses. The
+> numbers above are replaced by the measured column; the derivation in §6.5 that called
+> quantisation "not the binding limit" is unaffected, since 7.6 mg still exceeds both
+> quantisers. **This was found by executing the estimator, not by re-reading the arithmetic.**
+
 **This table is electrical noise only.** Residual ring-down, building vibration, HVAC air
 currents on a 1 L bottle and anything touching the bench are unquantified and will dominate
 in practice. It is a floor, not a prediction. §13 records this as the design's largest
