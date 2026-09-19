@@ -1,0 +1,117 @@
+import math
+import pytest
+from wl_juicer.mass_fit import fit_doses, DoseFit
+
+FS = 250.0
+
+
+def _trace(step_g, n_doses, ito_s, drift_g_per_s=0.0, ring_g=0.0, ring_hz=42.0,
+           ring_tau_s=0.3, noise_g=0.0, seed=1):
+    """Synthetic staircase. Dose at t=1.0, then every (0.2 + ito_s)."""
+    import random
+    rng = random.Random(seed)
+    dose_dur = 0.2
+    windows, t0 = [], 1.0
+    for _ in range(n_doses):
+        windows.append((t0, t0 + dose_dur))
+        t0 += dose_dur + ito_s
+    total = t0 + ito_s
+    n = int(total * FS)
+    t = [i / FS for i in range(n)]
+    mass = []
+    for ti in t:
+        m = drift_g_per_s * ti
+        for (ws, we) in windows:
+            if ti >= we:
+                m += step_g
+                if ring_g:
+                    dt = ti - we
+                    m += ring_g * math.exp(-dt / ring_tau_s) * math.cos(2 * math.pi * ring_hz * dt)
+            elif ti > ws:
+                m += step_g * (ti - ws) / dose_dur
+        if noise_g:
+            m += rng.gauss(0.0, noise_g)
+        mass.append(m)
+    return t, mass, windows
+
+
+def test_clean_staircase_recovers_every_step():
+    t, mass, w = _trace(0.050, 5, ito_s=2.0)
+    fit = fit_doses(t, mass, w)
+    assert fit.n_doses == 5
+    for s in fit.steps_g:
+        assert s == pytest.approx(0.050, abs=1e-4)
+    assert fit.cumulative_g == pytest.approx(0.250, abs=5e-4)
+
+
+def test_the_fit_does_not_hallucinate_the_expected_dose():
+    """SS10's control. A worn tube delivering 30% low must report 30% low.
+
+    This is the test that would have caught juicer SS6.1's original defect class:
+    a mechanism certifying what it expected rather than what happened.
+    """
+    t, mass, w = _trace(0.035, 5, ito_s=2.0, noise_g=0.002)
+    fit = fit_doses(t, mass, w)
+    mean_step = sum(fit.steps_g) / len(fit.steps_g)
+    assert mean_step == pytest.approx(0.035, abs=0.002)
+    assert abs(mean_step - 0.050) > 0.010
+
+
+def test_injected_drift_appears_in_the_plateau_slopes():
+    """SS6.1: plateau slope is how residual drift becomes observable.
+
+    A fit that detrends plateaus by construction absorbs the drift and the
+    diagnostic is worthless, so this asserts the drift SURVIVES into the report.
+    """
+    t, mass, w = _trace(0.050, 5, ito_s=2.0, drift_g_per_s=0.004)
+    fit = fit_doses(t, mass, w)
+    mean_slope = sum(fit.plateau_slopes_g_per_s) / len(fit.plateau_slopes_g_per_s)
+    assert mean_slope == pytest.approx(0.004, rel=0.15)
+
+
+def test_steps_survive_the_drift_that_the_slopes_report():
+    t, mass, w = _trace(0.050, 5, ito_s=2.0, drift_g_per_s=0.004)
+    fit = fit_doses(t, mass, w)
+    for s in fit.steps_g:
+        assert s == pytest.approx(0.050, abs=0.002)
+
+
+def test_ring_down_does_not_corrupt_the_step():
+    """A 42 Hz cell mode (SS4) ringing at 20x a dose must not move the answer."""
+    t, mass, w = _trace(0.050, 5, ito_s=2.0, ring_g=1.0, ring_hz=42.0)
+    fit = fit_doses(t, mass, w)
+    for s in fit.steps_g:
+        assert s == pytest.approx(0.050, abs=0.003)
+
+
+def test_short_plateaus_are_refused_rather_than_guessed():
+    """SS6.4: at juicer SS3.1's 50 ms sustained maximum there are 12 samples.
+    Below the floor the estimator must decline, not invent."""
+    t, mass, w = _trace(0.050, 5, ito_s=0.008)
+    with pytest.raises(ValueError, match="plateau"):
+        fit_doses(t, mass, w, min_plateau_samples=4)
+
+
+def test_no_doses_is_a_valid_answer_not_an_error():
+    t = [i / FS for i in range(500)]
+    fit = fit_doses(t, [0.0] * 500, [])
+    assert fit.n_doses == 0
+    assert fit.cumulative_g == 0.0
+
+
+def test_a_ring_that_outlasts_the_plateau_is_refused_rather_than_fitted():
+    """At 0.5 s ITI with a 0.3 s ring-down there is no ring-free portion of the
+    plateau to take the drift slope from, and the estimator does not merely get
+    noisy -- measured per-dose results ran from 4 mg to 82 mg on a true 50 mg
+    dose. Refusing is the only honest answer; SS4's mode identification is what
+    supplies ring_tau_s."""
+    t, mass, w = _trace(0.050, 5, ito_s=0.5, ring_g=1.0, ring_hz=42.0, ring_tau_s=0.3)
+    with pytest.raises(ValueError, match="ring"):
+        fit_doses(t, mass, w, ring_tau_s=0.3)
+
+
+def test_the_same_ring_is_fitted_happily_when_the_plateau_is_long_enough():
+    t, mass, w = _trace(0.050, 5, ito_s=2.0, ring_g=1.0, ring_hz=42.0, ring_tau_s=0.3)
+    fit = fit_doses(t, mass, w, ring_tau_s=0.3)
+    for s in fit.steps_g:
+        assert s == pytest.approx(0.050, abs=0.003)
