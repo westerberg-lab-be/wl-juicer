@@ -1,0 +1,68 @@
+import pytest
+from wl_juicer.mass import (
+    Status, FaultCode, decode, encode_valid, encode_fault,
+    FULL_SCALE_G, VOLTS_PER_GRAM, V_ZERO, V_MAX,
+)
+
+
+def test_scale_is_the_spec_value():
+    """SS3.3: (5.0 - 0.1) / 500 = 9.8 mV/g, and one 50 mg dose is 0.49 mV."""
+    assert VOLTS_PER_GRAM == pytest.approx(0.0098, rel=1e-6)
+    assert encode_valid(0.050) - encode_valid(0.0) == pytest.approx(0.00049, rel=1e-6)
+
+
+def test_valid_round_trip_across_the_range():
+    for grams in (0.0, 0.05, 1.0, 250.0, FULL_SCALE_G):
+        r = decode(encode_valid(grams))
+        assert r.status is Status.VALID
+        assert r.grams == pytest.approx(grams, abs=1e-6)
+        assert r.fault is None
+
+
+def test_zero_delivered_is_not_zero_volts():
+    """The whole point of SS3.3: absent and valid-zero must not collide."""
+    assert encode_valid(0.0) == pytest.approx(V_ZERO)
+    assert decode(0.0).status is Status.ABSENT
+
+
+def test_no_failure_decodes_as_valid_zero_delivered():
+    """SS3.3's central property, and SS10's matrix row.
+
+    Every failure state -- dead, unpowered, never fitted, and every fault code --
+    must be distinguishable from 'valid, nothing was delivered'.
+    """
+    failures = [0.0] + [encode_fault(f) for f in FaultCode]
+    for v in failures:
+        r = decode(v)
+        assert r.status is not Status.VALID, f"{v} V decoded as VALID"
+        assert r.grams is None
+
+
+def test_every_fault_code_round_trips():
+    for f in FaultCode:
+        r = decode(encode_fault(f))
+        assert r.status is Status.INVALID
+        assert r.fault is f
+
+
+def test_fault_codes_are_separated_by_more_than_decode_tolerance():
+    """A code table whose entries can be confused by noise is not a code table."""
+    volts = sorted(encode_fault(f) for f in FaultCode)
+    gaps = [b - a for a, b in zip(volts, volts[1:])]
+    assert min(gaps) >= 0.4
+
+
+def test_guard_band_is_its_own_answer():
+    assert decode(-0.25).status is Status.GUARD
+
+
+def test_out_of_range_is_never_valid():
+    for v in (-9.0, 5.5, 12.0):
+        assert decode(v).status is not Status.VALID
+
+
+def test_encode_valid_refuses_out_of_range_mass():
+    with pytest.raises(ValueError):
+        encode_valid(-1.0)
+    with pytest.raises(ValueError):
+        encode_valid(FULL_SCALE_G + 1.0)

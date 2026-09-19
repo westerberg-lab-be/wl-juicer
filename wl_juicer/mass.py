@@ -1,0 +1,76 @@
+"""Codec for the mass module's analog output channel.
+
+One wire carries both the measurement and its validity, using the half of the
+range that a monotonic measurement can never reach. See the design spec SS3.3.
+
+This module is the single definition of that encoding. Task M14's firmware
+mirrors it; anything decoding the recorded NI channel imports it.
+"""
+
+from dataclasses import dataclass
+from enum import Enum
+
+FULL_SCALE_G = 500.0       # SS3.3, from juicer SS7.4's worst-case session
+V_ZERO = 0.1               # valid, zero delivered
+V_MAX = 5.0                # valid, full scale
+V_GUARD_HI = 0.0
+V_GUARD_LO = -0.5
+V_INVALID_MIN = -5.0
+V_ABSENT_TOL = 0.05        # |v| below this reads as nothing connected
+V_FAULT_TOL = 0.2          # decode window around each fault level
+
+VOLTS_PER_GRAM = (V_MAX - V_ZERO) / FULL_SCALE_G
+
+
+class Status(Enum):
+    ABSENT = "absent"        # 0 V: dead, unpowered, or never fitted
+    INVALID = "invalid"      # alive, not producing a valid measurement
+    GUARD = "guard"          # between the two, and never legitimate
+    VALID = "valid"
+    OUT_OF_RANGE = "out_of_range"
+
+
+class FaultCode(Enum):
+    """Levels in the invalid region. Spaced 0.5 V, decoded to +-0.2 V."""
+    UNKNOWN = -5.0
+    WARMING_UP = -4.5
+    TARING = -4.0
+    CELL_W_FAULT = -3.5
+    CELL_R_FAULT = -3.0
+    REFILL_RETARE = -2.5
+    DISPLAY_BUTTON = -2.0
+    MOUNT_SHIFTED = -1.5
+    UNCALIBRATED = -1.0
+
+
+@dataclass(frozen=True)
+class MassReading:
+    status: Status
+    grams: float | None = None
+    fault: FaultCode | None = None
+
+
+def encode_valid(grams: float) -> float:
+    if not (0.0 <= grams <= FULL_SCALE_G):
+        raise ValueError(f"{grams} g outside 0..{FULL_SCALE_G} g")
+    return V_ZERO + grams * VOLTS_PER_GRAM
+
+
+def encode_fault(fault: FaultCode) -> float:
+    return fault.value
+
+
+def decode(volts: float) -> MassReading:
+    if abs(volts) <= V_ABSENT_TOL:
+        return MassReading(Status.ABSENT)
+    if volts > V_MAX + V_FAULT_TOL or volts < V_INVALID_MIN - V_FAULT_TOL:
+        return MassReading(Status.OUT_OF_RANGE)
+    if volts >= V_ZERO:
+        grams = (volts - V_ZERO) / VOLTS_PER_GRAM
+        return MassReading(Status.VALID, grams=min(grams, FULL_SCALE_G))
+    if volts > V_GUARD_LO:
+        return MassReading(Status.GUARD)
+    for f in FaultCode:
+        if abs(volts - f.value) <= V_FAULT_TOL:
+            return MassReading(Status.INVALID, fault=f)
+    return MassReading(Status.INVALID, fault=FaultCode.UNKNOWN)
