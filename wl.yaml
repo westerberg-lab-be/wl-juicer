@@ -6,12 +6,22 @@ status:
   phase: >-
     Schematic complete across five sheets, ERC clean, netlist exported. The witness
     path -- the only evidence a reward reached the animal, since there is no lick
-    detector -- is under an extended fix loop on the sequencer sheet. No PCB layout
-    yet, nothing ordered, nothing built.
+    detector -- came through five fix rounds and CLOSED on 2026-09-19: an
+    independent re-review of the two-stage synchroniser could not certify a short
+    dose on the placed board under any delay model, clock skew, index alignment,
+    rest offset, ring amplitude or dose size it tried, and the negative control
+    fails with the fix reverted. What that re-review did find is three Important
+    corrections to the EVIDENCE rather than the circuit -- now Task 9d Steps 8a-8d,
+    and 8a matters: the second synchroniser stage is correct but its published
+    justification is wrong arithmetic, and the timed simulator applies every input
+    at t=0, so nothing committed can distinguish the board that was built from the
+    one that was rejected. No PCB layout yet, nothing ordered, nothing built.
   next: >-
-    Close the witness fix loop, then the LDO feedback rescale (Task 5b), supervisor
-    firmware, netlist contract tests, BOM lock and its human sign-off gate, then
-    layout. Alongside it, depending on none of it, the optional mass module's
+    Task 9d, the deferred corrections, led by Step 8a (fix the synchroniser's
+    justification AND commit the skew harness that guards it -- a future round can
+    otherwise delete a stage, run green, and reinstate a Critical). Then the LDO
+    feedback rescale (Task 5b), supervisor firmware, netlist contract tests, BOM
+    lock and its human sign-off gate, then layout. Alongside it, depending on none of it, the optional mass module's
     software track (mass module plan, Track M-1): the output codec (M1) and the
     staircase estimator (M2) are written and tested; the decode-to-fit seam (M2a)
     is next. Both are pure stdlib, so nothing joins third_party for them. No mass
