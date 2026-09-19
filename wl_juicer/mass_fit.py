@@ -69,6 +69,15 @@ def fit_doses(
     to baseline -- fluid momentum, dose-synchronous tube tension, ring-down --
     cancels out of a difference of two identically-shaped windows.
 
+    `settle_s` is the time allowed after each dose's end for the system to settle
+    before beginning the post-dose plateau measurement. Default 0.05 s exactly
+    matches the spec's 50 ms minimum inter-dose gap; a dose at that hardware floor
+    yields zero plateau duration and is refused.
+
+    `min_plateau_samples` is the minimum number of samples required in each plateau.
+    Both the full plateau and the late-half plateau (from the plateau's midpoint)
+    must meet this threshold; otherwise the fit is refused rather than attempted.
+
     `ring_tau_s` is the ring-down time constant the module identifies from the
     dose impulses (spec SS4). When given, plateaus shorter than
     `min_plateau_taus * ring_tau_s` are REFUSED rather than fitted: below that
@@ -110,7 +119,10 @@ def fit_doses(
         # Drift slope from the LATE half of the plateau, where the ring has decayed.
         xs_l, ys_l = _slice(t_s, mass_g, (post_lo + post_hi) / 2.0, post_hi)
         if len(xs_l) < min_plateau_samples:
-            xs_l, ys_l = xs_b, ys_b
+            raise ValueError(
+                f"plateau late half too short: {len(xs_l)} samples, "
+                f"need {min_plateau_samples}; no ring-free portion to take the drift slope from"
+            )
         _, slope = _linfit(xs_l, ys_l)
 
         c_a = sum(xs_a) / len(xs_a)

@@ -85,8 +85,9 @@ def test_ring_down_does_not_corrupt_the_step():
 
 
 def test_short_plateaus_are_refused_rather_than_guessed():
-    """SS6.4: at juicer SS3.1's 50 ms sustained maximum there are 12 samples.
-    Below the floor the estimator must decline, not invent."""
+    """SS6.4: plateaus must meet min_plateau_samples (default 4).
+    With ito_s=0.008 s and settle_s=0.05 s, each plateau is ~40 ms and ~10 samples,
+    below the floor. The estimator must decline, not invent."""
     t, mass, w = _trace(0.050, 5, ito_s=0.008)
     with pytest.raises(ValueError, match="plateau"):
         fit_doses(t, mass, w, min_plateau_samples=4)
@@ -115,3 +116,19 @@ def test_the_same_ring_is_fitted_happily_when_the_plateau_is_long_enough():
     fit = fit_doses(t, mass, w, ring_tau_s=0.3)
     for s in fit.steps_g:
         assert s == pytest.approx(0.050, abs=0.003)
+
+
+def test_late_half_plateau_too_short_is_refused():
+    """The late-half plateau (from midpoint to end) must also meet min_plateau_samples.
+
+    A full plateau can pass the `ring_tau_s` duration floor yet have a late half too
+    short to measure drift from. Without this check, the estimator silently falls back
+    to the ring-contaminated full plateau. Measured on a 1 g / 42 Hz ring with 0.3 s
+    tau: a 1.5 s plateau passing the 1.5 s floor at min_plateau_samples=250 puts
+    the step from 48.6 mg to 40.6 mg on a true 50 mg dose -- an 8 mg / 19% silent
+    swing. This refusal enforces the promise in fit_doses's docstring: no ring-free
+    portion = refusal, not substitution.
+    """
+    t, mass, w = _trace(0.050, 5, ito_s=1.6, ring_g=1.0, ring_hz=42.0, ring_tau_s=0.3)
+    with pytest.raises(ValueError, match="late half"):
+        fit_doses(t, mass, w, ring_tau_s=0.3, min_plateau_samples=250)

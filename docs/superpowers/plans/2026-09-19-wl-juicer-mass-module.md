@@ -437,8 +437,9 @@ def test_ring_down_does_not_corrupt_the_step():
 
 
 def test_short_plateaus_are_refused_rather_than_guessed():
-    """SS6.4: at juicer SS3.1's 50 ms sustained maximum there are 12 samples.
-    Below the floor the estimator must decline, not invent."""
+    """SS6.4: plateaus must meet min_plateau_samples (default 4).
+    With ito_s=0.008 s and settle_s=0.05 s, each plateau is ~40 ms and ~10 samples,
+    below the floor. The estimator must decline, not invent."""
     t, mass, w = _trace(0.050, 5, ito_s=0.008)
     with pytest.raises(ValueError, match="plateau"):
         fit_doses(t, mass, w, min_plateau_samples=4)
@@ -467,6 +468,22 @@ def test_the_same_ring_is_fitted_happily_when_the_plateau_is_long_enough():
     fit = fit_doses(t, mass, w, ring_tau_s=0.3)
     for s in fit.steps_g:
         assert s == pytest.approx(0.050, abs=0.003)
+
+
+def test_late_half_plateau_too_short_is_refused():
+    """The late-half plateau (from midpoint to end) must also meet min_plateau_samples.
+
+    A full plateau can pass the `ring_tau_s` duration floor yet have a late half too
+    short to measure drift from. Without this check, the estimator silently falls back
+    to the ring-contaminated full plateau. Measured on a 1 g / 42 Hz ring with 0.3 s
+    tau: a 1.5 s plateau passing the 1.5 s floor at min_plateau_samples=250 puts
+    the step from 48.6 mg to 40.6 mg on a true 50 mg dose -- an 8 mg / 19% silent
+    swing. This refusal enforces the promise in fit_doses's docstring: no ring-free
+    portion = refusal, not substitution.
+    """
+    t, mass, w = _trace(0.050, 5, ito_s=1.6, ring_g=1.0, ring_hz=42.0, ring_tau_s=0.3)
+    with pytest.raises(ValueError, match="late half"):
+        fit_doses(t, mass, w, ring_tau_s=0.3, min_plateau_samples=250)
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -549,6 +566,15 @@ def fit_doses(
     to baseline -- fluid momentum, dose-synchronous tube tension, ring-down --
     cancels out of a difference of two identically-shaped windows.
 
+    `settle_s` is the time allowed after each dose's end for the system to settle
+    before beginning the post-dose plateau measurement. Default 0.05 s exactly
+    matches the spec's 50 ms minimum inter-dose gap; a dose at that hardware floor
+    yields zero plateau duration and is refused.
+
+    `min_plateau_samples` is the minimum number of samples required in each plateau.
+    Both the full plateau and the late-half plateau (from the plateau's midpoint)
+    must meet this threshold; otherwise the fit is refused rather than attempted.
+
     `ring_tau_s` is the ring-down time constant the module identifies from the
     dose impulses (spec SS4). When given, plateaus shorter than
     `min_plateau_taus * ring_tau_s` are REFUSED rather than fitted: below that
@@ -590,7 +616,10 @@ def fit_doses(
         # Drift slope from the LATE half of the plateau, where the ring has decayed.
         xs_l, ys_l = _slice(t_s, mass_g, (post_lo + post_hi) / 2.0, post_hi)
         if len(xs_l) < min_plateau_samples:
-            xs_l, ys_l = xs_b, ys_b
+            raise ValueError(
+                f"plateau late half too short: {len(xs_l)} samples, "
+                f"need {min_plateau_samples}; no ring-free portion to take the drift slope from"
+            )
         _, slope = _linfit(xs_l, ys_l)
 
         c_a = sum(xs_a) / len(xs_a)
@@ -607,7 +636,7 @@ def fit_doses(
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `python3 -m pytest tests/test_mass_fit.py -v`
-Expected: PASS, 9 tests
+Expected: PASS, 10 tests
 
 - [ ] **Step 5: Commit**
 
