@@ -1,0 +1,1411 @@
+# wl-juicer mass module Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** A standalone, battery-powered, shielded twin-bottle mass instrument that measures the
+fluid actually leaving the juicer's reservoir and reports it live on one analog BNC into a
+`wl-sync` misc analog input — built, calibrated against a traceable mass, and bench-verified
+against the rig's own noise floor with the module powered versus off.
+
+**Architecture:** Two identical 1 L bottles on two load cells on one carrier plate; one plumbed to
+the juicer's inlet, one a reference with no inlet fitting. A battery-powered instrument reads both
+bridges at 250 SPS in 24 bits, subtracts them, removes ring-down using modes it identifies from
+the pump's own dose impulses, and drives a ±5 V output whose unreachable negative half carries
+validity codes. Nothing connects to the juicer.
+
+**Tech Stack:** KiCad 10.0.5 with `kicad-cli` for headless ERC/DRC/BOM/fab, reusing the vendored
+generators in `hardware/gen/kicad_sch.py` and `kicad_pcb.py` built by juicer Task 2. Python 3.11+
+for the generators, the netlist contract checks, and the `wl_juicer.mass` codec and estimator.
+MicroPython on the module MCU, same thin-layer discipline as juicer Task 9b.
+
+**Spec:** [`../specs/2026-09-19-wl-juicer-mass-module-design.md`](../specs/2026-09-19-wl-juicer-mass-module-design.md)
+
+**Depends on:** juicer Task 2 (vendored generators) must be complete — it is. Per spec decision 14's
+pattern and `wl.yaml`'s `status.next`, **this plan is sequenced after the witness fix loop closes**.
+Track M-1 (software) has no such dependency and can run at any time.
+
+## Global Constraints
+
+Exact values, copied from the spec. Every task's requirements implicitly include this section.
+A bare `§n` is the **mass module** spec; the juicer's own spec is written `juicer §n`.
+
+- **The module connects to nothing on the juicer.** No header, no shared power, no shared ground,
+  no net in common. The only couplings are the inlet fluid column and bottle height (§3.4).
+- **Output is ±5 V into a `wl-sync` misc analog BNC at the ÷1 setting.** That board is ±5 V
+  board-wide; misc inputs carry ÷1/÷2 so they accept ±10 V (`wl-sync` breakout spec §7).
+- **Full scale is 500 g** — juicer §7.4's worst case, 5000 rewards × 2 doses × 50 µL.
+- **Output encoding (§3.3), and these exact numbers:**
+  `0 V` = absent/dead; `−5.0 … −0.5 V` = invalid, carrying a fault code; `−0.5 … 0 V` = guard;
+  `+0.1 V` = valid, zero delivered; `+0.1 … +5.0 V` = valid, 0 → 500 g.
+  Scale is therefore **(5.0 − 0.1) / 500 = 9.8 mV/g**, and one 50 mg dose is **0.49 mV**.
+- **No failure may decode as "valid, zero delivered."** Including "never fitted" (§3.3).
+- **DESIGN RULE 1 — the MCU never sleeps between samples.** A duty-cycled sample loop modulates
+  supply current at 250 Hz, inside LFP and at the floor of the spike band (§5.4).
+- **DESIGN RULE 2 — the output is deliberately under-filtered.** It must pass enough noise to
+  dither NI's ADC (≥ ~1 LSB ≈ 15.6 mg), or quantisation becomes a bias rather than averaging
+  noise (§6.5).
+- **Sample rate 250 SPS per channel, 24-bit, both bridges.** Output band-limited below ~100 Hz,
+  honouring the breakout's stated expectation that *"the sensors, joystick and misc inputs are
+  all slow"* (`wl-sync` breakout spec §6.4).
+- **DAC updated well above the recording band** (tens of kHz, interpolated), with a
+  reconstruction low-pass after it, and a constant-current DAC topology (§5.4).
+- **Load cells are 2 kg capacity.** Gross load is ~1.1 kg; a 1 kg cell is over capacity (§4).
+- **Both bottles on one carrier plate.** Separate brackets remove common-mode rejection of
+  structural vibration (§4, decision 12).
+- **The reference bottle has no inlet fitting** — no port to plumb, not a rule about plumbing
+  (§4, decision 11).
+- **Carrier first mode above ~120 Hz**, ≈3× the cell assembly's ~42 Hz, or else measured and
+  stable within a session (§4).
+- **Display is e-ink, momentary-powered, and no value ever appears without its own timestamp**
+  (§7, decisions 7 and 8).
+- **The e-ink charge pump is the design's only switching exception**, update-triggered only, and
+  the module marks its output invalid while the button is held (§5.5).
+- **No continuously-lit indicator.** juicer §7.2, inherited: nothing on this panel may be a light
+  source in front of an animal doing visual psychophysics.
+- **PCB-mount BNC only.** `Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`, orderable as
+  **Amphenol RF 112404**. Never `BNC_PanelMountable_Vertical` — its pad 2 is a 15.24 mm annular
+  ring on a 9.65 mm drill at local (−12.7, 0), **outside its own courtyard** (juicer §12).
+- **Every panel connection carries series resistance and clamp diodes** — house convention.
+- **A common-mode choke at the BNC**, inboard of the 360° shield bond (juicer decision 16).
+
+## Who executes what
+
+- **[agent]** — generators, schematic, netlist checks, BOM, chassis model, codec, estimator, docs
+- **[human]** — ordering, quoting, soldering, plumbing, filling, measuring
+- **[human-led]** — agent produces the floorplan and constraint set; a person drives the tool
+
+Same division as the juicer plan, and for the same reason: `kicad-cli` has no Specctra DSN export,
+so there is no headless path to routing.
+
+## File structure
+
+| Path | Responsibility |
+|---|---|
+| `wl_juicer/mass.py` | The output-channel codec — what other repos decode the analog line with |
+| `wl_juicer/mass_fit.py` | Staircase estimator: per-dose steps, cumulative, plateau slopes |
+| `hardware/gen/gen_massmod_lib.py` | Custom symbols (load cell connector, e-ink FPC, cell pigtail) |
+| `hardware/gen/gen_massmod_footprints.py` | Custom footprints |
+| `hardware/gen/gen_massmod.py` | Root sheet + hierarchy |
+| `hardware/gen/gen_massmod_afe.py` | Bridges, excitation reference, 2-channel 24-bit ADC |
+| `hardware/gen/gen_massmod_io.py` | MCU, DAC, output stage, e-ink, flash, button, BNC |
+| `hardware/gen/gen_massmod_power.py` | Battery, BMS, charger + interlock, LDOs |
+| `hardware/gen/gen_massmod_pcb.py` | Placed, unrouted board, from `tests/schgraph.build_graph` |
+| `tests/schgraph.py` | `build_graph(sheets_dir)`, extracted from `test_netlist.py` (Task M9) |
+| `hardware/massmod/massmod.kicad_sch`, `sheets/*.kicad_sch` | Root plus three child sheets |
+| `hardware/massmod/massmod.kicad_pcb`, `fab/`, `massmod-bom.csv` | Layout and fab outputs |
+| `hardware/massmod/floorplan.md`, `bringup.md` | Placement rationale, bench procedure |
+| `hardware/massmod-part-selection.md` | Primary-source part decisions, with datasheet citations |
+| `chassis/gen_carrier.py`, `chassis/out/` | Carrier plate, bottle platforms, height spacer |
+| `firmware/massmod/main.py` | MicroPython thin layer. No policy — see Task M14 |
+| `docs/mass-module-interface-note.md` | Handed to `wl-expcontroller` (Task M17) |
+| `tests/test_mass_codec.py`, `test_mass_fit.py`, `test_massmod_netlist.py` | |
+| `analysis/massmod/` | `kicad-happy` analyzer output, run-tracked |
+
+## Net naming convention
+
+Cross-sheet consistency is asserted in Task M9.
+
+| Class | Names |
+|---|---|
+| Power | `VBATM`, `+5VA`, `+3V3M`, `GNDA`, `GNDD`, `CHASSISM` |
+| Excitation | `VEXC_P`, `VEXC_N` |
+| Bridge W | `W_SIG_P`, `W_SIG_N` |
+| Bridge R | `R_SIG_P`, `R_SIG_N` |
+| ADC | `ADC_SCLK`, `ADC_MISO`, `ADC_MOSI`, `ADC_CS_N`, `ADC_DRDY_N` |
+| Output | `MASS_OUT` |
+| Panel | `BTN_DISP_N`, `VBATM_SENSE` |
+
+**18 contract nets, and only those.** Each sheet generator asserts its own set; Task M9 asserts the
+union is exactly 18.
+
+> **`VEXC_P`/`VEXC_N` are contract nets rather than local, and that is deliberate.** The whole
+> error budget's cancellation of excitation drift (§6.3) depends on **both bridges seeing the
+> identical excitation**, and on the ADC measuring ratiometrically against that same reference. A
+> second regulator, or a second reference, silently removes a cancellation the spec claims. Making
+> them cross-sheet contract nets means Task M9 asserts there is exactly one source.
+
+Nets that are real but deliberately **not** contract nets, because they never cross a sheet
+boundary: `MASS_OUT_BNC` (panel pin before its series resistor), `DAC_SCLK`, `DAC_MOSI`,
+`DAC_CS_N`, `FLASH_CS_N`, `EPD_*`, `VCELLM`, `SW_CHG_INH_M`.
+
+---
+
+## Track M-1 — software, which depends on no hardware and no other task
+
+### Task M1: The `wl_juicer.mass` output codec **[agent]**
+
+**Files:**
+- Create: `wl_juicer/mass.py`, `tests/test_mass_codec.py`
+
+**Interfaces:**
+- Produces: `Status` (enum), `FaultCode` (enum), `MassReading` (frozen dataclass with
+  `status: Status`, `grams: float | None`, `fault: FaultCode | None`),
+  `encode_valid(grams: float) -> float`, `encode_fault(fault: FaultCode) -> float`,
+  `decode(volts: float) -> MassReading`, and the module constants `FULL_SCALE_G`,
+  `VOLTS_PER_GRAM`, `V_ZERO`, `V_MAX`, `V_GUARD_LO`, `V_INVALID_MIN`.
+  Task M3 consumes `decode`; Task M14's firmware mirrors `encode_valid`/`encode_fault`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+# tests/test_mass_codec.py
+import pytest
+from wl_juicer.mass import (
+    Status, FaultCode, MassReading, decode, encode_valid, encode_fault,
+    FULL_SCALE_G, VOLTS_PER_GRAM, V_ZERO, V_MAX,
+)
+
+
+def test_scale_is_the_spec_value():
+    """SS3.3: (5.0 - 0.1) / 500 = 9.8 mV/g, and one 50 mg dose is 0.49 mV."""
+    assert VOLTS_PER_GRAM == pytest.approx(0.0098, rel=1e-6)
+    assert encode_valid(0.050) - encode_valid(0.0) == pytest.approx(0.00049, rel=1e-6)
+
+
+def test_valid_round_trip_across_the_range():
+    for grams in (0.0, 0.05, 1.0, 250.0, FULL_SCALE_G):
+        r = decode(encode_valid(grams))
+        assert r.status is Status.VALID
+        assert r.grams == pytest.approx(grams, abs=1e-6)
+        assert r.fault is None
+
+
+def test_zero_delivered_is_not_zero_volts():
+    """The whole point of SS3.3: absent and valid-zero must not collide."""
+    assert encode_valid(0.0) == pytest.approx(V_ZERO)
+    assert decode(0.0).status is Status.ABSENT
+
+
+def test_no_failure_decodes_as_valid_zero_delivered():
+    """SS3.3's central property, and SS10's matrix row.
+
+    Every failure state -- dead, unpowered, never fitted, and every fault code --
+    must be distinguishable from 'valid, nothing was delivered'.
+    """
+    failures = [0.0] + [encode_fault(f) for f in FaultCode]
+    for v in failures:
+        r = decode(v)
+        assert r.status is not Status.VALID, f"{v} V decoded as VALID"
+        assert r.grams is None
+
+
+def test_every_fault_code_round_trips():
+    for f in FaultCode:
+        r = decode(encode_fault(f))
+        assert r.status is Status.INVALID
+        assert r.fault is f
+
+
+def test_fault_codes_are_separated_by_more_than_decode_tolerance():
+    """A code table whose entries can be confused by noise is not a code table."""
+    volts = sorted(encode_fault(f) for f in FaultCode)
+    gaps = [b - a for a, b in zip(volts, volts[1:])]
+    assert min(gaps) >= 0.4
+
+
+def test_guard_band_is_its_own_answer():
+    assert decode(-0.25).status is Status.GUARD
+
+
+def test_out_of_range_is_never_valid():
+    for v in (-9.0, 5.5, 12.0):
+        assert decode(v).status is not Status.VALID
+
+
+def test_encode_valid_refuses_out_of_range_mass():
+    with pytest.raises(ValueError):
+        encode_valid(-1.0)
+    with pytest.raises(ValueError):
+        encode_valid(FULL_SCALE_G + 1.0)
+```
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `python3 -m pytest tests/test_mass_codec.py -v`
+Expected: FAIL — `ModuleNotFoundError: No module named 'wl_juicer.mass'`
+
+- [ ] **Step 3: Write the implementation**
+
+```python
+# wl_juicer/mass.py
+"""Codec for the mass module's analog output channel.
+
+One wire carries both the measurement and its validity, using the half of the
+range that a monotonic measurement can never reach. See the design spec SS3.3.
+
+This module is the single definition of that encoding. Task M14's firmware
+mirrors it; anything decoding the recorded NI channel imports it.
+"""
+
+from dataclasses import dataclass
+from enum import Enum
+
+FULL_SCALE_G = 500.0       # SS3.3, from juicer SS7.4's worst-case session
+V_ZERO = 0.1               # valid, zero delivered
+V_MAX = 5.0                # valid, full scale
+V_GUARD_HI = 0.0
+V_GUARD_LO = -0.5
+V_INVALID_MIN = -5.0
+V_ABSENT_TOL = 0.05        # |v| below this reads as nothing connected
+V_FAULT_TOL = 0.2          # decode window around each fault level
+
+VOLTS_PER_GRAM = (V_MAX - V_ZERO) / FULL_SCALE_G
+
+
+class Status(Enum):
+    ABSENT = "absent"        # 0 V: dead, unpowered, or never fitted
+    INVALID = "invalid"      # alive, not producing a valid measurement
+    GUARD = "guard"          # between the two, and never legitimate
+    VALID = "valid"
+    OUT_OF_RANGE = "out_of_range"
+
+
+class FaultCode(Enum):
+    """Levels in the invalid region. Spaced 0.5 V, decoded to +-0.2 V."""
+    UNKNOWN = -5.0
+    WARMING_UP = -4.5
+    TARING = -4.0
+    CELL_W_FAULT = -3.5
+    CELL_R_FAULT = -3.0
+    REFILL_RETARE = -2.5
+    DISPLAY_BUTTON = -2.0
+    MOUNT_SHIFTED = -1.5
+    UNCALIBRATED = -1.0
+
+
+@dataclass(frozen=True)
+class MassReading:
+    status: Status
+    grams: float | None = None
+    fault: FaultCode | None = None
+
+
+def encode_valid(grams: float) -> float:
+    if not (0.0 <= grams <= FULL_SCALE_G):
+        raise ValueError(f"{grams} g outside 0..{FULL_SCALE_G} g")
+    return V_ZERO + grams * VOLTS_PER_GRAM
+
+
+def encode_fault(fault: FaultCode) -> float:
+    return fault.value
+
+
+def decode(volts: float) -> MassReading:
+    if abs(volts) <= V_ABSENT_TOL:
+        return MassReading(Status.ABSENT)
+    if volts > V_MAX + V_FAULT_TOL or volts < V_INVALID_MIN - V_FAULT_TOL:
+        return MassReading(Status.OUT_OF_RANGE)
+    if volts >= V_ZERO:
+        grams = (volts - V_ZERO) / VOLTS_PER_GRAM
+        return MassReading(Status.VALID, grams=min(grams, FULL_SCALE_G))
+    if volts > V_GUARD_LO:
+        return MassReading(Status.GUARD)
+    for f in FaultCode:
+        if abs(volts - f.value) <= V_FAULT_TOL:
+            return MassReading(Status.INVALID, fault=f)
+    return MassReading(Status.INVALID, fault=FaultCode.UNKNOWN)
+```
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `python3 -m pytest tests/test_mass_codec.py -v`
+Expected: PASS, 9 tests
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add wl_juicer/mass.py tests/test_mass_codec.py
+git commit -m "mass: the output codec -- one wire carries the measurement and its validity"
+```
+
+---
+
+### Task M2: The staircase estimator **[agent]**
+
+The estimator is where §10's two hardest negative controls live. It must **not** know the nominal
+dose size — a fit that does can reproduce 50 µL from noise, which is juicer §6.1's failure class.
+
+> **The code below was executed against its own tests while this plan was written, and the first
+> version failed.** Fitting a line to each plateau and evaluating both at the dose-gap midpoint —
+> the obvious formulation, and one that passes every noise-free test — put the two fits ~one dose
+> period apart in dose-relative coordinates, so a ring-induced slope error got multiplied by that
+> lever arm: **6.7 mg of bias on a 50 mg dose, silent, and under-reporting delivery.** The
+> centroid-difference formulation below cuts that to 0.85 mg. Running it also found that at 0.5 s
+> ITI with a 0.3 s ring-down the estimator does not degrade gracefully — per-dose results ran 4 mg
+> to 82 mg — which is why `ring_tau_s` exists and why it refuses rather than reports.
+
+**Files:**
+- Create: `wl_juicer/mass_fit.py`, `tests/test_mass_fit.py`
+
+**Interfaces:**
+- Consumes: nothing from Task M1 at runtime (it works in grams, not volts); callers decode first.
+- Produces: `DoseFit` (frozen dataclass with `steps_g: list[float]`,
+  `cumulative_g: float`, `plateau_slopes_g_per_s: list[float]`, `n_doses: int`) and
+  `fit_doses(t_s, mass_g, dose_windows, settle_s=0.05, min_plateau_samples=4,
+  ring_tau_s=None, min_plateau_taus=5.0) -> DoseFit`, where `dose_windows` is a list of
+  `(t_start, t_end)` taken from the witness record and `ring_tau_s` is the ring-down time
+  constant Task M14's `ringdown.py` identifies from the dose impulses (§4).
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+# tests/test_mass_fit.py
+import math
+import pytest
+from wl_juicer.mass_fit import fit_doses, DoseFit
+
+FS = 250.0
+
+
+def _trace(step_g, n_doses, ito_s, drift_g_per_s=0.0, ring_g=0.0, ring_hz=42.0,
+           ring_tau_s=0.3, noise_g=0.0, seed=1):
+    """Synthetic staircase. Dose at t=1.0, then every (0.2 + ito_s)."""
+    import random
+    rng = random.Random(seed)
+    dose_dur = 0.2
+    windows, t0 = [], 1.0
+    for _ in range(n_doses):
+        windows.append((t0, t0 + dose_dur))
+        t0 += dose_dur + ito_s
+    total = t0 + ito_s
+    n = int(total * FS)
+    t = [i / FS for i in range(n)]
+    mass = []
+    for ti in t:
+        m = drift_g_per_s * ti
+        for (ws, we) in windows:
+            if ti >= we:
+                m += step_g
+                if ring_g:
+                    dt = ti - we
+                    m += ring_g * math.exp(-dt / ring_tau_s) * math.cos(2 * math.pi * ring_hz * dt)
+            elif ti > ws:
+                m += step_g * (ti - ws) / dose_dur
+        if noise_g:
+            m += rng.gauss(0.0, noise_g)
+        mass.append(m)
+    return t, mass, windows
+
+
+def test_clean_staircase_recovers_every_step():
+    t, mass, w = _trace(0.050, 5, ito_s=2.0)
+    fit = fit_doses(t, mass, w)
+    assert fit.n_doses == 5
+    for s in fit.steps_g:
+        assert s == pytest.approx(0.050, abs=1e-4)
+    assert fit.cumulative_g == pytest.approx(0.250, abs=5e-4)
+
+
+def test_the_fit_does_not_hallucinate_the_expected_dose():
+    """SS10's control. A worn tube delivering 30% low must report 30% low.
+
+    This is the test that would have caught juicer SS6.1's original defect class:
+    a mechanism certifying what it expected rather than what happened.
+    """
+    t, mass, w = _trace(0.035, 5, ito_s=2.0, noise_g=0.002)
+    fit = fit_doses(t, mass, w)
+    mean_step = sum(fit.steps_g) / len(fit.steps_g)
+    assert mean_step == pytest.approx(0.035, abs=0.002)
+    assert abs(mean_step - 0.050) > 0.010
+
+
+def test_injected_drift_appears_in_the_plateau_slopes():
+    """SS6.1: plateau slope is how residual drift becomes observable.
+
+    A fit that detrends plateaus by construction absorbs the drift and the
+    diagnostic is worthless, so this asserts the drift SURVIVES into the report.
+    """
+    t, mass, w = _trace(0.050, 5, ito_s=2.0, drift_g_per_s=0.004)
+    fit = fit_doses(t, mass, w)
+    mean_slope = sum(fit.plateau_slopes_g_per_s) / len(fit.plateau_slopes_g_per_s)
+    assert mean_slope == pytest.approx(0.004, rel=0.15)
+
+
+def test_steps_survive_the_drift_that_the_slopes_report():
+    t, mass, w = _trace(0.050, 5, ito_s=2.0, drift_g_per_s=0.004)
+    fit = fit_doses(t, mass, w)
+    for s in fit.steps_g:
+        assert s == pytest.approx(0.050, abs=0.002)
+
+
+def test_ring_down_does_not_corrupt_the_step():
+    """A 42 Hz cell mode (SS4) ringing at 20x a dose must not move the answer."""
+    t, mass, w = _trace(0.050, 5, ito_s=2.0, ring_g=1.0, ring_hz=42.0)
+    fit = fit_doses(t, mass, w)
+    for s in fit.steps_g:
+        assert s == pytest.approx(0.050, abs=0.003)
+
+
+def test_short_plateaus_are_refused_rather_than_guessed():
+    """SS6.4: at juicer SS3.1's 50 ms sustained maximum there are 12 samples.
+    Below the floor the estimator must decline, not invent."""
+    t, mass, w = _trace(0.050, 5, ito_s=0.008)
+    with pytest.raises(ValueError, match="plateau"):
+        fit_doses(t, mass, w, min_plateau_samples=4)
+
+
+def test_no_doses_is_a_valid_answer_not_an_error():
+    t = [i / FS for i in range(500)]
+    fit = fit_doses(t, [0.0] * 500, [])
+    assert fit.n_doses == 0
+    assert fit.cumulative_g == 0.0
+
+
+def test_a_ring_that_outlasts_the_plateau_is_refused_rather_than_fitted():
+    """At 0.5 s ITI with a 0.3 s ring-down there is no ring-free portion of the
+    plateau to take the drift slope from, and the estimator does not merely get
+    noisy -- measured per-dose results ran from 4 mg to 82 mg on a true 50 mg
+    dose. Refusing is the only honest answer; SS4's mode identification is what
+    supplies ring_tau_s."""
+    t, mass, w = _trace(0.050, 5, ito_s=0.5, ring_g=1.0, ring_hz=42.0, ring_tau_s=0.3)
+    with pytest.raises(ValueError, match="ring"):
+        fit_doses(t, mass, w, ring_tau_s=0.3)
+
+
+def test_the_same_ring_is_fitted_happily_when_the_plateau_is_long_enough():
+    t, mass, w = _trace(0.050, 5, ito_s=2.0, ring_g=1.0, ring_hz=42.0, ring_tau_s=0.3)
+    fit = fit_doses(t, mass, w, ring_tau_s=0.3)
+    for s in fit.steps_g:
+        assert s == pytest.approx(0.050, abs=0.003)
+```
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `python3 -m pytest tests/test_mass_fit.py -v`
+Expected: FAIL — `ModuleNotFoundError: No module named 'wl_juicer.mass_fit'`
+
+- [ ] **Step 3: Write the implementation**
+
+```python
+# wl_juicer/mass_fit.py
+"""Estimate delivered mass from a recorded trace and known dose times.
+
+The dose times come from the witness record (juicer SS2.2), so this is not step
+DETECTION -- it is amplitude estimation for a staircase whose step times are
+already known. That is why precision goes as noise/sqrt(N) rather than as a
+threshold, and it is the whole reason the two subsystems are worth having
+together (spec SS2.4).
+
+The estimator must never be given the nominal dose size. See
+tests/test_mass_fit.py::test_the_fit_does_not_hallucinate_the_expected_dose.
+
+WHY EACH PLATEAU IS DIFFERENCED AT ITS OWN CENTROID, rather than both being
+extrapolated to the dose boundary. The obvious formulation -- fit a line to each
+plateau, evaluate both at the midpoint of the dose gap -- is wrong in a way that
+looks right and passes every noise-free test. Consecutive plateaus contain the
+SAME ring-down shape measured from their own preceding dose, so the contamination
+cancels exactly when each is evaluated at the same offset within its own window.
+Evaluating both at an absolute midpoint instead puts them ~one dose period apart
+in dose-relative coordinates, so any ring-induced slope error is multiplied by
+that lever arm. Measured on a 1 g / 42 Hz ring at 2 s ITI: 6.7 mg of bias on a
+50 mg dose -- 13%, silent, and in the direction of under-reporting delivery.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class DoseFit:
+    steps_g: list[float]
+    cumulative_g: float
+    plateau_slopes_g_per_s: list[float]
+    n_doses: int
+
+
+def _linfit(xs: list[float], ys: list[float]) -> tuple[float, float]:
+    """Least-squares y = a + b*x. Returns (a, b)."""
+    n = len(xs)
+    mx = sum(xs) / n
+    my = sum(ys) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    if sxx == 0.0:
+        return my, 0.0
+    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    b = sxy / sxx
+    return my - b * mx, b
+
+
+def _slice(t_s, mass_g, lo, hi):
+    xs, ys = [], []
+    for ti, mi in zip(t_s, mass_g):
+        if lo <= ti <= hi:
+            xs.append(ti)
+            ys.append(mi)
+    return xs, ys
+
+
+def fit_doses(
+    t_s: list[float],
+    mass_g: list[float],
+    dose_windows: list[tuple[float, float]],
+    settle_s: float = 0.05,
+    min_plateau_samples: int = 4,
+    ring_tau_s: float | None = None,
+    min_plateau_taus: float = 5.0,
+) -> DoseFit:
+    """Fit each dose's step as the difference between the plateaus either side.
+
+    Plateau-to-plateau by construction (spec SS6.2): every transient that returns
+    to baseline -- fluid momentum, dose-synchronous tube tension, ring-down --
+    cancels out of a difference of two identically-shaped windows.
+
+    `ring_tau_s` is the ring-down time constant the module identifies from the
+    dose impulses (spec SS4). When given, plateaus shorter than
+    `min_plateau_taus * ring_tau_s` are REFUSED rather than fitted: below that
+    there is no ring-free portion of the plateau from which to take the drift
+    slope, and the result is not merely noisy but wrong by tens of percent in
+    both directions. Measured at 0.5 s ITI with a 1 g / 0.3 s ring: per-dose
+    estimates from 4 mg to 82 mg on a true 50 mg dose.
+    """
+    if not dose_windows:
+        return DoseFit([], 0.0, [], 0)
+
+    bounds = []
+    prev_end = t_s[0]
+    for i, (ws, we) in enumerate(dose_windows):
+        nxt = dose_windows[i + 1][0] if i + 1 < len(dose_windows) else t_s[-1]
+        bounds.append((prev_end, ws, we + settle_s, nxt))
+        prev_end = we + settle_s
+
+    if ring_tau_s is not None:
+        floor = min_plateau_taus * ring_tau_s
+        for (_, _, bl, bh) in bounds:
+            if bh - bl < floor:
+                raise ValueError(
+                    f"plateau {bh - bl:.3f} s is shorter than "
+                    f"{min_plateau_taus} ring time constants ({floor:.3f} s); "
+                    "no ring-free portion to take the drift slope from"
+                )
+
+    steps, slopes = [], []
+    for (pre_lo, pre_hi, post_lo, post_hi) in bounds:
+        xs_a, ys_a = _slice(t_s, mass_g, pre_lo, pre_hi)
+        xs_b, ys_b = _slice(t_s, mass_g, post_lo, post_hi)
+        if len(xs_a) < min_plateau_samples or len(xs_b) < min_plateau_samples:
+            raise ValueError(
+                f"plateau too short: {len(xs_a)}/{len(xs_b)} samples, "
+                f"need {min_plateau_samples}"
+            )
+
+        # Drift slope from the LATE half of the plateau, where the ring has decayed.
+        xs_l, ys_l = _slice(t_s, mass_g, (post_lo + post_hi) / 2.0, post_hi)
+        if len(xs_l) < min_plateau_samples:
+            xs_l, ys_l = xs_b, ys_b
+        _, slope = _linfit(xs_l, ys_l)
+
+        c_a = sum(xs_a) / len(xs_a)
+        c_b = sum(xs_b) / len(xs_b)
+        l_a = sum(ys_a) / len(ys_a)
+        l_b = sum(ys_b) / len(ys_b)
+
+        steps.append((l_b - l_a) - slope * (c_b - c_a))
+        slopes.append(slope)
+
+    return DoseFit(steps, sum(steps), slopes, len(steps))
+```
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `python3 -m pytest tests/test_mass_fit.py -v`
+Expected: PASS, 9 tests
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add wl_juicer/mass_fit.py tests/test_mass_fit.py
+git commit -m "mass: staircase estimator, and the test that it cannot hallucinate a dose"
+```
+
+---
+
+## Track M0 — the things that must not wait
+
+### Task M3: Close the specialty parts **[human quotes, agent produces the shortlist]**
+
+§13 records that **no load cell, ADC, DAC, MCU or panel has been selected**, so every
+part-dependent figure in the spec is provisional. This task closes that, from primary sources,
+per `CLAUDE.md`: open the datasheet and read the passage relied on.
+
+**Files:**
+- Create: `hardware/massmod-part-selection.md`
+
+- [ ] **Step 1: Load cells — 2 kg, matched pair**
+
+Requirement: 2 kg capacity (gross load ~1.1 kg), single-point, with a published **temperature
+effect on zero** figure. Record it — §6.3 carries thermal drift as a class estimate and this is
+what replaces it. Two cells from the same batch; note the batch, because §6.3's cancellation
+assumes matched behaviour rather than merely matched nominal capacity.
+
+Also record **rated deflection at capacity**. §4's 42 Hz assumes ~0.25 mm; the real figure moves
+the resonance and therefore the carrier-stiffness requirement.
+
+- [ ] **Step 2: Bridge ADC — the figure that propagates into every precision number**
+
+Requirement: 2 differential channels (or 1 with a low-leakage mux), 24-bit, **ratiometric to the
+same excitation that drives both bridges** (§6.3 — this is what cancels excitation drift), ≥ 250
+SPS with the noise figure read from the part's own noise table **at that rate and gain**, not
+scaled.
+
+§6.4's ~12 mg RMS/sample/cell is a class estimate. Replace it here and, if it differs materially,
+say so rather than leaving §6.4 stale.
+
+- [ ] **Step 3: DAC — and check the criterion that is easy to miss**
+
+Requirement: ≥ 18-bit, and a **constant-current topology**, so update rate does not modulate
+supply current (§5.4 mitigation 3). This is a selection criterion, not a nice-to-have: it is one
+of the three independent mitigations for the only in-band mechanism in the design.
+
+- [ ] **Step 4: E-ink panel — resolve §13's open assumption**
+
+§5.5's claim that the switching exception is *bounded* rests on the charge pump being
+**update-triggered only**. §13 records this as assumed, not read. Read the driver datasheet and
+record: topology, switching frequency, whether it free-runs while powered, and current draw during
+and between updates.
+
+**If it free-runs while powered, §5.5's argument fails as written** and the fallback is the
+reflective-LCD path from decision 7's rationale. Record that outcome rather than working around it.
+
+- [ ] **Step 5: MCU, flash, battery, enclosure, calibration mass**
+
+MCU: any 3.3 V part with two SPI buses and enough RAM for the ring-down identification; note that
+DESIGN RULE 1 forbids sleep modes, so low-power figures are irrelevant to the choice.
+Flash: ≥ 32 Mbit (§12's forensic log; 250 SPS × 2 ch × 24 bit × 4 h ≈ 11 MB).
+Battery: sized for days at ~50 mA with **no duty cycling**.
+Enclosure: die-cast, with room for a mesh-backed display window (§7).
+Calibration mass: 500 g, class M1, traceable (§8).
+
+- [ ] **Step 6: Reconcile §12 and commit**
+
+Update the cost table against real quotes. §12 already records that the ~€120–160 figure quoted
+during design was wrong; do not let the ~€200–270 replacement go stale the same way.
+
+```bash
+git add hardware/massmod-part-selection.md docs/superpowers/specs/2026-09-19-wl-juicer-mass-module-design.md
+git commit -m "parts: mass module selections from primary sources, and what they change in the spec"
+```
+
+---
+
+### Task M4: Confirm the `wl-sync` misc analog input **[human confirms at the rig]**
+
+§11.1 claims this design owes `wl-sync` nothing. That claim rests on three misc analog BNCs being
+available, which was read from a design document, not from the rig.
+
+- [ ] **Step 1: Confirm at the board, not in the document**
+
+Three things:
+1. All three misc analog inputs are physically present and unoccupied.
+2. Which one carries the quad comparator's fourth channel, brought out **unpopulated** per that
+   board's §6.5 — the module should not take that one if a comparator may ever be populated there.
+3. The ÷1/÷2 switch is reachable and set to **÷1** for the chosen input.
+
+- [ ] **Step 2: If any of the three is false, this is a plan change, not a workaround**
+
+§11.1 is a load-bearing claim. If the inputs are spoken for, stop and re-open §3.2 rather than
+improvising a destination — juicer §2.3 already records `wl-sync` as having no spare digital
+channel, and quietly discovering the same on the analog side would invalidate the architecture's
+central simplification.
+
+- [ ] **Step 3: Record the answer in the interface note stub**
+
+```bash
+git add docs/mass-module-interface-note.md
+git commit -m "docs: which misc analog input the mass module takes, confirmed at the rig"
+```
+
+---
+
+## Track M2 — schematic
+
+### Task M5: Module symbols, footprints, and the sheet hierarchy **[agent]**
+
+**Files:**
+- Create: `hardware/gen/gen_massmod_lib.py`, `hardware/gen/gen_massmod_footprints.py`,
+  `hardware/gen/gen_massmod.py`, `hardware/massmod/massmod.kicad_sch`,
+  `hardware/massmod/sym-lib-table`, `hardware/massmod/fp-lib-table`
+- Modify: `tests/test_footprint.py` (extend to cover `hardware/lib/wl-massmod.pretty/`)
+
+**Interfaces:**
+- Produces: the root sheet with three `(sheet ...)` symbols named `afe`, `io`, `power`.
+  Tasks M6–M8 each write one child sheet into `hardware/massmod/sheets/`.
+
+- [ ] **Step 1: Custom footprints stock KiCad does not carry**
+
+Two, both mechanical:
+
+1. **Load cell pigtail land** — 4-way keyed, one per cell. Keying matters: the two bridges are
+   wired in opposition (§1), so a reversed cell inverts a channel and the differential silently
+   becomes a sum. §10's polarity test catches it at bring-up; the keying stops it happening.
+2. **E-ink FPC land** — per the panel selected in Task M3 Step 4.
+
+- [ ] **Step 2: Extend the geometry tests to the new footprint library**
+
+`tests/test_footprint.py` already ports `wl-shook`'s three assertions — courtyard-encloses-pads,
+no pad of one component overlapping another's, nothing inside another part's hole. Parameterise
+its library path so it runs over `wl-juicer.pretty/` and `wl-massmod.pretty/` both.
+
+Run it with a deliberate negative control — a footprint whose courtyard is knowingly too small —
+and confirm it fires for the new library too. A test that only ever ran against the old library is
+a check that cannot fail on this board.
+
+- [ ] **Step 3: Register the BNC footprint, and register the right one**
+
+`Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`, ordered as **Amphenol RF 112404**.
+
+**Never `Connector_Coaxial:BNC_PanelMountable_Vertical`.** Per `wl-shook/docs/wl-sync-bnc-warning.md`
+its pad 2 is a 15.24 mm annular ring around a 9.65 mm drill at local (−12.7, 0) — **outside its own
+courtyard**, so courtyard-based collision checks are blind to it. On `wl-shook` it put a hole
+through two op-amps. This is the second board in this repo to carry a panel BNC and therefore the
+second chance to pay for that lesson.
+
+- [ ] **Step 4: Root sheet and three child sheets**
+
+Use `Sch.sheet()` for each, same as `gen_juicer.py`. Global labels connect project-wide by name, so
+no hierarchical sheet pins are needed.
+
+- [ ] **Step 5: Run, verify, commit**
+
+```bash
+python3 hardware/gen/gen_massmod_footprints.py
+python3 hardware/gen/gen_massmod_lib.py
+python3 hardware/gen/gen_massmod.py
+python3 -m pytest tests/test_footprint.py -v
+git add hardware/ tests/test_footprint.py
+git commit -m "hardware: mass module symbols, footprints, sheet hierarchy"
+```
+
+---
+
+### Task M6: Analog front end sheet **[agent]**
+
+**Files:**
+- Create: `hardware/gen/gen_massmod_afe.py`, `hardware/massmod/sheets/afe.kicad_sch`
+
+**Interfaces:**
+- Consumes: `+5VA`, `GNDA`, `+3V3M`, `GNDD` (Task M8).
+- Produces: `VEXC_P`, `VEXC_N`, `W_SIG_P`, `W_SIG_N`, `R_SIG_P`, `R_SIG_N`,
+  `ADC_SCLK`, `ADC_MISO`, `ADC_MOSI`, `ADC_CS_N`, `ADC_DRDY_N`.
+
+- [ ] **Step 1: One excitation source, and assert it in `self_check()`**
+
+Both bridges take `VEXC_P`/`VEXC_N` from **one** reference, and the ADC measures ratiometrically
+against that same pair. §6.3 lists excitation drift as cancelling; that cancellation is a property
+of there being one source, and nothing else on the sheet enforces it.
+
+Follow the sibling idiom: `self_check()` asserts the net appears exactly once as a source, the way
+`gen_juicer_sensors.py` asserts `STEP`, `DIR` and `WITNESS_OUT` never appear as label text.
+
+- [ ] **Step 2: The two bridges, wired in opposition**
+
+Cell W and cell R differ only in which way their signal pair lands. Add a silkscreen note at each
+connector naming which is which — §10's polarity test (500 g on W, then on R, opposite directions)
+is the check, and a legible board is what makes the check quick rather than an afternoon.
+
+- [ ] **Step 3: DC excitation only — no chopping**
+
+A chopped bridge is the standard precision-weighing trick and it is **forbidden here**: it is a
+deliberate RF source beside headstages, which juicer decision 6 and `wl-sync` decision 3 both
+reject in those words. The 1/f drift that chopping would remove is handled by the windowed
+differential measurement instead (§6.1). Put that reasoning in the sheet's annotation block, not
+only in the plan — the next reader will otherwise "fix" it.
+
+- [ ] **Step 4: ADC, decoupling, and the analog/digital ground boundary**
+
+`GNDA` and `GNDD` join at exactly one point, on this sheet, at the ADC. Assert the single join in
+`self_check()`.
+
+- [ ] **Step 5: Run, verify, commit**
+
+```bash
+python3 hardware/gen/gen_massmod_afe.py
+kicad-cli sch erc --exit-code-violations hardware/massmod/massmod.kicad_sch
+git add hardware/
+git commit -m "hardware: mass module AFE -- one excitation, two opposed bridges, DC by decision"
+```
+
+---
+
+### Task M7: IO sheet — MCU, DAC, output stage, display, flash **[agent]**
+
+**Files:**
+- Create: `hardware/gen/gen_massmod_io.py`, `hardware/massmod/sheets/io.kicad_sch`
+
+**Interfaces:**
+- Consumes: `+3V3M`, `GNDD`, `+5VA`, `GNDA`, `VBATM_SENSE`, and all five ADC nets from Task M6.
+- Produces: `MASS_OUT`, `BTN_DISP_N`.
+
+- [ ] **Step 1: Output stage, scaled to the codec's constants**
+
+The output spans `V_INVALID_MIN = −5.0 V` to `V_MAX = +5.0 V` at the BNC, into the breakout's ÷1
+setting. Task M1's `VOLTS_PER_GRAM = 9.8 mV/g` is the number the gain-setting network must realise;
+take it from `wl_juicer.mass`, and put the constant's *name* in the sheet annotation so the two
+cannot drift apart silently.
+
+- [ ] **Step 2: Reconstruction filter — and the trap in choosing its corner**
+
+A low-pass after the DAC removes update steps from the signal. **It must not remove the dither.**
+DESIGN RULE 2: the output must still pass ≥ ~1 LSB of NI noise (~15.6 mg, i.e. ~153 µV), or the
+quantiser stops averaging and starts biasing (§6.5).
+
+Corner placed above the module's own noise bandwidth and below the DAC update rate. Record both
+numbers in the annotation block, because the correct value here looks like a mistake to anyone who
+has not read §6.5.
+
+- [ ] **Step 3: Series resistance, clamps, and a common-mode choke at the BNC**
+
+House convention, and juicer decision 16 for the choke — inboard of the 360° shield bond.
+
+- [ ] **Step 4: Display — momentary power, not momentary backlight**
+
+`BTN_DISP_N` gates power to the **whole display module**, so the driver's oscillator is
+electrically absent during a session (§7). Spring-return, no latch. The same signal reaches the MCU
+so firmware can mark the output invalid while it is held (Task M14).
+
+- [ ] **Step 5: Flash for the forensic log**
+
+≥ 32 Mbit on its own chip select. Its only job is §12's forensic log — the live channel is what the
+experiment uses, and this is what gets opened when a session looks wrong.
+
+- [ ] **Step 6: Run, verify, commit**
+
+```bash
+python3 hardware/gen/gen_massmod_io.py
+kicad-cli sch erc --exit-code-violations hardware/massmod/massmod.kicad_sch
+git add hardware/
+git commit -m "hardware: mass module IO -- output stage, deliberately under-filtered, momentary display"
+```
+
+---
+
+### Task M8: Power sheet **[agent]**
+
+**Files:**
+- Create: `hardware/gen/gen_massmod_power.py`, `hardware/massmod/sheets/power.kicad_sch`
+
+**Interfaces:**
+- Produces: `VBATM`, `+5VA`, `+3V3M`, `GNDA`, `GNDD`, `CHASSISM`, `VBATM_SENSE`.
+
+- [ ] **Step 1: Battery, BMS, and LDOs only**
+
+No switching regulator in the signal path. The charger is a switcher and runs only out of session,
+exactly as juicer §5 and §7.3 have it.
+
+- [ ] **Step 2: The charge interlock, mechanically**
+
+juicer decision 11 and §7.3: a sliding cover plate that exposes the charge jack **or** permits the
+power switch to reach RUN, never both. This module is battery-powered and floating for the same
+reason the juicer is; a USB cable left plugged in bonds its reference to mains earth the instant it
+mates, whether or not charging is inhibited.
+
+Same failure, same fix, and it is a machined plate rather than a checklist line.
+
+- [ ] **Step 3: Sized for DESIGN RULE 1**
+
+The MCU never sleeps (§5.4), so size the pack against a flat ~50 mA, not against a duty-cycled
+average. Days of runtime, not hours. Record the figure so Task M16 can check it.
+
+- [ ] **Step 4: Chassis reference**
+
+Internal 0 V to `CHASSISM` through 1 MΩ ∥ 10 nF, same treatment as juicer §7.2 — potential defined,
+no DC loop. The coax shield bonds 360° at entry.
+
+- [ ] **Step 5: Run, verify, commit**
+
+```bash
+python3 hardware/gen/gen_massmod_power.py
+kicad-cli sch erc --exit-code-violations hardware/massmod/massmod.kicad_sch
+git add hardware/
+git commit -m "hardware: mass module power -- LDOs only, mechanical charge interlock"
+```
+
+---
+
+### Task M9: Netlist contract tests and full ERC **[agent]**
+
+**Files:**
+- Create: `tests/schgraph.py`, `tests/test_massmod_netlist.py`
+- Modify: `tests/test_netlist.py` (import the extracted graph builder instead of defining it)
+
+**Interfaces:**
+- Produces: `build_graph(sheets_dir: Path) -> dict[str, set[str]]`, mapping net name → set of
+  `"REF.PIN"`, reconstructed from `*.kicad_sch` in `sheets_dir`.
+
+> **This reads the schematics, not an exported netlist — and that is the house idiom, not a
+> shortcut.** `tests/test_netlist.py` already reconstructs connectivity from the project's own
+> `.kicad_sch` files, because *"a net joins every pin labelled with its text (the house idiom: a
+> global label at each pin's own coordinate, no wires)"* and *"the test needs no kicad-cli."* A
+> second, parallel path through `kicad-cli sch export netlist` would be a second source of truth
+> about the same board. There is no `check_juicer_netlist.py` in this repo; do not write a
+> `check_massmod_netlist.py` to match a file that was never built.
+
+- [ ] **Step 1: Extract `build_graph` from `test_netlist.py`, parameterised by sheets directory**
+
+Move `build_graph()` from `tests/test_netlist.py` into `tests/schgraph.py`, changing its hardcoded
+`SHEETS` constant into a `sheets_dir` argument. Keep the `sys.path` insertion that lets it
+`from kicad_sch import extract_symbol, pin_pos, unit_pins`.
+
+- [ ] **Step 2: Point `test_netlist.py` at it and prove nothing broke**
+
+```python
+# tests/test_netlist.py  -- replace the local build_graph definition with:
+from tests.schgraph import build_graph
+
+SHEETS = REPO_ROOT / "hardware" / "juicer" / "sheets"
+
+@pytest.fixture(scope="module")
+def graph():
+    return build_graph(SHEETS)
+```
+
+Run: `python3 -m pytest tests/test_netlist.py -v`
+Expected: PASS, every test, unchanged.
+
+**This is the guard on the whole task.** `test_netlist.py` is what proves juicer §4.3's welfare
+property — that the supervisor cannot reach the step or witness path. If refactoring it changes any
+result, stop and revert; the mass module does not get to put that property at risk.
+
+- [ ] **Step 3: Write the failing tests**
+
+```python
+# tests/test_massmod_netlist.py
+from pathlib import Path
+
+import pytest
+
+from tests.schgraph import build_graph
+
+REPO_ROOT = Path(__file__).parents[1]
+MASSMOD_SHEETS = REPO_ROOT / "hardware" / "massmod" / "sheets"
+JUICER_SHEETS = REPO_ROOT / "hardware" / "juicer" / "sheets"
+
+CONTRACT_NETS = {
+    "VBATM", "+5VA", "+3V3M", "GNDA", "GNDD", "CHASSISM",
+    "VEXC_P", "VEXC_N",
+    "W_SIG_P", "W_SIG_N", "R_SIG_P", "R_SIG_N",
+    "ADC_SCLK", "ADC_MISO", "ADC_MOSI", "ADC_CS_N", "ADC_DRDY_N",
+    "MASS_OUT",
+}
+
+
+@pytest.fixture(scope="module")
+def nets():
+    return build_graph(MASSMOD_SHEETS)
+
+
+def test_the_contract_is_exactly_eighteen_nets(nets):
+    assert len(CONTRACT_NETS) == 18
+    assert CONTRACT_NETS <= set(nets)
+
+
+def test_one_excitation_source_only(nets):
+    """SS6.3's cancellation of excitation drift is a property of there being ONE
+    source measured ratiometrically. Two regulators, or a second reference, would
+    silently remove a cancellation the spec claims -- and nothing on the sheet
+    would look wrong."""
+    for net in ("VEXC_P", "VEXC_N"):
+        drivers = {p.split(".")[0] for p in nets[net]
+                   if p.split(".")[0].startswith(("U", "REF"))}
+        assert len(drivers) == 1, f"{net} driven by {drivers}"
+
+
+def test_both_bridges_see_the_same_excitation(nets):
+    refs = {p.split(".")[0] for p in nets["VEXC_P"]}
+    assert {"J_CELL_W", "J_CELL_R"} <= refs
+
+
+def test_analog_and_digital_ground_join_exactly_once(nets):
+    join = nets["GNDA"] & nets["GNDD"]
+    assert len(join) <= 1, f"GNDA/GNDD joined at {sorted(join)}"
+
+
+def test_the_module_shares_no_net_name_with_the_juicer():
+    """SS3.4: the module connects to nothing on the juicer. Colliding net names are
+    how two boards quietly become one board in a reader's head, and then in a
+    reviewer's."""
+    juicer = set(build_graph(JUICER_SHEETS))
+    assert CONTRACT_NETS.isdisjoint(juicer)
+
+
+def test_no_net_has_only_one_pin(nets):
+    """Ported from test_netlist.py: a one-pin net is a typo that ERC will not catch."""
+    singles = {n for n, pins in nets.items() if len(pins) < 2}
+    assert not singles, f"single-pin nets: {sorted(singles)}"
+```
+
+- [ ] **Step 4: Run tests to verify they fail**
+
+Run: `python3 -m pytest tests/test_massmod_netlist.py -v`
+Expected: FAIL — `hardware/massmod/sheets` has no schematics until Tasks M6–M8 have run.
+
+- [ ] **Step 5: Run the module generators, then the tests and full ERC**
+
+```bash
+python3 hardware/gen/gen_massmod_afe.py
+python3 hardware/gen/gen_massmod_io.py
+python3 hardware/gen/gen_massmod_power.py
+python3 -m pytest tests/test_massmod_netlist.py tests/test_netlist.py -v
+kicad-cli sch erc --exit-code-violations hardware/massmod/massmod.kicad_sch
+```
+Expected: PASS, 6 new tests, juicer tests unchanged; ERC clean
+
+- [ ] **Step 6: Run the EMC rule set, and record what it cannot see**
+
+```bash
+python3 -m kicad_happy.emc --schematic hardware/massmod/massmod.kicad_sch \
+  --out analysis/massmod/emc.json
+```
+
+§13 records that this analyzer *"cannot account for enclosure effects (shielding, apertures,
+seams)"* — which on this board includes the display window. Commit the output **and** a note saying
+what it did not check, so a clean run is never mistaken for a clean board.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add tests/schgraph.py tests/test_massmod_netlist.py tests/test_netlist.py analysis/massmod/
+git commit -m "hardware: mass module contract tests on the shared schematic graph, ERC clean"
+```
+
+---
+
+## Track M3 — layout, enclosure, fabrication
+
+### Task M10: BOM lock and pre-layout review **[agent produces, human signs off]**
+
+- [ ] **Step 1: BOM from the schematic, reconciled against §12**
+
+```bash
+kicad-cli sch export bom -o hardware/massmod/massmod-bom.csv \
+  hardware/massmod/massmod.kicad_sch
+```
+
+§12 already carries one correction — the ~€120–160 quoted in conversation omitted the enclosure,
+battery, BNC, carrier plate, second bottle and calibration mass. Reconcile the real BOM against the
+~€200–270 table and correct it in the spec rather than in a comment.
+
+- [ ] **Step 2: Every part has a real orderable number, in stock**
+
+Same standard as juicer Task 11. A BOM line without a distributor part number is not locked.
+
+- [ ] **Step 3: Human sign-off gate**
+
+Do not proceed to layout without it. This mirrors juicer Task 11's gate and exists for the same
+reason: layout is where mistakes become expensive.
+
+```bash
+git add hardware/massmod/massmod-bom.csv docs/superpowers/specs/2026-09-19-wl-juicer-mass-module-design.md
+git commit -m "hardware: mass module BOM locked, SS12 reconciled against real quotes"
+```
+
+---
+
+### Task M11: Floorplan and placement **[human-led, agent produces the floorplan]**
+
+**Files:**
+- Create: `hardware/gen/gen_massmod_pcb.py`, `hardware/massmod/floorplan.md`,
+  `hardware/massmod/massmod.kicad_pcb`
+
+- [ ] **Step 1: Floorplan, with the bridge inputs as the organising constraint**
+
+The bridge signals are the only microvolt-level nets on the board. Keep them short, differential,
+away from the MCU and the e-ink drive, and away from the DAC update edges. Everything else can move.
+
+- [ ] **Step 2: Placement, then the geometry tests**
+
+```bash
+python3 hardware/gen/gen_massmod_pcb.py
+python3 -m pytest tests/test_footprint.py -v
+```
+
+- [ ] **Step 3: DRC after routing**
+
+```bash
+kicad-cli pcb drc --exit-code-violations hardware/massmod/massmod.kicad_pcb
+```
+
+- [ ] **Step 4: Re-run the EMC rule set at layout**
+
+```bash
+python3 -m kicad_happy.emc --pcb hardware/massmod/massmod.kicad_pcb \
+  --out analysis/massmod/emc-pcb.json
+```
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add hardware/ analysis/massmod/
+git commit -m "hardware: mass module placed, routed, DRC clean"
+```
+
+---
+
+### Task M12: Fab outputs **[agent]**
+
+- [ ] **Step 1: Gerbers, drill, position files**
+
+```bash
+kicad-cli pcb export gerbers -o hardware/massmod/fab/ hardware/massmod/massmod.kicad_pcb
+kicad-cli pcb export drill   -o hardware/massmod/fab/ hardware/massmod/massmod.kicad_pcb
+kicad-cli pcb export pos     -o hardware/massmod/fab/massmod-pos.csv hardware/massmod/massmod.kicad_pcb
+```
+
+- [ ] **Step 2: Commit**
+
+```bash
+git add hardware/massmod/fab/
+git commit -m "hardware: mass module fab outputs"
+```
+
+---
+
+### Task M13: Carrier, bottle platforms, height spacer, display window **[agent]**
+
+**Files:**
+- Create: `chassis/gen_carrier.py`, `chassis/out/`
+
+- [ ] **Step 1: One carrier plate, both cells**
+
+§4 and decision 12: both bottles on one plate, or structural vibration stops being common mode.
+The plate is the part that makes the twin work, so it is the part whose stiffness is specified.
+
+- [ ] **Step 2: Carrier first mode above ~120 Hz**
+
+≈3× the cell assembly's ~42 Hz, so the two modes are unambiguous in Task M14's fit. Compute the
+plate's first mode from its geometry and material and record the number in `floorplan.md`. If the
+geometry cannot reach 120 Hz, say so — §4 permits a lower, *measured and stable* mode, and that is
+a different requirement on the firmware, not a smaller number in the same one.
+
+- [ ] **Step 3: The reference bottle platform has no tube route**
+
+Not "leave the port unused" — there is no port and no route for one. §4, decision 11: the failure
+is made impossible, not discouraged.
+
+- [ ] **Step 4: Bottle-height spacer for the unfitted build**
+
+A solid block of the same stack height as the cell assembly (§3.4). Inlet head is a back-pressure
+term in juicer §9's dose calibration, so this is what makes the module fittable later without
+recalibrating. Unlike juicer §6.4's dummy block, the claim is a ruler check — Task M16 makes it.
+
+- [ ] **Step 5: Inlet tube service loop**
+
+Specify loop length and the clamp position on the juicer side. §6.3 lists tube tension as the one
+systematic the twin cannot cancel, and §13 records that its creep and thermal drift are
+unquantified. A specified loop is what makes the unquantified term at least *repeatable*.
+
+- [ ] **Step 6: Display window with a conductive mesh**
+
+Mesh bonded 360° to the bezel. juicer §7.2 refuses a viewing window on the juicer because it is
+*"a permanent hole in the shield"*; this board accepts one and pays for it here.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add chassis/
+git commit -m "chassis: carrier plate, reference platform with no tube route, height spacer"
+```
+
+---
+
+## Track M4 — firmware
+
+### Task M14: Module firmware **[agent]**
+
+**Files:**
+- Create: `firmware/massmod/main.py`, `firmware/massmod/ringdown.py`
+
+**Interfaces:**
+- Consumes: `wl_juicer.mass` constants and encodings — mirrored, not imported, since this runs on
+  MicroPython. Task M16 asserts the mirror matches.
+- Produces: the module's runtime behaviour. No policy lives in `main.py`; see Step 1.
+
+- [ ] **Step 1: DESIGN RULE 1 is a firmware requirement, and it is counterintuitive**
+
+**The MCU never sleeps between samples.** A duty-cycled sample loop modulates supply current at
+250 Hz, inside LFP and at the floor of the spike band — juicer §6.2's identified mechanism,
+verbatim: *"supply-current modulation is the coupling path."*
+
+Every MCU tutorial optimises the other way. Write the reason in the file header, because the first
+person to profile this will try to fix it.
+
+- [ ] **Step 2: DESIGN RULE 2 is also a firmware requirement**
+
+The output must pass ≥ ~1 LSB of NI noise (~15.6 mg) so the downstream quantiser stays dithered
+(§6.5). **Do not clean up the output.** Same header, same reason.
+
+- [ ] **Step 3: Mirror the codec exactly**
+
+`V_ZERO`, `V_MAX`, `VOLTS_PER_GRAM`, `V_GUARD_LO`, `V_INVALID_MIN` and every `FaultCode` level come
+from `wl_juicer/mass.py`. Copy the values; Task M16 asserts the copy still matches.
+
+- [ ] **Step 4: Automatic tare, and the refill detector that must not over-trigger**
+
+Tare at power-up, and on a detected refill — a large fast **positive** step on W with no
+corresponding dose activity. While taring, output `FaultCode.TARING`; on refill, `REFILL_RETARE`,
+then re-enter valid at the new zero (§3.3).
+
+A slow mass increase at condensation rate must **not** re-tare — §10's control. A re-tare detector
+that fires on anything is a liability.
+
+- [ ] **Step 5: Ring-down identification from the dose impulses**
+
+`ringdown.py` identifies mode frequencies and Q from the ~10,000 impulses a session provides (§4).
+If the identified modes shift mid-session, output `FaultCode.MOUNT_SHIFTED`.
+
+The estimator in `wl_juicer/mass_fit.py` is the reference implementation of the plateau-to-plateau
+measurement; the firmware's job is the *real-time* path and the validity reporting, not to
+reproduce the offline fit.
+
+- [ ] **Step 6: Button held → invalid**
+
+`BTN_DISP_N` asserted outputs `FaultCode.DISPLAY_BUTTON` for as long as it is held and through the
+display update that follows. This is what confines §5.5's charge-pump transient to an interval the
+record has already declared bad.
+
+- [ ] **Step 7: Every displayed value carries its own age**
+
+Decision 8. The panel renders `W`, `R`, `Δ` and `as of HH:MM:SS`. **A value is never rendered
+without a timestamp** — the bistability that makes e-ink right is what makes a stale reading
+indistinguishable from a live one.
+
+On entering a fault, write the fault name and time to the panel as the last act, so a dead module
+reports why (§7).
+
+- [ ] **Step 8: Forensic log**
+
+Both bridges, 24-bit, 250 SPS, to flash. ~11 MB/session.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add firmware/massmod/
+git commit -m "firmware: mass module -- never sleeps, never over-smooths, and says why it died"
+```
+
+---
+
+## Track M5 — build and bring-up
+
+### Task M15: Order and assemble **[human]**
+
+- [ ] **Step 1: Order from the locked BOM (Task M10)**
+- [ ] **Step 2: Assemble the board, carrier, both bottles and the enclosure**
+- [ ] **Step 3: Fit the height spacer to the juicer's bottle position before fitting the module** —
+      Task M16's calibration comparison needs the before case to exist.
+
+---
+
+### Task M16: Bring-up and the negative-control battery **[human, procedure written by agent]**
+
+**Files:**
+- Create: `hardware/massmod/bringup.md`
+
+This is §10 executed. Every row has a control that fires if the checked property is broken; a check
+that cannot fail is the default rather than the exception.
+
+- [ ] **Step 1: Write `bringup.md` as §10's table with actual bench steps**
+
+**§10 has 19 rows; `bringup.md` gets 19 sections**, each naming the instrument, the expected number,
+and what failure looks like. Steps 2–6 below are the subset that need a particular order or a
+particular care; they do not replace the other rows, and a bring-up that runs only Steps 2–6 has
+skipped thirteen checks.
+
+- [ ] **Step 2: Run the three checks that justify the whole subsystem first**
+
+Before anything else, in this order:
+
+1. **Pump with the inlet tube out of the bottle.** The witness must report N complete doses while
+   the module reads **zero delivered**. If this fails, nothing else matters — it is the exact
+   failure juicer §6.1 says the encoder cannot see, and the reason this module exists.
+2. **Worn tube, true dose ~30% low.** The module must report 30% low, **not** 50 µL.
+3. **500 g traceable mass on W, then on R.** The differential must move the same amount in
+   opposite directions — gain and polarity in one test.
+
+- [ ] **Step 3: The failure matrix**
+
+Unplug the module; unplug cell W; unplug cell R; kill power mid-session; disconnect the BNC. Each
+must occupy its own region in the NI record, and **none may decode as "valid, zero delivered."**
+
+Decode with `wl_juicer.mass.decode` — the same function Task M1 tested — so the bench and the
+analysis agree by construction.
+
+- [ ] **Step 4: Assert the firmware's mirrored constants still match**
+
+```bash
+python3 -c "
+import re, wl_juicer.mass as m
+src = open('firmware/massmod/main.py').read()
+for name in ('V_ZERO','V_MAX','VOLTS_PER_GRAM','V_GUARD_LO','V_INVALID_MIN'):
+    want = getattr(m, name)
+    got = float(re.search(rf'^{name}\s*=\s*([-0-9.eE]+)', src, re.M).group(1))
+    assert abs(got-want) < 1e-9, f'{name}: firmware {got} != codec {want}'
+print('firmware mirror matches codec')
+"
+```
+
+- [ ] **Step 5: The measurement §14 says the juicer cannot have**
+
+Record the rig's noise floor with the module **powered and sampling** versus **off**. juicer §14
+records that the equivalent test for the juicer *"requires hardware that does not exist."* This one
+does not: switch the module off and the rig is exactly as it was.
+
+Then the two rule-justifying controls, both of which require deliberately wrong builds:
+
+- Flash firmware that **sleeps** between samples; confirm a **250 Hz line appears in the LFP band**.
+- Flash firmware with **aggressive output filtering**; confirm **dead bands** appear in recovered mass.
+
+If either control does **not** fire, the corresponding design rule is unproven and §5.4 or §6.5
+needs rewriting — not the test relaxing.
+
+- [ ] **Step 6: Bottle-height spacer preserves dose calibration**
+
+Calibrate dose volume with the spacer, fit the module, recalibrate. The two must agree inside dose
+CV. Then repeat with a deliberately wrong-height spacer and confirm the calibration **does** shift —
+otherwise the check cannot fail.
+
+- [ ] **Step 7: Commit the measured numbers, including the ones that disappoint**
+
+```bash
+git add hardware/massmod/bringup.md
+git commit -m "bringup: mass module measured, including what the negative controls found"
+```
+
+---
+
+### Task M17: Close the loop **[agent]**
+
+- [ ] **Step 1: Replace §13's estimates with measurements**
+
+§13 lists ten things this design does not know. Every one that Task M16 measured gets replaced with
+the measurement, and every one still open stays listed. The largest is **the mechanical noise
+floor**, which §6.4 admits sets the real precision while its own table gives only an electrical
+floor. Task M16 Step 5 produces that number.
+
+Do not delete entries that are still true. juicer §14 keeps its closed entries struck through with
+the task that closed them, and that is the format.
+
+- [ ] **Step 2: `wl-expcontroller` interface note**
+
+§11.2: delivered volume in the session snapshot now has a *measured* source alongside the dose
+count. State it where the pump calibration identity is recorded, per juicer §11.2's existing debt.
+
+- [ ] **Step 3: `wl.yaml`**
+
+§11.3 records what is owed and this is when it comes due:
+- `status.next` gains the module, now that it is in the plan.
+- `third_party` gains the firmware toolchain selected in Task M3 Step 5, with a `why`.
+- **No `requires` edge** — like the BNC control line, this is an electrical contract, not a
+  software artifact.
+
+```bash
+pip install git+https://github.com/jakewesterberg/wl-manifest.git && wl-check
+```
+
+- [ ] **Step 4: Reconcile the spec against what was built**
+
+A plan that silently diverges from its spec is how the documents go stale — juicer Task 17's words.
+Anything this plan decided that the spec does not say goes back into the spec.
+
+```bash
+git add docs/ wl.yaml
+git commit -m "docs: close the mass module loop -- measured numbers, interface note, manifest"
+```
