@@ -355,6 +355,7 @@ def test_negative_control_the_synchroniser_alone_is_not_what_refuses_the_ring(gr
 # 4. THE FULL UNDER-DELIVERY SWEEP, under the timed model.
 # ---------------------------------------------------------------------------
 
+@pytest.mark.slow  # 2400-config sweep; ~33 min. See pyproject "slow" marker.
 @pytest.mark.parametrize("model_name", ["typ", "max"])
 def test_the_under_delivery_bound_is_zero_under_the_timed_model_too(graph, model_name):
     """THE SAME 2400-CONFIGURATION SWEEP `test_witness_logic` runs, run against a model

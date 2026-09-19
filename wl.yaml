@@ -53,6 +53,18 @@ third_party:
   - name: python
     constraint: ">=3.11"
     why: The floor wl-sync declares; matching it keeps one floor in the lab, not two.
+  - name: pytest-xdist
+    constraint: ">=3.8"
+    where: dws
+    why: >-
+      The witness suite is 566 behavioural simulations of the placed circuit and runs
+      60 minutes serially. They are pure-CPU and independent, so -n auto takes the
+      default (non-slow) run to ~2.4 minutes on a 14-core machine, which is the
+      difference between a suite that gets run and one that gets spot-checked. It does
+      NOT help the 2400-configuration under-delivery sweep: that is one indivisible
+      test whose own assertions forbid splitting it, so it carries the `slow` marker
+      instead. Test-runner plugin only; nothing this package produces imports it.
+
   - name: ngspice
     constraint: ">=47"
     where: dws

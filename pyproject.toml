@@ -7,7 +7,7 @@ dependencies = []
 
 [project.optional-dependencies]
 cad = ["build123d>=0.5"]
-dev = ["pytest>=8.0", "build123d>=0.5"]
+dev = ["pytest>=8.0", "pytest-xdist>=3.8", "build123d>=0.5"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -18,3 +18,17 @@ include = ["wl_juicer*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The 2400-configuration under-delivery sweep runs ~33 min and is ONE indivisible test:
+# its own assertions (`runs >= 2400`, `len(offsets_seen) >= 6`) forbid splitting it, which
+# is deliberate -- a collapsed sweep is how fix round 1 reported 0.0000% on a circuit that
+# certified 46.5% under-delivery. So it is marked rather than shrunk, and excluded from the
+# default run so the other 565 tests stay usable during iteration.
+# Measured 2026-09-19 on a 14-core machine, 748 default / 751 total tests:
+#   default         : pytest            -> 12:57 serial, 3:09 with -n auto
+#   everything      : pytest -m ""      -> ~75 min serial, ~33 min with -n auto
+# The default run's floor is NOT core count -- it sits at 511% CPU because the
+# longest surviving test (test_the_cheaper_direction_decodes_all_leave_a_hole,
+# 146 s) is the binding constraint once the sweep is out. Marking more tests slow
+# would buy the last 2 minutes at the cost of default coverage; not worth it.
+markers = ["slow: multi-minute sweeps; excluded by default, run with -m \"\""]
+addopts = "-m 'not slow'"

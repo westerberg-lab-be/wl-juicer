@@ -1729,6 +1729,7 @@ def test_cumulative_slip_never_certifies_a_short_dose(graph, revolutions, slip,
         )
 
 
+@pytest.mark.slow  # 2400-config sweep; ~33 min. See pyproject "slow" marker.
 def test_the_under_delivery_bound_is_zero_for_every_forward_trajectory(graph):
     """The bound §6.1 states, measured rather than asserted, over the axes that matter --
     AND, since fix round 3, split honestly in two, because the two halves are no longer
