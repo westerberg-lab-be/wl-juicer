@@ -461,6 +461,21 @@ def _trace(step_g, n_doses, ito_s, drift_g_per_s=0.0, ring_g=0.0, ring_hz=42.0,
     return t, mass, windows
 
 
+def _retare(t, mass, windows, after_dose, step_g, frac=0.25):
+    """Splice SS3.3's refill re-tare into a trace.
+
+    Mass returns to a new zero `frac` of the way through the plateau that follows
+    dose index `after_dose` -- what the module does on a refill, minus the invalid
+    interval that marks it, which is exactly what a caller loses by not splitting
+    the record there.
+    """
+    gap_start = windows[after_dose][1]
+    gap_end = windows[after_dose + 1][0]
+    t_re = gap_start + frac * (gap_end - gap_start)
+    delivered = (after_dose + 1) * step_g
+    return [m - delivered if ti >= t_re else m for ti, m in zip(t, mass)]
+
+
 def test_clean_staircase_recovers_every_step():
     t, mass, w = _trace(0.050, 5, ito_s=2.0)
     fit = fit_doses(t, mass, w, ring_tau_s=None)
@@ -572,6 +587,48 @@ def test_the_same_ring_is_fitted_happily_when_the_plateau_is_long_enough():
         assert s == pytest.approx(0.050, abs=0.003)
 
 
+def test_a_re_tare_sized_plateau_drop_is_refused():
+    """SS3.3 marks a refill by going invalid, re-taring and re-entering at a new
+    zero. `fit_doses` cannot see that marker -- it works in grams -- so a caller
+    that did not split the record there hands it a trace with the drop inside a
+    plateau. Measured with the guard off: steps of 50.0, 50.0, 50.0, -104.1, 4.1
+    and 50.0 mg, cumulating to 100.0 mg against 300 mg truly delivered -- a 67%
+    under-report of fluid an animal received. The drop is 104.1 mg where the
+    quieter bounding plateau has no scatter at all, so it is refused.
+    """
+    t, mass, w = _trace(0.050, 6, ito_s=2.0)
+    mass = _retare(t, mass, w, after_dose=3, step_g=0.050)
+
+    unguarded = fit_doses(t, mass, w, ring_tau_s=None, retare_sigmas=float("inf"))
+    assert [round(s * 1000, 1) for s in unguarded.steps_g] == [
+        50.0, 50.0, 50.0, -104.1, 4.1, 50.0]
+    assert unguarded.cumulative_g == pytest.approx(0.100, abs=1e-4)
+
+    with pytest.raises(ValueError, match="re-tare"):
+        fit_doses(t, mass, w, ring_tau_s=None)
+
+
+def test_a_true_zero_dose_may_measure_negative_and_is_still_reported():
+    """SS10's tube-out control, and the trap in the test above.
+
+    Pump with the inlet tube out of the bottle: the witness reports N complete
+    doses while the module must read zero delivered. That is the single test
+    justifying this subsystem, and it only works if a genuinely-zero dose is free
+    to come out negative -- at SS6.4's precision the measurement scatters about
+    zero. Measured here at 2 mg per-sample noise: -1.29 to +0.73 mg per dose, one
+    of them negative. A blanket "delivered mass is monotonic, reject negatives"
+    would refuse this trace and turn "nothing was delivered" into an error rather
+    than a measurement. The guard is scaled to the plateaus' own scatter for
+    exactly this reason: -1.29 mg is 1.7 sigma, not 8.
+    """
+    t, mass, w = _trace(0.0, 5, ito_s=2.0, noise_g=0.002)
+    fit = fit_doses(t, mass, w, ring_tau_s=None)
+    assert fit.n_doses == 5
+    assert [round(s * 1000, 2) for s in fit.steps_g] == [-1.29, 0.49, 0.73, 0.06, 0.21]
+    assert min(fit.steps_g) < 0.0
+    assert fit.cumulative_g == pytest.approx(0.0, abs=0.002)
+
+
 def test_late_half_plateau_too_short_is_refused():
     """The late-half plateau (from midpoint to end) must also meet min_plateau_samples.
 
@@ -644,6 +701,13 @@ def _linfit(xs: list[float], ys: list[float]) -> tuple[float, float]:
     return my - b * mx, b
 
 
+def _residual_sd(xs: list[float], ys: list[float]) -> float:
+    """Scatter of a plateau about its own fitted line."""
+    a, b = _linfit(xs, ys)
+    ss = sum((y - (a + b * x)) ** 2 for x, y in zip(xs, ys))
+    return (ss / len(xs)) ** 0.5
+
+
 def _slice(t_s, mass_g, lo, hi):
     xs, ys = [], []
     for ti, mi in zip(t_s, mass_g):
@@ -662,12 +726,18 @@ def fit_doses(
     settle_s: float = 0.05,
     min_plateau_samples: int = 4,
     min_plateau_taus: float = 5.0,
+    retare_sigmas: float = 8.0,
 ) -> DoseFit:
     """Fit each dose's step as the difference between the plateaus either side.
 
     Plateau-to-plateau by construction (spec SS6.2): every transient that returns
     to baseline -- fluid momentum, dose-synchronous tube tension, ring-down --
     cancels out of a difference of two identically-shaped windows.
+
+    PRECONDITION: `t_s`/`mass_g` must be ONE validity-clean, single-tare interval.
+    The caller decodes the channel first (`wl_juicer.mass.decode`), drops every
+    non-VALID sample and splits the record at each re-tare; `fit_doses` works in
+    grams, never sees volts, and so cannot see SS3.3's refill marker itself.
 
     `ring_tau_s` is REQUIRED and keyword-only, because its absence is a decision
     and must be made where it can be read. It is the ring-down time constant the
@@ -698,6 +768,37 @@ def fit_doses(
     `min_plateau_samples` is the minimum number of samples required in each plateau.
     Both the full plateau and the late-half plateau (from the plateau's midpoint)
     must meet this threshold; otherwise the fit is refused rather than attempted.
+
+    `retare_sigmas` is the backstop for the precondition above being broken. SS3.3
+    signals a refill by dropping into the invalid region, re-taring and re-entering
+    at a new zero, "rather than emit a downward jump that preprocessing must guess
+    at" -- but a trace not split there puts that jump inside a plateau. Measured on
+    a 6-dose trace re-tared a quarter of the way through the plateau after dose 4:
+    steps of 50.0, 50.0, 50.0, -104.1, 4.1 and 50.0 mg, cumulating to 100.0 mg
+    against 300 mg true -- a 67% under-report.
+
+    This is NOT "delivered mass is monotonic, so reject negative steps". SS10's
+    tube-out control -- the single test that justifies this subsystem -- feeds a
+    true 0 mg dose, and at SS6.4's precision a genuinely-zero dose must be free to
+    measure negative: -1.29 to +0.73 mg per dose, measured at 2 mg per-sample
+    noise. Refusing those would turn "nothing was delivered" into an error rather
+    than a measurement, which is this project's recurring defect wearing a safety
+    check's clothes.
+
+    So the yardstick is the step's own standard error, propagated from plateau
+    scatter -- residual SD about each plateau's own fitted line -- taking the
+    QUIETER of the two plateaus bounding the step, because a plateau inflated by
+    the very discontinuity under test must not be allowed to excuse it. Measured,
+    step/SE has RMS ~1.05 and a worst excursion of -3.9 over 1000 true-zero doses
+    spanning 0.5-5 s ITI, while the re-tare above reaches -104.6 noiseless and
+    -12.2 at 17 mg per-sample noise. The 8.0 default sits between: 2x clear of the
+    worst noise excursion measured, 1.5x inside the worst re-tare measured.
+
+    It is a backstop and is deliberately bounded. A re-tare landing exactly at a
+    plateau's midpoint splits its evidence evenly across two steps, and at 17 mg
+    per-sample noise each half reaches only 6.5 sigma and passes -- measured; at
+    10 mg and below it is caught. Buying that case back would cost the tube-out
+    control its margin, so the precondition above, not this, is what must hold.
     """
     if not dose_windows:
         return DoseFit([], 0.0, [], 0)
@@ -720,7 +821,7 @@ def fit_doses(
                 )
 
     steps, slopes = [], []
-    for (pre_lo, pre_hi, post_lo, post_hi) in bounds:
+    for i, (pre_lo, pre_hi, post_lo, post_hi) in enumerate(bounds):
         xs_a, ys_a = _slice(t_s, mass_g, pre_lo, pre_hi)
         xs_b, ys_b = _slice(t_s, mass_g, post_lo, post_hi)
         if len(xs_a) < min_plateau_samples or len(xs_b) < min_plateau_samples:
@@ -743,7 +844,26 @@ def fit_doses(
         l_a = sum(ys_a) / len(ys_a)
         l_b = sum(ys_b) / len(ys_b)
 
-        steps.append((l_b - l_a) - slope * (c_b - c_a))
+        step = (l_b - l_a) - slope * (c_b - c_a)
+
+        # Standard error of that step, from the quieter plateau's own scatter.
+        sd = min(_residual_sd(xs_a, ys_a), _residual_sd(xs_b, ys_b))
+        m_l = sum(xs_l) / len(xs_l)
+        sxx_l = sum((x - m_l) ** 2 for x in xs_l)
+        var = sd * sd * (1.0 / len(xs_a) + 1.0 / len(xs_b))
+        if sxx_l:
+            var += (c_b - c_a) ** 2 * sd * sd / sxx_l
+        se = var ** 0.5
+        if step < -retare_sigmas * se:
+            sigmas = abs(step) / se if se else float("inf")
+            raise ValueError(
+                f"dose {i}: step {step * 1000:.1f} mg is {sigmas:.1f} sigma below "
+                f"zero, past the {retare_sigmas} allowed. Delivered mass does not "
+                "fall, so this trace spans a re-tare (spec SS3.3) the caller did "
+                "not split it at"
+            )
+
+        steps.append(step)
         slopes.append(slope)
 
     return DoseFit(steps, sum(steps), slopes, len(steps))
@@ -752,13 +872,74 @@ def fit_doses(
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `python3 -m pytest tests/test_mass_fit.py -v`
-Expected: PASS, 11 tests
+Expected: PASS, 13 tests
 
 - [ ] **Step 5: Commit**
 
 ```bash
 git add wl_juicer/mass_fit.py tests/test_mass_fit.py
 git commit -m "mass: staircase estimator, and the test that it cannot hallucinate a dose"
+```
+
+---
+
+### Task M2a: The `decode()` → `fit_doses()` join **[agent]**
+
+`wl_juicer/mass.py` says *"anything decoding the recorded NI channel imports it"* and
+`fit_doses` states a precondition — one validity-clean, single-tare interval — but no task
+writes the caller between them, and that seam is where the silent failures live. Measured with
+the seam absent: a re-tare inside a 6-dose trace fits as steps of 50.0, 50.0, 50.0, −104.1, 4.1
+and 50.0 mg, cumulating to 100.0 mg against 300 mg truly delivered — a 67% under-report of
+fluid an animal received. Task M2's `retare_sigmas` catches that one, but a backstop is not an
+owner: it misses a re-tare landing exactly at a plateau midpoint at 17 mg per-sample noise.
+
+**Files:**
+- Create: `wl_juicer/mass_session.py`, `tests/test_mass_session.py`
+
+**Interfaces:**
+- Consumes: `wl_juicer.mass.decode`, `wl_juicer.mass_fit.fit_doses`, and the dose windows from
+  the witness record (juicer §2.2).
+- Produces: a segmenter that turns one recorded NI channel plus its dose windows into a list of
+  per-segment `DoseFit`s, each covering one contiguous validity-clean, single-tare interval,
+  and a per-session total that is the sum of those.
+
+- [ ] **Step 1: Split the record; do not clean it**
+
+Every non-`VALID` sample ends a segment, and the `FaultCode` that ended it is part of that
+segment's record rather than something to drop. `REFILL_RETARE` and `TARING` establish a new
+tare origin, so the segments either side of one are separate measurements and must never be
+differenced — which is precisely what §3.3 bought by dropping into the invalid region *"rather
+than emit a downward jump that preprocessing must guess at."* Nothing is interpolated across a
+gap. A session total is the sum of the segments, and that is the only place a refill is allowed
+to add up.
+
+- [ ] **Step 2: A dose straddling a boundary belongs to neither segment**
+
+A dose window overlapping a non-`VALID` interval has no plateau on one side. Drop it from the
+fit and report it as dropped, with its reason and its time. A dose silently absent from a fit
+is the under-report this module exists to prevent, so "dropped" must be a number the caller
+reads, not an omission it cannot see.
+
+- [ ] **Step 3: The first pre-window has no ring, and this is where that is owned**
+
+`fit_doses` takes the first dose's pre-plateau from whatever precedes it, which at the start of
+a segment contains no ring-down at all — measured at −1.77 mg against −0.99 mg for the interior
+doses, on a 1 g / 42 Hz / 0.3 s ring at 2 s ITI. `fit_doses` cannot tell a segment start from
+an ordinary plateau; this caller can, so the ring-floor check for that one window belongs here.
+
+- [ ] **Step 4: Tests**
+
+A synthetic record with a mid-run refill must yield two segments whose masses sum to the truth,
+and must never yield one segment spanning the re-tare. A record with a fault burst across a
+dose must drop that dose and say so. A record with no faults at all must produce exactly one
+segment and the same answer `fit_doses` gives directly — otherwise the seam is not transparent
+when nothing is wrong.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add wl_juicer/mass_session.py tests/test_mass_session.py
+git commit -m "mass: the decode-to-fit seam, which is where the silent failures live"
 ```
 
 ---

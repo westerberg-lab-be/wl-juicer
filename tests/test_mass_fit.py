@@ -35,6 +35,21 @@ def _trace(step_g, n_doses, ito_s, drift_g_per_s=0.0, ring_g=0.0, ring_hz=42.0,
     return t, mass, windows
 
 
+def _retare(t, mass, windows, after_dose, step_g, frac=0.25):
+    """Splice SS3.3's refill re-tare into a trace.
+
+    Mass returns to a new zero `frac` of the way through the plateau that follows
+    dose index `after_dose` -- what the module does on a refill, minus the invalid
+    interval that marks it, which is exactly what a caller loses by not splitting
+    the record there.
+    """
+    gap_start = windows[after_dose][1]
+    gap_end = windows[after_dose + 1][0]
+    t_re = gap_start + frac * (gap_end - gap_start)
+    delivered = (after_dose + 1) * step_g
+    return [m - delivered if ti >= t_re else m for ti, m in zip(t, mass)]
+
+
 def test_clean_staircase_recovers_every_step():
     t, mass, w = _trace(0.050, 5, ito_s=2.0)
     fit = fit_doses(t, mass, w, ring_tau_s=None)
@@ -144,6 +159,48 @@ def test_the_same_ring_is_fitted_happily_when_the_plateau_is_long_enough():
     fit = fit_doses(t, mass, w, ring_tau_s=0.3)
     for s in fit.steps_g:
         assert s == pytest.approx(0.050, abs=0.003)
+
+
+def test_a_re_tare_sized_plateau_drop_is_refused():
+    """SS3.3 marks a refill by going invalid, re-taring and re-entering at a new
+    zero. `fit_doses` cannot see that marker -- it works in grams -- so a caller
+    that did not split the record there hands it a trace with the drop inside a
+    plateau. Measured with the guard off: steps of 50.0, 50.0, 50.0, -104.1, 4.1
+    and 50.0 mg, cumulating to 100.0 mg against 300 mg truly delivered -- a 67%
+    under-report of fluid an animal received. The drop is 104.1 mg where the
+    quieter bounding plateau has no scatter at all, so it is refused.
+    """
+    t, mass, w = _trace(0.050, 6, ito_s=2.0)
+    mass = _retare(t, mass, w, after_dose=3, step_g=0.050)
+
+    unguarded = fit_doses(t, mass, w, ring_tau_s=None, retare_sigmas=float("inf"))
+    assert [round(s * 1000, 1) for s in unguarded.steps_g] == [
+        50.0, 50.0, 50.0, -104.1, 4.1, 50.0]
+    assert unguarded.cumulative_g == pytest.approx(0.100, abs=1e-4)
+
+    with pytest.raises(ValueError, match="re-tare"):
+        fit_doses(t, mass, w, ring_tau_s=None)
+
+
+def test_a_true_zero_dose_may_measure_negative_and_is_still_reported():
+    """SS10's tube-out control, and the trap in the test above.
+
+    Pump with the inlet tube out of the bottle: the witness reports N complete
+    doses while the module must read zero delivered. That is the single test
+    justifying this subsystem, and it only works if a genuinely-zero dose is free
+    to come out negative -- at SS6.4's precision the measurement scatters about
+    zero. Measured here at 2 mg per-sample noise: -1.29 to +0.73 mg per dose, one
+    of them negative. A blanket "delivered mass is monotonic, reject negatives"
+    would refuse this trace and turn "nothing was delivered" into an error rather
+    than a measurement. The guard is scaled to the plateaus' own scatter for
+    exactly this reason: -1.29 mg is 1.7 sigma, not 8.
+    """
+    t, mass, w = _trace(0.0, 5, ito_s=2.0, noise_g=0.002)
+    fit = fit_doses(t, mass, w, ring_tau_s=None)
+    assert fit.n_doses == 5
+    assert [round(s * 1000, 2) for s in fit.steps_g] == [-1.29, 0.49, 0.73, 0.06, 0.21]
+    assert min(fit.steps_g) < 0.0
+    assert fit.cumulative_g == pytest.approx(0.0, abs=0.002)
 
 
 def test_late_half_plateau_too_short_is_refused():
