@@ -85,9 +85,16 @@ def test_ring_down_does_not_corrupt_the_step():
 
 
 def test_short_plateaus_are_refused_rather_than_guessed():
-    """SS6.4: plateaus must meet min_plateau_samples (default 4).
-    With ito_s=0.008 s and settle_s=0.05 s, each plateau is ~40 ms and ~10 samples,
-    below the floor. The estimator must decline, not invent."""
+    """A gap shorter than settle_s leaves no post-dose plateau at all.
+
+    With ito_s=0.008 s against the default settle_s=0.05 s, the post-window
+    [dose_end + settle_s, next_dose_start] runs from +0.050 s to +0.008 s --
+    negative duration -- so it holds 0 samples and the raise reads
+    "plateau too short: 251/0 samples, need 4". The 251 is dose 0's pre-window,
+    the 1 s of trace before the first dose. juicer SS3.1's 50 ms sustained
+    maximum is the exact boundary of this case: there gap == settle_s and the
+    window is empty too. The estimator must decline, not invent.
+    """
     t, mass, w = _trace(0.050, 5, ito_s=0.008)
     with pytest.raises(ValueError, match="plateau"):
         fit_doses(t, mass, w, min_plateau_samples=4)
