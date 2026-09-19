@@ -1,7 +1,7 @@
 import pytest
 from wl_juicer.mass import (
     Status, FaultCode, decode, encode_valid, encode_fault,
-    FULL_SCALE_G, VOLTS_PER_GRAM, V_ZERO, V_MAX,
+    FULL_SCALE_G, VOLTS_PER_GRAM, V_ZERO, V_MAX, V_OVER_TOL,
 )
 
 
@@ -92,6 +92,24 @@ def test_guard_band_is_its_own_answer():
 def test_out_of_range_is_never_valid():
     for v in (-9.0, 5.5, 12.0):
         assert decode(v).status is not Status.VALID
+
+
+def test_the_clamp_above_full_scale_is_bounded_and_named():
+    """SS3.3 defines nothing above +5.0 V; `V_OVER_TOL` is what the decoder allows.
+
+    Inside that margin the reading is CLAMPED rather than refused, so 5.2 V reports
+    exactly 500.0 g where the scale says 520.408 -- 20.4 g, 408 doses of 50 mg,
+    absorbed with no status change. Removing the clamp left every other test green,
+    so this pins both edges: the margin cannot be widened, and the clamp cannot be
+    dropped, without someone deciding to. M17 Step 1 carries the spec gap.
+    """
+    assert decode(V_MAX).grams == pytest.approx(FULL_SCALE_G, abs=1e-9)
+    edge = decode(V_MAX + V_OVER_TOL)
+    assert edge.status is Status.VALID
+    assert edge.grams == FULL_SCALE_G
+    raw = (V_MAX + V_OVER_TOL - V_ZERO) / VOLTS_PER_GRAM
+    assert raw - FULL_SCALE_G == pytest.approx(20.408, abs=0.001)
+    assert decode(V_MAX + V_OVER_TOL + 1e-5).status is Status.OUT_OF_RANGE
 
 
 def test_encode_valid_refuses_out_of_range_mass():

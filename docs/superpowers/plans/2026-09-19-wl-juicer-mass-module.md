@@ -142,7 +142,9 @@ boundary: `MASS_OUT_BNC` (panel pin before its series resistor), `DAC_SCLK`, `DA
   `status: Status`, `grams: float | None`, `fault: FaultCode | None`),
   `encode_valid(grams: float) -> float`, `encode_fault(fault: FaultCode) -> float`,
   `decode(volts: float) -> MassReading`, and the module constants `FULL_SCALE_G`,
-  `VOLTS_PER_GRAM`, `V_ZERO`, `V_MAX`, `V_GUARD_LO`, `V_INVALID_MIN`.
+  `VOLTS_PER_GRAM`, `V_ZERO`, `V_MAX`, `V_GUARD_LO`, `V_INVALID_MIN`, `V_ABSENT_TOL`,
+  `V_FAULT_TOL`, `V_OVER_TOL`. There is deliberately no `V_GUARD_HI`: it read 0.0,
+  which `decode` answers ABSENT, and no voltage anywhere near 0.0 V decodes GUARD.
   Task M3 consumes `decode`; Task M14's firmware mirrors `encode_valid`/`encode_fault`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -152,7 +154,7 @@ boundary: `MASS_OUT_BNC` (panel pin before its series resistor), `DAC_SCLK`, `DA
 import pytest
 from wl_juicer.mass import (
     Status, FaultCode, decode, encode_valid, encode_fault,
-    FULL_SCALE_G, VOLTS_PER_GRAM, V_ZERO, V_MAX,
+    FULL_SCALE_G, VOLTS_PER_GRAM, V_ZERO, V_MAX, V_OVER_TOL,
 )
 
 
@@ -245,6 +247,24 @@ def test_out_of_range_is_never_valid():
         assert decode(v).status is not Status.VALID
 
 
+def test_the_clamp_above_full_scale_is_bounded_and_named():
+    """SS3.3 defines nothing above +5.0 V; `V_OVER_TOL` is what the decoder allows.
+
+    Inside that margin the reading is CLAMPED rather than refused, so 5.2 V reports
+    exactly 500.0 g where the scale says 520.408 -- 20.4 g, 408 doses of 50 mg,
+    absorbed with no status change. Removing the clamp left every other test green,
+    so this pins both edges: the margin cannot be widened, and the clamp cannot be
+    dropped, without someone deciding to. M17 Step 1 carries the spec gap.
+    """
+    assert decode(V_MAX).grams == pytest.approx(FULL_SCALE_G, abs=1e-9)
+    edge = decode(V_MAX + V_OVER_TOL)
+    assert edge.status is Status.VALID
+    assert edge.grams == FULL_SCALE_G
+    raw = (V_MAX + V_OVER_TOL - V_ZERO) / VOLTS_PER_GRAM
+    assert raw - FULL_SCALE_G == pytest.approx(20.408, abs=0.001)
+    assert decode(V_MAX + V_OVER_TOL + 1e-5).status is Status.OUT_OF_RANGE
+
+
 def test_encode_valid_refuses_out_of_range_mass():
     with pytest.raises(ValueError):
         encode_valid(-1.0)
@@ -276,11 +296,12 @@ from enum import Enum
 FULL_SCALE_G = 500.0       # SS3.3, from juicer SS7.4's worst-case session
 V_ZERO = 0.1               # valid, zero delivered
 V_MAX = 5.0                # valid, full scale
-V_GUARD_HI = 0.0
 V_GUARD_LO = -0.5
 V_INVALID_MIN = -5.0
 V_ABSENT_TOL = 0.05        # |v| below this reads as nothing connected
 V_FAULT_TOL = 0.2          # decode window around each fault level
+V_OVER_TOL = 0.2           # headroom above V_MAX -- NOT a fault window; the two
+                           # were one constant until the reuse was noticed
 
 VOLTS_PER_GRAM = (V_MAX - V_ZERO) / FULL_SCALE_G
 
@@ -326,11 +347,17 @@ def encode_fault(fault: FaultCode) -> float:
 def decode(volts: float) -> MassReading:
     if abs(volts) <= V_ABSENT_TOL:
         return MassReading(Status.ABSENT)
-    if volts > V_MAX + V_FAULT_TOL or volts < V_INVALID_MIN - V_FAULT_TOL:
+    if volts > V_MAX + V_OVER_TOL or volts < V_INVALID_MIN - V_FAULT_TOL:
         return MassReading(Status.OUT_OF_RANGE)
     if volts >= V_ZERO:
+        # Clamped inside the over-range margin: 5.2 V reports exactly 500.0 g
+        # where the raw scale says 520.408, so 20.4 g -- 408 doses of 50 mg --
+        # is absorbed silently. SS3.3 defines nothing above +5.0 V; M17 reconciles.
         grams = (volts - V_ZERO) / VOLTS_PER_GRAM
         return MassReading(Status.VALID, grams=min(grams, FULL_SCALE_G))
+    # The guard region's upper edge is V_ZERO, not 0 V: the decoder has no other
+    # answer for (V_ABSENT_TOL, V_ZERO), which SS3.3 also leaves undefined. There
+    # is deliberately no V_GUARD_HI constant -- it read 0.0, which decodes ABSENT.
     if volts > V_GUARD_LO:
         return MassReading(Status.GUARD)
     for f in FaultCode:
@@ -342,7 +369,7 @@ def decode(volts: float) -> MassReading:
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `python3 -m pytest tests/test_mass_codec.py -v`
-Expected: PASS, 10 tests
+Expected: PASS, 11 tests
 
 - [ ] **Step 5: Commit**
 

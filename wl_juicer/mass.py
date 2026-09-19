@@ -13,11 +13,12 @@ from enum import Enum
 FULL_SCALE_G = 500.0       # SS3.3, from juicer SS7.4's worst-case session
 V_ZERO = 0.1               # valid, zero delivered
 V_MAX = 5.0                # valid, full scale
-V_GUARD_HI = 0.0
 V_GUARD_LO = -0.5
 V_INVALID_MIN = -5.0
 V_ABSENT_TOL = 0.05        # |v| below this reads as nothing connected
 V_FAULT_TOL = 0.2          # decode window around each fault level
+V_OVER_TOL = 0.2           # headroom above V_MAX -- NOT a fault window; the two
+                           # were one constant until the reuse was noticed
 
 VOLTS_PER_GRAM = (V_MAX - V_ZERO) / FULL_SCALE_G
 
@@ -63,11 +64,17 @@ def encode_fault(fault: FaultCode) -> float:
 def decode(volts: float) -> MassReading:
     if abs(volts) <= V_ABSENT_TOL:
         return MassReading(Status.ABSENT)
-    if volts > V_MAX + V_FAULT_TOL or volts < V_INVALID_MIN - V_FAULT_TOL:
+    if volts > V_MAX + V_OVER_TOL or volts < V_INVALID_MIN - V_FAULT_TOL:
         return MassReading(Status.OUT_OF_RANGE)
     if volts >= V_ZERO:
+        # Clamped inside the over-range margin: 5.2 V reports exactly 500.0 g
+        # where the raw scale says 520.408, so 20.4 g -- 408 doses of 50 mg --
+        # is absorbed silently. SS3.3 defines nothing above +5.0 V; M17 reconciles.
         grams = (volts - V_ZERO) / VOLTS_PER_GRAM
         return MassReading(Status.VALID, grams=min(grams, FULL_SCALE_G))
+    # The guard region's upper edge is V_ZERO, not 0 V: the decoder has no other
+    # answer for (V_ABSENT_TOL, V_ZERO), which SS3.3 also leaves undefined. There
+    # is deliberately no V_GUARD_HI constant -- it read 0.0, which decodes ABSENT.
     if volts > V_GUARD_LO:
         return MassReading(Status.GUARD)
     for f in FaultCode:
