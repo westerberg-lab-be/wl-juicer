@@ -80,15 +80,16 @@ LIMITS
   at ring_tau_s=None, and with no clamp. Over seeds 1-40: 107 to 147 samples per
   seed below zero, the lowest reading -0.0567 g, no GUARD sample, `complete` on
   40 of 40, every dose fitted. Dose 0's error is +0.35 mg (SE 0.34) over seeds
-  41-400, so unbiased for the dose it keeps; its largest absolute error over
-  seeds 1-40 is 12.86 mg, which is `fit_doses`' precision at 15.6 mg per sample,
-  not the codec's. The floor is a floor, not a clamp: a sample under -2 g is GUARD
-  and still ends a segment, so the firmware must emit a fault there (which one is
-  Task M14's choice, spec SS3.3), never clamp. A clamp at 0 g is silent and
+  41-400, so unbiased; its largest absolute error over seeds 1-40 is 12.86 mg, which is `fit_doses`' precision at 15.6 mg per sample,
+  not the codec's. The floor is a floor, not a clamp: a sample between -2 g and
+  about -5.1 g is GUARD and still ends a segment (further down, a linear encoding
+  reaches the ABSENT window at -5.10 g and GUARD again below -15.31 g), so the
+  firmware must emit a fault below the floor (which one is Task M14's choice,
+  spec SS3.3), never clamp. A clamp at 0 g is silent and
   biased: it lifts the baseline by sigma/sqrt(2*pi) = 6.22 mg at 15.6 mg, and
-  measured PAIRED (same noise draws, clamp on versus unclamped with a 94 mg tare
-  offset) its effect on dose 0 is -6.01 mg (SE 0.08) over seeds 1-40 and -6.25 mg
-  (SE 0.03) over seeds 41-400, with `complete` True. At ring_tau_s 0.3 this
+  measured PAIRED (same noise draws, clamp on versus unclamped) its effect on
+  dose 0 is -6.01 mg (SE 0.08) over seeds 1-40 and -6.25 mg (SE 0.03) over seeds
+  41-400, with `complete` True. At ring_tau_s 0.3 this
   trace's first dose is under the 1.5 s ring floor, so dose 0 is dropped whatever
   the codec does.
 * The sample immediately beside a gap is trusted as valid. A dose lost inside a

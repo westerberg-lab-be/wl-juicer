@@ -10,7 +10,7 @@ against the rig's own noise floor with the module powered versus off.
 **Architecture:** Two identical 1 L bottles on two load cells on one carrier plate; one plumbed to
 the juicer's inlet, one a reference with no inlet fitting. A battery-powered instrument reads both
 bridges at 250 SPS in 24 bits, subtracts them, removes ring-down using modes it identifies from
-the pump's own dose impulses, and drives a ±5 V output whose unreachable negative half carries
+the pump's own dose impulses, and drives a ±5 V output whose negative half, beyond 2 g of valid headroom below zero, carries
 validity codes. Nothing connects to the juicer.
 
 **Tech Stack:** KiCad 10.0.5 with `kicad-cli` for headless ERC/DRC/BOM/fab, reusing the vendored
@@ -146,8 +146,8 @@ boundary: `MASS_OUT_BNC` (panel pin before its series resistor), `DAC_SCLK`, `DA
   `encode_valid(grams: float) -> float`, `encode_fault(fault: FaultCode) -> float`,
   `decode(volts: float) -> MassReading`, and the module constants `FULL_SCALE_G`,
   `VOLTS_PER_GRAM`, `V_ZERO`, `V_MAX`, `V_GUARD_LO`, `V_INVALID_MIN`, `V_ABSENT_TOL`,
-  `V_FAULT_TOL`, `V_OVER_TOL`. There is deliberately no `V_GUARD_HI`: it read 0.0,
-  which `decode` answers ABSENT, and no voltage anywhere near 0.0 V decodes GUARD.
+  `V_FAULT_TOL`, `V_OVER_TOL`, and (Task M2b) `MIN_VALID_G`, `V_VALID_MIN`. There is
+  deliberately no `V_GUARD_HI`: it read 0.0, which `decode` answers ABSENT, and no voltage anywhere near 0.0 V decodes GUARD.
   Task M3 consumes `decode`; Task M14's firmware mirrors `encode_valid`/`encode_fault`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -421,9 +421,8 @@ def decode(volts: float) -> MassReading:
         # is absorbed silently. SS3.3 defines nothing above +5.0 V; M17 reconciles.
         grams = (volts - V_ZERO) / VOLTS_PER_GRAM
         return MassReading(Status.VALID, grams=min(grams, FULL_SCALE_G))
-    # The guard region's upper edge is V_VALID_MIN, not 0 V: the decoder has no
-    # other answer for (V_ABSENT_TOL, V_VALID_MIN), which SS3.3 leaves undefined.
-    # There is deliberately no V_GUARD_HI constant -- it read 0.0, which decodes
+    # The guard region's upper edge is V_VALID_MIN, not 0 V, and SS3.3's table says
+    # so. There is deliberately no V_GUARD_HI constant -- it read 0.0, which decodes
     # ABSENT.
     if volts > V_GUARD_LO:
         return MassReading(Status.GUARD)
@@ -436,7 +435,7 @@ def decode(volts: float) -> MassReading:
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `python3 -m pytest tests/test_mass_codec.py -v`
-Expected: PASS, 11 tests
+Expected: PASS, 15 tests
 
 - [ ] **Step 5: Commit**
 
@@ -1101,7 +1100,7 @@ git commit -m "mass: the decode-to-fit seam, which is where the silent failures 
 >
 > Its review found that §3.3's encoding has no value for a valid reading below zero delivered,
 > which DESIGN RULE 2's dither produces after every tare. That is Task M17's reconciliation item
-> 6, and the codec choice is open.
+> 6, and the codec choice was open. Task M2b resolved it.
 
 ### Task M2b: Give the valid band headroom below zero **[agent]**
 
@@ -1146,7 +1145,7 @@ uses band that §3.3 leaves undefined (item 1). It leaves 30.4 mV of guard betwe
     `MIN_VALID_G` and `V_VALID_MIN`;
   - Task M17 items 1 and 6, marked resolved by this task.
 
-- [ ] **Step 1: The codec**
+- [x] **Step 1: The codec**
 
 `encode_valid(g)` accepts `MIN_VALID_G <= g <= FULL_SCALE_G`. `decode(v)` returns `VALID` with
 `grams = (v − V_ZERO) / VOLTS_PER_GRAM` for `v >= V_VALID_MIN`. Those grams are negative below
@@ -1155,7 +1154,7 @@ uses band that §3.3 leaves undefined (item 1). It leaves 30.4 mV of guard betwe
 `MIN_VALID_G` the firmware must emit a fault, never clamp; which fault is Task M14's choice, and
 §3.3 says so.
 
-- [ ] **Step 2: Codec tests**
+- [x] **Step 2: Codec tests**
 
 - Boundaries: `V_VALID_MIN` decodes `VALID` at −2.0 g; just below it decodes `GUARD`; `V_ZERO`
   is still the only voltage that reads 0.0 g.
@@ -1163,21 +1162,21 @@ uses band that §3.3 leaves undefined (item 1). It leaves 30.4 mV of guard betwe
 - `encode_valid(-2.0)` succeeds; `encode_valid(-2.001)` raises.
 - Every existing "no failure reads as valid zero" sweep still passes, unchanged.
 
-- [ ] **Step 3: The seam inherits it**
+- [x] **Step 3: The seam inherits it**
 
 `mass_session`'s LIMITS loses the I-1 paragraph's open question: state the resolution and its
 bound. The no-clamp test at 15.6 mg must now FIT dose 0, unbiased within a measured tolerance,
 rather than pin its drop. Keep a test that a sub-floor excursion (e.g. −2.5 g) still ends a
 segment as `GUARD`. Remove the `clamp_at_zero` fixture parameter if nothing still needs it.
 
-- [ ] **Step 4: The documents**
+- [x] **Step 4: The documents**
 
 - §3.3: amend the table and the "unreachable" sentence so that they say what is monotonic and
   what is not. Amend decision 6 in §9 to match.
 - Mark M17 items 1 and 6 resolved by M2b, keeping their text as the record.
 - Re-verify that the four plan code blocks match the files byte for byte.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add wl_juicer/mass.py tests/test_mass_codec.py wl_juicer/mass_session.py \
@@ -1185,6 +1184,19 @@ git add wl_juicer/mass.py tests/test_mass_codec.py wl_juicer/mass_session.py \
         docs/superpowers/plans/2026-09-19-wl-juicer-mass-module.md
 git commit -m "mass: a valid reading may sit 2 g below zero, because a measurement at zero is not monotonic"
 ```
+
+> **Done 2026-11-06** (`adccce6`) as `MIN_VALID_G = -2.0` and `V_VALID_MIN` in
+> `wl_juicer/mass.py`, with 15 codec tests and 28 session tests. Beyond Steps 1-4:
+>
+> - **Step 2's "unchanged" did not hold for the one sweep.** Its not-VALID gate moved from
+>   `v < V_ZERO` to `v < V_VALID_MIN`, and it gained `(grams < 0) == (v < V_ZERO)` for every
+>   VALID reading, because the old gate is exactly what this task reverses. Its other
+>   assertions are unchanged, and the task review mutation-tested it as no weaker.
+> - `clamp_at_zero` is gone: every session fixture is unclamped, which is what the firmware must
+>   emit. All nine tolerances were re-measured; none grew, and `TOL_BURST_TOTAL` fell from
+>   0.004 to 0.003.
+> - The spec's §3.3 and decision 6 now say what is monotonic (the delivered quantity) and what
+>   is not (a measurement of it at zero).
 
 ---
 
@@ -1810,6 +1822,12 @@ copy still matches. The two tolerances are on that list because the firmware re-
 hand: a firmware fault window wider than the codec's would put two codes in one decode window,
 with nothing on either side noticing.
 
+- **Below `MIN_VALID_G` the firmware emits a fault and never clamps.** Choose which `FaultCode`
+  (spec §3.3 leaves it to this task) and write the reason in the file header. A clamp at the
+  floor would report a reading that has gone wrong as a valid −2 g. `FaultCode` has no
+  dedicated level for this, and adding one is a codec change: `wl_juicer/mass.py`, Task M1's
+  two code blocks, and Task M16's battery would all change with it.
+
 - [ ] **Step 4: Automatic tare, and the refill detector that must not over-trigger**
 
 Tare at power-up, and on a detected refill — a large fast **positive** step on W with no
@@ -1910,7 +1928,9 @@ src = open('firmware/massmod/main.py').read()
 for name in ('V_ZERO','V_MAX','VOLTS_PER_GRAM','MIN_VALID_G','V_VALID_MIN',
              'V_GUARD_LO','V_INVALID_MIN','V_FAULT_TOL','V_ABSENT_TOL'):
     want = getattr(m, name)
-    got = float(re.search(rf'^{name}\s*=\s*([-0-9.eE]+)', src, re.M).group(1))
+    hit = re.search(rf'^{name}\s*=\s*([-0-9.eE]+)\s*(#.*)?$', src, re.M)
+    assert hit, f'{name}: firmware does not declare it as a numeric literal'
+    got = float(hit.group(1))
     assert abs(got-want) < 1e-9, f'{name}: firmware {got} != codec {want}'
 print('firmware mirror matches codec')
 "
@@ -2004,8 +2024,8 @@ and commented at the decision site; none of them is in the spec. Every one goes 
    a backstop is not an owner. Confirm M2a shipped, and that §3.3 names the reader.
 
 6. **[Resolved by Task M2b.] §3.3 has no value for a valid reading below zero delivered, and §6.5's dither makes one
-   about half the time.** §3.3 reserves the negative half because it "is unreachable by any
-   valid measurement", but DESIGN RULE 2 requires about 15.6 mg of dither, and a correct
+   about half the time.** §3.3 reserved the negative half because that half "was unreachable by any
+   valid measurement" (its words then), but DESIGN RULE 2 requires about 15.6 mg of dither, and a correct
    reading at zero delivered is then negative on about half its samples. `decode()` puts
    (0.05, 0.1) V in `GUARD`, so each of those samples ends a segment. This is not item 1 (what
    the band *means*) but what the band *costs*. It is measured through Task M2a's seam on a

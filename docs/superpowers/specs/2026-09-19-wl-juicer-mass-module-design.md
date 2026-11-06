@@ -193,8 +193,10 @@ states on one witness line:
 The floor is 2 g, not 1 g: the quantified sub-zero terms come to about 0.7 g (creep divergence
 ~0.4 g, nonlinearity ~0.2 g, 5 σ of 15.6 mg dither ~0.08 g), and the margin over that is for
 what nothing here quantifies — inlet-tube creep and thermal tension drift (§13), and §10's
-condensation rate. **Below the floor the module emits a fault, never a clamp**: a clamp at zero
-is silent and lifts a zero-mean baseline by σ/√(2π). Which fault is Task M14's choice. 30.4 mV
+condensation rate. **Below the floor the module emits a fault, never a clamp.** A clamp at zero
+is silent and lifts a zero-mean baseline by σ/√(2π); a clamp at the floor is silent for a
+different reason, since it reports a reading that has gone wrong as a valid −2 g that the record
+cannot tell from a real one. Which fault is Task M14's choice. 30.4 mV
 of guard separates the floor from the "nothing connected" row.
 
 **Every failure — including "never fitted" — lands somewhere a decoder can name, and none of

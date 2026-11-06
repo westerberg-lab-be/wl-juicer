@@ -10,7 +10,8 @@ function of its seed, and the figure beside each tolerance is the largest
 absolute error, over seeds 1-40, of the quantity that tolerance bounds in the
 test that uses it (a recovered step against its true dose, or a total against
 the sum of the doses kept), found by running that scn_* function at every seed.
-A tolerance is that measured maximum rounded up to the next whole milligram.
+A tolerance is that measured maximum rounded up to the next whole milligram;
+for TOL_LSB_DOSE0_MEAN the measured quantity is |mean error|, not a maximum.
 """
 import math
 import random
@@ -458,7 +459,7 @@ def test_a_correct_reading_below_zero_no_longer_costs_the_first_dose_after_a_tar
     At ring_tau_s=None, because this trace's first dose is 1.0 s in, under the 1.5 s
     ring floor that tau 0.3 would apply: at tau 0.3 the floor drops dose 0 whatever
     the codec does. The tolerances are the largest errors over seeds 1-40, rounded up
-    to the next mg; 15.6 mg of per-sample noise on 2 s plateaus is why they are
+    to the next mg (for the mean, the |mean| over the 40 seeds); 15.6 mg of per-sample noise on 2 s plateaus is why they are
     large against a 50 mg dose (fit_doses' own precision, not the codec's)."""
     w, t_end = _regular(6, 2.0)
     t, mass = _staircase(w, STEP, t_end)

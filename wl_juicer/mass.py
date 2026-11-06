@@ -80,9 +80,8 @@ def decode(volts: float) -> MassReading:
         # is absorbed silently. SS3.3 defines nothing above +5.0 V; M17 reconciles.
         grams = (volts - V_ZERO) / VOLTS_PER_GRAM
         return MassReading(Status.VALID, grams=min(grams, FULL_SCALE_G))
-    # The guard region's upper edge is V_VALID_MIN, not 0 V: the decoder has no
-    # other answer for (V_ABSENT_TOL, V_VALID_MIN), which SS3.3 leaves undefined.
-    # There is deliberately no V_GUARD_HI constant -- it read 0.0, which decodes
+    # The guard region's upper edge is V_VALID_MIN, not 0 V, and SS3.3's table says
+    # so. There is deliberately no V_GUARD_HI constant -- it read 0.0, which decodes
     # ABSENT.
     if volts > V_GUARD_LO:
         return MassReading(Status.GUARD)
