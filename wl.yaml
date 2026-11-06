@@ -8,17 +8,21 @@ status:
     path -- the only evidence a reward reached the animal, since there is no lick
     detector -- came through five fix rounds and CLOSED on 2026-09-19: an
     independent re-review of the two-stage synchroniser could not certify a short
-    dose on the placed board under any delay model, clock skew, index alignment,
-    rest offset, ring amplitude or dose size it tried, and the negative control
-    fails with the fix reverted. Task 9d Step 8a landed 2026-11-06. The timed
-    simulator now has an encoder-to-clock skew axis, so the default test run fails
-    if a synchroniser stage is deleted, which nothing committed could detect before.
-    The stage's justification now states the worst-clock-phase mechanism: the old
-    figure was a correct worst-case bound written as if unconditional. That work
-    also found that under the uniform-12 ns delay model the placed board refuses
-    healthy doses, so the race-ring checks prove nothing there, and on silicon the
-    case rests on a 3-4 ns HC32-vs-HC20 margin no datasheet guarantees (Task 9d
-    Step 8e). No PCB layout yet, nothing ordered, nothing built.
+    dose on the placed board under the typical or maximum delay model at any clock
+    skew, index alignment, rest offset, ring amplitude or dose size it tried, and
+    the negative control fails with the fix reverted. Task 9d Step 8a landed
+    2026-11-06. The timed simulator now has an encoder-to-clock skew axis, so the
+    default test run fails if a synchroniser stage is deleted, which no committed
+    behavioural test could detect before. The stage's justification now states the
+    worst-clock-phase mechanism: the old figure was a correct worst-case bound
+    written as if unconditional. That work also found that under the uniform-12 ns
+    delay model the placed board refuses healthy doses, so the race-ring checks
+    prove nothing there. On silicon the case rests on a 3-4 ns HC32-vs-HC20 margin
+    that no datasheet guarantees, and that margin must also cover the
+    output-to-output skew of the 74HC193 feeding both gates: simulated with that
+    skew added, 4 ns of it at typical delays or 3 ns at maximum refuses a healthy
+    dose. Whether so narrow a pulse sets the latch on real parts is unchecked (Task
+    9d Step 8e). No PCB layout yet, nothing ordered, nothing built.
   next: >-
     The rest of Task 9d: Steps 8b and 8e together (8b's inert minimum-pulse-width
     filter may bear on 8e's zero-width pulse; unchecked), then 8c, 8d, 1-8 and 9.
