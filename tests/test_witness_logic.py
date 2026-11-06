@@ -2133,6 +2133,91 @@ def test_p_ring_the_closure_does_not_depend_on_the_rings_amplitude(graph, amplit
     )
 
 
+# THE DOSE'S FIRST EDGE (Task 9d Step 8f). Every case below rests the rotor INSIDE the
+# one-count index window, which is where the park leaves it at `ALIGNED_ON` for a rest
+# offset under one count and at `ALIGNED_BEFORE` for one of seven or more (the window
+# there is one count earlier, so the park's last step ends in it). Every other rest
+# offset leaves the rotor past the window, and this trajectory cannot reach the window
+# from there.
+FIRST_EDGE_IN_WINDOW = [
+    pytest.param(ALIGNED_ON, 0.0, id="on-0.0"),
+    pytest.param(ALIGNED_ON, 0.5, id="on-0.5"),
+    pytest.param(ALIGNED_BEFORE, 7.0, id="before-7.0"),
+    pytest.param(ALIGNED_BEFORE, 7.5, id="before-7.5"),
+]
+
+
+def rotor_first_edge_back(t_re):
+    """BREAKS P-FORWARD by one quadrature count, ON THE DOSE'S FIRST TRANSITION, and turns
+    nothing. On the dose's first sub-tick the rotor steps one count back -- out of the
+    index window it was parked in, across the window's own lower edge -- and stalls. At
+    `t_re` commanded steps it steps one count forward again, back into the window, which
+    is a `Z` rising edge. Net rotation zero."""
+    def traj(t):
+        return 0.0 if t >= t_re else -1.0
+    return traj
+
+
+@pytest.mark.xfail(strict=True, reason="Task 9d Step 8f: certified on the placed board; "
+                                       "this records the failure before the fix")
+@pytest.mark.parametrize("t_re", [195.5, 215.5])
+@pytest.mark.parametrize("idx_start, rest_offset", FIRST_EDGE_IN_WINDOW)
+def test_a_dose_whose_first_edge_is_backwards_and_that_turned_nothing_is_refused(
+        graph, idx_start, rest_offset, t_re):
+    """THE CASE TASK 9c's CLOSURE GRID NEVER TRIED: the dose's FIRST quadrature
+    transition is the one that goes backwards.
+
+    The first transition is what sets `MOVED`, so it is the edge that raises `DOSE_PULSE`
+    and, through `REV_ARM = AND(DOSE_PULSE, PARK_N)`, arms the four direction samplers.
+    The sampler clocked by that very edge is still held FORWARD by its asynchronous input
+    when the edge arrives, so the one backward count is never seen. The rotor then sits
+    one count behind the window until `t_re`, steps back into it, and that `Z` edge lands
+    at v >= 192 and is HONOURED: a revolution mark for a rotor that turned nothing.
+    `t_re` 195.5 is inside the dose (the line falls at the last commanded step) and 215.5
+    is in the tail, before the 223 deadline.
+
+    This contradicts the P-RING argument's "all four samplers together see every count
+    boundary crossed backwards". They see every one but the first."""
+    bench = Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset)
+    assert encoder(bench.shaft, idx_start)[2], (
+        "the park did not leave the rotor inside the index window, so this is not the "
+        "case under test"
+    )
+    _r, fall, turned = bench.dose(1, rotor=rotor_first_edge_back(t_re), idle_tail=260)
+    assert turned == pytest.approx(0.0, abs=1e-9), "the trajectory itself moved the rotor"
+    assert fall is None, (
+        f"a dose whose first edge went one count backwards, and which then stepped one "
+        f"count forward at {t_re} commanded steps, was certified (fall at {fall}) having "
+        f"turned {turned:.4f} revolutions -- STALL {bench.sim.net['STALL']}, REVERSED "
+        f"{bench.sim.net['REVERSED']}"
+    )
+
+
+@pytest.mark.parametrize("idx_start, rest_offset", FIRST_EDGE_IN_WINDOW)
+def test_the_same_backward_count_is_refused_once_the_samplers_are_armed(
+        graph, idx_start, rest_offset):
+    """THE CONTROL FOR THE CASE ABOVE, and it passes on the placed board: put ONE forward
+    count in front of the same excursion, so the backward count is the dose's second and
+    third transitions rather than its first, and the samplers see it. What separates the
+    two cases is which transition armed the samplers, and nothing else."""
+    def traj(t):
+        if t >= 195.5:
+            return 0.0
+        if t < 1.0:
+            return 1.0
+        if t < 1.0 + 1.0 / NSUB:
+            return 0.0
+        return -1.0
+    bench = Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset)
+    _r, fall, turned = bench.dose(1, rotor=traj, idle_tail=260)
+    assert turned == pytest.approx(0.0, abs=1e-9)
+    assert fall is None and bench.sim.net["REVERSED"], (
+        f"one forward count followed by the same one-count excursion was "
+        f"{'certified' if fall is not None else 'refused without REVERSED'}, so the "
+        f"samplers do not see a backward count even once they are armed"
+    )
+
+
 def test_the_cheaper_direction_decodes_all_leave_a_hole(graph):
     """WHY FIX ROUND 4 IS THREE PACKAGES AND NOT ONE, measured rather than argued -- this
     is the test the cost question is actually about, and the answer is not "four is more

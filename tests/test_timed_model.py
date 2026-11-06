@@ -883,3 +883,36 @@ def test_tw_min_a_pulse_that_spans_a_tick_boundary_is_measured_across_it():
         f"the ~RD LOW that spanned a tick boundary measured {sim.t - fell} ns"
     )
     assert sim.net["DOSE_PULSE"] is False
+
+
+# ---------------------------------------------------------------------------
+# 8. THE DOSE'S FIRST EDGE (Task 9d Step 8f), under every delay model.
+# ---------------------------------------------------------------------------
+
+# `uniform12` at 195.5 is left out. The placed board refuses it there, but only because
+# the honoured crossing pulses `EARLY_N` under that model (Step 8e), which says nothing
+# about the direction samplers. At 215.5 the crossing is in the tail, `DOSE_ACTIVE` is
+# LOW, `EARLY_N` cannot pulse, and the board certifies under all six.
+FIRST_EDGE_TIMED = ([(m, 215.5) for m in sorted(DELAY_MODELS)]
+                    + [(m, 195.5) for m in sorted(DELAY_MODELS) if m != "uniform12"])
+
+
+@pytest.mark.xfail(strict=True, reason="Task 9d Step 8f: certified on the placed board; "
+                                       "this records the failure before the fix")
+@pytest.mark.parametrize("model_name, t_re", FIRST_EDGE_TIMED)
+def test_a_dose_whose_first_edge_is_backwards_is_refused_under_every_delay_model(
+        graph, model_name, t_re):
+    """`test_witness_logic`'s case of the same name, at `ALIGNED_ON`, rest offset 0.0,
+    under gate delays. The zero-delay model shows it; this shows it is not an artefact of
+    abolishing the race, because there is no race in it: the sampler clocked by the first
+    edge is held by its asynchronous input for the whole of that edge, under any delays."""
+    with using(timed(model_name)):
+        bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=0.0)
+        _r, fall, turned = bench.dose(1, rotor=W.rotor_first_edge_back(t_re),
+                                      idle_tail=260)
+    assert turned == pytest.approx(0.0, abs=1e-9)
+    assert fall is None, (
+        f"under {model_name}, a dose whose first edge went one count backwards and which "
+        f"stepped back at {t_re} commanded steps was certified (fall at {fall}) having "
+        f"turned nothing"
+    )
