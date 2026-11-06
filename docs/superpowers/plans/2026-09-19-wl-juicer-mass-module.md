@@ -1045,6 +1045,89 @@ git commit -m "mass: the decode-to-fit seam, which is where the silent failures 
 > which DESIGN RULE 2's dither produces after every tare. That is Task M17's reconciliation item
 > 6, and the codec choice is open.
 
+### Task M2b: Give the valid band headroom below zero **[agent]**
+
+> Added 2026-11-06. Jake chose this resolution to Task M17's reconciliation item 6, over a
+> firmware clamp (silent, about 6.2 mg low on the first dose after every tare) and over leaving
+> it as guard (that dose is dropped every time).
+
+**The defect.** §3.3 reserves the negative half of the range because delivered mass "is
+unreachable by any valid measurement". The delivered *quantity* is monotonic. A *measurement* of
+it at zero is not:
+- DESIGN RULE 2's ≥ 15.6 mg dither puts about half the samples below zero after every tare.
+- §6.3 budgets ~400 mg of creep divergence and 100–200 mg of cell nonlinearity over a worst-case
+  session. Nothing gives either term a sign, so the floor is sized to hold them in full, as if
+  one accrued before delivery began.
+- §10's own re-tare test adds mass "at condensation rate" and requires that it "**does** appear
+  as plateau drift". Near zero delivered, that is a valid negative reading.
+
+The codec has no value for any of these. `encode_valid` raises on negative grams, and
+`decode()` reads (0.05, 0.1) V as `GUARD`.
+
+**The values.** Use these exactly:
+- `MIN_VALID_G = -2.0`, a new constant in `wl_juicer/mass.py`.
+- `V_VALID_MIN = V_ZERO + MIN_VALID_G * VOLTS_PER_GRAM`, i.e. 0.1 − 2 × 0.0098 = **0.0804 V**.
+
+Why −2 g and not −1 g: it covers the quantified sub-zero terms (creep divergence ~0.4 g plus
+nonlinearity ~0.2 g plus 5 σ of dither ~0.08 g, about 0.7 g) with about 3× margin. That margin
+is for what nothing quantifies: the inlet-tube creep and thermal tension drift §13 calls
+"unquantified", and §10's condensation rate, which no section gives a number for. It costs no
+resolution, because it
+uses band that §3.3 leaves undefined (item 1). It leaves 30.4 mV of guard between it and
+`V_ABSENT_TOL` (0.05 V), about 200 σ of dither.
+
+**Files:**
+- Modify: `wl_juicer/mass.py`, `tests/test_mass_codec.py`
+- Modify: `wl_juicer/mass_session.py` (LIMITS), `tests/test_mass_session.py`
+- Modify: `docs/superpowers/specs/2026-09-19-wl-juicer-mass-module-design.md` (§3.3 table and
+  its first paragraph, decision 6 in §9)
+- Modify: this plan, in four places:
+  - Global Constraints' encoding bullet;
+  - Task M1's two code blocks, which must stay byte-identical to the two files;
+  - Task M14's mirrored-constants list and Task M16 Step 4's assertion list, both gaining
+    `MIN_VALID_G` and `V_VALID_MIN`;
+  - Task M17 items 1 and 6, marked resolved by this task.
+
+- [ ] **Step 1: The codec**
+
+`encode_valid(g)` accepts `MIN_VALID_G <= g <= FULL_SCALE_G`. `decode(v)` returns `VALID` with
+`grams = (v − V_ZERO) / VOLTS_PER_GRAM` for `v >= V_VALID_MIN`. Those grams are negative below
+`V_ZERO` and must not be clamped to 0. `(V_ABSENT_TOL, V_VALID_MIN)` stays `GUARD`.
+"Valid, zero delivered" is still exactly `V_ZERO`, and no failure may decode as it. Below
+`MIN_VALID_G` the firmware must emit a fault, never clamp; which fault is Task M14's choice, and
+§3.3 says so.
+
+- [ ] **Step 2: Codec tests**
+
+- Boundaries: `V_VALID_MIN` decodes `VALID` at −2.0 g; just below it decodes `GUARD`; `V_ZERO`
+  is still the only voltage that reads 0.0 g.
+- The round trip holds across [−2, 500] g.
+- `encode_valid(-2.0)` succeeds; `encode_valid(-2.001)` raises.
+- Every existing "no failure reads as valid zero" sweep still passes, unchanged.
+
+- [ ] **Step 3: The seam inherits it**
+
+`mass_session`'s LIMITS loses the I-1 paragraph's open question: state the resolution and its
+bound. The no-clamp test at 15.6 mg must now FIT dose 0, unbiased within a measured tolerance,
+rather than pin its drop. Keep a test that a sub-floor excursion (e.g. −2.5 g) still ends a
+segment as `GUARD`. Remove the `clamp_at_zero` fixture parameter if nothing still needs it.
+
+- [ ] **Step 4: The documents**
+
+- §3.3: amend the table and the "unreachable" sentence so that they say what is monotonic and
+  what is not. Amend decision 6 in §9 to match.
+- Mark M17 items 1 and 6 resolved by M2b, keeping their text as the record.
+- Re-verify that the four plan code blocks match the files byte for byte.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add wl_juicer/mass.py tests/test_mass_codec.py wl_juicer/mass_session.py \
+        tests/test_mass_session.py docs/superpowers/specs/2026-09-19-wl-juicer-mass-module-design.md \
+        docs/superpowers/plans/2026-09-19-wl-juicer-mass-module.md
+git commit -m "mass: a valid reading may sit 2 g below zero, because a measurement at zero is not monotonic"
+```
+
 ---
 
 ## Track M0 — the things that must not wait
