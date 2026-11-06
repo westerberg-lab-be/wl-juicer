@@ -204,6 +204,8 @@ WITNESS_NETS = {
     # fix round 4 -- the direction samplers
     "ENCODER_A_N", "ENCODER_B_N", "REV_ARM", "REV_A_UP_N", "REV_A_DN_N",
     "REV_B_UP_N", "REV_B_DN_N", "REV_A", "REV_B", "REVERSED", "STALL_S_ANY",
+    # Task 9d Step 8f -- the samplers arm from DOSE_ACTIVE as well as DOSE_PULSE
+    "REV_ARM_EN",
     # fix round 5 -- the freshness synchroniser
     "IDX_FRESH_S1", "IDX_FRESH_SYNC",
 }
@@ -227,10 +229,13 @@ CTR_D = ["15", "1", "10", "9"]  # D0..D3
 #     OR(PRIME_OR_PURGE, PARK) -- the park's own step bypass.
 #   * both 74LS08 AND packages, as of fix round 4. One carries the control row's own
 #     ARM/step-bypass gates; the other carries the queue guard's formerly tied-off fourth
-#     unit, which now produces `REV_ARM` = AND(DOSE_PULSE, PARK_N) -- the window in which
-#     the direction samplers are allowed to latch a reverse. Reading that gate out of the
-#     schematic is the whole reason it is placed as a gate rather than modelled: the arming
-#     term is the part of fix round 4 that was wrong twice before it was right.
+#     unit, which now produces `REV_ARM` = AND(REV_ARM_EN, PARK_N) -- the window in which
+#     the direction samplers are allowed to latch a reverse. `REV_ARM_EN` =
+#     OR(DOSE_PULSE, DOSE_ACTIVE) is the witness stage's own 74LS32 (Task 9d Step 8f; it
+#     was AND(DOSE_PULSE, PARK_N) until then). Reading that gate out of the schematic is
+#     the whole reason it is placed as a gate rather than modelled: the arming term is the
+#     part of fix round 4 that was wrong twice before it was right, and wrong a third time
+#     until Step 8f.
 EXPECTED_PARTS = {"74HC86": 1, "74HC74": 8, "74LS27": 1, "74LS20": 2,
                   "74HC00": 3, "74HC14": 1, "74LS32": 2, "74HC193": 2,
                   "74LS08": 2}
@@ -1328,12 +1333,18 @@ def test_p_forward_is_now_read_off_the_encoder_instead_of_assumed(graph):
     setting again, and `test_the_cheaper_direction_decodes_all_leave_a_hole` measures what
     that costs."""
     part, ins = _driver(graph, "REV_ARM")
-    assert (part, ins) == ("74LS08", ["DOSE_PULSE", "PARK_N"]), (
-        f"REV_ARM is {part}{tuple(ins)}; it must be AND(DOSE_PULSE, PARK_N). DOSE_PULSE "
-        f"rather than DOSE_ACTIVE because the crossing that certifies a dose routinely "
-        f"lands in the tail AFTER DOSE_ACTIVE has fallen, and PARK_N because a PURGE's "
-        f"park is a deliberate reverse that also drives the line HIGH once v passes "
-        f"{V_FRESH}. Both halves have their own negative control below"
+    assert (part, ins) == ("74LS08", ["PARK_N", "REV_ARM_EN"]), (
+        f"REV_ARM is {part}{tuple(ins)}; it must be AND(REV_ARM_EN, PARK_N). PARK_N "
+        f"because a PURGE's park is a deliberate reverse that also drives the line HIGH "
+        f"once v passes {V_FRESH}; it has its own negative control below"
+    )
+    part, ins = _driver(graph, "REV_ARM_EN")
+    assert (part, ins) == ("74LS32", ["DOSE_ACTIVE", "DOSE_PULSE"]), (
+        f"REV_ARM_EN is {part}{tuple(ins)}; it must be OR(DOSE_PULSE, DOSE_ACTIVE). "
+        f"DOSE_PULSE because the crossing that certifies a dose routinely lands in the "
+        f"tail AFTER DOSE_ACTIVE has fallen; DOSE_ACTIVE (Task 9d Step 8f) because "
+        f"DOSE_PULSE rises ON the dose's first quadrature transition, so arming on it "
+        f"alone never samples that one. Each half has its own negative control below"
     )
     part, ins = _driver(graph, "ENCODER_A_N")
     assert (part, ins) == ("74HC00", ["ENCODER_A", "ENCODER_A"])
@@ -2158,26 +2169,58 @@ def rotor_first_edge_back(t_re):
     return traj
 
 
-@pytest.mark.xfail(strict=True, reason="Task 9d Step 8f: certified on the placed board; "
-                                       "this records the failure before the fix")
+def without_the_first_edge_arm(graph):
+    """The board as it was before Task 9d Step 8f: `REV_ARM_EN`'s `DOSE_ACTIVE` input back
+    on GND, so `REV_ARM_EN` = OR(DOSE_PULSE, GND) = DOSE_PULSE and `REV_ARM` is
+    AND(DOSE_PULSE, PARK_N) again. That unit's inputs were tied to GND until Step 8f, so
+    this is the old wiring with one pin moved, not an approximation of it."""
+    ref, pins = gate_pins(graph, "REV_ARM_EN")
+    da = [p for p in pins if graph.pin_net[(ref, p)] == "DOSE_ACTIVE"]
+    assert len(da) == 1, f"REV_ARM_EN's gate has no single DOSE_ACTIVE input: {pins}"
+    return rewired(graph, {(ref, da[0]): "GND"})
+
+
+def rotor_first_edge_twitch(revolutions):
+    """A FULL delivery whose FIRST transition is a one-count backward twitch: one count
+    back on the dose's first sub-tick, still until half a commanded step, then forward at
+    the commanded rate to the whole rotation (it ends 1/8 of a step late, inside every
+    budget). It never leads the commanded phase."""
+    steps = revolutions * STEPS_PER_REV
+
+    def traj(t):
+        if t < 0.5:
+            return -1.0
+        return min((t - 0.5) * COUNTS_PER_STEP - 1.0, float(steps) * COUNTS_PER_STEP)
+    return traj
+
+
 @pytest.mark.parametrize("t_re", [195.5, 215.5])
 @pytest.mark.parametrize("idx_start, rest_offset", FIRST_EDGE_IN_WINDOW)
 def test_a_dose_whose_first_edge_is_backwards_and_that_turned_nothing_is_refused(
         graph, idx_start, rest_offset, t_re):
     """THE CASE TASK 9c's CLOSURE GRID NEVER TRIED: the dose's FIRST quadrature
-    transition is the one that goes backwards.
+    transition is the one that goes backwards. Task 9d Step 8f; committed failing in
+    `a30a34e` before the circuit changed, and kept.
 
-    The first transition is what sets `MOVED`, so it is the edge that raises `DOSE_PULSE`
-    and, through `REV_ARM = AND(DOSE_PULSE, PARK_N)`, arms the four direction samplers.
-    The sampler clocked by that very edge is still held FORWARD by its asynchronous input
-    when the edge arrives, so the one backward count is never seen. The rotor then sits
-    one count behind the window until `t_re`, steps back into it, and that `Z` edge lands
-    at v >= 192 and is HONOURED: a revolution mark for a rotor that turned nothing.
-    `t_re` 195.5 is inside the dose (the line falls at the last commanded step) and 215.5
-    is in the tail, before the 223 deadline.
+    UNTIL STEP 8f THE BOARD CERTIFIED IT, all 8 cases here. The first transition is what
+    sets `MOVED`, so it was the edge that raised `DOSE_PULSE` and, through what was then
+    `REV_ARM = AND(DOSE_PULSE, PARK_N)`, armed the four direction samplers. The sampler
+    clocked by that very edge was still held FORWARD by its asynchronous input when the
+    edge arrived (73 ns before `REV_ARM` rose, at typ), so the one backward count was never
+    seen. The rotor then sat one count behind the window until `t_re`, stepped back into
+    it, and that `Z` edge landed at v >= 192 and was HONOURED: a revolution mark for a
+    rotor that turned nothing. `t_re` 195.5 is inside the dose (the line fell at the last
+    commanded step) and 215.5 is in the tail, before the 223 deadline.
 
-    This contradicts the P-RING argument's "all four samplers together see every count
-    boundary crossed backwards". They see every one but the first."""
+    NOW `REV_ARM = AND(OR(DOSE_PULSE, DOSE_ACTIVE), PARK_N)`: the samplers are armed from
+    the dose's start, before its first commanded step can move the rotor, so the first
+    edge is sampled and the dose is refused through `REVERSED`. At N = 1 nothing re-clocks
+    that sampler afterwards, so `REVERSED` still reads HIGH when the dose is judged.
+
+    WHAT THIS DOES NOT CLOSE (Task 9d Step 8g). A rotor that gets behind the window some
+    OTHER way -- a backward settle between doses, or a PURGE's last step finished in
+    reverse -- starts the dose behind it with `HOMED` true and needs no backward
+    transition during the dose at all. The closure still lacks p >= 0."""
     bench = Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset)
     assert encoder(bench.shaft, idx_start)[2], (
         "the park did not leave the rotor inside the index window, so this is not the "
@@ -2190,6 +2233,10 @@ def test_a_dose_whose_first_edge_is_backwards_and_that_turned_nothing_is_refused
         f"count forward at {t_re} commanded steps, was certified (fall at {fall}) having "
         f"turned {turned:.4f} revolutions -- STALL {bench.sim.net['STALL']}, REVERSED "
         f"{bench.sim.net['REVERSED']}"
+    )
+    assert bench.sim.net["STALL"] and bench.sim.net["REVERSED"], (
+        f"the dose was refused, but not because the first edge was sampled: STALL "
+        f"{bench.sim.net['STALL']}, REVERSED {bench.sim.net['REVERSED']}"
     )
 
 
@@ -2216,6 +2263,61 @@ def test_the_same_backward_count_is_refused_once_the_samplers_are_armed(
         f"{'certified' if fall is not None else 'refused without REVERSED'}, so the "
         f"samplers do not see a backward count even once they are armed"
     )
+
+
+@pytest.mark.parametrize("idx_start, rest_offset", FIRST_EDGE_IN_WINDOW)
+def test_negative_control_arming_the_samplers_on_dose_pulse_alone_misses_the_first_edge(
+        graph, idx_start, rest_offset):
+    """TASK 9d STEP 8f's OWN CONTROL: put `REV_ARM_EN`'s `DOSE_ACTIVE` input back on GND,
+    which is the board before Step 8f, and the dose whose first edge goes one count back
+    is certified again having turned nothing. With it connected, the same dose is refused
+    through `REVERSED`. Nothing else differs between the two boards, so nothing else can
+    be what refuses it."""
+    for board, want in ((without_the_first_edge_arm(graph), True), (graph, False)):
+        bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset)
+        _r, fall, turned = bench.dose(1, rotor=rotor_first_edge_back(195.5), idle_tail=260)
+        assert turned == pytest.approx(0.0, abs=1e-9)
+        assert (fall is not None) is want, (
+            f"{'without' if want else 'with'} the DOSE_ACTIVE arm the dose was "
+            f"{'refused' if fall is None else 'certified'}, so this control no longer "
+            f"isolates what Step 8f's arm is for"
+        )
+
+
+@pytest.mark.parametrize("idx_start", ALIGNMENTS)
+def test_the_price_of_sampling_the_first_edge_is_a_refused_first_transition_twitch(
+        graph, idx_start):
+    """WHAT TASK 9d STEP 8f COSTS, pinned the way fix round 4's own price is
+    (`test_the_price_of_the_direction_samplers_is_one_quadrature_count`): a dose that
+    DELIVERED its whole revolution, but whose FIRST quadrature transition was a one-count
+    backward twitch, is now REFUSED -- at every rest offset, at both alignments. The board
+    before Step 8f certified every one of these, because the first transition was the one
+    the samplers never saw, and that is checked here too, so this stays a statement about
+    Step 8f's arm rather than about anything else.
+
+    IT IS THE PRICE AND IT IS ACCEPTED, for three reasons. It is the same one-count price
+    the samplers already charge on every other transition of a dose; Step 8f removes the
+    one exception, it does not add a new kind of refusal. A rotor under power that holds
+    sync does not move backwards when it is commanded forwards from rest, so a backward
+    first transition means something moved it against the field. And the failure is loud
+    and recoverable with one PRIME, where the alternative -- leaving the first transition
+    unsampled -- certified a dose that turned nothing."""
+    before = without_the_first_edge_arm(graph)
+    for rest_offset in REST_OFFSETS:
+        verdicts = []
+        for board in (graph, before):
+            bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset)
+            _r, fall, turned = bench.dose(1, rotor=rotor_first_edge_twitch(1))
+            assert turned == pytest.approx(1.0, abs=0.001), (
+                f"the twitch trajectory itself under-delivered ({turned:.4f} rev)"
+            )
+            verdicts.append(fall is not None)
+        assert verdicts == [False, True], (
+            f"at rest offset {rest_offset}, a full delivery whose first transition was a "
+            f"one-count backward twitch was {'certified' if verdicts[0] else 'refused'} by "
+            f"the placed board and {'certified' if verdicts[1] else 'refused'} by the board "
+            f"before Step 8f; the price is that the first is refused and the second is not"
+        )
 
 
 def test_the_cheaper_direction_decodes_all_leave_a_hole(graph):

@@ -889,23 +889,24 @@ def test_tw_min_a_pulse_that_spans_a_tick_boundary_is_measured_across_it():
 # 8. THE DOSE'S FIRST EDGE (Task 9d Step 8f), under every delay model.
 # ---------------------------------------------------------------------------
 
-# `uniform12` at 195.5 is left out. The placed board refuses it there, but only because
-# the honoured crossing pulses `EARLY_N` under that model (Step 8e), which says nothing
-# about the direction samplers. At 215.5 the crossing is in the tail, `DOSE_ACTIVE` is
-# LOW, `EARLY_N` cannot pulse, and the board certifies under all six.
+# `uniform12` at 195.5 is left out. The board before Step 8f refused it there, but only
+# because the honoured crossing pulses `EARLY_N` under that model (Step 8e), which says
+# nothing about the direction samplers. At 215.5 the crossing is in the tail,
+# `DOSE_ACTIVE` is LOW, `EARLY_N` cannot pulse, and that board certified under all six.
 FIRST_EDGE_TIMED = ([(m, 215.5) for m in sorted(DELAY_MODELS)]
                     + [(m, 195.5) for m in sorted(DELAY_MODELS) if m != "uniform12"])
 
 
-@pytest.mark.xfail(strict=True, reason="Task 9d Step 8f: certified on the placed board; "
-                                       "this records the failure before the fix")
 @pytest.mark.parametrize("model_name, t_re", FIRST_EDGE_TIMED)
 def test_a_dose_whose_first_edge_is_backwards_is_refused_under_every_delay_model(
         graph, model_name, t_re):
     """`test_witness_logic`'s case of the same name, at `ALIGNED_ON`, rest offset 0.0,
-    under gate delays. The zero-delay model shows it; this shows it is not an artefact of
-    abolishing the race, because there is no race in it: the sampler clocked by the first
-    edge is held by its asynchronous input for the whole of that edge, under any delays."""
+    under gate delays. Committed failing in `a30a34e`, when all 11 cases certified: the
+    sampler clocked by the first edge was held by its asynchronous input for the whole of
+    that edge, because `REV_ARM` rose out of that same edge (73 ns later at typ), under
+    any delays. There was no race in it to abolish. Since Step 8f `REV_ARM` rises with
+    `DOSE_ACTIVE`, before the dose's first commanded step, and every case is refused
+    through `REVERSED`."""
     with using(timed(model_name)):
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=0.0)
         _r, fall, turned = bench.dose(1, rotor=W.rotor_first_edge_back(t_re),
@@ -915,4 +916,27 @@ def test_a_dose_whose_first_edge_is_backwards_is_refused_under_every_delay_model
         f"under {model_name}, a dose whose first edge went one count backwards and which "
         f"stepped back at {t_re} commanded steps was certified (fall at {fall}) having "
         f"turned nothing"
+    )
+    assert bench.sim.net["STALL"] and bench.sim.net["REVERSED"], (
+        f"under {model_name} the dose was refused, but not because the first edge was "
+        f"sampled: STALL {bench.sim.net['STALL']}, REVERSED {bench.sim.net['REVERSED']}"
+    )
+
+
+@pytest.mark.parametrize("model_name", sorted(DELAY_MODELS))
+def test_negative_control_without_the_first_edge_arm_the_timed_model_certifies_it(
+        graph, model_name):
+    """The same case with Step 8f's `DOSE_ACTIVE` arm taken back off
+    (`W.without_the_first_edge_arm`): certified under every delay model, at t_re 215.5,
+    where no model's `EARLY_N` can refuse it for another reason. So the refusal above is
+    the arm's doing under delays as well, and not something a delay model adds."""
+    with using(timed(model_name)):
+        bench = W.Bench(W.without_the_first_edge_arm(graph), W.ALIGNED_ON,
+                        release_phase=0.37, rest_offset=0.0)
+        _r, fall, turned = bench.dose(1, rotor=W.rotor_first_edge_back(215.5),
+                                      idle_tail=260)
+    assert turned == pytest.approx(0.0, abs=1e-9)
+    assert fall is not None, (
+        f"under {model_name}, the board without the DOSE_ACTIVE arm refused the dose, so "
+        f"this control no longer shows what the arm is for"
     )

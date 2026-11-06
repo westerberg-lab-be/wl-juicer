@@ -707,8 +707,9 @@ def _place_queue_guard(sch, refs):
         # queue -- this unit was tied off and an AND of two existing nets is what the
         # witness stage's direction samplers need for their asynchronous hold, so it is
         # taken here rather than spending a package on it. `REV_ARM` is HIGH exactly
-        # while the witness line is HIGH and no index park is running: the window in
-        # which the rotor is supposed to be turning FORWARD under power and nothing
+        # while a dose is active or the witness line is HIGH, and no index park is
+        # running (Task 9d Step 8f added the DOSE_ACTIVE half): the window in which
+        # the rotor is supposed to be turning FORWARD under power and nothing
         # else. Read _place_witness()'s `REV_ARM` block for why both terms are
         # load-bearing and for the first reason I gave for the second one, which the
         # sweep refuted: DOSE_PULSE rather than DOSE_ACTIVE because the crossing that
@@ -716,7 +717,12 @@ def _place_queue_guard(sch, refs):
         # because a PURGE pressed DURING a dose is a deliberate reverse with the line
         # HIGH. (A STANDALONE park cannot reach that state: DOSE_ACTIVE is LOW, so
         # MOVED sits in 74HC74 Table 3's both-inputs-LOW row and the line stays LOW.)
-        (4, "DOSE_PULSE", "PARK_N", "REV_ARM"),
+        # TASK 9d STEP 8f: the first input is `REV_ARM_EN` = OR(DOSE_PULSE, DOSE_ACTIVE)
+        # (the witness stage's last spare 74HC32 unit), not DOSE_PULSE. DOSE_PULSE rises
+        # ON the dose's first quadrature transition, so arming on it alone left that one
+        # transition unsampled; DOSE_ACTIVE arms the samplers before the first commanded
+        # step. DOSE_PULSE stays in the OR for the tail, exactly as above.
+        (4, "REV_ARM_EN", "PARK_N", "REV_ARM"),
     ])
     latch_u = nand_pkg(X_QUEUE_LATCH, Y_QUEUE_LATCH, [
         (1, "QUEUE_AND_AB", "QUEUE_AND_CD", "QUEUE_ROOM"),
@@ -3721,17 +3727,26 @@ def _place_witness(sch, refs):
     #   STALL_S_ANY = OR(STALL_S_X, REVERSED) -- the third stall trip, joined to the two
     #                 the NAND package already collapsed. Active HIGH; the NAND unit that
     #                 used to invert STALL_S_X now inverts this instead.
+    # TASK 9d STEP 8f TAKES THE LAST SPARE UNIT, and with it the package is full:
+    #   REV_ARM_EN  = OR(DOSE_PULSE, DOSE_ACTIVE) -- the samplers' arming window before
+    #                 the park term. `REV_ARM` = AND(REV_ARM_EN, PARK_N), on the queue
+    #                 guard's AND unit. With DOSE_PULSE alone the samplers armed on the
+    #                 dose's FIRST quadrature transition -- the edge that raises the line --
+    #                 so that one transition was never sampled, and a first count backwards
+    #                 out of the index window, followed by a late forward count back in, was
+    #                 certified as a revolution having turned nothing. DOSE_ACTIVE arms them
+    #                 before the dose's first commanded step can move the rotor. See the
+    #                 Task 9d Step 8f block in this function's docstring.
     u_or = sch.next_ref("U")
     for unit, in1, in2, out in (
         (1, "WD_HI_Q2", "WD_HI_Q3", "V_GE_32"),
         (2, "REV_A", "REV_B", "REVERSED"),
         (3, "STALL_S_X", "REVERSED", "STALL_S_ANY"),
+        (4, "DOSE_PULSE", "DOSE_ACTIVE", "REV_ARM_EN"),
     ):
         _gate2(sch, "74xx", "74LS32", u_or, unit, "SN74HC32N",
                X_WIT_OR, Y_ROW_WITNESS + (unit - 1) * GATE_DY, in1, in2, out,
                footprint=FOOTPRINT_SOIC14)
-    _tie_unused_gate(sch, "74xx", "74LS32", u_or, 4, "SN74HC32N",
-                     X_WIT_OR, Y_ROW_WITNESS + 3 * GATE_DY, footprint=FOOTPRINT_SOIC14)
     or_pwr_y = Y_ROW_WITNESS + 4 * GATE_DY
     pwr = sch.place("74xx", "74LS32", u_or, "SN74HC32N", X_WIT_OR, or_pwr_y, unit=5,
                     footprint=FOOTPRINT_SOIC14)
