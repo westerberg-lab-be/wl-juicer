@@ -6,15 +6,20 @@ status:
   phase: >-
     Schematic complete across five sheets, ERC clean, netlist exported. The witness
     path is the only evidence a reward reached the animal, since there is no lick
-    detector. It is OPEN again in the direction that matters: on 2026-11-06 the
-    committed simulator certified a dose that turned 0.0000 revolutions on the
-    placed board, under the zero-delay model and the timed typical and
-    maximum-with-pulse-filter models. The rotor rests on a count boundary at the
-    index, goes back one count as the dose starts, and returns one count late in
-    the dose window. The one review that traced it says the dose's first encoder
-    edge is what arms the direction samplers, so a backwards first edge is never
-    sampled. Task 9c's closure grid never tried it (Task 9d Step 8f, Critical).
-    Separately, Step 8e found a real cry-wolf race: whether EARLY_N stays quiet
+    detector. It is OPEN in the direction that matters, and wider than first found.
+    On 2026-11-06 the committed simulator showed the placed board certifying a
+    dose that turned almost nothing, under every delay model. It happens whenever
+    the rotor starts the dose a few counts behind the index while HOMED reads true,
+    stays still, then creeps into the window late; at 2-4 revolutions the same
+    dose is certified one revolution short. The closure assumes the rotor starts
+    at the index, but its premise gives only "not ahead of it". Three routes lead
+    there (Task 9d Steps 8f and 8g, Critical): the dose's first encoder edge going
+    backwards, which is never sampled because that edge is what arms the direction
+    samplers; a backward settle between doses; and a PURGE, whose last step the
+    translator finishes in reverse while the test harness turns the rotor round.
+    A fix for the first route, arming the samplers from DOSE_ACTIVE on a spare
+    gate, has been measured on a netlist copy and is being placed. Separately,
+    Step 8e found a real cry-wolf race: whether EARLY_N stays quiet
     rests on an HC32-vs-HC20 margin that must also cover the 74HC193's
     output-to-output skew, and the TI datasheets bound neither. Its candidate fix
     is not ready, because in the model it certifies an undelivered dose at some
@@ -22,8 +27,12 @@ status:
     axis, and its minimum-pulse-width filter now works. No PCB layout yet, nothing
     ordered, nothing built.
   next: >-
-    Task 9d Step 8f first, a circuit fix so the dose's first edge is sampled for
-    direction, taken with or before Step 8e's circuit task. Then 8c, 8d, 1-8 and 9.
+    Task 9d Step 8f first: place the first-edge fix. Then Step 8g: correct the
+    harness's model of the translator, then close the other two routes. A PRIME
+    always follows a PURGE by procedure, and that becomes a closure premise. The
+    motor's stop ring, which the cost of 8g's fix may depend on, cannot be
+    measured before the board exists, so it becomes a pre-order bench gate. Step
+    8e's circuit task comes with or after 8g. Then 8c, 8d, 1-8 and 9.
     Then the LDO feedback rescale (Task 5b), supervisor firmware, netlist contract
     tests, BOM lock and its human sign-off gate, then layout. Alongside it,
     depending on none of it, the optional mass module: Track M-1's software is
