@@ -1031,6 +1031,18 @@ git add wl_juicer/mass_session.py tests/test_mass_session.py
 git commit -m "mass: the decode-to-fit seam, which is where the silent failures live"
 ```
 
+> **Done 2026-11-06** (`51e16e4`, `ace9f82`, `7ce44e3`) as `wl_juicer/mass_session.py`, with 23
+> tests. Beyond Steps 1–4:
+>
+> - A dose dropped at either end of a segment takes its samples with it, so its step can never
+>   land inside a neighbour's plateau.
+> - A segment whose plateau is exactly undithered is refused, naming DESIGN RULE 2.
+> - A session that fitted nothing reports `total_g = None`, never 0.
+>
+> Its review found that §3.3's encoding has no value for a valid reading below zero delivered,
+> which DESIGN RULE 2's dither produces after every tare. That is Task M17's reconciliation item
+> 6, and the codec choice is open.
+
 ---
 
 ## Track M0 — the things that must not wait

@@ -10,22 +10,28 @@ status:
     independent re-review of the two-stage synchroniser could not certify a short
     dose on the placed board under any delay model, clock skew, index alignment,
     rest offset, ring amplitude or dose size it tried, and the negative control
-    fails with the fix reverted. What that re-review did find is three Important
-    corrections to the EVIDENCE rather than the circuit -- now Task 9d Steps 8a-8d,
-    and 8a matters: the second synchroniser stage is correct but its published
-    justification is wrong arithmetic, and the timed simulator applies every input
-    at t=0, so nothing committed can distinguish the board that was built from the
-    one that was rejected. No PCB layout yet, nothing ordered, nothing built.
+    fails with the fix reverted. Task 9d Step 8a landed 2026-11-06. The timed
+    simulator now has an encoder-to-clock skew axis, so the default test run fails
+    if a synchroniser stage is deleted, which nothing committed could detect before.
+    The stage's justification now states the worst-clock-phase mechanism: the old
+    figure was a correct worst-case bound written as if unconditional. That work
+    also found that under the uniform-12 ns delay model the placed board refuses
+    healthy doses, so the race-ring checks prove nothing there, and on silicon the
+    case rests on a 3-4 ns HC32-vs-HC20 margin no datasheet guarantees (Task 9d
+    Step 8e). No PCB layout yet, nothing ordered, nothing built.
   next: >-
-    Task 9d, the deferred corrections, led by Step 8a (fix the synchroniser's
-    justification AND commit the skew harness that guards it -- a future round can
-    otherwise delete a stage, run green, and reinstate a Critical). Then the LDO
-    feedback rescale (Task 5b), supervisor firmware, netlist contract tests, BOM
-    lock and its human sign-off gate, then layout. Alongside it, depending on none of it, the optional mass module's
-    software track (mass module plan, Track M-1): the output codec (M1) and the
-    staircase estimator (M2) are written and tested; the decode-to-fit seam (M2a)
-    is next. Both are pure stdlib, so nothing joins third_party for them. No mass
-    module hardware is selected, quoted or built.
+    The rest of Task 9d: Steps 8b and 8e together (8b's inert minimum-pulse-width
+    filter may bear on 8e's zero-width pulse; unchecked), then 8c, 8d, 1-8 and 9.
+    Then the LDO feedback rescale (Task 5b), supervisor firmware, netlist contract
+    tests, BOM lock and its human sign-off gate, then layout. Alongside it,
+    depending on none of it, the optional mass module: Track M-1's software is
+    complete -- output codec (M1), staircase estimator (M2) and the decode-to-fit
+    seam (M2a, wl_juicer/mass_session.py), all pure stdlib, so nothing joins
+    third_party for them. M2a's review found that the module's output encoding has
+    no value for a valid reading below zero delivered, which its own required
+    dither produces after every tare; that codec choice is open (mass plan Task
+    M17, reconciliation item 6). No mass module hardware is selected, quoted or
+    built.
   describes: >-
     docs/superpowers/plans/2026-09-12-wl-juicer.md, executing against
     docs/superpowers/specs/2026-09-12-wl-juicer-design.md; and
