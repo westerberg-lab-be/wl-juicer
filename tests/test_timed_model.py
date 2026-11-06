@@ -20,6 +20,11 @@ against the timed model across SIX delay sets -- datasheet typ, datasheet max
 (-40 to +85 C) and a uniform 12 ns stress, each with and without the 74HC74's guaranteed
 20 ns minimum asynchronous pulse width. A claim that holds across all six does not depend
 on a per-device number anybody has to keep re-checking.
+
+AND ONE AXIS EVERY TEST BUT THE LAST SECTION HOLDS AT ZERO: encoder-to-clock skew. At zero
+skew a one-stage freshness synchroniser passes everything sections 1-5 assert, so
+section 6 moves the step-clock edge off the encoder edge; it is the only place in the
+suite where the board with one stage and the placed board with two behave differently.
 """
 import sys
 from pathlib import Path
@@ -40,16 +45,18 @@ def graph():
     return build_graph()
 
 
-def timed(name="typ"):
-    """A `Sim`-shaped class the harness can be pointed at, for one named delay set."""
+def timed(name="typ", skew=0):
+    """A `Sim`-shaped class the harness can be pointed at, for one named delay set.
+    `skew` is in ns, the time by which every sub-tick's encoder edges lead its other
+    inputs (see section 6); 0, the default, is the model every other test here runs."""
     delays, tw = DELAY_MODELS[name]
 
     class _Timed(TimedSim):
         def __init__(self, g):
-            super().__init__(g, W.WITNESS_NETS, delays=delays, tw_min=tw)
+            super().__init__(g, W.WITNESS_NETS, delays=delays, tw_min=tw, skew=skew)
             self.initialize()
 
-    _Timed.__name__ = f"TimedSim[{name}]"
+    _Timed.__name__ = f"TimedSim[{name}]" if not skew else f"TimedSim[{name}, skew={skew}]"
     return _Timed
 
 
@@ -261,7 +268,11 @@ def test_p_ring_the_race_ring_is_refused_under_every_delay_model(graph, model_na
     Six delay models, because a fix whose justification is "26 ns beats 24 ns" is not a
     fix. The synchroniser's margin is one step-clock period against tens of nanoseconds,
     so the same result has to come out of typ, of max, and of a uniform 12 ns in which
-    per-device numbers carry no information at all."""
+    per-device numbers carry no information at all.
+
+    WHAT THIS TEST CANNOT SEE: it runs at zero encoder-to-clock skew, and at zero skew a
+    ONE-stage synchroniser refuses all of these rings too. It shows the race is closed;
+    it does not show why the second stage is needed. Section 6 does."""
     model = timed(model_name)
     certified = []
     for half in RACE_HALF_PERIODS:
@@ -441,3 +452,213 @@ def test_arming_the_samplers_on_dose_active_still_separates_under_the_timed_mode
         f"the placed board certified {placed} under the timed model at rest offset "
         f"{rest_offset}, so the arming term is not what separates the two boards"
     )
+
+
+# ---------------------------------------------------------------------------
+# 6. ENCODER-TO-CLOCK SKEW: the one axis on which a one-stage freshness synchroniser and
+#    the placed two-stage one behave differently -- and the axis every test above holds
+#    at zero.
+#
+#    `TimedSim.tick()` applies every input of a sub-tick at t = 0 unless it is given a
+#    `skew`, so an encoder edge and the step-clock edge that shares its sub-tick are
+#    EXACTLY simultaneous. At that one clock phase a single flip-flop on `IDX_FRESH`
+#    already refuses every race ring: `WD_CLK` reaches it before the reset path has moved
+#    `IDX_FRESH`, it takes the old value, and the new one waits a whole step-clock
+#    period. So every test above passes on the board fix round 5 rejected, and a round
+#    that deleted the second stage would run green. On the board the encoder knows
+#    nothing of the step clock, so every phase between the two happens. These tests move
+#    the clock edge off the encoder edge.
+#
+#    Two delay models: datasheet typ and datasheet max. Not the `+tw` variants: on the race
+#    grid each gives exactly its base model's results (measured for Task 9d Step 8a; Step
+#    8b records why -- `tw_min` currently has no effect), so they would re-run these. And
+#    not `uniform12`, because under it the placed board refuses a HEALTHY dose too, at
+#    every skew including zero, so its refusal of a race ring there is not evidence of
+#    anything (task-9d-8a-report.md has the trace: a zero-width pulse on `EARLY_N` at the
+#    honest index crossing, where `V_LT_192` and `V_GE_32` change at the same instant).
+# ---------------------------------------------------------------------------
+
+# Per delay model, a skew (ns, encoder edge AHEAD of the clock edge) that lands the
+# `WD_CLK` edge INSIDE the race: after the reset path has raised `IDX_FRESH`, before the
+# trip has latched `STALL`. Each is the middle of that model's window, read off a 1 ns
+# sweep of the race grid on the one-stage board (task-9d-8a-report.md: 38-46 ns at typ,
+# 83-122 ns at max), not its edge.
+SKEW_INSIDE_THE_RACE = {"typ": 42, "max": 103}
+
+# The span the placed board is swept across. Both windows above lie inside it, and the
+# 10 ns steps put at least one point inside each.
+SKEW_SWEEP = list(range(-60, 201, 10))
+
+# How many of the race grid's 36 configurations the board with NO synchroniser -- the
+# round-4 board, completion gate on the raw `IDX_FRESH` -- certifies at zero skew. Pinned
+# because spec Sec.6.1 and `_place_witness()` quote it; if it moves, they move with it.
+ROUND4_RACE_CERTIFIED = 15
+
+
+def _freshness_input(graph):
+    """(ref, pin): the completion gate's freshness input, which the placed board wires to
+    the second synchroniser stage."""
+    ref, pins = W.gate_pins(graph, "DOSE_PULSE_RESET_N")
+    target = [p for p in pins if graph.pin_net[(ref, p)] == "IDX_FRESH_SYNC"]
+    assert len(target) == 1, (
+        f"expected exactly one IDX_FRESH_SYNC input on the completion gate, found {target}"
+    )
+    return ref, target[0]
+
+
+def one_stage(graph):
+    """THE ONE-STAGE BOARD: the placed board with the completion gate's freshness input
+    moved from the second stage's output (`IDX_FRESH_SYNC`) to the first's
+    (`IDX_FRESH_S1`). Both flip-flops stay placed; only what the gate reads moves.
+
+    It first checks the placed board HAS two stages in series, because rewiring the gate
+    to a net nothing drives would leave its input floating LOW and make every control
+    below refuse for the wrong reason."""
+    drivers = [(r, p) for (r, p), n in graph.pin_net.items()
+               if n == "IDX_FRESH_S1" and graph.pin_type[(r, p)] == "output"]
+    assert drivers, (
+        "nothing drives IDX_FRESH_S1, so the placed board has no first synchroniser stage "
+        "feeding a second. If a stage was deleted this is the board fix round 5 rejected "
+        "-- see spec Sec.6.1 and `_place_witness()` before going further"
+    )
+    s1_ref, s1 = W.dff_unit(graph, "IDX_FRESH_S1")
+    s2_ref, s2 = W.dff_unit(graph, "IDX_FRESH_SYNC")
+    assert (graph.pin_net[(s1_ref, s1["D"])], graph.pin_net[(s2_ref, s2["D"])]) == (
+        "IDX_FRESH", "IDX_FRESH_S1"), (
+        "the synchroniser is not IDX_FRESH -> IDX_FRESH_S1 -> IDX_FRESH_SYNC any more"
+    )
+    return W.rewired(graph, {_freshness_input(graph): "IDX_FRESH_S1"})
+
+
+def no_synchroniser(graph):
+    """The round-4 board: the completion gate on the raw `IDX_FRESH`."""
+    return W.rewired(graph, {_freshness_input(graph): "IDX_FRESH"})
+
+
+def race_rings_certified(board, model):
+    """Every configuration of section 3's race grid that `board` certifies under `model`,
+    as (half-period, amplitude, rest offset, fall, revolutions turned)."""
+    out = []
+    for half in RACE_HALF_PERIODS:
+        for amp in RACE_AMPLITUDES:
+            for off in RACE_OFFSETS:
+                with using(model):
+                    bench = W.Bench(board, W.ALIGNED_ON, release_phase=0.37,
+                                    rest_offset=off)
+                    _r, fall, turned = bench.dose(
+                        1, rotor=W.rotor_ringing(1, 1, amp, 2 * half), idle_tail=320)
+                if fall is not None:
+                    out.append((half, amp, off, fall, round(turned, 6)))
+    return out
+
+
+def healthy_dose(board, model, idx_start=W.ALIGNED_ON):
+    """(rise, fall, turned) of one healthy N = 1 dose: what a refusal is measured
+    against, so that a skew which refused everything could not pass for free."""
+    with using(model):
+        bench = W.Bench(board, idx_start, release_phase=0.37, rest_offset=1.0)
+        return bench.dose(1, rotor=W.rotor_uniform(1), idle_tail=260)
+
+
+def test_skew_at_zero_skew_the_suite_cannot_tell_one_stage_from_two(graph):
+    """THE BLIND SPOT, PINNED SO IT CANNOT CLOSE OR WIDEN UNNOTICED. At zero skew -- the
+    only clock phase any test above runs at -- the one-stage board certifies none of the
+    race grid, exactly as the placed board does in
+    `test_p_ring_the_race_ring_is_refused_under_every_delay_model`. The board with no
+    synchroniser at all certifies `ROUND4_RACE_CERTIFIED` of the 36 under the same
+    model: the committed negative control's result, reproduced on the full grid.
+
+    If the first assertion fails, zero skew can now tell one stage from two and the
+    reason has to be found before the skew tests below are trusted or thinned. If the
+    second does, the grid or the delays have moved, and so have the figures spec Sec.6.1
+    and `_place_witness()` quote."""
+    one = race_rings_certified(one_stage(graph), timed("typ"))
+    assert one == [], (
+        f"at zero skew the ONE-STAGE board certified {len(one)} race rings: {one[:6]}. "
+        f"Every other timed test runs at zero skew, and they were written knowing that "
+        f"one stage passes them; find out what changed before trusting any of them"
+    )
+    unsynced = race_rings_certified(no_synchroniser(graph), timed("typ"))
+    assert len(unsynced) == ROUND4_RACE_CERTIFIED, (
+        f"the board with no synchroniser certified {len(unsynced)} of "
+        f"{len(RACE_HALF_PERIODS) * len(RACE_AMPLITUDES) * len(RACE_OFFSETS)} race rings "
+        f"at zero skew, not {ROUND4_RACE_CERTIFIED}: {unsynced}"
+    )
+
+
+@pytest.mark.parametrize("model_name", sorted(SKEW_INSIDE_THE_RACE))
+def test_skew_one_stage_certifies_the_race_rings_the_placed_board_refuses(graph,
+                                                                          model_name):
+    """THE REGRESSION GUARD FOR THE SECOND STAGE: the test that fails if a round deletes
+    it. With the encoder edge `SKEW_INSIDE_THE_RACE[model]` ns ahead of the clock edge,
+    `WD_CLK` reaches the first stage after the reset path has raised `IDX_FRESH` and
+    before the trip has latched `STALL`. The first stage passes the reset through one
+    clock-to-Q later and the race is back: the one-stage board certifies exactly what
+    the board with no synchroniser certifies -- the same configurations, falling at the
+    same commanded step, having turned the same fraction of a revolution. The placed
+    board's second stage samples the first stage's output from BEFORE that edge, so it
+    cannot rise until the next one, a step-clock period later, and it refuses them all.
+
+    The placed board is asserted FIRST, so that a board with a stage deleted fails on
+    what it does rather than on the shape `one_stage()` checks for. The refusal is not
+    allowed to be free: at the same skew the placed board certifies a healthy dose exactly
+    as it does at zero skew. And the control is not allowed to be vacuous: the one-stage
+    board, at the same skew, certifies."""
+    skew = SKEW_INSIDE_THE_RACE[model_name]
+    placed = race_rings_certified(graph, timed(model_name, skew))
+    assert placed == [], (
+        f"{model_name}: with the encoder {skew} ns ahead of the clock the PLACED board "
+        f"certified {len(placed)} race rings: {placed[:6]}. The second synchroniser stage "
+        f"is not doing what spec Sec.6.1 says it does -- if it has been deleted, this is "
+        f"the Critical fix round 5 closed, back"
+    )
+    at_skew, at_zero = (healthy_dose(graph, timed(model_name, skew)),
+                        healthy_dose(graph, timed(model_name)))
+    assert at_skew == at_zero and at_skew[1] is not None, (
+        f"{model_name}: a healthy dose gave {at_skew} at {skew} ns of skew and {at_zero} "
+        f"at zero, so the placed board's refusal above may be the skew refusing "
+        f"everything rather than the second stage refusing the race"
+    )
+    reference = race_rings_certified(no_synchroniser(graph), timed(model_name))
+    assert len(reference) == ROUND4_RACE_CERTIFIED, (
+        f"{model_name}: the board with no synchroniser certified {len(reference)} race "
+        f"rings at zero skew, not {ROUND4_RACE_CERTIFIED}, so the reference this control "
+        f"is compared with has moved"
+    )
+    one = race_rings_certified(one_stage(graph), timed(model_name, skew))
+    assert one, (
+        f"{model_name}: with the encoder {skew} ns ahead of the clock the ONE-STAGE "
+        f"board refused every race ring, so this control no longer reaches the race and "
+        f"nothing in the suite can tell one synchroniser stage from two. Re-measure the "
+        f"window (sweep the skew on the one-stage board) and move SKEW_INSIDE_THE_RACE "
+        f"into it; do not delete this test to make it pass"
+    )
+    assert one == reference, (
+        f"{model_name}, skew {skew} ns: the one-stage board certified {len(one)} race "
+        f"rings and the board with no synchroniser {len(reference)}: {one} vs "
+        f"{reference}. The guard still bites, but spec Sec.6.1 and `_place_witness()` "
+        f"say the two sets are the same, so re-measure and correct them"
+    )
+
+
+@pytest.mark.slow  # 54 cases; the serial time is in task-9d-8a-report.md
+@pytest.mark.parametrize("skew", SKEW_SWEEP)
+@pytest.mark.parametrize("model_name", sorted(SKEW_INSIDE_THE_RACE))
+def test_skew_the_placed_board_refuses_the_race_at_every_skew(graph, model_name, skew):
+    """THE SWEEP: the placed board refuses the whole race grid at every skew from -60 ns
+    (clock edge first) to +200 ns (encoder edge first), in 10 ns steps that put at least
+    one point inside every model's one-stage window, and certifies a healthy dose at
+    every one of them exactly as it does at zero skew -- at both index alignments, so
+    the refusal cannot be the skew refusing everything."""
+    placed = race_rings_certified(graph, timed(model_name, skew))
+    assert placed == [], (
+        f"{model_name}, skew {skew} ns: the placed board certified {len(placed)} race "
+        f"rings: {placed[:6]}"
+    )
+    for idx_start in (W.ALIGNED_ON, W.ALIGNED_BEFORE):
+        at_skew = healthy_dose(graph, timed(model_name, skew), idx_start)
+        at_zero = healthy_dose(graph, timed(model_name), idx_start)
+        assert at_skew == at_zero and at_skew[1] is not None, (
+            f"{model_name}, skew {skew} ns, idx_start {idx_start}: a healthy dose gave "
+            f"{at_skew}, and {at_zero} at zero skew"
+        )

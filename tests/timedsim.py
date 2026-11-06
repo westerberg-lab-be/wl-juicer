@@ -38,6 +38,15 @@ WHAT IT MODELS AND WHAT IT DOES NOT.
     simulated, because a simulator cannot settle a metastable resolution time either.
   * NO wire delay, no load-dependent derating, no supply or temperature gradient across
     the board. Every instance of a part type gets the same number.
+  * ONE INSTANT PER SUB-TICK UNLESS TOLD OTHERWISE. By default `tick()` applies every
+    input at t = 0, so an encoder edge and the step-clock edge that shares its sub-tick
+    are exactly simultaneous: encoder-to-clock skew is structurally zero. On the board
+    the encoder knows nothing of the step clock and every skew happens, and at zero skew
+    a ONE-stage freshness synchroniser refuses every race ring the two-stage one does --
+    so a suite run only at zero skew cannot tell the board fix round 5 placed from the
+    board it rejected. `skew` (ns, default 0) applies the three encoder channels at
+    t = 0 and every other input at t = skew, or the other way round when it is negative;
+    tests/test_timed_model.py section 6 is where it is used.
 
 THE DELAYS ARE THE PLACED PARTS' OWN, FROM THE MANUFACTURERS' OWN DATASHEETS, read out of
 the PDF rather than from memory of the 7400 family. All figures VCC = 4.5 V, CL = 50 pF.
@@ -68,9 +77,13 @@ in the suite for exactly that reason.
 
 PROVENANCE. This file is the reviewer's own working simulator, taken as it stood at
 `.superpowers/sdd/2026-09-12-wl-juicer/reviewer-timedsim/timedsim.py` and extended with
-the MAX/UNIFORM tables and their citations. **Do not rewrite it from a description of what
-it does.** Rewriting a model from prose is how a model drifts back to its author's
-assumptions, which is the whole failure this file exists to break.
+the MAX/UNIFORM tables and their citations, and in Task 9d with the optional `skew`. At
+its zero default `tick()` runs the statements it always ran, in the same order; against
+the file as committed at 86c2fba, 672 doses (the race grid on three boards under all six
+delay sets, and 24 healthy doses) gave identical results and identical event counts.
+**Do not rewrite it from a description of what it does.** Rewriting a model from prose
+is how a model drifts back to its author's assumptions, which is the whole failure this
+file exists to break.
 """
 import heapq
 
@@ -137,17 +150,22 @@ DELAY_MODELS = {
 SIM_PARTS = {"74HC86", "74HC00", "74HC14", "74LS27", "74LS20", "74LS32", "74HC74",
              "74HC193", "74LS08"}
 
+# The harness inputs `skew` separates from the rest of a tick: the three encoder channels.
+# Everything else a `Bench` drives -- STEP_CLK and STEP above all -- is on the other side.
+ENCODER_INPUTS = ("ENCODER_A", "ENCODER_B", "ENCODER_Z")
+
 
 class TimedSim:
     """Drop-in replacement for `test_witness_logic.Sim`: same constructor signature from
     the harness's point of view (a graph), same `tick(**inputs) -> DOSE_PULSE`, same
     `.net` dict. Everything else is different on purpose."""
 
-    def __init__(self, graph, witness_nets, delays=None, tw_min=None):
+    def __init__(self, graph, witness_nets, delays=None, tw_min=None, skew=0):
         self.D = dict(TYP)
         if delays:
             self.D.update(delays)
         self.tw_min = tw_min          # if set, async pulses narrower than this are ignored
+        self.skew = skew              # ns the non-encoder inputs of a tick trail the encoder
         self.pin, self.part = {}, {}
         for ref, pins in graph.comp_pins.items():
             nets = {graph.pin_net[(ref, p)] for p in pins}
@@ -361,11 +379,14 @@ class TimedSim:
                 self.ctr[ref] = new
                 self.drive_ctr_outputs(ref, t)
                 self.eval_ctr_tcu(ref, t)
+            elif kind == "inputs":
+                self._apply(payload, t)
 
     # -- the outer interface, matching Sim ---------------------------------
-    def tick(self, **inputs):
-        self.t = 0
-        t = 0
+    def _apply(self, inputs, t):
+        """Drive a batch of harness inputs at `t`: set every one, THEN notify, so the
+        inputs of one batch are simultaneous with each other. This is the body `tick()`
+        always had, moved here unchanged so a skewed tick can apply it twice."""
         changed = []
         for n, v in inputs.items():
             if self.net.get(n) != v:
@@ -375,5 +396,20 @@ class TimedSim:
         for n, v in changed:
             for (ref, pin) in self.sens.get(n, ()):
                 self.notify(ref, pin, t)
+
+    def tick(self, **inputs):
+        """Apply one sub-tick's inputs and run the board to rest. With `skew == 0` (the
+        default) every input is applied at t = 0, exactly as before `skew` existed. With
+        `skew > 0` the encoder channels are applied at t = 0 and everything else -- the
+        step clock with it -- at t = skew; with `skew < 0` the other way round."""
+        self.t = 0
+        first, later = inputs, {}
+        if self.skew:
+            enc = {n: v for n, v in inputs.items() if n in ENCODER_INPUTS}
+            rest = {n: v for n, v in inputs.items() if n not in ENCODER_INPUTS}
+            first, later = (enc, rest) if self.skew > 0 else (rest, enc)
+        self._apply(first, 0)
+        if later:
+            self.push(abs(self.skew), "inputs", later)
         self._drain()
         return self.net["DOSE_PULSE"]
