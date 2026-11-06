@@ -13,23 +13,25 @@ status:
     stays still, then creeps into the window late; at 2-4 revolutions the same
     dose is certified one revolution short. The closure assumes the rotor starts
     at the index, but its premise gives only "not ahead of it". Three routes lead
-    there (Task 9d Steps 8f and 8g, Critical): the dose's first encoder edge going
-    backwards, which is never sampled because that edge is what arms the direction
-    samplers; a backward settle between doses; and a PURGE, whose last step the
-    translator finishes in reverse while the test harness turns the rotor round.
-    A fix for the first route, arming the samplers from DOSE_ACTIVE on a spare
-    gate, has been measured on a netlist copy and is being placed. Separately,
-    Step 8e found a real cry-wolf race: whether EARLY_N stays quiet
-    rests on an HC32-vs-HC20 margin that must also cover the 74HC193's
+    there. The first, a dose whose first encoder edge goes backwards, is closed
+    (Task 9d Step 8f): that edge used to be the one that armed the direction
+    samplers, so it was never sampled, and they now arm from DOSE_ACTIVE on a
+    spare OR gate already on the board. Measured over 35,168 simulated doses it
+    certifies nothing new; its price is refusing a dose whose first transition
+    twitches backwards. Two routes stay open (Step 8g, Critical): a backward
+    settle between doses, and a PURGE, whose last step the translator finishes in
+    reverse while the test harness turns the rotor round. Separately, Step 8e
+    found a real cry-wolf race: whether EARLY_N stays quiet rests on an
+    HC32-vs-HC20 margin that must also cover the 74HC193's
     output-to-output skew, and the TI datasheets bound neither. Its candidate fix
     is not ready, because in the model it certifies an undelivered dose at some
     skews. Steps 8a and 8b landed: the timed simulator has an encoder-to-clock skew
     axis, and its minimum-pulse-width filter now works. No PCB layout yet, nothing
     ordered, nothing built.
   next: >-
-    Task 9d Step 8f first: place the first-edge fix. Then Step 8g: correct the
-    harness's model of the translator, then close the other two routes. A PRIME
-    always follows a PURGE by procedure, and that becomes a closure premise. The
+    Task 9d Step 8g first: correct the harness's model of the translator, then
+    close the two open routes. A PRIME always follows a PURGE by procedure, and
+    that becomes a closure premise. The
     motor's stop ring, which the cost of 8g's fix may depend on, cannot be
     measured before the board exists, so it becomes a pre-order bench gate. Step
     8e's circuit task comes with or after 8g. Then 8c, 8d, 1-8 and 9.
