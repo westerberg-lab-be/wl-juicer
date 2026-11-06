@@ -1802,7 +1802,7 @@ floor. Task M16 Step 5 produces that number.
 Do not delete entries that are still true. juicer §14 keeps its closed entries struck through with
 the task that closed them, and that is the format.
 
-**Then the reconciliation list.** Writing Tasks M1 and M2 found five places where the spec is
+**Then the reconciliation list.** Writing Tasks M1, M2 and M2a found six places where the spec is
 underdetermined or overstated and the code had to decide. Each is decided in code today, tested,
 and commented at the decision site; none of them is in the spec. Every one goes back into §3.3,
 §4 or §6.4 here — or, where the code should change instead, gets a task. They also feed Step 4.
@@ -1843,6 +1843,28 @@ and commented at the decision site; none of them is in the spec. Every one goes 
    *"rather than emit a downward jump that preprocessing must guess at"*, but no task consumed
    that marker until **Task M2a**. `fit_doses` carries a bounded backstop (`retare_sigmas`), and
    a backstop is not an owner. Confirm M2a shipped, and that §3.3 names the reader.
+
+6. **§3.3 has no value for a valid reading below zero delivered, and §6.5's dither makes one
+   about half the time.** §3.3 reserves the negative half because "no valid measurement can
+   reach it", but DESIGN RULE 2 requires about 15.6 mg of dither, and a correct reading at zero
+   delivered is then negative on about half its samples. `decode()` puts (0.05, 0.1) V in
+   `GUARD`, so each of those samples ends a segment. This is not item 1 (what the band
+   *means*) but what the band *costs*. It is measured through Task M2a's seam on a 6-dose,
+   50 mg, 2 s ITI trace at 15.6 mg per-sample noise, seeds 1-40, and the firmware has two
+   ways to meet it. **(a) Emit no valid sample below zero (clamp at 0 g).** Nothing is
+   dropped and nothing is flagged, but dose 0 after every tare — session start and every
+   refill — reads −8.18 mg (SE 0.92) against +0.18 mg (SE 0.61) for the interior doses, with
+   `complete=True` on all 40 seeds: a silent under-report of about 16% of the first dose.
+   **(b) Tare to a small positive offset (headroom above the boundary).** At 47 mg (3 sigma)
+   `complete` held on 40/40 seeds with at most 2 guard samples, and dose 0 read −1.92 mg; at
+   94 mg there were 0 guard samples and dose 0 read −2.17 mg (interior +0.18 mg in both).
+   The cost is that "valid, zero delivered" is no longer exactly +0.1 V, so absolute mass
+   carries a constant offset that only the differenced fit cancels. With neither, the first
+   dose(s) after a tare are dropped as `GUARD` and reported (dose 0 on 40/40 seeds at tau
+   0.3 s, doses 0 and 1 on 14 of them) — loud, but lost. A third option is a codec change
+   (read part of the guard band as a small negative valid reading), which touches `mass.py`
+   and Task M14's mirror. **The codec choice is Jake's**; M2a states the consequence in
+   `mass_session`'s LIMITS and pins the no-clamp behaviour in a test, and decides nothing.
 
 - [ ] **Step 2: `wl-expcontroller` interface note**
 

@@ -1,40 +1,88 @@
 """The decode-to-fit seam (Task M2a).
 
 Every record here is built as VOLTS, because the seam under test starts at the
-wire. Noise is added to every record: fit_doses' re-tare guard degenerates at
-exactly zero plateau scatter (see wl_juicer.mass_session), and a noiseless test
-would exercise that degenerate case rather than the one the rig produces.
+wire. Every record carries noise: `fit_doses`' re-tare guard degenerates at
+exactly zero plateau scatter (see wl_juicer.mass_session), and the module refuses
+such a plateau by design, so a noiseless record would test that refusal instead.
+
+Tolerances on recovered doses are MEASURED, not chosen: each scenario below is a
+function of its seed, and the figure beside each tolerance is the largest error
+seen over seeds 1-40 (task-M2a-report.md, "Tolerances", has the command and its
+output). A tolerance is that measured maximum rounded up to the next whole
+milligram.
 """
+import math
 import random
 
 import pytest
 
-from wl_juicer.mass import FaultCode, Status, encode_fault, encode_valid
+from wl_juicer.mass import (
+    V_ZERO, VOLTS_PER_GRAM, FaultCode, Status, decode, encode_fault,
+)
 from wl_juicer.mass_fit import fit_doses
 from wl_juicer.mass_session import segment_session
-from tests.test_mass_fit import FS, _trace
 
+FS = 250.0
 STEP = 0.050
+BIG = 0.200         # a dose far above the noise, so a leak cannot hide in it
 NOISE = 0.001
 TAU = 0.3
+LSB_NOISE_G = 0.0156    # spec SS6.5 DESIGN RULE 2: about 1 LSB, 15.6 mg
 
 
-def _volts(t, mass, *, noise_g=NOISE, seed=7, faults=(), retares=()):
+def _regular(n, ito_s):
+    """Windows and record length of n doses of 0.2 s, one every 0.2 + ito_s,
+    the first at 1.0 s, with one ITI after the last."""
+    windows, t0 = [], 1.0
+    for _ in range(n):
+        windows.append((t0, t0 + 0.2))
+        t0 += 0.2 + ito_s
+    return windows, t0 + ito_s
+
+
+def _staircase(windows, step_g, t_end, *, ring_g=0.0, ring_hz=42.0, ring_tau_s=TAU):
+    """Noiseless delivered mass: each dose ramps in over its window, then rings."""
+    t = [i / FS for i in range(int(t_end * FS))]
+    mass = []
+    for ti in t:
+        m = 0.0
+        for (ws, we) in windows:
+            if ti >= we:
+                m += step_g
+                if ring_g:
+                    dt = ti - we
+                    m += ring_g * math.exp(-dt / ring_tau_s) * math.cos(2 * math.pi * ring_hz * dt)
+            elif ti > ws:
+                m += step_g * (ti - ws) / (we - ws)
+        mass.append(m)
+    return t, mass
+
+
+def _volts(t, mass, *, noise_g=NOISE, seed=7, faults=(), retares=(), clamp_at_zero=True):
     """Mass (g) to the recorded wire.
 
+    `clamp_at_zero=True` is an ASSUMPTION ABOUT FUTURE FIRMWARE, not a fact about
+    the rig: it supposes the module never emits a valid reading below zero
+    delivered. Spec SS3.3 cannot encode one (the negative half is reserved), but
+    DESIGN RULE 2's dither would make a correct reading at zero negative about
+    half the time. Pass False to see what the decoder does with that; the
+    mass_session docstring's LIMITS section has the measured consequences.
+
     `faults`: (t0, t1, FaultCode) overwrites samples in [t0, t1) with the code.
-    `retares`: (t0, t1, FaultCode) does the same AND zeroes every later sample
-    by the mass delivered so far, which is what a re-tare does.
+    `retares`: (t0, t1, FaultCode) does the same AND zeroes every later sample by
+    the mass delivered so far, which is what a re-tare does.
     """
     rng = random.Random(seed)
     mass = list(mass)
-    for (t0, t1, _code) in retares:
+    for (_t0, t1, _code) in retares:
         i1 = next(i for i, ti in enumerate(t) if ti >= t1)
         origin = mass[i1]
         for i in range(i1, len(mass)):
             mass[i] -= origin
-    out = [max(0.0, m + rng.gauss(0.0, noise_g)) for m in mass]
-    volts = [encode_valid(m) for m in out]
+    grams = [m + rng.gauss(0.0, noise_g) for m in mass]
+    if clamp_at_zero:
+        grams = [max(0.0, g) for g in grams]
+    volts = [V_ZERO + g * VOLTS_PER_GRAM for g in grams]
     for (t0, t1, code) in list(faults) + list(retares):
         for i, ti in enumerate(t):
             if t0 <= ti < t1:
@@ -42,8 +90,86 @@ def _volts(t, mass, *, noise_g=NOISE, seed=7, faults=(), retares=()):
     return volts
 
 
+def _accounted(res):
+    """Every dose index, from the dropped list and from every segment."""
+    return sorted([d.index for d in res.dropped]
+                  + [k for s in res.segments for k in s.dose_indices])
+
+
+def _steps(res):
+    return [x for s in res.segments if s.fit for x in s.fit.steps_g]
+
+
+# --- scenarios, each a function of the seed so the report can measure them -------
+
+def scn_refill(seed):
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, STEP, t_end)
+    gap = (w[2][1] + 1.2, w[2][1] + 1.6)
+    v = _volts(t, mass, seed=seed, retares=[(*gap, FaultCode.REFILL_RETARE)])
+    return gap, w, segment_session(t, v, w, ring_tau_s=None)
+
+
+def scn_burst(seed):
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, STEP, t_end)
+    ws, _ = w[2]
+    v = _volts(t, mass, seed=seed, faults=[(ws + 0.05, ws + 0.12, FaultCode.CELL_W_FAULT)])
+    return w, segment_session(t, v, w, ring_tau_s=None)
+
+
+def scn_hanging(seed):
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, BIG, t_end)
+    ws, _ = w[2]
+    v = _volts(t, mass, seed=seed, faults=[(ws + 0.05, ws + 0.15, FaultCode.CELL_W_FAULT)])
+    return w, segment_session(t, v, w, ring_tau_s=None)
+
+
+def scn_inside(seed):
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, BIG, t_end)
+    ws, we = w[3]
+    v = _volts(t, mass, seed=seed, faults=[(ws - 0.1, we + 0.1, FaultCode.CELL_R_FAULT)])
+    return w, segment_session(t, v, w, ring_tau_s=None)
+
+
+def scn_first(seed):
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, BIG, t_end)
+    return w, segment_session(t, _volts(t, mass, seed=seed), w, ring_tau_s=TAU)
+
+
+def scn_tail(seed, off=0.5):
+    w, t_end = _regular(12, 2.0)
+    t, mass = _staircase(w, STEP, t_end)
+    gap = (w[4][1] + off, w[4][1] + off + 0.4)
+    v = _volts(t, mass, seed=seed, retares=[(*gap, FaultCode.REFILL_RETARE)])
+    return w, segment_session(t, v, w, ring_tau_s=TAU)
+
+
+def scn_short_gap(seed):
+    """A dose 20 ms after a dropped dose: closer than settle_s (0.05 s)."""
+    w = [(1.0, 1.2), (1.22, 1.42), (4.0, 4.2)]
+    t, mass = _staircase(w, BIG, 8.0)
+    v = _volts(t, mass, seed=seed, faults=[(0.9, 1.05, FaultCode.CELL_W_FAULT)])
+    return w, segment_session(t, v, w, ring_tau_s=None)
+
+
+# Tolerances (g): the maximum error measured over seeds 1-40 (the scn_* functions
+# above, scanned by the report's tolerance script), rounded up to the next mg.
+TOL_REFILL_STEP = 0.003     # measured 2.88 mg
+TOL_REFILL_TOTAL = 0.004    # measured 3.77 mg
+TOL_BURST_TOTAL = 0.004     # measured 3.10 mg (step 1.41 mg)
+TOL_BIG_STEP = 0.002        # measured 1.41 mg, for scn_hanging and scn_inside
+TOL_FIRST_STEP = 0.002      # measured 1.41 mg
+TOL_TAIL_STEP = 0.002       # measured 1.49 mg
+TOL_SHORT_GAP_STEP = 0.001  # measured 0.68 mg (at BIG)
+
+
 def test_no_faults_is_one_segment_and_the_answer_fit_doses_gives():
-    t, mass, w = _trace(STEP, 6, ito_s=2.0)
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, STEP, t_end)
     volts = _volts(t, mass)
     res = segment_session(t, volts, w, ring_tau_s=None)
     assert len(res.segments) == 1
@@ -51,18 +177,28 @@ def test_no_faults_is_one_segment_and_the_answer_fit_doses_gives():
     assert seg.refused is None and seg.ended_by is None
     assert res.n_dropped == 0 and res.n_refused == 0 and res.complete
 
-    from wl_juicer.mass import decode
     grams = [decode(v).grams for v in volts]
     direct = fit_doses(t, grams, w, ring_tau_s=None)
     assert seg.fit.steps_g == direct.steps_g
     assert res.total_g == direct.cumulative_g
 
 
+def test_no_faults_is_transparent_with_a_ring_and_a_first_window_that_passes_the_floor():
+    """Transparency where the floor is live: ring_tau 0.1 s -> 0.5 s floor, and
+    the first pre-window is 1.0 s, so nothing may be dropped or changed."""
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, STEP, t_end, ring_g=1.0, ring_tau_s=0.1)
+    volts = _volts(t, mass)
+    res = segment_session(t, volts, w, ring_tau_s=0.1)
+    assert res.ring_floor_applied and res.complete and len(res.segments) == 1
+    grams = [decode(v).grams for v in volts]
+    direct = fit_doses(t, grams, w, ring_tau_s=0.1)
+    assert res.segments[0].fit.steps_g == direct.steps_g
+    assert res.total_g == direct.cumulative_g
+
+
 def test_a_mid_run_refill_gives_two_segments_summing_to_the_truth():
-    t, mass, w = _trace(STEP, 6, ito_s=2.0)
-    gap = (w[2][1] + 1.2, w[2][1] + 1.6)
-    volts = _volts(t, mass, retares=[(*gap, FaultCode.REFILL_RETARE)])
-    res = segment_session(t, volts, w, ring_tau_s=None)
+    gap, w, res = scn_refill(7)
     assert len(res.segments) == 2
     assert res.complete
     # Never one segment spanning the re-tare: no segment contains the gap.
@@ -72,134 +208,254 @@ def test_a_mid_run_refill_gives_two_segments_summing_to_the_truth():
     assert res.segments[0].retare_follows
     assert res.segments[0].dose_indices == [0, 1, 2]
     assert res.segments[1].dose_indices == [3, 4, 5]
-    for s in res.segments:
-        for step in s.fit.steps_g:
-            assert step == pytest.approx(STEP, abs=0.004)
-    assert res.total_g == pytest.approx(6 * STEP, abs=0.005)
+    for step in _steps(res):
+        assert step == pytest.approx(STEP, abs=TOL_REFILL_STEP)
+    assert res.total_g == pytest.approx(6 * STEP, abs=TOL_REFILL_TOTAL)
 
 
 def test_a_fault_burst_across_a_dose_drops_that_dose_and_says_so():
-    t, mass, w = _trace(STEP, 6, ito_s=2.0)
+    w, res = scn_burst(7)
     ws, we = w[2]
-    burst = (ws + 0.05, ws + 0.12, FaultCode.CELL_W_FAULT)
-    volts = _volts(t, mass, faults=[burst])
-    res = segment_session(t, volts, w, ring_tau_s=None)
     assert res.n_dropped == 1 and not res.complete
     d = res.dropped[0]
     assert d.index == 2 and d.window == (ws, we)
-    assert "non-valid" in d.reason
+    assert "non-valid" in d.reason and "CELL_W_FAULT" in d.reason
     assert d.at_s == ws
     assert res.n_doses_total == 6 and res.n_doses_fitted == 5
-    assert res.total_g == pytest.approx(5 * STEP, abs=0.005)
+    assert res.total_g == pytest.approx(5 * STEP, abs=TOL_BURST_TOTAL)
 
 
 def test_a_dropped_dose_never_becomes_a_level_shift_inside_a_neighbours_plateau():
     """R17. Same tare either side (a cell fault, not a re-tare), so the dropped
     dose's mass is genuinely in the data; it must stay out of the neighbours'
-    plateaus. A 200 mg dose is used so a leak is far above the noise."""
-    big = 0.200
-    t, mass, w = _trace(big, 6, ito_s=2.0)
+    plateaus. The burst begins and ends mid-ramp, so both edges of the dose hang
+    into the valid samples either side."""
+    w, res = scn_hanging(7)
     ws, we = w[2]
-    # The burst begins mid-ramp and ends mid-ramp: both edges of the dose
-    # hang into the valid samples either side.
-    volts = _volts(t, mass, faults=[(ws + 0.05, ws + 0.15, FaultCode.CELL_W_FAULT)])
-    res = segment_session(t, volts, w, ring_tau_s=None)
     assert res.n_dropped == 1 and res.n_refused == 0
-    for s in res.segments:
-        for step in s.fit.steps_g:
-            assert step == pytest.approx(big, abs=0.002)
-    # And the segments stop at the dose's window rather than inside it.
+    for step in _steps(res):
+        assert step == pytest.approx(BIG, abs=TOL_BIG_STEP)
     assert res.segments[0].t_end_s <= ws
     assert res.segments[1].t_start_s >= we
 
 
-def test_a_dose_wholly_inside_a_fault_is_dropped_and_its_samples_do_not_leak():
-    big = 0.200
-    t, mass, w = _trace(big, 6, ito_s=2.0)
-    ws, we = w[3]
-    volts = _volts(t, mass, faults=[(ws - 0.1, we + 0.1, FaultCode.CELL_R_FAULT)])
-    res = segment_session(t, volts, w, ring_tau_s=None)
+def test_a_dose_wholly_inside_a_fault_is_dropped_and_its_neighbours_are_unaffected():
+    """The gap alone removes this dose's samples, so this does NOT exercise the
+    R17 cut (the hanging-dose test above does). What it pins: the dose is
+    reported with the fault named, and no segment lists it."""
+    w, res = scn_inside(7)
     assert [d.index for d in res.dropped] == [3]
-    for s in res.segments:
-        for step in s.fit.steps_g:
-            assert step == pytest.approx(big, abs=0.002)
+    assert "CELL_R_FAULT" in res.dropped[0].reason
+    assert [s.dose_indices for s in res.segments] == [[0, 1, 2], [4, 5]]
+    for step in _steps(res):
+        assert step == pytest.approx(BIG, abs=TOL_BIG_STEP)
 
 
 def test_first_dose_failing_the_ring_floor_is_dropped_reported_and_kept_out_of_the_next_plateau():
     """R16 + R17. Trace starts 1.0 s before dose 0; the floor is 5 * 0.3 = 1.5 s."""
-    big = 0.200
-    t, mass, w = _trace(big, 6, ito_s=2.0)
-    volts = _volts(t, mass)
-    res = segment_session(t, volts, w, ring_tau_s=TAU)
+    w, res = scn_first(7)
     assert [d.index for d in res.dropped] == [0]
-    assert "pre-window" in res.dropped[0].reason
+    assert "first pre-window" in res.dropped[0].reason
     assert res.n_refused == 0
     assert res.segments[0].dose_indices == [1, 2, 3, 4, 5]
     for step in res.segments[0].fit.steps_g:
-        assert step == pytest.approx(big, abs=0.003)
+        assert step == pytest.approx(BIG, abs=TOL_FIRST_STEP)
     assert res.segments[0].t_start_s >= w[0][1]
 
 
 def test_ring_tau_none_applies_no_floor_and_says_so():
-    t, mass, w = _trace(STEP, 6, ito_s=2.0)
-    res = segment_session(t, _volts(t, mass), w, ring_tau_s=None)
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, STEP, t_end)
+    volts = _volts(t, mass)
+    res = segment_session(t, volts, w, ring_tau_s=None)
     assert res.n_dropped == 0
     assert res.ring_floor_applied is False
-    res2 = segment_session(t, _volts(t, mass), w, ring_tau_s=0.05)
-    assert res2.ring_floor_applied is True
+    assert segment_session(t, volts, w, ring_tau_s=0.05).ring_floor_applied is True
+
+
+def test_a_last_dose_with_a_short_post_window_costs_that_dose_not_the_segment():
+    """I-3. A refill 0.5 s after dose 4 leaves a post-window under the 1.5 s floor.
+    fit_doses would refuse the whole preceding segment; the tail check drops dose 4
+    instead and cuts the segment at its window."""
+    w, res = scn_tail(7)
+    assert res.n_refused == 0
+    d4 = [d for d in res.dropped if d.index == 4]
+    assert d4 and "last post-window" in d4[0].reason
+    assert res.segments[0].t_end_s <= w[4][0]
+    assert res.segments[0].dose_indices == [1, 2, 3]
+    for step in _steps(res):
+        assert step == pytest.approx(STEP, abs=TOL_TAIL_STEP)
+    assert _accounted(res) == list(range(12))
+
+
+def test_a_refill_at_any_offset_after_the_last_dose_never_refuses_the_segment():
+    for off in [round(0.1 * k, 1) for k in range(1, 20)]:
+        w, res = scn_tail(5, off)
+        assert res.n_refused == 0, f"offset {off} s refused: {[s.refused for s in res.segments if s.refused]}"
+        assert _accounted(res) == list(range(12))
 
 
 def test_a_refused_segment_is_a_record_not_a_zero_and_not_a_crash():
-    """R20. The refill comes 0.3 s after dose 2, so segment 0's last post-plateau
-    is shorter than the ring floor and fit_doses refuses it. Segment 1 must
-    still be reported, and the total must say it is partial."""
-    t, mass, w = _trace(STEP, 8, ito_s=3.0)
-    g0 = w[3][1] + 0.3
-    volts = _volts(t, mass, retares=[(g0, g0 + 0.5, FaultCode.REFILL_RETARE)])
-    res = segment_session(t, volts, w, ring_tau_s=TAU)
+    """R20. Segment 0's doses are 0.5 s apart under a 1.5 s floor, so fit_doses
+    refuses it (its edges pass, so the edge checks do not pre-empt it). Segment 1
+    must still be reported, and the total must say it is partial."""
+    w0 = [(3.0, 3.2), (3.7, 3.9), (4.4, 4.6)]
+    w1 = [(9.0, 9.2), (11.4, 11.6), (13.8, 14.0)]
+    w = w0 + w1
+    t, mass = _staircase(w, STEP, 16.0)
+    v = _volts(t, mass, retares=[(6.5, 6.9, FaultCode.REFILL_RETARE)])
+    res = segment_session(t, v, w, ring_tau_s=TAU)
+    assert res.n_dropped == 0
     assert res.n_refused == 1 and not res.complete
     refused = [s for s in res.segments if s.refused]
     assert len(refused) == 1 and refused[0].fit is None
+    assert refused[0].dose_indices == [0, 1, 2]
     assert "ring time constants" in refused[0].refused
-    assert res.n_doses_unfitted >= len(refused[0].dose_indices) > 0
+    assert res.n_doses_unfitted == 3 and res.n_doses_fitted == 3
     ok = [s for s in res.segments if not s.refused]
-    assert ok, "the rest of the session's record must survive"
+    assert [s.dose_indices for s in ok if s.dose_indices] == [[3, 4, 5]]
     assert res.total_g == pytest.approx(sum(s.fit.cumulative_g for s in ok))
-    assert res.total_g > 0.0
+    assert res.total_g == pytest.approx(3 * STEP, abs=0.005)
 
 
-def test_a_fully_refused_session_is_not_zero_delivered():
-    t, mass, w = _trace(STEP, 6, ito_s=2.0)
+def test_a_fully_refused_session_has_no_total_and_is_not_zero_delivered():
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, STEP, t_end)
     res = segment_session(t, _volts(t, mass), w, ring_tau_s=None,
-                          min_plateau_samples=10**6)
+                          retare_sigmas=-1e9)     # fit_doses refuses every step
     assert res.n_refused == 1 and not res.complete
     assert res.segments[0].fit is None
     assert res.n_doses_fitted == 0 and res.n_doses_unfitted == 6
+    assert res.total_g is None
 
 
-def test_no_valid_samples_drops_every_dose():
-    t, mass, w = _trace(STEP, 3, ito_s=2.0)
+def test_no_valid_samples_drops_every_dose_and_has_no_total():
+    w, t_end = _regular(3, 2.0)
+    t, _ = _staircase(w, STEP, t_end)
     volts = [encode_fault(FaultCode.WARMING_UP)] * len(t)
     res = segment_session(t, volts, w, ring_tau_s=None)
     assert res.segments == [] and res.n_dropped == 3 and not res.complete
+    assert res.total_g is None
 
 
-def test_absent_and_guard_samples_end_segments_too():
-    t, mass, w = _trace(STEP, 6, ito_s=2.0)
+@pytest.mark.parametrize("volts_level, status", [(0.0, Status.ABSENT), (0.07, Status.GUARD)])
+def test_absent_and_guard_samples_end_segments_too(volts_level, status):
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, STEP, t_end)
     volts = _volts(t, mass)
-    a0 = w[2][1] + 0.5
+    a0 = w[2][1] + 1.2
     for i, ti in enumerate(t):
         if a0 <= ti < a0 + 0.4:
-            volts[i] = 0.0
+            volts[i] = volts_level
+    assert decode(volts_level).status is status
     res = segment_session(t, volts, w, ring_tau_s=None)
     assert len(res.segments) == 2
-    assert res.segments[0].ended_by is Status.ABSENT
+    assert res.segments[0].ended_by is status
     assert not res.segments[0].retare_follows
 
 
 def test_bad_input_is_an_error_not_a_record():
-    t, mass, w = _trace(STEP, 3, ito_s=2.0)
+    w, t_end = _regular(3, 2.0)
+    t, mass = _staircase(w, STEP, t_end)
     with pytest.raises(ValueError):
         segment_session(t, [0.5], w, ring_tau_s=None)
     with pytest.raises(ValueError):
         segment_session(t, _volts(t, mass), list(reversed(w)), ring_tau_s=None)
+
+
+def test_a_dose_closer_than_settle_s_after_a_dropped_dose_is_dropped_not_lost():
+    """I-5. Dose 0 is cut by a fault; dose 1 starts 20 ms after dose 0 ends, inside
+    the settle_s that the cut adds. It must be reported, and its mass must not
+    land in dose 2's pre-plateau."""
+    w, res = scn_short_gap(7)
+    assert [d.index for d in res.dropped] == [0, 1]
+    assert "settle_s" in res.dropped[1].reason
+    assert _accounted(res) == [0, 1, 2]
+    assert res.n_doses_unfitted == 2
+    assert _steps(res)[0] == pytest.approx(BIG, abs=TOL_SHORT_GAP_STEP)
+    assert res.segments[-1].t_start_s >= w[1][1]
+
+
+def test_every_dose_is_accounted_for_exactly_once():
+    """dropped union every segment's dose_indices == range(n), nothing twice."""
+    cases = [scn_short_gap(1)[1], scn_burst(1)[1], scn_hanging(1)[1],
+             scn_inside(1)[1], scn_first(1)[1], scn_tail(1)[1], scn_refill(1)[2]]
+    for s in range(1, 31):
+        rng = random.Random(s)
+        w, t_end = _regular(8, 2.0)
+        t, mass = _staircase(w, STEP, t_end)
+        faults = []
+        for _ in range(rng.randint(0, 3)):
+            t0 = rng.uniform(0.5, t_end - 1.0)
+            faults.append((t0, t0 + rng.uniform(0.02, 0.8),
+                           rng.choice([FaultCode.CELL_W_FAULT, FaultCode.WARMING_UP,
+                                       FaultCode.REFILL_RETARE])))
+        v = _volts(t, mass, seed=s, faults=faults)
+        cases.append(segment_session(t, v, w, ring_tau_s=rng.choice([None, TAU])))
+    for res in cases:
+        assert _accounted(res) == list(range(res.n_doses_total)), res
+
+
+def test_an_end_of_record_pre_window_is_a_record_not_an_index_error():
+    """m-1/m-2. Windows (1.0, 1.96) and (1.965, 1.99) on a record ending at 1.996:
+    dose 0 fails the floor, the cut moves the segment past the last sample."""
+    t = [i / FS for i in range(int(2.0 * FS))]
+    w = [(1.0, 1.96), (1.965, 1.99)]
+    rng = random.Random(1)
+    v = [V_ZERO + (0.01 + rng.gauss(0, NOISE)) * VOLTS_PER_GRAM for _ in t]
+    res = segment_session(t, v, w, ring_tau_s=TAU)
+    assert _accounted(res) == [0, 1]
+    assert "first pre-window" in res.dropped[0].reason
+    assert "first pre-window -" not in res.dropped[1].reason
+    assert not res.complete and res.total_g is None
+
+
+def test_a_record_with_no_valid_sample_is_never_complete():
+    """m-3. All-0 V is 'never fitted' (SS3.3): not 'valid, zero delivered'."""
+    t = [i / FS for i in range(500)]
+    for volts, t_s in (([0.0] * 500, t), ([], [])):
+        res = segment_session(t_s, volts, [], ring_tau_s=None)
+        assert not res.complete and res.total_g is None and res.n_valid_samples == 0
+
+
+def test_a_segment_trimmed_to_nothing_keeps_what_ended_it():
+    """m-4. A 0.1 s valid run lies wholly under one dose's window."""
+    w = [(0.5, 0.7)]
+    t, mass = _staircase(w, STEP, 3.0)
+    v = _volts(t, mass, faults=[(0.0, 0.55, FaultCode.WARMING_UP),
+                                (0.65, 0.9, FaultCode.REFILL_RETARE)])
+    res = segment_session(t, v, w, ring_tau_s=None)
+    first = res.segments[0]
+    assert first.n_samples == 0 and first.dose_indices == []
+    assert first.ended_by is Status.INVALID and first.retare_follows
+    assert [d.index for d in res.dropped] == [0]
+
+
+def test_an_undithered_trace_refuses_its_segment_naming_design_rule_2():
+    """I-2. A quantised noiseless staircase (16-bit over 10 V) fits positive steps
+    that are 8% off with nothing refused, unless this check exists."""
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, STEP, t_end)
+    lsb = 10.0 / 65536
+    v = [round((V_ZERO + m * VOLTS_PER_GRAM) / lsb) * lsb for m in mass]
+    res = segment_session(t, v, w, ring_tau_s=None)
+    assert res.n_refused >= 1 and not res.complete
+    reasons = [s.refused for s in res.segments if s.refused]
+    assert reasons and all("DESIGN RULE 2" in r for r in reasons)
+    assert res.total_g is None
+
+
+def test_without_a_firmware_clamp_the_first_dose_after_a_tare_is_dropped_as_guard():
+    """I-1. Pins what the decoder does with a correct sub-zero reading at zero
+    delivered, at spec SS6.5's 15.6 mg of dither and NO clamp: the baseline's
+    negative samples decode GUARD, and the first dose is dropped, loudly."""
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, STEP, t_end)
+    for seed in range(1, 41):
+        v = _volts(t, mass, noise_g=LSB_NOISE_G, seed=seed, clamp_at_zero=False)
+        assert any(decode(x).status is Status.GUARD for x in v)
+        res = segment_session(t, v, w, ring_tau_s=TAU)
+        assert not res.complete
+        assert 0 in [d.index for d in res.dropped]
+        assert "guard" in [d for d in res.dropped if d.index == 0][0].reason
+        assert 0 not in [k for s in res.segments for k in s.dose_indices]
