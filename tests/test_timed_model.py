@@ -905,8 +905,8 @@ def test_a_dose_whose_first_edge_is_backwards_is_refused_under_every_delay_model
     sampler clocked by the first edge was held by its asynchronous input for the whole of
     that edge, because `REV_ARM` rose out of that same edge (73 ns later at typ), under
     any delays. There was no race in it to abolish. Since Step 8f `REV_ARM` rises with
-    `DOSE_ACTIVE`, before the dose's first commanded step, and every case is refused
-    through `REVERSED`."""
+    `DOSE_ACTIVE` -- two gates after it, before the dose's first step can move the rotor,
+    which takes a mechanical response -- and every case is refused through `REVERSED`."""
     with using(timed(model_name)):
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=0.0)
         _r, fall, turned = bench.dose(1, rotor=W.rotor_first_edge_back(t_re),

@@ -720,8 +720,9 @@ def _place_queue_guard(sch, refs):
         # TASK 9d STEP 8f: the first input is `REV_ARM_EN` = OR(DOSE_PULSE, DOSE_ACTIVE)
         # (the witness stage's last spare 74HC32 unit), not DOSE_PULSE. DOSE_PULSE rises
         # ON the dose's first quadrature transition, so arming on it alone left that one
-        # transition unsampled; DOSE_ACTIVE arms the samplers before the first commanded
-        # step. DOSE_PULSE stays in the OR for the tail, exactly as above.
+        # transition unsampled; DOSE_ACTIVE arms the samplers before the dose's first step
+        # can move the rotor (the arm is two gates from DOSE_ACTIVE; the rotor answers a
+        # step mechanically). DOSE_PULSE stays in the OR for the tail, exactly as above.
         (4, "REV_ARM_EN", "PARK_N", "REV_ARM"),
     ])
     latch_u = nand_pkg(X_QUEUE_LATCH, Y_QUEUE_LATCH, [
@@ -2910,7 +2911,8 @@ def _place_witness(sch, refs):
                  a rotor that reverses by one count while they are armed latches the
                  stall -- from the dose's start until the line falls, outside a park, as
                  of Task 9d Step 8f (until then from the line's rise, which is the first
-                 transition itself). What remains is the weaker, checkable P-FWD-CHK below.
+                 transition itself). Motion before the dose starts is not seen, and is
+                 Task 9d Step 8g. What remains is the weaker, checkable P-FWD-CHK below.
                  VIOLATED BY: `rotor_ringing` and `rotor_ratcheting` in
                  `test_p_forward_a_rotor_that_rings_about_the_index_is_not_a_dose` and
                  `test_p_forward_a_ratcheting_rotor_never_certifies_a_short_dose`, swept
@@ -2922,7 +2924,8 @@ def _place_witness(sch, refs):
                  THE PREMISE NOW: a backward shaft movement of at least ONE QUADRATURE
                  COUNT, while a dose is running or the witness line is HIGH, and no park is
                  running, is seen. (The "dose is running" half is Task 9d Step 8f's; before
-                 it the dose's first transition was not seen.)
+                 it the dose's first transition was not seen. A backward movement BEFORE the
+                 dose starts is not covered by this premise at all: Task 9d Step 8g.)
                  That is not an assumption about the rotor -- it is a property of four
                  flip-flops sampling each channel on the other's edges, and the only thing
                  it assumes about the encoder is that A and B are in quadrature, which is
@@ -3262,10 +3265,16 @@ def _place_witness(sch, refs):
                                    FIX ROUND 4 CLOSES IT, and not by timing: a ring must
                                    cross a quadrature count boundary BACKWARDS once per
                                    cycle, the four direction samplers see every count
-                                   boundary, and a backward transition while the line is
-                                   HIGH latches the stall -> FAULT, at every rate, every
-                                   amplitude and every rest offset. Measured over 1152
-                                   ring configurations: none certified.
+                                   boundary crossed while they are armed (from
+                                   DOSE_ACTIVE's rise until the line falls, outside a
+                                   park, since Task 9d Step 8f; until then from the
+                                   line's rise, which left the dose's first transition
+                                   out), and a backward transition then latches the
+                                   stall -> FAULT, at every rate, every amplitude and
+                                   every rest offset. Measured over 1152 ring
+                                   configurations: none certified. A rotor already
+                                   BEHIND the window when the dose starts needs no
+                                   backward crossing at all: Task 9d Step 8g, open.
       Rotor stalls mid-dose        the crossings stop; 96 steps later the fall is
                                    blocked, 223 steps later the latch sets -> FAULT, at
                                    any N and at any point in the dose.
@@ -3351,12 +3360,23 @@ def _place_witness(sch, refs):
          one of its crossings lands in the [192, 223] window an honest revolution's lands
          in" -- premise P-RING, a 100%-under-delivery hole. The four direction samplers
          close it: a ring crosses a quadrature count boundary backwards once per cycle and
-         all four boundaries are watched. What replaces it is not a blind spot but a
-         PRICE, and it belongs in the other direction: a dose that DID deliver is refused
-         if the shaft gives back one quadrature count (0.225 deg at 400 PPR) while the
-         line is HIGH. See the fix-round-4 block for the measured numbers on both sides,
+         all four boundaries are watched while the samplers are armed. What replaces it is
+         not a blind spot but a PRICE, and it belongs in the other direction: a dose that
+         DID deliver is refused if the shaft gives back one quadrature count (0.225 deg at
+         400 PPR) while the samplers are armed -- the dose's first transition included,
+         since Task 9d Step 8f. What happens before the dose starts is 1c, below. See the fix-round-4 block for the measured numbers on both sides,
          and for the one genuine residual -- a race, not a band, when a ring's first
          backward boundary crossing is also the crossing that would certify it.
+      1c. OPEN: A ROTOR THAT STARTS THE DOSE BEHIND THE INDEX WINDOW WITH HOMED TRUE (Task
+         9d Step 8g). The closure's step (c) takes p = 0 from P-POWERED, which gives only
+         p <= 0; nothing on the board establishes p >= 0. A rotor that settles a few counts
+         back between doses, or that a PURGE's last step -- finished in reverse by the
+         translator -- leaves behind the window, starts the next dose behind it with HOMED
+         true. If it then sits still and creeps those counts in late, its first arrival is
+         honoured as a revolution, and the dose is certified one revolution short. It needs
+         no backward transition during the dose, so the direction samplers, armed only from
+         the dose's start, cannot see it. Measured in Task 9d Step 8f's region map, under
+         every delay model; NOT a residual this stage accepts, and Step 8g owns closing it.
       2. NOTHING HERE MEASURES VOLUME. The claim is "the rotor turned N revolutions";
          spec Sec.5.2's geometry is what converts that to microlitres, and a collapsed
          tube or a dry reservoir turns the rotor exactly as well as juice does. That is
@@ -3905,8 +3925,11 @@ def _place_witness(sch, refs):
     # boundary the INDEX sits on is set by the encoder's programmed zero -- so anything
     # less than all four makes the guarantee depend on a commissioning setting again,
     # which is exactly what fix round 2 spent a round retiring. With all four, EVERY
-    # count boundary crossed backwards is seen, and that is what turns this from a
-    # measured band into an argument: the index window's own edges ARE count boundaries
+    # count boundary crossed backwards WHILE THEY ARE ARMED is seen -- since Task 9d Step
+    # 8f from DOSE_ACTIVE's rise; until then from the line's rise, which left the dose's
+    # first transition unseen, and that is how a dose that turned nothing was certified;
+    # and nothing before the dose starts, which is Task 9d Step 8g, open -- and that is
+    # what turns this from a measured band into an argument: the index window's own edges ARE count boundaries
     # (the window is one count wide, datasheet I = P/2), so a ring that never crosses a
     # count boundary cannot produce an index edge either, and one that does is caught.
     # Measured cost of the cheaper versions is in the fix-round-4 block above.
@@ -4722,6 +4745,11 @@ def _place_annotations(sch):
         "rotor being unable to lead the commanded phase, which holding current gives and",
         "no gate on this sheet can. The 192-step floor BOUNDS that one at 4% of a",
         "revolution -- a bigger hand turn faults the next dose -- but does not remove it.",
+        "NOR, YET, A ROTOR THAT STARTS THE DOSE BEHIND THE INDEX WINDOW WITH HOMED TRUE --",
+        "settled back between doses, or left there by a PURGE's last step -- and then",
+        "creeps in late: its first arrival is honoured as a revolution, so the dose is",
+        "certified one revolution short. Nothing establishes that the rotor is not behind",
+        "the index (p >= 0). OPEN, a certify-undelivered hole: Task 9d Step 8g.",
         "",
         "A FOURTH CHECK, ADDED AT FIX ROUND 4: THE ROTOR'S DIRECTION, READ OFF A AND B.",
         "Rounds 1-3 all asked WHEN the rotor reached the index. A crossing has no sign, so",
@@ -4734,7 +4762,8 @@ def _place_annotations(sch):
         "latches the stall. TASK 9d STEP 8f added 'a dose runs' (REV_ARM_EN = DOSE_PULSE OR",
         "DOSE_ACTIVE, the last spare 74HC32 unit): the line rises ON the dose's first",
         "transition, so until then that one was never sampled, and a first count backwards",
-        "out of the window, re-entered late, was certified having turned nothing.",
+        "out of the window, re-entered late, was certified having turned nothing. Motion",
+        "BEFORE the dose starts is still not seen: Task 9d Step 8g, open (above).",
         "The index window is ONE count wide, so its edges ARE count boundaries: a ring that",
         "never crosses one produces no index edge at all, and one that does is seen. ALL",
         "FOUR SAMPLERS ARE NEEDED because which boundary the index sits on is set by the",

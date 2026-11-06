@@ -2142,7 +2142,8 @@ def test_p_ring_the_closure_does_not_depend_on_the_rings_amplitude(graph, amplit
     once per cycle, and all four samplers together see every count boundary crossed during
     the dose -- every one but the dose's first transition until Task 9d Step 8f, which is
     what `test_a_dose_whose_first_edge_is_backwards_and_that_turned_nothing_is_refused`
-    pins. There is no amplitude in that argument, which is why there is no amplitude in the
+    pins. A rotor already behind the window when the dose starts needs no backward
+    crossing during it, and is Task 9d Step 8g. There is no amplitude in that argument, which is why there is no amplitude in the
     result."""
     assert not certifies_a_ring(graph, 210, amplitude=amplitude,
                                 rest_offset=rest_offset), (
@@ -2180,7 +2181,10 @@ def without_the_first_edge_arm(graph):
     """The board as it was before Task 9d Step 8f: `REV_ARM_EN`'s `DOSE_ACTIVE` input back
     on GND, so `REV_ARM_EN` = OR(DOSE_PULSE, GND) = DOSE_PULSE and `REV_ARM` is
     AND(DOSE_PULSE, PARK_N) again. That unit's inputs were tied to GND until Step 8f, so
-    this is the old wiring with one pin moved, not an approximation of it."""
+    this is logically identical to the old wiring; under delays it arms one OR delay
+    later than the pre-8f board did (the SN74HC32's 10 ns typ, 25 ns max), which is the
+    lenient direction for a control that has to certify. The real pre-8f board is on
+    record separately, in `a30a34e`, where these cases failed as strict xfails."""
     ref, pins = gate_pins(graph, "REV_ARM_EN")
     da = [p for p in pins if graph.pin_net[(ref, p)] == "DOSE_ACTIVE"]
     assert len(da) == 1, f"REV_ARM_EN's gate has no single DOSE_ACTIVE input: {pins}"
@@ -2190,8 +2194,9 @@ def without_the_first_edge_arm(graph):
 def rotor_first_edge_twitch(revolutions):
     """A FULL delivery whose FIRST transition is a one-count backward twitch: one count
     back on the dose's first sub-tick, still until half a commanded step, then forward at
-    the commanded rate to the whole rotation (it ends 1/8 of a step late, inside every
-    budget). It never leads the commanded phase."""
+    the commanded rate to the whole rotation. It lags the commanded phase by 5 counts
+    throughout, so it ends 5/8 of a commanded step late (t = 200.625 at N = 1), inside
+    every budget. It never leads the commanded phase."""
     steps = revolutions * STEPS_PER_REV
 
     def traj(t):
@@ -2250,10 +2255,15 @@ def test_a_dose_whose_first_edge_is_backwards_and_that_turned_nothing_is_refused
 @pytest.mark.parametrize("idx_start, rest_offset", FIRST_EDGE_IN_WINDOW)
 def test_the_same_backward_count_is_refused_once_the_samplers_are_armed(
         graph, idx_start, rest_offset):
-    """THE CONTROL FOR THE CASE ABOVE, and it passes on the placed board: put ONE forward
+    """THE CONTROL FOR THE CASE ABOVE, and it must hold on BOTH boards: put ONE forward
     count in front of the same excursion, so the backward count is the dose's second and
-    third transitions rather than its first, and the samplers see it. What separates the
-    two cases is which transition armed the samplers, and nothing else."""
+    third transitions rather than its first, and the samplers see it -- on the board
+    before Task 9d Step 8f, which armed them on that first forward transition, and on the
+    placed board, which arms them from `DOSE_ACTIVE`. It was committed with the failing
+    case in `a30a34e` to show that the samplers see a backward count once armed, so that
+    the only thing separating the two cases on the old board was which transition armed
+    them. Since Step 8f both cases are refused on the placed board; this one is the half
+    that was never in doubt, and it stays to keep that so."""
     def traj(t):
         if t >= 195.5:
             return 0.0
