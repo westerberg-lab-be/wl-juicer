@@ -20,11 +20,14 @@ timed model across SIX delay sets -- datasheet typ, datasheet max (-40 to +85 C)
 uniform 12 ns stress, each with and without the 74HC74's guaranteed 20 ns minimum
 asynchronous pulse width -- and the other timed checks at fewer: datasheet typ alone, or
 the models section 6 and the slow under-delivery sweep name. A claim that holds across all
-six does not depend on a per-device number anybody has to keep re-checking. Two things
-Task 9d found make "all six" weaker than it reads: until then the pulse-width filter did
-nothing, so the three filtered sets re-ran the other three (section 7 tests it now); and
-under `uniform12` without the filter the placed board refuses a HEALTHY dose, so a refusal
-there is not evidence of anything (section 6).
+six does not rest on any one part type's datasheet number. It is not free of per-device
+timing, though: every set gives a part ONE delay for all of its outputs, so the skew
+between two outputs of one package is an axis none of them varies, and Task 9d Step 8e
+found that axis -- U42's Q2-to-Q3 skew -- deciding whether a healthy dose certifies. Task
+9d found two more things that make "all six" weaker than it reads: until then the
+pulse-width filter did nothing, so the three filtered sets re-ran the other three (section
+7 tests it now); and under `uniform12` without the filter the placed board refuses a
+HEALTHY dose, so a refusal there is not evidence of anything (section 6).
 
 AND ONE AXIS EVERY TEST BUT SECTION 6 HOLDS AT ZERO: encoder-to-clock skew. At zero
 skew a one-stage freshness synchroniser refuses every race ring the placed board does, so
@@ -281,12 +284,23 @@ def test_p_ring_the_race_ring_is_refused_under_every_delay_model(graph, model_na
     WHAT THIS TEST CANNOT SEE: it runs at zero encoder-to-clock skew, and at zero skew a
     ONE-stage synchroniser refuses all of these rings too, at typ and at max (section 6
     pins that). It shows the race is closed; it does not show why the second stage is
-    needed. Section 6 does. And under `uniform12` the refusal here shows nothing at all:
-    the placed board refuses a healthy dose too under that model
-    (`test_skew_uniform12_refuses_a_healthy_dose_so_it_is_left_out`). Under `uniform12+tw`
-    it certifies one, since Task 9d made the pulse-width filter work, so that refusal is
-    evidence again."""
+    needed. Section 6 does.
+
+    THE REFUSAL IS NOT ALLOWED TO BE FREE. Under every model but `uniform12` the placed
+    board must first certify a healthy N = 1 dose (asserted), so a model under which it
+    refuses everything fails here rather than passing. Task 9d made `typ+tw` distinct from
+    `typ` for the first time, and this is the only healthy-dose control it has.
+    `uniform12` is the exception, and the refusal under it shows nothing at all: the
+    placed board refuses a healthy dose too under that model, which
+    `test_skew_uniform12_refuses_a_healthy_dose_so_it_is_left_out` pins, saying what to do
+    when it changes."""
     model = timed(model_name)
+    if model_name != "uniform12":
+        healthy = healthy_dose(graph, model)
+        assert healthy[1] is not None, (
+            f"delay model {model_name!r}: the placed board refused a HEALTHY N = 1 dose "
+            f"({healthy}), so its refusal of the race rings below would be free"
+        )
     certified = []
     for half in RACE_HALF_PERIODS:
         for amp in RACE_AMPLITUDES:

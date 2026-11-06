@@ -2350,7 +2350,9 @@ def _place_witness(sch, refs):
     magnitude longer than any gate delay before its enabling term can rise, so the gate
     emits NO GLITCH AT ALL rather than a narrow one. That is a structural ordering rather
     than a timing budget: it holds for every per-device delay whatever, which is what the
-    six delay models in tests/test_timed_model.py are for.
+    six delay models in tests/test_timed_model.py are for -- five of them, since under
+    uniform12 without the pulse-width filter the placed board refuses a healthy dose too,
+    so the check proves nothing there (Task 9d Step 8e).
     WHY TWO STAGES AND NOT ONE. One stage holds the reset until the first `WD_CLK` edge
     after `IDX_FRESH` has risen, then one clock-to-Q more: anywhere from one tCP to a full
     step-clock period, depending on where that edge lands relative to the encoder edge --
@@ -2930,8 +2932,10 @@ def _place_witness(sch, refs):
                  delays the RESET WINS -- see C5 in the fix-round-5 block. FIX ROUND 5
                  CLOSES IT by moving the reset's freshness term through a two-stage
                  synchroniser clocked by `WD_CLK`, so the blocking term settles a full
-                 step-clock period before the enabling term can rise. CHECKED, across six
-                 per-device delay models, in tests/test_timed_model.py.
+                 step-clock period before the enabling term can rise. CHECKED in
+                 tests/test_timed_model.py under six per-device delay models, of which
+                 five carry evidence: under uniform12 without the pulse-width filter the
+                 placed board refuses a healthy dose too (Task 9d Step 8e).
 
 
       P-EXACT    A stalled rotor is not necessarily a STILL rotor. Round 2's model set the

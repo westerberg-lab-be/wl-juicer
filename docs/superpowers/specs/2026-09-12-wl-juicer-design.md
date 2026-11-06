@@ -1020,8 +1020,10 @@ and the reset won it by 26 ns, certifying doses that turned 0.0001 revolutions i
 ring configurations. Fix round 5 closes it** — the freshness term now reaches the completion
 gate through a two-stage synchroniser clocked by `WD_CLK`, so the blocking term settles a
 full step-clock period before the enabling term can rise, and the ordering no longer depends
-on any per-device delay. Checked across six delay models. §12's scope row stands as a
-confirmation of a closed property rather than a check on an open one.
+on any per-device delay. Checked under six delay models — five with a healthy dose
+certifying alongside the refusal; under the sixth (uniform 12 ns, no pulse-width filter) the
+placed board refuses a healthy dose as well, so that one shows nothing (Task 9d). §12's
+scope row stands as a confirmation of a closed property rather than a check on an open one.
 
 **What slip this tolerates, in numbers.** "Zero slip tolerance" and "23 commanded steps of
 room between 200 and 223" are both true, and they are the same statement seen from two
