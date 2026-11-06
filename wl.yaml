@@ -5,27 +5,25 @@ lifecycle: active
 status:
   phase: >-
     Schematic complete across five sheets, ERC clean, netlist exported. The witness
-    path -- the only evidence a reward reached the animal, since there is no lick
-    detector -- came through five fix rounds and CLOSED on 2026-09-19: an
-    independent re-review of the two-stage synchroniser could not certify a short
-    dose on the placed board under the typical or maximum delay model at any clock
-    skew, index alignment, rest offset, ring amplitude or dose size it tried, and
-    the negative control fails with the fix reverted. Task 9d Step 8a landed
-    2026-11-06. The timed simulator now has an encoder-to-clock skew axis, so the
-    default test run fails if a synchroniser stage is deleted, which no committed
-    behavioural test could detect before. The stage's justification now states the
-    worst-clock-phase mechanism: the old figure was a correct worst-case bound
-    written as if unconditional. That work also found that under the uniform-12 ns
-    delay model the placed board refuses healthy doses, so the race-ring checks
-    prove nothing there. On silicon the case rests on a 3-4 ns HC32-vs-HC20 margin
-    that no datasheet guarantees, and that margin must also cover the
-    output-to-output skew of the 74HC193 feeding both gates: simulated with that
-    skew added, 4 ns of it at typical delays or 3 ns at maximum refuses a healthy
-    dose. Whether so narrow a pulse sets the latch on real parts is unchecked (Task
-    9d Step 8e). No PCB layout yet, nothing ordered, nothing built.
+    path is the only evidence a reward reached the animal, since there is no lick
+    detector. It is OPEN again in the direction that matters: on 2026-11-06 the
+    committed simulator certified a dose that turned 0.0000 revolutions on the
+    placed board, under the zero-delay model and the timed typical and
+    maximum-with-pulse-filter models. The rotor rests on a count boundary at the
+    index, goes back one count as the dose starts, and returns one count late in
+    the dose window. The one review that traced it says the dose's first encoder
+    edge is what arms the direction samplers, so a backwards first edge is never
+    sampled. Task 9c's closure grid never tried it (Task 9d Step 8f, Critical).
+    Separately, Step 8e found a real cry-wolf race: whether EARLY_N stays quiet
+    rests on an HC32-vs-HC20 margin that must also cover the 74HC193's
+    output-to-output skew, and the TI datasheets bound neither. Its candidate fix
+    is not ready, because in the model it certifies an undelivered dose at some
+    skews. Steps 8a and 8b landed: the timed simulator has an encoder-to-clock skew
+    axis, and its minimum-pulse-width filter now works. No PCB layout yet, nothing
+    ordered, nothing built.
   next: >-
-    The rest of Task 9d: Steps 8b and 8e together (8b's inert minimum-pulse-width
-    filter may bear on 8e's zero-width pulse; unchecked), then 8c, 8d, 1-8 and 9.
+    Task 9d Step 8f first, a circuit fix so the dose's first edge is sampled for
+    direction, taken with or before Step 8e's circuit task. Then 8c, 8d, 1-8 and 9.
     Then the LDO feedback rescale (Task 5b), supervisor firmware, netlist contract
     tests, BOM lock and its human sign-off gate, then layout. Alongside it,
     depending on none of it, the optional mass module: Track M-1's software is
