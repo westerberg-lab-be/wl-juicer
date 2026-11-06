@@ -1969,6 +1969,11 @@ def _place_witness(sch, refs):
     therefore requires v_start = 0: the rotor must be AT the index when the dose
     begins.** Everything below follows from making that true by construction and then
     checking it rather than assuming it:
+    [TASK 9d STEP 8f: half of that is not true, and it is the half nothing checks. "Cannot
+    be AHEAD" gives p <= v_start/200, so v_start = 0 gives p <= 0 -- not p = 0. A rotor
+    can start a dose BEHIND the index, and then its first arrival there costs a few
+    counts, not a revolution. Nothing on the board establishes p >= 0; Task 9d Step 8g
+    owns it. See THE ARGUMENT's step (c) below.]
 
       * THE INDEX PARK. `PRIME`/`PURGE` are the only thing that moves the rotor
         uncounted, and they used to stop wherever the button was released. They now keep
@@ -2175,6 +2180,8 @@ def _place_witness(sch, refs):
         REVERSED   = OR(REV_A, REV_B)
         STALL_S_ANY= OR(STALL_S_X, REVERSED)   [STALL_S_N now inverts THIS]
         REV_ARM    = AND(DOSE_PULSE, PARK_N)   [a formerly tied-off 74LS08 unit]
+                     [Task 9d Step 8f: AND(OR(DOSE_PULSE, DOSE_ACTIVE), PARK_N) -- see
+                      THE CIRCUIT below]
         ENCODER_A_N / ENCODER_B_N = NAND2(x, x)
 
     Each sampler exports whichever of Q and Q-bar is HIGH for FORWARD, so all four nets
@@ -2193,6 +2200,14 @@ def _place_witness(sch, refs):
     alignment, nothing rings its way to a certified dose. The closure's P-FORWARD stops
     being a premise and becomes a CHECKED property, which is the first time in four
     rounds that a premise has moved in that direction.
+    TASK 9d STEP 8f CORRECTS "EVERY". The samplers armed on the edge that raises the line,
+    so until Step 8f they saw every boundary crossed backwards EXCEPT THE DOSE'S FIRST
+    TRANSITION -- and a first count backwards out of the window, re-entered late at
+    v >= 192, was certified as a revolution having turned nothing. They now arm from
+    DOSE_ACTIVE, so they see every boundary crossed backwards from the dose's start until
+    the line falls, outside a park. The argument is about motion DURING the dose. It says
+    nothing about a rotor already BEHIND the window when the dose starts, which needs no
+    backward crossing during the dose at all; that is Task 9d Step 8g, and it is open.
 
     WHY FOUR SAMPLERS AND NOT ONE OR TWO -- THE TWO PACKAGES THIS ARGUMENT COSTS.
     One sampler (A's rising edge) sees a reversal only across one boundary in every four
@@ -2208,7 +2223,9 @@ def _place_witness(sch, refs):
     that gets shipped and not caught.
 
     `REV_ARM` IS THE PART I GOT WRONG TWICE BEFORE MEASURING, so both wrong versions are
-    committed as negative controls rather than described:
+    committed as negative controls rather than described -- AND THE VERSION THAT SURVIVED
+    THEM WAS WRONG A THIRD WAY, which no measurement tried until Task 9d Step 8f (the
+    third bullet):
       * ARMED ON `DOSE_ACTIVE` -- the obvious choice, "watch the direction while the dose
         is running" -- LEAVES THE HOLE OPEN. The crossing that certifies a ring routinely
         lands in the TAIL, after the last commanded step: the completion deadline exists
@@ -2233,16 +2250,33 @@ def _place_witness(sch, refs):
         button without moving the head, so a mid-flight purge modelled that way is a purge
         that does not purge. The harness now runs the head in the board's own DIR for as
         long as the button or its park holds the step train.
-      `AND(DOSE_PULSE, PARK_N)` reads as the sentence it is: watch the direction while the
-      witness line is HIGH and no park is running, which is exactly the interval in which
-      the rotor is supposed to be turning forward under power. It costs no package -- the
-      queue guard's fourth AND unit was tied off -- and it does not rest on the 74HC74
-      ambiguous row the way arming on the line alone would.
+      * ARMED ON `DOSE_PULSE` ALONE MISSES THE DOSE'S FIRST EDGE (Task 9d Step 8f). The
+        line rises ON the dose's first quadrature transition -- that is what MOVED is -- so
+        the sampler that transition clocks is still held forward by its asynchronous input
+        when the edge arrives (REV_ARM rose 73 ns later at typ, and the zero-delay model
+        loses it the same way). A first count backwards out of the index window, followed
+        by a late forward count back in, was certified as a revolution having turned
+        nothing, under every delay model. Committed as
+        `test_negative_control_arming_the_samplers_on_dose_pulse_alone_misses_the_first_edge`.
+      `AND(DOSE_PULSE, PARK_N)` read as the sentence it is: watch the direction while the
+      witness line is HIGH and no park is running. AS OF TASK 9d STEP 8f IT IS
+      `AND(OR(DOSE_PULSE, DOSE_ACTIVE), PARK_N)`: watch the direction while a dose is
+      running OR the line is HIGH, and no park is running -- DOSE_ACTIVE so the first
+      transition is sampled, DOSE_PULSE so the tail still is. The dose's first commanded
+      step cannot be issued before DOSE_ACTIVE is HIGH, and the rotor cannot move before
+      it is commanded, so the arm is up two gates after the dose starts and a mechanical
+      response before any transition the dose can cause. It costs no package -- the queue
+      guard's fourth AND unit was tied off, and so was the witness stage's fourth OR --
+      and it does not rest on the 74HC74 ambiguous row the way arming on the line alone
+      would.
 
     WHAT IT COSTS, IN THE DIRECTION THAT MATTERS FOR AN ANIMAL. The samplers fire on ONE
     backward quadrature count, so a dose that genuinely delivered is refused if the shaft
-    ever gives back a full count while the line is HIGH: 0.225 deg at the factory-default
-    400 PPR, 0.9375 deg at the 96 PPR floor. A retreat SMALLER than one count faults only
+    ever gives back a full count while they are armed: 0.225 deg at the factory-default
+    400 PPR, 0.9375 deg at the 96 PPR floor. (Until Task 9d Step 8f "armed" meant "the
+    line is HIGH", which left the dose's FIRST transition free; it is now part of the
+    price, pinned by
+    `test_the_price_of_sampling_the_first_edge_is_a_refused_first_transition_twitch`.) A retreat SMALLER than one count faults only
     when it happens to straddle a boundary, which is a coin whose bias is the retreat.
     Measured (`test_the_price_of_the_direction_samplers_is_one_quadrature_count`): a full
     count is refused at every rest offset, half a count at some, a tenth at few.
@@ -2601,7 +2635,8 @@ def _place_witness(sch, refs):
         STALL_S_X          = NAND2(WD_TRIP_N, EARLY_N)  [both active-LOW trips]
         ENCODER_A_N        = NAND2(ENCODER_A, ENCODER_A)         [inverter, fix round 4]
         ENCODER_B_N        = NAND2(ENCODER_B, ENCODER_B)         [inverter, fix round 4]
-        REV_ARM            = AND(DOSE_PULSE, PARK_N)   [the samplers' arming window]
+        REV_ARM_EN         = OR(DOSE_PULSE, DOSE_ACTIVE)   [Task 9d Step 8f]
+        REV_ARM            = AND(REV_ARM_EN, PARK_N)   [the samplers' arming window]
         REV_A_UP_N         = DFF(D=ENCODER_B, C=ENCODER_A,   ~S=+5V,     ~R=REV_ARM).~Q
         REV_A_DN_N         = DFF(D=ENCODER_B, C=ENCODER_A_N, ~S=REV_ARM, ~R=+5V).Q
         REV_B_UP_N         = DFF(D=ENCODER_A, C=ENCODER_B,   ~S=REV_ARM, ~R=+5V).Q
@@ -2872,8 +2907,10 @@ def _place_witness(sch, refs):
                  except one interval, and that interval was P-RING below.
                  FIX ROUND 4: IT IS NO LONGER A PREMISE AT ALL. The four direction
                  samplers read the sign of every quadrature transition off `A` and `B`, so
-                 a rotor that reverses by one count while the line is HIGH latches the
-                 stall. What remains is the weaker, checkable P-FWD-CHK below.
+                 a rotor that reverses by one count while they are armed latches the
+                 stall -- from the dose's start until the line falls, outside a park, as
+                 of Task 9d Step 8f (until then from the line's rise, which is the first
+                 transition itself). What remains is the weaker, checkable P-FWD-CHK below.
                  VIOLATED BY: `rotor_ringing` and `rotor_ratcheting` in
                  `test_p_forward_a_rotor_that_rings_about_the_index_is_not_a_dose` and
                  `test_p_forward_a_ratcheting_rotor_never_certifies_a_short_dose`, swept
@@ -2883,7 +2920,9 @@ def _place_witness(sch, refs):
                  occupy is kept below it because the argument in it is still true and is
                  the reason this one exists.
                  THE PREMISE NOW: a backward shaft movement of at least ONE QUADRATURE
-                 COUNT, while the witness line is HIGH and no park is running, is seen.
+                 COUNT, while a dose is running or the witness line is HIGH, and no park is
+                 running, is seen. (The "dose is running" half is Task 9d Step 8f's; before
+                 it the dose's first transition was not seen.)
                  That is not an assumption about the rotor -- it is a property of four
                  flip-flops sampling each channel on the other's edges, and the only thing
                  it assumes about the encoder is that A and B are in quadrature, which is
@@ -2896,6 +2935,12 @@ def _place_witness(sch, refs):
                  the premise is exact at one count and probabilistic below it, and the
                  failure direction is a dose that WAS delivered being refused -- loud,
                  recoverable with one PRIME, and the right direction.
+                 AND BY: `rotor_first_edge_back` and `rotor_first_edge_twitch` (Task 9d
+                 Step 8f), in
+                 `test_a_dose_whose_first_edge_is_backwards_and_that_turned_nothing_is_refused`
+                 and `test_the_price_of_sampling_the_first_edge_is_a_refused_first_transition_twitch`:
+                 the dose's first transition, backwards. RESULT: refused, whether the dose
+                 turned nothing or delivered in full.
                  AND BY: `rotor_resonant`, in
                  `test_a_rotor_that_stays_in_sync_is_never_refused_for_reversing`, which
                  is the other side: a rotor oscillating about the commanded phase does not
@@ -2925,7 +2970,10 @@ def _place_witness(sch, refs):
                  boundaries. A trajectory that never crosses a count boundary produces no
                  index edge and certifies nothing; one that produces repeated index edges
                  crosses a count boundary backwards once per cycle; and the four samplers
-                 see every count boundary. No rate, no amplitude, no threshold.
+                 see every count boundary crossed during the dose (every one but the dose's
+                 first transition until Task 9d Step 8f). No rate, no amplitude, no
+                 threshold. What it does not reach is a rotor that is already behind the
+                 window when the dose starts (Task 9d Step 8g).
                  MEASURED: 1152 ring configurations -- PRIME and PURGE x 8 rest offsets x
                  amplitudes from 0.2 to 64 quadrature counts x half-periods from 96 to 240
                  commanded steps -- and ZERO certified. The round-3 circuit is blind in 38
@@ -2987,7 +3035,14 @@ def _place_witness(sch, refs):
 
     THE ARGUMENT. Facts used: (a) = P-POWERED; (b) = P-INDEX; (c) HOMED requires v_start
     = 0 -- no commanded step since the last HONOURED crossing -- so by (a) the rotor's
-    start phase p is 0; (d) the fall requires v < 96 at the last commanded step, i.e. an
+    start phase p is AT MOST 0 [TASK 9d STEP 8f CORRECTS THIS STEP. It read "p is 0".
+    Fact (a) says the rotor cannot LEAD the commanded phase, which bounds p from above and
+    not from below. p >= 0 -- the rotor is not BEHIND the index when the dose starts -- is
+    used below and established by nothing on the board. Measured (Step 8f's region map):
+    a rotor that settles 1-7 counts back between doses, or that a PURGE's last step leaves
+    behind the window, and then sits still and creeps forward late, is certified having
+    turned those few counts -- one revolution short at every N. Task 9d Step 8g owns it,
+    and until it lands every "p = 0" below means "p <= 0, and p >= 0 assumed"]; (d) the fall requires v < 96 at the last commanded step, i.e. an
     honoured crossing within the last 96 steps; (e) no gap between consecutive HONOURED
     crossings exceeded 223 steps, or the latch would be set and the fall blocked; and, new
     at fix round 3, (f) no gap between honoured crossings was SHORTER than 192 steps,
@@ -3008,7 +3063,7 @@ def _place_witness(sch, refs):
     So K >= N for every N <= 5. And K <= N now comes from (f) rather than from (a): with
     every gap at least 192, K gaps cost at least 192K steps, and 192(N+1) > 200N for every
     N <= 23, so a dose of 200N steps cannot contain N+1 honoured crossings. K = N exactly.
-    With p = 0 from (c) and (b), K honoured crossings that are each at least 192 commanded
+    With p = 0 from (c) and (b) [p >= 0 assumed: see (c)], K honoured crossings that are each at least 192 commanded
     steps apart mean the rotor passed the index K times having, between each consecutive
     pair, been unable to reach it any sooner than a real revolution would allow.
     UNDER-DELIVERY BOUND: 0% at N = 1, 2, 3 and 4 -- the whole range Sec.4.2 permits --
@@ -3024,11 +3079,12 @@ def _place_witness(sch, refs):
     CONSISTENT with N revolutions. They do not prove that only N revolutions produce them,
     and round 3's blind band was exactly the set of rotor behaviours that produce them
     without turning. Fix round 4 supplies (g): NO BACKWARD QUADRATURE TRANSITION HAPPENED
-    while the witness line was HIGH, because one would have latched the stall and blocked
-    the fall. With (g), the shaft's quadrature position is monotone non-decreasing across
+    while the samplers were armed -- from DOSE_ACTIVE's rise until the line fell, outside a
+    park (Task 9d Step 8f; until then from the line's rise, which left the first
+    transition out) -- because one would have latched the stall and blocked the fall. With (g), the shaft's quadrature position is monotone non-decreasing across
     the whole dose to within one count -- so the K crossings are K DISTINCT passes of the
-    index in the forward direction, and with p = 0 from (c) the rotor turned at least
-    K - 1/(4R) revolutions. K = N, so the under-delivery bound is 0% and it no longer
+    index in the forward direction, and with p = 0 from (c) [p >= 0 assumed: see (c)] the
+    rotor turned at least K - 1/(4R) revolutions. K = N, so the under-delivery bound is 0% and it no longer
     depends on the rotor's trajectory at all, only on the encoder being in quadrature.
     WHAT (g) DOES NOT COVER, both stated rather than left to be found:
       * A REVERSAL SMALLER THAN ONE QUADRATURE COUNT. A ring confined inside a single count
@@ -3038,12 +3094,23 @@ def _place_witness(sch, refs):
         crossing of the whole dose is also the crossing that certifies. FIX ROUND 5 CLOSES
         THAT RACE -- the reset lost it, not the trip -- and spec Sec.12's scope row becomes
         a confirmation of a closed property rather than a check on an open assumption.
-      * THE DOSE'S FIRST QUADRATURE TRANSITION. The line goes HIGH on that transition (it
-        is what MOVED is), so the samplers are armed one transition late and the first one
-        is invisible to them. It cannot by itself certify anything: a crossing at v ~ 0 is
-        below the 192-step floor AND below the 32-step arming threshold, so it is neither
-        honoured nor a fault, and every reversal after it is armed. One transition, at the
-        one moment the rotor is provably at the index.
+      * THE DOSE'S FIRST QUADRATURE TRANSITION -- AND THIS ENTRY WAS WRONG; TASK 9d STEP 8f
+        CORRECTS IT AND CLOSES WHAT IT MISSED. It read: "the samplers are armed one
+        transition late and the first one is invisible to them. It cannot by itself certify
+        anything: a crossing at v ~ 0 is below the 192-step floor AND below the 32-step
+        arming threshold, so it is neither honoured nor a fault, and every reversal after
+        it is armed. One transition, at the one moment the rotor is provably at the index."
+        The first half was true and the conclusion was not. The unseen transition makes no
+        honoured edge itself, but if it is a count BACKWARDS out of the window it leaves
+        the rotor BEHIND the index, and its next arrival there is a fresh forward Z edge:
+        late enough (v in [192, 223)) and it is honoured as a revolution. Measured: certified
+        having turned nothing, under every delay model, at both alignments wherever the
+        rest is in the window; at N = 2-4 one revolution short. The samplers now arm from
+        DOSE_ACTIVE, so the first transition is sampled and that dose is refused.
+        WHAT IS STILL NOT COVERED, AND IT IS THE GENERAL FORM: (g) is about motion during
+        the dose, and the closure's step (c) only bounds p from above. A rotor that gets
+        behind the window BEFORE the dose -- a settle between doses, or a PURGE's last
+        step -- needs no backward transition during the dose. Task 9d Step 8g, open.
 
     WHAT SLIP THIS TOLERATES, IN NUMBERS RATHER THAN ADJECTIVES, because "zero slip
     tolerance" and "23 steps of room between 200 and 223" are both true and sound like
@@ -4575,8 +4642,12 @@ def _place_annotations(sch):
         "STEP OR (STEP_CLK AND DOSE_PULSE), so it keeps counting while the witness line",
         "is still HIGH: 'late, not absent' is bounded at 223 steps rather than for ever.",
         "",
-        "THE CLOSURE: HOMED gives v = 0 at the dose start, so the rotor starts ON the",
-        "index; if fewer than N HONOURED crossings then happened, v at the last commanded",
+        "THE CLOSURE: HOMED gives v = 0 at the dose start, and the rotor cannot be AHEAD",
+        "of the index. It is ASSUMED not to be BEHIND it either, and nothing on this sheet",
+        "checks that yet (Task 9d Step 8g, open: a rotor that settles back between doses,",
+        "or that a PURGE's last step leaves behind the window, then creeps in late, is",
+        "certified one revolution short). Given that, if fewer than N HONOURED crossings",
+        "then happened during the dose, v at the last commanded",
         "step is at least 223 - 23N -- 200, 177, 154, 131 and 108 steps for N = 1..5 --",
         "all above 96, so the fall is blocked. And no MORE than N can happen, because",
         "every honoured gap is at least 192 steps and 192(N+1) > 200N. A dose that falls",
@@ -4659,7 +4730,11 @@ def _place_annotations(sch):
         "separate them, because the acceptance band IS the lag budget. Four 74HC74 units",
         "now sample each encoder channel on the OTHER channel's edges (A and B never change",
         "together, so it is race-free), covering all four quadrature boundaries; a BACKWARD",
-        "transition while the witness line is HIGH and no park is running latches the stall.",
+        "transition while a dose runs or the witness line is HIGH, and no park is running,",
+        "latches the stall. TASK 9d STEP 8f added 'a dose runs' (REV_ARM_EN = DOSE_PULSE OR",
+        "DOSE_ACTIVE, the last spare 74HC32 unit): the line rises ON the dose's first",
+        "transition, so until then that one was never sampled, and a first count backwards",
+        "out of the window, re-entered late, was certified having turned nothing.",
         "The index window is ONE count wide, so its edges ARE count boundaries: a ring that",
         "never crosses one produces no index edge at all, and one that does is seen. ALL",
         "FOUR SAMPLERS ARE NEEDED because which boundary the index sits on is set by the",
@@ -4667,9 +4742,10 @@ def _place_annotations(sch):
         "two-sampler versions certify rings at some zero settings and not others.",
         "THE PRICE, STATED: the samplers fire on ONE quadrature count of backward shaft",
         "motion -- 0.225 deg at 400 PPR, 0.9375 deg at the 96 PPR floor -- so a dose that",
-        "DID deliver is refused if the shaft gives a full count back while the line is",
-        "HIGH. A rotor in sync does not: its instantaneous velocity goes negative only when",
-        "its oscillation's peak speed exceeds the commanded speed, measured at 1.59 full",
+        "DID deliver is refused if the shaft gives a full count back while the samplers",
+        "are armed -- its first transition included, since Step 8f. A rotor in sync does",
+        "not: its instantaneous velocity goes negative only when its oscillation's peak",
+        "speed exceeds the commanded speed, measured at 1.59 full",
         "motor steps of amplitude at 100 Hz. TASK 16 SHOULD MEASURE THE ROTOR'S VELOCITY",
         "RIPPLE at worst-case charge.",
         "THE PPR SETTING NOW HAS TWO CONSEQUENCES, not one: coarser is more forgiving of a",

@@ -1327,6 +1327,10 @@ def test_p_forward_is_now_read_off_the_encoder_instead_of_assumed(graph):
     sample one channel on each edge of the other -- the textbook race-free quadrature
     decode, since A and B never change together -- so EVERY backward count boundary is
     seen, whichever of the four the encoder's programmed zero happens to put the index on.
+    (Every one crossed while the samplers are armed, that is. Until Task 9d Step 8f they
+    armed on the edge that raises the line, so the dose's FIRST transition was the one
+    they never saw; they now arm from DOSE_ACTIVE. A rotor already behind the window when
+    the dose starts needs no backward crossing during it, and is Task 9d Step 8g.)
 
     This test reads all four out of the netlist, because the whole value of the fix is that
     it is four and not one: with fewer samplers the guarantee depends on the commissioning
@@ -2135,8 +2139,11 @@ def test_p_ring_the_closure_does_not_depend_on_the_rings_amplitude(graph, amplit
     window is ONE quadrature count wide (datasheet I = P/2), so BOTH of its edges are count
     boundaries. A ring that never crosses a count boundary therefore produces no index edge
     at all and cannot certify anything; a ring that does cross one, crosses it backwards
-    once per cycle, and all four samplers together see every count boundary. There is no
-    amplitude in that argument, which is why there is no amplitude in the result."""
+    once per cycle, and all four samplers together see every count boundary crossed during
+    the dose -- every one but the dose's first transition until Task 9d Step 8f, which is
+    what `test_a_dose_whose_first_edge_is_backwards_and_that_turned_nothing_is_refused`
+    pins. There is no amplitude in that argument, which is why there is no amplitude in the
+    result."""
     assert not certifies_a_ring(graph, 210, amplitude=amplitude,
                                 rest_offset=rest_offset), (
         f"a ring of +-{amplitude} quadrature counts ({amplitude * 360.0 / CPR:.3f} deg) "

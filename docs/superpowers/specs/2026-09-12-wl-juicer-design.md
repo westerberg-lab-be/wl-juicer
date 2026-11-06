@@ -735,8 +735,13 @@ witness** — a stalled motor counts steps happily.
 > **Four `74HC74` units now sample each encoder channel on the other channel's edges** —
 > quadrature's one guarantee is that A and B never change together, so this is race-free
 > with no comparator and no fast clock — covering all four quadrature boundaries. A
-> **backward** transition, while the witness line is HIGH and no index park is running,
-> latches the stall. The index window is one quadrature count wide, so **both of its edges
+> **backward** transition, while a dose is running or the witness line is HIGH and no index
+> park is running, latches the stall. *(The "dose is running" half is Task 9d Step 8f's. Until
+> then the samplers armed on the line alone, and the line rises **on** the dose's first
+> transition, so that one transition was never sampled: a first count backwards out of the
+> window, re-entered late, was certified as a revolution having turned nothing. The samplers
+> now arm from `DOSE_ACTIVE` as well, through the witness stage's last spare 74HC32 unit:
+> `REV_ARM = AND(OR(DOSE_PULSE, DOSE_ACTIVE), PARK_N)`.)* The index window is one quadrature count wide, so **both of its edges
 > are count boundaries**: a ring that never crosses a count boundary produces no index edge
 > and can certify nothing, and one that does crosses a boundary backwards once per cycle.
 > There is no rate, amplitude or threshold in that argument, and none in the measurement:
@@ -761,7 +766,8 @@ witness** — a stalled motor counts steps happily.
 > **The price, stated rather than absorbed.** The samplers fire on **one quadrature count**
 > of backward shaft motion — 0.225° at the factory-default 400 PPR, 0.9375° at the 96 PPR
 > floor — so a dose that *did* deliver is refused if the shaft gives a full count back while
-> the line is HIGH. A rotor in sync does not: its instantaneous velocity goes negative only
+> the samplers are armed, and since Task 9d Step 8f that includes the dose's **first**
+> transition. A rotor in sync does not: its instantaneous velocity goes negative only
 > when its oscillation's peak speed exceeds the commanded speed, measured at **1.59 full
 > motor steps of amplitude at 100 Hz** and 3.2 at 50 Hz, against a 1.8° hybrid's two-step
 > pull-out angle. That margin is not comfortable and §12 carries it. **The PPR setting now
@@ -978,7 +984,14 @@ trip.
 
 **The closure, and the two steps it took three rounds to get right.** `HOMED` gives
 `v = 0` at the dose start, and the rotor cannot be *ahead* of the commanded phase, so the
-rotor starts on the index. If fewer than `N` **honoured** crossings then happened during an
+rotor starts on the index — **or behind it, which this sentence used to leave out and
+nothing on the board rules out.** "Cannot be ahead" bounds the start phase from above only.
+A rotor that settles a few counts back between doses, or that a `PURGE`'s last step leaves
+behind the index window, starts the next dose behind it with `HOMED` true; if it then sits
+still and creeps those few counts in late, its first arrival lands in the honour band and is
+counted as a revolution, so the dose is certified one revolution short (measured in Task 9d
+Step 8f's region map, under every delay model). That is open, and it is Task 9d Step 8g.
+Everything below assumes the rotor did start on the index. If fewer than `N` **honoured** crossings then happened during an
 `N`-revolution dose, `v` at the last commanded step is at least `223 − 23N` — 200, 177, 154,
 131 and 108 steps for `N` = 1…5 — all above 96, so the fall is blocked. And no *more* than
 `N` can happen, because every honoured gap is at least 192 steps and `192(N+1) > 200N` for
@@ -1003,14 +1016,25 @@ rotor oscillating across the index, one of whose crossings lands in that same 19
 window with none in 32–192, produces exactly the same evidence while turning nothing. **No
 threshold choice removes that: the acceptance band *is* the lag budget, so narrowing one
 spends the other, step for step.** Fix round 4 therefore adds a step that is not about
-timing at all — **(g) no backward quadrature transition happened while the witness line was
-HIGH**, because one would have latched the stall and blocked the fall. With (g) the shaft's
+timing at all — **(g) no backward quadrature transition happened while the samplers were
+armed** — from the dose's start until the line fell, outside a park (until Task 9d Step 8f,
+from the line's rise, which left the dose's first transition out) — because one would have
+latched the stall and blocked the fall. With (g) the shaft's
 quadrature position is monotone non-decreasing across the whole dose to within one count, so
 the `N` crossings are `N` distinct forward passes of the index and the under-delivery bound
 is 0% for **every** trajectory, not merely every forward one.
 
-The only thing (g) cannot see is a reversal *smaller* than one quadrature count — and a ring
-confined inside a single count cannot cross the index window's edge, because that edge *is*
+**Two things (g) did not see, and one it still cannot.** *Until Task 9d Step 8f this
+paragraph said the only thing (g) cannot see is a sub-count reversal. It was wrong.* The
+samplers armed on the edge that raises the line, so the dose's **first** transition was never
+sampled — and a first count backwards out of the window, followed by a late forward count
+back in, was certified as a revolution having turned nothing, under every delay model. Step
+8f arms them from `DOSE_ACTIVE`, so that transition is now sampled. What (g) still cannot
+see is anything that happens **before** the dose: (g) is about motion during it, and a rotor
+already behind the window when the dose starts needs no backward transition at all (the
+closure paragraph above; Task 9d Step 8g). The remaining one is a reversal *smaller* than
+one quadrature count — and a ring confined inside a single count cannot cross the index
+window's edge, because that edge *is*
 a count boundary, so it produces no index edge and certifies nothing. What round 4 left here
 was therefore not a band but a **race**: a backward `Z` edge and the `A`/`B` edge that
 reveals it are simultaneous, and it matters only where a ring's *first* backward boundary
@@ -1116,8 +1140,8 @@ against real hardware — but it means the table is checked rather than asserted
 | Normal 1-revolution dose | rises one quadrature count after motion (0.125 ms at 400 PPR), falls on the final index crossing at the last commanded step. Width is the true delivery interval. |
 | Normal 2–4 revolution dose | same; the pulse latch is set once, so **one** pulse, not one per revolution |
 | Rotor never moves at all, and is perfectly still | no quadrature transition and no index edge → the line is forced HIGH at `v = 96` (96 ms) and the fall is blocked from then on → fault at `T_fault` |
-| **Rotor jams at the start of a dose and RINGS about the index** | fault — as of fix round 3. This is the case round 2 certified at **100% under-delivery** from ±0.135° of residual motion, and it is the likeliest mechanical failure there is, because the park starts every dose with the rotor *in* the index window. Every swing produces a `Z` edge; round 2 honoured all of them. Now a crossing fewer than 192 commanded steps after the last honoured one is not a revolution mark, and one arriving with `32 ≤ v < 192` during a dose latches the stall. **And as of fix round 4, no exception**: the ring whose crossings land in the honest 192–223 step window — round 3's `P-RING` residual, which no index-*timing* test at any threshold could separate from a revolution — is refused on **direction**. A ring must cross a quadrature count boundary backwards once per cycle, and four flip-flops now watch all four boundaries. Measured over 1152 ring configurations spanning both priming operations, eight rest offsets, amplitudes from 0.2 to 64 quadrature counts and half-periods from 96 to 240 commanded steps: none certified |
-| **Rotor delivers the whole dose but gives ground back mid-flight** | fault, if it gives back **one full quadrature count** (0.225° at 400 PPR, 0.9375° at the 96 PPR floor) while the witness line is HIGH; a smaller retreat faults only when it straddles a count boundary. This is fix round 4's price and it is in the safe direction — a delivered dose refused, loudly, recoverable with one `PRIME`. A rotor that holds sync does not retreat at all: its instantaneous velocity goes negative only when its oscillation's peak speed exceeds the commanded speed, measured at 1.59 full motor steps of amplitude at 100 Hz |
+| **Rotor jams at the start of a dose and RINGS about the index** | fault — as of fix round 3. This is the case round 2 certified at **100% under-delivery** from ±0.135° of residual motion, and it is the likeliest mechanical failure there is, because the park starts every dose with the rotor *in* the index window. Every swing produces a `Z` edge; round 2 honoured all of them. Now a crossing fewer than 192 commanded steps after the last honoured one is not a revolution mark, and one arriving with `32 ≤ v < 192` during a dose latches the stall. **And as of fix round 4, no exception**: the ring whose crossings land in the honest 192–223 step window — round 3's `P-RING` residual, which no index-*timing* test at any threshold could separate from a revolution — is refused on **direction**. A ring must cross a quadrature count boundary backwards once per cycle, and four flip-flops now watch all four boundaries (from the dose's start since Task 9d Step 8f; until then from the line's rise, which is the dose's first transition, and a first count backwards re-entered late was certified having turned nothing). Measured over 1152 ring configurations spanning both priming operations, eight rest offsets, amplitudes from 0.2 to 64 quadrature counts and half-periods from 96 to 240 commanded steps: none certified |
+| **Rotor delivers the whole dose but gives ground back mid-flight** | fault, if it gives back **one full quadrature count** (0.225° at 400 PPR, 0.9375° at the 96 PPR floor) while the samplers are armed — a dose running or the witness line HIGH, and no park — including, since Task 9d Step 8f, on the dose's first transition; a smaller retreat faults only when it straddles a count boundary. This is fix round 4's price and it is in the safe direction — a delivered dose refused, loudly, recoverable with one `PRIME`. A rotor that holds sync does not retreat at all: its instantaneous velocity goes negative only when its oscillation's peak speed exceeds the commanded speed, measured at 1.59 full motor steps of amplitude at 100 Hz |
 | Rotor stalls mid-dose | the crossings stop; 96 steps later the fall is blocked, 223 steps later the latch sets → fault, at any dose size and any point in the dose |
 | **Rotor stalls at exactly 1.000, 2.000 or 3.000 revolutions of a 2–4 revolution dose** | fault. This is the case that parks the rotor exactly where a healthy dose would end — inside the index window, if the zero is aligned — so no test of `Z` alone can distinguish it. The counter can: either the trip lands before the last step, or `v` at the last step is ≥ 96 |
 | Cumulative slip, any dose size | a rotor turning slower than commanded takes more than 200 steps per crossing; above 223 the latch sets, and below it the `N`th crossing lands after the step train has stopped, so `v ≥ 96` holds the fall off |
@@ -1150,7 +1174,13 @@ index is no longer on this list** — fix round 4's direction samplers refuse it
 ring crosses a quadrature count boundary backwards once per cycle and all four boundaries
 are watched. What takes its place is not a blind spot but a price, in the other direction:
 **a dose that did deliver is refused if the shaft gives back one quadrature count** (0.225°
-at 400 PPR, 0.9375° at the 96 PPR floor) while the witness line is HIGH.
+at 400 PPR, 0.9375° at the 96 PPR floor) while the samplers are armed — since Task 9d Step
+8f, from the dose's start. **And not, yet, a rotor that starts the dose behind the index**
+**window with `HOMED` true** — after settling back between doses, or after a `PURGE` whose
+last step the translator finishes in reverse — and then creeps in late: its first arrival is
+honoured as a revolution, so such a dose is certified one revolution short. The samplers
+cannot help, because it needs no backward transition during the dose. This is a
+certify-undelivered hole, open, and Task 9d Step 8g owns it.
 
 ### 6.2 Air-in-line sensor
 
