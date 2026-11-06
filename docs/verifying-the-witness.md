@@ -13,7 +13,7 @@ the system will ever contradict it.
 That is why the supervisor MCU has no electrical path to `DOSE_PULSE` (§4.3), why the
 completion test is built from discrete logic rather than firmware, and why this file exists.
 
-## The one thing that has gone wrong, eleven times
+## The one thing that has gone wrong, twelve times
 
 Across the whole build of this circuit, **not once has the circuit been carelessly built.**
 Every defect that survived into a commit survived because **a check encoded the same
@@ -33,9 +33,11 @@ The instances, grouped by how the check failed rather than by what it missed:
 | **Wrong property** | The reachability walk, once written, treated a transistor as a dead end in both directions (KiCad types drain/source `passive`, and `passive` is neither a driver nor a sink). An MCU pin on a FET gate with the drain on `DOSE_PULSE` reads clean. The same walk was also defeated by laundering through a net the walk had been told to cut at. |
 | **Missing axis** | A 260-configuration sweep reported 0.0000 % under-delivery while the build it tested certified up to 46.5 %. Every configuration sat at rest phase ≈ 0; none ran through the interior of the band the design documented as safe. |
 | **Missing axis** | A 2280-configuration sweep had no *direction* axis. `Bench.dose()`'s shaft advance was never negative, so the model enforced monotone rotation — strictly stronger than the physical premise it stated, and it deleted the failure mode in which a jammed rotor rings across the index. |
+| **Missing axis** | The closure grid never started a dose with the rotor *behind* the index window. It shared the claim's own assumption that the rotor starts the dose at the index, which the closure took as `p = 0` from a premise that gives only `p ≤ 0`. So nothing tried the one route there that runs inside the dose: the dose's first transition going backwards. That edge is the one that raises the line, and so arms the direction samplers, which made it the one edge they could not see. A first count backwards out of the window, crept back in late, was certified having turned nothing, under every delay model. |
 | **Wrong constant** | The gate-level simulation set `ALIGNED = CPR − 1`, putting the index window one quadrature count *before* the rest angle, while §6.1 instructed the builder to put it *on* the rest angle. The suite never once exercised the configuration the design tells you to create — and in that configuration the stall watchdog was switched off entirely. |
 | **Wrong model** | `Sim._settle()` runs combinational logic to a fixed point before any latch reads its inputs. Its docstring calls this a correctness fix: "No latch ever sees an unsettled gate." It does not resolve races — **it abolishes them**. The completion reset beats the stall trip by 26 ns on datasheet typicals, and no test in a zero-delay model could ever see it. |
 | **Wrong model** | `Bench.dose()` counted the dose window in wall-clock commanded steps. The board gates its dose counter with `ARM`, which a button press holds low — so every button-press-during-a-dose test ran on a timeline the board cannot produce. |
+| **Wrong model** | A rebuilt rotor loop made the trajectory a function of dose steps consumed, which freezes the rotor through the idle tail — exactly where "late, not absent" lives. Every test passed, and the negative control silently stopped reproducing its own defect (below). |
 | **Vacuous check** | The check said to catch a missing power-up clear passes identically with the defect present and absent: a zero-delay settle transient clears the latch either way. |
 | **Contradicted check** | `test_a_purge_parks_the_same_way_running_backwards` held `direction = -1` through the park loop, modelling a reverse park the board does not perform — asserting a behaviour the schematic contradicts, in the test named for the case. |
 | **Unchecked invariant** | A cross-sheet reference-designator collision passed ERC, the netlist contract tests *and* the reachability walk. Nobody had ever checked that two sheets do not use the same refdes, because it had always been true. |
@@ -102,7 +104,7 @@ figures, including — twice — the paragraph whose purpose was to catch stale 
 - Write your premise down where the argument lives, not in a commit message.
 - Assume the next defect is in your check. It has been, every time.
 
-The most recent instance was caught by rule 4 and nothing else. A rebuilt rotor loop made the
+The eleventh instance was caught by rule 4 and nothing else. A rebuilt rotor loop made the
 trajectory a function of dose steps consumed, which freezes the rotor through the idle tail —
 exactly where "late, not absent" lives. Every test passed, **and the negative control silently
 stopped reproducing its own defect.** Only running the control with its fix removed caught it.
