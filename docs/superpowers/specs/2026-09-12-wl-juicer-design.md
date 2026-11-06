@@ -815,9 +815,36 @@ witness** — a stalled motor counts steps happily.
 > freshness term is now `IDX_FRESH_SYNC`, two `74HC74` stages clocked by `WD_CLK`, so it
 > cannot rise until the **second** step-clock edge after the crossing — a millisecond after
 > the stall latch has settled in 82 ns. The gate emits no glitch at all rather than a narrow
-> one, and the ordering is structural: it holds for every per-device delay whatever. One
-> stage is not enough (it subtracts one flip-flop delay and leaves ~36 ns under the uniform
-> model); the second stage also covers the metastability the first can suffer.
+> one, and the ordering is structural: it holds for every per-device delay whatever.
+>
+> **Why two stages — and not the reason this paragraph first gave** (corrected in Task 9d).
+> It said one stage "subtracts one flip-flop delay" from the reset's head start and leaves a
+> narrower glitch. That is how a buffer behaves. A flip-flop clocked by `WD_CLK` *re-times*
+> the reset, and what that buys depends on where the clock edge lands relative to the
+> encoder edge — a phase nothing on the board sets, because the encoder knows nothing of the
+> step clock. If the edge reaches the first stage before the reset path has raised
+> `IDX_FRESH`, the stage takes the old value and one stage is already enough: with the two
+> edges simultaneous, a one-stage board certifies **0 of the 36** race-ring configurations
+> and the completion gate emits no LOW pulse at all, under every delay model in the suite.
+> That was the only phase the timed model could produce — it applied every input of a
+> sub-tick at one instant — so **the suite could not tell one stage from two.** If the edge
+> lands *inside* the race, after `IDX_FRESH` has risen and before `STALL` has latched, the
+> first stage passes the reset through one clock-to-Q later and the race is back: with the
+> encoder edge 38–46 ns ahead of the clock edge at datasheet typicals (83–122 ns at the
+> maxima) the one-stage board certifies **15 of the 36** — the same 15, falling at the same
+> commanded step, that the board with no synchroniser at all certifies. Its glitch is
+> narrower than round 4's — at most 9 ns at typicals, but up to 40 ns at the maxima, against
+> the 20 ns `~RD` pulse the latch is guaranteed to respond to — and that narrower glitch is
+> what the old arithmetic computed: the worst phase's, presented as the only one. The second
+> stage takes the first stage's output as it stood *before* each edge, so `IDX_FRESH_SYNC`
+> cannot rise at the edge where the first stage first saw `IDX_FRESH` HIGH, wherever in the
+> period that edge landed. The placed board refuses all 36 at every skew tried from −60 to
+> +200 ns (10 ns steps, and every 1 ns through both windows), at typicals and at maxima, and
+> certifies healthy doses unchanged. `tests/test_timed_model.py` section 6 is the regression
+> guard: its tests are the only behavioural ones in the default suite that fail when a stage
+> is deleted. The same one-period wait is the standard cure for the metastability the first
+> stage can suffer when `IDX_FRESH` moves inside its setup window, which the timed model does
+> not simulate.
 >
 > **The price.** One package, **44 → 45 project-wide**; the witness stage 17 → 18. **The
 > fall is up to two commanded steps late** — 2 ms on a 200 ms pulse, measured at exactly one

@@ -77,7 +77,13 @@ argument. *The trip/reset race:* the obvious repair shortened the trip path by o
 wins by 2 ns at typicals and loses by 24 ns under a uniform delay model — a coin-flip dressed
 as a fix. The repair that held moved the reset out of the encoder's edge domain through a
 two-stage synchroniser, so the margin is one step-clock period rather than nanoseconds. One
-stage is not enough, and the arithmetic for why lives in the docstring.
+stage is not enough — but not for the reason first written down. That reason subtracted a
+flip-flop delay from the race margin, which is how a buffer behaves, and no test could have
+checked it: the timed model applied every input of a sub-tick at one instant, and at that one
+clock phase a single stage refuses every race ring two do. The difference lives on an axis
+nobody had added — how far the encoder edge leads the step-clock edge — and a board with one
+stage certifies 15 of the 36 race rings once the clock edge lands inside the race.
+`tests/test_timed_model.py` section 6 sweeps that axis; `_place_witness()` has the mechanism.
 
 When a fix needs a number tuned, the property has not been found yet.
 
