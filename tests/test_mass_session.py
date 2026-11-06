@@ -6,10 +6,11 @@ exactly zero plateau scatter (see wl_juicer.mass_session), and the module refuse
 such a plateau by design, so a noiseless record would test that refusal instead.
 
 Tolerances on recovered doses are MEASURED, not chosen: each scenario below is a
-function of its seed, and the figure beside each tolerance is the largest error
-seen over seeds 1-40 (task-M2a-report.md, "Tolerances", has the command and its
-output). A tolerance is that measured maximum rounded up to the next whole
-milligram.
+function of its seed, and the figure beside each tolerance is the largest
+absolute error, over seeds 1-40, of the quantity that tolerance bounds in the
+test that uses it (a recovered step against its true dose, or a total against
+the sum of the doses kept), found by running that scn_* function at every seed.
+A tolerance is that measured maximum rounded up to the next whole milligram.
 """
 import math
 import random
@@ -164,8 +165,8 @@ def scn_refused(seed):
     return segment_session(t, v, w, ring_tau_s=TAU)
 
 
-# Tolerances (g): the maximum error measured over seeds 1-40 (the scn_* functions
-# above, scanned by the report's tolerance script), rounded up to the next mg.
+# Tolerances (g): the largest absolute error over seeds 1-40 of the scn_* scenario
+# each is used with, as the module docstring says, rounded up to the next whole mg.
 TOL_REFILL_STEP = 0.003     # measured 2.88 mg
 TOL_REFILL_TOTAL = 0.004    # measured 3.77 mg
 TOL_BURST_TOTAL = 0.004     # measured 3.10 mg (step 1.41 mg)
@@ -452,14 +453,66 @@ def test_an_undithered_trace_refuses_its_segment_naming_design_rule_2():
 def test_without_a_firmware_clamp_the_first_dose_after_a_tare_is_dropped_as_guard():
     """I-1. Pins what the decoder does with a correct sub-zero reading at zero
     delivered, at spec SS6.5's 15.6 mg of dither and NO clamp: the baseline's
-    negative samples decode GUARD, and the first dose is dropped, loudly."""
+    negative samples decode GUARD, and the first dose is dropped, loudly.
+
+    At ring_tau_s=None, so the GUARD band is the only thing that can drop a dose.
+    This trace's first dose is 1.0 s in, under the 1.5 s ring floor that tau 0.3
+    would apply, so at tau 0.3 the floor drops dose 0 whatever the decoder does."""
     w, t_end = _regular(6, 2.0)
     t, mass = _staircase(w, STEP, t_end)
     for seed in range(1, 41):
         v = _volts(t, mass, noise_g=LSB_NOISE_G, seed=seed, clamp_at_zero=False)
         assert any(decode(x).status is Status.GUARD for x in v)
-        res = segment_session(t, v, w, ring_tau_s=TAU)
-        assert not res.complete
-        assert 0 in [d.index for d in res.dropped]
-        assert "guard" in [d for d in res.dropped if d.index == 0][0].reason
+        res = segment_session(t, v, w, ring_tau_s=None)
+        assert not res.complete and res.n_refused == 0
+        assert [d.index for d in res.dropped] == [0]
+        assert "guard" in res.dropped[0].reason
         assert 0 not in [k for s in res.segments for k in s.dose_indices]
+
+
+def _flat_interior_plateau(n_samples):
+    """Three dithered doses whose one interior plateau, between doses 0 and 1, holds
+    `n_samples` samples that are all exactly equal -- what a few correctly dithered
+    16-bit samples can be by chance. Dose 0 starts 2.0 s in, so the first pre-window
+    clears tau 0.3's 1.5 s floor, and every other plateau is at least 2 s long."""
+    pl0 = 2.2 + 0.05                  # dose 0 ends at 2.2; + settle_s, half a sample off grid
+    ws1 = pl0 + n_samples / FS        # so is this: no sample sits on a plateau's edge
+    w = [(2.0, 2.2), (ws1, ws1 + 0.2), (5.0, 5.2)]
+    t, mass = _staircase(w, STEP, 8.0)
+    v = _volts(t, mass)
+    flat = [i for i, ti in enumerate(t) if pl0 <= ti <= ws1]
+    assert len(flat) == n_samples
+    for i in flat:
+        v[i] = V_ZERO + STEP * VOLTS_PER_GRAM
+    return t, v, w
+
+
+@pytest.mark.parametrize("n_samples, ring_tau_s, fit_doses_says", [
+    (4, None, "late half too short"),     # passes the count, fails the late half
+    (5, None, "late half too short"),
+    (8, TAU, "ring time constants"),      # passes both counts, fails the ring floor
+])
+def test_a_plateau_too_short_for_fit_doses_is_refused_for_fit_doses_reason(
+        n_samples, ring_tau_s, fit_doses_says):
+    """m-4. The zero-scatter check judges only a plateau fit_doses would accept on
+    length. A shorter one is fit_doses' to refuse, and the reason recorded must be
+    fit_doses' own, verbatim: blaming DESIGN RULE 2 for it would send someone to the
+    firmware's dither for a fault that is the paradigm's timing."""
+    t, v, w = _flat_interior_plateau(n_samples)
+    grams = [decode(x).grams for x in v]
+    with pytest.raises(ValueError, match=fit_doses_says) as direct:
+        fit_doses(t, grams, w, ring_tau_s=ring_tau_s)
+    res = segment_session(t, v, w, ring_tau_s=ring_tau_s)
+    assert res.n_dropped == 0 and res.n_refused == 1 and len(res.segments) == 1
+    assert res.segments[0].refused == str(direct.value)
+    assert "DESIGN RULE 2" not in res.segments[0].refused
+
+
+def test_a_flat_plateau_long_enough_for_fit_doses_is_still_refused_naming_design_rule_2():
+    """m-4's control: the same construction with 8 samples and no ring floor, which
+    fit_doses accepts on length, so the gate above must not have switched the check
+    off."""
+    t, v, w = _flat_interior_plateau(8)
+    fit_doses(t, [decode(x).grams for x in v], w, ring_tau_s=None)     # accepted
+    res = segment_session(t, v, w, ring_tau_s=None)
+    assert res.n_refused == 1 and "DESIGN RULE 2" in res.segments[0].refused

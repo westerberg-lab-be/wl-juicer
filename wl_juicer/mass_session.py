@@ -56,34 +56,47 @@ requires at least 1 LSB of dither, about 15.6 mg) therefore does not fail
 loudly: a quantised noiseless 50 mg staircase read 46.71, 46.71, 46.71, 46.71
 and 62.28 mg with nothing refused. The one exact check that is cheap is made
 here: a plateau whose samples are ALL identical refuses its segment, with a
-reason naming DESIGN RULE 2. There is no threshold in it. Dither of less than
-1 LSB but more than none still passes unflagged and carries quantisation bias;
-that stays a documented limit, enforced only by future firmware.
+reason naming DESIGN RULE 2. There is no threshold in it. It judges only a
+plateau that `fit_doses` accepts on length (`min_plateau_samples`, the late
+half's count, the ring floor). A shorter plateau is `fit_doses`' to refuse, and
+the reason recorded is its own, because a handful of correctly dithered samples
+can be identical by chance: with 15.6 mg of dither on a 16-bit, 10 V record
+tared 94 mg up, 20 doses of 50 mg 66 ms apart (about 4 samples per interior
+plateau) and ring_tau_s=None, an ungated check named DESIGN RULE 2 on 55 of
+seeds 1-200, all of which `fit_doses` refuses for a short late half (27 of 200
+at 70 ms; none at 80 or 90 ms). Dither of less than 1 LSB but more than none
+still passes unflagged and carries quantisation bias; that stays a documented
+limit, enforced only by future firmware.
 
 LIMITS
 
-* The tare zero sits on the VALID/GUARD boundary, and the encoding cannot
-  carry a valid reading below zero (spec SS3.3: the negative half is
-  "unreachable by any valid measurement"; DESIGN RULE 2's dither makes a correct
-  reading at zero delivered negative about half the time). `decode` puts
-  (0.05, 0.1) V in GUARD, so a sub-zero baseline sample ends a segment. Measured
-  on a 6-dose, 50 mg, 2 s ITI trace with 15.6 mg per-sample noise and no clamp
-  (seeds 1-40, tau 0.3): 107 to 147 GUARD samples, dose 0 dropped on all 40
-  seeds (and dose 1 as well on 14 of them), complete=False on 40 of 40. Loud,
-  but the first dose(s) after every tare (session start and every refill) are
-  lost. If the firmware instead clamps at 0 g, nothing is dropped and the
-  failure is silent: the clamp lifts the baseline by sigma/sqrt(2*pi) = 6.22 mg
-  at 15.6 mg, so dose 0 reads about 6.2 mg low, about 12% of a 50 mg dose,
-  with complete=True. Measured PAIRED (same noise draws, clamp on versus
-  tare offset 94 mg unclamped): the clamp's own effect on dose 0 is -6.01 mg
-  (SE 0.08) over seeds 1-40 and -6.25 mg (SE 0.03) over seeds 41-400. Absolute
-  dose-0 errors in a 40-seed run (-8.18 mg clamped) carry about 2 mg of seed
-  noise that every condition shares, and are not the clamp's effect. The two
-  firmware options compare as: clamp, silent -6.2 mg on the first dose after
-  every tare; positive tare offset (94 mg), no guard samples in 40 seeds and
-  dose 0 +0.35 mg (SE 0.34) over seeds 41-400, so unbiased for the doses it
-  keeps, at the cost of a constant absolute-mass offset. This is a
-  spec/encoding question that this module cannot settle; see Task M17.
+* The tare zero sits on the VALID/GUARD boundary, and the encoding cannot carry
+  a valid reading below zero (spec SS3.3: the negative half is "unreachable by
+  any valid measurement"; DESIGN RULE 2's dither makes a correct reading at
+  zero delivered negative about half the time). `decode` puts (0.05, 0.1) V in
+  GUARD, so a sub-zero baseline sample ends a segment. Every figure in this
+  item is on a 6-dose, 50 mg, 2 s ITI trace (first dose 1.0 s in) with 15.6 mg
+  per-sample noise, and at ring_tau_s=None unless it says tau 0.3. With no
+  clamp (seeds 1-40): 107 to 147 GUARD samples, dose 0 dropped as GUARD on all
+  40 seeds and no other dose dropped, complete=False on 40 of 40. Loud, but the
+  first dose after every tare (session start and every refill) is lost. If the
+  firmware instead clamps at 0 g, nothing is dropped and the failure is silent:
+  the clamp lifts the baseline by sigma/sqrt(2*pi) = 6.22 mg at 15.6 mg, so
+  dose 0 reads about 6.2 mg low, about 12% of a 50 mg dose, with complete=True.
+  Measured PAIRED (same noise draws, clamp on versus tare offset 94 mg
+  unclamped): the clamp's own effect on dose 0 is -6.01 mg (SE 0.08) over seeds
+  1-40 and -6.25 mg (SE 0.03) over seeds 41-400. Absolute dose-0 errors in a
+  40-seed run (-8.18 mg clamped) carry about 2 mg of seed noise that every
+  condition shares, and are not the clamp's effect. The two firmware options
+  compare as: clamp, silent -6.2 mg on the first dose after every tare;
+  positive tare offset (94 mg), no guard samples in 40 seeds and a dose-0 error
+  of +0.35 mg (SE 0.34) over seeds 41-400, so unbiased for the doses it keeps,
+  at the cost of a constant absolute-mass offset. At tau 0.3 this trace cannot
+  tell the options apart: its first dose is under the 1.5 s ring floor, so dose
+  0 is dropped whatever the firmware does (as GUARD with neither, by the floor
+  with the clamp or the offset) and complete=False on 40 of 40 in each case.
+  This is a spec/encoding question that this module cannot settle; see Task
+  M17.
 * The sample immediately beside a gap is trusted as valid. A dose lost inside a
   gap may leave ring-down in the first pre-window after it; that is not
   corrected.
@@ -301,10 +314,20 @@ def segment_session(
             edges += [(windows[q][1] + settle_s,
                        windows[q + 1][0] if q + 1 < len(windows) else ts[-1])
                       for q in range(len(windows))]
-            for (x, y) in edges:
+            for q, (x, y) in enumerate(edges):
                 p_lo, p_hi = bisect_left(ts, x), bisect_right(ts, y)
                 ys = grams[p_lo:p_hi]
-                if len(ys) >= 2 and min(ys) == max(ys):
+                # Judge only a plateau fit_doses accepts on length: a shorter one is
+                # fit_doses' to refuse, for its own reason. q == 0 is the first
+                # pre-window, which fit_doses only counts; every later one is a
+                # post-window, which it also floors and whose late half it counts.
+                # Two samples is the least that can show zero scatter at all.
+                late_n = p_hi - bisect_left(ts, (x + y) / 2.0)
+                if len(ys) < max(2, min_plateau_samples) or (q and (
+                        (floor is not None and y - x < floor)
+                        or late_n < min_plateau_samples)):
+                    continue
+                if min(ys) == max(ys):
                     refused = (
                         f"plateau {x:.3f}-{y:.3f} s holds {len(ys)} identical samples "
                         f"({ys[0]:.6f} g): zero scatter means the output is undithered, "

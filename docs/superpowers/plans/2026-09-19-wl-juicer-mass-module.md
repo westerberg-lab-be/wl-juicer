@@ -1037,7 +1037,9 @@ git commit -m "mass: the decode-to-fit seam, which is where the silent failures 
 > - A dose dropped at either end of a segment takes its samples with it, so its step can never
 >   land inside a neighbour's plateau.
 > - A segment whose plateau is exactly undithered is refused, naming DESIGN RULE 2.
-> - A session that fitted nothing reports `total_g = None`, never 0.
+> - A session that had doses and fitted none of them reports `total_g = None`, never 0, and
+>   so does a record with no `VALID` sample. With no doses and a valid record it is 0.0, with
+>   `complete=True`.
 >
 > Its review found that §3.3's encoding has no value for a valid reading below zero delivered,
 > which DESIGN RULE 2's dither produces after every tare. That is Task M17's reconciliation item
@@ -1857,31 +1859,35 @@ and commented at the decision site; none of them is in the spec. Every one goes 
    a backstop is not an owner. Confirm M2a shipped, and that §3.3 names the reader.
 
 6. **§3.3 has no value for a valid reading below zero delivered, and §6.5's dither makes one
-   about half the time.** §3.3 reserves the negative half because "no valid measurement can
-   reach it", but DESIGN RULE 2 requires about 15.6 mg of dither, and a correct reading at zero
-   delivered is then negative on about half its samples. `decode()` puts (0.05, 0.1) V in
-   `GUARD`, so each of those samples ends a segment. This is not item 1 (what the band
-   *means*) but what the band *costs*. It is measured through Task M2a's seam on a 6-dose,
-   50 mg, 2 s ITI trace at 15.6 mg per-sample noise, seeds 1-40, and the firmware has two
-   ways to meet it. **(a) Emit no valid sample below zero (clamp at 0 g).** Nothing is
-   dropped and nothing is flagged, but the clamp lifts a zero-mean baseline by
-   sigma/sqrt(2*pi) = 6.22 mg at 15.6 mg, so dose 0 after every tare — session start and
-   every refill — reads about 6.2 mg low, about 12% of a 50 mg dose, with `complete=True`.
-   Measured paired (same noise draws, clamp on versus unclamped with a 94 mg tare offset),
-   the clamp's own effect on dose 0 is −6.01 mg (SE 0.08) over seeds 1-40 and −6.25 mg
-   (SE 0.03) over seeds 41-400. **(b) Tare to a small positive offset (headroom above the
-   boundary).** At 94 mg there were 0 guard samples in seeds 1-40 and dose 0 read +0.35 mg
-   (SE 0.34) over seeds 41-400 against a true 50 mg: unbiased for the doses it keeps. (Single
-   40-seed absolute dose-0 errors, −8.18 mg clamped and −2.17 mg at 94 mg, share about 2 mg of
-   seed noise and are not either option's bias.) At 47 mg (3 sigma) `complete` held on 40/40
-   seeds with at most 2 guard samples. The cost of (b) is that "valid, zero delivered" is no
-   longer exactly +0.1 V, so absolute mass carries a constant offset that only the
-   differenced fit cancels. With neither, the first
-   dose(s) after a tare are dropped as `GUARD` and reported (dose 0 on 40/40 seeds at tau
-   0.3 s, doses 0 and 1 on 14 of them) — loud, but lost. A third option is a codec change
-   (read part of the guard band as a small negative valid reading), which touches `mass.py`
-   and Task M14's mirror. **The codec choice is Jake's**; M2a states the consequence in
-   `mass_session`'s LIMITS and pins the no-clamp behaviour in a test, and decides nothing.
+   about half the time.** §3.3 reserves the negative half because it "is unreachable by any
+   valid measurement", but DESIGN RULE 2 requires about 15.6 mg of dither, and a correct
+   reading at zero delivered is then negative on about half its samples. `decode()` puts
+   (0.05, 0.1) V in `GUARD`, so each of those samples ends a segment. This is not item 1 (what
+   the band *means*) but what the band *costs*. It is measured through Task M2a's seam on a
+   6-dose, 50 mg, 2 s ITI trace at 15.6 mg per-sample noise, seeds 1-40, **at
+   `ring_tau_s=None`** (the end of this item says why), and the firmware has two ways to meet
+   it. **(a) Emit no valid sample below zero (clamp at 0 g).** Nothing is dropped and nothing
+   is flagged, but the clamp lifts a zero-mean baseline by sigma/sqrt(2*pi) = 6.22 mg at
+   15.6 mg, so dose 0 after every tare — session start and every refill — reads about 6.2 mg
+   low, about 12% of a 50 mg dose, with `complete=True`. Measured paired (same noise draws,
+   clamp on versus unclamped with a 94 mg tare offset), the clamp's own effect on dose 0 is
+   −6.01 mg (SE 0.08) over seeds 1-40 and −6.25 mg (SE 0.03) over seeds 41-400. **(b) Tare to
+   a small positive offset (headroom above the boundary).** At 94 mg there were 0 guard
+   samples in seeds 1-40, and dose 0's mean error was +0.35 mg (SE 0.34) over seeds 41-400,
+   against a true 50 mg: unbiased for the doses it keeps. (Single 40-seed absolute dose-0
+   errors, −8.18 mg clamped and −2.17 mg at 94 mg, share about 2 mg of seed noise and are not
+   either option's bias.) At 47 mg (3 sigma) `complete` held on 40/40 seeds with at most 2
+   guard samples. The cost of (b) is that "valid, zero delivered" is no longer exactly
+   +0.1 V, so absolute mass carries a constant offset that only the differenced fit cancels.
+   With neither, the first dose after a tare is dropped as `GUARD` and reported (dose 0 on
+   40/40 seeds and no other dose, with 107 to 147 guard samples per seed) — loud, but lost.
+   **Why `ring_tau_s=None`:** the trace's first dose is 1.0 s in, under the 1.5 s floor that
+   `ring_tau_s` 0.3 applies, so at tau 0.3 dose 0 is dropped whatever the firmware does — as
+   `GUARD` with neither, by the floor under (a) or (b) — and `complete` is False on 40/40 in
+   each case. At tau 0.3 this trace cannot tell the options apart. A third option is a codec
+   change (read part of the guard band as a small negative valid reading), which touches
+   `mass.py` and Task M14's mirror. **The codec choice is Jake's**; M2a states the consequence
+   in `mass_session`'s LIMITS and pins the no-clamp behaviour in a test, and decides nothing.
 
 - [ ] **Step 2: `wl-expcontroller` interface note**
 
