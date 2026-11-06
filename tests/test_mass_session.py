@@ -156,6 +156,14 @@ def scn_short_gap(seed):
     return w, segment_session(t, v, w, ring_tau_s=None)
 
 
+def scn_refused(seed):
+    """Segment 0's doses are 0.5 s apart under a 1.5 s floor; segment 1 is clean."""
+    w = [(3.0, 3.2), (3.7, 3.9), (4.4, 4.6), (9.0, 9.2), (11.4, 11.6), (13.8, 14.0)]
+    t, mass = _staircase(w, STEP, 16.0)
+    v = _volts(t, mass, seed=seed, retares=[(6.5, 6.9, FaultCode.REFILL_RETARE)])
+    return segment_session(t, v, w, ring_tau_s=TAU)
+
+
 # Tolerances (g): the maximum error measured over seeds 1-40 (the scn_* functions
 # above, scanned by the report's tolerance script), rounded up to the next mg.
 TOL_REFILL_STEP = 0.003     # measured 2.88 mg
@@ -164,6 +172,7 @@ TOL_BURST_TOTAL = 0.004     # measured 3.10 mg (step 1.41 mg)
 TOL_BIG_STEP = 0.002        # measured 1.41 mg, for scn_hanging and scn_inside
 TOL_FIRST_STEP = 0.002      # measured 1.41 mg
 TOL_TAIL_STEP = 0.002       # measured 1.49 mg
+TOL_REFUSED_TOTAL = 0.002   # measured 1.84 mg (scn_refused, total of the 3 kept doses)
 TOL_SHORT_GAP_STEP = 0.001  # measured 0.68 mg (at BIG)
 
 
@@ -299,12 +308,7 @@ def test_a_refused_segment_is_a_record_not_a_zero_and_not_a_crash():
     """R20. Segment 0's doses are 0.5 s apart under a 1.5 s floor, so fit_doses
     refuses it (its edges pass, so the edge checks do not pre-empt it). Segment 1
     must still be reported, and the total must say it is partial."""
-    w0 = [(3.0, 3.2), (3.7, 3.9), (4.4, 4.6)]
-    w1 = [(9.0, 9.2), (11.4, 11.6), (13.8, 14.0)]
-    w = w0 + w1
-    t, mass = _staircase(w, STEP, 16.0)
-    v = _volts(t, mass, retares=[(6.5, 6.9, FaultCode.REFILL_RETARE)])
-    res = segment_session(t, v, w, ring_tau_s=TAU)
+    res = scn_refused(7)
     assert res.n_dropped == 0
     assert res.n_refused == 1 and not res.complete
     refused = [s for s in res.segments if s.refused]
@@ -315,7 +319,7 @@ def test_a_refused_segment_is_a_record_not_a_zero_and_not_a_crash():
     ok = [s for s in res.segments if not s.refused]
     assert [s.dose_indices for s in ok if s.dose_indices] == [[3, 4, 5]]
     assert res.total_g == pytest.approx(sum(s.fit.cumulative_g for s in ok))
-    assert res.total_g == pytest.approx(3 * STEP, abs=0.005)
+    assert res.total_g == pytest.approx(3 * STEP, abs=TOL_REFUSED_TOTAL)
 
 
 def test_a_fully_refused_session_has_no_total_and_is_not_zero_delivered():

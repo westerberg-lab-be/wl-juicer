@@ -72,9 +72,18 @@ LIMITS
   seeds (and dose 1 as well on 14 of them), complete=False on 40 of 40. Loud,
   but the first dose(s) after every tare (session start and every refill) are
   lost. If the firmware instead clamps at 0 g, nothing is dropped and the
-  failure is silent: dose 0 read -8.18 mg against a true 50 mg (SE 0.92) while
-  the interior doses read +0.18 mg (SE 0.61), complete=True, 40 seeds. This is
-  a spec/encoding question that this module cannot settle; see Task M17.
+  failure is silent: the clamp lifts the baseline by sigma/sqrt(2*pi) = 6.22 mg
+  at 15.6 mg, so dose 0 reads about 6.2 mg low, about 12% of a 50 mg dose,
+  with complete=True. Measured PAIRED (same noise draws, clamp on versus
+  tare offset 94 mg unclamped): the clamp's own effect on dose 0 is -6.01 mg
+  (SE 0.08) over seeds 1-40 and -6.25 mg (SE 0.03) over seeds 41-400. Absolute
+  dose-0 errors in a 40-seed run (-8.18 mg clamped) carry about 2 mg of seed
+  noise that every condition shares, and are not the clamp's effect. The two
+  firmware options compare as: clamp, silent -6.2 mg on the first dose after
+  every tare; positive tare offset (94 mg), no guard samples in 40 seeds and
+  dose 0 +0.35 mg (SE 0.34) over seeds 41-400, so unbiased for the doses it
+  keeps, at the cost of a constant absolute-mass offset. This is a
+  spec/encoding question that this module cannot settle; see Task M17.
 * The sample immediately beside a gap is trusted as valid. A dose lost inside a
   gap may leave ring-down in the first pre-window after it; that is not
   corrected.

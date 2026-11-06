@@ -1852,14 +1852,19 @@ and commented at the decision site; none of them is in the spec. Every one goes 
    *means*) but what the band *costs*. It is measured through Task M2a's seam on a 6-dose,
    50 mg, 2 s ITI trace at 15.6 mg per-sample noise, seeds 1-40, and the firmware has two
    ways to meet it. **(a) Emit no valid sample below zero (clamp at 0 g).** Nothing is
-   dropped and nothing is flagged, but dose 0 after every tare — session start and every
-   refill — reads −8.18 mg (SE 0.92) against +0.18 mg (SE 0.61) for the interior doses, with
-   `complete=True` on all 40 seeds: a silent under-report of about 16% of the first dose.
-   **(b) Tare to a small positive offset (headroom above the boundary).** At 47 mg (3 sigma)
-   `complete` held on 40/40 seeds with at most 2 guard samples, and dose 0 read −1.92 mg; at
-   94 mg there were 0 guard samples and dose 0 read −2.17 mg (interior +0.18 mg in both).
-   The cost is that "valid, zero delivered" is no longer exactly +0.1 V, so absolute mass
-   carries a constant offset that only the differenced fit cancels. With neither, the first
+   dropped and nothing is flagged, but the clamp lifts a zero-mean baseline by
+   sigma/sqrt(2*pi) = 6.22 mg at 15.6 mg, so dose 0 after every tare — session start and
+   every refill — reads about 6.2 mg low, about 12% of a 50 mg dose, with `complete=True`.
+   Measured paired (same noise draws, clamp on versus unclamped with a 94 mg tare offset),
+   the clamp's own effect on dose 0 is −6.01 mg (SE 0.08) over seeds 1-40 and −6.25 mg
+   (SE 0.03) over seeds 41-400. **(b) Tare to a small positive offset (headroom above the
+   boundary).** At 94 mg there were 0 guard samples in seeds 1-40 and dose 0 read +0.35 mg
+   (SE 0.34) over seeds 41-400 against a true 50 mg: unbiased for the doses it keeps. (Single
+   40-seed absolute dose-0 errors, −8.18 mg clamped and −2.17 mg at 94 mg, share about 2 mg of
+   seed noise and are not either option's bias.) At 47 mg (3 sigma) `complete` held on 40/40
+   seeds with at most 2 guard samples. The cost of (b) is that "valid, zero delivered" is no
+   longer exactly +0.1 V, so absolute mass carries a constant offset that only the
+   differenced fit cancels. With neither, the first
    dose(s) after a tare are dropped as `GUARD` and reported (dose 0 on 40/40 seeds at tau
    0.3 s, doses 0 and 1 on 14 of them) — loud, but lost. A third option is a codec change
    (read part of the guard band as a small negative valid reading), which touches `mass.py`
