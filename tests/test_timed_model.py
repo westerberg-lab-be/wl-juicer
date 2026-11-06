@@ -15,13 +15,18 @@ SO THE ZERO-DELAY MODEL IS KEPT FOR WHAT IT IS GOOD AT -- logic, state, the case
 AND THIS FILE ADDS THE TIMED ONE WHERE THE PROPERTY LIVES. The two are held together by
 the equivalence tests below: everything the board is supposed to do identically under both
 models is ASSERTED to be identical, so a divergence is a finding about the board rather
-than a silent bug in `tests/timedsim.py`. The claims that are about the race are then run
-against the timed model across SIX delay sets -- datasheet typ, datasheet max
-(-40 to +85 C) and a uniform 12 ns stress, each with and without the 74HC74's guaranteed
-20 ns minimum asynchronous pulse width. A claim that holds across all six does not depend
-on a per-device number anybody has to keep re-checking.
+than a silent bug in `tests/timedsim.py`. The race-ring claim is then run against the
+timed model across SIX delay sets -- datasheet typ, datasheet max (-40 to +85 C) and a
+uniform 12 ns stress, each with and without the 74HC74's guaranteed 20 ns minimum
+asynchronous pulse width -- and the other timed checks at fewer: datasheet typ alone, or
+the models section 6 and the slow under-delivery sweep name. A claim that holds across all
+six does not depend on a per-device number anybody has to keep re-checking. Two things
+Task 9d found make "all six" weaker than it reads: until then the pulse-width filter did
+nothing, so the three filtered sets re-ran the other three (section 7 tests it now); and
+under `uniform12` without the filter the placed board refuses a HEALTHY dose, so a refusal
+there is not evidence of anything (section 6).
 
-AND ONE AXIS EVERY TEST BUT THE LAST SECTION HOLDS AT ZERO: encoder-to-clock skew. At zero
+AND ONE AXIS EVERY TEST BUT SECTION 6 HOLDS AT ZERO: encoder-to-clock skew. At zero
 skew a one-stage freshness synchroniser refuses every race ring the placed board does, so
 section 6 moves the step-clock edge off the encoder edge. When Task 9d deleted a stage from
 the generator, section 6 was the only place in the DEFAULT suite where the two boards
@@ -29,6 +34,7 @@ behaved differently (the slow 2400-configuration sweep was not run on that board
 """
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -38,7 +44,8 @@ if str(REPO_ROOT) not in sys.path:
 
 from tests import test_witness_logic as W          # noqa: E402
 from tests.test_netlist import build_graph          # noqa: E402
-from tests.timedsim import DELAY_MODELS, TimedSim   # noqa: E402
+from tests.timedsim import (DELAY_MODELS, TICK_GAP_NS, TW_MIN_ASYNC,  # noqa: E402
+                            TimedSim)
 
 
 @pytest.fixture(scope="module")
@@ -274,9 +281,11 @@ def test_p_ring_the_race_ring_is_refused_under_every_delay_model(graph, model_na
     WHAT THIS TEST CANNOT SEE: it runs at zero encoder-to-clock skew, and at zero skew a
     ONE-stage synchroniser refuses all of these rings too, at typ and at max (section 6
     pins that). It shows the race is closed; it does not show why the second stage is
-    needed. Section 6 does. And under `uniform12` (with or without `+tw`) the refusal here
-    shows nothing at all: the placed board refuses a healthy dose too under that model
-    (`test_skew_uniform12_refuses_a_healthy_dose_so_it_is_left_out`)."""
+    needed. Section 6 does. And under `uniform12` the refusal here shows nothing at all:
+    the placed board refuses a healthy dose too under that model
+    (`test_skew_uniform12_refuses_a_healthy_dose_so_it_is_left_out`). Under `uniform12+tw`
+    it certifies one, since Task 9d made the pulse-width filter work, so that refusal is
+    evidence again."""
     model = timed(model_name)
     certified = []
     for half in RACE_HALF_PERIODS:
@@ -474,13 +483,15 @@ def test_arming_the_samplers_on_dose_active_still_separates_under_the_timed_mode
 #    encoder knows nothing of the step clock, so every phase between the two happens.
 #    These tests move the clock edge off the encoder edge.
 #
-#    Two delay models: datasheet typ and datasheet max. Not the `+tw` variants: Task 9d
-#    Step 8b (docs/superpowers/plans/2026-09-12-wl-juicer.md) records that `tw_min`
-#    currently has no effect, so today they would re-run these two; add them once it
-#    does. And not `uniform12`, because under it the placed board refuses a HEALTHY dose
-#    too, so its refusal of a race ring there is not evidence of anything --
-#    `test_skew_uniform12_refuses_a_healthy_dose_so_it_is_left_out` pins that, and says
-#    what to do when it stops being true.
+#    Four delay models: datasheet typ and max, and -- since Task 9d made `tw_min` work --
+#    `max+tw` and `uniform12+tw`, each with its own measured window. Not `typ+tw`: one
+#    stage leaves at most 26 - 17 = 9 ns of glitch at typ (spec Sec.6.1), far under the
+#    filter's 20, and swept from 30 to 60 ns in 1 ns steps (the span holding typ's window)
+#    the one-stage board under `typ+tw` certifies none of the race grid, so there is no
+#    skew at which this guard could bite. And not `uniform12`, because under it the
+#    placed board refuses a HEALTHY dose too, so its refusal of a race ring there is not
+#    evidence of anything -- `test_skew_uniform12_refuses_a_healthy_dose_so_it_is_left_out`
+#    pins that, and says what to do when it stops being true.
 # ---------------------------------------------------------------------------
 
 # Per delay model, a skew (ns, encoder edge AHEAD of the clock edge) that lands the
@@ -489,11 +500,14 @@ def test_arming_the_samplers_on_dose_active_still_separates_under_the_timed_mode
 # behind `STEP_CLK` in the tail: the first stage sees the new `IDX_FRESH` once
 # skew + 2*tPD(74HC00) reaches the reset path (56 ns typ, 129 ns max), and passes it on
 # before `STALL_N` falls while skew + 2*tPD(74HC00) + tCP is short of the trip path (82 ns
-# typ, 213 ns max). That is 38-46 ns at typ and 83-122 ns at max. Each value below is the
-# middle of its window, not its edge.
-SKEW_INSIDE_THE_RACE = {"typ": 42, "max": 103}
+# typ, 213 ns max). That is 38-46 ns at typ and 83-122 ns at max. The filtered windows are
+# MEASURED rather than derived, on the one-stage board in 1 ns steps: the filter narrows
+# each to the phases whose glitch is at least 20 ns, which leaves 83-103 ns under `max+tw`
+# and 13-36 ns under `uniform12+tw`, with the same 15 configurations certified throughout.
+# Each value below is the middle of its window, not its edge.
+SKEW_INSIDE_THE_RACE = {"typ": 42, "max": 103, "max+tw": 93, "uniform12+tw": 25}
 
-# The span the placed board is swept across. Both windows above lie inside it, and the
+# The span the placed board is swept across. Every window above lies inside it, and the
 # 10 ns steps put at least one point inside each.
 SKEW_SWEEP = list(range(-60, 201, 10))
 
@@ -604,30 +618,52 @@ def test_skew_at_zero_skew_the_suite_cannot_tell_one_stage_from_two(graph, model
     )
 
 
-@pytest.mark.parametrize("model_name", ["uniform12", "uniform12+tw"])
-def test_skew_uniform12_refuses_a_healthy_dose_so_it_is_left_out(graph, model_name):
+@pytest.mark.parametrize("model_name, refused", [
+    pytest.param("uniform12", True, id="uniform12"),
+    pytest.param("uniform12+tw", False, id="uniform12+tw"),
+])
+def test_skew_uniform12_refuses_a_healthy_dose_so_it_is_left_out(graph, model_name, refused):
     """WHY THIS SECTION DOES NOT RUN `uniform12`, pinned rather than remembered. Under it the
     placed board refuses a healthy N = 1 dose at zero skew, so it refuses race rings for
     free and a refusal under it says nothing about the synchroniser. It latches `STALL`
     without any reverse (asserted below), at the honest index crossing: the counter
-    reload drops `WD_HI` Q1-Q3 together, and `V_LT_192` (an SN74HC20) rising and
-    `V_GE_32` (an SN74HC32) falling both feed `EARLY_N`. In tests/timedsim.py's tables
-    those two gates are 14 and 10 ns at typ, 28 and 25 ns at max -- the OR first, so
-    `EARLY_N` never moves -- and 12 and 12 ns under uniform12, a tie the transport model
-    turns into a zero-width LOW pulse on `EARLY_N`, which sets `STALL`.
+    reload drops `WD_HI` Q2 and Q3 together (Q1 stays HIGH), and `V_LT_192` (an SN74HC20)
+    rising and `V_GE_32` (an SN74HC32) falling both feed `EARLY_N`. In tests/timedsim.py's
+    tables those two gates are 14 and 10 ns at typ, 28 and 25 ns at max -- the OR first,
+    so `EARLY_N` never moves -- and 12 and 12 ns under uniform12, a tie the transport model
+    turns into a zero-width LOW pulse on `EARLY_N`. Three gates later it reaches the
+    `STALL` latch's ~SD (U32 pin 10) still zero-width, and sets it.
 
-    If this fails, `uniform12` has become a model under which a healthy dose certifies.
-    Add it to `SKEW_INSIDE_THE_RACE`, at the middle of its window (12-47 ns by the same
-    arithmetic as typ and max), rather than deleting this test."""
+    UNDER `uniform12+tw` THE SAME DOSE CERTIFIES, and the pair is a measurement: the two
+    models differ only by the 74HC74 pulse-width filter, which ignores that zero-width
+    pulse. Until Task 9d the filter did nothing and this test asserted a refusal under
+    `uniform12+tw` as well -- that half was measuring the broken filter, not the board --
+    so `uniform12+tw` is now in `SKEW_INSIDE_THE_RACE` instead. Neither half says how
+    silicon orders the two gates, and the plan's Task 9d Step 8e records that no
+    datasheet does either.
+
+    If the `uniform12` half fails, it has become a model under which a healthy dose
+    certifies. Add it to `SKEW_INSIDE_THE_RACE`, at the middle of its window (13-48 ns,
+    measured on the one-stage board in 1 ns steps), rather than deleting this test. If the
+    `uniform12+tw` half fails, a pulse the filter should ignore is setting `STALL`, or the
+    board is refusing for some other reason, and section 6's `uniform12+tw` cases are
+    suspect until it is found."""
     with using(timed(model_name)):
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=1.0)
         rise, fall, turned = bench.dose(1, rotor=W.rotor_uniform(1), idle_tail=260)
-    assert fall is None and bench.sim.net["STALL"] and not bench.sim.net["REVERSED"], (
-        f"{model_name}: the healthy dose gave ({rise}, {fall}, {turned}) with STALL="
-        f"{bench.sim.net['STALL']} REVERSED={bench.sim.net['REVERSED']}. If it certified, "
-        f"this model is no longer vacuous here and section 6 should run it; if it was "
-        f"refused some other way, the explanation above is stale"
-    )
+    stall, rev = bench.sim.net["STALL"], bench.sim.net["REVERSED"]
+    if refused:
+        assert fall is None and stall and not rev, (
+            f"{model_name}: the healthy dose gave ({rise}, {fall}, {turned}) with STALL="
+            f"{stall} REVERSED={rev}. If it certified, this model is no longer vacuous "
+            f"here and section 6 should run it; if it was refused some other way, the "
+            f"explanation above is stale"
+        )
+    else:
+        assert fall is not None and not stall and not rev, (
+            f"{model_name}: the healthy dose gave ({rise}, {fall}, {turned}) with STALL="
+            f"{stall} REVERSED={rev}; with the pulse-width filter working it certifies"
+        )
 
 
 @pytest.mark.parametrize("model_name", sorted(SKEW_INSIDE_THE_RACE))
@@ -685,7 +721,7 @@ def test_skew_one_stage_certifies_the_race_rings_the_placed_board_refuses(graph,
     )
 
 
-@pytest.mark.slow  # 54 cases; 5:01 serial (262 s CPU), 2026-11-06, on a loaded 14-core machine
+@pytest.mark.slow  # 108 cases; at 54 (two models) 5:01 serial, 262 s CPU, 2026-11-06
 @pytest.mark.parametrize("skew", SKEW_SWEEP)
 @pytest.mark.parametrize("model_name", sorted(SKEW_INSIDE_THE_RACE))
 def test_skew_the_placed_board_refuses_the_race_at_every_skew(graph, model_name, skew):
@@ -706,3 +742,130 @@ def test_skew_the_placed_board_refuses_the_race_at_every_skew(graph, model_name,
             f"{model_name}, skew {skew} ns, idx_start {idx_start}: a healthy dose gave "
             f"{at_skew}, and {at_zero} at zero skew"
         )
+
+
+# ---------------------------------------------------------------------------
+# 7. THE MODEL'S OWN 74HC74 PULSE-WIDTH FILTER, ON ONE FLIP-FLOP.
+#
+#    Three of the six delay models differ from the other three only by `tw_min`, which
+#    says a 74HC74 ignores an asynchronous pulse narrower than its guaranteed 20 ns. Until
+#    Task 9d it did nothing: it withdrew the pending change from a table the event loop
+#    never read, so with `tw_min = 20` a 0 ns or a 5 ns `~RD` glitch cleared the flip-flop
+#    in every model, and each `+tw` model re-ran its partner. Every glitch the committed
+#    race checks produced was wider than 20 ns, so none of their results moved when it was
+#    fixed -- which is why nothing caught it. These tests put a pulse of a chosen width on
+#    one flip-flop on a netlist of its own, so the filter is checked on the part rather
+#    than through the circuit.
+# ---------------------------------------------------------------------------
+
+_FF_PINS = {"1": "RD_N", "2": "D", "3": "CLK", "4": "SD_N", "5": "DOSE_PULSE", "6": "QN"}
+
+
+def one_flip_flop(model_name):
+    """A `TimedSim` of one 74HC74 (unit 1) and nothing else, ~SD and ~RD released. Its Q
+    is called `DOSE_PULSE` only because `tick()` returns that net."""
+    graph = SimpleNamespace(comp_pins={"U1": list(_FF_PINS)},
+                            pin_net={("U1", p): n for p, n in _FF_PINS.items()},
+                            lib_id={"U1": "74xx:74HC74"})
+    delays, tw = DELAY_MODELS[model_name]
+    sim = TimedSim(graph, set(_FF_PINS.values()), delays=delays, tw_min=tw)
+    sim.initialize()
+    sim.tick(RD_N=True, SD_N=True, D=False, CLK=False)
+    return sim
+
+
+def q_after_a_pulse(model_name, net, width, start):
+    """Q after a `width` ns LOW pulse on `net` ('RD_N' or 'SD_N'), applied inside one
+    tick, to a flip-flop first put into Q = `start` by a long pulse on the other input."""
+    sim = one_flip_flop(model_name)
+    other = "SD_N" if start else "RD_N"
+    sim.tick(**{other: False})
+    sim.tick(**{other: True})
+    assert sim.net["DOSE_PULSE"] is start
+    sim.tick_timed((0, {net: False}), (width, {net: True}))
+    return sim.net["DOSE_PULSE"]
+
+
+@pytest.mark.parametrize("table", ["typ", "max", "uniform12"])
+@pytest.mark.parametrize("net, arc", [("RD_N", "FF_RD"), ("SD_N", "FF_SD")])
+def test_tw_min_a_5_ns_asynchronous_glitch_does_not_move_a_74hc74(table, net, arc):
+    """THE REQUIREMENT: with `tw_min = 20`, a 5 ns glitch on `~RD` does not clear a 74HC74,
+    and one on `~SD` does not set it.
+
+    Three controls keep it from passing for free. Without `tw_min` the same 5 ns glitch
+    DOES move the flip-flop, so the glitch reaches the part. A pulse exactly `tw_min` wide
+    still moves it, so the filter is not swallowing what the part must answer. And where
+    the arc's own delay is shorter than `tw_min` (typ 18/19 ns, uniform12 12 ns), a pulse
+    between the two is still ignored: a filter that decided when the output was due to
+    change, rather than waiting `tw_min`, would let it through."""
+    start = net == "RD_N"           # ~RD can only clear a Q that is HIGH, ~SD set a LOW one
+    assert q_after_a_pulse(table + "+tw", net, 5, start) is start, (
+        f"{table}+tw: a 5 ns LOW on {net} moved the flip-flop although tw_min is "
+        f"{TW_MIN_ASYNC} ns -- the filter is not filtering"
+    )
+    assert q_after_a_pulse(table, net, 5, start) is (not start), (
+        f"{table}: without tw_min a 5 ns LOW on {net} did NOT move the flip-flop, so the "
+        f"transport model is no longer passing narrow pulses and the check above is free"
+    )
+    assert q_after_a_pulse(table + "+tw", net, TW_MIN_ASYNC, start) is (not start), (
+        f"{table}+tw: a LOW on {net} exactly tw_min = {TW_MIN_ASYNC} ns wide did not move "
+        f"the flip-flop, which the datasheet requires it to"
+    )
+    tpd = DELAY_MODELS[table][0][arc]
+    if tpd < TW_MIN_ASYNC:
+        between = (tpd + TW_MIN_ASYNC) / 2
+        assert q_after_a_pulse(table + "+tw", net, between, start) is start, (
+            f"{table}+tw: a {between} ns LOW on {net} -- wider than the {tpd} ns arc, "
+            f"narrower than tw_min -- moved the flip-flop"
+        )
+
+
+def test_tw_min_a_narrow_set_while_reset_is_held_leaves_no_trace():
+    """The release of one asynchronous input while the other is still LOW. Unfiltered, a
+    5 ns `~SD` glitch during a held `~RD` passes through the both-LOW row (Q and Q-bar both
+    HIGH) and back; filtered it must not move either output at all. Before Task 9d the
+    width was looked at only once BOTH inputs had been released, so this case never was."""
+    def through_the_glitch(model_name):
+        sim = one_flip_flop(model_name)
+        sim.tick(RD_N=False)
+        assert (sim.net["DOSE_PULSE"], sim.net["QN"]) == (False, True)
+        states, drive = [], sim.drive_ff_outputs
+
+        def spy(ref, u, t):
+            states.append(sim.ff[(ref, u)])
+            return drive(ref, u, t)
+
+        sim.drive_ff_outputs = spy
+        sim.tick_timed((0, {"SD_N": False}), (5, {"SD_N": True}))
+        return states, (sim.net["DOSE_PULSE"], sim.net["QN"])
+
+    states, outputs = through_the_glitch("typ+tw")
+    assert states == [] and outputs == (False, True), (
+        f"a 5 ns ~SD glitch under a held ~RD changed the flip-flop: states {states}, "
+        f"(Q, Q-bar) = {outputs}"
+    )
+    states, _outputs = through_the_glitch("typ")
+    assert (True, True) in states, (
+        f"without tw_min the same glitch never reached the both-LOW row ({states}), so the "
+        f"check above is not exercising it"
+    )
+
+
+def test_tw_min_a_pulse_that_spans_a_tick_boundary_is_measured_across_it():
+    """THE SECOND DEFECT. Every tick used to restart its clock at t = 0 while the filter
+    stored the time each pulse fell, so a `~RD` that fell 30 ns into one tick and rose at
+    the start of the next measured -30 ns. Now one clock runs across ticks, each starting
+    `TICK_GAP_NS` after the last came to rest. White-box: it reads the filter's own record
+    of when the pulse fell, because the pulse's effect lands before the next tick begins
+    whichever clock is used."""
+    sim = one_flip_flop("typ+tw")
+    sim.tick(SD_N=False)
+    sim.tick(SD_N=True)
+    sim.tick_timed((30, {"RD_N": False}))
+    fell = sim.async_low_since[("U1", 1, "R")]
+    assert fell == sim.t + 30 and sim.net["DOSE_PULSE"] is False
+    sim.tick(RD_N=True)
+    assert sim.t - fell >= TICK_GAP_NS, (
+        f"the ~RD LOW that spanned a tick boundary measured {sim.t - fell} ns"
+    )
+    assert sim.net["DOSE_PULSE"] is False

@@ -801,9 +801,17 @@ witness** — a stalled motor counts steps happily.
 > **A delay-annotated event simulator over the same placed netlist is now part of the
 > repository** (`tests/timedsim.py`, `tests/test_timed_model.py`) with per-device delays
 > cited to the manufacturers' own datasheets, an asserted equivalence against the zero-delay
-> model everywhere the two must agree, and every `P-RING` claim run against **six** delay
+> model everywhere the two must agree, and the race-ring claim run against **six** delay
 > sets: datasheet typ, datasheet max, and a uniform 12 ns, each with and without the
-> `74HC74`'s guaranteed 20 ns minimum asynchronous pulse width.
+> `74HC74`'s guaranteed 20 ns minimum asynchronous pulse width. The other timed `P-RING`
+> checks run at datasheet typ, and the skew guard below at typ, max, and max and uniform
+> 12 ns with the filter. Two qualifications, both found in Task 9d: until then the
+> pulse-width filter did nothing, so the three filtered sets re-ran the other three; and
+> under the uniform 12 ns set without the filter the placed board refuses a *healthy* dose
+> as well, so its refusal of the race there is not evidence. Bracketing a part between
+> "answers every pulse" and "ignores every pulse under 20 ns" also does not cover the
+> parts in between: one that answers some narrow pulses and not others can differ from
+> both.
 >
 > **Shortening the trip path is not the fix.** Moving the reverse term out of the stall
 > latch and into the completion gate as a level — the repair this section previously

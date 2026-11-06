@@ -27,11 +27,26 @@ WHAT IT MODELS AND WHAT IT DOES NOT.
     does attenuate very narrow pulses, so a glitch this model shows may be narrower or
     absent on silicon -- but a glitch it does NOT show cannot appear on silicon either.
     `tw_min` adds the opposite bound (below).
-  * `tw_min`, OPTIONAL: an asynchronous 74HC74 input pulse narrower than this is treated
-    as having no effect at all. Set it to the datasheet's guaranteed minimum pulse width
-    (20 ns at VCC = 4.5 V, -40 to +85 C) to model the OTHER extreme -- a part that ignores
-    everything it is not required to respond to. A claim that holds with and without it
-    holds for every part between the two.
+  * `tw_min`, OPTIONAL: a LOW pulse on a 74HC74's asynchronous ~SD or ~RD narrower than
+    this has no effect at all -- when it ends, every change it scheduled is cancelled. A
+    pulse that lasts takes effect at the later of the arc's tPD and `tw_min` after the input
+    fell, because a part that ignores every narrower pulse cannot know sooner that this one
+    is wide enough. So under typ the nSD/nRD arcs become 20 ns rather than 18/19, under
+    uniform12 20 rather than 12, and under max nothing moves (50 > 20). Set it to the
+    datasheet's guaranteed minimum pulse width (20 ns at VCC = 4.5 V, -40 to +85 C) to model
+    the OTHER extreme from transport delay -- a part that ignores everything it is not
+    required to respond to.
+    WHAT THE PAIR SHOWS, AND WHAT IT DOES NOT. A claim that holds with and without it holds
+    at those two extremes. That does not make it hold for every part between them: a real
+    part honours some narrower pulses and not others (typically from about 7 ns, in the
+    table below), separately for each input of each package, and a claim that turns on
+    WHICH of two narrow pulses a part honours can hold at both extremes and fail between.
+    The clock inhibit (an edge is ignored while ~SD or ~RD is LOW) reads the raw level with
+    or without the filter. Until Task 9d the filter did nothing: it withdrew a pending
+    change from a table the event loop never read, so each `+tw` model re-ran its partner.
+  * ONE CLOCK ACROSS TICKS. Each tick's t = 0 is `TICK_GAP_NS` after the previous tick came
+    to rest, so a pulse that spans a tick boundary measures at least that wide. Until Task
+    9d every tick restarted at t = 0 and such a pulse measured as a negative width.
   * NO setup/hold checking and no metastability model. A `D` input that changes inside a
     flip-flop's setup window is simply sampled at its value at the clock edge. Where that
     matters it is stated in the design (`_place_witness()`, fix round 5) rather than
@@ -79,7 +94,11 @@ PROVENANCE. This file is the reviewer's own working simulator, taken as it stood
 `.superpowers/sdd/2026-09-12-wl-juicer/reviewer-timedsim/timedsim.py` and extended with
 the MAX/UNIFORM tables and their citations, and in Task 9d with the optional `skew`. At
 its zero default `tick()` runs the statements it always ran, in the same order -- the
-old body is `_apply()` verbatim, called once at t = 0 -- so no zero-skew result can move.
+old body is `_apply()` verbatim, called once at the tick's t = 0 -- so no zero-skew result
+can move. Step 8b of the same task then made `tw_min` work and gave the ticks one clock.
+Without `tw_min` neither can move a result: the clock adds one constant to every time in a
+tick, which keeps the event order, and the cancellation and the deferral act only when
+`tw_min` is set.
 **Do not rewrite it from a description of what it does.** Rewriting a model from prose
 is how a model drifts back to its author's assumptions, which is the whole failure this
 file exists to break.
@@ -137,6 +156,14 @@ UNIFORM = {k: 12 for k in TYP}
 # wide; it is permitted to respond to narrower ones and typically does above ~7 ns.
 TW_MIN_ASYNC = 20
 
+# The time between one tick coming to rest and the next tick's t = 0. `Bench` ticks
+# NSUB = 32 times per commanded step (tests/test_witness_logic.py) of the 1 kHz crystal step
+# clock (spec Sec.4.2), so on the board consecutive sub-ticks are 1 ms / 32 = 31 250 ns
+# apart; the ticks that are not sub-ticks (power-on, a button) are further apart than that.
+# Only the 74HC74 pulse-width filter reads time across ticks, and it gives the same answer
+# for every gap of at least `tw_min`.
+TICK_GAP_NS = 31250
+
 DELAY_MODELS = {
     "typ": (TYP, None),
     "max": (MAX, None),
@@ -191,8 +218,14 @@ class TimedSim:
         self.ctrpend = {}
         self.q = []
         self.seq = 0
-        self.t = 0
+        self.t = 0                    # the current tick's t = 0, on the one clock (ns)
+        self.now = 0                  # the latest time the model has reached (ns)
         self.async_low_since = {}     # (ref,u,'S'/'R') -> time it went low
+        # (ref,u,'S'/'R') -> seqs of the `ffstate` events scheduled while that input's
+        # current LOW pulse was still narrower than `tw_min`: what it cancels if it ends
+        # narrow. And the seqs it has cancelled, which `_drain()` skips.
+        self.async_tok = {}
+        self.cancelled = set()
         self.events = 0
 
     # -- helpers ---------------------------------------------------------
@@ -271,6 +304,19 @@ class TimedSim:
                         self.ffpend[(ref, u)] = st
                         self.push(t + self.D["FF_CP"], "ffstate", (ref, u, st))
                 elif pin in (m["S"], m["R"]):
+                    key = (ref, u, "S" if pin == m["S"] else "R")
+                    if self.g(ref, pin):
+                        # THIS input was released, whatever the other one is doing. A pulse
+                        # narrower than `tw_min` had no effect at all, so every change it
+                        # scheduled is withdrawn -- and because none of them can land
+                        # before `tw_min` (below), every one is still on the heap.
+                        t0 = self.async_low_since.pop(key, None)
+                        toks = self.async_tok.pop(key, ())
+                        if (self.tw_min is not None and t0 is not None
+                                and t - t0 < self.tw_min):
+                            self._cancel(ref, u, toks)
+                    else:
+                        self.async_low_since.setdefault(key, t)
                     s, r = self.g(ref, m["S"]), self.g(ref, m["R"])
                     if not s and not r:
                         st, d = (True, True), self.D["FF_SD"]
@@ -279,19 +325,23 @@ class TimedSim:
                     elif not r:
                         st, d = (False, True), self.D["FF_RD"]
                     else:
-                        # released: nothing to do; minimum-pulse-width check below
-                        key = (ref, u, "S" if pin == m["S"] else "R")
-                        t0 = self.async_low_since.pop(key, None)
-                        if (self.tw_min is not None and t0 is not None
-                                and t - t0 < self.tw_min):
-                            # too narrow to be guaranteed -- cancel the pending change
-                            self.ffpend.pop((ref, u), None)
-                        continue
-                    key = (ref, u, "S" if pin == m["S"] else "R")
-                    self.async_low_since.setdefault(key, t)
+                        continue              # released: nothing to do
+                    when = t + d
+                    young = []
+                    if self.tw_min is not None:
+                        # The inputs holding this state LOW whose pulses are not yet
+                        # `tw_min` wide: the change waits for the youngest of them, and is
+                        # theirs to cancel if one ends narrow.
+                        young = [k for k in ((ref, u, "S"), (ref, u, "R"))
+                                 if k in self.async_low_since
+                                 and self.async_low_since[k] + self.tw_min > t]
+                        when = max([when] + [self.async_low_since[k] + self.tw_min
+                                             for k in young])
                     if self.ffpend.get((ref, u), self.ff[(ref, u)]) != st:
                         self.ffpend[(ref, u)] = st
-                        self.push(t + d, "ffstate", (ref, u, st))
+                        self.push(when, "ffstate", (ref, u, st))
+                        for k in young:
+                            self.async_tok.setdefault(k, []).append(self.seq)
         elif part == "74HC193":
             if pin == "14" or pin == "11" or pin in CTR_D:
                 if self.g(ref, "14"):
@@ -316,48 +366,65 @@ class TimedSim:
         else:
             self.eval_comb(ref, t)
 
+    def _cancel(self, ref, u, toks):
+        """Withdraw the `ffstate` events in `toks` -- the changes a too-narrow asynchronous
+        pulse scheduled -- and put `ffpend[(ref, u)]` back to what is still scheduled: the
+        last of this flip-flop's events left on the heap, or else its present state."""
+        if not toks:
+            return
+        self.cancelled.update(toks)
+        left = [(s, p[2]) for (_t, s, kind, p) in self.q
+                if kind == "ffstate" and p[0] == ref and p[1] == u
+                and s not in self.cancelled]
+        if left:
+            self.ffpend[(ref, u)] = max(left)[1]
+        else:
+            self.ffpend.pop((ref, u), None)
+
     def initialize(self):
         """Evaluate every device once, from the seeded state, so that nets nothing has
         driven yet reach their real values (the zero-delay model's `_comb()` does this
         implicitly by scanning every device on every pass)."""
         for _ in range(30):
             before = (dict(self.net), dict(self.ff), dict(self.ctr))
+            t = self.now
             for ref, part in self.part.items():
                 if part == "74HC74":
                     for u in (1, 2):
-                        self.drive_ff_outputs(ref, u, 0)
+                        self.drive_ff_outputs(ref, u, t)
                 elif part == "74HC193":
-                    self.drive_ctr_outputs(ref, 0)
-                    self.eval_ctr_tcu(ref, 0)
+                    self.drive_ctr_outputs(ref, t)
+                    self.eval_ctr_tcu(ref, t)
                 else:
-                    self.eval_comb(ref, 0)
+                    self.eval_comb(ref, t)
             self._drain()
             # level-sensitive inputs that were already at their asserted value when the
             # model was seeded never produce a net CHANGE, so force one evaluation of
             # every asynchronous input and every counter load/clear.
+            t = self.now
             for ref, part in self.part.items():
                 if part == "74HC74":
                     for u, m in DFF.items():
                         for role in ("S", "R"):
                             if m[role] in self.pin[ref]:
-                                self.notify(ref, m[role], 0)
+                                self.notify(ref, m[role], t)
                 elif part == "74HC193":
                     for p in ("14", "11"):
                         if p in self.pin[ref]:
-                            self.notify(ref, p, 0)
+                            self.notify(ref, p, t)
             self._drain()
             if (self.net, self.ff, self.ctr) == before:
                 break
 
     def _drain(self):
         guard = 0
-        t = 0
         while self.q:
             guard += 1
             self.events += 1
             if guard > 400000:
                 raise AssertionError("timed model did not settle")
             t, _s, kind, payload = heapq.heappop(self.q)
+            self.now = t
             if kind == "net":
                 net, val = payload
                 if self.net.get(net) == val:
@@ -366,6 +433,9 @@ class TimedSim:
                 for (ref, pin) in self.sens.get(net, ()):
                     self.notify(ref, pin, t)
             elif kind == "ffstate":
+                if _s in self.cancelled:
+                    self.cancelled.discard(_s)
+                    continue
                 ref, u, st = payload
                 if self.ff[(ref, u)] == st:
                     continue
@@ -396,19 +466,37 @@ class TimedSim:
             for (ref, pin) in self.sens.get(n, ()):
                 self.notify(ref, pin, t)
 
+    def _begin_tick(self):
+        """Start a tick `TICK_GAP_NS` after the last one came to rest, on the one clock."""
+        self.t = self.now + TICK_GAP_NS
+        self.now = self.t
+
     def tick(self, **inputs):
         """Apply one sub-tick's inputs and run the board to rest. With `skew == 0` (the
-        default) every input is applied at t = 0, exactly as before `skew` existed. With
-        `skew > 0` the encoder channels are applied at t = 0 and everything else -- the
-        step clock with it -- at t = skew; with `skew < 0` the other way round."""
-        self.t = 0
+        default) every input is applied at the tick's t = 0, exactly as before `skew`
+        existed. With `skew > 0` the encoder channels are applied at t = 0 and everything
+        else -- the step clock with it -- at t = skew; with `skew < 0` the other way round."""
+        self._begin_tick()
         first, later = inputs, {}
         if self.skew:
             enc = {n: v for n, v in inputs.items() if n in ENCODER_INPUTS}
             rest = {n: v for n, v in inputs.items() if n not in ENCODER_INPUTS}
             first, later = (enc, rest) if self.skew > 0 else (rest, enc)
-        self._apply(first, 0)
+        self._apply(first, self.t)
         if later:
-            self.push(abs(self.skew), "inputs", later)
+            self.push(self.t + abs(self.skew), "inputs", later)
         self._drain()
         return self.net["DOSE_PULSE"]
+
+    def tick_timed(self, *batches):
+        """One tick whose inputs arrive at stated times: each batch is `(offset_ns,
+        {net: value})`, applied at the tick's t = 0 plus its offset, batches at one offset
+        in the order given. No harness drives this; it exists so that a device model can
+        be tested at a pulse width no sub-tick produces (tests/test_timed_model.py)."""
+        self._begin_tick()
+        for offset, inputs in batches:
+            if offset:
+                self.push(self.t + offset, "inputs", inputs)
+            else:
+                self._apply(inputs, self.t)
+        self._drain()
