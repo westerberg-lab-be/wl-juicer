@@ -2586,7 +2586,10 @@ def _place_witness(sch, refs):
         IDX_TICK_N         = the same flip-flop's .~Q
         IDX_RAW            = DFF(D=+5V, C=ENCODER_Z, ~S=+5V, ~R=IDX_ACK_N).Q
         IDX_ACK_N          = DFF(D=IDX_RAW, C=STEP, ~S=POR_N, ~R=+5V).~Q
-        EARLY_N            = NAND4(IDX_RAW, V_LT_192, WD_HI_Q3, DOSE_ACTIVE)
+        V_GE_32            = OR(WD_HI_Q2, WD_HI_Q3)                     [v >= 32]
+        EARLY_N            = NAND4(IDX_RAW, V_LT_192, V_GE_32, DOSE_ACTIVE)
+                                                 [this line read WD_HI_Q3 for V_GE_32
+                                                  until Task 9d; the gate never did]
         STALL_S_X          = NAND2(WD_TRIP_N, EARLY_N)  [both active-LOW trips]
         ENCODER_A_N        = NAND2(ENCODER_A, ENCODER_A)         [inverter, fix round 4]
         ENCODER_B_N        = NAND2(ENCODER_B, ENCODER_B)         [inverter, fix round 4]
@@ -3630,6 +3633,12 @@ def _place_witness(sch, refs):
     #              level cannot glitch: on an honoured crossing the reload drops
     #              WD_HI_Q3 one gate BEFORE V_LT_192 rises, so the conjunction is never
     #              momentarily true.
+    #              NOT TRUE OF THE GATE PLACED BELOW (Task 9d Step 8e, open). That
+    #              sentence describes an arming term of bare WD_HI_Q3. The term placed is
+    #              V_GE_32 = OR(WD_HI_Q2, WD_HI_Q3), ONE gate deep like V_LT_192, so on
+    #              the reload EARLY_N stays HIGH only while the 74HC32 beats the 74HC20 by
+    #              more than U42's Q2-to-Q3 skew -- an ordering no datasheet bounds. The
+    #              plan's Step 8e has the measurements and a proposed fix.
     u_n4b = sch.next_ref("U")
     _nand4(sch, u_n4b, 1, X_WIT_NAND4B, Y_ROW_WITNESS + 0 * GATE_DY,
            ("WD_HI_Q3", "WD_HI_Q2", "WD_HI_Q1", "+5V"), "V_LT_192")
