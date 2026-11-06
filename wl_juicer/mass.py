@@ -1,7 +1,9 @@
 """Codec for the mass module's analog output channel.
 
 One wire carries both the measurement and its validity, using the half of the
-range that a monotonic measurement can never reach. See the design spec SS3.3.
+range that a measurement of delivered mass does not need. The delivered quantity
+is monotonic; a measurement of it at zero is not, so the valid band reaches
+MIN_VALID_G below zero. See the design spec SS3.3.
 
 This module is the single definition of that encoding. Task M14's firmware
 mirrors it; anything decoding the recorded NI channel imports it.
@@ -21,6 +23,10 @@ V_OVER_TOL = 0.2           # headroom above V_MAX -- NOT a fault window; the two
                            # were one constant until the reuse was noticed
 
 VOLTS_PER_GRAM = (V_MAX - V_ZERO) / FULL_SCALE_G
+MIN_VALID_G = -2.0         # headroom: dither, creep and condensation put correct
+                           # readings below zero delivered; the firmware must emit
+                           # a fault below this, never clamp to it
+V_VALID_MIN = V_ZERO + MIN_VALID_G * VOLTS_PER_GRAM    # 0.0804 V
 
 
 class Status(Enum):
@@ -52,8 +58,8 @@ class MassReading:
 
 
 def encode_valid(grams: float) -> float:
-    if not (0.0 <= grams <= FULL_SCALE_G):
-        raise ValueError(f"{grams} g outside 0..{FULL_SCALE_G} g")
+    if not (MIN_VALID_G <= grams <= FULL_SCALE_G):
+        raise ValueError(f"{grams} g outside {MIN_VALID_G}..{FULL_SCALE_G} g")
     return V_ZERO + grams * VOLTS_PER_GRAM
 
 
@@ -66,15 +72,18 @@ def decode(volts: float) -> MassReading:
         return MassReading(Status.ABSENT)
     if volts > V_MAX + V_OVER_TOL or volts < V_INVALID_MIN - V_FAULT_TOL:
         return MassReading(Status.OUT_OF_RANGE)
-    if volts >= V_ZERO:
+    if volts >= V_VALID_MIN:
+        # Below V_ZERO the grams are negative and are returned as they are: a
+        # correct reading at zero delivered, not a fault, and never clamped to 0.
         # Clamped inside the over-range margin: 5.2 V reports exactly 500.0 g
         # where the raw scale says 520.408, so 20.4 g -- 408 doses of 50 mg --
         # is absorbed silently. SS3.3 defines nothing above +5.0 V; M17 reconciles.
         grams = (volts - V_ZERO) / VOLTS_PER_GRAM
         return MassReading(Status.VALID, grams=min(grams, FULL_SCALE_G))
-    # The guard region's upper edge is V_ZERO, not 0 V: the decoder has no other
-    # answer for (V_ABSENT_TOL, V_ZERO), which SS3.3 also leaves undefined. There
-    # is deliberately no V_GUARD_HI constant -- it read 0.0, which decodes ABSENT.
+    # The guard region's upper edge is V_VALID_MIN, not 0 V: the decoder has no
+    # other answer for (V_ABSENT_TOL, V_VALID_MIN), which SS3.3 leaves undefined.
+    # There is deliberately no V_GUARD_HI constant -- it read 0.0, which decodes
+    # ABSENT.
     if volts > V_GUARD_LO:
         return MassReading(Status.GUARD)
     for f in FaultCode:

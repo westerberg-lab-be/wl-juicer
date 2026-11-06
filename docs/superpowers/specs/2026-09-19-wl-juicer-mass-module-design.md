@@ -173,17 +173,29 @@ band-limiting its own output.
 
 ### 3.3 One wire carries the measurement and its validity
 
-Delivered mass is **monotonic** — fluid only ever leaves — so the negative half of the range
-is unreachable by any valid measurement. That makes it available for status, in the same way
-juicer §2.2 puts three states on one witness line:
+The delivered *quantity* is **monotonic** — fluid only ever leaves. A *measurement* of it at
+zero is not: the dither §6.5 requires puts about half a zero baseline's samples below zero, and
+the terms §6.3 lists as accumulating (creep divergence ~400 mg, cell nonlinearity ~100–200 mg)
+and §10's condensation-rate test have no sign guaranteed. So the valid band reaches **2 g below
+zero**, which costs no resolution because it uses band this table used to leave undefined, and
+the rest of the negative half is available for status, in the same way juicer §2.2 puts three
+states on one witness line:
 
 | Output | Meaning |
 |---|---|
-| **0 V, or nothing connected** | module dead, unpowered, or never fitted |
+| **0 V, or nothing connected** (\|v\| ≤ 0.05 V) | module dead, unpowered, or never fitted |
 | **−5.0 to −0.5 V** | alive but **not valid** — warming up, taring, cell fault, reference fault, mid-refill, display button held |
-| **−0.5 to 0 V** | guard band |
-| **+0.1 V** | valid, zero delivered |
+| **−0.5 to +0.0804 V**, outside the ±0.05 V row above | guard band |
+| **+0.0804 to +0.1 V** | valid, **below zero delivered**: −2 g to 0 g, returned as a negative reading and never clamped |
+| **+0.1 V** | valid, exactly zero delivered |
 | **+0.1 to +5.0 V** | valid, 0 → 500 g delivered |
+
+The floor is 2 g, not 1 g: the quantified sub-zero terms come to about 0.7 g (creep divergence
+~0.4 g, nonlinearity ~0.2 g, 5 σ of 15.6 mg dither ~0.08 g), and the margin over that is for
+what nothing here quantifies — inlet-tube creep and thermal tension drift (§13), and §10's
+condensation rate. **Below the floor the module emits a fault, never a clamp**: a clamp at zero
+is silent and lifts a zero-mean baseline by σ/√(2π). Which fault is Task M14's choice. 30.4 mV
+of guard separates the floor from the "nothing connected" row.
 
 **Every failure — including "never fitted" — lands somewhere a decoder can name, and none of
 them reads as "valid, zero delivered."** That is juicer §6.2's property, in analog, and it is
@@ -512,7 +524,7 @@ records that no analyzer checks this.
 | 3 | Live analog out to a `wl-sync` misc BNC, not an in-box log | Places the measurement in the neural record's own timebase with no post-hoc fiducial step, using three inputs that already exist and are already fanned to NI and Intan (§3.2) |
 | 4 | Digital module (ADC + MCU + DAC), not a passive instrumentation-amp subtraction | The passive path has no clock at all — genuinely attractive here — but is limited by amplifier offset drift (~1–4 doses/°C) and needs a session-start tare control, which is the checklist line juicer decision 11 and §7.3 both refused elsewhere. Chosen for automatic tare, validity codes and forensic logging, at the cost of §5's whole argument |
 | 5 | One output channel, not two | The monotonic staircase makes residual drift observable in its own plateaus (§6.1), which was the second channel's entire purpose. The freed range carries validity codes instead (§3.3) |
-| 6 | Validity encoded in the unreachable negative half | Delivered mass cannot be negative, so status costs no valid signal range — only amplitude resolution, which §6.5 shows is not binding. Gives juicer §6.2's "every failure lands somewhere nameable" property on one wire |
+| 6 | Validity encoded in the negative half, beyond a 2 g valid floor | The delivered quantity cannot be negative, but a measurement of it at zero can be (dither, creep, condensation: §3.3), so the valid band keeps 2 g below zero and status takes the rest of the negative half. That costs no valid signal range — only amplitude resolution, which §6.5 shows is not binding. Gives juicer §6.2's "every failure lands somewhere nameable" property on one wire. Amended by Task M2b; the original rationale, that no valid measurement reaches below zero, did not survive DESIGN RULE 2's dither |
 | 7 | E-ink, not reflective LCD | Bistable, so reading applies no force to the cells and a dead module still reports why. Costs one bounded switching exception (§5.5) and requires the timestamp guard (§7) |
 | 8 | Every displayed value carries its own age | The bistability that makes decision 7 good also makes a stale reading indistinguishable from a live one — the exact failure class juicer §6.1 was rewritten five times over |
 | 9 | MCU runs busy, never sleeps between samples | A duty-cycled sample loop modulates supply current at 250 Hz, inside LFP and at the floor of the spike band — juicer §6.2's identified mechanism. Battery life is irrelevant at this size (§12) |

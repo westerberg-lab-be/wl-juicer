@@ -18,7 +18,7 @@ import random
 import pytest
 
 from wl_juicer.mass import (
-    V_ZERO, VOLTS_PER_GRAM, FaultCode, Status, decode, encode_fault,
+    MIN_VALID_G, V_ZERO, VOLTS_PER_GRAM, FaultCode, Status, decode, encode_fault,
 )
 from wl_juicer.mass_fit import fit_doses
 from wl_juicer.mass_session import segment_session
@@ -59,15 +59,12 @@ def _staircase(windows, step_g, t_end, *, ring_g=0.0, ring_hz=42.0, ring_tau_s=T
     return t, mass
 
 
-def _volts(t, mass, *, noise_g=NOISE, seed=7, faults=(), retares=(), clamp_at_zero=True):
+def _volts(t, mass, *, noise_g=NOISE, seed=7, faults=(), retares=()):
     """Mass (g) to the recorded wire.
 
-    `clamp_at_zero=True` is an ASSUMPTION ABOUT FUTURE FIRMWARE, not a fact about
-    the rig: it supposes the module never emits a valid reading below zero
-    delivered. Spec SS3.3 cannot encode one (the negative half is reserved), but
-    DESIGN RULE 2's dither would make a correct reading at zero negative about
-    half the time. Pass False to see what the decoder does with that; the
-    mass_session docstring's LIMITS section has the measured consequences.
+    A reading below zero delivered is encoded as it is, never clamped: the codec
+    carries those down to MIN_VALID_G (Task M2b), and the firmware must not clamp
+    them (a clamp lifts a zero-mean baseline by sigma/sqrt(2*pi), silently).
 
     `faults`: (t0, t1, FaultCode) overwrites samples in [t0, t1) with the code.
     `retares`: (t0, t1, FaultCode) does the same AND zeroes every later sample by
@@ -81,8 +78,6 @@ def _volts(t, mass, *, noise_g=NOISE, seed=7, faults=(), retares=(), clamp_at_ze
         for i in range(i1, len(mass)):
             mass[i] -= origin
     grams = [m + rng.gauss(0.0, noise_g) for m in mass]
-    if clamp_at_zero:
-        grams = [max(0.0, g) for g in grams]
     volts = [V_ZERO + g * VOLTS_PER_GRAM for g in grams]
     for (t0, t1, code) in list(faults) + list(retares):
         for i, ti in enumerate(t):
@@ -168,13 +163,16 @@ def scn_refused(seed):
 # Tolerances (g): the largest absolute error over seeds 1-40 of the scn_* scenario
 # each is used with, as the module docstring says, rounded up to the next whole mg.
 TOL_REFILL_STEP = 0.003     # measured 2.88 mg
-TOL_REFILL_TOTAL = 0.004    # measured 3.77 mg
-TOL_BURST_TOTAL = 0.004     # measured 3.10 mg (step 1.41 mg)
+TOL_REFILL_TOTAL = 0.004    # measured 3.41 mg
+TOL_BURST_TOTAL = 0.003     # measured 2.78 mg (step 1.41 mg)
 TOL_BIG_STEP = 0.002        # measured 1.41 mg, for scn_hanging and scn_inside
 TOL_FIRST_STEP = 0.002      # measured 1.41 mg
 TOL_TAIL_STEP = 0.002       # measured 1.49 mg
-TOL_REFUSED_TOTAL = 0.002   # measured 1.84 mg (scn_refused, total of the 3 kept doses)
+TOL_REFUSED_TOTAL = 0.002   # measured 1.61 mg (scn_refused, total of the 3 kept doses)
 TOL_SHORT_GAP_STEP = 0.001  # measured 0.68 mg (at BIG)
+# The next two are for the 15.6 mg trace (LSB_NOISE_G), not the 1 mg one.
+TOL_LSB_DOSE0 = 0.013       # measured 12.86 mg, dose 0 of 6, |error| per seed
+TOL_LSB_DOSE0_MEAN = 0.003  # measured 2.17 mg, |mean error| over the 40 seeds
 
 
 def test_no_faults_is_one_segment_and_the_answer_fit_doses_gives():
@@ -450,24 +448,50 @@ def test_an_undithered_trace_refuses_its_segment_naming_design_rule_2():
     assert res.total_g is None
 
 
-def test_without_a_firmware_clamp_the_first_dose_after_a_tare_is_dropped_as_guard():
-    """I-1. Pins what the decoder does with a correct sub-zero reading at zero
-    delivered, at spec SS6.5's 15.6 mg of dither and NO clamp: the baseline's
-    negative samples decode GUARD, and the first dose is dropped, loudly.
+def test_a_correct_reading_below_zero_no_longer_costs_the_first_dose_after_a_tare():
+    """I-1, resolved by Task M2b. At spec SS6.5's 15.6 mg of dither and NO clamp, about
+    half the baseline's samples are correct readings below zero delivered. They used
+    to decode GUARD and drop the first dose after every tare; the codec now carries
+    them down to MIN_VALID_G, so dose 0 is fitted, nothing is flagged, and nothing
+    is clamped.
 
-    At ring_tau_s=None, so the GUARD band is the only thing that can drop a dose.
-    This trace's first dose is 1.0 s in, under the 1.5 s ring floor that tau 0.3
-    would apply, so at tau 0.3 the floor drops dose 0 whatever the decoder does."""
+    At ring_tau_s=None, because this trace's first dose is 1.0 s in, under the 1.5 s
+    ring floor that tau 0.3 would apply: at tau 0.3 the floor drops dose 0 whatever
+    the codec does. The tolerances are the largest errors over seeds 1-40, rounded up
+    to the next mg; 15.6 mg of per-sample noise on 2 s plateaus is why they are
+    large against a 50 mg dose (fit_doses' own precision, not the codec's)."""
     w, t_end = _regular(6, 2.0)
     t, mass = _staircase(w, STEP, t_end)
+    dose0_errors = []
     for seed in range(1, 41):
-        v = _volts(t, mass, noise_g=LSB_NOISE_G, seed=seed, clamp_at_zero=False)
-        assert any(decode(x).status is Status.GUARD for x in v)
+        v = _volts(t, mass, noise_g=LSB_NOISE_G, seed=seed)
+        readings = [decode(x) for x in v]
+        assert not any(r.status is Status.GUARD for r in readings)
+        assert any(r.grams < 0.0 for r in readings if r.grams is not None)
         res = segment_session(t, v, w, ring_tau_s=None)
-        assert not res.complete and res.n_refused == 0
-        assert [d.index for d in res.dropped] == [0]
-        assert "guard" in res.dropped[0].reason
-        assert 0 not in [k for s in res.segments for k in s.dose_indices]
+        assert res.complete and res.n_dropped == 0 and res.n_refused == 0
+        assert res.segments[0].dose_indices == list(range(6))
+        dose0_errors.append(_steps(res)[0] - STEP)
+    assert max(abs(e) for e in dose0_errors) <= TOL_LSB_DOSE0
+    assert abs(sum(dose0_errors) / len(dose0_errors)) <= TOL_LSB_DOSE0_MEAN
+
+
+def test_a_reading_below_the_floor_still_ends_a_segment_as_guard():
+    """MIN_VALID_G is a floor, not a clamp. A run at -2.5 g (0.0755 V, under
+    V_VALID_MIN) is GUARD and splits the record, so the firmware must emit a fault
+    below the floor rather than clamp to it."""
+    w, t_end = _regular(6, 2.0)
+    t, mass = _staircase(w, STEP, t_end)
+    volts = _volts(t, mass)
+    a0 = w[2][1] + 1.2
+    for i, ti in enumerate(t):
+        if a0 <= ti < a0 + 0.4:
+            volts[i] = V_ZERO + (MIN_VALID_G - 0.5) * VOLTS_PER_GRAM
+    assert decode(volts[int(a0 * FS) + 1]).status is Status.GUARD
+    res = segment_session(t, volts, w, ring_tau_s=None)
+    assert len(res.segments) == 2
+    assert res.segments[0].ended_by is Status.GUARD
+    assert not res.segments[0].retare_follows
 
 
 def _flat_interior_plateau(n_samples):

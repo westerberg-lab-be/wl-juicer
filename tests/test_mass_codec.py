@@ -1,7 +1,10 @@
+import math
+
 import pytest
 from wl_juicer.mass import (
     Status, FaultCode, decode, encode_valid, encode_fault,
-    FULL_SCALE_G, VOLTS_PER_GRAM, V_ZERO, V_MAX, V_FAULT_TOL, V_OVER_TOL,
+    FULL_SCALE_G, MIN_VALID_G, VOLTS_PER_GRAM, V_ZERO, V_MAX, V_VALID_MIN,
+    V_ABSENT_TOL, V_FAULT_TOL, V_OVER_TOL,
 )
 
 
@@ -12,7 +15,7 @@ def test_scale_is_the_spec_value():
 
 
 def test_valid_round_trip_across_the_range():
-    for grams in (0.0, 0.05, 1.0, 250.0, FULL_SCALE_G):
+    for grams in (MIN_VALID_G, -1.0, -0.05, 0.0, 0.05, 1.0, 250.0, FULL_SCALE_G):
         r = decode(encode_valid(grams))
         assert r.status is Status.VALID
         assert r.grams == pytest.approx(grams, abs=1e-6)
@@ -44,8 +47,11 @@ def test_no_failure_decodes_as_valid_zero_delivered_anywhere_in_the_range():
     Ten discrete points let two real mutations through. Returning
     MassReading(Status.VALID, grams=0.0) from the unnamed-invalid fall-through --
     exactly what SS3.3 forbids -- kept all nine tests green, and so did moving the
-    VALID gate from `volts >= V_ZERO` to `volts > V_GUARD_HI`, which decodes the
-    (0.05, 0.1) V band as VALID with NEGATIVE grams. -6 V to +6 V in 0.1 mV steps
+    VALID gate from `volts >= V_ZERO` to `volts > V_GUARD_HI`, which decoded the
+    (0.05, 0.1) V band as VALID with NEGATIVE grams. (Task M2b made negative grams
+    legitimate down to MIN_VALID_G, so the sweep now holds the gate at V_VALID_MIN
+    instead: below it nothing is VALID, and a VALID reading is negative exactly
+    when its voltage is below V_ZERO.) -6 V to +6 V in 0.1 mV steps
     is 120001 points and runs in ~0.2 s, and it includes -0.5 V and 0.05 V
     exactly, the two boundary points nothing else touched. Both edges are
     EXCLUSIVE, which is not obvious from the constants: -0.5 V is not guard but
@@ -55,10 +61,12 @@ def test_no_failure_decodes_as_valid_zero_delivered_anywhere_in_the_range():
     for i in range(120001):
         v = round(-6.0 + i * 1e-4, 4)
         r = decode(v)
-        if v < V_ZERO:
+        if v < V_VALID_MIN:
             assert r.status is not Status.VALID, f"{v} V decoded as VALID"
         if r.status is Status.VALID:
-            assert r.grams is not None and r.grams >= 0.0, f"{v} V -> {r.grams} g"
+            assert r.grams is not None and r.grams >= MIN_VALID_G - 1e-9, \
+                f"{v} V -> {r.grams} g"
+            assert (r.grams < 0.0) == (v < V_ZERO), f"{v} V -> {r.grams} g"
             if r.grams == 0.0:
                 zero_grams_at.append(v)
         else:
@@ -123,6 +131,44 @@ def test_the_clamp_above_full_scale_is_bounded_and_named():
 
 def test_encode_valid_refuses_out_of_range_mass():
     with pytest.raises(ValueError):
-        encode_valid(-1.0)
+        encode_valid(MIN_VALID_G - 0.001)
     with pytest.raises(ValueError):
         encode_valid(FULL_SCALE_G + 1.0)
+
+
+def test_the_valid_band_has_headroom_below_zero():
+    """Task M2b. A measurement of zero delivered is not monotonic: dither, creep and
+    condensation put correct readings below zero, and the codec used to have no value
+    for them. MIN_VALID_G is that headroom, and it costs no resolution because it
+    takes band SS3.3 left undefined."""
+    assert MIN_VALID_G == -2.0
+    assert V_VALID_MIN == V_ZERO + MIN_VALID_G * VOLTS_PER_GRAM
+    assert V_VALID_MIN == pytest.approx(0.0804, abs=1e-12)
+    assert encode_valid(MIN_VALID_G) == V_VALID_MIN
+    assert V_VALID_MIN - V_ABSENT_TOL == pytest.approx(0.0304, abs=1e-12)
+
+
+def test_the_valid_band_boundary_is_exact():
+    edge = decode(V_VALID_MIN)
+    assert edge.status is Status.VALID
+    assert edge.grams == pytest.approx(MIN_VALID_G, abs=1e-9)
+    assert decode(math.nextafter(V_VALID_MIN, 0.0)).status is Status.GUARD
+    assert decode(V_VALID_MIN - 1e-6).status is Status.GUARD
+    assert decode(V_ABSENT_TOL + 1e-6).status is Status.GUARD
+    assert decode(V_ABSENT_TOL).status is Status.ABSENT
+
+
+def test_a_negative_reading_is_returned_as_is_not_clamped_to_zero():
+    for grams in (-0.0156, -0.5, -1.999):
+        r = decode(V_ZERO + grams * VOLTS_PER_GRAM)
+        assert r.status is Status.VALID
+        assert r.grams == pytest.approx(grams, abs=1e-9)
+        assert r.grams < 0.0
+    assert encode_valid(-0.0156) < V_ZERO
+
+
+def test_valid_zero_delivered_is_still_exactly_v_zero():
+    """The headroom must not let anything else read 0.0 g: only V_ZERO does."""
+    assert decode(V_ZERO).grams == 0.0
+    for v in (math.nextafter(V_ZERO, 0.0), math.nextafter(V_ZERO, 1.0), V_VALID_MIN):
+        assert decode(v).grams != 0.0

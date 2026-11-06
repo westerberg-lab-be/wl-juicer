@@ -35,8 +35,11 @@ A bare `§n` is the **mass module** spec; the juicer's own spec is written `juic
   board-wide; misc inputs carry ÷1/÷2 so they accept ±10 V (`wl-sync` breakout spec §7).
 - **Full scale is 500 g** — juicer §7.4's worst case, 5000 rewards × 2 doses × 50 µL.
 - **Output encoding (§3.3), and these exact numbers:**
-  `0 V` = absent/dead; `−5.0 … −0.5 V` = invalid, carrying a fault code; `−0.5 … 0 V` = guard;
-  `+0.1 V` = valid, zero delivered; `+0.1 … +5.0 V` = valid, 0 → 500 g.
+  `0 V` = absent/dead (`|v| ≤ 0.05 V`); `−5.0 … −0.5 V` = invalid, carrying a fault code;
+  `−0.5 … +0.0804 V` = guard (outside the absent window); `+0.0804 … +0.1 V` = valid, below zero
+  delivered, −2 g to 0 g (`MIN_VALID_G = -2.0`, `V_VALID_MIN = V_ZERO + MIN_VALID_G *
+  VOLTS_PER_GRAM`; Task M2b — the firmware emits a fault below it and never clamps);
+  `+0.1 V` = valid, exactly zero delivered; `+0.1 … +5.0 V` = valid, 0 → 500 g.
   Scale is therefore **(5.0 − 0.1) / 500 = 9.8 mV/g**, and one 50 mg dose is **0.49 mV**.
 - **No failure may decode as "valid, zero delivered."** Including "never fitted" (§3.3).
 - **DESIGN RULE 1 — the MCU never sleeps between samples.** A duty-cycled sample loop modulates
@@ -151,10 +154,13 @@ boundary: `MASS_OUT_BNC` (panel pin before its series resistor), `DAC_SCLK`, `DA
 
 ```python
 # tests/test_mass_codec.py
+import math
+
 import pytest
 from wl_juicer.mass import (
     Status, FaultCode, decode, encode_valid, encode_fault,
-    FULL_SCALE_G, VOLTS_PER_GRAM, V_ZERO, V_MAX, V_FAULT_TOL, V_OVER_TOL,
+    FULL_SCALE_G, MIN_VALID_G, VOLTS_PER_GRAM, V_ZERO, V_MAX, V_VALID_MIN,
+    V_ABSENT_TOL, V_FAULT_TOL, V_OVER_TOL,
 )
 
 
@@ -165,7 +171,7 @@ def test_scale_is_the_spec_value():
 
 
 def test_valid_round_trip_across_the_range():
-    for grams in (0.0, 0.05, 1.0, 250.0, FULL_SCALE_G):
+    for grams in (MIN_VALID_G, -1.0, -0.05, 0.0, 0.05, 1.0, 250.0, FULL_SCALE_G):
         r = decode(encode_valid(grams))
         assert r.status is Status.VALID
         assert r.grams == pytest.approx(grams, abs=1e-6)
@@ -197,8 +203,11 @@ def test_no_failure_decodes_as_valid_zero_delivered_anywhere_in_the_range():
     Ten discrete points let two real mutations through. Returning
     MassReading(Status.VALID, grams=0.0) from the unnamed-invalid fall-through --
     exactly what SS3.3 forbids -- kept all nine tests green, and so did moving the
-    VALID gate from `volts >= V_ZERO` to `volts > V_GUARD_HI`, which decodes the
-    (0.05, 0.1) V band as VALID with NEGATIVE grams. -6 V to +6 V in 0.1 mV steps
+    VALID gate from `volts >= V_ZERO` to `volts > V_GUARD_HI`, which decoded the
+    (0.05, 0.1) V band as VALID with NEGATIVE grams. (Task M2b made negative grams
+    legitimate down to MIN_VALID_G, so the sweep now holds the gate at V_VALID_MIN
+    instead: below it nothing is VALID, and a VALID reading is negative exactly
+    when its voltage is below V_ZERO.) -6 V to +6 V in 0.1 mV steps
     is 120001 points and runs in ~0.2 s, and it includes -0.5 V and 0.05 V
     exactly, the two boundary points nothing else touched. Both edges are
     EXCLUSIVE, which is not obvious from the constants: -0.5 V is not guard but
@@ -208,10 +217,12 @@ def test_no_failure_decodes_as_valid_zero_delivered_anywhere_in_the_range():
     for i in range(120001):
         v = round(-6.0 + i * 1e-4, 4)
         r = decode(v)
-        if v < V_ZERO:
+        if v < V_VALID_MIN:
             assert r.status is not Status.VALID, f"{v} V decoded as VALID"
         if r.status is Status.VALID:
-            assert r.grams is not None and r.grams >= 0.0, f"{v} V -> {r.grams} g"
+            assert r.grams is not None and r.grams >= MIN_VALID_G - 1e-9, \
+                f"{v} V -> {r.grams} g"
+            assert (r.grams < 0.0) == (v < V_ZERO), f"{v} V -> {r.grams} g"
             if r.grams == 0.0:
                 zero_grams_at.append(v)
         else:
@@ -276,9 +287,47 @@ def test_the_clamp_above_full_scale_is_bounded_and_named():
 
 def test_encode_valid_refuses_out_of_range_mass():
     with pytest.raises(ValueError):
-        encode_valid(-1.0)
+        encode_valid(MIN_VALID_G - 0.001)
     with pytest.raises(ValueError):
         encode_valid(FULL_SCALE_G + 1.0)
+
+
+def test_the_valid_band_has_headroom_below_zero():
+    """Task M2b. A measurement of zero delivered is not monotonic: dither, creep and
+    condensation put correct readings below zero, and the codec used to have no value
+    for them. MIN_VALID_G is that headroom, and it costs no resolution because it
+    takes band SS3.3 left undefined."""
+    assert MIN_VALID_G == -2.0
+    assert V_VALID_MIN == V_ZERO + MIN_VALID_G * VOLTS_PER_GRAM
+    assert V_VALID_MIN == pytest.approx(0.0804, abs=1e-12)
+    assert encode_valid(MIN_VALID_G) == V_VALID_MIN
+    assert V_VALID_MIN - V_ABSENT_TOL == pytest.approx(0.0304, abs=1e-12)
+
+
+def test_the_valid_band_boundary_is_exact():
+    edge = decode(V_VALID_MIN)
+    assert edge.status is Status.VALID
+    assert edge.grams == pytest.approx(MIN_VALID_G, abs=1e-9)
+    assert decode(math.nextafter(V_VALID_MIN, 0.0)).status is Status.GUARD
+    assert decode(V_VALID_MIN - 1e-6).status is Status.GUARD
+    assert decode(V_ABSENT_TOL + 1e-6).status is Status.GUARD
+    assert decode(V_ABSENT_TOL).status is Status.ABSENT
+
+
+def test_a_negative_reading_is_returned_as_is_not_clamped_to_zero():
+    for grams in (-0.0156, -0.5, -1.999):
+        r = decode(V_ZERO + grams * VOLTS_PER_GRAM)
+        assert r.status is Status.VALID
+        assert r.grams == pytest.approx(grams, abs=1e-9)
+        assert r.grams < 0.0
+    assert encode_valid(-0.0156) < V_ZERO
+
+
+def test_valid_zero_delivered_is_still_exactly_v_zero():
+    """The headroom must not let anything else read 0.0 g: only V_ZERO does."""
+    assert decode(V_ZERO).grams == 0.0
+    for v in (math.nextafter(V_ZERO, 0.0), math.nextafter(V_ZERO, 1.0), V_VALID_MIN):
+        assert decode(v).grams != 0.0
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -293,7 +342,9 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'wl_juicer.mass'`
 """Codec for the mass module's analog output channel.
 
 One wire carries both the measurement and its validity, using the half of the
-range that a monotonic measurement can never reach. See the design spec SS3.3.
+range that a measurement of delivered mass does not need. The delivered quantity
+is monotonic; a measurement of it at zero is not, so the valid band reaches
+MIN_VALID_G below zero. See the design spec SS3.3.
 
 This module is the single definition of that encoding. Task M14's firmware
 mirrors it; anything decoding the recorded NI channel imports it.
@@ -313,6 +364,10 @@ V_OVER_TOL = 0.2           # headroom above V_MAX -- NOT a fault window; the two
                            # were one constant until the reuse was noticed
 
 VOLTS_PER_GRAM = (V_MAX - V_ZERO) / FULL_SCALE_G
+MIN_VALID_G = -2.0         # headroom: dither, creep and condensation put correct
+                           # readings below zero delivered; the firmware must emit
+                           # a fault below this, never clamp to it
+V_VALID_MIN = V_ZERO + MIN_VALID_G * VOLTS_PER_GRAM    # 0.0804 V
 
 
 class Status(Enum):
@@ -344,8 +399,8 @@ class MassReading:
 
 
 def encode_valid(grams: float) -> float:
-    if not (0.0 <= grams <= FULL_SCALE_G):
-        raise ValueError(f"{grams} g outside 0..{FULL_SCALE_G} g")
+    if not (MIN_VALID_G <= grams <= FULL_SCALE_G):
+        raise ValueError(f"{grams} g outside {MIN_VALID_G}..{FULL_SCALE_G} g")
     return V_ZERO + grams * VOLTS_PER_GRAM
 
 
@@ -358,15 +413,18 @@ def decode(volts: float) -> MassReading:
         return MassReading(Status.ABSENT)
     if volts > V_MAX + V_OVER_TOL or volts < V_INVALID_MIN - V_FAULT_TOL:
         return MassReading(Status.OUT_OF_RANGE)
-    if volts >= V_ZERO:
+    if volts >= V_VALID_MIN:
+        # Below V_ZERO the grams are negative and are returned as they are: a
+        # correct reading at zero delivered, not a fault, and never clamped to 0.
         # Clamped inside the over-range margin: 5.2 V reports exactly 500.0 g
         # where the raw scale says 520.408, so 20.4 g -- 408 doses of 50 mg --
         # is absorbed silently. SS3.3 defines nothing above +5.0 V; M17 reconciles.
         grams = (volts - V_ZERO) / VOLTS_PER_GRAM
         return MassReading(Status.VALID, grams=min(grams, FULL_SCALE_G))
-    # The guard region's upper edge is V_ZERO, not 0 V: the decoder has no other
-    # answer for (V_ABSENT_TOL, V_ZERO), which SS3.3 also leaves undefined. There
-    # is deliberately no V_GUARD_HI constant -- it read 0.0, which decodes ABSENT.
+    # The guard region's upper edge is V_VALID_MIN, not 0 V: the decoder has no
+    # other answer for (V_ABSENT_TOL, V_VALID_MIN), which SS3.3 leaves undefined.
+    # There is deliberately no V_GUARD_HI constant -- it read 0.0, which decodes
+    # ABSENT.
     if volts > V_GUARD_LO:
         return MassReading(Status.GUARD)
     for f in FaultCode:
@@ -1746,8 +1804,8 @@ The output must pass ≥ ~1 LSB of NI noise (~15.6 mg) so the downstream quantis
 
 - [ ] **Step 3: Mirror the codec exactly**
 
-`V_ZERO`, `V_MAX`, `VOLTS_PER_GRAM`, `V_GUARD_LO`, `V_INVALID_MIN`, `V_FAULT_TOL`, `V_ABSENT_TOL`
-and every `FaultCode` level come from `wl_juicer/mass.py`. Copy the values; Task M16 asserts the
+`V_ZERO`, `V_MAX`, `VOLTS_PER_GRAM`, `MIN_VALID_G`, `V_VALID_MIN`, `V_GUARD_LO`, `V_INVALID_MIN`,
+`V_FAULT_TOL`, `V_ABSENT_TOL` and every `FaultCode` level come from `wl_juicer/mass.py`. Copy the values; Task M16 asserts the
 copy still matches. The two tolerances are on that list because the firmware re-declares them by
 hand: a firmware fault window wider than the codec's would put two codes in one decode window,
 with nothing on either side noticing.
@@ -1849,8 +1907,8 @@ analysis agree by construction.
 python3 -c "
 import re, wl_juicer.mass as m
 src = open('firmware/massmod/main.py').read()
-for name in ('V_ZERO','V_MAX','VOLTS_PER_GRAM','V_GUARD_LO','V_INVALID_MIN',
-             'V_FAULT_TOL','V_ABSENT_TOL'):
+for name in ('V_ZERO','V_MAX','VOLTS_PER_GRAM','MIN_VALID_G','V_VALID_MIN',
+             'V_GUARD_LO','V_INVALID_MIN','V_FAULT_TOL','V_ABSENT_TOL'):
     want = getattr(m, name)
     got = float(re.search(rf'^{name}\s*=\s*([-0-9.eE]+)', src, re.M).group(1))
     assert abs(got-want) < 1e-9, f'{name}: firmware {got} != codec {want}'
@@ -1904,12 +1962,16 @@ underdetermined or overstated and the code had to decide. Each is decided in cod
 and commented at the decision site; none of them is in the spec. Every one goes back into §3.3,
 §4 or §6.4 here — or, where the code should change instead, gets a task. They also feed Step 4.
 
-1. **§3.3 defines nothing in (0.05, 0.1) V.** The table jumps from "0 V, or nothing connected"
+1. **[Resolved by Task M2b.] §3.3 defines nothing in (0.05, 0.1) V.** The table jumps from "0 V, or nothing connected"
    to "+0.1 V, valid, zero delivered", and gives the guard band as −0.5 to 0 V. `decode()` has to
    answer for the band between, and answers `GUARD` — so the guard region's real upper edge is
    `V_ZERO`, not 0 V. That divergence is why `V_GUARD_HI = 0.0` was deleted rather than corrected:
    `decode(0.0)` returns `ABSENT`. Either §3.3's guard row says "−0.5 to +0.1 V" or the encoding
    gains a defined band; it cannot stay silent, because Task M14's firmware mirrors this file.
+
+   *Resolution (Task M2b):* the encoding gained a defined band. (0.05, 0.0804) V is the guard
+   band's upper part, and [0.0804, 0.1) V is valid, below zero delivered (item 6). §3.3's table
+   says so.
 
 2. **§3.3 defines nothing above +5.0 V.** `decode()` resolves it permissively: anything up to
    `V_MAX + V_OVER_TOL` decodes `VALID` with `grams` clamped to exactly 500.0, so 5.2 V absorbs
@@ -1941,7 +2003,7 @@ and commented at the decision site; none of them is in the spec. Every one goes 
    that marker until **Task M2a**. `fit_doses` carries a bounded backstop (`retare_sigmas`), and
    a backstop is not an owner. Confirm M2a shipped, and that §3.3 names the reader.
 
-6. **§3.3 has no value for a valid reading below zero delivered, and §6.5's dither makes one
+6. **[Resolved by Task M2b.] §3.3 has no value for a valid reading below zero delivered, and §6.5's dither makes one
    about half the time.** §3.3 reserves the negative half because it "is unreachable by any
    valid measurement", but DESIGN RULE 2 requires about 15.6 mg of dither, and a correct
    reading at zero delivered is then negative on about half its samples. `decode()` puts
@@ -1971,6 +2033,14 @@ and commented at the decision site; none of them is in the spec. Every one goes 
    change (read part of the guard band as a small negative valid reading), which touches
    `mass.py` and Task M14's mirror. **The codec choice is Jake's**; M2a states the consequence
    in `mass_session`'s LIMITS and pins the no-clamp behaviour in a test, and decides nothing.
+
+   *Resolution (Task M2b):* Jake chose the codec change, over (a) and (b) and over leaving it as
+   guard. `MIN_VALID_G = -2.0` and `V_VALID_MIN = V_ZERO + MIN_VALID_G * VOLTS_PER_GRAM`
+   (0.0804 V): [0.0804, 0.1) V decodes `VALID` with negative grams, never clamped, and below
+   0.0804 V stays `GUARD`, so the firmware emits a fault there (which one is Task M14's
+   choice). On the same trace and seeds 1-40 there are no `GUARD` samples, dose 0 is fitted and
+   `complete` holds on 40 of 40; dose 0's mean error is +0.35 mg (SE 0.34) over seeds 41-400.
+   Task M14 mirrors `MIN_VALID_G` and `V_VALID_MIN`, and Task M16 Step 4 asserts both.
 
 - [ ] **Step 2: `wl-expcontroller` interface note**
 

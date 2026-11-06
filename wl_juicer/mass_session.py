@@ -70,33 +70,27 @@ limit, enforced only by future firmware.
 
 LIMITS
 
-* The tare zero sits on the VALID/GUARD boundary, and the encoding cannot carry
-  a valid reading below zero (spec SS3.3: the negative half is "unreachable by
-  any valid measurement"; DESIGN RULE 2's dither makes a correct reading at
-  zero delivered negative about half the time). `decode` puts (0.05, 0.1) V in
-  GUARD, so a sub-zero baseline sample ends a segment. Every figure in this
-  item is on a 6-dose, 50 mg, 2 s ITI trace (first dose 1.0 s in) with 15.6 mg
-  per-sample noise, and at ring_tau_s=None unless it says tau 0.3. With no
-  clamp (seeds 1-40): 107 to 147 GUARD samples, dose 0 dropped as GUARD on all
-  40 seeds and no other dose dropped, complete=False on 40 of 40. Loud, but the
-  first dose after every tare (session start and every refill) is lost. If the
-  firmware instead clamps at 0 g, nothing is dropped and the failure is silent:
-  the clamp lifts the baseline by sigma/sqrt(2*pi) = 6.22 mg at 15.6 mg, so
-  dose 0 reads about 6.2 mg low, about 12% of a 50 mg dose, with complete=True.
-  Measured PAIRED (same noise draws, clamp on versus tare offset 94 mg
-  unclamped): the clamp's own effect on dose 0 is -6.01 mg (SE 0.08) over seeds
-  1-40 and -6.25 mg (SE 0.03) over seeds 41-400. Absolute dose-0 errors in a
-  40-seed run (-8.18 mg clamped) carry about 2 mg of seed noise that every
-  condition shares, and are not the clamp's effect. The two firmware options
-  compare as: clamp, silent -6.2 mg on the first dose after every tare;
-  positive tare offset (94 mg), no guard samples in 40 seeds and a dose-0 error
-  of +0.35 mg (SE 0.34) over seeds 41-400, so unbiased for the doses it keeps,
-  at the cost of a constant absolute-mass offset. At tau 0.3 this trace cannot
-  tell the options apart: its first dose is under the 1.5 s ring floor, so dose
-  0 is dropped whatever the firmware does (as GUARD with neither, by the floor
-  with the clamp or the offset) and complete=False on 40 of 40 in each case.
-  This is a spec/encoding question that this module cannot settle; see Task
-  M17.
+* A correct reading below zero delivered is VALID down to `mass.MIN_VALID_G`
+  (-2 g; Task M2b). DESIGN RULE 2's dither puts about half of a zero baseline's
+  samples below zero, and creep and condensation can put a whole baseline there.
+  The codec used to have no value for them: `decode` put (0.05, 0.1) V in GUARD,
+  so each such sample ended a segment and the first dose after every tare
+  (session start and every refill) was dropped. Every figure in this item is on a
+  6-dose, 50 mg, 2 s ITI trace (first dose 1.0 s in) with 15.6 mg per-sample noise,
+  at ring_tau_s=None, and with no clamp. Over seeds 1-40: 107 to 147 samples per
+  seed below zero, the lowest reading -0.0567 g, no GUARD sample, `complete` on
+  40 of 40, every dose fitted. Dose 0's error is +0.35 mg (SE 0.34) over seeds
+  41-400, so unbiased for the dose it keeps; its largest absolute error over
+  seeds 1-40 is 12.86 mg, which is `fit_doses`' precision at 15.6 mg per sample,
+  not the codec's. The floor is a floor, not a clamp: a sample under -2 g is GUARD
+  and still ends a segment, so the firmware must emit a fault there (which one is
+  Task M14's choice, spec SS3.3), never clamp. A clamp at 0 g is silent and
+  biased: it lifts the baseline by sigma/sqrt(2*pi) = 6.22 mg at 15.6 mg, and
+  measured PAIRED (same noise draws, clamp on versus unclamped with a 94 mg tare
+  offset) its effect on dose 0 is -6.01 mg (SE 0.08) over seeds 1-40 and -6.25 mg
+  (SE 0.03) over seeds 41-400, with `complete` True. At ring_tau_s 0.3 this
+  trace's first dose is under the 1.5 s ring floor, so dose 0 is dropped whatever
+  the codec does.
 * The sample immediately beside a gap is trusted as valid. A dose lost inside a
   gap may leave ring-down in the first pre-window after it; that is not
   corrected.
