@@ -2351,38 +2351,42 @@ def _place_witness(sch, refs):
     emits NO GLITCH AT ALL rather than a narrow one. That is a structural ordering rather
     than a timing budget: it holds for every per-device delay whatever, which is what the
     six delay models in tests/test_timed_model.py are for.
-    WHY TWO STAGES AND NOT ONE -- AND NOT THE REASON THIS BLOCK FIRST GAVE (Task 9d). It
-    said one stage "subtracts one flip-flop delay from the reset's head start and no more"
-    and leaves a narrower glitch. That is how a BUFFER in the reset path behaves. A
-    flip-flop clocked by `WD_CLK` RE-TIMES the reset, and what that buys depends on where
-    the `WD_CLK` edge lands relative to the encoder edge -- a phase nothing on the board
-    sets, because the encoder knows nothing of the step clock:
-      * the clock edge reaches the first stage BEFORE the reset path has raised
-        `IDX_FRESH`: the stage takes the old value, the new one waits a whole step-clock
-        period, and one stage is already enough. With the two edges simultaneous -- the
-        only phase tests/timedsim.py could produce until Task 9d, because `tick()` applied
-        every input of a sub-tick at t = 0 -- a one-stage board certifies 0 of the 36
-        race-ring configurations and the completion gate emits no LOW pulse at all, under
-        every delay model in the suite. THE SUITE COULD NOT TELL ONE STAGE FROM TWO.
-      * the clock edge lands INSIDE the race, after `IDX_FRESH` has risen and before the
-        trip has latched `STALL`: the first stage passes the reset straight through one
-        clock-to-Q later and the race is back. With the encoder edge 38-46 ns ahead of the
-        clock edge at typ, or 83-122 ns at max, the one-stage board certifies 15 of the 36
-        -- the same 15, falling at the same commanded step, that the board with NO
-        synchroniser certifies. Its glitch is narrower than round 4's -- at most 9 ns at
-        typ, but up to 40 ns at max, against the 74HC74's 20 ns guaranteed tW(~RD) -- and
-        that narrower glitch is what the old arithmetic computed: the worst phase's,
-        presented as the only one.
-    The second stage takes the first stage's output as it stood BEFORE each edge, so
-    `IDX_FRESH_SYNC` cannot rise at the edge where the first stage first saw `IDX_FRESH`
-    HIGH, wherever in the period that edge landed -- only at the next one, a full period
-    later. MEASURED: the placed board refuses all 36 at every skew tried from -60 to
-    +200 ns (10 ns steps, and every 1 ns through both windows) at typ and at max, and
-    certifies healthy doses unchanged. tests/test_timed_model.py section 6 is the
-    regression guard: its tests are the only behavioural ones in the default suite that
-    fail when a stage is deleted. The same one-period wait is the standard cure for the
-    metastability the first stage can suffer if `IDX_FRESH` moves inside its setup
-    window, which the timed model does not simulate. One mechanism, both problems.
+    WHY TWO STAGES AND NOT ONE. One stage holds the reset until the first `WD_CLK` edge
+    after `IDX_FRESH` has risen, then one clock-to-Q more: anywhere from one tCP to a full
+    step-clock period, depending on where that edge lands relative to the encoder edge --
+    a phase nothing on the board sets, because the encoder knows nothing of the step
+    clock. (Until Task 9d this paragraph gave the worst phase's figure as if it held at
+    every phase, and no test could check it either way: tests/timedsim.py had no skew.)
+      * AT EVERY PHASE BUT ONE BAND the held reset reaches the completion gate after the
+        stall latch has settled, and there is no glitch. The phase with the two edges
+        simultaneous -- the only one tests/timedsim.py could produce until Task 9d,
+        because `tick()` applied every input of a sub-tick at t = 0 -- is one of these:
+        the edge reaches the first stage before the reset path has moved `IDX_FRESH`, so
+        the first edge after it is a full period later, and a one-stage board certifies
+        0 of the 36 race-ring configurations at typ and at max. THE SUITE COULD NOT TELL
+        ONE STAGE FROM TWO.
+      * AT THE WORST PHASE the edge reaches the first stage just as `IDX_FRESH` rises and
+        the reset is held for one tCP alone, so one stage subtracts exactly one 74HC74
+        clock-to-Q from round 4's head start: 26 - 17 = 9 ns at typ, 84 - 44 = 40 ns at
+        max. The band of phases that leave any glitch is as wide as that residual: the
+        encoder edge leading the clock edge by 38-46 ns at typ and 83-122 ns at max (from
+        the reset path less `WD_CLK`'s two 74HC00, up to the trip path less those and
+        tCP). At 42 ns (typ) and 103 ns (max) the one-stage board certifies 15 of the 36
+        -- the same 15, falling at the same commanded step, that the board with no
+        synchroniser certifies.
+    So one stage is not enough because a phase exists at which the residual still clears
+    the latch: 40 ns at max is twice the 74HC74's 20 ns guaranteed tW(~RD). The second
+    stage takes the first stage's output as it stood BEFORE each edge, so `IDX_FRESH_SYNC`
+    cannot rise at the edge where the first stage first saw `IDX_FRESH` HIGH, wherever in
+    the period that edge landed -- only at the next one, a full period later. The placed
+    board refuses all 36 at every skew from -60 to +200 ns in 10 ns steps, at typ and at
+    max, and certifies a healthy dose unchanged at each. The regression guard is
+    tests/test_timed_model.py section 6: in the default set
+    `test_skew_one_stage_certifies_the_race_rings_the_placed_board_refuses`, and the sweep
+    `test_skew_the_placed_board_refuses_the_race_at_every_skew` (marked slow). The same
+    one-period wait is the standard cure for the metastability the first stage can suffer
+    if `IDX_FRESH` moves inside its setup window, which the timed model does not simulate.
+    One mechanism, both problems.
 
     WHAT IT COSTS, STATED RATHER THAN ABSORBED.
       * ONE PACKAGE, 44 -> 45 PROJECT-WIDE; the witness stage 17 -> 18. A 74HC74, both
@@ -3921,17 +3925,19 @@ def _place_witness(sch, refs):
     # WHAT IS PLACED, AND WHY TWO STAGES AND NOT ONE.
     #   IDX_FRESH_S1   = DFF(D=IDX_FRESH,    C=WD_CLK, ~S=+5V, ~R=POR_N).Q
     #   IDX_FRESH_SYNC = DFF(D=IDX_FRESH_S1, C=WD_CLK, ~S=+5V, ~R=POR_N).Q
-    # ONE stage RE-TIMES the reset onto `WD_CLK`; it does not "subtract a flip-flop delay"
-    # from it, which is what this comment used to say and is how a buffer behaves. Whether
-    # one stage is enough depends on where the `WD_CLK` edge lands relative to the
-    # encoder edge, and on the board nothing sets that phase. If the edge reaches the
-    # first stage before `IDX_FRESH` has moved, it takes the old value: with the two edges
+    # ONE stage holds the reset until the first `WD_CLK` edge after `IDX_FRESH` rises, plus
+    # one clock-to-Q: from one tCP to a full period, depending on where that edge lands
+    # relative to the encoder edge, a phase nothing on the board sets. At every phase but
+    # one band the held reset arrives after `STALL` has latched; with the two edges
     # simultaneous -- the only phase the timed harness could produce before Task 9d -- a
-    # one-stage board refuses all 36 race rings and the gate emits no glitch, so the suite
-    # could not tell one stage from two. If the edge lands INSIDE the race (encoder edge
-    # 38-46 ns ahead at typ, 83-122 ns at max), the first stage passes the reset through
-    # one clock-to-Q later and the one-stage board certifies the same 15 of 36 the board
-    # with no synchroniser does. TWO stages close that: `IDX_FRESH_SYNC` takes the first
+    # one-stage board refuses all 36 race rings at typ and at max, so the suite could not
+    # tell one stage from two. At the worst phase the edge lands just as `IDX_FRESH` rises
+    # and the stage subtracts exactly one clock-to-Q from round 4's head start: 26 - 17 =
+    # 9 ns at typ, 84 - 44 = 40 ns at max, and 40 ns still clears the latch. Until Task 9d
+    # this comment gave that worst-phase figure as if it held at every phase. The band is
+    # the encoder edge 38-46 ns ahead at typ, 83-122 ns at max; at 42 and 103 ns the
+    # one-stage board certifies the same 15 of 36 the board with no synchroniser does.
+    # TWO stages close that: `IDX_FRESH_SYNC` takes the first
     # stage's output as it stood BEFORE each edge, so it cannot rise until the edge after
     # the one at which the first stage saw `IDX_FRESH` HIGH, a full step-clock period --
     # 1 ms -- later, wherever in the period the crossing fell. The stall latch settles in

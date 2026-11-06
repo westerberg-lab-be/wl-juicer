@@ -78,9 +78,8 @@ in the suite for exactly that reason.
 PROVENANCE. This file is the reviewer's own working simulator, taken as it stood at
 `.superpowers/sdd/2026-09-12-wl-juicer/reviewer-timedsim/timedsim.py` and extended with
 the MAX/UNIFORM tables and their citations, and in Task 9d with the optional `skew`. At
-its zero default `tick()` runs the statements it always ran, in the same order; against
-the file as committed at 86c2fba, 672 doses (the race grid on three boards under all six
-delay sets, and 24 healthy doses) gave identical results and identical event counts.
+its zero default `tick()` runs the statements it always ran, in the same order -- the
+old body is `_apply()` verbatim, called once at t = 0 -- so no zero-skew result can move.
 **Do not rewrite it from a description of what it does.** Rewriting a model from prose
 is how a model drifts back to its author's assumptions, which is the whole failure this
 file exists to break.
