@@ -29,13 +29,15 @@ status:
     Then the LDO feedback rescale (Task 5b), supervisor firmware, netlist contract
     tests, BOM lock and its human sign-off gate, then layout. Alongside it,
     depending on none of it, the optional mass module: Track M-1's software is
-    complete -- output codec (M1), staircase estimator (M2) and the decode-to-fit
-    seam (M2a, wl_juicer/mass_session.py), all pure stdlib, so nothing joins
-    third_party for them. M2a's review found that the module's output encoding has
-    no value for a valid reading below zero delivered, which its own required
-    dither produces after every tare; that codec choice is open (mass plan Task
-    M17, reconciliation item 6). No mass module hardware is selected, quoted or
-    built.
+    complete -- output codec (M1), staircase estimator (M2), the decode-to-fit
+    seam (M2a, wl_juicer/mass_session.py) and 2 g of valid headroom below zero
+    (M2b), all pure stdlib, so nothing joins third_party for them. M2b closed the
+    gap M2a's review found: a correct reading at zero delivered goes negative from
+    the module's own required dither, and the encoding had no value for it. The
+    valid band now reaches -2 g (0.0804 V), so the first dose after every tare is
+    fitted rather than biased or dropped. The firmware (Task M14) must still choose
+    which fault to emit below that floor. No mass module hardware is selected,
+    quoted or built.
   describes: >-
     docs/superpowers/plans/2026-09-12-wl-juicer.md, executing against
     docs/superpowers/specs/2026-09-12-wl-juicer-design.md; and
