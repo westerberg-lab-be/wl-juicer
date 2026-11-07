@@ -1,0 +1,76 @@
+* wl-juicer -- U3 (+5V_ABD) start-up and per-dose restart, Option A (Task 5c).
+* Run: ngspice -b abd_rail_startup.cir   then: python3 abd_rail_check.py startup
+*
+* WHY THIS EXISTS. With the divider sensing after F1, the sense point lags U3's pin by
+* I_charge*R_F1 while C19 charges. U3 has no soft-start (TI SLVS720F Sec.8.3.3) and cannot
+* sink, so if U3's pin runs ahead, its excess charge empties through F1 into the sensor's
+* supply after the sense point arrives. Task 5c measured 5.7-6.9 V that way with the feed-
+* forward cap left at 10 nF. Option A's C14 (1 uF, from U3's pin to ADJ) makes R9*C14 a soft
+* start: dV(pin)/dt = (Vset - V(+5V_ABD))/(R9*C14), which keeps the sense point from lagging.
+*
+* THE GATING IT MUST SURVIVE. QUIET switches U3's input through Q3 (gen_juicer_power.py
+* _place_sensor_rail()) for every dose plus a fixed ~50 ms guard (gen_juicer_sequencer.py
+* NOTE5: "GUARD_PULSE ... FIXED ~50ms width"; dose 200-800 ms by DIP preset). U3 is therefore
+* OFF for >= 250 ms per dose, and ON for whatever gap the next dose leaves -- possibly only a
+* few ms. qctl below runs: a cold start held 100 ms, then 250 ms off / 1 ms on (soft start
+* interrupted early), 250 ms off / 5 ms on, 250 ms off / 20 ms on, and a last 250 ms off /
+* 100 ms on that must settle. (QUIET cannot actually turn Q3 off today -- a separate task
+* fixes the gate drive; this bench models the gating as intended.)
+*
+* Q3 is modelled as a smooth switch (Ron 85 mOhm at ctl=1: AO3401A RDS(on) max at VGS=-2.5 V,
+* AOS Rev 3.1 p.2) with 2 us edges; LDO3_IN keeps C15/C16 and U3's 1 mA ground current when
+* Q3 is off, so it decays instead of dropping to 0.
+*
+* NEGATIVE CONTROL, last block: C14 = 10 nF (the value place_tps7a4501() gave U3 before
+* Task 5c). It must overshoot, or this bench is not checking anything.
+.include tps7a4501_generic.lib
+.param VBAT=8.4 FCS=1 RF1=3 RLOAD=83.3
+.param R9=3.36k R10=1.07k C14=1u C15=10u C16=100n C17=10u C18=100n C19=10u C20=100n
+.param CFF={C14}
+Vbat bat 0 DC {VBAT}
+Vq qctl 0 PWL(0 0 1m 0 1.002m 1 100m 1 100.002m 0 350m 0 350.002m 1 351m 1 351.002m 0
++ 601m 0 601.002m 1 606m 1 606.002m 0 856m 0 856.002m 1 876m 1 876.002m 0
++ 1126m 0 1126.002m 1 1226m 1)
+Bq3 bat ldo3in I = V(qctl)*(V(bat)-V(ldo3in))/0.085
+* Q3 off-state leakage -- also gives LDO3_IN a DC path at t=0 so the operating point exists.
+Rq3off bat ldo3in 100Meg
+C15 ldo3in 0 {C15}
+C16 ldo3in 0 {C16}
+Xu3 ldo3in pre adj 0 TPS7A4501_GENERIC FCS={FCS}
+C17 pre c17e {C17}
+Rc17 c17e 0 5m
+C18 pre 0 {C18}
+RF1 pre abd {RF1}
+C19 abd c19e {C19}
+Rc19 c19e 0 5m
+C20 abd 0 {C20}
+Rload abd 0 {RLOAD}
+R9 abd adj {R9}
+R10 adj 0 {R10}
+C14 pre adj {CFF}
+.options reltol=1e-4
+.control
+set wr_singlescale
+foreach rf 0.6 3 8.5
+  foreach rl 83.3 1e9
+    foreach cff 1u 0.47u
+      alterparam RF1=$rf
+      alterparam RLOAD=$rl
+      alterparam CFF=$cff
+      reset
+      tran 1u 1226m 0 20u
+      wrdata startA_{$cff}_{$rf}_{$rl}.txt v(abd) v(pre) v(adj) v(qctl)
+    end
+  end
+end
+* --- negative control: C14 = 10 nF (pre-Task-5c value), sense after F1 ---
+foreach rf 3 8.5
+  alterparam RF1=$rf
+  alterparam RLOAD=83.3
+  alterparam CFF=10n
+  reset
+  tran 1u 100m 0 2u
+  wrdata startNEG_10n_{$rf}_83.3.txt v(abd) v(pre) v(adj) v(qctl)
+end
+.endc
+.end

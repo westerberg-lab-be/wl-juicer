@@ -10,6 +10,11 @@ against its simulator backend (ngspice 47).
 |---|---|
 | `current_source_loop.cir` | Does the linear phase current source oscillate? (design spec §5.3) |
 | `vbat_pdn.cir` | How far does `VBAT` sag under a dose, and does the `+5V` LDO survive it? (§5.4) |
+| `abd_rail_loop.cir` | Is U3 stable with its divider sensing `+5V_ABD` after the polyfuse F1? (Task 5c) |
+| `abd_rail_startup.cir` | Does `+5V_ABD` overshoot at start-up, or at every per-dose `QUIET` restart? (Task 5c) |
+| `tps7a4501_fig34.cir` | Does the generic LDO model still reproduce TI's Figure 34? (calibration) |
+| `tps7a4501_generic.lib` | The **generic** behavioural LDO the three benches above use — not TI's model |
+| `abd_rail_check.py` | Judges all three outputs; exits non-zero on any failed check |
 
 ## Re-run against the real MOSFET — done at Task 8 Step 2b
 
@@ -54,3 +59,43 @@ as frequency rises; the loop is unstable when the phase reaches zero with `|T|` 
 `VBAT` should be checked at both 8.4 V and 6.4 V (edit `.param VBAT=` and, per Task 8 Step 2b, the
 matching `Cgs`/`Cgd` corner — see `hardware/part-selection.md` §6.1 for both); the compensated loop
 proved insensitive to it (61.9 vs 61.6 degrees).
+
+## U3 and the polyfuse inside its loop — Task 5c
+
+Option A (Jake, 2026-11-07) moves U3's divider top (R9) to `+5V_ABD`, on the load side of F1, so
+the sensor's own feed is what U3 regulates at DC. The feed-forward cap C14 stays at U3's own OUT
+pin, and at 1 µF it doubles as a soft start (`R9·C14` = 3.4 ms). Two things can go wrong with
+sensing after a resistor, and each has a bench:
+
+```bash
+ngspice -b tps7a4501_fig34.cir && ngspice -b abd_rail_loop.cir \
+  && ngspice -b abd_rail_startup.cir && python3 abd_rail_check.py
+```
+
+- **Stability.** F1 × C19 is a pole at 1.9–26 kHz. If the AC loop closed through it, the phase
+  margin would collapse: about 8–20° in this model, and ≤ 16–41° even if U3's own loop were an
+  ideal integrator. With C14 at the pin, Option A measures **54.8–77.8°** over R_F1 0.6–8.5 Ω,
+  crossover ×0.5 / ×1 / ×2, and the sensor present or absent.
+- **Start-up.** The TPS7A4501 has no soft-start (SLVS720F §8.3.3) and cannot sink current. If the
+  sense point lags, U3's pin runs ahead, and its charge then empties into the sensor's feed. The
+  bench runs a cold start and then `QUIET` restarts after ≥ 250 ms off, with on-times as short as
+  1 ms. Option A shows **no overshoot** and settles to 10 mV in about 20–22 ms.
+
+**Confirm it can fail**, as for the current-source loop. Each bench ends with a negative control,
+and `abd_rail_check.py` fails if either control *passes*:
+
+- the divider and a 10 nF cap both after F1 must come out under 30°; it measures 8.0–19.7°;
+- Option A with C14 back at 10 nF must overshoot by ≥ 300 mV; it peaks at 5.70 V and 6.31 V.
+
+`tests/test_spice_abd_rail.py` runs all of this whenever ngspice is installed. It also checks that
+the benches' R9, R10, C14 and C17–C20 match the committed power sheet.
+
+**The model is generic, and these numbers are a sensitivity study, not TI's loop.**
+
+- TI's PSpice model (SLVM641A) is Cadence-encrypted.
+- TI's TINA model (SLVM642) has no error amplifier.
+- `kicad-happy:spice` says outright that it does not simulate regulator control-loop stability.
+
+So `tps7a4501_generic.lib` is built to TI's published behaviour instead: an output-cap-dominant
+loop calibrated to Figure 34's ~40 mV dip (it reproduces 34.8 mV), a 2 A current limit, and no
+sinking. The bench result to look for at Task 16 is `+5V_ABD`'s turn-on after a `QUIET` release.
