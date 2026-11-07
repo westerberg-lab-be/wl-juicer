@@ -1,8 +1,9 @@
 import pytest
 
 from wl_juicer.witness import (
-    DOSE_SHORTFALL_STEPS, STEPS_PER_REVOLUTION, ConfigAnnouncement, Dose, Fault,
-    JuicerConfig, ShortHigh, Transition, decode, volume_ul,
+    BOARD_REVOLUTION_PERIOD_MS, DOSE_SHORTFALL_STEPS, STEPS_PER_REVOLUTION,
+    ConfigAnnouncement, Dose, Fault, JuicerConfig, PartialAtRecordStart, ShortHigh,
+    Transition, decode, volume_ul,
 )
 
 CFG = JuicerConfig(
@@ -147,12 +148,19 @@ def test_config_pulses_never_decode_as_doses():
 def test_record_beginning_mid_dose_has_no_confirmed_onset():
     """I5: if the recording begins with the line already HIGH, transitions[0]'s
     timestamp is only when recording started, not a witnessed rising edge -- it
-    must not be reported as an encoder-confirmed onset. The falling edge here
-    *is* observed, so completion_ms is still reported and volume still counts it."""
+    must not be reported as an encoder-confirmed onset.
+
+    CHANGED BY TASK 9e ITEM 1 FIX ROUND 1 (review 1 I-1, Jake's decision). This test
+    used to pin Dose(onset_ms=None, completion_ms=200.0) and count 50 uL, because the
+    falling edge was observed. It no longer counts. A HIGH the record begins inside may
+    be a dose's tail, or the tail of config_frame's lead, and review 1 counted 50-200 uL
+    from a correct frame recorded from inside that lead. So it is now a
+    PartialAtRecordStart, reported and never counted. The cost is at most one real
+    dose per record, the one in flight when recording began."""
     tr = [Transition(0.0, 1), Transition(200.0, 0)]
     events = decode(tr, CFG, record_end_ms=1000.0)
-    assert events == [Dose(onset_ms=None, completion_ms=200.0)]
-    assert volume_ul(events, CFG) == 50.0
+    assert events == [PartialAtRecordStart(seen_from_ms=0.0, end_ms=200.0)]
+    assert volume_ul(events, CFG) == 0.0
 
 
 def test_config_flags_field_never_decodes_below_one_pulse():
@@ -238,17 +246,29 @@ def test_the_minimum_dose_width_is_the_encoder_paths_own_bound():
     witness.py at DOSE_SHORTFALL_STEPS from gen_juicer_sequencer.py: the line has risen by
     a dose's 97th commanded step edge (IDX_FRESH forces it at v = 96, +1 for the reload
     slop) and cannot fall before the falling edge of its 200N-th (DA_N in the completion
-    NAND4). A tolerance picked by hand would not be pinned to anything the board does."""
+    NAND4). A tolerance picked by hand would not be pinned to anything the board does.
+
+    CHANGED BY FIX ROUND 1 (review 1 I-2): the step period is the shorter of the
+    snapshot's and the board's (_place_step_clock: STEP_CLK = 4.096 MHz / 4096, 200 ms
+    per revolution). Under spec 5.1's 300 ms fallback this used to pin 154.5-1054.5 ms,
+    and a healthy dose of this 1 kHz board fell under that at N = 2-4. The minimum now
+    stays at 103-703 ms. T_fault still follows the snapshot's period, unchanged."""
     assert (STEPS_PER_REVOLUTION, DOSE_SHORTFALL_STEPS) == (200, 97)
+    assert BOARD_REVOLUTION_PERIOD_MS == 200.0
     at_1khz = [JuicerConfig(n, 200.0, 50.0 * n, True, True) for n in (1, 2, 3, 4)]
     assert [c.min_dose_ms for c in at_1khz] == [103.0, 303.0, 503.0, 703.0]
     assert [c.step_ms for c in at_1khz] == [1.0] * 4
     fallback = [JuicerConfig(n, 300.0, 50.0 * n, True, True) for n in (1, 2, 3, 4)]
-    assert [c.min_dose_ms for c in fallback] == [154.5, 454.5, 754.5, 1054.5]
+    assert [c.min_dose_ms for c in fallback] == [103.0, 303.0, 503.0, 703.0]
+    assert [c.t_fault_ms for c in fallback] == [500.0, 800.0, 1100.0, 1400.0]
+    assert [c.t_fault_ms for c in at_1khz] == [400.0, 600.0, 800.0, 1000.0]
+    # A snapshot period SHORTER than the board's shrinks the minimum: fewer forgeries
+    # refused, never a dose.
+    assert JuicerConfig(1, 100.0, 50.0, True, True).min_dose_ms == 51.5
     for c in at_1khz + fallback:
-        # Below T_fault, and a healthy dose (200N steps) clears it by 97 steps.
-        assert 0.0 < c.min_dose_ms < c.nominal_dose_ms < c.t_fault_ms
-        assert c.nominal_dose_ms - c.min_dose_ms == pytest.approx(97 * c.step_ms)
+        # Below T_fault, and a healthy dose of this board (200N ms) clears it by 97 ms.
+        assert 0.0 < c.min_dose_ms < c.t_fault_ms
+        assert 200.0 * c.revolutions_per_dose - c.min_dose_ms == 97.0
 
 
 @pytest.mark.parametrize("revolutions", [1, 2, 3, 4])
@@ -295,15 +315,57 @@ def test_a_snapshot_period_longer_than_the_boards_does_not_refuse_a_healthy_dose
     assert volume_ul(events, config) == 100.0
 
 
-def test_a_record_that_begins_in_a_short_high_counts_nothing():
-    """I5 x Task 9e item 1. The record begins with the line HIGH and it falls 20 ms later.
-    The rising edge was never witnessed, so the HIGH's true width is unknown, and at least
-    the 20 ms observed. That is under the minimum, so the record cannot show a certified
-    dose here: it is a ShortHigh with no start, and volume_ul() does not count it. An
-    observed tail of at least the minimum is still the I5 Dose, as before."""
-    events = decode([Transition(0.0, 1), Transition(20.0, 0)], CFG, record_end_ms=1000.0)
-    assert events == [ShortHigh(start_ms=None, end_ms=20.0)]
+@pytest.mark.parametrize("revolutions", [1, 2, 3, 4])
+def test_every_healthy_dose_of_this_board_survives_the_fallback_snapshot(revolutions):
+    """The same at every N. The healthy width is the model's 200N + 0.906 ms, and the
+    narrowest full delivery it certifies is the still-then-catch-up rotor's 200N - 95 ms
+    (tests/test_witness_min_width.py). Both count under a 300 ms snapshot, where before
+    this fix N = 2-4 were refused."""
+    config = JuicerConfig(revolutions, 300.0, 50.0 * revolutions, True, True)
+    for width in (200.0 * revolutions + 0.906, 200.0 * revolutions - 95.0):
+        events = decode([Transition(0.0, 0), Transition(1000.0, 1),
+                         Transition(1000.0 + width, 0)], config, record_end_ms=5000.0)
+        assert events == [Dose(onset_ms=1000.0, completion_ms=1000.0 + width)], width
+        assert volume_ul(events, config) == config.ul_per_dose
+
+
+@pytest.mark.parametrize("observed_ms", [20.0, 103.0, 399.0])
+def test_a_record_that_begins_in_a_high_counts_nothing_whatever_its_width(observed_ms):
+    """I5 x Task 9e item 1. The record begins with the line HIGH, and it falls observed_ms
+    later. The rising edge was never witnessed, so the HIGH's true width is unknown, and
+    at least what was observed. Whatever the observed width under T_fault, it is a
+    PartialAtRecordStart and does not count.
+
+    CHANGED BY FIX ROUND 1 (review 1 I-1). This test pinned ShortHigh(start_ms=None) for
+    a 20 ms tail, and an observed tail of at least the minimum stayed the counted I5 Dose.
+    Neither does now. A width judgement needs the rising edge."""
+    events = decode([Transition(0.0, 1), Transition(observed_ms, 0)], CFG,
+                    record_end_ms=1000.0)
+    assert events == [PartialAtRecordStart(seen_from_ms=0.0, end_ms=observed_ms)]
     assert volume_ul(events, CFG) == 0.0
+
+
+def test_a_record_that_begins_in_a_high_still_faults_once_it_reaches_t_fault():
+    """The record shows a HIGH that lasted t_fault_ms, so it is a Fault, as before; its
+    start_ms is when recording began. A record that never leaves that HIGH is a Fault
+    open at the end. One that ends before T_fault is a PartialAtRecordStart, also open."""
+    assert decode([Transition(0.0, 1), Transition(400.0, 0)], CFG,
+                  record_end_ms=1000.0) == [Fault(start_ms=0.0, end_ms=400.0)]
+    assert decode([Transition(0.0, 1)], CFG, record_end_ms=1000.0) == [
+        Fault(start_ms=0.0, end_ms=None)]
+    assert decode([Transition(0.0, 1)], CFG, record_end_ms=150.0) == [
+        PartialAtRecordStart(seen_from_ms=0.0, end_ms=None)]
+
+
+def test_only_the_records_first_high_can_be_partial():
+    """The cost of the rule, pinned: one HIGH per record at most. Every later HIGH has an
+    observed rising edge and is judged on width as usual."""
+    tr = [Transition(0.0, 1), Transition(150.0, 0),
+          Transition(1000.0, 1), Transition(1200.0, 0)]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert events == [PartialAtRecordStart(seen_from_ms=0.0, end_ms=150.0),
+                      Dose(onset_ms=1000.0, completion_ms=1200.0)]
+    assert volume_ul(events, CFG) == 50.0
 
 
 def test_a_high_still_open_at_the_record_end_is_not_judged_on_width():

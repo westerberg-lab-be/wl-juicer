@@ -358,6 +358,35 @@ def test_a_correct_frame_recorded_from_inside_its_lead_counts_nothing(config, t_
                                                   "ConfigAnnouncement"], events
 
 
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+    "Found at Task 9e item 1 fix round 1, OPEN for a ruling: a record that starts inside a "
+    "frame's pulses cannot anchor its preamble, so the remaining pulses are bridged as "
+    "noise into one HIGH with an observed rising edge, and that counts as a dose."))
+@pytest.mark.parametrize("config, start_after_lead_ms", [
+    pytest.param(cfg(2, air=False, flt=False), 1660.0, id="2rev-1kHz-in-rev-field"),
+    pytest.param(cfg(3, air=False, flt=False), 1500.0, id="3rev-1kHz-in-preamble"),
+    pytest.param(cfg(4, air=False, flt=False), 1460.0, id="4rev-1kHz-in-preamble"),
+])
+def test_a_correct_frame_recorded_from_inside_its_pulses_counts_nothing(
+        config, start_after_lead_ms):
+    """The sibling of the case above, which the PartialAtRecordStart rule does not reach.
+    The record starts during a config pulse, a LOW. The first HIGH therefore has an
+    observed rising edge, the end of that pulse. But the frame's preamble is cut, so
+    _config_frames never anchors it. Its remaining short LOWs are bridged as noise (Task
+    3's C2) into one HIGH that runs to the terminator, from min_dose_ms up to T_fault, and
+    it counts. A scratch sweep of every 0.5 ms start offset over the 16 configurations
+    found 100-200 uL at N = 2-4 at 1 kHz, and 50-200 uL at N = 1-4 under a 300 ms
+    snapshot. Volume is asserted first."""
+    full = frame_to_transitions(config_frame(config), start_ms=1000.0)
+    t0 = full[0].t_ms + start_after_lead_ms
+    level = [x.level for x in full if x.t_ms <= t0][-1]
+    assert level == 0, "the case needs the record to start inside a config pulse"
+    tr = [Transition(t0, level)] + [x for x in full if x.t_ms > t0]
+    events = decode(tr, config, record_end_ms=full[-1].t_ms + 1000.0)
+    assert volume_ul(events, config) == 0.0, events
+    assert not [e for e in events if isinstance(e, Dose)], events
+
+
 # ----------------------------------------------------- the CFG_PULSE inverter (C-3)
 
 def inverter(mcu_level):          # one HCT04 stage, gen_juicer_sensors.py:829
@@ -796,12 +825,16 @@ def gate_rising_after_arm(firmware, delay_ms):
     return rig
 
 
-def test_a_gate_rising_soon_after_arm_forges_no_dose(firmware):
-    """N-2's case, until Task 9e item 1 a strict xfail. Decoded with DEC_MAX, as it always
-    was, the 200 ms HIGH is shorter than DEC_MAX's 1054.5 ms minimum dose width, so it is
-    a ShortHigh and not a Dose. It passes because the snapshot is DEC_MAX, a 4-revolution
-    config applied to a box that announced 1. At the box's own configuration the same
-    HIGH still forges a dose: see the strict xfail below."""
+def test_n2_gate_high_under_a_four_revolution_snapshot_is_a_short_high(firmware):
+    """N-2's case, until Task 9e item 1 a strict xfail named
+    test_a_gate_rising_soon_after_arm_forges_no_dose. Renamed at fix round 1 (review 1
+    M-2), because that name said N-2 was closed, and it is not.
+
+    Decoded with DEC_MAX, as it always was, the 200 ms HIGH is shorter than DEC_MAX's
+    703 ms minimum dose width, so it is a ShortHigh and not a Dose. (Before fix round 1's
+    period cap that minimum was 1054.5 ms.) It passes only because the snapshot is
+    DEC_MAX, a 4-revolution config applied to a box that announced 1. At the box's own
+    configuration the same HIGH still forges a dose: see the strict xfail below."""
     rig = gate_rising_after_arm(firmware, 150.0)
     ev = rig.events(DEC_MAX)
     assert not [e for e in ev if isinstance(e, Dose)]
@@ -833,8 +866,13 @@ def test_a_gate_rising_within_the_minimum_after_arm_is_refused_under_any_snapsho
 def test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose(
         firmware, decode_config):
     """The same 200 ms HIGH as N-2's case above, decoded at the configuration the box
-    announced. It is at least min_dose_ms (154.5 ms for DEC, 103 ms at 1 kHz) and under
-    T_fault, the shape of a healthy 1-revolution dose at 1 kHz, so it decodes as one."""
+    announced. It is at least min_dose_ms (103 ms for both, DEC's period being capped at
+    the board's since fix round 1) and under T_fault, the shape of a healthy 1-revolution
+    dose at 1 kHz, so it decodes as one.
+
+    The forged volume is asserted first (review 1 M-2), so this XFAIL turns into an XPASS
+    on the welfare number itself, not only on the event type."""
     rig = gate_rising_after_arm(firmware, 150.0)
     ev = rig.events(decode_config)
+    assert volume_ul(ev, decode_config) == 0.0
     assert not [e for e in ev if isinstance(e, Dose)]
