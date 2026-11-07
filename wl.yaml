@@ -6,8 +6,8 @@ status:
   phase: >-
     Schematic complete across five sheets, ERC clean, netlist exported. The witness
     path is the only evidence a reward reached the animal, since there is no lick
-    detector. It is OPEN in the direction that matters, waiting on one design
-    choice. The placed board certifies a dose that turned almost nothing whenever
+    detector. It is OPEN in the direction that matters until Step 8g's chosen fix
+    (W') is placed. The placed board certifies a dose that turned almost nothing whenever
     the rotor starts the dose a few counts behind the index while HOMED reads true,
     then stalls and creeps into the window late; at 2-4 revolutions the same dose
     is certified one revolution short. The closure assumed the rotor starts at the
@@ -34,11 +34,16 @@ status:
     produce while disarmed (Task 9e). No PCB layout yet, nothing ordered,
     nothing built.
   next: >-
-    Jake's decisions first: Step 8g's fix (B, or W with an amendment to the rule
-    that nothing reads the index as a level); the air sensor's supply window
-    (Task 5c); and Task 9e's supervisor runtime and decoder minimum-width
-    questions. Then place 8g's fix, Step 8e's circuit task, 8c, 8d, 1-8 and 9,
-    and whatever 5c and 9e decide. Then netlist contract
+    Jake decided on 2026-11-07. Place Step 8g's fix W' (one 74HC74 and an
+    inverter; the rule that nothing reads the index as a level is amended so a
+    level may only arm the direction samplers), with a committed rotor-lag axis.
+    Give the witness decoder a minimum dose width (Task 9e). Fix the air
+    sensor's rail with 0.1% resistors sensed after its fuse (Task 5c). Write the
+    supervisor firmware in C on the placed STM32G030, with the Python policy as
+    its test oracle (Task 9e; its plan task is still to write). Then the
+    change-while-armed in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9.
+    The first assembled board's stop-ring measurement gates ordering more. Then
+    netlist contract
     tests, BOM lock and its human sign-off gate, then layout. Alongside it,
     depending on none of it, the optional mass module: Track M-1's software is
     complete -- output codec (M1), staircase estimator (M2), the decode-to-fit
