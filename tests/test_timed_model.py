@@ -35,6 +35,7 @@ section 6 moves the step-clock edge off the encoder edge. When Task 9d deleted a
 the generator, section 6 was the only place in the DEFAULT suite where the two boards
 behaved differently (the slow 2400-configuration sweep was not run on that board).
 """
+import math
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -926,25 +927,38 @@ def test_a_dose_whose_first_edge_is_backwards_is_refused_under_every_delay_model
 @pytest.mark.parametrize("model_name", sorted(DELAY_MODELS))
 def test_negative_control_without_the_first_edge_arm_the_timed_model_certifies_it(
         graph, model_name):
-    """The same case with Step 8f's `DOSE_ACTIVE` arm taken back off
-    (`W.without_the_first_edge_arm`): certified under every delay model, at t_re 215.5,
-    where no model's `EARLY_N` can refuse it for another reason. So the refusal above is
-    the arm's doing under delays as well, and not something a delay model adds."""
+    """The same case with the samplers armed on the line alone (`W.armed_on_the_line_alone`:
+    Step 8f's `DOSE_ACTIVE` arm taken back off, and since Task 9d Step 8g the index hold
+    too, which watches a rotor resting in the window and would refuse this from rest 0.0):
+    certified under every delay model, at t_re 215.5, where no model's `EARLY_N` can refuse
+    it for another reason. With only Step 8f's arm removed the hold refuses it, through
+    `REVERSED`. So the refusal above is the arms' doing under delays as well, and not
+    something a delay model adds."""
     with using(timed(model_name)):
-        bench = W.Bench(W.without_the_first_edge_arm(graph), W.ALIGNED_ON,
+        bench = W.Bench(W.armed_on_the_line_alone(graph), W.ALIGNED_ON,
                         release_phase=0.37, rest_offset=0.0)
         _r, fall, turned = bench.dose(1, rotor=W.rotor_first_edge_back(215.5),
                                       idle_tail=260)
+        held = W.Bench(W.without_the_first_edge_arm(graph), W.ALIGNED_ON,
+                       release_phase=0.37, rest_offset=0.0)
+        _r, held_fall, _t = held.dose(1, rotor=W.rotor_first_edge_back(215.5),
+                                      idle_tail=260)
     assert turned == pytest.approx(0.0, abs=1e-9)
     assert fall is not None, (
-        f"under {model_name}, the board without the DOSE_ACTIVE arm refused the dose, so "
-        f"this control no longer shows what the arm is for"
+        f"under {model_name}, the board with neither arm refused the dose, so this control "
+        f"no longer shows what the arms are for"
+    )
+    assert held_fall is None and held.sim.net["REVERSED"], (
+        f"under {model_name}, the board with the index hold but not Step 8f's arm "
+        f"{'certified' if held_fall is not None else 'refused without REVERSED'} a dose "
+        f"that started in the window and stepped back out of it"
     )
 
 
 # ---------------------------------------------------------------------------
 # 9. A ROTOR THAT STARTS THE DOSE BEHIND THE INDEX WINDOW (Task 9d Step 8g), under every
-#    delay model. Committed FAILING, before any circuit work.
+#    delay model. Committed FAILING (22 strict xfails) before any circuit work; refused
+#    since Step 8g's fix, the index hold (W'), and certified again without it.
 # ---------------------------------------------------------------------------
 
 # `uniform12` at 195.5 is left out for the same reason as section 8: an in-dose re-entry
@@ -953,49 +967,52 @@ def test_negative_control_without_the_first_edge_arm_the_timed_model_certifies_i
 # can pulse `EARLY_N`, and the placed board certifies under all six.
 BEHIND_TIMED = ([(m, 215.5) for m in sorted(DELAY_MODELS)]
                 + [(m, 195.5) for m in sorted(DELAY_MODELS) if m != "uniform12"])
-STEP_8G_OPEN = W.STEP_8G_OPEN
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=STEP_8G_OPEN)
 @pytest.mark.parametrize("model_name, t_re", BEHIND_TIMED)
 def test_family_b_a_settle_between_doses_then_a_late_creep_is_refused_under_every_model(
         graph, model_name, t_re):
     """`test_witness_logic`'s family b at `ALIGNED_ON`, rest offset 0.0, one count, under
     gate delays: a PRIME, a one-count settle back between doses, then a dose that sits
-    still and creeps the count back in at `t_re`. Strict xfail: the placed board certifies
-    it under every model here. Nothing in it is a race; the backward count is simply
-    before the samplers are ever armed."""
+    still and creeps the count back in at `t_re`. Committed as a strict xfail: the board
+    Step 8g started from certified it under every model here. Nothing in it is a race; the
+    backward count was simply before the samplers were ever armed. Since the fix the index
+    hold arms them while the rotor rests in the window, so the settle latches `STALL`."""
     with using(timed(model_name)):
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=0.0)
         W.settle_back_between_doses(bench, 1)
-        if W.counts_behind_the_window(bench) != 1:
-            pytest.fail("the settle did not leave the rotor one count behind the window")
+        assert W.counts_behind_the_window(bench) == 1, (
+            "the settle did not leave the rotor one count behind the window"
+        )
+        stalled = bench.sim.net["STALL"]
         _r, fall, turned = bench.dose(1, rotor=W.rotor_creep_in(1, t_re), idle_tail=260)
     assert fall is None, (
         f"under {model_name}, a rotor that settled one count back between doses and crept "
         f"back in at {t_re} was CERTIFIED (fall at {fall}) having turned {turned:.4f} rev"
     )
+    assert stalled, f"under {model_name} the settle out of the window did not latch STALL"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=STEP_8G_OPEN)
 @pytest.mark.parametrize("model_name, t_re", BEHIND_TIMED)
 def test_family_c_a_purge_then_a_late_creep_is_refused_under_every_model(graph,
                                                                         model_name, t_re):
     """`test_witness_logic`'s family c at `ALIGNED_ON`, rest offset 1.0 (the PURGE leaves
-    the rotor seven counts behind the window), under gate delays. Strict xfail: the placed
-    board certifies it under every model here."""
+    the rotor seven counts behind the window), under gate delays. Committed as a strict
+    xfail: the board Step 8g started from certified it under every model here. Since the
+    fix `STALL` latches at the PURGE's own last step."""
     with using(timed(model_name)):
         bench = W.Bench(graph, W.ALIGNED_ON, park=False, rest_offset=1.0)
         bench.prime(release_phase=0.37, purge=True)
         behind = W.counts_behind_the_window(bench)
-        if behind != 7:
-            pytest.fail(f"the PURGE left the rotor {behind} counts behind, not 7")
+        assert behind == 7, f"the PURGE left the rotor {behind} counts behind, not 7"
+        stalled = bench.sim.net["STALL"]
         _r, fall, turned = bench.dose(1, rotor=W.rotor_creep_in(behind, t_re),
                                       idle_tail=260)
     assert fall is None, (
         f"under {model_name}, after a PURGE, a dose that crept seven counts in at {t_re} "
         f"was CERTIFIED (fall at {fall}) having turned {turned:.4f} rev"
     )
+    assert stalled, f"under {model_name} the PURGE's last step did not latch STALL"
 
 
 @pytest.mark.parametrize("model_name", sorted(DELAY_MODELS))
@@ -1013,4 +1030,202 @@ def test_families_b_and_c_controls_are_refused_under_every_model(graph, model_na
     assert fall_b is None and fall_c is None, (
         f"under {model_name}: family b's control {'certified' if fall_b else 'refused'}, "
         f"family c's control {'certified' if fall_c else 'refused'}"
+    )
+
+
+@pytest.mark.parametrize("model_name", sorted(DELAY_MODELS))
+def test_negative_control_without_the_index_hold_the_timed_model_certifies_both_families(
+        graph, model_name):
+    """Step 8g's own control under gate delays: with the index hold's input tied off
+    (`W.without_the_index_hold`, logically the board Step 8g started from), family b and
+    family c -- the two cases above, at t_re 215.5 -- are CERTIFIED under every delay model.
+    So the refusals above are the hold's doing under delays too, not something a delay
+    model adds."""
+    board = W.without_the_index_hold(graph)
+    with using(timed(model_name)):
+        got_b = W.family_b(board, W.ALIGNED_ON, 0.0, 1, 215.5)
+        got_c = W.family_c(board, W.ALIGNED_ON, 1.0, 215.5)
+    assert got_b is not None and got_c is not None and got_c[3] == 7
+    assert got_b[1] is not None and got_c[1] is not None, (
+        f"under {model_name}, without the index hold, family b was "
+        f"{'certified' if got_b[1] is not None else 'refused'} and family c "
+        f"{'certified' if got_c[1] is not None else 'refused'}; both must certify for this "
+        f"control to show what the hold is for"
+    )
+
+
+# ---------------------------------------------------------------------------
+# 10. THE INDEX HOLD'S PRICE ON A LAGGING ROTOR (Task 9d Step 8g's fix, W'). The price pin
+#     its fix commit owed, written only after the rotor-lag axis existed
+#     (`W.Bench(rotor_lag=...)`, `W.test_the_rotor_lag_axis_is_real`), because on the
+#     instant rotor that existed before it the price is invisible.
+# ---------------------------------------------------------------------------
+
+def arming_on_the_index_tick(graph):
+    """Step 8g's option B, as a netlist copy of the placed board, for comparison only: the
+    hold's input to `DA_OR_ZHOLD` moved from `ZHOLD_N` to `IDX_TICK_N`, so the samplers stay
+    armed for as long as the honoured crossing's tick stands -- across the whole gap between
+    doses. Not placed (Jake chose W', 2026-11-07); kept so the price W' was chosen on stays a
+    measured comparison."""
+    return W.rewired(graph, {W._arm_input(graph, "ZHOLD_N"): "IDX_TICK_N"})
+
+
+def stop_ring(amp, period):
+    """A healthy N = 1 dose with a stop ring added from the last commanded step (Step 8g
+    report section 5.2's model): `amp * sin(2 pi s / P) * exp(-max(0, s - P) / P)` for six
+    periods of P commanded steps, so the first cycle swings exactly `amp` counts forward and
+    then `amp` back, and it ends at rest. The drive is full-step with no deceleration ramp,
+    so a ring follows every stop; its amplitude in counts is unmeasured (spec Sec.12's
+    pre-order gate) and is an axis here, not an estimate."""
+    healthy = W.rotor_uniform(1)
+
+    def traj(t):
+        s = t - W.STEPS_PER_REV
+        if s < 0 or s >= 6 * period:
+            return healthy(t)
+        return healthy(t) + amp * math.sin(2 * math.pi * s / period) * math.exp(
+            -max(0.0, s - period) / period)
+    return traj
+
+
+def ring_then_next_dose(board, model, idx_start, rest_offset, lag, amp, period):
+    """One run of the price: PRIME, 50 ms for a lagging rotor to finish its last park step,
+    a ringing N = 1 dose, the 50 ms gap, then a healthy N = 1 dose. Returns (first certified,
+    next certified)."""
+    with using(model):
+        bench = W.Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
+                        rotor_lag=lag)
+        bench.idle(50)
+        first = bench.dose(1, rotor=stop_ring(amp, period), idle_tail=int(6 * period) + 60)
+        bench.idle(50)
+        second = bench.dose(1, idle_tail=60)
+    return first[1] is not None, second[1] is not None
+
+
+RING_RESTS = [(name, idx, off) for name, idx in (("on", W.ALIGNED_ON),
+                                                  ("before", W.ALIGNED_BEFORE))
+              for off in W.REST_OFFSETS_UNIFORM]
+# MEASURED, Step 8g's fix: the (alignment, rest) points at which the placed board loses a dose
+# to a fast (2 ms) one-count stop ring that the board without the hold does not, per rotor lag
+# (typ). They are the rests whose final window transit straddles a STEP_CLK edge, or ends
+# exactly on one -- where, under gate delays, ENC_Z_N rises a Schmitt delay after the edge,
+# so the edge is inhibited and the hold runs a period longer -- and they move with the lag.
+HOLD_PRICE_REST_POINTS = {
+    0: [],
+    8: [("before", 1.75), ("on", 2.75)],
+    16: [("before", 3.25), ("before", 3.75), ("on", 4.25), ("on", 4.75)],
+    24: [("before", 5.25), ("before", 5.75), ("on", 6.25), ("on", 6.75)],
+}
+
+
+@pytest.mark.parametrize("lag", W.ROTOR_LAGS)
+def test_the_price_of_the_index_hold_on_a_lagging_rotor_is_one_rest_in_eight(graph, lag):
+    """WHAT W' COSTS, AGAINST WHAT IT WAS CHOSEN OVER. A one-count stop ring with a 2 ms period
+    -- fast enough to cross a count boundary backwards within a step-clock period of the
+    line's fall -- after a healthy dose, at every uniform rest offset at both alignments,
+    under datasheet typicals, with the rotor answering `lag` sub-ticks late. Three boards:
+    the placed one, the same board without the hold (`W.without_the_index_hold`, logically
+    the board Step 8g started from), and option B (`arming_on_the_index_tick`).
+
+    WHAT IS PINNED.
+      * W' never certifies a dose the board without the hold refuses -- the hold can only
+        add refusals, which is the C1 amendment's whole argument.
+      * At lag 0 W' loses exactly the doses the board without the hold loses, and nothing
+        else: the blind spot that made "W is free" look structural, pinned so it cannot
+        close or widen unnoticed. On the instant rotor no window transit straddles a
+        STEP_CLK edge, so the hold always ends where the placed board's own arm ends.
+      * At lags 8, 16 and 24 W' loses MORE, at exactly the pinned rests: the ones whose
+        final transit straddles a STEP_CLK edge or ends exactly on one, so the hold
+        outlasts the fall by a period and the ring's backward count latches STALL, refusing
+        the next dose. That is about one rest in eight, set by the assembly (rest offset and
+        the encoder's zero), not by chance.
+      * B loses the next dose at every rest and every lag: a ring of a count or more always
+        crosses some boundary backwards while the tick stands.
+    The full grid (amplitudes 0.5-4 counts, periods 2, 4 and 10 ms) is the slow test
+    below; this is its fastest ring."""
+    boards = {"placed": graph, "no hold": W.without_the_index_hold(graph),
+              "B": arming_on_the_index_tick(graph)}
+    lost = {name: [] for name in boards}
+    for name, idx_start, rest_offset in RING_RESTS:
+        verdicts = {}
+        for bname, board in boards.items():
+            verdicts[bname] = ring_then_next_dose(board, timed("typ"), idx_start, rest_offset,
+                                                  lag, 1.0, 2.0)
+            if not all(verdicts[bname]):
+                lost[bname].append((name, rest_offset))
+        for i, which in enumerate(("ringing", "next")):
+            assert not (verdicts["placed"][i] and not verdicts["no hold"][i]), (
+                f"lag {lag}, {name} {rest_offset}: the placed board CERTIFIED the {which} dose "
+                f"that the board without the hold refused -- the hold must only add refusals"
+            )
+    extra = sorted(set(lost["placed"]) - set(lost["no hold"]))
+    assert extra == HOLD_PRICE_REST_POINTS[lag], (
+        f"lag {lag}: the index hold loses a dose the board without it keeps at {extra}, not "
+        f"the pinned {HOLD_PRICE_REST_POINTS[lag]}"
+    )
+    every_rest = [(name, off) for name, _idx, off in RING_RESTS]
+    assert lost["B"] == every_rest, (
+        f"lag {lag}: option B kept a dose at {sorted(set(every_rest) - set(lost['B']))}"
+    )
+
+
+RING_AMPS = [0.5, 1.0, 2.0, 4.0]
+RING_PERIODS = [2.0, 4.0, 10.0]
+# MEASURED, Step 8g's fix, typ: of 384 runs per lag (4 amplitudes x 3 periods x 32 rests),
+# how many lose the ringing dose or the next one, per board. The Step 8g report's fix-round-1
+# table measured these on a scratch copy of the harness (placed 54/26/3/0%, B 100%, W 54/28/
+# 7/5% at lags 0/8/16/24); this is the same table from committed code.
+STOP_RING_LOST = {
+    0: {"placed": 208, "no hold": 208, "B": 384},     # 54% / 54% / 100%
+    8: {"placed": 108, "no hold": 98, "B": 384},      # 28% / 26% / 100%
+    16: {"placed": 28, "no hold": 12, "B": 384},      #  7% /  3% / 100%
+    24: {"placed": 18, "no hold": 0, "B": 384},       #  5% /  0% / 100%
+}
+# Every ring shape together reaches both rests of each straddling pair at every lag (the
+# fast ring alone misses on 2.25 / before 1.25 at lag 8): 4 of 32 rests, one in eight.
+HOLD_PRICE_REST_POINTS_ANY_RING = {
+    0: [],
+    8: [("before", 1.25), ("before", 1.75), ("on", 2.25), ("on", 2.75)],
+    16: [("before", 3.25), ("before", 3.75), ("on", 4.25), ("on", 4.75)],
+    24: [("before", 5.25), ("before", 5.75), ("on", 6.25), ("on", 6.75)],
+}
+
+
+@pytest.mark.slow  # 4 x 1152 timed ring runs; ~6 min per lag at -n auto on a loaded machine
+@pytest.mark.parametrize("lag", W.ROTOR_LAGS)
+def test_the_stop_ring_price_table_on_a_lagging_rotor(graph, lag):
+    """THE OPTIONS TABLE'S LAG-DEPENDENT CELLS, RE-DERIVED FROM COMMITTED TESTS (Step 8g
+    plan note: they were measured on a scratch copy and had to be). The whole stop-ring grid
+    -- amplitudes 0.5, 1, 2 and 4 counts, periods 2, 4 and 10 ms, 16 uniform rests at both
+    alignments -- on the placed board, the board without the hold and option B, under
+    datasheet typicals, with the rotor `lag` sub-ticks late. Pinned: how many runs each
+    board loses a dose in; that the placed board never certifies a dose the board without
+    the hold refuses; and that every run the placed board loses and the board without the
+    hold keeps is at one of the pinned rests -- the ones whose final window transit
+    straddles a STEP_CLK edge or ends on one."""
+    boards = {"placed": graph, "no hold": W.without_the_index_hold(graph),
+              "B": arming_on_the_index_tick(graph)}
+    lost = {name: 0 for name in boards}
+    extra_rests = set()
+    for name, idx_start, rest_offset in RING_RESTS:
+        for amp in RING_AMPS:
+            for period in RING_PERIODS:
+                v = {b: ring_then_next_dose(board, timed("typ"), idx_start, rest_offset, lag,
+                                            amp, period) for b, board in boards.items()}
+                for b in boards:
+                    lost[b] += not all(v[b])
+                for i in (0, 1):
+                    assert not (v["placed"][i] and not v["no hold"][i]), (
+                        f"lag {lag}, {name} {rest_offset}, {amp} counts, {period} ms: the "
+                        f"placed board certified a dose the board without the hold refused"
+                    )
+                if not all(v["placed"]) and all(v["no hold"]):
+                    extra_rests.add((name, rest_offset))
+    assert lost == STOP_RING_LOST[lag], (
+        f"lag {lag}: doses lost, of {len(RING_RESTS) * len(RING_AMPS) * len(RING_PERIODS)}: "
+        f"{lost}, not the pinned {STOP_RING_LOST[lag]}"
+    )
+    assert sorted(extra_rests) == HOLD_PRICE_REST_POINTS_ANY_RING[lag], (
+        f"lag {lag}: the hold's extra refusals fall at {sorted(extra_rests)}, not the pinned "
+        f"{HOLD_PRICE_REST_POINTS_ANY_RING[lag]}"
     )

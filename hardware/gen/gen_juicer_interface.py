@@ -357,10 +357,15 @@ def _place_input_chain(sch, refs):
     same IC. AN INVERTING GATE IS THE CORRECT CHOICE, not an incidental one: U1's
     phototransistor pulls its collector LOW when the LED is ON (a dose commanded), so an
     inverting Schmitt trigger turns "LED on" into REWARD_IN HIGH -- exactly the
-    active-HIGH, idle-LOW polarity design spec Sec.2.1 specifies. Units 2-6 are genuinely
+    active-HIGH, idle-LOW polarity design spec Sec.2.1 specifies. Units 3-6 are genuinely
     unused gates on the same physical die: inputs tied to GND, outputs no_connect, same
     discipline wl-sync's own place_octal_buffer()/place_debounce_inverter() establish
     ("never leave a CMOS gate input floating, even on a channel that drives nothing").
+    UNIT 2 IS NOT THIS SHEET'S (Task 9d Step 8g): it inverts the rotor encoder's index,
+    ENCODER_Z -> ENC_Z_N, for the witness stage's index hold on the sequencer sheet. It
+    was spare, and spending it costs no package; see the comment at its placement below.
+    It shares this package's die and supply with REWARD_IN's gate and no signal: the two
+    units have no net in common.
     """
     j1_ref = sch.next_ref("J")
     j1_pins = sch.place(
@@ -390,7 +395,24 @@ def _place_input_chain(sch, refs):
     ox, oy = pin_pos(X_U2, Y_U2, p1["2"])
     sch.label("REWARD_IN", ox, oy)  # contract net
 
-    for unum, in_p, out_p in ((2, "3", "4"), (3, "5", "6"), (4, "9", "8"), (5, "11", "10"), (6, "13", "12")):
+    # UNIT 2 IS THE WITNESS STAGE'S INDEX INVERTER (Task 9d Step 8g, W'): ENCODER_Z ->
+    # ENC_Z_N, both global labels, so the encoder's index crosses from the sequencer sheet
+    # (where its connector and every other consumer are) to this package and back. It sets
+    # the two-stage index hold placed in gen_juicer_sequencer.py's _place_witness() for as
+    # long as the rotor is in the index window. A spare unit of a part already placed, so
+    # no package and no BOM line: the same SN74HCT14D (TI SCLS225G) as unit 1 and the
+    # sequencer's shared inverter, on the same +5V/GND as the rest of the logic, decoupled
+    # by this package's own 100nF. Its input sees the encoder's 5 V CMOS push-pull Z
+    # directly (VDD-0.1 V / 0.1 V, 8 ns edges, AMT112S datasheet p.2), well clear of the
+    # HCT thresholds; the Schmitt action is a bonus on a cable signal, not a requirement.
+    up = sch.place("74xx", "74HC14", u2_ref, "SN74HCT14D", X_U2, Y_U2 + GATE_DY, unit=2,
+                   footprint=FOOTPRINT_SOIC14)
+    px, py = pin_pos(X_U2, Y_U2 + GATE_DY, up["3"])
+    sch.label("ENCODER_Z", px, py)
+    px, py = pin_pos(X_U2, Y_U2 + GATE_DY, up["4"])
+    sch.label("ENC_Z_N", px, py)
+
+    for unum, in_p, out_p in ((3, "5", "6"), (4, "9", "8"), (5, "11", "10"), (6, "13", "12")):
         uy = Y_U2 + (unum - 1) * GATE_DY
         up = sch.place("74xx", "74HC14", u2_ref, "SN74HCT14D", X_U2, uy, unit=unum, footprint=FOOTPRINT_SOIC14)
         px, py = pin_pos(X_U2, uy, up[in_p])

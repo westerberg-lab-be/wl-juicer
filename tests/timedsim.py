@@ -84,6 +84,34 @@ commercial temperature range this box is specified over:
   SN74HC20N          A..D -> Y             14    28   TI SCLS086G, revised 2021-04
   SN74HC27N          A,B,C -> Y            10    23   TI SCLS088E, revised 2021-06
   SN74HCT14D         A -> Y                20    40   TI SCLS225G, revised 2016-11
+                                                       (re-extracted at Task 9d Step 8g's
+                                                       fix, below)
+
+TASK 9d STEP 8g's FIX RE-READ THE TWO PARTS IT USES, through the kicad-happy:datasheets
+extraction pipeline (its planner and merger on a scratch project; the PDFs fetched through
+kicad-happy:digikey). Each figure is at VCC = 4.5 V, CL = 50 pF:
+  * SN74HCT14D, TI SCLS225G (rev. Nov 2016), p.6, 6.6 Switching Characteristics: tpd A->Y
+    20 ns typ and 32 ns max at 25 C, 40 ns max for the SN74HCT14 at -40 to 85 C. The row
+    above, unchanged. It now covers TWO placed packages, both this part: the sequencer's
+    shared inverter (DIR, PRIME_ACTIVE, PURGE_ACTIVE, SET_BAR, POR, POR_N) and the interface
+    sheet's input Schmitt, whose spare second unit is the index hold's inverter. A
+    combinational part, so it has no pulse-width, setup or hold figure. Its input
+    thresholds (p.5: VT+ 1.2-1.9 V, VT- 0.5-1.2 V at 25 C) are far inside the encoder's
+    rail-to-rail Z.
+  * THE 74HC74 ROWS ARE STILL NEXPERIA's Rev.9, as cited, AND WERE NOT RE-READ: at Step
+    8g's fix Nexperia's server answered "Access Denied" to every fetch from this
+    environment, through the DigiKey skill's script and by hand. The 74HC74 the schematic
+    places has no MPN, so which manufacturer's figures govern is open. What WAS extracted
+    is TI's SN74HC74 (SCLS094F, rev. June 2021): p.7, 6.9 Switching Characteristics, CLK
+    -> Q 20 ns typ / 44 ns max (-40 to 85 C), PRE or CLR -> Q 20 / 58; p.6, 6.7 Timing
+    Requirements, tW(PRE or CLR LOW) >= 20 ns at 25 C and >= 25 ns at -40 to 85 C,
+    tW(CLK) >= 16 / 20, tsu(data) >= 20 / 25, tsu(PRE or CLR inactive) >= 5 / 6,
+    th = 0. Against the rows above: typicals 1-3 ns slower, CLK -> Q max equal, async max
+    8 ns slower, and the async pulse-width floor 5 ns wider at temperature. The figures are
+    not swapped in -- every timed result and Step 8e's counter-skew thresholds rest on this
+    table, and the cited source is Nexperia's -- but the step's claims were run under a TI
+    set (scratch, not committed): healthy doses, the race grid, the first-edge case and
+    families b and c all came out as they do here.
 
 `UNIFORM` is not a datasheet: it is a stress model that gives every device the same 12 ns,
 which is what a path-DEPTH argument looks like when the per-device numbers stop helping.
@@ -125,7 +153,7 @@ TYP = {
     "74LS08": 10,      # placed as SN74HC08N
     "74LS20": 14,      # placed as SN74HC20N
     "74LS27": 10,      # placed as SN74HC27N
-    "74HC14": 20,      # placed as SN74HCT14D
+    "74HC14": 20,      # placed as SN74HCT14D, twice (sequencer and interface sheets)
     "FF_CP": 17,
     "FF_SD": 18,
     "FF_RD": 19,

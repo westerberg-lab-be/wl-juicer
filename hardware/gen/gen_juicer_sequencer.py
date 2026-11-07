@@ -312,6 +312,9 @@ X_WIT_NAND2C = GRID(982.98)  # FIX ROUND 4: 74HC00 #3 -- the two channel inverte
 X_WIT_FF8 = GRID(1038.86)    # FIX ROUND 5: 74HC74 -- the two-stage synchroniser that
 # moves the completion gate's freshness term out of the encoder's own edge domain and
 # into the step clock's, so the reverse trip is not racing a counter load
+X_WIT_FF9 = GRID(1094.74)    # TASK 9d STEP 8g: 74HC74 -- the two-stage index hold that keeps
+# the direction samplers armed while the rotor is in the index window and for one to two
+# step-clock periods after it leaves, so a rotor cannot get behind the window unseen
 
 # Rows 9+: on-sheet annotation text blocks.
 Y_NOTE1 = GRID(9 * ROW_PITCH)    # step clock value + T_fault + EMC layout constraints
@@ -708,8 +711,10 @@ def _place_queue_guard(sch, refs):
         # witness stage's direction samplers need for their asynchronous hold, so it is
         # taken here rather than spending a package on it. `REV_ARM` is HIGH exactly
         # while a dose is active or the witness line is HIGH, and no index park is
-        # running (Task 9d Step 8f added the DOSE_ACTIVE half): the window in which
-        # the rotor is supposed to be turning FORWARD under power and nothing
+        # running (Task 9d Step 8f added the DOSE_ACTIVE half; Task 9d Step 8g adds
+        # "or the rotor is in the index window, or left it within the last one to two
+        # STEP_CLK periods" -- the index hold, between doses): the window in which the
+        # rotor is supposed to be turning FORWARD under power, or resting, and nothing
         # else. Read _place_witness()'s `REV_ARM` block for why both terms are
         # load-bearing and for the first reason I gave for the second one, which the
         # sweep refuted: DOSE_PULSE rather than DOSE_ACTIVE because the crossing that
@@ -723,6 +728,10 @@ def _place_queue_guard(sch, refs):
         # transition unsampled; DOSE_ACTIVE arms the samplers before the dose's first step
         # can move the rotor (the arm is two gates from DOSE_ACTIVE; the rotor answers a
         # step mechanically). DOSE_PULSE stays in the OR for the tail, exactly as above.
+        # TASK 9d STEP 8g: the OR's second input is DA_OR_ZHOLD = NAND(DA_N, ZHOLD_N) =
+        # DOSE_ACTIVE OR ZHOLD, so the DOSE_ACTIVE arm is now FOUR gates from DOSE_ACTIVE
+        # (DA_N, the NAND, the OR, this AND: 43 ns typ, 103 ns max) -- still a mechanical
+        # response ahead of any transition the dose can cause.
         (4, "REV_ARM_EN", "PARK_N", "REV_ARM"),
     ])
     latch_u = nand_pkg(X_QUEUE_LATCH, Y_QUEUE_LATCH, [
@@ -1973,8 +1982,9 @@ def _place_witness(sch, refs):
     [TASK 9d STEP 8f: half of that is not true, and it is the half nothing checks. "Cannot
     be AHEAD" gives p <= v_start/200, so v_start = 0 gives p <= 0 -- not p = 0. A rotor
     can start a dose BEHIND the index, and then its first arrival there costs a few
-    counts, not a revolution. Nothing on the board establishes p >= 0; Task 9d Step 8g
-    owns it. See THE ARGUMENT's step (c) below.]
+    counts, not a revolution. Nothing on the board established p >= 0 until Task 9d Step
+    8g's index hold, which arms the direction samplers while the rotor is in the window,
+    so that the one way from in it to behind it is seen. See THE ARGUMENT's step (c).]
 
       * THE INDEX PARK. `PRIME`/`PURGE` are the only thing that moves the rotor
         uncounted, and they used to stop wherever the button was released. They now keep
@@ -2181,7 +2191,8 @@ def _place_witness(sch, refs):
         REVERSED   = OR(REV_A, REV_B)
         STALL_S_ANY= OR(STALL_S_X, REVERSED)   [STALL_S_N now inverts THIS]
         REV_ARM    = AND(DOSE_PULSE, PARK_N)   [a formerly tied-off 74LS08 unit]
-                     [Task 9d Step 8f: AND(OR(DOSE_PULSE, DOSE_ACTIVE), PARK_N) -- see
+                     [Task 9d Step 8f: AND(OR(DOSE_PULSE, DOSE_ACTIVE), PARK_N); Task 9d
+                      Step 8g: AND(OR(DOSE_PULSE, DOSE_ACTIVE OR ZHOLD), PARK_N) -- see
                       THE CIRCUIT below]
         ENCODER_A_N / ENCODER_B_N = NAND2(x, x)
 
@@ -2208,7 +2219,9 @@ def _place_witness(sch, refs):
     DOSE_ACTIVE, so they see every boundary crossed backwards from the dose's start until
     the line falls, outside a park. The argument is about motion DURING the dose. It says
     nothing about a rotor already BEHIND the window when the dose starts, which needs no
-    backward crossing during the dose at all; that is Task 9d Step 8g, and it is open.
+    backward crossing during the dose at all; that was Task 9d Step 8g, and its fix (the
+    index hold, below) arms the samplers between doses too, for as long as the rotor is in
+    the window and for one to two STEP_CLK periods after it leaves.
 
     WHY FOUR SAMPLERS AND NOT ONE OR TWO -- THE TWO PACKAGES THIS ARGUMENT COSTS.
     One sampler (A's rising edge) sees a reversal only across one boundary in every four
@@ -2270,6 +2283,13 @@ def _place_witness(sch, refs):
       guard's fourth AND unit was tied off, and so was the witness stage's fourth OR --
       and it does not rest on the 74HC74 ambiguous row the way arming on the line alone
       would.
+      AS OF TASK 9d STEP 8g IT IS `AND(OR(DOSE_PULSE, DOSE_ACTIVE OR ZHOLD), PARK_N)`:
+      watch the direction while a dose is running, the line is HIGH, OR THE ROTOR IS IN
+      THE INDEX WINDOW (or left it within the last one to two STEP_CLK periods), and no
+      park is running. ZHOLD is the index hold placed after the synchroniser below; the
+      OR is one tied-off 74HC00 unit, NAND(DA_N, ZHOLD_N). The DOSE_ACTIVE arm is four
+      gates from DOSE_ACTIVE now (43 ns typ, 103 ns max), still a mechanical response
+      ahead of anything the dose can move.
 
     WHAT IT COSTS, IN THE DIRECTION THAT MATTERS FOR AN ANIMAL. The samplers fire on ONE
     backward quadrature count, so a dose that genuinely delivered is refused if the shaft
@@ -2567,6 +2587,19 @@ def _place_witness(sch, refs):
     build does the opposite: NOTHING reads Z as a level. Z drives exactly one pin on
     this sheet, the CLOCK of IDX_TICK, so only its RISING EDGE is ever observed, and the
     level standing at dose start is invisible to every gate downstream.
+    [Fix round 3 made that two clock pins (IDX_TICK and IDX_RAW). TASK 9d STEP 8g AMENDS
+    THE RULE, by Jake's ruling (2026-11-07), and the reason is the rule's own: a level
+    read of Z was forbidden because it could hold a check OFF. Step 8g's index hold reads Z
+    as a level through one Schmitt inverter, and it reaches one place: REV_ARM, the four
+    direction samplers' arming inputs. REV_ARM HIGH only lets a sampler record a backward
+    count, and a backward count can only latch STALL, which blocks the fall and ends a
+    park; it enables nothing, clears nothing and cannot hold the watchdog reset. So that
+    level can only ADD refusals. The rule is now "every non-clock path from ENCODER_Z ends
+    at the samplers' arming inputs", and tests/test_witness_logic.py walks the graph to
+    check it, with a negative control that rebuilds C1 through the new inverter. What it
+    does not remove is the commissioning dependence C1's reasoning was also about: the
+    hold's PRICE depends on where the rest sits relative to the window (the placement
+    comment at the hold).]
 
     FIX ROUND 2: THE COMMISSIONING ALIGNMENT IS NO LONGER LOAD-BEARING AT ALL, AND THE
     REQUIREMENT IS RETIRED RATHER THAN WIDENED. Round 1 turned the 0.225 deg window into
@@ -2615,7 +2648,9 @@ def _place_witness(sch, refs):
 
     ---------------------------------------------------------------------------------
     THE CIRCUIT. Every net below is local to this sheet except DOSE_PULSE (produced),
-    and DOSE_ACTIVE / STEP / POR / POR_N (already on this sheet).
+    and DOSE_ACTIVE / STEP / POR / POR_N (already on this sheet) -- and, as of Task 9d Step
+    8g, ENCODER_Z and ENC_Z_N, which cross to the INTERFACE sheet and back: ENC_Z_N comes
+    out of a spare unit of that sheet's input Schmitt package.
 
         ENC_XOR            = XOR(ENCODER_A, ENCODER_B)                 [x4 decode]
         ENC_REF            = DFF(D=ENC_XOR, C=DOSE_ACTIVE).Q     [captured at start]
@@ -2636,7 +2671,14 @@ def _place_witness(sch, refs):
         STALL_S_X          = NAND2(WD_TRIP_N, EARLY_N)  [both active-LOW trips]
         ENCODER_A_N        = NAND2(ENCODER_A, ENCODER_A)         [inverter, fix round 4]
         ENCODER_B_N        = NAND2(ENCODER_B, ENCODER_B)         [inverter, fix round 4]
-        REV_ARM_EN         = OR(DOSE_PULSE, DOSE_ACTIVE)   [Task 9d Step 8f]
+        ENC_Z_N            = NOT(ENCODER_Z)    [interface sheet's 74HCT14, Task 9d Step 8g]
+        ZHOLD_1            = DFF(D=GND,     C=STEP_CLK, ~S=ENC_Z_N, ~R=+5V).Q
+        ZHOLD_N            = DFF(D=ZHOLD_1, C=STEP_CLK, ~S=ENC_Z_N, ~R=+5V).~Q
+                                                 [Task 9d Step 8g, the index hold: SET
+                                                  while Z is HIGH, clear at the 2nd
+                                                  STEP_CLK edge after Z falls]
+        DA_OR_ZHOLD        = NAND2(DA_N, ZHOLD_N)  [DOSE_ACTIVE OR ZHOLD, Task 9d Step 8g]
+        REV_ARM_EN         = OR(DOSE_PULSE, DA_OR_ZHOLD)   [Task 9d Step 8f; 8g's input]
         REV_ARM            = AND(REV_ARM_EN, PARK_N)   [the samplers' arming window]
         REV_A_UP_N         = DFF(D=ENCODER_B, C=ENCODER_A,   ~S=+5V,     ~R=REV_ARM).~Q
         REV_A_DN_N         = DFF(D=ENCODER_B, C=ENCODER_A_N, ~S=REV_ARM, ~R=+5V).Q
@@ -2911,8 +2953,11 @@ def _place_witness(sch, refs):
                  a rotor that reverses by one count while they are armed latches the
                  stall -- from the dose's start until the line falls, outside a park, as
                  of Task 9d Step 8f (until then from the line's rise, which is the first
-                 transition itself). Motion before the dose starts is not seen, and is
-                 Task 9d Step 8g. What remains is the weaker, checkable P-FWD-CHK below.
+                 transition itself), and since Task 9d Step 8g also between doses while
+                 the rotor is in the index window and for one to two STEP_CLK periods
+                 after it leaves. Motion before the dose starts was not seen until then;
+                 now the one motion that matters -- out of the window across its lower
+                 edge, backwards -- is. What remains is the weaker, checkable P-FWD-CHK.
                  VIOLATED BY: `rotor_ringing` and `rotor_ratcheting` in
                  `test_p_forward_a_rotor_that_rings_about_the_index_is_not_a_dose` and
                  `test_p_forward_a_ratcheting_rotor_never_certifies_a_short_dose`, swept
@@ -2925,7 +2970,9 @@ def _place_witness(sch, refs):
                  COUNT, while a dose is running or the witness line is HIGH, and no park is
                  running, is seen. (The "dose is running" half is Task 9d Step 8f's; before
                  it the dose's first transition was not seen. A backward movement BEFORE the
-                 dose starts is not covered by this premise at all: Task 9d Step 8g.)
+                 dose starts was not covered at all until Task 9d Step 8g: since then one
+                 while the rotor is in the index window, or within the hold after it
+                 leaves, and no park is running, is seen as well.)
                  That is not an assumption about the rotor -- it is a property of four
                  flip-flops sampling each channel on the other's edges, and the only thing
                  it assumes about the encoder is that A and B are in quadrature, which is
@@ -2975,8 +3022,9 @@ def _place_witness(sch, refs):
                  crosses a count boundary backwards once per cycle; and the four samplers
                  see every count boundary crossed during the dose (every one but the dose's
                  first transition until Task 9d Step 8f). No rate, no amplitude, no
-                 threshold. What it does not reach is a rotor that is already behind the
-                 window when the dose starts (Task 9d Step 8g).
+                 threshold. What it did not reach, until Task 9d Step 8g's index hold, was a
+                 rotor already behind the window when the dose starts; the hold sees the
+                 crossing that would put it there.
                  MEASURED: 1152 ring configurations -- PRIME and PURGE x 8 rest offsets x
                  amplitudes from 0.2 to 64 quadrature counts x half-periods from 96 to 240
                  commanded steps -- and ZERO certified. The round-3 circuit is blind in 38
@@ -3049,25 +3097,33 @@ def _place_witness(sch, refs):
                  end there (one offset in eight); otherwise 1 to 7 quadrature counts BEHIND
                  it. The park's crossing was honoured (IDX_HONOUR is HIGH while PARK_N is
                  LOW), so IDX_TICK stands and the next dose reads HOMED true with the rotor
-                 behind the index -- step (c)'s p < 0, by the board's own operation.
+                 behind the index -- step (c)'s p < 0, by the board's own operation. Since
+                 Task 9d Step 8g the index hold arms the samplers at that same crossing, so
+                 the backward exit latches STALL, and what the premise now buys is only that
+                 the next dose is not refused.
                  VIOLATED BY:
                  `test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused`
                  (a healthy dose straight after a PURGE), and by family c,
                  `test_a_dose_after_a_purge_that_creeps_into_the_window_late_is_refused`
                  and its timed twin in tests/test_timed_model.py section 9.
-                 RESULT, AND IT IS BOTH WAYS ON THIS BOARD:
+                 RESULT, REFUSE-ONLY SINCE TASK 9d STEP 8g's FIX:
                    * a HEALTHY dose straight after a PURGE is REFUSED wherever the PURGE
                      left the rotor behind the window -- at ALIGNED_ON every rest offset of
-                     one count or more, at ALIGNED_BEFORE every one under seven. Its window
-                     entry falls in the dose's first step, where IDX_ACK_N holds IDX_TICK
-                     clear, so it is not honoured, and a revolution later the rotor stops
-                     those counts SHORT of the window, so the 223 trip latches. Fail-safe,
-                     loud, one PRIME to recover; with the premise kept it costs nothing.
+                     one count or more, at ALIGNED_BEFORE every one under seven -- because
+                     STALL LATCHES AT THE PURGE'S OWN LAST STEP. The park's crossing clears
+                     PARK and sets the index hold (Z is HIGH), so the samplers are armed as
+                     PARK_N rises, and the rest of that reverse step carries the rotor out
+                     of the window's lower edge backwards. (Before the fix the same offsets
+                     were refused by the 223 trip instead: the window entry fell in the
+                     dose's first step, where IDX_ACK_N holds IDX_TICK clear, and the rotor
+                     stopped those counts short a revolution later.) Fail-safe, loud, and
+                     the PRIME the premise requires clears the stall; with the premise kept
+                     it costs nothing.
                    * a rotor that sits still after the PURGE and creeps those counts in
-                     late (family c) is CERTIFIED, one revolution short at every N. The
-                     premise makes that rare. It does not make it safe, and the fix belongs
-                     in the circuit: Task 9d Step 8g, open. Until it lands this premise is
-                     load-bearing in the certify direction.
+                     late (family c) is REFUSED, for the same reason: STALL latched at the
+                     PURGE. Until the fix it was CERTIFIED, one revolution short at every N,
+                     and this premise was load-bearing in the certify direction. It is not
+                     any more; it is what makes the refusals above free.
                    * measured alongside, and older than Step 8g: a PURGE pressed DURING a
                      dose whose hold carries the rotor back through the window aborts its
                      own park (PARK's both-LOW row -- PANEL_CLEAR and an honoured IDX_TICK
@@ -3080,19 +3136,36 @@ def _place_witness(sch, refs):
                      sub-ticks; lags of 1-4 at rest 0.0, and 0-2 and 31 at 0.5, still ran
                      the park), and a real rotor lags by its load angle.
 
-    THE ARGUMENT. Facts used: (a) = P-POWERED; (b) = P-INDEX; (c) HOMED requires v_start
-    = 0 -- no commanded step since the last HONOURED crossing -- so by (a) the rotor's
-    start phase p is AT MOST 0 [TASK 9d STEP 8f CORRECTS THIS STEP. It read "p is 0".
-    Fact (a) says the rotor cannot LEAD the commanded phase, which bounds p from above and
-    not from below. p >= 0 -- the rotor is not BEHIND the index when the dose starts -- is
-    used below and established by nothing on the board. Measured (Step 8f's region map):
-    a rotor that settles 1-7 counts back between doses, or that a PURGE's last step leaves
-    behind the window, and then sits still and creeps forward late, is certified having
-    turned those few counts -- one revolution short at every N. Task 9d Step 8g owns it,
-    and until it lands every "p = 0" below means "p <= 0, and p >= 0 assumed". STEP 8g
-    HAS MEASURED THE OPTIONS AND NOT YET CHOSEN ONE (2026-11-07); this step awaits that
-    choice, and P-PRIME-AFTER-PURGE above is the premise the PURGE route leans on until
-    then]; (d) the fall requires v < 96 at the last commanded step, i.e. an
+    THE ARGUMENT. Facts used: (a) = P-POWERED; (b) = P-INDEX; (c) THE ROTOR STARTS THE
+    DOSE AT THE INDEX, p = 0, to within the one count the window spans -- p <= 0 from (a),
+    and p >= 0 from the index hold. TASK 9d STEP 8f CORRECTED THIS STEP AND STEP 8g CLOSES
+    IT. It read "HOMED requires v_start = 0, so by (a) p is 0", and (a) -- the rotor cannot
+    LEAD the commanded phase -- bounds p from above only; nothing on the board established
+    p >= 0, and a rotor that settled back between doses, or that a PURGE's last step left
+    behind the window, was certified one revolution short. Since Step 8g (W', Jake's
+    decision 2026-11-07):
+      c1. HOMED requires v_start = 0: IDX_TICK was set by an honoured crossing and nothing
+          has cleared it since. At that crossing the rotor was entering the index window.
+      c2. The index hold arms the samplers while ENCODER_Z is HIGH (both hold stages are
+          set asynchronously by it), and for between one and two STEP_CLK periods after it
+          falls (the second stage clears only at the second rising edge), while PARK_N is
+          HIGH. (A held button holds PARK_N LOW, with PARK's both-LOW row -- see
+          P-PRIME-AFTER-PURGE's third bullet -- as the exception, which arms more.)
+      c3. A rotor that was in the window can get behind it only by crossing the window's
+          lower edge backwards. That transition is the one that takes it out of the window,
+          so it is sampled: Z is HIGH up to it, and the hold outlasts it by at least a full
+          period whichever of Z and the A/B edge at that boundary comes first. That holds
+          because P-INDEX makes both window edges count boundaries, and it tolerates up to
+          one STEP_CLK period of Z-to-A/B skew (B, which Jake did not choose, tolerated
+          any). The crossing latches STALL, which blocks the fall.
+      c4. A rotor that left the window forwards and comes back must re-enter it from
+          above. That is a Z rising edge with v < 192 and IDX_HONOUR LOW, so it clears
+          IDX_TICK and HOMED reads false.
+      c5. So if the line falls, p >= 0, and with (a), p = 0.
+    Its one extra premise is that STEP_CLK runs between doses: the 74HC4060 does, and if it
+    stopped the hold would never clear -- more arming, never less. Its rule exposure is the
+    C1 amendment (TRAP 1 above). P-PRIME-AFTER-PURGE is no longer load-bearing here;
+    (d) the fall requires v < 96 at the last commanded step, i.e. an
     honoured crossing within the last 96 steps; (e) no gap between consecutive HONOURED
     crossings exceeded 223 steps, or the latch would be set and the fall blocked; and, new
     at fix round 3, (f) no gap between honoured crossings was SHORTER than 192 steps,
@@ -3113,7 +3186,7 @@ def _place_witness(sch, refs):
     So K >= N for every N <= 5. And K <= N now comes from (f) rather than from (a): with
     every gap at least 192, K gaps cost at least 192K steps, and 192(N+1) > 200N for every
     N <= 23, so a dose of 200N steps cannot contain N+1 honoured crossings. K = N exactly.
-    With p = 0 from (c) and (b) [p >= 0 assumed: see (c)], K honoured crossings that are each at least 192 commanded
+    With p = 0 from (c) and (b), K honoured crossings that are each at least 192 commanded
     steps apart mean the rotor passed the index K times having, between each consecutive
     pair, been unable to reach it any sooner than a real revolution would allow.
     UNDER-DELIVERY BOUND: 0% at N = 1, 2, 3 and 4 -- the whole range Sec.4.2 permits --
@@ -3131,9 +3204,11 @@ def _place_witness(sch, refs):
     without turning. Fix round 4 supplies (g): NO BACKWARD QUADRATURE TRANSITION HAPPENED
     while the samplers were armed -- from DOSE_ACTIVE's rise until the line fell, outside a
     park (Task 9d Step 8f; until then from the line's rise, which left the first
-    transition out) -- because one would have latched the stall and blocked the fall. With (g), the shaft's quadrature position is monotone non-decreasing across
-    the whole dose to within one count -- so the K crossings are K DISTINCT passes of the
-    index in the forward direction, and with p = 0 from (c) [p >= 0 assumed: see (c)] the
+    transition out), and since Task 9d Step 8g also between doses while the rotor was in
+    the index window or within the hold after it left -- because one would have latched
+    the stall and blocked the fall. With (g), the shaft's quadrature position is monotone
+    non-decreasing across the whole dose to within one count -- so the K crossings are K
+    DISTINCT passes of the index in the forward direction, and with p = 0 from (c) the
     rotor turned at least K - 1/(4R) revolutions. K = N, so the under-delivery bound is 0% and it no longer
     depends on the rotor's trajectory at all, only on the encoder being in quadrature.
     WHAT (g) DOES NOT COVER, both stated rather than left to be found:
@@ -3157,10 +3232,13 @@ def _place_witness(sch, refs):
         having turned nothing, under every delay model, at both alignments wherever the
         rest is in the window; at N = 2-4 one revolution short. The samplers now arm from
         DOSE_ACTIVE, so the first transition is sampled and that dose is refused.
-        WHAT IS STILL NOT COVERED, AND IT IS THE GENERAL FORM: (g) is about motion during
-        the dose, and the closure's step (c) only bounds p from above. A rotor that gets
-        behind the window BEFORE the dose -- a settle between doses, or a PURGE's last
-        step -- needs no backward transition during the dose. Task 9d Step 8g, open.
+        WHAT WAS STILL NOT COVERED, AND IT WAS THE GENERAL FORM: (g) was about motion
+        during the dose, and the closure's step (c) bounded p from above only. A rotor that
+        got behind the window BEFORE the dose -- a settle between doses, or a PURGE's last
+        step -- needed no backward transition during the dose. TASK 9d STEP 8g CLOSES IT
+        with the index hold: the samplers are armed between doses as well, while the rotor
+        is in the window and for one to two STEP_CLK periods after, so the crossing out of
+        the window's lower edge is sampled wherever it happens. See step (c).
 
     WHAT SLIP THIS TOLERATES, IN NUMBERS RATHER THAN ADJECTIVES, because "zero slip
     tolerance" and "23 steps of room between 200 and 223" are both true and sound like
@@ -3321,7 +3399,9 @@ def _place_witness(sch, refs):
                                    every rest offset. Measured over 1152 ring
                                    configurations: none certified. A rotor already
                                    BEHIND the window when the dose starts needs no
-                                   backward crossing at all: Task 9d Step 8g, open.
+                                   backward crossing DURING the dose; since Task 9d
+                                   Step 8g the index hold sees the one that put it
+                                   there, and latches the stall then.
       Rotor stalls mid-dose        the crossings stop; 96 steps later the fall is
                                    blocked, 223 steps later the latch sets -> FAULT, at
                                    any N and at any point in the dose.
@@ -3411,19 +3491,28 @@ def _place_witness(sch, refs):
          not a blind spot but a PRICE, and it belongs in the other direction: a dose that
          DID deliver is refused if the shaft gives back one quadrature count (0.225 deg at
          400 PPR) while the samplers are armed -- the dose's first transition included,
-         since Task 9d Step 8f. What happens before the dose starts is 1c, below. See the fix-round-4 block for the measured numbers on both sides,
+         since Task 9d Step 8f -- and, since Task 9d Step 8g, a count given back while the
+         rotor rests in the index window or within the hold after it leaves (1c, below). See
+         the fix-round-4 block for the measured numbers on both sides,
          and for the one genuine residual -- a race, not a band, when a ring's first
          backward boundary crossing is also the crossing that would certify it.
-      1c. OPEN: A ROTOR THAT STARTS THE DOSE BEHIND THE INDEX WINDOW WITH HOMED TRUE (Task
-         9d Step 8g). The closure's step (c) takes p = 0 from P-POWERED, which gives only
-         p <= 0; nothing on the board establishes p >= 0. A rotor that settles a few counts
-         back between doses, or that a PURGE's last step -- finished in reverse by the
-         translator -- leaves behind the window, starts the next dose behind it with HOMED
-         true. If it then sits still and creeps those counts in late, its first arrival is
-         honoured as a revolution, and the dose is certified one revolution short. It needs
-         no backward transition during the dose, so the direction samplers, armed only from
-         the dose's start, cannot see it. Measured in Task 9d Step 8f's region map, under
-         every delay model; NOT a residual this stage accepts, and Step 8g owns closing it.
+      1c. CLOSED AT TASK 9d STEP 8g: A ROTOR THAT STARTS THE DOSE BEHIND THE INDEX WINDOW
+         WITH HOMED TRUE. The closure's step (c) took p = 0 from P-POWERED, which gives only
+         p <= 0, and nothing on the board established p >= 0. A rotor that settled a few
+         counts back between doses, or that a PURGE's last step -- finished in reverse by
+         the translator -- left behind the window, started the next dose behind it with
+         HOMED true; if it then sat still and crept those counts in late, its first arrival
+         was honoured as a revolution, and the dose was certified one revolution short,
+         under every delay model (Task 9d Step 8f's region map). The index hold (W', Jake's
+         decision 2026-11-07) arms the samplers while the rotor is in the window and for one
+         to two STEP_CLK periods after it leaves, so the one way from in the window to
+         behind it -- across its lower edge, backwards -- latches the stall; step (c) now
+         establishes p >= 0. Removed, by tying the hold's input off, both families certify
+         again (`test_negative_control_without_the_index_hold_families_b_and_c_are_certified`).
+         ITS PRICE is in the other direction and depends on the assembly: on a rotor that
+         lags its step, about one rest offset in eight has its final window transit straddle
+         a STEP_CLK edge, and there a fast stop ring's backward count within the hold refuses
+         the next dose (the placement comment at the hold; spec Sec.12's pre-order gate).
       2. NOTHING HERE MEASURES VOLUME. The claim is "the rotor turned N revolutions";
          spec Sec.5.2's geometry is what converts that to microlitres, and a collapsed
          tube or a dry reservoir turns the rotor exactly as well as juice does. That is
@@ -3819,17 +3908,25 @@ def _place_witness(sch, refs):
     # already HIGH and the other term is LOW -- and DOSE_PULSE can only rise out of
     # MOVED, whose own ~RD is DOSE_ACTIVE, so the step train is necessarily running at
     # that instant and `STEP` already holds the OR HIGH.
+    # TASK 9d STEP 8g TAKES THE FOURTH UNIT, which was tied off, and with it the package is
+    # full:
+    #   DA_OR_ZHOLD = NAND(DA_N, ZHOLD_N) = DOSE_ACTIVE OR ZHOLD -- the samplers' arming
+    #                 window grows a third term, the index hold placed with the
+    #                 synchroniser below (W', Jake's decision 2026-11-07). It feeds the
+    #                 witness OR package's fourth unit in place of the bare DOSE_ACTIVE that
+    #                 Step 8f gave it, so REV_ARM_EN = DOSE_PULSE OR DOSE_ACTIVE OR ZHOLD.
+    #                 NAND of the two active-LOW forms is the OR with no inverter: DA_N is
+    #                 already on this sheet, and ZHOLD_N is the hold's own ~Q.
     u_nand2b = sch.next_ref("U")
     for unit, in1, in2, out, uy in (
         (1, "STEP_CLK", "DOSE_PULSE", "WD_RUN_N", 0),
         (2, "STEP", "STEP", "STEP_N", 1),
         (3, "STEP_N", "WD_RUN_N", "WD_CLK", 2),
+        (4, "DA_N", "ZHOLD_N", "DA_OR_ZHOLD", 3),
     ):
         _gate2(sch, "74xx", "74HC00", u_nand2b, unit, "74HC00",
                X_WIT_NAND2B, Y_ROW_WITNESS + uy * GATE_DY, in1, in2, out,
                footprint=FOOTPRINT_SOIC14)
-    _tie_unused_gate(sch, "74xx", "74HC00", u_nand2b, 4, "74HC00",
-                     X_WIT_NAND2B, Y_ROW_WITNESS + 3 * GATE_DY, footprint=FOOTPRINT_SOIC14)
     n2b_pwr_y = Y_ROW_WITNESS + 4 * GATE_DY
     pwr = sch.place("74xx", "74HC00", u_nand2b, "74HC00", X_WIT_NAND2B, n2b_pwr_y, unit=5,
                     footprint=FOOTPRINT_SOIC14)
@@ -3871,12 +3968,17 @@ def _place_witness(sch, refs):
     #                 certified as a revolution having turned nothing. DOSE_ACTIVE arms them
     #                 before the dose's first commanded step can move the rotor. See the
     #                 Task 9d Step 8f block in this function's docstring.
+    #                 TASK 9d STEP 8g: the second input is `DA_OR_ZHOLD` = DOSE_ACTIVE OR
+    #                 ZHOLD (the watchdog-clock NAND package's fourth unit), no longer the
+    #                 bare DOSE_ACTIVE, so the samplers are also armed while the rotor is in
+    #                 the index window and for one to two STEP_CLK periods after it leaves.
+    #                 See the index hold placed with the synchroniser below.
     u_or = sch.next_ref("U")
     for unit, in1, in2, out in (
         (1, "WD_HI_Q2", "WD_HI_Q3", "V_GE_32"),
         (2, "REV_A", "REV_B", "REVERSED"),
         (3, "STALL_S_X", "REVERSED", "STALL_S_ANY"),
-        (4, "DOSE_PULSE", "DOSE_ACTIVE", "REV_ARM_EN"),
+        (4, "DOSE_PULSE", "DA_OR_ZHOLD", "REV_ARM_EN"),
     ):
         _gate2(sch, "74xx", "74LS32", u_or, unit, "SN74HC32N",
                X_WIT_OR, Y_ROW_WITNESS + (unit - 1) * GATE_DY, in1, in2, out,
@@ -3975,7 +4077,9 @@ def _place_witness(sch, refs):
     # count boundary crossed backwards WHILE THEY ARE ARMED is seen -- since Task 9d Step
     # 8f from DOSE_ACTIVE's rise; until then from the line's rise, which left the dose's
     # first transition unseen, and that is how a dose that turned nothing was certified;
-    # and nothing before the dose starts, which is Task 9d Step 8g, open -- and that is
+    # and, since Task 9d Step 8g, between doses too while the rotor is in the index window
+    # and for one to two STEP_CLK periods after (the index hold, below the synchroniser),
+    # which is what closes a rotor getting behind the window before the dose -- and that is
     # what turns this from a measured band into an argument: the index window's own edges ARE count boundaries
     # (the window is one count wide, datasheet I = P/2), so a ring that never crosses a
     # count boundary cannot produce an index edge either, and one that does is caught.
@@ -4161,9 +4265,85 @@ def _place_witness(sch, refs):
     sch.label("+5V", vx, vy)
     decouple(sch, X_WIT_FF8, Y_ROW_WITNESS)
 
+    # --- TASK 9d STEP 8g: THE INDEX HOLD (W', Jake's decision 2026-11-07) -------------
+    # WHAT IT CLOSES. Closure step (c) needs p >= 0: the rotor is not BEHIND the index when
+    # a dose starts. HOMED gives v_start = 0 and P-POWERED gives p <= 0, and until this
+    # block nothing gave the other half. A rotor that settled a few counts back between
+    # doses, or that a PURGE's last step (finished in reverse by the translator) left
+    # behind the window, started the next dose behind it with HOMED true, and a late creep
+    # back in was certified one revolution short. The samplers were disarmed between
+    # doses, so the backward count that put it there was never seen.
+    #
+    # WHAT IT DOES. A rotor that rests in the one-count window can get behind it only by
+    # leaving across the window's LOWER edge, backwards, and that edge is a count boundary
+    # (P-INDEX), so the samplers see the crossing if they are armed for it. They now are:
+    #   ZHOLD_1 = DFF(D=GND,     C=STEP_CLK, ~S=ENC_Z_N, ~R=+5V).Q
+    #   ZHOLD_N = DFF(D=ZHOLD_1, C=STEP_CLK, ~S=ENC_Z_N, ~R=+5V).~Q
+    # with ENC_Z_N = NOT(ENCODER_Z) from the interface sheet's input Schmitt package (a
+    # spare unit), and DA_OR_ZHOLD = NAND(DA_N, ZHOLD_N) above. Both stages are SET
+    # asynchronously for as long as Z is HIGH, so the hold covers every instant the rotor
+    # is in the window, however briefly it passes -- a PURGE's last step included. After
+    # Z falls, the first rising STEP_CLK edge clears stage 1 and the second clears
+    # stage 2, so the samplers stay armed for at least one full STEP_CLK period (1 ms) and
+    # at most two after the rotor leaves the window, whichever edge it leaves by.
+    #   WHY TWO STAGES: one would hold for anything from zero to one period, and zero is the
+    #   race Z's own fall makes with the A/B edge at the same boundary -- the shape fix
+    #   round 5 rejected for the freshness synchroniser, for the same reason.
+    #   WHY STAGE 1's D IS GND AND NOT ENCODER_Z (review 1, M4): ~S already forces stage 1
+    #   HIGH whenever Z is HIGH, so a D on Z only added a second level-reading load on the
+    #   cable signal. On GND the Schmitt inverter is Z's only new consumer.
+    #   WHY STEP_CLK: it is the free-running 1 kHz crystal clock (the 74HC4060 does not
+    #   stop), so the hold clears between doses, when nothing else is clocking. That is the
+    #   block's one premise: if STEP_CLK stopped, the hold would never clear -- more arming,
+    #   never less.
+    #
+    # WHY THIS READS Z AS A LEVEL, AND WHY C1 DOES NOT FORBID IT (Jake's ruling,
+    # 2026-11-07). C1 was a Z level holding a check DISABLED at rest on a correctly
+    # commissioned board: the stall latch's reset sat on Z, so a seized head delivered
+    # nothing while the line read healthy. Here Z's level reaches one place, through the
+    # hold: REV_ARM, the four samplers' arming inputs, whose LOW forces them to "forward".
+    # REV_ARM HIGH only lets a sampler record a backward count, and a backward count can
+    # only latch STALL, which blocks the fall and ends a park; it enables nothing, clears
+    # nothing and cannot hold the watchdog reset. So the level can only ADD refusals.
+    # C1's rule is now "every non-clock path from ENCODER_Z ends at the samplers' arming
+    # inputs", checked by walking the graph
+    # (`test_nothing_reads_the_index_as_a_level_except_the_samplers_arming`), and its
+    # negative control rebuilds C1 through this inverter and watches the walk refuse it.
+    #
+    # WHAT IT COSTS. One 74HC74 and its 0.1 uF (project 45 -> 46 packages, this stage
+    # 18 -> 19); the inverter and the NAND unit are spares. In refusals: a backward count
+    # while the rotor rests in the window, or within the hold after it leaves, latches
+    # STALL. A ring that leaves the window and comes back was refused anyway (its return
+    # is an unhonoured Z edge that clears IDX_TICK), but on a rotor that lags its step,
+    # about one rest offset in eight has its final window transit straddle a STEP_CLK edge,
+    # and there the hold outlasts the line's fall by a period and a fast stop ring's
+    # backward count refuses the NEXT dose (tests/test_timed_model.py section 10,
+    # `test_the_price_of_the_index_hold_on_a_lagging_rotor_is_one_rest_in_eight`). The
+    # rest offset is a property of the assembly, so it is that assembly's price, not a
+    # random one. And every PURGE that leaves the rotor behind the window latches STALL at
+    # its own last step, which the PRIME that P-PRIME-AFTER-PURGE requires clears.
+    # POWER-UP: both stages come up indeterminate (no POR on them). Either state is safe:
+    # ZHOLD only ORs into REV_ARM_EN, PARK_N gates it, POR clears STALL, and HOMED reads
+    # LOW until a PRIME has parked the head (review 1, M3).
+    u_ff9 = sch.next_ref("U")
+    _dff(sch, u_ff9, 1, X_WIT_FF9, Y_ROW_WITNESS + 0 * GATE_DY,
+         d="GND", c="STEP_CLK", s_n="ENC_Z_N", r_n="+5V",
+         q="ZHOLD_1", q_n=None)
+    _dff(sch, u_ff9, 2, X_WIT_FF9, Y_ROW_WITNESS + 3 * GATE_DY,
+         d="ZHOLD_1", c="STEP_CLK", s_n="ENC_Z_N", r_n="+5V",
+         q=None, q_n="ZHOLD_N")
+    ff9_pwr_y = Y_ROW_WITNESS + 6 * GATE_DY
+    pwr = sch.place("74xx", "74HC74", u_ff9, "74HC74", X_WIT_FF9, ff9_pwr_y, unit=3,
+                    footprint=FOOTPRINT_SOIC14)
+    gx, gy = pin_pos(X_WIT_FF9, ff9_pwr_y, pwr["7"])
+    sch.label("GND", gx, gy)
+    vx, vy = pin_pos(X_WIT_FF9, ff9_pwr_y, pwr["14"])
+    sch.label("+5V", vx, vy)
+    decouple(sch, X_WIT_FF9, Y_ROW_WITNESS)
+
     refs["encoder_conn_j"] = conn_ref
     refs["witness_xor_u"] = u_xor
-    refs["witness_ff_u"] = [u_ff1, u_ff2, u_ff3, u_ff4, u_ff5, u_ff6, u_ff7, u_ff8]
+    refs["witness_ff_u"] = [u_ff1, u_ff2, u_ff3, u_ff4, u_ff5, u_ff6, u_ff7, u_ff8, u_ff9]
     refs["witness_nor3_u"] = u_nor
     refs["witness_nand4_u"] = [u_n4, u_n4b]
     refs["witness_nand2_u"] = [u_nand2, u_nand2b, u_nand2c]
@@ -4713,10 +4893,11 @@ def _place_annotations(sch):
         "is still HIGH: 'late, not absent' is bounded at 223 steps rather than for ever.",
         "",
         "THE CLOSURE: HOMED gives v = 0 at the dose start, and the rotor cannot be AHEAD",
-        "of the index. It is ASSUMED not to be BEHIND it either, and nothing on this sheet",
-        "checks that yet (Task 9d Step 8g, open: a rotor that settles back between doses,",
-        "or that a PURGE's last step leaves behind the window, then creeps in late, is",
-        "certified one revolution short). Given that, if fewer than N HONOURED crossings",
+        "of the index. Nor can it be BEHIND it (Task 9d Step 8g): the index hold arms the",
+        "direction samplers while the rotor is in the window and for one to two step-clock",
+        "periods after it leaves, so the only way from in the window to behind it --",
+        "across its lower edge, backwards -- latches the stall. So the rotor starts the",
+        "dose AT the index, and if fewer than N HONOURED crossings",
         "then happened during the dose, v at the last commanded",
         "step is at least 223 - 23N -- 200, 177, 154, 131 and 108 steps for N = 1..5 --",
         "all above 96, so the fall is blocked. And no MORE than N can happen, because",
@@ -4792,11 +4973,13 @@ def _place_annotations(sch):
         "rotor being unable to lead the commanded phase, which holding current gives and",
         "no gate on this sheet can. The 192-step floor BOUNDS that one at 4% of a",
         "revolution -- a bigger hand turn faults the next dose -- but does not remove it.",
-        "NOR, YET, A ROTOR THAT STARTS THE DOSE BEHIND THE INDEX WINDOW WITH HOMED TRUE --",
-        "settled back between doses, or left there by a PURGE's last step -- and then",
-        "creeps in late: its first arrival is honoured as a revolution, so the dose is",
-        "certified one revolution short. Nothing establishes that the rotor is not behind",
-        "the index (p >= 0). OPEN, a certify-undelivered hole: Task 9d Step 8g.",
+        "A ROTOR THAT STARTS THE DOSE BEHIND THE INDEX WINDOW WITH HOMED TRUE -- settled",
+        "back between doses, or left there by a PURGE's last step -- and then creeps in",
+        "late WAS certified one revolution short, until Task 9d Step 8g. CLOSED: the index",
+        "hold (one 74HC74, set while Z is HIGH, cleared at the second STEP_CLK edge after",
+        "Z falls) keeps the samplers armed so the backward exit that puts it there latches",
+        "the stall. EVERY PURGE THAT LEAVES THE ROTOR BEHIND THE WINDOW NOW LATCHES STALL;",
+        "the PRIME that always follows a PURGE clears it.",
         "",
         "A FOURTH CHECK, ADDED AT FIX ROUND 4: THE ROTOR'S DIRECTION, READ OFF A AND B.",
         "Rounds 1-3 all asked WHEN the rotor reached the index. A crossing has no sign, so",
@@ -4809,8 +4992,12 @@ def _place_annotations(sch):
         "latches the stall. TASK 9d STEP 8f added 'a dose runs' (REV_ARM_EN = DOSE_PULSE OR",
         "DOSE_ACTIVE, the last spare 74HC32 unit): the line rises ON the dose's first",
         "transition, so until then that one was never sampled, and a first count backwards",
-        "out of the window, re-entered late, was certified having turned nothing. Motion",
-        "BEFORE the dose starts is still not seen: Task 9d Step 8g, open (above).",
+        "out of the window, re-entered late, was certified having turned nothing. TASK 9d",
+        "STEP 8g adds 'or the rotor is in the index window, or left it within the last one",
+        "to two step-clock periods' (REV_ARM_EN = DOSE_PULSE OR DOSE_ACTIVE OR ZHOLD), so a",
+        "rotor that gets behind the window between doses is seen getting there. Z's LEVEL",
+        "reaches only this arming term, which can only add refusals; C1's rule is amended",
+        "to say so, and tests/test_witness_logic.py walks the graph to check it.",
         "The index window is ONE count wide, so its edges ARE count boundaries: a ring that",
         "never crosses one produces no index edge at all, and one that does is seen. ALL",
         "FOUR SAMPLERS ARE NEEDED because which boundary the index sits on is set by the",
