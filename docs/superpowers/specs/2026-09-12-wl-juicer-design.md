@@ -105,6 +105,7 @@ The line carries three states:
 | **LOW** (we actively sink) | armed, healthy, idle |
 | **HIGH pulse, ~200 ms** | one dose. **Rising edge = encoder-confirmed rotor onset (±1 ms). Falling edge = encoder-confirmed completion of the revolution.** Pulse width is the true delivery interval |
 | **HIGH for > T_fault** | fault, inhibited, priming/purging, powered off, cable unplugged, **or a dose that started and failed to complete** |
+| **HIGH pulse shorter than `min_dose`** | **not a dose**: no pulse the encoder path certifies is this short. It is evidence of a supervisor or wiring fault on the disarmed path, and it is recorded as an event of its own. See below |
 | **Short LOW pulses (20 ms) while the line is HIGH** | configuration announcement, emitted while **disarmed** only — see §2.2.1 |
 
 `T_fault = nominal dose duration + 200 ms`, where nominal dose duration = revolutions ×
@@ -113,6 +114,78 @@ one-revolution dose**. Stated against the revolution period rather than a hardco
 because §5.1 may lengthen it to ~300 ms if the motor's inductance constraint forces it. It is a fixed number once the box is commissioned, and it is recorded
 in the session snapshot alongside the dose calibration (§9) — a decoder needs both, and
 neither is guessable from the line.
+
+> **A minimum dose width, added 2026-11-07 (Task 9e item 1).** The decoder used to call
+> any completed HIGH shorter than `T_fault` a dose, with no lower limit. While the box is
+> disarmed, the multiplexer of §4.3 shows the supervisor's push-pull `CFG_PULSE`. So a
+> wrong or faulty supervisor could put a 20 ms HIGH on a LOW line, and the record counted
+> 50 µL for it (Task 9b review 1, P-2). That review's C-3 did exactly this by accident,
+> decoding 150 µL from two frames whose polarity was inverted. The decoder now refuses any
+> completed HIGH shorter than
+>
+> `min_dose = (200 × revolutions − 97) × step period`, with step period = revolution period / 200
+>
+> That is **103, 303, 503 and 703 ms** at 1–4 revolutions on the board's 1 kHz step clock,
+> and 154.5–1054.5 ms at §5.1's 300 ms fallback. In the form Task 9e's decision used, it is
+> revolutions × period × (1 − 0.485 / revolutions).
+>
+> **The number is the encoder path's own lower bound, not a tolerance.** It comes from
+> three facts of `_place_witness()` and the sequencer it sits on
+> (`hardware/gen/gen_juicer_sequencer.py`):
+>
+> - **The line has risen by the dose's 97th commanded step edge.** `DOSE_PULSE` is set only
+>   through `MOVED_N`. That happens at the dose's first quadrature transition, or when
+>   `IDX_FRESH` falls at v = 96, which forces the line HIGH whether or not the rotor moves
+>   (§6.1's "rotor never moves at all" row). v is 0 at a HOMED dose's start. The edge that
+>   releases the watchdog's reload may or may not be counted (its ±1 step of slop), so the
+>   forced rise comes by edge 97.
+> - **The line cannot fall before the falling edge of the dose's last commanded step.**
+>   `DOSE_PULSE` is reset only through the completion NAND4, and one of its inputs is
+>   `DA_N`. `DOSE_ACTIVE` ends on the down-counter's final borrow, which goes LOW when the
+>   count is 0 and `GATED_STEP` is LOW. The other terms of the fall only delay it: an
+>   honoured crossing (v ≥ 192 since the last) within the last 96 steps, through a
+>   two-stage synchroniser.
+> - **The step period is fixed.** `STEP_CLK` is a 4.096 MHz crystal divided by 2¹²,
+>   exactly 1 ms at about 50 ppm.
+>
+> From edge 97 to the falling edge of step 200N is 200N − 96.5 step periods. Every pulse
+> the encoder path can certify is therefore at least that long, whatever the rotor did.
+> The extreme is a rotor that sits still until v = 96 and then completes. That is how Task
+> 9d Step 8g's families b and c are certified one revolution short, and a rotor that does
+> it and then catches up delivers in full. Rounding down to a whole step leaves half a
+> step for recording jitter and crystal error. A healthy dose rises within a step of its
+> start, so it clears the minimum by about 96 steps. **The 192-step crossing floor
+> (`_place_witness()`, fix round 3) gives a weaker bound here, not a stronger one.** It
+> keeps the honoured crossings at least 192 commanded steps apart, so K = N honoured
+> crossings take at least 192N steps from the dose's start. But the rise can trail the
+> start by up to 96 steps, so on its own the floor bounds the pulse at only 192N − 96.
+>
+> **Measured as well as derived.** The committed simulations produce 504 certified pulses
+> across the default `tests/test_witness_logic.py` and `tests/test_timed_model.py` runs,
+> healthy and under-delivered, and none is under the minimum. The narrowest healthy
+> pulse is a rotor that moves in bursts, at 195.9 steps for N = 1. The narrowest certified
+> pulse at every N is 200N − 96 steps. It comes from families b and c, and from rewired
+> negative-control boards whose rotor first moves after v = 96. Families b and c run only
+> at N = 1 in the suite; at N = 2–4 the same creep followed by N − 1 revolutions measures
+> 200N − 96 as well. The model holds `DOSE_ACTIVE` for whole steps, so the board's
+> extreme is half a step narrower than this. `tests/test_witness_min_width.py` pins the
+> extreme on the placed board with a full-delivery rotor, so the check outlives Step 8g's
+> fix.
+>
+> **What a refused HIGH becomes.** It becomes an event of its own, `ShortHigh`. It is not
+> a dose, and it is not folded into FAULT. A FAULT is a state the box reports. A
+> `ShortHigh` with both edges seen is a pulse the box's dose logic could not have made,
+> which is worth keeping in the record. A HIGH the record begins inside is judged on its
+> observed width. One the record ends inside is not judged on width, since it may yet
+> become a dose, and it is not counted either way.
+>
+> **What it does not close.** The decoder still reads a HIGH from a LOW baseline as a dose
+> if it lasts at least `min_dose` and less than `T_fault`, wherever it came from. That
+> window is `T_fault − min_dose`, 297 ms at 1 kHz at every N. §4.3 states what the
+> no-forge claim now rests on. `min_dose` is taken from the session snapshot, as
+> `T_fault` and µL/dose are, and not from an announcement in the record. A snapshot that
+> claims more revolutions than the box runs therefore refuses the box's doses as
+> `ShortHigh`, where before they were counted at the snapshot's larger µL/dose.
 
 The pulse *is* the delivery interval rather than a token marking it. Three properties fall
 out of that, none of which a fixed-width pulse would give:
@@ -393,6 +466,41 @@ A dose pulse is by definition HIGH-going from a LOW baseline, and the LOW baseli
 only in the armed state — where the supervisor's driver is physically disconnected. So the
 supervisor can say what the box *is*, and never that it *delivered*. The distinction is
 enforced by the multiplexer, not by firmware discipline.
+
+> **Corrected 2026-11-07 (Task 9e item 1). The multiplexer enforces this only while armed,
+> and the decoder now carries part of the rest.** While the box is disarmed the multiplexer
+> shows `CFG_PULSE`, which the supervisor drives push-pull. The LOW baseline is not the
+> armed state's alone: the announcement's own terminator is a LOW the supervisor drives
+> (§2.2.1), and nothing stops a wrong supervisor driving more. So a supervisor can put a
+> HIGH-from-LOW pulse on the line while disarmed. Until this correction the decoder counted
+> any such pulse that completed under `T_fault` (Task 9b review 1, P-2). Of §2.2.1's four
+> distinctions only arm state is enforced in hardware, and the decoder cannot see arm
+> state.
+>
+> **The claim now holds at the decoder for every HIGH shorter than `min_dose` (§2.2).** No
+> pulse the encoder path certifies is that short, so the record refuses such a HIGH and
+> keeps it as a `ShortHigh`. The premise is the closure in `_place_witness()`. The line
+> rises by the dose's 97th commanded step, at v = 96 if the rotor has not moved, and falls
+> no earlier than its last. The 192-step crossing floor and K = N decide whether a pulse
+> is certified at all, and they can only delay its fall, never bring it forward. Every
+> shape Task 9b's reviews found falls inside this:
+>
+> - a config pulse with its polarity inverted, 20 ms;
+> - an inverted frame's fields, 60–140 ms. At 1 kHz they now decode to 0 µL at every legal
+>   configuration, where before they decoded to 100–450 µL;
+> - re-review N-2, whenever the hardware gate opens within `min_dose` of the terminator.
+>
+> **It does not hold for a supervisor HIGH of at least `min_dose` and under `T_fault`.**
+> Such a pulse has a dose's shape on the line, and no decoder can tell the two apart. For
+> the disarmed state the claim therefore rests on firmware discipline after all: the
+> supervisor must never hold the line HIGH from a LOW baseline for between `min_dose` and
+> `T_fault`. Task 9b's firmware keeps that for every shape it controls, through
+> `config_frame`'s lead of more than the largest `T_fault`. It cannot keep it for N-2,
+> where the HIGH ends when the hardware gate opens, which the supervisor cannot see. N-2's
+> committed case leaves a 200 ms HIGH after a 1-revolution announcement, the shape of a
+> healthy dose at 1 kHz. It is pinned as a strict xfail at the box's own configuration
+> (Task 9e item 2). Closing the window needs the hardware to act: a gate-state input to
+> the MCU, a hardware-made terminator, or a limit on the disarmed input.
 
 ---
 
@@ -1587,7 +1695,7 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
 | 14 | Air sensor is a populate-or-don't drop-in | It is the only unquoted part and the largest cost risk; the slot costs a connector, an LDO and a chassis footprint. A printed dummy block keeps the fluid path identical so fitting it later needs no recalibration (§6.4) |
 | 17 | Current loop dominant-pole compensated: R_fb 10k, C_c 220 pF, R_gate 100R | SPICE says the uncompensated topology in SS5 oscillates at ~209 kHz with an ordinary op-amp (PM -33 deg). Compensated it runs 12.4 kHz / 68 deg, settling 242 us inside a 1 ms step, and is insensitive to battery state (SS5.3) |
 | 16 | Gate slew-limited to >= 1 us; CM choke at each BNC; conductive lid gasket | From the kicad-happy:emc rule set (SS7.5). The slew figure is ~39 dB at 30 MHz for 0.1% of the step period; the CM choke attacks the dominant radiated mechanism, which the shield bond alone does not; the gasket pays back what decision 12's quick-release lid gave up |
-| 15 | Box announces its own configuration on the witness line | Delivered volume and `T_fault` both depend on numbers that otherwise reach the session snapshot only via a human reading DIP switches. Opposite polarity, baseline, width and arm state from dose pulses, and a hardware multiplexer means the supervisor still cannot forge a dose (§2.2.1, §4.3) |
+| 15 | Box announces its own configuration on the witness line | Delivered volume and `T_fault` both depend on numbers that otherwise reach the session snapshot only via a human reading DIP switches. Opposite polarity, baseline, width and arm state from dose pulses, and a hardware multiplexer means the supervisor still cannot forge a dose while armed (§2.2.1, §4.3). While disarmed, the decoder's minimum dose width refuses a forged HIGH only when it is shorter than `min_dose` (§2.2; corrected 2026-11-07, Task 9e item 1) |
 | 10 | Three-state witness on one line, idle LOW | `wl-sync` has one spare front-panel port, so witness and fault must share it. Idle-LOW keeps dose pulses active-HIGH per house convention and lets a bias pull-up — **which §2.3 asks `wl-sync` to add**, because its inbound channels have none — make a dead or unplugged box read as FAULT. Corrected 2026-09-12: this spec originally claimed such pull-ups already existed |
 | 11 | Mechanical charge interlock, not a checklist line | `wl-shook` documented the failure and accepted a checklist; this closes it for near-zero cost |
 | 12 | No window, quick-release lid | Shield integrity without making tube changes a chore |
