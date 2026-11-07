@@ -20,7 +20,6 @@ as 10.3/19.7.)
 """
 import glob
 import os
-
 import sys
 
 # Gates. The negative controls must FAIL Option A's gates, or the bench is not checking anything.

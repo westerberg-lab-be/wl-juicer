@@ -677,24 +677,30 @@ def _place_sensor_rail(sch, refs):
     Corners (TI SLVS720F Eq.1, VADJ full range 1.174/1.246V, IADJ 0/7uA, resistors +-0.1%):
       at the sense point (+5V_ABD): LOW 4.853V, HIGH 5.190V; nominal 5.010V (ratio only),
       ~5.020V typical with IADJ's 3uA.
-      at the SENSOR'S PIN, after J8 and the 1m pigtail: HIGH taken with no drop (5.190V,
-      +10.0mV under 5.20V) and LOW less a 47.9mV allowance (4.805V, +5.3mV over 4.80V).
-      The allowance ASSUMES AWG30 conductors -- consistent with SONOTEC's "connecting cable
-      approx. Ø3" (Rev 4.7L p.5, both drawings), NOT a bound: 2 x 1m x 0.339 ohm/m = 40.7mV
-      at 60mA, plus two J8 contacts (2 x 20mOhm, 2.4mV) and 80mOhm of board copper (4.8mV)
-      for the +5V_ABD and GND returns. A 3mm OD does not pin the gauge: DigiKey's 4-conductor
-      foil-shielded cables run 4.09-4.83mm OD at AWG26, 3.91-5.87 at AWG28, 3.61 at AWG30 and
-      3.40 at AWG32, all with ~0.74-0.81mm jackets (Task 5c fix round 1), so a 3mm cable is
-      AWG30-32 with a ~0.5mm jacket, or AWG28 with a ~0.35mm one. At AWG32 (0.538 ohm/m) the
-      allowance is 71.8mV and the LOW corner at the pin is 4.781V, 19mV short -- and no E192
-      pair with the decision's ~1k bottom closes that (best -2.5/-6.5mV). So the window at
-      the sensor's pin holds for a pigtail whose red+blue loop measures <= 0.73 ohm (at
-      20-25C; 0.767 ohm at a 30C conductor), and design spec Sec.12 measures exactly that,
-      once per sensor batch. 1.07k/3.36k is the E192 pair that maximises the smaller of the
-      two margins under the AWG30 allowance AMONG BOTTOM RESISTORS OF 0.9-1.1k (the
-      decision's "about 1k"); a 530/1.67k pair does better (+17.9/+8.4mV) at twice the
-      divider current. Resistor TCR is not in the corners: +-25ppm/C over +-15C of lab
-      ambient moves the ratio <=0.075%, <=2.9mV out.
+      at the SENSOR'S PIN, after J8 and the pigtail TRIMMED TO <= 0.65m (Jake's decision,
+      Task 5c fix round 2 -- the build requirement is in gen_juicer_sensors.py
+      _place_abd05()): HIGH taken with no drop (5.190V, +10.0mV under 5.20V) and LOW less a
+      52.5mV allowance (4.801V, +0.8mV over 4.80V) -- at AWG32, the thinnest gauge the cable
+      is taken to have, with the conductor at 40C.
+      The allowance: 2 x 0.65m x 0.538 ohm/m (AWG32 at 20C) x 1.0786 (40C) = 0.754 ohm, plus
+      the mated J8 contact pair (2 x 20mOhm) and 80mOhm of board copper for the +5V_ABD and
+      GND returns, all at 60mA. TEMPERATURE BASIS, used throughout: lab ambient 25 +-15C, so
+      conductors and resistors at up to 40C; copper +0.393%/C from its 20C table value.
+      THE GAUGE IS NOT PUBLISHED. SONOTEC gives "connecting cable approx. Ø3" (Rev 4.7L p.5,
+      both drawings), which bounds only the THICK side: DigiKey's 4-conductor foil-shielded
+      cables run 4.09-4.83mm OD at AWG26, 3.91-5.87 at AWG28, 3.61 at AWG30 and 3.40 at AWG32,
+      all with ~0.74-0.81mm jackets (Task 5c fix round 1), so a 3mm cable is AWG30-32 or
+      thinner, with a thinner jacket. At AWG34 (0.856 ohm/m) a 0.65m pigtail misses by 26mV
+      (4.774V) and needs <= 0.415m; untrimmed at AWG32 (1m) it misses by 24mV. No E192 pair
+      with the decision's ~1k bottom does better than 1.07k/3.36k at 0.65m/AWG32 (the next
+      pairs go negative on one side), so the pair stays. Because AWG34 would still break the
+      window, design spec Sec.12 keeps a resistance check -- on the OFFCUT the trim produces:
+      2 x installed length x the offcut's measured ohm/m (4-wire, 20-25C) <= 0.71 ohm. That
+      is the divider's whole LOW-side budget at 60mA (0.887 ohm), less J8 and copper (0.12),
+      divided by 1.0786 for a 40C conductor. 1.07k/3.36k is the E192 pair that maximises the
+      smaller of the two margins AMONG BOTTOM RESISTORS OF 0.9-1.1k (the decision's "about
+      1k"). Resistor TCR is not in the corners: +-25ppm/C over the same +-15C moves the ratio
+      <=0.075%, <=2.9mV out.
       LAYOUT: R1's top must be a Kelvin trace to J8 pin 1 (sensors sheet), and R2's bottom
       returns to U3's GND -- the allowance above assumes exactly that.
     Stability: hardware/spice/abd_rail_loop.cir (GENERIC LDO model calibrated to TI Figure
@@ -942,9 +948,9 @@ def _place_annotations(sch):
         "<=25ppm/C, one series. C14 (1uF) stays from U3's OUT pin to ADJ: the AC loop closes at the pin,",
         "and R9 x C14 = 3.4ms is a soft start (TPS7A4501 has none, and cannot sink).",
         "Corners (VADJ 1.174-1.246V, IADJ 0-7uA, 0.1%): 4.853-5.190V at +5V_ABD, nominal 5.010V. At the",
-        "ABD05's pin, less 47.9mV (1m pigtail ASSUMED AWG30 + J8 + board copper, 60mA): 4.805V, +5mV over.",
-        "AWG30 is NOT a bound (SONOTEC: cable approx. 3mm OD; AWG32 fits too and fails): the window holds",
-        "for a pigtail red+blue loop <= 0.73 ohm at 20-25C, checked once per sensor batch (spec Sec.12).",
+        "ABD05's pin: the pigtail MUST be trimmed to <= 0.65m (build requirement: sensors sheet NOTE8). At",
+        "AWG32 and a 40C conductor it costs 52.5mV with J8 and copper at 60mA: 4.801V, +0.8mV over 4.80V.",
+        "AWG34 would miss (it needs <= 0.415m), so the trim's offcut is measured: 2 x L x ohm/m <= 0.71 ohm.",
         "LAYOUT: R9's top is a Kelvin trace to J8 pin 1 (sensors sheet); R10 returns to U3's own GND.",
         "Evidence: hardware/spice/abd_rail_loop.cir + abd_rail_startup.cir (GENERIC LDO calibrated to TI",
         "Fig.34): signed PM +65.7..+88.6 deg over F1 0.6-8.5 ohm, C19 4.7-22uF; no overshoot at any restart.",

@@ -45,11 +45,12 @@ LOAD side of the polyfuse F1, with 0.1 % E192 resistors (3.36k / 1.07k), and its
 cap stays at U3's own OUT pin as a 1 uF soft start. The ABD05's "+5 +- 0.2 VDC" (SONOTEC Rev
 4.7L, p.2/p.4) is now met at the SENSOR'S PIN, not only at the sense point:
 test_abd05_window_at_the_sensor_pin takes the HIGH corner with no downstream drop and the LOW
-corner less ABD05_DOWNSTREAM_ALLOWANCE (the 1 m pigtail ASSUMED at AWG 30, J8's two contacts and
-the board's copper, at the sensor's 60 mA). AWG 30 is an assumption, not a bound -- see the
-allowance's own comment -- so test_the_pigtail_pass_threshold_follows_from_the_sheet pins the
-per-sensor-batch measurement (design spec Sec.12) that decides whether a real pigtail fits.
-That test replaced Task 5b's strict xfail. The loop's
+corner less ABD05_DOWNSTREAM_ALLOWANCE: the pigtail TRIMMED to <= 0.65 m (Jake's build
+requirement, fix round 2) at AWG 32 and a 40 C conductor, the mated J8 contacts and the
+board's copper, at the sensor's 60 mA. SONOTEC publishes no gauge, and a 3 mm cable can carry
+AWG 34, which breaks the window even trimmed -- so test_the_offcut_pass_value_follows_from_the_sheet
+pins the per-sensor-batch offcut measurement (design spec Sec.12) that decides whether a real
+pigtail fits. That test replaced Task 5b's strict xfail. The loop's
 stability and start-up with F1 inside the loop are hardware/spice/abd_rail_*.cir's job
 (tests/test_spice_abd_rail.py), not this file's.
 """
@@ -123,19 +124,33 @@ RAILS = {
 # cable approx. Ø3". No conductor gauge is published.
 ABD05_FLOOR, ABD05_CEILING = 4.80, 5.20
 ABD05_I = 0.060
-J8_AND_COPPER_OHM = 2 * 0.020 + 0.080   # two J8 contacts at 20 mOhm; 80 mOhm of board copper
-# Between the sense point (+5V_ABD) and the sensor's own pin, at 60 mA, LOW side only: the 1 m
-# pigtail, +5 V (red) and GND (blue) both, ASSUMED AWG 30 (0.339 ohm/m) -- consistent with the
-# approx. 3 mm cable, NOT a bound. DigiKey's 4-conductor foil-shielded cables run 3.91-5.87 mm OD
-# at AWG 28, 3.61 at AWG 30 and 3.40 at AWG 32 (Task 5c fix round 1), so a 3 mm cable is AWG
-# 30-32 with a ~0.5 mm jacket. At AWG 32 no E192 pair with a ~1k bottom holds the window.
-# What decides a real sensor is its measured loop resistance (PIGTAIL_LOOP_PASS_OHM below).
-ABD05_DOWNSTREAM_ALLOWANCE = ABD05_I * (2 * 1.0 * 0.339 + J8_AND_COPPER_OHM)   # 47.9 mV
-# Design spec Sec.12, once per sensor batch: the pigtail's red+blue loop resistance, 4-wire at
-# 20-25 C, must be <= this. It is the sheet divider's whole LOW-side budget at 60 mA, less J8 and
-# board copper, derated for the conductor running up to 10 C warmer than it was measured.
-PIGTAIL_LOOP_PASS_OHM = 0.73
+J8_AND_COPPER_OHM = 2 * 0.020 + 0.080   # mated J8 contact pair at 20 mOhm each; 80 mOhm board copper
+# TEMPERATURE BASIS (fix round 2, re-review N2), the same band the resistor-TCR note uses: lab
+# ambient 25 +- 15 C, so the pigtail's conductors run at up to 40 C. Copper tables are at 20 C.
 COPPER_TC = 0.00393                     # per C, annealed copper
+CONDUCTOR_MAX_C = 40.0
+COPPER_20C_OHM_PER_M = {30: 0.339, 32: 0.538, 34: 0.856}
+# BUILD REQUIREMENT (Jake, fix round 2): the ABD05's fixed 1 m pigtail is cut to <= 0.65 m and
+# re-terminated into J8's mating housing (gen_juicer_sensors.py _place_abd05(), sensors NOTE8).
+PIGTAIL_MAX_M = 0.65
+# SONOTEC publishes no gauge; its "approx. Ø3" cable bounds only the thick side (DigiKey's
+# 4-conductor foil-shielded cables reach 3.40 mm OD at AWG 32), so the window is held at AWG 32 --
+# and AWG 34, which a 3 mm cable can also carry, is why Sec.12 keeps the offcut check below.
+PIGTAIL_DESIGN_AWG = 32
+
+
+def downstream_allowance(length_m, awg, cond_c=CONDUCTOR_MAX_C):
+    """Volts lost between +5V_ABD (U3's sense point, at J8) and the ABD05's own pin, at 60 mA:
+    both pigtail conductors at `cond_c`, the mated J8 contact pair, and board copper."""
+    rho = COPPER_20C_OHM_PER_M[awg] * (1 + COPPER_TC * (cond_c - 20))
+    return ABD05_I * (2 * length_m * rho + J8_AND_COPPER_OHM)
+
+
+ABD05_DOWNSTREAM_ALLOWANCE = downstream_allowance(PIGTAIL_MAX_M, PIGTAIL_DESIGN_AWG)   # 52.5 mV
+# Design spec Sec.12, once per sensor batch, on the trim's OFFCUT: 2 x installed length x the
+# offcut's ohm/m (4-wire, 20-25 C) must be <= this. It is the sheet divider's whole LOW-side
+# budget at 60 mA, less J8 and board copper, divided by the 20 -> 40 C copper rise.
+PIGTAIL_LOOP_PASS_OHM = 0.71
 
 
 def _symbol_blocks(text):
@@ -273,10 +288,12 @@ def corners(top, bottom, top_tol=DEFAULT_TOL, bottom_tol=None):
     )
 
 
-def abd05_window_at_pin(top, bottom, top_tol, bottom_tol):
-    """(ok, low_at_pin, high_at_pin): HIGH with no downstream drop, LOW less the allowance."""
+def abd05_window_at_pin(top, bottom, top_tol, bottom_tol, allowance=None):
+    """(ok, low_at_pin, high_at_pin): HIGH with no downstream drop, LOW less the allowance
+    (default: the trimmed pigtail at the design gauge, ABD05_DOWNSTREAM_ALLOWANCE)."""
+    allowance = ABD05_DOWNSTREAM_ALLOWANCE if allowance is None else allowance
     c = corners(top, bottom, top_tol, bottom_tol)
-    low_pin = c["low"] - ABD05_DOWNSTREAM_ALLOWANCE
+    low_pin = c["low"] - allowance
     return (ABD05_FLOOR <= low_pin and c["high"] <= ABD05_CEILING), low_pin, c["high"]
 
 
@@ -403,33 +420,40 @@ def test_u3_senses_after_the_polyfuse_and_keeps_its_soft_start_cap_at_the_pin():
         assert (_rated_volts(v) or 0) >= 16, f"{ref} = {v!r} on {d['out']}: needs a stated rating >= 16 V"
 
 
-def test_the_pigtail_pass_threshold_follows_from_the_sheet():
-    """Design spec Sec.12's once-per-sensor-batch check -- the pigtail's red+blue loop resistance,
-    4-wire at 20-25 C, pass <= PIGTAIL_LOOP_PASS_OHM -- is what makes the window hold for a real
-    sensor, because the AWG 30 allowance is an assumption, not a bound. This pins that number to
-    the sheet: the sense point's LOW corner leaves (LOW - 4.80 V) / 60 mA of downstream budget;
-    J8 and board copper take J8_AND_COPPER_OHM of it; the rest, derated for a conductor up to
-    10 C warmer than it was measured, must still cover the pass value. Change the divider and
-    this fails until Sec.12's number is revisited."""
+def test_the_offcut_pass_value_follows_from_the_sheet():
+    """Design spec Sec.12's once-per-sensor-batch check on the trim's OFFCUT -- 2 x installed
+    length x the offcut's ohm/m, 4-wire at 20-25 C, pass <= PIGTAIL_LOOP_PASS_OHM -- exists
+    because a 3 mm cable can carry AWG 34, which breaks the window even at 0.65 m. This pins that
+    number to the sheet: the sense point's LOW corner leaves (LOW - 4.80 V) / 60 mA of downstream
+    budget; J8 and board copper take J8_AND_COPPER_OHM of it; the rest, divided by the copper
+    rise from a 20 C measurement to a CONDUCTOR_MAX_C conductor, must still cover the pass value.
+    Change the divider and this fails until Sec.12's number is revisited."""
     d = _u3()
     low = corners(d["top"], d["bottom"], d["top_tol"], d["bottom_tol"])["low"]
     pigtail_at_temp = (low - ABD05_FLOOR) / ABD05_I - J8_AND_COPPER_OHM
-    pass_max = pigtail_at_temp / (1 + COPPER_TC * 10)
+    pass_max = pigtail_at_temp / (1 + COPPER_TC * (CONDUCTOR_MAX_C - 20))
     assert PIGTAIL_LOOP_PASS_OHM <= pass_max, (
-        f"the sheet's divider leaves {pigtail_at_temp:.3f} ohm for the pigtail at temperature, "
-        f"{pass_max:.3f} ohm as measured 10 C cooler; Sec.12's pass value {PIGTAIL_LOOP_PASS_OHM} "
+        f"the sheet's divider leaves {pigtail_at_temp:.3f} ohm for the pigtail at {CONDUCTOR_MAX_C:.0f} C, "
+        f"{pass_max:.3f} ohm as measured at 20 C; Sec.12's pass value {PIGTAIL_LOOP_PASS_OHM} "
         f"ohm no longer fits")
-    # ...and an AWG 32 pigtail (0.538 ohm/m) must FAIL it, or the check is not checking anything.
-    assert 2 * 1.0 * 0.538 > PIGTAIL_LOOP_PASS_OHM
+    loop_20c = {awg: 2 * PIGTAIL_MAX_M * rho for awg, rho in COPPER_20C_OHM_PER_M.items()}
+    # The design gauge, trimmed, passes the check it is checked with ...
+    assert loop_20c[PIGTAIL_DESIGN_AWG] <= PIGTAIL_LOOP_PASS_OHM, loop_20c
+    # ... AWG 34 at the same length fails it -- the case the check exists for ...
+    assert loop_20c[34] > PIGTAIL_LOOP_PASS_OHM, loop_20c
+    # ... and so does the untrimmed 1 m pigtail at the design gauge, or the trim buys nothing.
+    assert 2 * 1.0 * COPPER_20C_OHM_PER_M[PIGTAIL_DESIGN_AWG] > PIGTAIL_LOOP_PASS_OHM
 
 
 def test_abd05_window_at_the_sensor_pin():
     """The ABD05's own supply window, 4.80-5.20 V, at the SENSOR'S PIN, at the same fully
     stacked corner every other test here uses. HIGH is taken with no downstream drop (the
-    sensor could draw nothing); LOW is the sense-point corner less ABD05_DOWNSTREAM_ALLOWANCE.
+    sensor could draw nothing); LOW is the sense-point corner less ABD05_DOWNSTREAM_ALLOWANCE:
+    the pigtail TRIMMED to PIGTAIL_MAX_M (0.65 m, the build requirement) at AWG 32 and a 40 C
+    conductor, plus the mated J8 contacts and board copper, at 60 mA -- 52.5 mV.
     Task 5b held this open as a strict xfail at U3's own pin (4.810-5.352 V there, F1's drop
     unbudgeted); Task 5c closes it with 3.36k / 1.07k at 0.1 %, sensed after F1:
-    4.853-5.190 V at +5V_ABD, 4.805 V low at the pin."""
+    4.853-5.190 V at +5V_ABD, 4.801 V low at the pin (+0.8 mV), 5.190 V high (+10.0 mV)."""
     d = _u3()
     ok, low_pin, high = abd05_window_at_pin(d["top"], d["bottom"], d["top_tol"], d["bottom_tol"])
     assert ok, (
@@ -438,14 +462,19 @@ def test_abd05_window_at_the_sensor_pin():
         f"{ABD05_FLOOR:.2f}-{ABD05_CEILING:.2f} V (SONOTEC Rev 4.7L, +5 +- 0.2 VDC)")
 
 
-@pytest.mark.parametrize("top,bottom,tol,why", [
-    (12.7e3, 4.02e3, 0.01, "Task 5b's U3 divider: 4.810-5.352 V, 152 mV over at the high end"),
-    (3.12e3, 1.00e3, 0.001, "the brief's example pair: holds at the sense point, but its 4.830 V "
-                            "low corner cannot pay the 47.9 mV pigtail allowance"),
-    (3.36e3, 1.07e3, 0.01, "today's ratio at 1 %: the ratio tolerance alone breaks the window"),
+@pytest.mark.parametrize("top,bottom,tol,allowance,why", [
+    (12.7e3, 4.02e3, 0.01, None, "Task 5b's U3 divider: 4.810-5.352 V, 152 mV over at the high end"),
+    (3.12e3, 1.00e3, 0.001, None, "the brief's example pair: holds at the sense point, but its 4.830 V "
+                                  "low corner cannot pay the trimmed pigtail's 52.5 mV"),
+    (3.36e3, 1.07e3, 0.01, None, "today's ratio at 1 %: the ratio tolerance alone breaks the window"),
+    (3.36e3, 1.07e3, 0.001, downstream_allowance(1.0, 32),
+     "today's divider with the pigtail UNTRIMMED (1 m) at AWG 32: misses by 24 mV -- the trim is "
+     "load-bearing"),
+    (3.36e3, 1.07e3, 0.001, downstream_allowance(PIGTAIL_MAX_M, 34),
+     "today's divider, trimmed to 0.65 m, but at AWG 34: misses by 26 mV -- why the offcut check stays"),
 ])
-def test_the_window_check_rejects_values_that_do_not_meet_it(top, bottom, tol, why):
+def test_the_window_check_rejects_values_that_do_not_meet_it(top, bottom, tol, allowance, why):
     """Negative controls: the same check, fed values known to fail, must fail -- or
     test_abd05_window_at_the_sensor_pin is not checking anything."""
-    ok, low_pin, high = abd05_window_at_pin(top, bottom, tol, tol)
+    ok, low_pin, high = abd05_window_at_pin(top, bottom, tol, tol, allowance)
     assert not ok, f"{why}: {low_pin:.4f}-{high:.4f} V passed the window"
