@@ -32,6 +32,7 @@ from wl_juicer.witness import (
     Dose,
     Fault,
     JuicerConfig,
+    ShortHigh,
     Transition,
     decode,
     volume_ul,
@@ -306,13 +307,28 @@ def test_the_frame_owns_its_lead_and_its_terminator():
         assert tr[0].t_ms == 500.0
 
 
-def test_a_hundred_millisecond_lead_would_forge_a_dose():
-    """Why the lead must be >= T_fault: shorter, and the decoder reads it as a delivery."""
+@pytest.mark.parametrize("lead_ms, forges", [
+    (100.0, False),     # under min_dose_ms (103 ms at 1 rev, 1 kHz): a ShortHigh
+    (103.0, True),      # min_dose_ms itself
+    (200.0, True),      # a 1-revolution dose's own width
+    (399.0, True),      # one millisecond under T_fault
+])
+def test_a_lead_shorter_than_t_fault_would_forge_a_dose(lead_ms, forges):
+    """Why the lead must be >= T_fault: shorter, and the decoder reads it as a delivery.
+
+    Task 9e item 1 changed the 100 ms case this test was written around. The decoder now
+    refuses a HIGH under min_dose_ms, so a 100 ms lead decodes as a ShortHigh: refused,
+    and left in the record as evidence of a supervisor fault. That does not retire the
+    T_fault rule. A lead from min_dose_ms up to T_fault still forges a dose."""
     config = cfg(1)
-    frame = [(1, 100.0)] + config_frame(config)[1:]
+    assert (config.min_dose_ms, config.t_fault_ms) == (103.0, 400.0)
+    frame = [(1, lead_ms)] + config_frame(config)[1:]
     tr = [Transition(0.0, 0)] + frame_to_transitions(frame, 1000.0)
     events = decode(tr, config, record_end_ms=tr[-1].t_ms + 1000.0)
-    assert any(isinstance(e, Dose) for e in events)
+    assert any(isinstance(e, Dose) for e in events) is forges
+    if not forges:
+        assert ShortHigh(start_ms=1000.0, end_ms=1000.0 + lead_ms) in events
+        assert volume_ul(events, config) == 0.0
 
 
 # ----------------------------------------------------- the CFG_PULSE inverter (C-3)
@@ -340,8 +356,17 @@ def test_the_emitted_frame_through_the_inverter_decodes_and_the_unconverted_one_
     wrong = [(inverter(lvl), d) for lvl, d in frame]        # firmware driving net levels raw
     tr = [Transition(0.0, 1)] + frame_to_transitions(wrong, 1000.0)
     forged = decode(tr, config, record_end_ms=tr[-1].t_ms + 1000.0)
+    # The announcement is lost: what the conversion is for, and the reason it stays.
     assert not [e for e in forged if isinstance(e, ConfigAnnouncement)]
-    assert volume_ul(forged, config) > 0     # the failure mode: a disarmed box "delivers"
+    # The failure mode was a disarmed box that "delivers": each inverted config field is
+    # one 60-140 ms HIGH, and review 1 decoded 150 uL from two frames. Since Task 9e item
+    # 1 none of them counts. The preamble and revolutions fields are ShortHighs, shorter
+    # than any certified dose (303 ms at 2 rev, 1 kHz), left in the record as evidence
+    # of the wiring fault. The flags field is a Fault, because its three inverted gaps
+    # read as a preamble.
+    assert volume_ul(forged, config) == 0.0
+    assert not [e for e in forged if isinstance(e, Dose)]
+    assert [type(e) for e in forged].count(ShortHigh) == 2
 
 
 # ------------------------------------------------------------- announced config
@@ -719,20 +744,70 @@ def test_a_gate_held_closed_longer_than_t_fault_reads_as_a_fault_not_a_dose(firm
     assert not [e for e in ev if isinstance(e, Dose)]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "N-2, open for the owner: arming while the hardware gate (RUN_PERMIT AND PARK_N) is held "
-    "low, then the gate rising within T_fault, decodes as a delivered dose. The supervisor "
-    "cannot see the gate."))
-def test_a_gate_rising_soon_after_arm_forges_no_dose(firmware):
+# -------------------------------- N-2 and Task 9e item 1: the decoder's minimum dose width
+
+# The configuration this box announces (1 revolution), at the board's own 1 kHz step
+# clock (gen_juicer_sequencer.py:386-393). DEC and DEC_MAX use spec 5.1's 300 ms fallback.
+OWN_1KHZ = JuicerConfig(1, 200.0, 50.0, True, True)
+
+
+def gate_rising_after_arm(firmware, delay_ms):
+    """N-2's shape. ARM_SW is asserted while the hardware gate (RUN_PERMIT AND PARK_N) is
+    held low, so the mux keeps showing CFG_PULSE: the frame's terminator, then cfg_idle's
+    HIGH, until the gate rises. `t_arm` is recorded at the first time hook after the arm
+    write, one 50 ms loop pass after it, so the HIGH lasts `delay_ms` + 50 ms."""
     def on_time(rig):
         if 1 in rig.arm_writes:
             t_arm = rig.__dict__.setdefault("t_arm", rig.t)
-            rig.env["gate"] = 1 if rig.t >= t_arm + 150.0 else 0
+            rig.env["gate"] = 1 if rig.t >= t_arm + delay_ms else 0
         else:
             rig.env["gate"] = 0
 
     rig = Rig(firmware, good_script)
     rig.on_time = on_time
     rig.run(60)
+    return rig
+
+
+def test_a_gate_rising_soon_after_arm_forges_no_dose(firmware):
+    """N-2's case, until Task 9e item 1 a strict xfail. Decoded with DEC_MAX, as it always
+    was, the 200 ms HIGH is shorter than DEC_MAX's 1054.5 ms minimum dose width, so it is
+    a ShortHigh and not a Dose. It passes because the snapshot is DEC_MAX, a 4-revolution
+    config applied to a box that announced 1. At the box's own configuration the same
+    HIGH still forges a dose: see the strict xfail below."""
+    rig = gate_rising_after_arm(firmware, 150.0)
     ev = rig.events(DEC_MAX)
+    assert not [e for e in ev if isinstance(e, Dose)]
+    assert volume_ul(ev, DEC_MAX) == 0.0
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "ShortHigh"]
+    assert ev[1].revolutions_per_dose == 1
+    assert ev[2].end_ms - ev[2].start_ms == 200.0 < DEC_MAX.min_dose_ms
+
+
+@pytest.mark.parametrize("decode_config", [DEC_MAX, DEC, OWN_1KHZ],
+                         ids=["DEC_MAX", "DEC", "own-1kHz"])
+def test_a_gate_rising_within_the_minimum_after_arm_is_refused_under_any_snapshot(
+        firmware, decode_config):
+    """What the decoder rule closes of N-2. A gate that rises within one loop pass of the
+    arm write leaves a 50 ms HIGH. That is under every configuration's minimum dose width,
+    so it is refused whatever snapshot the reader decodes with."""
+    rig = gate_rising_after_arm(firmware, 0.0)
+    ev = rig.events(decode_config)
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "ShortHigh"]
+    assert ev[2].end_ms - ev[2].start_ms == 50.0 < decode_config.min_dose_ms
+    assert volume_ul(ev, decode_config) == 0.0
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+    "N-2, NARROWED BY TASK 9e ITEM 1 AND STILL OPEN for the owner (Task 9e item 2): a gate "
+    "that rises between min_dose_ms and T_fault after the terminator leaves a HIGH the "
+    "decoder cannot tell from a dose. The window is 297 ms at 1 kHz at every N."))
+@pytest.mark.parametrize("decode_config", [DEC, OWN_1KHZ], ids=["DEC", "own-1kHz"])
+def test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose(
+        firmware, decode_config):
+    """The same 200 ms HIGH as N-2's case above, decoded at the configuration the box
+    announced. It is at least min_dose_ms (154.5 ms for DEC, 103 ms at 1 kHz) and under
+    T_fault, the shape of a healthy 1-revolution dose at 1 kHz, so it decodes as one."""
+    rig = gate_rising_after_arm(firmware, 150.0)
+    ev = rig.events(decode_config)
     assert not [e for e in ev if isinstance(e, Dose)]

@@ -3,10 +3,13 @@
 The line is one digital channel. Design spec sections 2.2 and 2.2.1 define it:
 
     LOW                     armed, healthy, idle
-    HIGH pulse < T_fault    one dose. Rising edge is encoder-confirmed rotor onset
-                            (+/-1 ms); falling edge is confirmed completion.
+    HIGH pulse, at least    one dose. Rising edge is encoder-confirmed rotor onset
+    min_dose and < T_fault  (+/-1 ms); falling edge is confirmed completion.
     HIGH >= T_fault         fault, inhibited, priming, powered off, unplugged, or a
                             dose that started and never completed.
+    HIGH pulse < min_dose   no dose the hardware certifies is this short, so it is
+                            not one (ShortHigh): evidence of a supervisor or wiring
+                            fault on the disarmed path (Task 9e item 1).
     20 ms LOW pulses        configuration announcement, emitted only while the line
     while otherwise HIGH    is HIGH, i.e. only while disarmed.
 
@@ -34,6 +37,38 @@ FAULT_MARGIN_MS = 200.0
 # duration constant is needed: CONFIG_PULSE_MAX_MS already is one, on the same
 # LOW-interval axis _config_frames is already measuring.
 
+# THE MINIMUM DOSE WIDTH (Task 9e item 1, Task 9b review 1 P-2). While the box is
+# disarmed the witness mux shows the supervisor's push-pull CFG_PULSE, so a wrong
+# supervisor can put any HIGH it likes on a LOW line, and before this a 20 ms one
+# counted 50 uL. A HIGH shorter than JuicerConfig.min_dose_ms is now not a Dose. The
+# number is the encoder path's own lower bound, not a tolerance, and comes from three
+# facts of hardware/gen/gen_juicer_sequencer.py:
+#   RISE. DOSE_PULSE is set only through MOVED_N (:3486-3487, :3527-3528): at the dose's
+#     first quadrature transition, or when IDX_FRESH falls at v = 96 (:3469-3470), which
+#     forces the line HIGH even if the rotor never moves. v is 0 at a HOMED dose's start
+#     and the first STEP edge may or may not be counted (the +-1 step of reload slop,
+#     :2714), so the line has risen by the dose's 97th commanded step edge at the latest.
+#   FALL. DOSE_PULSE is reset only through NAND4(DA_N, ...) (:3670-3671), so it cannot
+#     fall while DOSE_ACTIVE is HIGH. DOSE_ACTIVE ends on DOSE_DONE_CLK, which goes LOW
+#     when the count is 0 and GATED_STEP is LOW (:813-822, :1125): the falling edge of the
+#     dose's 200N-th step. The fall's other terms (an honoured crossing, v >= 192 apart,
+#     within the last 96 steps, through a two-stage synchroniser) only make it later.
+#   PERIOD. STEP_CLK is a 4.096 MHz crystal over 2^12, 1000 Hz (:386-393), so a step is
+#     revolution_period_ms / 200 (spec 4.2: one revolution is 200 commanded steps).
+# Edge 97 to the falling edge of step 200N is (200N - 96.5) step periods, so every HIGH
+# the encoder path can certify lasts at least that, whatever the rotor did: the extreme
+# is a rotor that sits still until v = 96 (Task 9d Step 8g's families b and c, certified
+# one revolution short). Rounded down to a whole step, the minimum is (200N - 97) steps:
+# 103, 303, 503 and 703 ms at N = 1-4 and 1 kHz, i.e. N x period x (1 - 0.485/N). The
+# half step it leaves is the slack for recording jitter and crystal error. A healthy
+# dose rises within a step of its start, so its HIGH sits about 96 steps above this.
+# The 192-step crossing floor gives a weaker bound here, not a stronger one: it spaces
+# the honoured crossings, but the rise can trail the dose's start by up to 96 steps.
+# The bound is about the encoder path only. A supervisor HIGH at least this long, from
+# a LOW baseline and shorter than T_fault, still decodes as a Dose.
+STEPS_PER_REVOLUTION = 200
+DOSE_SHORTFALL_STEPS = 97     # a certified HIGH is at most 96.5 steps short of 200N
+
 
 @dataclass(frozen=True)
 class JuicerConfig:
@@ -51,6 +86,17 @@ class JuicerConfig:
     def t_fault_ms(self) -> float:
         return self.nominal_dose_ms + FAULT_MARGIN_MS
 
+    @property
+    def step_ms(self) -> float:
+        return self.revolution_period_ms / STEPS_PER_REVOLUTION
+
+    @property
+    def min_dose_ms(self) -> float:
+        """The shortest HIGH the encoder path can certify as a dose of this many
+        revolutions. See DOSE_SHORTFALL_STEPS for the derivation."""
+        return (STEPS_PER_REVOLUTION * self.revolutions_per_dose
+                - DOSE_SHORTFALL_STEPS) * self.step_ms
+
 
 @dataclass(frozen=True)
 class Transition:
@@ -60,7 +106,8 @@ class Transition:
 
 @dataclass(frozen=True)
 class Dose:
-    """A HIGH interval whose duration classifies it as a dose (< t_fault_ms).
+    """A HIGH interval whose duration classifies it as a dose: shorter than t_fault_ms
+    and, when its completion was observed, at least min_dose_ms.
 
     onset_ms is None when the recording began with the line already HIGH: the
     rising edge that would have proven onset happened before recording started
@@ -85,6 +132,28 @@ class Dose:
 class Fault:
     start_ms: float
     end_ms: float | None        # None: still faulted at the end of the record
+
+
+@dataclass(frozen=True)
+class ShortHigh:
+    """A completed HIGH interval shorter than min_dose_ms. It is not a Dose and
+    volume_ul() never counts it (Task 9e item 1).
+
+    No HIGH the encoder path certifies is this short (see DOSE_SHORTFALL_STEPS), so
+    one with both edges observed did not come from a certified dose. It is evidence of
+    a fault on the disarmed path: the supervisor's CFG_PULSE, which the witness mux
+    shows while ARM is LOW, or the wiring between them. It is kept as its own event,
+    not folded into Fault, because it says something Fault does not. A Fault is a state
+    the box reports: disarmed, inhibited, unpowered, or a dose that did not complete. A
+    ShortHigh is a pulse the box's dose logic could not have made.
+
+    start_ms is None when the recording began with the line already HIGH. The
+    interval's true width is then unknown, and at least what was observed. It is still
+    not counted, because the record cannot show a certified dose, but it is not proof
+    of a fault either.
+    """
+    start_ms: float | None
+    end_ms: float
 
 
 @dataclass(frozen=True)
@@ -262,8 +331,9 @@ def decode(
     transitions: Sequence[Transition],
     config: JuicerConfig,
     record_end_ms: float,
-) -> list[Dose | Fault | ConfigAnnouncement]:
-    """Decode a witness line's transitions into doses, faults and config announcements.
+) -> list[Dose | Fault | ConfigAnnouncement | ShortHigh]:
+    """Decode a witness line's transitions into doses, faults, config announcements
+    and short HIGHs.
 
     `transitions` must be strictly time-ordered with strictly alternating levels;
     one that shares a timestamp with, or repeats the level of, its predecessor
@@ -273,6 +343,16 @@ def decode(
 
     A HIGH interval still open at record_end_ms has no confirmed completion:
     Dose.completion_ms and Fault.end_ms are None rather than record_end_ms.
+
+    A completed HIGH interval shorter than config.min_dose_ms is a ShortHigh, never a
+    Dose (Task 9e item 1). One still open at record_end_ms is not judged on width,
+    since it may yet become a dose; it stays a Dose with completion_ms None, which
+    volume_ul() already refuses to count. The minimum, like T_fault and ul_per_dose,
+    comes from `config`, the session's snapshot, and not from any ConfigAnnouncement
+    in the record. If the box runs more revolutions than the snapshot says, this rule
+    changes nothing: T_fault decides those doses, as before. If it runs fewer, its doses
+    fall below the minimum and decode as ShortHighs, where before they were counted at
+    the snapshot's larger ul_per_dose.
 
     Precondition: the recording is expected to begin with the line LOW (armed,
     idle) -- see design spec 2.2. If it instead begins with the line already
@@ -343,10 +423,13 @@ def decode(
                 continue
             break
         duration = end - start
+        onset_ms = start if observed_start else None
         if forced_fault or duration >= config.t_fault_ms:
             events.append(Fault(start_ms=start, end_ms=end if observed_end else None))
+        elif observed_end and duration < config.min_dose_ms:
+            # Task 9e item 1: shorter than any HIGH the encoder path certifies.
+            events.append(ShortHigh(start_ms=onset_ms, end_ms=end))
         else:
-            onset_ms = start if observed_start else None
             events.append(Dose(onset_ms=onset_ms, completion_ms=end if observed_end else None))
         i = k + 1
     return events
@@ -356,7 +439,8 @@ def volume_ul(events, config: JuicerConfig) -> float:
     """Delivered volume is the count of doses with BOTH edges observed. A dose
     whose completion was never observed (completion_ms is None) has no confirmed
     delivery and cannot contribute here, nor can a HIGH interval that crossed the
-    fault threshold (a Fault, not a Dose)."""
+    fault threshold (a Fault, not a Dose), nor one shorter than min_dose_ms (a
+    ShortHigh, not a Dose)."""
     return sum(
         1 for e in events if isinstance(e, Dose) and e.completion_ms is not None
     ) * config.ul_per_dose

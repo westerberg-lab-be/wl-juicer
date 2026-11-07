@@ -1,7 +1,8 @@
 import pytest
 
 from wl_juicer.witness import (
-    ConfigAnnouncement, Dose, Fault, JuicerConfig, Transition, decode, volume_ul,
+    DOSE_SHORTFALL_STEPS, STEPS_PER_REVOLUTION, ConfigAnnouncement, Dose, Fault,
+    JuicerConfig, ShortHigh, Transition, decode, volume_ul,
 )
 
 CFG = JuicerConfig(
@@ -228,8 +229,87 @@ def test_a_disarmed_box_twenty_millisecond_high_is_not_a_delivered_dose():
     assert not [e for e in events if isinstance(e, Dose)], events
     assert volume_ul(events, CFG) == 0.0
     # Evidence of a supervisor or wiring fault, kept in the record rather than dropped
-    # or folded into Fault. Named by string so this module imports on the old decoder.
-    assert [type(e).__name__ for e in events] == ["ShortHigh"], events
+    # or folded into Fault.
+    assert events == [ShortHigh(start_ms=1000.0, end_ms=1020.0)]
+
+
+def test_the_minimum_dose_width_is_the_encoder_paths_own_bound():
+    """(200N - 97) step periods, a step being revolution_period_ms / 200. Derived in
+    witness.py at DOSE_SHORTFALL_STEPS from gen_juicer_sequencer.py: the line has risen by
+    a dose's 97th commanded step edge (IDX_FRESH forces it at v = 96, +1 for the reload
+    slop) and cannot fall before the falling edge of its 200N-th (DA_N in the completion
+    NAND4). A tolerance picked by hand would not be pinned to anything the board does."""
+    assert (STEPS_PER_REVOLUTION, DOSE_SHORTFALL_STEPS) == (200, 97)
+    at_1khz = [JuicerConfig(n, 200.0, 50.0 * n, True, True) for n in (1, 2, 3, 4)]
+    assert [c.min_dose_ms for c in at_1khz] == [103.0, 303.0, 503.0, 703.0]
+    assert [c.step_ms for c in at_1khz] == [1.0] * 4
+    fallback = [JuicerConfig(n, 300.0, 50.0 * n, True, True) for n in (1, 2, 3, 4)]
+    assert [c.min_dose_ms for c in fallback] == [154.5, 454.5, 754.5, 1054.5]
+    for c in at_1khz + fallback:
+        # Below T_fault, and a healthy dose (200N steps) clears it by 97 steps.
+        assert 0.0 < c.min_dose_ms < c.nominal_dose_ms < c.t_fault_ms
+        assert c.nominal_dose_ms - c.min_dose_ms == pytest.approx(97 * c.step_ms)
+
+
+@pytest.mark.parametrize("revolutions", [1, 2, 3, 4])
+def test_a_high_at_the_minimum_is_a_dose_and_one_millisecond_under_is_not(revolutions):
+    config = JuicerConfig(revolutions, 200.0, 50.0 * revolutions, True, True)
+    m = config.min_dose_ms
+    at = decode([Transition(0.0, 0), Transition(1000.0, 1), Transition(1000.0 + m, 0)],
+                config, record_end_ms=5000.0)
+    assert at == [Dose(onset_ms=1000.0, completion_ms=1000.0 + m)]
+    assert volume_ul(at, config) == config.ul_per_dose
+    under = decode([Transition(0.0, 0), Transition(1000.0, 1),
+                    Transition(1000.0 + m - 1.0, 0)], config, record_end_ms=5000.0)
+    assert under == [ShortHigh(start_ms=1000.0, end_ms=1000.0 + m - 1.0)]
+    assert volume_ul(under, config) == 0.0
+
+
+def test_a_short_high_between_doses_takes_nothing_from_the_doses_around_it():
+    """200 ms dose, 50 ms LOW, a 20 ms HIGH, 50 ms LOW, 200 ms dose: two doses, 100 uL."""
+    tr = [
+        Transition(0.0, 0),
+        Transition(1000.0, 1), Transition(1200.0, 0),
+        Transition(1250.0, 1), Transition(1270.0, 0),
+        Transition(1320.0, 1), Transition(1520.0, 0),
+    ]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert events == [
+        Dose(onset_ms=1000.0, completion_ms=1200.0),
+        ShortHigh(start_ms=1250.0, end_ms=1270.0),
+        Dose(onset_ms=1320.0, completion_ms=1520.0),
+    ]
+    assert volume_ul(events, CFG) == 100.0
+
+
+def test_a_record_that_begins_in_a_short_high_counts_nothing():
+    """I5 x Task 9e item 1. The record begins with the line HIGH and it falls 20 ms later.
+    The rising edge was never witnessed, so the HIGH's true width is unknown, and at least
+    the 20 ms observed. That is under the minimum, so the record cannot show a certified
+    dose here: it is a ShortHigh with no start, and volume_ul() does not count it. An
+    observed tail of at least the minimum is still the I5 Dose, as before."""
+    events = decode([Transition(0.0, 1), Transition(20.0, 0)], CFG, record_end_ms=1000.0)
+    assert events == [ShortHigh(start_ms=None, end_ms=20.0)]
+    assert volume_ul(events, CFG) == 0.0
+
+
+def test_a_high_still_open_at_the_record_end_is_not_judged_on_width():
+    """A HIGH that the record ends inside may yet become a dose. 20 ms in, it stays the
+    unresolved Dose it always was, completion None, and volume_ul() does not count it."""
+    events = decode([Transition(0.0, 0), Transition(1000.0, 1)], CFG,
+                    record_end_ms=1020.0)
+    assert events == [Dose(onset_ms=1000.0, completion_ms=None)]
+    assert volume_ul(events, CFG) == 0.0
+
+
+def test_glitch_bridged_short_highs_are_judged_on_their_merged_width():
+    """Two 20 ms HIGHs either side of a 10 ms LOW glitch are one 50 ms HIGH (C2's
+    bridging), and 50 ms is still under the minimum."""
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1020.0, 0),
+          Transition(1030.0, 1), Transition(1050.0, 0)]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert events == [ShortHigh(start_ms=1000.0, end_ms=1050.0)]
+    assert volume_ul(events, CFG) == 0.0
 
 
 def test_aborted_config_frame_is_not_counted_as_a_delivered_dose():
