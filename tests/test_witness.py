@@ -1,7 +1,9 @@
 import pytest
 
 from wl_juicer.witness import (
-    ConfigAnnouncement, Dose, Fault, JuicerConfig, Transition, decode, volume_ul,
+    BOARD_REVOLUTION_PERIOD_MS, DOSE_SHORTFALL_STEPS, STEPS_PER_REVOLUTION,
+    BridgedHigh, ConfigAnnouncement, Dose, Fault, HighBeforeBaseline, JuicerConfig,
+    PartialAtRecordStart, ShortHigh, Transition, decode, volume_ul,
 )
 
 CFG = JuicerConfig(
@@ -113,7 +115,11 @@ def test_record_ending_mid_dose_has_no_confirmed_completion():
 def test_a_noise_glitch_does_not_erase_the_fault_around_it():
     """C2: a 10 ms LOW glitch is not anchored by a valid 3-pulse preamble, so it
     is noise. The HIGH intervals either side of it must merge back into one
-    fault instead of the trailing fault-length HIGH vanishing."""
+    fault instead of the trailing fault-length HIGH vanishing.
+
+    Unchanged by Task 9e item 1 fix round 2 (ruling R-L34), which keeps C2's merge
+    exactly as it was for a Fault. A merged run under T_fault is now a BridgedHigh,
+    never a Dose: see test_a_bridged_run_is_never_a_dose."""
     tr = [
         Transition(0.0, 0), Transition(1000.0, 1),
         Transition(1020.0, 0), Transition(1030.0, 1),
@@ -146,12 +152,20 @@ def test_config_pulses_never_decode_as_doses():
 def test_record_beginning_mid_dose_has_no_confirmed_onset():
     """I5: if the recording begins with the line already HIGH, transitions[0]'s
     timestamp is only when recording started, not a witnessed rising edge -- it
-    must not be reported as an encoder-confirmed onset. The falling edge here
-    *is* observed, so completion_ms is still reported and volume still counts it."""
+    must not be reported as an encoder-confirmed onset.
+
+    CHANGED BY TASK 9e ITEM 1 FIX ROUND 1 (review 1 I-1, Jake's decision). This test
+    used to pin Dose(onset_ms=None, completion_ms=200.0) and count 50 uL, because the
+    falling edge was observed. It no longer counts. A HIGH the record begins inside may
+    be a dose's tail, or the tail of config_frame's lead, and review 1 counted 50-200 uL
+    from a correct frame recorded from inside that lead. So it is now a
+    PartialAtRecordStart, reported and never counted. The cost is at most one HIGH run
+    per record, the one in flight when recording began. That run can hold a second dose
+    behind a late fall: see test_a_record_start_run_can_hold_a_second_dose_behind_a_late_fall."""
     tr = [Transition(0.0, 1), Transition(200.0, 0)]
     events = decode(tr, CFG, record_end_ms=1000.0)
-    assert events == [Dose(onset_ms=None, completion_ms=200.0)]
-    assert volume_ul(events, CFG) == 50.0
+    assert events == [PartialAtRecordStart(seen_from_ms=0.0, end_ms=200.0)]
+    assert volume_ul(events, CFG) == 0.0
 
 
 def test_config_flags_field_never_decodes_below_one_pulse():
@@ -214,6 +228,332 @@ def test_truncated_config_frame_with_no_terminator_decodes_to_nothing():
         events = decode(tr, CFG, record_end_ms=t + extra)
         assert events == [Fault(start_ms=0.0, end_ms=None)]
         assert volume_ul(events, CFG) == 0.0
+
+
+def test_a_disarmed_box_twenty_millisecond_high_is_not_a_delivered_dose():
+    """Task 9e item 1 (Task 9b review 1 P-2). While the box is disarmed the witness mux
+    shows the supervisor's push-pull CFG_PULSE, so a wrong or faulty supervisor can put
+    a 20 ms HIGH on a LOW line: the shape of one config pulse with its polarity inverted
+    (review 1 C-3 produced exactly this by accident). No dose the hardware certifies is
+    anywhere near that short, and the record must not count 50 uL for it. Spec 4.3's
+    "never that it delivered" is otherwise true only while armed."""
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1020.0, 0)]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert not [e for e in events if isinstance(e, Dose)], events
+    assert volume_ul(events, CFG) == 0.0
+    # Evidence of a supervisor or wiring fault, kept in the record rather than dropped
+    # or folded into Fault.
+    assert events == [ShortHigh(start_ms=1000.0, end_ms=1020.0)]
+
+
+def test_the_minimum_dose_width_is_the_encoder_paths_own_bound():
+    """(200N - 97) step periods, a step being revolution_period_ms / 200. Derived in
+    witness.py at DOSE_SHORTFALL_STEPS from gen_juicer_sequencer.py: the line has risen by
+    a dose's 97th commanded step edge (IDX_FRESH forces it at v = 96, +1 for the reload
+    slop) and cannot fall before the falling edge of its 200N-th (DA_N in the completion
+    NAND4). A tolerance picked by hand would not be pinned to anything the board does.
+
+    CHANGED BY FIX ROUND 1 (review 1 I-2): the step period is the shorter of the
+    snapshot's and the board's (_place_step_clock: STEP_CLK = 4.096 MHz / 4096, 200 ms
+    per revolution). Under spec 5.1's 300 ms fallback this used to pin 154.5-1054.5 ms,
+    and a healthy dose of this 1 kHz board fell under that at N = 2-4. The minimum now
+    stays at 103-703 ms. T_fault still follows the snapshot's period, unchanged."""
+    assert (STEPS_PER_REVOLUTION, DOSE_SHORTFALL_STEPS) == (200, 97)
+    assert BOARD_REVOLUTION_PERIOD_MS == 200.0
+    at_1khz = [JuicerConfig(n, 200.0, 50.0 * n, True, True) for n in (1, 2, 3, 4)]
+    assert [c.min_dose_ms for c in at_1khz] == [103.0, 303.0, 503.0, 703.0]
+    assert [c.step_ms for c in at_1khz] == [1.0] * 4
+    fallback = [JuicerConfig(n, 300.0, 50.0 * n, True, True) for n in (1, 2, 3, 4)]
+    assert [c.min_dose_ms for c in fallback] == [103.0, 303.0, 503.0, 703.0]
+    assert [c.t_fault_ms for c in fallback] == [500.0, 800.0, 1100.0, 1400.0]
+    assert [c.t_fault_ms for c in at_1khz] == [400.0, 600.0, 800.0, 1000.0]
+    # A snapshot period SHORTER than the board's shrinks the minimum: fewer forgeries
+    # refused, never a dose.
+    assert JuicerConfig(1, 100.0, 50.0, True, True).min_dose_ms == 51.5
+    for c in at_1khz + fallback:
+        # Below T_fault, and a healthy dose of this board (200N ms) clears it by 97 ms.
+        assert 0.0 < c.min_dose_ms < c.t_fault_ms
+        assert 200.0 * c.revolutions_per_dose - c.min_dose_ms == 97.0
+
+
+@pytest.mark.parametrize("revolutions", [1, 2, 3, 4])
+def test_a_high_at_the_minimum_is_a_dose_and_one_millisecond_under_is_not(revolutions):
+    config = JuicerConfig(revolutions, 200.0, 50.0 * revolutions, True, True)
+    m = config.min_dose_ms
+    at = decode([Transition(0.0, 0), Transition(1000.0, 1), Transition(1000.0 + m, 0)],
+                config, record_end_ms=5000.0)
+    assert at == [Dose(onset_ms=1000.0, completion_ms=1000.0 + m)]
+    assert volume_ul(at, config) == config.ul_per_dose
+    under = decode([Transition(0.0, 0), Transition(1000.0, 1),
+                    Transition(1000.0 + m - 1.0, 0)], config, record_end_ms=5000.0)
+    assert under == [ShortHigh(start_ms=1000.0, end_ms=1000.0 + m - 1.0)]
+    assert volume_ul(under, config) == 0.0
+
+
+def test_a_short_high_between_doses_takes_nothing_from_the_doses_around_it():
+    """200 ms dose, 50 ms LOW, a 20 ms HIGH, 50 ms LOW, 200 ms dose: two doses, 100 uL."""
+    tr = [
+        Transition(0.0, 0),
+        Transition(1000.0, 1), Transition(1200.0, 0),
+        Transition(1250.0, 1), Transition(1270.0, 0),
+        Transition(1320.0, 1), Transition(1520.0, 0),
+    ]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert events == [
+        Dose(onset_ms=1000.0, completion_ms=1200.0),
+        ShortHigh(start_ms=1250.0, end_ms=1270.0),
+        Dose(onset_ms=1320.0, completion_ms=1520.0),
+    ]
+    assert volume_ul(events, CFG) == 100.0
+
+
+def test_a_snapshot_period_longer_than_the_boards_does_not_refuse_a_healthy_dose():
+    """Task 9e item 1 review 1, I-2. The snapshot says 300 ms per revolution, which is
+    spec 5.1's fallback, but this board's step clock is fixed at 1 kHz (200 ms). A
+    healthy 2-revolution pulse at 1 kHz measures 400.906 ms (tests/test_witness_logic.py).
+    Before this fix, the minimum scaled with the snapshot's period, to 454.5 ms, so the
+    pulse was refused as a ShortHigh and the record lost 100 uL it had delivered."""
+    config = JuicerConfig(2, 300.0, 100.0, True, True)
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1400.906, 0)]
+    events = decode(tr, config, record_end_ms=3000.0)
+    assert events == [Dose(onset_ms=1000.0, completion_ms=1400.906)]
+    assert volume_ul(events, config) == 100.0
+
+
+@pytest.mark.parametrize("revolutions", [1, 2, 3, 4])
+def test_every_healthy_dose_of_this_board_survives_the_fallback_snapshot(revolutions):
+    """The same at every N. The healthy width is the model's 200N + 0.906 ms, and the
+    narrowest full delivery it certifies is the still-then-catch-up rotor's 200N - 95 ms
+    (tests/test_witness_min_width.py). Both count under a 300 ms snapshot, where before
+    this fix N = 2-4 were refused."""
+    config = JuicerConfig(revolutions, 300.0, 50.0 * revolutions, True, True)
+    for width in (200.0 * revolutions + 0.906, 200.0 * revolutions - 95.0):
+        events = decode([Transition(0.0, 0), Transition(1000.0, 1),
+                         Transition(1000.0 + width, 0)], config, record_end_ms=5000.0)
+        assert events == [Dose(onset_ms=1000.0, completion_ms=1000.0 + width)], width
+        assert volume_ul(events, config) == config.ul_per_dose
+
+
+@pytest.mark.parametrize("observed_ms", [20.0, 103.0, 399.0])
+def test_a_record_that_begins_in_a_high_counts_nothing_whatever_its_width(observed_ms):
+    """I5 x Task 9e item 1. The record begins with the line HIGH, and it falls observed_ms
+    later. The rising edge was never witnessed, so the HIGH's true width is unknown, and
+    at least what was observed. Whatever the observed width under T_fault, it is a
+    PartialAtRecordStart and does not count.
+
+    CHANGED BY FIX ROUND 1 (review 1 I-1). This test pinned ShortHigh(start_ms=None) for
+    a 20 ms tail, and an observed tail of at least the minimum stayed the counted I5 Dose.
+    Neither does now. A width judgement needs the rising edge."""
+    events = decode([Transition(0.0, 1), Transition(observed_ms, 0)], CFG,
+                    record_end_ms=1000.0)
+    assert events == [PartialAtRecordStart(seen_from_ms=0.0, end_ms=observed_ms)]
+    assert volume_ul(events, CFG) == 0.0
+
+
+def test_a_record_that_begins_in_a_high_still_faults_once_it_reaches_t_fault():
+    """The record shows a HIGH that lasted t_fault_ms, so it is a Fault, as before; its
+    start_ms is when recording began. A record that never leaves that HIGH is a Fault
+    open at the end. One that ends before T_fault is a PartialAtRecordStart, also open."""
+    assert decode([Transition(0.0, 1), Transition(400.0, 0)], CFG,
+                  record_end_ms=1000.0) == [Fault(start_ms=0.0, end_ms=400.0)]
+    assert decode([Transition(0.0, 1)], CFG, record_end_ms=1000.0) == [
+        Fault(start_ms=0.0, end_ms=None)]
+    assert decode([Transition(0.0, 1)], CFG, record_end_ms=150.0) == [
+        PartialAtRecordStart(seen_from_ms=0.0, end_ms=None)]
+
+
+def test_only_the_records_first_high_can_be_partial():
+    """The cost of the rule, pinned: one HIGH per record at most. Every later HIGH has an
+    observed rising edge and is judged on width as usual."""
+    tr = [Transition(0.0, 1), Transition(150.0, 0),
+          Transition(1000.0, 1), Transition(1200.0, 0)]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert events == [PartialAtRecordStart(seen_from_ms=0.0, end_ms=150.0),
+                      Dose(onset_ms=1000.0, completion_ms=1200.0)]
+    assert volume_ul(events, CFG) == 50.0
+
+
+def test_a_bridged_run_is_never_a_dose():
+    """Task 9e item 1 fix round 2 (ruling R-L34), from review 1's example. Two 90 ms HIGHs
+    split by a 20 ms LOW are bridged (Task 3's C2) into one 200 ms run, the width of a
+    healthy 1-revolution dose. It used to count 50 uL. A real dose is one continuous
+    hardware HIGH (DOSE_PULSE through the mux while ARM is HIGH), so a run the decoder had
+    to bridge is not one. Named by string so this module imports on the round-1 decoder."""
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1090.0, 0),
+          Transition(1110.0, 1), Transition(1200.0, 0)]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert volume_ul(events, CFG) == 0.0, events
+    assert not [e for e in events if isinstance(e, Dose)], events
+    assert [type(e).__name__ for e in events] == ["BridgedHigh"], events
+
+
+@pytest.mark.parametrize("first_low_ms, counted", [
+    (10.0, False),      # the record began 10 ms before a real dose's rise
+    (35.0, False),      # at the ceiling: still could be a config pulse
+    (35.5, True),       # longer than any config pulse: the armed baseline is visible
+    (1000.0, True),
+])
+def test_the_record_start_rules_cost_is_a_dose_after_a_short_first_low(first_low_ms,
+                                                                       counted):
+    """THE COST of fix round 3 (ruling R-L36), pinned. The record begins LOW, and a real
+    200 ms dose rises first_low_ms later. If that first LOW is 35 ms or shorter, the
+    record cannot tell it from a config pulse, nor the HIGH after it from that pulse's
+    frame. So the dose comes before the armed baseline is visible: a HighBeforeBaseline,
+    reported and NOT counted. A first LOW longer than 35 ms shows the baseline, and the
+    dose counts. On the board the refused case is a record started within the last 35 ms
+    of the armed-idle LOW before a dose: at most one HIGH run per record, which can hold
+    a second dose behind a late fall (fix round 4)."""
+    tr = [Transition(0.0, 0), Transition(first_low_ms, 1),
+          Transition(first_low_ms + 200.0, 0)]
+    events = decode(tr, CFG, record_end_ms=first_low_ms + 2000.0)
+    if counted:
+        assert events == [Dose(onset_ms=first_low_ms, completion_ms=first_low_ms + 200.0)]
+        assert volume_ul(events, CFG) == 50.0
+    else:
+        assert events == [HighBeforeBaseline(start_ms=first_low_ms,
+                                             end_ms=first_low_ms + 200.0, bridged_lows=0)]
+        assert volume_ul(events, CFG) == 0.0
+
+
+def test_only_the_first_high_run_can_come_before_the_baseline():
+    """At most one HIGH run per record. A short first LOW, a dose (refused), a 50 ms armed
+    LOW, then a dose: the 50 ms LOW is the baseline, and everything after it is judged as
+    usual."""
+    tr = [Transition(0.0, 0), Transition(10.0, 1), Transition(210.0, 0),
+          Transition(260.0, 1), Transition(460.0, 0)]
+    events = decode(tr, CFG, record_end_ms=2000.0)
+    assert events == [HighBeforeBaseline(start_ms=10.0, end_ms=210.0, bridged_lows=0),
+                      Dose(onset_ms=260.0, completion_ms=460.0)]
+    assert volume_ul(events, CFG) == 50.0
+
+
+def test_a_high_before_the_baseline_that_reaches_t_fault_is_still_a_fault():
+    tr = [Transition(0.0, 0), Transition(10.0, 1), Transition(500.0, 0)]
+    assert decode(tr, CFG, record_end_ms=2000.0) == [Fault(start_ms=10.0, end_ms=500.0)]
+
+
+# Dose shapes from both simulators, in model steps (= ms at 1 kHz), as re-review 1 took
+# them (scratchpad rev9e1/shapes.json; zero-delay, typ and max agree): a healthy dose
+# rises 0.094 after DOSE_ACTIVE and falls at 201 (1 rev) or 401 (2 rev). A dose queued
+# behind a PRIME tap rises 0.094 after the park ends. A lagging rotor (any lag from 2 to 24
+# steps) settles out over the harness's 15 steps and falls at 216.
+HEALTHY_1REV = (0.094, 201.0)
+HEALTHY_2REV = (0.094, 401.0)
+LAGGING_1REV = (0.125, 216.0)
+
+
+@pytest.mark.parametrize("cfg_high_ms, low_ms, revolutions, kind", [
+    (120.0, 0.094, 1, "BridgedHigh"),
+    (60.0, 1.0, 1, "BridgedHigh"),
+    (150.0, 1.0, 2, "BridgedHigh"),
+    (200.0, 0.094, 1, "Fault"),        # the merged run reaches T_fault: a Fault, as ever
+])
+def test_a_dose_queued_behind_a_gate_closure_is_bridged_onto_the_cfg_high(
+        cfg_high_ms, low_ms, revolutions, kind):
+    """R-L34's second named cost (fix round 4, re-review 1 NB-1; ruling R-L37 keeps it).
+    While a PRIME/PURGE tap, its park, or N-2's arming into a closed gate holds ARM LOW,
+    the mux shows the supervisor's CFG_PULSE HIGH. A reward request queued meanwhile
+    starts its dose the moment ARM returns, and both simulators put its rise 0.094 steps
+    later. So the line is CFG HIGH, a LOW of 0.1-1 ms, then a certified dose. If the
+    recorder resolves that LOW, the decoder bridges the dose onto the CFG HIGH. Under
+    T_fault that is a BridgedHigh, reported at 0 uL, where round 0 counted one dose. It
+    fails in the refuse direction, and requests during a PRIME are rare."""
+    config = JuicerConfig(revolutions, 200.0, 50.0 * revolutions, True, True)
+    rise, fall = HEALTHY_2REV if revolutions == 2 else HEALTHY_1REV
+    t_open = 1000.0 + cfg_high_ms                  # ARM returns; the line shows DOSE_PULSE
+    dose_on = t_open + low_ms
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(t_open, 0),
+          Transition(dose_on, 1), Transition(dose_on + (fall - rise), 0)]
+    events = decode(tr, config, record_end_ms=dose_on + 3000.0)
+    assert [type(e).__name__ for e in events] == [kind]
+    assert volume_ul(events, config) == 0.0
+
+
+@pytest.mark.parametrize("start_into_dose_ms", [100.0, 150.0])
+def test_a_record_start_run_can_hold_a_second_dose_behind_a_late_fall(start_into_dose_ms):
+    """THE RECORD-START COST, MEASURED (fix round 4, re-review 1 NB-2). The rule refuses
+    at most one HIGH RUN per record, not one dose. A lagging rotor's pulse falls at 216.
+    The next queued dose starts 50 ms after DOSE_ACTIVE's fall (_place_rate_limit_counter),
+    so the witness LOW between them is 34.1 ms, under the 35 ms ceiling. If the record
+    starts 100 or 150 ms into the first dose, both doses are one onset-less run, a single
+    PartialAtRecordStart at 0 uL. The second dose was fully observed and certified, and
+    it is lost as well. Round 0 counted 50 uL."""
+    rise1, fall1 = LAGGING_1REV
+    rise2, fall2 = 250.0 + HEALTHY_1REV[0], 250.0 + HEALTHY_1REV[1]
+    assert (rise2 - fall1) == pytest.approx(34.094) and rise2 - fall1 <= 35.0
+    t0 = 1000.0 + start_into_dose_ms
+    tr = [Transition(t0, 1), Transition(1000.0 + fall1, 0),
+          Transition(1000.0 + rise2, 1), Transition(1000.0 + fall2, 0)]
+    events = decode(tr, CFG, record_end_ms=1000.0 + fall2 + 2000.0)
+    assert events == [PartialAtRecordStart(seen_from_ms=t0, end_ms=1000.0 + fall2)]
+    assert volume_ul(events, CFG) == 0.0
+
+
+def test_after_a_healthy_fall_the_record_start_run_holds_only_its_own_dose():
+    """The control for the case above: a healthy first dose falls at 201, the LOW before
+    the queued dose is 49.1 ms, and the second dose counts."""
+    rise2, fall2 = 250.0 + HEALTHY_1REV[0], 250.0 + HEALTHY_1REV[1]
+    tr = [Transition(1100.0, 1), Transition(1000.0 + HEALTHY_1REV[1], 0),
+          Transition(1000.0 + rise2, 1), Transition(1000.0 + fall2, 0)]
+    events = decode(tr, CFG, record_end_ms=1000.0 + fall2 + 2000.0)
+    assert events == [PartialAtRecordStart(seen_from_ms=1100.0, end_ms=1201.0),
+                      Dose(onset_ms=1000.0 + rise2, completion_ms=1000.0 + fall2)]
+    assert volume_ul(events, CFG) == 50.0
+
+
+def test_a_high_still_open_at_the_record_end_is_not_judged_on_width():
+    """A HIGH that the record ends inside may yet become a dose. 20 ms in, it stays the
+    unresolved Dose it always was, completion None, and volume_ul() does not count it."""
+    events = decode([Transition(0.0, 0), Transition(1000.0, 1)], CFG,
+                    record_end_ms=1020.0)
+    assert events == [Dose(onset_ms=1000.0, completion_ms=None)]
+    assert volume_ul(events, CFG) == 0.0
+
+
+def test_glitch_bridged_short_highs_are_one_bridged_run():
+    """Two 20 ms HIGHs either side of a 10 ms LOW glitch are one 50 ms run (C2's
+    bridging).
+
+    CHANGED BY FIX ROUND 2 (ruling R-L34). This test was
+    test_glitch_bridged_short_highs_are_judged_on_their_merged_width and pinned a
+    ShortHigh. A bridged run is now a BridgedHigh whatever its width, because bridging
+    is checked before width: it was never one continuous HIGH. Still 0 uL."""
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1020.0, 0),
+          Transition(1030.0, 1), Transition(1050.0, 0)]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert events == [BridgedHigh(start_ms=1000.0, end_ms=1050.0, bridged_lows=1)]
+    assert volume_ul(events, CFG) == 0.0
+
+
+def test_a_bridged_run_that_reaches_t_fault_is_still_a_fault():
+    """C2's merge is unchanged for faults (R-L34): the noise-glitch case above it, and a
+    bridged run that crosses T_fault, decode exactly as before fix round 2."""
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1200.0, 0),
+          Transition(1220.0, 1), Transition(1420.0, 0)]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert events == [Fault(start_ms=1000.0, end_ms=1420.0)]
+    assert volume_ul(events, CFG) == 0.0
+
+
+@pytest.mark.parametrize("gap_ms, kinds", [
+    (50.0, ["Dose", "Dose"]),     # spec 3.1's nominal minimum: never bridged
+    (35.5, ["Dose", "Dose"]),     # just over CONFIG_PULSE_MAX_MS: never bridged
+    (35.0, ["Fault"]),            # at the ceiling: bridged, and the pair reaches T_fault
+    (25.0, ["Fault"]),
+])
+def test_two_doses_are_bridged_only_by_a_low_under_the_config_pulse_ceiling(gap_ms,
+                                                                         kinds):
+    """R-L34's check on the inter-dose gap. Bridging needs a LOW of at most
+    CONFIG_PULSE_MAX_MS (35 ms), below spec 3.1's 50 ms, so two real doses that far apart
+    are never merged. On the board that 50 ms runs from DOSE_ACTIVE's fall, not the
+    witness's (_place_rate_limit_counter), so a pulse that falls more than about 15 ms
+    late leaves a shorter LOW. Two healthy doses bridged that way reach T_fault and are
+    a Fault, as they were before R-L34: both are lost, in the refuse direction."""
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1200.0, 0),
+          Transition(1200.0 + gap_ms, 1), Transition(1400.0 + gap_ms, 0)]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert [type(e).__name__ for e in events] == kinds
+    assert volume_ul(events, CFG) == 50.0 * kinds.count("Dose")
 
 
 def test_aborted_config_frame_is_not_counted_as_a_delivered_dose():

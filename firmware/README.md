@@ -51,9 +51,12 @@ idle, through the inverter function). There is no watchdog yet: that depends on 
 - **N-2, owner decision.** The supervisor cannot see the hardware ARM gate
   (`RUN_PERMIT AND PARK_N`). If it asserts ARM_SW while the gate is held low (PRIME or PURGE held, the
   index park running, or power-on reset), the mux keeps showing CFG_PULSE, the line goes HIGH after the
-  frame's terminator, and a gate rise within T_fault reads as a delivered dose. Options: a
-  buffered read-only gate input (not a divider tap; Task 9c removed those), or return to the
-  hardware-made terminator and fix P-3 in hardware. Pinned by an `xfail(strict)` test.
+  frame's terminator, and a gate rise within T_fault reads as a delivered dose. Task 9e item 1's
+  decoder minimum narrows this without closing it. A gate rise within `min_dose_ms` (103 ms at
+  1 revolution and 1 kHz) now leaves a `ShortHigh`, refused. A rise between `min_dose_ms` and
+  T_fault, 297 ms of window at every N, still reads as a dose. Options: a buffered read-only
+  gate input (not a divider tap; Task 9c removed those), or return to the hardware-made
+  terminator and fix P-3 in hardware. The residual is pinned by an `xfail(strict)` test.
 - **N-5, fails safe.** The sheet and `main.py` call pads 33/34 PA9/PA10, but at reset they are
   PA11/PA12; PA9/PA10 only after `SYSCFG_CFGR1.PA11_RMP`/`PA12_RMP` is set (ST HAL header;
   RM0454 not read). Nothing sets it, so the preset reads 0x0000/0xFFFF, which is illegal and

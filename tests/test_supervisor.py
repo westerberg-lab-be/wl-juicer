@@ -9,6 +9,7 @@ import pytest
 
 from wl_juicer.supervisor import (
     CFG_PULSE_INVERTED,
+    CONFIG_FRAME_TAIL_MS,
     CONFIG_LEAD_MS,
     CONFIG_TERMINATOR_MS,
     MAX_REVOLUTIONS,
@@ -28,10 +29,13 @@ from wl_juicer.supervisor import (
 )
 from wl_juicer.witness import (
     CONFIG_PULSE_MAX_MS,
+    BridgedHigh,
     ConfigAnnouncement,
+    HighBeforeBaseline,
     Dose,
     Fault,
     JuicerConfig,
+    ShortHigh,
     Transition,
     decode,
     volume_ul,
@@ -306,13 +310,179 @@ def test_the_frame_owns_its_lead_and_its_terminator():
         assert tr[0].t_ms == 500.0
 
 
-def test_a_hundred_millisecond_lead_would_forge_a_dose():
-    """Why the lead must be >= T_fault: shorter, and the decoder reads it as a delivery."""
+@pytest.mark.parametrize("lead_ms, forges", [
+    (100.0, False),     # under min_dose_ms (103 ms at 1 rev, 1 kHz): a ShortHigh
+    (103.0, True),      # min_dose_ms itself
+    (200.0, True),      # a 1-revolution dose's own width
+    (399.0, True),      # one millisecond under T_fault
+])
+def test_a_lead_shorter_than_t_fault_would_forge_a_dose(lead_ms, forges):
+    """Why the lead must be >= T_fault: shorter, and the decoder reads it as a delivery.
+
+    Task 9e item 1 changed the 100 ms case this test was written around. The decoder now
+    refuses a HIGH under min_dose_ms, so a 100 ms lead decodes as a ShortHigh: refused,
+    and left in the record as evidence of a supervisor fault. That does not retire the
+    T_fault rule. A lead from min_dose_ms up to T_fault still forges a dose."""
     config = cfg(1)
-    frame = [(1, 100.0)] + config_frame(config)[1:]
+    assert (config.min_dose_ms, config.t_fault_ms) == (103.0, 400.0)
+    frame = [(1, lead_ms)] + config_frame(config)[1:]
     tr = [Transition(0.0, 0)] + frame_to_transitions(frame, 1000.0)
     events = decode(tr, config, record_end_ms=tr[-1].t_ms + 1000.0)
-    assert any(isinstance(e, Dose) for e in events)
+    assert any(isinstance(e, Dose) for e in events) is forges
+    if not forges:
+        assert ShortHigh(start_ms=1000.0, end_ms=1000.0 + lead_ms) in events
+        assert volume_ul(events, config) == 0.0
+
+
+@pytest.mark.parametrize("config, last_pulse_ms, forged_ul", [
+    (cfg(2), 35.0, 0.0),
+    (cfg(2), 35.5, 100.0),
+    (cfg(1, period=300.0), 35.0, 0.0),
+    (cfg(1, period=300.0), 35.5, 50.0),
+    (cfg(2, period=300.0), 35.5, 100.0),
+], ids=["2rev-1kHz-35.0", "2rev-1kHz-35.5", "1rev-300ms-35.0", "1rev-300ms-35.5",
+        "2rev-300ms-35.5"])
+def test_config_pulses_must_be_recorded_at_35_ms_or_less(config, last_pulse_ms, forged_ul):
+    """THE PREMISE the no-forge claim needs (fix round 4, re-review 1 NB-3). config_frame
+    emits its own continuous dose-shaped HIGH: the 400 ms tail, from the last config
+    pulse to the terminator. With the armed baseline visible, only that pulse staying
+    under CONFIG_PULSE_MAX_MS keeps the frame anchored and the tail consumed. Record it
+    at 35.5 ms and the frame is never recognised. The tail then decodes as a Dose: 100 uL
+    at 2 rev and 1 kHz, and 50 and 100 uL at 1 and 2 rev under a 300 ms snapshot. A
+    15.5 ms overrun of a firmware-timed pulse is a firmware fault, so this is stated as a
+    premise. The alternative is option (A), a tail at least the largest T_fault, measured
+    to close it. That is the owner's decision."""
+    frame = config_frame(config)
+    last = max(i for i, (level, ms) in enumerate(frame) if level == 0 and ms == 20.0)
+    frame[last] = (0, last_pulse_ms)
+    tr = [Transition(0.0, 0)] + frame_to_transitions(frame, 1000.0)
+    events = decode(tr, config, record_end_ms=tr[-1].t_ms + 2000.0)
+    assert volume_ul(events, config) == forged_ul, events
+    if forged_ul:
+        assert [e for e in events if isinstance(e, Dose)][0].completion_ms - \
+            [e for e in events if isinstance(e, Dose)][0].onset_ms == CONFIG_FRAME_TAIL_MS
+
+
+@pytest.mark.parametrize("config, t_ms", [
+    pytest.param(cfg(1), t, id=f"1rev-1kHz-t{t:g}") for t in (103.0, 250.0, 399.0)
+] + [
+    pytest.param(cfg(4), t, id=f"4rev-1kHz-t{t:g}") for t in (703.0, 850.0, 999.0)
+] + [
+    pytest.param(cfg(3, period=300.0), t, id=f"3rev-300ms-t{t:g}")
+    for t in (754.5, 900.0, 1099.0)
+])
+def test_a_correct_frame_recorded_from_inside_its_lead_counts_nothing(config, t_ms):
+    """Task 9e item 1 review 1, I-1. The supervisor is behaving and the box is disarmed.
+    config_frame's lead is longer than any T_fault, but it protects a record only if the
+    record saw the lead begin. Here the recording starts t_ms before the first config
+    pulse, inside the lead. So the record opens on a HIGH whose rising edge it never saw,
+    and that HIGH ends at the first pulse. Before this, a HIGH like that was the I5 Dose
+    with onset_ms None and counted: 50, 200 and 150 uL in these three configurations,
+    for every t from min_dose_ms up to T_fault (review 1's measurement). It must count
+    nothing. Named by string so this module imports on the decoder before the fix."""
+    tr = frame_to_transitions(config_frame(config), start_ms=1000.0)
+    first_pulse = tr[1].t_ms                    # tr[0] is the lead's own rising edge
+    tr = [Transition(first_pulse - t_ms, 1)] + tr[1:]
+    events = decode(tr, config, record_end_ms=tr[-1].t_ms + 1000.0)
+    assert volume_ul(events, config) == 0.0, events
+    assert not [e for e in events if isinstance(e, Dose)], events
+    assert [type(e).__name__ for e in events] == ["PartialAtRecordStart",
+                                                  "ConfigAnnouncement"], events
+
+
+@pytest.mark.parametrize("config, start_after_lead_ms", [
+    pytest.param(cfg(2, air=False, flt=False), 1660.0, id="2rev-1kHz-in-rev-field"),
+    pytest.param(cfg(3, air=False, flt=False), 1500.0, id="3rev-1kHz-in-preamble"),
+    pytest.param(cfg(4, air=False, flt=False), 1460.0, id="4rev-1kHz-in-preamble"),
+])
+def test_a_correct_frame_recorded_from_inside_its_pulses_counts_nothing(
+        config, start_after_lead_ms):
+    """The sibling of the case above, which the PartialAtRecordStart rule does not reach.
+    The record starts during a config pulse, a LOW. The first HIGH therefore has an
+    observed rising edge, the end of that pulse. But the frame's preamble is cut, so
+    _config_frames never anchors it. Its remaining short LOWs are bridged as noise (Task
+    3's C2) into one HIGH that runs to the terminator, from min_dose_ms up to T_fault, and
+    it counts. A scratch sweep of every 0.5 ms start offset over the 16 configurations
+    found 100-200 uL at N = 2-4 at 1 kHz, and 50-200 uL at N = 1-4 under a 300 ms
+    snapshot. Volume is asserted first.
+
+    A strict xfail at fix round 1, open for a ruling. Fix round 2 (ruling R-L34) made it
+    a BridgedHigh: a run the decoder had to bridge across a short LOW is never a Dose.
+    CHANGED BY FIX ROUND 3 (ruling R-L36): it is now a HighBeforeBaseline, because the
+    record-start rule comes first in the precedence. The run starts before the record's
+    first LOW longer than 35 ms, so the record cannot say what it was. bridged_lows still
+    records that it was bridged. Not counted either way."""
+    full = frame_to_transitions(config_frame(config), start_ms=1000.0)
+    t0 = full[0].t_ms + start_after_lead_ms
+    level = [x.level for x in full if x.t_ms <= t0][-1]
+    assert level == 0, "the case needs the record to start inside a config pulse"
+    tr = [Transition(t0, level)] + [x for x in full if x.t_ms > t0]
+    events = decode(tr, config, record_end_ms=full[-1].t_ms + 1000.0)
+    assert volume_ul(events, config) == 0.0, events
+    assert not [e for e in events if isinstance(e, Dose)], events
+    assert [type(e).__name__ for e in events] == ["HighBeforeBaseline"], events
+    assert events[0].bridged_lows > 0
+
+
+def forged_start_offsets(period):
+    """A correct frame from a behaving supervisor, after an armed-LOW baseline, recorded
+    from every 0.5 ms start offset: from 100 ms before the lead's rise to 100 ms after
+    the terminator, for all 16 legal configurations. Returns every offset that counts
+    volume, as (config, offset after the lead's rise, events, the frame's transitions)."""
+    forged = []
+    for rev in (1, 2, 3, 4):
+        for air in (False, True):
+            for flt in (False, True):
+                config = cfg(rev, air=air, flt=flt, period=period)
+                full = ([Transition(0.0, 0)]
+                        + frame_to_transitions(config_frame(config), start_ms=1000.0))
+                end = full[-1].t_ms + 1000.0
+                t = full[1].t_ms - 100.0
+                while t <= full[-1].t_ms + 100.0:
+                    level = [x.level for x in full if x.t_ms <= t][-1]
+                    tr = [Transition(t, level)] + [x for x in full if x.t_ms > t]
+                    events = decode(tr, config, record_end_ms=end)
+                    if volume_ul(events, config):
+                        forged.append((config, t - full[1].t_ms, events, full))
+                    t += 0.5
+    return forged
+
+
+@pytest.mark.parametrize("period", [200.0, 300.0], ids=["1kHz", "300ms-snapshot"])
+def test_a_correct_frame_recorded_from_any_instant_counts_nothing(period):
+    """Fix round 2's sweep (ruling R-L34), committed as asked: no start offset may count
+    any volume. Not inside the lead (a PartialAtRecordStart, fix round 1), not inside a
+    pulse (fix round 2's BridgedHigh, then fix round 3's HighBeforeBaseline), not inside
+    the last pulse, which sees the frame's 400 ms tail (HighBeforeBaseline, fix round 3,
+    ruling R-L36), not anywhere else. At fix round 1 this counted at 1480 offsets at
+    1 kHz and 2520 under a 300 ms snapshot. After R-L34 it was a strict xfail at 160 and
+    320, all of them the frame-tail case. Now it is 0 and 0."""
+    forged = forged_start_offsets(period)
+    assert not forged, (
+        f"{len(forged)} start offsets count volume from a correct frame, e.g. "
+        f"(revolutions, ms after the lead's rise, uL) = "
+        f"{[(c.revolutions_per_dose, o, volume_ul(e, c)) for c, o, e, _ in forged[:4]]}")
+
+
+@pytest.mark.parametrize("config", [cfg(2), cfg(1, period=300.0)],
+                         ids=["2rev-1kHz", "1rev-300ms-snapshot"])
+def test_a_record_that_starts_in_the_last_config_pulse_sees_the_tail_before_the_baseline(
+        config):
+    """The case fix round 3 (ruling R-L36) closes, which replaces the fix-round-2 pin of
+    its exact extent. A record started inside the frame's last config pulse opens on a
+    LOW of 20 ms or less. The 400 ms tail after it is one continuous HIGH with an observed
+    rise, ending at the terminator, the record's first LOW longer than 35 ms. So it comes
+    before the armed baseline is visible: a HighBeforeBaseline with no bridging,
+    reported and not counted. At fix round 2 this was a 100 and a 50 uL Dose."""
+    full = frame_to_transitions(config_frame(config), start_ms=1000.0)
+    last_pulse_start, tail_start, terminator = full[-3].t_ms, full[-2].t_ms, full[-1].t_ms
+    assert terminator - tail_start == CONFIG_FRAME_TAIL_MS
+    assert config.min_dose_ms <= CONFIG_FRAME_TAIL_MS < config.t_fault_ms
+    tr = [Transition(last_pulse_start + 5.0, 0)] + full[-2:]
+    events = decode(tr, config, record_end_ms=terminator + 1000.0)
+    assert events == [HighBeforeBaseline(start_ms=tail_start, end_ms=terminator,
+                                         bridged_lows=0)]
+    assert volume_ul(events, config) == 0.0
 
 
 # ----------------------------------------------------- the CFG_PULSE inverter (C-3)
@@ -340,8 +510,19 @@ def test_the_emitted_frame_through_the_inverter_decodes_and_the_unconverted_one_
     wrong = [(inverter(lvl), d) for lvl, d in frame]        # firmware driving net levels raw
     tr = [Transition(0.0, 1)] + frame_to_transitions(wrong, 1000.0)
     forged = decode(tr, config, record_end_ms=tr[-1].t_ms + 1000.0)
+    # The announcement is lost: what the conversion is for, and the reason it stays.
     assert not [e for e in forged if isinstance(e, ConfigAnnouncement)]
-    assert volume_ul(forged, config) > 0     # the failure mode: a disarmed box "delivers"
+    # The failure mode was a disarmed box that "delivers": each inverted config field is
+    # one 60-140 ms HIGH, and review 1 decoded 150 uL from two frames. Since Task 9e item
+    # 1 none of them counts. The preamble and revolutions fields were ShortHighs, shorter
+    # than any certified dose (303 ms at 2 rev, 1 kHz); since fix round 2 (R-L34) they are
+    # BridgedHighs, because each is a run bridged across the field's own inverted 20 ms
+    # gaps, and bridging is checked before width. Both are left in the record as
+    # evidence of the wiring fault. The flags field is a Fault, because its three
+    # inverted gaps read as a preamble.
+    assert volume_ul(forged, config) == 0.0
+    assert not [e for e in forged if isinstance(e, Dose)]
+    assert [type(e) for e in forged].count(BridgedHigh) == 2
 
 
 # ------------------------------------------------------------- announced config
@@ -719,20 +900,81 @@ def test_a_gate_held_closed_longer_than_t_fault_reads_as_a_fault_not_a_dose(firm
     assert not [e for e in ev if isinstance(e, Dose)]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "N-2, open for the owner: arming while the hardware gate (RUN_PERMIT AND PARK_N) is held "
-    "low, then the gate rising within T_fault, decodes as a delivered dose. The supervisor "
-    "cannot see the gate."))
-def test_a_gate_rising_soon_after_arm_forges_no_dose(firmware):
+# -------------------------------- N-2 and Task 9e item 1: the decoder's minimum dose width
+
+# The configuration this box announces (1 revolution), at the board's own 1 kHz step
+# clock (gen_juicer_sequencer.py:386-393). DEC and DEC_MAX use spec 5.1's 300 ms fallback.
+OWN_1KHZ = JuicerConfig(1, 200.0, 50.0, True, True)
+
+
+def gate_rising_after_arm(firmware, delay_ms):
+    """N-2's shape. ARM_SW is asserted while the hardware gate (RUN_PERMIT AND PARK_N) is
+    held low, so the mux keeps showing CFG_PULSE: the frame's terminator, then cfg_idle's
+    HIGH, until the gate rises. `t_arm` is recorded at the first time hook after the arm
+    write, one 50 ms loop pass after it, so the HIGH lasts `delay_ms` + 50 ms."""
     def on_time(rig):
         if 1 in rig.arm_writes:
             t_arm = rig.__dict__.setdefault("t_arm", rig.t)
-            rig.env["gate"] = 1 if rig.t >= t_arm + 150.0 else 0
+            rig.env["gate"] = 1 if rig.t >= t_arm + delay_ms else 0
         else:
             rig.env["gate"] = 0
 
     rig = Rig(firmware, good_script)
     rig.on_time = on_time
     rig.run(60)
+    return rig
+
+
+def test_n2_gate_high_under_a_four_revolution_snapshot_is_a_short_high(firmware):
+    """N-2's case, until Task 9e item 1 a strict xfail named
+    test_a_gate_rising_soon_after_arm_forges_no_dose. Renamed at fix round 1 (review 1
+    M-2), because that name said N-2 was closed, and it is not.
+
+    Decoded with DEC_MAX, as it always was, the 200 ms HIGH is shorter than DEC_MAX's
+    703 ms minimum dose width, so it is a ShortHigh and not a Dose. (Before fix round 1's
+    period cap that minimum was 1054.5 ms.) It passes only because the snapshot is
+    DEC_MAX, a 4-revolution config applied to a box that announced 1. At the box's own
+    configuration the same HIGH still forges a dose: see the strict xfail below."""
+    rig = gate_rising_after_arm(firmware, 150.0)
     ev = rig.events(DEC_MAX)
+    assert not [e for e in ev if isinstance(e, Dose)]
+    assert volume_ul(ev, DEC_MAX) == 0.0
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "ShortHigh"]
+    assert ev[1].revolutions_per_dose == 1
+    assert ev[2].end_ms - ev[2].start_ms == 200.0 < DEC_MAX.min_dose_ms
+
+
+@pytest.mark.parametrize("decode_config", [DEC_MAX, DEC, OWN_1KHZ],
+                         ids=["DEC_MAX", "DEC", "own-1kHz"])
+def test_a_gate_rising_within_the_minimum_after_arm_is_refused_under_any_snapshot(
+        firmware, decode_config):
+    """What the decoder rule closes of N-2. A gate that rises within one loop pass of the
+    arm write leaves a 50 ms HIGH. That is under every configuration's minimum dose width,
+    so it is refused whatever snapshot the reader decodes with."""
+    rig = gate_rising_after_arm(firmware, 0.0)
+    ev = rig.events(decode_config)
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "ShortHigh"]
+    assert ev[2].end_ms - ev[2].start_ms == 50.0 < decode_config.min_dose_ms
+    assert volume_ul(ev, decode_config) == 0.0
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+    "N-2, NARROWED BY TASK 9e ITEM 1 AND STILL OPEN for the owner (Task 9e item 2): a gate "
+    "that rises between min_dose_ms and T_fault after the terminator leaves a HIGH the "
+    "decoder cannot tell from a dose. The window, T_fault - min_dose_ms, is 297 ms at the "
+    "board's 1 kHz at every N (own-1kHz), and 100N + 297 ms under a 300 ms snapshot: "
+    "397 ms for DEC."))
+@pytest.mark.parametrize("decode_config", [DEC, OWN_1KHZ], ids=["DEC", "own-1kHz"])
+def test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose(
+        firmware, decode_config):
+    """The same 200 ms HIGH as N-2's case above, decoded at the configuration the box
+    announced. It is at least min_dose_ms (103 ms for both, DEC's period being capped at
+    the board's since fix round 1) and under T_fault, the shape of a healthy 1-revolution
+    dose at 1 kHz, so it decodes as one.
+
+    The forged volume is asserted first (review 1 M-2), so this XFAIL turns into an XPASS
+    on the welfare number itself, not only on the event type."""
+    rig = gate_rising_after_arm(firmware, 150.0)
+    ev = rig.events(decode_config)
+    assert volume_ul(ev, decode_config) == 0.0
     assert not [e for e in ev if isinstance(e, Dose)]
