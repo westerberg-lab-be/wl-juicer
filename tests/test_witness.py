@@ -216,6 +216,22 @@ def test_truncated_config_frame_with_no_terminator_decodes_to_nothing():
         assert volume_ul(events, CFG) == 0.0
 
 
+def test_a_disarmed_box_twenty_millisecond_high_is_not_a_delivered_dose():
+    """Task 9e item 1 (Task 9b review 1 P-2). While the box is disarmed the witness mux
+    shows the supervisor's push-pull CFG_PULSE, so a wrong or faulty supervisor can put
+    a 20 ms HIGH on a LOW line: the shape of one config pulse with its polarity inverted
+    (review 1 C-3 produced exactly this by accident). No dose the hardware certifies is
+    anywhere near that short, and the record must not count 50 uL for it. Spec 4.3's
+    "never that it delivered" is otherwise true only while armed."""
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1020.0, 0)]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert not [e for e in events if isinstance(e, Dose)], events
+    assert volume_ul(events, CFG) == 0.0
+    # Evidence of a supervisor or wiring fault, kept in the record rather than dropped
+    # or folded into Fault. Named by string so this module imports on the old decoder.
+    assert [type(e).__name__ for e in events] == ["ShortHigh"], events
+
+
 def test_aborted_config_frame_is_not_counted_as_a_delivered_dose():
     """Fix round 2: the I4 x C2 interaction. I4 (fix round 1c) marked a frame's
     pulses consumed only inside the validated branch, so a rejected attempt
