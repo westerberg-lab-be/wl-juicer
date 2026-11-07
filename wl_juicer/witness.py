@@ -15,6 +15,9 @@ The line is one digital channel. Design spec sections 2.2 and 2.2.1 define it:
                             counted (Task 9e item 1 fix round 1).
     HIGH < T_fault bridged  not one continuous HIGH, so not a dose (BridgedHigh).
     across short LOWs       Never counted (Task 9e item 1 fix round 2, R-L34).
+    HIGH < T_fault before   the armed baseline is not yet visible, so the record
+    the record's first      cannot say what the HIGH was (HighBeforeBaseline).
+    LOW > 35 ms             Never counted (Task 9e item 1 fix round 3, R-L36).
     20 ms LOW pulses        configuration announcement, emitted only while the line
     while otherwise HIGH    is HIGH, i.e. only while disarmed.
 
@@ -209,6 +212,38 @@ class PartialAtRecordStart:
     """
     seen_from_ms: float
     end_ms: float | None
+
+
+@dataclass(frozen=True)
+class HighBeforeBaseline:
+    """A HIGH run, rising edge observed and shorter than t_fault_ms, that starts before
+    the record's first LOW longer than CONFIG_PULSE_MAX_MS. volume_ul() never counts it
+    (Task 9e item 1 fix round 3, ruling R-L36).
+
+    That first long LOW is the first point at which the armed baseline is visible. Until
+    the record has shown one, it cannot tell a LOW it began inside from a config pulse,
+    nor the HIGH after that LOW from the frame that pulse belongs to. The case this closes
+    is a correct config frame recorded from inside its last config pulse. The HIGH after
+    it is the frame's 400 ms tail, one continuous HIGH with an observed rise, ending at
+    the terminator, and at fix round 2 it counted 50-100 uL. The rule holds whatever the
+    supervisor emits, so it covers the class, not only that frame.
+
+    It is the record-start rule's sibling of PartialAtRecordStart. That event is the
+    case where the rise was not seen at all, and this one the case where it was but its
+    context was not. A HIGH before the baseline that reaches t_fault_ms is still a Fault.
+
+    THE COST: at most one dose per record that would otherwise have counted. Only one
+    HIGH run can start before the first long LOW, because a short LOW after it is
+    bridged into it. On the board it is a real dose only if the record started within
+    the last 35 ms of the armed-idle LOW before that dose. That is the same class Jake
+    accepted for the record-start rule.
+
+    end_ms is None if the run was still HIGH at record_end_ms. bridged_lows is how many
+    short LOWs the run was bridged across, 0 for a continuous HIGH.
+    """
+    start_ms: float
+    end_ms: float | None
+    bridged_lows: int
 
 
 @dataclass(frozen=True)
@@ -430,15 +465,21 @@ def decode(
     config: JuicerConfig,
     record_end_ms: float,
 ) -> list[Dose | Fault | ConfigAnnouncement | ShortHigh | PartialAtRecordStart
-          | BridgedHigh]:
+          | BridgedHigh | HighBeforeBaseline]:
     """Decode a witness line's transitions into doses, faults, config announcements,
     short HIGHs, bridged HIGHs and a partial HIGH at the record's start.
 
     A HIGH run the decoder had to bridge across a short LOW (Task 3's C2) is a Fault if
     it reaches t_fault_ms, as before, and otherwise a BridgedHigh, never a Dose (Task 9e
-    item 1 fix round 2, R-L34). Precedence, for a run under t_fault_ms: an unobserved
-    rising edge makes it a PartialAtRecordStart; then bridging makes it a BridgedHigh;
-    then width under min_dose_ms makes it a ShortHigh.
+    item 1 fix round 2, R-L34). No HIGH before the record's first LOW longer than
+    CONFIG_PULSE_MAX_MS is a Dose (fix round 3, R-L36). Precedence, for a run under
+    t_fault_ms:
+      1. its rising edge preceded the record: PartialAtRecordStart;
+      2. it starts before that first long LOW: HighBeforeBaseline;
+      3. it was bridged across a short LOW: BridgedHigh;
+      4. it is narrower than min_dose_ms: ShortHigh;
+      5. otherwise a Dose.
+    1 and 2 are the record-start rule, siblings that say whether the rise was seen.
 
     `transitions` must be strictly time-ordered with strictly alternating levels;
     one that shares a timestamp with, or repeats the level of, its predecessor
@@ -486,9 +527,15 @@ def decode(
         for i, interval in enumerate(iv)
     ]
     consumed, outcomes, fault_span_end = _config_frames(iv, is_short_low)
+    # Task 9e item 1 fix round 3 (ruling R-L36): the first LOW longer than
+    # CONFIG_PULSE_MAX_MS is the first point at which the armed baseline is visible.
+    # No HIGH run that starts before it is judged a Dose (HighBeforeBaseline). A LOW
+    # at index 0 counts by its observed width, since its true width is at least that.
+    baseline = next((j for j, interval in enumerate(iv) if interval.level == 0
+                     and interval.end - interval.start > CONFIG_PULSE_MAX_MS), n)
 
     events: list[Dose | Fault | ConfigAnnouncement | ShortHigh | PartialAtRecordStart
-                 | BridgedHigh] = []
+                 | BridgedHigh | HighBeforeBaseline] = []
     i = 0
     while i < n:
         if consumed[i]:
@@ -551,6 +598,11 @@ def decode(
             # Task 9e item 1 fix round 1: its rising edge preceded the record.
             events.append(PartialAtRecordStart(seen_from_ms=start,
                                                end_ms=end if observed_end else None))
+        elif i < baseline:
+            # Task 9e item 1 fix round 3 (R-L36): before the armed baseline is visible.
+            events.append(HighBeforeBaseline(start_ms=start,
+                                             end_ms=end if observed_end else None,
+                                             bridged_lows=bridged_lows))
         elif bridged_lows:
             # Task 9e item 1 fix round 2 (R-L34): not one continuous HIGH.
             events.append(BridgedHigh(start_ms=start,
@@ -574,6 +626,8 @@ def volume_ul(events, config: JuicerConfig) -> float:
       * a Fault, a HIGH that reached t_fault_ms;
       * a ShortHigh, a completed HIGH shorter than min_dose_ms;
       * a PartialAtRecordStart, a HIGH whose rising edge preceded the record;
+      * a HighBeforeBaseline, a HIGH before the record's first LOW longer than
+        CONFIG_PULSE_MAX_MS;
       * a BridgedHigh, a run bridged across a short LOW, so not one continuous HIGH."""
     return sum(
         1 for e in events if isinstance(e, Dose) and e.completion_ms is not None

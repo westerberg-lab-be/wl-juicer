@@ -31,6 +31,7 @@ from wl_juicer.witness import (
     CONFIG_PULSE_MAX_MS,
     BridgedHigh,
     ConfigAnnouncement,
+    HighBeforeBaseline,
     Dose,
     Fault,
     JuicerConfig,
@@ -376,10 +377,12 @@ def test_a_correct_frame_recorded_from_inside_its_pulses_counts_nothing(
     found 100-200 uL at N = 2-4 at 1 kHz, and 50-200 uL at N = 1-4 under a 300 ms
     snapshot. Volume is asserted first.
 
-    A strict xfail at fix round 1, open for a ruling. Fix round 2 (ruling R-L34): a run
-    the decoder had to bridge across a short LOW is never a Dose, so this is a
-    BridgedHigh, reported and not counted. Named by string so this module imports on the
-    decoder before that fix."""
+    A strict xfail at fix round 1, open for a ruling. Fix round 2 (ruling R-L34) made it
+    a BridgedHigh: a run the decoder had to bridge across a short LOW is never a Dose.
+    CHANGED BY FIX ROUND 3 (ruling R-L36): it is now a HighBeforeBaseline, because the
+    record-start rule comes first in the precedence. The run starts before the record's
+    first LOW longer than 35 ms, so the record cannot say what it was. bridged_lows still
+    records that it was bridged. Not counted either way."""
     full = frame_to_transitions(config_frame(config), start_ms=1000.0)
     t0 = full[0].t_ms + start_after_lead_ms
     level = [x.level for x in full if x.t_ms <= t0][-1]
@@ -388,7 +391,8 @@ def test_a_correct_frame_recorded_from_inside_its_pulses_counts_nothing(
     events = decode(tr, config, record_end_ms=full[-1].t_ms + 1000.0)
     assert volume_ul(events, config) == 0.0, events
     assert not [e for e in events if isinstance(e, Dose)], events
-    assert [type(e).__name__ for e in events] == ["BridgedHigh"], events
+    assert [type(e).__name__ for e in events] == ["HighBeforeBaseline"], events
+    assert events[0].bridged_lows > 0
 
 
 def forged_start_offsets(period):
@@ -415,19 +419,15 @@ def forged_start_offsets(period):
     return forged
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "Found at Task 9e item 1 fix round 2, OPEN for a ruling: a record that starts inside "
-    "the frame's LAST config pulse sees the 400 ms frame tail as one continuous HIGH with "
-    "an observed rising edge, ending at the terminator. No bridging is involved, so "
-    "R-L34 cannot reach it; it counts wherever min_dose_ms <= 400 ms < T_fault."))
 @pytest.mark.parametrize("period", [200.0, 300.0], ids=["1kHz", "300ms-snapshot"])
 def test_a_correct_frame_recorded_from_any_instant_counts_nothing(period):
     """Fix round 2's sweep (ruling R-L34), committed as asked: no start offset may count
     any volume. Not inside the lead (a PartialAtRecordStart, fix round 1), not inside a
-    pulse whose frame then bridges (a BridgedHigh, fix round 2), not anywhere else. At fix
-    round 1 this counted at 1480 offsets at 1 kHz and 2520 under a 300 ms snapshot. After
-    R-L34 it counts at 160 and 320, every one of them the frame-tail case that the test
-    below pins exactly."""
+    pulse (fix round 2's BridgedHigh, then fix round 3's HighBeforeBaseline), not inside
+    the last pulse, which sees the frame's 400 ms tail (HighBeforeBaseline, fix round 3,
+    ruling R-L36), not anywhere else. At fix round 1 this counted at 1480 offsets at
+    1 kHz and 2520 under a 300 ms snapshot. After R-L34 it was a strict xfail at 160 and
+    320, all of them the frame-tail case. Now it is 0 and 0."""
     forged = forged_start_offsets(period)
     assert not forged, (
         f"{len(forged)} start offsets count volume from a correct frame, e.g. "
@@ -435,28 +435,25 @@ def test_a_correct_frame_recorded_from_any_instant_counts_nothing(period):
         f"{[(c.revolutions_per_dose, o, volume_ul(e, c)) for c, o, e, _ in forged[:4]]}")
 
 
-@pytest.mark.parametrize("period, revolutions_that_forge", [
-    (200.0, {2}), (300.0, {1, 2})], ids=["1kHz", "300ms-snapshot"])
-def test_the_only_record_start_that_still_counts_is_inside_the_last_config_pulse(
-        period, revolutions_that_forge):
-    """The residual of the sweep above, pinned so it cannot grow unseen. Every forged start
-    offset lies inside the frame's last config pulse. It decodes as exactly one Dose, the
-    CONFIG_FRAME_TAIL_MS HIGH from that pulse's end to the terminator. It happens only at
-    the revolutions where min_dose_ms <= the tail < T_fault: 2 at 1 kHz, 1 and 2 under a
-    300 ms snapshot. That is 160 and 320 offsets, 40 per configuration (a 20 ms pulse at
-    0.5 ms). If this fails, the residual has moved: read the xfail above."""
-    forged = forged_start_offsets(period)
-    assert {c.revolutions_per_dose for c, _, _, _ in forged} == revolutions_that_forge
-    assert len(forged) == 40 * 4 * len(revolutions_that_forge)
-    for config, offset, events, full in forged:
-        last_pulse_start, tail_start, terminator = (full[-3].t_ms, full[-2].t_ms,
-                                                    full[-1].t_ms)
-        t0 = full[1].t_ms + offset
-        assert last_pulse_start <= t0 < tail_start, (config, offset)
-        assert tail_start - full[-3].t_ms <= CONFIG_PULSE_MAX_MS
-        assert terminator - tail_start == CONFIG_FRAME_TAIL_MS
-        assert events == [Dose(onset_ms=tail_start, completion_ms=terminator)], events
-        assert config.min_dose_ms <= CONFIG_FRAME_TAIL_MS < config.t_fault_ms
+@pytest.mark.parametrize("config", [cfg(2), cfg(1, period=300.0)],
+                         ids=["2rev-1kHz", "1rev-300ms-snapshot"])
+def test_a_record_that_starts_in_the_last_config_pulse_sees_the_tail_before_the_baseline(
+        config):
+    """The case fix round 3 (ruling R-L36) closes, which replaces the fix-round-2 pin of
+    its exact extent. A record started inside the frame's last config pulse opens on a
+    LOW of 20 ms or less. The 400 ms tail after it is one continuous HIGH with an observed
+    rise, ending at the terminator, the record's first LOW longer than 35 ms. So it comes
+    before the armed baseline is visible: a HighBeforeBaseline with no bridging,
+    reported and not counted. At fix round 2 this was a 100 and a 50 uL Dose."""
+    full = frame_to_transitions(config_frame(config), start_ms=1000.0)
+    last_pulse_start, tail_start, terminator = full[-3].t_ms, full[-2].t_ms, full[-1].t_ms
+    assert terminator - tail_start == CONFIG_FRAME_TAIL_MS
+    assert config.min_dose_ms <= CONFIG_FRAME_TAIL_MS < config.t_fault_ms
+    tr = [Transition(last_pulse_start + 5.0, 0)] + full[-2:]
+    events = decode(tr, config, record_end_ms=terminator + 1000.0)
+    assert events == [HighBeforeBaseline(start_ms=tail_start, end_ms=terminator,
+                                         bridged_lows=0)]
+    assert volume_ul(events, config) == 0.0
 
 
 # ----------------------------------------------------- the CFG_PULSE inverter (C-3)

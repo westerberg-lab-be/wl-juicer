@@ -2,8 +2,8 @@ import pytest
 
 from wl_juicer.witness import (
     BOARD_REVOLUTION_PERIOD_MS, DOSE_SHORTFALL_STEPS, STEPS_PER_REVOLUTION,
-    BridgedHigh, ConfigAnnouncement, Dose, Fault, JuicerConfig, PartialAtRecordStart,
-    ShortHigh, Transition, decode, volume_ul,
+    BridgedHigh, ConfigAnnouncement, Dose, Fault, HighBeforeBaseline, JuicerConfig,
+    PartialAtRecordStart, ShortHigh, Transition, decode, volume_ul,
 )
 
 CFG = JuicerConfig(
@@ -384,6 +384,49 @@ def test_a_bridged_run_is_never_a_dose():
     assert volume_ul(events, CFG) == 0.0, events
     assert not [e for e in events if isinstance(e, Dose)], events
     assert [type(e).__name__ for e in events] == ["BridgedHigh"], events
+
+
+@pytest.mark.parametrize("first_low_ms, counted", [
+    (10.0, False),      # the record began 10 ms before a real dose's rise
+    (35.0, False),      # at the ceiling: still could be a config pulse
+    (35.5, True),       # longer than any config pulse: the armed baseline is visible
+    (1000.0, True),
+])
+def test_the_record_start_rules_cost_is_a_dose_after_a_short_first_low(first_low_ms,
+                                                                       counted):
+    """THE COST of fix round 3 (ruling R-L36), pinned. The record begins LOW, and a real
+    200 ms dose rises first_low_ms later. If that first LOW is 35 ms or shorter, the
+    record cannot tell it from a config pulse, nor the HIGH after it from that pulse's
+    frame. So the dose comes before the armed baseline is visible: a HighBeforeBaseline,
+    reported and NOT counted. A first LOW longer than 35 ms shows the baseline, and the
+    dose counts. On the board the refused case is a record started within the last 35 ms
+    of the armed-idle LOW before a dose: at most one dose per record."""
+    tr = [Transition(0.0, 0), Transition(first_low_ms, 1),
+          Transition(first_low_ms + 200.0, 0)]
+    events = decode(tr, CFG, record_end_ms=first_low_ms + 2000.0)
+    if counted:
+        assert events == [Dose(onset_ms=first_low_ms, completion_ms=first_low_ms + 200.0)]
+        assert volume_ul(events, CFG) == 50.0
+    else:
+        assert events == [HighBeforeBaseline(start_ms=first_low_ms,
+                                             end_ms=first_low_ms + 200.0, bridged_lows=0)]
+        assert volume_ul(events, CFG) == 0.0
+
+
+def test_only_the_first_high_run_can_come_before_the_baseline():
+    """At most one per record. A short first LOW, a dose (refused), a 50 ms armed LOW, then
+    a dose: the 50 ms LOW is the baseline, and everything after it is judged as usual."""
+    tr = [Transition(0.0, 0), Transition(10.0, 1), Transition(210.0, 0),
+          Transition(260.0, 1), Transition(460.0, 0)]
+    events = decode(tr, CFG, record_end_ms=2000.0)
+    assert events == [HighBeforeBaseline(start_ms=10.0, end_ms=210.0, bridged_lows=0),
+                      Dose(onset_ms=260.0, completion_ms=460.0)]
+    assert volume_ul(events, CFG) == 50.0
+
+
+def test_a_high_before_the_baseline_that_reaches_t_fault_is_still_a_fault():
+    tr = [Transition(0.0, 0), Transition(10.0, 1), Transition(500.0, 0)]
+    assert decode(tr, CFG, record_end_ms=2000.0) == [Fault(start_ms=10.0, end_ms=500.0)]
 
 
 def test_a_high_still_open_at_the_record_end_is_not_judged_on_width():
