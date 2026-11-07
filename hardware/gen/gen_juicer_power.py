@@ -68,8 +68,11 @@ POWER_SHEETFILE = "sheets/power.kicad_sch"  # exactly as juicer.kicad_sch's own 
 CONTRACT_NETS = {"VBAT", "+5V", "+3V3", "GND", "CHASSIS", "+5V_ABD", "VBAT_SENSE"}
 assert len(CONTRACT_NETS) == 7
 
-# Consumed, not produced, by this sheet -- Task 7 (sequencer) produces it. Referenced here
-# only in comments/docstrings; QUIET is not asserted anywhere as this file's own output.
+# QUIET is produced by Task 7 (sequencer) and is not this sheet's output. Since Task 5d this
+# sheet does not consume it directly either: it consumes QUIET_N, QUIET inverted by a spare
+# 74HCT04 unit on the sensors sheet (gen_juicer_sensors.py _place_level_shifters()), which
+# drives Q3's level shifter here -- see _place_sensor_rail(). QUIET_N is a cross-sheet label,
+# not a contract net, the same standing as Step 8g's ENCODER_Z/ENC_Z_N.
 
 # ---------------------------------------------------------------------------
 # Footprints. Every one checked directly against this machine's installed KiCad footprint
@@ -86,6 +89,9 @@ FOOTPRINT_C_BULK = "Capacitor_SMD:C_0805_2012Metric"        # 10uF bulk at LDO I
 # part and the derating figure used.
 FOOTPRINT_C_BULK_HV = "Capacitor_SMD:C_1210_3225Metric"
 FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"               # AO3401A (Q2, Q3)
+FOOTPRINT_TO92 = "Package_TO_SOT_THT:TO-92"                 # 2N3904, Q3's level shifter (Task
+# 5d) -- the same part and land as gen_juicer_drive.py's four bridge-gate shifters, so no new
+# BOM line; Package_TO_SOT_THT is already registered (Q1's TO-220).
 FOOTPRINT_TO220 = "Package_TO_SOT_THT:TO-220-3_Vertical"    # IRF9540N (Q1) -- same TO-220
 # hand-solderable family as hardware/part-selection.md Sec.6's own IRF510PBF (the drive's
 # pass MOSFET), matching this project's global hand-solderability constraint.
@@ -201,6 +207,7 @@ Y_NOTE4 = GRID(12 * ROW_PITCH)               # Step 4a: +5V LDO dropout budget
 Y_NOTE5 = GRID(13 * ROW_PITCH)               # Step 4b: bulk-cap-does-nothing-for-sag + TH-001
 Y_NOTE6 = GRID(14 * ROW_PITCH)               # Step 5: single-point-reference warning
 Y_NOTE7 = GRID(15 * ROW_PITCH)               # Task 5c: +5V_ABD regulation point and ratings
+Y_NOTE8 = GRID(16 * ROW_PITCH)               # Task 5d: Q3's gate drive
 NOTE_DY = GRID(5.08)
 
 
@@ -371,9 +378,9 @@ def _place_pack_and_switch(sch, refs):
     No pull-up is added on PWR_SW or SW_CHG_INH: both switch positions are break-before-
     make/make-before-break CONTACTS, not open-collector-style signals, so each resting
     position already defines its own node solidly (a real gap exists only during the
-    momentary act of switching, not in either resting state) -- unlike Q3's own QUIET-driven
-    gate (_place_sensor_rail()), whose driving sheet does not exist yet in this build and
-    which therefore DOES get a defensive pull-up.
+    momentary act of switching, not in either resting state) -- unlike Q3's gate
+    (_place_sensor_rail()), whose pull-up to VBAT is the OFF half of its level shifter (Task
+    5d).
 
     Q1 (IRF9540N, TO-220, -23A/-100V/117mOhm per its own stock Description property):
     carries VCELL->VBAT's real current (the whole board's load, dominated by the motor's
@@ -473,8 +480,9 @@ def _place_charger_interlock(sch, refs):
     wl-shook/docs/superpowers/plans/2026-08-13-wl-shook.md before writing this: requiring an
     externally-driven CE "disqualified both mainstream hand-solderable candidates... and
     drove the design onto a single-source part"). No series gate resistor here (unlike Q3,
-    _place_sensor_rail()) -- SW_CHG_INH is a slow, mechanically-switched signal, not a fast
-    digital edge, so there is no ringing/EMI concern a series resistor would address.
+    _place_sensor_rail(), whose 100k sets its turn-on slew) -- SW_CHG_INH is a slow,
+    mechanically-switched signal, not a fast digital edge, so there is no ringing/EMI concern
+    a series resistor would address.
 
     J3 (Connector_Generic:Conn_01x03) is a PLACEHOLDER for the charger module itself, not a
     specific real part -- deliberately. Plain 5V USB-C with no PD cannot directly CV/CC-
@@ -642,20 +650,52 @@ def _place_sensor_rail(sch, refs):
     revisit if a future task's own measurement disagrees.
 
     Q3 (AO3401A, SOT-23): Source=VBAT, Drain=LDO3_IN (a local node, this LDO instance's own
-    input), Gate=Q3_GATE. A 1k series resistor sits between QUIET (the real, cross-sheet
-    signal Task 7/sequencer will produce) and Q3_GATE -- unlike Q2/Q1's own switch-driven
-    gates, QUIET is a genuine fast digital edge from another sheet, so a damping resistor is
-    ordinary practice on a project this EMI-conscious (design spec Sec.7.5 already specifies
-    a slew-rate ceiling for a different set of gate drives on this same board). A 100k
-    pull-up from Q3_GATE to VBAT (Q3's own source) is also added, DELIBERATELY, unlike Q2/
-    Q1: QUIET's own driving sheet (Task 7) does not exist yet in this build (kicad_sch.py's
-    own documented behaviour: a `(sheet ...)` referencing a not-yet-existing child file is
-    treated as empty), so without this pull-up Q3_GATE would float in exactly the state this
-    project is in right now -- the pull-up's own safe default (HIGH = Vgs~=0 = Q3 OFF = the
-    sensor rail unpowered) matches the design's own "populate-or-don't"/power-up-safe
-    posture (design spec Sec.6.2.1: "The box powers up in FAULT... until explicitly armed").
-    Once Task 7 exists and drives QUIET low outside the dose+guard window, that drive
-    overpowers the weak 100k pull-up and the rail runs normally.
+    input), Gate=Q3_GATE. QUIET HIGH (the dose and its ~50ms guard) turns it OFF; QUIET LOW
+    turns it ON. The rail's safe default is OFF (design spec Sec.6.2.1: "The box powers up in
+    FAULT... until explicitly armed"; an unpowered ABD05 reads as air).
+
+    Q3'S GATE DRIVE -- TASK 5d. Through Task 5c, QUIET (U25 pin 11, an SN74HC32 on +5V, the
+    sequencer sheet) drove Q3_GATE through 1k against a 100k pull-up to VBAT. That cannot turn
+    off a P-FET whose source is at VBAT: QUIET HIGH held the gate near 5V, so Vgs was -1.0 to
+    -3.4V over VBAT 6.0-8.4V against AOS's VGS(th) of -0.5/-0.9/-1.3V (AO3401A Rev 3.1, p.2).
+    Q3 never turned off and +5V_ABD was never quieted -- the trap gen_juicer_drive.py's
+    _place_phase_driver() documents for its own P-FETs. tests/test_q3_gate_drive.py solves
+    the drawn gate network and failed on that sheet: Vgs -1.58V at VBAT 6.0V and -3.95V at
+    8.4V with the HC32's VOH at its 4.4V floor; and with +5V absent Q3 was fully ON.
+    THE FIX REUSES THE DRIVE SHEET'S SHIFTER -- a 2N3904 whose collector node is pulled to
+    VBAT and feeds the gate through its own series resistor -- with one inversion in front,
+    so QUIET keeps its meaning (HIGH = quiet = Q3 OFF):
+      QUIET -> U52 unit 5 (74HCT04, a spare; sensors sheet) -> QUIET_N -> 47k ->
+      2N3904 (emitter GND) -> Q3_GATE_DRV, pulled to VBAT by R8 (100k) -> R7 (100k) -> Q3_GATE.
+    - QUIET HIGH: QUIET_N LOW, the NPN off, Q3_GATE = VBAT less leakage (ICEX <= 50nA x R8
+      plus IGSS <= 100nA x (R7 + R8) = 25mV): Vgs ~0, OFF at every VBAT.
+    - QUIET LOW: the NPN saturates (Ib >= 75uA from the HCT04's 4.4V VOH floor through 47k,
+      against Ic = VBAT/R8 <= 85uA; hFE >= 40 at 0.1mA, MCC 2N3904 Rev 3-2 p.2: forced beta ~1,
+      ~35x overdrive). Q3_GATE ~0.08V, Vgs -5.9 to -8.3V: past -4.5V, where AOS guarantees
+      RDS(ON) < 60mOhm, and inside the +/-12V absolute maximum.
+    - +5V ABSENT (U1 still ramping, or failed): the inverter cannot source, the NPN stays off
+      and Q3 stays OFF -- the safe default Task 5 added R8 for. On Task 5c's sheet the same
+      state put QUIET at 0V and turned Q3 fully ON.
+    R7 SETS THE TURN-ON SLEW (it was a 1k damper). Q3 now really switches, so U3 restarts
+    after every dose, and each restart connects VBAT to C15/C16 (10.1uF, near 0V after the
+    >=250ms off). With an AO3401A model fitted to AOS's Qg/Ciss/Crss/RDS(on) and a 60uF VBAT
+    bank behind 0.25 ohm (hardware/spice/abd_rail_startup.cir), at VBAT 8.4V: R7 = 1k peaks at
+    54A -- AOS's IDM is 27A -- and dips VBAT 1.1V; 10k peaks at 22A; 100k lets the gate fall
+    through Q3's Miller plateau at ~VBAT/100k, and the GATE block (VBAT 6.0/8.4V x VGS(th)
+    -0.5/-1.3V) reads 3.2-5.9A, under half of IDM, with VBAT dipping to 5.46V from 6.0V and
+    to 7.62V from 8.4V for tens of us.
+    TIMING AGAINST QUIET'S WINDOW (GATE block): Q3 is off (Vgs above -0.5V) 0.68-0.94ms after
+    QUIET rises, and +5V_ABD is below 4.5V 0.98-1.83ms after it, so the sensor runs that long
+    into each dose. Q3 is on (Vgs past -2.5V) 72-111us after QUIET falls, and +5V_ABD settles
+    to 10mV 18.3-22.0ms later (C14's soft start). Both edges are small beside the ~50ms guard
+    and the 200ms shortest dose. The restart begins when the guard ENDS, so its ~20ms of
+    settling falls in the gap before the next dose, not inside the guard; at the 4 doses/s
+    maximum that gap can be shorter than the guard's own tolerance, and the rail may get only
+    a few ms (the bench's 1ms and 5ms windows show no overshoot when it does).
+    DISSIPATION: R8 holds VBAT whenever the NPN is on, i.e. whenever the rail runs:
+    8.4V^2 / 99k = 0.71mW at VBAT max (1% low), 0.7% of an 0603's 100mW. Static cost while
+    the rail runs: R8's <= 85uA from VBAT plus the NPN's ~90uA of base current from +5V --
+    ~1.3mW at 7.4V, ~0.07% of the ~1.9W average draw, about a minute of the ~27h runtime.
 
     U3 (TPS7A4501KTT): IN=LDO3_IN, OUT=+5V_ABD_PRE (a local, pre-fuse node: U3's own pin, its
     output capacitors C17/C18 and F1's upstream end). Its divider is NOT U1's any more -- see
@@ -719,11 +759,13 @@ def _place_sensor_rail(sch, refs):
     -0.7 deg at the calibrated point (R_F1 0.6/1/3/8.5 ohm) and down to -18.3 deg at x2:
     unstable.
     Start-up and per-dose restart (abd_rail_startup.cir, QUIET gating U3 off for >=250ms per
-    dose and on for as little as 1ms): no overshoot on +5V_ABD at any F1 resistance or C19;
-    settles to 10mV in 18.3-21.9ms (1uF). The same file's THR block puts the overshoot
+    dose and on for as little as 1ms; since Task 5d with Q3 driven through the gate network
+    above, not an ideal switch): no overshoot on +5V_ABD at any F1 resistance or C19;
+    settles to 10mV in 18.3-22.0ms (1uF). The same file's THR block puts the overshoot
     threshold between 0.10uF (0.17-0.32V over) and 0.22uF (none) at the worst corner (C19
     22uF, F1 8.5 ohm), so 1uF keeps >=2x after X7R DC-bias loss. With 10nF its NEG block
-    puts 5.73-6.34V on the sensor's feed -- all of it below D1's 6.4V minimum breakdown
+    puts 5.73-6.28V on the sensor's feed (6.34V with Task 5c's idealised 2us switch) -- all
+    of it below D1's 6.4V minimum breakdown
     (DigiKey parametrics for D1's own orderable, PTVS5V0Z1USKYL), so D1 would not have
     clamped it.
     A sensor load step is recovered, not left: a 30mA step dips +5V_ABD by ~30mA x R_F1
@@ -804,8 +846,10 @@ def _place_sensor_rail(sch, refs):
     for num, net in q3_map.items():
         x, y = pin_pos(X_Q3, Y_Q3, q3_pins[num])
         sch.label(net, x, y)
-    r_gate = two_pin(sch, "Device", "R", "R", "1k", X_Q3 - SAT_DX, Y_Q3 - SAT_DY, "QUIET", "Q3_GATE", footprint=FOOTPRINT_R)
-    r_pullup = two_pin(sch, "Device", "R", "R", "100k", X_Q3, Y_Q3 - SAT_DY, "Q3_GATE", "VBAT", footprint=FOOTPRINT_R)
+    # TASK 5d: R7 (was 1k from QUIET) is the series gate resistor from the shifter's collector
+    # node, and R8 (was on Q3_GATE) pulls that node to VBAT -- the drive sheet's arrangement.
+    r_gate = two_pin(sch, "Device", "R", "R", "100k", X_Q3 - SAT_DX, Y_Q3 - SAT_DY, "Q3_GATE_DRV", "Q3_GATE", footprint=FOOTPRINT_R)
+    r_pullup = two_pin(sch, "Device", "R", "R", "100k", X_Q3, Y_Q3 - SAT_DY, "Q3_GATE_DRV", "VBAT", footprint=FOOTPRINT_R)
 
     # TASK 5c (Option A): 0.1% E192 divider sensing +5V_ABD after F1; Cff stays at U3's pin and
     # becomes the 1uF soft start. Ratings in the value strings are minimums for BOM lock.
@@ -813,6 +857,20 @@ def _place_sensor_rail(sch, refs):
                                 "3.36k 0.1% 25ppm", "1.07k 0.1% 25ppm", refs,
                                 sense_net="+5V_ABD", cff_val="1uF 16V X7R",
                                 cout_vals=("10uF 16V X7R", "100nF 16V X7R"))
+
+    # TASK 5d: Q3's level shifter -- placed AFTER U3 so the divider keeps R9/R10 and its caps
+    # C14-C18 (the spec, NOTE7 and the SPICE benches name them). 2N3904 in TO-92, Q_NPN_EBC:
+    # MCC Rev 3-2 p.1 gives pin 1 EMITTER, 2 BASE, 3 COLLECTOR, the symbol's own order.
+    q_shift = sch.next_ref("Q")
+    qs_pins = sch.place("Transistor_BJT", "Q_NPN_EBC", q_shift, "2N3904",
+                        X_Q3 + SAT_DX, Y_Q3 + SAT_DY, footprint=FOOTPRINT_TO92,
+                        extra_props={"Description": "VBAT-referenced inverting level shifter "
+                                                     "for Q3's gate -- see _place_sensor_rail()"})
+    for num, net in {"1": "GND", "2": "Q3_SHIFT_BASE", "3": "Q3_GATE_DRV"}.items():
+        x, y = pin_pos(X_Q3 + SAT_DX, Y_Q3 + SAT_DY, qs_pins[num])
+        sch.label(net, x, y)
+    r_base = two_pin(sch, "Device", "R", "R", "47k", X_Q3 + SAT_DX, Y_Q3 + 2 * SAT_DY,
+                     "QUIET_N", "Q3_SHIFT_BASE", footprint=FOOTPRINT_R)
 
     f1 = two_pin(sch, "Device", "Polyfuse", "F", "150mA hold, Vmax>=15V (1206 PPTC class, MPN BOM-locked later)", X_F1, Y_F1, "+5V_ABD_PRE", "+5V_ABD", footprint=FOOTPRINT_FUSE)
     # FIX ROUND 1 -- Critical, caught by review: this TVS was wired backwards (anode on the
@@ -838,6 +896,8 @@ def _place_sensor_rail(sch, refs):
 
     refs["q3"] = q3_ref
     refs["q3_gate_r"] = [r_gate, r_pullup]
+    refs["q3_shifter_q"] = q_shift
+    refs["q3_shifter_base_r"] = r_base
     refs["u3_5v_abd"] = u3_ref
     refs["abd_fuse"] = f1
     refs["abd_tvs"] = d1
@@ -967,6 +1027,20 @@ def _place_annotations(sch):
         "U3's pin sits up to 60mA x R_F1 above +5V_ABD (<=5.70V): +165mV of headroom at the 6.00V BMS floor.",
         "OPEN, two faults deep: F1 tripped AND +5V_ABD_PRE shorted would step ADJ to ~-8.4V (TI abs max -7V).",
     ], X_NOTE, Y_NOTE7)
+
+    # TASK 5d -- Q3's gate drive. See _place_sensor_rail().
+    note_block(sch, [
+        "Q3'S GATE DRIVE (Task 5d). QUIET is 5V logic and Q3's source is VBAT, so QUIET cannot drive Q3's gate",
+        "itself: through Task 5c it held Vgs at -1.0..-3.4V and Q3 never turned off. Now: QUIET -> a spare 74HCT04",
+        "unit on the sensors sheet (U52 unit 5 at Task 5d) -> QUIET_N -> R11 47k -> Q4 2N3904 (E to GND) ->",
+        "Q3_GATE_DRV, pulled to VBAT by R8 100k -> R7 100k -> Q3's gate. The drive sheet's shifter, with one inversion",
+        "in front so QUIET keeps its meaning. QUIET HIGH: Q4 off, Vgs ~0, Q3 OFF. QUIET LOW: Q4 saturated, gate ~0.08V,",
+        "Vgs -5.9..-8.3V (AO3401A RDS(on) < 60mOhm from -4.5V; abs max +/-12V). +5V absent: Q4 off, Q3 OFF.",
+        "R7 SETS Q3's TURN-ON: each restart charges C15/C16 from VBAT; 3.2-5.9A at 100k (AOS IDM 27A), 54A at 1k.",
+        "Q3 off 0.68-0.94ms after QUIET rises (+5V_ABD < 4.5V by 1.83ms); on 72-111us after it falls, settled ~20ms",
+        "later. R8 dissipates 0.71mW at 8.4V. Evidence: tests/test_q3_gate_drive.py (DC, solved from these sheets)",
+        "and hardware/spice/abd_rail_startup.cir's GATE block (VBAT 6.0/8.4V x VGS(th) -0.5/-1.3V).",
+    ], X_NOTE, Y_NOTE8)
 
 
 def build() -> tuple[Sch, dict]:
