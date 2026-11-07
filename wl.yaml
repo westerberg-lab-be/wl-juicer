@@ -19,9 +19,10 @@ status:
     PRIME always follows a PURGE" as a closure premise, and measured two fixes on
     netlist copies over 39,480 simulated doses. Neither certifies anything new:
     in the model, B uses a spare gate but refuses the next dose after any motor
-    stop ring of half a count or more; W costs one more package and reads the
-    index as a level, against a standing rule, but across the stop-ring sweep
-    refuses nothing the board does not already refuse. The motor's stop ring cannot be measured before a board
+    stop ring of half a count or more, at every rotor lag tried; W costs one more
+    package and reads the index as a level, against a standing rule, and loses
+    no more doses to the ring than the board already does on about seven
+    assemblies in eight, refusing like B on the eighth for fast rings. The motor's stop ring cannot be measured before a board
     exists, and is now a spec Sec.12 bench gate. Separately, Step 8e's cry-wolf
     race is open. Task 5b resized the LDO feedback dividers for the ADJ bias
     current (+5V worst case 5.486 V -> 5.352 V against the encoder's 5.5 V), and
