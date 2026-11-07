@@ -1303,6 +1303,36 @@ Its own filtered LDO, because ±0.2 V with < 100 mV ripple is tight, power-gated
 Mode 0 — so interface-mode configuration and commanded self-test remain reachable later
 without touching the board.
 
+> **Amended 2026-11-07, at Task 5c (Option A, Jake's decision) — where that LDO regulates, and
+> the ratings it now needs.** "Tight" was never checked against the LDO's own reference: TI's
+> VADJ spread (1.174–1.246 V, full range) plus 1 % resistors does not fit ±0.2 V at any ratio,
+> and the polyfuse's drop sat outside the loop. Now:
+>
+> - **U3's divider senses the sensor's feed**, `+5V_ABD` on the polyfuse's load side, through
+>   0.1 % E192 thin-film resistors: 3.36 kΩ top and 1.07 kΩ bottom, ≤ 25 ppm/°C, one series.
+> - **The 1 µF feed-forward cap stays at U3's own output pin.** The fast loop therefore closes
+>   at the pin, as TI's layout guidance wants, and `R_top·C_ff` = 3.4 ms is a soft start.
+> - **Fully stacked window:** 4.853–5.190 V at `+5V_ABD`. At the sensor's own pin, the HIGH
+>   corner takes no drop and the LOW corner takes 47.9 mV off: 4.805–5.190 V against 4.80–5.20 V.
+>   - The 47.9 mV is the 1 m pigtail assumed at AWG 30, because SONOTEC gives no gauge, plus the
+>     connector and board copper, at 60 mA.
+>   - Layout must run the divider's top as a Kelvin trace to the connector's +5 V pin.
+> - **Ratings that are now requirements for the BOM lock (Task 11).** With the polyfuse tripped,
+>   or `+5V_ABD` shorted, the loop drives U3's output to ≈ VBAT (8.4 V). Before this change those
+>   parts saw ≤ 5.35 V. So:
+>   - U3's output capacitors and the feed-forward cap must be **≥ 16 V X7R**;
+>   - the polyfuse must have **Vmax ≥ 15 V**, because tripped it now holds ≈ VBAT, not ≈ 5 V.
+>     6 V-rated 1206 PPTCs are excluded;
+>   - the polyfuse's resistance is covered from 0.6 to 8.5 Ω (Bourns MF-NSMF Rmin…R1max).
+> - **Evidence:** `hardware/spice/abd_rail_loop.cir` and `abd_rail_startup.cir`, run by
+>   `tests/test_spice_abd_rail.py`. They use a generic LDO calibrated to TI's Figure 34, because
+>   TI's own model is encrypted.
+>   - Phase margin is 54.8–77.8° across the polyfuse range.
+>   - There is no overshoot at start-up or at any per-dose `QUIET` restart.
+>   - Task 16 measures `+5V_ABD` at the sensor connector on every built board.
+> - **Open, two faults deep:** with the polyfuse tripped, a short on U3's output would step its
+>   ADJ pin to about −8.4 V, past TI's −7 V.
+
 **Mechanical slot**, from the datasheet's own drawings for the rectangular version:
 
 | | |
