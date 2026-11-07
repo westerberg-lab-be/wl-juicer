@@ -262,9 +262,12 @@ class BridgedHigh:
     tests/test_witness_logic.py and tests/test_timed_model.py, all eleven models, 520 of
     them certified, every one a single HIGH (measured at fix round 2 with an uncommitted
     probe). A run with a LOW inside it did not come from one certified dose. The case it
-    closes is a correct config frame recorded from inside its pulses. The cut preamble
-    anchors nothing, and the rest of the frame bridges into one dose-length HIGH with an
-    observed rising edge. That counted 50-200 uL at fix round 1.
+    closed at fix round 2 was a correct config frame recorded from inside its pulses. The
+    cut preamble anchors nothing, and the rest of the frame bridged into one dose-length
+    HIGH with an observed rise, which counted 50-200 uL at fix round 1. Since fix round 3
+    that run comes before the record's first long LOW, so it is a HighBeforeBaseline,
+    which comes first in the precedence. BridgedHigh still refuses a bridged run after
+    the baseline: review 1's two 90 ms HIGHs split by a 20 ms LOW, for example.
 
     THE COST, in the refuse direction only. A real dose with a recording glitch inside it
     (a LOW of at most 35 ms) is refused. So are two real doses that the decoder bridges

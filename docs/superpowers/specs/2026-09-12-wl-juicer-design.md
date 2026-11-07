@@ -108,6 +108,7 @@ The line carries three states:
 | **HIGH pulse shorter than `min_dose`** | **not a dose**: no pulse the encoder path certifies is this short. It is evidence of a supervisor or wiring fault on the disarmed path, and it is recorded as an event of its own. See below |
 | **HIGH that the record begins inside, ending before `T_fault`** | **not counted**: its rising edge came before the record, so the record cannot say whether it was a dose. Recorded as an event of its own. See below |
 | **HIGH broken by short LOWs (each ≤ 35 ms), lasting less than `T_fault`** | **not counted**: a real dose is one continuous HIGH, so this is not one. Recorded as an event of its own; at `T_fault` or longer it is still a fault. See below |
+| **HIGH before the record's first LOW longer than 35 ms, lasting less than `T_fault`** | **not counted**: the armed baseline is not yet visible, so the record cannot say what the HIGH was. Recorded as an event of its own. See below |
 | **Short LOW pulses (20 ms) while the line is HIGH** | configuration announcement, emitted while **disarmed** only — see §2.2.1 |
 
 `T_fault = nominal dose duration + 200 ms`, where nominal dose duration = revolutions ×
@@ -205,6 +206,23 @@ neither is guessable from the line.
 >   was, and it is never counted, whatever its observed width (fix round 1, review 1 I-1,
 >   Jake's decision). **Its cost:** at most one real dose per record goes uncounted, the
 >   one in flight when recording began. One that reaches `T_fault` is still a FAULT.
+> - A `HighBeforeBaseline` is a HIGH, rising edge seen, that starts before the record's
+>   **first LOW longer than 35 ms**, lasting less than `T_fault` (fix round 3, ruling
+>   R-L36). That LOW is the first point at which the armed baseline is visible. Until the
+>   record has shown one, it cannot tell a LOW it began inside from a config pulse, nor
+>   the HIGH after it from that pulse's frame. So nothing before it is judged a dose. The
+>   rule holds whatever the supervisor emits.
+>   - It is the record-start rule's sibling of `PartialAtRecordStart`: one rule, and the
+>     two events say whether the rise was seen.
+>   - **Its cost:** at most one dose per record that would otherwise have counted. Only one
+>     HIGH run can start before the first long LOW, because a short LOW after it is bridged
+>     into it. On the board that run is a real dose only if the record started within the
+>     last 35 ms of the armed-idle LOW before it. This is the class Jake accepted for the
+>     record-start rule.
+>   - Checked before it was implemented: 987 committed `decode()` calls returning 992
+>     doses. The only doses before a LOW over 35 ms were the frame-tail forgeries below.
+> - **Precedence**, for a run shorter than `T_fault`: `PartialAtRecordStart`, then
+>   `HighBeforeBaseline`, then `BridgedHigh`, then `ShortHigh`, otherwise a dose.
 > - A `BridgedHigh` is a HIGH run the decoder had to bridge across one or more short LOWs
 >   (each ≤ 35 ms, anchoring no config frame: Task 3's C2), lasting less than `T_fault`.
 >   It is never counted, whatever its width (fix round 2, ruling R-L34). The reason: a
@@ -233,29 +251,20 @@ neither is guessable from the line.
 >   300 ms snapshot. Before fix round 2 a bridged run counted too: two 90 ms supervisor
 >   HIGHs split by a 20 ms LOW decoded as one 200 ms dose. Now that is a `BridgedHigh`,
 >   at 0 µL.
-> - **A record that starts inside the frame's last config pulse.** Most of the
->   record-start path is closed:
->   - A record that starts inside the announcement's lead opens on a
->     `PartialAtRecordStart` (fix round 1). Review 1 counted 50–200 µL there from a
->     correct frame.
->   - A record that starts inside any earlier config pulse cuts the preamble. The rest of
->     the frame then bridges into a `BridgedHigh` (fix round 2): 100–200 µL before.
+> - **The record-start class is closed at the decoder (fix round 3, R-L36).** A correct
+>   frame, recorded from any instant, counts nothing:
+>   - inside its lead, `PartialAtRecordStart` (fix round 1);
+>   - inside an earlier config pulse, the rest of the frame bridges before the baseline,
+>     so `HighBeforeBaseline` (it was a `BridgedHigh` at fix round 2);
+>   - inside the **last** config pulse, the frame's 400 ms tail is one continuous HIGH
+>     with a rise seen, before the terminator, so `HighBeforeBaseline` too. At fix round 2
+>     this counted 100 µL at N = 2, 1 kHz, and 50–100 µL at N = 1–2 under a 300 ms
+>     snapshot.
 >
->   What remains is the **last** pulse. The HIGH after it is the frame's tail,
->   `CONFIG_FRAME_TAIL_MS` = 400 ms, one continuous HIGH with an observed rising edge,
->   ending at the terminator. Nothing tells it from a dose. It counts wherever
->   `min_dose` ≤ 400 ms < `T_fault`: N = 2 at 1 kHz (100 µL), and N = 1–2 under a 300 ms
->   snapshot.
->   - `test_a_correct_frame_recorded_from_any_instant_counts_nothing`, the committed
->     0.5 ms sweep of all 16 configurations, is a strict xfail for this alone. It counts
->     at 160 start offsets at 1 kHz and 320 under the 300 ms snapshot, where fix round 1
->     counted at 1480 and 2520.
->   - `test_the_only_record_start_that_still_counts_is_inside_the_last_config_pulse`
->     pins the residual exactly.
->   - Open for a ruling. A tail at least as long as the lead (`CONFIG_LEAD_MS`) closes it
->     at the supervisor: measured, 0 offsets at either period. Alternatively the decoder
->     could refuse any HIGH before the record's first LOW longer than 35 ms, at a cost of
->     at most one real dose per record.
+>   `test_a_correct_frame_recorded_from_any_instant_counts_nothing` sweeps every 0.5 ms
+>   start offset across all 16 configurations, at 1 kHz and under a 300 ms snapshot, and
+>   asserts 0 µL. That was 1480 and 2520 forged offsets at fix round 1, 160 and 320 at fix
+>   round 2, and is 0 and 0 now.
 > - §4.3 states what the no-forge claim now rests on. `min_dose` takes its revolutions
 >   from the session snapshot, as `T_fault` and µL/dose do, and not from an announcement in
 >   the record. A snapshot that claims more revolutions than the box runs therefore
@@ -562,7 +571,7 @@ enforced by the multiplexer, not by firmware discipline.
 > state.
 >
 > **The claim now holds at the decoder for every HIGH shorter than `min_dose` (§2.2),
-> and for every HIGH the record begins inside.** No pulse the encoder path certifies is
+> and for every HIGH before the record's first LOW longer than 35 ms.** No pulse the encoder path certifies is
 > shorter than `min_dose`, so the record refuses such a HIGH and keeps it as a `ShortHigh`.
 > The premise is the closure in `_place_witness()`, on a line armed from the dose's start
 > to its fall, and assuming the down counter and the watchdog see the same commanded
@@ -574,6 +583,16 @@ enforced by the multiplexer, not by firmware discipline.
 > I-1, Jake's decision). That closes a phantom dose that needed no supervisor fault:
 > review 1 counted 50–200 µL from a correctly formed frame recorded from inside its lead.
 > It costs at most one real dose per record, the one in flight when recording began.
+> More generally, no HIGH that starts before the record's first LOW longer than 35 ms is
+> a dose (fix round 3, ruling R-L36). That LOW is the first point at which the armed
+> baseline is visible, and a rise seen before it is a `HighBeforeBaseline`. This holds
+> whatever the supervisor emits, which is why it is the decoder's rule and not a
+> firmware convention. **The record-start class is therefore closed at the decoder**: a
+> correct frame recorded from any instant counts nothing, swept at every 0.5 ms offset
+> over all 16 configurations. The cost is the same class Jake accepted for the
+> record-start rule: at most one dose per record that would otherwise have counted, a
+> real one only when recording began within the last 35 ms of the armed-idle LOW before
+> it.
 > And a HIGH run the decoder had to bridge across a short LOW is a `BridgedHigh`, never
 > a dose (fix round 2, ruling R-L34). A real dose is one continuous hardware HIGH, so the
 > only real dose this refuses is one with a recording glitch inside it, in the refuse
@@ -592,25 +611,18 @@ enforced by the multiplexer, not by firmware discipline.
 > all: the supervisor must never hold the line continuously HIGH from a LOW baseline for
 > between `min_dose` and `T_fault`. Task 9b's firmware keeps that for every shape it
 > controls, through `config_frame`'s lead of more than the largest `T_fault`. It cannot
-> keep it in two cases:
+> keep it for N-2:
 >
 > - **N-2,** where the HIGH ends when the hardware gate opens, which the supervisor cannot
 >   see. N-2's committed case leaves a 200 ms HIGH after a 1-revolution announcement, the
 >   shape of a healthy dose at 1 kHz. It is pinned as a strict xfail at the box's own
 >   configuration (Task 9e item 2). Closing it needs the hardware to act: a gate-state
 >   input to the MCU, a hardware-made terminator, or a limit on the disarmed input.
-> - **A record that starts inside the frame's last config pulse** (found at fix round 2).
->   - The record-start paths through the lead and through the earlier pulses are closed.
->     The lead's is closed by `PartialAtRecordStart`. The earlier pulses' is closed by
->     R-L34: the cut preamble anchors nothing and the rest bridges into a `BridgedHigh`,
->     where before it counted 100–200 µL.
->   - After the last pulse, though, comes the frame's 400 ms tail. That is a continuous
->     HIGH with an observed rising edge, the shape this paragraph is about, and here
->     `config_frame` itself makes it. It counts at N = 2 at 1 kHz and at N = 1–2 under a
->     300 ms snapshot.
->   - It is pinned by a strict xfail (the committed 0.5 ms sweep) and a passing test of
->     its exact extent. It is open for a ruling. A tail as long as the lead closes it in
->     the firmware's own terms.
+> - **Closed at fix round 3:** a record that starts inside the frame's last config pulse.
+>   There the frame's 400 ms tail is a continuous HIGH with an observed rise, and
+>   `config_frame` itself makes it. It counted at N = 2 at 1 kHz and N = 1–2 under a 300 ms
+>   snapshot. It comes before the record's first long LOW (the terminator), so it is a
+>   `HighBeforeBaseline` now, refused whatever the supervisor's frame looks like.
 
 ---
 
@@ -1805,7 +1817,7 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
 | 14 | Air sensor is a populate-or-don't drop-in | It is the only unquoted part and the largest cost risk; the slot costs a connector, an LDO and a chassis footprint. A printed dummy block keeps the fluid path identical so fitting it later needs no recalibration (§6.4) |
 | 17 | Current loop dominant-pole compensated: R_fb 10k, C_c 220 pF, R_gate 100R | SPICE says the uncompensated topology in SS5 oscillates at ~209 kHz with an ordinary op-amp (PM -33 deg). Compensated it runs 12.4 kHz / 68 deg, settling 242 us inside a 1 ms step, and is insensitive to battery state (SS5.3) |
 | 16 | Gate slew-limited to >= 1 us; CM choke at each BNC; conductive lid gasket | From the kicad-happy:emc rule set (SS7.5). The slew figure is ~39 dB at 30 MHz for 0.1% of the step period; the CM choke attacks the dominant radiated mechanism, which the shield bond alone does not; the gasket pays back what decision 12's quick-release lid gave up |
-| 15 | Box announces its own configuration on the witness line | Delivered volume and `T_fault` both depend on numbers that otherwise reach the session snapshot only via a human reading DIP switches. Opposite polarity, baseline, width and arm state from dose pulses, and a hardware multiplexer means the supervisor still cannot forge a dose while armed (§2.2.1, §4.3). While disarmed, the decoder's minimum dose width refuses a forged HIGH only when it is shorter than `min_dose`, a HIGH the record begins inside never counts, and nor does a HIGH broken by short LOWs (§2.2; corrected 2026-11-07, Task 9e item 1 and its fix rounds 1 and 2) |
+| 15 | Box announces its own configuration on the witness line | Delivered volume and `T_fault` both depend on numbers that otherwise reach the session snapshot only via a human reading DIP switches. Opposite polarity, baseline, width and arm state from dose pulses, and a hardware multiplexer means the supervisor still cannot forge a dose while armed (§2.2.1, §4.3). While disarmed, the decoder's minimum dose width refuses a forged HIGH only when it is shorter than `min_dose`, no HIGH before the record's first LOW longer than 35 ms counts, and nor does a HIGH broken by short LOWs (§2.2; corrected 2026-11-07, Task 9e item 1 and its fix rounds 1-3) |
 | 10 | Three-state witness on one line, idle LOW | `wl-sync` has one spare front-panel port, so witness and fault must share it. Idle-LOW keeps dose pulses active-HIGH per house convention and lets a bias pull-up — **which §2.3 asks `wl-sync` to add**, because its inbound channels have none — make a dead or unplugged box read as FAULT. Corrected 2026-09-12: this spec originally claimed such pull-ups already existed |
 | 11 | Mechanical charge interlock, not a checklist line | `wl-shook` documented the failure and accepted a checklist; this closes it for near-zero cost |
 | 12 | No window, quick-release lid | Shield integrity without making tube changes a chore |
