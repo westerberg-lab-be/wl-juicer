@@ -290,11 +290,11 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     SOURCE), when every source this function actually shifts (ABD_OUT, ENCODER_A/B,
     PRESET_DATA, DOSE_ACTIVE, QUEUE_OVERFLOW) is driven from THIS BOARD'S OWN +5V/+5V_ABD
     rails -- both produced by Task 5's TPS7A4501KTT LDOs (gen_juicer_power.py's own
-    _place_linear_rails()/_place_sensor_rail(): U1 and U3, both R1=31.6k top(OUT->FB)/
-    R2=10.0k bottom(FB->GND)) -- and an LDO-regulated rail cannot simply run 10% high the
-    way a bare "5.5V source" assumption implies. The real ceiling is set by the LDO's OWN
-    reference tolerance across its operating envelope, not by a downstream part's
-    absolute-max rating.
+    _place_linear_rails()/_place_sensor_rail(): U1 and U3, both R1=12.7k top(OUT->FB)/
+    R2=4.02k bottom(FB->GND) since Task 5b; 31.6k/10.0k before it, same ratio) -- and an
+    LDO-regulated rail cannot simply run 10% high the way a bare "5.5V source" assumption
+    implies. The real ceiling is set by the LDO's OWN reference tolerance across its
+    operating envelope, not by a downstream part's absolute-max rating.
 
     THE REAL +5V / +5V_ABD RANGE, worked from TI's own datasheet, not assumed. TI
     "TPS7A45xx Low-Noise Fast-Transient-Response 1.5-A Low-Dropout Voltage Regulators"
@@ -302,17 +302,19 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     directly, not a distributor mirror), Section 7.5 "Electrical Characteristics", the
     VADJ ("ADJ pin voltage") row for TPS7A4501, "Full range" column (TJ=-40 to 125C,
     VIN=2.5V to 20V, ILOAD=1mA to 1.5A -- the full line/load/temperature envelope, not
-    just the 25C column): VADJ = 1.174V min / 1.21V typ / 1.246V max. Combined with Task
-    5's own R1=31.6k/R2=10.0k, both treated as 1%-tolerance parts -- Task 5's own docstring
-    calls these values "E96 rounding" (gen_juicer_power.py), and E96 is, by the standard
+    just the 25C column): VADJ = 1.174V min / 1.21V typ / 1.246V max. Combined with
+    U1/U3's own R1=12.7k/R2=4.02k (Task 5b's values; Task 5's were 31.6k/10.0k, and gave
+    the same two figures below to within 1mV, because the ratio was kept), both treated as
+    1%-tolerance parts -- Task 5's own docstring calls these values "E96 rounding"
+    (gen_juicer_power.py), and E96 is, by the standard
     IEC 60063 convention, the 1%-tolerance value series (E24 is 5%, E192 is 0.5%); this
     repository states no more specific number than that series choice, so 1% is what is
     actually traceable here, not an independent assumption -- VOUT = VADJ*(1+R1/R2)
     worst-case:
-      LOW:  VADJ=1.174V, R1=31.28k (31.6k*0.99), R2=10.10k (10.0k*1.01) -> 4.81V
-      HIGH: VADJ=1.246V, R1=31.92k (31.6k*1.01), R2=9.90k (10.0k*0.99)  -> 5.26V
-    So the real +5V/+5V_ABD range this board can ever present is **4.81-5.26V**, not the
-    old model's assumed-from-nowhere 5.5V ceiling.
+      LOW:  VADJ=1.174V, R1=12.57k (12.7k*0.99), R2=4.06k (4.02k*1.01) -> 4.81V
+      HIGH: VADJ=1.246V, R1=12.83k (12.7k*1.01), R2=3.98k (4.02k*0.99) -> 5.26V
+    So the real +5V/+5V_ABD range this board can ever present, before the IADJ term below,
+    is **4.81-5.26V**, not the old model's assumed-from-nowhere 5.5V ceiling.
 
     A SECOND, SMALLER TERM THE OLD MODEL ALSO NEVER CONSIDERED, flagged rather than
     silently folded in: TI's same Section 7.5 also specifies an ADJ-pin bias current
@@ -337,21 +339,21 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
 
     TI's own text recommends keeping the bottom resistor under ~4.17k "to minimize errors
     in the output voltage caused by the ADJ pin bias current"; Task 5's own R2(bottom)=
-    10.0k is more than double that, so the fuller worst-case HIGH is 5.26V + up to ~0.22V
-    = **~5.49V**, not 5.26V. This divider's own margin below is checked against the more
-    conservative 5.49V figure. The +5V/+5V_ABD LDO configuration itself is
-    gen_juicer_power.py's own file (Task 5), not reopened by this task -- flagged here as
-    a real, datasheet-traceable open item for a future fix round on that sheet (see
-    _place_annotations() NOTE7), not fixed here.
+    10.0k was more than double that, putting the fuller worst-case HIGH at 5.26V + up to
+    ~0.22V = ~5.49V. This file flagged that as an open item for gen_juicer_power.py rather
+    than fixing it here; TASK 5b CLOSED IT there: R2(bottom)=4.02k, R1(top)=12.7k, the same
+    ratio, so the IADJ term is now 7uA*12.83k = ~0.09V and the fuller worst-case HIGH is
+    5.26V + 0.09V = **~5.35V**. This divider's own margin below is checked against that
+    5.35V figure.
 
-    THE SAME IADJ TERM ALSO REACHES +3V3 (U2, R1=17.4k/R2=10.0k) -- FIX ROUND 1 flagged
-    this too, but checked it against the wrong ceiling; retracted and corrected here, FIX
-    ROUND 2. Folded in the same way, +3V3's own worst-case HIGH is ~3.58V (the same figure
-    this docstring's own VIH(min) paragraph below already computes from U2's divider, for
-    a different purpose). FIX ROUND 1's own report compared that figure to "the MCU's
-    3.6V absolute-max supply rating" -- the wrong table. ST's own DS12991 (see below for
-    which revision and where this docstring got it): Table 21 "General operating
-    conditions", VDD/DDA row, gives 3.6V as the RECOMMENDED OPERATING ceiling, not an
+    THE SAME IADJ TERM ALSO REACHES +3V3 (U2, R1=17.4k/R2=10.0k until Task 5b) -- FIX
+    ROUND 1 flagged this too, but checked it against the wrong ceiling; retracted and
+    corrected here, FIX ROUND 2. Folded in the same way, +3V3's own worst-case HIGH was
+    ~3.58V (the same figure this docstring's own VIH(min) paragraph below computed from
+    U2's divider, for a different purpose). FIX ROUND 1's own report compared that figure
+    to "the MCU's 3.6V absolute-max supply rating" -- the wrong table. ST's own DS12991
+    (see below for which revision and where this docstring got it): Table 21 "General
+    operating conditions", VDD/DDA row, gives 3.6V as the RECOMMENDED OPERATING ceiling, not an
     absolute maximum. The actual absolute maximum is Table 18 "Voltage characteristics"
     (Section 5.2, "Absolute maximum ratings"), VDD row: a FIXED 4.0V -- the same table
     this docstring already cites below for the divider's own pin-voltage question. So
@@ -359,8 +361,12 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     the ~20mV the retracted comparison implied -- comfortably clear. It does still sit
     only **~19-20mV inside** the 3.6V RECOMMENDED ceiling, a real, if far smaller,
     design-margin note worth keeping rather than erasing -- both facts stated plainly,
-    neither standing in for the other. Also gen_juicer_power.py's own divider (Task 5),
-    not reopened by this task -- not fixed here, same as the +5V/+5V_ABD case above.
+    neither standing in for the other. TASK 5b closed this one too, in gen_juicer_power.py:
+    U2 is now R1=6.98k/R2=4.02k (same ratio to E96 rounding), its IADJ term ~0.05V, and
+    +3V3's worst-case HIGH ~3.50V -- **~98mV inside** the 3.6V recommended ceiling and
+    ~498mV under the 4.0V absolute maximum. (ST figures re-read for Task 5b in DS12991
+    Rev 6, June 2025, Sec.5.3.1 Table 21 and Sec.5.2 Table 18 -- unchanged from Rev 3, and
+    again a mirror copy: st.com would not complete a fetch for Task 5b either.)
 
     THE WORST-CASE-LOW SOURCE: the encoder's own datasheet (Same Sky NEMA11-AMT112S combo
     sheet, rev 1.03, 2024-09-12, p.2, "AMT112S ENCODER" electrical table: output high >=
@@ -373,7 +379,8 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     divider, not a precision one; ratio = 47/(33+47) = 0.5875. Checked at 5% resistor
     tolerance (these two are ordinary E24 parts, not the LDO feedback network's own 1%):
       LOW  (source 4.71V): dst = 2.65V
-      HIGH (source 5.49V): dst = 3.36V   (3.22V using the 5.26V figure alone)
+      HIGH (source 5.35V): dst = 3.27V   (3.22V using the 5.26V figure alone; 3.36V at
+                                          the 5.49V Task 5's 10.0k bottom resistor gave)
     Checked against the REAL MCU numbers -- ST "STM32G030x6/x8" datasheet, DS12991. FIX
     ROUND 1 read Rev 1 (2019, via an academic mirror) and concluded the assigned pins were
     NOT 5V-tolerant; FIX ROUND 2 re-checked directly against a newer revision and found
@@ -404,27 +411,34 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
       - Table 48 "I/O static characteristics", VIH row, CMOS-standard/tested-in-production:
         VIH(min) = 0.7*VDDIO1. Evaluated at +3V3's OWN worst-case HIGH, not its nominal (a
         higher VDD raises the bar this signal must clear) -- computed the same way as the
-        +5V range above, from U2's own R1=17.4k/R2=10.0k: 3.46-3.58V -> VIH(min) =
-        2.42-2.51V. Margin at this divider's own worst-case LOW (2.65V): **+146 to
-        +232mV**, positive at both ends of a fully-stacked corner (every tolerance at its
-        own extreme, in the least favorable direction, simultaneously) that is itself
+        +5V range above, from U2's own R1=6.98k/R2=4.02k (Task 5b): 3.45V without the IADJ
+        term, 3.50V with it -> VIH(min) = 2.42-2.45V. Margin at this divider's own
+        worst-case LOW (2.65V): **+200 to +234mV** (+146 to +232mV at Task 5's own
+        17.4k/10.0k, whose HIGH ran 3.46-3.58V), positive at both ends of a fully-stacked
+        corner (every tolerance at its own extreme, in the least favorable direction,
+        simultaneously) that is itself
         pessimistic. (Unaffected by the FT correction above -- VIH is a Table 48 figure,
         not a Table 18 one.)
       - Table 18 "Voltage characteristics" (Section 5.2, absolute maximum ratings): an FT
         pin's own row ("Input voltage on FT_xx") gives VDD+4.0V, not the fixed 4.0V "any
         other pin" row FIX ROUND 1 used -- these ARE FT pins, so the FT_xx row is the one
-        that actually applies. Using +3V3's own real range (3.46-3.58V) for VDD: **7.46 to
-        7.58V**, not a fixed 4.0V. Headroom at this divider's own worst-case HIGH (3.36V):
-        **at least ~4.10V** (pairing +3V3's own worst-case-LOW corner, 3.46V, against this
-        divider's own worst-case-HIGH output -- the most conservative combination, since
-        the two ride on independent LDOs) -- far more headroom than FIX ROUND 1's own
-        (already-corrected-once) 0.64V figure, not merely a little more, because that
-        figure used the wrong row.
+        that actually applies. Using +3V3's own full range (3.17-3.50V since Task 5b) for
+        VDD: **7.17 to 7.50V**, not a fixed 4.0V. Headroom at this divider's own worst-case
+        HIGH (3.27V): **at least ~3.90V** (pairing +3V3's own worst-case-LOW corner, 3.17V,
+        against this divider's own worst-case-HIGH output -- the most conservative
+        combination, since the two ride on independent LDOs). TASK 5b CORRECTION: this
+        paragraph used to pair 3.46V as "+3V3's own worst-case-LOW corner" and report
+        ~4.10V; 3.46V was +3V3's HIGH corner without the IADJ term, not its LOW one (3.18V
+        under Task 5's own divider), so that figure overstated the headroom by ~0.3V -- in a
+        margin of ~4V, which is why it changed no conclusion. Either way, far more
+        headroom than FIX ROUND 1's own (already-corrected-once) 0.64V figure, not merely a
+        little more, because that figure used the wrong row.
     33k/47k -- the review's own suggested pair -- holds under this board's real numbers,
     independently verified rather than adopted on say-so, at both ends. It is also a
-    meaningfully lower worst-case HIGH than the pair it replaces (3.36V vs the old pair's
-    own 3.58V under this SAME corrected model -- the old pair was never actually the
-    "3.46V" the retired docstring claimed either), which is the actual point of the change.
+    meaningfully lower worst-case HIGH than the pair it replaces (3.27V vs the old pair's
+    own 3.49V at Task 5b's 5.35V source; 3.36V vs 3.58V at Task 5's own 5.49V -- the old
+    pair was never actually the "3.46V" the retired docstring claimed either), which is
+    the actual point of the change.
 
     KEEPING THE DIVIDERS ANYWAY, BELT-AND-BRACES (FIX ROUND 2). FT status on these pins
     means a bare 5V logic signal could, in principle, land on one of them directly with no
@@ -597,9 +611,13 @@ def _place_abd05(sch, refs):
     therefore RETRACTED: on an FT pin, ST's own Table 18 gives the absolute max input
     voltage as VDD+4.0V (row "Input voltage on FT_xx"), not the fixed 4.0V "any other pin"
     row FIX ROUND 1 used -- so the clamp path FIX ROUND 1 reasoned about likely never
-    engages at all, because +5V_ABD's own worst-case high (5.49V -- down_shift()'s own
-    docstring has the derivation) never approaches PA8's own real absolute max (VDD+4.0V,
-    7.46-7.58V using +3V3's own real 3.46-3.58V range) in the first place.
+    engages at all, because +5V_ABD's own worst-case high (5.35V since Task 5b, 5.49V
+    before it -- down_shift()'s own docstring has the derivation) never approaches PA8's
+    own real absolute max (VDD+4.0V, 7.17-7.50V using +3V3's own real 3.17-3.50V range) in
+    the first place. TASK 5b ADDS the OPERATING-side bound the paragraph above does not
+    use: ST's Table 21 "General operating conditions" (Sec.5.3.1; DS12991 Rev 6, mirror)
+    caps I/O input voltage at Min(VDD+3.6V, 5.5V) -- 5.5V at any +3V3 this board presents.
+    5.49V sat 14mV inside that before Task 5b; 5.35V sits ~150mV inside it now.
 
     THE RE-DERIVED CASE. With the MCU Hi-Z, ABD-IN's own internal 10k pull-up (SONOTEC's
     own sheet, above) pulling toward +5V_ABD simply pulls PA8 toward +5V_ABD's own real
@@ -1196,28 +1214,26 @@ def _place_annotations(sch):
         "    full). ONE COMMISSIONING REQUIREMENT REMAINS, >= 96 PPR, and it is still not",
         "    readable from this board.",
         "  - down_shift()'s own 33k/47k divider (FIX ROUND 1 -- was 33k/56k) gives",
-        "    2.65-3.36V at the MCU pin across this board's own real 4.71-5.49V source",
+        "    2.65-3.27V at the MCU pin across this board's own real 4.71-5.35V source",
         "    range (traced to Task 5's LDOs, not the encoder's generic 4.5-5.5V spec) --",
-        "    clear of both the MCU's real V_IH(min) (~2.42-2.51V, ST DS12991 Table 48)",
+        "    clear of both the MCU's real V_IH(min) (~2.42-2.45V, ST DS12991 Table 48)",
         "    and, FIX ROUND 2 correction, its real FT absolute-max V_IN (VDD+4.0V, ST",
         "    DS12991 Table 18 -- these pins are FT, not the non-FT 'any other pin' row",
-        "    FIX ROUND 1 used; ~7.5V, not a fixed 4.0V). See down_shift()'s own",
+        "    FIX ROUND 1 used; ~7.2V, not a fixed 4.0V). See down_shift()'s own",
         "    docstring for the full worked margin both ends, and for why the dividers",
         "    stay despite the FT reading (belt-and-braces, three independent reasons).",
-        "  - NEW, FIX ROUND 1: TI's own TPS7A4501 datasheet (SLVS720F Sec.8.3.1) also",
+        "  - CLOSED AT TASK 5b: TI's own TPS7A4501 datasheet (SLVS720F Sec.8.3.1)",
         "    specifies an ADJ-pin bias current (25C MAX 7uA, no separate full-range row",
-        "    per Sec.7.5 -- FIX ROUND 2 wording correction; 7uA still used below as a",
-        "    conservative stand-in) that adds directly to VOUT and recommends keeping",
-        "    the bottom feedback resistor under ~4.17k to bound it; Task 5's own",
-        "    U1/U2/U3 (gen_juicer_power.py) use 10.0k there, over twice that. Folded",
-        "    into this divider's own worst-case-HIGH figure above. FIX ROUND 2 adds:",
-        "    the same term reaches +3V3 too -- its ~3.58V worst-case high is ~420mV",
-        "    clear of the MCU's real 4.0V absolute max (DS12991 Table 18), not the",
-        "    ~20mV FIX ROUND 1 reported against the WRONG table (Table 21's 3.6V is a",
-        "    recommended operating ceiling, not an absolute max); it does still sit",
-        "    only ~19-20mV inside that recommended ceiling. The +5V/+5V_ABD/+3V3 LDO",
-        "    dividers THEMSELVES are Task 5's file, not reopened by this task --",
-        "    flagged for a future fix round on gen_juicer_power.py, not fixed here.",
+        "    per Sec.7.5; 7uA used as a conservative stand-in) that adds IADJ x (top",
+        "    resistor) to VOUT, and recommends the bottom feedback resistor under",
+        "    ~4.17k. Task 5 used 10.0k there, which put +5V/+5V_ABD's worst-case high",
+        "    at ~5.49V (14mV under the encoder's 5.5V) and +3V3's at ~3.58V (19mV",
+        "    inside the MCU's 3.6V RECOMMENDED ceiling, DS12991 Table 21; ~420mV under",
+        "    its 4.0V absolute max, Table 18 -- two different tables). Task 5b resized",
+        "    all three dividers in gen_juicer_power.py (4.02k bottom, ratios kept):",
+        "    worst-case highs now ~5.35V and ~3.50V. STILL OPEN, not closed by 5b:",
+        "    +5V_ABD's 4.81-5.35V at U3 does not meet the ABD05's own +5.0V +-0.2V",
+        "    (high corner 152mV over) -- see gen_juicer_power.py _place_sensor_rail().",
         "",
         "QUEUE_OVERFLOW_CLR_N idles HIGH whenever this sheet's MCU is absent, hung, or",
         "mid-reset (up_shift_inverting()'s own pull-down default) -- a hung or absent",

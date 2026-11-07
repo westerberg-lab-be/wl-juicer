@@ -236,6 +236,15 @@ TPS7A4501_VREF = 1.21  # V -- TI's own product page for the TPS7A45 family state
 # regulation setpoint (same role LM317's 1.25V or wl-sync's own TPS7A49-family 1.185V play
 # for their own adjustable parts). Verified via ti.com, not assumed from a generic "close
 # to 1.2V" family guess -- see task-5-report.md.
+#
+# TASK 5b -- 1.21 V IS THE TYPICAL, NOT THE RANGE. Re-read in TI's datasheet itself (SLVS720F,
+# "REVISED NOVEMBER 2015", fetched from ti.com): Sec.7.5 Electrical Characteristics, p.5,
+# VADJ row, TPS7A4501 -- 25 C row 1.197 / 1.21 / 1.222 V; "Full range" row (TJ = -40 to
+# 125 C, VIN = 2.5-20 V, ILOAD = 1 mA-1.5 A) 1.174 MIN / 1.21 TYP / 1.246 MAX V. 1.21 V is the
+# TYP of both rows and the figure in Sec.8.3.1's Eq.2, so it is the right number for a
+# NOMINAL; every WORST-CASE figure in this file uses 1.174 / 1.246 instead (see
+# _place_linear_rails()). The two numbers do not conflict -- one is a nominal, the other a
+# limit -- they answer different questions.
 
 
 def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs):
@@ -252,16 +261,27 @@ def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs):
     gnd_net -- TI's own TPS7A45 datasheet stability/transient-response guidance (same class
     of requirement as every adjustable LDO in this family), not merely decorative.
 
+    r1_val is the TOP resistor (OUT->ADJ), r2_val the BOTTOM (ADJ->GND). TI's own letters
+    are the other way round (SLVS720F Figure 30, p.14: TI's R2 runs OUT->ADJ, TI's R1 runs
+    ADJ->GND), so TI's "R1 should be less than 4.17 kOhm" (Sec.8.3.1, p.13) is a limit on
+    THIS function's r2_val, and TI's Eq.1 term "IADJ x R2" is IADJ times THIS function's
+    r1_val. tests/test_ldo_feedback.py identifies top and bottom from the sheet's own nets,
+    not from either set of letters, and holds every instance to that limit (Task 5b).
+
     Real part: TI TPS7A4501KTT, TO-263-5, Vin abs max 20V (comfortably above VBAT's 8.4V
     with margin for charger-adjacent transients), 1.5A rated, PMOS-pass ("Low-Noise
     Fast-Transient-Response... LDO", its own stock-symbol Description property -- a
     precision, low-output-noise topology, the same general class as wl-sync's own
-    TPS7A49/TPS7A30 family, NOT a bipolar three-terminal part). Dropout: TI's own product
-    page states 300mV typical AT ITS FULL RATED 1.5A -- used in this file's own dropout
-    budget (see _place_linear_rails()) as a deliberately conservative UPPER BOUND even
-    though every instance here runs far below 1.5A, because a PMOS-pass LDO's dropout
-    shrinks with load current (Rds(on) x Iload), unlike the bipolar/Darlington-pass topology
-    wl-shook's own Task 4 plan flagged as a trap for exactly this "run a big part at light
+    TPS7A49/TPS7A30 family, NOT a bipolar three-terminal part). Dropout: this file's own
+    dropout budget (the +5V note in _place_annotations()) uses 0.30V, design spec Sec.5.4's
+    own figure. TASK 5b FIX ROUND 1 -- what bounds that 0.30V is TI's datasheet, not the
+    product page's "300mV at 1.5A" headline, which is a 25C TYPICAL: SLVS720F Sec.7.5, p.6,
+    VDO row, "Full range" MAX is 0.06V at 1mA, 0.13V at 100mA, 0.250V at 500mA and 0.450V
+    at 1.5A (25C: 0.300 typ / 0.350 max at 1.5A). So 0.30V is NOT an upper bound at the full
+    rated 1.5A; it is one at every load these rails draw (<=100mA -- the whole board's
+    logic budget is ~0.5W, NOTE1, and the ABD05 is 60mA max), because a PMOS-pass LDO's
+    dropout shrinks with load current (Rds(on) x Iload), unlike the bipolar/Darlington-pass
+    topology wl-shook's own Task 4 plan flagged as a trap for exactly this "run a big part at light
     load" reasoning ("That pass-device architecture has a base-drive-related dropout floor
     that does not shrink toward zero at light load the way a MOSFET-pass LDO's does" --
     read directly from wl-shook/docs/superpowers/plans/2026-08-13-wl-shook.md before relying
@@ -504,20 +524,77 @@ def _place_linear_rails(sch, refs):
     """Step 3: +5V and +3V3, each its own TPS7A4501KTT off VBAT -- never cascaded off each
     other, and (see _place_sensor_rail()'s own docstring) not the source for +5V_ABD either.
 
-    U1 (+5V): R1=31.6k, R2=10.0k -> Vout = 1.21 * (1 + 31.6/10.0) = 5.034V (+0.67%, E96
-    rounding -- same acceptance band wl-sync's own fb_divider() call sites use). Budgeted
-    for the 74HC logic this board's other sheets place (Tasks 6-8) -- a modest load, well
-    inside TPS7A4501's own 1.5A rating; see build()'s own dropout-budget annotation for the
-    worst-case-input-voltage analysis this rail actually needs to survive.
+    U1 (+5V): R1=12.7k (top), R2=4.02k (bottom) -> nominal Vout = 1.21 * (1 + 12.7/4.02) =
+    5.033V (+0.65%, E96 rounding -- same acceptance band wl-sync's own fb_divider() call
+    sites use). Budgeted for the 74HC logic this board's other sheets place (Tasks 6-8) and
+    the rotor encoder -- a modest load, well inside TPS7A4501's own 1.5A rating; see
+    build()'s own dropout-budget annotation for the worst-case-input-voltage analysis this
+    rail actually needs to survive.
 
-    U2 (+3V3): R1=17.4k, R2=10.0k -> Vout = 1.21 * (1 + 17.4/10.0) = 3.315V (+0.47%).
-    Carries only the supervisor (brief Step 3) -- light, low-single-digit-mA load, so its
-    own dropout margin at any VBAT this board considers valid is large by construction and
-    is not separately worked through the way +5V's is (brief's own emphasis is squarely on
-    +5V, per its dropout-under-a-dose framing).
+    U2 (+3V3): R1=6.98k (top), R2=4.02k (bottom) -> nominal Vout = 1.21 * (1 + 6.98/4.02) =
+    3.311V (+0.33%). Carries only the supervisor (brief Step 3) -- light, low-single-digit-mA
+    load, so its own dropout margin at any VBAT this board considers valid is large by
+    construction and is not separately worked through the way +5V's is (brief's own
+    emphasis is squarely on +5V, per its dropout-under-a-dose framing).
+
+    TASK 5b -- WHY THE BOTTOM RESISTOR IS 4.02k AND NOT 10.0k. Task 5 built these as
+    31.6k/10.0k and 17.4k/10.0k from `Vout = VADJ*(1 + R1/R2)` alone. TI's own Equation 1
+    (SLVS720F Sec.8.3.1, Figure 30 / Eq.1, p.14) has a second term: in this file's letters,
+    `Vout = VADJ*(1 + R1/R2) + IADJ*R1` -- the ADJ pin's bias current flows INTO the pin
+    (Sec.7.5 footnote 9, p.6) through the top resistor and lifts the output by its drop. TI:
+    "The value of R1 should be less than 4.17 kOhm to minimize errors in the output voltage
+    caused by the ADJ pin bias current" (Sec.8.3.1, p.13) -- TI's R1 is THIS file's R2, the
+    bottom resistor (see place_tps7a4501()). 10.0k was over twice that. 4.02k is under it,
+    and each top resistor is the E96 value that keeps its rail's ratio (3.159 for 3.160;
+    1.736 for 1.740), so neither nominal moves by more than 4.5mV. Divider current is
+    VADJ/R2: 121uA -> 301uA per rail.
+
+    WORST CASE, every tolerance at its own extreme in the unfavourable direction at once.
+    VADJ from Sec.7.5's VADJ row, "Full range" column: 1.174 / 1.246V. IADJ from Sec.7.5's
+    IADJ row: 3 TYP / 7 MAX uA -- in a 25C row ONLY; TI tabulates no full-range IADJ, so
+    7uA is used here as a full-range stand-in, the conservative reading and a choice this
+    file makes, not a TI guarantee. TI gives no IADJ minimum; its direction (into the pin)
+    means it can only raise Vout, so the LOW corner takes IADJ = 0. Resistors 1% (E96).
+    Line and load regulation are already inside the VADJ full-range row, whose own
+    conditions span VIN 2.5-20V and ILOAD 1mA-1.5A.
+      +5V  HIGH: 1.246*(1 + 12.827k/3.980k) = 5.262V, + 7uA*12.827k = 90mV -> 5.352V
+           LOW:  1.174*(1 + 12.573k/4.060k)                             -> 4.810V
+      +3V3 HIGH: 1.246*(1 +  7.050k/3.980k) = 3.453V, + 7uA* 7.050k = 49mV -> 3.503V
+           LOW:  1.174*(1 +  6.910k/4.060k)                             -> 3.172V
+    Before Task 5b the same model gave +5V 4.810-5.486V (IADJ term 223mV) and +3V3
+    3.176-3.581V (IADJ term 123mV). The LOW corners carry no IADJ term, so keeping the
+    ratios kept them (4.810V both times; 3.176 -> 3.172V from E96 rounding); only the HIGH
+    side moved.
+
+    WHAT THOSE NUMBERS ARE CHECKED AGAINST, and two caveats carried here rather than
+    dropped:
+      - +5V feeds the AMT112S encoder (on sequencer.kicad_sch). Same Sky's NEMA11-AMT112S
+        combo sheet (rev 1.03, p.2, "AMT112S ENCODER / ELECTRICAL") and its AMT11 series
+        sheet (rev 1.11, p.1, "ELECTRICAL") both give power supply VDD 4.5 MIN / 5 TYP /
+        5.5 MAX V and nothing else -- ONE table, no separate absolute-maximum tier the way
+        TI and ST publish one. Calling 5.5V an "absolute" ceiling claims more rigor than
+        the document has; it is the only number Same Sky publishes, and treating it as the
+        ceiling is the conservative call. HIGH margin: 14mV before, 148mV now. LOW margin
+        against 4.5V: about 310mV, unchanged to 1mV (310.4 -> 309.5mV).
+      - +3V3 feeds the STM32G030. ST's DS12991 has two DIFFERENT tables with different
+        purposes, and conflating them produced a false alarm on this very finding once:
+        Sec.5.3.1 Table 21 "General operating conditions", VDD/VDDA 2.0-3.6V, is the line to
+        design within; Sec.5.2 Table 18 "Voltage characteristics" (absolute maximum
+        ratings), VDD -0.3 to 4.0V, is where the part is damaged. Before Task 5b, 3.581V
+        was never a damage risk (419mV under 4.0V) -- it sat 19mV inside the 3.6V
+        operating ceiling. Now: 98mV inside 3.6V, 498mV under 4.0V. (ST figures read from
+        DS12991 Rev 6, June 2025, via a distributor mirror -- st.com would not complete a
+        fetch, as for every earlier task here.)
+
+    WHAT IT COSTS: +180uA per rail, drawn from VBAT through each LDO's pass device. U1 and
+    U2 run whenever SW1 is in RUN (their SHDN pins are tied to IN); U3 runs whenever QUIET
+    lets Q3 conduct -- everything but the dose+guard window. All three together: 540uA,
+    ~4.0mW at a 7.4V pack -- ~0.2% of the ~1.9W average draw in this sheet's own runtime
+    note, ~3 minutes off its ~27h runtime figure. For scale, TI's own GND-pin current at
+    zero load is 1mA typ per LDO (Sec.7.5, IGND row).
     """
-    u1_ref, _ = place_tps7a4501(sch, X_U1, Y_U1, "VBAT", "GND", "+5V", "31.6k", "10.0k", refs)
-    u2_ref, _ = place_tps7a4501(sch, X_U2, Y_U2, "VBAT", "GND", "+3V3", "17.4k", "10.0k", refs)
+    u1_ref, _ = place_tps7a4501(sch, X_U1, Y_U1, "VBAT", "GND", "+5V", "12.7k", "4.02k", refs)
+    u2_ref, _ = place_tps7a4501(sch, X_U2, Y_U2, "VBAT", "GND", "+3V3", "6.98k", "4.02k", refs)
     refs["u1_5v"] = u1_ref
     refs["u2_3v3"] = u2_ref
 
@@ -558,9 +635,35 @@ def _place_sensor_rail(sch, refs):
     Once Task 7 exists and drives QUIET low outside the dose+guard window, that drive
     overpowers the weak 100k pull-up and the rail runs normally.
 
-    U3 (TPS7A4501KTT, same divider as U1: R1=31.6k, R2=10.0k -> 5.034V): IN=LDO3_IN,
-    OUT=+5V_ABD_PRE (a local, pre-fuse node -- see F1 below for why this is not simply
-    "+5V_ABD" yet).
+    U3 (TPS7A4501KTT, same divider as U1: R1=12.7k top, R2=4.02k bottom -> 5.033V nominal;
+    31.6k/10.0k until Task 5b -- see _place_linear_rails() for why, and for the worst-case
+    arithmetic, which is identical here): IN=LDO3_IN, OUT=+5V_ABD_PRE (a local, pre-fuse
+    node -- see F1 below for why this is not simply "+5V_ABD" yet).
+
+    OPEN, AND NOT CLOSED BY TASK 5b: THE ABD05's OWN +-0.2V. SONOTEC's sheet (Rev 4.7L,
+    2024-01-30, p.2 "Operating voltage" and p.4 "+5 VDC") asks for "+5 +- 0.2 VDC, maximum
+    ripple 100 mV" -- 4.80-5.20V. The fully-stacked corners of this regulator are
+    4.810-5.352V at U3's own OUT pin (4.810-5.486V before Task 5b), so the HIGH corner is
+    152mV over the sensor's ceiling and the LOW corner is 10mV inside its floor. No E96/1%
+    divider closes this, at any ratio: TI's VADJ full-range spread (1.174-1.246V, +-3%) is
+    worth +-150mV at 5V, and 1% resistors add about +-77mV more (two 1% parts move the
+    ratio +-2%, which is +-1.5% of the output) -- together wider than the +-200mV window
+    before IADJ is counted. VADJ alone would fit (4.88-5.18V with ideal resistors); 0.1%
+    resistors could close it at U3's pin. tests/test_ldo_feedback.py holds this gap open as
+    a strict xfail (test_abd05_window_at_u3_fully_stacked). The LOW side is also worse than
+    10mV where it matters: the sensor sits AFTER F1, whose own resistance times the
+    sensor's ~60mA is unregulated drop (U3 regulates +5V_ABD_PRE, upstream of it), and that
+    PPTC's MPN -- so its resistance -- is not chosen yet. At 25C only (Sec.7.5's 25C VADJ
+    row, 1.197-1.222V) the corners are ~4.90-5.25V -- excluding line and load regulation,
+    which that row's own conditions (VIN 2.21V, ILOAD 1mA) do not include, unlike the
+    full-range row: line regulation is 3mV max at the ADJ pin over the full range, ~12mV
+    output-referred (x VOUT/1.21, TI's own scaling rule, Sec.9.2.1.2); load regulation is
+    8mV max at 25C over 1mA-1.5A, ~33mV output-referred, and far less at the sensor's
+    ~60mA. The ways to close it -- 0.1% resistors with a ~1k bottom and a re-centred ratio,
+    a regulator with a tighter reference, moving the divider's top to the load side of F1,
+    or accepting a narrower temperature envelope -- each change something this task was
+    told to keep, so they are recorded in the Task 5b report as options for a decision, not
+    taken here.
 
     F1 (polyfuse, +5V_ABD_PRE -> +5V_ABD): "There is no fuse in the sensor. The maximum
     current must be rated to 200mA!" (design spec Sec.6.4, quoting the ABD05's own
@@ -605,7 +708,7 @@ def _place_sensor_rail(sch, refs):
     r_gate = two_pin(sch, "Device", "R", "R", "1k", X_Q3 - SAT_DX, Y_Q3 - SAT_DY, "QUIET", "Q3_GATE", footprint=FOOTPRINT_R)
     r_pullup = two_pin(sch, "Device", "R", "R", "100k", X_Q3, Y_Q3 - SAT_DY, "Q3_GATE", "VBAT", footprint=FOOTPRINT_R)
 
-    u3_ref, _ = place_tps7a4501(sch, X_U3, Y_U3, "LDO3_IN", "GND", "+5V_ABD_PRE", "31.6k", "10.0k", refs)
+    u3_ref, _ = place_tps7a4501(sch, X_U3, Y_U3, "LDO3_IN", "GND", "+5V_ABD_PRE", "12.7k", "4.02k", refs)
 
     f1 = two_pin(sch, "Device", "Polyfuse", "F", "150mA hold (1206 PPTC class, MPN BOM-locked later)", X_F1, Y_F1, "+5V_ABD_PRE", "+5V_ABD", footprint=FOOTPRINT_FUSE)
     # FIX ROUND 1 -- Critical, caught by review: this TVS was wired backwards (anode on the
@@ -710,9 +813,10 @@ def _place_annotations(sch):
         "constraint this sheet's own review caused the spec to state, not an assumption carried here:",
         "2.75V/cell clears only +66mV ('not a margin' per spec); 2.50V/cell collapses the rail outright.",
         "Worst-case LDO input: 6.00V - 0.134V = 5.866V (pack-cutoff minus the dose sag).",
-        "U1/U3 (TPS7A4501): 300mV dropout typical AT ITS FULL RATED 1.5A (ti.com) -- used as a",
-        "conservative ceiling; real dropout at this rail's actual light load will be lower (PMOS-pass",
-        "topology, unlike a bipolar-pass part's base-drive dropout floor -- see place_tps7a4501()).",
+        "U1/U3 (TPS7A4501): budgeted at 0.30V, spec Sec.5.4's own column. What bounds it is TI's",
+        "full-range VDO at these rails' load (<=100mA): 0.13V MAX at 100mA (SLVS720F Sec.7.5 p.6).",
+        "NOT the 1.5A figure (0.30V typ, 0.45V full-range max): a PMOS pass's dropout shrinks with",
+        "load, unlike a bipolar-pass part's base-drive dropout floor -- see place_tps7a4501().",
         "5.866V >= 5.00V + 0.30V (5.30V required): satisfied, +566mV to spare -- matches spec Sec.5.4's",
         "own table exactly, even at the required BMS floor during a simultaneous dose.",
         "A 7805-class part (~2V dropout, per brief) fails well before that: even at the spec's own",
