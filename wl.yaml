@@ -6,44 +6,31 @@ status:
   phase: >-
     Schematic complete across five sheets, ERC clean, netlist exported. The witness
     path is the only evidence a reward reached the animal, since there is no lick
-    detector. It is OPEN in the direction that matters until Step 8g's chosen fix
-    (W') is placed. The placed board certifies a dose that turned almost nothing whenever
-    the rotor starts the dose a few counts behind the index while HOMED reads true,
-    then stalls and creeps into the window late; at 2-4 revolutions the same dose
-    is certified one revolution short. The closure assumed the rotor starts at the
-    index, but its premise gives only "not ahead of it". Of the three routes there,
-    the first (a backward first encoder edge) was closed by Task 9d Step 8f. The
-    other two, a backward settle between doses and a PURGE whose last step the
-    translator finishes in reverse, are Step 8g. Step 8g corrected the test
-    harness's model of the translator, committed 48 failing cases, recorded "a
-    PRIME always follows a PURGE" as a closure premise, and measured two fixes on
-    netlist copies over 39,480 simulated doses. Neither certifies anything new:
-    in the model, B uses a spare gate but refuses the next dose after any motor
-    stop ring of half a count or more, at every rotor lag tried; W costs one more
-    package and reads the index as a level, against a standing rule, and loses
-    no more doses to the ring than the board already does on about seven
-    assemblies in eight, refusing like B on the eighth for fast rings. The motor's stop ring cannot be measured before a board
-    exists, and is now a spec Sec.12 bench gate. Separately, Step 8e's cry-wolf
-    race is open. Task 5b resized the LDO feedback dividers for the ADJ bias
-    current (+5V worst case 5.486 V -> 5.352 V against the encoder's 5.5 V), and
-    found the air sensor's own +5.0 V +-0.2 V window cannot be held at the fully
-    stacked corner by any 1% divider (Task 5c). Task 9b's supervisor policy is
-    written and host-tested, but the placed STM32G030C8 cannot run the
-    MicroPython the plan assumed, and its review found the witness decoder counts
-    any short HIGH as a delivered dose, which a misbehaving supervisor could
-    produce while disarmed (Task 9e). No PCB layout yet, nothing ordered,
-    nothing built.
+    detector. Its known certify-undelivered holes are closed in simulation: a dose
+    whose first encoder edge goes backwards (Task 9d Step 8f), and a dose that
+    starts with the rotor behind the index while HOMED reads true, from a settle
+    between doses or a PURGE (Step 8g). Step 8g's fix W' (one more 74HC74 and a
+    spare inverter) certifies nothing new at any rotor lag, but its review found it
+    may refuse every dose after a PRIME park whose stop ring reaches one count
+    backwards, and that it relies on the encoder's index edge lining up with its
+    count edge. A design pass for a narrower detector, within one package, is
+    under way; W' stays placed until it returns. The witness decoder now has a
+    minimum dose width and counts nothing a recording started inside or before
+    its first steady LOW (Task 9e item 1); a supervisor HIGH just after a PRIME
+    gate opens can still forge a dose and needs hardware (Task 9e item 2). The
+    power rails' feedback dividers now allow for the LDO's ADJ bias current (Task
+    5b), and the air sensor's rail senses after its fuse with a 0.1% divider and
+    a soft start, its pigtail trimmed to 0.5 m or less (Task 5c). A pre-existing
+    defect stays open: QUIET's 5 V drive cannot turn the sensor rail's P-FET off
+    (Task 5d). The supervisor's policy is written and host-tested; its firmware
+    will be C on the placed STM32G030, which cannot run MicroPython. No PCB layout
+    yet, nothing ordered, nothing built.
   next: >-
-    Jake decided on 2026-11-07. Place Step 8g's fix W' (one 74HC74 and an
-    inverter; the rule that nothing reads the index as a level is amended so a
-    level may only arm the direction samplers), with a committed rotor-lag axis.
-    Give the witness decoder a minimum dose width (Task 9e). Fix the air
-    sensor's rail with 0.1% resistors sensed after its fuse (Task 5c). Write the
-    supervisor firmware in C on the placed STM32G030, with the Python policy as
-    its test oracle (Task 9e; its plan task is still to write). Then the
-    change-while-armed in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9.
-    The first assembled board's stop-ring measurement gates ordering more. Then
-    netlist contract
+    Choose and place Step 8g's final fix from the design pass, then the QUIET gate
+    drive (Task 5d), a hardware close for the PRIME-gate forgery (Task 9e item 2),
+    the change-while-armed in-flight test, and the C firmware's plan task. Then
+    Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
+    stop-ring and supply measurements gate ordering more. Then netlist contract
     tests, BOM lock and its human sign-off gate, then layout. Alongside it,
     depending on none of it, the optional mass module: Track M-1's software is
     complete -- output codec (M1), staircase estimator (M2), the decode-to-fit
@@ -108,9 +95,12 @@ third_party:
     constraint: ">=47"
     where: dws
     why: >-
-      Two hand-written testbenches in hardware/spice/ answer questions the design
+      Hand-written testbenches in hardware/spice/ answer questions the design
       rests on and the kicad-happy:spice skill explicitly does not simulate --
       it lists "regulator control loop stability" among its exclusions. They found
       that the linear current source oscillates uncompensated (-33 degrees phase
-      margin) and fixed it at 61.8 degrees, which is design spec section 5.3.
-      Without a simulator that result cannot be re-derived, only believed.
+      margin) and fixed it at 61.8 degrees, which is design spec section 5.3, and
+      that sensing the air sensor's LDO after its fuse is unstable unless the
+      feed-forward stays at the pin (section 6.4; tests/test_spice_abd_rail.py
+      runs them and skips without ngspice). Without a simulator those results
+      cannot be re-derived, only believed.
