@@ -334,6 +334,35 @@ def test_a_lead_shorter_than_t_fault_would_forge_a_dose(lead_ms, forges):
         assert volume_ul(events, config) == 0.0
 
 
+@pytest.mark.parametrize("config, last_pulse_ms, forged_ul", [
+    (cfg(2), 35.0, 0.0),
+    (cfg(2), 35.5, 100.0),
+    (cfg(1, period=300.0), 35.0, 0.0),
+    (cfg(1, period=300.0), 35.5, 50.0),
+    (cfg(2, period=300.0), 35.5, 100.0),
+], ids=["2rev-1kHz-35.0", "2rev-1kHz-35.5", "1rev-300ms-35.0", "1rev-300ms-35.5",
+        "2rev-300ms-35.5"])
+def test_config_pulses_must_be_recorded_at_35_ms_or_less(config, last_pulse_ms, forged_ul):
+    """THE PREMISE the no-forge claim needs (fix round 4, re-review 1 NB-3). config_frame
+    emits its own continuous dose-shaped HIGH: the 400 ms tail, from the last config
+    pulse to the terminator. With the armed baseline visible, only that pulse staying
+    under CONFIG_PULSE_MAX_MS keeps the frame anchored and the tail consumed. Record it
+    at 35.5 ms and the frame is never recognised. The tail then decodes as a Dose: 100 uL
+    at 2 rev and 1 kHz, and 50 and 100 uL at 1 and 2 rev under a 300 ms snapshot. A
+    15.5 ms overrun of a firmware-timed pulse is a firmware fault, so this is stated as a
+    premise. The alternative is option (A), a tail at least the largest T_fault, measured
+    to close it. That is the owner's decision."""
+    frame = config_frame(config)
+    last = max(i for i, (level, ms) in enumerate(frame) if level == 0 and ms == 20.0)
+    frame[last] = (0, last_pulse_ms)
+    tr = [Transition(0.0, 0)] + frame_to_transitions(frame, 1000.0)
+    events = decode(tr, config, record_end_ms=tr[-1].t_ms + 2000.0)
+    assert volume_ul(events, config) == forged_ul, events
+    if forged_ul:
+        assert [e for e in events if isinstance(e, Dose)][0].completion_ms - \
+            [e for e in events if isinstance(e, Dose)][0].onset_ms == CONFIG_FRAME_TAIL_MS
+
+
 @pytest.mark.parametrize("config, t_ms", [
     pytest.param(cfg(1), t, id=f"1rev-1kHz-t{t:g}") for t in (103.0, 250.0, 399.0)
 ] + [
@@ -932,7 +961,9 @@ def test_a_gate_rising_within_the_minimum_after_arm_is_refused_under_any_snapsho
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
     "N-2, NARROWED BY TASK 9e ITEM 1 AND STILL OPEN for the owner (Task 9e item 2): a gate "
     "that rises between min_dose_ms and T_fault after the terminator leaves a HIGH the "
-    "decoder cannot tell from a dose. The window is 297 ms at 1 kHz at every N."))
+    "decoder cannot tell from a dose. The window, T_fault - min_dose_ms, is 297 ms at the "
+    "board's 1 kHz at every N (own-1kHz), and 100N + 297 ms under a 300 ms snapshot: "
+    "397 ms for DEC."))
 @pytest.mark.parametrize("decode_config", [DEC, OWN_1KHZ], ids=["DEC", "own-1kHz"])
 def test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose(
         firmware, decode_config):

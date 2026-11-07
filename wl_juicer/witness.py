@@ -78,9 +78,10 @@ FAULT_MARGIN_MS = 200.0
 # ARM edge re-asserted mid-dose could feed one counter a runt the other misses, at worst
 # half a step under the minimum. That case is refused, never counted. So every HIGH the
 # encoder path can certify lasts at least 200N - 96.5 steps, whatever the rotor did. The
-# extreme is a rotor that sits still until v = 96. Task 9d Step 8g's families b and c
-# reach it one revolution short; once Step 8g's fix lands, the extreme is the full
-# delivery that tests/test_witness_min_width.py pins (200N - 95 in the model). Rounded
+# extreme is a rotor that sits still until v = 96. On a board without Task 9d Step 8g's
+# fix, its families b and c reach it one revolution short; with the fix they are refused,
+# and the extreme is the full delivery that tests/test_witness_min_width.py pins
+# (200N - 95 in the model). Rounded
 # down to a whole step, the minimum is (200N - 97) steps: 103, 303, 503 and 703 ms at
 # N = 1-4, i.e. N x period x (1 - 0.485/N). The half step this leaves is the slack for
 # recording jitter and crystal error. A rotor in step rises within a step of the dose's
@@ -207,8 +208,12 @@ class PartialAtRecordStart:
     end_ms is the observed falling edge, or None if the line was still HIGH at
     record_end_ms.
 
-    THE COST: at most one real dose goes uncounted per record, the one in flight when
-    recording started. Only the record's first HIGH can lack an observed rising edge.
+    THE COST: at most one HIGH RUN per record goes uncounted, the one in flight when
+    recording started. Only the record's first HIGH run can lack an observed rising
+    edge. That run is usually one dose, but it can hold a second. A dose whose pulse
+    falls late, a lagging rotor's settle, leaves under 35 ms of LOW before the next
+    queued dose, and the two are bridged into the one run (fix round 4, re-review 1 NB-2:
+    a record 100-150 ms into such a dose loses both).
     """
     seen_from_ms: float
     end_ms: float | None
@@ -232,11 +237,14 @@ class HighBeforeBaseline:
     case where the rise was not seen at all, and this one the case where it was but its
     context was not. A HIGH before the baseline that reaches t_fault_ms is still a Fault.
 
-    THE COST: at most one dose per record that would otherwise have counted. Only one
-    HIGH run can start before the first long LOW, because a short LOW after it is
-    bridged into it. On the board it is a real dose only if the record started within
-    the last 35 ms of the armed-idle LOW before that dose. That is the same class Jake
-    accepted for the record-start rule.
+    THE COST: at most one HIGH RUN per record that would otherwise have counted. Only
+    one HIGH run can start before the first long LOW, because a short LOW after it is
+    bridged into it. On the board it holds a real dose only if the record started within
+    the last 35 ms of the armed-idle LOW before that dose. It can hold a second dose too,
+    when a late fall leaves 35 ms or less of LOW before the next (see
+    PartialAtRecordStart), though two healthy doses bridged that way already reach
+    t_fault_ms and are a Fault. That is the same class Jake accepted for the record-start
+    rule.
 
     end_ms is None if the run was still HIGH at record_end_ms. bridged_lows is how many
     short LOWs the run was bridged across, 0 for a continuous HIGH.
@@ -269,9 +277,18 @@ class BridgedHigh:
     which comes first in the precedence. BridgedHigh still refuses a bridged run after
     the baseline: review 1's two 90 ms HIGHs split by a 20 ms LOW, for example.
 
-    THE COST, in the refuse direction only. A real dose with a recording glitch inside it
-    (a LOW of at most 35 ms) is refused. So are two real doses that the decoder bridges
-    into one run under t_fault_ms. The witness's LOW between doses is the rate limiter's
+    THE COST, in the refuse direction only. Three kinds of real dose are refused:
+      * A real dose with a recording glitch inside it (a LOW of at most 35 ms).
+      * A DOSE QUEUED BEHIND A GATE CLOSURE (fix round 4, re-review 1 NB-1, kept by ruling
+        R-L37). A PRIME/PURGE tap, its park, or N-2's arming into a closed gate holds ARM
+        LOW, and the mux shows the supervisor's CFG_PULSE HIGH. A request queued
+        meanwhile starts its dose the moment ARM returns, and both simulators put its rise
+        0.094 steps later. So the line is CFG HIGH, a LOW of 0.1-1 ms, then a certified
+        dose. If the recorder resolves that LOW and the merged run is under t_fault_ms,
+        it is a BridgedHigh, where round 0 counted one dose. Requests during a PRIME are
+        rare.
+      * Two real doses that the decoder bridges into one run under t_fault_ms.
+    The witness's LOW between doses is the rate limiter's
     50 ms from DOSE_ACTIVE's fall, less however late DOSE_PULSE falls. Only a fall more
     than about 15 ms late brings it under 35 ms, and two healthy doses bridged that way
     already reach t_fault_ms and were already a Fault. A pair stays under t_fault_ms only
@@ -516,8 +533,9 @@ def decode(
     or more, and otherwise a PartialAtRecordStart, which volume_ul() never counts
     (Task 9e item 1 fix round 1). Before that it was a Dose with onset_ms None, and it
     counted: a correct config_frame recorded from inside its lead then decoded as a
-    delivered dose. At most one real dose per record, the one in flight when recording
-    began, goes uncounted for it.
+    delivered dose. At most one HIGH run per record, the one in flight when recording
+    began, goes uncounted for it. It can hold a second dose behind a late fall (see
+    PartialAtRecordStart).
     """
     _validate(transitions)
     iv = _intervals(transitions, record_end_ms)
@@ -564,8 +582,9 @@ def decode(
         # was for a FAULT and changes only the Dose classification: a run that
         # had to be bridged across one or more short LOWs is never a Dose. It is
         # a BridgedHigh, reported and not counted. A real dose is one continuous
-        # hardware HIGH (see BridgedHigh), so the only real dose this refuses is
-        # one with a recording glitch inside it.
+        # hardware HIGH. The real doses this refuses are listed in BridgedHigh's
+        # cost: one with a recording glitch inside it, one queued behind a gate
+        # closure, and two bridged under T_fault.
         start, end, observed_end = iv[i].start, iv[i].end, iv[i].observed_end
         observed_start = iv[i].observed_start
         k = i
