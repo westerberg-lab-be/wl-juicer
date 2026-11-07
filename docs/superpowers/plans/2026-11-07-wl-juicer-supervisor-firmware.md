@@ -879,36 +879,50 @@ def test_the_longest_frame_lasts_3980_ms():
 def test_a_correct_frame_recorded_from_any_instant_counts_nothing_at_every_generation(period, gen):
     assert not forged_start_offsets(period, gen)
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "OPEN for the owner: a config pulse recorded at > 35 ms closes the frame early. In the "
-    "flags field it decodes wrong flags (true before this change, in the old format); in the "
-    "generation field, a wrong or missing generation. Option (A) closed the volume forgery, "
-    "not this. Candidate fix: require the HIGH before the terminator to be at least a minimum "
-    "tail (old frames 400 ms, new 1450 ms)."))
-@pytest.mark.parametrize("field", ["flags", "generation"])
-def test_a_stretched_config_pulse_never_decodes_a_wrong_or_partial_announcement(field):
-    assert not [a for a in anns if (a.air_sensor_fitted, a.float_switch_fitted,
-                                    a.policy_generation) != truth]
+# Jake, 2026-11-07 (plan review): REJECT OUT-OF-SPEC FRAMES. A frame is accepted only if
+# every config pulse and every gap in it is within its specified width (20 ms pulses,
+# CONFIG_PULSE_TOLERANCE_MS stated in witness.py and spec 2.2.1). Otherwise decode() reports
+# an AnnouncementUnreadable event and takes NO configuration from it. Never a confident wrong one.
+@pytest.mark.parametrize("field", ["preamble", "revolutions", "flags", "generation"])
+@pytest.mark.parametrize("stretch_ms", [5.0, 15.5, 30.0])
+def test_a_stretched_config_pulse_is_unreadable_never_a_wrong_announcement(field, stretch_ms):
+    assert not [a for a in anns if isinstance(a, ConfigAnnouncement)
+                and (a.revolutions_per_dose, a.air_sensor_fitted, a.float_switch_fitted,
+                     a.policy_generation) != truth]
+    assert any(isinstance(e, AnnouncementUnreadable) for e in events)
+    assert volume_ul(events, cfg) == 0.0
+
+def test_a_correct_frame_at_the_tolerance_edges_still_decodes():
+    edge = 20.0 + CONFIG_PULSE_TOLERANCE_MS
+    assert announcement(frame_with_every_pulse_ms(edge)) == truth
+    assert announcement(frame_with_every_pulse_ms(20.0 - CONFIG_PULSE_TOLERANCE_MS)) == truth
+    assert isinstance(only_event(frame_with_one_pulse_ms(edge + 0.5)), AnnouncementUnreadable)
 ```
 
 Update `forged_start_offsets` to take the generation.
 
 - [ ] **Step 2: Run, and see the new tests fail.**
   `python3 -m pytest tests/test_supervisor.py tests/test_witness.py -q -n auto`
-  Expected: FAIL on the new tests and the rewrites; XFAIL on the stretched-pulse pair.
+  Expected: FAIL on the new tests and the rewrites, including the stretched-pulse tests.
 
 - [ ] **Step 3: Implement** `config_frame`, `CONFIG_FRAME_TAIL_MS`, the decoder's 4th field and
   field-count rule, and the tick passing `build.policy_generation` through
-  `loop_step(..., policy_generation=...)`.
+  `loop_step(..., policy_generation=...)`. Also add the **pulse-width check (Jake)**:
+  - add `CONFIG_PULSE_TOLERANCE_MS` and a new `AnnouncementUnreadable(start_ms, end_ms,
+    reason)` event, never counted;
+  - choose the tolerance from the decoder's existing 35 ms ceiling and the recorder's
+    resolution, and state why;
+  - check that it doesn't break the 0 µL record-start sweep.
   - In `witness.py`'s min-width comment, replace "Removing the premise is option (A) … That is
     the owner's decision" with:
     - option (A) is adopted;
     - the volume premise is gone;
-    - the announcement-correctness residual is the strict xfail above.
+    - a frame with any out-of-spec pulse or gap is `AnnouncementUnreadable` (Jake), so no
+      announcement-correctness residual remains.
 
 - [ ] **Step 4: Run the suite and re-read every welfare-number test**
-  - Run: `python3 -m pytest -q -n auto`. Expected: all pass; XFAIL only on the stretched-pulse
-    pair and on whatever was XFAIL before this plan.
+  - Run: `python3 -m pytest -q -n auto`. Expected: all pass; XFAIL only on whatever was XFAIL
+    before this plan.
   - Then grep `tests/` for `volume_ul(` and `ConfigAnnouncement(`, and read each hit against the
     new frame. Say in the report that this was done, and list any test that needed a change
     beyond Step 1.
@@ -923,7 +937,8 @@ Update `forged_start_offsets` to take the generation.
     - The longest frame is 3980 ms.
     - A 3-field frame is a pre-generation record and decodes with no generation.
   - **§2.2, the "A premise" bullet:** option (A) is adopted, so a stretched last pulse can no
-    longer count volume. The flags/generation residual is open (the xfail).
+    longer count volume. A stretched pulse anywhere in the frame makes it
+    `AnnouncementUnreadable` (Jake), so the ≤ 35 ms premise is gone.
   - **§2.2.1, the field-count rule:** say that it was added, why (a reset mid-frame), and its
     cost (a merged announcement is lost).
   - **§4.3:** the matching sentence.
@@ -969,7 +984,7 @@ Every hardware task follows this discipline, which is not repeated in each task:
 
 **Skills (Skill tool):**
 - **kicad-happy:datasheets:** DS12991 and RM0454, and SONOTEC's ABD05 sheet.
-- **kicad-happy:digikey:** to fetch the PDFs, and for 0.1 % stock only if Jake decides Step 6
+- **kicad-happy:digikey:** to fetch the PDFs, and for 0.1 % stock for the VBAT string (Jake decided 0.1 %, Step 6)
   that way.
 - **kicad-happy:kicad:** the analyzers.
 
@@ -1059,16 +1074,18 @@ hardware pull, so no part is added for it.**
     - `VREFINT_CAL`'s accuracy and VREFINT's temperature drift over lab ambient (25 ± 15 °C);
     - the 1 s filter's quantisation.
   - **Requirement:** threshold − error − 134 mV ≥ 6.4 V.
-  - **If it fails, stop and escalate to Jake** with the arithmetic and the options (for example,
-    0.1 % resistors for the string, as Task 5c chose for U3, or higher thresholds). Do not change
-    a value without a decision.
-  - Whatever the result, put the budget in `part-selection.md`.
+  - **Jake decided (2026-11-07): the VBAT divider string becomes 0.1 % parts,** as Task 5c did
+    for U3. Use kicad-happy:digikey to find stocked 0.1 % parts in the board's package.
+  - Recompute the budget with them and the VREFINT calibration (expected ~±15 mV). If the
+    requirement still fails, stop and escalate.
+  - Put the budget in `part-selection.md`, and record the three resistors' new Value strings in
+    the blast radius.
 
 - [ ] **Step 7: Regenerate, check and verify**
   - Regenerate in build order.
   - ERC 0/0.
-  - Blast radius. Expected: one label (`ABD_IN`'s pin) and the pull-up's rail on sensors, plus
-    note text; nothing on the other sheets.
+  - Blast radius. Expected: one label (`ABD_IN`'s pin), the pull-up's rail on sensors, and the
+    three VBAT string resistors' Value strings (now 0.1 %, Jake), plus note text; nothing else.
   - kicad-happy analyzers before and after.
   - `python3 -m pytest tests/test_supervisor_sheet.py tests/test_netlist.py -q`, then the suite.
 
