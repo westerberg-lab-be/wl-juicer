@@ -13,23 +13,33 @@ status:
     spare inverter) certifies nothing new at any rotor lag, but its review found it
     may refuse every dose after a PRIME park whose stop ring reaches one count
     backwards, and that it relies on the encoder's index edge lining up with its
-    count edge. A design pass for a narrower detector, within one package, is
-    under way; W' stays placed until it returns. The witness decoder now has a
+    count edge. A design pass recommends NB, a rewiring of W''s own parts that
+    refuses only a rotor that actually left the index window downward: in
+    simulation it certifies nothing new at any lag or index-edge offset, and costs
+    no more doses to stop rings than the board without any Step 8g fix. It is not
+    yet reviewed or chosen, and it would make a PURGE held across the index end
+    without its park. W' stays placed until then. The witness decoder now has a
     minimum dose width and counts nothing a recording started inside or before
     its first steady LOW (Task 9e item 1); a supervisor HIGH just after a PRIME
     gate opens can still forge a dose and needs hardware (Task 9e item 2). The
     power rails' feedback dividers now allow for the LDO's ADJ bias current (Task
     5b), and the air sensor's rail senses after its fuse with a 0.1% divider and
-    a soft start, its pigtail trimmed to 0.5 m or less (Task 5c). A pre-existing
-    defect stays open: QUIET's 5 V drive cannot turn the sensor rail's P-FET off
-    (Task 5d). The supervisor's policy is written and host-tested; its firmware
-    will be C on the placed STM32G030, which cannot run MicroPython. No PCB layout
-    yet, nothing ordered, nothing built.
+    a soft start, its pigtail trimmed to 0.5 m or less (Task 5c). A fix for a
+    pre-existing defect, QUIET's 5 V drive being unable to turn the sensor rail's
+    P-FET off, is built on a branch but not yet reviewed (Task 5d). With the rail
+    truly off, the air sensor's output reads "liquid", the unsafe direction, until
+    the firmware's QUIET tap and an always-on pull-up land. The supervisor
+    firmware has an approved design (C on the placed STM32G030, a one-way isolated
+    status link to the experiment computer, one-way taps of STEP, the ARM gate and
+    QUIET) and a 17-task plan; its first task, a 1 ms tick with no behaviour
+    change, is built but not yet reviewed. No PCB layout yet, nothing ordered,
+    nothing built.
   next: >-
-    Choose and place Step 8g's final fix from the design pass, then the QUIET gate
-    drive (Task 5d), a hardware close for the PRIME-gate forgery (Task 9e item 2),
-    the change-while-armed in-flight test, and the C firmware's plan task. Then
-    Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
+    Review the NB design pass and choose Step 8g's final fix; review and merge
+    Task 5d; review firmware Task 1, then the firmware plan's Tasks 2-7 (its
+    gate tap closes the PRIME-gate forgery, Task 9e item 2). The firmware's
+    hardware tasks follow Step 8g and Task 5d. Then the change-while-armed
+    in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
     stop-ring and supply measurements gate ordering more. Then netlist contract
     tests, BOM lock and its human sign-off gate, then layout. Alongside it,
     depending on none of it, the optional mass module: Track M-1's software is
