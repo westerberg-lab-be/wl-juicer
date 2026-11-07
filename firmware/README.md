@@ -47,6 +47,22 @@ The loop de-asserts ARM in a `finally`. There is no watchdog yet: that depends o
 
 ## Known open items (not firmware's to settle)
 
+- **N-2, owner decision.** The supervisor cannot see the hardware ARM gate
+  (`RUN_PERMIT AND PARK_N`). If it asserts ARM_SW while the gate is held low (PRIME held, or
+  the index park running), the mux keeps showing CFG_PULSE, the line goes HIGH after the
+  frame's terminator, and a gate rise within T_fault reads as a delivered dose. Options: a
+  buffered read-only gate input (not a divider tap; Task 9c removed those), or return to the
+  hardware-made terminator and fix P-3 in hardware. Pinned by an `xfail(strict)` test.
+- **N-5, fails safe.** The sheet and `main.py` call pads 33/34 PA9/PA10, but at reset they are
+  PA11/PA12; PA9/PA10 only after `SYSCFG_CFGR1.PA11_RMP`/`PA12_RMP` is set (ST HAL header;
+  RM0454 not read). Nothing sets it, so the preset reads 0x0000/0xFFFF, which is illegal and
+  the board never arms. Whatever runtime is chosen must name PA11/PA12 or set the bit; the
+  generator's "no remap" annotation looks backwards.
+- **Dose in flight under the change-while-armed rule is unresolved.** Withdrawing ARM freezes
+  `GATED_STEP` with `DOSE_ACTIVE` latched; whether the remaining steps complete after the
+  re-arm, or the witness stall watchdog trips first, was not simulated. Needs a hardware
+  answer (abort or freeze). The same applies to every existing withdrawal (float, battery, air).
+
 - `MIN_VBAT_MV` is `None`, so the board never arms until a battery threshold exists (P-5).
 - `priming_or_purging` has no MCU input; hardware `RUN_PERMIT` covers it (P-5).
 - `RevolutionCounter` has no source on the placed board (P-4).

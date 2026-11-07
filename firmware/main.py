@@ -102,6 +102,9 @@ def run(p, read_vbat_adc_mv, sleep_us, sleep_ms, max_iters=None):
         # Whatever ends the loop, withhold ARM. (No watchdog here: that depends on the
         # runtime, see README.)
         p["arm"].value(arm_sw_mcu_level(False))
+        # And leave the witness line at the disarmed idle level (net HIGH): an exception
+        # mid-frame must not leave it reading LOW = "armed, healthy, idle".
+        p["cfg_pulse"].value(cfg_pulse_mcu_level(1))
 
 
 def main():

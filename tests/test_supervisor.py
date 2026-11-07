@@ -9,7 +9,9 @@ import pytest
 
 from wl_juicer.supervisor import (
     CFG_PULSE_INVERTED,
+    CONFIG_LEAD_MS,
     CONFIG_TERMINATOR_MS,
+    MAX_REVOLUTIONS,
     ArmInputs,
     LoopState,
     announced_config,
@@ -362,19 +364,42 @@ def kinds(actions):
     return [a[0] for a in actions]
 
 
-def test_rising_edge_announces_before_arm_and_only_once():
-    s, acts = loop_step(LoopState(), GOOD, **STEP)
-    assert kinds(acts) == ["emit", "arm", "cfg_idle"] and acts[1] == ("arm", True)
-    s2, acts2 = loop_step(s, GOOD, **STEP)
-    assert acts2 == [] and s2 == s
+def settle(state, inputs):
+    """Run the two passes of a rising edge on unchanged inputs: emit, then decide."""
+    state, a1 = loop_step(state, inputs, **STEP)
+    state, a2 = loop_step(state, inputs, **STEP)
+    return state, a1, a2
+
+
+def test_rising_edge_emits_one_pass_and_arms_the_next_never_the_same():
+    s1, a1 = loop_step(LoopState(), GOOD, **STEP)
+    assert kinds(a1) == ["emit"] and s1.pending_arm and not s1.armed   # no ARM, no cfg_idle yet
+    s2, a2 = loop_step(s1, GOOD, **STEP)
+    assert a2 == [("arm", True), ("cfg_idle",)] and s2.armed and not s2.pending_arm
+    s3, a3 = loop_step(s2, GOOD, **STEP)
+    assert a3 == [] and s3 == s2
+
+
+def test_arm_is_refused_if_the_inputs_went_bad_during_the_frame():
+    s1, _ = loop_step(LoopState(), GOOD, **STEP)
+    for bad in (replace(GOOD, abd_out_high=True), replace(GOOD, reservoir_above_float=False),
+                replace(GOOD, battery_ok=False), replace(GOOD, dip_preset_steps=150)):
+        s2, acts = loop_step(s1, bad, **STEP)
+        assert acts == [("cfg_idle",)] and not s2.armed and not s2.pending_arm
+
+
+def test_arm_is_refused_if_the_config_changed_during_the_frame():
+    s1, _ = loop_step(LoopState(), GOOD, **STEP)
+    s2, acts = loop_step(s1, replace(GOOD, dip_preset_steps=400), **STEP)
+    assert acts == [("cfg_idle",)] and not s2.armed
 
 
 def test_disarm_withdraws_arm_and_rearming_announces_again():
-    s, _ = loop_step(LoopState(), GOOD, **STEP)
+    s, _, _ = settle(LoopState(), GOOD)
     s, acts = loop_step(s, replace(GOOD, reservoir_above_float=False), **STEP)
     assert acts == [("arm", False)]
     s, acts = loop_step(s, GOOD, **STEP)
-    assert kinds(acts) == ["emit", "arm", "cfg_idle"]
+    assert kinds(acts) == ["emit"]
 
 
 def test_nothing_is_announced_while_disarmed_from_power_up():
@@ -383,7 +408,7 @@ def test_nothing_is_announced_while_disarmed_from_power_up():
 
 
 def test_a_config_change_while_disarmed_is_announced_once():
-    s, _ = loop_step(LoopState(), GOOD, **STEP)
+    s, _, _ = settle(LoopState(), GOOD)
     low = replace(GOOD, reservoir_above_float=False)
     s, _ = loop_step(s, low, **STEP)
     s, acts = loop_step(s, replace(low, dip_preset_steps=600), **STEP)
@@ -393,18 +418,20 @@ def test_a_config_change_while_disarmed_is_announced_once():
 
 
 def test_an_illegal_preset_while_disarmed_announces_nothing():
-    s, _ = loop_step(LoopState(), GOOD, **STEP)
+    s, _, _ = settle(LoopState(), GOOD)
     s, acts = loop_step(s, replace(GOOD, dip_preset_steps=150), **STEP)
     assert acts == [("arm", False)]
 
 
 def test_a_config_change_while_armed_withdraws_arm_then_reannounces():
-    s, _ = loop_step(LoopState(), GOOD, **STEP)
+    s, _, _ = settle(LoopState(), GOOD)
     changed = replace(GOOD, dip_preset_steps=400)
     s, acts = loop_step(s, changed, **STEP)
     assert acts == [("arm", False)]
     s, acts = loop_step(s, changed, **STEP)
-    assert kinds(acts) == ["emit", "arm", "cfg_idle"]
+    assert kinds(acts) == ["emit"]
+    s, acts = loop_step(s, changed, **STEP)
+    assert acts == [("arm", True), ("cfg_idle",)]
 
 
 # ------------------------------------------- the real firmware loop, through a mux model
@@ -439,6 +466,9 @@ class Rig:
         self.env = dict(abd=0, bypass=1, float_=0, dip=200, vbat=900)
         self.board = DipBoard(200)
         self.arm_net, self.cfg_net = 0, 1          # pulled down / inverter of a pulled-down pin
+        self.arm_writes = []                        # every ARM_SW net level the MCU wrote
+        self.on_time = None                         # optional hook(rig), called as time passes
+        self.env["gate"] = 1                        # hardware gate RUN_PERMIT AND PARK_N
         self.tr = [Transition(0.0, self._witness())]
         self.pins = {
             "abd_out": FakePin(on_read=lambda: self.env["abd"]),
@@ -456,9 +486,13 @@ class Rig:
     def _apply(self):
         self.script(self)
         self.board.word = self.env["dip"]
+        if self.on_time:
+            self.on_time(self)
+        self._emit()
 
     def _witness(self):
-        return 0 if self.arm_net else self.cfg_net
+        # WITNESS = ARM ? DOSE_PULSE : CFG_PULSE, ARM = ARM_SW AND gate; DOSE_PULSE idles LOW
+        return 0 if (self.arm_net and self.env["gate"]) else self.cfg_net
 
     def _emit(self):
         level = self._witness()
@@ -471,6 +505,7 @@ class Rig:
 
     def _arm(self, mcu):
         self.arm_net = mcu           # two inverters: non-inverting
+        self.arm_writes.append(mcu)
         self._emit()
 
     def _cfg(self, mcu):
@@ -479,6 +514,9 @@ class Rig:
 
     def sleep_us(self, us):
         self.t += us / 1000.0
+        if self.on_time:
+            self.on_time(self)
+            self._emit()
 
     def sleep_ms(self, ms):
         self.t += ms
@@ -541,12 +579,12 @@ def test_a_change_while_disarmed_and_the_rearm_are_both_announced(firmware):
 
     rig = Rig(firmware, script)
     rig.run(16)
-    ev = rig.events(DEC)
-    anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
-    assert [a.revolutions_per_dose for a in anns] == [1, 3, 3]
-    assert not [e for e in ev if isinstance(e, Dose)]
-    assert volume_ul(ev, DEC) == 0.0
-    assert kinds_of(ev).count("Fault") == len(anns)
+    ev = rig.events(DEC_MAX)
+    # ORDER: power-up announce(1); then, while disarmed, the change announced (3); then the
+    # re-arm announces (3) again -- each after its own disarmed Fault span, nothing else.
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
+    assert [e.revolutions_per_dose for e in ev if isinstance(e, ConfigAnnouncement)] == [1, 3, 3]
+    assert volume_ul(ev, DEC_MAX) == 0.0
 
 
 def test_the_announcement_reflects_the_bypass_link_and_the_dip(firmware):
@@ -592,3 +630,109 @@ def test_arm_is_withdrawn_when_the_loop_raises(firmware):
     with pytest.raises(RuntimeError):
         firmware.run(rig.pins, lambda: rig.env["vbat"], rig.sleep_us, boom)
     assert rig.arm_net == 0 and rig.pins["arm"].v == 0
+
+
+# ------------------------------------------------ fix round 2: N-1, N-3, N-4, N-6
+
+# The decoder applies ONE T_fault to a record. The largest a legal setting can have:
+DEC_MAX = JuicerConfig(MAX_REVOLUTIONS, 300.0, 200.0, True, True)
+
+
+def test_the_lead_exceeds_the_largest_legal_t_fault_whatever_the_box_announces():
+    assert DEC_MAX.t_fault_ms == 1400.0
+    for rev in (1, 2, 3, 4):
+        assert config_frame(cfg(rev))[0] == (1, CONFIG_LEAD_MS)
+        assert CONFIG_LEAD_MS > DEC_MAX.t_fault_ms
+
+
+def test_a_revolution_reduction_while_armed_forges_no_dose_under_the_old_snapshot(firmware):
+    """4 -> 1 while armed, decoded with the 4-revolution config a reader may hold (N-1)."""
+    def script(rig):
+        rig.env["dip"] = 200 if rig.iteration >= 8 else 800
+
+    rig = Rig(firmware, script)
+    rig.run(24)
+    ev = rig.events(DEC_MAX)
+    anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
+    assert [a.revolutions_per_dose for a in anns] == [4, 1]
+    assert not [e for e in ev if isinstance(e, Dose)]
+    assert volume_ul(ev, DEC_MAX) == 0.0
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+
+
+def test_a_reduction_while_disarmed_then_a_prompt_rearm_forges_no_dose(firmware):
+    def script(rig):
+        rig.env["float_"] = 1 if 6 <= rig.iteration < 8 else 0        # shortest disarm
+        rig.env["dip"] = 200 if rig.iteration >= 7 else 800
+
+    rig = Rig(firmware, script)
+    rig.run(26)
+    ev = rig.events(DEC_MAX)
+    assert not [e for e in ev if isinstance(e, Dose)]
+    assert volume_ul(ev, DEC_MAX) == 0.0
+    anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
+    assert anns[0].revolutions_per_dose == 4 and anns[-1].revolutions_per_dose == 1
+
+
+def test_air_appearing_during_the_frame_means_arm_never_rises(firmware):
+    """N-3: the frame lasts seconds; the inputs it was decided on are stale by its end."""
+    def on_time(rig):
+        if rig.t > 2000.0:            # mid-frame (lead 1450 ms, then the pulses)
+            rig.env["abd"] = 1
+
+    rig = Rig(firmware, good_script)
+    rig.on_time = on_time
+    rig.run(12)
+    assert rig.t_loop_end > 3000.0
+    assert 1 not in rig.arm_writes
+    ev = rig.events(DEC_MAX)
+    assert not [e for e in ev if isinstance(e, Dose)]
+    assert volume_ul(ev, DEC_MAX) == 0.0
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault"]
+
+
+def test_an_exception_mid_terminator_leaves_arm_low_and_the_line_at_disarmed_idle(firmware):
+    """N-4: not 'armed, healthy, idle' for as long as a halted MCU sits there."""
+    rig = Rig(firmware, good_script)
+
+    def boom(us):
+        rig.sleep_us(us)
+        # The terminator is the only 100 ms segment spent at net LOW (a field gap is HIGH).
+        if us == int(CONFIG_TERMINATOR_MS * 1000) and rig.cfg_net == 0:
+            raise RuntimeError("Ctrl-C during the terminator")
+
+    with pytest.raises(RuntimeError):
+        firmware.run(rig.pins, lambda: rig.env["vbat"], boom, rig.sleep_ms)
+    assert rig.arm_net == 0
+    assert rig.cfg_net == 1
+    assert rig.tr[-1].level == 1
+
+
+def test_a_gate_held_closed_longer_than_t_fault_reads_as_a_fault_not_a_dose(firmware):
+    def on_time(rig):
+        rig.env["gate"] = 1 if rig.t >= 9000.0 else 0
+
+    rig = Rig(firmware, good_script)
+    rig.on_time = on_time
+    rig.run(200)
+    ev = rig.events(DEC_MAX)
+    assert not [e for e in ev if isinstance(e, Dose)]
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "N-2, open for the owner: arming while the hardware gate (RUN_PERMIT AND PARK_N) is held "
+    "low, then the gate rising within T_fault, decodes as a delivered dose. The supervisor "
+    "cannot see the gate."))
+def test_a_gate_rising_soon_after_arm_forges_no_dose(firmware):
+    def on_time(rig):
+        if 1 in rig.arm_writes:
+            t_arm = rig.__dict__.setdefault("t_arm", rig.t)
+            rig.env["gate"] = 1 if rig.t >= t_arm + 150.0 else 0
+        else:
+            rig.env["gate"] = 0
+
+    rig = Rig(firmware, good_script)
+    rig.on_time = on_time
+    rig.run(60)
+    ev = rig.events(DEC_MAX)
+    assert not [e for e in ev if isinstance(e, Dose)]

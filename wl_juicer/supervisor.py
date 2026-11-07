@@ -32,11 +32,21 @@ CONFIG_FRAME_TAIL_MS = 400.0   # closes the last field (> witness.CONFIG_INTRA_F
 # still disarmed the supervisor holds it deliberately ("emits the same LOW deliberately").
 # Comfortably above witness.CONFIG_PULSE_MAX_MS.
 CONFIG_TERMINATOR_MS = 100.0
-# The HIGH before the first preamble pulse must be at least T_fault so the disarmed span
+# The HIGH before the first preamble pulse must exceed T_fault so the disarmed span
 # decodes as a fault (spec 2.2: "HIGH for > T_fault: fault, inhibited ... powered off").
 # Shorter, and the decoder reads the lead-in as a completed Dose.
+#
+# It is sized from the LARGEST T_fault any legal setting can have, not from this box's own
+# config: decode() applies one T_fault to a whole record, and a reader's snapshot (or a
+# revolution reduction while armed) can hold a larger one than the box now announces.
+# Largest = MAX_REVOLUTIONS at the period ceiling spec 2.2 allows ("T_fault = nominal dose
+# duration + 200 ms", period "~300 ms" if 5.1's inductance constraint forces it; 5.1).
+REVOLUTION_PERIOD_CEILING_MS = 300.0
 CONFIG_LEAD_MARGIN_MS = 50.0
 PREAMBLE_PULSES = 3
+MAX_T_FAULT_MS = JuicerConfig(
+    MAX_REVOLUTIONS, REVOLUTION_PERIOD_CEILING_MS, 0.0, True, True).t_fault_ms
+CONFIG_LEAD_MS = MAX_T_FAULT_MS + CONFIG_LEAD_MARGIN_MS
 # VBAT -> VBAT_ADC: 10k (power sheet) + 20k over 10k, gen_juicer_sensors.py:654-690.
 VBAT_ADC_DIVIDER = 4
 DIP_WORD_BITS = 16
@@ -196,14 +206,15 @@ def announced_config(inputs: ArmInputs, revolution_period_ms: float, ul_per_dose
 
 def config_frame(config: JuicerConfig) -> list[tuple[int, float]]:
     """The whole disarmed-side contribution, in NET levels, as (level, duration_ms) pairs:
-    a HIGH lead of at least T_fault (so the disarmed span reads as a fault, spec 2.2), the
+    a HIGH lead above the largest legal T_fault (so the disarmed span reads as a fault under any
+    decoder config, spec 2.2), the
     preamble / revolutions / flags fields, and a final LOW terminator (spec 2.2.1 :141-157).
     The level-0 pulses ride on a HIGH baseline, which is what the line already is while
     disarmed. ARM may be asserted right after: DOSE_PULSE idles LOW, so the terminator
     continues without a seam."""
     flags = (1 if config.air_sensor_fitted else 0) | (2 if config.float_switch_fitted else 0)
     fields = [PREAMBLE_PULSES, config.revolutions_per_dose, flags + 1]
-    out: list[tuple[int, float]] = [(1, config.t_fault_ms + CONFIG_LEAD_MARGIN_MS)]
+    out: list[tuple[int, float]] = [(1, CONFIG_LEAD_MS)]
     for f_i, count in enumerate(fields):
         for p in range(count):
             out.append((0, CONFIG_PULSE_MS))
@@ -230,6 +241,9 @@ def frame_to_transitions(frame, start_ms: float) -> list[Transition]:
 class LoopState:
     armed: bool = False
     announced: JuicerConfig | None = None
+    # True between the pass that emitted a frame (leaving the line on its LOW terminator)
+    # and the pass that decides, on FRESH inputs, whether to assert ARM.
+    pending_arm: bool = False
 
 
 def loop_step(state: LoopState, inputs: ArmInputs, revolution_period_ms: float,
@@ -238,17 +252,25 @@ def loop_step(state: LoopState, inputs: ArmInputs, revolution_period_ms: float,
 
     Actions, executed in order by firmware: ("emit", frame) drives CFG_PULSE; ("arm", bool)
     sets ARM_SW; ("cfg_idle",) returns CFG_PULSE to its idle-HIGH net level.
-    Announces (spec 2.2.1 :141) on the rising edge of should_arm BEFORE ARM is asserted, and
-    on a configuration change while disarmed. A change while ARMED cannot be announced (the
-    mux shows DOSE_PULSE), so ARM is withdrawn; the next pass re-announces and re-arms.
+
+    Announces (spec 2.2.1 :141) on the rising edge of should_arm, and on a configuration
+    change while disarmed. ARM is NEVER asserted in the pass that emits the frame: the frame
+    takes seconds, so those inputs are stale (spec 6.2.1: arming requires the supervisor to
+    have SEEN a liquid line). The frame leaves the line on its LOW terminator; the next pass
+    asserts ARM only if should_arm still holds on fresh inputs and the config is unchanged,
+    otherwise it returns CFG_PULSE to idle. A change while ARMED cannot be announced (the mux
+    shows DOSE_PULSE), so ARM is withdrawn; the next passes re-announce and re-arm.
     """
     arm = should_arm(inputs)
     config = (announced_config(inputs, revolution_period_ms, ul_per_dose, float_switch_fitted)
               if preset_is_legal(inputs.dip_preset_steps) else None)
+    if state.pending_arm:
+        if arm and config == state.announced:
+            return LoopState(True, config), [("arm", True), ("cfg_idle",)]
+        return LoopState(False, state.announced), [("cfg_idle",)]
     if arm:
         if not state.armed:
-            return (LoopState(True, config),
-                    [("emit", config_frame(config)), ("arm", True), ("cfg_idle",)])
+            return LoopState(False, config, True), [("emit", config_frame(config))]
         if config != state.announced:
             return LoopState(False, state.announced), [("arm", False)]
         return state, []
