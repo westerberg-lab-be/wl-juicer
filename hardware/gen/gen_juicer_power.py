@@ -249,7 +249,7 @@ TPS7A4501_VREF = 1.21  # V -- TI's own product page for the TPS7A45 family state
 
 
 def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs, sense_net=None,
-                    cff_val="10nF"):
+                    cff_val="10nF", cout_vals=("10uF", "100nF")):
     """Place one TPS7A4501KTT (hardware/juicer/sym-lib-table's own stock Regulator_Linear
     entry, Task 4 -- NOT a custom symbol; unlike wl-sync's own TPS7A4901/TPS7A3001, which
     needed one) -- IN, GND, OUT to the given nets, SHDN tied directly to IN (always enabled;
@@ -264,16 +264,21 @@ def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs, s
     gnd_net -- TI's own TPS7A45 datasheet stability/transient-response guidance (same class
     of requirement as every adjustable LDO in this family), not merely decorative.
 
-    TASK 5c -- `sense_net` and `cff_val`, both used by U3 only. `sense_net` (default:
-    out_net) is where the TOP resistor's top lands: the net the loop regulates at DC. U3 sets it
-    to +5V_ABD, the load side of its polyfuse, so F1's drop is inside the loop. The feed-forward
-    cap is NOT moved with it: it stays across ADJ and out_net, U3's own OUT pin, so the loop
-    above a few tens of hertz still closes at the pin, where TI wants the output capacitor
-    (SLVS720F Sec.11.1 item 4). Moving both -- the literal reading -- puts F1 x C(+5V_ABD), a
-    pole at 1.9-26 kHz, inside a loop that crosses over near 0.4-1 MHz: phase margin <= 16-41
-    deg even if TI's internal loop were an ideal integrator (Task 5c report, Sec.3.3).
+    TASK 5c -- `sense_net`, `cff_val` and `cout_vals`, all used by U3 only. `sense_net`
+    (default: out_net) is where the TOP resistor's top lands: the net the loop regulates at DC.
+    U3 sets it to +5V_ABD, the load side of its polyfuse, so F1's drop is inside the loop. The
+    feed-forward cap is NOT moved with it: it stays across ADJ and out_net, U3's own OUT pin,
+    so the loop above a few tens of hertz still closes at the pin, where TI wants the output
+    capacitor (SLVS720F Sec.11.1 item 4). Moving both -- the literal reading -- puts
+    F1 x C(+5V_ABD), a pole at 1.9-26 kHz, inside a loop that crosses over near 0.36 MHz (TI
+    Figure 34 as measured at Task 5c fix round 1, scaled to U3's divider; 0.18-0.72 MHz
+    swept): phase margin <= 18-45 deg even if TI's internal loop were an ideal integrator, and
+    in hardware/spice/abd_rail_loop.cir's generic model +25.4/+18.9/+7.9/-0.7 deg at R_F1
+    0.6/1/3/8.5 ohm, down to -18.3 deg at twice the crossover -- signed: negative is unstable.
     `cff_val` sets that cap; U3's is 1 uF, which makes R1*Cff a soft start (see
-    _place_sensor_rail()). U1/U2 keep sense_net = out_net and 10 nF, unchanged.
+    _place_sensor_rail()). `cout_vals` carries U3's output-cap ratings into their Value
+    strings (>= 16 V, because with F1 tripped U3's pin reaches ~VBAT). U1/U2 keep the defaults,
+    unchanged.
 
     r1_val is the TOP resistor (OUT->ADJ), r2_val the BOTTOM (ADJ->GND). TI's own letters
     are the other way round (SLVS720F Figure 30, p.14: TI's R2 runs OUT->ADJ, TI's R1 runs
@@ -316,8 +321,8 @@ def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs, s
     cff = two_pin(sch, "Device", "C", "C", cff_val, x - SAT_DX, y - SAT_DY, fb_net, out_net, footprint=FOOTPRINT_C_SMALL)
     cin_bulk = two_pin(sch, "Device", "C", "C", "10uF", x, y + SAT_DY, in_net, gnd_net, footprint=FOOTPRINT_C_BULK)
     cin_hf = two_pin(sch, "Device", "C", "C", "100nF", x + SAT_DX, y + SAT_DY, in_net, gnd_net, footprint=FOOTPRINT_C_SMALL)
-    cout_bulk = two_pin(sch, "Device", "C", "C", "10uF", x + 2 * SAT_DX, y - SAT_DY, out_net, gnd_net, footprint=FOOTPRINT_C_BULK)
-    cout_hf = two_pin(sch, "Device", "C", "C", "100nF", x + 3 * SAT_DX, y - SAT_DY, out_net, gnd_net, footprint=FOOTPRINT_C_SMALL)
+    cout_bulk = two_pin(sch, "Device", "C", "C", cout_vals[0], x + 2 * SAT_DX, y - SAT_DY, out_net, gnd_net, footprint=FOOTPRINT_C_BULK)
+    cout_hf = two_pin(sch, "Device", "C", "C", cout_vals[1], x + 3 * SAT_DX, y - SAT_DY, out_net, gnd_net, footprint=FOOTPRINT_C_SMALL)
 
     refs.setdefault("ldo", []).append(ref)
     refs.setdefault("ldo_divider_r", []).extend([r1, r2])
@@ -674,28 +679,42 @@ def _place_sensor_rail(sch, refs):
       ~5.020V typical with IADJ's 3uA.
       at the SENSOR'S PIN, after J8 and the 1m pigtail: HIGH taken with no drop (5.190V,
       +10.0mV under 5.20V) and LOW less a 47.9mV allowance (4.805V, +5.3mV over 4.80V).
-      The allowance assumes AWG30 conductors (SONOTEC publishes no gauge or cable
-      diameter; AWG30 is the thinnest gauge in ordinary use for a 4-core shielded sensor
-      cable, so any real cable only adds margin): 2 x 1m x 0.339 ohm/m = 40.7mV at 60mA,
-      plus two J8 contacts (2 x 20mOhm, 2.4mV) and 80mOhm of board copper (4.8mV) for the
-      +5V_ABD and GND returns. 1.07k/3.36k is the E192 pair that maximises the smaller of
-      the two margins under that allowance (Task 5c report). Resistor TCR is not in the
-      corners: +-25ppm/C over +-15C of lab ambient moves the ratio <=0.075%, <=2.9mV out.
+      The allowance ASSUMES AWG30 conductors -- consistent with SONOTEC's "connecting cable
+      approx. Ø3" (Rev 4.7L p.5, both drawings), NOT a bound: 2 x 1m x 0.339 ohm/m = 40.7mV
+      at 60mA, plus two J8 contacts (2 x 20mOhm, 2.4mV) and 80mOhm of board copper (4.8mV)
+      for the +5V_ABD and GND returns. A 3mm OD does not pin the gauge: DigiKey's 4-conductor
+      foil-shielded cables run 4.09-4.83mm OD at AWG26, 3.91-5.87 at AWG28, 3.61 at AWG30 and
+      3.40 at AWG32, all with ~0.74-0.81mm jackets (Task 5c fix round 1), so a 3mm cable is
+      AWG30-32 with a ~0.5mm jacket, or AWG28 with a ~0.35mm one. At AWG32 (0.538 ohm/m) the
+      allowance is 71.8mV and the LOW corner at the pin is 4.781V, 19mV short -- and no E192
+      pair with the decision's ~1k bottom closes that (best -2.5/-6.5mV). So the window at
+      the sensor's pin holds for a pigtail whose red+blue loop measures <= 0.73 ohm (at
+      20-25C; 0.767 ohm at a 30C conductor), and design spec Sec.12 measures exactly that,
+      once per sensor batch. 1.07k/3.36k is the E192 pair that maximises the smaller of the
+      two margins under the AWG30 allowance AMONG BOTTOM RESISTORS OF 0.9-1.1k (the
+      decision's "about 1k"); a 530/1.67k pair does better (+17.9/+8.4mV) at twice the
+      divider current. Resistor TCR is not in the corners: +-25ppm/C over +-15C of lab
+      ambient moves the ratio <=0.075%, <=2.9mV out.
       LAYOUT: R1's top must be a Kelvin trace to J8 pin 1 (sensors sheet), and R2's bottom
       returns to U3's GND -- the allowance above assumes exactly that.
     Stability: hardware/spice/abd_rail_loop.cir (GENERIC LDO model calibrated to TI Figure
-    34 -- TI's PSpice model is encrypted, its TINA model has no loop): phase margin 54.8-77.8
-    deg over F1 0.6-8.5 ohm, crossover x0.5/x1/x2, sensor present or absent; the literal
-    "move the divider and its 10nF cap after F1" control sits at 8-20 deg.
+    34's measured 43-46mV dip and 10.6us edge -- TI's PSpice model is encrypted, its TINA
+    model has no loop): SIGNED phase margin +65.7 to +88.6 deg over F1 0.6-8.5 ohm, C19
+    4.7-22uF, crossover x0.5/x1/x2 about the calibrated point, sensor present or absent. The
+    literal "move the divider and its 10nF cap after F1" control reads +25.4/+18.9/+7.9/
+    -0.7 deg at the calibrated point (R_F1 0.6/1/3/8.5 ohm) and down to -18.3 deg at x2:
+    unstable.
     Start-up and per-dose restart (abd_rail_startup.cir, QUIET gating U3 off for >=250ms per
-    dose and on for as little as 1ms): no overshoot on +5V_ABD at any F1 resistance; settles
-    to 10mV in ~20-22ms (1uF). The overshoot threshold is between 0.10 and 0.22uF (worst
-    corner: C19 22uF, F1 8.5 ohm), so 1uF keeps >=2x after X7R DC-bias loss. With 10nF the
-    same bench puts 5.70-6.31V on the sensor's feed -- all of it below D1's 6.4V minimum
-    breakdown (DigiKey parametrics for PTVS5V0Z1USKPYL), so D1 would not have clamped it.
+    dose and on for as little as 1ms): no overshoot on +5V_ABD at any F1 resistance or C19;
+    settles to 10mV in 18.3-21.9ms (1uF). The same file's THR block puts the overshoot
+    threshold between 0.10uF (0.17-0.32V over) and 0.22uF (none) at the worst corner (C19
+    22uF, F1 8.5 ohm), so 1uF keeps >=2x after X7R DC-bias loss. With 10nF its NEG block
+    puts 5.73-6.34V on the sensor's feed -- all of it below D1's 6.4V minimum breakdown
+    (DigiKey parametrics for D1's own orderable, PTVS5V0Z1USKYL), so D1 would not have
+    clamped it.
     A sensor load step is recovered, not left: a 30mA step dips +5V_ABD by ~30mA x R_F1
-    (39/85/226mV at 1.35/3/8.5 ohm) and the DC path restores it within 5-11ms. (Before Task
-    5c that drop was permanent.)
+    (39/85/226mV at 1.35/3/8.5 ohm; the STEP block) and the DC path restores it within
+    4.7-11.2ms. (Before Task 5c that drop was permanent.)
     Dropout: U3's own pin now sits ABOVE the sense point by 60mA x R_F1 -- up to 5.190 +
     0.51 = 5.70V at the HIGH die corner with a hot 8.5-ohm F1. TI's full-range VDO at 100mA
     is 0.13V, so U3 needs 5.83V; the 6.00V BMS floor less Q3's 5mV leaves +165mV (+31mV if a
@@ -704,13 +723,15 @@ def _place_sensor_rail(sch, refs):
     4.80V.
     RATINGS THAT ARE NOW REQUIREMENTS (Task 11's BOM lock): with F1 tripped or +5V_ABD
     shorted the loop saturates and drives +5V_ABD_PRE to LDO3_IN - VDO, up to ~8.4V (TI
-    SLVS720F VDO 0.06V at 1mA; abd_rail probe: 8.39V). So C17 (10uF), C18 (100nF) and C14
-    (1uF, PRE-to-ADJ) must be rated >= 16V X7R -- they saw <=5.35V before -- and F1's PPTC
+    SLVS720F VDO 0.06V at 1mA; abd_rail_startup.cir TRIP block: 8.39V). So C17 (10uF), C18
+    (100nF) and C14 (1uF, PRE-to-ADJ) must be rated >= 16V X7R -- they saw <=5.35V before --
+    and all three carry it in their Value strings ("... 16V X7R"); F1's PPTC
     must have Vmax >= 15V (a tripped PPTC now holds ~VBAT, not ~5V; Bourns MF-NSMF012/016
     are 30V, but MF-NSMF035/075/110 are 6V and are excluded). U3's OUT is rated -20..20V and
     its ADJ sees at most 8.4V x 1.07/(1.07+3.36) = 2.0V statically.
     RECORDED EDGE CASE, NOT HANDLED: with F1 tripped C14 holds ~8.4V from PRE to ADJ. Q3
-    turning off then pulls ADJ to about -1.6V as PRE decays (probe), inside TI's -7V. But a
+    turning off then pulls ADJ to about -1.6V as PRE decays (abd_rail_startup.cir TRIP block,
+    gated at -7V by abd_rail_check.py), inside TI's -7V. But a
     hard short of +5V_ABD_PRE to GND in that state would step ADJ to about -8.4V, past
     SLVS720F Sec.7.1's -7V, with only C14's ESR to limit the clamp current (Sec.8.3.5 asks
     for < 5mA). That is two faults deep (a tripped F1 AND a shorted C17/C18 or PRE trace);
@@ -732,9 +753,12 @@ def _place_sensor_rail(sch, refs):
     when the encoder's index channel became load-bearing -- the PROVISIONAL ruling on
     those dimensions is unchanged). TASK 5c adds two BOM-lock constraints: Vmax >= 15V
     (tripped, it now holds ~VBAT -- see above), and its resistance range is covered by the
-    U3 testbenches only over 0.6-8.5 ohm (Bourns MF-NSMF Rmin..R1max). 1206 parts at 0.12A
-    hold with Vmax 30-48V were stocked at DigiKey on 2026-11-07 (Task 5c report); the hold
-    rating derates to 0.08A at 70C (MF-NSMF012, Bourns p.3), still above the 60mA draw.
+    U3 testbenches only over 0.6-8.5 ohm (Bourns MF-NSMF Rmin..R1max). The Value string now
+    carries the Vmax requirement. At 0.16A hold -- the standard 1206 class nearest the
+    sheet's "150mA" -- DigiKey stocked on 2026-11-07: Bel 0ZCJ0016FF2E 311,909 (48V),
+    Littelfuse nanoSMDC016F-2 39,933 (48V), Eaton PTS120630V016 36,707 (30V), Yageo
+    SMD1206B016TF 16,462 (30V); Bourns MF-NSMF016 is 0.70-6.0 ohm, inside the covered range,
+    and derates to 0.11A at 70C (Bourns p.3), still above the 60mA draw.
 
     D1 (PTVS5V0Z1USK, cathode(K)->+5V_ABD, anode(A)->GND): "Protect the lines of power supply
     against overvoltage!" (same datasheet quote). Cathode on the rail, anode on the return --
@@ -756,9 +780,9 @@ def _place_sensor_rail(sch, refs):
     place) -- where the sensor's own <100mV ripple spec is actually measured, matching U3's
     own separate, upstream (pre-fuse) COUT which exists for the LDO's own loop stability, a
     genuinely distinct requirement from the sensor's own ripple budget. TASK 5c: C19 now
-    sits on U3's sense node, so F1 x C19 is a pole the loop sees at low frequency; the
-    testbenches cover C19 effective 4.7-22uF (X7R DC-bias loss and the sensor's own input
-    capacitance, which SONOTEC does not publish).
+    sits on U3's sense node, so F1 x C19 is a pole the loop sees at low frequency; both
+    committed testbenches sweep C19 at 4.7/10/22uF (X7R DC-bias loss and the sensor's own
+    input capacitance, which SONOTEC does not publish).
     """
     q3_ref = sch.next_ref("Q")
     q3_pins = sch.place("Transistor_FET", "AO3401A", q3_ref, "AO3401A", X_Q3, Y_Q3, footprint=FOOTPRINT_SOT23)
@@ -773,9 +797,10 @@ def _place_sensor_rail(sch, refs):
     # becomes the 1uF soft start. Ratings in the value strings are minimums for BOM lock.
     u3_ref, _ = place_tps7a4501(sch, X_U3, Y_U3, "LDO3_IN", "GND", "+5V_ABD_PRE",
                                 "3.36k 0.1% 25ppm", "1.07k 0.1% 25ppm", refs,
-                                sense_net="+5V_ABD", cff_val="1uF 16V X7R")
+                                sense_net="+5V_ABD", cff_val="1uF 16V X7R",
+                                cout_vals=("10uF 16V X7R", "100nF 16V X7R"))
 
-    f1 = two_pin(sch, "Device", "Polyfuse", "F", "150mA hold (1206 PPTC class, MPN BOM-locked later)", X_F1, Y_F1, "+5V_ABD_PRE", "+5V_ABD", footprint=FOOTPRINT_FUSE)
+    f1 = two_pin(sch, "Device", "Polyfuse", "F", "150mA hold, Vmax>=15V (1206 PPTC class, MPN BOM-locked later)", X_F1, Y_F1, "+5V_ABD_PRE", "+5V_ABD", footprint=FOOTPRINT_FUSE)
     # FIX ROUND 1 -- Critical, caught by review: this TVS was wired backwards (anode on the
     # rail, cathode on GND), which forward-biases it continuously rather than holding it
     # reverse-biased/blocking until an overvoltage event. A unidirectional TVS protecting a
@@ -917,12 +942,14 @@ def _place_annotations(sch):
         "<=25ppm/C, one series. C14 (1uF) stays from U3's OUT pin to ADJ: the AC loop closes at the pin,",
         "and R9 x C14 = 3.4ms is a soft start (TPS7A4501 has none, and cannot sink).",
         "Corners (VADJ 1.174-1.246V, IADJ 0-7uA, 0.1%): 4.853-5.190V at +5V_ABD, nominal 5.010V. At the",
-        "ABD05's pin, less 47.9mV (1m pigtail at AWG30 + J8 + board copper, 60mA): 4.805V, +5mV over 4.80V.",
+        "ABD05's pin, less 47.9mV (1m pigtail ASSUMED AWG30 + J8 + board copper, 60mA): 4.805V, +5mV over.",
+        "AWG30 is NOT a bound (SONOTEC: cable approx. 3mm OD; AWG32 fits too and fails): the window holds",
+        "for a pigtail red+blue loop <= 0.73 ohm at 20-25C, checked once per sensor batch (spec Sec.12).",
         "LAYOUT: R9's top is a Kelvin trace to J8 pin 1 (sensors sheet); R10 returns to U3's own GND.",
         "Evidence: hardware/spice/abd_rail_loop.cir + abd_rail_startup.cir (GENERIC LDO calibrated to TI",
-        "Fig.34): PM 54.8-77.8 deg over F1 0.6-8.5 ohm; no overshoot at start-up or any per-dose restart.",
+        "Fig.34): signed PM +65.7..+88.6 deg over F1 0.6-8.5 ohm, C19 4.7-22uF; no overshoot at any restart.",
         "RATINGS FOR BOM LOCK: with F1 tripped the loop drives +5V_ABD_PRE to ~VBAT (8.4V), so C14, C17 and",
-        "C18 must be >= 16V X7R, and F1's PPTC must have Vmax >= 15V (6V-rated 1206 PPTCs are excluded).",
+        "C18 must be >= 16V X7R (their Values say so), and F1's PPTC Vmax >= 15V (6V-rated PPTCs excluded).",
         "U3's pin sits up to 60mA x R_F1 above +5V_ABD (<=5.70V): +165mV of headroom at the 6.00V BMS floor.",
         "OPEN, two faults deep: F1 tripped AND +5V_ABD_PRE shorted would step ADJ to ~-8.4V (TI abs max -7V).",
     ], X_NOTE, Y_NOTE7)

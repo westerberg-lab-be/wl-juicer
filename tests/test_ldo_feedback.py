@@ -45,8 +45,11 @@ LOAD side of the polyfuse F1, with 0.1 % E192 resistors (3.36k / 1.07k), and its
 cap stays at U3's own OUT pin as a 1 uF soft start. The ABD05's "+5 +- 0.2 VDC" (SONOTEC Rev
 4.7L, p.2/p.4) is now met at the SENSOR'S PIN, not only at the sense point:
 test_abd05_window_at_the_sensor_pin takes the HIGH corner with no downstream drop and the LOW
-corner less ABD05_DOWNSTREAM_ALLOWANCE (the 1 m pigtail at AWG 30, J8's two contacts and the
-board's copper, at the sensor's 60 mA). That test replaced Task 5b's strict xfail. The loop's
+corner less ABD05_DOWNSTREAM_ALLOWANCE (the 1 m pigtail ASSUMED at AWG 30, J8's two contacts and
+the board's copper, at the sensor's 60 mA). AWG 30 is an assumption, not a bound -- see the
+allowance's own comment -- so test_the_pigtail_pass_threshold_follows_from_the_sheet pins the
+per-sensor-batch measurement (design spec Sec.12) that decides whether a real pigtail fits.
+That test replaced Task 5b's strict xfail. The loop's
 stability and start-up with F1 inside the loop are hardware/spice/abd_rail_*.cir's job
 (tests/test_spice_abd_rail.py), not this file's.
 """
@@ -116,14 +119,23 @@ RAILS = {
 
 # SONOTEC SONOCHECK ABD05.xx Technical Data Sheet, Rev 4.7L (2024-01-30), p.2 "Operating
 # voltage" and p.4 "+5 VDC": "+5 +- 0.2 VDC, maximum ripple 100 mV"; "Current consumption
-# Max. 60 mA"; "Connecting cable ... stranded wires, 1 m" -- no conductor gauge published.
+# Max. 60 mA"; "Connecting cable ... stranded wires, 1 m"; p.5, both drawings: "connecting
+# cable approx. Ø3". No conductor gauge is published.
 ABD05_FLOOR, ABD05_CEILING = 4.80, 5.20
 ABD05_I = 0.060
-# Between the sense point (+5V_ABD) and the sensor's own pin, at 60 mA, LOW side only:
-#   1 m pigtail, +5 V (red) and GND (blue) both, at AWG 30 -- the thinnest gauge in ordinary
-#   use for a 4-core shielded sensor cable, assumed because SONOTEC gives none: 0.339 ohm/m;
-#   two J8 contacts at 20 mOhm; 80 mOhm of board copper for +5V_ABD and the GND return.
-ABD05_DOWNSTREAM_ALLOWANCE = ABD05_I * (2 * 1.0 * 0.339 + 2 * 0.020 + 0.080)   # 47.9 mV
+J8_AND_COPPER_OHM = 2 * 0.020 + 0.080   # two J8 contacts at 20 mOhm; 80 mOhm of board copper
+# Between the sense point (+5V_ABD) and the sensor's own pin, at 60 mA, LOW side only: the 1 m
+# pigtail, +5 V (red) and GND (blue) both, ASSUMED AWG 30 (0.339 ohm/m) -- consistent with the
+# approx. 3 mm cable, NOT a bound. DigiKey's 4-conductor foil-shielded cables run 3.91-5.87 mm OD
+# at AWG 28, 3.61 at AWG 30 and 3.40 at AWG 32 (Task 5c fix round 1), so a 3 mm cable is AWG
+# 30-32 with a ~0.5 mm jacket. At AWG 32 no E192 pair with a ~1k bottom holds the window.
+# What decides a real sensor is its measured loop resistance (PIGTAIL_LOOP_PASS_OHM below).
+ABD05_DOWNSTREAM_ALLOWANCE = ABD05_I * (2 * 1.0 * 0.339 + J8_AND_COPPER_OHM)   # 47.9 mV
+# Design spec Sec.12, once per sensor batch: the pigtail's red+blue loop resistance, 4-wire at
+# 20-25 C, must be <= this. It is the sheet divider's whole LOW-side budget at 60 mA, less J8 and
+# board copper, derated for the conductor running up to 10 C warmer than it was measured.
+PIGTAIL_LOOP_PASS_OHM = 0.73
+COPPER_TC = 0.00393                     # per C, annealed copper
 
 
 def _symbol_blocks(text):
@@ -271,7 +283,16 @@ def abd05_window_at_pin(top, bottom, top_tol, bottom_tol):
 DIVIDERS = ldo_dividers()
 IDS = [f"{d['ldo']}->{d['sense']}" for d in DIVIDERS]
 # The floor check runs only where a rail has a consumer with a floor (see RAILS).
-FLOORED = [d for d in DIVIDERS if RAILS[d["sense"]]["floor"] is not None]
+# .get(): a sheet whose LDO senses a net RAILS does not know (U3 sensing its own pin, as before
+# Task 5c) must FAIL the tests below on an assertion that names it, not error at collection.
+FLOORED = [d for d in DIVIDERS if RAILS.get(d["sense"], {}).get("floor") is not None]
+
+
+def _rail(d):
+    assert d["sense"] in RAILS, (
+        f"{d['ldo']} senses {d['sense']} (its OUT pin drives {d['out']}); no rail entry covers that "
+        f"net -- U3 must sense +5V_ABD after the polyfuse (Task 5c, Option A)")
+    return RAILS[d["sense"]]
 FLOORED_IDS = [f"{d['ldo']}->{d['sense']}" for d in FLOORED]
 
 
@@ -309,7 +330,7 @@ def test_nominal_output_is_within_one_percent_of_target(d):
     """The ratio-only nominal (VADJ typ, IADJ ignored) -- 5.03 V / 3.31 V for U1/U2, and
     5.010 V for U3 since Task 5c."""
     c = corners(d["top"], d["bottom"], d["top_tol"], d["bottom_tol"])
-    target = RAILS[d["sense"]]["target"]
+    target = _rail(d)["target"]
     assert abs(c["nominal"] / target - 1) <= 0.01, (
         f"{d['ldo']} ({d['sense']}): nominal {c['nominal']:.4f} V is not within 1 % of {target} V")
 
@@ -320,7 +341,7 @@ def test_worst_case_high_clears_the_rail_ceiling_with_real_margin(d):
     against 3.6 V (19 mV). A board that draws a high-VADJ die and a high-top/low-bottom
     resistor pair does not visit that corner -- it sits there for its whole life."""
     c = corners(d["top"], d["bottom"], d["top_tol"], d["bottom_tol"])
-    r = RAILS[d["sense"]]
+    r = _rail(d)
     margin = r["ceiling"] - c["high"]
     assert margin >= r["min_margin"], (
         f"{d['ldo']} ({d['sense']}): worst-case HIGH {c['high']:.4f} V leaves {margin * 1e3:.0f} mV "
@@ -333,7 +354,7 @@ def test_worst_case_low_stays_above_the_rail_floor(d):
     IADJ term at all (see the module docstring), so it depends only on the ratio -- which
     is why keeping each ratio keeps it where it was (4.81 V / 3.17 V)."""
     c = corners(d["top"], d["bottom"], d["top_tol"], d["bottom_tol"])
-    r = RAILS[d["sense"]]
+    r = _rail(d)
     assert c["low"] >= r["floor"], (
         f"{d['ldo']} ({d['sense']}): worst-case LOW {c['low']:.4f} V is under {r['floor']} V")
 
@@ -344,25 +365,62 @@ def test_the_floor_check_still_covers_the_two_rails_that_have_floors():
     assert sorted(d["sense"] for d in FLOORED) == ["+3V3", "+5V"], FLOORED
 
 
+def _rated_volts(value):
+    """The voltage rating a Value string states ('1uF 16V X7R' -> 16; 'Vmax>=15V' -> 15)."""
+    m = re.search(r"(\d+(?:\.\d+)?)V\b", value)
+    return float(m.group(1)) if m else None
+
+
 def test_u3_senses_after_the_polyfuse_and_keeps_its_soft_start_cap_at_the_pin():
     """Task 5c, Option A, as topology: U3 drives +5V_ABD_PRE; its top resistor senses
     +5V_ABD; a polyfuse is the only part joining the two; and the feed-forward cap runs from
     ADJ to U3's OWN pin, not to the sense point. Moving that cap after F1 too is the literal
-    reading of option 3, and it is the one hardware/spice/abd_rail_loop.cir shows at 8-20 deg
-    of phase margin. The cap is the soft start: abd_rail_startup.cir is clean from ~0.22 uF
-    at the worst corner, so >= 0.47 uF keeps 2x after X7R DC-bias loss, and with F1 tripped
-    it holds ~8.4 V, so it must be rated >= 16 V."""
+    reading of option 3, and hardware/spice/abd_rail_loop.cir shows it at +25.4/+18.9/+7.9/
+    -0.7 deg (signed; R_F1 0.6/1/3/8.5 ohm) at the calibrated point and -18.3 deg at twice the
+    crossover: unstable. The cap is the soft start: abd_rail_startup.cir is clean from ~0.22 uF
+    at the worst corner, so >= 0.47 uF keeps 2x after X7R DC-bias loss.
+
+    The ratings ride in the Value strings, where a BOM pass sees them: with F1 tripped U3's pin
+    reaches ~VBAT, so the feed-forward cap and U3's output caps (C17/C18) must state >= 16 V,
+    and the polyfuse, which then holds ~VBAT across itself, must state Vmax >= 15 V."""
     d = _u3()
     assert d["sense"] == "+5V_ABD", f"U3 senses {d['sense']}, not +5V_ABD after F1"
     joiners = [ref for ref, (lib, _, nets) in d["parts"].items()
                if set(nets.values()) == {"+5V_ABD_PRE", "+5V_ABD"}]
     assert [d["parts"][r][0] for r in joiners] == ["Device:Polyfuse"], joiners
+    fval = d["parts"][joiners[0]][1]
+    assert "Vmax" in fval and (_rated_volts(fval) or 0) >= 15, (
+        f"{joiners[0]} = {fval!r}: must state Vmax >= 15V")
     assert d["cff"] is not None, "U3 has no feed-forward cap on its ADJ net"
     cref, cval, cnet = d["cff"]
     assert cnet == d["out"], f"{cref} ({cval}) runs ADJ->{cnet}; it must stay at U3's own pin {d['out']}"
     assert _farads(cval) >= 0.47e-6, f"{cref} = {cval}: below the 0.47 uF soft-start floor"
-    m = re.search(r"(\d+)V", cval)
-    assert m and int(m.group(1)) >= 16, f"{cref} = {cval}: needs a stated rating >= 16 V"
+    assert (_rated_volts(cval) or 0) >= 16, f"{cref} = {cval}: needs a stated rating >= 16 V"
+    couts = [(ref, v) for ref, (lib, v, nets) in d["parts"].items()
+             if lib == "Device:C" and set(nets.values()) == {d["out"], "GND"}]
+    assert len(couts) == 2, couts
+    for ref, v in couts:
+        assert (_rated_volts(v) or 0) >= 16, f"{ref} = {v!r} on {d['out']}: needs a stated rating >= 16 V"
+
+
+def test_the_pigtail_pass_threshold_follows_from_the_sheet():
+    """Design spec Sec.12's once-per-sensor-batch check -- the pigtail's red+blue loop resistance,
+    4-wire at 20-25 C, pass <= PIGTAIL_LOOP_PASS_OHM -- is what makes the window hold for a real
+    sensor, because the AWG 30 allowance is an assumption, not a bound. This pins that number to
+    the sheet: the sense point's LOW corner leaves (LOW - 4.80 V) / 60 mA of downstream budget;
+    J8 and board copper take J8_AND_COPPER_OHM of it; the rest, derated for a conductor up to
+    10 C warmer than it was measured, must still cover the pass value. Change the divider and
+    this fails until Sec.12's number is revisited."""
+    d = _u3()
+    low = corners(d["top"], d["bottom"], d["top_tol"], d["bottom_tol"])["low"]
+    pigtail_at_temp = (low - ABD05_FLOOR) / ABD05_I - J8_AND_COPPER_OHM
+    pass_max = pigtail_at_temp / (1 + COPPER_TC * 10)
+    assert PIGTAIL_LOOP_PASS_OHM <= pass_max, (
+        f"the sheet's divider leaves {pigtail_at_temp:.3f} ohm for the pigtail at temperature, "
+        f"{pass_max:.3f} ohm as measured 10 C cooler; Sec.12's pass value {PIGTAIL_LOOP_PASS_OHM} "
+        f"ohm no longer fits")
+    # ...and an AWG 32 pigtail (0.538 ohm/m) must FAIL it, or the check is not checking anything.
+    assert 2 * 1.0 * 0.538 > PIGTAIL_LOOP_PASS_OHM
 
 
 def test_abd05_window_at_the_sensor_pin():

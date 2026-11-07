@@ -3,17 +3,22 @@
 Runs hardware/spice/tps7a4501_fig34.cir, abd_rail_loop.cir and abd_rail_startup.cir with
 ngspice in a temporary copy of hardware/spice (so no output lands in the repo), then judges
 them with hardware/spice/abd_rail_check.py, the same gate `python3 abd_rail_check.py` applies
-by hand. Skips when ngspice is not installed.
+by hand. The two simulation tests skip when ngspice is not installed; the bench-versus-sheet
+value check never needs ngspice and always runs (fix round 1, review M3).
 
 What it checks (abd_rail_check.py has the thresholds):
-  - the GENERIC LDO model still reproduces TI SLVS720F Figure 34's ~40 mV dip -- it is not
-    TI's model (TI's PSpice model is encrypted, its TINA model has no loop);
-  - Option A's phase margin >= 45 deg for R_F1 0.6-8.5 ohm, crossover x0.5/x1/x2, sensor
-    present and absent, with no mid-band approach to 0 deg;
+  - the GENERIC LDO model still reproduces TI SLVS720F Figure 34 -- measured at fix round 1 as
+    a 43.3-46.4 mV dip on a 10.6 us edge; the model gives 44.6 mV -- and is not TI's model
+    (TI's PSpice model is encrypted, its TINA model has no loop);
+  - Option A's SIGNED phase margin >= 45 deg for R_F1 0.6-8.5 ohm, C19 4.7-22 uF, crossover
+    x0.5/x1/x2 about the calibrated point, sensor present and absent, with the signed phase
+    never below 3 deg while |T| > 1;
   - no start-up or per-dose-restart overshoot on +5V_ABD, settling inside 40 ms, ADJ inside
-    TI's -7 V;
+    TI's -7 V, and the tripped-polyfuse ADJ excursion inside -7 V too;
   - BOTH negative controls fail as they should: the divider and a 10 nF cap both after F1
-    (option 3 as worded) under 30 deg, and Option A with C14 back at 10 nF overshooting.
+    (option 3 as worded) sitting >= 30 deg below Option A everywhere, failing 45 deg at the
+    calibrated point, and reading NEGATIVE somewhere; and Option A with C14 back at 10 nF
+    overshooting.
 And that the benches' component values are the committed power sheet's, so the simulation
 cannot drift from the design it claims to be about.
 
@@ -38,7 +43,7 @@ import test_ldo_feedback as tlf  # noqa: E402
 
 NGSPICE = shutil.which("ngspice")
 BENCHES = ("tps7a4501_fig34.cir", "abd_rail_loop.cir", "abd_rail_startup.cir")
-pytestmark = pytest.mark.skipif(NGSPICE is None, reason="ngspice not installed")
+needs_ngspice = pytest.mark.skipif(NGSPICE is None, reason="ngspice not installed")
 
 
 @pytest.fixture(scope="module")
@@ -56,18 +61,22 @@ def results(tmp_path_factory):
     return fails, lines
 
 
+@needs_ngspice
 def test_every_abd_rail_check_passes(results):
     fails, lines = results
     assert not fails, "\n".join(lines)
 
 
+@needs_ngspice
 def test_the_negative_controls_were_actually_run(results):
     """A gate whose controls silently produced no output would pass for the wrong reason."""
     _, lines = results
-    assert sum("NEG ctl LIT" in l for l in lines) == 3, lines
-    assert sum("NEG ctl 10nF" in l for l in lines) == 2, lines
-    assert sum(l.startswith("ok    loop A") for l in lines) == 42, lines
-    assert sum(l.startswith("ok    start A") for l in lines) == 12, lines
+    assert sum(l.startswith("ok    NEG ctl LIT ") for l in lines) == 12, lines
+    assert sum(l.startswith("ok    NEG ctl LIT: at least one") for l in lines) == 1, lines
+    assert sum(l.startswith("ok    NEG ctl 10nF") for l in lines) == 2, lines
+    assert sum(l.startswith("ok    loop A") for l in lines) == 126, lines
+    assert sum(l.startswith("ok    start A") for l in lines) == 24, lines
+    assert sum(l.startswith("ok    F1 tripped") for l in lines) == 1, lines
 
 
 def _bench_params(name):
