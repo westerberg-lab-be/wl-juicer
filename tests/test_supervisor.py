@@ -719,7 +719,7 @@ def test_a_gate_held_closed_longer_than_t_fault_reads_as_a_fault_not_a_dose(firm
     assert not [e for e in ev if isinstance(e, Dose)]
 
 
-@pytest.mark.xfail(strict=True, reason=(
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
     "N-2, open for the owner: arming while the hardware gate (RUN_PERMIT AND PARK_N) is held "
     "low, then the gate rising within T_fault, decodes as a delivered dose. The supervisor "
     "cannot see the gate."))

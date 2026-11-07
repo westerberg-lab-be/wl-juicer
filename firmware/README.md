@@ -43,13 +43,14 @@ levels in and executes the actions `loop_step()` returns.
 `QUIET_SW` output. The supervisor's whole authority over a dose is withholding `ARM`; the
 witness line (`DOSE_PULSE`) is hardware and has no MCU pin in its path.
 
-The loop de-asserts ARM in a `finally`. There is no watchdog yet: that depends on the runtime.
+The loop de-asserts ARM in a `finally`, which also returns CFG_PULSE to net HIGH (disarmed
+idle, through the inverter function). There is no watchdog yet: that depends on the runtime.
 
 ## Known open items (not firmware's to settle)
 
 - **N-2, owner decision.** The supervisor cannot see the hardware ARM gate
-  (`RUN_PERMIT AND PARK_N`). If it asserts ARM_SW while the gate is held low (PRIME held, or
-  the index park running), the mux keeps showing CFG_PULSE, the line goes HIGH after the
+  (`RUN_PERMIT AND PARK_N`). If it asserts ARM_SW while the gate is held low (PRIME or PURGE held, the
+  index park running, or power-on reset), the mux keeps showing CFG_PULSE, the line goes HIGH after the
   frame's terminator, and a gate rise within T_fault reads as a delivered dose. Options: a
   buffered read-only gate input (not a divider tap; Task 9c removed those), or return to the
   hardware-made terminator and fix P-3 in hardware. Pinned by an `xfail(strict)` test.
@@ -62,9 +63,9 @@ The loop de-asserts ARM in a `finally`. There is no watchdog yet: that depends o
   `GATED_STEP` with `DOSE_ACTIVE` latched; whether the remaining steps complete after the
   re-arm, or the witness stall watchdog trips first, was not simulated. Needs a hardware
   answer (abort or freeze). The same applies to every existing withdrawal (float, battery, air).
+  Re-review 1's clean-resume model also produced a possible second, short Dose with its onset at
+  the re-arm instant; unconfirmed, for the same watchdog reason.
 
 - `MIN_VBAT_MV` is `None`, so the board never arms until a battery threshold exists (P-5).
 - `priming_or_purging` has no MCU input; hardware `RUN_PERMIT` covers it (P-5).
 - `RevolutionCounter` has no source on the placed board (P-4).
-- `PRESET_CLK`/`PRESET_LOAD` pins are annotated PA9/PA11 and PA10/PA12 on the sheet; confirm
-  which against the netlist.

@@ -41,6 +41,9 @@ CONFIG_TERMINATOR_MS = 100.0
 # revolution reduction while armed) can hold a larger one than the box now announces.
 # Largest = MAX_REVOLUTIONS at the period ceiling spec 2.2 allows ("T_fault = nominal dose
 # duration + 200 ms", period "~300 ms" if 5.1's inductance constraint forces it; 5.1).
+# (The board's step clock is a fixed 4.096 MHz crystal through a 74HC4060 /4096 = 1000 Hz,
+# gen_juicer_sequencer.py:403-422, so one revolution is 200 ms and the real maximum T_fault
+# is 1000 ms; 1400 ms is the spec's ~300 ms fallback, kept as margin.)
 REVOLUTION_PERIOD_CEILING_MS = 300.0
 CONFIG_LEAD_MARGIN_MS = 50.0
 PREAMBLE_PULSES = 3

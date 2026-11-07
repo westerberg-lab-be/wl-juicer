@@ -33,9 +33,9 @@ PINS = {
 VBAT_ADC_PIN = "PA0"
 COUNTER_FILE = "revolutions.json"
 
-# Nominal values, data not policy. 300 ms is spec 5.1's upper bound on the revolution
-# period; it only sizes the T_fault lead-in, so the conservative value is used. Neither
-# value is carried by the announcement itself.
+# Nominal values, data not policy. Neither is carried by the announcement itself, and
+# REVOLUTION_PERIOD_MS does NOT size the T_fault lead-in: supervisor.CONFIG_LEAD_MS does,
+# from the largest legal T_fault. It only fills JuicerConfig's field.
 REVOLUTION_PERIOD_MS = 300.0
 UL_PER_DOSE = 0.0
 MIN_VBAT_MV = None  # policy with no home yet (review P-5): None means the battery is NOT ok
