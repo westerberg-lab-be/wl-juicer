@@ -331,6 +331,33 @@ def test_a_lead_shorter_than_t_fault_would_forge_a_dose(lead_ms, forges):
         assert volume_ul(events, config) == 0.0
 
 
+@pytest.mark.parametrize("config, t_ms", [
+    pytest.param(cfg(1), t, id=f"1rev-1kHz-t{t:g}") for t in (103.0, 250.0, 399.0)
+] + [
+    pytest.param(cfg(4), t, id=f"4rev-1kHz-t{t:g}") for t in (703.0, 850.0, 999.0)
+] + [
+    pytest.param(cfg(3, period=300.0), t, id=f"3rev-300ms-t{t:g}")
+    for t in (754.5, 900.0, 1099.0)
+])
+def test_a_correct_frame_recorded_from_inside_its_lead_counts_nothing(config, t_ms):
+    """Task 9e item 1 review 1, I-1. The supervisor is behaving and the box is disarmed.
+    config_frame's lead is longer than any T_fault, but it protects a record only if the
+    record saw the lead begin. Here the recording starts t_ms before the first config
+    pulse, inside the lead. So the record opens on a HIGH whose rising edge it never saw,
+    and that HIGH ends at the first pulse. Before this, a HIGH like that was the I5 Dose
+    with onset_ms None and counted: 50, 200 and 150 uL in these three configurations,
+    for every t from min_dose_ms up to T_fault (review 1's measurement). It must count
+    nothing. Named by string so this module imports on the decoder before the fix."""
+    tr = frame_to_transitions(config_frame(config), start_ms=1000.0)
+    first_pulse = tr[1].t_ms                    # tr[0] is the lead's own rising edge
+    tr = [Transition(first_pulse - t_ms, 1)] + tr[1:]
+    events = decode(tr, config, record_end_ms=tr[-1].t_ms + 1000.0)
+    assert volume_ul(events, config) == 0.0, events
+    assert not [e for e in events if isinstance(e, Dose)], events
+    assert [type(e).__name__ for e in events] == ["PartialAtRecordStart",
+                                                  "ConfigAnnouncement"], events
+
+
 # ----------------------------------------------------- the CFG_PULSE inverter (C-3)
 
 def inverter(mcu_level):          # one HCT04 stage, gen_juicer_sensors.py:829

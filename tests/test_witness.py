@@ -282,6 +282,19 @@ def test_a_short_high_between_doses_takes_nothing_from_the_doses_around_it():
     assert volume_ul(events, CFG) == 100.0
 
 
+def test_a_snapshot_period_longer_than_the_boards_does_not_refuse_a_healthy_dose():
+    """Task 9e item 1 review 1, I-2. The snapshot says 300 ms per revolution, which is
+    spec 5.1's fallback, but this board's step clock is fixed at 1 kHz (200 ms). A
+    healthy 2-revolution pulse at 1 kHz measures 400.906 ms (tests/test_witness_logic.py).
+    Before this fix, the minimum scaled with the snapshot's period, to 454.5 ms, so the
+    pulse was refused as a ShortHigh and the record lost 100 uL it had delivered."""
+    config = JuicerConfig(2, 300.0, 100.0, True, True)
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1400.906, 0)]
+    events = decode(tr, config, record_end_ms=3000.0)
+    assert events == [Dose(onset_ms=1000.0, completion_ms=1400.906)]
+    assert volume_ul(events, config) == 100.0
+
+
 def test_a_record_that_begins_in_a_short_high_counts_nothing():
     """I5 x Task 9e item 1. The record begins with the line HIGH and it falls 20 ms later.
     The rising edge was never witnessed, so the HIGH's true width is unknown, and at least
