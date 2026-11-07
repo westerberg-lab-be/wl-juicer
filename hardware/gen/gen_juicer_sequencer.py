@@ -3074,6 +3074,10 @@ def _place_witness(sch, refs):
                      together -- drives PARK_N HIGH and arms the samplers on the purge's own
                      reverse), leaving STALL set; the PRIME this premise requires recovers
                      it. `test_a_mid_dose_purge_held_back_through_the_index_window_aborts_its_own_park`.
+                     Not rare on a rotor that lags: a press at a revolution boundary (within
+                     the hold's distance after an honoured crossing) reaches it whenever the
+                     rotor lags its commanded phase (Step 8g review 1, rotor lags 0-31
+                     sub-ticks), and a real rotor lags by its load angle.
 
     THE ARGUMENT. Facts used: (a) = P-POWERED; (b) = P-INDEX; (c) HOMED requires v_start
     = 0 -- no commanded step since the last HONOURED crossing -- so by (a) the rotor's
