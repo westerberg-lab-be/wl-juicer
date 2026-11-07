@@ -72,8 +72,8 @@ commercial temperature range this box is specified over:
   74HC00             nA,nB -> nY            9    23   Nexperia 74HC_HCT00 Rev.11, 2025-04-29
   74HC86             nA,nB -> nY           14    30   Nexperia 74HC_HCT86 Rev.7,  2024-04-02
   74HC74             nCP -> nQ,nQbar       17    44   Nexperia 74HC_HCT74 Rev.9,  2024-04-02
-  74HC74             nSD -> nQ,nQbar       18    50   "
-  74HC74             nRD -> nQ,nQbar       19    50   "
+  74HC74             nSD -> nQ,nQbar       18    58   " / TI SCLS094F p.7 (envelope, below)
+  74HC74             nRD -> nQ,nQbar       19    58   " / TI SCLS094F p.7 (envelope, below)
   74HC74             tW(nSD,nRD LOW) min   (7)   20   "   -- a MINIMUM, used as `tw_min`
   74HC193            PL -> Qn              25    55   Nexperia 74HC_HCT193 Rev.8, 2024-03-14
   74HC193            MR -> Qn              21    50   "
@@ -106,12 +106,29 @@ kicad-happy:digikey). Each figure is at VCC = 4.5 V, CL = 50 pF:
     -> Q 20 ns typ / 44 ns max (-40 to 85 C), PRE or CLR -> Q 20 / 58; p.6, 6.7 Timing
     Requirements, tW(PRE or CLR LOW) >= 20 ns at 25 C and >= 25 ns at -40 to 85 C,
     tW(CLK) >= 16 / 20, tsu(data) >= 20 / 25, tsu(PRE or CLR inactive) >= 5 / 6,
-    th = 0. Against the rows above: typicals 1-3 ns slower, CLK -> Q max equal, async max
-    8 ns slower, and the async pulse-width floor 5 ns wider at temperature. The figures are
-    not swapped in -- every timed result and Step 8e's counter-skew thresholds rest on this
-    table, and the cited source is Nexperia's -- but the step's claims were run under a TI
-    set (scratch, not committed): healthy doses, the race grid, the first-edge case and
-    families b and c all came out as they do here.
+    th = 0. Against Nexperia's figures: typicals 1-3 ns slower, CLK -> Q max equal, async
+    max 8 ns slower, and the async pulse-width floor 5 ns wider at temperature.
+  * RULING R-L40 (Step 8g fix review 1, escalation 1): `MAX` IS THE PER-ARC ENVELOPE OF THE
+    TWO VENDORS, because the board places 74HC74 with no MPN and "max" must be a worst case
+    over every part that may be fitted. So nSD/nRD -> Q is TI's 58 ns (Nexperia 50) and
+    CLK -> Q 44 ns (both). Typicals stay Nexperia's. Measured with the 58 ns arcs in:
+    tests/test_timed_model.py passes in full and Step 8e's thresholds do not move. Fix round
+    5's maxima arithmetic (in `_place_witness()` and spec Sec.6.1) was written with Nexperia's
+    50 ns: the reset 84 ns ahead of the trip, a one-stage residual of 40 ns, and a race band of
+    83-122 ns. With the 58 ns arc the trip path is 8 ns longer, so they become 92, 48 and
+    83-130 ns -- each in the direction that strengthens that block's conclusion, and
+    SKEW_INSIDE_THE_RACE's 103 ns is still inside the band.
+  * THE PULSE-WIDTH FLOOR STAYS 20 ns (Nexperia) IN max+tw, AND THAT IS ALSO PART OF THE
+    RULING. TI's 25 ns floor at -40 to 85 C was run as well: tests/test_timed_model.py
+    still passes in full (167 tests), and Step 8e's p8e search then gives max+tw = 28 ns
+    instead of 23. Step 8e's quoted threshold stays the conservative 23 ns. A wider floor
+    is LENIENT wherever a narrow pulse must be seen -- 8e's EARLY_N glitch, a narrow
+    stall-set pulse -- and conservative only where one must not be (fix round 5's reset
+    glitch), so no single floor is "worse" for every check, and the one that keeps the
+    see-it checks strict is kept.
+  * Before the ruling the step's claims were also run under a full TI set (scratch, not
+    committed): healthy doses, the race grid, the first-edge case and families b and c all
+    came out as they do here.
 
 `UNIFORM` is not a datasheet: it is a stress model that gives every device the same 12 ns,
 which is what a path-DEPTH argument looks like when the per-device numbers stop helping.
@@ -170,9 +187,12 @@ MAX = {
     "74LS20": 28,
     "74LS27": 23,
     "74HC14": 40,
+    # 74HC74, -40 to +85 C: the per-arc envelope of Nexperia Rev.9 and TI SCLS094F (ruling
+    # R-L40, Task 9d Step 8g fix review 1): CLK -> Q 44 (both), PRE/CLR -> Q 58 (TI; Nexperia
+    # 50). The pulse-width floor below stays Nexperia's 20 -- see the module docstring.
     "FF_CP": 44,
-    "FF_SD": 50,
-    "FF_RD": 50,
+    "FF_SD": 58,
+    "FF_RD": 58,
     "CTR_PL": 55,
     "CTR_MR": 50,
     "CTR_CP": 54,

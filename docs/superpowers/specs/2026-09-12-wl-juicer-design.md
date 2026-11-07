@@ -1071,7 +1071,12 @@ witness** — a stalled motor counts steps happily.
 > cited to the manufacturers' own datasheets, an asserted equivalence against the zero-delay
 > model everywhere the two must agree, and the race-ring claim run against **six** delay
 > sets: datasheet typ, datasheet max, and a uniform 12 ns, each with and without the
-> `74HC74`'s guaranteed 20 ns minimum asynchronous pulse width. The other timed `P-RING`
+> `74HC74`'s guaranteed 20 ns minimum asynchronous pulse width. *(Since Task 9d Step 8g's fix,
+> ruling R-L40: "max" is the per-arc envelope of both vendors' `74HC74` figures, since no MPN
+> is fixed — TI's 58 ns asynchronous arc, which moves no result — while the floor stays
+> Nexperia's 20 ns. TI's 25 ns floor was run too: every timed test passes, and Step 8e's
+> max+tw threshold becomes 28 ns, but a wider floor is lenient wherever a narrow pulse must
+> be seen, so the conservative 23 ns stays the quoted figure.)* The other timed `P-RING`
 > checks run at datasheet typ, and the skew guard below at typ, max, and max and uniform
 > 12 ns with the filter. Two qualifications, both found in Task 9d: until then the
 > pulse-width filter did nothing, so the three filtered sets re-ran the other three; and
