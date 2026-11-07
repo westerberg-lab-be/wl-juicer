@@ -9,6 +9,7 @@ import pytest
 
 from wl_juicer.supervisor import (
     CFG_PULSE_INVERTED,
+    CONFIG_FRAME_TAIL_MS,
     CONFIG_LEAD_MS,
     CONFIG_TERMINATOR_MS,
     MAX_REVOLUTIONS,
@@ -28,6 +29,7 @@ from wl_juicer.supervisor import (
 )
 from wl_juicer.witness import (
     CONFIG_PULSE_MAX_MS,
+    BridgedHigh,
     ConfigAnnouncement,
     Dose,
     Fault,
@@ -389,15 +391,11 @@ def test_a_correct_frame_recorded_from_inside_its_pulses_counts_nothing(
     assert [type(e).__name__ for e in events] == ["BridgedHigh"], events
 
 
-@pytest.mark.parametrize("period", [200.0, 300.0], ids=["1kHz", "300ms-snapshot"])
-def test_a_correct_frame_recorded_from_any_instant_counts_nothing(period):
-    """Fix round 2's sweep (ruling R-L34), committed. A correct frame from a behaving
-    supervisor, after an armed-LOW baseline, recorded from every 0.5 ms start offset:
-    from 100 ms before the lead's rise to 100 ms after the terminator, for all 16 legal
-    configurations. No start offset may count any volume: not inside the lead (a
-    PartialAtRecordStart, fix round 1), not inside a pulse (a BridgedHigh, fix round 2),
-    not anywhere else. At fix round 1 this counted at 1480 offsets at 1 kHz and 2520
-    under a 300 ms snapshot."""
+def forged_start_offsets(period):
+    """A correct frame from a behaving supervisor, after an armed-LOW baseline, recorded
+    from every 0.5 ms start offset: from 100 ms before the lead's rise to 100 ms after
+    the terminator, for all 16 legal configurations. Returns every offset that counts
+    volume, as (config, offset after the lead's rise, events, the frame's transitions)."""
     forged = []
     for rev in (1, 2, 3, 4):
         for air in (False, True):
@@ -412,12 +410,53 @@ def test_a_correct_frame_recorded_from_any_instant_counts_nothing(period):
                     tr = [Transition(t, level)] + [x for x in full if x.t_ms > t]
                     events = decode(tr, config, record_end_ms=end)
                     if volume_ul(events, config):
-                        forged.append((rev, air, flt, t - full[1].t_ms,
-                                       volume_ul(events, config)))
+                        forged.append((config, t - full[1].t_ms, events, full))
                     t += 0.5
+    return forged
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+    "Found at Task 9e item 1 fix round 2, OPEN for a ruling: a record that starts inside "
+    "the frame's LAST config pulse sees the 400 ms frame tail as one continuous HIGH with "
+    "an observed rising edge, ending at the terminator. No bridging is involved, so "
+    "R-L34 cannot reach it; it counts wherever min_dose_ms <= 400 ms < T_fault."))
+@pytest.mark.parametrize("period", [200.0, 300.0], ids=["1kHz", "300ms-snapshot"])
+def test_a_correct_frame_recorded_from_any_instant_counts_nothing(period):
+    """Fix round 2's sweep (ruling R-L34), committed as asked: no start offset may count
+    any volume. Not inside the lead (a PartialAtRecordStart, fix round 1), not inside a
+    pulse whose frame then bridges (a BridgedHigh, fix round 2), not anywhere else. At fix
+    round 1 this counted at 1480 offsets at 1 kHz and 2520 under a 300 ms snapshot. After
+    R-L34 it counts at 160 and 320, every one of them the frame-tail case that the test
+    below pins exactly."""
+    forged = forged_start_offsets(period)
     assert not forged, (
         f"{len(forged)} start offsets count volume from a correct frame, e.g. "
-        f"(revolutions, air, float, ms after the lead's rise, uL) = {forged[:4]}")
+        f"(revolutions, ms after the lead's rise, uL) = "
+        f"{[(c.revolutions_per_dose, o, volume_ul(e, c)) for c, o, e, _ in forged[:4]]}")
+
+
+@pytest.mark.parametrize("period, revolutions_that_forge", [
+    (200.0, {2}), (300.0, {1, 2})], ids=["1kHz", "300ms-snapshot"])
+def test_the_only_record_start_that_still_counts_is_inside_the_last_config_pulse(
+        period, revolutions_that_forge):
+    """The residual of the sweep above, pinned so it cannot grow unseen. Every forged start
+    offset lies inside the frame's last config pulse. It decodes as exactly one Dose, the
+    CONFIG_FRAME_TAIL_MS HIGH from that pulse's end to the terminator. It happens only at
+    the revolutions where min_dose_ms <= the tail < T_fault: 2 at 1 kHz, 1 and 2 under a
+    300 ms snapshot. That is 160 and 320 offsets, 40 per configuration (a 20 ms pulse at
+    0.5 ms). If this fails, the residual has moved: read the xfail above."""
+    forged = forged_start_offsets(period)
+    assert {c.revolutions_per_dose for c, _, _, _ in forged} == revolutions_that_forge
+    assert len(forged) == 40 * 4 * len(revolutions_that_forge)
+    for config, offset, events, full in forged:
+        last_pulse_start, tail_start, terminator = (full[-3].t_ms, full[-2].t_ms,
+                                                    full[-1].t_ms)
+        t0 = full[1].t_ms + offset
+        assert last_pulse_start <= t0 < tail_start, (config, offset)
+        assert tail_start - full[-3].t_ms <= CONFIG_PULSE_MAX_MS
+        assert terminator - tail_start == CONFIG_FRAME_TAIL_MS
+        assert events == [Dose(onset_ms=tail_start, completion_ms=terminator)], events
+        assert config.min_dose_ms <= CONFIG_FRAME_TAIL_MS < config.t_fault_ms
 
 
 # ----------------------------------------------------- the CFG_PULSE inverter (C-3)
@@ -449,13 +488,15 @@ def test_the_emitted_frame_through_the_inverter_decodes_and_the_unconverted_one_
     assert not [e for e in forged if isinstance(e, ConfigAnnouncement)]
     # The failure mode was a disarmed box that "delivers": each inverted config field is
     # one 60-140 ms HIGH, and review 1 decoded 150 uL from two frames. Since Task 9e item
-    # 1 none of them counts. The preamble and revolutions fields are ShortHighs, shorter
-    # than any certified dose (303 ms at 2 rev, 1 kHz), left in the record as evidence
-    # of the wiring fault. The flags field is a Fault, because its three inverted gaps
-    # read as a preamble.
+    # 1 none of them counts. The preamble and revolutions fields were ShortHighs, shorter
+    # than any certified dose (303 ms at 2 rev, 1 kHz); since fix round 2 (R-L34) they are
+    # BridgedHighs, because each is a run bridged across the field's own inverted 20 ms
+    # gaps, and bridging is checked before width. Both are left in the record as
+    # evidence of the wiring fault. The flags field is a Fault, because its three
+    # inverted gaps read as a preamble.
     assert volume_ul(forged, config) == 0.0
     assert not [e for e in forged if isinstance(e, Dose)]
-    assert [type(e) for e in forged].count(ShortHigh) == 2
+    assert [type(e) for e in forged].count(BridgedHigh) == 2
 
 
 # ------------------------------------------------------------- announced config

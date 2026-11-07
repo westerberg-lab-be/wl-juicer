@@ -2,8 +2,8 @@ import pytest
 
 from wl_juicer.witness import (
     BOARD_REVOLUTION_PERIOD_MS, DOSE_SHORTFALL_STEPS, STEPS_PER_REVOLUTION,
-    ConfigAnnouncement, Dose, Fault, JuicerConfig, PartialAtRecordStart, ShortHigh,
-    Transition, decode, volume_ul,
+    BridgedHigh, ConfigAnnouncement, Dose, Fault, JuicerConfig, PartialAtRecordStart,
+    ShortHigh, Transition, decode, volume_ul,
 )
 
 CFG = JuicerConfig(
@@ -115,7 +115,11 @@ def test_record_ending_mid_dose_has_no_confirmed_completion():
 def test_a_noise_glitch_does_not_erase_the_fault_around_it():
     """C2: a 10 ms LOW glitch is not anchored by a valid 3-pulse preamble, so it
     is noise. The HIGH intervals either side of it must merge back into one
-    fault instead of the trailing fault-length HIGH vanishing."""
+    fault instead of the trailing fault-length HIGH vanishing.
+
+    Unchanged by Task 9e item 1 fix round 2 (ruling R-L34), which keeps C2's merge
+    exactly as it was for a Fault. A merged run under T_fault is now a BridgedHigh,
+    never a Dose: see test_a_bridged_run_is_never_a_dose."""
     tr = [
         Transition(0.0, 0), Transition(1000.0, 1),
         Transition(1020.0, 0), Transition(1030.0, 1),
@@ -391,14 +395,50 @@ def test_a_high_still_open_at_the_record_end_is_not_judged_on_width():
     assert volume_ul(events, CFG) == 0.0
 
 
-def test_glitch_bridged_short_highs_are_judged_on_their_merged_width():
-    """Two 20 ms HIGHs either side of a 10 ms LOW glitch are one 50 ms HIGH (C2's
-    bridging), and 50 ms is still under the minimum."""
+def test_glitch_bridged_short_highs_are_one_bridged_run():
+    """Two 20 ms HIGHs either side of a 10 ms LOW glitch are one 50 ms run (C2's
+    bridging).
+
+    CHANGED BY FIX ROUND 2 (ruling R-L34). This test was
+    test_glitch_bridged_short_highs_are_judged_on_their_merged_width and pinned a
+    ShortHigh. A bridged run is now a BridgedHigh whatever its width, because bridging
+    is checked before width: it was never one continuous HIGH. Still 0 uL."""
     tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1020.0, 0),
           Transition(1030.0, 1), Transition(1050.0, 0)]
     events = decode(tr, CFG, record_end_ms=3000.0)
-    assert events == [ShortHigh(start_ms=1000.0, end_ms=1050.0)]
+    assert events == [BridgedHigh(start_ms=1000.0, end_ms=1050.0, bridged_lows=1)]
     assert volume_ul(events, CFG) == 0.0
+
+
+def test_a_bridged_run_that_reaches_t_fault_is_still_a_fault():
+    """C2's merge is unchanged for faults (R-L34): the noise-glitch case above it, and a
+    bridged run that crosses T_fault, decode exactly as before fix round 2."""
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1200.0, 0),
+          Transition(1220.0, 1), Transition(1420.0, 0)]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert events == [Fault(start_ms=1000.0, end_ms=1420.0)]
+    assert volume_ul(events, CFG) == 0.0
+
+
+@pytest.mark.parametrize("gap_ms, kinds", [
+    (50.0, ["Dose", "Dose"]),     # spec 3.1's nominal minimum: never bridged
+    (35.5, ["Dose", "Dose"]),     # just over CONFIG_PULSE_MAX_MS: never bridged
+    (35.0, ["Fault"]),            # at the ceiling: bridged, and the pair reaches T_fault
+    (25.0, ["Fault"]),
+])
+def test_two_doses_are_bridged_only_by_a_low_under_the_config_pulse_ceiling(gap_ms,
+                                                                         kinds):
+    """R-L34's check on the inter-dose gap. Bridging needs a LOW of at most
+    CONFIG_PULSE_MAX_MS (35 ms), below spec 3.1's 50 ms, so two real doses that far apart
+    are never merged. On the board that 50 ms runs from DOSE_ACTIVE's fall, not the
+    witness's (_place_rate_limit_counter), so a pulse that falls more than about 15 ms
+    late leaves a shorter LOW. Two healthy doses bridged that way reach T_fault and are
+    a Fault, as they were before R-L34: both are lost, in the refuse direction."""
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1200.0, 0),
+          Transition(1200.0 + gap_ms, 1), Transition(1400.0 + gap_ms, 0)]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert [type(e).__name__ for e in events] == kinds
+    assert volume_ul(events, CFG) == 50.0 * kinds.count("Dose")
 
 
 def test_aborted_config_frame_is_not_counted_as_a_delivered_dose():

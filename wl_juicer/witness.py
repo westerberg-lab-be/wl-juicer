@@ -13,6 +13,8 @@ The line is one digital channel. Design spec sections 2.2 and 2.2.1 define it:
     HIGH < T_fault that     its rising edge came before the record, so the record
     the record begins in    cannot say what it was (PartialAtRecordStart). Never
                             counted (Task 9e item 1 fix round 1).
+    HIGH < T_fault bridged  not one continuous HIGH, so not a dose (BridgedHigh).
+    across short LOWs       Never counted (Task 9e item 1 fix round 2, R-L34).
     20 ms LOW pulses        configuration announcement, emitted only while the line
     while otherwise HIGH    is HIGH, i.e. only while disarmed.
 
@@ -177,8 +179,9 @@ class ShortHigh:
     the box reports: disarmed, inhibited, unpowered, or a dose that did not complete. A
     ShortHigh is a pulse the box's dose logic could not have made.
 
-    Both edges are always observed. A HIGH the record begins inside is a
-    PartialAtRecordStart, whatever its width.
+    Both edges are always observed, and it is one continuous HIGH. A HIGH the record
+    begins inside is a PartialAtRecordStart, and one bridged across a short LOW is a
+    BridgedHigh, whatever their width.
     """
     start_ms: float
     end_ms: float
@@ -206,6 +209,44 @@ class PartialAtRecordStart:
     """
     seen_from_ms: float
     end_ms: float | None
+
+
+@dataclass(frozen=True)
+class BridgedHigh:
+    """A HIGH run, rising edge observed and shorter than t_fault_ms, that decode() had
+    to bridge across one or more short LOWs (at most CONFIG_PULSE_MAX_MS, anchoring no
+    config frame: Task 3's C2). It is never a Dose, and volume_ul() never counts it (Task
+    9e item 1 fix round 2, ruling R-L34). A bridged run that reaches t_fault_ms is still a
+    Fault, exactly as before: C2's merge is unchanged for faults.
+
+    WHY. A real dose is one continuous hardware HIGH. In _place_witness(), MOVED stays set
+    from the dose's first transition until DOSE_ACTIVE falls, and it holds DOSE_PULSE's
+    ~SD the whole time, so the flip-flop cannot go LOW mid-dose. It falls once, after
+    DOSE_ACTIVE, and it cannot rise again until the next dose. Through the mux, while ARM
+    is HIGH, that is the line. Every committed simulation agrees: 2225 dose windows in
+    tests/test_witness_logic.py and tests/test_timed_model.py, all eleven models, 520 of
+    them certified, every one a single HIGH (measured at fix round 2 with an uncommitted
+    probe). A run with a LOW inside it did not come from one certified dose. The case it
+    closes is a correct config frame recorded from inside its pulses. The cut preamble
+    anchors nothing, and the rest of the frame bridges into one dose-length HIGH with an
+    observed rising edge. That counted 50-200 uL at fix round 1.
+
+    THE COST, in the refuse direction only. A real dose with a recording glitch inside it
+    (a LOW of at most 35 ms) is refused. So are two real doses that the decoder bridges
+    into one run under t_fault_ms. The witness's LOW between doses is the rate limiter's
+    50 ms from DOSE_ACTIVE's fall, less however late DOSE_PULSE falls. Only a fall more
+    than about 15 ms late brings it under 35 ms, and two healthy doses bridged that way
+    already reach t_fault_ms and were already a Fault. A pair stays under t_fault_ms only
+    at N = 1, and only when the first pulse rose more than about 48 steps after its dose
+    began, which a rotor in step does not do. This matches Jake's record-start decision:
+    don't count it, report it separately.
+
+    end_ms is None if the run was still HIGH at record_end_ms. bridged_lows is how many
+    short LOWs were bridged.
+    """
+    start_ms: float
+    end_ms: float | None
+    bridged_lows: int
 
 
 @dataclass(frozen=True)
@@ -300,6 +341,11 @@ def _config_frames(
     recording started -- can absorb the whole rejected span into that run
     (forcing it to Fault) rather than stopping at its edge, exactly as it
     absorbs plain noise.
+
+    Task 9e item 1 fix round 2 (ruling R-L34) leaves all of this as it is, and changes
+    only what the bridging loop calls a merged run that stays under T_fault. Such a run
+    is a BridgedHigh, never a Dose. So an unanchored attempt, such as a frame whose
+    preamble the record cut off, can no longer decode as a delivered dose either.
     """
     n = len(iv)
     consumed = [False] * n
@@ -383,9 +429,16 @@ def decode(
     transitions: Sequence[Transition],
     config: JuicerConfig,
     record_end_ms: float,
-) -> list[Dose | Fault | ConfigAnnouncement | ShortHigh | PartialAtRecordStart]:
+) -> list[Dose | Fault | ConfigAnnouncement | ShortHigh | PartialAtRecordStart
+          | BridgedHigh]:
     """Decode a witness line's transitions into doses, faults, config announcements,
-    short HIGHs and a partial HIGH at the record's start.
+    short HIGHs, bridged HIGHs and a partial HIGH at the record's start.
+
+    A HIGH run the decoder had to bridge across a short LOW (Task 3's C2) is a Fault if
+    it reaches t_fault_ms, as before, and otherwise a BridgedHigh, never a Dose (Task 9e
+    item 1 fix round 2, R-L34). Precedence, for a run under t_fault_ms: an unobserved
+    rising edge makes it a PartialAtRecordStart; then bridging makes it a BridgedHigh;
+    then width under min_dose_ms makes it a ShortHigh.
 
     `transitions` must be strictly time-ordered with strictly alternating levels;
     one that shares a timestamp with, or repeats the level of, its predecessor
@@ -434,7 +487,8 @@ def decode(
     ]
     consumed, outcomes, fault_span_end = _config_frames(iv, is_short_low)
 
-    events: list[Dose | Fault | ConfigAnnouncement | ShortHigh | PartialAtRecordStart] = []
+    events: list[Dose | Fault | ConfigAnnouncement | ShortHigh | PartialAtRecordStart
+                 | BridgedHigh] = []
     i = 0
     while i < n:
         if consumed[i]:
@@ -456,10 +510,17 @@ def decode(
         # otherwise one continuous HIGH span. A rejected attempt also forces
         # the whole merged span to Fault: it was config traffic, not a dose,
         # for however much of the span it covers (I4 x C2 -- see task-3-report.md).
+        # Task 9e item 1 fix round 2 (ruling R-L34) keeps the merge exactly as it
+        # was for a FAULT and changes only the Dose classification: a run that
+        # had to be bridged across one or more short LOWs is never a Dose. It is
+        # a BridgedHigh, reported and not counted. A real dose is one continuous
+        # hardware HIGH (see BridgedHigh), so the only real dose this refuses is
+        # one with a recording glitch inside it.
         start, end, observed_end = iv[i].start, iv[i].end, iv[i].observed_end
         observed_start = iv[i].observed_start
         k = i
         forced_fault = False
+        bridged_lows = 0
         while True:
             nxt = k + 1
             if (
@@ -471,6 +532,7 @@ def decode(
             ):
                 k = nxt + 1
                 end, observed_end = iv[k].end, iv[k].observed_end
+                bridged_lows += 1
                 continue
             if nxt in fault_span_end:
                 rejected = outcomes[nxt]
@@ -489,6 +551,11 @@ def decode(
             # Task 9e item 1 fix round 1: its rising edge preceded the record.
             events.append(PartialAtRecordStart(seen_from_ms=start,
                                                end_ms=end if observed_end else None))
+        elif bridged_lows:
+            # Task 9e item 1 fix round 2 (R-L34): not one continuous HIGH.
+            events.append(BridgedHigh(start_ms=start,
+                                      end_ms=end if observed_end else None,
+                                      bridged_lows=bridged_lows))
         elif observed_end and duration < config.min_dose_ms:
             # Task 9e item 1: shorter than any HIGH the encoder path certifies.
             events.append(ShortHigh(start_ms=start, end_ms=end))
@@ -506,7 +573,8 @@ def volume_ul(events, config: JuicerConfig) -> float:
       * a Dose whose completion was never observed (completion_ms is None);
       * a Fault, a HIGH that reached t_fault_ms;
       * a ShortHigh, a completed HIGH shorter than min_dose_ms;
-      * a PartialAtRecordStart, a HIGH whose rising edge preceded the record."""
+      * a PartialAtRecordStart, a HIGH whose rising edge preceded the record;
+      * a BridgedHigh, a run bridged across a short LOW, so not one continuous HIGH."""
     return sum(
         1 for e in events if isinstance(e, Dose) and e.completion_ms is not None
     ) * config.ul_per_dose
