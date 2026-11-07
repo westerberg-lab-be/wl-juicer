@@ -436,7 +436,13 @@ def encoder(position, idx_start, present=True, idx_width=IDX_WIDTH):
     violates that to show what the stage does and does not depend on it for."""
     if not present:
         return False, False, False           # three 100k pull-downs, cable absent
-    s = int(position) % CPR
+    # FLOOR, NOT int() (Task 9d Step 8g). `int()` truncates toward zero, so until Step 8g
+    # every non-integer NEGATIVE shaft angle read one count higher than its position, and
+    # the count containing shaft 0 was two counts wide ([-1, 1)). Only a PURGE takes the
+    # shaft negative, so only purge-then-dose cases ever saw it; Step 8f's region map found
+    # it as two odd cells (healthy doses of 3-4 revolutions after a PURGE, refused where
+    # the shaft crossed 0).
+    s = math.floor(position) % CPR
     a, b = [(0, 0), (1, 0), (1, 1), (0, 1)][s % 4]
     return bool(a), bool(b), bool(((s - idx_start) % CPR) < idx_width)
 
@@ -444,8 +450,10 @@ def encoder(position, idx_start, present=True, idx_width=IDX_WIDTH):
 def rest_phase(shaft, idx_start):
     """Where the rotor is sitting, as a fraction of a revolution PAST the index. This is
     `p` in `_place_witness()`'s own closure, and the whole point of the index park is
-    that it drives this to ~0 from wherever the operator let go."""
-    return ((int(shaft) - idx_start) % CPR) / float(CPR)
+    that it drives this to ~0 from wherever the operator let go. The count is labelled
+    exactly as `encoder()` labels it (floor, Task 9d Step 8g), or the two would disagree
+    about where a rotor parked by a PURGE is sitting."""
+    return ((math.floor(shaft) - idx_start) % CPR) / float(CPR)
 
 
 # ---------------------------------------------------------------------------
@@ -677,8 +685,10 @@ class Bench:
     are pulled LOW while held), the power-on RC (`POR_RC_RAW`), `DOSE_ACTIVE`, `STEP` and
     the three encoder channels. `PRIME_ACTIVE`, `PURGE_ACTIVE`, `POR`, `POR_N` and -- the
     one that matters -- `DIR` are now OUTPUTS of the simulated 74HC14, read back rather
-    than supplied. The rotor turns whichever way `DIR` says at that instant, so a park's
-    direction is the board's decision and not this file's opinion of it.
+    than supplied. The rotor turns whichever way `DIR` said at the step's STEP edge, as the
+    translator latches it (Task 9d Step 8g; until then "at that instant", which let a
+    modelled rotor turn round partway through a step), so a park's direction is the
+    board's decision and not this file's opinion of it.
     """
 
     def __init__(self, graph, idx_start, encoder_present=True, park=True,
@@ -755,10 +765,25 @@ class Bench:
     def _one_step(self):
         """One commanded step of the PRIME/PURGE bypass train: STEP HIGH for the first
         half of the period, LOW for the second, DOSE_ACTIVE low throughout, the rotor
-        following whichever direction the board is asking for."""
+        taking the whole step in the direction the board asked for AT THIS STEP'S STEP
+        EDGE.
+
+        WHY `DIR` IS READ ONCE, AT THE EDGE (Task 9d Step 8g). The translator is a '191
+        synchronous up/down counter (SN74HC191, `gen_juicer_drive.py`): CLK <- STEP
+        directly, D/U <- DIR directly, and its outputs -- the motor's phase -- change only
+        at a rising CLK edge. TI SCLS121D (SN74HC191, rev. Oct 2003), read for this:
+        "Change at the control (CTEN and D/U) inputs that modifies the operating mode have
+        no effect on the contents of the counter until clocking occurs", with D/U setup
+        41 ns before CLK rising and hold 5 ns (4.5 V, 25 C). So the rotor finishes each
+        step in the direction D/U had at that edge, whatever `DIR` does afterwards. Until Step 8g this method read `DIR` on
+        every sub-tick, so when a PURGE park's last crossing cleared `PARK` (and with it
+        `PARK_REV`, so `DIR` went forward) partway through a step, the modelled rotor
+        turned round for the rest of that step -- a reversal the board cannot command.
+        It hid where a PURGE really leaves the rotor: up to seven counts BEHIND the index
+        window, not on it."""
+        d = self.direction                  # D/U as the translator samples it, at STEP's rise
         for sub in range(NSUB):
-            per_sub = self.direction * COUNTS_PER_STEP / NSUB
-            self._sub(sub < NSUB // 2, True, False, self.shaft + per_sub)
+            self._sub(sub < NSUB // 2, True, False, self.shaft + d * COUNTS_PER_STEP / NSUB)
 
     # -- operations ----------------------------------------------------------
     def prime(self, release_phase=0.0, hold_revs=1.0, purge=False, max_park=400,
@@ -883,6 +908,11 @@ class Bench:
         # silently hit the ceiling is visible rather than quietly truncated.
         if max_wall is None:
             max_wall = steps + idle_tail + 600
+        # The direction the translator latched at the most recent STEP edge (Task 9d Step
+        # 8g; see `_one_step`). A bypass step moves the head this way for the whole step.
+        step_dir = self.direction
+        step_was = False
+        buttons_were = (self.prime_raw, self.purge_raw)
         wall = 0
         while wall < max_wall:
             wall += 1
@@ -894,6 +924,17 @@ class Bench:
                     pressed_at = wall
                 setattr(self, attr, not (pressed_at is not None
                                          and pressed_at <= wall < pressed_at + 10))
+            # A BUTTON CHANGE REACHES THE BOARD BEFORE THE STEP EDGE IT CAUSES (Task 9d
+            # Step 8g), exactly as `prime()` has always ticked its press before stepping.
+            # The bypass STEP edge is produced BY the press (PRIME_OR_PURGE -> the bypass
+            # AND -> STEP), and a press lands at a random phase of the free-running step
+            # clock, so the first bypass edge after it sees the press's own `DIR`. Applying
+            # the press inside the same tick as that edge, with `DIR` latched from before
+            # the tick, made a PURGE's first held step run FORWARD -- a step no board
+            # timing produces, found when `DIR` was first latched here.
+            if (self.prime_raw, self.purge_raw) != buttons_were:
+                self.sim.tick(PRIME_RAW=self.prime_raw, PURGE_RAW=self.purge_raw)
+                buttons_were = (self.prime_raw, self.purge_raw)
             for sub in range(NSUB):
                 # The two step sources, exactly as the control row builds them:
                 #   bypass     = PRIME_BYPASS_STEP = STEP_CLK AND (PRIME OR PURGE OR PARK)
@@ -907,13 +948,22 @@ class Bench:
                 armed = self.sim.net["RUN_PERMIT"] and self.sim.net["PARK_N"]
                 dose_step = in_dose and armed
                 gated = dose_step or bypass
+                # `DIR` AS THE TRANSLATOR LATCHED IT (Task 9d Step 8g). `STEP` is
+                # `clk_high AND gated` below; at its rising edge the '191 samples D/U, and
+                # its outputs do not change again until the next one. Read before this
+                # sub-tick's own tick, which is the level D/U had going into the edge.
+                step_now = sub < NSUB // 2 and gated
+                if step_now and not step_was:
+                    step_dir = self.direction
+                step_was = step_now
                 # A BYPASS STEP MOVES THE HEAD UNCOUNTED, in the board's own direction --
                 # forwards for a PRIME and its park, backwards for a PURGE and its park.
                 # The offset accumulates ON TOP of the dose trajectory so the dose
                 # resumes from wherever the button left the rotor rather than teleporting
-                # back onto the commanded curve.
+                # back onto the commanded curve. Until Step 8g this read `DIR` on every
+                # sub-tick instead of at the step's edge.
                 if bypass:
-                    uncounted += self.direction * COUNTS_PER_STEP / NSUB
+                    uncounted += step_dir * COUNTS_PER_STEP / NSUB
                 else:
                     phase += 1.0 / NSUB
                 if dose_step:
@@ -971,9 +1021,12 @@ def run_dose(graph, revolutions, idx_start, **kw):
 
 # THE REST OFFSET, AS AN AXIS. The shaft's position modulo one commanded step is fixed by
 # the assembly and nothing on the board can change it; see `Bench.__init__`. A PRIME's
-# forward park leaves the rotor `rest_offset` counts past the index and a PURGE's reverse
-# park leaves it `-rest_offset`, so the two operations sample this axis in opposite
-# directions and both have to be swept.
+# forward park leaves the rotor `rest_offset` counts past the index window's start, and a
+# PURGE's reverse park finishes its last step backwards and leaves it in the window (offset
+# under one count) or `8 - floor(rest_offset)` counts BEHIND it, so the two operations
+# sample the rotor's rest from opposite sides of the window and both have to be swept.
+# (Until Task 9d Step 8g this said a PURGE left `-rest_offset`. That was the harness
+# turning the rotor round mid-step, not the board: see `Bench._one_step`.)
 REST_OFFSETS = [0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 7.5]
 REST_OFFSETS_COARSE = [0.0, 1.0, 2.5, 4.0, 6.0, 7.5]
 
@@ -1029,22 +1082,45 @@ def test_the_rest_offset_axis_is_real(graph, purge):
     position; nothing chose it.
 
     This asserts the two facts the axis rests on. First, the offset is exactly
-    `rest_offset` modulo one commanded step after a PRIME's forward park and its negative
-    after a PURGE's reverse one -- so the axis really does reach the whole range, from both
-    directions. Second, it SURVIVES the park, which is what makes it a property of the
-    assembly rather than of the operator: every commanded step is exactly
-    `COUNTS_PER_STEP` counts and the park stops on a step boundary, so nothing the board
-    can do changes it."""
+    `rest_offset` modulo one commanded step after either park. Second, it SURVIVES the
+    park, which is what makes it a property of the assembly rather than of the operator:
+    every commanded step is exactly `COUNTS_PER_STEP` counts and the park stops on a step
+    boundary, so nothing the board can do changes it.
+
+    THE PURGE HALF WAS REWRITTEN AT TASK 9d STEP 8g, because it asserted the harness's
+    error rather than the board. It required `-rest_offset` after a PURGE. That value was
+    the per-sub-tick `DIR` read in `Bench._one_step()`: when the park's last crossing
+    cleared `PARK` partway through a step, the modelled rotor turned round for the rest of
+    it, so the last step was not a step and the invariant above was broken by exactly the
+    park this test was guarding. The translator latches `DIR` at the STEP edge, so a PURGE
+    leaves the offset where it found it, like a PRIME -- which is what the paragraph above
+    always said. What the two parks differ in is which SIDE of the index window they
+    leave the rotor on, and that is now asserted too: a PRIME's forward park stops at or
+    past the window's start, `floor(rest_offset)` counts past it; a PURGE's reverse park
+    finishes its last step backwards, so it stops IN the window only when the offset is
+    under one count, and otherwise `8 - floor(rest_offset)` counts BEHIND it. That second
+    fact is Task 9d Step 8g's family c, and the reason for premise P-PRIME-AFTER-PURGE."""
     seen = set()
     for offset in REST_OFFSETS:
         bench = Bench(graph, ALIGNED_ON, park=False, rest_offset=offset)
         bench.prime(release_phase=0.25, purge=purge)
         landed = (bench.shaft - ALIGNED_ON) % COUNTS_PER_STEP
-        want = (-offset if purge else offset) % COUNTS_PER_STEP
+        want = offset % COUNTS_PER_STEP
         assert landed == pytest.approx(want, abs=1e-6), (
             f"a {'PURGE' if purge else 'PRIME'} park from rest offset {offset} left the "
             f"rotor {landed} counts into its commanded step, not {want} -- the offset is "
             f"supposed to be an invariant of the assembly that no park can move"
+        )
+        count = (math.floor(bench.shaft) - ALIGNED_ON) % CPR
+        if purge:
+            behind = (-math.floor(offset)) % int(COUNTS_PER_STEP)
+            want_count = (CPR - behind) % CPR
+        else:
+            want_count = math.floor(offset)
+        assert count == want_count, (
+            f"a {'PURGE' if purge else 'PRIME'} park from rest offset {offset} left the "
+            f"rotor in count {count} of the revolution (the window is count 0), not "
+            f"{want_count}"
         )
         seen.add(round(landed, 6))
     assert len(seen) >= 8, (
@@ -1152,7 +1228,20 @@ def test_the_dose_counter_is_frozen_by_a_button_and_so_is_the_harness(graph):
     BEHAVIOURALLY: the same dose therefore takes LONGER IN WALL-CLOCK TIME when somebody
     presses a button, by the button hold plus its whole index park, and still delivers its
     full complement of commanded steps. Round 4's harness instead ended the dose window on
-    schedule and reported the rotation the head had managed by then."""
+    schedule and reported the rotation the head had managed by then.
+
+    THE REST OFFSET IS 0.5, NOT 0.0, AS OF TASK 9d STEP 8g, and the reason is not this
+    test's claim. At 0.0 the press lands in the step after an honoured crossing with the
+    rotor exactly ON the window's lower count boundary, so the purge's first reverse count
+    falls in the same sub-tick as the STEP edge that acknowledges `IDX_TICK` -- an order
+    the harness cannot resolve, because it moves the rotor in its step edge's own sub-tick,
+    and one the board resolves the other way, because a rotor answers a step mechanically.
+    Until Step 8g the harness hid this by turning that first sub-tick FORWARD (it read
+    `DIR` before the press reached the board). With `DIR` latched at the edge it lands, and
+    `PARK`'s both-LOW row then arms the samplers and the park is aborted -- a real
+    mechanism, measured where it does not depend on a sub-tick coincidence in
+    `test_a_mid_dose_purge_held_back_through_the_index_window_aborts_its_own_park`. At 0.5
+    the first reverse count is two sub-ticks after the edge, and the park runs."""
     part, ins = _driver(graph, "GATED_STEP")
     assert part == "74LS08" and "DOSE_ACTIVE" in ins, f"GATED_STEP is {part}{tuple(ins)}"
     other = [n for n in ins if n != "DOSE_ACTIVE"]
@@ -1163,9 +1252,9 @@ def test_the_dose_counter_is_frozen_by_a_button_and_so_is_the_harness(graph):
         f"longer gated by ARM, so a button press would no longer freeze it and "
         f"`Bench.dose()`'s window model has to be re-derived"
     )
-    free = Bench(graph, ALIGNED_ON)
+    free = Bench(graph, ALIGNED_ON, rest_offset=0.5)
     free.dose(2, idle_tail=100)
-    pressed = Bench(graph, ALIGNED_ON)
+    pressed = Bench(graph, ALIGNED_ON, rest_offset=0.5)
     pressed.dose(2, purge_at=200, idle_tail=100)
     assert free.dose_wall == 2 * STEPS_PER_REV + 100, (
         f"an uninterrupted dose took {free.dose_wall} wall-clock steps, not "
@@ -1797,9 +1886,18 @@ def under_delivery_sweep(graph):
     runs = 0
     offsets_seen = set()
     for idx_start in (ALIGNED_ON, ALIGNED_BEFORE):
-      # THREE REST OFFSETS, CHOSEN SO A PURGE MIRRORS EACH ONE ONTO A DIFFERENT VALUE
-      # (a purge's reverse park lands at -offset mod one commanded step), so the two
-      # priming operations between them reach SIX distinct offsets rather than three.
+      # THREE REST OFFSETS. This comment used to say they were "CHOSEN SO A PURGE MIRRORS
+      # EACH ONE ONTO A DIFFERENT VALUE (a purge's reverse park lands at -offset mod one
+      # commanded step), so the two priming operations between them reach SIX distinct
+      # offsets rather than three". The mirroring was the harness turning the rotor round
+      # mid-step (Task 9d Step 8g, `Bench._one_step`): the translator latches `DIR`, so a
+      # PURGE leaves the offset where it found it. The six distinct values `offsets_seen`
+      # guards now come from the two alignments, which are one count apart. What a PURGE
+      # contributes instead is the OTHER SIDE of the window: from 2.0 and 6.5 it leaves the
+      # rotor six and two counts behind it at ALIGNED_ON, and all three offsets leave it
+      # behind at ALIGNED_BEFORE; there a healthy dose straight after the PURGE is refused
+      # (premise P-PRIME-AFTER-PURGE), which this sweep, counting only under-delivery
+      # among CERTIFIED doses, does not register as a change.
       # The release-phase axis is three rather than round 3's five to pay for it; the
       # park makes the release phase irrelevant by construction and two dedicated tests
       # sweep it across the whole circle, whereas nothing else sweeps the offset.
@@ -2829,14 +2927,30 @@ def test_negative_control_arming_the_samplers_without_the_park_term_breaks_a_mid
     without it the samplers fire on the purge's own deliberate reverse, `STALL` clears
     `PARK`, and the park is aborted after the 10 steps of the button hold, leaving the head
     80 to 720 quadrature counts from the index. 10 of 10 purge points separate them on
-    that, at N = 1, 2 and 4."""
+    that, at N = 1, 2 and 4.
+
+    TASK 9d STEP 8g: THE REST OFFSET IS 0.5, NOT 0.0, and `PARK_N` IS NOT LOW FOR THE WHOLE
+    OF A HELD BUTTON. At 0.0 the (4, 400) press lands with the rotor exactly on the
+    window's lower count boundary in the step after an honoured crossing; with `DIR`
+    latched at the step edge (the translator's behaviour, Step 8g) the purge's first
+    reverse count shares a sub-tick with the edge that acknowledges `IDX_TICK`, and the
+    placed board aborts its park exactly as the board without `PARK_N` does. The ordering
+    is the harness's (it moves the rotor in the edge's own sub-tick), but the mechanism is
+    the board's: while a button holds `PARK`'s ~SD LOW, an honoured `IDX_TICK` pulls its
+    ~RD LOW too, 74HC74 Table 3's both-LOW row drives `PARK_N` HIGH, and the samplers are
+    armed until the next STEP edge acknowledges `IDX_TICK`. A purge held back THROUGH the
+    window from above reaches that row with no coincidence at all, and aborts its own park
+    on the placed board under the old harness and the new:
+    `test_a_mid_dose_purge_held_back_through_the_index_window_aborts_its_own_park`. So this
+    test's claim is "PARK_N keeps a mid-dose purge's park running unless the purge itself
+    carries the rotor back through the window", and 0.5 keeps every point here off that."""
     ref, pins = gate_pins(graph, "REV_ARM")
     broken = rewired(graph, {(ref, p): "DOSE_PULSE" for p in pins})
     placed_rows, without_rows = [], []
     for revolutions, purge_at in ((1, 50), (1, 150), (1, 195), (2, 100), (2, 250),
                                   (2, 395), (4, 400), (4, 700)):
         for board, rows in ((graph, placed_rows), (broken, without_rows)):
-            bench = Bench(board, ALIGNED_ON)
+            bench = Bench(board, ALIGNED_ON, rest_offset=0.5)
             bench.dose(revolutions, purge_at=purge_at, idle_tail=300)
             assert bench.park_end_offset is not None, (
                 f"N={revolutions} purge_at={purge_at}: no park ran at all, so this case "
@@ -2864,6 +2978,58 @@ def test_negative_control_arming_the_samplers_without_the_park_term_breaks_a_mid
             f"{off_w:.1f} counts from the index; the term is supposed to be what stops the "
             f"samplers firing on the purge's own reverse and aborting its park"
         )
+
+
+def test_a_mid_dose_purge_held_back_through_the_index_window_aborts_its_own_park(graph):
+    """PINNED, NOT ENDORSED (Task 9d Step 8g): a PURGE pressed DURING a dose, whose hold
+    carries the rotor back through the index window from above, aborts its own park on the
+    placed board -- and did before Step 8g's harness correction too, at the same points.
+
+    THE MECHANISM, read out of the placed netlist. While a button is held, `PANEL_CLEAR`
+    holds `PARK`'s ~SD LOW. Entering the window from above clocks `IDX_TICK` with
+    `IDX_HONOUR` HIGH (`PARK_N` is LOW), so `PARK_R_N` = NOR(`IDX_TICK`, `STALL`, `POR`)
+    takes `PARK`'s ~RD LOW as well, and 74HC74 Table 3's both-LOW row drives `PARK_N`
+    HIGH. `REV_ARM` = AND(`REV_ARM_EN`, `PARK_N`) is then HIGH -- `DOSE_ACTIVE` holds
+    `REV_ARM_EN` up for the whole of a mid-dose press -- so the purge's own reverse count
+    out of the window's lower edge, one count later and usually before the next STEP edge
+    acknowledges `IDX_TICK`, is sampled. `STALL` goes to its own both-LOW row
+    (`RUN_PERMIT` is LOW), which keeps `PARK_R_N` LOW, which keeps `PARK_N` HIGH: the loop
+    holds the samplers armed for the rest of the hold, and at release `STALL` sets and
+    clears `PARK`. The park is aborted where the hold left the head.
+
+    WHY IT IS PINNED AND NOT FIXED HERE. It refuses; it cannot certify (`STALL` blocks
+    the fall), and the dose it ends was purged in mid-flight and is refused anyway. The
+    head is left off the index with `STALL` set, so the next dose is refused until a PRIME
+    -- which premise P-PRIME-AFTER-PURGE says always follows a PURGE. It also means
+    `PARK_N`'s claim ("the samplers are disarmed for a park") has an exception during a
+    held button, which `test_negative_control_arming_the_samplers_without_the_park_term_breaks_a_mid_dose_purge`
+    now states. If a later change makes these parks run, this test says so."""
+    aborted = []
+    for revolutions, purge_at in ((2, 201), (2, 203), (2, 205), (2, 208), (4, 403),
+                                  (4, 605)):
+        bench = Bench(graph, ALIGNED_ON, rest_offset=3.0)
+        _rise, fall, _turned = bench.dose(revolutions, purge_at=purge_at, idle_tail=100)
+        off = min(bench.park_end_offset, CPR - bench.park_end_offset)
+        assert fall is None and bench.sim.net["STALL"], (
+            f"N={revolutions} purge_at={purge_at}: a dose purged in mid-flight was not "
+            f"refused (fall {fall}, STALL {bench.sim.net['STALL']})"
+        )
+        aborted.append(bench.dose_park_steps == 10 and off > COUNTS_PER_STEP)
+    assert all(aborted), (
+        f"a mid-dose purge held back through the index window now parks at "
+        f"{aborted.count(False)} of {len(aborted)} points -- `PARK`'s both-LOW row no "
+        f"longer arms the samplers during a held button. Update this test, the PARK_N "
+        f"control's docstring and P-PRIME-AFTER-PURGE's RESULT to say what changed"
+    )
+    # The control: the same press four steps BEFORE the crossing, so the hold runs the
+    # rotor away from the window and never reaches it. The park runs and ends on it.
+    bench = Bench(graph, ALIGNED_ON, rest_offset=3.0)
+    bench.dose(2, purge_at=196, idle_tail=100)
+    off = min(bench.park_end_offset, CPR - bench.park_end_offset)
+    assert bench.dose_park_steps > 100 and off <= COUNTS_PER_STEP, (
+        f"the control purge, whose hold never reaches the window, ran a park of "
+        f"{bench.dose_park_steps} steps ending {off:.2f} counts from the index"
+    )
 
 
 def test_negative_control_without_park_rev_a_purge_parks_forward(graph):
@@ -2924,7 +3090,8 @@ def test_a_purge_and_its_park_run_backwards_from_end_to_end(graph):
     modelled a reverse park the board did not perform and asserted a behaviour the
     schematic contradicted -- the sixth instance of a check encoding the claim it was
     checking, in the test named for the case. The harness now reads `DIR` out of the
-    simulated inverter on every sub-tick, so it cannot do that again."""
+    simulated inverter at every step's STEP edge, as the translator latches it (on every
+    sub-tick until Task 9d Step 8g), so it cannot do that again."""
     bench = Bench(graph, ALIGNED_ON, park=False)
     parked = bench.prime(release_phase=0.4, purge=True)
     assert parked <= STEPS_PER_REV + 2, f"the reverse park ran {parked} steps"

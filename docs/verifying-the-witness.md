@@ -13,7 +13,7 @@ the system will ever contradict it.
 That is why the supervisor MCU has no electrical path to `DOSE_PULSE` (§4.3), why the
 completion test is built from discrete logic rather than firmware, and why this file exists.
 
-## The one thing that has gone wrong, twelve times
+## The one thing that has gone wrong, thirteen times
 
 Across the whole build of this circuit, **not once has the circuit been carelessly built.**
 Every defect that survived into a commit survived because **a check encoded the same
@@ -38,6 +38,7 @@ The instances, grouped by how the check failed rather than by what it missed:
 | **Wrong model** | `Sim._settle()` runs combinational logic to a fixed point before any latch reads its inputs. Its docstring calls this a correctness fix: "No latch ever sees an unsettled gate." It does not resolve races — **it abolishes them**. The completion reset beats the stall trip by 26 ns on datasheet typicals, and no test in a zero-delay model could ever see it. |
 | **Wrong model** | `Bench.dose()` counted the dose window in wall-clock commanded steps. The board gates its dose counter with `ARM`, which a button press holds low — so every button-press-during-a-dose test ran on a timeline the board cannot produce. |
 | **Wrong model** | A rebuilt rotor loop made the trajectory a function of dose steps consumed, which freezes the rotor through the idle tail — exactly where "late, not absent" lives. Every test passed, and the negative control silently stopped reproducing its own defect (below). |
+| **Wrong model** | `Bench._one_step()` read `DIR` on every sub-tick. The step translator is a synchronous up/down counter: it samples `DIR` at the step edge and its outputs change only there, so a real rotor finishes every step in the direction it started. When a `PURGE`'s park cleared `PARK` partway through its last step, the modelled rotor turned round and came to rest on the index; the real one comes to rest up to seven counts behind it. The model hid a route to certifying a dose that turned almost nothing (creep back in late after a `PURGE`) and a refusal of the next healthy dose, and one test asserted the turn-round's own result as the invariant the turn-round was breaking. |
 | **Vacuous check** | The check said to catch a missing power-up clear passes identically with the defect present and absent: a zero-delay settle transient clears the latch either way. |
 | **Contradicted check** | `test_a_purge_parks_the_same_way_running_backwards` held `direction = -1` through the park loop, modelling a reverse park the board does not perform — asserting a behaviour the schematic contradicts, in the test named for the case. |
 | **Unchecked invariant** | A cross-sheet reference-designator collision passed ERC, the netlist contract tests *and* the reachability walk. Nobody had ever checked that two sheets do not use the same refdes, because it had always been true. |
