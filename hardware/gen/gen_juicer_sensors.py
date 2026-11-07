@@ -292,10 +292,9 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     rails -- both produced by Task 5's TPS7A4501KTT LDOs (gen_juicer_power.py's own
     _place_linear_rails()/_place_sensor_rail(): U1 and U3, both R1=12.7k top(OUT->FB)/
     R2=4.02k bottom(FB->GND) since Task 5b; 31.6k/10.0k before it, same ratio) -- and an
-    LDO-regulated rail cannot simply run 10% high the
-    way a bare "5.5V source" assumption implies. The real ceiling is set by the LDO's OWN
-    reference tolerance across its operating envelope, not by a downstream part's
-    absolute-max rating.
+    LDO-regulated rail cannot simply run 10% high the way a bare "5.5V source" assumption
+    implies. The real ceiling is set by the LDO's OWN reference tolerance across its
+    operating envelope, not by a downstream part's absolute-max rating.
 
     THE REAL +5V / +5V_ABD RANGE, worked from TI's own datasheet, not assumed. TI
     "TPS7A45xx Low-Noise Fast-Transient-Response 1.5-A Low-Dropout Voltage Regulators"
@@ -305,9 +304,9 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     VIN=2.5V to 20V, ILOAD=1mA to 1.5A -- the full line/load/temperature envelope, not
     just the 25C column): VADJ = 1.174V min / 1.21V typ / 1.246V max. Combined with
     U1/U3's own R1=12.7k/R2=4.02k (Task 5b's values; Task 5's were 31.6k/10.0k, and gave
-    the same two figures below to the millivolt, because the ratio was kept), both treated
-    as 1%-tolerance parts -- Task 5's own docstring
-    calls these values "E96 rounding" (gen_juicer_power.py), and E96 is, by the standard
+    the same two figures below to within 1mV, because the ratio was kept), both treated as
+    1%-tolerance parts -- Task 5's own docstring calls these values "E96 rounding"
+    (gen_juicer_power.py), and E96 is, by the standard
     IEC 60063 convention, the 1%-tolerance value series (E24 is 5%, E192 is 0.5%); this
     repository states no more specific number than that series choice, so 1% is what is
     actually traceable here, not an independent assumption -- VOUT = VADJ*(1+R1/R2)
@@ -353,8 +352,8 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     ~3.58V (the same figure this docstring's own VIH(min) paragraph below computed from
     U2's divider, for a different purpose). FIX ROUND 1's own report compared that figure
     to "the MCU's 3.6V absolute-max supply rating" -- the wrong table. ST's own DS12991
-    (see below for which revision and where this docstring got it): Table 21 "General operating
-    conditions", VDD/DDA row, gives 3.6V as the RECOMMENDED OPERATING ceiling, not an
+    (see below for which revision and where this docstring got it): Table 21 "General
+    operating conditions", VDD/DDA row, gives 3.6V as the RECOMMENDED OPERATING ceiling, not an
     absolute maximum. The actual absolute maximum is Table 18 "Voltage characteristics"
     (Section 5.2, "Absolute maximum ratings"), VDD row: a FIXED 4.0V -- the same table
     this docstring already cites below for the divider's own pin-voltage question. So
@@ -416,8 +415,8 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
         term, 3.50V with it -> VIH(min) = 2.42-2.45V. Margin at this divider's own
         worst-case LOW (2.65V): **+200 to +234mV** (+146 to +232mV at Task 5's own
         17.4k/10.0k, whose HIGH ran 3.46-3.58V), positive at both ends of a fully-stacked
-        corner (every tolerance at its
-        own extreme, in the least favorable direction, simultaneously) that is itself
+        corner (every tolerance at its own extreme, in the least favorable direction,
+        simultaneously) that is itself
         pessimistic. (Unaffected by the FT correction above -- VIH is a Table 48 figure,
         not a Table 18 one.)
       - Table 18 "Voltage characteristics" (Section 5.2, absolute maximum ratings): an FT

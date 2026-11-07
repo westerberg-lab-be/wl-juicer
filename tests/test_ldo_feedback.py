@@ -40,12 +40,16 @@ THE MODEL, stated because a corner is only as honest as its assumptions:
   conditions span VIN 2.5-20 V and ILOAD 1 mA-1.5 A.
 
 WHAT THIS DOES NOT CERTIFY. The ABD05's own "+5 +- 0.2 VDC" (SONOTEC Rev 4.7L, p.2/p.4)
-is NOT met at this fully-stacked corner by any divider: the VADJ spread alone (1.174-1.246 V,
-+-3 %) is worth +-150 mV at 5 V before a single resistor or microamp is counted, and the HIGH
-corner here is ~5.35 V. That gap predates Task 5b, is narrowed by it (from ~5.49 V), and is
-not closable by resistor choice at E96/1 % -- see gen_juicer_power.py's _place_sensor_rail()
-docstring and the Task 5b report for the options. Nor does it model the polyfuse's drop
-between +5V_ABD_PRE (where U3 regulates) and +5V_ABD (where the sensor sits).
+is NOT met at this fully-stacked corner: the HIGH corner here is ~5.35 V. The binding
+constraint is the SUM of two terms -- VADJ's full-range spread (1.174-1.246 V, +-3 %, worth
++-150 mV at 5 V) and the 1 % resistors' ratio tolerance (about +-77 mV) -- which is wider than
+the +-200 mV window before IADJ is counted, at any ratio. VADJ alone would fit, and 0.1 %
+resistors could close it. That gap predates Task 5b and is narrowed by it (from ~5.49 V); see
+gen_juicer_power.py's _place_sensor_rail() docstring and the Task 5b report, Sec.7, for the
+options. test_abd05_window_at_u3_fully_stacked below holds it open as a STRICT xfail, so the
+day someone closes it the test XPASSes and fails the run until this record is updated. Nor
+does anything here model the polyfuse's drop between +5V_ABD_PRE (where U3 regulates) and
++5V_ABD (where the sensor sits).
 """
 import re
 import sys
@@ -79,18 +83,28 @@ E96 = {100, 102, 105, 107, 110, 113, 115, 118, 121, 124, 127, 130, 133, 137, 140
 #   +5V feeds the AMT112S encoder: Same Sky NEMA11-AMT112S rev 1.03, p.2, "AMT112S ENCODER /
 #     ELECTRICAL", power supply VDD 4.5 MIN / 5 TYP / 5.5 MAX V -- the only supply figure
 #     Same Sky publishes (no separate absolute-maximum tier), treated as the ceiling.
-#   +5V_ABD_PRE is U3's own regulation point, with the same divider as U1 and held to the
-#     same 5.5 V bound here. It is NOT held to the ABD05's own 5.2 V -- see "WHAT THIS DOES
-#     NOT CERTIFY" above.
+#   +5V_ABD_PRE is U3's own regulation point. The encoder is NOT on this rail; its 5.5 V
+#     ceiling comes from the supervisor MCU instead: with PA8 (ABD_IN) Hi-Z -- reset, boot,
+#     or left as an input -- the ABD05's own internal 10 k pull-up on ABD-IN ("Internal pull
+#     up 10kOhm to +5V", SONOTEC Rev 4.7L p.4) pulls PA8 to +5V_ABD, which is at or below
+#     +5V_ABD_PRE (F1 only drops). ST DS12991 Rev 6, Sec.5.3.1 Table 21, row VIN "I/O input
+#     voltage", caps that at Min(VDD + 3.6, 5.5) V -- 5.5 V at any +3V3 this board presents
+#     (gen_juicer_sensors.py's _place_abd05() has the reasoning). No FLOOR is asserted here:
+#     the only consumer with a floor is the ABD05 itself (4.80 V), and that window is
+#     test_abd05_window_at_u3_fully_stacked's job, not a stand-in figure's.
 #   +3V3 feeds the STM32G030: ST DS12991 Rev 6, Sec.5.3.1 Table 21 "General operating
 #     conditions", VDD/VDDA 2.0 MIN / 3.6 MAX V -- the RECOMMENDED ceiling. The absolute
 #     maximum (Sec.5.2 Table 18, VDD 4.0 V) is a different table and a different question.
 # `min_margin` guards what Task 5b bought: 14 mV / 19 mV before, 148 mV / 98 mV after.
 RAILS = {
     "+5V": dict(target=5.0, ceiling=5.5, floor=4.5, min_margin=0.100),
-    "+5V_ABD_PRE": dict(target=5.0, ceiling=5.5, floor=4.5, min_margin=0.100),
+    "+5V_ABD_PRE": dict(target=5.0, ceiling=5.5, floor=None, min_margin=0.100),
     "+3V3": dict(target=3.3, ceiling=3.6, floor=2.0, min_margin=0.050),
 }
+
+# SONOTEC SONOCHECK ABD05.xx Technical Data Sheet, Rev 4.7L (2024-01-30), p.2 "Operating
+# voltage" and p.4 "+5 VDC": "+5 +- 0.2 VDC, maximum ripple 100 mV".
+ABD05_FLOOR, ABD05_CEILING = 4.80, 5.20
 
 
 def _symbol_blocks(text):
@@ -204,6 +218,9 @@ def corners(top, bottom):
 
 DIVIDERS = ldo_dividers()
 IDS = [f"{ref}->{net}" for ref, net, *_ in DIVIDERS]
+# The floor check runs only where a rail has a consumer with a floor (see RAILS).
+FLOORED = [d for d in DIVIDERS if RAILS[d[1]]["floor"] is not None]
+FLOORED_IDS = [f"{ref}->{net}" for ref, net, *_ in FLOORED]
 
 
 def test_all_three_ldos_are_found_and_mapped_to_their_rails():
@@ -251,7 +268,7 @@ def test_worst_case_high_clears_the_rail_ceiling_with_real_margin(ref, net, top,
         f"under {r['ceiling']} V; need >= {r['min_margin'] * 1e3:.0f} mV")
 
 
-@pytest.mark.parametrize("ref,net,top,bottom,top_ref,bottom_ref", DIVIDERS, ids=IDS)
+@pytest.mark.parametrize("ref,net,top,bottom,top_ref,bottom_ref", FLOORED, ids=FLOORED_IDS)
 def test_worst_case_low_stays_above_the_rail_floor(ref, net, top, bottom, top_ref,
                                                    bottom_ref):
     """Tightening the high side must not walk the low side down. The LOW corner carries no
@@ -261,3 +278,35 @@ def test_worst_case_low_stays_above_the_rail_floor(ref, net, top, bottom, top_re
     r = RAILS[net]
     assert c["low"] >= r["floor"], (
         f"{ref} ({net}): worst-case LOW {c['low']:.4f} V is under {r['floor']} V")
+
+
+def test_the_floor_check_still_covers_the_two_rails_that_have_floors():
+    """Guards the filter above: dropping +5V_ABD_PRE's stand-in floor must not quietly drop
+    +5V's or +3V3's real ones."""
+    assert sorted(net for _, net, *_ in FLOORED) == ["+3V3", "+5V"], FLOORED
+
+
+@pytest.mark.xfail(
+    strict=True, raises=AssertionError,
+    reason="ABD05 ±0.2 V open, Task 5b report §7; decision pending (plan Task 5c)")
+def test_abd05_window_at_u3_fully_stacked():
+    """The ABD05's own supply window, 4.80-5.20 V, at U3's regulation point, at the same
+    fully-stacked corner every other test here uses. It FAILS today, on purpose and on the
+    assertion: the HIGH corner is ~5.352 V, 152 mV over 5.20 V (the LOW corner, 4.810 V, is
+    10 mV inside 4.80 V). See the module docstring for why no E96/1 % divider can pass it.
+
+    STRICT, and `raises=AssertionError`, so the record cannot drift either way: a change that
+    closes the window (0.1 % resistors, a tighter-reference regulator, ...) turns this into an
+    XPASS, which fails the run until the xfail and the open item are retired together; and a
+    structural failure (U3's divider not found) is a real error, not a silent expected-fail.
+
+    Measured at U3's pin, +5V_ABD_PRE. The sensor sits after F1, so passing this is necessary,
+    not sufficient: F1's drop still comes off the LOW side."""
+    matches = [d for d in DIVIDERS if d[1] == "+5V_ABD_PRE"]
+    if len(matches) != 1:
+        raise LookupError(f"expected exactly one LDO on +5V_ABD_PRE, found {matches}")
+    ref, net, top, bottom, top_ref, bottom_ref = matches[0]
+    c = corners(top, bottom)
+    assert ABD05_FLOOR <= c["low"] and c["high"] <= ABD05_CEILING, (
+        f"{ref} ({net}): fully-stacked {c['low']:.4f}-{c['high']:.4f} V is not inside the "
+        f"ABD05's {ABD05_FLOOR:.2f}-{ABD05_CEILING:.2f} V (SONOTEC Rev 4.7L, +5 +- 0.2 VDC)")

@@ -272,12 +272,16 @@ def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs):
     with margin for charger-adjacent transients), 1.5A rated, PMOS-pass ("Low-Noise
     Fast-Transient-Response... LDO", its own stock-symbol Description property -- a
     precision, low-output-noise topology, the same general class as wl-sync's own
-    TPS7A49/TPS7A30 family, NOT a bipolar three-terminal part). Dropout: TI's own product
-    page states 300mV typical AT ITS FULL RATED 1.5A -- used in this file's own dropout
-    budget (see _place_linear_rails()) as a deliberately conservative UPPER BOUND even
-    though every instance here runs far below 1.5A, because a PMOS-pass LDO's dropout
-    shrinks with load current (Rds(on) x Iload), unlike the bipolar/Darlington-pass topology
-    wl-shook's own Task 4 plan flagged as a trap for exactly this "run a big part at light
+    TPS7A49/TPS7A30 family, NOT a bipolar three-terminal part). Dropout: this file's own
+    dropout budget (the +5V note in _place_annotations()) uses 0.30V, design spec Sec.5.4's
+    own figure. TASK 5b FIX ROUND 1 -- what bounds that 0.30V is TI's datasheet, not the
+    product page's "300mV at 1.5A" headline, which is a 25C TYPICAL: SLVS720F Sec.7.5, p.6,
+    VDO row, "Full range" MAX is 0.06V at 1mA, 0.13V at 100mA, 0.250V at 500mA and 0.450V
+    at 1.5A (25C: 0.300 typ / 0.350 max at 1.5A). So 0.30V is NOT an upper bound at the full
+    rated 1.5A; it is one at every load these rails draw (<=100mA -- the whole board's
+    logic budget is ~0.5W, NOTE1, and the ABD05 is 60mA max), because a PMOS-pass LDO's
+    dropout shrinks with load current (Rds(on) x Iload), unlike the bipolar/Darlington-pass
+    topology wl-shook's own Task 4 plan flagged as a trap for exactly this "run a big part at light
     load" reasoning ("That pass-device architecture has a base-drive-related dropout floor
     that does not shrink toward zero at light load the way a MOSFET-pass LDO's does" --
     read directly from wl-shook/docs/superpowers/plans/2026-08-13-wl-shook.md before relying
@@ -571,7 +575,7 @@ def _place_linear_rails(sch, refs):
         TI and ST publish one. Calling 5.5V an "absolute" ceiling claims more rigor than
         the document has; it is the only number Same Sky publishes, and treating it as the
         ceiling is the conservative call. HIGH margin: 14mV before, 148mV now. LOW margin
-        against 4.5V: 310mV, unchanged.
+        against 4.5V: about 310mV, unchanged to 1mV (310.4 -> 309.5mV).
       - +3V3 feeds the STM32G030. ST's DS12991 has two DIFFERENT tables with different
         purposes, and conflating them produced a false alarm on this very finding once:
         Sec.5.3.1 Table 21 "General operating conditions", VDD/VDDA 2.0-3.6V, is the line to
@@ -641,17 +645,25 @@ def _place_sensor_rail(sch, refs):
     ripple 100 mV" -- 4.80-5.20V. The fully-stacked corners of this regulator are
     4.810-5.352V at U3's own OUT pin (4.810-5.486V before Task 5b), so the HIGH corner is
     152mV over the sensor's ceiling and the LOW corner is 10mV inside its floor. No E96/1%
-    divider closes this: TI's VADJ full-range spread alone (1.174-1.246V, +-3%) is worth
-    +-150mV at 5V before a resistor or a microamp is counted, against a +-200mV window; 1%
-    resistors add about +-75mV more. The LOW side is also worse than 10mV where it matters:
-    the sensor sits AFTER F1, whose own resistance times the sensor's ~60mA is unregulated
-    drop (U3 regulates +5V_ABD_PRE, upstream of it), and that PPTC's MPN -- so its
-    resistance -- is not chosen yet. At 25C
-    only (Sec.7.5's 25C VADJ row, 1.197-1.222V) the corners are ~4.90-5.25V. The ways to
-    close it -- 0.1% resistors with a ~1k bottom and a re-centred ratio, a regulator with a
-    tighter reference, moving the divider's top to the load side of F1, or accepting a
-    narrower temperature envelope -- each change something this task was told to keep, so
-    they are recorded in the Task 5b report as options for a decision, not taken here.
+    divider closes this, at any ratio: TI's VADJ full-range spread (1.174-1.246V, +-3%) is
+    worth +-150mV at 5V, and 1% resistors add about +-77mV more (two 1% parts move the
+    ratio +-2%, which is +-1.5% of the output) -- together wider than the +-200mV window
+    before IADJ is counted. VADJ alone would fit (4.88-5.18V with ideal resistors); 0.1%
+    resistors could close it at U3's pin. tests/test_ldo_feedback.py holds this gap open as
+    a strict xfail (test_abd05_window_at_u3_fully_stacked). The LOW side is also worse than
+    10mV where it matters: the sensor sits AFTER F1, whose own resistance times the
+    sensor's ~60mA is unregulated drop (U3 regulates +5V_ABD_PRE, upstream of it), and that
+    PPTC's MPN -- so its resistance -- is not chosen yet. At 25C only (Sec.7.5's 25C VADJ
+    row, 1.197-1.222V) the corners are ~4.90-5.25V -- excluding line and load regulation,
+    which that row's own conditions (VIN 2.21V, ILOAD 1mA) do not include, unlike the
+    full-range row: line regulation is 3mV max at the ADJ pin over the full range, ~12mV
+    output-referred (x VOUT/1.21, TI's own scaling rule, Sec.9.2.1.2); load regulation is
+    8mV max at 25C over 1mA-1.5A, ~33mV output-referred, and far less at the sensor's
+    ~60mA. The ways to close it -- 0.1% resistors with a ~1k bottom and a re-centred ratio,
+    a regulator with a tighter reference, moving the divider's top to the load side of F1,
+    or accepting a narrower temperature envelope -- each change something this task was
+    told to keep, so they are recorded in the Task 5b report as options for a decision, not
+    taken here.
 
     F1 (polyfuse, +5V_ABD_PRE -> +5V_ABD): "There is no fuse in the sensor. The maximum
     current must be rated to 200mA!" (design spec Sec.6.4, quoting the ABD05's own
@@ -801,9 +813,10 @@ def _place_annotations(sch):
         "constraint this sheet's own review caused the spec to state, not an assumption carried here:",
         "2.75V/cell clears only +66mV ('not a margin' per spec); 2.50V/cell collapses the rail outright.",
         "Worst-case LDO input: 6.00V - 0.134V = 5.866V (pack-cutoff minus the dose sag).",
-        "U1/U3 (TPS7A4501): 300mV dropout typical AT ITS FULL RATED 1.5A (ti.com) -- used as a",
-        "conservative ceiling; real dropout at this rail's actual light load will be lower (PMOS-pass",
-        "topology, unlike a bipolar-pass part's base-drive dropout floor -- see place_tps7a4501()).",
+        "U1/U3 (TPS7A4501): budgeted at 0.30V, spec Sec.5.4's own column. What bounds it is TI's",
+        "full-range VDO at these rails' load (<=100mA): 0.13V MAX at 100mA (SLVS720F Sec.7.5 p.6).",
+        "NOT the 1.5A figure (0.30V typ, 0.45V full-range max): a PMOS pass's dropout shrinks with",
+        "load, unlike a bipolar-pass part's base-drive dropout floor -- see place_tps7a4501().",
         "5.866V >= 5.00V + 0.30V (5.30V required): satisfied, +566mV to spare -- matches spec Sec.5.4's",
         "own table exactly, even at the required BMS floor during a simultaneous dose.",
         "A 7805-class part (~2V dropout, per brief) fails well before that: even at the spec's own",
