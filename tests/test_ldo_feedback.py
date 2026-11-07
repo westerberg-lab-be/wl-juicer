@@ -45,12 +45,14 @@ LOAD side of the polyfuse F1, with 0.1 % E192 resistors (3.36k / 1.07k), and its
 cap stays at U3's own OUT pin as a 1 uF soft start. The ABD05's "+5 +- 0.2 VDC" (SONOTEC Rev
 4.7L, p.2/p.4) is now met at the SENSOR'S PIN, not only at the sense point:
 test_abd05_window_at_the_sensor_pin takes the HIGH corner with no downstream drop and the LOW
-corner less ABD05_DOWNSTREAM_ALLOWANCE: the pigtail TRIMMED to <= 0.65 m (Jake's build
-requirement, fix round 2) at AWG 32 and a 40 C conductor, the mated J8 contacts and the
-board's copper, at the sensor's 60 mA. SONOTEC publishes no gauge, and a 3 mm cable can carry
-AWG 34, which breaks the window even trimmed -- so test_the_offcut_pass_value_follows_from_the_sheet
-pins the per-sensor-batch offcut measurement (design spec Sec.12) that decides whether a real
-pigtail fits. That test replaced Task 5b's strict xfail. The loop's
+corner less ABD05_DOWNSTREAM_ALLOWANCE: the pigtail TRIMMED to <= 0.5 m (Jake's build
+requirement: 0.65 m at fix round 2, tightened to 0.5 m at fix round 3) at AWG 32 and a 40 C
+conductor, the mated J8 contacts and the board's copper, at the sensor's 60 mA. SONOTEC
+publishes no gauge, and a 3 mm cable can carry AWG 34, which breaks the window even trimmed --
+so test_the_offcut_pass_value_follows_from_the_sheet pins the per-sensor-batch offcut
+measurement (design spec Sec.12) that decides whether a real pigtail fits, and
+test_the_sheets_state_the_trim_the_window_was_sized_for pins the 0.5 m to the sheets' own
+notes. Those tests replaced Task 5b's strict xfail. The loop's
 stability and start-up with F1 inside the loop are hardware/spice/abd_rail_*.cir's job
 (tests/test_spice_abd_rail.py), not this file's.
 """
@@ -130,9 +132,11 @@ J8_AND_COPPER_OHM = 2 * 0.020 + 0.080   # mated J8 contact pair at 20 mOhm each;
 COPPER_TC = 0.00393                     # per C, annealed copper
 CONDUCTOR_MAX_C = 40.0
 COPPER_20C_OHM_PER_M = {30: 0.339, 32: 0.538, 34: 0.856}
-# BUILD REQUIREMENT (Jake, fix round 2): the ABD05's fixed 1 m pigtail is cut to <= 0.65 m and
-# re-terminated into J8's mating housing (gen_juicer_sensors.py _place_abd05(), sensors NOTE8).
-PIGTAIL_MAX_M = 0.65
+# BUILD REQUIREMENT (Jake): the ABD05's fixed 1 m pigtail is cut to <= 0.5 m and re-terminated
+# into J8's mating housing (gen_juicer_sensors.py _place_abd05(), sensors NOTE8). Fix round 2
+# set 0.65 m, which held the floor by 0.8 mV; fix round 3 tightened it to 0.5 m.
+PIGTAIL_MAX_M = 0.5
+PIGTAIL_SUPERSEDED_M = 0.65
 # SONOTEC publishes no gauge; its "approx. Ø3" cable bounds only the thick side (DigiKey's
 # 4-conductor foil-shielded cables reach 3.40 mm OD at AWG 32), so the window is held at AWG 32 --
 # and AWG 34, which a 3 mm cable can also carry, is why Sec.12 keeps the offcut check below.
@@ -146,11 +150,13 @@ def downstream_allowance(length_m, awg, cond_c=CONDUCTOR_MAX_C):
     return ABD05_I * (2 * length_m * rho + J8_AND_COPPER_OHM)
 
 
-ABD05_DOWNSTREAM_ALLOWANCE = downstream_allowance(PIGTAIL_MAX_M, PIGTAIL_DESIGN_AWG)   # 52.5 mV
+ABD05_DOWNSTREAM_ALLOWANCE = downstream_allowance(PIGTAIL_MAX_M, PIGTAIL_DESIGN_AWG)   # 42.0 mV
 # Design spec Sec.12, once per sensor batch, on the trim's OFFCUT: 2 x installed length x the
 # offcut's ohm/m (4-wire, 20-25 C) must be <= this. It is the sheet divider's whole LOW-side
-# budget at 60 mA, less J8 and board copper, divided by the 20 -> 40 C copper rise.
+# budget at 60 mA, less J8 and board copper, divided by the 20 -> 40 C copper rise -- set by the
+# divider, not by the trim, so it did not move when the trim went from 0.65 m to 0.5 m.
 PIGTAIL_LOOP_PASS_OHM = 0.71
+SENSORS_SCH = REPO_ROOT / "hardware" / "juicer" / "sheets" / "sensors.kicad_sch"
 
 
 def _symbol_blocks(text):
@@ -423,11 +429,12 @@ def test_u3_senses_after_the_polyfuse_and_keeps_its_soft_start_cap_at_the_pin():
 def test_the_offcut_pass_value_follows_from_the_sheet():
     """Design spec Sec.12's once-per-sensor-batch check on the trim's OFFCUT -- 2 x installed
     length x the offcut's ohm/m, 4-wire at 20-25 C, pass <= PIGTAIL_LOOP_PASS_OHM -- exists
-    because a 3 mm cable can carry AWG 34, which breaks the window even at 0.65 m. This pins that
+    because a 3 mm cable can carry AWG 34, which breaks the window even at 0.5 m. This pins that
     number to the sheet: the sense point's LOW corner leaves (LOW - 4.80 V) / 60 mA of downstream
     budget; J8 and board copper take J8_AND_COPPER_OHM of it; the rest, divided by the copper
     rise from a 20 C measurement to a CONDUCTOR_MAX_C conductor, must still cover the pass value.
-    Change the divider and this fails until Sec.12's number is revisited."""
+    Change the divider and this fails until Sec.12's number is revisited. The pass value does not
+    depend on the trim; at the 0.5 m maximum it reads as ohm/m <= 0.71."""
     d = _u3()
     low = corners(d["top"], d["bottom"], d["top_tol"], d["bottom_tol"])["low"]
     pigtail_at_temp = (low - ABD05_FLOOR) / ABD05_I - J8_AND_COPPER_OHM
@@ -443,17 +450,21 @@ def test_the_offcut_pass_value_follows_from_the_sheet():
     assert loop_20c[34] > PIGTAIL_LOOP_PASS_OHM, loop_20c
     # ... and so does the untrimmed 1 m pigtail at the design gauge, or the trim buys nothing.
     assert 2 * 1.0 * COPPER_20C_OHM_PER_M[PIGTAIL_DESIGN_AWG] > PIGTAIL_LOOP_PASS_OHM
+    # The superseded 0.65 m trim at the design gauge (0.70 ohm) PASSES this check: the offcut
+    # cannot reject it, so Sec.12's length row does, and
+    # test_the_sheets_state_the_trim_the_window_was_sized_for pins it.
+    assert 2 * PIGTAIL_SUPERSEDED_M * COPPER_20C_OHM_PER_M[PIGTAIL_DESIGN_AWG] <= PIGTAIL_LOOP_PASS_OHM
 
 
 def test_abd05_window_at_the_sensor_pin():
     """The ABD05's own supply window, 4.80-5.20 V, at the SENSOR'S PIN, at the same fully
     stacked corner every other test here uses. HIGH is taken with no downstream drop (the
     sensor could draw nothing); LOW is the sense-point corner less ABD05_DOWNSTREAM_ALLOWANCE:
-    the pigtail TRIMMED to PIGTAIL_MAX_M (0.65 m, the build requirement) at AWG 32 and a 40 C
-    conductor, plus the mated J8 contacts and board copper, at 60 mA -- 52.5 mV.
+    the pigtail TRIMMED to PIGTAIL_MAX_M (0.5 m, the build requirement) at AWG 32 and a 40 C
+    conductor, plus the mated J8 contacts and board copper, at 60 mA -- 42.0 mV.
     Task 5b held this open as a strict xfail at U3's own pin (4.810-5.352 V there, F1's drop
     unbudgeted); Task 5c closes it with 3.36k / 1.07k at 0.1 %, sensed after F1:
-    4.853-5.190 V at +5V_ABD, 4.801 V low at the pin (+0.8 mV), 5.190 V high (+10.0 mV)."""
+    4.853-5.190 V at +5V_ABD, 4.811 V low at the pin (+11.2 mV), 5.190 V high (+10.0 mV)."""
     d = _u3()
     ok, low_pin, high = abd05_window_at_pin(d["top"], d["bottom"], d["top_tol"], d["bottom_tol"])
     assert ok, (
@@ -465,16 +476,67 @@ def test_abd05_window_at_the_sensor_pin():
 @pytest.mark.parametrize("top,bottom,tol,allowance,why", [
     (12.7e3, 4.02e3, 0.01, None, "Task 5b's U3 divider: 4.810-5.352 V, 152 mV over at the high end"),
     (3.12e3, 1.00e3, 0.001, None, "the brief's example pair: holds at the sense point, but its 4.830 V "
-                                  "low corner cannot pay the trimmed pigtail's 52.5 mV"),
+                                  "low corner cannot pay the trimmed pigtail's 42.0 mV"),
     (3.36e3, 1.07e3, 0.01, None, "today's ratio at 1 %: the ratio tolerance alone breaks the window"),
     (3.36e3, 1.07e3, 0.001, downstream_allowance(1.0, 32),
      "today's divider with the pigtail UNTRIMMED (1 m) at AWG 32: misses by 24 mV -- the trim is "
      "load-bearing"),
     (3.36e3, 1.07e3, 0.001, downstream_allowance(PIGTAIL_MAX_M, 34),
-     "today's divider, trimmed to 0.65 m, but at AWG 34: misses by 26 mV -- why the offcut check stays"),
+     "today's divider, trimmed to 0.5 m, but at AWG 34: misses by 9.4 mV -- why the offcut check stays"),
 ])
 def test_the_window_check_rejects_values_that_do_not_meet_it(top, bottom, tol, allowance, why):
     """Negative controls: the same check, fed values known to fail, must fail -- or
     test_abd05_window_at_the_sensor_pin is not checking anything."""
     ok, low_pin, high = abd05_window_at_pin(top, bottom, tol, tol, allowance)
     assert not ok, f"{why}: {low_pin:.4f}-{high:.4f} V passed the window"
+
+
+def _sheet_text(path):
+    """Every free-text line placed on a committed sheet (note_block() writes one per line)."""
+    return [m.group(1) for m in re.finditer(r'\(text "((?:[^"\\]|\\.)*)"', path.read_text())]
+
+
+def _stated(lines, pattern):
+    return [float(m.group(1)) for line in lines for m in re.finditer(pattern, line)]
+
+
+def test_the_sheets_state_the_trim_the_window_was_sized_for():
+    """The trim is a build requirement printed on two sheets (sensors NOTE7/NOTE8, power NOTE7),
+    and this file's window was sized for PIGTAIL_MAX_M. If the sheets told assembly a different
+    length, the tests above would be checking a board nobody builds. So: every trim and mounting
+    distance the sheets state equals PIGTAIL_MAX_M; the power note's quoted allowance, low corner
+    and margin match this file's arithmetic; the offcut pass value the notes quote is
+    PIGTAIL_LOOP_PASS_OHM; and the superseded 0.65 m appears nowhere as a trim.
+    NEGATIVE CONTROL (Sec.12's length row): 1 m and the superseded 0.65 m both fail the length
+    check. The offcut check cannot reject 0.65 m of AWG 32 (0.70 ohm passes 0.71), so this test
+    and that row are what pin fix round 3's tightening."""
+    sensors, power = _sheet_text(SENSORS_SCH), _sheet_text(POWER_SCH)
+    trims = (_stated(sensors, r"(?i)trimmed to <= ([0-9.]*[0-9])m")
+             + _stated(sensors, r"pigtail to <= ([0-9.]*[0-9])m")
+             + _stated(sensors, r"within ([0-9.]*[0-9])m of J8")
+             + _stated(power, r"(?i)trimmed to <= ([0-9.]*[0-9])m"))
+    assert len(trims) >= 4, f"expected the trim stated in sensors NOTE7/NOTE8 and power NOTE7: {trims}"
+    assert all(t == PIGTAIL_MAX_M for t in trims), (
+        f"the sheets state trims/mounting distances {trims}; the window was sized for {PIGTAIL_MAX_M} m")
+    stale = [line for line in sensors + power if f"<= {PIGTAIL_SUPERSEDED_M}m" in line]
+    assert not stale, f"the superseded {PIGTAIL_SUPERSEDED_M} m trim is still stated: {stale}"
+
+    d = _u3()
+    _, low_pin, _ = abd05_window_at_pin(d["top"], d["bottom"], d["top_tol"], d["bottom_tol"])
+    quoted = [m.groups() for line in power for m in re.finditer(
+        r"costs ([0-9.]+)mV with J8 and copper at 60mA: ([0-9.]+)V, \+([0-9.]+)mV over 4\.80V", line)]
+    assert len(quoted) == 1, quoted
+    cost_mv, low_v, margin_mv = (float(x) for x in quoted[0])
+    assert abs(cost_mv - ABD05_DOWNSTREAM_ALLOWANCE * 1e3) < 0.05, (cost_mv, ABD05_DOWNSTREAM_ALLOWANCE)
+    assert abs(low_v - low_pin) < 0.0005, (low_v, low_pin)
+    assert abs(margin_mv - (low_pin - ABD05_FLOOR) * 1e3) < 0.05, (margin_mv, low_pin)
+
+    passes = (_stated(sensors, r"must be <= ([0-9.]*[0-9]) ohm")
+              + _stated(power, r"ohm/m <= ([0-9.]*[0-9]) ohm"))
+    assert passes and all(p == PIGTAIL_LOOP_PASS_OHM for p in passes), passes
+
+    def trim_ok(length_m):
+        return length_m <= PIGTAIL_MAX_M
+
+    assert trim_ok(PIGTAIL_MAX_M)
+    assert not trim_ok(PIGTAIL_SUPERSEDED_M) and not trim_ok(1.0)

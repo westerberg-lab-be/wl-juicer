@@ -558,26 +558,32 @@ def _place_abd05(sch, refs):
     shield is not connected in sensor. It must be connected to GND (blue) on the side of
     MDEV" -- confirms the brief's paraphrase verbatim rather than merely repeating it).
 
-    BUILD REQUIREMENT FOR J8 -- THE PIGTAIL IS TRIMMED (Task 5c fix round 2; Jake's decision,
-    2026-11-07). Assembly (and the plan's Tasks 14/15/16) must:
-      1. cut the ABD05's fixed 1m pigtail to <= 0.65m;
+    BUILD REQUIREMENT FOR J8 -- THE PIGTAIL IS TRIMMED TO <= 0.5m (Task 5c; Jake's decisions
+    of 2026-11-07: fix round 2 trimmed it to 0.65m, fix round 3 tightened that to 0.5m
+    without contacting SONOTEC). Assembly (and the plan's Tasks 14/15/16) must:
+      1. cut the ABD05's fixed 1m pigtail to <= 0.5m;
       2. re-terminate it into J8's mating connector. J8's land is JST XH 5-way (2.50mm pitch,
          B5B-XH-A pad-for-pad: gen_wl_juicer_footprints.py ABD05_Pigtail_5W_Keyed); the
-         mating housing and contact are NOT named in any generator -- a Task 11 selection.
-         Choose the contact by the pigtail's measured gauge: DigiKey lists JST XH contacts at
-         AWG26-30 (SXH-002T-P0.6) and AWG22-28 (SXH-001T-P0.6), so an AWG32-or-thinner
-         pigtail is outside XH's crimp range and needs a decision before it is terminated;
-      3. keep the sensor within 0.65m of J8 (the length is the cable's, so the sensor's
+         mating housing and contact are NOT named in any generator -- a Task 11 selection;
+      3. keep the sensor within 0.5m of J8 (the length is the cable's, so the sensor's
          mounting must allow it);
       4. keep the offcut: design spec Sec.12 measures it (2 x installed length x the
-         offcut's ohm/m, 4-wire at 20-25C, must be <= 0.71 ohm).
+         offcut's ohm/m, 4-wire at 20-25C, must be <= 0.71 ohm -- at 0.5m, ohm/m <= 0.71).
+    FOR TASK 11 (BOM LOCK) -- J8'S CRIMP: JST XH crimp contacts are rated only down to AWG30.
+    DigiKey's parametrics list SXH-002T-P0.6 at AWG26-30 and SXH-001T-P0.6 at AWG22-28; no XH
+    contact goes thinner. SONOTEC publishes no gauge and its ~3mm cable fits AWG30-32 or
+    thinner, so the XH mating half may not crimp the pigtail at all. IF THE OFFCUT SHOWS A
+    CONDUCTOR THINNER THAN AWG30 -- ohm/m well above AWG30's 0.34 (AWG32 reads about 0.54),
+    or the jacket print says so -- THE CONTACT/CONNECTOR CHOICE MUST CHANGE (a different
+    contact or connector family, and J8's footprint with it). J8 is deliberately unchanged
+    until the pigtail is measured.
     WHY: U3 regulates +5V_ABD at J8 pin 1 (gen_juicer_power.py _place_sensor_rail()), so
     everything after J8 -- the mated contacts and the pigtail -- comes off the ABD05's 4.80V
     floor at its 60mA. SONOTEC publishes no conductor gauge, only "connecting cable approx.
     Ø3" (Rev 4.7L p.5), which fits AWG30-32 or thinner. At AWG32 and a 40C conductor the
-    full 1m pigtail misses the floor by 24mV; trimmed to 0.65m it holds by 0.8mV (4.801V).
-    At AWG34 even 0.65m misses (by 26mV; it would need <= 0.415m), which is why the offcut
-    check stays.
+    full 1m pigtail misses the floor by 24mV, 0.65m holds by only 0.8mV, and 0.5m holds by
+    11.2mV (4.811V). At AWG34 even 0.5m misses (by 9.4mV; it would need <= 0.415m), which is
+    why the offcut check stays.
 
     THE FAIL-SAFE, ANNOTATED BECAUSE IT IS NOT GUESSABLE:
 
@@ -1266,8 +1272,8 @@ def _place_annotations(sch):
         "    worst-case highs now ~5.35V and ~3.50V.",
         "  - CLOSED AT TASK 5c: the ABD05's own +5.0V +-0.2V. After 5b, +5V_ABD read",
         "    4.81-5.35V at U3's pin, with F1's drop unbudgeted. U3 now senses +5V_ABD",
-        "    after F1 through a 0.1% 3.36k/1.07k divider: 4.853-5.190V at J8, and 4.801V",
-        "    low at the sensor's own pin with its pigtail TRIMMED TO <= 0.65m (NOTE8, a",
+        "    after F1 through a 0.1% 3.36k/1.07k divider: 4.853-5.190V at J8, and 4.811V",
+        "    low at the sensor's own pin with its pigtail TRIMMED TO <= 0.5m (NOTE8, a",
         "    build requirement), at AWG32 and a 40C conductor. See gen_juicer_power.py",
         "    _place_sensor_rail() and the power sheet's NOTE7.",
         "",
@@ -1277,20 +1283,23 @@ def _place_annotations(sch):
         "matching Task 7's own naming of this net (active-low, idle-HIGH by contract).",
     ], X_NOTE, Y_NOTE7)
 
-    # TASK 5c fix round 2 -- the build requirement assembly must find next to J8.
+    # TASK 5c fix rounds 2-3 -- the build requirement assembly must find next to J8, and
+    # the crimp finding Task 11's BOM lock must act on.
     note_block(sch, [
         "BUILD REQUIREMENT, J8 / ABD05 SENSOR PIGTAIL (Task 5c; Jake's decision 2026-11-07):",
-        "  1. Cut the ABD05's fixed 1m pigtail to <= 0.65m.",
-        "  2. Re-terminate it into J8's mating JST XH 5-way housing (J8 = B5B-XH-A land). Pick the",
-        "     crimp contact by the pigtail's MEASURED gauge: XH contacts cover AWG26-30 (SXH-002T-P0.6)",
-        "     and AWG22-28 (SXH-001T-P0.6) per DigiKey -- AWG32 or thinner needs a decision first.",
-        "  3. Mount the sensor within 0.65m of J8.",
+        "  1. Cut the ABD05's fixed 1m pigtail to <= 0.5m.",
+        "  2. Re-terminate it into J8's mating JST XH 5-way housing (J8 = B5B-XH-A land).",
+        "  3. Mount the sensor within 0.5m of J8.",
         "  4. Keep the offcut: design spec Sec.12 measures it -- 2 x installed length x ohm/m",
-        "     (4-wire, 20-25C) must be <= 0.71 ohm.",
+        "     (4-wire, 20-25C) must be <= 0.71 ohm; at 0.5m, ohm/m <= 0.71.",
+        "FOR TASK 11 (BOM LOCK): JST XH crimp contacts are rated ONLY DOWN TO AWG30 -- per DigiKey,",
+        "SXH-002T-P0.6 is AWG26-30 and SXH-001T-P0.6 is AWG22-28. If the offcut shows a conductor",
+        "thinner than AWG30 (ohm/m well above AWG30's 0.34; AWG32 reads ~0.54), the contact/connector",
+        "choice MUST CHANGE, and J8's footprint with it. J8 is unchanged until the pigtail is measured.",
         "WHY: U3 regulates +5V_ABD at J8 pin 1, so the mated contacts and the pigtail come off the",
         "ABD05's 4.80V floor at its 60mA. SONOTEC gives no gauge, only 'approx. Ø3' (Rev 4.7L p.5).",
-        "At AWG32 and a 40C conductor a 1m pigtail misses by 24mV; 0.65m holds by 0.8mV (4.801V).",
-        "AWG34 misses even at 0.65m (by 26mV), so the offcut check stays. Then measure +5V_ABD at",
+        "At AWG32 and a 40C conductor: 1m misses by 24mV, 0.65m holds by 0.8mV, 0.5m by 11.2mV (4.811V).",
+        "AWG34 misses even at 0.5m (by 9.4mV), so the offcut check stays. Then measure +5V_ABD at",
         "J8 on every board (Sec.12). gen_juicer_power.py _place_sensor_rail() has the arithmetic.",
     ], X_NOTE, Y_NOTE8)
 

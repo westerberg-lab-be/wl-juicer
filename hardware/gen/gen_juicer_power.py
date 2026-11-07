@@ -677,12 +677,13 @@ def _place_sensor_rail(sch, refs):
     Corners (TI SLVS720F Eq.1, VADJ full range 1.174/1.246V, IADJ 0/7uA, resistors +-0.1%):
       at the sense point (+5V_ABD): LOW 4.853V, HIGH 5.190V; nominal 5.010V (ratio only),
       ~5.020V typical with IADJ's 3uA.
-      at the SENSOR'S PIN, after J8 and the pigtail TRIMMED TO <= 0.65m (Jake's decision,
-      Task 5c fix round 2 -- the build requirement is in gen_juicer_sensors.py
-      _place_abd05()): HIGH taken with no drop (5.190V, +10.0mV under 5.20V) and LOW less a
-      52.5mV allowance (4.801V, +0.8mV over 4.80V) -- at AWG32, the thinnest gauge the cable
-      is taken to have, with the conductor at 40C.
-      The allowance: 2 x 0.65m x 0.538 ohm/m (AWG32 at 20C) x 1.0786 (40C) = 0.754 ohm, plus
+      at the SENSOR'S PIN, after J8 and the pigtail TRIMMED TO <= 0.5m (Jake's decision,
+      Task 5c fix round 3, tightened from fix round 2's 0.65m without asking SONOTEC -- the
+      build requirement is in gen_juicer_sensors.py _place_abd05()): HIGH taken with no drop
+      (5.190V, +10.0mV under 5.20V) and LOW less a 42.0mV allowance (4.811V, +11.2mV over
+      4.80V) -- at AWG32, the thinnest gauge the cable is taken to have, with the conductor
+      at 40C. (AWG30 at 0.5m: 29.1mV, 4.824V, +24.1mV. At 0.65m AWG32 held by only 0.8mV.)
+      The allowance: 2 x 0.5m x 0.538 ohm/m (AWG32 at 20C) x 1.0786 (40C) = 0.580 ohm, plus
       the mated J8 contact pair (2 x 20mOhm) and 80mOhm of board copper for the +5V_ABD and
       GND returns, all at 60mA. TEMPERATURE BASIS, used throughout: lab ambient 25 +-15C, so
       conductors and resistors at up to 40C; copper +0.393%/C from its 20C table value.
@@ -690,16 +691,19 @@ def _place_sensor_rail(sch, refs):
       both drawings), which bounds only the THICK side: DigiKey's 4-conductor foil-shielded
       cables run 4.09-4.83mm OD at AWG26, 3.91-5.87 at AWG28, 3.61 at AWG30 and 3.40 at AWG32,
       all with ~0.74-0.81mm jackets (Task 5c fix round 1), so a 3mm cable is AWG30-32 or
-      thinner, with a thinner jacket. At AWG34 (0.856 ohm/m) a 0.65m pigtail misses by 26mV
-      (4.774V) and needs <= 0.415m; untrimmed at AWG32 (1m) it misses by 24mV. No E192 pair
-      with the decision's ~1k bottom does better than 1.07k/3.36k at 0.65m/AWG32 (the next
-      pairs go negative on one side), so the pair stays. Because AWG34 would still break the
-      window, design spec Sec.12 keeps a resistance check -- on the OFFCUT the trim produces:
-      2 x installed length x the offcut's measured ohm/m (4-wire, 20-25C) <= 0.71 ohm. That
-      is the divider's whole LOW-side budget at 60mA (0.887 ohm), less J8 and copper (0.12),
-      divided by 1.0786 for a 40C conductor. 1.07k/3.36k is the E192 pair that maximises the
-      smaller of the two margins AMONG BOTTOM RESISTORS OF 0.9-1.1k (the decision's "about
-      1k"). Resistor TCR is not in the corners: +-25ppm/C over the same +-15C moves the ratio
+      thinner, with a thinner jacket. At AWG34 (0.856 ohm/m) even a 0.5m pigtail misses by
+      9.4mV (4.791V) -- it needs <= 0.415m; untrimmed at AWG32 (1m) it misses by 24mV. At
+      0.5m/AWG32, 1.07k/3.36k is still the best E192 pair at any bottom from 0.5k to 2k, and
+      it is balanced (+11.2/+10.0mV; the next with a ~1k bottom, 1.02k/3.20k, is +7.8/+14.7),
+      so the pair stays. Because AWG34 would still break the window, design spec Sec.12 keeps
+      a resistance check -- on the OFFCUT the trim produces: 2 x installed length x the
+      offcut's measured ohm/m (4-wire, 20-25C) <= 0.71 ohm, which at the 0.5m maximum is
+      ohm/m <= 0.71. The 0.71 is set by the DIVIDER, not by the trim: its whole LOW-side
+      budget at 60mA (0.887 ohm), less J8 and copper (0.12), divided by 1.0786 for a 40C
+      conductor. AWG32 at 0.5m uses 0.538 ohm of it (76%); AWG34 at 0.5m (0.856) fails. The
+      same offcut also decides the J8 crimp: JST XH contacts are rated only to AWG30 (see
+      gen_juicer_sensors.py _place_abd05()). ("Best" maximises the smaller of the two
+      margins; the decision asked for an "about 1k" bottom, 0.9-1.1k.) Resistor TCR is not in the corners: +-25ppm/C over the same +-15C moves the ratio
       <=0.075%, <=2.9mV out.
       LAYOUT: R1's top must be a Kelvin trace to J8 pin 1 (sensors sheet), and R2's bottom
       returns to U3's GND -- the allowance above assumes exactly that.
@@ -948,8 +952,8 @@ def _place_annotations(sch):
         "<=25ppm/C, one series. C14 (1uF) stays from U3's OUT pin to ADJ: the AC loop closes at the pin,",
         "and R9 x C14 = 3.4ms is a soft start (TPS7A4501 has none, and cannot sink).",
         "Corners (VADJ 1.174-1.246V, IADJ 0-7uA, 0.1%): 4.853-5.190V at +5V_ABD, nominal 5.010V. At the",
-        "ABD05's pin: the pigtail MUST be trimmed to <= 0.65m (build requirement: sensors sheet NOTE8). At",
-        "AWG32 and a 40C conductor it costs 52.5mV with J8 and copper at 60mA: 4.801V, +0.8mV over 4.80V.",
+        "ABD05's pin: the pigtail MUST be trimmed to <= 0.5m (build requirement: sensors sheet NOTE8). At",
+        "AWG32 and a 40C conductor it costs 42.0mV with J8 and copper at 60mA: 4.811V, +11.2mV over 4.80V.",
         "AWG34 would miss (it needs <= 0.415m), so the trim's offcut is measured: 2 x L x ohm/m <= 0.71 ohm.",
         "LAYOUT: R9's top is a Kelvin trace to J8 pin 1 (sensors sheet); R10 returns to U3's own GND.",
         "Evidence: hardware/spice/abd_rail_loop.cir + abd_rail_startup.cir (GENERIC LDO calibrated to TI",
