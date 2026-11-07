@@ -220,6 +220,8 @@ Y_NOTE4 = Y_NOTE3 + GRID(63.5)
 Y_NOTE5 = Y_NOTE4 + GRID(63.5)
 Y_NOTE6 = Y_NOTE5 + GRID(63.5)
 Y_NOTE7 = Y_NOTE6 + GRID(63.5)
+# NOTE7 runs ~60 lines (~305mm); NOTE8 starts clear of it.
+Y_NOTE8 = Y_NOTE7 + GRID(317.5)
 NOTE_DY = GRID(5.08)
 
 # Per-stage X columns -- one constant per sub-cluster within a row, spaced generously
@@ -290,8 +292,9 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     SOURCE), when every source this function actually shifts (ABD_OUT, ENCODER_A/B,
     PRESET_DATA, DOSE_ACTIVE, QUEUE_OVERFLOW) is driven from THIS BOARD'S OWN +5V/+5V_ABD
     rails -- both produced by Task 5's TPS7A4501KTT LDOs (gen_juicer_power.py's own
-    _place_linear_rails()/_place_sensor_rail(): U1 and U3, both R1=12.7k top(OUT->FB)/
-    R2=4.02k bottom(FB->GND) since Task 5b; 31.6k/10.0k before it, same ratio) -- and an
+    _place_linear_rails()/_place_sensor_rail(): U1 R1=12.7k top(OUT->FB)/R2=4.02k
+    bottom(FB->GND) since Task 5b, 31.6k/10.0k before it, same ratio; U3 the same until
+    Task 5c, now 3.36k/1.07k 0.1% with its top sensing +5V_ABD after F1) -- and an
     LDO-regulated rail cannot simply run 10% high the way a bare "5.5V source" assumption
     implies. The real ceiling is set by the LDO's OWN reference tolerance across its
     operating envelope, not by a downstream part's absolute-max rating.
@@ -303,7 +306,8 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     VADJ ("ADJ pin voltage") row for TPS7A4501, "Full range" column (TJ=-40 to 125C,
     VIN=2.5V to 20V, ILOAD=1mA to 1.5A -- the full line/load/temperature envelope, not
     just the 25C column): VADJ = 1.174V min / 1.21V typ / 1.246V max. Combined with
-    U1/U3's own R1=12.7k/R2=4.02k (Task 5b's values; Task 5's were 31.6k/10.0k, and gave
+    U1's own R1=12.7k/R2=4.02k -- U3's too until Task 5c, below (Task 5b's values; Task 5's
+    were 31.6k/10.0k, and gave
     the same two figures below to within 1mV, because the ratio was kept), both treated as
     1%-tolerance parts -- Task 5's own docstring calls these values "E96 rounding"
     (gen_juicer_power.py), and E96 is, by the standard
@@ -314,7 +318,11 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
       LOW:  VADJ=1.174V, R1=12.57k (12.7k*0.99), R2=4.06k (4.02k*1.01) -> 4.81V
       HIGH: VADJ=1.246V, R1=12.83k (12.7k*1.01), R2=3.98k (4.02k*0.99) -> 5.26V
     So the real +5V/+5V_ABD range this board can ever present, before the IADJ term below,
-    is **4.81-5.26V**, not the old model's assumed-from-nowhere 5.5V ceiling.
+    is **4.81-5.26V**, not the old model's assumed-from-nowhere 5.5V ceiling. TASK 5c:
+    +5V_ABD is no longer +5V's twin -- U3's 0.1% divider, sensing after F1, holds it to
+    4.853-5.190V with IADJ included (gen_juicer_power.py _place_sensor_rail()), inside
+    +5V's range at both ends. So every range and margin in this docstring is still set by
+    +5V alone, and none of them moves.
 
     A SECOND, SMALLER TERM THE OLD MODEL ALSO NEVER CONSIDERED, flagged rather than
     silently folded in: TI's same Section 7.5 also specifies an ADJ-pin bias current
@@ -550,6 +558,33 @@ def _place_abd05(sch, refs):
     shield is not connected in sensor. It must be connected to GND (blue) on the side of
     MDEV" -- confirms the brief's paraphrase verbatim rather than merely repeating it).
 
+    BUILD REQUIREMENT FOR J8 -- THE PIGTAIL IS TRIMMED TO <= 0.5m (Task 5c; Jake's decisions
+    of 2026-11-07: fix round 2 trimmed it to 0.65m, fix round 3 tightened that to 0.5m
+    without contacting SONOTEC). Assembly (and the plan's Tasks 14/15/16) must:
+      1. cut the ABD05's fixed 1m pigtail to <= 0.5m;
+      2. re-terminate it into J8's mating connector. J8's land is JST XH 5-way (2.50mm pitch,
+         B5B-XH-A pad-for-pad: gen_wl_juicer_footprints.py ABD05_Pigtail_5W_Keyed); the
+         mating housing and contact are NOT named in any generator -- a Task 11 selection;
+      3. keep the sensor within 0.5m of J8 (the length is the cable's, so the sensor's
+         mounting must allow it);
+      4. keep the offcut: design spec Sec.12 measures it (2 x installed length x the
+         offcut's ohm/m, 4-wire at 20-25C, must be <= 0.71 ohm -- at 0.5m, ohm/m <= 0.71).
+    FOR TASK 11 (BOM LOCK) -- J8'S CRIMP: JST XH crimp contacts are rated only down to AWG30.
+    DigiKey's parametrics list SXH-002T-P0.6 at AWG26-30 and SXH-001T-P0.6 at AWG22-28; no XH
+    contact goes thinner. SONOTEC publishes no gauge and its ~3mm cable fits AWG30-32 or
+    thinner, so the XH mating half may not crimp the pigtail at all. IF THE OFFCUT SHOWS A
+    CONDUCTOR THINNER THAN AWG30 -- ohm/m well above AWG30's 0.34 (AWG32 reads about 0.54),
+    or the jacket print says so -- THE CONTACT/CONNECTOR CHOICE MUST CHANGE (a different
+    contact or connector family, and J8's footprint with it). J8 is deliberately unchanged
+    until the pigtail is measured.
+    WHY: U3 regulates +5V_ABD at J8 pin 1 (gen_juicer_power.py _place_sensor_rail()), so
+    everything after J8 -- the mated contacts and the pigtail -- comes off the ABD05's 4.80V
+    floor at its 60mA. SONOTEC publishes no conductor gauge, only "connecting cable approx.
+    Ø3" (Rev 4.7L p.5), which fits AWG30-32 or thinner. At AWG32 and a 40C conductor the
+    full 1m pigtail misses the floor by 24mV, 0.65m holds by only 0.8mV, and 0.5m holds by
+    11.2mV (4.811V). At AWG34 even 0.5m misses (by 9.4mV; it would need <= 0.415m), which is
+    why the offcut check stays.
+
     THE FAIL-SAFE, ANNOTATED BECAUSE IT IS NOT GUESSABLE:
 
     "ABD-OUT: liquid = L, air = H, and the sensor's own cyclic self-test reports internal
@@ -611,13 +646,16 @@ def _place_abd05(sch, refs):
     therefore RETRACTED: on an FT pin, ST's own Table 18 gives the absolute max input
     voltage as VDD+4.0V (row "Input voltage on FT_xx"), not the fixed 4.0V "any other pin"
     row FIX ROUND 1 used -- so the clamp path FIX ROUND 1 reasoned about likely never
-    engages at all, because +5V_ABD's own worst-case high (5.35V since Task 5b, 5.49V
-    before it -- down_shift()'s own docstring has the derivation) never approaches PA8's
+    engages at all, because +5V_ABD's own worst-case high (5.19V since Task 5c; 5.35V after
+    Task 5b and 5.49V before it -- down_shift()'s own docstring has the derivation, and
+    gen_juicer_power.py _place_sensor_rail() Task 5c's) never approaches PA8's
     own real absolute max (VDD+4.0V, 7.17-7.50V using +3V3's own real 3.17-3.50V range) in
     the first place. TASK 5b ADDS the OPERATING-side bound the paragraph above does not
     use: ST's Table 21 "General operating conditions" (Sec.5.3.1; DS12991 Rev 6, mirror)
     caps I/O input voltage at Min(VDD+3.6V, 5.5V) -- 5.5V at any +3V3 this board presents.
-    5.49V sat 14mV inside that before Task 5b; 5.35V sits ~150mV inside it now.
+    5.49V sat 14mV inside that before Task 5b and 5.35V ~150mV inside after it; since Task
+    5c, 5.19V sits ~310mV inside, and hardware/spice/abd_rail_startup.cir shows no start-up
+    or per-dose-restart overshoot above that settled value.
 
     THE RE-DERIVED CASE. With the MCU Hi-Z, ABD-IN's own internal 10k pull-up (SONOTEC's
     own sheet, above) pulling toward +5V_ABD simply pulls PA8 toward +5V_ABD's own real
@@ -1231,15 +1269,39 @@ def _place_annotations(sch):
         "    inside the MCU's 3.6V RECOMMENDED ceiling, DS12991 Table 21; ~420mV under",
         "    its 4.0V absolute max, Table 18 -- two different tables). Task 5b resized",
         "    all three dividers in gen_juicer_power.py (4.02k bottom, ratios kept):",
-        "    worst-case highs now ~5.35V and ~3.50V. STILL OPEN, not closed by 5b:",
-        "    +5V_ABD's 4.81-5.35V at U3 does not meet the ABD05's own +5.0V +-0.2V",
-        "    (high corner 152mV over) -- see gen_juicer_power.py _place_sensor_rail().",
+        "    worst-case highs now ~5.35V and ~3.50V.",
+        "  - CLOSED AT TASK 5c: the ABD05's own +5.0V +-0.2V. After 5b, +5V_ABD read",
+        "    4.81-5.35V at U3's pin, with F1's drop unbudgeted. U3 now senses +5V_ABD",
+        "    after F1 through a 0.1% 3.36k/1.07k divider: 4.853-5.190V at J8, and 4.811V",
+        "    low at the sensor's own pin with its pigtail TRIMMED TO <= 0.5m (NOTE8, a",
+        "    build requirement), at AWG32 and a 40C conductor. See gen_juicer_power.py",
+        "    _place_sensor_rail() and the power sheet's NOTE7.",
         "",
         "QUEUE_OVERFLOW_CLR_N idles HIGH whenever this sheet's MCU is absent, hung, or",
         "mid-reset (up_shift_inverting()'s own pull-down default) -- a hung or absent",
         "supervisor leaves the overflow fault standing rather than silently clearing it,",
         "matching Task 7's own naming of this net (active-low, idle-HIGH by contract).",
     ], X_NOTE, Y_NOTE7)
+
+    # TASK 5c fix rounds 2-3 -- the build requirement assembly must find next to J8, and
+    # the crimp finding Task 11's BOM lock must act on.
+    note_block(sch, [
+        "BUILD REQUIREMENT, J8 / ABD05 SENSOR PIGTAIL (Task 5c; Jake's decision 2026-11-07):",
+        "  1. Cut the ABD05's fixed 1m pigtail to <= 0.5m.",
+        "  2. Re-terminate it into J8's mating JST XH 5-way housing (J8 = B5B-XH-A land).",
+        "  3. Mount the sensor within 0.5m of J8.",
+        "  4. Keep the offcut: design spec Sec.12 measures it -- 2 x installed length x ohm/m",
+        "     (4-wire, 20-25C) must be <= 0.71 ohm; at 0.5m, ohm/m <= 0.71.",
+        "FOR TASK 11 (BOM LOCK): JST XH crimp contacts are rated ONLY DOWN TO AWG30 -- per DigiKey,",
+        "SXH-002T-P0.6 is AWG26-30 and SXH-001T-P0.6 is AWG22-28. If the offcut shows a conductor",
+        "thinner than AWG30 (ohm/m well above AWG30's 0.34; AWG32 reads ~0.54), the contact/connector",
+        "choice MUST CHANGE, and J8's footprint with it. J8 is unchanged until the pigtail is measured.",
+        "WHY: U3 regulates +5V_ABD at J8 pin 1, so the mated contacts and the pigtail come off the",
+        "ABD05's 4.80V floor at its 60mA. SONOTEC gives no gauge, only 'approx. Ø3' (Rev 4.7L p.5).",
+        "At AWG32 and a 40C conductor: 1m misses by 24mV, 0.65m holds by 0.8mV, 0.5m by 11.2mV (4.811V).",
+        "AWG34 misses even at 0.5m (by 9.4mV), so the offcut check stays. Then measure +5V_ABD at",
+        "J8 on every board (Sec.12). gen_juicer_power.py _place_sensor_rail() has the arithmetic.",
+    ], X_NOTE, Y_NOTE8)
 
 
 def build() -> tuple[Sch, dict]:

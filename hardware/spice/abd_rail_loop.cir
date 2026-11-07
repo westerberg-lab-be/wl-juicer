@@ -1,0 +1,82 @@
+* wl-juicer -- U3 (+5V_ABD) loop gain, Option A (Task 5c). Run: ngspice -b abd_rail_loop.cir
+* then: python3 abd_rail_check.py
+*
+* Option A: the divider top R9 senses +5V_ABD AFTER the polyfuse F1 (DC regulation at the
+* sensor's feed), while the feed-forward cap C14 stays on +5V_ABD_PRE, U3's own OUT pin (the
+* AC loop stays at the pin, as TI SLVS720F Sec.11.1 item 4 wants the output capacitor). The
+* loop is broken by Middlebrook series injection at the ADJ input (Vinj): the generic model's
+* ADJ input draws no current, so the break is exact. T = v(adj)/v(adjin); it starts near 180
+* degrees and the loop is unstable if the phase reaches 0 with |T| > 1 -- the same convention
+* as current_source_loop.cir / loop_margin.py. abd_rail_check.py unwraps the phase from the
+* lowest frequency and reports it SIGNED (fix round 1: a margin that cannot go negative cannot
+* see an unstable loop).
+*
+* U3 is tps7a4501_generic.lib -- GENERIC, calibrated to TI Figure 34, NOT TI's model (that
+* file says why). FCS sweeps its crossover x0.5 / x1 / x2 about the calibrated point.
+*
+* Values are the committed power sheet's; tests/test_spice_abd_rail.py checks they agree.
+* R_F1 sweeps 0.6-8.5 ohm: Bourns MF-NSMF 1206 PPTC Rmin..R1max (MF-NSMF020 0.6 ohm min,
+* MF-NSMF012 8.5 ohm R1max, bourns.com mf-nsmf.pdf p.1). C19 sweeps 4.7/10/22 uF: X7R DC-bias
+* loss below 10 uF, the sensor's own unpublished input capacitance above. RLOAD 83.3 ohm = the
+* ABD05's 60 mA (SONOTEC Rev 4.7L "Current consumption Max. 60 mA"); 1G = sensor absent.
+*
+* NEGATIVE CONTROL, last block: option 3 as worded -- R9 AND a 10 nF C14 both on +5V_ABD
+* ("LIT"), at every crossover scale. abd_rail_check.py requires each case to FAIL the gate
+* Option A passes (signed PM >= 45 deg) and to sit >= 30 deg below Option A at the same
+* operating point, or this bench is not checking anything.
+.include tps7a4501_generic.lib
+.param VIN=7.4 FCS=1 RF1=3 RLOAD=83.3
+.param R9=3.36k R10=1.07k C14=1u C17=10u C18=100n C19=10u C20=100n
+.param CFF_PRE={C14} CFF_ABD=1f
+Vin in 0 DC {VIN}
+Xu3 in pre adjin 0 TPS7A4501_GENERIC FCS={FCS}
+C17 pre c17e {C17}
+Rc17 c17e 0 5m
+C18 pre 0 {C18}
+RF1 pre abd {RF1}
+C19 abd c19e {C19}
+Rc19 c19e 0 5m
+C20 abd 0 {C20}
+Rload abd 0 {RLOAD}
+R9 abd adj {R9}
+R10 adj 0 {R10}
+C14 pre adj {CFF_PRE}
+C14lit abd adj {CFF_ABD}
+Vinj adjin adj DC 0 AC 1
+.control
+set wr_singlescale
+foreach fcs 0.5 1 2
+  foreach c19 4.7u 10u 22u
+    foreach rf 0.6 1 2 3 4.5 6 8.5
+      foreach rl 83.3 1e9
+        alterparam FCS=$fcs
+        alterparam C19=$c19
+        alterparam RF1=$rf
+        alterparam RLOAD=$rl
+        reset
+        ac dec 50 0.1 1e8
+        let tdb = db(mag(v(adj)/v(adjin)))
+        let tph = 180/pi*cph(v(adj)/v(adjin))
+        wrdata loopA_{$fcs}_{$c19}_{$rf}_{$rl}.txt tdb tph
+      end
+    end
+  end
+end
+* --- negative control: divider top AND a 10 nF feed-forward cap both after F1 ---
+alterparam CFF_PRE=1f
+alterparam CFF_ABD=10n
+foreach fcs 0.5 1 2
+  foreach rf 0.6 1 3 8.5
+    alterparam FCS=$fcs
+    alterparam C19=10u
+    alterparam RF1=$rf
+    alterparam RLOAD=83.3
+    reset
+    ac dec 50 0.1 1e8
+    let tdb = db(mag(v(adj)/v(adjin)))
+    let tph = 180/pi*cph(v(adj)/v(adjin))
+    wrdata loopLIT_{$fcs}_10u_{$rf}_83.3.txt tdb tph
+  end
+end
+.endc
+.end

@@ -1,0 +1,53 @@
+* ============================================================================================
+* TPS7A4501_GENERIC -- a GENERIC behavioural LDO. It is NOT Texas Instruments' model.
+* ============================================================================================
+* Why generic (Task 5c): TI's own models cannot answer a loop question in ngspice.
+*   - SLVM641A "TPS7A45 PSpice Transient Model (Rev. A)", ti.com: TPS7A4501_TRANS.LIB is
+*     Cadence-encrypted ($CDNENCSTART). ngspice cannot read it.
+*   - SLVM642 "TPS7A4501 TINA-TI Transient Spice Model", ti.com: readable, but algebraic --
+*     DES = 1.21*V(OUT)/V(SENSE_ADJ), then an RC. It has no error amplifier and no loop, and
+*     it assumes ADJ is a divider of OUT, which is false once the divider top sits after F1.
+*
+* What it is: an output-capacitor-dominant LDO loop built to TI SLVS720F's published behaviour.
+*   - A gm error amplifier into a PI network (zero at fc/10, 40 dB of extra LF gain, so the DC
+*     output impedance is sub-milliohm, like Sec.7.5's load regulation), a pass-drive pole at
+*     1.2 MHz and a parasitic pole at 10 MHz.
+*   - CALIBRATED to SLVS720F Figure 34 (p.19): VOUT 2.5 V through 4.22k/4.0k, no Cff, COUT
+*     10 uF ceramic, a 1 A load step. Task 5c fix round 1 measured the figure's own embedded
+*     scope image (1465x869, 94.4 px per 20 mV division, 0.708 us/px): the step is 1.02 A
+*     with a 10.6 us 10-90% edge, and the dip is 43.3 mV (trace median to spike median) to
+*     46.4 mV (to the spike's extreme edge). Driven with that edge, FCS=1 gives a 44.6 mV
+*     dip (tps7a4501_fig34.cir); the crossover in that circuit is then ~188 kHz. The first
+*     calibration (1 us edge, "~40 mV") put it at 400 kHz -- about 2x too fast; Task 5c's
+*     review caught it. FCS scales the crossover (0.5 and 2 are swept in the benches, to show
+*     conclusions do not hinge on the calibration).
+*   - Reference: 1.21 V once VIN > 1.9 V, as TI's own TINA model does -- no soft-start
+*     (SLVS720F Sec.8.3.3: "as the input voltage rises, the output follows the input").
+*   - Pass device sources only (Sec.8.2 block diagram; no output pull-down), current limit
+*     2 A (Sec.7.5 ILIMIT 2 A typ at VIN=7 V), soft dropout via tanh, no reverse current.
+*   - Ground current 1 mA (Sec.7.5 IGND, ILOAD = 0) so a gated input decays realistically.
+*
+* What it is NOT: TI's loop. Phase margins from it are a sensitivity study across a stated
+* crossover range, not a certification. Bench-confirm at Task 16.
+* ============================================================================================
+.subckt TPS7A4501_GENERIC IN OUT ADJ GND FCS=1
+* fc0: crossover of TI's Figure 34 circuit at FCS=1 -- 0.47 x the first calibration's 400 kHz.
+.param fc0=188e3
+.param ahf_gmp={2*3.14159265*fc0*10e-6/(4.0/(4.0+4.22))}
+.param rz={ahf_gmp*FCS/1e-3}
+.param cz={1/(2*3.14159265*rz*0.1*fc0*FCS)}
+Bref ref GND V = V(IN,GND) > 1.9 ? 1.21 : 0
+Gea GND ea ref ADJ 1e-3
+Rea ea GND {rz*100}
+Rz ea ez {rz}
+Cz ez GND {cz}
+Bcl ea GND I = (V(ea,GND) > 2.4 ? (V(ea,GND)-2.4)*10 : 0) + (V(ea,GND) < -0.05 ? (V(ea,GND)+0.05)*10 : 0)
+Eb2 eb GND ea GND 1
+Rp2 eb g2 1k
+Cp2 g2 GND {1/(2*3.14159265*1e3*1.2e6)}
+Eb3 ec GND g2 GND 1
+Rp3 ec g 1k
+Cp3 g GND {1/(2*3.14159265*1e3*10e6)}
+Bpass IN OUT I = min(max(V(g,GND),0),2) * tanh(max(V(IN,OUT),0)/0.05)
+Bq IN GND I = 1m*tanh(max(V(IN,GND),0)/0.5)
+.ends TPS7A4501_GENERIC

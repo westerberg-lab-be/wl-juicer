@@ -1618,6 +1618,69 @@ Its own filtered LDO, because ±0.2 V with < 100 mV ripple is tight, power-gated
 Mode 0 — so interface-mode configuration and commanded self-test remain reachable later
 without touching the board.
 
+> **Amended 2026-11-07, at Task 5c (Option A, Jake's decision) — where that LDO regulates, and
+> the ratings it now needs.** "Tight" was never checked against the LDO's own reference: TI's
+> VADJ spread (1.174–1.246 V, full range) plus 1 % resistors does not fit ±0.2 V at any ratio,
+> and the polyfuse's drop sat outside the loop. Now:
+>
+> - **U3's divider senses the sensor's feed**, `+5V_ABD` on the polyfuse's load side, through
+>   0.1 % E192 thin-film resistors: 3.36 kΩ top and 1.07 kΩ bottom, ≤ 25 ppm/°C, one series.
+> - **The 1 µF feed-forward cap stays at U3's own output pin.** The fast loop therefore closes
+>   at the pin, as TI's layout guidance wants, and `R_top·C_ff` = 3.4 ms is a soft start.
+> - **Fully stacked window:** 4.853–5.190 V at `+5V_ABD`, which U3 regulates at the connector.
+>   At the sensor's own pin, the HIGH corner takes no drop and the LOW corner takes 42.0 mV off:
+>   **4.811–5.190 V** against 4.80–5.20 V, +11.2 mV and +10.0 mV inside. That figure assumes
+>   the build requirement below.
+>   - **BUILD REQUIREMENT (Jake's decisions): the ABD05's pigtail is trimmed to ≤ 0.5 m.** Fix
+>     round 2 set 0.65 m, which held the floor by only 0.8 mV; fix round 3 tightened it to
+>     0.5 m without contacting SONOTEC.
+>     - Cut the fixed 1 m pigtail to **≤ 0.5 m**, re-terminate it into J8's mating JST XH
+>       5-way housing, and mount the sensor within 0.5 m of J8. Keep the offcut for §12.
+>     - The generator's note is at `gen_juicer_sensors.py` `_place_abd05()` and the sensors
+>       sheet's NOTE8.
+>   - **For the BOM lock (Task 11): J8's crimp may not fit the pigtail.**
+>     - JST XH crimp contacts are rated only down to **AWG 30**: DigiKey lists SXH-002T-P0.6 at
+>       AWG 26–30 and SXH-001T-P0.6 at AWG 22–28.
+>     - If §12's offcut shows a conductor thinner than AWG 30 (Ω/m well above AWG 30's 0.34;
+>       AWG 32 reads about 0.54), **the contact/connector choice must change**, and J8's
+>       footprint with it.
+>     - J8 is unchanged until the pigtail is measured.
+>   - **The 42.0 mV:** a 0.5 m pigtail at AWG 32, both conductors, at a 40 °C conductor, plus
+>     the mated J8 contacts and board copper, all at 60 mA. At AWG 30 the same trim costs
+>     29.1 mV (4.824 V).
+>     - **Temperature basis:** lab ambient 25 ± 15 °C, so conductors and resistors run at up to
+>       40 °C.
+>     - **The gauge is not published.** SONOTEC's "connecting cable approx. Ø3" (Rev 4.7L p.5)
+>       bounds only the thick side: a 3 mm 4-core shielded cable is AWG 30–32 **or thinner**.
+>     - Untrimmed at AWG 32, the LOW corner misses by 24 mV. At AWG 34, even 0.5 m misses (by
+>       9.4 mV; it needs ≤ 0.415 m), so §12 keeps a resistance check on the offcut.
+>     - At 0.5 m no E192 pair beats 1.07k / 3.36k, at any bottom from 0.5 to 2 kΩ, and it is
+>       already balanced (+11.2 / +10.0 mV).
+>   - Layout must run the divider's top as a Kelvin trace to the connector's +5 V pin.
+> - **Ratings that are now requirements for the BOM lock (Task 11).** With the polyfuse tripped,
+>   or `+5V_ABD` shorted, the loop drives U3's output to ≈ VBAT (8.4 V). Before this change those
+>   parts saw ≤ 5.35 V. So:
+>   - U3's output capacitors and the feed-forward cap must be **≥ 16 V X7R**;
+>   - the polyfuse must have **Vmax ≥ 15 V**, because tripped it now holds ≈ VBAT, not ≈ 5 V.
+>     6 V-rated 1206 PPTCs are excluded;
+>   - the polyfuse's resistance is covered from 0.6 to 8.5 Ω (Bourns MF-NSMF Rmin…R1max).
+> - **Evidence:** `hardware/spice/abd_rail_loop.cir` and `abd_rail_startup.cir`, run by
+>   `tests/test_spice_abd_rail.py`. They use a generic LDO calibrated to TI's Figure 34 as
+>   measured (a 43–46 mV dip on a 10.6 µs edge), because TI's own model is encrypted.
+>   - The signed phase margin is +65.7 to +88.6° across the polyfuse range, C19 4.7–22 µF, and
+>     ×0.5–×2 the calibrated crossover. The literal "divider after the fuse" reads −0.7° to
+>     −18.3° at its worst: unstable.
+>   - There is no overshoot at start-up or at any per-dose `QUIET` restart.
+> - **Checks, all in §12:**
+>   - the pigtail's length at assembly;
+>   - the offcut's resistance;
+>   - `+5V_ABD` at the sensor connector on every built board, with a meter accurate to ±2 mV
+>     or better at 5.2 V; the limits are guard-banded by that.
+>
+>   The plan rows for Tasks 14/15/16 are pending (written after this change merges).
+> - **Open, two faults deep:** with the polyfuse tripped, a short on U3's output would step its
+>   ADJ pin to about −8.4 V, past TI's −7 V.
+
 **Mechanical slot**, from the datasheet's own drawings for the rectangular version:
 
 | | |
@@ -1986,6 +2049,9 @@ control.
 | Consecutive doses at 4/s stay separable | confirm the 50 ms LOW gap survives in the sync record at the sustained maximum |
 | Fluid-arrival latency (measured once; becomes the fixed offset) | drain the line; confirm latency changes and the air sensor fires |
 | Air sensor on water **and** juice | inject a deliberate bubble in each |
+| **The ABD05 pigtail is trimmed to ≤ 0.5 m, at assembly (Task 5c build requirement, §6.4)** — measure the installed pigtail from the sensor body to the back of J8's mating housing. It must be ≤ 0.5 m, and the sensor must be mounted within reach without stretching it. The window at the sensor's pin was sized for exactly this: at AWG 32 and a 40 °C conductor the full 1 m misses the 4.80 V floor by 24 mV, fix round 2's 0.65 m holds by only 0.8 mV, and 0.5 m holds by 11.2 mV | measure an untrimmed 1 m pigtail, and one cut to 0.65 m, the same way and confirm both fail. A length check that passes the factory length, or the superseded 0.65 m trim, is not checking this trim. This row is what rejects 0.65 m: the offcut row below would pass it |
+| **The trim's offcut, once per sensor batch (Task 5c)** — the trim leaves the pigtail's spare length, so the conductor can be measured directly; the loop cannot be closed at the sensor end, where it is moulded in. Measure the red conductor's resistance 4-wire on the offcut (≥ 0.25 m for a milliohm meter), at 20–25 °C, and convert to Ω/m. The loop is red + blue, so this assumes the blue is the same gauge, as it is in an ordinary 4-core cable; if the two look different, measure the blue too and use installed length × (red + blue Ω/m) in place of 2 × installed length × Ω/m below. Then **2 × installed length × Ω/m must be ≤ 0.71 Ω**; at the 0.5 m maximum that is **Ω/m ≤ 0.71**. The 0.71 Ω is set by the divider, not by the trim: it is the 1.07 kΩ / 3.36 kΩ divider's whole low-side budget at 60 mA (0.887 Ω), less 0.12 Ω for the mated J8 contacts and board copper, divided by 1.0786 for a 40 °C conductor (lab ambient 25 ± 15 °C). AWG 32 at 0.5 m is 0.54 Ω (passes, 76 % of the budget); AWG 34 at 0.5 m is 0.86 Ω (fails; it would need ≤ 0.415 m). 0.65 m of AWG 32 is 0.70 Ω and would pass, which is why the length row exists. A batch that fails needs a decision before any sensor from it is fitted: a shorter trim, or a different divider. **The same Ω/m decides J8's crimp (§6.4, for Task 11):** JST XH contacts are rated only down to AWG 30, so a conductor thinner than AWG 30 (Ω/m well above AWG 30's 0.34; AWG 32 reads about 0.54) means the contact/connector choice must change before any sensor from the batch is terminated | measure a known length of AWG 34 the same way and confirm the computed value fails. A method that cannot tell 0.54 Ω/m from 0.86 Ω/m is not measuring the conductor |
+| **`+5V_ABD` at the sensor connector, on every built board (Task 5c)** — with the trimmed pigtail mated and the sensor running, measure `+5V_ABD` between J8 pins 1 and 2 on the board side. **The meter must be accurate to ±2 mV or better at 5.2 V, every term included** (% of reading, counts, and its calibration state at the bench's temperature). For example, ±(0.025 % + 2 counts) with 0.1 mV counts is ±1.5 mV and qualifies; ±(0.05 % + 2 counts) on a 6.000 V range with 1 mV counts is ±4.6 mV and does not. The limits below are already tightened by that ±2 mV. **Copper basis, the design allowance's own (§6.4):** 0.04 Ω for the mated J8 contact pair, and the allowance's whole 0.08 Ω of board copper taken as the GND return from J8 pin 2 to U3's GND, because the `+5V_ABD` side is inside U3's loop (R9 is Kelvin-tapped at J8 pin 1). No separate layout limit is needed beyond the 0.08 Ω the allowance already assumes. **LOW:** the reading less **60 mA × (the installed loop resistance from the row above × 1.08 for a 40 °C conductor + 0.12 Ω)** must be ≥ **4.802 V**. Use the ABD05's maximum 60 mA, not its measured draw, because the window was sized at the maximum. A reading at J8 sees neither the mated contacts nor the pigtail, and sees the GND return only at the sensor's actual current, which is why all of it is subtracted at 60 mA (conservative by at most 4.8 mV). For 0.5 m of AWG 32 (a 0.538 Ω loop) the subtraction is 42.1 mV, so J8 must read ≥ **4.845 V**. **HIGH:** the reading itself, with nothing subtracted, must be ≤ **5.193 V**. That is 5.200 V, less 4.8 mV for the GND return an idle sensor's pin sits above the reading (60 mA × 0.08 Ω), less the meter's 2 mV, rounded down. The window takes its high corner with no drop because the sensor may draw almost nothing; subtracting the drop on this side too would pass a board that overdrives an idle sensor. **A board at the worst-case design corner passes both limits even with the meter 2 mV against it.** At the LOW corner U3 regulates 4.8532 V; with 60 mA through the full 0.08 Ω return the reading is 4.8484 V, and at most 2 mV low that is 4.8464 V against 4.845 V (+1.4 mV). At the HIGH corner U3 regulates 5.1900 V; the reading is at most that, and at most 2 mV high that is 5.19205 V against 5.193 V (+0.95 mV). **The tightest meter that can work is about ±2.5 mV:** the HIGH corner leaves only 5.15 mV between 5.1900 V and the unguarded 5.1952 V, and a guard band spends its accuracy twice, once in the limit and once in the reading. ±2 mV is the requirement so that the rounded limits still pass | before measuring, read a calibrated reference, itself good to ±1 mV, set 4 mV outside each limit: 5.197 V, and 4 mV under the board's J8 LOW threshold (4.841 V for 0.5 m of AWG 32). Confirm both read as failing. A meter that cannot fail a value 4 mV outside the limits cannot enforce this row |
 | Disconnection recorded as FAULT | unplug the BNC; confirm FAULT appears in the sync record |
 | Prime/purge produce no phantom doses | prime for 30 s; confirm zero dose pulses recorded |
 | Unplugging the air sensor refuses arming | with the bypass link set, confirm it *does* arm and the capability flag clears — a bypass that changes nothing observable is not a bypass |
