@@ -1314,8 +1314,13 @@ without touching the board.
 >   at the pin, as TI's layout guidance wants, and `R_top·C_ff` = 3.4 ms is a soft start.
 > - **Fully stacked window:** 4.853–5.190 V at `+5V_ABD`. At the sensor's own pin, the HIGH
 >   corner takes no drop and the LOW corner takes 47.9 mV off: 4.805–5.190 V against 4.80–5.20 V.
->   - The 47.9 mV is the 1 m pigtail assumed at AWG 30, because SONOTEC gives no gauge, plus the
->     connector and board copper, at 60 mA.
+>   - The 47.9 mV is the 1 m pigtail **assumed** at AWG 30, plus the connector and board copper,
+>     at 60 mA. AWG 30 is consistent with SONOTEC's "connecting cable approx. Ø3" (Rev 4.7L p.5)
+>     but **is not a bound**. Catalogue 4-conductor shielded cables reach 3.4 mm only at AWG 32,
+>     so a 3 mm cable is AWG 30–32 with a thinner jacket. At AWG 32 the LOW corner misses by
+>     19 mV, and no E192 pair with a ~1 kΩ bottom fixes it.
+>   - **What makes the window hold for a real sensor is a measurement:** the pigtail's red+blue
+>     loop resistance, ≤ 0.73 Ω at 20–25 °C. It is checked once per sensor batch; see §12.
 >   - Layout must run the divider's top as a Kelvin trace to the connector's +5 V pin.
 > - **Ratings that are now requirements for the BOM lock (Task 11).** With the polyfuse tripped,
 >   or `+5V_ABD` shorted, the loop drives U3's output to ≈ VBAT (8.4 V). Before this change those
@@ -1325,11 +1330,15 @@ without touching the board.
 >     6 V-rated 1206 PPTCs are excluded;
 >   - the polyfuse's resistance is covered from 0.6 to 8.5 Ω (Bourns MF-NSMF Rmin…R1max).
 > - **Evidence:** `hardware/spice/abd_rail_loop.cir` and `abd_rail_startup.cir`, run by
->   `tests/test_spice_abd_rail.py`. They use a generic LDO calibrated to TI's Figure 34, because
->   TI's own model is encrypted.
->   - Phase margin is 54.8–77.8° across the polyfuse range.
+>   `tests/test_spice_abd_rail.py`. They use a generic LDO calibrated to TI's Figure 34 as
+>   measured (a 43–46 mV dip on a 10.6 µs edge), because TI's own model is encrypted.
+>   - The signed phase margin is +65.7 to +88.6° across the polyfuse range, C19 4.7–22 µF, and
+>     ×0.5–×2 the calibrated crossover. The literal "divider after the fuse" reads −0.7° to
+>     −18.3° at its worst: unstable.
 >   - There is no overshoot at start-up or at any per-dose `QUIET` restart.
->   - Task 16 measures `+5V_ABD` at the sensor connector on every built board.
+> - **Bench checks, both in §12:** `+5V_ABD` at the sensor connector on every built board, and
+>   the pigtail's loop resistance once per sensor batch. Task 16's plan row for them is pending
+>   (written after this change merges).
 > - **Open, two faults deep:** with the polyfuse tripped, a short on U3's output would step its
 >   ADJ pin to about −8.4 V, past TI's −7 V.
 
@@ -1701,6 +1710,8 @@ control.
 | Consecutive doses at 4/s stay separable | confirm the 50 ms LOW gap survives in the sync record at the sustained maximum |
 | Fluid-arrival latency (measured once; becomes the fixed offset) | drain the line; confirm latency changes and the air sensor fires |
 | Air sensor on water **and** juice | inject a deliberate bubble in each |
+| **`+5V_ABD` at the sensor connector, on every built board (Task 5c)** — with the sensor fitted and running, measure `+5V_ABD` between J8 pins 1 and 2 with a meter good to ±5 mV. Subtract the sensor's measured current × that batch's pigtail loop resistance (row below); the result must sit inside the ABD05's 4.80–5.20 V. A reading at J8 cannot see the pigtail, which is why the subtraction is part of the row | before measuring, read a reference set to 4.795 V and one set to 5.205 V, and confirm both read as outside the window. A meter that cannot resolve the window's edges cannot fail this row |
+| **The sensor pigtail's red+blue loop resistance, once per sensor batch (Task 5c)** — the window at the sensor's pin holds only if the 1 m pigtail's loop is **≤ 0.73 Ω at 20–25 °C**. That is the 1.07 kΩ / 3.36 kΩ divider's whole low-side budget at 60 mA (0.887 Ω), less 0.12 Ω for J8 and board copper, derated for a conductor up to 10 °C warmer than measured. SONOTEC publishes no gauge, and its "approx. Ø3" cable fits AWG 30 (a 0.68 Ω loop) but also AWG 32 (1.08 Ω, which fails). **The loop cannot be closed at the sensor end**, because the far ends are moulded into the sensor. So measure 4-wire on an offcut of the same pigtail when its ends are trimmed for the connector, or identify the conductor at the stripped end (strand count × strand diameter), and scale to the installed length. Alternatively, get the cross-section from SONOTEC. A batch that fails needs a decision before any sensor from it is fitted | measure a known length of AWG 32 the same way and confirm it fails. A method that cannot tell a 0.68 Ω loop from a 1.08 Ω one is not measuring the conductor |
 | Disconnection recorded as FAULT | unplug the BNC; confirm FAULT appears in the sync record |
 | Prime/purge produce no phantom doses | prime for 30 s; confirm zero dose pulses recorded |
 | Unplugging the air sensor refuses arming | with the bypass link set, confirm it *does* arm and the capability flag clears — a bypass that changes nothing observable is not a bypass |
