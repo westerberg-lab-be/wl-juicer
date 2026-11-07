@@ -290,8 +290,9 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     SOURCE), when every source this function actually shifts (ABD_OUT, ENCODER_A/B,
     PRESET_DATA, DOSE_ACTIVE, QUEUE_OVERFLOW) is driven from THIS BOARD'S OWN +5V/+5V_ABD
     rails -- both produced by Task 5's TPS7A4501KTT LDOs (gen_juicer_power.py's own
-    _place_linear_rails()/_place_sensor_rail(): U1 and U3, both R1=12.7k top(OUT->FB)/
-    R2=4.02k bottom(FB->GND) since Task 5b; 31.6k/10.0k before it, same ratio) -- and an
+    _place_linear_rails()/_place_sensor_rail(): U1 R1=12.7k top(OUT->FB)/R2=4.02k
+    bottom(FB->GND) since Task 5b, 31.6k/10.0k before it, same ratio; U3 the same until
+    Task 5c, now 3.36k/1.07k 0.1% with its top sensing +5V_ABD after F1) -- and an
     LDO-regulated rail cannot simply run 10% high the way a bare "5.5V source" assumption
     implies. The real ceiling is set by the LDO's OWN reference tolerance across its
     operating envelope, not by a downstream part's absolute-max rating.
@@ -303,7 +304,8 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     VADJ ("ADJ pin voltage") row for TPS7A4501, "Full range" column (TJ=-40 to 125C,
     VIN=2.5V to 20V, ILOAD=1mA to 1.5A -- the full line/load/temperature envelope, not
     just the 25C column): VADJ = 1.174V min / 1.21V typ / 1.246V max. Combined with
-    U1/U3's own R1=12.7k/R2=4.02k (Task 5b's values; Task 5's were 31.6k/10.0k, and gave
+    U1's own R1=12.7k/R2=4.02k -- U3's too until Task 5c, below (Task 5b's values; Task 5's
+    were 31.6k/10.0k, and gave
     the same two figures below to within 1mV, because the ratio was kept), both treated as
     1%-tolerance parts -- Task 5's own docstring calls these values "E96 rounding"
     (gen_juicer_power.py), and E96 is, by the standard
@@ -314,7 +316,11 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
       LOW:  VADJ=1.174V, R1=12.57k (12.7k*0.99), R2=4.06k (4.02k*1.01) -> 4.81V
       HIGH: VADJ=1.246V, R1=12.83k (12.7k*1.01), R2=3.98k (4.02k*0.99) -> 5.26V
     So the real +5V/+5V_ABD range this board can ever present, before the IADJ term below,
-    is **4.81-5.26V**, not the old model's assumed-from-nowhere 5.5V ceiling.
+    is **4.81-5.26V**, not the old model's assumed-from-nowhere 5.5V ceiling. TASK 5c:
+    +5V_ABD is no longer +5V's twin -- U3's 0.1% divider, sensing after F1, holds it to
+    4.853-5.190V with IADJ included (gen_juicer_power.py _place_sensor_rail()), inside
+    +5V's range at both ends. So every range and margin in this docstring is still set by
+    +5V alone, and none of them moves.
 
     A SECOND, SMALLER TERM THE OLD MODEL ALSO NEVER CONSIDERED, flagged rather than
     silently folded in: TI's same Section 7.5 also specifies an ADJ-pin bias current
@@ -611,13 +617,16 @@ def _place_abd05(sch, refs):
     therefore RETRACTED: on an FT pin, ST's own Table 18 gives the absolute max input
     voltage as VDD+4.0V (row "Input voltage on FT_xx"), not the fixed 4.0V "any other pin"
     row FIX ROUND 1 used -- so the clamp path FIX ROUND 1 reasoned about likely never
-    engages at all, because +5V_ABD's own worst-case high (5.35V since Task 5b, 5.49V
-    before it -- down_shift()'s own docstring has the derivation) never approaches PA8's
+    engages at all, because +5V_ABD's own worst-case high (5.19V since Task 5c; 5.35V after
+    Task 5b and 5.49V before it -- down_shift()'s own docstring has the derivation, and
+    gen_juicer_power.py _place_sensor_rail() Task 5c's) never approaches PA8's
     own real absolute max (VDD+4.0V, 7.17-7.50V using +3V3's own real 3.17-3.50V range) in
     the first place. TASK 5b ADDS the OPERATING-side bound the paragraph above does not
     use: ST's Table 21 "General operating conditions" (Sec.5.3.1; DS12991 Rev 6, mirror)
     caps I/O input voltage at Min(VDD+3.6V, 5.5V) -- 5.5V at any +3V3 this board presents.
-    5.49V sat 14mV inside that before Task 5b; 5.35V sits ~150mV inside it now.
+    5.49V sat 14mV inside that before Task 5b and 5.35V ~150mV inside after it; since Task
+    5c, 5.19V sits ~310mV inside, and hardware/spice/abd_rail_startup.cir shows no start-up
+    or per-dose-restart overshoot above that settled value.
 
     THE RE-DERIVED CASE. With the MCU Hi-Z, ABD-IN's own internal 10k pull-up (SONOTEC's
     own sheet, above) pulling toward +5V_ABD simply pulls PA8 toward +5V_ABD's own real
@@ -1231,9 +1240,12 @@ def _place_annotations(sch):
         "    inside the MCU's 3.6V RECOMMENDED ceiling, DS12991 Table 21; ~420mV under",
         "    its 4.0V absolute max, Table 18 -- two different tables). Task 5b resized",
         "    all three dividers in gen_juicer_power.py (4.02k bottom, ratios kept):",
-        "    worst-case highs now ~5.35V and ~3.50V. STILL OPEN, not closed by 5b:",
-        "    +5V_ABD's 4.81-5.35V at U3 does not meet the ABD05's own +5.0V +-0.2V",
-        "    (high corner 152mV over) -- see gen_juicer_power.py _place_sensor_rail().",
+        "    worst-case highs now ~5.35V and ~3.50V.",
+        "  - CLOSED AT TASK 5c: the ABD05's own +5.0V +-0.2V. After 5b, +5V_ABD read",
+        "    4.81-5.35V at U3's pin, with F1's drop unbudgeted. U3 now senses +5V_ABD",
+        "    after F1 through a 0.1% 3.36k/1.07k divider: 4.853-5.190V, and 4.805V low",
+        "    at the sensor's own pin under an AWG30 pigtail allowance. See",
+        "    gen_juicer_power.py _place_sensor_rail() and the power sheet's NOTE7.",
         "",
         "QUEUE_OVERFLOW_CLR_N idles HIGH whenever this sheet's MCU is absent, hung, or",
         "mid-reset (up_shift_inverting()'s own pull-down default) -- a hung or absent",
