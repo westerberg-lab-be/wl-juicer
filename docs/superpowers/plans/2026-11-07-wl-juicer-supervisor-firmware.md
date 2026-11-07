@@ -1,0 +1,1829 @@
+# wl-juicer supervisor firmware Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** C firmware on the placed STM32G030C8 that provably is `wl_juicer/supervisor.py`'s
+policy, plus the hardware it needs: three one-way taps, an isolated one-way status link to the
+experiment computer, a tube-reset button, and one guarded command that flashes it.
+
+**Architecture:** The Python policy grows into a pure 1 ms tick (`supervisor_tick`), which stays
+the reference model and test oracle. A portable C core mirrors it function for function. It is
+compiled for the host into a shared library, and pytest drives it through `ctypes` with vectors
+generated from the Python. A thin platform layer on the G030 reads pins and calls the core every
+millisecond. It holds no policy. The hardware tasks add buffers, an isolator, a connector and a
+switch under the house discipline.
+
+**Tech Stack:** Python ≥ 3.11 and pytest (oracle, vectors, ctypes harness); portable C11 for the
+core (`cc` on the host, `arm-none-eabi-gcc` 15.3 on the target); ST's CMSIS device headers with
+direct register access (no HAL, LL or RTOS); `make`; OpenOCD with an ST-Link V3 Mini; the KiCad
+10 generators in `hardware/gen` with the kicad-happy skills.
+
+**Spec:** [`../specs/2026-11-07-wl-juicer-supervisor-firmware-design.md`](../specs/2026-11-07-wl-juicer-supervisor-firmware-design.md),
+approved by Jake 2026-11-07. Its parent is
+[`../specs/2026-09-12-wl-juicer-design.md`](../specs/2026-09-12-wl-juicer-design.md), whose
+§2.2, §2.2.1, §4.3, §5.4, §6.2, §6.4, §7 and §12 this plan edits. Firmware-spec sections are
+written `§n`; parent-spec sections are written `parent §n`.
+
+**Sequencing (hardware after two open items).**
+- Task 5d (QUIET's gate drive, on the power sheet) is being implemented in a worktree now.
+- Task 9d Step 8g's final detector may change the sequencer sheet; a design pass is running.
+- **Tasks 8–10 (hardware) start only after both have merged.** Task 9 taps a net in the
+  sequencer's control row, which 8g may touch, so it re-reads that sheet first.
+- Tasks 1–7 and 11–12 depend on no hardware and may run before 8–10.
+- Tasks 13–16 need Task 8's pin map. Task 14 also needs the nets Tasks 9 and 10 add.
+
+## Global Constraints
+
+Exact values, copied from the spec. Every task's requirements implicitly include this section.
+
+- **MCU:** STM32G030C8, **64 KB flash, 8 KB SRAM**, already placed (`gen_juicer_sensors.py`,
+  `_place_mcu`, `_MCU_PIN_MAP`).
+- **The supervisor's whole authority over a dose is withholding ARM.** It has no path to `STEP`,
+  `DIR`, `DOSE_PULSE` or `WITNESS_OUT`. `tests/test_netlist.py`'s reachability walk stays green
+  after every task.
+- **Fail-safe by construction:** at any reset, fault, hang or watchdog trip, ARM is de-asserted
+  and `CFG_PULSE` returns to its disarmed idle level (net HIGH). After any reset the box
+  re-announces before it arms.
+- **Policy generation:** 0–7, sent as a pulse count, **bumped whenever arming policy changes**.
+  **Generation 0 means an untagged development build.**
+- **The full semantic version plus git hash** goes on the status link and into the flash log,
+  **not on the witness line**.
+- **Option (A):** the frame's tail is at least the largest legal fault threshold
+  (`MAX_T_FAULT_MS` = 1400 ms).
+- **Flash, one command:** builds from a clean, tagged commit and refuses a dirty tree. A
+  separate development mode flashes untagged builds as generation 0. It **never mass-erases**,
+  writing only the program region, so the stored revolution count survives a reflash. It embeds
+  the version, flashes, reads back and verifies. It uses an **ST-Link V3 Mini**, with OpenOCD
+  or `st-flash`. It is safe for someone who doesn't know embedded tooling: plain errors, and it
+  verifies by default.
+- **Status link:** one-way, report only, with **no receive path**. Isolated serial: a UART
+  through a digital isolator, with the box floating and the host side powered from the host's
+  USB-serial adapter.
+  - **Format:** text lines with a sequence number and a checksum, at **115200 baud**.
+  - **When:** immediately on any change of arm state, reason or configuration, plus a
+    **heartbeat every 1 s**.
+  - **Reports:** arm state, and which input withheld ARM (air, float, battery, preset, or
+    prime/purge); the overflow with a running count; revolutions since the last tube change;
+    battery voltage; firmware version and configuration.
+  - **`armed` means the hardware gate's output**, not merely the MCU's own `ARM_SW`.
+- **Revolutions:** counted from `STEP` through a one-way buffer into an MCU timer input,
+  **divided by 200**. Nothing reads `ENCODER_Z`. A recessed button inside the lid resets the
+  count when **held about 2 s**. The count persists in flash, wear-levelled, and the next
+  report shows `revs=0`.
+- **Taps:** three one-way buffered taps into the MCU, for `STEP`, the ARM gate and `QUIET`.
+  Each is level-shifted 5 V → 3.3 V, using spare units where they exist.
+- **QUIET:** while QUIET has the air sensor unpowered, hold the last valid air reading. After
+  it releases, ignore the sensor through its start-up time. Use a conservative blanking value
+  until the parent §12 measurement.
+- **ABD_OUT's fail-safe pull-up moves to an always-on rail,** so an unpowered or absent sensor
+  reads **air**.
+- **Battery:** withhold ARM **below 6.55 V**; re-arm **above 6.75 V**. The figure is rested pack
+  voltage, filtered over **1 s**, with the ADC calibrated against **VREFINT**.
+- **Overflow:** report it with a running count, then clear the latch (`QUEUE_OVERFLOW_CLR_N`).
+  **Never withhold ARM for it.**
+- **Anti-goals:**
+  - nothing on the link is evidence of delivery;
+  - no path, electrical or logical, from the host to ARM;
+  - no behaviour that differs with the cable attached or absent;
+  - no conductive path from the box's 0 V to the host's ground;
+  - no continuously lit indicator;
+  - no policy in the platform layer.
+- **Shield bonded at the box end only**, never to the USB adapter's ground. Route the status
+  cable with the coaxes. Functional isolation is enough; state the barrier rating.
+- **Toolchain:** `arm-none-eabi-gcc`, `make`, the ST CMSIS device headers, no HAL or RTOS. The
+  IWDG is on, and the loop kicks it only when it completes a pass.
+- **Non-goals:** host commands of any kind, OTA, any firmware part in a dose, MicroPython, and
+  host-side software (the reader is wl-xcon's work).
+- **The announcement change:**
+  - old records still decode;
+  - the 0 µL record-start sweep passes on the new frame;
+  - the wl-sync note changes only if the frame's timing envelope does.
+- **Hardware discipline:**
+  - every task starts with a failing test;
+  - the kicad-happy `datasheets` and `digikey` skills supply part figures and stock;
+  - ERC 0/0;
+  - a mechanical blast-radius proof;
+  - the kicad-happy analyzers before and after;
+  - regenerate in build order (`gen_juicer.py`, power, interface, sequencer, drive, sensors);
+  - the default suite (`python3 -m pytest -q -n auto`, about 4 min) at each task's end.
+
+## Review Focus
+
+The five inputs this spec implies but no task would otherwise exercise, most likely first. Each
+line's test is added to the task named.
+
+1. **The 32-bit millisecond clock and the 16-bit STEP counter wrapping.** A box left on 49.7
+   days wraps `now_ms`, and the STEP counter wraps every 65 s at 1 kHz. Frames, windows,
+   holds and blanking must measure by modular difference, no step may be lost, and C must agree
+   with Python. Tests: Task 1 `test_a_frame_across_the_uint32_ms_wrap_plays_unchanged`, Task 4
+   `test_the_16_bit_step_counter_wraps_without_losing_steps`, and Task 12's vectors that start at
+   2³² − 5000 ms.
+2. **Late or uneven ticks** (a flash write, an interrupt, a slow pass). Durations come from
+   `now_ms`, so a missed tick never stretches a segment or a window. Tests: Task 1
+   `test_tick_measures_durations_from_now_ms_not_tick_count`, and Task 12's jittered vectors.
+3. **Inputs chattering at the tick rate** (a bouncing float switch, a marginal DIP contact). The
+   link is not flooded. Lines stay at least 50 ms apart, each carries the latest state, and seq
+   stays contiguous. Test: Task 6 `test_chatter_at_tick_rate_is_coalesced_with_contiguous_seq`.
+4. **Power-up in an awkward state** (POR or a held PRIME closing the gate, QUIET asserted, the
+   overflow latch set, the button held, no battery reading yet).
+   - No frame until the gate opens.
+   - Air until the blank expires.
+   - The battery is not OK until a full rested window.
+   - The latch is counted once and cleared.
+   - The button resets only after a full 2 s held from the first tick.
+
+   Tests:
+   - Task 2 `test_power_up_with_the_gate_closed_announces_only_after_it_opens`;
+   - Task 3 `test_power_up_reads_air_until_the_blanking_time_has_passed`;
+   - Task 4 `test_a_latch_found_set_at_power_up_is_counted_and_cleared` and
+     `test_a_button_held_at_power_up_resets_after_2_s_of_ticks`;
+   - Task 5 `test_battery_is_not_ok_until_a_full_rested_window`.
+5. **A flash erase requested during a frame.** The counter can cross a persist boundary
+   mid-announcement. The erase waits until the frame ends, because a 20–40 ms erase stall would
+   stretch a 20 ms config pulse past the decoder's 35 ms ceiling. Tests: Task 4
+   `test_persist_is_never_requested_while_a_frame_is_playing`, and Task 15
+   `test_the_platform_erases_flash_only_through_the_log`.
+
+## Decisions and readings this plan makes
+
+**§8 items, decided here (the spec leaves them to the builder):**
+- **C module layout:** `firmware/core/` holds the policy, portable and hardware-free.
+  `firmware/store/` holds the wear-levelled log, portable and host-tested.
+  `firmware/platform/g030/` holds the target. `firmware/vendor/` holds CMSIS.
+- **Test-vector format:** vectors are generated in-process by `tests/policy_vectors.py` from the
+  Python model and its scenario registry, and fed straight to the C library; no vector file is
+  committed. `python3 -m tests.policy_vectors --dump PATH` writes them as JSON Lines, one
+  scenario per line, with inputs and outputs stored as change lists `[[tick_index, {field:
+  value}], ...]`. The arming-policy projection of that dump is fingerprinted (Task 12) so that
+  a policy change cannot ship without a generation bump.
+- **Report field names and checksum.** One line:
+  `JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> revs=<u32> ovf=<u32> gen=<0-7> fw=<version> cfg=<text> *HH\r\n`.
+  - `HH` is **CRC-8 (poly 0x07, init 0x00, no reflection, no final XOR)** over every byte before
+    ` *`. Its known answer is `crc8(b"123456789") == 0xF4`.
+  - `why` is the comma-joined subset of `air,float,battery,preset,gate,announcing`, in that order.
+  - `cfg` is `<N>rev,<air|noair>,<float|nofloat>`, or `bad:<steps>` for an illegal preset.
+  - The longest line is at most 192 bytes.
+- **Heartbeat.** A line is sent at least every 1000 ms by the core's clock, and lines are at
+  least 50 ms apart. A change inside the 50 ms coalesces into the next line. The interface note
+  tells hosts to treat 2500 ms of silence as unplugged or dead.
+- **Switch and debounce.** 10 kΩ pull-up to `+3V3`, 100 nF to GND, pressed reads LOW. The firmware
+  resets on 2000 ms of continuous press, once per press.
+- **Flash wear-levelling.** The last two 2 KB pages of flash hold a log of 8-byte records. Each
+  page's header record is written last, so a page torn during rollover is ignored. A record is
+  appended every 100 revolutions, at a tube reset, and when a different build first boots.
+- **Pins, isolator, connector, cable, and the STEP buffer:** chosen in Tasks 8–10, by the rules
+  written there.
+
+**Readings of the spec that a task depends on (flagged for Jake in the hand-off):**
+- **R1. The "ARM-gate tap" reads `ARM_GATE_X` = `RUN_PERMIT AND PARK_N`, not `ARM`.**
+  - `ARM = ARM_GATE_X AND ARM_SW` reads LOW whenever `ARM_SW` is LOW, so a tap on `ARM` cannot
+    show whether the gate is open before the firmware arms.
+  - The spec requires the firmware to "announce and assert `ARM_SW` only while the gate is
+    open", and to see a closure mid-frame. Only the gate's hardware half shows either.
+  - So `armed` is reported as `gate open AND ARM_SW asserted`.
+  - If Jake wants `ARM` itself read too, Task 9 adds a fourth channel and Task 6's `armed` reads
+    it directly; nothing else changes.
+- **R2. "Aborts and re-announces if the gate closes mid-frame" aborts the arming attempt, never
+  the frame on the line.**
+  - A frame cut short decodes as a confident **wrong configuration** on the current decoder. In
+    a scratch run, a 2 rev / no-air / float frame cut after its preamble, held HIGH, then
+    followed by the next frame, decoded as **3 rev, air fitted, float not fitted**. A cut
+    followed by a terminator decodes wrong flags too.
+  - So the frame always completes. A closure seen at any tick of it cancels the pending arm, and
+    the box re-announces when the gate opens. Task 2 pins the hazard in a test.
+  - **A reset mid-frame makes the same shape,** and no firmware rule can prevent that. So Task 7
+    also makes the decoder reject any announcement of more than 4 fields. That turns every such
+    merge into a Fault. It is a plan decision, stated in Task 7 with its cost.
+- **R3. "Into the flash log" means the on-chip wear-levelled log.** It records the firmware
+  identity (semver and git hash) when a different build first boots. The image also carries
+  the version at a fixed symbol, which the flash script reads back.
+- **R4. Direct register access, not LL.** The platform touches eight peripherals in simple
+  ways. LL would add a third vendored package (BSD-3) for none of them, so the vendored set
+  stays the two Apache-2.0 CMSIS packages.
+- **R5. OpenOCD, not `st-flash`.** Its `program <elf> verify` erases only the sectors the ELF
+  covers, it dumps memory for the readback checks, and the project uses one tool. Neither tool
+  is installed on this dws yet (checked 2026-11-07); Task 16 installs it.
+- **R6. A 1 ms tick replaces the 50 ms pass, and every duration is measured from `now_ms`.**
+  This is what lets the gate be sampled during a frame and the heartbeat continue through one.
+- **R7. The generation field carries generation + 1 pulses (1–8).** A zero-pulse field cannot
+  exist on the line; the flags field already uses the same +1.
+- **R8. The always-on rail for ABD_OUT's pull-up is `+5V`, not `+3V3`.** Through `down_shift()`'s
+  0.5875 ratio, a 3.3 V pull-up lands near 1.94 V at the MCU, under its 2.42 V V_IH, and an
+  absent sensor would read liquid.
+- **R9. The status link's isolator and connector go on the sensors sheet,** beside the MCU, so
+  no contract net is added for it. The connector's shell goes on `CHASSIS`, as the BNC shells do.
+
+## File structure
+
+| Path | Responsibility |
+|---|---|
+| `wl_juicer/supervisor.py` | Policy oracle: level meanings, arming, announcement, the 1 ms tick and its monitors |
+| `wl_juicer/status_link.py` | The status line's codec: format, parse, CRC-8. The reference wl-xcon reads |
+| `wl_juicer/witness.py` | Decoder: gains the generation field (Task 7) |
+| `tests/supervisor_board.py` | Board model (mux, inverters, gate, QUIET, STEP, doses) and the scenario registry |
+| `tests/policy_vectors.py`, `tests/ccore.py` | Vector generation from the Python; ctypes binding and build of the C core |
+| `firmware/core/*.c,*.h` | The policy core in portable C, a mirror of `supervisor.py` |
+| `firmware/core/policy_generations.json` | Policy generation → fingerprint of the arming policy |
+| `firmware/store/counter_log.c,h` | The wear-levelled log, over an abstract flash interface |
+| `firmware/platform/g030/` | Startup, linker script, clock, time base, IWDG, pins, DIP read, STEP timer, ADC, UART, flash |
+| `firmware/vendor/` | CMSIS-Core (Arm) and cmsis_device_g0 (ST), with licences and a sha256 manifest |
+| `firmware/Makefile` | `host` (shared library), `target` (ELF), `size`, `clean` |
+| `firmware/tools/flash.py`, `firmware/tools/counter_log.py` | The guarded flash command; a Python reader of the log region |
+| `firmware/README.md` | Build, test, flash, wiring, plain-error table |
+| `hardware/mcu/stm32g030c8_pins.json` | Pad → port pin → alternate functions, transcribed from DS12991 (Task 8) |
+| `docs/wl-xcon-interface-note.md` | The status link's contract, handed to wl-xcon |
+
+---
+
+## Track F-1: the Python policy, the oracle the C must match
+
+### Task 1: The 1 ms tick, behaviour-preserving **[agent]**
+
+**Files:**
+- Modify: `wl_juicer/supervisor.py`. Add the tick, and repoint the module docstring's
+  MicroPython caveat at `firmware/core/`.
+- Create: `tests/supervisor_board.py`, `tests/test_supervisor_tick.py`
+- Modify: `tests/test_supervisor.py`. Every `firmware`-fixture test moves to the board model;
+  the pass-level `loop_step` tests are unchanged.
+- Delete: `firmware/main.py`
+- Modify: `firmware/README.md`, one line: `main.py` is removed and the C firmware replaces it
+  (the full rewrite is Task 16).
+
+**Interfaces:**
+- Consumes: `loop_step`, `LoopState`, `config_frame`, `ArmInputs`, `preset_from_serial`,
+  `cfg_pulse_mcu_level`, `arm_sw_mcu_level`, all unchanged.
+- Produces in `wl_juicer/supervisor.py`:
+  - `elapsed_ms(now_ms: int, since_ms: int) -> int`, which is `(now_ms - since_ms) & 0xFFFF_FFFF`.
+    Every duration in the core is measured with it, and nothing counts ticks.
+  - `preset_from_samples(samples: int) -> int`, where sample k is bit k of a uint16. It equals
+    `preset_from_serial` of the unpacked list.
+  - `BuildInfo(policy_generation: int, fw_version: str)`, frozen.
+  - `RawInputs`, frozen, all ints: `abd_out, float_sw, bypass, preset_samples, battery_ok`.
+    `battery_ok` is an interim bool until Task 5 replaces it.
+  - `TickOutputs(arm_sw_mcu: int, cfg_pulse_mcu: int)`, frozen.
+  - `FramePlayer(segments: tuple[tuple[int, int], ...], start_ms: int, then: tuple, gate_closed_seen: bool = False)`.
+  - `SupervisorState(loop: LoopState, player: FramePlayer | None, arm_sw: bool, cfg_net: int)`,
+    frozen, with `SupervisorState.at_power_up(now_ms: int) -> SupervisorState`.
+  - `supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int, build: BuildInfo) -> tuple[SupervisorState, TickOutputs]`.
+- Produces in `tests/supervisor_board.py`:
+  - `BoardModel(script, *, start_ms=0, tick_ms=1, build=BuildInfo(0, "0.0.0-test"))`, with
+    `.env`, `.t`, `.run(until_ms)`, `.tr` (witness `Transition`s), `.arm_net`, `.state` (the
+    latest `SupervisorState`), `.events(decode_config)` and `.reset_mcu()`.
+  - `.arm_writes: list[tuple[int, int]]`, holding every change of the ARM_SW MCU level as
+    `(ms, level)`.
+  - `.at(t_ms: float, **env_changes)`, which schedules an environment change at any time,
+    including between ticks. Witness transitions are recorded at the exact time.
+  - `cascade_read(word) -> list[int]`, moved here from `test_supervisor.py`.
+  - `pack_samples(bits) -> int`.
+  - `SCENARIOS: dict[str, Callable[[], BoardModel]]`, filled by a decorator `scenario(name)`.
+- Later tasks add fields to `RawInputs`, `TickOutputs` and `SupervisorState`, and parameters to
+  `at_power_up`. Each says so in its own Interfaces block.
+
+**Approach.**
+- **The board model** reproduces the old Rig's electrical model. It has the DIP cascade, ONE
+  inverter on `CFG_PULSE`, a non-inverting `ARM_SW`, and `WITNESS = (ARM_SW AND gate) ?
+  DOSE_PULSE : CFG_PULSE`, with `DOSE_PULSE` idling LOW. It calls `supervisor_tick` every
+  `tick_ms`.
+- **The tick does this, in order:**
+  1. Raw levels become `ArmInputs` through the existing level-meaning functions.
+  2. If a frame is playing, output the level of the segment that contains
+     `elapsed_ms(now, start_ms)`.
+  3. On the first tick at or after the frame's end, run its deferred actions, then fall
+     through to step 4.
+  4. Otherwise call `loop_step` and execute its actions:
+     - `arm` sets `ARM_SW`;
+     - `cfg_idle` sets the CFG net HIGH;
+     - `emit` starts a `FramePlayer` at `now`, deferring the actions after it.
+- **`loop_step` is unchanged.** Its old "next pass after the frame" is now "the first tick
+  after the frame".
+- **Each ported Rig scenario** becomes a named function in `SCENARIOS`, so Task 12 can turn every
+  one into a vector. The `test_supervisor.py` test that ran it now calls it from the registry.
+
+- [ ] **Step 1: Write the failing tick tests** in `tests/test_supervisor_tick.py`
+
+`cfg`, `kinds_of`, `DEC`, `DEC_MAX`, `OWN_1KHZ` and `GOOD` are the existing helpers in
+`tests/test_supervisor.py`. Any other lower-case name in an assertion, in this task or a later
+one, is a helper local to that test file.
+
+```python
+def test_tick_plays_the_frame_segment_by_segment_from_now_ms():
+    # good inputs from t=0; record the CFG net every ms until the frame ends
+    assert cfg_net_by_ms == [lvl for lvl, d in config_frame(cfg(1)) for _ in range(int(d))]
+
+def test_arm_rises_on_the_first_tick_after_the_terminator_and_never_during_the_frame():
+    frame_ms = sum(int(d) for _, d in config_frame(cfg(1)))
+    assert next(t for t, lvl in board.arm_writes if lvl == 1) == frame_ms
+
+def test_tick_measures_durations_from_now_ms_not_tick_count():          # Review Focus 2
+    # ticks at seeded-random spacing of 1-3 ms
+    assert all(0 <= seen - edge < 3 for edge, seen in boundaries)
+
+def test_a_frame_across_the_uint32_ms_wrap_plays_unchanged():          # Review Focus 1
+    assert levels(start_ms=2**32 - 1000) == levels(start_ms=0)
+
+def test_a_reset_mid_terminator_leaves_the_line_at_disarmed_idle_and_reannounces():
+    # 50 ms into the 100 ms terminator: board.reset_mcu() floats the outputs (the board's pulls
+    # give ARM_SW 0 and CFG net 1), and the state becomes at_power_up
+    assert witness_level_at(board, reset_ms + 1) == 1
+    assert kinds_of(board.events(DEC_MAX)) == [
+        "Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+    assert volume_ul(board.events(DEC_MAX), DEC_MAX) == 0.0
+```
+
+- [ ] **Step 2: Run, and see them fail**
+
+Run: `python3 -m pytest tests/test_supervisor_tick.py -q`
+Expected: FAIL, `ImportError: cannot import name 'supervisor_tick'`.
+
+- [ ] **Step 3: Implement** the Interfaces above in `wl_juicer/supervisor.py` and
+  `tests/supervisor_board.py`.
+
+- [ ] **Step 4: Port every Rig test in `tests/test_supervisor.py` to the board model**
+  - Keep each name and each assertion. Move scripts keyed to `rig.iteration` onto times that
+    preserve each scenario's intent (for example, the reservoir drops after the first arm and
+    recovers before the run ends).
+  - The ported tests: `test_power_up_into_a_good_state_announces_before_it_arms`,
+    `test_disarm_then_rearm_announces_again`,
+    `test_a_change_while_disarmed_and_the_rearm_are_both_announced`,
+    `test_the_announcement_reflects_the_bypass_link_and_the_dip`,
+    `test_a_default_board_with_air_never_arms_and_never_forges_a_dose`,
+    `test_a_revolution_reduction_while_armed_forges_no_dose_under_the_old_snapshot`,
+    `test_a_reduction_while_disarmed_then_a_prompt_rearm_forges_no_dose`,
+    `test_air_appearing_during_the_frame_means_arm_never_rises`,
+    `test_a_gate_held_closed_longer_than_t_fault_reads_as_a_fault_not_a_dose`, and the three
+    N-2 tests with the `gate_rising_after_arm` helper.
+  - `test_no_battery_threshold_means_it_never_arms` becomes
+    `test_a_battery_not_ok_means_it_never_arms`.
+  - The N-2 tests keep today's outcomes, ShortHigh and the strict xfail, because this task
+    changes no policy.
+    - The old helper's HIGH lasted `delay_ms` + one 50 ms pass, and the tick has no 50 ms pass.
+      So measure the delay from the arm write itself, and set each delay so the HIGH has the
+      width the test asserts. Those widths, 50 ms and 200 ms, stay exactly as they are.
+  - **Delete** `test_arm_is_withdrawn_when_the_loop_raises` and
+    `test_an_exception_mid_terminator_leaves_arm_low_and_the_line_at_disarmed_idle`. They tested
+    `main.py`'s `finally`, which does not survive. Their property now rests on three things:
+    - the board's pulls, pinned by Task 8's netlist test;
+    - `test_a_reset_mid_terminator_...` above;
+    - the IWDG bench row (Task 13).
+
+- [ ] **Step 5: Run the supervisor and witness tests**
+
+Run: `python3 -m pytest tests/test_supervisor.py tests/test_supervisor_tick.py tests/test_witness.py -q -n auto`
+Expected: all pass; `test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose`
+still XFAIL (2 cases).
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add wl_juicer/supervisor.py tests/supervisor_board.py tests/test_supervisor_tick.py tests/test_supervisor.py firmware/README.md
+git rm firmware/main.py
+git commit -m "supervisor: a 1 ms tick that plays the frame from now_ms; Rig ported to a board model; main.py retired"
+```
+
+---
+
+### Task 2: The ARM-gate input: announce and arm only while the gate is open (closes N-2) **[agent]**
+
+**Files:**
+- Modify: `wl_juicer/supervisor.py`
+- Modify: `tests/supervisor_board.py` (the gate is driven by the scenario, as PRIME/PURGE/park/POR do)
+- Create: `tests/test_supervisor_gate.py`
+- Modify: `tests/test_supervisor.py` (`OTHER_REFUSALS`, the unknown-input test, the N-2 tests)
+
+**Interfaces:**
+- Consumes: Task 1's `supervisor_tick`, `FramePlayer`, `RawInputs`, `BoardModel`.
+- Produces:
+  - `ArmInputs.gate_open: bool` replaces `priming_or_purging`, which never had an MCU input. It
+    is `True` when `ARM_GATE_X` (`RUN_PERMIT AND PARK_N`) is HIGH (R1).
+  - `gate_open_from_level(level: int) -> bool`, which is `level == 1`. This states the requirement
+    Task 9 builds: a non-inverting tap, reading LOW (closed) when its source is unpowered or
+    broken.
+  - `RawInputs.gate: int`.
+  - `arm_inputs_from_levels(abd_out, bypass, float_sw, preset_steps, battery_ok, gate)`. The
+    `vbat_adc_mv`, `min_vbat_mv` and `priming_or_purging` parameters go. `battery_ok` is passed
+    in, from `RawInputs.battery_ok` now and from Task 5's monitor later, and `abd_out` is the
+    effective level after Task 3's hold. `battery_ok_from_adc` stays, unused, until Task 5
+    deletes it.
+
+**Policy:**
+- `should_arm` refuses while `not gate_open`.
+- `loop_step`'s disarmed-change announcement also requires `gate_open`.
+- **In the tick:**
+  - `FramePlayer.gate_closed_seen` latches if any tick of the frame reads the gate closed.
+  - At the frame's end, a latched closure cancels a pending arm. CFG goes to idle HIGH and
+    `pending_arm` clears.
+  - The box then re-announces on the next rising edge of `should_arm`, which needs the gate
+    open (R2).
+  - A closure while armed makes `should_arm` false, so `loop_step` withdraws `ARM_SW` on that
+    tick.
+
+- [ ] **Step 1: Write the failing tests** in `tests/test_supervisor_gate.py`
+
+```python
+def test_should_arm_refuses_while_the_gate_is_closed():
+    assert should_arm(replace(GOOD, gate_open=False)) is False
+    assert should_arm(replace(GOOD, gate_open=False, air_sensor_bypassed=True)) is False
+
+def test_nothing_is_announced_while_the_gate_is_closed():
+    # gate closed, every other input good; then a DIP change while disarmed
+    assert board.tr == [Transition(0.0, 1)]
+
+def test_power_up_with_the_gate_closed_announces_only_after_it_opens():   # Review Focus 4
+    assert first_pulse_ms >= open_ms + CONFIG_LEAD_MS
+
+def test_a_gate_closing_mid_frame_completes_the_frame_then_refuses_and_reannounces():
+    ev = board.events(OWN_1KHZ)
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+    assert volume_ul(ev, OWN_1KHZ) == 0.0 and board.arm_net == 1
+
+@pytest.mark.parametrize("closed_ms", [1, 10, 50, 103, 200, 297, 400, 999, 1500])
+@pytest.mark.parametrize("dec", [DEC_MAX, DEC, OWN_1KHZ])
+def test_a_gate_closing_while_armed_withdraws_arm_sw_and_reannounces_before_rearming(closed_ms, dec):
+    t, lvl = next((t, l) for t, l in board.arm_writes if t >= close_ms)
+    assert lvl == 0 and t - close_ms <= 1                              # withdrawn within a tick
+    assert not [e for e in board.events(dec) if isinstance(e, Dose)]
+    assert volume_ul(board.events(dec), dec) == 0.0
+
+def test_a_frame_cut_short_and_followed_by_the_next_decodes_a_wrong_configuration():
+    """Why R2 never truncates a frame on the line. cfg(2, air=False, flt=True), cut after its
+    preamble, 5 ms HIGH, then the whole next frame. Task 7 rewrites this test when its field-count
+    rule turns the same shape into a Fault."""
+    ann = [e for e in events if isinstance(e, ConfigAnnouncement)][0]
+    assert (ann.revolutions_per_dose, ann.air_sensor_fitted, ann.float_switch_fitted) == (3, True, False)
+```
+
+- [ ] **Step 2: Rewrite the N-2 tests in `tests/test_supervisor.py`**
+  - **`test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose`:** remove its
+    `xfail(strict=True)`. Its new shape is the race: the gate closes 0.5 ms after the tick that
+    asserts `ARM_SW`, then opens again after delays of 0, 50, 103, 150, 297, 400 and 999 ms.
+    Across DEC and own-1kHz, assert volume first, then no Dose, then that the box re-announced
+    and ended armed. **This is N-2's strict xfail turning into a passing test.**
+  - **`test_n2_gate_high_under_a_four_revolution_snapshot_is_a_short_high`** and
+    **`test_a_gate_rising_within_the_minimum_after_arm_is_refused_under_any_snapshot`:** their
+    old shape cannot occur any more. The helper opened the gate only after an arm write, and the
+    firmware now never writes one into a closed gate.
+    - Rewrite both on the race shape above, with the gate reopening 200 ms and 50 ms after it
+      closed. Keep their history in the docstrings.
+    - Assert the new outcome: Fault then ConfigAnnouncement, no ShortHigh, 0 µL.
+    - Delete the `gate_rising_after_arm` helper once nothing uses it.
+  - **`OTHER_REFUSALS`:** `"priming_or_purging"` becomes `"gate_closed": dict(gate_open=False)`.
+  - **`test_an_unknown_input_never_arms`:** its field list swaps `priming_or_purging` for
+    `gate_open`.
+  - **`test_battery_with_no_threshold_or_no_reading_is_not_ok`:** its battery cases move to
+    Task 5. Delete it here, with a one-line pointer.
+
+- [ ] **Step 3: Run, and see them fail**
+
+Run: `python3 -m pytest tests/test_supervisor_gate.py tests/test_supervisor.py -q -n auto`
+Expected: FAIL. `ArmInputs` has no `gate_open`, and the rewritten N-2 cases count a Dose.
+
+- [ ] **Step 4: Implement** the policy above.
+
+- [ ] **Step 5: Run the same command.** Expected: all pass. **No XFAIL remains in
+  `tests/test_supervisor.py`.**
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add wl_juicer/supervisor.py tests/supervisor_board.py tests/test_supervisor_gate.py tests/test_supervisor.py
+git commit -m "supervisor: announce and arm only while the ARM gate is open; a closure cancels the arm and re-announces (N-2 closed in the model)"
+```
+
+---
+
+### Task 3: The QUIET hold and blanking **[agent]**
+
+**Files:**
+- Modify: `wl_juicer/supervisor.py`, `tests/supervisor_board.py`
+- Create: `tests/test_supervisor_quiet.py`
+
+**Interfaces:**
+- Consumes: Task 2's tick.
+- Produces:
+  - `ABD_STARTUP_BLANK_MS = 1000`. This is the plan's conservative value; the parent §12 row
+    Task 9 adds measures the real one.
+  - `quiet_asserted_from_level(level: int) -> bool`, which is `level == 1`. `QUIET` is
+    `OR(QUIET_PARTIAL, QUIET_SW)`, HIGH = sensor unpowered (`gen_juicer_sequencer.py`
+    `_place_control_logic`). Task 9 builds the tap non-inverting, and a broken one reads LOW.
+  - `AirHold(held_high: bool, blank_until_ms: int, quiet_was: bool)`, with
+    `AirHold.at_power_up(now_ms) -> AirHold`. That is held air, blanked until
+    `now + ABD_STARTUP_BLANK_MS`.
+  - `air_hold_step(h: AirHold, abd_out_high_raw: bool, quiet_asserted: bool, now_ms: int) -> tuple[AirHold, bool]`.
+    It returns the effective `abd_out_high` that the tick passes into `ArmInputs`.
+  - `RawInputs.quiet: int`, and `SupervisorState.air: AirHold`.
+  - `BoardModel.request_dose(at_ms, revolutions)`. If ARM is high then, the model raises
+    `DOSE_PULSE` for 200N ms, asserts QUIET from the dose's start to 50 ms after it ends, and
+    reads the sensor's raw output as air while it is unpowered, as an always-on pull-up makes it
+    (R8).
+
+**Rules:**
+- While QUIET is asserted, return the held value.
+- When QUIET releases, set `blank_until = now + ABD_STARTUP_BLANK_MS`.
+- Before `blank_until`, return the held value.
+- After it, `held = raw` and return it.
+- A QUIET re-assertion during the blank holds, and its release restarts the blank.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_quiet_holds_the_last_trusted_reading():
+    assert effective(raw_air=True, during_quiet=True, held_before=False) is False
+def test_air_before_quiet_stays_air_through_it():
+    assert effective(raw_air=False, during_quiet=True, held_before=True) is True
+def test_after_quiet_releases_the_sensor_is_ignored_for_the_blanking_time():
+    assert eff_at(release + 999) is False and eff_at(release + 1000) is True   # raw air throughout
+def test_a_quiet_reasserted_during_the_blank_holds_and_restarts_it():
+    assert eff_at(second_release + 999) is False and eff_at(second_release + 1000) is True
+def test_power_up_reads_air_until_the_blanking_time_has_passed():         # Review Focus 4
+    assert eff_at(999) is True and eff_at(1000) is False                     # raw liquid from t=0
+def test_doses_do_not_withdraw_arm_while_the_unpowered_sensor_reads_air():
+    # armed at armed_ms; 20 doses at 4/s; raw air during each QUIET window
+    assert all(lvl == 1 for t, lvl in board.arm_writes if t >= armed_ms)
+    assert volume_ul(ev, OWN_1KHZ) == 20 * 50.0
+def test_air_after_the_blank_withdraws_arm():
+    # raw air persists after the last dose's QUIET releases at release_ms
+    assert next(t for t, lvl in board.arm_writes if lvl == 0) == release_ms + ABD_STARTUP_BLANK_MS
+```
+
+- [ ] **Step 2: Run, and see them fail.**
+  `python3 -m pytest tests/test_supervisor_quiet.py -q`. Expected: ImportError on `AirHold`.
+- [ ] **Step 3: Implement**, and wire `air_hold_step` into the tick ahead of `ArmInputs`.
+- [ ] **Step 4: Run** `python3 -m pytest tests/test_supervisor_quiet.py tests/test_supervisor*.py -q -n auto`.
+  Expected: all pass.
+- [ ] **Step 5: Commit** with `-m "supervisor: hold the air reading through QUIET and blank the sensor's start-up"`.
+
+---
+
+### Task 4: The two counters: overflow, and revolutions from STEP **[agent]**
+
+**Files:**
+- Modify: `wl_juicer/supervisor.py` (remove `RevolutionCounter`), `tests/supervisor_board.py`
+- Create: `tests/test_supervisor_counters.py`
+
+**Interfaces:**
+- Consumes: Task 3's tick and `BoardModel.request_dose`.
+- Produces, for the overflow:
+  - `queue_overflow_from_level(level: int) -> bool`, which is `level == 1`. The latch output
+    `QUEUE_OVERFLOW = NAND(OVERFLOW_EVENT_N, QUEUE_OVERFLOW_BAR)` is HIGH when set
+    (`gen_juicer_sequencer.py` `_place_queue_guard`), down-shifted non-inverting to PB13.
+  - `overflow_clr_mcu_level(clear: bool) -> int`, which is `1 if clear else 0`, through ONE
+    inverter to the active-low `QUEUE_OVERFLOW_CLR_N`.
+  - `OVERFLOW_CLR_MS = 5`.
+  - `OverflowMonitor(count: int, prev_latched: bool, clr_until_ms: int | None)`, and
+    `overflow_step(o, latched: bool, now_ms: int) -> tuple[OverflowMonitor, bool]`, whose second
+    value is "assert the clear".
+- Produces, for the revolutions:
+  - `tube_reset_pressed_from_level(level: int) -> bool`, which is `level == 0`. Task 10 builds
+    a pull-up with the switch to GND.
+  - `TUBE_RESET_HOLD_MS = 2000` and `REVS_PERSIST_EVERY = 100`.
+  - `RevolutionMonitor(steps: int, hw_last: int, last_step_ms: int | None, press_since_ms: int | None, reset_done: bool, saved_revs: int)`
+    with `.revs` = `steps // STEPS_PER_REVOLUTION`.
+  - `revolution_step(r, step_count_hw: int, reset_pressed: bool, now_ms: int) -> RevolutionMonitor`.
+    The delta is `(step_count_hw - hw_last) & 0xFFFF`.
+- Produces in the tick and board model:
+  - `RawInputs` gains `step_count`, `tube_button` and `queue_overflow`.
+  - `TickOutputs` gains `overflow_clr_mcu: int` and `persist_revs: int | None`.
+  - `SupervisorState` gains `overflow: OverflowMonitor` and `revs: RevolutionMonitor`;
+    `SupervisorState.at_power_up(now_ms, stored_revs: int = 0)`.
+  - `BoardModel.persists: list[tuple[int, int]]`, holding every requested persist as
+    `(ms, revs)`.
+  - The board model counts 200N STEP edges per dose, and 1000 a second while a scripted
+    PRIME or PURGE holds the gate closed.
+- `STEPS_PER_REVOLUTION` is the commanded full-step count, which is what `STEP` carries, so
+  the constant's warning about encoder counts does not apply. The docstring says so.
+
+**Rules:**
+- **Overflow.** Count each low-to-high change of the latch. Assert the clear for
+  `OVERFLOW_CLR_MS` after each one. A latch found set on the first tick counts as a change.
+  Never withhold ARM.
+- **Tube reset.** Reset once per press, after `TUBE_RESET_HOLD_MS` of continuous press measured
+  from the first pressed tick; a release restarts the hold. A reset sets `steps = 0` and
+  requests a persist.
+- **Persist.** Request a persist when `revs - saved_revs >= REVS_PERSIST_EVERY` or after a reset.
+  **Never request one while a frame is playing**; a due persist waits for the frame's end.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_overflow_is_counted_once_per_latch_and_cleared():
+    assert counts == [1, 2] and clr_ms == [5, 5]
+def test_overflow_never_withholds_arm():
+    assert all(lvl == 1 for t, lvl in board.arm_writes if t >= armed_ms)
+    assert board.state.overflow.count == 3
+def test_a_latch_found_set_at_power_up_is_counted_and_cleared():        # Review Focus 4
+    assert mon.count == 1 and clear_on_first_tick is True
+def test_a_stuck_latch_is_counted_once():
+    assert mon.count == 1   # latch never clears for 10 s
+def test_revolutions_are_commanded_steps_over_200_including_purge():
+    assert board.state.revs.revs == 20 * 1 + 50   # 20 one-rev doses + 10 s of PURGE at 1 kHz
+def test_the_16_bit_step_counter_wraps_without_losing_steps():          # Review Focus 1
+    assert mon.steps == 70_000              # hw counter started at 65_000
+def test_holding_the_button_2_s_resets_once():
+    assert revs_at(press + 1999) == 37 and revs_at(press + 2000) == 0 and resets_in_10_s == 1
+def test_a_bouncing_press_does_not_reset():
+    assert resets == 0                       # 1500 ms, 1 ms release, 1500 ms
+def test_a_button_held_at_power_up_resets_after_2_s_of_ticks():         # Review Focus 4
+    assert reset_ms == 2000
+def test_the_count_resumes_from_the_stored_value():
+    assert at_power_up(0, stored_revs=12_873).revs.revs == 12_873
+def test_persist_is_requested_every_100_revs_and_at_a_reset():
+    assert [revs for _, revs in board.persists] == [100, 200, 0]
+def test_persist_is_never_requested_while_a_frame_is_playing():         # Review Focus 5
+    assert all(not playing_at(t) for t, _ in board.persists) and board.persists
+```
+
+- [ ] **Step 2: Run, and see them fail.** `python3 -m pytest tests/test_supervisor_counters.py -q`
+- [ ] **Step 3: Implement**, wiring both monitors into the tick. Delete `RevolutionCounter`.
+  Grep shows only `firmware/main.py` used it, and Task 1 deleted that.
+- [ ] **Step 4: Run** `python3 -m pytest tests/test_supervisor*.py -q -n auto`. Expected: all pass.
+- [ ] **Step 5: Commit** with `-m "supervisor: count and clear queue overflows; revolutions from STEP/200 with a 2 s tube reset; persist outside frames"`.
+
+---
+
+### Task 5: The battery: VREFINT-calibrated, rested, 1 s filter, 6.55/6.75 V **[agent]**
+
+**Files:**
+- Modify: `wl_juicer/supervisor.py` (remove `battery_ok_from_adc`), `tests/supervisor_board.py`
+- Create: `tests/test_supervisor_battery.py`
+- Modify: `tests/test_supervisor.py`. `test_a_battery_not_ok_means_it_never_arms` moves to the
+  ADC-based board model, as `test_a_board_with_no_rested_battery_reading_never_arms`.
+
+**Interfaces:**
+- Consumes: Task 4's `RevolutionMonitor.last_step_ms`.
+- Produces the constants `VBAT_OFF_MV = 6550`, `VBAT_ON_MV = 6750`, `VBAT_WINDOW_MS = 1000`,
+  `VBAT_REST_MS = 100`, `VBAT_MIN_SAMPLES = 100`, `VREFINT_CAL_VDDA_MV = 3000` (confirmed in
+  Step 1) and `ADC_FULL_SCALE = 4095`.
+- Produces `vbat_mv_from_adc(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int | None`:
+  - `None` if `vrefint_raw == 0`;
+  - otherwise exactly
+    `(VBAT_ADC_DIVIDER * VREFINT_CAL_VDDA_MV * vrefint_cal * vbat_raw) // (vrefint_raw * ADC_FULL_SCALE)`,
+    in integer arithmetic, so that C can match it bit for bit.
+- Produces the monitor:
+  - `BatteryMonitor(filtered_mv: int | None, ok: bool, window_start_ms: int, window_sum: int, window_n: int)`;
+  - `battery_step(b, vbat_mv: int | None, rested: bool, now_ms: int) -> BatteryMonitor`.
+- Changes the tick and inputs:
+  - `RawInputs.battery_ok` is replaced by `vbat_raw` and `vrefint_raw`;
+  - `SupervisorState` gains `battery: BatteryMonitor` and `vrefint_cal: int`;
+    `SupervisorState.at_power_up(now_ms, stored_revs=0, vrefint_cal: int = 0)`;
+  - the tick's `rested` is: no STEP edge on this tick, and none within `VBAT_REST_MS`.
+
+**Rules:**
+- **Rested samples only.** Average the rested samples over consecutive `VBAT_WINDOW_MS` windows
+  (`sum // n`). A window with fewer than `VBAT_MIN_SAMPLES` keeps the previous `filtered_mv`.
+- **Hysteresis.** `ok` turns on at `filtered_mv >= VBAT_ON_MV` and off at
+  `filtered_mv < VBAT_OFF_MV`.
+- **Fail-safe start.** `ok` is False until the first full window.
+- **The arithmetic behind the thresholds**, for the docstring: 6.55 V − 134 mV (parent §5.4's
+  dose sag) = 6.416 V, at or above the 6.4 V floor where the torque margin was analysed (parent
+  §5.1). Task 8 checks whether the measurement's own error leaves that true.
+
+- [ ] **Step 1: Confirm `VREFINT_CAL`'s address and its VDDA from DS12991.**
+  - Invoke **kicad-happy:datasheets** through the Skill tool.
+  - Record the revision, table and page in the constant's comment.
+  - If the extraction cannot run, state the error and stop. Do not write a remembered figure.
+- [ ] **Step 2: Write the failing tests**
+
+```python
+def test_vbat_mv_from_adc_cancels_the_rail():
+    # one VBAT of 7000 mV read at VDDA 3.0, 3.3 and 3.465 V (raw values computed by hand)
+    assert {vbat_mv_from_adc(*r) for r in reads} <= {6999, 7000}
+def test_a_zero_vrefint_reading_is_discarded():
+    assert vbat_mv_from_adc(1800, 0, 1655) is None
+def test_battery_is_not_ok_until_a_full_rested_window():                 # Review Focus 4
+    assert ok_at(999) is False and ok_at(1000) is True                     # 7.4 V from t=0
+def test_hysteresis_turns_off_below_6550_and_on_at_6750():
+    assert ok_after(6749) is False and ok_after(6750) is True
+    assert ok_after(6550) is True and ok_after(6549) is False
+def test_samples_taken_while_stepping_are_not_rested():
+    assert mon.filtered_mv == 6600     # 6.466 V loaded samples during doses are ignored
+def test_a_window_with_too_few_rested_samples_holds_the_last_value():
+    assert mon.filtered_mv == 7000     # a sustained 4/s burst
+def test_a_flat_battery_withdraws_arm_and_the_line_reads_fault():
+    assert board.arm_net == 0 and kinds_of(ev)[-1] == "Fault"
+```
+
+- [ ] **Step 3: Run, and see them fail.** `python3 -m pytest tests/test_supervisor_battery.py -q`
+- [ ] **Step 4: Implement**; the board model's `env["vbat_mv"]` becomes ADC raw values at a
+  scripted VDDA.
+- [ ] **Step 5: Run** `python3 -m pytest tests/test_supervisor*.py -q -n auto`. Expected: all pass.
+- [ ] **Step 6: Commit** with `-m "supervisor: battery off below 6.55 V, on at 6.75 V, rested, 1 s filter, VREFINT-calibrated"`.
+
+---
+
+### Task 6: Reasons, `armed`, and the status line **[agent]**
+
+**Files:**
+- Modify: `wl_juicer/supervisor.py`
+- Create: `wl_juicer/status_link.py`, `tests/test_status_link.py`, `tests/test_supervisor_reports.py`
+
+**Interfaces:**
+- Consumes: every monitor from Tasks 3–5, and `BuildInfo`.
+- Produces in `supervisor.py`:
+  - the reason bits `REASON_AIR = 1`, `REASON_FLOAT = 2`, `REASON_BATTERY = 4`,
+    `REASON_PRESET = 8`, `REASON_GATE = 16`, `REASON_ANNOUNCING = 32`;
+  - `REASON_NAMES = ("air", "float", "battery", "preset", "gate", "announcing")`;
+  - `withheld_by(i: ArmInputs) -> int`. It sets `REASON_AIR` only for `abd_out_high and not
+    air_sensor_bypassed`, and never sets `REASON_ANNOUNCING`;
+  - `should_arm` is rewritten as `withheld_by(i) == 0`;
+  - `REPORT_HEARTBEAT_MS = 1000` and `REPORT_MIN_SPACING_MS = 50`;
+  - `TickOutputs.report: bytes | None`;
+  - `SupervisorState` gains `report_seq: int`, `last_report_ms: int | None` and
+    `last_report_key: tuple | None`;
+  - `BoardModel.lines: list[tuple[int, bytes]]`, holding every report as `(ms, line)`.
+- Produces in `status_link.py`:
+  - `STATUS_PREFIX = "JUICER"`, `REPORT_MAX_LEN = 192`, `FW_VERSION_MAX_LEN = 32`;
+  - `crc8(data: bytes) -> int`;
+  - `StatusReport(seq: int, armed: bool, why: int, vbat_mv: int | None, revs: int, ovf: int, gen: int, fw: str, cfg: str)`;
+  - `config_text(config: JuicerConfig | None, preset_steps: int) -> str`;
+  - `format_status_line(r: StatusReport) -> bytes`, in the format under "Decisions" above. `vbat`
+    is `f"{mv // 1000}.{(mv % 1000) // 10:02d}"`, truncated, or `none`;
+  - `parse_status_line(line: bytes) -> StatusReport`, which raises `ValueError` on a bad CRC or
+    format.
+
+**Rules:**
+- **`armed`** = `loop.armed and inputs.gate_open` (R1).
+- **The mask** is `withheld_by(inputs)`, OR `REASON_ANNOUNCING` while a frame plays or an arm is
+  pending, and 0 while armed.
+- **The change key** is `(armed, mask, cfg)`.
+- **When a line is sent:**
+  - when the key changes and `REPORT_MIN_SPACING_MS` has passed since the last line;
+  - or when `REPORT_HEARTBEAT_MS` has passed since the last line.
+- **`seq`** starts at 0 at power-up, increments by exactly 1 for each line generated, and wraps
+  at 2³².
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+# tests/test_status_link.py
+def test_crc8_known_answer():
+    assert crc8(b"123456789") == 0xF4
+def test_a_line_has_the_spec_fields_in_order_and_a_crc():
+    assert line.startswith(b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 fw=1.0.0+abc1234 cfg=2rev,air,float *")
+    assert line.endswith(b"\r\n") and int(line[-4:-2], 16) == crc8(line[:line.index(b" *")])
+@pytest.mark.parametrize("mask", range(64))
+def test_parse_round_trips_every_reason_combination(mask):
+    assert parse_status_line(format_status_line(r(why=mask))) == r(why=mask)
+def test_a_corrupted_byte_fails_the_checksum():
+    for i in range(len(line) - 2):
+        with pytest.raises(ValueError): parse_status_line(flip(line, i))
+def test_the_longest_possible_line_fits():
+    assert len(format_status_line(longest)) <= REPORT_MAX_LEN
+def test_vbat_is_truncated_to_centivolts_and_none_without_a_reading():
+    assert b"vbat=7.41 " in fmt(7419) and b"vbat=none " in fmt(None)
+
+# tests/test_supervisor_reports.py
+def test_should_arm_is_exactly_nothing_withheld():
+    assert all(should_arm(i) == (withheld_by(i) == 0) for i in every_arm_input())
+def test_armed_reads_the_gate_not_just_arm_sw():
+    r = parse_status_line(first_line_after(board.lines, prime_ms))   # PRIME pressed while armed
+    assert r.armed is False and r.why == REASON_GATE and first_line_time - prime_ms <= 50
+def test_announcing_is_a_reason_while_a_frame_plays():
+    assert parse(line_during_frame).why == REASON_ANNOUNCING
+def test_a_change_is_reported_at_once_and_the_heartbeat_every_second():
+    assert line_times[:3] == [0, change_ms, change_ms + 1000]
+def test_chatter_at_tick_rate_is_coalesced_with_contiguous_seq():       # Review Focus 3
+    assert min(diff(line_times)) >= 50 and seqs == list(range(len(seqs)))
+    assert parse(last_line).why == expected_latest_mask
+```
+
+- [ ] **Step 2: Run, and see them fail.** `python3 -m pytest tests/test_status_link.py tests/test_supervisor_reports.py -q`
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** `python3 -m pytest tests/test_status_link.py tests/test_supervisor*.py -q -n auto`. Expected: all pass.
+- [ ] **Step 5: Commit** with `-m "supervisor + status_link: reason codes, armed from the gate, the status line with seq, CRC-8 and a 1 s heartbeat"`.
+
+---
+
+### Task 7: The announcement change: generation field and option (A) **[agent; welfare-adjacent]**
+
+**Files:**
+- Modify: `wl_juicer/supervisor.py` (`config_frame`, `CONFIG_FRAME_TAIL_MS`, the tick passes the generation)
+- Modify: `wl_juicer/witness.py` (`ConfigAnnouncement`, `_config_frames`, the module docstring, the
+  min-width comment's premise paragraph)
+- Modify: `tests/test_supervisor.py`, `tests/test_witness.py`
+- Modify: `docs/superpowers/specs/2026-09-12-wl-juicer-design.md`, in three places:
+  - §2.2.1, the format;
+  - §2.2, the min-width text's "A premise" bullet;
+  - §4.3, the paragraph that calls option (A) "the owner's decision".
+
+**Interfaces:**
+- Consumes: `BuildInfo.policy_generation`.
+- Produces in `supervisor.py`:
+  - `POLICY_GENERATION_MAX = 7`.
+  - `config_frame(config: JuicerConfig, policy_generation: int = 0) -> list[tuple[int, float]]`.
+    Its fields are `[3, revolutions, flags + 1, policy_generation + 1]` (R7). It raises
+    `ValueError` outside 0–7.
+  - `CONFIG_FRAME_TAIL_MS = CONFIG_LEAD_MS` (1450 ms, ≥ `MAX_T_FAULT_MS` = 1400).
+- Produces in `witness.py`: `ConfigAnnouncement.policy_generation: int | None = None`.
+  - Exactly 3 fields decode as before, with `None` (old records).
+  - Exactly 4 fields, the 4th of 1–8 pulses, decode with `fields[3] - 1`.
+  - **Any other preamble-anchored attempt is rejected (Fault).** That covers more than 4 fields,
+    and a 4th field over 8.
+    - Today, fields past the third are ignored.
+    - The stricter rule is this plan's decision. It closes a hazard the firmware itself can
+      cause: **a reset mid-frame** leaves a cut frame, and the post-reset frame follows it
+      across one HIGH. The decoder merges the two, and accepted them as a wrong announcement
+      (R2's evidence).
+    - Under the rule, any such merge has at least 5 fields and decodes as a Fault. A scratch run
+      checked cuts after 3, 5, 7, 8, 10 and 11 pulses.
+    - **The cost:** a post-reset announcement merged that way is lost. The record shows a Fault
+      and then arming with no announcement. The decoder still gives volume from the session
+      snapshot, so no welfare number moves.
+- **The decoder has no frame-length or gap-length bound** (`_config_frames` accepts a HIGH gap of
+  any length), so the longer frame breaks none of the terminator or min-width rules (Task 9e
+  item 1). The record-start sweep at generations 0 and 7 is the evidence.
+- The longest frame becomes **3980 ms** (it was 2530).
+
+- [ ] **Step 1: Write the new tests, and rewrite the tests that change.** A scratch run of this
+  exact change failed ten cases in five tests, and nothing else in `test_supervisor.py` or
+  `test_witness.py`. Those runs covered the 4-field frame, the 1450 ms tail and the field-count
+  rule. **Every forgery case in `tests/test_witness.py` and the record-start sweep stayed
+  green, unchanged.** So:
+  - **`test_config_frame_round_trips_through_the_decoder`** and
+    **`test_power_up_into_a_good_state_announces_before_it_arms`**: the expected
+    `ConfigAnnouncement` gains `policy_generation=0`.
+  - **`test_config_pulses_must_be_recorded_at_35_ms_or_less`** becomes
+    `test_option_a_counts_nothing_however_long_the_last_pulse_is_recorded`. Use last-pulse widths
+    35.0, 35.5, 50 and 100 ms over the same five configurations, and assert 0 µL for every one.
+  - **`test_a_correct_frame_recorded_from_inside_its_pulses_counts_nothing`** expects `["Fault"]`.
+    The bridged run now reaches T_fault through the tail.
+  - **`test_a_record_that_starts_in_the_last_config_pulse_sees_the_tail_before_the_baseline`**
+    expects a `Fault` ending at the terminator, because the tail is ≥ T_fault. Keep its history
+    in the docstring.
+  - **Task 2's `test_a_frame_cut_short_and_followed_by_the_next_decodes_a_wrong_configuration`**
+    becomes `test_a_frame_cut_short_and_followed_by_the_next_decodes_as_a_fault` below.
+    - Its docstring keeps the old wrong decode, (3, True, False), as the reason for both R2 and
+      the field-count rule.
+
+```python
+def test_round_trip_holds_for_every_legal_configuration_and_generation():
+    for rev, air, flt, gen in product((1, 2, 3, 4), (False, True), (False, True), range(8)):
+        assert decoded(rev, air, flt, gen) == (rev, air, flt, gen)       # 128 frames
+def test_a_three_field_frame_from_an_old_record_still_decodes_with_no_generation():
+    assert ann == ConfigAnnouncement(t, 2, True, False, policy_generation=None)   # 400 ms tail
+def test_a_generation_field_over_eight_pulses_is_rejected():
+    assert [type(e) for e in ev] == [Fault] and volume_ul(ev, CFG) == 0.0
+def test_a_frame_with_five_fields_is_rejected():
+    assert not [e for e in ev if isinstance(e, ConfigAnnouncement)] and volume_ul(ev, CFG) == 0.0
+@pytest.mark.parametrize("cut_after_pulses", [3, 5, 7, 8, 10, 11])
+def test_a_frame_cut_short_and_followed_by_the_next_decodes_as_a_fault(cut_after_pulses):
+    # cfg(2, air=False, flt=True) at generation 3, cut (a reset), 5 ms HIGH, the whole next frame
+    assert [type(e) for e in ev] == [Fault] and volume_ul(ev, OWN_1KHZ) == 0.0
+def test_config_frame_refuses_a_generation_outside_0_to_7():
+    with pytest.raises(ValueError): config_frame(cfg(1), 8)
+def test_the_tail_is_at_least_the_largest_legal_t_fault():
+    assert CONFIG_FRAME_TAIL_MS >= DEC_MAX.t_fault_ms == 1400.0
+def test_the_longest_frame_lasts_3980_ms():
+    assert sum(d for _, d in config_frame(cfg(4, True, True), 7)) == 3980.0
+@pytest.mark.parametrize("gen", [0, 7])
+@pytest.mark.parametrize("period", [200.0, 300.0])
+def test_a_correct_frame_recorded_from_any_instant_counts_nothing_at_every_generation(period, gen):
+    assert not forged_start_offsets(period, gen)
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+    "OPEN for the owner: a config pulse recorded at > 35 ms closes the frame early. In the "
+    "flags field it decodes wrong flags (true before this change, in the old format); in the "
+    "generation field, a wrong or missing generation. Option (A) closed the volume forgery, "
+    "not this. Candidate fix: require the HIGH before the terminator to be at least a minimum "
+    "tail (old frames 400 ms, new 1450 ms)."))
+@pytest.mark.parametrize("field", ["flags", "generation"])
+def test_a_stretched_config_pulse_never_decodes_a_wrong_or_partial_announcement(field):
+    assert not [a for a in anns if (a.air_sensor_fitted, a.float_switch_fitted,
+                                    a.policy_generation) != truth]
+```
+
+Update `forged_start_offsets` to take the generation.
+
+- [ ] **Step 2: Run, and see the new tests fail.**
+  `python3 -m pytest tests/test_supervisor.py tests/test_witness.py -q -n auto`
+  Expected: FAIL on the new tests and the rewrites; XFAIL on the stretched-pulse pair.
+
+- [ ] **Step 3: Implement** `config_frame`, `CONFIG_FRAME_TAIL_MS`, the decoder's 4th field and
+  field-count rule, and the tick passing `build.policy_generation` through
+  `loop_step(..., policy_generation=...)`.
+  - In `witness.py`'s min-width comment, replace "Removing the premise is option (A) … That is
+    the owner's decision" with:
+    - option (A) is adopted;
+    - the volume premise is gone;
+    - the announcement-correctness residual is the strict xfail above.
+
+- [ ] **Step 4: Run the suite and re-read every welfare-number test**
+  - Run: `python3 -m pytest -q -n auto`. Expected: all pass; XFAIL only on the stretched-pulse
+    pair and on whatever was XFAIL before this plan.
+  - Then grep `tests/` for `volume_ul(` and `ConfigAnnouncement(`, and read each hit against the
+    new frame. Say in the report that this was done, and list any test that needed a change
+    beyond Step 1.
+
+- [ ] **Step 5: Prove the round trip can fail.** Set `PREAMBLE_PULSES` to 2 and run the two
+  round-trip tests; expected: both FAIL. Revert. (Task 9b Step 6's check, kept.)
+
+- [ ] **Step 6: Update the parent spec and check the wl-sync note**
+  - **§2.2.1:** the frame is preamble, revolutions, flags + 1, then generation + 1.
+    - Generation 0 is a development build.
+    - The tail is at least the largest legal T_fault: 1450 ms.
+    - The longest frame is 3980 ms.
+    - A 3-field frame is a pre-generation record and decodes with no generation.
+  - **§2.2, the "A premise" bullet:** option (A) is adopted, so a stretched last pulse can no
+    longer count volume. The flags/generation residual is open (the xfail).
+  - **§2.2.1, the field-count rule:** say that it was added, why (a reset mid-frame), and its
+    cost (a merged announcement is lost).
+  - **§4.3:** the matching sentence.
+  - **The wl-sync note:** `docs/wl-sync-interface-note.md` states only "short 20 ms LOW-going
+    pulses, line otherwise HIGH … emitted only while disarmed", with no frame length or field
+    count. The timing envelope it gives is unchanged, so per §7 it stays as it is. Say so in the
+    commit message.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add wl_juicer/ tests/test_supervisor.py tests/test_witness.py docs/superpowers/specs/2026-09-12-wl-juicer-design.md
+git commit -m "witness + supervisor + spec: the frame carries the policy generation; option (A) tail of 1450 ms; only 3- or 4-field frames decode; old records decode (wl-sync note unchanged: envelope unchanged)"
+```
+
+---
+
+## Track F-2: hardware. Starts only after Task 5d and Step 8g have merged.
+
+Every hardware task follows this discipline, which is not repeated in each task:
+- **Datasheets:** invoke the kicad-happy skills through the Skill tool. Use
+  **kicad-happy:datasheets** for every part figure, **kicad-happy:digikey** for stock and
+  datasheets (credentials are set), and **kicad-happy:kicad** for the analyzers
+  (`analyze_schematic.py` before and after, then `diff_analysis.py`).
+- **If a tool cannot run,** state the exact error in the report. Never substitute a remembered
+  figure.
+- **Regenerate in build order:**
+  `cd hardware/gen && python3 gen_juicer.py && python3 gen_juicer_power.py && python3 gen_juicer_interface.py && python3 gen_juicer_sequencer.py && python3 gen_juicer_drive.py && python3 gen_juicer_sensors.py`
+- **ERC:** `kicad-cli sch erc --exit-code-violations hardware/juicer/juicer.kicad_sch` must
+  report 0 errors and 0 warnings.
+- **Blast radius:** use Tasks 5b/5c's mechanical proof. Diff the symbol and global-label sets per
+  sheet before and after, and diff `tests/test_netlist.build_graph()`'s pin→net map. The only
+  differences may be the ones the task intends.
+- **Suite:** `python3 -m pytest -q -n auto` at the end of each task.
+
+### Task 8: MCU pins against DS12991, ARM's reset state, ABD_OUT's pull-up, the VBAT budget **[agent; escalates one item to Jake]**
+
+**Files:**
+- Create: `hardware/mcu/stm32g030c8_pins.json`, `tests/test_supervisor_sheet.py`
+- Modify: `hardware/gen/gen_juicer_sensors.py` (`_MCU_PIN_MAP` and its annotations,
+  `_place_abd05`, `_place_mcu`'s docstring, NOTE7), `hardware/part-selection.md`
+- Modify: parent spec §6.4 (ABD_OUT's pull-up rail)
+
+**Skills (Skill tool):**
+- **kicad-happy:datasheets:** DS12991 and RM0454, and SONOTEC's ABD05 sheet.
+- **kicad-happy:digikey:** to fetch the PDFs, and for 0.1 % stock only if Jake decides Step 6
+  that way.
+- **kicad-happy:kicad:** the analyzers.
+
+If any cannot run, state its error in the report.
+
+**Interfaces:**
+- Produces:
+  - `hardware/mcu/stm32g030c8_pins.json`: for every LQFP48 pad, `{"pad", "names",
+    "alternate_functions": {"AF0": ..., ...}, "five_volt_tolerant"}`, plus `"source"` (the
+    DS12991 revision, table and page). Tasks 9, 10 and 14 read it.
+  - The final pin for `ABD_IN`, and pins reserved in `hardware/part-selection.md` for
+    `STEP_TAP_MCU`, `ARM_GATE_TAP_MCU`, `QUIET_TAP_MCU`, `STATUS_TX_MCU` and `TUBE_RESET_N`.
+
+- [ ] **Step 1: Extract DS12991's pinout and alternate-function tables**
+  - Use **kicad-happy:datasheets**; fetch the PDF with **kicad-happy:digikey** if needed.
+  - Pull, for the LQFP48: the pinout, the AF0–AF7 table, the FT column, `VREFINT` (value,
+    `VREFINT_CAL`'s conditions, temperature drift), the ADC's total unadjusted error, the flash
+    page size, page-erase time and endurance, and LSI's range.
+  - Write the JSON, and summarise in `hardware/part-selection.md` with page citations.
+  - If no first-party ST copy can be fetched, use a mirror and say which, as Task 9's fix
+    round 2 did.
+
+- [ ] **Step 2: Write the failing tests** in `tests/test_supervisor_sheet.py`
+
+```python
+def test_every_uart_tx_net_sits_on_a_pin_with_a_usart_tx_function():
+    assert all(usart_tx_af(pad) for pad in mcu_pads_of({"ABD_IN"}))   # PA8 fails today if it has none
+def test_pads_33_and_34_are_annotated_as_what_they_are_at_reset():
+    assert annotation(33) == truth_from_json(33) and annotation(34) == truth_from_json(34)
+def test_abd_out_fail_safe_pull_up_is_on_plus_5v():
+    assert pull_up_rail("ABD_OUT") == "+5V"                              # +5V_ABD today
+def test_an_unpowered_sensor_reads_air_at_the_mcu():
+    # rail low corners from down_shift()'s docstring (Task 5b/5c): +5V 4.81, +5V_ABD 4.853, +3V3 3.17;
+    # V_IH = 0.7 x +3V3's 3.50 V high corner. With "+3V3" here it would fail (R8).
+    assert RAIL_LOW_V[pull_up_rail("ABD_OUT")] * divider_ratio("ABD_OUT", "ABD_OUT_MCU") >= 0.7 * 3.50
+def test_arm_sw_reads_disarmed_with_the_mcu_pin_floating():
+    # passes today; pins the reset state the firmware relies on: 100k ARM_SW_MCU->GND, two
+    # inverter stages, and the sequencer's own pull-down on ARM_SW
+    assert resistor_between("ARM_SW_MCU", "GND") and stages("ARM_SW_MCU", "ARM_SW") == 2
+    assert resistor_between("ARM_SW", "GND")
+def test_cfg_pulse_and_overflow_clear_idle_safe_with_the_mcu_pin_floating():
+    assert stages("CFG_PULSE_MCU", "CFG_PULSE") == 1 and resistor_between("CFG_PULSE_MCU", "GND")
+    assert stages("QUEUE_OVERFLOW_CLR_N_MCU", "QUEUE_OVERFLOW_CLR_N") == 1
+```
+
+Run: `python3 -m pytest tests/test_supervisor_sheet.py -q`
+Expected: the USART test fails if PA8 has no USART TX; the pad-annotation test and the pull-up
+test fail. The ARM_SW and CFG tests pass already: they pin, they do not drive. **`ARM_SW` has a
+hardware pull, so no part is added for it.**
+
+- [ ] **Step 3: Settle pads 33 and 34**
+  - Read DS12991 and RM0454 (`SYSCFG_CFGR1`, `PA11_RMP`/`PA12_RMP`) for what each pad is at
+    reset.
+  - Correct the annotation in `_MCU_PIN_MAP` and `_place_mcu`'s docstring.
+  - Record whether the firmware uses the remap. Prefer no remap.
+
+- [ ] **Step 4: Choose the pins, by these rules**
+  - **Two different USARTs**, one TX for `ABD_IN` and one for `STATUS_TX_MCU`. The G030 has
+    USART1 and USART2; confirm both, and the TX pins of each.
+  - **For `STEP_TAP_MCU`:** a TIM1 or TIM3 input that can clock the counter externally (ETR, or
+    TI1/TI2 in external clock mode 1). TIM14/16/17 have no slave mode; confirm.
+  - **No SWD pins.** PA14 is also BOOT0, so check its boot behaviour too.
+  - **No pin that needs the remap,** if a free one serves.
+  - **Plain GPIO** for the gate, QUIET and button inputs.
+  - **Candidates to confirm, not findings:** PA2 for USART2_TX (freed by Task 9c), PB6 for
+    USART1_TX, and PB4/PB5/PD2 for TIM3.
+  - Move `ABD_IN` now. Record the reserved pins and their AFs in `part-selection.md`.
+
+- [ ] **Step 5: Move ABD_OUT's pull-up to `+5V`**
+  - Change `down_shift(..., fail_safe_pullup_net="+5V")` and update `_place_abd05`'s FAIL-SAFE
+    text and NOTE8 with R8's reason.
+  - **The current into an unpowered sensor, and any back-powering:** read Task 5d's report
+    (`.superpowers/sdd/2026-09-12-wl-juicer/task-5d-report.md`) for what it established.
+    - With QUIET off, +5V flows through 10 kΩ into ABD_OUT, and from there through the sensor's
+      output structure into `+5V_ABD` and U3's divider.
+    - State the current and the voltage `+5V_ABD` rises to.
+    - Read SONOTEC's ABD05 sheet for the output stage. If it is unpublished, say so, and add
+      the measurement to the parent §12 start-up row (Task 9).
+
+- [ ] **Step 6: The VBAT measurement's error budget**
+  - Compute the worst-case error at 6.55 V of the reading `vbat_mv_from_adc` produces. The
+    terms are:
+    - the three-resistor string (10 kΩ power sheet + 20 kΩ + 10 kΩ), at the tolerance the
+      sheet's values carry (the sheet states none; take the 1 % the project uses for E96
+      parts, and say so);
+    - the ADC's TUE;
+    - `VREFINT_CAL`'s accuracy and VREFINT's temperature drift over lab ambient (25 ± 15 °C);
+    - the 1 s filter's quantisation.
+  - **Requirement:** threshold − error − 134 mV ≥ 6.4 V.
+  - **If it fails, stop and escalate to Jake** with the arithmetic and the options (for example,
+    0.1 % resistors for the string, as Task 5c chose for U3, or higher thresholds). Do not change
+    a value without a decision.
+  - Whatever the result, put the budget in `part-selection.md`.
+
+- [ ] **Step 7: Regenerate, check and verify**
+  - Regenerate in build order.
+  - ERC 0/0.
+  - Blast radius. Expected: one label (`ABD_IN`'s pin) and the pull-up's rail on sensors, plus
+    note text; nothing on the other sheets.
+  - kicad-happy analyzers before and after.
+  - `python3 -m pytest tests/test_supervisor_sheet.py tests/test_netlist.py -q`, then the suite.
+
+- [ ] **Step 8: Update parent §6.4** (the pull-up rail and why), then **commit**
+
+```bash
+git add hardware/ tests/test_supervisor_sheet.py docs/superpowers/specs/2026-09-12-wl-juicer-design.md
+git commit -m "hardware: MCU pins checked against DS12991, ABD_IN on a USART TX, ABD_OUT pulled up to +5V; ARM_SW's reset state pinned"
+```
+
+---
+
+### Task 9: The three one-way taps: STEP, the ARM gate, QUIET **[agent]**
+
+**Files:**
+- Modify: `hardware/gen/gen_juicer_sequencer.py` (the buffers, and `CONTRACT_NETS` gains
+  `STEP_TAP`, `ARM_GATE_TAP` and `QUIET_TAP` as produced),
+  `hardware/gen/gen_juicer_sensors.py` (`CONSUMES` gains them; `_MCU_PIN_MAP`; a down-shift if
+  they are 5 V)
+- Modify: `tests/test_netlist.py`, `tests/test_supervisor_sheet.py`
+- Modify: `wl_juicer/supervisor.py`. The docstrings of `gate_open_from_level` and
+  `quiet_asserted_from_level` cite the built circuit.
+- Modify: the main plan's net-naming section (23 → 26 contract nets); parent §12 (new rows)
+- Modify: the generators' own count assertions. The sequencer's
+  `assert len(CONTRACT_NETS) == 14` becomes 17, and the sensors sheet's `assert len(CONSUMES) == 9`
+  becomes 12.
+
+**Skills (Skill tool):**
+- **kicad-happy:datasheets:** the buffer's input tolerance, pin types and propagation, and the
+  74HC165 if it is touched.
+- **kicad-happy:digikey:** stock, only if a new part is needed.
+- **kicad-happy:kicad:** the analyzers.
+
+If any cannot run, state its error in the report.
+
+**Interfaces:**
+- Consumes:
+  - Task 8's JSON and reserved pins;
+  - Task 2's `gate_open_from_level` (non-inverting; a broken tap reads LOW);
+  - Task 3's `quiet_asserted_from_level` (likewise).
+- Produces: contract nets `STEP_TAP`, `ARM_GATE_TAP` and `QUIET_TAP`, made on the sequencer
+  sheet. The sensors sheet consumes them as `STEP_TAP_MCU`, `ARM_GATE_TAP_MCU` and
+  `QUIET_TAP_MCU` on the pins Task 8 reserved.
+
+**Rules:**
+- **Placement.** Each buffer goes on the sequencer sheet, beside the net it taps, because
+  `STEP` is in the sensors sheet's `FORBIDDEN_NETS` and must stay there. Its output feeds only
+  the MCU.
+- **The ARM-gate tap reads `ARM_GATE_X`** (R1). Re-read `_place_control_logic` after Step 8g
+  first, because the net may have moved or been renamed.
+- **Choosing the buffer:**
+  - First survey spare units on the sequencer and interface sheets as built after 8g, and use
+    them.
+  - A spare 5 V unit then needs `down_shift()` on the sensors sheet.
+  - An inverting unit is used in pairs, so the tap stays non-inverting.
+  - With fewer than three spares, add one 3-channel buffer at `+3V3` with 5.5 V-tolerant inputs
+    (candidate: SN74LVC3G34). It must have an installed KiCad symbol. Confirm its tolerance with
+    kicad-happy:datasheets and its stock with kicad-happy:digikey.
+  - **The part's symbol pins must be typed input and output, never bidirectional.** The
+    reachability walk's one-wayness rests on that.
+- **Loads.** State the load each tap adds to its source, and confirm it is negligible against
+  that source's fan-out.
+- **The gate-level simulator.** `tests/test_witness_logic.py` builds its model from the same
+  graph and checks `EXPECTED_PARTS`. A tap device must stay out of the model, because nothing
+  in the witness path reads its output. If the device selection changes, update it deliberately
+  and say why.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+# tests/test_netlist.py
+@pytest.mark.parametrize("tap,source,target", [
+    ("STEP_TAP", "STEP", "STEP"), ("ARM_GATE_TAP", "ARM_GATE_X", "STEP")])
+def test_a_resistor_in_place_of_a_tap_buffer_would_reach_the_step_path(graph, supervisor, tap, source, target):
+    seen, _ = reachable(graph, supervisor[1], extra_edges=passive_between(tap, source))
+    assert target in seen
+def test_each_tap_is_driven_by_one_buffer_output_and_read_only_by_the_mcu(graph):
+    assert all(drivers(t) == 1 and readers(t) <= mcu_side(t) for t in TAPS)
+# test_the_supervisor_still_reaches_what_it_is_supposed_to: add the three *_TAP nets
+# tests/test_supervisor_sheet.py
+def test_the_taps_sit_on_the_pins_task_8_reserved():
+    assert mcu_pin_of("STEP_TAP_MCU") in timer_external_clock_pins()
+def test_the_taps_are_non_inverting():
+    assert all(inversions(t) % 2 == 0 for t in TAPS)
+```
+
+Run: `python3 -m pytest tests/test_netlist.py tests/test_supervisor_sheet.py -q`
+Expected: FAIL, because the tap nets do not exist.
+
+- [ ] **Step 2: Survey spares, choose the buffer, place it.** Regenerate in build order, then
+  ERC 0/0.
+- [ ] **Step 3: Run the netlist, sheet, witness-logic and timed-model tests.**
+  `python3 -m pytest tests/test_netlist.py tests/test_supervisor_sheet.py tests/test_witness_logic.py tests/test_timed_model.py -q -n auto`.
+  Expected: all pass. The welfare walk stays green, and every negative control reaches its
+  target.
+- [ ] **Step 4: Check the change.**
+  - Blast radius: sequencer and sensors only; on the other sheets, nothing but refdes churn,
+    stated.
+  - kicad-happy analyzers before and after.
+  - Update the main plan's "23 contract nets" line to 26, giving the reason.
+- [ ] **Step 5: Add the parent §12 rows**, each with its negative control:
+  - **The ARM-gate tap follows the gate.** Armed, press PRIME. Within 50 ms the status line
+    shows `armed=0 why=gate`. On release, the witness record decodes Fault then
+    ConfigAnnouncement before the box re-arms.
+    *Negative control:* short `ARM_GATE_TAP_MCU` to GND; the box never arms and reports
+    `why=gate`.
+  - **The STEP tap counts commanded motion.** 100 one-revolution doses raise `revs` by exactly
+    100. Then 10 s of PURGE raises it by 50 (±1).
+    *Negative control:* lift the buffer's input (or hold the timer's pin LOW); `revs` must not
+    move across 10 doses.
+  - **The QUIET tap follows QUIET.** Scope `QUIET` and `QUIET_TAP_MCU` across a dose; they
+    agree within 1 µs.
+    *Negative control:* force `QUIET_SW` high; the tap reads HIGH with no dose.
+  - **The ABD05's start-up time, which sets `ABD_STARTUP_BLANK_MS`.**
+    - Sensor fitted, liquid-filled channel: scope `+5V_ABD` and `ABD_OUT` across a QUIET
+      release.
+    - Record the time from `+5V_ABD` reaching 4.80 V to `ABD_OUT` settling, and what it does
+      before then.
+    - Repeat with air in the channel.
+    - Set `ABD_STARTUP_BLANK_MS` to at least twice the worst settling time measured, and never
+      below a time at which the output is still moving.
+    - Also record Task 8's back-powering measurement here.
+
+    *Negative control:* with air, the output must settle HIGH. A capture that settles LOW for
+    both is not measuring the sensor.
+- [ ] **Step 6: Run the suite, then commit**
+
+```bash
+git add hardware/ tests/ wl_juicer/supervisor.py docs/
+git commit -m "hardware: one-way taps of STEP, ARM_GATE_X and QUIET into the supervisor; reachability negative controls; parent 12 rows"
+```
+
+---
+
+### Task 10: The isolated status link, and the tube-reset button **[agent]**
+
+**Files:**
+- Modify: `hardware/gen/gen_juicer_sensors.py` (the isolator, the connector, the switch, two
+  pins), `hardware/gen/gen_wl_juicer_lib.py` / `gen_wl_juicer_footprints.py` (only if no
+  installed symbol or footprint fits)
+- Modify: `tests/test_supervisor_sheet.py`, `tests/test_netlist.py`
+- Modify: `hardware/part-selection.md`; parent spec §7.2 (the status cable's entry), §7.4 (the
+  isolator's current) and §12 (new rows)
+
+**Skills (Skill tool):**
+- **kicad-happy:datasheets:** the isolator, the connector and the switch.
+- **kicad-happy:digikey:** stock and price for all three, and the cable.
+- **kicad-happy:kicad:** the analyzers.
+
+If any cannot run, state its error in the report.
+
+**Interfaces:**
+- Consumes: Task 8's reserved `STATUS_TX_MCU` and `TUBE_RESET_N` pins.
+- Produces nets:
+  - `STATUS_TX_MCU` (MCU → isolator input);
+  - the isolated domain `STATUS_TXD_ISO`, `STATUS_VCC_ISO` and `GND_ISO`;
+  - `TUBE_RESET_N` (pull-up, switch to GND, pressed = LOW, matching Task 4's
+    `tube_reset_pressed_from_level`).
+
+**Rules:**
+- **The isolator:**
+  - single-channel and unidirectional, box → host;
+  - box side on `+3V3`;
+  - host side accepting both 3.3 V and 5 V (an adapter's VCC pin can be either);
+  - its output defaults HIGH (UART idle) when the box side is unpowered;
+  - functional isolation, with the barrier rating stated.
+- **The connector:** pins `STATUS_VCC_ISO`, `STATUS_TXD_ISO`, `GND_ISO`; a shielded part whose
+  shell lands on `CHASSIS` as the BNC shells do (`gen_juicer_interface.py`).
+- **The cable:** three cores plus an overall shield. The shield is bonded at the box end only;
+  at the computer it is cut back and insulated, never on the adapter's ground. Routed with the
+  coaxes.
+- **No receive path:** no pin of the connector may reach an MCU pin.
+- **The switch:** a tactile switch, `TUBE_RESET_N` with 10 kΩ to `+3V3` and 100 nF to GND.
+  Recessed inside the lid, it needs a note for the main plan's Task 12 (floorplan) and
+  Task 14 (chassis); Task 17 adds it.
+- **Battery cost:** state the isolator's box-side current, quiescent and at 115200 baud, against
+  parent §7.4's budget, in the form Task 5b used (mA, mW, % of the average draw).
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+# tests/test_supervisor_sheet.py
+def test_the_isolated_side_has_no_dc_path_to_gnd_or_chassis():
+    assert not passive_reach({"STATUS_VCC_ISO", "STATUS_TXD_ISO", "GND_ISO"}) & {"GND", "CHASSIS", "+3V3"}
+def test_the_status_connector_shell_is_on_chassis_and_nothing_else_is():
+    assert shell_net(status_conn) == "CHASSIS"
+def test_the_tube_reset_button_reads_low_when_pressed():
+    assert resistor_between("TUBE_RESET_N", "+3V3") and switch_between("TUBE_RESET_N", "GND")
+# and Task 8's test_every_uart_tx_net_sits_on_a_pin_with_a_usart_tx_function now covers
+# {"ABD_IN", "STATUS_TX_MCU"}, on two different USARTs
+# tests/test_netlist.py
+def test_nothing_on_the_status_connector_reaches_the_mcu(graph, supervisor):
+    seen, _ = reachable(graph, ["STATUS_TXD_ISO", "STATUS_VCC_ISO", "GND_ISO"], rails=RAILS | {"GND_ISO"})
+    assert not seen & set(supervisor[1])
+```
+
+Run: `python3 -m pytest tests/test_supervisor_sheet.py tests/test_netlist.py -q`. Expected:
+FAIL, because the nets do not exist.
+
+- [ ] **Step 2: Choose the parts.** Use **kicad-happy:datasheets** for the isolator's channel
+  direction, default output, supply ranges, current and barrier rating, and
+  **kicad-happy:digikey** for stock and price of the isolator, connector, switch and cable.
+  Record the choices and their citations in `part-selection.md`.
+- [ ] **Step 3: Place, regenerate, check.**
+  - Place the parts; regenerate in build order; ERC 0/0.
+  - Blast radius: sensors only.
+  - kicad-happy analyzers before and after.
+  - Run the two test files, then the suite.
+- [ ] **Step 4: Update the parent spec**
+  - §7.2: "the status cable enters the way the coaxes do; shield bonded at the box only".
+  - §7.4: the isolator's current.
+  - **§12 rows**, with negative controls:
+    - **No DC path from the computer's ground to the box.** With the cable attached and the
+      adapter plugged into the task computer, measure the adapter's GND (and its USB shell) to
+      the box's chassis, and to internal 0 V. Both must read open (OL on a DMM whose top range
+      is ≥ 40 MΩ).
+      *Negative control:* bridge 1 MΩ from the adapter's GND to chassis; the reading must show
+      it. (Internal 0 V ↔ chassis is itself 1 MΩ ∥ 10 nF, so a meter that cannot see 1 MΩ
+      cannot enforce this row.)
+    - **The box behaves the same with the cable attached or absent.** Deliver 20 doses with the
+      cable absent, attached with the adapter unpowered, and attached and powered. The three
+      witness records decode identically.
+      *Negative control:* with the bypass link fitted in one run, the capability flag must
+      differ, which shows the comparison can see a difference.
+    - **The tube reset.**
+      - A 1.5 s press does not reset.
+      - A 2.5 s press shows `revs=0` in the next line.
+      - The count survives a power cycle and a release-mode reflash.
+
+      *Negative control:* a press of 10 s resets once.
+- [ ] **Step 5: Commit** with `-m "hardware: isolated one-way status UART (shield at the box only), tube-reset button; parent 7 and 12"`.
+
+---
+
+## Track F-3: the C policy core
+
+### Task 11: The C core's pure functions, a host library, and exhaustive vectors **[agent]**
+
+**Files:**
+- Create: `firmware/Makefile`, `firmware/core/wlj_core.h`, `firmware/core/wlj_levels.c`,
+  `firmware/core/wlj_arm.c`, `firmware/core/wlj_frame.c`, `firmware/core/wlj_report.c`
+- Create: `tests/ccore.py`, `tests/policy_vectors.py`, `tests/test_c_core_pure.py`
+- Modify: `.gitignore` (`firmware/build/`)
+
+**Interfaces:**
+- Consumes: every pure function in `wl_juicer/supervisor.py` and `wl_juicer/status_link.py`
+  (Tasks 1–7).
+- **Produces in C** (`wlj_core.h`, C11, no libc beyond `<stdint.h>`, `<stdbool.h>`, `<stddef.h>`,
+  and compiled with `-ffreestanding` too):
+  - types: `wlj_config_t {uint8_t revs; bool air_fitted, float_fitted;}`, `wlj_segment_t
+    {uint8_t level; uint16_t ms;}`, and `wlj_arm_inputs_t` mirroring `ArmInputs`, with
+    `dip_preset_steps` as `uint16_t`;
+  - `uint16_t wlj_preset_from_samples(uint16_t)`, `bool wlj_preset_is_legal(uint16_t)`;
+  - `uint8_t wlj_withheld_by(const wlj_arm_inputs_t *)`, `bool wlj_should_arm(const wlj_arm_inputs_t *)`;
+  - `int wlj_config_frame(const wlj_config_t *, uint8_t gen, wlj_segment_t *out, int cap)`,
+    which returns the count, or −1 for an illegal generation;
+  - `int32_t wlj_vbat_mv_from_adc(uint16_t vbat_raw, uint16_t vrefint_raw, uint16_t cal)`, which
+    returns −1 for None and uses `uint64_t` intermediates;
+  - `uint8_t wlj_crc8(const uint8_t *, size_t)`;
+  - `wlj_report_t {uint32_t seq; bool armed; uint8_t why; int32_t vbat_mv; uint32_t revs; uint32_t ovf; uint8_t gen; char cfg[16];}`,
+    mirroring `StatusReport`, with `vbat_mv` −1 for none;
+  - `size_t wlj_config_text(const wlj_config_t *config_or_null, uint16_t preset_steps, char *buf, size_t cap)`;
+  - `size_t wlj_format_report(const wlj_report_t *, const char *fw, char *buf, size_t cap)`,
+    with hand-written integer formatting and no `printf`;
+  - the level-meaning and MCU-level functions, one each, with the Python's names prefixed `wlj_`;
+  - `void wlj_constants(wlj_constants_t *)`, which exports every shared constant.
+- **Produces in Python:**
+  - `tests/ccore.py`: `load_core() -> ctypes.CDLL`, which runs `make -C firmware host` once per
+    session, plus ctypes `Structure` mirrors. Each one is checked against an exported
+    `wlj_sizeof_*()`.
+  - `tests/policy_vectors.py`: `preset_vectors()`, `arm_input_vectors()`, `frame_vectors()`,
+    `vbat_vectors()`, `crc_vectors()` and `report_vectors()`.
+- **`make -C firmware host`** builds `firmware/build/host/libwlj_core.{so,dylib}` with
+  `cc -std=c11 -Wall -Wextra -Wconversion -Werror -O2 -fPIC -shared`.
+
+- [ ] **Step 1: Write the failing tests** in `tests/test_c_core_pure.py`
+
+```python
+def test_every_shared_constant_has_the_same_value_in_c_and_python(core):
+    assert c_constants(core) == python_constants()   # lead, tail, terminator, thresholds, blanks...
+def test_every_one_of_the_65536_dip_words_decodes_identically(core):
+    assert all(core.wlj_preset_from_samples(pack_samples(cascade_read(w))) == w for w in range(1 << 16))
+def test_preset_legality_agrees_on_every_uint16(core):
+    assert all(bool(core.wlj_preset_is_legal(s)) == preset_is_legal(s) for s in range(1 << 16))
+def test_withheld_by_agrees_on_every_arm_input_combination(core):
+    assert all(c_withheld(core, i) == withheld_by(i) for i in arm_input_vectors())
+def test_every_frame_agrees_segment_for_segment(core):          # 16 configs x 8 generations
+    assert all(c_frame(core, c, g) == [(l, int(d)) for l, d in config_frame(c, g)] for c, g in frame_vectors())
+def test_vbat_conversion_agrees_bit_for_bit(core):
+    assert all(c_vbat(core, *v) == (-1 if (p := vbat_mv_from_adc(*v)) is None else p) for v in vbat_vectors())
+def test_crc8_and_report_lines_agree_byte_for_byte(core):
+    assert all(c_format(core, r) == format_status_line(r) for r in report_vectors())
+def test_the_core_compiles_freestanding_for_cortex_m0plus():
+    assert run(["arm-none-eabi-gcc", "-mcpu=cortex-m0plus", "-mthumb", "-ffreestanding", "-std=c11",
+                "-Wall", "-Wextra", "-Werror", "-c", *CORE_SOURCES]).returncode == 0
+```
+
+Run: `python3 -m pytest tests/test_c_core_pure.py -q`. Expected: FAIL, because `firmware/Makefile`
+does not exist.
+
+- [ ] **Step 2: Implement the C** to make them pass, writing the functions in the order the tests
+  name them.
+- [ ] **Step 3: Run.** `python3 -m pytest tests/test_c_core_pure.py -q -n auto`. Expected: all
+  pass. Note the run time.
+- [ ] **Step 4: Prove a divergence fails.** Change `WLJ_VBAT_OFF_MV` to 6549, and change one
+  segment of the generation field. Each must fail its test, with a message that names the first
+  differing vector. Revert.
+- [ ] **Step 5: Commit** with `-m "firmware/core: the pure policy functions in C, agreeing with the Python on every vector (all 65536 DIP words)"`.
+
+---
+
+### Task 12: The C tick, scenario vectors, and the policy fingerprint **[agent]**
+
+**Files:**
+- Create: `firmware/core/wlj_monitors.c`, `firmware/core/wlj_tick.c`,
+  `firmware/core/policy_generations.json`, `tests/test_c_core_tick.py`
+- Modify: `firmware/core/wlj_core.h`, `tests/ccore.py`, `tests/policy_vectors.py`,
+  `wl_juicer/supervisor.py` (`POLICY_GENERATION = 1`)
+
+**Interfaces:**
+- Consumes:
+  - Task 11's functions;
+  - `supervisor_tick`, `SupervisorState.at_power_up`, `RawInputs`, `TickOutputs` and
+    `BuildInfo` (Tasks 1–7);
+  - `SCENARIOS` (Tasks 1–7).
+- **Produces in C:**
+  - `wlj_build_t {uint8_t policy_generation; const char *fw_version;}`;
+  - `wlj_raw_t`, mirroring `RawInputs` field for field;
+  - `wlj_out_t`, mirroring `TickOutputs`, with `report[WLJ_REPORT_MAX_LEN]`, `report_len`,
+    `persist` and `persist_revs`;
+  - a fixed-size `wlj_state_t`;
+  - `void wlj_init(wlj_state_t *, uint32_t now_ms, uint32_t stored_revs, uint16_t vrefint_cal)`;
+  - `void wlj_tick(wlj_state_t *, const wlj_raw_t *, uint32_t now_ms, const wlj_build_t *, wlj_out_t *)`;
+  - `uint8_t wlj_policy_generation_release(void)`.
+- **Produces in Python:**
+  - `policy_vectors.scenario_vector(name: str) -> Vector`, and `scenario_vectors()` over every
+    name. Each is one vector per `SCENARIOS` entry, recording the raw inputs the board model fed
+    and the outputs it got, tick by tick.
+    - `Vector(name, start_ms, stored_revs, vrefint_cal, build, ticks: list[tuple[int, RawInputs]], expected: list[TickOutputs])`;
+  - `tests/ccore.py: first_divergence(core, v: Vector) -> str | None`. It runs `wlj_init`, then
+    `wlj_tick` per tick, and names the first tick, field and both values that differ;
+  - `random_vectors(seed: int, n: int, ms: int)`, from seeded random inputs, ticks spaced 1–3 ms,
+    and some vectors starting at 2³² − 5000 ms;
+  - `policy_fingerprint() -> str`: sha256 of canonical JSON (`sort_keys=True,
+    separators=(",", ":")`). It covers the `withheld_by` table, all 16 frames at generation 0,
+    and the `arm_sw_mcu`/`cfg_pulse_mcu` timelines of `random_vectors(seed=1, n=20, ms=5000)` at
+    generation 0;
+  - `python3 -m tests.policy_vectors --dump PATH`, which writes JSON Lines in the format under
+    "Decisions" above.
+
+**Approach:** mirror `supervisor_tick` function for function and in the same order; the Python
+is the specification. State is plain fields; the frame is regenerated from the config and a
+segment index, not stored as a list. A divergence fails with the scenario name, the tick, the
+field and both values.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+@pytest.mark.parametrize("name", sorted(SCENARIOS))
+def test_every_scenario_agrees_tick_by_tick(core, name):
+    assert first_divergence(core, scenario_vector(name)) is None
+def test_random_input_sequences_agree(core):                      # includes wrap and jitter vectors
+    assert [first_divergence(core, v) for v in random_vectors(seed=7, n=50, ms=10_000)] == [None] * 50
+def test_the_state_fits_in_256_bytes(core):
+    assert core.wlj_sizeof_state() <= 256
+def test_release_generation_is_the_same_in_c_and_python(core):
+    assert core.wlj_policy_generation_release() == POLICY_GENERATION and 1 <= POLICY_GENERATION <= 7
+def test_the_policy_fingerprint_matches_the_recorded_generation():
+    recorded = json.loads(Path("firmware/core/policy_generations.json").read_text())
+    assert recorded[str(POLICY_GENERATION)] == policy_fingerprint(), (
+        "arming policy changed: bump POLICY_GENERATION in wl_juicer/supervisor.py and "
+        "firmware/core/wlj_core.h, and record the new fingerprint")
+```
+
+Run: `python3 -m pytest tests/test_c_core_tick.py -q`. Expected: FAIL, because `wlj_tick` is not
+defined.
+
+- [ ] **Step 2: Implement the tick** in C, and record generation 1's fingerprint in
+  `policy_generations.json`.
+- [ ] **Step 3: Run.** `python3 -m pytest tests/test_c_core_pure.py tests/test_c_core_tick.py -q -n auto`.
+  Expected: all pass.
+- [ ] **Step 4: Prove each guard fails.**
+  - Change `VBAT_ON_MV` to 6751 in Python only: the scenario and random tests fail, and so does
+    the fingerprint.
+  - Change it in both languages: only the fingerprint fails, with its bump message.
+  - Revert.
+- [ ] **Step 5: Commit** with `-m "firmware/core: the 1 ms tick in C, agreeing with supervisor_tick on every scenario and random vector; policy generation 1 fingerprinted"`.
+
+---
+
+## Track F-4: the platform layer, after Task 8 (and 9–10 for Task 14)
+
+### Task 13: Toolchain, vendored CMSIS, startup, time base, IWDG, safe outputs, size check **[agent]**
+
+**Files:**
+- Create: `firmware/vendor/cmsis_core/` (Arm CMSIS_5 `CMSIS/Core/Include`, Apache-2.0, at a release
+  tag), `firmware/vendor/cmsis_device_g0/` (ST `cmsis_device_g0`: `stm32g0xx.h`, `stm32g030xx.h`,
+  `system_stm32g0xx.h/.c`, the GCC `startup_stm32g030xx.s`, Apache-2.0, at a release tag),
+  `firmware/vendor/README.md` (source URL, tag, commit, SPDX, why each file is here),
+  `firmware/vendor/MANIFEST.sha256`, plus the upstream `LICENSE` files
+- Create: `firmware/platform/g030/juicer.ld`, `main.c`, `safe.c/.h`, `clock.c`, `time.c`, `iwdg.c`,
+  `fault.c`; `tests/test_firmware_build.py`
+- Modify: `firmware/Makefile` (targets `target` and `size`)
+
+**Interfaces:**
+- Consumes: `wlj_init` and `wlj_tick` (Task 12).
+- **Produces:**
+  - `firmware/build/target/juicer.elf`;
+  - the symbol `wlj_fw_id` in section `.fw_id`, `"WLJFW1:" WLJ_FW_VERSION`, at a fixed address
+    that the flash script reads from the ELF's symbol table;
+  - linker symbols `__counter_log_start`/`__counter_log_end` for the last two flash pages
+    (0x0800F000–0x0800FFFF, if Step 1 confirms 2 KB pages);
+  - `make target WLJ_FW_VERSION=... WLJ_POLICY_GENERATION=...`, which defaults to
+    `0.0.0-dev+<hash>` and 0;
+  - `void wlj_safe_outputs(void)`: ARM_SW_MCU 0, CFG_PULSE_MCU 0 (net HIGH), QUIET_SW_MCU 0,
+    overflow clear 0, PRESET_CLK/LOAD 0;
+  - `uint32_t wlj_now_ms(void)`, a hardware timer at 1 kHz extended to 32 bits, so a flash stall
+    cannot slow the clock. It uses TIM14, TIM16 or TIM17, never the timer Task 8 reserved for
+    STEP.
+
+**Decisions:**
+- **Clock:** HSI16 with no PLL. 115200 baud is BRR 139, 0.08 % error.
+- **Direct register access** (R4).
+- **Startup order:** `wlj_safe_outputs()` first, then clocks, the time base, and the IWDG.
+- **IWDG:** started before the first tick, with a timeout of at least 200 ms at the fastest LSI.
+  Step 1 confirms LSI's range, and the timeout must exceed four times the page-erase time.
+- **The loop:** the IWDG is kicked only after a pass that called `wlj_tick` and wrote its outputs.
+- **HardFault:** call `wlj_safe_outputs()`, then `NVIC_SystemReset()`.
+- **`DBG_IWDG_STOP` is not set** by the firmware.
+
+- [ ] **Step 1: Confirm the target figures with kicad-happy:datasheets** (DS12991 and RM0454):
+  flash page size, page-erase time and endurance, LSI range, IWDG prescalers, the GPIO reset
+  state (analog/Hi-Z), and PA14/BOOT0's boot behaviour. Cite them in `juicer.ld`'s and `iwdg.c`'s
+  comments. If the tool cannot run, state the error and stop.
+- [ ] **Step 2: Write the failing tests** in `tests/test_firmware_build.py`. They skip only if
+  `arm-none-eabi-gcc` is absent, with the reason naming `wl.yaml`'s `third_party`.
+
+```python
+def test_the_target_image_builds_with_no_warnings(): assert make("target").returncode == 0 and "warning" not in out
+def test_the_image_fits_below_the_counter_log_and_in_sram_with_a_1k_stack():
+    assert text + data <= 0x0800F000 - 0x08000000 and data + bss + 1024 <= 8 * 1024
+def test_no_loadable_section_touches_the_counter_log(): assert all(not overlaps(s, LOG) for s in load_sections())
+def test_the_version_is_embedded_at_its_symbol(): assert read_symbol("wlj_fw_id").startswith(b"WLJFW1:0.0.0-dev+")
+def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vendor") == manifest()
+```
+
+- [ ] **Step 3: Implement**; `make -C firmware target size`.
+- [ ] **Step 4: Run.** `python3 -m pytest tests/test_firmware_build.py -q`. Expected: all pass.
+  Record flash and SRAM use in the commit message.
+- [ ] **Step 5: Add the parent §12 row "the watchdog resets a hung supervisor to disarmed".**
+  - Armed, halt the core through OpenOCD (`halt`).
+  - Clear the IWDG debug-freeze bit OpenOCD's G0 config sets (`DBG_IWDG_STOP` in
+    `DBGMCU_APB1FZR`; Step 1 confirms the address).
+  - Within the timeout, ARM must fall and the witness go HIGH. After the reset the record shows
+    a re-announcement before any dose.
+  - *Negative control:* with the freeze bit left set, no reset occurs, which shows the row can
+    tell.
+- [ ] **Step 6: Commit** with `-m "firmware: G030 skeleton, safe outputs first, IWDG, CMSIS vendored (Apache-2.0); image fits"`.
+
+---
+
+### Task 14: Pins and peripherals: DIP, STEP timer, ADC with VREFINT, one-way UART **[agent]**
+
+**Files:**
+- Create: `firmware/platform/g030/pins.h`, `io.c`, `dip.c`, `step.c`, `adc.c`, `uart.c`;
+  `tests/test_firmware_platform.py`
+- Modify: `firmware/platform/g030/main.c`
+
+**Interfaces:**
+- Consumes:
+  - `hardware/mcu/stm32g030c8_pins.json` and `_MCU_PIN_MAP` after Tasks 8–10;
+  - `wlj_raw_t`/`wlj_out_t` (Task 12);
+  - Task 13's skeleton.
+- **Produces:**
+  - `pins.h`: one entry per net `{net, port, pin, mode, af, pull}`, and `WLJ_PA11_PA12_REMAP` as
+    Task 8 decided;
+  - `void wlj_read_raw(wlj_raw_t *)` and `void wlj_write_out(const wlj_out_t *)`;
+  - `bool wlj_uart_send(const char *line, size_t len)`. It returns false, dropping the line, if
+    the previous line is still being sent. It never waits.
+
+**Decisions:**
+- **Gate and QUIET inputs** get the internal pull-down, so an open trace reads closed/not-quiet.
+- **The DIP read:** `PRESET_LOAD` 1 then 0, then 16 rounds of sample, CLK 1, CLK 0. Each phase is
+  at least 1 µs, sized against the 74HC165's timing through the HCT04 stages (cite it).
+- **STEP:** a 16-bit timer in external clock mode on Task 8's pin; its `CNT` is read each tick.
+- **The ADC:** VBAT_ADC and VREFINT converted each tick (`ADC_CCR.VREFEN`), with a sampling time
+  for the string's ~6.7 kΩ source from DS12991's R_AIN table. `VREFINT_CAL` is read once, at
+  Task 5's confirmed address.
+- **The UART:** TX only (the receiver is never enabled, and no RX pin is configured), 115200
+  8N1, with one line buffer sent by TXE interrupt or DMA.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_every_mcu_net_in_pins_h_matches_the_sheet_and_the_pinout():
+    assert pins_h() == {net: json_port_pin(pad) for pad, net in signal_pads(_MCU_PIN_MAP)}
+def test_the_uart_and_timer_pins_use_alternate_functions_the_pin_has():
+    assert all(af in json_afs(pad) for pad, af in uses_af(pins_h()))
+def test_no_receiver_is_enabled():
+    assert not re.search(r"USART_CR1_RE\b", read("firmware/platform/g030/uart.c").replace("~USART_CR1_RE", ""))
+def test_the_platform_calls_only_init_and_tick_from_the_core():
+    # core symbols = every function declared in firmware/core/*.h
+    assert core_symbols_called_in("firmware/platform/g030") <= {"wlj_init", "wlj_tick"}
+def test_the_target_still_fits(): assert fits()
+```
+
+The "no policy in the platform" check is mechanical. The platform may call no function the core
+declares except `wlj_init` and `wlj_tick`, so no level meaning, threshold or decision can be
+re-made there.
+
+- [ ] **Step 2: Implement** pins, the DIP read, STEP, the ADC and the UART. Wire them in
+  `main.c`. **One** pass is: read, `wlj_tick`, write, send the report if any, persist if asked
+  (Task 15), then kick the IWDG.
+- [ ] **Step 3: Run.** `python3 -m pytest tests/test_firmware_platform.py tests/test_firmware_build.py -q`.
+  Expected: all pass.
+- [ ] **Step 4: Name what is unverifiable without a board.** On-target behaviour (DIP timing,
+  ADC readings, the line on the wire) is a bring-up check. Add it to the main plan's Task 16 in
+  one line, pointing at the parent §12 rows from Tasks 9, 10 and 13. Say so in the report.
+- [ ] **Step 5: Commit** with `-m "firmware: pins from the sheet, DIP read, STEP timer, ADC with VREFINT, TX-only UART that never waits"`.
+
+---
+
+### Task 15: The wear-levelled counter log **[agent]**
+
+**Files:**
+- Create: `firmware/store/counter_log.c`, `firmware/store/counter_log.h`,
+  `firmware/platform/g030/flash.c`, `firmware/tools/counter_log.py`, `tests/test_counter_log.py`
+- Modify: `firmware/Makefile` (`host` also builds `store/`), `firmware/platform/g030/main.c`
+
+**Interfaces:**
+- Consumes: Task 13's `__counter_log_start/_end`, and `wlj_out_t.persist`/`persist_revs`.
+- **Produces in C:**
+  - `wlj_flash_ops_t {int (*erase_page)(void *, uint32_t addr); int (*program64)(void *, uint32_t addr, uint64_t v); const uint8_t *base; uint32_t page_size; void *ctx;}`;
+  - `int wlj_log_mount(wlj_log_t *, const wlj_flash_ops_t *, wlj_log_contents_t *out)`, where the
+    contents are `{uint32_t revs; uint32_t fw_semver; uint32_t fw_git; bool fw_known;}`;
+  - `int wlj_log_append(wlj_log_t *, uint8_t type, uint32_t value)`;
+  - in `platform/g030/flash.c`: `int wlj_flash_erase_page(void *ctx, uint32_t addr)` and
+    `int wlj_flash_program64(void *ctx, uint32_t addr, uint64_t v)`. These are the target's
+    `wlj_flash_ops_t`.
+- **Produces in Python** (`firmware/tools/counter_log.py`):
+  - `decode_counter_log(region: bytes, page_size: int = 2048) -> LogContents`;
+  - `FLASH_ENDURANCE_CYCLES`, the DS12991 figure Task 13 Step 1 confirmed, cited.
+
+**Format (decided here):**
+- **The record:** 8 bytes, little-endian: `value u32`, `type u8` (`'H'` header, `'R'` revs, `'S'`
+  semver packed `major<<16 | minor<<8 | patch`, `'G'` 28-bit git hash), `seq u8`, and `check u16`
+  (CRC-16/CCITT-FALSE over the first 6 bytes).
+- **The page:** slot 0 is the header (value = the page's rollover generation).
+- **Mount:**
+  - Pick the valid-header page with the highest generation.
+  - Scan the slots. Skip a non-erased slot whose check fails (a torn write); stop at the first
+    erased slot.
+  - The last valid record of each type wins.
+- **Rollover:**
+  - erase the other page;
+  - write the latest `R`, `S` and `G`;
+  - write that page's header **last**.
+- **Boot:** append `S`/`G` when this build's identity differs from the log's (R3).
+- **No erase except here.** The platform's `flash.c` erases a page only inside `wlj_log_append`'s
+  rollover. It is called only when `wlj_out_t.persist` is set, or at boot, so never during a
+  frame (Task 4).
+
+- [ ] **Step 1: Write the failing tests.** They use ctypes over a fake flash that enforces
+  program-once-per-erase and counts erases.
+
+```python
+def test_mount_of_an_erased_region_is_zero_revs_and_no_firmware(): assert mount(erased()) == (0, None)
+def test_appends_survive_remount(): assert mount(after_appends([100, 200, 300])).revs == 300
+def test_rollover_preserves_the_latest_count_and_identity(): assert mount(after_appends(range(0, 100_000, 100))) == (99_900, ID)
+def test_power_loss_at_every_flash_operation_never_loses_more_than_the_last_append():
+    for k in range(ops_across_two_rollovers()):
+        assert mount(cut_after(k)).revs in {before(k), after(k)}
+def test_a_torn_record_is_skipped(): assert mount(with_torn_last()).revs == previous
+def test_the_python_reader_agrees_with_the_c_mount_on_every_cut_image():
+    assert all(decode_counter_log(img) == c_mount(img) for img in cut_images())
+def test_the_log_outlives_ten_years_of_worst_case_sessions():
+    # parent 7.4: 10 000 one-rev doses a session, daily, for 10 years, at REVS_PERSIST_EVERY
+    assert max_erases_per_page(sessions=3650, revs=10_000) <= FLASH_ENDURANCE_CYCLES
+def test_the_platform_erases_flash_only_through_the_log():                # Review Focus 5
+    # flash.c's wlj_flash_erase_page is only ever handed to the log as wlj_flash_ops_t.erase_page
+    assert direct_calls("wlj_flash_erase_page", platform_sources()) == []
+```
+
+- [ ] **Step 2: Implement** `counter_log.c`, `flash.c` (unlock, program a double word, erase a
+  page, lock; on any error, report it and carry on, never retrying in a loop) and the Python
+  reader. Then wire them into `main.c`: mount at boot, pass `revs` to `wlj_init`, append
+  identity, and append on `persist`.
+- [ ] **Step 3: Run.** `python3 -m pytest tests/test_counter_log.py tests/test_firmware_build.py -q`.
+  Expected: all pass. If the endurance test fails, raise `REVS_PERSIST_EVERY` in both languages,
+  which bumps the fingerprint (Task 12) and so the generation. Say so.
+- [ ] **Step 4: Commit** with `-m "firmware/store: wear-levelled revolution and identity log, torn-write safe, header last"`.
+
+---
+
+## Track F-5: flashing, interfaces, manifest
+
+### Task 16: The guarded flash command, and the README **[agent]**
+
+**Files:**
+- Create: `firmware/tools/flash.py`, `tests/test_flash_script.py`
+- Modify: `firmware/README.md` (full rewrite; the BLOCKING section is removed)
+
+**Interfaces:**
+- Consumes:
+  - Task 13's `make target` variables and the `wlj_fw_id` symbol;
+  - Task 15's `decode_counter_log`;
+  - `POLICY_GENERATION`.
+- **Produces:**
+  - `python3 firmware/tools/flash.py [--dev] [--yes] [--dry-run]`;
+  - `RepoState(dirty: bool, head: str, tags_at_head: tuple[str, ...])`;
+  - `plan_flash(state: RepoState, dev: bool) -> FlashPlan`, which raises `Refusal(message)`;
+  - `FlashPlan(version: str, generation: int, make_args: list[str], openocd: list[list[str]])`.
+
+**Rules:**
+- **Release builds:**
+  - The tree must be clean, with exactly one tag matching `fw-v<M>.<m>.<p>` at HEAD.
+  - The version is `<M>.<m>.<p>+<hash7>`, and the generation is `POLICY_GENERATION`.
+- **Dev builds:**
+  - Any tree. The version is `0.0.0-dev+<hash7>`, with `.dirty` appended when dirty, and the
+    generation is 0.
+  - A banner says records armed by it are flagged generation 0.
+- **The sequence:**
+  1. Check that `openocd` is on PATH, failing with a plain error that gives the install line.
+  2. Ask for confirmation that no animal is connected to the reward line. While the core is
+     halted, `ARM_SW` holds its last level.
+  3. Build.
+  4. Dump the counter-log region.
+  5. Run `program <elf> verify reset` through `interface/stlink.cfg` and `target/stm32g0x.cfg`.
+  6. Dump the region again; it must be byte-identical.
+  7. Read `wlj_fw_id` back and compare it with the version.
+  8. Print the decoded log: revolutions and the last firmware.
+- **Never** mass-erase, `flash erase_sector`, or erase an address range. Every failure prints
+  one plain sentence and what to do, and exits with status 2, with no traceback.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_a_dirty_tree_is_refused_in_release_mode(): assert "uncommitted" in refusal(dirty=True)
+def test_an_untagged_commit_is_refused_in_release_mode(): assert "tag" in refusal(tags=())
+def test_a_tagged_clean_commit_builds_its_version_at_the_release_generation():
+    assert (p.version, p.generation) == ("1.0.0+abc1234", POLICY_GENERATION)
+def test_dev_mode_builds_generation_0_and_marks_a_dirty_tree():
+    assert (p.version, p.generation) == ("0.0.0-dev+abc1234.dirty", 0)
+def test_no_command_can_mass_erase_or_erase_a_range():
+    assert not FORBIDDEN & set(" ".join(map(" ".join, p.openocd)).split())   # mass_erase, erase_sector, erase_address
+def test_a_changed_counter_region_is_a_plain_failure():
+    assert "revolution count" in run_with(pre=b"A" * 4096, post=b"B" * 4096).stderr and no_traceback
+def test_a_missing_openocd_is_a_plain_error_with_the_install_line():
+    assert "brew install open-ocd" in out and no_traceback
+def test_the_readback_version_must_match(): assert "does not match" in run_with(readback=b"WLJFW1:9.9.9").stderr
+```
+
+- [ ] **Step 2: Implement.** Add the install line for Linux (`apt install openocd`) as well as
+  macOS. Install OpenOCD on this dws (`brew install open-ocd`); if it cannot be installed, state
+  the error. Record `openocd --version` for Task 17's `wl.yaml`.
+- [ ] **Step 3: Run.** `python3 -m pytest tests/test_flash_script.py -q`, and
+  `python3 firmware/tools/flash.py --dev --dry-run`. Expected: all pass; the dry run prints the
+  plan.
+- [ ] **Step 4: Rewrite `firmware/README.md`**
+  - **What it is**, and the boundary rule (kept from the old README, with "Python" now "the C core
+    mirrored from supervisor.py").
+  - **The layout.**
+  - **Build and host tests:** `make -C firmware host target`, `pytest tests/test_c_core_*.py`.
+  - **Flashing:** one command, what it refuses and why, dev mode, and the generation-0 warning.
+  - **Wiring the ST-Link V3 Mini to the 4-pin SWD header.** Name the adapter cable from its
+    STDC14 connector, and note there is no NRST pin. The box must be powered from its battery.
+  - **A table mapping every plain error to its fix.**
+  - **How to bump the policy generation.**
+  - **Open items:** remove BLOCKING. N-2 is closed (Tasks 2 and 9) and N-5 is settled (Task 8).
+    The in-flight-dose question under the change-while-armed rule stays open, with a pointer to
+    main-plan Task 9e item 4.
+- [ ] **Step 5: Commit** with `-m "firmware: one guarded flash command (tagged or dev gen 0, never erases the log, verifies, reads back); README rewritten"`.
+
+On-board verification of the flash command is a bring-up step. Task 17 adds it to main-plan Task 16.
+
+---
+
+### Task 17: The wl-xcon interface note, `wl.yaml`, and cross-references **[agent]**
+
+**Files:**
+- Create: `docs/wl-xcon-interface-note.md`, `tests/test_interface_note.py`
+- Modify: `wl.yaml`
+- Modify: `docs/superpowers/plans/2026-09-12-wl-juicer.md`:
+  - Task 9b Step 7;
+  - Task 9e items 2, 3 and 5;
+  - Task 16, the bring-up lines for the rows Tasks 9, 10 and 13 added, plus the first real
+    flash;
+  - Task 12 (floorplan) and Task 14 (chassis): the tube-reset button sits recessed inside the
+    lid, reachable only with it open, and the status connector enters with the coaxes;
+  - the net-naming note that §4.3's "drives exactly three things" is superseded.
+- Modify: parent spec §4.3. The supervisor also drives `QUEUE_OVERFLOW_CLR_N` and the one-way,
+  isolated status TX, neither of which can reach ARM. N-2 is closed by the gate tap.
+
+**Interfaces:**
+- Consumes: `wl_juicer/status_link.py` (Task 6) and Task 10's connector and cable.
+
+- [ ] **Step 1: Read before writing about another repository** (`CLAUDE.md`).
+  - Run `wlo show wl-xcon`; it resolves to wl-xcon, alias wl-expcontroller, and runs on
+    rig/task.
+  - Read the passages in `../wl-xcon`'s own docs that the note relies on.
+  - Follow `docs/wl-sync-interface-note.md`'s style: a "Written" date, why now, and the binding
+    source.
+
+- [ ] **Step 2: Write the failing test**
+
+```python
+def test_the_note_opens_by_saying_the_link_is_not_evidence_of_delivery():
+    first = note().split("\n\n")[1]          # the paragraph after the title
+    assert "not evidence" in first and "witness" in first
+def test_the_example_line_in_the_note_parses_with_a_valid_crc():
+    assert parse_status_line(example_line(note())) is not None
+def test_the_note_lists_every_field_in_the_order_the_firmware_sends():
+    assert fields_in_note(note()) == ["seq", "armed", "why", "vbat", "revs", "ovf", "gen", "fw", "cfg"]
+```
+
+- [ ] **Step 3: Write `docs/wl-xcon-interface-note.md`.**
+  - **Its first lines:** nothing on this link is evidence that a reward was delivered; the
+    witness line to wl-sync `J5B` is the only evidence.
+  - Then:
+    - the physical layer: isolated, one-way, 115200 8N1, the host side powered from the
+      adapter's VCC (3.3 or 5 V), the connector pinout;
+    - the cable: shield bonded at the box only, never at the computer;
+    - the line format, CRC-8 with its known answer, and `seq` and how to detect gaps;
+    - the heartbeat and the 2500 ms silence rule;
+    - coalescing;
+    - the reason codes, and `armed`'s meaning (R1);
+    - `gen` 0 = a development build;
+    - what a host must not do (there is no receive path);
+    - `wl_juicer/status_link.py` as the reference parser.
+- [ ] **Step 4: Update `wl.yaml`, then run `wl-check`**
+  - Add `third_party` entries, each with a `why`:
+    - `arm-none-eabi-gcc` (`where: dws`; a constraint only if the build needs one, with its
+      reason);
+    - `make` (`where: dws`);
+    - `openocd` (`where: dws`; the version Task 16 recorded, with why).
+  - **Vendored CMSIS installs nothing.** Run `wlo stack dws` before and after any entry for it,
+    and keep it out of `third_party` if it would add an install; it is recorded in
+    `firmware/vendor/README.md`.
+  - `builds_on` stays `[dws]`, and `runs_on` stays `[]`. Update `status.phase` and `status.next`.
+  - Then run:
+
+```bash
+pip install git+https://github.com/jakewesterberg/wl-manifest.git && wl-check
+```
+
+Expected: no findings. If it cannot run, state the error.
+
+- [ ] **Step 5: Update the cross-references** listed under Files. Each item points at this
+  plan's task:
+  - 9b Step 7 is superseded by Tasks 11–16;
+  - 9e item 2 is closed by Tasks 2 and 9;
+  - 9e item 3 was decided 2026-11-07 and is executed by this plan;
+  - 9e item 5: the battery is Task 5, priming/purging is the gate tap, the overflow is Task 4,
+    the revolution source is Tasks 4 and 9, and the ABD UART is Task 8;
+  - 9e item 6 (pad naming, N-5) is settled by Task 8.
+- [ ] **Step 6: Run** `python3 -m pytest tests/test_interface_note.py -q`, then the default
+  suite. Expected: all pass.
+- [ ] **Step 7: Commit** with `-m "docs + wl.yaml: the wl-xcon status-link note (not evidence of delivery); toolchain and flasher in third_party; plan and spec cross-references"`.
