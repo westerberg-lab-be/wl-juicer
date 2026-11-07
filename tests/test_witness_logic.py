@@ -2435,6 +2435,233 @@ def test_the_price_of_sampling_the_first_edge_is_a_refused_first_transition_twit
         )
 
 
+# ROTORS THAT START THE DOSE BEHIND THE INDEX WINDOW WITH `HOMED` TRUE (Task 9d Step 8g).
+# Step 8f closed one route there, the dose's own first edge (family a, above). Two stay
+# open on the placed board, and are committed here FAILING, before any circuit work:
+#   family b  the rotor settles back between doses, while the samplers are disarmed, and
+#             the dose itself has no backward motion in it at all;
+#   family c  a PURGE, whose index park finishes its last step backwards (the translator
+#             latches `DIR` at the STEP edge, `Bench._one_step`) and so leaves the rotor
+#             1 to 7 counts behind the window, with the park's own crossing honoured.
+# In both the dose is then still for ~192 commanded steps and creeps those counts back in
+# late, so the re-entry is a fresh forward `Z` edge at v in [192, 223) and is honoured as
+# a revolution mark. Closure step (c) takes p = 0 from P-POWERED, which gives p <= 0 only.
+
+def settle_back_between_doses(bench, counts):
+    """KEEPS P-POWERED -- it moves backwards, so it cannot lead the commanded phase -- and
+    happens between doses: `DOSE_ACTIVE` LOW, no STEP. The rotor gives back `counts`
+    quadrature counts, one per sub-tick, then rests for the 50 ms minimum gap (§3.1). On
+    the placed board the samplers are disarmed throughout, because `REV_ARM_EN` =
+    OR(`DOSE_PULSE`, `DOSE_ACTIVE`) and both are LOW."""
+    for _ in range(counts):
+        bench._sub(False, False, False, bench.shaft - 1.0)
+    bench.idle(50)
+
+
+def rotor_creep_in(counts, t_re):
+    """STILL from the dose's start, then `counts` quadrature counts forward, one per
+    sub-tick, the last landing at `t_re` commanded steps. It turns counts/1600 of a
+    revolution and never leads the commanded phase. From `counts` behind the window, that
+    last count is a `Z` rising edge at v = t_re."""
+    start = t_re - (counts - 1) / NSUB
+
+    def traj(t):
+        if t < start - 1e-12:
+            return 0.0
+        return float(min(counts, int(round((t - start) * NSUB)) + 1))
+    return traj
+
+
+def counts_behind_the_window(bench):
+    """How many quadrature counts FORWARD the rotor has to turn to reach the index
+    window's first count: 0 if it is in the window. Labelled as `encoder()` labels it."""
+    return (bench.idx_start - math.floor(bench.shaft)) % CPR
+
+
+# Where a PURGE leaves the rotor BEHIND the window (the window's own count is not here):
+# at `ALIGNED_ON` every rest offset of one count or more, `8 - floor(offset)` counts
+# behind; at `ALIGNED_BEFORE` every offset under seven, `7 - floor(offset)` behind.
+PURGE_LEAVES_IT_BEHIND = [
+    pytest.param(ALIGNED_ON, 1.0, id="on-1.0-7behind"),
+    pytest.param(ALIGNED_ON, 4.0, id="on-4.0-4behind"),
+    pytest.param(ALIGNED_ON, 7.5, id="on-7.5-1behind"),
+    pytest.param(ALIGNED_BEFORE, 0.5, id="before-0.5-7behind"),
+    pytest.param(ALIGNED_BEFORE, 6.5, id="before-6.5-1behind"),
+]
+
+STEP_8G_OPEN = ("Task 9d Step 8g, OPEN: the placed board certifies a dose that starts with "
+                "the rotor behind the index window while HOMED reads true")
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=STEP_8G_OPEN)
+@pytest.mark.parametrize("counts", [1, 4])
+@pytest.mark.parametrize("t_re", [195.5, 215.5])
+@pytest.mark.parametrize("idx_start, rest_offset", FIRST_EDGE_IN_WINDOW)
+def test_a_rotor_that_settles_back_between_doses_and_creeps_in_late_is_refused(
+        graph, idx_start, rest_offset, t_re, counts):
+    """FAMILY b (Task 9d Step 8g), COMMITTED FAILING: strict xfail on the placed board.
+
+    A PRIME parks the rotor in the window. Between doses -- samplers disarmed, nothing
+    commanded -- it settles back `counts` counts, out across the window's lower edge.
+    That is lagging, not leading, so it is inside every premise the closure lists. The
+    next dose starts with `HOMED` true (the park's crossing set `IDX_TICK`, and the
+    settle produced no `Z` rising edge to clear it), the rotor sits still, and then
+    creeps the same `counts` back in at `t_re`: a forward `Z` edge at v >= 192, honoured.
+    The placed board certifies it having turned `counts`/1600 of a revolution. Step 8f's
+    arm cannot see it: it watches from `DOSE_ACTIVE`'s rise, and every backward count
+    here happened before that.
+
+    The controller reproduced this independently at `ALIGNED_ON` 0.0 and 0.5, one count,
+    t_re 195.5 and 215.5, under the zero-delay model, typ and max+tw. When a fix lands,
+    this xfail marker comes off and the case must pass as written."""
+    bench = Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset)
+    if not encoder(bench.shaft, idx_start)[2]:
+        pytest.fail("the PRIME did not leave the rotor in the index window, so this is "
+                    "not family b")
+    settle_back_between_doses(bench, counts)
+    if counts_behind_the_window(bench) != counts or bench.sim.net["STALL"]:
+        pytest.fail(f"the settle left the rotor {counts_behind_the_window(bench)} counts "
+                    f"behind the window with STALL {bench.sim.net['STALL']}; the case "
+                    f"needs it {counts} behind and the board unlatched")
+    _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(counts, t_re), idle_tail=260)
+    if turned != pytest.approx(counts / CPR, abs=1e-9):
+        pytest.fail(f"the trajectory turned {turned:.6f} rev, not {counts}/1600")
+    assert fall is None, (
+        f"a rotor that settled {counts} count(s) back between doses and crept back in at "
+        f"{t_re} commanded steps was CERTIFIED (fall at {fall}) having turned "
+        f"{turned:.4f} revolutions -- STALL {bench.sim.net['STALL']}, REVERSED "
+        f"{bench.sim.net['REVERSED']}"
+    )
+
+
+@pytest.mark.parametrize("counts", [1, 4])
+@pytest.mark.parametrize("t_re", [195.5, 215.5])
+@pytest.mark.parametrize("idx_start, rest_offset", FIRST_EDGE_IN_WINDOW)
+def test_the_same_creep_without_the_settle_is_refused(graph, idx_start, rest_offset,
+                                                      t_re, counts):
+    """FAMILY b's CONTROL, which must pass on the placed board and on any fix: the same
+    dose with no settle before it. The rotor starts IN the window, so creeping forward
+    carries it OUT across the upper edge -- a `Z` FALLING edge -- and there is no honoured
+    crossing in the dose at all. Refused. So the only thing that separates this from the
+    case above is the `counts` the rotor gave back before the dose started."""
+    bench = Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset)
+    if not encoder(bench.shaft, idx_start)[2]:
+        pytest.fail("the PRIME did not leave the rotor in the index window")
+    _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(counts, t_re), idle_tail=260)
+    assert turned == pytest.approx(counts / CPR, abs=1e-9)
+    assert fall is None, (
+        f"the same {counts}-count creep with no settle before it was certified (fall at "
+        f"{fall}), so the failing case above is not isolating the settle"
+    )
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=STEP_8G_OPEN)
+@pytest.mark.parametrize("t_re", [195.5, 215.5])
+@pytest.mark.parametrize("idx_start, rest_offset", PURGE_LEAVES_IT_BEHIND)
+def test_a_dose_after_a_purge_that_creeps_into_the_window_late_is_refused(
+        graph, idx_start, rest_offset, t_re):
+    """FAMILY c (Task 9d Step 8g), COMMITTED FAILING: strict xfail on the placed board.
+
+    A PURGE's park runs the head backwards to the index and clears `PARK` on the crossing,
+    which is honoured (`IDX_HONOUR` is HIGH while `PARK_N` is LOW), so `IDX_TICK` is set
+    and the next dose reads `HOMED` true. But the translator latched `DIR` at the STEP
+    edge of the step that reached the window, so the rotor finishes that step BACKWARDS
+    and rests 1 to 7 counts behind the window. The harness hid this until Step 8g by
+    turning the rotor round mid-step. The next dose is still, then creeps those counts in
+    at `t_re`: honoured, certified, having turned under 0.005 revolution.
+
+    P-PRIME-AFTER-PURGE says a PRIME always follows a PURGE, which makes this rare. It does
+    not make it harmless, so it must still be refused. When a fix lands, this xfail
+    marker comes off and the case must pass as written."""
+    bench = Bench(graph, idx_start, park=False, rest_offset=rest_offset)
+    bench.prime(release_phase=0.37, purge=True)
+    behind = counts_behind_the_window(bench)
+    if not 1 <= behind <= 7 or bench.sim.net["STALL"]:
+        pytest.fail(f"the PURGE left the rotor {behind} counts behind the window with "
+                    f"STALL {bench.sim.net['STALL']}; family c needs 1 to 7 and no stall")
+    _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(behind, t_re), idle_tail=260)
+    if turned != pytest.approx(behind / CPR, abs=1e-9):
+        pytest.fail(f"the trajectory turned {turned:.6f} rev, not {behind}/1600")
+    assert fall is None, (
+        f"after a PURGE that left the rotor {behind} count(s) behind the window, a dose "
+        f"that crept in at {t_re} commanded steps was CERTIFIED (fall at {fall}) having "
+        f"turned {turned:.4f} revolutions -- STALL {bench.sim.net['STALL']}"
+    )
+
+
+@pytest.mark.parametrize("t_re", [195.5, 215.5])
+@pytest.mark.parametrize("idx_start, rest_offset", PURGE_LEAVES_IT_BEHIND)
+def test_the_same_creep_after_the_purge_and_a_prime_is_refused(graph, idx_start,
+                                                               rest_offset, t_re):
+    """FAMILY c's CONTROL, which must pass on the placed board and on any fix: the same
+    PURGE, then the PRIME that P-PRIME-AFTER-PURGE requires, then the same creep. The
+    PRIME's forward park ends on or past the window, so the creep carries the rotor
+    forward and away from it and nothing is honoured. Refused."""
+    bench = Bench(graph, idx_start, park=False, rest_offset=rest_offset)
+    bench.prime(release_phase=0.37, purge=True)
+    behind = counts_behind_the_window(bench)
+    bench.prime(release_phase=0.37)
+    if 1 <= counts_behind_the_window(bench) <= 7:
+        pytest.fail("the PRIME left the rotor behind the window")
+    _r, fall, _turned = bench.dose(1, rotor=rotor_creep_in(behind, t_re), idle_tail=260)
+    assert fall is None, (
+        f"after a PURGE and a PRIME, the same {behind}-count creep was certified (fall at "
+        f"{fall})"
+    )
+
+
+@pytest.mark.parametrize("idx_start", ALIGNMENTS)
+def test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused(graph,
+                                                                             idx_start):
+    """WHAT PREMISE P-PRIME-AFTER-PURGE ACCEPTS, PINNED (Task 9d Step 8g). If a PRIME does
+    NOT follow a PURGE, the next HEALTHY dose -- a full revolution, on time -- is refused
+    wherever the PURGE left the rotor behind the window, and certified only where it left
+    it in the window. After the PRIME the premise requires, the same dose is certified at
+    every rest offset.
+
+    WHY IT IS REFUSED. The rotor starts k counts behind the window (1 to 7). Its window
+    entry comes in the dose's first commanded step, where `IDX_ACK_N` holds `IDX_TICK`
+    clear, so it is not honoured. A revolution later the rotor stops k counts SHORT of the
+    window and never reaches it, so no crossing lands in the last 96 steps and the 223 trip
+    latches. The board fails SAFE here -- a delivered dose refused, loudly, recoverable with
+    the PRIME -- and Jake's decision (2026-11-06) is that it costs nothing in use, because
+    a PRIME always follows a PURGE by procedure.
+
+    The harness could not show this until Step 8g: it read `DIR` on every sub-tick, so the
+    park's last step turned round and left the rotor ON the window. IF A LATER CHANGE MOVES
+    ANY POINT HERE, this test fails and says which: update P-PRIME-AFTER-PURGE's RESULT in
+    `_place_witness()` and spec §6.1 with it."""
+    refused_where = []
+    for rest_offset in REST_OFFSETS:
+        bench = Bench(graph, idx_start, park=False, rest_offset=rest_offset)
+        bench.prime(release_phase=0.37, purge=True)
+        behind = counts_behind_the_window(bench)
+        _r, fall, turned = bench.dose(1)
+        assert turned == pytest.approx(1.0, abs=0.001), "the healthy dose under-delivered"
+        assert (fall is None) == (behind > 0), (
+            f"rest offset {rest_offset}: straight after a PURGE that left the rotor "
+            f"{behind} counts behind the window, a healthy dose was "
+            f"{'refused' if fall is None else 'certified'}; the pinned behaviour is "
+            f"refused exactly where the rotor is behind"
+        )
+        if fall is None:
+            refused_where.append(rest_offset)
+            assert bench.sim.net["STALL"], (
+                f"rest offset {rest_offset}: refused, but not by the trip"
+            )
+        bench.prime(release_phase=0.37)
+        _r, fall, turned = bench.dose(1)
+        assert fall is not None and turned == pytest.approx(1.0, abs=0.001), (
+            f"rest offset {rest_offset}: after the PURGE and then a PRIME, a healthy dose "
+            f"was refused -- the PRIME P-PRIME-AFTER-PURGE requires does not recover it"
+        )
+    want = [o for o in REST_OFFSETS
+            if (o >= 1.0 if idx_start == ALIGNED_ON else o < 7.0)]
+    assert refused_where == want, (
+        f"a healthy dose straight after a PURGE is refused at rest offsets "
+        f"{refused_where}, not the pinned {want}"
+    )
+
 def test_the_cheaper_direction_decodes_all_leave_a_hole(graph):
     """WHY FIX ROUND 4 IS THREE PACKAGES AND NOT ONE, measured rather than argued -- this
     is the test the cost question is actually about, and the answer is not "four is more
@@ -3091,7 +3318,13 @@ def test_a_purge_and_its_park_run_backwards_from_end_to_end(graph):
     schematic contradicted -- the sixth instance of a check encoding the claim it was
     checking, in the test named for the case. The harness now reads `DIR` out of the
     simulated inverter at every step's STEP edge, as the translator latches it (on every
-    sub-tick until Task 9d Step 8g), so it cannot do that again."""
+    sub-tick until Task 9d Step 8g), so it cannot do that again.
+
+    THE DOSE AT THE END CERTIFIES HERE BECAUSE OF THE REST OFFSET, 0.0 (Task 9d Step 8g):
+    at that offset the purge's last step ends inside the index window. At any offset of
+    one count or more the purge leaves the rotor behind the window and the next healthy
+    dose is refused -- the behaviour premise P-PRIME-AFTER-PURGE accepts, pinned in
+    `test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused`."""
     bench = Bench(graph, ALIGNED_ON, park=False)
     parked = bench.prime(release_phase=0.4, purge=True)
     assert parked <= STEPS_PER_REV + 2, f"the reverse park ran {parked} steps"

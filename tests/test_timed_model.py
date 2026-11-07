@@ -940,3 +940,77 @@ def test_negative_control_without_the_first_edge_arm_the_timed_model_certifies_i
         f"under {model_name}, the board without the DOSE_ACTIVE arm refused the dose, so "
         f"this control no longer shows what the arm is for"
     )
+
+
+# ---------------------------------------------------------------------------
+# 9. A ROTOR THAT STARTS THE DOSE BEHIND THE INDEX WINDOW (Task 9d Step 8g), under every
+#    delay model. Committed FAILING, before any circuit work.
+# ---------------------------------------------------------------------------
+
+# `uniform12` at 195.5 is left out for the same reason as section 8: an in-dose re-entry
+# under that model is refused only by `EARLY_N`'s zero-width pulse at the honoured reload
+# (Step 8e), which says nothing about where the rotor started. In the tail (215.5) no model
+# can pulse `EARLY_N`, and the placed board certifies under all six.
+BEHIND_TIMED = ([(m, 215.5) for m in sorted(DELAY_MODELS)]
+                + [(m, 195.5) for m in sorted(DELAY_MODELS) if m != "uniform12"])
+STEP_8G_OPEN = W.STEP_8G_OPEN
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=STEP_8G_OPEN)
+@pytest.mark.parametrize("model_name, t_re", BEHIND_TIMED)
+def test_family_b_a_settle_between_doses_then_a_late_creep_is_refused_under_every_model(
+        graph, model_name, t_re):
+    """`test_witness_logic`'s family b at `ALIGNED_ON`, rest offset 0.0, one count, under
+    gate delays: a PRIME, a one-count settle back between doses, then a dose that sits
+    still and creeps the count back in at `t_re`. Strict xfail: the placed board certifies
+    it under every model here. Nothing in it is a race; the backward count is simply
+    before the samplers are ever armed."""
+    with using(timed(model_name)):
+        bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=0.0)
+        W.settle_back_between_doses(bench, 1)
+        if W.counts_behind_the_window(bench) != 1:
+            pytest.fail("the settle did not leave the rotor one count behind the window")
+        _r, fall, turned = bench.dose(1, rotor=W.rotor_creep_in(1, t_re), idle_tail=260)
+    assert fall is None, (
+        f"under {model_name}, a rotor that settled one count back between doses and crept "
+        f"back in at {t_re} was CERTIFIED (fall at {fall}) having turned {turned:.4f} rev"
+    )
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=STEP_8G_OPEN)
+@pytest.mark.parametrize("model_name, t_re", BEHIND_TIMED)
+def test_family_c_a_purge_then_a_late_creep_is_refused_under_every_model(graph,
+                                                                        model_name, t_re):
+    """`test_witness_logic`'s family c at `ALIGNED_ON`, rest offset 1.0 (the PURGE leaves
+    the rotor seven counts behind the window), under gate delays. Strict xfail: the placed
+    board certifies it under every model here."""
+    with using(timed(model_name)):
+        bench = W.Bench(graph, W.ALIGNED_ON, park=False, rest_offset=1.0)
+        bench.prime(release_phase=0.37, purge=True)
+        behind = W.counts_behind_the_window(bench)
+        if behind != 7:
+            pytest.fail(f"the PURGE left the rotor {behind} counts behind, not 7")
+        _r, fall, turned = bench.dose(1, rotor=W.rotor_creep_in(behind, t_re),
+                                      idle_tail=260)
+    assert fall is None, (
+        f"under {model_name}, after a PURGE, a dose that crept seven counts in at {t_re} "
+        f"was CERTIFIED (fall at {fall}) having turned {turned:.4f} rev"
+    )
+
+
+@pytest.mark.parametrize("model_name", sorted(DELAY_MODELS))
+def test_families_b_and_c_controls_are_refused_under_every_model(graph, model_name):
+    """The two controls under gate delays, at t_re 215.5: family b's creep with no settle
+    before it, and family c's creep after the PURGE and a PRIME. Both refused under every
+    model on the placed board, and on any fix."""
+    with using(timed(model_name)):
+        bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=0.0)
+        _r, fall_b, _t = bench.dose(1, rotor=W.rotor_creep_in(1, 215.5), idle_tail=260)
+        bench = W.Bench(graph, W.ALIGNED_ON, park=False, rest_offset=1.0)
+        bench.prime(release_phase=0.37, purge=True)
+        bench.prime(release_phase=0.37)
+        _r, fall_c, _t = bench.dose(1, rotor=W.rotor_creep_in(7, 215.5), idle_tail=260)
+    assert fall_b is None and fall_c is None, (
+        f"under {model_name}: family b's control {'certified' if fall_b else 'refused'}, "
+        f"family c's control {'certified' if fall_c else 'refused'}"
+    )

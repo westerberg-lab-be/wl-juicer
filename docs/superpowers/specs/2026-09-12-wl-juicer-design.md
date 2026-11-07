@@ -991,7 +991,9 @@ A rotor that settles a few counts back between doses, or that a `PURGE`'s last s
 behind the index window, starts the next dose behind it with `HOMED` true; if it then sits
 still and creeps those few counts in late, its first arrival lands in the honour band and is
 counted as a revolution, so the dose is certified one revolution short (measured in Task 9d
-Step 8f's region map, under every delay model). That is open, and it is Task 9d Step 8g.
+Step 8f's region map, under every delay model). That is open, and it is Task 9d Step 8g,
+which has measured the options and not yet chosen one (2026-11-07): this paragraph awaits
+that choice, and the `PURGE` route leans until then on operational consequence 3 below.
 Everything below assumes the rotor did start on the index. If fewer than `N` **honoured** crossings then happened during an
 `N`-revolution dose, `v` at the last commanded step is at least `223 − 23N` — 200, 177, 154,
 131 and 108 steps for `N` = 1…5 — all above 96, so the fall is blocked. And no *more* than
@@ -1107,8 +1109,8 @@ manufacturer's own PC tool:
 > than the index to the rotor, so the encoder's zero may sit anywhere on the circle and
 > cancels out of every statement this section makes.
 
-**Two operational consequences, both real behaviour changes, both stated rather than left
-to be discovered.**
+**Three operational consequences, all real behaviour, all stated rather than left to be
+discovered.** (The third was added at Task 9d Step 8g.)
 
 1. **`PRIME` and `PURGE` keep running for up to one more revolution after the button is
    released** — the index park, above. That is at most 200 ms and **50 µL** (§5.2) into a
@@ -1125,6 +1127,18 @@ to be discovered.**
    clears `HOMED`, so a dose whose rotor was moved uncounted mid-flight cannot be certified
    either; round 1 could certify one of those, and could certify it having delivered *more*
    than the commanded volume.
+3. **A `PRIME` always follows a `PURGE`, by procedure, before the next dose that is meant to
+   count** — premise **P-PRIME-AFTER-PURGE** in `_place_witness()`'s closure (Jake's decision,
+   Task 9d Step 8g). Nothing on the board enforces it. The step translator samples `DIR` at
+   the step edge, so a `PURGE`'s park finishes its last step backwards and leaves the rotor
+   in the index window at only one rest offset in eight — otherwise one to seven quadrature
+   counts *behind* it, with `HOMED` reading true. A healthy dose straight after a `PURGE`
+   is then **refused** there (fail-safe, one `PRIME` to recover), which is why the procedure
+   costs nothing. But a rotor that sits still after the `PURGE` and creeps those counts in
+   late is **certified, one revolution short**, on the board as placed: the premise makes that
+   rare, not safe, and Step 8g has to close it in the circuit. A `PURGE` pressed *during* a
+   dose whose hold carries the rotor back through the window also aborts its own park and
+   latches a stall (measured, and older than Step 8g); the same `PRIME` recovers it.
 
 **What the line does in each failure case.** Every row below is simulated on every test
 run, against a gate-level model built out of the schematic itself rather than out of the
@@ -1152,7 +1166,7 @@ against real hardware — but it means the table is checked rather than asserted
 | **A dose still in flight when `PRIME`/`PURGE` is pressed** | `HOMED` is cleared while a button is held and is not re-sampled until the next dose start, so the contaminated dose cannot be certified |
 | **First dose after a power-on, with no prime** | `HOMED` reads LOW, so it cannot be certified. Fail-safe, self-announcing, one `PRIME` to recover |
 | **A park whose index crossing never arrives** (cable out) | the 255-step stall trip clears the park and latches a stall: at most 255 ms more priming, and the fault is reported rather than the head running dry |
-| **`PURGE` released anywhere on the circle** | the park runs the head **backwards**, in the purge's own direction, and `DIR` returns forward only when the park ends. Round 2 ran it forward — up to 200 uncounted steps, 50 µL, into the line the operator had just emptied |
+| **`PURGE` released anywhere on the circle** | the park runs the head **backwards**, in the purge's own direction, and `DIR` returns forward only when the park ends. Round 2 ran it forward — up to 200 uncounted steps, 50 µL, into the line the operator had just emptied. **And it does not come to rest on the index** (Task 9d Step 8g): the translator finishes the park's last step backwards, so the rotor rests in the window at one rest offset in eight and otherwise one to seven counts behind it, and the next healthy dose is refused there unless a `PRIME` comes first — which, by procedure, it always does (operational consequence 3). A dose that creeps in late from there is the open Step 8g hole |
 | **`PRIME` *tapped* after a dose that faulted** | recovers the box, at any tap length and any delay after the fault. Pressing either button zeroes the watchdog, so the stale HIGH line drops as the button goes down and the park that follows has its full 255-step allowance. Round 2 could strand the box here — a short tap tripped the stall a few steps into the park, aborted it off the index, and left a state in which no dose could complete, which made round 2's own stated mitigation ("the next completed dose clears it") impossible |
 | **A dose after a dose that faulted** | cannot be certified until a `PRIME` parks the head: a fault leaves the index-edge latch clear, so `HOMED` reads LOW. Deliberate, fail-safe, and the same one-`PRIME` recovery as every other fault state |
 | Supervisor hung, wrong, or hostile | it has no pin on any net in this chain, and cannot produce, lengthen or shorten the pulse by any means |

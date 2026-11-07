@@ -3036,6 +3036,45 @@ def _place_witness(sch, refs):
                  revolutions. The failure direction is OVER-delivery reported as a whole
                  number of doses, never under.
 
+      P-PRIME-AFTER-PURGE  A PRIME always follows a PURGE before the next dose that is
+                 meant to count. A PROCEDURE, not a property of this sheet (Jake's
+                 decision, Task 9d Step 8g, 2026-11-06): nothing here enforces it, exactly
+                 as nothing here enforces P-GEOMETRY's whole revolutions.
+                 WHY IT IS NEEDED. The step translator is a '191 synchronous up/down
+                 counter (gen_juicer_drive.py): it samples DIR at the STEP edge and its
+                 outputs change only there. A PURGE's index park clears PARK on the
+                 crossing that reaches the window, partway through a step the translator
+                 has already begun in REVERSE, so the rotor finishes that step backwards.
+                 It comes to rest in the window only when the rest offset puts the step's
+                 end there (one offset in eight); otherwise 1 to 7 quadrature counts BEHIND
+                 it. The park's crossing was honoured (IDX_HONOUR is HIGH while PARK_N is
+                 LOW), so IDX_TICK stands and the next dose reads HOMED true with the rotor
+                 behind the index -- step (c)'s p < 0, by the board's own operation.
+                 VIOLATED BY:
+                 `test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused`
+                 (a healthy dose straight after a PURGE), and by family c,
+                 `test_a_dose_after_a_purge_that_creeps_into_the_window_late_is_refused`
+                 and its timed twin in tests/test_timed_model.py section 9.
+                 RESULT, AND IT IS BOTH WAYS ON THIS BOARD:
+                   * a HEALTHY dose straight after a PURGE is REFUSED wherever the PURGE
+                     left the rotor behind the window -- at ALIGNED_ON every rest offset of
+                     one count or more, at ALIGNED_BEFORE every one under seven. Its window
+                     entry falls in the dose's first step, where IDX_ACK_N holds IDX_TICK
+                     clear, so it is not honoured, and a revolution later the rotor stops
+                     those counts SHORT of the window, so the 223 trip latches. Fail-safe,
+                     loud, one PRIME to recover; with the premise kept it costs nothing.
+                   * a rotor that sits still after the PURGE and creeps those counts in
+                     late (family c) is CERTIFIED, one revolution short at every N. The
+                     premise makes that rare. It does not make it safe, and the fix belongs
+                     in the circuit: Task 9d Step 8g, open. Until it lands this premise is
+                     load-bearing in the certify direction.
+                   * measured alongside, and older than Step 8g: a PURGE pressed DURING a
+                     dose whose hold carries the rotor back through the window aborts its
+                     own park (PARK's both-LOW row -- PANEL_CLEAR and an honoured IDX_TICK
+                     together -- drives PARK_N HIGH and arms the samplers on the purge's own
+                     reverse), leaving STALL set; the PRIME this premise requires recovers
+                     it. `test_a_mid_dose_purge_held_back_through_the_index_window_aborts_its_own_park`.
+
     THE ARGUMENT. Facts used: (a) = P-POWERED; (b) = P-INDEX; (c) HOMED requires v_start
     = 0 -- no commanded step since the last HONOURED crossing -- so by (a) the rotor's
     start phase p is AT MOST 0 [TASK 9d STEP 8f CORRECTS THIS STEP. It read "p is 0".
@@ -3045,7 +3084,10 @@ def _place_witness(sch, refs):
     a rotor that settles 1-7 counts back between doses, or that a PURGE's last step leaves
     behind the window, and then sits still and creeps forward late, is certified having
     turned those few counts -- one revolution short at every N. Task 9d Step 8g owns it,
-    and until it lands every "p = 0" below means "p <= 0, and p >= 0 assumed"]; (d) the fall requires v < 96 at the last commanded step, i.e. an
+    and until it lands every "p = 0" below means "p <= 0, and p >= 0 assumed". STEP 8g
+    HAS MEASURED THE OPTIONS AND NOT YET CHOSEN ONE (2026-11-07); this step awaits that
+    choice, and P-PRIME-AFTER-PURGE above is the premise the PURGE route leans on until
+    then]; (d) the fall requires v < 96 at the last commanded step, i.e. an
     honoured crossing within the last 96 steps; (e) no gap between consecutive HONOURED
     crossings exceeded 223 steps, or the latch would be set and the fall blocked; and, new
     at fix round 3, (f) no gap between honoured crossings was SHORTER than 192 steps,
