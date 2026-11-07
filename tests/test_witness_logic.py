@@ -1257,11 +1257,13 @@ def test_the_dose_counter_is_frozen_by_a_button_and_so_is_the_harness(graph):
     commanded phase: Step 8g's review ran the press at 200 with the rotor answering 0 to
     31 sub-ticks late and the park aborted at most of them, at rest 0.0 and at 0.5 alike --
     and a real rotor lags by its load angle, a sizeable fraction of a step. So a press at a
-    revolution boundary reaches that abort whenever the rotor lags. Step 100 is half a
-    revolution from any crossing; the review measured its park running and ending on the
-    index at every lag from 0 to 31 sub-ticks. (Step 8g first moved the rest offset to 0.5
-    instead, on a reason the lag measurement showed false; that is recorded in its
-    report.)"""
+    revolution boundary reaches that abort at most lags (the review's exceptions: lags of
+    1-4 sub-ticks at rest 0.0, and 0-2 and 31 at 0.5, still ran the park). Step 100 is
+    half a revolution from any crossing; Step 8g fix round 1's lag check (`lag_i1.py`, on
+    a copy of this harness whose rotor answers 0 to 31 sub-ticks late) measured its park
+    running and ending on the index at every one of those lags. (Step 8g first moved the
+    rest offset to 0.5 instead, on a reason the lag measurement showed false; that is
+    recorded in its report.)"""
     part, ins = _driver(graph, "GATED_STEP")
     assert part == "74LS08" and "DOSE_ACTIVE" in ins, f"GATED_STEP is {part}{tuple(ins)}"
     other = [n for n in ins if n != "DOSE_ACTIVE"]
@@ -3194,8 +3196,10 @@ def test_negative_control_arming_the_samplers_without_the_park_term_breaks_a_mid
     `test_a_mid_dose_purge_held_back_through_the_index_window_aborts_its_own_park`. Whether
     this harness reaches that at the boundary depends on the rotor's lag (Step 8g's review:
     at most lags from 0 to 31 sub-ticks it does), and a real rotor lags, so a press at a
-    revolution boundary reaches it whenever the rotor lags. Step 500 is half a revolution
-    from any crossing, and the park runs at every lag. So this test's claim is "PARK_N
+    revolution boundary reaches it at most lags. Step 500 is half a revolution from any
+    crossing, and Step 8g fix round 1's lag check (`lag_i1.py`) measured every point here
+    parking on the placed board and aborting without `PARK_N` at every lag from 0 to 31
+    sub-ticks. So this test's claim is "PARK_N
     keeps a mid-dose purge's park running unless the purge itself carries the rotor back
     through the window", and every point here is off that. (Step 8g first moved the rest
     offset to 0.5 instead, on a reason the lag measurement showed false.)"""
@@ -3257,7 +3261,8 @@ def test_a_mid_dose_purge_held_back_through_the_index_window_aborts_its_own_park
     across the window from above in the same way. Step 8g's review ran a press at a
     revolution boundary (step 200 of 2 revolutions, step 400 of 4) with the rotor answering
     0 to 31 sub-ticks late, and it aborted at most of those lags; a real rotor lags by its
-    load angle. So a press at a revolution boundary reaches this whenever the rotor lags.
+    load angle. So a press at a revolution boundary reaches this at most lags (lags of 1-4
+    sub-ticks at rest 0.0, and 0-2 and 31 at 0.5, still ran the park).
 
     WHY IT IS PINNED AND NOT FIXED HERE. It refuses; it cannot certify (`STALL` blocks
     the fall), and the dose it ends was purged in mid-flight and is refused anyway. The
