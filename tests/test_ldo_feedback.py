@@ -503,13 +503,19 @@ def _stated(lines, pattern):
 def test_the_sheets_state_the_trim_the_window_was_sized_for():
     """The trim is a build requirement printed on two sheets (sensors NOTE7/NOTE8, power NOTE7),
     and this file's window was sized for PIGTAIL_MAX_M. If the sheets told assembly a different
-    length, the tests above would be checking a board nobody builds. So: every trim and mounting
-    distance the sheets state equals PIGTAIL_MAX_M; the power note's quoted allowance, low corner
-    and margin match this file's arithmetic; the offcut pass value the notes quote is
-    PIGTAIL_LOOP_PASS_OHM; and the superseded 0.65 m appears nowhere as a trim.
-    NEGATIVE CONTROL (Sec.12's length row): 1 m and the superseded 0.65 m both fail the length
-    check. The offcut check cannot reject 0.65 m of AWG 32 (0.70 ohm passes 0.71), so this test
-    and that row are what pin fix round 3's tightening."""
+    length, the tests above would be checking a board nobody builds. This test reads the
+    committed sheets' text and checks:
+      - every trim and mounting distance they state equals PIGTAIL_MAX_M, and the superseded
+        0.65 m appears nowhere as a trim;
+      - the numbers the notes quote match this file's arithmetic: power NOTE7's allowance, low
+        corner and margin; sensors NOTE7's corners at J8 and at the pin; sensors NOTE8's margins
+        at 1 m, 0.65 m and 0.5 m (AWG 32) and its AWG 34 miss at 0.5 m;
+      - the offcut pass value the notes quote is PIGTAIL_LOOP_PASS_OHM.
+    It does NOT exercise Sec.12's length row: that is a bench measurement at assembly, with its
+    own negative control (an untrimmed 1 m and a 0.65 m pigtail must both fail). Because the
+    offcut check passes 0.65 m of AWG 32 (0.70 ohm against 0.71; see
+    test_the_offcut_pass_value_follows_from_the_sheet), that bench row and this test's pin on the
+    sheets' stated length are what hold fix round 3's tightening."""
     sensors, power = _sheet_text(SENSORS_SCH), _sheet_text(POWER_SCH)
     trims = (_stated(sensors, r"(?i)trimmed to <= ([0-9.]*[0-9])m")
              + _stated(sensors, r"pigtail to <= ([0-9.]*[0-9])m")
@@ -531,12 +537,42 @@ def test_the_sheets_state_the_trim_the_window_was_sized_for():
     assert abs(low_v - low_pin) < 0.0005, (low_v, low_pin)
     assert abs(margin_mv - (low_pin - ABD05_FLOOR) * 1e3) < 0.05, (margin_mv, low_pin)
 
+    c = corners(d["top"], d["bottom"], d["top_tol"], d["bottom_tol"])
+    note7 = [m.groups() for line in sensors for m in re.finditer(
+        r"divider: ([0-9.]+)-([0-9.]+)V at J8, and ([0-9.]+)V", line)]
+    assert len(note7) == 1, note7
+    j8_low, j8_high, pin_low = (float(x) for x in note7[0])
+    assert abs(j8_low - c["low"]) < 0.0005 and abs(j8_high - c["high"]) < 0.0005, (
+        f"sensors NOTE7 quotes {j8_low}-{j8_high} V at J8; the divider gives {c['low']:.4f}-{c['high']:.4f}")
+    assert abs(pin_low - low_pin) < 0.0005, f"sensors NOTE7 quotes {pin_low} V at the pin; the arithmetic gives {low_pin:.4f}"
+
+    def margin_mv(length_m, awg):
+        _, low, _ = abd05_window_at_pin(d["top"], d["bottom"], d["top_tol"], d["bottom_tol"],
+                                        downstream_allowance(length_m, awg))
+        return (low - ABD05_FLOOR) * 1e3
+
+    note8 = [m.groups() for line in sensors for m in re.finditer(
+        r"1m misses by ([0-9.]+)mV, ([0-9.]+)m holds by ([0-9.]+)mV, ([0-9.]+)m by ([0-9.]+)mV "
+        r"\(([0-9.]+)V\)", line)]
+    assert len(note8) == 1, note8
+    miss_1m, l_old, held_old, l_new, held_new, v_new = (float(x) for x in note8[0])
+    for what, quoted_mv, computed_mv, tol in (
+            ("1 m misses by", miss_1m, -margin_mv(1.0, PIGTAIL_DESIGN_AWG), 0.5),       # quoted to 1 mV
+            (f"{l_old} m holds by", held_old, margin_mv(l_old, PIGTAIL_DESIGN_AWG), 0.051),
+            (f"{l_new} m holds by", held_new, margin_mv(l_new, PIGTAIL_DESIGN_AWG), 0.051)):
+        assert abs(quoted_mv - computed_mv) < tol, (
+            f"sensors NOTE8 says AWG32 {what} {quoted_mv} mV; the arithmetic gives {computed_mv:.2f} mV")
+    assert l_old == PIGTAIL_SUPERSEDED_M and l_new == PIGTAIL_MAX_M, (
+        f"sensors NOTE8 quotes margins at {l_old} m and {l_new} m, not {PIGTAIL_SUPERSEDED_M} and {PIGTAIL_MAX_M}")
+    assert abs(v_new - low_pin) < 0.0005, f"sensors NOTE8 quotes {v_new} V at the pin; the arithmetic gives {low_pin:.4f}"
+    awg34 = [m.groups() for line in sensors for m in re.finditer(
+        r"AWG34 misses even at ([0-9.]+)m \(by ([0-9.]+)mV\)", line)]
+    assert len(awg34) == 1, awg34
+    l34, miss34 = (float(x) for x in awg34[0])
+    assert l34 == PIGTAIL_MAX_M and abs(miss34 + margin_mv(l34, 34)) < 0.051, (
+        f"sensors NOTE8 says AWG34 misses at {l34} m by {miss34} mV; the arithmetic gives "
+        f"{-margin_mv(PIGTAIL_MAX_M, 34):.2f} mV at {PIGTAIL_MAX_M} m")
+
     passes = (_stated(sensors, r"must be <= ([0-9.]*[0-9]) ohm")
               + _stated(power, r"ohm/m <= ([0-9.]*[0-9]) ohm"))
     assert passes and all(p == PIGTAIL_LOOP_PASS_OHM for p in passes), passes
-
-    def trim_ok(length_m):
-        return length_m <= PIGTAIL_MAX_M
-
-    assert trim_ok(PIGTAIL_MAX_M)
-    assert not trim_ok(PIGTAIL_SUPERSEDED_M) and not trim_ok(1.0)

@@ -706,7 +706,11 @@ def _place_sensor_rail(sch, refs):
       margins; the decision asked for an "about 1k" bottom, 0.9-1.1k.) Resistor TCR is not in the corners: +-25ppm/C over the same +-15C moves the ratio
       <=0.075%, <=2.9mV out.
       LAYOUT: R1's top must be a Kelvin trace to J8 pin 1 (sensors sheet), and R2's bottom
-      returns to U3's GND -- the allowance above assumes exactly that.
+      returns to U3's GND -- the allowance above assumes exactly that. With that Kelvin tap
+      the +5V_ABD copper is inside U3's loop, so the allowance's 80mOhm of board copper is
+      all available to the GND return (J8 pin 2 -> U3 GND), and design spec Sec.12's
+      per-board check subtracts it as such (fix round 4, re-review N3): one basis, no
+      separate layout limit beyond the 80mOhm the allowance already assumes.
     Stability: hardware/spice/abd_rail_loop.cir (GENERIC LDO model calibrated to TI Figure
     34's measured 43-46mV dip and 10.6us edge -- TI's PSpice model is encrypted, its TINA
     model has no loop): SIGNED phase margin +65.7 to +88.6 deg over F1 0.6-8.5 ohm, C19
