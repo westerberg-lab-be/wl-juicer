@@ -4,9 +4,12 @@ Nothing here can cause, enlarge or accelerate a dose -- the hardware sequencer o
 that (design spec section 4.3). This module decides only whether to ARM, and what to
 say about the box's configuration while disarmed.
 
-Portability caveat: this module and witness.py import `dataclasses`/`typing`, which no
-MicroPython build provides, and the placed MCU (STM32G030C8, 64 KB / 8 KB) is below
-MicroPython's floor. See firmware/README.md, "BLOCKING: runtime undecided".
+`supervisor_tick` is the whole policy as one pure 1 ms step: raw levels in, the two MCU
+output levels out, every duration measured from `now_ms`.
+
+This module never runs on the box. The placed MCU (STM32G030C8, 64 KB / 8 KB) runs C:
+`firmware/core/` (from plan 2026-11-07 Task 11) mirrors this module function for function,
+and this module is its reference model and test oracle.
 """
 from __future__ import annotations
 
@@ -138,6 +141,14 @@ def preset_from_serial(bits) -> int:
     for sample, bit_index in zip(bits, order):
         value |= sample << bit_index
     return value
+
+
+def preset_from_samples(samples: int) -> int:
+    """preset_from_serial over the same 16 samples packed into a uint16: sample k (the k-th
+    read of PRESET_DATA) is bit k. This is the form the tick takes them in."""
+    if type(samples) is not int or not 0 <= samples <= 0xFFFF:
+        raise ValueError(f"need the 16 samples as a uint16, got {samples!r}")
+    return preset_from_serial([(samples >> k) & 1 for k in range(DIP_WORD_BITS)])
 
 
 def read_preset_steps(data_pin, load_pin, clk_pin) -> int:
@@ -285,6 +296,168 @@ def loop_step(state: LoopState, inputs: ArmInputs, revolution_period_ms: float,
         actions += [("emit", config_frame(config)), ("cfg_idle",)]
         announced = config
     return LoopState(False, announced), actions
+
+
+# ---------------------------------------------------------------------------
+# The 1 ms tick
+# ---------------------------------------------------------------------------
+
+# Nominal values, data not policy (moved from the retired firmware/main.py). Neither is
+# carried by the announcement itself, and NOMINAL_REVOLUTION_PERIOD_MS does NOT size the
+# T_fault lead: CONFIG_LEAD_MS does, from the largest legal T_fault. They only fill
+# JuicerConfig's fields, and loop_step compares configs that all carry the same two values.
+NOMINAL_REVOLUTION_PERIOD_MS = 300.0
+NOMINAL_UL_PER_DOSE = 0.0
+MS_CLOCK_MASK = 0xFFFF_FFFF
+
+
+def elapsed_ms(now_ms: int, since_ms: int) -> int:
+    """Milliseconds from since_ms to now_ms on the 32-bit millisecond clock, correct across
+    its wrap (every 49.7 days). Every duration in the tick is measured with this, and nothing
+    counts ticks, so a late or missed tick never stretches a segment."""
+    return (now_ms - since_ms) & MS_CLOCK_MASK
+
+
+@dataclass(frozen=True)
+class BuildInfo:
+    policy_generation: int
+    fw_version: str
+
+
+@dataclass(frozen=True)
+class RawInputs:
+    """What the MCU reads, as levels with no meaning yet. All ints, field for field what the
+    C core takes."""
+    abd_out: int           # ABD_OUT_MCU
+    float_sw: int          # FLOAT_RAW
+    bypass: int            # AIR_SENSOR_BYPASS
+    preset_samples: int    # the 16 PRESET_DATA samples, sample k = bit k
+    battery_ok: int        # 1 = OK. Interim: the battery has no reading or threshold here yet
+
+    def __post_init__(self) -> None:
+        # As in ArmInputs, an unknown level must never pass for a reading: None == 1 is
+        # False, which abd_out_high_from_level would take for liquid.
+        for name in ("abd_out", "float_sw", "bypass", "battery_ok"):
+            v = getattr(self, name)
+            if type(v) is not int:
+                raise TypeError(f"RawInputs.{name} must be an int level, got {v!r}")
+            if v not in (0, 1):
+                raise ValueError(f"RawInputs.{name} must be 0 or 1, got {v!r}")
+        if type(self.preset_samples) is not int:
+            raise TypeError(f"RawInputs.preset_samples must be an int, got "
+                            f"{self.preset_samples!r}")
+        if not 0 <= self.preset_samples <= 0xFFFF:
+            raise ValueError(f"RawInputs.preset_samples must be a uint16, got "
+                             f"{self.preset_samples!r}")
+
+
+@dataclass(frozen=True)
+class TickOutputs:
+    arm_sw_mcu: int        # the ARM_SW_MCU pin (non-inverting to ARM_SW)
+    cfg_pulse_mcu: int     # the CFG_PULSE_MCU pin (ONE inverter to CFG_PULSE)
+
+
+@dataclass(frozen=True)
+class FramePlayer:
+    """A frame on the line. `segments` are config_frame's (net level, ms) in whole ms, played
+    from `start_ms`. `then` holds the actions loop_step listed after the emit; they run on the
+    first tick at or after the frame's end. `gate_closed_seen` is not read yet."""
+    segments: tuple[tuple[int, int], ...]
+    start_ms: int
+    then: tuple
+    gate_closed_seen: bool = False
+
+
+@dataclass(frozen=True)
+class SupervisorState:
+    loop: LoopState
+    player: FramePlayer | None
+    arm_sw: bool           # ARM_SW as commanded
+    cfg_net: int           # the CFG_PULSE net level as commanded
+
+    @classmethod
+    def at_power_up(cls, now_ms: int) -> SupervisorState:
+        """Disarmed, nothing announced, the CFG net at its disarmed idle (HIGH): what the
+        board's pulls already hold before the first tick. Nothing here is timed from now_ms
+        yet."""
+        return cls(LoopState(), None, False, 1)
+
+
+def frame_segments(frame) -> tuple[tuple[int, int], ...]:
+    """config_frame's output in whole milliseconds, which is what the 1 ms tick can play."""
+    if any(ms != int(ms) or ms <= 0 for _, ms in frame):
+        raise ValueError(f"every frame segment must be a positive whole ms, got {frame!r}")
+    return tuple((int(level), int(ms)) for level, ms in frame)
+
+
+def frame_level_at(player: FramePlayer, now_ms: int) -> int | None:
+    """The net level of the segment containing elapsed_ms(now_ms, start_ms), or None once
+    the frame has ended."""
+    e = elapsed_ms(now_ms, player.start_ms)
+    for level, ms in player.segments:
+        if e < ms:
+            return level
+        e -= ms
+    return None
+
+
+def execute_actions(actions, now_ms: int, arm_sw: bool, cfg_net: int):
+    """Run loop_step's actions in order: (arm_sw, cfg_net, player or None). "arm" sets ARM_SW;
+    "cfg_idle" returns the CFG net HIGH; "emit" starts a FramePlayer at now_ms, on its first
+    segment, and defers the actions after it."""
+    for i, action in enumerate(actions):
+        kind = action[0]
+        if kind == "arm":
+            arm_sw = action[1]
+        elif kind == "cfg_idle":
+            cfg_net = 1
+        elif kind == "emit":
+            player = FramePlayer(frame_segments(action[1]), now_ms, tuple(actions[i + 1:]))
+            return arm_sw, player.segments[0][0], player
+        else:
+            raise ValueError(f"unknown action {action!r}")
+    return arm_sw, cfg_net, None
+
+
+def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
+                    build: BuildInfo) -> tuple[SupervisorState, TickOutputs]:
+    """One 1 ms tick of the supervisor: (new state, the MCU's two output levels). Pure.
+
+    1. The raw levels become ArmInputs through the level-meaning functions above.
+    2. While a frame is playing, the CFG net is the level of the segment containing
+       elapsed_ms(now_ms, start_ms), and nothing else happens.
+    3. On the first tick at or after the frame's end, its deferred actions run, and the tick
+       falls through to 4.
+    4. Otherwise loop_step runs on this tick's inputs and its actions execute.
+
+    loop_step is the 50 ms pass's, unchanged. Its "next pass after the frame" is now the first
+    tick at or after the frame's end, and the inputs it decides on are that tick's. `build` is
+    not read yet.
+    """
+    inputs = ArmInputs(
+        abd_out_high=abd_out_high_from_level(raw.abd_out),
+        air_sensor_bypassed=air_sensor_bypassed_from_level(raw.bypass),
+        reservoir_above_float=reservoir_above_float_from_level(raw.float_sw),
+        dip_preset_steps=preset_from_samples(raw.preset_samples),
+        battery_ok=raw.battery_ok == 1,
+        priming_or_purging=False,   # no MCU input; hardware RUN_PERMIT covers it (P-5)
+    )
+    loop, player, arm_sw, cfg_net = s.loop, s.player, s.arm_sw, s.cfg_net
+    if player is not None:
+        level = frame_level_at(player, now_ms)
+        if level is not None:
+            return SupervisorState(loop, player, arm_sw, level), _tick_outputs(arm_sw, level)
+        arm_sw, cfg_net, player = execute_actions(player.then, now_ms, arm_sw, cfg_net)
+    if player is None:
+        loop, actions = loop_step(loop, inputs, NOMINAL_REVOLUTION_PERIOD_MS,
+                                  NOMINAL_UL_PER_DOSE)
+        arm_sw, cfg_net, player = execute_actions(actions, now_ms, arm_sw, cfg_net)
+    return SupervisorState(loop, player, arm_sw, cfg_net), _tick_outputs(arm_sw, cfg_net)
+
+
+def _tick_outputs(arm_sw: bool, cfg_net: int) -> TickOutputs:
+    return TickOutputs(arm_sw_mcu=arm_sw_mcu_level(arm_sw),
+                       cfg_pulse_mcu=cfg_pulse_mcu_level(cfg_net))
 
 
 class RevolutionCounter:

@@ -299,7 +299,7 @@ line's test is added to the task named.
 - **Each ported Rig scenario** becomes a named function in `SCENARIOS`, so Task 12 can turn every
   one into a vector. The `test_supervisor.py` test that ran it now calls it from the registry.
 
-- [ ] **Step 1: Write the failing tick tests** in `tests/test_supervisor_tick.py`
+- [x] **Step 1: Write the failing tick tests** in `tests/test_supervisor_tick.py`
 
 `cfg`, `kinds_of`, `DEC`, `DEC_MAX`, `OWN_1KHZ` and `GOOD` are the existing helpers in
 `tests/test_supervisor.py`. Any other lower-case name in an assertion, in this task or a later
@@ -330,15 +330,15 @@ def test_a_reset_mid_terminator_leaves_the_line_at_disarmed_idle_and_reannounces
     assert volume_ul(board.events(DEC_MAX), DEC_MAX) == 0.0
 ```
 
-- [ ] **Step 2: Run, and see them fail**
+- [x] **Step 2: Run, and see them fail**
 
 Run: `python3 -m pytest tests/test_supervisor_tick.py -q`
 Expected: FAIL, `ImportError: cannot import name 'supervisor_tick'`.
 
-- [ ] **Step 3: Implement** the Interfaces above in `wl_juicer/supervisor.py` and
+- [x] **Step 3: Implement** the Interfaces above in `wl_juicer/supervisor.py` and
   `tests/supervisor_board.py`.
 
-- [ ] **Step 4: Port every Rig test in `tests/test_supervisor.py` to the board model**
+- [x] **Step 4: Port every Rig test in `tests/test_supervisor.py` to the board model**
   - Keep each name and each assertion. Move scripts keyed to `rig.iteration` onto times that
     preserve each scenario's intent (for example, the reservoir drops after the first arm and
     recovers before the run ends).
@@ -366,19 +366,37 @@ Expected: FAIL, `ImportError: cannot import name 'supervisor_tick'`.
     - `test_a_reset_mid_terminator_...` above;
     - the IWDG bench row (Task 13).
 
-- [ ] **Step 5: Run the supervisor and witness tests**
+- [x] **Step 5: Run the supervisor and witness tests**
 
 Run: `python3 -m pytest tests/test_supervisor.py tests/test_supervisor_tick.py tests/test_witness.py -q -n auto`
 Expected: all pass; `test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose`
 still XFAIL (2 cases).
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add wl_juicer/supervisor.py tests/supervisor_board.py tests/test_supervisor_tick.py tests/test_supervisor.py firmware/README.md
 git rm firmware/main.py
 git commit -m "supervisor: a 1 ms tick that plays the frame from now_ms; Rig ported to a board model; main.py retired"
 ```
+
+**Done (Task 1).** `supervisor_tick` and its types are in `supervisor.py`. `tests/supervisor_board.py`
+holds `BoardModel`, `cascade_read`, `pack_samples`, `frame_ms` and 12 `SCENARIOS`, and
+`firmware/main.py` is gone.
+
+- **Ported tests.** Every ported test keeps its name and assertions. The two `finally` tests are
+  deleted, and the battery test is renamed.
+- **Checked against the old firmware.** Run through `main.py` at f0b3bb2, all 12 scenarios decode
+  to the same events, announcements, volumes and ARM outcomes.
+- **Only latency moved.** A terminator before a refused or gate-held arm is 100 ms, not 150. The
+  HIGH from a disarm to the next frame's first pulse is 1450/1451 ms, not 1500, which still clears
+  DEC_MAX's 1400 ms T_fault by `CONFIG_LEAD_MARGIN_MS`.
+- **Reading.** `cfg(1)` is no-air, so the tick tests fit the bypass link.
+- **Added.**
+  - `BoardModel.ticks`, the per-tick log Task 12's vectors need.
+  - `RawInputs` refuses non-int or out-of-range levels.
+
+Default suite: 1152 passed, 2 xfailed.
 
 ---
 

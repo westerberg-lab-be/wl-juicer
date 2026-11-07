@@ -1,9 +1,5 @@
 # tests/test_supervisor.py
-import importlib.util
-import sys
-import types
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
@@ -40,6 +36,8 @@ from wl_juicer.witness import (
     decode,
     volume_ul,
 )
+
+from tests.supervisor_board import SCENARIOS, cascade_read
 
 GOOD = ArmInputs(
     abd_out_high=False,          # LOW = liquid
@@ -160,20 +158,8 @@ def test_battery_with_no_threshold_or_no_reading_is_not_ok():
 
 
 # ------------------------------------------------------- DIP preset (74HC165 x 2)
-
-def cascade_read(dip_word):
-    """An independent model of gen_juicer_sequencer.py:1561-1612: two 8-bit 74HC165 stages,
-    near = DIP_BIT0-7 (Q7 is PRESET_DATA), far = DIP_BIT8-15 feeding the near stage's DS.
-    Each stage's Q7 is its D7; a clock shifts toward Q7. Returns the 16 samples a
-    read-then-clock sequence sees."""
-    near = [(dip_word >> i) & 1 for i in range(8)]
-    far = [(dip_word >> (8 + i)) & 1 for i in range(8)]
-    out = []
-    for _ in range(16):
-        out.append(near[7])
-        near, far = [far[7]] + near[:7], [0] + far[:7]
-    return out
-
+# cascade_read, the independent model of the cascade, lives in tests/supervisor_board.py,
+# where the board model feeds the tick through it.
 
 @pytest.mark.parametrize("steps", [200, 400, 600, 800])
 def test_preset_from_serial_reads_every_legal_preset_in_the_boards_bit_order(steps):
@@ -615,152 +601,40 @@ def test_a_config_change_while_armed_withdraws_arm_then_reannounces():
     assert acts == [("arm", True), ("cfg_idle",)]
 
 
-# ------------------------------------------- the real firmware loop, through a mux model
-
-@pytest.fixture
-def firmware(monkeypatch):
-    machine = types.ModuleType("machine")
-
-    class Pin:
-        IN, OUT = 0, 1
-
-    machine.Pin = Pin
-    machine.ADC = object
-    monkeypatch.setitem(sys.modules, "machine", machine)
-    path = Path(__file__).resolve().parent.parent / "firmware" / "main.py"
-    spec = importlib.util.spec_from_file_location("juicer_firmware_main", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-class Rig:
-    """firmware.main.run() driven against the board: the DIP cascade, scripted sensors, the
-    CFG_PULSE inverter, a non-inverting ARM_SW, and the witness mux
-    WITNESS = ARM ? DOSE_PULSE : CFG_PULSE, with DOSE_PULSE idling LOW (R5)."""
-
-    def __init__(self, firmware, script, min_vbat_mv=3000):
-        self.fw, self.script = firmware, script
-        firmware.MIN_VBAT_MV = min_vbat_mv
-        self.t = 0.0
-        self.iteration = 0
-        self.env = dict(abd=0, bypass=1, float_=0, dip=200, vbat=900)
-        self.board = DipBoard(200)
-        self.arm_net, self.cfg_net = 0, 1          # pulled down / inverter of a pulled-down pin
-        self.arm_writes = []                        # every ARM_SW net level the MCU wrote
-        self.on_time = None                         # optional hook(rig), called as time passes
-        self.env["gate"] = 1                        # hardware gate RUN_PERMIT AND PARK_N
-        self.tr = [Transition(0.0, self._witness())]
-        self.pins = {
-            "abd_out": FakePin(on_read=lambda: self.env["abd"]),
-            "bypass": FakePin(on_read=lambda: self.env["bypass"]),
-            "float": FakePin(on_read=lambda: self.env["float_"]),
-            "preset_data": self.board.data_pin,
-            "preset_load": self.board.load_pin,
-            "preset_clk": self.board.clk_pin,
-            "quiet_sw": FakePin(),
-            "arm": FakePin(self._arm),
-            "cfg_pulse": FakePin(self._cfg),
-        }
-        self._apply()
-
-    def _apply(self):
-        self.script(self)
-        self.board.word = self.env["dip"]
-        if self.on_time:
-            self.on_time(self)
-        self._emit()
-
-    def _witness(self):
-        # WITNESS = ARM ? DOSE_PULSE : CFG_PULSE, ARM = ARM_SW AND gate; DOSE_PULSE idles LOW
-        return 0 if (self.arm_net and self.env["gate"]) else self.cfg_net
-
-    def _emit(self):
-        level = self._witness()
-        if level != self.tr[-1].level:
-            if self.tr[-1].t_ms == self.t:
-                self.tr.pop()
-                if self.tr and self.tr[-1].level == level:
-                    return
-            self.tr.append(Transition(self.t, level))
-
-    def _arm(self, mcu):
-        self.arm_net = mcu           # two inverters: non-inverting
-        self.arm_writes.append(mcu)
-        self._emit()
-
-    def _cfg(self, mcu):
-        self.cfg_net = 1 - mcu       # one inverter
-        self._emit()
-
-    def sleep_us(self, us):
-        self.t += us / 1000.0
-        if self.on_time:
-            self.on_time(self)
-            self._emit()
-
-    def sleep_ms(self, ms):
-        self.t += ms
-        self.t_loop_end = self.t
-        self.arm_at_loop_end = self.arm_net
-        self.iteration += 1
-        self._apply()
-
-    def run(self, iterations):
-        self.fw.run(self.pins, lambda: self.env["vbat"], self.sleep_us, self.sleep_ms,
-                    max_iters=iterations)
-        return self.tr
-
-    def events(self, decode_config):
-        # Drop the write made by run()'s finally (ARM withdrawn at loop exit): it is the
-        # test ending the run, not something the loop did.
-        tr = [x for x in self.tr if x.t_ms < self.t_loop_end]
-        return decode(tr, decode_config, record_end_ms=self.t_loop_end + 2000.0)
-
+# ------------------------------------- the supervisor tick, on the board model, into decode()
+# Each scenario is a named function in tests/supervisor_board.py's SCENARIOS: the board
+# model (the DIP cascade, the CFG_PULSE inverter, a non-inverting ARM_SW, and the witness mux
+# WITNESS = (ARM_SW AND gate) ? DOSE_PULSE : CFG_PULSE, with DOSE_PULSE idling LOW) ticking
+# supervisor_tick every 1 ms. Until plan 2026-11-07 Task 1 these ran firmware/main.py's 50 ms
+# loop through a Rig; each keeps its name and its assertions.
 
 DEC = JuicerConfig(1, 300.0, 50.0, True, True)
-
-
-def good_script(rig):
-    rig.board.word = rig.env["dip"]
 
 
 def kinds_of(events):
     return [type(e).__name__ for e in events]
 
 
-def test_power_up_into_a_good_state_announces_before_it_arms(firmware):
-    rig = Rig(firmware, good_script)
-    rig.run(5)
-    ev = rig.events(DEC)
+def test_power_up_into_a_good_state_announces_before_it_arms():
+    board = SCENARIOS["power_up_into_a_good_state"]()
+    ev = board.events(DEC)
     assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"]
     assert ev[1] == ConfigAnnouncement(ev[1].t_ms, 1, True, True)
     assert volume_ul(ev, DEC) == 0.0
-    assert rig.arm_at_loop_end == 1
+    assert board.arm_net == 1
 
 
-def test_disarm_then_rearm_announces_again(firmware):
-    def script(rig):
-        rig.board.word = rig.env["dip"]
-        rig.env["float_"] = 1 if 4 <= rig.iteration < 8 else 0    # reservoir drops, recovers
-
-    rig = Rig(firmware, script)
-    rig.run(12)
-    ev = rig.events(DEC)
+def test_disarm_then_rearm_announces_again():
+    board = SCENARIOS["disarm_then_rearm"]()             # reservoir drops, recovers
+    ev = board.events(DEC)
     assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
     assert volume_ul(ev, DEC) == 0.0
-    assert rig.arm_at_loop_end == 1
+    assert board.arm_net == 1
 
 
-def test_a_change_while_disarmed_and_the_rearm_are_both_announced(firmware):
-    def script(rig):
-        rig.board.word = rig.env["dip"]
-        rig.env["float_"] = 1 if 3 <= rig.iteration < 12 else 0
-        rig.env["dip"] = 600 if rig.iteration >= 6 else 200
-
-    rig = Rig(firmware, script)
-    rig.run(16)
-    ev = rig.events(DEC_MAX)
+def test_a_change_while_disarmed_and_the_rearm_are_both_announced():
+    board = SCENARIOS["a_change_while_disarmed_then_the_rearm"]()
+    ev = board.events(DEC_MAX)
     # ORDER: power-up announce(1); then, while disarmed, the change announced (3); then the
     # re-arm announces (3) again -- each after its own disarmed Fault span, nothing else.
     assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
@@ -768,49 +642,25 @@ def test_a_change_while_disarmed_and_the_rearm_are_both_announced(firmware):
     assert volume_ul(ev, DEC_MAX) == 0.0
 
 
-def test_the_announcement_reflects_the_bypass_link_and_the_dip(firmware):
-    def script(rig):
-        rig.board.word = rig.env["dip"]
-        rig.env.update(bypass=0, dip=600, abd=1)       # shunt fitted, 3 revolutions, air
-
-    rig = Rig(firmware, script)
-    rig.run(4)
-    ev = rig.events(DEC)
+def test_the_announcement_reflects_the_bypass_link_and_the_dip():
+    board = SCENARIOS["bypass_link_and_dip_announced"]()  # shunt fitted, 3 revolutions, air
+    ev = board.events(DEC)
     anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
     assert len(anns) == 1
     assert (anns[0].revolutions_per_dose, anns[0].air_sensor_fitted) == (3, False)
 
 
-def test_a_default_board_with_air_never_arms_and_never_forges_a_dose(firmware):
-    def script(rig):
-        rig.board.word = rig.env["dip"]
-        rig.env.update(abd=1)          # air, no shunt
-
-    rig = Rig(firmware, script)
-    rig.run(10)
-    assert rig.arm_net == 0
-    assert rig.tr == [Transition(0.0, 1)]
-    ev = rig.events(DEC)
+def test_a_default_board_with_air_never_arms_and_never_forges_a_dose():
+    board = SCENARIOS["default_board_with_air"]()         # air, no shunt
+    assert board.arm_net == 0
+    assert board.tr == [Transition(0.0, 1)]
+    ev = board.events(DEC)
     assert kinds_of(ev) == ["Fault"] and volume_ul(ev, DEC) == 0.0
 
 
-def test_no_battery_threshold_means_it_never_arms(firmware):
-    rig = Rig(firmware, good_script, min_vbat_mv=None)
-    rig.run(5)
-    assert rig.arm_net == 0
-
-
-def test_arm_is_withdrawn_when_the_loop_raises(firmware):
-    rig = Rig(firmware, good_script)
-
-    def boom(ms):
-        rig.sleep_ms(ms)
-        if rig.iteration == 3:
-            raise RuntimeError("fault in the loop")
-
-    with pytest.raises(RuntimeError):
-        firmware.run(rig.pins, lambda: rig.env["vbat"], rig.sleep_us, boom)
-    assert rig.arm_net == 0 and rig.pins["arm"].v == 0
+def test_a_battery_not_ok_means_it_never_arms():
+    board = SCENARIOS["battery_not_ok"]()
+    assert board.arm_net == 0
 
 
 # ------------------------------------------------ fix round 2: N-1, N-3, N-4, N-6
@@ -826,14 +676,10 @@ def test_the_lead_exceeds_the_largest_legal_t_fault_whatever_the_box_announces()
         assert CONFIG_LEAD_MS > DEC_MAX.t_fault_ms
 
 
-def test_a_revolution_reduction_while_armed_forges_no_dose_under_the_old_snapshot(firmware):
+def test_a_revolution_reduction_while_armed_forges_no_dose_under_the_old_snapshot():
     """4 -> 1 while armed, decoded with the 4-revolution config a reader may hold (N-1)."""
-    def script(rig):
-        rig.env["dip"] = 200 if rig.iteration >= 8 else 800
-
-    rig = Rig(firmware, script)
-    rig.run(24)
-    ev = rig.events(DEC_MAX)
+    board = SCENARIOS["revolution_reduction_while_armed"]()
+    ev = board.events(DEC_MAX)
     anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
     assert [a.revolutions_per_dose for a in anns] == [4, 1]
     assert not [e for e in ev if isinstance(e, Dose)]
@@ -841,62 +687,36 @@ def test_a_revolution_reduction_while_armed_forges_no_dose_under_the_old_snapsho
     assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
 
 
-def test_a_reduction_while_disarmed_then_a_prompt_rearm_forges_no_dose(firmware):
-    def script(rig):
-        rig.env["float_"] = 1 if 6 <= rig.iteration < 8 else 0        # shortest disarm
-        rig.env["dip"] = 200 if rig.iteration >= 7 else 800
-
-    rig = Rig(firmware, script)
-    rig.run(26)
-    ev = rig.events(DEC_MAX)
+def test_a_reduction_while_disarmed_then_a_prompt_rearm_forges_no_dose():
+    board = SCENARIOS["reduction_while_disarmed_then_a_prompt_rearm"]()   # shortest disarm
+    ev = board.events(DEC_MAX)
     assert not [e for e in ev if isinstance(e, Dose)]
     assert volume_ul(ev, DEC_MAX) == 0.0
     anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
     assert anns[0].revolutions_per_dose == 4 and anns[-1].revolutions_per_dose == 1
 
 
-def test_air_appearing_during_the_frame_means_arm_never_rises(firmware):
+def test_air_appearing_during_the_frame_means_arm_never_rises():
     """N-3: the frame lasts seconds; the inputs it was decided on are stale by its end."""
-    def on_time(rig):
-        if rig.t > 2000.0:            # mid-frame (lead 1450 ms, then the pulses)
-            rig.env["abd"] = 1
-
-    rig = Rig(firmware, good_script)
-    rig.on_time = on_time
-    rig.run(12)
-    assert rig.t_loop_end > 3000.0
-    assert 1 not in rig.arm_writes
-    ev = rig.events(DEC_MAX)
+    board = SCENARIOS["air_appearing_during_the_frame"]()   # mid-frame, at 2000.5 ms
+    assert board.t > 3000.0
+    assert 1 not in [level for _, level in board.arm_writes]
+    ev = board.events(DEC_MAX)
     assert not [e for e in ev if isinstance(e, Dose)]
     assert volume_ul(ev, DEC_MAX) == 0.0
     assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault"]
 
 
-def test_an_exception_mid_terminator_leaves_arm_low_and_the_line_at_disarmed_idle(firmware):
-    """N-4: not 'armed, healthy, idle' for as long as a halted MCU sits there."""
-    rig = Rig(firmware, good_script)
-
-    def boom(us):
-        rig.sleep_us(us)
-        # The terminator is the only 100 ms segment spent at net LOW (a field gap is HIGH).
-        if us == int(CONFIG_TERMINATOR_MS * 1000) and rig.cfg_net == 0:
-            raise RuntimeError("Ctrl-C during the terminator")
-
-    with pytest.raises(RuntimeError):
-        firmware.run(rig.pins, lambda: rig.env["vbat"], boom, rig.sleep_ms)
-    assert rig.arm_net == 0
-    assert rig.cfg_net == 1
-    assert rig.tr[-1].level == 1
+# N-4 (an exception mid-terminator must not leave the line reading "armed, healthy, idle")
+# was a test of main.py's `finally`, which the C firmware does not have. Its property now
+# rests on the board's pulls (pinned by plan 2026-11-07 Task 8's netlist test),
+# test_supervisor_tick.py's test_a_reset_mid_terminator_leaves_the_line_at_disarmed_idle_and_
+# reannounces, and the IWDG bench row (Task 13).
 
 
-def test_a_gate_held_closed_longer_than_t_fault_reads_as_a_fault_not_a_dose(firmware):
-    def on_time(rig):
-        rig.env["gate"] = 1 if rig.t >= 9000.0 else 0
-
-    rig = Rig(firmware, good_script)
-    rig.on_time = on_time
-    rig.run(200)
-    ev = rig.events(DEC_MAX)
+def test_a_gate_held_closed_longer_than_t_fault_reads_as_a_fault_not_a_dose():
+    board = SCENARIOS["gate_held_closed_longer_than_t_fault"]()   # the gate opens at 9000 ms
+    ev = board.events(DEC_MAX)
     assert not [e for e in ev if isinstance(e, Dose)]
 
 
@@ -907,25 +727,13 @@ def test_a_gate_held_closed_longer_than_t_fault_reads_as_a_fault_not_a_dose(firm
 OWN_1KHZ = JuicerConfig(1, 200.0, 50.0, True, True)
 
 
-def gate_rising_after_arm(firmware, delay_ms):
-    """N-2's shape. ARM_SW is asserted while the hardware gate (RUN_PERMIT AND PARK_N) is
-    held low, so the mux keeps showing CFG_PULSE: the frame's terminator, then cfg_idle's
-    HIGH, until the gate rises. `t_arm` is recorded at the first time hook after the arm
-    write, one 50 ms loop pass after it, so the HIGH lasts `delay_ms` + 50 ms."""
-    def on_time(rig):
-        if 1 in rig.arm_writes:
-            t_arm = rig.__dict__.setdefault("t_arm", rig.t)
-            rig.env["gate"] = 1 if rig.t >= t_arm + delay_ms else 0
-        else:
-            rig.env["gate"] = 0
-
-    rig = Rig(firmware, good_script)
-    rig.on_time = on_time
-    rig.run(60)
-    return rig
+# N-2's shape is tests/supervisor_board.py's gate_rising_after_arm(delay_ms): ARM_SW is
+# asserted while the hardware gate is held low, and the gate rises delay_ms after the arm
+# write, so the HIGH lasts exactly delay_ms. The Rig's version measured the delay from one
+# 50 ms pass after the write, so its delays were 150 and 0 for these same 200 and 50 ms HIGHs.
 
 
-def test_n2_gate_high_under_a_four_revolution_snapshot_is_a_short_high(firmware):
+def test_n2_gate_high_under_a_four_revolution_snapshot_is_a_short_high():
     """N-2's case, until Task 9e item 1 a strict xfail named
     test_a_gate_rising_soon_after_arm_forges_no_dose. Renamed at fix round 1 (review 1
     M-2), because that name said N-2 was closed, and it is not.
@@ -935,8 +743,8 @@ def test_n2_gate_high_under_a_four_revolution_snapshot_is_a_short_high(firmware)
     period cap that minimum was 1054.5 ms.) It passes only because the snapshot is
     DEC_MAX, a 4-revolution config applied to a box that announced 1. At the box's own
     configuration the same HIGH still forges a dose: see the strict xfail below."""
-    rig = gate_rising_after_arm(firmware, 150.0)
-    ev = rig.events(DEC_MAX)
+    board = SCENARIOS["gate_rising_200_ms_after_arm"]()
+    ev = board.events(DEC_MAX)
     assert not [e for e in ev if isinstance(e, Dose)]
     assert volume_ul(ev, DEC_MAX) == 0.0
     assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "ShortHigh"]
@@ -947,12 +755,12 @@ def test_n2_gate_high_under_a_four_revolution_snapshot_is_a_short_high(firmware)
 @pytest.mark.parametrize("decode_config", [DEC_MAX, DEC, OWN_1KHZ],
                          ids=["DEC_MAX", "DEC", "own-1kHz"])
 def test_a_gate_rising_within_the_minimum_after_arm_is_refused_under_any_snapshot(
-        firmware, decode_config):
-    """What the decoder rule closes of N-2. A gate that rises within one loop pass of the
-    arm write leaves a 50 ms HIGH. That is under every configuration's minimum dose width,
-    so it is refused whatever snapshot the reader decodes with."""
-    rig = gate_rising_after_arm(firmware, 0.0)
-    ev = rig.events(decode_config)
+        decode_config):
+    """What the decoder rule closes of N-2. A gate that rises 50 ms after the arm write
+    leaves a 50 ms HIGH. That is under every configuration's minimum dose width, so it is
+    refused whatever snapshot the reader decodes with."""
+    board = SCENARIOS["gate_rising_50_ms_after_arm"]()
+    ev = board.events(decode_config)
     assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "ShortHigh"]
     assert ev[2].end_ms - ev[2].start_ms == 50.0 < decode_config.min_dose_ms
     assert volume_ul(ev, decode_config) == 0.0
@@ -966,7 +774,7 @@ def test_a_gate_rising_within_the_minimum_after_arm_is_refused_under_any_snapsho
     "397 ms for DEC."))
 @pytest.mark.parametrize("decode_config", [DEC, OWN_1KHZ], ids=["DEC", "own-1kHz"])
 def test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose(
-        firmware, decode_config):
+        decode_config):
     """The same 200 ms HIGH as N-2's case above, decoded at the configuration the box
     announced. It is at least min_dose_ms (103 ms for both, DEC's period being capped at
     the board's since fix round 1) and under T_fault, the shape of a healthy 1-revolution
@@ -974,7 +782,7 @@ def test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose(
 
     The forged volume is asserted first (review 1 M-2), so this XFAIL turns into an XPASS
     on the welfare number itself, not only on the event type."""
-    rig = gate_rising_after_arm(firmware, 150.0)
-    ev = rig.events(decode_config)
+    board = SCENARIOS["gate_rising_200_ms_after_arm"]()
+    ev = board.events(decode_config)
     assert volume_ul(ev, decode_config) == 0.0
     assert not [e for e in ev if isinstance(e, Dose)]
