@@ -1323,6 +1323,10 @@ def test_the_rotor_lag_axis_is_real(graph, lag):
         f"at rotor_lag {lag} a healthy dose's final index transit straddles a STEP_CLK edge "
         f"at {straddling}, not the pinned {want}"
     )
+
+
+# ---------------------------------------------------------------------------
+# Structural checks -- read out of the netlist, not the simulation
 # ---------------------------------------------------------------------------
 
 def _driver(graph, net):
@@ -3190,7 +3194,12 @@ def test_negative_control_without_the_index_hold_families_b_and_c_are_certified(
     )
 
 
-@pytest.mark.parametrize("lag", ROTOR_LAGS)
+# The lag axis plus the two small lags at which family b still forms on a lagging rotor
+# (Step 8g fix review 1, M3): on ROTOR_LAGS' own 8-24 it forms nowhere.
+FAMILY_LAGS = [0, 1, 2, 8, 16, 24]
+
+
+@pytest.mark.parametrize("lag", FAMILY_LAGS)
 def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
     """FAMILIES b AND c WITH THE ROTOR ANSWERING `lag` SUB-TICKS LATE (the axis Step 8g's fix
     adds), at both alignments and every `REST_OFFSETS` value, creeping in at t_re 215.5 --
@@ -3200,15 +3209,17 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
 
     WHERE EACH FAMILY FORMS DEPENDS ON THE LAG, and that is pinned, because it is a finding
     about the board rather than about the harness. Family b needs the PRIME to leave the
-    rotor resting IN the window, and at lag 0 it does at four of these rests. On a rotor
-    that lags, it does at none: the park's crossing lands after the NEXT STEP edge, so the
-    park issues one more step and the rotor rests a step past the window (Step 8g review 1,
-    I1's trace). From there every route behind the window passes through it, and the
-    re-entry from above is an unhonoured `Z` edge that clears `IDX_TICK`, so there is no
-    family b to make. Family c forms at every rest a PURGE leaves the rotor behind: 16 of
-    20 at lag 0 (the other four leave it in the window) and all 20 at 8, 16 and 24, where
-    the extra step leaves it 2 to 13 counts behind. Step 8g's fix closes both at every lag:
-    its argument has no lag in it."""
+    rotor resting IN the window, and at lag 0 it does at four of these rests. At lags of 1
+    and 2 sub-ticks it still does at two (on 0.5, before 7.5: the rests whose window count
+    the park's last step enters earliest), and at 8, 16 and 24 at none: the park's crossing
+    lands after the NEXT STEP edge, so the park issues one more step and the rotor rests a
+    step past the window (Step 8g review 1, I1's trace). From there every route behind the
+    window passes through it, and the re-entry from above is an unhonoured `Z` edge that
+    clears `IDX_TICK`, so there is no family b to make. Lags 1 and 2 are here so that the
+    family-b mechanism is exercised on a lagging rotor at all (Step 8g fix review 1, M3).
+    Family c forms at every rest a PURGE leaves the rotor behind: 16 of 20 at lags 0 and 1,
+    18 at lag 2, and all 20 at 8, 16 and 24, where the extra step leaves it 2 to 13 counts
+    behind. Step 8g's fix closes both at every lag: its argument has no lag in it."""
     no_hold = without_the_index_hold(graph)
     formed = {"b": [], "c": []}
     for idx_name, idx_start in (("on", ALIGNED_ON), ("before", ALIGNED_BEFORE)):
@@ -3240,13 +3251,16 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
                     f"lag {lag}, {cell}: without the index hold family {family} was refused, "
                     f"so the placed board's refusal is not shown to be the hold's"
                 )
-    want_b = ([("on", 0.0), ("on", 0.5), ("before", 7.0), ("before", 7.5)]
-              if lag == 0 else [])
+    want_b = {0: [("on", 0.0), ("on", 0.5), ("before", 7.0), ("before", 7.5)],
+              1: [("on", 0.5), ("before", 7.5)],
+              2: [("on", 0.5), ("before", 7.5)]}.get(lag, [])
     assert sorted(formed["b"]) == sorted(want_b), (
         f"at lag {lag} family b formed at {formed['b']}, not the pinned {want_b}"
     )
-    assert len(formed["c"]) == (16 if lag == 0 else 20), (
-        f"at lag {lag} family c formed at {len(formed['c'])} of 20 rests: {formed['c']}"
+    want_c = {0: 16, 1: 16, 2: 18}.get(lag, 20)
+    assert len(formed["c"]) == want_c, (
+        f"at lag {lag} family c formed at {len(formed['c'])} of 20 rests, not the pinned "
+        f"{want_c}: {formed['c']}"
     )
 
 def test_the_cheaper_direction_decodes_all_leave_a_hole(graph):

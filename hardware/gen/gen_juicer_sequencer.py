@@ -182,6 +182,18 @@ ROW_PITCH = GRID(139.7)  # wider than the sibling sheets' 101.6mm: this sheet's 
 # resistors stacked at SAT_DY) -- sized generously so no stage's own reach can approach
 # the next stage's row, the same collision-by-construction discipline
 # gen_juicer_power.py's own ROW_PITCH comment establishes.
+#
+# TASK 12 (layout and printing), recorded at Task 9d Step 8g's fix (review 1, M7): THIS
+# SHEET'S PARTS ARE MOSTLY OFF ITS PAGE. main() renders it on A2 (594 x 420 mm), and the
+# rows above and below run past that: measured on the regenerated sheet, 172 of its 214
+# symbols lie outside 594 x 420 mm, at x from -18 mm (decoupling caps at x - SAT_DX) to
+# 1 095 mm and y from -20 mm to 2 591 mm (the witness row is row 18, Y_ROW_WITNESS =
+# 2 515 mm, and the notes rows run below it). It predates Step 8g, which only extended the
+# witness row from X_WIT_FF8's 1 039 mm to X_WIT_FF9's 1 095 mm. Every other sheet also
+# overruns its A2 page, less (power 25 of 50 symbols, sensors 30 of 43, drive 4 of 58,
+# interface 3 of 25). Connectivity is by label, so ERC and the netlist do not care; a
+# printed or PDF-exported sheet does. Nothing is moved here: a layout pass should choose the
+# page size or the placement, not a fix round.
 
 X_NOTE = GRID(20)
 
@@ -1370,6 +1382,16 @@ def _place_control_logic(sch, refs):
         (5, "11", "10", "POR", "POR_N"),
         (6, "13", "12", "POR_RC_RAW", "POR"),
     ]
+    # TASK 11 (BOM lock), recorded at Task 9d Step 8g's fix: THE VALUE "SN74HCT14D" IS AN
+    # OBSOLETE ORDERABLE. DigiKey's product-details API (2026-11-07): SN74HCT14D Obsolete,
+    # with stock (18 540 at that date), and SN74HCT14DR -- the same TI part on reel, same
+    # SOIC-14 package and die -- Active (1 542). Task 11 locks the part number to the -DR
+    # orderable; this Value is left alone until then. THE TOOL MISREPORTS IT: kicad-happy's
+    # lifecycle_audit.py (kicad skill 2.1.0, line 219) takes the first of three keyword
+    # results whose MPN shares the queried one's first six characters, so it returns
+    # SN74HCT14DR's "Active" for SN74HCT14D. Check this part by exact product details, not
+    # by that audit. The interface sheet's input Schmitt is the same
+    # part (gen_juicer_interface.py, at its placement).
     for unit, in_p, out_p, in_net, out_net in inv_map:
         uy = Y_INVERTERS + (unit - 1) * GATE_DY
         pins = sch.place("74xx", "74HC14", u14_ref, "SN74HCT14D", X_INVERTERS, uy, unit=unit,
@@ -3137,8 +3159,12 @@ def _place_witness(sch, refs):
                      the park), and a real rotor lags by its load angle.
 
     THE ARGUMENT. Facts used: (a) = P-POWERED; (b) = P-INDEX; (c) THE ROTOR STARTS THE
-    DOSE AT THE INDEX, p = 0, to within the one count the window spans -- p <= 0 from (a),
-    and p >= 0 from the index hold. TASK 9d STEP 8f CORRECTED THIS STEP AND STEP 8g CLOSES
+    DOSE AT THE INDEX OR JUST PAST IT: 0 <= p < one commanded step (two on a rotor that lags
+    its step) -- p >= 0 from the index hold, and the upper bound from (a) and the park, which
+    ends on the step in which the rotor reaches the window and so leaves it up to that step
+    past the window's start. [Step 8g fix review 1, M1: this read "p = 0, to within the one
+    count the window spans", and the park does not stop on the window's count. What that
+    costs is entry 1d of WHAT THIS DOES NOT CERTIFY below.] TASK 9d STEP 8f CORRECTED THIS STEP AND STEP 8g CLOSES
     IT. It read "HOMED requires v_start = 0, so by (a) p is 0", and (a) -- the rotor cannot
     LEAD the commanded phase -- bounds p from above only; nothing on the board established
     p >= 0, and a rotor that settled back between doses, or that a PURGE's last step left
@@ -3161,7 +3187,10 @@ def _place_witness(sch, refs):
       c4. A rotor that left the window forwards and comes back must re-enter it from
           above. That is a Z rising edge with v < 192 and IDX_HONOUR LOW, so it clears
           IDX_TICK and HOMED reads false.
-      c5. So if the line falls, p >= 0, and with (a), p = 0.
+      c5. So if the line falls, p >= 0. With (a) -- the rotor cannot lead the commanded
+          phase, and nothing has been commanded since the honoured crossing but the rest of
+          the step in progress at it -- p is under that one step (two on a rotor that lags,
+          whose park issues one more step after the crossing).
     Its one extra premise is that STEP_CLK runs between doses: the 74HC4060 does, and if it
     stopped the hold would never clear -- more arming, never less. Its rule exposure is the
     C1 amendment (TRAP 1 above). P-PRIME-AFTER-PURGE is no longer load-bearing here;
@@ -3513,6 +3542,18 @@ def _place_witness(sch, refs):
          lags its step, about one rest offset in eight has its final window transit straddle
          a STEP_CLK edge, and there a fast stop ring's backward count within the hold refuses
          the next dose (the placement comment at the hold; spec Sec.12's pre-order gate).
+      1d. A SHORTFALL OF LESS THAN ONE COMMANDED STEP (TWO ON A ROTOR THAT LAGS ITS STEP).
+         Older than Task 9d Step 8g, and found by its fix's review (M1). The index park ends
+         on the step in which the rotor reaches the window, so the rotor rests up to that
+         step past the window's start; a dose that stops that many counts short of its N
+         revolutions ends IN the window, its final crossing is honoured, and it is
+         certified. Every "0% under-delivery" in this docstring is 0% to within that:
+         under 8 counts of 1600 (0.5%) at N = 1 on a prompt rotor, under 16 (1%) on one that
+         lags its step by more than an eighth of a step, and those divided by N. Measured:
+         at ALIGNED_ON rest 7.5, 7 counts short (0.44%) is certified and 8 short is refused,
+         zero-delay and typ alike; at a lag of 24 sub-ticks (zero-delay), up to 13 counts
+         short (0.81%) is certified. It is a step's worth of the delivered fluid (spec Sec.5.2:
+         0.25 uL per step), not a missing revolution.
       2. NOTHING HERE MEASURES VOLUME. The claim is "the rotor turned N revolutions";
          spec Sec.5.2's geometry is what converts that to microlitres, and a collapsed
          tube or a dry reservoir turns the rotor exactly as well as juice does. That is

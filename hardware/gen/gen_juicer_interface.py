@@ -385,6 +385,19 @@ def _place_input_chain(sch, refs):
     u1 = place_tlp291(sch, X_U1, Y_U1, "RWD_LED_A", "GND", "GND", "REWARD_IN_RAW")
     r3 = two_pin(sch, "Device", "R", "R", "100k", X_R3, Y_R3, "+5V", "REWARD_IN_RAW", footprint=FOOTPRINT_R)
 
+    # TASK 11 (BOM lock), recorded at Task 9d Step 8g's fix: THE VALUE "SN74HCT14D" IS AN
+    # OBSOLETE ORDERABLE. DigiKey's product-details API (2026-11-07): SN74HCT14D Obsolete,
+    # with stock (18 540 at that date), and SN74HCT14DR -- the same TI part on reel, same
+    # SOIC-14 package and die -- Active (1 542). Task 11 locks the part number to the -DR
+    # orderable; this Value is left alone until then. THE TOOL MISREPORTS IT: kicad-happy's
+    # lifecycle_audit.py (kicad skill 2.1.0, line 219) takes the first of three keyword
+    # results whose MPN shares the queried one's first six characters, so it returns
+    # SN74HCT14DR's "Active" for SN74HCT14D. Check this part by exact product details, not
+    # by that audit. Unit 1's HCT (TTL-threshold) input was chosen for the
+    # opto's pull-up node (this function's docstring), so keep HCT; unit 2 (the index
+    # hold's inverter) reads 5 V CMOS and would work with either. The
+    # sequencer's shared inverter is the same part (gen_juicer_sequencer.py,
+    # _place_control_logic()).
     u2_ref = sch.next_ref("U")
     p1 = sch.place(
         "74xx", "74HC14", u2_ref, "SN74HCT14D", X_U2, Y_U2, unit=1, footprint=FOOTPRINT_SOIC14,
