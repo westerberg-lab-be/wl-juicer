@@ -2519,10 +2519,11 @@ def test_a_rotor_that_settles_back_between_doses_and_creeps_in_late_is_refused(
         pytest.fail("the PRIME did not leave the rotor in the index window, so this is "
                     "not family b")
     settle_back_between_doses(bench, counts)
-    if counts_behind_the_window(bench) != counts or bench.sim.net["STALL"]:
+    # Where the rotor is, and nothing about the board's state: a fix may well latch STALL
+    # on the settle itself, and that is the refusal this case asks for.
+    if counts_behind_the_window(bench) != counts:
         pytest.fail(f"the settle left the rotor {counts_behind_the_window(bench)} counts "
-                    f"behind the window with STALL {bench.sim.net['STALL']}; the case "
-                    f"needs it {counts} behind and the board unlatched")
+                    f"behind the window; the case needs it {counts} behind")
     _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(counts, t_re), idle_tail=260)
     if turned != pytest.approx(counts / CPR, abs=1e-9):
         pytest.fail(f"the trajectory turned {turned:.6f} rev, not {counts}/1600")
@@ -2576,9 +2577,11 @@ def test_a_dose_after_a_purge_that_creeps_into_the_window_late_is_refused(
     bench = Bench(graph, idx_start, park=False, rest_offset=rest_offset)
     bench.prime(release_phase=0.37, purge=True)
     behind = counts_behind_the_window(bench)
-    if not 1 <= behind <= 7 or bench.sim.net["STALL"]:
-        pytest.fail(f"the PURGE left the rotor {behind} counts behind the window with "
-                    f"STALL {bench.sim.net['STALL']}; family c needs 1 to 7 and no stall")
+    # Where the rotor is, and nothing about the board's state: a fix may latch STALL at
+    # the PURGE itself, and that is the refusal this case asks for.
+    if not 1 <= behind <= 7:
+        pytest.fail(f"the PURGE left the rotor {behind} counts behind the window; family "
+                    f"c needs 1 to 7")
     _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(behind, t_re), idle_tail=260)
     if turned != pytest.approx(behind / CPR, abs=1e-9):
         pytest.fail(f"the trajectory turned {turned:.6f} rev, not {behind}/1600")
