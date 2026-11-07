@@ -1,8 +1,10 @@
 * Calibration of tps7a4501_generic.lib against TI SLVS720F Figure 34 (p.19), "1-A Load
 * Transient Response": VIN 5 V, VOUT 2.5 V via R2=4.22k (top) / R1=4.0k (bottom), no feed-
-* forward cap, COUT 10 uF ceramic, a 1 A load step. TI's scope shot shows a ~40 mV dip that
-* recovers within a few us. Run: ngspice -b tps7a4501_fig34.cir  (writes fig34.txt)
-* abd_rail_check.py reads it; the model is accepted if the dip is 25-55 mV at FCS=1.
+* forward cap, COUT 10 uF ceramic, a 1 A load step.
+* Measured off the figure's own embedded scope image (Task 5c fix round 1): the 1.02 A step
+* rises in 10.6 us (10-90%), so the load here ramps linearly over 13.25 us; the dip is
+* 43.3-46.4 mV (trace median to spike median / to spike edge). The model is accepted if the
+* dip is 38-55 mV at FCS=1 (abd_rail_check.py). Run: ngspice -b tps7a4501_fig34.cir
 .include tps7a4501_generic.lib
 .param FCS=1
 Vin in 0 DC 5
@@ -11,7 +13,7 @@ Cout out oute 10u
 Resr oute 0 5m
 Rtop out adj 4.22k
 Rbot adj 0 4.0k
-Iload out 0 PWL(0 0 100u 0 101u 1 300u 1 301u 0)
+Iload out 0 PWL(0 0 100u 0 113.25u 1 300u 1 313.25u 0)
 .control
 tran 10n 400u 0 20n
 meas tran vbefore FIND v(out) AT=99u

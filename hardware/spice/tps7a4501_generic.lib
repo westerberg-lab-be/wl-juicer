@@ -13,10 +13,14 @@
 *     output impedance is sub-milliohm, like Sec.7.5's load regulation), a pass-drive pole at
 *     1.2 MHz and a parasitic pole at 10 MHz.
 *   - CALIBRATED to SLVS720F Figure 34 (p.19): VOUT 2.5 V through 4.22k/4.0k, no Cff, COUT
-*     10 uF ceramic, a 1 A load step. The figure shows a ~40 mV dip recovering in a few us;
-*     dV ~ dI/(2*pi*fc*C) puts the crossover near 400 kHz, and that is what FCS=1 gives
-*     (tps7a4501_fig34.cir reproduces a 35 mV dip). FCS scales the crossover (0.5/2 used to
-*     show conclusions do not hinge on the calibration).
+*     10 uF ceramic, a 1 A load step. Task 5c fix round 1 measured the figure's own embedded
+*     scope image (1465x869, 94.4 px per 20 mV division, 0.708 us/px): the step is 1.02 A
+*     with a 10.6 us 10-90% edge, and the dip is 43.3 mV (trace median to spike median) to
+*     46.4 mV (to the spike's extreme edge). Driven with that edge, FCS=1 gives a 44.6 mV
+*     dip (tps7a4501_fig34.cir); the crossover in that circuit is then ~188 kHz. The first
+*     calibration (1 us edge, "~40 mV") put it at 400 kHz -- about 2x too fast; Task 5c's
+*     review caught it. FCS scales the crossover (0.5 and 2 are swept in the benches, to show
+*     conclusions do not hinge on the calibration).
 *   - Reference: 1.21 V once VIN > 1.9 V, as TI's own TINA model does -- no soft-start
 *     (SLVS720F Sec.8.3.3: "as the input voltage rises, the output follows the input").
 *   - Pass device sources only (Sec.8.2 block diagram; no output pull-down), current limit
@@ -27,9 +31,11 @@
 * crossover range, not a certification. Bench-confirm at Task 16.
 * ============================================================================================
 .subckt TPS7A4501_GENERIC IN OUT ADJ GND FCS=1
-.param ahf_gmp={2*3.14159265*400e3*10e-6/(4.0/(4.0+4.22))}
+* fc0: crossover of TI's Figure 34 circuit at FCS=1 -- 0.47 x the first calibration's 400 kHz.
+.param fc0=188e3
+.param ahf_gmp={2*3.14159265*fc0*10e-6/(4.0/(4.0+4.22))}
 .param rz={ahf_gmp*FCS/1e-3}
-.param cz={1/(2*3.14159265*rz*0.1*400e3*FCS)}
+.param cz={1/(2*3.14159265*rz*0.1*fc0*FCS)}
 Bref ref GND V = V(IN,GND) > 1.9 ? 1.21 : 0
 Gea GND ea ref ADJ 1e-3
 Rea ea GND {rz*100}

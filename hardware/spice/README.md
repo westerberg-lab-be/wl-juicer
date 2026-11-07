@@ -73,22 +73,47 @@ ngspice -b tps7a4501_fig34.cir && ngspice -b abd_rail_loop.cir \
 ```
 
 - **Stability.** F1 × C19 is a pole at 1.9–26 kHz. If the AC loop closed through it, the phase
-  margin would collapse: about 8–20° in this model, and ≤ 16–41° even if U3's own loop were an
-  ideal integrator. With C14 at the pin, Option A measures **54.8–77.8°** over R_F1 0.6–8.5 Ω,
-  crossover ×0.5 / ×1 / ×2, and the sensor present or absent.
+  margin would collapse.
+  - This model, at the calibrated point: **+25.4 / +18.9 / +7.9 / −0.7°** at R_F1 0.6 / 1 / 3 /
+    8.5 Ω, and down to **−18.3°** at twice the crossover. The margins are **signed**: negative is
+    unstable.
+  - Even an ideal-integrator loop would get ≤ 18–45°.
+  - With C14 at the pin, Option A measures **+65.7 to +88.6°** over R_F1 0.6–8.5 Ω, C19 4.7–22 µF,
+    crossover ×0.5 / ×1 / ×2 about the calibrated point, and sensor present or absent. The
+    mid-band minimum is ≥ +14.8°.
+  - **Why it holds:** above about 200 Hz, C14 makes the feedback factor ≈ 1 at U3's own pin,
+    which is what the old 10 nF already did above about 5 kHz. At crossover it is today's loop,
+    and F1 only sets the DC point.
 - **Start-up.** The TPS7A4501 has no soft-start (SLVS720F §8.3.3) and cannot sink current. If the
-  sense point lags, U3's pin runs ahead, and its charge then empties into the sensor's feed. The
-  bench runs a cold start and then `QUIET` restarts after ≥ 250 ms off, with on-times as short as
-  1 ms. Option A shows **no overshoot** and settles to 10 mV in about 20–22 ms.
+  sense point lags, U3's pin runs ahead, and its charge then empties into the sensor's feed.
+  - The bench runs a cold start and then `QUIET` restarts after ≥ 250 ms off, with on-times as
+    short as 1 ms, across C19 4.7–22 µF.
+  - Option A shows **no overshoot**, and settles to 10 mV in 18.3–21.9 ms.
+  - The same file also:
+    - finds the soft start's threshold, between 0.10 and 0.22 µF at the worst corner;
+    - gates the tripped-polyfuse ADJ excursion against TI's −7 V (it reads −1.62 V);
+    - reports a 30 mA load step's dip and recovery.
 
 **Confirm it can fail**, as for the current-source loop. Each bench ends with a negative control,
 and `abd_rail_check.py` fails if either control *passes*:
 
-- the divider and a 10 nF cap both after F1 must come out under 30°; it measures 8.0–19.7°;
-- Option A with C14 back at 10 nF must overshoot by ≥ 300 mV; it peaks at 5.70 V and 6.31 V.
+- **The divider and a 10 nF cap both after F1 (LIT).** Every case must sit ≥ 30° below Option A at
+  the same operating point (it sits 43.7–84.0° below). Every case at the calibrated point must
+  also fail Option A's own 45° gate. At least one case must read **negative**, so a judge that
+  cannot report instability fails here.
+- **Option A with C14 back at 10 nF** must overshoot by ≥ 300 mV. It peaks at 5.73 V and 6.34 V.
 
-`tests/test_spice_abd_rail.py` runs all of this whenever ngspice is installed. It also checks that
-the benches' R9, R10, C14 and C17–C20 match the committed power sheet.
+`tests/test_spice_abd_rail.py` runs all of this whenever ngspice is installed. Without ngspice it
+still checks that the benches' R9, R10, C14 and C17–C20 match the committed power sheet.
+
+**Fix round 1 corrected two things in this evidence:**
+
+- **The phase margin was sign-blind.** It printed the distance from 0° (mod 360), so the LIT
+  control's −10.3° and −19.7° read as 10.3 and 19.7. It is now unwrapped from 0.1 Hz and signed.
+- **The calibration was too fast.** It drove a 1 µs edge at a "~40 mV" target. TI's Figure 34,
+  measured off its own scope image, has a **10.6 µs** 10–90 % edge and a **43.3–46.4 mV** dip.
+  The model reproduces **44.6 mV** with that edge, which puts the crossover about 0.47× the first
+  calibration's.
 
 **The model is generic, and these numbers are a sensitivity study, not TI's loop.**
 
@@ -97,5 +122,5 @@ the benches' R9, R10, C14 and C17–C20 match the committed power sheet.
 - `kicad-happy:spice` says outright that it does not simulate regulator control-loop stability.
 
 So `tps7a4501_generic.lib` is built to TI's published behaviour instead: an output-cap-dominant
-loop calibrated to Figure 34's ~40 mV dip (it reproduces 34.8 mV), a 2 A current limit, and no
-sinking. The bench result to look for at Task 16 is `+5V_ABD`'s turn-on after a `QUIET` release.
+loop calibrated to Figure 34, a 2 A current limit, and no sinking. The bench result to look for at
+Task 16 is `+5V_ABD`'s turn-on after a `QUIET` release.

@@ -1,5 +1,5 @@
 * wl-juicer -- U3 (+5V_ABD) start-up and per-dose restart, Option A (Task 5c).
-* Run: ngspice -b abd_rail_startup.cir   then: python3 abd_rail_check.py startup
+* Run: ngspice -b abd_rail_startup.cir   then: python3 abd_rail_check.py
 *
 * WHY THIS EXISTS. With the divider sensing after F1, the sense point lags U3's pin by
 * I_charge*R_F1 while C19 charges. U3 has no soft-start (TI SLVS720F Sec.8.3.3) and cannot
@@ -21,10 +21,17 @@
 * AOS Rev 3.1 p.2) with 2 us edges; LDO3_IN keeps C15/C16 and U3's 1 mA ground current when
 * Q3 is off, so it decays instead of dropping to 0.
 *
-* NEGATIVE CONTROL, last block: C14 = 10 nF (the value place_tps7a4501() gave U3 before
-* Task 5c). It must overshoot, or this bench is not checking anything.
+* BLOCKS (abd_rail_check.py reads every output):
+*   A    C14 1 uF, C19 4.7/10/22 uF, R_F1 0.6/3/8.5 ohm, sensor present/absent -- gated.
+*   A47  C14 0.47 uF (1 uF after ~50% X7R DC-bias loss), worst C19 22 uF -- gated.
+*   NEG  C14 10 nF (the value place_tps7a4501() gave U3 before Task 5c) -- must overshoot.
+*   THR  C14 0.1 / 0.22 uF at the worst corner (C19 22 uF, R_F1 8.5 ohm), cold start only --
+*        informational: where the soft start stops working.
+*   TRIP F1 tripped (~118 ohm = 8.4^2/0.6 W, Bourns MF-NSMF "Tripped Power Dissipation 0.6 W
+*        typ") with +5V_ABD shorted, then Q3 off at 100 ms -- gated: ADJ inside TI's -7 V.
+*   STEP a 30 -> 60 mA sensor-current step at 40 ms -- informational: dip and recovery.
 .include tps7a4501_generic.lib
-.param VBAT=8.4 FCS=1 RF1=3 RLOAD=83.3
+.param VBAT=8.4 FCS=1 RF1=3 RLOAD=83.3 RSHORT=1e12 ISTEP=0
 .param R9=3.36k R10=1.07k C14=1u C15=10u C16=100n C17=10u C18=100n C19=10u C20=100n
 .param CFF={C14}
 Vbat bat 0 DC {VBAT}
@@ -45,32 +52,95 @@ C19 abd c19e {C19}
 Rc19 c19e 0 5m
 C20 abd 0 {C20}
 Rload abd 0 {RLOAD}
+Rshort abd 0 {RSHORT}
+Vstepshape stepshape 0 PWL(0 0 40m 0 40.001m 1)
+Bstep abd 0 I = {ISTEP}*V(stepshape)
 R9 abd adj {R9}
 R10 adj 0 {R10}
 C14 pre adj {CFF}
 .options reltol=1e-4
 .control
 set wr_singlescale
-foreach rf 0.6 3 8.5
-  foreach rl 83.3 1e9
-    foreach cff 1u 0.47u
+* --- A: C14 1 uF across C19 / R_F1 / sensor ---
+foreach c19 4.7u 10u 22u
+  foreach rf 0.6 3 8.5
+    foreach rl 83.3 1e9
+      alterparam C19=$c19
       alterparam RF1=$rf
       alterparam RLOAD=$rl
-      alterparam CFF=$cff
+      alterparam CFF=1u
       reset
       tran 1u 1226m 0 20u
-      wrdata startA_{$cff}_{$rf}_{$rl}.txt v(abd) v(pre) v(adj) v(qctl)
+      wrdata startA_1u_{$c19}_{$rf}_{$rl}.txt v(abd) v(pre) v(adj) v(qctl)
     end
   end
 end
-* --- negative control: C14 = 10 nF (pre-Task-5c value), sense after F1 ---
+* --- A47: C14 0.47 uF at the worst C19 ---
+foreach rf 0.6 3 8.5
+  foreach rl 83.3 1e9
+    alterparam C19=22u
+    alterparam RF1=$rf
+    alterparam RLOAD=$rl
+    alterparam CFF=0.47u
+    reset
+    tran 1u 1226m 0 20u
+    wrdata startA_0.47u_22u_{$rf}_{$rl}.txt v(abd) v(pre) v(adj) v(qctl)
+  end
+end
+* --- NEG: C14 = 10 nF (pre-Task-5c value), sense after F1 ---
 foreach rf 3 8.5
+  alterparam C19=10u
   alterparam RF1=$rf
   alterparam RLOAD=83.3
   alterparam CFF=10n
   reset
   tran 1u 100m 0 2u
-  wrdata startNEG_10n_{$rf}_83.3.txt v(abd) v(pre) v(adj) v(qctl)
+  wrdata startNEG_10n_10u_{$rf}_83.3.txt v(abd) v(pre) v(adj) v(qctl)
+end
+* --- THR: soft-start threshold at the worst corner, cold start only (informational) ---
+foreach cff 0.1u 0.22u
+  foreach rl 83.3 1e9
+    alterparam C19=22u
+    alterparam RF1=8.5
+    alterparam RLOAD=$rl
+    alterparam CFF=$cff
+    reset
+    tran 1u 60m 0 2u
+    meas tran amax MAX v(abd)
+    meas tran aend FIND v(abd) AT=60m
+    let ov = amax - aend
+    echo "thr cff=$cff rload=$rl overshoot_V $&ov" > thr_{$cff}_{$rl}.txt
+  end
+end
+* --- TRIP: F1 tripped, +5V_ABD shorted, Q3 off at 100 ms (gated: ADJ >= -7 V) ---
+alterparam C19=10u
+alterparam RF1=118
+alterparam RLOAD=1e9
+alterparam RSHORT=1m
+alterparam CFF=1u
+reset
+tran 1u 130m 0 2u
+meas tran premax MAX v(pre) FROM=50m TO=100m
+meas tran adjmin MIN v(adj) FROM=99m TO=130m
+echo "trip premax_V $&premax adjmin_V $&adjmin" > trip.txt
+* --- STEP: 30 -> 60 mA sensor-current step at 40 ms (informational) ---
+foreach rf 1.35 3 8.5
+  alterparam C19=10u
+  alterparam RF1=$rf
+  alterparam RLOAD=166.7
+  alterparam RSHORT=1e12
+  alterparam ISTEP=30m
+  alterparam CFF=1u
+  reset
+  tran 1u 80m 0 5u
+  meas tran vb FIND v(abd) AT=39.9m
+  meas tran vmin MIN v(abd) FROM=40m TO=80m
+  meas tran vend FIND v(abd) AT=80m
+  let dip = vb - vmin
+  let thr = vend - 0.010
+  meas tran trec WHEN v(abd)=thr RISE=LAST FROM=40m TO=80m
+  let rec = trec - 40m
+  echo "step rf=$rf dip_V $&dip recover_to_10mV_s $&rec" > step_{$rf}.txt
 end
 .endc
 .end
