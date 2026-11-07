@@ -1,14 +1,39 @@
 # tests/test_supervisor.py
+import importlib.util
+import sys
+import types
 from dataclasses import replace
+from pathlib import Path
+
+import pytest
 
 from wl_juicer.supervisor import (
+    CFG_PULSE_INVERTED,
+    CONFIG_TERMINATOR_MS,
     ArmInputs,
+    LoopState,
+    announced_config,
+    arm_inputs_from_levels,
+    arm_sw_mcu_level,
+    cfg_pulse_mcu_level,
     config_frame,
     frame_to_transitions,
-    should_announce_config,
+    loop_step,
+    preset_from_serial,
+    preset_is_legal,
+    read_preset_steps,
     should_arm,
 )
-from wl_juicer.witness import ConfigAnnouncement, JuicerConfig, decode
+from wl_juicer.witness import (
+    CONFIG_PULSE_MAX_MS,
+    ConfigAnnouncement,
+    Dose,
+    Fault,
+    JuicerConfig,
+    Transition,
+    decode,
+    volume_ul,
+)
 
 GOOD = ArmInputs(
     abd_out_high=False,          # LOW = liquid
@@ -20,6 +45,8 @@ GOOD = ArmInputs(
 )
 
 
+# ---------------------------------------------------------------- arming policy
+
 def test_arms_when_every_condition_is_met():
     assert should_arm(GOOD) is True
 
@@ -28,28 +55,208 @@ def test_refuses_when_the_line_is_not_liquid():
     assert should_arm(replace(GOOD, abd_out_high=True)) is False
 
 
-def test_bypass_link_arms_despite_air_and_is_the_only_thing_that_can():
+def test_bypass_link_arms_despite_air():
     assert should_arm(replace(GOOD, abd_out_high=True, air_sensor_bypassed=True)) is True
 
 
-def test_refuses_a_preset_that_is_not_a_whole_revolution():
-    """Spec 4.2: a non-multiple of 200 gives up the rotor-phase guarantee silently."""
-    assert should_arm(replace(GOOD, dip_preset_steps=150)) is False
+# Every refusal other than air. The bypass link is only about the air sensor.
+OTHER_REFUSALS = {
+    "priming_or_purging": dict(priming_or_purging=True),
+    "low_reservoir": dict(reservoir_above_float=False),
+    "flat_battery": dict(battery_ok=False),
+    "preset_not_whole_revolution": dict(dip_preset_steps=150),
+    "preset_zero": dict(dip_preset_steps=0),
+    "preset_too_many_revolutions": dict(dip_preset_steps=1000),
+}
 
 
-def test_refuses_a_preset_outside_one_to_four_revolutions():
-    """An unbounded dose makes the witness pulse indistinguishable from a stuck line."""
-    assert should_arm(replace(GOOD, dip_preset_steps=1000)) is False
-    assert should_arm(replace(GOOD, dip_preset_steps=0)) is False
+@pytest.mark.parametrize("name", sorted(OTHER_REFUSALS))
+def test_bypass_is_the_only_thing_that_can_override_air_and_overrides_nothing_else(name):
+    bad = replace(GOOD, **OTHER_REFUSALS[name])
+    assert should_arm(bad) is False
+    assert should_arm(replace(bad, air_sensor_bypassed=True)) is False
+    assert should_arm(replace(bad, abd_out_high=True, air_sensor_bypassed=True)) is False
 
 
-def test_refuses_while_priming_or_purging():
-    assert should_arm(replace(GOOD, priming_or_purging=True)) is False
+@pytest.mark.parametrize("steps", [200, 400, 600, 800])
+def test_every_legal_preset_arms_including_the_four_revolution_upper_bound(steps):
+    assert preset_is_legal(steps) is True
+    assert should_arm(replace(GOOD, dip_preset_steps=steps)) is True
 
 
-def test_refuses_on_low_reservoir_or_flat_battery():
-    assert should_arm(replace(GOOD, reservoir_above_float=False)) is False
-    assert should_arm(replace(GOOD, battery_ok=False)) is False
+@pytest.mark.parametrize("steps", [0, 1, 50, 100, 150, 199, 201, 456, 1000, 1200, 16328, -200])
+def test_every_illegal_preset_refuses(steps):
+    """Spec 4.2: a non-multiple of 200 gives up the rotor-phase guarantee silently, and an
+    unbounded dose makes the witness pulse indistinguishable from a stuck line."""
+    assert preset_is_legal(steps) is False
+    assert should_arm(replace(GOOD, dip_preset_steps=steps)) is False
+
+
+@pytest.mark.parametrize("field", [
+    "abd_out_high", "air_sensor_bypassed", "reservoir_above_float",
+    "dip_preset_steps", "battery_ok", "priming_or_purging",
+])
+def test_an_unknown_input_never_arms(field):
+    """None is falsy: it would read as 'liquid' or 'not priming'. It must raise, never arm."""
+    with pytest.raises(TypeError):
+        should_arm(replace(GOOD, **{field: None}))
+
+
+def test_ints_do_not_pass_for_bools():
+    with pytest.raises(TypeError):
+        replace(GOOD, battery_ok=1)
+
+
+# ----------------------------------------------- raw levels -> meaning (the board)
+# Truth tables written from the generator's documentation, not from the functions.
+
+LEVELS_OK = dict(abd_out=0, bypass=1, float_sw=0)   # liquid, no shunt, float closed
+
+
+def levels(**kw):
+    return arm_inputs_from_levels(
+        **{**LEVELS_OK, "preset_steps": 200, "vbat_adc_mv": 900, "min_vbat_mv": 3000, **kw})
+
+
+def test_default_board_arms_only_with_liquid_and_float_closed():
+    assert should_arm(levels()) is True
+
+
+def test_float_switch_polarity_gen_juicer_sensors_668():
+    """FLOAT_RAW pulled up: CLOSED (OK) reads LOW; OPEN or a broken wire reads HIGH."""
+    assert levels(float_sw=0).reservoir_above_float is True
+    assert levels(float_sw=1).reservoir_above_float is False   # low reservoir OR broken wire
+    assert should_arm(levels(float_sw=1)) is False
+
+
+def test_bypass_polarity_gen_juicer_sensors_678():
+    """AIR_SENSOR_BYPASS pulled up: shunt ABSENT (default) reads HIGH = bypass OFF."""
+    default_board = levels(bypass=1, abd_out=1)       # no shunt, ABD_OUT HIGH (air)
+    assert default_board.air_sensor_bypassed is False
+    assert should_arm(default_board) is False         # a default board must not arm on air
+    shunted = levels(bypass=0, abd_out=1)             # shunt installed = LOW
+    assert shunted.air_sensor_bypassed is True
+    assert should_arm(shunted) is True
+
+
+def test_abd_out_polarity_is_non_inverting_gen_juicer_sensors_648():
+    assert levels(abd_out=1).abd_out_high is True
+    assert levels(abd_out=0).abd_out_high is False
+
+
+def test_battery_with_no_threshold_or_no_reading_is_not_ok():
+    assert levels(min_vbat_mv=None).battery_ok is False
+    assert levels(vbat_adc_mv=None).battery_ok is False
+    assert should_arm(levels(min_vbat_mv=None)) is False
+    # divider of 4 (10k+20k over 10k): 900 mV at the ADC is 3600 mV at the battery
+    assert levels(vbat_adc_mv=900, min_vbat_mv=3600).battery_ok is True
+    assert levels(vbat_adc_mv=899, min_vbat_mv=3600).battery_ok is False
+
+
+# ------------------------------------------------------- DIP preset (74HC165 x 2)
+
+def cascade_read(dip_word):
+    """An independent model of gen_juicer_sequencer.py:1561-1612: two 8-bit 74HC165 stages,
+    near = DIP_BIT0-7 (Q7 is PRESET_DATA), far = DIP_BIT8-15 feeding the near stage's DS.
+    Each stage's Q7 is its D7; a clock shifts toward Q7. Returns the 16 samples a
+    read-then-clock sequence sees."""
+    near = [(dip_word >> i) & 1 for i in range(8)]
+    far = [(dip_word >> (8 + i)) & 1 for i in range(8)]
+    out = []
+    for _ in range(16):
+        out.append(near[7])
+        near, far = [far[7]] + near[:7], [0] + far[:7]
+    return out
+
+
+@pytest.mark.parametrize("steps", [200, 400, 600, 800])
+def test_preset_from_serial_reads_every_legal_preset_in_the_boards_bit_order(steps):
+    assert preset_from_serial(cascade_read(steps)) == steps
+
+
+@pytest.mark.parametrize("steps", [50, 100, 150, 456, 16328, 0, 1000])
+def test_preset_from_serial_reads_the_illegal_presets_and_they_refuse(steps):
+    assert preset_from_serial(cascade_read(steps)) == steps
+    assert should_arm(replace(GOOD, dip_preset_steps=preset_from_serial(cascade_read(steps)))) is False
+
+
+def test_preset_from_serial_is_exact_for_all_65536_words():
+    for word in range(1 << 16):
+        assert preset_from_serial(cascade_read(word)) == word
+
+
+def test_the_review_probe_values_would_have_failed_the_ten_bit_msb_first_read():
+    """The superseded firmware read 10 bits MSB-first. Pin that the real order differs."""
+    naive = 0
+    for b in cascade_read(200)[:10]:
+        naive = (naive << 1) | b
+    assert naive != 200
+
+
+def test_preset_from_serial_rejects_the_wrong_length_or_non_bits():
+    with pytest.raises(ValueError):
+        preset_from_serial([0] * 10)
+    with pytest.raises(ValueError):
+        preset_from_serial([0] * 15 + [2])
+
+
+class FakePin:
+    def __init__(self, on_write=None, on_read=None):
+        self.v = 0
+        self.on_write, self.on_read = on_write, on_read
+
+    def value(self, v=None):
+        if v is None:
+            return self.on_read() if self.on_read else self.v
+        self.v = v
+        if self.on_write:
+            self.on_write(v)
+        return None
+
+
+class DipBoard:
+    """The 74HC165 pair behind the three preset pins, INCLUDING the single HCT04 inverter
+    on PRESET_LOAD (gen_juicer_sensors.py:827): MCU 1 is ~PL LOW (load)."""
+
+    def __init__(self, word):
+        self.word = word
+        self.near = self.far = [0] * 8
+        self.pl_net = 1       # MCU idles 0 -> inverter -> ~PL HIGH = shift mode
+        self.clk = 0
+        self.load_pin = FakePin(self._load)
+        self.clk_pin = FakePin(self._clk)
+        self.data_pin = FakePin(on_read=lambda: self.near[7])
+
+    def _load(self, mcu):
+        self.pl_net = 1 - mcu
+        if self.pl_net == 0:
+            self.near = [(self.word >> i) & 1 for i in range(8)]
+            self.far = [(self.word >> (8 + i)) & 1 for i in range(8)]
+
+    def _clk(self, mcu):
+        if mcu == 1 and self.clk == 0 and self.pl_net == 1:
+            self.near, self.far = [self.far[7]] + self.near[:7], [0] + self.far[:7]
+        self.clk = mcu
+
+
+@pytest.mark.parametrize("word", [200, 400, 600, 800, 150, 456, 16328, 0, 65535])
+def test_read_preset_steps_through_the_inverted_load_and_the_cascade(word):
+    b = DipBoard(word)
+    assert read_preset_steps(b.data_pin, b.load_pin, b.clk_pin) == word
+
+
+# --------------------------------------------------------------- frame round trip
+
+def cfg(rev, air=False, flt=True, period=200.0):
+    return JuicerConfig(rev, period, rev * 50.0, air, flt)
+
+
+def decode_frame(config, decode_config=None, lead_baseline=True):
+    """The frame from an armed-LOW baseline, then 1 s of whatever follows the terminator."""
+    tr = frame_to_transitions(config_frame(config), start_ms=1000.0)
+    if lead_baseline:
+        tr = [Transition(0.0, 0)] + tr
+    return decode(tr, decode_config or config, record_end_ms=tr[-1].t_ms + 1000.0), tr
 
 
 def test_config_frame_round_trips_through_the_decoder():
@@ -59,20 +266,16 @@ def test_config_frame_round_trips_through_the_decoder():
     else in the lab would notice: the sync box would faithfully record a frame that
     decodes to the wrong dose size, and the welfare numbers would be confidently wrong.
     """
-    cfg = JuicerConfig(
-        revolutions_per_dose=3,
-        revolution_period_ms=200.0,
-        ul_per_dose=150.0,
-        air_sensor_fitted=False,
-        float_switch_fitted=True,
-    )
-    tr = frame_to_transitions(config_frame(cfg), start_ms=1000.0)
-    events = decode(tr, cfg, record_end_ms=tr[-1].t_ms + 1000.0)
-    ann = [e for e in events if isinstance(e, ConfigAnnouncement)]
-    assert len(ann) == 1
-    assert ann[0].revolutions_per_dose == 3
-    assert ann[0].air_sensor_fitted is False
-    assert ann[0].float_switch_fitted is True
+    config = cfg(3, air=False, flt=True)
+    events, tr = decode_frame(config)
+    # The whole disarmed span: a fault (HIGH lead >= T_fault), then the announcement.
+    assert events == [
+        Fault(start_ms=1000.0, end_ms=events[0].end_ms),
+        ConfigAnnouncement(t_ms=events[1].t_ms, revolutions_per_dose=3,
+                           air_sensor_fitted=False, float_switch_fitted=True),
+    ]
+    assert not [e for e in events if isinstance(e, Dose)]
+    assert volume_ul(events, config) == 0.0
 
 
 def test_round_trip_holds_for_every_legal_configuration():
@@ -80,18 +283,312 @@ def test_round_trip_holds_for_every_legal_configuration():
     for rev in (1, 2, 3, 4):
         for air in (False, True):
             for flt in (False, True):
-                cfg = JuicerConfig(rev, 200.0, rev * 50.0, air, flt)
-                tr = frame_to_transitions(config_frame(cfg), start_ms=0.0)
-                ann = [
-                    e for e in decode(tr, cfg, record_end_ms=tr[-1].t_ms + 1000.0)
-                    if isinstance(e, ConfigAnnouncement)
-                ]
-                assert len(ann) == 1, (rev, air, flt)
-                assert ann[0].revolutions_per_dose == rev
-                assert ann[0].air_sensor_fitted is air
-                assert ann[0].float_switch_fitted is flt
+                config = cfg(rev, air, flt)
+                events, _ = decode_frame(config)
+                assert [type(e) for e in events] == [Fault, ConfigAnnouncement], (rev, air, flt)
+                ann = events[1]
+                assert (ann.revolutions_per_dose, ann.air_sensor_fitted,
+                        ann.float_switch_fitted) == (rev, air, flt)
+                assert volume_ul(events, config) == 0.0, (rev, air, flt)
 
 
-def test_config_is_announced_only_while_disarmed():
-    assert should_announce_config(armed=False) is True
-    assert should_announce_config(armed=True) is False
+def test_the_frame_owns_its_lead_and_its_terminator():
+    for rev in (1, 4):
+        config = cfg(rev)
+        frame = config_frame(config)
+        assert frame[0][0] == 1 and frame[0][1] >= config.t_fault_ms
+        assert frame[-1][0] == 0 and frame[-1][1] == CONFIG_TERMINATOR_MS
+        assert CONFIG_TERMINATOR_MS > CONFIG_PULSE_MAX_MS
+        tr = frame_to_transitions(frame, start_ms=500.0)
+        assert [t.level for t in tr] == [lvl for lvl, _ in frame]   # nothing added or removed
+        assert tr[0].t_ms == 500.0
+
+
+def test_a_hundred_millisecond_lead_would_forge_a_dose():
+    """Why the lead must be >= T_fault: shorter, and the decoder reads it as a delivery."""
+    config = cfg(1)
+    frame = [(1, 100.0)] + config_frame(config)[1:]
+    tr = [Transition(0.0, 0)] + frame_to_transitions(frame, 1000.0)
+    events = decode(tr, config, record_end_ms=tr[-1].t_ms + 1000.0)
+    assert any(isinstance(e, Dose) for e in events)
+
+
+# ----------------------------------------------------- the CFG_PULSE inverter (C-3)
+
+def inverter(mcu_level):          # one HCT04 stage, gen_juicer_sensors.py:829
+    return 1 - mcu_level
+
+
+def test_cfg_pulse_is_inverted_by_the_board_and_the_conversion_says_so():
+    assert CFG_PULSE_INVERTED is True
+    assert cfg_pulse_mcu_level(1) == 0 and cfg_pulse_mcu_level(0) == 1
+    assert arm_sw_mcu_level(True) == 1 and arm_sw_mcu_level(False) == 0   # double inversion
+
+
+def test_the_emitted_frame_through_the_inverter_decodes_and_the_unconverted_one_does_not():
+    config = cfg(2, air=True, flt=True)
+    frame = config_frame(config)
+    on_the_net = [(inverter(cfg_pulse_mcu_level(lvl)), d) for lvl, d in frame]
+    assert on_the_net == frame
+    tr = [Transition(0.0, 0)] + frame_to_transitions(on_the_net, 1000.0)
+    events = decode(tr, config, record_end_ms=tr[-1].t_ms + 1000.0)
+    assert [type(e) for e in events] == [Fault, ConfigAnnouncement]
+    assert volume_ul(events, config) == 0.0
+
+    wrong = [(inverter(lvl), d) for lvl, d in frame]        # firmware driving net levels raw
+    tr = [Transition(0.0, 1)] + frame_to_transitions(wrong, 1000.0)
+    forged = decode(tr, config, record_end_ms=tr[-1].t_ms + 1000.0)
+    assert not [e for e in forged if isinstance(e, ConfigAnnouncement)]
+    assert volume_ul(forged, config) > 0     # the failure mode: a disarmed box "delivers"
+
+
+# ------------------------------------------------------------- announced config
+
+def test_announced_config_comes_from_the_dip_and_the_bypass():
+    a = announced_config(replace(GOOD, dip_preset_steps=600), 200.0, 150.0)
+    assert a.revolutions_per_dose == 3 and a.air_sensor_fitted is True
+    b = announced_config(replace(GOOD, abd_out_high=True, air_sensor_bypassed=True), 200.0, 50.0)
+    assert b.air_sensor_fitted is False        # spec 6.4: the link clears the capability flag
+    with pytest.raises(ValueError):
+        announced_config(replace(GOOD, dip_preset_steps=150), 200.0, 50.0)
+
+
+# ------------------------------------------------------- loop_step (pure, edge-triggered)
+
+STEP = dict(revolution_period_ms=200.0, ul_per_dose=50.0)
+
+
+def kinds(actions):
+    return [a[0] for a in actions]
+
+
+def test_rising_edge_announces_before_arm_and_only_once():
+    s, acts = loop_step(LoopState(), GOOD, **STEP)
+    assert kinds(acts) == ["emit", "arm", "cfg_idle"] and acts[1] == ("arm", True)
+    s2, acts2 = loop_step(s, GOOD, **STEP)
+    assert acts2 == [] and s2 == s
+
+
+def test_disarm_withdraws_arm_and_rearming_announces_again():
+    s, _ = loop_step(LoopState(), GOOD, **STEP)
+    s, acts = loop_step(s, replace(GOOD, reservoir_above_float=False), **STEP)
+    assert acts == [("arm", False)]
+    s, acts = loop_step(s, GOOD, **STEP)
+    assert kinds(acts) == ["emit", "arm", "cfg_idle"]
+
+
+def test_nothing_is_announced_while_disarmed_from_power_up():
+    s, acts = loop_step(LoopState(), replace(GOOD, abd_out_high=True), **STEP)
+    assert acts == [] and s.armed is False
+
+
+def test_a_config_change_while_disarmed_is_announced_once():
+    s, _ = loop_step(LoopState(), GOOD, **STEP)
+    low = replace(GOOD, reservoir_above_float=False)
+    s, _ = loop_step(s, low, **STEP)
+    s, acts = loop_step(s, replace(low, dip_preset_steps=600), **STEP)
+    assert kinds(acts) == ["emit", "cfg_idle"]
+    s, acts = loop_step(s, replace(low, dip_preset_steps=600), **STEP)
+    assert acts == []
+
+
+def test_an_illegal_preset_while_disarmed_announces_nothing():
+    s, _ = loop_step(LoopState(), GOOD, **STEP)
+    s, acts = loop_step(s, replace(GOOD, dip_preset_steps=150), **STEP)
+    assert acts == [("arm", False)]
+
+
+def test_a_config_change_while_armed_withdraws_arm_then_reannounces():
+    s, _ = loop_step(LoopState(), GOOD, **STEP)
+    changed = replace(GOOD, dip_preset_steps=400)
+    s, acts = loop_step(s, changed, **STEP)
+    assert acts == [("arm", False)]
+    s, acts = loop_step(s, changed, **STEP)
+    assert kinds(acts) == ["emit", "arm", "cfg_idle"]
+
+
+# ------------------------------------------- the real firmware loop, through a mux model
+
+@pytest.fixture
+def firmware(monkeypatch):
+    machine = types.ModuleType("machine")
+
+    class Pin:
+        IN, OUT = 0, 1
+
+    machine.Pin = Pin
+    machine.ADC = object
+    monkeypatch.setitem(sys.modules, "machine", machine)
+    path = Path(__file__).resolve().parent.parent / "firmware" / "main.py"
+    spec = importlib.util.spec_from_file_location("juicer_firmware_main", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class Rig:
+    """firmware.main.run() driven against the board: the DIP cascade, scripted sensors, the
+    CFG_PULSE inverter, a non-inverting ARM_SW, and the witness mux
+    WITNESS = ARM ? DOSE_PULSE : CFG_PULSE, with DOSE_PULSE idling LOW (R5)."""
+
+    def __init__(self, firmware, script, min_vbat_mv=3000):
+        self.fw, self.script = firmware, script
+        firmware.MIN_VBAT_MV = min_vbat_mv
+        self.t = 0.0
+        self.iteration = 0
+        self.env = dict(abd=0, bypass=1, float_=0, dip=200, vbat=900)
+        self.board = DipBoard(200)
+        self.arm_net, self.cfg_net = 0, 1          # pulled down / inverter of a pulled-down pin
+        self.tr = [Transition(0.0, self._witness())]
+        self.pins = {
+            "abd_out": FakePin(on_read=lambda: self.env["abd"]),
+            "bypass": FakePin(on_read=lambda: self.env["bypass"]),
+            "float": FakePin(on_read=lambda: self.env["float_"]),
+            "preset_data": self.board.data_pin,
+            "preset_load": self.board.load_pin,
+            "preset_clk": self.board.clk_pin,
+            "quiet_sw": FakePin(),
+            "arm": FakePin(self._arm),
+            "cfg_pulse": FakePin(self._cfg),
+        }
+        self._apply()
+
+    def _apply(self):
+        self.script(self)
+        self.board.word = self.env["dip"]
+
+    def _witness(self):
+        return 0 if self.arm_net else self.cfg_net
+
+    def _emit(self):
+        level = self._witness()
+        if level != self.tr[-1].level:
+            if self.tr[-1].t_ms == self.t:
+                self.tr.pop()
+                if self.tr and self.tr[-1].level == level:
+                    return
+            self.tr.append(Transition(self.t, level))
+
+    def _arm(self, mcu):
+        self.arm_net = mcu           # two inverters: non-inverting
+        self._emit()
+
+    def _cfg(self, mcu):
+        self.cfg_net = 1 - mcu       # one inverter
+        self._emit()
+
+    def sleep_us(self, us):
+        self.t += us / 1000.0
+
+    def sleep_ms(self, ms):
+        self.t += ms
+        self.t_loop_end = self.t
+        self.arm_at_loop_end = self.arm_net
+        self.iteration += 1
+        self._apply()
+
+    def run(self, iterations):
+        self.fw.run(self.pins, lambda: self.env["vbat"], self.sleep_us, self.sleep_ms,
+                    max_iters=iterations)
+        return self.tr
+
+    def events(self, decode_config):
+        # Drop the write made by run()'s finally (ARM withdrawn at loop exit): it is the
+        # test ending the run, not something the loop did.
+        tr = [x for x in self.tr if x.t_ms < self.t_loop_end]
+        return decode(tr, decode_config, record_end_ms=self.t_loop_end + 2000.0)
+
+
+DEC = JuicerConfig(1, 300.0, 50.0, True, True)
+
+
+def good_script(rig):
+    rig.board.word = rig.env["dip"]
+
+
+def kinds_of(events):
+    return [type(e).__name__ for e in events]
+
+
+def test_power_up_into_a_good_state_announces_before_it_arms(firmware):
+    rig = Rig(firmware, good_script)
+    rig.run(5)
+    ev = rig.events(DEC)
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"]
+    assert ev[1] == ConfigAnnouncement(ev[1].t_ms, 1, True, True)
+    assert volume_ul(ev, DEC) == 0.0
+    assert rig.arm_at_loop_end == 1
+
+
+def test_disarm_then_rearm_announces_again(firmware):
+    def script(rig):
+        rig.board.word = rig.env["dip"]
+        rig.env["float_"] = 1 if 4 <= rig.iteration < 8 else 0    # reservoir drops, recovers
+
+    rig = Rig(firmware, script)
+    rig.run(12)
+    ev = rig.events(DEC)
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+    assert volume_ul(ev, DEC) == 0.0
+    assert rig.arm_at_loop_end == 1
+
+
+def test_a_change_while_disarmed_and_the_rearm_are_both_announced(firmware):
+    def script(rig):
+        rig.board.word = rig.env["dip"]
+        rig.env["float_"] = 1 if 3 <= rig.iteration < 12 else 0
+        rig.env["dip"] = 600 if rig.iteration >= 6 else 200
+
+    rig = Rig(firmware, script)
+    rig.run(16)
+    ev = rig.events(DEC)
+    anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
+    assert [a.revolutions_per_dose for a in anns] == [1, 3, 3]
+    assert not [e for e in ev if isinstance(e, Dose)]
+    assert volume_ul(ev, DEC) == 0.0
+    assert kinds_of(ev).count("Fault") == len(anns)
+
+
+def test_the_announcement_reflects_the_bypass_link_and_the_dip(firmware):
+    def script(rig):
+        rig.board.word = rig.env["dip"]
+        rig.env.update(bypass=0, dip=600, abd=1)       # shunt fitted, 3 revolutions, air
+
+    rig = Rig(firmware, script)
+    rig.run(4)
+    ev = rig.events(DEC)
+    anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
+    assert len(anns) == 1
+    assert (anns[0].revolutions_per_dose, anns[0].air_sensor_fitted) == (3, False)
+
+
+def test_a_default_board_with_air_never_arms_and_never_forges_a_dose(firmware):
+    def script(rig):
+        rig.board.word = rig.env["dip"]
+        rig.env.update(abd=1)          # air, no shunt
+
+    rig = Rig(firmware, script)
+    rig.run(10)
+    assert rig.arm_net == 0
+    assert rig.tr == [Transition(0.0, 1)]
+    ev = rig.events(DEC)
+    assert kinds_of(ev) == ["Fault"] and volume_ul(ev, DEC) == 0.0
+
+
+def test_no_battery_threshold_means_it_never_arms(firmware):
+    rig = Rig(firmware, good_script, min_vbat_mv=None)
+    rig.run(5)
+    assert rig.arm_net == 0
+
+
+def test_arm_is_withdrawn_when_the_loop_raises(firmware):
+    rig = Rig(firmware, good_script)
+
+    def boom(ms):
+        rig.sleep_ms(ms)
+        if rig.iteration == 3:
+            raise RuntimeError("fault in the loop")
+
+    with pytest.raises(RuntimeError):
+        firmware.run(rig.pins, lambda: rig.env["vbat"], rig.sleep_us, boom)
+    assert rig.arm_net == 0 and rig.pins["arm"].v == 0

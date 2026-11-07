@@ -1,8 +1,12 @@
-"""Supervisor policy. Pure logic, host-tested, run unchanged under MicroPython.
+"""Supervisor policy. Pure logic, host-tested.
 
 Nothing here can cause, enlarge or accelerate a dose -- the hardware sequencer owns
 that (design spec section 4.3). This module decides only whether to ARM, and what to
 say about the box's configuration while disarmed.
+
+Portability caveat: this module and witness.py import `dataclasses`/`typing`, which no
+MicroPython build provides, and the placed MCU (STM32G030C8, 64 KB / 8 KB) is below
+MicroPython's floor. See firmware/README.md, "BLOCKING: runtime undecided".
 """
 from __future__ import annotations
 
@@ -22,7 +26,20 @@ CONFIG_PULSE_MS = 20.0
 CONFIG_INTRA_FIELD_GAP_MS = 20.0
 CONFIG_FIELD_GAP_MS = 100.0
 CONFIG_FRAME_TAIL_MS = 400.0   # closes the last field (> witness.CONFIG_INTRA_FIELD_GAP_MAX_MS)
+# The LOW that terminates a frame (spec 2.2.1 :141-157: "a frame is terminated by an
+# observed LOW longer than the config-pulse ceiling (35 ms)"). In the primary case arming
+# makes it (the mux switches to DOSE_PULSE, which idles LOW); for a change announced while
+# still disarmed the supervisor holds it deliberately ("emits the same LOW deliberately").
+# Comfortably above witness.CONFIG_PULSE_MAX_MS.
+CONFIG_TERMINATOR_MS = 100.0
+# The HIGH before the first preamble pulse must be at least T_fault so the disarmed span
+# decodes as a fault (spec 2.2: "HIGH for > T_fault: fault, inhibited ... powered off").
+# Shorter, and the decoder reads the lead-in as a completed Dose.
+CONFIG_LEAD_MARGIN_MS = 50.0
 PREAMBLE_PULSES = 3
+# VBAT -> VBAT_ADC: 10k (power sheet) + 20k over 10k, gen_juicer_sensors.py:654-690.
+VBAT_ADC_DIVIDER = 4
+DIP_WORD_BITS = 16
 
 
 @dataclass(frozen=True)
@@ -33,6 +50,17 @@ class ArmInputs:
     dip_preset_steps: int
     battery_ok: bool
     priming_or_purging: bool
+
+    def __post_init__(self) -> None:
+        # An unknown input must never read as permission: None is falsy, and would arm
+        # through `abd_out_high` or `priming_or_purging`. Refuse loudly instead.
+        for name in ("abd_out_high", "air_sensor_bypassed", "reservoir_above_float",
+                     "battery_ok", "priming_or_purging"):
+            if type(getattr(self, name)) is not bool:
+                raise TypeError(f"ArmInputs.{name} must be a bool, got {getattr(self, name)!r}")
+        if type(self.dip_preset_steps) is not int:
+            raise TypeError(
+                f"ArmInputs.dip_preset_steps must be an int, got {self.dip_preset_steps!r}")
 
 
 def preset_is_legal(steps: int) -> bool:
@@ -49,18 +77,133 @@ def should_arm(i: ArmInputs) -> bool:
     return (not i.abd_out_high) or i.air_sensor_bypassed
 
 
-def should_announce_config(armed: bool) -> bool:
-    """Config frames ride CFG_PULSE only while disarmed (spec 2.2.1); when armed the
-    hardware mux selects DOSE_PULSE and CFG_PULSE is not on the witness line anyway."""
-    return not armed
+# ---------------------------------------------------------------------------
+# Raw MCU levels -> meaning. Every polarity below is defined by the placed sheet, cited
+# per function. Firmware passes levels through and decides nothing.
+# ---------------------------------------------------------------------------
+
+def abd_out_high_from_level(level: int) -> bool:
+    """ABD_OUT_MCU (PA3) is a plain resistive down-shift of ABD_OUT, non-inverting
+    (gen_juicer_sensors.py:648, down_shift :282): HIGH = air, internal error, sensor absent."""
+    return level == 1
+
+
+def reservoir_above_float_from_level(level: int) -> bool:
+    """FLOAT_RAW (PA4) is pulled up to +3V3. Contacts CLOSED (reservoir OK) read LOW; OPEN or
+    a broken wire (low reservoir) read HIGH (gen_juicer_sensors.py:668). Only LOW is OK."""
+    return level == 0
+
+
+def air_sensor_bypassed_from_level(level: int) -> bool:
+    """AIR_SENSOR_BYPASS (PA5) is pulled up to +3V3. Shunt ABSENT (default) reads HIGH =
+    bypass OFF; shunt INSTALLED reads LOW = bypass ON (gen_juicer_sensors.py:678-680)."""
+    return level == 0
+
+
+def battery_ok_from_adc(vbat_adc_mv, min_vbat_mv) -> bool:
+    """VBAT_ADC is VBAT / VBAT_ADC_DIVIDER (gen_juicer_sensors.py:654-690). The threshold is
+    policy with no home yet (review P-5): until one is supplied, the battery is NOT ok."""
+    if vbat_adc_mv is None or min_vbat_mv is None:
+        return False
+    return vbat_adc_mv * VBAT_ADC_DIVIDER >= min_vbat_mv
+
+
+def preset_from_serial(bits) -> int:
+    """The DIP word from the 16 PRESET_DATA samples, in the order the hardware delivers them.
+
+    Two cascaded 74HC165 (gen_juicer_sequencer.py:1561-1612). The near stage holds DIP_BIT0-7
+    and drives PRESET_DATA; the far stage (DIP_BIT8-15) feeds the near stage's DS, so its bits
+    shift out LAST. Each stage's Q7 shows its D7 first. Sampled read-then-clock, the order is
+    BIT7, BIT6 .. BIT0, BIT15, BIT14 .. BIT8. A closed DIP position reads 1 (each has a 10k
+    pull-down, gen_juicer_sequencer.py:889-915). The DIP value is the step count.
+    """
+    bits = list(bits)
+    if len(bits) != DIP_WORD_BITS or any(b not in (0, 1) for b in bits):
+        raise ValueError(f"need exactly {DIP_WORD_BITS} samples of 0/1, got {bits!r}")
+    order = list(range(7, -1, -1)) + list(range(15, 7, -1))
+    value = 0
+    for sample, bit_index in zip(bits, order):
+        value |= sample << bit_index
+    return value
+
+
+def read_preset_steps(data_pin, load_pin, clk_pin) -> int:
+    """Run the 74HC165 readback through Pin-like objects (`.value()` get/set).
+
+    PRESET_LOAD_MCU passes through ONE inverter (gen_juicer_sensors.py:827), so the MCU's
+    1-then-0 is the 74HC165's active-LOW ~PL pulse, and an idle MCU 0 is shift mode.
+    PRESET_CLK_MCU is double-inverted (:856): non-inverting, idle 0, rising edge shifts.
+    PRESET_DATA_MCU is a non-inverting down-shift.
+    """
+    load_pin.value(1)
+    load_pin.value(0)
+    bits = []
+    for _ in range(DIP_WORD_BITS):
+        bits.append(1 if data_pin.value() else 0)
+        clk_pin.value(1)
+        clk_pin.value(0)
+    return preset_from_serial(bits)
+
+
+def arm_inputs_from_levels(abd_out, bypass, float_sw, preset_steps, vbat_adc_mv,
+                           min_vbat_mv=None, priming_or_purging=False) -> ArmInputs:
+    """Raw pin levels to ArmInputs. `priming_or_purging` has no MCU input on the placed
+    board (hardware RUN_PERMIT covers it, review P-5), so the caller supplies it."""
+    return ArmInputs(
+        abd_out_high=abd_out_high_from_level(abd_out),
+        air_sensor_bypassed=air_sensor_bypassed_from_level(bypass),
+        reservoir_above_float=reservoir_above_float_from_level(float_sw),
+        dip_preset_steps=preset_steps,
+        battery_ok=battery_ok_from_adc(vbat_adc_mv, min_vbat_mv),
+        priming_or_purging=bool(priming_or_purging),
+    )
+
+
+# MCU output levels. config_frame() and the loop speak NET levels (what the witness mux
+# sees); these are the only places the board's output stages are applied.
+CFG_PULSE_INVERTED = True      # CFG_PULSE_MCU -> ONE HCT04 stage -> CFG_PULSE (sensors.py:829)
+ARM_SW_INVERTED = False        # ARM_SW_MCU -> two stages -> ARM_SW (sensors.py:831)
+
+
+def cfg_pulse_mcu_level(net_level: int) -> int:
+    return 1 - net_level if CFG_PULSE_INVERTED else net_level
+
+
+def arm_sw_mcu_level(arm: bool) -> int:
+    net = 1 if arm else 0
+    return 1 - net if ARM_SW_INVERTED else net
+
+
+# ---------------------------------------------------------------------------
+# Announcement
+# ---------------------------------------------------------------------------
+
+def announced_config(inputs: ArmInputs, revolution_period_ms: float, ul_per_dose: float,
+                     float_switch_fitted: bool = True) -> JuicerConfig:
+    """What the box says about itself, derived from the DIP word and the bypass link
+    (spec 2.2.1, 6.4: with the link set, the capability flag is cleared).
+    Only meaningful for a legal preset."""
+    if not preset_is_legal(inputs.dip_preset_steps):
+        raise ValueError(f"illegal preset {inputs.dip_preset_steps}: nothing to announce")
+    return JuicerConfig(
+        revolutions_per_dose=inputs.dip_preset_steps // STEPS_PER_REVOLUTION,
+        revolution_period_ms=revolution_period_ms,
+        ul_per_dose=ul_per_dose,
+        air_sensor_fitted=not inputs.air_sensor_bypassed,
+        float_switch_fitted=float_switch_fitted,
+    )
 
 
 def config_frame(config: JuicerConfig) -> list[tuple[int, float]]:
-    """(level, duration_ms) pairs. The level-0 pulses ride on a HIGH baseline, which is
-    what the line already is while disarmed."""
+    """The whole disarmed-side contribution, in NET levels, as (level, duration_ms) pairs:
+    a HIGH lead of at least T_fault (so the disarmed span reads as a fault, spec 2.2), the
+    preamble / revolutions / flags fields, and a final LOW terminator (spec 2.2.1 :141-157).
+    The level-0 pulses ride on a HIGH baseline, which is what the line already is while
+    disarmed. ARM may be asserted right after: DOSE_PULSE idles LOW, so the terminator
+    continues without a seam."""
     flags = (1 if config.air_sensor_fitted else 0) | (2 if config.float_switch_fitted else 0)
     fields = [PREAMBLE_PULSES, config.revolutions_per_dose, flags + 1]
-    out: list[tuple[int, float]] = []
+    out: list[tuple[int, float]] = [(1, config.t_fault_ms + CONFIG_LEAD_MARGIN_MS)]
     for f_i, count in enumerate(fields):
         for p in range(count):
             out.append((0, CONFIG_PULSE_MS))
@@ -68,27 +211,55 @@ def config_frame(config: JuicerConfig) -> list[tuple[int, float]]:
                 out.append((1, CONFIG_INTRA_FIELD_GAP_MS))
         out.append((1, CONFIG_FRAME_TAIL_MS if f_i == len(fields) - 1
                     else CONFIG_FIELD_GAP_MS))
+    out.append((0, CONFIG_TERMINATOR_MS))
     return out
 
 
 def frame_to_transitions(frame, start_ms: float) -> list[Transition]:
-    """Prepend the HIGH baseline the frame rides on, walk the durations, then append the
-    LOW that terminates the frame.
-
-    The decoder (witness.py, spec 2.2.1 as amended 2026-09-12) accepts a frame only when
-    it observes a LOW longer than CONFIG_PULSE_MAX_MS after it: the line settling to
-    armed. That LOW is not part of what the supervisor emits (config_frame stops at the
-    HIGH tail); it is what the line does when the hardware arms. It is modelled here so
-    the round trip exercises the decoder's real acceptance rule. The caller's
-    record_end_ms sets how long this LOW is observed to last.
-    """
-    tr = [Transition(start_ms - CONFIG_FIELD_GAP_MS, 1)]
+    """Walk the durations. Nothing is prepended or appended: the frame owns its lead and
+    its terminator, so the transitions are exactly what the supervisor emits."""
+    tr = []
     t = start_ms
     for level, dur in frame:
         tr.append(Transition(t, level))
         t += dur
-    tr.append(Transition(t, 0))
     return tr
+
+
+@dataclass(frozen=True)
+class LoopState:
+    armed: bool = False
+    announced: JuicerConfig | None = None
+
+
+def loop_step(state: LoopState, inputs: ArmInputs, revolution_period_ms: float,
+              ul_per_dose: float, float_switch_fitted: bool = True):
+    """One pass of the supervisor loop: (new_state, actions). Pure.
+
+    Actions, executed in order by firmware: ("emit", frame) drives CFG_PULSE; ("arm", bool)
+    sets ARM_SW; ("cfg_idle",) returns CFG_PULSE to its idle-HIGH net level.
+    Announces (spec 2.2.1 :141) on the rising edge of should_arm BEFORE ARM is asserted, and
+    on a configuration change while disarmed. A change while ARMED cannot be announced (the
+    mux shows DOSE_PULSE), so ARM is withdrawn; the next pass re-announces and re-arms.
+    """
+    arm = should_arm(inputs)
+    config = (announced_config(inputs, revolution_period_ms, ul_per_dose, float_switch_fitted)
+              if preset_is_legal(inputs.dip_preset_steps) else None)
+    if arm:
+        if not state.armed:
+            return (LoopState(True, config),
+                    [("emit", config_frame(config)), ("arm", True), ("cfg_idle",)])
+        if config != state.announced:
+            return LoopState(False, state.announced), [("arm", False)]
+        return state, []
+    actions: list = []
+    if state.armed:
+        actions.append(("arm", False))
+    announced = state.announced
+    if config is not None and announced is not None and config != announced:
+        actions += [("emit", config_frame(config)), ("cfg_idle",)]
+        announced = config
+    return LoopState(False, announced), actions
 
 
 class RevolutionCounter:

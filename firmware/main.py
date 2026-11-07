@@ -1,66 +1,45 @@
-"""Supervisor MCU platform layer (MicroPython, RP2040). NO POLICY IN THIS FILE.
+"""Supervisor MCU platform layer. NO POLICY IN THIS FILE.
+
+NOT RUNNABLE ON THE PLACED PART: see firmware/README.md, "BLOCKING: runtime undecided".
+This file has never run on a MicroPython interpreter or on hardware.
 
 Pin reads, CFG_PULSE emission, ARM assertion, flash persistence, QUIET_SW. Every decision
-is made by wl_juicer.supervisor. This file cannot make a dose and must not look like it could.
+and every meaning of a raw level lives in wl_juicer.supervisor (host-tested). This file
+passes levels in and executes the actions that come out.
 """
 import json
 import time
 
-from machine import Pin
+from machine import ADC, Pin
 
 from wl_juicer.supervisor import (
-    ArmInputs,
+    LoopState,
     RevolutionCounter,
-    config_frame,
-    should_announce_config,
-    should_arm,
+    arm_inputs_from_levels,
+    arm_sw_mcu_level,
+    cfg_pulse_mcu_level,
+    loop_step,
+    read_preset_steps,
 )
-from wl_juicer.witness import JuicerConfig
 
-# GPIO numbers are not yet assigned (hardware/gen/gen_juicer_sensors.py leaves them open).
-# Set at bring-up. While any is None the board never arms.
+# Pin names are the placed STM32G030C8's, from hardware/gen/gen_juicer_sensors.py
+# _MCU_PIN_MAP (:886-925). PRESET_CLK / PRESET_LOAD are annotated there as "PA9/PA11" and
+# "PA10/PA12" (package remap): the exact pin must be confirmed against the netlist.
 PINS = {
-    "abd_out": None, "air_bypass": None, "float": None, "battery_ok": None,
-    "prime_purge": None, "preset_data": None, "preset_clk": None, "preset_load": None,
-    "arm": None, "cfg_pulse": None, "quiet_sw": None,
+    "abd_out": "PA3", "float": "PA4", "bypass": "PA5", "preset_data": "PA6",
+    "preset_clk": "PA9", "preset_load": "PA10",
+    "arm": "PB0", "quiet_sw": "PB1", "cfg_pulse": "PB11",
 }
+VBAT_ADC_PIN = "PA0"
 COUNTER_FILE = "revolutions.json"
-PRESET_BITS = 10  # width of the DIP preset shift register; confirm at bring-up
 
-# The box's fixed identity, announced while disarmed. Values are data, not policy.
-CONFIG = JuicerConfig(
-    revolutions_per_dose=1,
-    revolution_period_ms=200.0,
-    ul_per_dose=50.0,
-    air_sensor_fitted=True,
-    float_switch_fitted=True,
-)
-
-
-def read_inputs(p):
-    """Pin reads only: raw levels into ArmInputs."""
-    p["preset_load"].value(1)
-    p["preset_load"].value(0)
-    steps = 0
-    for _ in range(PRESET_BITS):
-        steps = (steps << 1) | p["preset_data"].value()
-        p["preset_clk"].value(1)
-        p["preset_clk"].value(0)
-    return ArmInputs(
-        abd_out_high=bool(p["abd_out"].value()),
-        air_sensor_bypassed=bool(p["air_bypass"].value()),
-        reservoir_above_float=bool(p["float"].value()),
-        dip_preset_steps=steps,
-        battery_ok=bool(p["battery_ok"].value()),
-        priming_or_purging=bool(p["prime_purge"].value()),
-    )
-
-
-def emit_frame(cfg_pulse):
-    """Drive CFG_PULSE from config_frame()'s (level, duration_ms) pairs, verbatim."""
-    for level, dur_ms in config_frame(CONFIG):
-        cfg_pulse.value(level)
-        time.sleep_us(int(dur_ms * 1000))
+# Nominal values, data not policy. 300 ms is spec 5.1's upper bound on the revolution
+# period; it only sizes the T_fault lead-in, so the conservative value is used. Neither
+# value is carried by the announcement itself.
+REVOLUTION_PERIOD_MS = 300.0
+UL_PER_DOSE = 0.0
+MIN_VBAT_MV = None  # policy with no home yet (review P-5): None means the battery is NOT ok
+LOOP_MS = 50
 
 
 def load_counter():
@@ -76,24 +55,60 @@ def save_counter(counter):
         json.dump({"total": counter.total}, f)
 
 
-def main():
-    if any(v is None for v in PINS.values()):
-        raise RuntimeError("pins unassigned; ARM stays de-asserted")
+def make_pins(pin_cls=Pin):
     p = {}
-    for name in ("abd_out", "air_bypass", "float", "battery_ok", "prime_purge", "preset_data"):
-        p[name] = Pin(PINS[name], Pin.IN)
+    for name in ("abd_out", "float", "bypass", "preset_data"):
+        p[name] = pin_cls(PINS[name], pin_cls.IN)
     for name in ("arm", "cfg_pulse", "quiet_sw", "preset_clk", "preset_load"):
-        p[name] = Pin(PINS[name], Pin.OUT)
-    p["arm"].value(0)
-    p["cfg_pulse"].value(1)   # idle-HIGH baseline
-    p["quiet_sw"].value(0)
-    counter = load_counter()  # persistence only; no hardware source feeds record_dose yet
-    while True:
-        arm = should_arm(read_inputs(p))
-        p["arm"].value(1 if arm else 0)
-        if should_announce_config(arm):
-            emit_frame(p["cfg_pulse"])
-        time.sleep_ms(50)
+        p[name] = pin_cls(PINS[name], pin_cls.OUT)
+    return p
+
+
+def execute(p, actions, sleep_us):
+    for action in actions:
+        kind = action[0]
+        if kind == "emit":
+            for net_level, dur_ms in action[1]:
+                p["cfg_pulse"].value(cfg_pulse_mcu_level(net_level))
+                sleep_us(int(dur_ms * 1000))
+        elif kind == "arm":
+            p["arm"].value(arm_sw_mcu_level(action[1]))
+        elif kind == "cfg_idle":
+            p["cfg_pulse"].value(cfg_pulse_mcu_level(1))
+
+
+def run(p, read_vbat_adc_mv, sleep_us, sleep_ms, max_iters=None):
+    p["arm"].value(arm_sw_mcu_level(False))
+    p["cfg_pulse"].value(cfg_pulse_mcu_level(1))
+    p["quiet_sw"].value(0)           # QUIET_SW is non-inverting; 0 = not forcing quiet
+    state = LoopState()
+    n = 0
+    try:
+        while max_iters is None or n < max_iters:
+            inputs = arm_inputs_from_levels(
+                abd_out=p["abd_out"].value(),
+                bypass=p["bypass"].value(),
+                float_sw=p["float"].value(),
+                preset_steps=read_preset_steps(
+                    p["preset_data"], p["preset_load"], p["preset_clk"]),
+                vbat_adc_mv=read_vbat_adc_mv(),
+                min_vbat_mv=MIN_VBAT_MV,
+            )
+            state, actions = loop_step(state, inputs, REVOLUTION_PERIOD_MS, UL_PER_DOSE)
+            execute(p, actions, sleep_us)
+            sleep_ms(LOOP_MS)
+            n += 1
+    finally:
+        # Whatever ends the loop, withhold ARM. (No watchdog here: that depends on the
+        # runtime, see README.)
+        p["arm"].value(arm_sw_mcu_level(False))
+
+
+def main():
+    p = make_pins()
+    adc = ADC(Pin(VBAT_ADC_PIN))
+    # The ADC-to-mV conversion is a platform detail owned by the runtime decision.
+    run(p, lambda: adc.read_u16() * 3300 // 65535, time.sleep_us, time.sleep_ms)
 
 
 if __name__ == "__main__":
