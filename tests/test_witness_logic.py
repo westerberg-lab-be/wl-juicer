@@ -111,6 +111,10 @@ quadrature counts a step produces at 400 PPR: sampling once per step aliases eve
 transition away, because 8 is even, and the circuit then looks stalled when it is not.
 That is a simulation artefact worth naming, since somebody will eventually try to make
 this file faster by coarsening it.
+Until Task 9d Step 8g's fix the rotor also reached every commanded position in that
+position's own sub-tick, which no loaded stepper does. `Bench(rotor_lag=d)` makes it answer
+`d` sub-ticks late (`ROTOR_LAGS`, `test_the_rotor_lag_axis_is_real`); every test that does
+not name a lag runs at 0, the value the suite had before the axis existed.
 
 WHAT IS DRIVEN FROM OUTSIDE. `POR`/`POR_N`, `DOSE_ACTIVE`, `STEP` and
 `PRIME_ACTIVE`/`PURGE_ACTIVE` are produced off-stage (the sequencer's control row and its
@@ -121,6 +125,7 @@ PARK))`. That OR and that AND are real placed gates on the control row, not an a
 `test_the_park_latch_gates_the_prime_step_bypass` reads them out of the netlist, so the
 harness cannot keep modelling a connection that the schematic has lost.
 """
+import collections
 import copy
 import math
 import sys
@@ -689,10 +694,20 @@ class Bench:
     translator latches it (Task 9d Step 8g; until then "at that instant", which let a
     modelled rotor turn round partway through a step), so a park's direction is the
     board's decision and not this file's opinion of it.
+
+    `rotor_lag` IS THE AXIS TASK 9d STEP 8g's FIX ADDS (see `ROTOR_LAGS` below the class).
+    Every position this harness commands -- a step of the park's train, a dose trajectory,
+    a settle between doses -- is `self.commanded`, and the rotor the encoder reads,
+    `self.shaft`, answers it `rotor_lag` sub-ticks later: a pure transport delay, the
+    rotor following its commanded trajectory late. `DIR` is still latched at the
+    electrical STEP edge, so a lag moves where the rotor is relative to the step clock and
+    nothing else. At the default 0, `self.shaft` IS `self.commanded`, sub-tick for
+    sub-tick, so no result committed before the axis existed can move.
     """
 
     def __init__(self, graph, idx_start, encoder_present=True, park=True,
-                 release_phase=0.0, hold_revs=1.0, idx_width=IDX_WIDTH, rest_offset=0.0):
+                 release_phase=0.0, hold_revs=1.0, idx_width=IDX_WIDTH, rest_offset=0.0,
+                 rotor_lag=0):
         self.sim = Sim(graph)
         self.idx_start = idx_start
         self.present = encoder_present
@@ -712,6 +727,22 @@ class Bench:
         # alignments are one count apart. `test_the_rest_offset_axis_is_real` is the
         # guard that stops it collapsing back.
         self.shaft = float(rest_offset)
+        # THE ROTOR-LAG AXIS (Task 9d Step 8g's fix). Until it, the rotor reached every
+        # commanded position in that position's own sub-tick, so a step's motion and the
+        # STEP edge that commanded it were simultaneous. A real rotor answers a step
+        # mechanically, by its load angle -- a sizeable fraction of a step, which is 3 to
+        # 29 sub-ticks here -- and the one-count index window's transit then lands at a
+        # phase of the step clock that the instant rotor never produced: about one rest
+        # offset in eight has its final transit STRADDLE a STEP_CLK edge
+        # (`test_the_rotor_lag_axis_is_real`). Step 8g's candidate W looked free of cost
+        # on every stop-ring run because no transit ever straddled, and on a lagging rotor
+        # it was not (Step 8g report, fix round 1).
+        # `self.commanded` is where the harness has told the rotor to be; the FIFO holds
+        # the last `rotor_lag` commanded positions, and `self.shaft` is the oldest.
+        assert rotor_lag >= 0 and rotor_lag == int(rotor_lag), rotor_lag
+        self.rotor_lag = int(rotor_lag)
+        self.commanded = self.shaft
+        self._answering = collections.deque([self.shaft] * self.rotor_lag)
         self.prime_raw = True          # switch node idles HIGH (10k pull-up)
         self.purge_raw = True
         a, b, z = encoder(self.shaft, idx_start, encoder_present, idx_width)
@@ -747,14 +778,25 @@ class Bench:
         """+1 or -1, READ OUT OF THE BOARD. `DIR` HIGH is the dose (forward) direction."""
         return 1.0 if self.sim.net["DIR"] else -1.0
 
-    def _sub(self, clk_high, gated, dose_active, shaft):
+    def _sub(self, clk_high, gated, dose_active, commanded):
         """One sub-tick. `clk_high` is the FREE-RUNNING step clock -- it toggles whether
         or not the head is being driven, because the 74HC4060 does not stop -- and
         `gated` is whether this sheet's own AND/OR tree is letting it through to `STEP`.
         Fix round 3 needs the distinction: the watchdog's clock is
         `STEP OR (STEP_CLK AND DOSE_PULSE)`, so a harness that only ever drove `STEP`
-        would silently remove the completion deadline it is supposed to be testing."""
-        self.shaft = shaft
+        would silently remove the completion deadline it is supposed to be testing.
+
+        `commanded` is where the rotor is told to be in this sub-tick. The encoder reads
+        where it IS: the same position at `rotor_lag` 0, and the position commanded
+        `rotor_lag` sub-ticks ago otherwise. Every caller computes its next position from
+        `self.commanded`, never from `self.shaft`: a rotor that is still answering the last
+        step must not make the harness command the next one from where it has got to."""
+        self.commanded = commanded
+        if self.rotor_lag:
+            self._answering.append(commanded)
+            self.shaft = self._answering.popleft()
+        else:
+            self.shaft = commanded
         a, b, z = encoder(self.shaft, self.idx_start, self.present, self.idx_width)
         self.sim.tick(STEP_CLK=clk_high, STEP=(clk_high and gated),
                       ENCODER_A=a, ENCODER_B=b, ENCODER_Z=z,
@@ -783,7 +825,8 @@ class Bench:
         window, not on it."""
         d = self.direction                  # D/U as the translator samples it, at STEP's rise
         for sub in range(NSUB):
-            self._sub(sub < NSUB // 2, True, False, self.shaft + d * COUNTS_PER_STEP / NSUB)
+            self._sub(sub < NSUB // 2, True, False,
+                      self.commanded + d * COUNTS_PER_STEP / NSUB)
 
     # -- operations ----------------------------------------------------------
     def prime(self, release_phase=0.0, hold_revs=1.0, purge=False, max_park=400,
@@ -809,7 +852,7 @@ class Bench:
         )
         if hold_steps is None:
             target = (self.idx_start + release_phase * CPR) % CPR
-            delta = ((target - self.shaft) * direction) % CPR
+            delta = ((target - self.commanded) * direction) % CPR
             hold = int(round((delta + hold_revs * CPR) / COUNTS_PER_STEP))
         else:
             hold = hold_steps
@@ -874,7 +917,7 @@ class Bench:
             assert stall_at is None and slip == 0.0 and coast == 0.0, (
                 "pass a trajectory or the uniform-rotor shorthand, not both"
             )
-        start_shaft = self.shaft
+        start_shaft = self.commanded     # == self.shaft at rotor_lag 0
         uncounted = 0.0
         steps = revolutions * STEPS_PER_REV
         was_high = self.sim.net["DOSE_PULSE"]
@@ -1011,7 +1054,7 @@ class Bench:
         """The 50 ms minimum LOW between dose pulses (§3.1): DOSE_ACTIVE low, no STEP."""
         for _ in range(steps):
             for sub in range(NSUB):
-                self._sub(sub < NSUB // 2, False, False, self.shaft)
+                self._sub(sub < NSUB // 2, False, False, self.commanded)
 
     def turn_by_hand(self, revolutions):
         """PREMISE P-POWERED, VIOLATED. Every bound in the closure rests on the rotor
@@ -1019,11 +1062,11 @@ class Bench:
         somebody turns with the drive off is outside all of them, and
         `_place_witness()`'s "WHAT THIS DOES NOT CERTIFY" says so. This exists so that
         statement is a measured one."""
-        target = self.shaft + revolutions * CPR
+        target = self.commanded + revolutions * CPR
         n = max(int(abs(revolutions) * CPR * 4), 1)
         for i in range(1, n + 1):
             self._sub(i % 2 == 0, False, False,
-                      self.shaft + (target - self.shaft) / (n - i + 1))
+                      self.commanded + (target - self.commanded) / (n - i + 1))
 
 
 @pytest.fixture(scope="module")
@@ -1047,6 +1090,15 @@ def run_dose(graph, revolutions, idx_start, **kw):
 # turning the rotor round mid-step, not the board: see `Bench._one_step`.)
 REST_OFFSETS = [0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 7.5]
 REST_OFFSETS_COARSE = [0.0, 1.0, 2.5, 4.0, 6.0, 7.5]
+# Sixteen rests at the centre of each half-count, so none sits on a count boundary.
+REST_OFFSETS_UNIFORM = [(i + 0.5) / 2.0 for i in range(16)]
+
+# THE ROTOR LAG, AS AN AXIS (Task 9d Step 8g's fix): how many sub-ticks after the STEP edge
+# that commands a position the rotor reaches it (`Bench(rotor_lag=...)`). 0, a quarter, a
+# half and three quarters of a commanded step. A loaded stepper trails its field by its load
+# angle, a sizeable fraction of a step, so 0 -- every test written before this axis -- is
+# the one value a real rotor does not have. `test_the_rotor_lag_axis_is_real` guards it.
+ROTOR_LAGS = [0, 8, 16, 24]
 
 
 # ---------------------------------------------------------------------------
@@ -1149,8 +1201,115 @@ def test_the_rest_offset_axis_is_real(graph, purge):
     assert any(s != int(s) for s in seen), "the axis has no sub-count values in it"
 
 
-# ---------------------------------------------------------------------------
-# Structural checks -- read out of the netlist, not the simulation
+def index_windows_during(bench, run):
+    """Call `run()` -- one of the bench's own operations -- and return every interval
+    during it for which the rotor was inside the index window, as (first, last) sub-tick
+    indices counted from the operation's first sub-tick. Sub-tick `k` is `k / NSUB`
+    commanded steps after the start, and the free-running STEP_CLK rises at every multiple
+    of `NSUB`. Read off the rotor the ENCODER sees (`bench.shaft`), not the commanded one."""
+    z_trace = []
+    real_sub = bench._sub
+
+    def logged(*args):
+        out = real_sub(*args)
+        z_trace.append(encoder(bench.shaft, bench.idx_start, bench.present,
+                               bench.idx_width)[2])
+        return out
+    bench._sub = logged
+    try:
+        result = run()
+    finally:
+        del bench._sub
+    runs, k = [], 0
+    while k < len(z_trace):
+        if z_trace[k]:
+            j = k
+            while j + 1 < len(z_trace) and z_trace[j + 1]:
+                j += 1
+            runs.append((k, j))
+            k = j + 1
+        else:
+            k += 1
+    return result, runs, (bool(z_trace[-1]) if z_trace else False)
+
+
+def final_transit_straddles_a_clock_edge(runs, rests_in_window):
+    """True if the last index-window transit in `runs` was in progress across a STEP_CLK
+    rising edge: the rotor in the window in some sub-tick before a multiple of `NSUB` and
+    still in it at that multiple. A rotor that comes to rest IN the window has no final
+    transit to straddle."""
+    if not runs or rests_in_window:
+        return False
+    first, last = runs[-1]
+    return any(first < m * NSUB <= last for m in range(first // NSUB, last // NSUB + 2))
+
+
+@pytest.mark.parametrize("lag", ROTOR_LAGS)
+def test_the_rotor_lag_axis_is_real(graph, lag):
+    """THE AXIS TASK 9d STEP 8g's FIX ADDS, guarded the way the alignment, release-phase
+    and rest-offset axes are, and for the same reason: it has hidden something once.
+
+    Until it, the rotor reached every commanded position in that position's own sub-tick.
+    So a step's motion began at the STEP edge that commanded it, and a one-count index
+    window -- an eighth of a step -- was always crossed between two STEP_CLK edges, never
+    across one. Step 8g's candidate W was measured identical to the placed board on 5 580
+    of 5 580 stop-ring runs on that rotor, and the report called it structural. W's hold
+    clears on STEP_CLK edges counted from the transit's END, the placed board's arm on
+    edges counted from its START, so the two coincide exactly when the transit does not
+    straddle an edge -- and on the instant rotor it never did. With the rotor answering
+    8 to 24 sub-ticks late W refused like B at about one rest in eight (Step 8g report,
+    fix round 1; review 1, I2).
+
+    This asserts three things at each lag. The rotor the encoder reads is the commanded
+    trajectory delayed by exactly `lag` sub-ticks, and at 0 it IS the commanded one, so
+    nothing committed before the axis can move. And the axis does what it is for: a
+    healthy dose's final window transit straddles a STEP_CLK edge at no rest offset at
+    lag 0 and at one per alignment at every other lag here, moving with the lag. If the
+    harness ever stops producing a straddle at a non-zero lag, every lag-swept result in
+    this file has lost the case it exists to reach."""
+    # 1. a pure transport delay, read off the rotor the encoder sees
+    bench = Bench(graph, ALIGNED_ON, park=False, rest_offset=0.25, rotor_lag=lag)
+    trace = []
+    real_sub = bench._sub
+
+    def logged(*args):
+        out = real_sub(*args)
+        trace.append((bench.commanded, bench.shaft))
+        return out
+    bench._sub = logged
+    for _ in range(3):
+        bench._one_step()
+    bench.idle(1)
+    del bench._sub
+    commanded = [c for c, _s in trace]
+    shaft = [s for _c, s in trace]
+    assert shaft == [0.25] * lag + commanded[:len(commanded) - lag], (
+        f"at rotor_lag {lag} the encoder's rotor is not the commanded trajectory delayed by "
+        f"{lag} sub-ticks"
+    )
+    if lag == 0:
+        assert shaft == commanded, "at rotor_lag 0 the rotor is not the commanded one"
+    # 2. where a healthy dose's last window transit falls against the step clock
+    straddling = []
+    for idx_name, idx_start in (("on", ALIGNED_ON), ("before", ALIGNED_BEFORE)):
+        for rest_offset in REST_OFFSETS_UNIFORM:
+            bench = Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset,
+                          rotor_lag=lag)
+            bench.idle(50)
+            (_r, fall, turned), runs, rests_in = index_windows_during(
+                bench, lambda: bench.dose(1, idle_tail=60))
+            assert fall is not None and turned == pytest.approx(1.0, abs=1e-9), (
+                f"rotor_lag {lag}, {idx_name} {rest_offset}: a healthy dose was refused, so "
+                f"the axis is refusing something rather than moving a transit"
+            )
+            if final_transit_straddles_a_clock_edge(runs, rests_in):
+                straddling.append((idx_name, rest_offset))
+    want = {0: [], 8: [("on", 2.25), ("before", 1.25)], 16: [("on", 4.25), ("before", 3.25)],
+            24: [("on", 6.25), ("before", 5.25)]}[lag]
+    assert straddling == want, (
+        f"at rotor_lag {lag} a healthy dose's final index transit straddles a STEP_CLK edge "
+        f"at {straddling}, not the pinned {want}"
+    )
 # ---------------------------------------------------------------------------
 
 def _driver(graph, net):
@@ -2476,7 +2635,7 @@ def settle_back_between_doses(bench, counts):
     the placed board the samplers are disarmed throughout, because `REV_ARM_EN` =
     OR(`DOSE_PULSE`, `DOSE_ACTIVE`) and both are LOW."""
     for _ in range(counts):
-        bench._sub(False, False, False, bench.shaft - 1.0)
+        bench._sub(False, False, False, bench.commanded - 1.0)
     bench.idle(50)
 
 
@@ -2878,7 +3037,7 @@ def test_p_geometry_a_preset_that_is_not_a_whole_revolution_never_over_reports(g
     a whole number of doses, never under-delivery -- which is the direction a welfare
     record can survive, and it is the direction this test pins."""
     bench = Bench(graph, ALIGNED_ON)
-    start = bench.shaft
+    start = bench.commanded
     was_high = bench.sim.net["DOSE_PULSE"]
     bench.sim.tick(DOSE_ACTIVE=True)
     rise = fall = None
@@ -2886,7 +3045,7 @@ def test_p_geometry_a_preset_that_is_not_a_whole_revolution_never_over_reports(g
         in_dose = step <= steps
         for sub in range(NSUB):
             adv = COUNTS_PER_STEP / NSUB if in_dose else 0.0
-            high = bench._sub(sub < NSUB // 2, in_dose, in_dose, bench.shaft + adv)
+            high = bench._sub(sub < NSUB // 2, in_dose, in_dose, bench.commanded + adv)
             now = step - 1 + sub / NSUB
             if rise is None and high and not was_high:
                 rise = now
