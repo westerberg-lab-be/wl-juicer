@@ -368,6 +368,20 @@ def test_only_the_records_first_high_can_be_partial():
     assert volume_ul(events, CFG) == 50.0
 
 
+def test_a_bridged_run_is_never_a_dose():
+    """Task 9e item 1 fix round 2 (ruling R-L34), from review 1's example. Two 90 ms HIGHs
+    split by a 20 ms LOW are bridged (Task 3's C2) into one 200 ms run, the width of a
+    healthy 1-revolution dose. It used to count 50 uL. A real dose is one continuous
+    hardware HIGH (DOSE_PULSE through the mux while ARM is HIGH), so a run the decoder had
+    to bridge is not one. Named by string so this module imports on the round-1 decoder."""
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1090.0, 0),
+          Transition(1110.0, 1), Transition(1200.0, 0)]
+    events = decode(tr, CFG, record_end_ms=3000.0)
+    assert volume_ul(events, CFG) == 0.0, events
+    assert not [e for e in events if isinstance(e, Dose)], events
+    assert [type(e).__name__ for e in events] == ["BridgedHigh"], events
+
+
 def test_a_high_still_open_at_the_record_end_is_not_judged_on_width():
     """A HIGH that the record ends inside may yet become a dose. 20 ms in, it stays the
     unresolved Dose it always was, completion None, and volume_ul() does not count it."""

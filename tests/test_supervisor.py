@@ -358,10 +358,6 @@ def test_a_correct_frame_recorded_from_inside_its_lead_counts_nothing(config, t_
                                                   "ConfigAnnouncement"], events
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "Found at Task 9e item 1 fix round 1, OPEN for a ruling: a record that starts inside a "
-    "frame's pulses cannot anchor its preamble, so the remaining pulses are bridged as "
-    "noise into one HIGH with an observed rising edge, and that counts as a dose."))
 @pytest.mark.parametrize("config, start_after_lead_ms", [
     pytest.param(cfg(2, air=False, flt=False), 1660.0, id="2rev-1kHz-in-rev-field"),
     pytest.param(cfg(3, air=False, flt=False), 1500.0, id="3rev-1kHz-in-preamble"),
@@ -376,7 +372,12 @@ def test_a_correct_frame_recorded_from_inside_its_pulses_counts_nothing(
     3's C2) into one HIGH that runs to the terminator, from min_dose_ms up to T_fault, and
     it counts. A scratch sweep of every 0.5 ms start offset over the 16 configurations
     found 100-200 uL at N = 2-4 at 1 kHz, and 50-200 uL at N = 1-4 under a 300 ms
-    snapshot. Volume is asserted first."""
+    snapshot. Volume is asserted first.
+
+    A strict xfail at fix round 1, open for a ruling. Fix round 2 (ruling R-L34): a run
+    the decoder had to bridge across a short LOW is never a Dose, so this is a
+    BridgedHigh, reported and not counted. Named by string so this module imports on the
+    decoder before that fix."""
     full = frame_to_transitions(config_frame(config), start_ms=1000.0)
     t0 = full[0].t_ms + start_after_lead_ms
     level = [x.level for x in full if x.t_ms <= t0][-1]
@@ -385,6 +386,38 @@ def test_a_correct_frame_recorded_from_inside_its_pulses_counts_nothing(
     events = decode(tr, config, record_end_ms=full[-1].t_ms + 1000.0)
     assert volume_ul(events, config) == 0.0, events
     assert not [e for e in events if isinstance(e, Dose)], events
+    assert [type(e).__name__ for e in events] == ["BridgedHigh"], events
+
+
+@pytest.mark.parametrize("period", [200.0, 300.0], ids=["1kHz", "300ms-snapshot"])
+def test_a_correct_frame_recorded_from_any_instant_counts_nothing(period):
+    """Fix round 2's sweep (ruling R-L34), committed. A correct frame from a behaving
+    supervisor, after an armed-LOW baseline, recorded from every 0.5 ms start offset:
+    from 100 ms before the lead's rise to 100 ms after the terminator, for all 16 legal
+    configurations. No start offset may count any volume: not inside the lead (a
+    PartialAtRecordStart, fix round 1), not inside a pulse (a BridgedHigh, fix round 2),
+    not anywhere else. At fix round 1 this counted at 1480 offsets at 1 kHz and 2520
+    under a 300 ms snapshot."""
+    forged = []
+    for rev in (1, 2, 3, 4):
+        for air in (False, True):
+            for flt in (False, True):
+                config = cfg(rev, air=air, flt=flt, period=period)
+                full = ([Transition(0.0, 0)]
+                        + frame_to_transitions(config_frame(config), start_ms=1000.0))
+                end = full[-1].t_ms + 1000.0
+                t = full[1].t_ms - 100.0
+                while t <= full[-1].t_ms + 100.0:
+                    level = [x.level for x in full if x.t_ms <= t][-1]
+                    tr = [Transition(t, level)] + [x for x in full if x.t_ms > t]
+                    events = decode(tr, config, record_end_ms=end)
+                    if volume_ul(events, config):
+                        forged.append((rev, air, flt, t - full[1].t_ms,
+                                       volume_ul(events, config)))
+                    t += 0.5
+    assert not forged, (
+        f"{len(forged)} start offsets count volume from a correct frame, e.g. "
+        f"(revolutions, air, float, ms after the lead's rise, uL) = {forged[:4]}")
 
 
 # ----------------------------------------------------- the CFG_PULSE inverter (C-3)
