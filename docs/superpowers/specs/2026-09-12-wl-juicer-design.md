@@ -153,8 +153,8 @@ neither is guessable from the line.
 > The extreme is a rotor that sits still until v = 96 and then completes. That is how Task
 > 9d Step 8g's families b and c are certified one revolution short, and a rotor that does
 > it and then catches up delivers in full. Rounding down to a whole step leaves half a
-> step for recording jitter and crystal error. A healthy dose rises within a step of its
-> start, so it clears the minimum by about 96 steps. **The 192-step crossing floor
+> step for recording jitter and crystal error. A rotor in step rises within a step of
+> the dose's start, so its pulse clears the minimum by about 96 steps. **The 192-step crossing floor
 > (`_place_witness()`, fix round 3) gives a weaker bound here, not a stronger one.** It
 > keeps the honoured crossings at least 192 commanded steps apart, so K = N honoured
 > crossings take at least 192N steps from the dose's start. But the rise can trail the
@@ -162,8 +162,9 @@ neither is guessable from the line.
 >
 > **Measured as well as derived.** The committed simulations produce 504 certified pulses
 > across the default `tests/test_witness_logic.py` and `tests/test_timed_model.py` runs,
-> healthy and under-delivered, and none is under the minimum. The narrowest healthy
-> pulse is a rotor that moves in bursts, at 195.9 steps for N = 1. The narrowest certified
+> healthy and under-delivered, and none is under the minimum. The narrowest pulse that
+> delivered in full is P-UNIFORM's rotor that moves in bursts, which rises 5 steps late
+> and measures 195.9 steps for N = 1. The narrowest certified
 > pulse at every N is 200N − 96 steps. It comes from families b and c, and from rewired
 > negative-control boards whose rotor first moves after v = 96. Families b and c run only
 > at N = 1 in the suite; at N = 2–4 the same creep followed by N − 1 revolutions measures

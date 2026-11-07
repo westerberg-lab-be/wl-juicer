@@ -60,8 +60,8 @@ FAULT_MARGIN_MS = 200.0
 # is a rotor that sits still until v = 96 (Task 9d Step 8g's families b and c, certified
 # one revolution short). Rounded down to a whole step, the minimum is (200N - 97) steps:
 # 103, 303, 503 and 703 ms at N = 1-4 and 1 kHz, i.e. N x period x (1 - 0.485/N). The
-# half step it leaves is the slack for recording jitter and crystal error. A healthy
-# dose rises within a step of its start, so its HIGH sits about 96 steps above this.
+# half step it leaves is the slack for recording jitter and crystal error. A rotor in
+# step rises within a step of the dose's start, so its HIGH sits about 96 steps above.
 # The 192-step crossing floor gives a weaker bound here, not a stronger one: it spaces
 # the honoured crossings, but the rise can trail the dose's start by up to 96 steps.
 # The bound is about the encoder path only. A supervisor HIGH at least this long, from
