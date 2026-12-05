@@ -499,7 +499,7 @@ def test_a_frame_cut_short_and_followed_by_the_next_decodes_a_wrong_configuratio
     asserts `ARM_SW`, then opens again after delays of 0, 50, 103, 150, 297, 400 and 999 ms.
     Across DEC and own-1kHz, assert volume first, then no Dose, then that the box re-announced
     and ended armed. **This is N-2's strict xfail turning into a passing test.**
-  - **`test_n2_gate_high_under_a_four_revolution_snapshot_is_a_short_high`** and
+  - **`test_n2_gate_high_under_a_four_revolution_snapshot_is_a_short_high`** (renamed in Task 2 fix round 1 to `test_n2_race_closed_200_ms_under_a_four_revolution_snapshot_faults_and_reannounces`) and
     **`test_a_gate_rising_within_the_minimum_after_arm_is_refused_under_any_snapshot`:** their
     old shape cannot occur any more. The helper opened the gate only after an arm write, and the
     firmware now never writes one into a closed gate.
