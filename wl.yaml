@@ -9,19 +9,20 @@ status:
     detector. Its known certify-undelivered holes are closed in simulation: a dose
     whose first encoder edge goes backwards (Task 9d Step 8f), and a dose that
     starts with the rotor behind the index while HOMED reads true, from a settle
-    between doses or a PURGE (Step 8g). Step 8g's placed fix W' may refuse every
-    dose after a ringing PRIME park and relies on the encoder's index edge lining
-    up with its count edge; an independently reviewed redesign, NB, rewires W''s
-    own parts so that only a rotor actually left behind the index is refused. In
-    simulation NB certified nothing new in 33,840 runs and a 2,100-case random
-    hunt, at every lag and index-edge offset, and it is chosen; its placement is
-    under way. Its cost: a PURGE held across the index ends without its park,
-    which the required PRIME recovers. A sub-count creep across either index edge
-    remains on every design and is a bench check. The witness decoder has a
-    minimum dose width and counts nothing a recording started inside or before its
+    between doses or a PURGE (Step 8g). Step 8g's detector NB is placed and
+    reviewed: a rewiring of the earlier fix's own parts that refuses only a rotor
+    actually left behind the index. The placed board matched the reviewed design
+    run for run and certified nothing the board before it did not, at every rotor
+    lag and index-edge offset tried. A sub-count creep across either index edge
+    remains: reachable after a settle, a PRIME park or a PURGE park, on rotors
+    lagging 0-3 sub-ticks (a real rotor lags 3-29), and certified on the earlier
+    board too. A one-gate addition, Gd, closed every such run in simulation at no
+    cost but depends on a flip-flop hold-time race, and is in a design pass before
+    any placement. The witness decoder has a minimum dose width and counts nothing
+    a recording started inside or before its
     first steady LOW (Task 9e item 1); the supervisor's new gate input closes the
     last known forgery, a HIGH just after a PRIME gate opens, in the model (firmware
-    Task 2, in review). The power rails' feedback dividers allow for the LDO's ADJ
+    Task 2). The power rails' feedback dividers allow for the LDO's ADJ
     bias current (Task 5b). The air sensor (ABD05) is deferred: published reward
     systems do not sense air and a bubble costs about 1 % of a dose, so the first
     boards ship with a dummy block and the bypass set, and the record says
@@ -30,11 +31,15 @@ status:
     the preconditions for fitting it in spec Sec.6.4. The supervisor firmware has an
     approved design (C on the placed STM32G030, a one-way isolated status link to
     the experiment computer, one-way taps of STEP and the ARM gate) and a 17-task
-    plan; Tasks 1-2 are built. No PCB layout yet, nothing ordered, nothing built.
+    plan; Tasks 1, 2, 4 and 5 are built and reviewed (the tick, the gate input,
+    the overflow and revolution counters, and a battery check that fails safe on a
+    bad calibration word, a dead reference or an open divider resistor). No PCB layout yet, nothing ordered, nothing built.
   next: >-
-    Place and review NB (Step 8g); finish firmware Task 2's review, then Tasks 4-7
-    (Task 3 is deferred with the air sensor), then its hardware, C core, platform
-    and flash tasks. Then the change-while-armed
+    Firmware Tasks 6-7 (reasons and status line; the announcement change), then
+    its hardware, C core, platform and flash tasks (Task 3 is deferred with the
+    air sensor); decide Gd from its design pass and review. Open for the owner:
+    the motor driver holds about 1.36 A between doses, so the 27 h runtime figure
+    may be about 4.9 h and the pass devices run warm continuously. Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
     stop-ring and supply measurements gate ordering more. Then netlist contract
     tests, BOM lock and its human sign-off gate, then layout. Alongside it,
