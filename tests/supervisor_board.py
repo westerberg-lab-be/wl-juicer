@@ -8,7 +8,9 @@ supervisor's own level functions:
 - CFG_PULSE_MCU passes through ONE inverter (gen_juicer_sensors.py:829);
 - ARM_SW_MCU passes through two, so ARM_SW is non-inverting (:831);
 - WITNESS = (ARM_SW AND gate) ? DOSE_PULSE : CFG_PULSE, with DOSE_PULSE idling LOW. `gate`
-  is the hardware ARM gate, RUN_PERMIT AND PARK_N;
+  is the hardware ARM gate, ARM_GATE_X = RUN_PERMIT AND PARK_N. The scenario drives it, as
+  PRIME, PURGE, the park switch and POR do on the board, and the MCU reads the same level
+  through Task 9's non-inverting tap (RawInputs.gate, plan reading R1);
 - with the MCU's outputs floating (before the first tick, and at a reset), the board's pulls
   give ARM_SW 0 and CFG_PULSE_MCU 0, so the CFG net is HIGH.
 
@@ -168,6 +170,7 @@ class BoardModel:
             bypass=self.env["bypass"],
             preset_samples=pack_samples(cascade_read(self.env["dip"])),
             battery_ok=self.env["battery_ok"],
+            gate=self.env["gate"],
         )
         now_ms = t_ms & MS_CLOCK_MASK
         self.state, out = supervisor_tick(self.state, raw, now_ms, self.build)
@@ -297,23 +300,117 @@ def gate_held_closed_longer_than_t_fault():
     return board.run(12_500)
 
 
-def gate_rising_after_arm(delay_ms):
-    """N-2's shape. ARM_SW is asserted while the hardware gate (RUN_PERMIT AND PARK_N) is held
-    low, so the mux keeps showing CFG_PULSE: the frame's terminator, then cfg_idle's HIGH,
-    until the gate rises `delay_ms` after the arm write. The delay is measured from the write
-    itself, so the HIGH lasts exactly `delay_ms`."""
-    def script(board):
-        rises = [t for t, level in board.arm_writes if level == 1]
-        board.env["gate"] = 1 if rises and board.t >= rises[0] + delay_ms else 0
+# ---------------------------------------------- the ARM gate (plan 2026-11-07 Task 2, N-2)
+#
+# Every gate edge below falls half a millisecond after a tick, as an asynchronous PRIME,
+# PURGE, park or POR edge can: the next tick is the first that can read it.
 
-    return BoardModel(script).run(frame_ms() + 3000)
-
-
-@scenario("gate_rising_50_ms_after_arm")
-def gate_rising_50_ms_after_arm():
-    return gate_rising_after_arm(50)
+def power_up_with_the_gate_closed(open_ms):
+    """The gate is closed from power-up (a held PRIME, or POR still asserted) and opens at
+    open_ms. Every other input is good."""
+    board = BoardModel(None)
+    board.at(0, gate=0)
+    board.at(open_ms, gate=1)
+    return board.run(open_ms + frame_ms() + 500)
 
 
-@scenario("gate_rising_200_ms_after_arm")
-def gate_rising_200_ms_after_arm():
-    return gate_rising_after_arm(200)
+@scenario("power_up_with_the_gate_closed")
+def power_up_with_the_gate_closed_until_5000_5_ms():
+    return power_up_with_the_gate_closed(5000.5)
+
+
+@scenario("gate_closed_from_power_up_with_a_dip_change")
+def gate_closed_from_power_up_with_a_dip_change():
+    board = BoardModel(None)
+    board.at(0, gate=0)
+    board.at(1000.5, dip=600)                  # 1 -> 3 revolutions, still closed
+    return board.run(10_000)
+
+
+def gate_closing_mid_frame(close_ms, open_ms):
+    """A good power-up whose first frame the gate closes into at close_ms; it opens at
+    open_ms. ARM_SW is not asserted during a frame, so the mux shows CFG_PULSE throughout and
+    the frame plays out whole on the line (R2)."""
+    board = BoardModel(None)
+    board.at(close_ms, gate=0)
+    board.at(open_ms, gate=1)
+    return board.run(max(open_ms, frame_ms()) + frame_ms() + 500)
+
+
+@scenario("gate_closing_mid_frame_and_opening_before_its_end")
+def gate_closing_mid_frame_and_opening_before_its_end():
+    return gate_closing_mid_frame(2000.5, 2100.5)      # inside the pulses, out before the tail
+
+
+@scenario("gate_closing_mid_frame_and_opening_after_its_end")
+def gate_closing_mid_frame_and_opening_after_its_end():
+    return gate_closing_mid_frame(2000.5, 3000.5)
+
+
+def gate_closing_while_armed(close_ms, closed_ms):
+    """A good power-up, armed at frame_ms(); the gate closes at close_ms, well after the arm,
+    and opens again closed_ms later."""
+    board = BoardModel(None)
+    board.at(close_ms, gate=0)
+    board.at(close_ms + closed_ms, gate=1)
+    return board.run(close_ms + closed_ms + frame_ms() + 500)
+
+
+GATE_CLOSE_WHILE_ARMED_MS = frame_ms() + 500.5
+
+
+@scenario("gate_closing_while_armed_for_1_ms")
+def gate_closing_while_armed_for_1_ms():
+    return gate_closing_while_armed(GATE_CLOSE_WHILE_ARMED_MS, 1)
+
+
+@scenario("gate_closing_while_armed_for_400_ms")
+def gate_closing_while_armed_for_400_ms():
+    return gate_closing_while_armed(GATE_CLOSE_WHILE_ARMED_MS, 400)
+
+
+def gate_closing_just_after_arm(closed_ms):
+    """N-2's race: the one way ARM_SW can still be asserted into a closed gate. A good
+    power-up arms on the tick at frame_ms(); the gate closes 0.5 ms after that tick, before
+    any tick can read it, and opens again closed_ms after it closed.
+
+    Before Task 2 nothing withdrew ARM_SW, so the witness was HIGH (CFG_PULSE's idle) for
+    exactly closed_ms and then LOW again (DOSE_PULSE): from min_dose_ms up to T_fault, a
+    forged dose. Now the next tick reads the gate closed and withdraws ARM_SW, so the HIGH runs
+    on into the re-announcement's lead."""
+    armed = frame_ms()
+    board = BoardModel(None)
+    board.at(armed + 0.5, gate=0)
+    board.at(armed + 0.5 + closed_ms, gate=1)
+    return board.run(armed + 0.5 + closed_ms + frame_ms() + 500)
+
+
+@scenario("gate_closing_just_after_arm_for_1_ms")
+def gate_closing_just_after_arm_for_1_ms():
+    return gate_closing_just_after_arm(1)
+
+
+@scenario("gate_closing_just_after_arm_for_50_ms")
+def gate_closing_just_after_arm_for_50_ms():
+    return gate_closing_just_after_arm(50)
+
+
+@scenario("gate_closing_just_after_arm_for_200_ms")
+def gate_closing_just_after_arm_for_200_ms():
+    return gate_closing_just_after_arm(200)
+
+
+@scenario("a_change_while_disarmed_with_the_gate_closed_waits_for_it_to_open")
+def a_change_while_disarmed_with_the_gate_closed_waits_for_it_to_open():
+    """Armed, then disarmed by the float; the gate closes, and the DIP changes 1 -> 3 while it
+    is closed. Nothing may be announced until the gate opens: then the change is announced
+    (still disarmed), and the float's recovery re-arms through its own announcement."""
+    armed = frame_ms()
+    board = BoardModel(None)
+    board.at(armed + 150, float_sw=1)
+    board.at(armed + 300.5, gate=0)
+    board.at(armed + 500.5, dip=600)
+    board.at(armed + 3000.5, gate=1)
+    recover = armed + 3001 + frame_ms(3) + 300
+    board.at(recover, float_sw=0)
+    return board.run(recover + frame_ms(3) + 150)

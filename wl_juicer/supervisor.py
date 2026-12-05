@@ -13,7 +13,7 @@ and this module is its reference model and test oracle.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from wl_juicer.witness import JuicerConfig, Transition
 
@@ -65,13 +65,13 @@ class ArmInputs:
     reservoir_above_float: bool
     dip_preset_steps: int
     battery_ok: bool
-    priming_or_purging: bool
+    gate_open: bool               # ARM_GATE_X = RUN_PERMIT AND PARK_N is HIGH (plan reading R1)
 
     def __post_init__(self) -> None:
         # An unknown input must never read as permission: None is falsy, and would arm
-        # through `abd_out_high` or `priming_or_purging`. Refuse loudly instead.
+        # through `abd_out_high`. Refuse loudly instead.
         for name in ("abd_out_high", "air_sensor_bypassed", "reservoir_above_float",
-                     "battery_ok", "priming_or_purging"):
+                     "battery_ok", "gate_open"):
             if type(getattr(self, name)) is not bool:
                 raise TypeError(f"ArmInputs.{name} must be a bool, got {getattr(self, name)!r}")
         if type(self.dip_preset_steps) is not int:
@@ -86,7 +86,9 @@ def preset_is_legal(steps: int) -> bool:
 
 
 def should_arm(i: ArmInputs) -> bool:
-    if i.priming_or_purging or not i.battery_ok or not i.reservoir_above_float:
+    # A closed gate refuses first: ARM_SW asserted into it can only ever be a HIGH on the
+    # witness line that ends when the gate opens (N-2).
+    if not i.gate_open or not i.battery_ok or not i.reservoir_above_float:
         return False
     if not preset_is_legal(i.dip_preset_steps):
         return False
@@ -114,6 +116,14 @@ def air_sensor_bypassed_from_level(level: int) -> bool:
     """AIR_SENSOR_BYPASS (PA5) is pulled up to +3V3. Shunt ABSENT (default) reads HIGH =
     bypass OFF; shunt INSTALLED reads LOW = bypass ON (gen_juicer_sensors.py:678-680)."""
     return level == 0
+
+
+def gate_open_from_level(level: int) -> bool:
+    """ARM_GATE_X is RUN_PERMIT AND PARK_N, the hardware half of ARM (ARM = ARM_GATE_X AND
+    ARM_SW); HIGH = open. The MCU reads it through a one-way tap (plan reading R1; Task 9
+    builds it). This states the requirement that tap must meet: non-inverting, and reading LOW,
+    closed, when its source is unpowered or the tap is broken. Only HIGH is open."""
+    return level == 1
 
 
 def battery_ok_from_adc(vbat_adc_mv, min_vbat_mv) -> bool:
@@ -169,17 +179,18 @@ def read_preset_steps(data_pin, load_pin, clk_pin) -> int:
     return preset_from_serial(bits)
 
 
-def arm_inputs_from_levels(abd_out, bypass, float_sw, preset_steps, vbat_adc_mv,
-                           min_vbat_mv=None, priming_or_purging=False) -> ArmInputs:
-    """Raw pin levels to ArmInputs. `priming_or_purging` has no MCU input on the placed
-    board (hardware RUN_PERMIT covers it, review P-5), so the caller supplies it."""
+def arm_inputs_from_levels(abd_out, bypass, float_sw, preset_steps, battery_ok,
+                           gate) -> ArmInputs:
+    """Raw pin levels to ArmInputs. `battery_ok` is already a meaning, not a level: the tick
+    passes RawInputs.battery_ok == 1 now, and Task 5's battery monitor later. `abd_out` is the
+    level the tick trusts, which Task 3 makes the level after its QUIET hold."""
     return ArmInputs(
         abd_out_high=abd_out_high_from_level(abd_out),
         air_sensor_bypassed=air_sensor_bypassed_from_level(bypass),
         reservoir_above_float=reservoir_above_float_from_level(float_sw),
         dip_preset_steps=preset_steps,
-        battery_ok=battery_ok_from_adc(vbat_adc_mv, min_vbat_mv),
-        priming_or_purging=bool(priming_or_purging),
+        battery_ok=battery_ok,
+        gate_open=gate_open_from_level(gate),
     )
 
 
@@ -274,6 +285,10 @@ def loop_step(state: LoopState, inputs: ArmInputs, revolution_period_ms: float,
     asserts ARM only if should_arm still holds on fresh inputs and the config is unchanged,
     otherwise it returns CFG_PULSE to idle. A change while ARMED cannot be announced (the mux
     shows DOSE_PULSE), so ARM is withdrawn; the next passes re-announce and re-arm.
+
+    Nothing is announced while the ARM gate is closed: should_arm needs it open, and so does
+    the announcement of a change while disarmed. A change made while it is closed is announced
+    when it opens.
     """
     arm = should_arm(inputs)
     config = (announced_config(inputs, revolution_period_ms, ul_per_dose, float_switch_fitted)
@@ -292,7 +307,8 @@ def loop_step(state: LoopState, inputs: ArmInputs, revolution_period_ms: float,
     if state.armed:
         actions.append(("arm", False))
     announced = state.announced
-    if config is not None and announced is not None and config != announced:
+    if (inputs.gate_open and config is not None and announced is not None
+            and config != announced):
         actions += [("emit", config_frame(config)), ("cfg_idle",)]
         announced = config
     return LoopState(False, announced), actions
@@ -333,11 +349,12 @@ class RawInputs:
     bypass: int            # AIR_SENSOR_BYPASS
     preset_samples: int    # the 16 PRESET_DATA samples, sample k = bit k
     battery_ok: int        # 1 = OK. Interim: the battery has no reading or threshold here yet
+    gate: int              # ARM_GATE_X through its one-way tap (R1): 1 = open
 
     def __post_init__(self) -> None:
         # As in ArmInputs, an unknown level must never pass for a reading: None == 1 is
         # False, which abd_out_high_from_level would take for liquid.
-        for name in ("abd_out", "float_sw", "bypass", "battery_ok"):
+        for name in ("abd_out", "float_sw", "bypass", "battery_ok", "gate"):
             v = getattr(self, name)
             if type(v) is not int:
                 raise TypeError(f"RawInputs.{name} must be an int level, got {v!r}")
@@ -361,7 +378,8 @@ class TickOutputs:
 class FramePlayer:
     """A frame on the line. `segments` are config_frame's (net level, ms) in whole ms, played
     from `start_ms`. `then` holds the actions loop_step listed after the emit; they run on the
-    first tick at or after the frame's end. `gate_closed_seen` is not read yet."""
+    first tick at or after the frame's end. `gate_closed_seen` latches if any tick of the
+    frame reads the ARM gate closed; at the frame's end it cancels a pending arm (R2)."""
     segments: tuple[tuple[int, int], ...]
     start_ms: int
     then: tuple
@@ -425,28 +443,34 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
 
     1. The raw levels become ArmInputs through the level-meaning functions above.
     2. While a frame is playing, the CFG net is the level of the segment containing
-       elapsed_ms(now_ms, start_ms), and nothing else happens.
-    3. On the first tick at or after the frame's end, its deferred actions run, and the tick
-       falls through to 4.
+       elapsed_ms(now_ms, start_ms). A tick that reads the ARM gate closed latches
+       gate_closed_seen. Nothing else happens: the frame is never cut (R2).
+    3. On the first tick at or after the frame's end: if the gate was seen closed during it,
+       a pending arm is cancelled (pending_arm clears, CFG returns to idle HIGH). Then its
+       deferred actions run, and the tick falls through to 4.
     4. Otherwise loop_step runs on this tick's inputs and its actions execute.
 
-    loop_step is the 50 ms pass's, unchanged. Its "next pass after the frame" is now the first
-    tick at or after the frame's end, and the inputs it decides on are that tick's. `build` is
-    not read yet.
+    loop_step is the 50 ms pass's. Its "next pass after the frame" is now the first tick at or
+    after the frame's end, and the inputs it decides on are that tick's. After a cancel it sees
+    the box disarmed, so it re-announces on should_arm, which needs the gate open, on that tick
+    or a later one. A closure while armed makes should_arm false, so loop_step withdraws ARM_SW
+    on the first tick that reads it. `build` is not read yet.
     """
-    inputs = ArmInputs(
-        abd_out_high=abd_out_high_from_level(raw.abd_out),
-        air_sensor_bypassed=air_sensor_bypassed_from_level(raw.bypass),
-        reservoir_above_float=reservoir_above_float_from_level(raw.float_sw),
-        dip_preset_steps=preset_from_samples(raw.preset_samples),
-        battery_ok=raw.battery_ok == 1,
-        priming_or_purging=False,   # no MCU input; hardware RUN_PERMIT covers it (P-5)
-    )
+    inputs = arm_inputs_from_levels(
+        abd_out=raw.abd_out, bypass=raw.bypass, float_sw=raw.float_sw,
+        preset_steps=preset_from_samples(raw.preset_samples),
+        battery_ok=raw.battery_ok == 1, gate=raw.gate)
     loop, player, arm_sw, cfg_net = s.loop, s.player, s.arm_sw, s.cfg_net
     if player is not None:
         level = frame_level_at(player, now_ms)
         if level is not None:
+            if not inputs.gate_open:
+                player = replace(player, gate_closed_seen=True)
             return SupervisorState(loop, player, arm_sw, level), _tick_outputs(arm_sw, level)
+        if player.gate_closed_seen and loop.pending_arm:
+            # The arming attempt is over, whatever the gate reads now: the inputs this frame
+            # announced were decided before the closure. Back to disarmed idle (cfg_idle).
+            loop, cfg_net = replace(loop, pending_arm=False), 1
         arm_sw, cfg_net, player = execute_actions(player.then, now_ms, arm_sw, cfg_net)
     if player is None:
         loop, actions = loop_step(loop, inputs, NOMINAL_REVOLUTION_PERIOD_MS,

@@ -435,7 +435,7 @@ Default suite: 1152 passed, 2 xfailed.
   - A closure while armed makes `should_arm` false, so `loop_step` withdraws `ARM_SW` on that
     tick.
 
-- [ ] **Step 1: Write the failing tests** in `tests/test_supervisor_gate.py`
+- [x] **Step 1: Write the failing tests** in `tests/test_supervisor_gate.py`
 
 ```python
 def test_should_arm_refuses_while_the_gate_is_closed():
@@ -470,7 +470,7 @@ def test_a_frame_cut_short_and_followed_by_the_next_decodes_a_wrong_configuratio
     assert (ann.revolutions_per_dose, ann.air_sensor_fitted, ann.float_switch_fitted) == (3, True, False)
 ```
 
-- [ ] **Step 2: Rewrite the N-2 tests in `tests/test_supervisor.py`**
+- [x] **Step 2: Rewrite the N-2 tests in `tests/test_supervisor.py`**
   - **`test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose`:** remove its
     `xfail(strict=True)`. Its new shape is the race: the gate closes 0.5 ms after the tick that
     asserts `ARM_SW`, then opens again after delays of 0, 50, 103, 150, 297, 400 and 999 ms.
@@ -490,22 +490,39 @@ def test_a_frame_cut_short_and_followed_by_the_next_decodes_a_wrong_configuratio
   - **`test_battery_with_no_threshold_or_no_reading_is_not_ok`:** its battery cases move to
     Task 5. Delete it here, with a one-line pointer.
 
-- [ ] **Step 3: Run, and see them fail**
+- [x] **Step 3: Run, and see them fail**
 
 Run: `python3 -m pytest tests/test_supervisor_gate.py tests/test_supervisor.py -q -n auto`
 Expected: FAIL. `ArmInputs` has no `gate_open`, and the rewritten N-2 cases count a Dose.
 
-- [ ] **Step 4: Implement** the policy above.
+- [x] **Step 4: Implement** the policy above.
 
-- [ ] **Step 5: Run the same command.** Expected: all pass. **No XFAIL remains in
+- [x] **Step 5: Run the same command.** Expected: all pass. **No XFAIL remains in
   `tests/test_supervisor.py`.**
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add wl_juicer/supervisor.py tests/supervisor_board.py tests/test_supervisor_gate.py tests/test_supervisor.py
 git commit -m "supervisor: announce and arm only while the ARM gate is open; a closure cancels the arm and re-announces (N-2 closed in the model)"
 ```
+
+**Done (Task 2).** `ArmInputs.gate_open`, `gate_open_from_level`, `RawInputs.gate` and the new
+`arm_inputs_from_levels` are in `supervisor.py`; `should_arm`, the disarmed-change announcement
+and the tick follow the policy above. `tests/test_supervisor_gate.py` holds the brief's tests and
+four more; `SCENARIOS` goes from 12 to 20 (10 added, 2 removed), and Task 1's sweeps pass on
+every one.
+
+- **N-2 closed in the model.** Its strict xfail is now a passing test on the race shape (the gate
+  closes 0.5 ms after the arm tick): 14 cases, no Dose and 0 µL in each, each re-announced and
+  re-armed. With the interfaces in and no policy, 7 of those cases forged 50 µL.
+- **N-2's two other tests** run the race at 50 and 200 ms: Fault, then a re-announcement, no
+  ShortHigh. `gate_rising_after_arm` and its two scenarios are gone.
+- **Reading.** The sweep's "reopens after 0 ms" is taken from the first tick that reads the gate
+  closed, so its closure is `delay + 1` ms; a 0 ms closure from the close is not a closure.
+- **Mutations.** Seven, all caught: the gate ignored by `should_arm` or by the disarmed-change
+  path, the latch never set or never read, the cancel without `cfg_idle`, the tap inverted, and
+  the cancel skipping the same-tick re-announcement.
 
 ---
 

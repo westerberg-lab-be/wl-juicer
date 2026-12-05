@@ -1,4 +1,5 @@
 # tests/test_supervisor.py
+import functools
 from dataclasses import replace
 
 import pytest
@@ -37,7 +38,12 @@ from wl_juicer.witness import (
     volume_ul,
 )
 
-from tests.supervisor_board import SCENARIOS, cascade_read
+from tests.supervisor_board import (
+    SCENARIOS,
+    cascade_read,
+    frame_ms,
+    gate_closing_just_after_arm,
+)
 
 GOOD = ArmInputs(
     abd_out_high=False,          # LOW = liquid
@@ -45,7 +51,7 @@ GOOD = ArmInputs(
     reservoir_above_float=True,
     dip_preset_steps=200,        # 1 revolution
     battery_ok=True,
-    priming_or_purging=False,
+    gate_open=True,              # ARM_GATE_X (RUN_PERMIT AND PARK_N) HIGH
 )
 
 
@@ -65,7 +71,7 @@ def test_bypass_link_arms_despite_air():
 
 # Every refusal other than air. The bypass link is only about the air sensor.
 OTHER_REFUSALS = {
-    "priming_or_purging": dict(priming_or_purging=True),
+    "gate_closed": dict(gate_open=False),
     "low_reservoir": dict(reservoir_above_float=False),
     "flat_battery": dict(battery_ok=False),
     "preset_not_whole_revolution": dict(dip_preset_steps=150),
@@ -98,10 +104,10 @@ def test_every_illegal_preset_refuses(steps):
 
 @pytest.mark.parametrize("field", [
     "abd_out_high", "air_sensor_bypassed", "reservoir_above_float",
-    "dip_preset_steps", "battery_ok", "priming_or_purging",
+    "dip_preset_steps", "battery_ok", "gate_open",
 ])
 def test_an_unknown_input_never_arms(field):
-    """None is falsy: it would read as 'liquid' or 'not priming'. It must raise, never arm."""
+    """None is falsy: it would read as 'liquid'. It must raise, never arm."""
     with pytest.raises(TypeError):
         should_arm(replace(GOOD, **{field: None}))
 
@@ -119,7 +125,7 @@ LEVELS_OK = dict(abd_out=0, bypass=1, float_sw=0)   # liquid, no shunt, float cl
 
 def levels(**kw):
     return arm_inputs_from_levels(
-        **{**LEVELS_OK, "preset_steps": 200, "vbat_adc_mv": 900, "min_vbat_mv": 3000, **kw})
+        **{**LEVELS_OK, "preset_steps": 200, "battery_ok": True, "gate": 1, **kw})
 
 
 def test_default_board_arms_only_with_liquid_and_float_closed():
@@ -148,13 +154,8 @@ def test_abd_out_polarity_is_non_inverting_gen_juicer_sensors_648():
     assert levels(abd_out=0).abd_out_high is False
 
 
-def test_battery_with_no_threshold_or_no_reading_is_not_ok():
-    assert levels(min_vbat_mv=None).battery_ok is False
-    assert levels(vbat_adc_mv=None).battery_ok is False
-    assert should_arm(levels(min_vbat_mv=None)) is False
-    # divider of 4 (10k+20k over 10k): 900 mV at the ADC is 3600 mV at the battery
-    assert levels(vbat_adc_mv=900, min_vbat_mv=3600).battery_ok is True
-    assert levels(vbat_adc_mv=899, min_vbat_mv=3600).battery_ok is False
+# test_battery_with_no_threshold_or_no_reading_is_not_ok moved to plan 2026-11-07 Task 5's
+# tests/test_supervisor_battery.py (arm_inputs_from_levels now takes battery_ok, Task 2).
 
 
 # ------------------------------------------------------- DIP preset (74HC165 x 2)
@@ -727,62 +728,91 @@ def test_a_gate_held_closed_longer_than_t_fault_reads_as_a_fault_not_a_dose():
 OWN_1KHZ = JuicerConfig(1, 200.0, 50.0, True, True)
 
 
-# N-2's shape is tests/supervisor_board.py's gate_rising_after_arm(delay_ms): ARM_SW is
-# asserted while the hardware gate is held low, and the gate rises delay_ms after the arm
-# write, so the HIGH lasts exactly delay_ms. The Rig's version measured the delay from one
-# 50 ms pass after the write, so its delays were 150 and 0 for these same 200 and 50 ms HIGHs.
+# N-2's shape since plan 2026-11-07 Task 2 is tests/supervisor_board.py's
+# gate_closing_just_after_arm(closed_ms): the race. ARM_SW is asserted on a tick, and the gate
+# closes 0.5 ms later, before any tick can read it; it opens again closed_ms after it closed.
+# The next tick reads it closed and withdraws ARM_SW, so the HIGH the mux shows runs on into
+# the re-announcement's lead: a Fault, then a ConfigAnnouncement.
+#
+# Until Task 2 the shape was gate_rising_after_arm(delay_ms): ARM_SW asserted into a gate held
+# closed since power-up, which rose delay_ms after the arm write, leaving a HIGH of exactly
+# delay_ms. (The Rig's version measured the delay from one 50 ms pass after the write, so its
+# delays were 150 and 0 for 200 and 50 ms HIGHs.) That shape cannot occur any more: the
+# firmware never announces or writes ARM_SW into a gate it reads closed.
 
 
 def test_n2_gate_high_under_a_four_revolution_snapshot_is_a_short_high():
     """N-2's case, until Task 9e item 1 a strict xfail named
     test_a_gate_rising_soon_after_arm_forges_no_dose. Renamed at fix round 1 (review 1
-    M-2), because that name said N-2 was closed, and it is not.
+    M-2), because that name said N-2 was closed, and it was not.
 
-    Decoded with DEC_MAX, as it always was, the 200 ms HIGH is shorter than DEC_MAX's
-    703 ms minimum dose width, so it is a ShortHigh and not a Dose. (Before fix round 1's
-    period cap that minimum was 1054.5 ms.) It passes only because the snapshot is
-    DEC_MAX, a 4-revolution config applied to a box that announced 1. At the box's own
-    configuration the same HIGH still forges a dose: see the strict xfail below."""
-    board = SCENARIOS["gate_rising_200_ms_after_arm"]()
+    Until plan 2026-11-07 Task 2 it decoded a 200 ms HIGH under DEC_MAX as a ShortHigh: shorter
+    than DEC_MAX's 703 ms minimum dose width (1054.5 ms before fix round 1's period cap). It
+    passed only because the snapshot was a 4-revolution config applied to a box that announced
+    1; at the box's own configuration the same HIGH forged a dose.
+
+    Since Task 2 it runs the race with the gate closed for 200 ms. The name is kept so the
+    history can be traced; there is no ShortHigh any more. The HIGH from the closure runs on
+    into the re-announcement's lead, so it is a Fault, then the box announces again."""
+    board = SCENARIOS["gate_closing_just_after_arm_for_200_ms"]()
     ev = board.events(DEC_MAX)
-    assert not [e for e in ev if isinstance(e, Dose)]
     assert volume_ul(ev, DEC_MAX) == 0.0
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "ShortHigh"]
-    assert ev[1].revolutions_per_dose == 1
-    assert ev[2].end_ms - ev[2].start_ms == 200.0 < DEC_MAX.min_dose_ms
+    assert not [e for e in ev if isinstance(e, Dose)]
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+    assert "ShortHigh" not in kinds_of(ev)
+    assert ev[1].revolutions_per_dose == 1 and ev[3].revolutions_per_dose == 1
 
 
 @pytest.mark.parametrize("decode_config", [DEC_MAX, DEC, OWN_1KHZ],
                          ids=["DEC_MAX", "DEC", "own-1kHz"])
 def test_a_gate_rising_within_the_minimum_after_arm_is_refused_under_any_snapshot(
         decode_config):
-    """What the decoder rule closes of N-2. A gate that rises 50 ms after the arm write
-    leaves a 50 ms HIGH. That is under every configuration's minimum dose width, so it is
-    refused whatever snapshot the reader decodes with."""
-    board = SCENARIOS["gate_rising_50_ms_after_arm"]()
-    ev = board.events(decode_config)
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "ShortHigh"]
-    assert ev[2].end_ms - ev[2].start_ms == 50.0 < decode_config.min_dose_ms
-    assert volume_ul(ev, decode_config) == 0.0
+    """Until plan 2026-11-07 Task 2: what the decoder rule (Task 9e item 1) closed of N-2. A
+    gate that rose 50 ms after the arm write left a 50 ms HIGH, under every configuration's
+    minimum dose width, so it was a ShortHigh whatever snapshot the reader decoded with.
 
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "N-2, NARROWED BY TASK 9e ITEM 1 AND STILL OPEN for the owner (Task 9e item 2): a gate "
-    "that rises between min_dose_ms and T_fault after the terminator leaves a HIGH the "
-    "decoder cannot tell from a dose. The window, T_fault - min_dose_ms, is 297 ms at the "
-    "board's 1 kHz at every N (own-1kHz), and 100N + 297 ms under a 300 ms snapshot: "
-    "397 ms for DEC."))
-@pytest.mark.parametrize("decode_config", [DEC, OWN_1KHZ], ids=["DEC", "own-1kHz"])
-def test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose(
-        decode_config):
-    """The same 200 ms HIGH as N-2's case above, decoded at the configuration the box
-    announced. It is at least min_dose_ms (103 ms for both, DEC's period being capped at
-    the board's since fix round 1) and under T_fault, the shape of a healthy 1-revolution
-    dose at 1 kHz, so it decodes as one.
-
-    The forged volume is asserted first (review 1 M-2), so this XFAIL turns into an XPASS
-    on the welfare number itself, not only on the event type."""
-    board = SCENARIOS["gate_rising_200_ms_after_arm"]()
+    Since Task 2 it runs the race with the gate closed for 50 ms. The firmware withdraws ARM_SW
+    on the next tick, so there is no ShortHigh to refuse: a Fault, then the re-announcement,
+    under every snapshot."""
+    board = SCENARIOS["gate_closing_just_after_arm_for_50_ms"]()
     ev = board.events(decode_config)
     assert volume_ul(ev, decode_config) == 0.0
     assert not [e for e in ev if isinstance(e, Dose)]
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+    assert "ShortHigh" not in kinds_of(ev)
+
+
+@functools.cache
+def n2_race(reopen_after_ms):
+    """The race, with the gate opening again reopen_after_ms after the first tick that reads it
+    closed, half a millisecond after a tick as the closure was. So it is closed for
+    reopen_after_ms + 1 ms, and 0 is the shortest closure the 1 ms tick is sure to see."""
+    return gate_closing_just_after_arm(reopen_after_ms + 1)
+
+
+@pytest.mark.parametrize("reopen_after_ms", [0, 50, 103, 150, 297, 400, 999])
+@pytest.mark.parametrize("decode_config", [DEC, OWN_1KHZ], ids=["DEC", "own-1kHz"])
+def test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose(
+        decode_config, reopen_after_ms):
+    """N-2, closed in the model by plan 2026-11-07 Task 2.
+
+    Until then a strict xfail ("N-2, NARROWED BY TASK 9e ITEM 1 AND STILL OPEN"): ARM_SW
+    asserted into a closed gate that rose 200 ms later left a 200 ms HIGH, at least min_dose_ms
+    (103 ms) and under T_fault, the shape of a healthy 1-revolution dose at 1 kHz, so it decoded
+    as one at the configuration the box announced. The open window was T_fault - min_dose_ms:
+    297 ms at the board's 1 kHz, and 397 ms for DEC.
+
+    Now the firmware announces and arms only while the gate is open, and the one shape left is
+    the race: the gate closes 0.5 ms after the tick that asserts ARM_SW. The next tick withdraws
+    ARM_SW, so however long the gate stays closed, across that whole window and past T_fault,
+    the HIGH runs on into the re-announcement's lead. The forged volume is asserted first
+    (review 1 M-2), so a regression fails on the welfare number itself."""
+    board = n2_race(reopen_after_ms)
+    ev = board.events(decode_config)
+    assert volume_ul(ev, decode_config) == 0.0
+    assert not [e for e in ev if isinstance(e, Dose)]
+    # the race really happened: ARM_SW was asserted before the closure, withdrawn the tick after
+    assert [t for t, level in board.arm_writes][:2] == [frame_ms(), frame_ms() + 1]
+    # and the box re-announced, then ended armed
+    assert [e.revolutions_per_dose for e in ev if isinstance(e, ConfigAnnouncement)] == [1, 1]
+    assert board.arm_net == 1
