@@ -1680,9 +1680,12 @@ def test_negative_control_w_prime_and_a_near_that_never_clears_fail_the_new_case
 #                creeps FORWARD a fraction of a count re-enters `Z`.
 #     Every board certifies both: NB, the board without NEAR, and the real netlist Step 8g
 #     started from. NEAR cannot see them -- no count boundary is crossed -- and they are
-#     not NB's: the size is the residual's. On a lagging rotor neither park leaves the rotor
-#     there (the park issues one more step), which is what is pinned at lags 8 and 16. G,
-#     the reserve fix (spec Sec.6.1), closes all three routes; if it is placed, these flip.
+#     not NB's: the size is the residual's. Both parks leave the rotor there at rotor lags of
+#     0-3 sub-ticks (NB fix round 1's re-review swept 0-16: the same points at 0, 1, 2 and 3,
+#     none at 4 or more, where the park issues one more step) -- and the generator puts a
+#     real rotor at 3-29, so lag 3 is in range. Pinned at lags 0, 3, 4, 8 and 16. G, the
+#     reserve fix (spec Sec.6.1), was simulated against them, not placed; if it is placed,
+#     these flip.
 # ---------------------------------------------------------------------------
 
 pre_8g = W.pre_8g        # the real a4ce7c0 netlist, read out of git (module-scoped fixture)
@@ -1730,19 +1733,24 @@ PARK_GAP_RESTS = [(name, idx, off) for name, idx in (("on", W.ALIGNED_ON),
                                                                   7.9]))]
 # MEASURED, typ (fix round 1's `routes.py` on the candidate harness, 22 rests x 2 alignments x
 # lags 0/8/16, under typ, max+tw and uniform12+tw alike; review 1's `park_gap.py` at lags 0
-# and 8): (route, offset) -> {lag: the (alignment, rest) points at which the park leaves the
+# and 8; the re-review's `lagsweep.py`, lags 0-16 for PRIME 0.25 and PURGE 0.25, formed at
+# 0-3 only, at the same points; lags 3 and 4 pinned here, the edge of that range): (route, offset) -> {lag: the (alignment, rest) points at which the park leaves the
 # rotor in the gap}. Every formed point is CERTIFIED on every board. The PRIME park leaves the
 # rotor at 0.75 or 0.9 count into the window's count at those rests, so it needs the upper
 # edge at least 0.1 count early (at 0.02 it formed nowhere); the PURGE tap leaves it exactly on
 # the window's lower A/B boundary (rel 0.0), so any late lower edge is enough. A PURGE held
 # past the index (release phase 0.47) forms at the same points as the tap.
 PARK_GAP_FORMS = {
-    ("prime", 0.125): {0: [("before", 7.9), ("on", 0.9)], 8: [], 16: []},
-    ("prime", 0.25): {0: [("before", 7.75), ("before", 7.9), ("on", 0.75), ("on", 0.9)],
-                      8: [], 16: []},
-    ("purge", 0.02): {0: [("before", 7.0), ("on", 0.0)], 8: [], 16: []},
-    ("purge", 0.125): {0: [("before", 7.0), ("on", 0.0)], 8: [], 16: []},
-    ("purge", 0.25): {0: [("before", 7.0), ("on", 0.0)], 8: [], 16: []},
+    ("prime", 0.125): {lag: [("before", 7.9), ("on", 0.9)] for lag in (0, 3)}
+    | {4: [], 8: [], 16: []},
+    ("prime", 0.25): {lag: [("before", 7.75), ("before", 7.9), ("on", 0.75), ("on", 0.9)]
+                      for lag in (0, 3)} | {4: [], 8: [], 16: []},
+    ("purge", 0.02): {lag: [("before", 7.0), ("on", 0.0)] for lag in (0, 3)}
+    | {4: [], 8: [], 16: []},
+    ("purge", 0.125): {lag: [("before", 7.0), ("on", 0.0)] for lag in (0, 3)}
+    | {4: [], 8: [], 16: []},
+    ("purge", 0.25): {lag: [("before", 7.0), ("on", 0.0)] for lag in (0, 3)}
+    | {4: [], 8: [], 16: []},
 }
 
 
@@ -1751,11 +1759,11 @@ def test_the_sub_count_residual_is_reached_by_a_park_alone_on_every_board(graph,
                                                                           route, offset):
     """THE RESIDUAL WITH NO SETTLE (NB placement review 1, I2), pinned as what it is: on NB,
     on the board without NEAR, and on the real netlist Step 8g started from (`W.PRE_8G`,
-    where this checkout has git history), at rotor lags 0, 8 and 16, typ. Where the park
+    where this checkout has git history), at rotor lags 0, 3, 4, 8 and 16, typ. Where the park
     leaves the rotor in the gap, `STALL` is clear, `IDX_TICK` stands (HOMED reads true),
     and a creep of a fraction of a count into `Z` is CERTIFIED: the dose turned under one
-    count. Where the pinned lists say the park does not leave it there (lags 8 and 16), it
-    does not. And on the PURGE route, the PRIME that P-PRIME-AFTER-PURGE requires removes
+    count -- at lag 3 as at lag 0, inside the 3-29 sub-ticks a real rotor lags. Where the
+    pinned lists say the park does not leave it there (lags 4, 8 and 16), it does not. And on the PURGE route, the PRIME that P-PRIME-AFTER-PURGE requires removes
     it: after that PRIME the same creep is refused at every formed point -- the premise is
     load-bearing in the certify direction again, at sub-count size, wherever `Z`'s lower edge
     is off its boundary. It does nothing for the PRIME route, which IS the PRIME.
@@ -1763,7 +1771,7 @@ def test_the_sub_count_residual_is_reached_by_a_park_alone_on_every_board(graph,
     update P-INDEX, spec Sec.6.1 and Sec.12 with it."""
     without = W.without_near(graph)
     formed = {}
-    for lag in (0, 8, 16):
+    for lag in sorted(PARK_GAP_FORMS[(route, offset)]):
         formed[lag] = []
         for name, idx_start, rest_offset in PARK_GAP_RESTS:
             bench, rel = park_into_a_gap(graph, timed("typ"), route, offset, idx_start,

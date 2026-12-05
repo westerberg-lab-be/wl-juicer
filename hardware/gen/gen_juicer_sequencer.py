@@ -3119,15 +3119,17 @@ def _place_witness(sch, refs):
                      PRIME, and a stalled rotor that sags back a fraction of a count.
                    * A PURGE's PARK ALONE. Its reverse park can end in the LOWER gap, and a
                      stalled rotor that creeps forward a fraction of a count re-enters Z.
-                 Measured under typ, max+tw and uniform12+tw alike, on a prompt rotor
-                 (lag 0): both parks leave the rotor in their gap at one or two rests per
-                 alignment of 22 (the PRIME at on 0.9 and before 7.9 with the upper edge
-                 0.125 count early, and also 0.75 / 7.75 at 0.25; a PURGE, tapped or held,
-                 at on 0.0 and before 7.0, exactly on the window's lower A/B boundary, with
-                 the lower edge anywhere from 0.02 to 0.25 count late), and every board
-                 certifies the creep; at rotor lags of 8 and 16 sub-ticks neither park
-                 leaves it there -- the park issues one more step. No sampler can see it, because no count
-                 boundary is crossed: the board Step 8g started from (its real netlist,
+                 Measured at rotor lags of 0-3 sub-ticks (typ; at lag 0 also max+tw and
+                 uniform12+tw, alike): both parks leave the rotor in their gap at one or two
+                 rests per alignment of 22 (the PRIME at on 0.9 and before 7.9 with the
+                 upper edge 0.125 count early, and also 0.75 / 7.75 at 0.25; a PURGE, tapped
+                 or held, at on 0.0 and before 7.0, exactly on the window's lower A/B
+                 boundary, with the lower edge anywhere from 0.02 to 0.25 count late), at
+                 the same points at each of those lags, and every board certifies the
+                 creep. At lags of 4 to 16 sub-ticks (swept, typ) neither park leaves it
+                 there -- the park issues one more step. A real rotor lags by 3-29
+                 sub-ticks (P-PRIME-AFTER-PURGE, below), so lag 3 is in range. No sampler
+                 can see it, because no count boundary is crossed: the board Step 8g started from (its real netlist,
                  a4ce7c0), B, W' and NB certify the same runs. Its size is set by how far
                  each Z edge sits from its boundary, which only the bench can measure
                  (spec Sec.12's slow-turn capture, at both edges, both ways).
@@ -3141,7 +3143,7 @@ def _place_witness(sch, refs):
                  second package (47). G is the reserve fix, to be placed if the first board
                  shows either Z edge off the A/B boundary (the NB review, M5: it relies on
                  th = 0 and on no specified minimum delay, about 60 ns after IDX_TICK's
-                 clock).
+                 clock), after its own design pass and review (ruling R-L45).
                  THE WIDTH appears in no CERTIFY statement, since only Z's rising edge
                  clocks IDX_TICK and NEAR is set by any Z-HIGH time. It does appear in
                  NB's COST: with Z wider than one count, channel B's first forward edge
@@ -3162,7 +3164,7 @@ def _place_witness(sch, refs):
                  (`test_the_sub_count_residual_is_reached_by_a_park_alone_on_every_board`
                  and the review's hunt cases,
                  `test_the_reviews_hunt_reaches_the_residual_by_a_purge_park_on_every_board`:
-                 CERTIFIED on every board at lag 0, absent at lags 8 and 16), and
+                 CERTIFIED on every board at lags 0 and 3, absent at 4, 8 and 16), and
                  `test_family_b_is_refused_at_every_index_edge_offset` and the two-stage
                  dwell (`test_a_rotor_that_dwells_in_the_lower_gap_then_leaves_backwards_is_refused`):
                  REFUSED at every offset.
@@ -3258,7 +3260,7 @@ def _place_witness(sch, refs):
                      LOWER GAP -- in the window's count, Z LOW, NEAR set, STALL clear, HOMED
                      true -- and a stalled rotor that creeps a fraction of a count forward
                      into Z is CERTIFIED having turned under one count, on every board: the
-                     PURGE route of P-INDEX's residual (on 0.0 and before 7.0 at lag 0, typ;
+                     PURGE route of P-INDEX's residual (on 0.0 and before 7.0 at lags 0-3, typ;
                      the review's hunt found 19 such runs in 3 000, and the board Step 8g
                      started from certified all 19). The PRIME this premise requires carries
                      the rotor forward through Z and ends its park in or past the window, so
@@ -3690,7 +3692,7 @@ def _place_witness(sch, refs):
          session's own PRIME is enough), and A PURGE's PARK ALONE (into a lower gap; the
          PRIME that P-PRIME-AFTER-PURGE requires removes this one, and only this one). No
          sampler can see it; the board Step 8g started from, B, W' and NB certify the same
-         runs. The parks reach it on a prompt rotor and not at lags of 8 or 16 sub-ticks.
+         runs. The parks reach it at rotor lags of 0-3 sub-ticks, not at 4 or more.
          Its size is set by the encoder, and the first board measures it (spec Sec.12). G
          closes all three routes, with a second package; it is the reserve fix.
       1d. A SHORTFALL OF LESS THAN ONE COMMANDED STEP (TWO ON A ROTOR THAT LAGS ITS STEP).
@@ -4557,21 +4559,26 @@ def _place_witness(sch, refs):
     # inverter and the NAND unit are spares.
     # WHAT IT DOES NOT CLOSE: the sub-count residual (P-INDEX), shared by every board, and
     # reached by three routes -- a settle, the PRIME park alone, a PURGE's park alone (NB
-    # placement review 1, I2). G closes all three with a second package and is the reserve
-    # fix. NB's fix round 1 simulated G on the placed netlist (not placed; the report has
-    # the figures), in its two one-gate-one-inverter forms:
-    #   * ON THE v >= 192 TERM ONLY -- IDX_HONOUR = NAND(OR(V_LT_192, NEAR), PARK_N), so a
-    #     park's crossing is honoured as before: every residual run on all three routes
-    #     refused at lags 0/8/16 under typ, max+tw and uniform12+tw; nothing newly certified
-    #     against pre-8g; no healthy dose, ring, settle or PURGE outcome different from NB's
-    #     under any timed model.
+    # placement review 1, I2). G, a second package, is the reserve fix. NB's fix round 1
+    # SIMULATED G on the placed netlist -- it is not placed, and ruling R-L45 sends it to
+    # its own design pass and review first; the report has the figures -- in its two
+    # one-gate-one-inverter forms:
+    #   * ON THE v >= 192 TERM ONLY (Gd) -- IDX_HONOUR = NAND(OR(V_LT_192, NEAR), PARK_N),
+    #     so a park's crossing is honoured as before. It refused every residual run that
+    #     formed, on all three routes: at lag 0 under typ, max+tw and uniform12+tw, and at
+    #     lags 1-3 under typ (fix round 1b's spot check). At lags 8 and 16 no route formed,
+    #     so there was nothing to refuse except the review's hunt hits, which NB already
+    #     refuses there. Nothing newly certified against pre-8g; no healthy-dose, ring,
+    #     settle (after the d and p stops) or PURGE outcome different from NB's under the
+    #     timed models.
     #   * ON IDX_HONOUR's OUTPUT -- every crossing gated, parks' included: the residual is
-    #     closed as well, but a PURGE's park never stops at the index (NEAR, set at the
+    #     refused as well, but a PURGE's park never stops at the index (NEAR, set at the
     #     PRIME's stop, is never cleared by backward motion), so every PURGE runs its park
-    #     past the index until it faults. Not the form to place.
+    #     past the index until it faults.
     #   Both rely on the 74HC74's zero hold time, as the NB review's M5 said: under the
     #   zero-delay model, where NEAR's set reaches D before IDX_TICK's clock samples it,
-    #   both refuse every healthy dose.
+    #   both refuse every healthy dose. NOT MEASURED on either form: NEAR's power-up seeds,
+    #   a fresh random sample, the fuzz, and settles after the u stop.
     u_ff9 = sch.next_ref("U")
     _dff(sch, u_ff9, 1, X_WIT_FF9, Y_ROW_WITNESS + 0 * GATE_DY,
          d="ENCODER_A_N", c="ENCODER_B", s_n="ENC_Z_N", r_n="NEAR_2",
