@@ -9,36 +9,32 @@ status:
     detector. Its known certify-undelivered holes are closed in simulation: a dose
     whose first encoder edge goes backwards (Task 9d Step 8f), and a dose that
     starts with the rotor behind the index while HOMED reads true, from a settle
-    between doses or a PURGE (Step 8g). Step 8g's fix W' (one more 74HC74 and a
-    spare inverter) certifies nothing new at any rotor lag, but its review found it
-    may refuse every dose after a PRIME park whose stop ring reaches one count
-    backwards, and that it relies on the encoder's index edge lining up with its
-    count edge. A design pass recommends NB, a rewiring of W''s own parts that
-    refuses only a rotor that actually left the index window downward: in
-    simulation it certifies nothing new at any lag or index-edge offset, and costs
-    no more doses to stop rings than the board without any Step 8g fix. It is not
-    yet reviewed or chosen, and it would make a PURGE held across the index end
-    without its park. W' stays placed until then. The witness decoder now has a
-    minimum dose width and counts nothing a recording started inside or before
-    its first steady LOW (Task 9e item 1); a supervisor HIGH just after a PRIME
-    gate opens can still forge a dose and needs hardware (Task 9e item 2). The
-    power rails' feedback dividers now allow for the LDO's ADJ bias current (Task
-    5b), and the air sensor's rail senses after its fuse with a 0.1% divider and
-    a soft start, its pigtail trimmed to 0.5 m or less (Task 5c). A fix for a
-    pre-existing defect, QUIET's 5 V drive being unable to turn the sensor rail's
-    P-FET off, is built on a branch but not yet reviewed (Task 5d). With the rail
-    truly off, the air sensor's output reads "liquid", the unsafe direction, until
-    the firmware's QUIET tap and an always-on pull-up land. The supervisor
-    firmware has an approved design (C on the placed STM32G030, a one-way isolated
-    status link to the experiment computer, one-way taps of STEP, the ARM gate and
-    QUIET) and a 17-task plan; its first task, a 1 ms tick with no behaviour
-    change, is built but not yet reviewed. No PCB layout yet, nothing ordered,
-    nothing built.
+    between doses or a PURGE (Step 8g). Step 8g's placed fix W' may refuse every
+    dose after a ringing PRIME park and relies on the encoder's index edge lining
+    up with its count edge; an independently reviewed redesign, NB, rewires W''s
+    own parts so that only a rotor actually left behind the index is refused. In
+    simulation NB certified nothing new in 33,840 runs and a 2,100-case random
+    hunt, at every lag and index-edge offset, and it is chosen; its placement is
+    under way. Its cost: a PURGE held across the index ends without its park,
+    which the required PRIME recovers. A sub-count creep across either index edge
+    remains on every design and is a bench check. The witness decoder has a
+    minimum dose width and counts nothing a recording started inside or before its
+    first steady LOW (Task 9e item 1); the supervisor's new gate input closes the
+    last known forgery, a HIGH just after a PRIME gate opens, in the model (firmware
+    Task 2, in review). The power rails' feedback dividers allow for the LDO's ADJ
+    bias current (Task 5b). The air sensor (ABD05) is deferred: published reward
+    systems do not sense air and a bubble costs about 1 % of a dose, so the first
+    boards ship with a dummy block and the bypass set, and the record says
+    "revolutions completed". Its slot stays (Tasks 5c and 5d: a 0.1% divider
+    sensed after the fuse, and a QUIET drive that can now turn the rail off), with
+    the preconditions for fitting it in spec Sec.6.4. The supervisor firmware has an
+    approved design (C on the placed STM32G030, a one-way isolated status link to
+    the experiment computer, one-way taps of STEP and the ARM gate) and a 17-task
+    plan; Tasks 1-2 are built. No PCB layout yet, nothing ordered, nothing built.
   next: >-
-    Review the NB design pass and choose Step 8g's final fix; review and merge
-    Task 5d; review firmware Task 1, then the firmware plan's Tasks 2-7 (its
-    gate tap closes the PRIME-gate forgery, Task 9e item 2). The firmware's
-    hardware tasks follow Step 8g and Task 5d. Then the change-while-armed
+    Place and review NB (Step 8g); finish firmware Task 2's review, then Tasks 4-7
+    (Task 3 is deferred with the air sensor), then its hardware, C core, platform
+    and flash tasks. Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
     stop-ring and supply measurements gate ordering more. Then netlist contract
     tests, BOM lock and its human sign-off gate, then layout. Alongside it,

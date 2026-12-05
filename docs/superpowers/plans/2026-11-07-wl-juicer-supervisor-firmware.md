@@ -1663,6 +1663,12 @@ defined.
   and show that `CONFIG_LEAD_MARGIN_MS / CONFIG_LEAD_MS` (50/1450, 3.4 %) exceeds it. The 50 ms
   is pinned by `test_the_lead_margin_over_the_largest_t_fault_is_at_least_50_ms` in
   `tests/test_supervisor_tick.py` (Task 1 review 1, I-2).
+- **The longest gap between ticks must stay under 103 ms** (Task 2 review 1, M-5). N-2 stays
+  closed on hardware only while every tick reads the gate within one minimum dose width: a
+  110 ms stall between ticks lets a gate opening forge a 50 µL Dose in the model. So the
+  IWDG's timeout, every blocking path (flash erase, ADC, the UART) and the main loop's
+  worst-case period must each be shown below 103 ms, or the core must refuse to assert
+  ARM_SW on a tick that follows a gap longer than that. Add a test of whichever is chosen.
 - **Direct register access** (R4).
 - **Startup order:** `wlj_safe_outputs()` first, then clocks, the time base, and the IWDG.
 - **IWDG:** started before the first tick, with a timeout of at least 200 ms at the fastest LSI.
