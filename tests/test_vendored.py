@@ -9,7 +9,7 @@ UPSTREAM = pathlib.Path("../wl-sync/hardware/gen")
 # that could quietly drift from the first. `{name}` is the only thing that varies
 # file to file: the diff command's own two paths on the last line.
 PROVENANCE_HEADER = (
-    "# Vendored from wl-sync @ 92714ce (hardware/gen/). Do not edit locally without\n"
+    "# Vendored from wl-sync @ 9a5fc30 (hardware/gen/). Do not edit locally without\n"
     "# back-porting: fixes found here belong upstream, and drift between the two copies\n"
     "# is the failure mode this note exists to make visible.\n"
     "#   diff hardware/gen/{name} ../wl-sync/hardware/gen/{name}\n"
