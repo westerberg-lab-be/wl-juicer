@@ -600,6 +600,9 @@ every one.
 - A QUIET re-assertion during the blank holds, and its release restarts the blank.
 - **Task 4 review 1, H-6:** build on `BoardModel.request_dose` as Task 4 fix round 1 left it.
   On the board a paused dose keeps QUIET (DOSE_ACTIVE) asserted, which the air hold must see.
+- **Task 6 review 1:** start from the board model's OR of the dose windows for QUIET. On the
+  real board the 50 ms guard and the 50 ms rate gap are both RC-timed, so at 4/s ABD_OUT may
+  read air (blip H) for about 1 ms between doses. The air hold must cover it.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1002,6 +1005,15 @@ pending, or nothing else withholds ARM, so a disarmed line always says why.
   ABD_OUT reads L through the burst; a 1/s first-build scenario toggles it between doses.
 - Seven scenarios added. 30 mutations: 28 caught (L3, the checksum skipped, after one added
   test); A2 (`armed` without the gate) and L2 (lower-case hex accepted) are equivalent.
+- **Fix round 1 (review 1):** I-1, ruling F-R7: while disarmed, a line's `why` is every reason
+  that held on any tick since the last line (`report_seen`, cleared when a line is sent), so a
+  reason that lasted 1 ms reaches the next line; a reason can be reported up to 50 ms after it
+  cleared. A reason that comes and goes is a change. Pinned on every tick of every scenario, and
+  on the reviewer's 1 ms gate closure and 2 ms float bounce; an arm no line reported does not
+  clear the collection. M-1: tests hold `VBAT_MAX_MV`, `DIP_WORD_BITS` and the revolution range
+  inside the line's limits. M-2: `armed` is the driven ARM_SW AND the gate. 40 mutations: 37
+  caught; A2, L2 and M2 (`armed` from `loop.armed`, which ARM_SW equals in Python) equivalent.
+  Hand-ons added under Tasks 3, 11, 14 and 15.
 
 The suites and the mutation results are in `task-6-report.md`.
 
@@ -1615,6 +1627,13 @@ FAIL, because the nets do not exist.
   `cc -std=c11 -Wall -Wextra -Wconversion -Werror -O2 -fPIC -shared`.
 - **Task 4 review 1, H-2:** `steps` is a uint32 (21.47 M revolutions), `stored_revs * 200` must
   fit, and `count` must be bounded: saturate or wrap, the same in Python and C; mount clamps.
+- **Task 6 review 1:** add `bool ovf_stuck` to `wlj_report_t`; size `cfg` for the longest text,
+  `1rev,noair,nofloat`, 18 bytes plus the terminator (`char cfg[19]` at least); saturate the
+  32-bit `revs` and `ovf` as `_status_line` does; copy `report_why` exactly, its `why == 0` →
+  `announcing` clause included, and the reasons collected since the last line (`report_seen`
+  in `wlj_state_t`, cleared on a sent line, never read by the arming); check the `fw` version string against `[0-9A-Za-z.+_-]{1,32}` at build time; and write
+  the pins (`arm`, `cfg`, `clr`) before formatting the line; a format that does not fit gives
+  `report_len = 0` and touches nothing else.
 
 - [ ] **Step 1: Write the failing tests** in `tests/test_c_core_pure.py`
 
@@ -1860,6 +1879,9 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
   75AA (DS12991 Table 6). Run the ADC self-calibration, set VREFEN and wait at least 12 µs, and
   sample VREFINT for at least 4 µs (Table 24). On any tick whose conversions did not complete
   fresh (EOC not seen, or OVR set), pass `vrefint_raw = 0`, so the core counts no reading.
+- **Task 6 review 1:** a full-length line (192 bytes, about 16.7 ms at 115200 8N1) must finish
+  sending in under 50 ms, the line spacing; and the line is copied into the send buffer, so the
+  next tick's formatting never overwrites a line still being sent.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1933,6 +1955,9 @@ re-made there.
   frame (Task 4).
 - **Task 4 review 1, H-1, (b) and (c):** the append is the 103 ms bound's worst case; state how
   long a persist may wait through back-to-back frames; report a failed append on the link.
+- **Task 6 review 1:** report a failed flash write on the line as `revs=<n>,unsaved`, and raise
+  `status_link.REPORT_MAX_LEN` to 256 in the same change. The real limit is about 576 bytes,
+  what 115200 8N1 sends in 50 ms.
 
 - [ ] **Step 1: Write the failing tests.** They use ctypes over a fake flash that enforces
   program-once-per-erase and counts erases.

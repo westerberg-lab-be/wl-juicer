@@ -14,7 +14,7 @@ from dataclasses import replace
 
 import pytest
 
-from wl_juicer import supervisor
+from wl_juicer import status_link, supervisor
 from wl_juicer.status_link import StatusReport, parse_status_line
 from wl_juicer.supervisor import (
     OVERFLOW_CLR_MS,
@@ -165,20 +165,73 @@ def test_a_change_is_reported_at_once_and_the_heartbeat_every_second():
     assert [rep.why for _, rep in parsed(board)] == [BATTERY] + [FLOAT | BATTERY] * 4
 
 
-def test_changes_inside_50_ms_wait_for_the_spacing_and_the_line_carries_the_latest():
+def test_changes_inside_50_ms_wait_for_the_spacing_and_the_line_carries_every_reason():
+    """Review 1, I-1 (ruling F-R7): a line's `why` is every reason since the last line, so the
+    float that opened at 201 and closed at 211 is still on the line at 251, with the preset that
+    went bad at 231; cfg is the latest. The next line, 50 ms on, has the reasons of now."""
     board = never_ok_board((200.5, dict(float_sw=1)),         # line at 201
                            (210.5, dict(float_sw=0)),         # 10 ms later: waits
                            (230.5, dict(dip=201)))            # and this joins it, at 251
-    assert line_times(board)[:4] == [0, 201, 251, 1251]
-    assert [rep.why for _, rep in parsed(board)][:3] == [BATTERY, FLOAT | BATTERY,
-                                                         BATTERY | PRESET]
+    assert line_times(board)[:5] == [0, 201, 251, 301, 1301]
+    assert [rep.why for _, rep in parsed(board)][:5] == [
+        BATTERY, FLOAT | BATTERY, FLOAT | BATTERY | PRESET, BATTERY | PRESET, BATTERY | PRESET]
     assert parsed(board)[2][1].cfg == "bad:201"
 
 
-def test_a_change_undone_inside_the_spacing_waits_for_the_heartbeat():
+def test_a_change_undone_inside_the_spacing_is_still_reported():
+    """Review 1, I-1, inverted: a float open for 20 ms just after a heartbeat reaches the line at
+    the spacing (1050), and the line after it (1100) says it has cleared."""
     board = never_ok_board((1000.5, dict(float_sw=1)), (1020.5, dict(float_sw=0)))
-    assert line_times(board)[:3] == [0, 1000, 2000]           # nothing at 1001 or 1050
-    assert parsed(board)[2][1].why == BATTERY
+    assert line_times(board)[:5] == [0, 1000, 1050, 1100, 2100]
+    assert [rep.why for _, rep in parsed(board)][:5] == [
+        BATTERY, BATTERY, FLOAT | BATTERY, BATTERY, BATTERY]
+
+
+def test_a_1_ms_gate_closure_that_withdrew_arm_is_named_on_the_next_line():
+    """Review 1, I-1: in gate_closing_just_after_arm_for_1_ms the box arms, a 1 ms closure
+    withdraws ARM_SW, and the box re-announces. The line after the withdrawal names the gate."""
+    board = scenario_board("gate_closing_just_after_arm_for_1_ms")
+    withdrawn = next(t for t, lvl in board.arm_writes if lvl == 0)
+    t, rep = first_line_at_or_after(board, withdrawn)
+    assert t - withdrawn <= REPORT_MIN_SPACING_MS
+    assert rep.armed is False and rep.why & GATE
+
+
+def test_a_2_ms_float_bounce_that_withdrew_arm_is_named_on_the_next_line():
+    """Review 1, I-1 (the reviewer's transient.py): armed, a 2 ms float bounce 11 ms after a
+    heartbeat withdraws ARM for a re-announcement; the next line names the float."""
+    heartbeat = [t for t, _ in BoardModel(None).run(ARMED_MS + 1100).lines if t > ARMED_MS][-1]
+    board = BoardModel(None)
+    board.at(heartbeat + 10.5, float_sw=1)
+    board.at(heartbeat + 12.5, float_sw=0)
+    board.run(heartbeat + 4000)
+    withdrawn = next(t for t, lvl in board.arm_writes if lvl == 0)
+    assert withdrawn == heartbeat + 11
+    t, rep = first_line_at_or_after(board, withdrawn)
+    assert t - withdrawn <= REPORT_MIN_SPACING_MS
+    assert rep.armed is False and rep.why & FLOAT
+
+
+def test_a_reason_before_a_brief_arm_survives_it_to_the_next_line():
+    """I-1 across an arm no line reported. During the frame a float bounce forces a line at
+    ARMED_MS - 40; air reads for 1 ms at ARMED_MS - 20; the box arms at ARMED_MS, and a 1 ms gate
+    closure withdraws ARM on the next tick, all before the next line is due. The air held on a
+    disarmed tick since the last line, so that line names it with the gate (the armed tick
+    between them does not clear the collection; only a line does)."""
+    board = BoardModel(None)
+    board.at(ARMED_MS - 40.5, float_sw=1)
+    board.at(ARMED_MS - 39.5, float_sw=0)
+    board.at(ARMED_MS - 20.5, abd_out=1)
+    board.at(ARMED_MS - 19.5, abd_out=0)
+    board.at(ARMED_MS + 0.5, gate=0)
+    board.at(ARMED_MS + 1.5, gate=1)
+    board.run(ARMED_MS + 1500)
+    assert board.arm_writes[:2] == [(ARMED_MS, 1), (ARMED_MS + 1, 0)]
+    after = [(t, rep) for t, rep in parsed(board) if t > ARMED_MS - 100]
+    assert [t for t, _ in after][:3] == [ARMED_MS - 40, ARMED_MS + 10, ARMED_MS + 60]
+    assert after[0][1].why == FLOAT | ANNOUNCING
+    assert after[1][1].why == AIR | GATE | ANNOUNCING and not after[1][1].armed
+    assert after[2][1].why == ANNOUNCING
 
 
 def test_chatter_at_tick_rate_is_coalesced_with_contiguous_seq():       # Review Focus 3
@@ -187,9 +240,10 @@ def test_chatter_at_tick_rate_is_coalesced_with_contiguous_seq():       # Review
     seqs = [rep.seq for _, rep in parsed(board)]
     assert min(b - a for a, b in zip(times, times[1:])) >= 50
     assert seqs == list(range(len(seqs)))
-    # The chatter did reach the line: lines at the minimum spacing while it lasted. (51 ms, not
-    # 50: the float alternates every tick, so 50 ms after a line it reads as it did then.)
-    assert sum(1 for a, b in zip(times, times[1:]) if b - a <= 51 and b < CHATTER_UNTIL_MS) > 50
+    # The chatter reaches the line: every disarmed line while it lasts names the float, though
+    # half the ticks read it closed.
+    chatter = [rep for t, rep in parsed(board) if 0 < t < CHATTER_UNTIL_MS and not rep.armed]
+    assert len(chatter) >= 6 and all(rep.why & FLOAT for rep in chatter)
     expected_latest_mask = FLOAT                 # open from CHATTER_UNTIL_MS, the frame over
     assert parsed(board)[-1][1].why == expected_latest_mask
     assert board.t - times[-1] <= REPORT_HEARTBEAT_MS
@@ -262,9 +316,12 @@ def test_armed_reads_the_gate_not_just_arm_sw():
 def test_announcing_is_a_reason_while_a_frame_plays():
     board = scenario_board("power_up_into_a_good_state")
     during = [(t, rep) for t, rep in parsed(board) if BATTERY_FIRST_OK_MS <= t < ARMED_MS]
-    assert [t for t, _ in during] == [BATTERY_FIRST_OK_MS, BATTERY_FIRST_OK_MS + 1000,
-                                      BATTERY_FIRST_OK_MS + 2000]
-    for _, line_during_frame in during:
+    assert [t for t, _ in during] == [BATTERY_FIRST_OK_MS, BATTERY_FIRST_OK_MS + 50,
+                                      BATTERY_FIRST_OK_MS + 1050, BATTERY_FIRST_OK_MS + 2050]
+    # The frame's first tick is the battery's first OK tick, so its line also names the battery,
+    # which held on every tick since the last line (I-1); 50 ms later the line has only the frame.
+    assert during[0][1].why == REASON_BATTERY | REASON_ANNOUNCING
+    for _, line_during_frame in during[1:]:
         assert line_during_frame.why == REASON_ANNOUNCING and not line_during_frame.armed
     t, armed_line = first_line_at_or_after(board, ARMED_MS)
     assert t == ARMED_MS and armed_line.armed is True and armed_line.why == 0
@@ -367,10 +424,11 @@ def test_every_line_carries_the_monitors_figures_and_the_build(name):
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
 def test_the_lines_sent_are_the_every_tick_lines_on_the_plans_cadence(name):
-    """The lines the board saw: one per tick that sent one, each with that tick's content; seq
-    from 0 at power-up and at every reset, +1 a line; the first on the first tick; never closer
-    than 50 ms, never further than 1000 ms; and every change of (armed, why, cfg) on a line
-    within 50 ms."""
+    """The lines the board saw: one per tick that sent one, each with that tick's content, its
+    `why` the OR of every tick's since the last line (0 while armed); seq from 0 at power-up and
+    at every reset, +1 a line; the first on the first tick; never closer than 50 ms, never
+    further than 1000 ms; sent exactly where the send rule says; and every reason the last line
+    did not name on a line within 50 ms that names it, unless that line reports ARM on."""
     board = scenario_board(name)
     forced = {k: rep for k, _, _, _, _, rep in every_tick(name)}
     segments, current = [], None
@@ -388,23 +446,90 @@ def test_the_lines_sent_are_the_every_tick_lines_on_the_plans_cadence(name):
         sent = [(k, now, parse_status_line(line)) for k, now, line in seg if line is not None]
         assert sent[0][0] == seg[0][0], f"{name}: no line on the first tick"
         assert [rep.seq for _, _, rep in sent] == list(range(len(sent)))
+        prev = seg[0][0] - 1
         for k, now, rep in sent:
-            assert replace(rep, seq=0) == replace(forced[k], seq=0), (name, now)
+            union = 0
+            for j in range(prev + 1, k + 1):
+                union |= forced[j].why
+            want_why = 0 if forced[k].armed else union
+            assert replace(rep, seq=0) == replace(forced[k], seq=0, why=want_why), (name, now)
+            prev = k
         gaps = [b - a for (_, a, _), (_, b, _) in zip(sent, sent[1:])]
         assert all(REPORT_MIN_SPACING_MS <= g <= REPORT_HEARTBEAT_MS for g in gaps), (name, gaps)
         assert seg[-1][1] - sent[-1][1] < REPORT_HEARTBEAT_MS
-        keys = [(k, now, (forced[k].armed, forced[k].why, forced[k].cfg)) for k, now, _ in seg]
-        sent_at = [now for _, now, _ in sent]
-        for (_, _, a), (_, now, b) in zip(keys, keys[1:]):
-            if a != b and now + REPORT_MIN_SPACING_MS <= seg[-1][1]:
-                assert any(now <= t <= now + REPORT_MIN_SPACING_MS for t in sent_at), (name, now)
+        # The send rule, tick by tick, on the every-tick states: a line on the first tick; then
+        # once 50 ms have passed since the last line, when the state now (armed, reasons, cfg)
+        # differs from what that line said, or a reason it did not name has held since it (ARM
+        # off); and whenever 1000 ms have.
+        said, said_t, union = None, None, 0
+        for k, now, line in seg:
+            f = forced[k]
+            union |= f.why
+            if said is None:
+                due = True
+            else:
+                since = (now - said_t) & MASK32
+                changed = ((f.armed, f.why, f.cfg) != said
+                           or (not f.armed and union & ~said[1]))
+                due = since >= REPORT_HEARTBEAT_MS or (since >= REPORT_MIN_SPACING_MS
+                                                       and bool(changed))
+            assert (line is not None) == due, (name, now, due)
+            if line is not None:
+                rep = parse_status_line(line)
+                said, said_t, union = (rep.armed, rep.why, rep.cfg), now, 0
+        # And a reason the last line did not name reaches a line within 50 ms that names it,
+        # unless that line reports ARM on.
+        said_why = None
+        for j, now, line in seg:
+            if said_why is not None and forced[j].why & ~said_why:
+                later = [(t, rep) for k, t, rep in sent if k >= j]
+                if not later:                   # the run ended before the line was due
+                    assert seg[-1][1] - now < REPORT_MIN_SPACING_MS, (name, now)
+                else:
+                    t, rep = later[0]
+                    assert t - now <= REPORT_MIN_SPACING_MS, (name, now)
+                    assert rep.armed or rep.why & forced[j].why == forced[j].why, (name, now)
+            if line is not None:
+                said_why = parse_status_line(line).why
+
+
+@pytest.mark.parametrize("name", sorted(SCENARIOS))
+def test_every_reason_on_a_disarmed_tick_is_on_the_first_line_at_or_after_it(name):
+    """Review 1, I-1 (ruling F-R7), on every tick: each reason that held on a disarmed tick,
+    by the independent reading of the raw levels, is named by the first line the box sent at or
+    after that tick. The one exception is a line that reports ARM on, which names no reason:
+    then each reason must have been on the line before the tick, or the arm must have come
+    within REPORT_MIN_SPACING_MS of it (the next line was not yet due)."""
+    board = scenario_board(name)
+    sent = {}
+    for k, entry in enumerate(board.ticks):
+        if not isinstance(entry, McuReset) and entry[2].report is not None:
+            sent[k] = parse_status_line(entry[2].report)
+    missing, pending, before = [], [], 0
+    for k, now, raw, s, out, _ in every_tick(name):
+        if k > 0 and isinstance(board.ticks[k - 1], McuReset):
+            pending, before = [], 0                       # a reset: nothing pending survives it
+        if not (out.arm_sw_mcu == 1 and raw.gate == 1):
+            pending.append((now, independent_reasons(raw, s), before))
+        if k in sent:
+            line = sent[k]
+            for t, reasons, prev_why in pending:
+                if line.why & reasons == reasons:
+                    continue
+                if line.armed and (prev_why & reasons == reasons
+                                   or now - t <= REPORT_MIN_SPACING_MS):
+                    continue
+                missing.append((t, reasons, now, line.why))
+            pending, before = [], line.why
+    assert missing == [], f"{name}: {missing[:5]}"
 
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
 def test_nothing_on_the_status_line_can_change_arm(name, monkeypatch):
     """The line is one-way. Replayed with its bookkeeping scrambled before every tick (seq, the
-    last line's time and key) and every line replaced by random bytes, every tick drives
-    ARM_SW, CFG_PULSE and the overflow clear, and requests a persist, exactly as logged."""
+    last line's time and key, the reasons collected since it) and every line replaced by random
+    bytes, every tick drives ARM_SW, CFG_PULSE and the overflow clear, and requests a persist,
+    exactly as logged."""
     board = scenario_board(name)
     want = [outputs_but_the_line(e[2]) for e in board.ticks if not isinstance(e, McuReset)]
     rng = random.Random(f"one-way:{name}")
@@ -415,7 +540,7 @@ def test_nothing_on_the_status_line_can_change_arm(name, monkeypatch):
     def scramble(s):
         return replace(s, report_seq=rng.randrange(2**32),
                        last_report_ms=rng.choice([None, rng.randrange(2**32)]),
-                       last_report_key=rng.choice(keys))
+                       last_report_key=rng.choice(keys), report_seen=rng.randrange(64))
     got = [outputs_but_the_line(out) for *_, out in replay_states(board, scramble)]
     assert got == want
 
@@ -428,6 +553,23 @@ def test_the_supervisor_has_no_receive_path():
         "step_count", "tube_button", "queue_overflow"}
     assert set(TickOutputs.__dataclass_fields__) == {
         "arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "persist_revs", "report"}
+
+
+def test_every_policy_limit_fits_the_line():
+    """Review 1, M-1. The tick formats its line after deciding ARM, and a field outside the
+    codec's range would raise there and lose that tick's outputs. So each limit the policy can
+    put on the line is held inside the format's own: raising one past it fails here."""
+    assert supervisor.VBAT_MAX_MV <= status_link.VBAT_LINE_MAX_MV      # filtered_mv <= the max
+    assert (1 << supervisor.DIP_WORD_BITS) - 1 <= status_link.DIP_WORD_MAX
+    for revolutions in range(supervisor.MIN_REVOLUTIONS, supervisor.MAX_REVOLUTIONS + 1):
+        for air in (True, False):
+            cfg = status_link.config_text(
+                supervisor.JuicerConfig(revolutions, 300.0, 0.0, air, True), revolutions * 200)
+            StatusReport(seq=0, armed=True, why=0, vbat_mv=supervisor.VBAT_MAX_MV,
+                         revs=supervisor.U32_MAX, ovf=supervisor.U32_MAX, gen=7,
+                         fw="x" * status_link.FW_VERSION_MAX_LEN, cfg=cfg, ovf_stuck=True)
+    StatusReport(seq=0, armed=False, why=63, vbat_mv=None, revs=0, ovf=0, gen=0, fw="0",
+                 cfg=status_link.config_text(None, (1 << supervisor.DIP_WORD_BITS) - 1))
 
 
 def test_the_build_must_fit_the_line():
@@ -572,14 +714,19 @@ def test_the_status_line_under_the_link_and_with_it_removed():
     linked = scenario_board("first_build_gate_opening_with_the_link")
     assert all(not rep.why & AIR and rep.cfg == "1rev,noair,float" for _, rep in parsed(linked))
     t, rep = first_line_at_or_after(linked, FIRST_BUILD_GATE_OPENS_MS)
-    assert t - FIRST_BUILD_GATE_OPENS_MS <= REPORT_MIN_SPACING_MS and rep.why == ANNOUNCING
+    # The first line after the gate opens also names the gate, which held since the last line
+    # (I-1); the next has only the frame.
+    assert t - FIRST_BUILD_GATE_OPENS_MS <= REPORT_MIN_SPACING_MS
+    assert rep.why == GATE | ANNOUNCING
+    assert first_line_at_or_after(linked, t + 1)[1].why == ANNOUNCING
     assert [lvl for _, lvl in linked.arm_writes] == [1]
 
     removed = scenario_board("first_build_gate_opening_with_the_link_removed")
     assert [raw.abd_out for now, raw, _ in removed.ticks] == [1] * len(removed.ticks)
     t, rep = first_line_at_or_after(removed, FIRST_BUILD_GATE_OPENS_MS)
     assert t - FIRST_BUILD_GATE_OPENS_MS <= REPORT_MIN_SPACING_MS
-    assert rep.why == AIR and rep.cfg == "1rev,air,float"
+    assert rep.why == AIR | GATE and rep.cfg == "1rev,air,float"
+    assert first_line_at_or_after(removed, t + 1)[1].why == AIR
     assert removed.arm_writes == [] and all(not r.armed for _, r in parsed(removed))
     assert kinds_of(removed.events(DEC_MAX)) == ["Fault"]
     assert isinstance(removed.events(DEC_MAX)[0], Fault)

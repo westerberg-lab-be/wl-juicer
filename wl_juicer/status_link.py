@@ -14,17 +14,22 @@ One line, ASCII:
 
 - `HH` is CRC-8 (poly 0x07, init 0x00, no reflection, no final XOR), as two upper-case hex
   digits, over every byte before ` *`. `crc8(b"123456789") == 0xF4`.
-- **When.** A line goes out at once when (armed, why, cfg) changes, but never less than 50 ms
-  after the last line: a change inside the 50 ms goes out on the first tick after it, carrying
-  the state of that tick. And at least every 1000 ms, by the box's clock. Treat 2500 ms of
-  silence as unplugged or dead.
+- **When.** A line goes out at once when armed, the reasons or cfg change (a reason that comes
+  and goes is a change), but never less than 50 ms after the last line: a change inside the
+  50 ms goes out on the first tick after it, carrying the state of that tick (and, in `why`,
+  every reason since the last line). And at least every 1000 ms, by the box's clock. Treat
+  2500 ms of silence as unplugged or dead.
 - `seq` is 0 on the first line after power-up or any MCU reset, +1 for each line, wrapping at
   2**32. A gap is a lost line; a restart at 0 is a reset.
 - `armed` is the hardware ARM: the ARM gate (RUN_PERMIT AND PARK_N) open AND ARM_SW asserted, as
   the box read and drove them on the tick that sent the line (plan reading R1).
-- `why` lists every reason ARM is withheld, in the order air, float, battery, preset, gate,
-  announcing; `none` only while armed, and never a reason while armed. `announcing` means a
-  configuration frame is playing, or an arm or an announcement is due on the next tick.
+- `why` lists every reason that withheld ARM on any tick since the previous line, in the order
+  air, float, battery, preset, gate, announcing: the reasons that hold now, and any that held
+  and cleared in between, so a reason that lasted a single millisecond still reaches the line.
+  A reason can therefore be reported up to 50 ms after it cleared. `none` only while armed,
+  and never a reason while armed: a reason that held only in the 50 ms before an arm, and was
+  not on the line before it, is on no line. `announcing` means a configuration frame was
+  playing, or an arm or an announcement was due on the next tick.
 - `vbat` is the battery figure the box decides on, truncated to 10 mV. **It can be stale.** It
   is the mean of the rested readings in the last 1 s window that had enough of them, and it is
   held, unchanged, through windows that did not: a sustained burst of doses (4/s leaves no

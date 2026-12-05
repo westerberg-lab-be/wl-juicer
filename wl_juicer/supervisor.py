@@ -736,7 +736,8 @@ class SupervisorState:
     # The status line's own bookkeeping. Nothing that decides ARM, CFG or a persist reads them.
     report_seq: int = 0                 # the seq the next line carries
     last_report_ms: int | None = None   # now_ms of the last line sent, None before the first
-    last_report_key: tuple | None = None  # its (armed, why, cfg)
+    last_report_key: tuple | None = None  # what it said: (armed, why, cfg)
+    report_seen: int = 0                # every reason that held on a tick since the last line
 
     @classmethod
     def at_power_up(cls, now_ms: int, stored_revs: int = 0,
@@ -752,7 +753,7 @@ class SupervisorState:
             raise ValueError(f"vrefint_cal must be a uint16 int, got {vrefint_cal!r}")
         return cls(LoopState(), None, False, 1, OverflowMonitor.at_power_up(),
                    RevolutionMonitor.at_power_up(stored_revs),
-                   BatteryMonitor.at_power_up(now_ms), vrefint_cal, 0, None, None)
+                   BatteryMonitor.at_power_up(now_ms), vrefint_cal, 0, None, None, 0)
 
 
 def frame_segments(frame) -> tuple[tuple[int, int], ...]:
@@ -841,12 +842,25 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
        flash log after the tick, and an erase there would stretch a 20 ms config pulse past the
        decoder's 35 ms ceiling. At most one persist is requested per tick.
     7. Last, the status line, from the state after 1-6 (status_link's module docstring is its
-       contract). `armed` is ARM_SW as now driven AND the gate as this tick read it (R1); `why`
-       is report_why; `cfg` is the configuration the DIP word and the bypass link give now. A
-       line is sent on the first tick, on a change of (armed, why, cfg) once
-       REPORT_MIN_SPACING_MS has passed since the last line, and whenever REPORT_HEARTBEAT_MS
-       has. It carries seq, then seq advances by 1, wrapping at 2**32. Nothing in 1-6 reads the
-       line or its bookkeeping, so the line cannot change ARM: it is one-way.
+       contract). `armed` is ARM_SW as this tick drives it AND the gate as this tick read it
+       (R1). While disarmed, `why` is every reason report_why gave on any tick since the last
+       line (report_seen), this tick's included, so a reason that held for a single tick is on
+       the next line even if it cleared before that line was due (spec goal 5: "immediately on
+       any change of ... reason"). A reason can therefore be reported up to
+       REPORT_MIN_SPACING_MS after it cleared. While armed, `why` is 0: a line never reports a
+       reason with ARM on, so a reason that held only in the REPORT_MIN_SPACING_MS before an
+       arm, and was not on the line before it, is on no line. `cfg` is the configuration the DIP
+       word and the bypass link give now. A line is sent on the first tick; once
+       REPORT_MIN_SPACING_MS has passed since the last line, on a change: (armed, this tick's
+       reasons, cfg) differs from what the last line said, or a reason it did not name has held
+       since; and whenever REPORT_HEARTBEAT_MS has passed. Sending one clears report_seen. It
+       carries seq, then seq advances by 1, wrapping at 2**32. Nothing in 1-6 reads the line or
+       its bookkeeping, report_seen included, so the line cannot change ARM: it is one-way.
+       Every field is in the line's range by construction, so no tick can fail to format it
+       (review 1, M-1): filtered_mv <= VBAT_MAX_MV <= status_link.VBAT_LINE_MAX_MV, the DIP word
+       < 2**DIP_WORD_BITS <= status_link.DIP_WORD_MAX + 1, revolutions in MIN_REVOLUTIONS ..
+       MAX_REVOLUTIONS (cfg's `[1-4]rev`), the counts saturate, seq wraps, and BuildInfo checks
+       gen and fw once (tests/test_supervisor_reports.py pins each bound).
 
     loop_step is the 50 ms pass's. Its "next pass after the frame" is now the first tick at or
     after the frame's end, and the inputs it decides on are that tick's. After a cancel it sees
@@ -870,10 +884,10 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     if player is None and persist_due(revs):
         persist_revs = revs.revs
         revs = replace(revs, saved_revs=persist_revs)
-    report, seq, last_ms, last_key = _status_line(s, inputs, loop, player, overflow, revs,
-                                                  battery, now_ms, build)
+    report, seq, last_ms, last_key, seen = _status_line(s, inputs, loop, player, arm_sw,
+                                                        overflow, revs, battery, now_ms, build)
     return (SupervisorState(loop, player, arm_sw, cfg_net, overflow, revs, battery,
-                            s.vrefint_cal, seq, last_ms, last_key),
+                            s.vrefint_cal, seq, last_ms, last_key, seen),
             TickOutputs(arm_sw_mcu=arm_sw_mcu_level(arm_sw),
                         cfg_pulse_mcu=cfg_pulse_mcu_level(cfg_net),
                         overflow_clr_mcu=overflow_clr_mcu_level(clear),
@@ -882,26 +896,34 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
 
 
 def _status_line(s: SupervisorState, inputs: ArmInputs, loop: LoopState,
-                 player: FramePlayer | None, overflow: OverflowMonitor, revs: RevolutionMonitor,
-                 battery: BatteryMonitor, now_ms: int, build: BuildInfo):
-    """Step 7 of supervisor_tick: (line or None, report_seq, last_report_ms, last_report_key)
-    after this tick. The counts saturate at 2**32 - 1, which plan Task 11 (H-2) bounds."""
-    armed = loop.armed and inputs.gate_open
-    why = report_why(inputs, loop, player, armed)
+                 player: FramePlayer | None, arm_sw: bool, overflow: OverflowMonitor,
+                 revs: RevolutionMonitor, battery: BatteryMonitor, now_ms: int,
+                 build: BuildInfo):
+    """Step 7 of supervisor_tick: (line or None, report_seq, last_report_ms, last_report_key,
+    report_seen) after this tick. The counts saturate at 2**32 - 1, which plan Task 11 (H-2)
+    bounds."""
+    armed = arm_sw and inputs.gate_open
+    now_why = report_why(inputs, loop, player, armed)
+    seen = s.report_seen | now_why
+    why = 0 if armed else seen
     config = (announced_config(inputs, NOMINAL_REVOLUTION_PERIOD_MS, NOMINAL_UL_PER_DOSE)
               if preset_is_legal(inputs.dip_preset_steps) else None)
-    key = (armed, why, config_text(config, inputs.dip_preset_steps))
+    cfg = config_text(config, inputs.dip_preset_steps)
+    key = (armed, why, cfg)                   # what this tick's line would say
     if s.last_report_ms is not None:
         since = elapsed_ms(now_ms, s.last_report_ms)
-        if since < REPORT_HEARTBEAT_MS and (key == s.last_report_key
-                                           or since < REPORT_MIN_SPACING_MS):
-            return None, s.report_seq, s.last_report_ms, s.last_report_key
+        # A change: the state now differs from what the last line said (a reason cleared
+        # included), or a reason has held since it that it did not name (one that came and went).
+        changed = ((armed, now_why, cfg) != s.last_report_key
+                   or bool(why & ~s.last_report_key[1]))
+        if since < REPORT_HEARTBEAT_MS and (not changed or since < REPORT_MIN_SPACING_MS):
+            return None, s.report_seq, s.last_report_ms, s.last_report_key, seen
     line = format_status_line(StatusReport(
         seq=s.report_seq, armed=armed, why=why, vbat_mv=battery.filtered_mv,
         revs=min(revs.revs, U32_MAX), ovf=min(overflow.count, U32_MAX),
-        gen=build.policy_generation, fw=build.fw_version, cfg=key[2],
+        gen=build.policy_generation, fw=build.fw_version, cfg=cfg,
         ovf_stuck=overflow.stuck))
-    return line, (s.report_seq + 1) & U32_MAX, now_ms, key
+    return line, (s.report_seq + 1) & U32_MAX, now_ms, key, 0
 
 
 def _arm_policy(s: SupervisorState, inputs: ArmInputs, now_ms: int):
