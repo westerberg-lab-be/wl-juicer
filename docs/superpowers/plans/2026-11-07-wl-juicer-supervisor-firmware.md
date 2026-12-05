@@ -873,6 +873,10 @@ def test_a_flat_battery_withdraws_arm_and_the_line_reads_fault():
 - **Task 4 review 1, (a):** say that `ovf` counts latch sets; blocked edges within ~5 ms of a
   counted one, or inside a flash stall that stretches its clear, merge into it.
 
+> **Task 4 re-review N-2 (carry in Step 1):** `board.quiet`'s timing is unpinned in the board model. A
+> mutation ending QUIET with `DOSE_PULSE` (50 ms early) survives every test. Before this task drives
+> `ABD_OUT` from it, add one assertion that QUIET is held from each dose's start to 50 ms after its end.
+
 - [ ] **Step 1: Write the failing tests**
 
 ```python
@@ -1935,6 +1939,13 @@ def test_the_platform_erases_flash_only_through_the_log():                # Revi
   one plain sentence and what to do, and exits with status 2, with no traceback.
 - **Task 4 review 1, (a):** the interface note says `ovf` counts latch sets, and that blocked
   edges within ~5 ms of a counted one merge into it.
+
+> **Task 4 re-review N-1 (carry forward before the README rewrite):** the board model REFUSES a dose
+> whose ARM falls mid-dose and any request the sequencer would queue, because what the witness line
+> shows when a paused dose resumes is an open hardware question (today only in `firmware/README.md`,
+> which this task rewrites). Keep that question in the new README's open-items list and in §12's bench
+> rows; once the bench answers it, model the pause, resume and queue in `tests/supervisor_board.py` and
+> add the scenarios before Task 12's vectors are regenerated.
 
 - [ ] **Step 1: Write the failing tests**
 
