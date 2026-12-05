@@ -928,8 +928,8 @@ def test_a_dose_whose_first_edge_is_backwards_is_refused_under_every_delay_model
 def test_negative_control_without_the_first_edge_arm_the_timed_model_certifies_it(
         graph, model_name):
     """The same case with the samplers armed on the line alone (`W.armed_on_the_line_alone`:
-    Step 8f's `DOSE_ACTIVE` arm taken back off, and since Task 9d Step 8g the index hold
-    too, which watches a rotor resting in the window and would refuse this from rest 0.0):
+    Step 8f's `DOSE_ACTIVE` arm taken back off, and since Task 9d Step 8g NEAR too, which
+    watches a rotor resting in the window and would refuse this from rest 0.0):
     certified under every delay model, at t_re 215.5, where no model's `EARLY_N` can refuse
     it for another reason. With only Step 8f's arm removed the hold refuses it, through
     `REVERSED`. So the refusal above is the arms' doing under delays as well, and not
@@ -949,22 +949,25 @@ def test_negative_control_without_the_first_edge_arm_the_timed_model_certifies_i
         f"no longer shows what the arms are for"
     )
     assert held_fall is None and held.sim.net["REVERSED"], (
-        f"under {model_name}, the board with the index hold but not Step 8f's arm "
+        f"under {model_name}, the board with NEAR but not Step 8f's arm "
         f"{'certified' if held_fall is not None else 'refused without REVERSED'} a dose "
         f"that started in the window and stepped back out of it"
     )
 
 
+
+
 # ---------------------------------------------------------------------------
 # 9. A ROTOR THAT STARTS THE DOSE BEHIND THE INDEX WINDOW (Task 9d Step 8g), under every
 #    delay model. Committed FAILING (22 strict xfails) before any circuit work; refused
-#    since Step 8g's fix, the index hold (W'), and certified again without it.
+#    since Step 8g's fix -- W', then NB on the same parts (ruling R-L43) -- and certified
+#    again without it.
 # ---------------------------------------------------------------------------
 
 # `uniform12` at 195.5 is left out for the same reason as section 8: an in-dose re-entry
 # under that model is refused only by `EARLY_N`'s zero-width pulse at the honoured reload
 # (Step 8e), which says nothing about where the rotor started. In the tail (215.5) no model
-# can pulse `EARLY_N`, and the placed board certifies under all six.
+# can pulse `EARLY_N`, and the board without NEAR certifies under all six.
 BEHIND_TIMED = ([(m, 215.5) for m in sorted(DELAY_MODELS)]
                 + [(m, 195.5) for m in sorted(DELAY_MODELS) if m != "uniform12"])
 
@@ -976,8 +979,8 @@ def test_family_b_a_settle_between_doses_then_a_late_creep_is_refused_under_ever
     gate delays: a PRIME, a one-count settle back between doses, then a dose that sits
     still and creeps the count back in at `t_re`. Committed as a strict xfail: the board
     Step 8g started from certified it under every model here. Nothing in it is a race; the
-    backward count was simply before the samplers were ever armed. Since the fix the index
-    hold arms them while the rotor rests in the window, so the settle latches `STALL`."""
+    backward count was simply before the samplers were ever armed. Since the fix NEAR arms
+    them while the rotor rests in the window, so the settle latches `STALL`."""
     with using(timed(model_name)):
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=0.0)
         W.settle_back_between_doses(bench, 1)
@@ -999,10 +1002,12 @@ def test_family_c_a_purge_then_a_late_creep_is_refused_under_every_model(graph,
     """`test_witness_logic`'s family c at `ALIGNED_ON`, rest offset 1.0 (the PURGE leaves
     the rotor seven counts behind the window), under gate delays. Committed as a strict
     xfail: the board Step 8g started from certified it under every model here. Since the
-    fix `STALL` latches at the PURGE's own last step."""
+    fix `STALL` latches at the PURGE's own last step. Since NB the PURGE is family c's
+    5-step tap after the session's PRIME (`W.purge_tap`): on NB a PURGE held through the
+    index from power-on ends without its park, so it never forms family c."""
     with using(timed(model_name)):
-        bench = W.Bench(graph, W.ALIGNED_ON, park=False, rest_offset=1.0)
-        bench.prime(release_phase=0.37, purge=True)
+        bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=1.0)
+        W.purge_tap(bench)
         behind = W.counts_behind_the_window(bench)
         assert behind == 7, f"the PURGE left the rotor {behind} counts behind, not 7"
         stalled = bench.sim.net["STALL"]
@@ -1023,8 +1028,8 @@ def test_families_b_and_c_controls_are_refused_under_every_model(graph, model_na
     with using(timed(model_name)):
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=0.0)
         _r, fall_b, _t = bench.dose(1, rotor=W.rotor_creep_in(1, 215.5), idle_tail=260)
-        bench = W.Bench(graph, W.ALIGNED_ON, park=False, rest_offset=1.0)
-        bench.prime(release_phase=0.37, purge=True)
+        bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=1.0)
+        W.purge_tap(bench)
         bench.prime(release_phase=0.37)
         _r, fall_c, _t = bench.dose(1, rotor=W.rotor_creep_in(7, 215.5), idle_tail=260)
     assert fall_b is None and fall_c is None, (
@@ -1034,40 +1039,82 @@ def test_families_b_and_c_controls_are_refused_under_every_model(graph, model_na
 
 
 @pytest.mark.parametrize("model_name", sorted(DELAY_MODELS))
-def test_negative_control_without_the_index_hold_the_timed_model_certifies_both_families(
+def test_negative_control_without_near_the_timed_model_certifies_both_families(
         graph, model_name):
-    """Step 8g's own control under gate delays: with the index hold's input tied off
-    (`W.without_the_index_hold`, logically the board Step 8g started from), family b and
-    family c -- the two cases above, at t_re 215.5 -- are CERTIFIED under every delay model.
-    So the refusals above are the hold's doing under delays too, not something a delay
-    model adds."""
-    board = W.without_the_index_hold(graph)
+    """Step 8g's own control under gate delays: with NEAR's input tied off
+    (`W.without_near`, logically the board Step 8g started from), family b and family c --
+    the two cases above, at t_re 215.5 -- are CERTIFIED under every delay model. So the
+    refusals above are NEAR's doing under delays too, not something a delay model adds."""
+    board = W.without_near(graph)
     with using(timed(model_name)):
         got_b = W.family_b(board, W.ALIGNED_ON, 0.0, 1, 215.5)
         got_c = W.family_c(board, W.ALIGNED_ON, 1.0, 215.5)
     assert got_b is not None and got_c is not None and got_c[3] == 7
     assert got_b[1] is not None and got_c[1] is not None, (
-        f"under {model_name}, without the index hold, family b was "
+        f"under {model_name}, without NEAR, family b was "
         f"{'certified' if got_b[1] is not None else 'refused'} and family c "
         f"{'certified' if got_c[1] is not None else 'refused'}; both must certify for this "
-        f"control to show what the hold is for"
+        f"control to show what NEAR is for"
+    )
+
+
+# MEASURED (NB placement review 1, M6, and fix round 1): where a healthy dose straight after
+# the session's PRIME and a 5-step PURGE tap is REFUSED, under the timed models. The zero-delay
+# pin (`W.test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused`) refuses
+# at every rest but on 0.5 / before 7.5: there the tap from a rest IN the window (on 0.0,
+# before 7.0) wins the race between its first reverse step and PARK's set, so `STALL` latches
+# and the park is aborted. Under every timed model that race goes the other way: the tap's
+# park runs (195 steps) and ends in the window, and the dose straight after is certified.
+PURGE_TAP_REFUSED_TIMED = {W.ALIGNED_ON: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 7.5],
+                           W.ALIGNED_BEFORE: [0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]}
+
+
+@pytest.mark.parametrize("model_name", ["typ", "max+tw", "uniform12+tw"])
+@pytest.mark.parametrize("idx_start", [W.ALIGNED_ON, W.ALIGNED_BEFORE])
+def test_p_prime_after_purge_under_the_timed_models(graph, model_name, idx_start):
+    """P-PRIME-AFTER-PURGE's pin, timed (NB placement review 1, M6). A healthy dose straight
+    after the session's PRIME and a 5-step PURGE tap is refused exactly where the tap left
+    `STALL` latched, at the pinned rests, and the PRIME the premise requires recovers every
+    one. The rests differ from the zero-delay pin at on 0.0 and before 7.0 only, where a
+    zero-delay settle decides a race the timed models decide the other way -- the
+    "Wrong model" class of docs/verifying-the-witness.md, recorded here so that neither
+    model's answer is reported as the board's alone."""
+    refused = []
+    with using(timed(model_name)):
+        for rest_offset in W.REST_OFFSETS:
+            bench = W.Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset)
+            W.purge_tap(bench)
+            stalled = bench.sim.net["STALL"]
+            _r, fall, turned = bench.dose(1)
+            assert turned == pytest.approx(1.0, abs=0.001)
+            assert (fall is None) == stalled, (
+                f"{model_name}, rest {rest_offset}: refused {fall is None} but STALL {stalled}")
+            if fall is None:
+                refused.append(rest_offset)
+            bench.prime(release_phase=0.37)
+            _r, fall, turned = bench.dose(1)
+            assert fall is not None, f"{model_name}, rest {rest_offset}: the PRIME did not recover"
+    assert refused == PURGE_TAP_REFUSED_TIMED[idx_start], (
+        f"{model_name}: a healthy dose straight after a PURGE tap is refused at {refused}, "
+        f"not the pinned {PURGE_TAP_REFUSED_TIMED[idx_start]}"
     )
 
 
 # ---------------------------------------------------------------------------
-# 10. THE INDEX HOLD'S PRICE ON A LAGGING ROTOR (Task 9d Step 8g's fix, W'). The price pin
-#     its fix commit owed, written only after the rotor-lag axis existed
-#     (`W.Bench(rotor_lag=...)`, `W.test_the_rotor_lag_axis_is_real`), because on the
-#     instant rotor that existed before it the price is invisible.
+# 10. NEAR's PRICE (Task 9d Step 8g, NB, ruling R-L43), on the committed rotor-lag axis, at
+#     the three stops a ring follows -- a dose's, a PRIME park's and a PURGE's park followed
+#     by the PRIME P-PRIME-AFTER-PURGE requires -- with monotone settles as well as rings
+#     (the NB review, I3 and condition 3), and the PURGE behaviour NB changes (condition 4).
+#     W''s price pin stood here until NB; W' is now `W.with_w_prime`, a negative control.
 # ---------------------------------------------------------------------------
 
 def arming_on_the_index_tick(graph):
-    """Step 8g's option B, as a netlist copy of the placed board, for comparison only: the
-    hold's input to `DA_OR_ZHOLD` moved from `ZHOLD_N` to `IDX_TICK_N`, so the samplers stay
+    """Step 8g's option B, as a netlist copy of the placed board, for comparison only:
+    NEAR's input to `DA_OR_NEAR` moved from `NEAR_N` to `IDX_TICK_N`, so the samplers stay
     armed for as long as the honoured crossing's tick stands -- across the whole gap between
-    doses. Not placed (Jake chose W', 2026-11-07); kept so the price W' was chosen on stays a
-    measured comparison."""
-    return W.rewired(graph, {W._arm_input(graph, "ZHOLD_N"): "IDX_TICK_N"})
+    doses. Not placed (Jake chose W' on 2026-11-07, and NB replaced it under R-L43); kept so
+    the price NB was chosen on stays a measured comparison."""
+    return W.rewired(graph, {W._arm_input(graph, "NEAR_N"): "IDX_TICK_N"})
 
 
 def stop_ring(amp, period):
@@ -1089,8 +1136,8 @@ def stop_ring(amp, period):
 
 
 def ring_then_next_dose(board, model, idx_start, rest_offset, lag, amp, period):
-    """One run of the price: PRIME, 50 ms for a lagging rotor to finish its last park step,
-    a ringing N = 1 dose, the 50 ms gap, then a healthy N = 1 dose. Returns (first certified,
+    """THE DOSE STOP: PRIME, 50 ms for a lagging rotor to finish its last park step, a
+    ringing N = 1 dose, the 50 ms gap, then a healthy N = 1 dose. Returns (first certified,
     next certified)."""
     with using(model):
         bench = W.Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
@@ -1102,130 +1149,813 @@ def ring_then_next_dose(board, model, idx_start, rest_offset, lag, amp, period):
     return first[1] is not None, second[1] is not None
 
 
+def park_ring(bench, amp, period):
+    """The same ring, started at the end of the last step of a PRIME (or PURGE) park rather
+    than a dose's: STEP_CLK running, no STEP, ending at rest, then the 50 ms gap. Step 8g fix
+    review 1's I1 found W' losing the next dose to it at nearly every rest."""
+    rest = bench.commanded
+    n = int(6 * period * W.NSUB)
+    for j in range(1, n + 1):
+        s = j / W.NSUB
+        bench._sub((j - 1) % W.NSUB < W.NSUB // 2, False, False,
+                   rest + amp * math.sin(2 * math.pi * s / period)
+                   * math.exp(-max(0.0, s - period) / period))
+    bench._sub((n % W.NSUB) < W.NSUB // 2, False, False, rest)
+    bench.idle(50)
+
+
+def prime_ring_then_dose(board, model, idx_start, rest_offset, lag, amp, period,
+                         purge_first=False):
+    """THE PRIME PARK STOP (and, with `purge_first`, THE PURGE PARK STOP THEN THE PRIME):
+    power on, [a PURGE held through the index, with the same ring at its stop, and the
+    PRIME P-PRIME-AFTER-PURGE requires,] a PRIME released at 0.37, the park's stop ring,
+    50 ms, a healthy N = 1 dose. Returns (STALL after the ring, next dose certified)."""
+    with using(model):
+        bench = W.Bench(board, idx_start, park=False, rest_offset=rest_offset, rotor_lag=lag)
+        if purge_first:
+            bench.prime(release_phase=0.37, purge=True)
+            park_ring(bench, amp, period)
+        bench.prime(release_phase=0.37)
+        park_ring(bench, amp, period)
+        stalled = bench.sim.net["STALL"]
+        nxt = bench.dose(1, idle_tail=60)
+    return stalled, nxt[1] is not None
+
+
+def settle_back(bench, counts):
+    """The rotor drifts back `counts` over 5 ms from where it rests and stays there, then the
+    50 ms gap: STEP_CLK running, no STEP."""
+    rest = bench.commanded
+    n = 5 * W.NSUB
+    for j in range(1, n + 1):
+        bench._sub((j - 1) % W.NSUB < W.NSUB // 2, False, False, rest - counts * j / n)
+    bench.idle(50)
+
+
+def settle_then_next_dose(board, model, idx_start, rest_offset, lag, counts, stop):
+    """A MONOTONE SETTLE rather than a ring (the NB review, I3), at the three stops the rings
+    are priced at: after a dose's stop (`stop` "d"), after the PRIME park's ("p"), or ("u")
+    from power-on after a PURGE held through the index AND after the PRIME
+    P-PRIME-AFTER-PURGE requires -- the same settle at both stops, as `prime_ring_then_dose`
+    rings at both. The rotor drifts back `counts` over 5 ms and stays there; 50 ms later a
+    healthy dose. Returns (next certified, where the rotor rested at the last stop before
+    its settle, in counts past the window's start)."""
+    with using(model):
+        if stop == "u":
+            bench = W.Bench(board, idx_start, park=False, rest_offset=rest_offset,
+                            rotor_lag=lag)
+            bench.prime(release_phase=0.37, purge=True)
+            settle_back(bench, counts)
+            bench.prime(release_phase=0.37)
+            bench.idle(50)
+        else:
+            bench = W.Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
+                            rotor_lag=lag)
+            bench.idle(50)
+            if stop == "d":
+                bench.dose(1, idle_tail=60)
+        rest = bench.shaft - W.window_start(bench)
+        settle_back(bench, counts)
+        nxt = bench.dose(1, idle_tail=60)
+    return nxt[1] is not None, rest
+
+
 RING_RESTS = [(name, idx, off) for name, idx in (("on", W.ALIGNED_ON),
                                                   ("before", W.ALIGNED_BEFORE))
               for off in W.REST_OFFSETS_UNIFORM]
-# MEASURED, Step 8g's fix: the (alignment, rest) points at which the placed board loses a dose
-# to a fast (2 ms) one-count stop ring that the board without the hold does not, per rotor lag
-# (typ). They are the rests whose final window transit straddles a STEP_CLK edge, or ends
-# exactly on one -- where, under gate delays, ENC_Z_N rises a Schmitt delay after the edge,
-# so the edge is inhibited and the hold runs a period longer -- and they move with the lag.
-HOLD_PRICE_REST_POINTS = {
-    0: [],
-    8: [("before", 1.75), ("on", 2.75)],
-    16: [("before", 3.25), ("before", 3.75), ("on", 4.25), ("on", 4.75)],
-    24: [("before", 5.25), ("before", 5.75), ("on", 6.25), ("on", 6.75)],
-}
+NEAR_LAGS = [0, 8, 16]
+SMALL_RING_AMPS = [0.25, 0.5, 0.75, 1.0]
+# MEASURED on the placed board, typ: the (alignment, rest) points at which NB loses the next
+# dose to a 2 ms ring of 0.25-1 count at the dose stop or the PRIME park's stop, and the
+# board without NEAR keeps it. Never at `ALIGNED_ON`, whose window state is A = B (00, the
+# AMT11's Figure 1): there channel B's first forward edge after the window is one count
+# above it, and any backward crossing from there re-enters the window, which every board
+# refuses. At `ALIGNED_BEFORE` (A != B) that edge coincides with Z's fall and is ignored, so
+# NEAR's reach is a count longer -- the "U-half" band of the design pass.
+NEAR_RING_EXTRA = {0: [("before", 0.75), ("before", 1.25)], 8: [("before", 1.25)], 16: []}
 
 
-@pytest.mark.parametrize("lag", W.ROTOR_LAGS)
-def test_the_price_of_the_index_hold_on_a_lagging_rotor_is_one_rest_in_eight(graph, lag):
-    """WHAT W' COSTS, AGAINST WHAT IT WAS CHOSEN OVER. A one-count stop ring with a 2 ms period
-    -- fast enough to cross a count boundary backwards within a step-clock period of the
-    line's fall -- after a healthy dose, at every uniform rest offset at both alignments,
-    under datasheet typicals, with the rotor answering `lag` sub-ticks late. Three boards:
-    the placed one, the same board without the hold (`W.without_the_index_hold`, logically
-    the board Step 8g started from), and option B (`arming_on_the_index_tick`).
-
-    WHAT IS PINNED.
-      * W' never certifies a dose the board without the hold refuses -- the hold can only
-        add refusals, which is the C1 amendment's whole argument.
-      * At lag 0 W' loses exactly the doses the board without the hold loses, and nothing
-        else: the blind spot that made "W is free" look structural, pinned so it cannot
-        close or widen unnoticed. On the instant rotor no window transit straddles a
-        STEP_CLK edge, so the hold always ends where the placed board's own arm ends.
-      * At lags 8, 16 and 24 W' loses MORE, at exactly the pinned rests: the ones whose
-        final transit straddles a STEP_CLK edge or ends exactly on one, so the hold
-        outlasts the fall by a period and the ring's backward count latches STALL, refusing
-        the next dose. That is about one rest in eight, set by the assembly (rest offset and
-        the encoder's zero), not by chance.
-      * B loses the next dose at every rest and every lag: a ring of a count or more always
-        crosses some boundary backwards while the tick stands.
-    The full grid (amplitudes 0.5-4 counts, periods 2, 4 and 10 ms) is the slow test
-    below; this is its fastest ring."""
-    boards = {"placed": graph, "no hold": W.without_the_index_hold(graph),
-              "B": arming_on_the_index_tick(graph)}
-    lost = {name: [] for name in boards}
+@pytest.mark.parametrize("lag", NEAR_LAGS)
+def test_the_price_of_near_is_nothing_at_an_a_equals_b_index_and_a_band_elsewhere(graph,
+                                                                                  lag):
+    """WHAT NB COSTS, against the board Step 8g started from (`W.without_near`), at the dose
+    stop and at the PRIME park's stop: a 2 ms stop ring of 0.25, 0.5, 0.75 and 1 count, at
+    every uniform rest offset at both alignments, typ, with the rotor `lag` sub-ticks late.
+    PINNED:
+      * NB never certifies a dose the board without NEAR refuses: NEAR only adds arming.
+      * At `ALIGNED_ON` (A = B at the index) NB loses nothing the board without NEAR keeps,
+        at either stop and every lag.
+      * At `ALIGNED_BEFORE` (A != B) NB loses more only at the pinned rests: 1.75 to 2.25
+        counts past the window, for rings of under a count. That band also needs the
+        encoder's Z to fall no more than a few ns ahead of B at the window's upper edge
+        (the NB review, M1); if it leads by more, the band is not there.
+      * The PRIME park's ring is where W' lost the next dose at nearly every rest (fix
+        review 1, I1, in section 11's control); on NB it costs the same band as the dose's.
+    The full grid (amplitudes to 2 counts, periods 2 and 4 ms, the PURGE stop too, and
+    option B) is the slow test below."""
+    boards = {"placed": graph, "no near": W.without_near(graph)}
+    extra = set()
     for name, idx_start, rest_offset in RING_RESTS:
-        verdicts = {}
-        for bname, board in boards.items():
-            verdicts[bname] = ring_then_next_dose(board, timed("typ"), idx_start, rest_offset,
-                                                  lag, 1.0, 2.0)
-            if not all(verdicts[bname]):
-                lost[bname].append((name, rest_offset))
-        for i, which in enumerate(("ringing", "next")):
-            assert not (verdicts["placed"][i] and not verdicts["no hold"][i]), (
-                f"lag {lag}, {name} {rest_offset}: the placed board CERTIFIED the {which} dose "
-                f"that the board without the hold refused -- the hold must only add refusals"
+        for amp in SMALL_RING_AMPS:
+            v = {}
+            for bname, board in boards.items():
+                dose = ring_then_next_dose(board, timed("typ"), idx_start, rest_offset, lag,
+                                           amp, 2.0)
+                park = prime_ring_then_dose(board, timed("typ"), idx_start, rest_offset, lag,
+                                            amp, 2.0)[1]
+                v[bname] = dose + (park,)
+            for i, which in enumerate(("ringing", "next after the dose stop",
+                                       "next after the PRIME park stop")):
+                assert not (v["placed"][i] and not v["no near"][i]), (
+                    f"lag {lag}, {name} {rest_offset}, {amp}: the placed board CERTIFIED the "
+                    f"{which} dose that the board without NEAR refused"
+                )
+                if v["no near"][i] and not v["placed"][i]:
+                    extra.add((name, rest_offset))
+    assert sorted(extra) == NEAR_RING_EXTRA[lag], (
+        f"lag {lag}: NEAR loses a dose the board without it keeps at {sorted(extra)}, not "
+        f"the pinned {NEAR_RING_EXTRA[lag]}"
+    )
+
+
+# MEASURED, typ (fix round 1, M3: three stops at lags 0, 8 and 16): where a monotone settle of
+# 0.5-1.5 counts after the stop costs NB a dose the board without NEAR keeps (the NB review,
+# I3), as (alignment, rest offset) per (lag, stop). NEAR stays armed over the counts above the
+# window that its reach covers for as long as the rotor stays there, so a later backward drift
+# across the next count boundary latches STALL. W' had expired by then. The "u" stop's rest
+# OFFSETS differ because the PURGE's own settle moves the rotor's sub-count offset before the
+# PRIME; the REST each one is lost from is the same at every stop and lag: 2.25 or 2.75 counts
+# past the window's start (NEAR_SETTLE_BAND), half a count beyond the rings' band (1.75-2.25,
+# `NEAR_RING_EXTRA` at before 0.75 and 1.25). Nothing at lag 16, as for the rings.
+NEAR_SETTLE_EXTRA = {
+    (0, "d"): [("before", 1.25), ("before", 1.75)],
+    (0, "p"): [("before", 1.25), ("before", 1.75)],
+    (0, "u"): [("before", 1.75), ("before", 2.25), ("before", 2.75), ("before", 3.25)],
+    (8, "d"): [("before", 1.25), ("before", 1.75)],
+    (8, "p"): [("before", 1.25), ("before", 1.75)],
+    (8, "u"): [("before", 1.75), ("before", 2.25), ("before", 2.75), ("before", 3.25)],
+    (16, "d"): [], (16, "p"): [], (16, "u"): []}
+NEAR_SETTLE_BAND = (2.25, 2.75)
+
+
+@pytest.mark.parametrize("stop", ["d", "p", "u"])
+@pytest.mark.parametrize("lag", NEAR_LAGS)
+def test_the_price_of_near_on_a_slow_settle_is_the_same_before_band(graph, lag, stop):
+    """The NB review's monotone settle (I3), at the three stops the rings are priced at (its
+    condition 3; NB placement review 1, M3): after the dose's stop, the PRIME park's, or a
+    PURGE's then the PRIME's, the rotor drifts back 0.5, 1.0 or 1.5 counts over 5 ms and
+    stays; 50 ms later a healthy dose. At `ALIGNED_ON` NB costs nothing the board without
+    NEAR does not; at `ALIGNED_BEFORE` it costs the pinned rest offsets, every one of them a
+    rest 2.25 or 2.75 counts past the window's start, and it never certifies a dose that
+    board refuses."""
+    extra = set()
+    for name, idx_start, rest_offset in RING_RESTS:
+        for counts in (0.5, 1.0, 1.5):
+            placed, rest = settle_then_next_dose(graph, timed("typ"), idx_start, rest_offset,
+                                                 lag, counts, stop)
+            no_near, _r = settle_then_next_dose(W.without_near(graph), timed("typ"),
+                                                idx_start, rest_offset, lag, counts, stop)
+            assert not (placed and not no_near), (
+                f"lag {lag}, {name} {rest_offset}, settle {counts} at {stop}: the placed "
+                f"board certified a dose the board without NEAR refused"
             )
-    extra = sorted(set(lost["placed"]) - set(lost["no hold"]))
-    assert extra == HOLD_PRICE_REST_POINTS[lag], (
-        f"lag {lag}: the index hold loses a dose the board without it keeps at {extra}, not "
-        f"the pinned {HOLD_PRICE_REST_POINTS[lag]}"
-    )
-    every_rest = [(name, off) for name, _idx, off in RING_RESTS]
-    assert lost["B"] == every_rest, (
-        f"lag {lag}: option B kept a dose at {sorted(set(every_rest) - set(lost['B']))}"
+            if no_near and not placed:
+                extra.add((name, rest_offset))
+                assert round(rest, 6) in NEAR_SETTLE_BAND, (
+                    f"lag {lag}, {name} {rest_offset}, stop {stop}: a settle from a rest "
+                    f"{rest} counts past the window's start cost a dose, outside the band "
+                    f"{NEAR_SETTLE_BAND}"
+                )
+    assert sorted(extra) == NEAR_SETTLE_EXTRA[(lag, stop)], (
+        f"lag {lag}, stop {stop}: a slow settle costs NEAR a dose at {sorted(extra)}, not the "
+        f"pinned {NEAR_SETTLE_EXTRA[(lag, stop)]}"
     )
 
 
-RING_AMPS = [0.5, 1.0, 2.0, 4.0]
-RING_PERIODS = [2.0, 4.0, 10.0]
-# MEASURED, Step 8g's fix, typ: of 384 runs per lag (4 amplitudes x 3 periods x 32 rests),
-# how many lose the ringing dose or the next one, per board. The Step 8g report's fix-round-1
-# table measured these on a scratch copy of the harness (placed 54/26/3/0%, B 100%, W 54/28/
-# 7/5% at lags 0/8/16/24); this is the same table from committed code.
+RING_AMPS = [0.25, 0.5, 0.75, 1.0, 2.0]
+RING_PERIODS = [2.0, 4.0]
+# MEASURED, typ, the NB review's grid (`revNB/work/ringspot.py`) on committed code: of 320 runs
+# per stop per lag (5 amplitudes x 2 periods x 32 rests), how many lose a dose, per board, and
+# the (alignment, rest) points of NB's extra losses against the board without NEAR.
 STOP_RING_LOST = {
-    0: {"placed": 208, "no hold": 208, "B": 384},     # 54% / 54% / 100%
-    8: {"placed": 108, "no hold": 98, "B": 384},      # 28% / 26% / 100%
-    16: {"placed": 28, "no hold": 12, "B": 384},      #  7% /  3% / 100%
-    24: {"placed": 18, "no hold": 0, "B": 384},       #  5% /  0% / 100%
+    0: {"d": {"placed": 196, "no near": 192, "B": 288},     # 61% / 60% / 90%
+        "p": {"placed": 76, "no near": 68, "B": 288},       # 24% / 21% / 90%
+        "u": {"placed": 76, "no near": 68, "B": 288}},
+    8: {"d": {"placed": 72, "no near": 70, "B": 288},
+        "p": {"placed": 10, "no near": 8, "B": 288},
+        "u": {"placed": 10, "no near": 8, "B": 288}},
+    16: {"d": {"placed": 32, "no near": 32, "B": 288},
+         "p": {"placed": 0, "no near": 0, "B": 288},
+         "u": {"placed": 0, "no near": 0, "B": 288}},
 }
-# Every ring shape together reaches both rests of each straddling pair at every lag (the
-# fast ring alone misses on 2.25 / before 1.25 at lag 8): 4 of 32 rests, one in eight.
-HOLD_PRICE_REST_POINTS_ANY_RING = {
-    0: [],
-    8: [("before", 1.25), ("before", 1.75), ("on", 2.25), ("on", 2.75)],
-    16: [("before", 3.25), ("before", 3.75), ("on", 4.25), ("on", 4.75)],
-    24: [("before", 5.25), ("before", 5.75), ("on", 6.25), ("on", 6.75)],
-}
+# NB's extra losses: 4 / 8 / 8 runs (d / p / u) at lag 0, 2 each at lag 8, none at lag 16 --
+# the NB review's own figures -- and all of them at these two BEFORE rests.
+NEAR_EXTRA_ANY_RING = {0: [("before", 0.75), ("before", 1.25)], 8: [("before", 1.25)], 16: []}
 
 
-@pytest.mark.slow  # 4 x 1152 timed ring runs; ~6 min per lag at -n auto on a loaded machine
-@pytest.mark.parametrize("lag", W.ROTOR_LAGS)
-def test_the_stop_ring_price_table_on_a_lagging_rotor(graph, lag):
-    """THE OPTIONS TABLE'S LAG-DEPENDENT CELLS, RE-DERIVED FROM COMMITTED TESTS (Step 8g
-    plan note: they were measured on a scratch copy and had to be). The whole stop-ring grid
-    -- amplitudes 0.5, 1, 2 and 4 counts, periods 2, 4 and 10 ms, 16 uniform rests at both
-    alignments -- on the placed board, the board without the hold and option B, under
-    datasheet typicals, with the rotor `lag` sub-ticks late. Pinned: how many runs each
-    board loses a dose in; that the placed board never certifies a dose the board without
-    the hold refuses; and that every run the placed board loses and the board without the
-    hold keeps is at one of the pinned rests -- the ones whose final window transit
-    straddles a STEP_CLK edge or ends on one."""
-    boards = {"placed": graph, "no hold": W.without_the_index_hold(graph),
+@pytest.mark.slow  # 3 boards x 3 stops x 320 timed ring runs per lag
+@pytest.mark.parametrize("lag", NEAR_LAGS)
+def test_the_stop_ring_price_table_at_three_stops(graph, lag):
+    """THE PRICE TABLE NB WAS CHOSEN ON, RE-DERIVED FROM COMMITTED CODE: the NB review's ring
+    grid (amplitudes 0.25-2 counts, periods 2 and 4 ms, 16 uniform rests at both alignments,
+    typ) at the dose stop ("d"), the PRIME park's stop ("p") and a PURGE's park followed by
+    the PRIME the procedure requires ("u"), on the placed board, the board without NEAR and
+    option B. Pinned: how many runs each loses a dose in; that NB never certifies a dose
+    the board without NEAR refuses; and where NB's extra losses fall -- at
+    `ALIGNED_BEFORE` only."""
+    boards = {"placed": graph, "no near": W.without_near(graph),
               "B": arming_on_the_index_tick(graph)}
-    lost = {name: 0 for name in boards}
-    extra_rests = set()
+    lost = {stop: {b: 0 for b in boards} for stop in "dpu"}
+    extra = set()
     for name, idx_start, rest_offset in RING_RESTS:
         for amp in RING_AMPS:
             for period in RING_PERIODS:
-                v = {b: ring_then_next_dose(board, timed("typ"), idx_start, rest_offset, lag,
-                                            amp, period) for b, board in boards.items()}
-                for b in boards:
-                    lost[b] += not all(v[b])
-                for i in (0, 1):
-                    assert not (v["placed"][i] and not v["no hold"][i]), (
-                        f"lag {lag}, {name} {rest_offset}, {amp} counts, {period} ms: the "
-                        f"placed board certified a dose the board without the hold refused"
+                for stop in "dpu":
+                    v = {}
+                    for b, board in boards.items():
+                        if stop == "d":
+                            v[b] = all(ring_then_next_dose(board, timed("typ"), idx_start,
+                                                           rest_offset, lag, amp, period))
+                        else:
+                            v[b] = prime_ring_then_dose(board, timed("typ"), idx_start,
+                                                        rest_offset, lag, amp, period,
+                                                        purge_first=(stop == "u"))[1]
+                        lost[stop][b] += not v[b]
+                    assert not (v["placed"] and not v["no near"]), (
+                        f"lag {lag}, {name} {rest_offset}, {amp}, {period} ms, stop {stop}: "
+                        f"the placed board certified a dose the board without NEAR refused"
                     )
-                if not all(v["placed"]) and all(v["no hold"]):
-                    extra_rests.add((name, rest_offset))
+                    if v["no near"] and not v["placed"]:
+                        extra.add((name, rest_offset))
     assert lost == STOP_RING_LOST[lag], (
-        f"lag {lag}: doses lost, of {len(RING_RESTS) * len(RING_AMPS) * len(RING_PERIODS)}: "
-        f"{lost}, not the pinned {STOP_RING_LOST[lag]}"
+        f"lag {lag}: doses lost, of {len(RING_RESTS) * len(RING_AMPS) * len(RING_PERIODS)} "
+        f"per stop: {lost}, not the pinned {STOP_RING_LOST[lag]}"
     )
-    assert sorted(extra_rests) == HOLD_PRICE_REST_POINTS_ANY_RING[lag], (
-        f"lag {lag}: the hold's extra refusals fall at {sorted(extra_rests)}, not the pinned "
-        f"{HOLD_PRICE_REST_POINTS_ANY_RING[lag]}"
+    assert sorted(extra) == NEAR_EXTRA_ANY_RING[lag], (
+        f"lag {lag}: NEAR's extra losses fall at {sorted(extra)}, not the pinned "
+        f"{NEAR_EXTRA_ANY_RING[lag]}"
+    )
+
+
+def purge_run(board, model, idx_start, rest_offset, lag, release_phase, hold_steps):
+    """The NB review's PURGE experiment (`revNB/work/purge_mine.py`): the session's PRIME,
+    50 ms, then a PURGE -- a tap of `hold_steps` steps, or (None) held for at least a
+    revolution to `release_phase` -- and 50 ms for a lagging rotor. Then, on copies: a
+    healthy dose straight away, a family-c creep in late if the rotor is within 16 counts
+    behind the window, and the PRIME P-PRIME-AFTER-PURGE requires followed by a healthy
+    dose. Returns a dict."""
+    import copy
+    with using(model):
+        bench = W.Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
+                        rotor_lag=lag)
+        bench.idle(50)
+        out = {"park": bench.prime(release_phase=release_phase, purge=True,
+                                   hold_steps=hold_steps)}
+        if lag:
+            bench.idle(50)
+        out["stall"] = bench.sim.net["STALL"]
+        rel = (bench.shaft - idx_start) % W.CPR
+        rel = rel - W.CPR if rel > W.CPR / 2 else rel
+        b1, b2 = copy.deepcopy(bench), copy.deepcopy(bench)
+        out["healthy"] = b1.dose(1, idle_tail=260)[1] is not None
+        if -16 < rel < 0:
+            r = b2.dose(1, rotor=W.rotor_creep_fraction(0.02 - rel, 215.5), idle_tail=260)
+            out["creep"] = r[1] is not None
+        bench.idle(50)
+        bench.prime(release_phase=0.37)
+        bench.idle(50)
+        out["stall_after_prime"] = bench.sim.net["STALL"]
+        out["recovered"] = bench.dose(1, idle_tail=260)[1] is not None
+    return out
+
+
+# A PURGE ENDS WITHOUT ITS PARK (STALL latched, head stopped where the button was let go)
+# whenever its hold carries the rotor back through the index window with NEAR set: PARK's
+# both-LOW row (the honoured crossing while the button holds PARK set) holds PARK_N HIGH,
+# NEAR arms the samplers, the hold's own reverse out of the window latches STALL in ITS
+# both-LOW row, which keeps PARK_R_N LOW -- a loop that lasts until release, when STALL
+# sets and clears PARK. On W' the loop ended when the hold expired; NEAR has no time term.
+# MEASURED (the NB review, I2, on the candidate; re-measured here on the placed board): of
+# the PURGEs below, how many end aborted, by lag (typ).
+# Holds 55 / 66 / 70 of 80 (69 / 82 / 88 %), taps 0 / 16 / 32 of 40 (0 / 40 / 80 %) at lags
+# 0 / 8 / 16: the NB review's own figures (its taps were counted four times over, once per
+# release phase, which a tap does not use).
+PURGE_ABORTED = {0: {"hold": 55, "tap": 0}, 8: {"hold": 66, "tap": 16},
+                 16: {"hold": 70, "tap": 32}}
+
+
+@pytest.mark.parametrize("lag", NEAR_LAGS)
+def test_a_purge_whose_hold_passes_the_index_ends_without_its_park(graph, lag):
+    """NB's ONE PANEL-BEHAVIOUR CHANGE, PINNED ACROSS LAG (the NB review, I2 and condition 4).
+    From a PRIMEd box, PURGEs held for at least a revolution (released at 0.0, 0.15, 0.47
+    and 0.8) and taps of 5 and 50 steps, at both alignments and every `REST_OFFSETS` value,
+    typ, the rotor `lag` sub-ticks late.
+      * Aborted PURGEs (the park did not run and STALL is latched) are pinned per lag. They
+        rise with the lag, and taps join holds: a lagging rotor answers the tap after the
+        crossing, so even a short tap carries it back through the window.
+      * Nothing under-delivered is certified straight after any PURGE: every family-c creep
+        is refused.
+      * The PRIME that P-PRIME-AFTER-PURGE requires recovers every one: no STALL left, and a
+        healthy dose certified.
+    The same at lag 0 under max+tw is the slow test below."""
+    aborted = {"hold": 0, "tap": 0}
+    for idx_start in (W.ALIGNED_ON, W.ALIGNED_BEFORE):
+        for rest_offset in W.REST_OFFSETS:
+            for kind, rp, hold in (("hold", 0.0, None), ("hold", 0.15, None),
+                                   ("hold", 0.47, None), ("hold", 0.8, None),
+                                   ("tap", 0.0, 5), ("tap", 0.0, 50)):
+                o = purge_run(graph, timed("typ"), idx_start, rest_offset, lag, rp, hold)
+                aborted[kind] += o["park"] == 0 and o["stall"]
+                assert not o.get("creep"), (
+                    f"lag {lag}, {idx_start} {rest_offset}, {kind} {rp}: a family-c creep "
+                    f"straight after the PURGE was CERTIFIED"
+                )
+                assert o["recovered"] and not o["stall_after_prime"], (
+                    f"lag {lag}, {idx_start} {rest_offset}, {kind} {rp}: the PRIME after the "
+                    f"PURGE did not recover the box (STALL {o['stall_after_prime']})"
+                )
+    assert aborted == PURGE_ABORTED[lag], (
+        f"lag {lag}: of 80 held PURGEs and 40 taps, {aborted} ended without their park, not "
+        f"the pinned {PURGE_ABORTED[lag]}"
+    )
+
+
+@pytest.mark.slow  # 120 PURGEs under the slowest delay model, each with three doses after it
+def test_a_purge_whose_hold_passes_the_index_ends_without_its_park_at_the_maxima(graph):
+    """The test above, at lag 0, under datasheet maxima with the 20 ns pulse-width floor
+    (max+tw): the same 55 of 80 held PURGEs and 0 of 40 taps end without their park (the NB
+    review counted holds over typ and max+tw together: 110 of 160), no family-c creep is
+    certified, and the PRIME recovers every one."""
+    aborted = {"hold": 0, "tap": 0}
+    for idx_start in (W.ALIGNED_ON, W.ALIGNED_BEFORE):
+        for rest_offset in W.REST_OFFSETS:
+            for kind, rp, hold in (("hold", 0.0, None), ("hold", 0.15, None),
+                                   ("hold", 0.47, None), ("hold", 0.8, None),
+                                   ("tap", 0.0, 5), ("tap", 0.0, 50)):
+                o = purge_run(graph, timed("max+tw"), idx_start, rest_offset, 0, rp, hold)
+                aborted[kind] += o["park"] == 0 and o["stall"]
+                assert not o.get("creep"), f"{idx_start} {rest_offset} {kind} {rp}: creep certified"
+                assert o["recovered"] and not o["stall_after_prime"]
+    assert aborted == {"hold": 55, "tap": 0}, f"max+tw, lag 0: {aborted} ended without the park"
+
+
+# ---------------------------------------------------------------------------
+# 11. THE CASES W' FAILED AND NB PASSES (Task 9d Step 8g, NB, ruling R-L43), committed as
+#     strict xfails on W' before NB's circuit, and passing since -- two in the certify
+#     direction (the dwell in the lower gap and the NB review's random hunt), one in the cost
+#     direction (the PRIME park's ring) -- with their negative controls.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("idx_start, rest_offset, lo, wait", W.INDEX_EDGE_DWELL_CASES)
+def test_a_dwell_in_the_lower_gap_then_a_backward_exit_is_refused_under_typ(
+        graph, idx_start, rest_offset, lo, wait):
+    """`test_witness_logic`'s two-stage dwell (fix review 1, I2) under datasheet typicals:
+    W' certified every case, having turned 1/1600 rev. NB refuses each with `STALL` latched
+    by the backward exit, before the dose."""
+    with using(timed("typ")):
+        bench, fall, turned = W.two_stage_dwell(graph, idx_start, rest_offset, lo, wait)
+    assert fall is None, (
+        f"under typ, Z's lower edge {lo} inside the window's count: a {wait} ms dwell in the "
+        f"gap and a backward exit was CERTIFIED having turned {turned:.6f} rev"
+    )
+    assert bench.stall_before_the_dose, "refused, but the backward exit did not latch STALL"
+
+
+# The NB review's random hunt (`revNB/work/fuzz.py`, 2 100 scenarios) found five scenarios W'
+# certifies with the rotor short. Three were harness moves of a whole count per sub-tick,
+# faster than the motor can turn; capped at full speed (`W.FULL_SPEED`) two of them still
+# certify on W', and these are those two, as recorded (seeds 1269 and 1592), under the delay
+# model the hunt drew (max+tw). `start` is the operation that sets the rest; each segment
+# moves the rotor to `target` counts from the window count's lower A/B boundary at `step`
+# counts per sub-tick and then rests `wait` ms; the dose sits still and creeps to 0.02 count
+# inside `Z`'s lower edge, landing at `t_re`.
+HUNT_CASES = {
+    1269: dict(lag=1, lo=0.02, hi=-0.125, idx=W.ALIGNED_ON, rest=0.0, start="purge",
+               rp=0.6561787651833042,
+               segs=[(-0.45995395285230467, 0.02, 0), (-1.059042010338299, 0.05, 1)],
+               t_re=192.5),
+    1592: dict(lag=1, lo=0.02, hi=0.0, idx=W.ALIGNED_BEFORE, rest=7.5, start="prime_purge",
+               rp=0.12922388654141748,
+               segs=[(0.8400254637697384, 0.25, 0), (0.005573139520488546, 0.25, 50),
+                     (-2.45897268109953, 0.25, 50), (-1.6776582695826279, 0.02, 1),
+                     (-0.045144943096937507, 0.02, 50)],
+               t_re=207.84721254751838),
+}
+
+
+def hunt_case(board, sc, model="max+tw"):
+    """Run one recorded hunt scenario on `board`. Returns (bench, fall, turned) with
+    `bench.stall_before_the_dose` and `bench.rel_start` (counts from the window's count)."""
+    with using(timed(model)):
+        edges = (sc["lo"], sc["hi"])
+        if sc["start"] == "prime_purge":
+            bench = W.Bench(board, sc["idx"], release_phase=sc["rp"], rest_offset=sc["rest"],
+                            rotor_lag=sc["lag"], index_edges=edges)
+            bench.idle(20)
+        else:
+            bench = W.Bench(board, sc["idx"], park=False, rest_offset=sc["rest"],
+                            rotor_lag=sc["lag"], index_edges=edges)
+        bench.prime(release_phase=(sc["rp"] * 0.7 + 0.15) % 1.0, purge=True)
+        if sc["lag"]:
+            bench.idle(50)
+        for target, step, wait in sc["segs"]:
+            W.move_between_doses(bench, W.window_start(bench) + target, step=step)
+            bench.idle(wait)
+        bench.idle(50)
+        bench.stall_before_the_dose = bench.sim.net["STALL"]
+        rel = (bench.shaft - bench.idx_start) % W.CPR
+        bench.rel_start = rel - W.CPR if rel > W.CPR / 2 else rel
+        creep = (sc["lo"] + 0.02) - bench.rel_start
+        assert 0 < creep < 2, f"the scenario left the rotor {bench.rel_start} counts off"
+        _r, fall, turned = bench.dose(1, rotor=W.rotor_creep_fraction(creep, sc["t_re"]),
+                                      idle_tail=260)
+    return bench, fall, turned
+
+
+@pytest.mark.parametrize("seed", sorted(HUNT_CASES))
+def test_the_nb_reviews_hunt_cases_are_refused(graph, seed):
+    """THE TWO RECORDED SCENARIOS of the NB review's hunt that W' certified at full speed,
+    each with `Z`'s lower edge 0.02 count inside the window's count. Seed 1592: a PRIME, a
+    PURGE whose park ends in `Z`, a short move up and back into the lower gap, 50 ms there
+    (W''s hold expired), then a slow walk back across the window's lower A/B boundary and
+    in again to just below it. Seed 1269: a PURGE from power-on whose park ended in the
+    lower gap, then the same backward walk. A dose that creeps a tenth of a count into `Z`
+    late was then CERTIFIED on W', having turned about 1/1600 rev. NB refuses both with
+    `STALL` latched before the dose: seed 1592 by the backward walk across the boundary
+    (NEAR still set from the PURGE's park), seed 1269 already at power-on (NEAR seeded set),
+    which its PURGE -- held through the index -- does not clear."""
+    bench, fall, turned = hunt_case(graph, HUNT_CASES[seed])
+    assert turned < 0.01
+    assert fall is None, (
+        f"hunt seed {seed}: a dose that turned {turned:.6f} rev was CERTIFIED (fall at {fall})"
+    )
+    assert bench.stall_before_the_dose, f"hunt seed {seed}: refused, but not by STALL"
+
+
+# Where W' lost the next dose to a one-count, 2 ms ring at the PRIME park's stop and the
+# board before Step 8g keeps it (fix review 1, I1; measured at lags 0 and 8, typ).
+PRIME_RING_W_PRIME_LOSES = [
+    pytest.param(idx, off, lag, id=f"{name}-{off}-lag{lag}")
+    for name, idx, off, lag in (("on", W.ALIGNED_ON, 2.25, 0), ("on", W.ALIGNED_ON, 4.75, 0),
+                                ("before", W.ALIGNED_BEFORE, 1.25, 0),
+                                ("before", W.ALIGNED_BEFORE, 3.75, 0),
+                                ("on", W.ALIGNED_ON, 0.25, 8),
+                                ("before", W.ALIGNED_BEFORE, 2.25, 8))]
+
+
+@pytest.mark.parametrize("idx_start, rest_offset, lag", PRIME_RING_W_PRIME_LOSES)
+def test_a_one_count_ring_at_the_prime_parks_stop_costs_no_dose(graph, idx_start,
+                                                                 rest_offset, lag):
+    """THE COST CASE W' FAILED (Step 8g fix review 1, I1): a one-count, 2 ms stop ring at
+    the end of a PRIME park -- the stop every session starts from -- then a healthy dose.
+    The board before Step 8g keeps it (it is not armed after a standalone park), and so does
+    NB: the ring's backward excursion re-enters or stays above the window and never crosses
+    the window's lower boundary, and NEAR is cleared only by forward motion, not consulted
+    by time. W' armed from the park's crossing until the second STEP_CLK edge after `Z`
+    fell, the ring's backward count latched `STALL`, and the dose was refused -- and a second
+    PRIME rang the same way, so on W' the box could not be primed into a certifying state."""
+    stalled, certified = prime_ring_then_dose(graph, timed("typ"), idx_start, rest_offset,
+                                              lag, 1.0, 2.0)
+    assert certified and not stalled, (
+        f"lag {lag}: a one-count 2 ms ring at the PRIME park's stop lost the next healthy dose"
+    )
+
+
+def test_negative_control_w_prime_and_a_near_that_never_clears_fail_the_new_cases(graph):
+    """NB's OWN NEGATIVE CONTROLS for section 11. On W' rebuilt from the same parts
+    (`W.with_w_prime`), every case above fails again: the dwell in the lower gap and both
+    hunt scenarios are CERTIFIED having turned a fraction of a count, and the PRIME park's
+    ring loses the next dose. With NB's clear path removed (`W.near_never_clears`: NEAR's
+    clocks on GND), the certify cases stay refused -- that board arms more, never less --
+    but the PRIME park's ring loses the dose again, so the cost case is NB's clear path's
+    doing. Without NEAR at all (`W.without_near`) the certify cases are certified too."""
+    w_prime, never, without = (W.with_w_prime(graph), W.near_never_clears(graph),
+                               W.without_near(graph))
+    for idx_start, rest_offset, lo, wait in [p.values for p in W.INDEX_EDGE_DWELL_CASES]:
+        for board, label in ((w_prime, "W'"), (without, "without NEAR")):
+            with using(timed("typ")):
+                _b, fall, _t = W.two_stage_dwell(board, idx_start, rest_offset, lo, wait)
+            assert fall is not None, (
+                f"{label}: the dwell case {idx_start} {rest_offset} lo {lo} {wait} ms was "
+                f"refused, so this control no longer reproduces what NB closes"
+            )
+        with using(timed("typ")):
+            _b, fall, _t = W.two_stage_dwell(never, idx_start, rest_offset, lo, wait)
+        assert fall is None, "a NEAR that never clears certified a dwell case"
+    for seed, sc in HUNT_CASES.items():
+        for board, label in ((w_prime, "W'"), (without, "without NEAR")):
+            _b, fall, _t = hunt_case(board, sc)
+            assert fall is not None, f"{label}: hunt seed {seed} was refused"
+    for idx_start, rest_offset, lag in [p.values for p in PRIME_RING_W_PRIME_LOSES]:
+        for board, label in ((w_prime, "W'"), (never, "NEAR never clearing")):
+            _s, certified = prime_ring_then_dose(board, timed("typ"), idx_start, rest_offset,
+                                                 lag, 1.0, 2.0)
+            assert not certified, (
+                f"{label}: the PRIME park's ring at {idx_start} {rest_offset} lag {lag} cost "
+                f"no dose, so this control no longer shows what NB's clear path buys"
+            )
+        # and the point's other premise (NB placement review 1's nit): the board without
+        # NEAR keeps the dose here, so a loss at this point is the arming's doing
+        _s, certified = prime_ring_then_dose(without, timed("typ"), idx_start, rest_offset,
+                                             lag, 1.0, 2.0)
+        assert certified, (
+            f"without NEAR: the PRIME park's ring at {idx_start} {rest_offset} lag {lag} lost "
+            f"the dose, so the point does not isolate what NEAR's arming costs"
+        )
+
+
+# ---------------------------------------------------------------------------
+# 12. THE SUB-COUNT RESIDUAL REACHED BY A PARK ALONE (NB placement review 1, I2; its fix
+#     round 1). P-INDEX's residual needs only the rotor at rest INSIDE the window's A/B count
+#     with `Z` LOW, and a creep of a fraction of a count into `Z` at v >= 192. test_witness_logic's
+#     `test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges` pins the
+#     SETTLE route (`sub_count_settle`). The board's own parks
+#     reach it too, with no motion between doses at all:
+#       "prime"  the session's PRIME park stops on the step in which the rotor reaches the
+#                window, and with `Z`'s UPPER edge inside the window's count that step can
+#                end in the UPPER GAP (`Z` has already fallen, no A/B edge yet). A stalled
+#                rotor that sags BACK a fraction of a count re-enters `Z`.
+#       "purge"  a PURGE's reverse park (here a 5-step tap after the PRIME) can end in the
+#                LOWER GAP, with `Z`'s lower edge inside the count; a stalled rotor that
+#                creeps FORWARD a fraction of a count re-enters `Z`.
+#     Every board certifies both: NB, the board without NEAR, and the real netlist Step 8g
+#     started from. NEAR cannot see them -- no count boundary is crossed -- and they are
+#     not NB's: the size is the residual's. Both parks leave the rotor there at rotor lags of
+#     0-3 sub-ticks (NB fix round 1's re-review swept 0-16: the same points at 0, 1, 2 and 3,
+#     none at 4 or more, where the park issues one more step) -- and the generator puts a
+#     real rotor at 3-29, so lag 3 is in range. Pinned at lags 0, 3, 4, 8 and 16. G, the
+#     reserve fix (spec Sec.6.1), was simulated against them, not placed; if it is placed,
+#     these flip.
+# ---------------------------------------------------------------------------
+
+pre_8g = W.pre_8g        # the real a4ce7c0 netlist, read out of git (module-scoped fixture)
+
+
+def park_into_a_gap(board, model, route, offset, idx_start, rest_offset, lag):
+    """The board's own park(s), from the Bench's PRIME at `rest_offset`: "prime" stops there;
+    "purge" adds `W.purge_tap`. `Z`'s upper (prime) or lower (purge) edge sits `offset` counts
+    inside the window's A/B count. Returns (bench, rel), `rel` the rotor's rest in counts
+    from the window's lower A/B boundary, with the bench at rest 50 ms later."""
+    edges = (offset, 0.0) if route == "purge" else (0.0, -offset)
+    with using(model):
+        bench = W.Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
+                        rotor_lag=lag, index_edges=edges)
+        if lag:
+            bench.idle(50)
+        if route == "purge":
+            W.purge_tap(bench, lag)
+        bench.idle(50)
+    return bench, bench.shaft - W.window_start(bench)
+
+
+def in_the_gap(bench, rel, route, offset):
+    """At rest inside the window's A/B count with `Z` LOW, in the gap `route` reaches."""
+    if W.in_index(bench):
+        return False
+    return (1 - offset) <= rel < 1 if route == "prime" else 0 <= rel < offset
+
+
+def creep_into_z(bench, rel, route, offset, t_re=215.5):
+    """A stalled dose whose rotor, at `t_re`, creeps 0.02 count past the `Z` edge of the gap
+    it rests in: BACKWARD out of the upper gap, FORWARD out of the lower. Returns (fall,
+    turned); the creep is under one count, so a fall certifies an under-delivered dose."""
+    d = -((rel - (1 - offset)) + 0.02) if route == "prime" else (offset - rel) + 0.02
+    bench.stall_before_the_dose = bench.sim.net["STALL"]
+    bench.homed_before_the_dose = bench.sim.net["IDX_TICK"]
+    _r, fall, turned = bench.dose(1, rotor=lambda t: 0.0 if t < t_re else d, idle_tail=260)
+    assert abs(turned) < 1.0 / W.CPR
+    return fall, turned
+
+
+PARK_GAP_RESTS = [(name, idx, off) for name, idx in (("on", W.ALIGNED_ON),
+                                                      ("before", W.ALIGNED_BEFORE))
+                  for off in sorted(set(W.REST_OFFSETS_UNIFORM + [0.0, 0.5, 0.9, 7.0, 7.5,
+                                                                  7.9]))]
+# MEASURED, typ (fix round 1's `routes.py` on the candidate harness, 22 rests x 2 alignments x
+# lags 0/8/16, under typ, max+tw and uniform12+tw alike; review 1's `park_gap.py` at lags 0
+# and 8; the re-review's `lagsweep.py`, lags 0-16 for PRIME 0.25 and PURGE 0.25, formed at
+# 0-3 only, at the same points; lags 3 and 4 pinned here, the edge of that range): (route, offset) -> {lag: the (alignment, rest) points at which the park leaves the
+# rotor in the gap}. Every formed point is CERTIFIED on every board. The PRIME park leaves the
+# rotor at 0.75 or 0.9 count into the window's count at those rests, so it needs the upper
+# edge at least 0.1 count early (at 0.02 it formed nowhere); the PURGE tap leaves it exactly on
+# the window's lower A/B boundary (rel 0.0), so any late lower edge is enough. A PURGE held
+# past the index (release phase 0.47) forms at the same points as the tap.
+PARK_GAP_FORMS = {
+    ("prime", 0.125): {lag: [("before", 7.9), ("on", 0.9)] for lag in (0, 3)}
+    | {4: [], 8: [], 16: []},
+    ("prime", 0.25): {lag: [("before", 7.75), ("before", 7.9), ("on", 0.75), ("on", 0.9)]
+                      for lag in (0, 3)} | {4: [], 8: [], 16: []},
+    ("purge", 0.02): {lag: [("before", 7.0), ("on", 0.0)] for lag in (0, 3)}
+    | {4: [], 8: [], 16: []},
+    ("purge", 0.125): {lag: [("before", 7.0), ("on", 0.0)] for lag in (0, 3)}
+    | {4: [], 8: [], 16: []},
+    ("purge", 0.25): {lag: [("before", 7.0), ("on", 0.0)] for lag in (0, 3)}
+    | {4: [], 8: [], 16: []},
+}
+
+
+@pytest.mark.parametrize("route, offset", sorted(PARK_GAP_FORMS))
+def test_the_sub_count_residual_is_reached_by_a_park_alone_on_every_board(graph, pre_8g,
+                                                                          route, offset):
+    """THE RESIDUAL WITH NO SETTLE (NB placement review 1, I2), pinned as what it is: on NB,
+    on the board without NEAR, and on the real netlist Step 8g started from (`W.PRE_8G`,
+    where this checkout has git history), at rotor lags 0, 3, 4, 8 and 16, typ. Where the park
+    leaves the rotor in the gap, `STALL` is clear, `IDX_TICK` stands (HOMED reads true),
+    and a creep of a fraction of a count into `Z` is CERTIFIED: the dose turned under one
+    count -- at lag 3 as at lag 0, inside the 3-29 sub-ticks a real rotor lags. Where the
+    pinned lists say the park does not leave it there (lags 4, 8 and 16), it does not. And on the PURGE route, the PRIME that P-PRIME-AFTER-PURGE requires removes
+    it: after that PRIME the same creep is refused at every formed point -- the premise is
+    load-bearing in the certify direction again, at sub-count size, wherever `Z`'s lower edge
+    is off its boundary. It does nothing for the PRIME route, which IS the PRIME.
+    IF G (spec Sec.6.1) IS PLACED this test fails at every formed point: flip it then, and
+    update P-INDEX, spec Sec.6.1 and Sec.12 with it."""
+    without = W.without_near(graph)
+    formed = {}
+    for lag in sorted(PARK_GAP_FORMS[(route, offset)]):
+        formed[lag] = []
+        for name, idx_start, rest_offset in PARK_GAP_RESTS:
+            bench, rel = park_into_a_gap(graph, timed("typ"), route, offset, idx_start,
+                                         rest_offset, lag)
+            if not in_the_gap(bench, rel, route, offset):
+                continue
+            formed[lag].append((name, rest_offset))
+            fall, turned = creep_into_z(bench, rel, route, offset)
+            assert fall is not None, (
+                f"{route} {offset}, lag {lag}, {name} {rest_offset}: the park left the rotor "
+                f"in the gap and the creep into Z was REFUSED on NB -- if a fix (G) closed "
+                f"it, flip this test and update P-INDEX, spec Sec.6.1 and Sec.12"
+            )
+            assert not bench.stall_before_the_dose and bench.homed_before_the_dose
+            others = [("without NEAR", without, W.EXPECTED_PARTS)]
+            if pre_8g is not None:
+                others.append(("pre-8g " + W.PRE_8G, pre_8g, W.PRE_8G_PARTS))
+            for label, board, parts in others:
+                with W.simulating(parts):
+                    b2, rel2 = park_into_a_gap(board, timed("typ"), route, offset, idx_start,
+                                               rest_offset, lag)
+                assert rel2 == pytest.approx(rel) and in_the_gap(b2, rel2, route, offset), (
+                    f"{label}: the park did not leave the rotor where NB's did")
+                fall2, _t = creep_into_z(b2, rel2, route, offset)
+                assert fall2 is not None, (
+                    f"{route} {offset}, lag {lag}, {name} {rest_offset}: {label} refused "
+                    f"the residual NB certified, so it is not every board's"
+                )
+            if route == "purge":
+                bench, rel = park_into_a_gap(graph, timed("typ"), route, offset, idx_start,
+                                             rest_offset, lag)
+                bench.prime(release_phase=0.37)
+                bench.idle(50)
+                d = (offset - rel) + 0.02
+                _r, fall, _t = bench.dose(1, rotor=lambda t: 0.0 if t < 215.5 else d,
+                                          idle_tail=260)
+                assert fall is None, (
+                    f"{route} {offset}, lag {lag}, {name} {rest_offset}: after the PURGE "
+                    f"and the PRIME P-PRIME-AFTER-PURGE requires, the same creep was "
+                    f"certified"
+                )
+    formed = {lag: sorted(points) for lag, points in formed.items()}
+    assert formed == PARK_GAP_FORMS[(route, offset)], (
+        f"{route} {offset}: the park leaves the rotor in the gap at {formed}, not the pinned "
+        f"{PARK_GAP_FORMS[(route, offset)]}"
+    )
+
+
+def seeded_timed(model, near_seed):
+    """`timed(model)` with NEAR's two stages powering up in `near_seed` (Q of stage 1, Q of
+    stage 2) instead of the all-HIGH seed -- the timed twin of `W.seeded`."""
+    base = timed(model)
+
+    class _Seeded(base):
+        def __init__(self, g):
+            TimedSim.__init__(self, g, W.WITNESS_NETS, delays=DELAY_MODELS[model][0],
+                              tw_min=DELAY_MODELS[model][1])
+            ref1, _m = W.dff_unit(g, "NEAR_1")
+            for unit, q in zip((1, 2), near_seed):
+                self.ff[(ref1, unit)] = (q, not q)
+            self.initialize()
+    return _Seeded
+
+
+# NB placement review 1's family-c hunt (`famc_hunt.py`, 3 000 seeds): 19 runs certified an
+# under-delivered dose on NB, all by the PURGE route, and the real pre-8g netlist certified
+# the same 19. A representative nine, by seed, covering every PURGE shape that produced one
+# (taps, holds, an aborted hold then a tap, two taps, tap-PRIME-tap), both starts (the
+# session's PRIME, and power-on with NEAR seeded clear), lags 0 and 2, every delay model that
+# produced one, and one with a 0.5-count settle after the PURGE. Each scenario's fields are
+# the hunt's own.
+PARK_HUNT_CASES = {
+    570: dict(model="typ", lag=0, align="ON", rest=0.0, start="primed", op=("tap", 20),
+              edges=(0.125, 0.0), settle=0, t_re=215.5),
+    1907: dict(model="typ", lag=0, align="BEFORE", rest=7.0, start="pon_CC", op=("tap", 20),
+               edges=(0.02, 0.0), settle=0, t_re=215.5),
+    1059: dict(model="typ", lag=0, align="ON", rest=0.0, start="pon_CC",
+               op=("abort_tap", 5), rp2=0.6980815503923955, edges=(0.02, 0.0), settle=0,
+               t_re=193.5),
+    2832: dict(model="typ", lag=2, align="BEFORE", rest=7.0, start="primed",
+               op=("abort_tap", 5), rp2=0.5161421409253532, edges=(0.125, 0.0), settle=0,
+               t_re=193.5),
+    730: dict(model="max+tw", lag=0, align="BEFORE", rest=7.0, start="pon_CC", op=("tap", 3),
+              edges=(0.02, 0.0), settle=0, t_re=222.5),
+    1410: dict(model="max+tw", lag=2, align="BEFORE", rest=7.0, start="primed",
+               op=("tap_tap", 5), edges=(0.02, 0.0), settle=0, t_re=222.5),
+    2280: dict(model="max+tw", lag=0, align="ON", rest=0.5, start="primed", op=("hold", 0.47),
+               edges=(0.125, -0.125), settle=0.5, t_re=215.5),
+    330: dict(model="uniform12+tw", lag=0, align="ON", rest=0.0, start="primed",
+              op=("hold", 0.9), edges=(0.125, 0.0), settle=0, t_re=205.5),
+    1954: dict(model="zero", lag=2, align="BEFORE", rest=7.0, start="primed",
+               op=("tap_prime_tap", 5), edges=(0.125, 0.0), settle=0, t_re=205.5),
+}
+
+
+def park_hunt_case(board, sc, lag=None, seed_near=False):
+    """One recorded family-c hunt scenario (NB placement review 1's `famc_hunt.run`), on
+    `board`, optionally at another rotor `lag`. `seed_near` seeds NEAR clear at power-on for
+    a "pon_CC" start (only NB has NEAR to seed). Returns (fall, turned, bench)."""
+    lag = sc["lag"] if lag is None else lag
+    idx_start = W.ALIGNED_ON if sc["align"] == "ON" else W.ALIGNED_BEFORE
+    if sc["start"] == "pon_CC" and seed_near:
+        model = seeded_timed(sc["model"], (False, False))
+    else:
+        model = W.Sim if sc["model"] == "zero" else timed(sc["model"])
+    with using(model):
+        if sc["start"] == "primed":
+            bench = W.Bench(board, idx_start, release_phase=0.37, rest_offset=sc["rest"],
+                            rotor_lag=lag, index_edges=sc["edges"])
+        else:
+            bench = W.Bench(board, idx_start, park=False, rest_offset=sc["rest"],
+                            rotor_lag=lag, index_edges=sc["edges"])
+        if lag:
+            bench.idle(50)
+
+        def tap(n):
+            bench.prime(purge=True, hold_steps=n)
+            if lag:
+                bench.idle(50)
+        kind, arg = sc["op"]
+        if kind == "tap":
+            tap(arg)
+        elif kind == "hold":
+            bench.prime(release_phase=arg, purge=True)
+            if lag:
+                bench.idle(50)
+        elif kind == "abort_tap":
+            bench.prime(release_phase=sc["rp2"], purge=True)
+            bench.idle(50)
+            tap(arg)
+        elif kind == "tap_tap":
+            tap(arg)
+            bench.idle(50)
+            tap(arg)
+        elif kind == "tap_prime_tap":
+            tap(arg)
+            bench.idle(50)
+            bench.prime(release_phase=0.37)
+            if lag:
+                bench.idle(50)
+            tap(arg)
+        bench.idle(50)
+        if sc["settle"]:
+            W.move_between_doses(bench, bench.commanded - sc["settle"], step=0.02)
+            bench.idle(50)
+        rel = bench.shaft - W.window_start(bench)
+        bench.stall_before_the_dose = bench.sim.net["STALL"]
+        bench.homed_before_the_dose = bench.sim.net["IDX_TICK"]
+        d = (sc["edges"][0] + 0.02) - rel
+        rotor = W.rotor_creep_fraction(d, sc["t_re"]) if 0 < d < 64 else (lambda t: 0.0)
+        _r, fall, turned = bench.dose(1, rotor=rotor, idle_tail=260)
+    bench.rel_start = rel
+    return fall, turned, bench
+
+
+@pytest.mark.parametrize("seed", sorted(PARK_HUNT_CASES))
+def test_the_reviews_hunt_reaches_the_residual_by_a_purge_park_on_every_board(graph,
+                                                                             pre_8g, seed):
+    """THE PURGE ROUTE AS THE REVIEW'S HUNT FOUND IT (NB placement review 1, I2: 19 of 3 000
+    family-c scenarios), nine of them by seed. At the scenario's own lag the PURGE's park
+    leaves the rotor in the lower gap -- `Z` LOW, `STALL` clear, HOMED true, under a tenth
+    of a count above the window's lower boundary -- and the creep into `Z` is CERTIFIED,
+    having turned under one count, on NB, on the board without NEAR and on the real netlist
+    Step 8g started from. At a rotor lag of 8 sub-ticks NB refuses the same scenario. (The
+    board before Step 8g still certifies it there: from behind the window, as family c,
+    which NEAR closes; not asserted here.)"""
+    sc = PARK_HUNT_CASES[seed]
+    fall, turned, bench = park_hunt_case(graph, sc, seed_near=True)
+    assert fall is not None and abs(turned) < 1.0 / W.CPR, (
+        f"seed {seed}: NB refused the hunt's residual case (fall {fall}, turned {turned}) "
+        f"-- if a fix (G) closed it, flip this test and update P-INDEX and spec Sec.6.1"
+    )
+    assert 0 <= bench.rel_start < sc["edges"][0], "the PURGE did not leave the rotor in the gap"
+    assert not bench.stall_before_the_dose and bench.homed_before_the_dose
+    boards = [("without NEAR", W.without_near(graph), W.EXPECTED_PARTS)]
+    if pre_8g is not None:
+        boards.append(("pre-8g " + W.PRE_8G, pre_8g, W.PRE_8G_PARTS))
+    for label, board, parts in boards:
+        with W.simulating(parts):
+            fall2, turned2, _b = park_hunt_case(board, sc)
+        assert fall2 is not None and abs(turned2) < 1.0 / W.CPR, (
+            f"seed {seed}: {label} refused the residual case NB certified")
+    fall8, turned8, _b = park_hunt_case(graph, sc, lag=8, seed_near=True)
+    assert fall8 is None, (
+        f"seed {seed} at a rotor lag of 8: NB CERTIFIED it (turned {turned8:.6f} rev); the "
+        f"residual by a park is pinned as absent on a lagging rotor"
     )

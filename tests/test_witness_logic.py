@@ -126,8 +126,10 @@ PARK))`. That OR and that AND are real placed gates on the control row, not an a
 harness cannot keep modelling a connection that the schematic has lost.
 """
 import collections
+import contextlib
 import copy
 import math
+import subprocess
 import sys
 from pathlib import Path
 
@@ -213,9 +215,10 @@ WITNESS_NETS = {
     "REV_ARM_EN",
     # fix round 5 -- the freshness synchroniser
     "IDX_FRESH_S1", "IDX_FRESH_SYNC",
-    # Task 9d Step 8g -- the index hold (W'): the samplers also arm while the rotor is in
-    # the index window and for one to two STEP_CLK periods after it leaves
-    "ENC_Z_N", "ZHOLD_1", "ZHOLD_N", "DA_OR_ZHOLD",
+    # Task 9d Step 8g -- NEAR (NB, ruling R-L43; W' until then): the samplers also arm
+    # while the rotor is in the index window, and after it, until channel B moves forward
+    # with the rotor out of the window
+    "ENC_Z_N", "NEAR_1", "NEAR_2", "NEAR_N", "DA_OR_NEAR",
 }
 GATE4 = {1: ("1", "2", "3"), 2: ("4", "5", "6"), 3: ("9", "10", "8"), 4: ("12", "13", "11")}
 NOR3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
@@ -228,11 +231,11 @@ CTR_D = ["15", "1", "10", "9"]  # D0..D3
 # The devices the witness stage is expected to be built from, checked in Sim.__init__ so
 # that a redesign forces this file to be read again rather than merely re-run.
 # TWENTY-FOUR devices, of which NINETEEN are the witness stage (Task 9d Step 8g added the
-# index hold's 74HC74; it was 22 and 18). The other five are here because they carry a
+# 74HC74 that is now NEAR, the latch NB placed on W''s parts; it was 22 and 18). The other five are here because they carry a
 # witness net and the model must therefore cover them -- and covering them is the point
 # rather than an inconvenience:
 #   * the INTERFACE sheet's input Schmitt package (Task 9d Step 8g), whose spare second
-#     unit is the index hold's inverter, ENCODER_Z -> ENC_Z_N. Its first unit is
+#     unit is NEAR's inverter, ENCODER_Z -> ENC_Z_N. Its first unit is
 #     REWARD_IN's gate and is modelled too, harmlessly: nothing here drives REWARD_IN_RAW
 #     and nothing modelled reads REWARD_IN.
 #   * the shared 74HC14 inverter package, which produces DIR, PRIME_ACTIVE, PURGE_ACTIVE,
@@ -248,8 +251,8 @@ CTR_D = ["15", "1", "10", "9"]  # D0..D3
 #     was AND(DOSE_PULSE, PARK_N) until then). Reading that gate out of the schematic is
 #     the whole reason it is placed as a gate rather than modelled: the arming term is the
 #     part of fix round 4 that was wrong twice before it was right, and wrong a third time
-#     until Step 8f. Since Step 8g `REV_ARM_EN` = OR(DOSE_PULSE, DA_OR_ZHOLD), where
-#     DA_OR_ZHOLD = NAND(DA_N, ZHOLD_N) = DOSE_ACTIVE OR ZHOLD, on the witness stage's
+#     until Step 8f. Since Step 8g `REV_ARM_EN` = OR(DOSE_PULSE, DA_OR_NEAR), where
+#     DA_OR_NEAR = NAND(DA_N, NEAR_N) = DOSE_ACTIVE OR NEAR, on the witness stage's
 #     second 74HC00, whose fourth unit was tied off until then.
 EXPECTED_PARTS = {"74HC86": 1, "74HC74": 9, "74LS27": 1, "74LS20": 2,
                   "74HC00": 3, "74HC14": 2, "74LS32": 2, "74HC193": 2,
@@ -308,10 +311,13 @@ class Sim:
                 # that has quietly lost its reset shows up as a failure here rather than
                 # inheriting a convenient default. ENC_REF is the one exception the
                 # circuit does not claim to define, and nothing reads it before its own
-                # capture edge. The index hold's two stages (Task 9d Step 8g) are the other:
-                # they have no POR because either state is safe (Step 8g review 1, M3), and
-                # Q = 1 seeds them in the state that ARMS the samplers until the hold has
-                # seen two STEP_CLK edges with the rotor out of the window.
+                # capture edge. NEAR's two stages (Task 9d Step 8g) are the other: they
+                # have no POR because either state is safe in the certify direction, and
+                # Q = 1 seeds them SET, the state that ARMS the samplers. That seed is not
+                # free: armed with the samplers' own seeded state, STALL latches AT POWER-ON
+                # (the NB review, M4), which a real board does too whenever NEAR comes up
+                # set. A PRIME clears it (its forward motion clears NEAR); a PURGE as the
+                # very first action does not (`test_near_s_power_up_state_is_safe_either_way`).
                 for u in (1, 2):
                     self.ff[(ref, u)] = (True, False)
                     self.ffclk[(ref, u)] = False
@@ -447,13 +453,33 @@ class Sim:
         return self.net["DOSE_PULSE"]
 
 
-def encoder(position, idx_start, present=True, idx_width=IDX_WIDTH):
+def encoder(position, idx_start, present=True, idx_width=IDX_WIDTH, index_edges=(0.0, 0.0)):
     """A, B and Z from a shaft angle. `idx_width` is a PREMISE (P-INDEX) rather than a
     constant of nature: the AMT112S datasheet's own `I = P/2` makes the index exactly one
     quadrature count wide, and `test_p_index_a_wider_index_window_changes_nothing`
-    violates that to show what the stage does and does not depend on it for."""
+    violates that to show what the stage does and does not depend on it for.
+
+    `index_edges` = (lo, hi) IS THE INDEX-EDGE OFFSET AXIS (Task 9d Step 8g, NB). At
+    (0, 0), the default and every test written before it, `Z` is derived from the same
+    floored count as A and B, so both of its edges sit exactly on A/B count boundaries --
+    which is P-INDEX in position, and which this function could not violate. Step 8g fix
+    review 1 (I2) found W' certifying again once `Z`'s lower edge sat 0.02 count inside the
+    window's A/B count, a premise the harness shared with the claim. Otherwise `Z` is
+    computed from the REAL shaft position: HIGH for `position - idx_start` in
+    [lo, idx_width + hi) (mod CPR). `lo` moves the window's LOWER edge, where `Z` rises
+    going forward: lo > 0 leaves a "lower gap" [0, lo) where `Z` is LOW and A/B already
+    read the window's count; lo < 0 a "lower overlap" [lo, 0) where `Z` is HIGH and A/B
+    still read the count below. `hi` moves the UPPER edge the same way. A and B are
+    unchanged. `test_the_index_edge_offset_axis_is_real` guards it."""
     if not present:
         return False, False, False           # three 100k pull-downs, cable absent
+    lo, hi = index_edges
+    if lo or hi:
+        s = math.floor(position) % CPR
+        a, b = [(0, 0), (1, 0), (1, 1), (0, 1)][s % 4]
+        rel = (position - idx_start) % CPR
+        z = (lo <= rel < idx_width + hi) or (lo < 0 and rel >= CPR + lo)
+        return bool(a), bool(b), bool(z)
     # FLOOR, NOT int() (Task 9d Step 8g). `int()` truncates toward zero, so until Step 8g
     # every non-integer NEGATIVE shaft angle read one count higher than its position, and
     # the count containing shaft 0 was two counts wide ([-1, 1)). Only a PURGE takes the
@@ -720,11 +746,14 @@ class Bench:
 
     def __init__(self, graph, idx_start, encoder_present=True, park=True,
                  release_phase=0.0, hold_revs=1.0, idx_width=IDX_WIDTH, rest_offset=0.0,
-                 rotor_lag=0):
+                 rotor_lag=0, index_edges=(0.0, 0.0)):
         self.sim = Sim(graph)
         self.idx_start = idx_start
         self.present = encoder_present
         self.idx_width = idx_width
+        # THE INDEX-EDGE OFFSET AXIS (Task 9d Step 8g, NB; see `encoder()`): where `Z`'s two
+        # edges sit against the A/B count boundaries, in counts. (0, 0) is every test before it.
+        self.index_edges = (float(index_edges[0]), float(index_edges[1]))
         # THE AXIS FIX ROUND 4 ADDS, AND THE REASON IT IS AN INPUT RATHER THAN A RESULT.
         # Every commanded step moves the shaft exactly COUNTS_PER_STEP quadrature counts,
         # and the park stops on a STEP boundary -- so the shaft's position modulo one
@@ -758,7 +787,8 @@ class Bench:
         self._answering = collections.deque([self.shaft] * self.rotor_lag)
         self.prime_raw = True          # switch node idles HIGH (10k pull-up)
         self.purge_raw = True
-        a, b, z = encoder(self.shaft, idx_start, encoder_present, idx_width)
+        a, b, z = encoder(self.shaft, idx_start, encoder_present, idx_width,
+                          self.index_edges)
         self.sim.tick(POR_RC_RAW=False, DOSE_ACTIVE=False, STEP=False, STEP_CLK=False,
                       PRIME_RAW=True, PURGE_RAW=True,
                       ENCODER_A=a, ENCODER_B=b, ENCODER_Z=z)
@@ -810,7 +840,8 @@ class Bench:
             self.shaft = self._answering.popleft()
         else:
             self.shaft = commanded
-        a, b, z = encoder(self.shaft, self.idx_start, self.present, self.idx_width)
+        a, b, z = encoder(self.shaft, self.idx_start, self.present, self.idx_width,
+                          self.index_edges)
         self.sim.tick(STEP_CLK=clk_high, STEP=(clk_high and gated),
                       ENCODER_A=a, ENCODER_B=b, ENCODER_Z=z,
                       DOSE_ACTIVE=dose_active,
@@ -1182,10 +1213,19 @@ def test_the_rest_offset_axis_is_real(graph, purge):
     past the window's start, `floor(rest_offset)` counts past it; a PURGE's reverse park
     finishes its last step backwards, so it stops IN the window only when the offset is
     under one count, and otherwise `8 - floor(rest_offset)` counts BEHIND it. That second
-    fact is Task 9d Step 8g's family c, and the reason for premise P-PRIME-AFTER-PURGE."""
+    fact is Task 9d Step 8g's family c, and the reason for premise P-PRIME-AFTER-PURGE.
+
+    SINCE NB THE PURGE HALF RUNS ON THE BOARD WITHOUT NEAR (`without_near`), for a board
+    reason. On NB a PURGE held from power-on does not park: NEAR, set at power-up or by the
+    rotor's own window, keeps the samplers armed through the press, and a hold through the
+    index ends without its park (tests/test_timed_model.py,
+    `test_a_purge_whose_hold_passes_the_index_ends_without_its_park`). The invariant is
+    the translator's and the park's, not the detector's, and the board without NEAR has the
+    same translator, park and PARK latch."""
     seen = set()
     for offset in REST_OFFSETS:
-        bench = Bench(graph, ALIGNED_ON, park=False, rest_offset=offset)
+        bench = Bench(without_near(graph) if purge else graph, ALIGNED_ON, park=False,
+                      rest_offset=offset)
         bench.prime(release_phase=0.25, purge=purge)
         landed = (bench.shaft - ALIGNED_ON) % COUNTS_PER_STEP
         want = offset % COUNTS_PER_STEP
@@ -1226,7 +1266,7 @@ def index_windows_during(bench, run):
     def logged(*args):
         out = real_sub(*args)
         z_trace.append(encoder(bench.shaft, bench.idx_start, bench.present,
-                               bench.idx_width)[2])
+                               bench.idx_width, bench.index_edges)[2])
         return out
     bench._sub = logged
     try:
@@ -1371,8 +1411,16 @@ def index_level_reads(graph):
     reachability walk in tests/test_netlist.py does, and stops at the power rails. Every
     input type counts -- a gate input, a flip-flop's D, ~SD or ~RD, and a clock pin that
     a LEVEL path reaches through a gate, which turns the level into an edge somewhere
-    else. Passive parts (the connector, the 100k pull-down) read nothing and are not
-    traversed."""
+    else.
+    PASSIVE PARTS ARE TRAVERSED (Task 9d Step 8g; fix review 1, I3, carried to NB). Until
+    then they were dead ends, so C1 rebuilt through one series resistor -- the ordinary
+    way to bring a cable signal to a gate -- passed this walk. A two-pin passive part
+    (resistor, capacitor, ferrite) carries the level to its other pin's net, as
+    test_netlist.py's walk carries it, stopping at the rails: ENCODER_Z's 100k pull-down
+    ends on GND. A passive part with more pins is a connector, whose pins are separate
+    conductors: on `ENCODER_Z` itself it is the cable the level comes from, and anywhere
+    else on a level path it is a level leaving the board, and is recorded as an
+    endpoint."""
     arming = set()
     for net, hold in SAMPLER_HOLD.items():
         ref, m = dff_unit(graph, net)
@@ -1384,7 +1432,20 @@ def index_level_reads(graph):
         net = frontier.pop()
         readers = [(r, p) for r, p in graph.net_pins[net]
                    if not _is_passive_part(graph, r) and graph.pin_type[(r, p)] == "input"]
-        if not readers:
+        passives = [(r, p) for r, p in graph.net_pins[net] if _is_passive_part(graph, r)]
+        for ref, pin in passives:
+            others = [q for q in graph.comp_pins[ref] if q != pin]
+            if len(others) != 1:
+                if net != "ENCODER_Z":
+                    endpoints.add((ref, pin))
+                continue
+            nxt = graph.pin_net[(ref, others[0])]
+            path.add((ref, pin))
+            if nxt in ("GND", "+5V") or nxt in seen:
+                continue
+            seen.add(nxt)
+            frontier.append(nxt)
+        if not readers and not passives:
             endpoints.add(("net", net))
         for ref, pin in readers:
             part = graph.lib_id[ref].split(":", 1)[1]
@@ -1428,7 +1489,7 @@ def check_the_index_level_reaches_only_the_samplers_arming(graph):
     )
     assert len(direct) == 1 and all(graph.lib_id[r].endswith(":74HC14") for r, _p in direct), (
         f"ENCODER_Z is read as a level directly by {sorted(direct)}; the only level read on "
-        f"the cable signal is the index hold's Schmitt inverter"
+        f"the cable signal is NEAR's Schmitt inverter"
     )
     arming = set()
     for net, hold in SAMPLER_HOLD.items():
@@ -1456,48 +1517,62 @@ def test_nothing_reads_the_index_as_a_level_except_the_samplers_arming(graph):
     DISABLED a check. Fix round 3 made it two clock pins (`IDX_TICK`, which sets only on an
     honoured crossing, and `IDX_RAW`, on every crossing) and weakened nothing.
 
-    WHY IT IS AMENDED. Step 8g's index hold must know the rotor is IN the window: a rotor
+    WHY IT IS AMENDED. Step 8g's detector must know the rotor is IN the window: a rotor
     resting there can get behind it only across the window's lower edge, backwards, and the
     samplers have to be armed to see that. So `Z`'s level now reaches one place, through
-    the Schmitt inverter and the two hold stages: `REV_ARM`, the four samplers' arming
-    inputs. `REV_ARM` HIGH only releases a sampler to record a backward count, and a backward
+    the Schmitt inverter and NEAR's two stages (W''s hold until ruling R-L43 rewired the
+    same parts): `REV_ARM`, the four samplers' arming inputs. `REV_ARM` HIGH only releases a sampler to record a backward count, and a backward
     count can only latch `STALL`, which blocks the fall and ends a park. It enables nothing,
     clears nothing and cannot hold the watchdog reset, so this level can only ADD refusals.
     The rule is therefore "every non-clock path from `ENCODER_Z` ends at the samplers'
     arming inputs", checked by walking the graph (`index_level_reads`), and the negative
     control below rebuilds C1 itself through the new inverter to show the walk refuses it.
     What the amendment does NOT cover is commissioning dependence, which C1's reasoning was
-    also about (review 1): the hold's PRICE depends on where the rest sits relative to the
-    window, and `test_the_price_of_the_index_hold_on_a_lagging_rotor_is_one_rest_in_eight`
-    (tests/test_timed_model.py) pins it."""
+    also about (review 1): NEAR's PRICE depends on the index's A/B state and on where the
+    rest sits relative to the window, and tests/test_timed_model.py section 10 pins it.
+    The walk crosses passive parts as well (fix review 1, I3), so the resistor the
+    negative control below puts in the path is seen."""
     check_the_index_level_reaches_only_the_samplers_arming(graph)
     _edge, _direct, _endpoints, path = index_level_reads(graph)
-    hold_ref, m = dff_unit(graph, "ZHOLD_N")
-    assert (hold_ref, m["S"]) in path, (
-        "the walk passed without going through the index hold, so it is not walking the "
-        "path the amendment is about"
+    near_ref, m = dff_unit(graph, "NEAR_N")
+    assert (near_ref, m["S"]) in path, (
+        "the walk passed without going through NEAR, so it is not walking the path the "
+        "amendment is about"
     )
 
 
-def test_negative_control_the_index_level_walk_refuses_c1_rebuilt_through_the_new_inverter(
+def test_negative_control_the_index_level_walk_refuses_c1_rebuilt_through_the_inverter_or_a_resistor(
         graph):
-    """THE AMENDED RULE CAN FAIL, on the two boards it exists to refuse.
+    """THE AMENDED RULE CAN FAIL, on the three boards it exists to refuse.
       * C1 ITSELF, rebuilt through Step 8g's own inverter: the STALL latch's ~RD moved from
         `RUN_PERMIT` to `ENC_Z_N`, so a rotor resting in the index window holds the stall
         latch reset -- round 1's defect exactly, by a new route. The walk finds `Z`'s level
         on the stall latch and refuses.
-      * W, the version Jake did not choose: stage 1's D on `ENCODER_Z` rather than GND. Its
-        logic is identical to W' (stage 1's ~SD already forces it HIGH whenever `Z` is),
-        but it is a second level read on the cable signal, and the walk refuses it on that
-        pin (review 1, M4)."""
+      * C1 THROUGH A RESISTOR (Step 8g fix review 1, I3, which applies to NB unchanged):
+        `ENCODER_Z`'s 100k pull-down lifted off GND onto a new net, and the STALL latch's
+        ~RD moved onto that net -- C1 through one series resistor, the ordinary way to
+        bring a cable signal to a gate. Until the walk crossed passive parts it PASSED this.
+      * A second direct level read on the cable: NEAR's stage 1 D moved onto `ENCODER_Z`
+        (as W, the version Jake did not choose, had it). The walk refuses it on that pin
+        (review 1, M4)."""
     stall_ref, m = dff_unit(graph, "STALL")
     c1 = rewired(graph, {(stall_ref, m["R"]): "ENC_Z_N"})
     with pytest.raises(AssertionError, match="LEVEL reaches"):
         check_the_index_level_reaches_only_the_samplers_arming(c1)
-    stage1, m1 = dff_unit(graph, "ZHOLD_1")
-    w = rewired(graph, {(stage1, m1["D"]): "ENCODER_Z"})
+    pulldown = [(r, p) for r, p in graph.net_pins["ENCODER_Z"]
+                if _is_passive_part(graph, r) and len(graph.comp_pins[r]) == 2]
+    assert len(pulldown) == 1, f"ENCODER_Z's two-pin passive parts are {pulldown}"
+    pd_ref = pulldown[0][0]
+    pd_gnd = [q for q in graph.comp_pins[pd_ref] if graph.pin_net[(pd_ref, q)] == "GND"]
+    assert len(pd_gnd) == 1, f"{pd_ref} is not ENCODER_Z's pull-down to GND"
+    through_r = rewired(graph, {(pd_ref, pd_gnd[0]): "Z_VIA_R",
+                                (stall_ref, m["R"]): "Z_VIA_R"})
+    with pytest.raises(AssertionError, match="LEVEL reaches"):
+        check_the_index_level_reaches_only_the_samplers_arming(through_r)
+    stage1, m1 = dff_unit(graph, "NEAR_1")
+    second = rewired(graph, {(stage1, m1["D"]): "ENCODER_Z"})
     with pytest.raises(AssertionError, match="read as a level directly"):
-        check_the_index_level_reaches_only_the_samplers_arming(w)
+        check_the_index_level_reaches_only_the_samplers_arming(second)
 
 
 def test_the_park_latch_gates_the_prime_step_bypass(graph):
@@ -1744,7 +1819,7 @@ def test_p_forward_is_now_read_off_the_encoder_instead_of_assumed(graph):
     armed on the edge that raises the line, so the dose's FIRST transition was the one
     they never saw; they now arm from DOSE_ACTIVE. A rotor already behind the window when
     the dose starts needs no backward crossing during it; since Task 9d Step 8g the index
-    hold arms them between doses too, so the crossing that put it there is seen.)
+    detector, NEAR, arms them between doses too, so the crossing that put it there is seen.)
 
     This test reads all four out of the netlist, because the whole value of the fix is that
     it is four and not one: with fewer samplers the guarantee depends on the commissioning
@@ -1757,19 +1832,19 @@ def test_p_forward_is_now_read_off_the_encoder_instead_of_assumed(graph):
         f"once v passes {V_FRESH}; it has its own negative control below"
     )
     part, ins = _driver(graph, "REV_ARM_EN")
-    assert (part, ins) == ("74LS32", ["DA_OR_ZHOLD", "DOSE_PULSE"]), (
-        f"REV_ARM_EN is {part}{tuple(ins)}; it must be OR(DOSE_PULSE, DA_OR_ZHOLD). "
+    assert (part, ins) == ("74LS32", ["DA_OR_NEAR", "DOSE_PULSE"]), (
+        f"REV_ARM_EN is {part}{tuple(ins)}; it must be OR(DOSE_PULSE, DA_OR_NEAR). "
         f"DOSE_PULSE because the crossing that certifies a dose routinely lands in the "
         f"tail AFTER DOSE_ACTIVE has fallen; DOSE_ACTIVE (Task 9d Step 8f) because "
         f"DOSE_PULSE rises ON the dose's first quadrature transition, so arming on it "
-        f"alone never samples that one; ZHOLD (Task 9d Step 8g) so a rotor resting in the "
-        f"index window cannot leave it backwards unseen between doses. Each term has its "
+        f"alone never samples that one; NEAR (Task 9d Step 8g) so a rotor in or just above "
+        f"the index window cannot get behind it unseen between doses. Each term has its "
         f"own negative control below"
     )
-    part, ins = _driver(graph, "DA_OR_ZHOLD")
-    assert (part, ins) == ("74HC00", ["DA_N", "ZHOLD_N"]), (
-        f"DA_OR_ZHOLD is {part}{tuple(ins)}; it must be NAND(DA_N, ZHOLD_N), i.e. "
-        f"DOSE_ACTIVE OR ZHOLD"
+    part, ins = _driver(graph, "DA_OR_NEAR")
+    assert (part, ins) == ("74HC00", ["DA_N", "NEAR_N"]), (
+        f"DA_OR_NEAR is {part}{tuple(ins)}; it must be NAND(DA_N, NEAR_N), i.e. "
+        f"DOSE_ACTIVE OR NEAR"
     )
     part, ins = _driver(graph, "ENCODER_A_N")
     assert (part, ins) == ("74HC00", ["ENCODER_A", "ENCODER_A"])
@@ -1836,36 +1911,73 @@ def test_a_purge_keeps_the_head_in_reverse_for_the_whole_of_its_park(graph):
     )
 
 
-def test_the_index_hold_is_two_stages_set_by_the_index_and_cleared_by_the_step_clock(
-        graph):
-    """THE STRUCTURAL STATEMENT OF TASK 9d STEP 8g's FIX (W', Jake's decision 2026-11-07).
-    Two 74HC74 stages, both SET asynchronously while `ENCODER_Z` is HIGH (through one
-    Schmitt inverter), both clocked by the free-running `STEP_CLK`, stage 1's D on GND and
-    stage 2's on stage 1: so the hold covers every instant the rotor is in the window and
-    clears at the SECOND rising `STEP_CLK` edge after it leaves -- at least one full period,
-    whichever of `Z` and the A/B edge at the same boundary comes first. One stage would
-    hold for zero to one period, and zero is the race. `ZHOLD_N` is stage 2's ~Q and is the
-    only thing the hold drives; the behaviour is in the families b and c tests and their
-    negative control."""
+def test_near_is_two_stages_set_by_the_index_and_cleared_only_by_forward_b_motion(graph):
+    """THE STRUCTURAL STATEMENT OF TASK 9d STEP 8g's FIX, NB (ruling R-L43; it replaced W',
+    which used the same three parts). NEAR is one 74HC74, both stages SET asynchronously
+    while `ENCODER_Z` is HIGH (through one Schmitt inverter), each CLOCKED BY ONE EDGE OF
+    CHANNEL B, with D chosen so that a FORWARD B edge loads 0 and a backward one loads 1:
+      stage 1  C = ENCODER_B (B rising),   D = ENCODER_A_N
+      stage 2  C = ENCODER_B_N (B falling), D = ENCODER_A
+    (forward is 00 -> 10 -> 11 -> 01 -> 00, the samplers' convention: B rises forward with A
+    HIGH and falls forward with A LOW). Each stage's ~RD is the OTHER stage's Q, so the
+    first forward B edge taken with `Z` LOW clears that stage, which holds the other clear,
+    and both stay locked clear (a 74HC74 ignores its clock while ~RD is LOW) until `Z` is
+    HIGH again. A backward edge loads 1 and an edge while `Z` is HIGH is ignored (TI
+    SCLS094F Table 8-1: PRE L -> CLK X). Nothing clears it by time. `NEAR_N` is stage 1's ~Q
+    and is the only thing NEAR drives; stage 2's ~Q is no-connected. The behaviour is in the
+    families' tests, the offset axis's tests and their negative controls; the edge table is
+    checked just below this one."""
     part, ins = _driver(graph, "ENC_Z_N")
     assert (part, ins) == ("74HC14", ["ENCODER_Z"]), f"ENC_Z_N is {part}{tuple(ins)}"
-    ref1, m1 = dff_unit(graph, "ZHOLD_1")
-    ref2, m2 = dff_unit(graph, "ZHOLD_N")
-    want = {(ref1, m1["D"]): "GND", (ref1, m1["C"]): "STEP_CLK",
-            (ref1, m1["S"]): "ENC_Z_N", (ref1, m1["R"]): "+5V",
-            (ref1, m1["Q"]): "ZHOLD_1",
-            (ref2, m2["D"]): "ZHOLD_1", (ref2, m2["C"]): "STEP_CLK",
-            (ref2, m2["S"]): "ENC_Z_N", (ref2, m2["R"]): "+5V",
-            (ref2, m2["QN"]): "ZHOLD_N"}
+    for net, a in (("ENCODER_A_N", "ENCODER_A"), ("ENCODER_B_N", "ENCODER_B")):
+        assert _driver(graph, net) == ("74HC00", [a, a]), f"{net} is not NOT({a})"
+    ref1, m1 = dff_unit(graph, "NEAR_1")
+    ref2, m2 = dff_unit(graph, "NEAR_2")
+    want = {(ref1, m1["D"]): "ENCODER_A_N", (ref1, m1["C"]): "ENCODER_B",
+            (ref1, m1["S"]): "ENC_Z_N", (ref1, m1["R"]): "NEAR_2",
+            (ref1, m1["Q"]): "NEAR_1", (ref1, m1["QN"]): "NEAR_N",
+            (ref2, m2["D"]): "ENCODER_A", (ref2, m2["C"]): "ENCODER_B_N",
+            (ref2, m2["S"]): "ENC_Z_N", (ref2, m2["R"]): "NEAR_1",
+            (ref2, m2["Q"]): "NEAR_2"}
     got = {pin: graph.pin_net.get(pin) for pin in want}
-    assert got == want, f"the index hold is wired {got}, not {want}"
-    assert ref1 == ref2, "the hold's two stages are not the two units of one package"
-    gate_ref, gate_ins = gate_pins(graph, "DA_OR_ZHOLD")
-    zhold_in = [(gate_ref, p) for p in gate_ins if graph.pin_net[(gate_ref, p)] == "ZHOLD_N"]
-    assert sorted(graph.net_pins["ZHOLD_N"]) == sorted([(ref2, m2["QN"])] + zhold_in), (
-        f"ZHOLD_N reaches {graph.net_pins['ZHOLD_N']}; the hold must drive only "
-        f"DA_OR_ZHOLD's gate"
+    assert got == want, f"NEAR is wired {got}, not {want}"
+    assert ref1 == ref2, "NEAR's two stages are not the two units of one package"
+    assert (ref2, m2["QN"]) not in graph.pin_net, "stage 2's ~Q is not no-connected"
+    gate_ref, gate_ins = gate_pins(graph, "DA_OR_NEAR")
+    near_in = [(gate_ref, p) for p in gate_ins if graph.pin_net[(gate_ref, p)] == "NEAR_N"]
+    assert sorted(graph.net_pins["NEAR_N"]) == sorted([(ref1, m1["QN"])] + near_in), (
+        f"NEAR_N reaches {graph.net_pins['NEAR_N']}; NEAR must drive only DA_OR_NEAR's gate"
     )
+
+
+def test_near_is_cleared_by_forward_b_motion_out_of_the_window_and_by_nothing_else(graph):
+    """NEAR's edge table, as behaviour, on the zero-delay model. At `ALIGNED_ON` the window's
+    A/B state is 00 (AMT11 Figure 1's drawing: Z HIGH with A = B = 0), so channel B's first
+    forward edge after the window is its rise into count 2, and NEAR covers the window and
+    the count above it. A PRIME parks the rotor in the window, setting NEAR.
+      * Backward out of the window, through counts -1 to -4: two backward B edges (they load
+        1) and no clear. Waiting 50 ms there clears nothing: NEAR has no time term.
+      * Forward from the window: still set in count 1 (that boundary is an A edge), cleared
+        on entering count 2 (B rises forward with `Z` LOW), and still clear after a backward
+        walk to count 1 (the stages are locked clear until `Z` is HIGH again)."""
+    def near(bench):
+        return not bench.sim.net["NEAR_N"]
+    back = Bench(graph, ALIGNED_ON, release_phase=0.37, rest_offset=0.5)
+    assert in_index(back) and near(back), "the PRIME did not leave NEAR set in the window"
+    ws = window_start(back)
+    for k in range(1, 5):
+        move_between_doses(back, ws - k + 0.5)
+        assert near(back), f"NEAR cleared {k} count(s) BEHIND the window"
+    back.idle(50)
+    assert near(back), "NEAR cleared with time"
+    fwd = Bench(graph, ALIGNED_ON, release_phase=0.37, rest_offset=0.5)
+    ws = window_start(fwd)
+    move_between_doses(fwd, ws + 1.5)
+    assert near(fwd), "NEAR cleared on the window's upper boundary, an A edge"
+    move_between_doses(fwd, ws + 2.5)
+    assert not near(fwd), "NEAR did not clear when B rose forward into count 2"
+    move_between_doses(fwd, ws + 1.5)
+    assert not near(fwd), "a backward B edge out of count 2 set NEAR again"
 
 
 # ---------------------------------------------------------------------------
@@ -2605,8 +2717,8 @@ def test_p_ring_the_closure_does_not_depend_on_the_rings_amplitude(graph, amplit
     the dose -- every one but the dose's first transition until Task 9d Step 8f, which is
     what `test_a_dose_whose_first_edge_is_backwards_and_that_turned_nothing_is_refused`
     pins. A rotor already behind the window when the dose starts needs no backward
-    crossing during it; since Task 9d Step 8g the index hold sees the one that put it
-    there. There is no amplitude in that argument, which is why there is no amplitude in
+    crossing during it; since Task 9d Step 8g NEAR arms the samplers for the one that put
+    it there (to within the sub-count residual, P-INDEX). There is no amplitude in that argument, which is why there is no amplitude in
     the result."""
     assert not certifies_a_ring(graph, 210, amplitude=amplitude,
                                 rest_offset=rest_offset), (
@@ -2641,44 +2753,152 @@ def rotor_first_edge_back(t_re):
 
 
 def _arm_input(graph, net):
-    """(ref, pin) of `DA_OR_ZHOLD`'s gate input that carries `net` -- `DA_N` (Step 8f's
-    first-edge arm, as DOSE_ACTIVE OR ...) or `ZHOLD_N` (Step 8g's index hold)."""
-    ref, pins = gate_pins(graph, "DA_OR_ZHOLD")
+    """(ref, pin) of `DA_OR_NEAR`'s gate input that carries `net` -- `DA_N` (Step 8f's
+    first-edge arm, as DOSE_ACTIVE OR ...) or `NEAR_N` (Step 8g's detector, NEAR)."""
+    ref, pins = gate_pins(graph, "DA_OR_NEAR")
     hit = [p for p in pins if graph.pin_net[(ref, p)] == net]
-    assert len(hit) == 1, f"DA_OR_ZHOLD's gate has no single {net} input: {pins}"
+    assert len(hit) == 1, f"DA_OR_NEAR's gate has no single {net} input: {pins}"
     return ref, hit[0]
 
 
 def without_the_first_edge_arm(graph):
-    """Task 9d Step 8f's DOSE_ACTIVE arm removed, and nothing else: `DA_OR_ZHOLD`'s `DA_N`
-    input tied HIGH, so it is NAND(1, ZHOLD_N) = ZHOLD and `REV_ARM_EN` = OR(DOSE_PULSE,
-    ZHOLD). Until Step 8g this helper put `REV_ARM_EN`'s own DOSE_ACTIVE input on GND.
-    THE INDEX HOLD STAYS, and it covers part of what the arm covers: a rotor that starts
-    the dose IN the index window is watched by the hold as well, so its first edge
-    backwards is refused on this board too. A control that needs the samplers blind to the
-    dose's first edge from an in-window rest needs `armed_on_the_line_alone`."""
+    """Task 9d Step 8f's DOSE_ACTIVE arm removed, and nothing else: `DA_OR_NEAR`'s `DA_N`
+    input tied HIGH, so it is NAND(1, NEAR_N) = NEAR and `REV_ARM_EN` = OR(DOSE_PULSE,
+    NEAR). Until Step 8g this helper put `REV_ARM_EN`'s own DOSE_ACTIVE input on GND.
+    NEAR STAYS, and it covers part of what the arm covers: a rotor that starts the dose
+    IN the index window, or in the count above it, is watched by NEAR as well, so its first
+    edge backwards is refused on this board too. A control that needs the samplers blind to
+    the dose's first edge from an in-window rest needs `armed_on_the_line_alone`."""
     return rewired(graph, {_arm_input(graph, "DA_N"): "+5V"})
 
 
-def without_the_index_hold(graph):
-    """Task 9d Step 8g's index hold removed, and nothing else: `DA_OR_ZHOLD`'s `ZHOLD_N`
-    input tied HIGH, so ZHOLD can never arm the samplers and `DA_OR_ZHOLD` = NAND(DA_N, 1)
-    = DOSE_ACTIVE. Logically this is the board Step 8g started from (Step 8f's A); under
-    delays its DOSE_ACTIVE arm runs through one more 74HC00 than that board's did (9 ns typ,
-    23 ns max), which arms well before any commanded step can move the rotor. The real
-    board is BASE `a4ce7c0`, where families b and c were committed as 48 strict xfails."""
-    return rewired(graph, {_arm_input(graph, "ZHOLD_N"): "+5V"})
+def without_near(graph):
+    """Task 9d Step 8g's detector removed, and nothing else: `DA_OR_NEAR`'s `NEAR_N` input
+    tied HIGH, so NEAR can never arm the samplers and `DA_OR_NEAR` = NAND(DA_N, 1) =
+    DOSE_ACTIVE. Logically this is the board Step 8g started from (Step 8f's A); under
+    delays its DOSE_ACTIVE arm runs through DA_N's 74HC86 and one more 74HC00 than that
+    board's did -- 23 ns typ, 53 ns max more (Step 8g fix review 1, M2) -- which still arms
+    well before any commanded step can move the rotor. The real board is BASE `a4ce7c0`,
+    where families b and c were committed as 48 strict xfails. (Until NB this helper was
+    `without_the_index_hold`, tying W''s `ZHOLD_N` at the same pin.)"""
+    return rewired(graph, {_arm_input(graph, "NEAR_N"): "+5V"})
 
 
 def armed_on_the_line_alone(graph):
-    """Both of `DA_OR_ZHOLD`'s inputs tied HIGH, so it is NAND(1, 1) = 0 and `REV_ARM_EN` =
+    """Both of `DA_OR_NEAR`'s inputs tied HIGH, so it is NAND(1, 1) = 0 and `REV_ARM_EN` =
     OR(DOSE_PULSE, 0) = DOSE_PULSE: the samplers armed on the line alone, which is the
     board before Task 9d Step 8f, logically. That unit's inputs were tied to GND until Step
     8f; under delays this one arms one OR delay later than the pre-8f board did, which is
     the lenient direction for a control that has to certify. The real pre-8f board is on
     record separately, in `a30a34e`, where the first-edge cases failed as strict xfails."""
     return rewired(graph, {_arm_input(graph, "DA_N"): "+5V",
-                           _arm_input(graph, "ZHOLD_N"): "+5V"})
+                           _arm_input(graph, "NEAR_N"): "+5V"})
+
+
+def with_w_prime(graph):
+    """NB's NEGATIVE CONTROL BY REVERSION: the same 74HC74 rewired back to W', the board
+    placed before ruling R-L43 -- both stages set while `Z` is HIGH, both clocked by the
+    free-running STEP_CLK, stage 1's D on GND and stage 2's on stage 1, both ~RD on +5V,
+    stage 2's ~Q into `DA_OR_NEAR`'s gate. The cases W' failed (the dwell in the lower gap,
+    the NB review's hunt cases, the PRIME park's ring) must fail on this board again, or
+    they no longer show what NB changed."""
+    ref1, m1 = dff_unit(graph, "NEAR_1")
+    ref2, m2 = dff_unit(graph, "NEAR_2")
+    gate_ref, gate_pin = _arm_input(graph, "NEAR_N")
+    g = rewired(graph, {(ref1, m1["D"]): "GND", (ref1, m1["C"]): "STEP_CLK",
+                        (ref1, m1["R"]): "+5V", (ref1, m1["Q"]): "ZHOLD_1",
+                        (ref2, m2["D"]): "ZHOLD_1", (ref2, m2["C"]): "STEP_CLK",
+                        (ref2, m2["R"]): "+5V", (gate_ref, gate_pin): "ZHOLD_N"})
+    for ref, pin in ((ref1, m1["QN"]), (ref2, m2["Q"])):      # W' no-connected these
+        net = g.pin_net.pop((ref, pin))
+        g.net_pins[net].remove((ref, pin))
+        g.comp_pins[ref].remove(pin)
+        g.pin_type.pop((ref, pin))
+        g.pin_unit.pop((ref, pin))
+    g.add(ref2, m2["QN"], g.pin_unit[(ref2, m2["D"])], "output", "ZHOLD_N", g.lib_id[ref2])
+    return g
+
+
+def near_never_clears(graph):
+    """NB's CLEAR PATH REMOVED, and nothing else: both of NEAR's clocks tied to GND, so it is
+    set by `Z` and never cleared -- the samplers stay armed from the first index passage on.
+    That refuses more, never less (it is a superset of NB's arming), so it is the negative
+    control for NB's COST claims, not its certify ones: the PRIME park's ring costs a dose
+    again on it."""
+    ref1, m1 = dff_unit(graph, "NEAR_1")
+    ref2, m2 = dff_unit(graph, "NEAR_2")
+    return rewired(graph, {(ref1, m1["C"]): "GND", (ref2, m2["C"]): "GND"})
+
+
+PRE_8G = "a4ce7c0"      # Task 9d Step 8f done: the board Step 8g started from
+PRE_8G_PARTS = {"74HC86": 1, "74HC74": 8, "74LS27": 1, "74LS20": 2, "74HC00": 3,
+                "74HC14": 1, "74LS32": 2, "74HC193": 2, "74LS08": 2}
+
+
+def the_board_before_step_8g(sheets_dir):
+    """THE REAL NETLIST STEP 8g STARTED FROM, read out of git rather than rebuilt: commit
+    `a4ce7c0`'s own six sheets, written into `sheets_dir` and read by the same
+    `build_graph()`. Step 8f's A only -- `REV_ARM_EN` = OR(`DOSE_PULSE`, `DOSE_ACTIVE`), no
+    NEAR, no W' -- with that board's own gates and so its own delays, which `without_near`
+    (a rewire of the placed board, logically the same) does not have (Step 8g fix review 1,
+    M2; NB placement review 1, M5). Asserted to be that board before it is returned.
+    Returns None where this checkout has no git history (a `git archive` copy); the tests
+    that use it then compare against `without_near` alone, and
+    `test_the_real_board_before_step_8g_is_available` is skipped, so the gap shows."""
+    try:
+        names = subprocess.run(
+            ["git", "ls-tree", "--name-only", PRE_8G, "hardware/juicer/sheets/"],
+            cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout.split()
+        for name in names:
+            (sheets_dir / Path(name).name).write_bytes(subprocess.run(
+                ["git", "show", f"{PRE_8G}:{name}"], cwd=REPO_ROOT, capture_output=True,
+                check=True).stdout)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    g = build_graph(sheets_dir)
+    assert "NEAR_N" not in g.net_pins and "ZHOLD_N" not in g.net_pins
+    arm = [pin for pin in g.net_pins["REV_ARM_EN"]
+           if g.pin_type[pin] == "output"]
+    assert len(arm) == 1
+    ref, out = arm[0]
+    ins = {g.pin_net[(ref, p)] for p in g.comp_pins[ref]
+           if g.pin_unit[(ref, p)] == g.pin_unit[(ref, out)] and p != out}
+    assert ins == {"DOSE_PULSE", "DOSE_ACTIVE"}, (
+        f"{PRE_8G}'s REV_ARM_EN is OR{sorted(ins)}, not OR(DOSE_PULSE, DOSE_ACTIVE)")
+    return g
+
+
+@contextlib.contextmanager
+def simulating(board_parts):
+    """`Sim` checks that its device models cover exactly the placed witness stage
+    (`EXPECTED_PARTS`); a comparison board from another commit has a different stage. This
+    swaps the expectation for the duration, and restores it."""
+    saved, wanted = dict(EXPECTED_PARTS), dict(board_parts)
+    EXPECTED_PARTS.clear()
+    EXPECTED_PARTS.update(wanted)
+    try:
+        yield
+    finally:
+        EXPECTED_PARTS.clear()
+        EXPECTED_PARTS.update(saved)
+
+
+@pytest.fixture(scope="module")
+def pre_8g(tmp_path_factory):
+    """`the_board_before_step_8g`, once per module (None without git history)."""
+    return the_board_before_step_8g(tmp_path_factory.mktemp("pre_8g_sheets"))
+
+
+def test_the_real_board_before_step_8g_is_available(pre_8g):
+    """The comparison board the residual pins use is the real one. SKIPPED, visibly, in a
+    checkout with no git history (a `git archive` copy): the residual pins then compare NB
+    against `without_near` alone."""
+    if pre_8g is None:
+        pytest.skip(f"no git history here, so the netlist of {PRE_8G} cannot be read")
+    with simulating(PRE_8G_PARTS):
+        bench = Bench(pre_8g, ALIGNED_ON, release_phase=0.37, rest_offset=0.5)
+        _r, fall, turned = bench.dose(1)
+    assert fall is not None and turned == pytest.approx(1.0, abs=0.001)
 
 
 def rotor_first_edge_twitch(revolutions):
@@ -2722,9 +2942,9 @@ def test_a_dose_whose_first_edge_is_backwards_and_that_turned_nothing_is_refused
     WHAT THIS DID NOT CLOSE, AND TASK 9d STEP 8g DOES. A rotor that gets behind the window
     some OTHER way -- a backward settle between doses, or a PURGE's last step finished in
     reverse -- starts the dose behind it with `HOMED` true and needs no backward
-    transition during the dose at all. Step 8g's index hold arms the samplers while the
-    rotor is in the window, so that other way latches `STALL` too (families b and c,
-    below), and the closure has p >= 0."""
+    transition during the dose at all. Step 8g's detector, NEAR, arms the samplers while
+    the rotor is in the window and until it has moved forward out of it, so that other way
+    latches `STALL` too (families b and c, below), and the closure has p >= 0."""
     bench = Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset)
     assert encoder(bench.shaft, idx_start)[2], (
         "the park did not leave the rotor inside the index window, so this is not the "
@@ -2783,15 +3003,15 @@ def test_negative_control_arming_the_samplers_on_dose_pulse_alone_misses_the_fir
     refused through `REVERSED`.
     SINCE TASK 9d STEP 8g THERE ARE TWO ARMS THAT SEE IT, and the control says so rather
     than passing on the wrong one. Every case here starts with the rotor IN the index
-    window, and the index hold arms the samplers for as long as it is there -- so taking
-    away Step 8f's DOSE_ACTIVE arm alone (`without_the_first_edge_arm`) still refuses the
-    dose, through the hold. Only with both removed is it certified, so each is shown to be
+    window, and NEAR arms the samplers for as long as it is there -- so taking away Step
+    8f's DOSE_ACTIVE arm alone (`without_the_first_edge_arm`) still refuses the dose,
+    through NEAR. Only with both removed is it certified, so each is shown to be
     sufficient here and nothing else on the board can be what refuses it. (From a rest
     past the window this trajectory cannot reach the window at all; the twitch price test
     below is where Step 8f's arm is the only one.)"""
     for board, want, label in ((armed_on_the_line_alone(graph), True, "neither arm"),
                                (without_the_first_edge_arm(graph), False,
-                                "the index hold alone"),
+                                "NEAR alone"),
                                (graph, False, "both arms")):
         bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset)
         _r, fall, turned = bench.dose(1, rotor=rotor_first_edge_back(195.5), idle_tail=260)
@@ -2824,25 +3044,39 @@ def test_the_price_of_sampling_the_first_edge_is_a_refused_first_transition_twit
     first transition means something moved it against the field. And the failure is loud
     and recoverable with one PRIME, where the alternative -- leaving the first transition
     unsampled -- certified a dose that turned nothing.
-    The board before Step 8f is `armed_on_the_line_alone` (both of `DA_OR_ZHOLD`'s inputs
-    tied off since Task 9d Step 8g, because the index hold would also refuse the twitch at
-    the rests that leave the rotor in the window)."""
-    before = armed_on_the_line_alone(graph)
+    The board before Step 8f is `armed_on_the_line_alone` (both of `DA_OR_NEAR`'s inputs
+    tied off since Task 9d Step 8g).
+    FOUR BOARDS SINCE NB (Step 8g fix review 1, I4, which applies to NB unchanged: no test
+    showed Step 8f's arm to be needed once a Step 8g detector was placed). The dose comes
+    50 ms after the PRIME (the minimum gap, spec Sec.3.1), and:
+      * the placed board refuses at every rest;
+      * Step 8f's arm alone (`without_near`) refuses at every rest -- it is what charges
+        the price;
+      * NEAR alone (`without_the_first_edge_arm`) refuses only at the pinned rests, the ones
+        that leave the rotor within NEAR's reach of the window (it has no time term, so the
+        50 ms changes nothing for it) -- everywhere else Step 8f's arm is the only arm;
+      * neither certifies at every rest."""
+    boards = {"placed": graph, "Step 8f's arm only": without_near(graph),
+              "NEAR only": without_the_first_edge_arm(graph),
+              "neither": armed_on_the_line_alone(graph)}
+    refused = {name: [] for name in boards}
     for rest_offset in REST_OFFSETS:
-        verdicts = []
-        for board in (graph, before):
+        for name, board in boards.items():
             bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset)
+            bench.idle(50)
             _r, fall, turned = bench.dose(1, rotor=rotor_first_edge_twitch(1))
             assert turned == pytest.approx(1.0, abs=0.001), (
                 f"the twitch trajectory itself under-delivered ({turned:.4f} rev)"
             )
-            verdicts.append(fall is not None)
-        assert verdicts == [False, True], (
-            f"at rest offset {rest_offset}, a full delivery whose first transition was a "
-            f"one-count backward twitch was {'certified' if verdicts[0] else 'refused'} by "
-            f"the placed board and {'certified' if verdicts[1] else 'refused'} by the board "
-            f"before Step 8f; the price is that the first is refused and the second is not"
-        )
+            if fall is None:
+                refused[name].append(rest_offset)
+    near_only = ([0.0, 0.5, 1.0] if idx_start == ALIGNED_ON else [0.0, 0.5, 7.0, 7.5])
+    want = {"placed": REST_OFFSETS, "Step 8f's arm only": REST_OFFSETS,
+            "NEAR only": near_only, "neither": []}
+    assert refused == want, (
+        f"a full delivery whose first transition was a one-count backward twitch was refused "
+        f"at {refused}; the pinned price is {want}"
+    )
 
 
 # ROTORS THAT START THE DOSE BEHIND THE INDEX WINDOW WITH `HOMED` TRUE (Task 9d Step 8g).
@@ -2857,12 +3091,20 @@ def test_the_price_of_sampling_the_first_edge_is_a_refused_first_transition_twit
 # In both the dose is then still for ~192 commanded steps and creeps those counts back in
 # late, so the re-entry is a fresh forward `Z` edge at v in [192, 223) and is honoured as
 # a revolution mark. Closure step (c) took p = 0 from P-POWERED, which gives p <= 0 only.
-# STEP 8g's FIX CLOSES BOTH (W', Jake's decision 2026-11-07): the index hold arms the
-# samplers while the rotor is in the window and for one to two STEP_CLK periods after, so
-# the only way from in the window to behind it -- across its lower edge, backwards -- is
-# sampled and latches `STALL`. The markers are off and every case passes as written; the
-# board without the hold certifies them again
-# (`test_negative_control_without_the_index_hold_families_b_and_c_are_certified`).
+# STEP 8g's FIX CLOSES BOTH. It was placed as W' (Jake's decision 2026-11-07) and replaced by
+# NB on the same parts (ruling R-L43): NEAR arms the samplers from the moment `Z` is HIGH
+# until channel B moves forward with `Z` LOW, so the only way from in the window to behind
+# it -- across its lower A/B boundary, backwards -- is sampled and latches `STALL`, however
+# long the rotor dwells first and wherever `Z`'s edge sits. The markers are off; the board
+# without NEAR certifies them again
+# (`test_negative_control_without_near_families_b_and_c_are_certified`).
+# FAMILY c's PURGE IS A TAP FROM A PRIMED BOX SINCE NB. Until NB it was a PURGE held for a
+# revolution from power-on. On NB that PURGE does not park: NEAR seeded set latches `STALL`
+# at power-on, and a hold that passes the index loops `STALL` and `PARK`'s both-LOW rows
+# until release, so the head stops where the button is let go
+# (`test_a_purge_whose_hold_passes_the_index_ends_without_its_park`). Family c needs the
+# park to run and finish its last step behind the window, and a 5-step tap after the
+# session's PRIME does that, at the same rests and the same counts behind.
 
 def settle_back_between_doses(bench, counts):
     """KEEPS P-POWERED -- it moves backwards, so it cannot lead the commanded phase -- and
@@ -2870,8 +3112,8 @@ def settle_back_between_doses(bench, counts):
     quadrature counts, one per sub-tick, then rests for the 50 ms minimum gap (§3.1). On
     the board before Step 8g's fix the samplers were disarmed throughout, because
     `REV_ARM_EN` was OR(`DOSE_PULSE`, `DOSE_ACTIVE`) and both are LOW; on the placed board
-    the index hold arms them while the rotor rests in the window, so the first count back
-    out of it latches `STALL`."""
+    NEAR arms them while the rotor rests in the window, so the first count back out of it
+    latches `STALL`."""
     for _ in range(counts):
         bench._sub(False, False, False, bench.commanded - 1.0)
     bench.idle(50)
@@ -2934,15 +3176,28 @@ def family_b(board, idx_start, rest_offset, counts, t_re, rotor_lag=0):
     return bench, fall, turned
 
 
-def family_c(board, idx_start, rest_offset, t_re, rotor_lag=0):
-    """FAMILY c on `board`: a PURGE, then a dose that sits still and creeps in late at
-    `t_re` from wherever the PURGE left the rotor. Returns (bench, fall, turned, behind),
-    or None if the PURGE left the rotor in the window (one rest offset in eight, at lag
-    0). With `rotor_lag` the rotor gets the 50 ms minimum gap to finish its last step."""
-    bench = Bench(board, idx_start, park=False, rest_offset=rest_offset, rotor_lag=rotor_lag)
-    bench.prime(release_phase=0.37, purge=True)
+def purge_tap(bench, rotor_lag=0):
+    """The PURGE family c is made from since NB: the session's PRIME has run (the Bench's
+    own park), then PURGE is tapped for 5 commanded steps and released, and the board's
+    reverse park runs back to the index. With `rotor_lag` the rotor gets the 50 ms gap to
+    finish its last PRIME park step before the tap, and after the PURGE's."""
     if rotor_lag:
         bench.idle(50)
+    bench.prime(purge=True, hold_steps=5)
+    if rotor_lag:
+        bench.idle(50)
+
+
+def family_c(board, idx_start, rest_offset, t_re, rotor_lag=0):
+    """FAMILY c on `board`: the session's PRIME, a PURGE tapped (`purge_tap`), then a dose
+    that sits still and creeps in late at `t_re` from wherever the PURGE's park left the
+    rotor. Returns (bench, fall, turned, behind), or None if the PURGE left the rotor in the
+    window or did not park (on NB a tap from a rest in the window, or on a lagging rotor,
+    can end without its park). With `rotor_lag` the rotor gets the 50 ms minimum gap to
+    finish its last step."""
+    bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
+                  rotor_lag=rotor_lag)
+    purge_tap(bench, rotor_lag)
     behind = counts_behind_the_window(bench)
     if not 1 <= behind <= 15:
         return None
@@ -2973,10 +3228,10 @@ def test_a_rotor_that_settles_back_between_doses_and_creeps_in_late_is_refused(
     independently at `ALIGNED_ON` 0.0 and 0.5, one count, t_re 195.5 and 215.5, under the
     zero-delay model, typ and max+tw.
 
-    SINCE THE FIX the index hold arms the samplers while the rotor rests in the window, so
-    the settle's first backward count out of it latches `STALL` before the dose begins,
-    and the dose is refused. Asserted here as well as the refusal, so that this case stays
-    a statement about the hold."""
+    SINCE THE FIX NEAR arms the samplers while the rotor rests in the window, so the
+    settle's first backward count out of it latches `STALL` before the dose begins, and
+    the dose is refused. Asserted here as well as the refusal, so that this case stays a
+    statement about NEAR."""
     bench = Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset)
     assert encoder(bench.shaft, idx_start)[2], (
         "the PRIME did not leave the rotor in the index window, so this is not family b"
@@ -2998,8 +3253,8 @@ def test_a_rotor_that_settles_back_between_doses_and_creeps_in_late_is_refused(
         f"{bench.sim.net['REVERSED']}"
     )
     assert stall_before_the_dose, (
-        "the dose was refused, but the settle out of the window did not latch STALL, so the "
-        "index hold is not what refused it"
+        "the dose was refused, but the settle out of the window did not latch STALL, so "
+        "NEAR is not what refused it"
     )
 
 
@@ -3042,11 +3297,14 @@ def test_a_dose_after_a_purge_that_creeps_into_the_window_late_is_refused(
     this rare. It does not make it harmless, so it must be refused.
 
     SINCE THE FIX it is refused at the PURGE's own last step: the crossing that clears
-    `PARK` also sets the index hold (`Z` is HIGH), so `REV_ARM` rises with `PARK_N`, and the
-    rest of that reverse step carries the rotor out of the window's lower edge, backwards,
-    in front of armed samplers. `STALL` latches there, before any dose. Asserted as well."""
-    bench = Bench(graph, idx_start, park=False, rest_offset=rest_offset)
-    bench.prime(release_phase=0.37, purge=True)
+    `PARK` also sets NEAR (`Z` is HIGH), so `REV_ARM` rises with `PARK_N`, and the rest of
+    that reverse step carries the rotor out of the window's lower edge, backwards, in front
+    of armed samplers. `STALL` latches there, before any dose. Asserted as well.
+    THE PURGE IS A 5-STEP TAP AFTER THE SESSION's PRIME SINCE NB (`purge_tap`; the block
+    comment above the families says why): it leaves the rotor at the same rests and the
+    same counts behind as the held PURGE from power-on did."""
+    bench = Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset)
+    purge_tap(bench)
     behind = counts_behind_the_window(bench)
     # The count is pinned exactly, as the case's id states it (Step 8g review 1, M6).
     assert behind == behind_want, (
@@ -3065,7 +3323,7 @@ def test_a_dose_after_a_purge_that_creeps_into_the_window_late_is_refused(
     )
     assert stall_at_the_purge, (
         "the dose was refused, but the PURGE's last step out of the window did not latch "
-        "STALL, so the index hold is not what refused it"
+        "STALL, so NEAR is not what refused it"
     )
 
 
@@ -3077,9 +3335,10 @@ def test_the_same_creep_after_the_purge_and_a_prime_is_refused(graph, idx_start,
     """FAMILY c's CONTROL, which must pass on the placed board and on any fix: the same
     PURGE, then the PRIME that P-PRIME-AFTER-PURGE requires, then the same creep. The
     PRIME's forward park ends on or past the window, so the creep carries the rotor
-    forward and away from it and nothing is honoured. Refused."""
-    bench = Bench(graph, idx_start, park=False, rest_offset=rest_offset)
-    bench.prime(release_phase=0.37, purge=True)
+    forward and away from it and nothing is honoured. Refused. (The PURGE is family c's
+    tap since NB.)"""
+    bench = Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset)
+    purge_tap(bench)
     behind = counts_behind_the_window(bench)
     if behind != behind_want:
         pytest.fail(f"the PURGE left the rotor {behind} counts behind, not {behind_want}")
@@ -3103,8 +3362,8 @@ def test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused(gr
     every rest offset.
 
     WHY IT IS REFUSED, SINCE TASK 9d STEP 8g's FIX: `STALL` LATCHES AT THE PURGE'S OWN LAST
-    STEP, before any dose. The crossing that clears `PARK` sets the index hold as well (`Z`
-    is HIGH), so the samplers are armed the moment `PARK_N` rises, and the rest of that
+    STEP, before any dose. The crossing that clears `PARK` sets NEAR as well (`Z` is HIGH),
+    so the samplers are armed the moment `PARK_N` rises, and the rest of that
     reverse step carries the rotor out of the window's lower edge backwards -- exactly where
     the PURGE leaves it behind the window, and nowhere else. The latched stall then refuses
     the dose. (On the board before the fix the reason was the trip: the rotor starts k
@@ -3115,14 +3374,31 @@ def test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused(gr
     recoverable with the PRIME -- and Jake's decision (2026-11-06) is that it costs nothing
     in use, because a PRIME always follows a PURGE by procedure.
 
+    SINCE NB THE PURGE HERE IS family c's TAP AFTER THE SESSION's PRIME (`purge_tap`), and
+    the pinned rests moved, for a board reason. UNDER THIS ZERO-DELAY MODEL, a tap from a
+    rest IN the window (on 0.0, before 7.0) carries the rotor backwards out of it with NEAR
+    set, so `STALL` latches during the tap and the park is aborted 40 counts behind (five
+    steps); the tap from on 0.5 and before 7.5 happens to park and end in the window. So
+    the healthy dose straight after is refused at every rest but those two, and `STALL` is
+    latched exactly where it is refused. THAT IS THE ZERO-DELAY MODEL's ANSWER, NOT THE
+    BOARD's (NB placement review 1, M6): at on 0.0 and before 7.0 a zero-delay settle
+    decides the race between the tap's first reverse step and PARK's set. Under typ,
+    max+tw and uniform12+tw the tap's park runs (195 steps) and ends in the window, and the
+    dose straight after is CERTIFIED there too -- refused at every rest but two per
+    alignment, on 0.0 and 0.5, before 7.0 and 7.5
+    (`test_p_prime_after_purge_under_the_timed_models`, tests/test_timed_model.py). Cost
+    direction only either way. (A PURGE HELD past the index usually ends without its park
+    and with `STALL` -- 69 / 82 / 88 % of holds at rotor lags 0 / 8 / 16, typ, not every
+    one: `test_a_purge_whose_hold_passes_the_index_ends_without_its_park`.)
+
     The harness could not show this until Step 8g: it read `DIR` on every sub-tick, so the
     park's last step turned round and left the rotor ON the window. IF A LATER CHANGE MOVES
     ANY POINT HERE, this test fails and says which: update P-PRIME-AFTER-PURGE's RESULT in
     `_place_witness()` and spec §6.1 with it."""
     refused_where = []
     for rest_offset in REST_OFFSETS:
-        bench = Bench(graph, idx_start, park=False, rest_offset=rest_offset)
-        bench.prime(release_phase=0.37, purge=True)
+        bench = Bench(graph, idx_start, release_phase=0.37, rest_offset=rest_offset)
+        purge_tap(bench)
         behind = counts_behind_the_window(bench)
         assert bench.sim.net["STALL"] == (behind > 0), (
             f"rest offset {rest_offset}: a PURGE that left the rotor {behind} counts behind "
@@ -3149,8 +3425,7 @@ def test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused(gr
             f"rest offset {rest_offset}: after the PURGE and then a PRIME, a healthy dose "
             f"was refused -- the PRIME P-PRIME-AFTER-PURGE requires does not recover it"
         )
-    want = [o for o in REST_OFFSETS
-            if (o >= 1.0 if idx_start == ALIGNED_ON else o < 7.0)]
+    want = [o for o in REST_OFFSETS if o != (0.5 if idx_start == ALIGNED_ON else 7.5)]
     assert refused_where == want, (
         f"a healthy dose straight after a PURGE is refused at rest offsets "
         f"{refused_where}, not the pinned {want}"
@@ -3164,16 +3439,15 @@ FAMILY_C_CASES = [(ALIGNED_ON, 1.0, 7), (ALIGNED_ON, 4.0, 4), (ALIGNED_ON, 7.5, 
 
 
 @pytest.mark.parametrize("family", ["b", "c"])
-def test_negative_control_without_the_index_hold_families_b_and_c_are_certified(graph,
-                                                                                family):
-    """TASK 9d STEP 8g's OWN CONTROL: tie `DA_OR_ZHOLD`'s `ZHOLD_N` input HIGH, so the index
-    hold can never arm the samplers (`without_the_index_hold` -- logically the board Step 8g
-    started from), and every family b and family c case above is CERTIFIED again, having
-    turned a few counts. The placed board refuses each of them (the two tests above), and
-    nothing else differs between the two boards, so nothing else can be what refuses them.
-    If this stops certifying, the refusals above have become some other mechanism's and the
-    hold is no longer shown to be what closes the hole."""
-    board = without_the_index_hold(graph)
+def test_negative_control_without_near_families_b_and_c_are_certified(graph, family):
+    """TASK 9d STEP 8g's OWN CONTROL: tie `DA_OR_NEAR`'s `NEAR_N` input HIGH, so NEAR can
+    never arm the samplers (`without_near` -- logically the board Step 8g started from), and
+    every family b and family c case above is CERTIFIED again, having turned a few counts.
+    The placed board refuses each of them (the two tests above), and nothing else differs
+    between the two boards, so nothing else can be what refuses them. If this stops
+    certifying, the refusals above have become some other mechanism's and NEAR is no longer
+    shown to be what closes the hole. (Until NB this tied W''s `ZHOLD_N` at the same pin.)"""
+    board = without_near(graph)
     certified = []
     if family == "b":
         cases = [(i, o, c, t) for i, o in FAMILY_B_CASES for c in (1, 4)
@@ -3189,7 +3463,7 @@ def test_negative_control_without_the_index_hold_families_b_and_c_are_certified(
             assert got is not None, f"{idx_start}, {rest_offset}: family c did not form"
             certified.append(got[1] is not None)
     assert all(certified), (
-        f"without the index hold, family {family} was certified in {sum(certified)} of "
+        f"without NEAR, family {family} was certified in {sum(certified)} of "
         f"{len(cases)} cases, not all: {[c for c, ok in zip(cases, certified) if not ok]}"
     )
 
@@ -3197,6 +3471,9 @@ def test_negative_control_without_the_index_hold_families_b_and_c_are_certified(
 # The lag axis plus the two small lags at which family b still forms on a lagging rotor
 # (Step 8g fix review 1, M3): on ROTOR_LAGS' own 8-24 it forms nowhere.
 FAMILY_LAGS = [0, 1, 2, 8, 16, 24]
+# Family c's tap (`purge_tap`) on NB, per lag: (rests where it forms and is refused, rests
+# where it forms only on the board without NEAR because NB's PURGE ended without its park).
+FAMILY_C_FORMS = {0: (16, 0), 1: (16, 0), 2: (18, 0), 8: (12, 8), 16: (4, 16), 24: (0, 20)}
 
 
 @pytest.mark.parametrize("lag", FAMILY_LAGS)
@@ -3205,7 +3482,7 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
     adds), at both alignments and every `REST_OFFSETS` value, creeping in at t_re 215.5 --
     in the tail, where no delay model's `EARLY_N` could refuse it for another reason.
     Wherever a family forms, the placed board refuses it, with `STALL` latched before the
-    dose by the index hold, and the board without the hold certifies it.
+    dose by NEAR, and the board without NEAR certifies it.
 
     WHERE EACH FAMILY FORMS DEPENDS ON THE LAG, and that is pinned, because it is a finding
     about the board rather than about the harness. Family b needs the PRIME to leave the
@@ -3219,26 +3496,36 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
     family-b mechanism is exercised on a lagging rotor at all (Step 8g fix review 1, M3).
     Family c forms at every rest a PURGE leaves the rotor behind: 16 of 20 at lags 0 and 1,
     18 at lag 2, and all 20 at 8, 16 and 24, where the extra step leaves it 2 to 13 counts
-    behind. Step 8g's fix closes both at every lag: its argument has no lag in it."""
-    no_hold = without_the_index_hold(graph)
+    behind. Step 8g's fix closes both at every lag: its argument has no lag in it.
+    SINCE NB, FAMILY c's PURGE IS A TAP AFTER THE SESSION's PRIME (`purge_tap`), and on a
+    lagging rotor NB's tap often ends WITHOUT ITS PARK (STALL latched, the head where the
+    tap left it: the PURGE change, pinned across lag in tests/test_timed_model.py). There
+    family c does not form on NB at all while it does on the board without NEAR; both
+    counts are pinned (`FAMILY_C_FORMS`), and together they are the rests the board without
+    NEAR forms it at."""
+    no_hold = without_near(graph)
     formed = {"b": [], "c": []}
+    aborted_c = []
     for idx_name, idx_start in (("on", ALIGNED_ON), ("before", ALIGNED_BEFORE)):
         for rest_offset in REST_OFFSETS:
             cell = (idx_name, rest_offset)
             for family in ("b", "c"):
                 runs = {}
-                for name, board in (("placed", graph), ("without the hold", no_hold)):
+                for name, board in (("placed", graph), ("without NEAR", no_hold)):
                     if family == "b":
                         runs[name] = family_b(board, idx_start, rest_offset, 1, 215.5,
                                               rotor_lag=lag)
                     else:
                         runs[name] = family_c(board, idx_start, rest_offset, 215.5,
                                               rotor_lag=lag)
-                assert (runs["placed"] is None) == (runs["without the hold"] is None), (
-                    f"lag {lag}, {cell}: family {family} formed on one board and not the "
-                    f"other, so the two runs are not the same case"
-                )
+                if family == "b" or runs["without NEAR"] is None:
+                    assert (runs["placed"] is None) == (runs["without NEAR"] is None), (
+                        f"lag {lag}, {cell}: family {family} formed on one board and not the "
+                        f"other, so the two runs are not the same case"
+                    )
                 if runs["placed"] is None:
+                    if runs["without NEAR"] is not None:
+                        aborted_c.append(cell)
                     continue
                 formed[family].append(cell)
                 bench, fall = runs["placed"][0], runs["placed"][1]
@@ -3247,9 +3534,9 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
                     f"{'CERTIFIED' if fall is not None else 'refused, but STALL had not latched before the dose'} "
                     f"on the placed board"
                 )
-                assert runs["without the hold"][1] is not None, (
-                    f"lag {lag}, {cell}: without the index hold family {family} was refused, "
-                    f"so the placed board's refusal is not shown to be the hold's"
+                assert runs["without NEAR"][1] is not None, (
+                    f"lag {lag}, {cell}: without NEAR family {family} was refused, "
+                    f"so the placed board's refusal is not shown to be NEAR's"
                 )
     want_b = {0: [("on", 0.0), ("on", 0.5), ("before", 7.0), ("before", 7.5)],
               1: [("on", 0.5), ("before", 7.5)],
@@ -3258,10 +3545,421 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
         f"at lag {lag} family b formed at {formed['b']}, not the pinned {want_b}"
     )
     want_c = {0: 16, 1: 16, 2: 18}.get(lag, 20)
-    assert len(formed["c"]) == want_c, (
-        f"at lag {lag} family c formed at {len(formed['c'])} of 20 rests, not the pinned "
-        f"{want_c}: {formed['c']}"
+    assert (len(formed["c"]), len(aborted_c)) == FAMILY_C_FORMS[lag], (
+        f"at lag {lag} family c formed on NB at {len(formed['c'])} of 20 rests and on the "
+        f"board without NEAR only at {len(aborted_c)} ({aborted_c}), not the pinned "
+        f"{FAMILY_C_FORMS[lag]}; on the board without NEAR it forms at {want_c}"
     )
+    assert len(formed["c"]) + len(aborted_c) == want_c
+
+# ---------------------------------------------------------------------------
+# THE INDEX-EDGE OFFSET AXIS (Task 9d Step 8g, NB). `Bench(index_edges=(lo, hi))` moves `Z`'s
+# lower and upper edges off the A/B count boundaries by a fraction of a count (`encoder()`).
+# Committed before NB's circuit, as the rotor-lag axis was committed before W''s price pin,
+# because the case that sank W' (Step 8g fix review 1, I2) lives on it and nowhere else.
+# ---------------------------------------------------------------------------
+
+# Full speed: one commanded step is COUNTS_PER_STEP counts in NSUB sub-ticks, 0.25 count per
+# sub-tick. A move between doses must not be faster. The NB review's random hunt moved the
+# rotor up to a whole count per sub-tick; in its two hits on NB (seeds 5263 and 5801, and in
+# one of W''s, 1459) the rotor jumped clean over a narrowed `Z` without ever presenting an
+# edge, and "certified" on every board: a harness artefact, not a rotor. `move_between_doses` refuses to do that.
+FULL_SPEED = COUNTS_PER_STEP / NSUB
+INDEX_EDGE_OFFSETS = [0.02, 0.125, 0.25]
+
+
+def window_start(bench):
+    """Absolute position of the lower A/B boundary of the index window's count nearest to
+    where the rotor is commanded: the point the offsets are measured from."""
+    rel = (bench.commanded - bench.idx_start) % CPR
+    if rel > CPR / 2:
+        rel -= CPR
+    return bench.commanded - rel
+
+
+def in_index(bench):
+    """`Z` as the encoder presents it at the rotor's present position, offsets included."""
+    return encoder(bench.shaft, bench.idx_start, bench.present, bench.idx_width,
+                   bench.index_edges)[2]
+
+
+def move_between_doses(bench, target, step=0.05):
+    """Between doses -- no STEP, `DOSE_ACTIVE` LOW, STEP_CLK running -- move the commanded
+    position to `target` in increments of at most `step` counts per sub-tick, which must
+    not exceed full speed (`FULL_SPEED`)."""
+    assert 0.0 < step <= FULL_SPEED, (
+        f"a {step}-count-per-sub-tick move is faster than the motor's full speed "
+        f"({FULL_SPEED}); it can skip a narrowed index window without presenting an edge"
+    )
+    j = 0
+    while abs(target - bench.commanded) > 1e-12:
+        d = max(-step, min(step, target - bench.commanded))
+        bench._sub(j % NSUB < NSUB // 2, False, False, bench.commanded + d)
+        j += 1
+
+
+def rotor_creep_fraction(counts, t_re):
+    """Still from the dose's start, then `counts` (any fraction) forward in steps of at most
+    one count per sub-tick, the last landing at `t_re` commanded steps."""
+    nsteps = max(1, math.ceil(counts - 1e-9))
+    start = t_re - (nsteps - 1) / NSUB
+
+    def traj(t):
+        if t < start - 1e-12:
+            return 0.0
+        j = int(round((t - start) * NSUB)) + 1
+        if j >= nsteps:
+            return counts
+        return counts - (nsteps - j)
+    return traj
+
+
+def test_the_index_edge_offset_axis_is_real(graph):
+    """THE AXIS NB's PLACEMENT ADDS, guarded as the others are. At (0, 0) `Z` is exactly the
+    floored-count window every test before it used. Each offset opens the band it is named
+    for, with A and B untouched: a lower GAP (lo > 0: `Z` LOW while A/B already read the
+    window's count), a lower OVERLAP (lo < 0: `Z` HIGH while A/B still read the count
+    below), and the same two at the upper edge. And the move helper refuses a move faster
+    than full speed, the harness artefact the NB review's hunt found."""
+    for idx_start in (ALIGNED_ON, ALIGNED_BEFORE, 5):
+        for i in range(-40, 40):
+            pos = idx_start + i / 8.0
+            want = ((math.floor(pos) - idx_start) % CPR) < IDX_WIDTH
+            assert encoder(pos, idx_start, index_edges=(0.0, 0.0))[2] == want
+            assert encoder(pos, idx_start)[:2] == encoder(pos, idx_start,
+                                                          index_edges=(0.25, -0.25))[:2]
+        for off in INDEX_EDGE_OFFSETS:
+            at = lambda rel, lo=0.0, hi=0.0: encoder(idx_start + rel, idx_start,
+                                                     index_edges=(lo, hi))
+            ref = lambda rel: encoder(idx_start + rel, idx_start)
+            assert at(off / 2, lo=off)[2] is False and ref(off / 2)[2] is True, "lower gap"
+            assert at((1 + off) / 2, lo=off)[2] is True
+            assert at(-off / 2, lo=-off)[2] is True and ref(-off / 2)[2] is False, (
+                "lower overlap")
+            assert at(1 - off / 2, hi=-off)[2] is False and ref(1 - off / 2)[2] is True, (
+                "upper gap")
+            assert at(1 + off / 2, hi=off)[2] is True and ref(1 + off / 2)[2] is False, (
+                "upper overlap")
+    bench = Bench(graph, ALIGNED_ON, park=False)
+    with pytest.raises(AssertionError, match="faster than the motor's full speed"):
+        move_between_doses(bench, 4.0, step=1.0)
+
+
+def two_stage_dwell(board, idx_start, rest_offset, lo, wait):
+    """Step 8g fix review 1's I2, with `Z`'s lower edge `lo` counts INSIDE the window's A/B
+    count. A PRIME parks the rotor in `Z`. Between doses it settles back into the lower gap
+    (to lo/2: `Z` falls, A and B do not move, no A/B transition at all), rests there `wait`
+    ms, then settles on back across the window's lower A/B boundary, half a count, and rests
+    50 ms. The dose sits still and creeps one count back in at t_re 215.5, a forward `Z` edge
+    at v >= 192. The rotor started the dose behind the window having turned 1/1600 rev.
+    Returns (bench, fall, turned), with `bench.stall_before_the_dose`."""
+    bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
+                  index_edges=(lo, 0.0))
+    assert in_index(bench), "the PRIME did not leave the rotor in Z, so this is not the case"
+    ws = window_start(bench)
+    move_between_doses(bench, ws + lo / 2.0)
+    assert not in_index(bench) and math.floor(bench.shaft) == math.floor(ws), (
+        "the first settle did not leave the rotor in the lower gap")
+    bench.idle(wait)
+    move_between_doses(bench, ws - 0.5)
+    bench.idle(50)
+    bench.stall_before_the_dose = bench.sim.net["STALL"]
+    _r, fall, turned = bench.dose(1, rotor=rotor_creep_fraction(1.0, 215.5), idle_tail=260)
+    assert turned == pytest.approx(1.0 / CPR, abs=1e-9)
+    return bench, fall, turned
+
+
+# W' certifies these (the hold has expired during the dwell, and the crossing out of the
+# window is an A/B edge with `Z` already LOW); a dwell of 0-1 ms is still inside the hold.
+INDEX_EDGE_DWELL_CASES = [
+    pytest.param(idx, off, lo, wait, id=f"{name}-{off}-lo{lo}-{wait}ms")
+    for name, idx, off in (("on", ALIGNED_ON, 0.5), ("before", ALIGNED_BEFORE, 7.5))
+    for lo in INDEX_EDGE_OFFSETS for wait in (3, 50)]
+
+
+@pytest.mark.parametrize("idx_start, rest_offset, lo, wait", INDEX_EDGE_DWELL_CASES)
+def test_a_rotor_that_dwells_in_the_lower_gap_then_leaves_backwards_is_refused(
+        graph, idx_start, rest_offset, lo, wait):
+    """FAMILY b WITH `Z`'s LOWER EDGE INSIDE THE WINDOW's A/B COUNT (Step 8g fix review 1, I2;
+    the design pass's family i2). Committed FAILING on W', which certifies every case here
+    having turned 1/1600 rev: W' arms for one to two STEP_CLK periods after `Z` falls, so a
+    rotor that rests in the gap between `Z`'s edge and the A/B boundary for longer than that
+    crosses the boundary unarmed. W' needed `Z`'s lower edge to coincide with the A/B
+    boundary in POSITION, which P-INDEX did not state and this harness could not violate.
+    NB REFUSES EVERY CASE, by position rather than time: NEAR, set while `Z` was HIGH, is
+    cleared only by a forward B edge with `Z` LOW, and nothing in the dwell moves the rotor
+    forward, so the backward exit across the A/B boundary is sampled however long the rotor
+    waited first. Asserted: `STALL` latched by that exit, before the dose. The board without
+    NEAR and W' rebuilt from the same parts certify every case
+    (`test_negative_control_w_prime_and_a_near_that_never_clears_fail_the_new_cases`,
+    tests/test_timed_model.py)."""
+    bench, fall, turned = two_stage_dwell(graph, idx_start, rest_offset, lo, wait)
+    assert fall is None, (
+        f"Z's lower edge {lo} count inside the window's A/B count: a rotor that dwelt {wait} "
+        f"ms in the gap and then left backwards was CERTIFIED (fall at {fall}) having turned "
+        f"{turned:.6f} rev"
+    )
+    assert bench.stall_before_the_dose, "refused, but the backward exit did not latch STALL"
+
+
+def sub_count_settle(board, idx_start, rest_offset, edge, offset, t_re):
+    """THE SUB-COUNT RESIDUAL (P-INDEX), on `board`, with one of `Z`'s edges `offset` counts
+    off its A/B boundary:
+      "lower"   Z's lower edge at lo = offset (> 0: a lower GAP inside the window's count;
+                < 0: a lower OVERLAP in the count below). From a PRIME rest in Z (lo > 0) or
+                in the overlap (lo < 0), settle back to 0.05 below Z's lower edge, 50 ms,
+                then a stalled dose that creeps 0.10 count FORWARD at `t_re`.
+      "upper"   Z's upper edge at 1 + hi, hi = offset < 0 (an upper GAP). From a PRIME rest
+                in Z, settle forward to 0.05 past Z's upper edge, 50 ms, then a stalled dose
+                that creeps 0.10 count BACKWARD into Z at `t_re`.
+    Returns None where the PRIME does not leave the rotor where the case starts; otherwise
+    (bench, fall, turned, crossed), `crossed` meaning the settle crossed an A/B boundary."""
+    edges = (offset, 0.0) if edge == "lower" else (0.0, offset)
+    bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
+                  index_edges=edges)
+    ws = window_start(bench)
+    rel = bench.commanded - ws
+    if edge == "lower" and offset < 0:
+        if not offset <= rel < 0:
+            return None
+    elif not in_index(bench):
+        return None
+    if edge == "lower":
+        target, creep = ws + offset - 0.05, 0.10
+    else:
+        target, creep = ws + 1 + offset + 0.05, -0.10
+    move_between_doses(bench, target)
+    crossed = math.floor(bench.shaft) != math.floor(ws + rel)
+    bench.idle(50)
+    bench.stall_before_the_dose = bench.sim.net["STALL"]
+    _r, fall, turned = bench.dose(1, rotor=lambda t: 0.0 if t < t_re else creep,
+                                  idle_tail=260)
+    assert abs(turned) < 1.0 / CPR
+    return bench, fall, turned, crossed
+
+
+# MEASURED (zero-delay; the NB review's `residual.py` measured the same cells under typ):
+# (edge, offset) -> (runs that form, of 11 rests x 2 alignments x 2 t_re; and whether the
+# settle crosses an A/B boundary). Where it does not cross one, the case is the residual and
+# is CERTIFIED on every board; where it does (offsets of 0.02, under the settle's 0.05), NB
+# refuses it.
+RESIDUAL_CELLS = {("lower", 0.02): (10, True), ("lower", 0.125): (10, False),
+                  ("lower", 0.25): (10, False), ("lower", -0.02): (0, None),
+                  ("lower", -0.125): (2, False), ("lower", -0.25): (2, False),
+                  ("upper", -0.02): (14, True), ("upper", -0.125): (10, False),
+                  ("upper", -0.25): (10, False)}
+RESIDUAL_RESTS = [0.0, 0.25, 0.5, 0.9, 1.0, 2.0, 4.0, 6.0, 7.0, 7.5, 7.9]
+
+
+@pytest.mark.parametrize("edge, offset", sorted(RESIDUAL_CELLS))
+def test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges(
+        graph, pre_8g, edge, offset):
+    """THE RESIDUAL NB DOES NOT CLOSE, BY ITS SETTLE ROUTE, PINNED AS WHAT IT IS (the NB
+    review's condition 1, and its I1: the design pass stated only the lower edge). If one of
+    `Z`'s edges sits a fraction of a count off its A/B boundary, a rotor resting in `Z` can
+    settle across that `Z` edge without crossing any A/B boundary, and a stalled dose that
+    creeps the fraction back into `Z` -- FORWARD at the lower edge (gap or overlap),
+    BACKWARD at the upper edge -- at v >= 192 is honoured: CERTIFIED having turned under one
+    count. No sampler can see it, because no count boundary was crossed, so it is the same,
+    cell for cell, on NB, on the board without NEAR (`without_near`, logically Step 8g's
+    starting board) and on that board's real netlist (`a4ce7c0`, read out of git by
+    `the_board_before_step_8g`; where there is no git history, on the first two only). That
+    is P-INDEX in position, and G (spec Sec.6.1) is the reserve fix that would close it.
+    A SETTLE IS ONE OF THREE ROUTES: the board's own parks leave the rotor in the same gaps
+    with no motion between doses (NB placement review 1, I2), pinned under typ in
+    tests/test_timed_model.py section 12.
+    The other half of each pair is pinned too: at an offset of 0.02 the 0.05-count settle
+    DOES cross an A/B boundary, and NB refuses it with `STALL` latched by that crossing --
+    so the residual is exactly the sub-count band, at both edges and both creep
+    directions, and nothing wider."""
+    without = without_near(graph)
+    want_formed, want_crossed = RESIDUAL_CELLS[(edge, offset)]
+    formed = 0
+    for idx_start in (ALIGNED_ON, ALIGNED_BEFORE):
+        for rest_offset in RESIDUAL_RESTS:
+            for t_re in (193.5, 215.5):
+                got = sub_count_settle(graph, idx_start, rest_offset, edge, offset, t_re)
+                ref = sub_count_settle(without, idx_start, rest_offset, edge, offset, t_re)
+                assert (got is None) == (ref is None)
+                real = None
+                if pre_8g is not None:
+                    with simulating(PRE_8G_PARTS):
+                        real = sub_count_settle(pre_8g, idx_start, rest_offset, edge, offset,
+                                                t_re)
+                    assert (got is None) == (real is None)
+                if got is None:
+                    continue
+                formed += 1
+                bench, fall, turned, crossed = got
+                assert crossed is want_crossed, (
+                    f"{edge} {offset}, {idx_start} {rest_offset}: the settle "
+                    f"{'crossed' if crossed else 'did not cross'} an A/B boundary"
+                )
+                if crossed:
+                    # lower edge: the settle's own backward crossing latches STALL; upper
+                    # edge: the settle crosses forward, and the dose's backward creep back
+                    # across it latches STALL, with the samplers armed by DOSE_ACTIVE
+                    assert fall is None and bench.sim.net["STALL"], (
+                        f"{edge} edge {offset}, {idx_start} {rest_offset}, t_re {t_re}: a "
+                        f"settle across an A/B boundary was not refused by STALL on NB"
+                    )
+                    assert bench.stall_before_the_dose is (edge == "lower")
+                else:
+                    assert fall is not None and ref[1] is not None, (
+                        f"{edge} edge {offset}, {idx_start} {rest_offset}, t_re {t_re}: the "
+                        f"residual is no longer certified on "
+                        f"{'NB' if fall is None else 'the board without NEAR'} -- if a fix "
+                        f"(G) has closed it, update P-INDEX, spec Sec.6.1 and this pin"
+                    )
+                    assert real is None or real[1] is not None, (
+                        f"{edge} edge {offset}, {idx_start} {rest_offset}, t_re {t_re}: the "
+                        f"real pre-8g netlist ({PRE_8G}) refused the residual NB certified"
+                    )
+    assert formed == want_formed, (
+        f"{edge} edge {offset}: the case formed {formed} times, not the pinned {want_formed}"
+    )
+
+
+# Both of `Z`'s edges, independently, at +-0.02, +-0.125 and +-0.25 count (the NB review's
+# condition 2).
+EDGE_OFFSETS = ([(lo, 0.0) for lo in (-0.25, -0.125, -0.02, 0.02, 0.125, 0.25)]
+                + [(0.0, hi) for hi in (-0.25, -0.125, -0.02, 0.02, 0.125, 0.25)])
+
+
+@pytest.mark.parametrize("edges", EDGE_OFFSETS, ids=lambda e: f"lo{e[0]}-hi{e[1]}")
+def test_family_b_is_refused_at_every_index_edge_offset(graph, edges):
+    """FAMILY b ON THE INDEX-EDGE OFFSET AXIS: a PRIME, a settle back of 1, 2 or 4 WHOLE
+    counts between doses, and a dose that sits still and creeps the same counts back in at
+    t_re 215.5, with `Z`'s lower or upper edge off its A/B boundary. Wherever the PRIME
+    leaves the rotor in `Z`, NB refuses it with `STALL` latched by the settle -- at every
+    offset. (A whole-count settle always crosses the window's lower A/B boundary, so this
+    is family b, not the residual.) The board without NEAR certifies it wherever the creep
+    back in is a fresh `Z` rising edge; at a few cells it is not (a lower overlap that the
+    settle ends inside, or an upper overlap the rest starts in), and those are refused on
+    both boards. At least four cells per offset are certified without NEAR, so every
+    offset carries live cases."""
+    without = without_near(graph)
+    formed = live = 0
+    for idx_start in (ALIGNED_ON, ALIGNED_BEFORE):
+        for rest_offset in (0.0, 0.25, 0.5, 0.9, 7.0, 7.25, 7.5, 7.9):
+            for counts in (1, 2, 4):
+                runs = []
+                for board in (graph, without):
+                    bench = Bench(board, idx_start, release_phase=0.37,
+                                  rest_offset=rest_offset, index_edges=edges)
+                    if not in_index(bench):
+                        runs.append(None)
+                        continue
+                    settle_back_between_doses(bench, counts)
+                    stalled = bench.sim.net["STALL"]
+                    _r, fall, _t = bench.dose(1, rotor=rotor_creep_in(counts, 215.5),
+                                              idle_tail=260)
+                    runs.append((fall, stalled))
+                if runs[0] is None:
+                    continue
+                formed += 1
+                assert runs[0][0] is None and runs[0][1], (
+                    f"edges {edges}, {idx_start} {rest_offset}, {counts} counts: family b was "
+                    f"{'CERTIFIED' if runs[0][0] is not None else 'refused without STALL'}"
+                )
+                live += runs[1][0] is not None
+    assert formed >= 6 and live >= 4, (
+        f"edges {edges}: family b formed {formed} times and the board without NEAR certified "
+        f"{live} of them; the axis has stopped producing live cases"
+    )
+
+
+class SeededSim(Sim):
+    """`Sim` with NEAR's two stages powering up in a chosen state instead of the all-HIGH
+    seed (a real 74HC74 powers up indeterminate; the NB review, condition 5)."""
+    near_seed = None
+
+    def __init__(self, graph):
+        super().__init__(graph)
+        if self.near_seed is not None:
+            ref1, _m = dff_unit(graph, "NEAR_1")
+            for unit, q in zip((1, 2), self.near_seed):
+                self.ff[(ref1, unit)] = (q, not q)
+
+
+def seeded(near_seed):
+    return type(f"SeededSim{near_seed}", (SeededSim,), {"near_seed": near_seed})
+
+
+NEAR_SEEDS = {"set": (True, True), "clear": (False, False), "1 only": (True, False),
+              "2 only": (False, True)}
+
+
+@pytest.mark.parametrize("seed", sorted(NEAR_SEEDS))
+def test_near_s_power_up_state_is_safe_either_way(graph, seed):
+    """NEAR HAS NO POR, AND EVERY POWER-UP STATE IS SAFE IN THE CERTIFY DIRECTION (the NB
+    review, M4 and condition 5). With NEAR seeded in each of its four power-up states:
+      * a dose before any PRIME is refused (HOMED reads LOW until a park);
+      * family c from POWER-ON -- a PURGE held through the index, or tapped, then a creep in
+        late wherever it left the rotor behind -- is never certified;
+      * after the session's PRIME, family b is refused and a healthy dose certified.
+    AND THE COST, PINNED. In this harness the stall latch reads SET after power-on on every
+    board and every seed, NB's and the board without NEAR's alike: the samplers' all-HIGH
+    seed and POR release in the same settle, a power-up artefact the boards share (a real
+    board's power-up states are indeterminate; HOMED reads LOW either way, so nothing can
+    certify). What NEAR adds is that, coming up SET, it keeps the samplers armed after POR
+    -- POR does not reset it -- so a sampler that powers up "reversed" holds STALL latched
+    (the NB review, M4), and a PURGE cannot clear that: it moves only backwards, which never
+    clears NEAR, and its press puts PARK and STALL in their both-LOW rows. So a PURGE
+    released at once from power-on parks at every rest pinned below with NEAR clear (the
+    two mixed seeds resolve to clear: each stage's Q holds the other's reset), and at
+    fewer with NEAR set. The session's PRIME clears it whatever the seed: its forward
+    motion clears NEAR."""
+    near = NEAR_SEEDS[seed]
+    saved = globals()["Sim"]
+    globals()["Sim"] = seeded(near)
+    try:
+        for board in (graph, without_near(graph)):
+            bench = Bench(board, ALIGNED_ON, park=False, rest_offset=2.0)
+            assert bench.sim.net["STALL"], "the harness's power-up STALL has changed"
+            _r, fall, _t = bench.dose(1)
+            assert fall is None, f"NEAR {seed} at power-up: a dose before any PRIME certified"
+        parked = []
+        for idx_start in (ALIGNED_ON, ALIGNED_BEFORE):
+            for rest_offset in (0.5, 2.0, 5.0, 7.5):
+                bench = Bench(graph, idx_start, park=False, rest_offset=rest_offset)
+                bench.prime(purge=True, hold_steps=0)
+                if bench.park_travel:
+                    parked.append((idx_start, rest_offset))
+        want = ([(ALIGNED_ON, 2.0), (ALIGNED_BEFORE, 0.5), (ALIGNED_BEFORE, 2.0)]
+                if near == (True, True) else
+                [(i, o) for i in (ALIGNED_ON, ALIGNED_BEFORE) for o in (0.5, 2.0, 5.0, 7.5)
+                 if (i, o) != (ALIGNED_ON, 0.5)])
+        assert parked == want, (
+            f"NEAR {seed} at power-up: a PURGE released at once parked at {parked}, not the "
+            f"pinned {want}"
+        )
+        formed = 0
+        for idx_start in (ALIGNED_ON, ALIGNED_BEFORE):
+            for rest_offset in (0.5, 2.0, 5.0, 7.5):
+                for hold in (None, 0, 5):
+                    bench = Bench(graph, idx_start, park=False, rest_offset=rest_offset)
+                    bench.prime(release_phase=0.37, purge=True, hold_steps=hold)
+                    behind = counts_behind_the_window(bench)
+                    if not 1 <= behind <= 15:
+                        continue
+                    formed += 1
+                    _r, fall, _t = bench.dose(1, rotor=rotor_creep_in(behind, 215.5),
+                                              idle_tail=260)
+                    assert fall is None, (
+                        f"NEAR {seed} at power-up, {idx_start} {rest_offset}, PURGE "
+                        f"{hold}: family c from power-on was CERTIFIED"
+                    )
+        if not (near[0] and near[1]):
+            assert formed, f"NEAR {seed} at power-up: family c never formed from power-on"
+        got = family_b(graph, ALIGNED_ON, 0.5, 1, 215.5)
+        assert got is not None and got[1] is None, f"NEAR {seed}: family b after the PRIME"
+        bench = Bench(graph, ALIGNED_ON, release_phase=0.37, rest_offset=2.0)
+        assert not bench.sim.net["STALL"], f"NEAR {seed}: the PRIME left STALL latched"
+        assert bench.dose(1)[1] is not None, f"NEAR {seed}: a healthy dose after the PRIME"
+    finally:
+        globals()["Sim"] = saved
+
 
 def test_the_cheaper_direction_decodes_all_leave_a_hole(graph):
     """WHY FIX ROUND 4 IS THREE PACKAGES AND NOT ONE, measured rather than argued -- this
@@ -3880,7 +4578,10 @@ def test_negative_control_without_park_rev_a_purge_parks_forward(graph):
     assert len(inv) == 1
     pin = [p for p in graph.comp_pins[inv[0]] if graph.pin_net[(inv[0], p)] == "PARK_REV"]
     assert len(pin) == 1, "DIR's inverter no longer reads PARK_REV"
-    broken = rewired(graph, {(inv[0], pin[0]): "PURGE_ACTIVE"})
+    # Since NB, on the board without NEAR: a PURGE held from power-on does not park on NB
+    # at all (`test_the_rest_offset_axis_is_real`'s docstring says why), and this control is
+    # about DIR, which NEAR does not touch.
+    broken = rewired(without_near(graph), {(inv[0], pin[0]): "PURGE_ACTIVE"})
     bench = Bench(broken, ALIGNED_ON, park=False)
     bench.prime(release_phase=0.4, purge=True)
     assert bench.park_travel > 0, (
@@ -3932,13 +4633,17 @@ def test_a_purge_and_its_park_run_backwards_from_end_to_end(graph):
     simulated inverter at every step's STEP edge, as the translator latches it (on every
     sub-tick until Task 9d Step 8g), so it cannot do that again.
 
-    THE DOSE AT THE END CERTIFIES HERE BECAUSE OF THE REST OFFSET, 0.0 (Task 9d Step 8g):
+    THE DOSE AT THE END CERTIFIES HERE BECAUSE OF THE REST OFFSET, 0.5 (Task 9d Step 8g):
     at that offset the purge's last step ends inside the index window. At any offset of
     one count or more the purge leaves the rotor behind the window and the next healthy
     dose is refused -- the behaviour premise P-PRIME-AFTER-PURGE accepts, pinned in
-    `test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused`."""
-    bench = Bench(graph, ALIGNED_ON, park=False)
-    parked = bench.prime(release_phase=0.4, purge=True)
+    `test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused`.
+    SINCE NB THIS IS A 5-STEP PURGE TAP AFTER THE SESSION's PRIME, at rest offset 0.5, for
+    a board reason: until NB it was a PURGE held from power-on at rest 0.0, and on NB that
+    one does not park (NEAR set at power-up latches STALL at power-on, and a hold through
+    the index ends without its park), so it could not show the park's direction at all."""
+    bench = Bench(graph, ALIGNED_ON, release_phase=0.37, rest_offset=0.5)
+    parked = bench.prime(purge=True, hold_steps=5)
     assert parked <= STEPS_PER_REV + 2, f"the reverse park ran {parked} steps"
     assert bench.park_dirs <= {-1.0}, (
         f"the board drove DIR forward during a purge's park (directions seen: "

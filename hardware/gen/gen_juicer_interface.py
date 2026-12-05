@@ -362,7 +362,7 @@ def _place_input_chain(sch, refs):
     discipline wl-sync's own place_octal_buffer()/place_debounce_inverter() establish
     ("never leave a CMOS gate input floating, even on a channel that drives nothing").
     UNIT 2 IS NOT THIS SHEET'S (Task 9d Step 8g): it inverts the rotor encoder's index,
-    ENCODER_Z -> ENC_Z_N, for the witness stage's index hold on the sequencer sheet. It
+    ENCODER_Z -> ENC_Z_N, for the witness stage's NEAR latch on the sequencer sheet. It
     was spare, and spending it costs no package; see the comment at its placement below.
     It shares this package's die and supply with REWARD_IN's gate and no signal: the two
     units have no net in common.
@@ -408,11 +408,14 @@ def _place_input_chain(sch, refs):
     ox, oy = pin_pos(X_U2, Y_U2, p1["2"])
     sch.label("REWARD_IN", ox, oy)  # contract net
 
-    # UNIT 2 IS THE WITNESS STAGE'S INDEX INVERTER (Task 9d Step 8g, W'): ENCODER_Z ->
-    # ENC_Z_N, both global labels, so the encoder's index crosses from the sequencer sheet
-    # (where its connector and every other consumer are) to this package and back. It sets
-    # the two-stage index hold placed in gen_juicer_sequencer.py's _place_witness() for as
-    # long as the rotor is in the index window. A spare unit of a part already placed, so
+    # UNIT 2 IS THE WITNESS STAGE'S INDEX INVERTER (Task 9d Step 8g; placed for W', and
+    # unchanged since ruling R-L43 rewired W''s flip-flop into NB): ENCODER_Z -> ENC_Z_N,
+    # both global labels, so the encoder's index crosses from the sequencer sheet (where its
+    # connector and every other consumer are) to this package and back. It drives the
+    # asynchronous SET of NEAR -- two 74HC74 stages, set while Z is HIGH -- placed in
+    # gen_juicer_sequencer.py's _place_witness(). It only SETS them, while the rotor is in
+    # the index window; what clears NEAR is a forward B edge with Z LOW, on the sequencer
+    # sheet, not anything here. A spare unit of a part already placed, so
     # no package and no BOM line: the same SN74HCT14D (TI SCLS225G) as unit 1 and the
     # sequencer's shared inverter, on the same +5V/GND as the rest of the logic, decoupled
     # by this package's own 100nF. Its input sees the encoder's 5 V CMOS push-pull Z
