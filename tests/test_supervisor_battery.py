@@ -9,6 +9,10 @@ import pytest
 
 from wl_juicer.supervisor import (
     ADC_FULL_SCALE,
+    VDDA_MAX_MV,
+    VDDA_MIN_MV,
+    VREFINT_CAL_MAX,
+    VREFINT_CAL_MIN,
     VBAT_MIN_SAMPLES,
     VBAT_OFF_MV,
     VBAT_ON_MV,
@@ -22,8 +26,9 @@ from wl_juicer.supervisor import (
     battery_step,
     supervisor_tick,
     vbat_mv_from_adc,
+    vbat_reading,
 )
-from wl_juicer.witness import ConfigAnnouncement, Dose, volume_ul
+from wl_juicer.witness import ConfigAnnouncement, Dose, Transition, volume_ul
 
 from tests.supervisor_board import (
     ARMED_MS,
@@ -55,16 +60,27 @@ def test_the_thresholds_and_the_filter_are_the_specs():
 
 def test_the_threshold_leaves_the_dose_sag_above_the_torque_floor():
     """6.55 V less parent section 5.4's 134 mV dose sag is 6.416 V, at or above the 6.4 V floor
-    where parent section 5.1 analysed the torque margin. Task 8 checks the measurement's own
-    error against the 16 mV left."""
+    where parent section 5.1 analysed the torque margin: a lower bound, not the mechanism.
+
+    On the drive sheet as drawn the phases hold 2 x 0.68 A between doses
+    (gen_juicer_drive.py:24-29, :600-615), so a rested reading is already loaded by about
+    I_hold x R_pack, ~136 mV at section 5.4's ~100 mOhm, and stepping draws no more. At the off
+    threshold the motor then sees about 6.55 V, ~150 mV above the floor. Owner question: plan
+    Task 5 report, concern 1. Task 8 budgets the measurement's error against whichever margin
+    that answer makes real."""
     assert VBAT_OFF_MV - DOSE_SAG_MV == 6416 >= 6400
+    hold_sag_mv = 2 * 680 * 100 // 1000                # 2 x 0.68 A x 0.1 Ohm
+    assert hold_sag_mv == 136 and VBAT_OFF_MV - 6400 == 150
 
 
 # ------------------------------------------------------------- the ADC conversion
 
 # VBAT = 7000 mV is 1750 mV at PA0 through the sheet's 10k + 20k over 10k string. The chip's
 # VREFINT_CAL is 1654 (its VREFINT read at VDDA = 3.0 V); its VREFINT is then
-# 1654 * 3000 / 4095 = 1211.7 mV. Each raw value is round(V / VDDA * 4095):
+# 1654 * 3000 / 4095 = 1211.7 mV. (Not the brief's 1655: with it the 3.465 V reads are
+# (2068, 1433), which floor to 6998, outside the brief's own {6999, 7000}. The fault is the
+# brief's assertion, which is tighter than two rounded 12-bit codes allow; the bound is the
+# 5 mV pinned below. Review 1 re-derived it.) Each raw value is round(V / VDDA * 4095):
 #   VDDA 3.000 V: VBAT_ADC 1750 / 3000 * 4095 = 2388.75 -> 2389; VREFINT -> 1654
 #   VDDA 3.300 V: 1750 / 3300 * 4095 = 2171.59 -> 2172;  1211.7 / 3300 * 4095 = 1503.6 -> 1504
 #   VDDA 3.465 V: 1750 / 3465 * 4095 = 2068.18 -> 2068;  1211.7 / 3465 * 4095 = 1432.0 -> 1432
@@ -193,7 +209,7 @@ def test_a_late_tick_closes_the_window_and_starts_the_next_from_itself():  # Rev
 
 GOOD_RAW = RawInputs(abd_out=1, float_sw=0, bypass=0,
                      preset_samples=pack_samples(cascade_read(200)),
-                     vbat_raw=2389, vrefint_raw=1654,         # 7000 mV at VDDA 3.0 V
+                     vbat_raw=2259, vrefint_raw=1564,   # 7000 mV at VDDA 3.172 V, +3V3's low
                      gate=1, step_count=0, tube_button=1, queue_overflow=0)
 
 
@@ -214,15 +230,16 @@ def test_the_tick_converts_with_the_calibration_it_was_powered_up_with():
     s = SupervisorState.at_power_up(0, vrefint_cal=VREFINT_CAL)
     assert s.vrefint_cal == VREFINT_CAL
     s, _ = supervisor_tick(s, GOOD_RAW, 0, BUILD)
-    assert s.battery.window_sum == vbat_mv_from_adc(2389, 1654, VREFINT_CAL) == 7000
+    assert s.battery.window_sum == vbat_mv_from_adc(2259, 1564, VREFINT_CAL) == 7000
 
 
 def test_with_no_calibration_the_battery_never_reads_ok():
-    """at_power_up's default vrefint_cal of 0 reads every VBAT as 0 mV: fail-safe."""
+    """at_power_up's default vrefint_cal of 0 is no calibration: every tick is no reading, so
+    every window closes not OK, with no figure to report (fix round 1, I-1)."""
     s = SupervisorState.at_power_up(0)
     for t in range(3001):
         s, out = supervisor_tick(s, GOOD_RAW, t, BUILD)
-    assert (s.battery.ok, s.battery.filtered_mv, out.arm_sw_mcu) == (False, 0, 0)
+    assert (s.battery.ok, s.battery.filtered_mv, out.arm_sw_mcu) == (False, None, 0)
 
 
 @pytest.mark.parametrize("field", ["vbat_raw", "vrefint_raw"])
@@ -313,3 +330,113 @@ def test_a_recovered_battery_rearms_only_at_6750_and_through_a_new_announcement(
     assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
     assert [e.t_ms for e in ev if isinstance(e, ConfigAnnouncement)][1] > 10_000
     assert volume_ul(ev, DEC_MAX) == 0.0
+
+
+# ------------------------------------------- plausibility (review 1, I-1; ruling F-R4)
+#
+# DS12991 Rev 6 (June 2025): VREFINT is 1.182 / 1.212 / 1.232 V min / typ / max over
+# -40 < TJ < 105 C (Table 24, p.42); VREFINT_CAL is its raw reading at 30 C +- 5 C,
+# VDDA = VREF+ = 3.0 V +- 10 mV (Table 6, p.22); VDD/VDDA is 2.0-3.6 V (Table 21, p.41).
+# Written here from the document, not read from the module.
+
+def test_the_calibration_band_is_derived_from_ds12991():
+    lowest = round(1182 * 4095 / 3010)       # the lowest VREFINT, read at the highest VDDA
+    highest = round(1232 * 4095 / 2990)      # the highest VREFINT, read at the lowest VDDA
+    assert (VREFINT_CAL_MIN, VREFINT_CAL_MAX) == (lowest, highest) == (1608, 1687)
+
+
+def raw_at(cal, vdda_mv, vbat_mv=7000):
+    """The pair a chip with this calibration word converts at this VDDA."""
+    vrefint_mv = cal * 3000 / 4095
+    return round(vbat_mv / 4 / vdda_mv * 4095), round(vrefint_mv / vdda_mv * 4095)
+
+
+@pytest.mark.parametrize("cal, plausible", [(1607, False), (1608, True), (1654, True),
+                                            (1687, True), (1688, False), (0xFFFF, False),
+                                            (0, False)])
+def test_a_calibration_word_outside_the_band_is_no_calibration(cal, plausible):
+    vbat_raw, vrefint_raw = raw_at(max(cal, 1), 3300)
+    got = vbat_reading(vbat_raw, vrefint_raw, cal)
+    if plausible:
+        assert got == vbat_mv_from_adc(vbat_raw, vrefint_raw, cal) and abs(got - 7000) <= 5
+    else:
+        assert got is None
+
+
+def test_the_vdda_band_holds_the_sheets_3v3_and_ds12991s_ceiling():
+    """+3V3's worst case is 3.172-3.503 V (gen_juicer_power.py:590-591). The implied VDDA's own
+    error (VREFINT_CAL's +-10 mV condition, Table 24's 7.5 mV temperature spread and 1200 ppm/V,
+    a code of rounding) is a few tens of mV, inside the 72 mV left below 3.172 V. 3.6 V is
+    Table 21's VDD/VDDA maximum."""
+    assert (VDDA_MIN_MV, VDDA_MAX_MV) == (3100, 3600)
+    assert VDDA_MIN_MV < 3172 and 3503 < VDDA_MAX_MV
+
+
+@pytest.mark.parametrize("vrefint_raw, reading", [
+    (1600, True),     # VDDA 3000 * 1654 / 1600 = 3101.3 mV
+    (1601, False),    # 3099.3 mV: below the band
+    (1379, True),     # 3598.3 mV
+    (1378, False),    # 3600.9 mV: above it
+    (3, False),       # VREFEN unset, or too short a sampling time: VDDA reads 1654 V
+    (0, False),
+    (4095, False),    # stuck at full scale: VDDA reads 1.2 V
+])
+def test_a_pair_implying_vdda_outside_the_band_is_no_reading(vrefint_raw, reading):
+    got = vbat_reading(2200, vrefint_raw, 1654)
+    assert (got is not None) is reading
+    if reading:
+        assert got == vbat_mv_from_adc(2200, vrefint_raw, 1654)
+
+
+def mixed_window(good, bad, unread_unrested=0):
+    """On after a 7000 mV window, then a window of `good` rested readings of 6000 mV, `bad`
+    rested ticks with no reading, and the rest unrested; returned after it closes."""
+    b = BatteryMonitor.at_power_up(0)
+    for t in range(1000):
+        b = battery_step(b, 7000, True, t)
+    for k, t in enumerate(range(1000, 2000)):
+        if k < good:
+            b = battery_step(b, 6000, True, t)
+        elif k < good + bad:
+            b = battery_step(b, None, True, t)
+        else:
+            b = battery_step(b, None, False, t)
+    return battery_step(b, None, False, 2000)
+
+
+def test_a_window_whose_rested_ticks_mostly_gave_no_reading_closes_not_ok():
+    """"Mostly" is more than half: window_bad > window_n. Such a window closes not OK, with no
+    figure, whatever it held; exactly half still averages its readings."""
+    b = mixed_window(good=200, bad=201)
+    assert (b.ok, b.filtered_mv) == (False, None)
+    b = mixed_window(good=200, bad=200)
+    assert (b.ok, b.filtered_mv) == (False, 6000)            # averaged: 6000 < 6550, off
+    b = mixed_window(good=0, bad=1)
+    assert (b.ok, b.filtered_mv) == (False, None)
+
+
+def test_no_reading_on_unrested_ticks_still_holds():
+    """The burst rule is unchanged: a window with no rested tick holds, readings or not."""
+    b = mixed_window(good=0, bad=0)
+    assert (b.ok, b.filtered_mv) == (True, 7000)
+
+
+@pytest.mark.parametrize("name", ["erased_vrefint_cal_on_a_5_v_pack",
+                                  "vrefint_reads_a_few_counts_on_a_5_v_pack"])
+def test_an_implausible_calibration_or_vrefint_never_arms_a_flat_pack(name):
+    """Review 1's probes: an erased 0xFFFF word read a 5.0 V pack as 198 V, and a VREFINT of 3
+    counts as 2506 V, and both armed. Now neither is a reading: never OK, no figure."""
+    board = SCENARIOS[name]()
+    assert board.t >= 5000
+    assert board.arm_writes == [] and board.tr == [Transition(0.0, 1)]
+    assert (board.state.battery.ok, board.state.battery.filtered_mv) == (False, None)
+
+
+def test_a_vrefint_lost_mid_session_withdraws_arm_within_a_window():
+    """Review 1's third probe: VREFINT reads 0 from ARMED_MS + 500.5 while the pack falls to
+    5.0 V. The window [4000, 5000) has no reading on any rested tick, so it closes not OK at
+    5000, and ARM_SW is withdrawn there. Before, the stale 7399 mV held OK for 60 s and more."""
+    board = SCENARIOS["vrefint_lost_mid_session_on_a_5_v_pack"]()
+    assert board.arm_writes == [(ARMED_MS, 1), (5000, 0)]
+    assert (board.state.battery.ok, board.state.battery.filtered_mv) == (False, None)
+    assert kinds_of(board.events(DEC_MAX))[-1] == "Fault"

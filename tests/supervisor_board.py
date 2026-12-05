@@ -83,9 +83,9 @@ RATE_GAP_MS = 50
 # The battery measurement, written from the sheets, not read from the supervisor.
 VBAT_ADC_NUM, VBAT_ADC_DEN = 10, 10 + 20 + 10    # 10k / (10k power sheet + 20k + 10k)
 DOSE_SAG_MV = 134                                # parent spec section 5.4, while stepping
-# This chip's VREFINT_CAL, and the VDDA ST's factory read it at: the plan brief's 3.0 V
-# (unverified against DS12991; Task 5's report). The model's VREFINT is whatever that makes it,
-# 1211.7 mV: the measurement is ratiometric, so any in-range value tests the same thing.
+# This chip's VREFINT_CAL, and the VDDA ST's factory read it at: 3.0 V (DS12991 Rev 6, Table 6,
+# p.22). The model's VREFINT is whatever that makes it, 1211.7 mV, Table 24's typical 1.212 V
+# (p.42): the measurement is ratiometric, so any in-range value tests the same thing.
 VREFINT_CAL = 1654
 VREFINT_CAL_VDDA_MV = 3000
 VREFINT_MV = VREFINT_CAL * VREFINT_CAL_VDDA_MV / 4095
@@ -860,10 +860,11 @@ def a_sustained_4_per_s_burst_on_a_7000_mv_battery():
     under VBAT_REST_MS, so no tick of the burst is rested, and the battery's figure holds at
     7000 mV. The pack's rested voltage drops to 6.9 V half a second into the burst, which no
     rested reading sees. It stops 50 ms after the last dose, still inside its rest. The rail is
-    3.0 V, where 7000 mV converts to exactly 7000 (3.3 V reads it 6999: adc_reading rounds)."""
+    3.172 V, +3V3's worst-case low (gen_juicer_power.py:591), where 7000 mV converts to exactly
+    7000 (3.3 V reads it 6999: adc_reading rounds)."""
     armed = BYPASS_ARMED_MS
     board = bypass_board()
-    board.at(0, vbat_mv=7000, vdda_mv=3000)
+    board.at(0, vbat_mv=7000, vdda_mv=3172)
     one_rev_doses(board, armed + 100, 20)
     board.at(armed + 600.5, vbat_mv=6900)
     return board.run(armed + 100 + 19 * 250 + 200 + 50)
@@ -904,3 +905,30 @@ def a_flat_battery_recovers_only_at_6750_mv():
     board.at(FLAT_AT_MS + 2000, vbat_mv=6700)
     board.at(FLAT_AT_MS + 5000, vbat_mv=6760)
     return board.run(FLAT_AT_MS + 7000 + frame_ms() + 500)
+
+
+# Review 1, I-1: readings that cannot be right. Each must end with ARM withheld.
+
+@scenario("erased_vrefint_cal_on_a_5_v_pack")
+def erased_vrefint_cal_on_a_5_v_pack():
+    """The calibration word reads 0xFFFF, as erased flash does. With it a 5.0 V pack converted
+    to 198 V."""
+    board = BoardModel(None, vrefint_cal=0xFFFF)
+    board.at(0, vbat_mv=5000)
+    return board.run(ARMED_MS + 2000)
+
+
+@scenario("vrefint_reads_a_few_counts_on_a_5_v_pack")
+def vrefint_reads_a_few_counts_on_a_5_v_pack():
+    """Every VREFINT conversion reads 3 counts: VREFEN left unset, or too short a sampling time
+    (DS12991 Table 24: tS_vrefint >= 4 us). With it a 5.0 V pack converted to 2506 V."""
+    return battery_from_power_up(vbat_mv=5000, vrefint_raw=3)
+
+
+@scenario("vrefint_lost_mid_session_on_a_5_v_pack")
+def vrefint_lost_mid_session_on_a_5_v_pack():
+    """Armed on 7.4 V; from ARMED_MS + 500.5 every VREFINT conversion reads 0 and the pack is at
+    5.0 V. The window [4000, 5000) has no reading on any rested tick."""
+    board = BoardModel(None)
+    board.at(ARMED_MS + 500.5, vrefint_raw=0, vbat_mv=5000)
+    return board.run(ARMED_MS + 500.5 + 4000)

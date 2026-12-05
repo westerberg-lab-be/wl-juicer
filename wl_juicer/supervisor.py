@@ -61,23 +61,41 @@ VBAT_ADC_DIVIDER = 4
 # The battery (firmware spec section 2, item 8; plan 2026-11-07 Task 5). ARM is withheld when
 # the rested pack voltage, averaged over a 1 s window, falls below VBAT_OFF_MV, and allowed
 # again once it reaches VBAT_ON_MV. Why 6.55 V: parent spec section 5.4 puts a dose's sag at
-# 134 mV (I x R_pack; bulk capacitance does not change it), so a pack resting at 6.55 V still
-# holds 6.55 - 0.134 = 6.416 V under a dose, at or above the 6.4 V floor where section 5.1
-# analysed the torque margin. Plan Task 8 checks whether the measurement's own error leaves
-# that true. The 200 mV band keeps a pack near the threshold from cycling ARM.
+# 134 mV (I x R_pack; bulk capacitance does not change it), so 6.55 - 0.134 = 6.416 V is a lower
+# bound on the motor's voltage under a dose, at or above the 6.4 V floor where section 5.1
+# analysed the torque margin. On the drive sheet as drawn (gen_juicer_drive.py:24-29, :600-615)
+# the phases hold ~1.36 A between doses, so the rested reading is already loaded by
+# ~I_hold x R_pack (~136 mV): at the threshold the loaded voltage is then ~6.55 V, ~150 mV above
+# the floor, and stepping draws no more. Owner question: plan Task 5 report, concern 1. Plan
+# Task 8 checks the measurement's own error against the margin that answer makes real. The
+# 200 mV band keeps a pack near the threshold from cycling ARM.
 VBAT_OFF_MV = 6550
 VBAT_ON_MV = 6750
 VBAT_WINDOW_MS = 1000        # consecutive windows; each window's rested samples are averaged
 VBAT_REST_MS = 100           # a tick is rested with no STEP edge on it and none this recently
 VBAT_MIN_SAMPLES = 100       # a window with fewer rested samples keeps the previous figure
-# VREFINT_CAL: the factory's reading of VREFINT, a 12-bit right-aligned halfword, taken at
-# VDDA = VREFINT_CAL_VDDA_MV. UNVERIFIED (plan Task 5 Step 1): no copy of DS12991 or RM0454,
-# and no kicad-happy datasheet extraction, exists in this repository, so the 3000 mV here is
-# the plan brief's figure, not one read from ST's document. The calibration value's address is
-# deliberately not written here for the same reason; the platform reads it (plan Task 13),
-# which must cite DS12991 for both.
+# VREFINT_CAL: ST's raw 12-bit reading of VREFINT, "acquired at a temperature of 30 C (+- 5 C),
+# VDDA = VREF+ = 3.0 V (+- 10 mV)", a halfword at 0x1FFF 75AA - 0x1FFF 75AB (DS12991 Rev 6,
+# June 2025, section 3.14.2, Table 6, p.22; archived at .superpowers/sdd/2026-09-12-wl-juicer/
+# datasheets/ST_DS12991_STM32G030_rev6.pdf). The platform reads it (plan Task 13) and passes it
+# in unfiltered; vbat_reading judges it.
 VREFINT_CAL_VDDA_MV = 3000
 ADC_FULL_SCALE = 4095        # 12-bit ADC
+# The calibration words a real chip can carry. VREFINT is 1.182 / 1.212 / 1.232 V min / typ /
+# max over -40 < TJ < 105 C (DS12991 Rev 6, Table 24, p.42), and the word is VREFINT read at a
+# VDDA of 3.000 V +- 10 mV (Table 6), so it lies between
+#   round(1182 * 4095 / 3010) = round(1608.07) = 1608   (the lowest VREFINT, the highest VDDA)
+#   round(1232 * 4095 / 2990) = round(1687.30) = 1687   (the highest VREFINT, the lowest VDDA).
+# A word outside is no calibration: an erased 0xFFFF read a 5.0 V pack as 198 V (review 1, I-1).
+VREFINT_CAL_MIN, VREFINT_CAL_MAX = 1608, 1687
+# The VDDA a conversion pair may imply, VREFINT_CAL_VDDA_MV * cal / vrefint_raw. VDDA is +3V3
+# (VREF+ tied to it, gen_juicer_sensors.py:974), whose worst case is 3.172-3.503 V
+# (gen_juicer_power.py:590-591). The implied figure's own error is a few tens of mV at most
+# (Table 6's +- 10 mV, Table 24's 7.5 mV spread and 1200 ppm/V, one code of rounding), so
+# 3.1 V leaves it 72 mV below the rail's low corner; 3.6 V is VDD/VDDA's maximum (Table 21,
+# p.41). Outside, the pair is no reading: a VREFINT of a few counts (VREFEN unset, or a sampling
+# time under Table 24's 4 us) read a 5.0 V pack as 2506 V.
+VDDA_MIN_MV, VDDA_MAX_MV = 3100, 3600
 DIP_WORD_BITS = 16
 
 
@@ -180,6 +198,20 @@ def vbat_mv_from_adc(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int |
         return None
     return ((VBAT_ADC_DIVIDER * VREFINT_CAL_VDDA_MV * vrefint_cal * vbat_raw)
             // (vrefint_raw * ADC_FULL_SCALE))
+
+
+def vbat_reading(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int | None:
+    """vbat_mv_from_adc, or None (no reading) when the inputs cannot be right: a calibration
+    word outside [VREFINT_CAL_MIN, VREFINT_CAL_MAX] is no calibration, and a pair implying a VDDA
+    outside [VDDA_MIN_MV, VDDA_MAX_MV] is no reading. The VDDA test is integer, as C does it:
+    VDDA_MIN_MV * vrefint_raw <= VREFINT_CAL_VDDA_MV * cal <= VDDA_MAX_MV * vrefint_raw, which
+    also refuses vrefint_raw == 0."""
+    if not VREFINT_CAL_MIN <= vrefint_cal <= VREFINT_CAL_MAX:
+        return None
+    implied = VREFINT_CAL_VDDA_MV * vrefint_cal
+    if not VDDA_MIN_MV * vrefint_raw <= implied <= VDDA_MAX_MV * vrefint_raw:
+        return None
+    return vbat_mv_from_adc(vbat_raw, vrefint_raw, vrefint_cal)
 
 
 def preset_from_serial(bits) -> int:
@@ -556,20 +588,23 @@ class BatteryMonitor:
     """The rested pack voltage over consecutive VBAT_WINDOW_MS windows.
 
     `filtered_mv` is the last window's integer mean of its rested samples (sum // n), or None
-    before any window has had VBAT_MIN_SAMPLES of them. `ok` carries the hysteresis: it turns on
+    before any window has had VBAT_MIN_SAMPLES of them, or after a window whose rested ticks
+    were mostly unread (then `ok` is False too, so nothing reports a figure). `ok` carries the hysteresis: it turns on
     at filtered_mv >= VBAT_ON_MV and off at filtered_mv < VBAT_OFF_MV, and is False until the
     first full window (Review Focus 4). The window under way started at `window_start_ms` and
-    holds `window_n` rested samples summing to `window_sum`."""
+    holds `window_n` rested samples summing to `window_sum`, and `window_bad` rested ticks that
+    gave no reading (review 1, I-1)."""
     filtered_mv: int | None
     ok: bool
     window_start_ms: int
     window_sum: int
     window_n: int
+    window_bad: int = 0
 
     @classmethod
     def at_power_up(cls, now_ms: int) -> BatteryMonitor:
         """No reading yet, so not ok: an MCU reset starts over, as POR does."""
-        return cls(None, False, now_ms, 0, 0)
+        return cls(None, False, now_ms, 0, 0, 0)
 
 
 def battery_step(b: BatteryMonitor, vbat_mv: int | None, rested: bool,
@@ -577,22 +612,32 @@ def battery_step(b: BatteryMonitor, vbat_mv: int | None, rested: bool,
     """One tick of the battery monitor. Pure.
 
     First, on the first tick at least VBAT_WINDOW_MS after the window's start (measured from
-    now_ms, so a late tick never stretches the next window), the window closes: with at least
-    VBAT_MIN_SAMPLES rested samples its mean becomes filtered_mv and `ok` follows the
-    hysteresis; with fewer, filtered_mv and `ok` are kept. The next window starts at now_ms.
-    Then this tick's sample joins the window under way if it is rested and is a reading
-    (vbat_mv not None). A sample taken while the motor steps carries the dose sag and is never
-    averaged: a sustained 4/s burst leaves no rested sample at all, so the figure holds."""
+    now_ms, so a late tick never stretches the next window), the window closes:
+    - if most of its rested ticks gave no reading (window_bad > window_n, more than half), it
+      closes not OK with no figure (filtered_mv None): a VREFINT or calibration that has gone
+      bad must not hold a stale OK (review 1, I-1);
+    - otherwise, with at least VBAT_MIN_SAMPLES rested samples, their mean becomes filtered_mv
+      and `ok` follows the hysteresis;
+    - otherwise filtered_mv and `ok` are kept.
+    The next window starts at now_ms. Then this tick joins the window under way if it is rested:
+    as a sample if it is a reading, as a bad tick if not (vbat_mv None). A tick taken while the
+    motor steps is neither: a sustained 4/s burst leaves no rested tick at all, so the figure
+    holds."""
     filtered, ok = b.filtered_mv, b.ok
-    start, total, n = b.window_start_ms, b.window_sum, b.window_n
+    start, total, n, bad = b.window_start_ms, b.window_sum, b.window_n, b.window_bad
     if elapsed_ms(now_ms, start) >= VBAT_WINDOW_MS:
-        if n >= VBAT_MIN_SAMPLES:
+        if bad > n:
+            filtered, ok = None, False
+        elif n >= VBAT_MIN_SAMPLES:
             filtered = total // n
             ok = filtered >= VBAT_OFF_MV if ok else filtered >= VBAT_ON_MV
-        start, total, n = now_ms, 0, 0
-    if rested and vbat_mv is not None:
-        total, n = total + vbat_mv, n + 1
-    return BatteryMonitor(filtered, ok, start, total, n)
+        start, total, n, bad = now_ms, 0, 0, 0
+    if rested:
+        if vbat_mv is None:
+            bad += 1
+        else:
+            total, n = total + vbat_mv, n + 1
+    return BatteryMonitor(filtered, ok, start, total, n, bad)
 
 
 def rested_at(r: RevolutionMonitor, now_ms: int) -> bool:
@@ -633,8 +678,9 @@ class SupervisorState:
         board's pulls already hold before the first tick. No overflow seen, and the revolution
         count resumed from `stored_revs`, the count the platform read from the flash log. The
         battery is not OK, and its first window starts at now_ms. `vrefint_cal` is the
-        factory calibration the platform read; its default, 0, reads every VBAT as 0 mV, so a
-        platform that never supplies it never arms."""
+        factory calibration the platform read, unfiltered; vbat_reading judges it. Its default,
+        0, is outside the band, so a platform that never supplies it gets no reading and never
+        arms."""
         if type(vrefint_cal) is not int or not 0 <= vrefint_cal <= 0xFFFF:
             raise ValueError(f"vrefint_cal must be a uint16 int, got {vrefint_cal!r}")
         return cls(LoopState(), None, False, 1, OverflowMonitor.at_power_up(),
@@ -684,9 +730,10 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     request). Pure.
 
     0. First, on every tick, frame or not, the revolution counter steps on the STEP count and
-       the tube button, and then the battery monitor on this tick's conversions, rested if
-       the counter has seen no STEP edge on this tick or within VBAT_REST_MS. The battery's
-       `ok` after this tick is the `battery_ok` that 1 reads.
+       the tube button, and then the battery monitor on this tick's reading (vbat_reading:
+       None if the calibration or the pair is implausible), rested if the counter has seen no
+       STEP edge on this tick or within VBAT_REST_MS. The battery's `ok` after this tick is
+       the `battery_ok` that 1 reads.
     1. The raw levels become ArmInputs through the level-meaning functions above.
     2. While a frame is playing, the CFG net is the level of the segment containing
        elapsed_ms(now_ms, start_ms). A tick that reads the ARM gate closed latches
@@ -713,7 +760,7 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     revs = revolution_step(s.revs, raw.step_count,
                            tube_reset_pressed_from_level(raw.tube_button), now_ms)
     battery = battery_step(s.battery,
-                           vbat_mv_from_adc(raw.vbat_raw, raw.vrefint_raw, s.vrefint_cal),
+                           vbat_reading(raw.vbat_raw, raw.vrefint_raw, s.vrefint_cal),
                            rested_at(revs, now_ms), now_ms)
     inputs = arm_inputs_from_levels(
         abd_out=raw.abd_out, bypass=raw.bypass, float_sw=raw.float_sw,

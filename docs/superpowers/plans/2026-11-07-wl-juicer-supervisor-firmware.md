@@ -792,9 +792,10 @@ Default suite: 1513 passed.
   dose sag) = 6.416 V, at or above the 6.4 V floor where the torque margin was analysed (parent
   §5.1). Task 8 checks whether the measurement's own error leaves that true.
 
-- [ ] **Step 1: Confirm `VREFINT_CAL`'s address and its VDDA from DS12991.** *(Not done: the
-  extraction could not run, and the controller's dispatch allowed the brief's figure, marked
-  unverified. See the Done note.)*
+- [x] **Step 1: Confirm `VREFINT_CAL`'s address and its VDDA from DS12991.** *(Fix round 1:
+  read from DS12991 Rev 6, archived at `.superpowers/sdd/2026-09-12-wl-juicer/datasheets/`:
+  Table 6, p.22, 0x1FFF 75AA–75AB at VDDA = 3.0 V ± 10 mV. Read from the PDF; the skill's
+  extraction pipeline was not run.)*
   - Invoke **kicad-happy:datasheets** through the Skill tool.
   - Record the revision, table and page in the constant's comment.
   - If the extraction cannot run, state the error and stop. Do not write a remembered figure.
@@ -829,16 +830,18 @@ def test_a_flat_battery_withdraws_arm_and_the_line_reads_fault():
 `supervisor.py`; `battery_ok_from_adc` is gone. `RawInputs` carries `vbat_raw` and
 `vrefint_raw`. The board model converts `env["vbat_mv"]` at `env["vdda_mv"]` through the
 sheet's 1/4 divider, and sags the pack 134 mV while the motor steps.
-- **Unverified:** `VREFINT_CAL_VDDA_MV = 3000` is the brief's figure. No DS12991 or RM0454 is
-  archived and no extraction exists, so its address is not written; Task 13 must cite DS12991
-  for both.
+- **Fix round 1 (review 1, ruling F-R4):** `vbat_reading` treats a calibration word outside
+  [1608, 1687] (DS12991 Tables 6 and 24) as no calibration. It treats a pair implying VDDA
+  outside 3.1–3.6 V as no reading. A window whose rested ticks were mostly unread closes not
+  OK. `VREFINT_CAL` is cited to DS12991 Rev 6, Table 6, p.22.
 - **Every scenario's first arm moves 1000 ms later:** the box announces only once the first
   full rested window has read the battery OK. Scenarios and pins moved with it; the report lists
   each.
 - **The STEP count now reaches ARM, through `rested` alone.** Task 4's independence sweep now
   holds each tick's rest fixed.
 - **For Jake (report, concern 1):** the drive sheet has no enable, so both phases hold current
-  between doses. A "rested" reading would then carry the holding load too.
+  between doses. A "rested" reading then carries the holding load too, so 6.416 V is a lower
+  bound and the margin is about 150 mV.
 
 The suites and the mutation results are in `task-5-report.md`.
 
@@ -891,6 +894,8 @@ The suites and the mutation results are in `task-5-report.md`.
   which refuses a request the board would queue and ARM falling during a dose.
 - **Task 4 review 1, (a):** say that `ovf` counts latch sets; blocked edges within ~5 ms of a
   counted one, or inside a flash stall that stretches its clear, merge into it.
+- **Task 5 review 1, H-5:** `vbat=` reports `filtered_mv`, which holds through bursts and thin
+  windows; the interface note must say it can be stale. It is `none` after an unread window.
 
 > **Task 4 re-review N-2 (carry in Step 1):** `board.quiet`'s timing is unpinned in the board model. A
 > mutation ending QUIET with `DOSE_PULSE` (50 ms early) survives every test. Before this task drives
@@ -1191,6 +1196,11 @@ If any cannot run, state its error in the report.
     DS12991 revision, table and page). Tasks 9, 10 and 14 read it.
   - The final pin for `ABD_IN`, and pins reserved in `hardware/part-selection.md` for
     `STEP_TAP_MCU`, `ARM_GATE_TAP_MCU`, `QUIET_TAP_MCU`, `STATUS_TX_MCU` and `TUBE_RESET_N`.
+- **Task 5 review 1, H-3:** pin the VBAT string's tolerance, which no sheet states: 0.1 % keeps
+  the 16 mV budget; 1 % only if the owner accepts the hold-current slack. Budget against that answer.
+- **Task 5 review 1, H-4 (owner):** both phases hold ~1.36 A between doses. Is that intended?
+  The runtime (parent §7.4, `gen_juicer_power.py:970-977`) and the pass-device heatsink
+  (`gen_juicer_drive.py:742-745`) depend on the answer.
 
 - [ ] **Step 1: Extract DS12991's pinout and alternate-function tables**
   - Use **kicad-happy:datasheets**; fetch the PDF with **kicad-happy:digikey** if needed.
@@ -1660,6 +1670,10 @@ is the specification. State is plain fields; the frame is regenerated from the c
 segment index, not stored as a list. A divergence fails with the scenario name, the tick, the
 field and both values.
 
+- **Task 5 review 1, H-2:** `McuReset` does not carry `vrefint_cal`; take it from the board, as
+  `replay` does. Cover the calibration boundaries and the three implausible-reading scenarios.
+  `vbat_mv_from_adc` needs a uint64 numerator.
+
 - [ ] **Step 1: Write the failing tests**
 
 ```python
@@ -1746,6 +1760,9 @@ defined.
 - **`DBG_IWDG_STOP` is not set** by the firmware.
 - **Task 4 review 1, H-1:** the persist pass (one `wlj_log_append`, possibly a rollover: one
   erase and up to four programs) is the 103 ms bound's worst case; show it, and the IWDG margin.
+- **Task 5 review 1, H-1:** read `VREFINT_CAL` as the halfword at 0x1FFF 75AA (DS12991 Table 6).
+  Set VREFEN and wait at least 12 µs, sample VREFINT for at least 4 µs (Table 24), and run the
+  ADC self-calibration first. Pass the word to `wlj_init` unfiltered: the core judges it.
 
 - [ ] **Step 1: Confirm the target figures with kicad-happy:datasheets** (DS12991 and RM0454):
   flash page size, page-erase time and endurance, LSI range, IWDG prescalers, the GPIO reset
@@ -1965,6 +1982,9 @@ def test_the_platform_erases_flash_only_through_the_log():                # Revi
 > which this task rewrites). Keep that question in the new README's open-items list and in §12's bench
 > rows; once the bench answers it, model the pause, resume and queue in `tests/supervisor_board.py` and
 > add the scenarios before Task 12's vectors are regenerated.
+
+- **Task 5 review 1, H-6:** `firmware/README.md:74` (`MIN_VBAT_MV` is `None`) is stale. The new
+  README states the battery rule: off below 6.55 V, on at 6.75 V, rested, VREFINT plausibility.
 
 - [ ] **Step 1: Write the failing tests**
 
