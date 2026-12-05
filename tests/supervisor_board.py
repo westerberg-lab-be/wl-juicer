@@ -591,7 +591,9 @@ def gate_held_closed_longer_than_t_fault():
     board = BoardModel(None)
     board.at(0, gate=0)
     board.at(9000, gate=1)
-    return board.run(12_500)
+    # 1130 ms past the arm at 9000 + frame_ms(): until plan 2026-11-07 Task 7 lengthened the
+    # frame (option A's tail, the generation field) this was a fixed 12_500.
+    return board.run(9000 + frame_ms() + 1130)
 
 
 # ---------------------------------------------- the ARM gate (plan 2026-11-07 Task 2, N-2)
@@ -798,8 +800,9 @@ def a_100_rev_boundary_crossed_by_a_purge_during_a_frame():
     (99 revolutions, ending on the index, so no park). The announcement starts when the gate
     opens at 19 900. PURGE is pressed again 500.5 ms into it, for 1 s (1000 more steps, 104
     revolutions): the 20 000th step lands at 20 600, inside the frame. The closure cancels the
-    arm (R2), so the box re-announces back to back at 22 270. The persist waits through both
-    frames and lands on the arming tick, 24 640, carrying 104.
+    arm (R2), so the box re-announces back to back at 23 440. The persist waits through both
+    frames and lands on the arming tick, 26 980, carrying 104. (22 270 and 24 640 until plan
+    2026-11-07 Task 7 lengthened the frame.)
 
     The battery (Task 5) is OK from 1000 ms on: the first window's ticks 0 .. 100 are rested,
     101 samples, at least VBAT_MIN_SAMPLES, and the PURGE's windows have no rested sample, so
@@ -896,7 +899,13 @@ def a_sustained_4_per_s_burst_on_a_6600_mv_battery():
     return board.run(first + 19 * 250 + 200 + 50)
 
 
-FLAT_AT_MS = ARMED_MS + 500.5
+# A battery event mid-session, 870.5 ms into the window [5000, 6000), so that window closes still
+# OK and the next, [6000, 7000), is the first wholly after it. Until plan 2026-11-07 Task 7
+# lengthened the frame this was ARMED_MS + 500.5 = 3870.5, at the same phase of [3000, 4000):
+# every window below has moved by exactly two, so each window's mix of readings is unchanged.
+MID_SESSION_EVENT_MS = 5870.5
+assert ARMED_MS < MID_SESSION_EVENT_MS - 1000 < MID_SESSION_EVENT_MS
+FLAT_AT_MS = MID_SESSION_EVENT_MS
 
 
 @scenario("a_flat_battery_while_armed")
@@ -940,11 +949,11 @@ def vrefint_reads_a_few_counts_on_a_5_v_pack():
 
 @scenario("vrefint_lost_mid_session_on_a_5_v_pack")
 def vrefint_lost_mid_session_on_a_5_v_pack():
-    """Armed on 7.4 V; from ARMED_MS + 500.5 every VREFINT conversion reads 0 and the pack is at
-    5.0 V. The window [4000, 5000) has no reading on any rested tick."""
+    """Armed on 7.4 V; from MID_SESSION_EVENT_MS every VREFINT conversion reads 0 and the pack
+    is at 5.0 V. The window [6000, 7000) has no reading on any rested tick."""
     board = BoardModel(None)
-    board.at(ARMED_MS + 500.5, vrefint_raw=0, vbat_mv=5000)
-    return board.run(ARMED_MS + 500.5 + 4000)
+    board.at(MID_SESSION_EVENT_MS, vrefint_raw=0, vbat_mv=5000)
+    return board.run(MID_SESSION_EVENT_MS + 4000)
 
 
 # Re-review 1, N-1: R85, the 10k from VBAT_ADC to GND (gen_juicer_sensors.py:813-814;
@@ -959,11 +968,11 @@ def r85_open_on_a_5_v_pack():
 
 @scenario("r85_opens_mid_session_on_a_5_v_pack")
 def r85_opens_mid_session_on_a_5_v_pack():
-    """Armed on 7.4 V; from ARMED_MS + 500.5 the VBAT conversion is full scale and the pack is
-    at 5.0 V. Every rested tick of the window [4000, 5000) is above VBAT_MAX_MV."""
+    """Armed on 7.4 V; from MID_SESSION_EVENT_MS the VBAT conversion is full scale and the pack
+    is at 5.0 V. Every rested tick of the window [6000, 7000) is above VBAT_MAX_MV."""
     board = BoardModel(None)
-    board.at(ARMED_MS + 500.5, vbat_raw=ADC_FULL_SCALE, vbat_mv=5000)
-    return board.run(ARMED_MS + 500.5 + 4000)
+    board.at(MID_SESSION_EVENT_MS, vbat_raw=ADC_FULL_SCALE, vbat_mv=5000)
+    return board.run(MID_SESSION_EVENT_MS + 4000)
 
 
 # ------------------------------- the first build: unfitted and bypassed (plan 2026-11-07 Task 6)

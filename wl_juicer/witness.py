@@ -19,7 +19,15 @@ The line is one digital channel. Design spec sections 2.2 and 2.2.1 define it:
     the record's first      cannot say what the HIGH was (HighBeforeBaseline).
     LOW > 35 ms             Never counted (Task 9e item 1 fix round 3, R-L36).
     20 ms LOW pulses        configuration announcement, emitted only while the line
-    while otherwise HIGH    is HIGH, i.e. only while disarmed.
+    while otherwise HIGH    is HIGH, i.e. only while disarmed. Four fields since plan
+                            2026-11-07 Task 7: preamble (3), revolutions, flags + 1,
+                            policy generation + 1 (ConfigAnnouncement). A three-field
+                            frame is a record made before Task 7 and decodes with no
+                            generation. Any other field count is a Fault. A frame with
+                            any pulse or gap outside its specified width, by more than
+                            CONFIG_PULSE_TOLERANCE_MS, is AnnouncementUnreadable (Jake,
+                            2026-11-07): no configuration is taken from it, and it is
+                            never counted.
 
 Dose and config pulses differ in polarity, baseline, width AND arm state, so no
 single decoding error turns one into the other.
@@ -44,6 +52,52 @@ FAULT_MARGIN_MS = 200.0
 # confidently and wrongly (Task 3 review finding I4). No separate "frame end"
 # duration constant is needed: CONFIG_PULSE_MAX_MS already is one, on the same
 # LOW-interval axis _config_frames is already measuring.
+
+# THE FRAME'S SPECIFIED WIDTHS (spec 2.2.1), and JAKE'S OUT-OF-SPEC RULE (2026-11-07, plan
+# 2026-11-07 Task 7): "REJECT OUT-OF-SPEC FRAMES. A frame is accepted only if every config
+# pulse and every gap in it is within its specified width. Otherwise decode() reports an
+# AnnouncementUnreadable event and takes NO configuration from it. Never a confident wrong
+# one." supervisor.config_frame emits exactly these widths (tests/test_supervisor.py checks
+# that the two modules agree).
+CONFIG_PULSE_MS = 20.0              # every config pulse, LOW
+CONFIG_INTRA_FIELD_GAP_MS = 20.0    # the HIGH between two pulses of one field
+CONFIG_FIELD_GAP_MS = 100.0         # the HIGH between two fields
+CONFIG_TERMINATOR_MS = 100.0        # the LOW the box ends every frame with
+# A four-field frame's tail, from its last pulse to the terminator: at least the largest legal
+# T_fault (4 revolutions at the 300 ms period ceiling, + FAULT_MARGIN_MS), option (A). The box
+# emits 1450 ms, the lead's length; the 50 ms between is the lead's own margin, for the
+# supervisor's clock and the recorder (tests/test_supervisor_tick.py, I-2).
+CONFIG_GENERATION_TAIL_MIN_MS = 1400.0
+CONFIG_GENERATION_FIELD_MAX_PULSES = 8      # generation 0-7, sent as generation + 1 pulses
+# THE TOLERANCE. Every pulse and gap must be within this of its specified width. It is chosen
+# between two bounds:
+#   * Below CONFIG_PULSE_MAX_MS - CONFIG_PULSE_MS = 15 ms, by a wide margin, so that every
+#     in-spec pulse is still a short LOW (the 35 ms ceiling is unchanged), and below 3 ms, so
+#     that the longest in-spec gap, CONFIG_FIELD_GAP_MS + this = 102.5 ms, stays under the
+#     shortest HIGH the encoder path certifies, 103 ms (min_dose_ms at 1 revolution on this
+#     board's 1 kHz step clock). Nothing that links config traffic below
+#     (CONFIG_GAP_MAX_MS) can therefore be a certified dose. A 25 ms pulse, 5 ms over, must
+#     already be out of spec (Jake's check).
+#   * Above what a correct frame's edges move by on the way to the record: the supervisor
+#     places each edge on a 1 ms tick (a tick up to 1 ms late moves an edge by up to 1 ms),
+#     and a recorder that timestamps each edge to 1 ms or better moves a measured width by up
+#     to 1 ms more. HSI16's error on a 20 ms pulse is a few tenths of a ms. That is about
+#     2.2 ms on a pulse. On a 100 ms field gap the clock's share is larger (1 ms at 1 %), so
+#     the budget there is tight: plan Task 13 must cite DS12991's HSI16 accuracy against it.
+CONFIG_PULSE_TOLERANCE_MS = 2.5
+# The longest HIGH inside a frame, a field gap at the top of its tolerance. A frame's last
+# field is accepted only when a longer HIGH (the tail) closes it, and a preamble after a HIGH
+# no longer than this is checked for being the rest of a frame whose start the record missed
+# (_out_of_spec): otherwise the record cannot tell those frames from one whose last pulse was
+# stretched into a terminator, or from the rest of one it saw only part of.
+CONFIG_GAP_MAX_MS = CONFIG_FIELD_GAP_MS + CONFIG_PULSE_TOLERANCE_MS
+# A LOW wider than CONFIG_PULSE_MAX_MS but narrower than this, with config traffic after it (a
+# HIGH no longer than CONFIG_GAP_MAX_MS, then another LOW narrower than this), is a stretched
+# config pulse, not a terminator: the box's own terminator is CONFIG_TERMINATOR_MS, and is
+# followed by the lead of the next frame or by the armed LOW, never by a gap. Such a pulse
+# keeps the frame in one piece, so the decoder can say the frame is unreadable instead of
+# reading its two halves as two frames, or the second half as noise.
+CONFIG_STRETCHED_PULSE_MAX_MS = CONFIG_TERMINATOR_MS - CONFIG_PULSE_TOLERANCE_MS
 
 # THE MINIMUM DOSE WIDTH (Task 9e item 1, Task 9b review 1 P-2). While the box is
 # disarmed the witness mux shows the supervisor's push-pull CFG_PULSE, so a wrong
@@ -97,6 +151,16 @@ FAULT_MARGIN_MS = 200.0
 # The bound is about the encoder path only. A supervisor HIGH at least this long, from
 # a LOW baseline and shorter than T_fault, still decodes as a Dose. Here "HIGH" means the
 # decoder's merged run: two short HIGHs split by a short LOW glitch are bridged into one.
+# THE FRAME'S OWN TAIL WAS SUCH A HIGH (fix round 4, re-review 1 NB-3), and the record-start
+# rule left a premise: each config pulse recorded at 35 ms or less. config_frame's 400 ms
+# tail, from the last pulse to the terminator, was kept from counting only by that pulse
+# staying under CONFIG_PULSE_MAX_MS. Recorded at 35.5 ms, the tail decoded as a Dose (100 uL
+# at 2 revolutions and 1 kHz). OPTION (A) IS ADOPTED (plan 2026-11-07 Task 7): the tail is at
+# least the largest legal T_fault (CONFIG_GENERATION_TAIL_MIN_MS; the box emits 1450 ms), so
+# it is a Fault on its own whatever the pulse before it is recorded as, and the volume premise
+# is gone. A frame with any out-of-spec pulse or gap is AnnouncementUnreadable (Jake), so no
+# announcement-correctness residual remains either: a stretched pulse cannot make the decoder
+# announce a wrong configuration.
 STEPS_PER_REVOLUTION = 200
 DOSE_SHORTFALL_STEPS = 97     # a certified HIGH is at most 96.5 steps short of 200N
 BOARD_REVOLUTION_PERIOD_MS = 200.0  # _place_step_clock: STEP_CLK = 4.096 MHz / 4096
@@ -310,6 +374,34 @@ class ConfigAnnouncement:
     revolutions_per_dose: int
     air_sensor_fitted: bool
     float_switch_fitted: bool
+    # The fourth field, since plan 2026-11-07 Task 7: the firmware's policy generation, 0-7,
+    # 0 an untagged development build. None for a three-field frame, a record made before it.
+    policy_generation: int | None = None
+
+
+@dataclass(frozen=True)
+class AnnouncementUnreadable:
+    """A preamble-anchored, terminated frame of a legal field count with a pulse or a gap
+    outside its specified width by more than CONFIG_PULSE_TOLERANCE_MS (Jake, 2026-11-07,
+    plan 2026-11-07 Task 7). decode() takes NO configuration from it, and volume_ul() never
+    counts it. `reason` says which width was out of spec.
+
+    Its span is config traffic, so, like a rejected attempt, it is consumed and forces the
+    HIGH run before it (the lead) to a Fault that ends at the terminator: the box was disarmed
+    for all of it. That Fault comes first in the event list, then this event.
+
+    Out of spec includes three things that are not a single width. A frame whose last field
+    is not closed by a HIGH longer than CONFIG_GAP_MAX_MS: its last pulse may have been
+    stretched into what looks like a terminator. A three-field frame with a tail of at least
+    CONFIG_GENERATION_TAIL_MIN_MS whose preamble does not follow a HIGH longer than
+    CONFIG_GAP_MAX_MS: the record may have started inside a four-field frame, after its real
+    preamble, so the fields it sees are not the frame's. And a four-field frame whose tail is
+    shorter than CONFIG_GENERATION_TAIL_MIN_MS.
+
+    end_ms is the terminator's start."""
+    start_ms: float
+    end_ms: float | None
+    reason: str
 
 
 @dataclass(frozen=True)
@@ -353,9 +445,76 @@ def _intervals(transitions: Sequence[Transition], record_end_ms: float) -> list[
     return out
 
 
+def _pulse_like(iv: list[_Interval], width: list[float], is_short_low: list[bool]) -> list[bool]:
+    """Every LOW the frame scan may count as a config pulse: a short LOW (is_short_low), or a
+    stretched one (plan 2026-11-07 Task 7). A stretched pulse is a LOW wider than
+    CONFIG_PULSE_MAX_MS and narrower than CONFIG_STRETCHED_PULSE_MAX_MS that has config
+    traffic after it: a HIGH no longer than CONFIG_GAP_MAX_MS, then a LOW narrower than
+    CONFIG_STRETCHED_PULSE_MAX_MS. A terminator never does: the box follows it with a lead or
+    with the armed LOW and a dose, both longer. Counting it keeps a frame with a stretched
+    pulse in one piece; the frame is then AnnouncementUnreadable, never two frames or a frame
+    and noise. A stretched pulse with no traffic after it, a frame's last, ends the scan as a
+    terminator would, and the field it leaves unclosed makes the frame unreadable."""
+    out = list(is_short_low)
+    for k in range(1, len(iv) - 2):
+        if (iv[k].level == 0 and not is_short_low[k]
+                and width[k] < CONFIG_STRETCHED_PULSE_MAX_MS
+                and width[k + 1] <= CONFIG_GAP_MAX_MS
+                and (is_short_low[k + 2] or width[k + 2] < CONFIG_STRETCHED_PULSE_MAX_MS)):
+            out[k] = True
+    return out
+
+
+def _out_of_spec(width: list[float], start_idx: int, fields: list[int], lows: list[int],
+                 intra: list[int], closers: list[int], ended_mid_field: bool) -> str | None:
+    """Why a preamble-anchored, terminated frame of a legal field count breaks Jake's rule,
+    or None if every pulse and gap is within CONFIG_PULSE_TOLERANCE_MS of its width."""
+    tol = CONFIG_PULSE_TOLERANCE_MS
+    for n_pulse, k in enumerate(lows, 1):
+        if abs(width[k] - CONFIG_PULSE_MS) > tol:
+            return (f"config pulse {n_pulse} lasts {width[k]:g} ms, outside "
+                    f"{CONFIG_PULSE_MS:g} +/- {tol:g} ms")
+    for k in intra:
+        if abs(width[k] - CONFIG_INTRA_FIELD_GAP_MS) > tol:
+            return (f"a gap inside a field lasts {width[k]:g} ms, outside "
+                    f"{CONFIG_INTRA_FIELD_GAP_MS:g} +/- {tol:g} ms")
+    field_gaps = closers if ended_mid_field else closers[:-1]
+    for k in field_gaps:
+        if abs(width[k] - CONFIG_FIELD_GAP_MS) > tol:
+            return (f"a gap between fields lasts {width[k]:g} ms, outside "
+                    f"{CONFIG_FIELD_GAP_MS:g} +/- {tol:g} ms")
+    if ended_mid_field:
+        return "the frame ends inside a field: no tail closes its last field"
+    tail = width[closers[-1]]
+    if tail <= CONFIG_GAP_MAX_MS:
+        return (f"the last field is closed by a {tail:g} ms HIGH, no longer than a field gap "
+                f"({CONFIG_GAP_MAX_MS:g} ms), not by a tail")
+    if len(fields) == 4 and tail < CONFIG_GENERATION_TAIL_MIN_MS:
+        return (f"the tail lasts {tail:g} ms, under the {CONFIG_GENERATION_TAIL_MIN_MS:g} ms a "
+                f"four-field frame's tail must last")
+    # THE LEAD. A preamble after a HIGH no longer than a gap inside a frame may not be the
+    # frame's preamble: the record may have started inside a frame (in a field gap, or in
+    # the pulse before one), or a pulse wider than CONFIG_STRETCHED_PULSE_MAX_MS may have cut
+    # it. Of the fields that follow, only one shape can be the rest of a correct frame read
+    # wrongly: three fields and a tail of at least CONFIG_GENERATION_TAIL_MIN_MS, which is a
+    # four-field frame whose revolutions field (3 pulses) was read as the preamble. The rest
+    # of a four-field frame never has four fields, and the rest of a three-field frame (a
+    # record made before Task 7, with a 400 ms tail) never has three. So only that shape is
+    # refused here, and a record that starts in the last 102.5 ms of an old frame's lead
+    # decodes exactly as it did.
+    lead = width[start_idx - 1]
+    if lead <= CONFIG_GAP_MAX_MS and len(fields) == 3 and tail >= CONFIG_GENERATION_TAIL_MIN_MS:
+        return (f"the HIGH before the preamble lasts {lead:g} ms, no longer than a gap inside "
+                f"a frame ({CONFIG_GAP_MAX_MS:g} ms), and three fields with a "
+                f"{tail:g} ms tail follow it: they may be the last three fields of a "
+                f"four-field frame whose start the record does not show")
+    return None
+
+
 def _config_frames(
     iv: list[_Interval], is_short_low: list[bool]
-) -> tuple[list[bool], dict[int, ConfigAnnouncement | Fault], dict[int, int]]:
+) -> tuple[list[bool], dict[int, ConfigAnnouncement | Fault], dict[int, int],
+           dict[int, AnnouncementUnreadable]]:
     """Validate candidate config frames looked ahead from each short LOW interval.
 
     A frame is valid only if it is anchored by an exact 3-pulse preamble field
@@ -401,34 +560,70 @@ def _config_frames(
     only what the bridging loop calls a merged run that stays under T_fault. Such a run
     is a BridgedHigh, never a Dose. So an unanchored attempt, such as a frame whose
     preamble the record cut off, can no longer decode as a delivered dose either.
+
+    PLAN 2026-11-07 TASK 7 changes four things:
+      * THE FIELD-COUNT RULE. A terminated, anchored attempt decodes only with exactly 3
+        fields (a record made before Task 7: policy_generation None) or exactly 4, the 4th
+        of 1 to CONFIG_GENERATION_FIELD_MAX_PULSES pulses (policy_generation = fields[3] -
+        1). Any other is rejected, a Fault. Until Task 7 fields past the third were
+        ignored, and a reset mid-frame, which leaves a cut frame followed across one HIGH
+        by the post-reset frame, merged into a confident wrong announcement (plan reading
+        R2). Every such merge has at least 5 fields. The cost: the post-reset announcement
+        merged that way is lost.
+      * JAKE'S OUT-OF-SPEC RULE (_out_of_spec). An attempt that passes the field-count rule
+        but has a pulse or gap outside its width is keyed to a Fault exactly as a rejected
+        one is, and also to an AnnouncementUnreadable (the fourth dict), which decode()
+        reports after that Fault. The field-count rule is checked first, so a merge is a
+        Fault alone.
+      * STRETCHED PULSES (_pulse_like). The scan counts a LOW of up to
+        CONFIG_STRETCHED_PULSE_MAX_MS with config traffic after it as a pulse, so a frame
+        with one stays one attempt. An attempt that starts at such a LOW and is not anchored
+        is dropped without skipping past its span, so every short LOW after it is tried as
+        before.
+      * The width checks need the last field closed by a tail longer than any gap inside a
+        frame, and refuse a three-field frame with a generation-length tail whose preamble
+        follows a HIGH no longer than such a gap (it may be the rest of a four-field frame;
+        see _out_of_spec). Neither was checked before, and a frame the box emits always
+        passes both.
     """
     n = len(iv)
+    width = [x.end - x.start for x in iv]
+    pulse = _pulse_like(iv, width, is_short_low)
     consumed = [False] * n
     outcomes: dict[int, ConfigAnnouncement | Fault] = {}
     fault_span_end: dict[int, int] = {}
+    unreadable: dict[int, AnnouncementUnreadable] = {}
     i = 0
     while i < n:
-        if not is_short_low[i] or consumed[i]:
+        if not pulse[i] or consumed[i]:
             i += 1
             continue
         start_idx = i
         j, pulses, fields = i, 0, []
-        while j < n and (is_short_low[j] or iv[j].level == 1):
-            if is_short_low[j]:
+        lows: list[int] = []      # every pulse
+        intra: list[int] = []     # every HIGH inside a field
+        closers: list[int] = []   # every HIGH that closed a field: field gaps, then the tail
+        while j < n and (pulse[j] or iv[j].level == 1):
+            if iv[j].level == 0:
                 pulses += 1
+                lows.append(j)
+            elif width[j] > CONFIG_INTRA_FIELD_GAP_MAX_MS:
+                fields.append(pulses)
+                pulses = 0
+                closers.append(j)
             else:
-                gap = iv[j].end - iv[j].start
-                if gap > CONFIG_INTRA_FIELD_GAP_MAX_MS:
-                    fields.append(pulses)
-                    pulses = 0
+                intra.append(j)
             j += 1
+        # A field still open when the scan stopped: the interval before the stop was a HIGH
+        # of at most CONFIG_INTRA_FIELD_GAP_MAX_MS (it cannot be a LOW: levels alternate).
+        ended_mid_field = pulses > 0
         if pulses:
             fields.append(pulses)
         # The loop above can only stop with j < n by reaching an interval that
-        # is neither is_short_low nor HIGH -- i.e. a LOW longer than
-        # CONFIG_PULSE_MAX_MS: the terminator. j == n means it ran out of
+        # is neither a pulse nor HIGH -- i.e. a LOW longer than CONFIG_PULSE_MAX_MS
+        # that is not a stretched pulse: the terminator. j == n means it ran out of
         # transitions first, with no terminator ever observed. fields always
-        # has at least one entry here: start_idx itself is is_short_low, so
+        # has at least one entry here: start_idx itself is a pulse, so
         # `pulses` is already >= 1 before the loop can exit.
         frame_closed = j < n
         terminator_start = iv[j].start if frame_closed else None
@@ -438,46 +633,58 @@ def _config_frames(
         if not preamble_anchored:
             # Never matched the preamble at all -- not config traffic, just
             # noise. Leave it unconsumed for decode()'s bridging loop, as before.
-            i = j
+            # An attempt from a stretched pulse is dropped without skipping its span.
+            i = j if is_short_low[start_idx] else start_idx + 1
             continue
-        if frame_closed and len(fields) >= 3 and fields[0] == 3:
-            # I6: fields[2] == 0 would make flags == -1, and Python's infinite-
-            # precision negative-int bitwise AND then reports BOTH capability
-            # flags as fitted (-1 & 0b01 == 1, -1 & 0b10 == 2 -- both truthy).
-            # This is unreachable, not merely unlikely: every field after the
-            # first is only ever appended (above) immediately after resetting
-            # `pulses`, and the sole way to reach the NEXT `fields.append` is to
-            # first cross a LOW interval -- which either increments `pulses` (if
-            # is_short_low) or, if it doesn't, fails this loop's own while-condition
-            # and exits *before* any further append. So a field can never be
-            # appended with pulses still at 0. _validate()'s strict-alternation
-            # guarantee is what makes "two consecutive HIGH intervals" (which
-            # could otherwise close a field twice with nothing counted between)
-            # impossible in `iv`. Assert rather than silently guard: if this ever
-            # fires, an invariant this code depends on has broken elsewhere.
-            assert fields[2] >= 1, (
-                f"unreachable: flags field decoded with {fields[2]} pulses"
-            )
-            flags = fields[2] - 1
-            outcomes[start_idx] = ConfigAnnouncement(
-                t_ms=iv[start_idx].start,
-                revolutions_per_dose=fields[1],
-                air_sensor_fitted=bool(flags & 0b01),
-                float_switch_fitted=bool(flags & 0b10),
-            )
-        else:
-            # Preamble-anchored but otherwise rejected: still config traffic,
-            # not noise (fix round 2) -- the box was disarmed for this whole
-            # span, so it is a Fault, never a Dose, regardless of duration.
-            outcomes[start_idx] = Fault(
-                start_ms=iv[start_idx].start,
-                end_ms=terminator_start,
-            )
-            fault_span_end[start_idx] = j
+        legal_count = (len(fields) == 3 or (
+            len(fields) == 4 and fields[3] <= CONFIG_GENERATION_FIELD_MAX_PULSES))
+        if frame_closed and legal_count:
+            reason = _out_of_spec(width, start_idx, fields, lows, intra, closers,
+                                  ended_mid_field)
+            if reason is None:
+                # I6: fields[2] == 0 would make flags == -1, and Python's infinite-
+                # precision negative-int bitwise AND then reports BOTH capability
+                # flags as fitted (-1 & 0b01 == 1, -1 & 0b10 == 2 -- both truthy).
+                # This is unreachable, not merely unlikely: every field after the
+                # first is only ever appended (above) immediately after resetting
+                # `pulses`, and the sole way to reach the NEXT `fields.append` is to
+                # first cross a LOW interval -- which either increments `pulses` (if
+                # it is a pulse) or, if it isn't, fails this loop's own while-condition
+                # and exits *before* any further append. So a field can never be
+                # appended with pulses still at 0. _validate()'s strict-alternation
+                # guarantee is what makes "two consecutive HIGH intervals" (which
+                # could otherwise close a field twice with nothing counted between)
+                # impossible in `iv`. Assert rather than silently guard: if this ever
+                # fires, an invariant this code depends on has broken elsewhere. The
+                # same argument holds for the generation field, fields[3].
+                assert min(fields) >= 1, f"unreachable: a field decoded with 0 pulses: {fields}"
+                flags = fields[2] - 1
+                outcomes[start_idx] = ConfigAnnouncement(
+                    t_ms=iv[start_idx].start,
+                    revolutions_per_dose=fields[1],
+                    air_sensor_fitted=bool(flags & 0b01),
+                    float_switch_fitted=bool(flags & 0b10),
+                    policy_generation=fields[3] - 1 if len(fields) == 4 else None,
+                )
+                for k in range(start_idx, j):
+                    consumed[k] = True
+                i = j
+                continue
+            unreadable[start_idx] = AnnouncementUnreadable(
+                start_ms=iv[start_idx].start, end_ms=terminator_start, reason=reason)
+        # Preamble-anchored but otherwise rejected (no terminator, an illegal field count,
+        # or out of spec): still config traffic, not noise (fix round 2) -- the box was
+        # disarmed for this whole span, so it is a Fault, never a Dose, regardless of
+        # duration.
+        outcomes[start_idx] = Fault(
+            start_ms=iv[start_idx].start,
+            end_ms=terminator_start,
+        )
+        fault_span_end[start_idx] = j
         for k in range(start_idx, j):
             consumed[k] = True
         i = j
-    return consumed, outcomes, fault_span_end
+    return consumed, outcomes, fault_span_end, unreadable
 
 
 def decode(
@@ -485,9 +692,13 @@ def decode(
     config: JuicerConfig,
     record_end_ms: float,
 ) -> list[Dose | Fault | ConfigAnnouncement | ShortHigh | PartialAtRecordStart
-          | BridgedHigh | HighBeforeBaseline]:
+          | BridgedHigh | HighBeforeBaseline | AnnouncementUnreadable]:
     """Decode a witness line's transitions into doses, faults, config announcements,
-    short HIGHs, bridged HIGHs and a partial HIGH at the record's start.
+    unreadable announcements, short HIGHs, bridged HIGHs and a partial HIGH at the record's
+    start.
+
+    A frame with a pulse or gap out of spec is an AnnouncementUnreadable, reported after the
+    Fault its span forces, and never counted (plan 2026-11-07 Task 7; see _config_frames).
 
     A HIGH run the decoder had to bridge across a short LOW (Task 3's C2) is a Fault if
     it reaches t_fault_ms, as before, and otherwise a BridgedHigh, never a Dose (Task 9e
@@ -547,7 +758,7 @@ def decode(
         interval.level == 0 and (interval.end - interval.start) <= CONFIG_PULSE_MAX_MS and i != 0
         for i, interval in enumerate(iv)
     ]
-    consumed, outcomes, fault_span_end = _config_frames(iv, is_short_low)
+    consumed, outcomes, fault_span_end, unreadable = _config_frames(iv, is_short_low)
     # Task 9e item 1 fix round 3 (ruling R-L36): the first LOW longer than
     # CONFIG_PULSE_MAX_MS is the first point at which the armed baseline is visible.
     # No HIGH run that starts before it is judged a Dose (HighBeforeBaseline). A LOW
@@ -556,12 +767,14 @@ def decode(
                      and interval.end - interval.start > CONFIG_PULSE_MAX_MS), n)
 
     events: list[Dose | Fault | ConfigAnnouncement | ShortHigh | PartialAtRecordStart
-                 | BridgedHigh | HighBeforeBaseline] = []
+                 | BridgedHigh | HighBeforeBaseline | AnnouncementUnreadable] = []
     i = 0
     while i < n:
         if consumed[i]:
             if i in outcomes:
                 events.append(outcomes[i])
+            if i in unreadable:
+                events.append(unreadable[i])
             i += 1
             continue
         if iv[i].level == 0:
@@ -590,6 +803,7 @@ def decode(
         k = i
         forced_fault = False
         bridged_lows = 0
+        absorbed_unreadable: list[AnnouncementUnreadable] = []
         while True:
             nxt = k + 1
             if (
@@ -605,6 +819,8 @@ def decode(
                 continue
             if nxt in fault_span_end:
                 rejected = outcomes[nxt]
+                if nxt in unreadable:
+                    absorbed_unreadable.append(unreadable[nxt])
                 forced_fault = True
                 k = fault_span_end[nxt] - 1
                 if rejected.end_ms is not None:
@@ -635,6 +851,7 @@ def decode(
             events.append(ShortHigh(start_ms=start, end_ms=end))
         else:
             events.append(Dose(onset_ms=start, completion_ms=end if observed_end else None))
+        events.extend(absorbed_unreadable)
         i = k + 1
     return events
 
@@ -650,7 +867,9 @@ def volume_ul(events, config: JuicerConfig) -> float:
       * a PartialAtRecordStart, a HIGH whose rising edge preceded the record;
       * a HighBeforeBaseline, a HIGH before the record's first LOW longer than
         CONFIG_PULSE_MAX_MS;
-      * a BridgedHigh, a run bridged across a short LOW, so not one continuous HIGH."""
+      * a BridgedHigh, a run bridged across a short LOW, so not one continuous HIGH;
+      * an AnnouncementUnreadable, a frame with a pulse or gap out of spec (Task 7), or any
+        other event that is not a Dose."""
     return sum(
         1 for e in events if isinstance(e, Dose) and e.completion_ms is not None
     ) * config.ul_per_dose

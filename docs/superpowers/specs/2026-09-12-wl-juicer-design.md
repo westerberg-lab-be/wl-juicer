@@ -269,26 +269,35 @@ neither is guessable from the line.
 >   frame, recorded from any instant, counts nothing:
 >   - inside its lead, `PartialAtRecordStart` (fix round 1);
 >   - inside an earlier config pulse, the rest of the frame bridges before the baseline,
->     so `HighBeforeBaseline` (it was a `BridgedHigh` at fix round 2);
->   - inside the **last** config pulse, the frame's 400 ms tail is one continuous HIGH
->     with a rise seen, before the terminator, so `HighBeforeBaseline` too. At fix round 2
->     this counted 100 µL at N = 2, 1 kHz, and 50–100 µL at N = 1–2 under a 300 ms
->     snapshot.
+>     so `HighBeforeBaseline` (it was a `BridgedHigh` at fix round 2). Since plan
+>     2026-11-07 Task 7 the bridged run holds the frame's 1450 ms tail, so it is a FAULT;
+>   - inside the **last** config pulse, the frame's tail is one continuous HIGH with a rise
+>     seen, before the terminator. At 400 ms it was a `HighBeforeBaseline` too; at fix
+>     round 2 it counted 100 µL at N = 2, 1 kHz, and 50–100 µL at N = 1–2 under a 300 ms
+>     snapshot. Since Task 7 (option A, below) it is 1450 ms, a FAULT on its own.
 >
->   `test_a_correct_frame_recorded_from_any_instant_counts_nothing` sweeps every 0.5 ms
->   start offset across all 16 configurations, at 1 kHz and under a 300 ms snapshot, and
->   asserts 0 µL. That was 1480 and 2520 forged offsets at fix round 1, 160 and 320 at fix
->   round 2, and is 0 and 0 now.
-> - **A premise: config pulses must be recorded at 35 ms or less** (fix round 4,
->   re-review 1 NB-3). `config_frame` emits its own continuous dose-shaped HIGH, the
->   400 ms tail. Once the armed baseline is visible, only the last config pulse staying
->   under `CONFIG_PULSE_MAX_MS` keeps the frame anchored and the tail consumed. Record
->   that pulse at 35.5 ms and the tail decodes as a dose: 100 µL at N = 2 at 1 kHz, and
->   50 and 100 µL at N = 1 and 2 under a 300 ms snapshot. At 35.0 ms it is 0 µL
->   (`test_config_pulses_must_be_recorded_at_35_ms_or_less`). That needs a 15.5 ms
->   overrun of a firmware-timed pulse, which is a firmware fault. Removing the premise is
->   option (A): a tail at least the largest `T_fault`, measured to close the tail case at
->   both periods. That is the owner's decision.
+>   `test_a_correct_frame_recorded_from_any_instant_counts_nothing_at_every_generation`
+>   sweeps every 0.5 ms start offset across all 16 configurations, at 1 kHz and under a
+>   300 ms snapshot, at every policy generation 0–7, and asserts 0 µL. That was 1480 and
+>   2520 forged offsets at fix round 1, 160 and 320 at fix round 2, and is 0 and 0 now.
+>   Its sibling asserts that no start offset announces a configuration other than the
+>   truth.
+> - **Option (A) is adopted (plan 2026-11-07 Task 7), and the premise it removes is gone.**
+>   Until then a premise held up the no-forge claim: config pulses must be recorded at
+>   35 ms or less (fix round 4, re-review 1 NB-3). `config_frame` emits its own continuous
+>   HIGH, the tail from the last config pulse to the terminator, and at 400 ms it had a
+>   dose's shape. Once the armed baseline was visible, only the last config pulse staying
+>   under `CONFIG_PULSE_MAX_MS` kept the frame anchored and the tail consumed. Recorded at
+>   35.5 ms, the tail decoded as a dose: 100 µL at N = 2 at 1 kHz, and 50 and 100 µL at
+>   N = 1 and 2 under a 300 ms snapshot. **The tail is now at least the largest legal
+>   `T_fault`** (1450 ms, the lead's length), so a stretched last pulse can no longer
+>   count volume: the tail is a FAULT on its own, whatever the pulse before it is recorded
+>   as. **A stretched pulse anywhere in the frame makes it `AnnouncementUnreadable`**
+>   (Jake, §2.2.1), so the ≤ 35 ms premise is gone, and so is any announcement-correctness
+>   residual: a stretched pulse cannot make the decoder announce a wrong configuration
+>   either. `test_option_a_counts_nothing_however_long_the_last_pulse_is_recorded`
+>   records the last pulse at 35.0, 35.5, 50 and 100 ms over five configurations and both
+>   generation extremes, and asserts 0 µL and an unreadable announcement for every one.
 > - §4.3 states what the no-forge claim now rests on. `min_dose` takes its revolutions
 >   from the session snapshot, as `T_fault` and µL/dose do, and not from an announcement in
 >   the record. A snapshot that claims more revolutions than the box runs therefore
@@ -331,7 +340,59 @@ trust.
 On each transition into the armed state, and again on any configuration change, the box
 emits a short burst of **20 ms LOW-going pulses while the line is otherwise HIGH**: a
 fixed preamble, then revolutions-per-dose, then capability flags (air sensor fitted, float
-switch fitted). The line then settles LOW = armed.
+switch fitted), then the firmware's policy generation. The line then settles LOW = armed.
+
+> **The format since plan 2026-11-07 Task 7 (amended 2026-12-05).** After a HIGH lead of at
+> least the largest legal `T_fault` plus 50 ms (1450 ms), four fields of 20 ms LOW pulses,
+> 20 ms apart within a field and 100 ms apart between fields:
+>
+> 1. the preamble, 3 pulses;
+> 2. revolutions per dose, 1–4 pulses;
+> 3. the capability flags + 1, 1–4 pulses (bit 0 air sensor fitted, bit 1 float switch
+>    fitted);
+> 4. the **policy generation + 1**, 1–8 pulses. The generation is 0–7, bumped whenever
+>    arming policy changes. **Generation 0 is an untagged development build.** A zero-pulse
+>    field cannot exist on the line, so the field carries generation + 1, as the flags do.
+>
+> Then the **tail**, a HIGH of **at least the largest legal `T_fault`: 1450 ms** (option A,
+> §2.2), and the 100 ms LOW terminator. **The longest frame is 3980 ms** (4 revolutions,
+> both flags, generation 7); before Task 7 it was 2530 ms. The decoder has no frame-length
+> bound, so the longer frame breaks none of the terminator or minimum-width rules (the
+> record-start sweep at every generation is the evidence).
+>
+> **A three-field frame is a record made before Task 7** (a 400 ms tail, no generation
+> field). It still decodes, with no generation (`policy_generation = None`).
+>
+> **The field-count rule (added by Task 7).** Only a frame of exactly 3 fields, or exactly
+> 4 with a 4th field of 1–8 pulses, decodes. Any other preamble-anchored frame is a FAULT.
+> Until Task 7 the fields past the third were ignored. The rule closes a hazard the
+> firmware itself can cause: **a reset mid-frame** leaves a cut frame, and the post-reset
+> frame follows it across one HIGH (the reset's gap and the next lead). The decoder merged
+> the two, and accepted them as a wrong announcement: a 2 rev / no air / float frame cut
+> after its preamble decoded as 3 rev, air fitted, no float (firmware plan reading R2). Any
+> such merge has at least 5 fields, so it is now a FAULT; cuts after 3, 5, 7, 8, 10 and 11
+> pulses are tested. **The cost:** a post-reset announcement merged that way is lost. The
+> record shows a FAULT and then arming with no announcement. The decoder still takes volume
+> from the session snapshot, so no welfare number moves.
+>
+> **Out-of-spec frames are unreadable (Jake, 2026-11-07).** A frame is accepted only if
+> every config pulse and every gap in it is within its specified width, to
+> `CONFIG_PULSE_TOLERANCE_MS` = **2.5 ms** (`wl_juicer/witness.py` states the budget: a
+> 1 ms tick and a recorder timestamp of 1 ms or better each move an edge by up to 1 ms, and
+> 102.5 ms, a field gap at the top of the tolerance, stays under the shortest certified
+> dose, 103 ms). Otherwise the decoder reports an `AnnouncementUnreadable` and takes **no**
+> configuration from it; its span is a FAULT and it is never counted. Never a confident
+> wrong one. Three shapes count as out of spec besides a single width: a frame whose last
+> field is not closed by a HIGH longer than any gap inside a frame (its last pulse may have
+> been stretched into a terminator); a three-field frame with a tail of 1400 ms or more
+> whose preamble follows a HIGH no longer than such a gap (a record that starts in the
+> field gap after a 3-revolution frame's preamble sees exactly that, the frame's last three
+> fields); and a four-field frame whose tail is under 1400 ms. Every record made with the
+> three-field format decodes exactly as before: an uncommitted differential of the previous
+> decoder against this one, over every 0.5 ms record start and record end of all 16 old
+> frames at both periods (314 912 records), found no difference. A LOW wider than 35 ms but narrower than the box's 100 ms
+> terminator, with config traffic after it, is read as a stretched pulse, so the frame stays
+> in one piece and is unreadable rather than two frames.
 
 > **A frame is terminated by an observed LOW longer than the config-pulse ceiling (35 ms) —
 > added 2026-09-12, because without it the format was ambiguous.** Task 3's review found that
@@ -636,12 +697,14 @@ enforced by the multiplexer, not by firmware discipline.
 > apart. For the disarmed state the claim therefore rests on firmware discipline after
 > all: the supervisor must never hold the line continuously HIGH from a LOW baseline for
 > between `min_dose` and `T_fault`. Task 9b's firmware keeps that for every shape it
-> controls, through `config_frame`'s lead of more than the largest `T_fault`. It does so
-> **on the premise that each config pulse is recorded at 35 ms or less.** The frame's
-> own 400 ms tail is such a HIGH, held off only by the pulse before it staying under the
-> ceiling. A last pulse recorded at 35.5 ms makes the tail count, 100 µL at N = 2 at
-> 1 kHz (§2.2). Option (A), a tail at least the largest `T_fault`, would remove the
-> premise; that is the owner's decision. It cannot keep it for N-2:
+> controls, through `config_frame`'s lead of more than the largest `T_fault`, and, since
+> plan 2026-11-07 Task 7, **through a tail of the same length: option (A) is adopted.**
+> Until then it did so on the premise that each config pulse is recorded at 35 ms or
+> less: the frame's own 400 ms tail was such a HIGH, held off only by the pulse before it
+> staying under the ceiling, and a last pulse recorded at 35.5 ms made the tail count,
+> 100 µL at N = 2 at 1 kHz (§2.2). The tail is now at least the largest `T_fault`, a FAULT
+> on its own, and a frame with any out-of-spec pulse or gap is `AnnouncementUnreadable`
+> (§2.2.1), so the premise is gone. It cannot keep the discipline for N-2:
 >
 > - **N-2,** where the HIGH ends when the hardware gate opens, which the supervisor cannot
 >   see. N-2's committed case leaves a 200 ms HIGH after a 1-revolution announcement, the
@@ -651,8 +714,9 @@ enforced by the multiplexer, not by firmware discipline.
 > - **Closed at fix round 3:** a record that starts inside the frame's last config pulse.
 >   There the frame's 400 ms tail is a continuous HIGH with an observed rise, and
 >   `config_frame` itself makes it. It counted at N = 2 at 1 kHz and N = 1–2 under a 300 ms
->   snapshot. It comes before the record's first long LOW (the terminator), so it is a
->   `HighBeforeBaseline` now, refused whatever the supervisor's frame looks like.
+>   snapshot. It comes before the record's first long LOW (the terminator), so it was a
+>   `HighBeforeBaseline` from fix round 3, refused whatever the supervisor's frame looks
+>   like. Since Task 7 the tail is 1450 ms, so it is a FAULT as well.
 
 ---
 

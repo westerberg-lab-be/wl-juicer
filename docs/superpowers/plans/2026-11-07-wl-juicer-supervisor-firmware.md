@@ -1065,7 +1065,7 @@ The suites and the mutation results are in `task-6-report.md`.
   item 1). The record-start sweep at generations 0 and 7 is the evidence.
 - The longest frame becomes **3980 ms** (it was 2530).
 
-- [ ] **Step 1: Write the new tests, and rewrite the tests that change.** A scratch run of this
+- [x] **Step 1: Write the new tests, and rewrite the tests that change.** A scratch run of this
   exact change failed ten cases in five tests, and nothing else in `test_supervisor.py` or
   `test_witness.py`. Those runs covered the 4-field frame, the 1450 ms tail and the field-count
   rule. **Every forgery case in `tests/test_witness.py` and the record-start sweep stayed
@@ -1133,11 +1133,11 @@ def test_a_correct_frame_at_the_tolerance_edges_still_decodes():
 
 Update `forged_start_offsets` to take the generation.
 
-- [ ] **Step 2: Run, and see the new tests fail.**
+- [x] **Step 2: Run, and see the new tests fail.**
   `python3 -m pytest tests/test_supervisor.py tests/test_witness.py -q -n auto`
   Expected: FAIL on the new tests and the rewrites, including the stretched-pulse tests.
 
-- [ ] **Step 3: Implement** `config_frame`, `CONFIG_FRAME_TAIL_MS`, the decoder's 4th field and
+- [x] **Step 3: Implement** `config_frame`, `CONFIG_FRAME_TAIL_MS`, the decoder's 4th field and
   field-count rule, and the tick passing `build.policy_generation` through
   `loop_step(..., policy_generation=...)`. Also add the **pulse-width check (Jake)**:
   - add `CONFIG_PULSE_TOLERANCE_MS` and a new `AnnouncementUnreadable(start_ms, end_ms,
@@ -1152,17 +1152,17 @@ Update `forged_start_offsets` to take the generation.
     - a frame with any out-of-spec pulse or gap is `AnnouncementUnreadable` (Jake), so no
       announcement-correctness residual remains.
 
-- [ ] **Step 4: Run the suite and re-read every welfare-number test**
+- [x] **Step 4: Run the suite and re-read every welfare-number test**
   - Run: `python3 -m pytest -q -n auto`. Expected: all pass; XFAIL only on whatever was XFAIL
     before this plan.
   - Then grep `tests/` for `volume_ul(` and `ConfigAnnouncement(`, and read each hit against the
     new frame. Say in the report that this was done, and list any test that needed a change
     beyond Step 1.
 
-- [ ] **Step 5: Prove the round trip can fail.** Set `PREAMBLE_PULSES` to 2 and run the two
+- [x] **Step 5: Prove the round trip can fail.** Set `PREAMBLE_PULSES` to 2 and run the two
   round-trip tests; expected: both FAIL. Revert. (Task 9b Step 6's check, kept.)
 
-- [ ] **Step 6: Update the parent spec and check the wl-sync note**
+- [x] **Step 6: Update the parent spec and check the wl-sync note**
   - **§2.2.1:** the frame is preamble, revolutions, flags + 1, then generation + 1.
     - Generation 0 is a development build.
     - The tail is at least the largest legal T_fault: 1450 ms.
@@ -1179,12 +1179,36 @@ Update `forged_start_offsets` to take the generation.
     count. The timing envelope it gives is unchanged, so per §7 it stays as it is. Say so in the
     commit message.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add wl_juicer/ tests/test_supervisor.py tests/test_witness.py docs/superpowers/specs/2026-09-12-wl-juicer-design.md
 git commit -m "witness + supervisor + spec: the frame carries the policy generation; option (A) tail of 1450 ms; only 3- or 4-field frames decode; old records decode (wl-sync note unchanged: envelope unchanged)"
 ```
+
+**Done (Task 7).** `config_frame(config, policy_generation=0)` emits `[3, revolutions, flags + 1,
+generation + 1]` with a tail of `CONFIG_FRAME_TAIL_MS = CONFIG_LEAD_MS` (1450 ms), and the tick
+passes `build.policy_generation`, the status line's `gen`. The decoder reads a 4th field into
+`ConfigAnnouncement.policy_generation` (`None` for 3 fields), rejects any other field count as a
+Fault, and reports `AnnouncementUnreadable` for a frame with a pulse or gap more than
+`CONFIG_PULSE_TOLERANCE_MS` = 2.5 ms out of spec (Jake). Report: `task-7-report.md`.
+
+- **Beyond the brief, to make Jake's rule hold.** A LOW of 35-97.5 ms with config traffic after it
+  is read as a stretched pulse, so the frame stays one attempt. A frame's last field must be
+  closed by a HIGH longer than 102.5 ms (a tail, not a field gap). A three-field frame with a
+  tail of 1400 ms or more must follow a HIGH longer than 102.5 ms: without it a record started in
+  the field gap after a 3-revolution frame's preamble announced a wrong configuration. A four-field
+  frame's tail must be at least 1400 ms.
+- **Old records.** A differential of d237942's decoder against this one over every 0.5 ms record
+  start and end of all 16 three-field frames at both periods (314 912 records) found no decode
+  difference. Two `test_witness.py` fixtures with 100 ms tails, which no box emitted, now use the
+  old 400 ms tail.
+- **Expectation changes beyond Step 1:** two fixtures above; scenario times keyed to the old frame
+  length in `supervisor_board.py` and four other test files (battery events kept at the same
+  phase of their 1 s window, two windows later). The report lists each one.
+- **The `witness.py` min-width comment** held no "owner's decision" text to replace; the premise
+  paragraph was added there, and the text the brief quotes was in `tests/test_supervisor.py`'s
+  rewritten test and the spec.
 
 ---
 

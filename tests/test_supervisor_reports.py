@@ -316,8 +316,11 @@ def test_armed_reads_the_gate_not_just_arm_sw():
 def test_announcing_is_a_reason_while_a_frame_plays():
     board = scenario_board("power_up_into_a_good_state")
     during = [(t, rep) for t, rep in parsed(board) if BATTERY_FIRST_OK_MS <= t < ARMED_MS]
-    assert [t for t, _ in during] == [BATTERY_FIRST_OK_MS, BATTERY_FIRST_OK_MS + 50,
-                                      BATTERY_FIRST_OK_MS + 1050, BATTERY_FIRST_OK_MS + 2050]
+    # the first tick's line, the change 50 ms later, then a heartbeat a second until the arm
+    # (three heartbeats since plan 2026-11-07 Task 7 lengthened the frame; two before)
+    heartbeats = list(range(BATTERY_FIRST_OK_MS + 1050, ARMED_MS, 1000))
+    assert len(heartbeats) == 3
+    assert [t for t, _ in during] == [BATTERY_FIRST_OK_MS, BATTERY_FIRST_OK_MS + 50] + heartbeats
     # The frame's first tick is the battery's first OK tick, so its line also names the battery,
     # which held on every tick since the last line (I-1); 50 ms later the line has only the frame.
     assert during[0][1].why == REASON_BATTERY | REASON_ANNOUNCING
@@ -636,8 +639,9 @@ def test_vbat_is_held_through_a_burst_and_can_be_stale():
 def test_vbat_is_none_after_an_unread_window():
     board = scenario_board("vrefint_lost_mid_session_on_a_5_v_pack")
     reps = parsed(board)
-    assert all(7380 <= rep.vbat_mv <= 7400 for t, rep in reps if 1000 <= t < 5000)
-    after = [rep for t, rep in reps if t >= 5000]
+    # the window [6000, 7000) is unread (5000 until plan 2026-11-07 Task 7 moved the event)
+    assert all(7380 <= rep.vbat_mv <= 7400 for t, rep in reps if 1000 <= t < 7000)
+    after = [rep for t, rep in reps if t >= 7000]
     assert after and all(rep.vbat_mv is None and rep.why & BATTERY for rep in after)
     assert after[0].armed is False
 

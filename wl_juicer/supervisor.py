@@ -35,7 +35,6 @@ MIN_REVOLUTIONS, MAX_REVOLUTIONS = 1, 4
 CONFIG_PULSE_MS = 20.0
 CONFIG_INTRA_FIELD_GAP_MS = 20.0
 CONFIG_FIELD_GAP_MS = 100.0
-CONFIG_FRAME_TAIL_MS = 400.0   # closes the last field (> witness.CONFIG_INTRA_FIELD_GAP_MAX_MS)
 # The LOW that terminates a frame (spec 2.2.1 :141-157: "a frame is terminated by an
 # observed LOW longer than the config-pulse ceiling (35 ms)"). In the primary case arming
 # makes it (the mux switches to DOSE_PULSE, which idles LOW); for a change announced while
@@ -60,6 +59,18 @@ PREAMBLE_PULSES = 3
 MAX_T_FAULT_MS = JuicerConfig(
     MAX_REVOLUTIONS, REVOLUTION_PERIOD_CEILING_MS, 0.0, True, True).t_fault_ms
 CONFIG_LEAD_MS = MAX_T_FAULT_MS + CONFIG_LEAD_MARGIN_MS
+# OPTION (A), adopted by plan 2026-11-07 Task 7. The tail closes the last field (it must be
+# > witness.CONFIG_INTRA_FIELD_GAP_MAX_MS), and it is a HIGH the frame itself makes, from the
+# last config pulse to the terminator. At 400 ms it had a dose's shape: it was kept from
+# counting only by the last pulse being recorded at 35 ms or less, so that the frame stayed
+# anchored and consumed the tail (the premise spec 2.2 and 4.3 stated). At the lead's
+# length, at least the largest legal T_fault plus the same margin, it is a Fault on its own
+# under any decoder config, whatever the pulse before it is recorded as.
+CONFIG_FRAME_TAIL_MS = CONFIG_LEAD_MS
+# The policy generation (firmware spec, Global Constraints): 0-7, bumped whenever arming
+# policy changes, 0 an untagged development build. The frame's fourth field carries it as
+# generation + 1 pulses (plan reading R7), so a zero-pulse field never exists on the line.
+POLICY_GENERATION_MAX = 7
 # VBAT -> VBAT_ADC (PA0, gen_juicer_sensors.py:981): 10k on the power sheet (VBAT -> VBAT_SENSE,
 # gen_juicer_power.py:951), then 20k (VBAT_SENSE -> VBAT_ADC) over 10k (VBAT_ADC -> GND) here
 # (gen_juicer_sensors.py:811-814). 10 / (10 + 20 + 10) = 1/4 (the derivation, :768-776).
@@ -349,16 +360,22 @@ def announced_config(inputs: ArmInputs, revolution_period_ms: float, ul_per_dose
     )
 
 
-def config_frame(config: JuicerConfig) -> list[tuple[int, float]]:
+def config_frame(config: JuicerConfig, policy_generation: int = 0) -> list[tuple[int, float]]:
     """The whole disarmed-side contribution, in NET levels, as (level, duration_ms) pairs:
     a HIGH lead above the largest legal T_fault (so the disarmed span reads as a fault under any
-    decoder config, spec 2.2), the
-    preamble / revolutions / flags fields, and a final LOW terminator (spec 2.2.1 :141-157).
+    decoder config, spec 2.2), the preamble / revolutions / flags + 1 / policy_generation + 1
+    fields (spec 2.2.1; the fourth since plan 2026-11-07 Task 7, R7), a tail as long as the
+    lead (option A, CONFIG_FRAME_TAIL_MS), and a final LOW terminator (spec 2.2.1 :141-157).
     The level-0 pulses ride on a HIGH baseline, which is what the line already is while
     disarmed. ARM may be asserted right after: DOSE_PULSE idles LOW, so the terminator
-    continues without a seam."""
+    continues without a seam. Raises ValueError for a generation that is not an int in
+    0..POLICY_GENERATION_MAX."""
+    if (type(policy_generation) is not int
+            or not 0 <= policy_generation <= POLICY_GENERATION_MAX):
+        raise ValueError(f"policy_generation must be an int 0-{POLICY_GENERATION_MAX}, got "
+                         f"{policy_generation!r}")
     flags = (1 if config.air_sensor_fitted else 0) | (2 if config.float_switch_fitted else 0)
-    fields = [PREAMBLE_PULSES, config.revolutions_per_dose, flags + 1]
+    fields = [PREAMBLE_PULSES, config.revolutions_per_dose, flags + 1, policy_generation + 1]
     out: list[tuple[int, float]] = [(1, CONFIG_LEAD_MS)]
     for f_i, count in enumerate(fields):
         for p in range(count):
@@ -392,7 +409,7 @@ class LoopState:
 
 
 def loop_step(state: LoopState, inputs: ArmInputs, revolution_period_ms: float,
-              ul_per_dose: float, float_switch_fitted: bool = True):
+              ul_per_dose: float, float_switch_fitted: bool = True, policy_generation: int = 0):
     """One pass of the supervisor loop: (new_state, actions). Pure.
 
     Actions, executed in order by firmware: ("emit", frame) drives CFG_PULSE; ("arm", bool)
@@ -409,6 +426,9 @@ def loop_step(state: LoopState, inputs: ArmInputs, revolution_period_ms: float,
     Nothing is announced while the ARM gate is closed: should_arm needs it open, and so does
     the announcement of a change while disarmed. A change made while it is closed is announced
     when it opens.
+
+    Every frame carries `policy_generation` (plan 2026-11-07 Task 7): supervisor_tick passes
+    BuildInfo.policy_generation, the same value the status line's gen field reads.
     """
     arm = should_arm(inputs)
     config = (announced_config(inputs, revolution_period_ms, ul_per_dose, float_switch_fitted)
@@ -419,7 +439,8 @@ def loop_step(state: LoopState, inputs: ArmInputs, revolution_period_ms: float,
         return LoopState(False, state.announced), [("cfg_idle",)]
     if arm:
         if not state.armed:
-            return LoopState(False, config, True), [("emit", config_frame(config))]
+            return LoopState(False, config, True), [("emit", config_frame(config,
+                                                                          policy_generation))]
         if config != state.announced:
             return LoopState(False, state.announced), [("arm", False)]
         return state, []
@@ -429,7 +450,7 @@ def loop_step(state: LoopState, inputs: ArmInputs, revolution_period_ms: float,
     announced = state.announced
     if (inputs.gate_open and config is not None and announced is not None
             and config != announced):
-        actions += [("emit", config_frame(config)), ("cfg_idle",)]
+        actions += [("emit", config_frame(config, policy_generation)), ("cfg_idle",)]
         announced = config
     return LoopState(False, announced), actions
 
@@ -866,7 +887,9 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     after the frame's end, and the inputs it decides on are that tick's. After a cancel it sees
     the box disarmed, so it re-announces on should_arm, which needs the gate open, on that tick
     or a later one. A closure while armed makes should_arm false, so loop_step withdraws ARM_SW
-    on the first tick that reads it. `build` is read only by the status line (7).
+    on the first tick that reads it. `build` is read by loop_step (4), whose frames carry
+    build.policy_generation (plan 2026-11-07 Task 7), and by the status line (7), whose gen
+    field is the same number.
     """
     revs = revolution_step(s.revs, raw.step_count,
                            tube_reset_pressed_from_level(raw.tube_button), now_ms)
@@ -877,7 +900,7 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
         abd_out=raw.abd_out, bypass=raw.bypass, float_sw=raw.float_sw,
         preset_steps=preset_from_samples(raw.preset_samples),
         battery_ok=battery.ok, gate=raw.gate)
-    loop, player, arm_sw, cfg_net = _arm_policy(s, inputs, now_ms)
+    loop, player, arm_sw, cfg_net = _arm_policy(s, inputs, now_ms, build.policy_generation)
     overflow, clear = overflow_step(s.overflow, queue_overflow_from_level(raw.queue_overflow),
                                     now_ms)
     persist_revs = None
@@ -926,8 +949,9 @@ def _status_line(s: SupervisorState, inputs: ArmInputs, loop: LoopState,
     return line, (s.report_seq + 1) & U32_MAX, now_ms, key, 0
 
 
-def _arm_policy(s: SupervisorState, inputs: ArmInputs, now_ms: int):
-    """Steps 2-4 of supervisor_tick: (loop, player, arm_sw, cfg_net) after this tick."""
+def _arm_policy(s: SupervisorState, inputs: ArmInputs, now_ms: int, policy_generation: int):
+    """Steps 2-4 of supervisor_tick: (loop, player, arm_sw, cfg_net) after this tick. The frames
+    loop_step emits carry `policy_generation`."""
     loop, player, arm_sw, cfg_net = s.loop, s.player, s.arm_sw, s.cfg_net
     if player is not None:
         level = frame_level_at(player, now_ms)
@@ -942,6 +966,6 @@ def _arm_policy(s: SupervisorState, inputs: ArmInputs, now_ms: int):
         arm_sw, cfg_net, player = execute_actions(player.then, now_ms, arm_sw, cfg_net)
     if player is None:
         loop, actions = loop_step(loop, inputs, NOMINAL_REVOLUTION_PERIOD_MS,
-                                  NOMINAL_UL_PER_DOSE)
+                                  NOMINAL_UL_PER_DOSE, policy_generation=policy_generation)
         arm_sw, cfg_net, player = execute_actions(actions, now_ms, arm_sw, cfg_net)
     return loop, player, arm_sw, cfg_net

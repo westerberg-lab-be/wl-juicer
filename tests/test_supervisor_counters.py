@@ -177,7 +177,9 @@ def test_the_step_count_must_be_a_uint16():
 
 def test_overflow_is_counted_once_per_latch_and_cleared():
     board = bypass_board()
-    t1, t2 = 4000.25, 5000.25                  # two blocked reward edges, while armed
+    # two blocked reward edges, while armed (4000.25 and 5000.25 until plan 2026-11-07 Task 7
+    # lengthened the frame and BYPASS_ARMED_MS passed 4000)
+    t1, t2 = 5000.25, 6000.25
     board.overflow_at(t1)
     board.overflow_at(t2)
     counts = []
@@ -190,7 +192,7 @@ def test_overflow_is_counted_once_per_latch_and_cleared():
     clr_ms = [length for _, length in runs]
     assert counts == [1, 2] and clr_ms == [5, 5]
     # each clear starts on the first tick that reads the latch set
-    assert [start for start, _ in runs] == [4001, 5001]
+    assert [start for start, _ in runs] == [5001, 6001]
     assert BYPASS_ARMED_MS < t1
 
 
@@ -501,8 +503,9 @@ def test_a_persist_due_during_a_frame_waits_for_its_end():
     assert crossing == 20_600 and playing_at(board, crossing)
     assert frames(board) == [(19_900, 19_900 + BYPASS_FRAME_MS),
                              (19_900 + BYPASS_FRAME_MS, 19_900 + 2 * BYPASS_FRAME_MS)]
-    assert board.persists == [(24_640, 104)] == [(19_900 + 2 * BYPASS_FRAME_MS, 104)]
-    assert board.arm_writes == [(24_640, 1)]
+    # 24 640 until plan 2026-11-07 Task 7 lengthened the frame
+    assert board.persists == [(26_980, 104)] == [(19_900 + 2 * BYPASS_FRAME_MS, 104)]
+    assert board.arm_writes == [(26_980, 1)]
     # due on the very tick that starts a frame: the platform's write would follow that tick.
     # The PURGE starts at 1000 (Task 5), so the 20 000th step and the gate's opening are at 21 000.
     board = scenario_board("a_persist_due_on_the_tick_a_frame_starts")

@@ -1,8 +1,9 @@
 import pytest
+from itertools import product
 
 from wl_juicer.witness import (
-    BOARD_REVOLUTION_PERIOD_MS, DOSE_SHORTFALL_STEPS, STEPS_PER_REVOLUTION,
-    BridgedHigh, ConfigAnnouncement, Dose, Fault, HighBeforeBaseline, JuicerConfig,
+    BOARD_REVOLUTION_PERIOD_MS, CONFIG_PULSE_TOLERANCE_MS, DOSE_SHORTFALL_STEPS,
+    STEPS_PER_REVOLUTION, AnnouncementUnreadable, BridgedHigh, ConfigAnnouncement, Dose, Fault, HighBeforeBaseline, JuicerConfig,
     PartialAtRecordStart, ShortHigh, Transition, decode, volume_ul,
 )
 
@@ -70,6 +71,13 @@ def test_config_frame_decodes_revolutions_and_capability_flags():
     one does, and fix round 1c's decoder requires exactly that observed LOW to decode
     a frame at all (see test_truncated_config_frame_with_no_terminator_decodes_to_nothing
     for the case where it's absent).
+
+    CHANGED BY PLAN 2026-11-07 TASK 7. The last field was closed by a 100 ms HIGH, a
+    field gap's width; it now has the 400 ms tail the box emitted before Task 7. Jake's
+    out-of-spec rule makes a frame whose last field is closed by a field-gap-length HIGH
+    unreadable: the record cannot tell it from a frame whose last pulse was stretched into
+    a terminator (test_an_out_of_spec_gap_is_unreadable_never_a_wrong_announcement). No
+    box ever emitted a tail that short: config_frame's was 400 ms from its first commit.
     """
     t, tr = 1000.0, [Transition(0.0, 1)]
 
@@ -82,7 +90,7 @@ def test_config_frame_decodes_revolutions_and_capability_flags():
 
     field(3, 100.0)
     field(2, 100.0)
-    field(2, 100.0)
+    field(2, 400.0)   # the tail a pre-Task-7 box emitted; see below
     tr.append(Transition(t, 0))  # settles LOW = armed: the frame's terminator
 
     events = decode(tr, CFG, record_end_ms=t + 1000.0)
@@ -173,7 +181,10 @@ def test_config_flags_field_never_decodes_below_one_pulse():
     fewer than 1 pulse (flags = fields[2] - 1 would go negative, and Python's
     negative-int bitwise AND would then report both capability flags as
     fitted). 1 pulse -- the smallest a real field ever reaches -- must decode
-    to flags=0 (both False), not raise the assertion that guards this."""
+    to flags=0 (both False), not raise the assertion that guards this.
+
+    CHANGED BY PLAN 2026-11-07 TASK 7: the tail is the box's old 400 ms, not a 100 ms
+    field gap (see test_config_frame_decodes_revolutions_and_capability_flags)."""
     t, tr = 1000.0, [Transition(0.0, 1)]
 
     def field(n, gap_after):
@@ -185,7 +196,7 @@ def test_config_flags_field_never_decodes_below_one_pulse():
 
     field(3, 100.0)   # preamble
     field(2, 100.0)   # revolutions = 2
-    field(1, 100.0)   # flags field at its minimum: 1 pulse -> flags = 0
+    field(1, 400.0)   # flags field at its minimum: 1 pulse -> flags = 0; the old 400 ms tail
     tr.append(Transition(t, 0))  # settles LOW = armed: the frame's terminator
 
     events = decode(tr, CFG, record_end_ms=t + 1000.0)
@@ -577,4 +588,249 @@ def test_aborted_config_frame_is_not_counted_as_a_delivered_dose():
     ]
     events = decode(tr, CFG, record_end_ms=5245.0)
     assert events == [Fault(start_ms=0.0, end_ms=245.0)]
+    assert volume_ul(events, CFG) == 0.0
+
+
+# ------------------------------------------------ plan 2026-11-07 Task 7: the generation field
+# The frame as spec 2.2.1 lays it out since Task 7, built here independently of
+# supervisor.config_frame: a lead, then the preamble (3), revolutions, flags + 1 and
+# generation + 1 fields of 20 ms LOW pulses 20 ms apart, 100 ms between fields, a tail of
+# at least the largest legal T_fault, and a 100 ms LOW terminator. Before Task 7 there were
+# three fields and a 400 ms tail; tests/test_supervisor.py round-trips the encoder itself.
+
+LEAD_MS, TAIL_MS, OLD_TAIL_MS = 1450.0, 1450.0, 400.0
+DEC_MAX_W = JuicerConfig(4, 300.0, 200.0, True, True)   # the largest legal T_fault, 1400 ms
+
+
+def fields_of(rev, air, flt, gen):
+    flags = (1 if air else 0) | (2 if flt else 0)
+    return [3, rev, flags + 1] + ([] if gen is None else [gen + 1])
+
+
+def frame_segs(fields, tail_ms=TAIL_MS, lead_ms=LEAD_MS):
+    """(level, ms) pairs: the lead, the fields, the tail, the terminator."""
+    segs = [(1, lead_ms)]
+    for f_i, count in enumerate(fields):
+        for p in range(count):
+            segs.append((0, 20.0))
+            if p != count - 1:
+                segs.append((1, 20.0))
+        segs.append((1, tail_ms if f_i == len(fields) - 1 else 100.0))
+    segs.append((0, 100.0))
+    return segs
+
+
+def pulse_indices(fields):
+    """The segment index of every config pulse, field by field."""
+    out, k = [], 1
+    for count in fields:
+        field = []
+        for p in range(count):
+            field.append(k)
+            k += 2 if p != count - 1 else 1
+        k += 1
+        out.append(field)
+    return out
+
+
+def decode_segs(segs, config, t0=1000.0):
+    """Recorded from an armed-LOW baseline; the line stays LOW (armed) after the
+    terminator for 1 s."""
+    tr, t = [Transition(0.0, 0)], t0
+    for level, ms in segs:
+        tr.append(Transition(t, level))
+        t += ms
+    return decode(tr, config, record_end_ms=t + 1000.0)
+
+
+def as_tuple(a):
+    return (a.revolutions_per_dose, a.air_sensor_fitted, a.float_switch_fitted,
+            a.policy_generation)
+
+
+def announcement(events):
+    anns = [e for e in events if isinstance(e, ConfigAnnouncement)]
+    assert len(anns) == 1, events
+    return as_tuple(anns[0])
+
+
+def only_event(events):
+    """The one event after the disarmed span's Fault, which starts at the lead's rise."""
+    assert isinstance(events[0], Fault) and events[0].start_ms == 1000.0, events
+    assert len(events) == 2, events
+    return events[1]
+
+
+EDGE_TRUTH = (2, True, False, 5)
+
+
+def frame_with_every_pulse_ms(width_ms):
+    segs = [(lvl, width_ms if lvl == 0 and ms == 20.0 else ms)
+            for lvl, ms in frame_segs(fields_of(*EDGE_TRUTH))]
+    return decode_segs(segs, CFG)
+
+
+def frame_with_one_pulse_ms(width_ms, k):
+    segs = frame_segs(fields_of(*EDGE_TRUTH))
+    assert segs[k] == (0, 20.0)
+    segs[k] = (0, width_ms)
+    return decode_segs(segs, CFG)
+
+
+def test_a_three_field_frame_from_an_old_record_still_decodes_with_no_generation():
+    """A record made before Task 7: three fields and a 400 ms tail. It decodes exactly as
+    it did, and says it carries no generation."""
+    events = decode_segs(frame_segs(fields_of(2, True, False, None), tail_ms=OLD_TAIL_MS), CFG)
+    assert [type(e) for e in events] == [Fault, ConfigAnnouncement]
+    ann, t = events[1], events[1].t_ms
+    assert ann == ConfigAnnouncement(t, 2, True, False, policy_generation=None)   # 400 ms tail
+    assert volume_ul(events, CFG) == 0.0
+
+
+def test_every_old_three_field_frame_decodes_as_before():
+    for rev in (1, 2, 3, 4):
+        for air in (False, True):
+            for flt in (False, True):
+                for dec in (CFG, DEC_MAX_W):
+                    events = decode_segs(frame_segs(fields_of(rev, air, flt, None),
+                                                    tail_ms=OLD_TAIL_MS), dec)
+                    assert [type(e) for e in events] == [Fault, ConfigAnnouncement]
+                    assert announcement(events) == (rev, air, flt, None)
+                    assert volume_ul(events, dec) == 0.0
+
+
+def test_a_generation_field_over_eight_pulses_is_rejected():
+    ev = decode_segs(frame_segs([3, 1, 4, 9]), CFG)
+    assert [type(e) for e in ev] == [Fault] and volume_ul(ev, CFG) == 0.0
+
+
+def test_a_frame_with_five_fields_is_rejected():
+    ev = decode_segs(frame_segs([3, 1, 4, 1, 1]), CFG)
+    assert not [e for e in ev if isinstance(e, ConfigAnnouncement)] and volume_ul(ev, CFG) == 0.0
+    assert [type(e) for e in ev] == [Fault]
+
+
+# Jake, 2026-11-07 (plan review): REJECT OUT-OF-SPEC FRAMES. A frame is accepted only if
+# every config pulse and every gap in it is within its specified width (20 ms pulses,
+# CONFIG_PULSE_TOLERANCE_MS stated in witness.py and spec 2.2.1). Otherwise decode() reports
+# an AnnouncementUnreadable event and takes NO configuration from it. Never a confident wrong one.
+STRETCH_TRUTHS = [(rev, air, flt, gen) for rev in (1, 2, 3, 4) for air in (False, True)
+                  for flt in (False, True) for gen in (0, 3, 7)]
+FIELD_INDEX = {"preamble": 0, "revolutions": 1, "flags": 2, "generation": 3}
+
+
+def own_config(truth, period=200.0):
+    rev, air, flt, _ = truth
+    return JuicerConfig(rev, period, 50.0 * rev, air, flt)
+
+
+@pytest.mark.parametrize("field", ["preamble", "revolutions", "flags", "generation"])
+@pytest.mark.parametrize("stretch_ms", [5.0, 15.5, 30.0])
+def test_a_stretched_config_pulse_is_unreadable_never_a_wrong_announcement(field, stretch_ms):
+    """Every pulse of the field, one at a time, at every configuration and generations 0,
+    3 and 7. 25 ms is a short LOW still; 35.5 and 50 ms are wider than CONFIG_PULSE_MAX_MS,
+    so the decoder must recognise them as a config pulse from the traffic around them (or,
+    for a frame's last pulse, from the field it leaves unclosed) and not as a terminator."""
+    for truth in STRETCH_TRUTHS:
+        fields = fields_of(*truth)
+        for k in pulse_indices(fields)[FIELD_INDEX[field]]:
+            segs = frame_segs(fields)
+            segs[k] = (0, 20.0 + stretch_ms)
+            for cfg in (own_config(truth), own_config(truth, 300.0), DEC_MAX_W):
+                events = decode_segs(segs, cfg)
+                anns = events
+                assert not [a for a in anns if isinstance(a, ConfigAnnouncement)
+                            and (a.revolutions_per_dose, a.air_sensor_fitted,
+                                 a.float_switch_fitted, a.policy_generation) != truth], \
+                    (truth, k, events)
+                assert any(isinstance(e, AnnouncementUnreadable) for e in events), \
+                    (truth, k, events)
+                assert not [e for e in events if isinstance(e, ConfigAnnouncement)]
+                assert volume_ul(events, cfg) == 0.0, (truth, k, events)
+
+
+def test_a_correct_frame_at_the_tolerance_edges_still_decodes():
+    truth = EDGE_TRUTH
+    edge = 20.0 + CONFIG_PULSE_TOLERANCE_MS
+    assert announcement(frame_with_every_pulse_ms(edge)) == truth
+    assert announcement(frame_with_every_pulse_ms(20.0 - CONFIG_PULSE_TOLERANCE_MS)) == truth
+    for k in [k for field in pulse_indices(fields_of(*truth)) for k in field]:
+        assert isinstance(only_event(frame_with_one_pulse_ms(edge + 0.5, k)),
+                          AnnouncementUnreadable)
+        assert isinstance(only_event(frame_with_one_pulse_ms(
+            20.0 - CONFIG_PULSE_TOLERANCE_MS - 0.5, k)), AnnouncementUnreadable)
+
+
+def gap_indices(fields):
+    """(intra-field gap indices, field gap indices, the tail's index) in frame_segs."""
+    pulses = pulse_indices(fields)
+    intra = [k + 1 for field in pulses for k in field[:-1]]
+    closing = [field[-1] + 1 for field in pulses]
+    return intra, closing[:-1], closing[-1]
+
+
+@pytest.mark.parametrize("gap, width_ms", [
+    ("intra", 17.0), ("intra", 23.0), ("intra", 35.0), ("intra", 50.0),
+    ("field", 55.0), ("field", 97.0), ("field", 103.0), ("field", 150.0), ("field", 1000.0),
+    ("tail", 1399.0), ("tail", 400.0), ("tail", 103.0), ("tail", 100.0),
+])
+def test_an_out_of_spec_gap_is_unreadable_never_a_wrong_announcement(gap, width_ms):
+    """Jake's rule covers the gaps too: 20 ms inside a field, 100 ms between fields, and a
+    generation frame's tail at least the largest legal T_fault (1400 ms). A HIGH from 50 ms
+    up to a field gap's tolerance closing the last field is a field gap, not a tail: the
+    record cannot tell it from a frame whose last pulse was stretched into a terminator."""
+    for truth in STRETCH_TRUTHS:
+        fields = fields_of(*truth)
+        intra, between, tail = gap_indices(fields)
+        targets = {"intra": intra, "field": between, "tail": [tail]}[gap]
+        for k in targets:
+            segs = frame_segs(fields)
+            segs[k] = (1, width_ms)
+            for cfg in (own_config(truth), DEC_MAX_W):
+                events = decode_segs(segs, cfg)
+                assert not [e for e in events if isinstance(e, ConfigAnnouncement)], \
+                    (truth, k, events)
+                assert any(isinstance(e, AnnouncementUnreadable) for e in events), \
+                    (truth, k, events)
+                assert volume_ul(events, cfg) == 0.0
+
+
+def test_the_tail_and_lead_edges_that_still_decode():
+    truth = EDGE_TRUTH
+    fields = fields_of(*truth)
+    _, _, tail = gap_indices(fields)
+    segs = frame_segs(fields)
+    segs[tail] = (1, 1400.0)                     # exactly the largest legal T_fault
+    assert announcement(decode_segs(segs, CFG)) == truth
+    old = frame_segs(fields_of(2, True, False, None), tail_ms=102.6)
+    assert announcement(decode_segs(old, CFG)) == (2, True, False, None)
+    assert announcement(decode_segs(frame_segs(fields, lead_ms=102.6), CFG)) == truth
+
+
+@pytest.mark.parametrize("lead_ms", [100.0, 102.5, 20.0])
+def test_the_rest_of_a_frame_after_a_field_gap_length_high_is_unreadable(lead_ms):
+    """A frame with 3 revolutions recorded from inside the field gap after its preamble opens
+    on [3, flags + 1, generation + 1] and the 1450 ms tail: a three-field frame's shape. The
+    decoder refuses a three-field frame with a generation-length tail whose preamble follows
+    a HIGH no longer than any gap inside a frame. A full frame after such a HIGH cannot be the
+    rest of a longer one, so a four-field frame, or a three-field frame with the old 400 ms
+    tail (an old record started inside its lead), still decodes."""
+    for air, flt, gen in product((False, True), (False, True), range(8)):
+        rest = fields_of(3, air, flt, gen)[1:]
+        assert rest[0] == 3
+        events = decode_segs(frame_segs(rest, lead_ms=lead_ms), CFG)
+        assert not [e for e in events if isinstance(e, ConfigAnnouncement)], events
+        assert any(isinstance(e, AnnouncementUnreadable) for e in events), events
+        assert volume_ul(events, CFG) == 0.0
+        whole = fields_of(3, air, flt, gen)
+        assert announcement(decode_segs(frame_segs(whole, lead_ms=lead_ms), CFG)) == \
+            (3, air, flt, gen)
+        old = fields_of(3, air, flt, None)
+        assert announcement(decode_segs(frame_segs(old, lead_ms=lead_ms,
+                                                   tail_ms=OLD_TAIL_MS), CFG)) == \
+            (3, air, flt, None)
+
+
+def test_an_unreadable_announcement_is_never_counted():
+    events = [AnnouncementUnreadable(0.0, 100.0, "test")]
     assert volume_ul(events, CFG) == 0.0

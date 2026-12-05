@@ -1,6 +1,7 @@
 # tests/test_supervisor.py
 import functools
 from dataclasses import replace
+from itertools import product
 
 import pytest
 
@@ -10,6 +11,7 @@ from wl_juicer.supervisor import (
     CONFIG_LEAD_MS,
     CONFIG_TERMINATOR_MS,
     MAX_REVOLUTIONS,
+    POLICY_GENERATION_MAX,
     ArmInputs,
     LoopState,
     announced_config,
@@ -26,9 +28,9 @@ from wl_juicer.supervisor import (
 )
 from wl_juicer.witness import (
     CONFIG_PULSE_MAX_MS,
+    AnnouncementUnreadable,
     BridgedHigh,
     ConfigAnnouncement,
-    HighBeforeBaseline,
     Dose,
     Fault,
     JuicerConfig,
@@ -245,9 +247,9 @@ def cfg(rev, air=False, flt=True, period=200.0):
     return JuicerConfig(rev, period, rev * 50.0, air, flt)
 
 
-def decode_frame(config, decode_config=None, lead_baseline=True):
+def decode_frame(config, decode_config=None, lead_baseline=True, policy_generation=0):
     """The frame from an armed-LOW baseline, then 1 s of whatever follows the terminator."""
-    tr = frame_to_transitions(config_frame(config), start_ms=1000.0)
+    tr = frame_to_transitions(config_frame(config, policy_generation), start_ms=1000.0)
     if lead_baseline:
         tr = [Transition(0.0, 0)] + tr
     return decode(tr, decode_config or config, record_end_ms=tr[-1].t_ms + 1000.0), tr
@@ -266,24 +268,88 @@ def test_config_frame_round_trips_through_the_decoder():
     assert events == [
         Fault(start_ms=1000.0, end_ms=events[0].end_ms),
         ConfigAnnouncement(t_ms=events[1].t_ms, revolutions_per_dose=3,
-                           air_sensor_fitted=False, float_switch_fitted=True),
+                           air_sensor_fitted=False, float_switch_fitted=True,
+                           policy_generation=0),
     ]
     assert not [e for e in events if isinstance(e, Dose)]
     assert volume_ul(events, config) == 0.0
 
 
-def test_round_trip_holds_for_every_legal_configuration():
-    """1-4 revolutions x 4 capability combinations. All 16, not a representative one."""
-    for rev in (1, 2, 3, 4):
-        for air in (False, True):
-            for flt in (False, True):
-                config = cfg(rev, air, flt)
-                events, _ = decode_frame(config)
-                assert [type(e) for e in events] == [Fault, ConfigAnnouncement], (rev, air, flt)
-                ann = events[1]
-                assert (ann.revolutions_per_dose, ann.air_sensor_fitted,
-                        ann.float_switch_fitted) == (rev, air, flt)
-                assert volume_ul(events, config) == 0.0, (rev, air, flt)
+def decoded(rev, air, flt, gen, decode_config=None):
+    """What the decoder reads from config_frame at this configuration and generation, from
+    an armed-LOW baseline. The disarmed span is one Fault, then the announcement; nothing
+    else, and no volume."""
+    config = cfg(rev, air, flt)
+    events, _ = decode_frame(config, decode_config, policy_generation=gen)
+    assert [type(e) for e in events] == [Fault, ConfigAnnouncement], (rev, air, flt, gen, events)
+    assert volume_ul(events, decode_config or config) == 0.0
+    ann = events[1]
+    return (ann.revolutions_per_dose, ann.air_sensor_fitted, ann.float_switch_fitted,
+            ann.policy_generation)
+
+
+def test_round_trip_holds_for_every_legal_configuration_and_generation():
+    """1-4 revolutions x 4 capability combinations x generations 0-7. All 128, not a
+    representative one (plan 2026-11-07 Task 7; it was the 16 configurations before)."""
+    for rev, air, flt, gen in product((1, 2, 3, 4), (False, True), (False, True), range(8)):
+        assert decoded(rev, air, flt, gen) == (rev, air, flt, gen)       # 128 frames
+
+
+def test_config_frame_refuses_a_generation_outside_0_to_7():
+    assert POLICY_GENERATION_MAX == 7
+    for bad in (8, -1, 100):
+        with pytest.raises(ValueError):
+            config_frame(cfg(1), bad)
+    for bad in (1.0, True, "3", None):
+        with pytest.raises(ValueError):
+            config_frame(cfg(1), bad)
+
+
+def test_the_generation_field_carries_generation_plus_one_pulses():
+    """R7: a zero-pulse field cannot exist on the line, so the field carries gen + 1."""
+    for gen in range(8):
+        frame = config_frame(cfg(1, air=False, flt=False), gen)
+        lows = [i for i, (lvl, ms) in enumerate(frame) if lvl == 0 and ms == 20.0]
+        # preamble 3, revolutions 1, flags + 1 = 1: the rest are the generation's
+        pulses_after_flags = lows[5:]
+        assert len(pulses_after_flags) == gen + 1
+
+
+def test_the_tail_is_at_least_the_largest_legal_t_fault():
+    """Option (A), adopted by plan 2026-11-07 Task 7. The tail is a HIGH the frame itself
+    makes, from the last config pulse to the terminator. At 400 ms it had a dose's shape,
+    and only the last pulse staying under CONFIG_PULSE_MAX_MS kept it from counting. At
+    the largest legal T_fault or more it is a Fault on its own, under any decoder config."""
+    assert CONFIG_FRAME_TAIL_MS >= DEC_MAX.t_fault_ms == 1400.0
+    assert CONFIG_FRAME_TAIL_MS == CONFIG_LEAD_MS == 1450.0
+    for rev, gen in product((1, 4), (0, 7)):
+        frame = config_frame(cfg(rev), gen)
+        assert frame[-2] == (1, CONFIG_FRAME_TAIL_MS) and frame[-1][0] == 0
+
+
+def test_the_longest_frame_lasts_3980_ms():
+    assert sum(d for _, d in config_frame(cfg(4, True, True), 7)) == 3980.0
+    assert max(sum(d for _, d in config_frame(cfg(rev, air, flt), gen))
+               for rev, air, flt, gen in product((1, 2, 3, 4), (False, True), (False, True),
+                                                 range(8))) == 3980.0
+
+
+# The decoder configurations the scenario checks use (DEC, DEC_MAX, OWN_1KHZ, defined below),
+# each frame's own at both periods, and the largest legal T_fault.
+def decoders_for(rev, air, flt):
+    return [DEC, DEC_MAX, OWN_1KHZ, cfg(rev, air, flt), cfg(rev, air, flt, period=300.0)]
+
+
+def test_no_frame_at_any_configuration_and_generation_decodes_as_a_dose():
+    """The welfare check, exhaustive: all 128 frames under every decoder configuration the
+    scenario checks use. The disarmed span is one Fault and the announcement is the truth;
+    no Dose, no volume."""
+    n = 0
+    for rev, air, flt, gen in product((1, 2, 3, 4), (False, True), (False, True), range(8)):
+        for dec in decoders_for(rev, air, flt):
+            assert decoded(rev, air, flt, gen, dec) == (rev, air, flt, gen)
+            n += 1
+    assert n == 128 * 5
 
 
 def test_the_frame_owns_its_lead_and_its_terminator():
@@ -322,33 +388,35 @@ def test_a_lead_shorter_than_t_fault_would_forge_a_dose(lead_ms, forges):
         assert volume_ul(events, config) == 0.0
 
 
-@pytest.mark.parametrize("config, last_pulse_ms, forged_ul", [
-    (cfg(2), 35.0, 0.0),
-    (cfg(2), 35.5, 100.0),
-    (cfg(1, period=300.0), 35.0, 0.0),
-    (cfg(1, period=300.0), 35.5, 50.0),
-    (cfg(2, period=300.0), 35.5, 100.0),
-], ids=["2rev-1kHz-35.0", "2rev-1kHz-35.5", "1rev-300ms-35.0", "1rev-300ms-35.5",
-        "2rev-300ms-35.5"])
-def test_config_pulses_must_be_recorded_at_35_ms_or_less(config, last_pulse_ms, forged_ul):
-    """THE PREMISE the no-forge claim needs (fix round 4, re-review 1 NB-3). config_frame
-    emits its own continuous dose-shaped HIGH: the 400 ms tail, from the last config
-    pulse to the terminator. With the armed baseline visible, only that pulse staying
-    under CONFIG_PULSE_MAX_MS keeps the frame anchored and the tail consumed. Record it
-    at 35.5 ms and the frame is never recognised. The tail then decodes as a Dose: 100 uL
-    at 2 rev and 1 kHz, and 50 and 100 uL at 1 and 2 rev under a 300 ms snapshot. A
-    15.5 ms overrun of a firmware-timed pulse is a firmware fault, so this is stated as a
-    premise. The alternative is option (A), a tail at least the largest T_fault, measured
-    to close it. That is the owner's decision."""
-    frame = config_frame(config)
+OPTION_A_CONFIGS = [cfg(2), cfg(1, period=300.0), cfg(2, period=300.0), cfg(1),
+                    cfg(4, period=300.0)]
+
+
+@pytest.mark.parametrize("gen", [0, 7])
+@pytest.mark.parametrize("last_pulse_ms", [35.0, 35.5, 50.0, 100.0])
+@pytest.mark.parametrize("config", OPTION_A_CONFIGS,
+                         ids=["2rev-1kHz", "1rev-300ms", "2rev-300ms", "1rev-1kHz", "4rev-300ms"])
+def test_option_a_counts_nothing_however_long_the_last_pulse_is_recorded(config, last_pulse_ms,
+                                                                         gen):
+    """Option (A), adopted by plan 2026-11-07 Task 7 (it was
+    test_config_pulses_must_be_recorded_at_35_ms_or_less). The frame's tail, from the last
+    config pulse to the terminator, was 400 ms: a dose's shape. Only that pulse staying
+    under CONFIG_PULSE_MAX_MS kept the frame anchored and the tail consumed. Recorded at
+    35.5 ms it was not, and the tail decoded as a Dose: 100 uL at 2 rev and 1 kHz, and 50
+    and 100 uL at 1 and 2 rev under a 300 ms snapshot. That was stated as a premise of the
+    no-forge claim. The tail is now at least the largest legal T_fault, so whatever the last
+    pulse is recorded as, the tail is a Fault on its own, and the frame is
+    AnnouncementUnreadable (Jake's out-of-spec rule) or, at 35.0 ms, a frame with an
+    out-of-spec pulse too. No width counts any volume."""
+    frame = config_frame(config, gen)
     last = max(i for i, (level, ms) in enumerate(frame) if level == 0 and ms == 20.0)
     frame[last] = (0, last_pulse_ms)
     tr = [Transition(0.0, 0)] + frame_to_transitions(frame, 1000.0)
-    events = decode(tr, config, record_end_ms=tr[-1].t_ms + 2000.0)
-    assert volume_ul(events, config) == forged_ul, events
-    if forged_ul:
-        assert [e for e in events if isinstance(e, Dose)][0].completion_ms - \
-            [e for e in events if isinstance(e, Dose)][0].onset_ms == CONFIG_FRAME_TAIL_MS
+    for dec in (config, DEC_MAX, DEC, OWN_1KHZ):
+        events = decode(tr, dec, record_end_ms=tr[-1].t_ms + 2000.0)
+        assert volume_ul(events, dec) == 0.0, events
+        assert not [e for e in events if isinstance(e, (Dose, ConfigAnnouncement))], events
+        assert any(isinstance(e, AnnouncementUnreadable) for e in events), events
 
 
 @pytest.mark.parametrize("config, t_ms", [
@@ -399,7 +467,10 @@ def test_a_correct_frame_recorded_from_inside_its_pulses_counts_nothing(
     CHANGED BY FIX ROUND 3 (ruling R-L36): it is now a HighBeforeBaseline, because the
     record-start rule comes first in the precedence. The run starts before the record's
     first LOW longer than 35 ms, so the record cannot say what it was. bridged_lows still
-    records that it was bridged. Not counted either way."""
+    records that it was bridged. Not counted either way.
+    CHANGED BY PLAN 2026-11-07 TASK 7 (option A): it is now a Fault. The bridged run ends
+    at the terminator, so it holds the frame's tail, which is now at least the largest
+    legal T_fault on its own. Still not counted."""
     full = frame_to_transitions(config_frame(config), start_ms=1000.0)
     t0 = full[0].t_ms + start_after_lead_ms
     level = [x.level for x in full if x.t_ms <= t0][-1]
@@ -408,22 +479,25 @@ def test_a_correct_frame_recorded_from_inside_its_pulses_counts_nothing(
     events = decode(tr, config, record_end_ms=full[-1].t_ms + 1000.0)
     assert volume_ul(events, config) == 0.0, events
     assert not [e for e in events if isinstance(e, Dose)], events
-    assert [type(e).__name__ for e in events] == ["HighBeforeBaseline"], events
-    assert events[0].bridged_lows > 0
+    assert [type(e).__name__ for e in events] == ["Fault"], events
+    assert events[0].end_ms == full[-1].t_ms        # the terminator: the run held the tail
 
 
-def forged_start_offsets(period):
-    """A correct frame from a behaving supervisor, after an armed-LOW baseline, recorded
-    from every 0.5 ms start offset: from 100 ms before the lead's rise to 100 ms after
-    the terminator, for all 16 legal configurations. Returns every offset that counts
-    volume, as (config, offset after the lead's rise, events, the frame's transitions)."""
-    forged = []
+@functools.cache
+def start_offset_sweep(period, gen):
+    """A correct frame from a behaving supervisor at generation `gen`, after an armed-LOW
+    baseline, recorded from every 0.5 ms start offset: from 100 ms before the lead's rise to
+    100 ms after the terminator, for all 16 legal configurations. Returns (every offset that
+    counts volume, every offset that announces a configuration other than the truth), each
+    as (config, offset after the lead's rise, events, the frame's transitions)."""
+    forged, wrong = [], []
     for rev in (1, 2, 3, 4):
         for air in (False, True):
             for flt in (False, True):
                 config = cfg(rev, air=air, flt=flt, period=period)
+                truth = (rev, air, flt, gen)
                 full = ([Transition(0.0, 0)]
-                        + frame_to_transitions(config_frame(config), start_ms=1000.0))
+                        + frame_to_transitions(config_frame(config, gen), start_ms=1000.0))
                 end = full[-1].t_ms + 1000.0
                 t = full[1].t_ms - 100.0
                 while t <= full[-1].t_ms + 100.0:
@@ -432,44 +506,126 @@ def forged_start_offsets(period):
                     events = decode(tr, config, record_end_ms=end)
                     if volume_ul(events, config):
                         forged.append((config, t - full[1].t_ms, events, full))
+                    if [a for a in events if isinstance(a, ConfigAnnouncement)
+                            and (a.revolutions_per_dose, a.air_sensor_fitted,
+                                 a.float_switch_fitted, a.policy_generation) != truth]:
+                        wrong.append((config, t - full[1].t_ms, events, full))
                     t += 0.5
-    return forged
+    return forged, wrong
 
 
+def forged_start_offsets(period, gen=0):
+    return start_offset_sweep(period, gen)[0]
+
+
+@pytest.mark.parametrize("gen", range(8))
 @pytest.mark.parametrize("period", [200.0, 300.0], ids=["1kHz", "300ms-snapshot"])
-def test_a_correct_frame_recorded_from_any_instant_counts_nothing(period):
+def test_a_correct_frame_recorded_from_any_instant_counts_nothing_at_every_generation(period,
+                                                                                      gen):
     """Fix round 2's sweep (ruling R-L34), committed as asked: no start offset may count
     any volume. Not inside the lead (a PartialAtRecordStart, fix round 1), not inside a
-    pulse (fix round 2's BridgedHigh, then fix round 3's HighBeforeBaseline), not inside
-    the last pulse, which sees the frame's 400 ms tail (HighBeforeBaseline, fix round 3,
-    ruling R-L36), not anywhere else. At fix round 1 this counted at 1480 offsets at
-    1 kHz and 2520 under a 300 ms snapshot. After R-L34 it was a strict xfail at 160 and
-    320, all of them the frame-tail case. Now it is 0 and 0."""
-    forged = forged_start_offsets(period)
+    pulse (fix round 2's BridgedHigh, then fix round 3's HighBeforeBaseline, and since
+    plan 2026-11-07 Task 7 a Fault through the tail), not inside the last pulse, which sees
+    the frame's tail (a HighBeforeBaseline at fix round 3, a Fault since Task 7's option A),
+    not anywhere else. At fix round 1 this counted at 1480 offsets at 1 kHz and 2520 under a
+    300 ms snapshot. After R-L34 it was a strict xfail at 160 and 320, all of them the
+    frame-tail case. It was 0 and 0 from fix round 3, and stays 0 at every generation (the
+    plan asks for 0 and 7; all eight cost a few seconds)."""
+    forged = forged_start_offsets(period, gen)
     assert not forged, (
         f"{len(forged)} start offsets count volume from a correct frame, e.g. "
         f"(revolutions, ms after the lead's rise, uL) = "
         f"{[(c.revolutions_per_dose, o, volume_ul(e, c)) for c, o, e, _ in forged[:4]]}")
 
 
+@pytest.mark.parametrize("gen", range(8))
+@pytest.mark.parametrize("period", [200.0, 300.0], ids=["1kHz", "300ms-snapshot"])
+def test_a_correct_frame_recorded_from_any_instant_never_announces_a_wrong_configuration(
+        period, gen):
+    """Task 7. The fourth field gives a record that starts inside the preamble's field gap,
+    when revolutions is 3, a remainder [3, flags + 1, generation + 1] that has a three-field
+    frame's shape. The decoder takes a preamble only after a HIGH longer than any gap inside
+    a frame (the lead), so the remainder is AnnouncementUnreadable, never an announcement."""
+    wrong = start_offset_sweep(period, gen)[1]
+    assert not wrong, (
+        f"{len(wrong)} start offsets announce a wrong configuration, e.g. "
+        f"(revolutions, ms after the lead's rise) = "
+        f"{[(c.revolutions_per_dose, o) for c, o, _, _ in wrong[:4]]}")
+
+
+@pytest.mark.parametrize("gen", range(8))
+@pytest.mark.parametrize("period", [200.0, 300.0], ids=["1kHz", "300ms-snapshot"])
+def test_a_correct_frame_cut_by_the_record_end_at_any_instant_counts_nothing(period, gen):
+    """The truncated frame: the record ends at every 0.5 ms from the lead's rise to 100 ms
+    past the terminator, for all 16 configurations. No volume, and no announcement but the
+    truth (with no terminator observed there is none at all)."""
+    bad = []
+    for rev, air, flt in product((1, 2, 3, 4), (False, True), (False, True)):
+        config = cfg(rev, air=air, flt=flt, period=period)
+        full = ([Transition(0.0, 0)]
+                + frame_to_transitions(config_frame(config, gen), start_ms=1000.0))
+        t = full[1].t_ms + 0.5
+        while t <= full[-1].t_ms + 100.0:
+            tr = [x for x in full if x.t_ms < t]
+            events = decode(tr, config, record_end_ms=t)
+            if volume_ul(events, config) or [
+                    a for a in events if isinstance(a, ConfigAnnouncement)
+                    and (a.revolutions_per_dose, a.air_sensor_fitted, a.float_switch_fitted,
+                         a.policy_generation) != (rev, air, flt, gen)]:
+                bad.append((rev, air, flt, t - full[1].t_ms, events))
+            t += 0.5
+    assert not bad, bad[:3]
+
+
+@pytest.mark.parametrize("gen", range(8))
+def test_a_glitch_anywhere_in_a_correct_frame_counts_nothing_and_never_misannounces(gen):
+    """The bridged frame: a 3 ms LOW glitch at a quarter, half and three quarters of every
+    HIGH in the frame (the lead, every gap, the tail), at every configuration, under every
+    decoder configuration the scenario checks use. A glitch in a field is an out-of-spec
+    pulse, and one in a gap leaves out-of-spec gaps around it."""
+    bad, n = [], 0
+    for rev, air, flt in product((1, 2, 3, 4), (False, True), (False, True)):
+        config = cfg(rev, air=air, flt=flt)
+        frame = config_frame(config, gen)
+        for k, (level, ms) in enumerate(frame):
+            if level != 1:
+                continue
+            for frac in (0.25, 0.5, 0.75):
+                a = ms * frac
+                glitched = frame[:k] + [(1, a), (0, 3.0), (1, ms - a - 3.0)] + frame[k + 1:]
+                tr = [Transition(0.0, 0)] + frame_to_transitions(glitched, 1000.0)
+                for dec in decoders_for(rev, air, flt):
+                    events = decode(tr, dec, record_end_ms=tr[-1].t_ms + 1000.0)
+                    n += 1
+                    if volume_ul(events, dec) or [e for e in events if isinstance(e, Dose)] or [
+                            a_ for a_ in events if isinstance(a_, ConfigAnnouncement)
+                            and (a_.revolutions_per_dose, a_.air_sensor_fitted,
+                                 a_.float_switch_fitted, a_.policy_generation)
+                            != (rev, air, flt, gen)]:
+                        bad.append((rev, air, flt, k, frac, dec, events))
+    assert n > 0 and not bad, bad[:3]
+
+
 @pytest.mark.parametrize("config", [cfg(2), cfg(1, period=300.0)],
                          ids=["2rev-1kHz", "1rev-300ms-snapshot"])
 def test_a_record_that_starts_in_the_last_config_pulse_sees_the_tail_before_the_baseline(
         config):
-    """The case fix round 3 (ruling R-L36) closes, which replaces the fix-round-2 pin of
+    """The case fix round 3 (ruling R-L36) closed, which replaced the fix-round-2 pin of
     its exact extent. A record started inside the frame's last config pulse opens on a
-    LOW of 20 ms or less. The 400 ms tail after it is one continuous HIGH with an observed
-    rise, ending at the terminator, the record's first LOW longer than 35 ms. So it comes
-    before the armed baseline is visible: a HighBeforeBaseline with no bridging,
-    reported and not counted. At fix round 2 this was a 100 and a 50 uL Dose."""
+    LOW of 20 ms or less. The tail after it is one continuous HIGH with an observed rise,
+    ending at the terminator, the record's first LOW longer than 35 ms. At fix round 2 this
+    was a 100 and a 50 uL Dose; at fix round 3 a HighBeforeBaseline, refused because it
+    came before the armed baseline was visible.
+    CHANGED BY PLAN 2026-11-07 TASK 7 (option A): the tail is now at least the largest legal
+    T_fault, so it is a Fault on its own, ending at the terminator, whatever the record-start
+    rule says."""
     full = frame_to_transitions(config_frame(config), start_ms=1000.0)
     last_pulse_start, tail_start, terminator = full[-3].t_ms, full[-2].t_ms, full[-1].t_ms
     assert terminator - tail_start == CONFIG_FRAME_TAIL_MS
-    assert config.min_dose_ms <= CONFIG_FRAME_TAIL_MS < config.t_fault_ms
+    assert CONFIG_FRAME_TAIL_MS >= config.t_fault_ms
     tr = [Transition(last_pulse_start + 5.0, 0)] + full[-2:]
     events = decode(tr, config, record_end_ms=terminator + 1000.0)
-    assert events == [HighBeforeBaseline(start_ms=tail_start, end_ms=terminator,
-                                         bridged_lows=0)]
+    assert events == [Fault(start_ms=tail_start, end_ms=terminator)]
     assert volume_ul(events, config) == 0.0
 
 
@@ -621,7 +777,7 @@ def test_power_up_into_a_good_state_announces_before_it_arms():
     board = SCENARIOS["power_up_into_a_good_state"]()
     ev = board.events(DEC)
     assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"]
-    assert ev[1] == ConfigAnnouncement(ev[1].t_ms, 1, True, True)
+    assert ev[1] == ConfigAnnouncement(ev[1].t_ms, 1, True, True, policy_generation=0)
     assert volume_ul(ev, DEC) == 0.0
     assert board.arm_net == 1
 
@@ -839,3 +995,21 @@ def test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose(
     # and the box re-announced, then ended armed
     assert [e.revolutions_per_dose for e in ev if isinstance(e, ConfigAnnouncement)] == [1, 1]
     assert board.arm_net == 1
+
+
+# ------------------------------------------- plan 2026-11-07 Task 7: the frame's generation
+
+@pytest.mark.parametrize("gen", [0, 3, 7])
+def test_the_frame_and_the_status_line_carry_the_same_generation(gen):
+    """The tick passes BuildInfo.policy_generation to config_frame, and the status line's
+    gen field reads the same BuildInfo (Task 6), so the two can never disagree."""
+    from wl_juicer.supervisor import BuildInfo
+    from tests.supervisor_board import BATTERY_FIRST_OK_MS, BoardModel
+    frame = sum(int(ms) for _, ms in config_frame(JuicerConfig(1, 0.0, 0.0, True, True), gen))
+    board = BoardModel(None, build=BuildInfo(gen, "1.2.3-test")).run(
+        BATTERY_FIRST_OK_MS + frame + 250)
+    assert board.arm_net == 1
+    ev = board.events(DEC)
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] and volume_ul(ev, DEC) == 0.0
+    assert ev[1] == ConfigAnnouncement(ev[1].t_ms, 1, True, True, policy_generation=gen)
+    assert board.lines and all(f" gen={gen} ".encode() in line for _, line in board.lines)

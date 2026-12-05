@@ -25,6 +25,7 @@ from wl_juicer.supervisor import (
 from wl_juicer.witness import (
     ConfigAnnouncement,
     Dose,
+    Fault,
     JuicerConfig,
     Transition,
     decode,
@@ -239,23 +240,37 @@ def test_a_gate_closing_while_armed_withdraws_arm_sw_and_reannounces_before_rear
     assert rises(board)[1] > announcements(ev)[1].t_ms and board.arm_net == 1
 
 
-def test_a_frame_cut_short_and_followed_by_the_next_decodes_a_wrong_configuration():
-    """Why R2 never truncates a frame on the line. cfg(2, air=False, flt=True), cut after its
-    preamble, 5 ms HIGH, then the whole next frame. Task 7 rewrites this test when its field-count
-    rule turns the same shape into a Fault.
+@pytest.mark.parametrize("cut_after_pulses", [3, 5, 7, 8, 10, 11])
+def test_a_frame_cut_short_and_followed_by_the_next_decodes_as_a_fault(cut_after_pulses):
+    """Why R2 never truncates a frame on the line, and why plan 2026-11-07 Task 7 added the
+    decoder's field-count rule: a reset mid-frame makes the same shape, and no firmware rule
+    can prevent that.
 
-    The 5 ms HIGH and the next frame's lead are one HIGH on the line. The decoder takes the cut
-    frame's preamble, then the next frame's preamble as the revolutions field and its
-    revolutions field as the flags: 3 revolutions, air fitted, no float, all confidently
-    wrong."""
+    Until Task 7 this test was test_a_frame_cut_short_and_followed_by_the_next_decodes_a_wrong_
+    configuration. cfg(2, air=False, flt=True), cut after its preamble, 5 ms HIGH, then the
+    whole next frame: the 5 ms HIGH and the next frame's lead are one HIGH on the line. The
+    decoder took the cut frame's preamble, then the next frame's preamble as the revolutions
+    field and its revolutions field as the flags, and ignored the rest: 3 revolutions, air
+    fitted, no float, (3, True, False), all confidently wrong. That wrong decode is the reason
+    for both R2 and the field-count rule.
+
+    Now only a frame of exactly 3 fields (a pre-generation record) or exactly 4 (the 4th of
+    1-8 pulses) decodes. Any such merge has at least 5 fields, so it is a Fault. The cost:
+    the post-reset announcement merged into it is lost, and the record shows a Fault and then
+    arming with no announcement. Volume still comes from the session snapshot.
+
+    cfg(2, air=False, flt=True) at generation 3 has 3 + 2 + 3 + 4 = 12 pulses; it is cut
+    after 3, 5, 7, 8, 10 and 11 of them (a reset), then 5 ms HIGH, then the whole next frame."""
     config = cfg(2, air=False, flt=True)
-    frame = config_frame(config)
-    preamble_end = 1 + 2 * 3 - 1                  # the lead, then 3 pulses and their 2 gaps
-    assert [lvl for lvl, _ in frame[1:preamble_end]] == [0, 1, 0, 1, 0]
-    nxt = config_frame(config)
-    cut = frame[:preamble_end] + [(1, 5.0 + nxt[0][1])] + nxt[1:]
+    frame = config_frame(config, 3)
+    pulse_ends = [i for i, (lvl, ms) in enumerate(frame) if lvl == 0][:12]
+    assert len(pulse_ends) == 12
+    cut_at = pulse_ends[cut_after_pulses - 1] + 1      # through the last pulse kept
+    nxt = config_frame(config, 3)
+    cut = frame[:cut_at] + [(1, 5.0 + nxt[0][1])] + nxt[1:]
     tr = [Transition(0.0, 0)] + frame_to_transitions(cut, 1000.0)
-    for dec in (config, DEC_MAX):
-        events = decode(tr, dec, record_end_ms=tr[-1].t_ms + 1000.0)
-        ann = [e for e in events if isinstance(e, ConfigAnnouncement)][0]
-        assert (ann.revolutions_per_dose, ann.air_sensor_fitted, ann.float_switch_fitted) == (3, True, False)
+    for dec in (OWN_1KHZ, config, DEC, DEC_MAX):
+        ev = decode(tr, dec, record_end_ms=tr[-1].t_ms + 1000.0)
+        assert [type(e) for e in ev] == [Fault] and volume_ul(ev, OWN_1KHZ) == 0.0
+        assert volume_ul(ev, dec) == 0.0
+    assert ev[0].end_ms == tr[-1].t_ms             # through the next frame's terminator
