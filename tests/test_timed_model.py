@@ -1229,3 +1229,152 @@ def test_the_stop_ring_price_table_on_a_lagging_rotor(graph, lag):
         f"lag {lag}: the hold's extra refusals fall at {sorted(extra_rests)}, not the pinned "
         f"{HOLD_PRICE_REST_POINTS_ANY_RING[lag]}"
     )
+
+
+# ---------------------------------------------------------------------------
+# 11. THE CASES W' FAILS AND NB PASSES (Task 9d Step 8g, NB, ruling R-L43), committed FAILING
+#     on W' before NB's circuit: two in the certify direction (the dwell in the lower gap
+#     and the NB review's random hunt), one in the cost direction (the PRIME park's ring).
+# ---------------------------------------------------------------------------
+
+@pytest.mark.xfail(strict=True, reason="Task 9d Step 8g, NB: W' certifies a rotor that dwells "
+                   "in the lower gap past its hold, then leaves backwards (fix review 1, I2)")
+@pytest.mark.parametrize("idx_start, rest_offset, lo, wait", W.INDEX_EDGE_DWELL_CASES)
+def test_a_dwell_in_the_lower_gap_then_a_backward_exit_is_refused_under_typ(
+        graph, idx_start, rest_offset, lo, wait):
+    """`test_witness_logic`'s two-stage dwell (fix review 1, I2) under datasheet typicals:
+    W' certifies every case, having turned 1/1600 rev."""
+    with using(timed("typ")):
+        _bench, fall, turned = W.two_stage_dwell(graph, idx_start, rest_offset, lo, wait)
+    assert fall is None, (
+        f"under typ, Z's lower edge {lo} inside the window's count: a {wait} ms dwell in the "
+        f"gap and a backward exit was CERTIFIED having turned {turned:.6f} rev"
+    )
+
+
+# The NB review's random hunt (`revNB/work/fuzz.py`, 2 100 scenarios) found five scenarios W'
+# certifies with the rotor short. Three were harness moves of a whole count per sub-tick,
+# faster than the motor can turn; capped at full speed (`W.FULL_SPEED`) two of them still
+# certify on W', and these are those two, as recorded (seeds 1269 and 1592), under the delay
+# model the hunt drew (max+tw). `start` is the operation that sets the rest; each segment
+# moves the rotor to `target` counts from the window count's lower A/B boundary at `step`
+# counts per sub-tick and then rests `wait` ms; the dose sits still and creeps to 0.02 count
+# inside `Z`'s lower edge, landing at `t_re`.
+HUNT_CASES = {
+    1269: dict(lag=1, lo=0.02, hi=-0.125, idx=W.ALIGNED_ON, rest=0.0, start="purge",
+               rp=0.6561787651833042,
+               segs=[(-0.45995395285230467, 0.02, 0), (-1.059042010338299, 0.05, 1)],
+               t_re=192.5),
+    1592: dict(lag=1, lo=0.02, hi=0.0, idx=W.ALIGNED_BEFORE, rest=7.5, start="prime_purge",
+               rp=0.12922388654141748,
+               segs=[(0.8400254637697384, 0.25, 0), (0.005573139520488546, 0.25, 50),
+                     (-2.45897268109953, 0.25, 50), (-1.6776582695826279, 0.02, 1),
+                     (-0.045144943096937507, 0.02, 50)],
+               t_re=207.84721254751838),
+}
+
+
+def hunt_case(board, sc, model="max+tw"):
+    """Run one recorded hunt scenario on `board`. Returns (bench, fall, turned) with
+    `bench.stall_before_the_dose` and `bench.rel_start` (counts from the window's count)."""
+    with using(timed(model)):
+        edges = (sc["lo"], sc["hi"])
+        if sc["start"] == "prime_purge":
+            bench = W.Bench(board, sc["idx"], release_phase=sc["rp"], rest_offset=sc["rest"],
+                            rotor_lag=sc["lag"], index_edges=edges)
+            bench.idle(20)
+        else:
+            bench = W.Bench(board, sc["idx"], park=False, rest_offset=sc["rest"],
+                            rotor_lag=sc["lag"], index_edges=edges)
+        bench.prime(release_phase=(sc["rp"] * 0.7 + 0.15) % 1.0, purge=True)
+        if sc["lag"]:
+            bench.idle(50)
+        for target, step, wait in sc["segs"]:
+            W.move_between_doses(bench, W.window_start(bench) + target, step=step)
+            bench.idle(wait)
+        bench.idle(50)
+        bench.stall_before_the_dose = bench.sim.net["STALL"]
+        rel = (bench.shaft - bench.idx_start) % W.CPR
+        bench.rel_start = rel - W.CPR if rel > W.CPR / 2 else rel
+        creep = (sc["lo"] + 0.02) - bench.rel_start
+        assert 0 < creep < 2, f"the scenario left the rotor {bench.rel_start} counts off"
+        _r, fall, turned = bench.dose(1, rotor=W.rotor_creep_fraction(creep, sc["t_re"]),
+                                      idle_tail=260)
+    return bench, fall, turned
+
+
+@pytest.mark.xfail(strict=True, reason="Task 9d Step 8g, NB: W' certifies these two recorded "
+                   "hunt scenarios at full speed (NB review, item 3)")
+@pytest.mark.parametrize("seed", sorted(HUNT_CASES))
+def test_the_nb_reviews_hunt_cases_are_refused(graph, seed):
+    """THE TWO RECORDED SCENARIOS of the NB review's hunt that W' certifies at full speed,
+    each with `Z`'s lower edge 0.02 count inside the window's count. Seed 1592: a PRIME, a
+    PURGE whose park ends in `Z`, a short move up and back into the lower gap, 50 ms there
+    (W''s hold expires), then a slow walk back across the window's lower A/B boundary and
+    in again to just below it. Seed 1269: a PURGE from power-on whose park ends in the lower
+    gap, then the same backward walk. A dose that creeps a tenth of a count into `Z` late is
+    then CERTIFIED on W', having turned about 1/1600 rev."""
+    _bench, fall, turned = hunt_case(graph, HUNT_CASES[seed])
+    assert turned < 0.01
+    assert fall is None, (
+        f"hunt seed {seed}: a dose that turned {turned:.6f} rev was CERTIFIED (fall at {fall})"
+    )
+
+
+def park_ring(bench, amp, period):
+    """The stop ring of the Step 8g report's section 5.2 model, started at the end of the last
+    step of a PRIME (or PURGE) park rather than a dose's: `amp * sin(2 pi s / P) *
+    exp(-max(0, s - P) / P)` for six periods, STEP_CLK running, no STEP, ending at rest,
+    then the 50 ms gap. Step 8g fix review 1's I1 found W' losing the next dose to it."""
+    rest = bench.commanded
+    n = int(6 * period * W.NSUB)
+    for j in range(1, n + 1):
+        s = j / W.NSUB
+        bench._sub((j - 1) % W.NSUB < W.NSUB // 2, False, False,
+                   rest + amp * math.sin(2 * math.pi * s / period)
+                   * math.exp(-max(0.0, s - period) / period))
+    bench._sub((n % W.NSUB) < W.NSUB // 2, False, False, rest)
+    bench.idle(50)
+
+
+def prime_ring_then_dose(board, model, idx_start, rest_offset, lag, amp, period,
+                         purge_first=False):
+    """PRIME from power-on, the park's stop ring, 50 ms, a healthy N = 1 dose. With
+    `purge_first`, a PURGE (with the same ring at its park) comes first and its own dose
+    straight after is recorded too. Returns (STALL after the ring, next dose certified)."""
+    with using(model):
+        bench = W.Bench(board, idx_start, park=False, rest_offset=rest_offset, rotor_lag=lag)
+        bench.prime(release_phase=0.37)
+        park_ring(bench, amp, period)
+        stalled = bench.sim.net["STALL"]
+        nxt = bench.dose(1, idle_tail=60)
+    return stalled, nxt[1] is not None
+
+
+# Where W' loses the next dose to a one-count, 2 ms ring at the PRIME park's stop and the
+# board before Step 8g keeps it (fix review 1, I1; measured at lags 0 and 8, typ).
+PRIME_RING_W_PRIME_LOSES = [
+    pytest.param(idx, off, lag, id=f"{name}-{off}-lag{lag}")
+    for name, idx, off, lag in (("on", W.ALIGNED_ON, 2.25, 0), ("on", W.ALIGNED_ON, 4.75, 0),
+                                ("before", W.ALIGNED_BEFORE, 1.25, 0),
+                                ("before", W.ALIGNED_BEFORE, 3.75, 0),
+                                ("on", W.ALIGNED_ON, 0.25, 8),
+                                ("before", W.ALIGNED_BEFORE, 2.25, 8))]
+
+
+@pytest.mark.xfail(strict=True, reason="Task 9d Step 8g, NB: W' loses the next dose to the PRIME "
+                   "park's own stop ring (fix review 1, I1)")
+@pytest.mark.parametrize("idx_start, rest_offset, lag", PRIME_RING_W_PRIME_LOSES)
+def test_a_one_count_ring_at_the_prime_parks_stop_costs_no_dose(graph, idx_start,
+                                                                 rest_offset, lag):
+    """THE COST CASE W' FAILS (Step 8g fix review 1, I1): a one-count, 2 ms stop ring at the
+    end of a PRIME park -- the stop every session starts from -- then a healthy dose. The
+    board before Step 8g keeps it (it is not armed after a standalone park); W' arms from the
+    park's crossing until the second STEP_CLK edge after `Z` falls, the ring's backward count
+    latches `STALL`, and the dose is refused. A second PRIME rings the same way, so on W' the
+    box cannot be primed into a certifying state at these rests."""
+    _stalled, certified = prime_ring_then_dose(graph, timed("typ"), idx_start, rest_offset,
+                                               lag, 1.0, 2.0)
+    assert certified, (
+        f"lag {lag}: a one-count 2 ms ring at the PRIME park's stop lost the next healthy dose"
+    )

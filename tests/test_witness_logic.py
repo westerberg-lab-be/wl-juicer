@@ -447,13 +447,33 @@ class Sim:
         return self.net["DOSE_PULSE"]
 
 
-def encoder(position, idx_start, present=True, idx_width=IDX_WIDTH):
+def encoder(position, idx_start, present=True, idx_width=IDX_WIDTH, index_edges=(0.0, 0.0)):
     """A, B and Z from a shaft angle. `idx_width` is a PREMISE (P-INDEX) rather than a
     constant of nature: the AMT112S datasheet's own `I = P/2` makes the index exactly one
     quadrature count wide, and `test_p_index_a_wider_index_window_changes_nothing`
-    violates that to show what the stage does and does not depend on it for."""
+    violates that to show what the stage does and does not depend on it for.
+
+    `index_edges` = (lo, hi) IS THE INDEX-EDGE OFFSET AXIS (Task 9d Step 8g, NB). At
+    (0, 0), the default and every test written before it, `Z` is derived from the same
+    floored count as A and B, so both of its edges sit exactly on A/B count boundaries --
+    which is P-INDEX in position, and which this function could not violate. Step 8g fix
+    review 1 (I2) found W' certifying again once `Z`'s lower edge sat 0.02 count inside the
+    window's A/B count, a premise the harness shared with the claim. Otherwise `Z` is
+    computed from the REAL shaft position: HIGH for `position - idx_start` in
+    [lo, idx_width + hi) (mod CPR). `lo` moves the window's LOWER edge, where `Z` rises
+    going forward: lo > 0 leaves a "lower gap" [0, lo) where `Z` is LOW and A/B already
+    read the window's count; lo < 0 a "lower overlap" [lo, 0) where `Z` is HIGH and A/B
+    still read the count below. `hi` moves the UPPER edge the same way. A and B are
+    unchanged. `test_the_index_edge_offset_axis_is_real` guards it."""
     if not present:
         return False, False, False           # three 100k pull-downs, cable absent
+    lo, hi = index_edges
+    if lo or hi:
+        s = math.floor(position) % CPR
+        a, b = [(0, 0), (1, 0), (1, 1), (0, 1)][s % 4]
+        rel = (position - idx_start) % CPR
+        z = (lo <= rel < idx_width + hi) or (lo < 0 and rel >= CPR + lo)
+        return bool(a), bool(b), bool(z)
     # FLOOR, NOT int() (Task 9d Step 8g). `int()` truncates toward zero, so until Step 8g
     # every non-integer NEGATIVE shaft angle read one count higher than its position, and
     # the count containing shaft 0 was two counts wide ([-1, 1)). Only a PURGE takes the
@@ -720,11 +740,14 @@ class Bench:
 
     def __init__(self, graph, idx_start, encoder_present=True, park=True,
                  release_phase=0.0, hold_revs=1.0, idx_width=IDX_WIDTH, rest_offset=0.0,
-                 rotor_lag=0):
+                 rotor_lag=0, index_edges=(0.0, 0.0)):
         self.sim = Sim(graph)
         self.idx_start = idx_start
         self.present = encoder_present
         self.idx_width = idx_width
+        # THE INDEX-EDGE OFFSET AXIS (Task 9d Step 8g, NB; see `encoder()`): where `Z`'s two
+        # edges sit against the A/B count boundaries, in counts. (0, 0) is every test before it.
+        self.index_edges = (float(index_edges[0]), float(index_edges[1]))
         # THE AXIS FIX ROUND 4 ADDS, AND THE REASON IT IS AN INPUT RATHER THAN A RESULT.
         # Every commanded step moves the shaft exactly COUNTS_PER_STEP quadrature counts,
         # and the park stops on a STEP boundary -- so the shaft's position modulo one
@@ -758,7 +781,8 @@ class Bench:
         self._answering = collections.deque([self.shaft] * self.rotor_lag)
         self.prime_raw = True          # switch node idles HIGH (10k pull-up)
         self.purge_raw = True
-        a, b, z = encoder(self.shaft, idx_start, encoder_present, idx_width)
+        a, b, z = encoder(self.shaft, idx_start, encoder_present, idx_width,
+                          self.index_edges)
         self.sim.tick(POR_RC_RAW=False, DOSE_ACTIVE=False, STEP=False, STEP_CLK=False,
                       PRIME_RAW=True, PURGE_RAW=True,
                       ENCODER_A=a, ENCODER_B=b, ENCODER_Z=z)
@@ -810,7 +834,8 @@ class Bench:
             self.shaft = self._answering.popleft()
         else:
             self.shaft = commanded
-        a, b, z = encoder(self.shaft, self.idx_start, self.present, self.idx_width)
+        a, b, z = encoder(self.shaft, self.idx_start, self.present, self.idx_width,
+                          self.index_edges)
         self.sim.tick(STEP_CLK=clk_high, STEP=(clk_high and gated),
                       ENCODER_A=a, ENCODER_B=b, ENCODER_Z=z,
                       DOSE_ACTIVE=dose_active,
@@ -1226,7 +1251,7 @@ def index_windows_during(bench, run):
     def logged(*args):
         out = real_sub(*args)
         z_trace.append(encoder(bench.shaft, bench.idx_start, bench.present,
-                               bench.idx_width)[2])
+                               bench.idx_width, bench.index_edges)[2])
         return out
     bench._sub = logged
     try:
@@ -3262,6 +3287,150 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
         f"at lag {lag} family c formed at {len(formed['c'])} of 20 rests, not the pinned "
         f"{want_c}: {formed['c']}"
     )
+
+# ---------------------------------------------------------------------------
+# THE INDEX-EDGE OFFSET AXIS (Task 9d Step 8g, NB). `Bench(index_edges=(lo, hi))` moves `Z`'s
+# lower and upper edges off the A/B count boundaries by a fraction of a count (`encoder()`).
+# Committed before NB's circuit, as the rotor-lag axis was committed before W''s price pin,
+# because the case that sank W' (Step 8g fix review 1, I2) lives on it and nowhere else.
+# ---------------------------------------------------------------------------
+
+# Full speed: one commanded step is COUNTS_PER_STEP counts in NSUB sub-ticks, 0.25 count per
+# sub-tick. A move between doses must not be faster. The NB review's random hunt (fuzz seeds
+# 1459 and its twin) moved the rotor a whole count per sub-tick, jumped clean over a narrowed
+# `Z` without ever presenting an edge, and "certified" on every board: a harness artefact, not
+# a rotor. `move_between_doses` refuses to do that.
+FULL_SPEED = COUNTS_PER_STEP / NSUB
+INDEX_EDGE_OFFSETS = [0.02, 0.125, 0.25]
+
+
+def window_start(bench):
+    """Absolute position of the lower A/B boundary of the index window's count nearest to
+    where the rotor is commanded: the point the offsets are measured from."""
+    rel = (bench.commanded - bench.idx_start) % CPR
+    if rel > CPR / 2:
+        rel -= CPR
+    return bench.commanded - rel
+
+
+def in_index(bench):
+    """`Z` as the encoder presents it at the rotor's present position, offsets included."""
+    return encoder(bench.shaft, bench.idx_start, bench.present, bench.idx_width,
+                   bench.index_edges)[2]
+
+
+def move_between_doses(bench, target, step=0.05):
+    """Between doses -- no STEP, `DOSE_ACTIVE` LOW, STEP_CLK running -- move the commanded
+    position to `target` in increments of at most `step` counts per sub-tick, which must
+    not exceed full speed (`FULL_SPEED`)."""
+    assert 0.0 < step <= FULL_SPEED, (
+        f"a {step}-count-per-sub-tick move is faster than the motor's full speed "
+        f"({FULL_SPEED}); it can skip a narrowed index window without presenting an edge"
+    )
+    j = 0
+    while abs(target - bench.commanded) > 1e-12:
+        d = max(-step, min(step, target - bench.commanded))
+        bench._sub(j % NSUB < NSUB // 2, False, False, bench.commanded + d)
+        j += 1
+
+
+def rotor_creep_fraction(counts, t_re):
+    """Still from the dose's start, then `counts` (any fraction) forward in steps of at most
+    one count per sub-tick, the last landing at `t_re` commanded steps."""
+    nsteps = max(1, math.ceil(counts - 1e-9))
+    start = t_re - (nsteps - 1) / NSUB
+
+    def traj(t):
+        if t < start - 1e-12:
+            return 0.0
+        j = int(round((t - start) * NSUB)) + 1
+        if j >= nsteps:
+            return counts
+        return counts - (nsteps - j)
+    return traj
+
+
+def test_the_index_edge_offset_axis_is_real(graph):
+    """THE AXIS NB's PLACEMENT ADDS, guarded as the others are. At (0, 0) `Z` is exactly the
+    floored-count window every test before it used. Each offset opens the band it is named
+    for, with A and B untouched: a lower GAP (lo > 0: `Z` LOW while A/B already read the
+    window's count), a lower OVERLAP (lo < 0: `Z` HIGH while A/B still read the count
+    below), and the same two at the upper edge. And the move helper refuses a move faster
+    than full speed, the harness artefact the NB review's hunt found."""
+    for idx_start in (ALIGNED_ON, ALIGNED_BEFORE, 5):
+        for i in range(-40, 40):
+            pos = idx_start + i / 8.0
+            want = ((math.floor(pos) - idx_start) % CPR) < IDX_WIDTH
+            assert encoder(pos, idx_start, index_edges=(0.0, 0.0))[2] == want
+            assert encoder(pos, idx_start)[:2] == encoder(pos, idx_start,
+                                                          index_edges=(0.25, -0.25))[:2]
+        for off in INDEX_EDGE_OFFSETS:
+            at = lambda rel, lo=0.0, hi=0.0: encoder(idx_start + rel, idx_start,
+                                                     index_edges=(lo, hi))
+            ref = lambda rel: encoder(idx_start + rel, idx_start)
+            assert at(off / 2, lo=off)[2] is False and ref(off / 2)[2] is True, "lower gap"
+            assert at((1 + off) / 2, lo=off)[2] is True
+            assert at(-off / 2, lo=-off)[2] is True and ref(-off / 2)[2] is False, (
+                "lower overlap")
+            assert at(1 - off / 2, hi=-off)[2] is False and ref(1 - off / 2)[2] is True, (
+                "upper gap")
+            assert at(1 + off / 2, hi=off)[2] is True and ref(1 + off / 2)[2] is False, (
+                "upper overlap")
+    bench = Bench(graph, ALIGNED_ON, park=False)
+    with pytest.raises(AssertionError, match="faster than the motor's full speed"):
+        move_between_doses(bench, 4.0, step=1.0)
+
+
+def two_stage_dwell(board, idx_start, rest_offset, lo, wait):
+    """Step 8g fix review 1's I2, with `Z`'s lower edge `lo` counts INSIDE the window's A/B
+    count. A PRIME parks the rotor in `Z`. Between doses it settles back into the lower gap
+    (to lo/2: `Z` falls, A and B do not move, no A/B transition at all), rests there `wait`
+    ms, then settles on back across the window's lower A/B boundary, half a count, and rests
+    50 ms. The dose sits still and creeps one count back in at t_re 215.5, a forward `Z` edge
+    at v >= 192. The rotor started the dose behind the window having turned 1/1600 rev.
+    Returns (bench, fall, turned), with `bench.stall_before_the_dose`."""
+    bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
+                  index_edges=(lo, 0.0))
+    assert in_index(bench), "the PRIME did not leave the rotor in Z, so this is not the case"
+    ws = window_start(bench)
+    move_between_doses(bench, ws + lo / 2.0)
+    assert not in_index(bench) and math.floor(bench.shaft) == math.floor(ws), (
+        "the first settle did not leave the rotor in the lower gap")
+    bench.idle(wait)
+    move_between_doses(bench, ws - 0.5)
+    bench.idle(50)
+    bench.stall_before_the_dose = bench.sim.net["STALL"]
+    _r, fall, turned = bench.dose(1, rotor=rotor_creep_fraction(1.0, 215.5), idle_tail=260)
+    assert turned == pytest.approx(1.0 / CPR, abs=1e-9)
+    return bench, fall, turned
+
+
+# W' certifies these (the hold has expired during the dwell, and the crossing out of the
+# window is an A/B edge with `Z` already LOW); a dwell of 0-1 ms is still inside the hold.
+INDEX_EDGE_DWELL_CASES = [
+    pytest.param(idx, off, lo, wait, id=f"{name}-{off}-lo{lo}-{wait}ms")
+    for name, idx, off in (("on", ALIGNED_ON, 0.5), ("before", ALIGNED_BEFORE, 7.5))
+    for lo in INDEX_EDGE_OFFSETS for wait in (3, 50)]
+
+
+@pytest.mark.xfail(strict=True, reason="Task 9d Step 8g, NB: W' certifies a rotor that dwells "
+                   "in the lower gap past its hold, then leaves backwards (fix review 1, I2)")
+@pytest.mark.parametrize("idx_start, rest_offset, lo, wait", INDEX_EDGE_DWELL_CASES)
+def test_a_rotor_that_dwells_in_the_lower_gap_then_leaves_backwards_is_refused(
+        graph, idx_start, rest_offset, lo, wait):
+    """FAMILY b WITH `Z`'s LOWER EDGE INSIDE THE WINDOW's A/B COUNT (Step 8g fix review 1, I2;
+    the design pass's family i2). Committed FAILING on W', which certifies every case here
+    having turned 1/1600 rev: W' arms for one to two STEP_CLK periods after `Z` falls, so a
+    rotor that rests in the gap between `Z`'s edge and the A/B boundary for longer than that
+    crosses the boundary unarmed. W' needed `Z`'s lower edge to coincide with the A/B
+    boundary in POSITION, which P-INDEX did not state and this harness could not violate."""
+    _bench, fall, turned = two_stage_dwell(graph, idx_start, rest_offset, lo, wait)
+    assert fall is None, (
+        f"Z's lower edge {lo} count inside the window's A/B count: a rotor that dwelt {wait} "
+        f"ms in the gap and then left backwards was CERTIFIED (fall at {fall}) having turned "
+        f"{turned:.6f} rev"
+    )
+
 
 def test_the_cheaper_direction_decodes_all_leave_a_hole(graph):
     """WHY FIX ROUND 4 IS THREE PACKAGES AND NOT ONE, measured rather than argued -- this
