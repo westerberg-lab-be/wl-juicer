@@ -35,6 +35,7 @@ from tests.supervisor_board import (
     GATE_CLOSE_WHILE_ARMED_MS,
     SCENARIOS,
     frame_ms,
+    gate_closing_mid_frame,
     gate_closing_while_armed,
 )
 from tests.test_supervisor import DEC, DEC_MAX, GOOD, OWN_1KHZ, cfg, kinds_of
@@ -127,6 +128,7 @@ def test_power_up_with_the_gate_closed_announces_only_after_it_opens():   # Revi
 @pytest.mark.parametrize("name", [
     "gate_closing_mid_frame_and_opening_before_its_end",
     "gate_closing_mid_frame_and_opening_after_its_end",
+    "gate_closing_between_the_frames_last_tick_and_its_end",
 ])
 def test_a_gate_closing_mid_frame_completes_the_frame_then_refuses_and_reannounces(name):
     board = SCENARIOS[name]()
@@ -148,6 +150,66 @@ def test_a_closure_the_frame_has_already_recovered_from_still_cancels_the_arm():
     alone would arm. The re-announcement starts on that same tick, and ARM rises at its end."""
     board = SCENARIOS["gate_closing_mid_frame_and_opening_before_its_end"]()
     assert rises(board) == [2 * frame_ms()]
+
+
+# (close_ms, open_ms, the one ARM_SW rise). Each closes after the frame's last tick at
+# frame_ms() - 1, so only the end tick's own read refuses; the first is the registered scenario.
+FRAME_END_CLOSURES = {
+    "between_last_tick_and_end": (frame_ms() - 0.5, frame_ms() + 200.5, 2 * frame_ms() + 201),
+    "exactly_on_the_end_tick": (frame_ms(), frame_ms() + 200.5, 2 * frame_ms() + 201),
+    "straddling_the_end_tick": (frame_ms() - 0.5, frame_ms() + 0.5, 2 * frame_ms() + 1),
+}
+
+
+@pytest.mark.parametrize("shape", sorted(FRAME_END_CLOSURES))
+def test_the_frame_end_tick_reads_the_gate_itself_before_it_arms(shape):
+    """Task 2 review 1, I-1. No tick of the frame reads the closure, so gate_closed_seen is
+    never set; the end tick's arming decision (loop_step's pending_arm branch) must read the
+    gate on that tick and refuse. ARM_SW rises once, after the re-announcement, and never at
+    the first frame's end.
+
+    "straddling_the_end_tick" is the quiet one: a core that armed at the end tick would stay
+    armed from then on, never re-announcing, behind a 0.5 ms ShortHigh."""
+    close_ms, open_ms, rise_ms = FRAME_END_CLOSURES[shape]
+    board = (SCENARIOS["gate_closing_between_the_frames_last_tick_and_its_end"]()
+             if shape == "between_last_tick_and_end"
+             else gate_closing_mid_frame(close_ms, open_ms))
+    # the shape: the frame's last tick read the gate open, the end tick read it closed
+    gate_read = {now: raw.gate for now, raw, _ in board.ticks}
+    assert (gate_read[frame_ms() - 1], gate_read[frame_ms()]) == (1, 0)
+    assert board.arm_writes == [(rise_ms, 1)]
+    for dec in (DEC_MAX, DEC, OWN_1KHZ):
+        ev = board.events(dec)
+        assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+        assert volume_ul(ev, dec) == 0.0
+        assert rise_ms > announcements(ev)[1].t_ms
+    assert board.arm_net == 1
+
+
+# The first build ships with the bypass link fitted (the ABD05 is deferred): its announcement
+# says no air sensor, and its own-clock snapshot says the same.
+OWN_1KHZ_BYPASS = replace(OWN_1KHZ, air_sensor_fitted=False)
+
+
+@pytest.mark.parametrize("dec", [DEC_MAX, DEC, OWN_1KHZ_BYPASS],
+                         ids=["DEC_MAX", "DEC", "own-1kHz-bypass"])
+def test_the_race_on_the_bypass_board_neither_forges_a_dose_nor_sticks(dec):
+    """Task 2 review 1, M-3. N-2's race at 200 ms on the first build's board: bypass link
+    fitted, air on the line (which the link makes the box ignore). It withdraws on the next
+    tick like the default board, and re-arms one tick plus one frame after the gate opens."""
+    board = SCENARIOS["gate_closing_just_after_arm_for_200_ms_on_the_bypass_board"]()
+    armed = frame_ms(air_sensor_fitted=False)
+    assert armed < frame_ms()                    # the bypass board's own, shorter frame
+    # the race happened: armed on the tick at the frame's end, withdrawn on the next
+    assert board.arm_writes[:2] == [(armed, 1), (armed + 1, 0)]
+    ev = board.events(dec)
+    assert volume_ul(ev, dec) == 0.0
+    assert not [e for e in ev if isinstance(e, Dose)]
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+    assert [a.air_sensor_fitted for a in announcements(ev)] == [False, False]
+    # not stuck: the gate opens at armed + 200.5, so the tick at armed + 201 re-announces
+    assert board.arm_writes[2:] == [(2 * armed + 201, 1)] and board.arm_net == 1
+    assert board.arm_writes[2][0] > announcements(ev)[1].t_ms
 
 
 @functools.cache

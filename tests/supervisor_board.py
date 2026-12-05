@@ -347,6 +347,14 @@ def gate_closing_mid_frame_and_opening_after_its_end():
     return gate_closing_mid_frame(2000.5, 3000.5)
 
 
+@scenario("gate_closing_between_the_frames_last_tick_and_its_end")
+def gate_closing_between_the_frames_last_tick_and_its_end():
+    """Task 2 review 1, I-1. The gate closes after the frame's last tick (frame_ms() - 1), so
+    no tick of the frame reads it and the latch is never set. The first tick at the frame's
+    end reads it closed, and that tick's own arming decision is the only thing that refuses."""
+    return gate_closing_mid_frame(frame_ms() - 0.5, frame_ms() + 200.5)
+
+
 def gate_closing_while_armed(close_ms, closed_ms):
     """A good power-up, armed at frame_ms(); the gate closes at close_ms, well after the arm,
     and opens again closed_ms later."""
@@ -369,7 +377,7 @@ def gate_closing_while_armed_for_400_ms():
     return gate_closing_while_armed(GATE_CLOSE_WHILE_ARMED_MS, 400)
 
 
-def gate_closing_just_after_arm(closed_ms):
+def gate_closing_just_after_arm(closed_ms, bypass_link=False):
     """N-2's race: the one way ARM_SW can still be asserted into a closed gate. A good
     power-up arms on the tick at frame_ms(); the gate closes 0.5 ms after that tick, before
     any tick can read it, and opens again closed_ms after it closed.
@@ -377,12 +385,18 @@ def gate_closing_just_after_arm(closed_ms):
     Before Task 2 nothing withdrew ARM_SW, so the witness was HIGH (CFG_PULSE's idle) for
     exactly closed_ms and then LOW again (DOSE_PULSE): from min_dose_ms up to T_fault, a
     forged dose. Now the next tick reads the gate closed and withdraws ARM_SW, so the HIGH runs
-    on into the re-announcement's lead."""
-    armed = frame_ms()
+    on into the re-announcement's lead.
+
+    With bypass_link, the board has the bypass link fitted and air on the line, which the link
+    makes the box ignore: the first build's mode while the ABD05 is deferred. It announces
+    air_sensor_fitted=False, a shorter frame."""
+    armed = frame_ms(air_sensor_fitted=not bypass_link)
     board = BoardModel(None)
+    if bypass_link:
+        board.at(0, bypass=0, abd_out=1)
     board.at(armed + 0.5, gate=0)
     board.at(armed + 0.5 + closed_ms, gate=1)
-    return board.run(armed + 0.5 + closed_ms + frame_ms() + 500)
+    return board.run(armed + 0.5 + closed_ms + armed + 500)
 
 
 @scenario("gate_closing_just_after_arm_for_1_ms")
@@ -398,6 +412,12 @@ def gate_closing_just_after_arm_for_50_ms():
 @scenario("gate_closing_just_after_arm_for_200_ms")
 def gate_closing_just_after_arm_for_200_ms():
     return gate_closing_just_after_arm(200)
+
+
+@scenario("gate_closing_just_after_arm_for_200_ms_on_the_bypass_board")
+def gate_closing_just_after_arm_for_200_ms_on_the_bypass_board():
+    """Task 2 review 1, M-3: the race on the first build's board (bypass link fitted)."""
+    return gate_closing_just_after_arm(200, bypass_link=True)
 
 
 @scenario("a_change_while_disarmed_with_the_gate_closed_waits_for_it_to_open")

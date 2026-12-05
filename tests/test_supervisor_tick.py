@@ -228,6 +228,24 @@ def test_no_witness_low_outlasts_the_terminator_unless_arm_holds_it(name):
     assert bad == [], f"{name}: LOW runs past the terminator with ARM_SW not asserted: {bad}"
 
 
+@pytest.mark.parametrize("name", sorted(SCENARIOS))
+def test_arm_sw_rises_only_on_a_tick_that_reads_the_gate_open(name):
+    """Task 2 review 1, I-1 (b). Spec section 7: the box asserts ARM_SW only while the ARM gate
+    is open. Every tick where ARM_SW goes from 0 to 1 must itself have read the gate open; a
+    reset returns ARM_SW to 0, the board's pull."""
+    board = scenario_board(name)
+    prev, bad = 0, []
+    for entry in board.ticks:
+        if isinstance(entry, McuReset):
+            prev = 0
+            continue
+        now_ms, raw, out = entry
+        if prev == 0 and out.arm_sw_mcu == 1 and raw.gate != 1:
+            bad.append(now_ms)
+        prev = out.arm_sw_mcu
+    assert bad == [], f"{name}: ARM_SW rose on ticks that read the gate closed: {bad}"
+
+
 # The lead's margin over the largest legal T_fault. Written here, not read from the module,
 # so that trimming CONFIG_LEAD_MARGIN_MS fails a test instead of moving the bar with it.
 REQUIRED_LEAD_MARGIN_MS = 50.0

@@ -716,9 +716,17 @@ def test_air_appearing_during_the_frame_means_arm_never_rises():
 
 
 def test_a_gate_held_closed_longer_than_t_fault_reads_as_a_fault_not_a_dose():
+    """Until plan 2026-11-07 Task 2 this was N-2's long form: the box announced at power-up,
+    asserted ARM_SW into the closed gate at frame_ms(), and the mux showed a HIGH until the gate
+    opened at 9000 ms (6590 ms). Since Task 2 nothing happens while the gate is closed: the tick
+    at 9000 ms reads it open and announces, and ARM_SW rises at that frame's end."""
     board = SCENARIOS["gate_held_closed_longer_than_t_fault"]()   # the gate opens at 9000 ms
     ev = board.events(DEC_MAX)
     assert not [e for e in ev if isinstance(e, Dose)]
+    # nothing on the line or on ARM_SW until the gate opens, then one lead, one frame, one arm
+    assert [x for x in board.tr if x.t_ms < 9000 + CONFIG_LEAD_MS] == [Transition(0, 1)]
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"]
+    assert board.arm_writes == [(9000 + frame_ms(), 1)]
 
 
 # -------------------------------- N-2 and Task 9e item 1: the decoder's minimum dose width
@@ -741,19 +749,21 @@ OWN_1KHZ = JuicerConfig(1, 200.0, 50.0, True, True)
 # firmware never announces or writes ARM_SW into a gate it reads closed.
 
 
-def test_n2_gate_high_under_a_four_revolution_snapshot_is_a_short_high():
+def test_n2_race_closed_200_ms_under_a_four_revolution_snapshot_faults_and_reannounces():
     """N-2's case, until Task 9e item 1 a strict xfail named
     test_a_gate_rising_soon_after_arm_forges_no_dose. Renamed at fix round 1 (review 1
-    M-2), because that name said N-2 was closed, and it was not.
+    M-2), because that name said N-2 was closed, and it was not. Then named
+    test_n2_gate_high_under_a_four_revolution_snapshot_is_a_short_high, and renamed again at
+    Task 2's fix round 1 (review 1 M-2), because since Task 2 there is no ShortHigh.
 
     Until plan 2026-11-07 Task 2 it decoded a 200 ms HIGH under DEC_MAX as a ShortHigh: shorter
     than DEC_MAX's 703 ms minimum dose width (1054.5 ms before fix round 1's period cap). It
     passed only because the snapshot was a 4-revolution config applied to a box that announced
     1; at the box's own configuration the same HIGH forged a dose.
 
-    Since Task 2 it runs the race with the gate closed for 200 ms. The name is kept so the
-    history can be traced; there is no ShortHigh any more. The HIGH from the closure runs on
-    into the re-announcement's lead, so it is a Fault, then the box announces again."""
+    Since Task 2 it runs the race with the gate closed for 200 ms; there is no ShortHigh any
+    more. The HIGH from the closure runs on into the re-announcement's lead, so it is a Fault,
+    then the box announces again."""
     board = SCENARIOS["gate_closing_just_after_arm_for_200_ms"]()
     ev = board.events(DEC_MAX)
     assert volume_ul(ev, DEC_MAX) == 0.0
