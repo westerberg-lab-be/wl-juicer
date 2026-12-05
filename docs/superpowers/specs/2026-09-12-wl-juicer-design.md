@@ -1002,8 +1002,8 @@ witness** — a stalled motor counts steps happily.
 > window, re-entered late, was certified as a revolution having turned nothing. The samplers
 > now arm from `DOSE_ACTIVE` as well, through the witness stage's last spare 74HC32 unit:
 > `REV_ARM = AND(OR(DOSE_PULSE, DOSE_ACTIVE), PARK_N)`. Until Task 9d Step 8g they saw nothing
-> before the dose started; since then they also arm between doses while the rotor is in the
-> index window and for one to two step-clock periods after it leaves: see the closure below.)* The index window is one quadrature count wide, so **both of its edges
+> before the dose started; since then they also arm between doses from the moment the rotor is
+> in the index window until channel `B` has moved forward with `Z` LOW: see the closure below.)* The index window is one quadrature count wide, so **both of its edges
 > are count boundaries**: a ring that never crosses a count boundary produces no index edge
 > and can certify nothing, and one that does crosses a boundary backwards once per cycle.
 > There is no rate, amplitude or threshold in that argument, and none in the measurement:
@@ -1155,20 +1155,34 @@ witness** — a stalled motor counts steps happily.
 > rotor that settled a few counts back between doses, or that a `PURGE`'s last step left
 > behind the window (the step translator samples `DIR` at the step edge, so it finishes that
 > step in reverse), and then crept those counts in late, had its first arrival honoured as a
-> revolution: certified one revolution short, under every delay model. **Jake's decision:
-> place W′.** Two `74HC74` stages, both set asynchronously while `Z` is HIGH and cleared at
-> the second rising step-clock edge after `Z` falls, hold the direction samplers armed while
-> the rotor is in the index window and for one to two step-clock periods after it leaves
-> (`REV_ARM = AND(OR(DOSE_PULSE, DOSE_ACTIVE OR ZHOLD), PARK_N)`). A rotor resting in the window
-> can get behind it only across the window's lower edge, backwards, and that crossing is now
-> sampled. Its inverter is a spare unit of the interface sheet's input Schmitt package, and
-> its OR a tied-off `74HC00` unit, so the cost is **one package, 45 → 46 project-wide**, and
-> its decoupling capacitor. Every `PURGE` that leaves the rotor behind the window now latches
-> the stall at its own last step, which the `PRIME` that always follows clears. **The price
-> depends on the assembly.** On a rotor that lags its step, about one rest offset in eight has
-> its final window transit straddle a step-clock edge, and there a fast stop ring's backward
-> count within the hold refuses the next dose (§12, the stop-ring gate). The hold reads `Z` as a
-> level, so it needed **an amendment to the rule below, which Jake made**.
+> revolution: certified one revolution short, under every delay model. **Jake's decision
+> (2026-11-07): place W′** — two `74HC74` stages, set while `Z` is HIGH and cleared at the
+> second rising step-clock edge after `Z` falls, so the samplers stayed armed for one to two
+> step-clock periods after the rotor left the window. Its review found two faults: a rotor that
+> rested in the gap between `Z`'s lower edge and the `A`/`B` boundary for longer than the hold
+> crossed that boundary unarmed and was certified (an arm held by *time*), and a fast stop ring
+> at the end of a `PRIME` park lost the next dose at nearly every rest, and a second `PRIME`
+> rang the same way. **Ruling R-L43 (Jake had the controller decide after an independent
+> review): place NB on the same parts.** NB is the *NEAR latch*: the same `74HC74`'s two stages,
+> both set while `Z` is HIGH, each clocked by one edge of channel `B` with `D` chosen so a
+> **forward** `B` edge loads 0 and a backward one loads 1, each stage's reset held by the
+> other's `Q` — so NEAR is cleared only by the first forward `B` edge taken with `Z` LOW, and
+> then locked clear until `Z` is HIGH again. Backward motion and time never clear it
+> (`REV_ARM = AND(OR(DOSE_PULSE, DOSE_ACTIVE OR NEAR), PARK_N)`). A rotor resting in the window
+> can get behind it only across the window's lower `A`/`B` boundary, backwards, and that
+> crossing is sampled however long the rotor dwelt first. Its inverter is a spare unit of the
+> interface sheet's input Schmitt package, and its OR a tied-off `74HC00` unit, so the cost is
+> **one package, 45 → 46 project-wide**, and its decoupling capacitor — W′'s package, rewired.
+> **Its price** (§12 and the price pins in `tests/test_timed_model.py` section 10): nothing beyond
+> the board Step 8g started from at an index whose `A`/`B` state has `A = B` (what the AMT11's
+> Figure 1 draws); at an `A ≠ B` index, a narrow band of rests 1.75–2.25 counts past the window,
+> for rings under a count and slow settles of 0.5–1.5 counts; a `PURGE` whose hold passes the
+> index usually ends **without its park** (the `PURGE` row below); and with `NEAR` set at
+> power-up the stall latches at power-on, which the session's first `PRIME` clears. NEAR
+> reads `Z` as a level, so it needed **an amendment to the rule below, which Jake made for
+> W′**, and which NB passes unchanged. **What no in-budget design closes** is the sub-count
+> residual at either index edge, on every board (the closure below); **G**, a second package,
+> is the reserve fix.
 **Part.** `Same Sky NEMA11-AMT112S` (the encoder half of the motor adopted in §5.1),
 datasheet rev 1.03 dated 09/12/2024, p.2. It emits three CMOS channels at +5 V: `A`, `B`
 and **`Z`, the index — "one pulse per 360 degree rotation"**, asserted for one quadrature
@@ -1222,22 +1236,25 @@ flip-flop standing HIGH at a dose start *is* `v_start = 0`. It is sampled into `
 | **Falls** | the dose is complete | Four latched levels, ANDed: this dose *started* at the index, every commanded step has been issued, an **honoured** crossing happened within the last 96 step-clock periods, and no stall is latched. Both emphasised words were added at fix round 3 and both are load-bearing: a crossing fewer than 192 steps after the previous one is not honoured, and the counter keeps running after the dose so the wait for a late crossing is bounded. |
 | **Holds HIGH** | something is wrong | Any of the four failing. Within a dose the stall latch can only *set*, so a trip anywhere in a dose disqualifies that dose whatever the rotor does afterwards; and `HOMED` is sampled once, at the start, so a dose that began from an unknown position can never talk its way back. |
 
-**Nothing reads the index as a level.** `Z` reaches only 74HC74 **clock** inputs — two of
-them as of fix round 3, one for the latch that records an *honoured* crossing and one for
+**Every non-clock path from the index ends at the four direction samplers' arming inputs** —
+the rule as amended at Task 9d Step 8g, by Jake's ruling (2026-11-07). Until then it was
+stricter: **nothing read the index as a level.** `Z` reached only 74HC74 **clock** inputs — two
+of them as of fix round 3, one for the latch that records an *honoured* crossing and one for
 the latch that records that a crossing happened at all, which is what lets an unhonoured one
-be treated as a fault. Only the rising edge is ever observed, and the level standing at a
-dose start is invisible to every gate downstream. That is not a stylistic preference, it is the repair of a defect.
-**Amended at Task 9d Step 8g, by Jake's ruling (2026-11-07): every non-clock path from `Z` ends
-at the four direction samplers' arming inputs.** The index hold has to know the rotor is *in*
-the window, so `Z`'s level now reaches one place, through one Schmitt inverter and the hold:
+be treated as a fault — so only the rising edge was observed. That was not a stylistic
+preference, it was the repair of a defect (below). Step 8g's detector — W′ when the ruling was
+made, NB on the same parts since ruling R-L43 — has to know the rotor is *in* the window, so
+`Z`'s level now reaches one place, through one Schmitt inverter and NEAR:
 `REV_ARM`, whose LOW forces the samplers to "forward". `REV_ARM` HIGH only lets a sampler
 record a backward count, and a backward count can only latch the stall, which blocks the fall
 and ends a park. It enables nothing, clears nothing and cannot hold the watchdog reset, so the
 level can only **add** refusals. The rule below exists to stop a level holding a check *off*,
-and that is still forbidden. The test walks the netlist graph to check the amended rule, and
-its negative control rebuilds the defect below through the new inverter to show the walk
-refuses it. What the amendment does not remove is the commissioning dependence the rule was
-also about: the hold's *price* depends on where the rest sits relative to the window.
+and that is still forbidden. The test walks the netlist graph to check the amended rule —
+through passive parts as well, since Step 8g's fix review found the walk passing the defect
+below rebuilt through one series resistor — and its negative controls rebuild the defect
+through the new inverter and through a resistor to show the walk refuses both. What the
+amendment does not remove is the commissioning dependence the rule was also about: NEAR's
+*price* depends on the index's `A`/`B` state and width and on where the rest sits.
 Through Task 9c's first build the stall latch's reset was `NOR(Z, POR)` — held asserted for
 as long as `Z` was HIGH — while this very section told the builder to put the index window
 *on* the rotor's rest angle, which leaves `Z` HIGH at rest. On a correctly commissioned
@@ -1293,26 +1310,53 @@ one revolution short (Task 9d Step 8f's region map, every delay model). **Since 
 
 1. `HOMED` requires `v = 0`: the index-edge latch was set by an honoured crossing and nothing
    has cleared it since. At that crossing the rotor was entering the index window.
-2. The index hold arms the direction samplers while `Z` is HIGH (both hold stages are set
-   asynchronously by it), and for between one and two step-clock periods after it falls
-   (the second stage clears only at the second rising edge), while no park holds them off.
-3. A rotor that was in the window can get behind it only by crossing the window's lower edge
-   backwards. That transition is the one that takes it out of the window, so it is sampled:
-   `Z` is HIGH up to it, and the hold outlasts it by at least a full period, whichever of `Z`
-   and the `A`/`B` edge at that boundary comes first. That holds because the window is one
-   count wide, so both its edges are count boundaries, and it tolerates up to one step-clock
-   period of skew between them. The crossing latches the stall, which blocks the fall.
+2. NEAR is **set** while `Z` is HIGH, and is cleared only by a **forward** transition of
+   channel `B` taken while `Z` is LOW: a backward `B` edge loads 1, an edge while `Z` is HIGH is
+   ignored (the `74HC74`'s preset overrides its clock), and time never clears it. While NEAR is
+   set and no park holds them off, the direction samplers are armed.
+3. A rotor that was in the window can get behind it only by crossing the window's lower `A`/`B`
+   boundary backwards. Between leaving `Z` and that crossing it makes no `A`/`B` transition —
+   it is still inside the window's count — and if `Z`'s lower edge lies below that boundary the
+   crossing happens while `Z` is still HIGH. So no forward `B` edge with `Z` LOW can have
+   cleared NEAR, **however long the rotor dwells and wherever `Z`'s edge lies**; the crossing is
+   sampled and latches the stall, which blocks the fall. If the crossing is a `B` edge it loads
+   1 into NEAR, so it races nothing; if it is an `A` edge NEAR is not clocked at all.
 4. A rotor that left the window forwards and comes back must re-enter it from above: a `Z`
    edge with `v < 192`, not honoured, which clears the latch, so `HOMED` reads false.
 5. So if the line falls, the rotor started the dose on the index, or less than one commanded
    step past it (two on a rotor that lags its step): the park ends on the step in which the
    rotor reaches the window, so it can leave the rotor up to that step past the window's
    start. That is the tolerance of every "0%" below, and the does-not-certify paragraph at
-   the end of this section prices it.
+   the end of this section prices it. **And to within the sub-count residual**, below.
 
-Its one extra premise is that the step clock runs between doses. It is the free-running
-crystal divider, and if it stopped the hold would never clear: more arming, never less. So
-the rotor starts on the index, and if fewer than `N` **honoured** crossings then happened during an
+Its premises are that the rotor is powered, that `A` and `B` are in quadrature, and P-INDEX —
+for the residual only. **There is no step-clock premise and no timing margin in it.** W′ needed
+the step clock running between doses, and tolerated a step-clock period of `Z`-to-`A`/`B` skew
+in *time* but none in *position*; NEAR is held by position. Its arming is a logical superset of
+the board Step 8g started from (`DOSE_PULSE` or `DOSE_ACTIVE` or NEAR), so it can only add
+refusals — though not at every instant: the `DOSE_ACTIVE` arm runs through two more gates
+(23 ns typ, 53 ns max), which is welfare-neutral.
+
+**The sub-count residual, at both edges of the window, on every board.** P-INDEX says the index
+is one count wide, and the closure uses it in *position*: `Z`'s **lower** edge and `Z`'s
+**upper** edge each coincide with an `A`/`B` count boundary. If either sits a fraction of a
+count off its boundary, a rotor resting in `Z` can settle across that `Z` edge without crossing
+any `A`/`B` boundary — into a gap inside the window's count, or within an overlap below it — and
+a stalled dose that then creeps that fraction back into `Z` at `v ≥ 192`, **forward at the
+lower edge or backward at the upper edge**, is honoured and **certified having turned under one
+count**. No sampler can see it, because no count boundary is crossed: the board Step 8g
+started from, B, W′ and NB certify the same runs (`tests/test_witness_logic.py`, the
+index-edge offset axis: certified on NB and on the board without NEAR at offsets of 0.125 and
+0.25 count, at both edges; refused at 0.02, where the settle crosses a boundary). Its size is
+set by how far each `Z` edge sits from its boundary, which only the bench can measure (§12).
+**G closes it**: a `Z` rise while NEAR is still set — no forward progress since `Z` fell —
+made an *unhonoured* crossing. That is one 2-input gate and one inverter on `IDX_HONOUR`'s
+path; no 2-input gate is spare, so G is a second package (47). **G is the reserve fix, to be
+placed if the first board's slow-turn capture shows either `Z` edge off the `A`/`B` boundary.**
+It has a timing dependence of its own: its gate input changes about 60 ns after the index
+latch's clock, relying on the `74HC74`'s zero hold time and on no specified minimum delays.
+
+So the rotor starts on the index, and if fewer than `N` **honoured** crossings then happened during an
 `N`-revolution dose, `v` at the last commanded step is at least `223 − 23N` — 200, 177, 154,
 131 and 108 steps for `N` = 1…5 — all above 96, so the fall is blocked. And no *more* than
 `N` can happen, because every honoured gap is at least 192 steps and `192(N+1) > 200N` for
@@ -1340,13 +1384,13 @@ spends the other, step for step.** Fix round 4 therefore adds a step that is not
 timing at all — **(g) no backward quadrature transition happened while the samplers were
 armed** — from the dose's start until the line fell, outside a park (until Task 9d Step 8f,
 from the line's rise, which left the dose's first transition out), and since Task 9d Step 8g
-between doses too, while the rotor is in the index window or within the hold after it leaves —
+between doses too, while NEAR is set —
 because one would have latched the stall and blocked the fall. With (g) the shaft's
 quadrature position is monotone non-decreasing across the whole dose to within one count, so
 the `N` crossings are `N` distinct forward passes of the index and the under-delivery bound
 is 0% for **every** trajectory, not merely every forward one.
 
-**One thing (g) did not see until Task 9d Step 8f, one until Task 9d Step 8g, and one it
+**One thing (g) did not see until Task 9d Step 8f, one until Task 9d Step 8g, and two it
 still cannot.** *Until Step 8f this paragraph said the only thing (g) cannot see is a sub-count
 reversal. It was wrong.*
 The samplers armed on the edge that raises the line, so the dose's **first** transition was
@@ -1355,11 +1399,13 @@ count back in, was certified as a revolution having turned nothing, under every 
 Step 8f arms them from `DOSE_ACTIVE`, so that transition is now sampled. The second was
 anything that happens **before** the dose: (g) was about motion during it, and a rotor
 already behind the window when the dose starts needs no backward transition during it.
-Task 9d Step 8g's index hold closes that by arming the samplers between doses too, for as
-long as the rotor is in the window and briefly after (the closure paragraph above). The one
-(g) still cannot see is a reversal *smaller* than
+Task 9d Step 8g's NEAR closes that by arming the samplers between doses too, from the moment
+the rotor is in the window until it has moved forward out of it (the closure paragraph above).
+The first (g) still cannot see is the sub-count residual just above: a settle across a `Z`
+edge that sits off its `A`/`B` boundary. The second is a reversal *smaller* than
 one quadrature count — and a ring confined inside a single count cannot cross the index
-window's edge, because that edge *is* a count boundary, so it produces no index edge and certifies nothing. What round 4 left here
+window's edge, because that edge *is* a count boundary (P-INDEX, which the residual is the
+violation of), so it produces no index edge and certifies nothing. What round 4 left here
 was therefore not a band but a **race**: a backward `Z` edge and the `A`/`B` edge that
 reveals it are simultaneous, and it matters only where a ring's *first* backward boundary
 crossing of the whole dose is also the crossing that would certify it. Round 4 said the trip
@@ -1434,11 +1480,27 @@ manufacturer's own PC tool:
 **Three operational consequences, all real behaviour, all stated rather than left to be
 discovered.** (The third was added at Task 9d Step 8g.)
 
-1. **`PRIME` and `PURGE` keep running for up to one more revolution after the button is
-   released** — the index park, above. That is at most 200 ms and **50 µL** (§5.2) into a
-   line that is being primed anyway, and it is what makes every subsequent dose
-   certifiable from any release point. With a dead encoder the 223-step stall trip ends it
-   instead. Holding either button also clears a latched stall, which remains the intended
+1. **`PRIME` keeps running for up to one more revolution after the button is released** — the
+   index park, above. That is at most 200 ms and **50 µL** (§5.2) into a line that is being
+   primed anyway, and it is what makes every subsequent dose certifiable from any release
+   point. With a dead encoder the 223-step stall trip ends it instead. **A `PURGE` does too
+   only if its hold did not carry the rotor back through the index window** (Task 9d Step 8g,
+   NB). One that did usually **ends without its park, with the stall latched and the head
+   stopped where the button was let go** — a median of about 300 counts from the index, at
+   most about half a revolution. Measured from a primed box, datasheet-typical delays: holds of
+   at least a revolution end that way in **69 % / 82 % / 88 %** of runs at rotor lags of 0 / 8 /
+   16 sub-ticks (0, ¼ and ½ of a step), and 5- or 50-step taps in **0 % / 40 % / 80 %** — a real
+   rotor lags its step by its load angle, so on a real head most `PURGE`s, taps included, end
+   this way. The mechanism: the honoured crossing while the button holds the park latch set
+   puts that latch in the `74HC74`'s both-LOW row, so the samplers' park term reads "no park";
+   NEAR, set by `Z`, arms them; the hold's own reverse out of the window latches the stall, in
+   *its* both-LOW row (the button holds its reset), which keeps the park latch's reset
+   asserted — a loop that lasts until the release, when the stall sets and clears the park. On
+   W′ it ended when W′'s hold expired; NEAR has no time term. **What does not change**: the
+   stall after the `PURGE` (family c's own refusal), the refusal of anything crept in late
+   (none of 450 family-c creeps was certified), and the recovery: the `PRIME` that always
+   follows (consequence 3) recovered 960 of 960, with no stall left. What changes is only that
+   the head is not walked back to the index after a `PURGE`. Holding either button also clears a latched stall, which remains the intended
    recovery: it is the one action that demonstrates the head turns, and the witness line
    reads FAULT for the whole of it (§4.2, via `ARM`, which the park also holds LOW).
 2. **The first dose after a power-on, with no prime, cannot be certified.** The power-on
@@ -1448,16 +1510,21 @@ discovered.** (The third was added at Task 9d Step 8g.)
    every dose after that is judged normally. Holding either button *during* a dose also
    clears `HOMED`, so a dose whose rotor was moved uncounted mid-flight cannot be certified
    either; round 1 could certify one of those, and could certify it having delivered *more*
-   than the commanded volume.
+   than the commanded volume. **And with NEAR set at power-up, the stall latches at power-on
+   itself** (Task 9d Step 8g, NB): a `74HC74` powers up in either state and NEAR has no reset,
+   and if it comes up set the direction samplers are armed from the start, so their own
+   power-up state can latch the stall before anything has moved. Refuse-only, and the
+   `PRIME` clears it — its forward motion clears NEAR — but a `PURGE` as the very first action
+   does not, because a `PURGE` only moves backwards.
 3. **A `PRIME` always follows a `PURGE`, by procedure, before the next dose that is meant to
    count** — premise **P-PRIME-AFTER-PURGE** in `_place_witness()`'s closure (Jake's decision,
    Task 9d Step 8g). Nothing on the board enforces it. The step translator samples `DIR` at
    the step edge, so a `PURGE`'s park finishes its last step backwards and leaves the rotor
    in the index window at only one rest offset in eight — otherwise one to seven quadrature
-   counts *behind* it, with `HOMED` reading true. Since Task 9d Step 8g's index hold, **the
-   stall latches at the `PURGE`'s own last step** wherever it leaves the rotor behind the
-   window: the hold arms the samplers as the park ends, and that step leaves the window
-   backwards. A healthy dose straight after a `PURGE` is therefore **refused** there
+   counts *behind* it, with `HOMED` reading true. Since Task 9d Step 8g, **the stall latches
+   at the `PURGE`'s own last step** wherever it leaves the rotor behind the window: NEAR, set
+   by the park's crossing, arms the samplers as the park ends, and that step leaves the window
+   backwards — and a `PURGE` that ends without its park (consequence 1) leaves it latched too. A healthy dose straight after a `PURGE` is therefore **refused** there
    (fail-safe, and the `PRIME` clears the stall), which is why the procedure costs nothing.
    A rotor that sits still after the `PURGE` and creeps those counts in late is refused too.
    Until Step 8g it was **certified, one revolution short**, and the premise was all that
@@ -1482,7 +1549,7 @@ against real hardware — but it means the table is checked rather than asserted
 | Normal 1-revolution dose | rises one quadrature count after motion (0.125 ms at 400 PPR), falls on the final index crossing at the last commanded step. Width is the true delivery interval. |
 | Normal 2–4 revolution dose | same; the pulse latch is set once, so **one** pulse, not one per revolution |
 | Rotor never moves at all, and is perfectly still | no quadrature transition and no index edge → the line is forced HIGH at `v = 96` (96 ms) and the fall is blocked from then on → fault at `T_fault` |
-| **Rotor jams at the start of a dose and RINGS about the index** | fault — as of fix round 3. This is the case round 2 certified at **100% under-delivery** from ±0.135° of residual motion, and it is the likeliest mechanical failure there is, because the park starts every dose with the rotor *in* the index window. Every swing produces a `Z` edge; round 2 honoured all of them. Now a crossing fewer than 192 commanded steps after the last honoured one is not a revolution mark, and one arriving with `32 ≤ v < 192` during a dose latches the stall. **And as of fix round 4, no exception**: the ring whose crossings land in the honest 192–223 step window — round 3's `P-RING` residual, which no index-*timing* test at any threshold could separate from a revolution — is refused on **direction**. A ring must cross a quadrature count boundary backwards once per cycle, and four flip-flops now watch all four boundaries (from the dose's start since Task 9d Step 8f; until then from the line's rise, which is the dose's first transition, and a first count backwards re-entered late was certified having turned nothing; a rotor already behind the window when the dose starts needs no backward crossing during the dose, and since Task 9d Step 8g the index hold sees the one that put it there). Measured over 1152 ring configurations spanning both priming operations, eight rest offsets, amplitudes from 0.2 to 64 quadrature counts and half-periods from 96 to 240 commanded steps: none certified |
+| **Rotor jams at the start of a dose and RINGS about the index** | fault — as of fix round 3. This is the case round 2 certified at **100% under-delivery** from ±0.135° of residual motion, and it is the likeliest mechanical failure there is, because the park starts every dose with the rotor *in* the index window. Every swing produces a `Z` edge; round 2 honoured all of them. Now a crossing fewer than 192 commanded steps after the last honoured one is not a revolution mark, and one arriving with `32 ≤ v < 192` during a dose latches the stall. **And as of fix round 4, no exception**: the ring whose crossings land in the honest 192–223 step window — round 3's `P-RING` residual, which no index-*timing* test at any threshold could separate from a revolution — is refused on **direction**. A ring must cross a quadrature count boundary backwards once per cycle, and four flip-flops now watch all four boundaries (from the dose's start since Task 9d Step 8f; until then from the line's rise, which is the dose's first transition, and a first count backwards re-entered late was certified having turned nothing; a rotor already behind the window when the dose starts needs no backward crossing during the dose, and since Task 9d Step 8g NEAR arms the samplers for the one that put it there). Measured over 1152 ring configurations spanning both priming operations, eight rest offsets, amplitudes from 0.2 to 64 quadrature counts and half-periods from 96 to 240 commanded steps: none certified |
 | **Rotor delivers the whole dose but gives ground back mid-flight** | fault, if it gives back **one full quadrature count** (0.225° at 400 PPR, 0.9375° at the 96 PPR floor) while the samplers are armed — a dose running or the witness line HIGH, and no park — including, since Task 9d Step 8f, on the dose's first transition; a smaller retreat faults only when it straddles a count boundary. This is fix round 4's price and it is in the safe direction — a delivered dose refused, loudly, recoverable with one `PRIME`. A rotor that holds sync does not retreat at all: its instantaneous velocity goes negative only when its oscillation's peak speed exceeds the commanded speed, measured at 1.59 full motor steps of amplitude at 100 Hz |
 | Rotor stalls mid-dose | the crossings stop; 96 steps later the fall is blocked, 223 steps later the latch sets → fault, at any dose size and any point in the dose |
 | **Rotor stalls at exactly 1.000, 2.000 or 3.000 revolutions of a 2–4 revolution dose** | fault. This is the case that parks the rotor exactly where a healthy dose would end — inside the index window, if the zero is aligned — so no test of `Z` alone can distinguish it. The counter can: either the trip lands before the last step, or `v` at the last step is ≥ 96 |
@@ -1494,7 +1561,7 @@ against real hardware — but it means the table is checked rather than asserted
 | **A dose still in flight when `PRIME`/`PURGE` is pressed** | `HOMED` is cleared while a button is held and is not re-sampled until the next dose start, so the contaminated dose cannot be certified |
 | **First dose after a power-on, with no prime** | `HOMED` reads LOW, so it cannot be certified. Fail-safe, self-announcing, one `PRIME` to recover |
 | **A park whose index crossing never arrives** (cable out) | the 255-step stall trip clears the park and latches a stall: at most 255 ms more priming, and the fault is reported rather than the head running dry |
-| **`PURGE` released anywhere on the circle** | the park runs the head **backwards**, in the purge's own direction, and `DIR` returns forward only when the park ends. Round 2 ran it forward — up to 200 uncounted steps, 50 µL, into the line the operator had just emptied. **And it does not come to rest on the index** (Task 9d Step 8g): the translator finishes the park's last step backwards, so the rotor rests in the window at one rest offset in eight and otherwise one to seven counts behind it, and, since Task 9d Step 8g, **the stall latches at the park's own last step** there, so the next dose is refused unless a `PRIME` comes first — which, by procedure, it always does, and which clears the stall (operational consequence 3). A dose that creeps in late from there was certified one revolution short until Step 8g, and is refused |
+| **`PURGE` released anywhere on the circle** | the park runs the head **backwards**, in the purge's own direction, and `DIR` returns forward only when the park ends. Round 2 ran it forward — up to 200 uncounted steps, 50 µL, into the line the operator had just emptied. **And it does not come to rest on the index** (Task 9d Step 8g): the translator finishes the park's last step backwards, so the rotor rests in the window at one rest offset in eight and otherwise one to seven counts behind it, and, since Task 9d Step 8g, **the stall latches at the park's own last step** there, so the next dose is refused unless a `PRIME` comes first — which, by procedure, it always does, and which clears the stall (operational consequence 3). A dose that creeps in late from there was certified one revolution short until Step 8g, and is refused. **And since NB (Task 9d Step 8g, ruling R-L43), a `PURGE` whose hold carried the rotor back through the index window usually does not park at all**: it ends with the stall latched and the head where the button was let go — holds 69 / 82 / 88 % and taps 0 / 40 / 80 % of runs at rotor lags of 0 / ¼ / ½ step (consequence 1). The same `PRIME` recovers it |
 | **`PRIME` *tapped* after a dose that faulted** | recovers the box, at any tap length and any delay after the fault. Pressing either button zeroes the watchdog, so the stale HIGH line drops as the button goes down and the park that follows has its full 255-step allowance. Round 2 could strand the box here — a short tap tripped the stall a few steps into the park, aborted it off the index, and left a state in which no dose could complete, which made round 2's own stated mitigation ("the next completed dose clears it") impossible |
 | **A dose after a dose that faulted** | cannot be certified until a `PRIME` parks the head: a fault leaves the index-edge latch clear, so `HOMED` reads LOW. Deliberate, fail-safe, and the same one-`PRIME` recovery as every other fault state |
 | Supervisor hung, wrong, or hostile | it has no pin on any net in this chain, and cannot produce, lengthen or shorten the pulse by any means |
@@ -1519,11 +1586,15 @@ are watched. What takes its place is not a blind spot but a price, in the other 
 **a dose that did deliver is refused if the shaft gives back one quadrature count** (0.225°
 at 400 PPR, 0.9375° at the 96 PPR floor) while the samplers are armed — since Task 9d Step
 8f, from the dose's start, and since Task 9d Step 8g also one given back between doses while
-the rotor is in the index window or within the hold after it leaves. **A rotor that starts the
+NEAR is set — the rotor in the index window, or above it short of channel `B`'s first forward
+edge. **A rotor that starts the
 dose behind the index window with `HOMED` true is no longer on this list either.** Until Task
 9d Step 8g one could get there by settling back between doses, or after a `PURGE` whose last
 step the translator finishes in reverse, and then creep in late and be certified one
-revolution short. The index hold sees the crossing that puts it there. **And not a shortfall
+revolution short. NEAR arms the samplers for the crossing that puts it there. **Except the
+sub-count residual** (the closure above): a settle across a `Z` edge that sits off its `A`/`B`
+boundary, which crosses no count boundary, is certified on every board, and G is its reserve
+fix. **And not a shortfall
 of less than one commanded step** (two on a rotor that lags its step) — older than Task 9d
 Step 8g, and found by its fix's review. The index park ends on the step in which the rotor
 reaches the window, so the rotor rests up to that step past the window's start, and a dose
@@ -2201,9 +2272,11 @@ control.
 | **A jammed rotor that RINGS about the index is not a complete dose** | jam the head deliberately, with the drive energised, while the rotor is parked on the index — the state every dose starts in — and confirm the pulse never falls. Round 2 certified 100% under-delivery here from ±0.135° of residual motion, and round 3 still did for a ring whose crossings landed in the honest 192–223 step window. Fix round 4 refuses it on **direction** rather than timing, so the bench version no longer needs a ring frequency: jam the head at several amplitudes and rates and confirm the pulse never falls at any of them. Also jam it with the rotor parked **just past the index window's far edge**, which is the one case the fix leaves as a race (below) |
 | **The completion gate emits no glitch when a backward `Z` edge and its `A`/`B` edge arrive together** | the index window's edges *are* quadrature count boundaries, so those two edges are simultaneous. The reset path (`Z` → index latch → counter reload → `Q3` → `IDX_FRESH`) is **three** devices and the trip path (`A`/`B` → channel inverter → sampler → collapse gates → `STALL` `~SD` → `STALL_N`) is **six** — round 4 had this the wrong way round, and the reset beat the trip by 26 ns, clearing the witness latch and certifying a dose that turned 0.0001 revolutions. Fix round 5 puts the freshness term through a two-stage synchroniser clocked by `WD_CLK`, so it cannot rise until the second step-clock edge. **Scope `DOSE_PULSE` and `STALL` together** while a jammed rotor rings with its turning point just past the index window's far edge, at N = 1: the line must stay HIGH and must show **no runt LOW pulse at all**, not merely no full fall. A single-shot trigger armed below 50 ns on `DOSE_PULSE` is the measurement; any ring that crosses a second count boundary is caught a half-period earlier with no race to see |
 | **The direction samplers do not cry wolf on a head that delivered** | the price of fix round 4: the samplers fire on **one quadrature count** of backward shaft motion — 0.225° at 400 PPR, 0.9375° at the 96 PPR floor. A rotor in sync does not reverse at all (its instantaneous velocity goes negative only when its oscillation's peak speed exceeds the commanded speed, measured at 1.59 full motor steps of amplitude at 100 Hz, against a two-step pull-out angle). **Measure the rotor's velocity ripple at worst-case charge** — the same scope capture as the lag-growth row below — and confirm 100 consecutive doses all complete. If nuisance faults appear, the commissioning lever is the PPR setting: coarser is more tolerant and blinder, finer is stricter, and the 96 floor is the bottom |
-| **Pre-order gate (Task 9d Step 8g): the stop ring, in quadrature counts** | Jake's decisions: it cannot be measured before a board exists, so it becomes a pre-order gate (2026-11-06); and **the first assembled board gates the rest** (2026-11-07) — this row and the next are measured on it, before another board is ordered. With the tubing loaded and primed, run N = 1 doses at the full-step 1 kHz rate and log `A`, `B`, `Z` and `STEP_CLK` on a logic analyser from the last `STEP` edge for at least 100 ms. At a dozen rest offsets (rotate the coupling, or reprogram the encoder's zero, between runs) record the largest excursion *behind* the final rest count, the number of count boundaries crossed backwards, and when each falls relative to the witness line's fall. **Also record when the final index transit falls relative to the `STEP_CLK` edge, and whether any backward crossing lands after the fall, until the second `STEP_CLK` edge after `Z`'s final fall**: on a rotor that lags its commanded phase, the price of the placed index hold (W′, Jake's decision 2026-11-07) depends on exactly that (Step 8g review 1). **This number sets the hold's cry-wolf cost**: the hold arms the direction samplers between doses while the rotor is in the window and for one to two step-clock periods after it leaves, so a stop ring that crosses a count boundary backwards inside that interval refuses the next dose. In the swept model that happens only at the assemblies whose final transit straddles a step-clock edge, about one rest offset in eight, for rings fast enough to cross a count within the hold (`tests/test_timed_model.py` section 10 pins it against rotor lag). The choice was made on that swept model, without a measured bound; this row is where the bound comes from. Negative control: after a stop, turn the shaft back one count by hand and confirm the capture and its decode report exactly one backward crossing, so that a ring measured as zero is a zero and not a blind capture |
+| **Pre-order gate (Task 9d Step 8g): the stop ring, in quadrature counts** | Jake's decisions: it cannot be measured before a board exists, so it becomes a pre-order gate (2026-11-06); and **the first assembled board gates the rest** (2026-11-07) — this row and the next are measured on it, before another board is ordered. With the tubing loaded and primed, run N = 1 doses at the full-step 1 kHz rate and log `A`, `B`, `Z` and `STEP_CLK` on a logic analyser from the last `STEP` edge for at least 100 ms. At a dozen rest offsets (rotate the coupling, or reprogram the encoder's zero, between runs) record the largest excursion *behind* the final rest count, the number of count boundaries crossed backwards, and when each falls relative to the witness line's fall. **Take the same capture after the stop at the end of a `PRIME` park, as well as a dose's** (Step 8g fix review 1, I1: W′, placed until ruling R-L43, lost the next dose to a fast one-count ring there at nearly every rest). **This number sets NEAR's cry-wolf cost** (Task 9d Step 8g, NB): NEAR keeps the direction samplers armed between doses from the moment the rotor is in the window until channel `B` has moved forward with `Z` LOW, so a stop ring or a slow settle that crosses a count boundary backwards *within NEAR's reach* refuses the next dose. At an index whose `A`/`B` state has `A = B` that reach is the window and the count above it, and any backward crossing from there re-enters the window, which every board refuses — no extra cost. At an `A ≠ B` index it is a count longer, and rings under a count or settles of 0.5–1.5 counts at rests 1.75–2.25 counts past the window cost a dose (`tests/test_timed_model.py` section 10 pins both, against rotor lag). So record, per rest, the rest's position in counts past the window, and which backward crossings land before channel `B`'s first forward edge after the stop. The choice was made on the swept model, without a measured bound; this row is where the bound comes from. Negative control: after a stop, turn the shaft back one count by hand and confirm the capture and its decode report exactly one backward crossing, so that a ring measured as zero is a zero and not a blind capture |
 | **Pre-order gate (Task 9d Step 8f's price, measured with the row above)** | From the same captures over 100 doses from rest: count how often a dose's **first** quadrature transition is backwards. Step 8f's arm refuses every such dose, even one that then delivers in full, and nothing has measured how often a stepper commanded forwards from rest moves backwards first. Then, with the rotor powered and still for 10 s at a rest offset that leaves it exactly on a count boundary and at one that leaves it mid-count, count `A`/`B` edges with no commanded step: an encoder that chatters at a boundary produces backward transitions with no shaft motion, which every arming option counts. Negative control: jog one count forward and then back by hand and confirm both transitions are seen, each with the right sign |
-| **The Step 8g detector is alive on this assembly** (Task 16 Step 5c; for whichever detector closes Step 8g) | With the board powered, after a `PRIME` has parked the head, and with the head stopped between doses, turn the shaft **backwards by hand through the index window**: in across its upper edge and out across its lower edge, so the rotor ends behind the window. Do it at **the assembly's own rest position** — do not rotate the coupling or reprogram the encoder's zero first — because whether a detector is exercised can depend on where the rest sits relative to the window. **Probe the fault latch the placed detector sets, directly** (on the board as placed now, `STALL`, the stall latch's Q), not only the witness line: the line cannot tell a latched fault from a cleared `HOMED`, and both refuse the next dose. The latch must be set. This is the check that a detector which never arms fails — a dead or unpowered gate, an open trace, a stage stuck in its disarmed state — and nothing else on the bench catches that, because a dead detector refuses nothing more and silently certifies the dose that starts behind the window again. Negative control: `PRIME`, confirm the latch clears and the next healthy dose completes, so the probe is shown to read a latch that moves both ways |
+| **The index's edges against `A`/`B`, at both ends of the window (Task 9d Step 8g, NB; the NB review's conditions 1 and 6)** | On the first board, drive off, turn the shaft **slowly by hand** through the index window **in both directions**, several times, and scope `Z` against `A` and `B` (and `ENC_Z_N`, U5 pin 4, against them). Record: **the index's `A`/`B` state** (which of 00/10/11/01 `Z` is HIGH in; `A = B` is NB's zero-extra-cost half, and `A ≠ B` means NA — the same parts watching channel `A` — is the cheaper wiring, a rework of U47's four inputs); **`Z`'s width in counts** (wider than one widens NEAR's cost at every state); **where `Z`'s lower edge and `Z`'s upper edge each sit against the nearest `A`/`B` transition**, in fractions of a count, going forward and going backward; **the `Z`-to-`B` skew at the window's upper edge**, in ns, at full speed (it decides whether the `A ≠ B` cost band exists at all: it does only if `Z` falls no more than a few ns before `B`); and **the narrowest `Z` pulse** seen at full speed (NEAR needs `Z` HIGH for about 20–60 ns to set). **If either `Z` edge sits off its `A`/`B` boundary by more than the scope's resolution, the sub-count residual of §6.1 is real on this assembly, and G — the reserve fix, a second package — is placed before another board is ordered.** | Repeat with the encoder's zero reprogrammed one count over (or the coupling rotated), and confirm the recorded `A`/`B` state moves with it, so the capture is shown to read the encoder and not a fixed pattern |
+| **Cable noise does not cry wolf between doses (Task 9d Step 8g, NB; the NB review, M3)** | NB keeps the direction samplers armed **indefinitely** between doses while the rotor rests in the index window or just above it — which is where every dose and every `PRIME` park ends — so a glitch on `A` or `B` from the encoder cable there latches the stall and refuses the next dose. The board Step 8g started from was disarmed between doses. **Soak**: with the drive energised and the head parked by a `PRIME`, at a rest in the window and at one a count or two above it, leave the box armed and idle for at least 4 h next to the rig's normal noise sources (pump, rig motors, the sync line's own traffic), then probe `STALL` (U32 pin 9) and run a dose. Count spurious stalls per hour; the target is none | Inject a deliberate glitch — a 1 µs pulse coupled onto `B` at the connector — with the head parked in the window, and confirm `STALL` latches, so a soak that reads zero is shown to be able to read one |
+| **The Step 8g detector is alive on this assembly** (Task 16 Step 5c; for whichever detector closes Step 8g) | With the board powered, after a `PRIME` has parked the head, and with the head stopped between doses, turn the shaft **backwards by hand through the index window**: in across its upper edge and out across its lower edge, so the rotor ends behind the window. Do it at **the assembly's own rest position** — do not rotate the coupling or reprogram the encoder's zero first — because whether a detector is exercised can depend on where the rest sits relative to the window. **Probe the fault latch the placed detector sets, directly** (on the board as placed now, NB: `STALL`, the stall latch's Q, U32 pin 9; and NEAR itself, `NEAR_N` at U47 pin 6, which must read LOW — NEAR set — while the rotor is in the window and still LOW after it is turned out backwards), not only the witness line: the line cannot tell a latched fault from a cleared `HOMED`, and both refuse the next dose. The latch must be set. This is the check that a detector which never arms fails — a dead or unpowered gate, an open trace, a stage stuck in its disarmed state — and nothing else on the bench catches that, because a dead detector refuses nothing more and silently certifies the dose that starts behind the window again. Negative control: `PRIME`, confirm the latch clears and the next healthy dose completes, so the probe is shown to read a latch that moves both ways |
 | **One PRIME, however brief, always recovers a faulted box** | fault a dose (jam the head), then TAP `PRIME` for well under a second, at several different delays after the fault; confirm the witness line drops as the button goes down, the head parks on the index, and the next dose completes. Round 2 could strand the box here: a short tap tripped the stall watchdog a few steps into the park, aborted it off the index, and left a state no dose could clear |
 | **The watchdog's gated clock produces no extra edges** | `WD_CLK = STEP OR (STEP_CLK AND DOSE_PULSE)` gates one clock with a signal derived from that clock's own consumer. §6.1 argues it can only ever *extend* a HIGH phase, never insert one, because `DOSE_PULSE` can rise only while `DOSE_ACTIVE` is asserted and the step train is therefore already running. Scope `STEP_CLK`, `STEP` and `WD_CLK` together across a dose boundary and a witness rise and confirm the edge count matches the commanded step count; a gated clock is exactly the kind of argument that should be measured rather than trusted |
 | **A `PURGE` moves fluid only backwards** | purge with the outlet over a scale, release the button anywhere in a revolution, and confirm nothing is delivered forward while the park finishes. Round 2 delivered up to 50 µL forward here |
@@ -2224,6 +2297,18 @@ control.
 | Supervisor cannot forge a dose | drive the announcement output continuously while armed; confirm **no** pulse reaches the witness line |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **Dummy block preserves calibration** | calibrate with the dummy block, fit the sensor, recalibrate; confirm the two agree inside the dose CV — this is the claim §6.4 rests on |
 | **Rig noise floor, pump cycling vs. idle** | — see §14 |
+
+> **For Task 11 (BOM lock) and Task 16 (bring-up): the encoder must be set to 400 PPR, and the
+> current datasheet's default is not 400** (found by the Step 8g NB review, 2026-12). This spec
+> cites a 2024 `NEMA11-AMT112S` sheet (rev 1.03, 09/12/2024) whose factory default is 400 PPR,
+> and every count, angle and band in §6.1 — and the witness logic's model, `PPR = 400` — assumes
+> 400. The AMT11 datasheet Same Sky currently serves (dated 06/23/2026) says **"Default
+> resolution set to 2048 PPR"**. At 2048 PPR a quadrature count is 0.044°, the samplers' price
+> (one count of backward motion) is five times stricter, and the onset and window arithmetic of
+> §6.1 does not hold as written. So Task 11 confirms the default of the part actually ordered,
+> and Task 16 programs the encoder to 400 PPR over its serial pins (AMT Viewpoint) before the
+> first dose and records the setting, unless a later spec change re-derives §6.1 for another
+> resolution. (Plan text is the controller's to change; this note records the requirement.)
 
 Board-level order of operations follows `wl-shook/docs/lessons-for-future-projects.md` §11:
 spec and decisions register; part selection from primary sources; footprint sanity
@@ -2268,7 +2353,8 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 > it is recorded here rather than quietly adjusted.** It was estimated against a sequencer
 > and witness stage of **34** 74xx packages. Fix round 3 took the project to 41, fix round 4
 > to 44, fix round 5 to 45 (one `74HC74`, the freshness synchroniser) and Task 9d Step 8g to
-> **46** (one `74HC74`, the index hold; its inverter and OR are spare units). Counted off the
+> **46** (one `74HC74`, NEAR — placed as W′'s index hold and rewired as NB under ruling R-L43,
+> with no part added; its inverter and OR are spare units). Counted off the
 > regenerated schematic at Step 8g: 46 `74xx` packages and 60 100 nF capacitors. (This note
 > used to say "plus 77 decoupling capacitors"; at Step 8g's base the schematic held 59 of
 > 100 nF, and nothing found by that count reproduces 77.) At jellybean 74HC/74LS prices a package
