@@ -218,14 +218,11 @@ Y_ROW_MCU = GRID(5 * ROW_PITCH) + GRID(38.1)  # the MCU's own 48 pins need more 
 # offset so its own topmost pins cannot reach back into the level-shifter row above.
 
 Y_NOTE1 = GRID(7 * ROW_PITCH)
-Y_NOTE2 = Y_NOTE1 + GRID(63.5)
-Y_NOTE3 = Y_NOTE2 + GRID(63.5)
-Y_NOTE4 = Y_NOTE3 + GRID(63.5)
-Y_NOTE5 = Y_NOTE4 + GRID(63.5)
-Y_NOTE6 = Y_NOTE5 + GRID(63.5)
-Y_NOTE7 = Y_NOTE6 + GRID(63.5)
-# NOTE7 runs ~60 lines (~305mm); NOTE8 starts clear of it.
-Y_NOTE8 = Y_NOTE7 + GRID(317.5)
+# NOTE2..NOTE8 are no longer fixed offsets. A fixed 63.5mm pitch (12.5 lines) was outgrown by
+# NOTE1 (31 lines), NOTE2 (22), NOTE5 (15) and NOTE6 (46), so five pairs of notes printed over
+# each other -- among them NOTE1's last six lines on the ABD05 note's first six (Task 5d
+# re-review 1, item (a); fixed 2026-12-05). _place_annotations() now stacks each note one blank
+# row below the last line of the one before it, so no note can overprint another.
 NOTE_DY = GRID(5.08)
 
 # Per-stage X columns -- one constant per sub-cluster within a row, spaced generously
@@ -250,12 +247,14 @@ X_MCU = GRID(139.7)
 X_MCU_NRST, X_MCU_SWD = GRID(20), GRID(76.2)
 
 
-def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> None:
+def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> float:
     """One multi-line documentation note -- Sch.text() forbids embedded newlines, so a
     paragraph is one call per line, stacked at NOTE_DY -- same convention as every sibling
-    generator's own note_block()."""
+    generator's own note_block(). Returns the y at which the next note may start: one blank
+    row below this note's last line."""
     for i, line in enumerate(lines):
         sch.text(line, x, y0 + i * NOTE_DY)
+    return GRID(y0 + (len(lines) + 1) * NOTE_DY)
 
 
 # ---------------------------------------------------------------------------
@@ -1094,7 +1093,7 @@ def _place_annotations(sch):
     the same reasoning for a future maintainer reading the generator instead of the
     schematic.
     """
-    note_block(sch, [
+    y = note_block(sch, [
         "SENSORS AND SUPERVISOR SHEET (Task 9) -- the last schematic sheet. Rotor",
         "encoder witness, ABD05 air-in-line sensor slot, reservoir float switch, air-",
         "sensor bypass link, VBAT_SENSE divider, DIP-preset readback interface, and the",
@@ -1120,15 +1119,16 @@ def _place_annotations(sch):
         "33k divider put an MCU pin one resistor from a net that feeds STEP.",
         "",
         "CONTRACT_NETS produced (4): ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, CFG_PULSE.",
-        "Consumed (9): +5V_ABD, +3V3, VBAT_SENSE, QUEUE_OVERFLOW, PRESET_CLK,",
-        "PRESET_DATA, PRESET_LOAD, +5V, GND. `ARM` itself is Task 7's own AND-gate output",
-        "and never appears on this sheet.",
+        "Consumed (10): +5V_ABD, +3V3, VBAT_SENSE, QUEUE_OVERFLOW, PRESET_CLK,",
+        "PRESET_DATA, PRESET_LOAD, +5V, GND, QUIET (Task 5d: inverted here into QUIET_N",
+        "for Q3's gate drive -- a cross-sheet label, not a contract net). `ARM` itself is",
+        "Task 7's own AND-gate output and never appears on this sheet.",
         "",
         "House idiom, identical to every sibling sheet: a global label at every pin's own",
         "exact coordinate; two pins share a net iff their labels match; no wires drawn.",
     ], X_NOTE, Y_NOTE1)
 
-    note_block(sch, [
+    y = note_block(sch, [
         "THE ROTOR ENCODER IS NO LONGER ON THIS SHEET (Task 9c). It moved, connector and",
         "all, to sequencer.kicad_sch, because the supervisor no longer reads it and the",
         "logic that does -- the witness generator -- has to sit with STEP and",
@@ -1151,11 +1151,11 @@ def _place_annotations(sch):
         "connector. STEPS_PER_REVOLUTION=200 (spec Sec.4.2) remains the STEPPER MOTOR's",
         "own full-step count -- a different counting unit on the same shaft, still not a",
         "stand-in for the encoder's PPR, and still not used as one.",
-    ], X_NOTE, Y_NOTE2)
+    ], X_NOTE, y)
 
-    # 12 lines at most: NOTE4 starts 63.5mm (12.5 x NOTE_DY) below. Task 5d fix round 1 kept the
-    # plan's quotation verbatim and added its correction by widening the lines, not the block.
-    note_block(sch, [
+    # Task 5d fix round 1 kept the plan's quotation verbatim and added its correction by
+    # widening the lines, not the block. (The old 12-line cap went with the fixed note pitch.)
+    y = note_block(sch, [
         "THE ABD05 SLOT, DESIGNED FOR ABSENCE. ABD_OUT gets a pull-up to +5V_ABD -- this one resistor is the whole",
         "fail-safe (the plan, verbatim; CORRECTED below):",
         '"ABD-OUT: liquid = L, air = H, and the sensor\'s own cyclic self-test reports internal error as H too. With',
@@ -1168,9 +1168,9 @@ def _place_annotations(sch):
         "firmware design goal 7 lands (QUIET tap + always-on pull-up), the supervisor can read 'liquid' while unpowered.",
         "ABD-IN routes to the supervisor's UART (direct, no shifter -- see NOTE7): the UART receive line in the sensor's",
         "default Mode 0, so interface-mode configuration and commanded self-test stay reachable without a board change.",
-    ], X_NOTE, Y_NOTE3)
+    ], X_NOTE, y)
 
-    note_block(sch, [
+    y = note_block(sch, [
         "THE AIR-SENSOR BYPASS IS A PHYSICAL LINK, NEVER SOFTWARE. What it costs",
         "(verbatim):",
         "",
@@ -1183,9 +1183,9 @@ def _place_annotations(sch):
         "With the shunt set, the supervisor ignores ABD_OUT, arms anyway, and clears the",
         "capability flag in the configuration announcement (Task 9b) so the degraded",
         "semantics reach the recorded data.",
-    ], X_NOTE, Y_NOTE4)
+    ], X_NOTE, y)
 
-    note_block(sch, [
+    y = note_block(sch, [
         "ARMING CONDITIONS -- ON THE SHEET (verbatim):",
         "",
         '"Powers up in FAULT and stays there until armed. ARM_SW requires: ABD_OUT low',
@@ -1201,9 +1201,9 @@ def _place_annotations(sch):
         "has the full arithmetic; it is NOT a negligible perturbation on this sheet's own",
         "30k divider). The 6.00V (2S x 3.00V/cell) cutoff reads 1.500V; the low-battery",
         "inhibit threshold Task 9b sets in firmware must sit above that with real margin.",
-    ], X_NOTE, Y_NOTE5)
+    ], X_NOTE, y)
 
-    note_block(sch, [
+    y = note_block(sch, [
         "THE VOLTAGE-DOMAIN FINDING THIS TASK MADE (module docstring has the full",
         "reasoning): the brief specifies a 3.3V MCU; every sibling sheet's logic runs at",
         "+5V. Two real, fetched datasheets confirmed a real, checkable problem rather",
@@ -1250,9 +1250,9 @@ def _place_annotations(sch):
         "    non-FT finding), Table 21 general operating conditions (the MCU's 3.6V is",
         "    a recommended ceiling, not the absolute max), Table 48 leakage current.",
         "    TI SLVS720F Sec.7.5 re-read: IADJ has no 'Full range' row, 25C-only.",
-    ], X_NOTE, Y_NOTE6)
+    ], X_NOTE, y)
 
-    note_block(sch, [
+    y = note_block(sch, [
         "PART SUBSTITUTIONS: none this task -- every real part (74HCT04, STM32G030C8Tx,",
         "the Task-4-built ABD05/Encoder connectors) is placed by its own real name.",
         "",
@@ -1313,7 +1313,7 @@ def _place_annotations(sch):
         "mid-reset (up_shift_inverting()'s own pull-down default) -- a hung or absent",
         "supervisor leaves the overflow fault standing rather than silently clearing it,",
         "matching Task 7's own naming of this net (active-low, idle-HIGH by contract).",
-    ], X_NOTE, Y_NOTE7)
+    ], X_NOTE, y)
 
     # TASK 5c fix rounds 2-3 -- the build requirement assembly must find next to J8, and
     # the crimp finding Task 11's BOM lock must act on.
@@ -1333,7 +1333,7 @@ def _place_annotations(sch):
         "At AWG32 and a 40C conductor: 1m misses by 24mV, 0.65m holds by 0.8mV, 0.5m by 11.2mV (4.811V).",
         "AWG34 misses even at 0.5m (by 9.4mV), so the offcut check stays. Then measure +5V_ABD at",
         "J8 on every board (Sec.12). gen_juicer_power.py _place_sensor_rail() has the arithmetic.",
-    ], X_NOTE, Y_NOTE8)
+    ], X_NOTE, y)
 
 
 def build() -> tuple[Sch, dict]:
