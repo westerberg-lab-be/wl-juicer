@@ -680,7 +680,7 @@ def test_air_after_the_blank_withdraws_arm():
 - **Persist.** Request a persist when `revs - saved_revs >= REVS_PERSIST_EVERY` or after a reset.
   **Never request one while a frame is playing**; a due persist waits for the frame's end.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_overflow_is_counted_once_per_latch_and_cleared():
@@ -710,11 +710,35 @@ def test_persist_is_never_requested_while_a_frame_is_playing():         # Review
     assert all(not playing_at(t) for t, _ in board.persists) and board.persists
 ```
 
-- [ ] **Step 2: Run, and see them fail.** `python3 -m pytest tests/test_supervisor_counters.py -q`
-- [ ] **Step 3: Implement**, wiring both monitors into the tick. Delete `RevolutionCounter`.
+- [x] **Step 2: Run, and see them fail.** `python3 -m pytest tests/test_supervisor_counters.py -q`
+- [x] **Step 3: Implement**, wiring both monitors into the tick. Delete `RevolutionCounter`.
   Grep shows only `firmware/main.py` used it, and Task 1 deleted that.
-- [ ] **Step 4: Run** `python3 -m pytest tests/test_supervisor*.py -q -n auto`. Expected: all pass.
-- [ ] **Step 5: Commit** with `-m "supervisor: count and clear queue overflows; revolutions from STEP/200 with a 2 s tube reset; persist outside frames"`.
+- [x] **Step 4: Run** `python3 -m pytest tests/test_supervisor*.py -q -n auto`. Expected: all pass.
+- [x] **Step 5: Commit** with `-m "supervisor: count and clear queue overflows; revolutions from STEP/200 with a 2 s tube reset; persist outside frames"`.
+
+**Done (Task 4).** The overflow monitor, the revolution counter and the persist rule are in
+`supervisor.py`, with the brief's names; `RevolutionCounter` is deleted. The tick steps both
+counters on every tick, frame or not, after the arming policy. `BoardModel` gains
+`request_dose` (no air hold; QUIET is modelled as `board.quiet`, which no MCU input reads),
+`prime_or_purge`, `overflow_at`, the latch with its one-inverter clear, a 16-bit STEP timer that
+restarts with the MCU, `persists`, and a flash count that `reset_mcu()` resumes from
+(`McuReset` gains `stored_revs`). `tests/test_supervisor_counters.py` holds the brief's 12 tests
+and more. `SCENARIOS` goes from 22 to 28; the six new ones are on the bypass board, and Tasks 1-2's
+sweeps pass on all 28.
+- **Overflow never changes ARM, shown on every scenario:** each is replayed with the latch
+  never set, always set, set every other tick and at random, and every tick's ARM_SW, CFG and
+  persist match the log.
+- **Reading.** "Persist after a reset" is `revs < saved_revs`, which needs no extra field: a reset
+  that leaves the count where the log already has it (0) writes nothing.
+- **Reading.** "While a frame is playing" includes the tick that starts one, since the write
+  follows that tick. A due persist carries the count at the tick it is written.
+- **The 103 ms bound holds.** At most one persist per tick; due points are 20 s apart at 1 kHz
+  or once per 2 s press, and a deferral collapses them into one. Each is one append, at most
+  one page erase (Task 15), under the bound.
+- **Mutations.** 21, all caught, among them overflow withholding ARM (always, or only during
+  the clear), the hold one ms long or short, and STEP/200 rounded to nearest or up.
+
+Default suite: 1467 passed.
 
 ---
 

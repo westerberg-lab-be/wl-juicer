@@ -45,7 +45,8 @@ BUILD = BuildInfo(0, "0.0.0-test")
 # the line as well, the inputs are good.
 FRAME_MS = sum(int(d) for _, d in config_frame(cfg(1)))
 GOOD_RAW = RawInputs(abd_out=0, float_sw=0, bypass=0,
-                     preset_samples=pack_samples(cascade_read(200)), battery_ok=1, gate=1)
+                     preset_samples=pack_samples(cascade_read(200)), battery_ok=1, gate=1,
+                     step_count=0, tube_button=1, queue_overflow=0)
 
 
 def good_board(**kw):

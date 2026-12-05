@@ -4,8 +4,8 @@ Nothing here can cause, enlarge or accelerate a dose -- the hardware sequencer o
 that (design spec section 4.3). This module decides only whether to ARM, and what to
 say about the box's configuration while disarmed.
 
-`supervisor_tick` is the whole policy as one pure 1 ms step: raw levels in, the two MCU
-output levels out, every duration measured from `now_ms`.
+`supervisor_tick` is the whole policy as one pure 1 ms step: raw levels in, the MCU's output
+levels and a flash-persist request out, every duration measured from `now_ms`.
 
 This module never runs on the box. The placed MCU (STM32G030C8, 64 KB / 8 KB) runs C:
 `firmware/core/` (from plan 2026-11-07 Task 11) mirrors this module function for function,
@@ -124,6 +124,25 @@ def gate_open_from_level(level: int) -> bool:
     builds it). This states the requirement that tap must meet: non-inverting, and reading LOW,
     closed, when its source is unpowered or the tap is broken. Only HIGH is open."""
     return level == 1
+
+
+def queue_overflow_from_level(level: int) -> bool:
+    """QUEUE_OVERFLOW = NAND(OVERFLOW_EVENT_N, QUEUE_OVERFLOW_BAR) is HIGH when the latch is set
+    (gen_juicer_sequencer.py `_place_queue_guard`), down-shifted non-inverting to PB13."""
+    return level == 1
+
+
+def overflow_clr_mcu_level(clear: bool) -> int:
+    """QUEUE_OVERFLOW_CLR_MCU passes through ONE inverter to the active-LOW
+    QUEUE_OVERFLOW_CLR_N, so the MCU drives 1 to clear the latch, and its undriven idle (CLR_N
+    pulled HIGH) clears nothing."""
+    return 1 if clear else 0
+
+
+def tube_reset_pressed_from_level(level: int) -> bool:
+    """TUBE_RESET_N: a 10 k pull-up to +3V3 with the recessed switch to GND (plan Task 10), so a
+    press reads LOW. A broken wire reads HIGH, released, and never resets the count."""
+    return level == 0
 
 
 def battery_ok_from_adc(vbat_adc_mv, min_vbat_mv) -> bool:
@@ -350,11 +369,15 @@ class RawInputs:
     preset_samples: int    # the 16 PRESET_DATA samples, sample k = bit k
     battery_ok: int        # 1 = OK. Interim: the battery has no reading or threshold here yet
     gate: int              # ARM_GATE_X through its one-way tap (R1): 1 = open
+    step_count: int        # the STEP timer's 16-bit count (Task 9's STEP tap); 0 at MCU reset
+    tube_button: int       # TUBE_RESET_N: 0 = pressed
+    queue_overflow: int    # QUEUE_OVERFLOW_MCU (PB13): 1 = the latch is set
 
     def __post_init__(self) -> None:
         # As in ArmInputs, an unknown level must never pass for a reading: None == 1 is
         # False, which abd_out_high_from_level would take for liquid.
-        for name in ("abd_out", "float_sw", "bypass", "battery_ok", "gate"):
+        for name in ("abd_out", "float_sw", "bypass", "battery_ok", "gate", "tube_button",
+                     "queue_overflow"):
             v = getattr(self, name)
             if type(v) is not int:
                 raise TypeError(f"RawInputs.{name} must be an int level, got {v!r}")
@@ -366,12 +389,126 @@ class RawInputs:
         if not 0 <= self.preset_samples <= 0xFFFF:
             raise ValueError(f"RawInputs.preset_samples must be a uint16, got "
                              f"{self.preset_samples!r}")
+        if type(self.step_count) is not int:
+            raise TypeError(f"RawInputs.step_count must be an int, got {self.step_count!r}")
+        if not 0 <= self.step_count <= STEP_COUNT_MASK:
+            raise ValueError(f"RawInputs.step_count must be a uint16, got {self.step_count!r}")
 
 
 @dataclass(frozen=True)
 class TickOutputs:
     arm_sw_mcu: int        # the ARM_SW_MCU pin (non-inverting to ARM_SW)
     cfg_pulse_mcu: int     # the CFG_PULSE_MCU pin (ONE inverter to CFG_PULSE)
+    overflow_clr_mcu: int  # QUEUE_OVERFLOW_CLR_MCU (ONE inverter to QUEUE_OVERFLOW_CLR_N)
+    # The revolution count to append to the flash log after this tick (Task 15), or None.
+    # Never set on a tick that leaves a frame playing: an erase there would stall it.
+    persist_revs: int | None
+
+
+# ---------------------------------------------------------------------------
+# The two counters. Neither reads anything the arming policy reads, and neither writes
+# anything it reads: the overflow is reported and cleared, never a reason to withhold ARM
+# (plan Global Constraints), and the revolution count is a maintenance figure.
+# ---------------------------------------------------------------------------
+
+# The reward-queue overflow latch: how long the MCU asserts its clear after each new overflow.
+OVERFLOW_CLR_MS = 5
+
+
+@dataclass(frozen=True)
+class OverflowMonitor:
+    count: int                  # the running count of overflows this session (not persisted)
+    prev_latched: bool          # the latch as the last tick read it
+    clr_until_ms: int | None    # the clear is asserted on ticks before this ms, or None
+
+    @classmethod
+    def at_power_up(cls) -> OverflowMonitor:
+        """Nothing seen yet. prev_latched is False, so a latch found set on the first tick is
+        a change: counted, and cleared (Review Focus 4). POR clears the latch in hardware, but
+        an MCU-only reset (the IWDG) does not."""
+        return cls(0, False, None)
+
+
+def overflow_step(o: OverflowMonitor, latched: bool, now_ms: int) -> tuple[OverflowMonitor, bool]:
+    """One tick of the overflow monitor: (new monitor, assert the clear).
+
+    Each low-to-high change of the latch counts one overflow and asserts the clear for
+    OVERFLOW_CLR_MS, timed from now_ms. A latch that stays set (stuck, or not yet cleared) is one
+    overflow, however long it stays. A tick that comes late past the clear's end ends it."""
+    count, clr_until = o.count, o.clr_until_ms
+    if latched and not o.prev_latched:
+        count += 1
+        clr_until = (now_ms + OVERFLOW_CLR_MS) & MS_CLOCK_MASK
+    # Before clr_until on the modular clock: 1..OVERFLOW_CLR_MS ms still to go.
+    clear = clr_until is not None and 0 < elapsed_ms(clr_until, now_ms) <= OVERFLOW_CLR_MS
+    return OverflowMonitor(count, latched, clr_until if clear else None), clear
+
+
+# Revolutions since the tube change.
+TUBE_RESET_HOLD_MS = 2000       # continuous press, from the first pressed tick
+REVS_PERSIST_EVERY = 100        # revolutions between flash appends (Task 15 checks the wear)
+STEP_COUNT_MASK = 0xFFFF        # the STEP timer is 16 bits; it wraps every 65.5 s at 1 kHz
+
+
+@dataclass(frozen=True)
+class RevolutionMonitor:
+    """Revolutions since the tube was last changed: the objective trigger to recalibrate or
+    replace it (parent spec section 9), which is why the count is persisted.
+
+    `steps` counts commanded STEP edges, read through Task 9's one-way tap into a 16-bit MCU
+    timer. STEPS_PER_REVOLUTION is the stepper's commanded full-step count, which is exactly what
+    STEP carries, so `revs` is steps // STEPS_PER_REVOLUTION. The constant's warning about the
+    encoder's counts-per-revolution does not apply here: nothing reads ENCODER_Z or the encoder.
+    A revolution counts once its 200th step has been commanded; a partial one is not rounded up.
+    """
+    steps: int
+    hw_last: int                # the timer's count at the last tick
+    last_step_ms: int | None    # now_ms of the last tick that saw a new step (Task 5's rest)
+    press_since_ms: int | None  # now_ms of the first tick of the current press, or None
+    reset_done: bool            # this press has already reset the count
+    saved_revs: int             # the count last persisted, or the stored one at power-up
+
+    @property
+    def revs(self) -> int:
+        return self.steps // STEPS_PER_REVOLUTION
+
+    @classmethod
+    def at_power_up(cls, stored_revs: int = 0) -> RevolutionMonitor:
+        """From the count the platform read from the flash log. The MCU's STEP timer restarts
+        at 0 with the MCU, so hw_last is 0, and a step commanded between the reset and the
+        first tick is counted."""
+        return cls(stored_revs * STEPS_PER_REVOLUTION, 0, None, None, False, stored_revs)
+
+
+def revolution_step(r: RevolutionMonitor, step_count_hw: int, reset_pressed: bool,
+                    now_ms: int) -> RevolutionMonitor:
+    """One tick of the revolution counter. Pure.
+
+    The new steps are (step_count_hw - hw_last) & 0xFFFF, so the timer's wrap loses nothing as
+    long as fewer than 65 536 steps fall between two ticks: STEP runs at 1 kHz at most, and plan
+    Task 13 bounds the gap between ticks below 103 ms, so at most 103 do. The tube reset fires once per press, on the first tick at least
+    TUBE_RESET_HOLD_MS after the press's first pressed tick, measured from now_ms. Any tick that
+    reads the button released ends the press, so a bounce restarts the hold. A reset sets steps
+    to 0, discarding this tick's new steps with the rest."""
+    delta = (step_count_hw - r.hw_last) & STEP_COUNT_MASK
+    steps = r.steps + delta
+    last_step_ms = now_ms if delta else r.last_step_ms
+    if not reset_pressed:
+        return RevolutionMonitor(steps, step_count_hw, last_step_ms, None, False, r.saved_revs)
+    press_since = now_ms if r.press_since_ms is None else r.press_since_ms
+    reset_done = r.reset_done
+    if not reset_done and elapsed_ms(now_ms, press_since) >= TUBE_RESET_HOLD_MS:
+        steps, reset_done = 0, True
+    return RevolutionMonitor(steps, step_count_hw, last_step_ms, press_since, reset_done,
+                             r.saved_revs)
+
+
+def persist_due(r: RevolutionMonitor) -> bool:
+    """A persist is due every REVS_PERSIST_EVERY revolutions past the last one, and after a tube
+    reset. A reset is the only thing that lowers the count, so "after a reset" is revs below the
+    count last saved; a reset that leaves the count where the log already has it (0) writes
+    nothing."""
+    return r.revs - r.saved_revs >= REVS_PERSIST_EVERY or r.revs < r.saved_revs
 
 
 @dataclass(frozen=True)
@@ -392,13 +529,17 @@ class SupervisorState:
     player: FramePlayer | None
     arm_sw: bool           # ARM_SW as commanded
     cfg_net: int           # the CFG_PULSE net level as commanded
+    overflow: OverflowMonitor
+    revs: RevolutionMonitor
 
     @classmethod
-    def at_power_up(cls, now_ms: int) -> SupervisorState:
+    def at_power_up(cls, now_ms: int, stored_revs: int = 0) -> SupervisorState:
         """Disarmed, nothing announced, the CFG net at its disarmed idle (HIGH): what the
-        board's pulls already hold before the first tick. Nothing here is timed from now_ms
-        yet."""
-        return cls(LoopState(), None, False, 1)
+        board's pulls already hold before the first tick. No overflow seen, and the revolution
+        count resumed from `stored_revs`, the count the platform read from the flash log. Nothing
+        here is timed from now_ms yet."""
+        return cls(LoopState(), None, False, 1, OverflowMonitor.at_power_up(),
+                   RevolutionMonitor.at_power_up(stored_revs))
 
 
 def frame_segments(frame) -> tuple[tuple[int, int], ...]:
@@ -439,16 +580,25 @@ def execute_actions(actions, now_ms: int, arm_sw: bool, cfg_net: int):
 
 def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
                     build: BuildInfo) -> tuple[SupervisorState, TickOutputs]:
-    """One 1 ms tick of the supervisor: (new state, the MCU's two output levels). Pure.
+    """One 1 ms tick of the supervisor: (new state, the MCU's output levels and a persist
+    request). Pure.
 
     1. The raw levels become ArmInputs through the level-meaning functions above.
     2. While a frame is playing, the CFG net is the level of the segment containing
        elapsed_ms(now_ms, start_ms). A tick that reads the ARM gate closed latches
-       gate_closed_seen. Nothing else happens: the frame is never cut (R2).
+       gate_closed_seen. Nothing else happens to the arming: the frame is never cut (R2).
     3. On the first tick at or after the frame's end: if the gate was seen closed during it,
        a pending arm is cancelled (pending_arm clears, CFG returns to idle HIGH). Then its
        deferred actions run, and the tick falls through to 4.
     4. Otherwise loop_step runs on this tick's inputs and its actions execute.
+    5. On every tick, frame or not, the two counters step: the overflow monitor on the latch,
+       and the revolution counter on the STEP count and the tube button. Neither reads the
+       arming state or ArmInputs, and nothing in 1-4 reads them.
+    6. A persist is requested when one is due (persist_due) and no frame is playing after this
+       tick, counting a frame this tick has just started. A persist due during a frame waits
+       for the first tick that leaves none playing (Review Focus 5): the platform appends to the
+       flash log after the tick, and an erase there would stretch a 20 ms config pulse past the
+       decoder's 35 ms ceiling. At most one persist is requested per tick.
 
     loop_step is the 50 ms pass's. Its "next pass after the frame" is now the first tick at or
     after the frame's end, and the inputs it decides on are that tick's. After a cancel it sees
@@ -460,13 +610,31 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
         abd_out=raw.abd_out, bypass=raw.bypass, float_sw=raw.float_sw,
         preset_steps=preset_from_samples(raw.preset_samples),
         battery_ok=raw.battery_ok == 1, gate=raw.gate)
+    loop, player, arm_sw, cfg_net = _arm_policy(s, inputs, now_ms)
+    overflow, clear = overflow_step(s.overflow, queue_overflow_from_level(raw.queue_overflow),
+                                    now_ms)
+    revs = revolution_step(s.revs, raw.step_count,
+                           tube_reset_pressed_from_level(raw.tube_button), now_ms)
+    persist_revs = None
+    if player is None and persist_due(revs):
+        persist_revs = revs.revs
+        revs = replace(revs, saved_revs=persist_revs)
+    return (SupervisorState(loop, player, arm_sw, cfg_net, overflow, revs),
+            TickOutputs(arm_sw_mcu=arm_sw_mcu_level(arm_sw),
+                        cfg_pulse_mcu=cfg_pulse_mcu_level(cfg_net),
+                        overflow_clr_mcu=overflow_clr_mcu_level(clear),
+                        persist_revs=persist_revs))
+
+
+def _arm_policy(s: SupervisorState, inputs: ArmInputs, now_ms: int):
+    """Steps 2-4 of supervisor_tick: (loop, player, arm_sw, cfg_net) after this tick."""
     loop, player, arm_sw, cfg_net = s.loop, s.player, s.arm_sw, s.cfg_net
     if player is not None:
         level = frame_level_at(player, now_ms)
         if level is not None:
             if not inputs.gate_open:
                 player = replace(player, gate_closed_seen=True)
-            return SupervisorState(loop, player, arm_sw, level), _tick_outputs(arm_sw, level)
+            return loop, player, arm_sw, level
         if player.gate_closed_seen and loop.pending_arm:
             # The arming attempt is over, whatever the gate reads now: the inputs this frame
             # announced were decided before the closure. Back to disarmed idle (cfg_idle).
@@ -476,23 +644,4 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
         loop, actions = loop_step(loop, inputs, NOMINAL_REVOLUTION_PERIOD_MS,
                                   NOMINAL_UL_PER_DOSE)
         arm_sw, cfg_net, player = execute_actions(actions, now_ms, arm_sw, cfg_net)
-    return SupervisorState(loop, player, arm_sw, cfg_net), _tick_outputs(arm_sw, cfg_net)
-
-
-def _tick_outputs(arm_sw: bool, cfg_net: int) -> TickOutputs:
-    return TickOutputs(arm_sw_mcu=arm_sw_mcu_level(arm_sw),
-                       cfg_pulse_mcu=cfg_pulse_mcu_level(cfg_net))
-
-
-class RevolutionCounter:
-    """Total revolutions since tube change -- spec section 9's objective
-    recalibrate/replace trigger, which is why it is persisted rather than session-local."""
-
-    def __init__(self, total: int = 0) -> None:
-        self.total = total
-
-    def record_dose(self, revolutions: int) -> None:
-        self.total += revolutions
-
-    def reset_for_new_tube(self) -> None:
-        self.total = 0
+    return loop, player, arm_sw, cfg_net
