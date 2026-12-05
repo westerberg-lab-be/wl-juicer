@@ -1502,7 +1502,8 @@ against real hardware — but it means the table is checked rather than asserted
 **What this still does not certify, stated rather than left to be discovered.** Not volume.
 The claim is that the rotor turned `N` revolutions; §5.2's geometry is what converts that
 to microlitres, and a collapsed tube or a dry reservoir turns the rotor exactly as well as
-juice does. §6.2's air sensor and §6.3's float switch cover that, and this does not. Nor
+juice does. §6.2's air sensor (when fitted; deferred on the first build, which relies on §12's
+priming and daily spot check) and §6.3's float switch cover that, and this does not. Nor
 does anything here enforce §4.2's rule that the preset is a whole multiple of 200 steps —
 that remains the supervisor's check, and below about 96 steps there is no revolution for
 the closure above to certify. **And not a rotor turned by hand with the drive off:** every
@@ -1534,6 +1535,43 @@ one 8 short is refused; at a lag of three quarters of a step, up to 13 counts sh
 certified.
 
 ### 6.2 Air-in-line sensor
+
+> **DEFERRED, 2026-12-05 (Jake's decision). The first boards ship without the ABD05.** They
+> are built unfitted (§6.4): a printed dummy block holds the tube path, the bypass link is set
+> so the box can arm, and the configuration announcement's capability flag is cleared, so
+> every session records **revolutions completed**, not *volume delivered* (§2.2.1, §11.2).
+> The slot stays as designed so the sensor can drop in later; the preconditions for fitting it
+> are listed in §6.4. Work that serves only the sensor stops. The rest of this section
+> describes the sensor as it would be fitted, and is kept for that.
+>
+> Why, from `.superpowers/sdd/2026-09-12-wl-juicer/research-air-in-reward-lines.md`:
+> - **No published NHP or rodent reward system senses air.** That includes two peristaltic NHP
+>   systems, one of which ran four units for over a year and reported no air-related fault
+>   (note §3, §1).
+> - **A threshold bubble is about 1 % of a dose.** The ABD05.56's reliable limit is 0.5 µL
+>   (Operating Manual Rev 2.1, Table 1, p.9), which is 1 % of a 50 µL dose; the data sheet's
+>   0.3 µL family figure is 0.6 %. The field already works with a 7–22 % CV per dose on a
+>   peristaltic NHP rig, and accepts ±15 % on spot checks (note §2).
+> - **Labs prime 5–10 mL before each session and weigh doses** (note §3, §4). Those are the
+>   checks this build adopts instead (§12).
+> - **The sensor sits far upstream of the spout.** A bubble shortens the dose during which it
+>   leaves the spout, not the one during which it passes the sensor. On a 2–3 m line that is
+>   about 20–30 doses later for a 0.8 mm bore (the note's arithmetic, marked as a calculation),
+>   and 80–120 doses on §8's 1.6 mm ID line. Marking the right trial would need the firmware to
+>   track line volume from sensor to spout.
+>
+> And from `.superpowers/sdd/2026-09-12-wl-juicer/research-abd05-74hc74.md`, which read
+> SONOTEC's ABD05 Operating Manual Rev 2.1 (archived in that folder's `datasheets/`):
+> - **Start-up takes about 1.5 s** (OM §8.1, p.33), and ABD-OUT changes level several times
+>   during it (OM Table 7, p.16).
+> - **For about the first 1 s after every power-on, ABD-IN is a UART receiver and Boot Mode can
+>   be entered** from it, in every interface mode (OM §4.4, p.14; §6.2, p.25).
+> - **ABD-IN has a 10 kΩ pull-up to the sensor's own +5 V** (data sheet Rev 4.7, p.4), so
+>   driving it high while the sensor is unpowered back-powers the sensor.
+>
+> The per-dose `QUIET` power cycling below was designed before those three facts were known,
+> and each of them costs it something. Fitting the sensor now would have meant resolving them
+> first, for a measurement the field does without.
 
 Both juice and plain water are used, so the detector must be fluid-independent. **Optical is
 disqualified**: with clear water, refraction dominates and a liquid-filled tube passes
@@ -1600,6 +1638,11 @@ pull-up to an always-on rail. The pull-up move alone makes an *absent* sensor re
 not guarantee H for a fitted, unpowered one: that needs a measurement on a real ABD05, which
 Task 5d's report and review ask Task 16 to make.
 
+*(2026-12-05: goal 7's `QUIET` tap and the pull-up move are deferred with the sensor. Neither
+is needed while the bypass link is set, because the supervisor then ignores `ABD_OUT`
+altogether. Both are preconditions (a) and (b) for fitting the sensor, §6.4, and the
+measurement is (c).)*
+
 **The 5 kHz repetition rate is in the spike band**, and supply-current modulation is the
 coupling path. Handled by the **`QUIET` gate**: the sequencer power-gates the sensor off for
 the dose window plus a guard. Air sits in a line for seconds, so sampling between trials
@@ -1624,7 +1667,8 @@ Fluid is confirmed clear/filtered juice or water, which is inside spec.
 
 **The box powers up in FAULT and stays there until it is explicitly armed** — witness HIGH,
 `ARM` de-asserted, no dose possible. Arming requires the supervisor to have seen a liquid
-line, a reservoir above the float switch, a valid dose preset (§4.2) and a healthy battery.
+line (or the bypass link set, as it is on the first build, §6.4), a reservoir above the float
+switch, a valid dose preset (§4.2) and a healthy battery.
 Power-up is therefore indistinguishable in the record from any other fault, which is the
 intent: a box that has just been switched on has not yet proved anything.
 
@@ -1634,6 +1678,24 @@ A low-level switch (~€4) so a session can be stopped cleanly before the line r
 than after. Redundant with the air sensor by design — it warns earlier.
 
 ### 6.4 The air sensor as a drop-in
+
+> **DEFERRED, 2026-12-05 (Jake's decision; the reasons are in §6.2's note).** The first build
+> is the **unfitted** configuration this section was designed for:
+> - **No ABD05.** A printed dummy block of the sensor's footprint holds the delivery tube on the
+>   same path and at the same channel height (the mechanical slot, below).
+> - **The bypass link is set,** so the supervisor ignores `ABD_OUT` and the box can arm.
+> - **The capability flag in the configuration announcement (§2.2.1) is cleared,** so every
+>   session's record says its dose count means **revolutions completed**, not *volume
+>   delivered* (degraded mode, below; §11.2).
+> - **The slot stays as designed and is not removed from the schematic:** J8, U3's LDO with its
+>   0.1 % divider, F1, Q3, and the `QUIET` level shift of Tasks 5c and 5d. Fitting the sensor
+>   later is still a drop-in, once the preconditions listed after "Degraded mode" are met.
+> - **Sensor-only work stops,** in the hardware and the firmware plans alike.
+>
+> With J8 empty, `ABD_OUT` is not quiet: its pull-up to `+5V_ABD` reads H (air) between doses,
+> and `QUIET` takes that rail down for every dose, so it reads L during each one. The bypass is
+> what makes that harmless, and the first build's correctness rests on the supervisor
+> ignoring `ABD_OUT` completely while the link is set (§12, "The unfitted, bypassed build").
 
 The ABD05 is the largest and least certain line in the budget (§13), and it is the only part
 here whose price is unquoted. **It is therefore designed as populate-or-don't**: the board
@@ -1748,6 +1810,52 @@ software setting. With it set:
 - The capability flag in the configuration announcement (§2.2.1) is cleared, so **the
   degraded semantics are visible in the recorded data**, not merely on a checklist. This is
   the reason §2.2.1 exists at all.
+
+**Preconditions for fitting the ABD05 later** (added 2026-12-05, with the deferral). The
+sensor is not fitted to any box, and the bypass link is not removed, until every item below
+is done or decided. Each is a known way for a fitted sensor to report "liquid" when it has
+no information, or to be disturbed by the board that powers it.
+
+- **(a) The `QUIET` tap and the rule it enforces.** Firmware design goal 7's one-way `QUIET`
+  tap into the MCU (`2026-11-07-wl-juicer-supervisor-firmware-design.md`; firmware plan
+  Task 9 builds the tap, Task 3 the hold and blanking). **The firmware must not decide ARM
+  from `ABD_OUT` while `QUIET` is high**: the sensor is unpowered then, and on this board an
+  unpowered sensor reads L, "liquid" (§6.2). It holds the last valid reading through the
+  window and blanks the sensor's start-up after it (item (e)).
+- **(b) The `ABD_OUT` fail-safe pull-up moves to an always-on `+5V`** (firmware plan Task 8
+  Step 5, reading R8). Today it is on the switched `+5V_ABD`, so it has no supply during
+  every `QUIET` window. Moved, it makes an **absent** sensor read H at all times. It does not
+  by itself make a fitted, unpowered one read H; that is item (c).
+- **(c) A bench measurement on a real ABD05**, because SONOTEC publishes neither (research
+  note `research-abd05-74hc74.md` §1(c)):
+  - what a **fitted, unpowered** sensor's `ABD_OUT` reads at the MCU, with the pull-up on
+    `+5V`. ABD-OUT is push-pull (data sheet p.4), and its driver circuit and rail are
+    unpublished, so an always-on pull-up into it can back-feed the unpowered sensor through
+    the driver's protection; measure that current too;
+  - the **back-power through ABD-IN's 10 kΩ pull-up** to the sensor's own +5 V while the
+    board drives `ABD_IN` high (PA8's UART TX idles high): the current, and the voltage
+    `+5V_ABD` rises to with `Q3` off.
+- **(d) A decision on the burst blind spot.** Doses closer together than the `QUIET` guard
+  plus the start-up blanking leave **no valid air sample between them**. At the 4/s maximum
+  (§3.1) a whole burst runs on the sample taken before it began, so the witness claim of
+  §6.2 ("liquid at the last sample before this dose") reaches back to before the burst.
+  Decide whether to accept that and word the claim to match, to have the supervisor withdraw
+  ARM when no valid sample is fresh enough (which refuses doses inside a burst), or to keep
+  the sensor powered (item (e)).
+- **(e) The manual's start-up and boot window.** SONOTEC's Operating Manual Rev 2.1 gives a
+  start-up of about 1.5 s (§8.1, p.33), during which ABD-OUT changes level several times
+  (Table 7, p.16), and makes ABD-IN a UART receiver from which Boot Mode can be entered for
+  about the first 1 s after every power-on (§4.4, p.14; §6.2, p.25). Per-dose power cycling
+  therefore needs **either a blanking of at least 2 s after each `QUIET` release**, with the
+  firmware keeping `ABD_IN` idle-high and silent through every boot window, **or a
+  continuously powered sensor**, which reopens §6.2's reason for `QUIET` (the 5 kHz emitter
+  inside the reward-locked window). The firmware plan's `ABD_STARTUP_BLANK_MS = 1000` was
+  set before the manual was found and is below its figure.
+- **(f) The pigtail, already recorded:** the 0.5 m trim (Task 5c build requirement, above;
+  §12's length row) and J8's JST XH crimp range, AWG 26–30 (above; §12's offcut row). The
+  ABD05.56's conductor gauge is still unpublished. SONOTEC's two sibling cables are 0.14 mm²
+  (about AWG 26), inside the range, which is suggestive but unverified for this part
+  (research note §1(d)).
 
 **Fallback if the quote is unacceptable.** The decision to revisit is decision 8 (ultrasonic
 vs. optical), not the rest of the design. An Introtek equivalent (BD8/BD9 or MABS) drops
@@ -1948,10 +2056,12 @@ or conductive elastomer, ~€15). The BNC and tube apertures themselves are not 
   direction while the park was still running it — up to 200 uncounted commanded steps,
   **50 µL forward into the line the operator had just deliberately emptied**, which made the
   sentence above false in the one direction that matters.
-- **Bubbles become a logged event.** Positive displacement pushes a bubble through rather
-  than stalling on it, but a dose delivered while a bubble passes is short. The air sensor
-  catches exactly that: supervisor de-asserts `ARM`, witness goes to FAULT, affected trials
-  are identifiable afterwards.
+- **Bubbles become a logged event — only when the air sensor is fitted.** Positive
+  displacement pushes a bubble through rather than stalling on it, but a dose delivered while
+  a bubble passes is short. The air sensor catches exactly that: supervisor de-asserts `ARM`,
+  witness goes to FAULT, affected trials are identifiable afterwards. *(2026-12-05: the sensor
+  is deferred, §6.2. The first build relies on priming at session start and a daily
+  gravimetric spot check instead, §12.)*
 
 ### 8.1 The fluid column as a conductor
 
@@ -2000,7 +2110,7 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
 | 7 | Battery, floating, die-cast aluminium enclosure | Mounting case B (inside the booth, 1.5 m from the animal) is only defensible this way, and it makes case A free |
 | 8 | Ultrasonic air sensor, not optical | Optical inverts sign between clear water and opaque juice; both are used (§6.2) |
 | 9 | Tube selection precedes sensor ordering | The sensor version is sized to the specific tube. **Resolved:** §8's 2.4 mm OD tube selects ABD05.56 |
-| 14 | Air sensor is a populate-or-don't drop-in | It is the only unquoted part and the largest cost risk; the slot costs a connector, an LDO and a chassis footprint. A printed dummy block keeps the fluid path identical so fitting it later needs no recalibration (§6.4) |
+| 14 | Air sensor is a populate-or-don't drop-in | It is the only unquoted part and the largest cost risk; the slot costs a connector, an LDO and a chassis footprint. A printed dummy block keeps the fluid path identical so fitting it later needs no recalibration (§6.4). **2026-12-05 (Jake): deferred.** The first boards ship unfitted, with the bypass set; the slot stays; fitting waits on §6.4's preconditions (§6.2 gives the reasons) |
 | 17 | Current loop dominant-pole compensated: R_fb 10k, C_c 220 pF, R_gate 100R | SPICE says the uncompensated topology in SS5 oscillates at ~209 kHz with an ordinary op-amp (PM -33 deg). Compensated it runs 12.4 kHz / 68 deg, settling 242 us inside a 1 ms step, and is insensitive to battery state (SS5.3) |
 | 16 | Gate slew-limited to >= 1 us; CM choke at each BNC; conductive lid gasket | From the kicad-happy:emc rule set (SS7.5). The slew figure is ~39 dB at 30 MHz for 0.1% of the step period; the CM choke attacks the dominant radiated mechanism, which the shield bond alone does not; the gasket pays back what decision 12's quick-release lid gave up |
 | 15 | Box announces its own configuration on the witness line | Delivered volume and `T_fault` both depend on numbers that otherwise reach the session snapshot only via a human reading DIP switches. Opposite polarity, baseline, width and arm state from dose pulses, and a hardware multiplexer means the supervisor still cannot forge a dose while armed (§2.2.1, §4.3). While disarmed, the decoder's minimum dose width refuses a forged HIGH only when it is shorter than `min_dose`, no HIGH before the record's first LOW longer than 35 ms counts, and nor does a HIGH broken by short LOWs (§2.2; corrected 2026-11-07, Task 9e item 1 and its fix rounds 1-3) |
@@ -2038,6 +2148,14 @@ configuration announcement (§2.2.1) is what tells a reader which of the two a g
 recorded, so the note specifies that encoding as part of the contract rather than leaving it
 an internal detail.
 
+**The first build records "revolutions completed" (2026-12-05).** The ABD05 is deferred
+(§6.2, §6.4), so every box of the first build runs with the bypass link set and announces
+the capability flag cleared. Every session it records is a count of **revolutions
+completed**, not of *volume delivered*. The note must say so plainly. Volume for such a
+session is revolutions × µL/dose from §9's calibration, supported by that day's gravimetric
+spot check (§12), not proved per dose. A session recorded after a sensor is fitted announces the flag set, and the
+same decoder tells the two apart.
+
 ### 11.3 `wl-works` checklist lines
 
 In the challenge-response form its checklist design §2.1 requires:
@@ -2049,6 +2167,11 @@ wl-juicer line … PRIMED
 wl-juicer calibration … CURRENT
 wl-juicer air sensor … FITTED
 ```
+
+*(2026-12-05: on the first build the sensor is deferred, §6.4, so its last line reads
+`wl-juicer air sensor … BYPASSED, dummy block` until a sensor is fitted. Priming already has
+its line; the daily spot check of §12 needs one, `wl-juicer spot check … WITHIN TOLERANCE`,
+for `wl-works` to adopt.)*
 
 ### 11.4 This repo's `wl.yaml`
 
@@ -2086,17 +2209,20 @@ control.
 | **A `PURGE` moves fluid only backwards** | purge with the outlet over a scale, release the button anywhere in a revolution, and confirm nothing is delivered forward while the park finishes. Round 2 delivered up to 50 µL forward here |
 | **Lag growth within one revolution, at worst-case charge** | the number §6.1's 23-step budget is actually spent against, and the one Task 16 owes: scope `STEP` against the index and measure how far the crossing drifts from 200 commanded steps across a dose, at the bottom of the battery envelope. §5.1's torque margin is still unmeasured, and this is the measurement that closes it for the witness. **The budget is now two-sided**: fix round 3's 192-step floor means the crossing may also arrive up to 7 commanded steps EARLY relative to the previous one, and no earlier |
 | Consecutive doses at 4/s stay separable | confirm the 50 ms LOW gap survives in the sync record at the sustained maximum |
-| Fluid-arrival latency (measured once; becomes the fixed offset) | drain the line; confirm latency changes and the air sensor fires |
-| Air sensor on water **and** juice | inject a deliberate bubble in each |
-| **The ABD05 pigtail is trimmed to ≤ 0.5 m, at assembly (Task 5c build requirement, §6.4)** — measure the installed pigtail from the sensor body to the back of J8's mating housing. It must be ≤ 0.5 m, and the sensor must be mounted within reach without stretching it. The window at the sensor's pin was sized for exactly this: at AWG 32 and a 40 °C conductor the full 1 m misses the 4.80 V floor by 24 mV, fix round 2's 0.65 m holds by only 0.8 mV, and 0.5 m holds by 11.2 mV | measure an untrimmed 1 m pigtail, and one cut to 0.65 m, the same way and confirm both fail. A length check that passes the factory length, or the superseded 0.65 m trim, is not checking this trim. This row is what rejects 0.65 m: the offcut row below would pass it |
-| **The trim's offcut, once per sensor batch (Task 5c)** — the trim leaves the pigtail's spare length, so the conductor can be measured directly; the loop cannot be closed at the sensor end, where it is moulded in. Measure the red conductor's resistance 4-wire on the offcut (≥ 0.25 m for a milliohm meter), at 20–25 °C, and convert to Ω/m. The loop is red + blue, so this assumes the blue is the same gauge, as it is in an ordinary 4-core cable; if the two look different, measure the blue too and use installed length × (red + blue Ω/m) in place of 2 × installed length × Ω/m below. Then **2 × installed length × Ω/m must be ≤ 0.71 Ω**; at the 0.5 m maximum that is **Ω/m ≤ 0.71**. The 0.71 Ω is set by the divider, not by the trim: it is the 1.07 kΩ / 3.36 kΩ divider's whole low-side budget at 60 mA (0.887 Ω), less 0.12 Ω for the mated J8 contacts and board copper, divided by 1.0786 for a 40 °C conductor (lab ambient 25 ± 15 °C). AWG 32 at 0.5 m is 0.54 Ω (passes, 76 % of the budget); AWG 34 at 0.5 m is 0.86 Ω (fails; it would need ≤ 0.415 m). 0.65 m of AWG 32 is 0.70 Ω and would pass, which is why the length row exists. A batch that fails needs a decision before any sensor from it is fitted: a shorter trim, or a different divider. **The same Ω/m decides J8's crimp (§6.4, for Task 11):** JST XH contacts are rated only down to AWG 30, so a conductor thinner than AWG 30 (Ω/m well above AWG 30's 0.34; AWG 32 reads about 0.54) means the contact/connector choice must change before any sensor from the batch is terminated | measure a known length of AWG 34 the same way and confirm the computed value fails. A method that cannot tell 0.54 Ω/m from 0.86 Ω/m is not measuring the conductor |
-| **`+5V_ABD` at the sensor connector, on every built board (Task 5c)** — with the trimmed pigtail mated and the sensor running, measure `+5V_ABD` between J8 pins 1 and 2 on the board side. **The meter must be accurate to ±2 mV or better at 5.2 V, every term included** (% of reading, counts, and its calibration state at the bench's temperature). For example, ±(0.025 % + 2 counts) with 0.1 mV counts is ±1.5 mV and qualifies; ±(0.05 % + 2 counts) on a 6.000 V range with 1 mV counts is ±4.6 mV and does not. The limits below are already tightened by that ±2 mV. **Copper basis, the design allowance's own (§6.4):** 0.04 Ω for the mated J8 contact pair, and the allowance's whole 0.08 Ω of board copper taken as the GND return from J8 pin 2 to U3's GND, because the `+5V_ABD` side is inside U3's loop (R9 is Kelvin-tapped at J8 pin 1). No separate layout limit is needed beyond the 0.08 Ω the allowance already assumes. **LOW:** the reading less **60 mA × (the installed loop resistance from the row above × 1.08 for a 40 °C conductor + 0.12 Ω)** must be ≥ **4.802 V**. Use the ABD05's maximum 60 mA, not its measured draw, because the window was sized at the maximum. A reading at J8 sees neither the mated contacts nor the pigtail, and sees the GND return only at the sensor's actual current, which is why all of it is subtracted at 60 mA (conservative by at most 4.8 mV). For 0.5 m of AWG 32 (a 0.538 Ω loop) the subtraction is 42.1 mV, so J8 must read ≥ **4.845 V**. **HIGH:** the reading itself, with nothing subtracted, must be ≤ **5.193 V**. That is 5.200 V, less 4.8 mV for the GND return an idle sensor's pin sits above the reading (60 mA × 0.08 Ω), less the meter's 2 mV, rounded down. The window takes its high corner with no drop because the sensor may draw almost nothing; subtracting the drop on this side too would pass a board that overdrives an idle sensor. **A board at the worst-case design corner passes both limits even with the meter 2 mV against it.** At the LOW corner U3 regulates 4.8532 V; with 60 mA through the full 0.08 Ω return the reading is 4.8484 V, and at most 2 mV low that is 4.8464 V against 4.845 V (+1.4 mV). At the HIGH corner U3 regulates 5.1900 V; the reading is at most that, and at most 2 mV high that is 5.19205 V against 5.193 V (+0.95 mV). **The tightest meter that can work is about ±2.5 mV:** the HIGH corner leaves only 5.15 mV between 5.1900 V and the unguarded 5.1952 V, and a guard band spends its accuracy twice, once in the limit and once in the reading. ±2 mV is the requirement so that the rounded limits still pass | before measuring, read a calibrated reference, itself good to ±1 mV, set 4 mV outside each limit: 5.197 V, and 4 mV under the board's J8 LOW threshold (4.841 V for 0.5 m of AWG 32). Confirm both read as failing. A meter that cannot fail a value 4 mV outside the limits cannot enforce this row |
+| Fluid-arrival latency (measured once; becomes the fixed offset) | drain the line; confirm latency changes, and, only when the ABD05 is fitted, that the air sensor fires |
+| *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* Air sensor on water **and** juice | inject a deliberate bubble in each |
+| *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **The ABD05 pigtail is trimmed to ≤ 0.5 m, at assembly (Task 5c build requirement, §6.4)** — measure the installed pigtail from the sensor body to the back of J8's mating housing. It must be ≤ 0.5 m, and the sensor must be mounted within reach without stretching it. The window at the sensor's pin was sized for exactly this: at AWG 32 and a 40 °C conductor the full 1 m misses the 4.80 V floor by 24 mV, fix round 2's 0.65 m holds by only 0.8 mV, and 0.5 m holds by 11.2 mV | measure an untrimmed 1 m pigtail, and one cut to 0.65 m, the same way and confirm both fail. A length check that passes the factory length, or the superseded 0.65 m trim, is not checking this trim. This row is what rejects 0.65 m: the offcut row below would pass it |
+| *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **The trim's offcut, once per sensor batch (Task 5c)** — the trim leaves the pigtail's spare length, so the conductor can be measured directly; the loop cannot be closed at the sensor end, where it is moulded in. Measure the red conductor's resistance 4-wire on the offcut (≥ 0.25 m for a milliohm meter), at 20–25 °C, and convert to Ω/m. The loop is red + blue, so this assumes the blue is the same gauge, as it is in an ordinary 4-core cable; if the two look different, measure the blue too and use installed length × (red + blue Ω/m) in place of 2 × installed length × Ω/m below. Then **2 × installed length × Ω/m must be ≤ 0.71 Ω**; at the 0.5 m maximum that is **Ω/m ≤ 0.71**. The 0.71 Ω is set by the divider, not by the trim: it is the 1.07 kΩ / 3.36 kΩ divider's whole low-side budget at 60 mA (0.887 Ω), less 0.12 Ω for the mated J8 contacts and board copper, divided by 1.0786 for a 40 °C conductor (lab ambient 25 ± 15 °C). AWG 32 at 0.5 m is 0.54 Ω (passes, 76 % of the budget); AWG 34 at 0.5 m is 0.86 Ω (fails; it would need ≤ 0.415 m). 0.65 m of AWG 32 is 0.70 Ω and would pass, which is why the length row exists. A batch that fails needs a decision before any sensor from it is fitted: a shorter trim, or a different divider. **The same Ω/m decides J8's crimp (§6.4, for Task 11):** JST XH contacts are rated only down to AWG 30, so a conductor thinner than AWG 30 (Ω/m well above AWG 30's 0.34; AWG 32 reads about 0.54) means the contact/connector choice must change before any sensor from the batch is terminated | measure a known length of AWG 34 the same way and confirm the computed value fails. A method that cannot tell 0.54 Ω/m from 0.86 Ω/m is not measuring the conductor |
+| *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **`+5V_ABD` at the sensor connector, on every built board (Task 5c)** — with the trimmed pigtail mated and the sensor running, measure `+5V_ABD` between J8 pins 1 and 2 on the board side. **The meter must be accurate to ±2 mV or better at 5.2 V, every term included** (% of reading, counts, and its calibration state at the bench's temperature). For example, ±(0.025 % + 2 counts) with 0.1 mV counts is ±1.5 mV and qualifies; ±(0.05 % + 2 counts) on a 6.000 V range with 1 mV counts is ±4.6 mV and does not. The limits below are already tightened by that ±2 mV. **Copper basis, the design allowance's own (§6.4):** 0.04 Ω for the mated J8 contact pair, and the allowance's whole 0.08 Ω of board copper taken as the GND return from J8 pin 2 to U3's GND, because the `+5V_ABD` side is inside U3's loop (R9 is Kelvin-tapped at J8 pin 1). No separate layout limit is needed beyond the 0.08 Ω the allowance already assumes. **LOW:** the reading less **60 mA × (the installed loop resistance from the row above × 1.08 for a 40 °C conductor + 0.12 Ω)** must be ≥ **4.802 V**. Use the ABD05's maximum 60 mA, not its measured draw, because the window was sized at the maximum. A reading at J8 sees neither the mated contacts nor the pigtail, and sees the GND return only at the sensor's actual current, which is why all of it is subtracted at 60 mA (conservative by at most 4.8 mV). For 0.5 m of AWG 32 (a 0.538 Ω loop) the subtraction is 42.1 mV, so J8 must read ≥ **4.845 V**. **HIGH:** the reading itself, with nothing subtracted, must be ≤ **5.193 V**. That is 5.200 V, less 4.8 mV for the GND return an idle sensor's pin sits above the reading (60 mA × 0.08 Ω), less the meter's 2 mV, rounded down. The window takes its high corner with no drop because the sensor may draw almost nothing; subtracting the drop on this side too would pass a board that overdrives an idle sensor. **A board at the worst-case design corner passes both limits even with the meter 2 mV against it.** At the LOW corner U3 regulates 4.8532 V; with 60 mA through the full 0.08 Ω return the reading is 4.8484 V, and at most 2 mV low that is 4.8464 V against 4.845 V (+1.4 mV). At the HIGH corner U3 regulates 5.1900 V; the reading is at most that, and at most 2 mV high that is 5.19205 V against 5.193 V (+0.95 mV). **The tightest meter that can work is about ±2.5 mV:** the HIGH corner leaves only 5.15 mV between 5.1900 V and the unguarded 5.1952 V, and a guard band spends its accuracy twice, once in the limit and once in the reading. ±2 mV is the requirement so that the rounded limits still pass | before measuring, read a calibrated reference, itself good to ±1 mV, set 4 mV outside each limit: 5.197 V, and 4 mV under the board's J8 LOW threshold (4.841 V for 0.5 m of AWG 32). Confirm both read as failing. A meter that cannot fail a value 4 mV outside the limits cannot enforce this row |
 | Disconnection recorded as FAULT | unplug the BNC; confirm FAULT appears in the sync record |
 | Prime/purge produce no phantom doses | prime for 30 s; confirm zero dose pulses recorded |
-| Unplugging the air sensor refuses arming | with the bypass link set, confirm it *does* arm and the capability flag clears — a bypass that changes nothing observable is not a bypass |
+| **Priming at session start (added 2026-12-05, with the sensor deferred)** — before every session, prime **5–10 mL** through the line with `PRIME`: about one to two volumes of §8's delivery line (a 2.5 m run holds 5.0 mL), and the same 5–10 mL that published lab protocols run to clear air before calibration and before each session (`.superpowers/sdd/2026-09-12-wl-juicer/research-air-in-reward-lines.md` §1, §4). Stop only once fluid leaves the spout with no air visible in the translucent line. Bring refrigerated juice to room temperature first, since cold fluid outgasses as it warms (same note, §1) | start a session with the line deliberately purged to air and not primed, and weigh its first doses (singly, or in groups of five): they must come out **short**, because the first line volume's worth of doses fills the line instead of reaching the spout. A weighed check that cannot see an air-filled line cannot vouch for a primed one |
+| **Gravimetric spot check, at the start of each day (added 2026-12-05)** — after priming, run **N = 20** doses into a tared vessel and weigh them (1.0 g at 50 µL/dose, so a 0.01 g balance resolves 1 %). Divide by N, convert by the fluid's density, and compare with §9's recorded µL/dose for that fluid and tube batch. **Tolerance: the dose CV measured by this table's first row** ("Dose repeatability, gravimetric, 100 doses"), the same dose CV the "Dummy block preserves calibration" row below uses, for the same fluid and tube batch. A day that fails recalibrates (§9) before any session and records the failure. Log every result: the research note's judgement is that the sensor is worth revisiting only if logged spot checks show unexplained per-dose shortfalls | run the spot check once with a deliberately worn or loosened tube, as the first row's control does, and confirm it **fails**. A spot check that passes a pump known to be short is not checking the dose |
+| *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* Unplugging the air sensor refuses arming | with the bypass link set, confirm it *does* arm and the capability flag clears — a bypass that changes nothing observable is not a bypass |
+| **The unfitted, bypassed build (the first build, §6.4)** — J8 empty, dummy block fitted, bypass link set. Confirm the box arms, the announcement decodes with the air-sensor flag cleared (`air_sensor_fitted` false), and 100 doses at the sustained 4/s maximum all complete with `ARM` never withdrawn, while a scope on PA3 (`ABD_OUT` at the MCU) shows it swinging between H between doses and L in each `QUIET` window. That swing is what the bypass must ignore | remove the bypass link and confirm the box **refuses** to arm, the witness line stays FAULT, and the status line reports `why=air`. A build that arms with no sensor and no link is reading `ABD_OUT` as liquid |
 | Configuration announcement decodes | change one DIP and confirm the decoded revolutions-per-dose changes with it |
 | Supervisor cannot forge a dose | drive the announcement output continuously while armed; confirm **no** pulse reaches the witness line |
-| **Dummy block preserves calibration** | calibrate with the dummy block, fit the sensor, recalibrate; confirm the two agree inside the dose CV — this is the claim §6.4 rests on |
+| *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **Dummy block preserves calibration** | calibrate with the dummy block, fit the sensor, recalibrate; confirm the two agree inside the dose CV — this is the claim §6.4 rests on |
 | **Rig noise floor, pump cycling vs. idle** | — see §14 |
 
 Board-level order of operations follows `wl-shook/docs/lessons-for-future-projects.md` §11:
@@ -2155,7 +2281,9 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 **The air sensor is the single largest and least certain line** — and the only unquoted one.
 Decision 14 makes that a schedule problem rather than a budget gate: the base build stands
 on its own at ~€320–420, and the sensor drops into a slot that costs ~€8 to reserve, with no
-rework and no recalibration when it arrives (§6.4).
+rework and no recalibration when it arrives (§6.4). *(2026-12-05: the sensor is deferred, so
+the first build is the base build, slot fitted but empty. The quote no longer gates
+anything; §6.4's preconditions do.)*
 
 If the quote comes back unacceptable, the thing to revisit is decision 8 (ultrasonic vs.
 optical), not the rest of the design — and revisiting it means accepting air detection that

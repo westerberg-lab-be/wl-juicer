@@ -72,5 +72,7 @@ idle, through the inverter function). There is no watchdog yet: that depends on 
   the re-arm instant; unconfirmed, for the same watchdog reason.
 
 - `MIN_VBAT_MV` is `None`, so the board never arms until a battery threshold exists (P-5).
-- `priming_or_purging` has no MCU input; hardware `RUN_PERMIT` covers it (P-5).
+- `ArmInputs.gate_open` (which replaced `priming_or_purging` in firmware plan Task 2) has no
+  MCU input on the placed board yet: it reads `ARM_GATE_X` through the one-way tap firmware plan
+  Task 9 builds. Until then hardware `RUN_PERMIT` still holds ARM off during prime and purge (P-5).
 - `RevolutionCounter` has no source on the placed board (P-4).

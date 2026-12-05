@@ -3,8 +3,10 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** C firmware on the placed STM32G030C8 that provably is `wl_juicer/supervisor.py`'s
-policy, plus the hardware it needs: three one-way taps, an isolated one-way status link to the
-experiment computer, a tube-reset button, and one guarded command that flashes it.
+policy, plus the hardware it needs: two one-way taps (`STEP` and the ARM gate), an isolated
+one-way status link to the experiment computer, a tube-reset button, and one guarded command that
+flashes it. *(Amended 2026-12-05: the third tap, `QUIET`, is deferred with the ABD05 air sensor;
+see "ABD05 deferral" below.)*
 
 **Architecture:** The Python policy grows into a pure 1 ms tick (`supervisor_tick`), which stays
 the reference model and test oracle. A portable C core mirrors it function for function. It is
@@ -31,6 +33,20 @@ written `§n`; parent-spec sections are written `parent §n`.
   sequencer's control row, which 8g may touch, so it re-reads that sheet first.
 - Tasks 1–7 and 11–12 depend on no hardware and may run before 8–10.
 - Tasks 13–16 need Task 8's pin map. Task 14 also needs the nets Tasks 9 and 10 add.
+
+## ABD05 deferral (Jake, 2026-12-05)
+
+The SONOTEC ABD05 is deferred. The first boards ship unfitted: a printed dummy block holds the
+tube path, the bypass link is set so the box arms, and the announcement's capability flag
+records "revolutions completed" (parent §6.2, §6.4, §11.2). The slot stays on the schematic.
+For this plan that means:
+- **Task 3 (the `QUIET` hold and blanking) is DEFERRED**, with its body kept for later. It is
+  parent §6.4's precondition (a) for fitting the sensor.
+- **Task 8 Step 5 (the `ABD_OUT` pull-up move) is DEFERRED.** It is precondition (b).
+- **Task 9 builds two taps, `STEP` and the ARM gate.** The `QUIET` tap is deferred.
+- **Task 6 gains a step:** the unfitted, bypassed build must be correct and tested. With the
+  bypass set, `ABD_OUT` is ignored and the capability flag is cleared.
+- Sensor-only work stops. Nothing here removes a part from the schematic.
 
 ## Global Constraints
 
@@ -70,13 +86,18 @@ Exact values, copied from the spec. Every task's requirements implicitly include
   **divided by 200**. Nothing reads `ENCODER_Z`. A recessed button inside the lid resets the
   count when **held about 2 s**. The count persists in flash, wear-levelled, and the next
   report shows `revs=0`.
-- **Taps:** three one-way buffered taps into the MCU, for `STEP`, the ARM gate and `QUIET`.
-  Each is level-shifted 5 V → 3.3 V, using spare units where they exist.
-- **QUIET:** while QUIET has the air sensor unpowered, hold the last valid air reading. After
-  it releases, ignore the sensor through its start-up time. Use a conservative blanking value
-  until the parent §12 measurement.
-- **ABD_OUT's fail-safe pull-up moves to an always-on rail,** so an unpowered or absent sensor
-  reads **air**.
+- **Taps:** two one-way buffered taps into the MCU, for `STEP` and the ARM gate. Each is
+  level-shifted 5 V → 3.3 V, using spare units where they exist. *(A third, for `QUIET`, is
+  deferred with the ABD05, 2026-12-05.)*
+- **QUIET (DEFERRED with the ABD05, 2026-12-05; Task 3):** while QUIET has the air sensor
+  unpowered, hold the last valid air reading. After it releases, ignore the sensor through its
+  start-up time. When taken up, the blanking must be at least 2 s: SONOTEC's Operating Manual
+  Rev 2.1 gives about 1.5 s (parent §6.4, precondition (e)).
+- **ABD_OUT's fail-safe pull-up moves to an always-on rail (DEFERRED with the ABD05,
+  2026-12-05; Task 8 Step 5),** so an **absent** sensor reads **air**. A fitted, unpowered one
+  is not guaranteed to; that needs a bench measurement (parent §6.4, precondition (c)).
+- **The unfitted, bypassed build is the first build:** with the bypass link set, `ABD_OUT` is
+  ignored whatever it reads, and the announcement's air-sensor flag is cleared (Task 6).
 - **Battery:** withhold ARM **below 6.55 V**; re-arm **above 6.75 V**. The figure is rested pack
   voltage, filtered over **1 s**, with the ADC calibrated against **VREFINT**.
 - **Overflow:** report it with a running count, then clear the latch (`QUEUE_OVERFLOW_CLR_N`).
@@ -127,14 +148,15 @@ line's test is added to the task named.
 4. **Power-up in an awkward state** (POR or a held PRIME closing the gate, QUIET asserted, the
    overflow latch set, the button held, no battery reading yet).
    - No frame until the gate opens.
-   - Air until the blank expires.
+   - Air until the blank expires. *(Deferred with Task 3, 2026-12-05.)*
    - The battery is not OK until a full rested window.
    - The latch is counted once and cleared.
    - The button resets only after a full 2 s held from the first tick.
 
    Tests:
    - Task 2 `test_power_up_with_the_gate_closed_announces_only_after_it_opens`;
-   - Task 3 `test_power_up_reads_air_until_the_blanking_time_has_passed`;
+   - Task 3 `test_power_up_reads_air_until_the_blanking_time_has_passed` (deferred with
+     Task 3);
    - Task 4 `test_a_latch_found_set_at_power_up_is_counted_and_cleared` and
      `test_a_button_held_at_power_up_resets_after_2_s_of_ticks`;
    - Task 5 `test_battery_is_not_ok_until_a_full_rested_window`.
@@ -209,7 +231,8 @@ line's test is added to the task named.
   exist on the line; the flags field already uses the same +1.
 - **R8. The always-on rail for ABD_OUT's pull-up is `+5V`, not `+3V3`.** Through `down_shift()`'s
   0.5875 ratio, a 3.3 V pull-up lands near 1.94 V at the MCU, under its 2.42 V V_IH, and an
-  absent sensor would read liquid.
+  absent sensor would read liquid. *(The move itself is deferred with the ABD05, 2026-12-05;
+  this reading stands for when it is taken up.)*
 - **R9. The status link's isolator and connector go on the sensors sheet,** beside the MCU, so
   no contract net is added for it. The connector's shell goes on `CHASSIS`, as the BNC shells do.
 
@@ -526,7 +549,25 @@ every one.
 
 ---
 
-### Task 3: The QUIET hold and blanking **[agent]**
+### Task 3: The QUIET hold and blanking **[DEFERRED with the ABD05, 2026-12-05]**
+
+> **DEFERRED (Jake, 2026-12-05), with the air sensor.** The first boards ship without the
+> ABD05, with the bypass link set, so the supervisor ignores `ABD_OUT` and nothing on them needs
+> a held or blanked air reading (parent §6.2, §6.4). The body below is kept unchanged for the
+> day a sensor is fitted. **This task becomes parent §6.4's precondition (a):** the `QUIET` tap
+> (Task 9's deferred third channel) and the rule that the firmware never decides ARM from
+> `ABD_OUT` while `QUIET` is high. Two things to settle when it is taken up:
+> - **`ABD_STARTUP_BLANK_MS = 1000` is too short.** SONOTEC's Operating Manual Rev 2.1, found
+>   after this task was written, gives a start-up of about 1.5 s, during which ABD-OUT changes
+>   level several times, and a boot-mode window on ABD-IN for about the first 1 s after every
+>   power-on (`.superpowers/sdd/2026-09-12-wl-juicer/research-abd05-74hc74.md` §1(b)). Use at
+>   least 2 s, or power the sensor continuously (parent §6.4, preconditions (d) and (e)).
+> - **What moves to Task 4 meanwhile.** Task 4 consumed this task's tick and
+>   `BoardModel.request_dose`. With this task deferred, Task 4 consumes Task 2's tick and adds
+>   `request_dose` itself, without the hold: it raises `DOSE_PULSE` for 200N ms and asserts
+>   `QUIET` from the dose's start to 50 ms after its end, and boards that dose set the bypass
+>   link, as the first build does. The board model's `RawInputs` gains no `quiet` field, and
+>   `SupervisorState` no `air`.
 
 **Files:**
 - Modify: `wl_juicer/supervisor.py`, `tests/supervisor_board.py`
@@ -596,7 +637,9 @@ def test_air_after_the_blank_withdraws_arm():
 - Create: `tests/test_supervisor_counters.py`
 
 **Interfaces:**
-- Consumes: Task 3's tick and `BoardModel.request_dose`.
+- Consumes: Task 3's tick and `BoardModel.request_dose`. *(2026-12-05: Task 3 is deferred, so
+  this task consumes Task 2's tick and adds `request_dose` itself, as Task 3's deferral note
+  describes: no air hold, and the dosing boards set the bypass link.)*
 - Produces, for the overflow:
   - `queue_overflow_from_level(level: int) -> bool`, which is `level == 1`. The latch output
     `QUEUE_OVERFLOW = NAND(OVERFLOW_EVENT_N, QUEUE_OVERFLOW_BAR)` is HIGH when set
@@ -752,7 +795,8 @@ def test_a_flat_battery_withdraws_arm_and_the_line_reads_fault():
 - Create: `wl_juicer/status_link.py`, `tests/test_status_link.py`, `tests/test_supervisor_reports.py`
 
 **Interfaces:**
-- Consumes: every monitor from Tasks 3–5, and `BuildInfo`.
+- Consumes: every monitor from Tasks 3–5, and `BuildInfo`. *(2026-12-05: Task 3's is deferred;
+  Tasks 4–5's.)*
 - Produces in `supervisor.py`:
   - the reason bits `REASON_AIR = 1`, `REASON_FLOAT = 2`, `REASON_BATTERY = 4`,
     `REASON_PRESET = 8`, `REASON_GATE = 16`, `REASON_ANNOUNCING = 32`;
@@ -820,6 +864,48 @@ def test_chatter_at_tick_rate_is_coalesced_with_contiguous_seq():       # Review
     assert min(diff(line_times)) >= 50 and seqs == list(range(len(seqs)))
     assert parse(last_line).why == expected_latest_mask
 ```
+
+- [ ] **Step 1b: The unfitted, bypassed build is the first build: make it correct and tested**
+  (added 2026-12-05, with the ABD05 deferred; parent §6.4, §12 "The unfitted, bypassed build")
+
+  On the first boards J8 is empty and the bypass link is set. `ABD_OUT` is then **not** a
+  steady level: its pull-up to `+5V_ABD` reads H (air) between doses, and `QUIET` drops that
+  rail for every dose, so it reads L during each one. The box is correct only if, with the link
+  set, the supervisor ignores `ABD_OUT` completely and announces the capability flag cleared.
+  This task owns the reasons and the status line, so it owns the check.
+
+  **What the suite already covers** (checked against `tests/` at `82c9406`):
+  - `tests/test_supervisor.py::test_bypass_link_arms_despite_air`: `should_arm` arms on air
+    with the link set (pure function).
+  - `test_bypass_is_the_only_thing_that_can_override_air_and_overrides_nothing_else`: the link
+    overrides air and no other refusal (pure function).
+  - `test_announced_config_comes_from_the_dip_and_the_bypass`: `announced_config` clears
+    `air_sensor_fitted` when the link is set (pure function).
+  - `test_the_announcement_reflects_the_bypass_link_and_the_dip`: on the board model, the
+    scenario `bypass_link_and_dip_announced` (link set, air from t = 0) decodes one
+    announcement with `air_sensor_fitted` false.
+  - `test_supervisor_tick.py`'s boards all set the link, but always with liquid on `ABD_OUT`
+    (`GOOD_RAW`, `abd_out=0`).
+
+  **What is missing, and this step adds** (tests first, in `tests/test_supervisor_reports.py`
+  unless noted; no new policy is expected, so they should pass once Step 3's reasons exist,
+  and each must be shown to fail under a mutation):
+  - **A board-level scenario of the first build,** registered in `tests/supervisor_board.py`
+    so Task 1's invariant sweeps and Task 12's C vectors pick it up: link set, and `ABD_OUT`
+    driven the way an empty J8 drives it, H between doses and L from each dose's start to
+    50 ms after its end, through Task 4's `request_dose`, for 20 doses at 4/s. Assert that the
+    box arms, that `ARM_SW` is never withdrawn once armed, that exactly one announcement
+    decodes, with `air_sensor_fitted` false, and that 20 `Dose` events decode (20 × 50 µL). The
+    existing scenario never asserts that it arms, and none toggles `ABD_OUT` while armed.
+  - **`ABD_OUT` changing at awkward moments is ignored:** with the link set, toggle it during
+    the lead, mid-frame and on the arming tick. No re-announcement, no Fault, and the arm lands
+    on the same tick as with `ABD_OUT` held L.
+  - **The status line under the link:** every line's `why` lacks `air` whatever `ABD_OUT`
+    reads, and `cfg` reads `<N>rev,noair,...`. With the link removed on the same board, the
+    first line after the gate opens reports `why=air` and the box never arms. That is the
+    negative control, and it is parent §12's bench control in miniature.
+  - **Mutations to show they can fail:** `withheld_by` ignoring `air_sensor_bypassed`;
+    `announced_config` ignoring it; the tick reading `ABD_OUT` before the bypass is applied.
 
 - [ ] **Step 2: Run, and see them fail.** `python3 -m pytest tests/test_status_link.py tests/test_supervisor_reports.py -q`
 - [ ] **Step 3: Implement.**
@@ -1011,6 +1097,13 @@ Every hardware task follows this discipline, which is not repeated in each task:
 
 ### Task 8: MCU pins against DS12991, ARM's reset state, ABD_OUT's pull-up, the VBAT budget **[agent; escalates one item to Jake]**
 
+> **2026-12-05: the `ABD_OUT` pull-up move is DEFERRED with the ABD05** (Jake). Step 5, the two
+> pull-up tests in Step 2, the pull-up's line in Step 7's blast radius and Step 8's parent
+> §6.4 edit wait for the sensor; they are parent §6.4's preconditions (b) and, for the
+> back-powering, (c). On the first build the bypass link is set and `ABD_OUT` is ignored, so
+> the switched pull-up does no harm. The rest of the task (pins, ARM's reset state, the VBAT
+> budget) proceeds. Reserving a pin for `QUIET_TAP_MCU` is deferred with Task 9's `QUIET` tap.
+
 **Files:**
 - Create: `hardware/mcu/stm32g030c8_pins.json`, `tests/test_supervisor_sheet.py`
 - Modify: `hardware/gen/gen_juicer_sensors.py` (`_MCU_PIN_MAP` and its annotations,
@@ -1049,9 +1142,9 @@ def test_every_uart_tx_net_sits_on_a_pin_with_a_usart_tx_function():
     assert all(usart_tx_af(pad) for pad in mcu_pads_of({"ABD_IN"}))   # PA8 fails today if it has none
 def test_pads_33_and_34_are_annotated_as_what_they_are_at_reset():
     assert annotation(33) == truth_from_json(33) and annotation(34) == truth_from_json(34)
-def test_abd_out_fail_safe_pull_up_is_on_plus_5v():
+def test_abd_out_fail_safe_pull_up_is_on_plus_5v():                     # DEFERRED (ABD05, 2026-12-05)
     assert pull_up_rail("ABD_OUT") == "+5V"                              # +5V_ABD today
-def test_an_unpowered_sensor_reads_air_at_the_mcu():
+def test_an_unpowered_sensor_reads_air_at_the_mcu():                     # DEFERRED (ABD05, 2026-12-05)
     # rail low corners from down_shift()'s docstring (Task 5b/5c): +5V 4.81, +5V_ABD 4.853, +3V3 3.17;
     # V_IH = 0.7 x +3V3's 3.50 V high corner. With "+3V3" here it would fail (R8).
     assert RAIL_LOW_V[pull_up_rail("ABD_OUT")] * divider_ratio("ABD_OUT", "ABD_OUT_MCU") >= 0.7 * 3.50
@@ -1067,7 +1160,8 @@ def test_cfg_pulse_and_overflow_clear_idle_safe_with_the_mcu_pin_floating():
 
 Run: `python3 -m pytest tests/test_supervisor_sheet.py -q`
 Expected: the USART test fails if PA8 has no USART TX; the pad-annotation test and the pull-up
-test fail. The ARM_SW and CFG tests pass already: they pin, they do not drive. **`ARM_SW` has a
+test fail. *(The two pull-up tests are written only when Step 5 is taken up; deferred
+2026-12-05.)* The ARM_SW and CFG tests pass already: they pin, they do not drive. **`ARM_SW` has a
 hardware pull, so no part is added for it.**
 
 - [ ] **Step 3: Settle pads 33 and 34**
@@ -1088,7 +1182,11 @@ hardware pull, so no part is added for it.**
     USART1_TX, and PB4/PB5/PD2 for TIM3.
   - Move `ABD_IN` now. Record the reserved pins and their AFs in `part-selection.md`.
 
-- [ ] **Step 5: Move ABD_OUT's pull-up to `+5V`**
+- [ ] **Step 5: Move ABD_OUT's pull-up to `+5V`** — **DEFERRED with the ABD05 (2026-12-05);
+  parent §6.4 precondition (b).** When taken up, the measurement below is precondition (c), and
+  must also cover the second back-power path the manual implies: ABD-IN's 10 kΩ pull-up to
+  the sensor's own +5 V, with `ABD_IN` idling high (research note
+  `research-abd05-74hc74.md` §1(c)).
   - Change `down_shift(..., fail_safe_pullup_net="+5V")` and update `_place_abd05`'s FAIL-SAFE
     text and NOTE8 with R8's reason.
   - **The current into an unpowered sensor, and any back-powering:** read Task 5d's report
@@ -1119,12 +1217,15 @@ hardware pull, so no part is added for it.**
 - [ ] **Step 7: Regenerate, check and verify**
   - Regenerate in build order.
   - ERC 0/0.
-  - Blast radius. Expected: one label (`ABD_IN`'s pin), the pull-up's rail on sensors, and the
-    three VBAT string resistors' Value strings (now 0.1 %, Jake), plus note text; nothing else.
+  - Blast radius. Expected: one label (`ABD_IN`'s pin) and the three VBAT string resistors'
+    Value strings (now 0.1 %, Jake), plus note text; nothing else. *(The pull-up's rail on
+    sensors is no longer expected to change: Step 5 is deferred.)*
   - kicad-happy analyzers before and after.
   - `python3 -m pytest tests/test_supervisor_sheet.py tests/test_netlist.py -q`, then the suite.
 
-- [ ] **Step 8: Update parent §6.4** (the pull-up rail and why), then **commit**
+- [ ] **Step 8: Update parent §6.4** (the pull-up rail and why), then **commit**. *(With Step 5
+  deferred, parent §6.4 needs no pull-up edit now; record the pins only. Drop "ABD_OUT pulled
+  up to +5V" from the commit message.)*
 
 ```bash
 git add hardware/ tests/test_supervisor_sheet.py docs/superpowers/specs/2026-09-12-wl-juicer-design.md
@@ -1133,20 +1234,29 @@ git commit -m "hardware: MCU pins checked against DS12991, ABD_IN on a USART TX,
 
 ---
 
-### Task 9: The three one-way taps: STEP, the ARM gate, QUIET **[agent]**
+### Task 9: The one-way taps: STEP and the ARM gate (QUIET deferred) **[agent]**
+
+> **2026-12-05: the `QUIET` tap is DEFERRED with the ABD05** (Jake). This task builds two taps,
+> `STEP` and the ARM gate; both serve the first build and stay. `QUIET_TAP` is parent §6.4's
+> precondition (a), with Task 3. Everything below that names `QUIET_TAP`, `QUIET_TAP_MCU` or
+> `quiet_asserted_from_level`, and the two `QUIET`/ABD05 §12 rows in Step 5, waits for the
+> sensor. The counts change with it: the sequencer's `CONTRACT_NETS` goes 14 → 16, the sensors
+> sheet's `CONSUMES` goes **10** → 12 (it has been 10, with `QUIET`, since Task 5d's `fdf6b68`;
+> the "9" below predates that), and the main plan's contract-net count goes 23 → 25.
 
 **Files:**
 - Modify: `hardware/gen/gen_juicer_sequencer.py` (the buffers, and `CONTRACT_NETS` gains
-  `STEP_TAP`, `ARM_GATE_TAP` and `QUIET_TAP` as produced),
+  `STEP_TAP`, `ARM_GATE_TAP` and `QUIET_TAP` as produced; `QUIET_TAP` deferred),
   `hardware/gen/gen_juicer_sensors.py` (`CONSUMES` gains them; `_MCU_PIN_MAP`; a down-shift if
   they are 5 V)
 - Modify: `tests/test_netlist.py`, `tests/test_supervisor_sheet.py`
 - Modify: `wl_juicer/supervisor.py`. The docstrings of `gate_open_from_level` and
   `quiet_asserted_from_level` cite the built circuit.
-- Modify: the main plan's net-naming section (23 → 26 contract nets); parent §12 (new rows)
+- Modify: the main plan's net-naming section (23 → 26 contract nets; 25 while `QUIET_TAP` is deferred); parent §12 (new rows)
 - Modify: the generators' own count assertions. The sequencer's
   `assert len(CONTRACT_NETS) == 14` becomes 17, and the sensors sheet's `assert len(CONSUMES) == 9`
-  becomes 12.
+  becomes 12. *(2026-12-05: with `QUIET_TAP` deferred, 14 → 16 and 10 → 12; see the note at
+  the top of this task.)*
 
 **Skills (Skill tool):**
 - **kicad-happy:datasheets:** the buffer's input tolerance, pin types and propagation, and the
@@ -1160,8 +1270,8 @@ If any cannot run, state its error in the report.
 - Consumes:
   - Task 8's JSON and reserved pins;
   - Task 2's `gate_open_from_level` (non-inverting; a broken tap reads LOW);
-  - Task 3's `quiet_asserted_from_level` (likewise).
-- Produces: contract nets `STEP_TAP`, `ARM_GATE_TAP` and `QUIET_TAP`, made on the sequencer
+  - Task 3's `quiet_asserted_from_level` (likewise; deferred with Task 3).
+- Produces: contract nets `STEP_TAP`, `ARM_GATE_TAP` and `QUIET_TAP` (deferred), made on the sequencer
   sheet. The sensors sheet consumes them as `STEP_TAP_MCU`, `ARM_GATE_TAP_MCU` and
   `QUIET_TAP_MCU` on the pins Task 8 reserved.
 
@@ -1176,7 +1286,7 @@ If any cannot run, state its error in the report.
     them.
   - A spare 5 V unit then needs `down_shift()` on the sensors sheet.
   - An inverting unit is used in pairs, so the tap stays non-inverting.
-  - With fewer than three spares, add one 3-channel buffer at `+3V3` with 5.5 V-tolerant inputs
+  - With fewer than two spares (three, once `QUIET` is taken up), add one 3-channel buffer at `+3V3` with 5.5 V-tolerant inputs
     (candidate: SN74LVC3G34). It must have an installed KiCad symbol. Confirm its tolerance with
     kicad-happy:datasheets and its stock with kicad-happy:digikey.
   - **The part's symbol pins must be typed input and output, never bidirectional.** The
@@ -1220,7 +1330,8 @@ Expected: FAIL, because the tap nets do not exist.
   - Blast radius: sequencer and sensors only; on the other sheets, nothing but refdes churn,
     stated.
   - kicad-happy analyzers before and after.
-  - Update the main plan's "23 contract nets" line to 26, giving the reason.
+  - Update the main plan's "23 contract nets" line to 26, giving the reason. *(25 while the
+    `QUIET` tap is deferred.)*
 - [ ] **Step 5: Add the parent §12 rows**, each with its negative control:
   - **The ARM-gate tap follows the gate.** Armed, press PRIME. Within 50 ms the status line
     shows `armed=0 why=gate`. On release, the witness record decodes Fault then
@@ -1231,10 +1342,12 @@ Expected: FAIL, because the tap nets do not exist.
     100. Then 10 s of PURGE raises it by 50 (±1).
     *Negative control:* lift the buffer's input (or hold the timer's pin LOW); `revs` must not
     move across 10 doses.
-  - **The QUIET tap follows QUIET.** Scope `QUIET` and `QUIET_TAP_MCU` across a dose; they
+  - *(Deferred with the ABD05, 2026-12-05.)* **The QUIET tap follows QUIET.** Scope `QUIET` and `QUIET_TAP_MCU` across a dose; they
     agree within 1 µs.
     *Negative control:* force `QUIET_SW` high; the tap reads HIGH with no dose.
-  - **The ABD05's start-up time, which sets `ABD_STARTUP_BLANK_MS`.**
+  - *(Deferred with the ABD05, 2026-12-05; parent §6.4 preconditions (c) and (e) record what
+    it must measure, including the manual's ~1.5 s start-up.)* **The ABD05's start-up time,
+    which sets `ABD_STARTUP_BLANK_MS`.**
     - Sensor fitted, liquid-filled channel: scope `+5V_ABD` and `ABD_OUT` across a QUIET
       release.
     - Record the time from `+5V_ABD` reaching 4.80 V to `ABD_OUT` settling, and what it does
@@ -1250,7 +1363,7 @@ Expected: FAIL, because the tap nets do not exist.
 
 ```bash
 git add hardware/ tests/ wl_juicer/supervisor.py docs/
-git commit -m "hardware: one-way taps of STEP, ARM_GATE_X and QUIET into the supervisor; reachability negative controls; parent 12 rows"
+git commit -m "hardware: one-way taps of STEP and ARM_GATE_X into the supervisor; reachability negative controls; parent 12 rows"
 ```
 
 ---
@@ -1610,6 +1723,8 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
 
 **Decisions:**
 - **Gate and QUIET inputs** get the internal pull-down, so an open trace reads closed/not-quiet.
+  *(The QUIET input is deferred with the ABD05, 2026-12-05; only the gate input exists until
+  Tasks 3 and 9's `QUIET` tap are taken up.)*
 - **The DIP read:** `PRESET_LOAD` 1 then 0, then 16 rounds of sample, CLK 1, CLK 0. Each phase is
   at least 1 µs, sized against the 74HC165's timing through the HCT04 stages (cite it).
 - **STEP:** a 16-bit timer in external clock mode on Task 8's pin; its `CNT` is read each tick.

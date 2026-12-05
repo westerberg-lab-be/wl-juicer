@@ -6,6 +6,23 @@ Tasks 9b and 9e.
 **Who decided what:** each decision is marked **(Jake)**, with the date he made it, or
 **(controller's call)**. Anything marked "left to the builder" is the builder's.
 
+> **Amended 2026-12-05: the ABD05 air sensor is deferred (Jake).** The first boards ship
+> without it: a printed dummy block holds the tube path, the bypass link is set so the box
+> arms, and the announcement's capability flag records "revolutions completed" (main spec
+> §6.2, §6.4, §11.2). The slot stays on the schematic so the sensor can drop in later. For this
+> design:
+> - **Goal 7's `QUIET` tap, the hold and blanking it feeds, and the `ABD_OUT` pull-up move are
+>   deferred with the sensor.** They are the main spec §6.4's preconditions (a) and (b) for
+>   fitting it. The `STEP` and ARM-gate taps stay, and are built.
+> - **The unfitted, bypassed build is what ships first, so it must be correct and tested:**
+>   with the bypass link set, the policy ignores `ABD_OUT` whatever it reads, and the
+>   announcement's air-sensor flag is cleared (plan Task 6).
+> - Two statements in goal 7 are corrected in place, below: the pull-up move guarantees "air"
+>   only for an **absent** sensor, and the ABD05's start-up time is published after all.
+> - The reasons are in the main spec §6.2's note, from
+>   `.superpowers/sdd/2026-09-12-wl-juicer/research-air-in-reward-lines.md` and
+>   `research-abd05-74hc74.md`.
+
 ## 1. What this is, and why
 
 The supervisor is the box's STM32G030C8 (64 KB flash, 8 KB SRAM). It is already placed on the
@@ -83,18 +100,29 @@ placed MCU cannot run MicroPython (Task 9b review P-1). So:
      which a tube change needs anyway. Hold it for about 2 s to reset. The count persists in
      flash, wear-levelled, and the next report shows `revs=0`.
 
-7. **Three one-way buffered taps into the MCU (Jake), plus STEP's:**
+7. **Three one-way buffered taps into the MCU (Jake), plus STEP's:** *(2026-12-05: the `QUIET`
+   tap is deferred with the ABD05; the ARM-gate and `STEP` taps are built.)*
    - **The ARM gate's output** (`ARM = RUN_PERMIT AND PARK_N AND ARM_SW`). The firmware
      announces and asserts `ARM_SW` only while the gate is open, and it aborts and re-announces
      if the gate closes mid-frame. **This closes N-2**, the decoder's last known forgery path
      (Task 9e item 2). The Python model (`loop_step`) changes first, then the C core, then the
      vectors. N-2's strict xfail must turn into a passing test.
-   - **QUIET.** While QUIET has the air sensor unpowered, the firmware holds the last valid air
-     reading. After QUIET releases, it ignores the sensor through the sensor's start-up time
-     before trusting it again. The ABD05's start-up time is unpublished, so it becomes a §12
-     bench measurement, with a conservative blanking value until then.
+   - **QUIET** *(deferred with the ABD05, 2026-12-05)*. While QUIET has the air sensor
+     unpowered, the firmware holds the last valid air reading. After QUIET releases, it ignores
+     the sensor through the sensor's start-up time before trusting it again. ~~The ABD05's
+     start-up time is unpublished, so it becomes a §12 bench measurement, with a conservative
+     blanking value until then.~~ *Corrected 2026-12-05:* SONOTEC's Operating Manual Rev 2.1
+     publishes it: about 1.5 s (§8.1, p.33), with ABD-OUT changing level during it, and ABD-IN
+     open to Boot Mode for about the first 1 s after every power-on (§4.4, p.14). The blanking
+     must be at least 2 s, or the sensor kept powered (main spec §6.4, precondition (e)). The
+     §12 bench measurement stays, to confirm it.
      - Paired with this: the ABD_OUT fail-safe pull-up moves from the switched `+5V_ABD` to an
-       always-on rail, so that an unpowered or absent sensor reads **air**, not liquid (Jake).
+       always-on rail, so that an ~~unpowered or~~ absent sensor reads **air**, not liquid
+       (Jake). *Corrected 2026-12-05: only an **absent** sensor is guaranteed to read air.* A
+       fitted, unpowered sensor still loads `ABD_OUT` through an output stage SONOTEC does not
+       publish, and ABD-IN's 10 kΩ pull-up to the sensor's own +5 V back-powers it from the
+       board's `ABD_IN`, so what it reads is a bench measurement (main spec §6.4, precondition
+       (c)), not a property of the pull-up.
      - Check the current into an unpowered sensor's output, and any back-powering. Task 5d's
        report covers it.
 8. **Battery (Jake):** withhold ARM below **6.55 V**, and re-arm above **6.75 V**.
@@ -159,9 +187,9 @@ placed MCU cannot run MicroPython (Task 9b review P-1). So:
   - one single-channel digital isolator;
   - a connector;
   - one-way buffers for `STEP`, the ARM gate and QUIET, with 5 V-to-3.3 V level shifting
-    (spare units where they exist);
+    (spare units where they exist); *QUIET's deferred, 2026-12-05;*
   - a tactile switch with its pull-up;
-  - the moved ABD_OUT pull-up.
+  - the moved ABD_OUT pull-up *(deferred with the ABD05, 2026-12-05)*.
 
   Each goes through the usual discipline: the kicad-happy datasheets and DigiKey tools, ERC 0/0,
   a blast-radius proof, and kicad-happy before and after.
@@ -222,7 +250,8 @@ Adding the firmware version to the configuration frame changes spec §2.2.1's fo
 The builder check asked six questions. The controller settled two of them: the cable shield
 (§5) and not mass-erasing (goal 4). Jake answered the rest:
 - the witness frame's version encoding and option (A) (goal 3);
-- the ARM-gate and QUIET taps, with the pull-up move (goal 7);
+- the ARM-gate and QUIET taps, with the pull-up move (goal 7); *the QUIET tap and the pull-up
+  move were deferred with the ABD05 on 2026-12-05;*
 - the battery thresholds (goal 8);
 - the overflow policy (goal 9).
 
