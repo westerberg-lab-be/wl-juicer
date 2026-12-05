@@ -1203,6 +1203,13 @@ If any cannot run, state its error in the report.
   The runtime (parent §7.4, `gen_juicer_power.py:970-977`) and the pass-device heatsink
   (`gen_juicer_drive.py:742-745`) depend on the answer.
 
+> **Task 5 re-review 2, O-2:** with R85 open, PA0 sees 5–8.4 V; DS12991 Rev 6 Table 18 note 3 (p.40)
+> caps an FT_a pin used by the ADC at 4 V, and nothing clamps VBAT_ADC to VDD. `VBAT_MAX_MV`'s
+> open-R85 refusal assumes the conversion reads full scale. Fit a clamp (series R plus Schottky to +3V3,
+> or equivalent) or record the acceptance with its reason. Also: `VBAT_MAX_MV = 9000` assumes a BMS
+> overcharge cut ≤ 4.30 V/cell (8.6 V reads ≤ 8911 mV at 1 %); a 4.35 V/cell pack reads ~9105 mV and
+> would never arm. Carry this into the charger/BMS choice.
+
 - [ ] **Step 1: Extract DS12991's pinout and alternate-function tables**
   - Use **kicad-happy:datasheets**; fetch the PDF with **kicad-happy:digikey** if needed.
   - Pull, for the LQFP48: the pinout, the AF0–AF7 table, the FT column, `VREFINT` (value,
@@ -1989,6 +1996,12 @@ def test_the_platform_erases_flash_only_through_the_log():                # Revi
 
 - **Task 5 review 1, H-6:** `firmware/README.md:74` (`MIN_VBAT_MV` is `None`) is stale. The new
   README states the battery rule: off below 6.55 V, on at 6.75 V, rested, VREFINT plausibility.
+
+> **Task 5 re-review 2, O-1 (commissioning; also catches a wrong-value R85 or R-string):** at bring-up,
+> compare the status line's `vbat=` against a meter at three supply voltages; any scale error beyond the
+> 16 mV budget fails. VREFINT reading low inside the VDDA band (e.g. too short a sampling time) scales
+> every reading up by up to ~13.5 %, and no core rule can tell it from a high rail. Then, on a bench
+> supply, show that the box refuses to arm at a metered 6.45 V and arms at 6.80 V.
 
 - [ ] **Step 1: Write the failing tests**
 
