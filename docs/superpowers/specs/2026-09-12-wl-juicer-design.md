@@ -1557,10 +1557,30 @@ Rectangular is the mountable version (§6.4).
 | Air / bubble | **H** |
 | Internal error, from its own cyclic self-test | **H** |
 
-With a pull-up on our side, **absent, unpowered, disconnected and broken-cable also read
-H**. Every failure mode — including sensor death mid-session and "never fitted" — lands on
-the same unsafe state, and the supervisor's arming rule is one comparison: ABD-OUT must be
-LOW. Sensor health arrives free on the same wire.
+With a pull-up on our side, **absent, disconnected and broken-cable also read H — while
+`+5V_ABD` is up**. Every one of those failure modes — including sensor death mid-session and
+"never fitted" — lands on the same unsafe state, and the supervisor's arming rule is one
+comparison: ABD-OUT must be LOW. Sensor health arrives free on the same wire.
+
+**An unpowered sensor does not read H on this board. It reads L, "liquid".** *(Corrected at
+Task 5d fix round 1; this paragraph said "absent, unpowered, disconnected and broken-cable
+also read H".)* The pull-up goes to `+5V_ABD`, the same switched rail that feeds the sensor.
+Since Task 5d, the `QUIET` gate below really turns that rail off for every dose plus its
+~50 ms guard, and then the pull-up has no supply:
+- **Absent:** ABD-OUT, and the MCU's input PA3 behind its divider, sit at 0 V. That reads L.
+- **Fitted, with the UART TX (PA8) idling high:** ABD-IN's stated 10 kΩ pull-up back-powers
+  `+5V_ABD` to about 1.0 V, and PA3 sits near 0.5 V, under its 0.99 V VIL. That reads L.
+- **If ABD-IN also clamps to the sensor's own supply,** which SONOTEC does not publish, the
+  rail sits near 2.7 V and PA3 near 1.4 V. That is undefined: still not a dependable H.
+
+So during every `QUIET` window the board believes "liquid" with no information, the unsafe
+direction. Until the supervisor firmware design's goal 7 lands
+(`2026-11-07-wl-juicer-supervisor-firmware-design.md`), the supervisor can read "liquid" from
+an unpowered sensor. Goal 7 adds a one-way `QUIET` tap so the firmware holds
+the last valid reading through the window and blanks the sensor's start-up, and moves this
+pull-up to an always-on rail. The pull-up move alone makes an *absent* sensor read H. It does
+not guarantee H for a fitted, unpowered one: that needs a measurement on a real ABD05, which
+Task 5d's report and review ask Task 16 to make.
 
 **The 5 kHz repetition rate is in the spike band**, and supply-current modulation is the
 coupling path. Handled by the **`QUIET` gate**: the sequencer power-gates the sensor off for

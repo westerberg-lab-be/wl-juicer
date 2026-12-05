@@ -120,8 +120,9 @@ a level shifter, and `abd_rail_startup.cir` carries that network instead of the 
 Q3's gate. `tests/test_q3_gate_drive.py` solves the same network at DC from the sheet itself.
 
 - **The models**, each stated in the file's header with its source:
-  - the 2N3904 is bounded by MCC's Rev 3-2 sheet (hFE 40 at 0.1 mA, VBE(sat) 0.85 V, Cobo 4 pF,
-    Cibo 8 pF, fT 250 MHz);
+  - the 2N3904 is bounded by onsemi's Rev 3 sheet (October 2024, p.2: hFE 40 at 0.1 mA,
+    VBE(sat) 0.85 V, Cobo 4 pF, Cibo 8 pF), with fT at 250 MHz, the obsolete MCC sheet's
+    minimum, below onsemi's 300 MHz;
   - the AO3401A is a VDMOS fitted to AOS Rev 3.1: RDS(on) within 2 mΩ of AOS's typicals at all
     three VGS points, Qg 7.6 / 15.3 nC at −4.5 / −10 V (AOS 7 / 14), Qgd 1.9 nC (AOS 2.5), Ciss
     659 pF and Crss 69 pF (AOS 645 / 55). The light Qgd errs toward faster edges, so toward more

@@ -23,13 +23,15 @@ THE DEVICE MODELS AND THEIR SOURCES, each read for this task (Task 5d):
     p.1 Absolute Maximum Ratings: VGS +/-12 V.
     p.2 Electrical Characteristics: VGS(th) -0.5 / -0.9 / -1.3 V (VDS = VGS, ID = -250 uA);
         IGSS +/-100 nA max (VDS = 0, VGS = +/-12 V); RDS(ON) < 60 mOhm at VGS = -4.5 V.
-  2N3904, Micro Commercial Components, Rev 3-2 (2020-12-01), mccsemi.com (the only 2N3904
-    sheet the DigiKey skill could fetch; onsemi's refused every automated download. These are
-    the JEDEC 2N3904 limits; MCC's own 2N3904-AP is listed Obsolete at DigiKey, onsemi's
-    2N3904BU Active):
-    p.1: TO-92 pin 1 EMITTER, 2 BASE, 3 COLLECTOR. VCEO 40 V, VEBO 6 V.
-    p.2: hFE >= 40 at IC = 0.1 mA, VCE = 1 V; ICEX <= 0.05 uA (VCE = 30 V, VBE = -3 V);
+  2N3904, onsemi, 2N3904/D Rev 3 (October 2024), onsemi.com/pub/Collateral/2N3904-D.pdf --
+    the sheet of the Active 2N3904BU, the drive sheet's part, fetched through the kicad-happy
+    DigiKey skill at Task 5d's review. (Task 5d first cited Micro Commercial Components' Rev 3-2,
+    whose 2N3904-AP is Obsolete at DigiKey; every figure below is the same on both.)
+    p.1: TO-92 pin 1 EMITTER, 2 BASE, 3 COLLECTOR. VCEO 40 V, VEBO 6.0 V.
+    p.2: hFE >= 40 at IC = 0.1 mA, VCE = 1 V; ICEX <= 50 nA (VCE = 30 V, VEB = 3 V);
          VBE(sat) 0.65-0.85 V and VCE(sat) <= 0.2 V at IC = 10 mA, IB = 1 mA.
+    p.3 Fig. 5: collector cut-off current against temperature. This file uses the 25 C limit;
+         the review's 40 C reading of Fig. 5 moves the off-state Vgs from -25 to about -35 mV.
   SN74HCT04, TI SCLS042F (revised October 2022), and SN74HC32, TI SCLS200F (revised April
     2021), Sec.5.4 / Electrical Characteristics, SN74 column (-40 to 85 C), VCC = 4.5 V:
     VOH >= 4.4 V at IOH = -20 uA and >= 3.84 V at -4 mA; VOL <= 0.1 V at IOL = 20 uA and
@@ -360,7 +362,7 @@ def test_q3_is_off_while_the_logic_rail_is_absent(vbat):
 
 def test_the_shifter_transistor_is_the_datasheets_pinout():
     """A transistor symbol encodes a pinout. The shifter's must be the 2N3904's TO-92 order --
-    MCC Rev 3-2 p.1: 1 EMITTER, 2 BASE, 3 COLLECTOR -- with the emitter on GND, and the
+    onsemi Rev 3 p.1: 1 EMITTER, 2 BASE, 3 COLLECTOR -- with the emitter on GND, and the
     collector on a node pulled to VBAT that reaches Q3's gate directly or through one series
     resistor (gen_juicer_drive.py's arrangement), or every number above describes a
     different circuit."""
@@ -393,6 +395,37 @@ def test_the_power_sheets_note8_names_the_parts_as_placed():
     for r in resistors.values():
         if r is not base_r:
             assert f"{r.ref} {r.value}" in note, (r.ref, r.value)
+
+
+def test_note8_names_the_inverter_that_feeds_the_shifter():
+    """NOTE8 names the inverter in front of the shifter by designator and unit ("U52 unit 5"),
+    and so do the generator's docstring and the start-up bench's header. That inverter sits on
+    the sensors sheet, which is generated last with ref_start seeded from every earlier sheet
+    (gen_juicer_sensors.py), so a package added on any earlier sheet renames it silently. Find
+    the inverter by topology -- the logic output that feeds the shifter's base resistor, from
+    QUIET -- and require every "U<n> unit <m>" written about it to be that part and unit."""
+    _, resistors, npns, drivers = gate_network(BOARD, Q3)
+    q = next(iter(npns.values()))
+    base = q.pins["2"][3]
+    base_r = next(r for r in resistors.values()
+                  if base in {n for (_, _, _, n) in r.pins.values()})
+    feed = next(n for (_, _, _, n) in base_r.pins.values() if n != base)
+    assert feed in drivers, f"{base_r.ref}'s far end ({feed}) is not driven by a logic output"
+    inv, unit, src = drivers[feed]
+    assert src == "QUIET", f"{inv.ref} unit {unit} inverts {src}, not QUIET"
+    named = f"{inv.ref} unit {unit}"
+
+    sheet = (SHEETS / "power.kicad_sch").read_text()
+    note = " ".join(re.findall(r'\(text "([^"]*)"', sheet))
+    assert named in note, f"NOTE8 does not name {named}, the inverter feeding {q.ref}"
+    copies = {
+        "power.kicad_sch notes": note,
+        "gen_juicer_power.py": (GEN / "gen_juicer_power.py").read_text(),
+        "abd_rail_startup.cir": (REPO_ROOT / "hardware" / "spice" / "abd_rail_startup.cir").read_text(),
+    }
+    for where, text in copies.items():
+        found = set(re.findall(r"\bU\d+ unit \d+", text))
+        assert found == {named}, f"{where} names {sorted(found)}; the inverter feeding {q.ref} is {named}"
 
 
 def test_the_shifter_transistor_is_on_the_2n3904_to92_land():

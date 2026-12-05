@@ -596,6 +596,20 @@ def _place_abd05(sch, refs):
     also read H. Every failure mode converges on the same unsafe state and the arming rule
     is one comparison. Do not replace this with a pull-down or a presence-detect input."
 
+    CORRECTION (Task 5d fix round 1): "unpowered" in that quotation (the plan's Task 9 text,
+    kept verbatim) is FALSE on this board, and "absent" holds only while +5V_ABD is up. The
+    pull-up below goes to +5V_ABD, the same switched rail that feeds the sensor. Since Task 5d,
+    QUIET really turns Q3 off (gen_juicer_power.py _place_sensor_rail()) for every dose plus
+    its ~50ms guard, and then the pull-up is dead: ABD_OUT reads LOW = LIQUID, sensor fitted or
+    absent. A fitted sensor with PA8 idling HIGH back-powers +5V_ABD to ~1.0V through ABD-IN's
+    10k, which leaves PA3 at ~0.5V, under VIL. If ABD-IN also clamps to the sensor's own supply
+    (SONOTEC does not publish it), the rail sits near 2.7V and PA3 near 1.4V: undefined, still
+    not a dependable "air". Until the supervisor firmware design's goal 7 lands (a one-way
+    QUIET tap, so firmware holds the last valid reading through QUIET and blanks the sensor's
+    start-up, plus this pull-up moved to an always-on rail), the supervisor can read "liquid"
+    from an unpowered sensor. The unpowered ABD05's pins need a measurement on a real sensor,
+    which Task 5d's report and review ask Task 16 to make.
+
     R (10k, ABD_OUT -> +5V_ABD) is that one resistor -- down_shift()'s own
     `fail_safe_pullup_net` parameter, so it and the 3.3V divider it feeds are drawn as one
     circuit off one node, not two a reader has to reconcile. It does its job regardless of
@@ -1139,19 +1153,21 @@ def _place_annotations(sch):
         "stand-in for the encoder's PPR, and still not used as one.",
     ], X_NOTE, Y_NOTE2)
 
+    # 12 lines at most: NOTE4 starts 63.5mm (12.5 x NOTE_DY) below. Task 5d fix round 1 kept the
+    # plan's quotation verbatim and added its correction by widening the lines, not the block.
     note_block(sch, [
-        "THE ABD05 SLOT, DESIGNED FOR ABSENCE. ABD_OUT gets a pull-up to +5V_ABD -- this",
-        "one resistor is the whole fail-safe (verbatim):",
-        "",
-        '"ABD-OUT: liquid = L, air = H, and the sensor\'s own cyclic self-test reports',
-        "internal error as H too. With this pull-up, absent / unpowered / disconnected /",
-        "broken-cable also read H. Every failure mode converges on the same unsafe state",
-        "and the arming rule is one comparison. Do not replace this with a pull-down or a",
+        "THE ABD05 SLOT, DESIGNED FOR ABSENCE. ABD_OUT gets a pull-up to +5V_ABD -- this one resistor is the whole",
+        "fail-safe (the plan, verbatim; CORRECTED below):",
+        '"ABD-OUT: liquid = L, air = H, and the sensor\'s own cyclic self-test reports internal error as H too. With',
+        "this pull-up, absent / unpowered / disconnected / broken-cable also read H. Every failure mode converges on",
+        "the same unsafe state and the arming rule is one comparison. Do not replace this with a pull-down or a",
         'presence-detect input."',
-        "",
-        "ABD-IN routes to the supervisor's UART (direct, no shifter -- see NOTE7): the",
-        "UART receive line in the sensor's default Mode 0, so interface-mode",
-        "configuration and commanded self-test stay reachable without a board change.",
+        "CORRECTION (Task 5d): 'unpowered' is FALSE, and 'absent' holds only while +5V_ABD is up. QUIET now turns Q3",
+        "off (power sheet NOTE8) for each dose + ~50ms guard; the pull-up's rail is then dead and ABD_OUT reads LOW =",
+        "LIQUID, fitted or absent (if ABD-IN clamps to the sensor's supply, PA3 may sit near 1.4V: undefined). Until",
+        "firmware design goal 7 lands (QUIET tap + always-on pull-up), the supervisor can read 'liquid' while unpowered.",
+        "ABD-IN routes to the supervisor's UART (direct, no shifter -- see NOTE7): the UART receive line in the sensor's",
+        "default Mode 0, so interface-mode configuration and commanded self-test stay reachable without a board change.",
     ], X_NOTE, Y_NOTE3)
 
     note_block(sch, [

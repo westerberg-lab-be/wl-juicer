@@ -26,10 +26,11 @@
 * - The HCT04 is a Thevenin output: VCC-0.1 V or 0.1 V behind 100 Ohm (TI SCLS042F Sec.5.4:
 *   VOH >= 4.4 V, VOL <= 0.1 V at 4.5 V and 20 uA), switching at 1.4 V. QUIET's edges are
 *   20 ns (TI SCLS200F gives 15 ns max transition at 4.5 V).
-* - Q4 is bounded by MCC's 2N3904 Rev 3-2 (the JEDEC limits): BF = hFE min 40 at 0.1 mA, IS
-*   for VBE = 0.85 V (VBE(sat) max) at 10 mA, CJC = Cobo max 4 pF, CJE = Cibo max 8 pF, TF
-*   from fT min 250 MHz. BR = 0.1 overstates VCE(sat). VAF/RB/RC/TR are typical values, not
-*   the sheet's, and are immaterial at its 85 uA.
+* - Q4 is bounded by onsemi's 2N3904 Rev 3 (October 2024, p.2; the active 2N3904BU's sheet):
+*   BF = hFE min 40 at 0.1 mA, IS for VBE = 0.85 V (VBE(sat) max) at 10 mA, CJC = Cobo max
+*   4 pF, CJE = Cibo max 8 pF, TF from fT 250 MHz -- the obsolete MCC sheet's minimum, slower
+*   than onsemi's 300 MHz and kept as the more pessimistic edge. BR = 0.1 overstates VCE(sat).
+*   VAF/RB/RC/TR are typical values, not the sheet's, and are immaterial at its 85 uA.
 * - Q3 is a VDMOS fitted to AOS's AO3401A Rev 3.1, p.2: VTO -0.9 V typ (the GATE block sweeps
 *   -0.5 and -1.3 V); RDS(on) 42/48/61 mOhm at VGS -10/-4.5/-2.5 V (AOS typ 41/47/60); RG
 *   7.8 Ohm; CGS/CGD fitted to the gate charge -- Qg 7.6/15.3 nC at -4.5/-10 V (AOS 7/14),

@@ -651,8 +651,21 @@ def _place_sensor_rail(sch, refs):
 
     Q3 (AO3401A, SOT-23): Source=VBAT, Drain=LDO3_IN (a local node, this LDO instance's own
     input), Gate=Q3_GATE. QUIET HIGH (the dose and its ~50ms guard) turns it OFF; QUIET LOW
-    turns it ON. The rail's safe default is OFF (design spec Sec.6.2.1: "The box powers up in
-    FAULT... until explicitly armed"; an unpowered ABD05 reads as air).
+    turns it ON. The rail's default is OFF (design spec Sec.6.2.1: "The box powers up in
+    FAULT... until explicitly armed").
+    AN UNPOWERED ABD05 READS LOW -- "LIQUID" -- NOT AIR (corrected at Task 5d fix round 1; this
+    docstring said "reads as air"). ABD_OUT's fail-safe 10k pull-up goes to +5V_ABD itself
+    (sensors sheet, NOTE3), so whenever Q3 cuts the rail -- every dose plus its ~50ms guard,
+    since Task 5d -- the pull-up is dead and ABD_OUT reads LOW, sensor fitted or absent. With a
+    fitted sensor and PA8 (UART TX) idling HIGH, ABD-IN's stated 10k pull-up back-powers
+    +5V_ABD to ~1.0V (0.23mA into R9+R10's 4.43k and ABD_OUT's 10k + 80k divider path), and
+    PA3 sits at ~0.5V, under VIL 0.99V. If
+    ABD-IN also clamps to the sensor's own supply (SONOTEC does not publish its input stage),
+    the rail sits near 2.7V and PA3 near 1.4V: UNDEFINED, still not a dependable "air". UNTIL
+    the supervisor firmware design's goal 7 lands (a one-way QUIET tap so firmware holds the
+    last valid reading, plus the ABD_OUT pull-up moved to an always-on rail), the supervisor
+    can read "liquid" from an unpowered sensor. The unpowered ABD05's pins need a measurement
+    on a real sensor, which Task 5d's report and review ask Task 16 to make.
 
     Q3'S GATE DRIVE -- TASK 5d. Through Task 5c, QUIET (U25 pin 11, an SN74HC32 on +5V, the
     sequencer sheet) drove Q3_GATE through 1k against a 100k pull-up to VBAT. That cannot turn
@@ -670,12 +683,19 @@ def _place_sensor_rail(sch, refs):
     - QUIET HIGH: QUIET_N LOW, the NPN off, Q3_GATE = VBAT less leakage (ICEX <= 50nA x R8
       plus IGSS <= 100nA x (R7 + R8) = 25mV): Vgs ~0, OFF at every VBAT.
     - QUIET LOW: the NPN saturates (Ib >= 75uA from the HCT04's 4.4V VOH floor through 47k,
-      against Ic = VBAT/R8 <= 85uA; hFE >= 40 at 0.1mA, MCC 2N3904 Rev 3-2 p.2: forced beta ~1,
+      against Ic = VBAT/R8 <= 85uA; hFE >= 40 at 0.1mA, onsemi 2N3904 Rev 3 (October 2024)
+      p.2, the active 2N3904BU's own sheet: forced beta ~1,
       ~35x overdrive). Q3_GATE ~0.08V, Vgs -5.9 to -8.3V: past -4.5V, where AOS guarantees
       RDS(ON) < 60mOhm, and inside the +/-12V absolute maximum.
-    - +5V ABSENT (U1 still ramping, or failed): the inverter cannot source, the NPN stays off
-      and Q3 stays OFF -- the safe default Task 5 added R8 for. On Task 5c's sheet the same
-      state put QUIET at 0V and turned Q3 fully ON.
+    - +5V ABSENT (U1 still ramping, or failed): AT DC, the inverter cannot source, the NPN
+      stays off and Q3 stays OFF -- the safe default Task 5 added R8 for. On Task 5c's sheet
+      the same state put QUIET at 0V and turned Q3 fully ON. AT POWER-ON IT IS NOT YET TRUE:
+      a fast VBAT rise (2-20us through Q1 into the bank) leaves Q3's gate behind, held back
+      through R8 + R7 = 200k against Ciss, and Q3 conducts for tens of us -- ~1.5A peak (1.41-
+      1.55A), LDO3_IN ~3V, +5V_ABD under 1V (0.94-0.99V); a 200us rise gives 46mA and no output,
+      a 2ms rise nothing (ngspice, VBAT 8.4V, C19 22uF, R_F1 8.5 ohm, QUIET_N held LOW; Task 5d
+      review). Harmless: no overshoot, ~6% of AOS's 27A IDM and below every per-dose restart's
+      3.2-5.9A, the sensor's supply never nears its range, and the box powers up in FAULT.
     R7 SETS THE TURN-ON SLEW (it was a 1k damper). Q3 now really switches, so U3 restarts
     after every dose, and each restart connects VBAT to C15/C16 (10.1uF, near 0V after the
     >=250ms off). With an AO3401A model fitted to AOS's Qg/Ciss/Crss/RDS(on) and a 60uF VBAT
@@ -860,7 +880,8 @@ def _place_sensor_rail(sch, refs):
 
     # TASK 5d: Q3's level shifter -- placed AFTER U3 so the divider keeps R9/R10 and its caps
     # C14-C18 (the spec, NOTE7 and the SPICE benches name them). 2N3904 in TO-92, Q_NPN_EBC:
-    # MCC Rev 3-2 p.1 gives pin 1 EMITTER, 2 BASE, 3 COLLECTOR, the symbol's own order.
+    # onsemi 2N3904 Rev 3 (October 2024; the active 2N3904BU's sheet, fetched through the
+    # kicad-happy DigiKey skill) p.1 gives pin 1 EMITTER, 2 BASE, 3 COLLECTOR, the symbol's own order.
     q_shift = sch.next_ref("Q")
     qs_pins = sch.place("Transistor_BJT", "Q_NPN_EBC", q_shift, "2N3904",
                         X_Q3 + SAT_DX, Y_Q3 + SAT_DY, footprint=FOOTPRINT_TO92,
@@ -1035,11 +1056,15 @@ def _place_annotations(sch):
         "unit on the sensors sheet (U52 unit 5 at Task 5d) -> QUIET_N -> R11 47k -> Q4 2N3904 (E to GND) ->",
         "Q3_GATE_DRV, pulled to VBAT by R8 100k -> R7 100k -> Q3's gate. The drive sheet's shifter, with one inversion",
         "in front so QUIET keeps its meaning. QUIET HIGH: Q4 off, Vgs ~0, Q3 OFF. QUIET LOW: Q4 saturated, gate ~0.08V,",
-        "Vgs -5.9..-8.3V (AO3401A RDS(on) < 60mOhm from -4.5V; abs max +/-12V). +5V absent: Q4 off, Q3 OFF.",
+        "Vgs -5.9..-8.3V (AO3401A RDS(on) < 60mOhm from -4.5V; abs max +/-12V). +5V absent: Q4 off, Q3 OFF (at DC;",
+        "a fast VBAT rise at power-on couples Q3 on for tens of us, ~1.5A, +5V_ABD < 1V: harmless, see _place_sensor_rail()).",
         "R7 SETS Q3's TURN-ON: each restart charges C15/C16 from VBAT; 3.2-5.9A at 100k (AOS IDM 27A), 54A at 1k.",
         "Q3 off 0.68-0.94ms after QUIET rises (+5V_ABD < 4.5V by 1.83ms); on 72-111us after it falls, settled ~20ms",
         "later. R8 dissipates 0.71mW at 8.4V. Evidence: tests/test_q3_gate_drive.py (DC, solved from these sheets)",
         "and hardware/spice/abd_rail_startup.cir's GATE block (VBAT 6.0/8.4V x VGS(th) -0.5/-1.3V).",
+        "WITH Q3 OFF THE ABD05 IS UNPOWERED AND ABD_OUT READS LOW = LIQUID, NOT AIR (fitted or absent): its pull-up is",
+        "on +5V_ABD. If ABD-IN clamps to the sensor's supply, PA3 may sit near 1.4V: undefined. Until the supervisor",
+        "firmware design's goal 7 lands (QUIET tap + always-on ABD_OUT pull-up), the supervisor can read 'liquid' here.",
     ], X_NOTE, Y_NOTE8)
 
 
