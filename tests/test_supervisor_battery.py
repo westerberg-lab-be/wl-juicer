@@ -10,6 +10,7 @@ import pytest
 from wl_juicer.supervisor import (
     ADC_FULL_SCALE,
     VDDA_MAX_MV,
+    VBAT_MAX_MV,
     VDDA_MIN_MV,
     VREFINT_CAL_MAX,
     VREFINT_CAL_MIN,
@@ -440,3 +441,87 @@ def test_a_vrefint_lost_mid_session_withdraws_arm_within_a_window():
     assert board.arm_writes == [(ARMED_MS, 1), (5000, 0)]
     assert (board.state.battery.ok, board.state.battery.filtered_mv) == (False, None)
     assert kinds_of(board.events(DEC_MAX))[-1] == "Fault"
+
+
+
+# ------------------------------------------- the reading ceiling (re-review 1, N-1)
+
+def test_the_ceiling_is_above_a_full_pack_and_below_any_saturated_reading():
+    """A full pack, read at its worst, stays under VBAT_MAX_MV; a saturated conversion, read at
+    the lowest VDDA vbat_reading allows, stays over it. The budget, in 0.01 %, linear sum:
+    charger 100 (an assumption: no charger is chosen yet); divider 15 (0.1 %, H-3) or 150 (1 %);
+    DS12991 measurement 212 (Table 6's 33, Table 24's 62 + 2 + 10, TUE and noise of both
+    conversions 42 + 19 + 24 + 11, rounding 9)."""
+    full = 8400                     # parent spec section 5 (:676): 2S Li-ion, 6.4-8.4 V
+    measure = 33 + 62 + 2 + 10 + 42 + 19 + 24 + 11 + 9
+    assert measure == 212
+    worst_01 = full * (10_000 + 100) * (10_000 + 15 + measure) // 10_000 ** 2
+    worst_1 = full * (10_000 + 100) * (10_000 + 150 + measure) // 10_000 ** 2
+    assert (worst_01, worst_1) == (8676, 8791)
+    assert worst_1 < VBAT_MAX_MV == 9000 < 4 * VDDA_MIN_MV == 12_400
+
+
+@pytest.mark.parametrize("vbat_raw, vrefint_raw, reads", [(2570, 1384, 9000), (2561, 1379, 9001)])
+def test_a_reading_above_the_ceiling_is_no_reading(vbat_raw, vrefint_raw, reads):
+    assert vbat_mv_from_adc(vbat_raw, vrefint_raw, 1654) == reads
+    assert vbat_reading(vbat_raw, vrefint_raw, 1654) == (reads if reads <= 9000 else None)
+
+
+@pytest.mark.parametrize("vdda", [3172, 3300, 3503])
+def test_a_saturated_vbat_conversion_is_no_reading_at_every_rail_corner(vdda):
+    _, vrefint_raw = adc_reading(5000, vdda)
+    assert vbat_mv_from_adc(ADC_FULL_SCALE, vrefint_raw, VREFINT_CAL) > 12_000
+    assert vbat_reading(ADC_FULL_SCALE, vrefint_raw, VREFINT_CAL) is None
+
+
+@pytest.mark.parametrize("vdda", [3172, 3300, 3503])
+def test_an_open_r85_never_arms_a_flat_pack(vdda):
+    """Re-review 1's P4: R85 open read a 5.0 V pack as 12.7-14.0 V, and armed."""
+    board = BoardModel(None)
+    board.at(0, vbat_mv=5000, vdda_mv=vdda, vbat_raw=ADC_FULL_SCALE)
+    board.run(ARMED_MS + 2000)
+    assert board.arm_writes == [] and board.tr == [Transition(0.0, 1)]
+    assert (board.state.battery.ok, board.state.battery.filtered_mv) == (False, None)
+
+
+def test_an_open_r85_registered_never_arms():
+    board = SCENARIOS["r85_open_on_a_5_v_pack"]()
+    assert board.arm_writes == []
+    assert (board.state.battery.ok, board.state.battery.filtered_mv) == (False, None)
+
+
+def test_r85_opening_mid_session_withdraws_arm_within_a_window():
+    """A mostly saturated window closes not OK: ARM_SW falls at 5000, with no figure."""
+    board = SCENARIOS["r85_opens_mid_session_on_a_5_v_pack"]()
+    assert board.arm_writes == [(ARMED_MS, 1), (5000, 0)]
+    assert (board.state.battery.ok, board.state.battery.filtered_mv) == (False, None)
+    assert kinds_of(board.events(DEC_MAX))[-1] == "Fault"
+
+
+@pytest.mark.parametrize("vdda", [3172, 3300, 3503])
+def test_a_full_pack_arms_at_every_rail_corner(vdda):
+    board = BoardModel(None)
+    board.at(0, vbat_mv=8400, vdda_mv=vdda)
+    board.run(ARMED_MS + 10)
+    assert board.state.battery.ok and abs(board.state.battery.filtered_mv - 8400) <= 5
+    assert board.arm_writes == [(ARMED_MS, 1)]
+
+
+# ------------------------------------- no good board is rejected (re-review 1, N-3)
+
+def test_vbat_reading_never_rejects_a_good_board():
+    """Every calibration word a real chip can carry, every mV of +3V3's worst-case range
+    (gen_juicer_power.py:590-591), and packs from 6.0 V to the full 8.4 V: never no reading, and
+    within the 5 mV quantisation bound. A later edit to either band, or to the ceiling, that cuts
+    into the sheet's rail or the pack fails here on the relation, not only on a constant."""
+    packs = list(range(6000, 8400, 40)) + [8400]
+    worst = 0
+    for cal in range(VREFINT_CAL_MIN, VREFINT_CAL_MAX + 1):
+        vrefint_mv = cal * 3000 / 4095
+        for vdda in range(3172, 3504):
+            vrefint_raw = round(vrefint_mv / vdda * 4095)
+            for vbat in packs:
+                got = vbat_reading(round(vbat / 4 / vdda * 4095), vrefint_raw, cal)
+                assert got is not None, (cal, vdda, vbat)
+                worst = max(worst, abs(got - vbat))
+    assert worst <= 5

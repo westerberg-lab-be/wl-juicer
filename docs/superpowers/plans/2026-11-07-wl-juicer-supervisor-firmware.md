@@ -833,7 +833,8 @@ sheet's 1/4 divider, and sags the pack 134 mV while the motor steps.
 - **Fix round 1 (review 1, ruling F-R4):** `vbat_reading` treats a calibration word outside
   [1608, 1687] (DS12991 Tables 6 and 24) as no calibration. It treats a pair implying VDDA
   outside 3.1–3.6 V as no reading. A window whose rested ticks were mostly unread closes not
-  OK. `VREFINT_CAL` is cited to DS12991 Rev 6, Table 6, p.22.
+  OK. `VREFINT_CAL` is cited to DS12991 Rev 6, Table 6, p.22. Fix round 2 (re-review 1, N-1): a
+  figure above 9000 mV is no reading, so an open R85 (VBAT conversion saturated) never arms.
 - **Every scenario's first arm moves 1000 ms later:** the box announces only once the first
   full rested window has read the battery OK. Scenarios and pins moved with it; the report lists
   each.
@@ -1760,9 +1761,8 @@ defined.
 - **`DBG_IWDG_STOP` is not set** by the firmware.
 - **Task 4 review 1, H-1:** the persist pass (one `wlj_log_append`, possibly a rollover: one
   erase and up to four programs) is the 103 ms bound's worst case; show it, and the IWDG margin.
-- **Task 5 review 1, H-1:** read `VREFINT_CAL` as the halfword at 0x1FFF 75AA (DS12991 Table 6).
-  Set VREFEN and wait at least 12 µs, sample VREFINT for at least 4 µs (Table 24), and run the
-  ADC self-calibration first. Pass the word to `wlj_init` unfiltered: the core judges it.
+- **Task 5 review 1, H-1:** pass `VREFINT_CAL` to `wlj_init` unfiltered: the core judges it.
+  Task 14, which writes the ADC driver, reads the word and sets up the conversions; see its line.
 
 - [ ] **Step 1: Confirm the target figures with kicad-happy:datasheets** (DS12991 and RM0454):
   flash page size, page-erase time and endurance, LSI range, IWDG prescalers, the GPIO reset
@@ -1828,6 +1828,10 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
   8N1, with one line buffer sent by TXE interrupt or DMA.
 - **Task 4 review 1, H-1 and H-3:** pin the pass order "read, tick, write, report, persist" with
   a test, and start the STEP timer from CNT = 0 (ARR 0xFFFF, never re-zeroed) before the mount.
+- **Task 5 review 1, H-1, and re-review 1, N-2:** read `VREFINT_CAL` as the halfword at 0x1FFF
+  75AA (DS12991 Table 6). Run the ADC self-calibration, set VREFEN and wait at least 12 µs, and
+  sample VREFINT for at least 4 µs (Table 24). On any tick whose conversions did not complete
+  fresh (EOC not seen, or OVR set), pass `vrefint_raw = 0`, so the core counts no reading.
 
 - [ ] **Step 1: Write the failing tests**
 

@@ -96,6 +96,18 @@ VREFINT_CAL_MIN, VREFINT_CAL_MAX = 1608, 1687
 # p.41). Outside, the pair is no reading: a VREFINT of a few counts (VREFEN unset, or a sampling
 # time under Table 24's 4 us) read a 5.0 V pack as 2506 V.
 VDDA_MIN_MV, VDDA_MAX_MV = 3100, 3600
+# The highest reading a real pack can give. Above it is no reading: R85, the 10k from VBAT_ADC to
+# GND (gen_juicer_sensors.py:813-814), open or missing saturates PA0 at 4095, which reads
+# 4 x VDDA, at least 4 x VDDA_MIN_MV = 12 400 mV, whatever the pack (re-review 1, N-1). A full
+# pack is 8.4 V (2S Li-ion; parent spec section 5, :676; gen_juicer_sensors.py:778). Read at its
+# worst, as a linear sum: + 1 % charger regulation (an assumption: no charger is chosen yet,
+# gen_juicer_power.py:32-33); + 0.15 % for the string at 0.1 % resistors (H-3; 1 %: + 1.5 %);
+# + 2.12 % measurement (DS12991 Rev 6: Table 6's 0.33, Table 24's 0.62 + 0.02 + 0.10, TUE and
+# noise of both conversions 0.42 + 0.19 + 0.24 + 0.11, rounding 0.09):
+#   8400 x 1.01 x 1.0227 = 8676 mV at 0.1 %;  8400 x 1.01 x 1.0362 = 8791 mV at 1 %.
+# 9000 sits above both and far below 12 400. At 5 % resistors (+ 7.7 %) it would be ~9316 mV:
+# raise the ceiling to 9500 then, and say why.
+VBAT_MAX_MV = 9000
 DIP_WORD_BITS = 16
 
 
@@ -202,8 +214,9 @@ def vbat_mv_from_adc(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int |
 
 def vbat_reading(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int | None:
     """vbat_mv_from_adc, or None (no reading) when the inputs cannot be right: a calibration
-    word outside [VREFINT_CAL_MIN, VREFINT_CAL_MAX] is no calibration, and a pair implying a VDDA
-    outside [VDDA_MIN_MV, VDDA_MAX_MV] is no reading. The VDDA test is integer, as C does it:
+    word outside [VREFINT_CAL_MIN, VREFINT_CAL_MAX] is no calibration, a pair implying a VDDA
+    outside [VDDA_MIN_MV, VDDA_MAX_MV] is no reading, and so is a figure above VBAT_MAX_MV. The
+    VDDA test is integer, as C does it:
     VDDA_MIN_MV * vrefint_raw <= VREFINT_CAL_VDDA_MV * cal <= VDDA_MAX_MV * vrefint_raw, which
     also refuses vrefint_raw == 0."""
     if not VREFINT_CAL_MIN <= vrefint_cal <= VREFINT_CAL_MAX:
@@ -211,7 +224,8 @@ def vbat_reading(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int | Non
     implied = VREFINT_CAL_VDDA_MV * vrefint_cal
     if not VDDA_MIN_MV * vrefint_raw <= implied <= VDDA_MAX_MV * vrefint_raw:
         return None
-    return vbat_mv_from_adc(vbat_raw, vrefint_raw, vrefint_cal)
+    mv = vbat_mv_from_adc(vbat_raw, vrefint_raw, vrefint_cal)
+    return None if mv > VBAT_MAX_MV else mv
 
 
 def preset_from_serial(bits) -> int:
@@ -589,11 +603,11 @@ class BatteryMonitor:
 
     `filtered_mv` is the last window's integer mean of its rested samples (sum // n), or None
     before any window has had VBAT_MIN_SAMPLES of them, or after a window whose rested ticks
-    were mostly unread (then `ok` is False too, so nothing reports a figure). `ok` carries the hysteresis: it turns on
-    at filtered_mv >= VBAT_ON_MV and off at filtered_mv < VBAT_OFF_MV, and is False until the
-    first full window (Review Focus 4). The window under way started at `window_start_ms` and
-    holds `window_n` rested samples summing to `window_sum`, and `window_bad` rested ticks that
-    gave no reading (review 1, I-1)."""
+    were mostly unread (then `ok` is False too, so nothing reports a figure). `ok` carries the
+    hysteresis: it turns on at filtered_mv >= VBAT_ON_MV and off at filtered_mv < VBAT_OFF_MV,
+    and is False until the first full window (Review Focus 4). The window under way started at
+    `window_start_ms` and holds `window_n` rested samples summing to `window_sum`, and
+    `window_bad` rested ticks that gave no reading (review 1, I-1)."""
     filtered_mv: int | None
     ok: bool
     window_start_ms: int

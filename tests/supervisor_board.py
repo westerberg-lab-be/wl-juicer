@@ -69,9 +69,10 @@ MS_CLOCK_MASK = 0xFFFF_FFFF
 # closed (reservoir OK), no bypass shunt, 1 revolution on the DIP, a rested pack at 7.4 V (2S
 # nominal) on a 3.3 V rail, the gate open. The tube-reset button is released (pulled up).
 # `vrefint_raw` None means the VREFINT conversion reads what VDDA gives; an int forces it (0 is
-# a conversion that read nothing).
+# a conversion that read nothing). `vbat_raw` likewise: an int forces the VBAT conversion
+# (ADC_FULL_SCALE is R85 open, re-review 1 N-1).
 ENV_DEFAULTS = dict(abd_out=0, float_sw=0, bypass=1, dip=200, vbat_mv=7400, vdda_mv=3300,
-                    vrefint_raw=None, gate=1, tube_button=1)
+                    vbat_raw=None, vrefint_raw=None, gate=1, tube_button=1)
 # The board's fixed step clock, STEP_CLK: 1000 Hz (gen_juicer_sequencer.py:403-422).
 STEP_MS = 1
 STEPS_PER_REV = 200         # written here from the motor, not read from the supervisor
@@ -401,6 +402,8 @@ class BoardModel:
         vbat_raw, vrefint_raw = adc_reading(vbat, self.env["vdda_mv"])
         if self.env["vrefint_raw"] is not None:
             vrefint_raw = self.env["vrefint_raw"]
+        if self.env["vbat_raw"] is not None:
+            vbat_raw = self.env["vbat_raw"]
         return vbat_raw, vrefint_raw
 
     def _tick(self, t_ms: int) -> None:
@@ -931,4 +934,23 @@ def vrefint_lost_mid_session_on_a_5_v_pack():
     5.0 V. The window [4000, 5000) has no reading on any rested tick."""
     board = BoardModel(None)
     board.at(ARMED_MS + 500.5, vrefint_raw=0, vbat_mv=5000)
+    return board.run(ARMED_MS + 500.5 + 4000)
+
+
+# Re-review 1, N-1: R85, the 10k from VBAT_ADC to GND (gen_juicer_sensors.py:813-814;
+# sensors.kicad_sch:3027-3031), open, unsoldered or missing. PA0 is pulled toward VBAT through
+# 30k and the conversion reads full scale, 4095, whatever the pack.
+
+@scenario("r85_open_on_a_5_v_pack")
+def r85_open_on_a_5_v_pack():
+    """From power-up: a 5.0 V pack read 13 196 mV at VDDA 3.3 V, and armed."""
+    return battery_from_power_up(vbat_mv=5000, vbat_raw=ADC_FULL_SCALE)
+
+
+@scenario("r85_opens_mid_session_on_a_5_v_pack")
+def r85_opens_mid_session_on_a_5_v_pack():
+    """Armed on 7.4 V; from ARMED_MS + 500.5 the VBAT conversion is full scale and the pack is
+    at 5.0 V. Every rested tick of the window [4000, 5000) is above VBAT_MAX_MV."""
+    board = BoardModel(None)
+    board.at(ARMED_MS + 500.5, vbat_raw=ADC_FULL_SCALE, vbat_mv=5000)
     return board.run(ARMED_MS + 500.5 + 4000)
