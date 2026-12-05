@@ -598,6 +598,8 @@ every one.
 - Before `blank_until`, return the held value.
 - After it, `held = raw` and return it.
 - A QUIET re-assertion during the blank holds, and its release restarts the blank.
+- **Task 4 review 1, H-6:** build on `BoardModel.request_dose` as Task 4 fix round 1 left it.
+  On the board a paused dose keeps QUIET (DOSE_ACTIVE) asserted, which the air hold must see.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -723,8 +725,8 @@ counters on every tick, frame or not, after the arming policy. `BoardModel` gain
 `prime_or_purge`, `overflow_at`, the latch with its one-inverter clear, a 16-bit STEP timer that
 restarts with the MCU, `persists`, and a flash count that `reset_mcu()` resumes from
 (`McuReset` gains `stored_revs`). `tests/test_supervisor_counters.py` holds the brief's 12 tests
-and more. `SCENARIOS` goes from 22 to 28; the six new ones are on the bypass board, and Tasks 1-2's
-sweeps pass on all 28.
+and more. `SCENARIOS` goes from 22 to 29; the seven new ones are on the bypass board, and Tasks
+1-2's sweeps pass on all 29.
 - **Overflow never changes ARM, shown on every scenario:** each is replayed with the latch
   never set, always set, set every other tick and at random, and every tick's ARM_SW, CFG and
   persist match the log.
@@ -737,8 +739,19 @@ sweeps pass on all 28.
   one page erase (Task 15), under the bound.
 - **Mutations.** 21, all caught, among them overflow withholding ARM (always, or only during
   the clear), the hold one ms long or short, and STEP/200 rounded to nearest or up.
+- **Fix round 1 (review 1): the board model now follows the sequencer sheet.**
+  - `request_dose` refuses what the board would queue: a request while ARM is LOW, during a
+    dose, or inside the 50 ms rate gap. It also refuses ARM falling during a dose, which the
+    board pauses; the witness line's shape when the dose resumes is unresolved.
+  - STEP runs on one clock. Overlapping holds merge into one run, and PRIME/PURGE end with
+    the index park, gate closed.
+  - `a_100_rev_boundary_crossed_during_a_frame` is replaced by a PURGE during the frame:
+    crossing at 20 600, persist at 24 640 carrying 104.
+  - `tube_button_held_through_a_purge` pins the reset's timing and its discarded step.
+  - Every scenario decodes exactly the volume the board delivered. 28 mutations caught; 2 are
+    equivalent.
 
-Default suite: 1467 passed.
+Default suite: 1513 passed.
 
 ---
 
@@ -853,6 +866,12 @@ def test_a_flat_battery_withdraws_arm_and_the_line_reads_fault():
   - or when `REPORT_HEARTBEAT_MS` has passed since the last line.
 - **`seq`** starts at 0 at power-up, increments by exactly 1 for each line generated, and wraps
   at 2³².
+- **Task 4 review 1, H-4:** a latch still set on the tick after its clear ends is a hardware
+  fault (`OVERFLOW_EVENT_N` stuck LOW, or PB13 stuck HIGH); report it, not one more overflow.
+- **Task 4 review 1, H-6:** the 20-dose scenario uses `request_dose` as fix round 1 left it,
+  which refuses a request the board would queue and ARM falling during a dose.
+- **Task 4 review 1, (a):** say that `ovf` counts latch sets; blocked edges within ~5 ms of a
+  counted one, or inside a flash stall that stretches its clear, merge into it.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1532,6 +1551,8 @@ FAIL, because the nets do not exist.
     `vbat_vectors()`, `crc_vectors()` and `report_vectors()`.
 - **`make -C firmware host`** builds `firmware/build/host/libwlj_core.{so,dylib}` with
   `cc -std=c11 -Wall -Wextra -Wconversion -Werror -O2 -fPIC -shared`.
+- **Task 4 review 1, H-2:** `steps` is a uint32 (21.47 M revolutions), `stored_revs * 200` must
+  fit, and `count` must be bounded: saturate or wrap, the same in Python and C; mount clamps.
 
 - [ ] **Step 1: Write the failing tests** in `tests/test_c_core_pure.py`
 
@@ -1700,6 +1721,8 @@ defined.
 - **The loop:** the IWDG is kicked only after a pass that called `wlj_tick` and wrote its outputs.
 - **HardFault:** call `wlj_safe_outputs()`, then `NVIC_SystemReset()`.
 - **`DBG_IWDG_STOP` is not set** by the firmware.
+- **Task 4 review 1, H-1:** the persist pass (one `wlj_log_append`, possibly a rollover: one
+  erase and up to four programs) is the 103 ms bound's worst case; show it, and the IWDG margin.
 
 - [ ] **Step 1: Confirm the target figures with kicad-happy:datasheets** (DS12991 and RM0454):
   flash page size, page-erase time and endurance, LSI range, IWDG prescalers, the GPIO reset
@@ -1763,6 +1786,8 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
   Task 5's confirmed address.
 - **The UART:** TX only (the receiver is never enabled, and no RX pin is configured), 115200
   8N1, with one line buffer sent by TXE interrupt or DMA.
+- **Task 4 review 1, H-1 and H-3:** pin the pass order "read, tick, write, report, persist" with
+  a test, and start the STEP timer from CNT = 0 (ARR 0xFFFF, never re-zeroed) before the mount.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1834,6 +1859,8 @@ re-made there.
 - **No erase except here.** The platform's `flash.c` erases a page only inside `wlj_log_append`'s
   rollover. It is called only when `wlj_out_t.persist` is set, or at boot, so never during a
   frame (Task 4).
+- **Task 4 review 1, H-1, (b) and (c):** the append is the 103 ms bound's worst case; state how
+  long a persist may wait through back-to-back frames; report a failed append on the link.
 
 - [ ] **Step 1: Write the failing tests.** They use ctypes over a fake flash that enforces
   program-once-per-erase and counts erases.
@@ -1906,6 +1933,8 @@ def test_the_platform_erases_flash_only_through_the_log():                # Revi
   8. Print the decoded log: revolutions and the last firmware.
 - **Never** mass-erase, `flash erase_sector`, or erase an address range. Every failure prints
   one plain sentence and what to do, and exits with status 2, with no traceback.
+- **Task 4 review 1, (a):** the interface note says `ovf` counts latch sets, and that blocked
+  edges within ~5 ms of a counted one merge into it.
 
 - [ ] **Step 1: Write the failing tests**
 

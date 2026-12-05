@@ -13,13 +13,21 @@ supervisor's own level functions:
   through Task 9's non-inverting tap (RawInputs.gate, plan reading R1);
 - with the MCU's outputs floating (before the first tick, and at a reset), the board's pulls
   give ARM_SW 0 and CFG_PULSE_MCU 0, so the CFG net is HIGH, and QUEUE_OVERFLOW_CLR_N HIGH;
-- a dose (request_dose) raises DOSE_PULSE for 200N ms if ARM = ARM_SW AND gate is HIGH when it
-  is requested, and asserts QUIET from its start to 50 ms after its end. The sequencer, not the
-  MCU, owns it: a withdrawal of ARM_SW mid-dose does not stop it. No MCU input reads QUIET while
-  Task 3 is deferred with the ABD05; `board.quiet` is there for a script to drive ABD_OUT from;
-- STEP: 200 edges per revolution of each dose, one a millisecond, and 1000 a second while a
-  scripted PRIME or PURGE (prime_or_purge) holds the gate closed. The MCU counts them in a 16-bit
-  timer that restarts at 0 with the MCU (RawInputs.step_count);
+- a dose (request_dose) raises DOSE_PULSE for 200N ms and asserts QUIET from its start to 50 ms
+  after its end. No MCU input reads QUIET while Task 3 is deferred with the ABD05;
+  `board.quiet` is there for a script to drive ABD_OUT from. The model covers only the doses
+  the sequencer starts at once and runs unbroken; it refuses, loudly, the three shapes it does
+  not model (request_dose says which and why): a request while ARM is LOW, during a dose or
+  inside the 50 ms rate gap, which the board queues; and ARM falling during a dose, which the
+  board pauses (GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE, gen_juicer_sequencer.py:1150,
+  :1739-1748);
+- STEP = OR(GATED_STEP, PRIME_BYPASS_STEP) on the one 1 kHz STEP_CLK (:1150-1154): an edge at
+  every whole ms while a dose, a PRIME or PURGE, or its index park is stepping. Overlapping runs
+  share the clock, so the board counts the union of their edges. A PRIME or PURGE ends with an
+  index park (:1151, :2011-2015): it steps on, with the gate still closed (PARK_N), to the next
+  index crossing. Every run here starts on the index (doses are whole revolutions, and each
+  park ends on it), so the park is the run's steps rounded up to a whole revolution. The MCU
+  counts the edges in a 16-bit timer that restarts at 0 with the MCU (RawInputs.step_count);
 - the reward-queue overflow latch (gen_juicer_sequencer.py `_place_queue_guard`): a blocked
   reward edge (overflow_at) sets it unless QUEUE_OVERFLOW_CLR_N is LOW, which holds it reset. The
   MCU drives the clear through ONE inverter. POR clears it; an MCU-only reset does not;
@@ -53,9 +61,13 @@ MS_CLOCK_MASK = 0xFFFF_FFFF
 # The tube-reset button is released (pulled up).
 ENV_DEFAULTS = dict(abd_out=0, float_sw=0, bypass=1, dip=200, battery_ok=1, gate=1,
                     tube_button=1)
-STEP_MS = 1                 # the board's fixed step clock: 1000 Hz (gen_juicer_sequencer.py:403-422)
+# The board's fixed step clock, STEP_CLK: 1000 Hz (gen_juicer_sequencer.py:403-422).
+STEP_MS = 1
 STEPS_PER_REV = 200         # written here from the motor, not read from the supervisor
 QUIET_AFTER_DOSE_MS = 50
+# The rate gap after each dose, nominal (gen_juicer_sequencer.py :1417-1530: 49.5-50.5 ms, or
+# 51.5 ms if the load release misses an edge). The model takes the nominal 50 ms.
+RATE_GAP_MS = 50
 
 
 def cascade_read(dip_word):
@@ -121,9 +133,13 @@ class BoardModel:
         self.persists: list[tuple[int, int]] = []
         self.env = dict(ENV_DEFAULTS)
         self.dose_pulse, self.quiet = 0, 0
-        self.doses: list[tuple[float, int, bool]] = []   # (ms, revolutions, delivered)
-        self._dose_end: float | None = None
-        self._motor_runs: list[tuple[float, float]] = []  # STEP at 1 kHz over [start, end)
+        self.doses: list[tuple[float, int]] = []    # every dose delivered, (ms, revolutions)
+        self._dose_end: float | None = None          # the running dose's end, or None
+        self._last_dose_end: float | None = None
+        # STEP runs over (start, end]: an edge at each whole ms inside. end None = still running.
+        self._step_runs: list[list] = []
+        self._holds = 0                              # PRIME/PURGE buttons held now
+        self._bypass_run: list | None = None         # the PRIME/PURGE/park run in progress
         self._step_base = 0                         # board steps when the MCU's timer restarted
         self.overflow_latch = 0                     # QUEUE_OVERFLOW; POR clears it
         self.overflow_clr_n = 1                     # pulled HIGH while the MCU does not drive it
@@ -152,10 +168,21 @@ class BoardModel:
         return self
 
     def request_dose(self, at_ms: float, revolutions: int) -> BoardModel:
-        """A reward request at at_ms. If ARM (ARM_SW AND the gate) is HIGH then, the sequencer
-        raises DOSE_PULSE for 200N ms, steps the motor 200N times, one a millisecond, and
-        asserts QUIET from the dose's start to 50 ms after its end. Otherwise it is dropped.
-        The board model does not queue: a request while a dose is running is refused."""
+        """A reward request at at_ms, which the sequencer starts at once: DOSE_PULSE HIGH for
+        200N ms, 200N STEP edges, one a millisecond, and QUIET from the dose's start to 50 ms
+        after its end.
+
+        The model refuses (ValueError) every shape it does not model, rather than guess:
+        - **a request the board would queue** (gen_juicer_sequencer.py:1149, :513, :564-620):
+          one made while ARM (ARM_SW AND the gate) is LOW, while a dose runs, or less than
+          RATE_GAP_MS after the last dose ended. A queued dose starts later, when
+          DOSE_START_POS allows; the queue, its depth of 15 and its own overflow path are left
+          to the first task that needs them;
+        - **ARM falling during a dose** (checked as the board runs). On the board the dose
+          pauses: GATED_STEP stops, DOSE_ACTIVE and QUIET stay HIGH, and stepping resumes when
+          ARM returns (:1150, :1739-1748). What the witness line shows on that resume is an
+          open hardware question (firmware/README.md, "Dose in flight under the change-while-
+          armed rule"), so a model that resumed would be inventing it."""
         self._check_schedulable(at_ms)
         self._schedule(at_ms, lambda: self._start_dose(at_ms, revolutions))
         return self
@@ -168,11 +195,15 @@ class BoardModel:
         return self
 
     def prime_or_purge(self, start_ms: float, end_ms: float) -> BoardModel:
-        """PRIME or PURGE held from start_ms to end_ms: the gate is closed (RUN_PERMIT LOW) and
-        the motor steps at 1 kHz throughout."""
-        self.at(start_ms, gate=0)
-        self.at(end_ms, gate=1)
-        self._motor_runs.append((start_ms, end_ms))
+        """PRIME or PURGE held from start_ms to end_ms. The gate closes (RUN_PERMIT LOW) and the
+        motor steps at 1 kHz. At the release, the index park steps on to the next index crossing
+        with the gate still closed (PARK_N LOW): up to 199 more steps. The gate opens when the
+        park ends. Two holds that overlap make one run, on the one clock, and one park."""
+        if end_ms <= start_ms:
+            raise ValueError(f"a PRIME/PURGE must end after it starts: {start_ms}, {end_ms}")
+        self._check_schedulable(start_ms)
+        self._schedule(start_ms, self._press_bypass)
+        self._schedule(end_ms, lambda: self._release_bypass(end_ms))
         return self
 
     def run(self, until_ms: float) -> BoardModel:
@@ -186,9 +217,11 @@ class BoardModel:
                 self.t = change_t
                 apply()
                 self._record()
+                self._refuse_a_paused_dose()
             elif self._next_tick <= until_ms:
                 self._tick(self._next_tick)
                 self._next_tick += self.tick_ms
+                self._refuse_a_paused_dose()
             else:
                 break
         self.t = max(self.t, until_ms)
@@ -204,6 +237,7 @@ class BoardModel:
         self.cfg_net = 1
         self.overflow_clr_n = 1
         self._record()
+        self._refuse_a_paused_dose()
         self._step_base = self._steps_total(self.t)
         now_ms = int(self.t) & MS_CLOCK_MASK
         self.state = SupervisorState.at_power_up(now_ms, self.flash_revs)
@@ -226,22 +260,62 @@ class BoardModel:
         heapq.heappush(self._scheduled, (t_ms, next(self._seq), apply))
 
     def _start_dose(self, at_ms: float, revolutions: int) -> None:
-        if self._dose_end is not None and at_ms < self._dose_end:
-            raise ValueError(f"a dose requested at {at_ms} overlaps the one ending at "
-                             f"{self._dose_end}; the board model does not queue")
-        delivered = bool(self.arm_net and self.env["gate"])
-        self.doses.append((at_ms, revolutions, delivered))
-        if not delivered:
-            return
+        queued = "the board queues it, and the model does not model the queue"
+        if not (self.arm_net and self.env["gate"]):
+            raise ValueError(f"a dose requested at {at_ms} while ARM is LOW: {queued} "
+                             f"(gen_juicer_sequencer.py:1149, :513)")
+        if self._dose_end is not None:
+            raise ValueError(f"a dose requested at {at_ms} while the one ending at "
+                             f"{self._dose_end} runs: {queued}")
+        if self._last_dose_end is not None and at_ms < self._last_dose_end + RATE_GAP_MS:
+            raise ValueError(f"a dose requested at {at_ms}, inside the {RATE_GAP_MS} ms rate gap "
+                             f"after the dose that ended at {self._last_dose_end}: {queued} "
+                             f"(gen_juicer_sequencer.py:1149, :1417-1530)")
+        self.doses.append((at_ms, revolutions))
         end = at_ms + revolutions * STEPS_PER_REV * STEP_MS
         self._dose_end = end
         self.dose_pulse, self.quiet = 1, 1
-        self._motor_runs.append((at_ms, end))
+        self._step_runs.append([at_ms, end])
         self._schedule(end, self._end_dose_pulse)
         self._schedule(end + QUIET_AFTER_DOSE_MS, self._end_quiet)
 
     def _end_dose_pulse(self) -> None:
         self.dose_pulse = 0
+        self._last_dose_end, self._dose_end = self._dose_end, None
+
+    def _refuse_a_paused_dose(self) -> None:
+        if self._dose_end is not None and not (self.arm_net and self.env["gate"]):
+            raise ValueError(
+                f"ARM fell at {self.t} during the dose ending at {self._dose_end}: the board "
+                f"pauses it (gen_juicer_sequencer.py:1150, :1739-1748), and the witness line's "
+                f"shape on its resume is unresolved, so the model refuses it")
+
+    def _press_bypass(self) -> None:
+        self._holds += 1
+        if self._bypass_run is None:
+            self._bypass_run = [self.t, None]
+            self._step_runs.append(self._bypass_run)
+        else:
+            self._bypass_run[1] = None              # pressed again during the park: it runs on
+        self.env["gate"] = 0
+
+    def _release_bypass(self, t_ms: float) -> None:
+        self._holds -= 1
+        if self._holds:
+            return                                  # another hold keeps the run going
+        run = self._bypass_run
+        park = -self._steps_in(run, t_ms) % STEPS_PER_REV
+        run[1] = end = t_ms + park * STEP_MS
+        if park == 0:
+            self._end_bypass(run, end)
+        else:
+            self._schedule(end, lambda: self._end_bypass(run, end))
+
+    def _end_bypass(self, run, end) -> None:
+        if self._bypass_run is not run or run[1] != end:
+            return                                  # a new press took the park over
+        self._bypass_run = None
+        self.env["gate"] = 1
 
     def _end_quiet(self) -> None:
         self.quiet = 0
@@ -252,12 +326,32 @@ class BoardModel:
         if sets:
             self.overflow_latch = 1
 
+    @staticmethod
+    def _edges(run, t_ms: float) -> tuple[int, int]:
+        """The whole-ms STEP_CLK edges of a run (start, end] up to t_ms, as an inclusive range
+        (first, last); empty when last < first."""
+        start, end = run
+        last = math.floor(t_ms) if end is None else min(math.floor(t_ms), math.floor(end))
+        return math.floor(start) + 1, last
+
+    def _steps_in(self, run, t_ms: float) -> int:
+        first, last = self._edges(run, t_ms)
+        return max(0, last - first + 1)
+
     def _steps_total(self, t_ms: float) -> int:
-        """Every STEP edge the motor has been commanded by t_ms: one at each whole ms after a
-        run's start, so a run of D ms makes D."""
-        total = 0
-        for start, end in self._motor_runs:
-            total += max(0, min(math.floor(t_ms - start), int(end - start)))
+        """Every STEP edge commanded by t_ms. Every run steps on the one STEP_CLK, so two at once
+        make 1 kHz, not 2: overlapping PRIME/PURGE holds are merged into one run as they are
+        pressed, and a dose cannot overlap one (it needs the gate open, which they close; the
+        model refuses the shapes that would). So the runs never share an edge, and this checks
+        that rather than counting one twice."""
+        total, prev_last = 0, None
+        for first, last in sorted(r for r in (self._edges(run, t_ms) for run in self._step_runs)
+                                  if r[1] >= r[0]):
+            if prev_last is not None and first <= prev_last:
+                raise AssertionError(f"two STEP runs share the edge at {first} ms: the model "
+                                     f"would count the one clock twice")
+            total += last - first + 1
+            prev_last = last
         return total
 
     def _tick(self, t_ms: int) -> None:
@@ -603,22 +697,21 @@ def tube_button_held_from_power_up():
     return board.run(BYPASS_ARMED_MS + 1000)
 
 
-@scenario("a_100_rev_boundary_crossed_during_a_frame")
-def a_100_rev_boundary_crossed_during_a_frame():
-    """Review Focus 5. A PURGE from power-up commands 99 revolutions; the box then arms at 4
-    revolutions a dose and starts one. 50 ms in, the DIP changes 4 -> 1, so ARM_SW is withdrawn
-    and the change is announced while the sequencer finishes the dose: its 200th step, the
-    20 000th, lands in that frame's lead. The persist waits for the frame's end, by which time
-    the dose has finished: it carries 103."""
+@scenario("a_100_rev_boundary_crossed_by_a_purge_during_a_frame")
+def a_100_rev_boundary_crossed_by_a_purge_during_a_frame():
+    """Review Focus 5, in the only shape the board allows: ARM_SW is LOW in every frame, so
+    nothing but PRIME, PURGE, the index park or a tube reset moves the count during one (Task 4
+    review 1, I-1). POR holds the gate closed for 100 ms, then a PURGE commands 19 800 steps
+    (99 revolutions, ending on the index, so no park). The announcement starts when the gate
+    opens at 19 900. PURGE is pressed again 500.5 ms into it, for 1 s (1000 more steps, 104
+    revolutions): the 20 000th step lands at 20 600, inside the frame. The closure cancels the
+    arm (R2), so the box re-announces back to back at 22 270. The persist waits through both
+    frames and lands on the arming tick, 24 640, carrying 104."""
     board = bypass_board()
-    board.at(0, dip=800)
-    board.prime_or_purge(0, 19_800)            # 19 800 steps
-    armed = 19_800 + frame_ms(4, air_sensor_fitted=False)
-    dose = armed + 100
-    board.request_dose(dose, 4)
-    board.at(dose + 50.5, dip=200)
-    rearmed = dose + 52 + frame_ms(1, air_sensor_fitted=False)
-    return board.run(rearmed + 500)
+    board.at(0, gate=0)
+    board.prime_or_purge(100, 19_900)
+    board.prime_or_purge(20_400.5, 21_400.5)
+    return board.run(19_900 + 2 * BYPASS_ARMED_MS + 500)
 
 
 @scenario("persists_every_100_revs_and_at_a_tube_reset")
@@ -641,3 +734,17 @@ def a_persist_due_on_the_tick_a_frame_starts():
     board = bypass_board()
     board.prime_or_purge(0, 20_000)
     return board.run(20_000 + BYPASS_ARMED_MS + 300)
+
+
+@scenario("tube_button_held_through_a_purge")
+def tube_button_held_through_a_purge():
+    """Task 4 review 1, M-1: the button held while STEP runs, as when a technician purges and
+    resets at a tube change. 37 revolutions in the log; a 10 s PURGE from 1000 (edges 1001 to
+    11 000); the button pressed from the tick at 3001 to 6000. The reset lands at 5001 and
+    discards that tick's step, so the count is the 5999 steps after it: 29 revolutions, and
+    one persist of 0 at the reset."""
+    board = bypass_board(stored_revs=37)
+    board.prime_or_purge(1000, 11_000)
+    board.at(3000.5, tube_button=0)
+    board.at(6000.5, tube_button=1)
+    return board.run(11_000 + BYPASS_ARMED_MS + 300)

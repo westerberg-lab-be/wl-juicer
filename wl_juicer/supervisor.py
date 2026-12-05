@@ -486,10 +486,11 @@ def revolution_step(r: RevolutionMonitor, step_count_hw: int, reset_pressed: boo
 
     The new steps are (step_count_hw - hw_last) & 0xFFFF, so the timer's wrap loses nothing as
     long as fewer than 65 536 steps fall between two ticks: STEP runs at 1 kHz at most, and plan
-    Task 13 bounds the gap between ticks below 103 ms, so at most 103 do. The tube reset fires once per press, on the first tick at least
-    TUBE_RESET_HOLD_MS after the press's first pressed tick, measured from now_ms. Any tick that
-    reads the button released ends the press, so a bounce restarts the hold. A reset sets steps
-    to 0, discarding this tick's new steps with the rest."""
+    Task 13 bounds the gap between ticks below 103 ms, so at most 103 do. The tube reset fires
+    once per press, on the first tick at least TUBE_RESET_HOLD_MS after the press's first
+    pressed tick, measured from now_ms. Any tick that reads the button released ends the
+    press, so a bounce restarts the hold; a new step does not. A reset sets steps to 0,
+    discarding this tick's new steps with the rest."""
     delta = (step_count_hw - r.hw_last) & STEP_COUNT_MASK
     steps = r.steps + delta
     last_step_ms = now_ms if delta else r.last_step_ms

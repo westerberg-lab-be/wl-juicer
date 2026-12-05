@@ -448,7 +448,7 @@ def test_persist_is_requested_every_100_revs_and_at_a_reset():
 
 
 @pytest.mark.parametrize("name", ["tube_button_held_from_power_up",
-                                  "a_100_rev_boundary_crossed_during_a_frame",
+                                  "a_100_rev_boundary_crossed_by_a_purge_during_a_frame",
                                   "a_persist_due_on_the_tick_a_frame_starts"])
 def test_persist_is_never_requested_while_a_frame_is_playing(name):     # Review Focus 5
     board = scenario_board(name)
@@ -461,14 +461,16 @@ def test_a_persist_due_during_a_frame_waits_for_its_end():
     board = scenario_board("tube_button_held_from_power_up")
     assert playing_at(board, 2000)
     assert board.persists == [(BYPASS_ARMED_MS, 0)]
-    # the 20 000th step lands inside the re-announcement a DIP change forced mid-dose
-    board = scenario_board("a_100_rev_boundary_crossed_during_a_frame")
+    # a PURGE pressed during the announcement puts the 20 000th step inside it (Task 4 review
+    # 1, I-1). Its closure cancels the arm, the box re-announces back to back, and the persist
+    # waits through both frames to the arming tick, carrying the count then: 99 + 5.
+    board = scenario_board("a_100_rev_boundary_crossed_by_a_purge_during_a_frame")
     crossing = next(now for now, raw, _ in board.ticks if raw.step_count == 20_000)
-    assert playing_at(board, crossing)
-    end = next(end for start, end in frames(board) if start <= crossing < end)
-    # It carries the count at the tick it is requested: the whole 4-revolution dose, 99 + 4,
-    # finished inside the frame.
-    assert board.persists == [(end, 103)]
+    assert crossing == 20_600 and playing_at(board, crossing)
+    assert frames(board) == [(19_900, 19_900 + BYPASS_ARMED_MS),
+                             (19_900 + BYPASS_ARMED_MS, 19_900 + 2 * BYPASS_ARMED_MS)]
+    assert board.persists == [(24_640, 104)] == [(19_900 + 2 * BYPASS_ARMED_MS, 104)]
+    assert board.arm_writes == [(24_640, 1)]
     # due on the very tick that starts a frame: the platform's write would follow that tick
     board = scenario_board("a_persist_due_on_the_tick_a_frame_starts")
     assert frames(board)[-1][0] == 20_000
@@ -488,10 +490,131 @@ def test_the_counter_scenarios_announce_as_expected():
     expected = {"twenty_doses_and_a_10_s_purge": 2,
                 "three_overflows_while_armed_and_dosing": 1,
                 "tube_button_held_from_power_up": 1,
-                "a_100_rev_boundary_crossed_during_a_frame": 2,
+                "a_100_rev_boundary_crossed_by_a_purge_during_a_frame": 2,
+                "tube_button_held_through_a_purge": 2,
                 "persists_every_100_revs_and_at_a_tube_reset": 1,
                 "a_persist_due_on_the_tick_a_frame_starts": 1}
     for name, n in expected.items():
         board = scenario_board(name)
         assert len(announcements(board)) == n, name
         assert kinds_of(board.events(DEC_MAX)).count("ConfigAnnouncement") == n, name
+
+
+# ----------------------------------------------- the board model (Task 4 review 1)
+
+def test_a_button_held_through_a_purge_resets_on_time_and_keeps_only_later_steps():
+    """M-1. STEP runs every ms while the button is held. A new step must not restart the hold,
+    and the reset discards the steps its own tick saw: the count afterwards is exactly the
+    steps after the reset tick."""
+    board = scenario_board("tube_button_held_through_a_purge")
+    assert board.persists == [(5001, 0)]                 # the reset tick, 2000 ms from 3001
+    after_reset = 11_000 - 5001                          # edges 5002 .. 11 000
+    assert board.state.revs.steps == after_reset == 5999
+    assert board.state.revs.revs == 29
+
+
+def test_a_purge_parks_on_the_next_index_with_the_gate_closed():
+    """M-2. Released 150 steps into a revolution, the index park steps 50 more with the gate
+    still closed (PARK_N), and the gate opens when it ends."""
+    board = bypass_board()
+    board.prime_or_purge(1000, 1150.5)                   # edges 1001 .. 1150
+    board.run(1400)
+    gate = {now: raw.gate for now, raw, _ in board.ticks}
+    counts = {now: raw.step_count for now, raw, _ in board.ticks}
+    assert gate[1200] == 0 and gate[1201] == 1           # parked at 1200.5
+    assert counts[1200] == counts[1400] == 200
+    assert counts[1150] == 150
+
+
+def test_overlapping_purges_share_one_step_clock_and_one_park():
+    """I-1 (c). STEP = OR(GATED_STEP, PRIME_BYPASS_STEP) on one STEP_CLK: two holds at once
+    step at 1 kHz, not 2, and the gate stays closed until the last release's park ends."""
+    board = bypass_board()
+    board.prime_or_purge(1000, 2000)
+    board.prime_or_purge(1500.5, 2100.5)                 # union: edges 1001 .. 2100
+    board.run(2600)
+    gate = {now: raw.gate for now, raw, _ in board.ticks}
+    assert board.state.revs.steps == 1200                # 1100, parked on to 1200
+    assert gate[2200] == 0 and gate[2201] == 1
+
+
+def test_a_press_during_the_park_runs_on_and_parks_once():
+    board = bypass_board()
+    board.prime_or_purge(1000, 1150)                     # parks to 1200
+    board.prime_or_purge(1180.5, 1300.5)                 # pressed again during the park
+    board.run(1600)
+    gate = {now: raw.gate for now, raw, _ in board.ticks}
+    assert board.state.revs.steps == 400                 # 1001 .. 1300, parked on to 1400
+    assert gate[1199] == gate[1201] == gate[1400] == 0 and gate[1401] == 1
+
+
+def armed_bypass_board():
+    board = bypass_board()
+    board.run(BYPASS_ARMED_MS + 10)
+    assert board.arm_net == 1
+    return board
+
+
+@pytest.mark.parametrize("shape", ["while_disarmed", "during_a_dose", "inside_the_rate_gap"])
+def test_the_model_refuses_a_request_the_board_would_queue(shape):
+    """I-1 (b), M-3. The sequencer queues these (gen_juicer_sequencer.py:1149, :513); the model
+    has no queue, so it refuses them rather than dropping or starting them."""
+    if shape == "while_disarmed":
+        board = bypass_board()
+        board.request_dose(1000, 1)                      # inside the first frame: ARM_SW LOW
+        end = 1001
+    else:
+        board = armed_bypass_board()
+        a = BYPASS_ARMED_MS + 100
+        board.request_dose(a, 1)
+        board.request_dose(a + 150 if shape == "during_a_dose" else a + 249, 1)
+        end = a + 300
+    with pytest.raises(ValueError, match="queue"):
+        board.run(end)
+
+
+def test_a_request_exactly_the_rate_gap_after_a_dose_is_delivered():
+    board = armed_bypass_board()
+    a = BYPASS_ARMED_MS + 100
+    board.request_dose(a, 1)
+    board.request_dose(a + 250, 1)                       # 200 ms dose + the 50 ms gap
+    board.run(a + 600)
+    assert board.doses == [(a, 1), (a + 250, 1)]
+    assert board.state.revs.steps == 400
+
+
+@pytest.mark.parametrize("shape", ["arm_sw_withdrawn", "purge_pressed", "mcu_reset"])
+def test_the_model_refuses_arm_falling_during_a_dose(shape):
+    """I-1 (a). On the board the dose pauses (GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE,
+    gen_juicer_sequencer.py:1150, :1739-1748); the witness line's shape on its resume is
+    unresolved, so the model refuses it rather than keep stepping."""
+    board = armed_bypass_board()
+    a = BYPASS_ARMED_MS + 100
+    board.request_dose(a, 1)
+    if shape == "arm_sw_withdrawn":
+        board.at(a + 50.5, float_sw=1)
+    elif shape == "purge_pressed":
+        board.prime_or_purge(a + 50.5, a + 1000)
+    with pytest.raises(ValueError, match="pauses"):
+        board.run(a + 60)
+        if shape == "mcu_reset":
+            board.reset_mcu()
+
+
+def announced_air_flag(board):
+    anns = announcements(board)
+    return anns[0].air_sensor_fitted if anns else True
+
+
+@pytest.mark.parametrize("name", sorted(SCENARIOS))
+def test_every_scenario_decodes_exactly_what_the_board_delivered(name):
+    """I-1. No scenario may claim a delivery the witness line does not show, or show one the
+    board did not make: under the box's own 1 kHz snapshot, every delivered one-revolution dose
+    decodes as one Dose, and nothing else does."""
+    board = scenario_board(name)
+    assert all(n == 1 for _, n in board.doses), "only one-revolution doses are checked here"
+    dec = replace(OWN_1KHZ, air_sensor_fitted=announced_air_flag(board))
+    ev = board.events(dec)
+    assert len([e for e in ev if isinstance(e, Dose)]) == len(board.doses)
+    assert volume_ul(ev, dec) == 50.0 * len(board.doses)
+    assert not [e for e in board.events(DEC_MAX) if isinstance(e, Dose)] or board.doses
