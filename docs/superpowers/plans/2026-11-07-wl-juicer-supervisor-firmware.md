@@ -902,7 +902,7 @@ The suites and the mutation results are in `task-5-report.md`.
 > mutation ending QUIET with `DOSE_PULSE` (50 ms early) survives every test. Before this task drives
 > `ABD_OUT` from it, add one assertion that QUIET is held from each dose's start to 50 ms after its end.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 # tests/test_status_link.py
@@ -937,7 +937,7 @@ def test_chatter_at_tick_rate_is_coalesced_with_contiguous_seq():       # Review
     assert parse(last_line).why == expected_latest_mask
 ```
 
-- [ ] **Step 1b: The unfitted, bypassed build is the first build: make it correct and tested**
+- [x] **Step 1b: The unfitted, bypassed build is the first build: make it correct and tested**
   (added 2026-12-05, with the ABD05 deferred; parent §6.4, §12 "The unfitted, bypassed build")
 
   On the first boards J8 is empty and the bypass link is set. `ABD_OUT` is then **not** a
@@ -979,10 +979,31 @@ def test_chatter_at_tick_rate_is_coalesced_with_contiguous_seq():       # Review
   - **Mutations to show they can fail:** `withheld_by` ignoring `air_sensor_bypassed`;
     `announced_config` ignoring it; the tick reading `ABD_OUT` before the bypass is applied.
 
-- [ ] **Step 2: Run, and see them fail.** `python3 -m pytest tests/test_status_link.py tests/test_supervisor_reports.py -q`
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `python3 -m pytest tests/test_status_link.py tests/test_supervisor*.py -q -n auto`. Expected: all pass.
-- [ ] **Step 5: Commit** with `-m "supervisor + status_link: reason codes, armed from the gate, the status line with seq, CRC-8 and a 1 s heartbeat"`.
+- [x] **Step 2: Run, and see them fail.** `python3 -m pytest tests/test_status_link.py tests/test_supervisor_reports.py -q`
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `python3 -m pytest tests/test_status_link.py tests/test_supervisor*.py -q -n auto`. Expected: all pass.
+- [x] **Step 5: Commit** with `-m "supervisor + status_link: reason codes, armed from the gate, the status line with seq, CRC-8 and a 1 s heartbeat"`.
+
+**Done (Task 6).** `withheld_by` and the `REASON_*` bits are in `supervisor.py`; `should_arm` is
+`withheld_by(i) == 0`. The tick's step 7 sends the status line (`status_link.py`, whose
+docstring is the interface note's source) on the first tick, on a change of (armed, why, cfg)
+50 ms apart at closest, and every 1000 ms. `why` adds `announcing` while a frame plays, an arm is
+pending, or nothing else withholds ARM, so a disarmed line always says why.
+- **One-way, by test:** every scenario replayed with the line's bookkeeping scrambled and every
+  line replaced by noise drives the same ARM, CFG, clear and persist. Every tick of every
+  scenario reports exactly the reasons that hold, and none while ARM is on.
+- **H-4:** a latch still set on the tick its clear ends is `ovf=<n>,stuck`, never counted again.
+  This adds `,stuck` to the plan's `ovf=<u32>`; the longest line is then exactly 192 bytes.
+- **H-5:** `vbat=` is `filtered_mv`, `none` before the first window and after an unread one; the
+  module docstring says it can be stale.
+- **Step 1b and N-2:** the board model's QUIET is now the sheet's OR (gen_juicer_sequencer.py
+  :1156). It had been one flag that the previous dose's hold cleared at the next dose's start, so
+  at 4/s QUIET dropped for good after the first dose. At 4/s the hold fills the rate gap and
+  ABD_OUT reads L through the burst; a 1/s first-build scenario toggles it between doses.
+- Seven scenarios added. 30 mutations: 28 caught (L3, the checksum skipped, after one added
+  test); A2 (`armed` without the gate) and L2 (lower-case hex accepted) are equivalent.
+
+The suites and the mutation results are in `task-6-report.md`.
 
 ---
 

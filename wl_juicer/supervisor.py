@@ -15,6 +15,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from wl_juicer.status_link import (
+    WHY_NAMES,
+    StatusReport,
+    config_text,
+    format_status_line,
+    fw_version_fits,
+)
 from wl_juicer.witness import JuicerConfig, Transition
 
 # The STEPPER's full-step count: 1.8 deg/step x 200 = 360 deg of the MOTOR shaft.
@@ -138,14 +145,33 @@ def preset_is_legal(steps: int) -> bool:
     return MIN_REVOLUTIONS <= steps // STEPS_PER_REVOLUTION <= MAX_REVOLUTIONS
 
 
+# The reasons ARM is withheld, as bits (plan 2026-11-07 Task 6). The status line names them in
+# this order (status_link.WHY_NAMES): bit k is REASON_NAMES[k].
+REASON_AIR = 1
+REASON_FLOAT = 2
+REASON_BATTERY = 4
+REASON_PRESET = 8
+REASON_GATE = 16
+REASON_ANNOUNCING = 32     # never from withheld_by: a frame playing, or an arm or announcement due
+REASON_NAMES = WHY_NAMES
+
+
+def withheld_by(i: ArmInputs) -> int:
+    """Every input that withholds ARM, as REASON_* bits; 0 means nothing does.
+
+    Air is a reason only without the bypass link: with the link set (the first build, J8 empty)
+    ABD_OUT is ignored whatever it reads (spec 6.4). A closed gate is a reason like the others:
+    ARM_SW asserted into it can only ever be a HIGH on the witness line that ends when the gate
+    opens (N-2). Never REASON_ANNOUNCING, which is the arming sequence's, not an input's."""
+    return ((REASON_AIR if i.abd_out_high and not i.air_sensor_bypassed else 0)
+            | (REASON_FLOAT if not i.reservoir_above_float else 0)
+            | (REASON_BATTERY if not i.battery_ok else 0)
+            | (REASON_PRESET if not preset_is_legal(i.dip_preset_steps) else 0)
+            | (REASON_GATE if not i.gate_open else 0))
+
+
 def should_arm(i: ArmInputs) -> bool:
-    # A closed gate refuses first: ARM_SW asserted into it can only ever be a HIGH on the
-    # witness line that ends when the gate opens (N-2).
-    if not i.gate_open or not i.battery_ok or not i.reservoir_above_float:
-        return False
-    if not preset_is_legal(i.dip_preset_steps):
-        return False
-    return (not i.abd_out_high) or i.air_sensor_bypassed
+    return withheld_by(i) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -430,8 +456,16 @@ def elapsed_ms(now_ms: int, since_ms: int) -> int:
 
 @dataclass(frozen=True)
 class BuildInfo:
-    policy_generation: int
-    fw_version: str
+    policy_generation: int    # 0-7; 0 is an untagged development build
+    fw_version: str           # the full semantic version and git hash, as the status line says it
+
+    def __post_init__(self) -> None:
+        # Checked here, once, so that no tick can fail to format its line.
+        if type(self.policy_generation) is not int or not 0 <= self.policy_generation <= 7:
+            raise ValueError(f"policy_generation must be 0-7, got {self.policy_generation!r}")
+        if not fw_version_fits(self.fw_version):
+            raise ValueError(f"fw_version must be 1-32 of [0-9A-Za-z.+_-], got "
+                             f"{self.fw_version!r}")
 
 
 @dataclass(frozen=True)
@@ -484,6 +518,9 @@ class TickOutputs:
     # The revolution count to append to the flash log after this tick (Task 15), or None.
     # Never set on a tick that leaves a frame playing: an erase there would stall it.
     persist_revs: int | None
+    # The status line to send after this tick (status_link's format), or None. Output only:
+    # nothing in the tick reads it back.
+    report: bytes | None
 
 
 # ---------------------------------------------------------------------------
@@ -501,13 +538,16 @@ class OverflowMonitor:
     count: int                  # the running count of overflows this session (not persisted)
     prev_latched: bool          # the latch as the last tick read it
     clr_until_ms: int | None    # the clear is asserted on ticks before this ms, or None
+    # The latch read set on the tick its clear ended, and on every tick since: a hardware fault
+    # (Task 4 review 1, H-4), reported on the status line, never counted again.
+    stuck: bool = False
 
     @classmethod
     def at_power_up(cls) -> OverflowMonitor:
         """Nothing seen yet. prev_latched is False, so a latch found set on the first tick is
         a change: counted, and cleared (Review Focus 4). POR clears the latch in hardware, but
         an MCU-only reset (the IWDG) does not."""
-        return cls(0, False, None)
+        return cls(0, False, None, False)
 
 
 def overflow_step(o: OverflowMonitor, latched: bool, now_ms: int) -> tuple[OverflowMonitor, bool]:
@@ -515,14 +555,23 @@ def overflow_step(o: OverflowMonitor, latched: bool, now_ms: int) -> tuple[Overf
 
     Each low-to-high change of the latch counts one overflow and asserts the clear for
     OVERFLOW_CLR_MS, timed from now_ms. A latch that stays set (stuck, or not yet cleared) is one
-    overflow, however long it stays. A tick that comes late past the clear's end ends it."""
+    overflow, however long it stays. A tick that comes late past the clear's end ends it.
+
+    `stuck` (Task 4 review 1, H-4): the latch read set on the tick that ends the clear. That tick
+    reads it while the last tick's clear still holds QUEUE_OVERFLOW_CLR_N LOW, which forces the
+    latch's output to NOT OVERFLOW_EVENT_N, so it can read set only if OVERFLOW_EVENT_N is stuck
+    LOW or the PB13 path is stuck HIGH. A repeated clear would fix neither, so none is made: the
+    fault is reported for as long as the latch reads set, and not counted as another overflow.
+    The first tick that reads it clear ends it; a set after that is a new overflow."""
     count, clr_until = o.count, o.clr_until_ms
     if latched and not o.prev_latched:
         count += 1
         clr_until = (now_ms + OVERFLOW_CLR_MS) & MS_CLOCK_MASK
     # Before clr_until on the modular clock: 1..OVERFLOW_CLR_MS ms still to go.
     clear = clr_until is not None and 0 < elapsed_ms(clr_until, now_ms) <= OVERFLOW_CLR_MS
-    return OverflowMonitor(count, latched, clr_until if clear else None), clear
+    clear_ends_now = clr_until is not None and not clear
+    stuck = latched and (o.stuck or clear_ends_now)
+    return OverflowMonitor(count, latched, clr_until if clear else None, stuck), clear
 
 
 # Revolutions since the tube change.
@@ -684,6 +733,10 @@ class SupervisorState:
     revs: RevolutionMonitor
     battery: BatteryMonitor
     vrefint_cal: int       # the chip's VREFINT_CAL, read once by the platform at power-up
+    # The status line's own bookkeeping. Nothing that decides ARM, CFG or a persist reads them.
+    report_seq: int = 0                 # the seq the next line carries
+    last_report_ms: int | None = None   # now_ms of the last line sent, None before the first
+    last_report_key: tuple | None = None  # its (armed, why, cfg)
 
     @classmethod
     def at_power_up(cls, now_ms: int, stored_revs: int = 0,
@@ -699,7 +752,7 @@ class SupervisorState:
             raise ValueError(f"vrefint_cal must be a uint16 int, got {vrefint_cal!r}")
         return cls(LoopState(), None, False, 1, OverflowMonitor.at_power_up(),
                    RevolutionMonitor.at_power_up(stored_revs),
-                   BatteryMonitor.at_power_up(now_ms), vrefint_cal)
+                   BatteryMonitor.at_power_up(now_ms), vrefint_cal, 0, None, None)
 
 
 def frame_segments(frame) -> tuple[tuple[int, int], ...]:
@@ -738,6 +791,29 @@ def execute_actions(actions, now_ms: int, arm_sw: bool, cfg_net: int):
     return arm_sw, cfg_net, None
 
 
+# The status line (plan 2026-11-07 Task 6, "Decisions"): a line at once when (armed, why, cfg)
+# changes, but never sooner than REPORT_MIN_SPACING_MS after the last one, and a line at least
+# every REPORT_HEARTBEAT_MS. Both are measured from now_ms, like every duration in the tick.
+REPORT_HEARTBEAT_MS = 1000
+REPORT_MIN_SPACING_MS = 50
+U32_MAX = 0xFFFF_FFFF
+
+
+def report_why(inputs: ArmInputs, loop: LoopState, player: FramePlayer | None,
+               armed: bool) -> int:
+    """The line's `why` after a tick: 0 while armed. Otherwise withheld_by(inputs), with
+    REASON_ANNOUNCING while a frame plays, while an arm is pending, or while nothing withholds
+    ARM. The last is the one tick on which the box is disarmed only because it has yet to
+    announce (after a configuration change while armed, or a frame whose configuration no longer
+    matches the DIP word): loop_step announces on the next. So a disarmed line always says why."""
+    if armed:
+        return 0
+    why = withheld_by(inputs)
+    if player is not None or loop.pending_arm or why == 0:
+        why |= REASON_ANNOUNCING
+    return why
+
+
 def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
                     build: BuildInfo) -> tuple[SupervisorState, TickOutputs]:
     """One 1 ms tick of the supervisor: (new state, the MCU's output levels and a persist
@@ -764,12 +840,19 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
        for the first tick that leaves none playing (Review Focus 5): the platform appends to the
        flash log after the tick, and an erase there would stretch a 20 ms config pulse past the
        decoder's 35 ms ceiling. At most one persist is requested per tick.
+    7. Last, the status line, from the state after 1-6 (status_link's module docstring is its
+       contract). `armed` is ARM_SW as now driven AND the gate as this tick read it (R1); `why`
+       is report_why; `cfg` is the configuration the DIP word and the bypass link give now. A
+       line is sent on the first tick, on a change of (armed, why, cfg) once
+       REPORT_MIN_SPACING_MS has passed since the last line, and whenever REPORT_HEARTBEAT_MS
+       has. It carries seq, then seq advances by 1, wrapping at 2**32. Nothing in 1-6 reads the
+       line or its bookkeeping, so the line cannot change ARM: it is one-way.
 
     loop_step is the 50 ms pass's. Its "next pass after the frame" is now the first tick at or
     after the frame's end, and the inputs it decides on are that tick's. After a cancel it sees
     the box disarmed, so it re-announces on should_arm, which needs the gate open, on that tick
     or a later one. A closure while armed makes should_arm false, so loop_step withdraws ARM_SW
-    on the first tick that reads it. `build` is not read yet.
+    on the first tick that reads it. `build` is read only by the status line (7).
     """
     revs = revolution_step(s.revs, raw.step_count,
                            tube_reset_pressed_from_level(raw.tube_button), now_ms)
@@ -787,12 +870,38 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     if player is None and persist_due(revs):
         persist_revs = revs.revs
         revs = replace(revs, saved_revs=persist_revs)
+    report, seq, last_ms, last_key = _status_line(s, inputs, loop, player, overflow, revs,
+                                                  battery, now_ms, build)
     return (SupervisorState(loop, player, arm_sw, cfg_net, overflow, revs, battery,
-                            s.vrefint_cal),
+                            s.vrefint_cal, seq, last_ms, last_key),
             TickOutputs(arm_sw_mcu=arm_sw_mcu_level(arm_sw),
                         cfg_pulse_mcu=cfg_pulse_mcu_level(cfg_net),
                         overflow_clr_mcu=overflow_clr_mcu_level(clear),
-                        persist_revs=persist_revs))
+                        persist_revs=persist_revs,
+                        report=report))
+
+
+def _status_line(s: SupervisorState, inputs: ArmInputs, loop: LoopState,
+                 player: FramePlayer | None, overflow: OverflowMonitor, revs: RevolutionMonitor,
+                 battery: BatteryMonitor, now_ms: int, build: BuildInfo):
+    """Step 7 of supervisor_tick: (line or None, report_seq, last_report_ms, last_report_key)
+    after this tick. The counts saturate at 2**32 - 1, which plan Task 11 (H-2) bounds."""
+    armed = loop.armed and inputs.gate_open
+    why = report_why(inputs, loop, player, armed)
+    config = (announced_config(inputs, NOMINAL_REVOLUTION_PERIOD_MS, NOMINAL_UL_PER_DOSE)
+              if preset_is_legal(inputs.dip_preset_steps) else None)
+    key = (armed, why, config_text(config, inputs.dip_preset_steps))
+    if s.last_report_ms is not None:
+        since = elapsed_ms(now_ms, s.last_report_ms)
+        if since < REPORT_HEARTBEAT_MS and (key == s.last_report_key
+                                           or since < REPORT_MIN_SPACING_MS):
+            return None, s.report_seq, s.last_report_ms, s.last_report_key
+    line = format_status_line(StatusReport(
+        seq=s.report_seq, armed=armed, why=why, vbat_mv=battery.filtered_mv,
+        revs=min(revs.revs, U32_MAX), ovf=min(overflow.count, U32_MAX),
+        gen=build.policy_generation, fw=build.fw_version, cfg=key[2],
+        ovf_stuck=overflow.stuck))
+    return line, (s.report_seq + 1) & U32_MAX, now_ms, key
 
 
 def _arm_policy(s: SupervisorState, inputs: ArmInputs, now_ms: int):

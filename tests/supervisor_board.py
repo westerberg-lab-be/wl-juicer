@@ -169,6 +169,7 @@ class BoardModel:
         self.persists: list[tuple[int, int]] = []
         self.env = dict(ENV_DEFAULTS)
         self.dose_pulse, self.quiet = 0, 0
+        self._quiet_until: float | None = None     # the latest dose's end + QUIET_AFTER_DOSE_MS
         self.doses: list[tuple[float, int]] = []    # every dose delivered, (ms, revolutions)
         self._dose_end: float | None = None          # the running dose's end, or None
         self._last_dose_end: float | None = None
@@ -189,6 +190,7 @@ class BoardModel:
                                                  vrefint_cal)
         self.arm_net, self.cfg_net = 0, 1          # outputs floating: the board's pulls
         self.arm_writes: list[tuple[int, int]] = []  # every change of ARM_SW_MCU, (ms, level)
+        self.lines: list[tuple[int, bytes]] = []    # every status line the MCU sent, (ms, line)
         # Every tick, as (now_ms the MCU saw, what it read, what it drove), and an McuReset
         # where reset_mcu() ran, in the order they happened.
         self.ticks: list = []
@@ -312,9 +314,10 @@ class BoardModel:
         end = at_ms + revolutions * STEPS_PER_REV * STEP_MS
         self._dose_end = end
         self.dose_pulse, self.quiet = 1, 1
+        quiet_until = self._quiet_until = end + QUIET_AFTER_DOSE_MS
         self._step_runs.append([at_ms, end])
         self._schedule(end, self._end_dose_pulse)
-        self._schedule(end + QUIET_AFTER_DOSE_MS, self._end_quiet)
+        self._schedule(quiet_until, lambda: self._end_quiet(quiet_until))
 
     def _end_dose_pulse(self) -> None:
         self.dose_pulse = 0
@@ -354,8 +357,13 @@ class BoardModel:
         self._bypass_run = None
         self.env["gate"] = 1
 
-    def _end_quiet(self) -> None:
-        self.quiet = 0
+    def _end_quiet(self, at_ms: float) -> None:
+        """QUIET = OR(OR(DOSE_ACTIVE, GUARD_PULSE), QUIET_SW) (gen_juicer_sequencer.py:1156):
+        HIGH while any dose's [start, end + 50) covers it. A dose that starts exactly the rate
+        gap after the last one ends starts on the instant the last one's hold ends, so this
+        hold's end leaves QUIET alone when a later dose has already raised it."""
+        if at_ms >= self._quiet_until:
+            self.quiet = 0
 
     def _overflow_event(self, t_ms: float) -> None:
         sets = self.overflow_clr_n == 1
@@ -436,6 +444,8 @@ class BoardModel:
         if out.persist_revs is not None:
             self.persists.append((t_ms, out.persist_revs))
             self.flash_revs = out.persist_revs
+        if out.report is not None:
+            self.lines.append((t_ms, out.report))
         self._record()
 
     def _drive_arm(self, level: int) -> None:
@@ -954,3 +964,141 @@ def r85_opens_mid_session_on_a_5_v_pack():
     board = BoardModel(None)
     board.at(ARMED_MS + 500.5, vbat_raw=ADC_FULL_SCALE, vbat_mv=5000)
     return board.run(ARMED_MS + 500.5 + 4000)
+
+
+# ------------------------------- the first build: unfitted and bypassed (plan 2026-11-07 Task 6)
+#
+# Step 1b. On the first boards J8 is empty and the bypass link is set. ABD_OUT is then not a
+# steady level: its pull-up to +5V_ABD reads H (air) between doses, and QUIET drops that rail for
+# every dose, so it reads L from each dose's start to 50 ms after its end (parent spec 6.4, 12).
+
+class EmptyJ8:
+    """The board's script for an empty J8: before every tick it drives ABD_OUT from QUIET (H when
+    QUIET is off, L while it is on), and logs (tick ms, board.quiet) in `quiet`."""
+
+    def __init__(self, then: Callable[[BoardModel], None] | None = None):
+        self.quiet: list[tuple[float, int]] = []
+        self.then = then
+
+    def __call__(self, board: BoardModel) -> None:
+        self.quiet.append((board.t, board.quiet))
+        board.env["abd_out"] = 0 if board.quiet else 1
+        if self.then is not None:
+            self.then(board)
+
+
+def first_build_board(link=True, **kw) -> BoardModel:
+    """A board with J8 empty and, with `link`, the bypass link set (AIR_SENSOR_BYPASS LOW)."""
+    board = BoardModel(EmptyJ8(), **kw)
+    if link:
+        board.at(board.start_ms, bypass=0)
+    return board
+
+
+FIRST_BUILD_DOSES_FROM_MS = BYPASS_ARMED_MS + 100
+
+
+@scenario("first_build_twenty_doses_at_4_per_s")
+def first_build_twenty_doses_at_4_per_s():
+    """The first build's session: link set, J8 empty, armed, then 20 one-revolution doses at 4/s.
+    Each holds QUIET for its 200 ms and 50 ms after, which at 4/s is exactly the 50 ms rate gap:
+    QUIET is held from the first dose's start to 50 ms after the last one's end, and ABD_OUT reads
+    L throughout the burst."""
+    board = first_build_board()
+    one_rev_doses(board, FIRST_BUILD_DOSES_FROM_MS, 20)
+    return board.run(FIRST_BUILD_DOSES_FROM_MS + 19 * 250 + 200 + 50 + 1500)
+
+
+@scenario("first_build_eight_doses_at_1_per_s")
+def first_build_eight_doses_at_1_per_s():
+    """As above at 1/s: ABD_OUT reads L for each dose and 50 ms after, and H (air) for the 750 ms
+    between, all while armed."""
+    board = first_build_board()
+    one_rev_doses(board, FIRST_BUILD_DOSES_FROM_MS, 8, every_ms=1000)
+    return board.run(FIRST_BUILD_DOSES_FROM_MS + 7 * 1000 + 200 + 50 + 1500)
+
+
+# The lead of the first build's first frame runs from BATTERY_FIRST_OK_MS for 1450 ms, then its
+# pulses; it ends at BYPASS_ARMED_MS, the arming tick. Each change lands half a millisecond after
+# a tick, so the next tick is the first to read it.
+AWKWARD_ABD_OUT = (
+    (BATTERY_FIRST_OK_MS + 700.5, 1), (BATTERY_FIRST_OK_MS + 1200.5, 0),      # in the lead
+    (BATTERY_FIRST_OK_MS + 1480.5, 1), (BATTERY_FIRST_OK_MS + 1600.5, 0),     # among the pulses
+    (BATTERY_FIRST_OK_MS + 2000.5, 1), (BATTERY_FIRST_OK_MS + 2010.5, 0),     # in the tail
+    (BYPASS_ARMED_MS - 0.5, 1), (BYPASS_ARMED_MS + 0.5, 0),                   # the arming tick
+)
+
+
+def first_build_held_low_or_toggled(toggles=()) -> BoardModel:
+    """The link set, no script: ABD_OUT held L (liquid), or changed at each (ms, level)."""
+    board = BoardModel(None)
+    board.at(0, bypass=0, abd_out=0)
+    for t, level in toggles:
+        board.at(t, abd_out=level)
+    return board.run(BYPASS_ARMED_MS + 1000)
+
+
+@scenario("first_build_abd_out_toggled_at_awkward_moments")
+def first_build_abd_out_toggled_at_awkward_moments():
+    return first_build_held_low_or_toggled(AWKWARD_ABD_OUT)
+
+
+FIRST_BUILD_GATE_OPENS_MS = 2000.5
+
+
+def first_build_gate_opening(link):
+    """J8 empty, the gate closed from power-up until FIRST_BUILD_GATE_OPENS_MS. With the link the
+    box announces and arms; without it (parent spec 12's bench control) ABD_OUT reads air
+    between doses and the box never arms."""
+    board = first_build_board(link=link)
+    board.at(0, gate=0)
+    board.at(FIRST_BUILD_GATE_OPENS_MS, gate=1)
+    return board.run(FIRST_BUILD_GATE_OPENS_MS + BYPASS_FRAME_MS + 1500)
+
+
+@scenario("first_build_gate_opening_with_the_link")
+def first_build_gate_opening_with_the_link():
+    return first_build_gate_opening(link=True)
+
+
+@scenario("first_build_gate_opening_with_the_link_removed")
+def first_build_gate_opening_with_the_link_removed():
+    return first_build_gate_opening(link=False)
+
+
+# ------------------------------------------------- the status line (plan 2026-11-07 Task 6)
+
+CHATTER_UNTIL_MS = 6000
+
+
+def chattering_float(board: BoardModel) -> None:
+    """Review Focus 3: a bouncing float switch, open and closed on alternate ticks until
+    CHATTER_UNTIL_MS, then open (the reservoir low)."""
+    board.env["float_sw"] = int(board.t) % 2 if board.t < CHATTER_UNTIL_MS else 1
+
+
+@scenario("a_float_switch_chattering_at_the_tick_rate")
+def a_float_switch_chattering_at_the_tick_rate():
+    return BoardModel(chattering_float).run(CHATTER_UNTIL_MS + 4000)
+
+
+STUCK_FROM_MS, STUCK_UNTIL_MS = BYPASS_ARMED_MS + 300, BYPASS_ARMED_MS + 2300
+OVERFLOW_AFTER_STUCK_MS = BYPASS_ARMED_MS + 3000.5
+
+
+def latch_stuck_set(board: BoardModel) -> None:
+    """Task 4 review 1, H-4: PB13's path stuck HIGH from STUCK_FROM_MS (the MCU reads the latch
+    set whatever its clear does), and healthy again from STUCK_UNTIL_MS."""
+    if STUCK_FROM_MS <= board.t < STUCK_UNTIL_MS:
+        board.overflow_latch = 1
+    elif board.t == STUCK_UNTIL_MS:
+        board.overflow_latch = 0
+
+
+@scenario("overflow_latch_stuck_set_while_armed")
+def overflow_latch_stuck_set_while_armed():
+    """Armed on the first build's board; the latch reads set for 2 s, then a real overflow."""
+    board = BoardModel(latch_stuck_set)
+    board.at(0, bypass=0, abd_out=1)
+    board.overflow_at(OVERFLOW_AFTER_STUCK_MS)
+    return board.run(OVERFLOW_AFTER_STUCK_MS + 1500)

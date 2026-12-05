@@ -1,0 +1,184 @@
+# tests/test_status_link.py
+"""The status line's codec (plan 2026-11-07 Task 6): format, parse and CRC-8.
+
+One line, from the plan's "Decisions":
+`JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> revs=<u32> ovf=<u32> gen=<0-7>
+fw=<version> cfg=<text> *HH\\r\\n`."""
+import itertools
+
+import pytest
+
+from wl_juicer.status_link import (
+    FW_VERSION_MAX_LEN,
+    REPORT_MAX_LEN,
+    STATUS_PREFIX,
+    WHY_NAMES,
+    StatusReport,
+    config_text,
+    crc8,
+    format_status_line,
+    parse_status_line,
+)
+from wl_juicer.witness import JuicerConfig
+
+U32_MAX = 2**32 - 1
+
+
+def r(**kw):
+    fields = dict(seq=1042, armed=False, why=1, vbat_mv=7410, revs=12873, ovf=0, gen=1,
+                  fw="1.0.0+abc1234", cfg="2rev,air,float")
+    fields.update(kw)
+    return StatusReport(**fields)
+
+
+def fmt(vbat_mv):
+    return format_status_line(r(vbat_mv=vbat_mv))
+
+
+def flip(line: bytes, i: int, bit: int = 0x01) -> bytes:
+    return line[:i] + bytes([line[i] ^ bit]) + line[i + 1:]
+
+
+def with_crc(body: bytes) -> bytes:
+    """A line with this body and its correct checksum: a format error that the CRC passes."""
+    return body + b" *%02X\r\n" % crc8(body)
+
+
+GOOD_BODY = (b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "
+             b"fw=1.0.0+abc1234 cfg=2rev,air,float")
+
+
+def test_crc8_known_answer():
+    """CRC-8, poly 0x07, init 0x00, no reflection, no final XOR (CRC-8/SMBUS)."""
+    assert crc8(b"123456789") == 0xF4
+    assert crc8(b"") == 0x00
+
+
+def test_a_line_has_the_spec_fields_in_order_and_a_crc():
+    line = format_status_line(r())
+    assert line.startswith(b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "
+                           b"fw=1.0.0+abc1234 cfg=2rev,air,float *")
+    assert line.endswith(b"\r\n") and int(line[-4:-2], 16) == crc8(line[:line.index(b" *")])
+    assert line == with_crc(GOOD_BODY)
+    assert line[-4:-2] == line[-4:-2].upper()             # HH is upper-case hex
+    assert STATUS_PREFIX == "JUICER"
+
+
+def test_why_names_are_the_plans_in_order():
+    assert WHY_NAMES == ("air", "float", "battery", "preset", "gate", "announcing")
+    assert b" why=none " in format_status_line(r(why=0))
+    assert b" why=air,float,battery,preset,gate,announcing " in format_status_line(r(why=63))
+    assert b" why=float,gate " in format_status_line(r(why=2 | 16))
+
+
+@pytest.mark.parametrize("mask", range(64))
+def test_parse_round_trips_every_reason_combination(mask):
+    assert parse_status_line(format_status_line(r(why=mask))) == r(why=mask)
+
+
+def test_parse_round_trips_the_other_fields():
+    for report in (r(armed=True, why=0), r(vbat_mv=None), r(seq=0), r(seq=U32_MAX),
+                   r(revs=0, ovf=U32_MAX, gen=0), r(gen=7), r(ovf=3, ovf_stuck=True),
+                   r(fw="0.0.0-test"), r(fw="x" * FW_VERSION_MAX_LEN), r(cfg="bad:201"),
+                   r(cfg="4rev,noair,nofloat"), r(vbat_mv=0), r(vbat_mv=9990)):
+        assert parse_status_line(format_status_line(report)) == report
+
+
+def test_a_corrupted_byte_fails_the_checksum():
+    for line in (format_status_line(r()), format_status_line(r(ovf=3, ovf_stuck=True))):
+        for i, bit in itertools.product(range(len(line) - 2), (1, 2, 4, 8, 16, 32, 64, 128)):
+            with pytest.raises(ValueError):
+                parse_status_line(flip(line, i, bit))
+
+
+def test_the_longest_possible_line_fits():
+    cfgs = ([config_text(JuicerConfig(n, 300.0, 0.0, air, flt), n * 200)
+             for n in range(1, 5) for air in (True, False) for flt in (True, False)]
+            + [config_text(None, steps) for steps in (0, 65535)])
+    longest = max((format_status_line(StatusReport(
+        seq=U32_MAX, armed=False, why=63, vbat_mv=vbat, revs=U32_MAX, ovf=U32_MAX, gen=7,
+        fw="9" * FW_VERSION_MAX_LEN, cfg=cfg, ovf_stuck=True))
+        for cfg in cfgs for vbat in (None, 9999)), key=len)
+    assert len(longest) <= REPORT_MAX_LEN == 192
+
+
+def test_vbat_is_truncated_to_centivolts_and_none_without_a_reading():
+    assert b"vbat=7.41 " in fmt(7419) and b"vbat=none " in fmt(None)
+    assert b"vbat=6.54 " in fmt(6549)            # truncated, never rounded up past 6.55
+    assert b"vbat=0.00 " in fmt(0) and b"vbat=9.99 " in fmt(9999) and b"vbat=7.05 " in fmt(7050)
+    assert parse_status_line(fmt(7419)).vbat_mv == 7410
+
+
+def test_config_text_is_revolutions_and_the_two_capability_flags_or_bad():
+    assert config_text(JuicerConfig(2, 300.0, 0.0, True, True), 400) == "2rev,air,float"
+    assert config_text(JuicerConfig(1, 300.0, 0.0, False, True), 200) == "1rev,noair,float"
+    assert config_text(JuicerConfig(4, 300.0, 0.0, False, False), 800) == "4rev,noair,nofloat"
+    assert config_text(None, 201) == "bad:201"
+    assert config_text(None, 0) == "bad:0"
+
+
+def test_an_overflow_latch_stuck_after_its_clear_is_marked_on_the_count():
+    """Task 4 review 1, H-4: a hardware fault, not one more overflow."""
+    assert b" ovf=3,stuck gen=1 " in format_status_line(r(ovf=3, ovf_stuck=True))
+    assert b" ovf=3 gen=1 " in format_status_line(r(ovf=3))
+
+
+@pytest.mark.parametrize("kw", [
+    dict(seq=-1), dict(seq=U32_MAX + 1), dict(why=64), dict(why=-1), dict(vbat_mv=10_000),
+    dict(vbat_mv=-1), dict(revs=U32_MAX + 1), dict(ovf=-1), dict(gen=8), dict(gen=-1),
+    dict(fw=""), dict(fw="x" * (FW_VERSION_MAX_LEN + 1)), dict(fw="1.0 beta"), dict(fw="1*0"),
+    dict(cfg="2rev,air"), dict(cfg="bad:65536"), dict(cfg="5rev,air,float"), dict(cfg=""),
+    dict(armed=True, why=1), dict(armed=1), dict(ovf_stuck=1), dict(seq=True), dict(seq=1.0),
+])
+def test_a_report_the_line_cannot_carry_is_refused(kw):
+    """Every field is range-checked, and a line never reports a reason while it reports ARM on."""
+    with pytest.raises((ValueError, TypeError)):
+        format_status_line(r(**kw))
+
+
+@pytest.mark.parametrize("body", [
+    b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 gen=1 ovf=0 "      # fields swapped
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=1042 armed=0 why=float,air vbat=7.41 revs=12873 ovf=0 gen=1 "  # names reordered
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=01042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "      # leading zero
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=4294967296 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "  # past u32
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=1042 armed=1 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "       # armed + reason
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=1042 armed=0 why= vbat=7.41 revs=12873 ovf=0 gen=1 "          # empty why
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=1042 armed=0 why=air vbat=7.4 revs=12873 ovf=0 gen=1 "        # one decimal
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=8 "       # gen past 7
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER  seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "      # two spaces
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "       # extra field
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float x=1",
+    b"WLJUICE seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "      # wrong prefix
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0,full gen=1 "  # unknown ovf mark
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+])
+def test_a_line_with_a_good_checksum_and_a_bad_format_is_refused(body):
+    with pytest.raises(ValueError):
+        parse_status_line(with_crc(body))
+
+
+def test_the_framing_is_exact():
+    line = with_crc(GOOD_BODY)
+    assert parse_status_line(line) == r()
+    for bad in (line[:-2] + b"\n", line[:-2], line[:-4] + line[-4:-2].lower() + b"\r\n",
+                line + b"\r\n", b"\x00" + line, line.replace(b" *", b"*")):
+        with pytest.raises(ValueError):
+            parse_status_line(bad)
+
+
+def test_a_wrong_checksum_on_a_well_formed_line_says_so():
+    """A reader can tell a corrupted line from a malformed one."""
+    good = with_crc(GOOD_BODY)
+    bad = good[:-4] + b"%02X" % (crc8(GOOD_BODY) ^ 0x01) + b"\r\n"
+    with pytest.raises(ValueError, match="checksum"):
+        parse_status_line(bad)
