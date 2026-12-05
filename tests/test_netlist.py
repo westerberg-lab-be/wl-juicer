@@ -322,13 +322,15 @@ def test_reachability_catches_a_spare_mcu_pin_wired_into_the_witness_input(graph
     # could certify a dose outright, which makes them the two most consequential nets
     # added in this round.
     ("IDX_FRESH_S1", "DOSE_PULSE"), ("IDX_FRESH_SYNC", "DOSE_PULSE"),
-    # Task 9d Step 8g -- the index hold. Every one reaches the samplers' arming input and so
-    # the stall latch. `ENC_Z_N` is the one net in the witness chain whose driver sits on the
-    # INTERFACE sheet (a spare unit of its input Schmitt), which is exactly where a walk that
-    # had stopped crossing sheets would lose it. A supervisor able to hold `ZHOLD_N` HIGH
-    # would quietly reopen Step 8g's hole, so it is listed like `REV_ARM` above.
-    ("ENC_Z_N", "DOSE_PULSE"), ("ZHOLD_1", "DOSE_PULSE"), ("ZHOLD_N", "DOSE_PULSE"),
-    ("DA_OR_ZHOLD", "DOSE_PULSE"),
+    # Task 9d Step 8g -- NEAR (NB, ruling R-L43; W''s index hold on the same parts until
+    # then). Every one reaches the samplers' arming input and so the stall latch. `ENC_Z_N`
+    # is the one net in the witness chain whose driver sits on the INTERFACE sheet (a spare
+    # unit of its input Schmitt), which is exactly where a walk that had stopped crossing
+    # sheets would lose it. A supervisor able to hold `NEAR_N` HIGH would quietly reopen
+    # Step 8g's hole, so it is listed like `REV_ARM` above; NEAR_1 and NEAR_2 hold each
+    # other's reset, so either one held LOW would do the same.
+    ("ENC_Z_N", "DOSE_PULSE"), ("NEAR_1", "DOSE_PULSE"), ("NEAR_2", "DOSE_PULSE"),
+    ("NEAR_N", "DOSE_PULSE"), ("DA_OR_NEAR", "DOSE_PULSE"),
 ])
 def test_reachability_catches_a_spare_mcu_pin_on_any_net_the_witness_stage_gained(
         graph, supervisor, net, target):

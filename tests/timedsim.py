@@ -94,7 +94,8 @@ kicad-happy:digikey). Each figure is at VCC = 4.5 V, CL = 50 pF:
     20 ns typ and 32 ns max at 25 C, 40 ns max for the SN74HCT14 at -40 to 85 C. The row
     above, unchanged. It now covers TWO placed packages, both this part: the sequencer's
     shared inverter (DIR, PRIME_ACTIVE, PURGE_ACTIVE, SET_BAR, POR, POR_N) and the interface
-    sheet's input Schmitt, whose spare second unit is the index hold's inverter. A
+    sheet's input Schmitt, whose spare second unit is NEAR's inverter (W''s index hold's
+    until Task 9d Step 8g's NB). A
     combinational part, so it has no pulse-width, setup or hold figure. Its input
     thresholds (p.5: VT+ 1.2-1.9 V, VT- 0.5-1.2 V at 25 C) are far inside the encoder's
     rail-to-rail Z.
