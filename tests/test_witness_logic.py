@@ -126,8 +126,10 @@ PARK))`. That OR and that AND are real placed gates on the control row, not an a
 harness cannot keep modelling a connection that the schematic has lost.
 """
 import collections
+import contextlib
 import copy
 import math
+import subprocess
 import sys
 from pathlib import Path
 
@@ -2828,6 +2830,77 @@ def near_never_clears(graph):
     return rewired(graph, {(ref1, m1["C"]): "GND", (ref2, m2["C"]): "GND"})
 
 
+PRE_8G = "a4ce7c0"      # Task 9d Step 8f done: the board Step 8g started from
+PRE_8G_PARTS = {"74HC86": 1, "74HC74": 8, "74LS27": 1, "74LS20": 2, "74HC00": 3,
+                "74HC14": 1, "74LS32": 2, "74HC193": 2, "74LS08": 2}
+
+
+def the_board_before_step_8g(sheets_dir):
+    """THE REAL NETLIST STEP 8g STARTED FROM, read out of git rather than rebuilt: commit
+    `a4ce7c0`'s own six sheets, written into `sheets_dir` and read by the same
+    `build_graph()`. Step 8f's A only -- `REV_ARM_EN` = OR(`DOSE_PULSE`, `DOSE_ACTIVE`), no
+    NEAR, no W' -- with that board's own gates and so its own delays, which `without_near`
+    (a rewire of the placed board, logically the same) does not have (Step 8g fix review 1,
+    M2; NB placement review 1, M5). Asserted to be that board before it is returned.
+    Returns None where this checkout has no git history (a `git archive` copy); the tests
+    that use it then compare against `without_near` alone, and
+    `test_the_real_board_before_step_8g_is_available` is skipped, so the gap shows."""
+    try:
+        names = subprocess.run(
+            ["git", "ls-tree", "--name-only", PRE_8G, "hardware/juicer/sheets/"],
+            cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout.split()
+        for name in names:
+            (sheets_dir / Path(name).name).write_bytes(subprocess.run(
+                ["git", "show", f"{PRE_8G}:{name}"], cwd=REPO_ROOT, capture_output=True,
+                check=True).stdout)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    g = build_graph(sheets_dir)
+    assert "NEAR_N" not in g.net_pins and "ZHOLD_N" not in g.net_pins
+    arm = [pin for pin in g.net_pins["REV_ARM_EN"]
+           if g.pin_type[pin] == "output"]
+    assert len(arm) == 1
+    ref, out = arm[0]
+    ins = {g.pin_net[(ref, p)] for p in g.comp_pins[ref]
+           if g.pin_unit[(ref, p)] == g.pin_unit[(ref, out)] and p != out}
+    assert ins == {"DOSE_PULSE", "DOSE_ACTIVE"}, (
+        f"{PRE_8G}'s REV_ARM_EN is OR{sorted(ins)}, not OR(DOSE_PULSE, DOSE_ACTIVE)")
+    return g
+
+
+@contextlib.contextmanager
+def simulating(board_parts):
+    """`Sim` checks that its device models cover exactly the placed witness stage
+    (`EXPECTED_PARTS`); a comparison board from another commit has a different stage. This
+    swaps the expectation for the duration, and restores it."""
+    saved, wanted = dict(EXPECTED_PARTS), dict(board_parts)
+    EXPECTED_PARTS.clear()
+    EXPECTED_PARTS.update(wanted)
+    try:
+        yield
+    finally:
+        EXPECTED_PARTS.clear()
+        EXPECTED_PARTS.update(saved)
+
+
+@pytest.fixture(scope="module")
+def pre_8g(tmp_path_factory):
+    """`the_board_before_step_8g`, once per module (None without git history)."""
+    return the_board_before_step_8g(tmp_path_factory.mktemp("pre_8g_sheets"))
+
+
+def test_the_real_board_before_step_8g_is_available(pre_8g):
+    """The comparison board the residual pins use is the real one. SKIPPED, visibly, in a
+    checkout with no git history (a `git archive` copy): the residual pins then compare NB
+    against `without_near` alone."""
+    if pre_8g is None:
+        pytest.skip(f"no git history here, so the netlist of {PRE_8G} cannot be read")
+    with simulating(PRE_8G_PARTS):
+        bench = Bench(pre_8g, ALIGNED_ON, release_phase=0.37, rest_offset=0.5)
+        _r, fall, turned = bench.dose(1)
+    assert fall is not None and turned == pytest.approx(1.0, abs=0.001)
+
+
 def rotor_first_edge_twitch(revolutions):
     """A FULL delivery whose FIRST transition is a one-count backward twitch: one count
     back on the dose's first sub-tick, still until half a commanded step, then forward at
@@ -3302,13 +3375,21 @@ def test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused(gr
     in use, because a PRIME always follows a PURGE by procedure.
 
     SINCE NB THE PURGE HERE IS family c's TAP AFTER THE SESSION's PRIME (`purge_tap`), and
-    the pinned rests moved, for a board reason. A tap from a rest IN the window (on 0.0,
-    before 7.0) carries the rotor backwards out of it with NEAR set, so `STALL` latches
-    during the tap and the park is aborted 40 counts behind (five steps); the tap from on
-    0.5 and before 7.5 happens to park and end in the window. So the healthy dose straight
-    after is refused at every rest but those two, and `STALL` is latched exactly where it
-    is refused. (A PURGE HELD past the index ends without its park and with `STALL`, at
-    every rest: `test_a_purge_whose_hold_passes_the_index_ends_without_its_park`.)
+    the pinned rests moved, for a board reason. UNDER THIS ZERO-DELAY MODEL, a tap from a
+    rest IN the window (on 0.0, before 7.0) carries the rotor backwards out of it with NEAR
+    set, so `STALL` latches during the tap and the park is aborted 40 counts behind (five
+    steps); the tap from on 0.5 and before 7.5 happens to park and end in the window. So
+    the healthy dose straight after is refused at every rest but those two, and `STALL` is
+    latched exactly where it is refused. THAT IS THE ZERO-DELAY MODEL's ANSWER, NOT THE
+    BOARD's (NB placement review 1, M6): at on 0.0 and before 7.0 a zero-delay settle
+    decides the race between the tap's first reverse step and PARK's set. Under typ,
+    max+tw and uniform12+tw the tap's park runs (195 steps) and ends in the window, and the
+    dose straight after is CERTIFIED there too -- refused at every rest but two per
+    alignment, on 0.0 and 0.5, before 7.0 and 7.5
+    (`test_p_prime_after_purge_under_the_timed_models`, tests/test_timed_model.py). Cost
+    direction only either way. (A PURGE HELD past the index usually ends without its park
+    and with `STALL` -- 69 / 82 / 88 % of holds at rotor lags 0 / 8 / 16, typ, not every
+    one: `test_a_purge_whose_hold_passes_the_index_ends_without_its_park`.)
 
     The harness could not show this until Step 8g: it read `DIR` on every sub-tick, so the
     park's last step turned round and left the rotor ON the window. IF A LATER CHANGE MOVES
@@ -3672,16 +3753,21 @@ RESIDUAL_RESTS = [0.0, 0.25, 0.5, 0.9, 1.0, 2.0, 4.0, 6.0, 7.0, 7.5, 7.9]
 
 @pytest.mark.parametrize("edge, offset", sorted(RESIDUAL_CELLS))
 def test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges(
-        graph, edge, offset):
-    """THE RESIDUAL NB DOES NOT CLOSE, PINNED AS WHAT IT IS (the NB review's condition 1, and
-    its I1: the design pass stated only the lower edge). If one of `Z`'s edges sits a
-    fraction of a count off its A/B boundary, a rotor resting in `Z` can settle across that
-    `Z` edge without crossing any A/B boundary, and a stalled dose that creeps the fraction
-    back into `Z` -- FORWARD at the lower edge (gap or overlap), BACKWARD at the upper edge
-    -- at v >= 192 is honoured: CERTIFIED having turned under one count. No sampler can see
-    it, because no count boundary was crossed, so it is the same on NB and on the board
-    Step 8g started from (`without_near`), cell for cell. That is P-INDEX in position, and
-    G (spec Sec.6.1) is the reserve fix that would close it.
+        graph, pre_8g, edge, offset):
+    """THE RESIDUAL NB DOES NOT CLOSE, BY ITS SETTLE ROUTE, PINNED AS WHAT IT IS (the NB
+    review's condition 1, and its I1: the design pass stated only the lower edge). If one of
+    `Z`'s edges sits a fraction of a count off its A/B boundary, a rotor resting in `Z` can
+    settle across that `Z` edge without crossing any A/B boundary, and a stalled dose that
+    creeps the fraction back into `Z` -- FORWARD at the lower edge (gap or overlap),
+    BACKWARD at the upper edge -- at v >= 192 is honoured: CERTIFIED having turned under one
+    count. No sampler can see it, because no count boundary was crossed, so it is the same,
+    cell for cell, on NB, on the board without NEAR (`without_near`, logically Step 8g's
+    starting board) and on that board's real netlist (`a4ce7c0`, read out of git by
+    `the_board_before_step_8g`; where there is no git history, on the first two only). That
+    is P-INDEX in position, and G (spec Sec.6.1) is the reserve fix that would close it.
+    A SETTLE IS ONE OF THREE ROUTES: the board's own parks leave the rotor in the same gaps
+    with no motion between doses (NB placement review 1, I2), pinned under typ in
+    tests/test_timed_model.py section 12.
     The other half of each pair is pinned too: at an offset of 0.02 the 0.05-count settle
     DOES cross an A/B boundary, and NB refuses it with `STALL` latched by that crossing --
     so the residual is exactly the sub-count band, at both edges and both creep
@@ -3695,6 +3781,12 @@ def test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges(
                 got = sub_count_settle(graph, idx_start, rest_offset, edge, offset, t_re)
                 ref = sub_count_settle(without, idx_start, rest_offset, edge, offset, t_re)
                 assert (got is None) == (ref is None)
+                real = None
+                if pre_8g is not None:
+                    with simulating(PRE_8G_PARTS):
+                        real = sub_count_settle(pre_8g, idx_start, rest_offset, edge, offset,
+                                                t_re)
+                    assert (got is None) == (real is None)
                 if got is None:
                     continue
                 formed += 1
@@ -3718,6 +3810,10 @@ def test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges(
                         f"residual is no longer certified on "
                         f"{'NB' if fall is None else 'the board without NEAR'} -- if a fix "
                         f"(G) has closed it, update P-INDEX, spec Sec.6.1 and this pin"
+                    )
+                    assert real is None or real[1] is not None, (
+                        f"{edge} edge {offset}, {idx_start} {rest_offset}, t_re {t_re}: the "
+                        f"real pre-8g netlist ({PRE_8G}) refused the residual NB certified"
                     )
     assert formed == want_formed, (
         f"{edge} edge {offset}: the case formed {formed} times, not the pinned {want_formed}"

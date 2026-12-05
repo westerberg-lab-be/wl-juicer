@@ -130,16 +130,18 @@ def _symbol_blocks(text):
         i = j + 1
 
 
-def build_graph():
-    """Reconstruct the project's connectivity from its own .kicad_sch files.
+def build_graph(sheets_dir=None):
+    """Reconstruct the project's connectivity from its own .kicad_sch files -- or, given
+    `sheets_dir`, from another copy of them (an earlier commit's, for a comparison board).
 
     Two pins share a net iff a global label with the same text sits at each of their
     exact coordinates -- the house idiom, so this is not an approximation of the netlist,
     it is the same rule the netlist exporter applies.
     """
     g = Graph()
-    sheets = sorted(SHEETS.glob("*.kicad_sch"))
-    assert sheets, f"no sheets under {SHEETS} -- run the generators in hardware/gen first"
+    sheets_dir = SHEETS if sheets_dir is None else sheets_dir
+    sheets = sorted(sheets_dir.glob("*.kicad_sch"))
+    assert sheets, f"no sheets under {sheets_dir} -- run the generators in hardware/gen first"
     for path in sheets:
         text = path.read_text()
         labels = {}
