@@ -235,12 +235,14 @@ REQUIRED_LEAD_MARGIN_MS = 50.0
 
 def test_the_lead_margin_over_the_largest_t_fault_is_at_least_50_ms():
     """I-2. The lead must exceed the largest legal T_fault on the wire, as the recorder sees
-    it, not just in the source. CONFIG_LEAD_MARGIN_MS is the whole cushion for three things:
+    it, not just in the source. CONFIG_LEAD_MARGIN_MS is the whole cushion for two things:
 
     - the supervisor's own clock: the lead is timed by HSI16 with no PLL (plan Task 13), so a
       fast HSI16 shortens it. Task 13 must cite DS12991's HSI16 accuracy against this margin;
-    - the step clock's tolerance, which sets the real dose duration T_fault is built from;
     - the recorder's timestamp resolution, which can shorten a measured HIGH.
+
+    (The decoder's T_fault is a configured number, 1400 ms at most, not measured from the
+    step clock, so the step clock's tolerance does not eat into this margin.)
 
     Before the 1 ms tick the old 50 ms pass added up to 50 ms on top of the lead after a
     disarm. It no longer does: the HIGH before a re-announcement is now 1450 or 1451 ms, so
@@ -248,7 +250,7 @@ def test_the_lead_margin_over_the_largest_t_fault_is_at_least_50_ms():
     assert MAX_T_FAULT_MS == DEC_MAX.t_fault_ms == 1400.0
     assert CONFIG_LEAD_MARGIN_MS >= REQUIRED_LEAD_MARGIN_MS, (
         f"CONFIG_LEAD_MARGIN_MS={CONFIG_LEAD_MARGIN_MS} is below {REQUIRED_LEAD_MARGIN_MS} ms: "
-        "it must absorb the HSI16 and step-clock tolerances and the recorder's resolution, and "
+        "it must absorb the HSI16 tolerance and the recorder's resolution, and "
         "the old 50 ms pass no longer adds to it")
     assert CONFIG_LEAD_MS == MAX_T_FAULT_MS + CONFIG_LEAD_MARGIN_MS
 
