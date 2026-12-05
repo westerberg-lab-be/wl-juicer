@@ -792,11 +792,13 @@ Default suite: 1513 passed.
   dose sag) = 6.416 V, at or above the 6.4 V floor where the torque margin was analysed (parent
   §5.1). Task 8 checks whether the measurement's own error leaves that true.
 
-- [ ] **Step 1: Confirm `VREFINT_CAL`'s address and its VDDA from DS12991.**
+- [ ] **Step 1: Confirm `VREFINT_CAL`'s address and its VDDA from DS12991.** *(Not done: the
+  extraction could not run, and the controller's dispatch allowed the brief's figure, marked
+  unverified. See the Done note.)*
   - Invoke **kicad-happy:datasheets** through the Skill tool.
   - Record the revision, table and page in the constant's comment.
   - If the extraction cannot run, state the error and stop. Do not write a remembered figure.
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 ```python
 def test_vbat_mv_from_adc_cancels_the_rail():
@@ -817,11 +819,28 @@ def test_a_flat_battery_withdraws_arm_and_the_line_reads_fault():
     assert board.arm_net == 0 and kinds_of(ev)[-1] == "Fault"
 ```
 
-- [ ] **Step 3: Run, and see them fail.** `python3 -m pytest tests/test_supervisor_battery.py -q`
-- [ ] **Step 4: Implement**; the board model's `env["vbat_mv"]` becomes ADC raw values at a
+- [x] **Step 3: Run, and see them fail.** `python3 -m pytest tests/test_supervisor_battery.py -q`
+- [x] **Step 4: Implement**; the board model's `env["vbat_mv"]` becomes ADC raw values at a
   scripted VDDA.
-- [ ] **Step 5: Run** `python3 -m pytest tests/test_supervisor*.py -q -n auto`. Expected: all pass.
-- [ ] **Step 6: Commit** with `-m "supervisor: battery off below 6.55 V, on at 6.75 V, rested, 1 s filter, VREFINT-calibrated"`.
+- [x] **Step 5: Run** `python3 -m pytest tests/test_supervisor*.py -q -n auto`. Expected: all pass.
+- [x] **Step 6: Commit** with `-m "supervisor: battery off below 6.55 V, on at 6.75 V, rested, 1 s filter, VREFINT-calibrated"`.
+
+**Done (Task 5).** `vbat_mv_from_adc`, `BatteryMonitor`, `battery_step` and `rested_at` are in
+`supervisor.py`; `battery_ok_from_adc` is gone. `RawInputs` carries `vbat_raw` and
+`vrefint_raw`. The board model converts `env["vbat_mv"]` at `env["vdda_mv"]` through the
+sheet's 1/4 divider, and sags the pack 134 mV while the motor steps.
+- **Unverified:** `VREFINT_CAL_VDDA_MV = 3000` is the brief's figure. No DS12991 or RM0454 is
+  archived and no extraction exists, so its address is not written; Task 13 must cite DS12991
+  for both.
+- **Every scenario's first arm moves 1000 ms later:** the box announces only once the first
+  full rested window has read the battery OK. Scenarios and pins moved with it; the report lists
+  each.
+- **The STEP count now reaches ARM, through `rested` alone.** Task 4's independence sweep now
+  holds each tick's rest fixed.
+- **For Jake (report, concern 1):** the drive sheet has no enable, so both phases hold current
+  between doses. A "rested" reading would then carry the holding load too.
+
+The suites and the mutation results are in `task-5-report.md`.
 
 ---
 

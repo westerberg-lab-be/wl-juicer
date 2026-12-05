@@ -15,6 +15,7 @@ from dataclasses import replace
 
 import pytest
 
+import wl_juicer.supervisor as supervisor
 from wl_juicer.supervisor import (
     CONFIG_LEAD_MS,
     OVERFLOW_CLR_MS,
@@ -35,9 +36,11 @@ from wl_juicer.witness import ConfigAnnouncement, Dose, volume_ul
 
 # bypass_board is the first build's board: the bypass link fitted, with air on ABD_OUT, which
 # the link makes the box ignore. Its announcement says no air sensor, so it arms at
-# BYPASS_ARMED_MS, the shorter frame's end.
+# BYPASS_ARMED_MS, the end of its shorter frame, which starts when the battery first reads OK.
 from tests.supervisor_board import (
+    BATTERY_FIRST_OK_MS,
     BYPASS_ARMED_MS,
+    BYPASS_FRAME_MS,
     SCENARIOS,
     McuReset,
     bypass_board,
@@ -114,11 +117,13 @@ def replay(board, change):
     change(i, raw), re-initialising at every McuReset. Returns every tick's outputs. Open loop:
     the board's response to the outputs is not re-modelled, which is what lets an input be
     varied alone."""
-    s = SupervisorState.at_power_up(board.start_ms & MASK32, stored_revs=board.stored_revs)
+    s = SupervisorState.at_power_up(board.start_ms & MASK32, stored_revs=board.stored_revs,
+                                    vrefint_cal=board.vrefint_cal)
     outs = []
     for i, entry in enumerate(board.ticks):
         if isinstance(entry, McuReset):
-            s = SupervisorState.at_power_up(entry.now_ms, stored_revs=entry.stored_revs)
+            s = SupervisorState.at_power_up(entry.now_ms, stored_revs=entry.stored_revs,
+                                            vrefint_cal=board.vrefint_cal)
             continue
         now, raw, _ = entry
         s, out = supervisor_tick(s, change(i, raw), now, board.build)
@@ -172,7 +177,7 @@ def test_the_step_count_must_be_a_uint16():
 
 def test_overflow_is_counted_once_per_latch_and_cleared():
     board = bypass_board()
-    t1, t2 = 3000.25, 4000.25                  # two blocked reward edges, while armed
+    t1, t2 = 4000.25, 5000.25                  # two blocked reward edges, while armed
     board.overflow_at(t1)
     board.overflow_at(t2)
     counts = []
@@ -185,7 +190,8 @@ def test_overflow_is_counted_once_per_latch_and_cleared():
     clr_ms = [length for _, length in runs]
     assert counts == [1, 2] and clr_ms == [5, 5]
     # each clear starts on the first tick that reads the latch set
-    assert [start for start, _ in runs] == [3001, 4001]
+    assert [start for start, _ in runs] == [4001, 5001]
+    assert BYPASS_ARMED_MS < t1
 
 
 def test_overflow_never_withholds_arm():
@@ -229,11 +235,25 @@ def test_the_overflow_input_never_changes_arm_the_frame_or_a_persist(name):
 
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
-def test_the_revolution_inputs_never_change_arm_or_the_frame(name):
-    """The revolution counter reads nothing the arming policy reads and writes nothing it
-    reads: a held tube button and a STEP count running at random change no ARM or CFG level."""
+def test_the_revolution_inputs_never_change_arm_or_the_frame(name, monkeypatch):
+    """The revolution counter reads nothing the arming policy reads, and the arming reads one
+    thing it writes: since plan Task 5 the battery's rest is "no STEP edge seen on this tick or
+    within VBAT_REST_MS", from the counter's last_step_ms (rested_at). That is the STEP count's
+    only path to ARM. With each tick's rest held at what the board's own run computed, a held
+    tube button and a STEP count running at random change no ARM or CFG level. (Without the
+    hold they can: a motor that never rests keeps the battery from reading OK, which
+    test_a_motor_that_never_rests_keeps_the_battery_from_ever_reading_ok pins.)"""
     board = scenario_board(name)
     want = [(o.arm_sw_mcu, o.cfg_pulse_mcu) for o in logged_outputs(board)]
+    real, rested = supervisor.rested_at, []
+
+    def recording(r, now_ms):
+        rested.append(real(r, now_ms))
+        return rested[-1]
+    monkeypatch.setattr(supervisor, "rested_at", recording)
+    assert replay(board, lambda i, raw: raw) == logged_outputs(board)
+    held = iter(rested)
+    monkeypatch.setattr(supervisor, "rested_at", lambda r, now_ms: next(held))
     rng = random.Random(f"revs:{name}")
     steps = [0]
     for _ in range(len(board.ticks)):
@@ -241,6 +261,17 @@ def test_the_revolution_inputs_never_change_arm_or_the_frame(name):
     outs = replay(board, lambda i, raw: replace(raw, step_count=steps[i],
                                                 tube_button=0 if (i // 2500) % 2 else 1))
     assert [(o.arm_sw_mcu, o.cfg_pulse_mcu) for o in outs] == want
+    assert next(held, None) is None                     # every tick's rest was used, in order
+
+
+def test_a_motor_that_never_rests_keeps_the_battery_from_ever_reading_ok():
+    """The other side of the sweep above: replayed with a STEP edge on every tick, the good
+    power-up never has a rested reading, so the battery never reads OK and the box never arms or
+    announces."""
+    board = scenario_board("power_up_into_a_good_state")
+    assert 1 in [o.arm_sw_mcu for o in logged_outputs(board)]
+    outs = replay(board, lambda i, raw: replace(raw, step_count=(i + 1) & 0xFFFF))
+    assert {(o.arm_sw_mcu, o.cfg_pulse_mcu) for o in outs} == {(0, 0)}   # disarmed, CFG HIGH
 
 
 def test_a_latch_found_set_at_power_up_is_counted_and_cleared():        # Review Focus 4
@@ -442,9 +473,10 @@ def test_an_mcu_reset_resumes_from_the_last_persist_and_its_restarted_timer():
 def test_persist_is_requested_every_100_revs_and_at_a_reset():
     board = scenario_board("persists_every_100_revs_and_at_a_tube_reset")
     assert [revs for _, revs in board.persists] == [100, 200, 0]
-    # at the tick each became due: 20 000 and 40 000 steps into a purge from 0, and the tick
-    # the 2 s hold completed (pressed from 44 001)
-    assert [t for t, _ in board.persists] == [20_000, 40_000, 46_001]
+    # at the tick each became due: 20 000 and 40 000 steps into a purge from 1000 (Task 5: once
+    # the battery has read OK), and the tick the 2 s hold completed (pressed from 45 001)
+    assert BATTERY_FIRST_OK_MS == 1000
+    assert [t for t, _ in board.persists] == [21_000, 41_000, 47_001]
 
 
 @pytest.mark.parametrize("name", ["tube_button_held_from_power_up",
@@ -467,14 +499,15 @@ def test_a_persist_due_during_a_frame_waits_for_its_end():
     board = scenario_board("a_100_rev_boundary_crossed_by_a_purge_during_a_frame")
     crossing = next(now for now, raw, _ in board.ticks if raw.step_count == 20_000)
     assert crossing == 20_600 and playing_at(board, crossing)
-    assert frames(board) == [(19_900, 19_900 + BYPASS_ARMED_MS),
-                             (19_900 + BYPASS_ARMED_MS, 19_900 + 2 * BYPASS_ARMED_MS)]
-    assert board.persists == [(24_640, 104)] == [(19_900 + 2 * BYPASS_ARMED_MS, 104)]
+    assert frames(board) == [(19_900, 19_900 + BYPASS_FRAME_MS),
+                             (19_900 + BYPASS_FRAME_MS, 19_900 + 2 * BYPASS_FRAME_MS)]
+    assert board.persists == [(24_640, 104)] == [(19_900 + 2 * BYPASS_FRAME_MS, 104)]
     assert board.arm_writes == [(24_640, 1)]
-    # due on the very tick that starts a frame: the platform's write would follow that tick
+    # due on the very tick that starts a frame: the platform's write would follow that tick.
+    # The PURGE starts at 1000 (Task 5), so the 20 000th step and the gate's opening are at 21 000.
     board = scenario_board("a_persist_due_on_the_tick_a_frame_starts")
-    assert frames(board)[-1][0] == 20_000
-    assert board.persists == [(20_000 + BYPASS_ARMED_MS, 100)]
+    assert frames(board)[-1][0] == 21_000
+    assert board.persists == [(21_000 + BYPASS_FRAME_MS, 100)]
 
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
@@ -491,7 +524,10 @@ def test_the_counter_scenarios_announce_as_expected():
                 "three_overflows_while_armed_and_dosing": 1,
                 "tube_button_held_from_power_up": 1,
                 "a_100_rev_boundary_crossed_by_a_purge_during_a_frame": 2,
-                "tube_button_held_through_a_purge": 2,
+                # 1 since Task 5: the PURGE closes the gate at 1000 ms, on the tick the battery
+                # first reads OK, so the first announcement waits for the gate (it was 2: one
+                # from power-up, cut by the closure, and the re-announcement)
+                "tube_button_held_through_a_purge": 1,
                 "persists_every_100_revs_and_at_a_tube_reset": 1,
                 "a_persist_due_on_the_tick_a_frame_starts": 1}
     for name, n in expected.items():

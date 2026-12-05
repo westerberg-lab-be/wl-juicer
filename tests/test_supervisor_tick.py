@@ -8,6 +8,7 @@ is now "the first tick at or after the frame's end"."""
 import functools
 import itertools
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -16,6 +17,7 @@ from wl_juicer.supervisor import (
     CONFIG_LEAD_MS,
     CONFIG_TERMINATOR_MS,
     MAX_T_FAULT_MS,
+    BatteryMonitor,
     BuildInfo,
     RawInputs,
     SupervisorState,
@@ -28,9 +30,13 @@ from wl_juicer.supervisor import (
 from wl_juicer.witness import ConfigAnnouncement, Transition, volume_ul
 
 from tests.supervisor_board import (
+    ARMED_MS,
+    BATTERY_FIRST_OK_MS,
     SCENARIOS,
+    VREFINT_CAL,
     BoardModel,
     McuReset,
+    adc_reading,
     cascade_read,
     frame_ms,
     pack_samples,
@@ -44,9 +50,14 @@ BUILD = BuildInfo(0, "0.0.0-test")
 # when the bypass link is fitted (spec 6.4), so every board here has the link. With liquid on
 # the line as well, the inputs are good.
 FRAME_MS = sum(int(d) for _, d in config_frame(cfg(1)))
+# 7.4 V on a 3.3 V rail, through the board's divider (Task 5)
+GOOD_VBAT_RAW, GOOD_VREFINT_RAW = adc_reading(7400, 3300)
 GOOD_RAW = RawInputs(abd_out=0, float_sw=0, bypass=0,
-                     preset_samples=pack_samples(cascade_read(200)), battery_ok=1, gate=1,
-                     step_count=0, tube_button=1, queue_overflow=0)
+                     preset_samples=pack_samples(cascade_read(200)), vbat_raw=GOOD_VBAT_RAW,
+                     vrefint_raw=GOOD_VREFINT_RAW, gate=1, step_count=0, tube_button=1,
+                     queue_overflow=0)
+# A good board's first frame starts when its battery first reads OK (Task 5).
+FIRST_FRAME_MS = BATTERY_FIRST_OK_MS
 
 
 def good_board(**kw):
@@ -55,10 +66,19 @@ def good_board(**kw):
     return board
 
 
+def battery_settled_state(now_ms):
+    """The power-up state with the battery already read OK, for the tests that drive
+    supervisor_tick directly and time the frame from their first tick. From a true power-up
+    the first frame would wait for the battery's first window (Task 5), which
+    test_supervisor_battery.py tests."""
+    s = SupervisorState.at_power_up(now_ms, vrefint_cal=VREFINT_CAL)
+    return replace(s, battery=BatteryMonitor(7400, True, now_ms, 0, 0))
+
+
 def cfg_net_at_ticks(times):
-    """supervisor_tick driven directly at the given ms on good inputs. Returns (ms, CFG net)
-    at each tick, through the board's one inverter on CFG_PULSE."""
-    s = SupervisorState.at_power_up(times[0] & MASK32)
+    """supervisor_tick driven directly at the given ms on good inputs, the battery already
+    OK. Returns (ms, CFG net) at each tick, through the board's one inverter on CFG_PULSE."""
+    s = battery_settled_state(times[0] & MASK32)
     out = []
     for t in times:
         s, o = supervisor_tick(s, GOOD_RAW, t & MASK32, BUILD)
@@ -69,7 +89,7 @@ def cfg_net_at_ticks(times):
 def levels(start_ms):
     """The witness line and the ARM_SW writes of a good power-up at start_ms, timed from it."""
     board = good_board(start_ms=start_ms)
-    board.run(start_ms + FRAME_MS + 500)
+    board.run(start_ms + FIRST_FRAME_MS + FRAME_MS + 500)
     return ([(x.t_ms - start_ms, x.level) for x in board.tr],
             [(t - start_ms, lvl) for t, lvl in board.arm_writes])
 
@@ -107,10 +127,11 @@ def scenario_board(name):
 
 
 def test_tick_plays_the_frame_segment_by_segment_from_now_ms():
-    # good inputs from t=0; record the CFG net every ms until the frame ends
+    # good inputs from t=0; record the CFG net every ms of the first frame, which starts when
+    # the battery first reads OK
     board = good_board()
     cfg_net_by_ms = []
-    for t in range(FRAME_MS):
+    for t in range(FIRST_FRAME_MS, FIRST_FRAME_MS + FRAME_MS):
         board.run(t)
         cfg_net_by_ms.append(board.cfg_net)
     assert cfg_net_by_ms == [lvl for lvl, d in config_frame(cfg(1)) for _ in range(int(d))]
@@ -118,9 +139,9 @@ def test_tick_plays_the_frame_segment_by_segment_from_now_ms():
 
 def test_arm_rises_on_the_first_tick_after_the_terminator_and_never_during_the_frame():
     board = good_board()
-    board.run(FRAME_MS + 200)
+    board.run(FIRST_FRAME_MS + FRAME_MS + 200)
     frame_ms = sum(int(d) for _, d in config_frame(cfg(1)))
-    assert next(t for t, lvl in board.arm_writes if lvl == 1) == frame_ms
+    assert next(t for t, lvl in board.arm_writes if lvl == 1) == FIRST_FRAME_MS + frame_ms
 
 
 def test_tick_measures_durations_from_now_ms_not_tick_count():          # Review Focus 2
@@ -140,30 +161,34 @@ def test_tick_measures_durations_from_now_ms_not_tick_count():          # Review
 
 
 def test_a_frame_across_the_uint32_ms_wrap_plays_unchanged():          # Review Focus 1
-    assert levels(start_ms=2**32 - 1000) == levels(start_ms=0)
+    # The first frame starts FIRST_FRAME_MS after power-up, so this wraps 1000 ms into its lead.
+    start = 2**32 - FIRST_FRAME_MS - 1000
+    assert levels(start_ms=start) == levels(start_ms=0)
     # The supervisor really saw its clock wrap, 1000 ms into the frame's lead.
-    board = good_board(start_ms=2**32 - 1000)
+    board = good_board(start_ms=start)
     board.run(2**32 + FRAME_MS)
-    assert [now for now, _, _ in board.ticks][999:1001] == [MASK32, 0]
+    assert [now for now, _, _ in board.ticks][1999:2001] == [MASK32, 0]
+    assert next(t for t, lvl in board.arm_writes if lvl == 1) == start + FIRST_FRAME_MS + FRAME_MS
 
 
 def test_a_reset_mid_terminator_leaves_the_line_at_disarmed_idle_and_reannounces():
     # 50 ms into the 100 ms terminator: board.reset_mcu() floats the outputs (the board's pulls
     # give ARM_SW 0 and CFG net 1), and the state becomes at_power_up
     board = good_board()
-    reset_ms = FRAME_MS - 50
+    reset_ms = FIRST_FRAME_MS + FRAME_MS - 50
     board.run(reset_ms)
     assert witness_level_at(board, reset_ms) == 0          # on the terminator's LOW
     board.reset_mcu()
     assert (board.arm_net, board.cfg_net) == (0, 1)
-    assert board.state == SupervisorState.at_power_up(reset_ms)
-    board.run(reset_ms + FRAME_MS + 500)
+    assert board.state == SupervisorState.at_power_up(reset_ms, vrefint_cal=VREFINT_CAL)
+    board.run(reset_ms + BATTERY_FIRST_OK_MS + FRAME_MS + 500)
     assert witness_level_at(board, reset_ms + 1) == 1
     assert kinds_of(board.events(DEC_MAX)) == [
         "Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
     assert volume_ul(board.events(DEC_MAX), DEC_MAX) == 0.0
-    # After the reset the box announced again before it armed.
-    assert next(t for t, lvl in board.arm_writes if lvl == 1) == reset_ms + 1 + FRAME_MS
+    # After the reset the box announced again before it armed. The reset restarts the battery's
+    # window from the reset (Task 5): it reads OK, and announces, 1000 ms after it.
+    assert board.arm_writes == [(reset_ms + BATTERY_FIRST_OK_MS + FRAME_MS, 1)]
 
 
 # ------------------------------------------------- the helpers the tick is built on
@@ -185,7 +210,7 @@ def test_preset_from_samples_is_preset_from_serial_of_the_unpacked_word():
             preset_from_samples(bad)
 
 
-@pytest.mark.parametrize("field", ["abd_out", "float_sw", "bypass", "battery_ok", "gate"])
+@pytest.mark.parametrize("field", ["abd_out", "float_sw", "bypass", "gate"])
 def test_an_unknown_or_out_of_range_raw_level_is_refused(field):
     """None, a bool or a 2 must never pass through a level-meaning function as a reading."""
     for bad in (None, True, 2):
@@ -305,7 +330,7 @@ def test_a_change_while_disarmed_leaves_the_line_high_for_as_long_as_it_stays_di
     disarmed: loop_step emits the change's frame with cfg_idle deferred behind it. The box then
     stays disarmed for 60 s. The line must return HIGH at the frame's end and stay there: a
     LOW would read as "armed, healthy, idle"."""
-    armed = frame_ms()
+    armed = ARMED_MS
     change = armed + 300
     board = BoardModel(None)
     board.at(armed + 150, float_sw=1)

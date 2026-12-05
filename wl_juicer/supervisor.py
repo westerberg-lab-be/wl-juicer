@@ -53,8 +53,31 @@ PREAMBLE_PULSES = 3
 MAX_T_FAULT_MS = JuicerConfig(
     MAX_REVOLUTIONS, REVOLUTION_PERIOD_CEILING_MS, 0.0, True, True).t_fault_ms
 CONFIG_LEAD_MS = MAX_T_FAULT_MS + CONFIG_LEAD_MARGIN_MS
-# VBAT -> VBAT_ADC: 10k (power sheet) + 20k over 10k, gen_juicer_sensors.py:654-690.
+# VBAT -> VBAT_ADC (PA0, gen_juicer_sensors.py:981): 10k on the power sheet (VBAT -> VBAT_SENSE,
+# gen_juicer_power.py:951), then 20k (VBAT_SENSE -> VBAT_ADC) over 10k (VBAT_ADC -> GND) here
+# (gen_juicer_sensors.py:811-814). 10 / (10 + 20 + 10) = 1/4 (the derivation, :768-776).
 VBAT_ADC_DIVIDER = 4
+
+# The battery (firmware spec section 2, item 8; plan 2026-11-07 Task 5). ARM is withheld when
+# the rested pack voltage, averaged over a 1 s window, falls below VBAT_OFF_MV, and allowed
+# again once it reaches VBAT_ON_MV. Why 6.55 V: parent spec section 5.4 puts a dose's sag at
+# 134 mV (I x R_pack; bulk capacitance does not change it), so a pack resting at 6.55 V still
+# holds 6.55 - 0.134 = 6.416 V under a dose, at or above the 6.4 V floor where section 5.1
+# analysed the torque margin. Plan Task 8 checks whether the measurement's own error leaves
+# that true. The 200 mV band keeps a pack near the threshold from cycling ARM.
+VBAT_OFF_MV = 6550
+VBAT_ON_MV = 6750
+VBAT_WINDOW_MS = 1000        # consecutive windows; each window's rested samples are averaged
+VBAT_REST_MS = 100           # a tick is rested with no STEP edge on it and none this recently
+VBAT_MIN_SAMPLES = 100       # a window with fewer rested samples keeps the previous figure
+# VREFINT_CAL: the factory's reading of VREFINT, a 12-bit right-aligned halfword, taken at
+# VDDA = VREFINT_CAL_VDDA_MV. UNVERIFIED (plan Task 5 Step 1): no copy of DS12991 or RM0454,
+# and no kicad-happy datasheet extraction, exists in this repository, so the 3000 mV here is
+# the plan brief's figure, not one read from ST's document. The calibration value's address is
+# deliberately not written here for the same reason; the platform reads it (plan Task 13),
+# which must cite DS12991 for both.
+VREFINT_CAL_VDDA_MV = 3000
+ADC_FULL_SCALE = 4095        # 12-bit ADC
 DIP_WORD_BITS = 16
 
 
@@ -145,12 +168,18 @@ def tube_reset_pressed_from_level(level: int) -> bool:
     return level == 0
 
 
-def battery_ok_from_adc(vbat_adc_mv, min_vbat_mv) -> bool:
-    """VBAT_ADC is VBAT / VBAT_ADC_DIVIDER (gen_juicer_sensors.py:654-690). The threshold is
-    policy with no home yet (review P-5): until one is supplied, the battery is NOT ok."""
-    if vbat_adc_mv is None or min_vbat_mv is None:
-        return False
-    return vbat_adc_mv * VBAT_ADC_DIVIDER >= min_vbat_mv
+def vbat_mv_from_adc(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int | None:
+    """The pack voltage in mV from one VBAT_ADC conversion and one VREFINT conversion, both
+    against the same VDDA (VREF+ is tied to +3V3, gen_juicer_sensors.py:974).
+
+    VDDA = VREFINT_CAL_VDDA_MV * vrefint_cal / vrefint_raw, so the rail's own error cancels:
+    VBAT = VBAT_ADC_DIVIDER * VDDA * vbat_raw / ADC_FULL_SCALE. In integer arithmetic, floored,
+    so that C matches it bit for bit; C needs uint64 for the numerator (up to
+    4 * 3000 * 65535 * 4095). A VREFINT reading of 0 is no reading: None."""
+    if vrefint_raw == 0:
+        return None
+    return ((VBAT_ADC_DIVIDER * VREFINT_CAL_VDDA_MV * vrefint_cal * vbat_raw)
+            // (vrefint_raw * ADC_FULL_SCALE))
 
 
 def preset_from_serial(bits) -> int:
@@ -201,8 +230,8 @@ def read_preset_steps(data_pin, load_pin, clk_pin) -> int:
 def arm_inputs_from_levels(abd_out, bypass, float_sw, preset_steps, battery_ok,
                            gate) -> ArmInputs:
     """Raw pin levels to ArmInputs. `battery_ok` is already a meaning, not a level: the tick
-    passes RawInputs.battery_ok == 1 now, and Task 5's battery monitor later. `abd_out` is the
-    level the tick trusts, which Task 3 makes the level after its QUIET hold."""
+    passes its BatteryMonitor's `ok`. `abd_out` is the level the tick trusts, which Task 3 makes
+    the level after its QUIET hold."""
     return ArmInputs(
         abd_out_high=abd_out_high_from_level(abd_out),
         air_sensor_bypassed=air_sensor_bypassed_from_level(bypass),
@@ -367,7 +396,8 @@ class RawInputs:
     float_sw: int          # FLOAT_RAW
     bypass: int            # AIR_SENSOR_BYPASS
     preset_samples: int    # the 16 PRESET_DATA samples, sample k = bit k
-    battery_ok: int        # 1 = OK. Interim: the battery has no reading or threshold here yet
+    vbat_raw: int          # VBAT_ADC (PA0), one 12-bit conversion: VBAT / 4 against VDDA
+    vrefint_raw: int       # VREFINT, one 12-bit conversion against the same VDDA
     gate: int              # ARM_GATE_X through its one-way tap (R1): 1 = open
     step_count: int        # the STEP timer's 16-bit count (Task 9's STEP tap); 0 at MCU reset
     tube_button: int       # TUBE_RESET_N: 0 = pressed
@@ -376,8 +406,7 @@ class RawInputs:
     def __post_init__(self) -> None:
         # As in ArmInputs, an unknown level must never pass for a reading: None == 1 is
         # False, which abd_out_high_from_level would take for liquid.
-        for name in ("abd_out", "float_sw", "bypass", "battery_ok", "gate", "tube_button",
-                     "queue_overflow"):
+        for name in ("abd_out", "float_sw", "bypass", "gate", "tube_button", "queue_overflow"):
             v = getattr(self, name)
             if type(v) is not int:
                 raise TypeError(f"RawInputs.{name} must be an int level, got {v!r}")
@@ -389,6 +418,12 @@ class RawInputs:
         if not 0 <= self.preset_samples <= 0xFFFF:
             raise ValueError(f"RawInputs.preset_samples must be a uint16, got "
                              f"{self.preset_samples!r}")
+        for name in ("vbat_raw", "vrefint_raw"):
+            v = getattr(self, name)
+            if type(v) is not int:
+                raise TypeError(f"RawInputs.{name} must be an int, got {v!r}")
+            if not 0 <= v <= ADC_FULL_SCALE:
+                raise ValueError(f"RawInputs.{name} must be a 12-bit conversion, got {v!r}")
         if type(self.step_count) is not int:
             raise TypeError(f"RawInputs.step_count must be an int, got {self.step_count!r}")
         if not 0 <= self.step_count <= STEP_COUNT_MASK:
@@ -512,6 +547,62 @@ def persist_due(r: RevolutionMonitor) -> bool:
     return r.revs - r.saved_revs >= REVS_PERSIST_EVERY or r.revs < r.saved_revs
 
 
+# ---------------------------------------------------------------------------
+# The battery. It reads nothing the arming state writes; the arming reads only its `ok`.
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class BatteryMonitor:
+    """The rested pack voltage over consecutive VBAT_WINDOW_MS windows.
+
+    `filtered_mv` is the last window's integer mean of its rested samples (sum // n), or None
+    before any window has had VBAT_MIN_SAMPLES of them. `ok` carries the hysteresis: it turns on
+    at filtered_mv >= VBAT_ON_MV and off at filtered_mv < VBAT_OFF_MV, and is False until the
+    first full window (Review Focus 4). The window under way started at `window_start_ms` and
+    holds `window_n` rested samples summing to `window_sum`."""
+    filtered_mv: int | None
+    ok: bool
+    window_start_ms: int
+    window_sum: int
+    window_n: int
+
+    @classmethod
+    def at_power_up(cls, now_ms: int) -> BatteryMonitor:
+        """No reading yet, so not ok: an MCU reset starts over, as POR does."""
+        return cls(None, False, now_ms, 0, 0)
+
+
+def battery_step(b: BatteryMonitor, vbat_mv: int | None, rested: bool,
+                 now_ms: int) -> BatteryMonitor:
+    """One tick of the battery monitor. Pure.
+
+    First, on the first tick at least VBAT_WINDOW_MS after the window's start (measured from
+    now_ms, so a late tick never stretches the next window), the window closes: with at least
+    VBAT_MIN_SAMPLES rested samples its mean becomes filtered_mv and `ok` follows the
+    hysteresis; with fewer, filtered_mv and `ok` are kept. The next window starts at now_ms.
+    Then this tick's sample joins the window under way if it is rested and is a reading
+    (vbat_mv not None). A sample taken while the motor steps carries the dose sag and is never
+    averaged: a sustained 4/s burst leaves no rested sample at all, so the figure holds."""
+    filtered, ok = b.filtered_mv, b.ok
+    start, total, n = b.window_start_ms, b.window_sum, b.window_n
+    if elapsed_ms(now_ms, start) >= VBAT_WINDOW_MS:
+        if n >= VBAT_MIN_SAMPLES:
+            filtered = total // n
+            ok = filtered >= VBAT_OFF_MV if ok else filtered >= VBAT_ON_MV
+        start, total, n = now_ms, 0, 0
+    if rested and vbat_mv is not None:
+        total, n = total + vbat_mv, n + 1
+    return BatteryMonitor(filtered, ok, start, total, n)
+
+
+def rested_at(r: RevolutionMonitor, now_ms: int) -> bool:
+    """A tick is rested when no STEP edge was seen on it and none within VBAT_REST_MS, from the
+    revolution counter's last_step_ms after this tick's step (Task 4). A STEP edge is seen on
+    the first tick after it, so the rest is never shorter than VBAT_REST_MS. No step seen since
+    power-up is rested."""
+    return r.last_step_ms is None or elapsed_ms(now_ms, r.last_step_ms) >= VBAT_REST_MS
+
+
 @dataclass(frozen=True)
 class FramePlayer:
     """A frame on the line. `segments` are config_frame's (net level, ms) in whole ms, played
@@ -532,15 +623,23 @@ class SupervisorState:
     cfg_net: int           # the CFG_PULSE net level as commanded
     overflow: OverflowMonitor
     revs: RevolutionMonitor
+    battery: BatteryMonitor
+    vrefint_cal: int       # the chip's VREFINT_CAL, read once by the platform at power-up
 
     @classmethod
-    def at_power_up(cls, now_ms: int, stored_revs: int = 0) -> SupervisorState:
+    def at_power_up(cls, now_ms: int, stored_revs: int = 0,
+                    vrefint_cal: int = 0) -> SupervisorState:
         """Disarmed, nothing announced, the CFG net at its disarmed idle (HIGH): what the
         board's pulls already hold before the first tick. No overflow seen, and the revolution
-        count resumed from `stored_revs`, the count the platform read from the flash log. Nothing
-        here is timed from now_ms yet."""
+        count resumed from `stored_revs`, the count the platform read from the flash log. The
+        battery is not OK, and its first window starts at now_ms. `vrefint_cal` is the
+        factory calibration the platform read; its default, 0, reads every VBAT as 0 mV, so a
+        platform that never supplies it never arms."""
+        if type(vrefint_cal) is not int or not 0 <= vrefint_cal <= 0xFFFF:
+            raise ValueError(f"vrefint_cal must be a uint16 int, got {vrefint_cal!r}")
         return cls(LoopState(), None, False, 1, OverflowMonitor.at_power_up(),
-                   RevolutionMonitor.at_power_up(stored_revs))
+                   RevolutionMonitor.at_power_up(stored_revs),
+                   BatteryMonitor.at_power_up(now_ms), vrefint_cal)
 
 
 def frame_segments(frame) -> tuple[tuple[int, int], ...]:
@@ -584,6 +683,10 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     """One 1 ms tick of the supervisor: (new state, the MCU's output levels and a persist
     request). Pure.
 
+    0. First, on every tick, frame or not, the revolution counter steps on the STEP count and
+       the tube button, and then the battery monitor on this tick's conversions, rested if
+       the counter has seen no STEP edge on this tick or within VBAT_REST_MS. The battery's
+       `ok` after this tick is the `battery_ok` that 1 reads.
     1. The raw levels become ArmInputs through the level-meaning functions above.
     2. While a frame is playing, the CFG net is the level of the segment containing
        elapsed_ms(now_ms, start_ms). A tick that reads the ARM gate closed latches
@@ -592,9 +695,9 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
        a pending arm is cancelled (pending_arm clears, CFG returns to idle HIGH). Then its
        deferred actions run, and the tick falls through to 4.
     4. Otherwise loop_step runs on this tick's inputs and its actions execute.
-    5. On every tick, frame or not, the two counters step: the overflow monitor on the latch,
-       and the revolution counter on the STEP count and the tube button. Neither reads the
-       arming state or ArmInputs, and nothing in 1-4 reads them.
+    5. On every tick, frame or not, the overflow monitor steps on the latch. Neither it nor
+       the revolution counter reads the arming state or ArmInputs; the arming reads only the
+       battery's `ok`.
     6. A persist is requested when one is due (persist_due) and no frame is playing after this
        tick, counting a frame this tick has just started. A persist due during a frame waits
        for the first tick that leaves none playing (Review Focus 5): the platform appends to the
@@ -607,20 +710,24 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     or a later one. A closure while armed makes should_arm false, so loop_step withdraws ARM_SW
     on the first tick that reads it. `build` is not read yet.
     """
+    revs = revolution_step(s.revs, raw.step_count,
+                           tube_reset_pressed_from_level(raw.tube_button), now_ms)
+    battery = battery_step(s.battery,
+                           vbat_mv_from_adc(raw.vbat_raw, raw.vrefint_raw, s.vrefint_cal),
+                           rested_at(revs, now_ms), now_ms)
     inputs = arm_inputs_from_levels(
         abd_out=raw.abd_out, bypass=raw.bypass, float_sw=raw.float_sw,
         preset_steps=preset_from_samples(raw.preset_samples),
-        battery_ok=raw.battery_ok == 1, gate=raw.gate)
+        battery_ok=battery.ok, gate=raw.gate)
     loop, player, arm_sw, cfg_net = _arm_policy(s, inputs, now_ms)
     overflow, clear = overflow_step(s.overflow, queue_overflow_from_level(raw.queue_overflow),
                                     now_ms)
-    revs = revolution_step(s.revs, raw.step_count,
-                           tube_reset_pressed_from_level(raw.tube_button), now_ms)
     persist_revs = None
     if player is None and persist_due(revs):
         persist_revs = revs.revs
         revs = replace(revs, saved_revs=persist_revs)
-    return (SupervisorState(loop, player, arm_sw, cfg_net, overflow, revs),
+    return (SupervisorState(loop, player, arm_sw, cfg_net, overflow, revs, battery,
+                            s.vrefint_cal),
             TickOutputs(arm_sw_mcu=arm_sw_mcu_level(arm_sw),
                         cfg_pulse_mcu=cfg_pulse_mcu_level(cfg_net),
                         overflow_clr_mcu=overflow_clr_mcu_level(clear),

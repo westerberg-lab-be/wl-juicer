@@ -31,7 +31,12 @@ from wl_juicer.witness import (
     volume_ul,
 )
 
+# Since plan 2026-11-07 Task 5 a good board's first frame starts at BATTERY_FIRST_OK_MS, when its
+# battery first reads OK, and it first arms at ARMED_MS = BATTERY_FIRST_OK_MS + frame_ms().
 from tests.supervisor_board import (
+    ARMED_MS,
+    BATTERY_FIRST_OK_MS,
+    BYPASS_ARMED_MS,
     GATE_CLOSE_WHILE_ARMED_MS,
     SCENARIOS,
     frame_ms,
@@ -105,7 +110,7 @@ def test_a_change_while_disarmed_waits_for_the_gate_to_open_before_it_is_announc
     """The announcement-side half of the rule, with something already announced: loop_step's
     disarmed-change path, not only should_arm."""
     board = SCENARIOS["a_change_while_disarmed_with_the_gate_closed_waits_for_it_to_open"]()
-    armed = frame_ms()
+    armed = ARMED_MS
     open_tick = armed + 3001                     # the first tick after the gate opens
     # nothing on the line from the closure until the gate opens: one HIGH run
     assert [x for x in board.tr if armed + 300.5 < x.t_ms < open_tick] == []
@@ -132,12 +137,14 @@ def test_power_up_with_the_gate_closed_announces_only_after_it_opens():   # Revi
 ])
 def test_a_gate_closing_mid_frame_completes_the_frame_then_refuses_and_reannounces(name):
     board = SCENARIOS[name]()
-    # R2: the first frame is on the line whole, never cut, and then the line goes HIGH
-    whole = frame_to_transitions(config_frame(DEFAULT_BOARD_CONFIG), 0.0)
+    # R2: the first frame is on the line whole, never cut, and then the line goes HIGH. Its
+    # lead continues the HIGH the line has held since power-up.
+    whole = [Transition(0.0, 1)] + frame_to_transitions(config_frame(DEFAULT_BOARD_CONFIG),
+                                                        float(BATTERY_FIRST_OK_MS))[1:]
     assert board.tr[:len(whole)] == whole
-    assert board.tr[len(whole)] == Transition(float(frame_ms()), 1)
+    assert board.tr[len(whole)] == Transition(float(ARMED_MS), 1)
     # the pending arm was cancelled: ARM_SW never rose at that frame's end
-    assert frame_ms() not in rises(board)
+    assert ARMED_MS not in rises(board)
     ev = board.events(OWN_1KHZ)
     assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
     assert volume_ul(ev, OWN_1KHZ) == 0.0 and board.arm_net == 1
@@ -149,15 +156,15 @@ def test_a_closure_the_frame_has_already_recovered_from_still_cancels_the_arm():
     """The latch is what refuses here: the gate is open again at the frame's end, so should_arm
     alone would arm. The re-announcement starts on that same tick, and ARM rises at its end."""
     board = SCENARIOS["gate_closing_mid_frame_and_opening_before_its_end"]()
-    assert rises(board) == [2 * frame_ms()]
+    assert rises(board) == [ARMED_MS + frame_ms()]
 
 
 # (close_ms, open_ms, the one ARM_SW rise). Each closes after the frame's last tick at
-# frame_ms() - 1, so only the end tick's own read refuses; the first is the registered scenario.
+# ARMED_MS - 1, so only the end tick's own read refuses; the first is the registered scenario.
 FRAME_END_CLOSURES = {
-    "between_last_tick_and_end": (frame_ms() - 0.5, frame_ms() + 200.5, 2 * frame_ms() + 201),
-    "exactly_on_the_end_tick": (frame_ms(), frame_ms() + 200.5, 2 * frame_ms() + 201),
-    "straddling_the_end_tick": (frame_ms() - 0.5, frame_ms() + 0.5, 2 * frame_ms() + 1),
+    "between_last_tick_and_end": (ARMED_MS - 0.5, ARMED_MS + 200.5, ARMED_MS + frame_ms() + 201),
+    "exactly_on_the_end_tick": (ARMED_MS, ARMED_MS + 200.5, ARMED_MS + frame_ms() + 201),
+    "straddling_the_end_tick": (ARMED_MS - 0.5, ARMED_MS + 0.5, ARMED_MS + frame_ms() + 1),
 }
 
 
@@ -176,7 +183,7 @@ def test_the_frame_end_tick_reads_the_gate_itself_before_it_arms(shape):
              else gate_closing_mid_frame(close_ms, open_ms))
     # the shape: the frame's last tick read the gate open, the end tick read it closed
     gate_read = {now: raw.gate for now, raw, _ in board.ticks}
-    assert (gate_read[frame_ms() - 1], gate_read[frame_ms()]) == (1, 0)
+    assert (gate_read[ARMED_MS - 1], gate_read[ARMED_MS]) == (1, 0)
     assert board.arm_writes == [(rise_ms, 1)]
     for dec in (DEC_MAX, DEC, OWN_1KHZ):
         ev = board.events(dec)
@@ -198,8 +205,8 @@ def test_the_race_on_the_bypass_board_neither_forges_a_dose_nor_sticks(dec):
     fitted, air on the line (which the link makes the box ignore). It withdraws on the next
     tick like the default board, and re-arms one tick plus one frame after the gate opens."""
     board = SCENARIOS["gate_closing_just_after_arm_for_200_ms_on_the_bypass_board"]()
-    armed = frame_ms(air_sensor_fitted=False)
-    assert armed < frame_ms()                    # the bypass board's own, shorter frame
+    armed, frame = BYPASS_ARMED_MS, frame_ms(air_sensor_fitted=False)
+    assert frame < frame_ms()                    # the bypass board's own, shorter frame
     # the race happened: armed on the tick at the frame's end, withdrawn on the next
     assert board.arm_writes[:2] == [(armed, 1), (armed + 1, 0)]
     ev = board.events(dec)
@@ -208,7 +215,7 @@ def test_the_race_on_the_bypass_board_neither_forges_a_dose_nor_sticks(dec):
     assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
     assert [a.air_sensor_fitted for a in announcements(ev)] == [False, False]
     # not stuck: the gate opens at armed + 200.5, so the tick at armed + 201 re-announces
-    assert board.arm_writes[2:] == [(2 * armed + 201, 1)] and board.arm_net == 1
+    assert board.arm_writes[2:] == [(armed + frame + 201, 1)] and board.arm_net == 1
     assert board.arm_writes[2][0] > announcements(ev)[1].t_ms
 
 
@@ -222,7 +229,7 @@ def closing_while_armed(closed_ms):
 def test_a_gate_closing_while_armed_withdraws_arm_sw_and_reannounces_before_rearming(closed_ms, dec):
     board = closing_while_armed(closed_ms)
     close_ms = GATE_CLOSE_WHILE_ARMED_MS
-    assert rises(board)[0] == frame_ms() < close_ms          # armed before the gate closed
+    assert rises(board)[0] == ARMED_MS < close_ms            # armed before the gate closed
     t, lvl = next((t, l) for t, l in board.arm_writes if t >= close_ms)
     assert lvl == 0 and t - close_ms <= 1                              # withdrawn within a tick
     assert not [e for e in board.events(dec) if isinstance(e, Dose)]

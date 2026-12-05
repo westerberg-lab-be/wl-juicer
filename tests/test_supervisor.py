@@ -39,6 +39,7 @@ from wl_juicer.witness import (
 )
 
 from tests.supervisor_board import (
+    ARMED_MS,
     SCENARIOS,
     cascade_read,
     frame_ms,
@@ -659,9 +660,21 @@ def test_a_default_board_with_air_never_arms_and_never_forges_a_dose():
     assert kinds_of(ev) == ["Fault"] and volume_ul(ev, DEC) == 0.0
 
 
-def test_a_battery_not_ok_means_it_never_arms():
-    board = SCENARIOS["battery_not_ok"]()
-    assert board.arm_net == 0
+@pytest.mark.parametrize("name", [
+    "battery_not_ok",                                  # 6.0 V rested from power-up
+    "battery_between_the_thresholds_from_power_up",    # 6.7 V: never reaches 6.75 V
+    "vrefint_reads_zero",                              # no reading at all
+])
+def test_a_board_with_no_rested_battery_reading_never_arms(name):
+    """Plan 2026-11-07 Task 5 moved this onto the ADC-based board model. Until a full rested
+    window reads at least 6.75 V, the battery is not OK, so the box never announces and never
+    asserts ARM_SW: the line stays at its disarmed HIGH, a Fault."""
+    board = SCENARIOS[name]()
+    assert board.t >= 5000
+    assert board.arm_net == 0 and board.arm_writes == []
+    assert board.state.battery.ok is False
+    assert board.tr == [Transition(0.0, 1)]
+    assert kinds_of(board.events(DEC)) == ["Fault"]
 
 
 # ------------------------------------------------ fix round 2: N-1, N-3, N-4, N-6
@@ -822,7 +835,7 @@ def test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose(
     assert volume_ul(ev, decode_config) == 0.0
     assert not [e for e in ev if isinstance(e, Dose)]
     # the race really happened: ARM_SW was asserted before the closure, withdrawn the tick after
-    assert [t for t, level in board.arm_writes][:2] == [frame_ms(), frame_ms() + 1]
+    assert [t for t, level in board.arm_writes][:2] == [ARMED_MS, ARMED_MS + 1]
     # and the box re-announced, then ended armed
     assert [e.revolutions_per_dose for e in ev if isinstance(e, ConfigAnnouncement)] == [1, 1]
     assert board.arm_net == 1

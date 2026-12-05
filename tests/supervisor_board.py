@@ -32,7 +32,15 @@ supervisor's own level functions:
   reward edge (overflow_at) sets it unless QUEUE_OVERFLOW_CLR_N is LOW, which holds it reset. The
   MCU drives the clear through ONE inverter. POR clears it; an MCU-only reset does not;
 - the flash log: each persist the tick requests is appended, and a reset_mcu() resumes from the
-  last one, as Task 15's mount does.
+  last one, as Task 15's mount does;
+- the battery (plan 2026-11-07 Task 5): the scenario sets the rested pack voltage
+  (`env["vbat_mv"]`) and the MCU's VDDA (`env["vdda_mv"]`; VREF+ is tied to +3V3,
+  gen_juicer_sensors.py:974). The MCU converts VBAT_ADC on PA0 (:981), which is VBAT through
+  10k on the power sheet (gen_juicer_power.py:951) then 20k over 10k here (gen_juicer_sensors.py
+  :811-814), and its internal VREFINT, both ratiometric to VDDA (adc_reading). While the motor
+  steps, the pack sags by DOSE_SAG_MV (parent spec section 5.4: 134 mV, I x R_pack). The chip's
+  VREFINT_CAL is `vrefint_cal`, which the platform reads once at power-up. The drive sheet's
+  holding current between doses is not modelled (plan 2026-11-07 Task 5's report, concern 1).
 
 Each scenario the old firmware/main.py Rig ran is a named function in SCENARIOS, so that a
 test can call it and a vector generator can replay it.
@@ -46,6 +54,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from wl_juicer.supervisor import (
+    ADC_FULL_SCALE,
     BuildInfo,
     RawInputs,
     SupervisorState,
@@ -57,10 +66,12 @@ from wl_juicer.witness import JuicerConfig, Transition, decode
 MS_CLOCK_MASK = 0xFFFF_FFFF
 
 # The board's inputs, as the scenario sets them. Defaults: liquid on the line, the float
-# closed (reservoir OK), no bypass shunt, 1 revolution on the DIP, battery OK, the gate open.
-# The tube-reset button is released (pulled up).
-ENV_DEFAULTS = dict(abd_out=0, float_sw=0, bypass=1, dip=200, battery_ok=1, gate=1,
-                    tube_button=1)
+# closed (reservoir OK), no bypass shunt, 1 revolution on the DIP, a rested pack at 7.4 V (2S
+# nominal) on a 3.3 V rail, the gate open. The tube-reset button is released (pulled up).
+# `vrefint_raw` None means the VREFINT conversion reads what VDDA gives; an int forces it (0 is
+# a conversion that read nothing).
+ENV_DEFAULTS = dict(abd_out=0, float_sw=0, bypass=1, dip=200, vbat_mv=7400, vdda_mv=3300,
+                    vrefint_raw=None, gate=1, tube_button=1)
 # The board's fixed step clock, STEP_CLK: 1000 Hz (gen_juicer_sequencer.py:403-422).
 STEP_MS = 1
 STEPS_PER_REV = 200         # written here from the motor, not read from the supervisor
@@ -68,6 +79,27 @@ QUIET_AFTER_DOSE_MS = 50
 # The rate gap after each dose, nominal (gen_juicer_sequencer.py :1417-1530: 49.5-50.5 ms, or
 # 51.5 ms if the load release misses an edge). The model takes the nominal 50 ms.
 RATE_GAP_MS = 50
+
+# The battery measurement, written from the sheets, not read from the supervisor.
+VBAT_ADC_NUM, VBAT_ADC_DEN = 10, 10 + 20 + 10    # 10k / (10k power sheet + 20k + 10k)
+DOSE_SAG_MV = 134                                # parent spec section 5.4, while stepping
+# This chip's VREFINT_CAL, and the VDDA ST's factory read it at: the plan brief's 3.0 V
+# (unverified against DS12991; Task 5's report). The model's VREFINT is whatever that makes it,
+# 1211.7 mV: the measurement is ratiometric, so any in-range value tests the same thing.
+VREFINT_CAL = 1654
+VREFINT_CAL_VDDA_MV = 3000
+VREFINT_MV = VREFINT_CAL * VREFINT_CAL_VDDA_MV / 4095
+# The battery is not OK until the first full window of rested readings: 1000 ms of ticks from
+# power-up, on a board whose motor is still. Before it the box neither announces nor arms.
+BATTERY_FIRST_OK_MS = 1000
+
+
+def adc_reading(vbat_mv: float, vdda_mv: float) -> tuple[int, int]:
+    """(vbat_raw, vrefint_raw): the two 12-bit conversions at this VBAT and VDDA, each
+    round(V / VDDA * 4095), clamped to the converter's range."""
+    def code(v_mv):
+        return max(0, min(ADC_FULL_SCALE, round(v_mv / vdda_mv * ADC_FULL_SCALE)))
+    return code(vbat_mv * VBAT_ADC_NUM / VBAT_ADC_DEN), code(VREFINT_MV)
 
 
 def cascade_read(dip_word):
@@ -102,7 +134,8 @@ def frame_ms(revolutions=1, air_sensor_fitted=True, float_switch_fitted=True) ->
 @dataclass(frozen=True)
 class McuReset:
     """A reset_mcu() in BoardModel.ticks: the MCU restarted from at_power_up(now_ms,
-    stored_revs) here, which is the C core's wlj_init with the count the flash log held. It is
+    stored_revs, board.vrefint_cal) here, which is the C core's wlj_init with the count the
+    flash log held. (The chip's VREFINT_CAL is the board's, and a reset does not change it.) It is
     deliberately not a (now_ms, raw, out) tuple, so a consumer that unpacks every entry as a
     tick fails on it rather than replaying the run as if the reset had not happened."""
     now_ms: int
@@ -126,9 +159,11 @@ class BoardModel:
     """
 
     def __init__(self, script: Callable[[BoardModel], None] | None, *, start_ms=0,
-                 tick_ms=1, build=BuildInfo(0, "0.0.0-test"), stored_revs=0):
+                 tick_ms=1, build=BuildInfo(0, "0.0.0-test"), stored_revs=0,
+                 vrefint_cal=VREFINT_CAL):
         self.script, self.start_ms, self.tick_ms, self.build = script, start_ms, tick_ms, build
         self.stored_revs = stored_revs
+        self.vrefint_cal = vrefint_cal               # the chip's; the same after every reset
         self.flash_revs = stored_revs              # what the flash log holds now
         self.persists: list[tuple[int, int]] = []
         self.env = dict(ENV_DEFAULTS)
@@ -149,7 +184,8 @@ class BoardModel:
         self._last_tick: int | None = None         # model time of the last tick that ran
         self._scheduled: list = []                  # heap of (t_ms, seq, changes)
         self._seq = itertools.count()
-        self.state = SupervisorState.at_power_up(start_ms & MS_CLOCK_MASK, stored_revs)
+        self.state = SupervisorState.at_power_up(start_ms & MS_CLOCK_MASK, stored_revs,
+                                                 vrefint_cal)
         self.arm_net, self.cfg_net = 0, 1          # outputs floating: the board's pulls
         self.arm_writes: list[tuple[int, int]] = []  # every change of ARM_SW_MCU, (ms, level)
         # Every tick, as (now_ms the MCU saw, what it read, what it drove), and an McuReset
@@ -240,7 +276,7 @@ class BoardModel:
         self._refuse_a_paused_dose()
         self._step_base = self._steps_total(self.t)
         now_ms = int(self.t) & MS_CLOCK_MASK
-        self.state = SupervisorState.at_power_up(now_ms, self.flash_revs)
+        self.state = SupervisorState.at_power_up(now_ms, self.flash_revs, self.vrefint_cal)
         self.ticks.append(McuReset(now_ms, self.flash_revs))
 
     def events(self, decode_config):
@@ -354,18 +390,33 @@ class BoardModel:
             prev_last = last
         return total
 
+    def stepping_at(self, t_ms: float) -> bool:
+        """Is the motor stepping at t_ms: inside a run's (start, end]? A dose, PRIME, PURGE or
+        park draws the phase current, and the pack sags."""
+        return any(start < t_ms and (end is None or t_ms <= end)
+                   for start, end in self._step_runs)
+
+    def _adc(self, t_ms: float) -> tuple[int, int]:
+        vbat = self.env["vbat_mv"] - (DOSE_SAG_MV if self.stepping_at(t_ms) else 0)
+        vbat_raw, vrefint_raw = adc_reading(vbat, self.env["vdda_mv"])
+        if self.env["vrefint_raw"] is not None:
+            vrefint_raw = self.env["vrefint_raw"]
+        return vbat_raw, vrefint_raw
+
     def _tick(self, t_ms: int) -> None:
         self.t = t_ms
         self._last_tick = t_ms
         if self.script is not None:
             self.script(self)
             self._record()
+        vbat_raw, vrefint_raw = self._adc(t_ms)
         raw = RawInputs(
             abd_out=self.env["abd_out"],
             float_sw=self.env["float_sw"],
             bypass=self.env["bypass"],
             preset_samples=pack_samples(cascade_read(self.env["dip"])),
-            battery_ok=self.env["battery_ok"],
+            vbat_raw=vbat_raw,
+            vrefint_raw=vrefint_raw,
             gate=self.env["gate"],
             step_count=(self._steps_total(t_ms) - self._step_base) & 0xFFFF,
             tube_button=self.env["tube_button"],
@@ -420,15 +471,22 @@ def scenario(name: str):
 # The old Rig ran a 50 ms pass, and its scripts were keyed to the pass number. Each is moved
 # onto times, written from the frames' own lengths so that each change lands where the Rig's
 # did relative to the frames: after an arm, during a frame, after a frame.
+#
+# Since plan 2026-11-07 Task 5 the first announcement starts at BATTERY_FIRST_OK_MS, when the
+# first full rested window has read the battery OK, not at power-up; so a good board first arms
+# at ARMED_MS. Every time below that the Rig keyed to the first frame is moved by that 1000 ms.
+
+ARMED_MS = BATTERY_FIRST_OK_MS + frame_ms()
+
 
 @scenario("power_up_into_a_good_state")
 def power_up_into_a_good_state():
-    return BoardModel(None).run(frame_ms() + 250)
+    return BoardModel(None).run(ARMED_MS + 250)
 
 
 @scenario("disarm_then_rearm")
 def disarm_then_rearm():
-    armed = frame_ms()
+    armed = ARMED_MS
     board = BoardModel(None)
     board.at(armed + 200, float_sw=1)          # the reservoir drops after the first arm
     board.at(armed + 400, float_sw=0)          # and recovers
@@ -437,7 +495,7 @@ def disarm_then_rearm():
 
 @scenario("a_change_while_disarmed_then_the_rearm")
 def a_change_while_disarmed_then_the_rearm():
-    armed = frame_ms()
+    armed = ARMED_MS
     change = armed + 300
     recover = change + frame_ms(3) + 300
     board = BoardModel(None)
@@ -451,26 +509,43 @@ def a_change_while_disarmed_then_the_rearm():
 def bypass_link_and_dip_announced():
     board = BoardModel(None)
     board.at(0, bypass=0, dip=600, abd_out=1)  # shunt fitted, 3 revolutions, air
-    return board.run(frame_ms(3, air_sensor_fitted=False) + 200)
+    return board.run(BATTERY_FIRST_OK_MS + frame_ms(3, air_sensor_fitted=False) + 200)
 
 
 @scenario("default_board_with_air")
 def default_board_with_air():
     board = BoardModel(None)
     board.at(0, abd_out=1)                     # air, no shunt
-    return board.run(frame_ms() + 250)
+    return board.run(ARMED_MS + 250)
+
+
+def battery_from_power_up(**env):
+    board = BoardModel(None)
+    board.at(0, **env)
+    return board.run(ARMED_MS + 2000)
 
 
 @scenario("battery_not_ok")
 def battery_not_ok():
-    board = BoardModel(None)
-    board.at(0, battery_ok=0)
-    return board.run(frame_ms() + 250)
+    return battery_from_power_up(vbat_mv=6000)
+
+
+@scenario("battery_between_the_thresholds_from_power_up")
+def battery_between_the_thresholds_from_power_up():
+    """6.7 V: above the 6.55 V off threshold, but the battery starts off, and only 6.75 V turns
+    it on."""
+    return battery_from_power_up(vbat_mv=6700)
+
+
+@scenario("vrefint_reads_zero")
+def vrefint_reads_zero():
+    """Every VREFINT conversion reads 0: there is no battery reading at all."""
+    return battery_from_power_up(vrefint_raw=0)
 
 
 @scenario("revolution_reduction_while_armed")
 def revolution_reduction_while_armed():
-    change = frame_ms(4) + 400                 # armed at 4 revolutions
+    change = BATTERY_FIRST_OK_MS + frame_ms(4) + 400     # armed at 4 revolutions
     board = BoardModel(None)
     board.at(0, dip=800)
     board.at(change, dip=200)                  # 4 -> 1 while armed
@@ -479,7 +554,7 @@ def revolution_reduction_while_armed():
 
 @scenario("reduction_while_disarmed_then_a_prompt_rearm")
 def reduction_while_disarmed_then_a_prompt_rearm():
-    armed = frame_ms(4)
+    armed = BATTERY_FIRST_OK_MS + frame_ms(4)
     board = BoardModel(None)
     board.at(0, dip=800)
     board.at(armed + 300, float_sw=1)          # the shortest disarm: the next change ...
@@ -493,8 +568,9 @@ def reduction_while_disarmed_then_a_prompt_rearm():
 @scenario("air_appearing_during_the_frame")
 def air_appearing_during_the_frame():
     board = BoardModel(None)
-    board.at(2000.5, abd_out=1)                # mid-frame (lead 1450 ms, then the pulses)
-    return board.run(frame_ms() + 600)
+    # mid-frame: the frame starts at 1000 (its lead 1450 ms, then the pulses)
+    board.at(BATTERY_FIRST_OK_MS + 2000.5, abd_out=1)
+    return board.run(ARMED_MS + 600)
 
 
 @scenario("gate_held_closed_longer_than_t_fault")
@@ -533,35 +609,36 @@ def gate_closed_from_power_up_with_a_dip_change():
 
 
 def gate_closing_mid_frame(close_ms, open_ms):
-    """A good power-up whose first frame the gate closes into at close_ms; it opens at
-    open_ms. ARM_SW is not asserted during a frame, so the mux shows CFG_PULSE throughout and
-    the frame plays out whole on the line (R2)."""
+    """A good power-up whose first frame (from BATTERY_FIRST_OK_MS to ARMED_MS) the gate closes
+    into at close_ms; it opens at open_ms. ARM_SW is not asserted during a frame, so the mux
+    shows CFG_PULSE throughout and the frame plays out whole on the line (R2)."""
     board = BoardModel(None)
     board.at(close_ms, gate=0)
     board.at(open_ms, gate=1)
-    return board.run(max(open_ms, frame_ms()) + frame_ms() + 500)
+    return board.run(max(open_ms, ARMED_MS) + frame_ms() + 500)
 
 
 @scenario("gate_closing_mid_frame_and_opening_before_its_end")
 def gate_closing_mid_frame_and_opening_before_its_end():
-    return gate_closing_mid_frame(2000.5, 2100.5)      # inside the pulses, out before the tail
+    # inside the pulses, out before the tail
+    return gate_closing_mid_frame(BATTERY_FIRST_OK_MS + 2000.5, BATTERY_FIRST_OK_MS + 2100.5)
 
 
 @scenario("gate_closing_mid_frame_and_opening_after_its_end")
 def gate_closing_mid_frame_and_opening_after_its_end():
-    return gate_closing_mid_frame(2000.5, 3000.5)
+    return gate_closing_mid_frame(BATTERY_FIRST_OK_MS + 2000.5, BATTERY_FIRST_OK_MS + 3000.5)
 
 
 @scenario("gate_closing_between_the_frames_last_tick_and_its_end")
 def gate_closing_between_the_frames_last_tick_and_its_end():
-    """Task 2 review 1, I-1. The gate closes after the frame's last tick (frame_ms() - 1), so
+    """Task 2 review 1, I-1. The gate closes after the frame's last tick (ARMED_MS - 1), so
     no tick of the frame reads it and the latch is never set. The first tick at the frame's
     end reads it closed, and that tick's own arming decision is the only thing that refuses."""
-    return gate_closing_mid_frame(frame_ms() - 0.5, frame_ms() + 200.5)
+    return gate_closing_mid_frame(ARMED_MS - 0.5, ARMED_MS + 200.5)
 
 
 def gate_closing_while_armed(close_ms, closed_ms):
-    """A good power-up, armed at frame_ms(); the gate closes at close_ms, well after the arm,
+    """A good power-up, armed at ARMED_MS; the gate closes at close_ms, well after the arm,
     and opens again closed_ms later."""
     board = BoardModel(None)
     board.at(close_ms, gate=0)
@@ -569,7 +646,7 @@ def gate_closing_while_armed(close_ms, closed_ms):
     return board.run(close_ms + closed_ms + frame_ms() + 500)
 
 
-GATE_CLOSE_WHILE_ARMED_MS = frame_ms() + 500.5
+GATE_CLOSE_WHILE_ARMED_MS = ARMED_MS + 500.5
 
 
 @scenario("gate_closing_while_armed_for_1_ms")
@@ -584,8 +661,9 @@ def gate_closing_while_armed_for_400_ms():
 
 def gate_closing_just_after_arm(closed_ms, bypass_link=False):
     """N-2's race: the one way ARM_SW can still be asserted into a closed gate. A good
-    power-up arms on the tick at frame_ms(); the gate closes 0.5 ms after that tick, before
-    any tick can read it, and opens again closed_ms after it closed.
+    power-up arms on the tick at ARMED_MS (the bypass board's own, earlier); the gate closes
+    0.5 ms after that tick, before any tick can read it, and opens again closed_ms after it
+    closed.
 
     Before Task 2 nothing withdrew ARM_SW, so the witness was HIGH (CFG_PULSE's idle) for
     exactly closed_ms and then LOW again (DOSE_PULSE): from min_dose_ms up to T_fault, a
@@ -595,13 +673,14 @@ def gate_closing_just_after_arm(closed_ms, bypass_link=False):
     With bypass_link, the board has the bypass link fitted and air on the line, which the link
     makes the box ignore: the first build's mode while the ABD05 is deferred. It announces
     air_sensor_fitted=False, a shorter frame."""
-    armed = frame_ms(air_sensor_fitted=not bypass_link)
+    frame = frame_ms(air_sensor_fitted=not bypass_link)
+    armed = BATTERY_FIRST_OK_MS + frame
     board = BoardModel(None)
     if bypass_link:
         board.at(0, bypass=0, abd_out=1)
     board.at(armed + 0.5, gate=0)
     board.at(armed + 0.5 + closed_ms, gate=1)
-    return board.run(armed + 0.5 + closed_ms + armed + 500)
+    return board.run(armed + 0.5 + closed_ms + frame + 500)
 
 
 @scenario("gate_closing_just_after_arm_for_1_ms")
@@ -630,7 +709,7 @@ def a_change_while_disarmed_with_the_gate_closed_waits_for_it_to_open():
     """Armed, then disarmed by the float; the gate closes, and the DIP changes 1 -> 3 while it
     is closed. Nothing may be announced until the gate opens: then the change is announced
     (still disarmed), and the float's recovery re-arms through its own announcement."""
-    armed = frame_ms()
+    armed = ARMED_MS
     board = BoardModel(None)
     board.at(armed + 150, float_sw=1)
     board.at(armed + 300.5, gate=0)
@@ -645,7 +724,7 @@ def a_change_while_disarmed_with_the_gate_closed_waits_for_it_to_open():
 #
 # Every board below is the first build's: the bypass link fitted, with air on ABD_OUT, which the
 # link makes the box ignore (Task 3 is deferred with the ABD05). Its announcement says no air
-# sensor, so it arms at frame_ms(air_sensor_fitted=False).
+# sensor, a shorter frame (BYPASS_FRAME_MS), so it first arms at BYPASS_ARMED_MS.
 
 def bypass_board(**kw) -> BoardModel:
     board = BoardModel(None, **kw)
@@ -653,7 +732,8 @@ def bypass_board(**kw) -> BoardModel:
     return board
 
 
-BYPASS_ARMED_MS = frame_ms(air_sensor_fitted=False)
+BYPASS_FRAME_MS = frame_ms(air_sensor_fitted=False)
+BYPASS_ARMED_MS = BATTERY_FIRST_OK_MS + BYPASS_FRAME_MS
 
 
 def one_rev_doses(board, first_ms, n, every_ms=250):
@@ -670,7 +750,7 @@ def twenty_doses_and_a_10_s_purge():
     one_rev_doses(board, armed + 100, 20)
     purge = armed + 100 + 20 * 250 + 200.5
     board.prime_or_purge(purge, purge + 10_000)
-    return board.run(purge + 10_000 + BYPASS_ARMED_MS + 300)
+    return board.run(purge + 10_000 + BYPASS_FRAME_MS + 300)
 
 
 @scenario("three_overflows_while_armed_and_dosing")
@@ -689,8 +769,8 @@ def three_overflows_while_armed_and_dosing():
 @scenario("tube_button_held_from_power_up")
 def tube_button_held_from_power_up():
     """Review Focus 4 and 5. The tube-reset button is held from power-up, with 37 revolutions in
-    the log. It resets after 2 s of ticks, at 2000 ms, inside the first frame; the persist of 0
-    waits for that frame's end."""
+    the log. It resets after 2 s of ticks, at 2000 ms, inside the first frame (from 1000 ms,
+    BATTERY_FIRST_OK_MS); the persist of 0 waits for that frame's end."""
     board = bypass_board(stored_revs=37)
     board.at(0, tube_button=0)
     board.at(3000.5, tube_button=1)
@@ -706,7 +786,11 @@ def a_100_rev_boundary_crossed_by_a_purge_during_a_frame():
     opens at 19 900. PURGE is pressed again 500.5 ms into it, for 1 s (1000 more steps, 104
     revolutions): the 20 000th step lands at 20 600, inside the frame. The closure cancels the
     arm (R2), so the box re-announces back to back at 22 270. The persist waits through both
-    frames and lands on the arming tick, 24 640, carrying 104."""
+    frames and lands on the arming tick, 24 640, carrying 104.
+
+    The battery (Task 5) is OK from 1000 ms on: the first window's ticks 0 .. 100 are rested,
+    101 samples, at least VBAT_MIN_SAMPLES, and the PURGE's windows have no rested sample, so
+    they keep it."""
     board = bypass_board()
     board.at(0, gate=0)
     board.prime_or_purge(100, 19_900)
@@ -716,24 +800,25 @@ def a_100_rev_boundary_crossed_by_a_purge_during_a_frame():
 
 @scenario("persists_every_100_revs_and_at_a_tube_reset")
 def persists_every_100_revs_and_at_a_tube_reset():
-    """A 41 s PURGE from power-up (205 revolutions: persists at 100 and 200), the arm, then the
-    tube-reset button held 3 s while armed: a reset, and a persist of 0."""
+    """A 41 s PURGE from 1000 ms, once the battery has read OK (205 revolutions: persists at 100
+    and 200), the arm, then the tube-reset button held 3 s while armed: a reset, and a persist
+    of 0."""
     board = bypass_board()
-    board.prime_or_purge(0, 41_000)
-    board.at(44_000.5, tube_button=0)
-    board.at(47_000.5, tube_button=1)
-    return board.run(47_500)
+    board.prime_or_purge(BATTERY_FIRST_OK_MS, 42_000)
+    board.at(45_000.5, tube_button=0)
+    board.at(48_000.5, tube_button=1)
+    return board.run(48_500)
 
 
 @scenario("a_persist_due_on_the_tick_a_frame_starts")
 def a_persist_due_on_the_tick_a_frame_starts():
-    """Review Focus 5, at the frame's first tick. A PURGE from power-up ends at 20 000 ms, so the
-    tick at 20 000 both reads the gate open, and starts the announcement, and sees the 20 000th
-    step: the 100-revolution persist is due on the tick that starts a frame, and waits for its
-    end."""
+    """Review Focus 5, at the frame's first tick. A PURGE from 1000 ms, once the battery has read
+    OK, ends at 21 000 ms, so the tick at 21 000 both reads the gate open, and starts the
+    announcement, and sees the 20 000th step: the 100-revolution persist is due on the tick that
+    starts a frame, and waits for its end."""
     board = bypass_board()
-    board.prime_or_purge(0, 20_000)
-    return board.run(20_000 + BYPASS_ARMED_MS + 300)
+    board.prime_or_purge(BATTERY_FIRST_OK_MS, 21_000)
+    return board.run(21_000 + BYPASS_FRAME_MS + 300)
 
 
 @scenario("tube_button_held_through_a_purge")
@@ -747,4 +832,75 @@ def tube_button_held_through_a_purge():
     board.prime_or_purge(1000, 11_000)
     board.at(3000.5, tube_button=0)
     board.at(6000.5, tube_button=1)
-    return board.run(11_000 + BYPASS_ARMED_MS + 300)
+    return board.run(11_000 + BYPASS_FRAME_MS + 300)
+
+
+# ------------------------------------------------------- the battery (plan 2026-11-07 Task 5)
+#
+# Windows close on the ticks at whole seconds: the first starts at power-up, and each closes
+# on the first tick 1000 ms after its start. A change made half a millisecond after an arm
+# lands inside a window, so the first window wholly at the new voltage is the next one.
+
+@scenario("doses_at_1_per_s_on_a_6600_mv_battery")
+def doses_at_1_per_s_on_a_6600_mv_battery():
+    """Armed on a 6.8 V pack; from the arm on it rests at 6.6 V, inside the band, so the battery
+    stays on. Eight one-revolution doses at 1/s each sag it to 6.466 V for their 200 ms, below
+    the 6.55 V off threshold; between them it rests for 700 ms of each second."""
+    armed = BYPASS_ARMED_MS
+    board = bypass_board()
+    board.at(0, vbat_mv=6800)
+    board.at(armed + 0.5, vbat_mv=6600)
+    one_rev_doses(board, armed + 100, 8, every_ms=1000)
+    return board.run(armed + 100 + 8 * 1000 + 1500)
+
+
+@scenario("a_sustained_4_per_s_burst_on_a_7000_mv_battery")
+def a_sustained_4_per_s_burst_on_a_7000_mv_battery():
+    """Armed on a 7.0 V pack; twenty one-revolution doses at 4/s. The 50 ms gap after each is
+    under VBAT_REST_MS, so no tick of the burst is rested, and the battery's figure holds at
+    7000 mV. The pack's rested voltage drops to 6.9 V half a second into the burst, which no
+    rested reading sees. It stops 50 ms after the last dose, still inside its rest. The rail is
+    3.0 V, where 7000 mV converts to exactly 7000 (3.3 V reads it 6999: adc_reading rounds)."""
+    armed = BYPASS_ARMED_MS
+    board = bypass_board()
+    board.at(0, vbat_mv=7000, vdda_mv=3000)
+    one_rev_doses(board, armed + 100, 20)
+    board.at(armed + 600.5, vbat_mv=6900)
+    return board.run(armed + 100 + 19 * 250 + 200 + 50)
+
+
+@scenario("a_sustained_4_per_s_burst_on_a_6600_mv_battery")
+def a_sustained_4_per_s_burst_on_a_6600_mv_battery():
+    """Armed on 6.8 V, resting at 6.6 V from the arm on; a full window at 6.6 V, then twenty
+    one-revolution doses at 4/s, each sagging the pack to 6.466 V."""
+    armed = BYPASS_ARMED_MS
+    board = bypass_board()
+    board.at(0, vbat_mv=6800)
+    board.at(armed + 0.5, vbat_mv=6600)
+    first = (armed // 1000 + 2) * 1000 + 100        # after the first window wholly at 6.6 V
+    one_rev_doses(board, first, 20)
+    return board.run(first + 19 * 250 + 200 + 50)
+
+
+FLAT_AT_MS = ARMED_MS + 500.5
+
+
+@scenario("a_flat_battery_while_armed")
+def a_flat_battery_while_armed():
+    """Armed on 7.4 V; the rested pack falls to 6.5 V at FLAT_AT_MS. The first window wholly at
+    6.5 V turns the battery off, ARM_SW is withdrawn on that tick, and the line returns to its
+    disarmed HIGH: a Fault."""
+    board = BoardModel(None)
+    board.at(FLAT_AT_MS, vbat_mv=6500)
+    return board.run(FLAT_AT_MS + 2000 + 3000)
+
+
+@scenario("a_flat_battery_recovers_only_at_6750_mv")
+def a_flat_battery_recovers_only_at_6750_mv():
+    """The flat battery above, then charged back: 6.7 V, inside the band, re-arms nothing;
+    6.76 V does, through a new announcement."""
+    board = BoardModel(None)
+    board.at(FLAT_AT_MS, vbat_mv=6500)
+    board.at(FLAT_AT_MS + 2000, vbat_mv=6700)
+    board.at(FLAT_AT_MS + 5000, vbat_mv=6760)
+    return board.run(FLAT_AT_MS + 7000 + frame_ms() + 500)
