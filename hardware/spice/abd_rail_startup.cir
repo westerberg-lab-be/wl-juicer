@@ -1,4 +1,5 @@
-* wl-juicer -- U3 (+5V_ABD) start-up and per-dose restart, Option A (Task 5c).
+* wl-juicer -- U3 (+5V_ABD) start-up and per-dose restart, Option A (Task 5c), with Q3 driven
+* through the gate network the sheet draws since Task 5d.
 * Run: ngspice -b abd_rail_startup.cir   then: python3 abd_rail_check.py
 *
 * WHY THIS EXISTS. With the divider sensing after F1, the sense point lags U3's pin by
@@ -12,14 +13,34 @@
 * _place_sensor_rail()) for every dose plus a fixed ~50 ms guard (gen_juicer_sequencer.py
 * NOTE5: "GUARD_PULSE ... FIXED ~50ms width"; dose 200-800 ms by DIP preset). U3 is therefore
 * OFF for >= 250 ms per dose, and ON for whatever gap the next dose leaves -- possibly only a
-* few ms. qctl below runs: a cold start held 100 ms, then 250 ms off / 1 ms on (soft start
+* few ms. QUIET below runs: a cold start held 100 ms, then 250 ms off / 1 ms on (soft start
 * interrupted early), 250 ms off / 5 ms on, 250 ms off / 20 ms on, and a last 250 ms off /
-* 100 ms on that must settle. (QUIET cannot actually turn Q3 off today -- a separate task
-* fixes the gate drive; this bench models the gating as intended.)
+* 100 ms on that must settle. QUIET is HIGH while the rail is to be off.
 *
-* Q3 is modelled as a smooth switch (Ron 85 mOhm at ctl=1: AO3401A RDS(on) max at VGS=-2.5 V,
-* AOS Rev 3.1 p.2) with 2 us edges; LDO3_IN keeps C15/C16 and U3's 1 mA ground current when
-* Q3 is off, so it decays instead of dropping to 0.
+* TASK 5d: Q3 IS DRIVEN, NOT IDEALISED. Through Task 5c this bench switched Q3 as an ideal
+* 85 mOhm switch with 2 us edges, because the sheet's QUIET could not actually turn Q3 off.
+* It now carries the gate network the sheet draws (tests/test_q3_gate_drive.py solves the
+* same network at DC from the sheet itself):
+*   QUIET (U25 pin 11, SN74HC32 on +5V) -> U52 unit 5 (74HCT04) -> QUIET_N -> R11 47k ->
+*   Q4 2N3904 (emitter GND) -> Q3_GATE_DRV, pulled to VBAT by R8 100k -> R7 100k -> Q3's gate.
+* - The HCT04 is a Thevenin output: VCC-0.1 V or 0.1 V behind 100 Ohm (TI SCLS042F Sec.5.4:
+*   VOH >= 4.4 V, VOL <= 0.1 V at 4.5 V and 20 uA), switching at 1.4 V. QUIET's edges are
+*   20 ns (TI SCLS200F gives 15 ns max transition at 4.5 V).
+* - Q4 is bounded by onsemi's 2N3904 Rev 3 (October 2024, p.2; the active 2N3904BU's sheet):
+*   BF = hFE min 40 at 0.1 mA, IS for VBE = 0.85 V (VBE(sat) max) at 10 mA, CJC = Cobo max
+*   4 pF, CJE = Cibo max 8 pF, TF from fT 250 MHz -- the obsolete MCC sheet's minimum, slower
+*   than onsemi's 300 MHz and kept as the more pessimistic edge. BR = 0.1 overstates VCE(sat).
+*   VAF/RB/RC/TR are typical values, not the sheet's, and are immaterial at its 85 uA.
+* - Q3 is a VDMOS fitted to AOS's AO3401A Rev 3.1, p.2: VTO -0.9 V typ (the GATE block sweeps
+*   -0.5 and -1.3 V); RDS(on) 42/48/61 mOhm at VGS -10/-4.5/-2.5 V (AOS typ 41/47/60); RG
+*   7.8 Ohm; CGS/CGD fitted to the gate charge -- Qg 7.6/15.3 nC at -4.5/-10 V (AOS 7/14),
+*   Qgd 1.9 nC (AOS 2.5), Ciss 659 pF and Crss 69 pF at VDS -15 V (AOS 645/55). Its slightly
+*   light Qgd errs toward faster edges, i.e. toward MORE inrush. Viq measures its current.
+* - VBAT is no longer stiff: Q3 now really connects it to C15/C16 at every restart. The pack
+*   (vbat_pdn.cir's 0.1 Ohm) and Q1 (IRF9540N, 0.117 Ohm max) are RSRC = 0.25 Ohm behind
+*   200 nH of wiring, and the board's VBAT bank is CVB = 60 uF, below its ~85 uF of derated
+*   X7R (C1/C2/C74/C77 22 uF 25 V at ~85 %, C5/C10 10 uF). Both are assumptions, stated as
+*   such; a smaller bank dips further.
 *
 * BLOCKS (abd_rail_check.py reads every output):
 *   A    C14 1 uF, C19 4.7/10/22 uF, R_F1 0.6/3/8.5 ohm, sensor present/absent -- gated.
@@ -30,18 +51,48 @@
 *   TRIP F1 tripped (~118 ohm = 8.4^2/0.6 W, Bourns MF-NSMF "Tripped Power Dissipation 0.6 W
 *        typ") with +5V_ABD shorted, then Q3 off at 100 ms -- gated: ADJ inside TI's -7 V.
 *   STEP a 30 -> 60 mA sensor-current step at 40 ms -- informational: dip and recovery.
+*   GATE Task 5d: the gate drive at VBAT 6.0 / 8.4 V x AO3401A VGS(th) -0.5 / -1.3 V, worst
+*        C19/R_F1 corner -- gated: Q3's Vgs off and on, turn-off and turn-on times against
+*        QUIET's guard, inrush against AOS's IDM.
+*   GATENEG two controls the GATE gates must FAIL, at VBAT 8.4 V: OLD rebuilds Task 5c's drive
+*        (QUIET -> 1k -> Q3's gate, 100k to VBAT; Q4 never on) and must miss the Vgs-off band;
+*        R7_1K is today's drive with R7 at 1k and must exceed the inrush gate.
 .include tps7a4501_generic.lib
 .param VBAT=8.4 FCS=1 RF1=3 RLOAD=83.3 RSHORT=1e12 ISTEP=0
 .param R9=3.36k R10=1.07k C14=1u C15=10u C16=100n C17=10u C18=100n C19=10u C20=100n
 .param CFF={C14}
-Vbat bat 0 DC {VBAT}
-Vq qctl 0 PWL(0 0 1m 0 1.002m 1 100m 1 100.002m 0 350m 0 350.002m 1 351m 1 351.002m 0
-+ 601m 0 601.002m 1 606m 1 606.002m 0 856m 0 856.002m 1 876m 1 876.002m 0
-+ 1126m 0 1126.002m 1 1226m 1)
-Bq3 bat ldo3in I = V(qctl)*(V(bat)-V(ldo3in))/0.085
+.param R7=100k R8=100k R11=47k VCC=5.0 VTO=-0.9 BF=40 RSRC=0.25 LSRC=200n CVB=60u ROLD=1e12
+Vsrc src 0 DC {VBAT}
+Rsrc src bat0 {RSRC}
+Lsrc bat0 bat {LSRC}
+Cvb bat cvbe {CVB}
+Rcvb cvbe 0 5m
+Vquiet quiet 0 PWL(0 {VCC} 1m {VCC} 1.00002m 0 100m 0 100.00002m {VCC} 350m {VCC} 350.00002m 0
++ 351m 0 351.00002m {VCC} 601m {VCC} 601.00002m 0 606m 0 606.00002m {VCC} 856m {VCC}
++ 856.00002m 0 876m 0 876.00002m {VCC} 1126m {VCC} 1126.00002m 0 1226m 0)
+* U52 unit 5 (74HCT04): QUIET -> QUIET_N
+Binv qn_int 0 V = 0.1 + ({VCC}-0.2)*(0.5-0.5*tanh((V(quiet)-1.4)/0.05))
+Rinv qn_int quiet_n 100
+R11 quiet_n q4b {R11}
+Q4 q3drv q4b 0 Q2N3904_BOUND
+R8 q3drv bat {R8}
+R7 q3drv q3g {R7}
+* Task 5c's drive, for the GATENEG control only: QUIET straight into Q3's gate through 1k.
+* Open (1 TOhm) in every other run.
+Rold quiet q3g {ROLD}
+Viq bat q3s 0
+* Q3's RG/RS/RD are outside the VDMOS card so that every node can be given a starting value.
+Rq3g q3g q3gi 7.8
+Rq3s q3s q3si 0.037
+Rq3d ldo3in q3di 0.001
+M3 q3di q3gi q3si AO3401A_FIT
 * Q3 off-state leakage -- also gives LDO3_IN a DC path at t=0 so the operating point exists.
-Rq3off bat ldo3in 100Meg
-C15 ldo3in 0 {C15}
+Rq3off q3s ldo3in 100Meg
+.model Q2N3904_BOUND NPN(IS=5.2e-17 BF={BF} BR=0.1 CJC=4p CJE=8p TF=0.64n TR=240n VAF=74 RB=10 RC=1)
+.model AO3401A_FIT VDMOS(pchan VTO={VTO} KP=27 CGS=590p CGDMAX=800p CGDMIN=50p A=1 CJO=200p
++ IS=1e-12 RB=0.02)
+C15 ldo3in c15e {C15}
+Rc15 c15e 0 5m
 C16 ldo3in 0 {C16}
 Xu3 ldo3in pre adj 0 TPS7A4501_GENERIC FCS={FCS}
 C17 pre c17e {C17}
@@ -58,6 +109,13 @@ Bstep abd 0 I = {ISTEP}*V(stepshape)
 R9 abd adj {R9}
 R10 adj 0 {R10}
 C14 pre adj {CFF}
+* EVERY TRANSIENT STARTS FROM THESE (uic), with QUIET HIGH: Q3 off, its gate and the
+* shifter's collector at VBAT, the shifter's base and QUIET_N at 0.1 V; every capacitor not named
+* here starts discharged (LDO3_IN, U3's output, the sensor's feed: a cold start). ngspice's own
+* transient operating point does not converge at VBAT 8.4 V with the real gate drive (gmin and
+* source stepping both fail, and it starts from VBAT 4.5 V with 2.5 A in Q3), although .op does.
+.ic v(bat0)={VBAT} v(bat)={VBAT} v(q3drv)={VBAT} v(q3g)={VBAT} v(q3gi)={VBAT} v(q3s)={VBAT}
++ v(q3si)={VBAT} v(quiet_n)=0.1 v(q4b)=0.1
 .options reltol=1e-4
 .control
 set wr_singlescale
@@ -70,8 +128,8 @@ foreach c19 4.7u 10u 22u
       alterparam RLOAD=$rl
       alterparam CFF=1u
       reset
-      tran 1u 1226m 0 20u
-      wrdata startA_1u_{$c19}_{$rf}_{$rl}.txt v(abd) v(pre) v(adj) v(qctl)
+      tran 1u 1226m 0 20u uic
+      wrdata startA_1u_{$c19}_{$rf}_{$rl}.txt v(abd) v(pre) v(adj) v(quiet) v(q3g) v(bat) i(viq) v(ldo3in)
     end
   end
 end
@@ -83,8 +141,8 @@ foreach rf 0.6 3 8.5
     alterparam RLOAD=$rl
     alterparam CFF=0.47u
     reset
-    tran 1u 1226m 0 20u
-    wrdata startA_0.47u_22u_{$rf}_{$rl}.txt v(abd) v(pre) v(adj) v(qctl)
+    tran 1u 1226m 0 20u uic
+    wrdata startA_0.47u_22u_{$rf}_{$rl}.txt v(abd) v(pre) v(adj) v(quiet) v(q3g) v(bat) i(viq) v(ldo3in)
   end
 end
 * --- NEG: C14 = 10 nF (pre-Task-5c value), sense after F1 ---
@@ -94,8 +152,8 @@ foreach rf 3 8.5
   alterparam RLOAD=83.3
   alterparam CFF=10n
   reset
-  tran 1u 100m 0 2u
-  wrdata startNEG_10n_10u_{$rf}_83.3.txt v(abd) v(pre) v(adj) v(qctl)
+  tran 1u 100m 0 2u uic
+  wrdata startNEG_10n_10u_{$rf}_83.3.txt v(abd) v(pre) v(adj) v(quiet)
 end
 * --- THR: soft-start threshold at the worst corner, cold start only (informational) ---
 foreach cff 0.1u 0.22u
@@ -105,7 +163,7 @@ foreach cff 0.1u 0.22u
     alterparam RLOAD=$rl
     alterparam CFF=$cff
     reset
-    tran 1u 60m 0 2u
+    tran 1u 60m 0 2u uic
     meas tran amax MAX v(abd)
     meas tran aend FIND v(abd) AT=60m
     let ov = amax - aend
@@ -119,7 +177,7 @@ alterparam RLOAD=1e9
 alterparam RSHORT=1m
 alterparam CFF=1u
 reset
-tran 1u 130m 0 2u
+tran 1u 130m 0 2u uic
 meas tran premax MAX v(pre) FROM=50m TO=100m
 meas tran adjmin MIN v(adj) FROM=99m TO=130m
 echo "trip premax_V $&premax adjmin_V $&adjmin" > trip.txt
@@ -132,7 +190,7 @@ foreach rf 1.35 3 8.5
   alterparam ISTEP=30m
   alterparam CFF=1u
   reset
-  tran 1u 80m 0 5u
+  tran 1u 80m 0 5u uic
   meas tran vb FIND v(abd) AT=39.9m
   meas tran vmin MIN v(abd) FROM=40m TO=80m
   meas tran vend FIND v(abd) AT=80m
@@ -142,5 +200,40 @@ foreach rf 1.35 3 8.5
   let rec = trec - 40m
   echo "step rf=$rf dip_V $&dip recover_to_10mV_s $&rec" > step_{$rf}.txt
 end
+* --- GATE (Task 5d): the gate drive at both VBAT ends and both AO3401A VGS(th) limits ---
+* Cold start at 1 ms, QUIET HIGH (off) at 100 ms, LOW (on) at 350 ms for 1 ms. Worst
+* overshoot corner (C19 22 uF, R_F1 8.5 ohm), sensor present.
+foreach vb 6.0 8.4
+  foreach vt -0.5 -1.3
+    alterparam VBAT=$vb
+    alterparam VTO=$vt
+    alterparam C19=22u
+    alterparam RF1=8.5
+    alterparam RLOAD=83.3
+    alterparam RSHORT=1e12
+    alterparam ISTEP=0
+    alterparam CFF=1u
+    reset
+    tran 0.2u 352m 0 5u uic
+    wrdata gate_{$vb}_{$vt}.txt v(abd) v(pre) v(adj) v(quiet) v(q3g) v(bat) i(viq) v(ldo3in)
+  end
+end
+* --- GATENEG (Task 5d): the GATE gates must fail on these ---
+* OLD: R11 open so Q4 never conducts, R7 shorted so R8 is the gate's 100k pull-up, Rold = 1k.
+alterparam VBAT=8.4
+alterparam VTO=-0.9
+alterparam R11=1e12
+alterparam R7=1m
+alterparam ROLD=1k
+reset
+tran 0.2u 352m 0 5u uic
+wrdata gateneg_old.txt v(abd) v(pre) v(adj) v(quiet) v(q3g) v(bat) i(viq) v(ldo3in)
+* R7_1K: today's drive with R7 at 1k.
+alterparam R11=47k
+alterparam R7=1k
+alterparam ROLD=1e12
+reset
+tran 0.2u 352m 0 5u uic
+wrdata gateneg_r7_1k.txt v(abd) v(pre) v(adj) v(quiet) v(q3g) v(bat) i(viq) v(ldo3in)
 .endc
 .end

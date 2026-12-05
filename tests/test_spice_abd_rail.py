@@ -22,6 +22,16 @@ What it checks (abd_rail_check.py has the thresholds):
 And that the benches' component values are the committed power sheet's, so the simulation
 cannot drift from the design it claims to be about.
 
+TASK 5d: the start-up bench no longer switches Q3 as an ideal 85 mOhm switch. It drives Q3 through
+the gate network the sheets draw (QUIET -> 74HCT04 -> 47k -> 2N3904 -> R8/R7 -> AO3401A), with a
+VBAT source that is not stiff, and its GATE block gates Q3's Vgs off (within +/-0.2 V of 0) and on
+(<= -4.5 V), its turn-off (<= 5 ms) and turn-on (<= 1 ms) against QUIET's ~50 ms guard, and the
+restart inrush (<= 13.5 A, half of AOS's 27 A IDM) at VBAT 6.0/8.4 V and VGS(th) -0.5/-1.3 V. Its
+GATENEG controls must fail those gates: Task 5c's own drive (QUIET -> 1k -> gate) reads Vgs -3.35 V
+with QUIET high, and R7 at 1k peaks at ~54 A. The per-dose overshoot and settling checks above now
+run on that drive. The gate network's R7, R8 and
+base resistor, and C15/C16, are checked against the sheets too.
+
 The SPICE skill this project uses (kicad-happy:spice) states that it does not simulate
 regulator control-loop stability; these benches are hand-written for exactly that reason.
 """
@@ -77,6 +87,8 @@ def test_the_negative_controls_were_actually_run(results):
     assert sum(l.startswith("ok    loop A") for l in lines) == 126, lines
     assert sum(l.startswith("ok    start A") for l in lines) == 24, lines
     assert sum(l.startswith("ok    F1 tripped") for l in lines) == 1, lines
+    assert sum(l.startswith("ok    gate ") for l in lines) == 4, lines
+    assert sum(l.startswith("ok    NEG ctl gate ") for l in lines) == 2, lines
 
 
 def _bench_params(name):
@@ -111,3 +123,29 @@ def test_bench_values_are_the_committed_sheets(bench):
     assert _num(p["C14"]) == pytest.approx(tlf._farads(d["cff"][1])), (p["C14"], d["cff"])
     assert caps_between("+5V_ABD_PRE", "GND") == pytest.approx(sorted([_num(p["C18"]), _num(p["C17"])]))
     assert caps_between("+5V_ABD", "GND") == pytest.approx(sorted([_num(p["C20"]), _num(p["C19"])]))
+
+
+def test_startup_bench_gate_drive_is_the_committed_sheets():
+    """Task 5d: the start-up bench drives Q3 through R7/R8 and the shifter's base resistor, and
+    charges C15/C16 at every restart. Found on the sheets by topology (Q3's gate network, as
+    tests/test_q3_gate_drive.py walks it), not by reference designator."""
+    import test_q3_gate_drive as tq
+    p = _bench_params("abd_rail_startup.cir")
+    gate, resistors, npns, _ = tq.gate_network(tq.BOARD, tq.Q3)
+    q = next(iter(npns.values()))
+    coll, base = q.pins["3"][3], q.pins["2"][3]
+
+    def r_between(a, b):
+        found = [r for r in resistors.values() if {n for (_, _, _, n) in r.pins.values()} == {a, b}]
+        assert len(found) == 1, (a, b, [r.ref for r in found])
+        return _num(found[0].value)
+
+    base_r = [r for r in resistors.values() if base in {n for (_, _, _, n) in r.pins.values()}]
+    assert len(base_r) == 1, [r.ref for r in base_r]
+    assert _num(p["R7"]) == pytest.approx(r_between(coll, gate))
+    assert _num(p["R8"]) == pytest.approx(r_between(coll, "VBAT"))
+    assert _num(p["R11"]) == pytest.approx(_num(base_r[0].value))
+    ldo3_in = next(n for (nm, _, _, n) in tq.Q3.pins.values() if nm == "D")
+    caps = sorted(tlf._farads(v) for ref, (lib, v, nets) in tlf._u3()["parts"].items()
+                  if lib == "Device:C" and set(nets.values()) == {ldo3_in, "GND"})
+    assert caps == pytest.approx(sorted([_num(p["C15"]), _num(p["C16"])]))

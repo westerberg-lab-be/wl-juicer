@@ -151,11 +151,15 @@ assert len(CONTRACT_NETS) == 4
 # sensor, the float switch, the preset word and the battery (spec Sec.6.2.1), and the
 # configuration announcement is emitted only while disarmed, when no dose can be in
 # flight.
+#
+# TASK 5d adds QUIET: a spare 74HCT04 unit here inverts it into QUIET_N for Q3's gate drive
+# on the power sheet (see _place_level_shifters()). QUIET_N is produced here but is a
+# cross-sheet label, not a contract net -- the same standing as Step 8g's ENC_Z_N.
 CONSUMES = {
     "+5V_ABD", "+3V3", "VBAT_SENSE", "QUEUE_OVERFLOW",
-    "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD", "+5V", "GND",
+    "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD", "+5V", "GND", "QUIET",
 }
-assert len(CONSUMES) == 9
+assert len(CONSUMES) == 10
 
 # Nets this sheet must NEVER label -- the welfare property, asserted mechanically in
 # self_check() rather than left as a comment someone has to remember to re-check.
@@ -592,6 +596,20 @@ def _place_abd05(sch, refs):
     also read H. Every failure mode converges on the same unsafe state and the arming rule
     is one comparison. Do not replace this with a pull-down or a presence-detect input."
 
+    CORRECTION (Task 5d fix round 1): "unpowered" in that quotation (the plan's Task 9 text,
+    kept verbatim) is FALSE on this board, and "absent" holds only while +5V_ABD is up. The
+    pull-up below goes to +5V_ABD, the same switched rail that feeds the sensor. Since Task 5d,
+    QUIET really turns Q3 off (gen_juicer_power.py _place_sensor_rail()) for every dose plus
+    its ~50ms guard, and then the pull-up is dead: ABD_OUT reads LOW = LIQUID, sensor fitted or
+    absent. A fitted sensor with PA8 idling HIGH back-powers +5V_ABD to ~1.0V through ABD-IN's
+    10k, which leaves PA3 at ~0.5V, under VIL. If ABD-IN also clamps to the sensor's own supply
+    (SONOTEC does not publish it), the rail sits near 2.7V and PA3 near 1.4V: undefined, still
+    not a dependable "air". Until the supervisor firmware design's goal 7 lands (a one-way
+    QUIET tap, so firmware holds the last valid reading through QUIET and blanks the sensor's
+    start-up, plus this pull-up moved to an always-on rail), the supervisor can read "liquid"
+    from an unpowered sensor. The unpowered ABD05's pins need a measurement on a real sensor,
+    which Task 5d's report and review ask Task 16 to make.
+
     R (10k, ABD_OUT -> +5V_ABD) is that one resistor -- down_shift()'s own
     `fail_safe_pullup_net` parameter, so it and the 3.3V divider it feeds are drawn as one
     circuit off one node, not two a reader has to reconcile. It does its job regardless of
@@ -833,11 +851,11 @@ def _place_level_shifters(sch, refs):
     section explains, gathered in one stage because every net here is a bare cross-sheet
     contract net with no connector of its own to hang the function off instead.
 
-    TWO SN74HCT04 PACKAGES, 9 OF 12 UNITS USED, THREE TIED OFF (same "spare units tied
+    TWO SN74HCT04 PACKAGES, 10 OF 12 UNITS USED, TWO TIED OFF (same "spare units tied
     off, unused input to GND, output no_connect" convention gen_juicer_drive.py's own
     _place_phase_sequencer() uses for its 74HC86 package's own 4th unit). THE COUNT WAS
-    11-OF-12 UNTIL TASK 9c; it is 9-of-12 now, and this paragraph is the accounting the
-    brief asked to be kept honest against what is actually placed:
+    11-OF-12 UNTIL TASK 9c, 9-OF-12 UNTIL TASK 5d; it is 10-of-12 now, and this paragraph is
+    the accounting the brief asked to be kept honest against what is actually placed:
 
     Package 1 (u_lvl1): unit1=QUEUE_OVERFLOW_CLR_N (1 stage -- idle HIGH-when-undriven is
     what this signal's OWN name requires), unit2=PRESET_LOAD (1 stage -- Task 7's own
@@ -848,7 +866,9 @@ def _place_level_shifters(sch, refs):
 
     Package 2 (u_lvl2): units1+2=QUIET_SW (2 stages -- not-forcing-quiet-by-default
     requires idle LOW), units3+4=PRESET_CLK (2 stages -- Task 7's own sequencer sheet
-    already pulls this to GND, "idle LOW"), units5+6 SPARE (tied off).
+    already pulls this to GND, "idle LOW"), unit5=QUIET -> QUIET_N (TASK 5d: not an MCU
+    shifter -- the inversion in front of Q3's gate drive on the power sheet, see the comment
+    at its placement), unit6 SPARE (tied off).
 
     TASK 9c REMOVED THE DOSE_PULSE UP-SHIFTER that used to occupy units 5+6 of package
     2. Those two stages were the mechanism by which MCU pin PB10 reached the witness
@@ -912,16 +932,26 @@ def _place_level_shifters(sch, refs):
                            "PRESET_CLK_MCU", "PRESET_CLK_MID", "PRESET_CLK")
     # TASK 9c: units 5 and 6 used to be the DOSE_PULSE up-shifter -- the two 74HCT04
     # stages that carried MCU pin PB10 onto the witness mux's armed-state data input.
-    # Removed, not repointed: tied off with the same unused-input convention every other
-    # spare gate on this project uses.
-    for spare_unit, in_pin, out_pin in ((5, "11", "10"), (6, "13", "12")):
-        spare_y = Y_ROW_LEVEL_SHIFT + (spare_unit - 1) * GATE_DY
-        spins = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, spare_y,
-                           unit=spare_unit)
-        ax, ay = pin_pos(X_LVL2, spare_y, spins[in_pin])
-        sch.label("GND", ax, ay)
-        yx, yy = pin_pos(X_LVL2, spare_y, spins[out_pin])
-        sch.no_connect(yx, yy)
+    # Removed, not repointed.
+    # TASK 5d: unit 5 is now QUIET's inverter for Q3's gate drive on the power sheet
+    # (gen_juicer_power.py _place_sensor_rail()): QUIET -> QUIET_N -> a 47k into the 2N3904
+    # that pulls Q3's gate to GND. It is NOT an MCU shifter -- QUIET is the sequencer's own
+    # 74HC32 output, 5 V CMOS (TI SCLS200F: VOH >= 4.4 V, VOL <= 0.1 V at 4.5 V), well clear
+    # of the HCT input's 2.0/0.8 V. It sits here because this package had the spare and
+    # already carries QUIET_SW, the supervisor's own request for quiet. Its input is a CMOS
+    # gate input, so it adds no path from QUIET back to anything: the supervisor reached
+    # QUIET before (QUIET_SW -> U25) and reaches nothing new (tests/test_netlist.py).
+    # No 100k pull-down here, unlike the seven MCU shifters: QUIET always has a push-pull
+    # driver on the same +5V, and with +5V absent the inverter cannot source anyway.
+    inv_unit(sch, u_lvl2, X_LVL2, Y_ROW_LEVEL_SHIFT + 4 * GATE_DY, 5, "QUIET", "QUIET_N")
+    # Unit 6 stays spare: tied off with the same unused-input convention every other spare
+    # gate on this project uses.
+    spare_y = Y_ROW_LEVEL_SHIFT + 5 * GATE_DY
+    spins = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, spare_y, unit=6)
+    ax, ay = pin_pos(X_LVL2, spare_y, spins["13"])
+    sch.label("GND", ax, ay)
+    yx, yy = pin_pos(X_LVL2, spare_y, spins["12"])
+    sch.no_connect(yx, yy)
     pwr2_y = Y_ROW_LEVEL_SHIFT + 6 * GATE_DY
     pwr2 = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, pwr2_y, unit=7)
     gx, gy = pin_pos(X_LVL2, pwr2_y, pwr2["7"])
@@ -1123,19 +1153,21 @@ def _place_annotations(sch):
         "stand-in for the encoder's PPR, and still not used as one.",
     ], X_NOTE, Y_NOTE2)
 
+    # 12 lines at most: NOTE4 starts 63.5mm (12.5 x NOTE_DY) below. Task 5d fix round 1 kept the
+    # plan's quotation verbatim and added its correction by widening the lines, not the block.
     note_block(sch, [
-        "THE ABD05 SLOT, DESIGNED FOR ABSENCE. ABD_OUT gets a pull-up to +5V_ABD -- this",
-        "one resistor is the whole fail-safe (verbatim):",
-        "",
-        '"ABD-OUT: liquid = L, air = H, and the sensor\'s own cyclic self-test reports',
-        "internal error as H too. With this pull-up, absent / unpowered / disconnected /",
-        "broken-cable also read H. Every failure mode converges on the same unsafe state",
-        "and the arming rule is one comparison. Do not replace this with a pull-down or a",
+        "THE ABD05 SLOT, DESIGNED FOR ABSENCE. ABD_OUT gets a pull-up to +5V_ABD -- this one resistor is the whole",
+        "fail-safe (the plan, verbatim; CORRECTED below):",
+        '"ABD-OUT: liquid = L, air = H, and the sensor\'s own cyclic self-test reports internal error as H too. With',
+        "this pull-up, absent / unpowered / disconnected / broken-cable also read H. Every failure mode converges on",
+        "the same unsafe state and the arming rule is one comparison. Do not replace this with a pull-down or a",
         'presence-detect input."',
-        "",
-        "ABD-IN routes to the supervisor's UART (direct, no shifter -- see NOTE7): the",
-        "UART receive line in the sensor's default Mode 0, so interface-mode",
-        "configuration and commanded self-test stay reachable without a board change.",
+        "CORRECTION (Task 5d): 'unpowered' is FALSE, and 'absent' holds only while +5V_ABD is up. QUIET now turns Q3",
+        "off (power sheet NOTE8) for each dose + ~50ms guard; the pull-up's rail is then dead and ABD_OUT reads LOW =",
+        "LIQUID, fitted or absent (if ABD-IN clamps to the sensor's supply, PA3 may sit near 1.4V: undefined). Until",
+        "firmware design goal 7 lands (QUIET tap + always-on pull-up), the supervisor can read 'liquid' while unpowered.",
+        "ABD-IN routes to the supervisor's UART (direct, no shifter -- see NOTE7): the UART receive line in the sensor's",
+        "default Mode 0, so interface-mode configuration and commanded self-test stay reachable without a board change.",
     ], X_NOTE, Y_NOTE3)
 
     note_block(sch, [

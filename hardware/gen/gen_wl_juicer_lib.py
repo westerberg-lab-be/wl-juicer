@@ -184,7 +184,8 @@ SYM_ABD05 = build_symbol(
     "wl-juicer:ABD05_Pigtail_5W_Keyed's own footprint for the physical keying this "
     "pin-1=+5V assignment matches. ABD_IN is the supervisor's UART receive line in "
     "default Mode 0; ABD_OUT carries the air/liquid + internal-error flag (H = unsafe, "
-    "including absent/unpowered/disconnected -- design spec Sec.6.2). SHIELD ties to "
+    "including absent/disconnected while +5V_ABD is up; an unpowered sensor reads L -- "
+    "design spec Sec.6.2, sensors sheet NOTE3). SHIELD ties to "
     "GND at our end -- the datasheet states the shield is not connected inside the "
     "sensor.",
     "connector ABD05 SONOTEC air sensor keyed pigtail",

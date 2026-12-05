@@ -11,7 +11,7 @@ against its simulator backend (ngspice 47).
 | `current_source_loop.cir` | Does the linear phase current source oscillate? (design spec §5.3) |
 | `vbat_pdn.cir` | How far does `VBAT` sag under a dose, and does the `+5V` LDO survive it? (§5.4) |
 | `abd_rail_loop.cir` | Is U3 stable with its divider sensing `+5V_ABD` after the polyfuse F1? (Task 5c) |
-| `abd_rail_startup.cir` | Does `+5V_ABD` overshoot at start-up, or at every per-dose `QUIET` restart? (Task 5c) |
+| `abd_rail_startup.cir` | Does `+5V_ABD` overshoot at start-up, or at every per-dose `QUIET` restart? (Task 5c) Does Q3's gate drive turn it off and on, and at what inrush? (Task 5d) |
 | `tps7a4501_fig34.cir` | Does the generic LDO model still reproduce TI's Figure 34? (calibration) |
 | `tps7a4501_generic.lib` | The **generic** behavioural LDO the three benches above use — not TI's model |
 | `abd_rail_check.py` | Judges all three outputs; exits non-zero on any failed check |
@@ -88,7 +88,9 @@ ngspice -b tps7a4501_fig34.cir && ngspice -b abd_rail_loop.cir \
   sense point lags, U3's pin runs ahead, and its charge then empties into the sensor's feed.
   - The bench runs a cold start and then `QUIET` restarts after ≥ 250 ms off, with on-times as
     short as 1 ms, across C19 4.7–22 µF.
-  - Option A shows **no overshoot**, and settles to 10 mV in 18.3–21.9 ms.
+  - Option A shows **no overshoot**, and settles to 10 mV in 18.3–22.0 ms (8.0–9.4 ms with C14 at
+    0.47 µF). Since Task 5d these figures come from Q3 driven through the sheet's own gate network
+    (next section); with the idealised switch Task 5c measured 18.3–21.9 ms.
   - The same file also:
     - finds the soft start's threshold, between 0.10 and 0.22 µF at the worst corner;
     - gates the tripped-polyfuse ADJ excursion against TI's −7 V (it reads −1.62 V);
@@ -101,10 +103,63 @@ and `abd_rail_check.py` fails if either control *passes*:
   the same operating point (it sits 43.7–84.0° below). Every case at the calibrated point must
   also fail Option A's own 45° gate. At least one case must read **negative**, so a judge that
   cannot report instability fails here.
-- **Option A with C14 back at 10 nF** must overshoot by ≥ 300 mV. It peaks at 5.73 V and 6.34 V.
+- **Option A with C14 back at 10 nF** must overshoot by ≥ 300 mV. It peaks at 5.73 V and 6.28 V
+  (6.34 V with Task 5c's idealised 2 µs switch).
 
 `tests/test_spice_abd_rail.py` runs all of this whenever ngspice is installed. Without ngspice it
-still checks that the benches' R9, R10, C14 and C17–C20 match the committed power sheet.
+still checks that the benches' R9, R10, C14 and C17–C20 match the committed power sheet, and, for
+`abd_rail_startup.cir`, C15/C16 and Q3's gate drive (R7, R8 and the shifter's base resistor).
+
+## Q3's gate drive in the start-up bench — Task 5d
+
+Through Task 5c, `QUIET` (5 V logic) drove Q3's gate directly, and a P-FET whose source sits at
+VBAT cannot be turned off that way: the gate sat near 5 V, Vgs −1.0 to −3.4 V. The bench switched
+Q3 as an ideal 85 mΩ switch with 2 µs edges, and said so. Since Task 5d the sheet drives Q3 through
+a level shifter, and `abd_rail_startup.cir` carries that network instead of the ideal switch:
+`QUIET` → 74HCT04 → 47 k → 2N3904 → collector node pulled to VBAT by R8 (100 k) → R7 (100 k) →
+Q3's gate. `tests/test_q3_gate_drive.py` solves the same network at DC from the sheet itself.
+
+- **The models**, each stated in the file's header with its source:
+  - the 2N3904 is bounded by onsemi's Rev 3 sheet (October 2024, p.2: hFE 40 at 0.1 mA,
+    VBE(sat) 0.85 V, Cobo 4 pF, Cibo 8 pF), with fT at 250 MHz, the obsolete MCC sheet's
+    minimum, below onsemi's 300 MHz;
+  - the AO3401A is a VDMOS fitted to AOS Rev 3.1: RDS(on) within 2 mΩ of AOS's typicals at all
+    three VGS points, Qg 7.6 / 15.3 nC at −4.5 / −10 V (AOS 7 / 14), Qgd 1.9 nC (AOS 2.5), Ciss
+    659 pF and Crss 69 pF (AOS 645 / 55). The light Qgd errs toward faster edges, so toward more
+    inrush;
+  - VBAT is a 0.25 Ω, 200 nH source behind a 60 µF bank, below the board's ~85 µF of derated
+    X7R. A stiff VBAT would hide the inrush this task introduces.
+- **The GATE block** sweeps VBAT 6.0 / 8.4 V × the AO3401A's VGS(th) −0.5 / −1.3 V at the worst
+  C19 / R_F1 corner, and gates the gate levels, both switching times and the inrush:
+
+  | VBAT, VGS(th) | Vgs off | Vgs on | Q3 off after QUIET rises | on after QUIET falls | inrush | VBAT dip |
+  |---|---|---|---|---|---|---|
+  | 6.0 V, −0.5 V | 0.000 V | −5.91 V | 0.68 ms | 102 µs | 3.8 A | to 5.46 V |
+  | 6.0 V, −1.3 V | 0.000 V | −5.91 V | 0.76 ms | 111 µs | 3.2 A | to 5.54 V |
+  | 8.4 V, −0.5 V | 0.000 V | −8.31 V | 0.77 ms | 72 µs | 5.9 A | to 7.62 V |
+  | 8.4 V, −1.3 V | 0.000 V | −8.31 V | 0.94 ms | 73 µs | 5.2 A | to 7.71 V |
+
+  "Off" is Vgs above −0.5 V (AOS's threshold minimum); "on" is Vgs past −2.5 V (AOS's RDS(on)
+  point). Gates: Vgs off within ±0.2 V; gate on ≤ 0.2 V and Vgs ≤ −4.5 V; off ≤ 5 ms and on ≤ 1 ms
+  against the ~50 ms guard; inrush ≤ 13.5 A, half of AOS's 27 A IDM. `+5V_ABD` is below 4.5 V
+  0.98–1.83 ms after `QUIET` rises, so the sensor runs about that long into each dose.
+- **Confirm the GATE gates can fail (GATENEG).** Two controls at VBAT 8.4 V, and
+  `abd_rail_check.py` fails if either *passes*:
+  - **OLD** rebuilds Task 5c's drive (`QUIET` → 1 k → Q3's gate, 100 k to VBAT, the shifter
+    open). It reads Vgs **−3.35 V** with `QUIET` high: Q3 never turns off and `+5V_ABD` never
+    falls. That is the defect this task fixed, reproduced in the bench.
+  - **R7 = 1 k** with today's drive must exceed the inrush gate. It peaks at **53.7 A** and dips
+    VBAT to 7.25 V.
+- **Why R7 is 100 k.** It sets Q3's turn-on: the gate falls through Q3's Miller plateau at about
+  VBAT/R7. At VBAT 8.4 V and the typical −0.9 V threshold it peaks at 53.7 A with R7 at 1 k and
+  dips VBAT by 1.1 V (the GATENEG control above), at 22 A with 10 k (a scratch sweep, not
+  committed), and at 5.5 A with 100 k, as the committed A block reads.
+- **Every transient starts from `.ic` with `uic`.** With the real gate drive, ngspice's own
+  transient operating point does not converge at VBAT 8.4 V (gmin and source stepping both fail)
+  and started from VBAT 4.5 V with 2.5 A in Q3, although a plain `.op` converges. The `.ic` values
+  are the QUIET-HIGH steady state: Q3 off, its gate at VBAT, everything downstream discharged.
+  That is what Task 5c's "cold start" meant, and its THR figures (0.17–0.32 V over at 0.1 µF)
+  reappear exactly.
 
 **Fix round 1 corrected two things in this evidence:**
 

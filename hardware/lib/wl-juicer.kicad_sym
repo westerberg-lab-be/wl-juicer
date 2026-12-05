@@ -53,7 +53,7 @@
 				)
 			)
 		)
-		(property "Description" "5-way keyed connector for the SONOTEC SONOCHECK ABD05.56 air-in-line sensor's fixed 1m shielded pigtail (design spec Sec.6.2/6.4; hardware/part-selection.md Sec.4). Reverse polarity destroys the sensor (its own datasheet: 'There is no protection against reverse polarity implemented') -- see wl-juicer:ABD05_Pigtail_5W_Keyed's own footprint for the physical keying this pin-1=+5V assignment matches. ABD_IN is the supervisor's UART receive line in default Mode 0; ABD_OUT carries the air/liquid + internal-error flag (H = unsafe, including absent/unpowered/disconnected -- design spec Sec.6.2). SHIELD ties to GND at our end -- the datasheet states the shield is not connected inside the sensor."
+		(property "Description" "5-way keyed connector for the SONOTEC SONOCHECK ABD05.56 air-in-line sensor's fixed 1m shielded pigtail (design spec Sec.6.2/6.4; hardware/part-selection.md Sec.4). Reverse polarity destroys the sensor (its own datasheet: 'There is no protection against reverse polarity implemented') -- see wl-juicer:ABD05_Pigtail_5W_Keyed's own footprint for the physical keying this pin-1=+5V assignment matches. ABD_IN is the supervisor's UART receive line in default Mode 0; ABD_OUT carries the air/liquid + internal-error flag (H = unsafe, including absent/disconnected while +5V_ABD is up; an unpowered sensor reads L -- design spec Sec.6.2, sensors sheet NOTE3). SHIELD ties to GND at our end -- the datasheet states the shield is not connected inside the sensor."
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
