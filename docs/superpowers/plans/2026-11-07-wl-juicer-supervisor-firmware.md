@@ -143,8 +143,9 @@ line's test is added to the task named.
    `now_ms`, so a missed tick never stretches a segment or a window. Tests: Task 1
    `test_tick_measures_durations_from_now_ms_not_tick_count`, and Task 12's jittered vectors.
 3. **Inputs chattering at the tick rate** (a bouncing float switch, a marginal DIP contact). The
-   link is not flooded. Lines stay at least 50 ms apart, each carries the latest state, and seq
-   stays contiguous. Test: Task 6 `test_chatter_at_tick_rate_is_coalesced_with_contiguous_seq`.
+   link is not flooded. Lines stay at least 50 ms apart, each carries the latest armed/vbat/revs/ovf
+   state and, while disarmed, every reason seen since the previous line (F-R7), and seq stays
+   contiguous. Test: Task 6 `test_chatter_at_tick_rate_is_coalesced_with_contiguous_seq`.
 4. **Power-up in an awkward state** (POR or a held PRIME closing the gate, QUIET asserted, the
    overflow latch set, the button held, no battery reading yet).
    - No frame until the gate opens.
@@ -183,10 +184,15 @@ line's test is added to the task named.
   - `HH` is **CRC-8 (poly 0x07, init 0x00, no reflection, no final XOR)** over every byte before
     ` *`. Its known answer is `crc8(b"123456789") == 0xF4`.
   - `why` is the comma-joined subset of `air,float,battery,preset,gate,announcing`, in that order.
+    On a disarmed line it names every reason that held on any tick since the previous line, not
+    only those holding now (F-R7, Task 6 fix round 1), so a reason can appear up to 50 ms after it
+    cleared. An armed line names none (F-R8).
   - `cfg` is `<N>rev,<air|noair>,<float|nofloat>`, or `bad:<steps>` for an illegal preset.
-  - The longest line is at most 192 bytes.
+  - The longest line is at most 192 bytes (exactly 192 with `ovf=<n>,stuck`, F-R5); Task 15's
+    `revs=<n>,unsaved` raises the limit to 256.
 - **Heartbeat.** A line is sent at least every 1000 ms by the core's clock, and lines are at
-  least 50 ms apart. A change inside the 50 ms coalesces into the next line. The interface note
+  least 50 ms apart. A change inside the 50 ms coalesces into the next line, which carries every
+  reason seen in between. The interface note
   tells hosts to treat 2500 ms of silence as unplugged or dead.
 - **Switch and debounce.** 10 kΩ pull-up to `+3V3`, 100 nF to GND, pressed reads LOW. The firmware
   resets on 2000 ms of continuous press, once per press.
@@ -1610,7 +1616,7 @@ FAIL, because the nets do not exist.
   - `int32_t wlj_vbat_mv_from_adc(uint16_t vbat_raw, uint16_t vrefint_raw, uint16_t cal)`, which
     returns −1 for None and uses `uint64_t` intermediates;
   - `uint8_t wlj_crc8(const uint8_t *, size_t)`;
-  - `wlj_report_t {uint32_t seq; bool armed; uint8_t why; int32_t vbat_mv; uint32_t revs; uint32_t ovf; uint8_t gen; char cfg[16];}`,
+  - `wlj_report_t {uint32_t seq; bool armed; uint8_t why; int32_t vbat_mv; uint32_t revs; uint32_t ovf; uint8_t gen; char cfg[19];}`,
     mirroring `StatusReport`, with `vbat_mv` −1 for none;
   - `size_t wlj_config_text(const wlj_config_t *config_or_null, uint16_t preset_steps, char *buf, size_t cap)`;
   - `size_t wlj_format_report(const wlj_report_t *, const char *fw, char *buf, size_t cap)`,
