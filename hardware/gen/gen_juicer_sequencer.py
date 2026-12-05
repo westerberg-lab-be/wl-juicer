@@ -3047,7 +3047,8 @@ def _place_witness(sch, refs):
                  ring does once per cycle and no revolution does at all.
                  WHY THAT IS A COMPLETE ANSWER AND NOT A FOURTH APPROXIMATION: the index
                  window is one quadrature count wide, so both its edges ARE count
-                 boundaries. A trajectory that never crosses a count boundary produces no
+                 boundaries (P-INDEX, which the sub-count residual, 1e, is the violation
+                 of). A trajectory that never crosses a count boundary produces no
                  index edge and certifies nothing; one that produces repeated index edges
                  crosses a count boundary backwards once per cycle; and the four samplers
                  see every count boundary crossed during the dose (every one but the dose's
@@ -3103,23 +3104,44 @@ def _place_witness(sch, refs):
                  with an A/B count boundary. (g) has always used it so ("that edge IS a
                  count boundary"), and closure step (c) uses it for its residual.
                  THE SUB-COUNT RESIDUAL, AND IT IS EVERY BOARD's. If either Z edge sits a
-                 fraction of a count off its A/B boundary, a rotor resting in Z can settle
-                 across that Z edge without crossing any A/B boundary: into the LOWER GAP
-                 (Z's lower edge inside the window's count) or past an UPPER edge that sits
-                 inside it, or, with the lower edge below its boundary, within the LOWER
-                 OVERLAP. A stalled dose that then creeps that fraction back into Z --
-                 FORWARD at the lower edge, BACKWARD at the upper edge -- at v >= 192 is
-                 honoured and CERTIFIED having turned under one count. No sampler can see
-                 it, because no count boundary is crossed: the board Step 8g started from,
-                 B, W' and NB certify the same runs. Its size is set by how far each Z edge
-                 sits from its boundary, which only the bench can measure (spec Sec.12's
-                 slow-turn capture, at both edges, both ways). THE CLOSER IS G: make a Z
-                 rise while NEAR is still set -- no forward progress since Z fell -- an
-                 UNHONOURED crossing. One 2-input gate and one inverter on IDX_HONOUR's
-                 path; no 2-input gate is spare, so G is a second package (47). G is the
-                 reserve fix, to be placed if the first board shows either Z edge off the
-                 A/B boundary (the NB review, M5: it relies on th = 0 and on no specified
-                 minimum delay, about 60 ns after IDX_TICK's clock).
+                 fraction of a count off its A/B boundary, the rotor can come to rest
+                 INSIDE the window's A/B count with Z LOW -- in the LOWER GAP (Z's lower
+                 edge inside the count) or the UPPER GAP (Z's upper edge inside it) -- or,
+                 with the lower edge below its boundary, in the LOWER OVERLAP. A stalled
+                 dose that then creeps a fraction of a count into Z -- FORWARD at the lower
+                 edge, BACKWARD at the upper edge -- at v >= 192 is honoured and CERTIFIED
+                 having turned under one count. THREE ROUTES LEAVE THE ROTOR THERE, and no
+                 count boundary is crossed on any of them (NB placement review 1, I2):
+                   * A SETTLE between doses, from a rest in Z across the Z edge.
+                   * THE PRIME PARK ALONE. The park stops on the step in which the rotor
+                     reaches the window, and that step can end in the UPPER gap: Z has
+                     fallen, no A/B edge yet. Nothing else is needed -- the session's own
+                     PRIME, and a stalled rotor that sags back a fraction of a count.
+                   * A PURGE's PARK ALONE. Its reverse park can end in the LOWER gap, and a
+                     stalled rotor that creeps forward a fraction of a count re-enters Z.
+                 Measured under typ, max+tw and uniform12+tw alike, on a prompt rotor
+                 (lag 0): both parks leave the rotor in their gap at one or two rests per
+                 alignment of 22 (the PRIME at on 0.9 and before 7.9 with the upper edge
+                 0.125 count early, and also 0.75 / 7.75 at 0.25; a PURGE, tapped or held,
+                 at on 0.0 and before 7.0, exactly on the window's lower A/B boundary, with
+                 the lower edge anywhere from 0.02 to 0.25 count late), and every board
+                 certifies the creep; at rotor lags of 8 and 16 sub-ticks neither park
+                 leaves it there -- the park issues one more step. No sampler can see it, because no count
+                 boundary is crossed: the board Step 8g started from (its real netlist,
+                 a4ce7c0), B, W' and NB certify the same runs. Its size is set by how far
+                 each Z edge sits from its boundary, which only the bench can measure
+                 (spec Sec.12's slow-turn capture, at both edges, both ways).
+                 P-PRIME-AFTER-PURGE covers the PURGE route only (its RESULT, below); the
+                 PRIME route and the settle route are open on every board wherever an edge
+                 is off. THE CLOSER IS G: make a Z rise while NEAR is still set -- no
+                 forward progress since Z fell -- an UNHONOURED crossing. NEAR is still set
+                 on all three routes when the creep raises Z, so G closes all three (fix
+                 round 1 simulated it: see the placement comment at NEAR). One 2-input gate
+                 and one inverter on IDX_HONOUR's path; no 2-input gate is spare, so G is a
+                 second package (47). G is the reserve fix, to be placed if the first board
+                 shows either Z edge off the A/B boundary (the NB review, M5: it relies on
+                 th = 0 and on no specified minimum delay, about 60 ns after IDX_TICK's
+                 clock).
                  THE WIDTH appears in no CERTIFY statement, since only Z's rising edge
                  clocks IDX_TICK and NEAR is set by any Z-HIGH time. It does appear in
                  NB's COST: with Z wider than one count, channel B's first forward edge
@@ -3132,9 +3154,15 @@ def _place_witness(sch, refs):
                  a healthy dose and a stalled one to behave exactly as at one count. And,
                  in position, by the index-edge offset axis (`Bench(index_edges=...)`):
                  `test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges`
-                 (lower gap, lower overlap and upper gap, forward and backward creeps --
-                 CERTIFIED alike on NB and on the board without NEAR, and REFUSED where the
-                 offset is small enough that the settle crosses an A/B boundary), and
+                 (the settle route: lower gap, lower overlap and upper gap, forward and
+                 backward creeps -- CERTIFIED alike on NB, on the board without NEAR and on
+                 the real pre-8g netlist, and REFUSED where the offset is small enough that
+                 the settle crosses an A/B boundary), the two park routes in
+                 tests/test_timed_model.py section 12
+                 (`test_the_sub_count_residual_is_reached_by_a_park_alone_on_every_board`
+                 and the review's hunt cases,
+                 `test_the_reviews_hunt_reaches_the_residual_by_a_purge_park_on_every_board`:
+                 CERTIFIED on every board at lag 0, absent at lags 8 and 16), and
                  `test_family_b_is_refused_at_every_index_edge_offset` and the two-stage
                  dwell (`test_a_rotor_that_dwells_in_the_lower_gap_then_leaves_backwards_is_refused`):
                  REFUSED at every offset.
@@ -3164,8 +3192,10 @@ def _place_witness(sch, refs):
                  LOW), so IDX_TICK stands and the next dose reads HOMED true with the rotor
                  behind the index -- step (c)'s p < 0, by the board's own operation. Since
                  Task 9d Step 8g NEAR is set at that same crossing (Z is HIGH), so the
-                 backward exit latches STALL, and what the premise now buys is only that
-                 the next dose is not refused.
+                 backward exit latches STALL, and what the premise buys there is only that
+                 the next dose is not refused. AT SUB-COUNT SIZE IT IS STILL LOAD-BEARING IN
+                 THE CERTIFY DIRECTION (NB placement review 1, I2): the RESULT's family-c
+                 bullet says where, and what it does not cover.
                  VIOLATED BY:
                  `test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused`
                  (a healthy dose straight after a PURGE), and by family c,
@@ -3184,8 +3214,15 @@ def _place_witness(sch, refs):
                      the dose's first step, where IDX_ACK_N holds IDX_TICK clear, and the
                      rotor stopped those counts short a revolution later.) A PURGE that ends
                      without its park (next bullet) leaves STALL latched anyway. Pinned for a
-                     5-step tap after the session's PRIME: refused at every rest offset but
-                     the one per alignment whose park ends in the window. Fail-safe, loud,
+                     5-step tap after the session's PRIME: under the zero-delay model,
+                     refused at every rest offset but the one per alignment whose park ends
+                     in the window (on 0.5, before 7.5); under typ, max+tw and uniform12+tw,
+                     at every rest offset but two per alignment (on 0.0 and 0.5, before 7.0
+                     and 7.5). From a rest in the window the tap's first reverse step races
+                     PARK's set; a zero-delay settle decides that race one way and every
+                     timed model the other, so the tap's park runs and ends in the window
+                     (NB placement review 1, M6;
+                     `test_p_prime_after_purge_under_the_timed_models`). Fail-safe, loud,
                      and the PRIME the premise requires clears the stall; with the premise
                      kept it costs nothing.
                    * NB'S PANEL CHANGE: A PURGE WHOSE HOLD CARRIES THE ROTOR BACK THROUGH THE
@@ -3213,8 +3250,23 @@ def _place_witness(sch, refs):
                    * a rotor that sits still after the PURGE and creeps those counts in
                      late (family c) is REFUSED, for the same reason: STALL latched at the
                      PURGE. Until the fix it was CERTIFIED, one revolution short at every N,
-                     and this premise was load-bearing in the certify direction. It is not
-                     any more; it is what makes the refusals above free.
+                     and this premise was load-bearing in the certify direction. At
+                     WHOLE-COUNT size it is not any more; there it is what makes the
+                     refusals above free.
+                     BUT AT SUB-COUNT SIZE IT STILL IS (NB placement review 1, I2). With Z's
+                     lower edge inside the window's A/B count, a PURGE's park can end in the
+                     LOWER GAP -- in the window's count, Z LOW, NEAR set, STALL clear, HOMED
+                     true -- and a stalled rotor that creeps a fraction of a count forward
+                     into Z is CERTIFIED having turned under one count, on every board: the
+                     PURGE route of P-INDEX's residual (on 0.0 and before 7.0 at lag 0, typ;
+                     the review's hunt found 19 such runs in 3 000, and the board Step 8g
+                     started from certified all 19). The PRIME this premise requires carries
+                     the rotor forward through Z and ends its park in or past the window, so
+                     after it the same creep is refused (pinned at every formed point). WHAT
+                     THE PREMISE DOES NOT COVER: the PRIME's own park can end in the UPPER gap,
+                     and a settle can follow any stop -- the residual's other two routes
+                     (P-INDEX), open on every board wherever a Z edge is off. G closes all
+                     three.
                    * measured alongside, and older than Step 8g: a PURGE pressed DURING a
                      dose whose hold carries the rotor back through the window aborts its
                      own park (PARK's both-LOW row -- PANEL_CLEAR and an honoured IDX_TICK
@@ -3258,9 +3310,11 @@ def _place_witness(sch, refs):
       c4. A rotor that left the window forwards and comes back must re-enter it from
           above. That is a Z rising edge with v < 192 and IDX_HONOUR LOW, so it clears
           IDX_TICK and HOMED reads false.
-      c5. So if the line falls, p >= 0, to within the sub-count residual (P-INDEX: a settle
-          across a Z edge that crosses no A/B boundary, which no sampler can see, on every
-          board). With (a) -- the rotor cannot lead the commanded phase, and nothing has
+      c5. So if the line falls, p >= 0, to within the sub-count residual (P-INDEX: a rest
+          inside the window's A/B count with Z LOW, left there by a park -- a PRIME's into
+          an upper gap, a PURGE's into a lower gap -- or by a settle, and a sub-count creep
+          into Z in either direction at v >= 192; no sampler can see it, on any board).
+          With (a) -- the rotor cannot lead the commanded phase, and nothing has
           been commanded since the honoured crossing but the rest of the step in progress
           at it -- p is under that one step (two on a rotor that lags, whose park issues
           one more step after the crossing).
@@ -3273,7 +3327,8 @@ def _place_witness(sch, refs):
     the board Step 8g started from (DOSE_PULSE OR DOSE_ACTIVE OR NEAR), so it can only add
     refusals -- though not at every instant: the DOSE_ACTIVE arm runs through two more
     gates (23 ns typ, 53 ns max), which is welfare-neutral (fix review 1, M2).
-    P-PRIME-AFTER-PURGE is no longer load-bearing here;
+    P-PRIME-AFTER-PURGE is load-bearing here only for the sub-count residual's PURGE
+    route (P-INDEX, and its RESULT);
     (d) the fall requires v < 96 at the last commanded step, i.e. an
     honoured crossing within the last 96 steps; (e) no gap between consecutive HONOURED
     crossings exceeded 223 steps, or the latch would be set and the fall blocked; and, new
@@ -3322,8 +3377,9 @@ def _place_witness(sch, refs):
     depends on the rotor's trajectory at all, only on the encoder being in quadrature.
     WHAT (g) DOES NOT COVER, both stated rather than left to be found:
       * A REVERSAL SMALLER THAN ONE QUADRATURE COUNT. A ring confined inside a single count
-        cannot cross the index window's edge -- that edge IS a count boundary -- so it
-        produces no index edge and can certify nothing. What round 4 left behind here was
+        cannot cross the index window's edge -- that edge IS a count boundary (P-INDEX,
+        which the sub-count residual, 1e, is the violation of) -- so it produces no index
+        edge and can certify nothing. What round 4 left behind here was
         therefore not a band but a RACE, in the one case where the first backward boundary
         crossing of the whole dose is also the crossing that certifies. FIX ROUND 5 CLOSES
         THAT RACE -- the reset lost it, not the trip -- and spec Sec.12's scope row becomes
@@ -3348,7 +3404,8 @@ def _place_witness(sch, refs):
         with NEAR: the samplers are armed between doses as well, from the moment the rotor
         is in the window until channel B moves forward with Z LOW, so the crossing out of
         the window's lower A/B boundary is sampled wherever and whenever it happens. See
-        step (c), and P-INDEX for the sub-count residual no sampler can see.
+        step (c), and P-INDEX for the sub-count residual no sampler can see -- reached by a
+        settle or by a park alone.
 
     WHAT SLIP THIS TOLERATES, IN NUMBERS RATHER THAN ADJECTIVES, because "zero slip
     tolerance" and "23 steps of room between 200 and 223" are both true and sound like
@@ -3625,13 +3682,17 @@ def _place_witness(sch, refs):
          of rests at an index whose A/B state has A != B, a PURGE's park skipped when its
          hold passes the index, and STALL at power-on when NEAR powers up set.
       1e. THE SUB-COUNT RESIDUAL, ON EVERY BOARD (P-INDEX). If either of Z's edges sits a
-         fraction of a count off its A/B boundary, a rotor resting in Z can settle across
-         that Z edge without crossing an A/B boundary, and a stalled dose that creeps the
-         fraction back into Z at v >= 192 -- forward at the lower edge, backward at the
-         upper -- is certified having turned under one count. No sampler can see it; the
-         board Step 8g started from, B, W' and NB certify the same runs. Its size is set by
-         the encoder, and the first board measures it (spec Sec.12). G closes it, with a
-         second package; it is the reserve fix.
+         fraction of a count off its A/B boundary, the rotor can rest inside the window's
+         A/B count with Z LOW, and a stalled dose that creeps a fraction of a count into Z
+         at v >= 192 -- forward at the lower edge, backward at the upper -- is certified
+         having turned under one count. Three routes leave it there, none crossing an A/B
+         boundary: a SETTLE from a rest in Z, THE PRIME PARK ALONE (into an upper gap; the
+         session's own PRIME is enough), and A PURGE's PARK ALONE (into a lower gap; the
+         PRIME that P-PRIME-AFTER-PURGE requires removes this one, and only this one). No
+         sampler can see it; the board Step 8g started from, B, W' and NB certify the same
+         runs. The parks reach it on a prompt rotor and not at lags of 8 or 16 sub-ticks.
+         Its size is set by the encoder, and the first board measures it (spec Sec.12). G
+         closes all three routes, with a second package; it is the reserve fix.
       1d. A SHORTFALL OF LESS THAN ONE COMMANDED STEP (TWO ON A ROTOR THAT LAGS ITS STEP).
          Older than Task 9d Step 8g, and found by its fix's review (M1). The index park ends
          on the step in which the rotor reaches the window, so the rotor rests up to that
@@ -4470,8 +4531,10 @@ def _place_witness(sch, refs):
     #     rings at most that fraction wide (the design pass's offset runs).
     #   * AT AN A != B INDEX, UP TO A NARROW BAND: B toggles at the window's UPPER boundary,
     #     which coincides with Z's fall and is ignored, so the clear comes a B boundary later.
-    #     Rings of under a count and slow backward settles of 0.5-1.5 counts at the rests
-    #     1.75-2.25 counts past the window then latch STALL and cost the next dose. "Up to":
+    #     Rings of under a count from rests 1.75-2.25 counts past the window's start, and
+    #     slow backward settles of 0.5-1.5 counts from rests 2.25-2.75 past it, then latch
+    #     STALL and cost the next dose -- at all three stops (a dose's, the PRIME park's, a
+    #     PURGE's then the PRIME's), at lags 0 and 8; none at 16. "Up to":
     #     only if the encoder's Z falls no more than a few ns before B there (tsu(PRE
     #     inactive)); if Z leads by more, the band is not there (the NB review, M1). NA, the
     #     same parts watching channel A, swaps the halves; the bench decides (spec Sec.12).
@@ -4492,8 +4555,23 @@ def _place_witness(sch, refs):
     #     forward motion clears NEAR -- and a PURGE as the first action does not.
     # One 74HC74 and its 0.1 uF (project 45 -> 46 packages, this stage 18 -> 19); the
     # inverter and the NAND unit are spares.
-    # WHAT IT DOES NOT CLOSE: the sub-count residual (P-INDEX), shared by every board. G
-    # closes it with a second package and is the reserve fix.
+    # WHAT IT DOES NOT CLOSE: the sub-count residual (P-INDEX), shared by every board, and
+    # reached by three routes -- a settle, the PRIME park alone, a PURGE's park alone (NB
+    # placement review 1, I2). G closes all three with a second package and is the reserve
+    # fix. NB's fix round 1 simulated G on the placed netlist (not placed; the report has
+    # the figures), in its two one-gate-one-inverter forms:
+    #   * ON THE v >= 192 TERM ONLY -- IDX_HONOUR = NAND(OR(V_LT_192, NEAR), PARK_N), so a
+    #     park's crossing is honoured as before: every residual run on all three routes
+    #     refused at lags 0/8/16 under typ, max+tw and uniform12+tw; nothing newly certified
+    #     against pre-8g; no healthy dose, ring, settle or PURGE outcome different from NB's
+    #     under any timed model.
+    #   * ON IDX_HONOUR's OUTPUT -- every crossing gated, parks' included: the residual is
+    #     closed as well, but a PURGE's park never stops at the index (NEAR, set at the
+    #     PRIME's stop, is never cleared by backward motion), so every PURGE runs its park
+    #     past the index until it faults. Not the form to place.
+    #   Both rely on the 74HC74's zero hold time, as the NB review's M5 said: under the
+    #   zero-delay model, where NEAR's set reaches D before IDX_TICK's clock samples it,
+    #   both refuse every healthy dose.
     u_ff9 = sch.next_ref("U")
     _dff(sch, u_ff9, 1, X_WIT_FF9, Y_ROW_WITNESS + 0 * GATE_DY,
          d="ENCODER_A_N", c="ENCODER_B", s_n="ENC_Z_N", r_n="NEAR_2",
@@ -5066,8 +5144,9 @@ def _place_annotations(sch):
         "samplers from the moment the rotor is in the window until channel B moves forward",
         "with Z LOW, so the only way from in the window to behind it -- across its lower",
         "A/B boundary, backwards -- latches the stall, however long the rotor dwelt first",
-        "(to within a sub-count settle across a Z edge that crosses no A/B boundary, which",
-        "no sampler can see, on any board: P-INDEX). So the rotor starts the",
+        "(to within the sub-count residual: a rest inside the window's count with Z LOW, left",
+        "by a PRIME's park, a PURGE's park or a settle, then a creep into Z of under a count,",
+        "which no sampler can see, on any board: P-INDEX). So the rotor starts the",
         "dose AT the index, and if fewer than N HONOURED crossings",
         "then happened during the dose, v at the last commanded",
         "step is at least 223 - 23N -- 200, 177, 154, 131 and 108 steps for N = 1..5 --",
