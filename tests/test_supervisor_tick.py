@@ -5,12 +5,17 @@ The tick plays the configuration frame from `now_ms`, a segment at a time, and m
 duration as a modular difference of the 32-bit millisecond clock. It changes no policy:
 `loop_step` decides what it decided in the old 50 ms pass, and "the next pass after the frame"
 is now "the first tick at or after the frame's end"."""
+import functools
 import itertools
 import random
 
 import pytest
 
 from wl_juicer.supervisor import (
+    CONFIG_LEAD_MARGIN_MS,
+    CONFIG_LEAD_MS,
+    CONFIG_TERMINATOR_MS,
+    MAX_T_FAULT_MS,
     BuildInfo,
     RawInputs,
     SupervisorState,
@@ -20,9 +25,16 @@ from wl_juicer.supervisor import (
     preset_from_serial,
     supervisor_tick,
 )
-from wl_juicer.witness import volume_ul
+from wl_juicer.witness import ConfigAnnouncement, Transition, volume_ul
 
-from tests.supervisor_board import BoardModel, cascade_read, pack_samples
+from tests.supervisor_board import (
+    SCENARIOS,
+    BoardModel,
+    McuReset,
+    cascade_read,
+    frame_ms,
+    pack_samples,
+)
 from tests.test_supervisor import DEC_MAX, cfg, kinds_of
 
 MASK32 = 0xFFFF_FFFF
@@ -63,6 +75,34 @@ def levels(start_ms):
 
 def witness_level_at(board, t_ms):
     return [x.level for x in board.tr if x.t_ms <= t_ms][-1]
+
+
+def arm_level_at(board, t_ms):
+    """ARM_SW as the board drove it at t_ms. It starts at 0, the board's pull."""
+    writes = [level for t, level in board.arm_writes if t <= t_ms]
+    return writes[-1] if writes else 0
+
+
+def runs(board, level):
+    """Every run of the witness line at `level`, as (start, end). A run still going when the
+    board stopped ends at board.t."""
+    tr = board.tr
+    return [(x.t_ms, tr[i + 1].t_ms if i + 1 < len(tr) else board.t)
+            for i, x in enumerate(tr) if x.level == level]
+
+
+def leads(board):
+    """For each ConfigAnnouncement, the HIGH run that ends at its first pulse, as (start, end).
+    The first frame's lead starts where the record does; the board's pulls held the line HIGH
+    before that, so it was at least this long."""
+    starts = [e.t_ms for e in board.events(DEC_MAX) if isinstance(e, ConfigAnnouncement)]
+    return [(start, end) for start, end in runs(board, 1) if end in starts]
+
+
+@functools.cache
+def scenario_board(name):
+    """Each registered scenario, run once per worker. The sweeps below only read it."""
+    return SCENARIOS[name]()
 
 
 def test_tick_plays_the_frame_segment_by_segment_from_now_ms():
@@ -150,3 +190,141 @@ def test_an_unknown_or_out_of_range_raw_level_is_refused(field):
     for bad in (None, True, 2):
         with pytest.raises((TypeError, ValueError)):
             RawInputs(**{**GOOD_RAW.__dict__, field: bad})
+
+
+# ------------------------------------------- invariants over every registered scenario
+#
+# Task 1 review 1. These sweep SCENARIOS, so each scenario a later task registers is held to
+# them too.
+
+def test_every_scenario_has_an_announcement_or_never_arms():
+    """The two sweeps below are vacuous on a scenario with no announcement. Such a scenario must
+    at least never have armed."""
+    for name in sorted(SCENARIOS):
+        board = scenario_board(name)
+        assert leads(board) or 1 not in [level for _, level in board.arm_writes], name
+
+
+@pytest.mark.parametrize("name", sorted(SCENARIOS))
+def test_no_witness_low_outlasts_the_terminator_unless_arm_holds_it(name):
+    """I-1. A LOW on the witness line longer than CONFIG_TERMINATOR_MS reads as "armed, healthy,
+    idle" (DOSE_PULSE idling LOW behind an asserted ARM_SW). So past the terminator's length it
+    is only allowed while ARM_SW really is asserted: from CONFIG_TERMINATOR_MS into the LOW to
+    its end, with no withdrawal inside it.
+
+    The frame's deferred actions are what keep this true after a change announced while
+    disarmed ([emit, cfg_idle]): drop them, and the terminator's LOW stays on the line for as
+    long as the box stays disarmed."""
+    board = scenario_board(name)
+    bad = []
+    for start, end in runs(board, 0):
+        if end - start <= CONFIG_TERMINATOR_MS:
+            continue
+        held_from = start + CONFIG_TERMINATOR_MS
+        withdrawn_inside = [t for t, level in board.arm_writes
+                            if held_from < t < end and level == 0]
+        if arm_level_at(board, held_from) != 1 or withdrawn_inside:
+            bad.append((start, end))
+    assert bad == [], f"{name}: LOW runs past the terminator with ARM_SW not asserted: {bad}"
+
+
+# The lead's margin over the largest legal T_fault. Written here, not read from the module,
+# so that trimming CONFIG_LEAD_MARGIN_MS fails a test instead of moving the bar with it.
+REQUIRED_LEAD_MARGIN_MS = 50.0
+
+
+def test_the_lead_margin_over_the_largest_t_fault_is_at_least_50_ms():
+    """I-2. The lead must exceed the largest legal T_fault on the wire, as the recorder sees
+    it, not just in the source. CONFIG_LEAD_MARGIN_MS is the whole cushion for three things:
+
+    - the supervisor's own clock: the lead is timed by HSI16 with no PLL (plan Task 13), so a
+      fast HSI16 shortens it. Task 13 must cite DS12991's HSI16 accuracy against this margin;
+    - the step clock's tolerance, which sets the real dose duration T_fault is built from;
+    - the recorder's timestamp resolution, which can shorten a measured HIGH.
+
+    Before the 1 ms tick the old 50 ms pass added up to 50 ms on top of the lead after a
+    disarm. It no longer does: the HIGH before a re-announcement is now 1450 or 1451 ms, so
+    this margin is all there is."""
+    assert MAX_T_FAULT_MS == DEC_MAX.t_fault_ms == 1400.0
+    assert CONFIG_LEAD_MARGIN_MS >= REQUIRED_LEAD_MARGIN_MS, (
+        f"CONFIG_LEAD_MARGIN_MS={CONFIG_LEAD_MARGIN_MS} is below {REQUIRED_LEAD_MARGIN_MS} ms: "
+        "it must absorb the HSI16 and step-clock tolerances and the recorder's resolution, and "
+        "the old 50 ms pass no longer adds to it")
+    assert CONFIG_LEAD_MS == MAX_T_FAULT_MS + CONFIG_LEAD_MARGIN_MS
+
+
+@pytest.mark.parametrize("name", sorted(SCENARIOS))
+def test_every_high_before_an_announcement_is_at_least_the_lead(name):
+    """I-2. On the wire, every HIGH that ends at an announcement's first pulse lasts at least
+    the largest legal T_fault plus the required margin, 1450 ms."""
+    board = scenario_board(name)
+    short = [(start, end) for start, end in leads(board)
+             if end - start < DEC_MAX.t_fault_ms + REQUIRED_LEAD_MARGIN_MS]
+    assert short == [], f"{name}: HIGHs before an announcement shorter than 1450 ms: {short}"
+
+
+def test_a_prompt_rearm_leads_from_the_change_frames_end_exactly():
+    """M-3. After a change announced while disarmed, the first tick at or after that frame's
+    end runs its deferred cfg_idle and then falls through to loop_step on the same tick, which
+    starts the re-arm's frame. So the re-arm's lead begins exactly where the change frame's
+    terminator ends, and the HIGH is exactly CONFIG_LEAD_MS. A tick that skipped loop_step
+    there would lengthen it to 1451 ms, which the >= sweep above cannot see."""
+    board = scenario_board("reduction_while_disarmed_then_a_prompt_rearm")
+    rearm_lead = leads(board)[-1]
+    terminators = [(start, end) for start, end in runs(board, 0)
+                   if end - start == CONFIG_TERMINATOR_MS]
+    assert terminators[-1][1] == rearm_lead[0]
+    assert rearm_lead[1] - rearm_lead[0] == CONFIG_LEAD_MS
+    # and the re-arm frame is then the default board's, so ARM rises at its end
+    assert [t for t, level in board.arm_writes if level == 1][-1] == rearm_lead[0] + frame_ms()
+
+
+def test_a_change_while_disarmed_leaves_the_line_high_for_as_long_as_it_stays_disarmed():
+    """I-1, directly. Armed, then disarmed (the float opens), then 1 -> 3 revolutions while
+    disarmed: loop_step emits the change's frame with cfg_idle deferred behind it. The box then
+    stays disarmed for 60 s. The line must return HIGH at the frame's end and stay there: a
+    LOW would read as "armed, healthy, idle"."""
+    armed = frame_ms()
+    change = armed + 300
+    board = BoardModel(None)
+    board.at(armed + 150, float_sw=1)
+    board.at(change, dip=600)
+    board.run(change + 60_000)
+    frame_end = change + frame_ms(3)
+    assert [level for _, level in board.arm_writes] == [1, 0]
+    assert witness_level_at(board, frame_end - 1) == 0         # the terminator
+    assert witness_level_at(board, frame_end) == 1
+    assert board.tr[-1] == Transition(frame_end, 1)            # and HIGH to the end of the run
+    assert (board.arm_net, board.cfg_net) == (0, 1)
+    assert volume_ul(board.events(DEC_MAX), DEC_MAX) == 0.0
+
+
+# ------------------------------------------------------------- the board model itself
+
+def test_a_reset_is_recorded_in_the_tick_log_where_it_happened():
+    """M-1. A replay of `ticks` (Task 12's scenario_vector) must see the reset, or the C core
+    would run on without it and the vector would be quietly wrong."""
+    board = good_board()
+    reset_ms = FRAME_MS - 50
+    board.run(reset_ms)
+    board.reset_mcu()
+    board.run(reset_ms + 10)
+    i = board.ticks.index(McuReset(reset_ms))
+    assert board.ticks[i - 1][0] == reset_ms and board.ticks[i + 1][0] == reset_ms + 1
+    assert [x for x in board.ticks if isinstance(x, McuReset)] == [McuReset(reset_ms)]
+    with pytest.raises(TypeError):
+        [now for now, _, _ in board.ticks]
+
+
+def test_at_refuses_a_change_at_or_before_a_tick_that_has_already_sampled():
+    """M-2. run()'s promise, that a change at a tick's time is applied before that tick
+    samples, cannot be kept for a tick that has already run, so at() refuses it."""
+    board = good_board()
+    board.run(10)
+    for t in (10, 9.5):
+        with pytest.raises(ValueError):
+            board.at(t, float_sw=1)
+    board.at(10.5, float_sw=1)                                 # between ticks: still fine
+    board.at(11, float_sw=0)
+    board.run(11)
+    assert board.ticks[-1][1].float_sw == 0

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import heapq
 import itertools
+from dataclasses import dataclass
 from typing import Callable
 
 from wl_juicer.supervisor import (
@@ -66,12 +67,22 @@ def frame_ms(revolutions=1, air_sensor_fitted=True, float_switch_fitted=True) ->
     return sum(int(ms) for _, ms in config_frame(config))
 
 
+@dataclass(frozen=True)
+class McuReset:
+    """A reset_mcu() in BoardModel.ticks: the MCU restarted from at_power_up(now_ms) here,
+    which is the C core's wlj_init. It is deliberately not a (now_ms, raw, out) tuple, so a
+    consumer that unpacks every entry as a tick fails on it rather than replaying the run as if
+    the reset had not happened."""
+    now_ms: int
+
+
 class BoardModel:
     """The supervisor on its board, ticked every `tick_ms` from `start_ms`.
 
     `script(board)`, if given, runs at every tick before the MCU samples its inputs. It may
     set `board.env` from `board.t` or from what the board has seen (`board.arm_writes`).
-    `at(t_ms, **env_changes)` schedules a change at any time, between ticks included.
+    `at(t_ms, **env_changes)` schedules a change at any time, between ticks included, but not
+    at or before a tick that has already run: that tick has sampled its inputs.
 
     The supervisor sees `now_ms` on its 32-bit clock (model time & 0xFFFFFFFF). Witness
     transitions and `arm_writes` are in model time, which does not wrap.
@@ -83,13 +94,14 @@ class BoardModel:
         self.env = dict(ENV_DEFAULTS)
         self.t = start_ms
         self._next_tick = start_ms
+        self._last_tick: int | None = None         # model time of the last tick that ran
         self._scheduled: list = []                  # heap of (t_ms, seq, changes)
         self._seq = itertools.count()
         self.state = SupervisorState.at_power_up(start_ms & MS_CLOCK_MASK)
         self.arm_net, self.cfg_net = 0, 1          # outputs floating: the board's pulls
         self.arm_writes: list[tuple[int, int]] = []  # every change of ARM_SW_MCU, (ms, level)
-        # Every tick, as (now_ms the MCU saw, what it read, what it drove). A reset_mcu() is
-        # not marked in it.
+        # Every tick, as (now_ms the MCU saw, what it read, what it drove), and an McuReset
+        # where reset_mcu() ran, in the order they happened.
         self.ticks: list = []
         self.tr = [Transition(start_ms, self._witness())]
 
@@ -101,12 +113,17 @@ class BoardModel:
             raise KeyError(f"no such board input: {sorted(unknown)}")
         if t_ms < self.t:
             raise ValueError(f"t_ms={t_ms} is before the board's time {self.t}")
+        if self._last_tick is not None and t_ms <= self._last_tick:
+            raise ValueError(
+                f"t_ms={t_ms} is at or before the tick at {self._last_tick}, which has already "
+                f"sampled its inputs; schedule the change before run() reaches that tick")
         heapq.heappush(self._scheduled, (t_ms, next(self._seq), env_changes))
         return self
 
     def run(self, until_ms: float) -> BoardModel:
         """Advance to until_ms: every scheduled change and every tick at or before it, in time
-        order. A change scheduled at a tick's time is applied before that tick samples."""
+        order. A change scheduled at a tick's time is applied before that tick samples. at()
+        refuses a change at or before a tick that has already run, so this always holds."""
         while True:
             change_t = self._scheduled[0][0] if self._scheduled else None
             if change_t is not None and change_t <= until_ms and change_t <= self._next_tick:
@@ -124,11 +141,15 @@ class BoardModel:
 
     def reset_mcu(self) -> None:
         """The MCU resets now: its outputs float, so the board's pulls take over (ARM_SW 0, the
-        CFG net HIGH), and its state is the power-up state. The next tick runs from it."""
+        CFG net HIGH), and its state is the power-up state. The next tick runs from it. The
+        reset is recorded in `ticks` as an McuReset, so a replay of `ticks` can re-initialise
+        where it happened."""
         self._drive_arm(0)
         self.cfg_net = 1
         self._record()
-        self.state = SupervisorState.at_power_up(int(self.t) & MS_CLOCK_MASK)
+        now_ms = int(self.t) & MS_CLOCK_MASK
+        self.state = SupervisorState.at_power_up(now_ms)
+        self.ticks.append(McuReset(now_ms))
 
     def events(self, decode_config):
         return decode(self.tr, decode_config, record_end_ms=self.t + 2000.0)
@@ -137,6 +158,7 @@ class BoardModel:
 
     def _tick(self, t_ms: int) -> None:
         self.t = t_ms
+        self._last_tick = t_ms
         if self.script is not None:
             self.script(self)
             self._record()

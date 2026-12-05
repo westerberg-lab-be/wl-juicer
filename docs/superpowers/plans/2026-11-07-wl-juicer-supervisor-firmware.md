@@ -1443,6 +1443,9 @@ does not exist.
     name. Each is one vector per `SCENARIOS` entry, recording the raw inputs the board model fed
     and the outputs it got, tick by tick.
     - `Vector(name, start_ms, stored_revs, vrefint_cal, build, ticks: list[tuple[int, RawInputs]], expected: list[TickOutputs])`;
+    - `BoardModel.ticks` holds an `McuReset(now_ms)` wherever `reset_mcu()` ran (Task 1 review 1,
+      M-1). `scenario_vector` must run `wlj_init` again there, or refuse the scenario; it must never
+      replay past one as if it were a tick;
   - `tests/ccore.py: first_divergence(core, v: Vector) -> str | None`. It runs `wlj_init`, then
     `wlj_tick` per tick, and names the first tick, field and both values that differ;
   - `random_vectors(seed: int, n: int, ms: int)`, from seeded random inputs, ticks spaced 1–3 ms,
@@ -1526,6 +1529,10 @@ defined.
 
 **Decisions:**
 - **Clock:** HSI16 with no PLL. 115200 baud is BRR 139, 0.08 % error.
+- **The lead's margin:** cite DS12991's HSI16 accuracy over the operating temperature range,
+  and show that `CONFIG_LEAD_MARGIN_MS / CONFIG_LEAD_MS` (50/1450, 3.4 %) exceeds it. The 50 ms
+  is pinned by `test_the_lead_margin_over_the_largest_t_fault_is_at_least_50_ms` in
+  `tests/test_supervisor_tick.py` (Task 1 review 1, I-2).
 - **Direct register access** (R4).
 - **Startup order:** `wlj_safe_outputs()` first, then clocks, the time base, and the IWDG.
 - **IWDG:** started before the first tick, with a timeout of at least 200 ms at the fastest LSI.
