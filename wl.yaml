@@ -59,7 +59,7 @@ status:
     docs/superpowers/specs/2026-09-19-wl-juicer-mass-module-design.md, of which
     only Track M-1's software exists.
 visibility: private
-remote: https://github.com/jakewesterberg/wl-juicer.git
+remote: https://github.com/westerberg-lab-be/wl-juicer.git
 
 summary: >-
   Pump-based reward system, controlled by a BNC input. Same class as wl-shook
