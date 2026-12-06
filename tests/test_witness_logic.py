@@ -3775,9 +3775,11 @@ def test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges(
     `the_board_before_step_8g`; where there is no git history, on the first two only). That
     is P-INDEX in position. G (spec Sec.6.1) would close it, and so would GL, its reserve
     form since ruling R-L47.
-    A SETTLE IS ONE OF THREE ROUTES: the board's own parks leave the rotor in the same gaps
+    A SETTLE IS ONE OF FOUR ROUTES: the board's own parks leave the rotor in the same gaps
     with no motion between doses (NB placement review 1, I2), pinned under typ in
-    tests/test_timed_model.py section 12.
+    tests/test_timed_model.py section 12; and the approach from above, a forward pass that
+    clears NEAR and then a return unarmed to rest beside Z's upper edge (ruling R-L47), is
+    pinned below, at `test_the_approach_from_above_is_certified_on_nb_and_the_pre_8g_board`.
     The other half of each pair is pinned too: at an offset of 0.02 the 0.05-count settle
     DOES cross an A/B boundary, and NB refuses it with `STALL` latched by that crossing --
     so the residual is exactly the sub-count band, at both edges and both creep
@@ -3976,6 +3978,44 @@ def test_the_approach_from_above_is_certified_on_nb_and_the_pre_8g_board(graph, 
         f"hi {hi}, lag {lag}, {stop} stop: the route formed at {formed}, not the pinned "
         f"{APPROACH_FROM_ABOVE_FORMS[(hi, lag)]}"
     )
+
+
+# THE PIN'S NEGATIVE CONTROL (ruling R-L50; the R-L47 review, M6): the same procedure with
+# `Z`'s upper edge ON its A/B boundary (hi = 0). The move ends on that boundary, so the sag
+# back into `Z` crosses it, the dose's samplers see the crossing, and NB refuses. MEASURED
+# (zero-delay): lag -> the (alignment, rest) points at which the route forms, the same after
+# the PRIME park's stop and after a dose's; NB refuses all 17.
+APPROACH_FROM_ABOVE_AT_HI_0 = {
+    0: [("before", 0.5), ("before", 0.9), ("before", 2.25), ("before", 4.75),
+        ("on", 2.25), ("on", 4.75), ("on", 7.9)],
+    16: [(name, rest) for name in ("before", "on") for rest in APPROACH_RESTS],
+}
+
+
+@pytest.mark.parametrize("stop", ["prime", "dose"])
+@pytest.mark.parametrize("lag", sorted(APPROACH_FROM_ABOVE_AT_HI_0))
+def test_the_approach_from_above_is_refused_with_the_upper_edge_on_its_boundary(graph, lag,
+                                                                                 stop):
+    """The approach-from-above pin can fail: with `Z`'s upper edge on its A/B boundary (hi = 0)
+    the same stop, the same backward move between doses and the same stalled dose form the
+    route -- `Z` LOW, `STALL` clear, `IDX_TICK` standing, NEAR clear -- at the pinned points,
+    and NB REFUSES every one, with `STALL` latched by the sag's backward A/B crossing. So the
+    certifications pinned above come from the edge being off its boundary, not from the
+    procedure; the band the residual needs is exactly the sub-count one."""
+    formed = []
+    for name, idx_start in (("on", ALIGNED_ON), ("before", ALIGNED_BEFORE)):
+        for rest_offset in APPROACH_RESTS:
+            got = approach_from_above(graph, idx_start, rest_offset, 0.0, stop, rotor_lag=lag)
+            if got is None or not got[0].formed:
+                continue
+            bench, fall, turned = got
+            formed.append((name, rest_offset))
+            assert fall is None and bench.sim.net["STALL"], (
+                f"hi 0, lag {lag}, {stop} stop, {name} {rest_offset}: NB CERTIFIED a dose that "
+                f"turned {turned:.6f} rev with Z's upper edge on its boundary")
+    assert sorted(formed) == APPROACH_FROM_ABOVE_AT_HI_0[lag], (
+        f"hi 0, lag {lag}, {stop} stop: the route formed at {sorted(formed)}, not the pinned "
+        f"{APPROACH_FROM_ABOVE_AT_HI_0[lag]}")
 
 
 @pytest.mark.slow  # 22 rests x 2 alignments x 2 boards x 8 cells, zero-delay: about 13 CPU-min

@@ -3192,8 +3192,9 @@ def _place_witness(sch, refs):
                  every Z rise from above, by position, at any hi, dwell or lag: GL closes
                  the through-Z routes AND the approach from above. A RESERVE DESIGN ONLY;
                  nothing of it is on this sheet (spec Sec.6.1 describes it). It is placed
-                 only on spec Sec.12's trigger, and only after its own full design pass and
-                 review.
+                 only on spec Sec.12's trigger -- either Z edge off its A/B boundary; the
+                 stop-ring and back-drive captures do not gate it (ruling R-L50) -- and only
+                 after its own full design pass and review.
                  THE WIDTH appears in no CERTIFY statement, since only Z's rising edge
                  clocks IDX_TICK and NEAR is set by any Z-HIGH time. It does appear in
                  NB's COST: with Z wider than one count, channel B's first forward edge
@@ -3759,8 +3760,8 @@ def _place_witness(sch, refs):
          it moves back between doses, unarmed, to rest beside Z's upper edge, and the
          stalled dose's sag re-enters Z (closure step c4's exception). No sampler can see
          any of them; the board Step 8g started from, B, W' and NB certify the same
-         through-Z runs, and NB and the board Step 8g started from the approach from above
-         (B and W' were not run on it).
+         through-Z runs, and NB and the board Step 8g started from certify the same
+         approach-from-above runs (B and W' were not run on it).
          The parks reach it at rotor lags of 0-3 sub-ticks, not at 4 or more; the approach
          from above at every lag measured (0-24), after every stop. Its size is one
          revolution (50 uL) per event, at every N; how often depends on the encoder (hi
@@ -5230,10 +5231,10 @@ def _place_annotations(sch):
         "samplers from the moment the rotor is in the window until channel B moves forward",
         "with Z LOW, so the only way from in the window to behind it -- across its lower",
         "A/B boundary, backwards -- latches the stall, however long the rotor dwelt first",
-        "(to within the sub-count residual: a rest inside the window's count with Z LOW, left",
-        "by a PRIME's park, a PURGE's park or a settle, then a creep into Z of under a count,",
-        "which no sampler can see, on any board: P-INDEX). So the rotor starts the",
-        "dose AT the index, and if fewer than N HONOURED crossings",
+        "(to within the sub-count residual: a rest with Z LOW in the count holding an index",
+        "edge, left by a PRIME's park, a PURGE's park, a settle or the approach from above",
+        "with NEAR clear, then a creep into Z of under a count that no sampler sees: P-INDEX).",
+        "So the rotor starts the dose AT the index, and if fewer than N HONOURED crossings",
         "then happened during the dose, v at the last commanded",
         "step is at least 223 - 23N -- 200, 177, 154, 131 and 108 steps for N = 1..5 --",
         "all above 96, so the fall is blocked. And no MORE than N can happen, because",

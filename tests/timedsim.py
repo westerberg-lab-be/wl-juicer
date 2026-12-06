@@ -103,8 +103,8 @@ kicad-happy:digikey). Each figure is at VCC = 4.5 V, CL = 50 pF:
     8g's fix Nexperia's server answered "Access Denied" to every fetch from this
     environment, through the DigiKey skill's script and by hand. The 74HC74 the schematic
     places had no MPN, so which manufacturer's figures govern was open; ruling R-L47 fixes it,
-    PROVISIONALLY (owner to confirm), as TI's SN74HC74 (SOIC: SN74HC74DR) at every position,
-    U47 included -- re-read at R-L47 from SCLS094F via the DigiKey skill: th = 0 at 2, 4.5
+    and the owner confirmed it (ruling R-L50), as TI's SN74HC74 (SOIC: SN74HC74DR, sourced
+    from Newark, 33AH4877) at every position, U47 included -- re-read at R-L47 from SCLS094F via the DigiKey skill: th = 0 at 2, 4.5
     and 6 V, 25 C and -40 to 85 C, and the figures below unchanged. What WAS extracted
     is TI's SN74HC74 (SCLS094F, rev. June 2021): p.7, 6.9 Switching Characteristics, CLK
     -> Q 20 ns typ / 44 ns max (-40 to 85 C), PRE or CLR -> Q 20 / 58; p.6, 6.7 Timing
@@ -126,13 +126,17 @@ kicad-happy:digikey). Each figure is at VCC = 4.5 V, CL = 50 pF:
     RULING. TI's 25 ns floor at -40 to 85 C was run as well: tests/test_timed_model.py
     still passes in full (167 tests), and Step 8e's p8e search then gives max+tw = 28 ns
     instead of 23. Until ruling R-L47 Step 8e's quoted threshold was the conservative 23 ns;
-    WITH TI's PART FIXED (R-L47, provisional) IT IS 28 ns, TI's floor being the fitted part's
-    own (re-run at R-L47 on the committed board: first refusal at 28.0 ns on Q3 and Q2 with
-    the 25 ns floor, 23.0 with 20). The MODEL's floor stays 20 ns: a wider floor
-    is LENIENT wherever a narrow pulse must be seen -- 8e's EARLY_N glitch, a narrow
-    stall-set pulse -- and conservative only where one must not be (fix round 5's reset
-    glitch), so no single floor is "worse" for every check, and the one that keeps the
-    see-it checks strict is kept.
+    WITH TI's PART FIXED (R-L47, confirmed at R-L50) IT IS 28 ns, TI's floor being the fitted
+    part's own (re-run at R-L47 on the committed board: first refusal at 28.0 ns on Q3 and Q2
+    with the 25 ns floor, 23.0 with 20). The MODEL's floor stays 20 ns. For 8e's figure a
+    wider floor is the LENIENT one: that figure is a CRY-WOLF threshold -- the Q3/Q2 lateness
+    at which a HEALTHY dose is first refused, through an EARLY_N LOW that sets STALL -- and a
+    wider floor ignores more of that LOW, so it raises the lateness a healthy dose survives;
+    20 ns gives the more pessimistic 23 ns, and a fitted part that answers pulses narrower
+    than its guaranteed 25 ns may refuse sooner still. (Until ruling R-L50 this paragraph
+    called 8e's glitch one that "must be seen", which reads the other way round; the R-L47
+    review, M8.) Fix round 5's reset glitch is the other case, where a wider floor is
+    conservative, so no single floor is "worse" for every check.
   * Before the ruling the step's claims were also run under a full TI set (scratch, not
     committed): healthy doses, the race grid, the first-edge case and families b and c all
     came out as they do here.
