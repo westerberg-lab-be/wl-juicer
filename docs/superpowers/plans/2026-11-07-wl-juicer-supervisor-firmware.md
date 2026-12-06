@@ -1310,8 +1310,9 @@ Fault, and reports `AnnouncementUnreadable` for a frame with a pulse or gap more
     scenario's first arm moved one frame later (`first_armed_ms`). The expectations that
     moved with it are listed, old and new, in task-7-report.md, fix round 3.
   - F-R15 option (i): in a marked attempt, a late tick in the first preamble pulse ends the
-    pulse and restarts the lead, with no abandon LOW. A post-reset stall that holds that
-    pulse LOW for more than 35 ms is still read as a terminator. F-R15a accepts the one
+    pulse and restarts the lead, with no abandon LOW. A stall after a reset or loss of power
+    that holds that pulse LOW for more than 35 ms (on the box it may itself end in a second
+    reset) is still read as a terminator. F-R15a accepts the one
     announcement of generation k-1 this can make (spec §2.2, §4.3). It is pinned at its
     measured edge: a 35 ms LOW gives nothing wrong, and a 36 ms LOW gives generation 0, then
     the truth, and the arm only after the truth.
@@ -1322,15 +1323,39 @@ Fault, and reports `AnnouncementUnreadable` for a frame with a pulse or gap more
   - Proof:
     - The whole-frame grid in three modes (default, every gap long, every attempt marked),
       22.6 M decodes each: 0 doses, 0 uL, 0 wrong.
-    - The inside-record grid, 154.5 M decodes: 0, 0, 0.
+    - The inside-record grid in the same three modes, 154.5 M decodes each: 0, 0, 0.
     - 2 M triples in each of the three modes: 0, 0, 0.
     - The arming attempt is announced everywhere but I-3's slow -40 C corner.
     - A post-reset grid (every frame cut in every segment, with a hang of 0 or 102 ms, then a
       marked attempt with one late tick or stall of 103 ms or less), 103.6 M decodes: 0 doses.
       Its only wrong announcements are F-R15a's residual.
-    - The reviewer's storms: one wrong wire, down from two. It is F-R15a's shape, reached by a
-      gap of 250 ms or more inside the gen field, which on the box is an IWDG reset.
+    - The storms: F-R15a's shape, reached by a gap of 250 ms or more inside the gen field,
+      which on the box is an IWDG reset.
+      - With unmarked starts, one wrong wire, down from two.
+      - With marked starts (re-review 3, `stormcls3.py`, 400 seeds × 300 wires), which is how
+        the box's first frame after power-up starts, four wrong wires. All four are in
+        F-R15a's class, and in each the truth follows and is the last announcement before
+        ARM.
+    - Re-review 3's post-reset hunt (41.95 M decodes): 0 doses. Its only wrong announcements
+      are F-R15a's class, and the last announcement before ARM is never anything but the
+      truth.
     - Model identity on 2000 frames still holds.
+- **Fix round 4 (re-review 3; ruling F-R16b).**
+  - M3-1: rule 1 counts from the gate's sample in the read step, not the tick
+    (`sample_to_kick_ms`). That gives 2.0 + 75.97 = 77.97 ms; the window and RL 69 are
+    unchanged. The bench row measures from the gate sample.
+  - M3-2: Task 13's `iwdg.c` waits for the update flags, reads PR and RLR back, and refuses
+    to start on a mismatch: safe outputs, then a halt that the IWDG resets. A new bench row
+    times a deliberate armed hang from the last gate sample to the reset: under 78 ms.
+  - F-R16b: an arm is attributed to the last announcement within 3980 ms (the longest
+    frame_ms) before its status-line ARM edge, or to none, never an older one. The clocks
+    must be aligned within ±250 ms. This is written in spec §2.2 and in Task 17's note.
+    `test_f_r16b_*` pins the wire fact the rule relies on: the window holds exactly the
+    arming announcement, with the configuration the arm's line reports. It covers all 53
+    scenarios (54 edges), the F-R15a cases and a second reset, under three decoders, with
+    the edge moved ±250 ms.
+  - F-R15a's wording: "a reset or loss of power", and the stall may itself end in a second
+    reset.
 
 ---
 
@@ -1991,9 +2016,18 @@ defined.
   hole: the core never arms on an attempt that may be unannounced, one with a gap over
   103 ms in it or the first after a power-up or reset (rulings F-R12a, F-R14). Show on the
   bench, in every state including armed, that every blocking path (flash erase, ADC, the
-  UART) plus the loop's worst-case pass meets both rules: measure tick-to-kick and
-  kick-to-kick with a GPIO toggle and a logic analyser over at least 10 000 passes,
-  persists and status lines included.
+  UART) plus the loop's worst-case pass meets both rules. Measure, with a GPIO toggle and a
+  logic analyser over at least 10 000 passes, persists and status lines included:
+  - gate-sample-to-kick, from the gate's GPIO sample in the read step (or the start of the
+    pass) to the kick, not from the tick (re-review 3, M3-1);
+  - kick-to-kick.
+
+  Then the one row that shows the configured timeout took effect (re-review 3, M3-2): in a
+  debug build, while armed, hang the loop deliberately (a `while (1)` with no kick, entered
+  from a debug-only trigger). Time on the analyser from the last gate sample (the GPIO toggle
+  at the read) to the reset (ARM falling). Expect under 78 ms (77.97 ms at the slowest LSI)
+  and over about 65.8 ms (the fastest). Repeat it 10 times, and record each figure. A
+  mis-programmed IWDG passes every other row; this row is the one that catches it.
 - **While a frame plays, no tick is `FRAME_LATE_TICK_MS` (2 ms) or more after the one before
   it** (Task 7 re-review 1, N-2). Such a tick abandons the frame (rulings F-R11a, F-R11c), so
   tick punctuality is a liveness requirement: a periodic delay that lands in every lead
@@ -2009,9 +2043,11 @@ defined.
 - **Direct register access** (R4).
 - **Startup order:** `wlj_safe_outputs()` first, then clocks, the time base, and the IWDG.
 - **IWDG (ruling F-R13b): two rules, both MUST, from DS12991 Rev 6.** The gate goes unread from
-  the last tick until the reset a hang ends in, and the timeout runs from the last kick, so:
-  1. **the longest tick-to-kick, plus the IWDG timeout at the slowest LSI, plus one LSI
-     period, stays under 103 ms;**
+  its last sample, in the read step before the tick, until the reset a hang ends in, and the
+  timeout runs from the last kick, so:
+  1. **the longest gate-sample-to-kick, plus the IWDG timeout at the slowest LSI, plus one
+     LSI period, stays under 103 ms** (counted from the gate's sample, not the tick: re-review
+     3, M3-1);
   2. **every kick-to-kick stays under the IWDG timeout at the fastest LSI.**
 
   The figures:
@@ -2022,15 +2058,39 @@ defined.
   - **IWDG** (Table 63): timeout = 4 × 2^PR × (RL + 1) / f_LSI, uncertain by one LSI period.
 
   **Use PR = 3 (/32), RL = 69:** 75.93 ms at 29.5 kHz (75.97 ms with the extra period) and
-  65.88 ms at 34 kHz (65.85 ms less the period). With the kick right after the outputs are
-  written (the loop line below), tick-to-kick is the tick and the write, under 1 ms, so rule 1
-  holds with about 26 ms to spare (103 - 75.97 - 1); kick-to-kick is at most the persist's
-  40.5 ms plus the rest of one pass, so rule 2 holds while the rest stays under 25.3 ms. The
-  window is RL 44-92 at /32 for tick-to-kick ≤ 1 ms and kick-to-kick ≤ 41.5 ms, and its low
-  end rises as the pass grows (46 at 43.5 ms, the budget
-  `test_the_iwdg_keeps_the_gate_read_within_the_m5_bound` holds); 69 sits in its middle. A kick after the persist instead makes tick-to-kick 40.5 ms, which leaves a window
-  only while the persist pass stays under 47.8 ms (103 / (1 + 34 / 29.5)), so do not move it.
-  Started before the first tick. Step 1 confirms the three tables; cite them in `iwdg.c`.
+  65.88 ms at 34 kHz (65.85 ms less the period).
+  - **Rule 1.** With the kick right after the outputs are written (the loop line below),
+    gate-sample-to-kick is the read, the tick and the write: 2.0 ms on the budgets the test
+    holds (read 1.0, tick 0.5, write 0.5). So the gate is unread for at most
+    2.0 + 75.932 + 0.034 = **77.97 ms** (re-review 3 rounded it to 77.96), about 25 ms under
+    103.
+  - **Rule 2.** Kick-to-kick is at most the persist's 40.5 ms plus the rest of one pass, so
+    rule 2 holds while the rest stays under 25.3 ms.
+  - **The window.** RL 46-92 at /32 for a 43.5 ms pass, the budget
+    `test_the_iwdg_keeps_the_gate_read_within_the_m5_bound` holds (44-92 at 41.5 ms); the
+    low end rises as the pass grows. 69 sits in its middle.
+  - **Do not move the kick.** A kick after the persist puts the persist between the sample
+    and the kick: 43.5 + 75.97 = 119.5 ms with RL 69. That leaves a window only while the
+    persist pass stays under about 47.8 ms (103 / (1 + 34 / 29.5)).
+
+  **`iwdg.c` checks that its configuration took effect, before the first tick** (re-review 3,
+  M3-2). A PR or RLR write that did not take, such as one without the 0x5555 key, leaves the
+  reset values. RM0454 gives those (to confirm in Step 1) as PR 0 (/4) and RL 0xFFF, about
+  555 ms at 29.5 kHz, which would reopen M-5 silently. The design:
+  1. Write KR = 0xCCCC (start), then KR = 0x5555 (unlock), PR = 3 and RLR = 69.
+  2. Wait for SR.PVU and SR.RVU to clear, bounded at 50 ms on the time base (the update takes
+     a few LSI periods; confirm in Step 1).
+  3. Kick (KR = 0xAAAA), then read PR and RLR back.
+  4. **On a timeout or a mismatch, refuse to start.** Call `wlj_safe_outputs()`, then halt in
+     a loop that never kicks and never ticks.
+     - The IWDG, once started, cannot be stopped, so it resets the MCU at whatever timeout it
+       holds, and the start-up tries again.
+     - The box stays disarmed and sends no status line, so wl-xcon sees silence past 2500 ms
+       and reports the box dead.
+     - It never arms on an unchecked watchdog.
+
+  Started before the first tick. Step 1 confirms the three tables and RM0454's IWDG reset
+  values and update-flag timing; cite them in `iwdg.c`.
 - **The loop:** the IWDG is kicked once per pass, after the pass has called `wlj_tick` and
   written its outputs, and before the status line and the persist: read, tick, write, kick,
   report, persist (ruling F-R13b; Task 14's pass order).
@@ -2137,7 +2197,8 @@ re-made there.
   `main.c`. **One** pass is: read, `wlj_tick`, write, kick the IWDG, send the report if any,
   then persist if asked (Task 15). The kick comes before the report and the persist (ruling
   F-R13b, Task 13's IWDG line), so the gate is never unread for longer than the IWDG timeout
-  plus the tick and the write. Add `test_the_pass_kicks_after_the_write_and_before_the_report_
+  plus the read, the tick and the write (the gate is sampled in the read; re-review 3, M3-1).
+  Add `test_the_pass_kicks_after_the_write_and_before_the_report_
   and_the_persist` to `tests/test_firmware_platform.py`: in `main.c`'s pass, the IWDG reload
   write comes after the output writes and before the UART send and `wlj_log_append`. Until
   then `PASS_ORDER` in `tests/test_supervisor_abandon.py` holds the order and its arithmetic.
@@ -2370,6 +2431,10 @@ def test_the_example_line_in_the_note_parses_with_a_valid_crc():
     assert parse_status_line(example_line(note())) is not None
 def test_the_note_lists_every_field_in_the_order_the_firmware_sends():
     assert fields_in_note(note()) == ["seq", "armed", "why", "vbat", "revs", "ovf", "gen", "fw", "cfg"]
+def test_the_note_states_the_attribution_rule():         # ruling F-R16b, spec §2.2
+    rule = section(note(), "Attributing an arm")
+    assert "3980 ms" in rule and "unannounced" in rule and "250 ms" in rule
+    assert str(ATTRIBUTION_WINDOW_MS) == "3980"   # from tests/test_supervisor_abandon.py
 ```
 
 - [ ] **Step 3: Write `docs/wl-xcon-interface-note.md`.**
@@ -2383,6 +2448,24 @@ def test_the_note_lists_every_field_in_the_order_the_firmware_sends():
     - the heartbeat and the 2500 ms silence rule;
     - coalescing;
     - the reason codes, and `armed`'s meaning (R1);
+    - **attributing an arm to its announcement (ruling F-R16b, spec §2.2; its own section,
+      headed "Attributing an arm").**
+      - **The rule.** Attribute an arm to the last `ConfigAnnouncement` decoded within one
+        frame, **3980 ms** (the longest frame_ms), before the arm's ARM edge. If there is
+        none in that window, the arm is **unannounced**. Never fall back to an older
+        announcement.
+      - **The ARM edge** is the first `JUICER` line reading `armed=1` after one reading
+        `armed=0`, or after `seq` restarts at 0, on wl-xcon's clock. It is 0–50 ms late, plus
+        up to 17 ms on the wire.
+      - **The announcement's time** is `ConfigAnnouncement.t_ms` on the witness record's
+        clock (wl-sync `J5B`).
+      - **Alignment.** wl-xcon must align the two clocks within ±250 ms.
+      - **Why the window is one frame.** The arming announcement is 2010–2530 ms before ARM.
+        Any older one is at least one more frame before it. F-R15a's wrong generation is
+        outside the window.
+      - Before writing this, read the passage in `../wl-xcon`'s docs that says how it
+        timestamps status lines, and how it aligns to wl-sync (Step 1). If none exists, say so
+        in the note, as an open item for wl-xcon.
     - `gen` 0 = a development build;
     - what a host must not do (there is no receive path);
     - `wl_juicer/status_link.py` as the reference parser.

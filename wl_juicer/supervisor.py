@@ -844,8 +844,9 @@ FRAME_LATE_TICK_MS = int(TICK_MS + EDGE_JITTER_ALLOWANCE_MS) + 1          # 2
 # merges the partial with the attempt after it: marked (F-R12a), that attempt replays before it
 # arms, and a late tick in its first preamble pulse restarts the lead without a LOW (F-R15).
 # Its announcement is lost, and misread only if a stall holds that one pulse LOW for more than
-# 35 ms, which closes the merged scan: the residual ruling F-R15a accepts, after a reset
-# (test_the_f_r15a_residual_*).
+# 35 ms, which closes the merged scan: the residual ruling F-R15a accepts, after a reset or
+# loss of power (test_the_f_r15a_residual_*). A consumer attributes an arm only to the
+# announcement within one frame before it (ruling F-R16b, spec §2.2), the true one.
 ABANDONED_GAP_TO_LEAD_MS = 250
 
 

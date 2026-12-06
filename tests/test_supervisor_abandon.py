@@ -19,7 +19,7 @@ from dataclasses import replace
 
 import pytest
 
-from wl_juicer.status_link import parse_status_line
+from wl_juicer.status_link import REPORT_MAX_LEN, parse_status_line
 from wl_juicer.supervisor import (
     ABANDONED_GAP_TO_LEAD_MS,
     CONFIG_LEAD_MS,
@@ -28,6 +28,7 @@ from wl_juicer.supervisor import (
     FRAME_LATE_TICK_MS,
     REASON_ANNOUNCING,
     REPORT_HEARTBEAT_MS,
+    REPORT_MIN_SPACING_MS,
     TICK_GAP_BOUND_MS,
     TICK_MS,
     BuildInfo,
@@ -878,7 +879,7 @@ def test_m5_hazard_a_hang_past_the_bound_forges_even_if_the_iwdg_resets():
     """A HAZARD, PINNED (re-review 2, m5hang.py): a 200 ms hang ended by reset_mcu(), a 110 ms
     closure inside it that reopens 89 ms before the reset: a 50 uL Dose, then the reset's
     Fault. So an IWDG timeout past the bound does not close M-5; rule 1 of F-R13b keeps the
-    timeout plus tick-to-kick under 103 ms."""
+    timeout plus gate-sample-to-kick under 103 ms."""
     board, c = gate_closure_in_an_armed_stall(201, 0.5, 110, reset_at_ms=199.5)
     ev = board.events(OWN_1KHZ)
     assert [(d.onset_ms, d.completion_ms) for d in ev if isinstance(d, Dose)] == [
@@ -1050,37 +1051,174 @@ def iwdg_timeout_ms(lsi_khz, pr=IWDG_PR, rl=IWDG_RL):
     return 4 * 2 ** pr * (rl + 1) / lsi_khz
 
 
-def tick_to_kick_ms(order=PASS_ORDER):
-    """The longest time from a tick to the kick after it: the steps after the tick, up to the
-    kick, in the same pass."""
-    i, k = order.index("tick"), order.index("kick")
-    assert k > i, "the kick must follow the tick in the same pass"
+def sample_to_kick_ms(order=PASS_ORDER):
+    """The longest time from the gate's sample to the kick after it. The gate is sampled in
+    "read", before the tick (re-review 3, M3-1), so this sums the pass from "read" up to the
+    kick: read, tick and write, 2.0 ms (1.0 ms when it was summed from the tick)."""
+    i, k = order.index("read"), order.index("kick")
+    assert k > order.index("tick") > i, "the kick must follow the read and the tick in one pass"
     return sum(PASS_STEP_MAX_MS[step] for step in order[i:k])
 
 
 def test_the_iwdg_keeps_the_gate_read_within_the_m5_bound():
-    """F-R13b rule 1: the longest tick-to-kick, plus the timeout at the slowest LSI, plus one
-    LSI period, stays under 103 ms (the gate is unread from the last tick to the reset).
+    """F-R13b rule 1: the longest gate-sample-to-kick, plus the timeout at the slowest LSI,
+    plus one LSI period, stays under 103 ms: the gate is unread from its last sample, in the
+    read step, to the reset (77.97 ms; re-review 3, M3-1, moved the start from the tick).
     Rule 2: every kick-to-kick (one whole pass, the persist's 40.5 ms included) stays under
     the timeout at the fastest LSI, less one period, so a working loop is never reset."""
     slow, fast = min(LSI_KHZ), max(LSI_KHZ)
     assert PASS_STEP_MAX_MS["persist"] == 40.5
     assert round(iwdg_timeout_ms(slow), 2) == 75.93 and round(iwdg_timeout_ms(fast), 2) == 65.88
-    rule_1 = tick_to_kick_ms() + iwdg_timeout_ms(slow) + 1 / slow
+    rule_1 = sample_to_kick_ms() + iwdg_timeout_ms(slow) + 1 / slow
+    assert sample_to_kick_ms() == 2.0 and round(rule_1, 2) == 77.97
     assert rule_1 < TICK_GAP_BOUND_MS, rule_1
     kick_to_kick = sum(PASS_STEP_MAX_MS.values())
     assert kick_to_kick < iwdg_timeout_ms(fast) - 1 / fast, kick_to_kick
     # and RL 69 sits inside the window: 46-92 at /32 for this 43.5 ms pass (44-92 at 41.5 ms)
     window = [rl for rl in range(4096)
-              if tick_to_kick_ms() + iwdg_timeout_ms(slow, rl=rl) + 1 / slow < 103
+              if sample_to_kick_ms() + iwdg_timeout_ms(slow, rl=rl) + 1 / slow < 103
               and kick_to_kick < iwdg_timeout_ms(fast, rl=rl) - 1 / fast]
     assert (window[0], window[-1]) == (46, 92) and IWDG_RL in window
 
 
 def test_a_kick_after_the_persist_breaks_rule_1():
     """The order Task 14 first wrote (read, tick, write, report, persist, kick) puts the
-    persist's 40.5 ms between a tick and its kick: with RL 69 the gate can go unread for
-    118 ms, past the forge's edge (test_m5_hazard_the_forge_exists_past_a_103_ms_gap...)."""
+    persist's 40.5 ms between the gate's sample and its kick: with RL 69 the gate can go
+    unread for 119.5 ms, past the forge's edge (test_m5_hazard_the_forge_exists_past_a_103_ms
+    _gap...)."""
     old_order = ("read", "tick", "write", "report", "persist", "kick")
     slow = min(LSI_KHZ)
-    assert tick_to_kick_ms(old_order) + iwdg_timeout_ms(slow) + 1 / slow > TICK_GAP_BOUND_MS
+    worst = sample_to_kick_ms(old_order) + iwdg_timeout_ms(slow) + 1 / slow
+    assert round(worst, 1) == 119.5 and worst > TICK_GAP_BOUND_MS
+
+
+# ------------------------------------- attributing an arm to its announcement (ruling F-R16b)
+# Spec §2.2. A consumer attributes to an arm the last announcement decoded within one frame
+# (the longest frame_ms) before the arm's ARM edge, as the status line shows it; none in the
+# window means the arm is unannounced, never an older announcement. There is no consumer-side
+# code in wl_juicer (wl-xcon implements the rule, plan Task 17's note), so these pin the wire
+# fact the rule relies on: the window always holds exactly one announcement, the arming
+# attempt's own, and it is the configuration the status line reports at the arm.
+ATTRIBUTION_WINDOW_MS = max(frame_ms_of(s) for s in ALL_SHAPES)   # 3980 ms: (4, T, T, 7)
+CLOCK_ALIGNMENT_TOLERANCE_MS = 250       # wl-xcon's clock against the witness record's
+# A status line goes out at once on a change, but never less than 50 ms after the last
+# (REPORT_MIN_SPACING_MS), and takes up to REPORT_MAX_LEN bytes at 115200 8N1 on the wire.
+STATUS_EDGE_LAG_MAX_MS = REPORT_MIN_SPACING_MS + REPORT_MAX_LEN * 10 / 115.2
+
+
+def attributed(events, edge_ms, window_ms=ATTRIBUTION_WINDOW_MS):
+    """F-R16b, as a consumer applies it: the last announcement with edge - window <= t <= edge,
+    or None (unannounced)."""
+    inside = [e for e in events if isinstance(e, ConfigAnnouncement)
+              and edge_ms - window_ms <= e.t_ms <= edge_ms]
+    return inside[-1] if inside else None
+
+
+def status_arm_edges(board):
+    """The ARM edges as a consumer sees them: the first line reading armed=1 after one reading
+    armed=0, or after `seq` restarts at 0 (a reset). (time, the parsed line)."""
+    edges, before = [], False
+    for t, line in board.lines:
+        rep = parse_status_line(line)
+        if rep.seq == 0:
+            before = False
+        if rep.armed and not before:
+            edges.append((t, rep))
+        before = rep.armed
+    return edges
+
+
+def cfg_text(a):
+    return (f"{a.revolutions_per_dose}rev,{'air' if a.air_sensor_fitted else 'noair'},"
+            f"{'float' if a.float_switch_fitted else 'nofloat'}")
+
+
+def check_attribution(board, decoders=GRID_DECODERS):
+    """Every status-line ARM edge, under every decoder and with the edge moved by the clock
+    alignment tolerance either way, is attributed to the same announcement: the arming
+    attempt's own, 2010-2530 ms before the hardware arm, carrying the cfg and gen the arm's
+    line reports, and the only announcement in the window widened by the tolerance."""
+    edges = status_arm_edges(board)
+    rises = [t for t, level in board.arm_writes if level == 1]
+    for dec in decoders:
+        ev = board.events(dec)
+        anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
+        for edge, rep in edges:
+            arm = max(t for t in rises if t <= edge)
+            assert 0 <= edge - arm <= REPORT_MIN_SPACING_MS, (edge, arm)
+            got = {attributed(ev, edge + d) for d in (-CLOCK_ALIGNMENT_TOLERANCE_MS, 0,
+                                                       CLOCK_ALIGNMENT_TOLERANCE_MS)}
+            assert len(got) == 1 and None not in got, (edge, got)
+            a, = got
+            assert 2010 <= arm - a.t_ms <= 2530, (edge, a)
+            assert (cfg_text(a), a.policy_generation) == (rep.cfg, rep.gen), (edge, a, rep)
+            near = [x for x in anns if edge - ATTRIBUTION_WINDOW_MS - CLOCK_ALIGNMENT_TOLERANCE_MS
+                    <= x.t_ms <= edge + CLOCK_ALIGNMENT_TOLERANCE_MS]
+            assert near == [a], (edge, near)
+    return edges
+
+
+def test_f_r16b_the_window_holds_the_arming_announcement_and_no_older_one():
+    """The arithmetic behind the window, at DS12991's HSI16 corners: the arming attempt's own
+    announcement, frame_ms - LEAD before ARM, plus the status line's lag and the alignment
+    tolerance, is inside the window; any earlier one, at least one more frame before, less the
+    tolerance, is outside it."""
+    fm = [frame_ms_of(s) for s in ALL_SHAPES]
+    slow, fast = max(CLOCK_SCALES.values()), min(CLOCK_SCALES.values())
+    assert (min(fm), max(fm), ATTRIBUTION_WINDOW_MS) == (3460, 3980, 3980)
+    assert (min(fm) - LEAD, max(fm) - LEAD) == (2010, 2530)
+    newest_true = (max(fm) - LEAD) * slow + STATUS_EDGE_LAG_MAX_MS + CLOCK_ALIGNMENT_TOLERANCE_MS
+    oldest_other = (min(fm) + min(fm) - LEAD) * fast - CLOCK_ALIGNMENT_TOLERANCE_MS
+    assert round(newest_true) == 2921 and round(oldest_other) == 5110
+    assert newest_true < ATTRIBUTION_WINDOW_MS < oldest_other
+    assert CLOCK_ALIGNMENT_TOLERANCE_MS < 2000 / 4          # "well under 2 s"
+
+
+@pytest.mark.parametrize("name", sorted(SCENARIOS))
+def test_f_r16b_every_scenario_arm_is_attributed_to_its_own_announcement(name):
+    from tests.test_supervisor_tick import scenario_board
+    board = scenario_board(name)
+    edges = check_attribution(board)
+    rises = [t for t, level in board.arm_writes if level == 1]
+    assert len(edges) <= len(rises)
+
+
+def residual_board(stall_ms=None, second_reset_after_ms=None):
+    """test_the_f_r15a_residual_*'s board: a gen-1 build reset with its gen field open, then a
+    stall from 4 ms into the post-reset first preamble pulse that ends in a tick after
+    stall_ms, or in a second reset (the IWDG's) second_reset_after_ms into it."""
+    hang_from, reset_at = RESIDUAL_HANG
+    board = BoardModel(None, build=BuildInfo(1, "0.0.0-test"))
+    board.stall(hang_from, int(reset_at) + 1)
+    board.run(reset_at)
+    board.reset_mcu()
+    a = RESIDUAL_FIRST_PULSE_MS + 4
+    if second_reset_after_ms is None:
+        board.stall(a, a + stall_ms)
+    else:
+        board.stall(a, a + second_reset_after_ms + 1)
+        board.run(a + second_reset_after_ms + 0.5)
+        board.reset_mcu()
+    return board.run(20_000)
+
+
+@pytest.mark.parametrize("stall_ms, second_reset_after_ms", [
+    (31, None), (32, None), (85, None),   # the stall ends in a tick (85 ms: the model only)
+    (None, 66), (None, 70), (None, 76),   # the stall ends in a second reset, at the IWDG's
+])
+def test_f_r16b_the_f_r15a_residual_is_attributed_to_the_truth(stall_ms, second_reset_after_ms):
+    """In F-R15a's residual the wrong generation is announced several frames before the arm,
+    outside the window; the window holds only the arming replay's true announcement. With a
+    second reset the LOW ends when the outputs float (F-R15a's wording, re-review 3), the
+    next frame is marked again, and the truth still precedes the arm."""
+    board = residual_board(stall_ms, second_reset_after_ms)
+    edges = check_attribution(board)
+    assert len(edges) == 1 and edges[0][1].gen == 1
+    (arm, level), = board.arm_writes
+    for dec in GRID_DECODERS:
+        anns = [e for e in board.events(dec) if isinstance(e, ConfigAnnouncement)]
+        wrong = [x for x in anns if x.policy_generation != 1]
+        assert wrong == ([] if stall_ms == 31 else [anns[0]])
+        assert all(edges[0][0] - x.t_ms > ATTRIBUTION_WINDOW_MS + CLOCK_ALIGNMENT_TOLERANCE_MS
+                   for x in wrong)
+        assert not [e for e in board.events(dec) if isinstance(e, Dose)]

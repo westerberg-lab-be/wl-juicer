@@ -313,18 +313,61 @@ neither is guessable from the line.
 >   the frame plays again from a fresh lead, and only an unmarked attempt arms. In a marked
 >   attempt a late tick in the first preamble pulse restarts the lead without the abandon's
 >   LOW (ruling F-R15), which would otherwise close the merged scan as a frame. A frame that
->   arms is announced. **One residual is accepted (ruling F-R15a): a reset that leaves
->   gen-field pulses open, followed by a stall that holds the post-reset first preamble
->   pulse LOW for more than 35 ms, can announce generation k−1 once** (k the generation
->   field's pulses on the line before the reset; rev and flags read true). Such a LOW, then
->   the 1450 ms lead, is the merged scan's terminator, and the core cannot shorten a LOW a
->   stall holds. The true announcement follows, and the box arms only after it. The stall is
->   itself a breach of plan Task 13's punctuality line (no tick 2 ms or more late while a
->   frame plays). Pinned at its measured boundary through `supervisor_tick`: a stall from
->   4 ms into the pulse of 31 ms announces nothing wrong, of 32 ms generation 0
->   (`test_the_f_r15a_residual_*`). Nothing in `wl_juicer` or the plans yet says which
->   announcement a consumer attributes to an arm; in this residual the last one before the
->   arm is the true one. Gaps past 103 ms happen on the box only as a hang the IWDG ends in a
+>   arms is announced. **One residual is accepted (ruling F-R15a): a reset or loss of power
+>   that leaves gen-field pulses open, followed by a stall that holds the post-reset first
+>   preamble pulse LOW for more than 35 ms, can announce generation k−1 once** (k the
+>   generation field's pulses on the line before the reset; rev and flags read true). The
+>   reset is any: the IWDG's, a HardFault's `NVIC_SystemReset`, BOR, NRST, or an unplug and
+>   replug. Such a LOW, then the 1450 ms lead, is the merged scan's terminator, and the core
+>   cannot shorten a LOW a stall holds. The true announcement follows, and the box arms only
+>   after it. The stall is itself a breach of plan Task 13's punctuality line (no tick 2 ms or
+>   more late while a frame plays).
+>
+>   The stall need not end in a tick. On the box a stall over about 66–76 ms is itself an
+>   IWDG reset (plan Task 13). The outputs then float, which ends the LOW with the line HIGH,
+>   and the next frame is again the first since a reset, so it is marked: it plays, plays
+>   again, and the replay, announced truly, arms. The truth still precedes the arm.
+>
+>   Pinned at its measured boundary through `supervisor_tick`: a stall from 4 ms into the
+>   pulse of 31 ms announces nothing wrong, and one of 32 ms announces generation 0
+>   (`test_the_f_r15a_residual_*`). The stall that ends in a second reset is
+>   `test_f_r16b_*`.
+>
+>   **Attribution (ruling F-R16b).**
+>   - **The rule.** A consumer attributes to an arm the last `ConfigAnnouncement` decoded
+>     within one frame before that arm's ARM edge, that is, within **3980 ms**: the longest
+>     frame_ms, 4 revolutions, air and float fitted, generation 7 (the shortest is 3460 ms).
+>     If no announcement falls in that window, the arm is **unannounced**. It is never
+>     attributed to an older announcement, which may be from another session or another
+>     DIP setting.
+>   - **The ARM edge, as the consumer sees it**, is the status line's `armed` field going
+>     from 0 to 1, on wl-xcon's clock.
+>     - The edge is the first `JUICER` line with `armed=1` after one with `armed=0`, or the
+>       first line after `seq` restarts at 0 that reads `armed=1`.
+>     - `armed` is the hardware ARM as the box drove it on the tick that sent the line
+>       (`wl_juicer/status_link.py`). The witness line has no edge at an arm.
+>     - A change goes out at once, but never less than 50 ms after the last line, so the
+>       line is 0–50 ms late, plus up to 17 ms on the wire (192 bytes at 115200 baud).
+>   - **The announcement's time** is the decoder's `ConfigAnnouncement.t_ms` (the start of
+>     the first preamble pulse) on the witness record's clock (wl-sync).
+>   - **The two clocks must be aligned within ±250 ms.**
+>   - **The margins.** The arming attempt's own announcement starts frame_ms − 1450 ms
+>     before ARM: 2010–2530 ms by shape, or 2604 ms at the slow HSI16 corner.
+>     - With the line's 67 ms and the 250 ms alignment, it is at most 2921 ms before the
+>       edge, 1059 ms inside the window.
+>     - Any earlier announcement starts at least one whole frame before the arming attempt:
+>       (3460 + 2010) × 0.980 = 5360 ms before ARM at the fast corner, or 5110 ms with the
+>       alignment, 1130 ms outside the window.
+>   - **So the window holds exactly one announcement, the arming attempt's own.** In F-R15a's
+>     residual the wrong one is several frames older, outside the window. An arm whose own
+>     attempt is unreadable (I-3's slow −40 °C corner, or a recorder past its budget) stays
+>     unannounced, which a consumer can detect, instead of inheriting.
+>   - Pinned on every board scenario and on the residual's cases, under three decoders and
+>     with the edge moved ±250 ms (`test_f_r16b_*` in `tests/test_supervisor_abandon.py`).
+>     There is no consumer-side code yet; wl-xcon implements the rule (plan 2026-11-07
+>     Task 17's note).
+>
+>   Gaps past 103 ms happen on the box only as a hang the IWDG ends in a
 >   reset (plan Task 13, ruling F-R13b). `tests/test_supervisor_abandon.py` holds a wire model of the rule to
 >   `supervisor_tick` on 2000 frames and decodes every segment of all 128 frames with a late
 >   tick at every ms inside it and 1–300 ms past its end, at DS12991's HSI16 corners, from
@@ -415,9 +458,11 @@ switch fitted), then the firmware's policy generation. The line then settles LOW
 > pulses are tested. **The cost:** a post-reset announcement merged that way is lost. Since
 > plan 2026-11-07 Task 7 fix round 3 (ruling F-R14) the first frame after a power-up or
 > reset never arms: it plays again after its terminator, and the replay, announced, arms, so
-> the record shows a FAULT, then the announcement, then arming. A cut that leaves the
-> generation field open can still read as generation k−1 once, if a stall then holds the
-> post-reset first preamble pulse LOW for more than 35 ms (§2.2, ruling F-R15a). The decoder
+> the record shows a FAULT, then the announcement, then arming. A cut, by a reset or loss of
+> power, that leaves the generation field open can still read as generation k−1 once, if a
+> stall then holds the post-reset first preamble pulse LOW for more than 35 ms (§2.2, ruling
+> F-R15a). A consumer attributes an arm only to an announcement within one frame before it
+> (ruling F-R16b), and that is always the true one. The decoder
 > still takes volume from the session snapshot, so no welfare number moves.
 >
 > **Out-of-spec frames are unreadable (Jake, 2026-11-07).** A frame is accepted only if
@@ -776,10 +821,12 @@ enforced by the multiplexer, not by firmware discipline.
 > stall cannot shorten it (Task 7 fix round 1, ruling F-R10); since fix round 1b a late
 > tick abandons the frame and replays it after a LOW and a fresh lead (ruling F-R11a), or,
 > in the tail, only lengthens it (fix round 2, ruling F-R11c). The announcement is never
-> misread but in one accepted residual (ruling F-R15a, §2.2): a reset that leaves gen-field
-> pulses open, followed by a stall that holds the post-reset first preamble pulse LOW for
-> more than 35 ms, can announce generation k−1 once; the true announcement follows, and the
-> box arms only after it. M-5, a gate closure inside one armed stall over 103 ms, forges a
+> misread but in one accepted residual (ruling F-R15a, §2.2): a reset or loss of power that
+> leaves gen-field pulses open, followed by a stall that holds the post-reset first preamble
+> pulse LOW for more than 35 ms, can announce generation k−1 once. The stall may itself end
+> in a second reset. The true announcement follows, the box arms only after it, and the
+> attribution rule (ruling F-R16b: the last announcement within 3980 ms before the ARM edge,
+> or none) gives the arm the true one. M-5, a gate closure inside one armed stall over 103 ms, forges a
 > Dose no supervisor rule can undo; plan Task 13's IWDG rules exclude the stall (ruling
 > F-R13b). A frame with any
 > out-of-spec pulse or gap is `AnnouncementUnreadable` (§2.2.1), so the premise is gone.
