@@ -1452,7 +1452,7 @@ If any cannot run, state its error in the report.
   Budget against that answer. **Answered:** Jake chose 0.1 % (2026-11-07), and Step 6 found that
   even at 0.1 % the 15 mV budget fails (114.8 mV). Ruling F-R17 raised `VBAT_OFF_MV` to 6700, which
   leaves 6700 − 135 − 5 − 6400 = 160 mV for the error. The worst case at 6.70 V is 143.9 mV with
-  the inferred calibration term. The pack-sense strings stay 1 % (F-R17: reporting only).
+  the inferred calibration term, at an interior ≤ 40 °C and ≤ 1000 h of VREFINT drift. The pack-sense strings stay 1 % (F-R17: reporting only).
 - **Task 5 review 1, H-4 (owner):** both phases hold ~1.36 A between doses. Is that intended?
   The runtime (parent §7.4, `gen_juicer_power.py:1037-1042`) and the pass-device heatsink
   (`gen_juicer_drive.py:824-831`) depend on the answer. **Answered at Step 9e (rulings R-L55,
