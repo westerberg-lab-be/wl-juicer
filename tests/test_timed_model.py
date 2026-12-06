@@ -23,7 +23,7 @@ the models section 6 and the slow under-delivery sweep name. A claim that holds 
 six does not rest on any one part type's datasheet number. It is not free of per-device
 timing, though: every set gives a part ONE delay for all of its outputs, so the skew
 between two outputs of one package is an axis none of them varies, and Task 9d Step 8e
-found that axis -- U42's Q2-to-Q3 skew -- deciding whether a healthy dose certifies. Task
+found that axis -- U44's Q2-to-Q3 skew -- deciding whether a healthy dose certifies. Task
 9d found two more things that make "all six" weaker than it reads: until then the
 pulse-width filter did nothing, so the three filtered sets re-ran the other three (section
 7 tests it now); and under `uniform12` without the filter the placed board refuses a
@@ -647,7 +647,7 @@ def test_skew_uniform12_refuses_a_healthy_dose_so_it_is_left_out(graph, model_na
     tables those two gates are 14 and 10 ns at typ, 28 and 25 ns at max -- the OR first,
     so `EARLY_N` never moves -- and 12 and 12 ns under uniform12, a tie the transport model
     turns into a zero-width LOW pulse on `EARLY_N`. Three gates later it reaches the
-    `STALL` latch's ~SD (U32 pin 10) still zero-width, and sets it.
+    `STALL` latch's ~SD (U34 pin 10) still zero-width, and sets it.
 
     UNDER `uniform12+tw` THE SAME DOSE CERTIFIES, and the pair is a measurement: the two
     models differ only by the 74HC74 pulse-width filter, which ignores that zero-width

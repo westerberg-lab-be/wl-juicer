@@ -212,7 +212,7 @@ class FakePin:
 
 class DipBoard:
     """The 74HC165 pair behind the three preset pins, INCLUDING the single HCT04 inverter
-    on PRESET_LOAD (gen_juicer_sensors.py:827): MCU 1 is ~PL LOW (load)."""
+    on PRESET_LOAD (gen_juicer_sensors.py:860): MCU 1 is ~PL LOW (load)."""
 
     def __init__(self, word):
         self.word = word
@@ -768,7 +768,7 @@ def test_a_record_that_starts_in_the_last_config_pulse_sees_the_tail_before_the_
 
 # ----------------------------------------------------- the CFG_PULSE inverter (C-3)
 
-def inverter(mcu_level):          # one HCT04 stage, gen_juicer_sensors.py:829
+def inverter(mcu_level):          # one HCT04 stage, gen_juicer_sensors.py:862
     return 1 - mcu_level
 
 
@@ -1053,7 +1053,7 @@ def test_a_gate_held_closed_longer_than_t_fault_reads_as_a_fault_not_a_dose():
 # -------------------------------- N-2 and Task 9e item 1: the decoder's minimum dose width
 
 # The configuration this box announces (1 revolution), at the board's own 1 kHz step
-# clock (gen_juicer_sequencer.py:386-393). DEC and DEC_MAX use spec 5.1's 300 ms fallback.
+# clock (gen_juicer_sequencer.py:397-404). DEC and DEC_MAX use spec 5.1's 300 ms fallback.
 OWN_1KHZ = JuicerConfig(1, 200.0, 50.0, True, True)
 
 

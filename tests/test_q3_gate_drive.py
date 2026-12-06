@@ -1,6 +1,6 @@
 """Q3's gate drive: QUIET must be able to turn the sensor rail OFF -- Task 5d.
 
-THE DEFECT THIS FILE EXISTS FOR. QUIET is 5 V logic (U25 pin 11, an SN74HC32 on +5V,
+THE DEFECT THIS FILE EXISTS FOR. QUIET is 5 V logic (U27 pin 11, an SN74HC32 on +5V,
 sequencer sheet). Through Task 5c it drove the AO3401A P-FET Q3's gate through 1k, with a
 100k pull-up to VBAT, and Q3's source is VBAT (6.0-8.4 V). With QUIET HIGH ("quiet") the gate
 sat at about 5 V, so Vgs was -1.0 to -3.4 V -- at or past AOS's -0.5 to -1.3 V threshold. Q3
