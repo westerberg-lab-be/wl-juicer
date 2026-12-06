@@ -55,8 +55,14 @@ status:
     are deleted; two NP-F L-series packs, port-less and of any qualified vendor
     (Sony's own is out of production), enter through feedthroughs and a fuse each
     and are ORed by LTC4412HV ideal diodes, charged off the box; the status line
-    reports each pack (packs=), for reporting only. No PCB layout yet, nothing
-    ordered, nothing built.
+    reports each pack (packs=), for reporting only. Step 9f (ruling R-L60) moved the
+    isolation boundary to where spec Sec.7.2 always put it: both BNC loops had returned
+    through the floating internal 0 V, so on a battery alone the reward input had no
+    return and, while armed, a reward command forged a witness dose; an earthed bench
+    cable hid both. Each loop is now CHASSIS-referenced and returns at its own BNC
+    shell through a net tie, with single BAT54 reverse clamps; topology tests and an
+    ngspice bench hold it, and wl-sync's witness pull-up is bounded at 3.3 kOhm or
+    more. No PCB layout yet, nothing ordered, nothing built.
   next: >-
     The firmware's other hardware, C core, platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
