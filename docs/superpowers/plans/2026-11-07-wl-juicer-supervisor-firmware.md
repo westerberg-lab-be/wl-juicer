@@ -2179,6 +2179,9 @@ On-board verification of the flash command is a bring-up step. Task 17 adds it t
   - Task 9e items 2, 3 and 5;
   - Task 16, the bring-up lines for the rows Tasks 9, 10 and 13 added, plus the first real
     flash;
+  - Task 16 and the wl-sync note's owner (hand-on from Task 7 review 1, I-3): the witness
+    recorder (wl-sync `J5B`) must timestamp to 1 ms or better, and with Task 13's J_edge meet
+    J_edge + r_rec <= 0.6 ms on a 100 ms field gap, or a correct frame reads unreadable;
   - Task 12 (floorplan) and Task 14 (chassis): the tube-reset button sits recessed inside the
     lid, reachable only with it open, and the status connector enters with the coaxes;
   - the net-naming note that §4.3's "drives exactly three things" is superseded.
