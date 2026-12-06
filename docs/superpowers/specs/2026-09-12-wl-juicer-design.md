@@ -1199,7 +1199,7 @@ witness** — a stalled motor counts steps happily.
 > max+tw threshold becomes 28 ns. Until ruling R-L47 the conservative 23 ns was the quoted
 > figure. **Ruling R-L47 fixes the part as TI's `SN74HC74` (SOIC: `SN74HC74DR`) at every
 > `74HC74` position, U47 included — confirmed by the owner (ruling R-L50; §13)**, so TI's 25 ns
-> floor is the fitted part's own and **Step 8e's max+tw threshold is 28 ns** (re-run at R-L47
+> floor is the fitted part's own, and **Step 8e's max+tw cry-wolf threshold lies between 3 and 28 ns** (re-run at R-L47
 > on the committed board: first refusal at 28.0 ns on `Q3` and `Q2` with the 25 ns floor,
 > 23.0 ns with 20 ns). Which way the floor runs for that figure (ruling R-L50; the R-L47
 > review, M8): Step 8e's threshold is a *cry-wolf* threshold — the `Q3`/`Q2` lateness at which
@@ -2638,7 +2638,7 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 > −40..85 °C), which bounds the hold paths into IDX_TICK that U31's own clock launches (the
 > reload and `PARK` paths) by causality; Nexperia's 74HC74 needs 3 ns, which no published
 > minimum delay covers. The timed model already runs TI's envelope (ruling R-L40), and its
-> 25 ns pulse-width floor makes Step 8e's max+tw figure 28 ns (§6.1). **Source: Newark,
+> 25 ns pulse-width floor puts Step 8e's max+tw cry-wolf figure at 3–28 ns, not at 28 ns (§6.1). **Source: Newark,
 > part 33AH4877** — 857 in stock on 2026-12-06, US$0.403 each at 10 (the owner's choice; the
 > element14 API the same day reports the same 857 and price, and its warehouse breakdown shows
 > Newark's US warehouse at 0 with a 343-day lead and the UK warehouse at 13 357, so the parts
