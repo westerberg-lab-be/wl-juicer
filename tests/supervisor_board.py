@@ -5,7 +5,7 @@ BoardModel calls supervisor_tick every `tick_ms` and applies the board's electri
 what comes out. That model is written here from the sheets, independently of the
 supervisor's own level functions:
 - the DIP word reaches the MCU through the two-stage 74HC165 cascade (cascade_read);
-- CFG_PULSE_MCU passes through ONE inverter (gen_juicer_sensors.py:829);
+- CFG_PULSE_MCU passes through ONE inverter (gen_juicer_sensors.py:862);
 - ARM_SW_MCU passes through two, so ARM_SW is non-inverting (:831);
 - WITNESS = (ARM_SW AND gate) ? DOSE_PULSE : CFG_PULSE, with DOSE_PULSE idling LOW. `gate`
   is the hardware ARM gate, ARM_GATE_X = RUN_PERMIT AND PARK_N. The scenario drives it, as
@@ -19,8 +19,8 @@ supervisor's own level functions:
   the sequencer starts at once and runs unbroken; it refuses, loudly, the three shapes it does
   not model (request_dose says which and why): a request while ARM is LOW, during a dose or
   inside the 50 ms rate gap, which the board queues; and ARM falling during a dose, which the
-  board pauses (GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE, gen_juicer_sequencer.py:1150,
-  :1739-1748);
+  board pauses (GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE, gen_juicer_sequencer.py:1201,
+  :1790-1799);
 - STEP = OR(GATED_STEP, PRIME_BYPASS_STEP) on the one 1 kHz STEP_CLK (:1150-1154): an edge at
   every whole ms while a dose, a PRIME or PURGE, or its index park is stepping. Overlapping runs
   share the clock, so the board counts the union of their edges. A PRIME or PURGE ends with an
@@ -35,10 +35,14 @@ supervisor's own level functions:
   last one, as Task 15's mount does;
 - the battery (plan 2026-11-07 Task 5): the scenario sets the rested pack voltage
   (`env["vbat_mv"]`) and the MCU's VDDA (`env["vdda_mv"]`; VREF+ is tied to +3V3,
-  gen_juicer_sensors.py:974). The MCU converts VBAT_ADC on PA0 (:981), which is VBAT through
-  10k on the power sheet (gen_juicer_power.py:951) then 20k over 10k here (gen_juicer_sensors.py
-  :811-814), and its internal VREFINT, both ratiometric to VDDA (adc_reading). While the motor
-  steps, the pack sags by DOSE_SAG_MV (parent spec section 5.4: 134 mV, I x R_pack). The chip's
+  gen_juicer_sensors.py:1007). The MCU converts VBAT_ADC on PA0 (:1014), which is VBAT through
+  10k on the power sheet (gen_juicer_power.py:1019) then 20k over 10k here (gen_juicer_sensors.py
+  :816-819), and its internal VREFINT, both ratiometric to VDDA (adc_reading). While the motor
+  steps, the pack sags by DOSE_SAG_MV (parent spec section 5.4: 135 mV since Step 9e, the dose
+  increment over the 50 % hold through ~204 mOhm). Step 9e's two pack taps, PACK_A_ADC (PA1) and
+  PACK_B_ADC (PA7), are the same 1/4 string (gen_juicer_sensors.py `_place_pack_sense`); the
+  model converts `env["pack_a_mv"]` and `env["pack_b_mv"]` (None: the pack reads as VBAT does,
+  rested and sagging alike) and feeds them as RawInputs.pack_a_raw and pack_b_raw. The chip's
   VREFINT_CAL is `vrefint_cal`, which the platform reads once at power-up. The drive sheet's
   holding current between doses is not modelled (plan 2026-11-07 Task 5's report, concern 1).
 
@@ -71,10 +75,11 @@ MS_CLOCK_MASK = 0xFFFF_FFFF
 # nominal) on a 3.3 V rail, the gate open. The tube-reset button is released (pulled up).
 # `vrefint_raw` None means the VREFINT conversion reads what VDDA gives; an int forces it (0 is
 # a conversion that read nothing). `vbat_raw` likewise: an int forces the VBAT conversion
-# (ADC_FULL_SCALE is R85 open, re-review 1 N-1).
+# (ADC_FULL_SCALE is R91 open, re-review 1 N-1).
 ENV_DEFAULTS = dict(abd_out=0, float_sw=0, bypass=1, dip=200, vbat_mv=7400, vdda_mv=3300,
-                    vbat_raw=None, vrefint_raw=None, gate=1, tube_button=1)
-# The board's fixed step clock, STEP_CLK: 1000 Hz (gen_juicer_sequencer.py:403-422).
+                    vbat_raw=None, vrefint_raw=None, gate=1, tube_button=1,
+                    pack_a_mv=None, pack_b_mv=None)
+# The board's fixed step clock, STEP_CLK: 1000 Hz (gen_juicer_sequencer.py:414-433).
 STEP_MS = 1
 STEPS_PER_REV = 200         # written here from the motor, not read from the supervisor
 QUIET_AFTER_DOSE_MS = 50
@@ -84,7 +89,7 @@ RATE_GAP_MS = 50
 
 # The battery measurement, written from the sheets, not read from the supervisor.
 VBAT_ADC_NUM, VBAT_ADC_DEN = 10, 10 + 20 + 10    # 10k / (10k power sheet + 20k + 10k)
-DOSE_SAG_MV = 134                                # parent spec section 5.4, while stepping
+DOSE_SAG_MV = 135                                # parent spec section 5.4, while stepping
 # This chip's VREFINT_CAL, and the VDDA ST's factory read it at: 3.0 V (DS12991 Rev 6, Table 6,
 # p.22). The model's VREFINT is whatever that makes it, 1211.7 mV, Table 24's typical 1.212 V
 # (p.42): the measurement is ratiometric, so any in-range value tests the same thing.
@@ -105,7 +110,7 @@ def adc_reading(vbat_mv: float, vdda_mv: float) -> tuple[int, int]:
 
 
 def cascade_read(dip_word):
-    """An independent model of gen_juicer_sequencer.py:1561-1612: two 8-bit 74HC165 stages,
+    """An independent model of gen_juicer_sequencer.py:1612-1663: two 8-bit 74HC165 stages,
     near = DIP_BIT0-7 (Q7 is PRESET_DATA), far = DIP_BIT8-15 feeding the near stage's DS.
     Each stage's Q7 is its D7; a clock shifts toward Q7. Returns the 16 samples a
     read-then-clock sequence sees."""
@@ -214,7 +219,7 @@ class BoardModel:
         after its end.
 
         The model refuses (ValueError) every shape it does not model, rather than guess:
-        - **a request the board would queue** (gen_juicer_sequencer.py:1149, :513, :564-620):
+        - **a request the board would queue** (gen_juicer_sequencer.py:1200, :524, :575-631):
           one made while ARM (ARM_SW AND the gate) is LOW, while a dose runs, or less than
           RATE_GAP_MS after the last dose ended. A queued dose starts later, when
           DOSE_START_POS allows; the queue, its depth of 15 and its own overflow path are left
@@ -317,14 +322,14 @@ class BoardModel:
         queued = "the board queues it, and the model does not model the queue"
         if not (self.arm_net and self.env["gate"]):
             raise ValueError(f"a dose requested at {at_ms} while ARM is LOW: {queued} "
-                             f"(gen_juicer_sequencer.py:1149, :513)")
+                             f"(gen_juicer_sequencer.py:1200, :524)")
         if self._dose_end is not None:
             raise ValueError(f"a dose requested at {at_ms} while the one ending at "
                              f"{self._dose_end} runs: {queued}")
         if self._last_dose_end is not None and at_ms < self._last_dose_end + RATE_GAP_MS:
             raise ValueError(f"a dose requested at {at_ms}, inside the {RATE_GAP_MS} ms rate gap "
                              f"after the dose that ended at {self._last_dose_end}: {queued} "
-                             f"(gen_juicer_sequencer.py:1149, :1417-1530)")
+                             f"(gen_juicer_sequencer.py:1200, :1468-1581)")
         self.doses.append((at_ms, revolutions))
         end = at_ms + revolutions * STEPS_PER_REV * STEP_MS
         self._dose_end = end
@@ -342,7 +347,7 @@ class BoardModel:
         if self._dose_end is not None and not (self.arm_net and self.env["gate"]):
             raise ValueError(
                 f"ARM fell at {self.t} during the dose ending at {self._dose_end}: the board "
-                f"pauses it (gen_juicer_sequencer.py:1150, :1739-1748), and the witness line's "
+                f"pauses it (gen_juicer_sequencer.py:1201, :1790-1799), and the witness line's "
                 f"shape on its resume is unresolved, so the model refuses it")
 
     def _press_bypass(self) -> None:
@@ -373,7 +378,7 @@ class BoardModel:
         self.env["gate"] = 1
 
     def _end_quiet(self, at_ms: float) -> None:
-        """QUIET = OR(OR(DOSE_ACTIVE, GUARD_PULSE), QUIET_SW) (gen_juicer_sequencer.py:1156):
+        """QUIET = OR(OR(DOSE_ACTIVE, GUARD_PULSE), QUIET_SW) (gen_juicer_sequencer.py:1207):
         HIGH while any dose's [start, end + 50) covers it. A dose that starts exactly the rate
         gap after the last one ends starts on the instant the last one's hold ends, so this
         hold's end leaves QUIET alone when a later dose has already raised it."""
@@ -436,6 +441,9 @@ class BoardModel:
             self.script(self)
             self._record()
         vbat_raw, vrefint_raw = self._adc(t_ms)
+        pack_raws = [vbat_raw if self.env[k] is None
+                     else adc_reading(self.env[k], self.env["vdda_mv"])[0]
+                     for k in ("pack_a_mv", "pack_b_mv")]
         raw = RawInputs(
             abd_out=self.env["abd_out"],
             float_sw=self.env["float_sw"],
@@ -447,6 +455,8 @@ class BoardModel:
             step_count=(self._steps_total(t_ms) - self._step_base) & 0xFFFF,
             tube_button=self.env["tube_button"],
             queue_overflow=self.overflow_latch,
+            pack_a_raw=pack_raws[0],
+            pack_b_raw=pack_raws[1],
         )
         now_ms = t_ms & MS_CLOCK_MASK
         self.state, out = supervisor_tick(self.state, raw, now_ms, self.build)
@@ -1017,7 +1027,7 @@ def tube_button_held_through_a_purge():
 @scenario("doses_at_1_per_s_on_a_6600_mv_battery")
 def doses_at_1_per_s_on_a_6600_mv_battery():
     """Armed on a 6.8 V pack; from the arm on it rests at 6.6 V, inside the band, so the battery
-    stays on. Eight one-revolution doses at 1/s each sag it to 6.466 V for their 200 ms, below
+    stays on. Eight one-revolution doses at 1/s each sag it to 6.465 V for their 200 ms, below
     the 6.55 V off threshold; between them it rests for 700 ms of each second."""
     armed = BYPASS_ARMED_MS
     board = bypass_board()
@@ -1033,7 +1043,7 @@ def a_sustained_4_per_s_burst_on_a_7000_mv_battery():
     under VBAT_REST_MS, so no tick of the burst is rested, and the battery's figure holds at
     7000 mV. The pack's rested voltage drops to 6.9 V half a second into the burst, which no
     rested reading sees. It stops 50 ms after the last dose, still inside its rest. The rail is
-    3.172 V, +3V3's worst-case low (gen_juicer_power.py:591), where 7000 mV converts to exactly
+    3.172 V, +3V3's worst-case low (gen_juicer_power.py:657), where 7000 mV converts to exactly
     7000 (3.3 V reads it 6999: adc_reading rounds)."""
     armed = BYPASS_ARMED_MS
     board = bypass_board()
@@ -1046,7 +1056,7 @@ def a_sustained_4_per_s_burst_on_a_7000_mv_battery():
 @scenario("a_sustained_4_per_s_burst_on_a_6600_mv_battery")
 def a_sustained_4_per_s_burst_on_a_6600_mv_battery():
     """Armed on 6.8 V, resting at 6.6 V from the arm on; a full window at 6.6 V, then twenty
-    one-revolution doses at 4/s, each sagging the pack to 6.466 V."""
+    one-revolution doses at 4/s, each sagging the pack to 6.465 V."""
     armed = BYPASS_ARMED_MS
     board = bypass_board()
     board.at(0, vbat_mv=6800)
@@ -1119,7 +1129,7 @@ def vrefint_lost_mid_session_on_a_5_v_pack():
     return board.run(MID_SESSION_EVENT_MS + 4000)
 
 
-# Re-review 1, N-1: R85, the 10k from VBAT_ADC to GND (gen_juicer_sensors.py:813-814;
+# Re-review 1, N-1: R91, the 10k from VBAT_ADC to GND (gen_juicer_sensors.py:818-819;
 # sensors.kicad_sch:3027-3031), open, unsoldered or missing. PA0 is pulled toward VBAT through
 # 30k and the conversion reads full scale, 4095, whatever the pack.
 

@@ -1169,7 +1169,8 @@ def test_f_r16b_the_window_holds_the_arming_announcement_and_no_older_one():
     assert (min(fm) - LEAD, max(fm) - LEAD) == (2010, 2530)
     newest_true = (max(fm) - LEAD) * slow + STATUS_EDGE_LAG_MAX_MS + CLOCK_ALIGNMENT_TOLERANCE_MS
     oldest_other = (min(fm) + min(fm) - LEAD) * fast - CLOCK_ALIGNMENT_TOLERANCE_MS
-    assert round(newest_true) == 2921 and round(oldest_other) == 5110
+    # 2922: Step 9e's `packs=` took REPORT_MAX_LEN 192 -> 208, +1.4 ms on the wire (was 2921).
+    assert round(newest_true) == 2922 and round(oldest_other) == 5110
     assert newest_true < ATTRIBUTION_WINDOW_MS < oldest_other
     assert CLOCK_ALIGNMENT_TOLERANCE_MS < 2000 / 4          # "well under 2 s"
 

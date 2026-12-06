@@ -2,8 +2,9 @@
 """The status line's codec (plan 2026-11-07 Task 6): format, parse and CRC-8.
 
 One line, from the plan's "Decisions":
-`JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> revs=<u32> ovf=<u32> gen=<0-7>
-fw=<version> cfg=<text> *HH\\r\\n`."""
+`JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> packs=<A>,<B> revs=<u32>
+ovf=<u32> gen=<0-7> fw=<version> cfg=<text> *HH\\r\\n`. `packs=` is Step 9e's, added after Task 6
+was complete (each pack `V.VV|none`, reporting only); REPORT_MAX_LEN rose 192 -> 208 with it."""
 import itertools
 
 import pytest
@@ -25,8 +26,9 @@ U32_MAX = 2**32 - 1
 
 
 def r(**kw):
+    # pack_b 8.10: the line's CRC is then ED, letters, which test_the_framing_is_exact lower-cases.
     fields = dict(seq=1042, armed=False, why=1, vbat_mv=7410, revs=12873, ovf=0, gen=1,
-                  fw="1.0.0+abc1234", cfg="2rev,air,float")
+                  fw="1.0.0+abc1234", cfg="2rev,air,float", pack_a_mv=7410, pack_b_mv=8100)
     fields.update(kw)
     return StatusReport(**fields)
 
@@ -44,7 +46,7 @@ def with_crc(body: bytes) -> bytes:
     return body + b" *%02X\r\n" % crc8(body)
 
 
-GOOD_BODY = (b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "
+GOOD_BODY = (b"JUICER seq=1042 armed=0 why=air vbat=7.41 packs=7.41,8.10 revs=12873 ovf=0 gen=1 "
              b"fw=1.0.0+abc1234 cfg=2rev,air,float")
 
 
@@ -56,7 +58,7 @@ def test_crc8_known_answer():
 
 def test_a_line_has_the_spec_fields_in_order_and_a_crc():
     line = format_status_line(r())
-    assert line.startswith(b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "
+    assert line.startswith(b"JUICER seq=1042 armed=0 why=air vbat=7.41 packs=7.41,8.10 revs=12873 ovf=0 gen=1 "
                            b"fw=1.0.0+abc1234 cfg=2rev,air,float *")
     assert line.endswith(b"\r\n") and int(line[-4:-2], 16) == crc8(line[:line.index(b" *")])
     assert line == with_crc(GOOD_BODY)
@@ -97,9 +99,9 @@ def test_the_longest_possible_line_fits():
             + [config_text(None, steps) for steps in (0, 65535)])
     longest = max((format_status_line(StatusReport(
         seq=U32_MAX, armed=False, why=63, vbat_mv=vbat, revs=U32_MAX, ovf=U32_MAX, gen=7,
-        fw="9" * FW_VERSION_MAX_LEN, cfg=cfg, ovf_stuck=True))
-        for cfg in cfgs for vbat in (None, 9999)), key=len)
-    assert len(longest) <= REPORT_MAX_LEN == 192
+        fw="9" * FW_VERSION_MAX_LEN, cfg=cfg, ovf_stuck=True, pack_a_mv=pack, pack_b_mv=pack))
+        for cfg in cfgs for vbat in (None, 9999) for pack in (None, 9999)), key=len)
+    assert len(longest) == REPORT_MAX_LEN == 208          # 192 before Step 9e's 16-byte `packs=`
 
 
 def test_vbat_is_truncated_to_centivolts_and_none_without_a_reading():
@@ -107,6 +109,19 @@ def test_vbat_is_truncated_to_centivolts_and_none_without_a_reading():
     assert b"vbat=6.54 " in fmt(6549)            # truncated, never rounded up past 6.55
     assert b"vbat=0.00 " in fmt(0) and b"vbat=9.99 " in fmt(9999) and b"vbat=7.05 " in fmt(7050)
     assert parse_status_line(fmt(7419)).vbat_mv == 7410
+
+
+def test_packs_are_pack_a_then_pack_b_each_truncated_or_none():
+    """Step 9e: `packs=<A>,<B>` right after `vbat=`, each formatted exactly as vbat is."""
+    assert b" vbat=7.41 packs=7.41,8.10 revs=" in format_status_line(r())
+    assert b" packs=none,none " in format_status_line(r(pack_a_mv=None, pack_b_mv=None))
+    assert b" packs=0.00,6.54 " in format_status_line(r(pack_a_mv=0, pack_b_mv=6549))
+    for a, b in ((None, 0), (9990, None), (0, 0), (6540, 8450)):
+        report = r(pack_a_mv=a, pack_b_mv=b)
+        assert parse_status_line(format_status_line(report)) == report
+    for kw in (dict(pack_a_mv=10_000), dict(pack_b_mv=-1), dict(pack_a_mv=7.4)):
+        with pytest.raises((ValueError, TypeError)):
+            format_status_line(r(**kw))
 
 
 def test_config_text_is_revolutions_and_the_two_capability_flags_or_bad():
@@ -137,29 +152,39 @@ def test_a_report_the_line_cannot_carry_is_refused(kw):
 
 
 @pytest.mark.parametrize("body", [
-    b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 gen=1 ovf=0 "      # fields swapped
+    b"JUICER seq=1042 armed=0 why=air vbat=7.41 packs=7.41,8.10 revs=12873 gen=1 ovf=0 "      # fields swapped
     b"fw=1.0.0+abc1234 cfg=2rev,air,float",
-    b"JUICER seq=1042 armed=0 why=float,air vbat=7.41 revs=12873 ovf=0 gen=1 "  # names reordered
+    b"JUICER seq=1042 armed=0 why=float,air vbat=7.41 packs=7.41,8.10 revs=12873 ovf=0 gen=1 "  # names reordered
     b"fw=1.0.0+abc1234 cfg=2rev,air,float",
-    b"JUICER seq=01042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "      # leading zero
+    b"JUICER seq=01042 armed=0 why=air vbat=7.41 packs=7.41,8.10 revs=12873 ovf=0 gen=1 "      # leading zero
     b"fw=1.0.0+abc1234 cfg=2rev,air,float",
-    b"JUICER seq=4294967296 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "  # past u32
+    b"JUICER seq=4294967296 armed=0 why=air vbat=7.41 packs=7.41,8.10 revs=12873 ovf=0 gen=1 "  # past u32
     b"fw=1.0.0+abc1234 cfg=2rev,air,float",
-    b"JUICER seq=1042 armed=1 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "       # armed + reason
+    b"JUICER seq=1042 armed=1 why=air vbat=7.41 packs=7.41,8.10 revs=12873 ovf=0 gen=1 "       # armed + reason
     b"fw=1.0.0+abc1234 cfg=2rev,air,float",
-    b"JUICER seq=1042 armed=0 why= vbat=7.41 revs=12873 ovf=0 gen=1 "          # empty why
+    b"JUICER seq=1042 armed=0 why= vbat=7.41 packs=7.41,8.10 revs=12873 ovf=0 gen=1 "          # empty why
     b"fw=1.0.0+abc1234 cfg=2rev,air,float",
-    b"JUICER seq=1042 armed=0 why=air vbat=7.4 revs=12873 ovf=0 gen=1 "        # one decimal
+    b"JUICER seq=1042 armed=0 why=air vbat=7.4 packs=7.41,8.10 revs=12873 ovf=0 gen=1 "        # one decimal
     b"fw=1.0.0+abc1234 cfg=2rev,air,float",
-    b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=8 "       # gen past 7
+    b"JUICER seq=1042 armed=0 why=air vbat=7.41 packs=7.41,8.10 revs=12873 ovf=0 gen=8 "       # gen past 7
     b"fw=1.0.0+abc1234 cfg=2rev,air,float",
-    b"JUICER  seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "      # two spaces
+    b"JUICER  seq=1042 armed=0 why=air vbat=7.41 packs=7.41,8.10 revs=12873 ovf=0 gen=1 "      # two spaces
     b"fw=1.0.0+abc1234 cfg=2rev,air,float",
-    b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "       # extra field
+    b"JUICER seq=1042 armed=0 why=air vbat=7.41 packs=7.41,8.10 revs=12873 ovf=0 gen=1 "       # extra field
     b"fw=1.0.0+abc1234 cfg=2rev,air,float x=1",
-    b"WLJUICE seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "      # wrong prefix
+    b"WLJUICE seq=1042 armed=0 why=air vbat=7.41 packs=7.41,8.10 revs=12873 ovf=0 gen=1 "      # wrong prefix
     b"fw=1.0.0+abc1234 cfg=2rev,air,float",
-    b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0,full gen=1 "  # unknown ovf mark
+    b"JUICER seq=1042 armed=0 why=air vbat=7.41 packs=7.41,8.10 revs=12873 ovf=0,full gen=1 "  # unknown ovf mark
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 ovf=0 gen=1 "       # packs missing
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=1042 armed=0 why=air vbat=7.41 packs=7.41 revs=12873 ovf=0 gen=1 "  # one pack
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=1042 armed=0 why=air vbat=7.41 packs=7.41,8.0 revs=12873 ovf=0 gen=1 "  # one decimal
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=1042 armed=0 why=air packs=7.41,8.10 vbat=7.41 revs=12873 ovf=0 gen=1 "  # order
+    b"fw=1.0.0+abc1234 cfg=2rev,air,float",
+    b"JUICER seq=1042 armed=0 why=air vbat=7.41 packs=7.41;8.10 revs=12873 ovf=0 gen=1 "  # separator
     b"fw=1.0.0+abc1234 cfg=2rev,air,float",
 ])
 def test_a_line_with_a_good_checksum_and_a_bad_format_is_refused(body):

@@ -641,6 +641,29 @@ def test_vbat_is_none_until_the_first_window_then_its_figure():
     assert 7380 <= want <= 7400
 
 
+def test_packs_are_reported_filtered_as_vbat_and_never_move_arm():
+    """Step 9e (R-L56 9): `packs=` is reporting only. Each pack is filtered as VBAT is; pulling
+    pack B, or a pack A below the off threshold, changes its figure and nothing else."""
+    base = BoardModel(None)
+    base.at(0, pack_a_mv=8100, pack_b_mv=7400)
+    base.run(ARMED_MS + 2000)
+    reps = parsed(base)
+    assert all(rep.pack_a_mv is None and rep.pack_b_mv is None
+               for t, rep in reps if t < BATTERY_FIRST_OK_MS)
+    late = [rep for t, rep in reps if t >= BATTERY_FIRST_OK_MS]
+    assert late and all(rep.pack_a_mv == base.state.packs[0].filtered_mv // 10 * 10
+                        and rep.pack_b_mv == base.state.packs[1].filtered_mv // 10 * 10
+                        for rep in late)
+    assert 8080 <= late[-1].pack_a_mv <= 8100 and 7380 <= late[-1].pack_b_mv <= 7400
+    other = BoardModel(None)
+    other.at(0, pack_a_mv=6000, pack_b_mv=0)
+    other.run(ARMED_MS + 2000)
+    assert other.arm_writes == base.arm_writes and other.arm_writes
+    assert parsed(other)[-1][1].pack_b_mv == 0 and parsed(other)[-1][1].pack_a_mv < 6550
+    assert [(t, rep.armed, rep.why, rep.vbat_mv) for t, rep in parsed(other)] == \
+        [(t, rep.armed, rep.why, rep.vbat_mv) for t, rep in reps]
+
+
 def test_vbat_is_held_through_a_burst_and_can_be_stale():
     """The figure is the last full window's: a sustained 4/s burst has no rested tick, so it
     holds at 7.00 V though the pack rests at 6.9 V from half a second into the burst."""
@@ -671,7 +694,7 @@ def test_quiet_is_held_from_each_doses_start_to_50_ms_after_its_end(name):
     """Task 4 re-review N-2, before ABD_OUT is driven from it: QUIET is 1 on exactly the ticks
     in [start, start + 200 + 50) of some dose, and 0 on every other. At 4/s these windows meet:
     each hold ends on the instant the next dose starts (QUIET is the OR of the two,
-    gen_juicer_sequencer.py:1156)."""
+    gen_juicer_sequencer.py:1207)."""
     board = scenario_board(name)
     n_doses, _ = FIRST_BUILD_SESSIONS[name]
     windows = [(start, start + 200 * n + 50) for start, n in board.doses]
