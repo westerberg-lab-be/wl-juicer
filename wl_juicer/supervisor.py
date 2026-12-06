@@ -235,9 +235,13 @@ def air_sensor_bypassed_from_level(level: int) -> bool:
 
 def gate_open_from_level(level: int) -> bool:
     """ARM_GATE_X is RUN_PERMIT AND PARK_N, the hardware half of ARM (ARM = ARM_GATE_X AND
-    ARM_SW); HIGH = open. The MCU reads it through a one-way tap (plan reading R1; Task 9
-    builds it). This states the requirement that tap must meet: non-inverting, and reading LOW,
-    closed, when its source is unpowered or the tap is broken. Only HIGH is open."""
+    ARM_SW); HIGH = open. The MCU reads it through a one-way tap (plan reading R1), built at
+    Task 9: one non-inverting unit of a +3V3 SN74LVC3G34 on the sequencer sheet (ARM_GATE_X ->
+    ARM_GATE_TAP), then 1k to PB14 as ARM_GATE_TAP_MCU (gen_juicer_sequencer.py _place_taps(),
+    gen_juicer_sensors.py _place_taps_in()). It reads LOW, closed, when its source is
+    unpowered (0 V in; the buffer's Ioff), when the trace into the buffer is open (100k from
+    ARM_GATE_X to GND at the buffer's input), and when the trace into PB14 is open (Task 14's
+    internal pull-down, which +3V3 levels allow). Only HIGH is open."""
     return level == 1
 
 
@@ -637,7 +641,8 @@ class RevolutionMonitor:
     replace it (parent spec section 9), which is why the count is persisted.
 
     `steps` counts commanded STEP edges, read through Task 9's one-way tap into a 16-bit MCU
-    timer. STEPS_PER_REVOLUTION is the stepper's commanded full-step count, which is exactly what
+    timer: a +3V3 SN74LVC3G34 unit (STEP -> STEP_TAP), then 1k to PD2, TIM3_ETR in external
+    clock mode 2 (gen_juicer_sequencer.py _place_taps()). STEPS_PER_REVOLUTION is the stepper's commanded full-step count, which is exactly what
     STEP carries, so `revs` is steps // STEPS_PER_REVOLUTION. The constant's warning about the
     encoder's counts-per-revolution does not apply here: nothing reads ENCODER_Z or the encoder.
     A revolution counts once its 200th step has been commanded; a partial one is not rounded up.

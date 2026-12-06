@@ -1764,6 +1764,39 @@ git add hardware/ tests/ wl_juicer/supervisor.py docs/
 git commit -m "hardware: one-way taps of STEP and ARM_GATE_X into the supervisor; reachability negative controls; parent 12 rows"
 ```
 
+**Done (Task 9, 2026-12-06).** Steps 1–6 are done for `STEP` and the ARM gate; the `QUIET` tap
+and its two §12 rows wait for the ABD05.
+- **Survey of spares (after 8g).** The sequencer sheet has one spare unit, a 74HC123 monostable.
+  The interface sheet has four spare SN74HCT14D inverters (units 3–6 of its input Schmitt). Those
+  would make two non-inverting taps, but they are off the sequencer sheet. Their package is
+  already in `test_witness_logic.py`'s model through NEAR's `ENC_Z_N`. They run from +5 V, and a
+  33k/47k down-shift's ~19 kΩ source against PB14's 25–55 kΩ internal pull-down (DS12991 Rev 6
+  Table 48) would pull a HIGH to ~1.5 V. So none was usable, and the fallback was taken.
+- **The buffer:** one TI SN74LVC3G34DCTR (SCES366L, Oct 2015; SM8, `SSOP-8_2.95x2.8mm_P0.65mm`)
+  at +3V3 on the sequencer sheet, beside the control row. Unit 1 takes `STEP` → `STEP_TAP`;
+  the 2A/2Y unit takes `ARM_GATE_X` → `ARM_GATE_TAP`. The 3A/3Y unit is kept for `QUIET_TAP`,
+  with its input at GND. The datasheet gives inputs to 5.5 V at any VCC (§6.3), Ioff (§6.5) and
+  tpd ≤ 4.1 ns (§6.6). The installed `74xGxx:74LVC3G34` symbol types every pin input or output.
+  DigiKey 296-13285-1-ND: Active, 11 639 in stock, $0.91 at 1 (2026-12-06).
+  - On the sensors sheet, 1 kΩ in series feeds each MCU pin: PD2 (TIM3_ETR) and PB14. The MCU
+    sees +3V3 levels, so Task 14's internal pull-down on PB14 is allowed.
+  - A 100 kΩ from `ARM_GATE_X` to GND makes a tap open at the buffer's input read closed.
+  - `74xGxx` is now registered in `hardware/juicer/sym-lib-table`.
+- **Counts:** the sequencer's `CONTRACT_NETS` 15 → 17 (it was 15 since Step 9e's `HOLD`, not the
+  14 above). The sensors sheet's `CONSUMES` 12 → 14 (12 since Step 9e's pack taps). The main
+  plan's count is 23 → 25.
+- **Net diff (refdes masked):** `STEP`, `ARM_GATE_X`, `STEP_TAP`, `ARM_GATE_TAP`,
+  `STEP_TAP_MCU`, `ARM_GATE_TAP_MCU`, `+3V3` and `GND`, and nothing else. ERC 0/0.
+- **Refdes churn:** none on power, interface, or the sequencer's existing parts. The new parts are
+  U50, C79 and R57 (sequencer) and R108/R109 (sensors). Everything on drive and sensors moves up
+  one:
+  - drive: U50–U52 → U51–U53, C79–C89 → C80–C90, R57–R84 → R58–R85;
+  - sensors: U53–U55 → U54–U56 (the MCU is now **U56**; the QUIET inverter is U55 unit 5),
+    C90–C97 → C91–C98, R85–R106 → R86–R107 (VBAT_ADC's 10k is now R92, its 20k R91;
+    `CFG_PULSE_MCU`'s pull-down R97; `QUEUE_OVERFLOW_CLR_N_MCU`'s R95).
+  - Live citations in code, tests, the SPICE bench and `part-selection.md` were updated. Earlier
+    review records in this plan keep the numbers they were written with.
+
 ---
 
 ### Task 10: The isolated status link, and the tube-reset button **[agent]**

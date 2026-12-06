@@ -279,7 +279,11 @@ def test_the_supervisor_still_reaches_what_it_is_supposed_to(graph, supervisor):
                      "QUIET_SW", "PRESET_CLK", "PACK_A_SENSE", "PACK_B_SENSE",
                      # Step 9e re-review 1, N-4: the pack nodes stay inside the walk
                      # because CHASSIS, not PACK_A/PACK_B, is the cut (RAILS above).
-                     "PACK_A", "PACK_B", "VCELL"):
+                     "PACK_A", "PACK_B", "VCELL",
+                     # Task 9: the two one-way taps. The walk reaches each through its 1k
+                     # series resistor and stops at the buffer's output pin, which is what
+                     # keeps STEP and ARM_GATE_X out of `seen` in the test above.
+                     "STEP_TAP_MCU", "ARM_GATE_TAP_MCU", "STEP_TAP", "ARM_GATE_TAP"):
         assert expected in seen, (
             f"the supervisor no longer reaches {expected!r}, which it is supposed to read "
             f"or drive -- this test guards against the reachability check passing "
@@ -361,6 +365,85 @@ def test_reachability_catches_a_spare_mcu_pin_on_any_net_the_witness_stage_gaine
         f"is not actually in the path any more, or the walk has stopped traversing it"
     )
     assert target in TARGETS, f"{target} is not one of the guarded contract nets"
+
+
+# ------------------------------------------------------------------ the one-way taps (Task 9)
+#
+# Plan 2026-11-07 Task 9: two buffered taps feed the supervisor MCU, and only it. `STEP_TAP` is
+# STEP, which the MCU counts as revolutions (TIM3_ETR on PD2); `ARM_GATE_TAP` is the hardware
+# ARM gate's own output, `ARM_GATE_X` = AND(RUN_PERMIT, PARK_N), so the MCU reports `armed`
+# from the real gate (plan reading R1). Each tap is one unit of a +3V3 SN74LVC3G34 on the
+# sequencer sheet, beside the net it taps, then a 1k series resistor on the supervisor's sheet
+# to the MCU pin. What keeps the MCU from back-driving STEP or the ARM gate is the buffer, and
+# the walk knows that only because the buffer's symbol pins are typed input and output. The
+# controls below put a resistor where the buffer is and watch the walk reach the step path.
+
+TAPS = {"STEP_TAP": "STEP", "ARM_GATE_TAP": "ARM_GATE_X"}
+
+
+def passive_between(net_a, net_b, ref="R_TAP_STANDIN"):
+    """A two-terminal passive part from `net_a` to `net_b`, as `reachable()`'s extra_edges.
+    Its pins are typed passive here, before the walk's own setdefault() could type them
+    bidirectional, so the model crosses it in both directions as it crosses a real resistor."""
+    return [(ref, "1", net_a), (ref, "2", net_b)]
+
+
+@pytest.mark.parametrize("tap,source,target", [
+    ("STEP_TAP", "STEP", "STEP"), ("ARM_GATE_TAP", "ARM_GATE_X", "STEP")])
+def test_a_resistor_in_place_of_a_tap_buffer_would_reach_the_step_path(
+        graph, supervisor, tap, source, target):
+    """NEGATIVE CONTROL for each tap. The supervisor walk does not reach STEP today
+    (test_supervisor_cannot_reach_the_step_or_witness_path); with a resistor in the
+    buffer's place it must, or the walk is not measuring the tap at all. ARM_GATE_X reaches
+    STEP through ARM -> GATED_STEP, so a back-driven gate tap is a step-path defect too."""
+    _ref, seeds = supervisor
+    assert tap in graph.net_pins and source in graph.net_pins, (tap, source)
+    standin = f"R_TAP_STANDIN_{tap}"
+    graph.pin_type.update({(standin, "1"): "passive", (standin, "2"): "passive"})
+    try:
+        seen, _ = reachable(graph, seeds)
+        assert target not in seen, f"{target} is reached with the buffer in place"
+        seen, trace = reachable(graph, seeds,
+                                extra_edges=passive_between(tap, source, ref=standin))
+        assert target in seen, (
+            f"a resistor from {tap} to {source} did NOT let the supervisor reach {target} -- "
+            f"the walk is not crossing the tap, so its one-wayness is untested"
+        )
+    finally:
+        for key in [k for k in graph.pin_type if k[0] == standin]:
+            del graph.pin_type[key]
+        for key in [k for k in graph.pin_unit if k[0] == standin]:
+            del graph.pin_unit[key]
+
+
+def _net_parts(graph, net):
+    return sorted({r for r, _p in graph.net_pins[net]})
+
+
+def test_each_tap_is_driven_by_one_buffer_output_and_read_only_by_the_mcu(graph, supervisor):
+    """Each tap net: one driver, the buffer's OUTPUT pin (typed output, never bidirectional);
+    one reader, a series resistor whose other end is `<tap>_MCU`, which carries nothing but
+    that resistor and one MCU pin. The buffer's input on the tapped net is typed input."""
+    mcu, _seeds = supervisor
+    for tap, source in TAPS.items():
+        pins = graph.net_pins[tap]
+        drivers = [(r, p) for r, p in pins if graph.pin_type[(r, p)] in _DRIVER_TYPES]
+        assert len(drivers) == 1, (tap, drivers)
+        (buf, out_pin), = drivers
+        assert graph.pin_type[(buf, out_pin)] == "output", (tap, graph.pin_type[(buf, out_pin)])
+        assert graph.lib_id[buf] == "74xGxx:74LVC3G34", (tap, graph.lib_id[buf])
+        unit = graph.pin_unit[(buf, out_pin)]
+        unit_pins = [p for p in graph.comp_pins[buf] if graph.pin_unit[(buf, p)] == unit]
+        assert sorted(graph.pin_type[(buf, p)] for p in unit_pins) == ["input", "output"]
+        (in_pin,) = [p for p in unit_pins if p != out_pin]
+        assert graph.pin_net[(buf, in_pin)] == source, (tap, graph.pin_net[(buf, in_pin)])
+        readers = [(r, p) for r, p in pins if (r, p) != (buf, out_pin)]
+        assert len(readers) == 1 and graph.lib_id[readers[0][0]] == "Device:R", (tap, readers)
+        res = readers[0][0]
+        assert {graph.pin_net[(res, p)] for p in graph.comp_pins[res]} == {tap, f"{tap}_MCU"}
+        assert _net_parts(graph, f"{tap}_MCU") == sorted([res, mcu]), (
+            f"{tap}_MCU is read by something other than the MCU: "
+            f"{_net_parts(graph, f'{tap}_MCU')}")
 
 
 def test_name_membership_alone_does_not_catch_the_historical_defect(graph, supervisor):

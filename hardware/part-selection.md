@@ -699,8 +699,8 @@ Pads 33 and 34 are printed "PA11 [PA9]" and "PA12 [PA10]" in Table 12, p.34.
 |---|---|---|---|---|---|---|
 | `ABD_IN` | 45 | PB6 | USART1_TX, AF0 | FT_f | Table 14 p.36; Table 12 p.34 | **placed** (was PA8, pad 28) |
 | `STATUS_TX_MCU` | 13 | PA2 | USART2_TX, AF1 | FT_a | Table 13 p.35; Table 12 p.31 | reserved for Task 10 |
-| `STEP_TAP_MCU` | 40 | PD2 | TIM3_ETR, AF1: external clock mode 2 (`TIMx_SMCR.ECE = 1`, RM0454 §16.3.3 pp.449–450) | FT | Table 16 p.37; Table 12 p.33 | reserved for Task 9 |
-| `ARM_GATE_TAP_MCU` | 26 | PB14 | plain GPIO input | FT_f | Table 12 p.32 | reserved for Task 9 |
+| `STEP_TAP_MCU` | 40 | PD2 | TIM3_ETR, AF1: external clock mode 2 (`TIMx_SMCR.ECE = 1`, RM0454 §16.3.3 pp.449–450) | FT | Table 16 p.37; Table 12 p.33 | **placed** (Task 9: +3V3 SN74LVC3G34 tap, 1 kΩ series) |
+| `ARM_GATE_TAP_MCU` | 26 | PB14 | plain GPIO input; Task 14's internal pull-down allowed (+3V3 levels) | FT_f | Table 12 p.32 | **placed** (Task 9: +3V3 SN74LVC3G34 tap, 1 kΩ series) |
 | `TUBE_RESET_N` | 27 | PB15 | plain GPIO input (10 kΩ to +3V3) | FT | Table 12 p.32 | reserved for Task 10 |
 | `QUIET_TAP_MCU` | — | — | — | — | — | deferred with the ABD05 (2026-12-05) |
 | `CFG_PULSE_MCU` | 24 | PB12 | plain GPIO output | FT_a | Table 12 p.32; AN2606 Rev 71 Table 106 (absent) | **placed** (was PB11, pad 23; ruling F-R18) |
@@ -732,7 +732,7 @@ Pads 33 and 34 are printed "PA11 [PA9]" and "PA12 [PA10]" in Table 12, p.34.
   field in `hardware/mcu/stm32g030c8_pins.json`.
 - **`CFG_PULSE_MCU` moved from PB11 to PB12** (ruling F-R18; Task 8 review 1, I-1).
   - In the loader PB11 is I2C2_SDA with a pull-up. RPU is 25–55 kΩ (DS12991 Table 48). Against
-    R96's 100 kΩ to GND that holds the pin at 2.05–2.80 V over +3V3's corners, which is above
+    R97's 100 kΩ to GND that holds the pin at 2.05–2.80 V over +3V3's corners, which is above
     HCT's 2.0 V VIH.
   - So `CFG_PULSE` went LOW, and with ARM LOW the witness read LOW: "armed, healthy, idle",
     with no firmware running.
@@ -750,7 +750,9 @@ Pads 33 and 34 are printed "PA11 [PA9]" and "PA12 [PA10]" in Table 12, p.34.
   - It happens only with the ABD05 fitted (deferred) and only in the loader. PA2 and PA9, the
     other USART TX pins, carry the same pull-up, so PB6 stays.
   - It is parent §6.4's precondition (h). The same clause binds Task 14's internal pull-down on
-    PB14 (`ARM_GATE_TAP_MCU`).
+    PB14 (`ARM_GATE_TAP_MCU`). **Settled by Task 9:** the tap is a +3V3 SN74LVC3G34 (TI
+    SCES366L) through 1 kΩ, so PB14 never exceeds VDD and the internal pull-down is allowed.
+    Against 1 kΩ an RPD of 25–55 kΩ holds a HIGH at ≥ 0.96 × (VDD − 0.1 V), above VIH = 0.7 VDD.
 - **Timers.**
   - TIM3 has the slave-mode controller, with external clock mode 1 (TI1/TI2) and mode 2 (ETR)
     (RM0454 §16.2 p.434, §16.3.3).
@@ -783,7 +785,7 @@ So PB0 (`ARM_SW_MCU`) floats from power-on, during NRST, and until firmware driv
 
 The result is disarmed. `tests/test_supervisor_sheet.py` pins all of it, including the
 reset-state field in the JSON. `CFG_PULSE_MCU` (PB12 since F-R18) and `QUEUE_OVERFLOW_CLR_N_MCU`
-(PB2) behave the same way: one stage each, held idle by R96 and R94, idling safe.
+(PB2) behave the same way: one stage each, held idle by R97 and R95, idling safe.
 
 **In the boot loader too.** The loader configures only the pins in AN2606 Table 106 (§10.3).
 PB0, PB1, PB2, PB12, PA11 and PA12 are not among them, so they stay analog with no pull there,
@@ -792,7 +794,7 @@ the first programming. Parent §12 has the bring-up row that checks it on the fi
 
 ### 10.5 The VBAT string: 0.1 % parts (Jake, 2026-11-07)
 
-R12 (power sheet, 10k), R90 (20k) and R91 (10k) are now Value `10k 0.1% 25ppm`,
+R12 (power sheet, 10k), R91 (20k) and R92 (10k) are now Value `10k 0.1% 25ppm`,
 `20k 0.1% 25ppm` and `10k 0.1% 25ppm`. DigiKey API, 2026-12-06:
 
 | MPN | Description | Stock | Unit price (qty 1) |

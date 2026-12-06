@@ -761,7 +761,7 @@ def _place_sensor_rail(sch, refs):
     THE FIX REUSES THE DRIVE SHEET'S SHIFTER -- a 2N3904 whose collector node is pulled to
     VBAT and feeds the gate through its own series resistor -- with one inversion in front,
     so QUIET keeps its meaning (HIGH = quiet = Q3 OFF):
-      QUIET -> U54 unit 5 (74HCT04, a spare; sensors sheet) -> QUIET_N -> 47k ->
+      QUIET -> U55 unit 5 (74HCT04, a spare; sensors sheet) -> QUIET_N -> 47k ->
       2N3904 (emitter GND) -> Q3_GATE_DRV, pulled to VBAT by R8 (100k) -> R7 (100k) -> Q3_GATE.
     - QUIET HIGH: QUIET_N LOW, the NPN off, Q3_GATE = VBAT less leakage (ICEX <= 50nA x R8
       plus IGSS <= 100nA x (R7 + R8) = 25mV): Vgs ~0, OFF at every VBAT.
@@ -1145,7 +1145,7 @@ def _place_annotations(sch):
     note_block(sch, [
         "Q3'S GATE DRIVE (Task 5d). QUIET is 5V logic and Q3's source is VBAT, so QUIET cannot drive Q3's gate",
         "itself: through Task 5c it held Vgs at -1.0..-3.4V and Q3 never turned off. Now: QUIET -> a spare 74HCT04",
-        "unit on the sensors sheet (U54 unit 5 since Step 9e) -> QUIET_N -> R11 47k -> Q4 2N3904 (E to GND) ->",
+        "unit on the sensors sheet (U55 unit 5 since fw Task 9) -> QUIET_N -> R11 47k -> Q4 2N3904 (E to GND) ->",
         "Q3_GATE_DRV, pulled to VBAT by R8 100k -> R7 100k -> Q3's gate. The drive sheet's shifter, with one inversion",
         "in front so QUIET keeps its meaning. QUIET HIGH: Q4 off, Vgs ~0, Q3 OFF. QUIET LOW: Q4 saturated, gate ~0.08V,",
         "Vgs -5.9..-8.3V (AO3401A RDS(on) < 60mOhm from -4.5V; abs max +/-12V). +5V absent: Q4 off, Q3 OFF (at DC;",

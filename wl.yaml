@@ -46,7 +46,12 @@ status:
     MCU's pins against ST's datasheet (DS12991 Rev 6) and reference manual (RM0454 Rev 5):
     ABD_IN moved to a real USART TX, the pins later tasks need are reserved, and ARM's
     reset state is pinned by test; CFG_PULSE moved off a pin the MCU's own boot loader
-    pulls up (AN2606), so the witness reads FAULT while the loader runs (ruling F-R18). The VBAT string is 0.1 %, but its error budget failed
+    pulls up (AN2606), so the witness reads FAULT while the loader runs (ruling F-R18).
+    Task 9 placed the two one-way taps the MCU reads: STEP and the ARM gate's own output,
+    each through one unit of a +3V3 SN74LVC3G34 on the sequencer sheet and 1k to the pins
+    Task 8 reserved, so the MCU sees 3.3 V levels and cannot drive back into either net (the
+    reachability walk reaches STEP when a resistor stands in for the buffer, and not
+    otherwise); 25 contract nets, the QUIET tap waiting for the air sensor. The VBAT string is 0.1 %, but its error budget failed
     at the 6.55 V cutoff (about 115 mV worst case against about 10 mV), so the owner
     raised the cutoff to 6.70 V, on at 6.90 V (ruling F-R17), with no hardware change;
     the runtime cost waits on the per-brand pack row. Step 9e is
