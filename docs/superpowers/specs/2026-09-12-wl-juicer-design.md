@@ -1084,8 +1084,11 @@ torque floor: `VBAT_OFF_MV = 6550` stands (R-L56 2, R-L57). **135 mV holds under
 conditions, not as a bound:** 25 °C, a cold fuse, and an *assumed* 100 mΩ for pack, plate and
 wiring, which carries most of the uncertainty. The SI4435DDY's 35 mΩ is its 25 °C maximum;
 at 40 °C its normalised RDS(on) adds about 6 %, ~4 mV across the two FETs. What is left for
-measurement error is 6550 − 135 − 6400 = **15 mV**, which the ±15 mV VREFINT calibration
-error alone uses up (firmware plan Task 8 escalates it); §12 measures the increment per
+measurement error is 6550 − 135 − 6400 = **15 mV**, which the VREFINT calibration error
+alone uses up: Table 6's VDDA of 3.000 V ± 10 mV is ±0.33 %, **±21.8 mV** at 6.55 V. Firmware
+plan Task 8 computed the whole budget from DS12991 Rev 6 (114.8 mV worst case, linear;
+46.7 mV root-sum-square; `hardware/part-selection.md` §10.6) and escalated it with three
+options; `VBAT_OFF_MV` stays 6550 until the owner rules; §12 measures the increment per
 pack brand. (With the IRF9540N kept, 117 mΩ is specified only at
 VGS −10 V; the increment would be ≥ 190 mV and 6.55 V would no longer clear 6.4 V.)
 
@@ -2065,7 +2068,7 @@ also read H".)* The pull-up goes to `+5V_ABD`, the same switched rail that feeds
 Since Task 5d, the `QUIET` gate below really turns that rail off for every dose plus its
 ~50 ms guard, and then the pull-up has no supply:
 - **Absent:** ABD-OUT, and the MCU's input PA3 behind its divider, sit at 0 V. That reads L.
-- **Fitted, with the UART TX (PA8) idling high:** ABD-IN's stated 10 kΩ pull-up back-powers
+- **Fitted, with the UART TX (PB6 since firmware plan Task 8; PA8 before) idling high:** ABD-IN's stated 10 kΩ pull-up back-powers
   `+5V_ABD` to about 1.0 V, and PA3 sits near 0.5 V, under its 0.99 V VIL. That reads L.
 - **If ABD-IN also clamps to the sensor's own supply,** which SONOTEC does not publish, the
   rail sits near 2.7 V and PA3 near 1.4 V. That is undefined: still not a dependable H.
@@ -2158,6 +2161,19 @@ Its own filtered LDO, because ±0.2 V with < 100 mV ripple is tight, power-gated
 (§6.2). **ABD-IN routes to the supervisor's UART** — it is the UART receive line in default
 Mode 0 — so interface-mode configuration and commanded self-test remain reachable later
 without touching the board.
+
+> **Pins, settled at firmware plan Task 8 (2026-12-06)** against ST DS12991 Rev 6 and RM0454
+> Rev 5 (`hardware/part-selection.md` §10; every pad in `hardware/mcu/stm32g030c8_pins.json`):
+> - **`ABD_IN` is on PB6 (pad 45), USART1_TX on AF0** (Table 14), 5 V-tolerant FT_f. It was
+>   on PA8, which has no USART function at all (Table 13). USART1 rather than USART2 keeps it
+>   off the MCU boot loader's USART2 pins (PA2/PA3), because ABD-IN is itself a boot-mode UART
+>   for about 1 s after each sensor power-on (item (e) below).
+> - **Reserved for later tasks:** `STATUS_TX_MCU` on PA2 (pad 13, USART2_TX); `STEP_TAP_MCU`
+>   on PD2 (pad 40, TIM3_ETR, external clock mode 2); `ARM_GATE_TAP_MCU` on PB14 (pad 26);
+>   `TUBE_RESET_N` on PB15 (pad 27). `QUIET_TAP_MCU` waits with item (a).
+> - **Pads 33 and 34 are PA11 and PA12 at reset** (`PRESET_CLK`, `PRESET_LOAD`); PA9/PA10
+>   need `SYSCFG_CFGR1.PA11_RMP`/`PA12_RMP`, which the firmware does not set.
+> - The `ABD_OUT` pull-up's rail (item (b)) is unchanged: deferred with the sensor.
 
 > **Amended 2026-11-07, at Task 5c (Option A, Jake's decision) — where that LDO regulates, and
 > the ratings it now needs.** "Tight" was never checked against the LDO's own reference: TI's
@@ -2274,7 +2290,7 @@ no information, or to be disturbed by the board that powers it.
     unpublished, so an always-on pull-up into it can back-feed the unpowered sensor through
     the driver's protection; measure that current too;
   - the **back-power through ABD-IN's 10 kΩ pull-up** to the sensor's own +5 V while the
-    board drives `ABD_IN` high (PA8's UART TX idles high): the current, and the voltage
+    board drives `ABD_IN` high (PB6's UART TX idles high): the current, and the voltage
     `+5V_ABD` rises to with `Q3` off.
 - **(d) A decision on the burst blind spot.** Doses closer together than the `QUIET` guard
   plus the start-up blanking leave **no valid air sample between them**. At the 4/s maximum

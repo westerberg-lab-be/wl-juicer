@@ -163,11 +163,10 @@ placed MCU cannot run MicroPython (Task 9b review P-1). So:
 ## 5. Constraints
 
 - **MCU:** STM32G030C8, 64 KB flash and 8 KB SRAM, already placed. Its pin map is in
-  `gen_juicer_sensors.py`'s `_MCU_PIN_MAP`. The generator marks the ABD-IN pin (PA8) as
-  provisional. The builder check notes that PA8 may have no USART TX function on the G030, so
-  check every UART assignment against DS12991. Pads 33 and 34 are PA11/PA12 at reset, and PA9/PA10
-  need a SYSCFG remap (Task 9e item 6). The builder settles this against DS12991, and either the
-  sheet's annotation or the firmware follows.
+  `gen_juicer_sensors.py`'s `_MCU_PIN_MAP`. *(Settled at plan Task 8, 2026-12-06, against
+  DS12991 Rev 6 and RM0454 Rev 5; `hardware/part-selection.md` §10.)* PA8 has no USART
+  function, so ABD-IN moved to PB6, USART1_TX. Pads 33 and 34 are PA11/PA12 at reset, the
+  sheet's annotation now says so, and the firmware sets no remap.
 - **Welfare boundary (spec §4.3):** the supervisor withholds ARM, nothing more.
 - **Isolation and EMC (spec §7):**
   - The die-cast enclosure is the shield, and the internal circuitry floats.
@@ -235,7 +234,7 @@ Adding the firmware version to the configuration frame changes spec §2.2.1's fo
 
 ## 8. Left to the builder
 
-- The pin assignments. The G030 has USART1 and USART2; one is already ABD-IN's (PA8).
+- The pin assignments. The G030 has USART1 and USART2: USART1_TX on PB6 is ABD-IN's, and USART2_TX on PA2 is reserved for the status link (plan Task 8).
 - The isolator part, connector and cable.
 - The buffer for `STEP`.
 - The switch and its debounce.

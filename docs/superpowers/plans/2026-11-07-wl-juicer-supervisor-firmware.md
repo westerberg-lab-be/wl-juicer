@@ -1457,7 +1457,7 @@ If any cannot run, state its error in the report.
 > on the box now: packs are charged off it, and no NP-F vendor publishes a charge voltage; the
 > 9000 mV ceiling is argued at 8.45 V (`supervisor.py`'s `VBAT_MAX_MV` comment).
 
-- [ ] **Step 1: Extract DS12991's pinout and alternate-function tables**
+- [x] **Step 1: Extract DS12991's pinout and alternate-function tables**
   - Use **kicad-happy:datasheets**; fetch the PDF with **kicad-happy:digikey** if needed.
   - Pull, for the LQFP48: the pinout, the AF0–AF7 table, the FT column, `VREFINT` (value,
     `VREFINT_CAL`'s conditions, temperature drift), the ADC's total unadjusted error, the flash
@@ -1466,7 +1466,7 @@ If any cannot run, state its error in the report.
   - If no first-party ST copy can be fetched, use a mirror and say which, as Task 9's fix
     round 2 did.
 
-- [ ] **Step 2: Write the failing tests** in `tests/test_supervisor_sheet.py`
+- [x] **Step 2: Write the failing tests** in `tests/test_supervisor_sheet.py`
 
 ```python
 def test_every_uart_tx_net_sits_on_a_pin_with_a_usart_tx_function():
@@ -1495,13 +1495,13 @@ test fail. *(The two pull-up tests are written only when Step 5 is taken up; def
 2026-12-05.)* The ARM_SW and CFG tests pass already: they pin, they do not drive. **`ARM_SW` has a
 hardware pull, so no part is added for it.**
 
-- [ ] **Step 3: Settle pads 33 and 34**
+- [x] **Step 3: Settle pads 33 and 34**
   - Read DS12991 and RM0454 (`SYSCFG_CFGR1`, `PA11_RMP`/`PA12_RMP`) for what each pad is at
     reset.
   - Correct the annotation in `_MCU_PIN_MAP` and `_place_mcu`'s docstring.
   - Record whether the firmware uses the remap. Prefer no remap.
 
-- [ ] **Step 4: Choose the pins, by these rules**
+- [x] **Step 4: Choose the pins, by these rules**
   - **Two different USARTs**, one TX for `ABD_IN` and one for `STATUS_TX_MCU`. The G030 has
     USART1 and USART2; confirm both, and the TX pins of each.
   - **For `STEP_TAP_MCU`:** a TIM1 or TIM3 input that can clock the counter externally (ETR, or
@@ -1554,7 +1554,7 @@ hardware pull, so no part is added for it.**
   - Put the budget in `part-selection.md`, and record the three resistors' new Value strings in
     the blast radius.
 
-- [ ] **Step 7: Regenerate, check and verify**
+- [x] **Step 7: Regenerate, check and verify**
   - Regenerate in build order.
   - ERC 0/0.
   - Blast radius. Expected: one label (`ABD_IN`'s pin) and the three VBAT string resistors'
@@ -1563,7 +1563,7 @@ hardware pull, so no part is added for it.**
   - kicad-happy analyzers before and after.
   - `python3 -m pytest tests/test_supervisor_sheet.py tests/test_netlist.py -q`, then the suite.
 
-- [ ] **Step 8: Update parent §6.4** (the pull-up rail and why), then **commit**. *(With Step 5
+- [x] **Step 8: Update parent §6.4** (the pull-up rail and why), then **commit**. *(With Step 5
   deferred, parent §6.4 needs no pull-up edit now; record the pins only. Drop "ABD_OUT pulled
   up to +5V" from the commit message.)*
 
@@ -1571,6 +1571,22 @@ hardware pull, so no part is added for it.**
 git add hardware/ tests/test_supervisor_sheet.py docs/superpowers/specs/2026-09-12-wl-juicer-design.md
 git commit -m "hardware: MCU pins checked against DS12991, ABD_IN on a USART TX, ABD_OUT pulled up to +5V; ARM_SW's reset state pinned"
 ```
+
+**Done except Step 6, which is escalated (Task 8, 2026-12-06).** Steps 1–4, 7 and 8 are done;
+Step 5 is deferred with the ABD05; Step 6 is computed and waits for the owner.
+- **Pins:** `ABD_IN` moved from PA8 (no USART function, DS12991 Rev 6 Table 13) to PB6,
+  USART1_TX. Pads 33/34 are annotated PA11/PA12, their reset functions, with no remap.
+  Reserved: PA2 `STATUS_TX_MCU` (USART2_TX), PD2 `STEP_TAP_MCU` (TIM3_ETR), PB14
+  `ARM_GATE_TAP_MCU`, PB15 `TUBE_RESET_N`. `QUIET_TAP_MCU` is deferred. RM0454 Rev 5 was fetched
+  from st.com. Everything is in `hardware/part-selection.md` §10 and
+  `hardware/mcu/stm32g030c8_pins.json`.
+- **ARM's reset state:** PB0 is an analog input with no pull from reset (RM0454 GPIOx_MODER and
+  GPIOx_PUPDR), so `ARM_SW` idles LOW through the 100k and two stages. The test pins it.
+- **Step 6 (escalated):** R12/R90/R91 are now 0.1 % (ERA-3AEB). The worst case at 6.55 V is
+  114.8 mV linear (46.7 mV RSS) against ~10 mV left after §5.4's warm-FET and fuse terms. The
+  `VREFINT_CAL` term alone is 21.8 mV, not the ±15 mV expected. `part-selection.md` §10.6 has the
+  table and three options. `VBAT_OFF_MV` stays 6550.
+- **Blast radius:** `ABD_IN`'s pad (28 → 45) and three Value strings, plus note text. ERC 0/0.
 
 ---
 

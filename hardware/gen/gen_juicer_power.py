@@ -723,7 +723,7 @@ def _place_sensor_rail(sch, refs):
     docstring said "reads as air"). ABD_OUT's fail-safe 10k pull-up goes to +5V_ABD itself
     (sensors sheet, NOTE3), so whenever Q3 cuts the rail -- every dose plus its ~50ms guard,
     since Task 5d -- the pull-up is dead and ABD_OUT reads LOW, sensor fitted or absent. With a
-    fitted sensor and PA8 (UART TX) idling HIGH, ABD-IN's stated 10k pull-up back-powers
+    fitted sensor and the ABD_IN UART TX (PB6 since firmware plan Task 8; PA8 before) idling HIGH, ABD-IN's stated 10k pull-up back-powers
     +5V_ABD to ~1.0V (0.23mA into R9+R10's 4.43k and ABD_OUT's 10k + 80k divider path), and
     PA3 sits at ~0.5V, under VIL 0.99V. If
     ABD-IN also clamps to the sensor's own supply (SONOTEC does not publish its input stage),
@@ -1017,7 +1017,9 @@ def _place_vbat_sense_and_chassis_ref(sch, refs):
     bridge, which is exactly what R+C in parallel between two independently-labelled nets
     already models with no extra part needed).
     """
-    r_sense = two_pin(sch, "Device", "R", "R", "10k", X_SENSE, Y_SENSE, "VBAT", "VBAT_SENSE", footprint=FOOTPRINT_R)
+    # Plan 2026-11-07 Task 8: 0.1 %, <= 25 ppm/C, the same series as the sensors sheet's 20k/10k
+    # (one string, VBAT/4; Panasonic ERA-3AEB103V; hardware/part-selection.md Sec.10).
+    r_sense = two_pin(sch, "Device", "R", "R", "10k 0.1% 25ppm", X_SENSE, Y_SENSE, "VBAT", "VBAT_SENSE", footprint=FOOTPRINT_R)
     c_sense = two_pin(sch, "Device", "C", "C", "100nF", X_SENSE + SAT_DX, Y_SENSE, "VBAT_SENSE", "GND", footprint=FOOTPRINT_C_SMALL)
 
     r_tie = two_pin(sch, "Device", "R", "R", "1M", X_TIE, Y_TIE, "GND", "CHASSIS", footprint=FOOTPRINT_R)

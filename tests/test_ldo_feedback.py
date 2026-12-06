@@ -104,9 +104,9 @@ assert len(E192) == 192 and E96 <= E192
 #     Same Sky publishes (no separate absolute-maximum tier), treated as the ceiling.
 #   +5V_ABD is U3's regulation point since Task 5c (before it, U3 sensed +5V_ABD_PRE, its own
 #     pin). The encoder is NOT on this rail; its 5.5 V ceiling comes from the supervisor MCU
-#     instead: with PA8 (ABD_IN) Hi-Z -- reset, boot, or left as an input -- the ABD05's own
+#     instead: with ABD_IN's pin (PB6 since firmware plan Task 8; PA8 before) Hi-Z -- reset, boot, or left as an input -- the ABD05's own
 #     internal 10 k pull-up on ABD-IN ("Internal pull up 10kOhm to +5V", SONOTEC Rev 4.7L
-#     p.4) pulls PA8 to +5V_ABD. ST DS12991 Rev 6, Sec.5.3.1 Table 21, row VIN "I/O input
+#     p.4) pulls that pin to +5V_ABD. ST DS12991 Rev 6, Sec.5.3.1 Table 21, row VIN "I/O input
 #     voltage", caps that at Min(VDD + 3.6, 5.5) V -- 5.5 V at any +3V3 this board presents
 #     (gen_juicer_sensors.py's _place_abd05() has the reasoning). Its FLOOR consumer, the
 #     ABD05 itself (4.80 V at its own pin), is test_abd05_window_at_the_sensor_pin's job.

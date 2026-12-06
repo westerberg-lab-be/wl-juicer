@@ -420,8 +420,9 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     _MCU_PIN_MAP in _place_mcu() for the net-to-pin assignment. All are very likely
     5V-tolerant. (This list read six pins until Task 9c, which removed the PA1/PA2
     encoder taps and the PB12 DOSE_ACTIVE tap along with their dividers -- see
-    _MCU_PIN_MAP for why a divider is a path, not a buffer.) (PA8/ABD_IN, this
-    sheet's one MCU-driven signal into the 5V domain, is NOT one of this function's own
+    _MCU_PIN_MAP for why a divider is a path, not a buffer.) (ABD_IN -- PB6 since plan
+    2026-11-07 Task 8, PA8 before -- this sheet's one MCU-driven signal into the 5V domain,
+    is NOT one of this function's own
     destinations -- see _place_abd05()'s own docstring for that pin's own FT reading and
     what it changes there.)
       - Table 48 "I/O static characteristics", VIH row, CMOS-standard/tested-in-production:
@@ -605,7 +606,7 @@ def _place_abd05(sch, refs):
     pull-up below goes to +5V_ABD, the same switched rail that feeds the sensor. Since Task 5d,
     QUIET really turns Q3 off (gen_juicer_power.py _place_sensor_rail()) for every dose plus
     its ~50ms guard, and then the pull-up is dead: ABD_OUT reads LOW = LIQUID, sensor fitted or
-    absent. A fitted sensor with PA8 idling HIGH back-powers +5V_ABD to ~1.0V through ABD-IN's
+    absent. A fitted sensor with ABD_IN's TX (PB6; PA8 until Task 8) idling HIGH back-powers +5V_ABD to ~1.0V through ABD-IN's
     10k, which leaves PA3 at ~0.5V, under VIL. If ABD-IN also clamps to the sensor's own supply
     (SONOTEC does not publish it), the rail sits near 2.7V and PA3 near 1.4V: undefined, still
     not a dependable "air". Until the supervisor firmware design's goal 7 lands (a one-way
@@ -626,6 +627,14 @@ def _place_abd05(sch, refs):
     entry gives no output-voltage number beyond the +-5mA current rating, so this sheet
     treats it exactly like the encoder's confirmed 5V CMOS swing rather than assume a
     lower one.
+
+    ABD-IN'S PIN, SETTLED AT PLAN 2026-11-07 TASK 8: PB6 (LQFP48 pad 45), USART1_TX on AF0
+    (DS12991 Rev 6 Table 14, p.36), I/O structure FT_f (Table 12, p.34). The pin this
+    docstring reasons about below as "PA8" was provisional and has no USART function
+    (Table 13, p.35). Every FT argument below holds for PB6 unchanged -- it is FT too --
+    and one figure the PA8 text could not find is now tabulated: Table 48 (Rev 6, p.61)
+    gives input leakage <= 150nA for VDDIO1+1V < VIN <= 5.5V on every I/O except FT_e,
+    which covers PB6 at +5V_ABD.
 
     ABD-IN -- ROUTED DIRECTLY TO THE MCU'S UART, NO SHIFTER, AND WHY THAT IS A CHECKED
     DECISION AND NOT A GAP. "ABD-IN is the UART receive line in the sensor's default Mode
@@ -814,9 +823,12 @@ def _place_float_bypass_vbat(sch, refs):
     two_pin(sch, "Device", "R", "R", "10k", X_BYPASS_CONN, Y_ROW_FLOAT_BYPASS_VBAT - SAT_DY,
             "+3V3", "AIR_SENSOR_BYPASS", footprint=FOOTPRINT_R)
 
-    two_pin(sch, "Device", "R", "R", "20k", X_VBAT_DIV, Y_ROW_FLOAT_BYPASS_VBAT,
+    # PLAN 2026-11-07 TASK 8 (Jake, 2026-11-07): the VBAT string is 0.1 %, <= 25 ppm/C thin
+    # film, one series with the power sheet's 10k so the TCRs track (Panasonic ERA-3AEB203V /
+    # ERA-3AEB103V; hardware/part-selection.md Sec.10 has the stock check and the error budget).
+    two_pin(sch, "Device", "R", "R", "20k 0.1% 25ppm", X_VBAT_DIV, Y_ROW_FLOAT_BYPASS_VBAT,
             "VBAT_SENSE", "VBAT_ADC", footprint=FOOTPRINT_R)
-    two_pin(sch, "Device", "R", "R", "10k", X_VBAT_DIV, Y_ROW_FLOAT_BYPASS_VBAT + SAT_DY,
+    two_pin(sch, "Device", "R", "R", "10k 0.1% 25ppm", X_VBAT_DIV, Y_ROW_FLOAT_BYPASS_VBAT + SAT_DY,
             "VBAT_ADC", "GND", footprint=FOOTPRINT_R)
     two_pin(sch, "Device", "C", "C", "100nF", X_VBAT_DIV + SAT_DX, Y_ROW_FLOAT_BYPASS_VBAT,
             "VBAT_ADC", "GND", footprint=FOOTPRINT_C_SMALL)
@@ -831,8 +843,10 @@ def _place_pack_sense(sch, refs):
     (PACK_x -> PACK_x_SENSE, with its 100nF filter), then 20k PACK_x_SENSE -> PACK_x_ADC and
     10k PACK_x_ADC -> GND here, plus 100nF at PACK_x_ADC. Ratio exactly 1/4, so the
     supervisor's VBAT_ADC_DIVIDER = 4 applies to all three readings; source impedance
-    ~6.7k (DS12991 Rev 6 Table 57: <= 15k at >= 39.5 cycles). Tolerance: whatever plan
-    Task 8 Step 6 fixes for the VBAT string, so the three readings are comparable.
+    ~6.7k (DS12991 Rev 6 Table 57: <= 15k at >= 39.5 cycles). Tolerance: plan 2026-11-07
+    Task 8 put the VBAT string at 0.1 %; these stay at the project's 1 % E96 for now (they are
+    reporting only), so a pack reading and VBAT can differ by up to ~1.5 % from the strings
+    alone. Matching them is the owner's call, raised in Task 8's report.
 
     Drain: 8.45V / 40k = 211uA per seated pack, box ON or OFF (the taps sit upstream of
     SW1/Q1), plus the LTC4412HV's <= 32uA.
@@ -1031,14 +1045,24 @@ _MCU_PIN_MAP = {
     # rather than argued to be harmless. Left unassigned; not repurposed in this task.
     # ABD05
     "14": "ABD_OUT_MCU",        # PA3 (down-shifted)
-    "28": "ABD_IN",             # PA8 -- UART TX, direct (see _place_abd05())
+    # PLAN 2026-11-07 TASK 8: ABD_IN moved off PA8 (pad 28), which has no USART function at
+    # all (DS12991 Rev 6 Table 13, p.35: MCO, SPI2_NSS, TIM1_CH1, EVENTOUT), onto PB6, USART1_TX
+    # on AF0 (Table 14, p.36), FT_f (Table 12, p.34). USART1, not USART2: in the system-memory
+    # boot loader (an empty flash, DS12991 Sec.3.5) USART2 listens on PA2/PA3 and PA3 is
+    # ABD_OUT_MCU, while PB6 is only I2C1_SCL there; and ABD-IN is the sensor's own boot-mode
+    # UART for ~1 s after each power-on (parent spec Sec.6.4 (e)), so it stays off any pin
+    # the MCU's boot loader transmits on. Confirm the boot loader's GPIO use in AN2606.
+    "45": "ABD_IN",             # PB6 -- USART1_TX (AF0), direct (see _place_abd05())
     # float switch / bypass link
     "15": "FLOAT_RAW",          # PA4
     "16": "AIR_SENSOR_BYPASS",  # PA5
     # DIP preset shift register (PRESET_DATA down-shifted; CLK/LOAD up-shifted)
     "17": "PRESET_DATA_MCU",    # PA6
-    "33": "PRESET_CLK_MCU",     # PA9/PA11 (default, no remap)
-    "34": "PRESET_LOAD_MCU",    # PA10/PA12 (default, no remap)
+    # Pads 33/34 are "PA11 [PA9]" and "PA12 [PA10]": PA11 and PA12 at reset, PA9/PA10 only
+    # after SYSCFG_CFGR1.PA11_RMP/PA12_RMP is set (DS12991 Rev 6 Table 12 note 4, p.34;
+    # RM0454 Rev 5 Sec.7.1.1, pp.191-192, reset value 0). The firmware sets no remap.
+    "33": "PRESET_CLK_MCU",     # PA11 at reset, plain GPIO output; no remap
+    "34": "PRESET_LOAD_MCU",    # PA12 at reset, plain GPIO output; no remap
     # produced, up-shifted
     "19": "ARM_SW_MCU",                 # PB0
     "20": "QUIET_SW_MCU",               # PB1
@@ -1048,7 +1072,18 @@ _MCU_PIN_MAP = {
     "25": "QUEUE_OVERFLOW_MCU",  # PB13
     # SWD (standard ARM Cortex-M pin assignment on every STM32 part -- not part-specific)
     "35": "MCU_SWDIO",          # PA13
-    "36": "MCU_SWCLK",          # PA14
+    "36": "MCU_SWCLK",          # PA14 (also BOOT0; see _place_mcu())
+    # RESERVED BY PLAN 2026-11-07 TASK 8 for the tasks that place them (hardware/
+    # part-selection.md Sec.10 has the table and citations); not labelled until then:
+    #   pad 13 PA2  STATUS_TX_MCU    USART2_TX, AF1 (Table 13)        -- Task 10
+    #   pad 40 PD2  STEP_TAP_MCU     TIM3_ETR, AF1 (Table 16): external
+    #                                clock mode 2 (RM0454 Sec.16.3.3)  -- Task 9
+    #   pad 26 PB14 ARM_GATE_TAP_MCU plain GPIO input                  -- Task 9
+    #   pad 27 PB15 TUBE_RESET_N     plain GPIO input, 10k to +3V3      -- Task 10
+    #   QUIET_TAP_MCU: deferred with the ABD05 (2026-12-05); no pad reserved.
+    # Pads 29 and 32 stay unused: DS12991 Rev 6 Table 12 lists them as PA9 and PA10 (FT_f),
+    # the installed symbol as no_connect "NC/PA9"/"NC/PA10", and the owner's rule is to use
+    # only what the documents agree on.
 }
 
 
@@ -1067,20 +1102,36 @@ def _place_mcu(sch, refs):
     precision measurement, so no separate filtered reference is spent on it).
 
     EVERY PIN THIS SHEET NEEDS IS ASSIGNED IN _MCU_PIN_MAP ABOVE, TO A REAL, CONFIRMED-
-    PRESENT PHYSICAL PIN NUMBER -- 26 of 48 used since Step 9e (24 before), the rest no_connect()'d (including pins
-    29/32, "NC/PA9"/"NC/PA10", which are no_connect-TYPED in the installed symbol itself:
-    this specific small-package STM32G0 variant remaps PA9/PA11 and PA10/PA12 onto shared
-    physical pads 33/34 via an option byte this board does not set, so 33/34 behave as
-    plain PA9/PA10 -- used here for PRESET_CLK/PRESET_LOAD -- and 29/32 carry nothing).
+    PRESENT PHYSICAL PIN NUMBER -- 26 of 48 used since Step 9e (24 before), the rest
+    no_connect()'d. PADS 33/34, CORRECTED AT PLAN 2026-11-07 TASK 8: they are "PA11 [PA9]"
+    and "PA12 [PA10]" in DS12991 Rev 6 Table 12 (p.34) -- PA11 and PA12 at reset, and PA9/
+    PA10 only once SYSCFG_CFGR1.PA11_RMP/PA12_RMP is set (note 4; RM0454 Rev 5 Sec.7.1.1,
+    pp.191-192, both bits reset to 0). The firmware sets no remap, so PRESET_CLK is PA11
+    and PRESET_LOAD is PA12, plain GPIO outputs. (This docstring said 33/34 behave as
+    PA9/PA10 -- an option byte that does not exist; review N-5.) Pads 29 and 32 stay
+    unused: Table 12 lists them as PA9 and PA10 (FT_f), the installed symbol as
+    no_connect "NC/PA9"/"NC/PA10", and the documents disagree.
 
-    WHAT THIS SHEET DOES NOT CLAIM TO HAVE VERIFIED, STATED PLAINLY RATHER THAN GLOSSED
-    OVER (see _place_annotations() NOTE7): which internal peripheral (USART instance, ADC
-    channel, TIM encoder-mode input) each assigned pin's own alternate-function mux
-    resolves to is a Task 9b firmware/reference-manual question, not a schematic one -- any
-    GPIO is electrically identical for this sheet's purposes, and every signal here is a
-    plain digital or analog level, not a bus needing a specific AF. PA8 (UART TX to
-    ABD_IN) in particular is a provisional pin choice pending Task 9b confirming a USART
-    TX alternate function actually exists there against RM0454 -- flagged, not assumed.
+    ALTERNATE FUNCTIONS, SETTLED AT TASK 8 against DS12991 Rev 6 Tables 13-17 and
+    transcribed, pad by pad, into hardware/mcu/stm32g030c8_pins.json (tests/
+    test_supervisor_sheet.py reads it). ABD_IN is on PB6, USART1_TX (AF0); PA8, the
+    provisional pin, has no USART function. Every other assigned pin is a plain digital
+    level or an ADC input; the pins later tasks need (a second USART TX, a timer external
+    clock, plain inputs) are reserved in _MCU_PIN_MAP's closing comment.
+
+    RESET STATE (Task 8). Every I/O this sheet assigns except PA13/PA14 comes out of reset
+    as an analog input: high impedance, no pull (DS12991 Table 11 note; RM0454 Sec.6.4.1/
+    6.4.4: GPIOx_MODER resets to 0xEBFF FFFF on port A and 0xFFFF FFFF elsewhere, GPIOx_PUPDR
+    to 0x2400 0000 on port A -- PA13's pull-up and PA14's pull-down only -- and 0 elsewhere).
+    So until firmware drives them, ARM_SW_MCU (PB0) and the other up-shifted outputs float,
+    and each one's 100k pull-down (up_shift_inverting()/up_shift_noninverting()) sets its
+    idle level: ARM_SW LOW, disarmed. PA14 is also BOOT0, but the pin is consulted only when
+    the nBOOT_SEL option bit is 0 (RM0454 Sec.2.5, Table 7, p.51). ST ships the user option
+    bytes at 0xDFFF E1AA (RM0454 Sec.3.4, p.64-65): nBOOT_SEL = 1, nBOOT0 = 1, nBOOT1 = 1, so
+    the boot area comes from the nBOOT0 bit (main flash) and SWCLK on PA14 cannot select it.
+    An empty flash still boots the system-memory loader (the EMPTY check, Sec.2.5), which
+    leaves PB0 alone: its interfaces are USART1/USART2 and I2C1/I2C2 (DS12991 Sec.3.5 lists
+    PA9/PA10, PA2/PA3, PB6/PB7, PB10/PB11; AN2606 has their configuration, not read here).
 
     NRST: pulled up 10k to +3V3 (standard practice; no supervisor/brownout IC added --
     VBAT_SENSE's own low-battery inhibit, read in firmware, is what this design already
@@ -1312,10 +1363,11 @@ def _place_annotations(sch):
         "    finding. No clamp event likely occurs at all; PA8 simply sees +5V_ABD",
         "    directly, well inside its own real absolute max (VDD+4.0V). See",
         "    _place_abd05()'s own docstring for the re-derivation.",
-        "  - Which internal peripheral (USART/ADC/TIM-encoder) each assigned GPIO's own",
-        "    alternate function resolves to is a Task 9b/RM0454 question, not a",
-        "    schematic one -- _MCU_PIN_MAP's own comments name the intended role per",
-        "    pin; PA8 for UART TX specifically is provisional pending that confirmation.",
+        "  - CLOSED AT FIRMWARE PLAN TASK 8: ABD_IN moved from PA8 (no USART function,",
+        "    DS12991 Rev 6 Table 13) to PB6 = USART1_TX, AF0 (Table 14), FT_f; the FT",
+        "    reasoning above holds for PB6. Pads 33/34 are PA11/PA12 at reset (Table 12",
+        "    note 4; RM0454 SYSCFG_CFGR1 PA11_RMP/PA12_RMP = 0) and no remap is set. Every",
+        "    pad's AFs are in hardware/mcu/stm32g030c8_pins.json.",
         "  - CLOSED AT TASK 9c: the encoder's own Z (index) channel is now landed, as pin",
         "    5 of wl-juicer:Encoder_5W, on sequencer.kicad_sch. Its TX_ENC+/RX_ENC+/MCLRB",
         "    configuration lines are still not on this board, so a given unit's PPR and",
