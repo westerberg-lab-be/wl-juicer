@@ -43,7 +43,7 @@ status:
     replays the frame, and the platform must bound the gate's unread window under
     103 ms through the IWDG; one named residual after a reset can announce the
     previous generation once, with the truth following before the arm). Step 9e is
-    in the schematic (ERC clean): a 50 % motor hold between doses, from a spare
+    in the schematic, reviewed and approved (ERC clean): a 50 % motor hold between doses, from a spare
     74HC123 half triggered from STEP; the charger, USB-C sink and charge interlock
     are deleted; two NP-F L-series packs, port-less and of any qualified vendor
     (Sony's own is out of production), enter through feedthroughs and a fuse each
@@ -51,10 +51,11 @@ status:
     reports each pack (packs=), for reporting only. No PCB layout yet, nothing
     ordered, nothing built.
   next: >-
-    Step 9e's review (50 % hold, dual NP-F battery entry, charger deleted); then the
-    firmware's hardware, C core, platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
+    The firmware's hardware, C core, platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
-    stop-ring and supply measurements gate ordering more. Then netlist contract
+    stop-ring and supply measurements gate ordering more. Then a pass that replaces
+    the generators' stale line-number citations with symbol names (about one in four
+    is wrong, and predates Step 9e), then netlist contract
     tests, BOM lock and its human sign-off gate, then layout. Alongside it,
     depending on none of it, the optional mass module: Track M-1's software is
     complete -- output codec (M1), staircase estimator (M2), the decode-to-fit
