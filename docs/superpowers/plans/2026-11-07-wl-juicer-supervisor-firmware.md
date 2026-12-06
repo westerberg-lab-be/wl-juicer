@@ -98,7 +98,8 @@ Exact values, copied from the spec. Every task's requirements implicitly include
   is not guaranteed to; that needs a bench measurement (parent §6.4, precondition (c)).
 - **The unfitted, bypassed build is the first build:** with the bypass link set, `ABD_OUT` is
   ignored whatever it reads, and the announcement's air-sensor flag is cleared (Task 6).
-- **Battery:** withhold ARM **below 6.55 V**; re-arm **above 6.75 V**. The figure is rested pack
+- **Battery:** withhold ARM **below 6.70 V**; re-arm **at 6.90 V** (ruling F-R17, 2026-12-06;
+  6.55 V and 6.75 V before). The figure is rested pack
   voltage, filtered over **1 s**, with the ADC calibrated against **VREFINT**.
 - **Overflow:** report it with a running count, then clear the latch (`QUEUE_OVERFLOW_CLR_N`).
   **Never withhold ARM for it.**
@@ -777,7 +778,13 @@ Default suite: 1513 passed.
 
 ---
 
-### Task 5: The battery: VREFINT-calibrated, rested, 1 s filter, 6.55/6.75 V **[agent]**
+### Task 5: The battery: VREFINT-calibrated, rested, 1 s filter, 6.70/6.90 V **[agent]**
+
+> **Ruling F-R17 (owner, 2026-12-06), from Task 8 Step 6:** the thresholds are now
+> `VBAT_OFF_MV = 6700` and `VBAT_ON_MV = 6900` (6550 and 6750 when this task was built), with no
+> hardware change. The measurement's own error did not fit in the 15 mV that 6.55 V left. The
+> text below is updated to the new values; the test names and expectations that moved carry a
+> `CHANGED (F-R17)` note, and the commit message in Step 6 is the one this task was committed with.
 
 **Files:**
 - Modify: `wl_juicer/supervisor.py` (remove `battery_ok_from_adc`), `tests/supervisor_board.py`
@@ -787,7 +794,8 @@ Default suite: 1513 passed.
 
 **Interfaces:**
 - Consumes: Task 4's `RevolutionMonitor.last_step_ms`.
-- Produces the constants `VBAT_OFF_MV = 6550`, `VBAT_ON_MV = 6750`, `VBAT_WINDOW_MS = 1000`,
+- Produces the constants `VBAT_OFF_MV = 6700`, `VBAT_ON_MV = 6900` (F-R17; 6550 and 6750 as
+  built), `VBAT_WINDOW_MS = 1000`,
   `VBAT_REST_MS = 100`, `VBAT_MIN_SAMPLES = 100`, `VREFINT_CAL_VDDA_MV = 3000` (confirmed in
   Step 1) and `ADC_FULL_SCALE = 4095`.
 - Produces `vbat_mv_from_adc(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int | None`:
@@ -814,7 +822,12 @@ Default suite: 1513 passed.
   dose sag) = 6.416 V, at or above the 6.4 V floor where the torque margin was analysed (parent
   §5.1). Task 8 checks whether the measurement's own error leaves that true. *(Step 9e: the
   increment is now 135 mV — 0.664 A from the 50 % hold through ~204 mΩ, fuse, ideal-diode FET
-  and Q1 included — so 6.415 V; `VBAT_OFF_MV` stands. The docstring says so.)*
+  and Q1 included — so 6.415 V; `VBAT_OFF_MV` stands. The docstring says so.)* *(Ruling F-R17:
+  Task 8 found it did not. The reading's own error is 114.8 mV worst case, linear, or 141.3 mV
+  with the inferred error of ST's own `VREFINT_CAL` acquisition. 6400 + 135 + 5 + 141.3 needs
+  about 6690 mV; the owner chose 6700, so 6.70 V − 0.135 V = 6.565 V. The 135 mV assumes 100 mΩ
+  for pack, plate and wiring (unmeasured), a cold fuse at 33.75 mΩ and both FETs at their 25 °C
+  maximum of 35 mΩ. The docstring says so.)*
 - **`VBAT_REST_MS` stays 100 (Step 9e, ruling R-L56 5).** HOLD drops the phase current about
   0.09–0.35 s after a dose's last STEP (U17's tail, about 80–92 ms typ at 25 °C with the BAT54, 87.5–99.6 ms without it; then the ramp, 90 % done 30–82 ms
   later; `hardware/spice/hold_ramp.cir`), earlier when warm (the tail may be as short as 30 ms at
@@ -841,11 +854,11 @@ def test_a_zero_vrefint_reading_is_discarded():
     assert vbat_mv_from_adc(1800, 0, 1655) is None
 def test_battery_is_not_ok_until_a_full_rested_window():                 # Review Focus 4
     assert ok_at(999) is False and ok_at(1000) is True                     # 7.4 V from t=0
-def test_hysteresis_turns_off_below_6550_and_on_at_6750():
-    assert ok_after(6749) is False and ok_after(6750) is True
-    assert ok_after(6550) is True and ok_after(6549) is False
+def test_hysteresis_turns_off_below_6700_and_on_at_6900():           # F-R17; 6550/6750 as built
+    assert ok_after(6899) is False and ok_after(6900) is True
+    assert ok_after(6700) is True and ok_after(6699) is False
 def test_samples_taken_while_stepping_are_not_rested():
-    assert mon.filtered_mv == 6600     # 6.466 V loaded samples during doses are ignored
+    assert mon.filtered_mv == 6748     # 6750 mV as read (F-R17; 6600 as built); loaded samples ignored
 def test_a_window_with_too_few_rested_samples_holds_the_last_value():
     assert mon.filtered_mv == 7000     # a sustained 4/s burst
 def test_a_flat_battery_withdraws_arm_and_the_line_reads_fault():
@@ -1436,7 +1449,10 @@ If any cannot run, state its error in the report.
     `STEP_TAP_MCU`, `ARM_GATE_TAP_MCU`, `QUIET_TAP_MCU`, `STATUS_TX_MCU` and `TUBE_RESET_N`.
 - **Task 5 review 1, H-3:** pin the VBAT string's tolerance, which no sheet states: 0.1 % keeps
   the 15 mV budget (Step 9e; 16 mV before); 1 % only if the owner accepts the hold-current slack.
-  Budget against that answer.
+  Budget against that answer. **Answered:** Jake chose 0.1 % (2026-11-07), and Step 6 found that
+  even at 0.1 % the 15 mV budget fails (114.8 mV). Ruling F-R17 raised `VBAT_OFF_MV` to 6700, which
+  leaves 6700 − 135 − 5 − 6400 = 160 mV for the error. The worst case at 6.70 V is 143.9 mV with
+  the inferred calibration term. The pack-sense strings stay 1 % (F-R17: reporting only).
 - **Task 5 review 1, H-4 (owner):** both phases hold ~1.36 A between doses. Is that intended?
   The runtime (parent §7.4, `gen_juicer_power.py:1037-1042`) and the pass-device heatsink
   (`gen_juicer_drive.py:824-831`) depend on the answer. **Answered at Step 9e (rulings R-L55,
@@ -1543,6 +1559,7 @@ hardware pull, so no part is added for it.**
     over the 50 % hold through the fuse, ideal-diode FET and Q1, parent §5.4). That leaves
     **15 mV** for the error, and 135 mV is itself a 25 °C, cold-fuse figure on an assumed
     100 mΩ for pack, plate and wiring (parent §5.4; §12 measures it per brand).
+  - *(Ruled: F-R17 raised the cutoff to 6.70 V; see the outcome below.)*
   - **Expected outcome (Step 9e review 1, I-2): the 15 mV budget fails** on the ±15 mV VREFINT
     calibration error alone, before the string, TUE or quantisation. So the stop-and-escalate
     below is expected to apply; escalate with the computed budget rather than trimming terms
@@ -1572,8 +1589,8 @@ git add hardware/ tests/test_supervisor_sheet.py docs/superpowers/specs/2026-09-
 git commit -m "hardware: MCU pins checked against DS12991, ABD_IN on a USART TX, ABD_OUT pulled up to +5V; ARM_SW's reset state pinned"
 ```
 
-**Done except Step 6, which is escalated (Task 8, 2026-12-06).** Steps 1–4, 7 and 8 are done;
-Step 5 is deferred with the ABD05; Step 6 is computed and waits for the owner.
+**Done (Task 8, 2026-12-06).** Steps 1–4, 7 and 8 are done; Step 5 is deferred with the ABD05;
+Step 6 was escalated and the owner ruled (F-R17).
 - **Pins:** `ABD_IN` moved from PA8 (no USART function, DS12991 Rev 6 Table 13) to PB6,
   USART1_TX. Pads 33/34 are annotated PA11/PA12, their reset functions, with no remap.
   Reserved: PA2 `STATUS_TX_MCU` (USART2_TX), PD2 `STEP_TAP_MCU` (TIM3_ETR), PB14
@@ -1585,7 +1602,15 @@ Step 5 is deferred with the ABD05; Step 6 is computed and waits for the owner.
 - **Step 6 (escalated):** R12/R90/R91 are now 0.1 % (ERA-3AEB). The worst case at 6.55 V is
   114.8 mV linear (46.7 mV RSS) against ~10 mV left after §5.4's warm-FET and fuse terms. The
   `VREFINT_CAL` term alone is 21.8 mV, not the ±15 mV expected. `part-selection.md` §10.6 has the
-  table and three options. `VBAT_OFF_MV` stays 6550.
+  table and three options.
+- **Step 6 outcome, ruling F-R17 (owner, 2026-12-06): option 1, with no hardware change.**
+  - `VBAT_OFF_MV` 6550 → 6700 and `VBAT_ON_MV` 6750 → 6900, keeping the 200 mV band.
+  - The budget is 114.8 mV linear, or 141.3 mV with the inferred ST calibration-acquisition term.
+    So 6400 + 135 + 5 + 141.3 needs about 6690 mV, and 6700 is the owner's choice. At 6.70 V the
+    error is 143.9 mV, and 6700 − 135 − 5 − 143.9 = 6416 mV.
+  - The runtime cost is unpriced, because no NP-F discharge curve is published. Parent §12 row 2
+    now logs Ah to 6.70 V per brand, and §7.4 carries the note.
+  - The pack-sense strings stay 1 %: they are reporting only and carry no authority.
 - **Blast radius:** `ABD_IN`'s pad (28 → 45) and three Value strings, plus note text. ERC 0/0.
 
 ---
@@ -1903,7 +1928,7 @@ does not exist.
   name them.
 - [ ] **Step 3: Run.** `python3 -m pytest tests/test_c_core_pure.py -q -n auto`. Expected: all
   pass. Note the run time.
-- [ ] **Step 4: Prove a divergence fails.** Change `WLJ_VBAT_OFF_MV` to 6549, and change one
+- [ ] **Step 4: Prove a divergence fails.** Change `WLJ_VBAT_OFF_MV` to 6699 (one under 6700, ruling F-R17), and change one
   segment of the generation field. Each must fail its test, with a message that names the first
   differing vector. Revert.
 - [ ] **Step 5: Commit** with `-m "firmware/core: the pure policy functions in C, agreeing with the Python on every vector (all 65536 DIP words)"`.
@@ -2408,13 +2433,19 @@ def test_the_platform_erases_flash_only_through_the_log():                # Revi
 > add the scenarios before Task 12's vectors are regenerated.
 
 - **Task 5 review 1, H-6:** `firmware/README.md:74` (`MIN_VBAT_MV` is `None`) is stale. The new
-  README states the battery rule: off below 6.55 V, on at 6.75 V, rested, VREFINT plausibility.
+  README states the battery rule: off below 6.70 V, on at 6.90 V (ruling F-R17), rested, VREFINT
+  plausibility.
 
 > **Task 5 re-review 2, O-1 (commissioning; also catches a wrong-value R91 or R-string):** at bring-up,
-> compare the status line's `vbat=` against a meter at three supply voltages; any scale error beyond the
-> 15 mV budget (Step 9e; 16 mV before) fails. VREFINT reading low inside the VDDA band (e.g. too short a sampling time) scales
+> compare the status line's `vbat=` against a meter at three supply voltages. A reading HIGH by more
+> than 160 mV fails: that is the margin F-R17's threshold leaves for the reading
+> (6700 − 135 − 5 − 6400). A reading high by more than the 143.9 mV computed worst case at 6.70 V
+> (`hardware/part-selection.md` §10.6) is reported too, since a term was missed. *(Before F-R17:
+> beyond the 15 mV budget, Step 9e; 16 mV before.)* VREFINT reading low inside the VDDA band (e.g. too short a sampling time) scales
 > every reading up by up to ~13.5 %, and no core rule can tell it from a high rail. Then, on a bench
-> supply, show that the box refuses to arm at a metered 6.45 V and arms at 6.80 V.
+> supply, show that the box refuses to arm at a metered 6.60 V and arms at 7.05 V: 300 mV under and
+> 150 mV over the 6.90 V on threshold, the second clear of the worst-case error. *(Before F-R17:
+> 6.45 V and 6.80 V.)*
 
 - [ ] **Step 1: Write the failing tests**
 

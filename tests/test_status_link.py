@@ -106,7 +106,9 @@ def test_the_longest_possible_line_fits():
 
 def test_vbat_is_truncated_to_centivolts_and_none_without_a_reading():
     assert b"vbat=7.41 " in fmt(7419) and b"vbat=none " in fmt(None)
-    assert b"vbat=6.54 " in fmt(6549)            # truncated, never rounded up past 6.55
+    # CHANGED (F-R17): threshold move only -- the reading just under VBAT_OFF_MV, 6549 under
+    # 6.55 before; now 6699 under 6.70.
+    assert b"vbat=6.69 " in fmt(6699)            # truncated, never rounded up past 6.70
     assert b"vbat=0.00 " in fmt(0) and b"vbat=9.99 " in fmt(9999) and b"vbat=7.05 " in fmt(7050)
     assert parse_status_line(fmt(7419)).vbat_mv == 7410
 
@@ -115,7 +117,8 @@ def test_packs_are_pack_a_then_pack_b_each_truncated_or_none():
     """Step 9e: `packs=<A>,<B>` right after `vbat=`, each formatted exactly as vbat is."""
     assert b" vbat=7.41 packs=7.41,8.10 revs=" in format_status_line(r())
     assert b" packs=none,none " in format_status_line(r(pack_a_mv=None, pack_b_mv=None))
-    assert b" packs=0.00,6.54 " in format_status_line(r(pack_a_mv=0, pack_b_mv=6549))
+    # CHANGED (F-R17): threshold move only -- 6549 (just under 6.55) before.
+    assert b" packs=0.00,6.69 " in format_status_line(r(pack_a_mv=0, pack_b_mv=6699))
     for a, b in ((None, 0), (9990, None), (0, 0), (6540, 8450)):
         report = r(pack_a_mv=a, pack_b_mv=b)
         assert parse_status_line(format_status_line(report)) == report

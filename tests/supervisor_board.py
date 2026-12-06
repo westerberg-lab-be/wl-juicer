@@ -704,9 +704,9 @@ def battery_not_ok():
 
 @scenario("battery_between_the_thresholds_from_power_up")
 def battery_between_the_thresholds_from_power_up():
-    """6.7 V: above the 6.55 V off threshold, but the battery starts off, and only 6.75 V turns
-    it on."""
-    return battery_from_power_up(vbat_mv=6700)
+    """6.85 V: above the 6.70 V off threshold, but the battery starts off, and only 6.90 V turns
+    it on. CHANGED (F-R17): threshold move only; 6.7 V between 6.55 and 6.75 V before."""
+    return battery_from_power_up(vbat_mv=6850)
 
 
 @scenario("vrefint_reads_zero")
@@ -1024,15 +1024,17 @@ def tube_button_held_through_a_purge():
 # on the first tick 1000 ms after its start. A change made half a millisecond after an arm
 # lands inside a window, so the first window wholly at the new voltage is the next one.
 
-@scenario("doses_at_1_per_s_on_a_6600_mv_battery")
-def doses_at_1_per_s_on_a_6600_mv_battery():
-    """Armed on a 6.8 V pack; from the arm on it rests at 6.6 V, inside the band, so the battery
-    stays on. Eight one-revolution doses at 1/s each sag it to 6.465 V for their 200 ms, below
-    the 6.55 V off threshold; between them it rests for 700 ms of each second."""
+@scenario("doses_at_1_per_s_on_a_6750_mv_battery")
+def doses_at_1_per_s_on_a_6750_mv_battery():
+    """Armed on a 6.95 V pack; from the arm on it rests at 6.75 V, inside the band, so the
+    battery stays on. Eight one-revolution doses at 1/s each sag it to 6.615 V for their 200 ms,
+    below the 6.70 V off threshold; between them it rests for 700 ms of each second.
+    CHANGED (F-R17): threshold move only -- every voltage +150 mV (was ..._6600_mv_battery:
+    armed on 6.8 V, resting at 6.6 V, sagging to 6.465 V, under 6.55 V)."""
     armed = BYPASS_ARMED_MS
     board = bypass_board()
-    board.at(0, vbat_mv=6800)
-    board.at(armed + 0.5, vbat_mv=6600)
+    board.at(0, vbat_mv=6950)
+    board.at(armed + 0.5, vbat_mv=6750)
     one_rev_doses(board, armed + 100, 8, every_ms=1000)
     return board.run(armed + 100 + 8 * 1000 + 1500)
 
@@ -1053,15 +1055,16 @@ def a_sustained_4_per_s_burst_on_a_7000_mv_battery():
     return board.run(armed + 100 + 19 * 250 + 200 + 50)
 
 
-@scenario("a_sustained_4_per_s_burst_on_a_6600_mv_battery")
-def a_sustained_4_per_s_burst_on_a_6600_mv_battery():
-    """Armed on 6.8 V, resting at 6.6 V from the arm on; a full window at 6.6 V, then twenty
-    one-revolution doses at 4/s, each sagging the pack to 6.465 V."""
+@scenario("a_sustained_4_per_s_burst_on_a_6750_mv_battery")
+def a_sustained_4_per_s_burst_on_a_6750_mv_battery():
+    """Armed on 6.95 V, resting at 6.75 V from the arm on; a full window at 6.75 V, then twenty
+    one-revolution doses at 4/s, each sagging the pack to 6.615 V. CHANGED (F-R17): threshold
+    move only -- every voltage +150 mV (was ..._6600_mv_battery: 6.8, 6.6, 6.465 V)."""
     armed = BYPASS_ARMED_MS
     board = bypass_board()
-    board.at(0, vbat_mv=6800)
-    board.at(armed + 0.5, vbat_mv=6600)
-    first = (armed // 1000 + 2) * 1000 + 100        # after the first window wholly at 6.6 V
+    board.at(0, vbat_mv=6950)
+    board.at(armed + 0.5, vbat_mv=6750)
+    first = (armed // 1000 + 2) * 1000 + 100        # after the first window wholly at 6.75 V
     one_rev_doses(board, first, 20)
     return board.run(first + 19 * 250 + 200 + 50)
 
@@ -1091,14 +1094,15 @@ def a_flat_battery_while_armed():
     return board.run(FLAT_AT_MS + 2000 + 3000)
 
 
-@scenario("a_flat_battery_recovers_only_at_6750_mv")
-def a_flat_battery_recovers_only_at_6750_mv():
-    """The flat battery above, then charged back: 6.7 V, inside the band, re-arms nothing;
-    6.76 V does, through a new announcement."""
+@scenario("a_flat_battery_recovers_only_at_6900_mv")
+def a_flat_battery_recovers_only_at_6900_mv():
+    """The flat battery above, then charged back: 6.85 V, inside the band, re-arms nothing;
+    6.91 V does, through a new announcement. CHANGED (F-R17): threshold move only -- was
+    ..._at_6750_mv, 6.7 V then 6.76 V; each +150 mV. The flat 6.5 V is below either floor."""
     board = BoardModel(None)
     board.at(FLAT_AT_MS, vbat_mv=6500)
-    board.at(FLAT_AT_MS + 2000, vbat_mv=6700)
-    board.at(FLAT_AT_MS + 5000, vbat_mv=6760)
+    board.at(FLAT_AT_MS + 2000, vbat_mv=6850)
+    board.at(FLAT_AT_MS + 5000, vbat_mv=6910)
     return board.run(FLAT_AT_MS + 7000 + frame_ms() + 500)
 
 

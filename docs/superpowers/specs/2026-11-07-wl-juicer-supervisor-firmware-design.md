@@ -125,11 +125,17 @@ placed MCU cannot run MicroPython (Task 9b review P-1). So:
        (c)), not a property of the pull-up.
      - Check the current into an unpowered sensor's output, and any back-powering. Task 5d's
        report covers it.
-8. **Battery (Jake):** withhold ARM below **6.55 V**, and re-arm above **6.75 V**.
+8. **Battery (Jake):** withhold ARM below **6.70 V**, and re-arm at **6.90 V** (ruling F-R17,
+   2026-12-06; 6.55 V and 6.75 V before).
    - The figure is rested pack voltage, filtered over 1 s, with the ADC calibrated against the
      MCU's internal reference (VREFINT) to remove the rail's ~5 % error.
    - That keeps the loaded voltage at or above the 6.4 V floor where the torque margin was
-     analysed (spec §5.1). It allows for the ~134 mV dose sag (spec §5.4).
+     analysed (spec §5.1). It allows for the 135 mV dose increment over the hold baseline
+     (spec §5.4, Step 9e; ~134 mV before), ~5 mV for warm FETs and fuse, and the reading's own
+     error: 114.8 mV worst case, linear, or 141.3 mV with the inferred error of ST's own
+     calibration acquisition (plan Task 8 Step 6, `hardware/part-selection.md` §10.6). That
+     needs about 6690 mV; 6700 is the owner's choice. At 6.55 V the error did not fit.
+   - The cost is runtime, unpriced until main spec §12's per-brand row logs Ah to 6.70 V.
    - The policy goes into `supervisor.py` first. Today `MIN_VBAT_MV` is `None`, so the board
      never arms.
 9. **Reward-queue overflow (Jake):** report it on the status link with a running count, then

@@ -768,10 +768,26 @@ R12 (power sheet, 10k), R90 (20k) and R91 (10k) are now Value `10k 0.1% 25ppm`,
 Vishay TNPW060310K0BEEA and TNPW060320K0BEEA (in stock, $0.26–0.28) are the second source.
 Use one series for all three resistors.
 
-The pack strings stay 1 %. `_place_pack_sense()` asked for them to match VBAT; that is left
-to the owner.
+The pack strings stay 1 %. The owner decided this with ruling F-R17 (2026-12-06): the pack
+readings are reporting only and carry no authority, so a difference of up to ~1.5 % from VBAT
+is accepted. `_place_pack_sense()` records the decision.
 
-### 10.6 The VBAT error budget (Step 6): FAILS, escalated
+### 10.6 The VBAT error budget (Step 6): failed at 6.55 V; ruling F-R17 raised the cutoff
+
+**Ruling F-R17 (owner, 2026-12-06).** Option 1 below: `VBAT_OFF_MV` 6550 → **6700** and
+`VBAT_ON_MV` 6750 → **6900**, keeping the 200 mV band. There is no hardware change.
+
+- The budget below was computed at 6.55 V: 114.8 mV linear, 141.3 mV with the inferred
+  calibration term. That needs a threshold of about 6690 mV; 6700 is the owner's choice.
+- Re-evaluated at 6.70 V, the proportional terms grow about 2 %. The totals are 116.8 mV
+  linear, 143.9 mV with the inferred term, and 47.5 mV RSS (`VBAT_ADC` code 1958).
+  6700 − 135 − 5 − 143.9 = 6416.1 mV, so 6400 still clears by 16 mV.
+- The runtime cost is unpriced, because no NP-F discharge curve is published. Parent §12's
+  per-brand row now logs usable Ah down to 6.70 V, which prices it.
+- The 135 mV is still the assumption it was (parent §5.4). Its main term, 100 mΩ for pack,
+  plate and wiring, is unmeasured. If §12 measures more, the threshold has to move again.
+
+The text below is the analysis as escalated, at 6.55 V.
 
 **The requirement.** VBAT_OFF − E − 135 mV ≥ 6.4 V. With `VBAT_OFF_MV` = 6550 that leaves
 **15 mV**.
@@ -813,8 +829,8 @@ VREFINT 1382 at its 1.182 V minimum):
   3.000 V is ±0.33 %, which is 21.8 mV at 6.55 V.
 - Either ADC TUE term alone also exceeds 15 mV.
 - At 1 % the string alone would be 98 mV.
-- No term was trimmed to make it fit, and `VBAT_OFF_MV` stays 6550 until the owner rules
-  (R-L57).
+- No term was trimmed to make it fit, and `VBAT_OFF_MV` stayed 6550 until the owner ruled
+  (R-L57). The ruling was F-R17 (above).
 
 **Options for the owner** (costs as far as the documents go):
 
@@ -828,7 +844,7 @@ VREFINT 1382 at its 1.182 V minimum):
      web search on 2026-12-06 found only retail listings, and the packs' own thresholds are
      unpublished (parent §5.4).
    - Parent §12 row 2 ("usable Ah to 6.55 V at 0.9 A") could also log Ah to 6.66 V, which
-     would price this option per brand.
+     would price this option per brand. (Taken: since F-R17 the row logs Ah to 6.70 V.)
    - No hardware change, and the +5 V LDO's margin only grows.
 2. **A one-point bench calibration per board, at the threshold.**
    - Apply a known ~6.55 V (±1 mV meter) and store a gain word in flash. That cancels:

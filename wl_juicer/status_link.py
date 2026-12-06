@@ -165,7 +165,7 @@ def why_text(why: int) -> str:
 
 
 def vbat_text(mv: int | None) -> str:
-    """Volts to two decimals, truncated (never rounded up: 6549 mV is 6.54, under 6.55)."""
+    """Volts to two decimals, truncated (never rounded up: 6699 mV is 6.69, under 6.70)."""
     return "none" if mv is None else f"{mv // 1000}.{(mv % 1000) // 10:02d}"
 
 

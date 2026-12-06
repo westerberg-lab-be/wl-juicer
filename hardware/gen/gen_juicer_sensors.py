@@ -787,8 +787,8 @@ def _place_float_bypass_vbat(sch, refs):
     own "under 10%" perturbation claim assumed a future divider `>=100k total` (its own
     docstring's words) -- this one totals 30k, so the upstream 10k is a full quarter of
     the string, not a rounding error. Exact ratio VBAT_ADC/VBAT = 10/(10+20+10) = 1/4,
-    not 1/3. VBAT/4 puts the supervisor's 6.55V off threshold (spec Sec.5.4; since Step 9e
-    no pack BMS cutoff is specified) at 1.6375V on the ADC, the 6.4V "battery empty"
+    not 1/3. VBAT/4 puts the supervisor's 6.70V off threshold (spec Sec.5.4, ruling F-R17;
+    since Step 9e no pack BMS cutoff is specified) at 1.675V on the ADC, the 6.4V "battery empty"
     convention (spec Sec.5) at 1.600V, and the 8.45V full pack (assumed; Step 9e) at
     2.1125V -- all comfortably inside the MCU's own 3.3V
     ADC full scale with margin, and still arithmetic a firmware reader can check by eye,
@@ -843,10 +843,11 @@ def _place_pack_sense(sch, refs):
     (PACK_x -> PACK_x_SENSE, with its 100nF filter), then 20k PACK_x_SENSE -> PACK_x_ADC and
     10k PACK_x_ADC -> GND here, plus 100nF at PACK_x_ADC. Ratio exactly 1/4, so the
     supervisor's VBAT_ADC_DIVIDER = 4 applies to all three readings; source impedance
-    ~6.7k (DS12991 Rev 6 Table 57: <= 15k at >= 39.5 cycles). Tolerance: plan 2026-11-07
-    Task 8 put the VBAT string at 0.1 %; these stay at the project's 1 % E96 for now (they are
-    reporting only), so a pack reading and VBAT can differ by up to ~1.5 % from the strings
-    alone. Matching them is the owner's call, raised in Task 8's report.
+    ~6.7k (DS12991 Rev 6 Table 57: <= 15k at >= 39.5 cycles). Tolerance: DECIDED (owner,
+    ruling F-R17, 2026-12-06): these strings stay at the project's 1 % E96, while plan
+    2026-11-07 Task 8 put the VBAT string at 0.1 %. They are reporting only and carry no
+    authority -- nothing gates ARM, battery-OK or a dose on them -- so a pack reading and VBAT
+    may differ by up to ~1.5 % from the strings alone, and that is accepted.
 
     Drain: 8.45V / 40k = 211uA per seated pack, box ON or OFF (the taps sit upstream of
     SW1/Q1), plus the LTC4412HV's <= 32uA.
@@ -1290,10 +1291,11 @@ def _place_annotations(sch):
         "",
         "Since Step 9e no pack BMS cutoff is specified: NP-F protection is vendor-claimed",
         "only (design spec Sec.5.4), so the threshold above is the supervisor's own floor --",
-        "off below 6.55V, on at 6.75V, rested, at VBAT. VBAT_ADC = VBAT/4 -- the exact",
+        "off below 6.70V, on at 6.90V (ruling F-R17), rested, at VBAT. VBAT_ADC = VBAT/4 -- the exact",
         "3-resistor ratio including the power sheet's own upstream 10k (_place_float_bypass_",
         "vbat()'s docstring has the arithmetic; NOT a negligible perturbation on this 30k",
-        "divider). 6.55V reads 1.6375V; less the 135mV dose increment it is 6.415V >= 6.4V.",
+        "divider). 6.70V reads 1.675V; less the 135mV dose increment it is 6.565V >= 6.4V, with",
+        "the reading's own error (143.9mV worst case, part-selection.md Sec.10.6) inside the margin.",
     ], X_NOTE, y)
 
     y = note_block(sch, [

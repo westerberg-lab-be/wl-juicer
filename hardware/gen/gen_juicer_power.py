@@ -35,8 +35,8 @@ Five stages, matching the brief's own step numbering:
      QUIET-controlled P-FET, with its own bulk/HF decoupling, a polyfuse rated under the
      sensor's own 200mA ceiling, and a TVS for overvoltage. The +5V LDO's dropout is worked
      through explicitly against design spec Sec.5.4's own governing inequality, which since
-     Step 9e reads `VBAT_OFF - dV_dose >= 5.00V + V_dropout` (6.55V supervisor floor,
-     135mV dose increment over the hold baseline; NOTE4).
+     Step 9e reads `VBAT_OFF - dV_dose >= 5.00V + V_dropout` (6.70V supervisor floor since
+     ruling F-R17, 6.55V before; 135mV dose increment over the hold baseline; NOTE4).
   5. CHASSIS<->GND, bonded at exactly this one point through 1M ohm || 10nF.
 
 Run directly: `python3 hardware/gen/gen_juicer_power.py` (writes
@@ -93,7 +93,7 @@ FOOTPRINT_TO92 = "Package_TO_SOT_THT:TO-92"                 # 2N3904, Q3's level
 FOOTPRINT_SOIC8 = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"     # SI4435DDY (Q1, Q2, Q5) --
 # Step 9e: Vishay SI4435DDY-T1-GE3 (68841, S09-0863-Rev. C), -30V, 35 mOhm max at
 # VGS -4.5V, replaces Q1's IRF9540N (117 mOhm, specified only at -10V) so the dose-sag
-# arithmetic holds at VBAT_OFF_MV 6550 (NOTE4). SO-8 is hand-solderable.
+# arithmetic holds at VBAT_OFF_MV 6550 (NOTE4; 6700 since ruling F-R17). SO-8 is hand-solderable.
 FOOTPRINT_TSOT23_6 = "Package_TO_SOT_SMD:TSOT-23-6"         # LTC4412HV (U4, U5)
 FOOTPRINT_FUSEHOLDER = "Fuse:Fuseholder_Blade_Mini_Keystone_3568"  # F2, F3: Littelfuse MINI
 # 297 3 A (0297003.WXNV) in a Keystone 3568 PCB holder (UL 30 A, Keystone catalogue K75 p.48)
@@ -862,7 +862,7 @@ def _place_sensor_rail(sch, refs):
     is 0.13V, so U3 needs 5.83V; 6.00V less Q3's 5mV leaves +165mV (+31mV if a
     134mV dose sag were present, which QUIET is meant to exclude). (6.00V was the 2S2P pack's
     required BMS floor until Step 9e; the NP-F packs' cut-off is vendor-claimed only, and the
-    supervisor's rested floor, 6.55V, is the documented one -- so 6.00V is now conservative.) Where dropout could occur
+    supervisor's rested floor, 6.70V (ruling F-R17; 6.55V before), is the documented one -- so 6.00V is now conservative.) Where dropout could occur
     the die is at its HIGH corner, so dropout pulls +5V_ABD down from 5.19V, never below
     4.80V.
     RATINGS THAT ARE NOW REQUIREMENTS (Task 11's BOM lock): with F1 tripped or +5V_ABD
@@ -1064,10 +1064,13 @@ def _place_annotations(sch):
     note_block(sch, [
         "+5V LDO DROPOUT BUDGET -- design spec Sec.5.4's governing inequality, in full (Step 9e form):",
         "  VBAT_OFF - dV_dose >= 5.00V + V_dropout",
-        "VBAT_OFF = 6.55V: the supervisor's rested floor, read at VBAT between doses, when the drive",
+        "VBAT_OFF = 6.70V (ruling F-R17; 6.55V before): the supervisor's rested floor, read at VBAT",
+        "between doses, when the drive",
         "holds 50 % (2 x 0.348A). A dose adds dV_dose = 0.664A x ~204mOhm = 135mV: pack + plate +",
         "wiring ~100mOhm (assumed, unmeasured for NP-F), fuse 33.75mOhm typ, ideal-diode FET <= 35mOhm,",
-        "Q1 <= 35mOhm (SI4435DDY at VGS -4.5V). 6.55V - 0.135V = 6.415V >= the 6.4V torque floor.",
+        "Q1 <= 35mOhm (SI4435DDY at VGS -4.5V). 6.70V - 0.135V = 6.565V >= the 6.4V torque floor;",
+        "the 165mV left covers ~5mV warm and the VBAT reading's own error, 143.9mV worst case",
+        "(hardware/part-selection.md Sec.10.6), which is why F-R17 raised the floor from 6.55V.",
         "135mV holds at 25C, a cold fuse and the ASSUMED 100mOhm; warm FETs add ~4mV (~6 % RDS(on) at",
         "40C), the fuse ~1mV at 0.9A (Littelfuse: 153mV typ at its 3A rating). Spec Sec.12 measures it.",
         "NP-F pack protection is vendor-claimed only (no vendor publishes thresholds): the supervisor",
@@ -1076,8 +1079,8 @@ def _place_annotations(sch):
         "full-range VDO at these rails' load (<=100mA): 0.13V MAX at 100mA (SLVS720F Sec.7.5 p.6).",
         "NOT the 1.5A figure (0.30V typ, 0.45V full-range max): a PMOS pass's dropout shrinks with",
         "load, unlike a bipolar-pass part's base-drive dropout floor -- see place_tps7a4501().",
-        "6.415V >= 5.00V + 0.30V (5.30V required): satisfied, +1.115V to spare.",
-        "A 7805-class part (~2V dropout, per brief) fails: 6.415V < 5.00V + 2.0V (7.00V required) --",
+        "6.565V >= 5.00V + 0.30V (5.30V required): satisfied, +1.265V to spare.",
+        "A 7805-class part (~2V dropout, per brief) fails: 6.565V < 5.00V + 2.0V (7.00V required) --",
         "out of regulation only while a reward is being delivered, the worst possible failure signature.",
     ], X_NOTE, Y_NOTE4)
 
@@ -1117,7 +1120,7 @@ def _place_annotations(sch):
         "Fig.34): signed PM +65.7..+88.6 deg over F1 0.6-8.5 ohm, C19 4.7-22uF; no overshoot at any restart.",
         "RATINGS FOR BOM LOCK: with F1 tripped the loop drives +5V_ABD_PRE to ~VBAT (8.4V), so C14, C17 and",
         "C18 must be >= 16V X7R (their Values say so), and F1's PPTC Vmax >= 15V (6V-rated PPTCs excluded).",
-        "U3's pin sits up to 60mA x R_F1 above +5V_ABD (<=5.70V): +165mV of headroom at VBAT 6.00V (< the 6.55V floor).",
+        "U3's pin sits up to 60mA x R_F1 above +5V_ABD (<=5.70V): +165mV of headroom at VBAT 6.00V (< the 6.70V floor).",
         "OPEN, two faults deep: F1 tripped AND +5V_ABD_PRE shorted would step ADJ to ~-8.4V (TI abs max -7V).",
     ], X_NOTE, Y_NOTE7)
 

@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "11534a2a-4e04-4e19-bcc9-811f8089b8b0")
+	(uuid "665c1ffd-37a0-45e7-a329-898424fdd418")
 	(paper "A2")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "3c3b8663-5a5f-480a-a84e-2de15a3b04de")
+		(uuid "74d1d687-4b54-4181-837b-9745cd0e3f67")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "juicer"
-				(path "/11534a2a-4e04-4e19-bcc9-811f8089b8b0"
+				(path "/665c1ffd-37a0-45e7-a329-898424fdd418"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "23890411-a68a-4de5-a002-c5c44dac3c49")
+		(uuid "482be825-82eb-4dac-b844-d5eb28885406")
 		(property "Sheetname" "interface"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "juicer"
-				(path "/11534a2a-4e04-4e19-bcc9-811f8089b8b0"
+				(path "/665c1ffd-37a0-45e7-a329-898424fdd418"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "3fb185f8-0844-4e6e-b7ae-0fab461c1797")
+		(uuid "0657b74f-ed4a-4ef3-88b3-4f5e09247883")
 		(property "Sheetname" "sequencer"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "juicer"
-				(path "/11534a2a-4e04-4e19-bcc9-811f8089b8b0"
+				(path "/665c1ffd-37a0-45e7-a329-898424fdd418"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "b204f32b-e395-4eb7-9d75-4f4aacd9af8f")
+		(uuid "917c4215-038e-4e2c-a9d6-7632bc3bf52c")
 		(property "Sheetname" "drive"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "juicer"
-				(path "/11534a2a-4e04-4e19-bcc9-811f8089b8b0"
+				(path "/665c1ffd-37a0-45e7-a329-898424fdd418"
 					(page "5")
 				)
 			)
@@ -145,7 +145,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "5dafad63-80a8-4407-91e0-2f2cac4f900e")
+		(uuid "e8686a3f-5e3f-4b39-b9fd-5aed9299a9d1")
 		(property "Sheetname" "sensors"
 			(at 375.92 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -156,7 +156,7 @@
 		)
 		(instances
 			(project "juicer"
-				(path "/11534a2a-4e04-4e19-bcc9-811f8089b8b0"
+				(path "/665c1ffd-37a0-45e7-a329-898424fdd418"
 					(page "6")
 				)
 			)

@@ -869,7 +869,7 @@ Linear drive is normally rejected on efficiency. The duty cycle rescues it:
 |---|---|
 | Motor | **NEMA11-13-01D-AMT112S**, bipolar, 0.67 A/phase, **5.6 Ω, 3.08 mH** (§5.1) |
 | Coil voltage needed | I·R = **3.75 V**; rise to setpoint in 0.33–0.49 ms off the 6.4–8.4 V rail |
-| Rail | **Two NP-F L-series 2S Li-ion packs, each fused and ideal-diode ORed, then Q1; VBAT 6.4–8.45 V while armed** (supervisor floor 6.55 V rested at hold, less the 135 mV dose increment, §5.4); no regulator between battery and drive. 8.45 V is an assumption: no NP-F vendor publishes a charge voltage (§14) |
+| Rail | **Two NP-F L-series 2S Li-ion packs, each fused and ideal-diode ORed, then Q1; VBAT 6.4–8.45 V while armed** (supervisor floor 6.70 V rested at hold since ruling F-R17, less the 135 mV dose increment and the reading's own error, §5.4); no regulator between battery and drive. 8.45 V is an assumption: no NP-F vendor publishes a charge voltage (§14) |
 | Pass dissipation | **1.8 W/phase (battery empty) to 3.1 W/phase (full)** during a dose; **at the 50 % hold between doses (Step 9e), 2.2 W/phase, continuously** |
 | Motor I²R | **5.0 W** during a dose; 1.36 W at hold |
 | **Total during a dose** | **8.6–11.3 W** (unchanged — total is `2·V_rail·I` regardless of R) |
@@ -1079,25 +1079,32 @@ pack supplying is the worst case:
 | Feedthrough conductor | — | not published; a solid pin, treated as negligible |
 | **Total** | **≈ 204 mΩ** | |
 
-**ΔV_dose ≈ 0.664 A × 0.204 Ω = 135 mV**, so 6.55 V − 0.135 V = 6.415 V, at or above the 6.4 V
-torque floor: `VBAT_OFF_MV = 6550` stands (R-L56 2, R-L57). **135 mV holds under stated
-conditions, not as a bound:** 25 °C, a cold fuse, and an *assumed* 100 mΩ for pack, plate and
-wiring, which carries most of the uncertainty. The SI4435DDY's 35 mΩ is its 25 °C maximum;
-at 40 °C its normalised RDS(on) adds about 6 %, ~4 mV across the two FETs. What is left for
-measurement error is 6550 − 135 − 6400 = **15 mV**, which the VREFINT calibration error
-alone uses up: Table 6's VDDA of 3.000 V ± 10 mV is ±0.33 %, **±21.8 mV** at 6.55 V. Firmware
-plan Task 8 computed the whole budget from DS12991 Rev 6 (114.8 mV worst case, linear;
-46.7 mV root-sum-square; `hardware/part-selection.md` §10.6) and escalated it with three
-options; `VBAT_OFF_MV` stays 6550 until the owner rules; §12 measures the increment per
-pack brand. (With the IRF9540N kept, 117 mΩ is specified only at
-VGS −10 V; the increment would be ≥ 190 mV and 6.55 V would no longer clear 6.4 V.)
+**ΔV_dose ≈ 0.664 A × 0.204 Ω = 135 mV.** **135 mV holds under stated conditions, not as a
+bound:** 25 °C, a cold fuse, and an *assumed* 100 mΩ for pack, plate and wiring, which carries
+most of the uncertainty. The SI4435DDY's 35 mΩ is its 25 °C maximum; at 40 °C its normalised
+RDS(on) adds about 6 %, ~4 mV across the two FETs, and the fuse ~1 mV.
+
+**`VBAT_OFF_MV = 6700`, `VBAT_ON_MV = 6900` (ruling F-R17, owner, 2026-12-06; no hardware
+change).** Until then they were 6550 and 6750 (R-L56 2, R-L57): 6.55 V − 0.135 V = 6.415 V
+cleared the 6.4 V torque floor, but it left only 6550 − 135 − 6400 = 15 mV for the
+measurement's own error. The VREFINT calibration error alone uses that up: Table 6's VDDA of
+3.000 V ± 10 mV is ±0.33 %, **±21.8 mV** at 6.55 V. Firmware plan Task 8 computed the whole
+budget from DS12991 Rev 6 (`hardware/part-selection.md` §10.6): **114.8 mV** worst case, linear
+(46.7 mV root-sum-square), and **141.3 mV** with the error of ST's own `VREFINT_CAL`
+acquisition, which ST does not state and Task 8 inferred. The threshold that needs is
+6400 + 135 + 5 + 141.3 ≈ 6690 mV; 6700 is the owner's choice. At 6.70 V the error is 143.9 mV
+(the proportional terms grow ~2 %), and 6700 − 135 − 5 − 143.9 = 6416 mV ≥ 6400 mV.
+6.70 V − 0.135 V = 6.565 V. The cost is runtime (§7.4), unpriced until §12 row 2 logs Ah to
+6.70 V. §12 also measures the increment per pack brand; if it exceeds 135 mV the threshold
+moves again. (With the IRF9540N kept, 117 mΩ is specified only at VGS −10 V; the increment
+would be ≥ 190 mV and 6.55 V would no longer have cleared 6.4 V.)
 
 The governing inequality for the `+5V` LDO, stated in full rather than as a headroom figure:
 
-**`VBAT_OFF − ΔV_dose ≥ 5.00 V + V_dropout`**: 6.55 − 0.135 = 6.415 V ≥ 5.30 V, a margin of
-**+1.115 V** at the 300 mV dropout column.
+**`VBAT_OFF − ΔV_dose ≥ 5.00 V + V_dropout`**: 6.70 − 0.135 = 6.565 V ≥ 5.30 V, a margin of
+**+1.265 V** at the 300 mV dropout column (+1.115 V at 6.55 V, before ruling F-R17).
 
-**The supervisor floor (6.55 V off / 6.75 V on, rested, at VBAT) and the per-pack fuse are the
+**The supervisor floor (6.70 V off / 6.90 V on, rested, at VBAT; ruling F-R17) and the per-pack fuse are the
 documented protection.** NP-F pack protection is vendor-claimed only: no vendor publishes its
 thresholds (battery pass 4). The 2S2P pack and its required ≥ 3.00 V/cell BMS cut-off, which
 this section specified until Step 9e, are gone with the pack. A flat pack makes the box refuse to
@@ -2437,7 +2444,7 @@ recording differ):
 | Hold between doses (Step 9e) | 50 %: 2 × 0.348 A whenever the box is ON and not dosing |
 | Average draw | **3.51 Ah per worst-case 4 h session = 0.88 A** (hold-current pass, 2026-12-06) |
 | Packs | **two NP-F L-series 2S packs, port-less (§7.3), any vendor that passes §12's per-brand rows**; no single pack is named |
-| Runtime | **2 × C_usable / 0.88 A**: about 12.0–13.5 h at 6.6 Ah packs, about 14–16 h at 7.8 Ah (80–90 % usable assumed, unmeasured; §12 row 2 measures it per brand). A pack can be swapped while the other runs the box, so the limit is the number of charged packs, not the session |
+| Runtime | **2 × C_usable / 0.88 A**: about 12.0–13.5 h at 6.6 Ah packs, about 14–16 h at 7.8 Ah (80–90 % usable assumed, unmeasured; §12 row 2 measures it per brand). A pack can be swapped while the other runs the box, so the limit is the number of charged packs, not the session. **Note (ruling F-R17):** these figures assumed usable capacity down to the 6.55 V cutoff. The box now stops at 6.70 V, so it runs shorter, by an amount unknown until §12 row 2 logs Ah to 6.70 V per brand (no NP-F discharge curve is published) |
 
 **A box left ON drains both packs**: about 0.7 A of hold (about 5–6 W) flows whenever the power
 switch is ON, armed or not, and the supervisor cannot stop it. This is handled by checklist
@@ -2741,7 +2748,7 @@ control.
 | Supervisor cannot forge a dose | drive the announcement output continuously while armed; confirm **no** pulse reaches the witness line |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **Dummy block preserves calibration** | calibrate with the dummy block, fit the sensor, recalibrate; confirm the two agree inside the dose CV — this is the claim §6.4 rests on |
 | **Hold transition, measured (Step 9e; a MEASUREMENT row, owner)** — capture phase current at full and at hold, the monostable tail after the last step, the hold ramp, VBAT around both transitions, and the current on a dose's first step (hardware/spice/hold_ramp.cir predicts 0.680 / 0.349 A, the ramp 90 % done 30–82 ms after HOLD rises, and VREF back within 5 % of full 0.56–0.71 ms after a dose starts). **What the tail must do (ruling R-L58):** (i) keep HOLD LOW through any operation, so it must exceed the ≈ 12 ms retrigger time plus the longest STEP pause inside an operation; (ii) never exceed about 100 ms (`VBAT_REST_MS`, and heat). A shorter tail harms neither. **Pass criteria (review 1, I-1 and M-4; R-L58):** measured **cold (about 25 °C)**, the tail lies in **65–100 ms**: about 80–92 ms typ with the BAT54 (87.5–99.6 ms without it, note [3]'s retrigger time; the leakage shortens it, §14), and the window is wide for the tolerance stack (270 nF X7R at −10 %, the last step's phase against the retrigger time, the diode's 25 °C leakage), against requirements of only > ~13 ms and ≤ 100 ms (re-review 1, N-2; R-L59). **A cold tail under 65 ms:** check R_EXT/C_EXT against their tolerance and D5/D6's leakage first, before anything is changed. Measured again **at the thermal row's hot soak** (interior at its limit), the tail is **≥ 30 ms** (left at 30 ms: a healthy board with −10 % C and a maximum-leakage diode can read ≈ 27–33 ms, but a false fail costs only the fallback diode, and the requirement is still met twice over), and scoping HOLD (U17 pin 4) **at that temperature** through a 4-revolution dose and through a PRIME of at least 10 s, **HOLD stays LOW throughout** (cold as well); and **no missed first step** after a hold, at 6.4 V with the tightest tube occlusion (§5.1's torque row). A HOLD rising mid-run is an owner question (a divide-down retrigger or a counter-based tail); a hot tail under 30 ms takes the fallback, a lower-leakage damping diode (§14) | jumper HOLD_G to GND; the current must stay at 0.68 A between doses |
-| **Per-brand NP-F qualification, two samples per brand (Step 9e, row 2)** — usable Ah to 6.55 V at 0.9 A; ΔV across a 0.7 → 1.4 A step (settles §5.4's assumed 100 mΩ); off-charger voltage ≤ 8.45 V; the pack's own cut-off, recorded only; **and no USB or other port besides the NP-F terminals: a ported pack does not qualify (§7.3)** | a known 50 mΩ series resistor must read as +50 mΩ |
+| **Per-brand NP-F qualification, two samples per brand (Step 9e, row 2)** — usable Ah down to **6.70 V** (the cutoff since ruling F-R17; 6.55 V before) at 0.9 A, logged per pack brand. This prices F-R17's runtime cost, which is otherwise unpriced: no NP-F vendor publishes a discharge curve; ΔV across a 0.7 → 1.4 A step (settles §5.4's assumed 100 mΩ); off-charger voltage ≤ 8.45 V; the pack's own cut-off, recorded only; **and no USB or other port besides the NP-F terminals: a ported pack does not qualify (§7.3)** | a known 50 mΩ series resistor must read as +50 mΩ |
 | **The dose increment at VBAT, per pack brand (Step 9e review 1, I-2; a MEASUREMENT row)** — on each qualified brand, scope VBAT across a dose, hold to full current, with one pack supplying; record the increment against §5.4's 135 mV (a 25 °C, cold-fuse figure on an assumed 100 mΩ). An increment above 135 mV eats the 15 mV left for measurement error and goes to the owner with `VBAT_OFF_MV` | a known 50 mΩ added in the pack lead must raise it by ≈ 33 mV (0.664 A × 50 mΩ) |
 | **SWIT S-7000F plate (Step 9e)** — contact and lead resistance at 1.5 A, measured wire gauge, insertion cycles, temperature rise | a shunt of known resistance in place of the plate |
 | **OR hot-swap under a dose (Step 9e)** — pull and reseat each pack during doses: VBAT dip, no reset, and steady reverse current into the lower pack < 1 mA (shunt in each lead) | jumper one ideal-diode FET's D–S; reverse current must appear |
