@@ -585,7 +585,7 @@ floor costs it nothing. **State the requirement, not the topology** — the same
 
 *Why the bound (added 2026-12-06, Step 9f; worst case added in fix round 1).* Our LOW is
 `U9`'s phototransistor sinking that pull-up through two 100 Ω resistors in series, `wl-sync`'s
-own and our `R20`, so the LOW at `wl-sync`'s pin is `U9`'s VCE(sat) plus the line current
+own and our `R21`, so the LOW at `wl-sync`'s pin is `U9`'s VCE(sat) plus the line current
 through 200 Ω. **The threshold it is held under** is `wl-sync`'s receiver: an SN74LVC541A
 channel, **V_IL max 0.8 V** (the figure `wl-sync`'s own `gen_breakout_taskpc_digital.py` note
 cites). Less a **0.15 V guard band** for ground offset and noise at that input, the
@@ -675,7 +675,7 @@ total is a lower bound on fluid delivered"* — from a bound to a measurement.
 | Dose queue depth | 15. **Saturates — never wraps.** Overflow latches `QUEUE_OVERFLOW` until the supervisor clears it — see below |
 | Hardware re-trigger inhibit | **50 ms counted from dose COMPLETION**, off the crystal step clock, independent of firmware — see below |
 | Minimum LOW between dose pulses | **50 ms** — follows from the two rows above, and is what keeps consecutive doses from merging into an apparent stuck-HIGH fault (§2.2) |
-| Minimum LOW between **commands** at `J4` | **≥ 5 ms** (added 2026-12-06, Step 9f review M-2) — `U6` turns off in ~2 ms into `R16`'s 100 kΩ (§4.1), so two commands closer than that reach the sequencer as one edge and one dose is lost. Owed to `wl-sync`'s burst (§11.1) and to the kiosk |
+| Minimum LOW between **commands** at `J4` | **≥ 5 ms** (added 2026-12-06, Step 9f review M-2) — `U6` turns off in ~2 ms into `R17`'s 100 kΩ (§4.1), so two commands closer than that reach the sequencer as one edge and one dose is lost. Owed to `wl-sync`'s burst (§11.1) and to the kiosk |
 
 > **Why the limiter counts from dose COMPLETION — corrected 2026-09-12 by Task 7's review.**
 > This table used to say "250 ms minimum re-trigger interval" and "max sustained 4 doses/s",
@@ -737,9 +737,9 @@ truthful about timing rather than about intent.
 ```
   CABLE SIDE: CHASSIS-referenced, never +5 V or GND              ║  INTERNAL SIDE: GND
                                                                  ║
-J6 ══coax══ J4 ── FB1 ── R14 100 Ω ──┬───────┬── R15 3.6 kΩ ── U6 LED ─┐  ║        +5 V
-            │                         │       │                         │  ║          │ R16 100 kΩ
-            │                     D2 BAT54  TVS1 CDSOD323-T08L          │  ║  U6 photo-├── REWARD_IN_RAW ── 74HCT14 ── REWARD_IN
+J6 ══coax══ J4 ── FB1 ── R15 100 Ω ──┬───────┬── R16 3.6 kΩ ── U6 LED ─┐  ║        +5 V
+            │                         │       │                         │  ║          │ R17 100 kΩ
+            │                     D4 BAT54  TVS1 CDSOD323-T08L          │  ║  U6 photo-├── REWARD_IN_RAW ── 74HCT14 ── REWARD_IN
             │                  (both K: line, A: RWD_RTN)               │  ║  transistor   (Schmitt, inverting)
             │                         │       │                         │  ║          │
             │                         └───────┴──────── RWD_RTN ────────┘  ║         GND
@@ -750,24 +750,24 @@ J6 ══coax══ J4 ── FB1 ── R14 100 Ω ──┬──────�
 
 The isolation boundary runs through **U6** (TLP291(GB,E), ruling R-L61): its LED and
 everything between `J4`'s centre pin and `J4`'s shell sit on the cable side, referenced to
-`CHASSIS`, and touch neither `+5V` nor `GND`; its phototransistor, `R16` and the 74HCT14 are
+`CHASSIS`, and touch neither `+5V` nor `GND`; its phototransistor, `R17` and the 74HCT14 are
 on `GND` (§7.2). The LED current returns through `RWD_RTN`, which meets `CHASSIS` only through
 the net tie `NT1`, whose `CHASSIS` pad is tracked to `J4`'s own shell pad (a layout rule, plan
 Task 12 — the net tie alone only keeps `RWD_RTN` its own net), and from there through the
-braid to `wl-sync`'s DGND — the reference its 74HCT32 drives against. `D2` is a single BAT54
+braid to `wl-sync`'s DGND — the reference its 74HCT32 drives against. `D4` is a single BAT54
 (Nexperia `BAT54,215`), anode on `RWD_RTN`, cathode on the line: it holds the LED's reverse
 voltage to one Schottky drop if the line goes below the shell, inside the TLP291's VR = 5 V
 (Toshiba TLP291 data sheet, 2014-09-22, p.3).
 
 **Positive transients: `TVS1` (fix round 1, ruling R-L62).** In normal drive nothing stresses
 the line: the 74HCT32's output is 0 to VCC with VCC ≤ 5.5 V (TI SCLS064G, recommended
-operating conditions), which puts 1.2 mA in the LED (IF max 50 mA) and 5.5 V across `D2`
+operating conditions), which puts 1.2 mA in the LED (IF max 50 mA) and 5.5 V across `D4`
 (VR 30 V). But §7.5 ES-001 states the panel threat — 8 kV IEC 61000-4-2 — and a positive
-strike on the centre pin reaches `RWD_IN_PROT` through `R14`'s 100 Ω and meets `D2`
+strike on the centre pin reaches `RWD_IN_PROT` through `R15`'s 100 Ω and meets `D4`
 reverse-biased: without a TVS, the BAT54's **30 V** VR (Nexperia Table 5, no avalanche or ESD
 rating) is the binding rating on this line. *(An earlier version of this paragraph said no
 document gives a source for a positive clamp; §7.5 does.)* So `TVS1`, a Bourns
-**CDSOD323-T08L** (data sheet REV. 04/25/23), sits beside `D2`, cathode on the line, anode on
+**CDSOD323-T08L** (data sheet REV. 04/25/23), sits beside `D4`, cathode on the line, anode on
 `RWD_RTN`:
 
 | Question (R-L62) | Answer, from the data sheet |
@@ -775,7 +775,7 @@ document gives a source for a positive clamp; §7.5 does.)* So `TVS1`, a Bourns
 | Standoff ≥ 5.5 V | VWM **8.0 V**; VBR ≥ 8.5 V at 1 mA |
 | IEC 61000-4-2 rating | **±8 kV contact** (minimum), ±15 kV air |
 | Leakage | **≤ 2 µA at VWM**, so no more at the line's ≤ 5.5 V: ≤ 0.2 % of 1.03 mA, ≤ 0.3 % of the kiosk's 0.68 mA |
-| Capacitance | **1.0 pF typical** at 0 V, 1 MHz (no maximum published): 0.1 ns against `R14` |
+| Capacitance | **1.0 pF typical** at 0 V, 1 MHz (no maximum published): 0.1 ns against `R15` |
 | What it clamps to | VC ≤ 13.4 V at 1 A; 18.3 V typical at 15 A (8/20 µs) — under the BAT54's 30 V |
 
 `hardware/spice/bnc_loops.py` carries its worst-case leakage (2 µA at 5.5 V) and its 1 pF:
@@ -798,7 +798,7 @@ DC load of ~4.9 kΩ — the high-impedance logic input `R203`'s comment assumes.
 plus clamp is this lab's panel convention.
 
 **The CTR argument (corrected 2026-12-06, fix round 1, ruling R-L61).** The TLP291 is a
-phototransistor coupler: its output is CTR × IF. `R16` = 100 kΩ needs 5 V / 100 kΩ = 50 µA of
+phototransistor coupler: its output is CTR × IF. `R17` = 100 kΩ needs 5 V / 100 kΩ = 50 µA of
 collector current to pull `REWARD_IN_RAW` fully LOW, which is **CTR ≥ 4.9 % at 1.03 mA**, and
 **CTR ≥ 7.4 % at 0.68 mA** — the kiosk's guaranteed worst-case drive (`wl-touchtrain`:
 74AHCT1G126, VOH 3.8 V at −8 mA). **`U6` is ordered as Rank GB**, because GB is the only rank
@@ -814,7 +814,7 @@ kiosk's 0.68 mA, but 30 % at 1 mA against 7.4 % at 0.68 mA is a short extrapolat
 per-board row **confirms** it on every board, at ambient and at the hot soak (REWARD_IN must
 switch at ≤ 0.5 mA). The LED current cannot be raised for margin: it is fixed by `R203`'s
 premise above. If a board fails that row, the fix is a logic-output coupler, not a larger
-`R16`. The 74HCT14 is a Schmitt trigger, so the slow phototransistor edge still gives one
+`R17`. The 74HCT14 is a Schmitt trigger, so the slow phototransistor edge still gives one
 clean edge.
 
 The earlier "TLP2361-class" wording is **retired**: a TLP2361 is a logic-output coupler
@@ -1208,15 +1208,22 @@ pack supplying is the worst case:
 |---|---|---|
 | Pack + plate + wiring | ~100 mΩ | this section's prior assumption; unmeasured for NP-F (§12 row 2 measures it) |
 | Fuse, Littelfuse 0297003 (MINI 297, 3 A) | 33.75 mΩ | typical cold resistance, datasheet REV11042021. Littelfuse also publishes 153 mV typ at the 3 A rating (≈ 51 mΩ hot); at ~0.9 A the fuse is ≈ cold (≈ +1 mV) |
-| Ideal-diode FET, Vishay SI4435DDY | ≤ 35 mΩ | at VGS −4.5 V (68841, S09-0863-Rev. C) |
-| Q1, Vishay SI4435DDY | ≤ 35 mΩ | same (R-L56 2: it replaces the IRF9540N) |
+| Ideal-diode FET, Vishay SI4435DDY (Step 9e) | ≤ 35 mΩ | at VGS −4.5 V (68841, S09-0863-Rev. C). **Since Step 9g the Vishay SiR167DP: ≤ 9.3 mΩ** at VGS −4.5 V (76017, S18-0209-Rev. A) |
+| Q1, Vishay SI4435DDY (Step 9e) | ≤ 35 mΩ | same (R-L56 2: it replaces the IRF9540N). **Since Step 9g the SiR167DP, ≤ 9.3 mΩ** |
 | Feedthrough conductor | — | not published; a solid pin, treated as negligible |
-| **Total** | **≈ 204 mΩ** | |
+| **Total** | **≈ 204 mΩ** (Step 9e); **≈ 152 mΩ** with the SiR167DP | |
 
 **ΔV_dose ≈ 0.664 A × 0.204 Ω = 135 mV.** **135 mV holds under stated conditions, not as a
 bound:** 25 °C, a cold fuse, and an *assumed* 100 mΩ for pack, plate and wiring, which carries
 most of the uncertainty. The SI4435DDY's 35 mΩ is its 25 °C maximum; at 40 °C its normalised
 RDS(on) adds about 6 %, ~4 mV across the two FETs, and the fuse ~1 mV.
+
+**Step 9g (ruling R-L63): 135 mV is KEPT AS A BOUND.** The SiR167DP gives 0.664 A × 0.152 Ω
+≈ **101 mV** under the same conditions, so every threshold below, and firmware's budget built on
+135 mV, stand unchanged and now carry ~34 mV in hand. (While the LTC4412HV regulates its FET's
+drop to VFR, ~20 mV, below about 2 A, the ideal diode adds even less than 9.3 mΩ × ΔI.) The
+firmware model's 35 mΩ per FET (`wl_juicer/supervisor.py`, `tests/supervisor_board.py`) is the
+Step 9e part and is now the pessimistic side; it was left for the firmware task to restate.
 
 **`VBAT_OFF_MV = 6700`, `VBAT_ON_MV = 6900` (ruling F-R17, owner, 2026-12-06; no hardware
 change).** Until then they were 6550 and 6750 (R-L56 2, R-L57): 6.55 V − 0.135 V = 6.415 V
@@ -1248,7 +1255,9 @@ thresholds (battery pass 4). The 2S2P pack and its required ≥ 3.00 V/cell BMS 
 this section specified until Step 9e, are gone with the pack. A flat pack makes the box refuse to
 arm — witness line to FAULT (§2.2) — rather than brown out mid-dose.
 
-Datasheets read for this section's figures (Step 9e): Vishay SI4435DDY, document 68841,
+Datasheets read for the Step 9g figures: Vishay SiR167DP, document 76017, S18-0209-Rev. A
+(19-Feb-18), and its PSpice model's ECN S18-1217 Rev. A. Datasheets read for this section's
+figures (Step 9e): Vishay SI4435DDY, document 68841,
 S09-0863-Rev. C; Littelfuse MINI 297 (0297 series), REV11042021; ADI LTC4412HV,
 `4412hvfs.pdf` (https://www.analog.com/media/en/technical-documentation/data-sheets/4412hvfs.pdf,
 downloaded 2026-12-06, 181,317 bytes, SHA-256
@@ -2522,9 +2531,9 @@ the cables and the fluid.
 - **Internal circuitry floats relative to the enclosure** — the input optocoupler and the
   isolated output see to that. **The isolation boundary runs through `U6` and `U9`** (both
   TLP291): everything between a BNC's centre pin and its shell — `J4`/`J5`, `FB1`/`FB2`,
-  `R14`, `R15`, `R20`, the clamps `D2`/`D3`, the TVSs `TVS1`/`TVS2`, `U6`'s LED, `U9`'s
+  `R15`, `R16`, `R21`, the clamps `D4`/`D5`, the TVSs `TVS1`/`TVS2`, `U6`'s LED, `U9`'s
   phototransistor — is `CHASSIS`-referenced and touches neither `+5V` nor `GND`; `U6`'s
-  phototransistor, `R16`, `U7`, `R19`, `U9`'s LED and `U8` are on `GND`. Each loop returns
+  phototransistor, `R17`, `U7`, `R20`, `U9`'s LED and `U8` are on `GND`. Each loop returns
   at its **own** shell: `RWD_RTN` meets `CHASSIS` only through the net tie `NT1`, `WIT_RTN`
   only through `NT2` (§4.1, §2.2; `tests/test_isolation_boundary.py`). The ties keep each
   return its own net, which is all DRC can hold; that each lands at its own shell is a
@@ -2568,7 +2577,46 @@ are charged off the box. Each pack conductor enters through its own feedthrough 
 enclosure wall (CTS Tusonix 4400-093LF, 10 nF, 10 A, case bonded to the wall), lands on a JST VH
 connector, passes a 3 A MINI blade fuse (Littelfuse 0297003.WXNV, 1000 A interrupting rating at
 32 VDC), and is ORed onto the board rail by a linear ideal-diode controller and P-FET per pack
-(ADI LTC4412HV, Vishay SI4435DDY). A pack can be swapped while the other runs the box.
+(ADI LTC4412HV; Vishay SiR167DP since Step 9g, SI4435DDY at Step 9e). A pack can be swapped
+while the other runs the box.
+
+**Step 9g (ruling R-L63): the power path is hardened against three defects the power-path
+verification found** (`hardware/spice/power_path.py` re-runs each, BEFORE and AFTER;
+`tests/test_power_path.py` checks the topology by role, `tests/test_spice_power_path.py` the
+waveforms):
+
+- **Q1 is soft-started.** SW1 used to drive Q1's gate directly, so every switch-on charged
+  VBAT's ~88 µF bulk through Q1 at 63–118 A in the verification (57.7 A in this bench), past the SI4435DDY's 50 A IDM. SW1 now reaches
+  Q1's gate (`PWR_GATE`) through 100 kΩ, with 100 nF gate-to-source and 10 nF gate-to-drain
+  (both 50 V X7R). The 10 nF Miller capacitor sets the ramp: inrush ≈ C_bulk × I_R / C_gd ≈
+  88 µF × ~60 µA / 10 nF ≈ 0.5 A plus the load, **1.26 A peak** simulated, VBAT 90 % in 7.0 ms;
+  a pack hot-plugged with SW1 already on gives the same 1.26 A through Q1 (the 8.5 A seen in
+  the fuse is the 100 nF PACK_x and VCELL caps). VGS(Q1) stays within −8.3 … 0 V, including
+  hot-plug, against ±25 V (±20 V held). **Switch-off is slow by design: Q1 is off ~21 ms after
+  SW1 leaves ON** (RC through 110 nF), dissipating ≤ 6.1 W peak and 12.5 mJ at dose current.
+  Nothing depends on a fast switch-off: SW1 is the operator's power switch, not an interlock (this spec gives it no other job) —
+  arming, the witness line and the step inhibit act through the logic (§2.2, §4.3), and the
+  supervisor's floor through firmware.
+- **The three FETs are the Vishay SiR167DP** (P-ch, −30 V, VGS ±25 V, **IDM −120 A at
+  100 µs**, ≤ 9.3 mΩ at −4.5 V, PowerPAK SO-8; 76017, S18-0209-Rev. A). A plate short on the
+  supplying pack feeds VBAT's bulk backwards through Q1 and that pack's ideal-diode FET until
+  the LTC4412HV turns it off; the first microsecond is set by the lead's inductance and the
+  loop resistance, not by any controller. Simulated **peak 78.1 A at 0.1 µH, 61–69 A at
+  0.2 µH, 34–45 A at 1 µH, 23–35 A at 2 µH** (all corners), above 1 A for 10–72 µs, against
+  IDM 120 A (≥ 1.54×; held to 80 A). This was option (ii) of R-L63 (b): a FET with a higher
+  pulsed rating, whose data sheet answers the question. A controller with a documented fast
+  reverse turn-off (option i, iii) cannot bound the first-microsecond peak, and its data sheet
+  could not be read from this network.
+- **A surge Schottky, onsemi MBRS540T3G (40 V, 5 A, IFSM 190 A, SMC; MBRS540T3/D Rev. 13),
+  from GND (anode) to each fused PACK_x (cathode).** When the ideal-diode FET turns off, the
+  lead's current now has a path; at 2 µH PACK_x rang to −14.5 V (past the LTC4412HV's −14 V
+  VIN limit) and now stays above **−0.80 V** at every inductance and corner.
+
+Part-level detail, stock and price: `hardware/part-selection.md` §12. The new parts are the
+power sheet's R14, C29, C30, D2 and D3, so later sheets renumber: interface R14–R20 → R15–R21,
+C29–C30 → C31–C32, D2–D3 → D4–D5; sequencer R21–R57 → R22–R58, C31–C79 → C33–C81, D4–D6 →
+D6–D8; drive R58–R85 → R59–R86, C80–C90 → C82–C92, D7 → D9; sensors R86–R112 → R87–R113,
+C91–C101 → C93–C103, D8–D9 → D10–D11. Other prefixes do not move.
 
 Datasheets read for these parts (Step 9e): ADI `4412hvfs.pdf`, analog.com, downloaded
 2026-12-06, no revision letter printed (the owner's condition on the LTC4412HV, R-L56 1; its
@@ -2708,7 +2756,7 @@ too; it is the same open assembly item.
 | Rule | Constraint | Why it applies here |
 |---|---|---|
 | CK-001/002/003 | Step clock on an **inner layer**, net **< 100 mm**, and **≥ 10 mm from either BNC** | §4.2's crystal + 74HC4060 chain is a clock. This design treated it purely as timing and never as an emitter |
-| ES-001 | Each BNC's clamp and TVS (`D2`+`TVS1` at `J4`, `D3`+`TVS2` at `J5`), the sensor-rail TVS and the status link's TPD2E1B06 (at `J12`) **within 10 mm** of the connector it protects | 8 kV IEC 61000-4-2 is 37.5 GA/s; each nH of path inductance is ~37.5 V of overshoot |
+| ES-001 | Each BNC's clamp and TVS (`D4`+`TVS1` at `J4`, `D5`+`TVS2` at `J5`), the sensor-rail TVS and the status link's TPD2E1B06 (at `J12`) **within 10 mm** of the connector it protects | 8 kV IEC 61000-4-2 is 37.5 GA/s; each nH of path inductance is ~37.5 V of overshoot |
 | ES-002 | **BNC clamps and TVSs (amended 2026-12-06, Step 9f):** each anode reaches **its own BNC's shell** through its return net (`RWD_RTN`/`WIT_RTN`) and that loop's net tie, short and wide — **no `GND` via at these parts**. The sensor-rail TVS keeps **≥ 2 ground vias within 3 mm** of its ground pad; the status link's TPD2E1B06 takes its vias to the `GND_ISO` island (ISO-KO), never to `GND` or `CHASSIS` | Two parallel paths halve the inductance; a `GND` via on a BNC clamp would put the strike — and the loop — back on the internal 0 V that R-L60 took them off |
 | ISO-KO | **Status-isolator keep-out:** no copper on any layer between the isolator's pin rows; the `GND_ISO` island (the isolator's side 2, its VCC2 capacitor, the BAT54C, the TPD2E1B06, the TXD series resistor, J12 pads 1–3) **≥ 8 mm** from side-1 copper, inner planes cut back under it. (the TPD2E1B06's ES-002 vias go to the `GND_ISO` island, not to a plane) | SLLSER9E §5.6: CLR and CPG 8 mm for DW. The DC isolation and the ≈ 0.4 pF CIO hold on the board only if nothing bridges under the isolator; a GND plane under the island adds tens of pF (2 cm² over 0.2 mm of prepreg ≈ 39 pF) from the computer's earth to the box's 0 V |
 | VS-001 | Stitching-via pitch **≤ 12 mm** | λ/20 at the lowest cavity mode of a ~120 × 100 mm board (EE-001: `f₁₀ ≈ 596 MHz`, `f₀₁ ≈ 715 MHz`) |
@@ -2949,9 +2997,9 @@ control.
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **The trim's offcut, once per sensor batch (Task 5c)** — the trim leaves the pigtail's spare length, so the conductor can be measured directly; the loop cannot be closed at the sensor end, where it is moulded in. Measure the red conductor's resistance 4-wire on the offcut (≥ 0.25 m for a milliohm meter), at 20–25 °C, and convert to Ω/m. The loop is red + blue, so this assumes the blue is the same gauge, as it is in an ordinary 4-core cable; if the two look different, measure the blue too and use installed length × (red + blue Ω/m) in place of 2 × installed length × Ω/m below. Then **2 × installed length × Ω/m must be ≤ 0.71 Ω**; at the 0.5 m maximum that is **Ω/m ≤ 0.71**. The 0.71 Ω is set by the divider, not by the trim: it is the 1.07 kΩ / 3.36 kΩ divider's whole low-side budget at 60 mA (0.887 Ω), less 0.12 Ω for the mated J8 contacts and board copper, divided by 1.0786 for a 40 °C conductor (lab ambient 25 ± 15 °C). AWG 32 at 0.5 m is 0.54 Ω (passes, 76 % of the budget); AWG 34 at 0.5 m is 0.86 Ω (fails; it would need ≤ 0.415 m). 0.65 m of AWG 32 is 0.70 Ω and would pass, which is why the length row exists. A batch that fails needs a decision before any sensor from it is fitted: a shorter trim, or a different divider. **The same Ω/m decides J8's crimp (§6.4, for Task 11):** JST XH contacts are rated only down to AWG 30, so a conductor thinner than AWG 30 (Ω/m well above AWG 30's 0.34; AWG 32 reads about 0.54) means the contact/connector choice must change before any sensor from the batch is terminated | measure a known length of AWG 34 the same way and confirm the computed value fails. A method that cannot tell 0.54 Ω/m from 0.86 Ω/m is not measuring the conductor |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **`+5V_ABD` at the sensor connector, on every built board (Task 5c)** — with the trimmed pigtail mated and the sensor running, measure `+5V_ABD` between J8 pins 1 and 2 on the board side. **The meter must be accurate to ±2 mV or better at 5.2 V, every term included** (% of reading, counts, and its calibration state at the bench's temperature). For example, ±(0.025 % + 2 counts) with 0.1 mV counts is ±1.5 mV and qualifies; ±(0.05 % + 2 counts) on a 6.000 V range with 1 mV counts is ±4.6 mV and does not. The limits below are already tightened by that ±2 mV. **Copper basis, the design allowance's own (§6.4):** 0.04 Ω for the mated J8 contact pair, and the allowance's whole 0.08 Ω of board copper taken as the GND return from J8 pin 2 to U3's GND, because the `+5V_ABD` side is inside U3's loop (R9 is Kelvin-tapped at J8 pin 1). No separate layout limit is needed beyond the 0.08 Ω the allowance already assumes. **LOW:** the reading less **60 mA × (the installed loop resistance from the row above × 1.08 for a 40 °C conductor + 0.12 Ω)** must be ≥ **4.802 V**. Use the ABD05's maximum 60 mA, not its measured draw, because the window was sized at the maximum. A reading at J8 sees neither the mated contacts nor the pigtail, and sees the GND return only at the sensor's actual current, which is why all of it is subtracted at 60 mA (conservative by at most 4.8 mV). For 0.5 m of AWG 32 (a 0.538 Ω loop) the subtraction is 42.1 mV, so J8 must read ≥ **4.845 V**. **HIGH:** the reading itself, with nothing subtracted, must be ≤ **5.193 V**. That is 5.200 V, less 4.8 mV for the GND return an idle sensor's pin sits above the reading (60 mA × 0.08 Ω), less the meter's 2 mV, rounded down. The window takes its high corner with no drop because the sensor may draw almost nothing; subtracting the drop on this side too would pass a board that overdrives an idle sensor. **A board at the worst-case design corner passes both limits even with the meter 2 mV against it.** At the LOW corner U3 regulates 4.8532 V; with 60 mA through the full 0.08 Ω return the reading is 4.8484 V, and at most 2 mV low that is 4.8464 V against 4.845 V (+1.4 mV). At the HIGH corner U3 regulates 5.1900 V; the reading is at most that, and at most 2 mV high that is 5.19205 V against 5.193 V (+0.95 mV). **The tightest meter that can work is about ±2.5 mV:** the HIGH corner leaves only 5.15 mV between 5.1900 V and the unguarded 5.1952 V, and a guard band spends its accuracy twice, once in the limit and once in the reading. ±2 mV is the requirement so that the rounded limits still pass | before measuring, read a calibrated reference, itself good to ±1 mV, set 4 mV outside each limit: 5.197 V, and 4 mV under the board's J8 LOW threshold (4.841 V for 0.5 m of AWG 32). Confirm both read as failing. A meter that cannot fail a value 4 mV outside the limits cannot enforce this row |
 | Disconnection recorded as FAULT | unplug the BNC; confirm FAULT appears in the sync record |
-| **Both BNC interfaces work in a floating box (Step 9f, ruling R-L60)** — on the battery only: **nothing on `J11`** (SWD) or any other earthed cable, observed with a **battery-powered or differential scope** only. First confirm the box floats: `GND`–`CHASSIS` reads **1 MΩ** (`R13`) on an ohmmeter with the packs out and both BNCs unplugged. Then, with both coaxes to `wl-sync` (its pull-up on `J5B` at 10 kΩ) and the box armed: a 199 ms manual command puts **~1.0 mA** through `U6`'s LED for the whole command (≈ 103 mV across `R14`), `REWARD_IN` goes HIGH for the whole command, a dose follows, and the witness at `wl-sync` stays LOW until the rotor moves; `GND` against `CHASSIS` stays within millivolts throughout. Repeat with the reward cable unplugged: the witness stays LOW, `GND` stays put. **Witness LOW — requirement: ≤ 0.65 V** (`wl-sync`'s 0.8 V V_IL less the 0.15 V guard band, §2.3; worst case at Toshiba's limits 0.40 V at 10 kΩ at 25 °C, 0.46 V at the 66 °C interior limit; 10 kΩ is the recommended pull-up, above the 4.7 kΩ floor). **Screen: ≤ 0.30 V** at 10 kΩ — a typical board reads ~0.22 V; a board between the screen and the requirement is inside Toshiba's limits and passes, and is recorded as atypical for the ageing row. (`hardware/spice/bnc_loops.py` predicts 1.01 mA, 0.22 V typical, 0 V.) | earth `GND` to `CHASSIS` through a 0.1 Ω link (as an SWD probe or scope ground does) and repeat: **every reading must be unchanged** — the fixed loops do not use `GND`. Then show that the measurement can see which return a loop uses: drive `J4`'s centre from a bench supply whose return is clipped to **board `GND`**, not to `J4`'s shell, and confirm **I_LED ≈ 0** (≈ 0 V across `R14`) — the LED's only return is its own shell, so a `GND`-referenced source lights nothing. *(This replaces "float a pre-Step-9f board", which no build will have; review M-3.)* |
-| **Per-board input threshold (Step 9f; ruling R-L61; §4.1's CTR argument)** — on every board, drive `J4`'s centre from a bench supply **returned to `J4`'s shell (`CHASSIS`)**, through a series resistor stepped so the LED current rises from 0 in 0.05 mA steps (read across `R14`); record the current at which `REWARD_IN` goes HIGH. **Requirement: it switches at ≤ 0.5 mA**, at lab ambient **and again at the thermal row's hot soak** (CTR falls with temperature: Toshiba p.7, IC–Ta). Rank GB is **guaranteed** at the input's operating point (p.4: saturated CTR ≥ 30 % at IF = 1 mA, 6× the 4.9 % needed at 1.03 mA); this row **confirms** that the guarantee extends to the kiosk's 0.68 mA (74AHCT1G126 VOH 3.8 V, 7.4 % needed), with margin. A supply returned to board `GND` lights nothing — correct behaviour (the LED returns only to its own shell), not a failure | with the LED current set to 0.3 × the measured switching current, confirm `REWARD_IN` stays LOW: a threshold that is not monotonic in current is not a threshold |
-| **Witness CTR, temperature and ageing (Step 9f, ruling R-L60)** — `U9`'s LED is lit for hours (LOW is the armed idle state), and a phototransistor coupler's CTR falls with LED current-hours and with temperature. On the first board, at the thermal row's hot soak and at lab ambient, with a **4.7 kΩ** pull-up (the §2.3 floor, ruling R-L64) at `wl-sync`, measure the witness LOW at `wl-sync`'s pin. **Requirement: ≤ 0.65 V**, at lab ambient and at the hot soak (V_IL 0.8 V less the 0.15 V guard band; worst case at Toshiba's limits 0.505 V at 25 °C and 0.564 V scaled to the 66 °C interior limit, §2.3 — so a hot-soak reading above ~0.56 V is past even the scaled worst case and calls for the headroom measurement below before the board is accepted). **Screen: ≤ 0.40 V** at ambient (a typical board reads ~0.32 V); between the screen and the requirement the board passes and is flagged for the ageing re-measure. **Headroom, measured by `wl-sync`'s decoder, not a meter:** reduce `U9`'s LED drive (a series resistor added to `R19`) in steps until `wl-sync`'s decoder no longer reads a valid armed-idle LOW; the LED current at the last step it did, against the nominal 8.1 mA, is the board's CTR headroom. **Record it, and record the date: re-measure after 1000 h armed** to see how much of the headroom ageing has spent | at the first reduced drive the decoder rejected, confirm `wl-sync`'s record shows that state as **FAULT** (HIGH beyond `T_fault`, or the HIGH-with-short-LOWs event), not as an armed idle — a decoder that keeps reporting armed-idle on a line it cannot read as LOW would hide exactly the ageing this row exists to see |
+| **Both BNC interfaces work in a floating box (Step 9f, ruling R-L60)** — on the battery only: **nothing on `J11`** (SWD) or any other earthed cable, observed with a **battery-powered or differential scope** only. First confirm the box floats: `GND`–`CHASSIS` reads **1 MΩ** (`R13`) on an ohmmeter with the packs out and both BNCs unplugged. Then, with both coaxes to `wl-sync` (its pull-up on `J5B` at 10 kΩ) and the box armed: a 199 ms manual command puts **~1.0 mA** through `U6`'s LED for the whole command (≈ 103 mV across `R15`), `REWARD_IN` goes HIGH for the whole command, a dose follows, and the witness at `wl-sync` stays LOW until the rotor moves; `GND` against `CHASSIS` stays within millivolts throughout. Repeat with the reward cable unplugged: the witness stays LOW, `GND` stays put. **Witness LOW — requirement: ≤ 0.65 V** (`wl-sync`'s 0.8 V V_IL less the 0.15 V guard band, §2.3; worst case at Toshiba's limits 0.40 V at 10 kΩ at 25 °C, 0.46 V at the 66 °C interior limit; 10 kΩ is the recommended pull-up, above the 4.7 kΩ floor). **Screen: ≤ 0.30 V** at 10 kΩ — a typical board reads ~0.22 V; a board between the screen and the requirement is inside Toshiba's limits and passes, and is recorded as atypical for the ageing row. (`hardware/spice/bnc_loops.py` predicts 1.01 mA, 0.22 V typical, 0 V.) | earth `GND` to `CHASSIS` through a 0.1 Ω link (as an SWD probe or scope ground does) and repeat: **every reading must be unchanged** — the fixed loops do not use `GND`. Then show that the measurement can see which return a loop uses: drive `J4`'s centre from a bench supply whose return is clipped to **board `GND`**, not to `J4`'s shell, and confirm **I_LED ≈ 0** (≈ 0 V across `R15`) — the LED's only return is its own shell, so a `GND`-referenced source lights nothing. *(This replaces "float a pre-Step-9f board", which no build will have; review M-3.)* |
+| **Per-board input threshold (Step 9f; ruling R-L61; §4.1's CTR argument)** — on every board, drive `J4`'s centre from a bench supply **returned to `J4`'s shell (`CHASSIS`)**, through a series resistor stepped so the LED current rises from 0 in 0.05 mA steps (read across `R15`); record the current at which `REWARD_IN` goes HIGH. **Requirement: it switches at ≤ 0.5 mA**, at lab ambient **and again at the thermal row's hot soak** (CTR falls with temperature: Toshiba p.7, IC–Ta). Rank GB is **guaranteed** at the input's operating point (p.4: saturated CTR ≥ 30 % at IF = 1 mA, 6× the 4.9 % needed at 1.03 mA); this row **confirms** that the guarantee extends to the kiosk's 0.68 mA (74AHCT1G126 VOH 3.8 V, 7.4 % needed), with margin. A supply returned to board `GND` lights nothing — correct behaviour (the LED returns only to its own shell), not a failure | with the LED current set to 0.3 × the measured switching current, confirm `REWARD_IN` stays LOW: a threshold that is not monotonic in current is not a threshold |
+| **Witness CTR, temperature and ageing (Step 9f, ruling R-L60)** — `U9`'s LED is lit for hours (LOW is the armed idle state), and a phototransistor coupler's CTR falls with LED current-hours and with temperature. On the first board, at the thermal row's hot soak and at lab ambient, with a **4.7 kΩ** pull-up (the §2.3 floor, ruling R-L64) at `wl-sync`, measure the witness LOW at `wl-sync`'s pin. **Requirement: ≤ 0.65 V**, at lab ambient and at the hot soak (V_IL 0.8 V less the 0.15 V guard band; worst case at Toshiba's limits 0.505 V at 25 °C and 0.564 V scaled to the 66 °C interior limit, §2.3 — so a hot-soak reading above ~0.56 V is past even the scaled worst case and calls for the headroom measurement below before the board is accepted). **Screen: ≤ 0.40 V** at ambient (a typical board reads ~0.32 V); between the screen and the requirement the board passes and is flagged for the ageing re-measure. **Headroom, measured by `wl-sync`'s decoder, not a meter:** reduce `U9`'s LED drive (a series resistor added to `R20`) in steps until `wl-sync`'s decoder no longer reads a valid armed-idle LOW; the LED current at the last step it did, against the nominal 8.1 mA, is the board's CTR headroom. **Record it, and record the date: re-measure after 1000 h armed** to see how much of the headroom ageing has spent | at the first reduced drive the decoder rejected, confirm `wl-sync`'s record shows that state as **FAULT** (HIGH beyond `T_fault`, or the HIGH-with-short-LOWs event), not as an armed idle — a decoder that keeps reporting armed-idle on a line it cannot read as LOW would hide exactly the ageing this row exists to see |
 | Prime/purge produce no phantom doses | prime for 30 s; confirm zero dose pulses recorded |
 | **Priming at session start (added 2026-12-05, with the sensor deferred)** — before every session, prime **5–10 mL** through the line with `PRIME`: about one to two volumes of §8's delivery line (a 2.5 m run holds 5.0 mL), and the same 5–10 mL that published lab protocols run to clear air before calibration and before each session (`.superpowers/sdd/2026-09-12-wl-juicer/research-air-in-reward-lines.md` §1, §4). Stop only once fluid leaves the spout with no air visible in the translucent line. Bring refrigerated juice to room temperature first, since cold fluid outgasses as it warms (same note, §1) | start a session with the line deliberately purged to air and not primed, and weigh its first doses (singly, or in groups of five): they must come out **short**, because the first line volume's worth of doses fills the line instead of reaching the spout. A weighed check that cannot see an air-filled line cannot vouch for a primed one |
 | **Gravimetric spot check, at the start of each day (added 2026-12-05)** — after priming, run **N = 20** doses into a tared vessel and weigh them (1.0 g at 50 µL/dose, so a 0.01 g balance resolves 1 %). Divide by N, convert by the fluid's density, and compare with §9's recorded µL/dose for that fluid and tube batch. **Tolerance: the dose CV measured by this table's first row** ("Dose repeatability, gravimetric, 100 doses"), the same dose CV the "Dummy block preserves calibration" row below uses, for the same fluid and tube batch. A day that fails recalibrates (§9) before any session and records the failure. Log every result: the research note's judgement is that the sensor is worth revisiting only if logged spot checks show unexplained per-dose shortfalls | run the spot check once with a deliberately worn or loosened tube, as the first row's control does, and confirm it **fails**. A spot check that passes a pump known to be short is not checking the dose |
@@ -2963,19 +3011,19 @@ control.
 | **The ARM-gate tap follows the gate (firmware plan Task 9)** — `ARM_GATE_X` reaches PB14 through one unit of the +3V3 SN74LVC3G34 on the sequencer sheet and 1 kΩ (`ARM_GATE_TAP_MCU`). Armed, press `PRIME`: within 50 ms the status line shows `armed=0 why=gate`. On release, the witness record decodes Fault, then ConfigAnnouncement, before the box re-arms | short `ARM_GATE_TAP_MCU` to GND at the MCU pin (the 1 kΩ limits the buffer to 3.3 mA): the box never arms and reports `why=gate`. A capture in which the status line never shows `why=gate` is not reading the tap |
 | **The STEP tap counts commanded motion (firmware plan Task 9)** — `STEP` reaches PD2 (TIM3_ETR) through the same buffer and 1 kΩ (`STEP_TAP_MCU`). 100 one-revolution doses raise `revs` by exactly 100. Then 10 s of `PURGE` raises it by 50 (±1; 10 000 steps at the 1 kHz `STEP_CLK`, plus the park's part revolution) | hold `STEP_TAP_MCU` LOW at the MCU pin, or lift the buffer's 1A pin and hold it at GND: `revs` must not move across 10 doses. A count that moves anyway is counting something other than `STEP` |
 | **No DC path from the computer's ground to the box (firmware plan Task 10)** — with the status cable attached and the USB-serial adapter plugged into the task computer, and the **coaxes disconnected (or wl-sync unplugged from mains)** for this measurement, so the building's earth cannot close a path through them (a false fail), measure the adapter's GND, and its USB shell, to the box's chassis and to internal 0 V. Both must read open: OL on a DMM whose top range is ≥ 40 MΩ. Internal 0 V ↔ chassis is itself 1 MΩ ∥ 10 nF (R13), so a meter that cannot see 1 MΩ cannot enforce this row | bridge 1 MΩ from the adapter's GND to chassis; the reading must show it |
-| **The floating box stays floating with a mains-earthed laptop on the status cable (firmware plan Task 10, with Step 9f)** — box on batteries, isolated from everything else, a mains-powered laptop on the status cable: GND-to-CHASSIS still reads 1 MΩ (R13), and both BNCs still work (witness record decodes; the sync input is seen). **The pass reading means something only once the control has shown, on this rig, that laptop earth reaches chassis**: if nothing on the rig joins them (an unearthed wl-sync, the braid cut back), GND → GND_ISO → laptop earth leads nowhere and a broken isolation still reads 1 MΩ | tie the braid's far end to the adapter's GND, so laptop earth is on chassis, and bridge `GND_ISO` to the box's GND through 100 kΩ (at the isolator's VCC2 capacitor's GND_ISO end, C100 as generated today): GND-to-CHASSIS must fall to ≈ 91 kΩ (1 MΩ ∥ 100 kΩ). Then remove both |
+| **The floating box stays floating with a mains-earthed laptop on the status cable (firmware plan Task 10, with Step 9f)** — box on batteries, isolated from everything else, a mains-powered laptop on the status cable: GND-to-CHASSIS still reads 1 MΩ (R13), and both BNCs still work (witness record decodes; the sync input is seen). **The pass reading means something only once the control has shown, on this rig, that laptop earth reaches chassis**: if nothing on the rig joins them (an unearthed wl-sync, the braid cut back), GND → GND_ISO → laptop earth leads nowhere and a broken isolation still reads 1 MΩ | tie the braid's far end to the adapter's GND, so laptop earth is on chassis, and bridge `GND_ISO` to the box's GND through 100 kΩ (at the isolator's VCC2 capacitor's GND_ISO end, C102 as generated today): GND-to-CHASSIS must fall to ≈ 91 kΩ (1 MΩ ∥ 100 kΩ). Then remove both |
 | **The box behaves the same with the status cable attached or absent (firmware plan Task 10)** — deliver 20 doses with the cable absent, attached with the adapter unpowered, and attached and powered. The three witness records decode identically | with the bypass link fitted in one run, the capability flag must differ |
 | **The status line is silent while the boot loader runs (firmware plan Task 10)** — on an empty flash, or after a reset before a power cycle, the isolated line idles HIGH and the host logs no line: it counts only lines that start `JUICER` with a valid CRC-8, and calls 2500 ms of silence unplugged or dead (AN2606 Rev 71 Table 106, Fig. 63: the loader sends nothing until 0x7F arrives on PA3). PA3 (`ABD_OUT_MCU`) idles HIGH and drops LOW in each QUIET window, which PRIME and PURGE can cause even in the loader; no plausible QUIET pattern forms 0x7F, and anything the loader sends is non-`JUICER` bytes | from a **5 V TTL** bench UART at 115200 8E1, its **GND on J8 pin 2** (the box's 0 V) and its TX on J8 pin 4 (`ABD_OUT`; the 33k/47k down-shift carries it to PA3 — a 3.3 V UART's HIGH would land at 1.94 V, under DS12991's 0.7 × VDDIO1 = 2.31 V), and not during PRIME or PURGE (QUIET kills the pull-up's rail), send 0x7F: the loader's ACK (0x79) must appear on the isolated line, proving the line is live — a host reading 8N1 sees it as one `y` — and the host must still log no status line. Safe: 5 V into a 10 kΩ pull-up to 5 V |
 | **Pad ↔ contact on the status M8, before the cable's far end is wired (firmware plan Task 10)** — bench confirmation of the drawing (pad 1 = contact 1 brown VCC, pad 2 = contact 4 black TXD, pad 3 = contact 3 blue GND_ISO; part-selection §11.3): beep each core of the cut end to J12's pads 1, 2, 3 and the shell; the braid beeps to the box chassis through the coupling nut. Wire VCC, TXD and GND at the adapter from that | **unmate** the cable: braid-to-chassis must read open (a loosened nut still touches on its threads, so loosening proves nothing) |
 | **The status link's host side, and a reversed cable (firmware plan Task 10 fix round 1, ruling F-R20; re-review 1)** — VCC2 (the isolator's pin 14, after the BAT54C) reads ≥ 2.62 V with the adapter's VCC at 2.97 V (part-selection §11.4), and the line's HIGH at the adapter's RX reads ≥ 0.7 × the adapter's VCC; lines decode. Then, with a current-limited bench supply in place of the adapter, reverse VCC and GND at the cut end for 10 s, **first at 3.3 V and then at 5.25 V** (the stressful case: −5.25 V on the array's VCC channel against its ±5.5 V, and the BAT54C's largest reverse bias): the supply's current stays at the BAT54C's leakage (µA), and VCC2 reads no lower than ≈ −0.2 V against `GND_ISO` (its clamp diode); with the cable restored the link works | (a) short the BAT54C's series diode (pin 1 to pin 3) with a clip: VCC2 must rise by its forward drop, ≈ 0.2–0.35 V, so the meter sees the diode. (b) Before reversing, at each voltage, put 10 kΩ across the supply's leads: the current meter must read ≈ 0.33 mA at 3.3 V and ≈ 0.53 mA at 5.25 V, so a µA reading is not a dead range |
 | **The tube reset (firmware plan Task 10)** — a 1.5 s press does not reset; a 2.5 s press shows `revs=0` in the next line. The count survives a power cycle and a release-mode reflash | a 10 s press resets once |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **Dummy block preserves calibration** | calibrate with the dummy block, fit the sensor, recalibrate; confirm the two agree inside the dose CV — this is the claim §6.4 rests on |
-| **Hold transition, measured (Step 9e; a MEASUREMENT row, owner)** — capture phase current at full and at hold, the monostable tail after the last step, the hold ramp, VBAT around both transitions, and the current on a dose's first step (hardware/spice/hold_ramp.cir predicts 0.680 / 0.349 A, the ramp 90 % done 30–82 ms after HOLD rises, and VREF back within 5 % of full 0.56–0.71 ms after a dose starts). **What the tail must do (ruling R-L58):** (i) keep HOLD LOW through any operation, so it must exceed the ≈ 12 ms retrigger time plus the longest STEP pause inside an operation; (ii) never exceed about 100 ms (`VBAT_REST_MS`, and heat). A shorter tail harms neither. **Pass criteria (review 1, I-1 and M-4; R-L58):** measured **cold (about 25 °C)**, the tail lies in **65–100 ms**: about 80–92 ms typ with the BAT54 (87.5–99.6 ms without it, note [3]'s retrigger time; the leakage shortens it, §14), and the window is wide for the tolerance stack (270 nF X7R at −10 %, the last step's phase against the retrigger time, the diode's 25 °C leakage), against requirements of only > ~13 ms and ≤ 100 ms (re-review 1, N-2; R-L59). **A cold tail under 65 ms:** check R_EXT/C_EXT against their tolerance and D5/D6's leakage first, before anything is changed. Measured again **at the thermal row's hot soak** (interior at its limit), the tail is **≥ 30 ms** (left at 30 ms: a healthy board with −10 % C and a maximum-leakage diode can read ≈ 27–33 ms, but a false fail costs only the fallback diode, and the requirement is still met twice over), and scoping HOLD (U17 pin 4) **at that temperature** through a 4-revolution dose and through a PRIME of at least 10 s, **HOLD stays LOW throughout** (cold as well); and **no missed first step** after a hold, at 6.4 V with the tightest tube occlusion (§5.1's torque row). A HOLD rising mid-run is an owner question (a divide-down retrigger or a counter-based tail); a hot tail under 30 ms takes the fallback, a lower-leakage damping diode (§14) | jumper HOLD_G to GND; the current must stay at 0.68 A between doses |
+| **Hold transition, measured (Step 9e; a MEASUREMENT row, owner)** — capture phase current at full and at hold, the monostable tail after the last step, the hold ramp, VBAT around both transitions, and the current on a dose's first step (hardware/spice/hold_ramp.cir predicts 0.680 / 0.349 A, the ramp 90 % done 30–82 ms after HOLD rises, and VREF back within 5 % of full 0.56–0.71 ms after a dose starts). **What the tail must do (ruling R-L58):** (i) keep HOLD LOW through any operation, so it must exceed the ≈ 12 ms retrigger time plus the longest STEP pause inside an operation; (ii) never exceed about 100 ms (`VBAT_REST_MS`, and heat). A shorter tail harms neither. **Pass criteria (review 1, I-1 and M-4; R-L58):** measured **cold (about 25 °C)**, the tail lies in **65–100 ms**: about 80–92 ms typ with the BAT54 (87.5–99.6 ms without it, note [3]'s retrigger time; the leakage shortens it, §14), and the window is wide for the tolerance stack (270 nF X7R at −10 %, the last step's phase against the retrigger time, the diode's 25 °C leakage), against requirements of only > ~13 ms and ≤ 100 ms (re-review 1, N-2; R-L59). **A cold tail under 65 ms:** check R_EXT/C_EXT against their tolerance and D7/D8's leakage first, before anything is changed. Measured again **at the thermal row's hot soak** (interior at its limit), the tail is **≥ 30 ms** (left at 30 ms: a healthy board with −10 % C and a maximum-leakage diode can read ≈ 27–33 ms, but a false fail costs only the fallback diode, and the requirement is still met twice over), and scoping HOLD (U17 pin 4) **at that temperature** through a 4-revolution dose and through a PRIME of at least 10 s, **HOLD stays LOW throughout** (cold as well); and **no missed first step** after a hold, at 6.4 V with the tightest tube occlusion (§5.1's torque row). A HOLD rising mid-run is an owner question (a divide-down retrigger or a counter-based tail); a hot tail under 30 ms takes the fallback, a lower-leakage damping diode (§14) | jumper HOLD_G to GND; the current must stay at 0.68 A between doses |
 | **Per-brand NP-F qualification, two samples per brand (Step 9e, row 2)** — usable Ah down to **6.70 V** (the cutoff since ruling F-R17; 6.55 V before) at 0.9 A, logged per pack brand. This prices F-R17's runtime cost, which is otherwise unpriced: no NP-F vendor publishes a discharge curve; ΔV across a 0.7 → 1.4 A step (settles §5.4's assumed 100 mΩ); off-charger voltage ≤ 8.45 V; the pack's own cut-off, recorded only; **and no USB or other port besides the NP-F terminals: a ported pack does not qualify (§7.3)** | a known 50 mΩ series resistor must read as +50 mΩ |
 | **The dose increment at VBAT, per pack brand (Step 9e review 1, I-2; a MEASUREMENT row)** — on each qualified brand, scope VBAT across a dose, hold to full current, with one pack supplying; record the increment against §5.4's 135 mV (a 25 °C, cold-fuse figure on an assumed 100 mΩ). An increment above 135 mV eats the 16 mV left after the reading's 143.9 mV worst case (at an interior ≤ 40 °C and ≤ 1000 h of VREFINT drift) (`hardware/part-selection.md` §10.6; ruling F-R17) and goes to the owner with `VBAT_OFF_MV` | a known 50 mΩ added in the pack lead must raise it by ≈ 33 mV (0.664 A × 50 mΩ) |
 | **SWIT S-7000F plate (Step 9e)** — contact and lead resistance at 1.5 A, measured wire gauge, insertion cycles, temperature rise | a shunt of known resistance in place of the plate |
-| **OR hot-swap under a dose (Step 9e)** — pull and reseat each pack during doses: VBAT dip, no reset, and steady reverse current into the lower pack < 1 mA (shunt in each lead) | jumper one ideal-diode FET's D–S; reverse current must appear |
-| **Plate short with the other pack powering (Step 9e)** — the ideal diode's gate turn-off time, the VBAT dip, neither fuse opens; record whether logic resets (LTC4412HV tG(OFF) is 13/22 µs at 1 nF, not specified at the SI4435DDY's 1.35 nF) | none safe for this row; record the dip only |
+| **OR hot-swap under a dose (Step 9e)** — pull and reseat each pack during doses: VBAT dip, no reset, and steady reverse current into the lower pack < 1 mA (shunt in each lead). **"< 1 mA" is the steady figure: averaged over ≥ 100 ms, taken ≥ 100 ms after the last transient** (Step 9g, R-L63 (d)). A scope on the shunts will also show transients, all expected (`hardware/spice/power_path.py`): **seating a full pack into a box running on a low one**, ~6 A back into the low pack for 20–40 µs (its ideal diode's reverse turn-off), while the new pack charges VBAT's bulk up to its own voltage through its lead and Q1 at ~16 A peak (Q1 is already fully on; the soft-start acts only at switch-on; fuse I²t 0.005 A²s against 9.4); **at a dose's end**, when the packs differ by ~0.17–0.28 V, up to ~170 mA into the lower pack for up to ~2–3.5 ms while its controller's gate slews (none outside that band); **a hot removal**, no reverse current into the remaining pack (the removed pack's own lead rings to ~1 A as its contact opens). None of these is the < 1 mA figure | jumper one ideal-diode FET's D–S; reverse current must appear |
+| **Plate short with the other pack powering (Step 9e)** — the ideal diode's gate turn-off time, the VBAT dip, neither fuse opens; record whether logic resets (LTC4412HV tG(OFF) is 13/22 µs at 1 nF, not specified at the SiR167DP's 4.38 nF Ciss). **Scope the shorted pack's ideal-diode FET current (Step 9g, R-L63 (d))** with a current probe rated ≥ 100 A peak and ≥ 10 MHz on that pack's lead, plus PACK_x and that FET's GATE pin: the bench predicts **a reverse peak of 61–69 A at 0.2 µH of lead (78 A at 0.1 µH, 23–35 A at 2 µH), above 1 A for 10–72 µs, PACK_x ≥ −0.8 V**; record the peak, the width, the lead's measured inductance, and GATE's lowest value (the bench puts it near −0.7 V, past the pin's −0.3 V absolute minimum; §14). **Fail: a peak above 80 A (the SiR167DP's 120 A IDM / 1.5), PACK_x below −2 V, or a fuse that opens** (a fuse that opens means the event latched instead of recovering, §14) | none safe for this row; record the dip only |
 | **Thermal, lid closed (Step 9e)** — VREF forced full (HOLD_G to GND) for 2 h at lab ambient; the pass devices' tab temperature must give Tj ≤ 125 °C (§5), and the enclosure's interior rise is recorded. **The interior temperature at the MCU and the VBAT string feeds back into the VBAT budget** (Task 8 review 1, I-2; ruling F-R18): `hardware/part-selection.md` §10.6 holds at ≤ 40 °C. If the measured interior exceeds 40 °C, recompute §10.6's temperature terms (VREFINT tempco, the string's TCR, the warm FETs and fuse) at the measured figure and take the result to the owner with `VBAT_OFF_MV` (the review's re-run: E = 152.3 mV at 60 °C, 155.8 mV at 66 °C, before the FETs' own growth above 40 °C) | a hold run must come out about 0.7 W × 20.3 K/W cooler |
 | **`packs=` against a meter (Step 9e)** — three voltages per channel; within the VBAT string's own tolerance. Below 1.00 V means no pack or a blown fuse; up to about 0.3 V from LTC4412/FET leakage is expected | pull pack B; it must read < 1.00 |
 | **Runtime, two packs, worst-case profile (Step 9e)** — §7.4's 2 × C_usable / 0.88 A | — the measured Ah of row 2 must predict it |
@@ -3026,7 +3074,7 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 | Input optocoupler, isolated output, clamps | ~8 |
 | 2 × NP-F L-series 2S packs, port-less, any qualified vendor (third-party US$23–62 each, battery pass 4) + an off-box NP-F charger (price unresolved) | ~50–125 + charger |
 | 2 × SWIT S-7000F NP-F plate (~US$28 each, retailer listing) | ~55 |
-| Battery entry: 4 × feedthrough (US$12.76), 2 × fuse + holder (US$1.51), 2 × LTC4412HV (US$7.11), 2 × SI4435DDY (US$1.21); DigiKey, 2026-12-06 | ~US$71 |
+| Battery entry: 4 × feedthrough (US$12.76), 2 × fuse + holder (US$1.51), 2 × LTC4412HV (US$7.11), 2 × SI4435DDY (US$1.21); DigiKey, 2026-12-06. **Step 9g:** the three FETs are now SiR167DP (US$1.91 each), plus 2 × MBRS540T3G (US$1.06) and Q1's soft-start (100 kΩ, 100 nF, 10 nF; ~US$0.42); DigiKey, 2026-12-06, qty 1 (`hardware/part-selection.md` §12) | ~US$71 (Step 9e) + ~US$5 (Step 9g) |
 | LDOs, passives, misc | ~30 |
 | 2 × BNC (Amphenol RF 112404), panel parts, 2 × SS union, tubing | ~55 |
 | 4-layer PCB, 5 off | ~30 |
@@ -3141,8 +3189,30 @@ Included because a spec that lists only its strengths is itself a check that can
   - **The battery-entry feedthroughs put 4 × 10 nF from 0 V to chassis** at RF, 50 nF with
     the single-point reference's 10 nF, 5× what it alone gave (§7.2): an open EMC question for the layout review.
   - **A plate short with the other pack powering** is fed for the LTC4412HV's reverse turn-off
-    (13/22 µs at 1 nF; not specified at the SI4435DDY's 1.35 nF): VBAT may dip and reset the
-    logic, in the safe direction (ARM withdrawn). §12 records it.
+    (13/22 µs at 1 nF; not specified at the SiR167DP's 4.38 nF): VBAT may dip and reset the
+    logic, in the safe direction (ARM withdrawn). §12 records it. **Step 9g (R-L63):** the
+    reverse peak (≤ 78 A simulated) is inside the SiR167DP's 120 A IDM, and the Schottky holds
+    PACK_x above −1 V. Two things remain that the documents do not settle:
+    - **The LTC4412HV's GATE pin is pulled below its −0.3 V absolute minimum.** VCELL collapses
+      to ~2.2 V (below the controller's 2.5 V operating range) and the FET's Cgs drags GATE to
+      about −0.7 V, a few mA through the pin's substrate junction, for microseconds. The Step 9e
+      sheet did the same; the data sheet rates neither the current nor the duration. An
+      external clamp was rejected: every Schottky low enough to hold −0.3 V leaks more than
+      IG(SRC)'s 1 µA minimum when warm, which the data sheet says holds the gate at its clamp
+      and so voids the reverse-current guarantee. §12's plate-short row records GATE.
+    - **Without that junction the slow corner can latch** (bench, 0.2 µH): the controller,
+      below its operating range, leaves the FET on and the healthy pack feeds ~23 A through
+      both fuses until one opens — 760 % of rating, ≤ 0.1 s by Littelfuse's table. The FET is
+      inside its single-pulse rating for that, but each **feedthrough (10 A rated, CTS
+      4400-093LF) carries ~23 A for up to 0.1 s, and CTS publishes no pulse rating.** This
+      case rests on a behavioural model below the documented range; ADI's own LTC4412 model
+      (LTspice only, not run here, Step 9g report) is the next check.
+  - **Whether an NP-F pack's charge-overcurrent protection trips on a hot-plug's reverse
+    pulse is unknown** (Step 9g, R-L63 (e)): seating a full pack into a box running on a low
+    one drives ~5–6 A back into the low pack for ~20–64 µs (bench 20–40 µs; the verification
+    ~64 µs). No NP-F vendor publishes its protection thresholds or delays (§5.4). If it trips,
+    the low pack drops out and the new one carries the box — safe, but §12's hot-swap row
+    should note any pack that goes silent after a reseat.
   - **A box left ON drains both packs** at the 50 % hold (~0.7 A). Checklist only (§11.3).
   - **The hold timer's tail depends on temperature through its damping diode.** Nexperia's
     74HC123 sheet (Rev 10 §12.3, Fig 15) recommends a Schottky across R_EXT for a large C_EXT,
@@ -3162,7 +3232,7 @@ Included because a spec that lists only its strengths is itself a check that can
   round 1, ruling R-L62).** R-L60 replaced the BAT54S clamps to `+5V`/`GND` with single
   BAT54s to each loop's own shell. §7.5 ES-001 states the threat (8 kV IEC 61000-4-2), and a
   positive strike on a centre pin meets the BAT54 reverse-biased at **VR 30 V** (Nexperia
-  Table 5; no avalanche or ESD rating) — on the input through `R14`'s 100 Ω, on the witness
+  Table 5; no avalanche or ESD rating) — on the input through `R15`'s 100 Ω, on the witness
   across `U9` (below its 80 V VCEO). Without a TVS that 30 V was the binding positive rating
   on both lines. *(An earlier version of this item said no source states a threat; §7.5
   does.)* So each line now carries a Bourns **CDSOD323-T08L** beside its BAT54, cathode on the
@@ -3170,8 +3240,8 @@ Included because a spec that lists only its strengths is itself a check that can
   VC ≤ 13.4 V at 1 A). **What remains unknown:** the data sheet gives no clamping voltage
   under the IEC waveform itself (~30 A first peak at 8 kV), only 18.3 V typical at 15 A
   (8/20 µs), so whether the BAT54 stays under 30 V for the first nanosecond depends on the
-  TVS's placement (ES-001: within 10 mm, short to its own shell) and is not documented. `R14`
-  and `R20` (0603, 100 Ω) also see the strike's voltage across them; their pulse rating is
+  TVS's placement (ES-001: within 10 mm, short to its own shell) and is not documented. `R15`
+  and `R21` (0603, 100 Ω) also see the strike's voltage across them; their pulse rating is
   the EMC review's to check. Task 16's ESD test is the evidence.
 - **The input's CTR is guaranteed at 1 mA, not at the kiosk's 0.68 mA (Step 9f; ruling
   R-L61).** `U6` is Rank GB: saturated CTR ≥ 30 % at IF = 1 mA, VCE = 0.4 V, and VCE(sat)

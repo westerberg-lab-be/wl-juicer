@@ -312,8 +312,8 @@ def test_the_two_loops_have_separate_return_nets(graph):
 # ---------------------------------------------------------------------------------------
 # ORIENTATION (fix round 1, review I-6). The DC model above joins every pin of a diode and
 # both pins of each optocoupler side, so nothing above can tell a part from its reverse:
-# the review reversed D2, D3, U6's LED and U9's collector/emitter and all eleven checks
-# still passed. A reversed D3 is the dangerous one -- wl-sync's pull-up forward-biases
+# the review reversed D4, D5, U6's LED and U9's collector/emitter and all eleven checks
+# still passed. A reversed D5 is the dangerous one -- wl-sync's pull-up forward-biases
 # it, and the witness reads LOW ("armed, healthy, idle") whenever the cable is plugged in,
 # disarmed, faulted or unpowered. So each polarised part's pins are pinned here, one net
 # per pin, from the parts' own documents:
@@ -321,18 +321,18 @@ def test_the_two_loops_have_separate_return_nets(graph):
 #   CDSOD323-T08L (Bourns REV. 04/25/23, note 3 and the band): 1 cathode, 2 anode.
 #   TLP291 (Toshiba 2014-09-22, p.1): 1 LED anode, 2 LED cathode, 3 emitter, 4 collector.
 # A clamp or TVS conducts from the return to the line only when the line goes below the
-# shell; the input LED conducts from R15 to its return; the witness transistor sinks the
+# shell; the input LED conducts from R16 to its return; the witness transistor sinks the
 # line (collector) to its return (emitter).
 # ---------------------------------------------------------------------------------------
 ORIENTATION = {
-    ("D2", "1"): "RWD_RTN", ("D2", "3"): "RWD_IN_PROT",
+    ("D4", "1"): "RWD_RTN", ("D4", "3"): "RWD_IN_PROT",
     ("TVS1", "1"): "RWD_IN_PROT", ("TVS1", "2"): "RWD_RTN",
     ("U6", "1"): "RWD_LED_A", ("U6", "2"): "RWD_RTN", ("U6", "3"): "GND", ("U6", "4"): "REWARD_IN_RAW",
-    ("D3", "1"): "WIT_RTN", ("D3", "3"): "WITNESS_DRV",
+    ("D5", "1"): "WIT_RTN", ("D5", "3"): "WITNESS_DRV",
     ("TVS2", "1"): "WITNESS_DRV", ("TVS2", "2"): "WIT_RTN",
     ("U9", "1"): "WITNESS_LED_A", ("U9", "2"): "WITNESS_OUT", ("U9", "3"): "WIT_RTN", ("U9", "4"): "WITNESS_DRV",
 }
-ORIENTATION_LIBS = {"D2": CLAMP_LIB, "D3": CLAMP_LIB, "TVS1": TVS_LIB, "TVS2": TVS_LIB,
+ORIENTATION_LIBS = {"D4": CLAMP_LIB, "D5": CLAMP_LIB, "TVS1": TVS_LIB, "TVS2": TVS_LIB,
                     "U6": OPTO_LIB, "U9": OPTO_LIB}
 # The library's own pin names, where the symbol has them (TLP291's are blank; its
 # numbering is checked against the data sheet in gen_juicer_interface.place_tlp291()).
@@ -374,7 +374,7 @@ def test_each_polarised_boundary_part_faces_the_right_way(graph, ref_pin):
         f"a reversed part here passes every DC-topology check above")
 
 
-@pytest.mark.parametrize("ref", ["D2", "D3"])
+@pytest.mark.parametrize("ref", ["D4", "D5"])
 def test_each_clamps_unused_pin_is_left_unconnected(graph, ref):
     """BAT54,215's pin 2 is NC (Table 2). Before Step 9f the BAT54S's pin 2 was the +5V
     side; on a single BAT54 anything on it is a wiring error."""

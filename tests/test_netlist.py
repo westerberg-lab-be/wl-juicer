@@ -39,6 +39,14 @@ only as honest as its model:
         entirely -- and a check that cries wolf on every design is a check nobody runs.
     Unit membership is read from each placed symbol instance, which lists exactly the
     pins of its own unit.
+  * A DISCRETE TRANSISTOR (any `Transistor_*` symbol) is an active device whose control
+    pin is an input, but its other terminals -- drain and source, collector and emitter --
+    are a channel that conducts, so the walk crosses between them in either direction, as
+    it would a passive part. Step 9g added this: the stock IRF7404 symbol it replaced on
+    the power path marked its gate passive, so its channel was walked by accident; the
+    SiR167DP's symbol (Si7141DP) marks the gate an input, as every other transistor here
+    does, and without this rule `VCELL` silently left the walk. The rule only adds edges,
+    so it cannot hide a path.
   * Traversal is CUT at the power rails, and at `ARM_SW` and `CFG_PULSE_MCU`. Those two
     are where the supervisor's authority legitimately ends: it may request arming
     (Sec.4.3, "can only ever subtract") and it may drive the configuration announcement
@@ -207,6 +215,9 @@ def reachable(g, seed_nets, cuts=CUTS, rails=RAILS, extra_edges=()):
                                for p in comp_pins[ref])
             if passive_part:
                 outs = [p for p in comp_pins[ref] if p != pin]
+            elif g.lib_id.get(ref, "").startswith("Transistor_") and etype in _PASSIVE_TYPES:
+                outs = [p for p in comp_pins[ref] if p != pin
+                        and g.pin_type.get((ref, p), "passive") in _PASSIVE_TYPES]
             else:
                 if etype not in _SINK_TYPES:
                     continue
@@ -562,9 +573,10 @@ def test_no_two_components_share_a_pin_coordinate():
     pin_to_pin error, and this reports the coordinate.
 
     Pins of the SAME component may legitimately coincide: the stock
-    Transistor_FET:IRF7404 symbol (Step 9e's SO-8 P-FETs, Q1/Q2/Q5) draws its three source
-    pins and its four drain pins on one point each, by design. (Until Step 9e the example was
-    the USB-C sink's VBUS and GND pairs; that connector is gone.)
+    Transistor_FET:Si7141DP symbol (the power path's three PowerPAK P-FETs since Step 9g;
+    the IRF7404 symbol before it did the same) draws its three source pins on one point, by
+    design. (Until Step 9e the example was the USB-C sink's VBUS and GND pairs; that
+    connector is gone.)
 
     SO THIS SCAN DOES NOT COVER THE HISTORICAL "four gates of one package at one origin"
     BUG -- those pins share a refdes, and excluding same-refdes collisions is what lets

@@ -1,0 +1,38 @@
+* Behavioural LTC4412HV for ngspice -- NOT ADI's MODEL.
+* ADI's LTC4412.sub ships with LTspice and is encrypted (it runs only inside LTspice); see
+* hardware/spice/power_path.py for why LTspice was not used. Written from ADI's data sheet
+* 4412hvfs (Electrical Characteristics; Operation; Applications Information):
+*  - forward regulation: VIN - VSENSE held at VFR (10/20/32 mV) by a gate current that sinks
+*    up to ISNK (IG(SNK) 25/50/85 uA) and sources up to ISRC (IG(SRC) 1/2.5/5 uA);
+*  - reverse turn-off: VSENSE - VIN > VRTO (10/20/32 mV) -> a stronger pull-up IOFF of GATE
+*    toward max(VIN, SENSE). The data sheet gives no current for it, only tG(OFF) 13 typ /
+*    22 max us at CGATE 1 nF (its Note 6); IOFF is CALIBRATED to that time, not read;
+*  - gate clamp: the sink stops at max(VIN, SENSE) - VCL (VG(ON) 6.3/7/7.7 V) and at GND;
+*  - powered from max(VIN, SENSE); inactive below VUV = 2.45 V. The data sheet states only
+*    the 2.5-36 V operating range ("VIN and/or VSENSE Must Be in This Range for Proper
+*    Operation"), so what the part does below it is an ASSUMPTION of this model;
+*  - GCL=1 adds a GND->GATE junction (IS 1e-14, RS 10) standing for whatever the pin's
+*    -0.3 V absolute minimum protects. ADI does not document such a structure; GCL=0 removes
+*    it. VGCLM measures its current.
+* Timing calibrated to tG(ON) (Note 5) and tG(OFF) (Note 6) at CGATE = 1 nF by ISNK, IOFF:
+* corners typ (ISNK 30u, IOFF 0.44m, VCL 7), slow (19.5u, 0.26m, 6.3), fast (85u, 1.0m, 7.7).
+* No hysteresis on VRTO (the data sheet says it exists and gives no value). CTL is held low.
+* First written by the power-path verification pass (2026-12-06); Step 9g added VGCLM.
+.SUBCKT LTC4412B VIN GND CTL STAT GATE SENSE PARAMS: VFR=20m VRTO=20m ISNK=30u ISRC=2.5u IOFF=0.44m VCL=7 RCL=1k VUV=2.45 GCL=1
+BVM vm GND V = max(V(VIN,GND),V(SENSE,GND))
+RVM vm GND 1G
+BKU ku GND V = 0.5*(1+tanh((V(vm,GND)-{VUV})/0.05))
+BREV rev GND V = 0.5*(1+tanh((V(SENSE,VIN)-{VRTO})/1m))
+BFE fe GND V = max(-{ISRC}/{ISNK}, min(1, (V(VIN,SENSE)-{VFR})/2m))
+BKS ks GND V = 0.5*(1+tanh((V(GATE,GND)-max(V(vm,GND)-{VCL},0)-0.05)/0.02))
+BKP kp GND V = 0.5*(1+tanh((V(vm,GND)-V(GATE,GND)-0.05)/0.02))
+BG GATE GND I = V(ku)*( (1-V(rev))*( {ISNK}*V(fe)*(V(fe)>0 ? V(ks) : V(kp)) ) - V(rev)*{IOFF}*V(kp) )
+BCL GATE GND I = -V(ku)*max(0, V(vm,GND)-{VCL}-V(GATE,GND))/{RCL}
+RGL GATE GND 1G
+DGCL GND gcl DGCLM
+VGCLM gcl gclm 0
+RGCL gclm GATE {1/(GCL+1e-12)}
+.model DGCLM D(IS=1e-14 N=1 RS=10)
+RST STAT GND 1G
+RCT CTL GND 1G
+.ENDS

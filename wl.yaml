@@ -78,7 +78,16 @@ status:
     rank guaranteed at the input's 1 mA (R-L61); topology and orientation tests and an
     ngspice bench hold it, and wl-sync's witness pull-up is bounded at 4.7 kOhm or
     more, 10 kOhm recommended (ruling R-L64), from a worst case at the box's 66 C
-    interior limit held 0.15 V under wl-sync's 0.8 V V_IL with 86 mV to spare. No PCB layout yet,
+    interior limit held 0.15 V under wl-sync's 0.8 V V_IL with 86 mV to spare. Step 9g
+    (ruling R-L63) hardened the battery path against what a power-path verification found:
+    Q1 is soft-started through an RC on its gate (switch-on inrush about 1.3 A, was 58-118 A;
+    off about 21 ms after the switch), the three P-FETs are now the Vishay SiR167DP (IDM
+    120 A, against a simulated plate-short peak of 78 A), and a Schottky from GND to each
+    fused pack node holds it near -1 V where it rang past the controller's -14 V; an ngspice
+    bench runs it before and after. Two residuals are named in spec Sec.14: the controller's
+    GATE pin goes past its -0.3 V absolute minimum in a plate short (the earlier sheet did
+    too), and without that pin's junction the event can latch until a fuse opens, through
+    feedthroughs with no published pulse rating. No PCB layout yet,
     nothing ordered, nothing built.
   next: >-
     The firmware's other hardware, C core, platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
@@ -159,5 +168,7 @@ third_party:
       feed-forward stays at the pin (section 6.4; tests/test_spice_abd_rail.py
       runs them and skips without ngspice), and that both BNC loops failed in a
       floating box until Step 9f (hardware/spice/bnc_loops.py, run by
-      tests/test_spice_bnc_loops.py). Without a simulator those results cannot be
+      tests/test_spice_bnc_loops.py), and that the battery path's switch-on and a
+      plate short exceeded the FETs' pulsed rating until Step 9g
+      (hardware/spice/power_path.py, run by tests/test_spice_power_path.py). Without a simulator those results cannot be
       re-derived, only believed.

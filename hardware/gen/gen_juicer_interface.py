@@ -351,7 +351,7 @@ def shell_tvs(sch, x, y, net_line, net_rtn):
     that first nanosecond is covered by the TVS's rating and placement (ES-001), not by a
     number. Placed on the stock Device:D_Zener symbol (pin 1 = K, pin 2 = A), the
     unidirectional-suppressor drawing, with the part's own value; reference prefix "TVS"
-    so the sequencer sheet's committed D4.. references do not move.
+    so the sequencer sheet's committed D6.. references do not move.
     """
     ref = sch.next_ref("TVS")
     pins = sch.place("Device", "D_Zener", ref, TVS_MPN, x, y, footprint=FOOTPRINT_SOD323,
