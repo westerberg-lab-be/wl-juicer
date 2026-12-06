@@ -5,7 +5,9 @@
 * VREF; R_h 470R VREF -> VREF_HOLD; Q_h 2N7002 (D = VREF_HOLD, S = GND, G = HOLD_G); R_g 1M
 * HOLD -> HOLD_G; C_g 100nF and R_pd 10M HOLD_G -> GND; D_off 1N4148W A = HOLD_G, K = HOLD_OFF;
 * R_off 1k HOLD_OFF -> HOLD. HOLD is the sequencer's 74HC123 ~Q: LOW while steps come and for
-* ~99.6 ms after the last one (full current), HIGH after (hold).
+* 87.5-99.6 ms after the last one (full current; the '123 retriggers only every ~12 ms,
+* Nexperia Rev 10 Table 7 note [3]), HIGH after (hold). HOLD is an ideal PWL source here,
+* so this bench says nothing about the retrigger itself (spec Sec.12's hold row does).
 *
 * MODELS. HOLD: an HC output, 0 / 5 V behind 50 Ohm, 10 ns edges. 2N7002: Diodes DS11303
 * Rev 33-2 bounds VGS(th) 1.0-2.5 V and RDS(on) <= 7.5 Ohm at VGS 5 V; a level-1 NMOS with
@@ -18,7 +20,7 @@
 * RESULT (ngspice-47, 2026-12-06), VGS(th) 1.0 / 2.5 V:
 *   VREF full 0.2245 V (0.680 A over 0.33 Ohm); hold 0.1151 / 0.1153 V (0.349 A, 51 %).
 *   Hold ramp reaches 90 % of its drop 30 / 82 ms after HOLD rises (i.e. ~130-180 ms after
-*   the last STEP, with the 99.6 ms monostable tail).
+*   the last STEP, with the 87.5-99.6 ms monostable tail).
 *   After HOLD falls: VREF within 5 % of full at 0.71 / 0.56 ms, within 1 % at 1.05 / 0.90 ms;
 *   no overshoot (peak = full). So a dose's first step runs at partial current.
 

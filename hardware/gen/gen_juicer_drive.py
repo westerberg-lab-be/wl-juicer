@@ -658,7 +658,7 @@ def _place_hold_switch(sch, refs):
     this sheet keeps its number.
 
     HOLD (sequencer sheet, ~Q of the guard 74HC123's unit 1) is LOW while steps come and
-    for ~99.6 ms after the last one, then HIGH. HIGH turns Q_h on and puts R_h (470R) in
+    for 87.5-99.6 ms after the last one (the '123's ~12 ms retrigger time), then HIGH. HIGH turns Q_h on and puts R_h (470R) in
     parallel with the VREF divider's bottom 470R, halving VREF.
 
     - R_h 470R 1 %, VREF -> VREF_HOLD; Q_h 2N7002 (Diodes 2N7002-7-F, DS11303 Rev 33-2;

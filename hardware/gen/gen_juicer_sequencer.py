@@ -951,18 +951,22 @@ def _place_down_counter(sch, refs):
 
 
 def _place_monostables(sch, refs):
-    """Step 4a: the four monostable functions this sheet needs, two per 74HC123
-    package (dual, retriggerable-but-never-actually-retriggered-here -- see each call
-    site's own reasoning below for why no input here can occur twice inside one
-    timeout, making retriggerable-vs-one-shot a distinction without a difference in
-    every instance on this sheet).
+    """Step 4a: the monostable functions this sheet needs, two per 74HC123 package
+    (dual, retriggerable). Three units are never actually retriggered -- see each call
+    site's own reasoning below for why no input there can occur twice inside one
+    timeout, making retriggerable-vs-one-shot a distinction without a difference for
+    them. The exception, on purpose, is the guard package's unit 1, the Step 9e HOLD
+    timer, which STEP retriggers (below).
 
     THE EDGE/LOAD PACKAGE (placed at X_MONO_EDGE, Y_MONO_EDGE), unit A -- REWARD_IN
     edge shaper. REWARD_IN's own pulse WIDTH is discarded by construction here, not
     merely by policy (NOTE2): triggered on REWARD_IN's rising edge, this monostable's
     ~Q output is a FIXED ~10us pulse regardless of how long REWARD_IN itself stayed
     HIGH. Its trailing (LOW-to-HIGH) edge clocks the queue counter's UP input -- "one
-    rising edge, one increment", exactly and only.
+    rising edge, one increment", exactly and only. (The ~10us of both 22k/1nF units, and
+    the overflow detector's 1nF one: C_EXT is not > 10 nF, so Table 7's K = 0.45 does not
+    apply; Nexperia Rev 10 Fig 7's typical curve, read between its 10k and 50k lines at
+    1 nF, gives ~10us at 22k. Typical, 25 C; nothing on this sheet needs it closer.)
 
     SAME PACKAGE, unit B -- LOAD pulse. Triggered on DOSE_ACTIVE's own rising edge
     (the same event that starts a dose), ~Q gives a ~10us active-LOW pulse on
@@ -981,16 +985,26 @@ def _place_monostables(sch, refs):
     THE GUARD PACKAGE (placed at X_MONO_GUARD, Y_MONO_GUARD), unit A -- THE HOLD TIMER
     (STEP 9e). Until Step 9e this unit was tied off; the history below says why it was
     free. B is triggered through a 1k series resistor from STEP (HOLD_TRIG), A is held
-    LOW, ~CLR HIGH, and ~Q drives HOLD: every STEP rising edge retriggers it, so ~Q is
-    LOW (full current) while steps keep coming and for tW after the last one, then HIGH
-    (hold). The step clock is a fixed 1 kHz, so STEP never pauses for tW inside a dose
-    or a PRIME/PURGE run. tW = 0.45 x 820k x 270nF = 99.6 ms (Nexperia 74HC123 product
-    data sheet Rev 10, Table 7: K = 0.45 for C_EXT > 10 nF, R_EXT 2-1000 kOhm at
-    VCC = 5.0 V; 820k rather than 1M keeps a 1 % part inside the 1000 kOhm maximum).
+    LOW, ~CLR HIGH, and ~Q drives HOLD: LOW (full current) while steps keep coming and
+    for about tW after the last one, then HIGH (hold). tW = 0.45 x 820k x 270nF = 99.6 ms
+    (Nexperia 74HC123 product data sheet Rev 10, Table 7: K = 0.45 for C_EXT > 10 nF,
+    R_EXT 2-1000 kOhm at VCC = 5.0 V; 820k rather than 1M keeps a 1 % part inside the
+    1000 kOhm maximum). NOT EVERY STEP EDGE RETRIGGERS IT. Table 7 note [3]: "The output
+    pulse width will only be extended when the time between the active-going edges of the
+    trigger input pulses meets the minimum retrigger time", trtrig = 30 + 0.19 x REXT x
+    CEXT^0.9 + 13 x REXT^1.05 ns (kOhm, pF) = ~12.1 ms here, against STEP's 1 ms. So the
+    expected behaviour is an effective retrigger about every 12-13 ms (the first STEP edge
+    past trtrig), ~Q LOW throughout a run, and a tail of 87.5-99.6 ms after the last step.
+    No R/C choice brings trtrig under 1 ms at tW ~100 ms (trtrig/tW ~0.12 for any pair),
+    and the datasheet does not exclude a short HIGH excursion mid-run; spec Sec.12's hold
+    row scopes HOLD through a 4-revolution dose and a >= 10 s PRIME, and a failure there
+    is an owner question. (A HOLD mid-dose costs current, not certification: missed steps
+    lose revolutions, and the witness counts revolutions.)
     Q is no_connect. Unit 1's labels allocate no reference; its three new parts (the
-    1k, R_EXT, C_EXT) are placed at the END of build() by _place_hold_timer(), so no
-    reference earlier on this sheet moves. With ~CLR tied HIGH a power-up may give one
-    <= 99.6 ms full-current pulse: the safe direction, and today's behaviour.
+    1k, R_EXT, C_EXT) are placed at the END of build() by _place_hold_timer(), and its
+    damping diode after them (_place_damping_diodes()), so no reference earlier on this
+    sheet moves. With ~CLR tied HIGH a power-up may give one <= 99.6 ms full-current
+    pulse: the safe direction, and today's behaviour.
 
     Its history: round 1 removed the RC-timed rate limiter that lived here (a crystal-derived
     counter replaced it, _place_rate_limit_counter()); round 3 repurposed the freed
@@ -1133,7 +1147,9 @@ def _place_hold_timer(sch, refs):
       fault on this package cannot load STEP directly.
     - C_EXT 270nF X7R between HOLD_RC (Cext, pin 14) and HOLD_RCB (Rext/Cext, pin 15),
       and R_EXT 820k 1 % from HOLD_RCB to +5V: the sheet's own rc_node / rc_node+"B"
-      pattern. tW = 0.45 x 820k x 270nF = 99.6 ms (Nexperia Rev 10, Table 7).
+      pattern. tW = 0.45 x 820k x 270nF = 99.6 ms (Nexperia Rev 10, Table 7); the tail
+      after the last step is 87.5-99.6 ms (note [3]'s ~12.1 ms retrigger time; see
+      _place_monostables()).
     """
     x, y = X_MONO_GUARD - SAT_DX, Y_MONO_GUARD
     c_ext = two_pin(sch, "Device", "C", "C", "270nF X7R", x, y, "HOLD_RC", "HOLD_RCB",
@@ -5463,6 +5479,7 @@ def build() -> tuple[Sch, dict]:
     _place_panel_and_por(sch, refs)
     _place_witness(sch, refs)                 # Task 9c
     _place_hold_timer(sch, refs)              # Step 9e -- last, so no earlier ref moves
+    _place_damping_diodes(sch, refs)          # Step 9e fix round 1 (M-3) -- after it
     _place_annotations(sch)
 
     return sch, refs
@@ -5512,6 +5529,50 @@ def main():
     print(f"reference counters: {sch.ref_counters}")
     print(f"CONTRACT_NETS ({len(CONTRACT_NETS)}): {sorted(CONTRACT_NETS)}")
     return refs
+
+
+FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"                    # BAT54 (1 A, 2 NC, 3 K)
+
+
+def _place_damping_diodes(sch, refs):
+    """STEP 9e FIX ROUND 1 (review 1, M-3; ruling R-L57): the power-down damping diode
+    Nexperia's 74HC123 data sheet recommends for a large C_EXT (Rev 10, Sec.12.3, Fig 15:
+    "A large capacitor CEXT may cause problems when powering-down ... the capacitor
+    discharging through the input protection diodes ... use a damping diode (DEXT)
+    preferably a germanium or Schottky type"). Fig 15 draws D_EXT across R_EXT: anode on
+    nREXT/CEXT, cathode on VCC. Fitted on the two large timing capacitors on this sheet:
+    the hold timer's 270nF (HOLD_RCB) and the QUIET guard's 220nF (GUARD_PULSE_RCB). The
+    edge/load package's 1nF shapers are not large and get none.
+
+    Part: Nexperia BAT54,215 (BAT54 series product data sheet Rev. 5, 5 October 2012):
+    SOT23, pin 1 anode, pin 2 not connected, pin 3 cathode (Table 2); VR 30 V, IF 200 mA,
+    IFSM 600 mA (square wave, tp < 10 ms; Table 5); VF <= 320 mV at 1 mA (Table 7). Placed
+    with the stock Diode:BAT54W symbol, whose pins are the same 1 A / 2 NC / 3 K, on a
+    SOT-23 footprint.
+
+    THE COST, stated rather than left for the bench: a reverse-biased Schottky across R_EXT
+    leaks from +5V into the timing node and adds to R_EXT's charging current. Table 7 bounds
+    IR at 2 uA (VR 25 V, 25 C); Fig 2's typical curve is ~0.3-0.5 uA at 1-5 V and 25 C,
+    tens of uA at 85 C. Against the 820k timer's few-uA charging current that shortens the
+    hold tail by roughly 10 % at 25 C and more when warm -- spec Sec.12's hold-transition
+    row measures the tail, warm. Placed LAST on this sheet so no earlier reference moves.
+    """
+    out = {}
+    for key, rcb_net, x, y in (
+            ("hold", "HOLD_RCB", X_MONO_GUARD - SAT_DX, Y_MONO_GUARD + GRID(30.48)),
+            ("guard", "GUARD_PULSE_RCB", X_MONO_GUARD - SAT_DX,
+             Y_MONO_GUARD + SAT_DY * 3 + GRID(20.32))):
+        ref = sch.next_ref("D")
+        pins = sch.place("Diode", "BAT54W", ref, "BAT54,215", x, y, footprint=FOOTPRINT_SOT23,
+                         extra_props={"Description": "74HC123 power-down damping diode "
+                                                     "(Nexperia Rev 10 Sec.12.3, Fig 15)"})
+        for pnum, net in (("1", rcb_net), ("3", "+5V")):
+            px, py = pin_pos(x, y, pins[pnum])
+            sch.label(net, px, py)
+        px, py = pin_pos(x, y, pins["2"])
+        sch.no_connect(px, py)
+        out[key] = ref
+    refs["damping_diodes"] = out
 
 
 if __name__ == "__main__":

@@ -303,7 +303,7 @@ def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs, s
     not from either set of letters, and holds every instance to that limit (Task 5b).
 
     Real part: TI TPS7A4501KTT, TO-263-5, Vin abs max 20V (comfortably above VBAT's 8.4V
-    with margin for charger-adjacent transients), 1.5A rated, PMOS-pass ("Low-Noise
+    with margin for pack-swap transients), 1.5A rated, PMOS-pass ("Low-Noise
     Fast-Transient-Response... LDO", its own stock-symbol Description property -- a
     precision, low-output-noise topology, the same general class as wl-sync's own
     TPS7A49/TPS7A30 family, NOT a bipolar three-terminal part). Dropout: this file's own
@@ -683,11 +683,11 @@ def _place_linear_rails(sch, refs):
     WHAT IT COSTS: +180uA per rail, drawn from VBAT through each LDO's pass device. U1 and
     U2 run whenever SW1 is in RUN (their SHDN pins are tied to IN); U3 runs whenever QUIET
     lets Q3 conduct -- everything but the dose+guard window. All three together: 540uA,
-    ~4.0mW at a 7.4V pack -- ~0.2% of the ~1.9W average draw in this sheet's own runtime
-    note, ~3 minutes off its ~27h runtime figure. For scale, TI's own GND-pin current at
+    ~4.0mW at a 7.4V pack -- ~0.06% of the ~6.5W average draw (0.88A, this sheet's own
+    runtime note, Step 9e), ~30 s off its ~12-13h runtime figure. For scale, TI's own GND-pin current at
     zero load is 1mA typ per LDO (Sec.7.5, IGND row). TASK 5c then moved U3 alone to a
     3.36k/1.07k 0.1% divider (_place_sensor_rail()): U3's share is 1.131mA, +0.830mA more,
-    ~6.1mW at 7.4V -- ~0.3% of the average, ~5 more minutes of runtime.
+    ~6.1mW at 7.4V -- ~0.09% of the average, under a minute more of runtime.
     """
     u1_ref, _ = place_tps7a4501(sch, X_U1, Y_U1, "VBAT", "GND", "+5V", "12.7k", "4.02k", refs)
     u2_ref, _ = place_tps7a4501(sch, X_U2, Y_U2, "VBAT", "GND", "+3V3", "6.98k", "4.02k", refs)
@@ -781,7 +781,7 @@ def _place_sensor_rail(sch, refs):
     DISSIPATION: R8 holds VBAT whenever the NPN is on, i.e. whenever the rail runs:
     8.4V^2 / 99k = 0.71mW at VBAT max (1% low), 0.7% of an 0603's 100mW. Static cost while
     the rail runs: R8's <= 85uA from VBAT plus the NPN's ~90uA of base current from +5V --
-    ~1.3mW at 7.4V, ~0.07% of the ~1.9W average draw, about a minute of the ~27h runtime.
+    ~1.3mW at 7.4V, ~0.02% of the ~6.5W average draw (Step 9e), seconds of the ~12-13h runtime.
 
     U3 (TPS7A4501KTT): IN=LDO3_IN, OUT=+5V_ABD_PRE (a local, pre-fuse node: U3's own pin, its
     output capacitors C17/C18 and F1's upstream end). Its divider is NOT U1's any more -- see
@@ -882,7 +882,8 @@ def _place_sensor_rail(sch, refs):
     a Schottky from GND to ADJ would clamp it, and it is left to Jake whether that part is
     worth adding.
     Cost: divider current 1.21/1.07k = 1.131mA (0.301mA before), +0.830mA while U3 runs,
-    ~6.1mW at 7.4V -- ~0.3% of the ~1.9W average draw, ~5 minutes of the ~27h runtime.
+    ~6.1mW at 7.4V -- ~0.09% of the ~6.5W average draw (Step 9e), under a minute of the ~12-13h
+    runtime.
 
     F1 (polyfuse, +5V_ABD_PRE -> +5V_ABD): "There is no fuse in the sensor. The maximum
     current must be rated to 200mA!" (design spec Sec.6.4, quoting the ABD05's own
@@ -1065,6 +1066,8 @@ def _place_annotations(sch):
         "holds 50 % (2 x 0.348A). A dose adds dV_dose = 0.664A x ~204mOhm = 135mV: pack + plate +",
         "wiring ~100mOhm (assumed, unmeasured for NP-F), fuse 33.75mOhm typ, ideal-diode FET <= 35mOhm,",
         "Q1 <= 35mOhm (SI4435DDY at VGS -4.5V). 6.55V - 0.135V = 6.415V >= the 6.4V torque floor.",
+        "135mV holds at 25C, a cold fuse and the ASSUMED 100mOhm; warm FETs add ~4mV (~6 % RDS(on) at",
+        "40C), the fuse ~1mV at 0.9A (Littelfuse: 153mV typ at its 3A rating). Spec Sec.12 measures it.",
         "NP-F pack protection is vendor-claimed only (no vendor publishes thresholds): the supervisor",
         "floor and the per-pack fuse are this design's documented protection.",
         "U1 (TPS7A4501; U3's own case is NOTE7): budgeted at 0.30V, spec Sec.5.4's column. What bounds it is TI's",

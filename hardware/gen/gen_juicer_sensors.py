@@ -778,9 +778,10 @@ def _place_float_bypass_vbat(sch, refs):
     own "under 10%" perturbation claim assumed a future divider `>=100k total` (its own
     docstring's words) -- this one totals 30k, so the upstream 10k is a full quarter of
     the string, not a rounding error. Exact ratio VBAT_ADC/VBAT = 10/(10+20+10) = 1/4,
-    not 1/3. VBAT/4 puts the pack's own 6.00V BMS cutoff (spec Sec.5.4, 3.00V/cell x 2S)
-    at 1.500V on the ADC, the 6.4V "battery empty" convention (spec Sec.5) at 1.600V, and
-    the 8.4V full-charge ceiling at 2.100V -- all comfortably inside the MCU's own 3.3V
+    not 1/3. VBAT/4 puts the supervisor's 6.55V off threshold (spec Sec.5.4; since Step 9e
+    no pack BMS cutoff is specified) at 1.6375V on the ADC, the 6.4V "battery empty"
+    convention (spec Sec.5) at 1.600V, and the 8.45V full pack (assumed; Step 9e) at
+    2.1125V -- all comfortably inside the MCU's own 3.3V
     ADC full scale with margin, and still arithmetic a firmware reader can check by eye,
     just a different fraction than a two-resistor reading of this sheet alone would
     suggest. A 100nF filter cap at VBAT_ADC (its own RC corner, dominated by
@@ -1236,12 +1237,12 @@ def _place_annotations(sch):
         "to arm before the +5V rail can fall out of regulation mid-dose. A flat pack must",
         'fault, not brown out."',
         "",
-        "The pack's BMS cutoff is specified at >=3.00V/cell (design spec Sec.5.4) for",
-        "exactly that reason. VBAT_ADC = VBAT/4 -- the exact 3-resistor ratio including",
-        "the power sheet's own upstream 10k (_place_float_bypass_vbat()'s own docstring",
-        "has the full arithmetic; it is NOT a negligible perturbation on this sheet's own",
-        "30k divider). The 6.00V (2S x 3.00V/cell) cutoff reads 1.500V; the low-battery",
-        "inhibit threshold Task 9b sets in firmware must sit above that with real margin.",
+        "Since Step 9e no pack BMS cutoff is specified: NP-F protection is vendor-claimed",
+        "only (design spec Sec.5.4), so the threshold above is the supervisor's own floor --",
+        "off below 6.55V, on at 6.75V, rested, at VBAT. VBAT_ADC = VBAT/4 -- the exact",
+        "3-resistor ratio including the power sheet's own upstream 10k (_place_float_bypass_",
+        "vbat()'s docstring has the arithmetic; NOT a negligible perturbation on this 30k",
+        "divider). 6.55V reads 1.6375V; less the 135mV dose increment it is 6.415V >= 6.4V.",
     ], X_NOTE, y)
 
     y = note_block(sch, [
