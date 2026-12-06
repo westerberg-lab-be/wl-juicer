@@ -1052,7 +1052,11 @@ _MCU_PIN_MAP = {
     # boot loader (an empty flash, DS12991 Sec.3.5) USART2 listens on PA2/PA3 and PA3 is
     # ABD_OUT_MCU, while PB6 is only I2C1_SCL there; and ABD-IN is the sensor's own boot-mode
     # UART for ~1 s after each power-on (parent spec Sec.6.4 (e)), so it stays off any pin
-    # the MCU's boot loader transmits on. Confirm the boot loader's GPIO use in AN2606.
+    # the MCU's boot loader transmits on. AN2606 Rev 71 Table 106 (p.256): in the loader PB6
+    # is I2C1_SCL, "open-drain pull-up mode" -- the internal pull-up DS12991 Table 21 note 2
+    # forbids above VDD + 0.3V, which a powered ABD05's 10k pull-up to +5V_ABD exceeds. Only
+    # in an empty-flash boot and only with the sensor fitted: an ABD05 precondition (parent
+    # spec Sec.6.4). Every USART TX alternative (PA2, PA9) gets a loader pull-up too.
     "45": "ABD_IN",             # PB6 -- USART1_TX (AF0), direct (see _place_abd05())
     # float switch / bypass link
     "15": "FLOAT_RAW",          # PA4
@@ -1068,7 +1072,16 @@ _MCU_PIN_MAP = {
     "19": "ARM_SW_MCU",                 # PB0
     "20": "QUIET_SW_MCU",               # PB1
     "21": "QUEUE_OVERFLOW_CLR_N_MCU",   # PB2
-    "23": "CFG_PULSE_MCU",              # PB11
+    # RULING F-R18 (Task 8 review 1, I-1): CFG_PULSE_MCU moved off PB11 (pad 23). The
+    # system-memory boot loader makes PB11 I2C2_SDA, "open-drain pull-up mode" (AN2606 Rev 71
+    # Table 106, p.257); RPU 25-55k (DS12991 Table 48) against R96's 100k holds the pin at
+    # 2.05-2.80V, a guaranteed HCT HIGH, so CFG_PULSE went LOW and the witness read "armed,
+    # healthy, idle" with no firmware running. PB12 (pad 24, FT_a, Table 12) is not in
+    # Table 106. Rule (hardware/mcu/stm32g030c8_pins.json "rules"): no MCU output whose idle
+    # level is load-bearing sits on a pad the loader configures; tests/test_supervisor_sheet.py
+    # enforces it. (Task 9c left PB12 unassigned when it removed the DOSE_ACTIVE divider tap;
+    # the tap, not the pad, was the hazard, and no divider returns with this label.)
+    "24": "CFG_PULSE_MCU",              # PB12
     # consumed, down-shifted
     "25": "QUEUE_OVERFLOW_MCU",  # PB13
     # SWD (standard ARM Cortex-M pin assignment on every STM32 part -- not part-specific)
@@ -1130,9 +1143,16 @@ def _place_mcu(sch, refs):
     the nBOOT_SEL option bit is 0 (RM0454 Sec.2.5, Table 7, p.51). ST ships the user option
     bytes at 0xDFFF E1AA (RM0454 Sec.3.4, p.64-65): nBOOT_SEL = 1, nBOOT0 = 1, nBOOT1 = 1, so
     the boot area comes from the nBOOT0 bit (main flash) and SWCLK on PA14 cannot select it.
-    An empty flash still boots the system-memory loader (the EMPTY check, Sec.2.5), which
-    leaves PB0 alone: its interfaces are USART1/USART2 and I2C1/I2C2 (DS12991 Sec.3.5 lists
-    PA9/PA10, PA2/PA3, PB6/PB7, PB10/PB11; AN2606 has their configuration, not read here).
+    An empty flash still boots the system-memory loader (the EMPTY check, RM0454 Sec.2.5),
+    and so does every system reset after the first programming until a power cycle or
+    OBL_LAUNCH (the EMPTY flag is updated only at option-byte loading). AN2606 Rev 71 Table
+    106 (pp.256-257) lists what the loader configures: PA9/PA10 (USART1) and PA2/PA3 (USART2)
+    as alternate push-pull with pull-up, PB6/PB7 (I2C1) and PB10/PB11 (I2C2) as open-drain
+    with pull-up. Nothing else. PB0 (ARM_SW_MCU), PB2 (QUEUE_OVERFLOW_CLR_N_MCU), PB12
+    (CFG_PULSE_MCU, moved off PB11 by ruling F-R18), PB1, PA11 and PA12 stay analog with no
+    pull, so every load-bearing idle level holds in the loader too: the witness reads FAULT.
+    The pads the loader touches are marked "boot_loader" in hardware/mcu/
+    stm32g030c8_pins.json.
 
     NRST: pulled up 10k to +3V3 (standard practice; no supervisor/brownout IC added --
     VBAT_SENSE's own low-battery inhibit, read in firmware, is what this design already
@@ -1295,7 +1315,7 @@ def _place_annotations(sch):
         "3-resistor ratio including the power sheet's own upstream 10k (_place_float_bypass_",
         "vbat()'s docstring has the arithmetic; NOT a negligible perturbation on this 30k",
         "divider). 6.70V reads 1.675V; less the 135mV dose increment it is 6.565V >= 6.4V, with",
-        "the reading's own error (143.9mV worst case, part-selection.md Sec.10.6) inside the margin.",
+        "the reading's own error (143.9mV worst case at <=40C, <=1000h; part-selection.md Sec.10.6) inside it.",
     ], X_NOTE, y)
 
     y = note_block(sch, [

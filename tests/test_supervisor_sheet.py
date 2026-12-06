@@ -161,7 +161,46 @@ def test_arm_sw_reads_disarmed_with_the_mcu_pin_floating(graph, mcu):
 
 def test_cfg_pulse_and_overflow_clear_idle_safe_with_the_mcu_pin_floating(graph, mcu):
     assert stages(graph, "CFG_PULSE_MCU", "CFG_PULSE") == 1 and resistor_between(graph, "CFG_PULSE_MCU", "GND")
+    # Task 8 review 1, M-2: the overflow clear's idle level rests on R94 as CFG_PULSE's rests
+    # on R96; without it the HCT input floats and the latch can be cleared spuriously
     assert stages(graph, "QUEUE_OVERFLOW_CLR_N_MCU", "QUEUE_OVERFLOW_CLR_N") == 1
+    assert resistor_between(graph, "QUEUE_OVERFLOW_CLR_N_MCU", "GND")
     for net in ("CFG_PULSE_MCU", "QUEUE_OVERFLOW_CLR_N_MCU"):
         (pad,) = mcu_pads_of(graph, mcu, {net})
         assert PAD[pad]["reset_state"] == "analog input (high impedance, no pull)"
+
+
+# ---------------------------------------------- the system-memory boot loader (ruling F-R18)
+#
+# AN2606 Rev 71 Table 106 (pp.256-257): the STM32G03x loader configures USART1 on PA9/PA10 and
+# USART2 on PA2/PA3 (alternate push-pull, pull-up) and I2C1 on PB6/PB7 and I2C2 on PB10/PB11
+# (open-drain, pull-up), and no other GPIO. It runs on an empty flash and on every system reset
+# after the first programming until a power reset (RM0454 Rev 5 section 2.5, "Empty check").
+
+TABLE_106_PORTS = {"PA2", "PA3", "PA9", "PA10", "PB6", "PB7", "PB10", "PB11"}
+IDLE_LEVEL_OUTPUTS = set(PINS["rules"]["idle_level_outputs_off_boot_loader_pads"]["nets"])
+
+
+def test_the_json_marks_exactly_the_pads_table_106_configures():
+    marked = {p["names"][0] for p in PINS["pads"] if p["boot_loader"]}
+    assert marked == TABLE_106_PORTS
+    assert all("AN2606 Rev 71 Table 106" in p["boot_loader"] for p in PINS["pads"] if p["boot_loader"])
+    assert "dd8e48f0ae32ae3fb168d9d8da72092714289b9e410d2fcb5964b10dfc86396a" in PINS["source"]["boot_loader"]
+
+
+def test_no_idle_level_output_sits_on_a_pad_the_boot_loader_configures(graph, mcu):
+    """Ruling F-R18 (Task 8 review 1, I-1): in the loader PB11 was I2C2_SDA with its 25-55k
+    pull-up (DS12991 Table 48), which beat R96's 100k to a guaranteed HCT HIGH, so CFG_PULSE
+    went LOW and the witness read "armed, healthy, idle" with no firmware. Every MCU pin that
+    drives ARM_SW, CFG_PULSE or QUEUE_OVERFLOW_CLR_N -- and QUIET_SW and the preset clock and
+    load, whose idle levels the sheet also relies on -- must be one the loader leaves at its
+    reset state, so its pull-down sets the idle level there too. PB0 and PB2 are checked here."""
+    assert {"ARM_SW_MCU", "CFG_PULSE_MCU", "QUEUE_OVERFLOW_CLR_N_MCU"} <= IDLE_LEVEL_OUTPUTS
+    seen = {}
+    for net in IDLE_LEVEL_OUTPUTS:
+        (pad,) = mcu_pads_of(graph, mcu, {net})
+        assert PAD[pad]["boot_loader"] is None, (net, pad, PAD[pad]["boot_loader"])
+        assert PAD[pad]["reset_state"] == "analog input (high impedance, no pull)", (net, pad)
+        seen[net] = PAD[pad]["names"][0]
+    assert (seen["ARM_SW_MCU"], seen["QUEUE_OVERFLOW_CLR_N_MCU"], seen["CFG_PULSE_MCU"]) == \
+        ("PB0", "PB2", "PB12")

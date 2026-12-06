@@ -1069,7 +1069,7 @@ def _place_annotations(sch):
         "holds 50 % (2 x 0.348A). A dose adds dV_dose = 0.664A x ~204mOhm = 135mV: pack + plate +",
         "wiring ~100mOhm (assumed, unmeasured for NP-F), fuse 33.75mOhm typ, ideal-diode FET <= 35mOhm,",
         "Q1 <= 35mOhm (SI4435DDY at VGS -4.5V). 6.70V - 0.135V = 6.565V >= the 6.4V torque floor;",
-        "the 165mV left covers ~5mV warm and the VBAT reading's own error, 143.9mV worst case",
+        "the 165mV left covers ~5mV warm and the reading's own error, 143.9mV worst case at <=40C, <=1000h",
         "(hardware/part-selection.md Sec.10.6), which is why F-R17 raised the floor from 6.55V.",
         "135mV holds at 25C, a cold fuse and the ASSUMED 100mOhm; warm FETs add ~4mV (~6 % RDS(on) at",
         "40C), the fuse ~1mV at 0.9A (Littelfuse: 153mV typ at its 3A rating). Spec Sec.12 measures it.",

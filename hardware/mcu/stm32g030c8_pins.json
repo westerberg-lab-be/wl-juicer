@@ -7,7 +7,8 @@
   "reset_state": "DS12991 Rev 6 Table 11 note ('Upon reset, all I/Os are set as analog inputs, unless otherwise specified') and Table 12 notes (2), (5); RM0454 Rev 5 section 6.4.1 (GPIOx_MODER reset 0xEBFF FFFF port A, 0xFFFF FFFF other ports) and 6.4.4 (GPIOx_PUPDR reset 0x2400 0000 port A, 0 other ports), pp.182-183",
   "remap": "DS12991 Rev 6 Table 12 note (4) p.34; RM0454 Rev 5 section 7.1.1 SYSCFG_CFGR1 bits PA11_RMP/PA12_RMP, pp.191-192",
   "datasheet_file": ".superpowers/sdd/2026-09-12-wl-juicer/datasheets/ST_DS12991_STM32G030_rev6.pdf",
-  "reference_manual": "RM0454 Rev 5 (November 2020), https://www.st.com/resource/en/reference_manual/rm0454-stm32g0x0-advanced-armbased-32bit-mcus-stmicroelectronics.pdf, fetched 2026-12-06, 12,642,941 bytes, SHA-256 b2b4e8b350d8506b9687375c9e8f6e89ee404b2fa1192a82b8e624d61245b646"
+  "reference_manual": "RM0454 Rev 5 (November 2020), https://www.st.com/resource/en/reference_manual/rm0454-stm32g0x0-advanced-armbased-32bit-mcus-stmicroelectronics.pdf, fetched 2026-12-06, 12,642,941 bytes, SHA-256 b2b4e8b350d8506b9687375c9e8f6e89ee404b2fa1192a82b8e624d61245b646",
+  "boot_loader": "ST AN2606 Rev 71, section 47.1, Table 106 'STM32G03xxx/G04xxx configuration in system memory boot mode', pp.256-257, fetched from st.com 2026-12-06, 7,847,954 bytes, SHA-256 dd8e48f0ae32ae3fb168d9d8da72092714289b9e410d2fcb5964b10dfc86396a. When the loader runs: RM0454 Rev 5 section 2.5 'Empty check' p.51 -- on an empty flash, and on every system reset after the first programming until a power reset or OBL_LAUNCH"
  },
  "notes": {
   "(1)": "PC13-PC15 are supplied through the power switch (3 mA sink): output speed <= 2 MHz, 30 pF, never a current source.",
@@ -40,7 +41,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 15, p.37",
-   "reset_state": "GPIO in the RTC domain: depends on RTC registers, not reset by a system reset (note 2)"
+   "reset_state": "GPIO in the RTC domain: depends on RTC registers, not reset by a system reset (note 2)",
+   "boot_loader": null
   },
   {
    "pad": 2,
@@ -59,7 +61,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 15, p.37",
-   "reset_state": "GPIO in the RTC domain: depends on RTC registers, not reset by a system reset (note 2)"
+   "reset_state": "GPIO in the RTC domain: depends on RTC registers, not reset by a system reset (note 2)",
+   "boot_loader": null
   },
   {
    "pad": 3,
@@ -79,7 +82,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 15, p.37",
-   "reset_state": "GPIO in the RTC domain: depends on RTC registers, not reset by a system reset (note 2)"
+   "reset_state": "GPIO in the RTC domain: depends on RTC registers, not reset by a system reset (note 2)",
+   "boot_loader": null
   },
   {
    "pad": 4,
@@ -93,7 +97,8 @@
     "VBAT"
    ],
    "alternate_functions": {},
-   "five_volt_tolerant": false
+   "five_volt_tolerant": false,
+   "boot_loader": null
   },
   {
    "pad": 5,
@@ -105,7 +110,8 @@
    "notes": null,
    "additional_functions": [],
    "alternate_functions": {},
-   "five_volt_tolerant": false
+   "five_volt_tolerant": false,
+   "boot_loader": null
   },
   {
    "pad": 6,
@@ -117,7 +123,8 @@
    "notes": null,
    "additional_functions": [],
    "alternate_functions": {},
-   "five_volt_tolerant": false
+   "five_volt_tolerant": false,
+   "boot_loader": null
   },
   {
    "pad": 7,
@@ -129,7 +136,8 @@
    "notes": null,
    "additional_functions": [],
    "alternate_functions": {},
-   "five_volt_tolerant": false
+   "five_volt_tolerant": false,
+   "boot_loader": null
   },
   {
    "pad": 8,
@@ -148,7 +156,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 17, p.37",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 9,
@@ -167,7 +176,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 17, p.37",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 10,
@@ -181,7 +191,8 @@
     "NRST"
    ],
    "alternate_functions": {},
-   "five_volt_tolerant": false
+   "five_volt_tolerant": false,
+   "boot_loader": null
   },
   {
    "pad": 11,
@@ -202,7 +213,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 12,
@@ -223,7 +235,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 13,
@@ -244,7 +257,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "USART2_TX: alternate push-pull, pull-up (PA2), AN2606 Rev 71 Table 106"
   },
   {
    "pad": 14,
@@ -264,7 +278,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "USART2_RX: alternate push-pull, pull-up (PA3), AN2606 Rev 71 Table 106"
   },
   {
    "pad": 15,
@@ -286,7 +301,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 16,
@@ -305,7 +321,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 17,
@@ -326,7 +343,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 18,
@@ -348,7 +366,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 19,
@@ -368,7 +387,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 20,
@@ -389,7 +409,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 21,
@@ -408,7 +429,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 22,
@@ -427,7 +449,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "I2C2_SCL: open-drain, pull-up (PB10), AN2606 Rev 71 Table 106"
   },
   {
    "pad": 23,
@@ -446,7 +469,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "I2C2_SDA: open-drain, pull-up (PB11), AN2606 Rev 71 Table 106"
   },
   {
    "pad": 24,
@@ -466,7 +490,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 25,
@@ -485,7 +510,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 26,
@@ -504,7 +530,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 27,
@@ -524,7 +551,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 28,
@@ -543,7 +571,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 29,
@@ -564,7 +593,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "USART1_TX: alternate push-pull, pull-up (PA9), AN2606 Rev 71 Table 106"
   },
   {
    "pad": 30,
@@ -580,7 +610,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 15, p.37",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 31,
@@ -596,7 +627,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 15, p.37",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 32,
@@ -617,7 +649,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "USART1_RX: alternate push-pull, pull-up (PA10), AN2606 Rev 71 Table 106"
   },
   {
    "pad": 33,
@@ -649,7 +682,8 @@
     "AF6": "I2C1_SCL",
     "AF7": "EVENTOUT"
    },
-   "remap_control": "SYSCFG_CFGR1.PA11_RMP, reset value 0 = no remap (PA11); 1 = PA9 (RM0454 Rev 5, section 7.1.1, pp.191-192)"
+   "remap_control": "SYSCFG_CFGR1.PA11_RMP, reset value 0 = no remap (PA11); 1 = PA9 (RM0454 Rev 5, section 7.1.1, pp.191-192)",
+   "boot_loader": null
   },
   {
    "pad": 34,
@@ -681,7 +715,8 @@
     "AF6": "I2C1_SDA",
     "AF7": "EVENTOUT"
    },
-   "remap_control": "SYSCFG_CFGR1.PA12_RMP, reset value 0 = no remap (PA12); 1 = PA10 (RM0454 Rev 5, section 7.1.1, pp.191-192)"
+   "remap_control": "SYSCFG_CFGR1.PA12_RMP, reset value 0 = no remap (PA12); 1 = PA10 (RM0454 Rev 5, section 7.1.1, pp.191-192)",
+   "boot_loader": null
   },
   {
    "pad": 35,
@@ -701,7 +736,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "SWDIO alternate function, internal pull-up"
+   "reset_state": "SWDIO alternate function, internal pull-up",
+   "boot_loader": null
   },
   {
    "pad": 36,
@@ -723,7 +759,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "SWCLK alternate function, internal pull-down"
+   "reset_state": "SWCLK alternate function, internal pull-down",
+   "boot_loader": null
   },
   {
    "pad": 37,
@@ -741,7 +778,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 13, p.35",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 38,
@@ -759,7 +797,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 16, p.37",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 39,
@@ -777,7 +816,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 16, p.37",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 40,
@@ -794,7 +834,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 16, p.37",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 41,
@@ -812,7 +853,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 16, p.37",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 42,
@@ -831,7 +873,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 43,
@@ -851,7 +894,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 44,
@@ -872,7 +916,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 45,
@@ -893,7 +938,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "I2C1_SCL: open-drain, pull-up (PB6), AN2606 Rev 71 Table 106"
   },
   {
    "pad": 46,
@@ -913,7 +959,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "I2C1_SDA: open-drain, pull-up (PB7), AN2606 Rev 71 Table 106"
   },
   {
    "pad": 47,
@@ -932,7 +979,8 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   },
   {
    "pad": 48,
@@ -952,7 +1000,23 @@
    },
    "five_volt_tolerant": true,
    "af_source": "DS12991 Rev 6, Table 14, p.36",
-   "reset_state": "analog input (high impedance, no pull)"
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
   }
- ]
+ ],
+ "rules": {
+  "idle_level_outputs_off_boot_loader_pads": {
+   "rule": "Every MCU output whose idle level is load-bearing -- the pins that drive ARM_SW, CFG_PULSE and QUEUE_OVERFLOW_CLR_N, and with them QUIET_SW, PRESET_CLK and PRESET_LOAD -- sits on a pad whose boot_loader field is null: one the system-memory boot loader leaves at its reset state (analog, no pull), so its pull-down sets the idle level in the loader as it does at reset.",
+   "ruling": "F-R18 (Task 8 review 1, I-1): CFG_PULSE_MCU moved from PB11 (pad 23, I2C2_SDA with pull-up in the loader) to PB12 (pad 24).",
+   "nets": [
+    "ARM_SW_MCU",
+    "CFG_PULSE_MCU",
+    "QUEUE_OVERFLOW_CLR_N_MCU",
+    "QUIET_SW_MCU",
+    "PRESET_CLK_MCU",
+    "PRESET_LOAD_MCU"
+   ],
+   "enforced_by": "tests/test_supervisor_sheet.py::test_no_idle_level_output_sits_on_a_pad_the_boot_loader_configures"
+  }
+ }
 }

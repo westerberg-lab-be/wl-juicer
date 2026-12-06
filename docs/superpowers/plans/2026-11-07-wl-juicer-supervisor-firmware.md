@@ -1607,11 +1607,28 @@ Step 6 was escalated and the owner ruled (F-R17).
   - `VBAT_OFF_MV` 6550 → 6700 and `VBAT_ON_MV` 6750 → 6900, keeping the 200 mV band.
   - The budget is 114.8 mV linear, or 141.3 mV with the inferred ST calibration-acquisition term.
     So 6400 + 135 + 5 + 141.3 needs about 6690 mV, and 6700 is the owner's choice. At 6.70 V the
-    error is 143.9 mV, and 6700 − 135 − 5 − 143.9 = 6416 mV.
+    error is 143.9 mV, and 6700 − 135 − 5 − 143.9 = 6416 mV ≥ 6400 mV. That holds for the MCU and
+    the string at an interior temperature of 40 °C or less, and for 1000 h or less of VREFINT
+    drift (ruling F-R18; parent §12's thermal row and §9's meter check test both conditions).
   - The runtime cost is unpriced, because no NP-F discharge curve is published. Parent §12 row 2
     now logs Ah to 6.70 V per brand, and §7.4 carries the note.
   - The pack-sense strings stay 1 %: they are reporting only and carry no authority.
 - **Blast radius:** `ABD_IN`'s pad (28 → 45) and three Value strings, plus note text. ERC 0/0.
+- **Fix round 1, ruling F-R18 (Task 8 review 1).**
+  - **I-1:** `CFG_PULSE_MCU` moved from PB11 (pad 23) to PB12 (pad 24). In the system-memory
+    boot loader PB11 is I2C2_SDA with a pull-up (AN2606 Rev 71 Table 106), which drove the
+    witness LOW, "armed, healthy, idle". The pin JSON now marks the eight loader pads and states
+    the rule: no output whose idle level is load-bearing sits on one. PB0 and PB2 were checked
+    and are clear. `tests/test_supervisor_sheet.py` enforces it. Parent §12 has a new bring-up
+    row for an empty-flash boot and for a reset after first programming. Net diff: that one pin.
+  - **I-2:** "6416 ≥ 6400" is stated with its conditions everywhere it appears: an interior
+    of 40 °C or less, and 1000 h or less of VREFINT drift. Parent §12's thermal row feeds the
+    measured interior back into the budget. Parent §9 compares `vbat=` against a meter at each
+    tube change. O-1's line is 141 mV.
+  - **M-1:** PB6's loader pull-up against a powered ABD05 is parent §6.4 precondition (h).
+    Task 14's PB14 pull-down carries the same clause.
+  - **M-2:** the test asserts R94. **M-3:** three stale references are fixed. **M-4:** the
+    budget is computed from its terms (`vbat_error_terms_mv`).
 
 ---
 
@@ -2035,7 +2052,7 @@ defined.
 - [ ] **Step 3: Run.** `python3 -m pytest tests/test_c_core_pure.py tests/test_c_core_tick.py -q -n auto`.
   Expected: all pass.
 - [ ] **Step 4: Prove each guard fails.**
-  - Change `VBAT_ON_MV` to 6751 in Python only: the scenario and random tests fail, and so does
+  - Change `VBAT_ON_MV` to 6901 in Python only (one millivolt past 6900, ruling F-R17; 6751 before, Task 8 review 1 M-3): the scenario and random tests fail, and so does
     the fingerprint.
   - Change it in both languages: only the fingerprint fails, with its bump message.
   - Revert.
@@ -2244,7 +2261,12 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
 **Decisions:**
 - **Gate and QUIET inputs** get the internal pull-down, so an open trace reads closed/not-quiet.
   *(The QUIET input is deferred with the ABD05, 2026-12-05; only the gate input exists until
-  Tasks 3 and 9's `QUIET` tap are taken up.)*
+  Tasks 3 and 9's `QUIET` tap are taken up.)* **Only if the input stays at or below VDD + 0.3 V**
+  (Task 8 review 1, M-1; ruling F-R18): DS12991 Table 21 note 2 says "For operation with voltage
+  higher than VDD +0.3 V, the internal pull-up and pull-down resistors must be disabled". So
+  Task 9 delivers `ARM_GATE_TAP_MCU` (PB14) at 3.3 V levels, or this task uses an external
+  pull-down instead. This is the same clause as parent spec §6.4 precondition (h), which covers
+  PB6's boot-loader pull-up against a powered ABD05.
 - **The DIP read:** `PRESET_LOAD` 1 then 0, then 16 rounds of sample, CLK 1, CLK 0. Each phase is
   at least 1 µs, sized against the 74HC165's timing through the HCT04 stages (cite it).
 - **STEP:** a 16-bit timer in external clock mode on Task 8's pin; its `CNT` is read each tick.
@@ -2437,15 +2459,20 @@ def test_the_platform_erases_flash_only_through_the_log():                # Revi
   plausibility.
 
 > **Task 5 re-review 2, O-1 (commissioning; also catches a wrong-value R91 or R-string):** at bring-up,
-> compare the status line's `vbat=` against a meter at three supply voltages. A reading HIGH by more
-> than 160 mV fails: that is the margin F-R17's threshold leaves for the reading
-> (6700 − 135 − 5 − 6400). A reading high by more than the 143.9 mV computed worst case at 6.70 V
-> (`hardware/part-selection.md` §10.6) is reported too, since a term was missed. *(Before F-R17:
-> beyond the 15 mV budget, Step 9e; 16 mV before.)* VREFINT reading low inside the VDDA band (e.g. too short a sampling time) scales
+> compare the status line's `vbat=` against a meter at three supply voltages. **A reading HIGH by
+> more than 141 mV fails** (ruling F-R18, Task 8 review 1 I-2). The derivation: F-R17's cutoff leaves
+> 6700 − 135 − 5 − 6400 = 160 mV for the reading. Bring-up is at room temperature on a fresh part,
+> so it cannot see three of §10.6's terms: VREFINT's tempco (8.4 mV), the string's TCR (3.8) and
+> VREFINT's long-term drift (6.7), 18.8 mV unrounded. 160 − 18.8 = 141.2, so about 141 mV
+> (`tests/test_supervisor_battery.py::test_bring_up_fails_a_reading_high_by_more_than_141_mv`
+> computes it). A reading high by more than 125.1 mV, which is the 143.9 mV worst case less those
+> same terms, means a term was missed, and that is reported too. *(Before F-R18 the line was 160 mV;
+> before F-R17 it was the 15 mV budget, Step 9e; 16 mV before that.)* VREFINT reading low inside the VDDA band (e.g. too short a sampling time) scales
 > every reading up by up to ~13.5 %, and no core rule can tell it from a high rail. Then, on a bench
 > supply, show that the box refuses to arm at a metered 6.60 V and arms at 7.05 V: 300 mV under and
 > 150 mV over the 6.90 V on threshold, the second clear of the worst-case error. *(Before F-R17:
-> 6.45 V and 6.80 V.)*
+> 6.45 V and 6.80 V.)* Also run parent §12's boot-loader row (ruling F-R18): with the flash empty,
+> and after the first programming before a power cycle, the witness must read FAULT (HIGH).
 
 - [ ] **Step 1: Write the failing tests**
 

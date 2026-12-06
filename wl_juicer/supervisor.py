@@ -103,7 +103,10 @@ VBAT_ADC_DIVIDER = 4
 # So 6400 + 135 + 5 + 141.3 = ~6681, i.e. a threshold of about 6690 mV is needed; 6700 is the
 # owner's choice. (Those terms were evaluated at 6.55 V; re-evaluated at 6.70 V, where the
 # proportional ones grow ~2 %, they are 116.8 and 143.9 mV, and 6700 - 135 - 5 - 143.9 = 6416.1
-# still clears 6400.) Its runtime cost is unpriced: no NP-F discharge curve is published, and spec
+# still clears 6400.) RULING F-R18 (Task 8 review 1, I-2): 6416 holds for the MCU and string at
+# an interior temperature of <= 40 C and <= 1000 h of VREFINT drift; spec section 12's thermal
+# row feeds the measured interior back into the budget, and section 9's meter check measures
+# the drift. Its runtime cost is unpriced: no NP-F discharge curve is published, and spec
 # section 12's per-brand row logs Ah down to 6.70 V to price it. Rested samples taken before the
 # hold ramp completes (current drops ~0.1-0.35 s after the last STEP) are taken at full current
 # and read lower: conservative. The 200 mV band keeps a pack near the threshold from cycling

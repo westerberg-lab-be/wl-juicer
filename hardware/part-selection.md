@@ -703,6 +703,7 @@ Pads 33 and 34 are printed "PA11 [PA9]" and "PA12 [PA10]" in Table 12, p.34.
 | `ARM_GATE_TAP_MCU` | 26 | PB14 | plain GPIO input | FT_f | Table 12 p.32 | reserved for Task 9 |
 | `TUBE_RESET_N` | 27 | PB15 | plain GPIO input (10 kΩ to +3V3) | FT | Table 12 p.32 | reserved for Task 10 |
 | `QUIET_TAP_MCU` | — | — | — | — | — | deferred with the ABD05 (2026-12-05) |
+| `CFG_PULSE_MCU` | 24 | PB12 | plain GPIO output | FT_a | Table 12 p.32; AN2606 Rev 71 Table 106 (absent) | **placed** (was PB11, pad 23; ruling F-R18) |
 
 **The checks behind these choices.**
 
@@ -720,7 +721,36 @@ Pads 33 and 34 are printed "PA11 [PA9]" and "PA12 [PA10]" in Table 12, p.34.
     §6.4 (e)).
   - So `ABD_IN` stays off every pin the MCU's loader transmits on. On PB6 the loader only
     configures I2C1_SCL.
-  - How AN2606 configures those GPIOs was not read: confirm it there.
+- **What the boot loader configures** (AN2606 Rev 71, §47.1, Table 106, pp.256–257; fetched
+  from st.com 2026-12-06, SHA-256 `dd8e48f0…6396a`). It configures these pins, and no other GPIO:
+  - USART1 on PA9/PA10 and USART2 on PA2/PA3: "alternate push-pull, pull-up mode";
+  - I2C1 on PB6/PB7 and I2C2 on PB10/PB11: "open-drain pull-up mode".
+
+  The loader runs on an empty flash. It also runs on every system reset after the first
+  programming, until a power reset or `OBL_LAUNCH`, because the EMPTY flag "is updated only
+  during Option bytes loading" (RM0454 §2.5, p.51). Each of those pads carries a `boot_loader`
+  field in `hardware/mcu/stm32g030c8_pins.json`.
+- **`CFG_PULSE_MCU` moved from PB11 to PB12** (ruling F-R18; Task 8 review 1, I-1).
+  - In the loader PB11 is I2C2_SDA with a pull-up. RPU is 25–55 kΩ (DS12991 Table 48). Against
+    R96's 100 kΩ to GND that holds the pin at 2.05–2.80 V over +3V3's corners, which is above
+    HCT's 2.0 V VIH.
+  - So `CFG_PULSE` went LOW, and with ARM LOW the witness read LOW: "armed, healthy, idle",
+    with no firmware running.
+  - PB12 (pad 24, FT_a) is not in Table 106. Task 9c had left it unassigned when it removed the
+    `DOSE_ACTIVE_MCU` divider tap. The tap was the hazard, not the pad, and none returns.
+  - **The rule** (the JSON's `rules`, enforced by `tests/test_supervisor_sheet.py`): every
+    MCU output whose idle level is load-bearing sits on a pad the loader leaves alone. Those
+    outputs are `ARM_SW_MCU` (PB0), `CFG_PULSE_MCU` (PB12), `QUEUE_OVERFLOW_CLR_N_MCU` (PB2),
+    `QUIET_SW_MCU` (PB1) and `PRESET_CLK`/`PRESET_LOAD` (PA11/PA12). None is in Table 106.
+- **PB6's loader pull-up against a powered ABD05** (Task 8 review 1, M-1).
+  - DS12991 Table 21 note 2: "For operation with voltage higher than VDD +0.3 V, the internal
+    pull-up and pull-down resistors must be disabled".
+  - ABD-IN's 10 kΩ pull-up to the sensor's +5 V puts PB6 at about 4.85–5.19 V while `+5V_ABD`
+    is up. The 10 kΩ limits the current to about 0.1–0.2 mA, and ARM is unaffected.
+  - It happens only with the ABD05 fitted (deferred) and only in the loader. PA2 and PA9, the
+    other USART TX pins, carry the same pull-up, so PB6 stays.
+  - It is parent §6.4's precondition (h). The same clause binds Task 14's internal pull-down on
+    PB14 (`ARM_GATE_TAP_MCU`).
 - **Timers.**
   - TIM3 has the slave-mode controller, with external clock mode 1 (TI1/TI2) and mode 2 (ETR)
     (RM0454 §16.2 p.434, §16.3.3).
@@ -752,8 +782,13 @@ So PB0 (`ARM_SW_MCU`) floats from power-on, during NRST, and until firmware driv
 - the sequencer's own pull-down holds `ARM_SW` LOW as well.
 
 The result is disarmed. `tests/test_supervisor_sheet.py` pins all of it, including the
-reset-state field in the JSON. `CFG_PULSE_MCU` (PB11) and `QUEUE_OVERFLOW_CLR_N_MCU` (PB2)
-behave the same way: one stage each, idling safe.
+reset-state field in the JSON. `CFG_PULSE_MCU` (PB12 since F-R18) and `QUEUE_OVERFLOW_CLR_N_MCU`
+(PB2) behave the same way: one stage each, held idle by R96 and R94, idling safe.
+
+**In the boot loader too.** The loader configures only the pins in AN2606 Table 106 (§10.3).
+PB0, PB1, PB2, PB12, PA11 and PA12 are not among them, so they stay analog with no pull there,
+as at reset. The witness reads FAULT through an empty-flash boot and through a reset after
+the first programming. Parent §12 has the bring-up row that checks it on the first board.
 
 ### 10.5 The VBAT string: 0.1 % parts (Jake, 2026-11-07)
 
@@ -781,7 +816,19 @@ is accepted. `_place_pack_sense()` records the decision.
   calibration term. That needs a threshold of about 6690 mV; 6700 is the owner's choice.
 - Re-evaluated at 6.70 V, the proportional terms grow about 2 %. The totals are 116.8 mV
   linear, 143.9 mV with the inferred term, and 47.5 mV RSS (`VBAT_ADC` code 1958).
-  6700 − 135 − 5 − 143.9 = 6416.1 mV, so 6400 still clears by 16 mV.
+  6700 − 135 − 5 − 143.9 = 6416.1 mV, so 6400 still clears by 16 mV. **This holds for the MCU
+  and the string at an interior temperature of 40 °C or less, and for 1000 h or less of VREFINT
+  drift** (ruling F-R18, Task 8 review 1 I-2). The interior is allowed up to 66 °C (parent §5,
+  §14). At 60 °C, E = 152.3 mV and the margin is 7.7 mV; at 66 °C, 155.8 mV and 4.2 mV. Both are
+  before the warm FETs grow past their 40 °C figure. At 3000 h, linear past ST's 1000 h, the
+  margin is 2.7 mV. The string's own life drift is not budgeted (TNPW: ≤ 0.05 % per 1000 h at
+  full P70; this string runs at ~2 mW). So:
+  - parent §12's thermal row feeds the measured interior back here. Above 40 °C the budget is
+    recomputed and goes to the owner with `VBAT_OFF_MV`;
+  - parent §9 compares `vbat=` against a meter at each tube change;
+  - plan Task 16's O-1 fails a reading high by more than 141 mV: 160 mV less the 18.8 mV that
+    bring-up cannot see (tempco 8.4, TCR 3.8, long-term 6.7).
+  `tests/test_supervisor_battery.py` computes E from these terms (`vbat_error_terms_mv`).
 - The runtime cost is unpriced, because no NP-F discharge curve is published. Parent §12's
   per-brand row now logs usable Ah down to 6.70 V, which prices it.
 - The 135 mV is still the assumption it was (parent §5.4). Its main term, 100 mΩ for pack,

@@ -172,7 +172,11 @@ placed MCU cannot run MicroPython (Task 9b review P-1). So:
   `gen_juicer_sensors.py`'s `_MCU_PIN_MAP`. *(Settled at plan Task 8, 2026-12-06, against
   DS12991 Rev 6 and RM0454 Rev 5; `hardware/part-selection.md` §10.)* PA8 has no USART
   function, so ABD-IN moved to PB6, USART1_TX. Pads 33 and 34 are PA11/PA12 at reset, the
-  sheet's annotation now says so, and the firmware sets no remap.
+  sheet's annotation now says so, and the firmware sets no remap. `CFG_PULSE_MCU` is on PB12
+  (ruling F-R18). The system-memory boot loader, which runs on an empty flash and after a
+  reset that follows the first programming, puts pull-ups on PA2/PA3, PA9/PA10, PB6/PB7 and
+  PB10/PB11 (AN2606 Rev 71 Table 106). No output whose idle level is load-bearing may sit on
+  one of those pins, so the witness reads FAULT while the loader runs.
 - **Welfare boundary (spec §4.3):** the supervisor withholds ARM, nothing more.
 - **Isolation and EMC (spec §7):**
   - The die-cast enclosure is the shield, and the internal circuitry floats.

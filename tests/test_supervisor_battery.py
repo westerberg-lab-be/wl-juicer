@@ -62,10 +62,8 @@ def test_the_thresholds_and_the_filter_are_the_specs():
 def test_the_threshold_leaves_the_dose_sag_above_the_torque_floor():
     """6.70 V less parent section 5.4's 135 mV dose increment is 6.565 V, at or above the 6.4 V
     floor where parent section 5.1 analysed the torque margin: a lower bound, not the mechanism.
-    CHANGED (F-R17): threshold move only; 6.55 V and 6.415 V before. Added with it, a tighter
-    check: the margin also covers ~5 mV of warm FETs and fuse and the measurement's own error
-    at 6.70 V, 143.9 mV with the inferred ST calibration-acquisition term (141.3 mV evaluated
-    at 6.55 V; hardware/part-selection.md section 10.6).
+    CHANGED (F-R17): threshold move only; 6.55 V and 6.415 V before. The measurement's own error
+    is checked in the budget tests below (Task 8 review 1, M-4: computed from its terms).
 
     Step 9e (rulings R-L55, R-L56): between doses the phases hold 50 %, 2 x 0.348 A (HOLD,
     gen_juicer_drive.py `_place_hold_switch`), so the rested reading is taken at hold current
@@ -73,9 +71,87 @@ def test_the_threshold_leaves_the_dose_sag_above_the_torque_floor():
     ~100 assumed; fuse 33.75 typ; ideal-diode FET and Q1, SI4435DDY, <= 35 each): 135 mV. (Before
     Step 9e the phases held full current and the figure was 134 mV from 1.34 A x 100 mOhm.)"""
     assert VBAT_OFF_MV - DOSE_SAG_MV == 6565 >= 6400
-    assert VBAT_OFF_MV - DOSE_SAG_MV - 5 - 143.9 >= 6400  # 6416.1: the budget, with E
     path_mohm = 100 + 33.75 + 35 + 35                   # section 5.4's series table
     assert round(2 * (680 - 348) * path_mohm / 1000) == DOSE_SAG_MV == 135
+
+
+# ------------------------------------------- the VBAT error budget (Task 8 Step 6; F-R17, F-R18)
+#
+# hardware/part-selection.md section 10.6, term by term, from ST DS12991 Rev 6. Only the side that
+# reads HIGH matters: a reading that is too low withholds ARM sooner. The worst case is taken at
+# +3V3's high corner, VDDA 3.503 V, with VREFINT at its 1.182 V minimum.
+
+WARM_MV = 5                  # parent section 5.4: warm FETs ~4 mV at 40 C, the fuse ~1 mV
+VDDA_HIGH_MV = 3503          # +3V3's high corner
+VREFINT_MIN_MV = 1182        # DS12991 Table 24
+TUE_LSB = 6.5                # Table 58, ET max
+VREFINT_CAL_SMALLEST = 1608  # the smallest legal 12-bit word (VREFINT_CAL_MIN)
+
+
+def vbat_error_terms_mv(v_mv, interior_c=40.0, powered_h=1000.0):
+    """Each term of section 10.6 at a VBAT of `v_mv`, in mV reading HIGH. The conditions the
+    budget holds under are the arguments: the MCU and the string at <= `interior_c` (lab ambient
+    25 +- 15 C as Step 6 took it), and `powered_h` hours of VREFINT drift (ST publishes 1000 ppm
+    per 1000 h and nothing beyond; linear past it is an extrapolation)."""
+    code_vbat = v_mv / 4 / VDDA_HIGH_MV * ADC_FULL_SCALE
+    code_vref = VREFINT_MIN_MV / VDDA_HIGH_MV * ADC_FULL_SCALE
+    noise_lsb = 3 * 1.45 / 10              # 3 sigma of 1.45 LSB rms (SNR 60 dB), over >= 100 samples
+    return {
+        "string 0.1 %": 1.5 * 0.001 * v_mv,                                 # ratio sensitivity 1.5x
+        "string TCR": 1.5 * 25e-6 * (interior_c - 25) * v_mv,             # ERA-3AEB 25 ppm/C
+        "PA0 leakage": 4 * 70e-9 * 7500 * 1000,                            # Table 48, x the 1/4 ratio
+        "VREFINT_CAL VDDA": 10 / VREFINT_CAL_VDDA_MV * v_mv,               # Table 6: 3.000 V +- 10 mV
+        "VREFINT_CAL word": 0.5 / VREFINT_CAL_SMALLEST * v_mv,
+        "VREFINT tempco": 50e-6 * max(interior_c - 25, 35 - 10) * v_mv,   # cal at 30 +- 5 C
+        "VREFINT VDD coeff": 1200e-6 * (VDDA_HIGH_MV - 3000) / 1000 * v_mv,
+        "VREFINT long-term": 1000e-6 * powered_h / 1000 * v_mv,
+        "TUE on VBAT_ADC": TUE_LSB / code_vbat * v_mv,
+        "TUE on VREFINT": TUE_LSB / code_vref * v_mv,
+        "noise": noise_lsb * (1 / code_vbat + 1 / code_vref) * v_mv,
+        # not stated by ST: its own acquisition of VREFINT_CAL, if taken by this ADC
+        "inferred cal acquisition": TUE_LSB / VREFINT_CAL_SMALLEST * v_mv,
+    }
+
+
+def vbat_error_mv(v_mv, inferred=True, **conditions):
+    terms = vbat_error_terms_mv(v_mv, **conditions)
+    if not inferred:
+        del terms["inferred cal acquisition"]
+    return sum(terms.values())
+
+
+def test_the_error_budget_function_reproduces_section_10_6():
+    """The function is section 10.6's table: 114.8 / 141.3 mV at 6.55 V (as escalated) and
+    116.8 / 143.9 mV at 6.70 V (as ruled). Change a term and this fails."""
+    assert round(vbat_error_mv(6550, inferred=False), 1) == 114.8
+    assert round(vbat_error_mv(6550), 1) == 141.3
+    assert round(vbat_error_mv(6700, inferred=False), 1) == 116.8
+    assert round(vbat_error_mv(6700), 1) == 143.9
+
+
+def test_the_cutoff_covers_the_dose_increment_and_the_readings_own_error():
+    """Ruling F-R17, under the conditions ruling F-R18 (Task 8 review 1, I-2) makes explicit:
+    the MCU and the VBAT string at <= 40 C, and the first 1000 powered hours of VREFINT drift.
+    VBAT_OFF_MV - 135 - 5 - E(VBAT_OFF_MV) = 6416.1 mV >= 6400. Warmer than 40 C or older than
+    1000 h is not covered: spec section 12's thermal row feeds the measured interior back here,
+    and spec section 9's meter check measures the drift. M-4: E is computed from its terms, so
+    changing any of them can fail this."""
+    floor = VBAT_OFF_MV - DOSE_SAG_MV - WARM_MV - vbat_error_mv(VBAT_OFF_MV)
+    assert floor >= 6400
+    assert round(floor, 1) == 6416.1
+
+
+def test_bring_up_fails_a_reading_high_by_more_than_141_mv():
+    """Plan Task 16, O-1 (tightened by ruling F-R18, I-2): the margin F-R17's cutoff leaves for
+    the reading is 6700 - 135 - 5 - 6400 = 160 mV. Bring-up compares vbat= against a meter at
+    room temperature on a fresh part, so it cannot see the VREFINT tempco (8.4), the string's TCR
+    (3.8) or VREFINT's long-term drift (6.7): 18.8 mV unrounded. The pass line is 160 - 18.8 =
+    141.2, about 141 mV."""
+    margin = VBAT_OFF_MV - DOSE_SAG_MV - WARM_MV - 6400
+    terms = vbat_error_terms_mv(VBAT_OFF_MV)
+    unseen = terms["VREFINT tempco"] + terms["string TCR"] + terms["VREFINT long-term"]
+    assert margin == 160 and round(unseen, 1) == 18.8
+    assert round(margin - unseen) == 141
 
 
 # ------------------------------------------------------------- the ADC conversion
