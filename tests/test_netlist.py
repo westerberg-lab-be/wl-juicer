@@ -76,7 +76,13 @@ TARGETS = ("STEP", "DIR", "DOSE_PULSE", "WITNESS_OUT")
 
 # Cuts. Power rails first: every device on the board shares them, so a walk that crossed
 # them would reach everything and prove nothing.
-RAILS = frozenset({"GND", "+5V", "+3V3", "+5V_ABD", "VBAT"})
+# Step 9e adds PACK_A and PACK_B: each pack's fused node is a supply, the input of its ideal
+# diode (U4/U5) and the source of the rail every device shares through VCELL and VBAT. Not cut,
+# the walk runs from the supervisor's pack taps (PA1/PA7) through the fuse and the battery-entry
+# feedthrough capacitor -- passive, so treated as conducting, though it blocks DC -- onto
+# CHASSIS and every BNC shield, and from there into the reward input: a path through the power
+# entry, not a signal path, and the same reason VBAT is cut.
+RAILS = frozenset({"GND", "+5V", "+3V3", "+5V_ABD", "VBAT", "PACK_A", "PACK_B"})
 # Then the two signals the supervisor is SUPPOSED to drive, cut at the point where its
 # authority ends rather than pretended away.
 CUTS = frozenset({"ARM_SW", "CFG_PULSE_MCU"})
@@ -267,7 +273,7 @@ def test_the_supervisor_still_reaches_what_it_is_supposed_to(graph, supervisor):
     _ref, seeds = supervisor
     seen, _ = reachable(graph, seeds)
     for expected in ("ABD_OUT", "VBAT_SENSE", "PRESET_DATA", "QUEUE_OVERFLOW",
-                     "QUIET_SW", "PRESET_CLK"):
+                     "QUIET_SW", "PRESET_CLK", "PACK_A_SENSE", "PACK_B_SENSE"):
         assert expected in seen, (
             f"the supervisor no longer reaches {expected!r}, which it is supposed to read "
             f"or drive -- this test guards against the reachability check passing "
