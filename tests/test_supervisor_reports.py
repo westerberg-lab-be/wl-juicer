@@ -696,7 +696,7 @@ def test_quiet_is_held_from_each_doses_start_to_50_ms_after_its_end(name):
     """Task 4 re-review N-2, before ABD_OUT is driven from it: QUIET is 1 on exactly the ticks
     in [start, start + 200 + 50) of some dose, and 0 on every other. At 4/s these windows meet:
     each hold ends on the instant the next dose starts (QUIET is the OR of the two,
-    gen_juicer_sequencer.py:1223)."""
+    gen_juicer_sequencer.py:1224)."""
     board = scenario_board(name)
     n_doses, _ = FIRST_BUILD_SESSIONS[name]
     windows = [(start, start + 200 * n + 50) for start, n in board.doses]

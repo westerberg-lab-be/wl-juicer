@@ -994,7 +994,8 @@ def _place_monostables(sch, refs):
     trigger input pulses meets the minimum retrigger time", trtrig = 30 + 0.19 x REXT x
     CEXT^0.9 + 13 x REXT^1.05 ns (kOhm, pF) = ~12.1 ms here, against STEP's 1 ms. So the
     expected behaviour is an effective retrigger about every 12-13 ms (the first STEP edge
-    past trtrig), ~Q LOW throughout a run, and a tail of 87.5-99.6 ms after the last step.
+    past trtrig), ~Q LOW throughout a run, and a tail of 87.5-99.6 ms after the last step
+    (cold; the damping diode's leakage shortens it when warm, _place_damping_diodes()).
     No R/C choice brings trtrig under 1 ms at tW ~100 ms (trtrig/tW ~0.12 for any pair),
     and the datasheet does not exclude a short HIGH excursion mid-run; spec Sec.12's hold
     row scopes HOLD through a 4-revolution dose and a >= 10 s PRIME, and a failure there
@@ -1148,8 +1149,8 @@ def _place_hold_timer(sch, refs):
     - C_EXT 270nF X7R between HOLD_RC (Cext, pin 14) and HOLD_RCB (Rext/Cext, pin 15),
       and R_EXT 820k 1 % from HOLD_RCB to +5V: the sheet's own rc_node / rc_node+"B"
       pattern. tW = 0.45 x 820k x 270nF = 99.6 ms (Nexperia Rev 10, Table 7); the tail
-      after the last step is 87.5-99.6 ms (note [3]'s ~12.1 ms retrigger time; see
-      _place_monostables()).
+      after the last step is 87.5-99.6 ms cold (note [3]'s ~12.1 ms retrigger time; see
+      _place_monostables()), shorter when warm (_place_damping_diodes()).
     """
     x, y = X_MONO_GUARD - SAT_DX, Y_MONO_GUARD
     c_ext = two_pin(sch, "Device", "C", "C", "270nF X7R", x, y, "HOLD_RC", "HOLD_RCB",
@@ -5554,8 +5555,15 @@ def _place_damping_diodes(sch, refs):
     leaks from +5V into the timing node and adds to R_EXT's charging current. Table 7 bounds
     IR at 2 uA (VR 25 V, 25 C); Fig 2's typical curve is ~0.3-0.5 uA at 1-5 V and 25 C,
     tens of uA at 85 C. Against the 820k timer's few-uA charging current that shortens the
-    hold tail by roughly 10 % at 25 C and more when warm -- spec Sec.12's hold-transition
-    row measures the tail, warm. Placed LAST on this sheet so no earlier reference moves.
+    hold tail by roughly 10 % at 25 C and more as it warms. ACCEPTED (ruling R-L58): the
+    tail has two jobs -- keep HOLD LOW through an operation (longer than the ~12 ms
+    retrigger time plus the longest STEP pause in one) and never exceed ~100 ms
+    (VBAT_REST_MS, heat) -- and a shorter tail harms neither. Spec Sec.12's hold row passes
+    a cold tail of 75-100 ms and, at the thermal row's hot soak, a tail >= 30 ms with HOLD
+    LOW through a 4-revolution dose and a >= 10 s PRIME. FALLBACK, only if that hot row
+    fails: a lower-leakage damping diode. The guard's 220nF window shortens the same way and
+    is re-checked hot before the air sensor is fitted (spec Sec.6.4 precondition (g)).
+    Placed LAST on this sheet so no earlier reference moves.
     """
     out = {}
     for key, rcb_net, x, y in (

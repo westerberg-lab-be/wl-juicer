@@ -19,8 +19,8 @@ supervisor's own level functions:
   the sequencer starts at once and runs unbroken; it refuses, loudly, the three shapes it does
   not model (request_dose says which and why): a request while ARM is LOW, during a dose or
   inside the 50 ms rate gap, which the board queues; and ARM falling during a dose, which the
-  board pauses (GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE, gen_juicer_sequencer.py:1217,
-  :1806-1815);
+  board pauses (GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE, gen_juicer_sequencer.py:1218,
+  :1807-1816);
 - STEP = OR(GATED_STEP, PRIME_BYPASS_STEP) on the one 1 kHz STEP_CLK (:1150-1154): an edge at
   every whole ms while a dose, a PRIME or PURGE, or its index park is stepping. Overlapping runs
   share the clock, so the board counts the union of their edges. A PRIME or PURGE ends with an
@@ -83,7 +83,7 @@ ENV_DEFAULTS = dict(abd_out=0, float_sw=0, bypass=1, dip=200, vbat_mv=7400, vdda
 STEP_MS = 1
 STEPS_PER_REV = 200         # written here from the motor, not read from the supervisor
 QUIET_AFTER_DOSE_MS = 50
-# The rate gap after each dose, nominal (gen_juicer_sequencer.py :1417-1530: 49.5-50.5 ms, or
+# The rate gap after each dose, nominal (gen_juicer_sequencer.py :1418-1531: 49.5-50.5 ms, or
 # 51.5 ms if the load release misses an edge). The model takes the nominal 50 ms.
 RATE_GAP_MS = 50
 
@@ -110,7 +110,7 @@ def adc_reading(vbat_mv: float, vdda_mv: float) -> tuple[int, int]:
 
 
 def cascade_read(dip_word):
-    """An independent model of gen_juicer_sequencer.py:1628-1679: two 8-bit 74HC165 stages,
+    """An independent model of gen_juicer_sequencer.py:1629-1680: two 8-bit 74HC165 stages,
     near = DIP_BIT0-7 (Q7 is PRESET_DATA), far = DIP_BIT8-15 feeding the near stage's DS.
     Each stage's Q7 is its D7; a clock shifts toward Q7. Returns the 16 samples a
     read-then-clock sequence sees."""
@@ -219,7 +219,7 @@ class BoardModel:
         after its end.
 
         The model refuses (ValueError) every shape it does not model, rather than guess:
-        - **a request the board would queue** (gen_juicer_sequencer.py:1216, :524, :575-631):
+        - **a request the board would queue** (gen_juicer_sequencer.py:1217, :524, :575-631):
           one made while ARM (ARM_SW AND the gate) is LOW, while a dose runs, or less than
           RATE_GAP_MS after the last dose ended. A queued dose starts later, when
           DOSE_START_POS allows; the queue, its depth of 15 and its own overflow path are left
@@ -322,14 +322,14 @@ class BoardModel:
         queued = "the board queues it, and the model does not model the queue"
         if not (self.arm_net and self.env["gate"]):
             raise ValueError(f"a dose requested at {at_ms} while ARM is LOW: {queued} "
-                             f"(gen_juicer_sequencer.py:1216, :524)")
+                             f"(gen_juicer_sequencer.py:1217, :524)")
         if self._dose_end is not None:
             raise ValueError(f"a dose requested at {at_ms} while the one ending at "
                              f"{self._dose_end} runs: {queued}")
         if self._last_dose_end is not None and at_ms < self._last_dose_end + RATE_GAP_MS:
             raise ValueError(f"a dose requested at {at_ms}, inside the {RATE_GAP_MS} ms rate gap "
                              f"after the dose that ended at {self._last_dose_end}: {queued} "
-                             f"(gen_juicer_sequencer.py:1216, :1484-1597)")
+                             f"(gen_juicer_sequencer.py:1217, :1485-1598)")
         self.doses.append((at_ms, revolutions))
         end = at_ms + revolutions * STEPS_PER_REV * STEP_MS
         self._dose_end = end
@@ -347,7 +347,7 @@ class BoardModel:
         if self._dose_end is not None and not (self.arm_net and self.env["gate"]):
             raise ValueError(
                 f"ARM fell at {self.t} during the dose ending at {self._dose_end}: the board "
-                f"pauses it (gen_juicer_sequencer.py:1217, :1806-1815), and the witness line's "
+                f"pauses it (gen_juicer_sequencer.py:1218, :1807-1816), and the witness line's "
                 f"shape on its resume is unresolved, so the model refuses it")
 
     def _press_bypass(self) -> None:
@@ -378,7 +378,7 @@ class BoardModel:
         self.env["gate"] = 1
 
     def _end_quiet(self, at_ms: float) -> None:
-        """QUIET = OR(OR(DOSE_ACTIVE, GUARD_PULSE), QUIET_SW) (gen_juicer_sequencer.py:1223):
+        """QUIET = OR(OR(DOSE_ACTIVE, GUARD_PULSE), QUIET_SW) (gen_juicer_sequencer.py:1224):
         HIGH while any dose's [start, end + 50) covers it. A dose that starts exactly the rate
         gap after the last one ends starts on the instant the last one's hold ends, so this
         hold's end leaves QUIET alone when a later dose has already raised it."""

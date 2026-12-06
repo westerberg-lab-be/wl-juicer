@@ -277,7 +277,7 @@ def vbat_reading(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int | Non
 def preset_from_serial(bits) -> int:
     """The DIP word from the 16 PRESET_DATA samples, in the order the hardware delivers them.
 
-    Two cascaded 74HC165 (gen_juicer_sequencer.py:1628-1679). The near stage holds DIP_BIT0-7
+    Two cascaded 74HC165 (gen_juicer_sequencer.py:1629-1680). The near stage holds DIP_BIT0-7
     and drives PRESET_DATA; the far stage (DIP_BIT8-15) feeds the near stage's DS, so its bits
     shift out LAST. Each stage's Q7 shows its D7 first. Sampled read-then-clock, the order is
     BIT7, BIT6 .. BIT0, BIT15, BIT14 .. BIT8. A closed DIP position reads 1 (each has a 10k

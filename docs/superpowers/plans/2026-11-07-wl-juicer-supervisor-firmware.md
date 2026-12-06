@@ -817,7 +817,8 @@ Default suite: 1513 passed.
   and Q1 included — so 6.415 V; `VBAT_OFF_MV` stands. The docstring says so.)*
 - **`VBAT_REST_MS` stays 100 (Step 9e, ruling R-L56 5).** HOLD drops the phase current about
   0.09–0.35 s after a dose's last STEP (U17's 87.5–99.6 ms tail, then the ramp, 90 % done 30–82 ms
-  later; `hardware/spice/hold_ramp.cir`). So a "rested" sample 100 ms after a dose can be taken
+  later; `hardware/spice/hold_ramp.cir`), earlier when warm (the tail may be as short as 30 ms at
+  the hot soak, ruling R-L58), which only makes a 100 ms sample likelier to be at hold. So a "rested" sample 100 ms after a dose can be taken
   at full rather than hold current. It then reads lower than a settled rested sample would,
   which can only withhold ARM early, never arm a weak pack: the conservative direction. Raising
   it to 150 ms was considered and not taken. Task 8's error budget counts this as a one-sided
