@@ -44,7 +44,7 @@ status:
     103 ms through the IWDG; one named residual after a reset can announce the
     previous generation once, with the truth following before the arm). Step 9e is
     in the schematic (ERC clean): a 50 % motor hold between doses, from a spare
-    74HC123 half retriggered by STEP; the charger, USB-C sink and charge interlock
+    74HC123 half triggered from STEP; the charger, USB-C sink and charge interlock
     are deleted; two NP-F L-series packs, port-less and of any qualified vendor
     (Sony's own is out of production), enter through feedthroughs and a fuse each
     and are ORed by LTC4412HV ideal diodes, charged off the box; the status line

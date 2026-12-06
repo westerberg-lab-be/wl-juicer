@@ -1073,14 +1073,20 @@ pack supplying is the worst case:
 | Element | Resistance | Source |
 |---|---|---|
 | Pack + plate + wiring | ~100 mΩ | this section's prior assumption; unmeasured for NP-F (§12 row 2 measures it) |
-| Fuse, Littelfuse 0297003 (MINI 297, 3 A) | 33.75 mΩ | typical cold resistance, datasheet REV11042021; hot is higher, unpublished |
+| Fuse, Littelfuse 0297003 (MINI 297, 3 A) | 33.75 mΩ | typical cold resistance, datasheet REV11042021. Littelfuse also publishes 153 mV typ at the 3 A rating (≈ 51 mΩ hot); at ~0.9 A the fuse is ≈ cold (≈ +1 mV) |
 | Ideal-diode FET, Vishay SI4435DDY | ≤ 35 mΩ | at VGS −4.5 V (68841, S09-0863-Rev. C) |
 | Q1, Vishay SI4435DDY | ≤ 35 mΩ | same (R-L56 2: it replaces the IRF9540N) |
 | Feedthrough conductor | — | not published; a solid pin, treated as negligible |
 | **Total** | **≈ 204 mΩ** | |
 
 **ΔV_dose ≈ 0.664 A × 0.204 Ω = 135 mV**, so 6.55 V − 0.135 V = 6.415 V, at or above the 6.4 V
-torque floor: `VBAT_OFF_MV = 6550` stands. (With the IRF9540N kept, 117 mΩ is specified only at
+torque floor: `VBAT_OFF_MV = 6550` stands (R-L56 2, R-L57). **135 mV holds under stated
+conditions, not as a bound:** 25 °C, a cold fuse, and an *assumed* 100 mΩ for pack, plate and
+wiring, which carries most of the uncertainty. The SI4435DDY's 35 mΩ is its 25 °C maximum;
+at 40 °C its normalised RDS(on) adds about 6 %, ~4 mV across the two FETs. What is left for
+measurement error is 6550 − 135 − 6400 = **15 mV**, which the ±15 mV VREFINT calibration
+error alone uses up (firmware plan Task 8 escalates it); §12 measures the increment per
+pack brand. (With the IRF9540N kept, 117 mΩ is specified only at
 VGS −10 V; the increment would be ≥ 190 mV and 6.55 V would no longer clear 6.4 V.)
 
 The governing inequality for the `+5V` LDO, stated in full rather than as a headroom figure:
@@ -1093,6 +1099,12 @@ documented protection.** NP-F pack protection is vendor-claimed only: no vendor 
 thresholds (battery pass 4). The 2S2P pack and its required ≥ 3.00 V/cell BMS cut-off, which
 this section specified until Step 9e, are gone with the pack. A flat pack makes the box refuse to
 arm — witness line to FAULT (§2.2) — rather than brown out mid-dose.
+
+Datasheets read for this section's figures (Step 9e): Vishay SI4435DDY, document 68841,
+S09-0863-Rev. C; Littelfuse MINI 297 (0297 series), REV11042021; ADI LTC4412HV,
+`4412hvfs.pdf` (archived as `ADI_LTC4412HV_4412hvfs.pdf`, no revision letter printed). The
+dropout column and the ADC terms rest on documents read before Step 9e (TI SLVS720F, ST
+DS12991 Rev 6).
 
 **`V_ref` for the current sources comes from the regulated `+5V` rail, never from `VBAT`.**
 Note what this does and does not protect: dose *volume* is geometric — it is set by encoder-
@@ -1918,9 +1930,16 @@ that remains the supervisor's check, and below about 96 steps there is no revolu
 the closure above to certify. **And not a rotor turned by hand with the drive off:** every
 bound above rests on the rotor being unable to lead the commanded phase, which the motor's
 holding current gives and which no gate on the sheet can — **since Step 9e, 50 % of run current
-between doses** (HOLD: 0.348 A per phase from about 0.1–0.35 s after a dose's last step). The
-lower holding torque, and the current drop itself, are between-dose disturbances at the index;
-they feed the approach-from-above route (R-L47), and §12's hold-transition row records them. Turning the head past the index by
+between doses** (HOLD: 0.348 A per phase from about 0.09–0.35 s after a dose's last step —
+the monostable's 87.5–99.6 ms tail, then the ramp). The lower holding torque, and the current
+drop itself, are between-dose disturbances at the index; they feed the approach-from-above
+route (R-L47), and §12's hold-transition row records them. **HOLD is not promised to stay LOW
+through a run by its datasheet:** the 74HC123 extends its pulse only on trigger edges at least
+its retrigger time apart (Nexperia Rev 10, Table 7 note [3]: ≈ 12.1 ms at 820 kΩ/270 nF),
+and STEP comes every 1 ms, so it retriggers in effect about every 12–13 ms. A HOLD-high
+excursion mid-dose would be a **performance risk, not a forgery risk**: 50 % current mid-dose
+can miss steps, missed steps lose revolutions, and the witness counts revolutions, so it reads
+as a short or faulted dose, never as a dose that was not delivered. §12's hold row tests it. Turning the head past the index by
 hand between doses sets the index-edge latch and reads as `HOMED` — though fix round 3's
 floor **bounds** what that can hide: a shaft moved more than 4% of a revolution off the index
 reaches the index too early in the next dose, the crossing is refused, and the dose faults.
@@ -2336,8 +2355,15 @@ connector, passes a 3 A MINI blade fuse (Littelfuse 0297003.WXNV, 1000 A interru
 
 Datasheets read for these parts (Step 9e): ADI `4412hvfs.pdf`, analog.com, downloaded
 2026-12-06, no revision letter printed (the owner's condition on the LTC4412HV, R-L56 1; its
-text is identical to the RS-hosted copy the design pass read); Vishay SI4435DDY, document 68841,
-S09-0863-Rev. C; Littelfuse MINI 297, REV11042021; CTS 4400-093LF, CTS's feedthrough catalogue.
+text is identical to the RS-hosted copy the design pass read; archived as
+`ADI_LTC4412HV_4412hvfs.pdf` in the controller's datasheets folder); Vishay SI4435DDY, document
+68841, S09-0863-Rev. C; Littelfuse MINI 297, REV11042021, and Keystone 3568 (the holder); CTS
+4400-093LF, CTS's feedthrough catalogue. For the rest of Step 9e: Nexperia 74HC123/74HCT123
+product data sheet Rev. 10 (3 December 2015; the hold timer, its retrigger time and the
+power-down damping diode); Nexperia BAT54 series product data sheet Rev. 5 (5 October 2012;
+the damping diode); Diodes 2N7002 DS11303 Rev 33-2 and 1N4148W DS30086 Rev 32-2 (the hold
+switch); Vishay IRF510 91015 Rev D, Boyd's heatsink catalogue (531002B02500G) and Henkel
+Bergquist Sil-Pad 900S (TSP 1600S) (the pass-device heatsink, §5).
 Since Step 9e added these parts, later sheets' reference designators are renumbered; the main
 plan's Step 9e note gives the old-to-new map.
 
@@ -2461,7 +2487,7 @@ SW-002, SW-003 have nothing to flag), and a 4-layer stackup (SU-001).
 | BE-002 | Ground pour within 2 mm of **≥ 90 %** of the board perimeter | Edge radiation from the plane pair |
 | BE-003 | Tighter stitching within a 10 mm radius of both BNCs | External connectors |
 | TH-001 | Bulk MLCC on `VBAT` rated **≥ 25 V**, or polymer bulk with C0G for HF | `VBAT` runs 6.4–8.4 V; a 16 V X7R at 8.4 V loses most of its capacitance, moving its SRF and opening a hole in the PDN — under a 200 ms, ~1.3 A pulsed load |
-| TH-002 | **No ferrite within 10 mm** of the linear pass devices | They dissipate up to 11 W in bursts; ferrite permeability falls 30–50 % when hot, so the sensor-rail filter would quietly stop filtering |
+| TH-002 | **No ferrite within 10 mm** of the linear pass devices | Since Step 9e they dissipate continuously: 2.2 W each at the 50 % hold and up to 2.9 W each with VREF stuck at full (§5); ferrite permeability falls 30–50 % when hot, so the sensor-rail filter would quietly stop filtering |
 | PD-001/003 | Close the PDN target at the drive's load point, not at the LDO | The dose is a ~1.3 A step; `Z_target = V × 5 % / (0.5 × I_transient)` |
 
 **Two rules will fire and should not be "fixed":**
@@ -2689,13 +2715,14 @@ control.
 | Configuration announcement decodes | change one DIP and confirm the decoded revolutions-per-dose changes with it |
 | Supervisor cannot forge a dose | drive the announcement output continuously while armed; confirm **no** pulse reaches the witness line |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **Dummy block preserves calibration** | calibrate with the dummy block, fit the sensor, recalibrate; confirm the two agree inside the dose CV — this is the claim §6.4 rests on |
-| **Hold transition, measured (Step 9e; a MEASUREMENT row, owner)** — capture phase current at full and at hold, the ~99.6 ms monostable tail after the last step, the hold ramp, VBAT around both transitions, and the current on a dose's first step (hardware/spice/hold_ramp.cir predicts 0.680 / 0.349 A, the ramp 90 % done 30–82 ms after HOLD rises, and VREF back within 5 % of full 0.56–0.71 ms after a dose starts) | jumper HOLD_G to GND; the current must stay at 0.68 A between doses |
+| **Hold transition, measured (Step 9e; a MEASUREMENT row, owner)** — capture phase current at full and at hold, the monostable tail after the last step, the hold ramp, VBAT around both transitions, and the current on a dose's first step (hardware/spice/hold_ramp.cir predicts 0.680 / 0.349 A, the ramp 90 % done 30–82 ms after HOLD rises, and VREF back within 5 % of full 0.56–0.71 ms after a dose starts). **Pass criteria (review 1, I-1 and M-4):** scope HOLD (U17 pin 4) through a 4-revolution dose and through a PRIME of at least 10 s — **HOLD must stay LOW throughout**; the measured tail must lie in **85–100 ms** (note [3]'s retrigger time gives 87.5–99.6 ms), measured cold and again warm after the thermal row below, because the BAT54 damping diode's leakage shortens it as it warms (§14); and **no missed first step** after a hold, at 6.4 V with the tightest tube occlusion (§5.1's torque row). A HOLD rising mid-run, or a tail outside 85–100 ms, is an owner question (a divide-down retrigger, a counter-based tail, or a lower-leakage damping diode) | jumper HOLD_G to GND; the current must stay at 0.68 A between doses |
 | **Per-brand NP-F qualification, two samples per brand (Step 9e, row 2)** — usable Ah to 6.55 V at 0.9 A; ΔV across a 0.7 → 1.4 A step (settles §5.4's assumed 100 mΩ); off-charger voltage ≤ 8.45 V; the pack's own cut-off, recorded only; **and no USB or other port besides the NP-F terminals: a ported pack does not qualify (§7.3)** | a known 50 mΩ series resistor must read as +50 mΩ |
+| **The dose increment at VBAT, per pack brand (Step 9e review 1, I-2; a MEASUREMENT row)** — on each qualified brand, scope VBAT across a dose, hold to full current, with one pack supplying; record the increment against §5.4's 135 mV (a 25 °C, cold-fuse figure on an assumed 100 mΩ). An increment above 135 mV eats the 15 mV left for measurement error and goes to the owner with `VBAT_OFF_MV` | a known 50 mΩ added in the pack lead must raise it by ≈ 33 mV (0.664 A × 50 mΩ) |
 | **SWIT S-7000F plate (Step 9e)** — contact and lead resistance at 1.5 A, measured wire gauge, insertion cycles, temperature rise | a shunt of known resistance in place of the plate |
 | **OR hot-swap under a dose (Step 9e)** — pull and reseat each pack during doses: VBAT dip, no reset, and steady reverse current into the lower pack < 1 mA (shunt in each lead) | jumper one ideal-diode FET's D–S; reverse current must appear |
 | **Plate short with the other pack powering (Step 9e)** — the ideal diode's gate turn-off time, the VBAT dip, neither fuse opens; record whether logic resets (LTC4412HV tG(OFF) is 13/22 µs at 1 nF, not specified at the SI4435DDY's 1.35 nF) | none safe for this row; record the dip only |
 | **Thermal, lid closed (Step 9e)** — VREF forced full (HOLD_G to GND) for 2 h at lab ambient; the pass devices' tab temperature must give Tj ≤ 125 °C (§5), and the enclosure's interior rise is recorded | a hold run must come out about 0.7 W × 20.3 K/W cooler |
-| **`packs=` against a meter (Step 9e)** — three voltages per channel; within the VBAT string's own tolerance | pull pack B; it must read 0.00 |
+| **`packs=` against a meter (Step 9e)** — three voltages per channel; within the VBAT string's own tolerance. Below 1.00 V means no pack or a blown fuse; up to about 0.3 V from LTC4412/FET leakage is expected | pull pack B; it must read < 1.00 |
 | **Runtime, two packs, worst-case profile (Step 9e)** — §7.4's 2 × C_usable / 0.88 A | — the measured Ah of row 2 must predict it |
 | **Rig noise floor, pump cycling vs. idle** | — see §14 |
 
@@ -2862,6 +2889,17 @@ Included because a spec that lists only its strengths is itself a check that can
     (13/22 µs at 1 nF; not specified at the SI4435DDY's 1.35 nF): VBAT may dip and reset the
     logic, in the safe direction (ARM withdrawn). §12 records it.
   - **A box left ON drains both packs** at the 50 % hold (~0.7 A). Checklist only (§11.3).
+  - **The hold timer's tail depends on temperature through its damping diode.** Nexperia's
+    74HC123 sheet (Rev 10 §12.3, Fig 15) recommends a Schottky across R_EXT for a large C_EXT,
+    so both large timers (270 nF hold, 220 nF guard) have a BAT54 (review 1, M-3; R-L57). Its
+    reverse leakage adds to R_EXT's few-µA charging current: Nexperia's BAT54 sheet (Rev. 5,
+    Fig 2) shows ~0.3–0.5 µA typical at 25 °C and tens of µA at 85 °C (Table 7 max 2 µA at
+    25 V, 25 °C). On a simple charging model the hold tail is ~10 % short at 25 °C, ~20 % at
+    40 °C, and could fall toward the ~12 ms retrigger time at 85 °C; the guard's 50 ms shortens
+    the same way. §12's hold row measures the tail cold and warm; a tail outside 85–100 ms is
+    an owner question.
+  - **The hold timer's retrigger is not per step** (§6.1): 74HC123 note [3]'s ≈ 12.1 ms
+    retrigger time against STEP's 1 ms. Expected benign (HOLD LOW through a run), unverified.
 - **The dummy block's tube-path equivalence is asserted, not measured.** §6.4's whole claim —
   that fitting the sensor later needs no recalibration — rests on it, and the test plan's
   last row is the only thing that would establish it.

@@ -816,7 +816,7 @@ Default suite: 1513 passed.
   increment is now 135 mV — 0.664 A from the 50 % hold through ~204 mΩ, fuse, ideal-diode FET
   and Q1 included — so 6.415 V; `VBAT_OFF_MV` stands. The docstring says so.)*
 - **`VBAT_REST_MS` stays 100 (Step 9e, ruling R-L56 5).** HOLD drops the phase current about
-  0.1–0.35 s after a dose's last STEP (U17's ~99.6 ms tail, then the ramp, 90 % done 30–82 ms
+  0.09–0.35 s after a dose's last STEP (U17's 87.5–99.6 ms tail, then the ramp, 90 % done 30–82 ms
   later; `hardware/spice/hold_ramp.cir`). So a "rested" sample 100 ms after a dose can be taken
   at full rather than hold current. It then reads lower than a settled rested sample would,
   which can only withhold ARM early, never arm a weak pack: the conservative direction. Raising
@@ -1434,9 +1434,10 @@ If any cannot run, state its error in the report.
   - The final pin for `ABD_IN`, and pins reserved in `hardware/part-selection.md` for
     `STEP_TAP_MCU`, `ARM_GATE_TAP_MCU`, `QUIET_TAP_MCU`, `STATUS_TX_MCU` and `TUBE_RESET_N`.
 - **Task 5 review 1, H-3:** pin the VBAT string's tolerance, which no sheet states: 0.1 % keeps
-  the 16 mV budget; 1 % only if the owner accepts the hold-current slack. Budget against that answer.
+  the 15 mV budget (Step 9e; 16 mV before); 1 % only if the owner accepts the hold-current slack.
+  Budget against that answer.
 - **Task 5 review 1, H-4 (owner):** both phases hold ~1.36 A between doses. Is that intended?
-  The runtime (parent §7.4, `gen_juicer_power.py:1036-1041`) and the pass-device heatsink
+  The runtime (parent §7.4, `gen_juicer_power.py:1037-1042`) and the pass-device heatsink
   (`gen_juicer_drive.py:824-831`) depend on the answer. **Answered at Step 9e (rulings R-L55,
   R-L56):** HOLD drops the phases to 50 % (2 × 0.348 A) between doses, for runtime; the
   heatsinks are sized for 2.9 W per device continuous, stuck-at-full; runtime is now two NP-F
@@ -1538,7 +1539,13 @@ hardware pull, so no part is added for it.**
     - `VREFINT_CAL`'s accuracy and VREFINT's temperature drift over lab ambient (25 ± 15 °C);
     - the 1 s filter's quantisation.
   - **Requirement:** threshold − error − 135 mV ≥ 6.4 V (134 mV before Step 9e; the increment
-    over the 50 % hold through the fuse, ideal-diode FET and Q1, parent §5.4).
+    over the 50 % hold through the fuse, ideal-diode FET and Q1, parent §5.4). That leaves
+    **15 mV** for the error, and 135 mV is itself a 25 °C, cold-fuse figure on an assumed
+    100 mΩ for pack, plate and wiring (parent §5.4; §12 measures it per brand).
+  - **Expected outcome (Step 9e review 1, I-2): the 15 mV budget fails** on the ±15 mV VREFINT
+    calibration error alone, before the string, TUE or quantisation. So the stop-and-escalate
+    below is expected to apply; escalate with the computed budget rather than trimming terms
+    to fit. `VBAT_OFF_MV` stays 6550 until the owner rules (R-L57).
   - **Jake decided (2026-11-07): the VBAT divider string becomes 0.1 % parts,** as Task 5c did
     for U3. Use kicad-happy:digikey to find stocked 0.1 % parts in the board's package.
   - Recompute the budget with them and the VREFINT calibration (expected ~±15 mV). If the
@@ -2212,9 +2219,10 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
   fresh (EOC not seen, or OVR set), pass `vrefint_raw = 0`, so the core counts no reading.
 - **Step 9e: four conversions, not two.** One sequence per tick: PA0 (`VBAT_ADC`), PA1
   (`PACK_A_ADC`), PA7 (`PACK_B_ADC`) and VREFINT, all ratiometric to the same VDDA. The two pack
-  readings fill `pack_a_raw` and `pack_b_raw`; a pack conversion that did not complete passes 0
-  (an absent pack also reads 0). PA1 is FT_ea: leave its booster disabled.
-- **Task 6 review 1:** a full-length line (192 bytes, about 16.7 ms at 115200 8N1) must finish
+  readings fill `pack_a_raw` and `pack_b_raw`; a pack conversion that did not complete passes 0.
+  An absent pack does not read 0: below 1.00 V means no pack or a blown fuse; up to about 0.3 V
+  from LTC4412/FET leakage is expected. PA1 is FT_ea: leave its booster disabled.
+- **Task 6 review 1:** a full-length line (208 bytes since Step 9e, about 18.1 ms at 115200 8N1) must finish
   sending in under 50 ms, the line spacing; and the line is copied into the send buffer, so the
   next tick's formatting never overwrites a line still being sent.
 
@@ -2387,7 +2395,7 @@ def test_the_platform_erases_flash_only_through_the_log():                # Revi
 
 > **Task 5 re-review 2, O-1 (commissioning; also catches a wrong-value R91 or R-string):** at bring-up,
 > compare the status line's `vbat=` against a meter at three supply voltages; any scale error beyond the
-> 16 mV budget fails. VREFINT reading low inside the VDDA band (e.g. too short a sampling time) scales
+> 15 mV budget (Step 9e; 16 mV before) fails. VREFINT reading low inside the VDDA band (e.g. too short a sampling time) scales
 > every reading up by up to ~13.5 %, and no core rule can tell it from a high rail. Then, on a bench
 > supply, show that the box refuses to arm at a metered 6.45 V and arms at 6.80 V.
 
@@ -2459,8 +2467,9 @@ On-board verification of the flash command is a bring-up step. Task 17 adds it t
 - Consumes: `wl_juicer/status_link.py` (Task 6) and Task 10's connector and cable.
 - **Step 9e (ruling R-L56 8): the line carries `packs=<A>,<B>` after `vbat=`,** an interface
   change made after Task 6 was complete (Task 6's ledger note). The note lists it, says it is
-  reporting only (ARM follows `vbat`), and says a pack reading `0.00` is absent or its fuse is
-  open. The longest line is 208 bytes.
+  reporting only (ARM follows `vbat`), and says: below 1.00 V means no pack or a blown fuse;
+  up to about 0.3 V from LTC4412/FET leakage is expected, so a consumer tests the threshold,
+  never `== 0.00`. The longest line is 208 bytes.
 
 - [ ] **Step 1: Read before writing about another repository** (`CLAUDE.md`).
   - Run `wlo show wl-xcon`; it resolves to wl-xcon, alias wl-expcontroller, and runs on
