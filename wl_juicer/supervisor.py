@@ -753,7 +753,12 @@ class FramePlayer:
     except in the tail, which it only lengthens (ruling F-R11c, fix round 2): see
     abandon_frame. `segments` is then the abandon's LOW, if any, followed by the whole frame,
     and `lead_index` says which. `then` and `gate_closed_seen` carry over, so the replay ends
-    as the frame would have: an abandoned attempt never arms."""
+    as the frame would have: an abandoned attempt never arms.
+
+    `long_gap` latches when a gap between ticks over TICK_GAP_BOUND_MS falls while the frame
+    plays (ruling F-R12a, plan 2026-11-07 Task 7 fix round 2b); it carries through abandons,
+    and the attempt it is set in ends in a replay instead of the deferred actions: see
+    replay_after_a_long_gap."""
     segments: tuple[tuple[int, int], ...]
     start_ms: int
     then: tuple
@@ -762,6 +767,7 @@ class FramePlayer:
     lead_index: int = 0                 # where the frame's lead is in `segments`: 1 after an
                                         # abandon's LOW, else 0 (ruling F-R11a)
     low_since_ms: int | None = None     # with that LOW playing, the tick its LOW run began
+    long_gap: bool = False              # a gap over TICK_GAP_BOUND_MS fell in this attempt
 
 
 @dataclass(frozen=True)
@@ -880,6 +886,34 @@ def abandon_frame(player: FramePlayer, now_ms: int) -> FramePlayer:
                    start_ms=now_ms, low_since_ms=low_since)
 
 
+# NEVER ARM AFTER A GAP PAST THE BOUND (ruling F-R12a, plan 2026-11-07 Task 7 fix round 2b).
+# Task 13 bounds the gap between ticks below 103 ms (Task 2 review 1, M-5), but the IWDG lets
+# a stall run to 200 ms or more. Past the bound, an abandoned gap of ABANDONED_GAP_TO_LEAD_MS
+# or more goes straight to the lead, merging the partial with the attempt after it, whose
+# announcement the decoder then cannot read; armed at that attempt's end, the box would be
+# armed with no announcement on the record. So an attempt in which any gap between ticks
+# exceeds TICK_GAP_BOUND_MS (including the gap of the tick that started it) never arms: at
+# its end the frame plays again, terminator, lead and all, and only an attempt with no such
+# gap arms. This is M-5's core-side option, taken for the whole attempt.
+TICK_GAP_BOUND_MS = 103
+
+
+def replay_after_a_long_gap(player: FramePlayer, now_ms: int) -> tuple[FramePlayer, int]:
+    """The player and level, on the tick an attempt with a long gap ends: the whole frame
+    again from now_ms, its lead first, with long_gap cleared (ruling F-R12a). Pure.
+
+    The attempt's own terminator has played, so the line goes from that LOW to the fresh
+    lead's HIGH exactly as between two back-to-back frames (R2): the attempt reads alone, as
+    its own true announcement or unreadable, and the replay after its lead as the frame. The
+    deferred actions, and so the arm, wait for an attempt with no long gap. Holding the line
+    HIGH from the tail into the lead instead (no terminator) makes the attempt, the lead and
+    the replay one scan of eight or more fields: a Fault, and both announcements lost."""
+    frame = player.segments[player.lead_index:]
+    player = replace(player, segments=frame, lead_index=0, segment=0, start_ms=now_ms,
+                     low_since_ms=None, long_gap=False)
+    return player, frame[0][0]
+
+
 def frame_advance(player: FramePlayer, now_ms: int) -> tuple[FramePlayer, int | None]:
     """The player after this tick, and the net level it plays, or None once the frame has
     ended. A segment ends on the first tick at least its width after the tick it started on,
@@ -949,10 +983,12 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     1. The raw levels become ArmInputs through the level-meaning functions above.
     2. While a frame is playing, a tick FRAME_LATE_TICK_MS or more after the tick before it
        abandons the frame first, unless it is in the tail (abandon_frame, rulings F-R11a and
-       F-R11c). Then the CFG net is the level of the segment frame_advance gives. A tick
-       that reads the ARM gate closed latches
-       gate_closed_seen. Nothing else happens to the arming: the gate never cuts the frame
-       (R2), and an abandoned frame keeps its deferred actions for its replay's end.
+       F-R11c). A gap over TICK_GAP_BOUND_MS marks the attempt (F-R12a). Then the CFG net
+       is the level of the segment frame_advance gives; on the tick a marked attempt ends,
+       the frame plays again from its lead instead (replay_after_a_long_gap). A tick that
+       reads the ARM gate closed latches gate_closed_seen. Nothing else happens to the
+       arming: the gate never cuts the frame (R2), and an abandoned or marked frame keeps its
+       deferred actions for its replay's end.
     3. On the first tick at or after the frame's end: if the gate was seen closed during it,
        a pending arm is cancelled (pending_arm clears, CFG returns to idle HIGH). Then its
        deferred actions run, and the tick falls through to 4.
@@ -1057,10 +1093,14 @@ def _arm_policy(s: SupervisorState, inputs: ArmInputs, now_ms: int, policy_gener
     loop_step emits carry `policy_generation`."""
     loop, player, arm_sw, cfg_net = s.loop, s.player, s.arm_sw, s.cfg_net
     if player is not None:
-        if (s.last_tick_ms is not None
-                and elapsed_ms(now_ms, s.last_tick_ms) >= FRAME_LATE_TICK_MS):
+        gap = None if s.last_tick_ms is None else elapsed_ms(now_ms, s.last_tick_ms)
+        if gap is not None and gap > TICK_GAP_BOUND_MS:
+            player = replace(player, long_gap=True)
+        if gap is not None and gap >= FRAME_LATE_TICK_MS:
             player = abandon_frame(player, now_ms)
         player, level = frame_advance(player, now_ms)
+        if level is None and player.long_gap:
+            player, level = replay_after_a_long_gap(player, now_ms)
         if level is not None:
             if not inputs.gate_open:
                 player = replace(player, gate_closed_seen=True)

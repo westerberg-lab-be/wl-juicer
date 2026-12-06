@@ -527,6 +527,23 @@ def one_late_tick_in_the_first_frames_preamble():
     return board.run(ONE_LATE_TICK_MS + 2 * frame_ms() + 2000)
 
 
+# 10 ms into the field gap after the first frame's preamble (its pulses start at 2450 ms),
+# a stall of 300 ms: past Task 13's 103 ms bound, within the IWDG's (fix round 2b).
+FIELD_GAP_STALL_MS = (2560, 2860)
+
+
+@scenario("one_stall_past_the_bound_in_a_field_gap")
+def one_stall_past_the_bound_in_a_field_gap():
+    """One 300 ms stall in the first frame's field gap after the preamble, and none after it.
+    The gap has run 310 ms when the tick after the stall runs, so the abandon goes straight
+    to the lead (F-R11b) and the partial merges with the attempt after it, whose announcement
+    is lost. That tick followed a 301 ms gap, so the attempt never arms (F-R12a): after its
+    terminator the frame plays again, and the replay is announced and arms."""
+    board = BoardModel(None)
+    board.stall(*FIELD_GAP_STALL_MS)
+    return board.run(FIELD_GAP_STALL_MS[1] + 2 * frame_ms() + 2000)
+
+
 def storm_stalls(seed=20261206, from_ms=2000, to_ms=20_000, lengths=(1, 1, 2, 3, 16, 30, 50,
                  80, 97, 103, 150, 300)):
     """A seeded stall storm: stalls of 1-103 ms, and a few of 150-300 ms (past Task 13's
@@ -559,8 +576,9 @@ def a_stall_storm_through_the_first_frame():
     return board.run(STORM_END_MS + frame_ms() + 2000)
 
 
-# The same storm within Task 13's 103 ms bound (fix round 2): every stall of 1-103 ms.
-BOUNDED_STORM_STALLS = storm_stalls(lengths=(1, 1, 2, 3, 16, 30, 50, 80, 97, 103))
+# The same storm within the bound (fix round 2): every stall of 1-102 ms, so every gap between
+# ticks is at most TICK_GAP_BOUND_MS (103 ms).
+BOUNDED_STORM_STALLS = storm_stalls(lengths=(1, 1, 2, 3, 16, 30, 50, 80, 97, 102))
 BOUNDED_STORM_END_MS = BOUNDED_STORM_STALLS[-1][1]
 
 

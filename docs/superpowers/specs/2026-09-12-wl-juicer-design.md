@@ -305,8 +305,11 @@ neither is guessable from the line.
 >   for 100 ms in all,
 >   closing what was played as an attempt of its own, then a fresh 1450 ms lead and the
 >   whole frame, whose end alone arms. A field or intra-field gap that has already run
->   250 ms goes straight to the lead instead (its replay's announcement is then lost, never
->   misread). `tests/test_supervisor_abandon.py` holds a wire model of the rule to
+>   250 ms goes straight to the lead instead, merging the partial with the attempt after
+>   it, whose announcement is then lost, never misread. So since fix round 2b an attempt in
+>   which any gap between ticks exceeds 103 ms, Task 13's bound, never arms (ruling F-R12a):
+>   after its terminator the frame plays again from a fresh lead, and only an attempt with
+>   no such gap arms. A frame that arms is announced. `tests/test_supervisor_abandon.py` holds a wire model of the rule to
 >   `supervisor_tick` on 2000 frames and decodes every segment of all 128 frames with a late
 >   tick at every ms inside it and 1–300 ms past its end, at DS12991's HSI16 corners, from
 >   records that hold the whole frame and from records that start in its lead or any gap:

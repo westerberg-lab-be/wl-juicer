@@ -144,7 +144,8 @@ line's test is added to the task named.
    that ended the one before it (Task 7 fix round 1, ruling F-R10), and a tick 2 ms or more
    after the one before it abandons the frame and replays it after a LOW and a fresh lead
    (Task 7 fix round 1b, ruling F-R11a), except in the tail, which it only lengthens (fix
-   round 2, ruling F-R11c). Tests: Task 1
+   round 2, ruling F-R11c); and an attempt in which any gap between ticks exceeds 103 ms
+   never arms, but plays the frame again (fix round 2b, ruling F-R12a). Tests: Task 1
    `test_tick_measures_durations_from_now_ms_not_tick_count`, `tests/test_supervisor_abandon.py`,
    and Task 12's jittered vectors.
 3. **Inputs chattering at the tick rate** (a bouncing float switch, a marginal DIP contact). The
@@ -1278,6 +1279,23 @@ Fault, and reports `AnnouncementUnreadable` for a frame with a pulse or gap more
     `test_every_scenario_has_an_announcement_or_never_arms`). A storm within the bound
     (`a_stall_storm_within_the_bound`) arms announced.
   - N-2 is a Task 13 line; N-3 rewords the Task 17 recorder hand-on.
+- **Fix round 2b (ruling F-R12a): never arm after a gap past the bound.**
+  - An attempt in which any gap between ticks exceeds `TICK_GAP_BOUND_MS` (103 ms), the gap of
+    the tick that started it included, never arms: after its terminator the whole frame plays
+    again from a fresh lead (`long_gap`, `replay_after_a_long_gap`). This closes the strict
+    xfail above: every scenario that arms has an announcement again, the 300 ms storm and
+    `one_stall_past_the_bound_in_a_field_gap` included.
+  - Deviation: the ruling held the line HIGH from the tail into the fresh lead, with no
+    terminator. The decoder reads that as one scan of eight or more fields, a Fault, so
+    neither the attempt nor the replay is announced (`test_the_replay_after_a_long_gap_keeps_
+    the_terminator`). With the terminator kept, the shape is two back-to-back frames (R2),
+    and both read as the truth.
+  - Task 13's M-5 line now records the core-side option; the IWDG's 200 ms stands.
+  - Proof, each run twice, every late tick after the shortest gap it can follow and after
+    the longest (to 300 ms): the whole-frame grid (22.6 M decodes each), the inside-record grid
+    (154.5 M each) and 2 M triples (10 M each): 0 doses, 0 uL, 0 wrong, and the attempt that
+    arms announced everywhere but I-3's slow -40 C corner. The model holds to supervisor_tick
+    on 2000 frames, a quarter of their late ticks after gaps of up to 300 ms.
 
 ---
 
@@ -1831,6 +1849,11 @@ field and both values.
 - **Task 7 fix round 2 (ruling F-R11c):** mirror `in_the_tail`: a late tick in the tail
   returns the player unchanged. Include vectors with a late tick inside the tail (2, 725 and
   1449 ms in) and past its end by 1-300 ms.
+- **Task 7 fix round 2b (ruling F-R12a):** mirror `TICK_GAP_BOUND_MS`, `long_gap` and
+  `replay_after_a_long_gap`: the mark is set before the abandon, on any gap over 103 ms while
+  a frame plays, carries through abandons, and turns the attempt's end into a replay from
+  the lead. Vectors: a gap of exactly 103 and 104 ms in the tail, a 300 ms stall in a field
+  gap (`one_stall_past_the_bound_in_a_field_gap`), and both storm scenarios.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1916,10 +1939,15 @@ defined.
   but every announcement is then lost. State the operating range.
 - **The longest gap between ticks must stay under 103 ms** (Task 2 review 1, M-5). N-2 stays
   closed on hardware only while every tick reads the gate within one minimum dose width: a
-  110 ms stall between ticks lets a gate opening forge a 50 µL Dose in the model. So the
-  IWDG's timeout, every blocking path (flash erase, ADC, the UART) and the main loop's
-  worst-case period must each be shown below 103 ms, or the core must refuse to assert
-  ARM_SW on a tick that follows a gap longer than that. Add a test of whichever is chosen.
+  110 ms stall between ticks lets a gate opening forge a 50 µL Dose in the model. Of M-5's two
+  options the core-side one is taken (Task 7 fix round 2b, ruling F-R12a): the core never
+  asserts ARM_SW at the end of a frame attempt in which any gap between ticks exceeded
+  `TICK_GAP_BOUND_MS` (103 ms), the gap of the tick that started it included, nor on a tick
+  that follows such a gap; the frame plays again instead (`replay_after_a_long_gap`; tests
+  in `tests/test_supervisor_abandon.py`). So the IWDG line below stands, with its 200 ms.
+  Every blocking path (flash erase, ADC, the UART) and the main loop's worst-case period
+  should still be shown below 103 ms: past it the box stays safe, but each such stall in a
+  frame costs a whole replay before it arms.
 - **While a frame plays, no tick is `FRAME_LATE_TICK_MS` (2 ms) or more after the one before
   it** (Task 7 re-review 1, N-2). Such a tick abandons the frame (rulings F-R11a, F-R11c), so
   tick punctuality is a liveness requirement: a periodic delay that lands in every lead
