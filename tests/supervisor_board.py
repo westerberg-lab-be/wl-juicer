@@ -503,8 +503,19 @@ def scenario(name: str):
 # Since plan 2026-11-07 Task 5 the first announcement starts at BATTERY_FIRST_OK_MS, when the
 # first full rested window has read the battery OK, not at power-up; so a good board first arms
 # at ARMED_MS. Every time below that the Rig keyed to the first frame is moved by that 1000 ms.
+#
+# CHANGED AT PLAN 2026-11-07 TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after a power-up
+# or reset never arms; it plays again, and the replay arms. So a good board first arms two
+# frames after BATTERY_FIRST_OK_MS, and FIRST_FRAME_END_MS is where the replay starts.
 
-ARMED_MS = BATTERY_FIRST_OK_MS + frame_ms()
+def first_armed_ms(frame: int, emitted_ms: float = BATTERY_FIRST_OK_MS) -> float:
+    """The first arm after a power-up whose first frame, `frame` ms long, is emitted at
+    emitted_ms: the end of its replay (F-R14). Before fix round 3, emitted_ms + frame."""
+    return emitted_ms + 2 * frame
+
+
+FIRST_FRAME_END_MS = BATTERY_FIRST_OK_MS + frame_ms()
+ARMED_MS = first_armed_ms(frame_ms())
 
 
 @scenario("power_up_into_a_good_state")
@@ -520,15 +531,20 @@ ONE_LATE_TICK_MS = 2455        # 5 ms into the first frame's first preamble puls
 
 @scenario("one_late_tick_in_the_first_frames_preamble")
 def one_late_tick_in_the_first_frames_preamble():
-    """A single 1 ms stall: the partial (a lead and a 6 ms pulse) is closed by the abandon's
-    LOW, then a fresh lead and the replay, which is announced and arms."""
+    """A single 1 ms stall, 5 ms into the first frame's first preamble pulse. Since Task 7 fix
+    round 3 (F-R14, F-R15 option (i)) that frame is marked, so the late tick ends the pulse at
+    6 ms and restarts the lead with no abandon LOW; the attempt completes, plays again, and the
+    replay, announced, arms. (Until then the pulse ran on as the abandon's 100 ms LOW, and the
+    replay after it armed.)"""
     board = BoardModel(None)
     board.stall(ONE_LATE_TICK_MS, ONE_LATE_TICK_MS + 1)
     return board.run(ONE_LATE_TICK_MS + 2 * frame_ms() + 2000)
 
 
 # 10 ms into the field gap after the first frame's preamble (its pulses start at 2450 ms),
-# a stall of 300 ms: past Task 13's 103 ms bound, within the IWDG's (fix round 2b).
+# a stall of 300 ms: past Task 13's 103 ms bound (fix round 2b). On the board the IWDG would
+# reset the MCU first (ruling F-R13b: under 103 ms from the last tick); the core is asked here
+# what it does if a gap that long reaches it anyway.
 FIELD_GAP_STALL_MS = (2560, 2860)
 
 
@@ -544,11 +560,46 @@ def one_stall_past_the_bound_in_a_field_gap():
     return board.run(FIELD_GAP_STALL_MS[1] + 2 * frame_ms() + 2000)
 
 
+# Plan 2026-11-07 Task 7 fix round 3 (ruling F-R14): an MCU reset mid-frame. The outputs float,
+# so the CFG net goes HIGH and the cut frame stays open; the post-reset frame follows it across
+# one HIGH (the reset's, the battery's first window and the lead), and the decoder reads the
+# two as one scan, a Fault (Task 7 re-review 2, N2-2). That frame is the first since the reset,
+# so it is marked and never arms: after its terminator it plays again, and the replay arms.
+# The points are ms after BATTERY_FIRST_OK_MS, where the first frame's lead starts; its pulses
+# start 1450 ms in (re-review 2's reset_mid.py).
+RESET_POINTS_MS = {
+    "the lead": 1000.5, "the preamble": 1460.5, "the gap after the preamble": 1560.5,
+    "rev to flags": 1700.5, "the flags field": 1780.5, "the gen field": 2030.5,
+    "the tail": 2500.5, "the terminator": 3560.5,
+}
+
+
+def a_reset_mid_frame(reset_at_ms: float, generation: int = 1,
+                      hang_from_ms: int | None = None) -> BoardModel:
+    """A good power-up with a build of `generation`, and reset_mcu() at reset_at_ms; with
+    hang_from_ms, the loop hangs from there until the reset, as one the IWDG ends."""
+    board = BoardModel(None, build=BuildInfo(generation, "0.0.0-test"))
+    if hang_from_ms is not None:
+        board.stall(hang_from_ms, int(reset_at_ms) + 1)
+    board.run(reset_at_ms)
+    board.reset_mcu()
+    return board.run(reset_at_ms + BATTERY_FIRST_OK_MS + 2 * frame_ms() + 2000)
+
+
+@scenario("a_reset_in_the_first_frames_gen_field")
+def a_reset_in_the_first_frames_gen_field():
+    """A generation-1 build reset in its first frame's generation field, after its first
+    pulse: the open fields merge with the post-reset frame, which is unreadable and never
+    arms; its replay is announced and arms."""
+    return a_reset_mid_frame(BATTERY_FIRST_OK_MS + RESET_POINTS_MS["the gen field"])
+
+
 def storm_stalls(seed=20261206, from_ms=2000, to_ms=20_000, lengths=(1, 1, 2, 3, 16, 30, 50,
                  80, 97, 103, 150, 300)):
     """A seeded stall storm: stalls of 1-103 ms, and a few of 150-300 ms (past Task 13's
-    bound, within the IWDG's), at random spacing of 40-2600 ms, so that they land in leads,
-    pulses, gaps, tails, terminators and abandon LOWs alike."""
+    bound; on the board the IWDG resets first, ruling F-R13b, so these ask the core what it
+    does if such a gap reaches it anyway), at random spacing of 40-2600 ms, so that they land
+    in leads, pulses, gaps, tails, terminators and abandon LOWs alike."""
     rng = random.Random(seed)
     out, t = [], from_ms
     while t < to_ms:
@@ -620,7 +671,7 @@ def a_change_while_disarmed_then_the_rearm():
 def bypass_link_and_dip_announced():
     board = BoardModel(None)
     board.at(0, bypass=0, dip=600, abd_out=1)  # shunt fitted, 3 revolutions, air
-    return board.run(BATTERY_FIRST_OK_MS + frame_ms(3, air_sensor_fitted=False) + 200)
+    return board.run(first_armed_ms(frame_ms(3, air_sensor_fitted=False)) + 200)
 
 
 @scenario("default_board_with_air")
@@ -656,7 +707,7 @@ def vrefint_reads_zero():
 
 @scenario("revolution_reduction_while_armed")
 def revolution_reduction_while_armed():
-    change = BATTERY_FIRST_OK_MS + frame_ms(4) + 400     # armed at 4 revolutions
+    change = first_armed_ms(frame_ms(4)) + 400     # armed at 4 revolutions
     board = BoardModel(None)
     board.at(0, dip=800)
     board.at(change, dip=200)                  # 4 -> 1 while armed
@@ -665,7 +716,7 @@ def revolution_reduction_while_armed():
 
 @scenario("reduction_while_disarmed_then_a_prompt_rearm")
 def reduction_while_disarmed_then_a_prompt_rearm():
-    armed = BATTERY_FIRST_OK_MS + frame_ms(4)
+    armed = first_armed_ms(frame_ms(4))
     board = BoardModel(None)
     board.at(0, dip=800)
     board.at(armed + 300, float_sw=1)          # the shortest disarm: the next change ...
@@ -679,8 +730,9 @@ def reduction_while_disarmed_then_a_prompt_rearm():
 @scenario("air_appearing_during_the_frame")
 def air_appearing_during_the_frame():
     board = BoardModel(None)
-    # mid-frame: the frame starts at 1000 (its lead 1450 ms, then the pulses)
-    board.at(BATTERY_FIRST_OK_MS + 2000.5, abd_out=1)
+    # mid-frame: the arming frame, the first frame's replay, starts at FIRST_FRAME_END_MS (its
+    # lead 1450 ms, then the pulses). At 1000 + 2000.5 until fix round 3 (F-R14).
+    board.at(FIRST_FRAME_END_MS + 2000.5, abd_out=1)
     return board.run(ARMED_MS + 600)
 
 
@@ -689,9 +741,10 @@ def gate_held_closed_longer_than_t_fault():
     board = BoardModel(None)
     board.at(0, gate=0)
     board.at(9000, gate=1)
-    # 1130 ms past the arm at 9000 + frame_ms(): until plan 2026-11-07 Task 7 lengthened the
-    # frame (option A's tail, the generation field) this was a fixed 12_500.
-    return board.run(9000 + frame_ms() + 1130)
+    # 1130 ms past the arm at first_armed_ms(frame_ms(), 9000): until plan 2026-11-07 Task 7
+    # lengthened the frame (option A's tail, the generation field) this was a fixed 12_500, and
+    # until fix round 3 (F-R14) the arm was at 9000 + frame_ms().
+    return board.run(first_armed_ms(frame_ms(), 9000) + 1130)
 
 
 # ---------------------------------------------- the ARM gate (plan 2026-11-07 Task 2, N-2)
@@ -705,7 +758,7 @@ def power_up_with_the_gate_closed(open_ms):
     board = BoardModel(None)
     board.at(0, gate=0)
     board.at(open_ms, gate=1)
-    return board.run(open_ms + frame_ms() + 500)
+    return board.run(first_armed_ms(frame_ms(), open_ms) + 500)
 
 
 @scenario("power_up_with_the_gate_closed")
@@ -722,8 +775,8 @@ def gate_closed_from_power_up_with_a_dip_change():
 
 
 def gate_closing_mid_frame(close_ms, open_ms):
-    """A good power-up whose first frame (from BATTERY_FIRST_OK_MS to ARMED_MS) the gate closes
-    into at close_ms; it opens at open_ms. ARM_SW is not asserted during a frame, so the mux
+    """A good power-up whose arming frame (the first frame's replay, from FIRST_FRAME_END_MS to
+    ARMED_MS, F-R14) the gate closes into at close_ms; it opens at open_ms. ARM_SW is not asserted during a frame, so the mux
     shows CFG_PULSE throughout and the frame plays out whole on the line (R2)."""
     board = BoardModel(None)
     board.at(close_ms, gate=0)
@@ -734,12 +787,12 @@ def gate_closing_mid_frame(close_ms, open_ms):
 @scenario("gate_closing_mid_frame_and_opening_before_its_end")
 def gate_closing_mid_frame_and_opening_before_its_end():
     # inside the pulses, out before the tail
-    return gate_closing_mid_frame(BATTERY_FIRST_OK_MS + 2000.5, BATTERY_FIRST_OK_MS + 2100.5)
+    return gate_closing_mid_frame(FIRST_FRAME_END_MS + 2000.5, FIRST_FRAME_END_MS + 2100.5)
 
 
 @scenario("gate_closing_mid_frame_and_opening_after_its_end")
 def gate_closing_mid_frame_and_opening_after_its_end():
-    return gate_closing_mid_frame(BATTERY_FIRST_OK_MS + 2000.5, BATTERY_FIRST_OK_MS + 3000.5)
+    return gate_closing_mid_frame(FIRST_FRAME_END_MS + 2000.5, FIRST_FRAME_END_MS + 3000.5)
 
 
 @scenario("gate_closing_between_the_frames_last_tick_and_its_end")
@@ -787,7 +840,7 @@ def gate_closing_just_after_arm(closed_ms, bypass_link=False):
     makes the box ignore: the first build's mode while the ABD05 is deferred. It announces
     air_sensor_fitted=False, a shorter frame."""
     frame = frame_ms(air_sensor_fitted=not bypass_link)
-    armed = BATTERY_FIRST_OK_MS + frame
+    armed = first_armed_ms(frame)
     board = BoardModel(None)
     if bypass_link:
         board.at(0, bypass=0, abd_out=1)
@@ -846,7 +899,8 @@ def bypass_board(**kw) -> BoardModel:
 
 
 BYPASS_FRAME_MS = frame_ms(air_sensor_fitted=False)
-BYPASS_ARMED_MS = BATTERY_FIRST_OK_MS + BYPASS_FRAME_MS
+BYPASS_ARMED_MS = first_armed_ms(BYPASS_FRAME_MS)     # the replay's end (F-R14)
+BYPASS_FIRST_FRAME_END_MS = BATTERY_FIRST_OK_MS + BYPASS_FRAME_MS
 
 
 def one_rev_doses(board, first_ms, n, every_ms=250):
@@ -897,10 +951,12 @@ def a_100_rev_boundary_crossed_by_a_purge_during_a_frame():
     review 1, I-1). POR holds the gate closed for 100 ms, then a PURGE commands 19 800 steps
     (99 revolutions, ending on the index, so no park). The announcement starts when the gate
     opens at 19 900. PURGE is pressed again 500.5 ms into it, for 1 s (1000 more steps, 104
-    revolutions): the 20 000th step lands at 20 600, inside the frame. The closure cancels the
-    arm (R2), so the box re-announces back to back at 23 440. The persist waits through both
-    frames and lands on the arming tick, 26 980, carrying 104. (22 270 and 24 640 until plan
-    2026-11-07 Task 7 lengthened the frame.)
+    revolutions): the 20 000th step lands at 20 600, inside the frame. That frame is the first
+    since power-up, so it plays again (F-R14), and the closure, latched, cancels the arm at the
+    replay's end (R2), so the box re-announces back to back at 26 980. The persist waits through
+    all three frames and lands on the arming tick, 30 520, carrying 104. (23 440 and 26 980
+    until Task 7 fix round 3; 22 270 and 24 640 until plan 2026-11-07 Task 7 lengthened the
+    frame.)
 
     The battery (Task 5) is OK from 1000 ms on: the first window's ticks 0 .. 100 are rested,
     101 samples, at least VBAT_MIN_SAMPLES, and the PURGE's windows have no rested sample, so
@@ -915,13 +971,15 @@ def a_100_rev_boundary_crossed_by_a_purge_during_a_frame():
 @scenario("persists_every_100_revs_and_at_a_tube_reset")
 def persists_every_100_revs_and_at_a_tube_reset():
     """A 41 s PURGE from 1000 ms, once the battery has read OK (205 revolutions: persists at 100
-    and 200), the arm, then the tube-reset button held 3 s while armed: a reset, and a persist
-    of 0."""
+    and 200), the arm, then the tube-reset button held 3 s, pressed 539.5 ms before the arm: a
+    reset, and a persist of 0. CHANGED AT TASK 7 FIX ROUND 3 (F-R14): the arm moved one frame
+    later, to 49 080, so the press moved with it, from 45 000.5 to 48 540.5."""
     board = bypass_board()
     board.prime_or_purge(BATTERY_FIRST_OK_MS, 42_000)
-    board.at(45_000.5, tube_button=0)
-    board.at(48_000.5, tube_button=1)
-    return board.run(48_500)
+    press = first_armed_ms(BYPASS_FRAME_MS, 42_000) - 539.5
+    board.at(press, tube_button=0)
+    board.at(press + 3000, tube_button=1)
+    return board.run(press + 3499.5)
 
 
 @scenario("a_persist_due_on_the_tick_a_frame_starts")
@@ -929,10 +987,11 @@ def a_persist_due_on_the_tick_a_frame_starts():
     """Review Focus 5, at the frame's first tick. A PURGE from 1000 ms, once the battery has read
     OK, ends at 21 000 ms, so the tick at 21 000 both reads the gate open, and starts the
     announcement, and sees the 20 000th step: the 100-revolution persist is due on the tick that
-    starts a frame, and waits for its end."""
+    starts a frame, and waits for its end: since Task 7 fix round 3 (F-R14), the end of that
+    frame's replay, which starts on the tick the frame ends."""
     board = bypass_board()
     board.prime_or_purge(BATTERY_FIRST_OK_MS, 21_000)
-    return board.run(21_000 + BYPASS_FRAME_MS + 300)
+    return board.run(first_armed_ms(BYPASS_FRAME_MS, 21_000) + 300)
 
 
 @scenario("tube_button_held_through_a_purge")
@@ -946,7 +1005,7 @@ def tube_button_held_through_a_purge():
     board.prime_or_purge(1000, 11_000)
     board.at(3000.5, tube_button=0)
     board.at(6000.5, tube_button=1)
-    return board.run(11_000 + BYPASS_FRAME_MS + 300)
+    return board.run(first_armed_ms(BYPASS_FRAME_MS, 11_000) + 300)
 
 
 # ------------------------------------------------------- the battery (plan 2026-11-07 Task 5)
@@ -1004,7 +1063,10 @@ def a_sustained_4_per_s_burst_on_a_6600_mv_battery():
 # the window with the event still closes OK and the next is wholly after it. The event's phase
 # moved by 40 ms, so the window with the event holds 40 ms more of the new reading than it did
 # (Task 7 review 1, M-2; it corrects "each window's mix of readings is unchanged").
-MID_SESSION_EVENT_MS = 5870.5
+# CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first arm moved one frame later, to 8160 ms,
+# past 5870.5, so the event moved by four whole windows to 9870.5, 870.5 ms into [9000, 10000):
+# the same phase, and every window the tests read moves by exactly four, each keeping its role.
+MID_SESSION_EVENT_MS = 9870.5
 assert ARMED_MS < MID_SESSION_EVENT_MS - 1000 < MID_SESSION_EVENT_MS
 FLAT_AT_MS = MID_SESSION_EVENT_MS
 
@@ -1128,13 +1190,15 @@ def first_build_eight_doses_at_1_per_s():
     return board.run(FIRST_BUILD_DOSES_FROM_MS + 7 * 1000 + 200 + 50 + 1500)
 
 
-# The lead of the first build's first frame runs from BATTERY_FIRST_OK_MS for 1450 ms, then its
-# pulses; it ends at BYPASS_ARMED_MS, the arming tick. Each change lands half a millisecond after
-# a tick, so the next tick is the first to read it.
+# The lead of the first build's arming frame (the first frame's replay, F-R14; the first frame
+# itself until fix round 3) runs from BYPASS_FIRST_FRAME_END_MS for 1450 ms, then its pulses;
+# it ends at BYPASS_ARMED_MS, the arming tick. Each change lands half a millisecond after a
+# tick, so the next tick is the first to read it.
+_ARM_FRAME = BYPASS_FIRST_FRAME_END_MS
 AWKWARD_ABD_OUT = (
-    (BATTERY_FIRST_OK_MS + 700.5, 1), (BATTERY_FIRST_OK_MS + 1200.5, 0),      # in the lead
-    (BATTERY_FIRST_OK_MS + 1480.5, 1), (BATTERY_FIRST_OK_MS + 1600.5, 0),     # among the pulses
-    (BATTERY_FIRST_OK_MS + 2000.5, 1), (BATTERY_FIRST_OK_MS + 2010.5, 0),     # in the tail
+    (_ARM_FRAME + 700.5, 1), (_ARM_FRAME + 1200.5, 0),      # in the lead
+    (_ARM_FRAME + 1480.5, 1), (_ARM_FRAME + 1600.5, 0),     # among the pulses
+    (_ARM_FRAME + 2000.5, 1), (_ARM_FRAME + 2010.5, 0),     # in the tail
     (BYPASS_ARMED_MS - 0.5, 1), (BYPASS_ARMED_MS + 0.5, 0),                   # the arming tick
 )
 
@@ -1163,7 +1227,8 @@ def first_build_gate_opening(link):
     board = first_build_board(link=link)
     board.at(0, gate=0)
     board.at(FIRST_BUILD_GATE_OPENS_MS, gate=1)
-    return board.run(FIRST_BUILD_GATE_OPENS_MS + BYPASS_FRAME_MS + 1500)
+    # the first frame since power-up and its replay (F-R14; one frame until fix round 3)
+    return board.run(first_armed_ms(BYPASS_FRAME_MS, FIRST_BUILD_GATE_OPENS_MS) + 1500)
 
 
 @scenario("first_build_gate_opening_with_the_link")
@@ -1193,7 +1258,10 @@ def a_float_switch_chattering_at_the_tick_rate():
 
 
 STUCK_FROM_MS, STUCK_UNTIL_MS = BYPASS_ARMED_MS + 300, BYPASS_ARMED_MS + 2300
-OVERFLOW_AFTER_STUCK_MS = BYPASS_ARMED_MS + 3000.5
+# CHANGED AT TASK 7 FIX ROUND 3 (F-R14): + 3500.5, from + 3000.5. The arm moved one frame later,
+# and the heartbeat's phase against it moved (lines at arm + 20 + k * 1000 ms), so the 700 ms
+# between STUCK_UNTIL_MS and + 3000.5 held no line; the window now holds the one at + 3020.
+OVERFLOW_AFTER_STUCK_MS = BYPASS_ARMED_MS + 3500.5
 
 
 def latch_stuck_set(board: BoardModel) -> None:

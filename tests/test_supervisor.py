@@ -913,8 +913,11 @@ def kinds_of(events):
 def test_power_up_into_a_good_state_announces_before_it_arms():
     board = SCENARIOS["power_up_into_a_good_state"]()
     ev = board.events(DEC)
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"]
-    assert ev[1] == ConfigAnnouncement(ev[1].t_ms, 1, True, True, policy_generation=0)
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only the replay arms, so the power-up adds one Fault and announcement.
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 2
+    for a in (ev[1], ev[3]):
+        assert a == ConfigAnnouncement(a.t_ms, 1, True, True, policy_generation=0)
     assert volume_ul(ev, DEC) == 0.0
     assert board.arm_net == 1
 
@@ -922,7 +925,9 @@ def test_power_up_into_a_good_state_announces_before_it_arms():
 def test_disarm_then_rearm_announces_again():
     board = SCENARIOS["disarm_then_rearm"]()             # reservoir drops, recovers
     ev = board.events(DEC)
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only the replay arms, so the power-up adds one Fault and announcement.
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
     assert volume_ul(ev, DEC) == 0.0
     assert board.arm_net == 1
 
@@ -932,17 +937,21 @@ def test_a_change_while_disarmed_and_the_rearm_are_both_announced():
     ev = board.events(DEC_MAX)
     # ORDER: power-up announce(1); then, while disarmed, the change announced (3); then the
     # re-arm announces (3) again -- each after its own disarmed Fault span, nothing else.
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
-    assert [e.revolutions_per_dose for e in ev if isinstance(e, ConfigAnnouncement)] == [1, 3, 3]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only the replay arms, so the power-up adds one Fault and announcement.
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 4
+    assert [e.revolutions_per_dose for e in ev if isinstance(e, ConfigAnnouncement)] == [1, 1, 3, 3]
     assert volume_ul(ev, DEC_MAX) == 0.0
 
 
 def test_the_announcement_reflects_the_bypass_link_and_the_dip():
     board = SCENARIOS["bypass_link_and_dip_announced"]()  # shunt fitted, 3 revolutions, air
     ev = board.events(DEC)
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only the replay arms, so the power-up adds one Fault and announcement.
     anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
-    assert len(anns) == 1
-    assert (anns[0].revolutions_per_dose, anns[0].air_sensor_fitted) == (3, False)
+    assert len(anns) == 2
+    assert {(a.revolutions_per_dose, a.air_sensor_fitted) for a in anns} == {(3, False)}
 
 
 def test_a_default_board_with_air_never_arms_and_never_forges_a_dose():
@@ -988,10 +997,12 @@ def test_a_revolution_reduction_while_armed_forges_no_dose_under_the_old_snapsho
     board = SCENARIOS["revolution_reduction_while_armed"]()
     ev = board.events(DEC_MAX)
     anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
-    assert [a.revolutions_per_dose for a in anns] == [4, 1]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only the replay arms, so the power-up adds one Fault and announcement.
+    assert [a.revolutions_per_dose for a in anns] == [4, 4, 1]
     assert not [e for e in ev if isinstance(e, Dose)]
     assert volume_ul(ev, DEC_MAX) == 0.0
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
 
 
 def test_a_reduction_while_disarmed_then_a_prompt_rearm_forges_no_dose():
@@ -1005,13 +1016,15 @@ def test_a_reduction_while_disarmed_then_a_prompt_rearm_forges_no_dose():
 
 def test_air_appearing_during_the_frame_means_arm_never_rises():
     """N-3: the frame lasts seconds; the inputs it was decided on are stale by its end."""
-    board = SCENARIOS["air_appearing_during_the_frame"]()   # mid-frame, at 2000.5 ms
+    board = SCENARIOS["air_appearing_during_the_frame"]()   # mid-frame, 2000.5 ms into it
     assert board.t > 3000.0
     assert 1 not in [level for _, level in board.arm_writes]
     ev = board.events(DEC_MAX)
     assert not [e for e in ev if isinstance(e, Dose)]
     assert volume_ul(ev, DEC_MAX) == 0.0
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault"]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the air appears in the arming frame, now
+    # the first frame's replay, so the first frame's announcement precedes it.
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement", "Fault"]
 
 
 # N-4 (an exception mid-terminator must not leave the line reading "armed, healthy, idle")
@@ -1031,8 +1044,10 @@ def test_a_gate_held_closed_longer_than_t_fault_reads_as_a_fault_not_a_dose():
     assert not [e for e in ev if isinstance(e, Dose)]
     # nothing on the line or on ARM_SW until the gate opens, then one lead, one frame, one arm
     assert [x for x in board.tr if x.t_ms < 9000 + CONFIG_LEAD_MS] == [Transition(0, 1)]
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"]
-    assert board.arm_writes == [(9000 + frame_ms(), 1)]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only the replay arms, so the power-up adds one Fault and announcement.
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 2
+    assert board.arm_writes == [(9000 + 2 * frame_ms(), 1)]
 
 
 # -------------------------------- N-2 and Task 9e item 1: the decoder's minimum dose width
@@ -1074,9 +1089,11 @@ def test_n2_race_closed_200_ms_under_a_four_revolution_snapshot_faults_and_reann
     ev = board.events(DEC_MAX)
     assert volume_ul(ev, DEC_MAX) == 0.0
     assert not [e for e in ev if isinstance(e, Dose)]
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only the replay arms, so the power-up adds one Fault and announcement.
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
     assert "ShortHigh" not in kinds_of(ev)
-    assert ev[1].revolutions_per_dose == 1 and ev[3].revolutions_per_dose == 1
+    assert [ev[i].revolutions_per_dose for i in (1, 3, 5)] == [1, 1, 1]
 
 
 @pytest.mark.parametrize("decode_config", [DEC_MAX, DEC, OWN_1KHZ],
@@ -1094,7 +1111,9 @@ def test_a_gate_rising_within_the_minimum_after_arm_is_refused_under_any_snapsho
     ev = board.events(decode_config)
     assert volume_ul(ev, decode_config) == 0.0
     assert not [e for e in ev if isinstance(e, Dose)]
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only the replay arms, so the power-up adds one Fault and announcement.
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
     assert "ShortHigh" not in kinds_of(ev)
 
 
@@ -1130,7 +1149,9 @@ def test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose(
     # the race really happened: ARM_SW was asserted before the closure, withdrawn the tick after
     assert [t for t, level in board.arm_writes][:2] == [ARMED_MS, ARMED_MS + 1]
     # and the box re-announced, then ended armed
-    assert [e.revolutions_per_dose for e in ev if isinstance(e, ConfigAnnouncement)] == [1, 1]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only the replay arms, so the power-up adds one Fault and announcement.
+    assert [e.revolutions_per_dose for e in ev if isinstance(e, ConfigAnnouncement)] == [1, 1, 1]
     assert board.arm_net == 1
 
 
@@ -1144,9 +1165,12 @@ def test_the_frame_and_the_status_line_carry_the_same_generation(gen):
     from tests.supervisor_board import BATTERY_FIRST_OK_MS, BoardModel
     frame = sum(int(ms) for _, ms in config_frame(JuicerConfig(1, 0.0, 0.0, True, True), gen))
     board = BoardModel(None, build=BuildInfo(gen, "1.2.3-test")).run(
-        BATTERY_FIRST_OK_MS + frame + 250)
+        BATTERY_FIRST_OK_MS + 2 * frame + 250)
     assert board.arm_net == 1
     ev = board.events(DEC)
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] and volume_ul(ev, DEC) == 0.0
-    assert ev[1] == ConfigAnnouncement(ev[1].t_ms, 1, True, True, policy_generation=gen)
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only the replay arms, so the power-up adds one Fault and announcement.
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 2 and volume_ul(ev, DEC) == 0.0
+    for a in (ev[1], ev[3]):
+        assert a == ConfigAnnouncement(a.t_ms, 1, True, True, policy_generation=gen)
     assert board.lines and all(f" gen={gen} ".encode() in line for _, line in board.lines)

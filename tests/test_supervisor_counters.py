@@ -178,8 +178,9 @@ def test_the_step_count_must_be_a_uint16():
 def test_overflow_is_counted_once_per_latch_and_cleared():
     board = bypass_board()
     # two blocked reward edges, while armed (4000.25 and 5000.25 until plan 2026-11-07 Task 7
-    # lengthened the frame and BYPASS_ARMED_MS passed 4000)
-    t1, t2 = 5000.25, 6000.25
+    # lengthened the frame and BYPASS_ARMED_MS passed 4000; 5000.25 and 6000.25 until Task 7
+    # fix round 3, F-R14, moved BYPASS_ARMED_MS to 8080)
+    t1, t2 = 9000.25, 10_000.25
     board.overflow_at(t1)
     board.overflow_at(t2)
     counts = []
@@ -192,7 +193,7 @@ def test_overflow_is_counted_once_per_latch_and_cleared():
     clr_ms = [length for _, length in runs]
     assert counts == [1, 2] and clr_ms == [5, 5]
     # each clear starts on the first tick that reads the latch set
-    assert [start for start, _ in runs] == [5001, 6001]
+    assert [start for start, _ in runs] == [9001, 10_001]
     assert BYPASS_ARMED_MS < t1
 
 
@@ -407,7 +408,7 @@ def held_board(stored_revs, press_ms, release_ms, doses=()):
 
 
 def test_holding_the_button_2_s_resets_once():
-    press = 5000
+    press = 9000       # armed (5000 until Task 7 fix round 3, F-R14, moved the arm to 8080)
     # held for 10 s; three one-revolution doses while it is still held, after the reset
     board = held_board(37, press, press + 10_000, doses=(press + 3000, press + 5000, press + 7000))
     steps = trace(board, range(press - 10, press + 10_500), lambda s: s.revs.steps)
@@ -419,7 +420,7 @@ def test_holding_the_button_2_s_resets_once():
 
 
 def test_a_bouncing_press_does_not_reset():
-    press = 5000
+    press = 9000       # armed (5000 until Task 7 fix round 3, F-R14, moved the arm to 8080)
     board = held_board(37, press, press + 1500)
     board.at(press + 1500.5, tube_button=0)    # 1500 ms, 1 ms release, 1500 ms
     board.at(press + 3000.5, tube_button=1)
@@ -476,9 +477,10 @@ def test_persist_is_requested_every_100_revs_and_at_a_reset():
     board = scenario_board("persists_every_100_revs_and_at_a_tube_reset")
     assert [revs for _, revs in board.persists] == [100, 200, 0]
     # at the tick each became due: 20 000 and 40 000 steps into a purge from 1000 (Task 5: once
-    # the battery has read OK), and the tick the 2 s hold completed (pressed from 45 001)
+    # the battery has read OK), and the tick the 2 s hold completed (pressed from 48 541; 45 001
+    # until Task 7 fix round 3, F-R14, moved the arm and the press one frame later)
     assert BATTERY_FIRST_OK_MS == 1000
-    assert [t for t, _ in board.persists] == [21_000, 41_000, 47_001]
+    assert [t for t, _ in board.persists] == [21_000, 41_000, 50_541]
 
 
 @pytest.mark.parametrize("name", ["tube_button_held_from_power_up",
@@ -501,16 +503,20 @@ def test_a_persist_due_during_a_frame_waits_for_its_end():
     board = scenario_board("a_100_rev_boundary_crossed_by_a_purge_during_a_frame")
     crossing = next(now for now, raw, _ in board.ticks if raw.step_count == 20_000)
     assert crossing == 20_600 and playing_at(board, crossing)
-    assert frames(board) == [(19_900, 19_900 + BYPASS_FRAME_MS),
-                             (19_900 + BYPASS_FRAME_MS, 19_900 + 2 * BYPASS_FRAME_MS)]
-    # 24 640 until plan 2026-11-07 Task 7 lengthened the frame
-    assert board.persists == [(26_980, 104)] == [(19_900 + 2 * BYPASS_FRAME_MS, 104)]
-    assert board.arm_writes == [(26_980, 1)]
+    # CHANGED AT TASK 7 FIX ROUND 3 (F-R14): the first frame plays again before the closure's
+    # latch cancels the arm, so three frames, and the arm and persist one frame later (26 980
+    # until then; 24 640 until plan 2026-11-07 Task 7 lengthened the frame)
+    assert frames(board) == [(19_900 + k * BYPASS_FRAME_MS, 19_900 + (k + 1) * BYPASS_FRAME_MS)
+                             for k in range(3)]
+    assert board.persists == [(30_520, 104)] == [(19_900 + 3 * BYPASS_FRAME_MS, 104)]
+    assert board.arm_writes == [(30_520, 1)]
     # due on the very tick that starts a frame: the platform's write would follow that tick.
     # The PURGE starts at 1000 (Task 5), so the 20 000th step and the gate's opening are at 21 000.
     board = scenario_board("a_persist_due_on_the_tick_a_frame_starts")
-    assert frames(board)[-1][0] == 21_000
-    assert board.persists == [(21_000 + BYPASS_FRAME_MS, 100)]
+    # CHANGED AT TASK 7 FIX ROUND 3 (F-R14): the frame is the first since power-up, so its replay
+    # starts on the tick it ends, and the persist waits for the replay's end too
+    assert [f[0] for f in frames(board)] == [21_000, 21_000 + BYPASS_FRAME_MS]
+    assert board.persists == [(21_000 + 2 * BYPASS_FRAME_MS, 100)]
 
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
@@ -523,16 +529,19 @@ def test_no_scenario_requests_a_persist_inside_a_frame(name):
 def test_the_counter_scenarios_announce_as_expected():
     """playing_at() reads frames from the decoder, so a frame that failed to decode would hide
     a persist inside it. Each counter scenario's announcements are counted here."""
-    expected = {"twenty_doses_and_a_10_s_purge": 2,
-                "three_overflows_while_armed_and_dosing": 1,
-                "tube_button_held_from_power_up": 1,
-                "a_100_rev_boundary_crossed_by_a_purge_during_a_frame": 2,
+    # CHANGED AT TASK 7 FIX ROUND 3 (F-R14): each scenario's first frame since power-up plays
+    # again, so each count is one more than before.
+    expected = {"twenty_doses_and_a_10_s_purge": 3,
+                "three_overflows_while_armed_and_dosing": 2,
+                "tube_button_held_from_power_up": 2,
+                "a_100_rev_boundary_crossed_by_a_purge_during_a_frame": 3,
                 # 1 since Task 5: the PURGE closes the gate at 1000 ms, on the tick the battery
                 # first reads OK, so the first announcement waits for the gate (it was 2: one
-                # from power-up, cut by the closure, and the re-announcement)
-                "tube_button_held_through_a_purge": 1,
-                "persists_every_100_revs_and_at_a_tube_reset": 1,
-                "a_persist_due_on_the_tick_a_frame_starts": 1}
+                # from power-up, cut by the closure, and the re-announcement); 2 since fix
+                # round 3
+                "tube_button_held_through_a_purge": 2,
+                "persists_every_100_revs_and_at_a_tube_reset": 2,
+                "a_persist_due_on_the_tick_a_frame_starts": 2}
     for name, n in expected.items():
         board = scenario_board(name)
         assert len(announcements(board)) == n, name

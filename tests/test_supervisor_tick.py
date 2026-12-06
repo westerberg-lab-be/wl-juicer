@@ -138,10 +138,13 @@ def test_tick_plays_the_frame_segment_by_segment_from_now_ms():
 
 
 def test_arm_rises_on_the_first_tick_after_the_terminator_and_never_during_the_frame():
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up never arms;
+    # it plays again, and ARM rises on the first tick after the replay's terminator. Before:
+    # FIRST_FRAME_MS + frame_ms.
     board = good_board()
-    board.run(FIRST_FRAME_MS + FRAME_MS + 200)
+    board.run(FIRST_FRAME_MS + 2 * FRAME_MS + 200)
     frame_ms = sum(int(d) for _, d in config_frame(cfg(1)))
-    assert next(t for t, lvl in board.arm_writes if lvl == 1) == FIRST_FRAME_MS + frame_ms
+    assert board.arm_writes == [(FIRST_FRAME_MS + 2 * frame_ms, 1)]
 
 
 def test_tick_measures_durations_from_now_ms_not_tick_count():          # Review Focus 2
@@ -152,13 +155,16 @@ def test_tick_measures_durations_from_now_ms_not_tick_count():          # Review
     # stays HIGH, nothing arms. Once the ticks are 1 ms apart again the frame plays once, each
     # segment exactly its width in ms, and ends exactly FRAME_MS after the last late tick.
     # Counting ticks instead would make the jittered lead end after 1450 ticks, 1.5-3 s.
+    # CHANGED AT FIX ROUND 3 (ruling F-R14): the frame is the first since power-up, so after it
+    # plays it plays again, back to back, and ARM rises at the replay's end, 2 * FRAME_MS after
+    # the last late tick (before: FRAME_MS).
     rng = random.Random(20261107)
     times = [0]
     while times[-1] < 10_000:
         times.append(times[-1] + rng.randint(1, 3))
     last_late = max(t for a, t in zip(times, times[1:]) if t - a >= 2)
     times = [t for t in times if t <= last_late]
-    times += list(range(last_late + 1, last_late + FRAME_MS + 500))
+    times += list(range(last_late + 1, last_late + 2 * FRAME_MS + 500))
     s = battery_settled_state(0)
     timeline = []
     for t in times:
@@ -168,8 +174,8 @@ def test_tick_measures_durations_from_now_ms_not_tick_count():          # Review
     changes = [t for (_, a, _), (t, b, _) in zip(timeline, timeline[1:]) if a != b]
     durations = [int(d) for _, d in config_frame(cfg(1))]
     played = [b - a for a, b in zip([last_late] + changes, changes)]
-    assert played == durations
-    assert next(t for t, _, arm in timeline if arm == 1) == last_late + FRAME_MS
+    assert played == durations + durations
+    assert next(t for t, _, arm in timeline if arm == 1) == last_late + 2 * FRAME_MS
 
 
 def test_a_frame_across_the_uint32_ms_wrap_plays_unchanged():          # Review Focus 1
@@ -178,9 +184,11 @@ def test_a_frame_across_the_uint32_ms_wrap_plays_unchanged():          # Review 
     assert levels(start_ms=start) == levels(start_ms=0)
     # The supervisor really saw its clock wrap, 1000 ms into the frame's lead.
     board = good_board(start_ms=start)
-    board.run(2**32 + FRAME_MS)
+    board.run(2**32 + 2 * FRAME_MS)
     assert [now for now, _, _ in board.ticks][1999:2001] == [MASK32, 0]
-    assert next(t for t, lvl in board.arm_writes if lvl == 1) == start + FIRST_FRAME_MS + FRAME_MS
+    # CHANGED AT FIX ROUND 3 (ruling F-R14): ARM rises at the end of the first frame's replay.
+    assert next(t for t, lvl in board.arm_writes if lvl == 1) == (
+        start + FIRST_FRAME_MS + 2 * FRAME_MS)
 
 
 def test_a_reset_mid_terminator_leaves_the_line_at_disarmed_idle_and_reannounces():
@@ -193,14 +201,16 @@ def test_a_reset_mid_terminator_leaves_the_line_at_disarmed_idle_and_reannounces
     board.reset_mcu()
     assert (board.arm_net, board.cfg_net) == (0, 1)
     assert board.state == SupervisorState.at_power_up(reset_ms, vrefint_cal=VREFINT_CAL)
-    board.run(reset_ms + BATTERY_FIRST_OK_MS + FRAME_MS + 500)
+    board.run(reset_ms + BATTERY_FIRST_OK_MS + 2 * FRAME_MS + 500)
     assert witness_level_at(board, reset_ms + 1) == 1
-    assert kinds_of(board.events(DEC_MAX)) == [
-        "Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the frame after the reset is the first since
+    # it, so it is announced and plays again, and only the replay arms: one more Fault and
+    # announcement, and the arm one frame later (before: reset + 1000 + FRAME_MS).
+    assert kinds_of(board.events(DEC_MAX)) == ["Fault", "ConfigAnnouncement"] * 3
     assert volume_ul(board.events(DEC_MAX), DEC_MAX) == 0.0
     # After the reset the box announced again before it armed. The reset restarts the battery's
     # window from the reset (Task 5): it reads OK, and announces, 1000 ms after it.
-    assert board.arm_writes == [(reset_ms + BATTERY_FIRST_OK_MS + FRAME_MS, 1)]
+    assert board.arm_writes == [(reset_ms + BATTERY_FIRST_OK_MS + 2 * FRAME_MS, 1)]
 
 
 # ------------------------------------------------- the helpers the tick is built on

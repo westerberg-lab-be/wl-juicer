@@ -755,10 +755,13 @@ class FramePlayer:
     and `lead_index` says which. `then` and `gate_closed_seen` carry over, so the replay ends
     as the frame would have: an abandoned attempt never arms.
 
-    `long_gap` latches when a gap between ticks over TICK_GAP_BOUND_MS falls while the frame
-    plays (ruling F-R12a, plan 2026-11-07 Task 7 fix round 2b); it carries through abandons,
-    and the attempt it is set in ends in a replay instead of the deferred actions: see
-    replay_after_a_long_gap."""
+    `long_gap` marks an attempt that may be unannounced: it latches when a gap between ticks
+    over TICK_GAP_BOUND_MS falls while the frame plays (ruling F-R12a, plan 2026-11-07 Task 7
+    fix round 2b), and the first frame after a power-up or reset starts with it set (ruling
+    F-R14, fix round 3). It carries through abandons, and the attempt it is set in ends in a
+    replay instead of the deferred actions: see replay_after_a_long_gap. A marked attempt
+    may also be merged with a partial frame before it, so a late tick in its first preamble
+    pulse restarts the lead without the LOW (ruling F-R15): see abandon_frame."""
     segments: tuple[tuple[int, int], ...]
     start_ms: int
     then: tuple
@@ -767,7 +770,7 @@ class FramePlayer:
     lead_index: int = 0                 # where the frame's lead is in `segments`: 1 after an
                                         # abandon's LOW, else 0 (ruling F-R11a)
     low_since_ms: int | None = None     # with that LOW playing, the tick its LOW run began
-    long_gap: bool = False              # a gap over TICK_GAP_BOUND_MS fell in this attempt
+    long_gap: bool = False              # this attempt may be unannounced (F-R12a, F-R14)
 
 
 @dataclass(frozen=True)
@@ -787,6 +790,9 @@ class SupervisorState:
     report_seen: int = 0                # every reason that held on a tick since the last line
     # now_ms of the tick before this one, None before the first: only the abandon reads it.
     last_tick_ms: int | None = None
+    # Whether a frame has started since the power-up or reset this state began at. The
+    # first one has not, and plays marked (ruling F-R14): see _arm_policy.
+    framed_since_power_up: bool = False
 
     @classmethod
     def at_power_up(cls, now_ms: int, stored_revs: int = 0,
@@ -833,8 +839,13 @@ FRAME_LATE_TICK_MS = int(TICK_MS + EDGE_JITTER_ALLOWANCE_MS) + 1          # 2
 # within Task 13's 103 ms bound on the gap between ticks (a field gap ends by 100 + 103 =
 # 203 ms) must get the LOW, so that its replay is announced. 250 ms sits between the two; the
 # ruling's 300 ms, measured on the supervisor's own clock, let a 299 ms gap read as 304.6 ms at
-# the slow 0-85 C corner. The IWDG allows stalls past the bound, and a gap that goes to the lead
-# merges the partial with the replay: one Fault, the replay's announcement lost, never wrong.
+# the slow 0-85 C corner. Reaching 250 ms takes one gap between ticks of 151 ms or more, past
+# the bound, which Task 13's IWDG ends in a reset (ruling F-R13). A gap that goes to the lead
+# merges the partial with the attempt after it: marked (F-R12a), that attempt replays before it
+# arms, and a late tick in its first preamble pulse restarts the lead without a LOW (F-R15).
+# Its announcement is lost, and misread only if a stall holds that one pulse LOW for more than
+# 35 ms, which closes the merged scan: the residual ruling F-R15a accepts, after a reset
+# (test_the_f_r15a_residual_*).
 ABANDONED_GAP_TO_LEAD_MS = 250
 
 
@@ -861,9 +872,16 @@ def abandon_frame(player: FramePlayer, now_ms: int) -> FramePlayer:
     attempt of its own, so the decoder reads it alone (unreadable, or the true frame if only
     its terminator was cut) and the replay, after its lead, as the frame. Without it every
     HIGH from the partial to the replay is one scan of five or more fields: a Fault, and the
-    replay's announcement lost (Task 7 fix round 1b). Two cases go straight to the lead: a LOW
-    that has already lasted CONFIG_TERMINATOR_MS, and a field or intra-field gap (never the
-    tail) that has already run ABANDONED_GAP_TO_LEAD_MS."""
+    replay's announcement lost (Task 7 fix round 1b). Three cases go straight to the lead: a
+    LOW that has already lasted CONFIG_TERMINATOR_MS; a field or intra-field gap (never the
+    tail) that has already run ABANDONED_GAP_TO_LEAD_MS; and, in an attempt marked long_gap,
+    a late tick in the frame's first preamble pulse (ruling F-R15, plan 2026-11-07 Task 7 fix
+    round 3). A marked attempt is the first after a power-up or reset, or one in which a gap
+    past TICK_GAP_BOUND_MS fell, so a partial frame cut by the reset or by a gap sent to the
+    lead may still be open before it: its HIGH, the reset's and this lead are one HIGH of
+    1400 ms or more, and the LOW, closing that scan after its last field, would read as a
+    four-field frame with a lower generation (Task 7 re-review 2, N2-3). Without the LOW the
+    pulse's short LOW opens a fifth field, a Fault. The attempt stays marked, so it replays."""
     if in_the_tail(player):
         return player                              # F-R11c: the tail only lengthens
     frame = player.segments[player.lead_index:]
@@ -874,6 +892,8 @@ def abandon_frame(player: FramePlayer, now_ms: int) -> FramePlayer:
     if at == 0:
         return restart                             # in the lead
     if level == 0:
+        if at == 1 and player.long_gap:
+            return restart                         # F-R15: the first preamble pulse, marked
         low_since = player.low_since_ms if at == -1 else player.start_ms
         low = int(CONFIG_TERMINATOR_MS) - elapsed_ms(now_ms, low_since)
         if low <= 0:
@@ -886,15 +906,21 @@ def abandon_frame(player: FramePlayer, now_ms: int) -> FramePlayer:
                    start_ms=now_ms, low_since_ms=low_since)
 
 
-# NEVER ARM AFTER A GAP PAST THE BOUND (ruling F-R12a, plan 2026-11-07 Task 7 fix round 2b).
-# Task 13 bounds the gap between ticks below 103 ms (Task 2 review 1, M-5), but the IWDG lets
-# a stall run to 200 ms or more. Past the bound, an abandoned gap of ABANDONED_GAP_TO_LEAD_MS
-# or more goes straight to the lead, merging the partial with the attempt after it, whose
-# announcement the decoder then cannot read; armed at that attempt's end, the box would be
-# armed with no announcement on the record. So an attempt in which any gap between ticks
-# exceeds TICK_GAP_BOUND_MS (including the gap of the tick that started it) never arms: at
-# its end the frame plays again, terminator, lead and all, and only an attempt with no such
-# gap arms. This is M-5's core-side option, taken for the whole attempt.
+# NEVER ARM ON AN ATTEMPT THAT MAY BE UNANNOUNCED (ruling F-R12a, plan 2026-11-07 Task 7 fix
+# round 2b; re-scoped by ruling F-R13, fix round 3). Past TICK_GAP_BOUND_MS an abandoned gap of
+# ABANDONED_GAP_TO_LEAD_MS or more goes straight to the lead, merging the partial with the
+# attempt after it, whose announcement the decoder then cannot read; armed at that attempt's
+# end, the box would be armed with no announcement on the record. A reset mid-frame does the
+# same (Task 7 re-review 2, N2-2). So an attempt that may be unannounced never arms: one in
+# which a gap between ticks over TICK_GAP_BOUND_MS falls (the gap of a tick an abandon starts
+# it on included; the tick that emits a frame has no player before it, and its gap is not
+# read), and the first attempt after a power-up or reset, a gap of unbounded length (ruling
+# F-R14). At its end the frame plays again, terminator, lead and all, and only an unmarked
+# attempt arms.
+# This is not M-5's remedy (Task 2 review 1). A gate closure inside one stall over 103 ms while
+# armed leaves a HIGH of its own width on the witness line, a Dose, before any tick can act,
+# so no core rule undoes it (re-review 2, N2-1; test_m5_hazard_*). Only the platform closes
+# M-5: Task 13's IWDG and pass-length MUST keep every stall under the bound.
 TICK_GAP_BOUND_MS = 103
 
 
@@ -983,7 +1009,8 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     1. The raw levels become ArmInputs through the level-meaning functions above.
     2. While a frame is playing, a tick FRAME_LATE_TICK_MS or more after the tick before it
        abandons the frame first, unless it is in the tail (abandon_frame, rulings F-R11a and
-       F-R11c). A gap over TICK_GAP_BOUND_MS marks the attempt (F-R12a). Then the CFG net
+       F-R11c). A gap over TICK_GAP_BOUND_MS marks the attempt (F-R12a), and so does being
+       the first frame since the power-up or reset (F-R14). Then the CFG net
        is the level of the segment frame_advance gives; on the tick a marked attempt ends,
        the frame plays again from its lead instead (replay_after_a_long_gap). A tick that
        reads the ARM gate closed latches gate_closed_seen. Nothing else happens to the
@@ -1049,7 +1076,8 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     report, seq, last_ms, last_key, seen = _status_line(s, inputs, loop, player, arm_sw,
                                                         overflow, revs, battery, now_ms, build)
     return (SupervisorState(loop, player, arm_sw, cfg_net, overflow, revs, battery,
-                            s.vrefint_cal, seq, last_ms, last_key, seen, now_ms),
+                            s.vrefint_cal, seq, last_ms, last_key, seen, now_ms,
+                            s.framed_since_power_up or player is not None),
             TickOutputs(arm_sw_mcu=arm_sw_mcu_level(arm_sw),
                         cfg_pulse_mcu=cfg_pulse_mcu_level(cfg_net),
                         overflow_clr_mcu=overflow_clr_mcu_level(clear),
@@ -1114,4 +1142,8 @@ def _arm_policy(s: SupervisorState, inputs: ArmInputs, now_ms: int, policy_gener
         loop, actions = loop_step(loop, inputs, NOMINAL_REVOLUTION_PERIOD_MS,
                                   NOMINAL_UL_PER_DOSE, policy_generation=policy_generation)
         arm_sw, cfg_net, player = execute_actions(actions, now_ms, arm_sw, cfg_net)
+        if player is not None and not s.framed_since_power_up:
+            # F-R14: a reset may have cut a frame, whose open fields the decoder merges with
+            # this one, so the first frame after a power-up or reset never arms; it replays.
+            player = replace(player, long_gap=True)
     return loop, player, arm_sw, cfg_net

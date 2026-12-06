@@ -30,6 +30,7 @@ from wl_juicer.supervisor import (
     REPORT_HEARTBEAT_MS,
     TICK_GAP_BOUND_MS,
     TICK_MS,
+    BuildInfo,
     FramePlayer,
     supervisor_tick,
 )
@@ -37,12 +38,18 @@ from wl_juicer.witness import (
     CONFIG_OLD_TAIL_MIN_MS,
     ConfigAnnouncement,
     Dose,
+    ShortHigh,
     Transition,
     decode,
     volume_ul,
 )
 
 from tests.supervisor_board import (
+    ARMED_MS,
+    BATTERY_FIRST_OK_MS,
+    RESET_POINTS_MS,
+    BoardModel,
+    a_reset_mid_frame,
     BOUNDED_STORM_END_MS,
     BOUNDED_STORM_STALLS,
     FIELD_GAP_STALL_MS,
@@ -73,7 +80,7 @@ GRID_DECODERS = (DEC_MAX, DEC, OWN_1KHZ)
 
 # ---------------------------------------------------------------------- the ruling as a wire
 
-def model(frame, events, gaps=None):
+def model(frame, events, gaps=None, marked=False):
     """The wire the rulings give for `frame` (whole-ms segments, lead first) and late ticks
     `events`, each (j, w): the late tick lands w ms into segment j of what is then playing
     (an abandon's LOW, if the attempt has one, is its segment 0; after a late tick in the
@@ -95,13 +102,16 @@ def model(frame, events, gaps=None):
     LOW already on the line; then the fresh lead and the whole frame (F-R11a). Straight to
     the lead instead: a LOW already 100 ms long, and a field or intra-field gap that has run
     250 ms. F-R11a said 300 ms; on the supervisor's clock that let the witness record a 299 ms
-    gap at 304.6 ms (see ABANDONED_GAP_TO_LEAD_MS; ratified as F-R11b). And an attempt in
-    which a gap over 103 ms falls, its own first tick's included, never arms: after its
-    terminator the whole frame plays again (F-R12a)."""
+    gap at 304.6 ms (see ABANDONED_GAP_TO_LEAD_MS; ratified as F-R11b). And a marked attempt
+    never arms: after its terminator the whole frame plays again (F-R12a). An attempt is
+    marked by a gap over 103 ms in it, the gap of the late tick that starts it included, or,
+    with `marked`, from its start: the first attempt after a power-up or reset (F-R14). In a
+    marked attempt a late tick in the first preamble pulse goes straight to the lead, without
+    the LOW (F-R15)."""
     n = len(frame)
     whole = [(lv, ms, "lead" if i == 0 else "tail" if i == n - 2 else "term" if i == n - 1
-              else "body") for i, (lv, ms) in enumerate(frame)]
-    seq, marked = list(whole), False
+              else "first" if i == 1 else "body") for i, (lv, ms) in enumerate(frame)]
+    seq = list(whole)
     wire, times, info, t, pulse_at = [], [], [], 0, LEAD
     for i, (j, w) in enumerate(events):
         if marked and j >= len(seq):           # in the replay: the marked attempt ended
@@ -124,6 +134,10 @@ def model(frame, events, gaps=None):
         if role == "lead":
             seq, pulse_at = list(whole), t + LEAD
             info.append("lead")
+            continue
+        if level == 0 and role == "first" and marked:
+            seq, pulse_at = list(whole), t + LEAD
+            info.append("to lead")
             continue
         if level == 0:
             low_on_the_line = 0
@@ -152,9 +166,9 @@ def model(frame, events, gaps=None):
     return dict(wire=wire, times=times, info=info, seq=seq, pulse_at=pulse_at)
 
 
-def model_wire(frame, events, gaps=None):
+def model_wire(frame, events, gaps=None, marked=False):
     """model's (wire, times, info)."""
-    m = model(frame, events, gaps)
+    m = model(frame, events, gaps, marked)
     return m["wire"], m["times"], m["info"]
 
 
@@ -173,16 +187,18 @@ def merged(wire):
 THEN = (("cfg_idle",),)
 
 
-def ticked_wire(frame, events, gaps):
+def ticked_wire(frame, events, gaps, marked=False):
     """The same frame and late ticks through supervisor_tick, ticked every ms but before each
-    late tick: the tick before it is gaps[i] ms earlier. Returns (merged wire, end ms): the
+    late tick: the tick before it is gaps[i] ms earlier; with `marked`, the frame starts
+    marked, as the first after a power-up or reset does. Returns (merged wire, end ms): the
     end is the tick on which the frame's deferred actions run."""
-    _, times, _ = model_wire(frame, events, gaps)
+    _, times, _ = model_wire(frame, events, gaps, marked)
     skipped = set()
     for (j, w), late, g in zip(events, times, gaps):
         skipped |= set(range(late - g + 1, late))
-    s = replace(battery_settled_state(0), player=FramePlayer(tuple(frame), 0, THEN),
-                cfg_net=frame[0][0], last_tick_ms=0)
+    s = replace(battery_settled_state(0),
+                player=FramePlayer(tuple(frame), 0, THEN, long_gap=marked),
+                cfg_net=frame[0][0], last_tick_ms=0, framed_since_power_up=True)
     level, changes, t = frame[0][0], [0], 0
     while True:
         t += 1
@@ -201,15 +217,15 @@ def ticked_wire(frame, events, gaps):
     return wire, t
 
 
-def random_events(rng, frame, n, in_bound=True):
+def random_events(rng, frame, n, in_bound=True, marked=False):
     """n late ticks in successive attempts, each in a random segment of what is then playing
     (a marked attempt's replay included): inside it, or at its end by a stall of 1-103 ms
     (to 300 if not in_bound). Each with a gap g that is possible for it: mostly within 5 ms
     of the least, and a quarter of the time up to 300 ms, past F-R12a's 103 ms bound.
-    Returns (events, gaps)."""
+    `marked`: the frame starts marked (F-R14). Returns (events, gaps)."""
     events, gaps = [], []
     for _ in range(n):
-        seq = model_seq_after(frame, events, gaps)
+        seq = model_seq_after(frame, events, gaps, marked)
         j = rng.randrange(len(seq))
         ms = seq[j][1]
         if rng.random() < 0.5 and ms >= 2:
@@ -226,9 +242,9 @@ def random_events(rng, frame, n, in_bound=True):
     return events, gaps
 
 
-def model_seq_after(frame, events, gaps=None):
+def model_seq_after(frame, events, gaps=None, marked=False):
     """The (level, ms) segments still to play after `events`."""
-    return [(lv, ms) for lv, ms, _ in model(frame, events, gaps)["seq"]]
+    return [(lv, ms) for lv, ms, _ in model(frame, events, gaps, marked)["seq"]]
 
 
 # ------------------------------------------------------------------- checks of one wire
@@ -243,10 +259,11 @@ def record(wire, scale):
     return tr, t + 2000.0
 
 
-def judge(truth, frame, events, scale_name, decoders=GRID_DECODERS, gaps=None):
+def judge(truth, frame, events, scale_name, decoders=GRID_DECODERS, gaps=None,
+          marked=False):
     """Decode the model's wire under each decoder: a list of (dose_or_volume, wrong,
-    replay_announced) per decoder."""
-    m = model(frame, events, gaps)
+    replay_announced) per decoder. `marked`: the frame starts marked (F-R14)."""
+    m = model(frame, events, gaps, marked)
     scale = CLOCK_SCALES[scale_name]
     tr, end = record(m["wire"], scale)
     at = 1000.0 + m["pulse_at"] * scale
@@ -254,11 +271,11 @@ def judge(truth, frame, events, scale_name, decoders=GRID_DECODERS, gaps=None):
 
 
 def judge_from(truth, frame, events, scale_name, start_ms, decoders=GRID_DECODERS,
-               gaps=None):
+               gaps=None, marked=False):
     """judge, for a record that starts start_ms into the model's wire (inside the frame) and
     holds the rest of it: (dose_or_volume, wrong, announced at the last attempt's first
     pulse) per decoder."""
-    m = model(frame, events, gaps)
+    m = model(frame, events, gaps, marked)
     scale = CLOCK_SCALES[scale_name]
     tr, end = record(m["wire"], scale)
     tr = cut(tr, 1000.0 + start_ms * scale)
@@ -374,10 +391,12 @@ def check_identity(seeds):
         rng = random.Random(seed)
         truth = rng.choice(ALL_SHAPES)
         frame = frame_of(truth)
-        events, gaps = random_events(rng, frame, rng.randint(1, 3), in_bound=seed % 2 == 0)
-        wire, end = ticked_wire(frame, events, gaps)
-        model, times, _ = model_wire(frame, events, gaps)
-        assert wire == merged(model), (seed, truth, events, gaps)
+        marked = seed % 3 == 0                  # the first frame after a reset (F-R14)
+        events, gaps = random_events(rng, frame, rng.randint(1, 3), in_bound=seed % 2 == 0,
+                                     marked=marked)
+        wire, end = ticked_wire(frame, events, gaps, marked)
+        model, times, _ = model_wire(frame, events, gaps, marked)
+        assert wire == merged(model), (seed, truth, events, gaps, marked)
         assert end == times[-1], (seed, truth, events)
         abandons += len(events)
     assert abandons >= len(seeds)
@@ -684,17 +703,25 @@ def test_one_stall_past_the_bound_in_a_field_gap_arms_only_after_an_announced_re
 # ------------------------------------------- stall storms and single late ticks on the board
 
 def test_one_late_tick_in_the_preamble_closes_the_partial_and_the_replay_is_announced():
-    """One 1 ms stall 5 ms into the first preamble pulse: the pulse runs on as the abandon's
-    LOW, 100 ms in all, then a 1450 ms lead and the replay. ARM rises at the replay's end."""
+    """One 1 ms stall 5 ms into the first preamble pulse. CHANGED AT TASK 7 FIX ROUND 3
+    (rulings F-R14 and F-R15, option (i)): the first frame after power-up is marked, so the late
+    tick in its first preamble pulse ends the pulse at once and restarts the lead (no abandon
+    LOW); the restarted attempt, still the first frame, completes and plays again, and ARM
+    rises at the replay's end, 2 * frame_ms() after the late tick. Only the replay is read as
+    an announcement. Before: the pulse ran on as a 100 ms abandon LOW, then a lead and the
+    replay, which armed at pulse_start + TERM + frame_ms() (6130; now 9616). The kinds of
+    event are unchanged."""
     board = SCENARIOS["one_late_tick_in_the_first_frames_preamble"]()
     late = ONE_LATE_TICK_MS + 1
     pulse_start = 1000 + LEAD
-    assert board.arm_writes == [(pulse_start + TERM + frame_ms(), 1)]
+    assert board.arm_writes == [(late + 2 * frame_ms(), 1)]
     lows = [(x.t_ms, nxt.t_ms) for x, nxt in zip(board.tr, board.tr[1:]) if x.level == 0]
-    assert lows[0] == (pulse_start, pulse_start + TERM) and late < pulse_start + TERM
+    assert lows[0] == (pulse_start, late)
     for dec in GRID_DECODERS:
         ev = board.events(dec)
         assert [type(e).__name__ for e in ev] == ["Fault", "Fault", "ConfigAnnouncement"]
+        assert [e.t_ms for e in ev if isinstance(e, ConfigAnnouncement)] == [
+            late + frame_ms() + LEAD]                               # the arming replay
         assert volume_ul(ev, dec) == 0.0
 
 
@@ -733,24 +760,36 @@ def test_a_stall_storm_never_arms_and_the_box_arms_once_ticks_are_on_time():
 
 
 def test_a_stall_storm_within_the_bound_arms_announced_and_late_ticks_in_a_tail_do_not_abandon():
-    """BOUNDED_STORM_STALLS (fix round 2): 18 stalls of 1-103 ms. The box arms once, at the end
-    of an attempt whose two late ticks both fell in its tail (ruling F-R11c: they abandoned
-    nothing), and that attempt is announced, under every grid decoder, with nothing else
-    announced; no Dose and no volume. The tube reset's persist waits for the same tick."""
+    """BOUNDED_STORM_STALLS (fix round 2): 18 stalls of 1-103 ms. An attempt whose two late
+    ticks both fell in its tail completes (ruling F-R11c: they abandoned nothing) and is
+    announced. The box arms once, at the end of an announced attempt, under every grid decoder,
+    with nothing else announced; no Dose and no volume. The tube reset's persist waits for the
+    same tick.
+
+    CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14). Before, the attempt with the two tail ticks
+    armed, at 12299, mid-storm. It is the first frame since power-up, so now it plays again
+    instead; later stalls abandon each replay, and the box arms at 23568, one frame after the
+    last stall, on the attempt begun there, which is announced."""
     board = SCENARIOS["a_stall_storm_within_the_bound"]()
     (arm_at, level), = board.arm_writes
-    assert level == 1 and arm_at < BOUNDED_STORM_END_MS          # armed mid-storm
-    tail = (arm_at - TERM - LEAD, arm_at - TERM)
+    assert level == 1 and arm_at == BOUNDED_STORM_END_MS + frame_ms()
+    first = min(e.t_ms for e in board.events(DEC_MAX)
+                if isinstance(e, ConfigAnnouncement)) - LEAD   # the completed first frame
+    first_end = first + frame_ms()
+    tail = (first_end - TERM - LEAD, first_end - TERM)
     in_tail = [(a, b) for a, b in BOUNDED_STORM_STALLS if tail[0] <= a and b < tail[1]]
     assert len(in_tail) == 2
-    attempt_start = arm_at - frame_ms()
     assert not [(a, b) for a, b in BOUNDED_STORM_STALLS
-                if attempt_start < b <= arm_at and (a, b) not in in_tail]
+                if first < b <= first_end and (a, b) not in in_tail]
+    assert [(x.t_ms, x.level) for x in board.tr if first_end - TERM <= x.t_ms <= first_end
+            ] == [(first_end - TERM, 0), (first_end, 1)]  # its terminator, then the replay
+    attempt_start = arm_at - frame_ms()
+    assert not [(a, b) for a, b in BOUNDED_STORM_STALLS if attempt_start < b <= arm_at]
     for dec in GRID_DECODERS:
         ev = board.events(dec)
         assert volume_ul(ev, dec) == 0.0 and not [e for e in ev if isinstance(e, Dose)]
         anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
-        assert [a.t_ms for a in anns] == [attempt_start + LEAD]
+        assert [a.t_ms for a in anns] == [first + LEAD, attempt_start + LEAD]
     assert board.persists == [(arm_at, 0)]
 
 
@@ -770,3 +809,278 @@ def test_a_stall_storm_keeps_the_status_cadence_and_defers_the_persist_to_the_fr
     assert max(b - a for a, b in zip(times, times[1:])) <= REPORT_HEARTBEAT_MS + longest_stall
     assert STORM_TUBE_PRESS_MS[0] + 2000 < arm_at
     assert board.persists == [(arm_at, 0)]
+
+
+# ------------------------------- M-5 is the platform's, not the core's (rulings F-R13, F-R13b)
+
+def gate_closure_in_an_armed_stall(stall_ms, close_at_ms, closed_ms, reset_at_ms=None):
+    """The default board, armed at ARMED_MS. 1000 ms later, c, the loop stalls: no tick in
+    [c, c + stall_ms), so the gap between the ticks around it is stall_ms + 1. The gate
+    closes close_at_ms after c (from -1, after the tick at c - 1 sampled) for closed_ms. With
+    reset_at_ms the stall ends in reset_mcu() at c + reset_at_ms instead, a hang the IWDG
+    ends. Returns the board, run to three frames past c."""
+    c = ARMED_MS + 1000
+    board = BoardModel(None)
+    if stall_ms:
+        board.stall(c, c + stall_ms)
+    board.at(c + close_at_ms, gate=0)
+    board.at(c + close_at_ms + closed_ms, gate=1)
+    if reset_at_ms is not None:
+        board.run(c + reset_at_ms)
+        board.reset_mcu()
+    return board.run(c + 3 * frame_ms() + 2000), c
+
+
+@pytest.mark.parametrize("stall_ms, closed_ms", [(150, 110), (150, 140), (200, 180)])
+def test_m5_hazard_a_gate_closure_inside_an_armed_stall_past_the_bound_forges_a_dose(
+        stall_ms, closed_ms):
+    """A HAZARD, PINNED, NOT A SAFETY CLAIM (Task 2 review 1, M-5; Task 7 re-review 2, N2-1;
+    ruling F-R13). Armed, a stall of 150 or 200 ms with a gate closure of 110-180 ms inside
+    it: no tick reads the closure, its HIGH is on the witness line before any tick runs, and
+    the decoder counts it as a 50 uL Dose. No core rule can undo it; plan Task 13's IWDG
+    rules (F-R13b) keep every stall under 103 ms on the box, which excludes it."""
+    board, c = gate_closure_in_an_armed_stall(stall_ms, 0.5, closed_ms)
+    ev = board.events(OWN_1KHZ)
+    doses = [e for e in ev if isinstance(e, Dose)]
+    assert [(d.onset_ms, d.completion_ms) for d in doses] == [(c + 0.5, c + 0.5 + closed_ms)]
+    assert volume_ul(ev, OWN_1KHZ) == 50.0
+
+
+@pytest.mark.parametrize("gap_ms, forges", [(TICK_GAP_BOUND_MS, False),
+                                            (TICK_GAP_BOUND_MS + 1, True)])
+def test_m5_hazard_the_forge_exists_past_a_103_ms_gap_and_not_at_it(gap_ms, forges):
+    """M-5's boundary, the widest closure a gap can hide: from just after the tick before the
+    stall to just before the tick after it. A gap of 103 ms between ticks hides at most
+    102.8 ms, under the shortest certified dose (103 ms at 1 kHz): a ShortHigh, 0 uL. A gap
+    of 104 ms hides 103.8 ms: a Dose. The bound F-R13b's rules keep is the forge's edge."""
+    board, c = gate_closure_in_an_armed_stall(gap_ms - 1, -0.9, gap_ms - 0.2)
+    ev = board.events(OWN_1KHZ)
+    assert bool([e for e in ev if isinstance(e, Dose)]) == forges
+    assert volume_ul(ev, OWN_1KHZ) == (50.0 if forges else 0.0)
+    if not forges:
+        assert any(isinstance(e, ShortHigh) for e in ev)
+
+
+@pytest.mark.parametrize("hang_ms, closed_ms", [(101, 100), (101, 50), (140, 110)])
+def test_m5_a_hang_the_iwdg_ends_in_a_reset_forges_nothing_when_the_closure_does_not_reopen_in_time(
+        hang_ms, closed_ms):
+    """A hang ended by a reset (the IWDG's), the closure inside it: within the bound (101 ms)
+    no Dose; past it (140 ms) none either while the gate reopens under 50 ms before the reset,
+    since the reset floats ARM low and ends the HIGH. Re-review 2's 200 ms hang with a 110 ms
+    closure reopening 89 ms before the reset forges (next test): F-R13b's rule 1 excludes it."""
+    board, _ = gate_closure_in_an_armed_stall(hang_ms + 1, 0.5, closed_ms,
+                                              reset_at_ms=hang_ms - 0.5)
+    ev = board.events(OWN_1KHZ)
+    assert not [e for e in ev if isinstance(e, Dose)] and volume_ul(ev, OWN_1KHZ) == 0.0
+
+
+def test_m5_hazard_a_hang_past_the_bound_forges_even_if_the_iwdg_resets():
+    """A HAZARD, PINNED (re-review 2, m5hang.py): a 200 ms hang ended by reset_mcu(), a 110 ms
+    closure inside it that reopens 89 ms before the reset: a 50 uL Dose, then the reset's
+    Fault. So an IWDG timeout past the bound does not close M-5; rule 1 of F-R13b keeps the
+    timeout plus tick-to-kick under 103 ms."""
+    board, c = gate_closure_in_an_armed_stall(201, 0.5, 110, reset_at_ms=199.5)
+    ev = board.events(OWN_1KHZ)
+    assert [(d.onset_ms, d.completion_ms) for d in ev if isinstance(d, Dose)] == [
+        (c + 0.5, c + 110.5)]
+
+
+# ------------------------------------ the first frame after a reset never arms (ruling F-R14)
+
+def test_the_first_frame_after_power_up_plays_again_before_it_arms():
+    """F-R14: a good power-up announces twice, back to back, and arms at the end of the
+    second: the first frame since the power-up is marked, as if after an unbounded gap."""
+    board = SCENARIOS["power_up_into_a_good_state"]()
+    assert board.arm_writes == [(BATTERY_FIRST_OK_MS + 2 * frame_ms(), 1)]
+    for dec in GRID_DECODERS:
+        anns = [e for e in board.events(dec) if isinstance(e, ConfigAnnouncement)]
+        assert [a.t_ms for a in anns] == [BATTERY_FIRST_OK_MS + LEAD,
+                                          BATTERY_FIRST_OK_MS + frame_ms() + LEAD]
+
+
+@pytest.mark.parametrize("generation", [0, 1])
+@pytest.mark.parametrize("where", list(RESET_POINTS_MS))
+def test_a_reset_anywhere_in_the_first_frame_arms_only_after_an_announced_replay(where,
+                                                                                generation):
+    """Re-review 2, N2-2: a reset at any of eight points of the first frame. At 705c726 six of
+    them armed with no announcement on the record (the cut frame and the post-reset one
+    merged into one Fault). Now the post-reset frame is marked: ARM rises once, at the end of
+    its replay, whose announcement, the truth, is on the record under every grid decoder,
+    with no Dose, no volume and no wrong announcement."""
+    reset_at = BATTERY_FIRST_OK_MS + RESET_POINTS_MS[where]
+    board = a_reset_mid_frame(reset_at, generation)
+    (arm_at, level), = board.arm_writes
+    assert level == 1 and arm_at > reset_at
+    truth = (1, True, True, generation)
+    frame = frame_of(truth)
+    replay_from = arm_at - sum(ms for _, ms in frame)
+    for dec in GRID_DECODERS:
+        ev = board.events(dec)
+        dose, wrong, announced = verdict(truth, ev, dec, replay_from + LEAD)
+        assert (dose, wrong, announced) == (False, False, True), (where, dec)
+        # and the post-reset frame itself, before the replay, did not arm
+        assert replay_from - sum(ms for _, ms in frame) >= reset_at
+
+
+def test_the_reset_scenario_announces_once_and_arms_after_the_replay():
+    board = SCENARIOS["a_reset_in_the_first_frames_gen_field"]()
+    (arm_at, _), = board.arm_writes
+    for dec in GRID_DECODERS:
+        ev = board.events(dec)
+        anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
+        assert [(a.policy_generation, a.t_ms) for a in anns] == [
+            (1, arm_at - frame_ms_of((1, True, True, 1)) + LEAD)]
+        assert volume_ul(ev, dec) == 0.0
+
+
+def frame_ms_of(truth):
+    return sum(ms for _, ms in frame_of(truth))
+
+
+# ----------------------- in a marked attempt the first pulse goes straight to the lead (F-R15)
+
+@pytest.mark.parametrize("marked", [False, True])
+def test_a_late_tick_in_a_marked_attempts_first_preamble_pulse_restarts_the_lead(marked):
+    """Through supervisor_tick: a late tick 4 ms into the first preamble pulse. Unmarked, the
+    pulse runs on as the abandon's 100 ms LOW, then the lead and the frame (F-R11a). Marked
+    (the first frame after a reset, or one after a gap past the bound), the lead restarts at
+    once, without the LOW, and the attempt, still marked, ends in a replay (F-R15). The model
+    gives the same wire."""
+    for truth in [(1, False, False, 1), (4, True, True, 7)]:
+        frame = frame_of(truth)
+        events, gaps = [(1, 4)], [2]
+        wire, end = ticked_wire(frame, events, gaps, marked)
+        if marked:
+            want = [(1, LEAD), (0, 4)] + list(frame) + list(frame)
+        else:
+            want = [(1, LEAD), (0, TERM)] + list(frame)
+        assert wire == merged(want), (truth, marked)
+        assert end == sum(ms for _, ms in want)
+        assert wire == merged(model_wire(frame, events, gaps, marked)[0])
+
+
+def gen_field_intra_gaps(frame):
+    last_field_gap = max(i for i, seg in enumerate(frame[:-2]) if seg == (1, 100))
+    return [j for j in range(last_field_gap + 1, len(frame) - 2) if frame[j] == (1, 20)]
+
+
+@pytest.mark.parametrize("stall_ms", [152, 200, 300])
+def test_re_review_2s_gen_field_cut_and_first_pulse_late_tick_announces_nothing_wrong(stall_ms):
+    """Re-review 2, N2-3 (wrong2.py), on the model: every frame with generation >= 1, a stall
+    10 ms into each intra gap of its generation field, then a 2 ms late tick 5 ms into the
+    first preamble pulse of the attempt after it, at three corners. At 705c726 the 300 ms
+    stall went to the lead, merging the cut fields with that attempt, and the late tick's
+    LOW closed them as a frame: 1344 of 4032 wires announced a lower generation. That attempt
+    is marked, so the late tick now restarts its lead (F-R15): nothing wrong, no dose, and the
+    replay, which arms, announced. (wrong2.py itself, through supervisor_tick: 0 of 4032.)"""
+    for truth in ALL_SHAPES:
+        if truth[3] == 0:
+            continue
+        frame = frame_of(truth)
+        for j in gen_field_intra_gaps(frame):
+            events, gaps = [(j, 10 + stall_ms)], [stall_ms + 1]
+            first = [k for k, (lv, ms, role) in enumerate(model(frame, events, gaps)["seq"])
+                     if role == "first"][0]
+            events, gaps = events + [(first, 5)], gaps + [2]
+            for scale_name in ("nominal", "fast 0-85C", "slow 0-85C"):
+                for dose, wrong, replay in judge(truth, frame, events, scale_name, gaps=gaps):
+                    assert (dose, wrong, replay) == (False, False, True), (truth, j, scale_name)
+
+
+# ----------------------------------- the one accepted residual (ruling F-R15a), on the board
+
+RESIDUAL_HANG = (3035, 3100.5)     # 5 ms into the gen field's intra gap (gen 1), to the reset
+RESIDUAL_FIRST_PULSE_MS = 5550     # the post-reset frame's first preamble pulse
+
+
+@pytest.mark.parametrize("stall_ms, wrong", [(31, False), (32, True)])
+def test_the_f_r15a_residual_a_reset_then_a_first_pulse_held_low_past_35_ms(stall_ms, wrong):
+    """THE ACCEPTED RESIDUAL (ruling F-R15a; Task 7 fix round 3), through supervisor_tick on the
+    board. A generation-1 build hangs 5 ms into its first frame's generation-field intra gap
+    and is reset (the IWDG's): the generation field's first pulse is open on the line. The
+    post-reset frame is marked (F-R14). A stall from 4 ms into its first preamble pulse:
+    31 ms holds it LOW 35 ms, a pulse, and the merged scan is a Fault; 32 ms holds it LOW
+    36 ms, which with the 1450 ms lead after it reads as the scan's terminator, and the cut
+    frame announces generation 0, and the attempt, read alone after its restarted lead, is
+    announced truly. Either way the attempt, marked, restarts its lead (F-R15) and plays
+    again, and the box arms only after the replay's true announcement: the last announcement
+    before ARM is the truth, and there is no Dose. Such a
+    stall is itself a breach of plan Task 13's punctuality line."""
+    hang_from, reset_at = RESIDUAL_HANG
+    board = BoardModel(None, build=BuildInfo(1, "0.0.0-test"))
+    board.stall(hang_from, int(reset_at) + 1)
+    board.run(reset_at)
+    board.reset_mcu()
+    a = RESIDUAL_FIRST_PULSE_MS + 4
+    board.stall(a, a + stall_ms)
+    board.run(16000)
+    assert [x.t_ms for x in board.tr if x.level == 0 and x.t_ms > reset_at][:1] == [
+        RESIDUAL_FIRST_PULSE_MS]
+    (arm_at, _), = board.arm_writes
+    for dec in (OWN_1KHZ, DEC_MAX):
+        ev = board.events(dec)
+        anns = [(e.policy_generation, e.t_ms) for e in ev if isinstance(e, ConfigAnnouncement)]
+        lead_again = a + stall_ms                  # the tick after the stall restarts it
+        replay = (1, lead_again + frame_ms_of((1, True, True, 1)) + LEAD)
+        if wrong:
+            assert anns == [(0, 1000 + LEAD), (1, lead_again + LEAD), replay], dec
+        else:
+            assert anns == [replay], dec
+        assert all(t < arm_at for _, t in anns) and anns[-1][0] == 1
+        assert arm_at == lead_again + 2 * frame_ms_of((1, True, True, 1))
+        assert not [e for e in ev if isinstance(e, Dose)] and volume_ul(ev, dec) == 0.0
+
+
+# ------------------------------------------------ the platform's IWDG budget (ruling F-R13b)
+# Plan Task 13's IWDG line, written as numbers, so that a change to the pass order or the
+# reload is seen here before Task 13/14 build the firmware. DS12991 Rev 6: Table 39 (LSI),
+# Table 41 (flash), Table 63 (IWDG: timeout = 4 * 2**PR * (RL + 1) / f_LSI, +- one period).
+LSI_KHZ = (29.5, 34.0)                  # Table 39, VDD(min)-3.6 V, -40-85 C
+T_ERASE_MAX_MS, T_PROG64_MAX_MS = 40.0, 0.125   # Table 41
+IWDG_PR, IWDG_RL = 3, 69                # /32
+PASS_ORDER = ("read", "tick", "write", "kick", "report", "persist")   # Task 14
+# Each step's worst-case time in a pass, ms. The persist: one erase and up to four programs.
+# The rest are budgets the bench must show (Task 13): under 1 ms for tick and write while a
+# frame plays, and the report by TXE interrupt or DMA.
+PASS_STEP_MAX_MS = {"read": 1.0, "tick": 0.5, "write": 0.5, "kick": 0.0, "report": 1.0,
+                    "persist": T_ERASE_MAX_MS + 4 * T_PROG64_MAX_MS}
+
+
+def iwdg_timeout_ms(lsi_khz, pr=IWDG_PR, rl=IWDG_RL):
+    return 4 * 2 ** pr * (rl + 1) / lsi_khz
+
+
+def tick_to_kick_ms(order=PASS_ORDER):
+    """The longest time from a tick to the kick after it: the steps after the tick, up to the
+    kick, in the same pass."""
+    i, k = order.index("tick"), order.index("kick")
+    assert k > i, "the kick must follow the tick in the same pass"
+    return sum(PASS_STEP_MAX_MS[step] for step in order[i:k])
+
+
+def test_the_iwdg_keeps_the_gate_read_within_the_m5_bound():
+    """F-R13b rule 1: the longest tick-to-kick, plus the timeout at the slowest LSI, plus one
+    LSI period, stays under 103 ms (the gate is unread from the last tick to the reset).
+    Rule 2: every kick-to-kick (one whole pass, the persist's 40.5 ms included) stays under
+    the timeout at the fastest LSI, less one period, so a working loop is never reset."""
+    slow, fast = min(LSI_KHZ), max(LSI_KHZ)
+    assert PASS_STEP_MAX_MS["persist"] == 40.5
+    assert round(iwdg_timeout_ms(slow), 2) == 75.93 and round(iwdg_timeout_ms(fast), 2) == 65.88
+    rule_1 = tick_to_kick_ms() + iwdg_timeout_ms(slow) + 1 / slow
+    assert rule_1 < TICK_GAP_BOUND_MS, rule_1
+    kick_to_kick = sum(PASS_STEP_MAX_MS.values())
+    assert kick_to_kick < iwdg_timeout_ms(fast) - 1 / fast, kick_to_kick
+    # and RL 69 sits inside the window: 46-92 at /32 for this 43.5 ms pass (44-92 at 41.5 ms)
+    window = [rl for rl in range(4096)
+              if tick_to_kick_ms() + iwdg_timeout_ms(slow, rl=rl) + 1 / slow < 103
+              and kick_to_kick < iwdg_timeout_ms(fast, rl=rl) - 1 / fast]
+    assert (window[0], window[-1]) == (46, 92) and IWDG_RL in window
+
+
+def test_a_kick_after_the_persist_breaks_rule_1():
+    """The order Task 14 first wrote (read, tick, write, report, persist, kick) puts the
+    persist's 40.5 ms between a tick and its kick: with RL 69 the gate can go unread for
+    118 ms, past the forge's edge (test_m5_hazard_the_forge_exists_past_a_103_ms_gap...)."""
+    old_order = ("read", "tick", "write", "report", "persist", "kick")
+    slow = min(LSI_KHZ)
+    assert tick_to_kick_ms(old_order) + iwdg_timeout_ms(slow) + 1 / slow > TICK_GAP_BOUND_MS

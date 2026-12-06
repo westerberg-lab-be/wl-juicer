@@ -314,24 +314,29 @@ def test_a_flat_battery_withdraws_arm_and_the_line_reads_fault():
 
 
 def test_arm_is_withdrawn_on_the_tick_that_closes_the_first_window_wholly_below_6550():
-    """The pack falls at FLAT_AT_MS, inside the window [5000, 6000), whose mean stays above
-    6.55 V. The window [6000, 7000) is wholly at 6.5 V: it closes on the tick at 7000, which
+    """The pack falls at FLAT_AT_MS, inside the window [9000, 10000), whose mean stays above
+    6.55 V. The window [10000, 11000) is wholly at 6.5 V: it closes on the tick at 11000, which
     withdraws ARM_SW. (Two windows earlier, [3000, 4000) and 5000, until plan 2026-11-07 Task 7
-    lengthened the frame; FLAT_AT_MS keeps the same phase in its window.)"""
+    lengthened the frame; FLAT_AT_MS keeps the same phase in its window.) CHANGED AT TASK 7 FIX ROUND 3 (F-R14): the first arm moved one frame later, so the event
+    moved four windows on (MID_SESSION_EVENT_MS), and every window below with it.
+    Before: [5000, 6000), [6000, 7000), 7000."""
     board = SCENARIOS["a_flat_battery_while_armed"]()
-    assert 5000 < FLAT_AT_MS < 6000
-    assert board.arm_writes == [(ARMED_MS, 1), (7000, 0)]
+    assert 9000 < FLAT_AT_MS < 10_000
+    assert board.arm_writes == [(ARMED_MS, 1), (11_000, 0)]
 
 
 def test_a_recovered_battery_rearms_only_at_6750_and_through_a_new_announcement():
-    """Off at 7000; 6.7 V from 7870.5 re-arms nothing; 6.76 V from 10870.5 turns it on when the
-    window [11000, 12000) closes, and the box announces before it arms again. (Each two windows
-    earlier until plan 2026-11-07 Task 7 lengthened the frame.)"""
+    """Off at 11000; 6.7 V from 11870.5 re-arms nothing; 6.76 V from 14870.5 turns it on when
+    the window [15000, 16000) closes, and the box announces before it arms again. (Each two
+    windows earlier until plan 2026-11-07 Task 7 lengthened the frame.) CHANGED AT TASK 7 FIX ROUND 3 (F-R14): the first arm moved one frame later, so the event
+    moved four windows on (MID_SESSION_EVENT_MS), and every window below with it.
+    Before: off at 7000, on at 12000. The re-announcement is not the first frame since
+    power-up, so it arms at its own end; the power-up's frame and replay add one announcement."""
     board = SCENARIOS["a_flat_battery_recovers_only_at_6750_mv"]()
-    assert board.arm_writes == [(ARMED_MS, 1), (7000, 0), (12_000 + frame_ms(), 1)]
+    assert board.arm_writes == [(ARMED_MS, 1), (11_000, 0), (16_000 + frame_ms(), 1)]
     ev = board.events(DEC_MAX)
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
-    assert [e.t_ms for e in ev if isinstance(e, ConfigAnnouncement)][1] > 12_000
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
+    assert [e.t_ms for e in ev if isinstance(e, ConfigAnnouncement)][2] > 16_000
     assert volume_ul(ev, DEC_MAX) == 0.0
 
 
@@ -437,11 +442,13 @@ def test_an_implausible_calibration_or_vrefint_never_arms_a_flat_pack(name):
 
 def test_a_vrefint_lost_mid_session_withdraws_arm_within_a_window():
     """Review 1's third probe: VREFINT reads 0 from MID_SESSION_EVENT_MS while the pack falls
-    to 5.0 V. The window [6000, 7000) has no reading on any rested tick, so it closes not OK at
-    7000, and ARM_SW is withdrawn there. Before, the stale 7399 mV held OK for 60 s and more.
-    (Two windows earlier until plan 2026-11-07 Task 7 lengthened the frame.)"""
+    to 5.0 V. The window [10000, 11000) has no reading on any rested tick, so it closes not OK
+    at 11000, and ARM_SW is withdrawn there. Before, the stale 7399 mV held OK for 60 s and more.
+    (Two windows earlier until plan 2026-11-07 Task 7 lengthened the frame.) CHANGED AT TASK 7 FIX ROUND 3 (F-R14): the first arm moved one frame later, so the event
+    moved four windows on (MID_SESSION_EVENT_MS), and every window below with it.
+    Before: [6000, 7000), 7000."""
     board = SCENARIOS["vrefint_lost_mid_session_on_a_5_v_pack"]()
-    assert board.arm_writes == [(ARMED_MS, 1), (7000, 0)]
+    assert board.arm_writes == [(ARMED_MS, 1), (11_000, 0)]
     assert (board.state.battery.ok, board.state.battery.filtered_mv) == (False, None)
     assert kinds_of(board.events(DEC_MAX))[-1] == "Fault"
 
@@ -494,10 +501,11 @@ def test_an_open_r85_registered_never_arms():
 
 
 def test_r85_opening_mid_session_withdraws_arm_within_a_window():
-    """A mostly saturated window closes not OK: ARM_SW falls at 7000, with no figure (5000
-    until plan 2026-11-07 Task 7 lengthened the frame and moved the event two windows on)."""
+    """A mostly saturated window closes not OK: ARM_SW falls at 11000, with no figure (5000
+    until plan 2026-11-07 Task 7 lengthened the frame and moved the event two windows on; 7000
+    until Task 7 fix round 3, F-R14, moved it four more)."""
     board = SCENARIOS["r85_opens_mid_session_on_a_5_v_pack"]()
-    assert board.arm_writes == [(ARMED_MS, 1), (7000, 0)]
+    assert board.arm_writes == [(ARMED_MS, 1), (11_000, 0)]
     assert (board.state.battery.ok, board.state.battery.filtered_mv) == (False, None)
     assert kinds_of(board.events(DEC_MAX))[-1] == "Fault"
 

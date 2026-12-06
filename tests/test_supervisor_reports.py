@@ -317,9 +317,13 @@ def test_announcing_is_a_reason_while_a_frame_plays():
     board = scenario_board("power_up_into_a_good_state")
     during = [(t, rep) for t, rep in parsed(board) if BATTERY_FIRST_OK_MS <= t < ARMED_MS]
     # the first tick's line, the change 50 ms later, then a heartbeat a second until the arm
-    # (three heartbeats since plan 2026-11-07 Task 7 lengthened the frame; two before)
+    # (three heartbeats since plan 2026-11-07 Task 7 lengthened the frame; two before). The
+    # replay starts without a line: the line's content does not change there.
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only its replay arms.
+    # Seven heartbeats, through the first frame and its replay (three before).
     heartbeats = list(range(BATTERY_FIRST_OK_MS + 1050, ARMED_MS, 1000))
-    assert len(heartbeats) == 3
+    assert len(heartbeats) == 7
     assert [t for t, _ in during] == [BATTERY_FIRST_OK_MS, BATTERY_FIRST_OK_MS + 50] + heartbeats
     # The frame's first tick is the battery's first OK tick, so its line also names the battery,
     # which held on every tick since the last line (I-1); 50 ms later the line has only the frame.
@@ -648,9 +652,10 @@ def test_vbat_is_held_through_a_burst_and_can_be_stale():
 def test_vbat_is_none_after_an_unread_window():
     board = scenario_board("vrefint_lost_mid_session_on_a_5_v_pack")
     reps = parsed(board)
-    # the window [6000, 7000) is unread (5000 until plan 2026-11-07 Task 7 moved the event)
-    assert all(7380 <= rep.vbat_mv <= 7400 for t, rep in reps if 1000 <= t < 7000)
-    after = [rep for t, rep in reps if t >= 7000]
+    # the window [10000, 11000) is unread ([6000, 7000) until Task 7 fix round 3 moved the event
+    # by four windows, F-R14; 5000 until plan 2026-11-07 Task 7 moved it)
+    assert all(7380 <= rep.vbat_mv <= 7400 for t, rep in reps if 1000 <= t < 11000)
+    after = [rep for t, rep in reps if t >= 11000]
     assert after and all(rep.vbat_mv is None and rep.why & BATTERY for rep in after)
     assert after[0].armed is False
 
@@ -687,8 +692,10 @@ def test_the_first_build_arms_and_doses_while_abd_out_follows_quiet(name):
     assert sum(1 for a, b in zip(armed_levels, armed_levels[1:]) if a != b) == n_toggles
     first_dose = int(board.doses[0][0])
     assert levels[:first_dose] == [1] * first_dose               # air until the first dose
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only its replay arms.
     anns = [e for e in board.events(DEC_MAX) if isinstance(e, ConfigAnnouncement)]
-    assert len(anns) == 1 and anns[0].air_sensor_fitted is False
+    assert len(anns) == 2 and not any(a.air_sensor_fitted for a in anns)
     ev = board.events(OWN_1KHZ_BYPASS)
     assert len([e for e in ev if isinstance(e, Dose)]) == n_doses
     assert volume_ul(ev, OWN_1KHZ_BYPASS) == n_doses * 50.0
@@ -716,7 +723,9 @@ def test_abd_out_changing_at_awkward_moments_is_ignored_under_the_link(shape):
     assert board.arm_writes == held_low.arm_writes
     assert board.tr == held_low.tr
     assert board.events(DEC_MAX) == held_low.events(DEC_MAX)
-    assert kinds_of(board.events(DEC_MAX)) == ["Fault", "ConfigAnnouncement"]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and plays again; only its replay arms.
+    assert kinds_of(board.events(DEC_MAX)) == ["Fault", "ConfigAnnouncement"] * 2
     assert [rep for _, rep in parsed(board)] == [rep for _, rep in parsed(held_low)]
 
 

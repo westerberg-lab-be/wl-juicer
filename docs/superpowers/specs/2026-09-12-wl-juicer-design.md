@@ -306,14 +306,31 @@ neither is guessable from the line.
 >   closing what was played as an attempt of its own, then a fresh 1450 ms lead and the
 >   whole frame, whose end alone arms. A field or intra-field gap that has already run
 >   250 ms goes straight to the lead instead, merging the partial with the attempt after
->   it, whose announcement is then lost, never misread. So since fix round 2b an attempt in
->   which any gap between ticks exceeds 103 ms, Task 13's bound, never arms (ruling F-R12a):
->   after its terminator the frame plays again from a fresh lead, and only an attempt with
->   no such gap arms. A frame that arms is announced. `tests/test_supervisor_abandon.py` holds a wire model of the rule to
+>   it, whose announcement is then lost. So since fix round 2b an attempt that may be
+>   unannounced never arms (ruling F-R12a): one in which any gap between ticks exceeds
+>   103 ms, Task 13's bound, and, since fix round 3, the first attempt after a power-up or
+>   reset, whose cut predecessor a reset may leave open (ruling F-R14). After its terminator
+>   the frame plays again from a fresh lead, and only an unmarked attempt arms. In a marked
+>   attempt a late tick in the first preamble pulse restarts the lead without the abandon's
+>   LOW (ruling F-R15), which would otherwise close the merged scan as a frame. A frame that
+>   arms is announced. **One residual is accepted (ruling F-R15a): a reset that leaves
+>   gen-field pulses open, followed by a stall that holds the post-reset first preamble
+>   pulse LOW for more than 35 ms, can announce generation k−1 once** (k the generation
+>   field's pulses on the line before the reset; rev and flags read true). Such a LOW, then
+>   the 1450 ms lead, is the merged scan's terminator, and the core cannot shorten a LOW a
+>   stall holds. The true announcement follows, and the box arms only after it. The stall is
+>   itself a breach of plan Task 13's punctuality line (no tick 2 ms or more late while a
+>   frame plays). Pinned at its measured boundary through `supervisor_tick`: a stall from
+>   4 ms into the pulse of 31 ms announces nothing wrong, of 32 ms generation 0
+>   (`test_the_f_r15a_residual_*`). Nothing in `wl_juicer` or the plans yet says which
+>   announcement a consumer attributes to an arm; in this residual the last one before the
+>   arm is the true one. Gaps past 103 ms happen on the box only as a hang the IWDG ends in a
+>   reset (plan Task 13, ruling F-R13b). `tests/test_supervisor_abandon.py` holds a wire model of the rule to
 >   `supervisor_tick` on 2000 frames and decodes every segment of all 128 frames with a late
 >   tick at every ms inside it and 1–300 ms past its end, at DS12991's HSI16 corners, from
 >   records that hold the whole frame and from records that start in its lead or any gap:
->   no dose, no volume, no wrong announcement, and the replay announced except where the
+>   no dose, no volume, no wrong announcement but the residual above, and the replay
+>   announced except where the
 >   tolerance budget (§2.2.1) or the 250 ms rule loses it. **A stretched pulse anywhere in the frame makes it
 >   `AnnouncementUnreadable`**
 >   (Jake, §2.2.1), so the ≤ 35 ms premise is gone, and so is any announcement-correctness
@@ -395,9 +412,13 @@ switch fitted), then the firmware's policy generation. The line then settles LOW
 > the two, and accepted them as a wrong announcement: a 2 rev / no air / float frame cut
 > after its preamble decoded as 3 rev, air fitted, no float (firmware plan reading R2). Any
 > such merge has at least 5 fields, so it is now a FAULT; cuts after 3, 5, 7, 8, 10 and 11
-> pulses are tested. **The cost:** a post-reset announcement merged that way is lost. The
-> record shows a FAULT and then arming with no announcement. The decoder still takes volume
-> from the session snapshot, so no welfare number moves.
+> pulses are tested. **The cost:** a post-reset announcement merged that way is lost. Since
+> plan 2026-11-07 Task 7 fix round 3 (ruling F-R14) the first frame after a power-up or
+> reset never arms: it plays again after its terminator, and the replay, announced, arms, so
+> the record shows a FAULT, then the announcement, then arming. A cut that leaves the
+> generation field open can still read as generation k−1 once, if a stall then holds the
+> post-reset first preamble pulse LOW for more than 35 ms (§2.2, ruling F-R15a). The decoder
+> still takes volume from the session snapshot, so no welfare number moves.
 >
 > **Out-of-spec frames are unreadable (Jake, 2026-11-07).** A frame is accepted only if
 > every config pulse and every gap in it is within its specified width, to
@@ -754,7 +775,13 @@ enforced by the multiplexer, not by firmware discipline.
 > on its own, and the supervisor times it from the tick that ended the last pulse, so a
 > stall cannot shorten it (Task 7 fix round 1, ruling F-R10); since fix round 1b a late
 > tick abandons the frame and replays it after a LOW and a fresh lead (ruling F-R11a), or,
-> in the tail, only lengthens it (fix round 2, ruling F-R11c). A frame with any
+> in the tail, only lengthens it (fix round 2, ruling F-R11c). The announcement is never
+> misread but in one accepted residual (ruling F-R15a, §2.2): a reset that leaves gen-field
+> pulses open, followed by a stall that holds the post-reset first preamble pulse LOW for
+> more than 35 ms, can announce generation k−1 once; the true announcement follows, and the
+> box arms only after it. M-5, a gate closure inside one armed stall over 103 ms, forges a
+> Dose no supervisor rule can undo; plan Task 13's IWDG rules exclude the stall (ruling
+> F-R13b). A frame with any
 > out-of-spec pulse or gap is `AnnouncementUnreadable` (§2.2.1), so the premise is gone.
 > It cannot keep the discipline for N-2:
 >

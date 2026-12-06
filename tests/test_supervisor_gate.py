@@ -36,6 +36,7 @@ from wl_juicer.witness import (
 # battery first reads OK, and it first arms at ARMED_MS = BATTERY_FIRST_OK_MS + frame_ms().
 from tests.supervisor_board import (
     ARMED_MS,
+    FIRST_FRAME_END_MS,
     BATTERY_FIRST_OK_MS,
     BYPASS_ARMED_MS,
     GATE_CLOSE_WHILE_ARMED_MS,
@@ -115,9 +116,11 @@ def test_a_change_while_disarmed_waits_for_the_gate_to_open_before_it_is_announc
     open_tick = armed + 3001                     # the first tick after the gate opens
     # nothing on the line from the closure until the gate opens: one HIGH run
     assert [x for x in board.tr if armed + 300.5 < x.t_ms < open_tick] == []
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and then plays again; only its replay arms, so one more announcement precedes the rest.
     ev = board.events(DEC_MAX)
-    assert [a.revolutions_per_dose for a in announcements(ev)] == [1, 3, 3]
-    assert announcements(ev)[1].t_ms == open_tick + CONFIG_LEAD_MS
+    assert [a.revolutions_per_dose for a in announcements(ev)] == [1, 1, 3, 3]
+    assert announcements(ev)[2].t_ms == open_tick + CONFIG_LEAD_MS
     assert volume_ul(ev, DEC_MAX) == 0.0 and board.arm_net == 1
 
 
@@ -125,9 +128,11 @@ def test_power_up_with_the_gate_closed_announces_only_after_it_opens():   # Revi
     board = SCENARIOS["power_up_with_the_gate_closed"]()
     open_ms = 5000.5
     assert first_pulse_ms(board) >= open_ms + CONFIG_LEAD_MS
-    assert rises(board) == [5001 + frame_ms()]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and then plays again; only its replay arms, so one more announcement precedes the rest.
+    assert rises(board) == [5001 + 2 * frame_ms()]
     ev = board.events(DEC_MAX)
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"]
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 2
     assert volume_ul(ev, DEC_MAX) == 0.0 and board.arm_net == 1
 
 
@@ -138,19 +143,24 @@ def test_power_up_with_the_gate_closed_announces_only_after_it_opens():   # Revi
 ])
 def test_a_gate_closing_mid_frame_completes_the_frame_then_refuses_and_reannounces(name):
     board = SCENARIOS[name]()
-    # R2: the first frame is on the line whole, never cut, and then the line goes HIGH. Its
+    # R2: the arming frame is on the line whole, never cut, and then the line goes HIGH. Its
     # lead continues the HIGH the line has held since power-up.
-    whole = [Transition(0.0, 1)] + frame_to_transitions(config_frame(DEFAULT_BOARD_CONFIG),
-                                                        float(BATTERY_FIRST_OK_MS))[1:]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the arming frame is the first frame's
+    # replay, so the line holds the first frame and the replay, back to back, both whole, and
+    # the closure falls in the replay; one more announcement precedes the re-announcement.
+    frame = config_frame(DEFAULT_BOARD_CONFIG)
+    whole = ([Transition(0.0, 1)]
+             + frame_to_transitions(frame, float(BATTERY_FIRST_OK_MS))[1:]
+             + frame_to_transitions(frame, float(FIRST_FRAME_END_MS)))    # its lead's rise
     assert board.tr[:len(whole)] == whole
     assert board.tr[len(whole)] == Transition(float(ARMED_MS), 1)
     # the pending arm was cancelled: ARM_SW never rose at that frame's end
     assert ARMED_MS not in rises(board)
     ev = board.events(OWN_1KHZ)
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
     assert volume_ul(ev, OWN_1KHZ) == 0.0 and board.arm_net == 1
     # and the arm came only after the re-announcement
-    assert rises(board)[0] > announcements(ev)[1].t_ms
+    assert rises(board)[0] > announcements(ev)[2].t_ms
 
 
 def test_a_closure_the_frame_has_already_recovered_from_still_cancels_the_arm():
@@ -186,11 +196,13 @@ def test_the_frame_end_tick_reads_the_gate_itself_before_it_arms(shape):
     gate_read = {now: raw.gate for now, raw, _ in board.ticks}
     assert (gate_read[ARMED_MS - 1], gate_read[ARMED_MS]) == (1, 0)
     assert board.arm_writes == [(rise_ms, 1)]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and then plays again; only its replay arms, so one more announcement precedes the rest.
     for dec in (DEC_MAX, DEC, OWN_1KHZ):
         ev = board.events(dec)
-        assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
+        assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
         assert volume_ul(ev, dec) == 0.0
-        assert rise_ms > announcements(ev)[1].t_ms
+        assert rise_ms > announcements(ev)[2].t_ms
     assert board.arm_net == 1
 
 
@@ -213,11 +225,13 @@ def test_the_race_on_the_bypass_board_neither_forges_a_dose_nor_sticks(dec):
     ev = board.events(dec)
     assert volume_ul(ev, dec) == 0.0
     assert not [e for e in ev if isinstance(e, Dose)]
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
-    assert [a.air_sensor_fitted for a in announcements(ev)] == [False, False]
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and then plays again; only its replay arms, so one more announcement precedes the rest.
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
+    assert [a.air_sensor_fitted for a in announcements(ev)] == [False, False, False]
     # not stuck: the gate opens at armed + 200.5, so the tick at armed + 201 re-announces
     assert board.arm_writes[2:] == [(armed + frame + 201, 1)] and board.arm_net == 1
-    assert board.arm_writes[2][0] > announcements(ev)[1].t_ms
+    assert board.arm_writes[2][0] > announcements(ev)[2].t_ms
 
 
 @functools.cache
@@ -235,9 +249,11 @@ def test_a_gate_closing_while_armed_withdraws_arm_sw_and_reannounces_before_rear
     assert lvl == 0 and t - close_ms <= 1                              # withdrawn within a tick
     assert not [e for e in board.events(dec) if isinstance(e, Dose)]
     assert volume_ul(board.events(dec), dec) == 0.0
+    # CHANGED AT TASK 7 FIX ROUND 3 (ruling F-R14): the first frame after power-up is announced
+    # and then plays again; only its replay arms, so one more announcement precedes the rest.
     ev = board.events(dec)
-    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement", "Fault", "ConfigAnnouncement"]
-    assert rises(board)[1] > announcements(ev)[1].t_ms and board.arm_net == 1
+    assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
+    assert rises(board)[1] > announcements(ev)[2].t_ms and board.arm_net == 1
 
 
 @pytest.mark.parametrize("cut_after_pulses", [3, 5, 7, 8, 10, 11])

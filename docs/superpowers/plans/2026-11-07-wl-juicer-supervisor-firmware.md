@@ -112,7 +112,7 @@ Exact values, copied from the spec. Every task's requirements implicitly include
 - **Shield bonded at the box end only**, never to the USB adapter's ground. Route the status
   cable with the coaxes. Functional isolation is enough; state the barrier rating.
 - **Toolchain:** `arm-none-eabi-gcc`, `make`, the ST CMSIS device headers, no HAL or RTOS. The
-  IWDG is on, and the loop kicks it only when it completes a pass.
+  IWDG is on, and the loop kicks it once per pass, after the pass has written its outputs.
 - **Non-goals:** host commands of any kind, OTA, any firmware part in a dose, MicroPython, and
   host-side software (the reader is wl-xcon's work).
 - **The announcement change:**
@@ -144,8 +144,10 @@ line's test is added to the task named.
    that ended the one before it (Task 7 fix round 1, ruling F-R10), and a tick 2 ms or more
    after the one before it abandons the frame and replays it after a LOW and a fresh lead
    (Task 7 fix round 1b, ruling F-R11a), except in the tail, which it only lengthens (fix
-   round 2, ruling F-R11c); and an attempt in which any gap between ticks exceeds 103 ms
-   never arms, but plays the frame again (fix round 2b, ruling F-R12a). Tests: Task 1
+   round 2, ruling F-R11c); and an attempt that may be unannounced, one in which any gap
+   between ticks exceeds 103 ms or the first after a power-up or reset, never arms, but plays
+   the frame again (fix round 2b, ruling F-R12a; fix round 3, ruling F-R14). Task 13's IWDG
+   keeps every gap under 103 ms on the box (ruling F-R13b). Tests: Task 1
    `test_tick_measures_durations_from_now_ms_not_tick_count`, `tests/test_supervisor_abandon.py`,
    and Task 12's jittered vectors.
 3. **Inputs chattering at the tick rate** (a bouncing float switch, a marginal DIP contact). The
@@ -1281,7 +1283,9 @@ Fault, and reports `AnnouncementUnreadable` for a frame with a pulse or gap more
   - N-2 is a Task 13 line; N-3 rewords the Task 17 recorder hand-on.
 - **Fix round 2b (ruling F-R12a): never arm after a gap past the bound.**
   - An attempt in which any gap between ticks exceeds `TICK_GAP_BOUND_MS` (103 ms), the gap of
-    the tick that started it included, never arms: after its terminator the whole frame plays
+    the tick an abandon starts it on included, never arms (CORRECTED AT FIX ROUND 3, re-review
+    2, M2-1: this said "the tick that started it"; the tick that emits a frame has no player
+    before it, and its gap is not read): after its terminator the whole frame plays
     again from a fresh lead (`long_gap`, `replay_after_a_long_gap`). This closes the strict
     xfail above: every scenario that arms has an announcement again, the 300 ms storm and
     `one_stall_past_the_bound_in_a_field_gap` included.
@@ -1290,12 +1294,43 @@ Fault, and reports `AnnouncementUnreadable` for a frame with a pulse or gap more
     neither the attempt nor the replay is announced (`test_the_replay_after_a_long_gap_keeps_
     the_terminator`). With the terminator kept, the shape is two back-to-back frames (R2),
     and both read as the truth.
-  - Task 13's M-5 line now records the core-side option; the IWDG's 200 ms stands.
+  - WITHDRAWN AT FIX ROUND 3 (re-review 2, N2-1; ruling F-R13): this said Task 13's M-5 line
+    records the core-side option and the IWDG's 200 ms stands. F-R12a is not M-5's remedy: a
+    gate closure inside one armed stall over 103 ms forges a Dose that no core rule can undo.
+    Task 13 now carries the platform's two IWDG rules (F-R13b).
   - Proof, each run twice, every late tick after the shortest gap it can follow and after
     the longest (to 300 ms): the whole-frame grid (22.6 M decodes each), the inside-record grid
     (154.5 M each) and 2 M triples (10 M each): 0 doses, 0 uL, 0 wrong, and the attempt that
     arms announced everywhere but I-3's slow -40 C corner. The model holds to supervisor_tick
     on 2000 frames, a quarter of their late ticks after gaps of up to 300 ms.
+- **Fix round 3 (re-review 2; rulings F-R13b, F-R14, F-R15 option (i), F-R15a).**
+  - F-R14: the first frame after power-up or a reset never arms. It plays whole, then plays
+    again back to back, and only the replay arms (`SupervisorState.framed_since_power_up`).
+    A reset in any part of the first frame now arms only after an announced replay. Every
+    scenario's first arm moved one frame later (`first_armed_ms`). The expectations that
+    moved with it are listed, old and new, in task-7-report.md, fix round 3.
+  - F-R15 option (i): in a marked attempt, a late tick in the first preamble pulse ends the
+    pulse and restarts the lead, with no abandon LOW. A post-reset stall that holds that
+    pulse LOW for more than 35 ms is still read as a terminator. F-R15a accepts the one
+    announcement of generation k-1 this can make (spec §2.2, §4.3). It is pinned at its
+    measured edge: a 35 ms LOW gives nothing wrong, and a 36 ms LOW gives generation 0, then
+    the truth, and the arm only after the truth.
+  - F-R13b: M-5 is closed only by the platform. Task 13 now carries the IWDG's two rules
+    (PR = 3, RL = 69) and Task 14 the pass order: read, tick, write, kick, report, persist.
+    The M-5 tests pin the hazard at the m5probe boundary: a 103 ms gap forges nothing, and a
+    104 ms gap forges a Dose.
+  - Proof:
+    - The whole-frame grid in three modes (default, every gap long, every attempt marked),
+      22.6 M decodes each: 0 doses, 0 uL, 0 wrong.
+    - The inside-record grid, 154.5 M decodes: 0, 0, 0.
+    - 2 M triples in each of the three modes: 0, 0, 0.
+    - The arming attempt is announced everywhere but I-3's slow -40 C corner.
+    - A post-reset grid (every frame cut in every segment, with a hang of 0 or 102 ms, then a
+      marked attempt with one late tick or stall of 103 ms or less), 103.6 M decodes: 0 doses.
+      Its only wrong announcements are F-R15a's residual.
+    - The reviewer's storms: one wrong wire, down from two. It is F-R15a's shape, reached by a
+      gap of 250 ms or more inside the gen field, which on the box is an IWDG reset.
+    - Model identity on 2000 frames still holds.
 
 ---
 
@@ -1854,6 +1889,12 @@ field and both values.
   a frame plays, carries through abandons, and turns the attempt's end into a replay from
   the lead. Vectors: a gap of exactly 103 and 104 ms in the tail, a 300 ms stall in a field
   gap (`one_stall_past_the_bound_in_a_field_gap`), and both storm scenarios.
+- **Task 7 fix round 3 (rulings F-R14, F-R15):** mirror `framed_since_power_up`: the first
+  frame `loop_step` emits after `wlj_init` starts with `long_gap` set, and the gap of the tick
+  that emits a frame is not read. In `abandon_frame`, a late tick in a marked attempt's first
+  preamble pulse restarts the lead without the LOW. Vectors: `a_reset_in_the_first_frames_
+  gen_field` and the eight reset points of `test_a_reset_anywhere_in_the_first_frame_*`, and
+  a late tick 4 ms into a marked attempt's first pulse.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1937,17 +1978,22 @@ defined.
   tolerance. The tolerance must stay under 3 ms, so that a field gap at its top stays under the
   103 ms shortest certified dose. Missing it fails safe (a correct frame reads unreadable),
   but every announcement is then lost. State the operating range.
-- **The longest gap between ticks must stay under 103 ms** (Task 2 review 1, M-5). N-2 stays
-  closed on hardware only while every tick reads the gate within one minimum dose width: a
-  110 ms stall between ticks lets a gate opening forge a 50 µL Dose in the model. Of M-5's two
-  options the core-side one is taken (Task 7 fix round 2b, ruling F-R12a): the core never
-  asserts ARM_SW at the end of a frame attempt in which any gap between ticks exceeded
-  `TICK_GAP_BOUND_MS` (103 ms), the gap of the tick that started it included, nor on a tick
-  that follows such a gap; the frame plays again instead (`replay_after_a_long_gap`; tests
-  in `tests/test_supervisor_abandon.py`). So the IWDG line below stands, with its 200 ms.
-  Every blocking path (flash erase, ADC, the UART) and the main loop's worst-case period
-  should still be shown below 103 ms: past it the box stays safe, but each such stall in a
-  frame costs a whole replay before it arms.
+- **The gate must never go unread for more than 103 ms, in any state, armed included** (Task 2
+  review 1, M-5; Task 7 re-review 2, N2-1; ruling F-R13b). While the box is armed, a gate
+  closure that opens and closes inside one stall between ticks is never read, and leaves a
+  HIGH of its own width on the witness line: a Dose, complete before any tick runs, which no
+  core rule can undo. In the board model a gap of 104 ms between ticks forges 50 µL with a
+  103.8 ms closure, and a gap of 103 ms cannot (its widest closure, 102.8 ms, is a
+  `ShortHigh`); stalls of 150 and 200 ms forge with closures of 110, 140 and 180 ms
+  (`test_m5_hazard_*` in `tests/test_supervisor_abandon.py`, pinned as hazards that this
+  MUST excludes, not as safety claims). M-5 is closed by the platform alone, by the two
+  rules of the IWDG line below. F-R12a (`TICK_GAP_BOUND_MS`, `long_gap`) closes a different
+  hole: the core never arms on an attempt that may be unannounced, one with a gap over
+  103 ms in it or the first after a power-up or reset (rulings F-R12a, F-R14). Show on the
+  bench, in every state including armed, that every blocking path (flash erase, ADC, the
+  UART) plus the loop's worst-case pass meets both rules: measure tick-to-kick and
+  kick-to-kick with a GPIO toggle and a logic analyser over at least 10 000 passes,
+  persists and status lines included.
 - **While a frame plays, no tick is `FRAME_LATE_TICK_MS` (2 ms) or more after the one before
   it** (Task 7 re-review 1, N-2). Such a tick abandons the frame (rulings F-R11a, F-R11c), so
   tick punctuality is a liveness requirement: a periodic delay that lands in every lead
@@ -1962,13 +2008,37 @@ defined.
   propose it there if the bench count is ever nonzero.
 - **Direct register access** (R4).
 - **Startup order:** `wlj_safe_outputs()` first, then clocks, the time base, and the IWDG.
-- **IWDG:** started before the first tick, with a timeout of at least 200 ms at the fastest LSI.
-  Step 1 confirms LSI's range, and the timeout must exceed four times the page-erase time.
-- **The loop:** the IWDG is kicked only after a pass that called `wlj_tick` and wrote its outputs.
+- **IWDG (ruling F-R13b): two rules, both MUST, from DS12991 Rev 6.** The gate goes unread from
+  the last tick until the reset a hang ends in, and the timeout runs from the last kick, so:
+  1. **the longest tick-to-kick, plus the IWDG timeout at the slowest LSI, plus one LSI
+     period, stays under 103 ms;**
+  2. **every kick-to-kick stays under the IWDG timeout at the fastest LSI.**
+
+  The figures:
+  - **LSI** (Table 39): 29.5-34 kHz at VDD(min)-3.6 V, -40-85 °C.
+  - **Flash** (Table 41): page erase `tERASE` 40.0 ms max (22.0 typical); a 64-bit program
+    `tprog` 125 µs max. The persist pass (one `wlj_log_append`, possibly a rollover: one
+    erase and up to four programs) blocks for at most 40.5 ms.
+  - **IWDG** (Table 63): timeout = 4 × 2^PR × (RL + 1) / f_LSI, uncertain by one LSI period.
+
+  **Use PR = 3 (/32), RL = 69:** 75.93 ms at 29.5 kHz (75.97 ms with the extra period) and
+  65.88 ms at 34 kHz (65.85 ms less the period). With the kick right after the outputs are
+  written (the loop line below), tick-to-kick is the tick and the write, under 1 ms, so rule 1
+  holds with about 26 ms to spare (103 - 75.97 - 1); kick-to-kick is at most the persist's
+  40.5 ms plus the rest of one pass, so rule 2 holds while the rest stays under 25.3 ms. The
+  window is RL 44-92 at /32 for tick-to-kick ≤ 1 ms and kick-to-kick ≤ 41.5 ms, and its low
+  end rises as the pass grows (46 at 43.5 ms, the budget
+  `test_the_iwdg_keeps_the_gate_read_within_the_m5_bound` holds); 69 sits in its middle. A kick after the persist instead makes tick-to-kick 40.5 ms, which leaves a window
+  only while the persist pass stays under 47.8 ms (103 / (1 + 34 / 29.5)), so do not move it.
+  Started before the first tick. Step 1 confirms the three tables; cite them in `iwdg.c`.
+- **The loop:** the IWDG is kicked once per pass, after the pass has called `wlj_tick` and
+  written its outputs, and before the status line and the persist: read, tick, write, kick,
+  report, persist (ruling F-R13b; Task 14's pass order).
 - **HardFault:** call `wlj_safe_outputs()`, then `NVIC_SystemReset()`.
 - **`DBG_IWDG_STOP` is not set** by the firmware.
 - **Task 4 review 1, H-1:** the persist pass (one `wlj_log_append`, possibly a rollover: one
-  erase and up to four programs) is the 103 ms bound's worst case; show it, and the IWDG margin.
+  erase and up to four programs, 40.5 ms at Table 41's maxima) is rule 2's worst case; show
+  it on the bench, and the margin to 65.85 ms.
 - **Task 5 review 1, H-1:** pass `VREFINT_CAL` to `wlj_init` unfiltered: the core judges it.
   Task 14, which writes the ADC driver, reads the word and sets up the conversions; see its line.
 
@@ -2064,8 +2134,13 @@ declares except `wlj_init` and `wlj_tick`, so no level meaning, threshold or dec
 re-made there.
 
 - [ ] **Step 2: Implement** pins, the DIP read, STEP, the ADC and the UART. Wire them in
-  `main.c`. **One** pass is: read, `wlj_tick`, write, send the report if any, persist if asked
-  (Task 15), then kick the IWDG.
+  `main.c`. **One** pass is: read, `wlj_tick`, write, kick the IWDG, send the report if any,
+  then persist if asked (Task 15). The kick comes before the report and the persist (ruling
+  F-R13b, Task 13's IWDG line), so the gate is never unread for longer than the IWDG timeout
+  plus the tick and the write. Add `test_the_pass_kicks_after_the_write_and_before_the_report_
+  and_the_persist` to `tests/test_firmware_platform.py`: in `main.c`'s pass, the IWDG reload
+  write comes after the output writes and before the UART send and `wlj_log_append`. Until
+  then `PASS_ORDER` in `tests/test_supervisor_abandon.py` holds the order and its arithmetic.
 - [ ] **Step 3: Run.** `python3 -m pytest tests/test_firmware_platform.py tests/test_firmware_build.py -q`.
   Expected: all pass.
 - [ ] **Step 4: Name what is unverifiable without a board.** On-target behaviour (DIP timing,
@@ -2114,7 +2189,8 @@ re-made there.
 - **No erase except here.** The platform's `flash.c` erases a page only inside `wlj_log_append`'s
   rollover. It is called only when `wlj_out_t.persist` is set, or at boot, so never during a
   frame (Task 4).
-- **Task 4 review 1, H-1, (b) and (c):** the append is the 103 ms bound's worst case; state how
+- **Task 4 review 1, H-1, (b) and (c):** the append is the IWDG's kick-to-kick worst case
+  (Task 13, rule 2); state how
   long a persist may wait through back-to-back frames; report a failed append on the link.
 - **Task 6 review 1:** report a failed flash write on the line as `revs=<n>,unsaved`, and raise
   `status_link.REPORT_MAX_LEN` to 256 in the same change. The real limit is about 576 bytes,
