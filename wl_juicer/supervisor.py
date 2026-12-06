@@ -74,9 +74,9 @@ CONFIG_FRAME_TAIL_MS = CONFIG_LEAD_MS
 # policy changes, 0 an untagged development build. The frame's fourth field carries it as
 # generation + 1 pulses (plan reading R7), so a zero-pulse field never exists on the line.
 POLICY_GENERATION_MAX = 7
-# VBAT -> VBAT_ADC (PA0, gen_juicer_sensors.py:1014): 10k on the power sheet (VBAT -> VBAT_SENSE,
-# gen_juicer_power.py:1019), then 20k (VBAT_SENSE -> VBAT_ADC) over 10k (VBAT_ADC -> GND) here
-# (gen_juicer_sensors.py:816-819). 10 / (10 + 20 + 10) = 1/4 (the derivation, :768-776).
+# VBAT -> VBAT_ADC (PA0, gen_juicer_sensors.py:1015): 10k on the power sheet (VBAT -> VBAT_SENSE,
+# gen_juicer_power.py:1020), then 20k (VBAT_SENSE -> VBAT_ADC) over 10k (VBAT_ADC -> GND) here
+# (gen_juicer_sensors.py:817-820). 10 / (10 + 20 + 10) = 1/4 (the derivation, :768-776).
 VBAT_ADC_DIVIDER = 4
 
 # The battery (firmware spec section 2, item 8; plan 2026-11-07 Task 5). ARM is withheld when
@@ -86,8 +86,12 @@ VBAT_ADC_DIVIDER = 4
 # adds 0.664 A through the documented path -- pack + plate + wiring ~100 mOhm (assumed,
 # unmeasured for NP-F), fuse 33.75 mOhm typ, ideal-diode FET <= 35 mOhm, Q1 <= 35 mOhm
 # (SI4435DDY) -- ~204 mOhm, so 135 mV: 6.55 - 0.135 = 6.415 V, at or above the 6.4 V floor where
-# section 5.1 analysed the torque margin. VBAT is read downstream of Q1, so every series element
-# is inside the reading. Rested samples taken before the hold ramp completes (current drops
+# section 5.1 analysed the torque margin. 135 mV is a 25 C, cold-fuse figure on an ASSUMED
+# 100 mOhm for pack, plate and wiring: warm FETs add ~4 mV (~6 % RDS(on) at 40 C), the fuse
+# ~1 mV at 0.9 A (Littelfuse publishes 153 mV typ at its 3 A rating, ~51 mOhm hot), and spec
+# section 12 measures the increment per pack brand. The margin left for measurement error is
+# 6550 - 135 - 6400 = 15 mV. VBAT is read downstream of Q1, so every series element is inside
+# the reading. Rested samples taken before the hold ramp completes (current drops
 # ~0.1-0.35 s after the last STEP) are taken at full current and read lower: conservative. Plan
 # Task 8 checks the measurement's own error against this margin. The 200 mV band keeps a pack
 # near the threshold from cycling ARM. Battery-OK and ARM follow VBAT, the ORed rail, only; the
@@ -112,7 +116,7 @@ ADC_FULL_SCALE = 4095        # 12-bit ADC
 # A word outside is no calibration: an erased 0xFFFF read a 5.0 V pack as 198 V (review 1, I-1).
 VREFINT_CAL_MIN, VREFINT_CAL_MAX = 1608, 1687
 # The VDDA a conversion pair may imply, VREFINT_CAL_VDDA_MV * cal / vrefint_raw. VDDA is +3V3
-# (VREF+ tied to it, gen_juicer_sensors.py:1007), whose worst case is 3.172-3.503 V
+# (VREF+ tied to it, gen_juicer_sensors.py:1008), whose worst case is 3.172-3.503 V
 # (gen_juicer_power.py:656-657). The implied figure's own error is a few tens of mV at most
 # (Table 6's +- 10 mV, Table 24's 7.5 mV spread and 1200 ppm/V, one code of rounding), so
 # 3.1 V leaves it 72 mV below the rail's low corner; 3.6 V is VDD/VDDA's maximum (Table 21,
@@ -120,7 +124,7 @@ VREFINT_CAL_MIN, VREFINT_CAL_MAX = 1608, 1687
 # time under Table 24's 4 us) read a 5.0 V pack as 2506 V.
 VDDA_MIN_MV, VDDA_MAX_MV = 3100, 3600
 # The highest reading a real pack can give. Above it is no reading: the 10k from VBAT_ADC to
-# GND (gen_juicer_sensors.py:818-819), open or missing saturates PA0 at 4095, which reads
+# GND (gen_juicer_sensors.py:819-820), open or missing saturates PA0 at 4095, which reads
 # 4 x VDDA, at least 4 x VDDA_MIN_MV = 12 400 mV, whatever the pack (re-review 1, N-1). Packs
 # are charged off the box (Step 9e); no NP-F vendor publishes a charge voltage, so a full pack is
 # taken as 8.45 V (an assumption, parent spec section 5). Read at its worst, as a linear sum:
@@ -242,7 +246,7 @@ def tube_reset_pressed_from_level(level: int) -> bool:
 
 def vbat_mv_from_adc(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int | None:
     """The pack voltage in mV from one VBAT_ADC conversion and one VREFINT conversion, both
-    against the same VDDA (VREF+ is tied to +3V3, gen_juicer_sensors.py:1007).
+    against the same VDDA (VREF+ is tied to +3V3, gen_juicer_sensors.py:1008).
 
     VDDA = VREFINT_CAL_VDDA_MV * vrefint_cal / vrefint_raw, so the rail's own error cancels:
     VBAT = VBAT_ADC_DIVIDER * VDDA * vbat_raw / ADC_FULL_SCALE. In integer arithmetic, floored,
@@ -273,7 +277,7 @@ def vbat_reading(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int | Non
 def preset_from_serial(bits) -> int:
     """The DIP word from the 16 PRESET_DATA samples, in the order the hardware delivers them.
 
-    Two cascaded 74HC165 (gen_juicer_sequencer.py:1612-1663). The near stage holds DIP_BIT0-7
+    Two cascaded 74HC165 (gen_juicer_sequencer.py:1628-1679). The near stage holds DIP_BIT0-7
     and drives PRESET_DATA; the far stage (DIP_BIT8-15) feeds the near stage's DS, so its bits
     shift out LAST. Each stage's Q7 shows its D7 first. Sampled read-then-clock, the order is
     BIT7, BIT6 .. BIT0, BIT15, BIT14 .. BIT8. A closed DIP position reads 1 (each has a 10k
@@ -300,7 +304,7 @@ def preset_from_samples(samples: int) -> int:
 def read_preset_steps(data_pin, load_pin, clk_pin) -> int:
     """Run the 74HC165 readback through Pin-like objects (`.value()` get/set).
 
-    PRESET_LOAD_MCU passes through ONE inverter (gen_juicer_sensors.py:860), so the MCU's
+    PRESET_LOAD_MCU passes through ONE inverter (gen_juicer_sensors.py:861), so the MCU's
     1-then-0 is the 74HC165's active-LOW ~PL pulse, and an idle MCU 0 is shift mode.
     PRESET_CLK_MCU is double-inverted (:856): non-inverting, idle 0, rising edge shifts.
     PRESET_DATA_MCU is a non-inverting down-shift.
@@ -509,7 +513,8 @@ class RawInputs:
     tube_button: int       # TUBE_RESET_N: 0 = pressed
     queue_overflow: int    # QUEUE_OVERFLOW_MCU (PB13): 1 = the latch is set
     # Step 9e: each pack's fused node, divided like VBAT (1/4), for the status line's `packs=`
-    # only -- nothing that decides ARM reads them. 0 is what an absent pack or blown fuse reads.
+    # only -- nothing that decides ARM reads them. An absent pack or blown fuse reads below
+    # 1.00 V, not 0: up to about 0.3 V of LTC4412/FET leakage (status_link's `packs`).
     pack_a_raw: int = 0    # PACK_A_ADC (PA1), one 12-bit conversion against VDDA
     pack_b_raw: int = 0    # PACK_B_ADC (PA7), one 12-bit conversion against VDDA
 
