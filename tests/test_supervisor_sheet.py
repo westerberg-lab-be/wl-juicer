@@ -299,6 +299,15 @@ def test_the_taps_reach_the_mcu_at_3v3_levels(graph, mcu):
         assert resistor_between(graph, tap, net)
 
 
+def _value(ref):
+    """A placed part's Value, read from the generated sheets."""
+    for path in sorted(SHEETS.glob("*.kicad_sch")):
+        for block in _symbol_blocks(path.read_text()):
+            if f'(property "Reference" "{ref}"' in block:
+                return re.search(r'\(property "Value" "([^"]+)"', block).group(1)
+    raise AssertionError(f"{ref} is on no sheet")
+
+
 def _resistor_value_ohms(ref):
     """A placed resistor's Value, in ohms, read from the generated sheets ('100k' -> 100000)."""
     for path in sorted(SHEETS.glob("*.kicad_sch")):
@@ -340,7 +349,7 @@ STATUS_ISO_NETS = {"STATUS_VCC_ISO", "STATUS_TXD_ISO", "GND_ISO"}         # J12'
 ISO_DOMAIN = STATUS_ISO_NETS | {"STATUS_VCC2_ISO", "STATUS_OUT_ISO"}      # all of the host side
 ISOLATOR_LIB = "wl-juicer:ISO7710DW"
 ESD_LIB = "wl-juicer:TPD2E1B06"
-SCHOTTKY_LIB = "Diode:BAT54W"          # Nexperia BAT54,215; pins 1 A, 2 NC, 3 K (Table 2)
+SCHOTTKY_LIB = "Diode:BAT54C"          # Nexperia BAT54C,215; pins 1 A1, 2 A2, 3 common K (Table 2)
 # Each isolation barrier on the board, as the pin sets on either side of it. Within one side every
 # pin is treated as joined (ESD structures and the supply rails tie them); across the barrier
 # nothing conducts: TI SLLSER9E Sec.5.6 "Insulation Specifications", RIO > 10^12 ohm at 500 V, 25 C,
@@ -517,11 +526,20 @@ def test_the_isolator_is_box_on_3v3_host_on_the_cable_and_defaults_high(graph, i
     value = re.search(r'\(property "Value" "([^"]+)"', block).group(1)
     assert value == "ISO7710DWR", value
     assert graph.pin_type[(isolator, "4")] == "input" and graph.pin_type[(isolator, "13")] == "output"
-    # the host side's 0.1 uF (SLLSER9E Table 8-1), after the Schottky; the box side's sits on
-    # +3V3/GND, which is every decoupling cap on the board, so only the host side's can be told
-    # apart by its nets
-    assert [r for r, lib in graph.lib_id.items() if lib == "Device:C"
+    # the host side's decoupling (SLLSER9E Table 8-1 asks 0.1 uF), after the Schottky; the box
+    # side's sits on +3V3/GND, which is every decoupling cap on the board, so only the host
+    # side's can be told apart by its nets. It is 1 uF rated >= 10 V (re-review 1, N-2): a strike
+    # on a bare pin with the cable off charges it through the Schottky until the array's VCC
+    # channel breaks down at 7-9.5 V (SLVSC77D Sec.6.5), above VCC2's 6 V absolute maximum
+    # (SLLSER9E Sec.5.1); 8 kV on 150 pF is 1.2 uC, which raises 1 uF by <= 1.2 V.
+    host = [r for r, lib in graph.lib_id.items() if lib == "Device:C"
             and set(pin_nets(graph, r).values()) == {"STATUS_VCC2_ISO", "GND_ISO"}]
+    assert len(host) == 1, host
+    value = _value(host[0])
+    m = re.match(r"(\d+(?:\.\d+)?)([pnu])F\b", value)
+    assert m and float(m.group(1)) * {"p": 1e-12, "n": 1e-9, "u": 1e-6}[m.group(2)] >= 1e-6, value
+    rated = re.search(r"(\d+(?:\.\d+)?)V\b", value)
+    assert rated and float(rated.group(1)) >= 10, f"{host[0]} = {value!r}: no rating >= 10 V"
 
 
 def test_the_panel_pins_have_series_resistance_a_reverse_guard_and_a_clamp(graph, isolator,
@@ -530,8 +548,11 @@ def test_the_panel_pins_have_series_resistance_a_reverse_guard_and_a_clamp(graph
     every panel pin (IO-001)" is true of J12 too:
       - 470R-1k from the isolator's OUT to the TXD contact, and nothing else on either net but the
         clamp and the contact;
-      - a Schottky, anode on the cable's VCC and cathode on VCC2, so a reversed cable (VCC2 at
-        -3.3 or -5 V against GND2, absolute minimum -0.5 V, SLLSER9E Sec.5.1) is blocked;
+      - a common-cathode Schottky pair, BAT54C (re-review 1, N-3): anode 1 on the cable's VCC,
+        anode 2 on GND_ISO, the common cathode on VCC2. Diode 1 blocks a reversed cable (VCC2 at
+        -3.3 or -5 V against GND2, absolute minimum -0.5 V, SLLSER9E Sec.5.1); diode 2 clamps
+        VCC2 at a Schottky's drop at uA, ~-0.1 to -0.2 V, instead of leaving it to the
+        isolator's undocumented internal junction;
       - one bidirectional ESD array, TI TPD2E1B06 (SLVSC77D), wired as its Routing Option 1
         (Figure 13: pins 1 and 4 to ground, lines on 2 and 5), across TXD and VCC to GND_ISO --
         never to GND or CHASSIS (the crossing test above holds that)."""
@@ -542,7 +563,8 @@ def test_the_panel_pins_have_series_resistance_a_reverse_guard_and_a_clamp(graph
     diodes = [r for r, lib in graph.lib_id.items() if lib == SCHOTTKY_LIB
               and ISO_DOMAIN & set(pin_nets(graph, r).values())]
     assert len(diodes) == 1, diodes
-    assert pin_nets(graph, diodes[0]) == {"1": "STATUS_VCC_ISO", "3": "STATUS_VCC2_ISO"}
+    assert pin_nets(graph, diodes[0]) == {"1": "STATUS_VCC_ISO", "2": "GND_ISO",
+                                          "3": "STATUS_VCC2_ISO"}
     esd = [r for r, lib in graph.lib_id.items() if lib == ESD_LIB]
     assert len(esd) == 1, esd
     nets = pin_nets(graph, esd[0])

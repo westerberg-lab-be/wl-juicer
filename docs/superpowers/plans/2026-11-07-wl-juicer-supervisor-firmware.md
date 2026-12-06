@@ -2633,8 +2633,8 @@ def test_the_note_states_the_attribution_rule():         # ruling F-R16b, spec �
         stray byte can precede the next line, which then fails the match. Hosts resync on
         `JUICER` and count the gap by `seq`;
       - the panel pins are protected on the isolated side (ruling F-R20): 1 kΩ in series on
-        TXD, a TPD2E1B06 from TXD and VCC to `GND_ISO`, and a BAT54 into VCC2, so a reversed cable
-        does no damage; from a 3.3 V adapter VCC2 is ≥ 2.62 V and the HIGH at the adapter's RX
+        TXD, a TPD2E1B06 from TXD and VCC to `GND_ISO`, and a BAT54C into VCC2 (one diode in
+        series, the other clamping VCC2 to `GND_ISO`), so a reversed cable does no damage; from a 3.3 V adapter VCC2 is ≥ 2.62 V and the HIGH at the adapter's RX
         ≥ 0.7 × its VCC;
       - **while the MCU's boot loader runs** (an empty flash, or a reset before a power
         cycle) the line idles HIGH and sends nothing unless 0x7F arrives on PA3 (AN2606 Rev 71

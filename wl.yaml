@@ -58,8 +58,8 @@ status:
     host side has no DC path to the box's 0 V or chassis, and nothing on the connector reaches
     an MCU pin (both tested, with negative controls); the M8's pads follow the Amphenol
     drawing, pinned by test. Its panel pins are protected on the isolated side (ruling F-R20):
-    1k in series on TXD, a bidirectional TPD2E1B06 clamp to GND_ISO, and a BAT54 into the
-    isolator's host supply against a reversed cable. The VBAT string is 0.1 %, but its error budget failed
+    1k in series on TXD, a bidirectional TPD2E1B06 clamp to GND_ISO, and a BAT54C into the
+    isolator's host supply (series guard plus clamp) against a reversed cable. The VBAT string is 0.1 %, but its error budget failed
     at the 6.55 V cutoff (about 115 mV worst case against about 10 mV), so the owner
     raised the cutoff to 6.70 V, on at 6.90 V (ruling F-R17), with no hardware change;
     the runtime cost waits on the per-brand pack row. Step 9e is

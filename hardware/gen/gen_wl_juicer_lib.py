@@ -350,8 +350,10 @@ SYM_ISO7710DW = build_ic_symbol(
 # ---------------------------------------------------------------------------
 # 5. TPD2E1B06 -- the status link's panel-pin ESD array (firmware plan Task 10 fix round 1,
 #    ruling F-R20). TI SLVSC77D (Rev. D, April 2016) Sec.5 "Pin Functions", DRL: IOA1 1, IOB1 2,
-#    NC 3, IOB2 4, IOA2 5, NC 6. Two channels of back-to-back diodes (Sec.8.1), IOA1-IOB1 and
-#    IOA2-IOB2, so every channel pin is passive. Drawn as Routing Option 1 (Figure 13) uses it:
+#    NC 3, IOB2 4, IOA2 5, NC 6. Two channels of back-to-back diodes (Sec.8.1), IOA1-IOA2
+#    (pins 1-5) and IOB1-IOB2 (pins 2-4) -- the p.1 schematic, Figure 13 and Sec.6.3's VIO row
+#    ("Pin IOA1 to IOA2; Pin IOB1 to IOB2") -- so every channel pin is passive, and Routing
+#    Option 1 clamps pin 5 to pin 1 and pin 2 to pin 4. Drawn as Routing Option 1 (Figure 13) uses it:
 #    the lines on 2 and 5 at the left, the ground on 1 and 4 at the right. No installed symbol;
 #    the DRL package (DRL0006A, JEDEC MO-293 UAAD) is the stock Package_TO_SOT_SMD:SOT-563.
 # ---------------------------------------------------------------------------

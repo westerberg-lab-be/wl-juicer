@@ -923,18 +923,19 @@ X_STATUS = GRID(304.8)    # the MCU row, right of the MCU: isolator, decoupling,
 STATUS_ISO_VALUE = "ISO7710DWR"
 STATUS_CONN_VALUE = "M8S-03PMMR-SF8001"
 STATUS_ESD_VALUE = "TPD2E1B06DRLR"
-STATUS_SCHOTTKY_VALUE = "BAT54,215"   # the part the sequencer's damping diodes already use
+STATUS_SCHOTTKY_VALUE = "BAT54C,215"  # common cathode; same data sheet as the sequencer's BAT54
+STATUS_VCC2_CAP = "1uF 16V X7R"      # Murata GCM188R71C105KA64D; >= 10 V (re-review 1, N-2)
 STATUS_SERIES_R = "1k"
 TUBE_SWITCH_VALUE = "B3F-1002-G"
 FOOTPRINT_SOT563 = "Package_TO_SOT_SMD:SOT-563"   # TI DRL0006A = JEDEC MO-293 UAAD
-FOOTPRINT_SOT23_DIODE = "Package_TO_SOT_SMD:SOT-23"   # BAT54 (1 A, 2 NC, 3 K)
+FOOTPRINT_SOT23_DIODE = "Package_TO_SOT_SMD:SOT-23"   # BAT54C (1 A1, 2 A2, 3 common K)
 
 
 def _place_status_link(sch, refs):
     """PLAN 2026-11-07 TASK 10: the one-way, galvanically isolated status UART to the
     experiment computer. STATUS_TX_MCU (PA2, USART2_TX) -> ISO7710 IN; OUT -> STATUS_OUT_ISO
     -> 1k -> STATUS_TXD_ISO -> the M8 receptacle. The host side is powered by the USB-serial
-    adapter's VCC pin through the cable: STATUS_VCC_ISO -> BAT54 -> STATUS_VCC2_ISO (VCC2), with
+    adapter's VCC pin through the cable: STATUS_VCC_ISO -> BAT54C -> STATUS_VCC2_ISO (VCC2), with
     GND_ISO the return. Nothing on this side reaches an MCU pin: the isolator is the only part
     between them, IN typed input and OUT output (tests/test_netlist.py), and the only part with
     pins on both sides (tests/test_supervisor_sheet.py).
@@ -957,7 +958,8 @@ def _place_status_link(sch, refs):
         (parent Sec.7.5, ISO-KO; main plan Task 12).
       - DW (SOIC-16 wide), not D (SOIC-8, 3000 VRMS): on 2026-12-06 DigiKey held 3953 of
         ISO7710DWR and none of ISO7710DR (hardware/part-selection.md Sec.11).
-      - 0.1 uF across each side (Table 8-1); the host side's sits on VCC2, after the Schottky.
+      - 0.1 uF across each side (Table 8-1); the host side's sits on VCC2, after the Schottky,
+        and is 1 uF (below, THE VCC2 CAPACITOR).
 
     THE PANEL PINS (fix round 1, ruling F-R20, as R-L62 at the BNCs; parent Sec.7.5 IO-001).
     The receptacle is male, so with the cable off its pins are bare on the panel, and the
@@ -968,18 +970,24 @@ def _place_status_link(sch, refs):
         a 3.3 V-only host RX on a 5 V adapter can drive into OUT. At 115200 baud it costs
         nothing: with ~250 pF of cable and host input, tau ~0.25 us against an 8.68 us bit.
       - TI TPD2E1B06DRLR (SLVSC77D, Rev. D, April 2016), two channels of back-to-back diodes,
-        TXD and the cable's VCC to GND_ISO, wired as its Routing Option 1 (Figure 13: ground on
-        pins 1 and 4, lines on 2 and 5). IEC 61000-4-2 +-10 kV contact, +-15 kV air (Sec.6.2),
+        IOA1-IOA2 (pins 1-5) and IOB1-IOB2 (pins 2-4) (p.1 schematic, Figure 13, Sec.6.3's VIO
+        row), TXD and the cable's VCC to GND_ISO. Wired as its Routing Option 1 (Figure 13:
+        ground on pins 1 and 4, lines on 2 and 5), so it clamps pin 5 (VCC) to pin 1 and pin 2
+        (TXD) to pin 4. IEC 61000-4-2 +-10 kV contact, +-15 kV air (Sec.6.2),
         above ES-001's 8 kV; VRWM +-5.5 V and VBR 7-9.5 V (Sec.6.5), so a 5 V adapter (USB
-        <= 5.25 V) never conducts it, and, being bidirectional, nor does a reversed cable
-        (-5.25 V). Leakage 10 nA max at 2.5 V and 0.85 pF typ (Sec.6.5): 10 uV across the 1k,
+        2.0 <= 5.25 V; a Type-C source's vSafe5V up to 5.5 V, exactly VRWM and still under VBR)
+        never conducts it, and, being bidirectional, nor does a reversed cable (to -5.5 V). Leakage 10 nA max at 2.5 V and 0.85 pF typ (Sec.6.5): 10 uV across the 1k,
         and nothing at 115200. Within 10 mm of J12 (ES-001; main plan Task 12).
-      - Nexperia BAT54,215 (BAT54 series product data sheet Rev. 5, 5 October 2012), the part
-        the sequencer's damping diodes use: anode on the cable's VCC, cathode on VCC2. A reversed
-        cable puts VCC at -3.3 or -5 V against GND_ISO; VCC2's absolute minimum is -0.5 V
-        (Sec.5.1), and without the diode the adapter's supply would drive the isolator's
-        substrate diode. With it, the diode is reverse-biased (VR 30 V, Table 5) and only its
-        leakage reaches VCC2 (Table 7: IR <= 2 uA at 25 V, 25 C; Fig 2: tens of uA at 85 C).
+      - Nexperia BAT54C,215 (BAT54 series product data sheet Rev. 5, 5 October 2012, the one
+        the sequencer's BAT54 cites; Table 2: 1 anode (diode 1), 2 anode (diode 2), 3 common
+        cathode). Anode 1 on the cable's VCC, anode 2 on GND_ISO, the cathode on VCC2
+        (re-review 1, N-3). A reversed cable puts VCC at -3.3 to -5.5 V against GND_ISO, and
+        VCC2's absolute minimum is -0.5 V (SLLSER9E Sec.5.1). Diode 1 is then reverse-biased
+        (VR 30 V, Table 5) and passes only its leakage (Table 7: IR <= 2 uA at 25 V, 25 C; Fig 2:
+        ~25 uA at 5 V, 85 C); diode 2 carries that leakage and holds VCC2 at its forward drop,
+        <= ~0.16 V (Fig 1: ~0.16 V at 0.1 mA, 25 C, its lowest plotted current; ~0.06 V at
+        85 C) -- a documented clamp, not the isolator's internal junction. In use diode 2 is
+        reverse-biased by VCC2 (<= 5.5 V against VR 30 V) and leaks sub-uA (Fig 2, 25 C).
         THE COST, VCC2: ICC2 <= 1.2 mA at 3.3 V and at 2.5 V, DC and up to 1 Mbps (SLLSER9E
         Sec.5.12 and 5.14), plus <= 0.1 mA allowed for the host's input. VF at 1.3 mA <= 329 mV
         at 25 C (Table 7: 320 mV at 1 mA, 400 mV at 10 mA, log-interpolated), and Fig 1's typical
@@ -994,6 +1002,19 @@ def _place_status_link(sch, refs):
         CMOS figure, with that supply the adapter's VCC pin (the interface note says to take
         VCC from the adapter's I/O-level supply) -- 0.7 x 2.97 = 2.08 V, a 0.24 V margin. The
         margin grows with the supply: VOH_host - VIH = 0.3 x Vadapter - 0.65 V.
+      - THE VCC2 CAPACITOR, 1 uF 16 V X7R 0603, Murata GCM188R71C105KA64D (reference sheet
+        GCM188R71C105KA64-04A, specifications as of 8 April 2026), not the 0.1 uF Table 8-1
+        asks (re-review 1, N-2). With the cable off the island is unpowered. A strike that enters
+        at pad 1 charges this capacitor through diode 1 until the array's VCC channel conducts,
+        at VBR 7-9.5 V -- above VCC2's 6 V absolute maximum -- and nothing but VCC2 itself
+        discharges it. 8 kV on IEC 61000-4-2's 150 pF is 1.2 uC: 12 V on 0.1 uF, <= 1.2 V on
+        1 uF (<= 2.4 V even at half its value from DC bias, which the reference sheet's Sec.5
+        warns of but does not plot for this part). Rated 16 V (voltage proof 250 %, item 21),
+        IR > 500 ohm.F (item 19: > 500 Mohm, nA from the adapter). Hot-plug: 1 uF to 5.5 V is
+        5.5 uC; at diode 1's IFSM of 600 mA (Table 5, square wave < 10 ms) that is 9 us, three
+        decades inside the rating's 10 ms, and an RC charge's integral of i^2 (C.V^2/2R, 3e-6
+        A^2.s at 5 ohm) is under a thousandth of 600 mA for 10 ms (3.6e-3 A^2.s). The adapter
+        sees an ordinary 1 uF load.
 
     WHAT IT COSTS THE BATTERY (parent spec Sec.7.4; the form Task 5b used). ICC1 at 3.3 V
     (Sec.5.12): 0.5 mA typ / 1.2 mA max with IN HIGH, 1.6 / 2.4 mA with IN LOW. +3V3 is a linear
@@ -1052,7 +1073,7 @@ def _place_status_link(sch, refs):
             sch.no_connect(px, py)
     c_box = two_pin(sch, "Device", "C", "C", "100nF", X_STATUS - SAT_DX, Y_ROW_MCU,
                     "+3V3", "GND", footprint=FOOTPRINT_C_SMALL)
-    c_host = two_pin(sch, "Device", "C", "C", "100nF", X_STATUS + SAT_DX, Y_ROW_MCU,
+    c_host = two_pin(sch, "Device", "C", "C", STATUS_VCC2_CAP, X_STATUS + SAT_DX, Y_ROW_MCU,
                      "STATUS_VCC2_ISO", "GND_ISO", footprint=FOOTPRINT_C_SMALL)
 
     j = sch.next_ref("J")
@@ -1073,15 +1094,13 @@ def _place_status_link(sch, refs):
                    Y_ROW_MCU + SAT_DY, "STATUS_OUT_ISO", "STATUS_TXD_ISO", footprint=FOOTPRINT_R)
     d = sch.next_ref("D")
     x_d, y_d = X_STATUS + SAT_DX, Y_ROW_MCU - SAT_DY
-    dp = sch.place("Diode", "BAT54W", d, STATUS_SCHOTTKY_VALUE, x_d, y_d,
+    dp = sch.place("Diode", "BAT54C", d, STATUS_SCHOTTKY_VALUE, x_d, y_d,
                    footprint=FOOTPRINT_SOT23_DIODE,
-                   extra_props={"Description": "Status link reverse-cable guard into VCC2 "
-                                               "(Nexperia BAT54 Rev. 5)"})
-    for num, net in (("1", "STATUS_VCC_ISO"), ("3", "STATUS_VCC2_ISO")):
+                   extra_props={"Description": "Status link VCC2: series guard (A1) and reverse "
+                                               "clamp to GND_ISO (A2) (Nexperia BAT54 Rev. 5)"})
+    for num, net in (("1", "STATUS_VCC_ISO"), ("2", "GND_ISO"), ("3", "STATUS_VCC2_ISO")):
         px, py = pin_pos(x_d, y_d, dp[num])
         sch.label(net, px, py)
-    px, py = pin_pos(x_d, y_d, dp["2"])
-    sch.no_connect(px, py)
     esd = sch.next_ref("D")
     x_e, y_e = x_j, Y_ROW_MCU - SAT_DY
     ep = sch.place("wl-juicer", "TPD2E1B06", esd, STATUS_ESD_VALUE, x_e, y_e,
@@ -1736,11 +1755,12 @@ def _place_annotations(sch):
         "STATUS LINK (firmware Task 10): one-way, galvanically isolated UART to the experiment computer.",
         "  STATUS_TX_MCU (PA2, USART2_TX) -> ISO7710DWR IN; OUT -> STATUS_OUT_ISO -> 1k -> STATUS_TXD_ISO",
         "  -> M8. The host side is powered by the USB-serial adapter's VCC (its I/O-level supply, 3.3V or",
-        "  5V): STATUS_VCC_ISO -> BAT54 -> STATUS_VCC2_ISO (VCC2), return GND_ISO.",
+        "  5V): STATUS_VCC_ISO -> BAT54C -> STATUS_VCC2_ISO (VCC2), return GND_ISO.",
         "  ORDER ISO7710DWR, NEVER ISO7710F: the F part's default output is LOW (a UART break) when the",
         "  box is off or PA2 is not driven; the plain part's is HIGH, idle (SLLSER9E Table 7-2).",
         "  PANEL PINS (ruling F-R20): 1k series on TXD; TPD2E1B06 from TXD and VCC to GND_ISO, WITHIN",
-        "  10 mm OF THE M8 (ES-001); BAT54 into VCC2 so a reversed cable does no damage. All on GND_ISO.",
+        "  10 mm OF THE M8 (ES-001); BAT54C: A1 in series into VCC2, A2 clamps VCC2 to GND_ISO, so a",
+        "  reversed cable does no damage. VCC2's cap is 1uF >= 10V (holds a strike below VCC2's 6V max).",
         "  GND_ISO touches neither GND nor CHASSIS: no part but the isolator spans the barrier, and NO",
         "  COPPER ON ANY LAYER BETWEEN ITS PIN ROWS; the GND_ISO island >= 8 mm from side-1 copper",
         "  (SLLSER9E 5.6 CLR/CPG; parent 7.5 ISO-KO). The M8's shell and nut land on CHASSIS, as each",

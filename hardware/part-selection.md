@@ -931,8 +931,8 @@ measures it per brand.
 
 Built on the sensors sheet: `gen_juicer_sensors.py` `_place_status_link()` and
 `_place_tube_reset()`. The refdes on the sheet as generated today are U57 (isolator), C99 and C100
-(its decoupling), J12 (M8), R110 (TXD series), D8 (BAT54) and D9 (TPD2E1B06) (the panel-pin
-protection, fix round 1), and R111, C101, SW7 and R112 (button); refdes move whenever parts are
+(its decoupling; C100, on VCC2, is 1 µF), J12 (M8), R110 (TXD series), D8 (BAT54C) and D9
+(TPD2E1B06) (the panel-pin protection, fix round 1 and re-review 1), and R111, C101, SW7 and R112 (button); refdes move whenever parts are
 added, so find them by symbol. DigiKey stock and prices are from the DigiKey API on 2026-12-06 (US, USD).
 
 ### 11.1 The isolator: TI ISO7710DWR
@@ -1068,16 +1068,18 @@ SHA-256 `dcc0da39a5619bf84ec04956b7779a5f17969728738889cf6c318053fac46644`.
 | Question | Answer | Where |
 |---|---|---|
 | IEC 61000-4-2 | ±10 kV contact, ±15 kV air (above ES-001's 8 kV) | §6.2 |
-| Bidirectional? | yes: "2 channels of back-to-back diodes", IOA1–IOB1 and IOA2–IOB2 | §7.3, §8.1 |
+| Bidirectional? | yes: "2 channels of back-to-back diodes", IOA1–IOA2 (pins 1–5) and IOB1–IOB2 (pins 2–4) | §8.1; p.1 schematic, Figure 13, §6.3 VIO row ("Pin IOA1 to IOA2; Pin IOB1 to IOB2") |
 | Working voltage | VRWM 5.5 V; VIO −5.5 to +5.5 V; VBR 7–9.5 V at 1 mA | §6.3, §6.5 |
 | Leakage | 10 nA max (1 typ) at 2.5 V | §6.5 |
 | Capacitance | 0.85 pF typ (lines on 2 and 5) | §6.5 |
 | Clamp | 11 V at 1 A, 15 V at 5 A TLP; RDYN 0.9 Ω | §6.5 |
-| Wiring | Routing Option 1: GND on pins 1 and 4, lines on 2 and 5; NC 3, 6 | Figure 13, §5 |
+| Wiring | Routing Option 1: GND on pins 1 and 4, lines on 2 and 5; NC 3, 6. So it clamps pin 5 (VCC) to pin 1 and pin 2 (TXD) to pin 4 | Figure 13, §5 |
 
-- Why bidirectional: a reversed cable puts the cable's VCC at −3.3 or −5 V against `GND_ISO`. A
+- Why bidirectional: a reversed cable puts the cable's VCC at −3.3 to −5.5 V against `GND_ISO`. A
   unidirectional array (the installed TPD2E2U06, say) would forward-conduct across the adapter's
-  supply there; this one sits inside its ±5.5 V. A 5 V adapter (USB ≤ 5.25 V) stays under VRWM.
+  supply there; this one sits inside its ±5.5 V. A 5 V adapter stays at or under VRWM: USB 2.0
+  allows ≤ 5.25 V, and a USB Type-C source's vSafe5V up to 5.5 V, exactly VRWM and still below
+  VBR's 7 V minimum, so it does not conduct.
 - What the line tolerates: 10 nA is 10 µV across the 1 kΩ, and 0.85 pF is nothing at 115200.
 - Placed within 10 mm of J12 (parent §7.5 ES-001; main plan Task 12).
 - Package DRL (DRL0006A, JEDEC MO-293 variation UAAD, its note 4) = KiCad's stock
@@ -1086,16 +1088,23 @@ SHA-256 `dcc0da39a5619bf84ec04956b7779a5f17969728738889cf6c318053fac46644`.
 - DigiKey 296-37298-1-ND (cut tape): 9203 in stock, $0.89 at 1, $0.551 at 10 (and 367 133 in
   bulk).
 
-**Reverse-cable guard: Nexperia BAT54,215, anode on J12 pad 1, cathode on VCC2**
-(`STATUS_VCC_ISO` → `STATUS_VCC2_ISO`, with C100 after it). The part the sequencer's damping
-diodes already use. Source: Nexperia BAT54 series product data sheet, Rev. 5 (5 October 2012),
+**Reverse-cable guard and clamp: Nexperia BAT54C,215, anode 1 on J12 pad 1, anode 2 on
+`GND_ISO`, common cathode on VCC2** (`STATUS_VCC_ISO` → `STATUS_VCC2_ISO`, with C100 after it;
+re-review 1, N-3, in place of fix round 1's single BAT54,215). Table 2: "1 anode (diode 1),
+2 anode (diode 2), 3 common cathode". Same SOT-23 footprint and the same data sheet as the
+sequencer's damping diodes: Nexperia BAT54 series product data sheet, Rev. 5 (5 October 2012),
 SHA-256 `5b473320b8a6d9c9f3db43c089fc2c58626c7a1a5ed6af1f96d3c02e1ebdb763` (Nexperia's server
 refused a fresh fetch on 2026-12-06; this session's earlier copy was used).
 
-- Why: reversed, VCC2 would sit at −3.3 or −5 V against GND2; its absolute minimum is −0.5 V
-  (SLLSER9E §5.1), and the current would be limited only by the adapter. Reverse-biased, the
-  BAT54 (VR 30 V, Table 5) passes only its leakage (Table 7: IR ≤ 2 µA at 25 V, 25 °C; Fig 2:
-  tens of µA at 85 °C), which VCC2's own substrate diode carries at a few hundred mV.
+- Why: reversed, the cable's VCC sits at −3.3 to −5.5 V against `GND_ISO`; VCC2's absolute
+  minimum is −0.5 V (SLLSER9E §5.1), and without a guard the current would be limited only by
+  the adapter. Diode 1 is then reverse-biased (VR 30 V, Table 5) and passes only its leakage
+  (Table 7: IR ≤ 2 µA at 25 V, 25 °C; Fig 2: ≈ 25 µA at 5 V, 85 °C). Diode 2 carries that
+  leakage and holds VCC2 at its own forward drop: ≤ ≈ 0.16 V (Fig 1: ≈ 0.16 V at 0.1 mA, 25 °C,
+  its lowest plotted current; ≈ 0.06 V at 85 °C), inside the −0.5 V limit. Fix round 1's
+  single diode left that leakage to the isolator's own GND2–VCC2 junction, which SLLSER9E does
+  not document (Task 10 re-review 1's reversed-cable table). In use diode 2 is reverse-biased
+  by VCC2 (≤ 5.5 V against VR 30 V) and leaks sub-µA (Fig 2, 25 °C).
 - **VCC2 margin, 3.3 V adapter.** Load: ICC2 ≤ 1.2 mA at 3.3 V and at 2.5 V, DC and up to 1 Mbps
   (SLLSER9E §5.12, §5.14), plus ≤ 0.1 mA allowed for the host's input: 1.3 mA. VF at 1.3 mA
   ≤ 329 mV at 25 °C (Table 7: 320 mV at 1 mA, 400 mV at 10 mA, log-interpolated). Fig 1's
@@ -1110,11 +1119,39 @@ refused a fresh fetch on 2026-12-06; this session's earlier copy was used).
   supply the adapter's VCC pin (M-7a: the interface note says to take VCC from the adapter's
   I/O-level supply): 0.7 × 2.97 = 2.08 V, **a 0.24 V margin**. It grows with the supply:
   VOH_host − VIH = 0.3 × V_adapter − 0.65 V. A TTL-threshold input (VIH 2.0 V) has more.
-- DigiKey: BAT54,215 (1727-2900-1-ND) 0 in stock on 2026-12-06, $0.14 at 1, $0.087 at 10;
-  BAT54,235, the same part on a 10 000-piece reel (1727-6381-1-ND), 7900 in stock at the same
-  price. The sequencer's two BAT54,215 share the stock question (Task 11's BOM lock).
-- KiCad: `Diode:BAT54W` (pins 1 A, 2 NC, 3 K, as the BAT54's Table 2) on
-  `Package_TO_SOT_SMD:SOT-23`, as the sequencer's damping diodes are placed.
+- DigiKey on 2026-12-06: **BAT54C,215** (1727-2902-1-ND, cut tape) 243 259 in stock, $0.15 at
+  1, $0.093 at 10; **BAT54C,235**, the same part on a 10 000-piece 13-inch reel
+  (1727-1867-1-ND), 35 745 in stock, $0.14 at 1, $0.087 at 10. Either is the part (Task 11's
+  BOM lock). (The sequencer's two single BAT54,215 are still at 0, with BAT54,235 at 7900.)
+- KiCad: `Diode:BAT54C` (pins 1, 2, 3 passive; anode 1, anode 2, common cathode, as Table 2) on
+  `Package_TO_SOT_SMD:SOT-23`.
+
+**VCC2 capacitor: 1 µF 16 V X7R 0603, Murata GCM188R71C105KA64D** (C100; re-review 1, N-2, in
+place of 100 nF; Table 8-1's 0.1 µF is a minimum). Source: Murata reference sheet
+GCM188R71C105KA64-04A ("specifications ... as of Apr.8,2026"), fetched from DigiKey's datasheet
+link on 2026-12-06, SHA-256 `0f79179df5733be0f8754ee0cc563c7f10c1ebb7abfadee226e1a6163ffdbecd`.
+
+- Why: with the cable off the isolated island is unpowered and C100 sits at 0 V. A strike that
+  enters at pad 1 charges C100 through BAT54C diode 1 until the TPD2E1B06's VCC channel
+  conducts, at VBR 7–9.5 V (SLVSC77D §6.5); its clamp is 11–15 V at 1–5 A TLP. VCC2's absolute
+  maximum is 6 V (SLLSER9E §5.1), and nothing but VCC2 itself discharges C100. 8 kV on
+  IEC 61000-4-2's 150 pF is 1.2 µC: 12 V on 100 nF, ≤ 1.2 V on 1 µF. The reference sheet warns
+  that X7R capacitance falls with DC voltage (§5, "DC Voltage and AC Voltage Characteristic")
+  but plots no curve for this part; starting from 0 V, even half the value leaves ≤ 2.4 V.
+  Likelihood is low in any case: the M8's male pins sit inside its metal barrel, so a strike
+  normally lands on the shell (CHASSIS).
+- Rating: DC 16 V (≥ 10 V asked), X7R ±15 % over −55 to 125 °C ("Rated Value"); voltage proof
+  250 % (item 21); IR > 500 Ω·F at 25 °C (item 19), i.e. > 500 MΩ, nA from the adapter.
+  AEC-Q200 Rev. D.
+- Hot-plug and the BAT54C's surge: 1 µF to 5.5 V is 5.5 µC. Even at diode 1's IFSM of 600 mA
+  (Table 5: square wave, tp < 10 ms) that charge passes in 9 µs, three decades inside the
+  rating's 10 ms; an RC charge's ∫i²dt = C·V²/2R is 3 × 10⁻⁶ A²s at 5 Ω, under a thousandth of
+  600 mA for 10 ms (3.6 × 10⁻³ A²s). To the adapter it is an ordinary 1 µF load. The power-up
+  time constant, ≈ 5 µs, is nothing to the link.
+- DigiKey 490-5241-1-ND (cut tape): 599 820 in stock, $0.15 at 1, $0.082 at 10. TDK
+  C1608X7R1C105K080AC (410 399) and KEMET C0603C105K4RACTU (2 575 779) are the same value,
+  rating and size in stock; their datasheets were not read. Value string `1uF 16V X7R`, as the
+  power sheet's C14.
 
 ### 11.5 The cable: Amphenol LTW M8S-03BFFM-SL7Dxx
 

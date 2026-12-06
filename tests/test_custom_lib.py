@@ -134,7 +134,8 @@ def test_the_isolator_symbol_matches_its_stock_footprint_and_the_datasheet():
 def test_the_esd_array_symbol_matches_its_stock_footprint_and_the_datasheet():
     """TPD2E1B06 (Task 10 fix round 1, ruling F-R20), on the stock SOT-563: TI SLVSC77D Sec.5
     'Pin Functions', DRL -- IOA1 1, IOB1 2, NC 3, IOB2 4, IOA2 5, NC 6 -- every channel pin
-    passive (the channels are back-to-back diodes, Sec.8.1). The DRL0006A outline is JEDEC MO-293
+    passive (the channels are back-to-back diodes, Sec.8.1: IOA1-IOA2, pins 1-5, and IOB1-IOB2,
+    pins 2-4, per the p.1 schematic, Figure 13 and Sec.6.3's VIO row). The DRL0006A outline is JEDEC MO-293
     variation UAAD (its note 4), the outline the KiCad footprint cites."""
     pins = unit_pins(extract_symbol("wl-juicer", "TPD2E1B06"), "TPD2E1B06", 1)
     pads = set(kicad_pcb.footprint_pads("Package_TO_SOT_SMD", "SOT-563"))
