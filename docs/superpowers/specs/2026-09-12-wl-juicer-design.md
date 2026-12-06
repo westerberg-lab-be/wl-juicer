@@ -1102,7 +1102,9 @@ arm — witness line to FAULT (§2.2) — rather than brown out mid-dose.
 
 Datasheets read for this section's figures (Step 9e): Vishay SI4435DDY, document 68841,
 S09-0863-Rev. C; Littelfuse MINI 297 (0297 series), REV11042021; ADI LTC4412HV,
-`4412hvfs.pdf` (archived as `ADI_LTC4412HV_4412hvfs.pdf`, no revision letter printed). The
+`4412hvfs.pdf` (https://www.analog.com/media/en/technical-documentation/data-sheets/4412hvfs.pdf,
+downloaded 2026-12-06, 181,317 bytes, SHA-256
+`369c086c5cd0d751814c68747f4bea5f6d1e9b64840aac6d5ecf9d91ae23ff7c`; no revision letter printed). The
 dropout column and the ADC terms rest on documents read before Step 9e (TI SLVS720F, ST
 DS12991 Rev 6).
 
@@ -1931,7 +1933,7 @@ the closure above to certify. **And not a rotor turned by hand with the drive of
 bound above rests on the rotor being unable to lead the commanded phase, which the motor's
 holding current gives and which no gate on the sheet can — **since Step 9e, 50 % of run current
 between doses** (HOLD: 0.348 A per phase from about 0.09–0.35 s after a dose's last step —
-the monostable's 87.5–99.6 ms tail, then the ramp; earlier when warm, down to a ≥ 30 ms tail
+the monostable's tail, about 80–92 ms typ at 25 °C with the BAT54 (87.5–99.6 ms without it), then the ramp; earlier when warm, down to a ≥ 30 ms tail
 at the hot soak, because the damping diode's leakage shortens it, §14, R-L58). The lower holding torque, and the current
 drop itself, are between-dose disturbances at the index; they feed the approach-from-above
 route (R-L47), and §12's hold-transition row records them. **HOLD is not promised to stay LOW
@@ -2361,8 +2363,9 @@ connector, passes a 3 A MINI blade fuse (Littelfuse 0297003.WXNV, 1000 A interru
 
 Datasheets read for these parts (Step 9e): ADI `4412hvfs.pdf`, analog.com, downloaded
 2026-12-06, no revision letter printed (the owner's condition on the LTC4412HV, R-L56 1; its
-text is identical to the RS-hosted copy the design pass read; archived as
-`ADI_LTC4412HV_4412hvfs.pdf` in the controller's datasheets folder); Vishay SI4435DDY, document
+text is identical to the RS-hosted copy the design pass read; source
+https://www.analog.com/media/en/technical-documentation/data-sheets/4412hvfs.pdf, 181,317 bytes,
+SHA-256 `369c086c5cd0d751814c68747f4bea5f6d1e9b64840aac6d5ecf9d91ae23ff7c`); Vishay SI4435DDY, document
 68841, S09-0863-Rev. C; Littelfuse MINI 297, REV11042021, and Keystone 3568 (the holder); CTS
 4400-093LF, CTS's feedthrough catalogue. For the rest of Step 9e: Nexperia 74HC123/74HCT123
 product data sheet Rev. 10 (3 December 2015; the hold timer, its retrigger time and the
@@ -2721,7 +2724,7 @@ control.
 | Configuration announcement decodes | change one DIP and confirm the decoded revolutions-per-dose changes with it |
 | Supervisor cannot forge a dose | drive the announcement output continuously while armed; confirm **no** pulse reaches the witness line |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **Dummy block preserves calibration** | calibrate with the dummy block, fit the sensor, recalibrate; confirm the two agree inside the dose CV — this is the claim §6.4 rests on |
-| **Hold transition, measured (Step 9e; a MEASUREMENT row, owner)** — capture phase current at full and at hold, the monostable tail after the last step, the hold ramp, VBAT around both transitions, and the current on a dose's first step (hardware/spice/hold_ramp.cir predicts 0.680 / 0.349 A, the ramp 90 % done 30–82 ms after HOLD rises, and VREF back within 5 % of full 0.56–0.71 ms after a dose starts). **What the tail must do (ruling R-L58):** (i) keep HOLD LOW through any operation, so it must exceed the ≈ 12 ms retrigger time plus the longest STEP pause inside an operation; (ii) never exceed about 100 ms (`VBAT_REST_MS`, and heat). A shorter tail harms neither. **Pass criteria (review 1, I-1 and M-4; R-L58):** measured **cold (about 25 °C)**, the tail lies in **75–100 ms** (note [3]'s retrigger time gives 87.5–99.6 ms before the BAT54's leakage, which shortens it, §14); measured again **at the thermal row's hot soak** (interior at its limit), the tail is **≥ 30 ms**, and scoping HOLD (U17 pin 4) **at that temperature** through a 4-revolution dose and through a PRIME of at least 10 s, **HOLD stays LOW throughout** (cold as well); and **no missed first step** after a hold, at 6.4 V with the tightest tube occlusion (§5.1's torque row). A HOLD rising mid-run is an owner question (a divide-down retrigger or a counter-based tail); a hot tail under 30 ms takes the fallback, a lower-leakage damping diode (§14) | jumper HOLD_G to GND; the current must stay at 0.68 A between doses |
+| **Hold transition, measured (Step 9e; a MEASUREMENT row, owner)** — capture phase current at full and at hold, the monostable tail after the last step, the hold ramp, VBAT around both transitions, and the current on a dose's first step (hardware/spice/hold_ramp.cir predicts 0.680 / 0.349 A, the ramp 90 % done 30–82 ms after HOLD rises, and VREF back within 5 % of full 0.56–0.71 ms after a dose starts). **What the tail must do (ruling R-L58):** (i) keep HOLD LOW through any operation, so it must exceed the ≈ 12 ms retrigger time plus the longest STEP pause inside an operation; (ii) never exceed about 100 ms (`VBAT_REST_MS`, and heat). A shorter tail harms neither. **Pass criteria (review 1, I-1 and M-4; R-L58):** measured **cold (about 25 °C)**, the tail lies in **65–100 ms**: about 80–92 ms typ with the BAT54 (87.5–99.6 ms without it, note [3]'s retrigger time; the leakage shortens it, §14), and the window is wide for the tolerance stack (270 nF X7R at −10 %, the last step's phase against the retrigger time, the diode's 25 °C leakage), against requirements of only > ~13 ms and ≤ 100 ms (re-review 1, N-2; R-L59). **A cold tail under 65 ms:** check R_EXT/C_EXT against their tolerance and D5/D6's leakage first, before anything is changed. Measured again **at the thermal row's hot soak** (interior at its limit), the tail is **≥ 30 ms** (left at 30 ms: a healthy board with −10 % C and a maximum-leakage diode can read ≈ 27–33 ms, but a false fail costs only the fallback diode, and the requirement is still met twice over), and scoping HOLD (U17 pin 4) **at that temperature** through a 4-revolution dose and through a PRIME of at least 10 s, **HOLD stays LOW throughout** (cold as well); and **no missed first step** after a hold, at 6.4 V with the tightest tube occlusion (§5.1's torque row). A HOLD rising mid-run is an owner question (a divide-down retrigger or a counter-based tail); a hot tail under 30 ms takes the fallback, a lower-leakage damping diode (§14) | jumper HOLD_G to GND; the current must stay at 0.68 A between doses |
 | **Per-brand NP-F qualification, two samples per brand (Step 9e, row 2)** — usable Ah to 6.55 V at 0.9 A; ΔV across a 0.7 → 1.4 A step (settles §5.4's assumed 100 mΩ); off-charger voltage ≤ 8.45 V; the pack's own cut-off, recorded only; **and no USB or other port besides the NP-F terminals: a ported pack does not qualify (§7.3)** | a known 50 mΩ series resistor must read as +50 mΩ |
 | **The dose increment at VBAT, per pack brand (Step 9e review 1, I-2; a MEASUREMENT row)** — on each qualified brand, scope VBAT across a dose, hold to full current, with one pack supplying; record the increment against §5.4's 135 mV (a 25 °C, cold-fuse figure on an assumed 100 mΩ). An increment above 135 mV eats the 15 mV left for measurement error and goes to the owner with `VBAT_OFF_MV` | a known 50 mΩ added in the pack lead must raise it by ≈ 33 mV (0.664 A × 50 mΩ) |
 | **SWIT S-7000F plate (Step 9e)** — contact and lead resistance at 1.5 A, measured wire gauge, insertion cycles, temperature rise | a shunt of known resistance in place of the plate |
@@ -2904,7 +2907,7 @@ Included because a spec that lists only its strengths is itself a check that can
     40 °C, and could fall toward the ~12 ms retrigger time at 85 °C; the guard's 50 ms shortens
     the same way. **Accepted (ruling R-L58):** the BAT54 stays, as Nexperia's §12.3 asks; a
     shorter tail harms neither of its two jobs (HOLD LOW through an operation; no more than
-    about 100 ms). §12's hold row measures the tail cold (75–100 ms) and at the hot soak
+    about 100 ms). §12's hold row measures the tail cold (65–100 ms) and at the hot soak
     (≥ 30 ms, HOLD LOW through a dose and a PRIME). **Fallback, if the hot row fails:** a
     lower-leakage damping diode. The guard's hot window is §6.4's precondition (g).
   - **The hold timer's retrigger is not per step** (§6.1): 74HC123 note [3]'s ≈ 12.1 ms

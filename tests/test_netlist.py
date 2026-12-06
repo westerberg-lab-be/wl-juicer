@@ -276,7 +276,10 @@ def test_the_supervisor_still_reaches_what_it_is_supposed_to(graph, supervisor):
     _ref, seeds = supervisor
     seen, _ = reachable(graph, seeds)
     for expected in ("ABD_OUT", "VBAT_SENSE", "PRESET_DATA", "QUEUE_OVERFLOW",
-                     "QUIET_SW", "PRESET_CLK", "PACK_A_SENSE", "PACK_B_SENSE"):
+                     "QUIET_SW", "PRESET_CLK", "PACK_A_SENSE", "PACK_B_SENSE",
+                     # Step 9e re-review 1, N-4: the pack nodes stay inside the walk
+                     # because CHASSIS, not PACK_A/PACK_B, is the cut (RAILS above).
+                     "PACK_A", "PACK_B", "VCELL"):
         assert expected in seen, (
             f"the supervisor no longer reaches {expected!r}, which it is supposed to read "
             f"or drive -- this test guards against the reachability check passing "
