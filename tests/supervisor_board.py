@@ -901,8 +901,11 @@ def a_sustained_4_per_s_burst_on_a_6600_mv_battery():
 
 # A battery event mid-session, 870.5 ms into the window [5000, 6000), so that window closes still
 # OK and the next, [6000, 7000), is the first wholly after it. Until plan 2026-11-07 Task 7
-# lengthened the frame this was ARMED_MS + 500.5 = 3870.5, at the same phase of [3000, 4000):
-# every window below has moved by exactly two, so each window's mix of readings is unchanged.
+# lengthened the frame this was ARMED_MS + 500.5 = 3910.5 (ARMED_MS was 3410), 910.5 ms into
+# [3000, 4000). Every window the tests read has moved by exactly two, and each keeps its role:
+# the window with the event still closes OK and the next is wholly after it. The event's phase
+# moved by 40 ms, so the window with the event holds 40 ms more of the new reading than it did
+# (Task 7 review 1, M-2; it corrects "each window's mix of readings is unchanged").
 MID_SESSION_EVENT_MS = 5870.5
 assert ARMED_MS < MID_SESSION_EVENT_MS - 1000 < MID_SESSION_EVENT_MS
 FLAT_AT_MS = MID_SESSION_EVENT_MS

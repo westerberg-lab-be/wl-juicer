@@ -140,7 +140,9 @@ line's test is added to the task named.
    `test_the_16_bit_step_counter_wraps_without_losing_steps`, and Task 12's vectors that start at
    2³² − 5000 ms.
 2. **Late or uneven ticks** (a flash write, an interrupt, a slow pass). Durations come from
-   `now_ms`, so a missed tick never stretches a segment or a window. Tests: Task 1
+   `now_ms`, so a missed tick never stretches a window. A frame segment is timed from the tick
+   that ended the one before it, so a late tick stretches the segment it ends, by its lateness,
+   and never shortens a later one (Task 7 fix round 1, ruling F-R10). Tests: Task 1
    `test_tick_measures_durations_from_now_ms_not_tick_count`, and Task 12's jittered vectors.
 3. **Inputs chattering at the tick rate** (a bouncing float switch, a marginal DIP contact). The
    link is not flooded. Lines stay at least 50 ms apart, each carries the latest armed/vbat/revs/ovf
@@ -1195,20 +1197,49 @@ Fault, and reports `AnnouncementUnreadable` for a frame with a pulse or gap more
 
 - **Beyond the brief, to make Jake's rule hold.** A LOW of 35-97.5 ms with config traffic after it
   is read as a stretched pulse, so the frame stays one attempt. A frame's last field must be
-  closed by a HIGH longer than 102.5 ms (a tail, not a field gap). A three-field frame with a
-  tail of 1400 ms or more must follow a HIGH longer than 102.5 ms: without it a record started in
-  the field gap after a 3-revolution frame's preamble announced a wrong configuration. A four-field
-  frame's tail must be at least 1400 ms.
-- **Old records.** A differential of d237942's decoder against this one over every 0.5 ms record
-  start and end of all 16 three-field frames at both periods (314 912 records) found no decode
-  difference. Two `test_witness.py` fixtures with 100 ms tails, which no box emitted, now use the
-  old 400 ms tail.
+  closed by a HIGH longer than 102.5 ms (a tail, not a field gap). A three-field frame's tail
+  must last from 300 ms to under 1400 ms, and a frame's preamble must follow a lead of at least
+  1400 ms unless the record starts inside it (fix round 1). A four-field frame's tail must be
+  at least 1400 ms.
+- **Old records.** Every in-spec old record decodes as before: a differential of d237942's
+  decoder against this one over every 0.5 ms record start and end of all 16 three-field frames
+  at both periods (314 912 records) found no decode difference. An old frame with an
+  out-of-spec pulse or gap, a coarse recorder or a cold clock is now unreadable (Jake's rule):
+  review 1's extended differential found 825 694 of 8.58 M such records differ, every one a lost
+  announcement, none a changed volume or announcement. Two `test_witness.py` fixtures with
+  100 ms tails, which no box emitted, now use the old 400 ms tail.
 - **Expectation changes beyond Step 1:** two fixtures above; scenario times keyed to the old frame
   length in `supervisor_board.py` and four other test files (battery events kept at the same
   phase of their 1 s window, two windows later). The report lists each one.
 - **The `witness.py` min-width comment** held no "owner's decision" text to replace; the premise
   paragraph was added there, and the text the brief quotes was in `tests/test_supervisor.py`'s
   rewritten test and the spec.
+- **Fix round 1 (review 1).**
+  - C-1: Task 7 had refused a three-field frame with a tail of 1400 ms or more only after a HIGH
+    of at most 102.5 ms. After a longer one, the rest of a 3-revolution frame announced a wrong
+    configuration, and a wide third preamble pulse with a 103 ms gap after it forged a 50 uL
+    Dose. It is now refused after any HIGH.
+  - I-1, ruling F-R10: `FramePlayer` re-anchors. Each segment is timed from the tick that ended
+    the one before it (`segment`, `start_ms`; `frame_advance` replaces `frame_level_at`), so a
+    stall lengthens the segment it ends and the frame, never a later segment. Timed from the
+    frame's start, a stall in the last pulse shortened the tail and forged 200 uL under DEC_MAX
+    from 51 ms (22 ms at HSI16's fast corner). This changes Task 1's
+    `test_tick_measures_durations_from_now_ms_not_tick_count` and Review Focus 2: a late tick now
+    stretches the segment it ends. The lead and the terminator can only grow, so Task 1's lead
+    margin holds; ARM rises on the tick that ends the terminator, as before.
+  - I-2: a three-field frame's tail must be at least 300 ms (old boxes emitted 400), or a
+    generation-0 frame with a wide generation pulse announced no generation. Review 1 proposed
+    200 ms; since re-anchoring, one late tick within Task 13's 103 ms makes a field gap 203 ms.
+  - Fix round 1's own hunt (every segment of all 128 frames widened, alone and in pairs and
+    threes): two late ticks cut a frame with a widened pulse and split a field with a gap
+    widened to 100 ms, and the rest announced a wrong configuration; a third, widening the
+    field gap before that rest, made it a 50 uL Dose. A frame's preamble must now follow an
+    observed HIGH of at least 1400 ms (every lead is 1450 ms). A different three-tick shape,
+    a gap of 103 ms or more between two pulses widened past 35 ms, is a lone HIGH a decoder
+    cannot tell from a dose; it predates Task 7 (d237942 decodes it the same) and is open for a
+    ruling (task-7-report.md, fix round 1).
+  - I-3: the tolerance stays 2.5 ms; Task 13 checks its budget. M-1, M-2: the old-record claim
+    and the battery scenario's phase wording corrected.
 
 ---
 
@@ -1751,6 +1782,11 @@ field and both values.
 - **Task 5 review 1, H-2:** `McuReset` does not carry `vrefint_cal`; take it from the board, as
   `replay` does. Cover the calibration boundaries and the three implausible-reading scenarios.
   `vbat_mv_from_adc` needs a uint64 numerator.
+- **Task 7 review 1, I-1 (ruling F-R10):** mirror `frame_advance`. The frame is played from a
+  segment index and the tick that segment started on, and a segment ends on the first tick
+  at least its width after that tick, so a stall lengthens the segment it ends and never
+  shortens a later one. Include vectors with a stall of 1-103 ms inside the last config pulse,
+  and inside the lead, a field gap and the terminator.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1823,6 +1859,17 @@ defined.
   and show that `CONFIG_LEAD_MARGIN_MS / CONFIG_LEAD_MS` (50/1450, 3.4 %) exceeds it. The 50 ms
   is pinned by `test_the_lead_margin_over_the_largest_t_fault_is_at_least_50_ms` in
   `tests/test_supervisor_tick.py` (Task 1 review 1, I-2).
+- **The config-pulse tolerance's budget (Task 7 review 1, I-3).** DS12991 Rev 6 Table 38
+  (p.55): fHSI16 15.88-16.08 MHz at 30 C and 3.0 V (-0.75/+0.5 %), drift over temperature
+  -1/+1 % (0-85 C) or -2/+1.5 % (-40-85 C), over VDD -0.1/+0.05 %: -1.85/+1.55 % in a lab. A
+  100 ms field gap then lasts 98.5-101.9 ms, so a correct frame reads correctly only if
+  edge jitter plus recorder error stays within 0.6 ms on a 100 ms field gap:
+  `100 ms x 1.885 % + J_edge + r_rec <= CONFIG_PULSE_TOLERANCE_MS` (2.5 ms). J_edge is the
+  spread of CFG_PULSE's edge latency within one frame (write it first in the tick, or by timer
+  output compare); r_rec is the recorder's timestamp error. Show it, or re-derive the
+  tolerance. The tolerance must stay under 3 ms, so that a field gap at its top stays under the
+  103 ms shortest certified dose. Missing it fails safe (a correct frame reads unreadable),
+  but every announcement is then lost. State the operating range.
 - **The longest gap between ticks must stay under 103 ms** (Task 2 review 1, M-5). N-2 stays
   closed on hardware only while every tick reads the gate within one minimum dose width: a
   110 ms stall between ticks lets a gate opening forge a 50 µL Dose in the model. So the

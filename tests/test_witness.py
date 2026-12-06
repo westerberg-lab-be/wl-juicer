@@ -2,7 +2,8 @@ import pytest
 from itertools import product
 
 from wl_juicer.witness import (
-    BOARD_REVOLUTION_PERIOD_MS, CONFIG_PULSE_TOLERANCE_MS, DOSE_SHORTFALL_STEPS,
+    BOARD_REVOLUTION_PERIOD_MS, CONFIG_OLD_TAIL_MIN_MS, CONFIG_PULSE_TOLERANCE_MS,
+    DOSE_SHORTFALL_STEPS,
     STEPS_PER_REVOLUTION, AnnouncementUnreadable, BridgedHigh, ConfigAnnouncement, Dose, Fault, HighBeforeBaseline, JuicerConfig,
     PartialAtRecordStart, ShortHigh, Transition, decode, volume_ul,
 )
@@ -751,6 +752,16 @@ def test_a_stretched_config_pulse_is_unreadable_never_a_wrong_announcement(field
 
 def test_a_correct_frame_at_the_tolerance_edges_still_decodes():
     truth = EDGE_TRUTH
+    # The tolerance itself, pinned: above 2.2 ms for a 1 ms tick and recorder on a pulse,
+    # below 3 ms so a field gap at its top stays under the 103 ms shortest certified dose.
+    assert CONFIG_PULSE_TOLERANCE_MS == 2.5
+    fields = fields_of(*truth)
+    intra, between, _ = gap_indices(fields)
+    for k, width_ms in [(intra[0], 22.5), (intra[0], 17.5), (between[0], 102.5),
+                        (between[0], 97.5)]:
+        segs = frame_segs(fields)
+        segs[k] = (1, width_ms)
+        assert announcement(decode_segs(segs, CFG)) == truth, (k, width_ms)
     edge = 20.0 + CONFIG_PULSE_TOLERANCE_MS
     assert announcement(frame_with_every_pulse_ms(edge)) == truth
     assert announcement(frame_with_every_pulse_ms(20.0 - CONFIG_PULSE_TOLERANCE_MS)) == truth
@@ -802,19 +813,35 @@ def test_the_tail_and_lead_edges_that_still_decode():
     segs = frame_segs(fields)
     segs[tail] = (1, 1400.0)                     # exactly the largest legal T_fault
     assert announcement(decode_segs(segs, CFG)) == truth
-    old = frame_segs(fields_of(2, True, False, None), tail_ms=102.6)
-    assert announcement(decode_segs(old, CFG)) == (2, True, False, None)
-    assert announcement(decode_segs(frame_segs(fields, lead_ms=102.6), CFG)) == truth
+    # CHANGED BY TASK 7 FIX ROUND 1 (review 1, I-2 and C-1): a three-field frame's tail was
+    # any HIGH over 102.5 ms. It must now last from CONFIG_OLD_TAIL_MIN_MS (300 ms) to under
+    # the 1400 ms of a generation-length tail; the box before Task 7 emitted 400 ms.
+    old_fields = fields_of(2, True, False, None)
+    assert CONFIG_OLD_TAIL_MIN_MS == 300.0
+    for tail_ms in (300.0, 1399.9):
+        old = frame_segs(old_fields, tail_ms=tail_ms)
+        assert announcement(decode_segs(old, CFG)) == (2, True, False, None)
+    for tail_ms in (102.6, 299.9, 1400.0):
+        events = decode_segs(frame_segs(old_fields, tail_ms=tail_ms), CFG)
+        assert isinstance(only_event(events), AnnouncementUnreadable), (tail_ms, events)
+    # Task 7 fix round 1: a frame's preamble must follow a lead of at least 1400 ms, unless
+    # the record starts inside it.
+    assert announcement(decode_segs(frame_segs(fields, lead_ms=1400.0), CFG)) == truth
+    events = decode_segs(frame_segs(fields, lead_ms=1399.9), CFG)
+    assert isinstance(only_event(events), AnnouncementUnreadable), events
 
 
-@pytest.mark.parametrize("lead_ms", [100.0, 102.5, 20.0])
-def test_the_rest_of_a_frame_after_a_field_gap_length_high_is_unreadable(lead_ms):
+@pytest.mark.parametrize("lead_ms", [20.0, 100.0, 102.5, 102.6, 103.0, 400.0, 1399.9, 1450.0])
+def test_the_rest_of_a_frame_is_unreadable_whatever_the_high_before_it(lead_ms):
     """A frame with 3 revolutions recorded from inside the field gap after its preamble opens
-    on [3, flags + 1, generation + 1] and the 1450 ms tail: a three-field frame's shape. The
-    decoder refuses a three-field frame with a generation-length tail whose preamble follows
-    a HIGH no longer than any gap inside a frame. A full frame after such a HIGH cannot be the
-    rest of a longer one, so a four-field frame, or a three-field frame with the old 400 ms
-    tail (an old record started inside its lead), still decodes."""
+    on [3, flags + 1, generation + 1] and the 1450 ms tail: a three-field frame's shape, and
+    never a frame a box emits (an old frame's tail is 400 ms, a new frame has four fields).
+    The decoder refuses it after any HIGH. CHANGED BY TASK 7 FIX ROUND 1 (review 1, C-1):
+    96af61c refused it only after a HIGH of at most 102.5 ms, a gap inside a frame; after a
+    longer one it announced (flags + 1, generation, None), and with a 103 ms field gap before
+    it, a Dose. A full four-field frame, or an old three-field one with its 400 ms tail,
+    decodes after a lead of 1400 ms or more, and since fix round 1 after no shorter HIGH whose
+    start the record saw."""
     for air, flt, gen in product((False, True), (False, True), range(8)):
         rest = fields_of(3, air, flt, gen)[1:]
         assert rest[0] == 3
@@ -822,13 +849,15 @@ def test_the_rest_of_a_frame_after_a_field_gap_length_high_is_unreadable(lead_ms
         assert not [e for e in events if isinstance(e, ConfigAnnouncement)], events
         assert any(isinstance(e, AnnouncementUnreadable) for e in events), events
         assert volume_ul(events, CFG) == 0.0
-        whole = fields_of(3, air, flt, gen)
-        assert announcement(decode_segs(frame_segs(whole, lead_ms=lead_ms), CFG)) == \
-            (3, air, flt, gen)
-        old = fields_of(3, air, flt, None)
-        assert announcement(decode_segs(frame_segs(old, lead_ms=lead_ms,
-                                                   tail_ms=OLD_TAIL_MS), CFG)) == \
-            (3, air, flt, None)
+        for fields in (fields_of(3, air, flt, gen), fields_of(3, air, flt, None)):
+            tail = TAIL_MS if len(fields) == 4 else OLD_TAIL_MS
+            events = decode_segs(frame_segs(fields, lead_ms=lead_ms, tail_ms=tail), CFG)
+            assert volume_ul(events, CFG) == 0.0
+            if lead_ms >= 1400.0:
+                assert announcement(events) == (3, air, flt, fields[3] - 1 if len(fields) == 4
+                                                else None)
+            else:
+                assert isinstance(only_event(events), AnnouncementUnreadable), events
 
 
 def test_an_unreadable_announcement_is_never_counted():

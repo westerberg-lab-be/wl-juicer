@@ -291,8 +291,17 @@ neither is guessable from the line.
 >   35.5 ms, the tail decoded as a dose: 100 µL at N = 2 at 1 kHz, and 50 and 100 µL at
 >   N = 1 and 2 under a 300 ms snapshot. **The tail is now at least the largest legal
 >   `T_fault`** (1450 ms, the lead's length), so a stretched last pulse can no longer
->   count volume: the tail is a FAULT on its own, whatever the pulse before it is recorded
->   as. **A stretched pulse anywhere in the frame makes it `AnnouncementUnreadable`**
+>   count volume: the tail is a FAULT on its own, however wide the pulse before it. That
+>   needs the tail to keep its width when that pulse widens, and until Task 7 fix round 1 a
+>   supervisor stall did not: every edge was timed from the frame's start, so a stall of d
+>   ms in the last pulse shortened the tail by d, and under the largest `T_fault` a 51 ms
+>   stall forged 200 µL (22 ms at HSI16's fast corner; review 1, I-1). **The supervisor now
+>   times every segment from the tick that ended the one before it** (ruling F-R10), so a
+>   stall lengthens the frame and never shortens a later segment.
+>   `test_no_late_tick_in_any_segment_of_any_frame_counts_a_dose` ends every segment of
+>   all 128 frames 1–103 ms late (Task 13's bound) and up to 300 ms, at DS12991's HSI16
+>   corners, and asserts no dose. **A stretched pulse anywhere in the frame makes it
+>   `AnnouncementUnreadable`**
 >   (Jake, §2.2.1), so the ≤ 35 ms premise is gone, and so is any announcement-correctness
 >   residual: a stretched pulse cannot make the decoder announce a wrong configuration
 >   either. `test_option_a_counts_nothing_however_long_the_last_pulse_is_recorded`
@@ -361,7 +370,8 @@ switch fitted), then the firmware's policy generation. The line then settles LOW
 > record-start sweep at every generation is the evidence).
 >
 > **A three-field frame is a record made before Task 7** (a 400 ms tail, no generation
-> field). It still decodes, with no generation (`policy_generation = None`).
+> field). It still decodes, with no generation (`policy_generation = None`), when its tail
+> lasts from 300 ms to under 1400 ms (below).
 >
 > **The field-count rule (added by Task 7).** Only a frame of exactly 3 fields, or exactly
 > 4 with a 4th field of 1–8 pulses, decodes. Any other preamble-anchored frame is a FAULT.
@@ -377,22 +387,46 @@ switch fitted), then the firmware's policy generation. The line then settles LOW
 >
 > **Out-of-spec frames are unreadable (Jake, 2026-11-07).** A frame is accepted only if
 > every config pulse and every gap in it is within its specified width, to
-> `CONFIG_PULSE_TOLERANCE_MS` = **2.5 ms** (`wl_juicer/witness.py` states the budget: a
-> 1 ms tick and a recorder timestamp of 1 ms or better each move an edge by up to 1 ms, and
-> 102.5 ms, a field gap at the top of the tolerance, stays under the shortest certified
-> dose, 103 ms). Otherwise the decoder reports an `AnnouncementUnreadable` and takes **no**
-> configuration from it; its span is a FAULT and it is never counted. Never a confident
-> wrong one. Three shapes count as out of spec besides a single width: a frame whose last
-> field is not closed by a HIGH longer than any gap inside a frame (its last pulse may have
-> been stretched into a terminator); a three-field frame with a tail of 1400 ms or more
-> whose preamble follows a HIGH no longer than such a gap (a record that starts in the
-> field gap after a 3-revolution frame's preamble sees exactly that, the frame's last three
-> fields); and a four-field frame whose tail is under 1400 ms. Every record made with the
-> three-field format decodes exactly as before: an uncommitted differential of the previous
-> decoder against this one, over every 0.5 ms record start and record end of all 16 old
-> frames at both periods (314 912 records), found no difference. A LOW wider than 35 ms but narrower than the box's 100 ms
-> terminator, with config traffic after it, is read as a stretched pulse, so the frame stays
-> in one piece and is unreadable rather than two frames.
+> `CONFIG_PULSE_TOLERANCE_MS` = **2.5 ms**. It must stay under 3 ms, so that 102.5 ms, a
+> field gap at the top of the tolerance, stays under the shortest certified dose, 103 ms.
+> Otherwise the decoder reports an `AnnouncementUnreadable` and takes **no** configuration
+> from it; its span is a FAULT and it is never counted. Never a confident wrong one.
+> **The tolerance's budget (Task 7 review 1, I-3).** DS12991 Rev 6 Table 38 (p.55) puts
+> HSI16 at −1.85/+1.55 % from nominal over 0–85 °C, so a 100 ms field gap lasts
+> 98.5–101.9 ms, and a correct frame reads correctly only if 100 ms × 1.885 % + J_edge +
+> r_rec ≤ 2.5 ms, i.e. **J_edge + r_rec ≤ 0.6 ms** (J_edge: the spread of CFG_PULSE's
+> edge latency within a frame; r_rec: the recorder's timestamp error). A 1 ms tick and a
+> 1 ms recorder do not meet it; plan Task 13 must show it, or accept the loss. It fails
+> safe: a correct frame that misses it is unreadable, never a wrong announcement or a dose.
+>
+> Five shapes count as out of spec besides a single width: **a frame whose preamble
+> follows an observed HIGH shorter than 1400 ms** (every frame's lead is longer, so it is
+> the rest of a frame cut by a widened pulse; Task 7 fix round 1's hunt found two late ticks
+> making such a rest announce a wrong configuration, and three making the field gap before
+> it a 50 µL dose); a frame whose last field is not closed by a HIGH longer than any gap
+> inside a frame (its last pulse may have been stretched into a terminator); **a
+> three-field frame with a tail of 1400 ms or more, after any HIGH** (no box emits one: it
+> is the last three fields of a 3-revolution frame, seen from a record that starts inside
+> the preamble, or after a wide preamble pulse ended the scan; review 1, C-1, where Task 7
+> first refused it only after a short HIGH, and the field gap before it then decoded as a
+> 50 µL dose); **a three-field frame with a tail under 300 ms** (it may be a four-field
+> frame whose generation field a widened pulse cut off, and would announce no generation;
+> review 1, I-2, which proposed 200 ms, but one late tick within Task 13's 103 ms bound
+> makes a field gap 203 ms); and a four-field frame whose tail is under 1400 ms. A record
+> that starts inside a frame's lead is exempt from the first: it sees any part of the lead.
+> A LOW wider than 35 ms but narrower than the box's 100 ms terminator, with config traffic
+> after it, is read as a stretched pulse, so the frame stays in one piece and is unreadable
+> rather than two frames.
+>
+> **Old records.** Every in-spec record made with the three-field format decodes exactly
+> as before: an uncommitted differential of the previous decoder against this one, over
+> every 0.5 ms record start and record end of all 16 old frames at both periods (314 912
+> records), found no difference, and review 1's own grid (222 112 records) none either.
+> **An old frame with an out-of-spec pulse or gap, a coarse recorder or a cold clock is now
+> unreadable** (Jake's rule): review 1's extended differential (8.58 M records, clock ×0.98
+> and ×1.03, recorder resolution 0–5 ms, doses after the frame) found 825 694 that differ,
+> and 11 392 of 19 520 glitched old frames. Every difference is a lost announcement; none
+> changes a volume or an announcement.
 
 > **A frame is terminated by an observed LOW longer than the config-pulse ceiling (35 ms) —
 > added 2026-09-12, because without it the format was ambiguous.** Task 3's review found that
@@ -703,14 +737,22 @@ enforced by the multiplexer, not by firmware discipline.
 > less: the frame's own 400 ms tail was such a HIGH, held off only by the pulse before it
 > staying under the ceiling, and a last pulse recorded at 35.5 ms made the tail count,
 > 100 µL at N = 2 at 1 kHz (§2.2). The tail is now at least the largest `T_fault`, a FAULT
-> on its own, and a frame with any out-of-spec pulse or gap is `AnnouncementUnreadable`
-> (§2.2.1), so the premise is gone. It cannot keep the discipline for N-2:
+> on its own, and the supervisor times it from the tick that ended the last pulse, so a
+> stall cannot shorten it (Task 7 fix round 1, ruling F-R10). A frame with any
+> out-of-spec pulse or gap is `AnnouncementUnreadable` (§2.2.1), so the premise is gone.
+> It cannot keep the discipline for N-2:
 >
 > - **N-2,** where the HIGH ends when the hardware gate opens, which the supervisor cannot
 >   see. N-2's committed case leaves a 200 ms HIGH after a 1-revolution announcement, the
 >   shape of a healthy dose at 1 kHz. It is pinned as a strict xfail at the box's own
 >   configuration (Task 9e item 2). Closing it needs the hardware to act: a gate-state
 >   input to the MCU, a hardware-made terminator, or a limit on the disarmed input.
+> - **Open (plan 2026-11-07 Task 7 fix round 1):** three late ticks in one frame. A late
+>   tick lengthens the segment it ends, so a field gap widened to 103 ms or more between two
+>   config pulses widened past 35 ms is such a HIGH, a 50 µL dose under a 1-revolution
+>   decoder, with all three within Task 13's 103 ms bound. It predates Task 7 (absolute
+>   timing reaches it with three late edges). It awaits a ruling: keep frames free of late
+>   ticks (Task 13), restart a frame after a late tick, or a decoder context rule.
 > - **Closed at fix round 3:** a record that starts inside the frame's last config pulse.
 >   There the frame's 400 ms tail is a continuous HIGH with an observed rise, and
 >   `config_frame` itself makes it. It counted at N = 2 at 1 kHz and N = 1–2 under a 300 ms

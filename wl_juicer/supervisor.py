@@ -65,7 +65,10 @@ CONFIG_LEAD_MS = MAX_T_FAULT_MS + CONFIG_LEAD_MARGIN_MS
 # counting only by the last pulse being recorded at 35 ms or less, so that the frame stayed
 # anchored and consumed the tail (the premise spec 2.2 and 4.3 stated). At the lead's
 # length, at least the largest legal T_fault plus the same margin, it is a Fault on its own
-# under any decoder config, whatever the pulse before it is recorded as.
+# under any decoder config, however wide the pulse before it. That holds on the wire because
+# FramePlayer times the tail from the tick that ended the last pulse (Task 7 fix round 1,
+# ruling F-R10): a stall that lengthens the pulse lengthens the frame, never shortens the
+# tail. At DS12991's fastest HSI16 corner (+2.05 %, -40-85 C) it is still 1420.9 ms.
 CONFIG_FRAME_TAIL_MS = CONFIG_LEAD_MS
 # The policy generation (firmware spec, Global Constraints): 0-7, bumped whenever arming
 # policy changes, 0 an untagged development build. The frame's fourth field carries it as
@@ -734,14 +737,22 @@ def rested_at(r: RevolutionMonitor, now_ms: int) -> bool:
 
 @dataclass(frozen=True)
 class FramePlayer:
-    """A frame on the line. `segments` are config_frame's (net level, ms) in whole ms, played
-    from `start_ms`. `then` holds the actions loop_step listed after the emit; they run on the
-    first tick at or after the frame's end. `gate_closed_seen` latches if any tick of the
-    frame reads the ARM gate closed; at the frame's end it cancels a pending arm (R2)."""
+    """A frame on the line. `segments` are config_frame's (net level, ms) in whole ms.
+    `segment` is the one playing, and `start_ms` the tick it started on: the frame's first
+    tick for segment 0, and for every later one the tick that ended the segment before it
+    (RE-ANCHORING, plan 2026-11-07 Task 7 fix round 1, ruling F-R10). A late tick therefore
+    lengthens the segment it ends by its lateness and never shortens a later one; the frame
+    grows by the stall. Timed from the frame's start instead, a stall in the last config
+    pulse shortened the tail by the stall, and under the largest legal T_fault a tail cut to
+    under 1400 ms was a Dose (Task 7 review 1, I-1). `then` holds the actions loop_step listed
+    after the emit; they run on the tick that ends the last segment. `gate_closed_seen`
+    latches if any tick of the frame reads the ARM gate closed; at the frame's end it cancels
+    a pending arm (R2)."""
     segments: tuple[tuple[int, int], ...]
     start_ms: int
     then: tuple
     gate_closed_seen: bool = False
+    segment: int = 0
 
 
 @dataclass(frozen=True)
@@ -784,15 +795,19 @@ def frame_segments(frame) -> tuple[tuple[int, int], ...]:
     return tuple((int(level), int(ms)) for level, ms in frame)
 
 
-def frame_level_at(player: FramePlayer, now_ms: int) -> int | None:
-    """The net level of the segment containing elapsed_ms(now_ms, start_ms), or None once
-    the frame has ended."""
-    e = elapsed_ms(now_ms, player.start_ms)
-    for level, ms in player.segments:
-        if e < ms:
-            return level
-        e -= ms
-    return None
+def frame_advance(player: FramePlayer, now_ms: int) -> tuple[FramePlayer, int | None]:
+    """The player after this tick, and the net level it plays, or None once the frame has
+    ended. A segment ends on the first tick at least its width after the tick it started on,
+    and the next starts on that same tick, so at most one segment ends per tick (every
+    segment is at least 1 ms)."""
+    level, ms = player.segments[player.segment]
+    if elapsed_ms(now_ms, player.start_ms) < ms:
+        return player, level
+    nxt = player.segment + 1
+    player = replace(player, segment=nxt, start_ms=now_ms)
+    if nxt == len(player.segments):
+        return player, None
+    return player, player.segments[nxt][0]
 
 
 def execute_actions(actions, now_ms: int, arm_sw: bool, cfg_net: int):
@@ -954,7 +969,7 @@ def _arm_policy(s: SupervisorState, inputs: ArmInputs, now_ms: int, policy_gener
     loop_step emits carry `policy_generation`."""
     loop, player, arm_sw, cfg_net = s.loop, s.player, s.arm_sw, s.cfg_net
     if player is not None:
-        level = frame_level_at(player, now_ms)
+        player, level = frame_advance(player, now_ms)
         if level is not None:
             if not inputs.gate_open:
                 player = replace(player, gate_closed_seen=True)

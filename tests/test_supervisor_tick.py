@@ -19,15 +19,17 @@ from wl_juicer.supervisor import (
     MAX_T_FAULT_MS,
     BatteryMonitor,
     BuildInfo,
+    FramePlayer,
     RawInputs,
     SupervisorState,
     config_frame,
     elapsed_ms,
+    frame_segments,
     preset_from_samples,
     preset_from_serial,
     supervisor_tick,
 )
-from wl_juicer.witness import ConfigAnnouncement, Transition, volume_ul
+from wl_juicer.witness import ConfigAnnouncement, Dose, Transition, decode, volume_ul
 
 from tests.supervisor_board import (
     ARMED_MS,
@@ -41,7 +43,7 @@ from tests.supervisor_board import (
     frame_ms,
     pack_samples,
 )
-from tests.test_supervisor import DEC_MAX, cfg, kinds_of
+from tests.test_supervisor import DEC, DEC_MAX, OWN_1KHZ, cfg, kinds_of
 
 MASK32 = 0xFFFF_FFFF
 BUILD = BuildInfo(0, "0.0.0-test")
@@ -148,16 +150,23 @@ def test_tick_measures_durations_from_now_ms_not_tick_count():          # Review
     # ticks at seeded-random spacing of 1-3 ms
     rng = random.Random(20261107)
     times = [0]
-    while times[-1] <= FRAME_MS + 3:
+    # each segment can end up to 2 ms late, and the next is timed from that tick
+    while times[-1] <= FRAME_MS + 3 * len(config_frame(cfg(1))):
         times.append(times[-1] + rng.randint(1, 3))
     timeline = cfg_net_at_ticks(times)
     changes = [t for (_, a), (t, b) in zip(timeline, timeline[1:]) if a != b]
     # Each segment's end is an edge. The last is the frame's own end, where the first tick at
     # or after it arms and returns the net HIGH (cfg_idle).
-    edges = list(itertools.accumulate(int(d) for _, d in config_frame(cfg(1))))
-    assert len(changes) == len(edges)
-    boundaries = list(zip(edges, changes))
-    assert all(0 <= seen - edge < 3 for edge, seen in boundaries)
+    durations = [int(d) for _, d in config_frame(cfg(1))]
+    assert len(changes) == len(durations)
+    # CHANGED BY PLAN 2026-11-07 TASK 7 FIX ROUND 1 (review 1 I-1, ruling F-R10): each segment
+    # is timed from the tick that ended the one before, so a late tick lengthens the segment
+    # it ends, by less than one tick spacing here, and never shortens the next. Before, each
+    # edge was timed from the frame's start (0 <= seen - edge < 3), and a late tick shortened
+    # the segment after it by its lateness. Counting ticks would make every segment 1-3 times
+    # too long.
+    played = [b - a for a, b in zip([times[0]] + changes, changes)]
+    assert all(0 <= p - d < 3 for p, d in zip(played, durations)), (played, durations)
 
 
 def test_a_frame_across_the_uint32_ms_wrap_plays_unchanged():          # Review Focus 1
@@ -323,6 +332,167 @@ def test_a_prompt_rearm_leads_from_the_change_frames_end_exactly():
     assert rearm_lead[1] - rearm_lead[0] == CONFIG_LEAD_MS
     # and the re-arm frame is then the default board's, so ARM rises at its end
     assert [t for t, level in board.arm_writes if level == 1][-1] == rearm_lead[0] + frame_ms()
+
+
+# ---------------------------------- plan 2026-11-07 Task 7 fix round 1: a late tick in a frame
+# Task 7 review 1, I-1. Every segment used to be timed from the frame's start, so a stall of d
+# ms that delayed the end of the last config pulse lengthened that pulse by d and shortened
+# the tail by d. Wider than CONFIG_PULSE_MAX_MS, the pulse ended the scan, and the tail was
+# judged alone: under DEC_MAX (T_fault 1400 ms) a 1450 - d ms HIGH from a LOW baseline was a
+# 200 uL Dose from a 51 ms stall, 29 ms at the fast corner of DS12991's 0-85 C HSI16 row and
+# 22 ms at the -40-85 C row's. RULING F-R10: re-anchor. Each segment is timed from the tick
+# that ended the one before it, the tail included, so a stall lengthens the segment it falls
+# in and never shortens a later one. Lengthening the tail alone was rejected: a longer stall
+# still wins.
+
+# Real ms per supervisor ms at DS12991 Rev 6 Table 38's HSI16 corners (p.55): fHSI16
+# 15.88-16.08 MHz at 30 C and 3.0 V (-0.75/+0.5 %), drift over temperature -1/+1 % (0-85 C)
+# or -2/+1.5 % (-40-85 C), drift over VDD -0.1/+0.05 %. A fast clock shortens every segment.
+CLOCK_SCALES = {
+    "fast -40-85C": 1 / 1.0205, "fast 0-85C": 1 / 1.0155, "nominal": 1.0,
+    "slow 0-85C": 1 / 0.9815, "slow -40-85C": 1 / 0.9715,
+}
+# A stall of up to 103 ms is Task 13's bound on the gap between ticks; beyond it, to 300 ms.
+STALLS_MS = list(range(1, 104)) + [110, 125, 150, 175, 200, 250, 300]
+ALL_SHAPES = [(rev, air, flt, gen) for rev in (1, 2, 3, 4) for air in (False, True)
+              for flt in (False, True) for gen in range(8)]
+
+
+def frame_of(truth):
+    rev, air, flt, gen = truth
+    return frame_segments(config_frame(cfg(rev, air, flt), gen))
+
+
+def play(truth, ticks_after):
+    """The frame of `truth` as supervisor_tick plays it. Its first tick, at 0, starts it (what
+    execute_actions leaves after an "emit" with nothing deferred); then it is ticked at the
+    times ticks_after(segs) yields, until the frame has ended. Returns (segs, the played
+    segments as (net level, ms))."""
+    segs = frame_of(truth)
+    s = replace(battery_settled_state(0), player=FramePlayer(segs, 0, ()), cfg_net=segs[0][0])
+    changes, level = [0], segs[0][0]
+    for t in ticks_after(segs):
+        s, o = supervisor_tick(s, GOOD_RAW, t, BUILD)
+        net = 1 - o.cfg_pulse_mcu
+        if net != level:
+            changes.append(t)
+            level = net
+        if s.player is None or s.player.segments is not segs:
+            break                       # the frame has ended; the next has begun, or none
+    else:
+        raise AssertionError("the frame did not end")
+    played = [(segs[i % len(segs)][0], b - a) for i, (a, b) in
+              enumerate(zip(changes, changes[1:]))]
+    return segs, played
+
+
+def every_ms_but_a_stall(k, stall_ms):
+    """Ticks every ms, except a stall of stall_ms: the tick that would end segment k, and the
+    stall_ms - 1 after it, never run."""
+    def ticks(segs):
+        end_k = sum(ms for _, ms in segs[:k + 1])
+        t = 1
+        while True:
+            if not end_k <= t < end_k + stall_ms:
+                yield t
+            t += 1
+    return ticks
+
+
+def only_where_segments_end(k, stall_ms):
+    """The ticks of every_ms_but_a_stall that can change the line: one at each segment's
+    end, segment k's stall_ms late, and one at each time a segment would end were the frame
+    timed from its start (before ruling F-R10), so that a player that is not re-anchored
+    shows it. Every other tick of a segment plays the level it already plays
+    (test_a_late_tick_lengthens_only_the_segment_it_ends checks that the two agree)."""
+    def ticks(segs):
+        reanchored, nominal, t, u = [], [], 0, 0
+        for i, (_, ms) in enumerate(segs):
+            t += ms + (stall_ms if i == k else 0)
+            u += ms
+            reanchored.append(t)
+            nominal.append(u)
+        end_k = nominal[k]
+        stalled = set(range(end_k, end_k + stall_ms))   # no tick runs in the stall
+        yield from sorted(set(reanchored) | (set(nominal) - stalled))
+    return ticks
+
+
+def stretched(segs, k, stall_ms):
+    return [(lvl, ms + (stall_ms if i == k else 0)) for i, (lvl, ms) in enumerate(segs)]
+
+
+SHAPES_DENSE = [(1, False, False, 0), (3, False, True, 2), (4, True, True, 7)]
+
+
+@pytest.mark.parametrize("truth", SHAPES_DENSE)
+def test_a_late_tick_lengthens_only_the_segment_it_ends(truth):
+    """Ticks every ms, and one stall in each segment in turn, ending it 1, 29, 51, 103 or 300
+    ms late: that segment plays that much longer and every other plays its own width. The
+    shortest frame, a 3-revolution one and the longest. The same frame ticked only where its
+    segments end plays the same."""
+    for k in range(len(frame_of(truth))):
+        for stall in (1, 29, 51, 103, 300):
+            segs, played = play(truth, every_ms_but_a_stall(k, stall))
+            assert played == stretched(segs, k, stall), (truth, k, stall, played)
+            assert play(truth, only_where_segments_end(k, stall))[1] == played
+
+
+def record_of(played, scale):
+    """The witness record of a played frame from an armed-LOW baseline at a clock scale; the
+    line stays LOW after the terminator (ARM is asserted, DOSE_PULSE idles LOW)."""
+    tr, t = [Transition(0.0, 0)], 1000.0
+    for level, ms in played:
+        tr.append(Transition(t, level))
+        t += ms * scale
+    return tr, t + 2000.0
+
+
+@pytest.mark.parametrize("rev, gen", [(rev, gen) for rev in (1, 2, 3, 4) for gen in range(8)])
+def test_no_late_tick_in_any_segment_of_any_frame_counts_a_dose(rev, gen):
+    """Every frame (here, 4 of the 128 per case), every segment of it ended late by every
+    stall in STALLS_MS, at every clock corner, under DEC_MAX, DEC and the box's own 1 kHz
+    decoder: never a Dose, never any volume, never a wrong announcement."""
+    n = 0
+    for air, flt in itertools.product((False, True), (False, True)):
+        truth = (rev, air, flt, gen)
+        for k in range(len(frame_of(truth))):
+            for stall in STALLS_MS:
+                segs, played = play(truth, only_where_segments_end(k, stall))
+                assert played == stretched(segs, k, stall), (truth, k, stall)
+                for scale in CLOCK_SCALES.values():
+                    tr, end = record_of(played, scale)
+                    for dec in (DEC_MAX, DEC, OWN_1KHZ):
+                        events = decode(tr, dec, record_end_ms=end)
+                        assert volume_ul(events, dec) == 0.0, (truth, k, stall, scale, events)
+                        assert not [e for e in events if isinstance(e, Dose)], events
+                        assert not [a for a in events if isinstance(a, ConfigAnnouncement)
+                                    and (a.revolutions_per_dose, a.air_sensor_fitted,
+                                         a.float_switch_fitted,
+                                         a.policy_generation) != truth], \
+                            (truth, k, stall, scale, events)
+                        n += 1
+    assert n == sum(len(frame_of((rev, air, flt, gen))) for air, flt in
+                    itertools.product((False, True), (False, True))) * len(STALLS_MS) * 15
+
+
+@pytest.mark.parametrize("scale_name, stall_ms", [
+    ("nominal", 51), ("fast 0-85C", 29), ("fast -40-85C", 22)])
+def test_review_1s_stalled_last_pulse_forges_nothing(scale_name, stall_ms):
+    """Review 1's forgeries, pinned: the last config pulse stalled by the smallest stall that
+    forged 200 uL under DEC_MAX at that clock (hunt/stall.py), ticked every ms. The tail
+    now plays its full 1450 ms after the late tick, a Fault under any decoder."""
+    for truth in [(rev, air, flt, gen) for rev in (1, 4) for air in (False, True)
+                  for flt in (False, True) for gen in (0, 7)]:
+        segs = frame_of(truth)
+        last = len(segs) - 3                      # ... last pulse, tail, terminator
+        assert segs[last] == (0, 20) and segs[last + 1] == (1, CONFIG_LEAD_MS)
+        _, played = play(truth, every_ms_but_a_stall(last, stall_ms))
+        assert played[last] == (0, 20 + stall_ms) and played[last + 1] == (1, CONFIG_LEAD_MS)
+        tr, end = record_of(played, CLOCK_SCALES[scale_name])
+        for dec in (DEC_MAX, DEC, OWN_1KHZ):
+            events = decode(tr, dec, record_end_ms=end)
+            assert volume_ul(events, dec) == 0.0, (truth, dec, events)
 
 
 def test_a_change_while_disarmed_leaves_the_line_high_for_as_long_as_it_stays_disarmed():

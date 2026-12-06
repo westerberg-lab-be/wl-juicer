@@ -22,8 +22,9 @@ The line is one digital channel. Design spec sections 2.2 and 2.2.1 define it:
     while otherwise HIGH    is HIGH, i.e. only while disarmed. Four fields since plan
                             2026-11-07 Task 7: preamble (3), revolutions, flags + 1,
                             policy generation + 1 (ConfigAnnouncement). A three-field
-                            frame is a record made before Task 7 and decodes with no
-                            generation. Any other field count is a Fault. A frame with
+                            frame is a record made before Task 7 (its tail 400 ms) and
+                            decodes with no generation. Any other field count is a
+                            Fault. A frame with
                             any pulse or gap outside its specified width, by more than
                             CONFIG_PULSE_TOLERANCE_MS, is AnnouncementUnreadable (Jake,
                             2026-11-07): no configuration is taken from it, and it is
@@ -68,6 +69,11 @@ CONFIG_TERMINATOR_MS = 100.0        # the LOW the box ends every frame with
 # emits 1450 ms, the lead's length; the 50 ms between is the lead's own margin, for the
 # supervisor's clock and the recorder (tests/test_supervisor_tick.py, I-2).
 CONFIG_GENERATION_TAIL_MIN_MS = 1400.0
+# A three-field frame (a box before Task 7) closed its last field with a 400 ms tail. The
+# decoder requires at least CONFIG_OLD_TAIL_MIN_MS (Task 7 review 1, I-2, and fix round 1's
+# hunt; see _out_of_spec) and refuses CONFIG_GENERATION_TAIL_MIN_MS or more (C-1).
+CONFIG_OLD_TAIL_MS = 400.0
+CONFIG_OLD_TAIL_MIN_MS = 300.0
 CONFIG_GENERATION_FIELD_MAX_PULSES = 8      # generation 0-7, sent as generation + 1 pulses
 # THE TOLERANCE. Every pulse and gap must be within this of its specified width. It is chosen
 # between two bounds:
@@ -78,18 +84,24 @@ CONFIG_GENERATION_FIELD_MAX_PULSES = 8      # generation 0-7, sent as generation
 #     board's 1 kHz step clock). Nothing that links config traffic below
 #     (CONFIG_GAP_MAX_MS) can therefore be a certified dose. A 25 ms pulse, 5 ms over, must
 #     already be out of spec (Jake's check).
-#   * Above what a correct frame's edges move by on the way to the record: the supervisor
-#     places each edge on a 1 ms tick (a tick up to 1 ms late moves an edge by up to 1 ms),
-#     and a recorder that timestamps each edge to 1 ms or better moves a measured width by up
-#     to 1 ms more. HSI16's error on a 20 ms pulse is a few tenths of a ms. That is about
-#     2.2 ms on a pulse. On a 100 ms field gap the clock's share is larger (1 ms at 1 %), so
-#     the budget there is tight: plan Task 13 must cite DS12991's HSI16 accuracy against it.
+#   * Above what a correct frame's widths move by on the way to the record. That budget
+#     does not close on a field gap as the supervisor stands (Task 7 review 1, I-3). DS12991
+#     Rev 6 Table 38 (p.55) puts HSI16 at 15.88-16.08 MHz at 30 C and 3.0 V (-0.75/+0.5 %),
+#     drifting -1/+1 % over 0-85 C (-2/+1.5 % over -40-85 C) and -0.1/+0.05 % over VDD:
+#     -1.85/+1.55 % in a lab. A 100 ms field gap then lasts 98.5-101.9 ms, so
+#         100 ms x 1.885 % + J_edge + r_rec <= 2.5 ms,  i.e.  J_edge + r_rec <= 0.6 ms,
+#     where J_edge is the largest difference in CFG_PULSE's edge latency within one frame
+#     and r_rec the recorder's timestamp error. A 1 ms tick's lateness and a 1 ms recorder
+#     (3.9 ms with the clock) do not meet it, and an integer-ms recorder can read 101.9 ms
+#     only as 101 or 102, leaving J_edge <= 0.1 ms. Plan Task 13 must show the condition
+#     (CFG_PULSE written with sub-0.1 ms jitter, e.g. first in the tick or by output
+#     compare) or accept the loss. It fails safe: a correct frame that misses it is
+#     AnnouncementUnreadable, never a wrong announcement and never a Dose. On a 20 ms pulse
+#     the clock's share is 0.4 ms. The tolerance stays 2.5 ms: it cannot pass 3 ms (above).
 CONFIG_PULSE_TOLERANCE_MS = 2.5
 # The longest HIGH inside a frame, a field gap at the top of its tolerance. A frame's last
-# field is accepted only when a longer HIGH (the tail) closes it, and a preamble after a HIGH
-# no longer than this is checked for being the rest of a frame whose start the record missed
-# (_out_of_spec): otherwise the record cannot tell those frames from one whose last pulse was
-# stretched into a terminator, or from the rest of one it saw only part of.
+# field is accepted only when a longer HIGH (the tail) closes it (_out_of_spec): otherwise the
+# record cannot tell the frame from one whose last pulse was stretched into a terminator.
 CONFIG_GAP_MAX_MS = CONFIG_FIELD_GAP_MS + CONFIG_PULSE_TOLERANCE_MS
 # A LOW wider than CONFIG_PULSE_MAX_MS but narrower than this, with config traffic after it (a
 # HIGH no longer than CONFIG_GAP_MAX_MS, then another LOW narrower than this), is a stretched
@@ -157,10 +169,17 @@ CONFIG_STRETCHED_PULSE_MAX_MS = CONFIG_TERMINATOR_MS - CONFIG_PULSE_TOLERANCE_MS
 # staying under CONFIG_PULSE_MAX_MS. Recorded at 35.5 ms, the tail decoded as a Dose (100 uL
 # at 2 revolutions and 1 kHz). OPTION (A) IS ADOPTED (plan 2026-11-07 Task 7): the tail is at
 # least the largest legal T_fault (CONFIG_GENERATION_TAIL_MIN_MS; the box emits 1450 ms), so
-# it is a Fault on its own whatever the pulse before it is recorded as, and the volume premise
-# is gone. A frame with any out-of-spec pulse or gap is AnnouncementUnreadable (Jake), so no
-# announcement-correctness residual remains either: a stretched pulse cannot make the decoder
-# announce a wrong configuration.
+# it is a Fault on its own however wide the pulse before it, and the volume premise is gone.
+# That needs the tail to keep its width when the pulse before it is widened. A recorder's
+# widening does; a supervisor stall did not, until Task 7 fix round 1: every edge was timed
+# from the frame's start, so a stall that lengthened the last pulse by d shortened the tail
+# by d, and under DEC_MAX a 51 ms stall forged 200 uL (review 1, I-1). Since ruling F-R10
+# each segment is timed from the tick that ended the one before it
+# (supervisor.FramePlayer), so a stall lengthens the frame and never shortens the tail. A
+# frame with any out-of-spec pulse or gap is AnnouncementUnreadable (Jake). One widened
+# pulse or gap never makes the decoder announce a wrong configuration; two can only when one
+# of them is widened by more than the longest gap between ticks Task 13 allows (103 ms),
+# which no late tick does (task-7-report.md, fix round 1's hunt).
 STEPS_PER_REVOLUTION = 200
 DOSE_SHORTFALL_STEPS = 97     # a certified HIGH is at most 96.5 steps short of 200N
 BOARD_REVOLUTION_PERIOD_MS = 200.0  # _place_step_clock: STEP_CLK = 4.096 MHz / 4096
@@ -390,13 +409,16 @@ class AnnouncementUnreadable:
     HIGH run before it (the lead) to a Fault that ends at the terminator: the box was disarmed
     for all of it. That Fault comes first in the event list, then this event.
 
-    Out of spec includes three things that are not a single width. A frame whose last field
-    is not closed by a HIGH longer than CONFIG_GAP_MAX_MS: its last pulse may have been
-    stretched into what looks like a terminator. A three-field frame with a tail of at least
-    CONFIG_GENERATION_TAIL_MIN_MS whose preamble does not follow a HIGH longer than
-    CONFIG_GAP_MAX_MS: the record may have started inside a four-field frame, after its real
-    preamble, so the fields it sees are not the frame's. And a four-field frame whose tail is
-    shorter than CONFIG_GENERATION_TAIL_MIN_MS.
+    Out of spec includes five things that are not a single width. A frame whose preamble
+    follows a HIGH, its start observed, shorter than CONFIG_GENERATION_TAIL_MIN_MS: every
+    frame's lead is longer, so it is the rest of a frame (Task 7 fix round 1). A frame whose
+    last field is not closed by a HIGH longer than CONFIG_GAP_MAX_MS: its last pulse may have
+    been stretched into what looks like a terminator. A three-field frame with a tail of at least
+    CONFIG_GENERATION_TAIL_MIN_MS, after any HIGH: no box emits one, and it is the shape of
+    the last three fields of a 3-revolution frame (Task 7 review 1, C-1). A three-field frame
+    with a tail under CONFIG_OLD_TAIL_MIN_MS: it may be a generation-0 frame whose one
+    generation pulse was recorded as a terminator (review 1, I-2). And a four-field frame
+    whose tail is shorter than CONFIG_GENERATION_TAIL_MIN_MS.
 
     end_ms is the terminator's start."""
     start_ms: float
@@ -465,8 +487,9 @@ def _pulse_like(iv: list[_Interval], width: list[float], is_short_low: list[bool
     return out
 
 
-def _out_of_spec(width: list[float], start_idx: int, fields: list[int], lows: list[int],
-                 intra: list[int], closers: list[int], ended_mid_field: bool) -> str | None:
+def _out_of_spec(iv: list[_Interval], width: list[float], start_idx: int, fields: list[int],
+                 lows: list[int], intra: list[int], closers: list[int],
+                 ended_mid_field: bool) -> str | None:
     """Why a preamble-anchored, terminated frame of a legal field count breaks Jake's rule,
     or None if every pulse and gap is within CONFIG_PULSE_TOLERANCE_MS of its width."""
     tol = CONFIG_PULSE_TOLERANCE_MS
@@ -492,22 +515,52 @@ def _out_of_spec(width: list[float], start_idx: int, fields: list[int], lows: li
     if len(fields) == 4 and tail < CONFIG_GENERATION_TAIL_MIN_MS:
         return (f"the tail lasts {tail:g} ms, under the {CONFIG_GENERATION_TAIL_MIN_MS:g} ms a "
                 f"four-field frame's tail must last")
-    # THE LEAD. A preamble after a HIGH no longer than a gap inside a frame may not be the
-    # frame's preamble: the record may have started inside a frame (in a field gap, or in
-    # the pulse before one), or a pulse wider than CONFIG_STRETCHED_PULSE_MAX_MS may have cut
-    # it. Of the fields that follow, only one shape can be the rest of a correct frame read
-    # wrongly: three fields and a tail of at least CONFIG_GENERATION_TAIL_MIN_MS, which is a
-    # four-field frame whose revolutions field (3 pulses) was read as the preamble. The rest
-    # of a four-field frame never has four fields, and the rest of a three-field frame (a
-    # record made before Task 7, with a 400 ms tail) never has three. So only that shape is
-    # refused here, and a record that starts in the last 102.5 ms of an old frame's lead
-    # decodes exactly as it did.
-    lead = width[start_idx - 1]
-    if lead <= CONFIG_GAP_MAX_MS and len(fields) == 3 and tail >= CONFIG_GENERATION_TAIL_MIN_MS:
-        return (f"the HIGH before the preamble lasts {lead:g} ms, no longer than a gap inside "
-                f"a frame ({CONFIG_GAP_MAX_MS:g} ms), and three fields with a "
-                f"{tail:g} ms tail follow it: they may be the last three fields of a "
-                f"four-field frame whose start the record does not show")
+    # A THREE-FIELD FRAME'S TAIL (Task 7 review 1, I-2). A generation-0 frame has one
+    # generation pulse. Recorded wider than CONFIG_PULSE_MAX_MS it ends the scan, and the
+    # field gap before it, if it was recorded over CONFIG_GAP_MAX_MS, closes [3, revolutions,
+    # flags + 1] as a three-field frame: the right configuration with generation None, which
+    # is wrong. The same happens when a generation pulse that is not the last is widened past
+    # CONFIG_STRETCHED_PULSE_MAX_MS, and when an intra-field gap closes a cut field. A box
+    # before Task 7 emitted a 400 ms tail, so a three-field frame's tail must last at least
+    # CONFIG_OLD_TAIL_MIN_MS. Review 1 proposed 200 ms; since re-anchoring a late tick
+    # lengthens a gap by up to the longest gap between ticks, and Task 13 bounds that at
+    # 103 ms, a field gap reaches 203 ms. 300 ms leaves the old 400 ms tail 25 % of margin
+    # and puts the hazard out of reach of one late tick per gap.
+    if len(fields) == 3 and tail < CONFIG_OLD_TAIL_MIN_MS:
+        return (f"three fields with a {tail:g} ms tail, under the {CONFIG_OLD_TAIL_MIN_MS:g} ms "
+                f"a three-field frame's tail must last: the last field may be a generation "
+                f"field whose one pulse was recorded as a terminator")
+    # THE LEAD (Task 7 fix round 1, found by its pairs hunt). Every frame a box emits starts
+    # after a HIGH of at least CONFIG_GENERATION_TAIL_MIN_MS: config_frame's lead is 1450 ms,
+    # and the HIGH before a re-announcement only runs longer. A preamble after a shorter HIGH
+    # whose start the record saw is therefore not a frame's start. It is the rest of a frame
+    # whose first part a LOW wider than CONFIG_STRETCHED_PULSE_MAX_MS cut off (a late tick
+    # in a config pulse, since re-anchoring), split into four fields by a gap a second late
+    # tick widened to a field gap's width. Read as a frame, it announced a wrong
+    # configuration, and with a third late tick widening the field gap before it past
+    # min_dose_ms, that gap was a Dose: 50 uL from a 3-revolution frame whose third preamble
+    # pulse ended 16 ms late, the gap after it 3 ms late and an intra-field gap of the
+    # generation field 80 ms late. A HIGH the record starts inside is exempt: a record that
+    # starts in a frame's lead sees any part of it, and the frame after it is the frame.
+    lead = start_idx - 1
+    if lead >= 0 and iv[lead].observed_start and width[lead] < CONFIG_GENERATION_TAIL_MIN_MS:
+        return (f"the HIGH before the preamble lasts {width[lead]:g} ms, shorter than any "
+                f"frame's lead ({CONFIG_GENERATION_TAIL_MIN_MS:g} ms or more): the fields "
+                f"after it are the rest of a frame, not a frame")
+    # THE REST OF A FRAME (Task 7 review 1, C-1). A three-field frame with a tail of at least
+    # CONFIG_GENERATION_TAIL_MIN_MS is never a frame a box emits: a frame from before Task 7
+    # has a 400 ms tail, and one since has four fields. It is the shape of the last three
+    # fields of a 3-revolution frame ([3, flags + 1, generation + 1] and the tail) whose
+    # revolutions field was read as the preamble: the record started inside the real
+    # preamble or the field gap after it, or a preamble pulse wider than CONFIG_PULSE_MAX_MS
+    # ended the scan before it. Read as a frame, it announced (flags + 1, generation, None)
+    # and, by consuming the frame's second half, left the field gap before it a lone HIGH,
+    # a Dose (50 uL from a 103 ms gap under a 1-revolution decoder). 96af61c refused the
+    # shape only after a HIGH of at most CONFIG_GAP_MAX_MS; it is now refused after any.
+    if len(fields) == 3 and tail >= CONFIG_GENERATION_TAIL_MIN_MS:
+        return (f"three fields with a {tail:g} ms tail: the last three fields of a "
+                f"four-field frame, not a frame (a three-field frame's tail is "
+                f"{CONFIG_OLD_TAIL_MS:g} ms)")
     return None
 
 
@@ -580,11 +633,13 @@ def _config_frames(
         with one stays one attempt. An attempt that starts at such a LOW and is not anchored
         is dropped without skipping past its span, so every short LOW after it is tried as
         before.
-      * The width checks need the last field closed by a tail longer than any gap inside a
-        frame, and refuse a three-field frame with a generation-length tail whose preamble
-        follows a HIGH no longer than such a gap (it may be the rest of a four-field frame;
-        see _out_of_spec). Neither was checked before, and a frame the box emits always
-        passes both.
+      * The width checks need a lead of at least CONFIG_GENERATION_TAIL_MIN_MS before the
+        preamble (unless the record starts inside it), the last field closed by a tail
+        longer than any gap inside a frame, and a three-field frame's tail from
+        CONFIG_OLD_TAIL_MIN_MS to under
+        CONFIG_GENERATION_TAIL_MIN_MS (shorter, it may be a four-field frame that lost its
+        generation pulse; longer, the rest of a four-field frame; see _out_of_spec). None
+        was checked before, and a frame any box emits passes them all.
     """
     n = len(iv)
     width = [x.end - x.start for x in iv]
@@ -639,7 +694,7 @@ def _config_frames(
         legal_count = (len(fields) == 3 or (
             len(fields) == 4 and fields[3] <= CONFIG_GENERATION_FIELD_MAX_PULSES))
         if frame_closed and legal_count:
-            reason = _out_of_spec(width, start_idx, fields, lows, intra, closers,
+            reason = _out_of_spec(iv, width, start_idx, fields, lows, intra, closers,
                                   ended_mid_field)
             if reason is None:
                 # I6: fields[2] == 0 would make flags == -1, and Python's infinite-

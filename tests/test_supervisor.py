@@ -364,28 +364,28 @@ def test_the_frame_owns_its_lead_and_its_terminator():
         assert tr[0].t_ms == 500.0
 
 
-@pytest.mark.parametrize("lead_ms, forges", [
-    (100.0, False),     # under min_dose_ms (103 ms at 1 rev, 1 kHz): a ShortHigh
-    (103.0, True),      # min_dose_ms itself
-    (200.0, True),      # a 1-revolution dose's own width
-    (399.0, True),      # one millisecond under T_fault
-])
-def test_a_lead_shorter_than_t_fault_would_forge_a_dose(lead_ms, forges):
-    """Why the lead must be >= T_fault: shorter, and the decoder reads it as a delivery.
+@pytest.mark.parametrize("lead_ms", [100.0, 103.0, 200.0, 399.0, 1399.0])
+def test_a_lead_shorter_than_t_fault_no_longer_forges_a_dose(lead_ms):
+    """Why the lead must be >= T_fault: shorter, and the decoder read it as a delivery.
 
-    Task 9e item 1 changed the 100 ms case this test was written around. The decoder now
-    refuses a HIGH under min_dose_ms, so a 100 ms lead decodes as a ShortHigh: refused,
-    and left in the record as evidence of a supervisor fault. That does not retire the
-    T_fault rule. A lead from min_dose_ms up to T_fault still forges a dose."""
+    Task 9e item 1 changed the 100 ms case this test was written around: a HIGH under
+    min_dose_ms decodes as a ShortHigh. A lead from min_dose_ms (103 ms at 1 rev, 1 kHz) up
+    to T_fault (400 ms) still forged a dose, which is why config_frame's lead is 1450 ms.
+    CHANGED BY PLAN 2026-11-07 TASK 7 FIX ROUND 1: the decoder also refuses a frame whose
+    preamble follows an observed HIGH shorter than any frame's lead (1400 ms or more). That
+    shape is the rest of a frame cut by a widened pulse, and two or three late ticks made it
+    announce a wrong configuration and forge a Dose. Such a frame is now
+    AnnouncementUnreadable, its lead a Fault, and no lead forges anything. The supervisor's
+    rule stands: the decoder's check is a second line, and the box's own frame must still
+    lead with more than T_fault."""
     config = cfg(1)
     assert (config.min_dose_ms, config.t_fault_ms) == (103.0, 400.0)
     frame = [(1, lead_ms)] + config_frame(config)[1:]
     tr = [Transition(0.0, 0)] + frame_to_transitions(frame, 1000.0)
     events = decode(tr, config, record_end_ms=tr[-1].t_ms + 1000.0)
-    assert any(isinstance(e, Dose) for e in events) is forges
-    if not forges:
-        assert ShortHigh(start_ms=1000.0, end_ms=1000.0 + lead_ms) in events
-        assert volume_ul(events, config) == 0.0
+    assert [type(e) for e in events] == [Fault, AnnouncementUnreadable], events
+    assert events[0].start_ms == 1000.0
+    assert volume_ul(events, config) == 0.0
 
 
 OPTION_A_CONFIGS = [cfg(2), cfg(1, period=300.0), cfg(2, period=300.0), cfg(1),
@@ -417,6 +417,143 @@ def test_option_a_counts_nothing_however_long_the_last_pulse_is_recorded(config,
         assert volume_ul(events, dec) == 0.0, events
         assert not [e for e in events if isinstance(e, (Dose, ConfigAnnouncement))], events
         assert any(isinstance(e, AnnouncementUnreadable) for e in events), events
+
+
+# Task 7 review 1, C-1 (Critical). The rest of a 3-revolution frame, [3, flags + 1,
+# generation + 1] and the 1450 ms tail, has a three-field frame's shape. 96af61c refused it
+# only after a HIGH of at most 102.5 ms, a gap inside a frame. After a longer HIGH it was a
+# confident announcement: that consumed the frame's second half and left the field gap before
+# it a lone HIGH from a LOW baseline, a Dose. d237942 read the same stretch of an old frame as
+# two Faults. Every three-field frame with a generation-length tail is now unreadable.
+REV3_TRUTHS = [(3, air, flt, gen) for air in (False, True) for flt in (False, True)
+               for gen in range(8)]
+
+
+def wrong_announcements(events, truth):
+    return [a for a in events if isinstance(a, ConfigAnnouncement)
+            and (a.revolutions_per_dose, a.air_sensor_fitted, a.float_switch_fitted,
+                 a.policy_generation) != truth]
+
+
+def rev3_frame(truth, gap_ms, third_pulse_ms=20.0):
+    """config_frame at a 3-revolution truth, its third preamble pulse lasting third_pulse_ms
+    and the field gap after the preamble gap_ms. Segment 5 is the third preamble pulse and
+    segment 6 that gap (lead, P, g, P, g, P, gap)."""
+    rev, air, flt, gen = truth
+    frame = config_frame(cfg(rev, air, flt), gen)
+    assert frame[5] == (0, 20.0) and frame[6] == (1, 100.0)
+    frame[5], frame[6] = (0, third_pulse_ms), (1, gap_ms)
+    return frame
+
+
+@pytest.mark.parametrize("gap_ms", [102.6, 103.0, 150.0, 400.0])
+def test_a_record_from_inside_the_third_preamble_pulse_never_announces_the_rest(gap_ms):
+    """Review 1's case A. The record starts inside the third preamble pulse (every 0.5 ms of
+    it), and the field gap after it lasts gap_ms. 96af61c announced (flags + 1, generation,
+    None) in 32 of 32 configurations, e.g. (3, False, False, 0) as (1, False, False, None)."""
+    n = 0
+    for truth in REV3_TRUTHS:
+        full = ([Transition(0.0, 0)]
+                + frame_to_transitions(rev3_frame(truth, gap_ms), start_ms=1000.0))
+        p3_start, p3_end = full[6].t_ms, full[7].t_ms
+        assert (full[6].level, p3_end - p3_start) == (0, 20.0)
+        t = p3_start + 0.5
+        while t < p3_end:
+            tr = [Transition(t, 0)] + full[7:]
+            for dec in decoders_for(*truth[:3]):
+                events = decode(tr, dec, record_end_ms=full[-1].t_ms + 1000.0)
+                assert not wrong_announcements(events, truth), (truth, t, events)
+                assert volume_ul(events, dec) == 0.0, (truth, t, events)
+                n += 1
+            t += 0.5
+    assert n == 32 * 39 * 5
+
+
+@pytest.mark.parametrize("gap_ms", [103.0, 115.0, 150.0])
+def test_a_record_from_inside_a_long_field_gap_never_announces_the_rest(gap_ms):
+    """Review 1's case A2: the record starts inside that field gap, with more than 102.5 ms
+    of it left to see, at every 0.5 ms that leaves that much."""
+    for truth in REV3_TRUTHS:
+        full = ([Transition(0.0, 0)]
+                + frame_to_transitions(rev3_frame(truth, gap_ms), start_ms=1000.0))
+        g_start, g_end = full[7].t_ms, full[8].t_ms
+        t = g_start + 0.5
+        while g_end - t > 102.5:
+            tr = [Transition(t, 1)] + full[8:]
+            for dec in decoders_for(*truth[:3]):
+                events = decode(tr, dec, record_end_ms=full[-1].t_ms + 1000.0)
+                assert not wrong_announcements(events, truth), (truth, t, events)
+                assert volume_ul(events, dec) == 0.0, (truth, t, events)
+            t += 0.5
+
+
+@pytest.mark.parametrize("gap_ms", [103.0, 200.0, 600.0])
+@pytest.mark.parametrize("third_pulse_ms", [36.0, 40.0, 60.0])
+def test_a_wide_third_preamble_pulse_and_a_long_gap_count_nothing(third_pulse_ms, gap_ms):
+    """Review 1's case B, a full record. The third preamble pulse, wider than
+    CONFIG_PULSE_MAX_MS, ended the scan; the rest decoded as a three-field announcement, and
+    the field gap between them was a Dose: 50 uL under both 1-revolution decoders in 32 of 32
+    frames at 103 ms, and 150 uL under the box's own 3-revolution snapshot at 600 ms."""
+    for truth in REV3_TRUTHS:
+        tr = ([Transition(0.0, 0)]
+              + frame_to_transitions(rev3_frame(truth, gap_ms, third_pulse_ms), 1000.0))
+        for dec in decoders_for(*truth[:3]):
+            events = decode(tr, dec, record_end_ms=tr[-1].t_ms + 1000.0)
+            assert volume_ul(events, dec) == 0.0, (truth, dec, events)
+            assert not [e for e in events if isinstance(e, Dose)], (truth, dec, events)
+            assert not wrong_announcements(events, truth), (truth, dec, events)
+            assert any(isinstance(e, AnnouncementUnreadable) for e in events), events
+
+
+# Task 7 review 1, I-2. A generation-0 frame has one generation pulse. Recorded wider than
+# CONFIG_PULSE_MAX_MS, it ends the scan; with the field gap before it over 102.5 ms, that gap
+# closed [3, revolutions, flags + 1] as a three-field frame's tail, and 96af61c announced the
+# right revolutions and flags with generation None ("made before Task 7"). A three-field
+# frame's tail must now last at least CONFIG_OLD_TAIL_MIN_MS, 300 ms; the box before Task 7
+# emitted 400 ms. Review 1 proposed 200 ms, but since re-anchoring one late tick of up to
+# Task 13's 103 ms makes a field gap 203 ms.
+@pytest.mark.parametrize("gap_ms", [102.6, 103.0, 110.0, 150.0, 199.5, 200.0, 203.0, 299.5])
+@pytest.mark.parametrize("last_pulse_ms", [36.0, 40.0, 60.0, 97.0, 150.0])
+def test_a_generation_0_frame_never_announces_no_generation(last_pulse_ms, gap_ms):
+    for rev, air, flt in product((1, 2, 3, 4), (False, True), (False, True)):
+        frame = config_frame(cfg(rev, air, flt), 0)
+        last = max(i for i, (level, ms) in enumerate(frame) if level == 0 and ms == 20.0)
+        assert frame[last - 1] == (1, 100.0)          # the field gap before the generation
+        frame[last - 1], frame[last] = (1, gap_ms), (0, last_pulse_ms)
+        tr = [Transition(0.0, 0)] + frame_to_transitions(frame, 1000.0)
+        for dec in decoders_for(rev, air, flt):
+            events = decode(tr, dec, record_end_ms=tr[-1].t_ms + 1000.0)
+            assert not wrong_announcements(events, (rev, air, flt, 0)), (rev, dec, events)
+            assert any(isinstance(e, AnnouncementUnreadable) for e in events), events
+            assert volume_ul(events, dec) == 0.0, events
+
+
+# Task 7 fix round 1's own hunt (task-7-report.md): every segment of every frame widened, in
+# pairs and threes. Since re-anchoring a late tick widens the segment it ends by up to the
+# longest gap between ticks (Task 13: 103 ms) and shifts nothing after it. A config pulse
+# widened past CONFIG_STRETCHED_PULSE_MAX_MS ends the scan, and the rest of the frame was read
+# afresh: an intra-field gap widened to a field gap's width split a field, the rest had four
+# fields, and it announced a wrong configuration, e.g. (3, False, False, 1) as (1, False,
+# False, 0). With the field gap before that rest widened past min_dose_ms as well, that gap
+# was a lone HIGH from a LOW baseline: a 50 uL Dose under a 1-revolution decoder. The decoder
+# now refuses a frame whose preamble follows an observed HIGH shorter than any lead.
+@pytest.mark.parametrize("third_pulse_ms", [36.0, 98.0, 123.0])
+@pytest.mark.parametrize("gap_ms", [100.0, 103.0, 203.0])
+@pytest.mark.parametrize("intra_ms", [97.5, 100.0, 102.5])
+def test_three_late_ticks_in_one_frame_forge_nothing_and_announce_nothing_wrong(
+        third_pulse_ms, gap_ms, intra_ms):
+    for rev, air, flt, gen in product((3,), (False, True), (False, True), range(1, 8)):
+        frame = config_frame(cfg(rev, air, flt), gen)
+        last_field = [i for i, (level, ms) in enumerate(frame) if level == 0 and ms == 20.0]
+        intra = last_field[-1] - 1                       # the generation field's last gap
+        assert frame[intra] == (1, 20.0) and frame[5] == (0, 20.0) and frame[6] == (1, 100.0)
+        frame[5], frame[6], frame[intra] = (0, third_pulse_ms), (1, gap_ms), (1, intra_ms)
+        tr = [Transition(0.0, 0)] + frame_to_transitions(frame, 1000.0)
+        for dec in decoders_for(rev, air, flt):
+            events = decode(tr, dec, record_end_ms=tr[-1].t_ms + 1000.0)
+            assert volume_ul(events, dec) == 0.0, (gen, dec, events)
+            assert not [e for e in events if isinstance(e, Dose)], events
+            assert not wrong_announcements(events, (rev, air, flt, gen)), events
 
 
 @pytest.mark.parametrize("config, t_ms", [
