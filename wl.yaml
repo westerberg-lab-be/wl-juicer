@@ -37,15 +37,19 @@ status:
     the preconditions for fitting it in spec Sec.6.4. The supervisor firmware has an
     approved design (C on the placed STM32G030, a one-way isolated status link to
     the experiment computer, one-way taps of STEP and the ARM gate) and a 17-task
-    plan; Tasks 1, 2, 4 and 5 are built and reviewed (the tick, the gate input,
-    the overflow and revolution counters, and a battery check that fails safe on a
-    bad calibration word, a dead reference or an open divider resistor). No PCB layout yet, nothing ordered, nothing built.
+    plan; Tasks 1, 2 and 4-7 are built and reviewed in the Python model (the tick,
+    the gate input, the counters, a battery check that fails safe, the reasons and
+    status line, and the announcement: every arm is announced, a stall past 103 ms
+    replays the frame, and the platform must bound the gate's unread window under
+    103 ms through the IWDG; one named residual after a reset can announce the
+    previous generation once, with the truth following before the arm). The owner
+    has chosen two port-less Sony NP-F packs, ideal-diode ORed and charged off the
+    box, and a 50 % motor hold between doses (Step 9e, designed, not yet built). No
+    PCB layout yet, nothing ordered, nothing built.
   next: >-
-    Firmware Tasks 6-7 (reasons and status line; the announcement change), then
-    its hardware, C core, platform and flash tasks (Task 3 is deferred with the
-    air sensor). Open for the owner:
-    the motor driver holds about 1.36 A between doses, so the 27 h runtime figure
-    may be about 4.9 h and the pass devices run warm continuously. Then the change-while-armed
+    Step 9e (50 % hold, dual NP-F battery entry, charger deleted), waiting on
+    ADI's LTC4412HV datasheet; then the firmware's hardware, C core, platform and
+    flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
     stop-ring and supply measurements gate ordering more. Then netlist contract
     tests, BOM lock and its human sign-off gate, then layout. Alongside it,
