@@ -1,5 +1,5 @@
 # tests/policy_vectors.py
-"""Input vectors for holding the C core to the Python policy (plan 2026-11-07 Task 11).
+"""Input vectors for holding the C core to the Python policy (plan 2026-11-07 Tasks 11, 12).
 
 Each generator yields inputs only; the expected outputs are always computed from
 wl_juicer.supervisor and wl_juicer.status_link at test time, never stored, so the Python stays
@@ -9,12 +9,28 @@ boundaries, every value along each axis that matters, and a seeded random sample
 
 `python_constants()` is the other half of the constants check: every module-level constant of
 supervisor.py and status_link.py that the C core shares, by name, as an int.
+
+Task 12's tick vectors are the exception that proves the rule: a Vector records the raw inputs
+fed to supervisor_tick, tick by tick, and the outputs it gave, so that tests.ccore.
+first_divergence can replay them through wlj_tick. They are still never stored; each is computed
+from the Python when asked for:
+- `scenario_vector(name)`: one per tests.supervisor_board.SCENARIOS entry, closed loop through the
+  board model;
+- `edge_vector(name)`: one per EDGE_CASES entry, the board model again, at the timing and
+  reading boundaries Task 12's brief names (stalls, late ticks and resets at every point of the
+  frame, the calibration and threshold boundaries, the H-2 count bounds);
+- `random_vectors(seed, n, ms)`: open loop, seeded random inputs.
+`policy_fingerprint()` hashes the arming policy's projection of them, and
+`python3 -m tests.policy_vectors --dump PATH` writes them as JSON Lines.
 """
 from __future__ import annotations
 
+import argparse
+import hashlib
 import itertools
+import json
 import random
-from dataclasses import fields
+from dataclasses import dataclass, fields
 
 from wl_juicer import status_link, supervisor
 from wl_juicer.status_link import StatusReport, U32_MAX
@@ -33,6 +49,15 @@ from wl_juicer.supervisor import (
     VREFINT_CAL_MIN,
     VREFINT_CAL_VDDA_MV,
     ArmInputs,
+    BuildInfo,
+    RawInputs,
+    SupervisorState,
+    TickOutputs,
+    config_frame,
+    preset_is_legal,
+    supervisor_tick,
+    vbat_reading,
+    withheld_by,
 )
 from wl_juicer.witness import JuicerConfig
 
@@ -63,6 +88,8 @@ SHARED = (
     "TICK_GAP_BOUND_MS", "REPORT_HEARTBEAT_MS", "REPORT_MIN_SPACING_MS", "U32_MAX",
     # status_link.py
     "REPORT_MAX_LEN", "FW_VERSION_MAX_LEN", "VBAT_LINE_MAX_MV", "DIP_WORD_MAX",
+    # supervisor.py, Task 12
+    "POLICY_GENERATION", "REVS_MAX",
 )
 NOT_SHARED = {
     "NOMINAL_REVOLUTION_PERIOD_MS": "fills JuicerConfig only; wlj_config_t has no period",
@@ -369,3 +396,454 @@ def invalid_report_vectors():
                 "bad:01", "bad:-1", "bad:65536", "bad:99999", "bad:100000", "bad:1x",
                 "1rev;air;float", "bad:00"):
         yield _base(cfg=cfg)
+
+
+
+# ---------------------------------------------------------------------------
+# Task 12: tick vectors
+# ---------------------------------------------------------------------------
+
+MS_MASK = 0xFFFF_FFFF
+
+
+@dataclass(frozen=True)
+class Vector:
+    """A run of supervisor_tick: the state started at SupervisorState.at_power_up(start_ms,
+    stored_revs, vrefint_cal), then `ticks`, each (now_ms, RawInputs) or a
+    tests.supervisor_board.McuReset (at_power_up again, from its stored_revs and this
+    vrefint_cal), and `expected`, the TickOutputs of each (now_ms, raw) tick in order."""
+    name: str
+    start_ms: int
+    stored_revs: int
+    vrefint_cal: int
+    build: BuildInfo
+    ticks: list
+    expected: list
+
+
+def board_vector(name: str, board) -> Vector:
+    """The vector of a BoardModel that has run: the inputs it fed and the outputs it got. A
+    reset_mcu() is kept in `ticks` as its McuReset, never dropped and never read as a tick."""
+    from tests.supervisor_board import McuReset
+    ticks, expected = [], []
+    for entry in board.ticks:
+        if isinstance(entry, McuReset):
+            ticks.append(entry)
+            continue
+        now_ms, raw, out = entry
+        ticks.append((now_ms, raw))
+        expected.append(out)
+    return Vector(name, board.start_ms & MS_MASK, board.stored_revs, board.vrefint_cal,
+                  board.build, ticks, expected)
+
+
+def scenario_vector(name: str) -> Vector:
+    from tests.supervisor_board import SCENARIOS
+    return board_vector(name, SCENARIOS[name]())
+
+
+def scenario_vectors():
+    from tests.supervisor_board import SCENARIOS
+    for name in sorted(SCENARIOS):
+        yield scenario_vector(name)
+
+
+# ---- the edge cases: the boundaries Task 12's brief names, on the board ------------------
+
+def _frame_layout(config: JuicerConfig, gen: int, start_ms: int) -> dict:
+    """Where each part of a frame starting at start_ms is, in model ms: the segments' start
+    times, and the indices of the lead, the first and last config pulses, the first field gap,
+    the tail and the terminator."""
+    segs = [(int(lv), int(ms)) for lv, ms in config_frame(config, gen)]
+    starts, t = [], start_ms
+    for _, ms in segs:
+        starts.append(t)
+        t += ms
+    pulses = [i for i, (lv, _) in enumerate(segs) if lv == 0][:-1]
+    gaps = [i for i, (lv, ms) in enumerate(segs) if lv == 1 and ms == 100]
+    return {"segs": segs, "starts": starts, "end": t, "lead": 0, "first_pulse": pulses[0],
+            "last_pulse": pulses[-1], "field_gap": gaps[0], "tail": len(segs) - 2,
+            "terminator": len(segs) - 1}
+
+
+_DEFAULT_CONFIG = JuicerConfig(1, NOMINAL_REVOLUTION_PERIOD_MS, NOMINAL_UL_PER_DOSE, True, True)
+
+
+def _layouts(gen=0):
+    """The default board's first frame (marked, F-R14) and its replay (unmarked), which starts
+    where the first ends. Written from the frame, not from supervisor_board's constants."""
+    from tests.supervisor_board import BATTERY_FIRST_OK_MS
+    first = _frame_layout(_DEFAULT_CONFIG, gen, BATTERY_FIRST_OK_MS)
+    return {"first": first, "replay": _frame_layout(_DEFAULT_CONFIG, gen, first["end"])}
+
+
+def _stall_board(stalls, until_ms, **kw):
+    from tests.supervisor_board import BoardModel
+    board = BoardModel(None, **kw)
+    for a, b in stalls:
+        board.stall(a, b)
+    return board.run(until_ms)
+
+
+def _late_tick_board(at_ms: int, gap: int, frames_after: int = 2):
+    """One late tick at at_ms, `gap` ms after the tick before it: a stall [at - gap + 1, at)."""
+    lay = _layouts()["first"]
+    frame = lay["end"] - lay["starts"][0]
+    return _stall_board([(at_ms - gap + 1, at_ms)], at_ms + frames_after * frame + 1500)
+
+
+# Stall lengths inside a segment: the shortest, the first late gap, a pulse's LOW reaching the
+# abandon's 100 ms either side, the last in bound (a gap of 103 ms) and the first past it.
+_STALLS_MS = (1, 2, 80, 81, 102, 103)
+_INSIDE_MS = {"lead": 700, "last_pulse": 5, "field_gap": 10, "terminator": 10}
+
+
+def _edge_cases() -> dict:
+    from tests.supervisor_board import (
+        BATTERY_FIRST_OK_MS, RESET_POINTS_MS, BoardModel, a_reset_mid_frame)
+    cases = {}
+    lays = _layouts()
+    # F-R10, F-R11a: a stall of 1-103 ms inside the lead, the last config pulse, a field gap and
+    # the terminator, of the marked first frame and of its unmarked replay.
+    for which, lay in lays.items():
+        for where, inside in _INSIDE_MS.items():
+            at = lay["starts"][lay[where]] + inside
+            for n in _STALLS_MS:
+                cases[f"stall_{n}_ms_in_the_{where}_of_the_{which}_frame"] = (
+                    lambda at=at, n=n: _stall_board([(at, at + n)], at + n + 9000))
+    # F-R11a's 250 ms rule and F-R12a: stalls past 250 ms in a field gap (the replay's: the
+    # first frame's is a scenario) and in the tail.
+    rep = lays["replay"]
+    for where, n in (("field_gap", 260), ("tail", 300)):
+        at = rep["starts"][rep[where]] + 10
+        cases[f"stall_{n}_ms_in_the_{where}_of_the_replay_frame"] = (
+            lambda at=at, n=n: _stall_board([(at, at + n)], at + n + 9000))
+    # ABANDONED_GAP_TO_LEAD_MS exactly: a late tick 249 and 250 ms into the replay's first field
+    # gap (a stall from 10 ms in), the LOW then the lead, or the lead at once.
+    for w in (249, 250):
+        at = rep["starts"][rep["field_gap"]] + w
+        cases[f"late_tick_{w}_ms_into_the_field_gap_of_the_replay_frame"] = (
+            lambda at=at, w=w: _stall_board([(at - w + 10, at)], at + 9000))
+    # F-R11c: a late tick inside the tail (2, 725 and 1449 ms in), and past its end by 1-300 ms
+    # (the stall starting in the tail); F-R12a: a gap of exactly 103 and 104 ms in the tail.
+    for which, lay in lays.items():
+        tail, end = lay["starts"][lay["tail"]], lay["starts"][lay["terminator"]]
+        for w in (2, 725, 1449):
+            cases[f"late_tick_{w}_ms_into_the_tail_of_the_{which}_frame"] = (
+                lambda at=tail + w: _late_tick_board(at, 2))
+        for d in (1, 2, 100, 101, 102, 300):
+            cases[f"late_tick_{d}_ms_past_the_tail_of_the_{which}_frame"] = (
+                lambda at=end + d, g=d + 2: _late_tick_board(at, g))
+        for g in (103, 104):
+            cases[f"gap_of_{g}_ms_725_ms_into_the_tail_of_the_{which}_frame"] = (
+                lambda at=tail + 725, g=g: _late_tick_board(at, g))
+    # F-R15: a late tick 4 ms into the first preamble pulse, marked (the first frame) and not.
+    for which, lay in lays.items():
+        cases[f"late_tick_4_ms_into_the_first_pulse_of_the_{which}_frame"] = (
+            lambda at=lay["starts"][lay["first_pulse"]] + 4: _late_tick_board(at, 2))
+    # F-R14: a reset at each of the eight points of the first frame, generation 0 and 1.
+    for where, ms in RESET_POINTS_MS.items():
+        for gen in (0, 1):
+            cases[f"reset_in_{where.replace(' ', '_')}_of_the_first_frame_gen_{gen}"] = (
+                lambda at=BATTERY_FIRST_OK_MS + ms, gen=gen: a_reset_mid_frame(at, gen))
+    # Task 5 review 1, H-2 here: the calibration word at and either side of its band.
+    for cal in (0, VREFINT_CAL_MIN - 1, VREFINT_CAL_MIN, VREFINT_CAL_MAX, VREFINT_CAL_MAX + 1,
+                U16_MAX):
+        cases[f"vrefint_cal_{cal}"] = lambda cal=cal: _cal_board(cal)
+    # The battery figure exactly at each threshold and one under it (literal, not the module's
+    # constants, so that a threshold changed in one language only is a divergence here).
+    for mv in (6900, 6899):
+        cases[f"battery_exactly_{mv}_mv_from_power_up"] = lambda mv=mv: _exact_battery_board(
+            [(0, mv)], 12_000)
+    for mv in (6700, 6699):
+        cases[f"battery_7400_then_exactly_{mv}_mv"] = lambda mv=mv: _exact_battery_board(
+            [(0, 7400), (9000, mv)], 13_000)
+    # A window whose rested ticks are exactly half unread (VREFINT reads 0 on every odd ms), and
+    # one with one more unread than read: battery_step's `window_bad > window_n` either side.
+    cases["vrefint_reads_0_on_every_other_tick"] = lambda: _alternating_vrefint_board(0)
+    cases["vrefint_reads_0_on_every_other_tick_and_one_more"] = lambda: _alternating_vrefint_board(1)
+    # Task 4 review 1, H-2: the stored count at and past REVS_MAX, and the step count
+    # saturating under a purge, with a persist crossing the bound.
+    for stored in (21_474_836 - 100, 21_474_836, 21_474_837, MS_MASK):
+        cases[f"stored_revs_{stored}_and_a_purge"] = lambda stored=stored: _bound_board(stored)
+    return cases
+
+
+def _cal_board(cal):
+    from tests.supervisor_board import ARMED_MS, BoardModel
+    return BoardModel(None, vrefint_cal=cal).run(ARMED_MS + 1500)
+
+
+def exact_reading(mv: int, cal: int = 1654) -> tuple[int, int]:
+    """(vbat_raw, vrefint_raw), near a 3.3 V rail, whose reading (vbat_reading: plausible, and
+    floored as C floors it) is exactly `mv`."""
+    for d in range(400):
+        for vref in (1504 + d, 1504 - d):
+            v = -(-mv * vref * ADC_FULL_SCALE // (4 * VREFINT_CAL_VDDA_MV * cal))
+            if v <= ADC_FULL_SCALE and vbat_reading(v, vref, cal) == mv:
+                return v, vref
+    raise ValueError(f"no reading of exactly {mv} mV at cal {cal}")
+
+
+def _exact_battery_board(steps, until_ms):
+    from tests.supervisor_board import BoardModel
+    board = BoardModel(None)
+    for at, mv in steps:
+        v, vref = exact_reading(mv, board.vrefint_cal)
+        board.at(at, vbat_raw=v, vrefint_raw=vref)
+    return board.run(until_ms)
+
+
+def _alternating_vrefint_board(extra_bad):
+    """VREFINT reads 0 on every odd ms, so each 1000 ms window has 500 unread rested ticks and
+    500 read; with extra_bad, also on the first ms of each window (ms % 1000 == 0): 501 to 499."""
+    from tests.supervisor_board import ARMED_MS, BoardModel
+
+    def script(board):
+        t = int(board.t)
+        bad = t % 2 == 1 or (extra_bad and t % 1000 == 0)
+        board.env["vrefint_raw"] = 0 if bad else None
+    return BoardModel(script).run(ARMED_MS + 2000)
+
+
+def _bound_board(stored):
+    from tests.supervisor_board import ARMED_MS, bypass_board
+    board = bypass_board(stored_revs=stored)
+    board.prime_or_purge(ARMED_MS + 500, ARMED_MS + 25_500)     # 25 000 steps: 125 revolutions
+    return board.run(ARMED_MS + 30_000)
+
+
+EDGE_CASES = _edge_cases()
+
+
+def edge_vector(name: str) -> Vector:
+    return board_vector(name, EDGE_CASES[name]())
+
+
+def edge_vectors():
+    for name in sorted(EDGE_CASES):
+        yield edge_vector(name)
+
+
+# ---- seeded random inputs, open loop ------------------------------------------------------
+
+# Per vector, the battery's exact readings over time (literal, not the module's thresholds):
+# (from ms, mV), None for no reading (a saturated VBAT conversion).
+_BATTERY_PROFILES = (
+    ((0, 7400),), ((0, 6900),), ((0, 6899),), ((0, 7400), (2000, 6700)),
+    ((0, 7400), (2000, 6699)), ((0, 9000), (3000, None)), ((0, 6000), (1500, 7400)),
+)
+_JITTERS = ("punctual", "rare", "uniform", "long")
+_CALS = (1654, 1654, 1654, 1654, VREFINT_CAL_MIN, VREFINT_CAL_MAX, VREFINT_CAL_MIN - 1,
+         VREFINT_CAL_MAX + 1, 0)
+_STORED = (0, 37, 99, 150, 21_474_836 - 1, 21_474_836, 21_474_837, MS_MASK)
+_DIPS = (200, 200, 400, 600, 800, 0, 201, 1000, U16_MAX)
+
+
+def _gap(rng, jitter) -> int:
+    if jitter == "punctual":
+        return 1
+    if jitter == "uniform":
+        return rng.randint(1, 3)
+    if rng.random() < 0.0003:
+        return rng.randint(2, 3)
+    if jitter == "long" and rng.random() < 0.0002:
+        return rng.choice((103, 104, 150, 251, 300))
+    return 1
+
+
+def _random_vector(rng, name, ms, start_ms, generation, k) -> Vector:
+    from tests.supervisor_board import McuReset, cascade_read, pack_samples
+    jitter = _JITTERS[k % len(_JITTERS)]
+    profile = _BATTERY_PROFILES[k % len(_BATTERY_PROFILES)]
+    calm = k % 3 == 0              # a good board left alone: these arm, unless jittered
+    cal = rng.choice(_CALS[:6] if calm else _CALS)
+    exact_cal = cal if VREFINT_CAL_MIN <= cal <= VREFINT_CAL_MAX else 1654
+    stored = rng.choice(_STORED)
+    build = BuildInfo(rng.randint(0, POLICY_GENERATION_MAX) if generation is None
+                      else generation, "0.0.0-test")
+    activity = 0.0 if calm else rng.choice((0.3, 1.0, 3.0))
+    bypass = 0 if rng.random() < 0.25 else 1
+    dip = rng.choice(_DIPS[:5] if calm else _DIPS)
+    until = {f: -1 for f in ("abd", "float", "chatter", "gate", "steps", "tube", "ovf")}
+    if not calm and rng.random() < 0.15:
+        until["gate"] = rng.randint(100, 3000)          # the gate closed from power-up
+    reset_at = rng.randint(500, ms - 500) if not calm and rng.random() < 0.3 else None
+    readings = {mv: (exact_reading(mv, exact_cal) if mv is not None else (ADC_FULL_SCALE, 1504))
+                for _, mv in profile}
+
+    def chance(per_ms):
+        return rng.random() < per_ms * activity
+
+    s = SupervisorState.at_power_up(start_ms, stored, cal)
+    last_persist = min(stored, 21_474_836)
+    hw, t, ticks, expected = 0, 0, [], []
+    while True:
+        gap = _gap(rng, jitter)
+        if t + gap > ms:
+            break
+        if reset_at is not None and t < reset_at <= t + gap:
+            now = (start_ms + reset_at) & MS_MASK
+            ticks.append(McuReset(now, last_persist))
+            s = SupervisorState.at_power_up(now, last_persist, cal)
+            hw = 0
+        t += gap
+        if chance(1 / 4000):
+            until["abd"] = t + rng.randint(1, 400)
+        if chance(1 / 4000):
+            until["float"] = t + rng.randint(1, 400)
+        if chance(1 / 8000):
+            until["chatter"] = t + rng.randint(5, 60)
+        if chance(1 / 5000):
+            until["gate"] = t + rng.choice((1, 2, 50, 200, 500, 1500))
+        if rng.random() < 1 / 3000:
+            until["steps"] = t + rng.randint(50, 1500)
+        if chance(1 / 6000):
+            until["tube"] = t + rng.choice((500, 1999, 2000, 2001, 2600))
+        if rng.random() < 1 / 2000:
+            until["ovf"] = t + rng.randint(1, 30)
+        if chance(1 / 8000):
+            dip = rng.choice(_DIPS)
+        if chance(1 / 20000):
+            bypass = 1 - bypass
+        if t < until["steps"]:
+            hw = (hw + gap) & 0xFFFF
+        mv = [m for at, m in profile if at <= t][-1]
+        vbat_raw, vrefint_raw = readings[mv]
+        if rng.random() < 1 / 500:
+            vrefint_raw = rng.choice((0, 3, ADC_FULL_SCALE))
+        pack_a = vbat_raw if rng.random() < 0.9 else rng.choice((0, 50, ADC_FULL_SCALE))
+        pack_b = rng.choice((vbat_raw, 40)) if k % 2 else vbat_raw
+        float_sw = int(t < until["float"]) if t >= until["chatter"] else t & 1
+        raw = RawInputs(
+            abd_out=int(t < until["abd"]), float_sw=float_sw, bypass=bypass,
+            preset_samples=pack_samples(cascade_read(dip)), vbat_raw=vbat_raw,
+            vrefint_raw=vrefint_raw, gate=int(t >= until["gate"]), step_count=hw,
+            tube_button=int(t >= until["tube"]), queue_overflow=int(t < until["ovf"]),
+            pack_a_raw=pack_a, pack_b_raw=pack_b)
+        now = (start_ms + t) & MS_MASK
+        s, out = supervisor_tick(s, raw, now, build)
+        if out.persist_revs is not None:
+            last_persist = out.persist_revs
+        ticks.append((now, raw))
+        expected.append(out)
+    return Vector(name, start_ms, stored, cal, build, ticks, expected)
+
+
+def random_vectors(seed: int, n: int, ms: int, generation: int | None = 0) -> list[Vector]:
+    """n vectors of `ms` ms each, from seeded random inputs, run open loop through
+    supervisor_tick. Every fourth starts at 2**32 - 5000 ms, so the clock wraps inside it. Each
+    cycles through a battery profile (exact readings at and either side of both thresholds)
+    and a tick spacing: every 1 ms, 1 ms with rare 2-3 ms gaps, 1-3 ms throughout, or rare gaps
+    with a few of 103-300 ms. Every third vector is calm: a legal preset, a calibration in its
+    band, and nothing but STEP runs and the overflow latch, so that it can arm. In the others,
+    inputs come and go in bursts, at a rate per vector from occasional to busy: air, the float (and chatter at the tick rate), the gate, STEP runs, the tube button,
+    the overflow latch, the DIP word and the bypass link; VREFINT glitches; and one MCU reset in
+    about one vector in five. `generation` is the build's (None: random per vector)."""
+    rng = random.Random(f"wl-juicer random_vectors {seed}")
+    out = []
+    for k in range(n):
+        start = (1 << 32) - 5000 if k % 4 == 3 else rng.randint(0, 10_000)
+        out.append(_random_vector(rng, f"random(seed={seed})#{k}", ms, start, generation, k))
+    return out
+
+
+# ---- the dump and the policy fingerprint ----------------------------------------------------
+
+def change_list(rows: list[dict]) -> list:
+    """[[index, {field: value}], ...]: every field at index 0, then only what changed."""
+    out, prev = [], {}
+    for i, row in enumerate(rows):
+        diff = {k: v for k, v in row.items() if k not in prev or prev[k] != v}
+        if diff:
+            out.append([i, diff])
+        prev = row
+    return out
+
+
+def _out_row(o: TickOutputs) -> dict:
+    return {"arm_sw_mcu": o.arm_sw_mcu, "cfg_pulse_mcu": o.cfg_pulse_mcu,
+            "overflow_clr_mcu": o.overflow_clr_mcu, "persist_revs": o.persist_revs,
+            "report": None if o.report is None else o.report.decode("ascii")}
+
+
+def vector_record(v: Vector) -> dict:
+    """A Vector as the dump writes it: inputs and outputs as change lists over its ticks
+    (`gap_ms` is each tick's now_ms less the one before, the first's less start_ms), and each
+    MCU reset as [the index of the tick after it, now_ms, stored_revs]."""
+    from tests.supervisor_board import McuReset
+    inputs, resets, prev = [], [], v.start_ms
+    for entry in v.ticks:
+        if isinstance(entry, McuReset):
+            resets.append([len(inputs), entry.now_ms, entry.stored_revs])
+            prev = entry.now_ms
+            continue
+        now, raw = entry
+        row = {f.name: getattr(raw, f.name) for f in fields(RawInputs)}
+        row["gap_ms"] = (now - prev) & MS_MASK
+        inputs.append(row)
+        prev = now
+    return {"name": v.name, "start_ms": v.start_ms, "stored_revs": v.stored_revs,
+            "vrefint_cal": v.vrefint_cal,
+            "build": {"policy_generation": v.build.policy_generation,
+                      "fw_version": v.build.fw_version},
+            "resets": resets, "inputs": change_list(inputs),
+            "outputs": change_list([_out_row(o) for o in v.expected])}
+
+
+def fingerprint_document() -> dict:
+    """The arming policy's projection, which policy_fingerprint hashes:
+    - `withheld_by`: every ArmInputs of arm_input_vectors() and what withholds ARM;
+    - `legal_presets`: every uint16 preset_is_legal accepts;
+    - `frames`: the 16 configurations' frames at generation 0;
+    - `random`: the arm_sw_mcu and cfg_pulse_mcu change lists of random_vectors(seed=1, n=20,
+      ms=5000) at generation 0.
+    Generation 0 throughout, so that bumping POLICY_GENERATION alone changes nothing here."""
+    return {
+        "withheld_by": [[i.abd_out_high, i.air_sensor_bypassed, i.reservoir_above_float,
+                         i.dip_preset_steps, i.battery_ok, i.gate_open, withheld_by(i)]
+                        for i in arm_input_vectors()],
+        "legal_presets": [k for k in range(1 << 16) if preset_is_legal(k)],
+        "frames": [[c.revolutions_per_dose, c.air_sensor_fitted, c.float_switch_fitted,
+                    [[int(lv), int(ms)] for lv, ms in config_frame(c, 0)]]
+                   for c in all_configs()],
+        "random": [{"name": v.name,
+                    "arm": change_list([{"arm_sw_mcu": o.arm_sw_mcu} for o in v.expected]),
+                    "cfg": change_list([{"cfg_pulse_mcu": o.cfg_pulse_mcu} for o in v.expected])}
+                   for v in random_vectors(seed=1, n=20, ms=5000, generation=0)],
+    }
+
+
+def policy_fingerprint() -> str:
+    """sha256 of fingerprint_document() as canonical JSON (sort_keys, no spaces).
+    firmware/core/policy_generations.json records it per POLICY_GENERATION. It also moves if
+    random_vectors' seed-1 output moves: a change to the generator, not the policy, re-records
+    the fingerprint under the same generation."""
+    doc = json.dumps(fingerprint_document(), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(doc.encode("ascii")).hexdigest()
+
+
+def dump(path: str) -> int:
+    """Every scenario vector, every edge vector, and the fingerprint's random vectors, one JSON
+    object per line. Returns how many it wrote."""
+    n = 0
+    with open(path, "w") as f:
+        for v in itertools.chain(scenario_vectors(), edge_vectors(),
+                                 random_vectors(seed=1, n=20, ms=5000)):
+            f.write(json.dumps(vector_record(v), sort_keys=True, separators=(",", ":")) + "\n")
+            n += 1
+    return n
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python3 -m tests.policy_vectors")
+    ap.add_argument("--dump", metavar="PATH", required=True,
+                    help="write every tick vector as JSON Lines to PATH")
+    args = ap.parse_args(argv)
+    n = dump(args.dump)
+    print(f"{n} vectors written to {args.dump}; policy fingerprint {policy_fingerprint()}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

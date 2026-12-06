@@ -12,6 +12,10 @@
  *
  * Every constant below has the value and name of the Python one, prefixed WLJ_; wlj_constants
  * exports them for the test that compares the two.
+ *
+ * Task 12 adds the state and the tick (wlj_monitors.c, wlj_tick.c): wlj_init and wlj_tick mirror
+ * SupervisorState.at_power_up and supervisor_tick, and tests/test_c_core_tick.py holds them to
+ * it tick by tick on every scenario of tests/supervisor_board.py and on seeded random inputs.
  */
 #ifndef WLJ_CORE_H
 #define WLJ_CORE_H
@@ -36,6 +40,10 @@
 #define WLJ_CONFIG_LEAD_MS (WLJ_MAX_T_FAULT_MS + WLJ_CONFIG_LEAD_MARGIN_MS)
 #define WLJ_CONFIG_FRAME_TAIL_MS WLJ_CONFIG_LEAD_MS /* option (A) */
 #define WLJ_POLICY_GENERATION_MAX 7u
+/* The release generation (supervisor.POLICY_GENERATION). Bumped, with the Python one, whenever
+ * the arming policy changes: firmware/core/policy_generations.json records each one's policy
+ * fingerprint, and tests/test_c_core_tick.py fails until both are bumped and it is recorded. */
+#define WLJ_POLICY_GENERATION 1u
 #define WLJ_VBAT_ADC_DIVIDER 4u
 #define WLJ_VBAT_OFF_MV 6700u /* ruling F-R17 */
 #define WLJ_VBAT_ON_MV 6900u  /* ruling F-R17 */
@@ -63,6 +71,9 @@
 #define WLJ_TUBE_RESET_HOLD_MS 2000u
 #define WLJ_REVS_PERSIST_EVERY 100u
 #define WLJ_STEP_COUNT_MASK 0xFFFFu
+/* U32_MAX // STEPS_PER_REVOLUTION: the step count saturates at U32_MAX, and a stored count
+ * above this is clamped to it (Task 4 review 1, H-2). */
+#define WLJ_REVS_MAX 21474836u
 #define WLJ_TICK_MS 1u
 #define WLJ_FRAME_LATE_TICK_MS 2u /* int(TICK_MS + EDGE_JITTER_ALLOWANCE_MS 0.6) + 1 */
 #define WLJ_ABANDONED_GAP_TO_LEAD_MS 250u
@@ -141,6 +152,7 @@ typedef struct {
     uint32_t step_count_mask, tick_ms, frame_late_tick_ms, abandoned_gap_to_lead_ms;
     uint32_t tick_gap_bound_ms, report_heartbeat_ms, report_min_spacing_ms, u32_max;
     uint32_t report_max_len, fw_version_max_len, vbat_line_max_mv, dip_word_max;
+    uint32_t policy_generation, revs_max; /* Task 12 */
 } wlj_constants_t;
 
 void wlj_constants(wlj_constants_t *out);
@@ -223,5 +235,170 @@ size_t wlj_sizeof_constants(void);
  * wlj_sizeof_report), and WLJ_FRAME_MAX_SEGMENTS (the longest frame). */
 size_t wlj_sizeof_report_cfg(void);
 size_t wlj_frame_max_segments(void);
+
+/* ==== Task 12: the state and the 1 ms tick ============================================== */
+
+/* BuildInfo: the generation the frames and the line carry (0..7, 0 an untagged development
+ * build), and the firmware version the line carries (NUL-terminated, 1-32 of [0-9A-Za-z.+_-]).
+ * Neither is checked here as BuildInfo checks it; a build the frame or the line refuses is a
+ * fail-safe stop or a refused line (wlj_tick). */
+typedef struct {
+    uint8_t policy_generation;
+    const char *fw_version;
+} wlj_build_t;
+
+/* RawInputs, field for field and in its order: the levels and conversions the MCU reads. */
+typedef struct {
+    uint8_t abd_out;
+    uint8_t float_sw;
+    uint8_t bypass;
+    uint16_t preset_samples;
+    uint16_t vbat_raw;
+    uint16_t vrefint_raw;
+    uint8_t gate;
+    uint16_t step_count;
+    uint8_t tube_button;
+    uint8_t queue_overflow;
+    uint16_t pack_a_raw;
+    uint16_t pack_b_raw;
+} wlj_raw_t;
+
+/* TickOutputs: the three pins, the persist request (persist_revs is meaningful only with
+ * `persist`), and the status line, report[0..report_len-1], no NUL; report_len 0 is no line. */
+typedef struct {
+    uint8_t arm_sw_mcu;
+    uint8_t cfg_pulse_mcu;
+    uint8_t overflow_clr_mcu;
+    bool persist;
+    uint32_t persist_revs;
+    uint16_t report_len;
+    char report[WLJ_REPORT_MAX_LEN];
+} wlj_out_t;
+
+/* The monitors, field for field. Python's None is a has_ flag beside the value; a figure of -1
+ * is None (filtered_mv). */
+typedef struct {
+    uint32_t count; /* saturating at WLJ_U32_MAX (H-2) */
+    bool prev_latched;
+    bool has_clr_until;
+    uint32_t clr_until_ms;
+    bool stuck;
+} wlj_overflow_t;
+
+typedef struct {
+    uint32_t steps; /* saturating at WLJ_U32_MAX (H-2) */
+    uint16_t hw_last;
+    bool has_last_step;
+    uint32_t last_step_ms;
+    bool has_press_since;
+    uint32_t press_since_ms;
+    bool reset_done;
+    uint32_t saved_revs;
+} wlj_revs_t;
+
+/* window_sum is at most WLJ_VBAT_MAX_MV per rested tick, and a window holds the ticks of under
+ * WLJ_VBAT_WINDOW_MS distinct ms (the platform ticks on a ms clock that advances), so at most
+ * 9 000 000: well inside uint32. */
+typedef struct {
+    int32_t filtered_mv;
+    bool ok;
+    uint32_t window_start_ms;
+    uint32_t window_sum;
+    uint32_t window_n;
+    uint32_t window_bad;
+} wlj_battery_t;
+
+/* loop_step's actions: ARM (arm), CFG idle (cfg_idle), or a frame of `config` at `gen` (emit). */
+enum { WLJ_ACT_ARM = 1, WLJ_ACT_CFG_IDLE = 2, WLJ_ACT_EMIT = 3 };
+#define WLJ_ACTIONS_MAX 3u
+typedef struct {
+    uint8_t kind;
+    bool arm;
+    uint8_t gen;
+    wlj_config_t config;
+} wlj_action_t;
+
+/* LoopState. */
+typedef struct {
+    bool armed;
+    bool pending_arm;
+    bool has_announced;
+    wlj_config_t announced;
+} wlj_loop_t;
+
+/* FramePlayer. Its segments are not stored: they are the frame of (config, gen), regenerated by
+ * wlj_frame_segment, after the abandon's LOW of low_ms when lead_index is 1. */
+typedef struct {
+    bool playing; /* the Python's player is not None */
+    wlj_config_t config;
+    uint8_t gen;
+    uint8_t segment;
+    uint8_t lead_index;
+    uint16_t low_ms;
+    uint32_t start_ms;
+    bool has_low_since;
+    uint32_t low_since_ms;
+    bool gate_closed_seen;
+    bool long_gap;
+    uint8_t then_n;
+    wlj_action_t then[WLJ_ACTIONS_MAX - 1u];
+} wlj_player_t;
+
+/* SupervisorState. last_report_key is (key_armed, key_why, key_cfg). */
+typedef struct {
+    wlj_loop_t loop;
+    wlj_player_t player;
+    bool arm_sw;
+    uint8_t cfg_net;
+    wlj_overflow_t overflow;
+    wlj_revs_t revs;
+    wlj_battery_t battery;
+    uint16_t vrefint_cal;
+    uint32_t report_seq;
+    bool has_last_report;
+    uint32_t last_report_ms;
+    bool key_armed;
+    uint8_t key_why;
+    char key_cfg[WLJ_CFG_TEXT_CAP];
+    uint8_t report_seen;
+    bool has_last_tick;
+    uint32_t last_tick_ms;
+    bool framed_since_power_up;
+    wlj_battery_t packs[2];
+} wlj_state_t;
+
+/* ---- wlj_monitors.c: the two counters and the battery ---------------------------------- */
+void wlj_overflow_at_power_up(wlj_overflow_t *o);
+/* overflow_step: steps *o, and returns whether to assert the clear. */
+bool wlj_overflow_step(wlj_overflow_t *o, bool latched, uint32_t now_ms);
+/* RevolutionMonitor.at_power_up, clamping stored_revs to WLJ_REVS_MAX (H-2). */
+void wlj_revs_at_power_up(wlj_revs_t *r, uint32_t stored_revs);
+uint32_t wlj_revs(const wlj_revs_t *r);
+void wlj_revolution_step(wlj_revs_t *r, uint16_t step_count_hw, bool reset_pressed,
+                         uint32_t now_ms);
+bool wlj_persist_due(const wlj_revs_t *r);
+bool wlj_rested_at(const wlj_revs_t *r, uint32_t now_ms);
+void wlj_battery_at_power_up(wlj_battery_t *b, uint32_t now_ms);
+/* battery_step: vbat_mv -1 is None (no reading), and is never compared or summed as a figure. */
+void wlj_battery_step(wlj_battery_t *b, int32_t vbat_mv, bool rested, uint32_t now_ms);
+
+/* ---- wlj_tick.c: SupervisorState.at_power_up and supervisor_tick ----------------------- */
+void wlj_init(wlj_state_t *s, uint32_t now_ms, uint32_t stored_revs, uint16_t vrefint_cal);
+/* One tick. Every output is written; the pins before the line is formatted. A frame the core
+ * cannot make (a generation past WLJ_POLICY_GENERATION_MAX) is a fail-safe stop: ARM off, CFG
+ * idle HIGH, nothing playing, nothing pending. A line the formatter refuses is no line
+ * (report_len 0): seq does not advance and report_seen is kept. The oracle can produce neither,
+ * so either is a divergence in every vector. */
+void wlj_tick(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms, const wlj_build_t *build,
+              wlj_out_t *out);
+uint8_t wlj_policy_generation_release(void);
+
+size_t wlj_sizeof_state(void);
+size_t wlj_sizeof_raw(void);
+size_t wlj_sizeof_out(void);
+size_t wlj_sizeof_build(void);
+size_t wlj_sizeof_overflow(void);
+size_t wlj_sizeof_revs(void);
+size_t wlj_sizeof_battery(void);
 
 #endif /* WLJ_CORE_H */

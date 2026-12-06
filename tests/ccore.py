@@ -1,6 +1,6 @@
 # tests/ccore.py
 """The C core (firmware/core/) built for the host and loaded with ctypes (plan 2026-11-07
-Task 11).
+Tasks 11 and 12).
 
 `load_core()` runs `make -C firmware host` once per session (under a file lock, so pytest-xdist
 workers do not build over one another) and returns the library with every function's argument
@@ -10,6 +10,10 @@ and return types declared. The Structure mirrors below are checked against the l
 The c_* helpers take the Python oracle's own types (ArmInputs, JuicerConfig, StatusReport) and
 return what the Python function would: -1 from C for "no reading" becomes None, and so on, so a
 test compares like with like.
+
+Task 12 adds the tick: `first_divergence(core, v)` runs wlj_init and then wlj_tick over a
+tests.policy_vectors.Vector, re-initialising at every McuReset, and names the first tick, field
+and both values on which C and the Python's recorded outputs differ.
 """
 from __future__ import annotations
 
@@ -20,7 +24,7 @@ import platform
 import shutil
 import subprocess
 from ctypes import (POINTER, Structure, c_bool, c_char, c_char_p, c_int, c_int32, c_size_t,
-                    c_uint8, c_uint16, c_uint32)
+                    c_uint8, c_uint16, c_uint32, c_void_p)
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,6 +61,43 @@ class Report(Structure):
                 ("pack_a_mv", c_int32), ("pack_b_mv", c_int32), ("revs", c_uint32),
                 ("ovf", c_uint32), ("ovf_stuck", c_bool), ("gen", c_uint8),
                 ("cfg", c_char * CFG_TEXT_CAP)]
+
+
+class BuildC(Structure):
+    _fields_ = [("policy_generation", c_uint8), ("fw_version", c_char_p)]
+
+
+RAW_FIELDS = ("abd_out", "float_sw", "bypass", "preset_samples", "vbat_raw", "vrefint_raw",
+              "gate", "step_count", "tube_button", "queue_overflow", "pack_a_raw", "pack_b_raw")
+
+
+class RawC(Structure):
+    _fields_ = [("abd_out", c_uint8), ("float_sw", c_uint8), ("bypass", c_uint8),
+                ("preset_samples", c_uint16), ("vbat_raw", c_uint16), ("vrefint_raw", c_uint16),
+                ("gate", c_uint8), ("step_count", c_uint16), ("tube_button", c_uint8),
+                ("queue_overflow", c_uint8), ("pack_a_raw", c_uint16), ("pack_b_raw", c_uint16)]
+
+
+class OutC(Structure):
+    _fields_ = [("arm_sw_mcu", c_uint8), ("cfg_pulse_mcu", c_uint8),
+                ("overflow_clr_mcu", c_uint8), ("persist", c_bool), ("persist_revs", c_uint32),
+                ("report_len", c_uint16), ("report", c_char * REPORT_MAX_LEN)]
+
+
+class OverflowC(Structure):
+    _fields_ = [("count", c_uint32), ("prev_latched", c_bool), ("has_clr_until", c_bool),
+                ("clr_until_ms", c_uint32), ("stuck", c_bool)]
+
+
+class RevsC(Structure):
+    _fields_ = [("steps", c_uint32), ("hw_last", c_uint16), ("has_last_step", c_bool),
+                ("last_step_ms", c_uint32), ("has_press_since", c_bool),
+                ("press_since_ms", c_uint32), ("reset_done", c_bool), ("saved_revs", c_uint32)]
+
+
+class BatteryC(Structure):
+    _fields_ = [("filtered_mv", c_int32), ("ok", c_bool), ("window_start_ms", c_uint32),
+                ("window_sum", c_uint32), ("window_n", c_uint32), ("window_bad", c_uint32)]
 
 
 def _constants_struct(names) -> type:
@@ -100,6 +141,23 @@ _SIGNATURES = {
     "wlj_fw_version_fits": ([c_char_p], c_bool),
     "wlj_config_text": ([POINTER(Config), c_uint16, c_char_p, c_size_t], c_size_t),
     "wlj_format_report": ([POINTER(Report), c_char_p, c_char_p, c_size_t], c_size_t),
+    # Task 12
+    "wlj_sizeof_state": ([], c_size_t),
+    "wlj_sizeof_raw": ([], c_size_t),
+    "wlj_sizeof_out": ([], c_size_t),
+    "wlj_sizeof_build": ([], c_size_t),
+    "wlj_sizeof_overflow": ([], c_size_t),
+    "wlj_sizeof_revs": ([], c_size_t),
+    "wlj_sizeof_battery": ([], c_size_t),
+    "wlj_policy_generation_release": ([], c_uint8),
+    "wlj_init": ([c_void_p, c_uint32, c_uint32, c_uint16], None),
+    "wlj_tick": ([c_void_p, POINTER(RawC), c_uint32, POINTER(BuildC), POINTER(OutC)], None),
+    "wlj_overflow_step": ([POINTER(OverflowC), c_bool, c_uint32], c_bool),
+    "wlj_revs_at_power_up": ([POINTER(RevsC), c_uint32], None),
+    "wlj_revolution_step": ([POINTER(RevsC), c_uint16, c_bool, c_uint32], None),
+    "wlj_revs": ([POINTER(RevsC)], c_uint32),
+    "wlj_persist_due": ([POINTER(RevsC)], c_bool),
+    "wlj_battery_step": ([POINTER(BatteryC), c_int32, c_bool, c_uint32], None),
 }
 
 _core = None
@@ -257,3 +315,77 @@ def first_difference(vectors, c_fn, py_fn, describe=repr):
                            f"C gives {c!r}, Python {p!r}")
         n += 1
     return n, None
+
+
+# ---------------------------------------------------------------------------
+# The tick (Task 12)
+# ---------------------------------------------------------------------------
+
+OUT_FIELDS = ("arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "persist_revs", "report")
+
+
+def to_c_raw(raw) -> RawC:
+    return RawC(*(getattr(raw, name) for name in RAW_FIELDS))
+
+
+def to_c_build(build) -> BuildC:
+    return BuildC(build.policy_generation, build.fw_version.encode("ascii"))
+
+
+def from_c_out(out: OutC) -> dict:
+    """wlj_out_t in TickOutputs' terms: persist_revs None without a persist, report None for
+    report_len 0."""
+    return {"arm_sw_mcu": out.arm_sw_mcu, "cfg_pulse_mcu": out.cfg_pulse_mcu,
+            "overflow_clr_mcu": out.overflow_clr_mcu,
+            "persist_revs": out.persist_revs if out.persist else None,
+            "report": ctypes.string_at(ctypes.addressof(out) + OutC.report.offset,
+                                       out.report_len) if out.report_len else None}
+
+
+class CTick:
+    """One wlj_state_t, stepped by the C core."""
+
+    def __init__(self, core):
+        self.core = core
+        self.state = ctypes.create_string_buffer(core.wlj_sizeof_state())
+        self.out = OutC()
+
+    def init(self, now_ms, stored_revs, vrefint_cal):
+        self.core.wlj_init(self.state, now_ms, stored_revs, vrefint_cal)
+
+    def tick(self, raw, now_ms, build_c) -> dict:
+        self.core.wlj_tick(self.state, ctypes.byref(to_c_raw(raw)), now_ms,
+                           ctypes.byref(build_c), ctypes.byref(self.out))
+        return from_c_out(self.out)
+
+
+def first_divergence(core, v) -> str | None:
+    """Run a Vector through the C core: wlj_init(start_ms, stored_revs, vrefint_cal), then
+    wlj_tick per tick, and wlj_init again at every McuReset (with the board's vrefint_cal, which
+    a reset does not change). None if every tick's outputs equal the Python's, else a message
+    naming the vector, the tick, the field and both values. A line the C refuses to format
+    (report_len 0 where the Python sent one) is a divergence like any other: the oracle always
+    formats."""
+    from tests.supervisor_board import McuReset
+
+    c = CTick(core)
+    c.init(v.start_ms, v.stored_revs, v.vrefint_cal)
+    build_c = to_c_build(v.build)
+    expected = iter(v.expected)
+    k = 0
+    for entry in v.ticks:
+        if isinstance(entry, McuReset):
+            c.init(entry.now_ms, entry.stored_revs, v.vrefint_cal)
+            continue
+        now_ms, raw = entry
+        got = c.tick(raw, now_ms, build_c)
+        want = next(expected)
+        for name in OUT_FIELDS:
+            if got[name] != getattr(want, name):
+                return (f"{v.name}: tick #{k} (now_ms={now_ms}), {name}: C {got[name]!r}, "
+                        f"Python {getattr(want, name)!r}")
+        k += 1
+    rest = sum(1 for _ in expected)
+    if rest:
+        return f"{v.name}: {rest} expected outputs left over after {k} ticks"
+    return None

@@ -63,7 +63,13 @@ status:
     the C core's pure functions (firmware/core/: levels, preset, reasons, frame, battery
     figure, CRC and status line), which agree with the Python on every DIP word and
     generation and on boundary and seeded vectors elsewhere, and cross-compile
-    freestanding for the Cortex-M0+; the C tick is Task 12. The VBAT string is 0.1 %, but its error budget failed
+    freestanding for the Cortex-M0+. Task 12 wrote the C tick (firmware/core/wlj_tick.c,
+    wlj_monitors.c: state, frame player, counters, battery, status line), which equals the
+    Python tick output for output on every board scenario, on about a hundred stall, reset,
+    calibration, threshold and count-bound edge cases, and on seeded random inputs across the
+    clock's wrap; the counts now saturate at their uint32 bounds in both languages, and the
+    arming policy is fingerprinted as generation 1, so a policy change fails the tests until
+    the generation is bumped. The VBAT string is 0.1 %, but its error budget failed
     at the 6.55 V cutoff (about 115 mV worst case against about 10 mV), so the owner
     raised the cutoff to 6.70 V, on at 6.90 V (ruling F-R17), with no hardware change;
     the runtime cost waits on the per-brand pack row. Step 9e is
@@ -85,7 +91,7 @@ status:
     interior limit held 0.15 V under wl-sync's 0.8 V V_IL with 86 mV to spare. No PCB layout yet,
     nothing ordered, nothing built.
   next: >-
-    The firmware's C tick (Task 12), then its platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
+    The firmware's platform and flash tasks (Tasks 13-17; Task 3 is deferred with the air sensor). Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
     stop-ring and supply measurements gate ordering more. Then a pass that replaces
     the generators' stale line-number citations with symbol names (about one in four
@@ -171,7 +177,9 @@ third_party:
       Builds the supervisor's C policy core for the host (make -C firmware host,
       as cc), which tests/test_c_core_pure.py loads with ctypes and holds to the
       Python oracle, wl_juicer/supervisor.py, on every vector of
-      tests/policy_vectors.py (firmware plan 2026-11-07 Task 11). Any C11
+      tests/policy_vectors.py (firmware plan 2026-11-07 Task 11), and which
+      tests/test_c_core_tick.py replays every scenario through tick by tick
+      (Task 12). Any C11
       compiler works; Apple's clang serves on macOS. Without it those tests
       fail rather than skip, because they are the only proof the C agrees.
   - name: make
