@@ -97,9 +97,18 @@ resistor needs to hold the line HIGH whenever nothing on our end is driving it, 
 idle state is LOW (we actively sink it) and every fault condition — including disconnection —
 is HIGH on this line. The direction matters: a bias toward LOW would be worse than none at all,
 since it would make an unplugged cable read as a healthy, armed line instead of a fault,
-silently defeating the one property this ask exists to buy. Value and placement are yours to
-choose — this board already carries 10 kΩ (on `RWD_BTN`) and 1 kΩ (on the frame-time input)
-elsewhere, as reference points if either is useful.
+silently defeating the one property this ask exists to buy. Placement is yours to choose, and
+so is the value, **as long as it is 3.3 kΩ or more** — your 10 kΩ on `RWD_BTN` would do.
+
+*Why the floor (added 2026-12-06).* Our LOW is an optocoupler's phototransistor sinking your
+pull-up through two 100 Ω resistors in series — your inbound 100 Ω and ours — and returning to
+your DGND through the coax shield (our sink is referenced to the BNC shell, not to anything
+inside our box). At 3.3 kΩ the line carries ~1.4 mA and our simulation gives a LOW of 0.35 V
+at your pin (0.15 V at 10 kΩ). At 1 kΩ it would carry ~4.2 mA: more than our driver can be
+counted on to sink (~4 mA from the coupler's guaranteed minimum gain), and the two 100 Ω alone
+would drop ~0.8 V, so the LOW would sit near 1 V. An earlier version of this note offered your
+1 kΩ frame-time input as a reference point; **that suggestion is withdrawn** — it was never an
+input convention, and at that value our LOW is not reliably a LOW.
 
 ---
 
@@ -136,8 +145,8 @@ someone reading two similarly-named signals and guessing which is which.
 ## Summary
 
 1. **Wire `J5B` to an inbound channel** — 100 Ω + BAT54S clamp + LVC541 + buffer, same as any
-   other `wl-sync` input, plus **a bias resistor pulling that channel HIGH**, which no standard
-   input currently has — for our witness line. If no channel is free, we'll use a spare
+   other `wl-sync` input, plus **a bias resistor of 3.3 kΩ or more pulling that channel
+   HIGH**, which no standard input currently has — for our witness line. If no channel is free, we'll use a spare
    Intan/NI input instead, at the cost of co-location only.
 2. **Make the manual reward one-shot emit a configurable burst**, default 4 edges.
 
