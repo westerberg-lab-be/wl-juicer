@@ -59,7 +59,11 @@ status:
     an MCU pin (both tested, with negative controls); the M8's pads follow the Amphenol
     drawing, pinned by test. Its panel pins are protected on the isolated side (ruling F-R20):
     1k in series on TXD, a bidirectional TPD2E1B06 clamp to GND_ISO, and a BAT54C into the
-    isolator's host supply (series guard plus clamp) against a reversed cable. The VBAT string is 0.1 %, but its error budget failed
+    isolator's host supply (series guard plus clamp) against a reversed cable. Task 11 wrote
+    the C core's pure functions (firmware/core/: levels, preset, reasons, frame, battery
+    figure, CRC and status line), which agree with the Python on every DIP word and
+    generation and on boundary and seeded vectors elsewhere, and cross-compile
+    freestanding for the Cortex-M0+; the C tick is Task 12. The VBAT string is 0.1 %, but its error budget failed
     at the 6.55 V cutoff (about 115 mV worst case against about 10 mV), so the owner
     raised the cutoff to 6.70 V, on at 6.90 V (ruling F-R17), with no hardware change;
     the runtime cost waits on the per-brand pack row. Step 9e is
@@ -81,7 +85,7 @@ status:
     interior limit held 0.15 V under wl-sync's 0.8 V V_IL with 86 mV to spare. No PCB layout yet,
     nothing ordered, nothing built.
   next: >-
-    The firmware's other hardware, C core, platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
+    The firmware's C tick (Task 12), then its platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
     stop-ring and supply measurements gate ordering more. Then a pass that replaces
     the generators' stale line-number citations with symbol names (about one in four
@@ -161,3 +165,24 @@ third_party:
       floating box until Step 9f (hardware/spice/bnc_loops.py, run by
       tests/test_spice_bnc_loops.py). Without a simulator those results cannot be
       re-derived, only believed.
+  - name: gcc
+    where: dws
+    why: >-
+      Builds the supervisor's C policy core for the host (make -C firmware host,
+      as cc), which tests/test_c_core_pure.py loads with ctypes and holds to the
+      Python oracle, wl_juicer/supervisor.py, on every vector of
+      tests/policy_vectors.py (firmware plan 2026-11-07 Task 11). Any C11
+      compiler works; Apple's clang serves on macOS. Without it those tests
+      fail rather than skip, because they are the only proof the C agrees.
+  - name: make
+    where: dws
+    why: Runs firmware/Makefile, which tests/ccore.py invokes to build the C core.
+  - name: arm-none-eabi-gcc
+    where: dws
+    why: >-
+      The target compiler for the STM32G030's Cortex-M0+. Today it only
+      cross-compiles the C core freestanding and checks it calls nothing
+      outside itself but libgcc's integer arithmetic helpers, with its binutils'
+      arm-none-eabi-nm (tests/test_c_core_pure.py, skipped where it is
+      missing); plan 2026-11-07 Task 13 builds the image
+      with it, and Task 17 settles any version constraint.

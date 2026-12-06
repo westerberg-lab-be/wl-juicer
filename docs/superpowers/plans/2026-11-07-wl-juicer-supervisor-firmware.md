@@ -2058,6 +2058,28 @@ field and both values.
   preamble pulse restarts the lead without the LOW. Vectors: `a_reset_in_the_first_frames_
   gen_field` and the eight reset points of `test_a_reset_anywhere_in_the_first_frame_*`, and
   a late tick 4 ms into a marked attempt's first pulse.
+- **Task 4 review 1, H-2 (Python first):** bound `RevolutionMonitor.steps` (uint32; 21.47 M
+  revolutions) and `OverflowMonitor.count`, saturating or wrapping, the same in Python and C.
+  `at_power_up` and `wlj_init` clamp a `stored_revs` whose `* STEPS_PER_REVOLUTION` would not
+  fit. Add a vector at the bound. (Handed on from Task 11, whose files did not include
+  `supervisor.py`; Task 11 review 1, I-1.)
+- **Task 6 review 1** (handed on from Task 11, which had no state or tick; Task 11 review 1,
+  I-1):
+  - saturate `revs` and `ovf` into `wlj_report_t` as `_status_line` does;
+  - `report_seen` in `wlj_state_t`, cleared on a sent line and never read by the arming;
+  - write `arm`, `cfg` and `clr` into `wlj_out_t` before formatting;
+  - a `wlj_format_report` of 0 gives `report_len = 0`, does not advance `seq` or clear
+    `report_seen`, and is a test failure in every vector, because the oracle cannot produce it.
+- **Task 11 review 1, M-4: the core's sentinels, where the tick consumes them.**
+  - The -1 from `wlj_vbat_reading` is None. It must never meet an unsigned threshold
+    (`WLJ_VBAT_ON_MV` is `6900u`) in a comparison, where -1 promotes to 4 294 967 295 and reads
+    as a full battery, nor be stored into an unsigned first (-Wsign-compare catches only the
+    direct comparison).
+  - A -1 or false from `wlj_frame_len`, `wlj_frame_segment` or `wlj_config_frame` is a
+    fail-safe stop (ARM off, CFG idle HIGH), never cast to unsigned as a length.
+  - A 0 from `wlj_config_text` or `wlj_format_report` is a divergence the vectors must flag.
+  - The core narrows the oracle's domain only where the oracle's legal inputs never reach:
+    revs outside 1..4 (frame and cfg text) and `vbat_raw` over 4095 (`wlj_vbat_mv_from_adc`).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -2117,7 +2139,9 @@ defined.
   - linker symbols `__counter_log_start`/`__counter_log_end` for the last two flash pages
     (0x0800F000–0x0800FFFF, if Step 1 confirms 2 KB pages);
   - `make target WLJ_FW_VERSION=... WLJ_POLICY_GENERATION=...`, which defaults to
-    `0.0.0-dev+<hash>` and 0;
+    `0.0.0-dev+<hash>` and 0. `target` depends on Task 11's `check-fw`, which reads the same
+    `WLJ_FW_VERSION` that `wlj_fw_id` embeds (Task 11 review 1, M-2), so a version the status
+    line cannot carry stops the build;
   - `void wlj_safe_outputs(void)`: ARM_SW_MCU 0, CFG_PULSE_MCU 0 (net HIGH), QUIET_SW_MCU 0,
     overflow clear 0, PRESET_CLK/LOAD 0;
   - `uint32_t wlj_now_ms(void)`, a hardware timer at 1 kHz extended to 32 bits, so a flash stall
@@ -2309,7 +2333,9 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
 - **STEP:** a 16-bit timer in external clock mode on Task 8's pin; its `CNT` is read each tick.
 - **The ADC:** VBAT_ADC and VREFINT converted each tick (`ADC_CCR.VREFEN`), with a sampling time
   for the string's ~6.7 kΩ source from DS12991's R_AIN table. `VREFINT_CAL` is read once, at
-  Task 5's confirmed address.
+  Task 5's confirmed address. The ADC stays right-aligned 12-bit with the hardware oversampler
+  off: the core's battery figure assumes 0..4095 conversions, and any other format reads None
+  forever, so the box never arms, safe but silent (Task 11 review 1, M-4).
 - **The UART:** TX only (the receiver is never enabled, and no RX pin is configured), 115200
   8N1, with one line buffer sent by TXE interrupt or DMA.
 - **Task 4 review 1, H-1 and H-3:** pin the pass order "read, tick, write, report, persist" with
@@ -2670,11 +2696,10 @@ def test_the_note_states_the_attribution_rule():         # ruling F-R16b, spec �
     - what a host must not do (there is no receive path);
     - `wl_juicer/status_link.py` as the reference parser.
 - [ ] **Step 4: Update `wl.yaml`, then run `wl-check`**
-  - Add `third_party` entries, each with a `why`:
-    - `arm-none-eabi-gcc` (`where: dws`; a constraint only if the build needs one, with its
-      reason);
-    - `make` (`where: dws`);
-    - `openocd` (`where: dws`; the version Task 16 recorded, with why).
+  - Update the existing `arm-none-eabi-gcc` and `make` entries, which Task 11 added (a
+    constraint only if the build needs one, with its reason; the `arm-none-eabi-gcc` `why` may
+    name its binutils, `arm-none-eabi-nm`, which Task 11's test runs). Add `openocd`
+    (`where: dws`; the version Task 16 recorded, with why).
   - **Vendored CMSIS installs nothing.** Run `wlo stack dws` before and after any entry for it,
     and keep it out of `third_party` if it would add an install; it is recorded in
     `firmware/vendor/README.md`.
