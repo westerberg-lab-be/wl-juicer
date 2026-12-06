@@ -17,5 +17,6 @@
 	(lib (name "MCU_ST_STM32G0") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/MCU_ST_STM32G0.kicad_sym") (options "") (descr "STMicroelectronics STM32G0 microcontroller symbols -- registered here for STM32G030C8Tx, the supervisor MCU (Task 9)"))
 	(lib (name "Power_Management") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Power_Management.kicad_sym") (options "") (descr "Power management symbols -- registered here for LTC4412xS6, the per-pack ideal-diode controllers (Step 9e)"))
 	(lib (name "Mechanical") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Mechanical.kicad_sym") (options "") (descr "Mechanical symbols -- registered here for Heatsink_Pad, the drive pass devices' heatsinks (Step 9e)"))
-	(lib (name "wl-juicer") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-juicer.kicad_sym") (options "") (descr "wl-juicer custom symbols: ABD05 sensor pigtail (keyed), pump motor connector, rotor encoder connector"))
+	(lib (name "Connector_Generic_Shielded") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Connector_Generic_Shielded.kicad_sym") (options "") (descr "Generic shielded connector symbols -- registered here for Conn_01x03_Shielded, the isolated status link's M8 receptacle, shell on CHASSIS (firmware plan Task 10)"))
+	(lib (name "wl-juicer") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-juicer.kicad_sym") (options "") (descr "wl-juicer custom symbols: ABD05 sensor pigtail (keyed), pump motor connector, rotor encoder connector, ISO7710DW single-channel isolator (firmware plan Task 10)"))
 )

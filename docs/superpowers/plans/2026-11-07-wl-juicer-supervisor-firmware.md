@@ -2570,6 +2570,10 @@ On-board verification of the flash command is a bring-up step. Task 17 adds it t
     fails it; Task 7 re-review 1, N-3), or a correct frame reads unreadable;
   - Task 12 (floorplan) and Task 14 (chassis): the tube-reset button sits recessed inside the
     lid, reachable only with it open, and the status connector enters with the coaxes;
+    as built at Task 10 (`hardware/part-selection.md` §11): the button is a 6 x 6 mm
+    through-hole B3F-1002-G (4.3 mm, 1.76 N), and the connector an M8 x 1.0 panel receptacle,
+    M8S-03PMMR-SF8001, front-mounted with its nut on a 2.0-4.0 mm wall (8.1 mm cut-out with a
+    7.1 mm flat, Amphenol LTW drawing Rev C), its shell and nut bonded to the wall;
   - the net-naming note that §4.3's "drives exactly three things" is superseded.
 - Modify: parent spec §4.3. The supervisor also drives `QUEUE_OVERFLOW_CLR_N` and the one-way,
   isolated status TX, neither of which can reach ARM. N-2 is closed by the gate tap.
@@ -2611,6 +2615,16 @@ def test_the_note_states_the_attribution_rule():         # ruling F-R16b, spec �
   - Then:
     - the physical layer: isolated, one-way, 115200 8N1, the host side powered from the
       adapter's VCC (3.3 or 5 V), the connector pinout;
+      - **as built at Task 10** (`hardware/part-selection.md` §11): TI ISO7710DWR, default
+        output HIGH (idle) when the box is off or PA2 is not driven; M8 3-pin, J12 pad 1
+        `STATUS_VCC_ISO`, pad 2 `STATUS_TXD_ISO` (contact 4, certain), pad 3 `GND_ISO`; pads 1
+        and 3 are expected to be contacts 1 (brown) and 3 (blue), unconfirmed, so the note tells
+        the builder to wire the adapter end by continuity from the box, never by colour;
+      - **while the MCU's boot loader runs** (an empty flash, or a reset before a power
+        cycle) the line idles HIGH and sends nothing unless 0x7F arrives on PA3 (AN2606 Rev 71
+        Table 106, Fig. 63), and anything it then sends is 8E1 bytes. Hosts must count only
+        lines that start `JUICER` and carry a valid CRC-8, so the loader reads as silence and
+        the 2500 ms rule reports the box unplugged or dead;
     - the cable: shield bonded at the box only, never at the computer;
     - the line format, CRC-8 with its known answer, and `seq` and how to detect gaps;
     - the heartbeat and the 2500 ms silence rule;

@@ -113,3 +113,19 @@ def test_no_generator_still_refers_to_the_retired_four_way_encoder():
     assert not stale, (
         f"stale references to the retired 4-way encoder symbol/footprint: {stale}"
     )
+
+
+def test_the_isolator_symbol_matches_its_stock_footprint_and_the_datasheet():
+    """ISO7710DW (plan 2026-11-07 Task 10) is the one custom symbol on a stock footprint, so the
+    check above, which reads wl-juicer footprints, does not cover it. Its 16 pin numbers must be
+    the SOIC-16W's 16 pads, and its pin names and types TI SLLSER9E Rev. E Sec.4 'Pin Functions',
+    DW column -- IN typed input and OUT output, which is what keeps the link one-way in
+    tests/test_netlist.py's walk."""
+    pins = unit_pins(extract_symbol("wl-juicer", "ISO7710DW"), "ISO7710DW", 1)
+    pads = set(kicad_pcb.footprint_pads("Package_SO", "SOIC-16W_7.5x10.3mm_P1.27mm"))
+    assert set(pins) == pads == {str(i) for i in range(1, 17)}
+    want = {"1": ("GND1", "power_in"), "3": ("VCC1", "power_in"), "4": ("IN", "input"),
+            "7": ("GND1", "power_in"), "9": ("GND2", "power_in"), "13": ("OUT", "output"),
+            "14": ("VCC2", "power_in"), "16": ("GND2", "power_in")}
+    for num, pin in pins.items():
+        assert (pin.name, pin.etype) == want.get(num, ("NC", "no_connect")), (num, pin)

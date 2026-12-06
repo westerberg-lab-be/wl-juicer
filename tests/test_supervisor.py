@@ -212,7 +212,7 @@ class FakePin:
 
 class DipBoard:
     """The 74HC165 pair behind the three preset pins, INCLUDING the single HCT04 inverter
-    on PRESET_LOAD (gen_juicer_sensors.py:861): MCU 1 is ~PL LOW (load)."""
+    on PRESET_LOAD (gen_juicer_sensors.py _place_level_shifters()): MCU 1 is ~PL LOW (load)."""
 
     def __init__(self, word):
         self.word = word
@@ -768,7 +768,7 @@ def test_a_record_that_starts_in_the_last_config_pulse_sees_the_tail_before_the_
 
 # ----------------------------------------------------- the CFG_PULSE inverter (C-3)
 
-def inverter(mcu_level):          # one HCT04 stage, gen_juicer_sensors.py:863
+def inverter(mcu_level):          # one HCT04 stage, gen_juicer_sensors.py _place_level_shifters()
     return 1 - mcu_level
 
 

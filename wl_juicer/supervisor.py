@@ -74,9 +74,10 @@ CONFIG_FRAME_TAIL_MS = CONFIG_LEAD_MS
 # policy changes, 0 an untagged development build. The frame's fourth field carries it as
 # generation + 1 pulses (plan reading R7), so a zero-pulse field never exists on the line.
 POLICY_GENERATION_MAX = 7
-# VBAT -> VBAT_ADC (PA0, gen_juicer_sensors.py:1015): 10k on the power sheet (VBAT -> VBAT_SENSE,
+# VBAT -> VBAT_ADC (PA0, gen_juicer_sensors.py _MCU_PIN_MAP): 10k on the power sheet (VBAT -> VBAT_SENSE,
 # gen_juicer_power.py:1020), then 20k (VBAT_SENSE -> VBAT_ADC) over 10k (VBAT_ADC -> GND) here
-# (gen_juicer_sensors.py:817-820). 10 / (10 + 20 + 10) = 1/4 (the derivation, :768-776).
+# (gen_juicer_sensors.py _place_float_bypass_vbat()). 10 / (10 + 20 + 10) = 1/4 (the derivation
+# is in that function's docstring).
 VBAT_ADC_DIVIDER = 4
 
 # The battery (firmware spec section 2, item 8; plan 2026-11-07 Task 5). ARM is withheld when
@@ -132,7 +133,7 @@ ADC_FULL_SCALE = 4095        # 12-bit ADC
 # A word outside is no calibration: an erased 0xFFFF read a 5.0 V pack as 198 V (review 1, I-1).
 VREFINT_CAL_MIN, VREFINT_CAL_MAX = 1608, 1687
 # The VDDA a conversion pair may imply, VREFINT_CAL_VDDA_MV * cal / vrefint_raw. VDDA is +3V3
-# (VREF+ tied to it, gen_juicer_sensors.py:1008), whose worst case is 3.172-3.503 V
+# (VREF+ tied to it, gen_juicer_sensors.py _MCU_PIN_MAP), whose worst case is 3.172-3.503 V
 # (gen_juicer_power.py:656-657). The implied figure's own error is a few tens of mV at most
 # (Table 6's +- 10 mV, Table 24's 7.5 mV spread and 1200 ppm/V, one code of rounding), so
 # 3.1 V leaves it 72 mV below the rail's low corner; 3.6 V is VDD/VDDA's maximum (Table 21,
@@ -140,7 +141,7 @@ VREFINT_CAL_MIN, VREFINT_CAL_MAX = 1608, 1687
 # time under Table 24's 4 us) read a 5.0 V pack as 2506 V.
 VDDA_MIN_MV, VDDA_MAX_MV = 3100, 3600
 # The highest reading a real pack can give. Above it is no reading: the 10k from VBAT_ADC to
-# GND (gen_juicer_sensors.py:819-820), open or missing saturates PA0 at 4095, which reads
+# GND (gen_juicer_sensors.py _place_float_bypass_vbat()), open or missing saturates PA0 at 4095, which reads
 # 4 x VDDA, at least 4 x VDDA_MIN_MV = 12 400 mV, whatever the pack (re-review 1, N-1). Packs
 # are charged off the box (Step 9e); no NP-F vendor publishes a charge voltage, so a full pack is
 # taken as 8.45 V (an assumption, parent spec section 5). Read at its worst, as a linear sum:
@@ -217,19 +218,22 @@ def should_arm(i: ArmInputs) -> bool:
 
 def abd_out_high_from_level(level: int) -> bool:
     """ABD_OUT_MCU (PA3) is a plain resistive down-shift of ABD_OUT, non-inverting
-    (gen_juicer_sensors.py:653, down_shift :282): HIGH = air, internal error, sensor absent."""
+    (gen_juicer_sensors.py _place_abd05(), down_shift()): HIGH = air, internal error, sensor
+    absent."""
     return level == 1
 
 
 def reservoir_above_float_from_level(level: int) -> bool:
     """FLOAT_RAW (PA4) is pulled up to +3V3. Contacts CLOSED (reservoir OK) read LOW; OPEN or
-    a broken wire (low reservoir) read HIGH (gen_juicer_sensors.py:673). Only LOW is OK."""
+    a broken wire (low reservoir) read HIGH (gen_juicer_sensors.py _place_float_bypass_vbat()).
+    Only LOW is OK."""
     return level == 0
 
 
 def air_sensor_bypassed_from_level(level: int) -> bool:
     """AIR_SENSOR_BYPASS (PA5) is pulled up to +3V3. Shunt ABSENT (default) reads HIGH =
-    bypass OFF; shunt INSTALLED reads LOW = bypass ON (gen_juicer_sensors.py:683-685)."""
+    bypass OFF; shunt INSTALLED reads LOW = bypass ON (gen_juicer_sensors.py
+    _place_float_bypass_vbat())."""
     return level == 0
 
 
@@ -259,14 +263,17 @@ def overflow_clr_mcu_level(clear: bool) -> int:
 
 
 def tube_reset_pressed_from_level(level: int) -> bool:
-    """TUBE_RESET_N: a 10 k pull-up to +3V3 with the recessed switch to GND (plan Task 10), so a
-    press reads LOW. A broken wire reads HIGH, released, and never resets the count."""
+    """TUBE_RESET_N on PB15 (pad 27): a 10 k pull-up to +3V3, 100 nF and the recessed tactile
+    switch (B3F-1002-G) to GND, as built at plan Task 10 (gen_juicer_sensors.py
+    _place_tube_reset(); tests/test_supervisor_sheet.py
+    test_the_tube_reset_button_reads_low_when_pressed), so a press reads LOW. A broken wire
+    reads HIGH, released, and never resets the count."""
     return level == 0
 
 
 def vbat_mv_from_adc(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int | None:
     """The pack voltage in mV from one VBAT_ADC conversion and one VREFINT conversion, both
-    against the same VDDA (VREF+ is tied to +3V3, gen_juicer_sensors.py:1008).
+    against the same VDDA (VREF+, pad 5, is tied to +3V3: gen_juicer_sensors.py _MCU_PIN_MAP).
 
     VDDA = VREFINT_CAL_VDDA_MV * vrefint_cal / vrefint_raw, so the rail's own error cancels:
     VBAT = VBAT_ADC_DIVIDER * VDDA * vbat_raw / ADC_FULL_SCALE. In integer arithmetic, floored,
@@ -324,9 +331,10 @@ def preset_from_samples(samples: int) -> int:
 def read_preset_steps(data_pin, load_pin, clk_pin) -> int:
     """Run the 74HC165 readback through Pin-like objects (`.value()` get/set).
 
-    PRESET_LOAD_MCU passes through ONE inverter (gen_juicer_sensors.py:861), so the MCU's
+    PRESET_LOAD_MCU passes through ONE inverter (gen_juicer_sensors.py _place_level_shifters()),
+    so the MCU's
     1-then-0 is the 74HC165's active-LOW ~PL pulse, and an idle MCU 0 is shift mode.
-    PRESET_CLK_MCU is double-inverted (:856): non-inverting, idle 0, rising edge shifts.
+    PRESET_CLK_MCU is double-inverted (the same function): non-inverting, idle 0, rising edge shifts.
     PRESET_DATA_MCU is a non-inverting down-shift.
     """
     load_pin.value(1)
