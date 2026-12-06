@@ -112,13 +112,15 @@ The line carries three states:
 | **Short LOW pulses (20 ms) while the line is HIGH** | configuration announcement, emitted while **disarmed** only — see §2.2.1 |
 
 **How the LOW is made (Step 9f, ruling R-L60).** `U9`'s phototransistor sinks the line to
-`J5`'s own shell — through `WIT_RTN` and the net tie `NT2` on that shell's pad — which is
+`J5`'s own shell — through `WIT_RTN` and the net tie `NT2`, whose `CHASSIS` pad is tracked to
+that shell's pad (plan Task 12) — which is
 `wl-sync`'s DGND through the braid, the only reference `wl-sync`'s input can see. Nothing on
 the cable side touches the box's internal `GND` or `+5V`; `U9`'s LED, driven by the
 multiplexer, is the internal side (§7.2). Before Step 9f the emitter sat on internal `GND`,
 which floats: the LOW existed only through a clamp diode into the reward cable, and a
 reward command lifted `GND` ~4.9 V and put a HIGH on this line for the command's length.
-`wl-sync`'s pull-up must be **3.3 kΩ or more** (§2.3).
+`wl-sync`'s pull-up must be **3.3 kΩ or more** (§2.3), which holds the LOW at `wl-sync`'s pin
+to ≤ 0.65 V in the worst case — its LVC541's 0.8 V V_IL less a 0.15 V guard band.
 
 `T_fault = nominal dose duration + 200 ms`, where nominal dose duration = revolutions ×
 the revolution period (200 ms at the nominal 1000 steps/s) — so **400 ms at the nominal
@@ -577,16 +579,24 @@ correction). The value is `wl-sync`'s to choose **within that bound**; 10 kΩ, t
 precedent, is inside it. **State the requirement, not the topology** — the same courtesy
 §11.1's second ask already extends.
 
-*Why the bound (added 2026-12-06, Step 9f).* Our LOW is `U9`'s phototransistor sinking that
-pull-up through two 100 Ω resistors in series, `wl-sync`'s own and our `R20`. Driven at
-8.1 mA, Rank Y's 50 % CTR floor gives `U9` about 4 mA of sink (the floor is guaranteed at
-IF = 5 mA; Toshiba's TLP291 data sheet, p.3, also guarantees VCE(sat) ≤ 0.3 V at
-IC = 2.4 mA, IF = 8 mA, for every rank). At 3.3 kΩ the line asks ~1.4 mA, inside both, and
-the two 100 Ω drop ~0.29 V; ngspice gives a LOW of 0.35 V at `wl-sync`'s pin (0.15 V at
-10 kΩ). At 1 kΩ the line asks ~4.2 mA, past the ~4 mA `U9` can sink and past the 2.4 mA
-guarantee, and the two 100 Ω alone drop ~0.8 V; ngspice gives 1.01 V. **The 1 kΩ
-frame-time-input precedent, which this section used to cite, is struck** — it was never an
-input convention (§2.2's correction), and at that value the witness LOW is not a LOW.
+*Why the bound (added 2026-12-06, Step 9f; worst case added in fix round 1).* Our LOW is
+`U9`'s phototransistor sinking that pull-up through two 100 Ω resistors in series, `wl-sync`'s
+own and our `R20`, so the LOW at `wl-sync`'s pin is `U9`'s VCE(sat) plus the line current
+through 200 Ω. **The threshold it is held under** is `wl-sync`'s receiver: an SN74LVC541A
+channel, **V_IL max 0.8 V** (the figure `wl-sync`'s own `gen_breakout_taskpc_digital.py` note
+cites). Less a **0.15 V guard band** for ground offset and noise at that input, the
+requirement is a **LOW ≤ 0.65 V**. **The worst case** takes VCE(sat) at Toshiba's guarantee,
+**0.3 V** (TLP291 data sheet, 2014-09-22, p.4: at IC = 2.4 mA, IF = 8 mA for every rank, and
+at IC = 0.2 mA, IF = 1 mA for Rank GB; `U9` runs between them, IC ≤ 1.5 mA at IF ≈ 6.5–8.1 mA,
+so this is an interpolation of two guarantees, said as one), the weakest LED drive (6.3 mA:
+VF 1.4 V max, p.3) and the pull-up's rail 5 % high: **0.59 V at 3.3 kΩ** and **0.40 V at
+10 kΩ** (`hardware/spice/bnc_loops.py`, cases W1/W2) — inside 0.65 V, with 0.21 V to V_IL at
+the bound. A typical board, with VCE(sat) ≈ 0.13 V from p.7's reference curve, reads
+**0.40 V** and **0.22 V**. Rank GB's CTR (≥ 100 % at IF = 5 mA, p.2) leaves `U9` able to sink
+several mA; saturation, not CTR, sets the LOW. At 1 kΩ the line asks ~4.2 mA and the two
+100 Ω alone drop ~0.84 V, past V_IL whatever the rank (0.94 V typical, 1.14 V worst). **The
+1 kΩ frame-time-input precedent, which this section used to cite, is struck** — it was never
+an input convention (§2.2's correction), and at that value the witness LOW is not a LOW.
 `docs/wl-sync-interface-note.md` carries the bound to `wl-sync`.
 
 Without item 2, the witness line's most valuable property — that a dead, unpowered or
@@ -645,6 +655,7 @@ total is a lower bound on fluid delivered"* — from a bound to a measurement.
 | Dose queue depth | 15. **Saturates — never wraps.** Overflow latches `QUEUE_OVERFLOW` until the supervisor clears it — see below |
 | Hardware re-trigger inhibit | **50 ms counted from dose COMPLETION**, off the crystal step clock, independent of firmware — see below |
 | Minimum LOW between dose pulses | **50 ms** — follows from the two rows above, and is what keeps consecutive doses from merging into an apparent stuck-HIGH fault (§2.2) |
+| Minimum LOW between **commands** at `J4` | **≥ 5 ms** (added 2026-12-06, Step 9f review M-2) — `U6` turns off in ~2 ms into `R16`'s 100 kΩ (§4.1), so two commands closer than that reach the sequencer as one edge and one dose is lost. Owed to `wl-sync`'s burst (§11.1) and to the kiosk |
 
 > **Why the limiter counts from dose COMPLETION — corrected 2026-09-12 by Task 7's review.**
 > This table used to say "250 ms minimum re-trigger interval" and "max sustained 4 doses/s",
@@ -704,30 +715,54 @@ truthful about timing rather than about intent.
 ### 4.1 Input
 
 ```
-  CABLE SIDE: CHASSIS-referenced, never +5 V or GND          ║  INTERNAL SIDE: GND
-                                                             ║
-J6 ══coax══ J4 ── FB1 ── R14 100 Ω ──┬── R15 3.6 kΩ ── U6 LED ─┐  ║        +5 V
-            │                         │                         │  ║          │ R16 100 kΩ
-            │                     D2 BAT54                      │  ║  U6 photo-├── REWARD_IN_RAW ── 74HCT14 ── REWARD_IN
-            │                  (K: line, A: RWD_RTN)            │  ║  transistor   (Schmitt, inverting)
-            │                         │                         │  ║          │
-            │                         └──────── RWD_RTN ────────┘  ║         GND
-            │                                      │               ║
-       J4 shell (CHASSIS) ────── NT1 net tie ──────┘               ║
-       (NT1 sits on J4's shell pad; plan Task 12)                  ║
+  CABLE SIDE: CHASSIS-referenced, never +5 V or GND              ║  INTERNAL SIDE: GND
+                                                                 ║
+J6 ══coax══ J4 ── FB1 ── R14 100 Ω ──┬───────┬── R15 3.6 kΩ ── U6 LED ─┐  ║        +5 V
+            │                         │       │                         │  ║          │ R16 100 kΩ
+            │                     D2 BAT54  TVS1 CDSOD323-T08L          │  ║  U6 photo-├── REWARD_IN_RAW ── 74HCT14 ── REWARD_IN
+            │                  (both K: line, A: RWD_RTN)               │  ║  transistor   (Schmitt, inverting)
+            │                         │       │                         │  ║          │
+            │                         └───────┴──────── RWD_RTN ────────┘  ║         GND
+            │                                              │               ║
+       J4 shell (CHASSIS) ────────── NT1 net tie ──────────┘               ║
+       (NT1's CHASSIS pad: a dedicated track ≤ 5 mm to a J4 shell pad; plan Task 12)
 ```
 
-The isolation boundary runs through **U6** (TLP291(Y,E)): its LED and everything between
-`J4`'s centre pin and `J4`'s shell sit on the cable side, referenced to `CHASSIS`, and touch
-neither `+5V` nor `GND`; its phototransistor, `R16` and the 74HCT14 are on `GND` (§7.2).
-The LED current returns through `RWD_RTN`, which meets `CHASSIS` only through the net tie
-`NT1` on `J4`'s own shell pad, and from there through the braid to `wl-sync`'s DGND — the
-reference its 74HCT32 drives against. `D2` is a single BAT54 (Nexperia `BAT54,215`), anode
-on `RWD_RTN`, cathode on the line: it holds the LED's reverse voltage to one Schottky drop
-if the line goes below the shell, inside the TLP291's VR = 5 V. No positive clamp is
-fitted, because no document gives a source for one: the 74HCT32's output is 0 to VCC with
-VCC ≤ 5.5 V (TI SCLS064G, recommended operating conditions), which puts 1.2 mA in the LED
-(IF max 50 mA) and 5.5 V across `D2` (VR 30 V). ESD at the panel is §14's.
+The isolation boundary runs through **U6** (TLP291(GB,E), ruling R-L61): its LED and
+everything between `J4`'s centre pin and `J4`'s shell sit on the cable side, referenced to
+`CHASSIS`, and touch neither `+5V` nor `GND`; its phototransistor, `R16` and the 74HCT14 are
+on `GND` (§7.2). The LED current returns through `RWD_RTN`, which meets `CHASSIS` only through
+the net tie `NT1`, whose `CHASSIS` pad is tracked to `J4`'s own shell pad (a layout rule, plan
+Task 12 — the net tie alone only keeps `RWD_RTN` its own net), and from there through the
+braid to `wl-sync`'s DGND — the reference its 74HCT32 drives against. `D2` is a single BAT54
+(Nexperia `BAT54,215`), anode on `RWD_RTN`, cathode on the line: it holds the LED's reverse
+voltage to one Schottky drop if the line goes below the shell, inside the TLP291's VR = 5 V
+(Toshiba TLP291 data sheet, 2014-09-22, p.3).
+
+**Positive transients: `TVS1` (fix round 1, ruling R-L62).** In normal drive nothing stresses
+the line: the 74HCT32's output is 0 to VCC with VCC ≤ 5.5 V (TI SCLS064G, recommended
+operating conditions), which puts 1.2 mA in the LED (IF max 50 mA) and 5.5 V across `D2`
+(VR 30 V). But §7.5 ES-001 states the panel threat — 8 kV IEC 61000-4-2 — and a positive
+strike on the centre pin reaches `RWD_IN_PROT` through `R14`'s 100 Ω and meets `D2`
+reverse-biased: without a TVS, the BAT54's **30 V** VR (Nexperia Table 5, no avalanche or ESD
+rating) is the binding rating on this line. *(An earlier version of this paragraph said no
+document gives a source for a positive clamp; §7.5 does.)* So `TVS1`, a Bourns
+**CDSOD323-T08L** (data sheet REV. 04/25/23), sits beside `D2`, cathode on the line, anode on
+`RWD_RTN`:
+
+| Question (R-L62) | Answer, from the data sheet |
+|---|---|
+| Standoff ≥ 5.5 V | VWM **8.0 V**; VBR ≥ 8.5 V at 1 mA |
+| IEC 61000-4-2 rating | **±8 kV contact** (minimum), ±15 kV air |
+| Leakage | **≤ 2 µA at VWM**, so no more at the line's ≤ 5.5 V: ≤ 0.2 % of 1.03 mA, ≤ 0.3 % of the kiosk's 0.68 mA |
+| Capacitance | **1.0 pF typical** at 0 V, 1 MHz (no maximum published): 0.1 ns against `R14` |
+| What it clamps to | VC ≤ 13.4 V at 1 A; 18.3 V typical at 15 A (8/20 µs) — under the BAT54's 30 V |
+
+`hardware/spice/bnc_loops.py` carries its worst-case leakage (2 µA at 5.5 V) and its 1 pF:
+the LED current is 1.013 mA with it, as without. What the data sheet does not give is a
+clamping voltage under the IEC waveform itself (first peak ~30 A at 8 kV), so the BAT54's
+30 V during that first nanosecond rests on the TVS's rating and its placement (ES-001), not
+on a stated residual (§14).
 
 > **Corrected 2026-12-06 (Step 9f, ruling R-L60).** This drawing used to return the LED to
 > `GND` and clamp the line with a BAT54S to `+5V`/`GND`, contradicting §7.2's floating
@@ -742,27 +777,38 @@ LED current: (5 V − 1.2 V) / (3600 + 100) Ω = **1.03 mA** (ngspice on the fix
 DC load of ~4.9 kΩ — the high-impedance logic input `R203`'s comment assumes. Series R
 plus clamp is this lab's panel convention.
 
-**The CTR argument, stated honestly.** The TLP291 is a phototransistor coupler: its output
-is CTR × IF. `R16` = 100 kΩ needs 5 V / 100 kΩ = 50 µA of collector current to pull
-`REWARD_IN_RAW` fully LOW, which is **CTR ≥ 4.9 % at 1.03 mA**, and **CTR ≥ 7.4 % at 0.68 mA**
-— the kiosk's guaranteed worst-case drive (`wl-touchtrain`: 74AHCT1G126, VOH 3.8 V at
-−8 mA). Rank Y guarantees **CTR ≥ 50 % only at IF = 5 mA, VCE = 5 V** (Toshiba TLP291 data
-sheet, 2014-09-22, p.2 rank table, p.3). **At ~1 mA nothing is guaranteed for any rank:**
-the only data is the IC/IF curve on p.6, marked as reference and not guaranteed by
-production test, which shows no collapse between 5 mA and 0.1 mA. So the margin is a 10×
-reading of a reference curve, not a specification, and §12 measures it on every board
-(REWARD_IN must switch at ≤ 0.5 mA). The LED current cannot be raised for margin: it is
-fixed by `R203`'s premise above. If a board fails that row, the fix is a logic-output
-coupler, not a larger `R16`. The 74HCT14 is a Schmitt trigger, so the slow phototransistor
-edge (tens of µs at 100 kΩ) still gives one clean edge.
+**The CTR argument (corrected 2026-12-06, fix round 1, ruling R-L61).** The TLP291 is a
+phototransistor coupler: its output is CTR × IF. `R16` = 100 kΩ needs 5 V / 100 kΩ = 50 µA of
+collector current to pull `REWARD_IN_RAW` fully LOW, which is **CTR ≥ 4.9 % at 1.03 mA**, and
+**CTR ≥ 7.4 % at 0.68 mA** — the kiosk's guaranteed worst-case drive (`wl-touchtrain`:
+74AHCT1G126, VOH 3.8 V at −8 mA). **`U6` is ordered as Rank GB**, because GB is the only rank
+the data sheet guarantees at this operating point. Toshiba's p.4 (Coupled Electrical
+Characteristics) gives Rank GB two production-tested rows at IF = 1 mA: **saturated CTR
+≥ 30 %** at VCE = 0.4 V, and **VCE(sat) ≤ 0.3 V** at IC = 0.2 mA. At 1.03 mA that is
+≥ 0.31 mA available against the 50 µA needed — **6×, guaranteed** — and `REWARD_IN_RAW` sits
+at ≤ 0.3 V, under the 74HCT14's VT− minimum of 0.5 V at VCC = 4.5 V (TI SCLS225G). Rank Y,
+which this section named until fix round 1, has no row below IF = 5 mA (p.2's rank table is
+CTR at 5 mA only); that is what an earlier version of this paragraph read as "nothing is
+guaranteed for any rank", which was wrong for GB. The 1 mA guarantee does not reach the
+kiosk's 0.68 mA, but 30 % at 1 mA against 7.4 % at 0.68 mA is a short extrapolation, and §12's
+per-board row **confirms** it on every board, at ambient and at the hot soak (REWARD_IN must
+switch at ≤ 0.5 mA). The LED current cannot be raised for margin: it is fixed by `R203`'s
+premise above. If a board fails that row, the fix is a logic-output coupler, not a larger
+`R16`. The 74HCT14 is a Schmitt trigger, so the slow phototransistor edge still gives one
+clean edge.
 
 The earlier "TLP2361-class" wording is **retired**: a TLP2361 is a logic-output coupler
 whose output does not depend on CTR, and the board never had one.
 
-Propagation through a phototransistor into 100 kΩ is microseconds to some hundreds of µs
-(Toshiba gives 4–7 µs typical at RL = 100 Ω, p.3; a 100 kΩ load is slower), inside the
-±1 ms budget, and the witness (§6.1) is derived from the encoder rather than from this edge
-in any case.
+**Propagation (corrected 2026-12-06, review M-2).** Turn-on — the dose-onset edge, `U6`
+conducting and `REWARD_IN` going HIGH through the 74HCT14 — is microseconds: Toshiba's
+Switching time vs RL curve (p.7, a reference curve at IF = 16 mA, not production-tested)
+gives ton ≈ 2 µs at RL = 100 kΩ, inside the ±1 ms budget; the witness (§6.1) is derived from
+the encoder rather than from this edge in any case. **Turn-off is about 2 ms** on the same
+curve (toff ≈ 2 ms at 100 kΩ; p.4's 4–7 µs is at RL = 100 Ω and does not apply), so
+`REWARD_IN` falls ~2 ms after the command does. Two commands with less LOW than that between
+them merge into one, and one dose is lost. **The input therefore needs ≥ 5 ms LOW between
+commands** (§3.1), which `wl-sync`'s burst (§11.1) and the kiosk (`wl-touchtrain`) are told.
 
 ### 4.2 Dose sequencer — hardware only
 
@@ -2445,17 +2491,27 @@ the cables and the fluid.
 - **Internal circuitry floats relative to the enclosure** — the input optocoupler and the
   isolated output see to that. **The isolation boundary runs through `U6` and `U9`** (both
   TLP291): everything between a BNC's centre pin and its shell — `J4`/`J5`, `FB1`/`FB2`,
-  `R14`, `R15`, `R20`, the clamps `D2`/`D3`, `U6`'s LED, `U9`'s phototransistor — is
-  `CHASSIS`-referenced and touches neither `+5V` nor `GND`; `U6`'s phototransistor, `R16`,
-  `U7`, `R19`, `U9`'s LED and `U8` are on `GND`. Each loop returns at its **own** shell:
-  `RWD_RTN` meets `CHASSIS` only through the net tie `NT1` on `J4`'s shell pad, `WIT_RTN`
-  only through `NT2` on `J5`'s (§4.1, §2.2; `tests/test_isolation_boundary.py`). *(Until
+  `R14`, `R15`, `R20`, the clamps `D2`/`D3`, the TVSs `TVS1`/`TVS2`, `U6`'s LED, `U9`'s
+  phototransistor — is `CHASSIS`-referenced and touches neither `+5V` nor `GND`; `U6`'s
+  phototransistor, `R16`, `U7`, `R19`, `U9`'s LED and `U8` are on `GND`. Each loop returns
+  at its **own** shell: `RWD_RTN` meets `CHASSIS` only through the net tie `NT1`, `WIT_RTN`
+  only through `NT2` (§4.1, §2.2; `tests/test_isolation_boundary.py`). The ties keep each
+  return its own net, which is all DRC can hold; that each lands at its own shell is a
+  geometric layout rule — each tie's `CHASSIS` pad tracked ≤ 5 mm to its own BNC's shell
+  pad, no `CHASSIS` zone on that pad otherwise — checked by `tests/test_placement.py`
+  (plan Task 12). *(Until
   Step 9f, 2026-12-06, both optocouplers' cable sides sat on `GND`, so neither isolated
   anything and in a floating box neither loop had a return but the 1 MΩ; ruling R-L60.)* Internal 0 V is referenced to chassis at a single point
   through 1 MΩ ∥ 10 nF: potential defined, no DC loop. **At RF only (Step 9e), also at the
   battery entry** through the four feedthrough capacitors (4 × 10 nF, case to the wall), with
   no DC path. With the single point's 10 nF that is 50 nF, 5× what the single point alone
   gave: an open EMC question (§14).
+- **`GND` conductors that still leave the box** (added 2026-12-06, Step 9f review M-5). Since
+  R-L60 earthing `GND` no longer changes either BNC loop (`bnc_loops` case E reads as the
+  floating case), but it still bonds `GND` to earth around `R13`, which is a second
+  `GND`–`CHASSIS` path through the room. So: **nothing stays on `J11` (SWD) during a
+  session**, and **`J8`'s and `J9`'s leads are `GND`-referenced** — they must not touch the
+  enclosure or earth anywhere along their run.
 - **Stainless barb union on the outlet, inside the box, bonded to the enclosure.** This is
   the triboelectric defence. Silicone and soft PVC generate static charge where a roller
   slides over them, which couples into high-impedance measurements at the roller-passage
@@ -2612,11 +2668,11 @@ SW-002, SW-003 have nothing to flag), and a 4-layer stackup (SU-001).
 | Rule | Constraint | Why it applies here |
 |---|---|---|
 | CK-001/002/003 | Step clock on an **inner layer**, net **< 100 mm**, and **≥ 10 mm from either BNC** | §4.2's crystal + 74HC4060 chain is a clock. This design treated it purely as timing and never as an emitter |
-| ES-001 | Each BAT54S clamp and the sensor-rail TVS **within 10 mm** of the connector it protects | 8 kV IEC 61000-4-2 is 37.5 GA/s; each nH of path inductance is ~37.5 V of overshoot |
-| ES-002 | **≥ 2 ground vias within 3 mm** of every clamp/TVS ground pad | Two parallel vias halve the path inductance |
+| ES-001 | Each BNC's clamp and TVS (`D2`+`TVS1` at `J4`, `D3`+`TVS2` at `J5`) and the sensor-rail TVS **within 10 mm** of the connector it protects | 8 kV IEC 61000-4-2 is 37.5 GA/s; each nH of path inductance is ~37.5 V of overshoot |
+| ES-002 | **BNC clamps and TVSs (amended 2026-12-06, Step 9f):** each anode reaches **its own BNC's shell** through its return net (`RWD_RTN`/`WIT_RTN`) and that loop's net tie, short and wide — **no `GND` via at these parts**. The sensor-rail TVS keeps **≥ 2 ground vias within 3 mm** of its ground pad | Two parallel paths halve the inductance; a `GND` via on a BNC clamp would put the strike — and the loop — back on the internal 0 V that R-L60 took them off |
 | VS-001 | Stitching-via pitch **≤ 12 mm** | λ/20 at the lowest cavity mode of a ~120 × 100 mm board (EE-001: `f₁₀ ≈ 596 MHz`, `f₀₁ ≈ 715 MHz`) |
-| BE-002 | Ground pour within 2 mm of **≥ 90 %** of the board perimeter | Edge radiation from the plane pair |
-| BE-003 | Tighter stitching within a 10 mm radius of both BNCs | External connectors |
+| BE-002 | Ground pour within 2 mm of **≥ 90 %** of the board perimeter — **`CHASSIS` pour along the panel edge and around the BNCs, `GND` elsewhere** (amended 2026-12-06, Step 9f) | Edge radiation from the plane pair |
+| BE-003 | Tighter stitching within a 10 mm radius of both BNCs — **`CHASSIS`-only stitching there** (amended 2026-12-06, Step 9f). The cable-side region (each BNC → `FB` → `R` → clamp/TVS → `U6`/`U9`'s cable-side pins) is referenced to a **`CHASSIS` island on every plane layer**, with `GND` pulled back behind `U6`/`U9`'s copper gap; no `GND` plane under the cable side | External connectors. A solid inner `GND` plane under the cable side would couple the two sides at RF across the gap under the optocouplers, which the boundary (§7.2) exists to prevent |
 | TH-001 | Bulk MLCC on `VBAT` rated **≥ 25 V**, or polymer bulk with C0G for HF | `VBAT` runs 6.4–8.4 V; a 16 V X7R at 8.4 V loses most of its capacitance, moving its SRF and opening a hole in the PDN — under a 200 ms, ~1.3 A pulsed load |
 | TH-002 | **No ferrite within 10 mm** of the linear pass devices | Since Step 9e they dissipate continuously: 2.2 W each at the 50 % hold and up to 2.9 W each with VREF stuck at full (§5); ferrite permeability falls 30–50 % when hot, so the sensor-rail filter would quietly stop filtering |
 | PD-001/003 | Close the PDN target at the drive's load point, not at the LDO | The dose is a ~1.3 A step; `Z_target = V × 5 % / (0.5 × I_transient)` |
@@ -2625,6 +2681,8 @@ SW-002, SW-003 have nothing to flag), and a 4-layer stackup (SU-001).
 
 - **GP-005 (multiple ground domains)** — `GND` and `CHASSIS` are deliberately separate, bonded at
   exactly one point through 1 MΩ ∥ 10 nF (§7.2). A second bond is the defect; the finding is not.
+  Since Step 9f it will also fire on `RWD_RTN` and `WIT_RTN`, each a domain of its own joined
+  to `CHASSIS` only by its net tie at its own shell (§7.2) — also deliberate.
 - **SW-001 (switching harmonics)** — since Step 9e there is **no switcher in the box at all**:
   the charger is off the box, and the ideal-diode controllers are linear (§5, §7.3). The one
   switcher that could reach the rail is a ported pack's own charger, which §7.3 excludes by
@@ -2758,14 +2816,16 @@ Written here and handed over as-is, following `wl-shook/docs/interface-note.md`.
   the standard front end has none and without one an unplugged cable floats rather than
   reading FAULT. A board change, needed before `wl-sync` lays out its PCB (§2.3)
 - **Asks that the manual reward one-shot emit a burst**, default 4 pulses = 200 µL, since
-  one 199 ms one-shot is one edge is one 50 µL dose, which is too small for a hand reward
+  one 199 ms one-shot is one edge is one 50 µL dose, which is too small for a hand reward —
+  with **≥ 5 ms LOW between its pulses** (§3.1, §4.1: the input's turn-off is ~2 ms)
 - Raises the `RWD_DLVR` naming ambiguity (§2.4) without presuming to fix it
 
 ### 11.2 `wl-expcontroller` interface note
 
 Its S6 §4 "Volume is time" is superseded by "volume is doses"; open item #4 closes with the
 §9 procedure. Tasks must emit N pulses for N doses, and the note states the minimum
-inter-pulse interval accepted (§3.1).
+inter-pulse interval accepted (§3.1): **≥ 5 ms LOW between pulses** at the input (§4.1's
+turn-off). The kiosk (`wl-touchtrain`), which drives the same input, is owed the same figure.
 
 It must also state the **degraded semantics**: with the air sensor unfitted (§6.4), a dose
 count is *revolutions completed*, not *volume delivered*. The capability flag in the
@@ -2848,9 +2908,9 @@ control.
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **The trim's offcut, once per sensor batch (Task 5c)** — the trim leaves the pigtail's spare length, so the conductor can be measured directly; the loop cannot be closed at the sensor end, where it is moulded in. Measure the red conductor's resistance 4-wire on the offcut (≥ 0.25 m for a milliohm meter), at 20–25 °C, and convert to Ω/m. The loop is red + blue, so this assumes the blue is the same gauge, as it is in an ordinary 4-core cable; if the two look different, measure the blue too and use installed length × (red + blue Ω/m) in place of 2 × installed length × Ω/m below. Then **2 × installed length × Ω/m must be ≤ 0.71 Ω**; at the 0.5 m maximum that is **Ω/m ≤ 0.71**. The 0.71 Ω is set by the divider, not by the trim: it is the 1.07 kΩ / 3.36 kΩ divider's whole low-side budget at 60 mA (0.887 Ω), less 0.12 Ω for the mated J8 contacts and board copper, divided by 1.0786 for a 40 °C conductor (lab ambient 25 ± 15 °C). AWG 32 at 0.5 m is 0.54 Ω (passes, 76 % of the budget); AWG 34 at 0.5 m is 0.86 Ω (fails; it would need ≤ 0.415 m). 0.65 m of AWG 32 is 0.70 Ω and would pass, which is why the length row exists. A batch that fails needs a decision before any sensor from it is fitted: a shorter trim, or a different divider. **The same Ω/m decides J8's crimp (§6.4, for Task 11):** JST XH contacts are rated only down to AWG 30, so a conductor thinner than AWG 30 (Ω/m well above AWG 30's 0.34; AWG 32 reads about 0.54) means the contact/connector choice must change before any sensor from the batch is terminated | measure a known length of AWG 34 the same way and confirm the computed value fails. A method that cannot tell 0.54 Ω/m from 0.86 Ω/m is not measuring the conductor |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **`+5V_ABD` at the sensor connector, on every built board (Task 5c)** — with the trimmed pigtail mated and the sensor running, measure `+5V_ABD` between J8 pins 1 and 2 on the board side. **The meter must be accurate to ±2 mV or better at 5.2 V, every term included** (% of reading, counts, and its calibration state at the bench's temperature). For example, ±(0.025 % + 2 counts) with 0.1 mV counts is ±1.5 mV and qualifies; ±(0.05 % + 2 counts) on a 6.000 V range with 1 mV counts is ±4.6 mV and does not. The limits below are already tightened by that ±2 mV. **Copper basis, the design allowance's own (§6.4):** 0.04 Ω for the mated J8 contact pair, and the allowance's whole 0.08 Ω of board copper taken as the GND return from J8 pin 2 to U3's GND, because the `+5V_ABD` side is inside U3's loop (R9 is Kelvin-tapped at J8 pin 1). No separate layout limit is needed beyond the 0.08 Ω the allowance already assumes. **LOW:** the reading less **60 mA × (the installed loop resistance from the row above × 1.08 for a 40 °C conductor + 0.12 Ω)** must be ≥ **4.802 V**. Use the ABD05's maximum 60 mA, not its measured draw, because the window was sized at the maximum. A reading at J8 sees neither the mated contacts nor the pigtail, and sees the GND return only at the sensor's actual current, which is why all of it is subtracted at 60 mA (conservative by at most 4.8 mV). For 0.5 m of AWG 32 (a 0.538 Ω loop) the subtraction is 42.1 mV, so J8 must read ≥ **4.845 V**. **HIGH:** the reading itself, with nothing subtracted, must be ≤ **5.193 V**. That is 5.200 V, less 4.8 mV for the GND return an idle sensor's pin sits above the reading (60 mA × 0.08 Ω), less the meter's 2 mV, rounded down. The window takes its high corner with no drop because the sensor may draw almost nothing; subtracting the drop on this side too would pass a board that overdrives an idle sensor. **A board at the worst-case design corner passes both limits even with the meter 2 mV against it.** At the LOW corner U3 regulates 4.8532 V; with 60 mA through the full 0.08 Ω return the reading is 4.8484 V, and at most 2 mV low that is 4.8464 V against 4.845 V (+1.4 mV). At the HIGH corner U3 regulates 5.1900 V; the reading is at most that, and at most 2 mV high that is 5.19205 V against 5.193 V (+0.95 mV). **The tightest meter that can work is about ±2.5 mV:** the HIGH corner leaves only 5.15 mV between 5.1900 V and the unguarded 5.1952 V, and a guard band spends its accuracy twice, once in the limit and once in the reading. ±2 mV is the requirement so that the rounded limits still pass | before measuring, read a calibrated reference, itself good to ±1 mV, set 4 mV outside each limit: 5.197 V, and 4 mV under the board's J8 LOW threshold (4.841 V for 0.5 m of AWG 32). Confirm both read as failing. A meter that cannot fail a value 4 mV outside the limits cannot enforce this row |
 | Disconnection recorded as FAULT | unplug the BNC; confirm FAULT appears in the sync record |
-| **Both BNC interfaces work in a floating box (Step 9f, ruling R-L60)** — on the battery only: **nothing on `J11`** (SWD) or any other earthed cable, observed with a **battery-powered or differential scope** only. First confirm the box floats: `GND`–`CHASSIS` reads **1 MΩ** (`R13`) on an ohmmeter with the packs out and both BNCs unplugged. Then, with both coaxes to `wl-sync` and the box armed: a 199 ms manual command puts **~1.0 mA** through `U6`'s LED for the whole command (≈ 103 mV across `R14`), `REWARD_IN` goes HIGH for the whole command, a dose follows, and the witness at `wl-sync` stays **LOW (≤ 0.2 V at a 10 kΩ pull-up) until the rotor moves**; `GND` against `CHASSIS` stays within millivolts throughout. Repeat with the reward cable unplugged: the witness stays LOW, `GND` stays put. (`hardware/spice/bnc_loops.py` predicts 1.01 mA, 0.15 V, 0 V.) | earth `GND` to `CHASSIS` through a 0.1 Ω link (as an SWD probe or scope ground does) and repeat: **every reading must be unchanged** — the fixed loops do not use `GND`. Then, if a pre-Step-9f board is ever on hand, float it: its witness must go HIGH under a reward command while armed and its `GND` must lift ~4.9 V, **and the difference must vanish when `GND` is earthed** — the reason the bench alone could not catch it |
-| **Per-board input threshold (Step 9f, ruling R-L60; spec §4.1's CTR argument)** — on every board, drive `J4` from a bench supply through a series resistor stepped so the LED current rises from 0 in 0.05 mA steps (read across `R14`); record the current at which `REWARD_IN` goes HIGH. **Pass: it switches at ≤ 0.5 mA.** The kiosk's guaranteed worst case is 0.68 mA (74AHCT1G126 VOH 3.8 V), and Toshiba guarantees no CTR at all below IF = 5 mA, so this row, not the datasheet, is what establishes the input on each board | with the LED current set to 0.3 × the measured switching current, confirm `REWARD_IN` stays LOW: a threshold that is not monotonic in current is not a threshold |
-| **Witness CTR, temperature and ageing (Step 9f, ruling R-L60)** — `U9`'s LED is lit for hours (LOW is the armed idle state), and a phototransistor coupler's CTR falls with LED current-hours and with temperature. On the first board, at the thermal row's hot soak and at lab ambient, measure the witness LOW at `wl-sync`'s pin with a **3.3 kΩ** pull-up (the §2.3 bound): pass ≤ 0.45 V. Then reduce `U9`'s LED drive (a series resistor added to `R19`) until the LOW exceeds 0.45 V; the drive at that point, against the nominal 8.1 mA, is the board's CTR headroom. **Record it, and record the date: re-measure after 1000 h armed** to see how much of the headroom ageing has spent | at the reduced drive that failed, confirm `wl-sync` does not decode a clean idle LOW — a LOW the decoder accepts at that level means the pass threshold is set too loose |
+| **Both BNC interfaces work in a floating box (Step 9f, ruling R-L60)** — on the battery only: **nothing on `J11`** (SWD) or any other earthed cable, observed with a **battery-powered or differential scope** only. First confirm the box floats: `GND`–`CHASSIS` reads **1 MΩ** (`R13`) on an ohmmeter with the packs out and both BNCs unplugged. Then, with both coaxes to `wl-sync` (its pull-up on `J5B` at 10 kΩ) and the box armed: a 199 ms manual command puts **~1.0 mA** through `U6`'s LED for the whole command (≈ 103 mV across `R14`), `REWARD_IN` goes HIGH for the whole command, a dose follows, and the witness at `wl-sync` stays LOW until the rotor moves; `GND` against `CHASSIS` stays within millivolts throughout. Repeat with the reward cable unplugged: the witness stays LOW, `GND` stays put. **Witness LOW — requirement: ≤ 0.65 V** (`wl-sync`'s 0.8 V V_IL less the 0.15 V guard band, §2.3; worst case at Toshiba's limits 0.40 V at 10 kΩ). **Screen: ≤ 0.30 V** at 10 kΩ — a typical board reads ~0.22 V; a board between the screen and the requirement is inside Toshiba's limits and passes, and is recorded as atypical for the ageing row. (`hardware/spice/bnc_loops.py` predicts 1.01 mA, 0.22 V typical, 0 V.) | earth `GND` to `CHASSIS` through a 0.1 Ω link (as an SWD probe or scope ground does) and repeat: **every reading must be unchanged** — the fixed loops do not use `GND`. Then show that the measurement can see which return a loop uses: drive `J4`'s centre from a bench supply whose return is clipped to **board `GND`**, not to `J4`'s shell, and confirm **I_LED ≈ 0** (≈ 0 V across `R14`) — the LED's only return is its own shell, so a `GND`-referenced source lights nothing. *(This replaces "float a pre-Step-9f board", which no build will have; review M-3.)* |
+| **Per-board input threshold (Step 9f; ruling R-L61; §4.1's CTR argument)** — on every board, drive `J4`'s centre from a bench supply **returned to `J4`'s shell (`CHASSIS`)**, through a series resistor stepped so the LED current rises from 0 in 0.05 mA steps (read across `R14`); record the current at which `REWARD_IN` goes HIGH. **Requirement: it switches at ≤ 0.5 mA**, at lab ambient **and again at the thermal row's hot soak** (CTR falls with temperature: Toshiba p.7, IC–Ta). Rank GB is **guaranteed** at the input's operating point (p.4: saturated CTR ≥ 30 % at IF = 1 mA, 6× the 4.9 % needed at 1.03 mA); this row **confirms** that the guarantee extends to the kiosk's 0.68 mA (74AHCT1G126 VOH 3.8 V, 7.4 % needed), with margin. A supply returned to board `GND` lights nothing — correct behaviour (the LED returns only to its own shell), not a failure | with the LED current set to 0.3 × the measured switching current, confirm `REWARD_IN` stays LOW: a threshold that is not monotonic in current is not a threshold |
+| **Witness CTR, temperature and ageing (Step 9f, ruling R-L60)** — `U9`'s LED is lit for hours (LOW is the armed idle state), and a phototransistor coupler's CTR falls with LED current-hours and with temperature. On the first board, at the thermal row's hot soak and at lab ambient, with a **3.3 kΩ** pull-up (the §2.3 bound) at `wl-sync`, measure the witness LOW at `wl-sync`'s pin. **Requirement: ≤ 0.65 V** (V_IL 0.8 V less the 0.15 V guard band; worst case at Toshiba's limits 0.59 V). **Screen: ≤ 0.45 V** (a typical board reads ~0.40 V); between the screen and the requirement the board passes and is flagged for the ageing re-measure. **Headroom, measured by `wl-sync`'s decoder, not a meter:** reduce `U9`'s LED drive (a series resistor added to `R19`) in steps until `wl-sync`'s decoder no longer reads a valid armed-idle LOW; the LED current at the last step it did, against the nominal 8.1 mA, is the board's CTR headroom. **Record it, and record the date: re-measure after 1000 h armed** to see how much of the headroom ageing has spent | at the first reduced drive the decoder rejected, confirm `wl-sync`'s record shows that state as **FAULT** (HIGH beyond `T_fault`, or the HIGH-with-short-LOWs event), not as an armed idle — a decoder that keeps reporting armed-idle on a line it cannot read as LOW would hide exactly the ageing this row exists to see |
 | Prime/purge produce no phantom doses | prime for 30 s; confirm zero dose pulses recorded |
 | **Priming at session start (added 2026-12-05, with the sensor deferred)** — before every session, prime **5–10 mL** through the line with `PRIME`: about one to two volumes of §8's delivery line (a 2.5 m run holds 5.0 mL), and the same 5–10 mL that published lab protocols run to clear air before calibration and before each session (`.superpowers/sdd/2026-09-12-wl-juicer/research-air-in-reward-lines.md` §1, §4). Stop only once fluid leaves the spout with no air visible in the translucent line. Bring refrigerated juice to room temperature first, since cold fluid outgasses as it warms (same note, §1) | start a session with the line deliberately purged to air and not primed, and weigh its first doses (singly, or in groups of five): they must come out **short**, because the first line volume's worth of doses fills the line instead of reaching the spout. A weighed check that cannot see an air-filled line cannot vouch for a primed one |
 | **Gravimetric spot check, at the start of each day (added 2026-12-05)** — after priming, run **N = 20** doses into a tared vessel and weigh them (1.0 g at 50 µL/dose, so a 0.01 g balance resolves 1 %). Divide by N, convert by the fluid's density, and compare with §9's recorded µL/dose for that fluid and tube batch. **Tolerance: the dose CV measured by this table's first row** ("Dose repeatability, gravimetric, 100 doses"), the same dose CV the "Dummy block preserves calibration" row below uses, for the same fluid and tube batch. A day that fails recalibrates (§9) before any session and records the failure. Log every result: the research note's judgement is that the sensor is worth revisiting only if logged spot checks show unexplained per-dose shortfalls | run the spot check once with a deliberately worn or loosened tube, as the first row's control does, and confirm it **fails**. A spot check that passes a pump known to be short is not checking the dose |
@@ -3048,26 +3108,37 @@ Included because a spec that lists only its strengths is itself a check that can
     lower-leakage damping diode. The guard's hot window is §6.4's precondition (g).
   - **The hold timer's retrigger is not per step** (§6.1): 74HC123 note [3]'s ≈ 12.1 ms
     retrigger time against STEP's 1 ms. Expected benign (HOLD LOW through a run), unverified.
-- **The BNC loops' protection against panel ESD is undocumented (Step 9f).** Ruling R-L60
-  replaced the BAT54S clamps to `+5V`/`GND` with single BAT54s to each loop's own shell, and
-  no positive over-voltage clamp: the documented sources (the 74HCT32 at ≤ 5.5 V; `wl-sync`'s
-  pull-up to its own +5 V and clamp) never exceed the TLP291's or the BAT54's ratings
-  (§4.1, §2.3). A discharge into a centre pin would meet `R14`/`R20` (100 Ω), the BAT54's
-  reverse (VR 30 V, no avalanche rating) and the TLP291 (VR 5 V on the input LED, VCEO 80 V
-  on the witness transistor). Nothing in hand rates any of them for IEC 61000-4-2. The
-  old clamps did not either — they dumped into a floating 0 V. If the EMC review wants
-  panel ESD covered, it needs a TVS chosen against a stated level, returned to the shell.
-- **The input's CTR at ~1 mA is not specified by anyone (Step 9f).** Rank Y guarantees
-  CTR ≥ 50 % only at IF = 5 mA; the input runs at 1.03 mA (0.68 mA at the kiosk's worst
-  case) and needs 4.9 % (7.4 %). The margin is a reading of Toshiba's reference curve
-  (p.6, not production-tested). §12's per-board threshold row replaces the guarantee with a
-  measurement on every board; the fallback is a logic-output coupler.
-- **The TLP291's orderable has moved on (Step 9f).** The schematic value is
-  `TLP291(Y,E)`, after the 2014-09-22 data sheet this spec cites. DigiKey (2026-12-06)
-  lists the single-channel part as the `(SE` series — e.g. `TLP291(Y-TP,SE`, Active — with
-  a 2019-07-08 data sheet that could not be downloaded from this environment. Task 11
-  (BOM lock) confirms that the current orderable's ratings and rank table match the
-  figures used here before locking it.
+- **The BNC loops' panel-ESD protection rests on a rating, not a residual (Step 9f; fix
+  round 1, ruling R-L62).** R-L60 replaced the BAT54S clamps to `+5V`/`GND` with single
+  BAT54s to each loop's own shell. §7.5 ES-001 states the threat (8 kV IEC 61000-4-2), and a
+  positive strike on a centre pin meets the BAT54 reverse-biased at **VR 30 V** (Nexperia
+  Table 5; no avalanche or ESD rating) — on the input through `R14`'s 100 Ω, on the witness
+  across `U9` (below its 80 V VCEO). Without a TVS that 30 V was the binding positive rating
+  on both lines. *(An earlier version of this item said no source states a threat; §7.5
+  does.)* So each line now carries a Bourns **CDSOD323-T08L** beside its BAT54, cathode on the
+  line, anode on the loop's return (§4.1's table: VWM 8 V, ±8 kV contact, ≤ 2 µA, 1 pF typ,
+  VC ≤ 13.4 V at 1 A). **What remains unknown:** the data sheet gives no clamping voltage
+  under the IEC waveform itself (~30 A first peak at 8 kV), only 18.3 V typical at 15 A
+  (8/20 µs), so whether the BAT54 stays under 30 V for the first nanosecond depends on the
+  TVS's placement (ES-001: within 10 mm, short to its own shell) and is not documented. `R14`
+  and `R20` (0603, 100 Ω) also see the strike's voltage across them; their pulse rating is
+  the EMC review's to check. Task 16's ESD test is the evidence.
+- **The input's CTR is guaranteed at 1 mA, not at the kiosk's 0.68 mA (Step 9f; ruling
+  R-L61).** `U6` is Rank GB: saturated CTR ≥ 30 % at IF = 1 mA, VCE = 0.4 V, and VCE(sat)
+  ≤ 0.3 V at IC = 0.2 mA (Toshiba p.4) — 6× the 4.9 % the input needs at 1.03 mA. The kiosk's
+  worst case, 0.68 mA, needs 7.4 % and sits below the guaranteed point; §12's per-board row
+  confirms it on every board, at ambient and at the hot soak. *(Until fix round 1 this item
+  said no rank is guaranteed at ~1 mA; that is true of Rank Y, which has no row below 5 mA,
+  and false of GB.)* The fallback, if a board fails the row, is a logic-output coupler.
+- **The TLP291's orderable has moved on, and the cited data sheet is marked "Not
+  Recommended for New Design" (Step 9f; review M-7).** The schematic value is
+  `TLP291(GB,E)`, after the 2014-09-22 data sheet this spec cites — whose pages carry a
+  "Not Recommended for New Design" watermark (visible on p.7). DigiKey (2026-12-06) lists
+  the single-channel part as the `(SE` series; for Rank GB, **`TLP291(GB,SE`** and
+  **`TLP291(GB-TP,SE`** (tape and reel) are both **Active**. Their 2019-07-08 data sheet
+  could not be downloaded from this environment. Task 11 (BOM lock) confirms that the `(SE`
+  data sheet's ratings, rank table and the two Rank GB rows at IF = 1 mA (p.4 here) match the
+  figures used in §2.3 and §4.1 before locking the part number.
 - **The dummy block's tube-path equivalence is asserted, not measured.** §6.4's whole claim —
   that fitting the sensor later needs no recalibration — rests on it, and the test plan's
   last row is the only thing that would establish it.
