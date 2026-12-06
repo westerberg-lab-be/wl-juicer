@@ -3155,7 +3155,9 @@ def family_b(board, idx_start, rest_offset, counts, t_re, rotor_lag=0):
     that sits still and creeps the same counts back in at `t_re`. Returns (bench, fall,
     turned), or None if the PRIME did not leave the rotor in the window -- where there is
     no family b to make: from a rest past the window, any route behind it passes through
-    it, and the re-entry from above is an unhonoured `Z` edge that clears `IDX_TICK`.
+    it, and a re-entry from above BETWEEN DOSES is an unhonoured `Z` edge that clears
+    `IDX_TICK`. (A sub-count re-entry from above DURING the dose is the residual's approach
+    from above, ruling R-L47: `test_the_approach_from_above_is_certified_on_nb_and_the_pre_8g_board`.)
     With `rotor_lag` the rotor gets the 50 ms minimum gap to finish its last park step."""
     bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
                   rotor_lag=rotor_lag)
@@ -3491,8 +3493,10 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
     the park's last step enters earliest), and at 8, 16 and 24 at none: the park's crossing
     lands after the NEXT STEP edge, so the park issues one more step and the rotor rests a
     step past the window (Step 8g review 1, I1's trace). From there every route behind the
-    window passes through it, and the re-entry from above is an unhonoured `Z` edge that
-    clears `IDX_TICK`, so there is no family b to make. Lags 1 and 2 are here so that the
+    window passes through it, and a re-entry from above between doses is an unhonoured `Z`
+    edge that clears `IDX_TICK`, so there is no family b to make. (A sub-count re-entry from
+    above during the dose is the residual's approach from above, ruling R-L47, which forms at
+    every lag and is pinned as a known residual.) Lags 1 and 2 are here so that the
     family-b mechanism is exercised on a lagging rotor at all (Step 8g fix review 1, M3).
     Family c forms at every rest a PURGE leaves the rotor behind: 16 of 20 at lags 0 and 1,
     18 at lag 2, and all 20 at 8, 16 and 24, where the extra step leaves it 2 to 13 counts
@@ -3711,7 +3715,12 @@ def sub_count_settle(board, idx_start, rest_offset, edge, offset, t_re):
                 then a stalled dose that creeps 0.10 count FORWARD at `t_re`.
       "upper"   Z's upper edge at 1 + hi, hi = offset < 0 (an upper GAP). From a PRIME rest
                 in Z, settle forward to 0.05 past Z's upper edge, 50 ms, then a stalled dose
-                that creeps 0.10 count BACKWARD into Z at `t_re`.
+                that creeps 0.10 count BACKWARD into Z at `t_re`. With hi = offset > 0 (the
+                UPPER OVERLAP, ruling R-L47) the same settle ends in the count ABOVE the
+                window: it crosses the window's upper A/B boundary forwards while Z is still
+                HIGH (so NEAR stays set), and `crossed` is True; a creep that then stays
+                inside that count is the residual
+                (`test_the_upper_overlap_settle_is_certified_on_nb_and_the_pre_8g_board`).
     Returns None where the PRIME does not leave the rotor where the case starts; otherwise
     (bench, fall, turned, crossed), `crossed` meaning the settle crossed an A/B boundary."""
     edges = (offset, 0.0) if edge == "lower" else (0.0, offset)
@@ -3764,7 +3773,8 @@ def test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges(
     cell for cell, on NB, on the board without NEAR (`without_near`, logically Step 8g's
     starting board) and on that board's real netlist (`a4ce7c0`, read out of git by
     `the_board_before_step_8g`; where there is no git history, on the first two only). That
-    is P-INDEX in position, and G (spec Sec.6.1) is the reserve fix that would close it.
+    is P-INDEX in position. G (spec Sec.6.1) would close it, and so would GL, its reserve
+    form since ruling R-L47.
     A SETTLE IS ONE OF THREE ROUTES: the board's own parks leave the rotor in the same gaps
     with no motion between doses (NB placement review 1, I2), pinned under typ in
     tests/test_timed_model.py section 12.
@@ -3817,6 +3827,229 @@ def test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges(
                     )
     assert formed == want_formed, (
         f"{edge} edge {offset}: the case formed {formed} times, not the pinned {want_formed}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# THE RESIDUAL's UPPER OVERLAP AND ITS APPROACH FROM ABOVE (ruling R-L47). The Gd design pass's
+# hunt found the route (seed 71746) and its independent review characterised it and found the
+# band: with `Z`'s upper edge LATE (hi > 0) the residual's rest can be in the count ABOVE the
+# window, the band (1 + hi, 2) -- the UPPER OVERLAP, which P-INDEX did not list -- and a rotor
+# can reach the upper gap or the upper overlap FROM ABOVE with NEAR clear, which closure step
+# c4 as first written said re-enters `Z` with v < 192. It does, between doses; a stalled dose's
+# sub-count sag DURING the dose does not.
+# PINNED AS KNOWN RESIDUALS, not as safety claims, the way RESIDUAL_CELLS above and
+# tests/test_timed_model.py's PARK_GAP_FORMS pin the others: these tests pass while NB and the
+# board Step 8g started from CERTIFY an under-delivered dose. If a fix closes them (GL, the
+# reserve form since R-L47), they fail: flip them then, with P-INDEX, spec Sec.6.1 and Sec.12.
+# ---------------------------------------------------------------------------
+
+def rotor_sag_fraction(counts, t_re):
+    """Still from the dose's start, then `counts` (any fraction; negative is BACKWARD) at no
+    more than full speed (`FULL_SPEED` per sub-tick), the last sub-tick landing at `t_re`
+    commanded steps. The stalled dose's slow sub-count sag the residual needs."""
+    n = max(1, math.ceil(abs(counts) / FULL_SPEED - 1e-9))
+    start = t_re - (n - 1) / NSUB
+
+    def traj(t):
+        if t < start - 1e-12:
+            return 0.0
+        j = int(round((t - start) * NSUB)) + 1
+        return counts if j >= n else counts * j / n
+    return traj
+
+
+def approach_from_above(board, idx_start, rest_offset, hi, stop, rotor_lag=0, t_re=215.5):
+    """THE APPROACH FROM ABOVE WITH NEAR CLEAR (P-INDEX's fourth route; ruling R-L47), on
+    `board`, with `Z`'s upper edge `hi` counts off the window's upper A/B boundary (hi > 0:
+    late, a rest in the UPPER OVERLAP; hi < 0: early, a rest in the UPPER GAP):
+      1. The session's PRIME (the Bench's own park) and 50 ms; with `stop` = "dose", also a
+         healthy N = 1 dose and 50 ms. A dose's stop leaves the rotor at the same rest offset
+         modulo one step as the park's, so the route is set up again after every stop.
+      2. Between doses, move back (`move_between_doses`, 0.05 count per sub-tick) to the middle
+         of the band beside `Z`'s upper edge: 1.5 + hi/2 counts past the window's start for
+         hi > 0, 1 + hi/2 for hi < 0. This crosses A/B boundaries backwards but does not enter
+         `Z`; with NEAR clear and no dose running, nothing is armed to see it -- by design.
+      3. 50 ms; then a stalled N = 1 dose whose rotor sags back to 0.02 count inside `Z`,
+         crossing no A/B boundary, the last sub-tick at `t_re`.
+    Returns None where the stop left the rotor at or below that target (no approach from above
+    to make). Otherwise (bench, fall, turned), with `bench.rel` (the rest after the move, in
+    counts past the window's start) and `bench.formed`: `Z` LOW, `STALL` clear, `IDX_TICK`
+    standing (HOMED) and, on a board that has NEAR, NEAR clear -- the route as the review
+    defines it. Where NEAR is still set the samplers see the move (NB working) or the case is
+    one of the through-`Z` routes; neither is this one."""
+    bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
+                  rotor_lag=rotor_lag, index_edges=(0.0, hi))
+    bench.idle(50)
+    if stop == "dose":
+        _r, fall, _t = bench.dose(1, idle_tail=60)
+        assert fall is not None, "the healthy dose before the route was refused"
+        bench.idle(50)
+    ws = window_start(bench)
+    target = 1.5 + hi / 2 if hi > 0 else 1 + hi / 2
+    if bench.commanded - ws <= target:
+        return None
+    move_between_doses(bench, ws + target)
+    bench.idle(50)
+    bench.rel = bench.shaft - ws
+    near_clear = bench.sim.net.get("NEAR_N", True)
+    bench.formed = (not in_index(bench) and not bench.sim.net["STALL"]
+                    and bench.sim.net["IDX_TICK"] and near_clear is True)
+    sag = (1 + hi - 0.02) - bench.rel
+    assert -1.0 < sag < 0.0
+    _r, fall, turned = bench.dose(1, rotor=rotor_sag_fraction(sag, t_re), idle_tail=260)
+    assert turned == pytest.approx(sag / CPR, abs=1e-9)
+    return bench, fall, turned
+
+
+APPROACH_RESTS = [0.5, 0.9, 2.25, 4.75, 7.9]
+# MEASURED (zero-delay; R-L47's reproduction ran typ as well, with the same formed points except
+# a few BEFORE rests at lag 0 where the PRIME's last step leaves NEAR set under typ): (hi, lag)
+# -> the (alignment, rest) points of APPROACH_RESTS at which the route forms, the same after
+# the PRIME park's stop and after a dose's. Every formed point is CERTIFIED, on NB and on the
+# real pre-8g netlist, having turned under one count backwards: one revolution short.
+APPROACH_FROM_ABOVE_FORMS = {
+    (-0.125, 0): [("before", 0.5), ("before", 0.9), ("before", 2.25), ("before", 4.75),
+                  ("on", 2.25), ("on", 4.75), ("on", 7.9)],
+    (0.125, 0): [("before", 0.9), ("before", 2.25), ("before", 4.75),
+                 ("on", 2.25), ("on", 4.75), ("on", 7.9)],
+    (-0.125, 16): [(name, rest) for name in ("before", "on") for rest in APPROACH_RESTS],
+    (0.125, 16): [(name, rest) for name in ("before", "on") for rest in APPROACH_RESTS],
+}
+# The same over every rest of the park-gap grid (22 rests x 2 alignments), formed counts:
+# pinned in the slow test below.
+APPROACH_FROM_ABOVE_ALL = {(-0.125, 0): 32, (0.125, 0): 26, (-0.125, 16): 44, (0.125, 16): 44}
+APPROACH_ALL_RESTS = sorted(set(REST_OFFSETS_UNIFORM + [0.0, 0.5, 0.9, 7.0, 7.5, 7.9]))
+
+
+def _approach_from_above_cell(graph, pre_8g, hi, lag, stop, rests):
+    """Run the route at every (alignment, rest) of `rests` on NB and on the board Step 8g
+    started from (or, where this checkout has no git history, the board without NEAR), assert
+    every formed point certified on both, and return the formed points."""
+    if pre_8g is not None:
+        other, other_parts, label = pre_8g, PRE_8G_PARTS, "pre-8g " + PRE_8G
+    else:
+        other, other_parts, label = without_near(graph), EXPECTED_PARTS, "without NEAR"
+    formed = []
+    for name, idx_start in (("on", ALIGNED_ON), ("before", ALIGNED_BEFORE)):
+        for rest_offset in rests:
+            got = approach_from_above(graph, idx_start, rest_offset, hi, stop, rotor_lag=lag)
+            if got is None or not got[0].formed:
+                continue
+            bench, fall, turned = got
+            formed.append((name, rest_offset))
+            assert fall is not None and turned < 0, (
+                f"hi {hi}, lag {lag}, {stop} stop, {name} {rest_offset}: NB REFUSED the "
+                f"approach from above (turned {turned:.6f} rev) -- if a fix (GL) has closed it, "
+                f"flip this pin and update P-INDEX, spec Sec.6.1 and Sec.12"
+            )
+            with simulating(other_parts):
+                ref = approach_from_above(other, idx_start, rest_offset, hi, stop,
+                                          rotor_lag=lag)
+            assert ref is not None and ref[0].rel == pytest.approx(bench.rel), (
+                f"{label}: the stop and the move did not leave the rotor where NB's did")
+            assert ref[1] is not None, (
+                f"hi {hi}, lag {lag}, {stop} stop, {name} {rest_offset}: {label} refused "
+                f"the approach from above NB certified, so it is not every board's"
+            )
+    return sorted(formed)
+
+
+@pytest.mark.parametrize("stop", ["prime", "dose"])
+@pytest.mark.parametrize("hi, lag", sorted(APPROACH_FROM_ABOVE_FORMS))
+def test_the_approach_from_above_is_certified_on_nb_and_the_pre_8g_board(graph, pre_8g, hi,
+                                                                          lag, stop):
+    """A KNOWN RESIDUAL, PINNED AS ONE (ruling R-L47): P-INDEX's fourth route. After a stop that
+    left the rotor past channel B's first forward edge after `Z` fell -- NEAR clear and locked
+    clear -- the rotor moves back between doses, unarmed by design, to rest beside `Z`'s upper
+    edge without re-entering `Z`: in the upper overlap with the edge 0.125 count late, in the
+    upper gap with it 0.125 early. A stalled dose whose rotor then sags back into `Z` by under a
+    count crosses no A/B boundary, raises `Z` at v >= 192 and is CERTIFIED: the dose turned
+    under one count BACKWARDS, so it is one revolution short. NB and the real netlist Step 8g
+    started from certify it alike, at rotor lags 0 and 16 (it forms at every lag; the park
+    routes stop forming at 4), after the PRIME park's stop and after a dose's. G could not see
+    it, because NEAR is clear; GL is the reserve form that would. Unmeasured on hardware: the
+    backward move between doses is scripted here (spec Sec.12's stop-ring and back-drive rows
+    measure whether a real head makes it)."""
+    formed = _approach_from_above_cell(graph, pre_8g, hi, lag, stop, APPROACH_RESTS)
+    assert formed == APPROACH_FROM_ABOVE_FORMS[(hi, lag)], (
+        f"hi {hi}, lag {lag}, {stop} stop: the route formed at {formed}, not the pinned "
+        f"{APPROACH_FROM_ABOVE_FORMS[(hi, lag)]}"
+    )
+
+
+@pytest.mark.slow  # 22 rests x 2 alignments x 2 boards x 8 cells, zero-delay: about 13 CPU-min
+@pytest.mark.parametrize("stop", ["prime", "dose"])
+@pytest.mark.parametrize("hi, lag", sorted(APPROACH_FROM_ABOVE_ALL))
+def test_the_approach_from_above_at_every_rest_of_the_park_grid(graph, pre_8g, hi, lag, stop):
+    """The same pin over every rest of the park-gap grid: how many of the 44 (alignment, rest)
+    points form the route, every one of them certified on NB and the pre-8g board. At lag 16
+    every rest forms it (the park's extra step leaves the rotor past channel B's first forward
+    edge); at lag 0 the rests the park leaves inside or just above the window do not."""
+    formed = _approach_from_above_cell(graph, pre_8g, hi, lag, stop, APPROACH_ALL_RESTS)
+    assert len(formed) == APPROACH_FROM_ABOVE_ALL[(hi, lag)], (
+        f"hi {hi}, lag {lag}, {stop} stop: the route formed at {len(formed)} of 44 points, not "
+        f"the pinned {APPROACH_FROM_ABOVE_ALL[(hi, lag)]}: {formed}"
+    )
+
+
+# MEASURED (zero-delay; typ gives the same): offset -> (runs that form, of 11 rests x 2
+# alignments x 2 t_re, and whether they are certified). The settle ends in the count above the
+# window, crossing its upper A/B boundary forwards with `Z` still HIGH (NEAR set) at 14 of the
+# 18 (at the other 4 the PRIME left the rotor already past that boundary, in `Z`); at 0.02 the
+# 0.10-count creep back then crosses the boundary backwards during the dose and is refused.
+UPPER_OVERLAP_CELLS = {0.02: (18, False), 0.125: (18, True), 0.25: (18, True)}
+
+
+@pytest.mark.parametrize("offset", sorted(UPPER_OVERLAP_CELLS))
+def test_the_upper_overlap_settle_is_certified_on_nb_and_the_pre_8g_board(graph, pre_8g,
+                                                                          offset):
+    """A KNOWN RESIDUAL, PINNED AS ONE (ruling R-L47): the UPPER OVERLAP reached through `Z`.
+    With `Z`'s upper edge `offset` count LATE, the committed settle
+    (`sub_count_settle(..., "upper", offset)`) carries the rotor from a PRIME rest in `Z`
+    forward to 0.05 past `Z`'s upper edge -- into the count above the window, across its upper
+    A/B boundary while `Z` is still HIGH, so NEAR stays set -- and a stalled dose that creeps 0.10 count back into `Z`
+    without crossing that boundary is CERTIFIED having turned under one count, on NB and on
+    the real netlist Step 8g started from (where there is no git history, on the board
+    without NEAR). `RESIDUAL_CELLS` pinned the upper edge EARLY only. The other half: at 0.02
+    the creep back crosses the boundary, the samplers (armed by `DOSE_ACTIVE`) see it, and NB
+    refuses with `STALL` latched during the dose. G would close this one (NEAR is set); so
+    would GL."""
+    want_formed, want_cert = UPPER_OVERLAP_CELLS[offset]
+    other = pre_8g if pre_8g is not None else without_near(graph)
+    other_parts = PRE_8G_PARTS if pre_8g is not None else EXPECTED_PARTS
+    formed = 0
+    for idx_start in (ALIGNED_ON, ALIGNED_BEFORE):
+        for rest_offset in RESIDUAL_RESTS:
+            for t_re in (193.5, 215.5):
+                got = sub_count_settle(graph, idx_start, rest_offset, "upper", offset, t_re)
+                with simulating(other_parts):
+                    ref = sub_count_settle(other, idx_start, rest_offset, "upper", offset,
+                                           t_re)
+                assert (got is None) == (ref is None)
+                if got is None:
+                    continue
+                formed += 1
+                bench, fall, turned, _crossed = got
+                # the settle ended 0.05 past Z's upper edge, in the count above the window;
+                # the creep has taken the rotor 0.10 back from there
+                assert bench.shaft - window_start(bench) == pytest.approx(1 + offset - 0.05)
+                if want_cert:
+                    assert fall is not None and ref[1] is not None, (
+                        f"upper overlap {offset}, {idx_start} {rest_offset}, t_re {t_re}: "
+                        f"{'NB' if fall is None else 'the other board'} REFUSED the residual "
+                        f"-- if a fix closed it, flip this pin and update P-INDEX and spec "
+                        f"Sec.6.1"
+                    )
+                else:
+                    assert fall is None and bench.sim.net["STALL"], (
+                        f"upper overlap {offset}, {idx_start} {rest_offset}, t_re {t_re}: a "
+                        f"creep back across the window's upper boundary was not refused by "
+                        f"STALL on NB"
+                    )
+                    assert not bench.stall_before_the_dose
+    assert formed == want_formed, (
+        f"upper overlap {offset}: the case formed {formed} times, not the pinned {want_formed}"
     )
 
 

@@ -102,7 +102,10 @@ kicad-happy:digikey). Each figure is at VCC = 4.5 V, CL = 50 pF:
   * THE 74HC74 ROWS ARE STILL NEXPERIA's Rev.9, as cited, AND WERE NOT RE-READ: at Step
     8g's fix Nexperia's server answered "Access Denied" to every fetch from this
     environment, through the DigiKey skill's script and by hand. The 74HC74 the schematic
-    places has no MPN, so which manufacturer's figures govern is open. What WAS extracted
+    places had no MPN, so which manufacturer's figures govern was open; ruling R-L47 fixes it,
+    PROVISIONALLY (owner to confirm), as TI's SN74HC74 (SOIC: SN74HC74DR) at every position,
+    U47 included -- re-read at R-L47 from SCLS094F via the DigiKey skill: th = 0 at 2, 4.5
+    and 6 V, 25 C and -40 to 85 C, and the figures below unchanged. What WAS extracted
     is TI's SN74HC74 (SCLS094F, rev. June 2021): p.7, 6.9 Switching Characteristics, CLK
     -> Q 20 ns typ / 44 ns max (-40 to 85 C), PRE or CLR -> Q 20 / 58; p.6, 6.7 Timing
     Requirements, tW(PRE or CLR LOW) >= 20 ns at 25 C and >= 25 ns at -40 to 85 C,
@@ -122,7 +125,10 @@ kicad-happy:digikey). Each figure is at VCC = 4.5 V, CL = 50 pF:
   * THE PULSE-WIDTH FLOOR STAYS 20 ns (Nexperia) IN max+tw, AND THAT IS ALSO PART OF THE
     RULING. TI's 25 ns floor at -40 to 85 C was run as well: tests/test_timed_model.py
     still passes in full (167 tests), and Step 8e's p8e search then gives max+tw = 28 ns
-    instead of 23. Step 8e's quoted threshold stays the conservative 23 ns. A wider floor
+    instead of 23. Until ruling R-L47 Step 8e's quoted threshold was the conservative 23 ns;
+    WITH TI's PART FIXED (R-L47, provisional) IT IS 28 ns, TI's floor being the fitted part's
+    own (re-run at R-L47 on the committed board: first refusal at 28.0 ns on Q3 and Q2 with
+    the 25 ns floor, 23.0 with 20). The MODEL's floor stays 20 ns: a wider floor
     is LENIENT wherever a narrow pulse must be seen -- 8e's EARLY_N glitch, a narrow
     stall-set pulse -- and conservative only where one must not be (fix round 5's reset
     glitch), so no single floor is "worse" for every check, and the one that keeps the
