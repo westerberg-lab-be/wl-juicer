@@ -16,6 +16,7 @@ against its simulator backend (ngspice 47).
 | `tps7a4501_fig34.cir` | Does the generic LDO model still reproduce TI's Figure 34? (calibration) |
 | `tps7a4501_generic.lib` | The **generic** behavioural LDO the three benches above use — not TI's model |
 | `abd_rail_check.py` | Judges all three outputs; exits non-zero on any failed check |
+| `bnc_loops.py` | Step 9f: do the two BNC loops work in a floating, battery-only box? Writes and runs its own benches, before and after ruling R-L60, with the TVSs of R-L62 and a worst case at VCE(sat)'s 0.3 V guarantee (cases W1-W3, against wl-sync's 0.8 V V_IL less a 0.15 V guard band); exits non-zero if the fixed loops miss a check (`tests/test_spice_bnc_loops.py`). Its `SHEET` values are checked against the netlist by `tests/test_isolation_boundary.py` |
 
 ## Re-run against the real MOSFET — done at Task 8 Step 2b
 

@@ -60,8 +60,18 @@ status:
     are deleted; two NP-F L-series packs, port-less and of any qualified vendor
     (Sony's own is out of production), enter through feedthroughs and a fuse each
     and are ORed by LTC4412HV ideal diodes, charged off the box; the status line
-    reports each pack (packs=), for reporting only. No PCB layout yet, nothing
-    ordered, nothing built.
+    reports each pack (packs=), for reporting only. Step 9f (ruling R-L60) moved the
+    isolation boundary to where spec Sec.7.2 always put it: both BNC loops had returned
+    through the floating internal 0 V, so on a battery alone the reward input had no
+    return and, while armed, a reward command forged a witness dose; an earthed bench
+    cable hid both. Each loop is now CHASSIS-referenced and returns at its own BNC
+    shell through a net tie, with single BAT54 reverse clamps and, after review, a
+    shell-referenced TVS per line (ruling R-L62); both optocouplers are Rank GB, the
+    rank guaranteed at the input's 1 mA (R-L61); topology and orientation tests and an
+    ngspice bench hold it, and wl-sync's witness pull-up is bounded at 4.7 kOhm or
+    more, 10 kOhm recommended (ruling R-L64), from a worst case at the box's 66 C
+    interior limit held 0.15 V under wl-sync's 0.8 V V_IL with 86 mV to spare. No PCB layout yet,
+    nothing ordered, nothing built.
   next: >-
     The firmware's other hardware, C core, platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
@@ -139,5 +149,7 @@ third_party:
       margin) and fixed it at 61.8 degrees, which is design spec section 5.3, and
       that sensing the air sensor's LDO after its fuse is unstable unless the
       feed-forward stays at the pin (section 6.4; tests/test_spice_abd_rail.py
-      runs them and skips without ngspice). Without a simulator those results
-      cannot be re-derived, only believed.
+      runs them and skips without ngspice), and that both BNC loops failed in a
+      floating box until Step 9f (hardware/spice/bnc_loops.py, run by
+      tests/test_spice_bnc_loops.py). Without a simulator those results cannot be
+      re-derived, only believed.

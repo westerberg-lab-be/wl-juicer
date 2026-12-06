@@ -97,9 +97,39 @@ resistor needs to hold the line HIGH whenever nothing on our end is driving it, 
 idle state is LOW (we actively sink it) and every fault condition — including disconnection —
 is HIGH on this line. The direction matters: a bias toward LOW would be worse than none at all,
 since it would make an unplugged cable read as a healthy, armed line instead of a fault,
-silently defeating the one property this ask exists to buy. Value and placement are yours to
-choose — this board already carries 10 kΩ (on `RWD_BTN`) and 1 kΩ (on the frame-time input)
-elsewhere, as reference points if either is useful.
+silently defeating the one property this ask exists to buy. Placement is yours to choose, and
+so is the value, **as long as it is 4.7 kΩ or more; we recommend 10 kΩ** — your 10 kΩ on
+`RWD_BTN` would do. (Raised from 3.3 kΩ on 2026-12-06; see below.)
+
+*Why the floor (added 2026-12-06; worst case added the same day, after review).* Our LOW is
+an optocoupler's phototransistor sinking your pull-up through two 100 Ω resistors in
+series — your inbound 100 Ω and ours — and returning to your DGND through the coax shield
+(our sink is referenced to the BNC shell, not to anything inside our box). So the LOW at your
+LVC541's pin is the phototransistor's saturation voltage plus the line current through
+200 Ω, and **the threshold it has to stay under is your LVC541's V_IL max of 0.8 V** — the
+figure your own `gen_breakout_taskpc_digital.py` note cites. We hold it to **≤ 0.65 V**, a
+0.15 V guard band below that.
+
+| Your pull-up | Worst case, 25 °C | Worst case, 66 °C | Typical, 25 °C |
+|---|---|---|---|
+| 10 kΩ (recommended) | 0.40 V | 0.46 V | 0.22 V |
+| 4.7 kΩ (the floor) | 0.505 V | 0.564 V | 0.32 V |
+| 3.3 kΩ (below the floor) | 0.59 V | 0.645 V | 0.40 V |
+| 1 kΩ | 1.14 V — **not a LOW** | — | 0.94 V |
+
+At the 4.7 kΩ floor the hot worst case is 86 mV inside our 0.65 V requirement and 236 mV under
+your 0.8 V threshold; at 10 kΩ, 192 mV and 342 mV. At 3.3 kΩ the hot case cleared 0.65 V by
+5 mV on a scaled curve, which is why the floor is 4.7 kΩ.
+
+The worst case takes the coupler's saturation voltage at its data-sheet guarantee (0.3 V,
+Toshiba TLP291, Rank GB), our weakest LED drive and your pull-up rail 5 % high; it assumes
+your pull-up sits on the LVC541 side of your 100 Ω, the conservative placement. Toshiba states
+that guarantee at 25 °C; the 66 °C column — our box's interior limit — scales it by
+Toshiba's temperature reference curves, so at that limit the 0.15 V guard band is all the
+margin left at 3.3 kΩ, and 86 mV more than that at 4.7 kΩ. At 1 kΩ the
+two 100 Ω alone would drop ~0.84 V. An earlier version of this note offered your 1 kΩ
+frame-time input as a reference point; **that suggestion is withdrawn** — it was never an
+input convention, and at that value our LOW is not reliably a LOW.
 
 ---
 
@@ -109,7 +139,9 @@ One press of `J4` currently fires `U69` once — one ~199 ms pulse, one edge. On
 edge is one 50 µL dose, which is too small for a hand-delivered reward.
 
 **The ask:** have the manual path emit N edges instead of one, default N = 4 (= 200 µL), with
-N configurable on your board. We're stating the requirement, not a design for meeting it — the
+N configurable on your board, **and at least 5 ms LOW between the burst's pulses**: our input
+optocoupler takes about 2 ms to turn off, so two pulses closer than that reach our sequencer
+as one edge and one dose is lost. We're stating the requirement, not a design for meeting it — the
 button, its debounce network, and the 74HCT123 one-shot are your circuit, and it isn't ours to
 say how one edge becomes several inside it.
 
@@ -136,17 +168,21 @@ someone reading two similarly-named signals and guessing which is which.
 ## Summary
 
 1. **Wire `J5B` to an inbound channel** — 100 Ω + BAT54S clamp + LVC541 + buffer, same as any
-   other `wl-sync` input, plus **a bias resistor pulling that channel HIGH**, which no standard
-   input currently has — for our witness line. If no channel is free, we'll use a spare
+   other `wl-sync` input, plus **a bias resistor of 4.7 kΩ or more (10 kΩ recommended) pulling that channel
+   HIGH**, which no standard input currently has — for our witness line. If no channel is free, we'll use a spare
    Intan/NI input instead, at the cost of co-location only.
-2. **Make the manual reward one-shot emit a configurable burst**, default 4 edges.
+2. **Make the manual reward one-shot emit a configurable burst**, default 4 edges, with at
+   least 5 ms LOW between them.
 
 We'd like a yes/no on ask 1 before we lay out our own board, since the answer decides which
 connector our witness line lands on — a "no" doesn't touch anything else in this note.
 
 ---
 
-**Status.** `wl-juicer` has no schematic yet either — only the design spec cited above and two
-SPICE testbenches (`hardware/spice/`) for the motor-drive loop and PDN, neither relevant to
-this interface. Every `wl-sync` fact in this note was read from the file cited beside it, not
-assumed or carried over from an earlier draft.
+**Status (refreshed 2026-12-06).** `wl-juicer`'s schematic exists: its interface sheet
+(`hardware/juicer/sheets/interface.kicad_sch`) carries both BNCs, and since 2026-12-06 both
+loops are referenced to the BNC shell — our input LED returns to `J4`'s shell, our witness
+sink to `J5`'s — so neither depends on anything inside our box to close. It has no board
+layout yet, so the same "cheap now, a respin later" applies on our side too. The SPICE bench
+behind the table above is `hardware/spice/bnc_loops.py`. Every `wl-sync` fact in this note
+was read from the file cited beside it, not assumed or carried over from an earlier draft.

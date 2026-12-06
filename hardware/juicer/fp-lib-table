@@ -17,5 +17,6 @@
 	(lib (name "LED_SMD") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/LED_SMD.pretty") (options "") (descr "LED footprints, surface mount -- registered here for LED_0603_1608Metric, the panel health-check indicator (Task 7)"))
 	(lib (name "Package_QFP") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Package_QFP.pretty") (options "") (descr "Quad Flat Package footprints -- registered here for LQFP-48_7x7mm_P0.5mm, the supervisor MCU (Task 9)"))
 	(lib (name "Heatsink") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Heatsink.pretty") (options "") (descr "Heatsink footprints -- registered here for Heatsink_AAVID_Extruded_531002B02500G, the drive pass devices' heatsinks (Step 9e)"))
+	(lib (name "NetTie") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/NetTie.pretty") (options "") (descr "Net tie footprints -- registered here for NetTie-2_SMD_Pad2.0mm, each BNC loop's return tie to its own shell (Step 9f)"))
 	(lib (name "wl-juicer") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-juicer.pretty") (options "") (descr "wl-juicer custom footprints: ABD05 sensor pigtail (keyed), pump motor connector (keyed), rotor encoder connector (keyed)"))
 )
