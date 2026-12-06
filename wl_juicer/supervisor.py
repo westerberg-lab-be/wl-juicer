@@ -75,7 +75,7 @@ CONFIG_FRAME_TAIL_MS = CONFIG_LEAD_MS
 # generation + 1 pulses (plan reading R7), so a zero-pulse field never exists on the line.
 POLICY_GENERATION_MAX = 7
 # VBAT -> VBAT_ADC (PA0, gen_juicer_sensors.py _MCU_PIN_MAP): 10k on the power sheet (VBAT -> VBAT_SENSE,
-# gen_juicer_power.py:1020), then 20k (VBAT_SENSE -> VBAT_ADC) over 10k (VBAT_ADC -> GND) here
+# gen_juicer_power.py _place_vbat_sense_and_chassis_ref()), then 20k (VBAT_SENSE -> VBAT_ADC) over 10k (VBAT_ADC -> GND) here
 # (gen_juicer_sensors.py _place_float_bypass_vbat()). 10 / (10 + 20 + 10) = 1/4 (the derivation
 # is in that function's docstring).
 VBAT_ADC_DIVIDER = 4
@@ -134,7 +134,7 @@ ADC_FULL_SCALE = 4095        # 12-bit ADC
 VREFINT_CAL_MIN, VREFINT_CAL_MAX = 1608, 1687
 # The VDDA a conversion pair may imply, VREFINT_CAL_VDDA_MV * cal / vrefint_raw. VDDA is +3V3
 # (VREF+ tied to it, gen_juicer_sensors.py _MCU_PIN_MAP), whose worst case is 3.172-3.503 V
-# (gen_juicer_power.py:656-657). The implied figure's own error is a few tens of mV at most
+# (gen_juicer_power.py _place_linear_rails()). The implied figure's own error is a few tens of mV at most
 # (Table 6's +- 10 mV, Table 24's 7.5 mV spread and 1200 ppm/V, one code of rounding), so
 # 3.1 V leaves it 72 mV below the rail's low corner; 3.6 V is VDD/VDDA's maximum (Table 21,
 # p.41). Outside, the pair is no reading: a VREFINT of a few counts (VREFEN unset, or a sampling
@@ -263,8 +263,9 @@ def overflow_clr_mcu_level(clear: bool) -> int:
 
 
 def tube_reset_pressed_from_level(level: int) -> bool:
-    """TUBE_RESET_N on PB15 (pad 27): a 10 k pull-up to +3V3, 100 nF and the recessed tactile
-    switch (B3F-1002-G) to GND, as built at plan Task 10 (gen_juicer_sensors.py
+    """TUBE_RESET_N on PB15 (pad 27), reached through 1 k from TUBE_RESET_SW, which carries a
+    10 k pull-up to +3V3, 100 nF and the recessed tactile switch (B3F-1002-G) to GND, as built
+    at plan Task 10 and its fix round 1 (gen_juicer_sensors.py
     _place_tube_reset(); tests/test_supervisor_sheet.py
     test_the_tube_reset_button_reads_low_when_pressed), so a press reads LOW. A broken wire
     reads HIGH, released, and never resets the count."""

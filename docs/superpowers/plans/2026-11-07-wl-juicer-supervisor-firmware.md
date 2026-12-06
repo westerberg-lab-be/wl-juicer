@@ -1837,7 +1837,8 @@ If any cannot run, state its error in the report.
   at the computer it is cut back and insulated, never on the adapter's ground. Routed with the
   coaxes.
 - **No receive path:** no pin of the connector may reach an MCU pin.
-- **The switch:** a tactile switch, `TUBE_RESET_N` with 10 kΩ to `+3V3` and 100 nF to GND.
+- **The switch:** a tactile switch, `TUBE_RESET_N` with 10 kΩ to `+3V3` and 100 nF to GND
+  (as built, review 1 M-9: those three on `TUBE_RESET_SW`, which reaches the pin through 1 kΩ).
   Recessed inside the lid, it needs a note for the main plan's Task 12 (floorplan) and
   Task 14 (chassis); Task 17 adds it.
 - **Battery cost:** state the isolator's box-side current, quiescent and at 115200 baud, against
@@ -2573,7 +2574,11 @@ On-board verification of the flash command is a bring-up step. Task 17 adds it t
     as built at Task 10 (`hardware/part-selection.md` §11): the button is a 6 x 6 mm
     through-hole B3F-1002-G (4.3 mm, 1.76 N), and the connector an M8 x 1.0 panel receptacle,
     M8S-03PMMR-SF8001, front-mounted with its nut on a 2.0-4.0 mm wall (8.1 mm cut-out with a
-    7.1 mm flat, Amphenol LTW drawing Rev C), its shell and nut bonded to the wall;
+    7.1 mm flat, Amphenol LTW drawing Rev C), its shell and nut bonded to the wall; the
+    TPD2E1B06 within 10 mm of J12 (ES-001), its ground vias to the `GND_ISO` island; and the
+    isolator's keep-out (parent §7.5 ISO-KO): no copper on any layer between the ISO7710's pin rows,
+    the `GND_ISO` island ≥ 8 mm (SLLSER9E §5.6 CLR/CPG for DW) from side-1 copper, inner
+    planes cut back under it;
   - the net-naming note that §4.3's "drives exactly three things" is superseded.
 - Modify: parent spec §4.3. The supervisor also drives `QUEUE_OVERFLOW_CLR_N` and the one-way,
   isolated status TX, neither of which can reach ARM. N-2 is closed by the gate tap.
@@ -2616,13 +2621,26 @@ def test_the_note_states_the_attribution_rule():         # ruling F-R16b, spec �
     - the physical layer: isolated, one-way, 115200 8N1, the host side powered from the
       adapter's VCC (3.3 or 5 V), the connector pinout;
       - **as built at Task 10** (`hardware/part-selection.md` §11): TI ISO7710DWR, default
-        output HIGH (idle) when the box is off or PA2 is not driven; M8 3-pin, J12 pad 1
-        `STATUS_VCC_ISO`, pad 2 `STATUS_TXD_ISO` (contact 4, certain), pad 3 `GND_ISO`; pads 1
-        and 3 are expected to be contacts 1 (brown) and 3 (blue), unconfirmed, so the note tells
-        the builder to wire the adapter end by continuity from the box, never by colour;
+        output HIGH (idle) when the box is off or PA2 is not driven; M8 3-pin, from the
+        Amphenol drawing (Rev C): pad 1 = contact 1 (brown) `STATUS_VCC_ISO`, pad 2 = contact 4
+        (black) `STATUS_TXD_ISO`, pad 3 = contact 3 (blue) `GND_ISO`; the builder still beeps
+        the cut end to the pads before wiring the adapter, as confirmation;
+      - **VCC comes from the adapter's I/O-level supply** (review 1, M-7a): VCC sets the line's
+        HIGH, so a raw 5 V VCC pin into an adapter whose RX is 3.3 V-only, not 5 V-tolerant,
+        overdrives that RX (the 1 kΩ in series limits the current, it does not fix the level);
+      - **one line can be lost at the box's power-up or power-down** (review 1, M-7b; SLLSER9E
+        Table 7-2 note 2: the output is undetermined while VCC1 is between 1.7 and 2.25 V): a
+        stray byte can precede the next line, which then fails the match. Hosts resync on
+        `JUICER` and count the gap by `seq`;
+      - the panel pins are protected on the isolated side (ruling F-R20): 1 kΩ in series on
+        TXD, a TPD2E1B06 from TXD and VCC to `GND_ISO`, and a BAT54 into VCC2, so a reversed cable
+        does no damage; from a 3.3 V adapter VCC2 is ≥ 2.62 V and the HIGH at the adapter's RX
+        ≥ 0.7 × its VCC;
       - **while the MCU's boot loader runs** (an empty flash, or a reset before a power
         cycle) the line idles HIGH and sends nothing unless 0x7F arrives on PA3 (AN2606 Rev 71
-        Table 106, Fig. 63), and anything it then sends is 8E1 bytes. Hosts must count only
+        Table 106, Fig. 63). PA3 idles HIGH and drops LOW in each QUIET window, which PRIME and
+        PURGE can cause; no plausible QUIET pattern forms 0x7F, and anything the loader sends is
+        8E1 ACK bytes. Hosts must count only
         lines that start `JUICER` and carry a valid CRC-8, so the loader reads as silence and
         the 2500 ms rule reports the box unplugged or dead;
     - the cable: shield bonded at the box only, never at the computer;

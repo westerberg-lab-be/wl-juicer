@@ -1,7 +1,7 @@
 # firmware
 
 Platform layer for the supervisor MCU. The placed part is an STM32G030C8Tx
-(`hardware/gen/gen_juicer_sensors.py:929-971`), not an RP2040.
+(`hardware/gen/gen_juicer_sensors.py` `_place_mcu()`), not an RP2040.
 
 **`main.py` is removed; the C firmware of plan 2026-11-07 replaces it, and its Task 16 rewrites this file. Until then, what follows describes the retired `main.py`.**
 

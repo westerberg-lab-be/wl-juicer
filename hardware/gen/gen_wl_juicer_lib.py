@@ -54,6 +54,9 @@ Sec.4 "Pin Functions", DW column: VCC1 3, GND1 1 and 7, IN 4 (I), OUT 13 (O), VC
 and 16, NC 2, 5, 6, 8, 10, 11, 12 and 15 ("Pin has not internal connection"). IN is typed input
 and OUT output, never bidirectional: tests/test_netlist.py's reachability walk crosses an active
 part only from input to output, which is what makes the link one-way in the model.
+
+AND (fix round 1, ruling F-R20) TPD2E1B06, the status link's two-channel bidirectional ESD
+array; see SYM_TPD2E1B06.
 """
 from __future__ import annotations
 
@@ -194,11 +197,12 @@ def build_ic_symbol(
     left: list[tuple[str, str, str]],
     right: list[tuple[str, str, str]],
     half_w: float = 3 * PITCH,
+    barrier: bool = True,
 ) -> str:
     """A two-sided IC symbol: `left` and `right` are [(number, name, etype), ...] top to bottom,
     left pins pointing in from the left (rot 0), right pins from the right (rot 180), with a
-    dashed line down the middle -- the isolation barrier. Every coordinate is a multiple of
-    1.27mm, as build_symbol()'s are."""
+    dashed line down the middle -- the isolation barrier -- when `barrier`. Every coordinate is
+    a multiple of 1.27mm, as build_symbol()'s are."""
     n = max(len(left), len(right))
     ys = [round(y, 2) for y in _rows_y(n)]      # 2.54 steps carry float noise otherwise
     body_top, body_bot = round(ys[0] + PAD, 2), round(ys[-1] - PAD, 2)
@@ -231,12 +235,13 @@ def build_ic_symbol(
         f"\t\t\t\t(stroke\n\t\t\t\t\t(width 0.254)\n\t\t\t\t\t(type default)\n\t\t\t\t)\n"
         f"\t\t\t\t(fill\n\t\t\t\t\t(type background)\n\t\t\t\t)\n"
         f"\t\t\t)\n"
+        + (
         f"\t\t\t(polyline\n"
         f"\t\t\t\t(pts\n\t\t\t\t\t(xy 0 {body_top}) (xy 0 {body_bot})\n\t\t\t\t)\n"
         f"\t\t\t\t(stroke\n\t\t\t\t\t(width 0.254)\n\t\t\t\t\t(type dash)\n\t\t\t\t)\n"
         f"\t\t\t\t(fill\n\t\t\t\t\t(type none)\n\t\t\t\t)\n"
-        f"\t\t\t)\n"
-        f"\t\t)"
+        f"\t\t\t)\n" if barrier else "")
+        + f"\t\t)"
     )
     pins_block = f'\t\t(symbol "{symname}_1_1"\n' + "\n".join(pins_txt) + "\n\t\t)"
     return f"\t{header}\n{graphics}\n{pins_block}\n\t\t(embedded_fonts no)\n\t)"
@@ -342,10 +347,35 @@ SYM_ISO7710DW = build_ic_symbol(
 )
 
 
-SYMBOLS = [SYM_ABD05, SYM_MOTOR, SYM_ENCODER, SYM_ISO7710DW]
-_SYMBOL_NAMES = ["ABD05_Pigtail_5W", "PumpMotor_4W", "Encoder_5W", "ISO7710DW"]
+# ---------------------------------------------------------------------------
+# 5. TPD2E1B06 -- the status link's panel-pin ESD array (firmware plan Task 10 fix round 1,
+#    ruling F-R20). TI SLVSC77D (Rev. D, April 2016) Sec.5 "Pin Functions", DRL: IOA1 1, IOB1 2,
+#    NC 3, IOB2 4, IOA2 5, NC 6. Two channels of back-to-back diodes (Sec.8.1), IOA1-IOB1 and
+#    IOA2-IOB2, so every channel pin is passive. Drawn as Routing Option 1 (Figure 13) uses it:
+#    the lines on 2 and 5 at the left, the ground on 1 and 4 at the right. No installed symbol;
+#    the DRL package (DRL0006A, JEDEC MO-293 UAAD) is the stock Package_TO_SOT_SMD:SOT-563.
+# ---------------------------------------------------------------------------
+SYM_TPD2E1B06 = build_ic_symbol(
+    "TPD2E1B06",
+    "D",
+    "TPD2E1B06DRLR",
+    "Dual-channel bidirectional ESD protection, VRWM +-5.5 V, VBR 7-9.5 V, IEC 61000-4-2 "
+    "+-10 kV contact / +-15 kV air, 0.85 pF, leakage 10 nA max at 2.5 V; TI TPD2E1B06, "
+    "datasheet SLVSC77D (April 2016). Routing Option 1 (Figure 13): ground on pins 1 and 4, "
+    "lines on 2 and 5.",
+    "ESD TVS bidirectional two channel TPD2E1B06",
+    "https://www.ti.com/lit/gpn/tpd2e1b06",
+    "Package_TO_SOT_SMD:SOT-563",
+    left=[("2", "IOB1", "passive"), ("5", "IOA2", "passive"), ("3", "NC", "no_connect")],
+    right=[("1", "IOA1", "passive"), ("4", "IOB2", "passive"), ("6", "NC", "no_connect")],
+    barrier=False,
+)
+
+
+SYMBOLS = [SYM_ABD05, SYM_MOTOR, SYM_ENCODER, SYM_ISO7710DW, SYM_TPD2E1B06]
+_SYMBOL_NAMES = ["ABD05_Pigtail_5W", "PumpMotor_4W", "Encoder_5W", "ISO7710DW", "TPD2E1B06"]
 _EXPECTED_PIN_COUNTS = {"ABD05_Pigtail_5W": 5, "PumpMotor_4W": 4, "Encoder_5W": 5,
-                        "ISO7710DW": 16}
+                        "ISO7710DW": 16, "TPD2E1B06": 6}
 
 
 def self_check() -> None:

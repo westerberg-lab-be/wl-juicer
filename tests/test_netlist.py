@@ -286,7 +286,7 @@ def test_the_supervisor_still_reaches_what_it_is_supposed_to(graph, supervisor):
                      "STEP_TAP_MCU", "ARM_GATE_TAP_MCU", "STEP_TAP", "ARM_GATE_TAP",
                      # Task 10: the status TX reaches the isolator's output (input pin to
                      # output pin of one active unit), and the tube-reset input is read.
-                     "STATUS_TX_MCU", "STATUS_TXD_ISO", "TUBE_RESET_N"):
+                     "STATUS_TX_MCU", "STATUS_OUT_ISO", "STATUS_TXD_ISO", "TUBE_RESET_N"):
         assert expected in seen, (
             f"the supervisor no longer reaches {expected!r}, which it is supposed to read "
             f"or drive -- this test guards against the reachability check passing "
@@ -458,34 +458,53 @@ def test_each_tap_is_driven_by_one_buffer_output_and_read_only_by_the_mcu(graph,
 # one-way is the isolator, and the walk knows that only because its symbol types IN as input and
 # OUT as output. The control puts a resistor where the isolator is and watches the walk get in.
 
-STATUS_ISO_NETS = ["STATUS_TXD_ISO", "STATUS_VCC_ISO", "GND_ISO"]
+# Every net on the host side of the isolator: J12's three contacts, and since fix round 1
+# (ruling F-R20) the isolator's own VCC2 (behind the reverse-cable Schottky) and OUT (behind the
+# 1k). GND_ISO is walked like the rest, never treated as a rail: reachable() drops a seed that is
+# also a rail, so passing it in `rails` left it unwalked (review 1, M-5a).
+STATUS_ISO_NETS = ["STATUS_TXD_ISO", "STATUS_VCC_ISO", "GND_ISO", "STATUS_VCC2_ISO",
+                   "STATUS_OUT_ISO"]
 
 
 def test_nothing_on_the_status_connector_reaches_the_mcu(graph, supervisor):
     assert set(STATUS_ISO_NETS) <= set(graph.net_pins), "the status link is not on the board"
-    seen, trace = reachable(graph, STATUS_ISO_NETS, rails=RAILS | {"GND_ISO"})
+    seen, trace = reachable(graph, STATUS_ISO_NETS)
     hits = sorted(seen & set(supervisor[1]))
     assert not hits, (
         f"the status connector reaches MCU net(s) {hits}:\n"
         + "\n\n".join(format_path(trace, h) for h in hits)
     )
+    # what it does reach is the host side and nothing else: the isolator is not crossed backwards
+    assert seen == set(STATUS_ISO_NETS), sorted(seen)
+
+
+def _with_standin(graph, ref, net_a, net_b, check):
+    graph.pin_type.update({(ref, "1"): "passive", (ref, "2"): "passive"})
+    try:
+        seen, _ = reachable(graph, STATUS_ISO_NETS,
+                            extra_edges=passive_between(net_a, net_b, ref=ref))
+        check(seen)
+    finally:
+        for key in [k for k in graph.pin_type if k[0] == ref]:
+            del graph.pin_type[key]
+        for key in [k for k in graph.pin_unit if k[0] == ref]:
+            del graph.pin_unit[key]
 
 
 def test_a_resistor_in_place_of_the_isolator_would_give_the_host_a_receive_path(graph, supervisor):
-    """NEGATIVE CONTROL: with a two-terminal passive from STATUS_TXD_ISO to STATUS_TX_MCU (an
+    """NEGATIVE CONTROL: with a two-terminal passive from STATUS_OUT_ISO to STATUS_TX_MCU (an
     isolator that conducted both ways) the walk from the connector must reach the MCU pin."""
-    standin = "R_ISOLATOR_STANDIN"
-    graph.pin_type.update({(standin, "1"): "passive", (standin, "2"): "passive"})
-    try:
-        seen, _ = reachable(graph, STATUS_ISO_NETS, rails=RAILS | {"GND_ISO"},
-                            extra_edges=passive_between("STATUS_TXD_ISO", "STATUS_TX_MCU",
-                                                        ref=standin))
+    def check(seen):
         assert "STATUS_TX_MCU" in seen and "STATUS_TX_MCU" in supervisor[1]
-    finally:
-        for key in [k for k in graph.pin_type if k[0] == standin]:
-            del graph.pin_type[key]
-        for key in [k for k in graph.pin_unit if k[0] == standin]:
-            del graph.pin_unit[key]
+    _with_standin(graph, "R_ISOLATOR_STANDIN", "STATUS_OUT_ISO", "STATUS_TX_MCU", check)
+
+
+def test_a_resistor_from_gnd_iso_to_an_mcu_net_is_seen(graph, supervisor):
+    """NEGATIVE CONTROL (review 1, mutant M10): a resistor from GND_ISO to ABD_OUT_MCU passed
+    this file's test while GND_ISO was a rail. Walked as a seed, the walk must reach the pin."""
+    def check(seen):
+        assert "ABD_OUT_MCU" in seen and "ABD_OUT_MCU" in supervisor[1]
+    _with_standin(graph, "R_GND_ISO_MUTANT", "GND_ISO", "ABD_OUT_MCU", check)
 
 
 def test_name_membership_alone_does_not_catch_the_historical_defect(graph, supervisor):

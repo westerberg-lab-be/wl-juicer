@@ -701,7 +701,7 @@ Pads 33 and 34 are printed "PA11 [PA9]" and "PA12 [PA10]" in Table 12, p.34.
 | `STATUS_TX_MCU` | 13 | PA2 | USART2_TX, AF1 | FT_a | Table 13 p.35; Table 12 p.31 | **placed** (Task 10: into the ISO7710DWR's IN; §11) |
 | `STEP_TAP_MCU` | 40 | PD2 | TIM3_ETR, AF1: external clock mode 2 (`TIMx_SMCR.ECE = 1`, RM0454 §16.3.3 pp.449–450) | FT | Table 16 p.37; Table 12 p.33 | **placed** (Task 9: +3V3 SN74LVC3G34 tap, 1 kΩ series) |
 | `ARM_GATE_TAP_MCU` | 26 | PB14 | plain GPIO input; Task 14's internal pull-down allowed (+3V3 levels) | FT_f | Table 12 p.32 | **placed** (Task 9: +3V3 SN74LVC3G34 tap, 1 kΩ series) |
-| `TUBE_RESET_N` | 27 | PB15 | plain GPIO input (10 kΩ to +3V3) | FT | Table 12 p.32 | **placed** (Task 10: 10 kΩ, 100 nF, B3F-1002-G; §11) |
+| `TUBE_RESET_N` | 27 | PB15 | plain GPIO input (1 kΩ from the switch node, which has 10 kΩ to +3V3) | FT | Table 12 p.32 | **placed** (Task 10: 10 kΩ, 100 nF, B3F-1002-G on `TUBE_RESET_SW`, 1 kΩ to the pin; §11) |
 | `QUIET_TAP_MCU` | — | — | — | — | — | deferred with the ABD05 (2026-12-05) |
 | `CFG_PULSE_MCU` | 24 | PB12 | plain GPIO output | FT_a | Table 12 p.32; AN2606 Rev 71 Table 106 (absent) | **placed** (was PB11, pad 23; ruling F-R18) |
 
@@ -931,8 +931,9 @@ measures it per brand.
 
 Built on the sensors sheet: `gen_juicer_sensors.py` `_place_status_link()` and
 `_place_tube_reset()`. The refdes on the sheet as generated today are U57 (isolator), C99 and C100
-(its decoupling), J12 (M8), R110, C101 and SW7 (button); refdes move whenever parts are added, so
-find them by symbol. DigiKey stock and prices are from the DigiKey API on 2026-12-06 (US, USD).
+(its decoupling), J12 (M8), R110 (TXD series), D8 (BAT54) and D9 (TPD2E1B06) (the panel-pin
+protection, fix round 1), and R111, C101, SW7 and R112 (button); refdes move whenever parts are
+added, so find them by symbol. DigiKey stock and prices are from the DigiKey API on 2026-12-06 (US, USD).
 
 ### 11.1 The isolator: TI ISO7710DWR
 
@@ -983,16 +984,33 @@ draw:
 | 115200 baud continuous (~50 % LOW, a bound) | 1.05 / 1.8 mA | 7.8 / 13.3 mW | 0.12 % / 0.20 % |
 | TX stuck LOW (a fault) | 1.6 / 2.4 mA | 11.8 / 17.8 mW | 0.18 % / 0.27 % |
 
-At the idle typical, that is about 25 s of a 12–13 h runtime. The host side's ICC2 is paid by
-the adapter, not the pack.
+At the idle typical, that is about 25 s of a 12–13 h runtime. The host side's ICC2, the
+Schottky and the clamp are paid by the adapter, not the pack.
+
+**Output undetermined at power-up.** Table 7-2 note (2): while VCC1 is between 1.7 and 2.25 V the
+output is undetermined. A power-up or power-down can therefore put one stray byte ahead of the
+next line; that line then fails the host's match and is lost, and `seq` shows the gap (the
+interface note says so).
+
+**Barrier on the board.** §5.6 gives CLR and CPG of 8 mm for DW. The isolation and the ≈ 0.4 pF
+CIO hold only if no copper on any layer bridges between U57's pin rows, and the GND_ISO island
+(U57 side 2, C100, D8, D9, R110, J12 pads 1–3) stays ≥ 8 mm from side-1 copper with the inner
+planes cut back under it: a GND plane under the island adds tens of pF from the computer's earth
+to the box's 0 V (2 cm² over 0.2 mm of prepreg is ≈ 39 pF). Parent §7.5 ISO-KO; main plan
+Task 12. (J12's own footprint leaves ≈ 1.0 mm between its SH pads, on CHASSIS, and pads 1 and 3;
+the part fixes that, and it is acceptable for functional isolation.)
 
 ### 11.2 What the line shows while the boot loader runs
 
 AN2606 Rev 71, §47.1 Table 106 (pp.256–257) and Figure 63: on an empty flash, or after a reset
 until the next power cycle (the loader's entry conditions on this part), the system boot loader
 sets PA2 to USART2_TX, "alternate push-pull, pull-up", and PA3 to USART2_RX. It transmits nothing
-until it receives 0x7F on PA3, which is `ABD_OUT_MCU`, a steady level while the sensor is
-deferred. Anything it could then send is a lone 8E1 byte at an autobauded rate. So the isolated
+until it receives 0x7F on PA3, which is `ABD_OUT_MCU`. PA3 idles HIGH, and drops LOW in each
+QUIET window (QUIET turns `+5V_ABD`, and with it ABD_OUT's only pull-up, off), which PRIME and
+PURGE can cause even in the loader (ARM_SW is LOW there, so no reward dose runs). No plausible
+QUIET pattern forms 0x7F: that needs a LOW of length T followed exactly 8T later by another. On
+loader V5.1/V5.2 a held LOW parks it in USART2 detection (AN2606 Table 107), which is harmless.
+Anything it then sends is 8E1 ACK bytes at an autobauded rate, never a `JUICER` line. So the isolated
 line idles HIGH, and the host, which counts only lines that start `JUICER` and carry a valid
 CRC-8, sees silence; its 2500 ms rule reports the box unplugged or dead. Ruling F-R18's
 boot-loader pin rule does not bind PA2: it covers outputs whose idle level arms, announces or
@@ -1011,17 +1029,94 @@ was read rendered.
 - KiCad: `Connector_Amphenol:Amphenol_M8S-03PMMR-SF8001` (installed; its own description links
   this drawing) with `Connector_Generic_Shielded:Conn_01x03_Shielded`. Footprint pad `SH` (both
   ground legs) is the shell, on `CHASSIS`, as each BNC shell is.
-- **Pads to contacts.** Contacts are 1, 3 and 4 ("Pin Assignments Front View"). Pad 2 is the
-  contact off the row, so it is contact 4 under any reading: `STATUS_TXD_ISO`. Pads 1 and 3
-  are read as contacts 1 and 3 (the footprint keeps those numbers, pad 1 is its square pin-1
-  pad, and pad 2 sits 1.95 mm behind their row, where a right-angle part's upper contact
-  lands); the drawing does not say which way up the insert is mounted. So pad 1 =
-  `STATUS_VCC_ISO`, pad 3 = `GND_ISO`. **Open, for the first part on the bench:** confirm
-  pad 1 ↔ contact 1 with a meter before the cable's far end is wired. A swap would reverse the
-  adapter's supply into the isolator's host side, and the far end is wired by continuity from
-  the built box in any case (parent §12).
+- **Pads to contacts, from the drawing** (settled in Task 10 review 1). "Pin Assignments Front
+  View" numbers the 3P insert 3 upper-left, 1 upper-right, 4 bottom. The drawing's views of the
+  mounted part show that insert turned 180°:
+  - the front view (zone E, legs at the bottom) has the narrow pair of contacts on top, where
+    the 4P assignment view has the wide pair (3, 1);
+  - the back view (zone E7) draws the narrow pair's legs in front of the wide pair's, farther
+    from the face; the section view (zone C5) puts their pin ends farther back;
+  - the 4P PCB layout's far row (+1.95 mm) has the 2.15 mm spacing, the narrow pair.
 
-### 11.4 The cable: Amphenol LTW M8S-03BFFM-SL7Dxx
+  So the upper contacts bend down on the far row. In 3P the lone far hole, pad 2, is contact 4;
+  seen from the face with the board below, pad 1 (KiCad −y) is contact 1 and pad 3 contact 3.
+  **Pad 1 = contact 1 (brown) = `STATUS_VCC_ISO`; pad 2 = contact 4 (black) = `STATUS_TXD_ISO`;
+  pad 3 = contact 3 (blue) = `GND_ISO`.** The cordset's female front view (Rev F p.2: 4 top,
+  3 left, 1 right) is its mirror, as two mating faces must be, and both follow the M8 sensor
+  convention. `tests/test_supervisor_sheet.py` pins all three pads; a swap of 1 and 3 fails it.
+  The cut end is still beeped to J12's pads before it is wired, as bench confirmation (parent
+  §12).
+
+### 11.4 The panel-pin protection (fix round 1, ruling F-R20)
+
+J12's pins are bare on the panel with the cable off (the receptacle is male), and the isolator's
+side-2 pins rate HBM ±6 kV only: SLLSER9E §5.2's IEC ±8 kV is "applied across the barrier with
+all pins on each side tied together", not pin to GND2. So J12 gets what R-L62 gave each BNC,
+series resistance and a clamp, all on the isolated side and clamped to `GND_ISO`, never to `GND`
+or `CHASSIS` (`tests/test_supervisor_sheet.py` holds that the isolator is the only part with pins
+on both sides).
+
+**Series resistor, 1 kΩ 0603, U57 OUT → J12 pad 2** (`STATUS_OUT_ISO` → `STATUS_TXD_ISO`). It
+bounds what an ESD event, a reversed cable, or a 3.3 V-only host RX on a 5 V supply can drive
+into OUT. At 115200 baud, ≈ 250 pF of cable and host input gives τ ≈ 0.25 µs against an
+8.68 µs bit.
+
+**ESD array: TI TPD2E1B06DRLR.** Source: TI SLVSC77D, "TPD2E1B06 Dual-Channel High-Speed ESD
+Protection Device", Rev. D (August 2013, revised April 2016), fetched from ti.com on 2026-12-06,
+SHA-256 `dcc0da39a5619bf84ec04956b7779a5f17969728738889cf6c318053fac46644`.
+
+| Question | Answer | Where |
+|---|---|---|
+| IEC 61000-4-2 | ±10 kV contact, ±15 kV air (above ES-001's 8 kV) | §6.2 |
+| Bidirectional? | yes: "2 channels of back-to-back diodes", IOA1–IOB1 and IOA2–IOB2 | §7.3, §8.1 |
+| Working voltage | VRWM 5.5 V; VIO −5.5 to +5.5 V; VBR 7–9.5 V at 1 mA | §6.3, §6.5 |
+| Leakage | 10 nA max (1 typ) at 2.5 V | §6.5 |
+| Capacitance | 0.85 pF typ (lines on 2 and 5) | §6.5 |
+| Clamp | 11 V at 1 A, 15 V at 5 A TLP; RDYN 0.9 Ω | §6.5 |
+| Wiring | Routing Option 1: GND on pins 1 and 4, lines on 2 and 5; NC 3, 6 | Figure 13, §5 |
+
+- Why bidirectional: a reversed cable puts the cable's VCC at −3.3 or −5 V against `GND_ISO`. A
+  unidirectional array (the installed TPD2E2U06, say) would forward-conduct across the adapter's
+  supply there; this one sits inside its ±5.5 V. A 5 V adapter (USB ≤ 5.25 V) stays under VRWM.
+- What the line tolerates: 10 nA is 10 µV across the 1 kΩ, and 0.85 pF is nothing at 115200.
+- Placed within 10 mm of J12 (parent §7.5 ES-001; main plan Task 12).
+- Package DRL (DRL0006A, JEDEC MO-293 variation UAAD, its note 4) = KiCad's stock
+  `Package_TO_SOT_SMD:SOT-563`. No installed symbol, so `wl-juicer:TPD2E1B06` is generated
+  (`tests/test_custom_lib.py` checks it against both).
+- DigiKey 296-37298-1-ND (cut tape): 9203 in stock, $0.89 at 1, $0.551 at 10 (and 367 133 in
+  bulk).
+
+**Reverse-cable guard: Nexperia BAT54,215, anode on J12 pad 1, cathode on VCC2**
+(`STATUS_VCC_ISO` → `STATUS_VCC2_ISO`, with C100 after it). The part the sequencer's damping
+diodes already use. Source: Nexperia BAT54 series product data sheet, Rev. 5 (5 October 2012),
+SHA-256 `5b473320b8a6d9c9f3db43c089fc2c58626c7a1a5ed6af1f96d3c02e1ebdb763` (Nexperia's server
+refused a fresh fetch on 2026-12-06; this session's earlier copy was used).
+
+- Why: reversed, VCC2 would sit at −3.3 or −5 V against GND2; its absolute minimum is −0.5 V
+  (SLLSER9E §5.1), and the current would be limited only by the adapter. Reverse-biased, the
+  BAT54 (VR 30 V, Table 5) passes only its leakage (Table 7: IR ≤ 2 µA at 25 V, 25 °C; Fig 2:
+  tens of µA at 85 °C), which VCC2's own substrate diode carries at a few hundred mV.
+- **VCC2 margin, 3.3 V adapter.** Load: ICC2 ≤ 1.2 mA at 3.3 V and at 2.5 V, DC and up to 1 Mbps
+  (SLLSER9E §5.12, §5.14), plus ≤ 0.1 mA allowed for the host's input: 1.3 mA. VF at 1.3 mA
+  ≤ 329 mV at 25 °C (Table 7: 320 mV at 1 mA, 400 mV at 10 mA, log-interpolated). Fig 1's
+  typical curves fall ≈ 1.5 mV/°C at 1 mA between 25 and 85 °C; Fig 1 has no curve below
+  25 °C, so extrapolated to the 10 °C floor of the lab's 25 ± 15 °C (parent §6.4's temperature
+  basis), VF ≤ ≈ 352 mV. With the adapter at 3.3 V − 10 % = 2.97 V (the lower bound of
+  SLLSER9E's own 3.3 V tables): **VCC2 ≥ 2.62 V, 0.37 V above the 2.25 V minimum** (§5.3). Hot,
+  VF only falls.
+- **VOH margin.** At VCC2 = 2.62 V the 2.5 V table applies: VOH ≥ VCC2 − 0.2 V at −1 mA
+  (§5.13). The host's input draws far less; 0.1 mA through the 1 kΩ is another 0.1 V. The host
+  sees **≥ 2.32 V**. **Assumed host VIH: 0.7 × its own I/O supply** (the CMOS figure), with that
+  supply the adapter's VCC pin (M-7a: the interface note says to take VCC from the adapter's
+  I/O-level supply): 0.7 × 2.97 = 2.08 V, **a 0.24 V margin**. It grows with the supply:
+  VOH_host − VIH = 0.3 × V_adapter − 0.65 V. A TTL-threshold input (VIH 2.0 V) has more.
+- DigiKey: BAT54,215 (1727-2900-1-ND) 0 in stock on 2026-12-06, $0.14 at 1, $0.087 at 10;
+  BAT54,235, the same part on a 10 000-piece reel (1727-6381-1-ND), 7900 in stock at the same
+  price. The sequencer's two BAT54,215 share the stock question (Task 11's BOM lock).
+- KiCad: `Diode:BAT54W` (pins 1 A, 2 NC, 3 K, as the BAT54's Table 2) on
+  `Package_TO_SOT_SMD:SOT-23`, as the sequencer's damping diodes are placed.
+
+### 11.5 The cable: Amphenol LTW M8S-03BFFM-SL7Dxx
 
 **Source.** Drawing M8S-XXBFFM-SL7DXX, Rev. F (2022-12-20), SHA-256
 `3a77f4d20f50899a93b1f85392994c801a14a461f9abaa3e700e0b7ec10dd7a7`; read rendered.
@@ -1035,7 +1130,7 @@ was read rendered.
   $14.851, MOQ 10); SL7D05 ≈ $18.18, none in stock. Length is the floorplan's to set.
 - The drawing does not state braid-to-nut continuity in words; parent §12 measures it.
 
-### 11.5 The tube-reset switch: Omron (Aratas) B3F-1002-G
+### 11.6 The tube-reset switch: Omron (Aratas) B3F-1002-G
 
 **Source.** Omron B3F catalogue, Cat. No. A070-E1-08, SHA-256
 `be9cf69e5f43fb7689448a2097c19858e5643c0e2e49cd77d018881543e27a1f`.
@@ -1045,14 +1140,17 @@ was read rendered.
   silver B3F-1000 (13 758 in stock, $0.35) is rated from 1 mA and is not used.
 - Bounce 5 ms max; ambient −25 to +70 °C (the interior is allowed 66 °C, parent §5); contact
   resistance 100 mΩ max.
-- 10 kΩ × 100 nF = 1 ms against the 5 ms bounce and the firmware's 2000 ms hold.
+- 10 kΩ × 100 nF = 1 ms against the 5 ms bounce and the firmware's 2000 ms hold. All three sit
+  on `TUBE_RESET_SW`, which reaches PB15 (`TUBE_RESET_N`) through 1 kΩ (review 1, M-9, fitted by
+  ruling): an operator touches the switch with the lid open, and the 1 kΩ bounds what an ESD
+  event there drives into the pin.
 - DigiKey SW787-ND: 593 in stock, $3.17 at 1, $2.655 at 10.
 - KiCad: `Switch:SW_Push` on `Button_Switch_THT:SW_PUSH_6mm_H4.3mm`.
 - Recessed inside the lid, reachable only with it open: main plan Task 12 (floorplan) and Task
   14 (chassis) place it; firmware Task 17 carries the note.
 
-### 11.6 How the datasheets were read
+### 11.7 How the datasheets were read
 
 The kicad-happy datasheets skill was loaded; its extraction pipeline (`plan_extraction.py`) was
 not run. Each PDF was read directly (`pdftotext`, and `pdftoppm` for the two image-only Amphenol
-drawings), and every figure above is quoted from the page cited.
+drawings and the BAT54's Fig 1), and every figure above is quoted from the page cited.
