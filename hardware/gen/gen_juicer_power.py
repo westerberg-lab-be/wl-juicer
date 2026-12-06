@@ -49,6 +49,23 @@ from pathlib import Path
 
 from kicad_sch import Sch, find_root_uuid, find_sheet_instance_path, pin_pos, write_project_stub
 
+
+def _place_off_board(sch: Sch, *args, **kwargs) -> dict:
+    """Place a part that is in the schematic and the BOM but has no land on the PCB.
+
+    kicad_sch.py is vendored byte-for-byte from wl-sync (tests/test_vendored.py), so this
+    lives here, not there: place() as usual, then flip the instance's own `(on_board yes)`
+    to `no` in the block place() just appended. Step 9e uses it for the battery-entry
+    feedthrough capacitors (enclosure wall, own bushing) and the packs themselves. Like
+    `dnp`, it changes no connectivity.
+    """
+    pins = sch.place(*args, **kwargs)
+    block = sch.body[-1]
+    assert block.startswith("\t(symbol") and block.count("\t\t(on_board yes)\n") == 1, (
+        "place() no longer appends its instance block last; revisit _place_off_board")
+    sch.body[-1] = block.replace("\t\t(on_board yes)\n", "\t\t(on_board no)\n")
+    return pins
+
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
 JUICER_ROOT_SCH = OUT.parent / "juicer.kicad_sch"
 POWER_SHEETFILE = "sheets/power.kicad_sch"  # exactly as juicer.kicad_sch's own (sheet ...)
@@ -530,9 +547,9 @@ def _place_pack_entry(sch, refs):
     - FL1-FL4: CTS Tusonix 4400-093LF feedthrough capacitors (10nF, 70 VDC at 85C, 10 A, M3
       bushing), one per conductor, mounted in the enclosure wall: pin 1 = outer (plate
       side, PACK_x_EXT_P/N), pin 3 = inner (PACK_x_IN / GND), pin 2 = case = CHASSIS. Placed
-      with on_board=False -- they have no land on the PCB. Their 4 x 10nF from the 0V
+      off the board (_place_off_board) -- they have no land on the PCB. Their 4 x 10nF from the 0V
       system to CHASSIS is an RF path only (no DC); see NOTE2 and spec Sec.7.2/Sec.14.
-    - BT1/BT2: the packs themselves (Device:Battery, on_board=False), each on its SWIT
+    - BT1/BT2: the packs themselves (Device:Battery, placed off the board), each on its SWIT
       S-7000F plate outside the shield: + = PACK_x_EXT_P, - = PACK_x_EXT_N. Drawn so the
       plate-side conductors are real two-ended nets rather than labels on one pin (ERC's
       isolated_pin_label), and so the BOM carries the packs. Value names the format, not a
@@ -581,8 +598,8 @@ def _place_pack_entry(sch, refs):
                                             (f"PACK_{pack}_EXT_N", "GND"))):
             fl_ref = sch.next_ref("FL")
             fx = X_PACK_FL + k * SAT_DX
-            pins = sch.place("Device", "C_Feedthrough", fl_ref, "4400-093LF (10nF, 10A)",
-                             fx, row_y, on_board=False,
+            pins = _place_off_board(sch, "Device", "C_Feedthrough", fl_ref, "4400-093LF (10nF, 10A)",
+                             fx, row_y,
                              extra_props={"Description": "CTS Tusonix 4400-093LF feedthrough "
                                                          "capacitor, M3 bushing, enclosure "
                                                          "wall; case = CHASSIS"})
@@ -595,9 +612,9 @@ def _place_pack_entry(sch, refs):
     for row_y, pack in ((Y_ROW_PACK_A, "A"), (Y_ROW_PACK_B, "B")):
         bt_ref = sch.next_ref("BT")
         bx = X_PACK_BT
-        pins = sch.place("Device", "Battery", bt_ref,
+        pins = _place_off_board(sch, "Device", "Battery", bt_ref,
                          "NP-F L-series 2S pack, port-less (any qualified vendor)",
-                         bx, row_y, on_board=False,
+                         bx, row_y,
                          extra_props={"Description": f"Pack {pack} on a SWIT S-7000F NP-F "
                                                      "plate, outside the shield; no USB or "
                                                      "other port (spec Sec.7.3)"})
