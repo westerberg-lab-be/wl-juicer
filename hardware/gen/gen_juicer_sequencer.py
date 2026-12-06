@@ -131,6 +131,12 @@ SEQUENCER_SHEETFILE = "sheets/sequencer.kicad_sch"
 # package's unit 1 ~Q (_place_monostables()): LOW for ~99.6 ms after the last STEP
 # rising edge, then HIGH. The drive sheet consumes it to drop VREF to 50 % between
 # doses (gen_juicer_drive.py _place_hold_switch()).
+#
+# PLAN 2026-11-07 TASK 9: STEP_TAP and ARM_GATE_TAP join as PRODUCED (this sheet's share
+# 15 -> 17). Each is one unit of a +3V3 SN74LVC3G34 buffer placed here, beside the net it taps
+# (_place_taps()), and the supervisor's sheet consumes it through a 1k series resistor as
+# STEP_TAP_MCU / ARM_GATE_TAP_MCU. QUIET_TAP waits for the air sensor (deferred 2026-12-05);
+# the buffer's third unit is kept for it.
 # ---------------------------------------------------------------------------
 CONTRACT_NETS = {
     "REWARD_IN", "ARM_SW", "QUIET_SW", "QUEUE_OVERFLOW_CLR_N",      # consumed
@@ -138,8 +144,9 @@ CONTRACT_NETS = {
     "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD",                     # produced
     "DOSE_PULSE",                                                   # produced, Task 9c
     "HOLD",                                                         # produced, Step 9e
+    "STEP_TAP", "ARM_GATE_TAP",                                     # produced, Task 9
 }
-assert len(CONTRACT_NETS) == 15
+assert len(CONTRACT_NETS) == 17
 
 # TASK 9c: nets this sheet must NEVER label. The supervisor MCU lives on
 # sensors.kicad_sch and every net it touches there is named `<something>_MCU`; the
@@ -5481,6 +5488,7 @@ def build() -> tuple[Sch, dict]:
     _place_witness(sch, refs)                 # Task 9c
     _place_hold_timer(sch, refs)              # Step 9e -- last, so no earlier ref moves
     _place_damping_diodes(sch, refs)          # Step 9e fix round 1 (M-3) -- after it
+    _place_taps(sch, refs)                    # plan 2026-11-07 Task 9 -- last, likewise
     _place_annotations(sch)
 
     return sch, refs
@@ -5581,6 +5589,124 @@ def _place_damping_diodes(sch, refs):
         sch.no_connect(px, py)
         out[key] = ref
     refs["damping_diodes"] = out
+
+
+# PLAN 2026-11-07 TASK 9: the tap buffer. Beside the control-logic row whose two nets it taps
+# (STEP is the row's OR unit 1, ARM_GATE_X its AND unit 3), clear of that row's last package
+# (X_OR_QUEUE_EMPTY) and its decoupling capacitor.
+X_TAP_BUF, Y_TAP_BUF = GRID(266.7), Y_ROW4
+TAP_DY = GRID(15.24)                  # the 74LVC3G34 symbol's unit body is 12.7 mm tall
+FOOTPRINT_SM8 = "Package_SO:SSOP-8_2.95x2.8mm_P0.65mm"   # TI DCT (SM8), DCT0008A
+TAP_BUF_VALUE = "SN74LVC3G34DCTR"
+
+
+def _place_taps(sch, refs):
+    """PLAN 2026-11-07 TASK 9: two one-way taps into the supervisor MCU -- `STEP`, which it
+    counts as revolutions (TIM3_ETR on PD2), and the hardware ARM gate's own output
+    `ARM_GATE_X` = AND(RUN_PERMIT, PARK_N) (_place_control_logic()), so it reports `armed` from
+    the real gate (plan reading R1). Both are units of ONE triple buffer here, on the sheet that
+    owns the nets: STEP is in gen_juicer_sensors.py's FORBIDDEN_NETS and must stay there, and
+    ARM_GATE_X never leaves this sheet. The supervisor's sheet takes STEP_TAP and ARM_GATE_TAP
+    through a 1k series resistor each (gen_juicer_sensors.py _place_taps_in()).
+
+    WHY A NEW PART AND NOT A SPARE UNIT. The survey of spare units as built after Step 8g
+    (every unit whose outputs carry no net): on this sheet, only the overflow package's second
+    74HC123 unit, a monostable; on the interface sheet, four inverting units of its input
+    Schmitt (SN74HCT14D, units 3-6). The four inverters would make two non-inverting taps, but
+    (a) they are on the interface sheet, so STEP and ARM_GATE_X would cross to it and the
+    contract nets would be made there, not beside the nets they tap; (b) that package is
+    already in tests/test_witness_logic.py's model (its unit 2 is NEAR's ENC_Z_N), so the tap
+    device could not stay out of it; (c) they run from +5V, and a 33k/47k down-shift's ~19k
+    source impedance against the 25-55k internal pull-down firmware Task 14 wants on PB14
+    (DS12991 Rev 6 Table 48, RPD) would pull a HIGH as low as ~1.5 V, under VIH = 0.7 VDD.
+    So no spare can serve, and the plan's fallback is taken: one 3-channel buffer at +3V3 with
+    5.5 V-tolerant inputs.
+
+    THE PART: TI SN74LVC3G34DCTR, data sheet SCES366L (August 2001, revised October 2015),
+    SM8 (DCT, drawing DCT0008A: 0.65 mm pitch; KiCad SSOP-8_2.95x2.8mm_P0.65mm). Read for:
+      * Pin functions (Sec.5, DCT): 1A=1 -> 1Y=7, 2A=3 -> 2Y=5, 3A=6 -> 3Y=2, GND=4, VCC=8,
+        every A typed I and every Y typed O. The installed 74xGxx:74LVC3G34 symbol agrees
+        pin for pin and types them input / output, never bidirectional -- which is what
+        tests/test_netlist.py's walk rests on: it enters the part only at an input pin and
+        leaves only by that unit's output, so nothing on the MCU side can walk back into
+        STEP or ARM_GATE_X. (The symbol's unit 2 is the 3A/3Y gate, unit 3 the 2A/2Y gate.)
+      * Input tolerance: Sec.6.3, VI 0-5.5 V at any VCC; Sec.6.1, VI absolute max 6.5 V; Sec.1,
+        "Can Be Used as a Down Translator ... From a Maximum of 5.5 V Down to the VCC Level".
+        STEP and ARM_GATE_X are +5V HC outputs, at most ~5.35 V (gen_juicer_sensors.py
+        down_shift()'s TPS7A4501 worst case). At VCC 3.0-3.6 V, VIH = 2 V, VIL = 0.8 V
+        (Sec.6.3); an HC output gives >= 3.84 V / <= 0.33 V at 4 mA, -40 to 85 C (below).
+      * Partial power-down: Sec.6.5, Ioff +-10 uA at VCC = 0 with VI or VO = 5.5 V -- +5V up
+        before +3V3 costs nothing.
+      * Propagation: Sec.6.6, tpd 1.4-4.1 ns at 3.3 V +- 0.3 V (5.1 ns to 125 C). Against a
+        1 kHz STEP and a gate level, nothing.
+      * Unused input: Sec.6.3 note 1, "held at VCC or GND". The 3A/3Y unit is QUIET's tap
+        when the air sensor is taken up; until then 3A is tied to GND and 3Y no-connected.
+    The output is the MCU's own +3V3, so PD2 and PB14 never see more than VDD: Task 14 may
+    use PB14's internal pull-down (DS12991 Table 21 note 2 limits it only above VDD + 0.3 V).
+
+    LOAD ON EACH SOURCE: one LVC input, II <= +-5 uA, CI 3.5 pF typ (SCES366L Sec.6.5). STEP
+    (the control row's OR unit 1) and ARM_GATE_X (its AND unit 3) are SN74HC32 / SN74HC08
+    outputs, specified at +-4 mA (VOH >= 3.84 V at 4.5 V, -40 to 85 C: SN74HC32 SCLS200F,
+    April 2021, Sec.6.6; SN74HC08 SCLS081J, February 2025, Sec.5.5), against Ci up to 10 pF and
+    II +-1 uA per HC input they already drive. 5 uA is ~0.1 % of 4 mA.
+
+    A BROKEN GATE TAP READS CLOSED. wl_juicer/supervisor.py gate_open_from_level() requires the
+    tap to read LOW when its source is unpowered or the tap is broken. Unpowered: ARM_GATE_X is
+    at 0 V, and the LVC's Ioff holds with +3V3 up or down. Broken between the 1k and PB14: Task
+    14's internal pull-down. Broken between the AND gate and this buffer: a 100k from
+    ARM_GATE_X to GND, laid out at the buffer's 2A pin, so an open trace leaves the input at
+    most 5 uA x 100k = 0.5 V (SCES366L Sec.6.5 II), under VIL = 0.8 V. It costs the AND gate
+    50 uA when HIGH, and it can only pull the gate toward closed. STEP gets none: a broken STEP
+    tap miscounts, and the bench's exact count (parent spec Sec.12, "The STEP tap counts
+    commanded motion": 100 doses, exactly 100 revolutions) is what catches it.
+
+    Placed LAST on this sheet, after the damping diodes, so no earlier reference moves; the
+    drive and sensors sheets' numbering, seeded past this one, shifts by one U, one C and one R
+    (firmware plan Task 9's "Done" note has the map).
+    """
+    ref = sch.next_ref("U")
+    units = (
+        (1, "1", "7", "STEP", "STEP_TAP"),            # 1A -> 1Y
+        (3, "3", "5", "ARM_GATE_X", "ARM_GATE_TAP"),  # 2A -> 2Y
+    )
+    for unit, in_p, out_p, in_net, out_net in units:
+        y = Y_TAP_BUF + (unit - 1) * TAP_DY
+        pins = sch.place("74xGxx", "74LVC3G34", ref, TAP_BUF_VALUE, X_TAP_BUF, y, unit=unit,
+                         footprint=FOOTPRINT_SM8)
+        px, py = pin_pos(X_TAP_BUF, y, pins[in_p])
+        sch.label(in_net, px, py)
+        px, py = pin_pos(X_TAP_BUF, y, pins[out_p])
+        sch.label(out_net, px, py)
+    # 3A -> 3Y: reserved for QUIET_TAP (deferred with the ABD05); input held at GND.
+    y = Y_TAP_BUF + TAP_DY
+    pins = sch.place("74xGxx", "74LVC3G34", ref, TAP_BUF_VALUE, X_TAP_BUF, y, unit=2,
+                     footprint=FOOTPRINT_SM8)
+    px, py = pin_pos(X_TAP_BUF, y, pins["6"])
+    sch.label("GND", px, py)
+    px, py = pin_pos(X_TAP_BUF, y, pins["2"])
+    sch.no_connect(px, py)
+    pwr_y = Y_TAP_BUF + 3 * TAP_DY + GRID(5.08)
+    pwr = sch.place("74xGxx", "74LVC3G34", ref, TAP_BUF_VALUE, X_TAP_BUF, pwr_y, unit=4,
+                    footprint=FOOTPRINT_SM8)
+    for pnum, net in (("4", "GND"), ("8", "+3V3")):
+        px, py = pin_pos(X_TAP_BUF, pwr_y, pwr[pnum])
+        sch.label(net, px, py)
+    cap = two_pin(sch, "Device", "C", "C", "100nF", X_TAP_BUF - SAT_DX, Y_TAP_BUF, "+3V3", "GND",
+                  footprint=FOOTPRINT_C_SMALL)
+    pull = two_pin(sch, "Device", "R", "R", "100k", X_TAP_BUF + SAT_DX, Y_TAP_BUF + 2 * TAP_DY,
+                   "ARM_GATE_X", "GND", footprint=FOOTPRINT_R)
+    # Task 9 review 1, M-2 (ruling F-R19): the pull-down's placement is a layout constraint, so
+    # it is on the sheet, where layout reads, and not only in this docstring. The designators
+    # are the ones just placed, so the note cannot name a part that has moved.
+    note_block(sch, [
+        "SUPERVISOR TAPS (firmware plan Task 9). PLACEMENT RULE for layout:",
+        f"{pull} (100k, ARM_GATE_X to GND) sits AT {ref} pin 3 (2A), on the buffer side of any trace that can open.",
+        f"Placed near the AND gate instead, an open between {pull} and {ref} floats an LVC input and the gate tap can read open.",
+        "The 1k series resistors on the supervisor's sheet (STEP_TAP, ARM_GATE_TAP) may sit anywhere.",
+    ], X_TAP_BUF + 2 * SAT_DX, Y_TAP_BUF)
+    refs["tap_buffer_u"] = ref
+    refs["tap_buffer_decouple_c"] = cap
+    refs["arm_gate_tap_pull_down_r"] = pull
 
 
 if __name__ == "__main__":

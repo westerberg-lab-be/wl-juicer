@@ -21,7 +21,7 @@
 * 85 mOhm switch with 2 us edges, because the sheet's QUIET could not actually turn Q3 off.
 * It now carries the gate network the sheet draws (tests/test_q3_gate_drive.py solves the
 * same network at DC from the sheet itself):
-*   QUIET (U27 pin 11, SN74HC32 on +5V) -> U54 unit 5 (74HCT04) -> QUIET_N -> R11 47k ->
+*   QUIET (U27 pin 11, SN74HC32 on +5V) -> U55 unit 5 (74HCT04) -> QUIET_N -> R11 47k ->
 *   Q4 2N3904 (emitter GND) -> Q3_GATE_DRV, pulled to VBAT by R8 100k -> R7 100k -> Q3's gate.
 * - The HCT04 is a Thevenin output: VCC-0.1 V or 0.1 V behind 100 Ohm (TI SCLS042F Sec.5.4:
 *   VOH >= 4.4 V, VOL <= 0.1 V at 4.5 V and 20 uA), switching at 1.4 V. QUIET's edges are
@@ -39,7 +39,7 @@
 * - VBAT is no longer stiff: Q3 now really connects it to C15/C16 at every restart. The pack
 *   (vbat_pdn.cir's 0.1 Ohm) and Q1 (IRF9540N, 0.117 Ohm max) are RSRC = 0.25 Ohm behind
 *   200 nH of wiring, and the board's VBAT bank is CVB = 60 uF, below its ~85 uF of derated
-*   X7R (C1/C2/C81/C84 22 uF 25 V at ~85 %, C5/C10 10 uF). Both are assumptions, stated as
+*   X7R (C1/C2/C82/C85 22 uF 25 V at ~85 %, C5/C10 10 uF). Both are assumptions, stated as
 *   such; a smaller bank dips further.
 *
 * BLOCKS (abd_rail_check.py reads every output):
@@ -70,7 +70,7 @@ Rcvb cvbe 0 5m
 Vquiet quiet 0 PWL(0 {VCC} 1m {VCC} 1.00002m 0 100m 0 100.00002m {VCC} 350m {VCC} 350.00002m 0
 + 351m 0 351.00002m {VCC} 601m {VCC} 601.00002m 0 606m 0 606.00002m {VCC} 856m {VCC}
 + 856.00002m 0 876m 0 876.00002m {VCC} 1126m {VCC} 1126.00002m 0 1226m 0)
-* U54 unit 5 (74HCT04): QUIET -> QUIET_N
+* U55 unit 5 (74HCT04): QUIET -> QUIET_N
 Binv qn_int 0 V = 0.1 + ({VCC}-0.2)*(0.5-0.5*tanh((V(quiet)-1.4)/0.05))
 Rinv qn_int quiet_n 100
 R11 quiet_n q4b {R11}

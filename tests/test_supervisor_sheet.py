@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_netlist import GEN, build_graph
+from tests.test_netlist import GEN, SHEETS, _symbol_blocks, build_graph
 
 REPO_ROOT = Path(__file__).parents[1]
 PINS = json.loads((REPO_ROOT / "hardware" / "mcu" / "stm32g030c8_pins.json").read_text())
@@ -161,8 +161,8 @@ def test_arm_sw_reads_disarmed_with_the_mcu_pin_floating(graph, mcu):
 
 def test_cfg_pulse_and_overflow_clear_idle_safe_with_the_mcu_pin_floating(graph, mcu):
     assert stages(graph, "CFG_PULSE_MCU", "CFG_PULSE") == 1 and resistor_between(graph, "CFG_PULSE_MCU", "GND")
-    # Task 8 review 1, M-2: the overflow clear's idle level rests on R94 as CFG_PULSE's rests
-    # on R96; without it the HCT input floats and the latch can be cleared spuriously
+    # Task 8 review 1, M-2: the overflow clear's idle level rests on R95 as CFG_PULSE's rests
+    # on R97; without it the HCT input floats and the latch can be cleared spuriously
     assert stages(graph, "QUEUE_OVERFLOW_CLR_N_MCU", "QUEUE_OVERFLOW_CLR_N") == 1
     assert resistor_between(graph, "QUEUE_OVERFLOW_CLR_N_MCU", "GND")
     for net in ("CFG_PULSE_MCU", "QUEUE_OVERFLOW_CLR_N_MCU"):
@@ -190,7 +190,7 @@ def test_the_json_marks_exactly_the_pads_table_106_configures():
 
 def test_no_idle_level_output_sits_on_a_pad_the_boot_loader_configures(graph, mcu):
     """Ruling F-R18 (Task 8 review 1, I-1): in the loader PB11 was I2C2_SDA with its 25-55k
-    pull-up (DS12991 Table 48), which beat R96's 100k to a guaranteed HCT HIGH, so CFG_PULSE
+    pull-up (DS12991 Table 48), which beat R97's 100k to a guaranteed HCT HIGH, so CFG_PULSE
     went LOW and the witness read "armed, healthy, idle" with no firmware. Every MCU pin that
     drives ARM_SW, CFG_PULSE or QUEUE_OVERFLOW_CLR_N -- and QUIET_SW and the preset clock and
     load, whose idle levels the sheet also relies on -- must be one the loader leaves at its
@@ -204,3 +204,117 @@ def test_no_idle_level_output_sits_on_a_pad_the_boot_loader_configures(graph, mc
         seen[net] = PAD[pad]["names"][0]
     assert (seen["ARM_SW_MCU"], seen["QUEUE_OVERFLOW_CLR_N_MCU"], seen["CFG_PULSE_MCU"]) == \
         ("PB0", "PB2", "PB12")
+
+
+# ---------------------------------------------------------------- the one-way taps (Task 9)
+#
+# STEP_TAP_MCU on PD2 (pad 40) and ARM_GATE_TAP_MCU on PB14 (pad 26), the pins Task 8
+# reserved (hardware/part-selection.md section 10.3). Each is one unit of a +3V3 SN74LVC3G34
+# (TI SCES366L) on the sequencer sheet, then a 1k series resistor on this sheet.
+
+TAP_PADS = {"STEP_TAP_MCU": 40, "ARM_GATE_TAP_MCU": 26}
+TAP_SOURCES = {"STEP_TAP_MCU": "STEP", "ARM_GATE_TAP_MCU": "ARM_GATE_X"}
+# Whether each logic symbol the tap could pass through inverts. A symbol not listed fails the
+# test rather than being guessed at.
+INVERTS = {"74xGxx:74LVC3G34": False, "74xx:74HC14": True, "74xx:74HCT04": True}
+
+
+def timer_external_clock_pins():
+    """Pads that can clock a timer that has a slave-mode controller: TIM1 or TIM3 on ETR, or
+    on CH1/CH2 (TI1/TI2, external clock mode 1). RM0454 Rev 5 section 16.3.3; TIM14/16/17 have
+    no SMCR (part-selection.md section 10.3, "Timers")."""
+    return {p["pad"] for p in PINS["pads"]
+            if any(re.fullmatch(r"TIM[13]_(ETR|CH[12])", fn)
+                   for fn in p["alternate_functions"].values())}
+
+
+def mcu_pin_of(graph, mcu, net):
+    (pad,) = mcu_pads_of(graph, mcu, {net})
+    return pad
+
+
+def inversions(graph, src, dst, limit=4):
+    """The set of inversion counts over every path that carries `src` to `dst`, found by
+    walking BACK from `dst`: across a two-terminal resistor either way, and from a logic
+    unit's output pin to that unit's input pins (each crossing counted by INVERTS). Walking
+    back visits only the chain that feeds `dst`, not everything `src` also drives."""
+    rails = {"GND", "+5V", "+3V3"}
+    found, frontier = set(), {(dst, 0, None)}
+    for _ in range(limit + 2):
+        nxt = set()
+        for net, inv, came_from in frontier:
+            for ref, pin in graph.net_pins.get(net, ()):
+                if ref == came_from:
+                    continue
+                lib = graph.lib_id[ref]
+                if lib == "Device:R":
+                    for p in graph.comp_pins[ref]:
+                        if p != pin:
+                            nxt.add((graph.pin_net[(ref, p)], inv, ref))
+                    continue
+                if graph.pin_type.get((ref, pin)) != "output":
+                    continue
+                assert lib in INVERTS, f"{ref} ({lib}) drives a tap path and INVERTS does not know it"
+                unit = graph.pin_unit[(ref, pin)]
+                for p in graph.comp_pins[ref]:
+                    if graph.pin_unit[(ref, p)] == unit and graph.pin_type[(ref, p)] == "input":
+                        nxt.add((graph.pin_net[(ref, p)], inv + INVERTS[lib], ref))
+        found |= {inv for net, inv, _r in nxt if net == src}
+        frontier = {t for t in nxt if t[0] not in rails and t[0] != src}
+    return found
+
+
+def test_the_taps_sit_on_the_pins_task_8_reserved(graph, mcu):
+    assert mcu_pin_of(graph, mcu, "STEP_TAP_MCU") in timer_external_clock_pins()
+    for net, pad in TAP_PADS.items():
+        assert mcu_pin_of(graph, mcu, net) == pad, net
+        # inputs, so ruling F-R18 does not bind them; still, the loader leaves both alone
+        assert PAD[pad]["boot_loader"] is None, (net, PAD[pad]["boot_loader"])
+        assert PAD[pad]["reset_state"] == "analog input (high impedance, no pull)", net
+    assert "AF1" in PAD[40]["alternate_functions"] and PAD[40]["alternate_functions"]["AF1"] == "TIM3_ETR"
+
+
+def test_the_taps_are_non_inverting(graph):
+    for net, source in TAP_SOURCES.items():
+        found = inversions(graph, source, net)
+        assert found, f"no path from {source} to {net}"
+        assert all(i % 2 == 0 for i in found), (net, found)
+
+
+def test_the_taps_reach_the_mcu_at_3v3_levels(graph, mcu):
+    """Task 8's clause (parent spec section 6.4 (h); firmware plan Task 14): the internal
+    pull-down Task 14 puts on PB14 is allowed only if the pin never sees more than VDD + 0.3 V
+    (DS12991 Rev 6 Table 21 note 2). The buffer runs from +3V3, the MCU's own VDD, and the only
+    part between it and each pin is a resistor, so nothing on the path can exceed VDD."""
+    for net in TAP_PADS:
+        tap = net[: -len("_MCU")]
+        (buf,) = {r for r, p in graph.net_pins[tap]
+                  if graph.pin_type[(r, p)] == "output"}
+        supplies = {graph.pin_net[(buf, p)] for p in graph.comp_pins[buf]
+                    if graph.pin_type[(buf, p)] == "power_in"}
+        assert supplies == {"+3V3", "GND"}, (buf, supplies)
+        assert resistor_between(graph, tap, net)
+
+
+def _resistor_value_ohms(ref):
+    """A placed resistor's Value, in ohms, read from the generated sheets ('100k' -> 100000)."""
+    for path in sorted(SHEETS.glob("*.kicad_sch")):
+        for block in _symbol_blocks(path.read_text()):
+            if f'(property "Reference" "{ref}"' in block:
+                value = re.search(r'\(property "Value" "([^"]+)"', block).group(1)
+                m = re.fullmatch(r"(\d+(?:\.\d+)?)([kM]?)(?:R|\b.*)?", value)
+                assert m, f"{ref}'s Value {value!r} is not a resistance"
+                return float(m.group(1)) * {"": 1, "k": 1e3, "M": 1e6}[m.group(2)]
+    raise AssertionError(f"{ref} is on no sheet")
+
+
+def test_a_broken_gate_tap_reads_closed(graph):
+    """Task 9 review 1, M-1 (ruling F-R19). wl_juicer/supervisor.py gate_open_from_level()
+    claims an open trace into the buffer reads closed. That rests on one resistor from ARM_GATE_X
+    to GND (gen_juicer_sequencer.py _place_taps()): the LVC input leaks at most 5 uA (TI
+    SCES366L Sec.6.5, II), so the floating input sits at most 5 uA x R, and R <= 100k keeps
+    that <= 0.5 V, under VIL = 0.8 V at VCC 3.0-3.6 V (Sec.6.3)."""
+    pulls = [r for r, lib in graph.lib_id.items() if lib == "Device:R"
+             and {graph.pin_net[(r, p)] for p in graph.comp_pins[r]} == {"ARM_GATE_X", "GND"}]
+    assert len(pulls) == 1, f"ARM_GATE_X has {len(pulls)} resistors to GND: {pulls}"
+    assert _resistor_value_ohms(pulls[0]) <= 100e3, (pulls[0], _resistor_value_ohms(pulls[0]))

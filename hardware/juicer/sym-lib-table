@@ -2,6 +2,7 @@
 	(version 7)
 	(lib (name "Device") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Device.kicad_sym") (options "") (descr "Generic symbols for common devices"))
 	(lib (name "74xx") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/74xx.kicad_sym") (options "") (descr "74xx symbols"))
+	(lib (name "74xGxx") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/74xGxx.kicad_sym") (options "") (descr "74xGxx single/dual/triple gate symbols -- registered here for 74LVC3G34, the supervisor taps' +3V3 buffer (firmware plan Task 9)"))
 	(lib (name "Amplifier_Operational") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Amplifier_Operational.kicad_sym") (options "") (descr "General operational amplifiers"))
 	(lib (name "Isolator") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Isolator.kicad_sym") (options "") (descr "Isolator devices"))
 	(lib (name "Diode") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Diode.kicad_sym") (options "") (descr "Diodes"))

@@ -159,12 +159,18 @@ assert len(CONTRACT_NETS) == 4
 # STEP 9e adds PACK_A_SENSE / PACK_B_SENSE: the power sheet's protected 10k taps of each
 # fused pack node, divided here like VBAT_SENSE and read on PA1/PA7 (_place_pack_sense()).
 # Reporting only: battery-OK and ARM stay on VBAT.
+#
+# PLAN 2026-11-07 TASK 9 adds STEP_TAP and ARM_GATE_TAP: the sequencer sheet's two +3V3
+# buffered taps of STEP and of the ARM gate's output ARM_GATE_X, each read here through a 1k
+# series resistor on the pin Task 8 reserved (_place_taps_in()). QUIET_TAP waits for the air
+# sensor (deferred 2026-12-05).
 CONSUMES = {
     "+5V_ABD", "+3V3", "VBAT_SENSE", "QUEUE_OVERFLOW",
     "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD", "+5V", "GND", "QUIET",
     "PACK_A_SENSE", "PACK_B_SENSE",
+    "STEP_TAP", "ARM_GATE_TAP",
 }
-assert len(CONSUMES) == 12
+assert len(CONSUMES) == 14
 
 # Nets this sheet must NEVER label -- the welfare property, asserted mechanically in
 # self_check() rather than left as a comment someone has to remember to re-check.
@@ -868,6 +874,41 @@ def _place_pack_sense(sch, refs):
     refs["pack_sense"] = out
 
 
+X_TAP_IN = GRID(266.7)    # the level-shift row, past the QUEUE_OVERFLOW divider (X_QO_DIV)
+
+
+def _place_taps_in(sch, refs):
+    """PLAN 2026-11-07 TASK 9: the two one-way taps, read. STEP_TAP and ARM_GATE_TAP are made
+    on the sequencer sheet by one +3V3 SN74LVC3G34 (TI SCES366L; gen_juicer_sequencer.py
+    _place_taps()), and each reaches its MCU pin here through a 1k series resistor:
+    STEP_TAP -> STEP_TAP_MCU (PD2, pad 40, TIM3_ETR) and ARM_GATE_TAP -> ARM_GATE_TAP_MCU
+    (PB14, pad 26). STEP itself never appears on this sheet (FORBIDDEN_NETS).
+
+    No down-shift: the buffer runs from +3V3, this MCU's own VDD, so each pin sees 0 to VDD
+    and never more. That is what lets firmware Task 14 put PB14's internal pull-down on (DS12991
+    Rev 6 Table 21 note 2 forbids the internal pulls only above VDD + 0.3 V; parent spec
+    Sec.6.4 (h)), and a 25-55k RPD (Table 48) against 1k costs a HIGH at most ~4 % of VDD:
+    >= 0.96 x (VDD - 0.1 V), above VIH = 0.7 VDD (Table 48; the LVC's VOH >= VCC - 0.1 V at
+    100 uA, SCES366L Sec.6.5).
+
+    WHY THE RESISTOR. It is the boundary the sequencer sheet's own self_check() draws (no
+    `_MCU` label there), and it limits what a firmware fault can do: a pin wrongly set as an
+    output, driving against the buffer, sources or sinks 3.3 V / 1k = 3.3 mA, well inside the
+    LVC's +-50 mA continuous output rating (SCES366L Sec.6.1). It is passive, so
+    tests/test_netlist.py's walk crosses it and stops at the buffer's output pin. Its delay is
+    1k x (CIO 5 pF, DS12991 Table 48, plus trace) ~ 15 ns, nothing against a 1 kHz STEP read on
+    ETR in external clock mode 2, whose limit is RM0454 Rev 5 Sec.16.3.3 (p.451): "the maximum
+    frequency which can be correctly captured by the counter is at most 1/4 of TIMxCLK
+    frequency" (ETRP, after the ETPS prescaler; Sec.16.4.3 TIMx_SMCR.ETPS says the same). DS12991
+    Table 62's fEXT <= fTIMxCLK / 2 is the CH1-CH4 limit and does not apply to ETR.
+    """
+    out = {}
+    for k, tap in enumerate(("STEP_TAP", "ARM_GATE_TAP")):
+        out[tap] = two_pin(sch, "Device", "R", "R", "1k", X_TAP_IN + k * SAT_DX,
+                           Y_ROW_LEVEL_SHIFT, tap, f"{tap}_MCU", footprint=FOOTPRINT_R)
+    refs["tap_series_r"] = out
+
+
 def _place_preset_interface(sch, refs):
     """Stage 4: PRESET_DATA down-shifted into the MCU. PRESET_CLK and PRESET_LOAD are the
     MCU's own outputs INTO the sequencer sheet's 74HC165 chain (Task 7's own docstring:
@@ -1074,7 +1115,7 @@ _MCU_PIN_MAP = {
     "21": "QUEUE_OVERFLOW_CLR_N_MCU",   # PB2
     # RULING F-R18 (Task 8 review 1, I-1): CFG_PULSE_MCU moved off PB11 (pad 23). The
     # system-memory boot loader makes PB11 I2C2_SDA, "open-drain pull-up mode" (AN2606 Rev 71
-    # Table 106, p.257); RPU 25-55k (DS12991 Table 48) against R96's 100k holds the pin at
+    # Table 106, p.257); RPU 25-55k (DS12991 Table 48) against R97's 100k holds the pin at
     # 2.05-2.80V, a guaranteed HCT HIGH, so CFG_PULSE went LOW and the witness read "armed,
     # healthy, idle" with no firmware running. PB12 (pad 24, FT_a, Table 12) is not in
     # Table 106. Rule (hardware/mcu/stm32g030c8_pins.json "rules"): no MCU output whose idle
@@ -1084,16 +1125,20 @@ _MCU_PIN_MAP = {
     "24": "CFG_PULSE_MCU",              # PB12
     # consumed, down-shifted
     "25": "QUEUE_OVERFLOW_MCU",  # PB13
+    # PLAN 2026-11-07 TASK 9: the one-way taps, on the pins Task 8 reserved (hardware/
+    # part-selection.md Sec.10.3). Both are +3V3 levels from the sequencer sheet's SN74LVC3G34,
+    # through a 1k series resistor each (_place_taps_in()); neither pad is in AN2606 Rev 71
+    # Table 106, so the boot loader leaves both at reset (analog, no pull).
+    "40": "STEP_TAP_MCU",        # PD2, TIM3_ETR on AF1 (Table 16): external clock mode 2
+    "26": "ARM_GATE_TAP_MCU",    # PB14, plain GPIO input; FT_f
     # SWD (standard ARM Cortex-M pin assignment on every STM32 part -- not part-specific)
     "35": "MCU_SWDIO",          # PA13
     "36": "MCU_SWCLK",          # PA14 (also BOOT0; see _place_mcu())
     # RESERVED BY PLAN 2026-11-07 TASK 8 for the tasks that place them (hardware/
     # part-selection.md Sec.10 has the table and citations); not labelled until then:
     #   pad 13 PA2  STATUS_TX_MCU    USART2_TX, AF1 (Table 13)        -- Task 10
-    #   pad 40 PD2  STEP_TAP_MCU     TIM3_ETR, AF1 (Table 16): external
-    #                                clock mode 2 (RM0454 Sec.16.3.3)  -- Task 9
-    #   pad 26 PB14 ARM_GATE_TAP_MCU plain GPIO input                  -- Task 9
     #   pad 27 PB15 TUBE_RESET_N     plain GPIO input, 10k to +3V3      -- Task 10
+    #   (pads 40 PD2 and 26 PB14 were reserved here for Task 9, which placed them above.)
     #   QUIET_TAP_MCU: deferred with the ABD05 (2026-12-05); no pad reserved.
     # Pads 29 and 32 stay unused: DS12991 Rev 6 Table 12 lists them as PA9 and PA10 (FT_f),
     # the installed symbol as no_connect "NC/PA9"/"NC/PA10", and the owner's rule is to use
@@ -1478,6 +1523,7 @@ def build() -> tuple[Sch, dict]:
     _place_level_shifters(sch, refs)
     _place_mcu(sch, refs)
     _place_pack_sense(sch, refs)         # Step 9e -- last, so no earlier ref moves
+    _place_taps_in(sch, refs)            # plan 2026-11-07 Task 9 -- after it, likewise
     _place_annotations(sch)
 
     return sch, refs

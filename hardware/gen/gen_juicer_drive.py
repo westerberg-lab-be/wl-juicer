@@ -672,7 +672,7 @@ def _place_hold_switch(sch, refs):
       into the HC output) and passes 1.0 V at ~230 us; VREF then recovers with
       tau = (10k || 470R) x 470nF ~ 211 us. ngspice: see hardware/spice/hold_ramp.cir.
 
-    Levels: full VREF = 5 x 470/10470 = 0.2244 V (0.680 A over 0.33 ohm). Hold: R80 ||
+    Levels: full VREF = 5 x 470/10470 = 0.2244 V (0.680 A over 0.33 ohm). Hold: R81 ||
     (470 + RDS(on) <= 7.5 ohm) gives 0.1148-0.1157 V (0.348-0.351 A, 51 %).
 
     Also here: HS1, HS2, one heatsink per pass device (NOTE4).
