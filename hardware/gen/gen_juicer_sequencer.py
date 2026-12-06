@@ -126,14 +126,20 @@ SEQUENCER_SHEETFILE = "sheets/sequencer.kicad_sch"
 # that it is ruled, so this generator's own claim matches the project's.
 #
 # STEP_CLK is still real but deliberately NOT here -- it never leaves this sheet.
+#
+# STEP 9e: HOLD joins as PRODUCED (this sheet's share 14 -> 15). It is the guard
+# package's unit 1 ~Q (_place_monostables()): LOW for ~99.6 ms after the last STEP
+# rising edge, then HIGH. The drive sheet consumes it to drop VREF to 50 % between
+# doses (gen_juicer_drive.py _place_hold_switch()).
 # ---------------------------------------------------------------------------
 CONTRACT_NETS = {
     "REWARD_IN", "ARM_SW", "QUIET_SW", "QUEUE_OVERFLOW_CLR_N",      # consumed
     "STEP", "DIR", "DOSE_ACTIVE", "QUIET", "ARM", "QUEUE_OVERFLOW",  # produced
     "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD",                     # produced
     "DOSE_PULSE",                                                   # produced, Task 9c
+    "HOLD",                                                         # produced, Step 9e
 }
-assert len(CONTRACT_NETS) == 14
+assert len(CONTRACT_NETS) == 15
 
 # TASK 9c: nets this sheet must NEVER label. The supervisor MCU lives on
 # sensors.kicad_sch and every net it touches there is named `<something>_MCU`; the
@@ -154,6 +160,11 @@ FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"          # reused for ever
 # widely stocked part; no larger case needed.
 FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"      # 74HC00/74LS08/74LS32/74HC14
 FOOTPRINT_SOIC16 = "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"      # 74HC193/74HC123/74HC4060
+# STEP 9e: every 74HC123 package's Value (three packages on this sheet). It was
+# "SN74HC123AN", a PDIP suffix on a SOIC-16 land, from a part whose datasheet was never
+# obtained. The Nexperia 74HC123D,653 is SOIC-16, and its product data sheet (Rev 10)
+# was read for the HOLD timer's R_EXT range and K factor (_place_monostables()).
+MONO_VALUE = "74HC123D,653"
 FOOTPRINT_LED = "LED_SMD:LED_0603_1608Metric"
 FOOTPRINT_CRYSTAL = "Crystal:Crystal_HC49-4H_Vertical"         # THT, hand-solderable --
 # matches this project's SOIC-not-TSSOP hand-solder convention (Task 6) extended to the
@@ -230,9 +241,9 @@ X_DIP_HI, Y_DIP_HI = GRID(139.7), Y_ROW2 + GRID(63.5)  # DIP bank, preset bits 8
 Y_ROW3 = GRID(3 * ROW_PITCH)
 X_MONO_EDGE, Y_MONO_EDGE = GRID(20), Y_ROW3        # monostable package: REWARD edge
 # shaper (unit 1) + LOAD-pulse shaper (unit 2)
-X_MONO_GUARD, Y_MONO_GUARD = GRID(101.6), Y_ROW3   # monostable package: unit 1 tied
-# off (fix round 1 removed the rate-limit monostable that lived here); unit 2 is the
-# QUIET guard
+X_MONO_GUARD, Y_MONO_GUARD = GRID(101.6), Y_ROW3   # monostable package: unit 1 is
+# the HOLD timer (Step 9e; tied off from fix round 4 until then); unit 2 is the QUIET
+# guard
 
 # Row 4: control logic -- AND x2 packages, OR x2 packages, NAND latch, inverters.
 Y_ROW4 = GRID(4 * ROW_PITCH)
@@ -763,7 +774,7 @@ def _place_queue_guard(sch, refs):
     # own docstring for why this is the 74123's native trigger qualification, not an
     # extra gate.
     mono_ref = sch.next_ref("U")
-    mono_pins = sch.place("74xx", "74HC123", mono_ref, "SN74HC123AN",
+    mono_pins = sch.place("74xx", "74HC123", mono_ref, MONO_VALUE,
                            X_MONO_OVERFLOW, Y_MONO_OVERFLOW, unit=1,
                            footprint=FOOTPRINT_SOIC16,
                            extra_props={"Description": "Dual retriggerable monostable -- only "
@@ -786,7 +797,7 @@ def _place_queue_guard(sch, refs):
             rc_node + "B", "+5V", footprint=FOOTPRINT_R)
 
     # Unit B of this same package is genuinely unused -- tied off.
-    unused_pins = sch.place("74xx", "74HC123", mono_ref, "SN74HC123AN",
+    unused_pins = sch.place("74xx", "74HC123", mono_ref, MONO_VALUE,
                              X_MONO_OVERFLOW, Y_MONO_OVERFLOW + SAT_DY * 3, unit=2,
                              footprint=FOOTPRINT_SOIC16)
     for pnum in ("9", "10", "11", "6", "7"):        # A, B, Clr, Cext, RCext
@@ -798,7 +809,7 @@ def _place_queue_guard(sch, refs):
     pwr_x = X_MONO_OVERFLOW + 2 * SAT_DX  # same +X-column convention as every other
     # monostable package's own power unit (_place_monostables()) -- clear of both
     # unit 1's own pins and its RC timing network at X_MONO_OVERFLOW-SAT_DX.
-    pwr = sch.place("74xx", "74HC123", mono_ref, "SN74HC123AN", pwr_x, Y_MONO_OVERFLOW, unit=3)
+    pwr = sch.place("74xx", "74HC123", mono_ref, MONO_VALUE, pwr_x, Y_MONO_OVERFLOW, unit=3)
     gx, gy = pin_pos(pwr_x, Y_MONO_OVERFLOW, pwr["8"])
     sch.label("GND", gx, gy)
     vx, vy = pin_pos(pwr_x, Y_MONO_OVERFLOW, pwr["16"])
@@ -967,12 +978,25 @@ def _place_monostables(sch, refs):
     inverter means no gate ever combines Q with ~Q, so the two outputs' few-ns
     switching skew can never open a decoding window between them.
 
-    THE GUARD PACKAGE (placed at X_MONO_GUARD, Y_MONO_GUARD), unit A -- UNUSED, TIED
-    OFF. Round 1 removed the RC-timed rate limiter that lived here (a crystal-derived
+    THE GUARD PACKAGE (placed at X_MONO_GUARD, Y_MONO_GUARD), unit A -- THE HOLD TIMER
+    (STEP 9e). Until Step 9e this unit was tied off; the history below says why it was
+    free. B is triggered through a 1k series resistor from STEP (HOLD_TRIG), A is held
+    LOW, ~CLR HIGH, and ~Q drives HOLD: every STEP rising edge retriggers it, so ~Q is
+    LOW (full current) while steps keep coming and for tW after the last one, then HIGH
+    (hold). The step clock is a fixed 1 kHz, so STEP never pauses for tW inside a dose
+    or a PRIME/PURGE run. tW = 0.45 x 820k x 270nF = 99.6 ms (Nexperia 74HC123 product
+    data sheet Rev 10, Table 7: K = 0.45 for C_EXT > 10 nF, R_EXT 2-1000 kOhm at
+    VCC = 5.0 V; 820k rather than 1M keeps a 1 % part inside the 1000 kOhm maximum).
+    Q is no_connect. Unit 1's labels allocate no reference; its three new parts (the
+    1k, R_EXT, C_EXT) are placed at the END of build() by _place_hold_timer(), so no
+    reference earlier on this sheet moves. With ~CLR tied HIGH a power-up may give one
+    <= 99.6 ms full-current pulse: the safe direction, and today's behaviour.
+
+    Its history: round 1 removed the RC-timed rate limiter that lived here (a crystal-derived
     counter replaced it, _place_rate_limit_counter()); round 3 repurposed the freed
     unit as `RATE_LOAD_N`, a dose-COMPLETION pulse reloading that counter; FIX ROUND 4
-    removes that pulse from the design entirely and ties this unit off again. The
-    reason is the whole point of round 4's critical fix and is worth stating where the
+    removed that pulse from the design entirely and tied this unit off again. The
+    reason was the whole point of round 4's critical fix and is worth stating where the
     part is: a monostable in the path from dose completion to the rate limiter put the
     BLOCKING signal a full trigger-to-output delay BEHIND the PERMITTING one, so the
     safe outcome was the slow one. The replacement needs no pulse at all -- the rate
@@ -1021,7 +1045,7 @@ def _place_monostables(sch, refs):
         pin_map = {1: ("1", "2", "3", "13", "4", "14", "15"),
                    2: ("9", "10", "11", "5", "12", "6", "7")}
         pin_a, pin_b, pin_clr, pin_q, pin_qn, pin_cext, pin_rcext = pin_map[unit]
-        pins = sch.place("74xx", "74HC123", ref, "SN74HC123AN", x, y, unit=unit,
+        pins = sch.place("74xx", "74HC123", ref, MONO_VALUE, x, y, unit=unit,
                           footprint=FOOTPRINT_SOIC16,
                           extra_props={"Description": "Dual retriggerable monostable multivibrator"})
         if edge == "rising":
@@ -1050,25 +1074,30 @@ def _place_monostables(sch, refs):
         two_pin(sch, "Device", "R", "R", r_val, x - SAT_DX, y + GRID(10.16), rc_node + "B", "+5V",
                 footprint=FOOTPRINT_R)
 
-    # FIX ROUND 4: the guard package's own unit 1 is UNUSED again -- the rate-limit
-    # counter no longer needs a dose-completion reload pulse, because its ~LOAD is now
-    # held asserted by DOSE_ACTIVE_BAR for the whole dose and released by the
-    # completion itself (_place_rate_limit_counter()). Tied off explicitly here, and
-    # pkg_pos["GUARD"] is pinned to unit 1's own origin BY HAND rather than left to
-    # setdefault(): with unit 1 out of `specs`, the first GUARD entry is now unit 2 at
-    # y + SAT_DY*3, and letting the power pseudo-unit and its decoupling cap follow
+    # STEP 9e: the guard package's unit 1 is the HOLD timer (docstring above). It was
+    # tied off from fix round 4 (the rate-limit counter no longer needed a dose-
+    # completion reload pulse). It is placed by hand, outside `specs`, so its RC parts
+    # can go at the END of build() (_place_hold_timer()) and leave every reference on
+    # this sheet where it was. pkg_pos["GUARD"] stays pinned to unit 1's own origin BY
+    # HAND rather than left to setdefault(): the first GUARD entry in `specs` is unit 2
+    # at y + SAT_DY*3, and letting the power pseudo-unit and its decoupling cap follow
     # that origin would silently move two parts a whole row -- the same class of
     # coordinate accident this file's own scan exists to catch, avoided by
     # construction rather than found afterwards.
     pkg_pos["GUARD"] = (X_MONO_GUARD, Y_MONO_GUARD)
-    guard_idle = sch.place("74xx", "74HC123", mono_refs["GUARD"], "SN74HC123AN",
-                            X_MONO_GUARD, Y_MONO_GUARD, unit=1, footprint=FOOTPRINT_SOIC16)
-    for pnum in ("1", "2", "3", "14", "15"):        # A, B, Clr, Cext, RCext
-        px, py = pin_pos(X_MONO_GUARD, Y_MONO_GUARD, guard_idle[pnum])
-        sch.label("GND", px, py)                    # Clr LOW = held cleared, inactive
-    for pnum in ("4", "13"):                        # ~Q, Q
-        px, py = pin_pos(X_MONO_GUARD, Y_MONO_GUARD, guard_idle[pnum])
-        sch.no_connect(px, py)
+    hold_unit = sch.place("74xx", "74HC123", mono_refs["GUARD"], MONO_VALUE,
+                           X_MONO_GUARD, Y_MONO_GUARD, unit=1, footprint=FOOTPRINT_SOIC16,
+                           extra_props={"Description": "Dual retriggerable monostable multivibrator"})
+    for pnum, net in (("1", "GND"),                 # A LOW: B's rising edge triggers
+                      ("2", "HOLD_TRIG"),           # B, from STEP through the 1k
+                      ("3", "+5V"),                 # ~CLR inactive
+                      ("4", "HOLD"),                # ~Q: LOW = full current, HIGH = hold
+                      ("14", "HOLD_RC"),            # Cext
+                      ("15", "HOLD_RCB")):          # Rext/Cext
+        px, py = pin_pos(X_MONO_GUARD, Y_MONO_GUARD, hold_unit[pnum])
+        sch.label(net, px, py)
+    px, py = pin_pos(X_MONO_GUARD, Y_MONO_GUARD, hold_unit["13"])   # Q, unused
+    sch.no_connect(px, py)
 
     for pkg_key, ref in mono_refs.items():
         x, y = pkg_pos[pkg_key]
@@ -1084,7 +1113,7 @@ def _place_monostables(sch, refs):
         # own Cext/RCext node labels for the identical reason -- two unrelated defects
         # from one root cause (unit 3 sharing unit 1's coordinate), fixed together.
         pwr_x = x + 2 * SAT_DX
-        pwr = sch.place("74xx", "74HC123", ref, "SN74HC123AN", pwr_x, y, unit=3)
+        pwr = sch.place("74xx", "74HC123", ref, MONO_VALUE, pwr_x, y, unit=3)
         gx, gy = pin_pos(pwr_x, y, pwr["8"])
         sch.label("GND", gx, gy)
         vx, vy = pin_pos(pwr_x, y, pwr["16"])
@@ -1092,6 +1121,28 @@ def _place_monostables(sch, refs):
         decouple(sch, pwr_x, y)
 
     refs["monostable_u"] = list(mono_refs.values())
+
+
+
+def _place_hold_timer(sch, refs):
+    """STEP 9e: the HOLD timer's three parts, placed at the END of build() so every
+    reference allocated earlier on this sheet keeps its number. The guard package's
+    unit 1 (_place_monostables()) already carries the labels these parts meet.
+
+    - R 1k, STEP -> HOLD_TRIG: the series resistor into the monostable's B input, so a
+      fault on this package cannot load STEP directly.
+    - C_EXT 270nF X7R between HOLD_RC (Cext, pin 14) and HOLD_RCB (Rext/Cext, pin 15),
+      and R_EXT 820k 1 % from HOLD_RCB to +5V: the sheet's own rc_node / rc_node+"B"
+      pattern. tW = 0.45 x 820k x 270nF = 99.6 ms (Nexperia Rev 10, Table 7).
+    """
+    x, y = X_MONO_GUARD - SAT_DX, Y_MONO_GUARD
+    c_ext = two_pin(sch, "Device", "C", "C", "270nF X7R", x, y, "HOLD_RC", "HOLD_RCB",
+                    footprint=FOOTPRINT_C_SMALL)
+    r_ext = two_pin(sch, "Device", "R", "R", "820k 1%", x, y + GRID(10.16), "HOLD_RCB", "+5V",
+                    footprint=FOOTPRINT_R)
+    r_trig = two_pin(sch, "Device", "R", "R", "1k", x, y + GRID(20.32), "STEP", "HOLD_TRIG",
+                     footprint=FOOTPRINT_R)
+    refs["hold_timer"] = {"c_ext": c_ext, "r_ext": r_ext, "r_trig": r_trig}
 
 
 _GATE4_PINS = {1: ("1", "2", "3"), 2: ("4", "5", "6"), 3: ("9", "10", "8"), 4: ("12", "13", "11")}
@@ -3349,7 +3400,7 @@ def _place_witness(sch, refs):
     (Jake's decision 2026-11-07), and as NB on the same parts since ruling R-L43:
       c1. HOMED requires v_start = 0: IDX_TICK was set by an honoured crossing and nothing
           has cleared it since. At that crossing the rotor was entering the index window.
-      c2. NEAR (U47) is SET while ENCODER_Z is HIGH, and is cleared only by a FORWARD
+      c2. NEAR (U49) is SET while ENCODER_Z is HIGH, and is cleared only by a FORWARD
           transition of channel B taken while Z is LOW: a backward B edge loads 1, an edge
           while Z is HIGH is ignored (TI SCLS094F Table 8-1: PRE L -> CLK X), and time never
           clears it. While NEAR and PARK_N are both HIGH the samplers are armed. (A held
@@ -4138,7 +4189,7 @@ def _place_witness(sch, refs):
     #              sentence describes an arming term of bare WD_HI_Q3. The term placed is
     #              V_GE_32 = OR(WD_HI_Q2, WD_HI_Q3), ONE gate deep like V_LT_192, so on
     #              the reload EARLY_N stays HIGH only while the 74HC32 beats the 74HC20 by
-    #              more than U42's Q2-to-Q3 skew -- an ordering no datasheet bounds. The
+    #              more than U44's Q2-to-Q3 skew -- an ordering no datasheet bounds. The
     #              plan's Step 8e has the measurements and a proposed fix.
     u_n4b = sch.next_ref("U")
     _nand4(sch, u_n4b, 1, X_WIT_NAND4B, Y_ROW_WITNESS + 0 * GATE_DY,
@@ -5411,6 +5462,7 @@ def build() -> tuple[Sch, dict]:
     _place_prime_purge(sch, refs)
     _place_panel_and_por(sch, refs)
     _place_witness(sch, refs)                 # Task 9c
+    _place_hold_timer(sch, refs)              # Step 9e -- last, so no earlier ref moves
     _place_annotations(sch)
 
     return sch, refs

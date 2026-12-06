@@ -155,11 +155,16 @@ assert len(CONTRACT_NETS) == 4
 # TASK 5d adds QUIET: a spare 74HCT04 unit here inverts it into QUIET_N for Q3's gate drive
 # on the power sheet (see _place_level_shifters()). QUIET_N is produced here but is a
 # cross-sheet label, not a contract net -- the same standing as Step 8g's ENC_Z_N.
+#
+# STEP 9e adds PACK_A_SENSE / PACK_B_SENSE: the power sheet's protected 10k taps of each
+# fused pack node, divided here like VBAT_SENSE and read on PA1/PA7 (_place_pack_sense()).
+# Reporting only: battery-OK and ARM stay on VBAT.
 CONSUMES = {
     "+5V_ABD", "+3V3", "VBAT_SENSE", "QUEUE_OVERFLOW",
     "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD", "+5V", "GND", "QUIET",
+    "PACK_A_SENSE", "PACK_B_SENSE",
 }
-assert len(CONSUMES) == 10
+assert len(CONSUMES) == 12
 
 # Nets this sheet must NEVER label -- the welfare property, asserted mechanically in
 # self_check() rather than left as a comment someone has to remember to re-check.
@@ -819,6 +824,34 @@ def _place_float_bypass_vbat(sch, refs):
     refs["bypass_conn_j"] = bypass_ref
 
 
+def _place_pack_sense(sch, refs):
+    """STEP 9e: the two per-pack dividers, placed at the END of build() so no earlier
+    reference moves. Each mirrors the VBAT string exactly: the power sheet's protected 10k
+    (PACK_x -> PACK_x_SENSE, with its 100nF filter), then 20k PACK_x_SENSE -> PACK_x_ADC and
+    10k PACK_x_ADC -> GND here, plus 100nF at PACK_x_ADC. Ratio exactly 1/4, so the
+    supervisor's VBAT_ADC_DIVIDER = 4 applies to all three readings; source impedance
+    ~6.7k (DS12991 Rev 6 Table 57: <= 15k at >= 39.5 cycles). Tolerance: whatever plan
+    Task 8 Step 6 fixes for the VBAT string, so the three readings are comparable.
+
+    Drain: 8.45V / 40k = 211uA per seated pack, box ON or OFF (the taps sit upstream of
+    SW1/Q1), plus the LTC4412HV's <= 32uA.
+
+    Reporting only: battery-OK and the ARM rule stay on VBAT (the ORed rail, downstream of
+    Q1). A blown fuse or an absent pack reads ~0.
+    """
+    out = []
+    for k, pack in enumerate(("A", "B")):
+        x = X_VBAT_DIV + (2 + 2 * k) * SAT_DX
+        r_top = two_pin(sch, "Device", "R", "R", "20k", x, Y_ROW_FLOAT_BYPASS_VBAT,
+                        f"PACK_{pack}_SENSE", f"PACK_{pack}_ADC", footprint=FOOTPRINT_R)
+        r_bot = two_pin(sch, "Device", "R", "R", "10k", x, Y_ROW_FLOAT_BYPASS_VBAT + SAT_DY,
+                        f"PACK_{pack}_ADC", "GND", footprint=FOOTPRINT_R)
+        c_f = two_pin(sch, "Device", "C", "C", "100nF", x + SAT_DX, Y_ROW_FLOAT_BYPASS_VBAT,
+                      f"PACK_{pack}_ADC", "GND", footprint=FOOTPRINT_C_SMALL)
+        out.append((r_top, r_bot, c_f))
+    refs["pack_sense"] = out
+
+
 def _place_preset_interface(sch, refs):
     """Stage 4: PRESET_DATA down-shifted into the MCU. PRESET_CLK and PRESET_LOAD are the
     MCU's own outputs INTO the sequencer sheet's 74HC165 chain (Task 7's own docstring:
@@ -939,7 +972,7 @@ def _place_level_shifters(sch, refs):
     # of the HCT input's 2.0/0.8 V. It sits here because this package had the spare and
     # already carries QUIET_SW, the supervisor's own request for quiet. Its input is a CMOS
     # gate input, so it adds no path from QUIET back to anything: the supervisor reached
-    # QUIET before (QUIET_SW -> U25) and reaches nothing new (tests/test_netlist.py).
+    # QUIET before (QUIET_SW -> U27) and reaches nothing new (tests/test_netlist.py).
     # No 100k pull-down here, unlike the seven MCU shifters: QUIET always has a push-pull
     # driver on the same +5V, and with +5V absent the inverter cannot source anyway.
     inv_unit(sch, u_lvl2, X_LVL2, Y_ROW_LEVEL_SHIFT + 4 * GATE_DY, 5, "QUIET", "QUIET_N")
@@ -979,8 +1012,16 @@ _MCU_PIN_MAP = {
     "10": "MCU_NRST",
     # analog
     "11": "VBAT_ADC",           # PA0
-    # TASK 9c: PA1/PA2 (ENCODER_A_MCU / ENCODER_B_MCU) and PB12 (DOSE_ACTIVE_MCU) are
-    # deliberately UNASSIGNED, alongside PB10 (DOSE_PULSE_MCU). Each of the four sat one
+    # STEP 9e: per-pack readings, reporting only (_place_pack_sense()). PA1 is FT_ea: its
+    # switchable analog-switch booster diode must stay disabled (DS12991 Rev 6 Table 48 puts
+    # leakage at 5uA with it enabled). Both taps are live while the MCU is unpowered, at
+    # <= 8.45V/4 = 2.11V: within FT_xx's VDD + 4.0V (Table 18), no positive injection on FT
+    # (Table 19 note 3). An OPEN bottom 10k would put >4V on an unpowered pin (plan O-2).
+    "12": "PACK_A_ADC",         # PA1, ADC_IN1
+    "18": "PACK_B_ADC",         # PA7, ADC_IN7
+    # TASK 9c: PA1/PA2 (ENCODER_A_MCU / ENCODER_B_MCU) and PB12 (DOSE_ACTIVE_MCU) were
+    # deliberately UNASSIGNED (Step 9e has since given PA1 to PACK_A_ADC, a battery tap with
+    # no path to the witness or step chain), alongside PB10 (DOSE_PULSE_MCU). Each of the four sat one
     # 33k divider resistor away from a net in the witness or step chain, and a resistor
     # is a two-terminal, bidirectional part: with the encoder unplugged, an MCU pin
     # driving ENCODER_A_MCU HIGH would pull ENCODER_A to ~3.3V through 33k with nothing
@@ -1025,7 +1066,7 @@ def _place_mcu(sch, refs):
     precision measurement, so no separate filtered reference is spent on it).
 
     EVERY PIN THIS SHEET NEEDS IS ASSIGNED IN _MCU_PIN_MAP ABOVE, TO A REAL, CONFIRMED-
-    PRESENT PHYSICAL PIN NUMBER -- 24 of 48 used, the rest no_connect()'d (including pins
+    PRESENT PHYSICAL PIN NUMBER -- 26 of 48 used since Step 9e (24 before), the rest no_connect()'d (including pins
     29/32, "NC/PA9"/"NC/PA10", which are no_connect-TYPED in the installed symbol itself:
     this specific small-package STM32G0 variant remaps PA9/PA11 and PA10/PA12 onto shared
     physical pads 33/34 via an option byte this board does not set, so 33/34 behave as
@@ -1361,6 +1402,7 @@ def build() -> tuple[Sch, dict]:
     _place_preset_interface(sch, refs)
     _place_level_shifters(sch, refs)
     _place_mcu(sch, refs)
+    _place_pack_sense(sch, refs)         # Step 9e -- last, so no earlier ref moves
     _place_annotations(sch)
 
     return sch, refs
