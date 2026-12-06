@@ -27,7 +27,14 @@ earths it -- the bench with an SWD probe or a scope ground attached.
         IF = 8 mA (every rank) and at IC = 0.2 mA, IF = 1 mA (Rank GB). U9 runs between
         them -- IC <= 1.5 mA at IF ~6.5-8.1 mA, IC/IF <= 0.23, deeper in saturation than
         the all-rank point's 0.30 -- so 0.3 V is an interpolation of two guarantees, not
-        a third one.
+        a third one. BOTH GUARANTEES ARE AT Ta = 25 C (p.4's table heading);
+      - HOT, vsat = 0.36 V, isink = 4.7 mA (re-review 1, N-1): the box's interior limit is
+        66 C (spec Sec.5: Tj = Ta_inside + 58.9 K <= 125 C), and p.7's reference curves
+        scaled from 25 C to 66 C -- VCE(sat)-Ta x1.20 (the steeper, IF = 1 mA curve:
+        ~0.12 -> ~0.143 V) on the 0.3 V guarantee, IC-Ta x0.75 (IF = 1 mA) on the worst
+        drive's 6.3 mA. A scaled reference curve, not a guarantee. The cold end (lab
+        ambient 25 +- 15 C, spec Sec.6.4) is not the worst: p.7 puts VCE(sat) at 10 C at or
+        below its 25 C value.
     `isink` defaults to Rank GB's floor, CTR >= 100 % (p.2), at R19's nominal 8.1 mA; the
     worst-case cases use 6.3 mA (VF 1.4 V max, p.3; +4.75 V; ~0.4 V across the mux).
     `isink` only matters when the pull-up asks more than it (the 1k case).
@@ -46,7 +53,10 @@ so the bench cannot drift from the sheet unnoticed.
 THE WITNESS LOW'S LIMIT (spec Sec.2.3, Sec.12): wl-sync reads J5B through an SN74LVC541A
 (V_IL max 0.8 V, which wl-sync's own gen_breakout_taskpc_digital.py note cites); less a
 0.15 V guard band for ground offset and noise at its input, the requirement is a LOW of
-<= LOW_REQ = 0.65 V at the receiver pin, for any pull-up of 3.3 kOhm or more.
+<= LOW_REQ = 0.65 V at the receiver pin, for any pull-up of 3.3 kOhm or more, over the
+box's interior range up to 66 C. At 25 C the worst case (W1) is 0.59 V, 0.21 V under
+V_IL; at 66 C (W4) it is 0.645 V -- the temperature spends everything above the 0.15 V
+guard, so the guard is all that is left at the hot limit, by 5 mV.
 
 Run `python3 hardware/spice/bnc_loops.py`; tests/test_spice_bnc_loops.py runs it too.
 """
@@ -85,6 +95,7 @@ R14, R15, R16, R19, R20 = (ohms(SHEET[r][0]) for r in ("R14", "R15", "R16", "R19
 IF_U9 = (5.0 - 1.2) / R19        # U9's nominal LED current, 8.1 mA
 VSAT_TYP, VSAT_WORST = 0.12, 0.30
 ISINK_WORST = 6.3e-3
+VSAT_HOT, ISINK_HOT = 1.20 * VSAT_WORST, 0.75 * ISINK_WORST   # 66 C, scaled from p.7
 
 
 def netlist(fixed=True, armed=True, rpu=10e3, ct=50e-9, bond=False, rwd_cable=True,
@@ -185,11 +196,14 @@ CASES = [
     ("J_reverse_drive", dict(armed=True, rpu=10e3, vhi=-5.0), [("VLEDREV_MAX", 0, 1.0)]),
     ("K_hct_vcc_max", dict(armed=True, rpu=10e3, vhi=5.5), [("ILED_MID", 1.0e-3, 1.25e-3)]),
     ("L_ct_30n", dict(armed=True, rpu=10e3, ct=30e-9), [("VWS_MID", 0, LOW_REQ)]),
-    # THE WORST CASE (review I-2): VCE(sat) at its 0.3 V guarantee, the weakest drive, a
-    # 5 % high pull-up rail, at the 3.3k bound and at 10k. Held to LOW_REQ.
+    # THE WORST CASE (review I-2): VCE(sat) at its 0.3 V guarantee (Ta = 25 C), the weakest
+    # drive, a 5 % high pull-up rail, at the 3.3k bound and at 10k. Held to LOW_REQ.
     ("W1_worst_3k3", dict(armed=True, rpu=3.3e3, **WORST), [("VWS_MID", 0, LOW_REQ)]),
     ("W2_worst_10k", dict(armed=True, rpu=10e3, **WORST), [("VWS_MID", 0, LOW_REQ)]),
     ("W3_worst_1k", dict(armed=True, rpu=1e3, **WORST), [("VWS_MID", VIL_WSYNC, 2.0)]),
+    # The same worst case at the interior's 66 C limit (re-review 1, N-1; see docstring).
+    ("W4_worst_3k3_66C", dict(armed=True, rpu=3.3e3, vsat=VSAT_HOT, isink=ISINK_HOT, vpu=5.25),
+     [("VWS_MID", 0, LOW_REQ)]),
 ]
 
 

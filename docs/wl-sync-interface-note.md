@@ -109,15 +109,18 @@ LVC541's pin is the phototransistor's saturation voltage plus the line current t
 figure your own `gen_breakout_taskpc_digital.py` note cites. We hold it to **≤ 0.65 V**, a
 0.15 V guard band below that.
 
-| Your pull-up | Worst case at your pin | Typical |
-|---|---|---|
-| 10 kΩ | 0.40 V | 0.22 V |
-| 3.3 kΩ | 0.59 V | 0.40 V |
-| 1 kΩ | 1.14 V — **not a LOW** | 0.94 V |
+| Your pull-up | Worst case, 25 °C | Worst case, 66 °C | Typical, 25 °C |
+|---|---|---|---|
+| 10 kΩ | 0.40 V | 0.46 V | 0.22 V |
+| 3.3 kΩ | 0.59 V | 0.645 V | 0.40 V |
+| 1 kΩ | 1.14 V — **not a LOW** | — | 0.94 V |
 
 The worst case takes the coupler's saturation voltage at its data-sheet guarantee (0.3 V,
 Toshiba TLP291, Rank GB), our weakest LED drive and your pull-up rail 5 % high; it assumes
-your pull-up sits on the LVC541 side of your 100 Ω, the conservative placement. At 1 kΩ the
+your pull-up sits on the LVC541 side of your 100 Ω, the conservative placement. Toshiba states
+that guarantee at 25 °C; the 66 °C column — our box's interior limit — scales it by
+Toshiba's temperature reference curves, so at that limit the 0.15 V guard band is all the
+margin left. At 1 kΩ the
 two 100 Ω alone would drop ~0.84 V. An earlier version of this note offered your 1 kΩ
 frame-time input as a reference point; **that suggestion is withdrawn** — it was never an
 input convention, and at that value our LOW is not reliably a LOW.

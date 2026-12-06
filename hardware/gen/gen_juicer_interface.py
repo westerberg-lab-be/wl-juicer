@@ -118,10 +118,12 @@ CONTRACT_NETS = {"REWARD_IN", "WITNESS_OUT", "DOSE_PULSE", "CFG_PULSE", "ARM"}
 assert len(CONTRACT_NETS) == 5
 
 # STEP 9f (ruling R-L60): each BNC loop's own return. Each meets CHASSIS only through its
-# own net tie, placed on its own connector's shell pad (plan Task 12), and touches neither
-# +5V nor GND anywhere -- tests/test_isolation_boundary.py holds both properties.
-RWD_RTN = "RWD_RTN"   # J1 (Reward in): the input LED's cathode and the input clamp's anode
-WIT_RTN = "WIT_RTN"   # J2 (Witness out): the witness phototransistor's emitter and clamp anode
+# own net tie and touches neither +5V nor GND anywhere -- tests/test_isolation_boundary.py
+# holds both, as topology. WHERE the tie lands is not a netlist property: plan Task 12's
+# geometric rule (the tie's CHASSIS pad tracked <= 5 mm to its own BNC's shell pad, no
+# CHASSIS zone on that pad), checked by tests/test_placement.py (NOTE8).
+RWD_RTN = "RWD_RTN"   # J1 (Reward in): the input LED's cathode, the clamp's and TVS1's anodes
+WIT_RTN = "WIT_RTN"   # J2 (Witness out): the phototransistor's emitter, the clamp's and TVS2's anodes
 
 # ---------------------------------------------------------------------------
 # Footprints. Every one checked directly against this machine's installed KiCad
@@ -713,7 +715,10 @@ def _place_output_driver(sch, refs):
     VCE(sat) plus the line current through the two series 100 ohms (wl-sync's and R8),
     held to <= 0.65 V: wl-sync's SN74LVC541A V_IL max 0.8 V less a 0.15 V guard band.
     WORST CASE (hardware/spice/bnc_loops.py W1/W2: VCE(sat) 0.3 V, 6.3 mA drive, pull-up
-    rail 5.25 V): 0.587 V at 3.3k, 0.399 V at 10k -- inside 0.65 V. TYPICAL (p.7's
+    rail 5.25 V): 0.587 V at 3.3k, 0.399 V at 10k -- inside 0.65 V -- AT 25 C, where p.4
+    states the guarantee. At the box's 66 C interior limit (spec Sec.5), scaled by p.7's
+    reference curves (VCE(sat) x1.20, IC x0.75), case W4 gives 0.645 V at 3.3k: still
+    inside, but with only the 0.15 V guard band left to V_IL. TYPICAL (p.7's
     reference VCE(sat) curve, ~0.13 V): 0.40 V at 3.3k, 0.22 V at 10k. At 1k the line asks
     ~4.2 mA and the two 100 ohms alone drop ~0.84 V, past V_IL whatever the rank; the
     bench gives 0.94 V typical, 1.14 V worst. The 1k precedent is struck. Continuous
@@ -918,8 +923,10 @@ def _place_annotations(sch, r):
         "THE PULL-UP MUST BE >= 3.3 kOhm (Step 9f; spec Sec.2.3). The LOW at wl-sync's pin",
         "is U4's VCE(sat) (<= 0.3V, TLP291 p.4) plus the line current through two 100R",
         "(wl-sync's and this sheet's). Held to <= 0.65V: wl-sync's LVC541 V_IL max 0.8V",
-        "less a 0.15V guard band. Worst case 0.59V at 3.3k, 0.40V at 10k",
-        "(hardware/spice/bnc_loops.py W1/W2); at 1k the two 100R alone drop ~0.84V.",
+        "less a 0.15V guard band. Worst case at 25C (where Toshiba states VCE(sat)):",
+        "0.59V at 3.3k, 0.40V at 10k (hardware/spice/bnc_loops.py W1/W2). At the box's",
+        "66C interior limit, scaled by p.7's curves: 0.645V at 3.3k (W4) -- only the",
+        "guard band left. At 1k the two 100R alone drop ~0.84V.",
     ], X_NOTE, Y_NOTE6)
 
     note_block(sch, [
