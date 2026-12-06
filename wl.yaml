@@ -104,3 +104,35 @@ third_party:
       feed-forward stays at the pin (section 6.4; tests/test_spice_abd_rail.py
       runs them and skips without ngspice). Without a simulator those results
       cannot be re-derived, only believed.
+
+learnings:
+  - at: docs/verifying-the-witness.md
+    topics: [checks, testing, pcb]
+    what: >-
+      Why the witness circuit's checks kept failing together with the claims
+      they checked (fourteen instances, grouped by how each check failed), and
+      what to do before changing the witness, its tests or the reachability
+      check.
+
+tools:
+  - name: kicad-sch
+    at: hardware/gen/kicad_sch.py
+    topics: [kicad, pcb]
+    what: >-
+      Helpers that generate KiCad .kicad_sch files from Python. Vendored from
+      wl-sync.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/kicad_sch.py
+      commit: 92714ce95f2aeb850ae880777fc101fa1d8a80f3
+
+  - name: kicad-pcb
+    at: hardware/gen/kicad_pcb.py
+    topics: [kicad, pcb]
+    what: >-
+      Helpers that generate KiCad .kicad_pcb files from Python. Vendored from
+      wl-sync.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/kicad_pcb.py
+      commit: 92714ce95f2aeb850ae880777fc101fa1d8a80f3
