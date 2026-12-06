@@ -458,7 +458,16 @@ def test_the_lines_sent_are_the_every_tick_lines_on_the_plans_cadence(name):
             assert replace(rep, seq=0) == replace(forced[k], seq=0, why=want_why), (name, now)
             prev = k
         gaps = [b - a for (_, a, _), (_, b, _) in zip(sent, sent[1:])]
-        assert all(REPORT_MIN_SPACING_MS <= g <= REPORT_HEARTBEAT_MS for g in gaps), (name, gaps)
+        # CHANGED BY PLAN 2026-11-07 TASK 7 FIX ROUND 1b: a stall (no tick runs) can cover
+        # the heartbeat's due time, and no line can go out until a tick runs. So a gap may
+        # pass REPORT_HEARTBEAT_MS only when no tick ran from its due time to the line: the
+        # line went out on the first tick that could send it (a_stall_storm_through_the_first_
+        # frame). Without stalls, every gap is at most REPORT_HEARTBEAT_MS, as before.
+        ticks = [now for _, now, _ in seg]
+        late = [(a, b) for (_, a, _), (_, b, _) in zip(sent, sent[1:])
+                if b - a > REPORT_HEARTBEAT_MS
+                and [t for t in ticks if a + REPORT_HEARTBEAT_MS <= t < b]]
+        assert all(REPORT_MIN_SPACING_MS <= g for g in gaps) and not late, (name, gaps, late)
         assert seg[-1][1] - sent[-1][1] < REPORT_HEARTBEAT_MS
         # The send rule, tick by tick, on the every-tick states: a line on the first tick; then
         # once 50 ms have passed since the last line, when the state now (armed, reasons, cfg)

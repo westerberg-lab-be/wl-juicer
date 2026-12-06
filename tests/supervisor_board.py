@@ -50,6 +50,7 @@ from __future__ import annotations
 import heapq
 import itertools
 import math
+import random
 from dataclasses import dataclass
 from typing import Callable
 
@@ -185,6 +186,7 @@ class BoardModel:
         self._next_tick = start_ms
         self._last_tick: int | None = None         # model time of the last tick that ran
         self._scheduled: list = []                  # heap of (t_ms, seq, changes)
+        self._stalls: list[tuple[int, int]] = []    # [from, to): no tick runs inside
         self._seq = itertools.count()
         self.state = SupervisorState.at_power_up(start_ms & MS_CLOCK_MASK, stored_revs,
                                                  vrefint_cal)
@@ -245,6 +247,15 @@ class BoardModel:
         self._schedule(end_ms, lambda: self._release_bypass(end_ms))
         return self
 
+    def stall(self, from_ms: int, to_ms: int) -> BoardModel:
+        """The MCU's loop stalls: no tick runs at from_ms or after it, before to_ms. The
+        board's outputs hold what the last tick drove. The first tick after is at to_ms."""
+        if not (type(from_ms) is int and type(to_ms) is int and to_ms > from_ms):
+            raise ValueError(f"a stall is [from_ms, to_ms) in whole ms: {from_ms}, {to_ms}")
+        self._check_schedulable(from_ms)
+        self._stalls.append((from_ms, to_ms))
+        return self
+
     def run(self, until_ms: float) -> BoardModel:
         """Advance to until_ms: every scheduled change and every tick at or before it, in time
         order. A change scheduled at a tick's time is applied before that tick samples. at()
@@ -258,6 +269,10 @@ class BoardModel:
                 self._record()
                 self._refuse_a_paused_dose()
             elif self._next_tick <= until_ms:
+                stalled = [b for a, b in self._stalls if a <= self._next_tick < b]
+                if stalled:
+                    self._next_tick = max(stalled)
+                    continue
                 self._tick(self._next_tick)
                 self._next_tick += self.tick_ms
                 self._refuse_a_paused_dose()
@@ -495,6 +510,52 @@ ARMED_MS = BATTERY_FIRST_OK_MS + frame_ms()
 @scenario("power_up_into_a_good_state")
 def power_up_into_a_good_state():
     return BoardModel(None).run(ARMED_MS + 250)
+
+
+# Plan 2026-11-07 Task 7 fix round 1b (ruling F-R11a): late ticks while a frame plays. A
+# stall [t, t + n) leaves no tick there, so the tick at t + n is n + 1 ms after the one before:
+# late, and the frame is abandoned and replayed.
+ONE_LATE_TICK_MS = 2455        # 5 ms into the first frame's first preamble pulse
+
+
+@scenario("one_late_tick_in_the_first_frames_preamble")
+def one_late_tick_in_the_first_frames_preamble():
+    """A single 1 ms stall: the partial (a lead and a 6 ms pulse) is closed by the abandon's
+    LOW, then a fresh lead and the replay, which is announced and arms."""
+    board = BoardModel(None)
+    board.stall(ONE_LATE_TICK_MS, ONE_LATE_TICK_MS + 1)
+    return board.run(ONE_LATE_TICK_MS + 2 * frame_ms() + 2000)
+
+
+def storm_stalls(seed=20261206, from_ms=2000, to_ms=20_000):
+    """A seeded stall storm: stalls of 1-103 ms, and a few of 150-300 ms (past Task 13's
+    bound, within the IWDG's), at random spacing of 40-2600 ms, so that they land in leads,
+    pulses, gaps, tails, terminators and abandon LOWs alike."""
+    rng = random.Random(seed)
+    out, t = [], from_ms
+    while t < to_ms:
+        n = rng.choice([1, 1, 2, 3, 16, 30, 50, 80, 97, 103, 150, 300])
+        out.append((t, t + n))
+        t += n + rng.randint(40, 2600)
+    return out
+
+
+STORM_STALLS = storm_stalls()
+STORM_END_MS = STORM_STALLS[-1][1]
+STORM_TUBE_PRESS_MS = (4000.5, 6500.5)
+
+
+@scenario("a_stall_storm_through_the_first_frame")
+def a_stall_storm_through_the_first_frame():
+    """The first frame under STORM_STALLS for 18 s, with the tube-reset button held 2.5 s in
+    the middle and 150 revolutions in the log: a persist of 0 is due mid-storm and waits for
+    a frame to end. The box arms once ticks are on time again, after one whole replay."""
+    board = BoardModel(None, stored_revs=150)
+    for a, b in STORM_STALLS:
+        board.stall(a, b)
+    board.at(STORM_TUBE_PRESS_MS[0], tube_button=0)
+    board.at(STORM_TUBE_PRESS_MS[1], tube_button=1)
+    return board.run(STORM_END_MS + frame_ms() + 2000)
 
 
 @scenario("disarm_then_rearm")

@@ -747,12 +747,20 @@ class FramePlayer:
     under 1400 ms was a Dose (Task 7 review 1, I-1). `then` holds the actions loop_step listed
     after the emit; they run on the tick that ends the last segment. `gate_closed_seen`
     latches if any tick of the frame reads the ARM gate closed; at the frame's end it cancels
-    a pending arm (R2)."""
+    a pending arm (R2).
+
+    A late tick abandons the frame (ruling F-R11a, plan 2026-11-07 Task 7 fix round 1b): see
+    abandon_frame. `segments` is then the abandon's LOW, if any, followed by the whole frame,
+    and `lead_index` says which. `then` and `gate_closed_seen` carry over, so the replay ends
+    as the frame would have: an abandoned attempt never arms."""
     segments: tuple[tuple[int, int], ...]
     start_ms: int
     then: tuple
     gate_closed_seen: bool = False
     segment: int = 0
+    lead_index: int = 0                 # where the frame's lead is in `segments`: 1 after an
+                                        # abandon's LOW, else 0 (ruling F-R11a)
+    low_since_ms: int | None = None     # with that LOW playing, the tick its LOW run began
 
 
 @dataclass(frozen=True)
@@ -770,6 +778,8 @@ class SupervisorState:
     last_report_ms: int | None = None   # now_ms of the last line sent, None before the first
     last_report_key: tuple | None = None  # what it said: (armed, why, cfg)
     report_seen: int = 0                # every reason that held on a tick since the last line
+    # now_ms of the tick before this one, None before the first: only the abandon reads it.
+    last_tick_ms: int | None = None
 
     @classmethod
     def at_power_up(cls, now_ms: int, stored_revs: int = 0,
@@ -793,6 +803,65 @@ def frame_segments(frame) -> tuple[tuple[int, int], ...]:
     if any(ms != int(ms) or ms <= 0 for _, ms in frame):
         raise ValueError(f"every frame segment must be a positive whole ms, got {frame!r}")
     return tuple((int(level), int(ms)) for level, ms in frame)
+
+
+# A LATE TICK ABANDONS THE FRAME (ruling F-R11a, plan 2026-11-07 Task 7 fix round 1b).
+# The threshold comes from the timing budget. A tick g ms after the one before it writes the
+# CFG_PULSE edge it carries g - TICK_MS ms later than a punctual tick would have. The witness's
+# tolerance leaves J_edge + r_rec <= 0.6 ms on a 100 ms field gap once HSI16's error is taken
+# (DS12991 Rev 6 Table 38; witness.py, THE TOLERANCE; Task 7 review 1, I-3), so an edge more
+# than EDGE_JITTER_ALLOWANCE_MS late is outside it: g > TICK_MS + EDGE_JITTER_ALLOWANCE_MS =
+# 1.6 ms. Ticks fall on whole ms, so the first late gap is 2 ms.
+TICK_MS = 1
+EDGE_JITTER_ALLOWANCE_MS = 0.6
+FRAME_LATE_TICK_MS = int(TICK_MS + EDGE_JITTER_ALLOWANCE_MS) + 1          # 2
+# An abandoned field or intra-field gap that has already run this long goes straight to the
+# lead, without the LOW. Closed by a LOW, a HIGH after three fields that the witness records as
+# CONFIG_OLD_TAIL_MIN_MS (300 ms) or more reads as a frame from before Task 7, which announced
+# generation None or, from a cut field, a wrong configuration (Task 7 fix round 1b's probe:
+# 6144 of 2.8 M decodes, every one a stall of 200 ms or more). The supervisor's ms are HSI16's,
+# up to 2.93 % short at DS12991 Table 38's slow -40-85 C corner, so the gap the witness sees is
+# up to 1.0293 times the gap played: it must stay under 300 / 1.0293 = 291.5 ms. And every gap
+# within Task 13's 103 ms bound on the gap between ticks (a field gap ends by 100 + 103 =
+# 203 ms) must get the LOW, so that its replay is announced. 250 ms sits between the two; the
+# ruling's 300 ms, measured on the supervisor's own clock, let a 299 ms gap read as 304.6 ms at
+# the slow 0-85 C corner. The IWDG allows stalls past the bound, and a gap that goes to the lead
+# merges the partial with the replay: one Fault, the replay's announcement lost, never wrong.
+ABANDONED_GAP_TO_LEAD_MS = 250
+
+
+def abandon_frame(player: FramePlayer, now_ms: int) -> FramePlayer:
+    """The player after a late tick abandons its frame (ruling F-R11a). Pure.
+
+    Inside the frame's lead, the lead restarts from now_ms. Anywhere after it, the line goes
+    LOW for CONFIG_TERMINATOR_MS in all, counting a LOW already playing (a pulse, the
+    terminator, or an earlier abandon's LOW) from the tick it began; then the fresh lead and
+    the whole frame, re-anchored from now_ms as ever. The LOW closes what was played as an
+    attempt of its own, so the decoder reads it alone (unreadable, or the true frame if only
+    its terminator was cut) and the replay, after its lead, as the frame. Without it every
+    HIGH from the partial to the replay is one scan of five or more fields: a Fault, and the
+    replay's announcement lost (Task 7 fix round 1b). Two cases go straight to the lead: a LOW
+    that has already lasted CONFIG_TERMINATOR_MS, and a field or intra-field gap (never the
+    tail) that has already run ABANDONED_GAP_TO_LEAD_MS."""
+    frame = player.segments[player.lead_index:]
+    at = player.segment - player.lead_index        # in the frame; -1 is the abandon's LOW
+    level, _ = player.segments[player.segment]
+    restart = replace(player, segments=frame, lead_index=0, segment=0, start_ms=now_ms,
+                      low_since_ms=None)
+    if at == 0:
+        return restart                             # in the lead
+    if level == 0:
+        low_since = player.low_since_ms if at == -1 else player.start_ms
+        low = int(CONFIG_TERMINATOR_MS) - elapsed_ms(now_ms, low_since)
+        if low <= 0:
+            return restart
+    else:
+        if (at != len(frame) - 2
+                and elapsed_ms(now_ms, player.start_ms) >= ABANDONED_GAP_TO_LEAD_MS):
+            return restart                         # a gap, not the tail, 250 ms or more
+        low, low_since = int(CONFIG_TERMINATOR_MS), now_ms
+    return replace(player, segments=((0, low),) + frame, lead_index=1, segment=0,
+                   start_ms=now_ms, low_since_ms=low_since)
 
 
 def frame_advance(player: FramePlayer, now_ms: int) -> tuple[FramePlayer, int | None]:
@@ -862,9 +931,11 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
        STEP edge on this tick or within VBAT_REST_MS. The battery's `ok` after this tick is
        the `battery_ok` that 1 reads.
     1. The raw levels become ArmInputs through the level-meaning functions above.
-    2. While a frame is playing, the CFG net is the level of the segment containing
-       elapsed_ms(now_ms, start_ms). A tick that reads the ARM gate closed latches
-       gate_closed_seen. Nothing else happens to the arming: the frame is never cut (R2).
+    2. While a frame is playing, a tick FRAME_LATE_TICK_MS or more after the tick before it
+       abandons the frame first (abandon_frame, ruling F-R11a). Then the CFG net is the level
+       of the segment frame_advance gives. A tick that reads the ARM gate closed latches
+       gate_closed_seen. Nothing else happens to the arming: the gate never cuts the frame
+       (R2), and an abandoned frame keeps its deferred actions for its replay's end.
     3. On the first tick at or after the frame's end: if the gate was seen closed during it,
        a pending arm is cancelled (pending_arm clears, CFG returns to idle HIGH). Then its
        deferred actions run, and the tick falls through to 4.
@@ -925,7 +996,7 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     report, seq, last_ms, last_key, seen = _status_line(s, inputs, loop, player, arm_sw,
                                                         overflow, revs, battery, now_ms, build)
     return (SupervisorState(loop, player, arm_sw, cfg_net, overflow, revs, battery,
-                            s.vrefint_cal, seq, last_ms, last_key, seen),
+                            s.vrefint_cal, seq, last_ms, last_key, seen, now_ms),
             TickOutputs(arm_sw_mcu=arm_sw_mcu_level(arm_sw),
                         cfg_pulse_mcu=cfg_pulse_mcu_level(cfg_net),
                         overflow_clr_mcu=overflow_clr_mcu_level(clear),
@@ -969,6 +1040,9 @@ def _arm_policy(s: SupervisorState, inputs: ArmInputs, now_ms: int, policy_gener
     loop_step emits carry `policy_generation`."""
     loop, player, arm_sw, cfg_net = s.loop, s.player, s.arm_sw, s.cfg_net
     if player is not None:
+        if (s.last_tick_ms is not None
+                and elapsed_ms(now_ms, s.last_tick_ms) >= FRAME_LATE_TICK_MS):
+            player = abandon_frame(player, now_ms)
         player, level = frame_advance(player, now_ms)
         if level is not None:
             if not inputs.gate_open:

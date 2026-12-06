@@ -296,11 +296,17 @@ neither is guessable from the line.
 >   supervisor stall did not: every edge was timed from the frame's start, so a stall of d
 >   ms in the last pulse shortened the tail by d, and under the largest `T_fault` a 51 ms
 >   stall forged 200 µL (22 ms at HSI16's fast corner; review 1, I-1). **The supervisor now
->   times every segment from the tick that ended the one before it** (ruling F-R10), so a
->   stall lengthens the frame and never shortens a later segment.
->   `test_no_late_tick_in_any_segment_of_any_frame_counts_a_dose` ends every segment of
->   all 128 frames 1–103 ms late (Task 13's bound) and up to 300 ms, at DS12991's HSI16
->   corners, and asserts no dose. **A stretched pulse anywhere in the frame makes it
+>   times every segment from the tick that ended the one before it** (ruling F-R10), and
+>   since fix round 1b **abandons the frame on any late tick** (a tick 2 ms or more after
+>   the one before it, ruling F-R11a): after the lead, the line goes LOW for 100 ms in all,
+>   closing what was played as an attempt of its own, then a fresh 1450 ms lead and the
+>   whole frame, whose end alone arms. A field or intra-field gap that has already run
+>   250 ms goes straight to the lead instead (its replay's announcement is then lost, never
+>   misread). `tests/test_supervisor_abandon.py` holds a wire model of the rule to
+>   `supervisor_tick` on 2000 frames and decodes every segment of all 128 frames abandoned
+>   at every ms inside it and 1–300 ms past its end, at DS12991's HSI16 corners: no dose,
+>   no volume, no wrong announcement, and the replay announced except where the tolerance
+>   budget (§2.2.1) or the 250 ms rule loses it. **A stretched pulse anywhere in the frame makes it
 >   `AnnouncementUnreadable`**
 >   (Jake, §2.2.1), so the ≤ 35 ms premise is gone, and so is any announcement-correctness
 >   residual: a stretched pulse cannot make the decoder announce a wrong configuration
@@ -738,7 +744,9 @@ enforced by the multiplexer, not by firmware discipline.
 > staying under the ceiling, and a last pulse recorded at 35.5 ms made the tail count,
 > 100 µL at N = 2 at 1 kHz (§2.2). The tail is now at least the largest `T_fault`, a FAULT
 > on its own, and the supervisor times it from the tick that ended the last pulse, so a
-> stall cannot shorten it (Task 7 fix round 1, ruling F-R10). A frame with any
+> stall cannot shorten it (Task 7 fix round 1, ruling F-R10); since fix round 1b a late
+> tick abandons the frame and replays it after a LOW and a fresh lead (ruling F-R11a). A
+> frame with any
 > out-of-spec pulse or gap is `AnnouncementUnreadable` (§2.2.1), so the premise is gone.
 > It cannot keep the discipline for N-2:
 >
@@ -747,12 +755,11 @@ enforced by the multiplexer, not by firmware discipline.
 >   shape of a healthy dose at 1 kHz. It is pinned as a strict xfail at the box's own
 >   configuration (Task 9e item 2). Closing it needs the hardware to act: a gate-state
 >   input to the MCU, a hardware-made terminator, or a limit on the disarmed input.
-> - **Open (plan 2026-11-07 Task 7 fix round 1):** three late ticks in one frame. A late
->   tick lengthens the segment it ends, so a field gap widened to 103 ms or more between two
->   config pulses widened past 35 ms is such a HIGH, a 50 µL dose under a 1-revolution
->   decoder, with all three within Task 13's 103 ms bound. It predates Task 7 (absolute
->   timing reaches it with three late edges). It awaits a ruling: keep frames free of late
->   ticks (Task 13), restart a frame after a late tick, or a decoder context rule.
+> - **Closed at plan 2026-11-07 Task 7 fix round 1b (ruling F-R11a):** three late ticks in
+>   one frame. A late tick lengthened the segment it ended, so a field gap widened to 103 ms
+>   or more between two config pulses widened past 35 ms was such a HIGH, a 50 µL dose under
+>   a 1-revolution decoder, with all three within Task 13's 103 ms bound (it predated
+>   Task 7). The first late tick now abandons the frame: 2 M such triples, 0 doses.
 > - **Closed at fix round 3:** a record that starts inside the frame's last config pulse.
 >   There the frame's 400 ms tail is a continuous HIGH with an observed rise, and
 >   `config_frame` itself makes it. It counted at N = 2 at 1 kHz and N = 1–2 under a 300 ms

@@ -141,9 +141,11 @@ line's test is added to the task named.
    2³² − 5000 ms.
 2. **Late or uneven ticks** (a flash write, an interrupt, a slow pass). Durations come from
    `now_ms`, so a missed tick never stretches a window. A frame segment is timed from the tick
-   that ended the one before it, so a late tick stretches the segment it ends, by its lateness,
-   and never shortens a later one (Task 7 fix round 1, ruling F-R10). Tests: Task 1
-   `test_tick_measures_durations_from_now_ms_not_tick_count`, and Task 12's jittered vectors.
+   that ended the one before it (Task 7 fix round 1, ruling F-R10), and a tick 2 ms or more
+   after the one before it abandons the frame and replays it after a LOW and a fresh lead
+   (Task 7 fix round 1b, ruling F-R11a). Tests: Task 1
+   `test_tick_measures_durations_from_now_ms_not_tick_count`, `tests/test_supervisor_abandon.py`,
+   and Task 12's jittered vectors.
 3. **Inputs chattering at the tick rate** (a bouncing float switch, a marginal DIP contact). The
    link is not flooded. Lines stay at least 50 ms apart, each carries the latest armed/vbat/revs/ovf
    state and, while disarmed, every reason seen since the previous line (F-R7), and seq stays
@@ -1240,6 +1242,25 @@ Fault, and reports `AnnouncementUnreadable` for a frame with a pulse or gap more
     ruling (task-7-report.md, fix round 1).
   - I-3: the tolerance stays 2.5 ms; Task 13 checks its budget. M-1, M-2: the old-record claim
     and the battery scenario's phase wording corrected.
+- **Fix round 1b (ruling F-R11a): a late tick abandons the frame.**
+  - A tick `FRAME_LATE_TICK_MS` (2) ms or more after the one before it, while a frame plays,
+    abandons it (`abandon_frame`; `SupervisorState.last_tick_ms`). The 2 ms: a tick g ms
+    late writes its edge g - 1 ms late, and I-3 leaves 0.6 ms for edge jitter. In the lead,
+    the lead restarts. After it, LOW for 100 ms in all (counting a LOW already playing), then
+    a fresh lead and the whole frame; the deferred actions, and so the arm, wait for the
+    replay's end. A LOW already 100 ms long, and a field or intra-field gap (not the tail)
+    that has run `ABANDONED_GAP_TO_LEAD_MS`, go straight to the lead.
+  - F-R11 as first ruled (straight back to the lead) lost the replay's announcement after any
+    abandon past the lead: the decoder read partial, lead and replay as one scan of five or
+    more fields, a Fault, and the box armed with no announcement on the record (73 % of the
+    probe's decodes). F-R11a adds the LOW.
+  - The gap rule is 250 ms, not the ruling's 300: on the supervisor's clock a 299 ms gap read
+    as 304.6 ms at the slow 0-85 C corner, a three-field frame from before Task 7, a wrong
+    announcement. 250 ms is above every in-bound gap (203 ms) and under 300 / 1.0293.
+  - Proof: the wire grid (all 128 frames, every segment, every ms inside and 1-300 ms past its
+    end, 5 corners, 3 decoders): 22.6 M decodes, 0 doses, 0 wrong; the replay unannounced
+    only at the -40 C slow corner (I-3) and after the 250 ms rule. 2 M in-bound triples: 0.
+    M20 (re-anchoring removed) is now equivalent; re-anchoring stays as defence in depth.
 
 ---
 
@@ -1787,6 +1808,9 @@ field and both values.
   at least its width after that tick, so a stall lengthens the segment it ends and never
   shortens a later one. Include vectors with a stall of 1-103 ms inside the last config pulse,
   and inside the lead, a field gap and the terminator.
+- **Task 7 fix round 1b (ruling F-R11a):** mirror `abandon_frame` and `last_tick_ms`,
+  including the LOW counted from the tick its LOW run began and the 250 ms gap rule. Add the
+  two abandon scenarios' vectors and stalls past 250 ms in a field gap and the tail.
 
 - [ ] **Step 1: Write the failing tests**
 
