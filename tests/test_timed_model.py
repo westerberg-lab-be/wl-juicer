@@ -1683,8 +1683,10 @@ def test_negative_control_w_prime_and_a_near_that_never_clears_fail_the_new_case
 #     not NB's: the size is the residual's. Both parks leave the rotor there at rotor lags of
 #     0-3 sub-ticks (NB fix round 1's re-review swept 0-16: the same points at 0, 1, 2 and 3,
 #     none at 4 or more, where the park issues one more step) -- and the generator puts a
-#     real rotor at 3-29, so lag 3 is in range. Pinned at lags 0, 3, 4, 8 and 16. G, the
-#     reserve fix (spec Sec.6.1), was simulated against them, not placed; if it is placed,
+#     real rotor at 3-29, so lag 3 is in range. Pinned at lags 0, 3, 4, 8 and 16. G (spec
+#     Sec.6.1) was simulated against them, not placed; GL, the reserve form since ruling
+#     R-L47, would close them too. The fourth route, the approach from above with NEAR
+#     clear, is pinned in test_witness_logic. If either form is placed,
 #     these flip.
 # ---------------------------------------------------------------------------
 
@@ -1767,7 +1769,7 @@ def test_the_sub_count_residual_is_reached_by_a_park_alone_on_every_board(graph,
     it: after that PRIME the same creep is refused at every formed point -- the premise is
     load-bearing in the certify direction again, at sub-count size, wherever `Z`'s lower edge
     is off its boundary. It does nothing for the PRIME route, which IS the PRIME.
-    IF G (spec Sec.6.1) IS PLACED this test fails at every formed point: flip it then, and
+    IF G OR GL (spec Sec.6.1) IS PLACED this test fails at every formed point: flip it then, and
     update P-INDEX, spec Sec.6.1 and Sec.12 with it."""
     without = W.without_near(graph)
     formed = {}

@@ -14,11 +14,17 @@ status:
     actually left behind the index. The placed board matched the reviewed design
     run for run and certified nothing the board before it did not, at every rotor
     lag and index-edge offset tried. A sub-count creep across either index edge
-    remains: reachable after a settle, a PRIME park or a PURGE park, on rotors
-    lagging 0-3 sub-ticks (a real rotor lags 3-29), and certified on the earlier
-    board too. A one-gate addition, Gd, closed every such run in simulation at no
-    cost but depends on a flip-flop hold-time race, and is in a design pass before
-    any placement. The witness decoder has a minimum dose width and counts nothing
+    remains, certified on the earlier board too: one revolution short per event,
+    reachable after a settle, a PRIME park or a PURGE park on rotors lagging 0-3
+    sub-ticks (a real rotor lags 3-29), and, found by G's design pass, by an
+    approach from above with NEAR clear after any stop, at every lag measured,
+    which no NEAR-gated fix can see; whether a real head makes that move is
+    unmeasured. Ruling R-L47: G stays unplaced and its reserve form is GL, an
+    unlocked twin of NEAR's stages behind an RC delay (48 packages), placed if
+    either index edge on the first board sits off its A/B boundary, and only after
+    its own design pass and review (ruling R-L50: the captures size and rate the
+    routes, they do not gate it); both new routes are pinned as known residuals;
+    the 74HC74 is TI SN74HC74DR, confirmed by the owner (R-L50, from Newark). The witness decoder has a minimum dose width and counts nothing
     a recording started inside or before its
     first steady LOW (Task 9e item 1); the supervisor's new gate input closes the
     last known forgery, a HIGH just after a PRIME gate opens, in the model (firmware
@@ -37,7 +43,7 @@ status:
   next: >-
     Firmware Tasks 6-7 (reasons and status line; the announcement change), then
     its hardware, C core, platform and flash tasks (Task 3 is deferred with the
-    air sensor); decide Gd from its design pass and review. Open for the owner:
+    air sensor). Open for the owner:
     the motor driver holds about 1.36 A between doses, so the 27 h runtime figure
     may be about 4.9 h and the pass devices run warm continuously. Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's

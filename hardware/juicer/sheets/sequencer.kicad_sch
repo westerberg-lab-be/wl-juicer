@@ -27626,22 +27626,22 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "6f853313-8f22-44ef-ada7-932dd58cc39b")
 	)
-	(text "(to within the sub-count residual: a rest inside the window's count with Z LOW, left"
+	(text "(to within the sub-count residual: a rest with Z LOW in the count holding an index"
 		(at 20.32 3111.5 0)
 		(effects (font (size 1.27 1.27)))
 		(uuid "32e2e4eb-4d1a-4998-b792-34579577ba42")
 	)
-	(text "by a PRIME's park, a PURGE's park or a settle, then a creep into Z of under a count,"
+	(text "edge, left by a PRIME's park, a PURGE's park, a settle or the approach from above"
 		(at 20.32 3116.5800000000004 0)
 		(effects (font (size 1.27 1.27)))
 		(uuid "a1c9aa98-3005-4bde-a6c8-12840c62c70b")
 	)
-	(text "which no sampler can see, on any board: P-INDEX). So the rotor starts the"
+	(text "with NEAR clear, then a creep into Z of under a count that no sampler sees: P-INDEX)."
 		(at 20.32 3121.6600000000003 0)
 		(effects (font (size 1.27 1.27)))
 		(uuid "b3103aae-0320-4e1e-a98a-5a72119195c8")
 	)
-	(text "dose AT the index, and if fewer than N HONOURED crossings"
+	(text "So the rotor starts the dose AT the index, and if fewer than N HONOURED crossings"
 		(at 20.32 3126.7400000000002 0)
 		(effects (font (size 1.27 1.27)))
 		(uuid "d57a37a3-a79c-4a0f-b0c7-9c24bb8ad250")
