@@ -53,12 +53,11 @@ so the bench cannot drift from the sheet unnoticed.
 THE WITNESS LOW'S LIMIT (spec Sec.2.3, Sec.12): wl-sync reads J5B through an SN74LVC541A
 (V_IL max 0.8 V, which wl-sync's own gen_breakout_taskpc_digital.py note cites); less a
 0.15 V guard band for ground offset and noise at its input, the requirement is a LOW of
-<= LOW_REQ = 0.65 V at the receiver pin, for any pull-up of 3.3 kOhm or more, over the
-box's interior range up to 66 C. At 25 C the worst case (W1) is 0.59 V, 0.21 V under
-V_IL; at 66 C (W4) it is 0.645 V -- the temperature spends everything above the 0.15 V
-guard, so the guard is all that is left at the hot limit, by 5 mV.
-
-Run `python3 hardware/spice/bnc_loops.py`; tests/test_spice_bnc_loops.py runs it too.
+<= LOW_REQ = 0.65 V at the receiver pin over the box's interior range up to 66 C, for any
+pull-up of 4.7 kOhm or more (ruling R-L64; 10 kOhm recommended). Worst case at the 4.7k
+floor: 0.505 V at 25 C (W1), 0.564 V at 66 C (W4) -- 0.145 V / 0.086 V under LOW_REQ,
+0.295 V / 0.236 V under V_IL. At 10k: 0.399 V / 0.458 V. The bound was 3.3 kOhm until
+R-L64; at 66 C it held by 5 mV on a reference curve (case X, kept below the floor, no check).
 """
 import os
 import re
@@ -175,15 +174,16 @@ def run(workdir, name, **kw):
 
 # (name, kwargs, checks). Each check: (measure, lo, hi). Volts and amps. Every armed
 # witness LOW is held to the requirement, LOW_REQ; cases A and B also hold the typical
-# board to the Sec.12 SCREENS (0.30 V at 10k, 0.45 V at 3.3k), which a board inside
+# board to the Sec.12 SCREENS (0.30 V at 10k, 0.40 V at the 4.7k floor), which a board inside
 # Toshiba's limits may exceed -- the worst-case cases W1/W2 show by how much.
 WORST = dict(vsat=VSAT_WORST, isink=ISINK_WORST, vpu=5.25)
+HOT = dict(vsat=VSAT_HOT, isink=ISINK_HOT, vpu=5.25)
 CASES = [
     ("A_armed_10k", dict(armed=True, rpu=10e3),
      [("ILED_MID", 0.95e-3, 1.10e-3), ("VWS_MID", 0, 0.30), ("VWS_PRE", 0, 0.30),
       ("VG_MID", -0.01, 0.01), ("VRAW_MID", 0, 0.8)]),
-    ("B_armed_3k3", dict(armed=True, rpu=3.3e3), [("VWS_MID", 0, 0.45)]),
-    ("C_armed_1k", dict(armed=True, rpu=1e3), [("VWS_MID", 0.8, 1.3)]),   # why >= 3.3k
+    ("B_armed_4k7", dict(armed=True, rpu=4.7e3), [("VWS_MID", 0, 0.40)]),
+    ("C_armed_1k", dict(armed=True, rpu=1e3), [("VWS_MID", 0.8, 1.3)]),   # fails, as it must
     ("D_disarmed_10k", dict(armed=False, rpu=10e3), [("VWS_MID", 4.9, 5.1)]),
     ("E_bench_earthed", dict(armed=True, rpu=10e3, bond=True),
      [("ILED_MID", 0.95e-3, 1.10e-3), ("VWS_MID", 0, LOW_REQ)]),
@@ -197,13 +197,16 @@ CASES = [
     ("K_hct_vcc_max", dict(armed=True, rpu=10e3, vhi=5.5), [("ILED_MID", 1.0e-3, 1.25e-3)]),
     ("L_ct_30n", dict(armed=True, rpu=10e3, ct=30e-9), [("VWS_MID", 0, LOW_REQ)]),
     # THE WORST CASE (review I-2): VCE(sat) at its 0.3 V guarantee (Ta = 25 C), the weakest
-    # drive, a 5 % high pull-up rail, at the 3.3k bound and at 10k. Held to LOW_REQ.
-    ("W1_worst_3k3", dict(armed=True, rpu=3.3e3, **WORST), [("VWS_MID", 0, LOW_REQ)]),
+    # drive, a 5 % high pull-up rail, at the 4.7k floor (R-L64) and at 10k. Held to LOW_REQ.
+    ("W1_worst_4k7", dict(armed=True, rpu=4.7e3, **WORST), [("VWS_MID", 0, LOW_REQ)]),
     ("W2_worst_10k", dict(armed=True, rpu=10e3, **WORST), [("VWS_MID", 0, LOW_REQ)]),
     ("W3_worst_1k", dict(armed=True, rpu=1e3, **WORST), [("VWS_MID", VIL_WSYNC, 2.0)]),
     # The same worst case at the interior's 66 C limit (re-review 1, N-1; see docstring).
-    ("W4_worst_3k3_66C", dict(armed=True, rpu=3.3e3, vsat=VSAT_HOT, isink=ISINK_HOT, vpu=5.25),
-     [("VWS_MID", 0, LOW_REQ)]),
+    ("W4_worst_4k7_66C", dict(armed=True, rpu=4.7e3, **HOT), [("VWS_MID", 0, LOW_REQ)]),
+    ("W5_worst_10k_66C", dict(armed=True, rpu=10e3, **HOT), [("VWS_MID", 0, LOW_REQ)]),
+    # BELOW THE FLOOR: the retired 3.3k bound at 66 C (0.645 V, 5 mV inside LOW_REQ on a
+    # reference curve -- why R-L64 raised the floor). Reported, not held to anything.
+    ("X_below_floor_3k3_66C", dict(armed=True, rpu=3.3e3, **HOT), []),
 ]
 
 

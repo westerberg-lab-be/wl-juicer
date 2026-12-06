@@ -27,7 +27,8 @@ Three stages, matching the brief's own step numbering:
 
   3. THE ISOLATED OUTPUT DRIVER: a second opto, wired so the armed-idle state actively
      SINKS the witness line to J2's own shell (CHASSIS), never to GND -- wl-sync's own
-     external pull-up (which this design must ask wl-sync to add, at 3.3 kOhm or more;
+     external pull-up (which this design must ask wl-sync to add, at 4.7 kOhm or more, 10
+     kOhm recommended -- ruling R-L64;
      their standard inbound channel has none) is what turns a dead
      or unplugged box into a recorded FAULT rather than silence. See
      _place_output_driver()'s own docstring.
@@ -711,15 +712,17 @@ def _place_output_driver(sch, refs):
     and at IC = 0.2 mA, IF = 1 mA (Rank GB). U4 runs between those points (IC <= 1.5 mA at
     IF ~6.5-8.1 mA, IC/IF <= 0.23, deeper in saturation than the all-rank point's 0.30), so
     0.3 V is the worst case used -- an interpolation of two guarantees, said as one.
-    STEP 9f BOUND ON THAT PULL-UP (spec Sec.2.3): >= 3.3 kOhm. The LOW at wl-sync's pin is
+    STEP 9f BOUND ON THAT PULL-UP (spec Sec.2.3; ruling R-L64): >= 4.7 kOhm, 10 kOhm
+    recommended. The LOW at wl-sync's pin is
     VCE(sat) plus the line current through the two series 100 ohms (wl-sync's and R8),
     held to <= 0.65 V: wl-sync's SN74LVC541A V_IL max 0.8 V less a 0.15 V guard band.
     WORST CASE (hardware/spice/bnc_loops.py W1/W2: VCE(sat) 0.3 V, 6.3 mA drive, pull-up
-    rail 5.25 V): 0.587 V at 3.3k, 0.399 V at 10k -- inside 0.65 V -- AT 25 C, where p.4
-    states the guarantee. At the box's 66 C interior limit (spec Sec.5), scaled by p.7's
-    reference curves (VCE(sat) x1.20, IC x0.75), case W4 gives 0.645 V at 3.3k: still
-    inside, but with only the 0.15 V guard band left to V_IL. TYPICAL (p.7's
-    reference VCE(sat) curve, ~0.13 V): 0.40 V at 3.3k, 0.22 V at 10k. At 1k the line asks
+    rail 5.25 V), AT 25 C, where p.4 states the guarantee: 0.505 V at the 4.7k floor (145 mV
+    under 0.65 V, 295 mV under V_IL), 0.399 V at 10k (251 / 401 mV). At the box's 66 C
+    interior limit (spec Sec.5), scaled by p.7's reference curves (VCE(sat) x1.20, IC
+    x0.75), W4/W5: 0.564 V at 4.7k (86 / 236 mV), 0.458 V at 10k (192 / 342 mV). The bound
+    was 3.3k until R-L64; at 66 C it cleared 0.65 V by 5 mV (0.645 V), too thin. TYPICAL
+    (p.7's reference VCE(sat) curve, ~0.13 V): 0.32 V at 4.7k, 0.22 V at 10k. At 1k the line asks
     ~4.2 mA and the two 100 ohms alone drop ~0.84 V, past V_IL whatever the rank; the
     bench gives 0.94 V typical, 1.14 V worst. The 1k precedent is struck. Continuous
     dissipation (~8.1mA x ~1.3V =~ 11mW in the LED, ~31mW in R7) is comfortably inside a
@@ -920,13 +923,15 @@ def _place_annotations(sch, r):
         "convention -- a false generalisation this design corrected before, not after,",
         "asking wl-sync for the fix (see docs/wl-sync-interface-note.md Sec.2).",
         "",
-        "THE PULL-UP MUST BE >= 3.3 kOhm (Step 9f; spec Sec.2.3). The LOW at wl-sync's pin",
+        "THE PULL-UP MUST BE >= 4.7 kOhm, 10 kOhm RECOMMENDED (Step 9f; ruling R-L64;",
+        "spec Sec.2.3). The LOW at wl-sync's pin",
         "is U4's VCE(sat) (<= 0.3V, TLP291 p.4) plus the line current through two 100R",
         "(wl-sync's and this sheet's). Held to <= 0.65V: wl-sync's LVC541 V_IL max 0.8V",
         "less a 0.15V guard band. Worst case at 25C (where Toshiba states VCE(sat)):",
-        "0.59V at 3.3k, 0.40V at 10k (hardware/spice/bnc_loops.py W1/W2). At the box's",
-        "66C interior limit, scaled by p.7's curves: 0.645V at 3.3k (W4) -- only the",
-        "guard band left. At 1k the two 100R alone drop ~0.84V.",
+        "0.505V at 4.7k, 0.40V at 10k (hardware/spice/bnc_loops.py W1/W2). At the box's",
+        "66C interior limit, scaled by p.7's curves (W4/W5): 0.564V at 4.7k (86mV under",
+        "0.65V, 236mV under V_IL), 0.458V at 10k (192mV / 342mV). The floor was 3.3k",
+        "until R-L64: 0.645V hot, 5mV inside. At 1k the two 100R alone drop ~0.84V.",
     ], X_NOTE, Y_NOTE6)
 
     note_block(sch, [

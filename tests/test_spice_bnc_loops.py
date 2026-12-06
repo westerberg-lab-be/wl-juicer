@@ -3,10 +3,11 @@ bnc_loops.py, run under ngspice. Skips without ngspice; the topology itself is c
 without a simulator in tests/test_isolation_boundary.py.
 
 After the fix: 1.01 mA in the input LED for the whole command (the TVS's worst-case
-leakage included), a typical witness LOW of 0.22 V at a 10k pull-up and 0.40 V at 3.3k, and
-GND at 0 V against CHASSIS floating, on an earthed bench and with the reward cable unplugged.
-At VCE(sat)'s 0.3 V guarantee (fix round 1, review I-2) the LOW is 0.40 V at 10k and 0.59 V
-at 3.3k, held to 0.65 V: wl-sync's 0.8 V V_IL less a 0.15 V guard band. The negative control re-runs the sheet as it was before
+leakage included), a typical witness LOW of 0.22 V at a 10k pull-up and 0.32 V at the 4.7k
+floor (ruling R-L64), and GND at 0 V against CHASSIS floating, on an earthed bench and with
+the reward cable unplugged. At VCE(sat)'s 0.3 V guarantee (25 C) the LOW is 0.40 V at 10k
+and 0.505 V at 4.7k; scaled to the 66 C interior limit, 0.46 V and 0.56 V -- all held to
+0.65 V: wl-sync's 0.8 V V_IL less a 0.15 V guard band. The negative control re-runs the sheet as it was before
 Step 9f and must show the defect the independent check found: GND lifted ~4.9 V and the
 witness HIGH for the command's length while armed -- and must show it vanish on an earthed
 bench, which is why commissioning would not have caught it.

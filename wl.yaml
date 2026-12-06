@@ -63,8 +63,9 @@ status:
     shell through a net tie, with single BAT54 reverse clamps and, after review, a
     shell-referenced TVS per line (ruling R-L62); both optocouplers are Rank GB, the
     rank guaranteed at the input's 1 mA (R-L61); topology and orientation tests and an
-    ngspice bench hold it, and wl-sync's witness pull-up is bounded at 3.3 kOhm or
-    more from a worst case held under wl-sync's 0.8 V V_IL. No PCB layout yet,
+    ngspice bench hold it, and wl-sync's witness pull-up is bounded at 4.7 kOhm or
+    more, 10 kOhm recommended (ruling R-L64), from a worst case at the box's 66 C
+    interior limit held 0.15 V under wl-sync's 0.8 V V_IL with 86 mV to spare. No PCB layout yet,
     nothing ordered, nothing built.
   next: >-
     The firmware's other hardware, C core, platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
