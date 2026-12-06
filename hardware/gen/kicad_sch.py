@@ -1,4 +1,4 @@
-# Vendored from wl-sync @ 9a5fc30 (hardware/gen/). Do not edit locally without
+# Vendored from wl-sync @ 2a2df15 (hardware/gen/). Do not edit locally without
 # back-porting: fixes found here belong upstream, and drift between the two copies
 # is the failure mode this note exists to make visible.
 #   diff hardware/gen/kicad_sch.py ../wl-sync/hardware/gen/kicad_sch.py

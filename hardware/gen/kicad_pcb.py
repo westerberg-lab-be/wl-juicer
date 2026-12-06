@@ -1,4 +1,4 @@
-# Vendored from wl-sync @ 9a5fc30 (hardware/gen/). Do not edit locally without
+# Vendored from wl-sync @ 2a2df15 (hardware/gen/). Do not edit locally without
 # back-porting: fixes found here belong upstream, and drift between the two copies
 # is the failure mode this note exists to make visible.
 #   diff hardware/gen/kicad_pcb.py ../wl-sync/hardware/gen/kicad_pcb.py
@@ -298,6 +298,12 @@ _UUID_TAGS = frozenset({
 # instance (confirmed against the same real board -- no version/generator info survives
 # placement, only the geometry and pads do).
 _DROP_TAGS = frozenset({"version", "generator", "generator_version", "property"})
+# A footprint's silkscreen graphics, whose stroke Board.silk_stroke_min raises (fab fix
+# round 1, 2026-12-05): `(stroke (width W) ...)` on F.SilkS or B.SilkS.
+_SILK_GEOMETRY_TAGS = frozenset({"fp_line", "fp_rect", "fp_circle", "fp_poly", "fp_arc"})
+_SILK_LAYER_RE = re.compile(r'\(layer\s+"[FB]\.SilkS"\)')
+_STROKE_WIDTH_RE = re.compile(r'(\(stroke\s*\(width\s+)(-?[\d.]+)')
+_SILK_PT_RE = re.compile(r'\((start|end|xy)\s+(-?[\d.]+)\s+(-?[\d.]+)\)')
 
 
 _FOOTPRINT_CACHE: dict[str, str] = {}
@@ -455,6 +461,36 @@ def _escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
+def four_layer_stackup(*, outer_cu: float, inner_cu: float, prepreg: float, core: float,
+                       prepreg_material: str, core_material: str, epsilon_r: float,
+                       loss_tangent: float, mask: float, finish: str) -> str:
+    """A KiCad `(stackup ...)` block for a symmetric four-layer build: outer copper,
+    prepreg, inner copper, core, inner copper, prepreg, outer copper, with a solder mask of
+    `mask` mm on each side. Thicknesses in mm. The figures are the caller's, and should be
+    the fabricator's own for the build ordered. Indented for Board's (setup ...)."""
+    def diel(n, kind, t, mat):
+        return (f'\t\t\t(layer "dielectric {n}" (type "{kind}") (thickness {t:g}) '
+                f'(material "{_escape(mat)}") (epsilon_r {epsilon_r:g}) '
+                f'(loss_tangent {loss_tangent:g}))\n')
+
+    def cu(name, t):
+        return f'\t\t\t(layer "{name}" (type "copper") (thickness {t:g}))\n'
+    return ("\t\t(stackup\n"
+            '\t\t\t(layer "F.SilkS" (type "Top Silk Screen"))\n'
+            '\t\t\t(layer "F.Paste" (type "Top Solder Paste"))\n'
+            f'\t\t\t(layer "F.Mask" (type "Top Solder Mask") (thickness {mask:g}))\n'
+            + cu("F.Cu", outer_cu) + diel(1, "prepreg", prepreg, prepreg_material)
+            + cu("In1.Cu", inner_cu) + diel(2, "core", core, core_material)
+            + cu("In2.Cu", inner_cu) + diel(3, "prepreg", prepreg, prepreg_material)
+            + cu("B.Cu", outer_cu)
+            + f'\t\t\t(layer "B.Mask" (type "Bottom Solder Mask") (thickness {mask:g}))\n'
+            '\t\t\t(layer "B.Paste" (type "Bottom Solder Paste"))\n'
+            '\t\t\t(layer "B.SilkS" (type "Bottom Silk Screen"))\n'
+            f'\t\t\t(copper_finish "{_escape(finish)}")\n'
+            "\t\t\t(dielectric_constraints no)\n"
+            "\t\t)\n")
+
+
 @dataclass
 class Board:
     """Accumulates the pieces of a .kicad_pcb file as it's built."""
@@ -466,6 +502,15 @@ class Board:
     # 2 or 4. Four adds In1.Cu and In2.Cu as plane layers between F.Cu and B.Cu (signal /
     # plane / plane / signal). The default leaves the mule's two-layer file as it was.
     copper_layers: int = 2
+    # Four-layer boards only: the fabricator's build, from four_layer_stackup(). Empty
+    # writes no (stackup ...) block, as before (see _render_four_layer).
+    stackup: str = ""
+    # The least stroke, mm, for silkscreen this board writes: references, silk_text notes,
+    # and (fab fix round 1) its footprints' silkscreen graphics. 0 keeps the old strokes
+    # (0.13 for references, size x 0.15 for notes, the library's own for graphics), as the
+    # mule's files were written; the breakout asks 0.15, its fab's minimum silkscreen line
+    # width (hardware/breakout/fab/README.md).
+    silk_stroke_min: float = 0.0
 
     def __post_init__(self):
         assert self.copper_layers in (2, 4), "only 2- and 4-layer boards are generated"
@@ -618,6 +663,9 @@ class Board:
                 child = _inject_before_close(child, fields)
             elif tag in _UUID_TAGS:
                 child = _inject_before_close(child, f'\n\t\t(uuid "{uid()}")')
+            if (self.silk_stroke_min and tag in _SILK_GEOMETRY_TAGS
+                    and _SILK_LAYER_RE.search(child)):
+                child = self._widen_silk(child, tag, x, y, rot)
             assert not (rot and tag in _UNROTATABLE_TAGS), (
                 f"{lib_id}: contains a `{tag}`, whose orientation this generator does not "
                 f"know how to transform, and {ref} is placed at rot={rot}. Place it "
@@ -666,7 +714,7 @@ class Board:
             f'\t\t\t(at {ref_x} {ref_y} {rprot})\n'
             f'\t\t\t(layer "F.SilkS")\n'
             f'\t\t\t(uuid "{uid()}")\n'
-            f'\t\t\t(effects (font (size 0.8 0.8) (thickness 0.13)))\n'
+            f'\t\t\t(effects (font (size 0.8 0.8) (thickness {self._stroke(0.13):g})))\n'
             f'\t\t)\n'
             f'\t\t(property "Value" "{_escape(value)}"\n'
             f'\t\t\t(at 0 0 {prot})\n'
@@ -890,17 +938,77 @@ class Board:
             f'\t)'
         )
 
-    def silk_text(self, contents: str, x: float, y: float, size: float = 1.5, layer: str = "F.SilkS") -> None:
+    def _stroke(self, t: float) -> float:
+        return max(t, self.silk_stroke_min)
+
+    def _widen_silk(self, child: str, tag: str, x: float, y: float, rot: float) -> str:
+        """A footprint's silkscreen graphic with its stroke raised to silk_stroke_min (the
+        library's outlines are 0.12 mm in KiCad's stock footprints), unless the wider stroke
+        would carry it over the board's outer edge (0, 0, width, height) where the library's
+        stroke stays on the board: that graphic keeps the library's width. Moving it in
+        instead makes KiCad report the footprint as no longer the library's
+        (lib_footprint_mismatch), and widening it in place adds a silk_edge_clearance item.
+        J19's two side lines, which end 0.06 mm from the back edge, are the one case."""
+        m = _STROKE_WIDTH_RE.search(child)
+        if not m:
+            return child
+        old_w = float(m.group(2))
+        new_w = max(old_w, self.silk_stroke_min)
+        if new_w == old_w:
+            return child
+        if tag in ("fp_line", "fp_rect", "fp_poly"):
+            lo, hi = old_w / 2 - 1e-9, new_w / 2
+            for mm in _SILK_PT_RE.finditer(child):
+                ax, ay = place_point(x, y, rot, float(mm.group(2)), float(mm.group(3)))
+                if any(lo <= d < hi for d in (ax, self.width - ax, ay, self.height - ay)):
+                    return child
+        return child[:m.start(2)] + _fmt(new_w) + child[m.end(2):]
+
+    def silk_text(self, contents: str, x: float, y: float, size: float = 1.5, layer: str = "F.SilkS",
+                  justify: str = "") -> None:
         """An on-board documentation note (e.g. the isolation-barrier warning silkscreened
-        right next to the slot it describes)."""
+        right next to the slot it describes). On B.SilkS the text is mirrored, so that it
+        reads from the back; `justify` ("left", "right", "bottom", ...) as KiCad's."""
+        words = justify.split() + (["mirror"] if layer.startswith("B.") else [])
+        just = f" (justify {' '.join(words)})" if words else ""
         self.graphics_text.append(
             f'\t(gr_text "{_escape(contents)}"\n'
             f'\t\t(at {x} {y} 0)\n'
             f'\t\t(layer "{layer}")\n'
             f'\t\t(uuid "{uid()}")\n'
-            f'\t\t(effects (font (size {size} {size}) (thickness {size * 0.15:.3f})))\n'
+            f'\t\t(effects (font (size {size} {size}) (thickness {self._stroke(size * 0.15):.3f})){just})\n'
             f'\t)'
         )
+
+    def silk_shapes(self, shapes: list[tuple], layer: str) -> None:
+        """Filled silkscreen artwork from silk_art.board_shapes(): polygons (with any
+        counters already cut in) and disks filled, with no outline stroke, so the ink is
+        exactly the art's outline; the open circle as a stroked circle; the square filled."""
+        assert layer in ("F.SilkS", "B.SilkS"), layer
+        for s in shapes:
+            kind = s[0]
+            if kind == "poly":
+                body = " ".join(f"(xy {_fmt(x)} {_fmt(y)})" for x, y in s[1])
+                self.graphics_text.append(
+                    f'\t(gr_poly\n\t\t(pts {body})\n'
+                    f'\t\t(stroke (width 0) (type solid))\n\t\t(fill yes)\n'
+                    f'\t\t(layer "{layer}")\n\t\t(uuid "{uid()}")\n\t)')
+            elif kind in ("disk", "ring"):
+                _, cx, cy, r = s[:4]
+                width, fill = (s[4], "no") if kind == "ring" else (0, "yes")
+                self.graphics_text.append(
+                    f'\t(gr_circle\n\t\t(center {_fmt(cx)} {_fmt(cy)})\n'
+                    f'\t\t(end {_fmt(cx + r)} {_fmt(cy)})\n'
+                    f'\t\t(stroke (width {_fmt(width)}) (type solid))\n\t\t(fill {fill})\n'
+                    f'\t\t(layer "{layer}")\n\t\t(uuid "{uid()}")\n\t)')
+            elif kind == "rect":
+                _, x0, y0, x1, y1 = s
+                self.graphics_text.append(
+                    f'\t(gr_rect\n\t\t(start {_fmt(x0)} {_fmt(y0)})\n\t\t(end {_fmt(x1)} {_fmt(y1)})\n'
+                    f'\t\t(stroke (width 0) (type solid))\n\t\t(fill yes)\n'
+                    f'\t\t(layer "{layer}")\n\t\t(uuid "{uid()}")\n\t)')
+            else:
+                raise ValueError(f"unknown silk shape {kind!r}")
 
     # -- assembly ----------------------------------------------------------
 
@@ -968,24 +1076,32 @@ class Board:
 )
 """
 
+    def _stackup_thickness(self) -> float:
+        """The board thickness the stack-up adds up to, as pcbnew computes it on save (the
+        sum of every layer's `(thickness ...)`), so the file is as pcbnew writes it."""
+        return round(sum(float(t) for t in re.findall(r"\(thickness ([0-9.]+)\)",
+                                                      self.stackup)), 6)
+
     def _render_four_layer(self, net_lines: str) -> str:
         """The same file as render()'s, with In1.Cu and In2.Cu declared as plane layers.
 
-        No `(stackup ...)` block is written, deliberately. The two-layer block above states
-        one dielectric, and its thickness follows from the board's: 1.6 less the copper and
-        the mask. A four-layer board has three dielectrics, and how 1.6 mm is divided among
-        them is the fabricator's build, which the breakout's sources do not give
-        (hardware/breakout/constraints.md, S-3 and Open question 8). pcbnew derives a
-        default stack-up from the layer count and `(general (thickness ...))` when a board
-        has none, and that default is not design data. Layer numbers are KiCad's own for
-        this file format: F.Cu 0, B.Cu 2, In1.Cu 4, In2.Cu 6.
+        A four-layer board has three dielectrics, and how its thickness is divided among
+        them is the fabricator's build. So the `(stackup ...)` block is written only when
+        the caller gives one (`self.stackup`, from four_layer_stackup(), with the
+        fabricator's figures and their source); with none, pcbnew derives a default from
+        the layer count and `(general (thickness ...))`, and that default is not design
+        data. The breakout gives one since the user chose the fab and its build
+        (2026-12-05; hardware/breakout/constraints.md, S-3). Layer numbers are KiCad's own
+        for this file format: F.Cu 0, B.Cu 2, In1.Cu 4, In2.Cu 6.
         """
+        thickness = self._stackup_thickness() if self.stackup else 1.6
+        stackup = self.stackup
         return f"""(kicad_pcb
 \t(version 20241229)
 \t(generator "wl-sync-gen")
 \t(generator_version "10.0")
 \t(general
-\t\t(thickness 1.6)
+\t\t(thickness {thickness:g})
 \t\t(legacy_teardrops no)
 \t)
 \t(paper "A2")
@@ -1014,7 +1130,7 @@ class Board:
 \t\t(33 "B.Fab" user)
 \t)
 \t(setup
-\t\t(pad_to_mask_clearance 0)
+{stackup}\t\t(pad_to_mask_clearance 0)
 \t\t(allow_soldermask_bridges_in_footprints no)
 \t\t(tenting front back)
 \t)
