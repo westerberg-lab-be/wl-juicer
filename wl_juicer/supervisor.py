@@ -1146,7 +1146,7 @@ def _status_line(s: SupervisorState, inputs: ArmInputs, loop: LoopState,
                  revs: RevolutionMonitor, battery: BatteryMonitor, now_ms: int,
                  build: BuildInfo, packs: tuple[BatteryMonitor, BatteryMonitor]):
     """Step 7 of supervisor_tick: (line or None, report_seq, last_report_ms, last_report_key,
-    report_seen) after this tick. The counts saturate at 2**32 - 1, which plan Task 11 (H-2)
+    report_seen) after this tick. The counts saturate at 2**32 - 1, which plan Task 12 (H-2)
     bounds."""
     armed = arm_sw and inputs.gate_open
     now_why = report_why(inputs, loop, player, armed)

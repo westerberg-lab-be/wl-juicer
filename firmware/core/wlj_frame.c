@@ -11,6 +11,8 @@ size_t wlj_sizeof_config(void) { return sizeof(wlj_config_t); }
 
 size_t wlj_sizeof_segment(void) { return sizeof(wlj_segment_t); }
 
+size_t wlj_frame_max_segments(void) { return WLJ_FRAME_MAX_SEGMENTS; }
+
 /* The pulse count of each field, or false for a frame config_frame is never asked for. */
 static bool frame_fields(const wlj_config_t *config, uint8_t gen, uint32_t counts[WLJ_FIELDS])
 {

@@ -144,7 +144,12 @@ def test_the_mirror_field_order_round_trips_through_the_c(core):
     assert c_format(core, r) == format_status_line(r)
 
 
-def test_the_longest_frame_and_cfg_text_fit_the_c_buffers():
+def test_the_longest_frame_and_cfg_text_fit_the_c_buffers(core):
+    """The two C-only sizes, read from the C itself (the cfg array's own sizeof, which padding
+    in wlj_report_t cannot hide; Task 11 review 1, M-5), are exactly what the Python's longest
+    frame and longest configuration text need."""
+    assert core.wlj_sizeof_report_cfg() == CFG_TEXT_CAP
+    assert core.wlj_frame_max_segments() == FRAME_MAX_SEGMENTS
     longest = max(len(config_frame(c, g)) for c, g in frame_vectors())
     assert longest == FRAME_MAX_SEGMENTS
     assert max(len(config_text(c, s)) for c, s in config_text_vectors()) == CFG_TEXT_CAP - 1
@@ -421,7 +426,7 @@ def test_a_config_text_that_does_not_fit_is_refused_and_touches_nothing(core):
 # ---------------------------------------------------------------------------
 
 def _fw_check(version: str) -> int:
-    env = dict(os.environ, FW_VERSION=version)
+    env = dict(os.environ, WLJ_FW_VERSION=version)
     return subprocess.run(["make", "-s", "-C", str(FIRMWARE), "check-fw"], env=env,
                           capture_output=True).returncode
 
@@ -460,6 +465,14 @@ def test_the_core_compiles_freestanding_for_cortex_m0plus(tmp_path):
     assert r.returncode == 0, r.stderr
 
 
+# libgcc's integer helpers (the ARM run-time ABI): 32-bit division, and 64-bit multiply,
+# division and shifts. Nothing floating-point, and nothing that copies or clears memory.
+LIBGCC_INTEGER_HELPERS = frozenset({
+    "__aeabi_uidiv", "__aeabi_uidivmod", "__aeabi_idiv", "__aeabi_idivmod", "__aeabi_lmul",
+    "__aeabi_uldivmod", "__aeabi_ldivmod", "__aeabi_llsl", "__aeabi_llsr", "__aeabi_lasr",
+})
+
+
 def _nm_symbols(objs, *flags) -> set[str]:
     out = subprocess.run([ARM_NM, "-P", *flags, *objs], capture_output=True, text=True,
                          check=True).stdout
@@ -469,11 +482,13 @@ def _nm_symbols(objs, *flags) -> set[str]:
 
 @pytest.mark.skipif(ARM_GCC is None or ARM_NM is None, reason=NO_ARM_GCC)
 def test_the_cortex_m0plus_objects_call_nothing_outside_the_core(tmp_path):
-    """No libc, and no memcpy or memset the compiler might emit for a loop or a struct copy:
-    every symbol the objects use they define, at -O2 and -Os, except libgcc's run-time ABI
-    helpers (__aeabi_*): the Cortex-M0+ has no divide instruction and no 64-bit multiply, so
-    every division, and the battery figure's uint64 product and quotient, is a call into libgcc,
-    which every arm-none-eabi-gcc link carries. That is the compiler's own library, not libc."""
+    """No libc, no float, and no memcpy or memset the compiler might emit for a loop or a
+    struct copy: every symbol the objects use they define, at -O2 and -Os, except libgcc's
+    integer helpers. The Cortex-M0+ has no divide instruction and no 64-bit multiply, so every
+    division, and the battery figure's uint64 product and quotient, is a call into libgcc,
+    which every arm-none-eabi-gcc link carries. The allowed set is named, not a prefix:
+    `__aeabi_*` also covers soft-float (__aeabi_fmul, __aeabi_ui2d, ...) and the EABI
+    memcpy/memset/memclr, which the core must never need (Task 11 review 1, M-1)."""
     for opt in ("-O2", "-Os"):
         for old in tmp_path.glob("*.o"):
             old.unlink()
@@ -482,5 +497,4 @@ def test_the_cortex_m0plus_objects_call_nothing_outside_the_core(tmp_path):
         objs = sorted(str(p) for p in tmp_path.glob("*.o"))
         external = (_nm_symbols(objs, "--undefined-only")
                     - _nm_symbols(objs, "--defined-only", "--extern-only"))
-        assert {s for s in external if not s.startswith("__aeabi_")} == set(), (
-            f"{opt}: {sorted(external)}")
+        assert external - LIBGCC_INTEGER_HELPERS == set(), f"{opt}: {sorted(external)}"

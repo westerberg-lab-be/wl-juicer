@@ -218,5 +218,10 @@ size_t wlj_sizeof_segment(void);
 size_t wlj_sizeof_arm_inputs(void);
 size_t wlj_sizeof_report(void);
 size_t wlj_sizeof_constants(void);
+/* The two C-only sizes, as the C actually has them: the bytes of wlj_report_t's cfg array (the
+ * longest configuration text and its NUL; padding in wlj_report_t would hide a drift from
+ * wlj_sizeof_report), and WLJ_FRAME_MAX_SEGMENTS (the longest frame). */
+size_t wlj_sizeof_report_cfg(void);
+size_t wlj_frame_max_segments(void);
 
 #endif /* WLJ_CORE_H */

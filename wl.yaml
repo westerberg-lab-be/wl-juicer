@@ -182,6 +182,7 @@ third_party:
     why: >-
       The target compiler for the STM32G030's Cortex-M0+. Today it only
       cross-compiles the C core freestanding and checks it calls nothing
-      outside itself but libgcc's arithmetic helpers (tests/test_c_core_pure.py,
-      skipped where it is missing); plan 2026-11-07 Task 13 builds the image
+      outside itself but libgcc's integer arithmetic helpers, with its binutils'
+      arm-none-eabi-nm (tests/test_c_core_pure.py, skipped where it is
+      missing); plan 2026-11-07 Task 13 builds the image
       with it, and Task 17 settles any version constraint.

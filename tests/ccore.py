@@ -71,6 +71,8 @@ _SIGNATURES = {
     "wlj_sizeof_report": ([], c_size_t),
     "wlj_sizeof_constants": ([], c_size_t),
     "wlj_constants_count": ([], c_size_t),
+    "wlj_sizeof_report_cfg": ([], c_size_t),
+    "wlj_frame_max_segments": ([], c_size_t),
     "wlj_preset_from_samples": ([c_uint16], c_uint16),
     "wlj_preset_is_legal": ([c_uint16], c_bool),
     "wlj_withheld_by": ([POINTER(ArmInputsC)], c_uint8),

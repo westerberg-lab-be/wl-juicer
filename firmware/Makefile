@@ -3,7 +3,7 @@
 #   make -C firmware host       the C core as a host shared library, which tests/ccore.py loads
 #                               with ctypes and holds to the Python policy
 #   make -C firmware cross      the C core's objects for the Cortex-M0+ (arm-none-eabi-gcc)
-#   make -C firmware check-fw   refuse FW_VERSION unless the status line can carry it
+#   make -C firmware check-fw   refuse WLJ_FW_VERSION unless the status line can carry it
 #   make -C firmware clean
 #
 # Task 13 adds the target image to this file.
@@ -49,15 +49,16 @@ $(CROSS_DIR)/%.o: $(CORE_DIR)/%.c $(CORE_HDR) Makefile
 	$(ARM_CC) $(CROSS_CFLAGS) -c -o $@ $<
 
 # The status line carries fw= as 1 to 32 of [0-9A-Za-z.+_-] (status_link.fw_version_fits); a
-# build whose version it cannot carry stops here, not at the first line. FW_VERSION is read from
-# the environment by the shell, never expanded by make.
+# build whose version it cannot carry stops here, not at the first line. WLJ_FW_VERSION is the
+# variable Task 13's `make target` embeds in wlj_fw_id, and `target` depends on this check. The
+# shell reads it, from the environment or make's command line; make never expands it.
 check-fw:
-	@v="$${FW_VERSION-}"; \
+	@v="$${WLJ_FW_VERSION-}"; \
 	case "$$v" in \
 	  ''|*[!0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.+_-]*) \
-	  echo "FW_VERSION must be 1-32 of [0-9A-Za-z.+_-]" >&2; exit 1;; esac; \
+	  echo "WLJ_FW_VERSION must be 1-32 of [0-9A-Za-z.+_-]" >&2; exit 1;; esac; \
 	if [ $${#v} -gt 32 ]; then \
-	  echo "FW_VERSION must be 1-32 of [0-9A-Za-z.+_-], got $${#v} characters" >&2; exit 1; fi
+	  echo "WLJ_FW_VERSION must be 1-32 of [0-9A-Za-z.+_-], got $${#v} characters" >&2; exit 1; fi
 
 clean:
 	rm -rf $(BUILD)

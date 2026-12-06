@@ -10,6 +10,8 @@
 
 size_t wlj_sizeof_report(void) { return sizeof(wlj_report_t); }
 
+size_t wlj_sizeof_report_cfg(void) { return sizeof(((wlj_report_t *)0)->cfg); }
+
 static uint8_t crc8_byte(uint8_t crc, uint8_t byte)
 {
     uint32_t c = (uint32_t)crc ^ byte;
