@@ -2299,7 +2299,10 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
   higher than VDD +0.3 V, the internal pull-up and pull-down resistors must be disabled". So
   Task 9 delivers `ARM_GATE_TAP_MCU` (PB14) at 3.3 V levels, or this task uses an external
   pull-down instead. This is the same clause as parent spec §6.4 precondition (h), which covers
-  PB6's boot-loader pull-up against a powered ABD05.
+  PB6's boot-loader pull-up against a powered ABD05. **Settled by Task 9 (2026-12-06):** the tap
+  is a +3V3 SN74LVC3G34 through 1 kΩ, on the MCU's own `+3V3`, so PB14 never exceeds VDD and the
+  internal pull-down is used. Against 1 kΩ an RPD of 25–55 kΩ holds a HIGH at
+  ≥ 0.96 × (VDD − 0.1 V), above VIH = 0.7 VDD (DS12991 Rev 6 Table 48).
 - **The DIP read:** `PRESET_LOAD` 1 then 0, then 16 rounds of sample, CLK 1, CLK 0. Each phase is
   at least 1 µs, sized against the 74HC165's timing through the HCT04 stages (cite it).
 - **STEP:** a 16-bit timer in external clock mode on Task 8's pin; its `CNT` is read each tick.

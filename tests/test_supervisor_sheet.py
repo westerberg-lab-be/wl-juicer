@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_netlist import GEN, build_graph
+from tests.test_netlist import GEN, SHEETS, _symbol_blocks, build_graph
 
 REPO_ROOT = Path(__file__).parents[1]
 PINS = json.loads((REPO_ROOT / "hardware" / "mcu" / "stm32g030c8_pins.json").read_text())
@@ -294,3 +294,27 @@ def test_the_taps_reach_the_mcu_at_3v3_levels(graph, mcu):
                     if graph.pin_type[(buf, p)] == "power_in"}
         assert supplies == {"+3V3", "GND"}, (buf, supplies)
         assert resistor_between(graph, tap, net)
+
+
+def _resistor_value_ohms(ref):
+    """A placed resistor's Value, in ohms, read from the generated sheets ('100k' -> 100000)."""
+    for path in sorted(SHEETS.glob("*.kicad_sch")):
+        for block in _symbol_blocks(path.read_text()):
+            if f'(property "Reference" "{ref}"' in block:
+                value = re.search(r'\(property "Value" "([^"]+)"', block).group(1)
+                m = re.fullmatch(r"(\d+(?:\.\d+)?)([kM]?)(?:R|\b.*)?", value)
+                assert m, f"{ref}'s Value {value!r} is not a resistance"
+                return float(m.group(1)) * {"": 1, "k": 1e3, "M": 1e6}[m.group(2)]
+    raise AssertionError(f"{ref} is on no sheet")
+
+
+def test_a_broken_gate_tap_reads_closed(graph):
+    """Task 9 review 1, M-1 (ruling F-R19). wl_juicer/supervisor.py gate_open_from_level()
+    claims an open trace into the buffer reads closed. That rests on one resistor from ARM_GATE_X
+    to GND (gen_juicer_sequencer.py _place_taps()): the LVC input leaks at most 5 uA (TI
+    SCES366L Sec.6.5, II), so the floating input sits at most 5 uA x R, and R <= 100k keeps
+    that <= 0.5 V, under VIL = 0.8 V at VCC 3.0-3.6 V (Sec.6.3)."""
+    pulls = [r for r, lib in graph.lib_id.items() if lib == "Device:R"
+             and {graph.pin_net[(r, p)] for p in graph.comp_pins[r]} == {"ARM_GATE_X", "GND"}]
+    assert len(pulls) == 1, f"ARM_GATE_X has {len(pulls)} resistors to GND: {pulls}"
+    assert _resistor_value_ohms(pulls[0]) <= 100e3, (pulls[0], _resistor_value_ohms(pulls[0]))

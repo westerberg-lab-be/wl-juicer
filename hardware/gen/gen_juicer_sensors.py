@@ -896,8 +896,11 @@ def _place_taps_in(sch, refs):
     output, driving against the buffer, sources or sinks 3.3 V / 1k = 3.3 mA, well inside the
     LVC's +-50 mA continuous output rating (SCES366L Sec.6.1). It is passive, so
     tests/test_netlist.py's walk crosses it and stops at the buffer's output pin. Its delay is
-    1k x (CIO 5 pF, DS12991 Table 48, plus trace) ~ 15 ns, nothing against a 1 kHz STEP read by
-    a timer whose external clock may run to fTIMxCLK / 2 (Table 62).
+    1k x (CIO 5 pF, DS12991 Table 48, plus trace) ~ 15 ns, nothing against a 1 kHz STEP read on
+    ETR in external clock mode 2, whose limit is RM0454 Rev 5 Sec.16.3.3 (p.451): "the maximum
+    frequency which can be correctly captured by the counter is at most 1/4 of TIMxCLK
+    frequency" (ETRP, after the ETPS prescaler; Sec.16.4.3 TIMx_SMCR.ETPS says the same). DS12991
+    Table 62's fEXT <= fTIMxCLK / 2 is the CH1-CH4 limit and does not apply to ETR.
     """
     out = {}
     for k, tap in enumerate(("STEP_TAP", "ARM_GATE_TAP")):

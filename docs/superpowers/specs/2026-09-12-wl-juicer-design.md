@@ -2347,7 +2347,9 @@ no information, or to be disturbed by the board that powers it.
   `ABD_IN`. Every other USART TX pin has the same loader pull-up (PA2, PA9), so PB6 stays.
   **The same rule binds firmware plan Task 9/14's `ARM_GATE_TAP_MCU` on PB14:** Task 14's
   internal pull-down is not allowed if Task 9's tap can reach PB14 above VDD + 0.3 V. Task 9
-  delivers it at 3.3 V levels, or Task 14 uses an external pull-down.
+  delivers it at 3.3 V levels, or Task 14 uses an external pull-down. **Settled by Task 9
+  (2026-12-06):** the tap is a +3V3 SN74LVC3G34 (TI SCES366L) through 1 kΩ, and the buffer's VCC
+  is the MCU's own `+3V3`, so PB14 never exceeds VDD and Task 14 uses the internal pull-down.
 
 **Fallback if the quote is unacceptable.** The decision to revisit is decision 8 (ultrasonic
 vs. optical), not the rest of the design. An Introtek equivalent (BD8/BD9 or MABS) drops

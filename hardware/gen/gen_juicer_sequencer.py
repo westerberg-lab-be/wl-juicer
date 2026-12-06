@@ -5695,6 +5695,15 @@ def _place_taps(sch, refs):
                   footprint=FOOTPRINT_C_SMALL)
     pull = two_pin(sch, "Device", "R", "R", "100k", X_TAP_BUF + SAT_DX, Y_TAP_BUF + 2 * TAP_DY,
                    "ARM_GATE_X", "GND", footprint=FOOTPRINT_R)
+    # Task 9 review 1, M-2 (ruling F-R19): the pull-down's placement is a layout constraint, so
+    # it is on the sheet, where layout reads, and not only in this docstring. The designators
+    # are the ones just placed, so the note cannot name a part that has moved.
+    note_block(sch, [
+        "SUPERVISOR TAPS (firmware plan Task 9). PLACEMENT RULE for layout:",
+        f"{pull} (100k, ARM_GATE_X to GND) sits AT {ref} pin 3 (2A), on the buffer side of any trace that can open.",
+        f"Placed near the AND gate instead, an open between {pull} and {ref} floats an LVC input and the gate tap can read open.",
+        "The 1k series resistors on the supervisor's sheet (STEP_TAP, ARM_GATE_TAP) may sit anywhere.",
+    ], X_TAP_BUF + 2 * SAT_DX, Y_TAP_BUF)
     refs["tap_buffer_u"] = ref
     refs["tap_buffer_decouple_c"] = cap
     refs["arm_gate_tap_pull_down_r"] = pull
