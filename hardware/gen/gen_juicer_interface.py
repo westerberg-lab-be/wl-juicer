@@ -65,6 +65,14 @@ side (U1's phototransistor, R3, U2, U3, R7, U4's LED) stays on GND. The power sh
 Mohm, its 10 nF and the four feedthroughs are untouched. tests/test_isolation_boundary.py
 checks it as topology; NOTE8 says it on-sheet.
 
+FIX ROUND 1 OF STEP 9f (task-9f-review-1.md; rulings R-L61, R-L62): U1 and U4 are Rank GB,
+the one rank Toshiba guarantees at the input's ~1 mA (TLP291_RANK); each line carries a
+shell-referenced TVS beside its BAT54 (shell_tvs(), CDSOD323-T08L), because spec Sec.7.5
+states the 8 kV panel threat and the BAT54's 30 V was otherwise the binding positive
+rating; the witness bound is derived from VCE(sat)'s 0.3 V guarantee against wl-sync's
+0.8 V V_IL (_place_output_driver()); NT1/NT2 leave the BOM (net_ties_out_of_bom()); and
+the net ties' landing at their own shells is a geometric layout rule, not a DRC fact.
+
 CONTRACT_NETS is exactly the five nets task-6-brief.md's coordinator-supplied "Exact
 values" section names -- not the brief's own, narrower "Interfaces: Produces: REWARD_IN"
 line, which omits WITNESS_OUT (this sheet's OTHER produced net, the mux's output) because
@@ -125,6 +133,7 @@ WIT_RTN = "WIT_RTN"   # J2 (Witness out): the witness phototransistor's emitter 
 FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
 FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"
 FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"                 # BAT54,215 (1 A, 2 NC, 3 K)
+FOOTPRINT_SOD323 = "Diode_SMD:D_SOD-323"   # CDSOD323-T08L: pad 1 = cathode (the band)
 FOOTPRINT_SOIC4 = "Package_SO:SOIC-4_4.55x2.6mm_P1.27mm"      # TLP291 -- its own stock Footprint
 FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"     # 74HC14 -- NO stock Footprint
 # property on this symbol (checked: blank) -- same TI SN74HCT14D package wl-sync's own
@@ -182,7 +191,8 @@ X_NT1, Y_NT1 = GRID(132.08), Y_ROW0      # NT1: RWD_RTN -> CHASSIS at J1's shell
 Y_ROW1 = GRID(1 * ROW_PITCH)
 X_D1, Y_D1 = GRID(20), Y_ROW1            # D1: BAT54 reverse clamp on RWD_IN_PROT (Step 9f)
 X_R2, Y_R2 = GRID(60.96), Y_ROW1         # R2: 3.6k LED current-set resistor
-X_U1, Y_U1 = GRID(101.6), Y_ROW1         # U1: TLP291(Y,E), input opto
+X_U1, Y_U1 = GRID(101.6), Y_ROW1         # U1: TLP291(GB,E), input opto
+X_TVS1, Y_TVS1 = GRID(142.24), Y_ROW1    # TVS1: CDSOD323-T08L beside D1 (Step 9f, R-L62)
 
 # Row 2: pull-up + 74HC14 Schmitt (7 units stacked) -> REWARD_IN. Private row: 7 units at
 # GATE_DY=12.7mm reach ~88.9mm, well inside ROW_PITCH=101.6mm before Row 3 begins.
@@ -204,6 +214,7 @@ Y_ROW4 = GRID(4 * ROW_PITCH)
 X_R7, Y_R7 = GRID(20), Y_ROW4            # R7: 470R LED current-set resistor (output side)
 X_U4, Y_U4 = GRID(60.96), Y_ROW4         # U4: TLP291, output opto (isolated driver)
 X_D2, Y_D2 = GRID(101.6), Y_ROW4         # D2: BAT54 reverse clamp on WITNESS_DRV (Step 9f)
+X_TVS2, Y_TVS2 = GRID(142.24), Y_ROW4    # TVS2: CDSOD323-T08L beside D2 (Step 9f, R-L62)
 
 # Row 5: witness output panel -- series R, ferrite, BNC. Own private row.
 Y_ROW5 = GRID(5 * ROW_PITCH)
@@ -270,21 +281,23 @@ def reverse_clamp(sch, x, y, net_line, net_rtn):
     What it does: if the line goes below the shell, it conducts and holds the line within
     one VF of the shell (Table 7: <= 0.8 V even at 100 mA). On the input that keeps the
     TLP291 LED's reverse voltage under its VR = 5 V (Toshiba TLP291 data sheet 2014-09-22,
-    p.2); on the witness it keeps the phototransistor's emitter-collector voltage under
-    VECO = 7 V (same page). In normal operation it is reverse-biased by the line's own
-    0-5 V and leaks at most 2 uA (Table 7, at 25 V) -- 0.2 % of the 1.03 mA LED current.
+    p.3, Absolute Maximum Ratings); on the witness it keeps the phototransistor's
+    emitter-collector voltage under VECO = 7 V (same table). In normal operation it is
+    reverse-biased by the line's own 0-5 V and leaks at most 2 uA (Table 7, at 25 V) --
+    0.2 % of the 1.03 mA LED current.
 
-    NO OVER-VOLTAGE CLAMP IS FITTED, because no document gives a reason for one. The input
-    line is driven by wl-sync's 74HCT32 through R203: TI SCLS064G (Oct 2022) gives VO 0 to
-    VCC and VCC <= 5.5 V (recommended operating conditions), so the line never exceeds 5.5
-    V above wl-sync's DGND, which is this shell. At 5.5 V the LED takes (5.5 - 1.1) / 3700
-    = 1.2 mA against IF 50 mA, and this diode sees 5.5 V reverse against VR 30 V. The
-    witness line is pulled up by wl-sync to its own +5 V and clamped there by its own
-    BAT54S (spec Sec.2.3); the phototransistor's VCEO is 80 V. A positive clamp to CHASSIS
-    would need a zener or TVS chosen against a threat no source document states (ESD at
-    the panel is the only candidate, and it is spec Sec.14's open item, not a datasheet
-    figure). Placed with the stock Diode:BAT54W symbol (1 A / 2 NC / 3 K, the same as
-    the SOT23 part) on a SOT-23 footprint -- the sequencer's damping diodes' precedent.
+    POSITIVE TRANSIENTS ARE shell_tvs()'s JOB (fix round 1, ruling R-L62). Normal drive
+    never stresses this diode: the input line is wl-sync's 74HCT32 through R203, VO 0 to
+    VCC with VCC <= 5.5 V (TI SCLS064G, Oct 2022, recommended operating conditions), and
+    the witness line is wl-sync's pull-up to its own +5 V. But spec Sec.7.5 ES-001 states
+    the panel threat -- 8 kV IEC 61000-4-2 -- and a positive strike on either centre pin
+    meets this diode reverse-biased at VR 30 V (Table 5; no avalanche or ESD rating).
+    Without a TVS that 30 V is the binding positive rating on both lines (RWD_IN_PROT
+    follows the line through R1's 100 ohm; on the witness this diode is across U4, below
+    its 80 V VCEO). An earlier version of this docstring said no source states a threat;
+    Sec.7.5 does, so each line now carries a shell-referenced TVS beside this diode.
+    Placed with the stock Diode:BAT54W symbol (1 A / 2 NC / 3 K, the same as the SOT23
+    part) on a SOT-23 footprint -- the sequencer's damping diodes' precedent.
     """
     ref = sch.next_ref("D")
     pins = sch.place("Diode", "BAT54W", ref, CLAMP_MPN, x, y, footprint=FOOTPRINT_SOT23,
@@ -299,17 +312,73 @@ def reverse_clamp(sch, x, y, net_line, net_rtn):
     return ref
 
 
+TVS_MPN = "CDSOD323-T08L"  # Bourns CDSOD323-TxxLC TVS Diode Series data sheet, REV. 04/25/23
+# (fetched 2026-12-06 from the URL DigiKey lists; DigiKey 2026-12-06: Active, 11 587 in
+# stock). p.1, Electrical & Thermal Characteristics, column "Uni- T08L": working peak
+# voltage VWM 8.0 V; minimum breakdown VBR 8.5 V at 1 mA; maximum clamping VC 13.4 V at
+# IP = 1 A; typical clamping 18.3 V at 15 A (8/20 us); maximum leakage ID 2 uA at VWM;
+# typical capacitance 1.0 pF at 0 V, 1 MHz; peak pulse power 350 W (8/20 us). ESD per IEC
+# 61000-4-2: contact +-8 kV minimum (+-30 kV maximum), air +-15 kV minimum. Note 3:
+# "Unidirectional only: Positive potential is applied from pin 1 to 2", and p.3: the
+# polarity band marks the cathode -- so pin 1 is the cathode, as on KiCad's D_SOD-323
+# (pad 1) and Device:D_Zener (pin 1 = K). p.3 recommended land: 0.8 x 0.5 mm pads, 1.4 mm
+# apart (KiCad's D_SOD-323: pad centres 2.1 mm apart).
+
+
+def shell_tvs(sch, x, y, net_line, net_rtn):
+    """FIX ROUND 1 (ruling R-L62): one unidirectional TVS per BNC line, beside that line's
+    reverse_clamp(), cathode on the line, anode on the loop's own return -- so a strike
+    returns to the shell through the same net tie as the clamp, never through GND.
+
+    Chosen against R-L62's four questions, every answer from TVS_MPN's data sheet:
+      * standoff: VWM 8.0 V >= 5.5 V, the most either line carries in normal operation
+        (the 74HCT32's VCC maximum; wl-sync's pull-up rail is +5 V);
+      * IEC 61000-4-2: rated +-8 kV contact, the level spec Sec.7.5 ES-001 names;
+      * leakage: <= 2 uA at VWM = 8 V, so no more at the lines' <= 5.5 V. Against the
+        input LED's 1.03 mA (0.68 mA at the kiosk) that is <= 0.3 %; on the witness it
+        adds <= 2 uA to the pull-up's load while HIGH and nothing measurable while LOW
+        (hardware/spice/bnc_loops.py models it as 2 uA at 5.5 V);
+      * capacitance: 1.0 pF typical (no maximum is published). Against R1/R8's 100 ohm
+        that is a 0.1 ns time constant; neither line has an edge that fast to keep.
+    The clamp it buys: 13.4 V maximum at 1 A and 18.3 V typical at 15 A (8/20 us), both
+    below the BAT54's 30 V VR and far below U4's 80 V VCEO; on the input the LED is then
+    forward-biased through R2's 3.6k (a few mA for nanoseconds). What the sheet does NOT
+    have is a clamping voltage under the IEC waveform itself (its first peak is ~30 A at
+    8 kV) -- the data sheet states the rating, not the residual, so the BAT54's 30 V during
+    that first nanosecond is covered by the TVS's rating and placement (ES-001), not by a
+    number. Placed on the stock Device:D_Zener symbol (pin 1 = K, pin 2 = A), the
+    unidirectional-suppressor drawing, with the part's own value; reference prefix "TVS"
+    so the sequencer sheet's committed D4.. references do not move.
+    """
+    ref = sch.next_ref("TVS")
+    pins = sch.place("Device", "D_Zener", ref, TVS_MPN, x, y, footprint=FOOTPRINT_SOD323,
+                     extra_props={"Description": "TVS, line to this loop's own shell "
+                                                 "(Bourns CDSOD323-TxxLC REV. 04/25/23; "
+                                                 "SOD-323, pin 1 = K = band)"})
+    px, py = pin_pos(x, y, pins["1"])
+    sch.label(net_line, px, py)
+    px, py = pin_pos(x, y, pins["2"])
+    sch.label(net_rtn, px, py)
+    return ref
+
+
 FOOTPRINT_NET_TIE = "NetTie:NetTie-2_SMD_Pad2.0mm"  # KiCad 10's stock 2-pad tie, 2 mm
 # pads: the clamp's surge current returns through it, so the wider of the two SMD ties.
 
 
 def shell_tie(sch, x, y, net_rtn):
     """STEP 9f (ruling R-L60 (1)): one loop's return joins CHASSIS here and nowhere else.
-    A net tie (Device:NetTie_2) keeps `net_rtn` a separate net in the layout, so DRC lets
-    it touch CHASSIS copper only at this part's pads -- and plan Task 12 places those pads
-    ON the BNC's own shell pad. A plain CHASSIS label would let layout land the loop on
-    any chassis copper, including the other BNC's shell or the 1 Mohm bond's pad, and
-    the two loops' currents would then share copper on their way out."""
+    A net tie (Device:NetTie_2) keeps `net_rtn` a separate net in the layout. That is all
+    DRC can hold: it confines `net_rtn` copper to touching CHASSIS at this part's pads, and
+    says nothing about WHERE those pads sit -- next to the other BNC, by the 1 Mohm bond's
+    pad, or in a CHASSIS pour that floods both shells all satisfy it. The landing is a
+    geometric rule (plan Task 12, checked by tests/test_placement.py, required there):
+    this part's CHASSIS pad joins its own BNC's shell pad by a dedicated track of at most
+    5 mm, and no CHASSIS zone connects that pad except through the track. A plain CHASSIS
+    label would not even give layout the separate net to hold to that rule. NOT IN THE
+    BOM: the tie is copper, not a part -- main() sets the placed instance to in_bom no
+    (Sch.place() writes yes for every part, and the vendored kicad_sch.py is not edited).
+    """
     ref = sch.next_ref("NT")
     pins = sch.place("Device", "NetTie_2", ref, "NetTie_2", x, y, footprint=FOOTPRINT_NET_TIE,
                      extra_props={"Description": f"{net_rtn} to CHASSIS at its own BNC "
@@ -321,20 +390,24 @@ def shell_tie(sch, x, y, net_rtn):
     return ref
 
 
-TLP291_RANK = "(Y,E)"  # FIX ROUND 1 (coordinator review): Toshiba's own ordering
-# convention (TLP291 datasheet 2014-09-22, p.2 Note1: "Specify both the part number and
-# a rank in this format when ordering (e.g.) rank GB: TLP291 (GB,E" -- closed here with a
-# trailing ")" for a clean schematic Value field; Toshiba's own catalogue notation leaves
-# it open) -- Rank Y (marking
-# "YE") is the CHEAPEST rank that still carries a GUARANTEED minimum: CTR 50-150% at
-# IF=5mA, VCE=5V, Ta=25C (same table, p.2). Ordering the bare, unranked part risks any
-# CTR in the full 50-400% band with no guarantee which; Rank Y pins the FLOOR this
-# sheet's own margin arithmetic below is computed against. "E" = RoHS-compatible (Note4);
-# a TP (tape&reel) suffix is a packaging detail for BOM-lock, not an electrical one.
+TLP291_RANK = "(GB,E)"  # FIX ROUND 1 of Step 9f (ruling R-L61): U1 AND U4 are Rank GB.
+# Toshiba TLP291 data sheet 2014-09-22. p.2, Note1: "Specify both the part number and a
+# rank in this format when ordering (e.g.) rank GB: TLP291 (GB,E" -- closed here with a
+# trailing ")" for a clean Value field. p.2 rank table: GB is CTR 100-400 % at IF = 5 mA,
+# VCE = 5 V (marking "GB"). WHY GB AND NOT Y: p.4, Coupled Electrical Characteristics,
+# gives Rank GB -- and only Rank GB -- two production-tested rows at almost exactly U1's
+# operating point: saturated CTR IC/IF(sat) >= 30 % at IF = 1 mA, VCE = 0.4 V, and
+# VCE(sat) <= 0.3 V at IC = 0.2 mA, IF = 1 mA. Rank Y (this constant until 2026-12-06)
+# has no row below IF = 5 mA, which is what used to send the input to a per-board
+# measurement in place of a guarantee. Higher CTR only adds margin on U4 too (a sink), so
+# both use one part number. The owner's rule: only parts whose documents answer the
+# question. "E" = RoHS-compatible. The current orderable is the (SE series
+# (TLP291(GB,SE / TLP291(GB-TP,SE, both Active at DigiKey 2026-12-06; spec Sec.14) --
+# Task 11 confirms its tables match these before BOM lock.
 
 
 def place_tlp291(sch, x, y, led_a_net, led_k_net, pt_e_net, pt_c_net):
-    """Place one Isolator:TLP291(Y,E), a PHOTOTRANSISTOR coupler: its output current is
+    """Place one Isolator:TLP291(GB,E), a PHOTOTRANSISTOR coupler: its output current is
     CTR x I_F, so every use of it carries a CTR argument (NOTE1 for the input, the output
     driver's docstring for the witness). HISTORY, kept because the spec used to say
     otherwise: the original brief asked for a "TLP2361-class" part, a LOGIC-OUTPUT coupler
@@ -393,12 +466,16 @@ def _place_input_chain(sch, refs):
     Holds the LED's reverse voltage to one Schottky VF if the line goes below the shell.
     It replaced a BAT54S to +5V/GND, which tied the cable side to the internal rails.
 
-    NT1 (shell_tie(), STEP 9f): RWD_RTN -> CHASSIS, on J1's own shell pad (plan Task 12).
-    RWD_RTN carries exactly U1 pin 2, D1's anode and NT1. The loop is: wl-sync's HCT32 ->
+    TVS1 (shell_tvs(), fix round 1, ruling R-L62): CDSOD323-T08L beside D1, cathode on
+    RWD_IN_PROT, anode on RWD_RTN -- the positive half D1 cannot do (spec Sec.7.5's 8 kV).
+
+    NT1 (shell_tie(), STEP 9f): RWD_RTN -> CHASSIS, its CHASSIS pad tracked to J1's own
+    shell pad (plan Task 12's geometric rule). RWD_RTN carries exactly U1 pin 2, D1's
+    anode, TVS1's anode and NT1. The loop is: wl-sync's HCT32 ->
     R203 -> coax centre -> FB1 -> R1 -> R2 -> LED -> RWD_RTN -> NT1 -> J1's shell -> braid
     -> wl-sync's DGND. No part of it is GND, so the box's floating 0 V cannot carry it.
 
-    R2 (3.6k) + U1 (TLP291(Y,E) -- see place_tlp291()): RWD_IN_PROT -> R2 -> LED anode;
+    R2 (3.6k) + U1 (TLP291(GB,E) -- see place_tlp291()): RWD_IN_PROT -> R2 -> LED anode;
     LED cathode -> RWD_RTN (STEP 9f; it was GND). THE ARITHMETIC THIS PAIR EXISTS TO SATISFY
     (NOTE1 restates it on-sheet): (5V - 1.2V) / (3600 + 100) ohm = 1.03 mA -- wl-sync's
     own R203 comment (gen_breakout_taskpc_digital.py:1590, read directly before this was
@@ -412,16 +489,19 @@ def _place_input_chain(sch, refs):
     R3 (100k -- FIX ROUND 1, raised from a first-pass 47k on coordinator review): pulls
     U1's phototransistor collector to +5V, feeding the Schmitt input. Required collector
     current to pull the node fully to 0V through 100k is 5V/100k = 0.050 mA; at the FIXED
-    1.03 mA LED current this demands CTR >= 4.9%. TLP291 Rank Y (TLP291_RANK, ordered
-    explicitly -- see that constant's own comment) GUARANTEES CTR >= 50% at IF=5mA,
-    VCE=5V -- 10.2x margin AT THAT CONDITION. The kiosk's guaranteed worst-case drive
-    (wl-touchtrain: 74AHCT1G126 VOH 3.8 V at -8 mA) gives 0.68 mA, where the same 50 uA
-    needs CTR >= 7.4 %. NOTE1 gives the honest remainder: Toshiba's
-    own datasheet has NO guaranteed minimum at 1.03 mA (5x below the 5mA characterisation
-    point) for any rank, only a reference IC/IF-IF curve explicitly marked "not
-    guaranteed by production test" -- read directly (TLP291 datasheet, 2014-09-22, p.6)
-    before writing this, per this repo's own CLAUDE.md rule, and reported as what it
-    actually is: reference, not guarantee.
+    1.03 mA LED current this demands CTR >= 4.9%. TLP291 Rank GB (TLP291_RANK, ruling
+    R-L61) GUARANTEES saturated CTR >= 30 % at IF = 1 mA, VCE = 0.4 V, and VCE(sat) <= 0.3
+    V at IC = 0.2 mA, IF = 1 mA (Toshiba TLP291 data sheet 2014-09-22, p.4, Rank GB rows):
+    at 1.03 mA that is >= 0.31 mA available against the 0.050 mA needed -- 6x, production-
+    tested, at the operating point -- and REWARD_IN_RAW sits at <= 0.3 V, under the
+    74HCT14's VT- minimum of 0.5 V at VCC 4.5 V (TI SCLS225G). (Rank Y has no row below
+    IF = 5 mA; that is what an earlier version of this docstring read as "nothing is
+    guaranteed for any rank", which was wrong for GB.) The kiosk's guaranteed worst-case
+    drive (wl-touchtrain: 74AHCT1G126 VOH 3.8 V at -8 mA) gives 0.68 mA, where the same
+    50 uA needs CTR >= 7.4 %: the 1 mA guarantee does not reach that far, but 30 % at 1 mA
+    against 7.4 % at 0.68 mA is a short extrapolation, and spec Sec.12's per-board row
+    CONFIRMS it on every board (REWARD_IN must switch at <= 0.5 mA, at ambient and at the
+    hot soak).
 
     U2 (74xx:74HC14, unit 1 only carries real work): REWARD_IN_RAW -> REWARD_IN [contract
     net]. 74HCT14 has no distinct installed symbol (checked directly, same situation
@@ -456,6 +536,7 @@ def _place_input_chain(sch, refs):
                   X_FB1, Y_FB1, "RWD_IN_BNC", "RWD_IN_L", footprint=FOOTPRINT_FERRITE)
     r1 = two_pin(sch, "Device", "R", "R", "100", X_R1, Y_R1, "RWD_IN_L", "RWD_IN_PROT", footprint=FOOTPRINT_R)
     d1 = reverse_clamp(sch, X_D1, Y_D1, "RWD_IN_PROT", RWD_RTN)
+    tvs1 = shell_tvs(sch, X_TVS1, Y_TVS1, "RWD_IN_PROT", RWD_RTN)
     r2 = two_pin(sch, "Device", "R", "R", "3.6k", X_R2, Y_R2, "RWD_IN_PROT", "RWD_LED_A", footprint=FOOTPRINT_R)
     # STEP 9f (ruling R-L60): the LED's cathode returns to J1's own shell through RWD_RTN
     # and NT1, never to GND. The phototransistor (pins 3-4) is the internal side.
@@ -526,6 +607,7 @@ def _place_input_chain(sch, refs):
     refs["input_ferrite"] = fb1
     refs["input_series_r"] = r1
     refs["input_clamp_d"] = d1
+    refs["input_tvs"] = tvs1
     refs["input_shell_tie"] = nt1
     refs["input_led_r"] = r2
     refs["input_opto"] = u1
@@ -621,14 +703,20 @@ def _place_output_driver(sch, refs):
     and deliberately not copied from it: R2/R1 are fixed by wl-sync's own R203
     justification (NOTE1), which has no counterpart here, so this resistor is instead
     sized for robust phototransistor saturation against the pull-up wl-sync adds, with
-    margin: at TLP291 Rank Y's 50% CTR floor this gives ~4mA of collector current (the
-    floor is guaranteed at IF = 5 mA, VCE = 5 V; Toshiba TLP291 data sheet 2014-09-22,
-    p.3), and the same page guarantees VCE(sat) <= 0.3 V at IC = 2.4 mA, IF = 8 mA for
-    every rank. STEP 9f BOUND ON THAT PULL-UP (spec Sec.2.3): >= 3.3 kOhm. At 3.3k the
-    line sinks ~1.4 mA, inside the 2.4 mA VCE(sat) guarantee, and the two series 100 ohms
-    (wl-sync's and R8) drop ~0.29 V; ngspice gives a 0.35 V LOW at wl-sync's pin. At the
-    1k precedent the line asks ~4.2 mA -- past U4's ~4 mA and the 2.4 mA guarantee -- and
-    the two 100 ohms alone drop ~0.8 V; ngspice gives 1.01 V. The 1k precedent is struck. Continuous
+    margin. Rank GB (ruling R-L61) guarantees CTR >= 100 % at IF = 5 mA, VCE = 5 V (Toshiba
+    TLP291 data sheet 2014-09-22, p.2), so U4 can sink several mA; what sets the LOW is
+    saturation, and p.4 guarantees VCE(sat) <= 0.3 V at IC = 2.4 mA, IF = 8 mA (every rank)
+    and at IC = 0.2 mA, IF = 1 mA (Rank GB). U4 runs between those points (IC <= 1.5 mA at
+    IF ~6.5-8.1 mA, IC/IF <= 0.23, deeper in saturation than the all-rank point's 0.30), so
+    0.3 V is the worst case used -- an interpolation of two guarantees, said as one.
+    STEP 9f BOUND ON THAT PULL-UP (spec Sec.2.3): >= 3.3 kOhm. The LOW at wl-sync's pin is
+    VCE(sat) plus the line current through the two series 100 ohms (wl-sync's and R8),
+    held to <= 0.65 V: wl-sync's SN74LVC541A V_IL max 0.8 V less a 0.15 V guard band.
+    WORST CASE (hardware/spice/bnc_loops.py W1/W2: VCE(sat) 0.3 V, 6.3 mA drive, pull-up
+    rail 5.25 V): 0.587 V at 3.3k, 0.399 V at 10k -- inside 0.65 V. TYPICAL (p.7's
+    reference VCE(sat) curve, ~0.13 V): 0.40 V at 3.3k, 0.22 V at 10k. At 1k the line asks
+    ~4.2 mA and the two 100 ohms alone drop ~0.84 V, past V_IL whatever the rank; the
+    bench gives 0.94 V typical, 1.14 V worst. The 1k precedent is struck. Continuous
     dissipation (~8.1mA x ~1.3V =~ 11mW in the LED, ~31mW in R7) is comfortably inside a
     0603's rating -- and this LED genuinely IS on for hours at a time, not a rare pulse:
     LOW is the ARMED/HEALTHY state, expected to be this line's most common condition,
@@ -651,8 +739,13 @@ def _place_output_driver(sch, refs):
     the phototransistor past VECO = 7 V. It replaced a BAT54S to +5V/GND, through whose
     low-side diode the old witness LOW existed at all.
 
-    NT2 (shell_tie(), STEP 9f): WIT_RTN -> CHASSIS on J2's own shell pad (plan Task 12).
-    WIT_RTN carries exactly U4 pin 3, D2's anode and NT2.
+    TVS2 (shell_tvs(), fix round 1, ruling R-L62): CDSOD323-T08L beside D2, cathode on
+    WITNESS_DRV, anode on WIT_RTN. Its <= 2 uA leakage costs <= 20 mV of the HIGH at a 10k
+    pull-up and nothing measurable of the LOW (bench case D: 4.98 V HIGH).
+
+    NT2 (shell_tie(), STEP 9f): WIT_RTN -> CHASSIS, its CHASSIS pad tracked to J2's own
+    shell pad (plan Task 12's geometric rule). WIT_RTN carries exactly U4 pin 3, D2's
+    anode, TVS2's anode and NT2.
 
     R8 (100R) + FB2 (ferrite, differential-mode only -- FIX ROUND 1, see NOTE2) + J2:
     WITNESS_DRV -> R8 -> WITNESS_L -> FB2 -> WITNESS_BNC -> J2's centre pin; J2's shell ->
@@ -668,6 +761,7 @@ def _place_output_driver(sch, refs):
     # NT2, never to GND. The LED (pins 1-2) is the internal side.
     u4 = place_tlp291(sch, X_U4, Y_U4, "WITNESS_LED_A", "WITNESS_OUT", WIT_RTN, "WITNESS_DRV")
     d2 = reverse_clamp(sch, X_D2, Y_D2, "WITNESS_DRV", WIT_RTN)
+    tvs2 = shell_tvs(sch, X_TVS2, Y_TVS2, "WITNESS_DRV", WIT_RTN)
     r8 = two_pin(sch, "Device", "R", "R", "100", X_R8, Y_R8, "WITNESS_DRV", "WITNESS_L", footprint=FOOTPRINT_R)
     fb2 = two_pin(sch, "Device", "FerriteBead", "FB", "600R@100MHz (0603, general EMI)",
                   X_FB2, Y_FB2, "WITNESS_L", "WITNESS_BNC", footprint=FOOTPRINT_FERRITE)
@@ -686,6 +780,7 @@ def _place_output_driver(sch, refs):
     refs["output_led_r"] = r7
     refs["output_opto"] = u4
     refs["output_clamp_d"] = d2
+    refs["output_tvs"] = tvs2
     refs["output_shell_tie"] = nt2
     refs["output_series_r"] = r8
     refs["output_ferrite"] = fb2
@@ -712,24 +807,24 @@ def _place_annotations(sch, r):
         "just this one. R1=100R and R2=3.6k are therefore fixed by that arithmetic, not",
         "free parameters of this sheet.",
         "",
-        "CTR MARGIN (FIX ROUND 1; Step 9f): U1 is TLP291(Y,E), a phototransistor coupler",
+        "CTR MARGIN (Step 9f, ruling R-L61): U1 is TLP291(GB,E), a phototransistor coupler",
         "(\"TLP2361-class\" retired, ruling R-L60); its output current",
         "is CTR x I_F, so at a FIXED 1.03mA this sheet cannot raise LED current for margin",
         "-- R3 (the collector pull-up) is the only lever. R3=100k needs I_C=5V/100k=",
-        "0.050mA to pull the node fully LOW, i.e. CTR>=4.9% at 1.03mA. TLP291 Rank Y",
-        "(ordered explicitly -- TLP291_RANK) GUARANTEES CTR>=50% at IF=5mA, VCE=5V (Toshiba",
-        "TLP291 datasheet, 2014-09-22, p.2/p.3) -- 10.2x margin AT THAT CONDITION.",
+        "0.050mA to pull the node fully LOW, i.e. CTR>=4.9% at 1.03mA.",
+        "RANK GB IS GUARANTEED AT THIS OPERATING POINT (Toshiba TLP291 datasheet,",
+        "2014-09-22, p.4, Rank GB rows): saturated CTR >= 30% at IF=1mA, VCE=0.4V, and",
+        "VCE(sat) <= 0.3V at IC=0.2mA, IF=1mA -- 6x the 4.9% needed, production-tested,",
+        "and the Schmitt input sits under the 74HCT14's 0.5V VT- minimum. (Rank Y has no",
+        "row below IF=5mA; it is why this note once said nothing was guaranteed.)",
         "The kiosk's guaranteed worst-case drive (74AHCT1G126 VOH 3.8V) gives 0.68mA,",
-        "where the same 0.050mA needs CTR>=7.4%.",
-        "HONEST REMAINDER: Toshiba publishes NO guaranteed CTR minimum at 1.03mA for any",
-        "rank -- only a reference IC/IF-IF curve (same datasheet, p.6), explicitly marked",
-        "\"presented for reference only and not guaranteed by production test\". That curve",
-        "is still rising from 0.1mA through a peak near 5-10mA, with no collapse by 1mA --",
-        "consistent with, but not a guarantee of, margin at the real operating point. If a",
-        "guaranteed number ever matters more than this reference curve, the fix is a",
-        "logic-output opto (HCPL-0201/-0211/-2201/6N137 class, all installed in Isolator),",
-        "not a bigger R3. Spec Sec.12's per-board row measures it: REWARD_IN must switch",
-        "at <= 0.5mA of LED current on every board.",
+        "where the same 0.050mA needs CTR>=7.4%: below the 1mA guarantee, a short",
+        "extrapolation from 30%. Spec Sec.12's per-board row CONFIRMS it on every board:",
+        "REWARD_IN must switch at <= 0.5mA of LED current, at ambient and at the hot soak.",
+        "If a board ever fails that row, the fix is a logic-output opto",
+        "(HCPL-0201/-0211/-2201/6N137 class, all installed in Isolator), not a bigger R3.",
+        "TURN-OFF: ~2ms into R3's 100k (p.7 reference curve; turn-on ~2us), so commands",
+        "need >= 5ms LOW between them or two merge into one (spec Sec.3.1).",
     ], X_NOTE, Y_NOTE1)
 
     note_block(sch, [
@@ -782,9 +877,11 @@ def _place_annotations(sch, r):
         "parallel vias halve it. A clamp placed conveniently instead of closely is",
         "decoration.\"",
         "Applies to D1 (RWD_IN_BNC's clamp) and D2 (WITNESS_BNC's clamp) alike.",
-        "STEP 9f: the clamps are now single BAT54s whose anodes sit on RWD_RTN/WIT_RTN, not",
-        "GND. Read \"its ground pad\" as its anode, and \"ground vias\" as the shortest copper",
-        "from that anode to its own BNC's shell pad, where NT1/NT2 sit (NOTE8).",
+        "STEP 9f: the clamps are now single BAT54s, each with a CDSOD323-T08L TVS beside",
+        "it (fix round 1, ruling R-L62), whose anodes sit on RWD_RTN/WIT_RTN, not GND.",
+        "SUPERSEDED BY SPEC Sec.7.5 ES-001/ES-002 AS AMENDED: no ground vias at these",
+        "clamps; each anode reaches its own BNC's shell through its return net and net",
+        "tie, short and wide, and stitching within 10mm of a BNC is CHASSIS-only (NOTE8).",
     ], X_NOTE, Y_NOTE4)
 
     note_block(sch, [
@@ -817,6 +914,12 @@ def _place_annotations(sch, r):
         "(gen_breakout_comparators.py:658, the frame-time comparator). Neither is an input",
         "convention -- a false generalisation this design corrected before, not after,",
         "asking wl-sync for the fix (see docs/wl-sync-interface-note.md Sec.2).",
+        "",
+        "THE PULL-UP MUST BE >= 3.3 kOhm (Step 9f; spec Sec.2.3). The LOW at wl-sync's pin",
+        "is U4's VCE(sat) (<= 0.3V, TLP291 p.4) plus the line current through two 100R",
+        "(wl-sync's and this sheet's). Held to <= 0.65V: wl-sync's LVC541 V_IL max 0.8V",
+        "less a 0.15V guard band. Worst case 0.59V at 3.3k, 0.40V at 10k",
+        "(hardware/spice/bnc_loops.py W1/W2); at 1k the two 100R alone drop ~0.84V.",
     ], X_NOTE, Y_NOTE6)
 
     note_block(sch, [
@@ -840,11 +943,14 @@ def _place_annotations(sch, r):
         "sequencer's own ARM_SW is itself pulled to GND with no supervisor yet, giving",
         "the identical power-up-disarmed result one level removed).",
         "",
-        "PARTS: U1/U4 are Isolator:TLP291(Y,E), PHOTOTRANSISTOR couplers (output = CTR x",
-        "I_F). The brief's original \"TLP2361-class\" (a logic-output coupler) had no",
+        "PARTS: U1/U4 are Isolator:TLP291(GB,E) (ruling R-L61), PHOTOTRANSISTOR",
+        "couplers (output = CTR x I_F). The brief's original \"TLP2361-class\" (a logic-output coupler) had no",
         "installed symbol; Step 9f (ruling R-L60) retired that wording -- TLP291 is the",
         "design, and NOTE1 carries its CTR argument. D1/D2 are Nexperia BAT54,215 on the",
         "stock Diode:BAT54W symbol (same 1 A / 2 NC / 3 K pinning) and a SOT-23 footprint.",
+        "The two TVS parts are Bourns CDSOD323-T08L (ruling R-L62) on Device:D_Zener",
+        "(1 = K) and D_SOD-323 (pad 1 = K = the band). NT1/NT2 are copper, not parts:",
+        "in_bom no.",
         "",
         "FB1/FB2 placed as a single 2-pin Device:FerriteBead per line -- differential-mode",
         "only, NOT the common-mode measure. See NOTE2 (FIX ROUND 1): design spec Sec.7.5's",
@@ -857,7 +963,8 @@ def _place_annotations(sch, r):
         f"(Step 9f, ruling R-L60).",
         f"CABLE SIDE, CHASSIS-referenced, touching neither +5V nor GND: {r['input_bnc']}/"
         f"{r['output_bnc']}, {r['input_ferrite']}/{r['output_ferrite']}, {r['input_series_r']}, "
-        f"{r['input_led_r']}, {r['output_series_r']}, {r['input_clamp_d']}/{r['output_clamp_d']},",
+        f"{r['input_led_r']}, {r['output_series_r']}, {r['input_clamp_d']}/{r['output_clamp_d']}, "
+        f"{r['input_tvs']}/{r['output_tvs']},",
         f"{r['input_opto']}'s LED (pins 1-2), {r['output_opto']}'s phototransistor (pins 3-4), "
         f"RWD_RTN, WIT_RTN, {r['input_shell_tie']}/{r['output_shell_tie']}.",
         f"INTERNAL SIDE, on GND: {r['input_opto']}'s phototransistor, {r['input_pullup_r']}, "
@@ -867,11 +974,14 @@ def _place_annotations(sch, r):
         "battery-entry feedthroughs at RF) -- unchanged.",
         "",
         f"EACH LOOP RETURNS AT ITS OWN SHELL: RWD_RTN ({r['input_opto']} pin 2, "
-        f"{r['input_clamp_d']} anode) joins CHASSIS only",
+        f"{r['input_clamp_d']}/{r['input_tvs']} anodes) joins CHASSIS only",
         f"through {r['input_shell_tie']}, and WIT_RTN ({r['output_opto']} pin 3, "
-        f"{r['output_clamp_d']} anode) only through {r['output_shell_tie']}. Task 12 places",
-        f"{r['input_shell_tie']} on {r['input_bnc']}'s shell pad and {r['output_shell_tie']} on "
-        f"{r['output_bnc']}'s: the net ties make that a DRC fact, not a routing habit.",
+        f"{r['output_clamp_d']}/{r['output_tvs']} anodes) only through {r['output_shell_tie']}.",
+        "The net ties keep each return its own net; DRC holds only that much. WHERE each",
+        f"lands is a geometric rule (plan Task 12, checked by tests/test_placement.py):",
+        f"{r['input_shell_tie']}'s CHASSIS pad joins a {r['input_bnc']} shell pad by a dedicated "
+        f"track <= 5mm, and no CHASSIS zone",
+        f"connects that pad except through it; likewise {r['output_shell_tie']} and {r['output_bnc']}.",
         "",
         f"WHY: until Step 9f {r['input_opto']}'s LED cathode and {r['output_opto']}'s emitter "
         "sat on GND, so in a floating",
@@ -945,9 +1055,25 @@ def self_check(rendered: str) -> None:
     )
 
 
+_NET_TIE_IN_BOM_RE = re.compile(
+    r'(\(lib_id "Device:NetTie_2"\)\n\t\t\(at [^\n]*\n\t\t\(unit \d+\)\n'
+    r'\t\t\(exclude_from_sim no\)\n\t\t)\(in_bom yes\)')
+
+
+def net_ties_out_of_bom(rendered: str, expected: int) -> str:
+    """FIX ROUND 1 of Step 9f (review M-4): a net tie is copper, not a part, and the
+    library's own Device:NetTie_2 default is in_bom no -- but the vendored Sch.place()
+    writes (in_bom yes) for every instance, and kicad_sch.py is not edited here. So the
+    rendered text is corrected after the fact, and the count is checked: a silent miss
+    would put two "NetTie_2" lines in a schematic BOM export."""
+    out, n = _NET_TIE_IN_BOM_RE.subn(r"\1(in_bom no)", rendered)
+    assert n == expected, f"expected {expected} NetTie_2 instances to take in_bom no, found {n}"
+    return out
+
+
 def main():
     sch, refs = build()
-    rendered = sch.render(paper="A2")
+    rendered = net_ties_out_of_bom(sch.render(paper="A2"), expected=2)
     self_check(rendered)
     OUT.mkdir(parents=True, exist_ok=True)
     sch_path = OUT / "interface.kicad_sch"

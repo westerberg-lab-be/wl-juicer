@@ -30,6 +30,8 @@ THE DC MODEL, stated because the result is only as honest as the model:
   * Every other part (resistor, ferrite, diode, net tie, IC, switch, battery) joins all of
     its pins. That is conservative for an IC -- it makes the whole logic one DC domain --
     and it is the right direction for an isolation check: it can only find extra paths.
+    It is blind to direction, so the clamps', TVSs' and optocouplers' orientation is
+    checked pin by pin at the end of this file (fix round 1, review I-6).
 """
 import re
 import sys
@@ -51,6 +53,8 @@ COAX_LIB = "Connector:Conn_Coaxial"
 NET_TIE_LIB = "Device:NetTie_2"
 OPTO_SIDES = (frozenset({"1", "2"}), frozenset({"3", "4"}))   # LED, phototransistor
 OPEN_LIBS = frozenset({"Device:C", "Device:C_Polarized", "Device:Crystal"})
+CLAMP_LIB = "Diode:BAT54W"      # BAT54,215: 1 = A, 2 = NC, 3 = K (Nexperia Table 2)
+TVS_LIB = "Device:D_Zener"      # CDSOD323-T08L: 1 = K (the band), 2 = A (Bourns note 3)
 
 
 @pytest.fixture(scope="module")
@@ -272,9 +276,12 @@ def test_each_optocoupler_has_its_two_sides_in_different_dc_domains(graph, value
 def test_each_loop_returns_to_chassis_at_its_own_shell_through_one_net_tie(graph, which):
     """Ruling R-L60 (1): each loop lands at its OWN connector's shell. A plain CHASSIS label
     would let layout return the loop anywhere on the chassis copper; a dedicated return
-    net joined to CHASSIS by one net tie (placed on that BNC's shell pad, plan Task 12)
-    makes the landing point a DRC-enforced fact. The optocoupler pin and the clamp's
-    anode sit on that return net; nothing else does."""
+    net joined to CHASSIS by one net tie gives layout a separate net to hold to. DRC then
+    confines the return to touching CHASSIS at the tie's pads -- and no more: WHERE the
+    tie lands is plan Task 12's geometric rule (a dedicated track of <= 5 mm to its own
+    shell pad), checked by tests/test_placement.py once the board exists, not here. The
+    optocoupler pin, the clamp's anode and the TVS's anode (ruling R-L62) sit on that
+    return net; nothing else does."""
     bnc = _refs_by_lib(graph, COAX_LIB)[which]
     nets, parts, _ = _cable_side(graph, bnc)
     ties = sorted(r for r in parts if graph.lib_id[r] == NET_TIE_LIB)
@@ -285,9 +292,9 @@ def test_each_loop_returns_to_chassis_at_its_own_shell_through_one_net_tie(graph
     rtn = next(iter(tie_nets - {CHASSIS}))
     on_rtn = sorted({r for r, _p in graph.net_pins[rtn]})
     kinds = sorted(graph.lib_id[r] for r in on_rtn)
-    assert kinds == sorted([NET_TIE_LIB, OPTO_LIB, "Diode:BAT54W"]), (
+    assert kinds == sorted([NET_TIE_LIB, OPTO_LIB, CLAMP_LIB, TVS_LIB]), (
         f"{bnc}'s return net {rtn} carries {list(zip(on_rtn, kinds))} -- expected only "
-        f"its net tie, its optocoupler's cable-side pin and its clamp's anode"
+        f"its net tie, its optocoupler's cable-side pin, its clamp's anode and its TVS's anode"
     )
 
 
@@ -300,3 +307,94 @@ def test_the_two_loops_have_separate_return_nets(graph):
         ties = [r for r in parts if graph.lib_id[r] == NET_TIE_LIB]
         rtns.append({graph.pin_net[(t, p)] for t in ties for p in graph.comp_pins[t]} - {CHASSIS})
     assert rtns[0] and rtns[1] and not (rtns[0] & rtns[1]), rtns
+
+
+# ---------------------------------------------------------------------------------------
+# ORIENTATION (fix round 1, review I-6). The DC model above joins every pin of a diode and
+# both pins of each optocoupler side, so nothing above can tell a part from its reverse:
+# the review reversed D2, D3, U6's LED and U9's collector/emitter and all eleven checks
+# still passed. A reversed D3 is the dangerous one -- wl-sync's pull-up forward-biases
+# it, and the witness reads LOW ("armed, healthy, idle") whenever the cable is plugged in,
+# disarmed, faulted or unpowered. So each polarised part's pins are pinned here, one net
+# per pin, from the parts' own documents:
+#   BAT54,215 (Nexperia BAT54 series Rev. 5, Table 2): 1 anode, 2 NC, 3 cathode.
+#   CDSOD323-T08L (Bourns REV. 04/25/23, note 3 and the band): 1 cathode, 2 anode.
+#   TLP291 (Toshiba 2014-09-22, p.1): 1 LED anode, 2 LED cathode, 3 emitter, 4 collector.
+# A clamp or TVS conducts from the return to the line only when the line goes below the
+# shell; the input LED conducts from R15 to its return; the witness transistor sinks the
+# line (collector) to its return (emitter).
+# ---------------------------------------------------------------------------------------
+ORIENTATION = {
+    ("D2", "1"): "RWD_RTN", ("D2", "3"): "RWD_IN_PROT",
+    ("TVS1", "1"): "RWD_IN_PROT", ("TVS1", "2"): "RWD_RTN",
+    ("U6", "1"): "RWD_LED_A", ("U6", "2"): "RWD_RTN", ("U6", "3"): "GND", ("U6", "4"): "REWARD_IN_RAW",
+    ("D3", "1"): "WIT_RTN", ("D3", "3"): "WITNESS_DRV",
+    ("TVS2", "1"): "WITNESS_DRV", ("TVS2", "2"): "WIT_RTN",
+    ("U9", "1"): "WITNESS_LED_A", ("U9", "2"): "WITNESS_OUT", ("U9", "3"): "WIT_RTN", ("U9", "4"): "WITNESS_DRV",
+}
+ORIENTATION_LIBS = {"D2": CLAMP_LIB, "D3": CLAMP_LIB, "TVS1": TVS_LIB, "TVS2": TVS_LIB,
+                    "U6": OPTO_LIB, "U9": OPTO_LIB}
+# The library's own pin names, where the symbol has them (TLP291's are blank; its
+# numbering is checked against the data sheet in gen_juicer_interface.place_tlp291()).
+LIB_PIN_NAMES = {CLAMP_LIB: {"1": "A", "3": "K"}, TVS_LIB: {"1": "K", "2": "A"}}
+
+
+def _embedded_pin_names(lib_id):
+    """pin number -> pin name, from the symbol as the sheets embed it in lib_symbols."""
+    for path in sorted(SHEETS.glob("*.kicad_sch")):
+        text = path.read_text()
+        i = text.find(f'(symbol "{lib_id}"')
+        if i < 0:
+            continue
+        block = text[i:text.index("\n\t)", i)]   # the symbol's own closing line
+        return {re.search(r'\(number "([^"]*)"', pin).group(1):
+                re.search(r'\(name "([^"]*)"', pin).group(1)
+                for pin in block.split("(pin ")[1:]}
+    raise AssertionError(f"no sheet embeds {lib_id}")
+
+
+def test_the_polarised_boundary_parts_are_the_parts_these_checks_name(graph):
+    """Self-integrity: the references below are the clamps, TVSs and optocouplers, so a
+    renumbering fails here, by name, rather than as a confusing pin mismatch."""
+    got = {r: graph.lib_id.get(r) for r in ORIENTATION_LIBS}
+    assert got == ORIENTATION_LIBS, got
+
+
+@pytest.mark.parametrize("lib_id", sorted(LIB_PIN_NAMES))
+def test_the_library_symbols_name_their_pins_as_the_data_sheets_do(lib_id):
+    names = _embedded_pin_names(lib_id)
+    assert {n: names.get(n) for n in LIB_PIN_NAMES[lib_id]} == LIB_PIN_NAMES[lib_id], names
+
+
+@pytest.mark.parametrize("ref_pin", sorted(ORIENTATION), ids=lambda rp: f"{rp[0]}.{rp[1]}")
+def test_each_polarised_boundary_part_faces_the_right_way(graph, ref_pin):
+    got = graph.pin_net.get(ref_pin)
+    assert got == ORIENTATION[ref_pin], (
+        f"{ref_pin[0]} pin {ref_pin[1]} is on {got}, expected {ORIENTATION[ref_pin]} -- "
+        f"a reversed part here passes every DC-topology check above")
+
+
+@pytest.mark.parametrize("ref", ["D2", "D3"])
+def test_each_clamps_unused_pin_is_left_unconnected(graph, ref):
+    """BAT54,215's pin 2 is NC (Table 2). Before Step 9f the BAT54S's pin 2 was the +5V
+    side; on a single BAT54 anything on it is a wiring error."""
+    assert "2" not in graph.comp_pins[ref], f"{ref} pin 2 is on {graph.pin_net.get((ref, '2'))}"
+
+
+def test_the_spice_bench_takes_its_values_from_the_sheet(graph, values):
+    """hardware/spice/bnc_loops.py is a hand transcription; this ties it to the netlist
+    (review I-6). Every part it models from the sheet must carry the same Value and sit
+    between the same two nets, so the bench cannot drift from the schematic unnoticed."""
+    spice = REPO_ROOT / "hardware" / "spice"
+    if str(spice) not in sys.path:
+        sys.path.insert(0, str(spice))
+    import bnc_loops
+
+    bad = []
+    for ref, (value, nets) in sorted(bnc_loops.SHEET.items()):
+        on = {graph.pin_net[(ref, p)] for p in graph.comp_pins.get(ref, ())}
+        if values.get(ref) != value or on != nets:
+            bad.append(f"{ref}: sheet {values.get(ref)!r} on {sorted(on)}, "
+                       f"bench {value!r} on {sorted(nets)}")
+    assert not bad, "\n".join(bad)
+    assert bnc_loops.ohms("3.6k") == 3600.0 and bnc_loops.ohms("100") == 100.0
