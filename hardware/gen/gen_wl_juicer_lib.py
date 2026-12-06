@@ -20,7 +20,7 @@ kicad_sch.py's own pin_pos()); `length` extends from there back toward the body.
 coordinate below is a multiple of 1.27mm (this project's own schematic connection grid,
 inherited from wl-sync) by construction: PITCH=2.54 (=2x1.27), PAD=1.27.
 
-THREE SYMBOLS, matching gen_wl_juicer_footprints.py's three custom footprints one-for-one
+THREE CONNECTOR SYMBOLS, matching gen_wl_juicer_footprints.py's three custom footprints one-for-one
 (same reference prefix "J", same pin count, same pin ORDER -- footprint pin numbers and
 symbol pin numbers must agree, since that is the only thing connecting them once a later
 sheet calls Sch.place(..., footprint="wl-juicer:...")):
@@ -44,6 +44,19 @@ sheet calls Sch.place(..., footprint="wl-juicer:...")):
   a Task-4 deliverable changing under a later finding, recorded as such rather than
   presented as the original design -- see gen_juicer_sequencer.py's own _place_witness()
   for why the index is now load-bearing (design spec Sec.6.1).
+
+AND ONE IC SYMBOL (plan 2026-11-07 Task 10): ISO7710DW, the status link's single-channel
+digital isolator, TI ISO7710 in the DW (SOIC-16 wide) package. No installed KiCad library has a
+single-channel digital isolator (Isolator.kicad_sym's TI parts are dual and wider: ISO6720,
+ISO7720, ISO7721, ISO776x), so it is drawn here, on the stock footprint
+Package_SO:SOIC-16W_7.5x10.3mm_P1.27mm. Pins and types from TI SLLSER9E (Rev. E, December 2024)
+Sec.4 "Pin Functions", DW column: VCC1 3, GND1 1 and 7, IN 4 (I), OUT 13 (O), VCC2 14, GND2 9
+and 16, NC 2, 5, 6, 8, 10, 11, 12 and 15 ("Pin has not internal connection"). IN is typed input
+and OUT output, never bidirectional: tests/test_netlist.py's reachability walk crosses an active
+part only from input to output, which is what makes the link one-way in the model.
+
+AND (fix round 1, ruling F-R20) TPD2E1B06, the status link's two-channel bidirectional ESD
+array; see SYM_TPD2E1B06.
 """
 from __future__ import annotations
 
@@ -168,6 +181,72 @@ def build_symbol(
     return f"\t{header}\n{body_rect}\n{pins_block}\n\t\t(embedded_fonts no)\n\t)"
 
 
+def _typed_pin(number: str, name: str, etype: str, x: float, y: float, rot: int) -> str:
+    """One pin of an IC symbol: same format as _pin() above, with its electrical type."""
+    return _pin(number, name, x, y, rot).replace("(pin passive line", f"(pin {etype} line", 1)
+
+
+def build_ic_symbol(
+    symname: str,
+    ref_prefix: str,
+    value: str,
+    description: str,
+    keywords: str,
+    datasheet: str,
+    footprint: str,
+    left: list[tuple[str, str, str]],
+    right: list[tuple[str, str, str]],
+    half_w: float = 3 * PITCH,
+    barrier: bool = True,
+) -> str:
+    """A two-sided IC symbol: `left` and `right` are [(number, name, etype), ...] top to bottom,
+    left pins pointing in from the left (rot 0), right pins from the right (rot 180), with a
+    dashed line down the middle -- the isolation barrier -- when `barrier`. Every coordinate is
+    a multiple of 1.27mm, as build_symbol()'s are."""
+    n = max(len(left), len(right))
+    ys = [round(y, 2) for y in _rows_y(n)]      # 2.54 steps carry float noise otherwise
+    body_top, body_bot = round(ys[0] + PAD, 2), round(ys[-1] - PAD, 2)
+    pins_txt = [_typed_pin(num, name, et, -(half_w + PIN_LEN), ys[i], 0)
+                for i, (num, name, et) in enumerate(left)]
+    pins_txt += [_typed_pin(num, name, et, half_w + PIN_LEN, ys[i], 180)
+                 for i, (num, name, et) in enumerate(right)]
+    header = (
+        f'(symbol "{symname}"\n'
+        f"\t\t(pin_names\n"
+        f"\t\t\t(offset 1.016)\n"
+        f"\t\t)\n"
+        f"\t\t(exclude_from_sim no)\n"
+        f"\t\t(in_bom yes)\n"
+        f"\t\t(on_board yes)\n"
+        f"\t\t(in_pos_files yes)\n"
+        f"\t\t(duplicate_pin_numbers_are_jumpers no)\n"
+        f'{_prop("Reference", ref_prefix, -half_w, body_top + 2.54, hide=False)}\n'
+        f'{_prop("Value", value, -half_w, body_bot - 2.54, hide=False)}\n'
+        f'{_prop("Footprint", footprint, 0, 0)}\n'
+        f'{_prop("Datasheet", datasheet, 0, 0)}\n'
+        f'{_prop("Description", description, 0, 0)}\n'
+        f'{_prop("ki_keywords", keywords, 0, 0)}'
+    )
+    graphics = (
+        f'\t\t(symbol "{symname}_0_1"\n'
+        f"\t\t\t(rectangle\n"
+        f"\t\t\t\t(start {-half_w} {body_top})\n"
+        f"\t\t\t\t(end {half_w} {body_bot})\n"
+        f"\t\t\t\t(stroke\n\t\t\t\t\t(width 0.254)\n\t\t\t\t\t(type default)\n\t\t\t\t)\n"
+        f"\t\t\t\t(fill\n\t\t\t\t\t(type background)\n\t\t\t\t)\n"
+        f"\t\t\t)\n"
+        + (
+        f"\t\t\t(polyline\n"
+        f"\t\t\t\t(pts\n\t\t\t\t\t(xy 0 {body_top}) (xy 0 {body_bot})\n\t\t\t\t)\n"
+        f"\t\t\t\t(stroke\n\t\t\t\t\t(width 0.254)\n\t\t\t\t\t(type dash)\n\t\t\t\t)\n"
+        f"\t\t\t\t(fill\n\t\t\t\t\t(type none)\n\t\t\t\t)\n"
+        f"\t\t\t)\n" if barrier else "")
+        + f"\t\t)"
+    )
+    pins_block = f'\t\t(symbol "{symname}_1_1"\n' + "\n".join(pins_txt) + "\n\t\t)"
+    return f"\t{header}\n{graphics}\n{pins_block}\n\t\t(embedded_fonts no)\n\t)"
+
+
 # ---------------------------------------------------------------------------
 # 1. ABD05_Pigtail_5W -- pin function fixed by the sensor's own cable (see module
 #    docstring). Order matches the wire colours design spec Sec.6.4 lists (red, blue,
@@ -242,9 +321,63 @@ SYM_ENCODER = build_symbol(
 )
 
 
-SYMBOLS = [SYM_ABD05, SYM_MOTOR, SYM_ENCODER]
-_SYMBOL_NAMES = ["ABD05_Pigtail_5W", "PumpMotor_4W", "Encoder_5W"]
-_EXPECTED_PIN_COUNTS = {"ABD05_Pigtail_5W": 5, "PumpMotor_4W": 4, "Encoder_5W": 5}
+# ---------------------------------------------------------------------------
+# 4. ISO7710DW -- the status link's isolator (plan 2026-11-07 Task 10; module docstring).
+#    Box side (1) on the left, host side (2) on the right, as TI draws it.
+# ---------------------------------------------------------------------------
+SYM_ISO7710DW = build_ic_symbol(
+    "ISO7710DW",
+    "U",
+    "ISO7710DWR",
+    "Single-channel digital isolator, 1 forward / 0 reverse, 100 Mbps, 5000 VRMS (UL 1577), "
+    "DW SOIC-16 wide; TI ISO7710, datasheet SLLSER9E Rev. E (December 2024). Default output "
+    "HIGH (the non-F part): 'When VCC1 is unpowered, a channel output assumes the logic state "
+    "based on the selected default option. Default is High for ISO7710' (Table 7-2), and 'When "
+    "IN is open, the corresponding channel output goes to the default logic state'. Supplies "
+    "2.25-5.5 V each side, independently (Sec.5.3).",
+    "digital isolator single channel unidirectional ISO7710 default high",
+    "https://www.ti.com/lit/gpn/iso7710",
+    "Package_SO:SOIC-16W_7.5x10.3mm_P1.27mm",
+    left=[("3", "VCC1", "power_in"), ("4", "IN", "input"), ("1", "GND1", "power_in"),
+          ("7", "GND1", "power_in"), ("2", "NC", "no_connect"), ("5", "NC", "no_connect"),
+          ("6", "NC", "no_connect"), ("8", "NC", "no_connect")],
+    right=[("14", "VCC2", "power_in"), ("13", "OUT", "output"), ("9", "GND2", "power_in"),
+           ("16", "GND2", "power_in"), ("10", "NC", "no_connect"), ("11", "NC", "no_connect"),
+           ("12", "NC", "no_connect"), ("15", "NC", "no_connect")],
+)
+
+
+# ---------------------------------------------------------------------------
+# 5. TPD2E1B06 -- the status link's panel-pin ESD array (firmware plan Task 10 fix round 1,
+#    ruling F-R20). TI SLVSC77D (Rev. D, April 2016) Sec.5 "Pin Functions", DRL: IOA1 1, IOB1 2,
+#    NC 3, IOB2 4, IOA2 5, NC 6. Two channels of back-to-back diodes (Sec.8.1), IOA1-IOA2
+#    (pins 1-5) and IOB1-IOB2 (pins 2-4) -- the p.1 schematic, Figure 13 and Sec.6.3's VIO row
+#    ("Pin IOA1 to IOA2; Pin IOB1 to IOB2") -- so every channel pin is passive, and Routing
+#    Option 1 clamps pin 5 to pin 1 and pin 2 to pin 4. Drawn as Routing Option 1 (Figure 13) uses it:
+#    the lines on 2 and 5 at the left, the ground on 1 and 4 at the right. No installed symbol;
+#    the DRL package (DRL0006A, JEDEC MO-293 UAAD) is the stock Package_TO_SOT_SMD:SOT-563.
+# ---------------------------------------------------------------------------
+SYM_TPD2E1B06 = build_ic_symbol(
+    "TPD2E1B06",
+    "D",
+    "TPD2E1B06DRLR",
+    "Dual-channel bidirectional ESD protection, VRWM +-5.5 V, VBR 7-9.5 V, IEC 61000-4-2 "
+    "+-10 kV contact / +-15 kV air, 0.85 pF, leakage 10 nA max at 2.5 V; TI TPD2E1B06, "
+    "datasheet SLVSC77D (April 2016). Routing Option 1 (Figure 13): ground on pins 1 and 4, "
+    "lines on 2 and 5.",
+    "ESD TVS bidirectional two channel TPD2E1B06",
+    "https://www.ti.com/lit/gpn/tpd2e1b06",
+    "Package_TO_SOT_SMD:SOT-563",
+    left=[("2", "IOB1", "passive"), ("5", "IOA2", "passive"), ("3", "NC", "no_connect")],
+    right=[("1", "IOA1", "passive"), ("4", "IOB2", "passive"), ("6", "NC", "no_connect")],
+    barrier=False,
+)
+
+
+SYMBOLS = [SYM_ABD05, SYM_MOTOR, SYM_ENCODER, SYM_ISO7710DW, SYM_TPD2E1B06]
+_SYMBOL_NAMES = ["ABD05_Pigtail_5W", "PumpMotor_4W", "Encoder_5W", "ISO7710DW", "TPD2E1B06"]
+_EXPECTED_PIN_COUNTS = {"ABD05_Pigtail_5W": 5, "PumpMotor_4W": 4, "Encoder_5W": 5,
+                        "ISO7710DW": 16, "TPD2E1B06": 6}
 
 
 def self_check() -> None:

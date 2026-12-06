@@ -5,8 +5,8 @@ BoardModel calls supervisor_tick every `tick_ms` and applies the board's electri
 what comes out. That model is written here from the sheets, independently of the
 supervisor's own level functions:
 - the DIP word reaches the MCU through the two-stage 74HC165 cascade (cascade_read);
-- CFG_PULSE_MCU passes through ONE inverter (gen_juicer_sensors.py:863);
-- ARM_SW_MCU passes through two, so ARM_SW is non-inverting (:831);
+- CFG_PULSE_MCU passes through ONE inverter (gen_juicer_sensors.py _place_level_shifters());
+- ARM_SW_MCU passes through two, so ARM_SW is non-inverting (the same function);
 - WITNESS = (ARM_SW AND gate) ? DOSE_PULSE : CFG_PULSE, with DOSE_PULSE idling LOW. `gate`
   is the hardware ARM gate, ARM_GATE_X = RUN_PERMIT AND PARK_N. The scenario drives it, as
   PRIME, PURGE, the park switch and POR do on the board, and the MCU reads the same level
@@ -35,9 +35,9 @@ supervisor's own level functions:
   last one, as Task 15's mount does;
 - the battery (plan 2026-11-07 Task 5): the scenario sets the rested pack voltage
   (`env["vbat_mv"]`) and the MCU's VDDA (`env["vdda_mv"]`; VREF+ is tied to +3V3,
-  gen_juicer_sensors.py:1008). The MCU converts VBAT_ADC on PA0 (:1015), which is VBAT through
-  10k on the power sheet (gen_juicer_power.py:1020) then 20k over 10k here (gen_juicer_sensors.py
-  :817-820), and its internal VREFINT, both ratiometric to VDDA (adc_reading). While the motor
+  gen_juicer_sensors.py _MCU_PIN_MAP). The MCU converts VBAT_ADC on PA0 (the same map), which is
+  VBAT through 10k on the power sheet (gen_juicer_power.py _place_vbat_sense_and_chassis_ref()) then 20k over 10k here
+  (gen_juicer_sensors.py _place_float_bypass_vbat()), and its internal VREFINT, both ratiometric to VDDA (adc_reading). While the motor
   steps, the pack sags by DOSE_SAG_MV (parent spec section 5.4: 135 mV since Step 9e, the dose
   increment over the 50 % hold through ~204 mOhm). Step 9e's two pack taps, PACK_A_ADC (PA1) and
   PACK_B_ADC (PA7), are the same 1/4 string (gen_juicer_sensors.py `_place_pack_sense`); the
@@ -1045,7 +1045,7 @@ def a_sustained_4_per_s_burst_on_a_7000_mv_battery():
     under VBAT_REST_MS, so no tick of the burst is rested, and the battery's figure holds at
     7000 mV. The pack's rested voltage drops to 6.9 V half a second into the burst, which no
     rested reading sees. It stops 50 ms after the last dose, still inside its rest. The rail is
-    3.172 V, +3V3's worst-case low (gen_juicer_power.py:657), where 7000 mV converts to exactly
+    3.172 V, +3V3's worst-case low (gen_juicer_power.py _place_linear_rails()), where 7000 mV converts to exactly
     7000 (3.3 V reads it 6999: adc_reading rounds)."""
     armed = BYPASS_ARMED_MS
     board = bypass_board()
@@ -1133,8 +1133,8 @@ def vrefint_lost_mid_session_on_a_5_v_pack():
     return board.run(MID_SESSION_EVENT_MS + 4000)
 
 
-# Re-review 1, N-1: R92, the 10k from VBAT_ADC to GND (gen_juicer_sensors.py:819-820;
-# sensors.kicad_sch:3027-3031), open, unsoldered or missing. PA0 is pulled toward VBAT through
+# Re-review 1, N-1: R92, the 10k from VBAT_ADC to GND (gen_juicer_sensors.py
+# _place_float_bypass_vbat()), open, unsoldered or missing. PA0 is pulled toward VBAT through
 # 30k and the conversion reads full scale, 4095, whatever the pack.
 
 @scenario("r85_open_on_a_5_v_pack")

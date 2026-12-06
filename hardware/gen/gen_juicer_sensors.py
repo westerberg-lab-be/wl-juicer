@@ -164,13 +164,19 @@ assert len(CONTRACT_NETS) == 4
 # buffered taps of STEP and of the ARM gate's output ARM_GATE_X, each read here through a 1k
 # series resistor on the pin Task 8 reserved (_place_taps_in()). QUIET_TAP waits for the air
 # sensor (deferred 2026-12-05).
+#
+# PLAN 2026-11-07 TASK 10 adds CHASSIS: the isolated status link's M8 receptacle bonds its shell
+# to the enclosure here, as each BNC shell does on the interface sheet (_place_status_link()). It
+# is the power sheet's contract net, consumed; the link's own nets (STATUS_TX_MCU,
+# STATUS_TXD_ISO, STATUS_VCC_ISO, GND_ISO, TUBE_RESET_N) never leave this sheet (plan reading R9).
 CONSUMES = {
     "+5V_ABD", "+3V3", "VBAT_SENSE", "QUEUE_OVERFLOW",
     "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD", "+5V", "GND", "QUIET",
     "PACK_A_SENSE", "PACK_B_SENSE",
     "STEP_TAP", "ARM_GATE_TAP",
+    "CHASSIS",
 }
-assert len(CONSUMES) == 14
+assert len(CONSUMES) == 15
 
 # Nets this sheet must NEVER label -- the welfare property, asserted mechanically in
 # self_check() rather than left as a comment someone has to remember to re-check.
@@ -198,6 +204,10 @@ FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"       # SN74HCT04
 FOOTPRINT_ABD_CONN = "wl-juicer:ABD05_Pigtail_5W_Keyed"         # Task 4's own custom footprint
 FOOTPRINT_PINHDR_2 = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
 FOOTPRINT_PINHDR_4 = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"
+# Plan 2026-11-07 Task 10 (_place_status_link(), _place_tube_reset()):
+FOOTPRINT_SOIC16W = "Package_SO:SOIC-16W_7.5x10.3mm_P1.27mm"          # ISO7710DWR (TI "DW")
+FOOTPRINT_M8_3P = "Connector_Amphenol:Amphenol_M8S-03PMMR-SF8001"     # its own stock footprint
+FOOTPRINT_TACT_6MM = "Button_Switch_THT:SW_PUSH_6mm_H4.3mm"           # Omron/Aratas B3F-1002-G
 
 # ---------------------------------------------------------------------------
 # Layout grid -- same GRID() helper and "name rows/columns by ROLE, never by reference
@@ -909,6 +919,246 @@ def _place_taps_in(sch, refs):
     refs["tap_series_r"] = out
 
 
+X_STATUS = GRID(304.8)    # the MCU row, right of the MCU: isolator, decoupling, M8 receptacle
+STATUS_ISO_VALUE = "ISO7710DWR"
+STATUS_CONN_VALUE = "M8S-03PMMR-SF8001"
+STATUS_ESD_VALUE = "TPD2E1B06DRLR"
+STATUS_SCHOTTKY_VALUE = "BAT54C,215"  # common cathode; same data sheet as the sequencer's BAT54
+STATUS_VCC2_CAP = "1uF 16V X7R"      # Murata GCM188R71C105KA64D; >= 10 V (re-review 1, N-2)
+STATUS_SERIES_R = "1k"
+TUBE_SWITCH_VALUE = "B3F-1002-G"
+FOOTPRINT_SOT563 = "Package_TO_SOT_SMD:SOT-563"   # TI DRL0006A = JEDEC MO-293 UAAD
+FOOTPRINT_SOT23_DIODE = "Package_TO_SOT_SMD:SOT-23"   # BAT54C (1 A1, 2 A2, 3 common K)
+
+
+def _place_status_link(sch, refs):
+    """PLAN 2026-11-07 TASK 10: the one-way, galvanically isolated status UART to the
+    experiment computer. STATUS_TX_MCU (PA2, USART2_TX) -> ISO7710 IN; OUT -> STATUS_OUT_ISO
+    -> 1k -> STATUS_TXD_ISO -> the M8 receptacle. The host side is powered by the USB-serial
+    adapter's VCC pin through the cable: STATUS_VCC_ISO -> BAT54C -> STATUS_VCC2_ISO (VCC2), with
+    GND_ISO the return. Nothing on this side reaches an MCU pin: the isolator is the only part
+    between them, IN typed input and OUT output (tests/test_netlist.py), and the only part with
+    pins on both sides (tests/test_supervisor_sheet.py).
+
+    THE ISOLATOR: TI ISO7710DWR, data sheet SLLSER9E Rev. E (December 2024).
+      - One channel, "1 Forward, 0 Reverse" (Table 7-1).
+      - VCC1 and VCC2 each 2.25-5.5 V (Sec.5.3), independently: the box side runs on +3V3 and
+        the host side on what the adapter's VCC pin gives, 3.3 V or 5 V, less the Schottky.
+      - Default output HIGH, the UART idle level, in both cases the box can present
+        (Table 7-2): "When VCC1 is unpowered, a channel output assumes the logic state based on
+        the selected default option. Default is High for ISO7710 and Low for ISO7710F", and
+        "When IN is open, the corresponding channel output goes to the default logic state" --
+        which is PA2 from reset until firmware sets USART2 up (analog, no pull). Never order
+        the F suffix. While VCC1 passes 1.7-2.25 V the output is undetermined (Table 7-2
+        note 2), so a power-up or power-down can put one stray byte on the line.
+      - Barrier: 5000 VRMS for 60 s (UL 1577), VIOWM 1500 VRMS / 2121 VDC, RIO > 10^12 ohm,
+        CIO ~0.4 pF, CLR and CPG 8 mm (Sec.5.6, DW-16). Functional isolation is all this link
+        needs (plan, Global Constraints); the rating is stated, not relied on for safety. It
+        holds on the board only if no copper on any layer bridges between U57's pin rows
+        (parent Sec.7.5, ISO-KO; main plan Task 12).
+      - DW (SOIC-16 wide), not D (SOIC-8, 3000 VRMS): on 2026-12-06 DigiKey held 3953 of
+        ISO7710DWR and none of ISO7710DR (hardware/part-selection.md Sec.11).
+      - 0.1 uF across each side (Table 8-1); the host side's sits on VCC2, after the Schottky,
+        and is 1 uF (below, THE VCC2 CAPACITOR).
+
+    THE PANEL PINS (fix round 1, ruling F-R20, as R-L62 at the BNCs; parent Sec.7.5 IO-001).
+    The receptacle is male, so with the cable off its pins are bare on the panel, and the
+    isolator's side-2 pins rate HBM +-6 kV only (SLLSER9E Sec.5.2; its IEC +-8 kV is across the
+    barrier, "with all pins on each side tied together"). All three parts sit on the isolated
+    side and clamp to GND_ISO, never to GND or CHASSIS:
+      - 1k from OUT to the TXD contact. It bounds the current an ESD event, a reversed cable or
+        a 3.3 V-only host RX on a 5 V adapter can drive into OUT. At 115200 baud it costs
+        nothing: with ~250 pF of cable and host input, tau ~0.25 us against an 8.68 us bit.
+      - TI TPD2E1B06DRLR (SLVSC77D, Rev. D, April 2016), two channels of back-to-back diodes,
+        IOA1-IOA2 (pins 1-5) and IOB1-IOB2 (pins 2-4) (p.1 schematic, Figure 13, Sec.6.3's VIO
+        row), TXD and the cable's VCC to GND_ISO. Wired as its Routing Option 1 (Figure 13:
+        ground on pins 1 and 4, lines on 2 and 5), so it clamps pin 5 (VCC) to pin 1 and pin 2
+        (TXD) to pin 4. IEC 61000-4-2 +-10 kV contact, +-15 kV air (Sec.6.2),
+        above ES-001's 8 kV; VRWM +-5.5 V and VBR 7-9.5 V (Sec.6.5), so a 5 V adapter (USB
+        2.0 <= 5.25 V; a Type-C source's vSafe5V up to 5.5 V, exactly VRWM and still under VBR)
+        never conducts it, and, being bidirectional, nor does a reversed cable (to -5.5 V). Leakage 10 nA max at 2.5 V and 0.85 pF typ (Sec.6.5): 10 uV across the 1k,
+        and nothing at 115200. Within 10 mm of J12 (ES-001; main plan Task 12).
+      - Nexperia BAT54C,215 (BAT54 series product data sheet Rev. 5, 5 October 2012, the one
+        the sequencer's BAT54 cites; Table 2: 1 anode (diode 1), 2 anode (diode 2), 3 common
+        cathode). Anode 1 on the cable's VCC, anode 2 on GND_ISO, the cathode on VCC2
+        (re-review 1, N-3). A reversed cable puts VCC at -3.3 to -5.5 V against GND_ISO, and
+        VCC2's absolute minimum is -0.5 V (SLLSER9E Sec.5.1). Diode 1 is then reverse-biased
+        (VR 30 V, Table 5) and passes only its leakage (Table 7: IR <= 2 uA at 25 V, 25 C; Fig 2:
+        ~25 uA at 5 V, 85 C); diode 2 carries that leakage and holds VCC2 at its forward drop,
+        <= ~0.16 V (Fig 1: ~0.16 V at 0.1 mA, 25 C, its lowest plotted current; ~0.06 V at
+        85 C) -- a documented clamp, not the isolator's internal junction. In use diode 2 is
+        reverse-biased by VCC2 (<= 5.5 V against VR 30 V) and leaks sub-uA (Fig 2, 25 C).
+        THE COST, VCC2: ICC2 <= 1.2 mA at 3.3 V and at 2.5 V, DC and up to 1 Mbps (SLLSER9E
+        Sec.5.12 and 5.14), plus <= 0.1 mA allowed for the host's input. VF at 1.3 mA <= 329 mV
+        at 25 C (Table 7: 320 mV at 1 mA, 400 mV at 10 mA, log-interpolated), and Fig 1's typical
+        curves fall ~1.5 mV/C at 1 mA between 25 and 85 C, so <= ~352 mV at the 10 C floor of
+        the lab's 25 +- 15 C (parent Sec.6.4's temperature basis; Fig 1 has no curve below
+        25 C, so the cold figure is extrapolated). From a 3.3 V adapter at its -10 % (2.97 V,
+        SLLSER9E's own 3.3 V table's lower bound): VCC2 >= 2.97 - 0.352 = 2.62 V, 0.37 V above
+        the 2.25 V minimum (Sec.5.3).
+        THE COST, VOH: at VCC2 2.62 V the 2.5 V table applies, VOH >= VCC2 - 0.2 V at -1 mA
+        (Sec.5.13); the host's input draws far less, and 0.1 mA through the 1k is 0.1 V, so the
+        host sees >= 2.62 - 0.2 - 0.1 = 2.32 V. ASSUMED host VIH: 0.7 x its own I/O supply, the
+        CMOS figure, with that supply the adapter's VCC pin (the interface note says to take
+        VCC from the adapter's I/O-level supply) -- 0.7 x 2.97 = 2.08 V, a 0.24 V margin. The
+        margin grows with the supply: VOH_host - VIH = 0.3 x Vadapter - 0.65 V.
+      - THE VCC2 CAPACITOR, 1 uF 16 V X7R 0603, Murata GCM188R71C105KA64D (reference sheet
+        GCM188R71C105KA64-04A, specifications as of 8 April 2026), not the 0.1 uF Table 8-1
+        asks (re-review 1, N-2). With the cable off the island is unpowered. A strike that enters
+        at pad 1 charges this capacitor through diode 1 until the array's VCC channel conducts,
+        at VBR 7-9.5 V -- above VCC2's 6 V absolute maximum -- and nothing but VCC2 itself
+        discharges it. 8 kV on IEC 61000-4-2's 150 pF is 1.2 uC: 12 V on 0.1 uF, <= 1.2 V on
+        1 uF (<= 2.4 V even at half its value from DC bias, which the reference sheet's Sec.5
+        warns of but does not plot for this part). Rated 16 V (voltage proof 250 %, item 21),
+        IR > 500 ohm.F (item 19: > 500 Mohm, nA from the adapter). Hot-plug: 1 uF to 5.5 V is
+        5.5 uC; at diode 1's IFSM of 600 mA (Table 5, square wave < 10 ms) that is 9 us, three
+        decades inside the rating's 10 ms, and an RC charge's integral of i^2 (C.V^2/2R, 3e-6
+        A^2.s at 5 ohm) is under a thousandth of 600 mA for 10 ms (3.6e-3 A^2.s). The adapter
+        sees an ordinary 1 uF load.
+
+    WHAT IT COSTS THE BATTERY (parent spec Sec.7.4; the form Task 5b used). ICC1 at 3.3 V
+    (Sec.5.12): 0.5 mA typ / 1.2 mA max with IN HIGH, 1.6 / 2.4 mA with IN LOW. +3V3 is a linear
+    LDO off VBAT, so the pack supplies the same current, at ~7.4 V:
+      - idle (HIGH), box ON, cable attached or not: 0.5 mA typ, 3.7 mW, 0.06 % of the 0.88 A
+        average draw (1.2 mA, 8.9 mW, 0.14 % max) -- about 25 s of a 12-13 h runtime;
+      - 115200 baud with the 1 s heartbeat: a 208-byte line is 18 ms, LOW for under ~60 % of
+        it, so ~1 % LOW duty: +0.01 mA, no visible change;
+      - the busiest legal traffic, a line every 50 ms: ~22 % LOW, 0.74 mA typ / 1.46 mA max,
+        5.5 / 10.8 mW, 0.08 / 0.17 %;
+      - TX stuck LOW (a fault): 1.6 / 2.4 mA, 0.27 % at most.
+    The host side's ICC2, the Schottky and the clamp are paid by the adapter, not the pack.
+
+    THE CONNECTOR: Amphenol LTW M8S-03PMMR-SF8001, an M8 3-pin male panel receptacle, 90 deg
+    PCB mount, front-side nut, metal shield, nut and ground legs (drawing M8S-XXPMMR-SF8001
+    Rev C, 2022-12-19). The shell and nut clamp the enclosure wall at the point of entry, so the
+    cable's braid meets the enclosure there as each BNC shell does: footprint pad "SH" (the two
+    ground legs) -> CHASSIS. GND_ISO touches neither CHASSIS nor GND; with the box floating, a
+    mains-earthed laptop on the cable must leave GND-to-CHASSIS at R13's 1 Mohm (parent Sec.12).
+
+    PINOUT, FROM THE DRAWING. "Pin Assignments Front View" numbers the 3P insert 3 upper-left, 1
+    upper-right, 4 bottom. The drawing's views of the mounted part show that insert turned
+    180 deg on the board: the front view (zone E, legs at the bottom) has the narrow pair on top
+    where the 4P assignment view has the wide pair; the back view (zone E7) and the section view
+    (zone C5) put the narrow (upper) pair's legs on the far row; and the 4P PCB layout's far row
+    (+1.95 mm) has the narrow 2.15 mm spacing. So in 3P the lone far hole, pad 2, is contact 4,
+    and seen from the face with the board below, pad 1 (KiCad -y) is contact 1 and pad 3 contact
+    3 (Task 10 review 1, which settled it from both drawings). Pad 1 = contact 1 (brown) =
+    STATUS_VCC_ISO, pad 2 = contact 4 (black) = STATUS_TXD_ISO, pad 3 = contact 3 (blue) =
+    GND_ISO -- the M8 sensor convention, and the mirror of the cordset's female front view
+    (M8S-XXBFFM-SL7DXX Rev F p.2: 4 top, 3 left, 1 right). The cut end is still beeped to
+    J12's pads before it is wired, as bench confirmation (parent Sec.12).
+
+    THE BOOT LOADER (AN2606 Rev 71 Table 106, Figure 63). On an empty flash, or after a reset
+    until the next power cycle, the loader sets PA2 to USART2_TX, push-pull with pull-up: the
+    line idles HIGH. It transmits nothing until it receives 0x7F on USART2_RX, PA3, which is
+    ABD_OUT_MCU. PA3 idles HIGH, and drops LOW in each QUIET window (QUIET turns +5V_ABD, and
+    with it ABD_OUT's only pull-up, off: _place_abd05()), which PRIME and PURGE can cause even in
+    the loader (ARM_SW is LOW there, so no reward dose runs). No plausible QUIET pattern forms
+    0x7F -- that needs a LOW of length T followed exactly 8T later by another -- and anything
+    the loader then sends is 8E1 ACK bytes, never a line that starts JUICER and carries a valid
+    CRC-8. So the host sees silence, and its 2500 ms rule calls the box unplugged or dead.
+    """
+    u = sch.next_ref("U")
+    pins = sch.place("wl-juicer", "ISO7710DW", u, STATUS_ISO_VALUE, X_STATUS, Y_ROW_MCU,
+                     footprint=FOOTPRINT_SOIC16W,
+                     extra_props={"Description": "Status link isolator, one-way box -> host; "
+                                                 "default output HIGH (never ISO7710F)"})
+    side = {"3": "+3V3", "1": "GND", "7": "GND", "4": "STATUS_TX_MCU",
+            "14": "STATUS_VCC2_ISO", "9": "GND_ISO", "16": "GND_ISO", "13": "STATUS_OUT_ISO"}
+    for num, pin_obj in pins.items():
+        px, py = pin_pos(X_STATUS, Y_ROW_MCU, pin_obj)
+        if num in side:
+            sch.label(side[num], px, py)
+        else:
+            sch.no_connect(px, py)
+    c_box = two_pin(sch, "Device", "C", "C", "100nF", X_STATUS - SAT_DX, Y_ROW_MCU,
+                    "+3V3", "GND", footprint=FOOTPRINT_C_SMALL)
+    c_host = two_pin(sch, "Device", "C", "C", STATUS_VCC2_CAP, X_STATUS + SAT_DX, Y_ROW_MCU,
+                     "STATUS_VCC2_ISO", "GND_ISO", footprint=FOOTPRINT_C_SMALL)
+
+    j = sch.next_ref("J")
+    x_j = X_STATUS + 2 * SAT_DX
+    jp = sch.place("Connector_Generic_Shielded", "Conn_01x03_Shielded", j, STATUS_CONN_VALUE,
+                   x_j, Y_ROW_MCU, footprint=FOOTPRINT_M8_3P,
+                   extra_props={"Description": "Status link, M8 3-pin: pad 1 VCC_ISO (contact 1, "
+                                               "brown), pad 2 TXD (contact 4, black), pad 3 GND_ISO "
+                                               "(contact 3, blue), per drawing Rev C; shell to "
+                                               "CHASSIS"})
+    for num, net in (("1", "STATUS_VCC_ISO"), ("2", "STATUS_TXD_ISO"), ("3", "GND_ISO"),
+                     ("SH", "CHASSIS")):
+        px, py = pin_pos(x_j, Y_ROW_MCU, jp[num])
+        sch.label(net, px, py)
+
+    # Fix round 1 (ruling F-R20): the series R, the reverse-cable Schottky and the ESD array.
+    r_tx = two_pin(sch, "Device", "R", "R", STATUS_SERIES_R, X_STATUS + SAT_DX,
+                   Y_ROW_MCU + SAT_DY, "STATUS_OUT_ISO", "STATUS_TXD_ISO", footprint=FOOTPRINT_R)
+    d = sch.next_ref("D")
+    x_d, y_d = X_STATUS + SAT_DX, Y_ROW_MCU - SAT_DY
+    dp = sch.place("Diode", "BAT54C", d, STATUS_SCHOTTKY_VALUE, x_d, y_d,
+                   footprint=FOOTPRINT_SOT23_DIODE,
+                   extra_props={"Description": "Status link VCC2: series guard (A1) and reverse "
+                                               "clamp to GND_ISO (A2) (Nexperia BAT54 Rev. 5)"})
+    for num, net in (("1", "STATUS_VCC_ISO"), ("2", "GND_ISO"), ("3", "STATUS_VCC2_ISO")):
+        px, py = pin_pos(x_d, y_d, dp[num])
+        sch.label(net, px, py)
+    esd = sch.next_ref("D")
+    x_e, y_e = x_j, Y_ROW_MCU - SAT_DY
+    ep = sch.place("wl-juicer", "TPD2E1B06", esd, STATUS_ESD_VALUE, x_e, y_e,
+                   footprint=FOOTPRINT_SOT563,
+                   extra_props={"Description": "Status link panel-pin ESD, TXD and VCC to "
+                                               "GND_ISO; within 10 mm of J12 (ES-001)"})
+    for num, net in (("2", "STATUS_TXD_ISO"), ("5", "STATUS_VCC_ISO"), ("1", "GND_ISO"),
+                     ("4", "GND_ISO")):
+        px, py = pin_pos(x_e, y_e, ep[num])
+        sch.label(net, px, py)
+    for num in ("3", "6"):
+        px, py = pin_pos(x_e, y_e, ep[num])
+        sch.no_connect(px, py)
+
+    # The host side's supply arrives through J's passive contacts and the Schottky, so ERC needs
+    # to be told VCC2 and GND_ISO are driven (kicad_sch.py power_flag()); nothing on the board
+    # drives either. STATUS_VCC_ISO carries no power pin, so it needs none.
+    sch.power_flag("STATUS_VCC2_ISO", X_STATUS + 3 * SAT_DX, Y_ROW_MCU - SAT_DY)
+    sch.power_flag("GND_ISO", X_STATUS + 3 * SAT_DX, Y_ROW_MCU + SAT_DY)
+
+    refs["status_iso_u"] = u
+    refs["status_decouple_c"] = [c_box, c_host]
+    refs["status_conn_j"] = j
+    refs["status_protection"] = {"series_r": r_tx, "schottky": d, "esd": esd}
+
+
+def _place_tube_reset(sch, refs):
+    """PLAN 2026-11-07 TASK 10: the recessed tube-reset button. TUBE_RESET_SW: 10k to +3V3,
+    100nF to GND, a tactile switch to GND; it reaches PB15 (pad 27, TUBE_RESET_N) through 1k.
+    Pressed reads LOW, which is Task 4's tube_reset_pressed_from_level(); a broken wire reads
+    HIGH, released. 10k x 100nF = 1 ms against the switch's 5 ms bounce and the firmware's
+    2000 ms hold. Pressed it draws 3.3 V / 10k = 0.33 mA, and nothing released.
+
+    THE 1k (review 1, M-9; fitted by ruling): an operator touches the switch with the lid open,
+    so an ESD event there lands on the RC node. The 100nF stays at the switch and the 1k bounds
+    what reaches the pin. It costs nothing in level: the input-leakage rows of DS12991
+    Table 48 that _place_abd05() quotes are 150-600 nA max, under 0.6 mV across 1k.
+
+    THE SWITCH: Omron (now Aratas) B3F-1002-G, 6 x 6 mm through-hole, 4.3 mm, 1.76 N, GOLD
+    contacts (catalogue A070-E1-08, "Ratings/Characteristics"): rated 100 uA to 50 mA at
+    3-24 VDC for the B3F-G, so 0.33 mA at 3.3 V is inside the rating. The silver B3F-1000 is
+    rated from 1 mA and is not used. Bounce 5 ms max; -25 to +70 C (the interior is allowed
+    66 C, parent Sec.5). It sits inside the lid, reachable only with the lid open, so it cannot
+    be pressed by accident or by the animal: the main plan's Task 12 (floorplan) and Task 14
+    (chassis) place it (firmware plan Task 17 carries the note).
+    """
+    y = Y_ROW_MCU + 2 * SAT_DY
+    r = two_pin(sch, "Device", "R", "R", "10k", X_STATUS, y, "+3V3", "TUBE_RESET_SW",
+                footprint=FOOTPRINT_R)
+    c = two_pin(sch, "Device", "C", "C", "100nF", X_STATUS + SAT_DX, y, "TUBE_RESET_SW", "GND",
+                footprint=FOOTPRINT_C_SMALL)
+    sw = two_pin(sch, "Switch", "SW_Push", "SW", TUBE_SWITCH_VALUE, X_STATUS + 2 * SAT_DX, y,
+                 "TUBE_RESET_SW", "GND", footprint=FOOTPRINT_TACT_6MM)
+    r_pin = two_pin(sch, "Device", "R", "R", "1k", X_STATUS + 3 * SAT_DX, y, "TUBE_RESET_SW",
+                    "TUBE_RESET_N", footprint=FOOTPRINT_R)
+    refs["tube_reset"] = (r, c, sw, r_pin)
+
+
 def _place_preset_interface(sch, refs):
     """Stage 4: PRESET_DATA down-shifted into the MCU. PRESET_CLK and PRESET_LOAD are the
     MCU's own outputs INTO the sequencer sheet's 74HC165 chain (Task 7's own docstring:
@@ -1131,15 +1381,18 @@ _MCU_PIN_MAP = {
     # Table 106, so the boot loader leaves both at reset (analog, no pull).
     "40": "STEP_TAP_MCU",        # PD2, TIM3_ETR on AF1 (Table 16): external clock mode 2
     "26": "ARM_GATE_TAP_MCU",    # PB14, plain GPIO input; FT_f
+    # PLAN 2026-11-07 TASK 10, on the pins Task 8 reserved. PA2 is a pad the boot loader
+    # configures (USART2_TX, push-pull with pull-up; AN2606 Rev 71 Table 106): ruling F-R18's rule
+    # does not bind it, because no idle level of a report line arms, announces or clears
+    # anything, and the line idles HIGH there (_place_status_link()). PB15 is not in Table 106.
+    "13": "STATUS_TX_MCU",       # PA2, USART2_TX on AF1 (Table 13), into the ISO7710's IN
+    "27": "TUBE_RESET_N",        # PB15, plain GPIO input: 1k from TUBE_RESET_SW (10k up, switch down)
     # SWD (standard ARM Cortex-M pin assignment on every STM32 part -- not part-specific)
     "35": "MCU_SWDIO",          # PA13
     "36": "MCU_SWCLK",          # PA14 (also BOOT0; see _place_mcu())
-    # RESERVED BY PLAN 2026-11-07 TASK 8 for the tasks that place them (hardware/
-    # part-selection.md Sec.10 has the table and citations); not labelled until then:
-    #   pad 13 PA2  STATUS_TX_MCU    USART2_TX, AF1 (Table 13)        -- Task 10
-    #   pad 27 PB15 TUBE_RESET_N     plain GPIO input, 10k to +3V3      -- Task 10
-    #   (pads 40 PD2 and 26 PB14 were reserved here for Task 9, which placed them above.)
-    #   QUIET_TAP_MCU: deferred with the ABD05 (2026-12-05); no pad reserved.
+    # RESERVED BY PLAN 2026-11-07 TASK 8 (hardware/part-selection.md Sec.10 has the table and
+    # citations): pads 40 PD2 and 26 PB14 were placed by Task 9, pads 13 PA2 and 27 PB15 by
+    # Task 10, above. QUIET_TAP_MCU: deferred with the ABD05 (2026-12-05); no pad reserved.
     # Pads 29 and 32 stay unused: DS12991 Rev 6 Table 12 lists them as PA9 and PA10 (FT_f),
     # the installed symbol as no_connect "NC/PA9"/"NC/PA10", and the owner's rule is to use
     # only what the documents agree on.
@@ -1161,8 +1414,8 @@ def _place_mcu(sch, refs):
     precision measurement, so no separate filtered reference is spent on it).
 
     EVERY PIN THIS SHEET NEEDS IS ASSIGNED IN _MCU_PIN_MAP ABOVE, TO A REAL, CONFIRMED-
-    PRESENT PHYSICAL PIN NUMBER -- 26 of 48 used since Step 9e (24 before), the rest
-    no_connect()'d. PADS 33/34, CORRECTED AT PLAN 2026-11-07 TASK 8: they are "PA11 [PA9]"
+    PRESENT PHYSICAL PIN NUMBER -- 28 of 48 used since firmware Task 10 (26 at Step 9e, 24
+    before; the SWD pair included), the rest no_connect()'d. PADS 33/34, CORRECTED AT PLAN 2026-11-07 TASK 8: they are "PA11 [PA9]"
     and "PA12 [PA10]" in DS12991 Rev 6 Table 12 (p.34) -- PA11 and PA12 at reset, and PA9/
     PA10 only once SYSCFG_CFGR1.PA11_RMP/PA12_RMP is set (note 4; RM0454 Rev 5 Sec.7.1.1,
     pp.191-192, both bits reset to 0). The firmware sets no remap, so PRESET_CLK is PA11
@@ -1278,10 +1531,11 @@ def _place_annotations(sch):
         "33k divider put an MCU pin one resistor from a net that feeds STEP.",
         "",
         "CONTRACT_NETS produced (4): ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, CFG_PULSE.",
-        "Consumed (10): +5V_ABD, +3V3, VBAT_SENSE, QUEUE_OVERFLOW, PRESET_CLK,",
+        "Consumed (15): +5V_ABD, +3V3, VBAT_SENSE, QUEUE_OVERFLOW, PRESET_CLK,",
         "PRESET_DATA, PRESET_LOAD, +5V, GND, QUIET (Task 5d: inverted here into QUIET_N",
-        "for Q3's gate drive -- a cross-sheet label, not a contract net). `ARM` itself is",
-        "Task 7's own AND-gate output and never appears on this sheet.",
+        "for Q3's gate drive -- a cross-sheet label, not a contract net), PACK_A_SENSE,",
+        "PACK_B_SENSE, STEP_TAP, ARM_GATE_TAP, CHASSIS (firmware Task 10: the status M8's",
+        "shell). `ARM` itself is Task 7's own AND-gate output and never appears on this sheet.",
         "",
         "House idiom, identical to every sibling sheet: a global label at every pin's own",
         "exact coordinate; two pins share a net iff their labels match; no wires drawn.",
@@ -1478,7 +1732,7 @@ def _place_annotations(sch):
 
     # TASK 5c fix rounds 2-3 -- the build requirement assembly must find next to J8, and
     # the crimp finding Task 11's BOM lock must act on.
-    note_block(sch, [
+    y = note_block(sch, [
         "BUILD REQUIREMENT, J8 / ABD05 SENSOR PIGTAIL (Task 5c; Jake's decision 2026-11-07):",
         "  1. Cut the ABD05's fixed 1m pigtail to <= 0.5m.",
         "  2. Re-terminate it into J8's mating JST XH 5-way housing (J8 = B5B-XH-A land).",
@@ -1494,6 +1748,35 @@ def _place_annotations(sch):
         "At AWG32 and a 40C conductor: 1m misses by 24mV, 0.65m holds by 0.8mV, 0.5m by 11.2mV (4.811V).",
         "AWG34 misses even at 0.5m (by 9.4mV), so the offcut check stays. Then measure +5V_ABD at",
         "J8 on every board (Sec.12). gen_juicer_power.py _place_sensor_rail() has the arithmetic.",
+    ], X_NOTE, y)
+
+    # PLAN 2026-11-07 TASK 10 -- what assembly and the bench must find next to the status M8.
+    note_block(sch, [
+        "STATUS LINK (firmware Task 10): one-way, galvanically isolated UART to the experiment computer.",
+        "  STATUS_TX_MCU (PA2, USART2_TX) -> ISO7710DWR IN; OUT -> STATUS_OUT_ISO -> 1k -> STATUS_TXD_ISO",
+        "  -> M8. The host side is powered by the USB-serial adapter's VCC (its I/O-level supply, 3.3V or",
+        "  5V): STATUS_VCC_ISO -> BAT54C -> STATUS_VCC2_ISO (VCC2), return GND_ISO.",
+        "  ORDER ISO7710DWR, NEVER ISO7710F: the F part's default output is LOW (a UART break) when the",
+        "  box is off or PA2 is not driven; the plain part's is HIGH, idle (SLLSER9E Table 7-2).",
+        "  PANEL PINS (ruling F-R20): 1k series on TXD; TPD2E1B06 from TXD and VCC to GND_ISO, WITHIN",
+        "  10 mm OF THE M8 (ES-001); BAT54C: A1 in series into VCC2, A2 clamps VCC2 to GND_ISO, so a",
+        "  reversed cable does no damage. VCC2's cap is 1uF >= 10V (holds a strike below VCC2's 6V max).",
+        "  GND_ISO touches neither GND nor CHASSIS: no part but the isolator spans the barrier, and NO",
+        "  COPPER ON ANY LAYER BETWEEN ITS PIN ROWS; the GND_ISO island >= 8 mm from side-1 copper",
+        "  (SLLSER9E 5.6 CLR/CPG; parent 7.5 ISO-KO). The M8's shell and nut land on CHASSIS, as each",
+        "  BNC shell does; GND still reaches CHASSIS only through R13 (1M).",
+        "  CABLE: Amphenol LTW M8S-03BFFM-SL7Dxx, 3 cores + braid. Braid bonded at the BOX ONLY (through",
+        "  the M8 nut and shell); at the computer cut it back and insulate it -- never on the adapter's",
+        "  ground. Route it with the coaxes. Pads, from the drawing (Rev C): pad 1 = contact 1 (brown)",
+        "  VCC, pad 2 = contact 4 (black) TXD, pad 3 = contact 3 (blue) GND_ISO. Beep the cut end to",
+        "  the pads before wiring the adapter, as confirmation.",
+        "  BOOT LOADER: on an empty flash, or after a reset until the next power cycle, PA2 idles HIGH",
+        "  and sends nothing until 0x7F arrives on PA3 (AN2606 Rev 71 Fig. 63); PA3 drops LOW only in",
+        "  QUIET windows, which never form 0x7F. Only lines starting JUICER with a valid CRC-8 count.",
+        "TUBE RESET (firmware Task 10): SW (B3F-1002-G, gold contacts) on TUBE_RESET_SW, 10k to +3V3,",
+        "  100nF to GND, then 1k to TUBE_RESET_N (PB15); pressed = LOW. RECESSED INSIDE THE LID,",
+        "  reachable only with it open: main plan Task 12 (floorplan) and Task 14 (chassis) place it",
+        "  (firmware Task 17 carries the note).",
     ], X_NOTE, y)
 
 
@@ -1524,6 +1807,8 @@ def build() -> tuple[Sch, dict]:
     _place_mcu(sch, refs)
     _place_pack_sense(sch, refs)         # Step 9e -- last, so no earlier ref moves
     _place_taps_in(sch, refs)            # plan 2026-11-07 Task 9 -- after it, likewise
+    _place_status_link(sch, refs)        # plan 2026-11-07 Task 10 -- after those, likewise
+    _place_tube_reset(sch, refs)
     _place_annotations(sch)
 
     return sch, refs

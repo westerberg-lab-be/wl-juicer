@@ -463,7 +463,7 @@ def test_a_calibration_word_outside_the_band_is_no_calibration(cal, plausible):
 
 
 def test_the_vdda_band_holds_the_sheets_3v3_and_ds12991s_ceiling():
-    """+3V3's worst case is 3.172-3.503 V (gen_juicer_power.py:656-657). The implied VDDA's own
+    """+3V3's worst case is 3.172-3.503 V (gen_juicer_power.py _place_linear_rails()). The implied VDDA's own
     error (VREFINT_CAL's +-10 mV condition, Table 24's 7.5 mV temperature spread and 1200 ppm/V,
     a code of rounding) is a few tens of mV, inside the 72 mV left below 3.172 V. 3.6 V is
     Table 21's VDD/VDDA maximum."""
@@ -614,7 +614,7 @@ def test_a_full_pack_arms_at_every_rail_corner(vdda):
 
 def test_vbat_reading_never_rejects_a_good_board():
     """Every calibration word a real chip can carry, every mV of +3V3's worst-case range
-    (gen_juicer_power.py:656-657), and packs from 6.0 V to the full 8.4 V: never no reading, and
+    (gen_juicer_power.py _place_linear_rails()), and packs from 6.0 V to the full 8.4 V: never no reading, and
     within the 5 mV quantisation bound. A later edit to either band, or to the ceiling, that cuts
     into the sheet's rail or the pack fails here on the relation, not only on a constant."""
     packs = list(range(6000, 8400, 40)) + [8400]
