@@ -81,23 +81,39 @@ VBAT_ADC_DIVIDER = 4
 
 # The battery (firmware spec section 2, item 8; plan 2026-11-07 Task 5). ARM is withheld when
 # the rested pack voltage, averaged over a 1 s window, falls below VBAT_OFF_MV, and allowed
-# again once it reaches VBAT_ON_MV. Why 6.55 V (Step 9e, parent spec section 5.4): between doses
-# the drive holds 50 % current (HOLD), so the rested reading is taken at 2 x 0.348 A. A dose
-# adds 0.664 A through the documented path -- pack + plate + wiring ~100 mOhm (assumed,
-# unmeasured for NP-F), fuse 33.75 mOhm typ, ideal-diode FET <= 35 mOhm, Q1 <= 35 mOhm
-# (SI4435DDY) -- ~204 mOhm, so 135 mV: 6.55 - 0.135 = 6.415 V, at or above the 6.4 V floor where
-# section 5.1 analysed the torque margin. 135 mV is a 25 C, cold-fuse figure on an ASSUMED
-# 100 mOhm for pack, plate and wiring: warm FETs add ~4 mV (~6 % RDS(on) at 40 C), the fuse
-# ~1 mV at 0.9 A (Littelfuse publishes 153 mV typ at its 3 A rating, ~51 mOhm hot), and spec
-# section 12 measures the increment per pack brand. The margin left for measurement error is
-# 6550 - 135 - 6400 = 15 mV. VBAT is read downstream of Q1, so every series element is inside
-# the reading. Rested samples taken before the hold ramp completes (current drops
-# ~0.1-0.35 s after the last STEP) are taken at full current and read lower: conservative. Plan
-# Task 8 checks the measurement's own error against this margin. The 200 mV band keeps a pack
-# near the threshold from cycling ARM. Battery-OK and ARM follow VBAT, the ORed rail, only; the
-# per-pack readings (`packs` below) are reporting only.
-VBAT_OFF_MV = 6550
-VBAT_ON_MV = 6750
+# again once it reaches VBAT_ON_MV.
+#
+# RULING F-R17 (owner, 2026-12-06; plan Task 8 Step 6): 6.70 V off, 6.90 V on (6.55 / 6.75 V
+# before), no hardware change. The rule is VBAT_OFF - E - dV_dose - dV_warm >= 6.4 V, the floor
+# where parent spec section 5.1 analysed the torque margin:
+# - dV_dose = 135 mV (Step 9e, parent spec section 5.4). Between doses the drive holds 50 %
+#   current (HOLD), so the rested reading is taken at 2 x 0.348 A, and a dose adds 0.664 A
+#   through pack + plate + wiring ~100 mOhm (ASSUMED, unmeasured for NP-F), fuse 33.75 mOhm
+#   typ, ideal-diode FET <= 35 mOhm and Q1 <= 35 mOhm (SI4435DDY): ~204 mOhm. It is a 25 C,
+#   cold-fuse figure; spec section 12 measures the increment per pack brand. VBAT is read
+#   downstream of Q1, so every series element is inside the reading.
+# - dV_warm ~ 5 mV: warm FETs ~4 mV (~6 % RDS(on) at 40 C), the fuse ~1 mV at 0.9 A.
+# - E, the measurement's own error reading HIGH at the threshold, from DS12991 Rev 6
+#   (hardware/part-selection.md section 10.6): 114.8 mV worst case, linear, from the stated
+#   terms -- the VBAT string at 0.1 % (9.8) and its TCR (3.7), PA0 leakage (2.1), VREFINT_CAL's
+#   VDDA of 3.000 V +- 10 mV (21.8), its word rounding (2.0), VREFINT's tempco (8.2), VDD
+#   coefficient (4.0) and long-term drift (6.5), the ADC's TUE on VBAT_ADC (22.2) and on
+#   VREFINT (30.8), noise after the mean (3.6). Adding the error of ST's own acquisition of
+#   VREFINT_CAL, which ST does not state (inferred from TUE: 26.5), gives 141.3 mV.
+# So 6400 + 135 + 5 + 141.3 = ~6681, i.e. a threshold of about 6690 mV is needed; 6700 is the
+# owner's choice. (Those terms were evaluated at 6.55 V; re-evaluated at 6.70 V, where the
+# proportional ones grow ~2 %, they are 116.8 and 143.9 mV, and 6700 - 135 - 5 - 143.9 = 6416.1
+# still clears 6400.) RULING F-R18 (Task 8 review 1, I-2): 6416 holds for the MCU and string at
+# an interior temperature of <= 40 C and <= 1000 h of VREFINT drift; spec section 12's thermal
+# row feeds the measured interior back into the budget, and section 9's meter check measures
+# the drift. Its runtime cost is unpriced: no NP-F discharge curve is published, and spec
+# section 12's per-brand row logs Ah down to 6.70 V to price it. Rested samples taken before the
+# hold ramp completes (current drops ~0.1-0.35 s after the last STEP) are taken at full current
+# and read lower: conservative. The 200 mV band keeps a pack near the threshold from cycling
+# ARM. Battery-OK and ARM follow VBAT, the ORed rail, only; the per-pack readings (`packs`
+# below) are reporting only.
+VBAT_OFF_MV = 6700
+VBAT_ON_MV = 6900
 VBAT_WINDOW_MS = 1000        # consecutive windows; each window's rested samples are averaged
 VBAT_REST_MS = 100           # a tick is rested with no STEP edge on it and none this recently
 VBAT_MIN_SAMPLES = 100       # a window with fewer rested samples keeps the previous figure

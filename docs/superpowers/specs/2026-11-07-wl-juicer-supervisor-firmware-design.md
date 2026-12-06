@@ -125,11 +125,17 @@ placed MCU cannot run MicroPython (Task 9b review P-1). So:
        (c)), not a property of the pull-up.
      - Check the current into an unpowered sensor's output, and any back-powering. Task 5d's
        report covers it.
-8. **Battery (Jake):** withhold ARM below **6.55 V**, and re-arm above **6.75 V**.
+8. **Battery (Jake):** withhold ARM below **6.70 V**, and re-arm at **6.90 V** (ruling F-R17,
+   2026-12-06; 6.55 V and 6.75 V before).
    - The figure is rested pack voltage, filtered over 1 s, with the ADC calibrated against the
      MCU's internal reference (VREFINT) to remove the rail's ~5 % error.
    - That keeps the loaded voltage at or above the 6.4 V floor where the torque margin was
-     analysed (spec §5.1). It allows for the ~134 mV dose sag (spec §5.4).
+     analysed (spec §5.1). It allows for the 135 mV dose increment over the hold baseline
+     (spec §5.4, Step 9e; ~134 mV before), ~5 mV for warm FETs and fuse, and the reading's own
+     error: 114.8 mV worst case, linear, or 141.3 mV with the inferred error of ST's own
+     calibration acquisition (plan Task 8 Step 6, `hardware/part-selection.md` §10.6). That
+     needs about 6690 mV; 6700 is the owner's choice. At 6.55 V the error did not fit.
+   - The cost is runtime, unpriced until main spec §12's per-brand row logs Ah to 6.70 V.
    - The policy goes into `supervisor.py` first. Today `MIN_VBAT_MV` is `None`, so the board
      never arms.
 9. **Reward-queue overflow (Jake):** report it on the status link with a running count, then
@@ -163,11 +169,14 @@ placed MCU cannot run MicroPython (Task 9b review P-1). So:
 ## 5. Constraints
 
 - **MCU:** STM32G030C8, 64 KB flash and 8 KB SRAM, already placed. Its pin map is in
-  `gen_juicer_sensors.py`'s `_MCU_PIN_MAP`. The generator marks the ABD-IN pin (PA8) as
-  provisional. The builder check notes that PA8 may have no USART TX function on the G030, so
-  check every UART assignment against DS12991. Pads 33 and 34 are PA11/PA12 at reset, and PA9/PA10
-  need a SYSCFG remap (Task 9e item 6). The builder settles this against DS12991, and either the
-  sheet's annotation or the firmware follows.
+  `gen_juicer_sensors.py`'s `_MCU_PIN_MAP`. *(Settled at plan Task 8, 2026-12-06, against
+  DS12991 Rev 6 and RM0454 Rev 5; `hardware/part-selection.md` §10.)* PA8 has no USART
+  function, so ABD-IN moved to PB6, USART1_TX. Pads 33 and 34 are PA11/PA12 at reset, the
+  sheet's annotation now says so, and the firmware sets no remap. `CFG_PULSE_MCU` is on PB12
+  (ruling F-R18). The system-memory boot loader, which runs on an empty flash and after a
+  reset that follows the first programming, puts pull-ups on PA2/PA3, PA9/PA10, PB6/PB7 and
+  PB10/PB11 (AN2606 Rev 71 Table 106). No output whose idle level is load-bearing may sit on
+  one of those pins, so the witness reads FAULT while the loader runs.
 - **Welfare boundary (spec §4.3):** the supervisor withholds ARM, nothing more.
 - **Isolation and EMC (spec §7):**
   - The die-cast enclosure is the shield, and the internal circuitry floats.
@@ -235,7 +244,7 @@ Adding the firmware version to the configuration frame changes spec §2.2.1's fo
 
 ## 8. Left to the builder
 
-- The pin assignments. The G030 has USART1 and USART2; one is already ABD-IN's (PA8).
+- The pin assignments. The G030 has USART1 and USART2: USART1_TX on PB6 is ABD-IN's, and USART2_TX on PA2 is reserved for the status link (plan Task 8).
 - The isolator part, connector and cable.
 - The buffer for `STEP`.
 - The switch and its debounce.

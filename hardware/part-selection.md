@@ -644,3 +644,283 @@ these domains is marked unverified or unresolved above, rather than silently sub
 with a distributor's parametric listing or an estimate. Every other figure in this document
 was read directly from a manufacturer's own PDF or a live, manufacturer-hosted product page,
 as cited inline.
+
+---
+
+## 10. Supervisor MCU: STM32G030C8T6 pins, reset state, and the VBAT measurement (firmware plan 2026-11-07, Task 8)
+
+**Sources.**
+
+- ST DS12991 Rev 6, June 2025: `.superpowers/sdd/2026-09-12-wl-juicer/datasheets/ST_DS12991_STM32G030_rev6.pdf`.
+- ST RM0454 Rev 5, November 2020: fetched first-party from st.com on 2026-12-06,
+  `https://www.st.com/resource/en/reference_manual/rm0454-stm32g0x0-advanced-armbased-32bit-mcus-stmicroelectronics.pdf`,
+  12,642,941 bytes, SHA-256 `b2b4e8b350d8506b9687375c9e8f6e89ee404b2fa1192a82b8e624d61245b646`.
+  (st.com answered this time; earlier sessions could not reach it.)
+
+Every LQFP48 pad is transcribed into `hardware/mcu/stm32g030c8_pins.json`, with its names,
+AF0–AF7, I/O structure, 5 V tolerance, reset state and the remap of pads 33/34. The sources:
+
+- Table 12 (pp.31–34) and Tables 13–17 (pp.35–37); the AF tables were checked against the
+  rendered pages, because they are printed rotated.
+- `tests/test_supervisor_sheet.py` reads the JSON.
+
+### 10.1 Figures pulled from DS12991 Rev 6
+
+| Item | Value | Where |
+|---|---|---|
+| `VREFINT` | 1.182 / 1.212 / 1.232 V min/typ/max, −40 < TJ < 105 °C | Table 24, p.42 |
+| `VREFINT_CAL` | raw 12-bit reading at 30 ± 5 °C, VDDA = VREF+ = 3.0 V ± 10 mV, halfword at 0x1FFF 75AA | Table 6, p.22 |
+| `VREFINT` drift | TCoeff 30 typ / 50 max ppm/°C; spread over the full range 5 typ / 7.5 max mV at VDD = 3 V; VDDCoeff 250 / 1200 ppm/V (3.0–3.6 V); long-term 300 / 1000 ppm per 1000 h at 25 °C. Every max is "specified by design" | Table 24, pp.42–43 |
+| ADC total unadjusted error | ±3 typ / ±6.5 max LSB (offset 4.5, gain 5, DNL 1.5, INL 3 max) after internal calibration, whole temperature range, characterisation | Table 58, p.71 |
+| ADC noise | SNR ≥ 60 dB, ENOB ≥ 9.6 bit | Table 58, p.71 |
+| ADC source impedance | ≤ 15 kΩ at 39.5 cycles (12-bit). The VBAT string's Thevenin source is 7.5 kΩ: (10k + 20k) ∥ 10k | Table 57, p.70 |
+| I/O leakage | ±70 nA for 0 < VIN ≤ VDDIO1; 600 nA up to VDDIO1 + 1 V; 150 nA up to 5.5 V; every I/O except FT_e | Table 48, p.61 |
+| Flash | 2 KB pages; page erase 22 typ / 40 max ms; endurance 1 kcycle min (−40 to 85 °C); retention 15 years at 85 °C after 1 kcycle | Tables 41–42, p.57 |
+| LSI | 31.04–32.96 kHz at 3.0 V and 30 °C; 29.5–34 kHz from VDD(min) to 3.6 V and −40 to 85 °C (characterisation) | Table 39, p.56 |
+| 5 V tolerance | "FT: 5 V tolerant I/O"; VIN ≤ VDD + 4.0 V on FT_xx, but ≤ 4 V on an FT_a pin while the ADC uses it | Table 11, p.30; Table 18, p.40 |
+
+### 10.2 Pads 33 and 34, and the remap
+
+Pads 33 and 34 are printed "PA11 [PA9]" and "PA12 [PA10]" in Table 12, p.34.
+
+- **At reset they are PA11 and PA12.** Note 4: "Pins PA9 and PA10 can be remapped in place of
+  pins PA11 and PA12 (default mapping), using SYSCFG_CFGR1 register."
+- **The remap bits reset to 0.** RM0454 §7.1.1, pp.191–192, `PA11_RMP`/`PA12_RMP`:
+  "0: No remap (PA11)".
+- **The firmware sets no remap.** `PRESET_CLK_MCU` is PA11 and `PRESET_LOAD_MCU` is PA12, both
+  plain GPIO outputs.
+- **Pads 29 and 32 stay unused.** Table 12 lists them as PA9 and PA10 (FT_f), but the installed
+  KiCad symbol types them as no_connect "NC/PA9" and "NC/PA10". The documents disagree, so
+  neither pad is used.
+
+### 10.3 Pin choices
+
+| Net | Pad | Port | Function, AF | 5 V tol. | Citation | Status |
+|---|---|---|---|---|---|---|
+| `ABD_IN` | 45 | PB6 | USART1_TX, AF0 | FT_f | Table 14 p.36; Table 12 p.34 | **placed** (was PA8, pad 28) |
+| `STATUS_TX_MCU` | 13 | PA2 | USART2_TX, AF1 | FT_a | Table 13 p.35; Table 12 p.31 | reserved for Task 10 |
+| `STEP_TAP_MCU` | 40 | PD2 | TIM3_ETR, AF1: external clock mode 2 (`TIMx_SMCR.ECE = 1`, RM0454 §16.3.3 pp.449–450) | FT | Table 16 p.37; Table 12 p.33 | reserved for Task 9 |
+| `ARM_GATE_TAP_MCU` | 26 | PB14 | plain GPIO input | FT_f | Table 12 p.32 | reserved for Task 9 |
+| `TUBE_RESET_N` | 27 | PB15 | plain GPIO input (10 kΩ to +3V3) | FT | Table 12 p.32 | reserved for Task 10 |
+| `QUIET_TAP_MCU` | — | — | — | — | — | deferred with the ABD05 (2026-12-05) |
+| `CFG_PULSE_MCU` | 24 | PB12 | plain GPIO output | FT_a | Table 12 p.32; AN2606 Rev 71 Table 106 (absent) | **placed** (was PB11, pad 23; ruling F-R18) |
+
+**The checks behind these choices.**
+
+- **PA8 has no USART function.** Table 13 lists MCO, SPI2_NSS, TIM1_CH1 and EVENTOUT only.
+  This is the provisional pin the generator had flagged.
+- **The two USARTs.** Table 9, p.27 lists USART1 and USART2. Their TX pins are USART1_TX on
+  PA9 and PB6, and USART2_TX on PA2 and PA14 (Tables 13–14).
+  - PA14 is SWCLK.
+  - PA9 is pad 29, which is not used (§10.2).
+  - That leaves PB6 and PA2, one TX on each USART.
+- **`ABD_IN` takes USART1 on PB6.** The reason is the MCU's system-memory boot loader, which
+  runs on an empty flash (DS12991 §3.5; RM0454 §2.5).
+  - The loader listens on USART2 at PA2/PA3, and PA3 is `ABD_OUT_MCU`.
+  - The ABD05's own ABD-IN is a boot-mode UART for ~1 s after each power-on (parent spec
+    §6.4 (e)).
+  - So `ABD_IN` stays off every pin the MCU's loader transmits on. On PB6 the loader only
+    configures I2C1_SCL.
+- **What the boot loader configures** (AN2606 Rev 71, §47.1, Table 106, pp.256–257; fetched
+  from st.com 2026-12-06, SHA-256 `dd8e48f0…6396a`). It configures these pins, and no other GPIO:
+  - USART1 on PA9/PA10 and USART2 on PA2/PA3: "alternate push-pull, pull-up mode";
+  - I2C1 on PB6/PB7 and I2C2 on PB10/PB11: "open-drain pull-up mode".
+
+  The loader runs on an empty flash. It also runs on every system reset after the first
+  programming, until a power reset or `OBL_LAUNCH`, because the EMPTY flag "is updated only
+  during Option bytes loading" (RM0454 §2.5, p.51). Each of those pads carries a `boot_loader`
+  field in `hardware/mcu/stm32g030c8_pins.json`.
+- **`CFG_PULSE_MCU` moved from PB11 to PB12** (ruling F-R18; Task 8 review 1, I-1).
+  - In the loader PB11 is I2C2_SDA with a pull-up. RPU is 25–55 kΩ (DS12991 Table 48). Against
+    R96's 100 kΩ to GND that holds the pin at 2.05–2.80 V over +3V3's corners, which is above
+    HCT's 2.0 V VIH.
+  - So `CFG_PULSE` went LOW, and with ARM LOW the witness read LOW: "armed, healthy, idle",
+    with no firmware running.
+  - PB12 (pad 24, FT_a) is not in Table 106. Task 9c had left it unassigned when it removed the
+    `DOSE_ACTIVE_MCU` divider tap. The tap was the hazard, not the pad, and none returns.
+  - **The rule** (the JSON's `rules`, enforced by `tests/test_supervisor_sheet.py`): every
+    MCU output whose idle level is load-bearing sits on a pad the loader leaves alone. Those
+    outputs are `ARM_SW_MCU` (PB0), `CFG_PULSE_MCU` (PB12), `QUEUE_OVERFLOW_CLR_N_MCU` (PB2),
+    `QUIET_SW_MCU` (PB1) and `PRESET_CLK`/`PRESET_LOAD` (PA11/PA12). None is in Table 106.
+- **PB6's loader pull-up against a powered ABD05** (Task 8 review 1, M-1).
+  - DS12991 Table 21 note 2: "For operation with voltage higher than VDD +0.3 V, the internal
+    pull-up and pull-down resistors must be disabled".
+  - ABD-IN's 10 kΩ pull-up to the sensor's +5 V puts PB6 at about 4.85–5.19 V while `+5V_ABD`
+    is up. The 10 kΩ limits the current to about 0.1–0.2 mA, and ARM is unaffected.
+  - It happens only with the ABD05 fitted (deferred) and only in the loader. PA2 and PA9, the
+    other USART TX pins, carry the same pull-up, so PB6 stays.
+  - It is parent §6.4's precondition (h). The same clause binds Task 14's internal pull-down on
+    PB14 (`ARM_GATE_TAP_MCU`).
+- **Timers.**
+  - TIM3 has the slave-mode controller, with external clock mode 1 (TI1/TI2) and mode 2 (ETR)
+    (RM0454 §16.2 p.434, §16.3.3).
+  - TIM14 (§18.2.1 p.521) and TIM16/TIM17 (§19.3 p.548) list no synchronisation circuit or
+    trigger input, and their register sets have no SMCR (§18.4, §19.6). TIM15 has one but is
+    not on the G030 (DS12991 Table 7).
+  - TIM1_ETR is on PA12, which is `PRESET_LOAD_MCU`.
+  - TIM3_CH1/CH2 are on PA6/PA7 (taken), PC6/PC7 and PB4/PB5, all free. PD2's ETR uses no
+    capture channel.
+- **No SWD pin and no remapped pin** is used for any new function. PA14 is also BOOT0, but:
+  - the pin is consulted only when `nBOOT_SEL` = 0 (RM0454 §2.5 Table 7, p.51);
+  - ST ships the user option bytes at 0xDFFF E1AA (RM0454 §3.4, pp.64–65), which is
+    `nBOOT_SEL` = 1 and `nBOOT0` = 1: boot from main flash.
+
+### 10.4 ARM's reset state
+
+Every I/O the sheet assigns, except PA13/PA14, leaves reset as an analog input with no pull:
+
+- DS12991 Table 11: "Upon reset, all I/Os are set as analog inputs, unless otherwise specified";
+- RM0454 §6.4.1 (p.182): `GPIOx_MODER` resets to 0xEBFF FFFF on port A and 0xFFFF FFFF on
+  every other port;
+- RM0454 §6.4.4 (p.183): `GPIOx_PUPDR` resets to 0x2400 0000 on port A (PA13 pull-up, PA14
+  pull-down) and 0 on every other port.
+
+So PB0 (`ARM_SW_MCU`) floats from power-on, during NRST, and until firmware drives it. Then:
+
+- its 100 kΩ to GND holds it LOW;
+- two 74HCT04 stages make `ARM_SW` LOW;
+- the sequencer's own pull-down holds `ARM_SW` LOW as well.
+
+The result is disarmed. `tests/test_supervisor_sheet.py` pins all of it, including the
+reset-state field in the JSON. `CFG_PULSE_MCU` (PB12 since F-R18) and `QUEUE_OVERFLOW_CLR_N_MCU`
+(PB2) behave the same way: one stage each, held idle by R96 and R94, idling safe.
+
+**In the boot loader too.** The loader configures only the pins in AN2606 Table 106 (§10.3).
+PB0, PB1, PB2, PB12, PA11 and PA12 are not among them, so they stay analog with no pull there,
+as at reset. The witness reads FAULT through an empty-flash boot and through a reset after
+the first programming. Parent §12 has the bring-up row that checks it on the first board.
+
+### 10.5 The VBAT string: 0.1 % parts (Jake, 2026-11-07)
+
+R12 (power sheet, 10k), R90 (20k) and R91 (10k) are now Value `10k 0.1% 25ppm`,
+`20k 0.1% 25ppm` and `10k 0.1% 25ppm`. DigiKey API, 2026-12-06:
+
+| MPN | Description | Stock | Unit price (qty 1) |
+|---|---|---|---|
+| Panasonic ERA-3AEB103V | 10 kΩ ±0.1 % ±25 ppm/°C thin film 0603 1/10 W, Active | 145,636 | $0.10 |
+| Panasonic ERA-3AEB203V | 20 kΩ ±0.1 % ±25 ppm/°C thin film 0603 1/10 W, Active | 201,784 | $0.10 |
+
+Vishay TNPW060310K0BEEA and TNPW060320K0BEEA (in stock, $0.26–0.28) are the second source.
+Use one series for all three resistors.
+
+The pack strings stay 1 %. The owner decided this with ruling F-R17 (2026-12-06): the pack
+readings are reporting only and carry no authority, so a difference of up to ~1.5 % from VBAT
+is accepted. `_place_pack_sense()` records the decision.
+
+### 10.6 The VBAT error budget (Step 6): failed at 6.55 V; ruling F-R17 raised the cutoff
+
+**Ruling F-R17 (owner, 2026-12-06).** Option 1 below: `VBAT_OFF_MV` 6550 → **6700** and
+`VBAT_ON_MV` 6750 → **6900**, keeping the 200 mV band. There is no hardware change.
+
+- The budget below was computed at 6.55 V: 114.8 mV linear, 141.3 mV with the inferred
+  calibration term. That needs a threshold of about 6690 mV; 6700 is the owner's choice.
+- Re-evaluated at 6.70 V, the proportional terms grow about 2 %. The totals are 116.8 mV
+  linear, 143.9 mV with the inferred term, and 47.5 mV RSS (`VBAT_ADC` code 1958).
+  6700 − 135 − 5 − 143.9 = 6416.1 mV, so 6400 still clears by 16 mV. **This holds for the MCU
+  and the string at an interior temperature of 40 °C or less, and for 1000 h or less of VREFINT
+  drift** (ruling F-R18, Task 8 review 1 I-2). The interior is allowed up to 66 °C (parent §5,
+  §14). At 60 °C, E = 152.3 mV and the margin is 7.7 mV; at 66 °C, 155.8 mV and 4.2 mV. Both are
+  before the warm FETs grow past their 40 °C figure. At 3000 h, linear past ST's 1000 h, the
+  margin is 2.7 mV. The string's own life drift is not budgeted (TNPW: ≤ 0.05 % per 1000 h at
+  full P70; this string runs at ~2 mW). So:
+  - parent §12's thermal row feeds the measured interior back here. Above 40 °C the budget is
+    recomputed and goes to the owner with `VBAT_OFF_MV`;
+  - parent §9 compares `vbat=` against a meter at each tube change;
+  - plan Task 16's O-1 fails a reading high by more than 141 mV: 160 mV less the 18.8 mV that
+    bring-up cannot see (tempco 8.4, TCR 3.8, long-term 6.7).
+  `tests/test_supervisor_battery.py` computes E from these terms (`vbat_error_terms_mv`).
+- The runtime cost is unpriced, because no NP-F discharge curve is published. Parent §12's
+  per-brand row now logs usable Ah down to 6.70 V, which prices it.
+- The 135 mV is still the assumption it was (parent §5.4). Its main term, 100 mΩ for pack,
+  plate and wiring, is unmeasured. If §12 measures more, the threshold has to move again.
+
+The text below is the analysis as escalated, at 6.55 V.
+
+**The requirement.** VBAT_OFF − E − 135 mV ≥ 6.4 V. With `VBAT_OFF_MV` = 6550 that leaves
+**15 mV**.
+
+The 135 mV is a 25 °C, cold-fuse figure on an assumed 100 mΩ (parent §5.4). Parent §5.4's own
+temperature terms take more of it:
+
+- the SI4435DDY pair, about 6 % warm at 40 °C: ~4 mV per §5.4, or 2.8 mV recomputed at
+  ΔI = 0.664 A;
+- the fuse: about 1 mV.
+
+That leaves **~10 mV** for E. Only the high-reading side matters, because a reading that is
+too low only withholds ARM sooner.
+
+**The worst case at 6.55 V**, with VDDA at +3V3's 3.503 V high corner (codes: VBAT_ADC 1914,
+VREFINT 1382 at its 1.182 V minimum):
+
+| Term | mV | Basis |
+|---|---|---|
+| String, 0.1 % | 9.8 | ratio sensitivity 1.5 × tolerance |
+| String TCR, 25 ppm/°C over 25 → 40 °C | 3.7 | ERA-3AEB TCR; tracking not guaranteed |
+| PA0 leakage, ±70 nA × 7.5 kΩ × 4 | 2.1 | Table 48 |
+| `VREFINT_CAL` taken at VDDA 3.000 V ± 10 mV (±0.33 %) | 21.8 | Table 6 |
+| `VREFINT_CAL` word rounding, ±0.5 LSB of 1608 | 2.0 | 12-bit word |
+| `VREFINT` tempco: cal 30 ± 5 °C vs TJ 10–40 °C, 25 °C × 50 ppm/°C | 8.2 | Table 24, by design |
+| `VREFINT` VDD coefficient: 3.0 V vs 3.503 V, 0.503 V × 1200 ppm/V | 4.0 | Table 24, by design |
+| `VREFINT` long-term, 1000 ppm per 1000 h | 6.5 | Table 24, by design |
+| ADC TUE on VBAT_ADC, 6.5 LSB / 1914 | 22.2 | Table 58 |
+| ADC TUE on VREFINT, 6.5 LSB / 1382 | 30.8 | Table 58 |
+| Noise after the ≥ 100-sample mean, 3σ (SNR 60 dB → 1.45 LSB rms per conversion) | 3.6 | Table 58 |
+| Integer floors in `vbat_mv_from_adc` and the window mean | 0 high (−2 low) | `supervisor.py` |
+| **Total, linear** | **114.8** | |
+| Total, root-sum-square | 46.7 | |
+| *Not stated by ST:* the ADC error in ST's own acquisition of `VREFINT_CAL` ("raw data acquired"), if taken by this ADC: 6.5 LSB / 1608 | *26.5* | inferred from Table 58; linear total with it 141.3 |
+
+**Every way of reading it fails.**
+
+- The `VREFINT_CAL` term alone is 21.8 mV. The brief expected ±15 mV; Table 6's ±10 mV on
+  3.000 V is ±0.33 %, which is 21.8 mV at 6.55 V.
+- Either ADC TUE term alone also exceeds 15 mV.
+- At 1 % the string alone would be 98 mV.
+- No term was trimmed to make it fit, and `VBAT_OFF_MV` stayed 6550 until the owner ruled
+  (R-L57). The ruling was F-R17 (above).
+
+**Options for the owner** (costs as far as the documents go):
+
+1. **Raise `VBAT_OFF_MV` to cover E.**
+   - The threshold needed is 6400 + 135 + 5 + E:
+     - ≈ **6660 mV** on the stated worst case;
+     - ≈ 6690 mV with the inferred calibration term;
+     - ≈ 6590 mV if a root-sum-square budget is accepted.
+   - `VBAT_ON_MV` moves with it, to keep the 200 mV band.
+   - Cost: runtime, which no document prices. No NP-F vendor publishes a discharge curve; a
+     web search on 2026-12-06 found only retail listings, and the packs' own thresholds are
+     unpublished (parent §5.4).
+   - Parent §12 row 2 ("usable Ah to 6.55 V at 0.9 A") could also log Ah to 6.66 V, which
+     would price this option per brand. (Taken: since F-R17 the row logs Ah to 6.70 V.)
+   - No hardware change, and the +5 V LDO's margin only grows.
+2. **A one-point bench calibration per board, at the threshold.**
+   - Apply a known ~6.55 V (±1 mV meter) and store a gain word in flash. That cancels:
+     - the string's tolerance;
+     - `VREFINT_CAL`'s VDDA error and its acquisition error;
+     - the calibration-temperature and VDD-coefficient terms;
+     - the static TUE at that code.
+   - What is left, linear:
+     - TCR 3.7, `VREFINT` tempco over ±15 °C 4.9, long-term 6.5, noise 3.6, leakage 2.1,
+       meter 1;
+     - **≈ 22 mV**, or ≈ 15 mV without the long-term term.
+     - Plus the ADC's drift with temperature after calibration, which ST does not publish.
+   - It then needs `VBAT_OFF_MV` ≈ 6570 and a periodic recalibration for the long-term term.
+   - Costs:
+     - a calibration word and its guarded write (Task 15/16's flash log and command);
+     - a §12 bench row per board;
+     - a calibrated supply and meter.
+3. **An external reference on VREF+ (LQFP48 pad 5 is its own pin), with option 2.**
+   - On its own it does not close the budget: about 37 mV remains, because the VBAT
+     conversion's own TUE is 19 mV at VREF+ = 3.0 V and the string is 9.8 mV.
+   - With a bench calibration, the residual falls to about 9–10 mV, inside the 10 mV on
+     paper. The ADC's post-calibration temperature drift is still unpublished.
+   - Costs:
+     - a ≤ 0.05 %, low-drift 3.0 V series reference and its decoupling, chosen against its own
+       datasheet (none read here);
+     - VREF+ must stay ≤ min(VDD + 0.4 V, 4.0 V) at every instant (Table 18), including
+       power-up;
+     - VREF+ ≥ 2 V (Table 56);
+     - `vbat_mv_from_adc` changes from the VREFINT ratio to VREF+ directly.
+
+Whichever option is taken, the 135 mV it budgets against is itself an assumption; §12 row 2
+measures it per brand.

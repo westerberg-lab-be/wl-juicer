@@ -964,12 +964,12 @@ def test_a_default_board_with_air_never_arms_and_never_forges_a_dose():
 
 @pytest.mark.parametrize("name", [
     "battery_not_ok",                                  # 6.0 V rested from power-up
-    "battery_between_the_thresholds_from_power_up",    # 6.7 V: never reaches 6.75 V
+    "battery_between_the_thresholds_from_power_up",    # 6.85 V: never reaches 6.90 V (F-R17)
     "vrefint_reads_zero",                              # no reading at all
 ])
 def test_a_board_with_no_rested_battery_reading_never_arms(name):
     """Plan 2026-11-07 Task 5 moved this onto the ADC-based board model. Until a full rested
-    window reads at least 6.75 V, the battery is not OK, so the box never announces and never
+    window reads at least 6.90 V (6.75 V before ruling F-R17), the battery is not OK, so the box never announces and never
     asserts ARM_SW: the line stays at its disarmed HIGH, a Fault."""
     board = SCENARIOS[name]()
     assert board.t >= 5000

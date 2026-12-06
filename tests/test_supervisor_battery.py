@@ -1,7 +1,7 @@
 # tests/test_supervisor_battery.py
 """The battery (plan 2026-11-07, Task 5).
 
-ARM is withheld below 6.55 V and re-armed at 6.75 V. The figure is the rested pack voltage,
+ARM is withheld below 6.70 V and re-armed at 6.90 V (ruling F-R17; 6.55 / 6.75 V before). The figure is the rested pack voltage,
 averaged over 1 s windows, from an ADC calibrated against VREFINT. "Rested" means no STEP edge
 on the tick and none within VBAT_REST_MS: a reading taken while the motor steps carries the
 dose sag (parent spec section 5.4, 135 mV since Step 9e), and is never averaged in."""
@@ -52,25 +52,106 @@ BUILD = BuildInfo(0, "0.0.0-test")
 # ------------------------------------------------------------------ the constants
 
 def test_the_thresholds_and_the_filter_are_the_specs():
-    """Firmware spec section 2, item 8 (Jake): withhold below 6.55 V, re-arm above 6.75 V,
-    rested, filtered over 1 s."""
-    assert (VBAT_OFF_MV, VBAT_ON_MV) == (6550, 6750)
+    """Firmware spec section 2, item 8 (Jake): withhold below 6.70 V, re-arm at 6.90 V,
+    rested, filtered over 1 s. CHANGED (F-R17): threshold move only; (6550, 6750) before."""
+    assert (VBAT_OFF_MV, VBAT_ON_MV) == (6700, 6900)
     assert (VBAT_WINDOW_MS, VBAT_REST_MS, VBAT_MIN_SAMPLES) == (1000, 100, 100)
     assert (VREFINT_CAL_VDDA_MV, ADC_FULL_SCALE) == (3000, 4095)
 
 
 def test_the_threshold_leaves_the_dose_sag_above_the_torque_floor():
-    """6.55 V less parent section 5.4's 135 mV dose increment is 6.415 V, at or above the 6.4 V
+    """6.70 V less parent section 5.4's 135 mV dose increment is 6.565 V, at or above the 6.4 V
     floor where parent section 5.1 analysed the torque margin: a lower bound, not the mechanism.
+    CHANGED (F-R17): threshold move only; 6.55 V and 6.415 V before. The measurement's own error
+    is checked in the budget tests below (Task 8 review 1, M-4: computed from its terms).
 
     Step 9e (rulings R-L55, R-L56): between doses the phases hold 50 %, 2 x 0.348 A (HOLD,
     gen_juicer_drive.py `_place_hold_switch`), so the rested reading is taken at hold current
     and a dose adds 2 x (0.680 - 0.348) = 0.664 A through ~204 mOhm (pack, plate and wiring
     ~100 assumed; fuse 33.75 typ; ideal-diode FET and Q1, SI4435DDY, <= 35 each): 135 mV. (Before
     Step 9e the phases held full current and the figure was 134 mV from 1.34 A x 100 mOhm.)"""
-    assert VBAT_OFF_MV - DOSE_SAG_MV == 6415 >= 6400
+    assert VBAT_OFF_MV - DOSE_SAG_MV == 6565 >= 6400
     path_mohm = 100 + 33.75 + 35 + 35                   # section 5.4's series table
     assert round(2 * (680 - 348) * path_mohm / 1000) == DOSE_SAG_MV == 135
+
+
+# ------------------------------------------- the VBAT error budget (Task 8 Step 6; F-R17, F-R18)
+#
+# hardware/part-selection.md section 10.6, term by term, from ST DS12991 Rev 6. Only the side that
+# reads HIGH matters: a reading that is too low withholds ARM sooner. The worst case is taken at
+# +3V3's high corner, VDDA 3.503 V, with VREFINT at its 1.182 V minimum.
+
+WARM_MV = 5                  # parent section 5.4: warm FETs ~4 mV at 40 C, the fuse ~1 mV
+VDDA_HIGH_MV = 3503          # +3V3's high corner
+VREFINT_MIN_MV = 1182        # DS12991 Table 24
+TUE_LSB = 6.5                # Table 58, ET max
+VREFINT_CAL_SMALLEST = 1608  # the smallest legal 12-bit word (VREFINT_CAL_MIN)
+
+
+def vbat_error_terms_mv(v_mv, interior_c=40.0, powered_h=1000.0):
+    """Each term of section 10.6 at a VBAT of `v_mv`, in mV reading HIGH. The conditions the
+    budget holds under are the arguments: the MCU and the string at <= `interior_c` (lab ambient
+    25 +- 15 C as Step 6 took it), and `powered_h` hours of VREFINT drift (ST publishes 1000 ppm
+    per 1000 h and nothing beyond; linear past it is an extrapolation)."""
+    code_vbat = v_mv / 4 / VDDA_HIGH_MV * ADC_FULL_SCALE
+    code_vref = VREFINT_MIN_MV / VDDA_HIGH_MV * ADC_FULL_SCALE
+    noise_lsb = 3 * 1.45 / 10              # 3 sigma of 1.45 LSB rms (SNR 60 dB), over >= 100 samples
+    return {
+        "string 0.1 %": 1.5 * 0.001 * v_mv,                                 # ratio sensitivity 1.5x
+        "string TCR": 1.5 * 25e-6 * (interior_c - 25) * v_mv,             # ERA-3AEB 25 ppm/C
+        "PA0 leakage": 4 * 70e-9 * 7500 * 1000,                            # Table 48, x the 1/4 ratio
+        "VREFINT_CAL VDDA": 10 / VREFINT_CAL_VDDA_MV * v_mv,               # Table 6: 3.000 V +- 10 mV
+        "VREFINT_CAL word": 0.5 / VREFINT_CAL_SMALLEST * v_mv,
+        "VREFINT tempco": 50e-6 * max(interior_c - 25, 35 - 10) * v_mv,   # cal at 30 +- 5 C
+        "VREFINT VDD coeff": 1200e-6 * (VDDA_HIGH_MV - 3000) / 1000 * v_mv,
+        "VREFINT long-term": 1000e-6 * powered_h / 1000 * v_mv,
+        "TUE on VBAT_ADC": TUE_LSB / code_vbat * v_mv,
+        "TUE on VREFINT": TUE_LSB / code_vref * v_mv,
+        "noise": noise_lsb * (1 / code_vbat + 1 / code_vref) * v_mv,
+        # not stated by ST: its own acquisition of VREFINT_CAL, if taken by this ADC
+        "inferred cal acquisition": TUE_LSB / VREFINT_CAL_SMALLEST * v_mv,
+    }
+
+
+def vbat_error_mv(v_mv, inferred=True, **conditions):
+    terms = vbat_error_terms_mv(v_mv, **conditions)
+    if not inferred:
+        del terms["inferred cal acquisition"]
+    return sum(terms.values())
+
+
+def test_the_error_budget_function_reproduces_section_10_6():
+    """The function is section 10.6's table: 114.8 / 141.3 mV at 6.55 V (as escalated) and
+    116.8 / 143.9 mV at 6.70 V (as ruled). Change a term and this fails."""
+    assert round(vbat_error_mv(6550, inferred=False), 1) == 114.8
+    assert round(vbat_error_mv(6550), 1) == 141.3
+    assert round(vbat_error_mv(6700, inferred=False), 1) == 116.8
+    assert round(vbat_error_mv(6700), 1) == 143.9
+
+
+def test_the_cutoff_covers_the_dose_increment_and_the_readings_own_error():
+    """Ruling F-R17, under the conditions ruling F-R18 (Task 8 review 1, I-2) makes explicit:
+    the MCU and the VBAT string at <= 40 C, and the first 1000 powered hours of VREFINT drift.
+    VBAT_OFF_MV - 135 - 5 - E(VBAT_OFF_MV) = 6416.1 mV >= 6400. Warmer than 40 C or older than
+    1000 h is not covered: spec section 12's thermal row feeds the measured interior back here,
+    and spec section 9's meter check measures the drift. M-4: E is computed from its terms, so
+    changing any of them can fail this."""
+    floor = VBAT_OFF_MV - DOSE_SAG_MV - WARM_MV - vbat_error_mv(VBAT_OFF_MV)
+    assert floor >= 6400
+    assert round(floor, 1) == 6416.1
+
+
+def test_bring_up_fails_a_reading_high_by_more_than_141_mv():
+    """Plan Task 16, O-1 (tightened by ruling F-R18, I-2): the margin F-R17's cutoff leaves for
+    the reading is 6700 - 135 - 5 - 6400 = 160 mV. Bring-up compares vbat= against a meter at
+    room temperature on a fresh part, so it cannot see the VREFINT tempco (8.4), the string's TCR
+    (3.8) or VREFINT's long-term drift (6.7): 18.8 mV unrounded. The pass line is 160 - 18.8 =
+    141.2, about 141 mV."""
+    margin = VBAT_OFF_MV - DOSE_SAG_MV - WARM_MV - 6400
+    terms = vbat_error_terms_mv(VBAT_OFF_MV)
+    unseen = terms["VREFINT tempco"] + terms["string TCR"] + terms["VREFINT long-term"]
+    assert margin == 160 and round(unseen, 1) == 18.8
+    assert round(margin - unseen) == 141
 
 
 # ------------------------------------------------------------- the ADC conversion
@@ -143,16 +224,19 @@ def test_battery_is_not_ok_until_a_full_rested_window():                 # Revie
     assert BATTERY_FIRST_OK_MS == 1000
 
 
-def test_hysteresis_turns_off_below_6550_and_on_at_6750():
+def test_hysteresis_turns_off_below_6700_and_on_at_6900():
+    # CHANGED (F-R17): threshold move only -- every figure +150 mV, the same distance from its
+    # threshold as before (was ..._below_6550_and_on_at_6750: 6749/6750, 6550/6549, 6700, 6551,
+    # 6749, 6750).
     ok_after = lambda mv: ok_after_windows([], mv)          # from power-up: off
-    assert ok_after(6749) is False and ok_after(6750) is True
+    assert ok_after(6899) is False and ok_after(6900) is True
     ok_after = lambda mv: ok_after_windows([7000], mv)      # from on
-    assert ok_after(6550) is True and ok_after(6549) is False
+    assert ok_after(6700) is True and ok_after(6699) is False
     # inside the band the state holds, either way
-    assert ok_after_windows([6000], 6700) is False
-    assert ok_after_windows([7000], 6551) is True
-    assert ok_after_windows([7000, 6549], 6749) is False
-    assert ok_after_windows([7000, 6549], 6750) is True
+    assert ok_after_windows([6000], 6850) is False
+    assert ok_after_windows([7000], 6701) is True
+    assert ok_after_windows([7000, 6699], 6899) is False
+    assert ok_after_windows([7000, 6699], 6900) is True
 
 
 def test_a_window_is_the_integer_mean_of_its_rested_samples():
@@ -265,16 +349,19 @@ def test_the_board_reads_vbat_through_the_sheets_divider_at_its_vdda():
 
 
 def test_samples_taken_while_stepping_are_not_rested():
-    """Armed on 6.8 V; the rested pack then sits at 6.6 V, and one-revolution doses at 1/s
-    sag it to 6.465 V while they step (6.466 V before Step 9e). Only the rested 6.6 V is averaged."""
-    board = SCENARIOS["doses_at_1_per_s_on_a_6600_mv_battery"]()
+    """Armed on 6.95 V; the rested pack then sits at 6.75 V, and one-revolution doses at 1/s
+    sag it to 6.615 V while they step. Only the rested 6.75 V is averaged.
+    CHANGED (F-R17): threshold move only -- every voltage +150 mV. Before: armed on 6.8 V,
+    resting at 6.6 V (read exactly 6600), sagging to 6.465 V (read 6464), under 6.55 V. At
+    3.3 V the ADC reads 6750 mV as 6748 and 6615 mV as 6612; the tick counts are unchanged."""
+    board = SCENARIOS["doses_at_1_per_s_on_a_6750_mv_battery"]()
     readings = [vbat_mv_from_adc(raw.vbat_raw, raw.vrefint_raw, board.vrefint_cal)
                 for _, raw, _ in board.ticks]
-    # the board did sag below 6.55 V: on the 200 ticks of each of the 8 doses, and no others
+    # the board did sag below 6.70 V: on the 200 ticks of each of the 8 doses, and no others
     assert sum(mv < VBAT_OFF_MV for mv in readings) == 8 * 200
-    assert min(readings) == 6464                             # 6465 mV, as the ADC reads it
+    assert min(readings) == 6612                             # 6615 mV, as the ADC reads it
     mon = board.state.battery
-    assert mon.filtered_mv == 6600     # 6.465 V loaded samples during doses are ignored
+    assert mon.filtered_mv == 6748     # 6750 mV as read; the 6.615 V loaded samples are ignored
     assert mon.ok is True
     assert len(board.doses) == 8
 
@@ -287,11 +374,13 @@ def test_a_window_with_too_few_rested_samples_holds_the_last_value():
 
 
 def test_a_dose_sag_cannot_by_itself_withhold_arm_or_flip_the_battery():
-    """The rested pack at 6.6 V, inside the band: on, and staying on. Every dose sags it to
-    6.465 V, below the 6.55 V off threshold. Neither 1/s doses nor a 4/s burst may withdraw
-    ARM_SW, or turn the battery off on any tick after it first came on."""
-    for name in ("doses_at_1_per_s_on_a_6600_mv_battery",
-                 "a_sustained_4_per_s_burst_on_a_6600_mv_battery"):
+    """The rested pack at 6.75 V, inside the band: on, and staying on. Every dose sags it to
+    6.615 V, below the 6.70 V off threshold. Neither 1/s doses nor a 4/s burst may withdraw
+    ARM_SW, or turn the battery off on any tick after it first came on.
+    CHANGED (F-R17): threshold move only -- every voltage +150 mV (6.6 V resting, 6.465 V
+    sagged, 6.55 V off, filtered 6600 before); 6750 mV reads 6748 at 3.3 V."""
+    for name in ("doses_at_1_per_s_on_a_6750_mv_battery",
+                 "a_sustained_4_per_s_burst_on_a_6750_mv_battery"):
         board = SCENARIOS[name]()
         assert [level for _, level in board.arm_writes] == [1], name
         assert len(board.doses) >= 8, name
@@ -300,7 +389,7 @@ def test_a_dose_sag_cannot_by_itself_withhold_arm_or_flip_the_battery():
             s, _ = supervisor_tick(s, raw, now, board.build)
             oks.append(s.battery.ok)
         assert all(oks[oks.index(True):]), name
-        assert s.battery.filtered_mv == 6600, name
+        assert s.battery.filtered_mv == 6748, name
 
 
 def test_a_flat_battery_withdraws_arm_and_the_line_reads_fault():
@@ -312,26 +401,29 @@ def test_a_flat_battery_withdraws_arm_and_the_line_reads_fault():
     assert board.state.battery.ok is False
 
 
-def test_arm_is_withdrawn_on_the_tick_that_closes_the_first_window_wholly_below_6550():
+def test_arm_is_withdrawn_on_the_tick_that_closes_the_first_window_wholly_below_6700():
     """The pack falls at FLAT_AT_MS, inside the window [9000, 10000), whose mean stays above
-    6.55 V. The window [10000, 11000) is wholly at 6.5 V: it closes on the tick at 11000, which
+    6.70 V. The window [10000, 11000) is wholly at 6.5 V: it closes on the tick at 11000, which
     withdraws ARM_SW. (Two windows earlier, [3000, 4000) and 5000, until plan 2026-11-07 Task 7
     lengthened the frame; FLAT_AT_MS keeps the same phase in its window.) CHANGED AT TASK 7 FIX ROUND 3 (F-R14): the first arm moved one frame later, so the event
     moved four windows on (MID_SESSION_EVENT_MS), and every window below with it.
-    Before: [5000, 6000), [6000, 7000), 7000."""
+    Before: [5000, 6000), [6000, 7000), 7000. Ruling F-R17 renamed it (..._below_6550 before);
+    its scenario and expectations are unchanged."""
     board = SCENARIOS["a_flat_battery_while_armed"]()
     assert 9000 < FLAT_AT_MS < 10_000
     assert board.arm_writes == [(ARMED_MS, 1), (11_000, 0)]
 
 
-def test_a_recovered_battery_rearms_only_at_6750_and_through_a_new_announcement():
-    """Off at 11000; 6.7 V from 11870.5 re-arms nothing; 6.76 V from 14870.5 turns it on when
+def test_a_recovered_battery_rearms_only_at_6900_and_through_a_new_announcement():
+    """Off at 11000; 6.85 V from 11870.5 re-arms nothing; 6.91 V from 14870.5 turns it on when
     the window [15000, 16000) closes, and the box announces before it arms again. (Each two
     windows earlier until plan 2026-11-07 Task 7 lengthened the frame.) CHANGED AT TASK 7 FIX ROUND 3 (F-R14): the first arm moved one frame later, so the event
     moved four windows on (MID_SESSION_EVENT_MS), and every window below with it.
     Before: off at 7000, on at 12000. The re-announcement is not the first frame since
-    power-up, so it arms at its own end; the power-up's frame and replay add one announcement."""
-    board = SCENARIOS["a_flat_battery_recovers_only_at_6750_mv"]()
+    power-up, so it arms at its own end; the power-up's frame and replay add one announcement.
+    CHANGED (F-R17): threshold move only -- was ..._at_6750_..., 6.7 V then 6.76 V; each
+    +150 mV. The times and the expectations below are unchanged."""
+    board = SCENARIOS["a_flat_battery_recovers_only_at_6900_mv"]()
     assert board.arm_writes == [(ARMED_MS, 1), (11_000, 0), (16_000 + frame_ms(), 1)]
     ev = board.events(DEC_MAX)
     assert kinds_of(ev) == ["Fault", "ConfigAnnouncement"] * 3
@@ -417,7 +509,7 @@ def test_a_window_whose_rested_ticks_mostly_gave_no_reading_closes_not_ok():
     b = mixed_window(good=200, bad=201)
     assert (b.ok, b.filtered_mv) == (False, None)
     b = mixed_window(good=200, bad=200)
-    assert (b.ok, b.filtered_mv) == (False, 6000)            # averaged: 6000 < 6550, off
+    assert (b.ok, b.filtered_mv) == (False, 6000)            # averaged: 6000 < 6700, off
     b = mixed_window(good=0, bad=1)
     assert (b.ok, b.filtered_mv) == (False, None)
 

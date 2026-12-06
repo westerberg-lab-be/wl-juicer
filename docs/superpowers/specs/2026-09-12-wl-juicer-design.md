@@ -869,7 +869,7 @@ Linear drive is normally rejected on efficiency. The duty cycle rescues it:
 |---|---|
 | Motor | **NEMA11-13-01D-AMT112S**, bipolar, 0.67 A/phase, **5.6 Ω, 3.08 mH** (§5.1) |
 | Coil voltage needed | I·R = **3.75 V**; rise to setpoint in 0.33–0.49 ms off the 6.4–8.4 V rail |
-| Rail | **Two NP-F L-series 2S Li-ion packs, each fused and ideal-diode ORed, then Q1; VBAT 6.4–8.45 V while armed** (supervisor floor 6.55 V rested at hold, less the 135 mV dose increment, §5.4); no regulator between battery and drive. 8.45 V is an assumption: no NP-F vendor publishes a charge voltage (§14) |
+| Rail | **Two NP-F L-series 2S Li-ion packs, each fused and ideal-diode ORed, then Q1; VBAT 6.4–8.45 V while armed** (supervisor floor 6.70 V rested at hold since ruling F-R17, less the 135 mV dose increment and the reading's own error, §5.4); no regulator between battery and drive. 8.45 V is an assumption: no NP-F vendor publishes a charge voltage (§14) |
 | Pass dissipation | **1.8 W/phase (battery empty) to 3.1 W/phase (full)** during a dose; **at the 50 % hold between doses (Step 9e), 2.2 W/phase, continuously** |
 | Motor I²R | **5.0 W** during a dose; 1.36 W at hold |
 | **Total during a dose** | **8.6–11.3 W** (unchanged — total is `2·V_rail·I` regardless of R) |
@@ -1079,22 +1079,36 @@ pack supplying is the worst case:
 | Feedthrough conductor | — | not published; a solid pin, treated as negligible |
 | **Total** | **≈ 204 mΩ** | |
 
-**ΔV_dose ≈ 0.664 A × 0.204 Ω = 135 mV**, so 6.55 V − 0.135 V = 6.415 V, at or above the 6.4 V
-torque floor: `VBAT_OFF_MV = 6550` stands (R-L56 2, R-L57). **135 mV holds under stated
-conditions, not as a bound:** 25 °C, a cold fuse, and an *assumed* 100 mΩ for pack, plate and
-wiring, which carries most of the uncertainty. The SI4435DDY's 35 mΩ is its 25 °C maximum;
-at 40 °C its normalised RDS(on) adds about 6 %, ~4 mV across the two FETs. What is left for
-measurement error is 6550 − 135 − 6400 = **15 mV**, which the ±15 mV VREFINT calibration
-error alone uses up (firmware plan Task 8 escalates it); §12 measures the increment per
-pack brand. (With the IRF9540N kept, 117 mΩ is specified only at
-VGS −10 V; the increment would be ≥ 190 mV and 6.55 V would no longer clear 6.4 V.)
+**ΔV_dose ≈ 0.664 A × 0.204 Ω = 135 mV.** **135 mV holds under stated conditions, not as a
+bound:** 25 °C, a cold fuse, and an *assumed* 100 mΩ for pack, plate and wiring, which carries
+most of the uncertainty. The SI4435DDY's 35 mΩ is its 25 °C maximum; at 40 °C its normalised
+RDS(on) adds about 6 %, ~4 mV across the two FETs, and the fuse ~1 mV.
+
+**`VBAT_OFF_MV = 6700`, `VBAT_ON_MV = 6900` (ruling F-R17, owner, 2026-12-06; no hardware
+change).** Until then they were 6550 and 6750 (R-L56 2, R-L57): 6.55 V − 0.135 V = 6.415 V
+cleared the 6.4 V torque floor, but it left only 6550 − 135 − 6400 = 15 mV for the
+measurement's own error. The VREFINT calibration error alone uses that up: Table 6's VDDA of
+3.000 V ± 10 mV is ±0.33 %, **±21.8 mV** at 6.55 V. Firmware plan Task 8 computed the whole
+budget from DS12991 Rev 6 (`hardware/part-selection.md` §10.6): **114.8 mV** worst case, linear
+(46.7 mV root-sum-square), and **141.3 mV** with the error of ST's own `VREFINT_CAL`
+acquisition, which ST does not state and Task 8 inferred. The threshold that needs is
+6400 + 135 + 5 + 141.3 ≈ 6690 mV; 6700 is the owner's choice. At 6.70 V the error is 143.9 mV
+(the proportional terms grow ~2 %), and 6700 − 135 − 5 − 143.9 = 6416 mV ≥ 6400 mV. **That
+holds for the MCU and the VBAT string at an interior temperature of 40 °C or less, and for 1000 h
+or less of VREFINT drift** (ruling F-R18). The interior is allowed up to 66 °C (§5, §14), where
+E is about 156 mV. §12's thermal row feeds the measured interior back into the budget, and §9's
+meter check, at each tube change, measures the drift.
+6.70 V − 0.135 V = 6.565 V. The cost is runtime (§7.4), unpriced until §12 row 2 logs Ah to
+6.70 V. §12 also measures the increment per pack brand; if it exceeds 135 mV the threshold
+moves again. (With the IRF9540N kept, 117 mΩ is specified only at VGS −10 V; the increment
+would be ≥ 190 mV and 6.55 V would no longer have cleared 6.4 V.)
 
 The governing inequality for the `+5V` LDO, stated in full rather than as a headroom figure:
 
-**`VBAT_OFF − ΔV_dose ≥ 5.00 V + V_dropout`**: 6.55 − 0.135 = 6.415 V ≥ 5.30 V, a margin of
-**+1.115 V** at the 300 mV dropout column.
+**`VBAT_OFF − ΔV_dose ≥ 5.00 V + V_dropout`**: 6.70 − 0.135 = 6.565 V ≥ 5.30 V, a margin of
+**+1.265 V** at the 300 mV dropout column (+1.115 V at 6.55 V, before ruling F-R17).
 
-**The supervisor floor (6.55 V off / 6.75 V on, rested, at VBAT) and the per-pack fuse are the
+**The supervisor floor (6.70 V off / 6.90 V on, rested, at VBAT; ruling F-R17) and the per-pack fuse are the
 documented protection.** NP-F pack protection is vendor-claimed only: no vendor publishes its
 thresholds (battery pass 4). The 2S2P pack and its required ≥ 3.00 V/cell BMS cut-off, which
 this section specified until Step 9e, are gone with the pack. A flat pack makes the box refuse to
@@ -2065,7 +2079,7 @@ also read H".)* The pull-up goes to `+5V_ABD`, the same switched rail that feeds
 Since Task 5d, the `QUIET` gate below really turns that rail off for every dose plus its
 ~50 ms guard, and then the pull-up has no supply:
 - **Absent:** ABD-OUT, and the MCU's input PA3 behind its divider, sit at 0 V. That reads L.
-- **Fitted, with the UART TX (PA8) idling high:** ABD-IN's stated 10 kΩ pull-up back-powers
+- **Fitted, with the UART TX (PB6 since firmware plan Task 8; PA8 before) idling high:** ABD-IN's stated 10 kΩ pull-up back-powers
   `+5V_ABD` to about 1.0 V, and PA3 sits near 0.5 V, under its 0.99 V VIL. That reads L.
 - **If ABD-IN also clamps to the sensor's own supply,** which SONOTEC does not publish, the
   rail sits near 2.7 V and PA3 near 1.4 V. That is undefined: still not a dependable H.
@@ -2158,6 +2172,26 @@ Its own filtered LDO, because ±0.2 V with < 100 mV ripple is tight, power-gated
 (§6.2). **ABD-IN routes to the supervisor's UART** — it is the UART receive line in default
 Mode 0 — so interface-mode configuration and commanded self-test remain reachable later
 without touching the board.
+
+> **Pins, settled at firmware plan Task 8 (2026-12-06)** against ST DS12991 Rev 6 and RM0454
+> Rev 5 (`hardware/part-selection.md` §10; every pad in `hardware/mcu/stm32g030c8_pins.json`):
+> - **`ABD_IN` is on PB6 (pad 45), USART1_TX on AF0** (Table 14), 5 V-tolerant FT_f. It was
+>   on PA8, which has no USART function at all (Table 13). USART1 rather than USART2 keeps it
+>   off the MCU boot loader's USART2 pins (PA2/PA3), because ABD-IN is itself a boot-mode UART
+>   for about 1 s after each sensor power-on (item (e) below). In the loader PB6 is I2C1_SCL with
+>   a pull-up (AN2606 Rev 71 Table 106): precondition (h) below.
+> - **`CFG_PULSE_MCU` is on PB12 (pad 24)** since ruling F-R18 (Task 8 review 1, I-1). On PB11 the
+>   boot loader's I2C2_SDA pull-up held it HIGH against its 100 kΩ pull-down, so the witness line
+>   read "armed, healthy, idle" with no firmware running. Every MCU output whose idle level is
+>   load-bearing (`ARM_SW_MCU` PB0, `CFG_PULSE_MCU` PB12, `QUEUE_OVERFLOW_CLR_N_MCU` PB2,
+>   `QUIET_SW_MCU` PB1, `PRESET_CLK`/`PRESET_LOAD` PA11/PA12) is on a pad the loader leaves
+>   alone; `tests/test_supervisor_sheet.py` enforces it from the pin JSON.
+> - **Reserved for later tasks:** `STATUS_TX_MCU` on PA2 (pad 13, USART2_TX); `STEP_TAP_MCU`
+>   on PD2 (pad 40, TIM3_ETR, external clock mode 2); `ARM_GATE_TAP_MCU` on PB14 (pad 26);
+>   `TUBE_RESET_N` on PB15 (pad 27). `QUIET_TAP_MCU` waits with item (a).
+> - **Pads 33 and 34 are PA11 and PA12 at reset** (`PRESET_CLK`, `PRESET_LOAD`); PA9/PA10
+>   need `SYSCFG_CFGR1.PA11_RMP`/`PA12_RMP`, which the firmware does not set.
+> - The `ABD_OUT` pull-up's rail (item (b)) is unchanged: deferred with the sensor.
 
 > **Amended 2026-11-07, at Task 5c (Option A, Jake's decision) — where that LDO regulates, and
 > the ratings it now needs.** "Tight" was never checked against the LDO's own reference: TI's
@@ -2274,7 +2308,7 @@ no information, or to be disturbed by the board that powers it.
     unpublished, so an always-on pull-up into it can back-feed the unpowered sensor through
     the driver's protection; measure that current too;
   - the **back-power through ABD-IN's 10 kΩ pull-up** to the sensor's own +5 V while the
-    board drives `ABD_IN` high (PA8's UART TX idles high): the current, and the voltage
+    board drives `ABD_IN` high (PB6's UART TX idles high): the current, and the voltage
     `+5V_ABD` rises to with `Q3` off.
 - **(d) A decision on the burst blind spot.** Doses closer together than the `QUIET` guard
   plus the start-up blanking leave **no valid air sample between them**. At the 4/s maximum
@@ -2302,6 +2336,18 @@ no information, or to be disturbed by the board that powers it.
   leakage shortens the window as the box warms (§14; ruling R-L58). Before the sensor is
   fitted, measure the guard window at the thermal row's hot soak (§12) and confirm it still
   covers what item (d) and the firmware's blanking assume of it.
+- **(h) PB6's pull-up in the MCU's boot loader** (Task 8 review 1, M-1; ruling F-R18). On an
+  empty flash, and on every reset after the first programming until a power cycle (RM0454
+  §2.5), the STM32's system-memory loader makes PB6 (`ABD_IN`) I2C1_SCL in "open-drain
+  pull-up mode" (AN2606 Rev 71 Table 106). DS12991 Table 21 note 2: "For operation with
+  voltage higher than VDD +0.3 V, the internal pull-up and pull-down resistors must be
+  disabled". A powered ABD05's 10 kΩ ABD-IN pull-up to its own +5 V puts PB6 at about
+  4.85–5.19 V, so that limit is broken. The 10 kΩ limits the current to about 0.1–0.2 mA, and ARM is
+  unaffected. Before fitting, either accept it with that reason, or fit a series resistor in
+  `ABD_IN`. Every other USART TX pin has the same loader pull-up (PA2, PA9), so PB6 stays.
+  **The same rule binds firmware plan Task 9/14's `ARM_GATE_TAP_MCU` on PB14:** Task 14's
+  internal pull-down is not allowed if Task 9's tap can reach PB14 above VDD + 0.3 V. Task 9
+  delivers it at 3.3 V levels, or Task 14 uses an external pull-down.
 
 **Fallback if the quote is unacceptable.** The decision to revisit is decision 8 (ultrasonic
 vs. optical), not the rest of the design. An Introtek equivalent (BD8/BD9 or MABS) drops
@@ -2421,7 +2467,7 @@ recording differ):
 | Hold between doses (Step 9e) | 50 %: 2 × 0.348 A whenever the box is ON and not dosing |
 | Average draw | **3.51 Ah per worst-case 4 h session = 0.88 A** (hold-current pass, 2026-12-06) |
 | Packs | **two NP-F L-series 2S packs, port-less (§7.3), any vendor that passes §12's per-brand rows**; no single pack is named |
-| Runtime | **2 × C_usable / 0.88 A**: about 12.0–13.5 h at 6.6 Ah packs, about 14–16 h at 7.8 Ah (80–90 % usable assumed, unmeasured; §12 row 2 measures it per brand). A pack can be swapped while the other runs the box, so the limit is the number of charged packs, not the session |
+| Runtime | **2 × C_usable / 0.88 A**: about 12.0–13.5 h at 6.6 Ah packs, about 14–16 h at 7.8 Ah (80–90 % usable assumed, unmeasured; §12 row 2 measures it per brand). A pack can be swapped while the other runs the box, so the limit is the number of charged packs, not the session. **Note (ruling F-R17):** these figures assumed usable capacity down to the 6.55 V cutoff. The box now stops at 6.70 V, so it runs shorter, by an amount unknown until §12 row 2 logs Ah to 6.70 V per brand (no NP-F discharge curve is published) |
 
 **A box left ON drains both packs**: about 0.7 A of hold (about 5–6 W) flows whenever the power
 switch is ON, armed or not, and the supervisor cannot stop it. This is handled by checklist
@@ -2587,6 +2633,16 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
   recalibrate/replace trigger.
 - **Cleaning:** the path is flushable end to end by running cleaning solution through it.
   Tube is replaceable. Documented daily flush.
+- **Battery reading against a meter, at each tube change** (Task 8 review 1, I-2; ruling F-R18).
+  With the box on and resting, compare the status line's `vbat=` against a meter on VBAT. Log
+  both, with the date and the box's powered hours. The 6.70 V cutoff's budget
+  (`hardware/part-selection.md` §10.6) assumes VREFINT's long-term drift for the first 1000
+  powered hours only (DS12991 Table 24; ST publishes nothing beyond that), and the string's life
+  drift is unbudgeted. This check measures that drift instead of assuming it. A reading HIGH by
+  more than O-1's 141 mV line (firmware plan Task 16) takes the box out of service. That line is
+  conservative here: it also reserves the 6.7 mV long-term term, which this check now measures.
+  A drift that the check shows eating into that term goes to the owner, with `VBAT_OFF_MV`. The tube-change trigger is the revolution count above, so the
+  check follows use.
 
 ---
 
@@ -2723,14 +2779,15 @@ control.
 | **The unfitted, bypassed build (the first build, §6.4)** — J8 empty, dummy block fitted, bypass link set. Confirm the box arms, the announcement decodes with the air-sensor flag cleared (`air_sensor_fitted` false), and 100 doses at the sustained 4/s maximum all complete with `ARM` never withdrawn, while a scope on PA3 (`ABD_OUT` at the MCU) shows it swinging between H between doses and L in each `QUIET` window. That swing is what the bypass must ignore | remove the bypass link and confirm the box **refuses** to arm, the witness line stays FAULT, and the status line reports `why=air`. A build that arms with no sensor and no link is reading `ABD_OUT` as liquid |
 | Configuration announcement decodes | change one DIP and confirm the decoded revolutions-per-dose changes with it |
 | Supervisor cannot forge a dose | drive the announcement output continuously while armed; confirm **no** pulse reaches the witness line |
+| **The witness reads FAULT while the MCU runs its boot loader (Task 8 review 1, I-1; ruling F-R18)** — the STM32's system-memory loader runs on an empty flash, and on every reset after the first programming until a power cycle (RM0454 §2.5); it puts pull-ups on PA2/PA3, PA9/PA10, PB6/PB7 and PB10/PB11 (AN2606 Rev 71 Table 106). On the first board, **with the flash empty**, power up and confirm the witness line reads FAULT (HIGH), `ARM_SW` LOW, and `QUEUE_OVERFLOW_CLR_N` HIGH. Then program the flash over SWD and **reset without a power cycle** (NRST or the debugger): confirm FAULT again for as long as the loader runs. On PB11 (`CFG_PULSE_MCU` before F-R18) the loader's I2C2_SDA pull-up drove the line LOW, "armed, healthy, idle" | temporarily strap `CFG_PULSE_MCU` to +3V3 through 33 kΩ (inside the loader pull-up's 25–55 kΩ range, typical 40 kΩ; the lower half, so the strap errs toward showing the failure) with the flash empty; the line must read LOW, which shows the check can see the failure |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **Dummy block preserves calibration** | calibrate with the dummy block, fit the sensor, recalibrate; confirm the two agree inside the dose CV — this is the claim §6.4 rests on |
 | **Hold transition, measured (Step 9e; a MEASUREMENT row, owner)** — capture phase current at full and at hold, the monostable tail after the last step, the hold ramp, VBAT around both transitions, and the current on a dose's first step (hardware/spice/hold_ramp.cir predicts 0.680 / 0.349 A, the ramp 90 % done 30–82 ms after HOLD rises, and VREF back within 5 % of full 0.56–0.71 ms after a dose starts). **What the tail must do (ruling R-L58):** (i) keep HOLD LOW through any operation, so it must exceed the ≈ 12 ms retrigger time plus the longest STEP pause inside an operation; (ii) never exceed about 100 ms (`VBAT_REST_MS`, and heat). A shorter tail harms neither. **Pass criteria (review 1, I-1 and M-4; R-L58):** measured **cold (about 25 °C)**, the tail lies in **65–100 ms**: about 80–92 ms typ with the BAT54 (87.5–99.6 ms without it, note [3]'s retrigger time; the leakage shortens it, §14), and the window is wide for the tolerance stack (270 nF X7R at −10 %, the last step's phase against the retrigger time, the diode's 25 °C leakage), against requirements of only > ~13 ms and ≤ 100 ms (re-review 1, N-2; R-L59). **A cold tail under 65 ms:** check R_EXT/C_EXT against their tolerance and D5/D6's leakage first, before anything is changed. Measured again **at the thermal row's hot soak** (interior at its limit), the tail is **≥ 30 ms** (left at 30 ms: a healthy board with −10 % C and a maximum-leakage diode can read ≈ 27–33 ms, but a false fail costs only the fallback diode, and the requirement is still met twice over), and scoping HOLD (U17 pin 4) **at that temperature** through a 4-revolution dose and through a PRIME of at least 10 s, **HOLD stays LOW throughout** (cold as well); and **no missed first step** after a hold, at 6.4 V with the tightest tube occlusion (§5.1's torque row). A HOLD rising mid-run is an owner question (a divide-down retrigger or a counter-based tail); a hot tail under 30 ms takes the fallback, a lower-leakage damping diode (§14) | jumper HOLD_G to GND; the current must stay at 0.68 A between doses |
-| **Per-brand NP-F qualification, two samples per brand (Step 9e, row 2)** — usable Ah to 6.55 V at 0.9 A; ΔV across a 0.7 → 1.4 A step (settles §5.4's assumed 100 mΩ); off-charger voltage ≤ 8.45 V; the pack's own cut-off, recorded only; **and no USB or other port besides the NP-F terminals: a ported pack does not qualify (§7.3)** | a known 50 mΩ series resistor must read as +50 mΩ |
-| **The dose increment at VBAT, per pack brand (Step 9e review 1, I-2; a MEASUREMENT row)** — on each qualified brand, scope VBAT across a dose, hold to full current, with one pack supplying; record the increment against §5.4's 135 mV (a 25 °C, cold-fuse figure on an assumed 100 mΩ). An increment above 135 mV eats the 15 mV left for measurement error and goes to the owner with `VBAT_OFF_MV` | a known 50 mΩ added in the pack lead must raise it by ≈ 33 mV (0.664 A × 50 mΩ) |
+| **Per-brand NP-F qualification, two samples per brand (Step 9e, row 2)** — usable Ah down to **6.70 V** (the cutoff since ruling F-R17; 6.55 V before) at 0.9 A, logged per pack brand. This prices F-R17's runtime cost, which is otherwise unpriced: no NP-F vendor publishes a discharge curve; ΔV across a 0.7 → 1.4 A step (settles §5.4's assumed 100 mΩ); off-charger voltage ≤ 8.45 V; the pack's own cut-off, recorded only; **and no USB or other port besides the NP-F terminals: a ported pack does not qualify (§7.3)** | a known 50 mΩ series resistor must read as +50 mΩ |
+| **The dose increment at VBAT, per pack brand (Step 9e review 1, I-2; a MEASUREMENT row)** — on each qualified brand, scope VBAT across a dose, hold to full current, with one pack supplying; record the increment against §5.4's 135 mV (a 25 °C, cold-fuse figure on an assumed 100 mΩ). An increment above 135 mV eats the 16 mV left after the reading's 143.9 mV worst case (at an interior ≤ 40 °C and ≤ 1000 h of VREFINT drift) (`hardware/part-selection.md` §10.6; ruling F-R17) and goes to the owner with `VBAT_OFF_MV` | a known 50 mΩ added in the pack lead must raise it by ≈ 33 mV (0.664 A × 50 mΩ) |
 | **SWIT S-7000F plate (Step 9e)** — contact and lead resistance at 1.5 A, measured wire gauge, insertion cycles, temperature rise | a shunt of known resistance in place of the plate |
 | **OR hot-swap under a dose (Step 9e)** — pull and reseat each pack during doses: VBAT dip, no reset, and steady reverse current into the lower pack < 1 mA (shunt in each lead) | jumper one ideal-diode FET's D–S; reverse current must appear |
 | **Plate short with the other pack powering (Step 9e)** — the ideal diode's gate turn-off time, the VBAT dip, neither fuse opens; record whether logic resets (LTC4412HV tG(OFF) is 13/22 µs at 1 nF, not specified at the SI4435DDY's 1.35 nF) | none safe for this row; record the dip only |
-| **Thermal, lid closed (Step 9e)** — VREF forced full (HOLD_G to GND) for 2 h at lab ambient; the pass devices' tab temperature must give Tj ≤ 125 °C (§5), and the enclosure's interior rise is recorded | a hold run must come out about 0.7 W × 20.3 K/W cooler |
+| **Thermal, lid closed (Step 9e)** — VREF forced full (HOLD_G to GND) for 2 h at lab ambient; the pass devices' tab temperature must give Tj ≤ 125 °C (§5), and the enclosure's interior rise is recorded. **The interior temperature at the MCU and the VBAT string feeds back into the VBAT budget** (Task 8 review 1, I-2; ruling F-R18): `hardware/part-selection.md` §10.6 holds at ≤ 40 °C. If the measured interior exceeds 40 °C, recompute §10.6's temperature terms (VREFINT tempco, the string's TCR, the warm FETs and fuse) at the measured figure and take the result to the owner with `VBAT_OFF_MV` (the review's re-run: E = 152.3 mV at 60 °C, 155.8 mV at 66 °C, before the FETs' own growth above 40 °C) | a hold run must come out about 0.7 W × 20.3 K/W cooler |
 | **`packs=` against a meter (Step 9e)** — three voltages per channel; within the VBAT string's own tolerance. Below 1.00 V means no pack or a blown fuse; up to about 0.3 V from LTC4412/FET leakage is expected | pull pack B; it must read < 1.00 |
 | **Runtime, two packs, worst-case profile (Step 9e)** — §7.4's 2 × C_usable / 0.88 A | — the measured Ah of row 2 must predict it |
 | **Rig noise floor, pump cycling vs. idle** | — see §14 |

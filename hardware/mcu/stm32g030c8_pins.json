@@ -1,0 +1,1022 @@
+{
+ "part": "STM32G030C8T6 (LQFP48), KiCad symbol MCU_ST_STM32G0:STM32G030C8Tx",
+ "source": {
+  "pinout": "ST DS12991 Rev 6 (June 2025), Figure 6 p.30 and Table 12 'Pin assignment and description', LQFP48 column, pp.31-34",
+  "alternate_functions": "ST DS12991 Rev 6, Tables 13-17, pp.35-37",
+  "five_volt_tolerant": "ST DS12991 Rev 6, Table 11 p.30: 'FT 5 V tolerant I/O' (options _f, _a, _e); limits in Table 18 p.40",
+  "reset_state": "DS12991 Rev 6 Table 11 note ('Upon reset, all I/Os are set as analog inputs, unless otherwise specified') and Table 12 notes (2), (5); RM0454 Rev 5 section 6.4.1 (GPIOx_MODER reset 0xEBFF FFFF port A, 0xFFFF FFFF other ports) and 6.4.4 (GPIOx_PUPDR reset 0x2400 0000 port A, 0 other ports), pp.182-183",
+  "remap": "DS12991 Rev 6 Table 12 note (4) p.34; RM0454 Rev 5 section 7.1.1 SYSCFG_CFGR1 bits PA11_RMP/PA12_RMP, pp.191-192",
+  "datasheet_file": ".superpowers/sdd/2026-09-12-wl-juicer/datasheets/ST_DS12991_STM32G030_rev6.pdf",
+  "reference_manual": "RM0454 Rev 5 (November 2020), https://www.st.com/resource/en/reference_manual/rm0454-stm32g0x0-advanced-armbased-32bit-mcus-stmicroelectronics.pdf, fetched 2026-12-06, 12,642,941 bytes, SHA-256 b2b4e8b350d8506b9687375c9e8f6e89ee404b2fa1192a82b8e624d61245b646",
+  "boot_loader": "ST AN2606 Rev 71, section 47.1, Table 106 'STM32G03xxx/G04xxx configuration in system memory boot mode', pp.256-257, fetched from st.com 2026-12-06, 7,847,954 bytes, SHA-256 dd8e48f0ae32ae3fb168d9d8da72092714289b9e410d2fcb5964b10dfc86396a. When the loader runs: RM0454 Rev 5 section 2.5 'Empty check' p.51 -- on an empty flash, and on every system reset after the first programming until a power reset or OBL_LAUNCH"
+ },
+ "notes": {
+  "(1)": "PC13-PC15 are supplied through the power switch (3 mA sink): output speed <= 2 MHz, 30 pF, never a current source.",
+  "(2)": "After an RTC domain power-up PC13-PC15 are GPIOs; their function then depends on RTC registers, which a system reset does not reset.",
+  "(3)": "SO8N only: PA0, PA1, PA2 bonded with NRST on pin 4. On the LQFP48 each is its own pad; the note's row marks are shared across packages in Table 12.",
+  "(4)": "PA9 and PA10 can be remapped in place of PA11 and PA12 (default mapping) using SYSCFG_CFGR1.",
+  "(5)": "Upon reset these pins are SW debug alternate functions, with the internal pull-up on PA13 and pull-down on PA14 active."
+ },
+ "discrepancies": [
+  "The installed KiCad symbol names pads 29 and 32 'NC/PA9' and 'NC/PA10' and types them no_connect. DS12991 Rev 6 Table 12 (p.32-33) lists LQFP48 pad 29 = PA9 (FT_f) and pad 32 = PA10 (FT_f). The documents disagree, so this board uses neither pad.",
+  "The installed KiCad symbol names pads 33 and 34 'PA9/PA11' and 'PA10/PA12'. At reset they are PA11 and PA12 (Table 12 note (4); RM0454 SYSCFG_CFGR1 PA11_RMP/PA12_RMP reset 0)."
+ ],
+ "pads": [
+  {
+   "pad": 1,
+   "names": [
+    "PC13"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": "(1)(2)",
+   "additional_functions": [
+    "TAMP_IN1",
+    "RTC_TS",
+    "RTC_OUT1",
+    "WKUP2"
+   ],
+   "alternate_functions": {
+    "AF2": "TIM1_BKIN"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 15, p.37",
+   "reset_state": "GPIO in the RTC domain: depends on RTC registers, not reset by a system reset (note 2)",
+   "boot_loader": null
+  },
+  {
+   "pad": 2,
+   "names": [
+    "PC14-OSC32_IN",
+    "PC14"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": "(1)(2)",
+   "additional_functions": [
+    "OSC32_IN"
+   ],
+   "alternate_functions": {
+    "AF2": "TIM1_BKIN2"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 15, p.37",
+   "reset_state": "GPIO in the RTC domain: depends on RTC registers, not reset by a system reset (note 2)",
+   "boot_loader": null
+  },
+  {
+   "pad": 3,
+   "names": [
+    "PC15-OSC32_OUT",
+    "PC15"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": "(1)(2)",
+   "additional_functions": [
+    "OSC32_OUT"
+   ],
+   "alternate_functions": {
+    "AF0": "OSC32_EN",
+    "AF1": "OSC_EN"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 15, p.37",
+   "reset_state": "GPIO in the RTC domain: depends on RTC registers, not reset by a system reset (note 2)",
+   "boot_loader": null
+  },
+  {
+   "pad": 4,
+   "names": [
+    "VBAT"
+   ],
+   "pin_type": "S",
+   "io_structure": null,
+   "notes": null,
+   "additional_functions": [
+    "VBAT"
+   ],
+   "alternate_functions": {},
+   "five_volt_tolerant": false,
+   "boot_loader": null
+  },
+  {
+   "pad": 5,
+   "names": [
+    "VREF+"
+   ],
+   "pin_type": "S",
+   "io_structure": null,
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {},
+   "five_volt_tolerant": false,
+   "boot_loader": null
+  },
+  {
+   "pad": 6,
+   "names": [
+    "VDD/VDDA"
+   ],
+   "pin_type": "S",
+   "io_structure": null,
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {},
+   "five_volt_tolerant": false,
+   "boot_loader": null
+  },
+  {
+   "pad": 7,
+   "names": [
+    "VSS/VSSA"
+   ],
+   "pin_type": "S",
+   "io_structure": null,
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {},
+   "five_volt_tolerant": false,
+   "boot_loader": null
+  },
+  {
+   "pad": 8,
+   "names": [
+    "PF0-OSC_IN",
+    "PF0"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [
+    "OSC_IN"
+   ],
+   "alternate_functions": {
+    "AF2": "TIM14_CH1"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 17, p.37",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 9,
+   "names": [
+    "PF1-OSC_OUT",
+    "PF1"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [
+    "OSC_OUT"
+   ],
+   "alternate_functions": {
+    "AF0": "OSC_EN"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 17, p.37",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 10,
+   "names": [
+    "NRST"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "RST",
+   "notes": "(3)",
+   "additional_functions": [
+    "NRST"
+   ],
+   "alternate_functions": {},
+   "five_volt_tolerant": false,
+   "boot_loader": null
+  },
+  {
+   "pad": 11,
+   "names": [
+    "PA0"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_a",
+   "notes": "(3)",
+   "additional_functions": [
+    "ADC_IN0",
+    "TAMP_IN2",
+    "WKUP1"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI2_SCK",
+    "AF1": "USART2_CTS"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 12,
+   "names": [
+    "PA1"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_ea",
+   "notes": "(3)",
+   "additional_functions": [
+    "ADC_IN1"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI1_SCK/I2S1_CK",
+    "AF1": "USART2_RTS_DE_CK",
+    "AF6": "I2C1_SMBA",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 13,
+   "names": [
+    "PA2"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_a",
+   "notes": "(3)",
+   "additional_functions": [
+    "ADC_IN2",
+    "WKUP4",
+    "LSCO"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI1_MOSI/I2S1_SD",
+    "AF1": "USART2_TX"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "USART2_TX: alternate push-pull, pull-up (PA2), AN2606 Rev 71 Table 106"
+  },
+  {
+   "pad": 14,
+   "names": [
+    "PA3"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_ea",
+   "notes": null,
+   "additional_functions": [
+    "ADC_IN3"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI2_MISO",
+    "AF1": "USART2_RX",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "USART2_RX: alternate push-pull, pull-up (PA3), AN2606 Rev 71 Table 106"
+  },
+  {
+   "pad": 15,
+   "names": [
+    "PA4"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_a",
+   "notes": null,
+   "additional_functions": [
+    "ADC_IN4",
+    "RTC_OUT2"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI1_NSS/I2S1_WS",
+    "AF1": "SPI2_MOSI",
+    "AF4": "TIM14_CH1",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 16,
+   "names": [
+    "PA5"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_ea",
+   "notes": null,
+   "additional_functions": [
+    "ADC_IN5"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI1_SCK/I2S1_CK",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 17,
+   "names": [
+    "PA6"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_ea",
+   "notes": null,
+   "additional_functions": [
+    "ADC_IN6"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI1_MISO/I2S1_MCK",
+    "AF1": "TIM3_CH1",
+    "AF2": "TIM1_BKIN",
+    "AF5": "TIM16_CH1"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 18,
+   "names": [
+    "PA7"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_a",
+   "notes": null,
+   "additional_functions": [
+    "ADC_IN7"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI1_MOSI/I2S1_SD",
+    "AF1": "TIM3_CH2",
+    "AF2": "TIM1_CH1N",
+    "AF4": "TIM14_CH1",
+    "AF5": "TIM17_CH1"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 19,
+   "names": [
+    "PB0"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_ea",
+   "notes": null,
+   "additional_functions": [
+    "ADC_IN8"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI1_NSS/I2S1_WS",
+    "AF1": "TIM3_CH3",
+    "AF2": "TIM1_CH2N"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 20,
+   "names": [
+    "PB1"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_ea",
+   "notes": null,
+   "additional_functions": [
+    "ADC_IN9"
+   ],
+   "alternate_functions": {
+    "AF0": "TIM14_CH1",
+    "AF1": "TIM3_CH4",
+    "AF2": "TIM1_CH3N",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 21,
+   "names": [
+    "PB2"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_ea",
+   "notes": null,
+   "additional_functions": [
+    "ADC_IN10"
+   ],
+   "alternate_functions": {
+    "AF1": "SPI2_MISO",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 22,
+   "names": [
+    "PB10"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_fa",
+   "notes": null,
+   "additional_functions": [
+    "ADC_IN11"
+   ],
+   "alternate_functions": {
+    "AF5": "SPI2_SCK",
+    "AF6": "I2C2_SCL"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "I2C2_SCL: open-drain, pull-up (PB10), AN2606 Rev 71 Table 106"
+  },
+  {
+   "pad": 23,
+   "names": [
+    "PB11"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_fa",
+   "notes": null,
+   "additional_functions": [
+    "ADC_IN15"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI2_MOSI",
+    "AF6": "I2C2_SDA"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "I2C2_SDA: open-drain, pull-up (PB11), AN2606 Rev 71 Table 106"
+  },
+  {
+   "pad": 24,
+   "names": [
+    "PB12"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_a",
+   "notes": null,
+   "additional_functions": [
+    "ADC_IN16"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI2_NSS",
+    "AF2": "TIM1_BKIN",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 25,
+   "names": [
+    "PB13"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_f",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "SPI2_SCK",
+    "AF2": "TIM1_CH1N",
+    "AF6": "I2C2_SCL",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 26,
+   "names": [
+    "PB14"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_f",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "SPI2_MISO",
+    "AF2": "TIM1_CH2N",
+    "AF6": "I2C2_SDA",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 27,
+   "names": [
+    "PB15"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [
+    "RTC_REFIN"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI2_MOSI",
+    "AF2": "TIM1_CH3N",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 28,
+   "names": [
+    "PA8"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "MCO",
+    "AF1": "SPI2_NSS",
+    "AF2": "TIM1_CH1",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 29,
+   "names": [
+    "PA9"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_f",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "MCO",
+    "AF1": "USART1_TX",
+    "AF2": "TIM1_CH2",
+    "AF4": "SPI2_MISO",
+    "AF6": "I2C1_SCL",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "USART1_TX: alternate push-pull, pull-up (PA9), AN2606 Rev 71 Table 106"
+  },
+  {
+   "pad": 30,
+   "names": [
+    "PC6"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF1": "TIM3_CH1"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 15, p.37",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 31,
+   "names": [
+    "PC7"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF1": "TIM3_CH2"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 15, p.37",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 32,
+   "names": [
+    "PA10"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_f",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "SPI2_MOSI",
+    "AF1": "USART1_RX",
+    "AF2": "TIM1_CH3",
+    "AF5": "TIM17_BKIN",
+    "AF6": "I2C1_SDA",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "USART1_RX: alternate push-pull, pull-up (PA10), AN2606 Rev 71 Table 106"
+  },
+  {
+   "pad": 33,
+   "names": [
+    "PA11",
+    "PA9"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_f",
+   "notes": "(4)",
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "SPI1_MISO/I2S1_MCK",
+    "AF1": "USART1_CTS",
+    "AF2": "TIM1_CH4",
+    "AF5": "TIM1_BKIN2",
+    "AF6": "I2C2_SCL"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "reset_function": "PA11",
+   "remapped_function": "PA9",
+   "alternate_functions_if_remapped": {
+    "AF0": "MCO",
+    "AF1": "USART1_TX",
+    "AF2": "TIM1_CH2",
+    "AF4": "SPI2_MISO",
+    "AF6": "I2C1_SCL",
+    "AF7": "EVENTOUT"
+   },
+   "remap_control": "SYSCFG_CFGR1.PA11_RMP, reset value 0 = no remap (PA11); 1 = PA9 (RM0454 Rev 5, section 7.1.1, pp.191-192)",
+   "boot_loader": null
+  },
+  {
+   "pad": 34,
+   "names": [
+    "PA12",
+    "PA10"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_f",
+   "notes": "(4)",
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "SPI1_MOSI/I2S1_SD",
+    "AF1": "USART1_RTS_DE_CK",
+    "AF2": "TIM1_ETR",
+    "AF5": "I2S_CKIN",
+    "AF6": "I2C2_SDA"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "reset_function": "PA12",
+   "remapped_function": "PA10",
+   "alternate_functions_if_remapped": {
+    "AF0": "SPI2_MOSI",
+    "AF1": "USART1_RX",
+    "AF2": "TIM1_CH3",
+    "AF5": "TIM17_BKIN",
+    "AF6": "I2C1_SDA",
+    "AF7": "EVENTOUT"
+   },
+   "remap_control": "SYSCFG_CFGR1.PA12_RMP, reset value 0 = no remap (PA12); 1 = PA10 (RM0454 Rev 5, section 7.1.1, pp.191-192)",
+   "boot_loader": null
+  },
+  {
+   "pad": 35,
+   "names": [
+    "PA13"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_ea",
+   "notes": "(5)",
+   "additional_functions": [
+    "ADC_IN17"
+   ],
+   "alternate_functions": {
+    "AF0": "SWDIO",
+    "AF1": "IR_OUT",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "SWDIO alternate function, internal pull-up",
+   "boot_loader": null
+  },
+  {
+   "pad": 36,
+   "names": [
+    "PA14-BOOT0",
+    "PA14"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_a",
+   "notes": "(5)",
+   "additional_functions": [
+    "ADC_IN18",
+    "BOOT0"
+   ],
+   "alternate_functions": {
+    "AF0": "SWCLK",
+    "AF1": "USART2_TX",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "SWCLK alternate function, internal pull-down",
+   "boot_loader": null
+  },
+  {
+   "pad": 37,
+   "names": [
+    "PA15"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "SPI1_NSS/I2S1_WS",
+    "AF1": "USART2_RX",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 13, p.35",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 38,
+   "names": [
+    "PD0"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "EVENTOUT",
+    "AF1": "SPI2_NSS",
+    "AF2": "TIM16_CH1"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 16, p.37",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 39,
+   "names": [
+    "PD1"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "EVENTOUT",
+    "AF1": "SPI2_SCK",
+    "AF2": "TIM17_CH1"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 16, p.37",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 40,
+   "names": [
+    "PD2"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF1": "TIM3_ETR",
+    "AF2": "TIM1_CH1N"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 16, p.37",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 41,
+   "names": [
+    "PD3"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "USART2_CTS",
+    "AF1": "SPI2_MISO",
+    "AF2": "TIM1_CH2N"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 16, p.37",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 42,
+   "names": [
+    "PB3"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "SPI1_SCK/I2S1_CK",
+    "AF1": "TIM1_CH2",
+    "AF4": "USART1_RTS_DE_CK",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 43,
+   "names": [
+    "PB4"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "SPI1_MISO/I2S1_MCK",
+    "AF1": "TIM3_CH1",
+    "AF4": "USART1_CTS",
+    "AF5": "TIM17_BKIN",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 44,
+   "names": [
+    "PB5"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT",
+   "notes": null,
+   "additional_functions": [
+    "WKUP6"
+   ],
+   "alternate_functions": {
+    "AF0": "SPI1_MOSI/I2S1_SD",
+    "AF1": "TIM3_CH2",
+    "AF2": "TIM16_BKIN",
+    "AF6": "I2C1_SMBA"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 45,
+   "names": [
+    "PB6"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_f",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "USART1_TX",
+    "AF1": "TIM1_CH3",
+    "AF2": "TIM16_CH1N",
+    "AF4": "SPI2_MISO",
+    "AF6": "I2C1_SCL",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "I2C1_SCL: open-drain, pull-up (PB6), AN2606 Rev 71 Table 106"
+  },
+  {
+   "pad": 46,
+   "names": [
+    "PB7"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_f",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "USART1_RX",
+    "AF1": "SPI2_MOSI",
+    "AF2": "TIM17_CH1N",
+    "AF6": "I2C1_SDA",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": "I2C1_SDA: open-drain, pull-up (PB7), AN2606 Rev 71 Table 106"
+  },
+  {
+   "pad": 47,
+   "names": [
+    "PB8"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_f",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF1": "SPI2_SCK",
+    "AF2": "TIM16_CH1",
+    "AF6": "I2C1_SCL",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  },
+  {
+   "pad": 48,
+   "names": [
+    "PB9"
+   ],
+   "pin_type": "I/O",
+   "io_structure": "FT_f",
+   "notes": null,
+   "additional_functions": [],
+   "alternate_functions": {
+    "AF0": "IR_OUT",
+    "AF2": "TIM17_CH1",
+    "AF5": "SPI2_NSS",
+    "AF6": "I2C1_SDA",
+    "AF7": "EVENTOUT"
+   },
+   "five_volt_tolerant": true,
+   "af_source": "DS12991 Rev 6, Table 14, p.36",
+   "reset_state": "analog input (high impedance, no pull)",
+   "boot_loader": null
+  }
+ ],
+ "rules": {
+  "idle_level_outputs_off_boot_loader_pads": {
+   "rule": "Every MCU output whose idle level is load-bearing -- the pins that drive ARM_SW, CFG_PULSE and QUEUE_OVERFLOW_CLR_N, and with them QUIET_SW, PRESET_CLK and PRESET_LOAD -- sits on a pad whose boot_loader field is null: one the system-memory boot loader leaves at its reset state (analog, no pull), so its pull-down sets the idle level in the loader as it does at reset.",
+   "ruling": "F-R18 (Task 8 review 1, I-1): CFG_PULSE_MCU moved from PB11 (pad 23, I2C2_SDA with pull-up in the loader) to PB12 (pad 24).",
+   "nets": [
+    "ARM_SW_MCU",
+    "CFG_PULSE_MCU",
+    "QUEUE_OVERFLOW_CLR_N_MCU",
+    "QUIET_SW_MCU",
+    "PRESET_CLK_MCU",
+    "PRESET_LOAD_MCU"
+   ],
+   "enforced_by": "tests/test_supervisor_sheet.py::test_no_idle_level_output_sits_on_a_pad_the_boot_loader_configures"
+  }
+ }
+}

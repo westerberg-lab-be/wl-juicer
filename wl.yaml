@@ -42,7 +42,14 @@ status:
     status line, and the announcement: every arm is announced, a stall past 103 ms
     replays the frame, and the platform must bound the gate's unread window under
     103 ms through the IWDG; one named residual after a reset can announce the
-    previous generation once, with the truth following before the arm). Step 9e is
+    previous generation once, with the truth following before the arm). Task 8 put the
+    MCU's pins against ST's datasheet (DS12991 Rev 6) and reference manual (RM0454 Rev 5):
+    ABD_IN moved to a real USART TX, the pins later tasks need are reserved, and ARM's
+    reset state is pinned by test; CFG_PULSE moved off a pin the MCU's own boot loader
+    pulls up (AN2606), so the witness reads FAULT while the loader runs (ruling F-R18). The VBAT string is 0.1 %, but its error budget failed
+    at the 6.55 V cutoff (about 115 mV worst case against about 10 mV), so the owner
+    raised the cutoff to 6.70 V, on at 6.90 V (ruling F-R17), with no hardware change;
+    the runtime cost waits on the per-brand pack row. Step 9e is
     in the schematic, reviewed and approved (ERC clean): a 50 % motor hold between doses, from a spare
     74HC123 half triggered from STEP; the charger, USB-C sink and charge interlock
     are deleted; two NP-F L-series packs, port-less and of any qualified vendor
@@ -51,7 +58,7 @@ status:
     reports each pack (packs=), for reporting only. No PCB layout yet, nothing
     ordered, nothing built.
   next: >-
-    The firmware's hardware, C core, platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
+    The firmware's other hardware, C core, platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
     stop-ring and supply measurements gate ordering more. Then a pass that replaces
     the generators' stale line-number citations with symbol names (about one in four

@@ -661,7 +661,7 @@ def test_packs_are_reported_filtered_as_vbat_and_never_move_arm():
     other.at(0, pack_a_mv=6000, pack_b_mv=250)          # pack B absent: leakage only
     other.run(ARMED_MS + 2000)
     assert other.arm_writes == base.arm_writes and other.arm_writes
-    assert parsed(other)[-1][1].pack_b_mv < 1000 and parsed(other)[-1][1].pack_a_mv < 6550
+    assert parsed(other)[-1][1].pack_b_mv < 1000 and parsed(other)[-1][1].pack_a_mv < supervisor.VBAT_OFF_MV
     assert [(t, rep.armed, rep.why, rep.vbat_mv) for t, rep in parsed(other)] == \
         [(t, rep.armed, rep.why, rep.vbat_mv) for t, rep in reps]
 
