@@ -188,7 +188,11 @@ line's test is added to the task named.
   value}], ...]`. The arming-policy projection of that dump is fingerprinted (Task 12) so that
   a policy change cannot ship without a generation bump.
 - **Report field names and checksum.** One line:
-  `JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> revs=<u32> ovf=<u32> gen=<0-7> fw=<version> cfg=<text> *HH\r\n`.
+  `JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> packs=<V.VV|none>,<V.VV|none> revs=<u32> ovf=<u32> gen=<0-7> fw=<version> cfg=<text> *HH\r\n`.
+  - **`packs=` (Step 9e, ruling R-L56 8; added after Task 6 was complete):** pack A's then pack
+    B's fused-node voltage, each formatted as `vbat` is and filtered by the same rested 1 s
+    window. Reporting only: battery-OK and ARM follow `vbat` (the ORed rail) alone (R-L56 9).
+    An interface change: Task 17's note lists it (see Task 17).
   - `HH` is **CRC-8 (poly 0x07, init 0x00, no reflection, no final XOR)** over every byte before
     ` *`. Its known answer is `crc8(b"123456789") == 0xF4`.
   - `why` is the comma-joined subset of `air,float,battery,preset,gate,announcing`, in that order.
@@ -196,8 +200,9 @@ line's test is added to the task named.
     only those holding now (F-R7, Task 6 fix round 1), so a reason can appear up to 50 ms after it
     cleared. An armed line names none (F-R8).
   - `cfg` is `<N>rev,<air|noair>,<float|nofloat>`, or `bad:<steps>` for an illegal preset.
-  - The longest line is at most 192 bytes (exactly 192 with `ovf=<n>,stuck`, F-R5); Task 15's
-    `revs=<n>,unsaved` raises the limit to 256.
+  - The longest line is at most 208 bytes (exactly 208 with `ovf=<n>,stuck` and both packs
+    read, F-R5; 192 before Step 9e's 16-byte `packs=`); Task 15's `revs=<n>,unsaved` raises the
+    limit to 256.
 - **Heartbeat.** A line is sent at least every 1000 ms by the core's clock, and lines are at
   least 50 ms apart. A change inside the 50 ms coalesces into the next line, which carries every
   reason seen in between. The interface note
@@ -807,7 +812,17 @@ Default suite: 1513 passed.
 - **Fail-safe start.** `ok` is False until the first full window.
 - **The arithmetic behind the thresholds**, for the docstring: 6.55 V − 134 mV (parent §5.4's
   dose sag) = 6.416 V, at or above the 6.4 V floor where the torque margin was analysed (parent
-  §5.1). Task 8 checks whether the measurement's own error leaves that true.
+  §5.1). Task 8 checks whether the measurement's own error leaves that true. *(Step 9e: the
+  increment is now 135 mV — 0.664 A from the 50 % hold through ~204 mΩ, fuse, ideal-diode FET
+  and Q1 included — so 6.415 V; `VBAT_OFF_MV` stands. The docstring says so.)*
+- **`VBAT_REST_MS` stays 100 (Step 9e, ruling R-L56 5).** HOLD drops the phase current about
+  0.09–0.35 s after a dose's last STEP (U17's tail, about 80–92 ms typ at 25 °C with the BAT54, 87.5–99.6 ms without it; then the ramp, 90 % done 30–82 ms
+  later; `hardware/spice/hold_ramp.cir`), earlier when warm (the tail may be as short as 30 ms at
+  the hot soak, ruling R-L58), which only makes a 100 ms sample likelier to be at hold. So a "rested" sample 100 ms after a dose can be taken
+  at full rather than hold current. It then reads lower than a settled rested sample would,
+  which can only withhold ARM early, never arm a weak pack: the conservative direction. Raising
+  it to 150 ms was considered and not taken. Task 8's error budget counts this as a one-sided
+  term.
 
 - [x] **Step 1: Confirm `VREFINT_CAL`'s address and its VDDA from DS12991.** *(Fix round 1:
   read from DS12991 Rev 6, archived at `.superpowers/sdd/2026-09-12-wl-juicer/datasheets/`:
@@ -851,7 +866,7 @@ sheet's 1/4 divider, and sags the pack 134 mV while the motor steps.
   [1608, 1687] (DS12991 Tables 6 and 24) as no calibration. It treats a pair implying VDDA
   outside 3.1–3.6 V as no reading. A window whose rested ticks were mostly unread closes not
   OK. `VREFINT_CAL` is cited to DS12991 Rev 6, Table 6, p.22. Fix round 2 (re-review 1, N-1): a
-  figure above 9000 mV is no reading, so an open R85 (VBAT conversion saturated) never arms.
+  figure above 9000 mV is no reading, so an open R91 (VBAT conversion saturated) never arms.
 - **Every scenario's first arm moves 1000 ms later:** the box announces only once the first
   full rested window has read the battery OK. Scenarios and pins moved with it; the report lists
   each.
@@ -859,7 +874,9 @@ sheet's 1/4 divider, and sags the pack 134 mV while the motor steps.
   holds each tick's rest fixed.
 - **For Jake (report, concern 1):** the drive sheet has no enable, so both phases hold current
   between doses. A "rested" reading then carries the holding load too, so 6.416 V is a lower
-  bound and the margin is about 150 mV.
+  bound and the margin is about 150 mV. *(Answered at Step 9e, ruling R-L55: still no enable,
+  but HOLD drops the phases to 50 % between doses, so the rested reading is taken at
+  2 × 0.348 A and a dose adds 0.664 A, 135 mV. The board model's sag is 135 mV.)*
 
 The suites and the mutation results are in `task-5-report.md`.
 
@@ -887,7 +904,7 @@ The suites and the mutation results are in `task-5-report.md`.
     `last_report_key: tuple | None`;
   - `BoardModel.lines: list[tuple[int, bytes]]`, holding every report as `(ms, line)`.
 - Produces in `status_link.py`:
-  - `STATUS_PREFIX = "JUICER"`, `REPORT_MAX_LEN = 192`, `FW_VERSION_MAX_LEN = 32`;
+  - `STATUS_PREFIX = "JUICER"`, `REPORT_MAX_LEN = 192` (208 since Step 9e), `FW_VERSION_MAX_LEN = 32`;
   - `crc8(data: bytes) -> int`;
   - `StatusReport(seq: int, armed: bool, why: int, vbat_mv: int | None, revs: int, ovf: int, gen: int, fw: str, cfg: str)`;
   - `config_text(config: JuicerConfig | None, preset_steps: int) -> str`;
@@ -1030,6 +1047,16 @@ pending, or nothing else withholds ARM, so a disarmed line always says why.
   Hand-ons added under Tasks 3, 11, 14 and 15.
 
 The suites and the mutation results are in `task-6-report.md`.
+
+- **Post-Task-6 interface change (Step 9e, ruling R-L56 8), ledgered:** the line gains
+  `packs=<A>,<B>` after `vbat=`. `StatusReport` gains `pack_a_mv` and `pack_b_mv` (`int | None`,
+  default None, range-checked as `vbat_mv` is); `REPORT_MAX_LEN` 192 → 208; the parser's CRC group
+  moves from 11 to 13. `RawInputs` gains `pack_a_raw` and `pack_b_raw` (PA1, PA7; default 0) and
+  `SupervisorState` gains `packs`, two `BatteryMonitor`s stepped on the same rested ticks as
+  `battery`; nothing that decides ARM reads them (R-L56 9). The board model feeds them
+  (`env["pack_a_mv"]`, `env["pack_b_mv"]`). F-R16b's status-line lag grows by 1.4 ms (2921 →
+  2922 ms, 1058 ms inside the 3980 ms window); tests/test_supervisor_abandon.py pins it. Task 11's
+  C core carries the two extra fields; Task 17's note lists them.
 
 ---
 
@@ -1408,17 +1435,27 @@ If any cannot run, state its error in the report.
   - The final pin for `ABD_IN`, and pins reserved in `hardware/part-selection.md` for
     `STEP_TAP_MCU`, `ARM_GATE_TAP_MCU`, `QUIET_TAP_MCU`, `STATUS_TX_MCU` and `TUBE_RESET_N`.
 - **Task 5 review 1, H-3:** pin the VBAT string's tolerance, which no sheet states: 0.1 % keeps
-  the 16 mV budget; 1 % only if the owner accepts the hold-current slack. Budget against that answer.
+  the 15 mV budget (Step 9e; 16 mV before); 1 % only if the owner accepts the hold-current slack.
+  Budget against that answer.
 - **Task 5 review 1, H-4 (owner):** both phases hold ~1.36 A between doses. Is that intended?
-  The runtime (parent §7.4, `gen_juicer_power.py:970-977`) and the pass-device heatsink
-  (`gen_juicer_drive.py:742-745`) depend on the answer.
+  The runtime (parent §7.4, `gen_juicer_power.py:1037-1042`) and the pass-device heatsink
+  (`gen_juicer_drive.py:824-831`) depend on the answer. **Answered at Step 9e (rulings R-L55,
+  R-L56):** HOLD drops the phases to 50 % (2 × 0.348 A) between doses, for runtime; the
+  heatsinks are sized for 2.9 W per device continuous, stuck-at-full; runtime is now two NP-F
+  packs at 0.88 A average (parent §7.4). Budget H-3 against the 135 mV increment.
 
-> **Task 5 re-review 2, O-2:** with R85 open, PA0 sees 5–8.4 V; DS12991 Rev 6 Table 18 note 3 (p.40)
+> **Task 5 re-review 2, O-2:** with R91 open, PA0 sees 5–8.4 V; DS12991 Rev 6 Table 18 note 3 (p.40)
 > caps an FT_a pin used by the ADC at 4 V, and nothing clamps VBAT_ADC to VDD. `VBAT_MAX_MV`'s
-> open-R85 refusal assumes the conversion reads full scale. Fit a clamp (series R plus Schottky to +3V3,
+> open-R91 refusal assumes the conversion reads full scale. Fit a clamp (series R plus Schottky to +3V3,
 > or equivalent) or record the acceptance with its reason. Also: `VBAT_MAX_MV = 9000` assumes a BMS
 > overcharge cut ≤ 4.30 V/cell (8.6 V reads ≤ 8911 mV at 1 %); a 4.35 V/cell pack reads ~9105 mV and
 > would never arm. Carry this into the charger/BMS choice.
+> **Step 9e extends O-2 to PA1 and PA7** (`PACK_A_ADC`, `PACK_B_ADC`, the same 20k/10k string from
+> each pack's 10k tap): an open bottom resistor puts up to 8.45 V through 30k on those pins too.
+> The same clamp-or-accept decision covers all three. PA1 is FT_ea: its analog-switch booster
+> must stay off (`gen_juicer_sensors.py` NOTE at `_MCU_PIN_MAP`). And there is no BMS or charger
+> on the box now: packs are charged off it, and no NP-F vendor publishes a charge voltage; the
+> 9000 mV ceiling is argued at 8.45 V (`supervisor.py`'s `VBAT_MAX_MV` comment).
 
 - [ ] **Step 1: Extract DS12991's pinout and alternate-function tables**
   - Use **kicad-happy:datasheets**; fetch the PDF with **kicad-happy:digikey** if needed.
@@ -1474,6 +1511,8 @@ hardware pull, so no part is added for it.**
   - **Plain GPIO** for the gate, QUIET and button inputs.
   - **Candidates to confirm, not findings:** PA2 for USART2_TX (freed by Task 9c), PB6 for
     USART1_TX, and PB4/PB5/PD2 for TIM3.
+  - **PA1 and PA7 are taken** (Step 9e: `PACK_A_ADC`, `PACK_B_ADC`, analog inputs, reporting
+    only). Do not reassign them.
   - Move `ABD_IN` now. Record the reserved pins and their AFs in `part-selection.md`.
 
 - [ ] **Step 5: Move ABD_OUT's pull-up to `+5V`** — **DEFERRED with the ABD05 (2026-12-05);
@@ -1500,7 +1539,14 @@ hardware pull, so no part is added for it.**
     - the ADC's TUE;
     - `VREFINT_CAL`'s accuracy and VREFINT's temperature drift over lab ambient (25 ± 15 °C);
     - the 1 s filter's quantisation.
-  - **Requirement:** threshold − error − 134 mV ≥ 6.4 V.
+  - **Requirement:** threshold − error − 135 mV ≥ 6.4 V (134 mV before Step 9e; the increment
+    over the 50 % hold through the fuse, ideal-diode FET and Q1, parent §5.4). That leaves
+    **15 mV** for the error, and 135 mV is itself a 25 °C, cold-fuse figure on an assumed
+    100 mΩ for pack, plate and wiring (parent §5.4; §12 measures it per brand).
+  - **Expected outcome (Step 9e review 1, I-2): the 15 mV budget fails** on the ±15 mV VREFINT
+    calibration error alone, before the string, TUE or quantisation. So the stop-and-escalate
+    below is expected to apply; escalate with the computed budget rather than trimming terms
+    to fit. `VBAT_OFF_MV` stays 6550 until the owner rules (R-L57).
   - **Jake decided (2026-11-07): the VBAT divider string becomes 0.1 % parts,** as Task 5c did
     for U3. Use kicad-happy:digikey to find stocked 0.1 % parts in the board's package.
   - Recompute the budget with them and the VREFINT calibration (expected ~±15 mV). If the
@@ -2101,6 +2147,8 @@ defined.
   it on the bench, and the margin to 65.85 ms.
 - **Task 5 review 1, H-1:** pass `VREFINT_CAL` to `wlj_init` unfiltered: the core judges it.
   Task 14, which writes the ADC driver, reads the word and sets up the conversions; see its line.
+  *(Step 9e: four conversions per tick now — VBAT_ADC (PA0), PACK_A_ADC (PA1), PACK_B_ADC (PA7)
+  and VREFINT — so rule 2's pass budget includes the two extra conversions.)*
 
 - [ ] **Step 1: Confirm the target figures with kicad-happy:datasheets** (DS12991 and RM0454):
   flash page size, page-erase time and endurance, LSI range, IWDG prescalers, the GPIO reset
@@ -2170,7 +2218,12 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
   75AA (DS12991 Table 6). Run the ADC self-calibration, set VREFEN and wait at least 12 µs, and
   sample VREFINT for at least 4 µs (Table 24). On any tick whose conversions did not complete
   fresh (EOC not seen, or OVR set), pass `vrefint_raw = 0`, so the core counts no reading.
-- **Task 6 review 1:** a full-length line (192 bytes, about 16.7 ms at 115200 8N1) must finish
+- **Step 9e: four conversions, not two.** One sequence per tick: PA0 (`VBAT_ADC`), PA1
+  (`PACK_A_ADC`), PA7 (`PACK_B_ADC`) and VREFINT, all ratiometric to the same VDDA. The two pack
+  readings fill `pack_a_raw` and `pack_b_raw`; a pack conversion that did not complete passes 0.
+  An absent pack does not read 0: below 1.00 V means no pack or a blown fuse; up to about 0.3 V
+  from LTC4412/FET leakage is expected. PA1 is FT_ea: leave its booster disabled.
+- **Task 6 review 1:** a full-length line (208 bytes since Step 9e, about 18.1 ms at 115200 8N1) must finish
   sending in under 50 ms, the line spacing; and the line is copied into the send buffer, so the
   next tick's formatting never overwrites a line still being sent.
 
@@ -2341,9 +2394,9 @@ def test_the_platform_erases_flash_only_through_the_log():                # Revi
 - **Task 5 review 1, H-6:** `firmware/README.md:74` (`MIN_VBAT_MV` is `None`) is stale. The new
   README states the battery rule: off below 6.55 V, on at 6.75 V, rested, VREFINT plausibility.
 
-> **Task 5 re-review 2, O-1 (commissioning; also catches a wrong-value R85 or R-string):** at bring-up,
+> **Task 5 re-review 2, O-1 (commissioning; also catches a wrong-value R91 or R-string):** at bring-up,
 > compare the status line's `vbat=` against a meter at three supply voltages; any scale error beyond the
-> 16 mV budget fails. VREFINT reading low inside the VDDA band (e.g. too short a sampling time) scales
+> 15 mV budget (Step 9e; 16 mV before) fails. VREFINT reading low inside the VDDA band (e.g. too short a sampling time) scales
 > every reading up by up to ~13.5 %, and no core rule can tell it from a high rail. Then, on a bench
 > supply, show that the box refuses to arm at a metered 6.45 V and arms at 6.80 V.
 
@@ -2413,6 +2466,11 @@ On-board verification of the flash command is a bring-up step. Task 17 adds it t
 
 **Interfaces:**
 - Consumes: `wl_juicer/status_link.py` (Task 6) and Task 10's connector and cable.
+- **Step 9e (ruling R-L56 8): the line carries `packs=<A>,<B>` after `vbat=`,** an interface
+  change made after Task 6 was complete (Task 6's ledger note). The note lists it, says it is
+  reporting only (ARM follows `vbat`), and says: below 1.00 V means no pack or a blown fuse;
+  up to about 0.3 V from LTC4412/FET leakage is expected, so a consumer tests the threshold,
+  never `== 0.00`. The longest line is 208 bytes.
 
 - [ ] **Step 1: Read before writing about another repository** (`CLAUDE.md`).
   - Run `wlo show wl-xcon`; it resolves to wl-xcon, alias wl-expcontroller, and runs on
@@ -2430,7 +2488,7 @@ def test_the_note_opens_by_saying_the_link_is_not_evidence_of_delivery():
 def test_the_example_line_in_the_note_parses_with_a_valid_crc():
     assert parse_status_line(example_line(note())) is not None
 def test_the_note_lists_every_field_in_the_order_the_firmware_sends():
-    assert fields_in_note(note()) == ["seq", "armed", "why", "vbat", "revs", "ovf", "gen", "fw", "cfg"]
+    assert fields_in_note(note()) == ["seq", "armed", "why", "vbat", "packs", "revs", "ovf", "gen", "fw", "cfg"]
 def test_the_note_states_the_attribution_rule():         # ruling F-R16b, spec §2.2
     rule = section(note(), "Attributing an arm")
     assert "3980 ms" in rule and "unannounced" in rule and "250 ms" in rule

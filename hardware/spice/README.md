@@ -12,6 +12,7 @@ against its simulator backend (ngspice 47).
 | `vbat_pdn.cir` | How far does `VBAT` sag under a dose, and does the `+5V` LDO survive it? (§5.4) |
 | `abd_rail_loop.cir` | Is U3 stable with its divider sensing `+5V_ABD` after the polyfuse F1? (Task 5c) |
 | `abd_rail_startup.cir` | Does `+5V_ABD` overshoot at start-up, or at every per-dose `QUIET` restart? (Task 5c) Does Q3's gate drive turn it off and on, and at what inrush? (Task 5d) |
+| `hold_ramp.cir` | Step 9e: the 50 % hold on `VREF` -- hold level, how slowly it ramps down, and how fast a dose gets full current back, at both 2N7002 threshold corners |
 | `tps7a4501_fig34.cir` | Does the generic LDO model still reproduce TI's Figure 34? (calibration) |
 | `tps7a4501_generic.lib` | The **generic** behavioural LDO the three benches above use — not TI's model |
 | `abd_rail_check.py` | Judges all three outputs; exits non-zero on any failed check |

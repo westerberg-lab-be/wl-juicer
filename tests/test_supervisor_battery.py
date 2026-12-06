@@ -4,7 +4,7 @@
 ARM is withheld below 6.55 V and re-armed at 6.75 V. The figure is the rested pack voltage,
 averaged over 1 s windows, from an ADC calibrated against VREFINT. "Rested" means no STEP edge
 on the tick and none within VBAT_REST_MS: a reading taken while the motor steps carries the
-dose sag (parent spec section 5.4, 134 mV), and is never averaged in."""
+dose sag (parent spec section 5.4, 135 mV since Step 9e), and is never averaged in."""
 import pytest
 
 from wl_juicer.supervisor import (
@@ -60,18 +60,17 @@ def test_the_thresholds_and_the_filter_are_the_specs():
 
 
 def test_the_threshold_leaves_the_dose_sag_above_the_torque_floor():
-    """6.55 V less parent section 5.4's 134 mV dose sag is 6.416 V, at or above the 6.4 V floor
-    where parent section 5.1 analysed the torque margin: a lower bound, not the mechanism.
+    """6.55 V less parent section 5.4's 135 mV dose increment is 6.415 V, at or above the 6.4 V
+    floor where parent section 5.1 analysed the torque margin: a lower bound, not the mechanism.
 
-    On the drive sheet as drawn the phases hold 2 x 0.68 A between doses
-    (gen_juicer_drive.py:24-29, :600-615), so a rested reading is already loaded by about
-    I_hold x R_pack, ~136 mV at section 5.4's ~100 mOhm, and stepping draws no more. At the off
-    threshold the motor then sees about 6.55 V, ~150 mV above the floor. Owner question: plan
-    Task 5 report, concern 1. Task 8 budgets the measurement's error against whichever margin
-    that answer makes real."""
-    assert VBAT_OFF_MV - DOSE_SAG_MV == 6416 >= 6400
-    hold_sag_mv = 2 * 680 * 100 // 1000                # 2 x 0.68 A x 0.1 Ohm
-    assert hold_sag_mv == 136 and VBAT_OFF_MV - 6400 == 150
+    Step 9e (rulings R-L55, R-L56): between doses the phases hold 50 %, 2 x 0.348 A (HOLD,
+    gen_juicer_drive.py `_place_hold_switch`), so the rested reading is taken at hold current
+    and a dose adds 2 x (0.680 - 0.348) = 0.664 A through ~204 mOhm (pack, plate and wiring
+    ~100 assumed; fuse 33.75 typ; ideal-diode FET and Q1, SI4435DDY, <= 35 each): 135 mV. (Before
+    Step 9e the phases held full current and the figure was 134 mV from 1.34 A x 100 mOhm.)"""
+    assert VBAT_OFF_MV - DOSE_SAG_MV == 6415 >= 6400
+    path_mohm = 100 + 33.75 + 35 + 35                   # section 5.4's series table
+    assert round(2 * (680 - 348) * path_mohm / 1000) == DOSE_SAG_MV == 135
 
 
 # ------------------------------------------------------------- the ADC conversion
@@ -267,15 +266,15 @@ def test_the_board_reads_vbat_through_the_sheets_divider_at_its_vdda():
 
 def test_samples_taken_while_stepping_are_not_rested():
     """Armed on 6.8 V; the rested pack then sits at 6.6 V, and one-revolution doses at 1/s
-    sag it to 6.466 V while they step. Only the rested 6.6 V is averaged."""
+    sag it to 6.465 V while they step (6.466 V before Step 9e). Only the rested 6.6 V is averaged."""
     board = SCENARIOS["doses_at_1_per_s_on_a_6600_mv_battery"]()
     readings = [vbat_mv_from_adc(raw.vbat_raw, raw.vrefint_raw, board.vrefint_cal)
                 for _, raw, _ in board.ticks]
     # the board did sag below 6.55 V: on the 200 ticks of each of the 8 doses, and no others
     assert sum(mv < VBAT_OFF_MV for mv in readings) == 8 * 200
-    assert min(readings) == 6464                             # 6466 mV, as the ADC reads it
+    assert min(readings) == 6464                             # 6465 mV, as the ADC reads it
     mon = board.state.battery
-    assert mon.filtered_mv == 6600     # 6.466 V loaded samples during doses are ignored
+    assert mon.filtered_mv == 6600     # 6.465 V loaded samples during doses are ignored
     assert mon.ok is True
     assert len(board.doses) == 8
 
@@ -289,7 +288,7 @@ def test_a_window_with_too_few_rested_samples_holds_the_last_value():
 
 def test_a_dose_sag_cannot_by_itself_withhold_arm_or_flip_the_battery():
     """The rested pack at 6.6 V, inside the band: on, and staying on. Every dose sags it to
-    6.466 V, below the 6.55 V off threshold. Neither 1/s doses nor a 4/s burst may withdraw
+    6.465 V, below the 6.55 V off threshold. Neither 1/s doses nor a 4/s burst may withdraw
     ARM_SW, or turn the battery off on any tick after it first came on."""
     for name in ("doses_at_1_per_s_on_a_6600_mv_battery",
                  "a_sustained_4_per_s_burst_on_a_6600_mv_battery"):
@@ -372,7 +371,7 @@ def test_a_calibration_word_outside_the_band_is_no_calibration(cal, plausible):
 
 
 def test_the_vdda_band_holds_the_sheets_3v3_and_ds12991s_ceiling():
-    """+3V3's worst case is 3.172-3.503 V (gen_juicer_power.py:590-591). The implied VDDA's own
+    """+3V3's worst case is 3.172-3.503 V (gen_juicer_power.py:656-657). The implied VDDA's own
     error (VREFINT_CAL's +-10 mV condition, Table 24's 7.5 mV temperature spread and 1200 ppm/V,
     a code of rounding) is a few tens of mV, inside the 72 mV left below 3.172 V. 3.6 V is
     Table 21's VDD/VDDA maximum."""
@@ -486,7 +485,7 @@ def test_a_saturated_vbat_conversion_is_no_reading_at_every_rail_corner(vdda):
 
 @pytest.mark.parametrize("vdda", [3172, 3300, 3503])
 def test_an_open_r85_never_arms_a_flat_pack(vdda):
-    """Re-review 1's P4: R85 open read a 5.0 V pack as 12.7-14.0 V, and armed."""
+    """Re-review 1's P4: R91 open read a 5.0 V pack as 12.7-14.0 V, and armed."""
     board = BoardModel(None)
     board.at(0, vbat_mv=5000, vdda_mv=vdda, vbat_raw=ADC_FULL_SCALE)
     board.run(ARMED_MS + 2000)
@@ -523,7 +522,7 @@ def test_a_full_pack_arms_at_every_rail_corner(vdda):
 
 def test_vbat_reading_never_rejects_a_good_board():
     """Every calibration word a real chip can carry, every mV of +3V3's worst-case range
-    (gen_juicer_power.py:590-591), and packs from 6.0 V to the full 8.4 V: never no reading, and
+    (gen_juicer_power.py:656-657), and packs from 6.0 V to the full 8.4 V: never no reading, and
     within the 5 mV quantisation bound. A later edit to either band, or to the ceiling, that cuts
     into the sheet's rail or the pack fails here on the relation, not only on a constant."""
     packs = list(range(6000, 8400, 40)) + [8400]

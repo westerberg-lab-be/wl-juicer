@@ -605,7 +605,7 @@ def armed_bypass_board():
 
 @pytest.mark.parametrize("shape", ["while_disarmed", "during_a_dose", "inside_the_rate_gap"])
 def test_the_model_refuses_a_request_the_board_would_queue(shape):
-    """I-1 (b), M-3. The sequencer queues these (gen_juicer_sequencer.py:1149, :513); the model
+    """I-1 (b), M-3. The sequencer queues these (gen_juicer_sequencer.py:1217, :524); the model
     has no queue, so it refuses them rather than dropping or starting them."""
     if shape == "while_disarmed":
         board = bypass_board()
@@ -634,7 +634,7 @@ def test_a_request_exactly_the_rate_gap_after_a_dose_is_delivered():
 @pytest.mark.parametrize("shape", ["arm_sw_withdrawn", "purge_pressed", "mcu_reset"])
 def test_the_model_refuses_arm_falling_during_a_dose(shape):
     """I-1 (a). On the board the dose pauses (GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE,
-    gen_juicer_sequencer.py:1150, :1739-1748); the witness line's shape on its resume is
+    gen_juicer_sequencer.py:1218, :1807-1816); the witness line's shape on its resume is
     unresolved, so the model refuses it rather than keep stepping."""
     board = armed_bypass_board()
     a = BYPASS_ARMED_MS + 100

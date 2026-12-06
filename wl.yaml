@@ -42,14 +42,17 @@ status:
     status line, and the announcement: every arm is announced, a stall past 103 ms
     replays the frame, and the platform must bound the gate's unread window under
     103 ms through the IWDG; one named residual after a reset can announce the
-    previous generation once, with the truth following before the arm). The owner
-    has chosen two port-less Sony NP-F packs, ideal-diode ORed and charged off the
-    box, and a 50 % motor hold between doses (Step 9e, designed, not yet built). No
-    PCB layout yet, nothing ordered, nothing built.
+    previous generation once, with the truth following before the arm). Step 9e is
+    in the schematic (ERC clean): a 50 % motor hold between doses, from a spare
+    74HC123 half triggered from STEP; the charger, USB-C sink and charge interlock
+    are deleted; two NP-F L-series packs, port-less and of any qualified vendor
+    (Sony's own is out of production), enter through feedthroughs and a fuse each
+    and are ORed by LTC4412HV ideal diodes, charged off the box; the status line
+    reports each pack (packs=), for reporting only. No PCB layout yet, nothing
+    ordered, nothing built.
   next: >-
-    Step 9e (50 % hold, dual NP-F battery entry, charger deleted), waiting on
-    ADI's LTC4412HV datasheet; then the firmware's hardware, C core, platform and
-    flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
+    Step 9e's review (50 % hold, dual NP-F battery entry, charger deleted); then the
+    firmware's hardware, C core, platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
     stop-ring and supply measurements gate ordering more. Then netlist contract
     tests, BOM lock and its human sign-off gate, then layout. Alongside it,

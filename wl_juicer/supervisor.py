@@ -51,7 +51,7 @@ CONFIG_TERMINATOR_MS = 100.0
 # Largest = MAX_REVOLUTIONS at the period ceiling spec 2.2 allows ("T_fault = nominal dose
 # duration + 200 ms", period "~300 ms" if 5.1's inductance constraint forces it; 5.1).
 # (The board's step clock is a fixed 4.096 MHz crystal through a 74HC4060 /4096 = 1000 Hz,
-# gen_juicer_sequencer.py:403-422, so one revolution is 200 ms and the real maximum T_fault
+# gen_juicer_sequencer.py:414-433, so one revolution is 200 ms and the real maximum T_fault
 # is 1000 ms; 1400 ms is the spec's ~300 ms fallback, kept as margin.)
 REVOLUTION_PERIOD_CEILING_MS = 300.0
 CONFIG_LEAD_MARGIN_MS = 50.0
@@ -74,22 +74,28 @@ CONFIG_FRAME_TAIL_MS = CONFIG_LEAD_MS
 # policy changes, 0 an untagged development build. The frame's fourth field carries it as
 # generation + 1 pulses (plan reading R7), so a zero-pulse field never exists on the line.
 POLICY_GENERATION_MAX = 7
-# VBAT -> VBAT_ADC (PA0, gen_juicer_sensors.py:981): 10k on the power sheet (VBAT -> VBAT_SENSE,
-# gen_juicer_power.py:951), then 20k (VBAT_SENSE -> VBAT_ADC) over 10k (VBAT_ADC -> GND) here
-# (gen_juicer_sensors.py:811-814). 10 / (10 + 20 + 10) = 1/4 (the derivation, :768-776).
+# VBAT -> VBAT_ADC (PA0, gen_juicer_sensors.py:1015): 10k on the power sheet (VBAT -> VBAT_SENSE,
+# gen_juicer_power.py:1020), then 20k (VBAT_SENSE -> VBAT_ADC) over 10k (VBAT_ADC -> GND) here
+# (gen_juicer_sensors.py:817-820). 10 / (10 + 20 + 10) = 1/4 (the derivation, :768-776).
 VBAT_ADC_DIVIDER = 4
 
 # The battery (firmware spec section 2, item 8; plan 2026-11-07 Task 5). ARM is withheld when
 # the rested pack voltage, averaged over a 1 s window, falls below VBAT_OFF_MV, and allowed
-# again once it reaches VBAT_ON_MV. Why 6.55 V: parent spec section 5.4 puts a dose's sag at
-# 134 mV (I x R_pack; bulk capacitance does not change it), so 6.55 - 0.134 = 6.416 V is a lower
-# bound on the motor's voltage under a dose, at or above the 6.4 V floor where section 5.1
-# analysed the torque margin. On the drive sheet as drawn (gen_juicer_drive.py:24-29, :600-615)
-# the phases hold ~1.36 A between doses, so the rested reading is already loaded by
-# ~I_hold x R_pack (~136 mV): at the threshold the loaded voltage is then ~6.55 V, ~150 mV above
-# the floor, and stepping draws no more. Owner question: plan Task 5 report, concern 1. Plan
-# Task 8 checks the measurement's own error against the margin that answer makes real. The
-# 200 mV band keeps a pack near the threshold from cycling ARM.
+# again once it reaches VBAT_ON_MV. Why 6.55 V (Step 9e, parent spec section 5.4): between doses
+# the drive holds 50 % current (HOLD), so the rested reading is taken at 2 x 0.348 A. A dose
+# adds 0.664 A through the documented path -- pack + plate + wiring ~100 mOhm (assumed,
+# unmeasured for NP-F), fuse 33.75 mOhm typ, ideal-diode FET <= 35 mOhm, Q1 <= 35 mOhm
+# (SI4435DDY) -- ~204 mOhm, so 135 mV: 6.55 - 0.135 = 6.415 V, at or above the 6.4 V floor where
+# section 5.1 analysed the torque margin. 135 mV is a 25 C, cold-fuse figure on an ASSUMED
+# 100 mOhm for pack, plate and wiring: warm FETs add ~4 mV (~6 % RDS(on) at 40 C), the fuse
+# ~1 mV at 0.9 A (Littelfuse publishes 153 mV typ at its 3 A rating, ~51 mOhm hot), and spec
+# section 12 measures the increment per pack brand. The margin left for measurement error is
+# 6550 - 135 - 6400 = 15 mV. VBAT is read downstream of Q1, so every series element is inside
+# the reading. Rested samples taken before the hold ramp completes (current drops
+# ~0.1-0.35 s after the last STEP) are taken at full current and read lower: conservative. Plan
+# Task 8 checks the measurement's own error against this margin. The 200 mV band keeps a pack
+# near the threshold from cycling ARM. Battery-OK and ARM follow VBAT, the ORed rail, only; the
+# per-pack readings (`packs` below) are reporting only.
 VBAT_OFF_MV = 6550
 VBAT_ON_MV = 6750
 VBAT_WINDOW_MS = 1000        # consecutive windows; each window's rested samples are averaged
@@ -110,24 +116,24 @@ ADC_FULL_SCALE = 4095        # 12-bit ADC
 # A word outside is no calibration: an erased 0xFFFF read a 5.0 V pack as 198 V (review 1, I-1).
 VREFINT_CAL_MIN, VREFINT_CAL_MAX = 1608, 1687
 # The VDDA a conversion pair may imply, VREFINT_CAL_VDDA_MV * cal / vrefint_raw. VDDA is +3V3
-# (VREF+ tied to it, gen_juicer_sensors.py:974), whose worst case is 3.172-3.503 V
-# (gen_juicer_power.py:590-591). The implied figure's own error is a few tens of mV at most
+# (VREF+ tied to it, gen_juicer_sensors.py:1008), whose worst case is 3.172-3.503 V
+# (gen_juicer_power.py:656-657). The implied figure's own error is a few tens of mV at most
 # (Table 6's +- 10 mV, Table 24's 7.5 mV spread and 1200 ppm/V, one code of rounding), so
 # 3.1 V leaves it 72 mV below the rail's low corner; 3.6 V is VDD/VDDA's maximum (Table 21,
 # p.41). Outside, the pair is no reading: a VREFINT of a few counts (VREFEN unset, or a sampling
 # time under Table 24's 4 us) read a 5.0 V pack as 2506 V.
 VDDA_MIN_MV, VDDA_MAX_MV = 3100, 3600
-# The highest reading a real pack can give. Above it is no reading: R85, the 10k from VBAT_ADC to
-# GND (gen_juicer_sensors.py:813-814), open or missing saturates PA0 at 4095, which reads
-# 4 x VDDA, at least 4 x VDDA_MIN_MV = 12 400 mV, whatever the pack (re-review 1, N-1). A full
-# pack is 8.4 V (2S Li-ion; parent spec section 5, :676; gen_juicer_sensors.py:778). Read at its
-# worst, as a linear sum: + 1 % charger regulation (an assumption: no charger is chosen yet,
-# gen_juicer_power.py:32-33); + 0.15 % for the string at 0.1 % resistors (H-3; 1 %: + 1.5 %);
-# + 2.12 % measurement (DS12991 Rev 6: Table 6's 0.33, Table 24's 0.62 + 0.02 + 0.10, TUE and
-# noise of both conversions 0.42 + 0.19 + 0.24 + 0.11, rounding 0.09):
-#   8400 x 1.01 x 1.0227 = 8676 mV at 0.1 %;  8400 x 1.01 x 1.0362 = 8791 mV at 1 %.
-# 9000 sits above both and far below 12 400. At 5 % resistors (+ 7.7 %) it would be ~9316 mV:
-# raise the ceiling to 9500 then, and say why.
+# The highest reading a real pack can give. Above it is no reading: the 10k from VBAT_ADC to
+# GND (gen_juicer_sensors.py:819-820), open or missing saturates PA0 at 4095, which reads
+# 4 x VDDA, at least 4 x VDDA_MIN_MV = 12 400 mV, whatever the pack (re-review 1, N-1). Packs
+# are charged off the box (Step 9e); no NP-F vendor publishes a charge voltage, so a full pack is
+# taken as 8.45 V (an assumption, parent spec section 5). Read at its worst, as a linear sum:
+# + 0.15 % for the string at 0.1 % resistors (H-3; 1 %: + 1.5 %); + 2.12 % measurement
+# (DS12991 Rev 6: Table 6's 0.33, Table 24's 0.62 + 0.02 + 0.10, TUE and noise of both
+# conversions 0.42 + 0.19 + 0.24 + 0.11, rounding 0.09):
+#   8450 x 1.0227 = 8642 mV at 0.1 %;  8450 x 1.0362 = 8756 mV at 1 %.
+# 9000 sits above both and far below 12 400. At 5 % resistors (+ 7.7 %) it would be ~9280 mV:
+# raise the ceiling to 9500 then, and say why. The same ceiling applies to each pack reading.
 VBAT_MAX_MV = 9000
 DIP_WORD_BITS = 16
 
@@ -195,19 +201,19 @@ def should_arm(i: ArmInputs) -> bool:
 
 def abd_out_high_from_level(level: int) -> bool:
     """ABD_OUT_MCU (PA3) is a plain resistive down-shift of ABD_OUT, non-inverting
-    (gen_juicer_sensors.py:648, down_shift :282): HIGH = air, internal error, sensor absent."""
+    (gen_juicer_sensors.py:653, down_shift :282): HIGH = air, internal error, sensor absent."""
     return level == 1
 
 
 def reservoir_above_float_from_level(level: int) -> bool:
     """FLOAT_RAW (PA4) is pulled up to +3V3. Contacts CLOSED (reservoir OK) read LOW; OPEN or
-    a broken wire (low reservoir) read HIGH (gen_juicer_sensors.py:668). Only LOW is OK."""
+    a broken wire (low reservoir) read HIGH (gen_juicer_sensors.py:673). Only LOW is OK."""
     return level == 0
 
 
 def air_sensor_bypassed_from_level(level: int) -> bool:
     """AIR_SENSOR_BYPASS (PA5) is pulled up to +3V3. Shunt ABSENT (default) reads HIGH =
-    bypass OFF; shunt INSTALLED reads LOW = bypass ON (gen_juicer_sensors.py:678-680)."""
+    bypass OFF; shunt INSTALLED reads LOW = bypass ON (gen_juicer_sensors.py:683-685)."""
     return level == 0
 
 
@@ -240,7 +246,7 @@ def tube_reset_pressed_from_level(level: int) -> bool:
 
 def vbat_mv_from_adc(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int | None:
     """The pack voltage in mV from one VBAT_ADC conversion and one VREFINT conversion, both
-    against the same VDDA (VREF+ is tied to +3V3, gen_juicer_sensors.py:974).
+    against the same VDDA (VREF+ is tied to +3V3, gen_juicer_sensors.py:1008).
 
     VDDA = VREFINT_CAL_VDDA_MV * vrefint_cal / vrefint_raw, so the rail's own error cancels:
     VBAT = VBAT_ADC_DIVIDER * VDDA * vbat_raw / ADC_FULL_SCALE. In integer arithmetic, floored,
@@ -271,11 +277,11 @@ def vbat_reading(vbat_raw: int, vrefint_raw: int, vrefint_cal: int) -> int | Non
 def preset_from_serial(bits) -> int:
     """The DIP word from the 16 PRESET_DATA samples, in the order the hardware delivers them.
 
-    Two cascaded 74HC165 (gen_juicer_sequencer.py:1561-1612). The near stage holds DIP_BIT0-7
+    Two cascaded 74HC165 (gen_juicer_sequencer.py:1629-1680). The near stage holds DIP_BIT0-7
     and drives PRESET_DATA; the far stage (DIP_BIT8-15) feeds the near stage's DS, so its bits
     shift out LAST. Each stage's Q7 shows its D7 first. Sampled read-then-clock, the order is
     BIT7, BIT6 .. BIT0, BIT15, BIT14 .. BIT8. A closed DIP position reads 1 (each has a 10k
-    pull-down, gen_juicer_sequencer.py:889-915). The DIP value is the step count.
+    pull-down, gen_juicer_sequencer.py:900-926). The DIP value is the step count.
     """
     bits = list(bits)
     if len(bits) != DIP_WORD_BITS or any(b not in (0, 1) for b in bits):
@@ -298,7 +304,7 @@ def preset_from_samples(samples: int) -> int:
 def read_preset_steps(data_pin, load_pin, clk_pin) -> int:
     """Run the 74HC165 readback through Pin-like objects (`.value()` get/set).
 
-    PRESET_LOAD_MCU passes through ONE inverter (gen_juicer_sensors.py:827), so the MCU's
+    PRESET_LOAD_MCU passes through ONE inverter (gen_juicer_sensors.py:861), so the MCU's
     1-then-0 is the 74HC165's active-LOW ~PL pulse, and an idle MCU 0 is shift mode.
     PRESET_CLK_MCU is double-inverted (:856): non-inverting, idle 0, rising edge shifts.
     PRESET_DATA_MCU is a non-inverting down-shift.
@@ -506,6 +512,11 @@ class RawInputs:
     step_count: int        # the STEP timer's 16-bit count (Task 9's STEP tap); 0 at MCU reset
     tube_button: int       # TUBE_RESET_N: 0 = pressed
     queue_overflow: int    # QUEUE_OVERFLOW_MCU (PB13): 1 = the latch is set
+    # Step 9e: each pack's fused node, divided like VBAT (1/4), for the status line's `packs=`
+    # only -- nothing that decides ARM reads them. An absent pack or blown fuse reads below
+    # 1.00 V, not 0: up to about 0.3 V of LTC4412/FET leakage (status_link's `packs`).
+    pack_a_raw: int = 0    # PACK_A_ADC (PA1), one 12-bit conversion against VDDA
+    pack_b_raw: int = 0    # PACK_B_ADC (PA7), one 12-bit conversion against VDDA
 
     def __post_init__(self) -> None:
         # As in ArmInputs, an unknown level must never pass for a reading: None == 1 is
@@ -522,7 +533,7 @@ class RawInputs:
         if not 0 <= self.preset_samples <= 0xFFFF:
             raise ValueError(f"RawInputs.preset_samples must be a uint16, got "
                              f"{self.preset_samples!r}")
-        for name in ("vbat_raw", "vrefint_raw"):
+        for name in ("vbat_raw", "vrefint_raw", "pack_a_raw", "pack_b_raw"):
             v = getattr(self, name)
             if type(v) is not int:
                 raise TypeError(f"RawInputs.{name} must be an int, got {v!r}")
@@ -793,6 +804,10 @@ class SupervisorState:
     # Whether a frame has started since the power-up or reset this state began at. The
     # first one has not, and plays marked (ruling F-R14): see _arm_policy.
     framed_since_power_up: bool = False
+    # Step 9e: pack A's and pack B's monitors, filtered exactly as `battery` is, for the status
+    # line's `packs=` only. Their `ok` is computed and read by nothing: ARM follows `battery`
+    # (VBAT, the ORed rail). None until the first tick (a state built without them).
+    packs: tuple[BatteryMonitor, BatteryMonitor] | None = None
 
     @classmethod
     def at_power_up(cls, now_ms: int, stored_revs: int = 0,
@@ -808,7 +823,9 @@ class SupervisorState:
             raise ValueError(f"vrefint_cal must be a uint16 int, got {vrefint_cal!r}")
         return cls(LoopState(), None, False, 1, OverflowMonitor.at_power_up(),
                    RevolutionMonitor.at_power_up(stored_revs),
-                   BatteryMonitor.at_power_up(now_ms), vrefint_cal, 0, None, None, 0)
+                   BatteryMonitor.at_power_up(now_ms), vrefint_cal, 0, None, None, 0,
+                   packs=(BatteryMonitor.at_power_up(now_ms),
+                          BatteryMonitor.at_power_up(now_ms)))
 
 
 def frame_segments(frame) -> tuple[tuple[int, int], ...]:
@@ -1045,7 +1062,8 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
        carries seq, then seq advances by 1, wrapping at 2**32. Nothing in 1-6 reads the line or
        its bookkeeping, report_seen included, so the line cannot change ARM: it is one-way.
        Every field is in the line's range by construction, so no tick can fail to format it
-       (review 1, M-1): filtered_mv <= VBAT_MAX_MV <= status_link.VBAT_LINE_MAX_MV, the DIP word
+       (review 1, M-1): filtered_mv <= VBAT_MAX_MV <= status_link.VBAT_LINE_MAX_MV (each pack's
+       too: Step 9e's `packs=` uses the same reading and filter), the DIP word
        < 2**DIP_WORD_BITS <= status_link.DIP_WORD_MAX + 1, revolutions in MIN_REVOLUTIONS ..
        MAX_REVOLUTIONS (cfg's `[1-4]rev`), the counts saturate, seq wraps, and BuildInfo checks
        gen and fw once (tests/test_supervisor_reports.py pins each bound).
@@ -1060,9 +1078,15 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     """
     revs = revolution_step(s.revs, raw.step_count,
                            tube_reset_pressed_from_level(raw.tube_button), now_ms)
+    rested = rested_at(revs, now_ms)
     battery = battery_step(s.battery,
                            vbat_reading(raw.vbat_raw, raw.vrefint_raw, s.vrefint_cal),
-                           rested_at(revs, now_ms), now_ms)
+                           rested, now_ms)
+    # Step 9e: the two pack readings, the same filter on the same rested ticks. Reporting only.
+    packs = tuple(battery_step(p, vbat_reading(pack_raw, raw.vrefint_raw, s.vrefint_cal),
+                               rested, now_ms)
+                  for p, pack_raw in zip(s.packs or (BatteryMonitor.at_power_up(now_ms),) * 2,
+                                         (raw.pack_a_raw, raw.pack_b_raw)))
     inputs = arm_inputs_from_levels(
         abd_out=raw.abd_out, bypass=raw.bypass, float_sw=raw.float_sw,
         preset_steps=preset_from_samples(raw.preset_samples),
@@ -1075,10 +1099,11 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
         persist_revs = revs.revs
         revs = replace(revs, saved_revs=persist_revs)
     report, seq, last_ms, last_key, seen = _status_line(s, inputs, loop, player, arm_sw,
-                                                        overflow, revs, battery, now_ms, build)
+                                                        overflow, revs, battery, now_ms, build,
+                                                        packs)
     return (SupervisorState(loop, player, arm_sw, cfg_net, overflow, revs, battery,
                             s.vrefint_cal, seq, last_ms, last_key, seen, now_ms,
-                            s.framed_since_power_up or player is not None),
+                            s.framed_since_power_up or player is not None, packs),
             TickOutputs(arm_sw_mcu=arm_sw_mcu_level(arm_sw),
                         cfg_pulse_mcu=cfg_pulse_mcu_level(cfg_net),
                         overflow_clr_mcu=overflow_clr_mcu_level(clear),
@@ -1089,7 +1114,7 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
 def _status_line(s: SupervisorState, inputs: ArmInputs, loop: LoopState,
                  player: FramePlayer | None, arm_sw: bool, overflow: OverflowMonitor,
                  revs: RevolutionMonitor, battery: BatteryMonitor, now_ms: int,
-                 build: BuildInfo):
+                 build: BuildInfo, packs: tuple[BatteryMonitor, BatteryMonitor]):
     """Step 7 of supervisor_tick: (line or None, report_seq, last_report_ms, last_report_key,
     report_seen) after this tick. The counts saturate at 2**32 - 1, which plan Task 11 (H-2)
     bounds."""
@@ -1113,7 +1138,8 @@ def _status_line(s: SupervisorState, inputs: ArmInputs, loop: LoopState,
         seq=s.report_seq, armed=armed, why=why, vbat_mv=battery.filtered_mv,
         revs=min(revs.revs, U32_MAX), ovf=min(overflow.count, U32_MAX),
         gen=build.policy_generation, fw=build.fw_version, cfg=cfg,
-        ovf_stuck=overflow.stuck))
+        ovf_stuck=overflow.stuck, pack_a_mv=packs[0].filtered_mv,
+        pack_b_mv=packs[1].filtered_mv))
     return line, (s.report_seq + 1) & U32_MAX, now_ms, key, 0
 
 

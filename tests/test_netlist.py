@@ -76,7 +76,16 @@ TARGETS = ("STEP", "DIR", "DOSE_PULSE", "WITNESS_OUT")
 
 # Cuts. Power rails first: every device on the board shares them, so a walk that crossed
 # them would reach everything and prove nothing.
-RAILS = frozenset({"GND", "+5V", "+3V3", "+5V_ABD", "VBAT"})
+# CHASSIS too (Step 9e fix round 1, review 1 M-6; ruling R-L57). It is the enclosure and every
+# BNC shield, bonded to 0 V at one point and, since Step 9e, reached at RF through the four
+# battery-entry feedthrough capacitors. Those are passive, so the walk treats them as
+# conducting though they block DC; uncut, it runs from the supervisor's pack taps (PA1/PA7)
+# through R1/R2, the fuse and a feedthrough onto CHASSIS, then across J4 (the walk treats a
+# BNC's shield and centre as one part) into the reward input -- a model artefact through the
+# shield, not a signal path. Cutting CHASSIS rather than PACK_A/PACK_B keeps the pack nodes,
+# VCELL, PWR_SW, the ideal-diode gates and the EXT nets inside the walk, so a future tap onto
+# a pack net stays visible.
+RAILS = frozenset({"GND", "+5V", "+3V3", "+5V_ABD", "VBAT", "CHASSIS"})
 # Then the two signals the supervisor is SUPPOSED to drive, cut at the point where its
 # authority ends rather than pretended away.
 CUTS = frozenset({"ARM_SW", "CFG_PULSE_MCU"})
@@ -267,7 +276,10 @@ def test_the_supervisor_still_reaches_what_it_is_supposed_to(graph, supervisor):
     _ref, seeds = supervisor
     seen, _ = reachable(graph, seeds)
     for expected in ("ABD_OUT", "VBAT_SENSE", "PRESET_DATA", "QUEUE_OVERFLOW",
-                     "QUIET_SW", "PRESET_CLK"):
+                     "QUIET_SW", "PRESET_CLK", "PACK_A_SENSE", "PACK_B_SENSE",
+                     # Step 9e re-review 1, N-4: the pack nodes stay inside the walk
+                     # because CHASSIS, not PACK_A/PACK_B, is the cut (RAILS above).
+                     "PACK_A", "PACK_B", "VCELL"):
         assert expected in seen, (
             f"the supervisor no longer reaches {expected!r}, which it is supposed to read "
             f"or drive -- this test guards against the reachability check passing "
@@ -406,12 +418,13 @@ def test_no_two_components_share_a_pin_coordinate():
     pin_to_pin error, and this reports the coordinate.
 
     Pins of the SAME component may legitimately coincide: the stock
-    Connector:USB_C_Receptacle_PowerOnly_6P symbol draws its A9/B9 (VBUS) and A12/B12
-    (GND) pairs on one point each, by design.
+    Transistor_FET:IRF7404 symbol (Step 9e's SO-8 P-FETs, Q1/Q2/Q5) draws its three source
+    pins and its four drain pins on one point each, by design. (Until Step 9e the example was
+    the USB-C sink's VBUS and GND pairs; that connector is gone.)
 
     SO THIS SCAN DOES NOT COVER THE HISTORICAL "four gates of one package at one origin"
     BUG -- those pins share a refdes, and excluding same-refdes collisions is what lets
-    the USB symbol through. That case is covered only by `kicad-cli sch erc`, which
+    the SO-8 FET symbol through. That case is covered only by `kicad-cli sch erc`, which
     reports it as a pile of pin_to_pin "Output and Output are connected" violations.
     Stated here because the docstring names the bug and a reader could otherwise take
     this test to be the thing that catches it.

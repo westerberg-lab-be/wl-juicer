@@ -7,8 +7,8 @@ reads; the interface note (plan Task 17) is written from it.
 
 One line, ASCII:
 
-    JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> revs=<u32> ovf=<u32>[,stuck]
-    gen=<0-7> fw=<version> cfg=<text> *HH\\r\\n
+    JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> packs=<A>,<B> revs=<u32>
+    ovf=<u32>[,stuck] gen=<0-7> fw=<version> cfg=<text> *HH\\r\\n
 
 (on one line, single spaces between fields, in this order).
 
@@ -36,6 +36,14 @@ One line, ASCII:
   rested tick at all) or a window with too few rested samples. So during a session it may be
   many seconds old, and under a dose the pack is lower than it says. It is `none` before the
   first full window after a reset, and after a window whose rested ticks were mostly unread.
+- `packs` (Step 9e, plan 2026-11-07 Task 6 post-completion change; an interface change carried
+  by Task 17's note) is pack A's then pack B's voltage, each `V.VV` or `none`, read at that
+  pack's fused node upstream of the ideal-diode OR and filtered exactly as `vbat` is (the same
+  rested ticks, the same 1 s windows, the same staleness). **Reporting only:** nothing decides
+  ARM on them; `battery` and ARM follow `vbat`, the ORed rail. A pack figure below 1.00 V
+  means no pack or a blown fuse; up to about 0.3 V from LTC4412/FET leakage is expected
+  there, so a reader tests the threshold, never `== 0.00`. The pack not supplying reads its
+  open-circuit voltage, the one supplying reads loaded. A figure above 9.00 V is no reading (`none`), by the rule `vbat` follows.
 - `revs` is revolutions since the last tube reset (persisted across resets).
 - `ovf` counts reward-queue overflow latch sets this session (from 0 at every reset). A blocked
   reward edge within about 5 ms of a counted one, or inside a flash stall that stretches its
@@ -56,7 +64,7 @@ from dataclasses import dataclass
 from wl_juicer.witness import JuicerConfig
 
 STATUS_PREFIX = "JUICER"
-REPORT_MAX_LEN = 192
+REPORT_MAX_LEN = 208         # 192 until Step 9e's `packs=` (16 bytes) was added
 FW_VERSION_MAX_LEN = 32
 WHY_NAMES = ("air", "float", "battery", "preset", "gate", "announcing")
 U32_MAX = 0xFFFF_FFFF
@@ -69,8 +77,9 @@ _FW = r"[0-9A-Za-z.+_-]{1,%d}" % FW_VERSION_MAX_LEN
 _CFG = r"[1-4]rev,(?:air|noair),(?:float|nofloat)|bad:(?:0|[1-9][0-9]{0,4})"
 DIP_WORD_MAX = 0xFFFF
 _WHY = "none|" + "(?:" + "|".join(WHY_NAMES) + ")(?:,(?:" + "|".join(WHY_NAMES) + "))*"
+_V = r"(none|[0-9]\.[0-9][0-9])"
 _LINE = re.compile(
-    (rf"{STATUS_PREFIX} seq={_U32} armed=([01]) why=({_WHY}) vbat=(none|[0-9]\.[0-9][0-9]) "
+    (rf"{STATUS_PREFIX} seq={_U32} armed=([01]) why=({_WHY}) vbat={_V} packs={_V},{_V} "
      rf"revs={_U32} ovf={_U32}(,{OVF_STUCK_MARK})? gen=([0-7]) fw=({_FW}) cfg=({_CFG}) "
      r"\*([0-9A-F]{2})\r\n").encode("ascii"))
 _FW_RE = re.compile(_FW)
@@ -102,8 +111,9 @@ def fw_version_fits(fw) -> bool:
 @dataclass(frozen=True)
 class StatusReport:
     """One line's content. `vbat_mv` None is `none`; a figure is printed truncated to 10 mV, so a
-    parsed one is a multiple of 10. `ovf_stuck` is the `,stuck` mark on `ovf` (Task 4 review 1,
-    H-4). A report with ARM on and a reason is refused: the line never says both."""
+    parsed one is a multiple of 10, and so are `pack_a_mv` / `pack_b_mv` (`packs=`, Step 9e).
+    `ovf_stuck` is the `,stuck` mark on `ovf` (Task 4 review 1, H-4). A report with ARM on and
+    a reason is refused: the line never says both."""
     seq: int
     armed: bool
     why: int
@@ -114,6 +124,8 @@ class StatusReport:
     fw: str
     cfg: str
     ovf_stuck: bool = False
+    pack_a_mv: int | None = None
+    pack_b_mv: int | None = None
 
     def __post_init__(self) -> None:
         for name in ("armed", "ovf_stuck"):
@@ -121,8 +133,9 @@ class StatusReport:
                 raise TypeError(f"StatusReport.{name} must be a bool, got {getattr(self, name)!r}")
         _check_int("seq", self.seq, 0, U32_MAX)
         _check_int("why", self.why, 0, (1 << len(WHY_NAMES)) - 1)
-        if self.vbat_mv is not None:
-            _check_int("vbat_mv", self.vbat_mv, 0, VBAT_LINE_MAX_MV)
+        for name in ("vbat_mv", "pack_a_mv", "pack_b_mv"):
+            if getattr(self, name) is not None:
+                _check_int(name, getattr(self, name), 0, VBAT_LINE_MAX_MV)
         _check_int("revs", self.revs, 0, U32_MAX)
         _check_int("ovf", self.ovf, 0, U32_MAX)
         _check_int("gen", self.gen, 0, 7)
@@ -156,9 +169,15 @@ def vbat_text(mv: int | None) -> str:
     return "none" if mv is None else f"{mv // 1000}.{(mv % 1000) // 10:02d}"
 
 
+def _volts_mv(text: str) -> int | None:
+    """`V.VV` back to mV (a multiple of 10), or None for `none`."""
+    return None if text == "none" else int(text[0]) * 1000 + int(text[2:]) * 10
+
+
 def format_status_line(r: StatusReport) -> bytes:
     body = (f"{STATUS_PREFIX} seq={r.seq} armed={int(r.armed)} why={why_text(r.why)} "
-            f"vbat={vbat_text(r.vbat_mv)} revs={r.revs} "
+            f"vbat={vbat_text(r.vbat_mv)} "
+            f"packs={vbat_text(r.pack_a_mv)},{vbat_text(r.pack_b_mv)} revs={r.revs} "
             f"ovf={r.ovf}{',' + OVF_STUCK_MARK if r.ovf_stuck else ''} gen={r.gen} fw={r.fw} "
             f"cfg={r.cfg}").encode("ascii")
     line = body + b" *%02X\r\n" % crc8(body)
@@ -174,17 +193,17 @@ def parse_status_line(line: bytes) -> StatusReport:
     if m is None:
         raise ValueError(f"not a status line: {line!r}")
     body = line[:line.rindex(b" *")]
-    if int(m.group(11), 16) != crc8(body):
+    if int(m.group(13), 16) != crc8(body):
         raise ValueError(f"bad checksum: {line!r}")
-    seq, armed, why, vbat, revs, ovf, stuck, gen, fw, cfg = (
-        g.decode("ascii") if g is not None else None for g in m.groups()[:10])
+    seq, armed, why, vbat, pack_a, pack_b, revs, ovf, stuck, gen, fw, cfg = (
+        g.decode("ascii") if g is not None else None for g in m.groups()[:12])
     names = why.split(",") if why != "none" else []
     if names != [n for n in WHY_NAMES if n in names]:      # each once, in the plan's order
         raise ValueError(f"reasons out of order or repeated: {why!r}")
     report = StatusReport(
         seq=int(seq), armed=armed == "1", why=sum(1 << WHY_NAMES.index(n) for n in names),
-        vbat_mv=None if vbat == "none" else int(vbat[0]) * 1000 + int(vbat[2:]) * 10,
-        revs=int(revs), ovf=int(ovf), gen=int(gen), fw=fw, cfg=cfg, ovf_stuck=stuck is not None)
+        vbat_mv=_volts_mv(vbat), revs=int(revs), ovf=int(ovf), gen=int(gen), fw=fw, cfg=cfg,
+        ovf_stuck=stuck is not None, pack_a_mv=_volts_mv(pack_a), pack_b_mv=_volts_mv(pack_b))
     if format_status_line(report) != line:
         raise ValueError(f"not in canonical form: {line!r}")
     return report

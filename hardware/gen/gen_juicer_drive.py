@@ -118,8 +118,10 @@ DRIVE_SHEETFILE = "sheets/drive.kicad_sch"
 CONTRACT_NETS = set()
 assert len(CONTRACT_NETS) == 0
 
-CONSUMES = {"STEP", "DIR", "VBAT", "+5V", "GND"}
-assert len(CONSUMES) == 5
+# STEP 9e: HOLD (the sequencer's HOLD timer, ~Q of its guard 74HC123 unit 1) joins:
+# HIGH = drop VREF to 50 % between doses (_place_hold_switch()).
+CONSUMES = {"STEP", "DIR", "VBAT", "+5V", "GND", "HOLD"}
+assert len(CONSUMES) == 6
 
 # ---------------------------------------------------------------------------
 # Footprints. Every one checked directly against this machine's installed KiCad footprint
@@ -136,6 +138,11 @@ FOOTPRINT_C_BULK_HV = "Capacitor_SMD:C_1210_3225Metric"        # local VBAT bulk
 # constant): VBAT runs 6.4-8.4V; a 16V-rated X7R at 8.4V loses most of its capacitance.
 FOOTPRINT_TO220 = "Package_TO_SOT_THT:TO-220-3_Vertical"       # IRF9540N, IRLZ44N, IRF510PBF
 FOOTPRINT_TO92 = "Package_TO_SOT_THT:TO-92"                    # 2N3904 level-shifter NPNs
+FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"                   # 2N7002, the HOLD switch (Step 9e)
+FOOTPRINT_SOD123 = "Diode_SMD:D_SOD-123"                        # 1N4148W, HOLD fast turn-off
+# STEP 9e: one heatsink per pass device (IRF510PBF, TO-220). Boyd 531002B02500G, 13.4
+# C/W natural convection, stock land; Package registered as the new "Heatsink" row.
+FOOTPRINT_HEATSINK = "Heatsink:Heatsink_AAVID_Extruded_531002B02500G_34.9x12.7mm_H25.4mm"
 FOOTPRINT_SOIC8 = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"        # LM2904
 FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"      # 74HC86
 FOOTPRINT_SOIC16 = "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"      # 74LS191(->74HC191)
@@ -626,7 +633,10 @@ def _place_vref_and_connector(sch, refs):
     two_pin(sch, "Device", "R", "R", "10k", X_VREF, Y_VREF, "+5V", "VREF", footprint=FOOTPRINT_R)
     two_pin(sch, "Device", "R", "R", "470R", X_VREF, Y_VREF + SAT_DY, "VREF", "GND",
             footprint=FOOTPRINT_R)
-    two_pin(sch, "Device", "C", "C", "100nF", X_VREF + SAT_DX, Y_VREF, "VREF", "GND",
+    # STEP 9e: 470nF (was 100nF). With the HOLD switch on VREF, this cap and
+    # 10k || 470R set how fast VREF recovers when a dose starts: tau ~ 211us
+    # (_place_hold_switch()).
+    two_pin(sch, "Device", "C", "C", "470nF X7R", X_VREF + SAT_DX, Y_VREF, "VREF", "GND",
             footprint=FOOTPRINT_C_SMALL)
 
     conn_ref = sch.next_ref("J")
@@ -641,6 +651,77 @@ def _place_vref_and_connector(sch, refs):
         sch.label(net, px, py)
 
     refs["motor_conn_j"] = conn_ref
+
+
+def _place_hold_switch(sch, refs):
+    """STEP 9e: the 50 % hold. Placed at the END of build() so every earlier reference on
+    this sheet keeps its number.
+
+    HOLD (sequencer sheet, ~Q of the guard 74HC123's unit 1) is LOW while steps come and
+    for about 80-92 ms typ at 25 C with the BAT54 (87.5-99.6 ms without it) after the last one (the '123's ~12 ms retrigger time), then HIGH. HIGH turns Q_h on and puts R_h (470R) in
+    parallel with the VREF divider's bottom 470R, halving VREF.
+
+    - R_h 470R 1 %, VREF -> VREF_HOLD; Q_h 2N7002 (Diodes 2N7002-7-F, DS11303 Rev 33-2;
+      SOT-23 G=1, S=2, D=3, matching the stock Q_NMOS_GSD symbol), D = VREF_HOLD, S = GND,
+      G = HOLD_G.
+    - Slow turn-on: R_g 1M from HOLD to HOLD_G, C_g 100nF and R_pd 10M from HOLD_G to GND.
+      Thevenin ~4.45 V, tau ~91 ms; the gate reaches VGS(th) 1.0-2.5 V at ~23-75 ms, so
+      VREF ramps down over tens of ms instead of stepping.
+    - Fast turn-off: D_off 1N4148W (DS30086 Rev 32-2; A = HOLD_G, K = HOLD_OFF) and R_off
+      1k to HOLD. When HOLD falls the gate discharges through them (tau 100 us, ~3.8 mA peak
+      into the HC output) and passes 1.0 V at ~230 us; VREF then recovers with
+      tau = (10k || 470R) x 470nF ~ 211 us. ngspice: see hardware/spice/hold_ramp.cir.
+
+    Levels: full VREF = 5 x 470/10470 = 0.2244 V (0.680 A over 0.33 ohm). Hold: R80 ||
+    (470 + RDS(on) <= 7.5 ohm) gives 0.1148-0.1157 V (0.348-0.351 A, 51 %).
+
+    Also here: HS1, HS2, one heatsink per pass device (NOTE4).
+    """
+    x, y = X_VREF, Y_VREF + 2 * SAT_DY
+    r_h = two_pin(sch, "Device", "R", "R", "470R 1%", x, y, "VREF", "VREF_HOLD",
+                  footprint=FOOTPRINT_R)
+    q_ref = sch.next_ref("Q")
+    # Placed as its stock parent Q_NMOS_GSD: kicad_sch.py's extract_symbol() refuses to
+    # flatten Transistor_FET:2N7002 (it overrides ki_fp_filters, which the parent does not
+    # define). Same G=1, S=2, D=3 pinout; the Value carries the part.
+    q_pins = sch.place("Transistor_FET", "Q_NMOS_GSD", q_ref, "2N7002-7-F", x + SAT_DX, y,
+                       footprint=FOOTPRINT_SOT23)
+    for num, net in (("1", "HOLD_G"), ("2", "GND"), ("3", "VREF_HOLD")):   # G, S, D
+        px, py = pin_pos(x + SAT_DX, y, q_pins[num])
+        sch.label(net, px, py)
+    y2 = y + SAT_DY
+    r_g = two_pin(sch, "Device", "R", "R", "1M", x, y2, "HOLD", "HOLD_G", footprint=FOOTPRINT_R)
+    c_g = two_pin(sch, "Device", "C", "C", "100nF X7R", x + SAT_DX, y2, "HOLD_G", "GND",
+                  footprint=FOOTPRINT_C_SMALL)
+    r_pd = two_pin(sch, "Device", "R", "R", "10M", x + 2 * SAT_DX, y2, "HOLD_G", "GND",
+                   footprint=FOOTPRINT_R)
+    y3 = y + 2 * SAT_DY
+    d_ref = sch.next_ref("D")
+    d_pins = sch.place("Diode", "1N4148W", d_ref, "1N4148W", x, y3, footprint=FOOTPRINT_SOD123)
+    for num, net in (("1", "HOLD_OFF"), ("2", "HOLD_G")):                 # K, A
+        px, py = pin_pos(x, y3, d_pins[num])
+        sch.label(net, px, py)
+    r_off = two_pin(sch, "Device", "R", "R", "1k", x + SAT_DX, y3, "HOLD_OFF", "HOLD",
+                    footprint=FOOTPRINT_R)
+    hs = []
+    for i, ph in enumerate(("A", "B")):
+        hs_ref = sch.next_ref("HS")
+        # Heatsink_Pad, not the pinless Heatsink: the stock footprint has a pad "1" (its two
+        # solder pins), and kicad_sch.py places only symbols with pins. The pad is marked
+        # no-connect: the heatsink floats, insulated from the drain tab by the Sil-Pad.
+        hs_x = x + (2 + i) * SAT_DX
+        hs_pins = sch.place("Mechanical", "Heatsink_Pad", hs_ref, "531002B02500G", hs_x, y3,
+                            footprint=FOOTPRINT_HEATSINK,
+                            extra_props={"Description": f"Boyd 531002B02500G, 13.4 C/W, for "
+                                                        f"phase {ph}'s pass device; Sil-Pad "
+                                                        "900S + insulating shoulder washer "
+                                                        "(tab = drain)"})
+        px, py = pin_pos(hs_x, y3, hs_pins["1"])
+        sch.no_connect(px, py)
+        hs.append(hs_ref)
+    refs["hold"] = {"r_h": r_h, "q_h": q_ref, "r_g": r_g, "c_g": c_g, "r_pd": r_pd,
+                    "d_off": d_ref, "r_off": r_off}
+    refs["heatsinks"] = hs
 
 
 def _place_annotations(sch):
@@ -728,21 +809,26 @@ def _place_annotations(sch):
 
     note_block(sch, [
         "DISSIPATION BUDGET -- against NEMA11-13-01D-AMT112S (0.67A/phase, 5.6ohm,",
-        "3.08mH), the motor Task 1 actually adopted, not spec's original placeholder.",
-        "Closed here in numbers:",
+        "3.08mH). STEP 9e: the drive holds 50 % between doses, so the pass devices",
+        "dissipate CONTINUOUSLY, not in 200ms bursts:",
         "",
         "    Rail            VBAT 6.4-8.4V, direct, no regulator",
-        "    Coil I*R        0.67A x 5.6ohm = 3.75V",
-        "    Pass device     1.8 W/phase (VBAT=6.4V, empty) to 3.1 W/phase (8.4V, full)",
-        "    Motor I2R       2 x (0.67A)^2 x 5.6ohm = 5.0 W",
-        "                    (BOTH phases dissipating together -- two-phase-full-step,",
-        "                    not wave drive; see this file's own module docstring)",
-        "    Total per dose  8.6-11.3 W for 200ms = 1.7-2.3 J",
+        "    Run current     VREF 0.2244V / 0.33ohm = 0.680A per phase",
+        "    Hold current    VREF 0.115V (HOLD switch) = 0.348A per phase",
+        "    Pass device     hold: 0.348A x (8.4V - 0.348A x ~6.05ohm) = 2.2 W, continuous",
+        "                    stuck at full (HOLD lost): 0.68A x (8.4V - 0.68A x ~6.05ohm)",
+        "                    = 2.9 W, continuous -- THE SIZING CASE",
+        "                    (~6.05ohm = coil 5.6 + sense 0.33 + bridge switches)",
+        "    Motor I2R       2 x (0.348A)^2 x 5.6ohm = 1.36 W at hold; 5.2 W at run",
         "",
-        "SIZE THE HEATSINK AGAINST THE TRANSIENT THERMAL IMPEDANCE, NOT THE STEADY-STATE",
-        "FIGURE: ~11W for 200ms is about 1J, then seconds to cool at this design's own",
-        "~7-14% duty cycle. Someone will otherwise size this for 11W continuous and fit a",
-        "heatsink that does not exist.",
+        "HEATSINK, ONE PER PASS DEVICE (HS1/HS2): Boyd 531002B02500G, 13.4 C/W natural",
+        "convection; Bergquist Sil-Pad 900S (3.41 C/W, TO-220, 25 psi; Henkel TDS TSP",
+        "1600S) and an insulating shoulder washer: the IRF510's tab is its drain",
+        "(PHASE_x_RTN), so the heatsink must float. IRF510 RthJC 3.5 C/W (Vishay 91015).",
+        "    Tj = Ta_inside + 2.9W x (3.5 + 3.41 + 13.4) = Ta_inside + 58.9 K",
+        "A 125 C design limit (TJ max 175 C) allows Ta_inside <= 66 C. The sealed",
+        "enclosure's interior rise is NOT KNOWN: a bench row (spec Sec.12) measures it.",
+        "Do not mount the devices on the enclosure wall: the circuit floats from it.",
     ], X_NOTE, Y_NOTE4)
 
     note_block(sch, [
@@ -759,7 +845,7 @@ def _place_annotations(sch):
     note_block(sch, [
         "TH-002 KEEP-OUT (a layout constraint, not enforceable from a schematic -- recorded",
         "here for whoever lays out the board): NO FERRITE BEAD WITHIN 10mm OF THE PASS",
-        "DEVICES. They dissipate up to 11W in bursts; ferrite permeability falls 30-50%",
+        "DEVICES. They dissipate up to 2.9W each, continuously; ferrite permeability falls 30-50%",
         "when hot, so a filter placed there stops filtering exactly when current is",
         "flowing. This sheet places no ferrite anywhere near them by construction.",
         "",
@@ -857,6 +943,7 @@ def build() -> tuple[Sch, dict]:
     refs["opamp_u"] = opamp_ref
 
     _place_vref_and_connector(sch, refs)
+    _place_hold_switch(sch, refs)        # Step 9e -- last, so no earlier ref moves
     _place_annotations(sch)
 
     return sch, refs

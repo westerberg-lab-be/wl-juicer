@@ -1,0 +1,64 @@
+* wl-juicer -- Step 9e: the 50 % hold on VREF (drive sheet _place_hold_switch()).
+* Run: ngspice -b hold_ramp.cir   (prints .meas results; two corners of the FET threshold)
+*
+* NETS (as drawn): VREF divider 10k (+5V -> VREF) over 470R (VREF -> GND) with C 470nF X7R at
+* VREF; R_h 470R VREF -> VREF_HOLD; Q_h 2N7002 (D = VREF_HOLD, S = GND, G = HOLD_G); R_g 1M
+* HOLD -> HOLD_G; C_g 100nF and R_pd 10M HOLD_G -> GND; D_off 1N4148W A = HOLD_G, K = HOLD_OFF;
+* R_off 1k HOLD_OFF -> HOLD. HOLD is the sequencer's 74HC123 ~Q: LOW while steps come and for
+* about 80-92 ms typ at 25 C with the BAT54 damping diode (87.5-99.6 ms without it) after
+* the last one (full current; the '123 retriggers only every ~12 ms,
+* Nexperia Rev 10 Table 7 note [3]), HIGH after (hold). HOLD is an ideal PWL source here,
+* so this bench says nothing about the retrigger itself (spec Sec.12's hold row does).
+*
+* MODELS. HOLD: an HC output, 0 / 5 V behind 50 Ohm, 10 ns edges. 2N7002: Diodes DS11303
+* Rev 33-2 bounds VGS(th) 1.0-2.5 V and RDS(on) <= 7.5 Ohm at VGS 5 V; a level-1 NMOS with
+* VTO at each bound and KP chosen so RDS(on) at VGS = 4.45 V is ~3-5 Ohm. 1N4148W: generic
+* small-signal diode (IS 2.5n, N 1.75, RS 0.6, CJO 2p, TT 4n), VF ~0.7 V at 1 mA as DS30086.
+* Sequence: full until t = 5 ms (HOLD LOW), HOLD HIGH to t = 805 ms (hold), then LOW (a dose
+* starts). Measured: VREF full and hold levels, when the hold ramp reaches 90 % of its drop,
+* and how long after HOLD falls VREF is back within 5 % / 1 % of full.
+*
+* RESULT (ngspice-47, 2026-12-06), VGS(th) 1.0 / 2.5 V:
+*   VREF full 0.2245 V (0.680 A over 0.33 Ohm); hold 0.1151 / 0.1153 V (0.349 A, 51 %).
+*   Hold ramp reaches 90 % of its drop 30 / 82 ms after HOLD rises (i.e. ~130-180 ms after
+*   the last STEP with the 87.5-99.6 ms monostable tail without the BAT54; ~110-175 ms with
+*   its typical 25 C tail of about 80-92 ms).
+*   After HOLD falls: VREF within 5 % of full at 0.71 / 0.56 ms, within 1 % at 1.05 / 0.90 ms;
+*   no overshoot (peak = full). So a dose's first step runs at partial current.
+
+.param vto=1.0
+VDD p5 0 5
+Rtop p5 vref 10k
+Rbot vref 0 470
+Cvref vref 0 470n
+Rh vref vh 470
+M1 vh g 0 0 NM
+Rg hold g 1Meg
+Cg g 0 100n
+Rpd g 0 10Meg
+D1 g off DSS
+Roff off hold 1k
+Vhc hc 0 PWL(0 0 5m 0 5.00001m 5 805m 5 805.00001m 0)
+Rhc hc hold 50
+.model NM NMOS (LEVEL=1 VTO={vto} KP=0.12 LAMBDA=0.01 CGSO=1n CGDO=0.2n)
+.model DSS D (IS=2.5n N=1.75 RS=0.6 CJO=2p TT=4n)
+
+.control
+foreach v 1.0 2.5
+  alterparam vto=$v
+  reset
+  tran 10u 900m 0 50u
+  echo "=== VGS(th) = $v V ==="
+  meas tran vfull find v(vref) at=4m
+  meas tran vhold find v(vref) at=800m
+  let v90 = vfull - 0.9*(vfull - vhold)
+  meas tran t90 when v(vref)=v90 fall=1
+  let v95 = 0.95*vfull
+  let v99 = 0.99*vfull
+  meas tran trec95 when v(vref)=v95 rise=1 from=805m
+  meas tran trec99 when v(vref)=v99 rise=1 from=805m
+  meas tran vpeak max v(vref) from=805m to=900m
+  print vfull/0.33 vhold/0.33
+end
+.endc
+.end

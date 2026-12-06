@@ -104,7 +104,7 @@ kicad-happy:digikey). Each figure is at VCC = 4.5 V, CL = 50 pF:
     environment, through the DigiKey skill's script and by hand. The 74HC74 the schematic
     places had no MPN, so which manufacturer's figures govern was open; ruling R-L47 fixes it,
     and the owner confirmed it (ruling R-L50), as TI's SN74HC74 (SOIC: SN74HC74DR, sourced
-    from Newark, 33AH4877) at every position, U47 included -- re-read at R-L47 from SCLS094F via the DigiKey skill: th = 0 at 2, 4.5
+    from Newark, 33AH4877) at every position, U49 included -- re-read at R-L47 from SCLS094F via the DigiKey skill: th = 0 at 2, 4.5
     and 6 V, 25 C and -40 to 85 C, and the figures below unchanged. What WAS extracted
     is TI's SN74HC74 (SCLS094F, rev. June 2021): p.7, 6.9 Switching Characteristics, CLK
     -> Q 20 ns typ / 44 ns max (-40 to 85 C), PRE or CLR -> Q 20 / 58; p.6, 6.7 Timing
