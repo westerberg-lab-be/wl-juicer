@@ -402,6 +402,7 @@ class Sch:
         footprint: str = "",
         extra_props: dict[str, str] | None = None,
         dnp: bool = False,
+        on_board: bool = True,
     ) -> dict[str, Pin]:
         """Place one symbol instance (one unit) at (x, y), rotation 0.
 
@@ -418,6 +419,12 @@ class Sch:
         differs. Whether `kicad-cli sch export netlist`/ERC treat a DNP pin any
         differently from a populated one is verified empirically per-caller (see
         check_breakout_comparators_netlist.py), not assumed here.
+
+        `on_board` (default True, unchanged behaviour) writes KiCad's own `(on_board ...)`
+        field. False marks a part that is in the schematic and the BOM but has no land on
+        the PCB: added at Step 9e for the battery-entry feedthrough capacitors, which mount
+        in the enclosure wall by their own threaded bushing. Like `dnp`, it changes no
+        connectivity this file computes.
         """
         lib_id = self.ensure_lib_symbol(libname, symname)
         block = self.lib_symbol_blocks[lib_id]
@@ -448,7 +455,7 @@ class Sch:
 \t\t(unit {unit})
 \t\t(exclude_from_sim no)
 \t\t(in_bom yes)
-\t\t(on_board yes)
+\t\t(on_board {"yes" if on_board else "no"})
 \t\t(dnp {"yes" if dnp else "no"})
 \t\t(uuid "{instance_uuid}")
 \t\t(property "Reference" "{ref}"
