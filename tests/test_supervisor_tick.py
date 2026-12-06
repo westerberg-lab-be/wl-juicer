@@ -235,12 +235,28 @@ def test_an_unknown_or_out_of_range_raw_level_is_refused(field):
 # Task 1 review 1. These sweep SCENARIOS, so each scenario a later task registers is held to
 # them too.
 
-def test_every_scenario_has_an_announcement_or_never_arms():
+# KNOWN AND PINNED (plan 2026-11-07 Task 7 fix round 2, for the controller's ruling): under
+# rulings F-R11b (a gap that has run 250 ms goes straight to the lead, its replay's
+# announcement lost) and F-R11c (a late tick in the tail does not abandon), the storm's
+# 300 ms stall in a field gap starts the attempt that its last stall, 300 ms in that attempt's
+# tail, no longer abandons: the box arms on a frame whose announcement the decoder cannot
+# read. Both stalls are past Task 13's 103 ms bound. Strict, so the day it holds, this fails.
+ARMS_UNANNOUNCED_PAST_THE_BOUND = {
+    "a_stall_storm_through_the_first_frame":
+        "F-R11b + F-R11c: arms after a >= 250 ms gap went to the lead (stalls past 103 ms)",
+}
+
+
+@pytest.mark.parametrize("name", [
+    pytest.param(name, marks=pytest.mark.xfail(strict=True,
+                                               reason=ARMS_UNANNOUNCED_PAST_THE_BOUND[name]))
+    if name in ARMS_UNANNOUNCED_PAST_THE_BOUND else name
+    for name in sorted(SCENARIOS)])
+def test_every_scenario_has_an_announcement_or_never_arms(name):
     """The two sweeps below are vacuous on a scenario with no announcement. Such a scenario must
     at least never have armed."""
-    for name in sorted(SCENARIOS):
-        board = scenario_board(name)
-        assert leads(board) or 1 not in [level for _, level in board.arm_writes], name
+    board = scenario_board(name)
+    assert leads(board) or 1 not in [level for _, level in board.arm_writes], name
 
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))

@@ -1,11 +1,13 @@
 # tests/test_supervisor_abandon.py
-"""A late tick abandons the frame (plan 2026-11-07 Task 7 fix round 1b, ruling F-R11a).
+"""A late tick abandons the frame (plan 2026-11-07 Task 7 fix round 1b, ruling F-R11a), but
+never in the tail (fix round 2, ruling F-R11c).
 
 Any tick FRAME_LATE_TICK_MS (2 ms) or more after the tick before it, while a frame plays,
-abandons the frame (supervisor.abandon_frame). In the lead, the lead restarts. After it, the
-line goes LOW for CONFIG_TERMINATOR_MS in all, counting a LOW already playing, then a fresh
-lead and the whole frame. A LOW that has already lasted that long, and a field or intra-field
-gap (never the tail) that has already run ABANDONED_GAP_TO_LEAD_MS, go straight to the lead.
+abandons the frame (supervisor.abandon_frame), unless it is in the tail: there it does
+nothing, and the tail, re-anchored, can only lengthen. In the lead, the lead restarts. After
+it, the line goes LOW for CONFIG_TERMINATOR_MS in all, counting a LOW already playing, then a
+fresh lead and the whole frame. A LOW that has already lasted that long, and a field or
+intra-field gap that has already run ABANDONED_GAP_TO_LEAD_MS, go straight to the lead.
 
 `model_wire` below is the ruling written again at the level of the wire, from its text and
 not from abandon_frame, so that test_the_model_is_the_supervisor_wire_for_wire can hold the
@@ -40,6 +42,8 @@ from wl_juicer.witness import (
 )
 
 from tests.supervisor_board import (
+    BOUNDED_STORM_END_MS,
+    BOUNDED_STORM_STALLS,
     ONE_LATE_TICK_MS,
     SCENARIOS,
     STORM_END_MS,
@@ -67,32 +71,44 @@ GRID_DECODERS = (DEC_MAX, DEC, OWN_1KHZ)
 
 # ---------------------------------------------------------------------- the ruling as a wire
 
-def model_wire(frame, events):
-    """The wire the ruling gives for `frame` (whole-ms segments, lead first) and late ticks
-    `events`, each (j, w): the late tick lands w ms into segment j of the attempt then playing
-    (the abandon's LOW, if the attempt has one, is its segment 0). Returns (wire, times, info):
-    `wire` the (level, ms) played, `times` the ms from the frame's start of each late tick and
-    then of the end, and `info` per event: what the abandon did ("lead", "low", "to lead").
+def model(frame, events):
+    """The wire the rulings give for `frame` (whole-ms segments, lead first) and late ticks
+    `events`, each (j, w): the late tick lands w ms into segment j of what is then playing
+    (an abandon's LOW, if the attempt has one, is its segment 0; after a late tick in the
+    tail, what is left of the tail is segment 0). Returns a dict:
+      wire       the (level, ms) played;
+      times      the ms from the frame's start of each late tick, and then of the end;
+      info       per event, what the late tick did: "lead", "low" or "to lead" (it
+                 abandoned), or "tail" (it did not);
+      seq        the (level, ms, role) still to play after the last event;
+      pulse_at   the ms from the frame's start to the first config pulse of the last
+                 attempt, the one whose end arms: where its announcement is.
 
-    The ruling: inside the frame's lead, restart the lead. Elsewhere, LOW for 100 ms in all,
-    counting the LOW already on the line; then the fresh lead and the whole frame. Straight to
+    The rulings: inside the frame's lead, restart the lead. Inside the tail, nothing: the
+    tail plays on, and ends on the first tick at least its width after it began, so a late
+    tick past its end lengthens it (F-R11c). Elsewhere, LOW for 100 ms in all, counting the
+    LOW already on the line; then the fresh lead and the whole frame (F-R11a). Straight to
     the lead instead: a LOW already 100 ms long, and a field or intra-field gap that has run
-    250 ms (never the tail). The ruling said 300 ms; on the supervisor's clock that let the
-    witness record a 299 ms gap at 304.6 ms (see ABANDONED_GAP_TO_LEAD_MS)."""
-    frame = list(frame)
-    tail = len(frame) - 2
-    seq, lead_at = list(frame), 0
-    wire, times, info, t = [], [], [], 0
+    250 ms. F-R11a said 300 ms; on the supervisor's clock that let the witness record a 299 ms
+    gap at 304.6 ms (see ABANDONED_GAP_TO_LEAD_MS; ratified as F-R11b)."""
+    n = len(frame)
+    whole = [(lv, ms, "lead" if i == 0 else "tail" if i == n - 2 else "term" if i == n - 1
+              else "body") for i, (lv, ms) in enumerate(frame)]
+    seq = list(whole)
+    wire, times, info, t, pulse_at = [], [], [], 0, LEAD
     for j, w in events:
-        wire += seq[:j]
-        t += sum(ms for _, ms in seq[:j])
-        level = seq[j][0]
+        wire += [(lv, ms) for lv, ms, _ in seq[:j]]
+        t += sum(ms for _, ms, _ in seq[:j])
+        level, ms, role = seq[j]
         wire.append((level, w))
         t += w
         times.append(t)
-        at = j - lead_at
-        if at == 0:
-            seq, lead_at = list(frame), 0
+        if role == "tail":
+            seq = ([(1, ms - w, "tail")] if w < ms else []) + seq[j + 1:]
+            info.append("tail")
+            continue
+        if role == "lead":
+            seq, pulse_at = list(whole), t + LEAD
             info.append("lead")
             continue
         if level == 0:
@@ -103,20 +119,26 @@ def model_wire(frame, events):
                 low_on_the_line += ms
             low = TERM - low_on_the_line
             if low <= 0:
-                seq, lead_at = list(frame), 0
+                seq, pulse_at = list(whole), t + LEAD
                 info.append("to lead")
                 continue
-        elif at != tail and w >= 250:
-            seq, lead_at = list(frame), 0
+        elif w >= 250:
+            seq, pulse_at = list(whole), t + LEAD
             info.append("to lead")
             continue
         else:
             low = TERM
-        seq, lead_at = [(0, low)] + list(frame), 1
+        seq, pulse_at = [(0, low, "low")] + list(whole), t + low + LEAD
         info.append("low")
-    wire += seq
-    times.append(t + sum(ms for _, ms in seq))
-    return wire, times, info
+    wire += [(lv, ms) for lv, ms, _ in seq]
+    times.append(t + sum(ms for _, ms, _ in seq))
+    return dict(wire=wire, times=times, info=info, seq=seq, pulse_at=pulse_at)
+
+
+def model_wire(frame, events):
+    """model's (wire, times, info)."""
+    m = model(frame, events)
+    return m["wire"], m["times"], m["info"]
 
 
 def merged(wire):
@@ -127,11 +149,6 @@ def merged(wire):
         else:
             out.append((level, ms))
     return out
-
-
-def replay_start(wire, frame):
-    """ms from the wire's start to the replay's first pulse: the end of its lead."""
-    return sum(ms for _, ms in wire[:len(wire) - len(frame) + 1])
 
 
 # ------------------------------------------------------------- the supervisor, every ms
@@ -187,11 +204,8 @@ def random_events(rng, frame, n, in_bound=True):
 
 
 def model_seq_after(frame, events):
-    """The segments of the attempt playing after `events`."""
-    if not events:
-        return list(frame)
-    wire, _, info = model_wire(frame, events)
-    return [(0, wire[-len(frame) - 1][1])] + list(frame) if info[-1] == "low" else list(frame)
+    """The (level, ms) segments still to play after `events`."""
+    return [(lv, ms) for lv, ms, _ in model(frame, events)["seq"]]
 
 
 # ------------------------------------------------------------------- checks of one wire
@@ -209,20 +223,37 @@ def record(wire, scale):
 def judge(truth, frame, events, scale_name, decoders=GRID_DECODERS):
     """Decode the model's wire under each decoder: a list of (dose_or_volume, wrong,
     replay_announced) per decoder."""
-    wire, _, _ = model_wire(frame, events)
+    m = model(frame, events)
     scale = CLOCK_SCALES[scale_name]
-    tr, end = record(wire, scale)
-    at = 1000.0 + replay_start(wire, frame) * scale
-    out = []
-    for dec in decoders:
-        ev = decode(tr, dec, record_end_ms=end)
-        anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
-        wrong = any((a.revolutions_per_dose, a.air_sensor_fitted, a.float_switch_fitted,
-                     a.policy_generation) != truth for a in anns)
-        dose = any(isinstance(e, Dose) for e in ev) or volume_ul(ev, dec) != 0.0
-        replay = any(abs(a.t_ms - at) < 1e-6 for a in anns)
-        out.append((dose, wrong, replay))
-    return out
+    tr, end = record(m["wire"], scale)
+    at = 1000.0 + m["pulse_at"] * scale
+    return [verdict(truth, decode(tr, dec, record_end_ms=end), dec, at) for dec in decoders]
+
+
+def judge_from(truth, frame, events, scale_name, start_ms, decoders=GRID_DECODERS):
+    """judge, for a record that starts start_ms into the model's wire (inside the frame) and
+    holds the rest of it: (dose_or_volume, wrong, announced at the last attempt's first
+    pulse) per decoder."""
+    m = model(frame, events)
+    scale = CLOCK_SCALES[scale_name]
+    tr, end = record(m["wire"], scale)
+    tr = cut(tr, 1000.0 + start_ms * scale)
+    at = 1000.0 + m["pulse_at"] * scale
+    return [verdict(truth, decode(tr, dec, record_end_ms=end), dec, at) for dec in decoders]
+
+
+def cut(tr, start):
+    """The record `tr` begun at `start` instead: the level then, and every edge after it."""
+    level = [x for x in tr if x.t_ms <= start][-1].level
+    return [Transition(start, level)] + [x for x in tr if x.t_ms > start]
+
+
+def verdict(truth, ev, dec, announce_at):
+    anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
+    wrong = any((a.revolutions_per_dose, a.air_sensor_fitted, a.float_switch_fitted,
+                 a.policy_generation) != truth for a in anns)
+    dose = any(isinstance(e, Dose) for e in ev) or volume_ul(ev, dec) != 0.0
+    return dose, wrong, any(abs(a.t_ms - announce_at) < 1e-6 for a in anns)
 
 
 def replay_may_be_lost(frame, events, scale_name):
@@ -252,16 +283,26 @@ def test_the_late_threshold_is_derived_from_the_timing_budget():
 
 
 @pytest.mark.parametrize("truth", [(1, False, False, 0), (4, True, True, 7)])
-def test_a_tick_1_ms_after_the_last_never_abandons_and_one_2_ms_after_always_does(truth):
+def test_a_tick_1_ms_after_the_last_never_abandons_and_one_2_ms_after_does_but_in_the_tail(
+        truth):
     """Every segment, the late tick 2 ms after the one before it, inside the segment and at
-    its end: the supervisor plays the model's wire. Ticked every ms, the frame plays once."""
+    its end: the supervisor plays the model's wire. Ticked every ms, the frame plays once.
+    CHANGED BY FIX ROUND 2 (ruling F-R11c). Before: every such wire differed from the frame
+    (every late tick abandoned). Now a late tick in the tail leaves the frame as it was, or,
+    past the tail's end, lengthens the tail by its lateness; everywhere else it abandons."""
     frame = frame_of(truth)
+    tail = len(frame) - 2
     assert ticked_wire(frame, [], [])[0] == merged(list(frame))
     for j, (_, ms) in enumerate(frame):
         for w in sorted({2, ms, ms + 1}):
             wire, _ = ticked_wire(frame, [(j, w)], [2])
             assert wire == merged(model_wire(frame, [(j, w)])[0]), (truth, j, w)
-            assert wire != merged(list(frame))
+            if j == tail:
+                longer = list(frame)
+                longer[tail] = (1, max(ms, w))
+                assert wire == merged(longer), (truth, w)
+            else:
+                assert wire != merged(list(frame)), (truth, j, w)
 
 
 SHAPES_DENSE = [(1, False, False, 0), (3, False, True, 2), (4, True, True, 7)]
@@ -270,17 +311,24 @@ SHAPES_DENSE = [(1, False, False, 0), (3, False, True, 2), (4, True, True, 7)]
 @pytest.mark.parametrize("truth", SHAPES_DENSE)
 def test_a_late_tick_abandons_the_frame_and_replays_it(truth):
     """Replaces test_a_late_tick_lengthens_only_the_segment_it_ends (ruling F-R10, which a
-    late tick no longer reaches). One stall at the end of each segment in turn, 1, 29, 51,
-    103 or 300 ms: the supervisor's wire is the model's, and so it is the partial, the LOW
-    (100 ms in all), the fresh lead and the whole frame."""
+    late tick no longer reaches but in the tail). One stall at the end of each segment in
+    turn, 1, 29, 51, 103 or 300 ms: the supervisor's wire is the model's, and so it is the
+    partial, the LOW (100 ms in all), the fresh lead and the whole frame.
+    CHANGED BY FIX ROUND 2 (ruling F-R11c): at the tail's end, the tail lengthened by the
+    stall and the frame's own terminator, the frame ending the stall later."""
     frame = frame_of(truth)
+    tail = len(frame) - 2
     for j, (_, ms) in enumerate(frame):
         for stall in (1, 29, 51, 103, 300):
             events = [(j, ms + stall)]
             wire, end = ticked_wire(frame, events, [stall + 1])
-            model, times, _ = model_wire(frame, events)
+            model, times, info = model_wire(frame, events)
             assert wire == merged(model), (truth, j, stall)
             assert end == times[-1]
+            if j == tail:
+                assert info == ["tail"] and end == sum(ms for _, ms in frame) + stall
+            else:
+                assert info != ["tail"] and model[-len(frame):] == list(frame)
 
 
 def test_the_model_is_the_supervisor_wire_for_wire():
@@ -357,6 +405,89 @@ def test_no_abandon_anywhere_counts_a_dose_or_announces_wrong_full_grid(truth):
     check_grid([truth], 1, range(1, 301))
 
 
+# ---------------------------------- records that start inside the frame (re-review 1, N-1)
+
+def inside_starts(frame):
+    """Where a record may start inside the frame: the middle of the lead and of every gap
+    before the tail (a field or intra-field gap)."""
+    t, out = 0, []
+    for j, (level, ms) in enumerate(frame[:-2]):
+        if level == 1:
+            out.append((j, t + ms // 2))
+        t += ms
+    return out
+
+
+def inside_events(frame, start_seg, inside_step, stalls):
+    """A late tick in every segment after start_seg, the tail and terminator included:
+    inside it every inside_step ms from 2, and at its end by each stall."""
+    for j in range(start_seg + 1, len(frame)):
+        ms = frame[j][1]
+        for w in sorted(set(range(2, ms + 1, inside_step)) | {ms}):
+            yield [(j, w)]
+        for stall in stalls:
+            yield [(j, ms + stall)]
+
+
+def check_inside_grid(truths, inside_step, stalls, scales=tuple(CLOCK_SCALES)):
+    n = 0
+    for truth in truths:
+        frame = frame_of(truth)
+        for start_seg, start_ms in inside_starts(frame):
+            for events in inside_events(frame, start_seg, inside_step, stalls):
+                abandoned = model_wire(frame, events)[2] != ["tail"]
+                for scale_name in scales:
+                    may_lose = replay_may_be_lost(frame, events, scale_name)
+                    for dose, wrong, replay in judge_from(truth, frame, events, scale_name,
+                                                          start_ms):
+                        assert not dose, (truth, start_ms, events, scale_name)
+                        assert not wrong, (truth, start_ms, events, scale_name)
+                        assert replay or may_lose or not abandoned, (truth, start_ms, events,
+                                                                     scale_name)
+                        n += 1
+    return n
+
+
+@pytest.mark.parametrize("truth, start_seg", [
+    ((3, False, False, 0), 6), ((3, True, True, 5), 6), ((4, False, True, 2), 8)])
+def test_re_review_1s_late_tick_in_the_tail_announces_nothing_wrong(truth, start_seg):
+    """N-1 (Task 7 re-review 1), pinned through supervisor_tick: a tick 2 ms late 725 ms
+    into the tail, and a record that starts in the gap three fields from the frame's end
+    (rev 3: the field gap after the preamble; rev 4: the intra gap after rev pulse 1). Under
+    F-R11a the tail was abandoned and the record read [rev field, flags+1, gen+1] closed by a
+    725 ms tail and the abandon's LOW as a frame from before Task 7: (1, F, F, None),
+    (4, T, F, None) and (3, F, T, None). Under F-R11c the tail plays on: no Dose, no volume,
+    and no announcement that is not the truth, under the box's own decoders and the grid's."""
+    frame = frame_of(truth)
+    tail = len(frame) - 2
+    wire, _ = ticked_wire(frame, [(tail, 725)], [2])
+    assert wire == merged(list(frame))
+    start_ms = sum(ms for _, ms in frame[:start_seg]) + frame[start_seg][1] // 2
+    tr, end = record(wire, 1.0)
+    tr = cut(tr, 1000.0 + start_ms)
+    for dec in list(decoders_for(*truth[:3])) + list(GRID_DECODERS):
+        dose, wrong, _ = verdict(truth, decode(tr, dec, record_end_ms=end), dec, None)
+        assert (dose, wrong) == (False, False), (truth, dec)
+
+
+@pytest.mark.parametrize("rev", [1, 2, 3, 4])
+def test_no_record_that_starts_inside_the_frame_counts_a_dose_or_announces_wrong(rev):
+    """Re-review 1's missing grid (N-1): a record that starts in the lead or any gap of the
+    frame, crossed with a late tick in every later segment, the tail included, inside it
+    every 23 ms and past its end by DEFAULT_STALLS, at the five corners, under DEC_MAX, DEC
+    and own-1kHz: no Dose, no volume, no wrong announcement, and an abandoned frame's replay
+    announced wherever the ruling allows (the slow test below: all 128 frames, 1 ms steps)."""
+    truths = [(rev, False, False, 0), (rev, True, False, 3), (rev, True, True, 7)]
+    assert check_inside_grid(truths, 23, DEFAULT_STALLS) > 0
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("truth", ALL_SHAPES)
+def test_no_record_that_starts_inside_the_frame_counts_a_dose_or_announces_wrong_full_grid(
+        truth):
+    check_inside_grid([truth], 1, DEFAULT_STALLS)
+
+
 @pytest.mark.parametrize("stall", [81, 103, 150, 300])
 def test_a_pulse_stalled_past_80_ms_leaves_a_low_over_100_ms_that_is_never_a_dose(stall):
     """V1's open edge, pinned. A config pulse whose end a tick reaches 81 ms or more late is
@@ -376,17 +507,24 @@ def test_a_pulse_stalled_past_80_ms_leaves_a_low_over_100_ms_that_is_never_a_dos
                     assert (dose, wrong, replay) == (False, False, True), (truth, j, stall)
 
 
-def test_the_gap_rule_never_applies_to_the_tail():
-    """The tail closes the frame's last field, so a frame abandoned in it can only be the
-    true frame or unreadable: it gets the LOW, and the replay is announced."""
-    frame = frame_of((2, True, False, 3))
+def test_a_late_tick_in_the_tail_never_abandons_and_only_lengthens_it():
+    """Ruling F-R11c. Replaces test_the_gap_rule_never_applies_to_the_tail, which pinned
+    F-R11a's abandon in the tail: the LOW at any w, the replay announced. Now a late tick
+    anywhere in the tail, including 250 ms or more into it, leaves the frame alone; one past
+    its end lengthens it. The frame's own announcement stands, with no replay."""
+    truth = (2, True, False, 3)
+    frame = frame_of(truth)
     tail = len(frame) - 2
-    for w in (2, 249, 250, 251, 300, 1399, 1400, 1450, 1553):
-        assert model_wire(frame, [(tail, w)])[2] == ["low"]
+    for w in (2, 249, 250, 251, 300, 725, 1399, 1400, 1450, 1553):
+        model, times, info = model_wire(frame, [(tail, w)])
+        assert info == ["tail"]
+        longer = list(frame)
+        longer[tail] = (1, max(LEAD, w))
+        assert merged(model) == merged(longer)
         g = max(2, w - frame[tail][1] + 1)          # a tick past the tail's end ends it
-        assert ticked_wire(frame, [(tail, w)], [g])[0] == merged(model_wire(frame, [(tail, w)])[0])
-        for dose, wrong, replay in judge((2, True, False, 3), frame, [(tail, w)], "nominal"):
-            assert (dose, wrong, replay) == (False, False, True), w
+        assert ticked_wire(frame, [(tail, w)], [g]) == (merged(longer), times[-1])
+        for dose, wrong, announced in judge(truth, frame, [(tail, w)], "nominal"):
+            assert (dose, wrong, announced) == (False, False, True), w
 
 
 @pytest.mark.parametrize("scale_name, stall_ms", [
@@ -428,16 +566,54 @@ def test_one_late_tick_in_the_preamble_closes_the_partial_and_the_replay_is_anno
 
 
 def test_a_stall_storm_never_arms_and_the_box_arms_once_ticks_are_on_time():
-    """STORM_STALLS: 12 stalls of 1-300 ms over 18 s, in leads, pulses, gaps and abandon
-    LOWs. ARM never rises during it; it rises once, a LOW and a whole frame after the last
-    late tick, and the replay is announced. The record has no Dose and no volume."""
+    """STORM_STALLS: 12 stalls of 1-300 ms over 18 s, in leads, pulses, gaps, tails and
+    abandon LOWs. ARM never rises during it; it rises once, at the end of the attempt the
+    last stalls left playing. The record has no Dose, no volume and no wrong announcement.
+
+    CHANGED BY FIX ROUND 2 (ruling F-R11c). Before: ARM rose a LOW and a whole frame after
+    the last late tick (22378 ms), because the last stall, 300 ms in a tail, abandoned that
+    attempt, and the replay was announced. Now that stall only lengthens the tail, so the
+    attempt it lands in arms (19859 ms). That attempt began on the stall before, a 300 ms
+    stall in the field gap after the preamble: past ABANDONED_GAP_TO_LEAD_MS, straight to
+    the lead, so the partial and the attempt are one scan and its announcement is lost
+    (F-R11b; both stalls are past Task 13's 103 ms bound). The box arms with no readable
+    announcement on the record: the loss the 250 ms rule accepts, never a wrong one."""
     board = SCENARIOS["a_stall_storm_through_the_first_frame"]()
-    assert board.arm_writes == [(STORM_END_MS + TERM + frame_ms(), 1)]
+    (arm_at, level), = board.arm_writes
+    assert level == 1 and arm_at > STORM_END_MS
+    (a2, b2), (a1, b1) = STORM_STALLS[-2:]
+    tail_start = arm_at - TERM - LEAD
+    assert tail_start <= a1 and b1 < tail_start + LEAD       # inside the tail, not past it
+    assert arm_at == b2 + frame_ms()                          # the attempt began at b2
+    rise = max(x.t_ms for x in board.tr if x.level == 1 and x.t_ms <= a2)
+    assert b2 - rise >= ABANDONED_GAP_TO_LEAD_MS > 100 + 103
+    assert [x for x in board.tr if rise < x.t_ms < b2 + LEAD] == []
+    for dec in GRID_DECODERS:
+        ev = board.events(dec)
+        assert volume_ul(ev, dec) == 0.0 and not [e for e in ev if isinstance(e, Dose)]
+        assert [e for e in ev if isinstance(e, ConfigAnnouncement)] == []
+
+
+def test_a_stall_storm_within_the_bound_arms_announced_and_late_ticks_in_a_tail_do_not_abandon():
+    """BOUNDED_STORM_STALLS (fix round 2): 18 stalls of 1-103 ms. The box arms once, at the end
+    of an attempt whose two late ticks both fell in its tail (ruling F-R11c: they abandoned
+    nothing), and that attempt is announced, under every grid decoder, with nothing else
+    announced; no Dose and no volume. The tube reset's persist waits for the same tick."""
+    board = SCENARIOS["a_stall_storm_within_the_bound"]()
+    (arm_at, level), = board.arm_writes
+    assert level == 1 and arm_at < BOUNDED_STORM_END_MS          # armed mid-storm
+    tail = (arm_at - TERM - LEAD, arm_at - TERM)
+    in_tail = [(a, b) for a, b in BOUNDED_STORM_STALLS if tail[0] <= a and b < tail[1]]
+    assert len(in_tail) == 2
+    attempt_start = arm_at - frame_ms()
+    assert not [(a, b) for a, b in BOUNDED_STORM_STALLS
+                if attempt_start < b <= arm_at and (a, b) not in in_tail]
     for dec in GRID_DECODERS:
         ev = board.events(dec)
         assert volume_ul(ev, dec) == 0.0 and not [e for e in ev if isinstance(e, Dose)]
         anns = [e for e in ev if isinstance(e, ConfigAnnouncement)]
-        assert len(anns) == 1 and anns[0].t_ms == STORM_END_MS + TERM + LEAD
+        assert [a.t_ms for a in anns] == [attempt_start + LEAD]
+    assert board.persists == [(arm_at, 0)]
 
 
 def test_a_stall_storm_keeps_the_status_cadence_and_defers_the_persist_to_the_frames_end():

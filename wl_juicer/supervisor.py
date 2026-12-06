@@ -749,7 +749,8 @@ class FramePlayer:
     latches if any tick of the frame reads the ARM gate closed; at the frame's end it cancels
     a pending arm (R2).
 
-    A late tick abandons the frame (ruling F-R11a, plan 2026-11-07 Task 7 fix round 1b): see
+    A late tick abandons the frame (ruling F-R11a, plan 2026-11-07 Task 7 fix round 1b),
+    except in the tail, which it only lengthens (ruling F-R11c, fix round 2): see
     abandon_frame. `segments` is then the abandon's LOW, if any, followed by the whole frame,
     and `lead_index` says which. `then` and `gate_closed_seen` carry over, so the replay ends
     as the frame would have: an abandoned attempt never arms."""
@@ -805,7 +806,8 @@ def frame_segments(frame) -> tuple[tuple[int, int], ...]:
     return tuple((int(level), int(ms)) for level, ms in frame)
 
 
-# A LATE TICK ABANDONS THE FRAME (ruling F-R11a, plan 2026-11-07 Task 7 fix round 1b).
+# A LATE TICK ABANDONS THE FRAME (ruling F-R11a, plan 2026-11-07 Task 7 fix round 1b), BUT
+# NEVER IN THE TAIL (ruling F-R11c, fix round 2; abandon_frame).
 # The threshold comes from the timing budget. A tick g ms after the one before it writes the
 # CFG_PULSE edge it carries g - TICK_MS ms later than a punctual tick would have. The witness's
 # tolerance leaves J_edge + r_rec <= 0.6 ms on a 100 ms field gap once HSI16's error is taken
@@ -830,8 +832,21 @@ FRAME_LATE_TICK_MS = int(TICK_MS + EDGE_JITTER_ALLOWANCE_MS) + 1          # 2
 ABANDONED_GAP_TO_LEAD_MS = 250
 
 
+def in_the_tail(player: FramePlayer) -> bool:
+    """Whether the player is in its frame's tail: the HIGH after the last config field,
+    before the terminator (ruling F-R11c, plan 2026-11-07 Task 7 fix round 2)."""
+    return player.segment == len(player.segments) - 2      # an abandon's LOW leads, never ends
+
+
 def abandon_frame(player: FramePlayer, now_ms: int) -> FramePlayer:
-    """The player after a late tick abandons its frame (ruling F-R11a). Pure.
+    """The player after a late tick abandons its frame (rulings F-R11a, F-R11c). Pure.
+
+    A late tick in the frame's tail does not abandon it (F-R11c): the player is returned
+    unchanged, and re-anchoring (frame_advance) can then only lengthen the tail, never
+    shorten it, so the frame still ends in its full tail and terminator. Were it abandoned
+    there, the partial frame would end in a tail of 300-1400 ms closed by a LOW, which a
+    record that starts inside the frame, three fields from its end, reads as a frame from
+    before Task 7: a wrong announcement (Task 7 re-review 1, N-1).
 
     Inside the frame's lead, the lead restarts from now_ms. Anywhere after it, the line goes
     LOW for CONFIG_TERMINATOR_MS in all, counting a LOW already playing (a pulse, the
@@ -843,6 +858,8 @@ def abandon_frame(player: FramePlayer, now_ms: int) -> FramePlayer:
     replay's announcement lost (Task 7 fix round 1b). Two cases go straight to the lead: a LOW
     that has already lasted CONFIG_TERMINATOR_MS, and a field or intra-field gap (never the
     tail) that has already run ABANDONED_GAP_TO_LEAD_MS."""
+    if in_the_tail(player):
+        return player                              # F-R11c: the tail only lengthens
     frame = player.segments[player.lead_index:]
     at = player.segment - player.lead_index        # in the frame; -1 is the abandon's LOW
     level, _ = player.segments[player.segment]
@@ -856,9 +873,8 @@ def abandon_frame(player: FramePlayer, now_ms: int) -> FramePlayer:
         if low <= 0:
             return restart
     else:
-        if (at != len(frame) - 2
-                and elapsed_ms(now_ms, player.start_ms) >= ABANDONED_GAP_TO_LEAD_MS):
-            return restart                         # a gap, not the tail, 250 ms or more
+        if elapsed_ms(now_ms, player.start_ms) >= ABANDONED_GAP_TO_LEAD_MS:
+            return restart                         # a field or intra-field gap, 250 ms or more
         low, low_since = int(CONFIG_TERMINATOR_MS), now_ms
     return replace(player, segments=((0, low),) + frame, lead_index=1, segment=0,
                    start_ms=now_ms, low_since_ms=low_since)
@@ -932,8 +948,9 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
        the `battery_ok` that 1 reads.
     1. The raw levels become ArmInputs through the level-meaning functions above.
     2. While a frame is playing, a tick FRAME_LATE_TICK_MS or more after the tick before it
-       abandons the frame first (abandon_frame, ruling F-R11a). Then the CFG net is the level
-       of the segment frame_advance gives. A tick that reads the ARM gate closed latches
+       abandons the frame first, unless it is in the tail (abandon_frame, rulings F-R11a and
+       F-R11c). Then the CFG net is the level of the segment frame_advance gives. A tick
+       that reads the ARM gate closed latches
        gate_closed_seen. Nothing else happens to the arming: the gate never cuts the frame
        (R2), and an abandoned frame keeps its deferred actions for its replay's end.
     3. On the first tick at or after the frame's end: if the gate was seen closed during it,

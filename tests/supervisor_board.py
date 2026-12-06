@@ -527,14 +527,15 @@ def one_late_tick_in_the_first_frames_preamble():
     return board.run(ONE_LATE_TICK_MS + 2 * frame_ms() + 2000)
 
 
-def storm_stalls(seed=20261206, from_ms=2000, to_ms=20_000):
+def storm_stalls(seed=20261206, from_ms=2000, to_ms=20_000, lengths=(1, 1, 2, 3, 16, 30, 50,
+                 80, 97, 103, 150, 300)):
     """A seeded stall storm: stalls of 1-103 ms, and a few of 150-300 ms (past Task 13's
     bound, within the IWDG's), at random spacing of 40-2600 ms, so that they land in leads,
     pulses, gaps, tails, terminators and abandon LOWs alike."""
     rng = random.Random(seed)
     out, t = [], from_ms
     while t < to_ms:
-        n = rng.choice([1, 1, 2, 3, 16, 30, 50, 80, 97, 103, 150, 300])
+        n = rng.choice(lengths)
         out.append((t, t + n))
         t += n + rng.randint(40, 2600)
     return out
@@ -556,6 +557,24 @@ def a_stall_storm_through_the_first_frame():
     board.at(STORM_TUBE_PRESS_MS[0], tube_button=0)
     board.at(STORM_TUBE_PRESS_MS[1], tube_button=1)
     return board.run(STORM_END_MS + frame_ms() + 2000)
+
+
+# The same storm within Task 13's 103 ms bound (fix round 2): every stall of 1-103 ms.
+BOUNDED_STORM_STALLS = storm_stalls(lengths=(1, 1, 2, 3, 16, 30, 50, 80, 97, 103))
+BOUNDED_STORM_END_MS = BOUNDED_STORM_STALLS[-1][1]
+
+
+@scenario("a_stall_storm_within_the_bound")
+def a_stall_storm_within_the_bound():
+    """BOUNDED_STORM_STALLS through the first frames, with the tube-reset button as in the
+    storm above. Within the bound no gap reaches the 250 ms rule, so every abandon gets the
+    LOW and the frame that arms is announced."""
+    board = BoardModel(None, stored_revs=150)
+    for a, b in BOUNDED_STORM_STALLS:
+        board.stall(a, b)
+    board.at(STORM_TUBE_PRESS_MS[0], tube_button=0)
+    board.at(STORM_TUBE_PRESS_MS[1], tube_button=1)
+    return board.run(BOUNDED_STORM_END_MS + 100 + frame_ms() + 2000)
 
 
 @scenario("disarm_then_rearm")

@@ -143,7 +143,8 @@ line's test is added to the task named.
    `now_ms`, so a missed tick never stretches a window. A frame segment is timed from the tick
    that ended the one before it (Task 7 fix round 1, ruling F-R10), and a tick 2 ms or more
    after the one before it abandons the frame and replays it after a LOW and a fresh lead
-   (Task 7 fix round 1b, ruling F-R11a). Tests: Task 1
+   (Task 7 fix round 1b, ruling F-R11a), except in the tail, which it only lengthens (fix
+   round 2, ruling F-R11c). Tests: Task 1
    `test_tick_measures_durations_from_now_ms_not_tick_count`, `tests/test_supervisor_abandon.py`,
    and Task 12's jittered vectors.
 3. **Inputs chattering at the tick rate** (a bouncing float switch, a marginal DIP contact). The
@@ -1261,6 +1262,22 @@ Fault, and reports `AnnouncementUnreadable` for a frame with a pulse or gap more
     end, 5 corners, 3 decoders): 22.6 M decodes, 0 doses, 0 wrong; the replay unannounced
     only at the -40 C slow corner (I-3) and after the 250 ms rule. 2 M in-bound triples: 0.
     M20 (re-anchoring removed) is now equivalent; re-anchoring stays as defence in depth.
+- **Fix round 2 (re-review 1; rulings F-R11b, F-R11c).** F-R11b ratifies the 250 ms gap rule.
+  - N-1, F-R11c: a late tick in the tail does not abandon (`in_the_tail`). Abandoned there, the
+    partial ended in a 300-1400 ms tail closed by the abandon's LOW, and a record that started
+    in the gap three fields from the frame's end read [rev field, flags+1, gen+1] as a frame
+    from before Task 7: (3,F,F,0) read as (1,F,F,None). Re-anchoring can only lengthen the
+    tail, so it is no longer inert (M20 is killed again).
+  - The missing grid: a record that starts in the lead or any gap, crossed with a late tick
+    in every later segment, tail included, at every ms inside it and 1-300 ms past its end,
+    5 corners, 3 decoders: 154.5 M decodes, 0 doses, 0 uL, 0 wrong. The whole-frame grid
+    (22.6 M) and 2 M in-bound triples, re-run under F-R11c: 0, 0, 0.
+  - Known and pinned for a ruling: past Task 13's bound, a gap sent to the lead by the 250 ms
+    rule loses its attempt's announcement, and that attempt can now arm, because a later
+    stall in its tail no longer abandons it (the storm scenario; a strict xfail on
+    `test_every_scenario_has_an_announcement_or_never_arms`). A storm within the bound
+    (`a_stall_storm_within_the_bound`) arms announced.
+  - N-2 is a Task 13 line; N-3 rewords the Task 17 recorder hand-on.
 
 ---
 
@@ -1811,6 +1828,9 @@ field and both values.
 - **Task 7 fix round 1b (ruling F-R11a):** mirror `abandon_frame` and `last_tick_ms`,
   including the LOW counted from the tick its LOW run began and the 250 ms gap rule. Add the
   two abandon scenarios' vectors and stalls past 250 ms in a field gap and the tail.
+- **Task 7 fix round 2 (ruling F-R11c):** mirror `in_the_tail`: a late tick in the tail
+  returns the player unchanged. Include vectors with a late tick inside the tail (2, 725 and
+  1449 ms in) and past its end by 1-300 ms.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1900,6 +1920,18 @@ defined.
   IWDG's timeout, every blocking path (flash erase, ADC, the UART) and the main loop's
   worst-case period must each be shown below 103 ms, or the core must refuse to assert
   ARM_SW on a tick that follows a gap longer than that. Add a test of whichever is chosen.
+- **While a frame plays, no tick is `FRAME_LATE_TICK_MS` (2 ms) or more after the one before
+  it** (Task 7 re-review 1, N-2). Such a tick abandons the frame (rulings F-R11a, F-R11c), so
+  tick punctuality is a liveness requirement: a periodic delay that lands in every lead
+  restarts the lead forever, and the box shows `announcing` and never arms. It fails safe (no
+  Dose, no wrong announcement), but the box is unusable. Show the worst-case main-loop pass
+  (read, `wlj_tick`, write, report) plus interrupt latency under 1 ms while a frame plays; the
+  persist rule (no persist while a frame plays) and the UART by TXE interrupt or DMA remove
+  the two known blockers. On the bench, count late ticks while frames play over at least 100
+  frames (a debug counter is enough). An abandon count on the status line was considered and
+  not added: the line's format is a strict, ordered interface (`status_link._LINE`, read by
+  wl-xcon through Task 17's note), so a new field is an interface change, not a diagnostic;
+  propose it there if the bench count is ever nonzero.
 - **Direct register access** (R4).
 - **Startup order:** `wlj_safe_outputs()` first, then clocks, the time base, and the IWDG.
 - **IWDG:** started before the first tick, with a timeout of at least 200 ms at the fastest LSI.
@@ -2204,8 +2236,10 @@ On-board verification of the flash command is a bring-up step. Task 17 adds it t
   - Task 16, the bring-up lines for the rows Tasks 9, 10 and 13 added, plus the first real
     flash;
   - Task 16 and the wl-sync note's owner (hand-on from Task 7 review 1, I-3): the witness
-    recorder (wl-sync `J5B`) must timestamp to 1 ms or better, and with Task 13's J_edge meet
-    J_edge + r_rec <= 0.6 ms on a 100 ms field gap, or a correct frame reads unreadable;
+    recorder (wl-sync `J5B`) must timestamp finely enough that, with Task 13's J_edge,
+    J_edge + r_rec <= 0.6 ms on a 100 ms field gap (in practice about 0.5 ms or better: a
+    recorder that floors both edges to a 1 ms tick has r_rec up to 1 ms on a duration, which
+    fails it; Task 7 re-review 1, N-3), or a correct frame reads unreadable;
   - Task 12 (floorplan) and Task 14 (chassis): the tube-reset button sits recessed inside the
     lid, reachable only with it open, and the status connector enters with the coaxes;
   - the net-naming note that §4.3's "drives exactly three things" is superseded.

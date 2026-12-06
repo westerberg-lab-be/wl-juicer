@@ -298,15 +298,20 @@ neither is guessable from the line.
 >   stall forged 200 µL (22 ms at HSI16's fast corner; review 1, I-1). **The supervisor now
 >   times every segment from the tick that ended the one before it** (ruling F-R10), and
 >   since fix round 1b **abandons the frame on any late tick** (a tick 2 ms or more after
->   the one before it, ruling F-R11a): after the lead, the line goes LOW for 100 ms in all,
+>   the one before it, ruling F-R11a) **except in the tail**, which a late tick only
+>   lengthens (fix round 2, ruling F-R11c: abandoned there, a record that started inside
+>   the frame read its last three fields, a 300–1400 ms tail and the LOW as an old frame, a
+>   wrong announcement; re-review 1, N-1). Elsewhere, after the lead, the line goes LOW
+>   for 100 ms in all,
 >   closing what was played as an attempt of its own, then a fresh 1450 ms lead and the
 >   whole frame, whose end alone arms. A field or intra-field gap that has already run
 >   250 ms goes straight to the lead instead (its replay's announcement is then lost, never
 >   misread). `tests/test_supervisor_abandon.py` holds a wire model of the rule to
->   `supervisor_tick` on 2000 frames and decodes every segment of all 128 frames abandoned
->   at every ms inside it and 1–300 ms past its end, at DS12991's HSI16 corners: no dose,
->   no volume, no wrong announcement, and the replay announced except where the tolerance
->   budget (§2.2.1) or the 250 ms rule loses it. **A stretched pulse anywhere in the frame makes it
+>   `supervisor_tick` on 2000 frames and decodes every segment of all 128 frames with a late
+>   tick at every ms inside it and 1–300 ms past its end, at DS12991's HSI16 corners, from
+>   records that hold the whole frame and from records that start in its lead or any gap:
+>   no dose, no volume, no wrong announcement, and the replay announced except where the
+>   tolerance budget (§2.2.1) or the 250 ms rule loses it. **A stretched pulse anywhere in the frame makes it
 >   `AnnouncementUnreadable`**
 >   (Jake, §2.2.1), so the ≤ 35 ms premise is gone, and so is any announcement-correctness
 >   residual: a stretched pulse cannot make the decoder announce a wrong configuration
@@ -745,8 +750,8 @@ enforced by the multiplexer, not by firmware discipline.
 > 100 µL at N = 2 at 1 kHz (§2.2). The tail is now at least the largest `T_fault`, a FAULT
 > on its own, and the supervisor times it from the tick that ended the last pulse, so a
 > stall cannot shorten it (Task 7 fix round 1, ruling F-R10); since fix round 1b a late
-> tick abandons the frame and replays it after a LOW and a fresh lead (ruling F-R11a). A
-> frame with any
+> tick abandons the frame and replays it after a LOW and a fresh lead (ruling F-R11a), or,
+> in the tail, only lengthens it (fix round 2, ruling F-R11c). A frame with any
 > out-of-spec pulse or gap is `AnnouncementUnreadable` (§2.2.1), so the premise is gone.
 > It cannot keep the discipline for N-2:
 >
