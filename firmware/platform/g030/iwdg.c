@@ -53,12 +53,26 @@
 #include <stdbool.h>
 
 #include "safe.h"
+#include "wlj_build_id.h" /* WLJ_DEBUG_IWDG_NO_UNLOCK */
 
 #include "stm32g0xx.h"
 
 #define WLJ_IWDG_PR 3u   /* /32 */
 #define WLJ_IWDG_RL 69u
 #define WLJ_IWDG_UPDATE_BOUND_MS 50u
+
+/* Bench negative control only (WLJ_DEBUG_IWDG_LONG=1, which the Makefile allows only with
+ * WLJ_DEBUG=1; Task 13 review 1, M-5): RL 92 is a timeout of 4 x 2^3 x 93 / f_LSI, 87.5 ms at
+ * 34 kHz to 100.9 ms at 29.5 kHz, longer than the 77.97 ms the shipped RL 69 can take from the
+ * gate's sample at most (rule 1), and the read-back agrees with it. So the box arms, and the
+ * deliberate hang must read over 78 ms on the analyser: a row that cannot tell this build from
+ * the shipped one cannot tell a wrong timeout. */
+#define WLJ_IWDG_RL_LONG 92u
+#if WLJ_DEBUG_IWDG_LONG
+#define WLJ_IWDG_RL_PROGRAMMED WLJ_IWDG_RL_LONG
+#else
+#define WLJ_IWDG_RL_PROGRAMMED WLJ_IWDG_RL
+#endif
 
 #define WLJ_IWDG_KEY_START 0xCCCCu
 #define WLJ_IWDG_KEY_UNLOCK 0x5555u
@@ -86,7 +100,7 @@ void wlj_iwdg_start(void)
     IWDG->KR = WLJ_IWDG_KEY_UNLOCK;
 #endif
     IWDG->PR = WLJ_IWDG_PR;
-    IWDG->RLR = WLJ_IWDG_RL;
+    IWDG->RLR = WLJ_IWDG_RL_PROGRAMMED;
 
     uint32_t since = wlj_now_ms();
     while ((IWDG->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) != 0u) {
@@ -96,7 +110,7 @@ void wlj_iwdg_start(void)
     }
     IWDG->KR = WLJ_IWDG_KEY_RELOAD;
     bool took = (IWDG->PR & IWDG_PR_PR) == WLJ_IWDG_PR &&
-                (IWDG->RLR & IWDG_RLR_RL) == WLJ_IWDG_RL;
+                (IWDG->RLR & IWDG_RLR_RL) == WLJ_IWDG_RL_PROGRAMMED;
     if (!took) {
         refuse_to_start();
     }

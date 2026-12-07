@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -117,6 +118,20 @@ def read_symbol(elf: Path, name: str, tmp_path: Path) -> bytes:
     return data[addr - sec["vma"]:addr - sec["vma"] + size]
 
 
+def literal_words(elf: Path, function: str) -> set[int]:
+    """The 32-bit words of `function`'s literal pool, from its disassembly."""
+    out = tool("objdump", "-d", elf)
+    body = out[out.index(f"<{function}>:"):]
+    body = body[:body.index("\n\n")]
+    return {int(w, 16) for w in re.findall(r"\.word\s+0x([0-9a-f]+)", body)}
+
+
+def image_bytes(elf: Path, tmp_path: Path, name: str) -> bytes:
+    raw = tmp_path / f"{name}.bin"
+    tool("objcopy", "-O", "binary", elf, raw)
+    return raw.read_bytes()
+
+
 def berkeley_size(elf: Path) -> tuple[int, int, int]:
     text, data, bss = tool("size", elf).splitlines()[1].split()[:3]
     return int(text), int(data), int(bss)
@@ -190,8 +205,12 @@ def test_the_version_is_embedded_at_its_symbol(elf, tmp_path):
     assert (addr, size) == (FW_ID_ADDR, FW_ID_BYTES)
     assert next(s for s in sections(elf) if s["name"] == ".fw_id")["vma"] == FW_ID_ADDR
     fw_id = read_symbol(elf, "wlj_fw_id", tmp_path)
-    assert fw_id.startswith(b"WLJFW1:0.0.0-dev+"), fw_id
     text = fw_id.rstrip(b"\0")
+    # Task 16's dev form, .dirty when a tracked file differs from HEAD (review 1, M-6)
+    head = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=FIRMWARE,
+                          capture_output=True, text=True, check=True).stdout.strip()
+    dirty = subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=FIRMWARE).returncode
+    assert text == f"WLJFW1:0.0.0-dev+{head}{'.dirty' if dirty else ''}".encode(), fw_id
     assert b"\0" not in text and re.fullmatch(rb"WLJFW1:[0-9A-Za-z.+_-]{1,32}", text), fw_id
 
 
@@ -393,7 +412,34 @@ def test_the_firmware_never_sets_the_iwdg_debug_freeze():
     the one OpenOCD sets)."""
     for path in sorted(PLATFORM.glob("*.[ch]")):
         src = code(path)
-        assert not re.search(r"DBG_IWDG_STOP|APBFZ|APB_FZ|DBG->|0x4001580", src), path.name
+        assert not re.search(r"DBG_IWDG_STOP|APBFZ|APB_FZ|DBG->|DBG_BASE|0x4001580", src), \
+            path.name
+
+
+DBG_BLOCK = (0x4001_5800, 0x4001_5C00)   # RM0454 Rev 5 Table 6: DBG, 1 KB at 0x4001 5800
+
+
+@needs_arm
+def test_no_word_in_the_image_addresses_the_dbg_block(elf, tmp_path):
+    """Task 13 review 1, I-3: however a DBG access is spelled (DBG_BASE + 8u, PERIPH_BASE +
+    0x15808u), a Cortex-M0+ reaches the address through a word in flash. No aligned word of
+    the loaded image falls in the DBG block, so no code can write DBG_APB_FZ1."""
+    data = image_bytes(elf, tmp_path, "image")
+    words = [int.from_bytes(data[i:i + 4], "little") for i in range(0, len(data) - 3, 2)]
+    hits = [hex(w) for w in words if DBG_BLOCK[0] <= w < DBG_BLOCK[1]]
+    assert not hits, hits
+
+
+@needs_arm
+def test_the_init_array_hook_is_one_return(elf):
+    """main.c's empty __libc_init_array (the startup calls it; juicer.ld asserts the arrays it
+    would walk are empty) is a lone `bx lr`, so nothing can run before main."""
+    addr, size, _ = symbols(elf)["__libc_init_array"]
+    assert size == 2
+    out = tool("objdump", "-d", "--no-show-raw-insn", elf)
+    body = out[out.index("<__libc_init_array>:"):].split("\n\n")[0].splitlines()[1:]
+    insns = [line.split("\t", 1)[1].split() for line in body if ":\t" in line]
+    assert insns == [["bx", "lr"]], body
 
 
 # ---------------------------------------------------------------------------
@@ -467,3 +513,105 @@ def test_the_bench_hooks_build_only_into_a_debug_image(elf, tmp_path):
     r = make_target(tmp_path, WLJ_DEBUG="1", WLJ_DEBUG_IWDG_NO_UNLOCK="1")
     assert r.returncode == 0 and "warning" not in (r.stdout + r.stderr).lower(), r.stderr
     assert hooks <= set(symbols(tmp_path / "target" / "juicer.elf"))
+
+
+@needs_arm
+def test_a_release_build_after_a_debug_build_in_one_directory_is_the_release_image(elf,
+                                                                                    tmp_path):
+    """Task 13 review 1, I-1: the debug flags reach the code only through the generated
+    wlj_build_id.h, so a plain `make target` after a debug build in the same directory
+    rebuilds what reads them. The release that follows has the 0x5555 unlock and no bench
+    hook, and is byte for byte the image built fresh (the module's `elf`)."""
+    shared = tmp_path / "shared"
+    debug = make_target(shared, WLJ_DEBUG="1", WLJ_DEBUG_IWDG_NO_UNLOCK="1")
+    assert debug.returncode == 0, debug.stderr
+    debug_elf = shared / "target" / "juicer.elf"
+    assert 0x5555 not in literal_words(debug_elf, "wlj_iwdg_start")
+    assert {"wlj_debug_hang", "wlj_debug_stall_ms"} <= set(symbols(debug_elf))
+    release = make_target(shared)
+    assert release.returncode == 0, release.stderr
+    assert 0x5555 in literal_words(debug_elf, "wlj_iwdg_start")
+    assert not {"wlj_debug_hang", "wlj_debug_stall_ms"} & set(symbols(debug_elf))
+    assert image_bytes(debug_elf, tmp_path, "after") == image_bytes(elf, tmp_path, "fresh")
+
+
+@needs_arm
+@pytest.mark.parametrize("variables, message", [
+    ({"WLJ_DEBUG": "2"}, "must be 0 or 1"),
+    ({"WLJ_DEBUG_IWDG_NO_UNLOCK": "yes"}, "must be 0 or 1"),
+    ({"WLJ_DEBUG": "1", "WLJ_DEBUG_IWDG_LONG": "2"}, "must be 0 or 1"),
+    ({"WLJ_DEBUG_IWDG_NO_UNLOCK": "1"}, "need WLJ_DEBUG=1"),
+    ({"WLJ_DEBUG_IWDG_LONG": "1"}, "need WLJ_DEBUG=1"),
+])
+def test_the_target_refuses_a_debug_flag_it_cannot_honour(tmp_path, variables, message):
+    """Each flag 0 or 1; an IWDG negative control only in a debug build, never a release."""
+    r = make_target(tmp_path, **variables)
+    assert r.returncode != 0 and message in r.stderr, r.stderr
+
+
+@needs_arm
+def test_the_long_reload_control_builds_with_rl_92(tmp_path):
+    """Review 1, M-5: WLJ_DEBUG=1 WLJ_DEBUG_IWDG_LONG=1 programs and reads back RL 92."""
+    r = make_target(tmp_path, WLJ_DEBUG="1", WLJ_DEBUG_IWDG_LONG="1")
+    assert r.returncode == 0 and "warning" not in (r.stdout + r.stderr).lower(), r.stderr
+    out = tool("objdump", "-d", "--no-show-raw-insn", tmp_path / "target" / "juicer.elf")
+    body = out[out.index("<wlj_iwdg_start>:"):].split("\n\n")[0]
+    assert re.search(r"movs\s+r\d+, #92\b", body) and not re.search(r"#69\b", body)
+
+
+
+# ---------------------------------------------------------------------------
+# The read and the tick against the write's phase (review 1, I-2; ruling F-R23)
+# ---------------------------------------------------------------------------
+
+def load_wcet():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("wcet", FIRMWARE / "tools" / "wcet.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["wcet"] = module      # dataclasses look their module up there
+    spec.loader.exec_module(module)
+    return module
+
+
+CYCLES_PER_US = 16                     # HSI16, 0 wait states (RM0454 Rev 5 Table 10)
+WRITE_PHASE_US = 750
+
+
+@needs_arm
+def test_the_cycle_bound_counts_known_code_exactly(elf):
+    """firmware/tools/wcet.py's timings on code short enough to count by hand: the kick is two
+    literal loads, a store and a return (2 + 2 + 2 + 2); the empty init hook one return."""
+    wcet = load_wcet()
+    assert wcet.bound_cycles(str(elf), ["wlj_iwdg_kick", "__libc_init_array"]) == {
+        "wlj_iwdg_kick": 8, "__libc_init_array": 2}
+
+
+@needs_arm
+def test_every_loop_the_tick_reaches_has_a_stated_bound(elf):
+    """The tool stops at a loop LOOP_BOUNDS does not bound; the tick, and libgcc under it,
+    bound to a finite figure, and the CRC-8 is a table (no bitwise loop in wlj_format_report's
+    reach is left unbounded)."""
+    wcet = load_wcet()
+    loops = wcet.survey(str(elf), ["wlj_tick"])
+    assert not [line for line in loops if line.split()[0].startswith("crc8")], loops
+    assert wcet.bound_cycles(str(elf), ["wlj_tick"])["wlj_tick"] > 0
+
+
+@needs_arm
+def test_a_loop_without_a_stated_bound_stops_the_tool(elf, monkeypatch):
+    wcet = load_wcet()
+    monkeypatch.delitem(wcet.LOOP_BOUNDS, "put_u32")
+    with pytest.raises(ValueError, match="put_u32"):
+        wcet.bound_cycles(str(elf), ["wlj_tick"])
+
+
+@needs_arm
+@pytest.mark.xfail(strict=True, reason=(
+    "Task 13 review 1, I-2, open: the static bound of wlj_tick on the shipped -Os image is "
+    "about 11.7 ms with the status line formatted in the tick, and about 0.56 ms with it "
+    "moved after the kick; ruling F-R23 needs <= 375 us. Awaiting the coordinator's ruling."))
+def test_the_read_and_the_tick_take_at_most_half_the_write_phase(elf):
+    """Ruling F-R23: a static worst case for the read and wlj_tick, libgcc included, at 16 MHz
+    and 0 wait states, leaves at least 2x margin to the 750 us phase."""
+    bound = load_wcet().bound_cycles(str(elf), ["wlj_tick"])["wlj_tick"]
+    assert bound <= WRITE_PHASE_US // 2 * CYCLES_PER_US, f"{bound / CYCLES_PER_US:.0f} us"

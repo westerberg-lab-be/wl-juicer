@@ -9,7 +9,10 @@
  * holds. The reset re-runs start-up: safe outputs first, and a
  * re-announcement before any arm (ruling F-R12a: the first attempt after a reset never arms).
  *
- * Every other exception and interrupt stays at Default_Handler: none is enabled.
+ * Every other exception and interrupt stays at Default_Handler: none is enabled, and SVC,
+ * PendSV and SysTick are never raised. That, and its bound of one IWDG timeout, is accepted
+ * only while no IRQ is enabled (Task 13 review 1, M-1): the task that enables the first one
+ * (Task 14's UART) gives every exception and IRQ it does not use a handler like these.
  */
 #include "safe.h"
 

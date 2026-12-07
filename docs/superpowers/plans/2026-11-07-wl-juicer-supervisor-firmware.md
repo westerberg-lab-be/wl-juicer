@@ -2392,6 +2392,31 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
 - **Task 6 review 1:** a full-length line (208 bytes since Step 9e, about 18.1 ms at 115200 8N1) must finish
   sending in under 50 ms, the line spacing; and the line is copied into the send buffer, so the
   next tick's formatting never overwrites a line still being sent.
+- **Task 13 review 1 (carried here by ruling F-R23):**
+  - **M-1, the first interrupt.** When this task enables its first IRQ (the UART's TXE, or its
+    DMA), give SVC, PendSV, SysTick and every IRQ it does not use a strong handler in `fault.c`
+    that puts the outputs safe and then resets, as HardFault and NMI do. Until then the
+    vendored `Default_Handler` spins with the outputs as they were until the IWDG ends it, up
+    to 76 ms; that is accepted only while no IRQ is enabled.
+  - **M-3, J_edge and interrupts.** Mask interrupts (`__disable_irq`) from the last phase poll
+    in `wlj_wait_for_phase` through the one `BSRR` store, a few cycles, and re-enable them
+    after. Otherwise an interrupt there delays the edge and is not counted in
+    `wlj_pass_stats.late_writes`.
+  - **M-4, the kick before the report.** Extend `tests/test_firmware_build.py`'s
+    `test_the_pass_ticks_once_a_new_millisecond_and_kicks_after_the_write` (or Step 2's test
+    below) so that `wlj_iwdg_kick` must come before the UART send.
+  - **The bench toggle.** Reserve one spare GPIO in `pins.h` as `WLJ_BENCH_TOGGLE`, driven 0 by
+    `wlj_safe_outputs` and toggled, in `WLJ_DEBUG` builds only, at the gate's sample in the read
+    and at the IWDG kick. Parent §12's rows "the gate is never unread for 103 ms", "the
+    deliberate hang" and "CFG_PULSE's edges" cannot be run without it. The pad, its test point
+    and the generator change are hardware's, queued as main-plan Step 9j and on the Step 9g
+    round 2 PCBWay gate list: take the pad Step 9j assigns; do not touch `hardware/` here.
+  - **I-2, the read's cycles.** The read must be its own function the linker keeps (not
+    inlined into `main`), and `firmware/tools/wcet.py` must bound it with the tick: the sum at
+    most half `WLJ_WRITE_PHASE_US` (ruling F-R23, `test_the_read_and_the_tick_take_at_most_half_
+    the_write_phase`). The tool counts no peripheral wait: add the APB bridge's cycles for every
+    register access the read makes, the DIP read's 48 or more 1 µs phases, and the ADC's
+    conversion waits, cited from RM0454 and DS12991.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -2449,7 +2474,13 @@ re-made there.
     `wlj_flash_ops_t`.
 - **Produces in Python** (`firmware/tools/counter_log.py`):
   - `decode_counter_log(region: bytes, page_size: int = 2048) -> LogContents`;
-  - `FLASH_ENDURANCE_CYCLES`, the DS12991 figure Task 13 Step 1 confirmed, cited.
+  - `FLASH_ENDURANCE_CYCLES = 1000`, DS12991 Rev 6 Table 42 (NEND, 1 kcycle a page over the
+    operating temperature range), which Task 13 Step 1 confirmed. **The margin is thin (Task 13
+    review 1):** at `REVS_PERSIST_EVERY` = 100 and the endurance test's load (3650 sessions of
+    10 000 revolutions) the log takes about 365 000 `R` appends; at 254 `R` slots a page that is
+    about 1437 erases over the two pages, about 720 a page, 72 % of 1000. The endurance test
+    must count the header and the `S`/`G` records each rollover rewrites as well, not only the
+    `R` slots.
 
 **Format (decided here):**
 - **The record:** 8 bytes, little-endian: `value u32`, `type u8` (`'H'` header, `'R'` revs, `'S'`
@@ -2481,6 +2512,9 @@ re-made there.
 - **Task 6 review 1:** report a failed flash write on the line as `revs=<n>,unsaved`, and raise
   `status_link.REPORT_MAX_LEN` to 256 in the same change. The real limit is about 576 bytes,
   what 115200 8N1 sends in 50 ms.
+- **Task 13 review 1, M-4:** extend the pass-order test so that `wlj_iwdg_kick` must also come
+  before `wlj_log_append`. A kick after the persist breaks rule 1 (about 119.5 ms from the
+  gate's sample to a reset, against 103 ms).
 
 - [ ] **Step 1: Write the failing tests.** They use ctypes over a fake flash that enforces
   program-once-per-erase and counts erases.
@@ -2610,6 +2644,9 @@ def test_the_readback_version_must_match(): assert "does not match" in run_with(
 - [ ] **Step 4: Rewrite `firmware/README.md`**
   - **What it is**, and the boundary rule (kept from the old README, with "Python" now "the C core
     mirrored from supervisor.py").
+  - **The operating range, 0–85 °C at the MCU** (parent spec §4.3; Task 13 review 1): HSI16's
+    error over that range uses 1.885 ms of the announcement's 2.5 ms tolerance; a box colder
+    than 0 °C loses every announcement (fail safe).
   - **The layout.**
   - **Build and host tests:** `make -C firmware host target`, `pytest tests/test_c_core_*.py`.
   - **Flashing:** one command, what it refuses and why, dev mode, and the generation-0 warning.

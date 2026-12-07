@@ -28,8 +28,8 @@
  *     and then writes CFG_PULSE_MCU and ARM_SW_MCU in one BSRR store. Written straight after
  *     the tick, CFG_PULSE's edges would lag the millisecond by the read and the tick, whose
  *     length varies (a tick that formats a 208-byte line and its CRC is longer than one that
- *     does not; by how much is unmeasured), and that spread is J_edge, which clock.c's budget 2 holds to about
- *     0.1 ms with an integer-millisecond recorder (wl_juicer/witness.py). At a fixed phase
+ *     does not), and that spread is J_edge, which clock.c's budget 2 holds to about 0.1 ms
+ *     with an integer-millisecond recorder (wl_juicer/witness.py). At a fixed phase
  *     J_edge is one poll of the timer, a few microseconds, while the read and the tick finish
  *     before the phase; a pass that reaches it late is counted (wlj_pass_stats.late_writes).
  *     The two pins stay in one store, so ARM and CFG never change apart: a CFG edge a moment
@@ -95,7 +95,11 @@ static const wlj_build_t build = {
 /* The write's phase in each millisecond. The read and the tick must finish before it on every
  * pass while a frame plays (the bench row counts the passes that do not); the kick, the report
  * (a copy into the UART's buffer, Task 14) and the poll for the next millisecond fit in the
- * 250 us after it. Task 14 sets the figure against the measured read. */
+ * 250 us after it. Ruling F-R23 asks for a static worst case of the read and the tick of at
+ * most half the phase, 375 us at 16 MHz: firmware/tools/wcet.py computes it from the image,
+ * libgcc included. It does not hold yet: the tick bounds far over it, and
+ * tests/test_firmware_build.py marks its test an expected failure until a ruling on Task 13
+ * review 1, I-2 says how the status line's formatting leaves the pass. */
 #define WLJ_WRITE_PHASE_US 750u
 
 /* ---- bench counters, read over SWD -------------------------------------------------------- */
