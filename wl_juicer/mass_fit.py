@@ -167,6 +167,10 @@ def fit_doses(
         ITI 2.0 s  115 mg                        242 mg
         ITI 5.0 s  110 mg                        188 mg
 
+    17 mg was the twin build's differential figure. The single cell built under
+    ruling R-M1 is ~12 mg per sample (class), between the two columns, and its
+    band was not measured.
+
     Below that band a spurious shift is absorbed silently. That is acceptable
     only because it is not what this guard is for: SS3.3's re-tare follows a
     REFILL of a 1 L reservoir, so it is hundreds of grams. Checked at 5 g, 50 g

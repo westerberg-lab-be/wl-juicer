@@ -43,7 +43,8 @@ class FaultCode(Enum):
     WARMING_UP = -4.5
     TARING = -4.0
     CELL_W_FAULT = -3.5
-    CELL_R_FAULT = -3.0
+    CELL_R_FAULT = -3.0      # twin mode only (ruling R-M1): reserved, and never
+                             # emitted in single mode, where channel R is not read
     REFILL_RETARE = -2.5
     DISPLAY_BUTTON = -2.0
     MOUNT_SHIFTED = -1.5
