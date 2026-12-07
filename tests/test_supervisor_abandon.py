@@ -15,6 +15,7 @@ two to each other on ticked frames; the sweeps then decode the model's wires, wh
 nothing to build, where ticking every frame every ms through supervisor_tick would take days.
 """
 import random
+import re
 from dataclasses import replace
 
 import pytest
@@ -45,6 +46,7 @@ from wl_juicer.witness import (
     volume_ul,
 )
 
+from tests.ccore import FIRMWARE
 from tests.supervisor_board import (
     ARMED_MS,
     BATTERY_FIRST_OK_MS,
@@ -1101,9 +1103,25 @@ def test_a_kick_after_the_persist_breaks_rule_1():
 # attempt's own, and it is the configuration the status line reports at the arm.
 ATTRIBUTION_WINDOW_MS = max(frame_ms_of(s) for s in ALL_SHAPES)   # 3980 ms: (4, T, T, 7)
 CLOCK_ALIGNMENT_TOLERANCE_MS = 250       # wl-xcon's clock against the witness record's
-# A status line goes out at once on a change, but never less than 50 ms after the last
-# (REPORT_MIN_SPACING_MS), and takes up to REPORT_MAX_LEN bytes at 115200 8N1 on the wire.
-STATUS_EDGE_LAG_MAX_MS = REPORT_MIN_SPACING_MS + REPORT_MAX_LEN * 10 / 115.2
+# The box's lag from an ARM edge to the end of the status line that shows it (Task 15 review 1,
+# M-2; ruling F-R28: the box, not only the wire). A line is due at once on a change, but never
+# less than 50 ms after the last (REPORT_MIN_SPACING_MS), and only once the last line is free.
+# The core formats WLJ_REPORT_CHUNK bytes a pass (ruling F-R24), so a line of REPORT_MAX_LEN
+# bytes (the cap; the longest the core makes is 216) is free ceil(256 / 5) + 1 = 53 passes after
+# its tick, its last block on the wire 0.43 ms later: LINE_MS. The DMA keeps up with the
+# formatting (11.5 bytes a ms at 115 200 8N1 against 5). So the line showing the edge starts at
+# most max(spacing, LINE_MS) after it (the line before it, due up to then, still in progress)
+# and ends LINE_MS later; and one persist stall can fall in either line, since Task 15 also on
+# the arming tick: the append's flash time at Table 41's maxima (40.5 ms) and its CPU, which
+# tests/test_firmware_build.py bounds under 2 ms (1.28 ms in the image); the passes around it
+# are counted in LINE_MS. Two persists are at least 100 revolutions apart, so one stall.
+# 149.4 ms in all (72.2 when this counted the wire alone).
+REPORT_CHUNK = int(re.search(r"#define WLJ_REPORT_CHUNK (\d+)u",
+                             (FIRMWARE / "core" / "wlj_core.h").read_text())[1])
+LINE_MS = (-(-REPORT_MAX_LEN // REPORT_CHUNK) + 1) * 1.0 + REPORT_CHUNK * 10 / 115.2
+APPEND_CPU_MAX_MS = 2.0
+PERSIST_STALL_MS = PASS_STEP_MAX_MS["persist"] + APPEND_CPU_MAX_MS
+STATUS_EDGE_LAG_MAX_MS = max(REPORT_MIN_SPACING_MS, LINE_MS) + LINE_MS + PERSIST_STALL_MS
 
 
 def attributed(events, edge_ms, window_ms=ATTRIBUTION_WINDOW_MS):
@@ -1170,8 +1188,11 @@ def test_f_r16b_the_window_holds_the_arming_announcement_and_no_older_one():
     newest_true = (max(fm) - LEAD) * slow + STATUS_EDGE_LAG_MAX_MS + CLOCK_ALIGNMENT_TOLERANCE_MS
     oldest_other = (min(fm) + min(fm) - LEAD) * fast - CLOCK_ALIGNMENT_TOLERANCE_MS
     # 2922: Step 9e's `packs=` took REPORT_MAX_LEN 192 -> 208, +1.4 ms on the wire (was 2921);
-    # 2926: Task 15's `,unsaved` raised the cap to 256, +4.2 ms more.
-    assert round(newest_true) == 2926 and round(oldest_other) == 5110
+    # 2926: Task 15's `,unsaved` raised the cap to 256, +4.2 ms more; 3004: Task 15 review 1,
+    # M-2 (ruling F-R28), the lag modelled on the box (the chunked formatting, the line before,
+    # a persist stall: 149.4 ms, was 72.2 on the wire alone). 976 ms inside the window.
+    assert round(STATUS_EDGE_LAG_MAX_MS, 1) == 149.4 and REPORT_CHUNK < 115.2 / 10
+    assert round(newest_true) == 3004 and round(oldest_other) == 5110
     assert newest_true < ATTRIBUTION_WINDOW_MS < oldest_other
     assert CLOCK_ALIGNMENT_TOLERANCE_MS < 2000 / 4          # "well under 2 s"
 

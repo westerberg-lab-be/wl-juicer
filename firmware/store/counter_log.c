@@ -130,6 +130,7 @@ int wlj_log_mount(wlj_log_t *log, const wlj_flash_ops_t *ops, wlj_log_contents_t
     log->page = 0u;
     log->generation = 0u;
     log->next = 0u;
+    log->pad_pending = false;
     no_latest(&log->latest);
     out->revs = 0u;
     out->fw_semver = 0u;
@@ -153,22 +154,26 @@ int wlj_log_mount(wlj_log_t *log, const wlj_flash_ops_t *ops, wlj_log_contents_t
     log->has_page = true;
     log->page = page;
     log->generation = gen[page];
-    /* Every slot is looked at. The free slot is the one after the last that is not erased: an
-     * erased slot before it is a program that failed and left it so (counter_log.h, a failed
-     * write), and the records after it stand. */
-    uint32_t next = 1u;
+    /* Every slot is looked at. An erased slot before the last written one is a program that
+     * failed and left it so (counter_log.h, a failed write), and the records after it stand.
+     * The slot after the last that is not erased is the GUARD: it may be a program cut so early
+     * that it reads erased while its ECC bits are part-written. The first append after this
+     * mount fills it with the pad, then writes its record past it (Task 15 review 1, M-1;
+     * ruling F-R28; counter_log.h). */
+    uint32_t last = 0u; /* the header */
     for (uint32_t k = 1u; k < slots; k++) {
         slot_t s;
         read_slot(ops, page, k, &s);
         if (!s.erased) {
-            next = k + 1u;
+            last = k;
         }
         if (!s.valid) {
             continue;
         }
         note(&log->latest, s.type, s.value);
     }
-    log->next = next;
+    log->next = last + 1u;
+    log->pad_pending = log->next < slots;
     const wlj_log_latest_t *l = &log->latest;
     out->revs = l->has_revs ? l->revs : 0u;
     out->fw_known = l->has_semver && l->has_git;
@@ -220,6 +225,7 @@ static int roll_over(wlj_log_t *log, const wlj_log_latest_t *latest)
     log->page = page;
     log->generation = generation;
     log->next = slot;
+    log->pad_pending = false; /* a page this boot erased has no cut program in it */
     return WLJ_LOG_OK;
 }
 
@@ -232,6 +238,15 @@ int wlj_log_append(wlj_log_t *log, uint8_t type, uint32_t value)
     }
     wlj_log_latest_t latest = log->latest;
     note(&latest, type, value);
+    if (log->has_page && log->pad_pending) {
+        /* The guard slot, once a boot: all zeros, which a slot never reads as when erased or
+         * valid, and which RM0454 Sec.3.3.8 allows over any earlier, part-written, content. Its
+         * result does not matter: the slot is spent either way. */
+        log->pad_pending = false;
+        (void)log->ops->program64(log->ops->ctx,
+                                  flash_addr(slot_ptr(log->ops, log->page, log->next)), 0u);
+        log->next++;
+    }
     if (!log->has_page || log->next >= slots_per_page(log->ops)) {
         return roll_over(log, &latest);
     }

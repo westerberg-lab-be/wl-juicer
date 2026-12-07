@@ -6,6 +6,8 @@
  *   harness_flash program <addr hex> <value hex> <busy accesses, -1 for ever> <SR error bits hex>
  *   harness_flash nmi <FLASH_ECCR hex>
  *   harness_flash mount <slot whose read raises the ECC NMI, -1 none> <SYSF_ECC 0|1>
+ *                       <slot whose read is a corrected single-bit error, -1 none, -2 one
+ *                        latched in the code before the mount>
  *
  * The model: KEY1 then KEY2 into KEYR clears LOCK; any other key, or a key while unlocked, is
  * the sequence error that locks FLASH_CR until reset and raises a HardFault (KEYFAULT). A write
@@ -19,7 +21,9 @@
  * `mount` fills the region with a page 0 whose header is generation 1 and whose slots 1-3 are R
  * records of 100, 200 and 300, and mounts it through wlj_flash_log_mount; the chosen slot's read
  * raises the NMI (at the barrier after it), which is answered as fault.c's NMI_Handler does:
- * NMI RETURNS, or NMI RESET. Then REVS <n>.
+ * NMI RETURNS, or NMI RESET. Then REVS <n>. FLASH_ECCR latches as RM0454 Sec.3.3.3 says: "While
+ * ECCC or ECCD is set, FLASH_ECCR is not updated if a new ECC error occurs"; the NMI is raised
+ * all the same (Task 15 review 1, I-1, its case (a)).
  */
 #include <setjmp.h>
 #include <stdio.h>
@@ -137,7 +141,15 @@ volatile uint32_t *mock_flash_word(uint32_t addr)
 
 /* mount's NMI: the read of slot `ecc_slot` raises it, at the barrier read_failed puts after the
  * slot's loads (the 2 headers first, then slots 1.. of page 0). */
-static int ecc_slot = -1, ecc_sysf, barriers;
+static int ecc_slot = -1, ecc_sysf, eccc_slot = -1, barriers;
+
+/* An ECC error at a main-flash address, latched only if ECCC and ECCD are both clear. */
+static void latch(uint32_t flags, uint32_t addr)
+{
+    if ((hw_eccr & (FLASH_ECCR_ECCC | FLASH_ECCR_ECCD)) == 0u) {
+        hw_eccr = flags | ((addr - 0x08000000u) / 8u);
+    }
+}
 static jmp_buf reset;
 
 void mock_dsb(void)
@@ -145,9 +157,12 @@ void mock_dsb(void)
     flush(0);
     int slot_now = barriers < 2 ? (barriers == 0 ? 0 : 256) : barriers - 1;
     barriers++;
+    if (eccc_slot >= 0 && slot_now == eccc_slot) {
+        latch(FLASH_ECCR_ECCC, LOG_START + (uint32_t)eccc_slot * 8u);
+    }
     if (ecc_slot >= 0 && slot_now == ecc_slot) {
-        hw_eccr = FLASH_ECCR_ECCD | (ecc_sysf ? FLASH_ECCR_SYSF_ECC : 0u)
-                  | ((LOG_START + (uint32_t)ecc_slot * 8u - 0x08000000u) / 8u);
+        latch(FLASH_ECCR_ECCD | (ecc_sysf ? FLASH_ECCR_SYSF_ECC : 0u),
+              LOG_START + (uint32_t)ecc_slot * 8u);
         /* fault.c's NMI_Handler */
         if (wlj_flash_ecc_nmi()) {
             printf("NMI RETURNS\n");
@@ -198,9 +213,13 @@ int main(int argc, char **argv)
     } else if (strcmp(argv[1], "nmi") == 0 && argc == 3) {
         hw_eccr = (uint32_t)strtoul(argv[2], NULL, 16);
         r = wlj_flash_ecc_nmi() ? 1 : 0;
-    } else if (strcmp(argv[1], "mount") == 0 && argc == 4) {
+    } else if (strcmp(argv[1], "mount") == 0 && argc == 5) {
         ecc_slot = atoi(argv[2]);
         ecc_sysf = atoi(argv[3]);
+        eccc_slot = atoi(argv[4]);
+        if (eccc_slot == -2) {
+            latch(FLASH_ECCR_ECCC, 0x08000100u); /* a corrected code fetch since reset */
+        }
         memset(region, 0xFF, 2 * 2048);
         put(region, 0u, WLJ_LOG_TYPE_HEADER, 1u);
         put(region, 1u, WLJ_LOG_TYPE_REVS, 100u);

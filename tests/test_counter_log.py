@@ -5,8 +5,11 @@ the wait a persist can make through back-to-back frames (Task 4 review 1, H-1 (d
 
 The model flash (Flash below) enforces what the STM32G030's does (RM0454 Rev 5 Sec.3.3.8): a
 double word is programmed once after an erase (a second program of a word not all 0xFF is
-refused, as PROGERR, and counted as a violation), at a double-word address, inside the region.
-A slot whose read raises a double ECC error is in `unreadable`, which read_failed reports.
+refused, as PROGERR, and counted as a violation, unless its data is zero, which the RM allows),
+at a double-word address, inside the region. A slot whose read raises a double ECC error is in
+`unreadable`, which read_failed reports. A slot in `torn_ff` is a program cut so early that it
+still reads all 0xFF while its ECC bits are part-written (Task 15 review 1, M-1): programming it
+again succeeds, and leaves it unreadable.
 """
 from __future__ import annotations
 
@@ -79,12 +82,14 @@ def lib():
 class Flash:
     """The log's two pages, and the ops wlj_log_mount is given over them."""
 
-    def __init__(self, lib, image: bytes | None = None, unreadable=(), ecc=True):
+    def __init__(self, lib, image: bytes | None = None, unreadable=(), ecc=True, torn_ff=()):
         self.lib = lib
         self.mem = ctypes.create_string_buffer(image if image is not None else b"\xff" * 2 * PAGE,
                                                2 * PAGE)
         self.base32 = ctypes.addressof(self.mem) & 0xFFFF_FFFF
         self.unreadable = set(unreadable)
+        self.torn_ff = set(torn_ff)
+        self.ff_cut_at: set[int] = set()         # a program here is cut, leaving it torn_ff
         self.erases = [0, 0]
         self.erase_calls = self.program_calls = 0
         self.violations: list[str] = []
@@ -114,6 +119,7 @@ class Flash:
             return 1
         ctypes.memset(ctypes.addressof(self.mem) + off, 0xFF, PAGE)
         self.unreadable -= set(range(off, off + PAGE))
+        self.torn_ff -= set(range(off, off + PAGE))
         self.erases[off // PAGE] += 1
         self.trace.append(("erase", off))
         return 0
@@ -125,14 +131,22 @@ class Flash:
         if off % 8 or off >= 2 * PAGE:
             self.violations.append(f"program at {off:#x}")
             return 1
-        if ctypes.string_at(ctypes.addressof(self.mem) + off, 8) != ERASED8:
+        now = ctypes.string_at(ctypes.addressof(self.mem) + off, 8)
+        if now != ERASED8 and value != 0:
             self.violations.append(f"program of a written double word at {off:#x}")
+            return 1
+        if off in self.ff_cut_at:
+            self.ff_cut_at.discard(off)
+            self.torn_ff.add(off)
             return 1
         if self.fail_program:
             self.fail_program -= 1
             if self.half_on_fail:
                 ctypes.memmove(ctypes.addressof(self.mem) + off, data[:4], 4)
             return 1
+        if off in self.torn_ff:                  # it takes, and reads back unreadable
+            self.torn_ff.discard(off)
+            self.unreadable.add(off)
         ctypes.memmove(ctypes.addressof(self.mem) + off, data, 8)
         self.trace.append(("program", off, data))
         return 0
@@ -311,84 +325,194 @@ def apply(image: bytearray, op) -> None:
 
 
 def cut_images(op, image: bytes, rng):
-    """(name, image, unreadable offsets) for op cut part-way, from the image before it."""
+    """(name, image, unreadable offsets, torn_ff offsets) for op cut part-way, from the image
+    before it."""
     out = []
     if op[0] == "program":
         off, data = op[1], op[2]
         half = bytearray(image)
-        half[off:off + 4] = data[:4]
-        out.append(("half", bytes(half), ()))
+        half[off:off + 4] = bytes(a & b for a, b in zip(half[off:off + 4], data[:4]))
+        out.append(("half", bytes(half), (), ()))
         bits = bytearray(image)
-        bits[off:off + 8] = bytes(d | rng.getrandbits(8) for d in data)
-        out.append(("some bits", bytes(bits), ()))
+        bits[off:off + 8] = bytes(a & (d | rng.getrandbits(8))
+                                  for a, d in zip(bits[off:off + 8], data))
+        out.append(("some bits", bytes(bits), (), ()))
         whole = bytearray(image)
-        whole[off:off + 8] = data
-        out.append(("ecc", bytes(whole), (off,)))
-        out.append(("half, ecc", bytes(half), (off,)))
+        whole[off:off + 8] = bytes(a & d for a, d in zip(whole[off:off + 8], data))
+        out.append(("ecc", bytes(whole), (off,), ()))
+        out.append(("half, ecc", bytes(half), (off,), ()))
+        if image[off:off + 8] == ERASED8:
+            out.append(("reads erased", image, (), (off,)))
     else:
         off = op[1]
         half = bytearray(image)
         half[off:off + PAGE // 2] = b"\xff" * (PAGE // 2)
-        out.append(("half", bytes(half), ()))
+        out.append(("half", bytes(half), (), ()))
         noisy = bytearray(image)
         for i in range(off, off + PAGE):
             noisy[i] = rng.choice((0xFF, noisy[i], rng.getrandbits(8)))
-        out.append(("noise", bytes(noisy), ()))
-        out.append(("half, header ecc", bytes(half), (off,)))
+        out.append(("noise", bytes(noisy), (), ()))
+        out.append(("half, header ecc", bytes(half), (off,), ()))
     return out
 
 
-@pytest.fixture(scope="module")
-def two_rollovers(lib):
-    """The ops of a boot's identity and enough appends of the count to roll over twice past the
-    first page, each tagged with the count before its append and the count it appends."""
-    f = Flash(lib)
-    f.mount()
-    tagged, committed = [], 0
-    appends = [(S, IDENTITY[0]), (G, IDENTITY[1])] + [(R, 100 * k)
-                                                     for k in range(1, 2 * SLOTS + 20)]
-    for t, v in appends:
-        start = len(f.trace)
+OLD_IDENTITY = py.fw_identity("1.3.9+0fedcba")
+
+
+def run_sequence(lib, start: Flash, steps):
+    """Runs steps ("mount",) or (type, value) on `start`, already mounted; returns its ops, each
+    tagged (op, revs before, revs after, fw before, fw after) for the append it belongs to, and
+    the image it started from."""
+    image = start.image()
+    f, tagged = start, []
+    contents = f.mount()[1]
+    revs, fw = contents.revs, contents.fw
+    s_, g_ = fw if fw else (None, None)
+    for step in steps:
+        if step == ("mount",):
+            assert f.mount()[0] == OK
+            continue
+        t, v = step
+        first = len(f.trace)
         assert f.append(t, v) == OK
-        after = v if t == R else committed
-        tagged += [(op, committed, after, t) for op in f.trace[start:]]
-        committed = after
-    assert f.erases == [2, 1] and not f.violations
-    return tagged
+        revs_after = v if t == R else revs
+        s_after, g_after = (v if t == S else s_), (v if t == G else g_)
+        fw_after = (s_after, g_after) if s_after is not None and g_after is not None else None
+        tagged += [(op, revs, revs_after, fw, fw_after) for op in f.trace[first:]]
+        revs, fw, s_, g_ = revs_after, fw_after, s_after, g_after
+    assert not f.violations
+    return image, tagged
+
+
+@pytest.fixture(scope="module", params=["a boot from erased flash", "a populated log whose "
+                                        "identity changes, with remounts"])
+def sequence(lib, request):
+    """Fresh: a boot's identity and enough counts to roll over twice past the first page. Populated
+    (Task 15 review 1, M-5): a log written by an older build up to slot 253 (its count 25 100),
+    then a boot of a new build, whose S and G appends pad the guard and roll over carrying the
+    count; counts; two more boots, each padding its guard; counts across another rollover."""
+    if request.param.startswith("a boot"):
+        f = Flash(lib)
+        f.mount()
+        steps = [(S, IDENTITY[0]), (G, IDENTITY[1])] + [(R, 100 * k)
+                                                       for k in range(1, 2 * SLOTS + 20)]
+        image, tagged = run_sequence(lib, f, steps)
+        assert f.erases == [2, 1]
+    else:
+        old = Flash(lib)
+        old.mount()
+        assert old.append(S, OLD_IDENTITY[0]) == OK and old.append(G, OLD_IDENTITY[1]) == OK
+        for k in range(1, SLOTS - 4):
+            assert old.append(R, 100 * k) == OK
+        f = Flash(lib, old.image())
+        steps = [(S, IDENTITY[0]), (G, IDENTITY[1])] + [(R, 25_100 + 100 * k) for k in (1, 2, 3)]
+        steps += [("mount",)] + [(R, 25_500 + 100 * k) for k in range(3)]
+        steps += [("mount",)] + [(R, 26_000 + 100 * k) for k in range(SLOTS)]
+        image, tagged = run_sequence(lib, f, steps)
+        assert f.erases == [1, 1]
+        pads = [op[0][1] for op in tagged if op[0][0] == "program" and slot_type(op[0][2]) == 0]
+        assert pads[0] == (SLOTS - 2) * 8 and len(pads) == 3       # one a boot, first the guard
+    return image, tagged
 
 
 @pytest.mark.parametrize("variant", range(4))
-def test_power_loss_at_every_operation_loses_at_most_the_append_in_flight(lib, two_rollovers,
+def test_power_loss_at_every_operation_loses_at_most_the_append_in_flight(lib, sequence,
                                                                           variant):
     """Every prefix of the ops, and each op cut part-way (a program half-written, partly
-    written, or leaving a double ECC error; an erase half done or noisy, its header unreadable):
-    the mount's count is the count before the append in flight or the one it appends, never
-    0xFFFFFFFF; firmware/tools/counter_log.py reads the same; and the log carries on: the next
-    append lands and survives a remount, with no double word programmed twice."""
+    written, leaving a double ECC error, or reading erased while its ECC is part-written; an
+    erase half done or noisy, its header unreadable): the mount's count is the count before the
+    append in flight or the one it appends, never 0xFFFFFFFF; its identity is the one before or
+    after (a cut between S and G leaves the new S with the old G, counter_log.h); firmware/tools/
+    counter_log.py reads the same; and the log carries on: two more appends across a remount
+    land and survive, with no double word programmed twice."""
+    start, tagged = sequence
     rng = random.Random(1500 + variant)
-    image = bytearray(b"\xff" * 2 * PAGE)
+    image = bytearray(start)
     checked = 0
-    for k, (op, before, after, t) in enumerate(two_rollovers):
+    for k, (op, before, after, fw_before, fw_after) in enumerate(tagged):
         if variant == 0:
-            cases = [("clean", bytes(image), ())]
+            cases = [("clean", bytes(image), (), ())]
         else:
             cases = [c for i, c in enumerate(cut_images(op, bytes(image), rng))
                      if i % 3 == variant - 1]
-        for name, img, unreadable in cases:
-            f = Flash(lib, img, unreadable)
+        for name, img, unreadable, torn_ff in cases:
+            f = Flash(lib, img, unreadable, torn_ff=torn_ff)
             rc, got = f.mount()
             assert rc == OK
             assert got.revs in (before, after) and got.revs != 0xFFFF_FFFF, (k, op[0], name, got)
-            if k > 3:                       # past the boot's S and G
-                assert got.fw == IDENTITY, (k, name, got)
+            assert got.fw in (fw_before, fw_after), (k, name, got, fw_before, fw_after)
             assert f.python() == got, (k, op[0], name)
             assert f.append(R, 7_777_700) == OK, (k, name)
-            again = Flash(lib, f.image(), f.unreadable)
+            again = Flash(lib, f.image(), f.unreadable, torn_ff=f.torn_ff)
             assert again.mount()[1].revs == 7_777_700, (k, name)
-            assert not f.violations, (k, name, f.violations)
+            assert again.append(R, 7_777_800) == OK, (k, name)
+            third = Flash(lib, again.image(), again.unreadable, torn_ff=again.torn_ff)
+            assert third.mount()[1].revs == 7_777_800, (k, name)
+            assert not f.violations and not again.violations, (k, name, f.violations)
             checked += 1
         apply(image, op)
-    assert checked >= len(two_rollovers) // 2
+    assert checked >= len(tagged) // 2
+
+
+def test_a_successful_append_is_never_lost_to_a_torn_word_that_reads_erased(lib):
+    """Task 15 review 1, M-1 (ruling F-R28). A cut leaves slot 4 reading erased with its ECC
+    part-written. The next boot pads it (it reads back unreadable) and writes its count in slot
+    5; that program is cut the same way. The boot after finds slot 4 written, so slot 5 is its
+    guard: it pads it and writes its count in 6. Every count that was written survives."""
+    f = booted(lib, [100])                    # S 1, G 2, R 3
+    second = Flash(lib, f.image(), torn_ff={4 * 8})
+    assert second.mount()[1].revs == 100
+    second.ff_cut_at = {5 * 8}
+    assert second.append(R, 200) == EFLASH    # the pad in 4, the count cut in 5, reading erased
+    assert 4 * 8 in second.unreadable and 5 * 8 in second.torn_ff
+    third = Flash(lib, second.image(), second.unreadable, torn_ff=second.torn_ff)
+    assert third.mount()[1] == (100, IDENTITY)
+    assert third.append(R, 300) == OK
+    assert 5 * 8 in third.unreadable and third.trace[-1][1] == 6 * 8
+    fourth = Flash(lib, third.image(), third.unreadable, torn_ff=third.torn_ff)
+    assert fourth.mount()[1] == (300, IDENTITY) == fourth.python()
+    assert not (f.violations or second.violations or third.violations)
+
+
+def random_image(rng) -> tuple[bytes, frozenset[int]]:
+    """Two pages of the shapes a log takes and some it never should: headers of near and far
+    generations, records of every type with the right or a wrong seq, erased runs, pads, noise."""
+    img, unreadable = bytearray(b"\xff" * 2 * PAGE), set()
+    for page in range(2):
+        if rng.random() < 0.15:
+            continue
+        end = rng.randrange(1, SLOTS + 1)
+        for k in range(end):
+            at = page * PAGE + 8 * k
+            r = rng.random()
+            if k == 0:
+                gen = rng.choice([0, 1, 2, 3, 0xFFFF_FFFF, rng.getrandbits(32)])
+                img[at:at + 8] = (py.record(H, 0, gen) if r < 0.8
+                                  else bytes(rng.getrandbits(8) for _ in range(8)))
+            elif r < 0.55:
+                t = rng.choice([R, R, S, G, H, ord("X")])
+                seq = k if rng.random() < 0.95 else rng.randrange(256)
+                img[at:at + 8] = py.record(t, seq, rng.getrandbits(32))
+            elif r < 0.7:
+                pass                                       # erased
+            elif r < 0.8:
+                img[at:at + 8] = bytes(8)                 # a pad
+            else:
+                img[at:at + 8] = bytes(rng.getrandbits(8) for _ in range(8))
+            if rng.random() < 0.02:
+                unreadable.add(at)
+    return bytes(img), frozenset(unreadable)
+
+
+def test_the_reader_agrees_with_the_mount_on_arbitrary_images(lib):
+    """Task 15 review 1, M-5: a seeded fuzz of 3000 4 KB images, decode_counter_log against
+    wlj_log_mount."""
+    rng = random.Random(28)
+    for n in range(3000):
+        img, unreadable = random_image(rng)
+        f = Flash(lib, img, unreadable)
+        rc, got = f.mount()
+        assert rc == OK and py.decode_counter_log(img, unreadable=unreadable) == got, n
 
 
 # ------------------------------------------------------------------------------- endurance
@@ -413,11 +537,13 @@ def test_endurance_ten_years_of_sessions_stays_inside_the_flash_rating(lib):
     rollovers = sum(f.erases)
     programs = [slot_type(op[2]) for op in f.trace if op[0] == "program"]
     appends = 3650 * (10_000 // REVS_PERSIST_EVERY) + 2 * 10
+    pads = programs.count(0)                  # the guard slot, padded once a boot (M-1)
     # the first rollover writes S and H; every later one R, S, G and H: 3 slots beyond its append
-    assert len(programs) == appends + 1 + 3 * (rollovers - 1)
-    assert programs.count(H) == rollovers
+    assert len(programs) == appends + pads + 1 + 3 * (rollovers - 1)
+    assert programs.count(H) == rollovers and 3600 <= pads <= 3650
     assert max(f.erases) <= py.FLASH_ENDURANCE_CYCLES, (f.erases, REVS_PERSIST_EVERY)
-    print(f"\nerases per page {f.erases} of {py.FLASH_ENDURANCE_CYCLES}; {rollovers} rollovers")
+    print(f"\nerases per page {f.erases} of {py.FLASH_ENDURANCE_CYCLES}; {rollovers} rollovers; "
+          f"{pads} pads")
 
 
 # ---------------------------------------------------------- the platform's flash (flash.c)
@@ -507,21 +633,31 @@ def test_flash_c_refuses_an_address_outside_the_log(flash_harness, args):
     assert flash_run(flash_harness, *args, 1, 0) == ["RESULT -1", "CR 80000000"]
 
 
-@pytest.mark.parametrize("slot, sysf, lines, revs", [
-    (-1, 0, [], 300),
-    (3, 0, ["NMI RETURNS", "ECCR 80000000"], 200),       # the last R unreadable: the one before
-    (0, 0, ["NMI RETURNS", "ECCR 80000000"], 0),         # the header unreadable: no page
-    (3, 1, ["NMI RESET"], None),                         # the system memory's ECC: a reset
+CLEAR = "ECCR C0000000"         # the mount clears ECCC and ECCD first (I-1)
+
+
+@pytest.mark.parametrize("slot, sysf, eccc, lines, revs", [
+    (-1, 0, -1, [CLEAR], 300),
+    (3, 0, -1, [CLEAR, "NMI RETURNS", "ECCR 80000000"], 200),   # the last R: the one before
+    (0, 0, -1, [CLEAR, "NMI RETURNS", "ECCR 80000000"], 0),     # the header: no page
+    (3, 1, -1, [CLEAR, "NMI RESET"], None),                     # the system memory's: a reset
+    # Task 15 review 1, I-1: a single-bit correction latched before the mount (a code fetch), or
+    # in an earlier slot, must not stop FLASH_ECCR latching the double error
+    (3, 0, -2, [CLEAR, "NMI RETURNS", "ECCR 80000000"], 200),
+    (3, 0, 1, [CLEAR, "ECCR 40000000", "NMI RETURNS", "ECCR 80000000"], 200),
 ])
-def test_an_ecc_error_in_the_log_while_it_mounts_is_a_torn_slot(flash_harness, slot, sysf,
+def test_an_ecc_error_in_the_log_while_it_mounts_is_a_torn_slot(flash_harness, slot, sysf, eccc,
                                                                  lines, revs):
-    """RM0454 Rev 5 Sec.3.3.3: a double ECC error raises the NMI. While the log mounts, one in
-    the log's pages is noted and the slot skipped; after the mount, or elsewhere, it resets."""
-    out = flash_run(flash_harness, "mount", slot, sysf)
+    """RM0454 Rev 5 Sec.3.3.3: a double ECC error raises the NMI, and "While ECCC or ECCD is set,
+    FLASH_ECCR is not updated if a new ECC error occurs" (the harness models both). While the log
+    mounts, a double error in the log's pages is noted and the slot skipped, even after a
+    corrected one; after the mount, or elsewhere, it resets. (Without the two clears, the last two
+    cases reset at every boot: checked by hand against a copy of flash.c without them.)"""
+    out = flash_run(flash_harness, "mount", slot, sysf, eccc)
+    assert out[:len(lines)] == lines, out
     if revs is None:
-        assert out[:1] == lines and not any(o.startswith("REVS") for o in out)
+        assert not any(o.startswith("REVS") for o in out)
     else:
-        assert out[:len(lines)] == lines
         assert f"REVS {revs}" in out and "AFTER RESET" in out
 
 

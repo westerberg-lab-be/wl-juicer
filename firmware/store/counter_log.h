@@ -22,13 +22,26 @@
  * brief stopped at the first erased slot; Task 15 reads them all, because a failed program can
  * leave a slot erased with later appends past it): an erased slot is skipped, and so is a slot
  * whose check or seq fails, or whose read raised a flash ECC error (a torn write); of the valid
- * records the last of each type wins. The next append goes after the last slot that is not
- * erased. No valid header:
- * nothing is stored. The count is 0 when no valid R record exists (Task 12 review 1, M-6): an
- * erased or torn word's 0xFFFFFFFF never reaches wlj_init. The identity is known only when both
- * an S and a G record are valid.
+ * records the last of each type wins. No valid header: nothing is stored. The count is 0 when no
+ * valid R record exists (Task 12 review 1, M-6): an erased or torn word's 0xFFFFFFFF never reaches
+ * wlj_init. The identity is known only when both an S and a G record are valid. A power cut
+ * between a boot's S and G appends leaves a new S with the old G, an identity no build had: a dump
+ * (counter_log.py) shows it until the next boot, which appends both again because the pair differs
+ * from the build's.
  *
- * APPEND. A record goes into the current page's first slot past the last written one. When none
+ * THE GUARD SLOT (Task 15 review 1, M-1; ruling F-R28). A program cut in its first moments can
+ * leave a double word that reads all 0xFF while its ECC bits are part-written. Programmed again
+ * (RM0454 Sec.3.3.8 refuses only a word that reads programmed), it could read back unreadable,
+ * and a successful append would be lost. So the slot after the last that is not erased is never
+ * given a record after a mount: the first append after a mount programs it with the PAD, a
+ * double word of zeros (allowed over any content, Sec.3.3.8; never erased, never valid: its
+ * check fails), and writes its record in the slot after. The pad makes the guard non-erased, so
+ * a record cut in the slot after it is itself the guard at the next mount. It costs one slot a
+ * boot that appends (Task 15's endurance test counts it). Residual: a pad whose program fails
+ * leaving its slot erased, and then a cut that leaves the record's slot reading erased.
+ *
+ * APPEND. A record goes into the current page's next slot: the one after the last this boot
+ * wrote, or, on the first append after a mount, the one after the padded guard (above). When none
  * is left (or no page is current), the log rolls over: it erases the other page, writes the
  * latest R (the new value, if the record is an R), S and G into slots 1, 2, 3, and writes the
  * page's header, generation + 1, LAST. A power cut before the header leaves the old page current,
@@ -36,11 +49,14 @@
  * the platform makes none but through it (tests/test_counter_log.py,
  * test_the_platform_erases_flash_only_through_the_log).
  *
- * A FAILED WRITE is reported, never retried here: wlj_log_append returns it, and the platform
- * says so on the status line (`revs=<n>,unsaved`, main.c) until an R append succeeds. A failed
- * program leaves its slot spent (the next append goes past it); a failed rollover leaves the old
- * page current, and the next append tries the rollover again. Retry is "the next append": the
- * core's next persist, at least 100 revolutions later (REVS_PERSIST_EVERY), or the next boot.
+ * A FAILED WRITE is reported, never retried here: wlj_log_append returns it, and the platform says
+ * so on the status line (`revs=<n>,unsaved`, main.c) until an R append succeeds: the mark means
+ * the count a reset would resume from is behind the one shown, so only a failed R append sets it;
+ * a failed S or G append at boot is not reported, and is tried again at the next boot, which finds
+ * the identity still differing. A failed program leaves its slot spent (the next append goes to
+ * the slot after it); a failed rollover leaves the old page current, and the next append tries the
+ * rollover again. Retry is "the next append": the core's next persist, at least 100 revolutions
+ * later (REVS_PERSIST_EVERY), or the next boot.
  *
  * WHEN IT RUNS (the platform's contract, main.c): at boot, before the first tick, and on a pass
  * whose wlj_out_t.persist is set, after the write, the kick and the report step. The core sets
@@ -123,6 +139,7 @@ typedef struct {
     uint8_t page;     /* 0 or 1 */
     uint32_t generation;
     uint32_t next;    /* the current page's first unwritten slot (slots_per_page: full) */
+    bool pad_pending; /* `next` is the guard slot the first append after a mount pads */
     wlj_log_latest_t latest;
 } wlj_log_t;
 

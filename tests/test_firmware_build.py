@@ -868,10 +868,12 @@ def test_1_5x_still_holds_at_twice_the_assumed_bridge_figure(elf, side):
 # ------------------------------------------------------------- Task 15: the counter log's time
 # The log's flash calls go through wlj_flash_ops_t, which firmware/tools/wcet.py refuses (an
 # indirect branch): the bounded pass cannot reach them, and the tool cannot bound them as they
-# are. To bound the persist, the test below names each indirect call's one target (asserting
-# there is exactly one site of each, so a change is seen) and states the log's loops:
-LOG_CALLS = {"read_slot": "wlj_flash_read_failed", "program": "wlj_flash_program64",
-             "wlj_log_append": "wlj_flash_erase_page"}
+# are. To bound the persist, the test below names each function's indirect calls' targets
+# (asserting the number of sites, so a change is seen; where a function has two, each is charged
+# as the costlier target) and states the log's loops:
+LOG_CALLS = {"read_slot": ("wlj_flash_read_failed",), "program": ("wlj_flash_program64",),
+             # the rollover's erase, and the guard slot's pad (Task 15 review 1, M-1)
+             "wlj_log_append": ("wlj_flash_erase_page", "wlj_flash_program64")}
 LOG_LOOP_BOUNDS = {
     "advance": [(41, "whole milliseconds since the last advance: at most one flash operation's "
                      "stall, the 40.0 ms erase (DS12991 Rev 6 Table 41), and one more")],
@@ -890,12 +892,15 @@ IWDG_PR, IWDG_RL = 3, 69
 def log_bounds(elf: Path, monkeypatch, roots) -> dict[str, int]:
     wcet = load_wcet()
     funcs = wcet.load(str(elf))
-    for name, target in LOG_CALLS.items():
-        sites = [i for i in wcet.find(funcs, name).insns if i.op == "blx"]
-        assert len(sites) == 1, (name, sites)
-        sites[0].op, sites[0].args = "bl", f"{wcet.find(funcs, target).start:x} <{target}>"
     for name, bounds in LOG_LOOP_BOUNDS.items():
         monkeypatch.setitem(wcet.LOOP_BOUNDS, name, bounds)
+    leaves = wcet.Bounder(funcs)
+    for name, targets in LOG_CALLS.items():
+        sites = [i for i in wcet.find(funcs, name).insns if i.op == "blx"]
+        assert len(sites) == len(targets), (name, sites)
+        target = max(targets, key=lambda t: leaves.bound(wcet.find(funcs, t).start))
+        for site in sites:
+            site.op, site.args = "bl", f"{wcet.find(funcs, target).start:x} <{target}>"
     b = wcet.Bounder(funcs)
     return {name: b.bound(wcet.find(funcs, name).start) for name in roots}
 
@@ -963,12 +968,13 @@ def test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window(elf, monkeypat
         + flash_us + 1000
     window_us = 1000 * (4 * 2 ** IWDG_PR * (IWDG_RL + 1) / LSI_FAST_KHZ - 1 / LSI_FAST_KHZ)
     assert round(window_us) == 65_853
+    # under 2 ms: tests/test_supervisor_abandon.py's APPEND_CPU_MAX_MS, in the status line's lag
     assert flash_us == 40_500 and bounds["wlj_log_append"] / CYCLES_PER_US < 2000, bounds
     assert kick_to_kick_us * MARGIN_NUM <= window_us * MARGIN_DEN, (
         f"persist pass kick-to-kick {kick_to_kick_us / 1000:.2f} ms: "
         f"{window_us / kick_to_kick_us:.2f}x to {window_us / 1000:.2f} ms")
     # the gate goes unread across the persist no longer than kick-to-kick plus a read, about
-    # 43.9 ms: under the 103 ms the core allows (iwdg.c; rule 1, 77.97 ms, if the stall never
+    # 44.1 ms: under the 103 ms the core allows (iwdg.c; rule 1, 77.97 ms, if the stall never
     # ends, since the kick came first)
     assert kick_to_kick_us + before / CYCLES_PER_US < 103_000
     assert bounds["wlj_flash_log_mount"] / CYCLES_PER_US * MARGIN_NUM <= window_us * MARGIN_DEN

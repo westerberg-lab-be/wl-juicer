@@ -37,12 +37,23 @@
  * double word in the log. fault.c's NMI_Handler asks wlj_flash_ecc_nmi first: only while the log
  * mounts, only for ECCD (not SYSF_ECC) at a double word in the log's pages, it clears ECCD,
  * notes it, and returns; the mount's next wlj_flash_read_failed reads the note and skips the slot
- * as torn. Every other NMI puts the outputs safe and resets, as before. ADDR_ECC is the failing
- * double word's offset from the start of main flash (Sec.3.7.6, 14 bits; the vendored header's
- * FLASH_ECCR_ADDR_ECC_Msk is 0x3FFF). Sec.3.3.3 instead calls it ADDR_ECC[16:0] with [2:0] cleared,
- * a byte offset 14 bits cannot hold for this 64 KB part; read as that, it would never name the
- * log's pages, and a torn word would reset the box at every mount (fail-safe, but bricked until a
- * reflash). Main-plan Task 16's bench row settles it.
+ * as torn. Every other NMI puts the outputs safe and resets, as before.
+ *   "While ECCC or ECCD is set, FLASH_ECCR is not updated if a new ECC error occurs" (Sec.3.3.3).
+ * A single-bit error corrected earlier (ECCC, which nothing here enables an interrupt for) would
+ * then hide a later double error's address, the excuse would fail, and the box would reset at
+ * every mount. So wlj_flash_log_mount clears ECCC and ECCD before it reads, and
+ * wlj_flash_read_failed clears ECCC after every slot (Task 15 review 1, I-1; ruling F-R28). A
+ * corrected slot needs nothing more: its data is corrected, and its check still guards it.
+ *   ADDR_ECC is the failing double word's offset from the start of main flash (Sec.3.7.6, 14
+ * bits; the register map and the vendored header's FLASH_ECCR_ADDR_ECC_Msk, 0x3FFF, agree).
+ * Sec.3.3.3 instead calls it ADDR_ECC[16:0] with [2:0] cleared, beside a CPUID field this part's
+ * FLASH_ECCR does not have (text from another family). Read as that, it would never name the
+ * log's pages.
+ *   IF THE BOX RESETS AT EVERY BOOT ANYWAY (an ECC error the excuse does not cover): the status
+ * line never appears (wl-xcon reports the box dead), and a reflash does not help, because the
+ * guarded flash command writes only the program region and never erases pages 30-31 (main-plan
+ * Task 16). The recovery is an explicit SWD erase of 0x0800 F000-0x0800 FFFF, which resets the
+ * count to 0. Main-plan Task 16's bench rows inject the errors and record the recovery.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -166,6 +177,11 @@ bool wlj_flash_read_failed(void *ctx, uint32_t addr)
     __ISB();
     bool noted = ecc_noted;
     ecc_noted = false;
+    /* a single-bit correction in this slot, cleared so FLASH_ECCR can latch the next error */
+    uint32_t eccr = FLASH->ECCR;
+    if ((eccr & FLASH_ECCR_ECCC) != 0u) {
+        FLASH->ECCR = FLASH_ECCR_ECCC | (eccr & FLASH_ECCR_ECCCIE);
+    }
     return noted;
 }
 
@@ -199,6 +215,8 @@ static const wlj_flash_ops_t ops = {
 int wlj_flash_log_mount(wlj_log_t *log, wlj_log_contents_t *out)
 {
     ecc_noted = false;
+    /* ECCC and ECCD (rc_w1) cleared: FLASH_ECCR latches only while both are clear (above) */
+    FLASH->ECCR = FLASH_ECCR_ECCD | FLASH_ECCR_ECCC | (FLASH->ECCR & FLASH_ECCR_ECCCIE);
     mounting = true;
     int r = wlj_log_mount(log, &ops, out);
     mounting = false;

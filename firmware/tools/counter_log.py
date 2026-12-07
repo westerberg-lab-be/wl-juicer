@@ -15,8 +15,9 @@ The format is counter_log.h's, restated:
 - A page's slot 0 is its header, value = its rollover generation. The page with a valid header
   and the highest generation is current (a tie goes to the lower page).
 - Every slot of the current page is read. An erased one (all 0xFF) is skipped; so is one whose
-  check or seq fails (a torn write) or, on the target, whose read raised an ECC error (a dump
-  cannot show that: see `unreadable`). Of the valid records the last of each type wins.
+  check or seq fails (a torn write, or the all-zero pad the first append after a boot puts in
+  the guard slot) or, on the target, whose read raised an ECC error (a dump cannot show that:
+  see `unreadable`). Of the valid records the last of each type wins.
 - No valid R record is 0 revolutions, never an erased word's 0xFFFFFFFF (Task 12 review 1,
   M-6). The identity is known only when both an S and a G record are valid.
 """

@@ -35,7 +35,7 @@
  *     window): the persist runs in main() after after_the_write, so from the kick: the rest of
  *     after_the_write, the append's CPU (wcet.py, its flash calls named) and its flash time at
  *     Table 41's maxima, a millisecond to the next phase, the next read, policy half and
- *     after_the_write, each with the bridge charge at 8 cycles: 43.40 ms, 1.52x under 65.85 ms.
+ *     after_the_write, each with the bridge charge at 8 cycles: 43.58 ms, 1.51x under 65.85 ms.
  *     The bench's kick-to-kick row (main-plan Task 16) replaces the figure.
  *   The window: RL 46-92 at /32 for a 43.5 ms pass (44-92 at the 41.5 ms that
  *     test_the_iwdg_keeps_the_gate_read_within_the_m5_bound holds); 69 sits in its middle.

@@ -45,8 +45,9 @@ One line, ASCII:
   there, so a reader tests the threshold, never `== 0.00`. The pack not supplying reads its
   open-circuit voltage, the one supplying reads loaded. A figure above 9.00 V is no reading (`none`), by the rule `vbat` follows.
 - `revs` is revolutions since the last tube reset (persisted across resets). `,unsaved` (plan
-  2026-11-07 Task 15; Task 6 review 1) means the box's last write to its flash log failed, so
-  the count a reset would resume from is behind this one (the last count saved, or 0). It
+  2026-11-07 Task 15; Task 6 review 1) means the box's last write of the count to its flash
+  log failed, so the count a reset would resume from is behind this one (the last count saved,
+  or 0). A failed write of the firmware's identity at boot does not set it. It
   clears when a later write of the count succeeds: the next one is at most 100 revolutions
   later (REVS_PERSIST_EVERY) or at a tube reset. A failed write is never retried in a loop; a
   mark that stays through several hundred revolutions is a flash fault. Like `,stuck`, it is
