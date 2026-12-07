@@ -631,3 +631,49 @@ def test_the_tube_reset_button_reads_low_when_pressed(graph, mcu):
     assert len(series) == 1 and _resistor_value_ohms(series[0]) == 1e3, series
     assert sorted(parts_on(graph, "TUBE_RESET_SW")) == sorted(pulls + switches + caps + series)
     assert sorted(parts_on(graph, "TUBE_RESET_N")) == sorted([mcu] + series)
+
+
+# ------------------------------------------------------- the bench timing test point (Step 9j)
+# Firmware Task 13 review 1 ("findings for later tasks"): the IWDG rows of parent spec Sec.12
+# (gate-sample-to-kick, kick-to-kick, the deliberate hang) time a GPIO toggle on a logic
+# analyser, and no spare pad was brought out. TP_BENCH_MCU is PD0 (pad 38): DS12991 Rev 6
+# Table 12 p.33 (I/O, FT, no note, no additional function), Table 16 p.37 (AF0 EVENTOUT, AF1
+# SPI2_NSS, AF2 TIM16_CH1), analog input at reset (Table 11 note, p.30); not in AN2606 Rev 71
+# Table 106. 1k to TP_BENCH (a Keystone 5000 loop), and a GND loop (Keystone 5001) beside it.
+BENCH_TP_FOOTPRINT = "TestPoint:TestPoint_Keystone_5000-5004_Miniature"
+TP_BENCH_PAD = 38
+
+
+def _footprint(ref):
+    for path in sorted(SHEETS.glob("*.kicad_sch")):
+        for block in _symbol_blocks(path.read_text()):
+            if f'(property "Reference" "{ref}"' in block:
+                return re.search(r'\(property "Footprint" "([^"]*)"', block).group(1)
+    raise AssertionError(f"{ref} is on no sheet")
+
+
+def test_the_bench_pin_is_pd0_a_plain_pad_no_peripheral_or_loader_wants(graph, mcu):
+    assert mcu_pin_of(graph, mcu, "TP_BENCH_MCU") == TP_BENCH_PAD
+    pad = PAD[TP_BENCH_PAD]
+    assert pad["names"] == ["PD0"] and pad["pin_type"] == "I/O"
+    assert pad["boot_loader"] is None
+    assert pad["additional_functions"] == []          # no ADC input
+    assert pad["reset_state"].startswith("analog input")
+    afs = set(pad["alternate_functions"].values())
+    # Not the STEP timer (TIM3), the time base (TIM14), a USART, or SWD.
+    assert not any(re.match(r"(TIM3|TIM14|USART|SWD)", af) for af in afs), afs
+    assert "TP_BENCH_MCU" not in IDLE_LEVEL_OUTPUTS
+
+
+def test_the_bench_test_point_is_behind_1k_with_a_ground_loop_beside_it(graph, mcu):
+    series = [r for r, lib in graph.lib_id.items() if lib == "Device:R"
+              and set(pin_nets(graph, r).values()) == {"TP_BENCH_MCU", "TP_BENCH"}]
+    assert len(series) == 1 and _resistor_value_ohms(series[0]) == 1e3, series
+    assert sorted(parts_on(graph, "TP_BENCH_MCU")) == sorted([mcu] + series)
+    tps = [r for r, lib in graph.lib_id.items() if lib == "Connector:TestPoint"]
+    on_bench = [r for r in tps if set(pin_nets(graph, r).values()) == {"TP_BENCH"}]
+    on_gnd = [r for r in tps if set(pin_nets(graph, r).values()) == {"GND"}]
+    assert len(on_bench) == 1 and len(on_gnd) == 1, (on_bench, on_gnd)
+    assert sorted(parts_on(graph, "TP_BENCH")) == sorted(series + on_bench)
+    assert _value(on_bench[0]) == "5000" and _value(on_gnd[0]) == "5001"
+    assert _footprint(on_bench[0]) == _footprint(on_gnd[0]) == BENCH_TP_FOOTPRINT

@@ -297,7 +297,9 @@ def test_the_supervisor_still_reaches_what_it_is_supposed_to(graph, supervisor):
                      "STEP_TAP_MCU", "ARM_GATE_TAP_MCU", "STEP_TAP", "ARM_GATE_TAP",
                      # Task 10: the status TX reaches the isolator's output (input pin to
                      # output pin of one active unit), and the tube-reset input is read.
-                     "STATUS_TX_MCU", "STATUS_OUT_ISO", "STATUS_TXD_ISO", "TUBE_RESET_N"):
+                     "STATUS_TX_MCU", "STATUS_OUT_ISO", "STATUS_TXD_ISO", "TUBE_RESET_N",
+                     # Step 9j: the bench timing pin, through its 1k to the test point.
+                     "TP_BENCH_MCU", "TP_BENCH"):
         assert expected in seen, (
             f"the supervisor no longer reaches {expected!r}, which it is supposed to read "
             f"or drive -- this test guards against the reachability check passing "

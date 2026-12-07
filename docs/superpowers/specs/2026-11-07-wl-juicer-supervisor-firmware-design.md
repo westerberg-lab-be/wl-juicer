@@ -244,7 +244,7 @@ Adding the firmware version to the configuration frame changes spec §2.2.1's fo
 
 ## 8. Left to the builder
 
-- The pin assignments. The G030 has USART1 and USART2: USART1_TX on PB6 is ABD-IN's, and USART2_TX on PA2 is reserved for the status link (plan Task 8).
+- The pin assignments. The G030 has USART1 and USART2: USART1_TX on PB6 is ABD-IN's, and USART2_TX on PA2 is reserved for the status link (plan Task 8). PD0 (pad 38, `TP_BENCH_MCU`) is the bench timing toggle, brought out through 1 kΩ to test point TP1 since hardware Step 9j (`hardware/part-selection.md` §14).
 - The isolator part, connector and cable.
 - The buffer for `STEP`.
 - The switch and its debounce.
