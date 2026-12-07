@@ -17,6 +17,8 @@
  *   clock: NOW <wlj_now_ms> EXPECT <whole ms of counts since wlj_time_init>
  *          SIM <whole ms of 16 MHz cycles since then> OTHER <accesses>
  *   phase: RET <0|1> AT_US <us of counts since wlj_time_init, at its last access> OTHER <n>
+ *          MASKED <interrupts masked at the return: 0|1>
+ *          POLL_MASKED <interrupts masked at the last TIM14 access: 0|1>
  *   or RUNAWAY, when a call makes more than 10 million TIM14 accesses.
  */
 #include <stdio.h>
@@ -38,6 +40,7 @@ static unsigned long long base, base_cycles;     /* both at wlj_time_init's last
 static unsigned long long presc_acc;
 static uint32_t eff_psc, cnt, ug_times;
 static unsigned long accesses, other_accesses;
+static int masked, poll_masked;
 
 static void count(void)
 {
@@ -74,6 +77,7 @@ TIM_TypeDef *mock_tim14(void)
     }
     cycles += CYCLES_PER_ACCESS;
     count();
+    poll_masked = masked;
     t14.CNT = cnt;
     presented = unwrapped;
     return &t14;
@@ -87,7 +91,8 @@ TIM_TypeDef *mock_other_timer(void)
 
 RCC_TypeDef *mock_rcc(void) { return &rcc; }
 
-void mock_disable_irq(void) {}
+void mock_disable_irq(void) { masked = 1; }
+void mock_enable_irq(void) { masked = 0; }
 void wlj_safe_outputs(void) {}
 
 static void idle_us(unsigned long long us) { cycles += us * 16u; }
@@ -136,8 +141,8 @@ int main(int argc, char **argv)
         }
         accesses = 0u;
         bool on_phase = wlj_wait_for_phase(tick, phase);
-        printf("RET %d AT_US %llu OTHER %lu\n", on_phase, (presented - base) * 2u,
-               other_accesses);
+        printf("RET %d AT_US %llu OTHER %lu MASKED %d POLL_MASKED %d\n", on_phase,
+               (presented - base) * 2u, other_accesses, masked, poll_masked);
         return 0;
     }
     return 2;

@@ -21,9 +21,10 @@ single-cycle multiplier), at zero flash wait states (16 MHz, RM0454 Rev 5 Table 
     BL ............................................ 3;  BX/BLX 2
     DSB/DMB/ISB ................................... 3
 
-A peripheral access may stall on the APB bridge; the counted code makes almost none (the core is
-pure, the stub read touches no register, and after_the_write's BSRR and IWDG stores are two).
-Task 14's read and UART will, and must add their own bridge cycles.
+A peripheral access may stall on the APB bridge or behind the DMA; the tool counts every load
+and store at 2 cycles. tests/test_firmware_build.py's PERIPHERAL_WAIT_CYCLES adds those stalls,
+with their sources, for the read (wlj_read_raw: TIM3, the ADC, the DMA) and the tail after the
+write (the IWDG, USART2, the DMA); the GPIO ports are on the single-cycle IOPORT.
 
 THE METHOD. Each function is cut into basic blocks. A conditional branch costs 1 in its block,
 and its taken edge 1 more. A call (BL, or a B into another function, a tail call) costs its
@@ -100,6 +101,16 @@ LOOP_BOUNDS: dict[str, list[tuple[int, str]]] = {
     "format_byte": [(5, "lowest_why, inlined twice: k < 5")] * 2,
     "wlj_report_step": [(5, "WLJ_REPORT_CHUNK bytes a pass (tests/test_firmware_build.py "
                             "holds this to the header's value)")],
+    # firmware/platform/g030/dip.c (plan Task 14): the two holds of the load, the 16 rounds, and
+    # each round's three holds. A hold is WLJ_DIP_HOLD_TURNS (6) turns of SUBS/BNE, 5 back edges;
+    # the rounds are WLJ_DIP_SAMPLES (16), 15 back edges. tests/test_firmware_platform.py holds
+    # both to dip.c's values.
+    "wlj_dip_shift_in": [(5, "hold_1us: WLJ_DIP_HOLD_TURNS - 1"),
+                         (5, "hold_1us: WLJ_DIP_HOLD_TURNS - 1"),
+                         (15, "WLJ_DIP_SAMPLES - 1"),
+                         (5, "hold_1us: WLJ_DIP_HOLD_TURNS - 1"),
+                         (5, "hold_1us: WLJ_DIP_HOLD_TURNS - 1"),
+                         (5, "hold_1us: WLJ_DIP_HOLD_TURNS - 1")],
 }
 
 

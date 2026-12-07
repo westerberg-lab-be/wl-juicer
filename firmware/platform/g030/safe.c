@@ -4,9 +4,11 @@
  * Table 11 note: "Upon reset, all I/Os are set as analog inputs"; RM0454 Rev 5 Sec.6.4.1,
  * GPIOx_MODER resets to 0xEBFF FFFF on port A and 0xFFFF FFFF elsewhere) and each output's
  * 100 k pull-down on the sensors sheet sets its net's idle level: ARM_SW LOW. The levels below
- * are those same idle levels, now driven.
+ * are those same idle levels, now driven. In WLJ_DEBUG builds the bench toggle, PD0, is driven
+ * LOW as well; in a release build it stays analog.
  */
 #include "safe.h"
+#include "wlj_build_id.h" /* WLJ_DEBUG */
 
 #include "stm32g0xx.h"
 
@@ -48,4 +50,11 @@ void wlj_safe_outputs(void)
     drive_low(GPIOB, WLJ_PB_ARM_SW_MCU | WLJ_PB_CFG_PULSE_MCU | WLJ_PB_QUIET_SW_MCU |
                          WLJ_PB_QUEUE_OVERFLOW_CLR_N_MCU);
     drive_low(GPIOA, WLJ_PA_PRESET_CLK_MCU | WLJ_PA_PRESET_LOAD_MCU);
+#if WLJ_DEBUG
+    /* The bench toggle (pins.h, TP_BENCH_MCU): port D carries no safety output, and a release
+     * build never makes PD0 an output. */
+    RCC->IOPENR |= RCC_IOPENR_GPIODEN;
+    (void)RCC->IOPENR;
+    drive_low(GPIOD, WLJ_PD_TP_BENCH_MCU);
+#endif
 }

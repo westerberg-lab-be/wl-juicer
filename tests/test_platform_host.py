@@ -41,7 +41,7 @@ def compile_harness(out: Path, harness: str, source: str, no_unlock: int = 0,
     (out / "wlj_build_id.h").write_text(build_id(no_unlock, long))
     exe = out / harness
     subprocess.run([HOST_CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-DSTM32G030xx",
-                    f"-I{out}", f"-I{HARNESS}", f"-I{PLATFORM}",
+                    f"-I{out}", f"-I{HARNESS}", f"-I{PLATFORM}", f"-I{FIRMWARE / 'core'}",
                     "-isystem", str(FIRMWARE / "vendor/cmsis_core/CMSIS/Core/Include"),
                     "-isystem", str(FIRMWARE / "vendor/cmsis_device_g0/Include"),
                     "-o", str(exe), str(HARNESS / f"{harness}.c"), str(PLATFORM / source)],
@@ -178,7 +178,9 @@ def test_wlj_now_ms_counts_milliseconds_across_wraps(harnesses, seed, max_gap_us
 
 def phase(harnesses, tick: int, at_us: int, phase_us: int = 750) -> tuple[int, int]:
     line = run(harnesses["time"], "phase", tick, at_us, phase_us)[0]
-    m = re.fullmatch(r"RET (\d) AT_US (\d+) OTHER 0", line)
+    # Task 13 review 1, M-3: it returns with interrupts masked, and masked since its last poll
+    # of the timer, whether it waited or not; main.c unmasks them after the write.
+    m = re.fullmatch(r"RET (\d) AT_US (\d+) OTHER 0 MASKED 1 POLL_MASKED 1", line)
     assert m, line
     return int(m[1]), int(m[2]) - tick * 1000
 

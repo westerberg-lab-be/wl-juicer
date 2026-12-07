@@ -65,14 +65,21 @@ uint32_t wlj_now_ms(void)
     return now_ms;
 }
 
+/* Each poll runs with interrupts masked, and the one that ends the wait returns with them still
+ * masked (Task 13 review 1, M-3): main.c writes the outputs and only then unmasks them, so an
+ * interrupt can neither delay the edge after the poll that saw the phase nor go uncounted in
+ * wlj_pass_stats.late_writes. No interrupt is enabled today (fault.c); this keeps it so when
+ * one is. */
 bool wlj_wait_for_phase(uint32_t tick_ms, uint32_t phase_us)
 {
     bool early = false;
     for (;;) {
+        __disable_irq();
         advance();
         if (now_ms != tick_ms || sub_counts * WLJ_US_PER_COUNT > phase_us) {
             return early && now_ms == tick_ms;
         }
+        __enable_irq();
         early = true;
     }
 }

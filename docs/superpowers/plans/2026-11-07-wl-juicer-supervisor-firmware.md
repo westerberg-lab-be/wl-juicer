@@ -2688,6 +2688,8 @@ def test_the_platform_erases_flash_only_through_the_log():                # Revi
 > 6.45 V and 6.80 V.)* Also run parent §12's boot-loader row (ruling F-R18): with the flash empty,
 > and after the first programming before a power cycle, the witness must read FAULT (HIGH).
 
+- **Task 14 (the on-target checks the host models cannot make):** the new README's bring-up list names, on the board, the DIP read's timing on PA11/PA12/PA6 against the 74HC165's (a scope on the 50 holds of ≥ 1 µs, and a full sweep of the switches read back in the status line), the ADC's readings (`vbat=`, the two packs and VREFINT against a meter, with O-1 above), and the status line on the wire (115 200 8N1 on PA2, every line whole while the pass keeps its phase; `TP_BENCH_MCU` on PD0 for the pass's timing in a debug build), and points at parent §12's rows from Tasks 9, 10 and 13 rather than restating them.
+
 - [ ] **Step 1: Write the failing tests**
 
 ```python
