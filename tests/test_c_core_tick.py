@@ -110,7 +110,8 @@ def test_the_policy_fingerprint_matches_the_recorded_generation(fingerprint_doc)
     doc = json.dumps(fingerprint_doc, sort_keys=True, separators=(",", ":"))
     assert recorded[str(POLICY_GENERATION)] == hashlib.sha256(doc.encode("ascii")).hexdigest(), (
         "arming policy changed: bump POLICY_GENERATION in wl_juicer/supervisor.py and "
-        "firmware/core/wlj_core.h, and record the new fingerprint")
+        "WLJ_POLICY_GENERATION_RELEASE in firmware/core/wlj_core.h, and record the new "
+        "fingerprint")
 
 
 def test_the_fingerprint_inputs_replay_and_reach_arming(fingerprint_doc):

@@ -146,7 +146,11 @@ def preset_vectors() -> range:
 def _preset_axis() -> list[int]:
     """Every step count 0..1000 (the legal presets and every neighbour), every multiple of
     STEPS_PER_REVOLUTION in the uint16 range (the legal ones' look-alikes past
-    MAX_REVOLUTIONS), and the top of the range."""
+    MAX_REVOLUTIONS), and the top of the range.
+
+    The policy fingerprint's withheld_by table enumerates this axis, so widening or narrowing it
+    moves the fingerprint with no policy change: re-record it under the same generation, and say
+    so in the commit (Task 12 re-review 1, N-2)."""
     values = set(range(0, 1001))
     values |= set(range(0, U16_MAX + 1, STEPS_PER_REVOLUTION))
     values |= {U16_MAX - 1, U16_MAX}
