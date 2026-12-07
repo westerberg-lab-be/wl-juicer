@@ -1397,16 +1397,19 @@ revision than the hash above is a new read).
 ### 13.3 The released witness leakage at 66 °C, against the kiosk's 43 µA (rulings R-L69, R-L71)
 
 **The budget.** `wl-touchtrain`'s `hardware/part-selection.md` §15.4, "The released HIGH at
-66 °C (ruling R38(c))", read 2026-12-07: "With wl-juicer powered and U9 off, every leakage on
-its side is drawn through our 10 kΩ. The node must stay above the LVC1G17's VT+ max, 2.74 V,
-at the +3V3 rail's low end, 3.2505 V: at most 51 µA in all, 44 µA once our own 7 µA (LVC1G17
-II 5 µA, BAT54S 2 µA, the carrier at lab ambient ≤ 40 °C, assumed) is taken out."
-Checked: (3.2505 − 2.74) V / 10 kΩ = 51.05 µA; less 7 µA, 44 µA. **At the part's tolerance
-(ruling R-L71, our derivation):** their `hardware/carrier/bringup.md` B8 gives that pull-up as
-"10 kΩ ±1 % (minimum 9.9 kΩ)", and their carrier BOM fits R34 as RC0603FR-0710KL, 1 %. At
-10.1 kΩ the same arithmetic gives 50.5 µA, 43.5 µA ours (their §15.4 still reads 44 µA), so
-this side promises **≤ 43 µA**. On spec §12's 5.00 V / 10 kΩ fixture that is a
-reading of ≥ 4.57 V. `wl-sync`'s own bound is looser:
+66 °C (ruling R38(c))", read at `main`, merge 3e11dcf (2026-12-07): "the budget
+is taken at R34's tolerance end, 10.01 kΩ: since ruling R71 R34 is a 0.1 % thin-film part,
+YAGEO RT0603BRB0710KL […] That gives at most 51.00 µA in all, 44.00 µA once our own 7 µA
+(LVC1G17 II 5 µA, BAT54S 2 µA, the carrier at lab ambient ≤ 40 °C, assumed) is taken out. Our
+ESD321 at J7 (ruling R46) adds ≤ 50 nA, which leaves 43.95 µA." Their carrier BOM
+(`hardware/carrier/carrier-bom.csv` at 3e11dcf) fits R34 as RT0603BRB0710KL, "10k 0.1%".
+Checked: (3.2505 − 2.74) V / 10.01 kΩ = 51.00 µA; less 7 µA, 44.00 µA; less 0.05 µA,
+43.95 µA. This side promises **≤ 43 µA** (ruling R-L71), which leaves them **about 0.95 µA,
+about 9.5 mV** at their node (their §15.4 and ruling R71, which call 43 µA a hard ceiling).
+R34's 9.99 kΩ low end still meets our 9.90 kΩ floor. On spec §12's 5.00 V / 10 kΩ fixture
+the promise is a reading of ≥ 4.57 V; the fixture's own uncertainty, ±0.45 µA soaked at
+66 °C with a ±2 mV meter, is worked in that row. *(Until Step 9k this paragraph derived
+43.5 µA from the 1 % RC0603FR-0710KL that R34 was before their R71.)* `wl-sync`'s own bound is looser:
 (4.75 − 2.15) V / 10 kΩ ≈ 260 µA at nominal 10 kΩ (its LVC541A V_IH 2.0 V, `wl-sync`
 `hardware/datasheet-params.toml` `[sn74lvc541a]`, plus the LOW's 0.15 V guard; a +5 V rail
 5 % low and the 10 kΩ floor, both assumed, as its witness input is not drawn yet).
@@ -1434,8 +1437,9 @@ the 43 µA is spent. The unscaled stack (50 + 30 + 2 = 82 µA, `wl-touchtrain`'s
 the BAT54's 85 °C curve × 1.25) would put the kiosk's node at 2.35 V, below its 2.74 V.
 **What this side can promise is therefore a measurement, not a data-sheet figure:** spec §12's
 hot-soak row holds every board to ≤ 43 µA at 66 °C, and the design estimate is ≈ 18 µA. Spec
-§14 carries it as an open cross-repo risk. (`wl-touchtrain`'s §15.4 names the BAT54 `D3`; it
-is `D5` since Step 9g's renumbering, `hardware/gen/bnc_designators.py`.)
+§14 carries it as an open cross-repo risk. (`wl-touchtrain`'s §15.4 named the BAT54 `D3`
+until its counterpart note r2; at 3e11dcf it reads "D5 (D3 before wl-juicer's Step 9g)", our
+`D5` since Step 9g's renumbering, `hardware/gen/bnc_designators.py`.)
 
 ## 14. The bench timing test point (Step 9j)
 

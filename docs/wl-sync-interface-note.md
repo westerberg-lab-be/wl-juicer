@@ -109,9 +109,10 @@ explained below.)
 fault, the box off — your pull-up has to hold it above your LVC541's V_IH of 2.0 V against
 whatever leaks into our side of the line: our coupler's dark current, a reverse clamp and a
 TVS, all of which grow when the box is hot. The one receiver already built, `wl-touchtrain`'s,
-budgets us 44 µA of that at our 66 °C interior limit, taking its pull-up at 10 kΩ. That part
-is 10 kΩ ±1 % (its bring-up record, B8); at 10.1 kΩ our own arithmetic on its figures leaves
-us 43.5 µA, so we promise **43 µA** and hold every board to it.
+budgets us 44.00 µA of that at our 66 °C interior limit (43.95 µA with its own ESD part),
+taking its pull-up, a 10 kΩ 0.1 % part, at its +0.1 % end, 10.01 kΩ (`wl-touchtrain`
+`hardware/part-selection.md` §15.4, `main` at 3e11dcf, its ruling R71). We promise
+**43 µA**, which leaves it about 0.95 µA, and hold every board to it.
 Against your threshold — your LVC541's V_IH of 2.0 V, with the same 0.15 V guard band as the
 LOW — the ceiling depends on the rail the pull-up goes to, so the requirement names both:
 
@@ -130,7 +131,7 @@ C grade at least 3.16 V — both above our 3.135 V, provided your +5V stays at o
 
 These ceilings are computed against **your** receiver. A receiver with a higher threshold computes
 its own: `wl-touchtrain`'s Schmitt input (VT+ max 2.74 V) on +3V3 needs its pull-up at about
-10 kΩ, and fits 10 kΩ ±1 %.
+10 kΩ, and fits 10 kΩ 0.1 % (at most 10.01 kΩ).
 
 *Why the floor (added 2026-12-06; worst case added the same day, after review).* Our LOW is
 an optocoupler's phototransistor sinking your pull-up through two 100 Ω resistors in
