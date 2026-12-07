@@ -702,6 +702,7 @@ Pads 33 and 34 are printed "PA11 [PA9]" and "PA12 [PA10]" in Table 12, p.34.
 | `STEP_TAP_MCU` | 40 | PD2 | TIM3_ETR, AF1: external clock mode 2 (`TIMx_SMCR.ECE = 1`, RM0454 §16.3.3 pp.449–450) | FT | Table 16 p.37; Table 12 p.33 | **placed** (Task 9: +3V3 SN74LVC3G34 tap, 1 kΩ series) |
 | `ARM_GATE_TAP_MCU` | 26 | PB14 | plain GPIO input; Task 14's internal pull-down allowed (+3V3 levels) | FT_f | Table 12 p.32 | **placed** (Task 9: +3V3 SN74LVC3G34 tap, 1 kΩ series) |
 | `TUBE_RESET_N` | 27 | PB15 | plain GPIO input (1 kΩ from the switch node, which has 10 kΩ to +3V3) | FT | Table 12 p.32 | **placed** (Task 10: 10 kΩ, 100 nF, B3F-1002-G on `TUBE_RESET_SW`, 1 kΩ to the pin; §11) |
+| `TP_BENCH_MCU` | 38 | PD0 | plain GPIO output, debug toggle only; AFs EVENTOUT/SPI2_NSS/TIM16_CH1 unused | FT | Table 12 p.33; Table 16 p.37; AN2606 Rev 71 Table 106 (absent) | **placed** (Step 9j: 1 kΩ to `TP_BENCH`, a Keystone 5000 test point; §14) |
 | `QUIET_TAP_MCU` | — | — | — | — | — | deferred with the ABD05 (2026-12-05) |
 | `CFG_PULSE_MCU` | 24 | PB12 | plain GPIO output | FT_a | Table 12 p.32; AN2606 Rev 71 Table 106 (absent) | **placed** (was PB11, pad 23; ruling F-R18) |
 
@@ -1435,3 +1436,71 @@ the BAT54's 85 °C curve × 1.25) would put the kiosk's node at 2.35 V, below it
 hot-soak row holds every board to ≤ 43 µA at 66 °C, and the design estimate is ≈ 18 µA. Spec
 §14 carries it as an open cross-repo risk. (`wl-touchtrain`'s §15.4 names the BAT54 `D3`; it
 is `D5` since Step 9g's renumbering, `hardware/gen/bnc_designators.py`.)
+
+## 14. The bench timing test point (Step 9j)
+
+Firmware Task 13 review 1 ("findings for later tasks") found that three of parent spec §12's
+IWDG rows time a GPIO toggle on a logic analyser, and that no spare pad was brought out:
+gate-sample-to-kick, kick-to-kick, and the deliberate hang. A debug build toggles the pin at the
+gate's sample and at the kick. The pad must exist before the PCBWay order.
+
+### 14.1 The pin: PD0, pad 38
+
+- **DS12991 Rev 6 Table 12, p.33:** LQFP48 pad 38 is `PD0`, pin type I/O, I/O structure FT,
+  no note, and no additional function, so no ADC input.
+- **Table 16, p.37 (port D):** AF0 EVENTOUT, AF1 SPI2_NSS, AF2 TIM16_CH1, nothing on AF3–AF7.
+  It has no TIM3 (the STEP counter, on PD2's ETR), no TIM14 (the firmware's time base), no
+  USART and no SWD.
+- **Reset state:** an analog input, high impedance, no pull. Table 11's note (p.30) says "Upon
+  reset, all I/Os are set as analog inputs, unless otherwise specified", and Table 12 gives PD0
+  no note. RM0454 Rev 5 §6.4.1 resets GPIOx_MODER to 0xFFFF FFFF on every port but A.
+- **Boot loader:** absent from AN2606 Rev 71 Table 106, so the loader leaves it analog too.
+  Until firmware drives it, `TP_BENCH` floats, and nothing on the board reads it.
+- **Port D holds no safety output.** `ARM_SW_MCU`, `CFG_PULSE_MCU` and the rest are on ports A
+  and B, so a debug write to `GPIOD` cannot touch one. PD2 (`STEP_TAP_MCU`) is an input, so a
+  BSRR write cannot drive it.
+- **Its neighbours, pads 37 (PA15) and 39 (PD1), are unused,** so the toggling trace runs next
+  to no signal at the package. PD1 was the other candidate. PD0 puts one more pad between the
+  toggle and PD2's STEP input.
+- **Rejected:** PB4/PB5 and PC6/PC7 (TIM3 channels); PF0 (TIM14_CH1); PB3 and PD3 (USART1_RTS
+  and USART2_CTS); PA15 (USART2_RX); PB10/PB11 (ADC, and the loader's I2C2); PB7, PA9 and PA10
+  (in the loader's table; PA9/PA10 also in the symbol–datasheet disagreement, §10.2); PC13–PC15
+  (RTC domain, whose state survives a system reset); and PA8 (MCO, and ABD_IN's provisional pin,
+  whose history the sheet still describes).
+
+### 14.2 The series resistor: 1 kΩ 0603, not 100 Ω
+
+The resistor protects the pin from a probe that slips. DS12991 Table 19 (p.40) caps the current
+any I/O sources, and any I/O but an FT_f sinks, at **15 mA**.
+
+- **A slip onto `GND` with the pin HIGH:** 100 Ω allows about 33 mA, over the limit. 1 kΩ allows
+  at most 3.5 mA at +3V3's top.
+- **A slip onto +5 V with the pin LOW:** 1 kΩ sinks 5 mA. PD0 is FT, so 5 V on the pad is inside
+  Table 18.
+- **Timing:** against a logic analyser's ~10 pF input, 1 kΩ is a ~10 ns time constant. The rows
+  record milliseconds.
+- **Part:** the 1 kΩ 0603 already on this sheet (the taps, the tube reset). It adds no BOM line.
+- Netlist: `TP_BENCH_MCU` (PD0 to R116) and `TP_BENCH` (R116 to TP1).
+
+### 14.3 The test points: Keystone 5000 (red) and 5001 (black)
+
+**Source.** Keystone catalogue page M65p56, "(THM) THRU HOLE MOUNT TEST POINTS - COLOR KEYED",
+fetched 2026-12-07 from `https://www.keyelco.com/userAssets/file/M65p56.pdf`, 278,293 bytes,
+SHA-256 `90ba77f0f3b002c1c7b51cf52e43d0f94f1b00188f4c08306967904b0260b388`.
+
+- **Miniature series:** catalogue numbers 5000 RED and 5001 BLACK. Phosphor bronze, silver
+  plated, on a Nylon 46 base (UL 94V-0). Mounting hole .040 in (1.0 mm). "Secure grip for J
+  hooks, EZ hooks, grabbers, alligator clips, tips or probes".
+- **TP1 = 5000, red, on `TP_BENCH`. TP2 = 5001, black, on `GND`, beside it** for the probe's
+  ground lead.
+- **KiCad:** `Connector:TestPoint` on `TestPoint:TestPoint_Keystone_5000-5004_Miniature`, whose
+  pad drill is 1.0 mm, the catalogue's mounting hole. The `TestPoint` footprint library is
+  registered in `hardware/juicer/fp-lib-table` for this.
+- **Through-hole.** On the one assembled board they are fitted with the other THT parts, like
+  the tube-reset switch (§11.6).
+- **Placement:** both loops must take a grabber on the assembled board, with the lid open (main
+  plan Task 12).
+- **A probe ground earths the box.** A mains-powered analyser's ground on TP2 joins `GND` to
+  earth, as an SWD probe does. The floating-box row of parent §12 forbids both during that row.
+  The timing rows do not need the box to float.
+- Not yet priced or stocked against a distributor. Task 11 (BOM lock) does that with the rest.

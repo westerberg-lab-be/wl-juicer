@@ -1159,6 +1159,59 @@ def _place_tube_reset(sch, refs):
     refs["tube_reset"] = (r, c, sw, r_pin)
 
 
+# Step 9j: Keystone THM miniature test points (catalogue M65p56, "THM TEST POINTS - COLOR
+# KEYED": 5000 red, 5001 black; mounting hole .040 in (1.0 mm), the stock footprint's drill).
+FOOTPRINT_TP_KEYSTONE = "TestPoint:TestPoint_Keystone_5000-5004_Miniature"
+BENCH_TP_VALUE, BENCH_GND_TP_VALUE = "5000", "5001"
+BENCH_SERIES_R = "1k"
+
+
+def _place_bench_tp(sch, refs):
+    """STEP 9J: the bench timing test point. Firmware Task 13 review 1 found that three of parent
+    spec Sec.12's IWDG rows -- gate-sample-to-kick, kick-to-kick, and the deliberate hang -- time
+    a GPIO toggle on a logic analyser, and that no spare pad was brought out. A debug build
+    toggles PD0 (pad 38, TP_BENCH_MCU) at the gate's sample and at the kick; it reaches TP_BENCH,
+    a red Keystone 5000 loop, through 1k, and a black Keystone 5001 loop on GND sits beside it
+    for the probe's ground. Placed last on this, the last sheet, so no existing refdes moves.
+
+    THE PIN. PD0: I/O, FT, no note and no additional (ADC) function (DS12991 Rev 6 Table 12,
+    p.33); AF0 EVENTOUT, AF1 SPI2_NSS, AF2 TIM16_CH1 (Table 16, p.37) -- not TIM3 (STEP), not
+    TIM14 (the time base), no USART. An analog input at reset ("Upon reset, all I/Os are set as
+    analog inputs, unless otherwise specified", Table 11 note, p.30; RM0454 GPIOx_MODER resets
+    port D to all-analog) and absent from AN2606 Rev 71 Table 106, so the boot loader leaves it
+    there too: until firmware drives it, TP_BENCH floats and nothing else sees it. Port D holds
+    no safety output (they are all on ports A and B), so a debug write cannot touch one.
+
+    WHY 1k, NOT 100R. The resistor is there for a probe that slips. DS12991 Table 19 (p.40)
+    caps the current any I/O sources, and any non-FT_f I/O sinks, at 15 mA. A slip onto GND
+    with the pin HIGH puts VDD across the resistor: 100R allows ~33 mA, over that limit; 1k
+    allows <= 3.5 mA at +3V3's top. A slip onto +5V with the pin LOW sinks 5 mA through 1k,
+    and PD0 is FT, so 5 V on the pad itself is inside Table 18. Against a logic analyser's
+    ~10 pF input, 1k is a ~10 ns time constant, nothing against the millisecond figures the
+    rows record. 1k 0603 is already on this sheet (the taps, the tube reset).
+
+    A PROBE GROUND EARTHS THE BOX. A mains-powered analyser's ground clipped to the GND loop
+    joins GND to earth, as an SWD probe does; the floating-box row of Sec.12 forbids both
+    during that row. The timing rows do not need the box floating.
+    """
+    y = Y_ROW_MCU + 3 * SAT_DY
+    r = two_pin(sch, "Device", "R", "R", BENCH_SERIES_R, X_STATUS, y, "TP_BENCH_MCU", "TP_BENCH",
+                footprint=FOOTPRINT_R)
+    tps = []
+    for k, (net, value, desc) in enumerate((
+            ("TP_BENCH", BENCH_TP_VALUE, "Bench timing toggle (PD0 via 1k), red loop; "
+                                         "probe-accessible on the assembled board"),
+            ("GND", BENCH_GND_TP_VALUE, "Probe ground for TP_BENCH, black loop, beside it"))):
+        ref = sch.next_ref("TP")
+        x = X_STATUS + (k + 1) * SAT_DX
+        pins = sch.place("Connector", "TestPoint", ref, value, x, y,
+                         footprint=FOOTPRINT_TP_KEYSTONE, extra_props={"Description": desc})
+        px, py = pin_pos(x, y, pins["1"])
+        sch.label(net, px, py)
+        tps.append(ref)
+    refs["bench_tp"] = {"series_r": r, "tp": tps[0], "gnd_tp": tps[1]}
+
+
 def _place_preset_interface(sch, refs):
     """Stage 4: PRESET_DATA down-shifted into the MCU. PRESET_CLK and PRESET_LOAD are the
     MCU's own outputs INTO the sequencer sheet's 74HC165 chain (Task 7's own docstring:
@@ -1387,12 +1440,18 @@ _MCU_PIN_MAP = {
     # anything, and the line idles HIGH there (_place_status_link()). PB15 is not in Table 106.
     "13": "STATUS_TX_MCU",       # PA2, USART2_TX on AF1 (Table 13), into the ISO7710's IN
     "27": "TUBE_RESET_N",        # PB15, plain GPIO input: 1k from TUBE_RESET_SW (10k up, switch down)
+    # STEP 9J (firmware Task 13 review 1): a debug toggle for the IWDG bench rows, timed on a
+    # logic analyser. PD0 is FT, no ADC, AFs EVENTOUT/SPI2_NSS/TIM16_CH1 only (DS12991 Rev 6
+    # Table 12 p.33, Table 16 p.37), analog at reset (Table 11 note), absent from AN2606
+    # Table 106; port D carries no safety output, so a debug write can never touch one.
+    "38": "TP_BENCH_MCU",        # PD0, plain GPIO output: 1k to TP_BENCH (_place_bench_tp())
     # SWD (standard ARM Cortex-M pin assignment on every STM32 part -- not part-specific)
     "35": "MCU_SWDIO",          # PA13
     "36": "MCU_SWCLK",          # PA14 (also BOOT0; see _place_mcu())
     # RESERVED BY PLAN 2026-11-07 TASK 8 (hardware/part-selection.md Sec.10 has the table and
     # citations): pads 40 PD2 and 26 PB14 were placed by Task 9, pads 13 PA2 and 27 PB15 by
-    # Task 10, above. QUIET_TAP_MCU: deferred with the ABD05 (2026-12-05); no pad reserved.
+    # Task 10, above; pad 38 PD0 by Step 9j. QUIET_TAP_MCU: deferred with the ABD05
+    # (2026-12-05); no pad reserved.
     # Pads 29 and 32 stay unused: DS12991 Rev 6 Table 12 lists them as PA9 and PA10 (FT_f),
     # the installed symbol as no_connect "NC/PA9"/"NC/PA10", and the owner's rule is to use
     # only what the documents agree on.
@@ -1414,7 +1473,7 @@ def _place_mcu(sch, refs):
     precision measurement, so no separate filtered reference is spent on it).
 
     EVERY PIN THIS SHEET NEEDS IS ASSIGNED IN _MCU_PIN_MAP ABOVE, TO A REAL, CONFIRMED-
-    PRESENT PHYSICAL PIN NUMBER -- 28 of 48 used since firmware Task 10 (26 at Step 9e, 24
+    PRESENT PHYSICAL PIN NUMBER -- 29 of 48 used since Step 9j (28 at firmware Task 10, 26 at Step 9e, 24
     before; the SWD pair included), the rest no_connect()'d. PADS 33/34, CORRECTED AT PLAN 2026-11-07 TASK 8: they are "PA11 [PA9]"
     and "PA12 [PA10]" in DS12991 Rev 6 Table 12 (p.34) -- PA11 and PA12 at reset, and PA9/
     PA10 only once SYSCFG_CFGR1.PA11_RMP/PA12_RMP is set (note 4; RM0454 Rev 5 Sec.7.1.1,
@@ -1777,6 +1836,12 @@ def _place_annotations(sch):
         "  100nF to GND, then 1k to TUBE_RESET_N (PB15); pressed = LOW. RECESSED INSIDE THE LID,",
         "  reachable only with it open: main plan Task 12 (floorplan) and Task 14 (chassis) place it",
         "  (firmware Task 17 carries the note).",
+        "BENCH TEST POINT (Step 9j; firmware Task 13 review 1): PD0 (pad 38, TP_BENCH_MCU) -> 1k ->",
+        "  TP_BENCH, a red Keystone 5000 loop; a black 5001 loop on GND beside it for the probe ground.",
+        "  A debug build toggles PD0 at the gate's sample and at the IWDG kick, for parent Sec.12's",
+        "  gate-sample-to-kick, kick-to-kick and deliberate-hang rows on a logic analyser. 1k, not 100R:",
+        "  a probe slip to GND must stay under DS12991 Table 19's 15 mA. BOTH LOOPS MUST BE REACHABLE",
+        "  WITH A GRABBER ON THE ASSEMBLED BOARD (main plan Task 12). An earthed probe ground earths GND.",
     ], X_NOTE, y)
 
 
@@ -1809,6 +1874,7 @@ def build() -> tuple[Sch, dict]:
     _place_taps_in(sch, refs)            # plan 2026-11-07 Task 9 -- after it, likewise
     _place_status_link(sch, refs)        # plan 2026-11-07 Task 10 -- after those, likewise
     _place_tube_reset(sch, refs)
+    _place_bench_tp(sch, refs)           # Step 9j -- last, so no earlier ref moves
     _place_annotations(sch)
 
     return sch, refs
