@@ -295,17 +295,23 @@ def test_the_physical_figures_are_the_part_selections_in_the_notes_words(pattern
 
 
 def test_the_note_states_where_the_witness_is_recorded_as_wl_sync_has_it():
-    """Review 1, I-1 (ruling F-R35): Ask 1 is a request, not a fact. The note names both places
-    it can land, and pins wl-sync's state at a named commit: J5B unconnected, the ask
-    unanswered. Re-read wl-sync at a newer commit before changing these."""
+    """Step 9l (ruling R-L73): wl-sync accepted Ask 1. The note pins wl-sync's state at a named
+    commit on a named branch, local and unpushed: J5B is the witness input in rev B (GPIO18),
+    not built, not merged. Re-read wl-sync at a newer commit before changing these."""
     text = note()
     opening = flat(text.split("\n\n")[1])
-    assert "`J5B` if wl-sync accepts the ask" in opening and "Intan or NI input" in opening
+    assert "`J5B`, which wl-sync accepted in rev B" in opening and "not yet built or merged" in opening
+    assert "fallback was not taken" in opening
     today = flat(re.search(r"\*\*Where the witness is recorded, today\.\*\*(.*?)\n\n", text,
                            re.S)[1])
-    assert re.search(r"wl-sync `origin/main` `[0-9a-f]{7,}`", today)
-    assert "`unconnected-(J5B-B_In-Pad3)`" in today and "netlist-contract.json" in today
-    assert "unconnected" in today and "is unanswered" in today and "sent to wl-sync on 2026-12-07" in today
+    assert "`8a0cdeb` on its branch `breakout-rev-b`" in today
+    assert "local to wl-sync, not pushed, not merged to `main`" in today and "hash may move" in today
+    assert "`J5B` is the reward-witness input in rev B" in today and "not yet built" in today
+    assert "`J7` pin 12, GPIO18" in today and "J5B RWD WITNESS" in today
+    assert "ruling 93" in today and "netlist-contract.json" in today
+    assert "`RWD_WIT_BNC`" in today and "`RWD_WIT_PI`" in today
+    assert "answered yes" in today and "a separate change not yet written" in today
+    assert "unanswered" not in today and "unconnected-(J5B-B_In-Pad3)" not in today
     attribution = flat(section(text, "Attributing an arm"))
     assert "whichever system records it" in attribution
     assert "(wl-sync)" not in attribution and "wl-sync `J5B`)" not in attribution

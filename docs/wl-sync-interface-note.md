@@ -4,7 +4,17 @@
 primate rig. It is driven by a BNC from `wl-sync`'s `J6` ("Reward driver out") and reports back
 on a second BNC. This note states two asks against `wl-sync`'s board.
 
-**Why now:** `wl-sync`'s breakout board has no `.kicad_pcb` yet.
+**Answered, 2026-12-07: Ask 1 is a yes.** `wl-sync`'s own documents, at `8a0cdeb` on `wl-sync`'s
+branch `breakout-rev-b` (local to `wl-sync`, not pushed, not merged to `main`; the hash may move if they
+rebase before merging), record `J5B` as our reward-witness input, in rev B of the breakout and not
+rev A: `docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md` ruling 93,
+`docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md` (the addendum, line 206 on), and
+`hardware/breakout/netlist-contract.json` (nets `RWD_WIT_BNC`, `RWD_WIT_CLAMP`, `RWD_WIT_PI`). The
+answer is in the Answer block under Ask 1 (§2). Ask 2 (§3) and the naming question (§4) were never
+sent, so they are still unsent. The rest of this opening, from "Why now" to the end of its paragraph, is
+what we wrote on 2026-09-12 and is kept as written.
+
+**Why now (2026-09-12, kept as written; stale):** `wl-sync`'s breakout board has no `.kicad_pcb` yet.
 `wl-shook/docs/wl-sync-bnc-warning.md` records it plainly: "`wl-sync`'s breakout board has
 **no `.kicad_pcb` yet**, so it has not been bitten." Independently, `wl-sync/hardware/breakout/`
 contains no `.kicad_pcb` of its own — the only `.kicad_pcb` anywhere in the `wl-sync` tree is
@@ -170,6 +180,49 @@ two 100 Ω alone would drop ~0.84 V. An earlier version of this note offered you
 frame-time input as a reference point; **that suggestion is withdrawn** — it was never an
 input convention, and at that value our LOW is not reliably a LOW.
 
+
+> **Answer to Ask 1 (read 2026-12-07 from `wl-sync`'s documents at `8a0cdeb` on `wl-sync`'s branch
+> `breakout-rev-b`, local and not yet pushed, so the hash may move).** Yes, with this wiring
+> (ruling 93; spec addendum lines 213-215; `netlist-contract.json` lines 3155-3168):
+> `J5` pad 3 → `RWD_WIT_BNC` → `R264` 100 Ω → `RWD_WIT_CLAMP` (`D49` BAT54S, high side +5V, low
+> side `DGND`) → `U7` (SN74LVC541) A3 → Y3 → `RWD_WIT_PI` → `J7` pin 12, the Pi's GPIO18.
+> `R265`, 15 kΩ 1 %, pulls `RWD_WIT_CLAMP` up to +3V3, and there is no pull-down. That is inside
+> the 10-18 kΩ we required for +3V3 (`hardware/datasheet-params.toml` `[reward_witness_pullup]`,
+> line 1527).
+> - **There is no AHCT541 leg and no NI optocoupler copy**, because all 24 NI optocoupler channels
+>   are in use (ruling 93). The sync box alone records the witness, and it reaches NI and Intan time
+>   through the box's barcode alignment. Our ruling R-L73 accepts the answer including that.
+> - **It is rev B, not rev A**, and it is not built: rev B is an approved design (spec status line),
+>   not a fabricated board. The silkscreen reads "J5B RWD WITNESS" (ruling 93;
+>   `hardware/breakout/panel-elevations.md` line 574). `J5B` is no longer a spare.
+> - **The timestamp resolution: not yet in `wl-sync`'s repository, a statement from `wl-sync`'s
+>   session, not a document.** The resolution is about 1 µs, by design, from the PIO `tick_us`. `wl-sync`'s
+>   spec addendum says its software does not capture GPIO18 yet ("a separate change", line 223),
+>   and that change has not been written.
+> - **The pull-up's margin: in `wl-sync`'s repository** (`hardware/datasheet-params.toml`,
+>   `[reward_witness_pullup]`): worst case 15.15 kΩ (15 kΩ + 1 %), our 43 µA, and 2.15 V needed
+>   (V_IH 2.0 V plus our 0.15 V guard). With our 43 µA alone, 3.135 − 0.651 = 2.484 V (our
+>   recomputation; `wl-sync`'s session quoted 2.48 V). Their own entry counts their LVC541 and BAT54S leakage too (7 µA more, 50 µA in all)
+>   and gets 2.38 V, still 0.23 V over.
+> - **Our two requirements on the recorder.** A HIGH bias: met (the 15 kΩ pull-up to +3V3).
+>   J_edge + r_rec ≤ 0.6 ms: met by design on the ~1 µs resolution, to be confirmed when GPIO18
+>   logging lands and at bench bring-up on the real recorder.
+
+
+**Addendum, sent to `wl-sync` on 2026-12-07: the recorder's timing requirement.** (Sent as a
+message from wl-juicer's session to `wl-sync`'s, after the note at `7736344`, which `wl-sync`'s
+`[reward_witness_pullup]` cites and which lacks it; `wl-sync`'s reply answered its question
+with the ~1 µs figure above. Nothing in `wl-sync`'s repository records it yet.) Whatever records
+the witness (`J5B`'s channel, or the Intan or NI input had Ask 1 fallen back) must timestamp it
+finely enough that **J_edge + r_rec ≤ 0.6 ms on a 100 ms field gap**. The exact figure is
+0.615 ms, from the parent spec's §12 row "CFG_PULSE's edges keep their widths". J_edge is the
+box's own edge jitter (firmware plan Task 13); r_rec is the recorder's resolution on a measured
+duration. A recorder that floors both edges to a 1 ms tick fails it: r_rec is then up to 1 ms on
+a duration, and a correct frame reads unreadable. We asked for `J5B`'s resolution. **`wl-sync`'s
+answer, a statement from `wl-sync`'s session (their repository does not state it for GPIO18):**
+about 1 µs, by design, from the PIO `tick_us`. To be confirmed when GPIO18 logging lands and at
+bench bring-up.
+
 ---
 
 ## 3. Ask 2 — make the manual reward one-shot emit a burst
@@ -213,12 +266,14 @@ someone reading two similarly-named signals and guessing which is which.
 2. **Make the manual reward one-shot emit a configurable burst**, default 4 edges, with at
    least 5 ms LOW between them.
 
-We'd like a yes/no on ask 1 before we lay out our own board, since the answer decides which
-connector our witness line lands on — a "no" doesn't touch anything else in this note.
+We wanted a yes/no on ask 1 before we lay out our own board, since the answer decides which
+connector our witness line lands on — a "no" wouldn't have touched anything else in this note.
+**Answered 2026-12-07: yes** (the Answer block under Ask 1, §2). Ask 2 and the naming question
+are still unsent.
 
 ---
 
-**Status (refreshed 2026-12-06).** `wl-juicer`'s schematic exists: its interface sheet
+**Status (refreshed 2026-12-07; Ask 1 answered, see the top).** `wl-juicer`'s schematic exists: its interface sheet
 (`hardware/juicer/sheets/interface.kicad_sch`) carries both BNCs, and since 2026-12-06 both
 loops are referenced to the BNC shell — our input LED returns to `J4`'s shell, our witness
 sink to `J5`'s — so neither depends on anything inside our box to close. It has no board

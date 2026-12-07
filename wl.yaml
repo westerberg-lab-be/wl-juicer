@@ -86,8 +86,12 @@ status:
     (docs/wl-xcon-interface-note.md): the line is not evidence of delivery, its format and
     CRC-8, the 2500 ms silence rule, and the rule that attributes an arm to its announcement;
     wl-xcon's documents say neither how it timestamps a line nor how it aligns its clock with
-    the witness record, so both are open items there; and the witness has no recorder yet (Ask
-    1 to wl-sync is sent and unanswered, and wl-sync's J5B is unconnected at a49ee29). The VBAT string is 0.1 %, but its
+    the witness record, so both are open items there; and the witness has no recorder running yet:
+    wl-sync accepted Ask 1 (ruling R-L73), so J5B carries our witness to GPIO18 on the
+    sync box in rev B of its breakout, per wl-sync's own ruling 93 at 8a0cdeb on its
+    branch breakout-rev-b (local to wl-sync, not pushed, not merged to main; the hash may
+    move), but rev B is not built and wl-sync's software does not log GPIO18 yet. Ask 2
+    and the naming question were never sent. The VBAT string is 0.1 %, but its
     error budget failed
     at the 6.55 V cutoff (about 115 mV worst case against about 10 mV), so the owner
     raised the cutoff to 6.70 V, on at 6.90 V (ruling F-R17), with no hardware change;

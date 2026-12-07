@@ -3,8 +3,9 @@
 **The status link is not evidence that a reward was delivered, and nothing on it is.** It
 reports what the box is: armed or not, why not, its battery, its count and its firmware. The
 only evidence of delivery is the witness line, recorded where Ask 1 of
-`docs/wl-sync-interface-note.md` (§2) lands it: wl-sync's `J5B` if wl-sync accepts the ask,
-otherwise the spare Intan or NI input the ask names. A host that counts rewards from this link,
+`docs/wl-sync-interface-note.md` (§2) landed it: wl-sync's `J5B`, which wl-sync accepted in rev B
+of its breakout (not yet built or merged; see "Where the witness is recorded, today"). The spare
+Intan or NI input the ask named as a fallback was not taken. A host that counts rewards from this link,
 or treats a quiet link as "nothing was delivered", has misread it.
 
 **Written 2026-12-07.** `wl-juicer` is the lab's metered-dose peristaltic reward box. Its
@@ -12,11 +13,19 @@ supervisor MCU sends one text line at a time on an isolated, one-way serial link
 experiment computer, where `wl-xcon` runs (`wlo show wl-xcon`: aliases `wl-expcontroller`, runs
 on `rig/task`). This note is what `wl-xcon` needs to read it.
 
-**Where the witness is recorded, today.** Nowhere yet. At wl-sync `origin/main` `a49ee29`
-(2026-12-07), `J5B`'s input is unconnected (`hardware/breakout/netlist-contract.json`, net
-`unconnected-(J5B-B_In-Pad3)`; `hardware/breakout/panel-elevations.md` labels `J5B` a spare),
-and Ask 1, sent to wl-sync on 2026-12-07, is unanswered. Below, "the witness
-record" means the record of whichever system ends up recording the line.
+**Where the witness is recorded, today.** At wl-sync commit `8a0cdeb` on its branch
+`breakout-rev-b` (local to wl-sync, not pushed, not merged to `main`; the hash may move if they
+rebase before merging), `J5B` is the reward-witness input in rev B of the breakout, which is not
+yet built (`docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md` ruling 93;
+`docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md` addendum;
+`hardware/breakout/netlist-contract.json`, nets `RWD_WIT_BNC`, `RWD_WIT_CLAMP`, `RWD_WIT_PI`):
+`J5` pad 3 through 100 Ω, a BAT54S clamp and a 15 kΩ pull-up to +3V3 to `U7` A3 and Y3, and on
+to `J7` pin 12, GPIO18, with the silkscreen "J5B RWD WITNESS". Ask 1 is answered yes, so nothing
+is recorded until rev B is built and the sync box's software logs GPIO18, which per wl-sync's
+addendum (line 223) is a separate change not yet written. At wl-sync `origin/main` `a49ee29`
+(2026-12-07), `J5B` is still unconnected. There is no NI or Intan optocoupler copy (all 24 NI
+channels are used); the record is the sync box's, aligned to NI and Intan time by the box's
+barcode. Below, "the witness record" means that record.
 
 **Why now:** the firmware that sends the line is written and host-tested (plan
 `docs/superpowers/plans/2026-11-07-wl-juicer-supervisor-firmware.md`, Tasks 1–16), the board's
@@ -220,7 +229,7 @@ before every arm.
 
 ## 7. Attributing an arm
 
-The witness record (wherever Ask 1 lands it; see the top of this note) carries the
+The witness record (the sync box's, through `J5B`; see the top of this note) carries the
 configuration announcement; this link carries the arm. Joining them is the consumer's job, by this rule (ruling F-R16b; parent spec §2.2):
 
 - **The rule.** Attribute an arm to the last `ConfigAnnouncement` decoded within one frame,
@@ -287,8 +296,9 @@ Read 2026-12-07 at wl-xcon `origin/main` `bce6aa1a` (as last fetched on this wor
   own tick as a `W` record, so the ±250 ms then bounds only wl-xcon's time from reading the
   line to strobing the word; or align its log through the record, for example its own time of
   each word it strobes against the `W` record of it. **Open item 2, for wl-xcon:** state which,
-  and where the attribution is computed. If Ask 1 falls back to an Intan or NI input, the
-  witness record is on that system's clock, aligned to the sync box's offline.
+  and where the attribution is computed. The witness record is on the sync box's clock
+  (Ask 1 was accepted; had it fallen back to an Intan or NI input, the record would have been
+  on that system's clock, aligned to the sync box's offline).
 - **Open item 3, for wl-xcon:** report the box unplugged or dead after 2500 ms of silence (§4),
   and an arm with no announcement in its window as unannounced (§7).
 - **Open item 4, for wl-xcon:** if it imports `wl_juicer.status_link` rather than copying it,
