@@ -11,7 +11,18 @@ and the EMC capacitance `ct` (C22 10 nF plus FL1-FL4 10 nF each, 30-50 nF), unle
 earths it -- the bench with an SWD probe or a scope ground attached.
 
   * wl-sync's reward driver: 74HCT32 (modelled 25 ohm) -> R203 100 ohm -> the coax centre;
-    J4 -> FB1 (~0) -> R17 100 -> RWD_IN_PROT -> R18 3.6k -> U6's LED.
+    J4 -> FB1 (~0) -> R17 100 -> RWD_IN_PROT -> R18 3.6k -> U6's LED. R17 and R18 are 1 %
+    parts (ruling R-L66; their Value says so); `rtol` moves both by that fraction.
+  * THE KIOSK'S BOUNDED DRIVE (wl-touchtrain, ruling R37 there; R-L66 here), case
+    I_kiosk_bounded: an SN74AHCT1G126 at its guaranteed VOH 3.8 V (SCLS380L Sec.5.5, IOH
+    -8 mA, VCC 4.5 V; the row already includes the output's own drop, so `rdrv` is ~0) ->
+    their 100 ohm at +1 % -> the coax, with their 47 kOhm BNC-side pull-down at -1 % (`rpd`);
+    R17/R18 at +1 %; and U6's LED at VF = 1.4285 V: the TLP291's VF max of 1.4 V (stated at
+    IF = 10 mA, 25 C; VF rises with IF, so it bounds VF below 1 mA) plus 15 K x 1.9 mV/K for
+    the lab's 10 C cold end (p.5's dVF/dTa reference curve near 0.6 mA). The IRED model's IS
+    is re-fitted (`led_is`, led_is_for()) so VF is 1.4285 V at 0.5 mA, the Sec.12 row's
+    current, and higher at every current above it. Result ~0.613 mA: CTR >= 8.2 % for R19's
+    50 uA, a 1.23x margin over the 0.5 mA per-board screen.
   * wl-sync's witness input (the spec Sec.2.3 ask): a pull-up `rpu` to its +5 V (`vpu`),
     placed on the receiver side of its 100 ohm (the conservative placement: both 100 ohms
     then sit between U9 and the receiver pin), its own BAT54S, 100 ohm -> the coax;
@@ -37,7 +48,18 @@ earths it -- the bench with an SWD probe or a scope ground attached.
         below its 25 C value.
     `isink` defaults to Rank GB's floor, CTR >= 100 % (p.2), at R22's nominal 8.1 mA; the
     worst-case cases use 6.3 mA (VF 1.4 V max, p.3; +4.75 V; ~0.4 V across the mux).
-    `isink` only matters when the pull-up asks more than it (the 1k case).
+    `isink` only matters when the pull-up asks more than it (the 1k case, and AGED below).
+      - AGED, HOT (ruling R-L65): what Toshiba guarantees in saturation, aged and hot. The
+        saturated CTR, IC/IF(sat) >= 30 % at VCE = 0.4 V (Rank GB, p.4; the all-rank
+        IF = 8 mA row is the same ratio), at the weakest drive 6.3 mA, x Dt = 0.5 for ten
+        years' CTR degradation (Toshiba application note AKX00788, "Basic Characteristics
+        and Application Circuit Design of Transistor Output Photocouplers", Rev.3.0, p.12:
+        "consider the degradation of CTR to be 50% (Dt =0.5)" for 44,000 h at a 50 %
+        working ratio -- the only ageing figure Toshiba publishes, a generic one), x 0.75
+        for 66 C (p.7's IC-Ta, as HOT): isink 0.71 mA, and vsat 0.40 V, the VCE at which
+        that CTR is stated. A 10k pull-up asks <= 0.49 mA of it, a 1.47x margin (ageing to
+        Dt = 0.34 before the sink runs out); 4.7k asks 1.0 mA, more than the aged sink has,
+        which is why the floor is 10 kOhm (case Y).
   * `fixed=True` is the regenerated sheet: U6 pin 2 and U9 pin 3 on RWD_RTN / WIT_RTN,
     each tied to CHASSIS (0 V sources stand in for the net ties), D4/D5 one BAT54 each,
     anode on the return, and TVS1/TVS2 (CDSOD323-T08L, fix round 1, ruling R-L62) beside
@@ -53,17 +75,27 @@ so the bench cannot drift from the sheet unnoticed.
 THE WITNESS LOW'S LIMIT (spec Sec.2.3, Sec.12): wl-sync reads J5B through an SN74LVC541A
 (V_IL max 0.8 V, which wl-sync's own gen_breakout_taskpc_digital.py note cites); less a
 0.15 V guard band for ground offset and noise at its input, the requirement is a LOW of
-<= LOW_REQ = 0.65 V at the receiver pin over the box's interior range up to 66 C, for any
-pull-up of 4.7 kOhm or more (ruling R-L64; 10 kOhm recommended). Worst case at the 4.7k
-floor: 0.505 V at 25 C (W1), 0.564 V at 66 C (W4) -- 0.145 V / 0.086 V under LOW_REQ,
-0.295 V / 0.236 V under V_IL. At 10k: 0.399 V / 0.458 V. The bound was 3.3 kOhm until
-R-L64; at 66 C it held by 5 mV on a reference curve (case X, kept below the floor, no check).
+<= LOW_REQ = 0.65 V at the receiver pin over the box's interior range up to 66 C and over
+ten years' CTR ageing, for any pull-up of 10 kOhm or more -- A REQUIREMENT (ruling R-L65).
+At the 10k floor: 0.399 V at 25 C (W2), 0.458 V at 66 C (W5), 0.51 V aged at 66 C (W6) --
+all under LOW_REQ. The floor was 3.3 kOhm until R-L64 (0.645 V hot, 5 mV inside; case X)
+and 4.7 kOhm until R-L65: unaged it holds (0.505 V / 0.564 V, cases W1/W4), but aged it
+asks 1.0 mA of a sink guaranteed only 0.71 mA and the LOW is lost (case Y). The cases
+below the floor are kept, reported, and held to nothing except Y, which must fail.
 """
+import math
 import os
 import re
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
+
+_GEN = Path(__file__).resolve().parents[1] / "gen"
+if str(_GEN) not in sys.path:
+    sys.path.insert(0, str(_GEN))
+
+from bnc_designators import ref  # noqa: E402  the published role -> designator map
 
 T0, TW = 100e-3, 199e-3   # the command's rising edge, and wl-sync's manual one-shot width
 VIL_WSYNC = 0.8           # SN74LVC541A V_IL max at VCC 2.7-3.6 V
@@ -71,34 +103,82 @@ GUARD = 0.15              # the stated guard band below it
 LOW_REQ = VIL_WSYNC - GUARD
 
 # {reference: (Value as on the sheet, the two nets it sits between)} -- see the docstring.
+# References come from the published map (hardware/gen/bnc_designators.py, ruling R-L66).
 SHEET = {
-    "R17": ("100", {"RWD_IN_L", "RWD_IN_PROT"}),
-    "R18": ("3.6k", {"RWD_IN_PROT", "RWD_LED_A"}),
-    "R19": ("100k", {"+5V", "REWARD_IN_RAW"}),
-    "R22": ("470", {"+5V", "WITNESS_LED_A"}),
-    "R23": ("100", {"WITNESS_DRV", "WITNESS_L"}),
-    "D4": ("BAT54,215", {"RWD_IN_PROT", "RWD_RTN"}),
-    "D5": ("BAT54,215", {"WITNESS_DRV", "WIT_RTN"}),
-    "TVS1": ("CDSOD323-T08L", {"RWD_IN_PROT", "RWD_RTN"}),
-    "TVS2": ("CDSOD323-T08L", {"WITNESS_DRV", "WIT_RTN"}),
+    ref("input_series_r"): ("100 1%", {"RWD_IN_L", "RWD_IN_PROT"}),
+    ref("input_led_r"): ("3.6k 1%", {"RWD_IN_PROT", "RWD_LED_A"}),
+    ref("input_pullup_r"): ("100k", {"+5V", "REWARD_IN_RAW"}),
+    ref("output_led_r"): ("470", {"+5V", "WITNESS_LED_A"}),
+    ref("output_series_r"): ("100", {"WITNESS_DRV", "WITNESS_L"}),
+    ref("input_clamp_d"): ("BAT54,215", {"RWD_IN_PROT", "RWD_RTN"}),
+    ref("output_clamp_d"): ("BAT54,215", {"WITNESS_DRV", "WIT_RTN"}),
+    ref("input_tvs"): ("CDSOD323-T08L", {"RWD_IN_PROT", "RWD_RTN"}),
+    ref("output_tvs"): ("CDSOD323-T08L", {"WITNESS_DRV", "WIT_RTN"}),
 }
 
 
 def ohms(value):
-    """'3.6k' -> 3600.0, '100' -> 100.0 -- the sheet's Value spelling."""
+    """'3.6k 1%' -> 3600.0, '100' -> 100.0 -- the sheet's Value spelling; a tolerance after
+    the value (part-selection Sec.10.5's form) is ignored here."""
+    value = value.split()[0]
     mult = {"k": 1e3, "M": 1e6}
     return float(value[:-1]) * mult[value[-1]] if value[-1] in mult else float(value)
 
 
-R17, R18, R19, R22, R23 = (ohms(SHEET[r][0]) for r in ("R17", "R18", "R19", "R22", "R23"))
+def tolerance(value):
+    """'3.6k 1%' -> 0.01; None if the Value states no tolerance."""
+    m = re.search(r"\b([\d.]+)%", value)
+    return float(m.group(1)) / 100 if m else None
+
+
+R17, R18, R19, R22, R23 = (ohms(SHEET[ref(r)][0]) for r in (
+    "input_series_r", "input_led_r", "input_pullup_r", "output_led_r", "output_series_r"))
+TOL_INPUT = tolerance(SHEET[ref("input_led_r")][0])           # 1 % (R-L66)
 IF_U9 = (5.0 - 1.2) / R22        # U9's nominal LED current, 8.1 mA
 VSAT_TYP, VSAT_WORST = 0.12, 0.30
-ISINK_WORST = 6.3e-3
+ISINK_WORST = 6.3e-3             # also U9's weakest LED drive, IF: CTR 100 % taken as 1
 VSAT_HOT, ISINK_HOT = 1.20 * VSAT_WORST, 0.75 * ISINK_WORST   # 66 C, scaled from p.7
+
+# Ageing (ruling R-L65): guaranteed saturated CTR, Toshiba's Dt, and 66 C (see docstring).
+SAT_CTR_GB = 0.30                # IC/IF(sat) min, VCE = 0.4 V (p.4)
+DT_AGEING = 0.5                  # AKX00788 Rev.3.0 p.12, ten years
+DTA_66C = 0.75                   # p.7 IC-Ta, 25 -> 66 C
+ISINK_AGED = ISINK_WORST * SAT_CTR_GB * DT_AGEING * DTA_66C   # 0.709 mA
+VSAT_AGED = 0.40                 # the VCE the saturated CTR is stated at
+FLOOR_PULLUP = 10e3              # the requirement (R-L65)
+VPU_WORST = 5.25
+
+
+def pullup_demand(rpu, vpu=VPU_WORST, vce=VSAT_WORST):
+    """The current a pull-up asks of U9 at the LOW: (rail - VCE) / (rpu + both 100 ohms)."""
+    return (vpu - vce) / (rpu + R23 + 100)
+
+
+def dt_tolerated(rpu):
+    """The Dt (remaining CTR fraction) at which the aged, hot sink just meets the demand."""
+    return pullup_demand(rpu) / (ISINK_WORST * SAT_CTR_GB * DTA_66C)
+
+
+# The kiosk's bounded drive (wl-touchtrain R37; see docstring).
+VT_27C = 8.617333e-5 * 300.15    # ngspice's default 27 C
+VOH_KIOSK = 3.8                  # SN74AHCT1G126 VOH min, IOH -8 mA, VCC 4.5 V
+VF_BOUNDED = 1.4 + 15 * 1.9e-3   # 1.4285 V
+I_SCREEN = 0.5e-3                # Sec.12's per-board row: switches at <= 0.5 mA
+I_COLLECTOR = 5.0 / R19          # R19's 50 uA
+
+
+def led_is_for(vf, i, n=2.0, rs=2.0):
+    """IRED's IS that puts the LED at `vf` volts at `i` amps (its N and RS unchanged)."""
+    return i / math.exp((vf - i * rs) / (n * VT_27C))
+
+
+def ctr_needed(i_led):
+    return I_COLLECTOR / i_led
 
 
 def netlist(fixed=True, armed=True, rpu=10e3, ct=50e-9, bond=False, rwd_cable=True,
-            wit_cable=True, ctr=0.5, vhi=5.0, vsat=VSAT_TYP, isink=IF_U9, vpu=5.0):
+            wit_cable=True, ctr=0.5, vhi=5.0, vsat=VSAT_TYP, isink=IF_U9, vpu=5.0,
+            rdrv=25, rser=100, rpd=None, led_is=3.7e-13, rtol=0.0):
     rtn1, rtn2 = ("RTN1", "RTN2") if fixed else ("G", "G")
     clamps = (
         "D4 RTN1 P BAT54\nD5 RTN2 W BAT54\nVNT1 RTN1 0 0\nVNT2 RTN2 0 0\n"
@@ -109,7 +189,7 @@ def netlist(fixed=True, armed=True, rpu=10e3, ct=50e-9, bond=False, rwd_cable=Tr
     stop = T0 + TW + 100e-3
     return f"""* wl-juicer BNC loops, {'after' if fixed else 'BEFORE'} Step 9f
 .model BAT54 D(IS=9.9e-8 N=1.34 RS=1 CJO=10p BV=30)
-.model IRED D(IS=3.7e-13 N=2 RS=2 CJO=20p BV=5 IBV=10u)
+.model IRED D(IS={led_is:.6g} N=2 RS=2 CJO=20p BV=5 IBV=10u)
 .model TVS D(IS=1e-12 N=1 RS=0.5 CJO=1p BV=8.5 IBV=1m)
 VJ V5J G DC 5
 RLOAD V5J G 100
@@ -117,11 +197,12 @@ R13 G 0 1MEG
 CT G 0 {ct}
 {'RBOND G 0 0.1' if bond else '* floating: no bond'}
 VRW SRC 0 PWL(0 0 {T0} 0 {T0 + 10e-9} {vhi} {T0 + TW} {vhi} {T0 + TW + 10e-9} 0)
-ROUT SRC S1 25
-R203 S1 RC 100
+ROUT SRC S1 {max(rdrv, 1e-3)}
+R203 S1 RC {rser}
+{f'RPD RC 0 {rpd}' if rpd else '* no source-side pull-down'}
 RCOAX1 RC J4C {'0.05' if rwd_cable else '1G'}
-R17 J4C P {R17}
-R18 P A {R18}
+R17 J4C P {R17 * (1 + rtol)}
+R18 P A {R18 * (1 + rtol)}
 VSENS A A2 0
 DLED A2 {rtn1} IRED
 R19 V5J RAW {R19}
@@ -173,16 +254,21 @@ def run(workdir, name, **kw):
 
 
 # (name, kwargs, checks). Each check: (measure, lo, hi). Volts and amps. Every armed
-# witness LOW is held to the requirement, LOW_REQ; cases A and B also hold the typical
-# board to the Sec.12 SCREENS (0.30 V at 10k, 0.40 V at the 4.7k floor), which a board inside
-# Toshiba's limits may exceed -- the worst-case cases W1/W2 show by how much.
-WORST = dict(vsat=VSAT_WORST, isink=ISINK_WORST, vpu=5.25)
-HOT = dict(vsat=VSAT_HOT, isink=ISINK_HOT, vpu=5.25)
+# witness LOW at or above the 10k floor is held to the requirement, LOW_REQ; case A also
+# holds the typical board to the Sec.12 SCREEN (0.30 V at 10k), which a board inside
+# Toshiba's limits may exceed -- the worst-case cases W2/W5/W6 show by how much. Cases
+# below the floor are reported and held to nothing, except Y, which must lose the LOW.
+WORST = dict(vsat=VSAT_WORST, isink=ISINK_WORST, vpu=VPU_WORST)
+HOT = dict(vsat=VSAT_HOT, isink=ISINK_HOT, vpu=VPU_WORST)
+AGED = dict(vsat=VSAT_AGED, isink=ISINK_AGED, vpu=VPU_WORST)
+KIOSK_BOUNDED = dict(vhi=VOH_KIOSK, rdrv=0, rser=100 * 1.01, rpd=47e3 * 0.99,
+                     led_is=led_is_for(VF_BOUNDED, I_SCREEN), rtol=TOL_INPUT)
 CASES = [
     ("A_armed_10k", dict(armed=True, rpu=10e3),
      [("ILED_MID", 0.95e-3, 1.10e-3), ("VWS_MID", 0, 0.30), ("VWS_PRE", 0, 0.30),
       ("VG_MID", -0.01, 0.01), ("VRAW_MID", 0, 0.8)]),
-    ("B_armed_4k7", dict(armed=True, rpu=4.7e3), [("VWS_MID", 0, 0.40)]),
+    # Below the 10k floor (R-L65): the typical board at the retired 4.7k bound. Reported.
+    ("B_armed_4k7", dict(armed=True, rpu=4.7e3), []),
     ("C_armed_1k", dict(armed=True, rpu=1e3), [("VWS_MID", 0.8, 1.3)]),   # fails, as it must
     ("D_disarmed_10k", dict(armed=False, rpu=10e3), [("VWS_MID", 4.9, 5.1)]),
     ("E_bench_earthed", dict(armed=True, rpu=10e3, bond=True),
@@ -192,20 +278,30 @@ CASES = [
     ("G_no_witness_cable", dict(armed=True, rpu=10e3, wit_cable=False),
      [("ILED_MID", 0.95e-3, 1.10e-3)]),
     ("H_ctr_10pct", dict(armed=True, rpu=10e3, ctr=0.10), [("VRAW_MID", 0, 0.8)]),
+    # The kiosk at VOH 3.8 V through wl-sync's driver model, nominal parts (~0.70 mA).
     ("I_kiosk_3v8", dict(armed=True, rpu=10e3, vhi=3.8), [("ILED_MID", 0.65e-3, 0.75e-3)]),
+    # The kiosk's bounded drive (R-L66; docstring): >= 0.61 mA, against the 0.5 mA screen.
+    ("I_kiosk_bounded", dict(armed=True, rpu=10e3, **KIOSK_BOUNDED),
+     [("ILED_MID", 0.61e-3, 0.62e-3)]),
     ("J_reverse_drive", dict(armed=True, rpu=10e3, vhi=-5.0), [("VLEDREV_MAX", 0, 1.0)]),
     ("K_hct_vcc_max", dict(armed=True, rpu=10e3, vhi=5.5), [("ILED_MID", 1.0e-3, 1.25e-3)]),
     ("L_ct_30n", dict(armed=True, rpu=10e3, ct=30e-9), [("VWS_MID", 0, LOW_REQ)]),
     # THE WORST CASE (review I-2): VCE(sat) at its 0.3 V guarantee (Ta = 25 C), the weakest
-    # drive, a 5 % high pull-up rail, at the 4.7k floor (R-L64) and at 10k. Held to LOW_REQ.
-    ("W1_worst_4k7", dict(armed=True, rpu=4.7e3, **WORST), [("VWS_MID", 0, LOW_REQ)]),
+    # drive, a 5 % high pull-up rail, at the 10k floor (R-L65). Held to LOW_REQ.
     ("W2_worst_10k", dict(armed=True, rpu=10e3, **WORST), [("VWS_MID", 0, LOW_REQ)]),
     ("W3_worst_1k", dict(armed=True, rpu=1e3, **WORST), [("VWS_MID", VIL_WSYNC, 2.0)]),
     # The same worst case at the interior's 66 C limit (re-review 1, N-1; see docstring).
-    ("W4_worst_4k7_66C", dict(armed=True, rpu=4.7e3, **HOT), [("VWS_MID", 0, LOW_REQ)]),
     ("W5_worst_10k_66C", dict(armed=True, rpu=10e3, **HOT), [("VWS_MID", 0, LOW_REQ)]),
-    # BELOW THE FLOOR: the retired 3.3k bound at 66 C (0.645 V, 5 mV inside LOW_REQ on a
-    # reference curve -- why R-L64 raised the floor). Reported, not held to anything.
+    # AGED as well (R-L65): ten years at Dt = 0.5, 66 C, the saturated-CTR guarantee.
+    ("W6_aged_10k_66C", dict(armed=True, rpu=10e3, **AGED), [("VWS_MID", 0, LOW_REQ)]),
+    # BELOW THE FLOOR. The retired 4.7k bound (R-L64 -> R-L65), unaged: it holds, reported.
+    ("W1_worst_4k7", dict(armed=True, rpu=4.7e3, **WORST), []),
+    ("W4_worst_4k7_66C", dict(armed=True, rpu=4.7e3, **HOT), []),
+    # ...and aged: it asks 1.0 mA of a 0.71 mA sink, so the LOW is lost. It must fail --
+    # this is the case that sets the floor at 10k.
+    ("Y_aged_4k7_66C", dict(armed=True, rpu=4.7e3, **AGED), [("VWS_MID", VIL_WSYNC, 5.3)]),
+    # The retired 3.3k bound at 66 C (0.645 V, 5 mV inside LOW_REQ on a reference curve --
+    # why R-L64 raised the floor). Reported, not held to anything.
     ("X_below_floor_3k3_66C", dict(armed=True, rpu=3.3e3, **HOT), []),
 ]
 

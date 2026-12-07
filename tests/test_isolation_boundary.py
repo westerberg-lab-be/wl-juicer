@@ -398,3 +398,5 @@ def test_the_spice_bench_takes_its_values_from_the_sheet(graph, values):
                        f"bench {value!r} on {sorted(nets)}")
     assert not bad, "\n".join(bad)
     assert bnc_loops.ohms("3.6k") == 3600.0 and bnc_loops.ohms("100") == 100.0
+    assert bnc_loops.ohms("3.6k 1%") == 3600.0 and bnc_loops.tolerance("3.6k 1%") == 0.01
+    assert bnc_loops.tolerance("100") is None

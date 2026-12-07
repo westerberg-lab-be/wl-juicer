@@ -3,11 +3,14 @@ bnc_loops.py, run under ngspice. Skips without ngspice; the topology itself is c
 without a simulator in tests/test_isolation_boundary.py.
 
 After the fix: 1.01 mA in the input LED for the whole command (the TVS's worst-case
-leakage included), a typical witness LOW of 0.22 V at a 10k pull-up and 0.32 V at the 4.7k
-floor (ruling R-L64), and GND at 0 V against CHASSIS floating, on an earthed bench and with
-the reward cable unplugged. At VCE(sat)'s 0.3 V guarantee (25 C) the LOW is 0.40 V at 10k
-and 0.505 V at 4.7k; scaled to the 66 C interior limit, 0.46 V and 0.56 V -- all held to
-0.65 V: wl-sync's 0.8 V V_IL less a 0.15 V guard band. The negative control re-runs the sheet as it was before
+leakage included), a typical witness LOW of 0.22 V at the 10k floor (a requirement since
+ruling R-L65), and GND at 0 V against CHASSIS floating, on an earthed bench and with the
+reward cable unplugged. At 10k the LOW is 0.40 V at VCE(sat)'s 0.3 V guarantee (25 C), 0.46 V
+scaled to the 66 C interior limit, and 0.51 V aged ten years (Toshiba's Dt 0.5) at 66 C --
+all held to 0.65 V: wl-sync's 0.8 V V_IL less a 0.15 V guard band. Aged, the retired 4.7k
+floor loses the LOW (1.9 V), which is why the floor is 10k. The kiosk's bounded drive puts
+0.613 mA in the input LED (ruling R-L66): >= 0.61 mA, 1.23x the 0.5 mA per-board screen,
+CTR >= 8.2 % for R19's 50 uA. The negative control re-runs the sheet as it was before
 Step 9f and must show the defect the independent check found: GND lifted ~4.9 V and the
 witness HIGH for the command's length while armed -- and must show it vanish on an earthed
 bench, which is why commissioning would not have caught it.
@@ -55,3 +58,35 @@ def test_an_earthed_bench_hides_the_old_defect(before):
     """The reason the defect would have survived commissioning."""
     r = before["E_bench_earthed"]
     assert 0.95e-3 < r["ILED_MID"] < 1.10e-3 and r["VWS_MID"] < 0.25, r
+
+
+def test_the_kiosks_bounded_drive_clears_the_per_board_screen(after):
+    """Ruling R-L66: VOH 3.8 V, VF 1.4285 V, the kiosk's 100 ohm and R17/R18 at +1 %, its
+    47k at -1 %. >= 0.61 mA; 0.613 mA needs CTR 8.2 % for R19's 50 uA, and is 1.23x the
+    0.5 mA at which spec Sec.12 requires every board to switch."""
+    i = after["I_kiosk_bounded"]["ILED_MID"]
+    assert i >= 0.61e-3, i
+    assert i == pytest.approx(0.613e-3, abs=0.002e-3)
+    assert 100 * bnc_loops.ctr_needed(i) == pytest.approx(8.2, abs=0.05)
+    assert i / bnc_loops.I_SCREEN == pytest.approx(1.23, abs=0.01)
+
+
+def test_the_bounded_drive_needs_the_one_percent_parts():
+    """Why R17/R18's Value carries 1 %: at 5 % the bounded drive falls under 0.61 mA."""
+    assert bnc_loops.TOL_INPUT == 0.01
+    kw = dict(bnc_loops.KIOSK_BOUNDED, rtol=0.05)
+    import tempfile
+    with tempfile.TemporaryDirectory() as wd:
+        i = bnc_loops.run(wd, "k5", armed=True, **kw)["ILED_MID"]
+    assert 0.5e-3 < i < 0.61e-3, i
+
+
+def test_the_aged_sink_sets_the_10k_floor(after):
+    """Ruling R-L65: Toshiba's Dt 0.5 (AKX00788 p.12) x 66 C x0.75 leaves a guaranteed
+    0.71 mA; 10k asks 0.49 mA (tolerates Dt down to ~0.34), 4.7k asks 1.0 mA."""
+    assert bnc_loops.ISINK_AGED == pytest.approx(0.709e-3, abs=0.001e-3)
+    assert bnc_loops.pullup_demand(bnc_loops.FLOOR_PULLUP) == pytest.approx(0.485e-3, abs=0.001e-3)
+    assert bnc_loops.pullup_demand(4.7e3) > bnc_loops.ISINK_AGED
+    assert bnc_loops.dt_tolerated(bnc_loops.FLOOR_PULLUP) == pytest.approx(0.34, abs=0.005)
+    assert after["W6_aged_10k_66C"]["VWS_MID"] <= bnc_loops.LOW_REQ
+    assert after["Y_aged_4k7_66C"]["VWS_MID"] > bnc_loops.VIL_WSYNC

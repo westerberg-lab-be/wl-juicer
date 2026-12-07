@@ -49,6 +49,7 @@ ancestor path, exactly as gen_breakout_power.py does for its own parent.
 import re
 from pathlib import Path
 
+from bnc_designators import check_generated
 from kicad_sch import Sch, find_root_uuid, find_sheet_instance_path, pin_pos, write_project_stub
 
 
@@ -1365,6 +1366,9 @@ def self_check(rendered: str) -> None:
 
 def main():
     sch, refs = build()
+    # Step 9h (ruling R-L66): R13/C22, the GND-CHASSIS bond, are in the BNC loops'
+    # published designator map; refuse to write a sheet that moved them.
+    check_generated("power", refs)
     rendered = sch.render(paper="A2")
     self_check(rendered)
     OUT.mkdir(parents=True, exist_ok=True)
