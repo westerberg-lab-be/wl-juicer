@@ -82,7 +82,20 @@ status:
     rank guaranteed at the input's 1 mA (R-L61); topology and orientation tests and an
     ngspice bench hold it, and wl-sync's witness pull-up is bounded at 4.7 kOhm or
     more, 10 kOhm recommended (ruling R-L64), from a worst case at the box's 66 C
-    interior limit held 0.15 V under wl-sync's 0.8 V V_IL with 86 mV to spare. No PCB layout yet,
+    interior limit held 0.15 V under wl-sync's 0.8 V V_IL with 86 mV to spare. Step 9g
+    (ruling R-L63) hardened the battery path against what a power-path verification found:
+    Q1 is soft-started through an RC on its gate (switch-on inrush about 1.3 A, was 58-85 A;
+    off about 20 ms after the switch), and a Schottky from GND to each fused pack node holds
+    it near -1 V where it rang past the controller's -14 V. Its fix round 1 (ruling R-L67)
+    chose the three P-FETs on the plate short rather than RDS(on): the Vishay SiRA01DP (IDM
+    150 A against a simulated peak of 97 A at 10 nH, junction at most 72 C from 66 C by
+    Vishay's RC networks), whose low gate charge keeps the rail highest and which recovers
+    where round 0's SiR167DP latched; and it added 1 kOhm in each controller's gate, cutting
+    the pin's below-ground current about tenfold. An ngspice bench runs it before and after.
+    Residuals named in spec Sec.14: at the controller's slow corner the rail still dips to
+    about 2.0 V, below its 2.5 V range, for microseconds (no candidate FET avoids it), and its
+    GATE pin goes past the -0.3 V absolute minimum (the earlier sheets did too); the evidence
+    that nothing latches is a behavioural model there. No PCB layout yet,
     nothing ordered, nothing built.
   next: >-
     The firmware's C tick (Task 12), then its platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed
@@ -163,7 +176,9 @@ third_party:
       feed-forward stays at the pin (section 6.4; tests/test_spice_abd_rail.py
       runs them and skips without ngspice), and that both BNC loops failed in a
       floating box until Step 9f (hardware/spice/bnc_loops.py, run by
-      tests/test_spice_bnc_loops.py). Without a simulator those results cannot be
+      tests/test_spice_bnc_loops.py), and that the battery path's switch-on and a
+      plate short exceeded the FETs' pulsed rating until Step 9g
+      (hardware/spice/power_path.py, run by tests/test_spice_power_path.py). Without a simulator those results cannot be
       re-derived, only believed.
   - name: gcc
     where: dws

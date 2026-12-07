@@ -39,7 +39,7 @@
 * - VBAT is no longer stiff: Q3 now really connects it to C15/C16 at every restart. The pack
 *   (vbat_pdn.cir's 0.1 Ohm) and Q1 (IRF9540N, 0.117 Ohm max) are RSRC = 0.25 Ohm behind
 *   200 nH of wiring, and the board's VBAT bank is CVB = 60 uF, below its ~85 uF of derated
-*   X7R (C1/C2/C82/C85 22 uF 25 V at ~85 %, C5/C10 10 uF). Both are assumptions, stated as
+*   X7R (C1/C2/C84/C87 22 uF 25 V at ~85 %, C5/C10 10 uF). Both are assumptions, stated as
 *   such; a smaller bank dips further.
 *
 * BLOCKS (abd_rail_check.py reads every output):

@@ -577,7 +577,7 @@ def test_a_saturated_vbat_conversion_is_no_reading_at_every_rail_corner(vdda):
 
 @pytest.mark.parametrize("vdda", [3172, 3300, 3503])
 def test_an_open_r85_never_arms_a_flat_pack(vdda):
-    """Re-review 1's P4: R92 (VBAT_ADC's 10k to GND) open read a 5.0 V pack as 12.7-14.0 V, and armed."""
+    """Re-review 1's P4: R95 (VBAT_ADC's 10k to GND) open read a 5.0 V pack as 12.7-14.0 V, and armed."""
     board = BoardModel(None)
     board.at(0, vbat_mv=5000, vdda_mv=vdda, vbat_raw=ADC_FULL_SCALE)
     board.run(ARMED_MS + 2000)

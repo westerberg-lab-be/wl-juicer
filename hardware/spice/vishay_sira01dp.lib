@@ -1,0 +1,47 @@
+* Vishay Siliconix SiRA01DP subcircuit, ADAPTED FOR NGSPICE -- the maker's model, syntax only.
+* Source: https://www.vishay.com/docs/78229/sira01dp_ps_reva.zip, file SiRA01DP_PS_Rev_A.LIB
+*   (sha256 4799233046841fa373c1449e3bfeb4ce01cbf26cf86156b294baa1dabb1bd95b), ECN S17-1635 Rev. A.
+* Changes (hardware/spice/power_path.py docstring): TC=a,b -> tc1=a tc2=b; T_measured -> TNOM;
+* model names suffixed _SIRA01; the body diode's positional area -> area=. ONE VALUE CHANGED:
+* the body diode's grading coefficient M 1.000 -> 0.999. ngspice's junction-charge formula
+* divides by (1 - M), so M = 1 aborts every transient at its first step ("trouble with ...dbd");
+* 0.999 changes the junction capacitance by at most 0.14 % over 0-30 V reverse bias.
+* Pins D G S. Data sheet: Vishay 75510, S17-1412-Rev. A, 11-Sep-17.
+********************************
+* Copyright:                   *
+* Vishay Intertechnology, Inc. *
+********************************
+*Oct 23, 2017
+*ECN S17-1635, Rev. A
+*File Name: SiRA01DP_PS.txt and SiRA01DP_PS.lib
+*This document is intended as a SPICE modeling guideline and does not
+*constitute a commercial product datasheet. Designers should refer to the
+*appropriate datasheet of the same number for guaranteed specification
+*limits.
+.SUBCKT SiRA01DP D G S 
+M1 3 GX S S PMOS_SIRA01 W= 7312500u L= 0.30u 
+M2 S GX S D NMOS_SIRA01 W= 7312500u L= 0.28u 
+R1 D 3 3.230e-03 tc1=2.588e-03 tc2=2.064e-06
+CGS GX S 1.997e-09 
+CGD GX D 1.008e-13 
+RG G GY 3.5 
+RTCV 100 S 1e6 tc1=1.425e-03 tc2=1.570e-06
+ETCV GY GX 100 200 1 
+ITCV S 100 1u 
+VTCV 200 S 1 
+DBD D S DBD_SIRA01 area=7.3125
+****************************************************  
+.MODEL PMOS_SIRA01 PMOS ( LEVEL = 3 TOX = 5e-8 
++ RS = 0 KP = 5.256e-06 NSUB = 3.224e+16 
++ KAPPA = 5.034e-03 NFS = 4.992e+11 
++ LD = 0 IS = 0 TPG = -1    )
+**************************************************** 
+.MODEL NMOS_SIRA01 NMOS ( LEVEL = 3 TOX = 5e-8 
++NSUB = 1.184e+16 IS = 0 TPG = -1    )
+****************************************************  
+.MODEL DBD_SIRA01 D ( 
++FC = 0.1 TT = 1.001e-07 TNOM = 25 BV = 30.6
++RS = 1.440e-02 N = 1.079e+00 IS = 4.117e-12 
++EG = 1.176e+00 XTI = -1.301e+00 TRS1 = 6.060e-04
++CJO = 4.399e-10 VJ = 1.048e+01 M = 0.999e+00 ) 
+.ENDS 

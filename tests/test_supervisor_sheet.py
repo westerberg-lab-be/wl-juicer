@@ -164,8 +164,8 @@ def test_arm_sw_reads_disarmed_with_the_mcu_pin_floating(graph, mcu):
 
 def test_cfg_pulse_and_overflow_clear_idle_safe_with_the_mcu_pin_floating(graph, mcu):
     assert stages(graph, "CFG_PULSE_MCU", "CFG_PULSE") == 1 and resistor_between(graph, "CFG_PULSE_MCU", "GND")
-    # Task 8 review 1, M-2: the overflow clear's idle level rests on R95 as CFG_PULSE's rests
-    # on R97; without it the HCT input floats and the latch can be cleared spuriously
+    # Task 8 review 1, M-2: the overflow clear's idle level rests on R98 as CFG_PULSE's rests
+    # on R100; without it the HCT input floats and the latch can be cleared spuriously
     assert stages(graph, "QUEUE_OVERFLOW_CLR_N_MCU", "QUEUE_OVERFLOW_CLR_N") == 1
     assert resistor_between(graph, "QUEUE_OVERFLOW_CLR_N_MCU", "GND")
     for net in ("CFG_PULSE_MCU", "QUEUE_OVERFLOW_CLR_N_MCU"):
@@ -193,7 +193,7 @@ def test_the_json_marks_exactly_the_pads_table_106_configures():
 
 def test_no_idle_level_output_sits_on_a_pad_the_boot_loader_configures(graph, mcu):
     """Ruling F-R18 (Task 8 review 1, I-1): in the loader PB11 was I2C2_SDA with its 25-55k
-    pull-up (DS12991 Table 48), which beat R97's 100k to a guaranteed HCT HIGH, so CFG_PULSE
+    pull-up (DS12991 Table 48), which beat R100's 100k to a guaranteed HCT HIGH, so CFG_PULSE
     went LOW and the witness read "armed, healthy, idle" with no firmware. Every MCU pin that
     drives ARM_SW, CFG_PULSE or QUEUE_OVERFLOW_CLR_N -- and QUIET_SW and the preset clock and
     load, whose idle levels the sheet also relies on -- must be one the loader leaves at its

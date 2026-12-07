@@ -75,7 +75,7 @@ MS_CLOCK_MASK = 0xFFFF_FFFF
 # nominal) on a 3.3 V rail, the gate open. The tube-reset button is released (pulled up).
 # `vrefint_raw` None means the VREFINT conversion reads what VDDA gives; an int forces it (0 is
 # a conversion that read nothing). `vbat_raw` likewise: an int forces the VBAT conversion
-# (ADC_FULL_SCALE is R92 open, re-review 1 N-1).
+# (ADC_FULL_SCALE is R95 open, re-review 1 N-1).
 ENV_DEFAULTS = dict(abd_out=0, float_sw=0, bypass=1, dip=200, vbat_mv=7400, vdda_mv=3300,
                     vbat_raw=None, vrefint_raw=None, gate=1, tube_button=1,
                     pack_a_mv=None, pack_b_mv=None)
@@ -1133,7 +1133,7 @@ def vrefint_lost_mid_session_on_a_5_v_pack():
     return board.run(MID_SESSION_EVENT_MS + 4000)
 
 
-# Re-review 1, N-1: R92, the 10k from VBAT_ADC to GND (gen_juicer_sensors.py
+# Re-review 1, N-1: R95, the 10k from VBAT_ADC to GND (gen_juicer_sensors.py
 # _place_float_bypass_vbat()), open, unsoldered or missing. PA0 is pulled toward VBAT through
 # 30k and the conversion reads full scale, 4095, whatever the pack.
 

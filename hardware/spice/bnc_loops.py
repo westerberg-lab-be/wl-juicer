@@ -11,12 +11,12 @@ and the EMC capacitance `ct` (C22 10 nF plus FL1-FL4 10 nF each, 30-50 nF), unle
 earths it -- the bench with an SWD probe or a scope ground attached.
 
   * wl-sync's reward driver: 74HCT32 (modelled 25 ohm) -> R203 100 ohm -> the coax centre;
-    J4 -> FB1 (~0) -> R14 100 -> RWD_IN_PROT -> R15 3.6k -> U6's LED.
+    J4 -> FB1 (~0) -> R17 100 -> RWD_IN_PROT -> R18 3.6k -> U6's LED.
   * wl-sync's witness input (the spec Sec.2.3 ask): a pull-up `rpu` to its +5 V (`vpu`),
     placed on the receiver side of its 100 ohm (the conservative placement: both 100 ohms
     then sit between U9 and the receiver pin), its own BAT54S, 100 ohm -> the coax;
-    J5 -> FB2 -> R20 100 -> WITNESS_DRV -> U9's collector.
-  * U6's transistor: Ic = CTR x I_LED into R16 100k to the juicer's +5 V.
+    J5 -> FB2 -> R23 100 -> WITNESS_DRV -> U9's collector.
+  * U6's transistor: Ic = CTR x I_LED into R19 100k to the juicer's +5 V.
   * U9, THE VCE(sat) ASSUMPTION (fix round 1, review I-2): a sink of capacity `isink`
     above a saturation knee `vsat`, I = isink * tanh((V_CE - vsat) / 20 mV). So the
     modelled V_CE is vsat plus at most ~10 mV at these currents. Two settings:
@@ -35,11 +35,11 @@ earths it -- the bench with an SWD probe or a scope ground attached.
         drive's 6.3 mA. A scaled reference curve, not a guarantee. The cold end (lab
         ambient 25 +- 15 C, spec Sec.6.4) is not the worst: p.7 puts VCE(sat) at 10 C at or
         below its 25 C value.
-    `isink` defaults to Rank GB's floor, CTR >= 100 % (p.2), at R19's nominal 8.1 mA; the
+    `isink` defaults to Rank GB's floor, CTR >= 100 % (p.2), at R22's nominal 8.1 mA; the
     worst-case cases use 6.3 mA (VF 1.4 V max, p.3; +4.75 V; ~0.4 V across the mux).
     `isink` only matters when the pull-up asks more than it (the 1k case).
   * `fixed=True` is the regenerated sheet: U6 pin 2 and U9 pin 3 on RWD_RTN / WIT_RTN,
-    each tied to CHASSIS (0 V sources stand in for the net ties), D2/D3 one BAT54 each,
+    each tied to CHASSIS (0 V sources stand in for the net ties), D4/D5 one BAT54 each,
     anode on the return, and TVS1/TVS2 (CDSOD323-T08L, fix round 1, ruling R-L62) beside
     them: VBR 8.5 V, 1 pF, and the data sheet's maximum leakage (2 uA, stated at VWM 8 V)
     applied at 5.5 V as a 2.75 Mohm shunt -- worse than the part can be at the lines'
@@ -72,13 +72,13 @@ LOW_REQ = VIL_WSYNC - GUARD
 
 # {reference: (Value as on the sheet, the two nets it sits between)} -- see the docstring.
 SHEET = {
-    "R14": ("100", {"RWD_IN_L", "RWD_IN_PROT"}),
-    "R15": ("3.6k", {"RWD_IN_PROT", "RWD_LED_A"}),
-    "R16": ("100k", {"+5V", "REWARD_IN_RAW"}),
-    "R19": ("470", {"+5V", "WITNESS_LED_A"}),
-    "R20": ("100", {"WITNESS_DRV", "WITNESS_L"}),
-    "D2": ("BAT54,215", {"RWD_IN_PROT", "RWD_RTN"}),
-    "D3": ("BAT54,215", {"WITNESS_DRV", "WIT_RTN"}),
+    "R17": ("100", {"RWD_IN_L", "RWD_IN_PROT"}),
+    "R18": ("3.6k", {"RWD_IN_PROT", "RWD_LED_A"}),
+    "R19": ("100k", {"+5V", "REWARD_IN_RAW"}),
+    "R22": ("470", {"+5V", "WITNESS_LED_A"}),
+    "R23": ("100", {"WITNESS_DRV", "WITNESS_L"}),
+    "D4": ("BAT54,215", {"RWD_IN_PROT", "RWD_RTN"}),
+    "D5": ("BAT54,215", {"WITNESS_DRV", "WIT_RTN"}),
     "TVS1": ("CDSOD323-T08L", {"RWD_IN_PROT", "RWD_RTN"}),
     "TVS2": ("CDSOD323-T08L", {"WITNESS_DRV", "WIT_RTN"}),
 }
@@ -90,8 +90,8 @@ def ohms(value):
     return float(value[:-1]) * mult[value[-1]] if value[-1] in mult else float(value)
 
 
-R14, R15, R16, R19, R20 = (ohms(SHEET[r][0]) for r in ("R14", "R15", "R16", "R19", "R20"))
-IF_U9 = (5.0 - 1.2) / R19        # U9's nominal LED current, 8.1 mA
+R17, R18, R19, R22, R23 = (ohms(SHEET[r][0]) for r in ("R17", "R18", "R19", "R22", "R23"))
+IF_U9 = (5.0 - 1.2) / R22        # U9's nominal LED current, 8.1 mA
 VSAT_TYP, VSAT_WORST = 0.12, 0.30
 ISINK_WORST = 6.3e-3
 VSAT_HOT, ISINK_HOT = 1.20 * VSAT_WORST, 0.75 * ISINK_WORST   # 66 C, scaled from p.7
@@ -101,10 +101,10 @@ def netlist(fixed=True, armed=True, rpu=10e3, ct=50e-9, bond=False, rwd_cable=Tr
             wit_cable=True, ctr=0.5, vhi=5.0, vsat=VSAT_TYP, isink=IF_U9, vpu=5.0):
     rtn1, rtn2 = ("RTN1", "RTN2") if fixed else ("G", "G")
     clamps = (
-        "D2 RTN1 P BAT54\nD3 RTN2 W BAT54\nVNT1 RTN1 0 0\nVNT2 RTN2 0 0\n"
+        "D4 RTN1 P BAT54\nD5 RTN2 W BAT54\nVNT1 RTN1 0 0\nVNT2 RTN2 0 0\n"
         "DTVS1 RTN1 P TVS\nRLK1 P RTN1 2.75MEG\nDTVS2 RTN2 W TVS\nRLK2 W RTN2 2.75MEG"
         if fixed else
-        "D2LO G P BAT54\nD2HI P V5J BAT54\nD3LO G W BAT54\nD3HI W V5J BAT54"
+        "D4LO G P BAT54\nD4HI P V5J BAT54\nD5LO G W BAT54\nD5HI W V5J BAT54"
     )
     stop = T0 + TW + 100e-3
     return f"""* wl-juicer BNC loops, {'after' if fixed else 'BEFORE'} Step 9f
@@ -120,11 +120,11 @@ VRW SRC 0 PWL(0 0 {T0} 0 {T0 + 10e-9} {vhi} {T0 + TW} {vhi} {T0 + TW + 10e-9} 0)
 ROUT SRC S1 25
 R203 S1 RC 100
 RCOAX1 RC J4C {'0.05' if rwd_cable else '1G'}
-R14 J4C P {R14}
-R15 P A {R15}
+R17 J4C P {R17}
+R18 P A {R18}
 VSENS A A2 0
 DLED A2 {rtn1} IRED
-R16 V5J RAW {R16}
+R19 V5J RAW {R19}
 BPT RAW G I = {ctr}*max(i(VSENS),0)*tanh(max(v(RAW,G),0)/0.05)
 CRAW RAW G 10p
 V5S V5S 0 DC {vpu}
@@ -133,7 +133,7 @@ DSLO 0 WS BAT54
 DSHI WS V5S BAT54
 RS100 WS WC 100
 RCOAX2 WC J5C {'0.05' if wit_cable else '1G'}
-R20 J5C W {R20}
+R23 J5C W {R23}
 BU9 W {rtn2} I = {isink if armed else 0}*tanh(max(v(W,{rtn2})-{vsat},0)/0.02)
 CW W {rtn2} 10p
 {clamps}
