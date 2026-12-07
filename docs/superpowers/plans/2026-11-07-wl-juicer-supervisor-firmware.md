@@ -2653,6 +2653,10 @@ def test_the_platform_erases_flash_only_through_the_log():                # Revi
   3. Build.
   4. Dump the counter-log region.
   5. Run `program <elf> verify reset` through `interface/stlink.cfg` and `target/stm32g0x.cfg`.
+     *(As built: `program <elf> verify` without `reset`, in one session with both dumps and
+     the read-back, so the new image stays halted until steps 6 and 7 pass, then `reset run`.
+     An image that boots first appends its identity to the log when it differs (Task 15, R3),
+     so with `reset` step 6 would fail on every new version.)*
   6. Dump the region again; it must be byte-identical.
   7. Read `wlj_fw_id` back and compare it with the version.
   8. Print the decoded log: revolutions and the last firmware.
@@ -2696,8 +2700,8 @@ def test_the_platform_erases_flash_only_through_the_log():                # Revi
   - **Release versus debug (M-5):** the static bound covers the **release** image only. `wcet.py` refuses the debug image (`wlj_debug_hang`'s unbounded loop in `after_the_write`), and the debug read is slightly longer (the bench toggle). So on the bench, the debug image's timing comes from the `max_*_us` statistics, not from the release bound.
 
 - **Ruling F-R28 (Task 15 review 1): the counter log on the board.** Carry each into the new README's bring-up list and parent §12's bench rows:
-  1. **The persist while armed (M-6).** With a WLJ_DEBUG image, force a persist **while armed and mid-dose** (cross a 100-revolution boundary during a dose). On the analyser (TP_BENCH_MCU, PD0), record the gate-sample-to-next-gate-sample interval across it: it passes under 103 ms, expected about 43 ms (`test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window` bounds kick-to-kick at 43.58 ms). Read `wlj_pass_stats` over SWD for the pass after it (`max_ready_us`, `max_tail_end_us`), and confirm it counts in `late` and not in `late_writes_in_frame`.
-  2. **One rollover, timed (M-6).** Fill a page (or start from a dump near its end) and time the persist that rolls over, PD0 to PD0: one page erase and four double-word programs, against DS12991 Rev 6 Table 41's 40.0 ms erase and 125 µs program maxima.
+  1. **The persist while armed (M-6).** With a WLJ_DEBUG image, force a persist **while armed and mid-dose** (cross a 100-revolution boundary during a dose). On the analyser (TP_BENCH_MCU, PD0), record the gate-sample-to-next-gate-sample interval across it: it passes under 103 ms, expected about 44 ms (`test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window` bounds kick-to-kick at 43.71 ms, plus a read; Task 15 re-review 1, N-1). Read `wlj_pass_stats` over SWD for the pass after it (`max_ready_us`, `max_tail_end_us`), and confirm it counts in `late` and not in `late_writes_in_frame`.
+  2. **One rollover, timed (M-6).** Fill a page (or start from a dump near its end) and time the persist that rolls over, PD0 to PD0: as a boot's first append it is a guard pad then the rollover, one page erase and five double-word programs, 40.625 ms at most (Task 15 re-review 1, N-1), against DS12991 Rev 6 Table 41's 40.0 ms erase and 125 µs program maxima.
   3. **ECC errors in the log mount (I-1).** Inject a single-bit error and then a double-bit error into two slots of the current page (RM0454 Rev 5 §3.3.8 allows a second program of a written double word only with zero data; a part-written program cut by a power loss is the other way). Expected: the box mounts and runs, the count from the last valid R record, and does not reset in a loop. This also settles ADDR_ECC's encoding (§3.7.6's 14-bit double-word offset, which flash.c uses, against §3.3.3's `[16:0]`).
   4. **The recovery, and its symptom (M-3).** If the mount resets in a loop anyway, the status line never appears and wl-xcon reports the box **dead**. A reflash does **not** clear it: this command writes only the program region and never erases pages 30–31. The recovery is an explicit SWD erase of 0x0800 F000–0x0800 FFFF (pages 30–31), which **resets the revolution count to 0**; the README states the OpenOCD line for it, outside `flash.py`, which never erases.
 
@@ -2721,7 +2725,10 @@ def test_the_readback_version_must_match(): assert "does not match" in run_with(
 
 - [ ] **Step 2: Implement.** Add the install line for Linux (`apt install openocd`) as well as
   macOS. Install OpenOCD on this dws (`brew install open-ocd`); if it cannot be installed, state
-  the error. Record `openocd --version` for Task 17's `wl.yaml`.
+  the error. Record `openocd --version` for Task 17's `wl.yaml`. *(Ruling F-R29: OpenOCD is NOT
+  installed, by the lab's rule against system-wide installs; the missing-OpenOCD error is the
+  tested path, the dry run reports the missing tool and still prints the plan, and Task 17
+  records "openocd: not installed on this dws".)*
 - [ ] **Step 3: Run.** `python3 -m pytest tests/test_flash_script.py -q`, and
   `python3 firmware/tools/flash.py --dev --dry-run`. Expected: all pass; the dry run prints the
   plan.
