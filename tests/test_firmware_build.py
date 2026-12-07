@@ -587,7 +587,10 @@ CYCLES_PER_US = 16                     # HSI16, 0 wait states (RM0454 Rev 5 Tabl
 WRITE_PHASE_US = int(re.search(r"#define WLJ_WRITE_PHASE_US (\d+)u",
                                (PLATFORM / "main.c").read_text())[1])
 # Ruling F-R25: at least 1.5x margin on each side of the write phase, the static bound plus the
-# peripheral waits the bound cannot see, each with its source (plan Task 14):
+# peripheral waits the bound cannot see (plan Task 14). Ruling F-R26: two of the four are
+# sourced (0, below); the bridge figure is ASSUMED and the DMA figure DERIVED from it, so F-R25's
+# guarantee is provisional until main-plan Task 16's bench row measures the bridge (and both
+# sides, wlj_pass_stats.max_ready_us and max_tail_end_us) and writes the figure here:
 #
 #   - The DIP read's 50 phases of >= 1 us are not a wait the tool misses: each is a counted
 #     SUBS/BNE loop (dip.c), in the static bound itself (900 of wlj_read_raw's cycles), so 0 here.
@@ -598,20 +601,36 @@ WRITE_PHASE_US = int(re.search(r"#define WLJ_WRITE_PHASE_US (\d+)u",
 #     AHB (RM0454 Rev 5 Sec.2.1, Figure 1); the GPIO ports are on the single-cycle IOPORT, which
 #     the tool over-counts. RM0454 and DS12991 give no figure for the bridge. An APB transfer
 #     takes at least two PCLK cycles (setup and access, the AMBA APB protocol), and the bridge
-#     adds its own: APB_WAIT_CYCLES, 4 more a transfer, assumed and not measured (the parent
-#     spec's Sec.12 rows measure the pass on the bench). It is charged to EVERY load and store
-#     of the platform functions each side calls, RAM, stack and literal loads included, each
-#     counted once (none of those functions loops; the test checks it), so it over-counts.
-#   - The DMA. It shares the bus matrix with the CPU, round-robin, and "may stop the CPU access to
-#     the system bus for a number of bus cycles" (RM0454 Sec.9.4.1, Sec.2.1). In one
-#     millisecond it makes at most 4 transfers for the ADC (one sequence, adc.c) and 12 for the
-#     UART (115 200 baud, 8N1: 11.52 bytes a millisecond), each a read and a write over its one
-#     AHB master (Sec.9.4.3), charged at DMA_TRANSFER_CYCLES (8: 2 for the SRAM side and 2 +
-#     APB_WAIT_CYCLES for the peripheral side), all of them to each side of the phase.
+#     adds its own, undocumented: APB_WAIT_CYCLES, 4 more a transfer, ASSUMED, not measured
+#     (main-plan Task 16's bench row measures it and replaces this figure). It is charged to EVERY
+#     load and store of the platform functions each side calls, RAM, stack and literal loads
+#     included, each counted once (none of those functions loops; the test checks it), so it
+#     over-counts: about 11-13 of the 44 before the write and 11 of the 63 after touch a
+#     peripheral (Task 14 review 1, I-1).
+#   - The DMA. DMA_TRANSFER_CYCLES is DERIVED, not sourced: RM0454 gives the structure but no
+#     number (the DMA shares the bus matrix with the CPU, round-robin, and "may stop the CPU
+#     access to the system bus for a number of bus cycles", Sec.2.1 and Sec.9.4.1; each transfer
+#     is a read and a write over its one AHB master, Sec.9.4.3). Charged as 2 cycles for the SRAM
+#     side plus 2 + APB_WAIT_CYCLES for the peripheral side, so it inherits the bridge's
+#     assumption. In one millisecond the DMA makes at most 4 transfers for the ADC (one
+#     sequence, adc.c) and 12 for the UART (115 200 baud, 8N1: 11.52 bytes a millisecond), all
+#     charged to each side of the phase.
+#   Break-even, by this formula (bound + n x a + 16 x (4 + a) at 1.5x): about 16 bridge cycles an
+#   access before the write and about 8 after (Task 14 report, fix round 1, has the figures);
+#   the test below holds 1.5x at twice the assumed figure, APB_WAIT_CYCLES_CHECK = 8, so no change
+#   erodes the cushion below that unnoticed before the bench replaces the assumption.
 MARGIN_NUM, MARGIN_DEN = 3, 2                       # 1.5x
-APB_WAIT_CYCLES = 4                                 # a load or store's bridge cycles, assumed
+APB_WAIT_CYCLES = 4                                 # a load or store's bridge cycles, ASSUMED
+APB_WAIT_CYCLES_CHECK = 2 * APB_WAIT_CYCLES         # ruling F-R26: 1.5x must hold here too
 DMA_TRANSFERS_PER_MS = 4 + 12                       # the ADC's sequence; the UART at 115 200 8N1
-DMA_TRANSFER_CYCLES = 2 + 2 + APB_WAIT_CYCLES
+
+
+def dma_transfer_cycles(apb: int = APB_WAIT_CYCLES) -> int:
+    """DERIVED from the bridge figure (ruling F-R26): SRAM side 2, peripheral side 2 + apb."""
+    return 2 + 2 + apb
+
+
+DMA_TRANSFER_CYCLES = dma_transfer_cycles()
 # The platform functions each side calls (the core's are pure: no peripheral access).
 PLATFORM_FUNCTIONS = {
     "before the write": ("wlj_read_raw", "wlj_adc_take", "start_sequence", "wlj_step_count"),
@@ -633,12 +652,14 @@ def loads_and_stores(elf: Path, function: str) -> int:
                if re.match(r"(ldr|str)[bh]?$", line.split("\t")[1].split()[0]))
 
 
-def peripheral_wait_cycles(elf: Path, side: str) -> dict[str, int]:
-    """The cycles F-R25 adds to `side`'s static bound, by source."""
+def peripheral_wait_cycles(elf: Path, side: str, apb: int = APB_WAIT_CYCLES) -> dict[str, int]:
+    """The cycles F-R25 adds to `side`'s static bound, by source, at bridge figure `apb`."""
     accesses = sum(loads_and_stores(elf, f) for f in PLATFORM_FUNCTIONS[side])
-    return {"DIP phases (in the static bound)": 0, "ADC conversions (by DMA)": 0,
-            "APB bridge": accesses * APB_WAIT_CYCLES,
-            "DMA on the bus": DMA_TRANSFERS_PER_MS * DMA_TRANSFER_CYCLES}
+    return {"DIP phases (in the static bound, sourced)": 0,
+            "ADC conversions (by DMA, sourced)": 0,
+            "APB bridge (assumed)": accesses * apb,
+            "DMA on the bus (derived from the bridge)":
+                DMA_TRANSFERS_PER_MS * dma_transfer_cycles(apb)}
 
 
 @needs_arm
@@ -796,3 +817,22 @@ def test_the_peripheral_wait_count_covers_every_platform_access_once(elf):
     assert reached & platform == covered, (sorted(reached & platform), sorted(covered))
     dip = code(PLATFORM / "dip.c")
     assert set(re.findall(r"\b(GPIO[A-F]|TIM\d+|ADC1?|USART\d|DMA1_\w+|RCC)\b", dip)) == {"GPIOA"}
+
+
+@needs_arm
+@pytest.mark.parametrize("side", ["before the write", "after the write"])
+def test_1_5x_still_holds_at_twice_the_assumed_bridge_figure(elf, side):
+    """Ruling F-R26 (Task 14 review 1, I-1): the bridge figure is assumed until main-plan Task 16
+    measures it, so both sides must keep 1.5x at APB_WAIT_CYCLES_CHECK (8), the DMA's derived
+    charge rising with it."""
+    wcet = load_wcet()
+    if side == "before the write":
+        bound = sum(wcet.bound_cycles(str(elf), ["wlj_read_raw", "wlj_tick_policy"]).values())
+        budget = WRITE_PHASE_US * CYCLES_PER_US
+    else:
+        bound = wcet.bound_cycles(str(elf), ["after_the_write"])["after_the_write"]
+        budget = (1000 - WRITE_PHASE_US) * CYCLES_PER_US
+    total = bound + sum(peripheral_wait_cycles(elf, side, APB_WAIT_CYCLES_CHECK).values())
+    assert total * MARGIN_NUM <= budget * MARGIN_DEN, (
+        f"{side}: {total / CYCLES_PER_US:.0f} us, {budget / total:.2f}x at a bridge of "
+        f"{APB_WAIT_CYCLES_CHECK} cycles an access, under 1.5x (ruling F-R26)")

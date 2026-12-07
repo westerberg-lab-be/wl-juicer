@@ -5,6 +5,8 @@
  *   harness_time init
  *   harness_time clock <total_ms> <max_gap_us> <seed>
  *   harness_time phase <tick_ms> <us into tick_ms to call at> <phase_us>
+ *   harness_time into <tick_ms>:<us into tick_ms to call at>... (ascending in time; the us
+ *                     may pass 1000; each tick_ms's own wlj_now_ms is called 50 us into it)
  *
  * The model runs on a 16 MHz cycle count. Every TIM14 access first moves the clock 32 cycles
  * (2 us, the cost of the access and the loop around it), then counts: with CEN set, the counter
@@ -19,6 +21,8 @@
  *   phase: RET <0|1> AT_US <us of counts since wlj_time_init, at its last access> OTHER <n>
  *          MASKED <interrupts masked at the return: 0|1>
  *          POLL_MASKED <interrupts masked at the last TIM14 access: 0|1>
+ *   into:  for each call to wlj_note_us_into: US <its return> AT_US <us of counts into tick_ms
+ *          at its access> MAX <the one max it keeps over all the calls>
  *   or RUNAWAY, when a call makes more than 10 million TIM14 accesses.
  */
 #include <stdio.h>
@@ -124,6 +128,31 @@ int main(int argc, char **argv)
         }
         printf("NOW %u EXPECT %llu SIM %llu OTHER %lu\n", now, (presented - base) / 500u,
                us_since_base() / 1000u, other_accesses);
+        return 0;
+    }
+    if (strcmp(argv[1], "into") == 0 && argc >= 3) {
+        volatile uint32_t max = 0u;
+        uint32_t ticked = 0xFFFFFFFFu;
+        for (int i = 2; i < argc; i++) {
+            char *colon;
+            uint32_t tick = (uint32_t)strtoul(argv[i], &colon, 10);
+            unsigned long long at =
+                (unsigned long long)tick * 1000u + strtoull(colon + 1, NULL, 10);
+            if (tick != ticked) {     /* the pass's own wlj_now_ms, as main.c's loop calls it */
+                idle_us((unsigned long long)tick * 1000u + 50u - us_since_base());
+                if (wlj_now_ms() != tick) {
+                    printf("SETUP\n");
+                    return 4;
+                }
+                ticked = tick;
+            }
+            if (at > us_since_base()) {
+                idle_us(at - us_since_base());
+            }
+            uint32_t us = wlj_note_us_into(&max, tick);
+            printf("US %u AT_US %llu MAX %u\n", us, (presented - base) * 2u - tick * 1000u,
+                   max);
+        }
         return 0;
     }
     if (strcmp(argv[1], "phase") == 0 && argc == 5) {

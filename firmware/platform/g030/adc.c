@@ -14,9 +14,15 @@
  * the readings the core sees are one pass old, about 1 ms. Nothing in the core depends on a
  * millisecond of battery: the battery figure is a 1 s windowed mean of rested readings
  * (wlj_battery_step), and the packs are reported, never decided on. The ruling's text has the
- * tail start the sequence; it is started at the end of the read instead, so it converts during
- * the policy half (the DIP's edges and the UART are quiet then) and finishes, about 50 us
- * later, long before the next read, however long the tail runs.
+ * tail start the sequence; it is started at the end of the read instead (ruling F-R26 (1)), so
+ * it converts during the policy half, after the DIP's edges (the read's first ~72 us), and
+ * finishes about 50 us later, long before the next read, however long the tail runs; its four
+ * DMA transfers and start_sequence's writes fall on the side with more slack. The UART is NOT
+ * quiet then (Task 14 review 1, M-1): the tail hands the DMA up to WLJ_REPORT_CHUNK bytes at
+ * about 760-870 us, about 434 us on the wire, so TX is still toggling 190-300 us into the
+ * next millisecond, over the conversions. PA2 (pad 13) sits between PA1 (PACK_A_ADC, pad 12)
+ * and PA3; whether its edges couple into a reading is a bench question, so main-plan Task 16's
+ * ADC row reads with status lines streaming.
  *
  * FRESH OR ZERO (Task 5 review 1, H-1; re-review 1, N-2). A sequence counts only if all four
  * conversions completed and reached adc_buf: EOS set, OVR clear (Sec.14.5.2: with OVRMOD 0 an
@@ -24,7 +30,11 @@
  * Otherwise every figure passed is 0: vrefint_raw 0 is no reading in the core, so no battery
  * figure and never battery_ok, and a pack of 0 reads as no pack. (A real absent pack is not 0:
  * up to about 0.3 V of LTC4412/FET leakage, Step 9e.) A sequence still running at the read is
- * stopped (ADSTP, Sec.14.3.14) and restarted on the next pass.
+ * stopped (ADSTP, Sec.14.3.14) and restarted on the next pass. Every take clears EOS (and EOC,
+ * OVR, EOSMP) right after reading ISR (Task 14 review 1, M-2), so a sequence is passed at most
+ * once: without it, a take that saw EOS and CNDTR 0 while ADSTART still read 1 (the last few
+ * cycles of a sequence) would stop instead of restarting, and the next take would see the same
+ * EOS and pass the same buffer again, 2 ms old.
  *
  * THE FORMAT (Task 11 review 1, M-4): 12 bits, right-aligned (CFGR1 RES 00, ALIGN 0), the
  * oversampler off (CFGR2 OVSE 0), all reset values, and this file writes none of them but to 0.
@@ -178,6 +188,7 @@ void wlj_adc_take(wlj_raw_t *r)
     uint16_t vbat = 0u, pack_a = 0u, pack_b = 0u, vrefint = 0u;
     if (adc_on) {
         uint32_t isr = ADC1->ISR;
+        ADC1->ISR = WLJ_ADC_ISR_CLEAR;                 /* this sequence's flags: passed once */
         if ((isr & (ADC_ISR_EOS | ADC_ISR_OVR)) == ADC_ISR_EOS &&
             DMA1_Channel1->CNDTR == 0u) {
             vbat = adc_buf[0];

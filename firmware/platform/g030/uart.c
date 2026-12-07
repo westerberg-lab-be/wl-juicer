@@ -86,6 +86,12 @@ void wlj_uart_send(const wlj_line_t *line)
         DMA1_Channel2->CMAR = (uint32_t)(uintptr_t)&line->buf[handed];
         DMA1_Channel2->CNDTR = (uint32_t)(len - handed);
         USART2->ICR = USART_ICR_TCCF;
+        /* Task 14 review 1, M-4: line->buf is not volatile, and the core's stores to it must
+         * reach SRAM before the channel can read it. Today a call into another translation unit
+         * orders them; the barrier keeps that true under inlining or -flto. CMSIS's __DMB is
+         * DMB with a "memory" clobber: a compiler barrier, and the processor's ordering of the
+         * buffer's stores before the enable for any other bus master. */
+        __DMB();
         DMA1_Channel2->CCR = WLJ_UART_DMA_CCR | DMA_CCR_EN;
         USART2->CR3 = USART_CR3_DMAT;
         handed = len;

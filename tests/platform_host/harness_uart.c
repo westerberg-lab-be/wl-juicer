@@ -14,11 +14,13 @@
  * buffer at the moment it moves (so a byte overwritten before it left shows as a wrong byte).
  * The DMA moves only while its channel is enabled with a count left and USART2 has UE, TE and
  * DMAT; the model refuses a write to CMAR or CNDTR while the channel is enabled (RM0454 Rev 5
- * Sec.9.4.5). Lines out:
+ * Sec.9.4.5). It also counts the enables not preceded, since the line's last byte was written, by
+ * the barrier (__DMB, Task 14 review 1, M-4). Lines out:
  *
  *   run:  LINES <whole lines out> BYTES <bytes out> BAD <bytes that differ from their line's>
  *         OVERSENT <passes where `sent` exceeded the bytes moved of the line>
  *         MAXPASSES <most passes from a line's begin to its free> REFUSED <bad DMA writes>
+ *         UNFENCED <enables with no barrier since the buffer was last written>
  *   init: CR1 <hex> CR2 <hex> CR3 <hex> BRR <n> DMAMUX1 <n> CPAR_IS_TDR <0|1> CCR <hex>
  */
 #include <stdio.h>
@@ -35,7 +37,8 @@ static RCC_TypeDef rcc;
 static uint32_t shadow_cmar, shadow_cndtr, en;
 static const char *ptr;          /* the channel's current memory address */
 static uint32_t left;            /* its remaining count */
-static unsigned long refused;
+static unsigned long refused, unfenced;
+static int fenced;
 
 static void flush(void)
 {
@@ -46,6 +49,9 @@ static void flush(void)
         left = ch.CNDTR;
     }
     if (!en && (ch.CCR & DMA_CCR_EN)) {          /* enabled: latch the block */
+        if (!fenced) {
+            unfenced++;
+        }
         /* CMAR holds the low 32 bits of a host address: the high ones are this image's own */
         ptr = (const char *)(((uintptr_t)&ch & ~(uintptr_t)0xFFFFFFFFu) | ch.CMAR);
         left = ch.CNDTR;
@@ -70,6 +76,7 @@ RCC_TypeDef *mock_rcc(void) { return &rcc; }
 GPIO_TypeDef *mock_gpio(int p) { (void)p; refused++; return NULL; }
 ADC_TypeDef *mock_adc(void) { refused++; return NULL; }
 ADC_Common_TypeDef *mock_adc_common(void) { refused++; return NULL; }
+void mock_dmb(void) { fenced = 1; }
 void mock_disable_irq(void) {}
 void mock_enable_irq(void) {}
 
@@ -114,6 +121,7 @@ int main(int argc, char **argv)
         if (line.phase == WLJ_LINE_FORMATTING) {
             for (unsigned k = 0; k < WLJ_REPORT_CHUNK && line.len < length; k++) {
                 line.buf[line.len] = expected(line_no, line.len);
+                fenced = 0;
                 line.len++;
             }
             if (line.len == length) {
@@ -153,7 +161,7 @@ int main(int argc, char **argv)
             }
         }
     }
-    printf("LINES %lu BYTES %lu BAD %lu OVERSENT %lu MAXPASSES %ld REFUSED %lu\n", lines, bytes,
-           bad, oversent, maxpasses, refused);
+    printf("LINES %lu BYTES %lu BAD %lu OVERSENT %lu MAXPASSES %ld REFUSED %lu UNFENCED %lu\n",
+           lines, bytes, bad, oversent, maxpasses, refused, unfenced);
     return 0;
 }

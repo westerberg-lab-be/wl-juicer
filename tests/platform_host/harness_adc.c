@@ -4,16 +4,23 @@
  *
  *   harness_adc init [stuck]          start-up; `stuck`: ADCAL never clears
  *   harness_adc take <case>           start-up, a completed sequence of 1001/2002/3003/1504
- *                                     (VBAT, PACK_A, PACK_B, VREFINT), then one wlj_adc_take;
- *                                     <case> spoils it: fresh, ovr, noeos, partial, busy
+ *                                     (VBAT, PACK_A, PACK_B, VREFINT), then three passes'
+ *                                     wlj_adc_take; <case> spoils the first: fresh, ovr, noeos,
+ *                                     partial, busy (never completes), eosbusy (all four moved
+ *                                     and EOS set, but ADSTART still reads 1: the last cycles of
+ *                                     a sequence, Task 14 review 1, M-2). Between takes, any
+ *                                     sequence the take before started completes: with
+ *                                     1101/2102/3103/1604 after the first, 1201/2202/3203/1704
+ *                                     after the second.
  *
  * The model logs, one line each, every event in order: CFGR2/CFGR1/SMPR/CCR/CHSELR <hex> on a
  * write, ADVREGEN, ADCAL, ADEN, ADSTART, ADSTP (ADC_CR bits written as 1), CCRDY_WAIT (ISR read
  * while CCRDY is pending), CAL_READ <address>, DMAMUX0 <n>, CPAR_IS_DR <0|1>, DMA_EN <CNDTR>,
  * now <ms> (each wlj_now_ms). ADCAL clears after 3 accesses, ADRDY and CCRDY rise after 3,
  * unless `stuck`. A sequence "completes" when the harness says so: the four values written at
- * CMAR by the model's DMA, CNDTR 0, EOS and EOC set, ADSTART clear. Then the take's fields:
- * vbat_raw <n> pack_a_raw <n> pack_b_raw <n> vrefint_raw <n>.
+ * CMAR by the model's DMA, CNDTR 0, EOS and EOC set, ADSTART clear. DMA_EN also says whether the
+ * block starts at the buffer the first block did (CMAR_IS_BUF), so a restart is realigned. Each
+ * take: TAKE <n>, its events, then vbat_raw <n> pack_a_raw <n> pack_b_raw <n> vrefint_raw <n>.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,6 +40,7 @@ static uint32_t isr;                  /* the flags */
 static int cal_left = -1, rdy_left = -1, ccrdy_left = -1, stuck, adstart;
 static uint32_t now_ms;
 static uint16_t cal_word = 1655u;
+static uint32_t first_cmar;
 
 static void flush(void)
 {
@@ -58,7 +66,11 @@ static void flush(void)
     }
     if (mux.CCR != seen_mux) printf("DMAMUX0 %u\n", mux.CCR);
     if ((ch.CCR & DMA_CCR_EN) && !(seen_dccr & DMA_CCR_EN)) {
-        printf("DMA_EN %u CPAR_IS_DR %d\n", ch.CNDTR, ch.CPAR == (uint32_t)(uintptr_t)&adc.DR);
+        if (first_cmar == 0u) {
+            first_cmar = ch.CMAR;
+        }
+        printf("DMA_EN %u CPAR_IS_DR %d CMAR_IS_BUF %d\n", ch.CNDTR,
+               ch.CPAR == (uint32_t)(uintptr_t)&adc.DR, ch.CMAR == first_cmar);
     }
     (void)seen_cndtr;
     /* time passes */
@@ -92,7 +104,7 @@ const volatile uint16_t *mock_vrefint_cal(unsigned long address)
     return &cal_word;
 }
 
-static void complete(const uint16_t v[4], uint32_t transferred)
+static void complete(const uint16_t v[4], uint32_t transferred, int still_started)
 {
     flush();
     /* CMAR holds the low 32 bits of a host address: the high ones are this image's own */
@@ -102,8 +114,20 @@ static void complete(const uint16_t v[4], uint32_t transferred)
     }
     ch.CNDTR -= transferred;
     isr |= ADC_ISR_EOC | ADC_ISR_EOS;
-    adstart = 0;
+    adstart = still_started;
     flush();
+}
+
+static void take(int n)
+{
+    flush();
+    printf("TAKE %d\n", n);
+    wlj_raw_t r;
+    memset(&r, 0xA5, sizeof r);
+    wlj_adc_take(&r);
+    flush();
+    printf("vbat_raw %u pack_a_raw %u pack_b_raw %u vrefint_raw %u\n", r.vbat_raw,
+           r.pack_a_raw, r.pack_b_raw, r.vrefint_raw);
 }
 
 int main(int argc, char **argv)
@@ -123,21 +147,24 @@ int main(int argc, char **argv)
         const char *c = argv[2];
         (void)wlj_adc_init();
         static const uint16_t v[4] = {1001u, 2002u, 3003u, 1504u};
+        static const uint16_t w[4] = {1101u, 2102u, 3103u, 1604u};
         if (strcmp(c, "busy") == 0) {
             flush();               /* never completes: ADSTART stays set */
         } else {
-            complete(v, strcmp(c, "partial") == 0 ? 2u : 4u);
+            complete(v, strcmp(c, "partial") == 0 ? 2u : 4u, strcmp(c, "eosbusy") == 0);
         }
         if (strcmp(c, "ovr") == 0) isr |= ADC_ISR_OVR;
         if (strcmp(c, "noeos") == 0) isr &= ~ADC_ISR_EOS;
-        flush();
-        printf("TAKE\n");
-        wlj_raw_t r;
-        memset(&r, 0xA5, sizeof r);
-        wlj_adc_take(&r);
-        flush();
-        printf("vbat_raw %u pack_a_raw %u pack_b_raw %u vrefint_raw %u\n", r.vbat_raw,
-               r.pack_a_raw, r.pack_b_raw, r.vrefint_raw);
+        static const uint16_t x[4] = {1201u, 2202u, 3203u, 1704u};
+        take(1);
+        if (adstart) {
+            complete(w, 4u, 0);    /* the sequence take 1 started, if it started one */
+        }
+        take(2);
+        if (adstart) {
+            complete(x, 4u, 0);
+        }
+        take(3);
         return 0;
     }
     return 2;

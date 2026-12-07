@@ -103,16 +103,25 @@ static const wlj_build_t build = {
  * tests/test_firmware_build.py holds them
  * (test_the_read_and_the_policy_half_leave_1_5x_margin_to_the_write_phase,
  * test_the_pass_after_the_write_leaves_1_5x_margin_to_the_next_millisecond); the poll that
- * sees the new millisecond is not in either. The status line is not formatted in the tick:
- * about 1 ms of work at 16 MHz, it is spread over the passes after it, a chunk each (Task 13
- * review 1, I-2). Plan Task 14 may move this within 750-850 us (F-R25, lever (c)). */
+ * sees the new millisecond is not in either. Ruling F-R26: the peripheral waits' bridge figure
+ * is assumed, so the guarantee is provisional until main-plan Task 16's bench row measures it
+ * (and both sides, through max_ready_us and max_tail_end_us below). The status line is not
+ * formatted in the tick: about 1 ms of work at 16 MHz, it is spread over the passes after it, a
+ * chunk each (Task 13 review 1, I-2). Plan Task 14 may move this within 750-850 us (F-R25,
+ * lever (c)). */
 #define WLJ_WRITE_PHASE_US 750u
 
 /* ---- bench counters, read over SWD -------------------------------------------------------- */
 /* passes; ticks WLJ_FRAME_LATE_TICK_MS or more after the one before (late); the longest gap
  * between ticks; writes that reached WLJ_WRITE_PHASE_US late (late_writes). Each also counted
  * over the passes in which a frame was playing (frame_ticks, late_in_frame,
- * late_writes_in_frame): the bench's rates are those against frame_ticks. */
+ * late_writes_in_frame): the bench's rates are those against frame_ticks.
+ *   WLJ_DEBUG builds only (Task 14 review 1, I-1; ruling F-R26), both sides of the write phase
+ * as measured, in us from the start of the tick's millisecond (wlj_note_us_into): max_ready_us,
+ * the longest to the end of the read and the policy half (on entry to wlj_wait_for_phase), and
+ * max_tail_end_us, the longest to the end of after_the_write. Ruling F-R25's 1.5x margins are
+ * max_ready_us <= 500 and max_tail_end_us - WLJ_WRITE_PHASE_US <= 166.7 (main-plan Task 16's
+ * bench row). A release build leaves both 0: the static bound covers it instead. */
 typedef struct {
     uint32_t passes;
     uint32_t late;
@@ -121,6 +130,8 @@ typedef struct {
     uint32_t frame_ticks;
     uint32_t late_in_frame;
     uint32_t late_writes_in_frame;
+    uint32_t max_ready_us;
+    uint32_t max_tail_end_us;
 } wlj_pass_stats_t;
 
 volatile wlj_pass_stats_t wlj_pass_stats;
@@ -136,6 +147,8 @@ volatile uint32_t wlj_debug_hang;
  * which lengthens its gate-sample-to-kick and makes the tick after it late. Over the IWDG
  * timeout it ends in a reset. */
 volatile uint32_t wlj_debug_stall_ms;
+/* The pass's millisecond, for max_tail_end_us. */
+static uint32_t debug_tick_ms;
 
 static void debug_stall(void)
 {
@@ -213,6 +226,9 @@ static void after_the_write(uint32_t gap, bool on_phase, bool frame_playing)
     wlj_report_step(&line, sent);
     wlj_uart_send(&line);
     /* persist: out.persist_revs to the counter log when out.persist (Task 15) */
+#if WLJ_DEBUG
+    (void)wlj_note_us_into(&wlj_pass_stats.max_tail_end_us, debug_tick_ms); /* the tail's end */
+#endif
 }
 
 int main(void)
@@ -249,6 +265,10 @@ int main(void)
         debug_stall();
 #endif
         wlj_tick_policy(&state, &raw, now, &build, &out, &line); /* tick: the policy half */
+#if WLJ_DEBUG
+        debug_tick_ms = now;
+        (void)wlj_note_us_into(&wlj_pass_stats.max_ready_us, now);  /* ready for the phase */
+#endif
         /* returns with interrupts masked; after_the_write unmasks them after the write (M-3) */
         bool on_phase = wlj_wait_for_phase(now, WLJ_WRITE_PHASE_US);
         after_the_write(gap, on_phase, frame_playing);

@@ -70,6 +70,24 @@ uint32_t wlj_now_ms(void)
  * interrupt can neither delay the edge after the poll that saw the phase nor go uncounted in
  * wlj_pass_stats.late_writes. No interrupt is enabled today (fault.c); this keeps it so when
  * one is. */
+/* The microseconds from the start of tick_ms's millisecond to now, by TIM14's counts (2 us a
+ * step), and the largest such figure in *max (Task 14 review 1, I-1: main.c's debug-build
+ * max_ready_us and max_tail_end_us, read over SWD on the bench). It reads the counter and changes
+ * nothing: the counts since the last advance() are added, not carried, so it neither moves
+ * wlj_now_ms nor loops, and is exact while the last advance() is under 131 ms old (it is: the
+ * pass's own wlj_now_ms and phase poll). Past the millisecond it keeps counting, so a pass that
+ * overran shows as more than 1000. */
+uint32_t wlj_note_us_into(volatile uint32_t *max, uint32_t tick_ms)
+{
+    uint16_t cnt = (uint16_t)TIM14->CNT;
+    uint32_t counts = sub_counts + (uint16_t)(cnt - last_cnt);
+    uint32_t us = (now_ms - tick_ms) * 1000u + counts * WLJ_US_PER_COUNT;
+    if (us > *max) {
+        *max = us;
+    }
+    return us;
+}
+
 bool wlj_wait_for_phase(uint32_t tick_ms, uint32_t phase_us)
 {
     bool early = false;

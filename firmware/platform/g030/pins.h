@@ -93,9 +93,11 @@
     X(MCU_SWCLK,                A, 14, AF,     0, SWCLK,     DOWN) /* pad 36, also BOOT0 */
 /* clang-format on */
 
-/* WLJ_PIN_<net> is the pin number, WLJ_PORT_<net> the port, WLJ_BIT_<net> the pin's bit. */
+/* WLJ_PIN_<net> is the pin number, WLJ_PORT_<net> the port, WLJ_MODEOF_<net> its mode,
+ * WLJ_AF_<net> its alternate function number, WLJ_BIT(net) the pin's bit. */
 #define WLJ_PIN_ENUM(net, port, pin, mode, af, fn, pull) \
-    WLJ_PIN_##net = (pin), WLJ_PORT_##net = (int)WLJ_PORT_##port,
+    WLJ_PIN_##net = (pin), WLJ_PORT_##net = (int)WLJ_PORT_##port, \
+    WLJ_MODEOF_##net = (int)WLJ_MODE_##mode, WLJ_AF_##net = (af),
 enum { WLJ_PINS(WLJ_PIN_ENUM) };
 #undef WLJ_PIN_ENUM
 #define WLJ_BIT(net) (1u << (unsigned)WLJ_PIN_##net)

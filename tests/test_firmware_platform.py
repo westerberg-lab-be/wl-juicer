@@ -222,8 +222,8 @@ def test_the_step_counter_starts_at_zero_and_is_never_written_again():
     prescaler, ARR 0xFFFF, UG (CNT = 0) before CEN; CNT is never written, and no other file
     touches TIM3."""
     body = function_body(PLATFORM / "step.c", "wlj_step_init")
-    steps = ["TIM3->CR1 = 0u", "TIM3->SMCR = TIM_SMCR_ECE;", "TIM3->ARR = 0xFFFFu",
-             "TIM3->EGR = TIM_EGR_UG", "TIM3->CR1 = TIM_CR1_CEN"]
+    steps = ["TIM3->CR1 = 0u", "GPIOD->MODER", "TIM3->SMCR = TIM_SMCR_ECE;",
+             "TIM3->ARR = 0xFFFFu", "TIM3->EGR = TIM_EGR_UG", "TIM3->CR1 = TIM_CR1_CEN"]
     at = [body.index(s) for s in steps]
     assert at == sorted(at)
     for path in sorted(PLATFORM.glob("*.c")):
@@ -273,6 +273,7 @@ def harnesses(tmp_path_factory):
         pytest.skip("no host cc")
     root = tmp_path_factory.mktemp("platform-t14")
     return {"io": compile_platform(root / "io", "harness_io", ["io.c", "dip.c"]),
+            "step": compile_platform(root / "step", "harness_step", ["step.c"]),
             "uart": compile_platform(root / "uart", "harness_uart", ["uart.c"]),
             "adc": compile_platform(root / "adc", "harness_adc", ["adc.c"])}
 
@@ -392,6 +393,8 @@ def test_the_uart_sends_every_line_whole_and_never_ahead_of_the_dma(harnesses, r
     (Task 6 review 1); slower, lines wait, whole."""
     v = uart(harnesses, 10_000, rate, length, 50)
     assert v["BAD"] == 0 and v["OVERSENT"] == 0 and v["REFUSED"] == 0, v
+    # Task 14 review 1, M-4: a barrier between the line's last stores and every enable
+    assert v["UNFENCED"] == 0, v
     assert v["BYTES"] >= v["LINES"] * length and v["LINES"] >= 1
     if rate >= 11:
         assert v["LINES"] == 200 and v["MAXPASSES"] <= 43, v
@@ -416,7 +419,8 @@ def test_the_adc_starts_up_in_the_order_rm0454_gives(harnesses):
     log = adc(harnesses, "init")
     assert log[0] == "CAL_READ 1FFF75AA"
     first = ["CFGR2 40000000", "ADVREGEN", "ADCAL", "SMPR 00000006", "CCR 00400000", "ADEN",
-             "CHSELR 00002083", "DMAMUX0 5", "DMA_EN 4 CPAR_IS_DR 1", "CFGR1 00000001",
+             "CHSELR 00002083", "DMAMUX0 5", "DMA_EN 4 CPAR_IS_DR 1 CMAR_IS_BUF 1",
+             "CFGR1 00000001",
              "ADSTART"]
     at = [log.index(s) for s in first]
     assert at == sorted(at), dict(zip(first, at))
@@ -448,24 +452,53 @@ def test_an_adc_that_never_calibrates_stays_off_and_reads_nothing(harnesses):
     assert taken(log) == (0, 0, 0, 0)
 
 
+V = (1001, 2002, 3003, 1504)          # the sequence complete before the first take
+W = (1101, 2102, 3103, 1604)          # the one the first take started, if it started one
+X = (1201, 2202, 3203, 1704)          # the one the second take started
+Z = (0, 0, 0, 0)
+
+
+def takes(log: list[str]) -> list[list[str]]:
+    starts = [i for i, line in enumerate(log) if line.startswith("TAKE ")]
+    return [log[i:j] for i, j in zip(starts, starts[1:] + [len(log)])]
+
+
 @needs_cc
 @pytest.mark.parametrize("case, expected", [
-    ("fresh", (1001, 2002, 3003, 1504)),
-    ("ovr", (0, 0, 0, 0)), ("noeos", (0, 0, 0, 0)), ("partial", (0, 0, 0, 0)),
-    ("busy", (0, 0, 0, 0)),
+    ("fresh", (V, W, X)),
+    ("ovr", (Z, W, X)), ("noeos", (Z, W, X)), ("partial", (Z, W, X)),
+    ("busy", (Z, Z, X)),
+    ("eosbusy", (V, Z, X)),
 ])
-def test_only_a_fresh_whole_sequence_reaches_the_core(harnesses, case, expected):
+def test_only_a_fresh_whole_sequence_reaches_the_core_and_only_once(harnesses, case, expected):
     """Task 5 review 1, H-1 / re-review 1, N-2: EOS seen, no OVR, all four moved, or every
     figure is 0 (vrefint_raw 0 is no reading). A complete sequence restarts the next at once (one
-    pass old); a running one is stopped, not restarted, this pass."""
-    log = adc(harnesses, "take", case)
-    assert taken(log) == expected
-    after = log[log.index("TAKE"):]
-    if case == "busy":
-        assert "ADSTP" in after and "ADSTART" not in after and not any(
-            s.startswith("DMA_EN") for s in after)
-    else:
-        assert "ADSTART" in after and "DMA_EN 4 CPAR_IS_DR 1" in after
+    pass old); a running one is stopped, not restarted, that pass, and the next pass restarts it
+    with the DMA's block realigned (4 halfwords from the buffer's start). Task 14 review 1, M-2:
+    a sequence is passed at most once, even one whose EOS was seen while ADSTART still read 1
+    (eosbusy): the pass after passes zeros, not the same buffer again."""
+    passes = takes(adc(harnesses, "take", case))
+    assert [taken(p) for p in passes] == list(expected)
+    for p, previous_stopped in zip(passes, [False] + ["ADSTP" in q for q in passes]):
+        restarted = "ADSTART" in p and "DMA_EN 4 CPAR_IS_DR 1 CMAR_IS_BUF 1" in p
+        stopped = "ADSTP" in p and "ADSTART" not in p and not any(
+            line.startswith("DMA_EN") for line in p)
+        assert restarted != stopped, p
+        if previous_stopped:
+            assert restarted, p
+    assert "ADSTP" in passes[0] if case in ("busy", "eosbusy") else "ADSTART" in passes[0]
+
+
+@needs_cc
+@pytest.mark.parametrize("level", [0, 1])
+def test_connecting_pd2_counts_no_phantom_step(harnesses, level):
+    """Task 14 review 1, M-3: PD2 is TIM3_ETR before UG zeroes CNT and CEN starts the count, so a
+    STEP_TAP held HIGH through start-up is no edge (an analog pin reads 0 to ETR, RM0454 Sec.6.3.12;
+    switched to AF1 with the counter running, it would be one), and wlj_pins_init's later write of
+    the same AF is none either; every edge after that counts."""
+    out = run(harnesses["step"], level, 0)
+    assert out == ["PD2_AF", "ECE", "UG", "CEN", "CNT 0 OTHER 0"], out
+    assert run(harnesses["step"], level, 7)[-1] == "CNT 7 OTHER 0"
 
 
 # ---------------------------------------------------------------------------
@@ -539,3 +572,29 @@ def test_the_dip_holds_are_the_loop_bounds_and_each_is_at_least_1_us():
     cycles = turns * 1 + (turns - 1) * 2 + 1          # SUBS each turn; BNE taken but the last
     assert cycles == 17 and cycles / (16e6 * 1.0155) >= 1e-6
     assert samples == 16
+
+
+@needs_arm
+def test_debug_builds_measure_both_sides_of_the_write_phase(release_elf, tmp_path):
+    """Ruling F-R26 / Task 14 review 1, I-1: a WLJ_DEBUG image keeps, in wlj_pass_stats, the
+    longest time to the phase wait (max_ready_us: after the read and the policy half, before the
+    wait) and to the end of the tail (max_tail_end_us: after the report and the UART's hand-off),
+    for main-plan Task 16's bench row; a release image measures nothing (the static bound is its
+    guarantee) and its pass is unchanged."""
+    loop = function_body(PLATFORM / "main.c", "main")
+    loop = loop[loop.index("for (;;)"):]
+    at = [loop.index(s) for s in ("wlj_tick_policy(", "wlj_pass_stats.max_ready_us",
+                                  "wlj_wait_for_phase(")]
+    assert at == sorted(at)
+    tail = function_body(PLATFORM / "main.c", "after_the_write")
+    assert tail.index("wlj_uart_send(") < tail.index("wlj_pass_stats.max_tail_end_us")
+    assert re.search(r"#if WLJ_DEBUG\s+\(void\)wlj_note_us_into\(&wlj_pass_stats\.max_tail_end_us",
+                     tail)
+    assert "wlj_note_us_into" not in symbols(release_elf)
+    r = make_target(tmp_path, WLJ_DEBUG="1")
+    assert r.returncode == 0, r.stderr
+    debug = tmp_path / "target" / "juicer.elf"
+    out = tool("objdump", "-d", "--no-show-raw-insn", debug)
+    assert len(re.findall(r"\bbl\s+[0-9a-f]+ <wlj_note_us_into>", out)) == 2
+    stats = symbols(debug)["wlj_pass_stats"]
+    assert stats[1] == 9 * 4               # the seven counters and the two maxima, uint32_t

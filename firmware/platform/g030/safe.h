@@ -44,6 +44,7 @@ uint32_t wlj_now_ms(void);
  * interrupts masked, from its last poll on (Task 13 review 1, M-3): the caller writes the
  * outputs and then unmasks them, so no interrupt can fall between the poll and the edge. */
 bool wlj_wait_for_phase(uint32_t tick_ms, uint32_t phase_us);
+uint32_t wlj_note_us_into(volatile uint32_t *max, uint32_t tick_ms);
 void wlj_iwdg_start(void);
 void wlj_iwdg_kick(void);
 

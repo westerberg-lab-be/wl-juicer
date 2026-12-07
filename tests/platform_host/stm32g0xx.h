@@ -27,6 +27,7 @@ ADC_Common_TypeDef *mock_adc_common(void);
 DMA_Channel_TypeDef *mock_dma(int channel);
 DMAMUX_Channel_TypeDef *mock_dmamux(int channel);
 USART_TypeDef *mock_usart2(void);
+void mock_dmb(void);
 const volatile uint16_t *mock_vrefint_cal(unsigned long address);
 #define WLJ_VREFINT_CAL_PTR (mock_vrefint_cal(WLJ_VREFINT_CAL_ADDR))
 
@@ -68,5 +69,8 @@ const volatile uint16_t *mock_vrefint_cal(unsigned long address);
 /* No DBG at all: a use does not compile. */
 #define __disable_irq() mock_disable_irq()
 #define __enable_irq() mock_enable_irq()
+/* uart.c's barrier before it enables the DMA (Task 14 review 1, M-4): harness_uart.c records it.
+ * CMSIS's __DMB is a function; this name, defined after it, replaces its calls. */
+#define __DMB() mock_dmb()
 
 #endif
