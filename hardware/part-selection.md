@@ -1439,8 +1439,8 @@ is `D5` since Step 9g's renumbering, `hardware/gen/bnc_designators.py`.)
 
 ## 14. The bench timing test point (Step 9j)
 
-Firmware Task 13 review 1 ("findings for later tasks") found that three of parent spec §12's
-IWDG rows time a GPIO toggle on a logic analyser, and that no spare pad was brought out:
+Firmware Task 13 review 1 ("findings for later tasks") found that three IWDG bench rows
+(firmware plan Task 13's bench rows, which Task 13 adds to §12) time a GPIO toggle on a logic analyser, and that no spare pad was brought out:
 gate-sample-to-kick, kick-to-kick, and the deliberate hang. A debug build toggles the pin at the
 gate's sample and at the kick. The pad must exist before the PCBWay order.
 

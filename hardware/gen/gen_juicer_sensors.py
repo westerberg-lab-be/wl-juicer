@@ -1167,8 +1167,8 @@ BENCH_SERIES_R = "1k"
 
 
 def _place_bench_tp(sch, refs):
-    """STEP 9J: the bench timing test point. Firmware Task 13 review 1 found that three of parent
-    spec Sec.12's IWDG rows -- gate-sample-to-kick, kick-to-kick, and the deliberate hang -- time
+    """STEP 9J: the bench timing test point. Firmware Task 13 review 1 found that three IWDG bench
+    rows (firmware plan Task 13's, which Task 13 adds to spec Sec.12) -- gate-sample-to-kick, kick-to-kick, and the deliberate hang -- time
     a GPIO toggle on a logic analyser, and that no spare pad was brought out. A debug build
     toggles PD0 (pad 38, TP_BENCH_MCU) at the gate's sample and at the kick; it reaches TP_BENCH,
     a red Keystone 5000 loop, through 1k, and a black Keystone 5001 loop on GND sits beside it

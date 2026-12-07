@@ -2381,7 +2381,7 @@ without touching the board.
 >   on PD2 (pad 40, TIM3_ETR, external clock mode 2); `ARM_GATE_TAP_MCU` on PB14 (pad 26);
 >   `TUBE_RESET_N` on PB15 (pad 27). `QUIET_TAP_MCU` waits with item (a).
 >   *(All four are placed: Tasks 9 and 10.)*
-> - **`TP_BENCH_MCU` is on PD0 (pad 38)** since Step 9j: a debug toggle for §12's IWDG timing rows,
+> - **`TP_BENCH_MCU` is on PD0 (pad 38)** since Step 9j: a debug toggle for the IWDG timing rows (firmware plan Task 13),
 >   through 1 kΩ to test point `TP1` (`TP_BENCH`, a red Keystone 5000), with `TP2` (black 5001)
 >   on `GND` beside it. PD0 is FT, has no ADC input and no TIM3, TIM14 or USART function (DS12991
 >   Rev 6 Table 12 p.33, Table 16 p.37), is an analog input at reset, and is not in AN2606
