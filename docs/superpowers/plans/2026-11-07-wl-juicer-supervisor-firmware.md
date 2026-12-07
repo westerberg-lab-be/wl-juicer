@@ -2405,12 +2405,16 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
   - **M-4, the kick before the report.** Extend `tests/test_firmware_build.py`'s
     `test_the_pass_ticks_once_a_new_millisecond_and_kicks_after_the_write` (or Step 2's test
     below) so that `wlj_iwdg_kick` must come before the UART send.
-  - **The bench toggle.** Reserve one spare GPIO in `pins.h` as `WLJ_BENCH_TOGGLE`, driven 0 by
-    `wlj_safe_outputs` and toggled, in `WLJ_DEBUG` builds only, at the gate's sample in the read
-    and at the IWDG kick. Parent §12's rows "the gate is never unread for 103 ms", "the
-    deliberate hang" and "CFG_PULSE's edges" cannot be run without it. The pad, its test point
-    and the generator change are hardware's, queued as main-plan Step 9j and on the Step 9g
-    round 2 PCBWay gate list: take the pad Step 9j assigns; do not touch `hardware/` here.
+  - **The bench toggle, `TP_BENCH_MCU` on PD0.** `pins.h` gains `TP_BENCH_MCU`: port D, pin 0
+    (LQFP48 pad 38), a push-pull output with no pull, driven 0 by `wlj_safe_outputs` and
+    toggled only in `WLJ_DEBUG` builds, at the gate's sample in the read and at the IWDG kick.
+    The hardware is main-plan Step 9j (commit 0749d9e, branch step9j): net `TP_BENCH_MCU`
+    through R116 1 kΩ to `TP_BENCH` on TP1, probe ground on TP2. DS12991 Rev 6 Table 12 (p.33):
+    an FT I/O with no ADC; Table 16 (p.37): AF EVENTOUT/SPI2_NSS/TIM16_CH1, none used; it
+    resets to analog, and the boot loader does not use it. The pins.h-matches-the-sheet test
+    (Step 1) must include this entry. Parent §12's rows "the gate is never unread for 103 ms",
+    "the deliberate hang" and "CFG_PULSE's edges" cannot be run without it. Do not touch
+    `hardware/` here.
   - **I-2, the read's cycles.** The read must be its own function the linker keeps (not
     inlined into `main`), and `firmware/tools/wcet.py` must bound it with the tick: the sum at
     most half `WLJ_WRITE_PHASE_US` (ruling F-R23, `test_the_read_and_the_tick_take_at_most_half_

@@ -57,8 +57,8 @@
  *   - CFG_PULSE's edges: J_edge, the spread of an edge's lag behind its millisecond within one
  *     frame, against clock.c's budget 2 (about 0.1 ms with an integer-ms recorder), and
  *     wlj_pass_stats.late_writes_in_frame, which must stay 0.
- * The bench needs a spare pad toggled at the gate's sample and at the kick; none is assigned
- * yet (Task 14's pins.h, with a test point).
+ * The bench needs a pin toggled at the gate's sample and at the kick: PD0 (pad 38,
+ * TP_BENCH_MCU), on TP1 with ground on TP2 (main-plan Step 9j), which Task 14's pins.h adds.
  */
 #include <stdint.h>
 
