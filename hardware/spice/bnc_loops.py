@@ -85,23 +85,29 @@ THE WITNESS LOW'S LIMIT (spec Sec.2.3, Sec.12): wl-sync reads J5B through an SN7
 (V_IL max 0.8 V, which wl-sync's own gen_breakout_taskpc_digital.py note cites); less a
 0.15 V guard band for ground offset and noise at its input, the requirement is a LOW of
 <= LOW_REQ = 0.65 V at the receiver pin over the box's interior range up to 66 C and over
-ten years' CTR ageing, for any pull-up of 10 kOhm or more -- A REQUIREMENT (ruling R-L65).
-At the 10k floor: 0.399 V at 25 C (W2), 0.458 V at 66 C (W5), 0.51 V aged at 66 C (W6; 0.589 V, W7,
-with temperature counted twice) --
+ten years' CTR ageing, for any pull-up of 10 kOhm nominal or more, +-1 % allowed (9.90 kOhm
+actual) -- A REQUIREMENT (rulings R-L65, R-L71). At the 10k floor: 0.399 V at 25 C (W2),
+0.458 V at 66 C (W5), 0.51 V aged at 66 C (W6; 0.512 V at 9.90k, W6m; 0.589 V, W7, with
+temperature counted twice) --
 all under LOW_REQ. The floor was 3.3 kOhm until R-L64 (0.645 V hot, 5 mV inside; case X)
 and 4.7 kOhm until R-L65: unaged it holds (0.505 V / 0.564 V, cases W1/W4), but aged it
 asks 1.0 mA of a 0.71 mA aged sink (a design figure) and the LOW is no longer covered
 (case Y). The cases
 below the floor are kept, reported, and held to nothing except Y, which must fail.
 
-THE CEILING (ruling R-L70): the pull-up is asked for as a range, 10k to 47k. Released, the
-line is wl-sync's pull-up less what leaks into WITNESS_DRV, and the kiosk budgets this side
-44 uA at 66 C (wl-touchtrain part-selection Sec.15.4). Held to V_IH 2.0 V + the 0.15 V guard
-from a 4.75 V rail, that leak allows (4.75 - 2.15) / 44 uA = 59 kOhm; 47k is the E12 value
-below. Case Z_released_47k_44uA: 2.63 V (2.68 V by arithmetic, less the bench's TVS shunt);
-Z_released_68k_44uA, the negative control: 1.71 V. The ceiling depends on the rail (ruling
-R-L70a): to +3V3 (3.135 V) the limit is (3.135 - 2.15) / 44 uA = 22.4k, and the ask is 18k
-(Z3_released_18k_44uA, 2.34 V by arithmetic); 47k to +3V3 must fail (Z3_released_47k_44uA).
+THE CEILING (rulings R-L70, R-L70a, R-L71): the pull-up is asked for as a range, 10k to 47k
+to +5V or 10k to 18k to +3V3. Released, the line is wl-sync's pull-up less what leaks into
+WITNESS_DRV, and this side promises <= 43 uA at 66 C (R-L71; our derivation: wl-touchtrain's
+Sec.15.4 inputs, which take its pull-up at 10k and give 44 uA, at the +1 % end its bringup.md
+B8 states, (3.2505 - 2.74) V / 10.1k = 50.5 uA, less its 7 uA = 43.5 uA).
+The ceiling is computed against wl-sync's LVC541 (V_IH 2.0 V + the 0.15 V guard); a receiver
+with a higher threshold computes its own. From a 4.75 V rail that leak allows
+(4.75 - 2.15) / 43 uA = 60.5 kOhm; the ask is 47k, which leaves 2.73 V (0.58 V over), not 56k,
+the E12 value just below the limit, which leaves only 0.19 V. Case Z_released_47k_43uA: 2.68 V
+(the bench's TVS shunt costs ~0.05 V); Z_released_68k_43uA, the negative control: 1.78 V. To
++3V3 (3.135 V) the limit is (3.135 - 2.15) / 43 uA = 22.9k; the ask is 18k, which leaves
+2.36 V (Z3_released_18k_43uA, 2.34 V), not 22k, which leaves 39 mV; 47k to +3V3 must fail
+(Z3_released_47k_43uA, 1.09 V).
 """
 import math
 import os
@@ -123,11 +129,12 @@ GUARD = 0.15              # the stated guard band below it
 LOW_REQ = VIL_WSYNC - GUARD
 VIH_WSYNC = 2.0           # SN74LVC541A V_IH min at VCC 2.7-3.6 V (wl-sync [sn74lvc541a])
 HIGH_REQ = VIH_WSYNC + GUARD   # the released HIGH, with the LOW's guard band (ruling R-L70)
-LEAK_BUDGET = 44e-6       # wl-touchtrain part-selection Sec.15.4: this side's share at 66 C
+LEAK_BUDGET = 43e-6       # this side's promise at 66 C (ruling R-L71); our derivation: their
+                          # Sec.15.4 inputs at their B8 +1 % end, 10.1k: 50.5 - 7 = 43.5 uA
 VPU_LOW = 4.75            # wl-sync's +5 V, 5 % low (assumed; its witness input is not drawn)
-CEILING_PULLUP = 47e3     # ruling R-L70: E12 below (VPU_LOW - HIGH_REQ) / LEAK_BUDGET
+CEILING_PULLUP = 47e3     # ruling R-L70: under (VPU_LOW - HIGH_REQ) / LEAK_BUDGET = 60.5k
 VPU_LOW_3V3 = 3.135       # wl-sync's +3V3 (LD1117S33), 5 % low (assumed; R-L70a)
-CEILING_PULLUP_3V3 = 18e3   # ruling R-L70a: E12 below (VPU_LOW_3V3 - HIGH_REQ) / LEAK_BUDGET
+CEILING_PULLUP_3V3 = 18e3   # ruling R-L70a: under (VPU_LOW_3V3 - HIGH_REQ) / LEAK_BUDGET = 22.9k
 
 # {reference: (Value as on the sheet, the two nets it sits between)} -- see the docstring.
 # References come from the published map (hardware/gen/bnc_designators.py, ruling R-L66).
@@ -173,7 +180,8 @@ DTA_66C = 0.75                   # p.7 IC-Ta, 25 -> 66 C
 ISINK_AGED = ISINK_WORST * SAT_CTR_GB * DT_AGEING * DTA_66C   # 0.709 mA
 VSAT_AGED = 0.40                 # the VCE the saturated CTR is stated at
 VSAT_AGED_KNEE = 1.20 * VSAT_AGED   # W7: HOT's knee factor counted on top (sensitivity)
-FLOOR_PULLUP = 10e3              # the requirement (R-L65)
+FLOOR_PULLUP = 10e3              # the requirement (R-L65): 10 kOhm nominal...
+FLOOR_PULLUP_MIN = 9.9e3         # ...+-1 % allowed, so 9.90 kOhm actual (ruling R-L71)
 VPU_WORST = 5.25
 
 
@@ -301,17 +309,17 @@ CASES = [
     ("B_armed_4k7", dict(armed=True, rpu=4.7e3), []),
     ("C_armed_1k", dict(armed=True, rpu=1e3), [("VWS_MID", 0.8, 1.3)]),   # fails, as it must
     ("D_disarmed_10k", dict(armed=False, rpu=10e3), [("VWS_MID", 4.9, 5.1)]),
-    # The ceiling (ruling R-L70): released, wl-sync's rail 5 % low, the kiosk's whole 44 uA
+    # The ceiling (ruling R-L70): released, wl-sync's rail 5 % low, the whole 43 uA promise
     # budget leaking (on top of the bench's TVS shunt). At 47k the HIGH clears V_IH + guard;
-    # at 68k, the next E12 above the ~59k limit, it does not -- the negative control.
-    ("Z_released_47k_44uA", dict(armed=False, rpu=CEILING_PULLUP, vpu=VPU_LOW,
+    # at 68k, the next E12 above the ~60.5k limit, it does not -- the negative control.
+    ("Z_released_47k_43uA", dict(armed=False, rpu=CEILING_PULLUP, vpu=VPU_LOW,
                                  ileak=LEAK_BUDGET), [("VWS_MID", HIGH_REQ, VPU_LOW)]),
-    ("Z_released_68k_44uA", dict(armed=False, rpu=68e3, vpu=VPU_LOW, ileak=LEAK_BUDGET),
+    ("Z_released_68k_43uA", dict(armed=False, rpu=68e3, vpu=VPU_LOW, ileak=LEAK_BUDGET),
      [("VWS_MID", 0, HIGH_REQ)]),
     # The same pulled up to +3V3 (ruling R-L70a): 18k passes; 47k, the +5V ceiling, must fail.
-    ("Z3_released_18k_44uA", dict(armed=False, rpu=CEILING_PULLUP_3V3, vpu=VPU_LOW_3V3,
+    ("Z3_released_18k_43uA", dict(armed=False, rpu=CEILING_PULLUP_3V3, vpu=VPU_LOW_3V3,
                                   ileak=LEAK_BUDGET), [("VWS_MID", HIGH_REQ, VPU_LOW_3V3)]),
-    ("Z3_released_47k_44uA", dict(armed=False, rpu=CEILING_PULLUP, vpu=VPU_LOW_3V3,
+    ("Z3_released_47k_43uA", dict(armed=False, rpu=CEILING_PULLUP, vpu=VPU_LOW_3V3,
                                   ileak=LEAK_BUDGET), [("VWS_MID", 0, HIGH_REQ)]),
     ("E_bench_earthed", dict(armed=True, rpu=10e3, bond=True),
      [("ILED_MID", 0.95e-3, 1.10e-3), ("VWS_MID", 0, LOW_REQ)]),
@@ -336,6 +344,9 @@ CASES = [
     ("W5_worst_10k_66C", dict(armed=True, rpu=10e3, **HOT), [("VWS_MID", 0, LOW_REQ)]),
     # AGED as well (R-L65): ten years at Dt = 0.5, 66 C, the saturated-CTR guarantee.
     ("W6_aged_10k_66C", dict(armed=True, rpu=10e3, **AGED), [("VWS_MID", 0, LOW_REQ)]),
+    # The same at the floor's -1 % end (ruling R-L71: 10 kOhm nominal, 9.90 kOhm actual).
+    ("W6m_aged_9k9_66C", dict(armed=True, rpu=FLOOR_PULLUP_MIN, **AGED),
+     [("VWS_MID", 0, LOW_REQ)]),
     # The same with temperature counted twice (M-3 sensitivity; AKX00788 p.16 counts it
     # once): the knee scaled x1.20 as well. Still held to LOW_REQ.
     ("W7_aged_10k_66C_knee", dict(armed=True, rpu=10e3, **AGED_KNEE),

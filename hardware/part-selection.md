@@ -1393,16 +1393,20 @@ What BOM lock still owes: change the Value to the `(SE` orderable (`TLP291(GB,SE
 `TLP291(GB-TP,SE`), and re-read the then-current data sheet against this table (a newer
 revision than the hash above is a new read).
 
-### 13.3 The released witness leakage at 66 °C, against the kiosk's 44 µA (ruling R-L69)
+### 13.3 The released witness leakage at 66 °C, against the kiosk's 43 µA (rulings R-L69, R-L71)
 
 **The budget.** `wl-touchtrain`'s `hardware/part-selection.md` §15.4, "The released HIGH at
 66 °C (ruling R38(c))", read 2026-12-07: "With wl-juicer powered and U9 off, every leakage on
 its side is drawn through our 10 kΩ. The node must stay above the LVC1G17's VT+ max, 2.74 V,
 at the +3V3 rail's low end, 3.2505 V: at most 51 µA in all, 44 µA once our own 7 µA (LVC1G17
 II 5 µA, BAT54S 2 µA, the carrier at lab ambient ≤ 40 °C, assumed) is taken out."
-Checked: (3.2505 − 2.74) V / 10 kΩ = 51.05 µA; less 7 µA, **44 µA**. On spec §12's
-5.00 V / 10 kΩ fixture that is a reading of ≥ 4.56 V. `wl-sync`'s own bound is looser:
-(4.75 − 2.15) V / 10 kΩ ≈ 260 µA (its LVC541A V_IH 2.0 V, `wl-sync`
+Checked: (3.2505 − 2.74) V / 10 kΩ = 51.05 µA; less 7 µA, 44 µA. **At the part's tolerance
+(ruling R-L71, our derivation):** their `hardware/carrier/bringup.md` B8 gives that pull-up as
+"10 kΩ ±1 % (minimum 9.9 kΩ)", and their carrier BOM fits R34 as RC0603FR-0710KL, 1 %. At
+10.1 kΩ the same arithmetic gives 50.5 µA, 43.5 µA ours (their §15.4 still reads 44 µA), so
+this side promises **≤ 43 µA**. On spec §12's 5.00 V / 10 kΩ fixture that is a
+reading of ≥ 4.57 V. `wl-sync`'s own bound is looser:
+(4.75 − 2.15) V / 10 kΩ ≈ 260 µA at nominal 10 kΩ (its LVC541A V_IH 2.0 V, `wl-sync`
 `hardware/datasheet-params.toml` `[sn74lvc541a]`, plus the LOW's 0.15 V guard; a +5 V rail
 5 % low and the 10 kΩ floor, both assumed, as its witness input is not drawn yet).
 
@@ -1419,15 +1423,15 @@ the row that applies is the dark current's (IF = 0).
 | `D5` Nexperia BAT54,215 reverse current | **≤ 2 µA at VR 25 V, 25 °C only** (Table 7). No row above 25 °C | **8.3 µA**: Fig. 2 (typical) 0.42 µA at 25 °C and 24 µA at 85 °C at VR 3.3 V, log-interpolated to 6.7 µA at 66 °C, × 1.25 (Table 7's max / Fig. 2's ≈ 1.6 µA typical at 25 V). At the fixture's ~4.6 V, Fig. 2 reads ~5 % higher | BAT54 series product data sheet Rev. 5, 2012-10-05, Table 7, Fig. 2 |
 | `TVS2` Bourns CDSOD323-T08L | **≤ 2 µA at VWM 8 V, 25 °C only.** No temperature data at all | **none documented**; 2 µA assumed (as `wl-touchtrain` §15.4 assumes) | Bourns CDSOD323-TxxLC, REV. 04/25/23, p.1 |
 | Board surface, flux, the BNC's insulation | none | none | — |
-| **Total** | **≥ 50 µA from `U9` alone, and no bound at all on `D5` and `TVS2` at 66 °C** | **≈ 18 µA** (7.5 + 8.3 + 2), 26 µA inside 44 µA | — |
+| **Total** | **≥ 50 µA from `U9` alone, and no bound at all on `D5` and `TVS2` at 66 °C** | **≈ 18 µA** (7.5 + 8.3 + 2), 25 µA inside 43 µA | — |
 
 **The budget does not close by guarantee.** The only row that reaches 66 °C is `U9`'s 85 °C
-one, and 50 µA alone exceeds 44 µA; `D5` and `TVS2` are guaranteed at 25 °C only. Scaled
+one, and 50 µA alone exceeds 43 µA; `D5` and `TVS2` are guaranteed at 25 °C only. Scaled
 along each vendor's own reference curve — the basis `wl-touchtrain`'s ruling R39 adopts as its
-design case — it closes with 26 µA to spare, so `TVS2` could leak about 28 µA at 66 °C before
-the 44 µA is spent. The unscaled stack (50 + 30 + 2 = 82 µA, `wl-touchtrain`'s reported column,
+design case — it closes with 25 µA to spare, so `TVS2` could leak about 27 µA at 66 °C before
+the 43 µA is spent. The unscaled stack (50 + 30 + 2 = 82 µA, `wl-touchtrain`'s reported column,
 the BAT54's 85 °C curve × 1.25) would put the kiosk's node at 2.35 V, below its 2.74 V.
 **What this side can promise is therefore a measurement, not a data-sheet figure:** spec §12's
-hot-soak row holds every board to ≤ 44 µA at 66 °C, and the design estimate is ≈ 18 µA. Spec
+hot-soak row holds every board to ≤ 43 µA at 66 °C, and the design estimate is ≈ 18 µA. Spec
 §14 carries it as an open cross-repo risk. (`wl-touchtrain`'s §15.4 names the BAT54 `D3`; it
 is `D5` since Step 9g's renumbering, `hardware/gen/bnc_designators.py`.)
