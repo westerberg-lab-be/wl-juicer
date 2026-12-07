@@ -245,24 +245,54 @@ def test_the_pinout_is_the_drawings_as_part_selection_records_it():
     assert len(want) == 3 and rows == want
 
 
-@pytest.mark.parametrize("figure", [
-    "between 1.7 and 2.25 V",        # SLLSER9E Table 7-2 note 2
-    "2.25–5.5 V",                    # SLLSER9E §5.3
-    "VCC2 ≥ 2.62 V",                 # §11.4, from a 3.3 V adapter at 2.97 V
-    "0.7 × its own I/O supply",      # the host's VIH, §11.4
-    "TPD2E1B06",
-    "BAT54C",
-    "1 kΩ 0603, U57 OUT → J12 pad 2",
-    "8E1 ACK bytes",                 # AN2606, §11.2
-    "AN2606 Rev 71, §47.1 Table 106",
-])
-def test_the_physical_figures_are_in_the_part_selection_the_note_cites(figure):
-    assert figure in flat((ROOT / "hardware" / "part-selection.md").read_text())
+# Each figure is taken from part-selection §11 by its pattern there, then looked for in the
+# note's §1 in the note's own wording: so a change to either side fails here.
+PART_SELECTION_FIGURES = [
+    # (pattern in part-selection.md, the note's wording of the captured figure)
+    (r"while VCC1 is between (\d\.\d+) and (\d\.\d+) V", "between {} and {} V"),       # SLLSER9E T7-2
+    (r"VCC1 and VCC2 each (\d\.\d+)–(\d\.\d+) V", "VCC2 takes {}–{} V"),              # SLLSER9E §5.3
+    (r"\*\*VCC2 ≥ (\d\.\d+) V", "VCC2 is at least {} V"),                                # §11.4
+    (r"3\.3 V − 10 % = (\d\.\d+) V", "({} V at −10 %)"),                                 # §11.4
+    (r"VIH: (0\.\d) × its own I/O supply", "{} × its VCC"),                               # §11.4
+    (r"\*\*Series resistor, (\d+ kΩ) 0603", "{} in series on TXD"),                        # §11.4
+    (r"\*\*ESD array: TI (TPD2E1B06)", "a {} from TXD and from VCC"),                     # §11.4
+    (r"\*\*Reverse-cable guard and clamp: Nexperia (BAT54C),215", "a {} into VCC2"),       # §11.4
+    (r"### 11\.1 The isolator: TI (ISO7710DWR)", "TI {} digital isolator"),                # §11.1
+    (r"(AN2606 Rev 71), §47\.1 Table 106", "{} Table 106"),                                # §11.2
+    (r"Anything it then sends is (8E1 ACK bytes)", "{}"),                                   # §11.2
+]
+
+
+@pytest.mark.parametrize("pattern, wording", PART_SELECTION_FIGURES)
+def test_the_physical_figures_are_the_part_selections_in_the_notes_words(pattern, wording):
+    source = flat((ROOT / "hardware" / "part-selection.md").read_text())
+    m = re.search(pattern, source)
+    assert m, pattern
+    assert wording.format(*m.groups()) in flat(section(note(), "The physical layer"))
+
+
+def test_the_note_states_where_the_witness_is_recorded_as_wl_sync_has_it():
+    """Review 1, I-1 (ruling F-R35): Ask 1 is a request, not a fact. The note names both places
+    it can land, and pins wl-sync's state at a named commit: J5B unconnected, the ask
+    unanswered. Re-read wl-sync at a newer commit before changing these."""
+    text = note()
+    opening = flat(text.split("\n\n")[1])
+    assert "`J5B` if wl-sync accepts the ask" in opening and "Intan or NI input" in opening
+    today = flat(re.search(r"\*\*Where the witness is recorded, today\.\*\*(.*?)\n\n", text,
+                           re.S)[1])
+    assert re.search(r"wl-sync `origin/main` `[0-9a-f]{7,}`", today)
+    assert "`unconnected-(J5B-B_In-Pad3)`" in today and "netlist-contract.json" in today
+    assert "unconnected" in today and "Ask 1 is unanswered" in today
+    attribution = flat(section(text, "Attributing an arm"))
+    assert "whichever system records it" in attribution
+    assert "(wl-sync)" not in attribution and "wl-sync `J5B`)" not in attribution
 
 
 def test_every_path_the_note_cites_in_this_repository_exists():
     text = note()
     ours = text[:text.index(WLXCON_SUBSECTION)] + text[text.index("## 8."):]
+    ours = re.sub(r"\*\*Where the witness is recorded, today\.\*\*.*?\n\n", "", ours,
+                  flags=re.S)                          # wl-sync's paths, pinned above
     paths = set(re.findall(r"`((?:docs|wl_juicer|firmware|tests|hardware)/[^`\s]+)`", ours))
     assert paths
     for p in sorted(paths):

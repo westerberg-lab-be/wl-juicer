@@ -368,7 +368,8 @@ neither is guessable from the line.
 >       flash write of the count (`STATUS_EDGE_LAG_MAX_MS`). It was "0–50 ms late, plus up
 >       to 18 ms on the wire" before Tasks 13 and 15.
 >   - **The announcement's time** is the decoder's `ConfigAnnouncement.t_ms` (the start of
->     the first preamble pulse) on the witness record's clock (wl-sync).
+>     the first preamble pulse) on the witness record's clock (wl-sync's `J5B`, or the Intan
+>     or NI input's if the wl-sync note's Ask 1 falls back).
 >   - **The two clocks must be aligned within ±250 ms.**
 >   - **The margins.** The arming attempt's own announcement starts frame_ms − 1450 ms
 >     before ARM: 2010–2530 ms by shape, or 2604 ms at the slow HSI16 corner.

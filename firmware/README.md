@@ -412,8 +412,8 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
   keeps a failed check from starting the image.
 - **OpenOCD is not installed on the development workstation this was written on**, by the
   lab's rule against system-wide installs (ruling F-R29). `flash.py`'s missing-OpenOCD error is
-  tested, and its OpenOCD sessions have never run against a probe. Task 17 records it in
-  `wl.yaml`.
+  tested, and its OpenOCD sessions have never run against a probe. `wl.yaml`'s third_party
+  declares it (Task 17), with no version until the first flash records one.
 
 Closed since the C firmware replaced `main.py`:
 

@@ -2,14 +2,21 @@
 
 **The status link is not evidence that a reward was delivered, and nothing on it is.** It
 reports what the box is: armed or not, why not, its battery, its count and its firmware. The
-only evidence of delivery is the witness line, which the box drives into wl-sync's `J5B` and
-wl-sync records (`docs/wl-sync-interface-note.md` §2). A host that counts rewards from this link, or treats a
-quiet link as "nothing was delivered", has misread it.
+only evidence of delivery is the witness line, recorded where Ask 1 of
+`docs/wl-sync-interface-note.md` (§2) lands it: wl-sync's `J5B` if wl-sync accepts the ask,
+otherwise the spare Intan or NI input the ask names. A host that counts rewards from this link,
+or treats a quiet link as "nothing was delivered", has misread it.
 
 **Written 2026-12-07.** `wl-juicer` is the lab's metered-dose peristaltic reward box. Its
 supervisor MCU sends one text line at a time on an isolated, one-way serial link to the
 experiment computer, where `wl-xcon` runs (`wlo show wl-xcon`: aliases `wl-expcontroller`, runs
 on `rig/task`). This note is what `wl-xcon` needs to read it.
+
+**Where the witness is recorded, today.** Nowhere yet. At wl-sync `origin/main` `a49ee29`
+(2026-12-07), `J5B`'s input is unconnected (`hardware/breakout/netlist-contract.json`, net
+`unconnected-(J5B-B_In-Pad3)`; `hardware/breakout/panel-elevations.md` labels `J5B` a spare),
+and Ask 1 is unanswered: main-plan Task 0's hand-over has not happened. Below, "the witness
+record" means the record of whichever system ends up recording the line.
 
 **Why now:** the firmware that sends the line is written and host-tested (plan
 `docs/superpowers/plans/2026-11-07-wl-juicer-supervisor-firmware.md`, Tasks 1–16), the board's
@@ -207,8 +214,8 @@ before every arm.
 
 ## 7. Attributing an arm
 
-The witness record (wl-sync `J5B`) carries the configuration announcement; this link carries
-the arm. Joining them is the consumer's job, by this rule (ruling F-R16b; parent spec §2.2):
+The witness record (wherever Ask 1 lands it; see the top of this note) carries the
+configuration announcement; this link carries the arm. Joining them is the consumer's job, by this rule (ruling F-R16b; parent spec §2.2):
 
 - **The rule.** Attribute an arm to the last `ConfigAnnouncement` decoded within one frame,
   **3980 ms** (the longest frame_ms: 4 revolutions, air and float fitted, generation 7), before
@@ -225,9 +232,15 @@ the arm. Joining them is the consumer's job, by this rule (ruling F-R16b; parent
   in `tests/test_supervisor_abandon.py`). Whatever wl-xcon adds between the last byte and its
   timestamp (the USB-serial adapter, the operating system) comes on top, and comes out of the
   976 ms margin below.
+- **A late or missing edge.** If the line that should carry the edge is lost (`seq` skips
+  just before the first `armed=1`), the next `armed=1` line is the edge, up to a heartbeat
+  (1000 ms) later, which exceeds the 976 ms margin below: that arm may read unannounced. It is
+  never attributed wrongly, since older announcements only move further out of the window. A
+  host that starts reading while the box is already armed sees no edge for that arm at all.
 - **The announcement's time** is `ConfigAnnouncement.t_ms`, the start of its first preamble
-  pulse, on the witness record's clock (wl-sync).
-- **Alignment.** wl-xcon must align its clock with the witness record's within **±250 ms**.
+  pulse, on the witness record's clock, whichever system records it.
+- **Alignment.** wl-xcon must align its clock with the witness record's within **±250 ms**
+  (or carry the edge into the record itself; open item 2).
 - **Why the window is one frame.** The arming attempt's own announcement starts 2010–2530 ms
   before the box arms. With the box's clock at its slow corner, the 149.5 ms above and the
   250 ms alignment, it is at most 3004 ms before the edge, 976 ms inside the window. Any older
@@ -249,21 +262,27 @@ Read 2026-12-07 at wl-xcon `origin/main` `bce6aa1a` (as last fetched on this wor
   other. Searched: its `README.md` and `docs/`, and its code (`wl_xcon/`), for this box, a serial
   port, clock alignment and timestamps; `wl_xcon/` names neither this box nor a serial port. **Open item 1, for wl-xcon:** read this link, and stamp each line with its
   receive time on a stated clock.
-- **No passage says how wl-xcon aligns its clock with wl-sync's record.** What its documents do
-  say bears on how:
+- **No passage says how wl-xcon aligns its clock with the witness record.** What its documents
+  do say bears on how:
   - "our log is not the timing record", and "It carries *meaning*"; the sync box records every
     event word wl-xcon strobes, as `W` records (S3 §1,
     `docs/superpowers/specs/2026-08-31-S3-sync-integration-design.md`);
   - "We read event codes back only through analysis, never in the loop" (S3 §4 item 2);
-  - "hardware timestamps are for analysis, software ones for control" (REC-01,
+  - "Anything scientifically meaningful becomes an edge or word in a recorded stream;
+    hardware timestamps are for analysis, software ones for control" (REC-01's heading,
     `docs/references/decisions.md`);
+  - S3 §5, quoting wl-preproc: an experiment controller's log "carries no barcode and needs
+    no alignment", so "**Our alignment comes entirely from the codes we strobe**";
   - the host's NTP-disciplined wall clock "serves bookkeeping time only, never experimental
     time" (ADR-0009, `docs/design/decisions/ADR-0009-ntp-time-synchronization.md`).
 
-  So the NTP clock is not the route, and an alignment through the record is consistent with
-  what wl-xcon already holds: for example, its own time of each event word it strobes against
-  the `W` record wl-sync makes of it. **Open item 2, for wl-xcon:** state how it aligns its
-  clock with the witness record within ±250 ms, and where the attribution is computed.
+  So the NTP clock is not the route. Two routes fit what wl-xcon's documents already hold:
+  **strobe an event word when it reads the ARM edge**, which puts the edge on the sync box's
+  own tick as a `W` record, so the ±250 ms then bounds only wl-xcon's time from reading the
+  line to strobing the word; or align its log through the record, for example its own time of
+  each word it strobes against the `W` record of it. **Open item 2, for wl-xcon:** state which,
+  and where the attribution is computed. If Ask 1 falls back to an Intan or NI input, the
+  witness record is on that system's clock, aligned to the sync box's offline.
 - **Open item 3, for wl-xcon:** report the box unplugged or dead after 2500 ms of silence (§4),
   and an arm with no announcement in its window as unannounced (§7).
 - **Open item 4, for wl-xcon:** if it imports `wl_juicer.status_link` rather than copying it,
