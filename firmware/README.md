@@ -46,7 +46,8 @@ parent spec §4.3, "Operating range" (firmware plan Task 13 review 1), and §2.2
 | `tools/flash.py` | The one flash command (below). |
 | `tools/counter_log.py` | Decodes a 4 KB dump of the counter log: `python3 firmware/tools/counter_log.py dump.bin`. |
 | `tools/wcet.py` | The static worst-case cycle bound of the pass, which `tests/test_firmware_build.py` runs on every build. |
-| `build/` | Build output, ignored by git. `build/target/juicer.elf` is the image; `build/flash/` holds the last flash's dumps. |
+| `build/` | Build output, ignored by git. `build/target/juicer.elf` is the image; `build/flash/` holds the last flash's dumps, which the next run overwrites and `make clean` deletes. |
+| `log-dumps/` | Counter-log dumps `flash.py` keeps as evidence when it refuses (below), ignored by git and outside `build/`, so no later run and no `make clean` removes them. Copy them off the machine and report them. |
 
 ## Build and host tests
 
@@ -172,8 +173,10 @@ Every failure prints one plain line starting `flash.py:` and exits with status 2
 | Programming failed or did not verify | Do not connect an animal. Check the wiring and run again. |
 | The image was programmed and verified, but a dump of the counter log is incomplete | Do not use the box. Run again: the next run dumps and compares again. If it repeats, the log may hold a double ECC error; see the recovery below. |
 | OpenOCD failed while reading the version back | Run again before the box is used. |
-| The counter log changed during flashing | Do not use the box. Copy `firmware/build/flash/log-before.bin`, which is the count as it was, and `log-after.bin` before anything else, and report it. The next run overwrites them. |
-| The counter log holds data but neither page has a valid header … was NOT started | The log is neither fresh (all 0xFF) nor readable, and the new image's first boot would erase it, so `flash.py` flashed and verified the image but did not start it. Leave the box halted, or switch it off and keep it off. Report the dump it kept under `firmware/build/flash/log-unreadable-<time>.bin`, which no later run overwrites. Only then decide on the recovery below: the erase resets the count to 0, and that is your decision, never `flash.py`'s. |
+| The counter log changed during flashing | Do not use the box. `flash.py` kept both dumps under `firmware/log-dumps/`: `log-changed-before-<time>.bin` is the count as it was, and `log-changed-after-<time>.bin` the log after. Report them. |
+| The counter log holds data but neither page has a valid header … was NOT started | The log is neither fresh (all 0xFF) nor readable, and the new image's first boot would erase it, so `flash.py` flashed and verified the image but did not start it. Leave the box halted, or switch it off and keep it off. Report the dump it kept under `firmware/log-dumps/log-unreadable-<time>.bin`, which no later run and no `make clean` removes. Only then decide on the recovery below: the erase resets the count to 0, and that is your decision, never `flash.py`'s. |
+| The counter log holds a higher count (N revolutions) on a page whose header is unreadable than the one the image would mount (M) … was NOT started | The newer page's header no longer reads, so the image would mount the older page, show M instead of N, and erase the newer page at its first rollover. `flash.py` flashed and verified the image but did not start it. Leave the box halted, or switch it off and keep it off. Report the dump it kept under `firmware/log-dumps/log-header-lost-<time>.bin`, and write down N as the tube's count. Only then decide on the recovery below, which resets the count to 0. One case is not refused: a rollover cut before its header leaves one R record, the append in flight, on a headerless page, which the format allows to lose. |
+| warning: the counter log's current page holds records that do not read and no readable revolution count | Not a refusal: the image is started. The count printed is the firmware's fallback (an older R, or 0) and may be lower than the true count. Report the dump kept under `firmware/log-dumps/log-counts-unreadable-<time>.bin`, and check the count against your records. |
 | The version read back does not match | Run again. If it repeats, check that the probe is on this box. |
 | OpenOCD reported an error after every step had completed | Run again before the box is used. |
 | The image is flashed and verified, but OpenOCD could not start it | Switch the box off and on. |
@@ -202,9 +205,19 @@ no animal connected and the box on its battery:
         -c "flash erase_address 0x0800F000 0x1000" -c "reset run" -c shutdown
 
 The dump keeps the broken log as evidence; if it fails, because a double ECC error stops the read,
-drop that `-c` and run the line again. This line is deliberately not part of `flash.py`, which
-never erases anything. Afterwards, the next status line reads `revs=0`. Re-enter the count the
+drop that `-c` and run the line again. Keep `log-broken.bin` with the other evidence in
+`firmware/log-dumps/`. This line is deliberately not part of `flash.py`, which never erases
+anything. Afterwards, the next status line reads `revs=0`. Re-enter the count the
 tube had by hand in your records, since the box now counts from 0, and report the dump.
+
+**A residual risk on the box itself (ruling F-R32 (2)).** One double-bit ECC error in one header
+word, on the newer page, loses the count at the next rollover, with no `flash.py` involved: the
+box mounts the older page, whose count is lower, and its first rollover erases the newer page.
+ECC corrects a single-bit error, so it takes two bits in the same word. It shows as **a drop in
+the status line's `revs=`** after a reset, with no `,unsaved` mark. If you see one, switch the
+box off, dump pages 30–31 with the recovery line above **without** its `flash erase_address` and
+`reset run`, and report the dump. `flash.py` refuses to start an image over such a log, but a reboot alone does not stop. The
+log format is unchanged for now; the bring-up review decides whether to change it.
 
 ## The status line, briefly
 
@@ -389,6 +402,9 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
 - **The APB bridge measurement hook for bring-up item 4.2 does not exist.** F-R26's row
   needs a small debug hook that times 1000 `TIM3->CNT` reads, 1000 USART2 writes and 1000 RAM
   loads on TIM16 at PSC 0 and leaves the counts for SWD. It is owned by bring-up.
+- **One double-bit ECC error in the newer page's header loses the count at the next
+  rollover** (above, ruling F-R32 (2)). The log format is unchanged; recorded for the bring-up
+  review.
 - **`flash.py`'s five OpenOCD assumptions** (bring-up item 8) are unchecked; the fifth is what
   keeps a failed check from starting the image.
 - **OpenOCD is not installed on the development workstation this was written on**, by the

@@ -159,7 +159,8 @@ def run_with(tmp_path: Path, *argv: str, state: RepoState = TAGGED, answer: str 
     fake = FakeBox(tmp_path, **box)
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = flash.main(list(argv), fake.tools(state, answer), build_dir=tmp_path / "build")
+        code = flash.main(list(argv), fake.tools(state, answer), build_dir=tmp_path / "build",
+                          evidence_dir=tmp_path / "evidence")
     return SimpleNamespace(returncode=code, stdout=out.getvalue(), stderr=err.getvalue(),
                            box=fake)
 
@@ -338,7 +339,9 @@ def test_a_changed_counter_region_is_a_plain_failure(tmp_path):
     r = run_with(tmp_path, pre=b"A" * REGION, post=b"B" * REGION)
     assert "revolution count" in r.stderr and plain_failure(r)
     assert not any("reset run" in c for c in r.box.calls), "a failed check must not start it"
-    assert (tmp_path / "build" / "flash" / "log-before.bin").read_bytes() == b"A" * REGION
+    kept = sorted((tmp_path / "evidence").glob("log-changed-*.bin"))
+    assert [k.read_bytes() for k in kept] == [b"B" * REGION, b"A" * REGION]  # after, before
+    assert all(str(k) in r.stderr for k in kept)
 
 
 def test_the_readback_version_must_match(tmp_path):
@@ -662,11 +665,12 @@ def test_a_log_with_data_and_no_valid_header_is_kept_and_the_image_not_started(t
     r = run_with(tmp_path, pre=region)
     assert "neither page has a valid header" in r.stderr and "NOT started" in r.stderr and plain_failure(r)
     assert not any("reset run" in c for c in r.box.calls)
-    kept = sorted((tmp_path / "build" / "flash").glob("log-unreadable-*.bin"))
+    kept = sorted((tmp_path / "evidence").glob("log-unreadable-*.bin"))
     assert len(kept) == 1 and kept[0].read_bytes() == region and str(kept[0]) in r.stderr
     again = run_with(tmp_path, pre=region)
     assert plain_failure(again)
-    assert len(list((tmp_path / "build" / "flash").glob("log-unreadable-*.bin"))) == 2
+    assert len(list((tmp_path / "evidence").glob("log-unreadable-*.bin"))) == 2
+    assert "make clean" in r.stderr
 
 
 def test_a_fresh_region_and_a_valid_log_still_start(tmp_path):
@@ -676,4 +680,95 @@ def test_a_fresh_region_and_a_valid_log_still_start(tmp_path):
         r = run_with(tmp_path, pre=region)
         assert r.returncode == 0, r.stderr
         assert "reset run" in r.box.calls[-1]
-    assert not list((tmp_path / "build" / "flash").glob("log-unreadable-*.bin"))
+    assert not (tmp_path / "evidence").exists()
+
+
+
+# ---------------------------------------------------------------------------
+# A newer page whose header went bad (re-review 2, R2-I1; ruling F-R32)
+# ---------------------------------------------------------------------------
+
+SLOTS = counter_log.PAGE_SIZE // counter_log.RECORD_BYTES
+H, R, S, G = (ord(c) for c in "HRSG")
+
+
+def page_of(records: dict[int, bytes]) -> bytes:
+    page = bytearray(b"\xff" * counter_log.PAGE_SIZE)
+    for slot, rec in records.items():
+        page[slot * 8:slot * 8 + 8] = rec
+    return bytes(page)
+
+
+def rec(type_: int, slot: int, value: int) -> bytes:
+    return counter_log.record(type_, slot, value)
+
+
+def broken(r: bytes) -> bytes:
+    return r[:6] + bytes([r[6] ^ 0x01, r[7]])
+
+
+def full_old_page(last: int) -> bytes:
+    """Page 0, generation 1, every slot an R, the last one `last`."""
+    return page_of({0: rec(H, 0, 1), **{k: rec(R, k, last - 100 * (SLOTS - 1 - k))
+                                         for k in range(1, SLOTS)}})
+
+
+def test_a_higher_count_on_a_page_whose_header_went_bad_is_kept_and_not_started(tmp_path):
+    """The reviewer's case: page 0 full at 25 500 (generation 1); page 1, generation 2 with its
+    header's check broken, 199 R records up to 45 400. The decode, like the firmware's mount,
+    takes page 0, and the first append would roll over onto page 1 and erase 19 900
+    revolutions."""
+    newer = page_of({0: broken(rec(H, 0, 2)),
+                     **{k: rec(R, k, 45_400 - 100 * (199 - k)) for k in range(1, 200)}})
+    region = full_old_page(25_500) + newer
+    assert counter_log.decode_counter_log(region).revs == 25_500
+    r = run_with(tmp_path, pre=region)
+    assert "45400" in r.stderr and "25500" in r.stderr and "NOT started" in r.stderr
+    assert plain_failure(r) and not any("reset run" in c for c in r.box.calls)
+    kept = list((tmp_path / "evidence").glob("log-header-lost-*.bin"))
+    assert len(kept) == 1 and kept[0].read_bytes() == region
+
+
+@pytest.mark.parametrize("header", [b"\xff" * 8, broken(rec(H, 0, 2))], ids=["erased", "torn"])
+def test_a_torn_rollover_holding_only_the_append_in_flight_still_starts(tmp_path, header):
+    """A rollover cut before its header: R (the new value, in slot 1), S and G, no header. That
+    R is the append in flight, which a cut may lose by design (counter_log.h)."""
+    s_, g_ = counter_log.fw_identity("1.0.0+abc1234")
+    newer = page_of({0: header, 1: rec(R, 1, 25_600), 2: rec(S, 2, s_), 3: rec(G, 3, g_)})
+    region = full_old_page(25_500) + newer
+    r = run_with(tmp_path, pre=region)
+    assert r.returncode == 0, r.stderr
+    assert "revolutions 25500" in r.stdout and "reset run" in r.box.calls[-1]
+    assert not (tmp_path / "evidence").exists()
+
+
+def test_a_normal_two_page_log_still_starts(tmp_path):
+    newer = page_of({0: rec(H, 0, 2), 1: rec(R, 1, 25_500), 2: rec(R, 2, 25_600)})
+    r = run_with(tmp_path, pre=full_old_page(25_500) + newer)
+    assert r.returncode == 0, r.stderr
+    assert "revolutions 25600" in r.stdout and "warning:" not in r.stdout
+    assert not (tmp_path / "evidence").exists()
+
+
+# ---------------------------------------------------------------------------
+# A current page whose counts do not read (re-review 2, R2-M2)
+# ---------------------------------------------------------------------------
+
+def test_a_current_page_with_only_unreadable_counts_warns_and_keeps_the_dump(tmp_path):
+    page = page_of({0: rec(H, 0, 1), 1: broken(rec(R, 1, 900)), 2: broken(rec(R, 2, 1000)),
+                    3: broken(rec(R, 3, 1100))})
+    r = run_with(tmp_path, pre=page + b"\xff" * counter_log.PAGE_SIZE)
+    assert r.returncode == 0, r.stderr
+    assert "warning:" in r.stdout and "fallback" in r.stdout
+    assert len(list((tmp_path / "evidence").glob("log-counts-unreadable-*.bin"))) == 1
+
+
+@pytest.mark.parametrize("slots", [
+    {1: bytes(8), 2: broken(rec(R, 2, 1000))},        # a guard pad, then a torn last append
+    {1: broken(rec(R, 1, 1000))},                     # only the torn append in flight
+    {1: rec(R, 1, 900), 2: broken(rec(R, 2, 1000)), 3: broken(rec(R, 3, 1100))}])  # one reads
+def test_pads_torn_last_slots_and_a_readable_count_do_not_warn(tmp_path, slots):
+    page = page_of({0: rec(H, 0, 1), **slots})
+    r = run_with(tmp_path, pre=page + b"\xff" * counter_log.PAGE_SIZE)
+    assert r.returncode == 0, r.stderr
+    assert "warning:" not in r.stdout

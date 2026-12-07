@@ -62,12 +62,15 @@ for _p in (str(REPO), str(TOOLS_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from counter_log import (PAGE_SIZE, PAGES, RECORD_BYTES, TYPE_HEADER, crc16,  # noqa: E402
-                         decode_counter_log)
+from counter_log import (PAGE_SIZE, PAGES, RECORD_BYTES, TYPE_HEADER,  # noqa: E402
+                         TYPE_REVS, crc16, decode_counter_log)
 from wl_juicer.supervisor import POLICY_GENERATION  # noqa: E402
 
 LDSCRIPT = FIRMWARE / "platform" / "g030" / "juicer.ld"
 DEFAULT_BUILD = FIRMWARE / "build"
+# Evidence of a counter log flash.py would not start an image over: outside build/, so that
+# `make -C firmware clean` never deletes it (Task 16 re-review 2, R2-M1), and git-ignored.
+EVIDENCE_DIR = FIRMWARE / "log-dumps"
 OPENOCD_CONFIG = ("interface/stlink.cfg", "target/stm32g0x.cfg")
 INSTALL_OPENOCD = "on macOS `brew install open-ocd`, on Debian or Ubuntu `sudo apt install openocd`"
 TOOLCHAIN = ("make", "arm-none-eabi-gcc", "arm-none-eabi-nm", "arm-none-eabi-readelf")
@@ -124,10 +127,11 @@ class FlashPlan:
     openocd: list[list[str]]         # the sessions, in order: flash and check, then start
     elf: Path
     build_id: Path                   # the image's copy of wlj_build_id.h
-    dump_dir: Path
+    dump_dir: Path                   # this run's dumps, overwritten by the next run
     layout: Layout
     debug: dict[str, int]            # DEBUG_FLAGS, as the build sets them and check_image expects
     iwdg_control: str | None = None
+    evidence_dir: Path = EVIDENCE_DIR   # kept dumps, never overwritten or cleaned
 
     @property
     def log_before(self) -> Path:
@@ -205,7 +209,8 @@ def _tcl(path: Path) -> str:
 
 def plan_flash(state: RepoState, dev: bool, build_dir: Path = DEFAULT_BUILD,
                layout: Layout | None = None, debug: bool = False,
-               iwdg_control: str | None = None) -> FlashPlan:
+               iwdg_control: str | None = None,
+               evidence_dir: Path = EVIDENCE_DIR) -> FlashPlan:
     """What a flash of this tree does. Raises Refusal when a release cannot be built from it, or
     when a bench image is asked for as a release (a debug image is always generation 0)."""
     if iwdg_control is not None and not debug:
@@ -235,7 +240,7 @@ def plan_flash(state: RepoState, dev: bool, build_dir: Path = DEFAULT_BUILD,
     head = ["openocd", "-f", OPENOCD_CONFIG[0], "-f", OPENOCD_CONFIG[1]]
     log = f"{layout.log_start:#010x} {layout.log_end - layout.log_start}"
     plan = FlashPlan(version, generation, make_args, [], elf, target / "wlj_build_id.h",
-                     dump_dir, layout, flags, iwdg_control)
+                     dump_dir, layout, flags, iwdg_control, Path(evidence_dir))
     plan.openocd.extend([
         head + ["-c", "init", "-c", "reset halt",
                 "-c", f"dump_image {_tcl(plan.log_before)} {log}",
@@ -386,25 +391,90 @@ def _print_plan(plan: FlashPlan) -> None:
     print("6. print the decoded log, then start the image: " + shlex.join(plan.openocd[1]))
 
 
-def _has_a_valid_header(region: bytes) -> bool:
-    """Whether either page's slot 0 is a valid header record (counter_log.h, MOUNT): the type 'H',
-    the seq 0, and the check over the first 6 bytes."""
+def _records(region: bytes, page: int) -> dict[int, tuple[int, int] | None]:
+    """Every non-erased slot of a page: slot -> (type, value) when valid (the seq and the check
+    hold, as counter_log.h's MOUNT reads them), None when not (torn, a pad, corrupt)."""
+    found = {}
+    for slot in range(PAGE_SIZE // RECORD_BYTES):
+        at = page * PAGE_SIZE + slot * RECORD_BYTES
+        b = region[at:at + RECORD_BYTES]
+        if b == b"\xff" * RECORD_BYTES:
+            continue
+        valid = (len(b) == RECORD_BYTES and b[5] == slot % 256
+                 and crc16(b[:6]) == int.from_bytes(b[6:8], "little"))
+        found[slot] = (b[4], int.from_bytes(b[:4], "little")) if valid else None
+    return found
+
+
+def _headers(region: bytes) -> dict[int, int]:
+    """page -> generation, for each page whose slot 0 is a valid header."""
+    found = {}
     for page in range(PAGES):
-        b = region[page * PAGE_SIZE:page * PAGE_SIZE + RECORD_BYTES]
-        if (len(b) == RECORD_BYTES and b[4] == TYPE_HEADER and b[5] == 0
-                and crc16(b[:6]) == int.from_bytes(b[6:8], "little")):
+        rec = _records(region, page).get(0)
+        if rec is not None and rec[0] == TYPE_HEADER:
+            found[page] = rec[1]
+    return found
+
+
+def _has_a_valid_header(region: bytes) -> bool:
+    return bool(_headers(region))
+
+
+def _higher_count_on_a_headerless_page(region: bytes) -> int | None:
+    """The highest valid R on a page without a valid header, when it is above the count the image
+    will mount, or None (Task 16 re-review 2, R2-I1). The firmware mounts the page with a valid
+    header and, when that page is full, its first append rolls over onto the other page and
+    erases it; a newer page whose header went bad would take its higher count with it.
+
+    One record is exempt: a torn rollover leaves the new page with the R it copies into slot 1
+    (then S and G) and no header, because the header is written last. That R is the append in
+    flight, which counter_log.h allows a cut to lose. So a headerless page whose only valid R is
+    in slot 1 is normal; a page with any other valid R above the mounted count is not."""
+    mounted = decode_counter_log(region).revs
+    headers = _headers(region)
+    worst = None
+    for page in range(PAGES):
+        if page in headers:
+            continue
+        revs = {slot: rec[1] for slot, rec in _records(region, page).items()
+                if rec is not None and rec[0] == TYPE_REVS}
+        if set(revs) == {1}:
+            continue
+        higher = [v for v in revs.values() if v > mounted]
+        if higher and (worst is None or max(higher) > worst):
+            worst = max(higher)
+    return worst
+
+
+def _counts_unreadable(region: bytes) -> bool:
+    """The mounted page holds slots past its header that are neither erased, nor a guard pad
+    (all zeros), nor the last non-erased slot (which may be a torn append in flight), that do not
+    read; and no valid R at all: the count shown is a fallback (Task 16 re-review 2, R2-M2)."""
+    headers = _headers(region)
+    if not headers:
+        return False
+    page = max(sorted(headers), key=lambda p: headers[p])
+    records = _records(region, page)
+    if any(rec is not None and rec[0] == TYPE_REVS for rec in records.values()):
+        return False
+    last = max(records)
+    for slot, rec in records.items():
+        at = page * PAGE_SIZE + slot * RECORD_BYTES
+        if (slot != 0 and rec is None and slot != last
+                and region[at:at + RECORD_BYTES] != bytes(RECORD_BYTES)):
             return True
     return False
 
 
-def _keep(plan: FlashPlan, data: bytes) -> Path:
-    """The before-dump under a name no later run overwrites."""
+def _keep(plan: FlashPlan, data: bytes, what: str) -> Path:
+    """A dump under a name no later run overwrites, outside build/ (R2-M1)."""
+    plan.evidence_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    path = plan.dump_dir / f"log-unreadable-{stamp}.bin"
+    path = plan.evidence_dir / f"{what}-{stamp}.bin"
     n = 1
     while path.exists():
         n += 1
-        path = plan.dump_dir / f"log-unreadable-{stamp}-{n}.bin"
+        path = plan.evidence_dir / f"{what}-{stamp}-{n}.bin"
     path.write_bytes(data)
     return path
 
@@ -454,9 +524,10 @@ def _session_failure(plan: FlashPlan, session: subprocess.CompletedProcess) -> s
             "before the box is used.")
 
 
-def flash(args: argparse.Namespace, tools: Tools, build_dir: Path) -> int:
+def flash(args: argparse.Namespace, tools: Tools, build_dir: Path,
+          evidence_dir: Path = EVIDENCE_DIR) -> int:
     plan = plan_flash(tools.state(), args.dev, build_dir, debug=args.debug,
-                      iwdg_control=args.iwdg_control)
+                      iwdg_control=args.iwdg_control, evidence_dir=evidence_dir)
     _print_header(plan)
     openocd = tools.which("openocd")
     if args.dry_run:
@@ -510,10 +581,12 @@ def flash(args: argparse.Namespace, tools: Tools, build_dir: Path) -> int:
     # 5
     before, after = plan.log_before.read_bytes(), plan.log_after.read_bytes()
     if before != after:
+        kept_before = _keep(plan, before, "log-changed-before")
+        kept_after = _keep(plan, after, "log-changed-after")
         raise Refusal(f"The counter log changed during flashing, so the revolution count may "
-                      f"not be the one stored before. Do not use the box: copy log-before.bin "
-                      f"(the count as it was) and log-after.bin from {plan.dump_dir} before "
-                      f"anything else, since the next run overwrites them, and report it.")
+                      f"not be the one stored before. Do not use the box: both dumps are kept, "
+                      f"{kept_before} (the count as it was) and {kept_after}, where no later "
+                      f"run or `make clean` removes them; report them.")
     readback = plan.fw_id.read_bytes().split(b"\0", 1)[0]
     expected = FW_ID_PREFIX + plan.version.encode()
     if readback != expected:
@@ -526,13 +599,33 @@ def flash(args: argparse.Namespace, tools: Tools, build_dir: Path) -> int:
     # and the evidence with it. So it is never started from here (Task 16 re-review 1, R-I1;
     # ruling F-R31): the dump is kept, and the recovery is the operator's decision.
     if before != b"\xff" * len(before) and not _has_a_valid_header(before):
-        kept = _keep(plan, before)
+        kept = _keep(plan, before, "log-unreadable")
         raise Refusal(f"The counter log holds data but neither page has a valid header, so its "
                       f"revolution count cannot be read, and the new image, flashed and verified, "
                       f"was NOT started because its first boot would erase the log. The log is "
-                      f"kept at {kept}: leave the box halted or switch it off and keep it off, "
-                      f"report the dump, and only then decide on the recovery in "
-                      f"firmware/README.md, which resets the count to 0.")
+                      f"kept at {kept}, where no later run or `make clean` removes it: leave the "
+                      f"box halted or switch it off and keep it off, report the dump, and only "
+                      f"then decide on the recovery in firmware/README.md, which resets the "
+                      f"count to 0.")
+    # A newer page whose header went bad, beside an older page that still has one: the image
+    # would mount the older, lower count, and its first rollover would erase the newer page
+    # (Task 16 re-review 2, R2-I1; ruling F-R32). The same refusal as above.
+    higher = _higher_count_on_a_headerless_page(before)
+    if higher is not None:
+        mounted = decode_counter_log(before).revs
+        kept = _keep(plan, before, "log-header-lost")
+        raise Refusal(f"The counter log holds a higher count ({higher} revolutions) on a page "
+                      f"whose header is unreadable than the one the image would mount "
+                      f"({mounted}), and the new image, flashed and verified, was NOT started "
+                      f"because a rollover would erase that page. The log is kept at {kept}, "
+                      f"where no later run or `make clean` removes it: leave the box halted or "
+                      f"switch it off and keep it off, report the dump, and only then decide "
+                      f"on the recovery in firmware/README.md, which resets the count to 0.")
+    if _counts_unreadable(before):
+        kept = _keep(plan, before, "log-counts-unreadable")
+        print(f"warning: the counter log's current page holds records that do not read and no "
+              f"readable revolution count, so the count below is a fallback and may be lower "
+              f"than the box's true count. The dump is kept at {kept}; report it.")
     print(f"counter log unchanged: {_describe(before)}")
     print("(the new image records its own identity in the log when it first boots)")
     started = tools.run(plan.openocd[1])
@@ -550,7 +643,7 @@ def flash(args: argparse.Namespace, tools: Tools, build_dir: Path) -> int:
 
 
 def main(argv: list[str] | None = None, tools: Tools | None = None,
-         build_dir: Path = DEFAULT_BUILD) -> int:
+         build_dir: Path = DEFAULT_BUILD, evidence_dir: Path = EVIDENCE_DIR) -> int:
     parser = argparse.ArgumentParser(
         prog="flash.py", description="Build, flash, verify and read back the supervisor "
         "firmware over an ST-Link. It never erases the counter log.")
@@ -567,7 +660,7 @@ def main(argv: list[str] | None = None, tools: Tools | None = None,
     args = parser.parse_args(argv)
     args.dev = args.dev or args.debug     # a bench image is always a development build
     try:
-        return flash(args, tools or Tools(), build_dir)
+        return flash(args, tools or Tools(), build_dir, evidence_dir)
     except Refusal as refusal:
         print(f"flash.py: {refusal.message}", file=sys.stderr)
     except KeyboardInterrupt:
