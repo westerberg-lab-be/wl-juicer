@@ -19,12 +19,13 @@ from pathlib import Path
 import pytest
 
 from tests import test_supervisor_abandon as abandon
+from tests import toolchains
 from tests.ccore import FIRMWARE
 from wl_juicer.supervisor import TICK_GAP_BOUND_MS
 
 HOST_CC = shutil.which("cc")
-needs_cc = pytest.mark.skipif(HOST_CC is None, reason="a host C compiler (cc) is wl.yaml's "
-                                                       "third_party gcc")
+needs_cc = toolchains.needs(HOST_CC is None, "a host C compiler (cc) is wl.yaml's "
+                                             "third_party gcc")
 PLATFORM = FIRMWARE / "platform" / "g030"
 HARNESS = Path(__file__).resolve().parent / "platform_host"
 
@@ -51,8 +52,7 @@ def compile_harness(out: Path, harness: str, source: str, no_unlock: int = 0,
 
 @pytest.fixture(scope="module")
 def harnesses(tmp_path_factory):
-    if HOST_CC is None:
-        pytest.skip("no host cc")
+    toolchains.skip_without(HOST_CC is None, "no host cc")
     root = tmp_path_factory.mktemp("platform-host")
     return {"iwdg": compile_harness(root / "release", "harness_iwdg", "iwdg.c"),
             "iwdg_no_unlock": compile_harness(root / "no-unlock", "harness_iwdg", "iwdg.c", 1),

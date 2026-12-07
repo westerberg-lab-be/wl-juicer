@@ -1042,12 +1042,21 @@ LSI_KHZ = (29.5, 34.0)                  # Table 39, VDD(min)-3.6 V, -40-85 C
 T_ERASE_MAX_MS, T_PROG64_MAX_MS = 40.0, 0.125   # Table 41
 IWDG_PR, IWDG_RL = 3, 69                # /32
 PASS_ORDER = ("read", "tick", "write", "kick", "report", "persist")   # Task 14
-# Each step's worst-case time in a pass, ms. The persist: one erase and up to five programs (a
-# pad in the guard slot, then a rollover's R, S, G and header; Task 15 re-review 1, N-1).
+# Each step's worst-case time in a pass, ms. The persist: the append's flash time, one erase and
+# up to five programs (a pad in the guard slot, then a rollover's R, S, G and header; Task 15
+# re-review 1, N-1), 40.625 ms at Table 41's maxima, and the append's own CPU time,
+# APPEND_CPU_MAX_MS, which tests/test_firmware_build.py bounds from the image (1.28 ms there).
 # The rest are budgets the bench must show (Task 13): under 1 ms for tick and write while a
 # frame plays, and the report by TXE interrupt or DMA.
+# These are hand budgets, and they feed STATUS_EDGE_LAG_MAX_MS and the IWDG rules below without
+# the toolchain. tests/test_firmware_build.py holds each to the image's static bound (final
+# whole-branch review, M-5): the budgets must cover the image, so an image that outgrows them
+# fails there instead of leaving the lag quietly optimistic. Until that review the persist step
+# held the flash time alone, and the whole pass, 43.625 ms, sat under the image's 43.71 ms.
+APPEND_FLASH_MAX_MS = T_ERASE_MAX_MS + 5 * T_PROG64_MAX_MS
+APPEND_CPU_MAX_MS = 2.0
 PASS_STEP_MAX_MS = {"read": 1.0, "tick": 0.5, "write": 0.5, "kick": 0.0, "report": 1.0,
-                    "persist": T_ERASE_MAX_MS + 5 * T_PROG64_MAX_MS}
+                    "persist": APPEND_FLASH_MAX_MS + APPEND_CPU_MAX_MS}
 
 
 def iwdg_timeout_ms(lsi_khz, pr=IWDG_PR, rl=IWDG_RL):
@@ -1067,33 +1076,36 @@ def test_the_iwdg_keeps_the_gate_read_within_the_m5_bound():
     """F-R13b rule 1: the longest gate-sample-to-kick, plus the timeout at the slowest LSI,
     plus one LSI period, stays under 103 ms: the gate is unread from its last sample, in the
     read step, to the reset (77.97 ms; re-review 3, M3-1, moved the start from the tick).
-    Rule 2: every kick-to-kick (one whole pass, the persist's 40.625 ms included) stays under
-    the timeout at the fastest LSI, less one period, so a working loop is never reset."""
+    Rule 2: every kick-to-kick (one whole pass, the persist's 40.625 ms of flash and its CPU
+    included, 45.625 ms) stays under the timeout at the fastest LSI, less one period, so a
+    working loop is never reset."""
     slow, fast = min(LSI_KHZ), max(LSI_KHZ)
-    assert PASS_STEP_MAX_MS["persist"] == 40.625
+    assert APPEND_FLASH_MAX_MS == 40.625 and PASS_STEP_MAX_MS["persist"] == 42.625
     assert round(iwdg_timeout_ms(slow), 2) == 75.93 and round(iwdg_timeout_ms(fast), 2) == 65.88
     rule_1 = sample_to_kick_ms() + iwdg_timeout_ms(slow) + 1 / slow
     assert sample_to_kick_ms() == 2.0 and round(rule_1, 2) == 77.97
     assert rule_1 < TICK_GAP_BOUND_MS, rule_1
     kick_to_kick = sum(PASS_STEP_MAX_MS.values())
-    assert kick_to_kick < iwdg_timeout_ms(fast) - 1 / fast, kick_to_kick
-    # and RL 69 sits inside the window: 46-92 at /32 for this 43.5 ms pass (44-92 at 41.5 ms)
+    assert kick_to_kick == 45.625 and kick_to_kick < iwdg_timeout_ms(fast) - 1 / fast, kick_to_kick
+    # and RL 69 sits inside the window: 48-92 at /32 for this 45.625 ms pass (46-92 when the
+    # pass left out the append's CPU, final review M-5)
     window = [rl for rl in range(4096)
               if sample_to_kick_ms() + iwdg_timeout_ms(slow, rl=rl) + 1 / slow < 103
               and kick_to_kick < iwdg_timeout_ms(fast, rl=rl) - 1 / fast]
-    assert (window[0], window[-1]) == (46, 92) and IWDG_RL in window
+    assert (window[0], window[-1]) == (48, 92) and IWDG_RL in window
 
 
 def test_a_kick_after_the_persist_breaks_rule_1():
     """The order Task 14 first wrote (read, tick, write, report, persist, kick) puts the
-    persist's 40.625 ms between the gate's sample and its kick: with RL 69 the gate can go
-    unread for 119.6 ms (119.5 before the guard pad's fifth program, re-review 1, N-1), past
+    persist (42.625 ms: its flash time and its CPU) between the gate's sample and its kick: with
+    RL 69 the gate can go unread for 121.6 ms (119.6 when the persist step left out the append's
+    CPU, final review M-5; 119.5 before the guard pad's fifth program, re-review 1, N-1), past
     the forge's edge (test_m5_hazard_the_forge_exists_past_a_103_ms
     _gap...)."""
     old_order = ("read", "tick", "write", "report", "persist", "kick")
     slow = min(LSI_KHZ)
     worst = sample_to_kick_ms(old_order) + iwdg_timeout_ms(slow) + 1 / slow
-    assert round(worst, 1) == 119.6 and worst > TICK_GAP_BOUND_MS
+    assert round(worst, 1) == 121.6 and worst > TICK_GAP_BOUND_MS
 
 
 # ------------------------------------- attributing an arm to its announcement (ruling F-R16b)
@@ -1118,11 +1130,14 @@ CLOCK_ALIGNMENT_TOLERANCE_MS = 250       # wl-xcon's clock against the witness r
 # tests/test_firmware_build.py bounds under 2 ms (1.28 ms in the image); the passes around it
 # are counted in LINE_MS. Two persists are at least 100 revolutions apart, so one stall.
 # 149.5 ms in all (72.2 when this counted the wire alone; 149.4 before the guard pad).
+# tests/test_firmware_build.py holds both terms to the image (final whole-branch review, M-5):
+# the stall the line sees, from where the persist pass's own millisecond would have ended to the
+# end of the append, under PERSIST_STALL_MS; and every other pass inside its millisecond, which
+# LINE_MS's one pass a millisecond needs.
 REPORT_CHUNK = int(re.search(r"#define WLJ_REPORT_CHUNK (\d+)u",
                              (FIRMWARE / "core" / "wlj_core.h").read_text())[1])
 LINE_MS = (-(-REPORT_MAX_LEN // REPORT_CHUNK) + 1) * 1.0 + REPORT_CHUNK * 10 / 115.2
-APPEND_CPU_MAX_MS = 2.0
-PERSIST_STALL_MS = PASS_STEP_MAX_MS["persist"] + APPEND_CPU_MAX_MS
+PERSIST_STALL_MS = PASS_STEP_MAX_MS["persist"]       # its flash time and its CPU, 42.625 ms
 STATUS_EDGE_LAG_MAX_MS = max(REPORT_MIN_SPACING_MS, LINE_MS) + LINE_MS + PERSIST_STALL_MS
 
 

@@ -168,10 +168,15 @@ change, and comes with a new version of this note.
 
 - **On a change, at once:** a change of `armed`, of the reasons, or of `cfg` sends a line on the
   tick it happens (a reason that comes and goes is a change), **but never less than 50 ms after
-  the last line.** A change inside those 50 ms goes out on the first tick after them, carrying
-  that tick's state.
-- **A heartbeat at least every 1000 ms,** by the box's own clock (HSI16; parent spec §4.3 gives
-  its error).
+  the last line began, and never before the last line has finished, whichever is later.** The
+  box formats a line a few bytes a millisecond while the UART sends it, up to 53.4 ms for the
+  longest (ruling F-R24), and one flash write of the count can stall it 42.6 ms more (ruling
+  F-R28). So a change goes out up to about 96 ms after the last line began, on the first tick
+  that may send one, carrying that tick's state.
+- **A heartbeat about every 1000 ms,** by the box's own clock (HSI16; parent spec §4.3 gives
+  its error). On the box it is at most 1000 ms plus the time to send a line plus one flash
+  write, **about 1096 ms**, from the end of one line to the end of the next. A gap that long is
+  not a fault; the next rule is.
 - **2500 ms with no valid line means the box is unplugged or dead.** That covers a cable off, a
   box switched off, a flat pack, an MCU that resets before it sends a line (parent spec §12's
   counter-log recovery row), and the boot loader (§1).
@@ -186,9 +191,10 @@ The line is a summary of the time since the last line, not a sample of one insta
 - `why` lists **every reason that withheld ARM on any tick since the previous line**: the ones
   that hold now and any that held and cleared in between, so a reason that lasted one
   millisecond still reaches the line. A reason can therefore be reported up to 50 ms after it
-  cleared.
+  cleared, and on the box up to about 96 ms (§4).
 - `why` is `none` only while armed, and never names a reason while armed. A reason that held
-  only in the 50 ms before an arm, and was not on the line before it, is on no line.
+  only since the last line before an arm (50 ms or more, §4), and was not on that line, is on
+  no line.
 - Every other field is the state on the tick that sent the line.
 
 ## 6. `armed` and the reasons
@@ -234,7 +240,7 @@ configuration announcement; this link carries the arm. Joining them is the consu
   976 ms margin below.
 - **A late or missing edge.** If the line that should carry the edge is lost (`seq` skips
   just before the first `armed=1`), the next `armed=1` line is the edge, up to a heartbeat
-  (1000 ms) later, which exceeds the 976 ms margin below: that arm may read unannounced. It is
+  (about 1000 ms, §4) later, which exceeds the 976 ms margin below: that arm may read unannounced. It is
   never attributed wrongly, since older announcements only move further out of the window. A
   host that starts reading while the box is already armed sees no edge for that arm at all.
 - **The announcement's time** is `ConfigAnnouncement.t_ms`, the start of its first preamble
@@ -305,7 +311,7 @@ Read 2026-12-07 at wl-xcon `origin/main` `bce6aa1a` (as last fetched on this wor
 - **Send anything, or wait for an answer.** There is no receive path: nothing the host sends, or
   fails to send, reaches the box. No command, acknowledgement, flow control or handshake exists.
 - **Read silence as anything but "unplugged or dead".** Silence never means "idle and fine";
-  the heartbeat is at most 1000 ms.
+  the heartbeat comes about every 1000 ms, and at most about 1096 ms apart (§4).
 - **Take `vbat` or `packs` as the pack's level under load**, or test a pack `== 0.00`.
 - **Take `revs` as a dose count.** It includes PRIME and PURGE.
 - **Attribute an arm to an announcement older than one frame** (§7).

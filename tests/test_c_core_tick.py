@@ -47,15 +47,18 @@ from tests.ccore import (
     from_c_out,
     load_core,
     to_c_build,
+    to_c_raw,
 )
 from tests.policy_vectors import (
     EDGE_CASES,
     FINGERPRINT_INPUTS,
     FINGERPRINT_RANDOM,
     Vector,
+    change_list,
     edge_vector,
     fingerprint_document,
     random_vectors,
+    read_input_records,
     scenario_vector,
     vector_record,
 )
@@ -141,6 +144,32 @@ def test_the_fingerprint_inputs_replay_and_reach_arming(fingerprint_doc):
     assert len(arming) > len(runs) // 2
     assert sum(1 for r in arming if r["name"].startswith("random(")) >= 3
     assert FINGERPRINT_INPUTS.stat().st_size > 0
+
+
+def test_the_fingerprint_inputs_arm_and_announce_the_same_through_the_c(core, fingerprint_doc):
+    """Final whole-branch review, M-2: the fingerprint hashes what the PYTHON does with its frozen
+    inputs, so a C-only change on an input shape that only the corpus holds would leave it
+    unmoved. Replayed through the C core the same way (wlj_init, then wlj_tick open loop at
+    generation 0, wlj_init again at each MCU reset with the board's calibration word), every
+    run gives the same ARM_SW_MCU and CFG_PULSE_MCU change lists as fingerprint_document's."""
+    build_c = to_c_build(BuildInfo(0, "0.0.0-fingerprint"))
+    want = {r["name"]: (r["arm"], r["cfg"]) for r in fingerprint_doc["runs"]}
+    seen = []
+    for name, start_ms, stored, cal, ticks in read_input_records():
+        c = CTick(core)
+        c.init(start_ms, stored, cal)
+        arm, cfg = [], []
+        for entry in ticks:
+            if isinstance(entry, McuReset):
+                c.init(entry.now_ms, entry.stored_revs, cal)
+                continue
+            core.wlj_tick(c.state, ctypes.byref(to_c_raw(entry[1])), entry[0],
+                          ctypes.byref(build_c), ctypes.byref(c.out))
+            arm.append({"arm_sw_mcu": bool(c.out.arm_sw_mcu)})
+            cfg.append({"cfg_pulse_mcu": bool(c.out.cfg_pulse_mcu)})
+        assert (change_list(arm), change_list(cfg)) == want[name], name
+        seen.append(name)
+    assert seen == list(want)
 
 
 # ------------------------------------------------------------------- the edge cases, and more

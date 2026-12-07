@@ -57,7 +57,9 @@ parent spec §4.3, "Operating range" (firmware plan Task 13 review 1), and §2.2
     python3 -m pytest tests/test_firmware_build.py tests/test_counter_log.py tests/test_flash_script.py -n auto
 
 `make host` needs a host C compiler (`cc`); `make target` needs `arm-none-eabi-gcc` and its
-binutils. Both are in `wl.yaml`'s `third_party`.
+binutils. Both are in `wl.yaml`'s `third_party`. Without one, the tests that need it skip, and a
+skip reads green. **`WLJ_REQUIRE_TOOLCHAINS=1` makes each of those a failure instead**
+(`tests/toolchains.py`): `flash.py` sets it, and so should any CI.
 
 ## Flashing
 
@@ -70,7 +72,8 @@ and the ST-Link wired as below:
     python3 firmware/tools/flash.py --dry-run    # print the plan; build and flash nothing
 
 It checks that OpenOCD is installed, asks you to confirm that **no animal is connected to the
-reward line**, builds the image, and checks what it built. The confirmation is there because the
+reward line**, builds the image, checks what it built, and **tests the image it just built**
+(below). The confirmation is there because the
 reset that halts the MCU withdraws ARM (`ARM_SW` returns LOW through its 100 k pull-down,
 `gen_juicer_sensors.py` `_place_mcu()`'s "RESET STATE"), mid-dose if a dose is running, which
 is the open in-flight question below; and because after the MCU's first programming it runs
@@ -80,6 +83,20 @@ programs and verifies the image, dumps the counter log again and reads the image
 requires the two dumps to be byte-identical and the version to be the one it built, prints the
 revolution count and the last firmware to boot, and starts the image. `--yes` skips the
 question.
+
+**It tests the image before it flashes it** (final whole-branch review, I-1 and M-6; ruling
+F-R36). After the build, and before any OpenOCD session, it runs `tests/test_firmware_build.py`
+on **the image it just built**: `WLJ_FIRMWARE_BUILD` names its build directory, so the tests
+read that `juicer.elf` (and make's output beside it, `target/make-output.txt`) instead of
+building their own, and `WLJ_REQUIRE_TOOLCHAINS=1` makes a test whose toolchain is missing fail
+instead of skipping. These are the ARM-safety proofs: the IWDG's two rules, the 1.5× pass
+margins, the stack's depth, the image's layout against the counter log. For a release it first
+runs the policy-fingerprint test and the C core's replay of the fingerprint's inputs, so a release
+cannot flash generation *k* with a policy, in Python or in C, that is not generation *k*'s. **Any failure, error or skip refuses**, and nothing is flashed. This takes
+a minute or two, and needs `pytest` and `pytest-xdist` (`python3 -m pip install -e '.[dev]'`).
+For a bench image (`--debug`) the tests marked `release_image` are deselected: they are the
+static timing proofs of the release image, which `wcet.py` cannot run on a debug image (its hang
+hook is an unbounded loop). Everything else runs on it. The dry run prints the commands.
 
 **What it refuses, and why:**
 
@@ -166,6 +183,9 @@ Every failure prints one plain line starting `flash.py:` and exits with status 2
 | The image's wlj_fw_id is not at juicer.ld's WLJ_FW_ID_ADDR | `juicer.ld` or `main.c` moved the version: fix it. Nothing was flashed. |
 | arm-none-eabi-readelf found nothing to load in the image | Run `make -C firmware clean`, then flash again. Nothing was flashed. |
 | The image reaches into or past the counter log's pages | The image has outgrown its 60 KB, or `juicer.ld` is wrong. Nothing was flashed. |
+| The image's own tests (tests/test_firmware_build.py) did not all pass on the image just built | Read pytest's last lines, printed above the error. A skip, or a failure that names `WLJ_REQUIRE_TOOLCHAINS`, means a tool is missing: install it. Any other failure is the image breaking one of its proofs: fix the code. Nothing was flashed. |
+| The policy-fingerprint tests did not pass | A release only. If only the C core's replay failed, the C core disagrees with the policy: fix it. Otherwise the arming policy changed without a new generation: follow "Bumping the policy generation" below, tag again and flash. Nothing was flashed. |
+| The tests that must pass before a flash could not run | `pytest` or `pytest-xdist` is missing: `python3 -m pip install -e '.[dev]'` in the repository. Nothing was flashed. |
 | flash.py must run from a git checkout of wl-juicer | Run it in a clone of the repository: the commit names the build. |
 | A bench (debug) image is never a release | Use `--debug` alone; it implies `--dev`. |
 | --iwdg-control … needs a bench image | Add `--debug`, or drop `--iwdg-control`. |
@@ -226,7 +246,8 @@ log format is unchanged for now; the bring-up review decides whether to change i
 
 `wl_juicer/status_link.py` is the reference, and Task 17's wl-xcon interface note is written from
 it. One line on PA2 (USART2), 115 200 8N1, through the isolated link: on a change, at most every
-50 ms, and at least every 1000 ms. The format is
+50 ms and only once the last line has finished, and a heartbeat about every 1000 ms (on the box
+at most about 1096 ms apart: the note's §4 has the figures). The format is
 `JUICER seq= armed= why= vbat= packs= revs=[,unsaved] ovf=[,stuck] gen= fw= cfg= *HH`, with a
 CRC-8.
 
@@ -319,8 +340,11 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
       (open items). On TIM16 at PSC 0, time 1000 back-to-back `TIM3->CNT` reads, 1000
       USART2 register writes and 1000 RAM loads. The per-access bridge cost is the peripheral
       loop's cycles less the RAM loop's, divided by the accesses.
-   3. Write the measured figure into `APB_WAIT_CYCLES`, citing this row, and check that the
-      three 1.5× tests in `tests/test_firmware_build.py` still pass. Break-even is about 16
+   3. Write the measured figure into `APB_WAIT_CYCLES`, citing this row, and **record beside
+      it that it was measured on a `WLJ_DEBUG=1` image** (and which: `--iwdg-control long`
+      reloads at RL 92, not 69), not on the release image the static bound describes (final
+      whole-branch review, M-7). Then check that the three 1.5× tests in
+      `tests/test_firmware_build.py` still pass. Break-even is about 16
       cycles an access before the write and about 8 after. A figure above 8 fails the
       after-the-write side and calls for F-R25's levers.
 
@@ -332,7 +356,10 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
       armed and mid-dose**, by crossing a 100-revolution boundary during a dose. On the analyser
       (PD0), record the gate-sample-to-next-gate-sample interval across it. It passes under
       103 ms, and should be about 44 ms: kick-to-kick is bounded at **43.71 ms**
-      (`test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window`), plus a read. Read
+      (`test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window`), plus a read. Wherever
+      the measured interval is written down, record beside it that it was measured on the
+      `WLJ_DEBUG=1` image, whose read is slightly longer and whose timing the release bound does
+      not cover (M-7). Read
       `wlj_pass_stats` for the pass after it (`max_ready_us`, `max_tail_end_us`), and confirm
       that it counts in `late` and not in `late_writes_in_frame`. Zero the `max_*_us` maxima
       over SWD before the persist, and again after the row's 20 ms stall control.
@@ -381,9 +408,10 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
       run `flash.py --debug --dry-run`, then **build the image first** with its step 3 `make`
       line (`make -C firmware target` with those variables): a dry run builds nothing, and a
       normal run stopped at the confirmation builds nothing either, because the confirmation
-      comes before the build. Then run its step 4 command (the first OpenOCD session) on its
-      own, and confirm there is no status line and no PD0 activity (a `--debug` image) for 10 s;
-      then run step 6's command, and the box starts.
+      comes before the build. Run its step 4 test command too, and see it pass. Then run its
+      step 5 command (the first OpenOCD session) on its own, and confirm there is no status
+      line and no PD0 activity (a `--debug` image) for 10 s; then run step 7's command, and the
+      box starts.
 
 ## Open items
 

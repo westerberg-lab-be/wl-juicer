@@ -77,7 +77,7 @@ Exact values, copied from the spec. Every task's requirements implicitly include
   USB-serial adapter.
   - **Format:** text lines with a sequence number and a checksum, at **115200 baud**.
   - **When:** immediately on any change of arm state, reason or configuration, plus a
-    **heartbeat every 1 s**.
+    **heartbeat about every 1 s** (at most about 1096 ms apart; the wl-xcon note §4).
   - **Reports:** arm state, and which input withheld ARM (air, float, battery, preset, or
     prime/purge); the overflow with a running count; revolutions since the last tube change;
     battery voltage; firmware version and configuration.
@@ -2269,7 +2269,7 @@ defined.
     `tprog` 125 µs max. The persist pass (one `wlj_log_append`, possibly a rollover: one
     erase and up to five programs: the first append after a mount pads its guard slot, then
     rolls over) blocks for at most 40.625 ms (Task 15 re-review 1, N-1: kick-to-kick 43.71 ms;
-    the old order's gap 119.6 ms).
+    the old order's gap 119.68 ms on the image's figures, 121.6 ms on the hand budget's).
   - **IWDG** (Table 63): timeout = 4 × 2^PR × (RL + 1) / f_LSI, uncertain by one LSI period.
 
   **Use PR = 3 (/32), RL = 69:** 75.93 ms at 29.5 kHz (75.97 ms with the extra period) and
@@ -2281,11 +2281,15 @@ defined.
     103.
   - **Rule 2.** Kick-to-kick is at most the persist's 40.625 ms plus the rest of one pass, so
     rule 2 holds while the rest stays under 25.2 ms (bounded at 43.71 ms in all; N-1).
-  - **The window.** RL 46-92 at /32 for a 43.5 ms pass, the budget
-    `test_the_iwdg_keeps_the_gate_read_within_the_m5_bound` holds (44-92 at 41.5 ms); the
-    low end rises as the pass grows. 69 sits in its middle.
+  - **The window.** RL 48-92 at /32 for the 45.625 ms pass, the budget
+    `test_the_iwdg_keeps_the_gate_read_within_the_m5_bound` holds; the low end rises as the
+    pass grows. 69 sits in its middle. (Corrected by the final whole-branch review, M-1 and M-5:
+    this said 46-92 for a 43.5 ms pass; the image's pass is 43.71 ms, and the hand budget now
+    counts the append's 2.0 ms of CPU in its persist step, 45.625 ms in all, which
+    `tests/test_firmware_build.py` holds to the image.)
   - **Do not move the kick.** A kick after the persist puts the persist between the sample
-    and the kick: 43.6 + 75.97 = 119.6 ms with RL 69 (N-1). That leaves a window only while the
+    and the kick: 43.71 + 75.97 = 119.68 ms with RL 69 on the image's figures (121.6 ms on
+    the hand budget's; this said 43.6 + 75.97 = 119.6 before the final review, M-1). That leaves a window only while the
     persist pass stays under about 47.8 ms (103 / (1 + 34 / 29.5)).
 
   **`iwdg.c` checks that its configuration took effect, before the first tick** (re-review 3,
@@ -2314,7 +2318,7 @@ defined.
 - **`DBG_IWDG_STOP` is not set** by the firmware.
 - **Task 4 review 1, H-1:** the persist pass (one `wlj_log_append`, possibly a guard pad and a
   rollover: one erase and up to five programs, 40.625 ms at Table 41's maxima; Task 15
-  re-review 1, N-1: kick-to-kick 43.71 ms, the old order's gap 119.6 ms) is rule 2's worst
+  re-review 1, N-1: kick-to-kick 43.71 ms, the old order's gap 119.68 ms on the image's figures, 121.6 ms on the hand budget's) is rule 2's worst
   case; show it on the bench, and the margin to 65.85 ms.
 - **Task 5 review 1, H-1:** pass `VREFINT_CAL` to `wlj_init` unfiltered: the core judges it.
   Task 14, which writes the ADC driver, reads the word and sets up the conversions; see its line.
@@ -2407,11 +2411,13 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
   readings fill `pack_a_raw` and `pack_b_raw`; a pack conversion that did not complete passes 0.
   An absent pack does not read 0: below 1.00 V means no pack or a blown fuse; up to about 0.3 V
   from LTC4412/FET leakage is expected. PA1 is FT_ea: leave its booster disabled.
-- **Task 6 review 1:** a full-length line (208 bytes since Step 9e, about 18.1 ms at 115200 8N1) must finish
+- **Task 6 review 1:** a full-length line (216 bytes, the longest the core makes since
+  `packs=` and `,unsaved`, about 18.8 ms at 115200 8N1; 208 when this was written) must finish
   sending in under 50 ms, the line spacing. Since ruling F-R24 the line is formatted
-  `WLJ_REPORT_CHUNK` (5) bytes a pass, 42 passes for 208 bytes, and the UART (about 11 bytes a
+  `WLJ_REPORT_CHUNK` (5) bytes a pass, 44 passes for 216 bytes, and the UART (about 11 bytes a
   millisecond) sends each byte soon after it is formatted, so the line is free again about
-  43 ms after its tick, inside the 50 ms; `tests/test_c_core_tick.py`'s
+  45 ms after its tick, inside the 50 ms (`LINE_MS` in `tests/test_supervisor_abandon.py` is
+  computed from the 256-byte cap, 53 passes, for the status lag; final review M-1); `tests/test_c_core_tick.py`'s
   `test_at_the_shipped_chunk_no_line_waits_while_ticks_come_every_millisecond` holds that with a
   UART that keeps up. A UART that sends only once the line is whole would take 42 + 18 ms and
   hold lines back.
@@ -2587,8 +2593,9 @@ the UART sends.
   `status_link.REPORT_MAX_LEN` to 256 in the same change. The real limit is about 576 bytes,
   what 115200 8N1 sends in 50 ms.
 - **Task 13 review 1, M-4:** extend the pass-order test so that `wlj_iwdg_kick` must also come
-  before `wlj_log_append`. A kick after the persist breaks rule 1 (about 119.5 ms from the
-  gate's sample to a reset, against 103 ms).
+  before `wlj_log_append`. A kick after the persist breaks rule 1 (about 119.7 ms from the
+  gate's sample to a reset on the image's 43.71 ms pass, against 103 ms; 119.5 when this was
+  written, before the guard pad: final review M-1).
 
 - [ ] **Step 1: Write the failing tests.** They use ctypes over a fake flash that enforces
   program-once-per-erase and counts erases.
@@ -2796,7 +2803,8 @@ On-board verification of the flash command is a bring-up step. Task 17 adds it t
   change made after Task 6 was complete (Task 6's ledger note). The note lists it, says it is
   reporting only (ARM follows `vbat`), and says: below 1.00 V means no pack or a blown fuse;
   up to about 0.3 V from LTC4412/FET leakage is expected, so a consumer tests the threshold,
-  never `== 0.00`. The longest line is 208 bytes.
+  never `== 0.00`. The longest line is 216 bytes (`LONGEST_LINE_LEN`, with `,unsaved`; 208
+  when this was written: final review M-1), under the 256-byte cap.
 
 - [ ] **Step 1: Read before writing about another repository** (`CLAUDE.md`).
   - Run `wlo show wl-xcon`; it resolves to wl-xcon, alias wl-expcontroller, and runs on

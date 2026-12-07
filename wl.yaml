@@ -71,13 +71,17 @@ status:
     clock's wrap; the counts now saturate at their uint32 bounds in both languages. The
     arming policy is fingerprinted as generation 1 over frozen, committed inputs (the
     scenarios, the edge cases and 20 s random runs, which arm), so a change to what the
-    Python tick does with them fails the tests until the generation is bumped; a change that
-    none of those inputs reaches goes unseen. Tasks 13-16 built the image for the G030 (its
+    Python tick does with them fails the tests until the generation is bumped, and the C tick
+    replays the same inputs to the same arming; a change that none of those inputs reaches
+    goes unseen. Tasks 13-16 built the image for the G030 (its
     pins and peripherals, an IWDG that bounds the gate's unread window under 103 ms, and
     static timing bounds on the pass), the revolution count kept wear-levelled in flash across
     resets and reflashes, and one guarded flash command (firmware/tools/flash.py: a tagged
     release, or generation 0 for development and bench images; it never erases the count,
-    and verifies and reads back before it starts the image); none of it has run on hardware.
+    and verifies and reads back before it starts the image; since the final whole-branch
+    review it flashes nothing until the image's own tests, the timing and stack proofs among
+    them, pass on that very image with no skip, and for a release the policy fingerprint);
+    none of it has run on hardware.
     Task 17 wrote the status link's interface note for wl-xcon
     (docs/wl-xcon-interface-note.md): the line is not evidence of delivery, its format and
     CRC-8, the 2500 ms silence rule, and the rule that attributes an arm to its announcement;
@@ -187,6 +191,16 @@ third_party:
   - name: python
     constraint: ">=3.11"
     why: The floor wl-sync declares; matching it keeps one floor in the lab, not two.
+  - name: pytest
+    constraint: ">=8.0"
+    where: dws
+    why: >-
+      Runs the tests, and firmware/tools/flash.py runs it too: before any flash it runs
+      tests/test_firmware_build.py on the image it just built (and, for a release, the
+      policy-fingerprint test) and refuses on any failure or skip, so a box is never flashed
+      with an image whose timing proofs did not run (firmware plan final review, I-1). The
+      floor is pyproject.toml's dev extra; the run relies on its JUnit XML report and on
+      conftest.py's hooks, nothing newer.
   - name: pytest-xdist
     constraint: ">=3.8"
     where: dws
@@ -197,7 +211,9 @@ third_party:
       difference between a suite that gets run and one that gets spot-checked. It does
       NOT help the 2400-configuration under-delivery sweep: that is one indivisible
       test whose own assertions forbid splitting it, so it carries the `slow` marker
-      instead. Test-runner plugin only; nothing this package produces imports it.
+      instead. Test-runner plugin only; nothing this package produces imports it, but
+      firmware/tools/flash.py runs its image tests with -n 8, so it is needed wherever a box
+      is flashed.
 
   - name: ngspice
     constraint: ">=47"
@@ -225,8 +241,11 @@ third_party:
       tests/policy_vectors.py (firmware plan 2026-11-07 Task 11), and which
       tests/test_c_core_tick.py replays every scenario through tick by tick
       (Task 12). Any C11
-      compiler works; Apple's clang serves on macOS. Without it those tests
-      fail rather than skip, because they are the only proof the C agrees.
+      compiler works; Apple's clang serves on macOS. Without it tests/test_c_core_tick.py
+      and test_c_core_pure.py's library tests fail rather than skip (tests/ccore.py builds
+      the library and has no skip), because they are the only proof the C agrees. The
+      counter-log, platform-host and exhaustive-check tests skip without it, and fail too
+      with WLJ_REQUIRE_TOOLCHAINS=1 (tests/toolchains.py; firmware plan final review, M-4).
   - name: make
     where: dws
     why: >-
@@ -242,7 +261,9 @@ third_party:
       tests/test_firmware_build.py and firmware/tools/wcet.py, which check what was
       linked and bound the pass's timing from the disassembly, and -nm and -readelf
       by flash.py. tests/test_c_core_pure.py cross-compiles the C core freestanding
-      with it. Those tests skip where it is missing, and flash.py refuses to run.
+      with it. Those tests skip where it is missing, or fail with WLJ_REQUIRE_TOOLCHAINS=1;
+      flash.py refuses to run without it, and runs tests/test_firmware_build.py on the image
+      it built, with that variable set, before it flashes (firmware plan final review, I-1).
       No version constraint: the tests build the image and hold it to its limits,
       so a version that passes tests/test_firmware_build.py serves (its jump-table
       fixture reads this compiler's output exactly, and would be the first to fail).

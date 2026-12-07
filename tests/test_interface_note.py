@@ -17,6 +17,8 @@ from tests.test_supervisor_abandon import (
     CLOCK_ALIGNMENT_TOLERANCE_MS,
     CLOCK_SCALES,
     LEAD,
+    LINE_MS,
+    PERSIST_STALL_MS,
     STATUS_EDGE_LAG_MAX_MS,
     frame_ms_of,
 )
@@ -186,10 +188,31 @@ def test_the_lengths_are_the_codes_in_both_languages():
 
 
 def test_the_timing_figures_are_the_supervisors():
+    """Final whole-branch review, M-3: the line's timing as the box keeps it, not as the Python
+    oracle does (which formats a line whole, in its tick): a line waits for the last one to finish
+    (LINE_MS for the longest, from the 256-byte cap) and for one flash write of the count
+    (PERSIST_STALL_MS), both from tests/test_supervisor_abandon.py, which
+    tests/test_firmware_build.py holds to the image."""
     text = flat(section(note(), "When a line goes out"))
-    assert f"never less than {REPORT_MIN_SPACING_MS} ms after the last line" in text
-    assert f"at least every {REPORT_HEARTBEAT_MS} ms" in text
+    assert f"never less than {REPORT_MIN_SPACING_MS} ms after the last line began, and never " \
+           "before the last line has finished, whichever is later" in text
+    assert f"up to {LINE_MS:.1f} ms for the longest" in text
+    assert f"stall it {PERSIST_STALL_MS:.1f} ms more" in text
+    change_max = max(REPORT_MIN_SPACING_MS, LINE_MS) + PERSIST_STALL_MS
+    assert f"up to about {round(change_max)} ms after the last line began" in text
+    assert f"on the box up to about {round(change_max)} ms" in flat(section(note(), "Coalescing"))
+    assert f"on the box up to about {round(change_max)} ms" in flat(status_link.__doc__)
+    heartbeat_max = REPORT_HEARTBEAT_MS + LINE_MS + PERSIST_STALL_MS
+    assert f"A heartbeat about every {REPORT_HEARTBEAT_MS} ms" in text
+    assert f"**about {round(heartbeat_max)} ms**" in text
+    assert f"at most about {round(heartbeat_max)} ms apart" in flat(section(note(), "must not do"))
+    assert f"at most about {round(heartbeat_max)} ms from the end" in flat(status_link.__doc__)
+    # what the box does not keep is gone (the oracle's "first tick after", "at least every")
+    for untrue in ("goes out on the first tick after them", "at least every",
+                   "the heartbeat is at most 1000 ms", "only in the 50 ms before an arm"):
+        assert untrue not in flat(note()) and untrue not in flat(status_link.__doc__), untrue
     silence = re.search(r"\*\*(\d+) ms with no valid line", text)[1]
+    assert int(silence) > heartbeat_max
     assert f"Treat {silence} ms of silence as unplugged or dead" in flat(status_link.__doc__)
     assert f"{REPORT_MIN_SPACING_MS} ms after it cleared" in flat(section(note(), "Coalescing"))
 

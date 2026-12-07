@@ -23,6 +23,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests import toolchains
 from tests.ccore import FIRMWARE
 from wl_juicer.supervisor import POLICY_GENERATION
 
@@ -62,14 +63,21 @@ class FakeBox:
     'connect' (the first dump fails part-way), 'program' (programming does not verify), 'after'
     (the second dump fails part-way, after a verified program), 'fwid' (the read-back fails
     part-way), 'start' (the second session). `short` makes the first dump come back short with
-    OpenOCD reporting success."""
+    OpenOCD reporting success.
+
+    It runs step 4's pytest gates too (final whole-branch review, I-1 and M-6): `gates` maps
+    "image" (tests/test_firmware_build.py) or "fingerprint" to the outcome the run reports in its
+    JUnit XML: "pass", "fail", "error", "skip", "none" (no test collected) or "no-report"
+    (pytest never ran). Unnamed gates pass."""
 
     def __init__(self, tmp: Path, pre: bytes | None = None, post: bytes | None = None,
                  readback: bytes | None = None, fail: str | None = None, make_rc: int = 0,
                  symbols: dict | None = None, loads: list | None = None,
                  header_version: str | None = None, openocd: bool = True,
-                 missing: tuple[str, ...] = (), short: bool = False):
+                 missing: tuple[str, ...] = (), short: bool = False,
+                 gates: dict[str, str] | None = None):
         self.tmp, self.fail, self.make_rc, self.short = tmp, fail, make_rc, short
+        self.gates = gates or {}
         self.pre = a_log(12873, "1.0.0+abc1234") if pre is None else pre
         self.post, self.readback = post, readback
         self.symbols = symbols or {}
@@ -116,9 +124,30 @@ class FakeBox:
                 for a, n in self.loads)
         elif argv[0] == "openocd":
             rc, out = self.openocd_session([argv[i + 1] for i, a in enumerate(argv) if a == "-c"])
+        elif argv[0] == "env":
+            rc, out = self.pytest_gate(argv)
         else:
             raise AssertionError(f"unexpected command {argv}")
         return subprocess.CompletedProcess(argv, rc, out, "")
+
+    def pytest_gate(self, argv: list[str]) -> tuple[int, str]:
+        env = dict(a.split("=", 1) for a in argv[1:argv.index(sys.executable)])
+        assert env[flash.REQUIRE_TOOLCHAINS] == "1", argv
+        gate = "fingerprint" if any("test_c_core_tick.py::" in a for a in argv) else "image"
+        if gate == "image":
+            build = Path(env[flash.HANDED_OFF_BUILD])
+            assert (build / "target" / "juicer.elf").exists(), "the gate must see the image built"
+        outcome = self.gates.get(gate, "pass")
+        report = Path(next(a for a in argv if a.startswith("--junitxml=")).split("=", 1)[1])
+        if outcome == "no-report":
+            return 1, "/usr/bin/python3: No module named pytest"
+        counts = {"pass": (3, 0, 0, 0), "fail": (3, 1, 0, 0), "error": (3, 0, 1, 0),
+                  "skip": (3, 0, 0, 1), "none": (0, 0, 0, 0)}[outcome]
+        report.write_text('<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite '
+                          'name="pytest" tests="%d" failures="%d" errors="%d" skipped="%d"/>'
+                          '</testsuites>' % counts)
+        rc = 0 if outcome in ("pass", "skip") else 5 if outcome == "none" else 1
+        return rc, f"{gate}: {outcome}"
 
     def openocd_session(self, commands: list[str]) -> tuple[int, str]:
         if "reset run" in commands:
@@ -298,9 +327,10 @@ def test_a_linker_script_flash_py_cannot_read_is_refused(tmp_path):
 
 
 ARM = shutil.which("arm-none-eabi-gcc") is not None
+needs_arm_here = toolchains.needs(not ARM, "arm-none-eabi-gcc not found (wl.yaml third_party)")
 
 
-@pytest.mark.skipif(not ARM, reason="arm-none-eabi-gcc not found (wl.yaml third_party)")
+@toolchains.needs(not ARM, "arm-none-eabi-gcc not found (wl.yaml third_party)")
 @pytest.mark.parametrize("debug,control", [(False, None), (True, "long")])
 def test_the_linked_images_symbols_are_the_region_flash_py_protects(tmp_path, debug, control):
     """The tie: a real `make target` image's __counter_log_start/_end and wlj_fw_id, read the way
@@ -330,7 +360,8 @@ def test_a_good_flash_verifies_reads_back_prints_the_log_and_starts(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "revolutions 12873; last firmware to boot 1.0.0+abc1234" in r.stdout
     kinds = [c[0] for c in r.box.calls]
-    assert kinds == ["make", "arm-none-eabi-nm", "arm-none-eabi-readelf", "openocd", "openocd"]
+    assert kinds == ["make", "arm-none-eabi-nm", "arm-none-eabi-readelf", "env", "env",
+                     "openocd", "openocd"]
     assert "reset run" in r.box.calls[-1]
     assert r.box.calls[0] == plan_flash(TAGGED, dev=False, build_dir=tmp_path / "build").make_args
 
@@ -772,3 +803,130 @@ def test_pads_torn_last_slots_and_a_readable_count_do_not_warn(tmp_path, slots):
     r = run_with(tmp_path, pre=page + b"\xff" * counter_log.PAGE_SIZE)
     assert r.returncode == 0, r.stderr
     assert "warning:" not in r.stdout
+
+
+# ---------------------------------------------------------------------------
+# Step 4: the image's own tests, on the image just built, before any OpenOCD session (final
+# whole-branch review, I-1 and M-6; ruling F-R36)
+# ---------------------------------------------------------------------------
+
+def gate_calls(box: FakeBox) -> list[list[str]]:
+    return [c for c in box.calls if c[0] == "env"]
+
+
+def gate_env(call: list[str]) -> dict[str, str]:
+    return dict(a.split("=", 1) for a in call[1:call.index(sys.executable)])
+
+
+@pytest.mark.parametrize("mode", [(), ("--dev",), ("--debug",)])
+def test_a_passing_gate_proceeds_and_tests_the_image_just_built(tmp_path, mode):
+    r = run_with(tmp_path, *mode)
+    assert r.returncode == 0, r.stderr
+    kinds = [c[0] for c in r.box.calls]
+    assert kinds.index("env") > kinds.index("arm-none-eabi-readelf")
+    assert max(i for i, k in enumerate(kinds) if k == "env") < kinds.index("openocd")
+    image_gate = gate_calls(r.box)[-1]
+    env = gate_env(image_gate)
+    # the very build: the directory make built into, with make's own output beside the image
+    assert env == {"WLJ_REQUIRE_TOOLCHAINS": "1", "WLJ_FIRMWARE_BUILD": r.box.make_opts["BUILD"]}
+    assert (Path(r.box.make_opts["BUILD"]) / "target" / "make-output.txt").exists()
+    assert image_gate[-1] == str(flash.IMAGE_TESTS) and "-n" in image_gate
+    select = image_gate[len(image_gate) - image_gate[::-1].index("-m")]   # the last -m's value
+    assert select == ("not release_image" if mode == ("--debug",) else "")
+    fingerprint = [c for c in gate_calls(r.box)
+                   if c[-2:] == [flash.FINGERPRINT_TEST, flash.FINGERPRINT_REPLAY_TEST]]
+    assert len(fingerprint) == (1 if mode == () else 0), "the fingerprint gates a release only"
+
+
+@pytest.mark.parametrize("mode", [(), ("--dev",), ("--debug",)])
+@pytest.mark.parametrize("outcome", ["fail", "error", "none", "no-report"])
+def test_a_failing_image_gate_refuses_before_any_openocd_session(tmp_path, mode, outcome):
+    r = run_with(tmp_path, *mode, gates={"image": outcome})
+    assert plain_failure(r) and "nothing was flashed" in r.stderr
+    assert not any(c[0] == "openocd" for c in r.box.calls)
+    if outcome == "no-report":
+        assert "pip install" in r.stderr
+    else:
+        assert "test_firmware_build.py" in r.stderr and "did not all pass" in r.stderr
+
+
+@pytest.mark.parametrize("mode", [(), ("--dev",), ("--debug",)])
+def test_a_skipped_image_test_refuses(tmp_path, mode):
+    """A skip is a test that did not run on the image, so it proves nothing: refused like a
+    failure."""
+    r = run_with(tmp_path, *mode, gates={"image": "skip"})
+    assert plain_failure(r) and "1 skipped" in r.stderr and "install it" in r.stderr
+    assert not any(c[0] == "openocd" for c in r.box.calls)
+
+
+@pytest.mark.parametrize("outcome", ["fail", "error", "skip"])
+def test_a_release_whose_policy_fingerprint_fails_is_refused(tmp_path, outcome):
+    """M-6: a release builds at POLICY_GENERATION, so its arming policy must still be the one
+    recorded for that generation."""
+    r = run_with(tmp_path, gates={"fingerprint": outcome})
+    assert plain_failure(r) and "fingerprint" in r.stderr and "Bumping the policy" in r.stderr
+    assert f"generation {POLICY_GENERATION}" in r.stderr
+    assert not any(c[0] == "openocd" for c in r.box.calls)
+    # both halves: the Python oracle's fingerprint and the C core replaying its inputs (RM-3)
+    assert [c[-2:] for c in gate_calls(r.box)] == [[flash.FINGERPRINT_TEST,
+                                                    flash.FINGERPRINT_REPLAY_TEST]]
+
+
+def test_the_dry_run_lists_the_gate_and_runs_nothing(tmp_path):
+    for mode in ((), ("--dev",), ("--debug",)):
+        r = run_with(tmp_path, *mode, "--dry-run", state=TAGGED)
+        assert r.returncode == 0 and r.box.calls == [], r.stderr
+        assert "4. test the image just built" in r.stdout
+        assert "WLJ_REQUIRE_TOOLCHAINS=1" in r.stdout and "WLJ_FIRMWARE_BUILD=" in r.stdout
+        assert "test_firmware_build.py" in r.stdout
+        assert ("test_the_policy_fingerprint" in r.stdout) == (mode == ())
+
+
+@needs_arm_here
+def test_the_real_gate_passes_on_a_real_build_handed_to_it(tmp_path):
+    """End to end, without a probe: a real `make target` with a --dev plan's variables, then
+    the plan's own gate command, run for real (WLJ_REQUIRE_TOOLCHAINS=1, WLJ_FIRMWARE_BUILD at
+    that build): it passes with nothing skipped."""
+    from tests.test_firmware_build import make_target
+    p = plan_flash(TAGGED._replace(dirty=True), dev=True, build_dir=tmp_path)
+    built = make_target(tmp_path, WLJ_FW_VERSION=p.version,
+                        WLJ_BUILD_GENERATION=str(p.generation),
+                        **{name: str(value) for name, value in p.debug.items()})
+    assert built.returncode == 0, built.stdout + built.stderr
+    p.make_output.write_text(built.stdout + built.stderr)
+    (gate,) = p.gates
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        flash._run_gate(gate, flash.Tools())
+    counts = flash._junit_counts(gate.report)
+    assert counts["tests"] > 50 and counts["skipped"] == counts["failures"] == 0, counts
+
+
+# --------------------------------------- WLJ_REQUIRE_TOOLCHAINS=1 (tests/toolchains.py)
+
+def run_pytest_without_compilers(tmp_path: Path, nodeid: str, require: bool) -> str:
+    """One test, run by a pytest whose PATH holds no compiler at all."""
+    empty = tmp_path / "empty-bin"
+    empty.mkdir(exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k not in ("WLJ_REQUIRE_TOOLCHAINS",
+                                                            "WLJ_FIRMWARE_BUILD")}
+    env["PATH"] = str(empty)
+    if require:
+        env["WLJ_REQUIRE_TOOLCHAINS"] = "1"
+    r = subprocess.run([sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-p",
+                        "no:xdist", "-rA", nodeid], capture_output=True, text=True,
+                       cwd=FIRMWARE.parent, env=env)
+    return r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("nodeid", [
+    "tests/test_firmware_build.py::"
+    "test_the_image_fits_below_the_counter_log_and_in_sram_with_a_1k_stack",       # needs_arm
+    "tests/test_platform_host.py::"
+    "test_iwdg_starts_unlocks_programs_waits_for_the_update_then_reloads"])        # needs_cc
+def test_a_missing_toolchain_fails_rather_than_skips_when_required(tmp_path, nodeid):
+    out = run_pytest_without_compilers(tmp_path, nodeid, require=True)
+    assert re.search(r"\b1 failed\b", out) and "skipped" not in out.splitlines()[-1], out
+    assert "WLJ_REQUIRE_TOOLCHAINS=1" in out and " error" not in out.splitlines()[-1], out
+    out = run_pytest_without_compilers(tmp_path, nodeid, require=False)
+    assert re.search(r"\b1 skipped\b", out) and "failed" not in out.splitlines()[-1], out

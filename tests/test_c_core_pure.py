@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+from tests import toolchains
 from tests.ccore import (
     CFG_TEXT_CAP,
     CORE,
@@ -460,7 +461,7 @@ def test_the_core_compiles_freestanding_on_the_host():
     assert r.returncode == 0, r.stderr
 
 
-@pytest.mark.skipif(ARM_GCC is None, reason=NO_ARM_GCC)
+@toolchains.needs(ARM_GCC is None, NO_ARM_GCC)
 def test_the_core_compiles_freestanding_for_cortex_m0plus(tmp_path):
     r = subprocess.run(["arm-none-eabi-gcc", "-mcpu=cortex-m0plus", "-mthumb", "-ffreestanding",
                         "-std=c11", "-Wall", "-Wextra", "-Wconversion", "-Werror", "-O2", "-c",
@@ -483,7 +484,7 @@ def _nm_symbols(objs, *flags) -> set[str]:
             if line.strip() and not line.rstrip().endswith(":")}
 
 
-@pytest.mark.skipif(ARM_GCC is None or ARM_NM is None, reason=NO_ARM_GCC)
+@toolchains.needs(ARM_GCC is None or ARM_NM is None, NO_ARM_GCC)
 def test_the_cortex_m0plus_objects_call_nothing_outside_the_core(tmp_path):
     """No libc, no float, and no memcpy or memset the compiler might emit for a loop or a
     struct copy: every symbol the objects use they define, at -O2 and -Os, except libgcc's
@@ -513,8 +514,8 @@ EXHAUSTIVE = Path(__file__).resolve().parent / "core_host" / "exhaustive.c"
 
 @pytest.fixture(scope="module")
 def exhaustive(tmp_path_factory):
-    if HOST_CC is None:
-        pytest.skip("no host cc: a host C compiler is wl.yaml's third_party gcc")
+    toolchains.skip_without(HOST_CC is None,
+                            "no host cc: a host C compiler is wl.yaml's third_party gcc")
     exe = tmp_path_factory.mktemp("core-host") / "exhaustive"
     subprocess.run([HOST_CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", f"-I{CORE}",
                     "-o", str(exe), str(EXHAUSTIVE), *CORE_SOURCES],

@@ -19,12 +19,19 @@ WHAT IT DOES, in order (firmware/README.md, "Flashing"):
      below, and checks what it built: the version, the generation and the debug flags in
      wlj_build_id.h, the counter log's symbols where juicer.ld puts them, and every loaded
      segment ending at or below the log's first page;
-  4. in one OpenOCD session through interface/stlink.cfg and target/stm32g0x.cfg: halts the core,
+  4. tests the image it just built: runs tests/test_firmware_build.py on it (WLJ_FIRMWARE_BUILD
+     names this build, so the tests read this image and build none of their own in its place),
+     with WLJ_REQUIRE_TOOLCHAINS=1, so a missing toolchain fails instead of skipping; and for a
+     release, first the policy-fingerprint test and the C core's replay of its inputs. Any failure, error or skip refuses, before any
+     OpenOCD session (final whole-branch review, I-1 and M-6; ruling F-R36). A bench image is not
+     the release image the static timing proofs describe, so for one the tests marked
+     release_image are deselected;
+  5. in one OpenOCD session through interface/stlink.cfg and target/stm32g0x.cfg: halts the core,
      dumps the counter log's region, programs the image and verifies it (`program <elf> verify`),
      dumps the region again and reads wlj_fw_id back, all with the new image still halted, so it
      has not yet run and has not yet recorded its identity in the log (counter_log.h, R3);
-  5. requires the two dumps to be byte-identical and the read-back identity to be this build's;
-  6. prints the decoded log, the revolutions and the last firmware to boot, and starts the image
+  6. requires the two dumps to be byte-identical and the read-back identity to be this build's;
+  7. prints the decoded log, the revolutions and the last firmware to boot, and starts the image
      (`reset run`).
 
 The versions: a release is <M>.<m>.<p>+<hash7> from the one fw-v<M>.<m>.<p> tag at HEAD, at the
@@ -38,7 +45,8 @@ pages (juicer.ld's __counter_log_start to __counter_log_end, pages 30-31). `prog
 `flash write_image erase`, which erases every sector its sections span, the gaps between them
 included (OpenOCD user's guide, `flash write_image`), so step 3 requires the whole image to lie
 below the log. The only way to erase the log is by hand, and the README gives it, with its
-cost: the revolution count goes to 0.
+cost: the revolution count goes to 0. Nor does it flash an image whose tests it has not seen
+pass (step 4).
 
 Every failure prints one plain sentence and what to do, and exits with status 2.
 """
@@ -51,6 +59,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, NamedTuple
@@ -73,7 +82,20 @@ DEFAULT_BUILD = FIRMWARE / "build"
 EVIDENCE_DIR = FIRMWARE / "log-dumps"
 OPENOCD_CONFIG = ("interface/stlink.cfg", "target/stm32g0x.cfg")
 INSTALL_OPENOCD = "on macOS `brew install open-ocd`, on Debian or Ubuntu `sudo apt install openocd`"
-TOOLCHAIN = ("make", "arm-none-eabi-gcc", "arm-none-eabi-nm", "arm-none-eabi-readelf")
+TOOLCHAIN = ("make", "arm-none-eabi-gcc", "arm-none-eabi-nm", "arm-none-eabi-readelf",
+             "arm-none-eabi-objdump", "arm-none-eabi-objcopy", "arm-none-eabi-size")
+# Step 4, the tests that must pass on the image before it is flashed (ruling F-R36).
+IMAGE_TESTS = REPO / "tests" / "test_firmware_build.py"
+FINGERPRINT_TEST = (f"{REPO / 'tests' / 'test_c_core_tick.py'}"
+                    "::test_the_policy_fingerprint_matches_the_recorded_generation")
+# ...and the C core replaying the fingerprint's inputs (final re-review RM-3): without it a
+# change made only in C passes both gates, since the fingerprint test runs the Python oracle.
+FINGERPRINT_REPLAY_TEST = (f"{REPO / 'tests' / 'test_c_core_tick.py'}"
+                           "::test_the_fingerprint_inputs_replay_and_reach_arming")
+REQUIRE_TOOLCHAINS = "WLJ_REQUIRE_TOOLCHAINS"   # tests/toolchains.py: a missing one fails
+HANDED_OFF_BUILD = "WLJ_FIRMWARE_BUILD"         # tests/test_firmware_build.py reads this build
+MAKE_OUTPUT = "make-output.txt"                 # make's output, beside the image, for the tests
+INSTALL_PYTEST = "`python3 -m pip install -e '.[dev]'` in the repository"
 RELEASE_TAG = re.compile(r"fw-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 # counter_log.h packs the version as major<<16 | minor<<8 | patch; a larger part saturates there.
 SEMVER_LIMITS = (0xFFFF, 0xFF, 0xFF)
@@ -111,6 +133,14 @@ class RepoState(NamedTuple):
     tags_at_head: tuple[str, ...]
 
 
+class Gate(NamedTuple):
+    """A pytest run that must pass, with no failure, error or skip, before anything is flashed."""
+    what: str
+    argv: list[str]
+    report: Path                     # pytest's JUnit XML, the counts flash.py reads
+    refusal: str                     # the plain words when it does not pass; {summary} filled in
+
+
 class Layout(NamedTuple):
     """The addresses flash.py reads and checks, from juicer.ld."""
     log_start: int                   # __counter_log_start
@@ -132,6 +162,11 @@ class FlashPlan:
     debug: dict[str, int]            # DEBUG_FLAGS, as the build sets them and check_image expects
     iwdg_control: str | None = None
     evidence_dir: Path = EVIDENCE_DIR   # kept dumps, never overwritten or cleaned
+    gates: tuple[Gate, ...] = ()        # step 4, in order
+
+    @property
+    def make_output(self) -> Path:
+        return self.elf.parent / MAKE_OUTPUT
 
     @property
     def log_before(self) -> Path:
@@ -202,6 +237,47 @@ def _version(state: RepoState, dev: bool) -> tuple[str, int]:
     return f"{m[1]}.{m[2]}.{m[3]}+{hash7}", POLICY_GENERATION
 
 
+def _pytest(report: Path, env: dict[str, str], *args: str) -> list[str]:
+    """A pytest run as one command line, its environment named on it (so the dry run prints it
+    whole), from the interpreter running flash.py."""
+    return ["env", *(f"{k}={v}" for k, v in env.items()), sys.executable, "-m", "pytest", "-q",
+            "-p", "no:cacheprovider", "-rfEs", f"--junitxml={report}", *args]
+
+
+def _gates(build_dir: Path, generation: int, debug: bool, release: bool) -> tuple[Gate, ...]:
+    """Step 4 (ruling F-R36): for a release, the policy fingerprint; for every image, the image's
+    own tests, run on this build (WLJ_FIRMWARE_BUILD) with every toolchain required."""
+    reports = build_dir / "flash"
+    gates = []
+    if release:
+        gates.append(Gate(
+            "the policy fingerprint",
+            _pytest(reports / "gate-fingerprint.xml", {REQUIRE_TOOLCHAINS: "1"}, FINGERPRINT_TEST,
+                    FINGERPRINT_REPLAY_TEST),
+            reports / "gate-fingerprint.xml",
+            "The policy-fingerprint tests did not pass ({summary}): the arming policy, in Python "
+            f"or in the C core, no longer matches the fingerprint recorded for generation "
+            f"{generation}, so this release would announce a generation its behaviour is not, and "
+            "nothing was flashed. If only the C core disagrees, fix the C core; if the policy "
+            "changed on purpose, bump the policy generation as firmware/README.md's \"Bumping the "
+            "policy generation\" says, then tag and run again."))
+    # A bench image carries the hang hook, which wcet.py refuses, so the static timing proofs
+    # (marked release_image) describe the release image, not it: they are deselected, never
+    # skipped. Everything else in the file runs on it.
+    select = "not release_image" if debug else ""
+    gates.append(Gate(
+        "the image's own tests (tests/test_firmware_build.py)",
+        _pytest(reports / "gate-image.xml",
+                {REQUIRE_TOOLCHAINS: "1", HANDED_OFF_BUILD: str(build_dir)},
+                "-n", "8", "-m", select, str(IMAGE_TESTS)),
+        reports / "gate-image.xml",
+        "The image's own tests (tests/test_firmware_build.py) did not all pass on the image just "
+        "built ({summary}), so nothing was flashed. Fix what pytest's last lines above name (a "
+        "skip, or a failure that names WLJ_REQUIRE_TOOLCHAINS, means a tool is missing: install "
+        "it), then run flash.py again."))
+    return tuple(gates)
+
+
 def _tcl(path: Path) -> str:
     """A path as one Tcl word for an OpenOCD -c command."""
     return "{" + str(path) + "}"
@@ -240,7 +316,8 @@ def plan_flash(state: RepoState, dev: bool, build_dir: Path = DEFAULT_BUILD,
     head = ["openocd", "-f", OPENOCD_CONFIG[0], "-f", OPENOCD_CONFIG[1]]
     log = f"{layout.log_start:#010x} {layout.log_end - layout.log_start}"
     plan = FlashPlan(version, generation, make_args, [], elf, target / "wlj_build_id.h",
-                     dump_dir, layout, flags, iwdg_control, Path(evidence_dir))
+                     dump_dir, layout, flags, iwdg_control, Path(evidence_dir),
+                     _gates(build_dir, generation, debug, release=not dev))
     plan.openocd.extend([
         head + ["-c", "init", "-c", "reset halt",
                 "-c", f"dump_image {_tcl(plan.log_before)} {log}",
@@ -385,10 +462,53 @@ def _print_plan(plan: FlashPlan) -> None:
     print(f"3. build: {shlex.join(plan.make_args)}")
     print("   then check the image: its version, generation and debug flags; the log's "
           "symbols; every loaded segment ending at or below the log")
-    print(f"4. flash and check, the new image halted: {shlex.join(plan.openocd[0])}")
-    print("5. require log-before.bin == log-after.bin, byte for byte, and wlj_fw_id == "
+    print("4. test the image just built, and refuse on any failure, error or skip:")
+    for gate in plan.gates:
+        print(f"   {gate.what}: {shlex.join(gate.argv)}")
+    if plan.debug["WLJ_DEBUG"]:
+        print("   (a bench image: the release-image timing proofs, marked release_image, are "
+              "deselected)")
+    print(f"5. flash and check, the new image halted: {shlex.join(plan.openocd[0])}")
+    print("6. require log-before.bin == log-after.bin, byte for byte, and wlj_fw_id == "
           f"{(FW_ID_PREFIX + plan.version.encode()).decode()}")
-    print("6. print the decoded log, then start the image: " + shlex.join(plan.openocd[1]))
+    print("7. print the decoded log, then start the image: " + shlex.join(plan.openocd[1]))
+
+
+def _junit_counts(path: Path) -> dict[str, int] | None:
+    """tests, failures, errors and skipped from pytest's JUnit XML; None if there is none."""
+    try:
+        root = ElementTree.parse(path).getroot()
+    except (OSError, ElementTree.ParseError):
+        return None
+    suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+    if not suites:
+        return None
+    return {k: sum(int(s.get(k, 0)) for s in suites)
+            for k in ("tests", "failures", "errors", "skipped")}
+
+
+def _run_gate(gate: Gate, tools: Tools) -> None:
+    """Step 4: one pytest run, which must leave a report of at least one test and no failure,
+    error or skip (a skip is a test that did not run, and so proves nothing about the image)."""
+    gate.report.parent.mkdir(parents=True, exist_ok=True)
+    gate.report.unlink(missing_ok=True)
+    print(f"testing {gate.what} ...")
+    result = tools.run(gate.argv)
+    counts = _junit_counts(gate.report)
+    if counts is None:
+        print(_tail(result), file=sys.stderr)
+        raise Refusal(f"The tests that must pass before a flash could not run ({gate.what}: "
+                      f"pytest left no report, and its last lines are above), so nothing was "
+                      f"flashed. Install pytest and pytest-xdist, {INSTALL_PYTEST}, then run "
+                      f"flash.py again.")
+    passed = counts["tests"] - counts["failures"] - counts["errors"] - counts["skipped"]
+    if (result.returncode != 0 or passed <= 0 or counts["failures"] or counts["errors"]
+            or counts["skipped"]):
+        print(_tail(result), file=sys.stderr)
+        summary = (f"{passed} passed, {counts['failures']} failed, {counts['errors']} errors, "
+                   f"{counts['skipped']} skipped")
+        raise Refusal(gate.refusal.format(summary=summary))
+    print(f"  {passed} passed")
 
 
 def _records(region: bytes, page: int) -> dict[int, tuple[int, int] | None]:
@@ -568,7 +688,11 @@ def flash(args: argparse.Namespace, tools: Tools, build_dir: Path,
         raise Refusal("The build failed (make's last lines are above), so nothing was flashed. "
                       "Fix the error, then run flash.py again.")
     check_image(plan, tools)
-    # 4
+    # 4: the image's own tests, on this image, before any OpenOCD session (ruling F-R36)
+    plan.make_output.write_text((built.stdout or "") + (built.stderr or ""))
+    for gate in plan.gates:
+        _run_gate(gate, tools)
+    # 5
     plan.dump_dir.mkdir(parents=True, exist_ok=True)
     for stale in (plan.log_before, plan.log_after, plan.fw_id):
         stale.unlink(missing_ok=True)
@@ -578,7 +702,7 @@ def flash(args: argparse.Namespace, tools: Tools, build_dir: Path,
     if failure:
         print(_tail(session), file=sys.stderr)
         raise Refusal(failure)
-    # 5
+    # 6
     before, after = plan.log_before.read_bytes(), plan.log_after.read_bytes()
     if before != after:
         kept_before = _keep(plan, before, "log-changed-before")
@@ -593,7 +717,7 @@ def flash(args: argparse.Namespace, tools: Tools, build_dir: Path,
         raise Refusal(f"The version read back from the MCU ({readback.decode(errors='replace')}) "
                       f"does not match the one built ({expected.decode()}). Run flash.py "
                       "again; if it repeats, check that the probe is on this box.")
-    # 6 (both dumps are the region's full size here, so the decode cannot refuse their length).
+    # 7 (both dumps are the region's full size here, so the decode cannot refuse their length).
     # A region that holds data but no valid header on either page decodes as a fresh chip's,
     # but it is not one: the image's first boot would roll the log over and erase it, the count
     # and the evidence with it. So it is never started from here (Task 16 re-review 1, R-I1;
