@@ -368,8 +368,8 @@ neither is guessable from the line.
 >       flash write of the count (`STATUS_EDGE_LAG_MAX_MS`). It was "0–50 ms late, plus up
 >       to 18 ms on the wire" before Tasks 13 and 15.
 >   - **The announcement's time** is the decoder's `ConfigAnnouncement.t_ms` (the start of
->     the first preamble pulse) on the witness record's clock (wl-sync's `J5B`, or the Intan
->     or NI input's if the wl-sync note's Ask 1 falls back).
+>     the first preamble pulse) on the witness record's clock (wl-sync's `J5B`, recorded by the sync box; the Intan
+>     or NI input's fallback was not taken, since Ask 1 was accepted, 2026-12-07).
 >   - **The two clocks must be aligned within ±250 ms.**
 >   - **The margins.** The arming attempt's own announcement starts frame_ms − 1450 ms
 >     before ARM: 2010–2530 ms by shape, or 2604 ms at the slow HSI16 corner.
@@ -571,11 +571,32 @@ Consequences:
 
 ### 2.3 What §2.2 asks of `wl-sync` — a board change
 
-`J5B` exists as a connector but is not wired to an input. Two things are needed, and the
-second was missed until Task 0's review.
+**Answered 2026-12-07 (ruling R-L73): `wl-sync` accepted both.** At `8a0cdeb` on `wl-sync`'s branch `breakout-rev-b` (local to `wl-sync`, not pushed, not merged to `main`; the hash may move if they rebase before merging), `wl-sync`'s own
+documents record `J5B` as our reward-witness input, in rev B of the breakout (not rev A; not yet
+built): `docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md` ruling 93 (line 107),
+`docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md` (addendum, lines 206-223) and
+`hardware/breakout/netlist-contract.json` (lines 3155-3168). The wiring: `J5` pad 3 →
+`RWD_WIT_BNC` → `R264` 100 Ω → `RWD_WIT_CLAMP` (`D49` BAT54S, high side +5V, low side `DGND`) →
+`U7` (SN74LVC541) A3 → Y3 → `RWD_WIT_PI` → `J7` pin 12, the Pi's GPIO18. `R265`, 15 kΩ 1 %, pulls
+the line up to +3V3 (inside item 2's 10–18 kΩ), and there is no pull-down. **There is no AHCT541
+leg and no NI optocoupler copy**, because all 24 NI optocoupler channels are in use: the sync box
+alone records the witness, and it reaches NI and Intan time through the box's barcode alignment.
+Silkscreen: "J5B RWD WITNESS". Our two requirements on the recorder: a HIGH bias (met) and
+J_edge + r_rec ≤ 0.6 ms (met by design, to be confirmed when bring-up measures it on the real
+recorder). **From `wl-sync`'s session, not yet in their repository:** the timestamp resolution is
+about 1 µs by design (PIO `tick_us`), and GPIO18 logging needs a `wl-sync` software change that
+has not been written (their addendum, line 223, says the same of the box's software); and the
+pull-up's worst case is 15.15 kΩ at 43 µA, 3.135 − 0.65 = 2.48 V against the 2.15 V needed (their
+`[reward_witness_pullup]`, `hardware/datasheet-params.toml` line 1527, also counts 7 µA of their
+own leakage and gets 2.38 V, still 0.23 V over). The two items below are the ask as made; the
+answer is above.
+
+`J5B` existed as a connector but was not wired to an input when we asked. Two things were needed,
+and the second was missed until Task 0's review.
 
 **1. One inbound channel** — 100 Ω + BAT54S clamp + one LVC541 channel + one buffer channel,
-the same front end every other `wl-sync` input has. `wl-sync/hardware/README.md:1058-1079`
+the same front end every other `wl-sync` input has (answered: the front end without the buffer
+channel; see above). `wl-sync/hardware/README.md:1058-1079`
 shows `U10`'s channel table fully populated ("spent its last 5 spare channels"), so channel
 availability must be confirmed, not assumed. *(Narrowed 2026-09-12: this spec previously said
 "several buffer banks are fully spent"; only `U10` is supportable from the source — `U11` and
@@ -665,11 +686,15 @@ Without item 2, the witness line's most valuable property — that a dead, unpow
 unplugged box is a *recorded* state rather than silence — does not exist, and nothing on
 either board would reveal its absence.
 
-**`wl-sync` has no `.kicad_pcb` yet.** This ask is therefore cheap now and a respin later.
-It is the reason the interface note (§11.1) is an early deliverable rather than a closing one.
+**`wl-sync` has no `.kicad_pcb` yet.** *(Stale since 2026-12-06; it was true when this was
+written, and it is why the interface note (§11.1) is an early deliverable rather than a closing
+one. The answer landed in rev B, the replacement for the routed rev A board.)* This ask was cheap
+then and a respin later.
 
-**Fallback if no channel is free:** route the witness to a spare Intan or NI input instead.
-Loses co-location with the reward connector; loses nothing electrically.
+**Fallback if no channel is free — not taken (2026-12-07).** Route the witness to a spare Intan or
+NI input instead; loses co-location with the reward connector; loses nothing electrically. It was
+the plan if `wl-sync` said no. They said yes, so `J5B` carries the witness and no Intan or NI input
+is used for it. The fallback stays written here in case rev B is dropped or `J5B` is taken back.
 
 ### 2.4 A naming hazard to raise with `wl-sync`, not to fix unilaterally
 
@@ -3025,7 +3050,7 @@ Written here and handed over as-is, following `wl-shook/docs/interface-note.md`.
 
 - Claims `J5B`; specifies the three-state encoding (§2.2)
 - Confirms we present ~4.9 kΩ to `J6`, so `R203`'s premise holds (§4.1)
-- **Asks for two things on `J5B`** — an inbound channel, *and* a bias pull-up on it, because
+- **Asks for two things on `J5B`** (both accepted 2026-12-07, §2.3) — an inbound channel, *and* a bias pull-up on it, because
   the standard front end has none and without one an unplugged cable floats rather than
   reading FAULT. A board change, needed before `wl-sync` lays out its PCB (§2.3)
 - **Asks that the manual reward one-shot emit a burst**, default 4 pulses = 200 µL, since
@@ -3482,8 +3507,9 @@ Included because a spec that lists only its strengths is itself a check that can
 - **The dummy block's tube-path equivalence is asserted, not measured.** §6.4's whole claim —
   that fitting the sensor later needs no recalibration — rests on it, and the test plan's
   last row is the only thing that would establish it.
-- **`wl-sync` channel availability for `J5B` is unconfirmed** (§2.3), and its README records
-  several buffer banks fully spent.
+- **`wl-sync` channel availability for `J5B` was unconfirmed; now answered** (§2.3, 2026-12-07):
+  `wl-sync` took an `U7` channel and no buffer channel, in rev B, which is not yet built, so the
+  answer rests on their documents at a local, unpushed commit until it merges.
 - **Fluid-arrival latency is asserted to be a stable fixed offset.** That is the premise
   decision 4 rests on, and it is untested. If it drifts with priming state or reservoir
   level, the reward-locked analysis it is meant to enable is weakened.
