@@ -360,16 +360,21 @@ neither is guessable from the line.
 >       first line after `seq` restarts at 0 that reads `armed=1`.
 >     - `armed` is the hardware ARM as the box drove it on the tick that sent the line
 >       (`wl_juicer/status_link.py`). The witness line has no edge at an arm.
->     - A change goes out at once, but never less than 50 ms after the last line, so the
->       line is 0–50 ms late, plus up to 18 ms on the wire (208 bytes at 115200 baud since
->       Step 9e's `packs=`; 192 and 17 ms before).
+>     - A change goes out at once, but never less than 50 ms after the last line. *Corrected
+>       2026-12-07 (firmware plan Task 17; ruling F-R28 (3)):* the line that shows the arm
+>       has finished on the wire at most **149.5 ms** after the box armed, the box's figure
+>       and not the wire's alone: the 50 ms spacing, the core's chunked formatting of a line
+>       up to its 256-byte cap (ruling F-R24), the line before it still going out, and one
+>       flash write of the count (`STATUS_EDGE_LAG_MAX_MS`). It was "0–50 ms late, plus up
+>       to 18 ms on the wire" before Tasks 13 and 15.
 >   - **The announcement's time** is the decoder's `ConfigAnnouncement.t_ms` (the start of
->     the first preamble pulse) on the witness record's clock (wl-sync).
+>     the first preamble pulse) on the witness record's clock (wl-sync's `J5B`, or the Intan
+>     or NI input's if the wl-sync note's Ask 1 falls back).
 >   - **The two clocks must be aligned within ±250 ms.**
 >   - **The margins.** The arming attempt's own announcement starts frame_ms − 1450 ms
 >     before ARM: 2010–2530 ms by shape, or 2604 ms at the slow HSI16 corner.
->     - With the line's 68 ms and the 250 ms alignment, it is at most 2922 ms before the
->       edge, 1058 ms inside the window (2921 and 1059 before Step 9e lengthened the line).
+>     - With the line's 149.5 ms and the 250 ms alignment, it is at most 3004 ms before the
+>       edge, 976 ms inside the window (2922 and 1058 with the wire's 68 ms alone).
 >     - Any earlier announcement starts at least one whole frame before the arming attempt:
 >       (3460 + 2010) × 0.980 = 5360 ms before ARM at the fast corner, or 5110 ms with the
 >       alignment, 1130 ms outside the window.
@@ -919,6 +924,17 @@ the wrong trade.
 Reads the encoder, air sensor, float switch, battery and temperature. Drives exactly three
 things: `ARM` (one AND-gate input), `QUIET` (§6.2), and the configuration announcement
 (§2.2.1).
+
+> **Superseded 2026-12-07 (firmware plan 2026-11-07 Task 17): it drives more than three
+> things.** It also drives `QUEUE_OVERFLOW_CLR_N`, which clears the reward-queue overflow latch
+> (§3.1; firmware plan Task 4), and the one-way, isolated status TX (`STATUS_TX_MCU`, PA2,
+> through the ISO7710 to the status M8; §7.2, `docs/wl-xcon-interface-note.md`). **Neither can
+> reach `ARM`:** `ARM = RUN_PERMIT AND PARK_N AND ARM_SW`, with `RUN_PERMIT` made from PRIME,
+> PURGE and power-on reset alone (`gen_juicer_sequencer.py`), and the status link has no receive
+> path. `QUIET` is the hardware-derived OR with `QUIET_SW` (the main plan's net-naming note).
+> **N-2 is closed by the gate tap:** the supervisor reads the ARM gate's own output through a
+> one-way buffer (`ARM_GATE_TAP_MCU`, PB14; firmware plan Tasks 2 and 9), and announces and
+> asserts `ARM_SW` only while the gate is open; N-2's strict xfail is a passing test.
 
 **Operating range: 0–85 °C at the MCU (firmware plan Task 13 review 1).** This is a stated
 requirement, not only a test row's caveat. The supervisor runs on HSI16, whose error over
