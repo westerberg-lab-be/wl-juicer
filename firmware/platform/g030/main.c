@@ -1,0 +1,249 @@
+/* firmware/platform/g030/main.c -- the STM32G030 image's start-up and pass (plan 2026-11-07
+ * Task 13; Task 14 wires the pins and peripherals, Task 15 the counter log).
+ *
+ * No policy here. Every decision is the core's (firmware/core/, held to wl_juicer/supervisor.py);
+ * this file calls wlj_init once and wlj_tick once per millisecond, and moves levels between the
+ * pins and the core.
+ *
+ * START-UP ORDER: wlj_safe_outputs() first, then the clock, the time base, and the IWDG, and
+ * only then the core. Before main() only the vendored Reset_Handler runs: the stack pointer,
+ * SystemInit (which sets nothing unless USER_VECT_TAB_ADDRESS is defined, and it is not), the
+ * .data copy and the .bss clear. It touches no clock and no pin, so every output is still the
+ * analog input it was at reset, its net held at the safe level by its pull-down.
+ *
+ * ONE PASS: read, tick, write, kick, report, persist (ruling F-R13b; Task 14's pass order).
+ *   - The pass starts only when wlj_now_ms() has moved on from the last tick's millisecond, and
+ *     ticks once at the new value. wlj_tick's precondition is that now_ms advances by at least
+ *     1 between calls (Task 12 review 1, M-2): ticks repeated at one now_ms sum the battery
+ *     window without bound and wrap its uint32_t (480 000 rested 9000 mV ticks close as 52 mV,
+ *     not OK, where the Python reads 9000 mV). The core does not guard against it: the guard
+ *     would be policy the oracle lacks. So this loop never calls it twice at one now_ms. A
+ *     pass that overruns a millisecond is followed by one tick at the new time, not one per
+ *     millisecond missed: the core reads the gap itself (TICK_GAP_BOUND_MS, long_gap).
+ *   - The gate is sampled in the read. The IWDG is kicked right after the outputs are written,
+ *     before the status line and the persist, so the gate is never unread for longer than the
+ *     read, the tick and the write plus the IWDG timeout (iwdg.c, rule 1). Do not move the
+ *     kick after the persist (iwdg.c).
+ *   - The write waits for a fixed phase of the millisecond, WLJ_WRITE_PHASE_US after it begins,
+ *     and then writes CFG_PULSE_MCU and ARM_SW_MCU in one BSRR store. Written straight after
+ *     the tick, CFG_PULSE's edges would lag the millisecond by the read and the tick, whose
+ *     length varies (a tick that formats a 208-byte line and its CRC is longer than one that
+ *     does not; by how much is unmeasured), and that spread is J_edge, which clock.c's budget 2 holds to about
+ *     0.1 ms with an integer-millisecond recorder (wl_juicer/witness.py). At a fixed phase
+ *     J_edge is one poll of the timer, a few microseconds, while the read and the tick finish
+ *     before the phase; a pass that reaches it late is counted (wlj_pass_stats.late_writes).
+ *     The two pins stay in one store, so ARM and CFG never change apart: a CFG edge a moment
+ *     behind ARM could notch a HIGH on the witness line. The wait sits between the gate's
+ *     sample and the kick, so gate-sample-to-kick is at most the phase plus the write, inside
+ *     the 2.0 ms that iwdg.c's rule 1 holds.
+ *
+ * WHAT THE BENCH MUST SHOW (none of it can be shown off the board; the parent spec's Sec.12
+ * rows for firmware plan Task 13 name each, with its negative control):
+ *   - gate-sample-to-kick and kick-to-kick, with a GPIO toggle and a logic analyser over at
+ *     least 10 000 passes, persists and status lines included, in every state, armed included:
+ *     rule 1 needs gate-sample-to-kick under 27.0 ms (the pass budget holds 2.0), rule 2 every
+ *     kick-to-kick under 65.85 ms (the persist pass, 40.5 ms at Table 41's maxima, is its
+ *     worst case: Task 4 review 1, H-1);
+ *   - the deliberate hang (WLJ_DEBUG builds: wlj_debug_hang below), ten times: last gate sample
+ *     to ARM falling under 78 ms (77.97 ms at the slowest LSI) and over about 65.8 ms;
+ *   - late ticks while a frame plays (wlj_pass_stats below): fewer than 1 in 100 000. A tick
+ *     WLJ_FRAME_LATE_TICK_MS (2 ms) or more after the one before abandons the frame (rulings
+ *     F-R11a, F-R11c), so a box whose ticks are late in every lead never arms. A lead plus two
+ *     frames is about 8000 ticks: at 1 in 100 000 it passes with none 92 % of the time
+ *     ((1 - 1e-5)^8000), at 1 in 10 000 only 45 % (Task 12 review 1, M-3). The pass (read,
+ *     tick, write, report) plus interrupt latency must stay under 1 ms while a frame plays; the
+ *     core never persists while a frame plays, and Task 14's UART sends by interrupt or DMA and
+ *     never waits, which removes the two known blockers;
+ *   - CFG_PULSE's edges: J_edge, the spread of an edge's lag behind its millisecond within one
+ *     frame, against clock.c's budget 2 (about 0.1 ms with an integer-ms recorder), and
+ *     wlj_pass_stats.late_writes_in_frame, which must stay 0.
+ * The bench needs a spare pad toggled at the gate's sample and at the kick; none is assigned
+ * yet (Task 14's pins.h, with a test point).
+ */
+#include <stdint.h>
+
+#include "safe.h"
+#include "wlj_build_id.h"
+#include "wlj_core.h"
+
+#include "stm32g0xx.h"
+
+/* ---- the firmware's identity --------------------------------------------------------------
+ * "WLJFW1:" and WLJ_FW_VERSION (the Makefile's, which check-fw has refused unless the status line
+ * can carry it), NUL-padded to a fixed 40 bytes, in section .fw_id, which juicer.ld places at a
+ * fixed address. The flash script reads it from the ELF's symbol table. The status line's fw=
+ * is the same bytes: wlj_build_t.fw_version points into this array. */
+#define WLJ_FW_ID_PREFIX "WLJFW1:"
+#define WLJ_FW_ID_PREFIX_LEN (sizeof WLJ_FW_ID_PREFIX - 1u)
+
+__attribute__((used, section(".fw_id")))
+const char wlj_fw_id[WLJ_FW_ID_PREFIX_LEN + WLJ_FW_VERSION_MAX_LEN + 1u] =
+    WLJ_FW_ID_PREFIX WLJ_FW_VERSION;
+
+/* The generation this build announces (the Makefile's WLJ_BUILD_GENERATION, 0..7), not the
+ * core's WLJ_POLICY_GENERATION_RELEASE (Task 12 review 1, M-4). */
+static const wlj_build_t build = {
+    .policy_generation = WLJ_BUILD_GENERATION,
+    .fw_version = wlj_fw_id + WLJ_FW_ID_PREFIX_LEN,
+};
+
+/* VREFINT_CAL, the factory's VREFINT conversion at VDDA = 3.0 V, 30 C (DS12991 Rev 6 Table 6:
+ * 0x1FFF 75AA-75AB). Passed to wlj_init unfiltered: the core judges it (Task 5 review 1, H-1).
+ * Task 14's adc.c takes this over. */
+#define WLJ_VREFINT_CAL (*(const volatile uint16_t *)0x1FFF75AAu)
+
+/* The write's phase in each millisecond. The read and the tick must finish before it on every
+ * pass while a frame plays (the bench row counts the passes that do not); the kick, the report
+ * (a copy into the UART's buffer, Task 14) and the poll for the next millisecond fit in the
+ * 250 us after it. Task 14 sets the figure against the measured read. */
+#define WLJ_WRITE_PHASE_US 750u
+
+/* ---- bench counters, read over SWD -------------------------------------------------------- */
+/* passes; ticks WLJ_FRAME_LATE_TICK_MS or more after the one before (late); the longest gap
+ * between ticks; writes that reached WLJ_WRITE_PHASE_US late (late_writes). Each also counted
+ * over the passes in which a frame was playing (frame_ticks, late_in_frame,
+ * late_writes_in_frame): the bench's rates are those against frame_ticks. */
+typedef struct {
+    uint32_t passes;
+    uint32_t late;
+    uint32_t max_gap_ms;
+    uint32_t late_writes;
+    uint32_t frame_ticks;
+    uint32_t late_in_frame;
+    uint32_t late_writes_in_frame;
+} wlj_pass_stats_t;
+
+volatile wlj_pass_stats_t wlj_pass_stats;
+
+#if WLJ_DEBUG
+/* Bench only (parent spec Sec.12, the deliberate-hang row). Written to 1 over SWD while armed;
+ * the next pass hangs right after its kick, with no further kick and no tick, so the analyser
+ * times the last gate sample (the read) to the reset (ARM falling): the read, the tick, the
+ * write and the IWDG timeout. */
+volatile uint32_t wlj_debug_hang;
+/* Bench only (the negative controls of the gate-sample-to-kick and late-tick rows). Written
+ * over SWD; the next pass busy-waits that many milliseconds between the read and the tick, once,
+ * which lengthens its gate-sample-to-kick and makes the tick after it late. Over the IWDG
+ * timeout it ends in a reset. */
+volatile uint32_t wlj_debug_stall_ms;
+
+static void debug_stall(void)
+{
+    uint32_t stall = wlj_debug_stall_ms;
+    if (stall != 0u) {
+        wlj_debug_stall_ms = 0u;
+        uint32_t since = wlj_now_ms();
+        while ((uint32_t)(wlj_now_ms() - since) < stall) {
+        }
+    }
+}
+#endif
+
+/* ---- the C run-time ------------------------------------------------------------------------
+ * The vendored startup calls __libc_init_array before main. There is no libc and nothing to
+ * construct: juicer.ld asserts that .preinit_array and .init_array are empty. */
+void __libc_init_array(void);
+void __libc_init_array(void)
+{
+}
+
+/* ---- the pass ------------------------------------------------------------------------------ */
+static wlj_state_t state;
+static wlj_raw_t raw;
+static wlj_out_t out;
+
+/* Task 14 replaces this with wlj_read_raw(). Until then the pass reads no pin, and every input
+ * is the level that withholds ARM: the gate closed (0), no VREFINT conversion (0, so no battery
+ * reading and never battery_ok), and the tube-reset button released (1). This image cannot
+ * arm. */
+static void read_inputs(wlj_raw_t *r)
+{
+    r->abd_out = 0u;
+    r->float_sw = 0u;
+    r->bypass = 0u;
+    r->preset_samples = 0u;
+    r->vbat_raw = 0u;
+    r->vrefint_raw = 0u;
+    r->gate = 0u;
+    r->step_count = 0u;
+    r->tube_button = 1u;
+    r->queue_overflow = 0u;
+    r->pack_a_raw = 0u;
+    r->pack_b_raw = 0u;
+}
+
+/* The three pins the tick drives, in one store (BSRR: set in bits 0-15, reset in 16-31). Task
+ * 14 replaces this with wlj_write_out(). */
+static void write_outputs(const wlj_out_t *o)
+{
+    uint32_t high = 0u;
+    uint32_t low = 0u;
+    *(o->arm_sw_mcu ? &high : &low) |= WLJ_PB_ARM_SW_MCU;
+    *(o->cfg_pulse_mcu ? &high : &low) |= WLJ_PB_CFG_PULSE_MCU;
+    *(o->overflow_clr_mcu ? &high : &low) |= WLJ_PB_QUEUE_OVERFLOW_CLR_N_MCU;
+    GPIOB->BSRR = high | (low << 16);
+}
+
+static void note_pass(uint32_t gap_ms, bool write_on_phase, bool frame_playing)
+{
+    bool late = gap_ms >= WLJ_FRAME_LATE_TICK_MS;
+    wlj_pass_stats.passes++;
+    if (gap_ms > wlj_pass_stats.max_gap_ms) {
+        wlj_pass_stats.max_gap_ms = gap_ms;
+    }
+    if (late) {
+        wlj_pass_stats.late++;
+    }
+    if (!write_on_phase) {
+        wlj_pass_stats.late_writes++;
+    }
+    if (frame_playing) {
+        wlj_pass_stats.frame_ticks++;
+        if (late) {
+            wlj_pass_stats.late_in_frame++;
+        }
+        if (!write_on_phase) {
+            wlj_pass_stats.late_writes_in_frame++;
+        }
+    }
+}
+
+int main(void)
+{
+    wlj_safe_outputs();
+    wlj_clock_init();
+    wlj_time_init();
+    wlj_iwdg_start(); /* refuses to start, and never returns, unless its configuration took */
+
+    uint32_t last = wlj_now_ms();
+    /* No counter log until Task 15: the stored count is 0. */
+    wlj_init(&state, last, 0u, WLJ_VREFINT_CAL);
+
+    for (;;) {
+        uint32_t now;
+        do {
+            now = wlj_now_ms();
+        } while (now == last);
+        uint32_t gap = now - last;
+        last = now;
+        bool frame_playing = state.player.playing;
+
+        read_inputs(&raw);                     /* read: the gate is sampled here */
+#if WLJ_DEBUG
+        debug_stall();
+#endif
+        wlj_tick(&state, &raw, now, &build, &out);
+        bool on_phase = wlj_wait_for_phase(now, WLJ_WRITE_PHASE_US);
+        write_outputs(&out);                   /* write */
+        wlj_iwdg_kick();                       /* kick */
+        note_pass(gap, on_phase, frame_playing || state.player.playing);
+#if WLJ_DEBUG
+        if (wlj_debug_hang != 0u) {
+            for (;;) {
+            }
+        }
+#endif
+        /* report: out.report[0..out.report_len - 1] to the UART (Task 14) */
+        /* persist: out.persist_revs to the counter log when out.persist (Task 15) */
+    }
+}

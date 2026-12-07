@@ -1,0 +1,108 @@
+/* firmware/platform/g030/iwdg.c -- the independent watchdog (plan 2026-11-07 Task 13; ruling
+ * F-R13b).
+ *
+ * Why it exists. While the box is armed, a gate closure that opens and closes inside one stall
+ * between ticks is never read, and leaves a HIGH of its own width on the witness line: a Dose no
+ * core rule can undo (Task 2 review 1, M-5). The gate must never go unread for more than
+ * 103 ms, in any state, armed included. The platform alone closes it, by two rules (both MUST):
+ *
+ *   1. the longest gate-sample-to-kick, plus the IWDG timeout at the slowest LSI, plus one LSI
+ *      period, stays under 103 ms (counted from the gate's sample in the read step, not from
+ *      the tick: re-review 3, M3-1);
+ *   2. every kick-to-kick stays under the IWDG timeout at the fastest LSI, less one period.
+ *
+ * The figures (STM32G030 DS12991 Rev 6, confirmed for Task 13 Step 1):
+ *   - LSI, Table 39 (p.56): 29.5-34 kHz at VDD(min)-3.6 V, TA -40-85 C (31.04-32.96 kHz at
+ *     3.0 V, 30 C).
+ *   - IWDG, Table 63 (p.74): at a 32 kHz LSI, PR 3 (/32) gives 1.0 ms at RL 0 and 4096 ms at
+ *     RL 0xFFF, so timeout = 4 x 2^PR x (RL + 1) / f_LSI; "an uncertainty of one RC period".
+ *   - Flash, Table 41 (p.57): page (2 KB) erase tERASE 22.0 typ, 40.0 ms max; 64-bit program
+ *     tprog 85 typ, 125 us max. The persist pass (one wlj_log_append, possibly a rollover: one
+ *     erase and up to four programs, Task 15) blocks for at most 40.5 ms (Task 4 review 1, H-1).
+ *
+ * PR = 3 (/32), RL = 69:
+ *   timeout = 32 x 70 / 29.5 kHz = 75.93 ms (75.97 ms with the extra period),
+ *             32 x 70 / 34.0 kHz = 65.88 ms (65.85 ms less the period).
+ *   Rule 1: the kick comes right after the outputs are written (main.c: read, tick, write,
+ *     kick, report, persist), so gate-sample-to-kick is the read, the tick and the write:
+ *     2.0 ms on the budgets tests/test_supervisor_abandon.py holds (read 1.0, tick 0.5,
+ *     write 0.5). The gate is unread for at most 2.0 + 75.932 + 0.034 = 77.97 ms, about 25 ms
+ *     under 103.
+ *   Rule 2: kick-to-kick is at most the persist's 40.5 ms plus the rest of one pass, so rule 2
+ *     holds while the rest stays under 25.3 ms; the margin to 65.85 ms is the bench's to show.
+ *   The window: RL 46-92 at /32 for a 43.5 ms pass (44-92 at the 41.5 ms that
+ *     test_the_iwdg_keeps_the_gate_read_within_the_m5_bound holds); 69 sits in its middle.
+ *   Do not move the kick after the persist: that puts the persist between the sample and the
+ *     kick, 43.5 + 75.97 = 119.5 ms with RL 69.
+ *
+ * The reset values (RM0454 Rev 5 Sec.21.4.2-21.4.3, pp.639-640): IWDG_PR 0 (/4), IWDG_RLR
+ * 0xFFF, a timeout of 4 x 4096 / 29.5 kHz = 555 ms. A PR or RLR write that did not take (one
+ * without the 0x5555 key, which Sec.21.3.4 makes write-protect them) leaves those, and would
+ * reopen M-5 silently. So this file checks, before the first tick, that its configuration took
+ * effect (re-review 3, M3-2), and refuses to start if it did not. The update flags: IWDG_SR's
+ * PVU and RVU are "reset by hardware when the ... update operation is completed in the VDD
+ * voltage domain (takes up to five LSI cycles)" (Sec.21.4.4, p.641), 0.17 ms at 29.5 kHz; the
+ * register read-back is valid only once they are clear (Sec.21.4.2, 21.4.3 notes). The wait is
+ * bounded at 50 ms on the time base, which time.c starts before this.
+ *
+ * Once started, the IWDG cannot be stopped (Sec.21.3.1). DBG_IWDG_STOP (bit 12 of DBG_APB_FZ1,
+ * 0x4001 5808, RM0454 Sec.29.10.3) freezes it while a debugger halts the core; the firmware
+ * never sets it. OpenOCD's G0 configuration does, and the bit is reset only by a power-on reset,
+ * not a system reset: the parent spec's Sec.12 watchdog row clears it on purpose.
+ */
+#include <stdbool.h>
+
+#include "safe.h"
+
+#include "stm32g0xx.h"
+
+#define WLJ_IWDG_PR 3u   /* /32 */
+#define WLJ_IWDG_RL 69u
+#define WLJ_IWDG_UPDATE_BOUND_MS 50u
+
+#define WLJ_IWDG_KEY_START 0xCCCCu
+#define WLJ_IWDG_KEY_UNLOCK 0x5555u
+#define WLJ_IWDG_KEY_RELOAD 0xAAAAu
+
+/* Refuse to start: the outputs safe, then a halt that never kicks and never ticks. The IWDG,
+ * already started, resets the MCU at whatever timeout it holds, and start-up tries again. The
+ * box stays disarmed and sends no status line, so wl-xcon sees silence past 2500 ms and
+ * reports it dead. It never arms on an unchecked watchdog. */
+static void refuse_to_start(void)
+{
+    wlj_safe_outputs();
+    __disable_irq();
+    for (;;) {
+    }
+}
+
+void wlj_iwdg_start(void)
+{
+    IWDG->KR = WLJ_IWDG_KEY_START;
+#if WLJ_DEBUG_IWDG_NO_UNLOCK
+    /* Bench negative control only (parent spec Sec.12, the deliberate-hang row): PR and RLR
+     * stay write-protected, so the read-back below must refuse to start. */
+#else
+    IWDG->KR = WLJ_IWDG_KEY_UNLOCK;
+#endif
+    IWDG->PR = WLJ_IWDG_PR;
+    IWDG->RLR = WLJ_IWDG_RL;
+
+    uint32_t since = wlj_now_ms();
+    while ((IWDG->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) != 0u) {
+        if ((uint32_t)(wlj_now_ms() - since) >= WLJ_IWDG_UPDATE_BOUND_MS) {
+            refuse_to_start();
+        }
+    }
+    IWDG->KR = WLJ_IWDG_KEY_RELOAD;
+    bool took = (IWDG->PR & IWDG_PR_PR) == WLJ_IWDG_PR &&
+                (IWDG->RLR & IWDG_RLR_RL) == WLJ_IWDG_RL;
+    if (!took) {
+        refuse_to_start();
+    }
+}
+
+void wlj_iwdg_kick(void)
+{
+    IWDG->KR = WLJ_IWDG_KEY_RELOAD;
+}

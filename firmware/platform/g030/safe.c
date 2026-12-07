@@ -1,0 +1,51 @@
+/* firmware/platform/g030/safe.c -- the outputs' safe state (plan 2026-11-07 Task 13).
+ *
+ * Direct register access (R4). Until this runs, every pin is an analog input (DS12991 Rev 6
+ * Table 11 note: "Upon reset, all I/Os are set as analog inputs"; RM0454 Rev 5 Sec.6.4.1,
+ * GPIOx_MODER resets to 0xEBFF FFFF on port A and 0xFFFF FFFF elsewhere) and each output's
+ * 100 k pull-down on the sensors sheet sets its net's idle level: ARM_SW LOW. The levels below
+ * are those same idle levels, now driven.
+ */
+#include "safe.h"
+
+#include "stm32g0xx.h"
+
+/* MODER: two bits per pin, 01 general-purpose output. */
+static uint32_t moder_output(uint32_t moder, uint32_t pins)
+{
+    for (uint32_t pin = 0u; pin < 16u; ++pin) {
+        if (pins & (1u << pin)) {
+            moder = (moder & ~(3u << (2u * pin))) | (1u << (2u * pin));
+        }
+    }
+    return moder;
+}
+
+/* PUPDR: two bits per pin, 00 no pull. */
+static uint32_t pupdr_none(uint32_t pupdr, uint32_t pins)
+{
+    for (uint32_t pin = 0u; pin < 16u; ++pin) {
+        if (pins & (1u << pin)) {
+            pupdr &= ~(3u << (2u * pin));
+        }
+    }
+    return pupdr;
+}
+
+static void drive_low(GPIO_TypeDef *port, uint32_t pins)
+{
+    port->BRR = pins;                         /* data LOW first */
+    port->OTYPER &= ~pins;                    /* push-pull */
+    port->PUPDR = pupdr_none(port->PUPDR, pins);
+    port->MODER = moder_output(port->MODER, pins);
+    port->BRR = pins;                         /* and LOW again, whatever ran in between */
+}
+
+void wlj_safe_outputs(void)
+{
+    RCC->IOPENR |= RCC_IOPENR_GPIOAEN | RCC_IOPENR_GPIOBEN;
+    (void)RCC->IOPENR; /* the enable takes effect before the first GPIO access */
+    drive_low(GPIOB, WLJ_PB_ARM_SW_MCU | WLJ_PB_CFG_PULSE_MCU | WLJ_PB_QUIET_SW_MCU |
+                         WLJ_PB_QUEUE_OVERFLOW_CLR_N_MCU);
+    drive_low(GPIOA, WLJ_PA_PRESET_CLK_MCU | WLJ_PA_PRESET_LOAD_MCU);
+}
