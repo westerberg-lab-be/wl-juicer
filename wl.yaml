@@ -83,7 +83,7 @@ status:
     CRC-8, the 2500 ms silence rule, and the rule that attributes an arm to its announcement;
     wl-xcon's documents say neither how it timestamps a line nor how it aligns its clock with
     the witness record, so both are open items there; and the witness has no recorder yet (Ask
-    1 to wl-sync is undelivered, and wl-sync's J5B is unconnected at a49ee29). The VBAT string is 0.1 %, but its
+    1 to wl-sync is sent and unanswered, and wl-sync's J5B is unconnected at a49ee29). The VBAT string is 0.1 %, but its
     error budget failed
     at the 6.55 V cutoff (about 115 mV worst case against about 10 mV), so the owner
     raised the cutoff to 6.70 V, on at 6.90 V (ruling F-R17), with no hardware change;

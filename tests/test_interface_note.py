@@ -282,7 +282,7 @@ def test_the_note_states_where_the_witness_is_recorded_as_wl_sync_has_it():
                            re.S)[1])
     assert re.search(r"wl-sync `origin/main` `[0-9a-f]{7,}`", today)
     assert "`unconnected-(J5B-B_In-Pad3)`" in today and "netlist-contract.json" in today
-    assert "unconnected" in today and "Ask 1 is unanswered" in today
+    assert "unconnected" in today and "is unanswered" in today and "sent to wl-sync on 2026-12-07" in today
     attribution = flat(section(text, "Attributing an arm"))
     assert "whichever system records it" in attribution
     assert "(wl-sync)" not in attribution and "wl-sync `J5B`)" not in attribution

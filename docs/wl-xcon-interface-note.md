@@ -15,7 +15,7 @@ on `rig/task`). This note is what `wl-xcon` needs to read it.
 **Where the witness is recorded, today.** Nowhere yet. At wl-sync `origin/main` `a49ee29`
 (2026-12-07), `J5B`'s input is unconnected (`hardware/breakout/netlist-contract.json`, net
 `unconnected-(J5B-B_In-Pad3)`; `hardware/breakout/panel-elevations.md` labels `J5B` a spare),
-and Ask 1 is unanswered: main-plan Task 0's hand-over has not happened. Below, "the witness
+and Ask 1, sent to wl-sync on 2026-12-07, is unanswered. Below, "the witness
 record" means the record of whichever system ends up recording the line.
 
 **Why now:** the firmware that sends the line is written and host-tested (plan
