@@ -204,9 +204,20 @@ input convention, and at that value our LOW is not reliably a LOW.
 >   `[reward_witness_pullup]` counts their LVC541 and BAT54S leakage too (7 µA more, 50 µA in all)
 >   and gets 2.38 V, still 0.23 V over.
 > - **Our two requirements on the recorder.** A HIGH bias: met (the 15 kΩ pull-up to +3V3).
->   J_edge + r_rec ≤ 0.6 ms: met by design on the ~1 µs resolution, to be confirmed when bring-up
->   measures it on the real recorder. The timing requirement was sent to `wl-sync` as an addendum
->   to this note on 2026-12-07; it is not in the text above.
+>   J_edge + r_rec ≤ 0.6 ms: met by design on the ~1 µs resolution, to be confirmed when GPIO18
+>   logging lands and at bench bring-up on the real recorder.
+
+
+**Addendum, sent to `wl-sync` on 2026-12-07: the recorder's timing requirement.** Whatever records
+the witness (`J5B`'s channel, or the Intan or NI input had Ask 1 fallen back) must timestamp it
+finely enough that **J_edge + r_rec ≤ 0.6 ms on a 100 ms field gap**. The exact figure is
+0.615 ms, from the parent spec's §12 row "CFG_PULSE's edges keep their widths". J_edge is the
+box's own edge jitter (firmware plan Task 13); r_rec is the recorder's resolution on a measured
+duration. A recorder that floors both edges to a 1 ms tick fails it: r_rec is then up to 1 ms on
+a duration, and a correct frame reads unreadable. We asked for `J5B`'s resolution. **`wl-sync`'s
+answer, a statement from `wl-sync`'s session (their repository does not state it for GPIO18):**
+about 1 µs, by design, from the PIO `tick_us`. To be confirmed when GPIO18 logging lands and at
+bench bring-up.
 
 ---
 
