@@ -88,9 +88,17 @@ status:
     shell through a net tie, with single BAT54 reverse clamps and, after review, a
     shell-referenced TVS per line (ruling R-L62); both optocouplers are Rank GB, the
     rank guaranteed at the input's 1 mA (R-L61); topology and orientation tests and an
-    ngspice bench hold it, and wl-sync's witness pull-up is bounded at 4.7 kOhm or
-    more, 10 kOhm recommended (ruling R-L64), from a worst case at the box's 66 C
-    interior limit held 0.15 V under wl-sync's 0.8 V V_IL with 86 mV to spare. Step 9g
+    ngspice bench hold it. Step 9h made wl-sync's witness pull-up a range, 10-47 kOhm
+    to +5V or 10-18 kOhm to +3V3, a requirement (rulings R-L65, R-L70, R-L70a): with
+    Toshiba's one published ageing figure (CTR halved over ten years) the hot worst case holds 0.15 V under wl-sync's 0.8 V V_IL with
+    139 mV to spare (a design figure, not a guarantee), where 4.7 kOhm is no longer
+    covered. It made the input's two resistors 1 % parts, so the kiosk's bounded drive is
+    0.613 mA, 1.23x the 0.5 mA per-board screen (R-L66), published the BNC loops'
+    designators as a checked map, and read Toshiba's Sep 2026 TLP291(SE data sheet: no
+    figure the design relies on changed. Its fix round (R-L69) holds the released witness
+    line to the kiosk's 44 uA leakage budget at 66 C, measured on every board, because no
+    data-sheet row closes it (an open cross-repo risk with wl-touchtrain; about 18 uA on
+    the vendors' reference curves). Step 9g
     (ruling R-L63) hardened the battery path against what a power-path verification found:
     Q1 is soft-started through an RC on its gate (switch-on inrush about 1.3 A, was 58-85 A;
     off about 20 ms after the switch), and a Schottky from GND to each fused pack node holds

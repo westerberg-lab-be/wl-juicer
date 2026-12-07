@@ -98,8 +98,31 @@ idle state is LOW (we actively sink it) and every fault condition — including 
 is HIGH on this line. The direction matters: a bias toward LOW would be worse than none at all,
 since it would make an unplugged cable read as a healthy, armed line instead of a fault,
 silently defeating the one property this ask exists to buy. Placement is yours to choose, and
-so is the value, **as long as it is 4.7 kΩ or more; we recommend 10 kΩ** — your 10 kΩ on
-`RWD_BTN` would do. (Raised from 3.3 kΩ on 2026-12-06; see below.)
+so is the value, **as long as it is in the range for the rail you pull up to — a requirement:
+10 kΩ to 47 kΩ to +5V, or 10 kΩ to 18 kΩ to +3V3** — your 10 kΩ on `RWD_BTN` would do on
+either. (Raised from 3.3 kΩ to 4.7 kΩ, 10 kΩ recommended, on 2026-12-06, and to a
+10 kΩ requirement in Step 9h, once our coupler's ageing was counted; the 47 kΩ ceiling was
+added in Step 9h's fix round, 2026-12-07, and made rail-specific the same day. Both are
+explained below.)
+
+*Why the ceiling (added 2026-12-07).* When our box releases the line — a dose in progress, a
+fault, the box off — your pull-up has to hold it above your LVC541's V_IH of 2.0 V against
+whatever leaks into our side of the line: our coupler's dark current, a reverse clamp and a
+TVS, all of which grow when the box is hot. The one receiver already built, `wl-touchtrain`'s,
+allows us **44 µA** of that at our 66 °C interior limit, and we hold every board to it.
+Against your threshold, with the same 0.15 V guard band as the LOW, the ceiling depends on the
+rail the pull-up goes to, so the requirement names both:
+
+| Pull-up rail (5 % low, assumed) | 44 µA allows | Ceiling (E12 below) | HIGH at the ceiling, 44 µA leaking |
+|---|---|---|---|
+| +5V, 4.75 V | (4.75 − 2.15) V / 44 µA ≈ 59 kΩ | **47 kΩ** | 2.68 V |
+| +3V3, 3.135 V | (3.135 − 2.15) V / 44 µA ≈ 22.4 kΩ | **18 kΩ** | 2.34 V (22 kΩ would leave 17 mV over V_IH + guard) |
+
+Your inbound clamp's high side is +5V and your LVC541 runs on +3V3 (an LD1117S33 from +5V,
+`gen_breakout_power.py`), so either rail is a natural choice; 47 kΩ to +3V3 would leave 1.07 V,
+below V_IH. At 10 kΩ the same margin would take ≈ 260 µA (+5V) or ≈ 99 µA (+3V3) of leakage
+to use up, so the floor is set by our LOW and the ceiling by our released HIGH. (We take your
+rails 5 % low; your documents do not record the LD1117's tolerance.)
 
 *Why the floor (added 2026-12-06; worst case added the same day, after review).* Our LOW is
 an optocoupler's phototransistor sinking your pull-up through two 100 Ω resistors in
@@ -110,23 +133,29 @@ LVC541's pin is the phototransistor's saturation voltage plus the line current t
 figure your own `gen_breakout_taskpc_digital.py` note cites. We hold it to **≤ 0.65 V**, a
 0.15 V guard band below that.
 
-| Your pull-up | Worst case, 25 °C | Worst case, 66 °C | Typical, 25 °C |
-|---|---|---|---|
-| 10 kΩ (recommended) | 0.40 V | 0.46 V | 0.22 V |
-| 4.7 kΩ (the floor) | 0.505 V | 0.564 V | 0.32 V |
-| 3.3 kΩ (below the floor) | 0.59 V | 0.645 V | 0.40 V |
-| 1 kΩ | 1.14 V — **not a LOW** | — | 0.94 V |
+| Your pull-up | Worst case, 25 °C | Worst case, 66 °C | Aged ten years, 66 °C | Typical, 25 °C |
+|---|---|---|---|---|
+| **10 kΩ (the floor)** | 0.40 V | 0.46 V | 0.51 V | 0.22 V |
+| 4.7 kΩ (below the floor) | 0.505 V | 0.564 V | 1.9 V — **not a LOW** | 0.32 V |
+| 3.3 kΩ (below the floor) | 0.59 V | 0.645 V | — | 0.40 V |
+| 1 kΩ | 1.14 V — **not a LOW** | — | — | 0.94 V |
 
-At the 4.7 kΩ floor the hot worst case is 86 mV inside our 0.65 V requirement and 236 mV under
-your 0.8 V threshold; at 10 kΩ, 192 mV and 342 mV. At 3.3 kΩ the hot case cleared 0.65 V by
-5 mV on a scaled curve, which is why the floor is 4.7 kΩ.
+At the 10 kΩ floor the aged, hot worst case is 139 mV inside our 0.65 V requirement and 289 mV
+under your 0.8 V threshold. The aged column is why the floor is 10 kΩ: our coupler's LED is on
+whenever the box is armed and idle, its current transfer ratio falls with use, and Toshiba's
+one published ageing figure (CTR halved over ten years, application note AKX00788 p.12, from
+a life test at 20 mA and 25 °C) leaves it able to sink about 0.71 mA when hot. That is a
+design figure, not a guarantee: Toshiba's saturated-CTR guarantee (30 % at VCE 0.4 V, at 1 mA
+for Rank GB and at 8 mA for every rank) × the application note's generic ageing factor × a
+reference temperature curve. 10 kΩ asks at most 0.48 mA of that (1.46×); 4.7 kΩ asks 1.0 mA,
+more than that figure, so its LOW is no longer covered. (At 3.3 kΩ even the unaged hot case
+cleared 0.65 V by only 5 mV, which is why the floor first rose to 4.7 kΩ.)
 
 The worst case takes the coupler's saturation voltage at its data-sheet guarantee (0.3 V,
 Toshiba TLP291, Rank GB), our weakest LED drive and your pull-up rail 5 % high; it assumes
 your pull-up sits on the LVC541 side of your 100 Ω, the conservative placement. Toshiba states
 that guarantee at 25 °C; the 66 °C column — our box's interior limit — scales it by
-Toshiba's temperature reference curves, so at that limit the 0.15 V guard band is all the
-margin left at 3.3 kΩ, and 86 mV more than that at 4.7 kΩ. At 1 kΩ the
+Toshiba's temperature reference curves, and the aged column adds the ageing above. At 1 kΩ the
 two 100 Ω alone would drop ~0.84 V. An earlier version of this note offered your 1 kΩ
 frame-time input as a reference point; **that suggestion is withdrawn** — it was never an
 input convention, and at that value our LOW is not reliably a LOW.
@@ -168,7 +197,7 @@ someone reading two similarly-named signals and guessing which is which.
 ## Summary
 
 1. **Wire `J5B` to an inbound channel** — 100 Ω + BAT54S clamp + LVC541 + buffer, same as any
-   other `wl-sync` input, plus **a bias resistor of 4.7 kΩ or more (10 kΩ recommended) pulling that channel
+   other `wl-sync` input, plus **a bias resistor (a requirement: 10–47 kΩ to +5V, or 10–18 kΩ to +3V3) pulling that channel
    HIGH**, which no standard input currently has — for our witness line. If no channel is free, we'll use a spare
    Intan/NI input instead, at the cost of co-location only.
 2. **Make the manual reward one-shot emit a configurable burst**, default 4 edges, with at

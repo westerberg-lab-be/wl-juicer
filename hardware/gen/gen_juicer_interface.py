@@ -27,8 +27,8 @@ Three stages, matching the brief's own step numbering:
 
   3. THE ISOLATED OUTPUT DRIVER: a second opto, wired so the armed-idle state actively
      SINKS the witness line to J2's own shell (CHASSIS), never to GND -- wl-sync's own
-     external pull-up (which this design must ask wl-sync to add, at 4.7 kOhm or more, 10
-     kOhm recommended -- ruling R-L64;
+     external pull-up (which this design must ask wl-sync to add, at 10k to 47k to +5V or
+     10k to 18k to +3V3 -- a requirement, rulings R-L65, R-L70, R-L70a;
      their standard inbound channel has none) is what turns a dead
      or unplugged box into a recorded FAULT rather than silence. See
      _place_output_driver()'s own docstring.
@@ -89,6 +89,7 @@ exactly as gen_juicer_power.py does.
 import re
 from pathlib import Path
 
+from bnc_designators import check_generated
 from kicad_sch import (
     Sch, find_max_refs, find_root_uuid, find_sheet_instance_path, pin_pos, write_project_stub,
 )
@@ -240,12 +241,17 @@ Y_NOTE8 = GRID(13 * ROW_PITCH)  # Step 9f: the isolation boundary
 NOTE_DY = GRID(5.08)
 
 
-def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> None:
+def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> float:
     """One multi-line documentation note -- Sch.text() forbids embedded newlines, so a
     paragraph is one call per line, stacked at NOTE_DY -- same convention as
-    gen_juicer_power.py's own note_block()."""
+    gen_juicer_power.py's own note_block(). Returns the y at which the next note may start:
+    one blank row below this note's last line (gen_juicer_sensors.py's convention).
+    _place_annotations() starts each note at max(its Y_NOTEn slot, that y), so a note that
+    outgrows its ROW_PITCH band pushes the ones below it down instead of overprinting them
+    (Step 9h review 1, M-4: NOTE1 had grown into NOTE2, and NOTE2/6/7 into the next)."""
     for i, line in enumerate(lines):
         sch.text(line, x, y0 + i * NOTE_DY)
+    return GRID(y0 + (len(lines) + 1) * NOTE_DY)
 
 
 # ---------------------------------------------------------------------------
@@ -338,7 +344,7 @@ def shell_tvs(sch, x, y, net_line, net_rtn):
         (the 74HCT32's VCC maximum; wl-sync's pull-up rail is +5 V);
       * IEC 61000-4-2: rated +-8 kV contact, the level spec Sec.7.5 ES-001 names;
       * leakage: <= 2 uA at VWM = 8 V, so no more at the lines' <= 5.5 V. Against the
-        input LED's 1.03 mA (0.68 mA at the kiosk) that is <= 0.3 %; on the witness it
+        input LED's 1.03 mA (0.613 mA at the kiosk) that is <= 0.33 %; on the witness it
         adds <= 2 uA to the pull-up's load while HIGH and nothing measurable while LOW
         (hardware/spice/bnc_loops.py models it as 2 uA at 5.5 V);
       * capacitance: 1.0 pF typical (no maximum is published). Against R1/R8's 100 ohm
@@ -499,12 +505,14 @@ def _place_input_chain(sch, refs):
     tested, at the operating point -- and REWARD_IN_RAW sits at <= 0.3 V, under the
     74HCT14's VT- minimum of 0.5 V at VCC 4.5 V (TI SCLS225G). (Rank Y has no row below
     IF = 5 mA; that is what an earlier version of this docstring read as "nothing is
-    guaranteed for any rank", which was wrong for GB.) The kiosk's guaranteed worst-case
-    drive (wl-touchtrain: 74AHCT1G126 VOH 3.8 V at -8 mA) gives 0.68 mA, where the same
-    50 uA needs CTR >= 7.4 %: the 1 mA guarantee does not reach that far, but 30 % at 1 mA
-    against 7.4 % at 0.68 mA is a short extrapolation, and spec Sec.12's per-board row
-    CONFIRMS it on every board (REWARD_IN must switch at <= 0.5 mA, at ambient and at the
-    hot soak).
+    guaranteed for any rank", which was wrong for GB.) The kiosk's bounded worst-case
+    drive (wl-touchtrain: 74AHCT1G126 VOH 3.8 V at -8 mA; VF 1.4285 V; its 100 ohm and
+    R1/R2 at +1 %, which is why R1/R2 are 1 % parts, ruling R-L66) gives 0.613 mA
+    (hardware/spice/bnc_loops.py I_kiosk_bounded), where the same 50 uA needs CTR >= 8.2 %:
+    the 1 mA guarantee does not reach that far, but 30 % at 1 mA against 8.2 % at 0.613 mA
+    is a short extrapolation, and spec Sec.12's per-board row CONFIRMS it on every board
+    (REWARD_IN must switch at <= 0.5 mA, at ambient and at the hot soak; 0.613 mA is 1.23x
+    that).
 
     U2 (74xx:74HC14, unit 1 only carries real work): REWARD_IN_RAW -> REWARD_IN [contract
     net]. 74HCT14 has no distinct installed symbol (checked directly, same situation
@@ -537,10 +545,14 @@ def _place_input_chain(sch, refs):
 
     fb1 = two_pin(sch, "Device", "FerriteBead", "FB", "600R@100MHz (0603, general EMI)",
                   X_FB1, Y_FB1, "RWD_IN_BNC", "RWD_IN_L", footprint=FOOTPRINT_FERRITE)
-    r1 = two_pin(sch, "Device", "R", "R", "100", X_R1, Y_R1, "RWD_IN_L", "RWD_IN_PROT", footprint=FOOTPRINT_R)
+    # STEP 9h (ruling R-L66): the input's two resistors are 1 % parts, and the Value says so
+    # (part-selection Sec.10.5's precedent for a tolerance the design relies on). The
+    # kiosk's bounded drive, 0.613 mA (spec Sec.4.1; hardware/spice/bnc_loops.py
+    # I_kiosk_bounded), takes both at +1 %; a 5 % part would put it at ~0.59 mA.
+    r1 = two_pin(sch, "Device", "R", "R", "100 1%", X_R1, Y_R1, "RWD_IN_L", "RWD_IN_PROT", footprint=FOOTPRINT_R)
     d1 = reverse_clamp(sch, X_D1, Y_D1, "RWD_IN_PROT", RWD_RTN)
     tvs1 = shell_tvs(sch, X_TVS1, Y_TVS1, "RWD_IN_PROT", RWD_RTN)
-    r2 = two_pin(sch, "Device", "R", "R", "3.6k", X_R2, Y_R2, "RWD_IN_PROT", "RWD_LED_A", footprint=FOOTPRINT_R)
+    r2 = two_pin(sch, "Device", "R", "R", "3.6k 1%", X_R2, Y_R2, "RWD_IN_PROT", "RWD_LED_A", footprint=FOOTPRINT_R)
     # STEP 9f (ruling R-L60): the LED's cathode returns to J1's own shell through RWD_RTN
     # and NT1, never to GND. The phototransistor (pins 3-4) is the internal side.
     u1 = place_tlp291(sch, X_U1, Y_U1, "RWD_LED_A", RWD_RTN, "GND", "REWARD_IN_RAW")
@@ -709,20 +721,34 @@ def _place_output_driver(sch, refs):
     margin. Rank GB (ruling R-L61) guarantees CTR >= 100 % at IF = 5 mA, VCE = 5 V (Toshiba
     TLP291 data sheet 2014-09-22, p.2), so U4 can sink several mA; what sets the LOW is
     saturation, and p.4 guarantees VCE(sat) <= 0.3 V at IC = 2.4 mA, IF = 8 mA (every rank)
-    and at IC = 0.2 mA, IF = 1 mA (Rank GB). U4 runs between those points (IC <= 1.5 mA at
-    IF ~6.5-8.1 mA, IC/IF <= 0.23, deeper in saturation than the all-rank point's 0.30), so
-    0.3 V is the worst case used -- an interpolation of two guarantees, said as one.
-    STEP 9f BOUND ON THAT PULL-UP (spec Sec.2.3; ruling R-L64): >= 4.7 kOhm, 10 kOhm
-    recommended. The LOW at wl-sync's pin is
+    and at IC = 0.2 mA, IF = 1 mA (Rank GB). At the 10k floor U4 runs between those points
+    (IC <= 0.49 mA at IF ~6.3-8.1 mA, IC/IF <= 0.08, far deeper in saturation than either
+    point's 0.30 or 0.20), so 0.3 V is the worst case used -- an interpolation of two
+    guarantees, said as one. AGEING (ruling R-L65): the forced ratio has to survive ten
+    years' CTR loss. Toshiba publishes one ageing figure, Dt = 0.5 for 44,000 h at a 50 %
+    working ratio (application note AKX00788 Rev.3.0, p.12, a generic example drawn from its
+    Fig. 2.14, a life test at IF = 20 mA, Ta = 25 C; U4 runs at 6.3-8.1 mA, up to 66 C).
+    Saturated CTR >= 30 % at VCE 0.4 V (Rank GB at IF = 1 mA; the all-rank row at
+    IF = 8 mA) x 6.3 mA x Dt 0.5 x 0.75 at 66 C (p.7 IC-Ta) gives 0.71 mA -- a design
+    figure, not a guarantee: a saturated-CTR guarantee x an application note's generic Dt
+    x a reference curve (AKX00788 p.16's method, temperature counted once). 10k asks
+    <= 0.49 mA (1.46x; it tolerates Dt down to 0.34), 4.7k asks 1.0 mA, more than that
+    figure, so its LOW is no longer covered.
+    STEP 9h BOUND ON THAT PULL-UP (spec Sec.2.3; rulings R-L65, R-L70, R-L70a): 10k to 47k
+    to +5V, or 10k to 18k to +3V3, a requirement. The ceiling: released, less the kiosk's
+    44 uA leak budget, 47k from 4.75 V leaves 2.68 V and 18k from 3.135 V leaves 2.34 V, over
+    V_IH 2.0 V + 0.15 V (limits 59k and 22.4k; bnc_loops cases Z and Z3).
+    The LOW at wl-sync's pin is
     VCE(sat) plus the line current through the two series 100 ohms (wl-sync's and R8),
     held to <= 0.65 V: wl-sync's SN74LVC541A V_IL max 0.8 V less a 0.15 V guard band.
-    WORST CASE (hardware/spice/bnc_loops.py W1/W2: VCE(sat) 0.3 V, 6.3 mA drive, pull-up
-    rail 5.25 V), AT 25 C, where p.4 states the guarantee: 0.505 V at the 4.7k floor (145 mV
-    under 0.65 V, 295 mV under V_IL), 0.399 V at 10k (251 / 401 mV). At the box's 66 C
-    interior limit (spec Sec.5), scaled by p.7's reference curves (VCE(sat) x1.20, IC
-    x0.75), W4/W5: 0.564 V at 4.7k (86 / 236 mV), 0.458 V at 10k (192 / 342 mV). The bound
-    was 3.3k until R-L64; at 66 C it cleared 0.65 V by 5 mV (0.645 V), too thin. TYPICAL
-    (p.7's reference VCE(sat) curve, ~0.13 V): 0.32 V at 4.7k, 0.22 V at 10k. At 1k the line asks
+    WORST CASE (hardware/spice/bnc_loops.py W2: VCE(sat) 0.3 V, 6.3 mA drive, pull-up rail
+    5.25 V), AT 25 C, where p.4 states the guarantee: 0.399 V at the 10k floor (251 mV under
+    0.65 V, 401 mV under V_IL). At the box's 66 C interior limit (spec Sec.5), scaled by
+    p.7's reference curves (VCE(sat) x1.20, IC x0.75), W5: 0.458 V (192 / 342 mV). Aged as
+    well (W6: the 0.71 mA sink above at VCE 0.40 V): 0.511 V (139 / 289 mV). The floor was
+    3.3k until R-L64 (0.645 V hot, 5 mV inside) and 4.7k until R-L65 (unaged 0.505 V /
+    0.564 V hot, but aged at 66 C the LOW is no longer covered: 1.9 V, case Y). TYPICAL (p.7's
+    reference VCE(sat) curve, ~0.13 V): 0.22 V at 10k. At 1k the line asks
     ~4.2 mA and the two 100 ohms alone drop ~0.84 V, past V_IL whatever the rank; the
     bench gives 0.94 V typical, 1.14 V worst. The 1k precedent is struck. Continuous
     dissipation (~8.1mA x ~1.3V =~ 11mW in the LED, ~31mW in R7) is comfortably inside a
@@ -802,7 +828,8 @@ def _place_annotations(sch, r):
     gen_juicer_power.py's own _place_annotations() docstring establishes for its two
     verbatim blocks.
     """
-    note_block(sch, [
+    y = Y_NOTE1
+    y = note_block(sch, [
         "STEP 1 -- INPUT LED CURRENT: (5V - 1.2V) / (3600 + 100) ohm = 1.03 mA.",
         "103 mV dropped across the 100 ohm series R (R1); ~4.9 kOhm equivalent DC load",
         "presented to wl-sync's own R203.",
@@ -825,17 +852,19 @@ def _place_annotations(sch, r):
         "VCE(sat) <= 0.3V at IC=0.2mA, IF=1mA -- 6x the 4.9% needed, production-tested,",
         "and the Schmitt input sits under the 74HCT14's 0.5V VT- minimum. (Rank Y has no",
         "row below IF=5mA; it is why this note once said nothing was guaranteed.)",
-        "The kiosk's guaranteed worst-case drive (74AHCT1G126 VOH 3.8V) gives 0.68mA,",
-        "where the same 0.050mA needs CTR>=7.4%: below the 1mA guarantee, a short",
-        "extrapolation from 30%. Spec Sec.12's per-board row CONFIRMS it on every board:",
-        "REWARD_IN must switch at <= 0.5mA of LED current, at ambient and at the hot soak.",
+        "The kiosk's bounded worst-case drive (74AHCT1G126 VOH 3.8V, VF 1.4285V, R1/R2",
+        "and its 100R at +1%) gives 0.613mA (bnc_loops.py I_kiosk_bounded), where the",
+        "same 0.050mA needs CTR>=8.2%: below the 1mA guarantee, a short extrapolation",
+        "from 30%. R1/R2 ARE 1% PARTS for this (ruling R-L66; at 5%, ~0.59mA). Spec",
+        "Sec.12's per-board row CONFIRMS it on every board: REWARD_IN must switch at",
+        "<= 0.5mA of LED current, at ambient and at the hot soak (0.613mA is 1.23x).",
         "If a board ever fails that row, the fix is a logic-output opto",
         "(HCPL-0201/-0211/-2201/6N137 class, all installed in Isolator), not a bigger R3.",
         "TURN-OFF: ~2ms into R3's 100k (p.7 reference curve; turn-on ~2us), so commands",
         "need >= 5ms LOW between them or two merge into one (spec Sec.3.1).",
-    ], X_NOTE, Y_NOTE1)
+    ], X_NOTE, max(Y_NOTE1, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "PANEL CONVENTION: series R + clamp at every panel pin (this board's own house",
         "rule; since Step 9f the BNC clamps are single BAT54s to the loop's own shell,",
         "NOTE8). BNC shells bond to CHASSIS, never GND -- the 360 degree shield bond",
@@ -866,18 +895,18 @@ def _place_annotations(sch, r):
         "the common-mode measure, and must not be read as one. A series part sitting where",
         "a reader expects the CM measure is worse than no part: it makes the board look",
         "like it addresses a mechanism it cannot touch.",
-    ], X_NOTE, Y_NOTE2)
+    ], X_NOTE, max(Y_NOTE2, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "BNC FOOTPRINT: Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical (Amphenol",
         "RF 112404) ONLY. Never BNC_PanelMountable_Vertical -- its pad 2 is a 15.24mm ring",
         "around a 9.65mm drill sitting outside its own courtyard, and put a hole through",
         "two op-amps on a sibling project (wl-shook/docs/wl-sync-bnc-warning.md).",
         "tests/test_footprint.py enforces this project-wide as a permanent negative",
         "control.",
-    ], X_NOTE, Y_NOTE3)
+    ], X_NOTE, max(Y_NOTE3, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "LAYOUT CONSTRAINT FOR TASK 12 (verbatim):",
         "\"Each BAT54S sits within 10 mm of the connector it protects, with at least two",
         "ground vias within 3 mm of its ground pad. At 8 kV IEC 61000-4-2 the strike is",
@@ -890,9 +919,9 @@ def _place_annotations(sch, r):
         "SUPERSEDED BY SPEC Sec.7.5 ES-001/ES-002 AS AMENDED: no ground vias at these",
         "clamps; each anode reaches its own BNC's shell through its return net and net",
         "tie, short and wide, and stitching within 10mm of a BNC is CHASSIS-only (NOTE8).",
-    ], X_NOTE, Y_NOTE4)
+    ], X_NOTE, max(Y_NOTE4, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "STEP 2 -- THE WITNESS MULTIPLEXER, the sheet's most important part. U3",
         "(74HC157-class 2:1 mux): WITNESS_OUT = ARM ? DOSE_PULSE : CFG_PULSE (S=ARM,",
         "I0a=CFG_PULSE, I1a=DOSE_PULSE, Za=WITNESS_OUT).",
@@ -902,9 +931,9 @@ def _place_annotations(sch, r):
         "and the supervisor's driver is disconnected. The supervisor can say what the box",
         "IS and never that it DELIVERED. That property is enforced here, by this mux, not",
         "by firmware discipline. Do not add a software path to this net.\"",
-    ], X_NOTE, Y_NOTE5)
+    ], X_NOTE, max(Y_NOTE5, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "STEP 3 -- THE ISOLATED OUTPUT DRIVER (U4): the armed idle state must actively",
         "SINK the witness line.",
         "",
@@ -923,18 +952,22 @@ def _place_annotations(sch, r):
         "convention -- a false generalisation this design corrected before, not after,",
         "asking wl-sync for the fix (see docs/wl-sync-interface-note.md Sec.2).",
         "",
-        "THE PULL-UP MUST BE >= 4.7 kOhm, 10 kOhm RECOMMENDED (Step 9f; ruling R-L64;",
-        "spec Sec.2.3). The LOW at wl-sync's pin",
+        "THE PULL-UP MUST BE 10k-47k TO +5V, OR 10k-18k TO +3V3 -- A REQUIREMENT",
+        "(Step 9h; rulings R-L65, R-L70, R-L70a; spec Sec.2.3). The LOW at wl-sync's pin",
         "is U4's VCE(sat) (<= 0.3V, TLP291 p.4) plus the line current through two 100R",
         "(wl-sync's and this sheet's). Held to <= 0.65V: wl-sync's LVC541 V_IL max 0.8V",
-        "less a 0.15V guard band. Worst case at 25C (where Toshiba states VCE(sat)):",
-        "0.505V at 4.7k, 0.40V at 10k (hardware/spice/bnc_loops.py W1/W2). At the box's",
-        "66C interior limit, scaled by p.7's curves (W4/W5): 0.564V at 4.7k (86mV under",
-        "0.65V, 236mV under V_IL), 0.458V at 10k (192mV / 342mV). The floor was 3.3k",
-        "until R-L64: 0.645V hot, 5mV inside. At 1k the two 100R alone drop ~0.84V.",
-    ], X_NOTE, Y_NOTE6)
+        "less a 0.15V guard band. At 10k (hardware/spice/bnc_loops.py): 0.40V worst at",
+        "25C (W2), 0.458V scaled to the 66C interior limit (W5), 0.511V aged ten years",
+        "at 66C (W6; Toshiba AKX00788 p.12, Dt 0.5: an aged sink of 0.71mA, a design",
+        "figure, not a guarantee; 10k asks 0.48mA, 1.46x). 4.7k (the floor until R-L65)",
+        "asks 1.0mA: aged, its LOW is no longer covered.",
+        "The floor was 3.3k until R-L64. At 1k the two 100R alone drop ~0.84V.",
+        "The ceiling (R-L70, R-L70a): released, less the kiosk's 44uA leakage budget at 66C,",
+        "47k from 4.75V leaves 2.68V (limit 59k) and 18k from 3.135V leaves 2.34V (limit",
+        "22.4k), over V_IH 2.0V + 0.15V. 47k to +3V3 would leave 1.07V: not a HIGH.",
+    ], X_NOTE, max(Y_NOTE6, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "THIS BUILD IS INCOMPLETE: Task 9 (sequencer) does not exist yet, so",
         "DOSE_PULSE and CFG_PULSE are undriven in this commit. Same situation",
         "gen_juicer_power.py's own QUIET/Q3_GATE faced against Task 7 -- same fix, weak",
@@ -968,9 +1001,9 @@ def _place_annotations(sch, r):
         "only, NOT the common-mode measure. See NOTE2 (FIX ROUND 1): design spec Sec.7.5's",
         "own \"common-mode choke\" ask was wrong as a board part; CM suppression on this",
         "line is a clip-on ferrite on the assembled cable, a BOM item, not a symbol here.",
-    ], X_NOTE, Y_NOTE7)
+    ], X_NOTE, max(Y_NOTE7, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         f"NOTE8 -- THE ISOLATION BOUNDARY RUNS THROUGH {r['input_opto']} AND {r['output_opto']} "
         f"(Step 9f, ruling R-L60).",
         f"CABLE SIDE, CHASSIS-referenced, touching neither +5V nor GND: {r['input_bnc']}/"
@@ -1005,7 +1038,7 @@ def _place_annotations(sch, r):
         "SWD header. tests/test_isolation_boundary.py checks it as topology. (The other",
         "notes on this sheet use the generator's local names -- U1/U4, D1/D2, J1/J2 --",
         "which are not the placed references; this note uses the placed ones.)",
-    ], X_NOTE, Y_NOTE8)
+    ], X_NOTE, max(Y_NOTE8, y))
 
 
 def build() -> tuple[Sch, dict]:
@@ -1085,6 +1118,9 @@ def net_ties_out_of_bom(rendered: str, expected: int) -> str:
 
 def main():
     sch, refs = build()
+    # Step 9h (ruling R-L66): the BNC loops' designators are published
+    # (hardware/gen/bnc_designators.py); refuse to write a sheet that moved any of them.
+    check_generated("interface", refs)
     rendered = net_ties_out_of_bom(sch.render(paper="A2"), expected=2)
     self_check(rendered)
     OUT.mkdir(parents=True, exist_ok=True)
