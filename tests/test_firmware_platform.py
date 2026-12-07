@@ -207,13 +207,15 @@ def test_the_pass_kicks_after_the_write_and_before_the_report_and_the_persist():
 def test_start_up_brings_up_each_peripheral_before_its_pin_and_all_before_the_core():
     """The transmitter before PA2 is its output; STEP's counter at 0 before PD2 can clock it
     (Task 4 review 1, H-3); all of it after the IWDG and before wlj_init, which takes
-    VREFINT_CAL from adc.c."""
+    VREFINT_CAL from adc.c. Task 15: the counter log mounts after STEP's counter starts (H-3:
+    "Start the timer before the log mount and the boot identity append"), its identity follows,
+    and wlj_init takes the count it read."""
     body = function_body(PLATFORM / "main.c", "main")
     order = ["wlj_iwdg_start", "wlj_uart_init", "wlj_step_init", "wlj_adc_init",
-             "wlj_pins_init", "wlj_init"]
+             "wlj_pins_init", "wlj_flash_log_mount", "record_identity", "wlj_init"]
     at = [body.index(f"{n}(") for n in order]
     assert at == sorted(at), dict(zip(order, at))
-    assert re.search(r"wlj_init\(&state, last, 0u, vrefint_cal\)", body)
+    assert re.search(r"wlj_init\(&state, last, stored\.revs, vrefint_cal\)", body)
     assert re.search(r"uint16_t vrefint_cal = wlj_adc_init\(\);", body)
 
 
@@ -258,7 +260,7 @@ def compile_platform(out: Path, harness: str, sources: list[str]) -> Path:
     (out / "wlj_build_id.h").write_text(build_id(0, 0))
     exe = out / harness
     subprocess.run([HOST_CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-DSTM32G030xx",
-                    f"-I{out}", f"-I{HARNESS}", f"-I{PLATFORM}", f"-I{FIRMWARE / 'core'}",
+                    f"-I{out}", f"-I{HARNESS}", f"-I{PLATFORM}", f"-I{FIRMWARE / 'core'}", f"-I{FIRMWARE / 'store'}",
                     "-isystem", str(FIRMWARE / "vendor/cmsis_core/CMSIS/Core/Include"),
                     "-isystem", str(FIRMWARE / "vendor/cmsis_device_g0/Include"),
                     "-o", str(exe), str(HARNESS / f"{harness}.c"),
@@ -384,20 +386,22 @@ def test_the_uart_is_115200_8n1_tx_only_by_dma(harnesses):
 
 
 @needs_cc
-@pytest.mark.parametrize("rate, length", [(11, 208), (11, 126), (12, 208), (3, 208), (1, 208)])
+@pytest.mark.parametrize("rate, length", [(11, 216), (11, 126), (12, 216), (3, 216), (1, 216),
+                                          (11, 208)])
 def test_the_uart_sends_every_line_whole_and_never_ahead_of_the_dma(harnesses, rate, length):
     """Ten seconds of passes, a line due every 50: every byte that leaves is its line's, in
     order (none overwritten before it left), `sent` never runs ahead of the bytes the DMA has
     moved, and no DMA register is written mid-block. At the UART's real pace (about 11 bytes a
-    millisecond) a 208-byte line is free 42 passes after its tick, inside the 50 ms spacing
-    (Task 6 review 1); slower, lines wait, whole."""
+    millisecond) the longest line, 216 bytes since Task 15's `,unsaved` (208 before), is free 44
+    passes after its tick, inside the 50 ms spacing (Task 6 review 1); slower, lines wait,
+    whole."""
     v = uart(harnesses, 10_000, rate, length, 50)
     assert v["BAD"] == 0 and v["OVERSENT"] == 0 and v["REFUSED"] == 0, v
     # Task 14 review 1, M-4: a barrier between the line's last stores and every enable
     assert v["UNFENCED"] == 0, v
     assert v["BYTES"] >= v["LINES"] * length and v["LINES"] >= 1
     if rate >= 11:
-        assert v["LINES"] == 200 and v["MAXPASSES"] <= 43, v
+        assert v["LINES"] == 200 and v["MAXPASSES"] <= -(-length // 5) + 1 < 50, v
 
 
 def adc(harnesses, *args) -> list[str]:

@@ -13,7 +13,27 @@
  * analog input it was at reset, its net held at the safe level by its pull-down.
  *
  * ONE PASS: read, tick (the policy half), write, kick, report (the report step), persist (ruling
- * F-R13b; Task 14's pass order; ruling F-R24).
+ * F-R13b; Task 14's pass order; ruling F-R24; Task 15).
+ *   - The persist, one wlj_log_append of out.persist_revs, runs only on a pass whose tick set
+ *     out.persist, and only after after_the_write has returned: after the write, the kick and
+ *     the report step, outside every bounded part of the pass (firmware/tools/wcet.py bounds
+ *     read + policy half and after_the_write, and cannot reach the log: its calls through
+ *     wlj_flash_ops_t are indirect, which the tool refuses; tests/test_counter_log.py). The core
+ *     sets persist only on a tick that leaves no frame playing, so the flash stall (up to
+ *     40.5 ms: one page erase, 40.0 ms, and four double-word programs, 125 us each, DS12991
+ *     Rev 6 Table 41) never lands in a frame, and never in the write phase's budget: this pass's
+ *     write is already out, and the next pass starts when the stall ends, late (counted in
+ *     wlj_pass_stats.late, never in late_in_frame). Through the stall the outputs hold what this
+ *     pass wrote: ARM_SW_MCU may be HIGH (a persist can fall due mid-dose), CFG_PULSE_MCU is
+ *     idle (no frame), and a QUEUE_OVERFLOW clear in progress is stretched (status_link's `ovf`).
+ *     The gate goes unread from this pass's sample to the next pass's, at most the rest of this
+ *     pass, the append, a millisecond and the next pass's read: about 43.9 ms, against the
+ *     103 ms the core's rule allows (iwdg.c; tests/test_firmware_build.py bounds it). A stall that never ends is the IWDG's: the kick came first,
+ *     so the gate is unread at most 77.97 ms to the reset (rule 1), and the reset puts the
+ *     outputs safe.
+ *   - A failed append is reported, never retried here (counter_log.h): log_unsaved below goes into
+ *     the next ticks' wlj_raw_t.log_unsaved, so the status line says revs=<n>,unsaved until an
+ *     append of the count succeeds.
  *   - The pass starts only when wlj_now_ms() has moved on from the last tick's millisecond, and
  *     ticks once at the new value. wlj_tick_policy's precondition is that now_ms advances by at least
  *     1 between calls (Task 12 review 1, M-2): ticks repeated at one now_ms sum the battery
@@ -38,6 +58,13 @@
  *     behind ARM could notch a HIGH on the witness line. The wait sits between the gate's
  *     sample and the kick, so gate-sample-to-kick is at most the phase plus the write, inside
  *     the 2.0 ms that iwdg.c's rule 1 holds.
+ *
+ * BOOT (Task 15): after the peripherals and the pins (so STEP counts from CNT = 0 before the
+ * log is read: Task 4 review 1, H-3), the log mounts (flash.c), its count goes to wlj_init, and
+ * this build's identity is appended when it differs from the log's (R3). The IWDG is kicked
+ * before the mount and after it and each append, so no boot stretch between kicks is longer than
+ * one append (at most 40.5 ms of flash and 1.1 ms of CPU) or the mount (at most 15.6 ms of reads
+ * and CRCs, by wcet.py with the log's loops stated: tests/test_firmware_build.py).
  *
  * WHAT THE BENCH MUST SHOW (none of it can be shown off the board; the parent spec's Sec.12
  * rows for firmware plan Task 13 name each, with its negative control):
@@ -95,8 +122,8 @@ static const wlj_build_t build = {
 
 /* The write's phase in each millisecond. The read and the policy half must finish before it on
  * every pass while a frame plays (the bench row counts the passes that do not); the write, the
- * kick, the report step (WLJ_REPORT_CHUNK bytes of the line) and the persist fit in the 250 us
- * after it. Rulings F-R23, F-R24 and F-R25: the guarantee is a static worst case with at least
+ * kick and the report step (WLJ_REPORT_CHUNK bytes of the line) fit in the 250 us after it, and
+ * the persist runs after them, outside the budget (Task 15). Rulings F-R23, F-R24 and F-R25: the guarantee is a static worst case with at least
  * 1.5x margin on each side of the phase, peripheral waits added (F-R24's 2x, restated by F-R25):
  * the read and the policy half at most 500 us of the 750 us, and after_the_write at most 167 us
  * of the 250 us left. firmware/tools/wcet.py computes both from the image, libgcc included, and
@@ -175,6 +202,29 @@ static wlj_state_t state;
 static wlj_raw_t raw;
 static wlj_out_t out;
 static wlj_line_t line; /* zeroed, so idle: the status line the report step formats and sends */
+static wlj_log_t counter_log;
+/* The log's last append failed, and no append of the count has succeeded since (Task 15). */
+static bool log_unsaved;
+
+/* Boot (Task 15, R3): this build's identity into the log when the log's differs, S then G, a
+ * kick after each. A failure is reported like a persist's. */
+static void record_identity(const wlj_log_contents_t *stored)
+{
+    uint32_t semver;
+    uint32_t git;
+    wlj_log_fw_identity(build.fw_version, &semver, &git);
+    if (stored->fw_known && stored->fw_semver == semver && stored->fw_git == git) {
+        return;
+    }
+    if (wlj_log_append(&counter_log, WLJ_LOG_TYPE_SEMVER, semver) != WLJ_LOG_OK) {
+        log_unsaved = true;
+    }
+    wlj_iwdg_kick();
+    if (wlj_log_append(&counter_log, WLJ_LOG_TYPE_GIT, git) != WLJ_LOG_OK) {
+        log_unsaved = true;
+    }
+    wlj_iwdg_kick();
+}
 
 static void note_pass(uint32_t gap_ms, bool write_on_phase, bool frame_playing)
 {
@@ -201,8 +251,8 @@ static void note_pass(uint32_t gap_ms, bool write_on_phase, bool frame_playing)
 }
 
 /* Everything from the write to the end of the pass, in one function so that firmware/tools/wcet.py
- * bounds it: the write, the kick straight after it, the bench counters, the report step, the
- * persist. Its static worst case, peripheral waits added, must leave at least 1.5x margin in
+ * bounds it: the write, the kick straight after it, the bench counters, the report step. The
+ * persist follows it in main() (Task 15). Its static worst case, peripheral waits added, must leave at least 1.5x margin in
  * the 1000 - WLJ_WRITE_PHASE_US us after the write (ruling F-R25). */
 __attribute__((noinline))
 static void after_the_write(uint32_t gap, bool on_phase, bool frame_playing)
@@ -225,7 +275,7 @@ static void after_the_write(uint32_t gap, bool on_phase, bool frame_playing)
     size_t sent = wlj_uart_sent(&line);
     wlj_report_step(&line, sent);
     wlj_uart_send(&line);
-    /* persist: out.persist_revs to the counter log when out.persist (Task 15) */
+    /* The persist is not here: main() runs it after this returns (Task 15). */
 #if WLJ_DEBUG
     (void)wlj_note_us_into(&wlj_pass_stats.max_tail_end_us, debug_tick_ms); /* the tail's end */
 #endif
@@ -246,10 +296,19 @@ int main(void)
     uint16_t vrefint_cal = wlj_adc_init();
     wlj_pins_init();
 
+    /* The counter log (Task 15): its count, 0 when it holds none (never an erased word's
+     * 0xFFFFFFFF: counter_log.h), and this build's identity when it differs. */
+    wlj_iwdg_kick();
+    wlj_log_contents_t stored;
+    if (wlj_flash_log_mount(&counter_log, &stored) != WLJ_LOG_OK) {
+        log_unsaved = true; /* unreachable with 2 KB pages; the count resumes from 0 */
+    }
+    wlj_iwdg_kick();
+    record_identity(&stored);
+
     uint32_t last = wlj_now_ms();
-    /* No counter log until Task 15: the stored count is 0. VREFINT_CAL is passed unfiltered:
-     * the core judges it (Task 5 review 1, H-1). */
-    wlj_init(&state, last, 0u, vrefint_cal);
+    /* VREFINT_CAL is passed unfiltered: the core judges it (Task 5 review 1, H-1). */
+    wlj_init(&state, last, stored.revs, vrefint_cal);
 
     for (;;) {
         uint32_t now;
@@ -261,6 +320,7 @@ int main(void)
         bool frame_playing = state.player.playing;
 
         wlj_read_raw(&raw);                    /* read: the gate is sampled here */
+        raw.log_unsaved = log_unsaved ? 1u : 0u;
 #if WLJ_DEBUG
         debug_stall();
 #endif
@@ -272,5 +332,11 @@ int main(void)
         /* returns with interrupts masked; after_the_write unmasks them after the write (M-3) */
         bool on_phase = wlj_wait_for_phase(now, WLJ_WRITE_PHASE_US);
         after_the_write(gap, on_phase, frame_playing);
+        /* persist: after the write, the kick and the report step, only when the tick asked
+         * (never while a frame plays), one append, never retried (Task 15) */
+        if (out.persist) {
+            log_unsaved =
+                wlj_log_append(&counter_log, WLJ_LOG_TYPE_REVS, out.persist_revs) != WLJ_LOG_OK;
+        }
     }
 }

@@ -1,7 +1,7 @@
 /* tests/platform_host/stm32g0xx.h -- the device header firmware/platform/g030's iwdg.c and
  * time.c see when tests/test_platform_host.py compiles them for the host (Task 13 review 1,
  * I-3). It includes the vendored register map, so every bit name and register layout is the
- * real one, and then puts each peripheral the two files may touch behind a function the
+ * real one, and then puts each peripheral the files may touch behind a function the
  * harness writes: every `IWDG->X` or `TIM14->X` calls the model first, which records what was
  * written since the last access and presents what the hardware would return now. Every other
  * timer is one model that records any use at all, __disable_irq() ends a refusal (iwdg.c) or
@@ -29,6 +29,15 @@ DMAMUX_Channel_TypeDef *mock_dmamux(int channel);
 USART_TypeDef *mock_usart2(void);
 void mock_dmb(void);
 const volatile uint16_t *mock_vrefint_cal(unsigned long address);
+/* Task 15: flash.c (harness_flash.c). Its FLASH, the words it programs, the log's region its
+ * ops read, and the barriers around an ECC NMI. */
+FLASH_TypeDef *mock_flash(void);
+volatile uint32_t *mock_flash_word(uint32_t addr);
+extern uint8_t mock_flash_log_region[];
+void mock_dsb(void);
+void mock_isb(void);
+#define WLJ_FLASH_WORD(addr) (*mock_flash_word(addr))
+#define WLJ_FLASH_LOG_BASE ((const uint8_t *)mock_flash_log_region)
 #define WLJ_VREFINT_CAL_PTR (mock_vrefint_cal(WLJ_VREFINT_CAL_ADDR))
 
 #undef IWDG
@@ -66,11 +75,16 @@ const volatile uint16_t *mock_vrefint_cal(unsigned long address);
 #define DMAMUX1_Channel0 (mock_dmamux(0))
 #define DMAMUX1_Channel1 (mock_dmamux(1))
 #define USART2 (mock_usart2())
+#undef FLASH
+#define FLASH (mock_flash())
 /* No DBG at all: a use does not compile. */
 #define __disable_irq() mock_disable_irq()
 #define __enable_irq() mock_enable_irq()
 /* uart.c's barrier before it enables the DMA (Task 14 review 1, M-4): harness_uart.c records it.
  * CMSIS's __DMB is a function; this name, defined after it, replaces its calls. */
 #define __DMB() mock_dmb()
+/* flash.c's barriers (Task 15): harness_flash.c delivers its model NMI at the DSB. */
+#define __DSB() mock_dsb()
+#define __ISB() mock_isb()
 
 #endif

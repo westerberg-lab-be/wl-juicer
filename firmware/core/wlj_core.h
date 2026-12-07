@@ -92,7 +92,10 @@
 #define WLJ_U32_MAX 0xFFFFFFFFu
 
 /* ---- status_link.py ------------------------------------------------------------------- */
-#define WLJ_REPORT_MAX_LEN 208u /* 192 until Step 9e's packs= */
+/* The cap the buffers are sized to; the longest line the core makes is WLJ_LONGEST_LINE_LEN
+ * (status_link.LONGEST_LINE_LEN). Plan Task 15 raised the cap from 208 (Task 6 review 1). */
+#define WLJ_REPORT_MAX_LEN 256u
+#define WLJ_LONGEST_LINE_LEN 216u /* 208 + Task 15's ,unsaved */
 #define WLJ_FW_VERSION_MAX_LEN 32u
 #define WLJ_VBAT_LINE_MAX_MV 9999u
 #define WLJ_DIP_WORD_MAX 0xFFFFu
@@ -141,6 +144,7 @@ typedef struct {
     bool ovf_stuck;
     uint8_t gen;
     char cfg[WLJ_CFG_TEXT_CAP];
+    bool revs_unsaved; /* Task 15: StatusReport's last field, here last too */
 } wlj_report_t;
 
 /* Every shared constant, in tests/policy_vectors.py SHARED's order, for the test that compares
@@ -162,6 +166,7 @@ typedef struct {
     uint32_t tick_gap_bound_ms, report_heartbeat_ms, report_min_spacing_ms, u32_max;
     uint32_t report_max_len, fw_version_max_len, vbat_line_max_mv, dip_word_max;
     uint32_t policy_generation, revs_max; /* Task 12 */
+    uint32_t longest_line_len;            /* Task 15 */
 } wlj_constants_t;
 
 void wlj_constants(wlj_constants_t *out);
@@ -259,10 +264,12 @@ bool wlj_report_fields_ok(const wlj_report_t *report);
 enum { WLJ_LINE_IDLE = 0, WLJ_LINE_FORMATTING = 1, WLJ_LINE_FORMATTED = 2 };
 /* Bytes the report step formats a pass: firmware/tools/wcet.py bounds the step (about 280 cycles
  * a byte), and tests/test_firmware_build.py holds it, with the write, the kick and the rest of the
- * pass, to half the 250 us left after the write (ruling F-R24); 6 would not fit. A 208-byte line
- * takes 42 passes and a 43rd to free the line: at one pass a millisecond, inside the 50 ms that
- * WLJ_REPORT_MIN_SPACING_MS puts between two lines, so no line waits on the one before it while
- * the UART keeps up (at 115 200 baud it sends about 11 bytes a millisecond). */
+ * pass, to the margin ruling F-R25 sets in the 250 us left after the write; 6 would not fit. The
+ * longest line, WLJ_LONGEST_LINE_LEN (216) bytes, takes 44 passes and a 45th to free the line: at
+ * one pass a millisecond, inside the 50 ms that WLJ_REPORT_MIN_SPACING_MS puts between two lines,
+ * so no line waits on the one before it while the UART keeps up (at 115 200 baud it sends about
+ * 11 bytes a millisecond). A line as long as the cap, 256, would need 53: the cap is not a
+ * length the core makes (tests/test_c_core_tick.py). */
 #define WLJ_REPORT_CHUNK 5u
 typedef struct {
     uint8_t phase;   /* WLJ_LINE_* */
@@ -338,6 +345,7 @@ typedef struct {
     uint8_t queue_overflow;
     uint16_t pack_a_raw;
     uint16_t pack_b_raw;
+    uint8_t log_unsaved; /* Task 15: 1 while the counter log's last write failed (main.c) */
 } wlj_raw_t;
 
 /* TickOutputs: the three pins, the persist request (persist_revs is meaningful only with

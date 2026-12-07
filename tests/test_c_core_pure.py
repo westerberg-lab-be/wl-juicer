@@ -68,6 +68,7 @@ from tests.policy_vectors import (
 )
 from tests.supervisor_board import cascade_read, pack_samples
 from wl_juicer import supervisor
+from wl_juicer import status_link
 from wl_juicer.status_link import StatusReport, config_text, crc8, format_status_line
 from wl_juicer.supervisor import (
     ADC_FULL_SCALE,
@@ -154,7 +155,8 @@ def test_the_longest_frame_and_cfg_text_fit_the_c_buffers(core):
     longest = max(len(config_frame(c, g)) for c, g in frame_vectors())
     assert longest == FRAME_MAX_SEGMENTS
     assert max(len(config_text(c, s)) for c, s in config_text_vectors()) == CFG_TEXT_CAP - 1
-    assert len(format_status_line(longest_report())) == REPORT_MAX_LEN
+    assert len(format_status_line(longest_report())) == status_link.LONGEST_LINE_LEN
+    assert status_link.LONGEST_LINE_LEN <= REPORT_MAX_LEN
 
 
 # ---------------------------------------------------------------------------
@@ -652,6 +654,7 @@ def test_the_report_step_formats_a_chunk_a_pass_and_frees_the_line_once_sent(cor
     busy until `sent` reaches its length; idle, it does nothing."""
     from tests.ccore import LINE_FORMATTED, LINE_FORMATTING, LINE_IDLE, CLine
     chunk = int(re.search(r"#define WLJ_REPORT_CHUNK (\d+)u", (CORE / "wlj_core.h").read_text())[1])
+    longest = status_link.LONGEST_LINE_LEN     # the cap, REPORT_MAX_LEN, is longer (Task 15)
     line = CLine(core)
     core.wlj_report_step(line.buf, 0)
     assert line.phase == LINE_IDLE and core.wlj_line_len(line.buf) == 0
@@ -665,13 +668,13 @@ def test_the_report_step_formats_a_chunk_a_pass_and_frees_the_line_once_sent(cor
         before = core.wlj_line_len(line.buf)
         core.wlj_report_step(line.buf, 0)
         passes += 1
-        assert core.wlj_line_len(line.buf) - before == min(chunk, REPORT_MAX_LEN - before)
-    assert passes == -(-REPORT_MAX_LEN // chunk) and line.text() == format_status_line(
+        assert core.wlj_line_len(line.buf) - before == min(chunk, longest - before)
+    assert passes == -(-longest // chunk) and line.text() == format_status_line(
         longest_report())
-    for sent in (0, 1, REPORT_MAX_LEN - 1):
+    for sent in (0, 1, longest - 1):
         core.wlj_report_step(line.buf, sent)
         assert line.phase == LINE_FORMATTED
-    core.wlj_report_step(line.buf, REPORT_MAX_LEN)
+    core.wlj_report_step(line.buf, longest)
     assert line.phase == LINE_IDLE
 
 

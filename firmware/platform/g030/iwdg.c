@@ -30,7 +30,13 @@
  *     write 0.5). The gate is unread for at most 2.0 + 75.932 + 0.034 = 77.97 ms, about 25 ms
  *     under 103.
  *   Rule 2: kick-to-kick is at most the persist's 40.5 ms plus the rest of one pass, so rule 2
- *     holds while the rest stays under 25.3 ms; the margin to 65.85 ms is the bench's to show.
+ *     holds while the rest stays under 25.3 ms. Task 15 bounds it from the image
+ *     (tests/test_firmware_build.py, test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_
+ *     window): the persist runs in main() after after_the_write, so from the kick: the rest of
+ *     after_the_write, the append's CPU (wcet.py, its flash calls named) and its flash time at
+ *     Table 41's maxima, a millisecond to the next phase, the next read, policy half and
+ *     after_the_write, each with the bridge charge at 8 cycles: 43.40 ms, 1.52x under 65.85 ms.
+ *     The bench's kick-to-kick row (main-plan Task 16) replaces the figure.
  *   The window: RL 46-92 at /32 for a 43.5 ms pass (44-92 at the 41.5 ms that
  *     test_the_iwdg_keeps_the_gate_read_within_the_m5_bound holds); 69 sits in its middle.
  *   Do not move the kick after the persist: that puts the persist between the sample and the

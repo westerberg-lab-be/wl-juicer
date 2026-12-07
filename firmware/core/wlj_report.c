@@ -1,8 +1,8 @@
 /* firmware/core/wlj_report.c -- the status line. Mirrors wl_juicer/status_link.py (its module
  * docstring is the line's contract):
  *
- *   JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> packs=<A>,<B> revs=<u32>
- *   ovf=<u32>[,stuck] gen=<0-7> fw=<version> cfg=<text> *HH\r\n
+ *   JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> packs=<A>,<B>
+ *   revs=<u32>[,unsaved] ovf=<u32>[,stuck] gen=<0-7> fw=<version> cfg=<text> *HH\r\n
  *
  * No printf: integers are formatted by hand, and without a divide (the Cortex-M0+ has none). A
  * line that does not fit writes nothing at all.
@@ -388,6 +388,9 @@ static void emit_line(line_t *l, const wlj_report_t *r, const char *fw)
     put_volts(l, r->pack_b_mv);
     put_str(l, " revs=");
     put_u32(l, r->revs);
+    if (r->revs_unsaved) {
+        put_str(l, ",unsaved");
+    }
     put_str(l, " ovf=");
     put_u32(l, r->ovf);
     if (r->ovf_stuck) {
@@ -447,7 +450,7 @@ enum {
     ITEM_STAR,   /* lit (" *"), the CRC taken before it */
     ITEM_HEX     /* that CRC, two upper-case hex digits */
 };
-enum { F_SEQ, F_REVS, F_OVF, F_GEN, F_VBAT, F_PACK_A, F_PACK_B, F_ARMED, F_STUCK };
+enum { F_SEQ, F_REVS, F_OVF, F_GEN, F_VBAT, F_PACK_A, F_PACK_B, F_ARMED, F_STUCK, F_UNSAVED };
 
 typedef struct {
     uint8_t kind;
@@ -456,8 +459,8 @@ typedef struct {
     const char *alt;
 } item_t;
 
-/* JUICER seq=<u32> armed=<0|1> why=<..> vbat=<..> packs=<A>,<B> revs=<u32> ovf=<u32>[,stuck]
- * gen=<0-7> fw=<version> cfg=<text> *HH\r\n, as emit_line writes it. */
+/* JUICER seq=<u32> armed=<0|1> why=<..> vbat=<..> packs=<A>,<B> revs=<u32>[,unsaved]
+ * ovf=<u32>[,stuck] gen=<0-7> fw=<version> cfg=<text> *HH\r\n, as emit_line writes it. */
 static const item_t ITEMS[] = {
     {ITEM_LIT, 0u, "JUICER seq=", NULL},
     {ITEM_U32, F_SEQ, NULL, NULL},
@@ -471,7 +474,7 @@ static const item_t ITEMS[] = {
     {ITEM_VOLTS, F_PACK_B, NULL, NULL},
     {ITEM_LIT, 0u, " revs=", NULL},
     {ITEM_U32, F_REVS, NULL, NULL},
-    {ITEM_LIT, 0u, " ovf=", NULL},
+    {ITEM_CHOOSE, F_UNSAVED, " ovf=", ",unsaved ovf="},
     {ITEM_U32, F_OVF, NULL, NULL},
     {ITEM_CHOOSE, F_STUCK, " gen=", ",stuck gen="},
     {ITEM_U32, F_GEN, NULL, NULL},
@@ -544,7 +547,9 @@ static void start_item(wlj_line_t *l)
     l->item++;
     uint8_t kind = it->kind;
     if (kind <= ITEM_CHOOSE) {
-        bool flag = it->field == F_ARMED ? l->r.armed : l->r.ovf_stuck;
+        bool flag = it->field == F_ARMED ? l->r.armed
+                    : it->field == F_STUCK ? l->r.ovf_stuck
+                                           : l->r.revs_unsaved;
         l->str = (kind == ITEM_CHOOSE && flag) ? it->alt : it->lit;
     } else if (kind <= ITEM_VOLTS) {
         if (kind == ITEM_U32) {

@@ -61,6 +61,7 @@ void wlj_constants(wlj_constants_t *out)
     out->dip_word_max = WLJ_DIP_WORD_MAX;
     out->policy_generation = WLJ_POLICY_GENERATION_RELEASE;
     out->revs_max = WLJ_REVS_MAX;
+    out->longest_line_len = WLJ_LONGEST_LINE_LEN;
 }
 
 size_t wlj_constants_count(void) { return sizeof(wlj_constants_t) / sizeof(uint32_t); }

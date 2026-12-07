@@ -33,6 +33,7 @@ import pytest
 from tests.ccore import (
     LINE_FORMATTING,
     LINE_IDLE,
+    LONGEST_LINE_LEN,
     REPORT_MAX_LEN,
     BatteryC,
     BuildC,
@@ -323,8 +324,8 @@ def split_group(k) -> tuple:
 # Chunk 1 resumes the formatter at every byte boundary, the property the sweep exists for; 2 and
 # 3 at every second and third; the shipped chunk and one past it; and the whole line at once. The
 # only chunk-dependent code is the `k < chunk` loop of wlj_report_format and wlj_report_step
-# (re-review 1, RM-4). Every chunk from 1 to 208 runs under `slow`, and on the longest line in
-# tests/test_c_core_pure.py by default.
+# (re-review 1, RM-4). Every chunk from 1 to the cap (256) runs under `slow`, and on the longest
+# line in tests/test_c_core_pure.py by default.
 DEFAULT_CHUNKS = (1, 2, 3, CHUNK, CHUNK + 1, REPORT_MAX_LEN)
 
 
@@ -367,7 +368,7 @@ def test_the_line_is_the_same_at_every_chunk_size(core, group):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("group", range(SPLIT_GROUPS))
-def test_the_line_is_the_same_at_every_chunk_size_from_1_to_208(core, group):
+def test_the_line_is_the_same_at_every_chunk_size_from_1_to_the_cap(core, group):
     assert_chunks_agree(core, group, range(1, REPORT_MAX_LEN + 1))
 
 
@@ -479,10 +480,11 @@ def test_the_policy_half_s_pins_and_persist_do_not_depend_on_the_report_half(cor
     only in part (wlj_tick.c, status_line).
 
     In the platform's flow, at WLJ_REPORT_CHUNK bytes a pass a line is formatted and freed in
-    ceil(208 / chunk) + 1 passes, under WLJ_REPORT_MIN_SPACING_MS: so on every vector whose ticks
+    ceil(216 / chunk) + 1 passes (the longest line, LONGEST_LINE_LEN; the cap, 256, would take
+    53), under WLJ_REPORT_MIN_SPACING_MS: so on every vector whose ticks
     are 1 ms apart, C snapshots a line on exactly the ticks the Python sends one, and the busy
     line never holds one back (with the UART keeping up: Task 14)."""
-    assert -(-REPORT_MAX_LEN // CHUNK) + 1 < supervisor.REPORT_MIN_SPACING_MS
+    assert -(-LONGEST_LINE_LEN // CHUNK) + 1 < supervisor.REPORT_MIN_SPACING_MS
     deferred = carried = punctual = 0
     for v in split_group(group):
         pins, want_pins, c_lines, python_lines = run_split(core, v, report)
