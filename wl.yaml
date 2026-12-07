@@ -37,7 +37,8 @@ status:
     the preconditions for fitting it in spec Sec.6.4. The supervisor firmware has an
     approved design (C on the placed STM32G030, a one-way isolated status link to
     the experiment computer, one-way taps of STEP and the ARM gate) and a 17-task
-    plan; Tasks 1, 2 and 4-7 are built and reviewed in the Python model (the tick,
+    plan, complete through Task 17 (Task 3 is deferred with the air sensor); Tasks 1, 2
+    and 4-7 are built and reviewed in the Python model (the tick,
     the gate input, the counters, a battery check that fails safe, the reasons and
     status line, and the announcement: every arm is announced, a stall past 103 ms
     replays the frame, and the platform must bound the gate's unread window under
@@ -71,7 +72,18 @@ status:
     arming policy is fingerprinted as generation 1 over frozen, committed inputs (the
     scenarios, the edge cases and 20 s random runs, which arm), so a change to what the
     Python tick does with them fails the tests until the generation is bumped; a change that
-    none of those inputs reaches goes unseen. The VBAT string is 0.1 %, but its error budget failed
+    none of those inputs reaches goes unseen. Tasks 13-16 built the image for the G030 (its
+    pins and peripherals, an IWDG that bounds the gate's unread window under 103 ms, and
+    static timing bounds on the pass), the revolution count kept wear-levelled in flash across
+    resets and reflashes, and one guarded flash command (firmware/tools/flash.py: a tagged
+    release, or generation 0 for development and bench images; it never erases the count,
+    and verifies and reads back before it starts the image); none of it has run on hardware.
+    Task 17 wrote the status link's interface note for wl-xcon
+    (docs/wl-xcon-interface-note.md): the line is not evidence of delivery, its format and
+    CRC-8, the 2500 ms silence rule, and the rule that attributes an arm to its announcement;
+    wl-xcon's documents say neither how it timestamps a line nor how it aligns its clock with
+    wl-sync's record, so both are open items there. The VBAT string is 0.1 %, but its
+    error budget failed
     at the 6.55 V cutoff (about 115 mV worst case against about 10 mV), so the owner
     raised the cutoff to 6.70 V, on at 6.90 V (ruling F-R17), with no hardware change;
     the runtime cost waits on the per-brand pack row. Step 9e is
@@ -115,9 +127,12 @@ status:
     that nothing latches is a behavioural model there. No PCB layout yet,
     nothing ordered, nothing built.
   next: >-
-    The firmware's bench and release tasks (Tasks 16-17: Tasks 13-15 built the image, its
-    pins and peripherals, and the wear-levelled count in flash, all untested on hardware;
-    Task 3 is deferred with the air sensor). Then the change-while-armed
+    Main-plan Step 9g round 2 (ruling R-L67 (5): the LTC4412HV below its documented range,
+    settled on ADI's own model and against the LTC4414 and LTC4416), which gates Task 12's
+    placement freeze and the PCBWay order. The firmware plan is complete through Task 17;
+    what remains of it is bench bring-up on the first assembled board (parent spec Sec.12's
+    firmware rows, and main-plan Task 16's first real flash with firmware/tools/flash.py,
+    whose OpenOCD sessions have never run against a probe). Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
     stop-ring and supply measurements gate ordering more. Then a pass that replaces
     the generators' stale line-number citations with symbol names (about one in four
@@ -213,13 +228,36 @@ third_party:
       fail rather than skip, because they are the only proof the C agrees.
   - name: make
     where: dws
-    why: Runs firmware/Makefile, which tests/ccore.py invokes to build the C core.
+    why: >-
+      Runs firmware/Makefile: tests/ccore.py invokes it to build the C core for the host,
+      and firmware/tools/flash.py and tests/test_firmware_build.py to build the target
+      image (make -C firmware target). GNU Make 3.81, macOS's own, runs it; no constraint.
   - name: arm-none-eabi-gcc
     where: dws
     why: >-
-      The target compiler for the STM32G030's Cortex-M0+. Today it only
-      cross-compiles the C core freestanding and checks it calls nothing
-      outside itself but libgcc's integer arithmetic helpers, with its binutils'
-      arm-none-eabi-nm (tests/test_c_core_pure.py, skipped where it is
-      missing); plan 2026-11-07 Task 13 builds the image
-      with it, and Task 17 settles any version constraint.
+      The target compiler for the STM32G030's Cortex-M0+: it builds the image
+      (make -C firmware target, which firmware/tools/flash.py runs before it
+      flashes). Its binutils are read too: arm-none-eabi-objdump and -nm by
+      tests/test_firmware_build.py and firmware/tools/wcet.py, which check what was
+      linked and bound the pass's timing from the disassembly, and -readelf by
+      flash.py. tests/test_c_core_pure.py cross-compiles the C core freestanding
+      with it. Those tests skip where it is missing, and flash.py refuses to run.
+      No version constraint: the tests build the image and hold it to its limits,
+      so a version that passes tests/test_firmware_build.py serves (its jump-table
+      fixture reads this compiler's output exactly, and would be the first to fail).
+      The figures the firmware's documents quote were measured with the Arm GNU
+      Toolchain 15.3.Rel2 (gcc 15.3.1).
+  - name: openocd
+    where: dws
+    why: >-
+      firmware/tools/flash.py programs the STM32G030 through it, over an ST-Link
+      (interface/stlink.cfg, target/stm32g0x.cfg): it dumps the revolution count's
+      flash pages before and after, writes only the program region, verifies, reads
+      the version back, and starts the image only on a match. Without it flash.py
+      stops with the install line, and a dry run still prints its plan
+      (tests/test_flash_script.py). No version is recorded: OpenOCD is not installed
+      on the workstation the firmware was written on (firmware plan ruling F-R29),
+      so flash.py's OpenOCD sessions have never run against a probe; the first
+      flash is a bring-up step (main plan Task 16). Bench only.
+# Vendored CMSIS (firmware/vendor/, recorded in firmware/vendor/README.md) installs
+# nothing, so it is not third_party: the headers are copied into this repository.

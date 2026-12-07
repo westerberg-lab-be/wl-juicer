@@ -1,0 +1,304 @@
+# wl-juicer → wl-xcon interface note: the status link
+
+**The status link is not evidence that a reward was delivered, and nothing on it is.** It
+reports what the box is: armed or not, why not, its battery, its count and its firmware. The
+only evidence of delivery is the witness line, which the box drives into wl-sync's `J5B` and
+wl-sync records (`docs/wl-sync-interface-note.md` §2). A host that counts rewards from this link, or treats a
+quiet link as "nothing was delivered", has misread it.
+
+**Written 2026-12-07.** `wl-juicer` is the lab's metered-dose peristaltic reward box. Its
+supervisor MCU sends one text line at a time on an isolated, one-way serial link to the
+experiment computer, where `wl-xcon` runs (`wlo show wl-xcon`: aliases `wl-expcontroller`, runs
+on `rig/task`). This note is what `wl-xcon` needs to read it.
+
+**Why now:** the firmware that sends the line is written and host-tested (plan
+`docs/superpowers/plans/2026-11-07-wl-juicer-supervisor-firmware.md`, Tasks 1–16), the board's
+connector and cable are chosen (`hardware/part-selection.md` §11), and nothing in `wl-xcon` reads
+the line yet. `wlo dependents wl-juicer` (2026-12-07) reports that nothing in the workspace
+declares a dependency on `wl-juicer`.
+
+**The binding source** is `wl_juicer/status_link.py`, the reference parser (last section). If
+anything below disagrees with it, the code is right and this note is stale. The design is the
+firmware spec, `docs/superpowers/specs/2026-11-07-wl-juicer-supervisor-firmware-design.md` §2
+goal 5, and the attribution rule is the parent spec,
+`docs/superpowers/specs/2026-09-12-wl-juicer-design.md` §2.2 (ruling F-R16b).
+`tests/test_interface_note.py` holds this note's figures to the code they come from.
+
+---
+
+## 1. The physical layer
+
+| Property | Value | Source |
+|---|---|---|
+| Direction | one-way, box to host; the box has no receive path | firmware spec §2 goal 5 |
+| Isolation | TI ISO7710DWR digital isolator; the host side shares no ground with the box | `hardware/part-selection.md` §11.1 |
+| Framing | 115200 baud, 8N1, ASCII lines | `firmware/platform/g030/uart.c` |
+| Host-side supply | the adapter's VCC, 3.3 V or 5 V (the isolator's VCC2 takes 2.25–5.5 V) | SLLSER9E §5.3, via part-selection §11.1 |
+| Idle | HIGH, also when the box is off or its MCU pin is not yet driven (the isolator's default output) | SLLSER9E Table 7-2, via part-selection §11.1 |
+| Connector | M8 3-pin panel receptacle, Amphenol LTW M8S-03PMMR-SF8001 | part-selection §11.3 |
+| Cable | M8 3-pin female cordset to free leads, Amphenol LTW M8S-03BFFM-SL7Dxx, with an overall braid | part-selection §11.5 |
+
+**The pinout** (as built at firmware plan Task 10, from the Amphenol drawing, Rev C;
+`tests/test_supervisor_sheet.py` pins it):
+
+| Pad | Contact | Core colour | Net | Wire to the adapter's |
+|---|---|---|---|---|
+| 1 | 1 | brown | `STATUS_VCC_ISO` | VCC (its I/O-level supply) |
+| 2 | 4 | black | `STATUS_TXD_ISO` | RX |
+| 3 | 3 | blue | `GND_ISO` | GND |
+
+Beep the cable's cut end to the box's pads before wiring the adapter, as confirmation (parent
+spec §12's pad-to-contact row).
+
+- **VCC comes from the adapter's I/O-level supply** (firmware plan Task 10 review 1, M-7a). VCC
+  sets the line's HIGH. A raw 5 V VCC pin into an adapter whose RX is 3.3 V only, not
+  5 V-tolerant, overdrives that RX; the 1 kΩ in series limits the current, it does not fix the
+  level. VCC powers only the isolator's host side, never the box.
+- **The levels.** From a 3.3 V adapter (2.97 V at −10 %) the isolator's VCC2 is at least
+  2.62 V, and the HIGH at the adapter's RX at least 0.7 × its VCC (part-selection §11.4; parent
+  spec §12's host-side row measures both).
+- **The panel pins are protected on the isolated side** (ruling F-R20; part-selection §11.4):
+  1 kΩ in series on TXD, a TPD2E1B06 from TXD and from VCC to `GND_ISO`, and a BAT54C into VCC2
+  (one diode in series, the other clamping VCC2 to `GND_ISO`). A reversed cable does no damage.
+- **One line can be lost at the box's power-up or power-down** (review 1, M-7b): while the
+  isolator's box-side supply is between 1.7 and 2.25 V its output is undetermined (SLLSER9E
+  Table 7-2 note 2). A stray byte can precede the next line, which then fails the match. Resync
+  on `JUICER` and count the gap by `seq` (§3).
+- **While the MCU's boot loader runs** (an empty flash, or after a reset until the next power
+  cycle) the line idles HIGH and sends nothing unless 0x7F arrives on the MCU's PA3 (AN2606
+  Rev 71 Table 106, Fig. 63; part-selection §11.2). PA3 idles HIGH and drops LOW in each QUIET
+  window, which PRIME and PURGE can cause; no plausible QUIET pattern forms 0x7F, and anything
+  the loader sends is 8E1 ACK bytes, never a `JUICER` line. Count only lines that start
+  `JUICER` and carry a valid CRC-8, and the loader reads as silence, which the 2500 ms rule
+  (§4) reports as unplugged or dead.
+
+## 2. The cable
+
+- **The braid is bonded at the box only**, through the coupling nut and the receptacle's
+  shell, which clamp the enclosure wall at the point of entry as each coax's shell does. **At
+  the computer it is cut back and insulated, never put on the adapter's ground.** The cable runs
+  the coaxes' route (parent spec §7.2; part-selection §11.5).
+- The computer's ground, often mains earth, therefore never reaches the floating box: `GND_ISO`
+  has no DC path to the box's 0 V or chassis (parent spec §12's "no DC path" and "floating box"
+  rows measure it).
+- The box behaves the same with the cable attached, attached and unpowered, or absent (parent
+  spec §12).
+
+## 3. The line
+
+One line, ASCII, fields in this order, single spaces between them, ending `\r\n`:
+
+```
+JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> packs=<A>,<B> revs=<u32>[,unsaved] ovf=<u32>[,stuck] gen=<0-7> fw=<version> cfg=<text> *HH
+```
+
+| Field | Meaning |
+|---|---|
+| `seq` | 0 on the first line after power-up or any MCU reset, +1 for each line, wrapping at 2^32. A gap is a lost line; a restart at 0 is a reset. |
+| `armed` | the hardware ARM (§6): `1` when the box can deliver a commanded dose. |
+| `why` | every reason that withheld ARM since the previous line (§6), or `none`. |
+| `vbat` | the battery figure the box decides on, truncated to 10 mV, or `none`. **It can be stale** (below). |
+| `packs` | pack A's then pack B's voltage, each `V.VV` or `none`. **Reporting only** (below). |
+| `revs` | head revolutions since the last tube reset, kept across resets; `,unsaved` (below). |
+| `ovf` | reward-queue overflow latch sets this session, from 0 at every reset; `,stuck` (below). |
+| `gen` | the policy generation, 0–7 (§7). |
+| `fw` | the firmware's full version and git hash, 1–32 of `[0-9A-Za-z.+_-]` (§7). |
+| `cfg` | the configuration the DIP word and the bypass link give now: `<N>rev,<air\|noair>,<float\|nofloat>`, N from 1 to 4, or `bad:<steps>` for an illegal preset. |
+
+**The checksum.** `HH` is CRC-8 over every byte before ` *`, as two upper-case hex digits:
+polynomial 0x07, initial value 0x00, no reflection, no final XOR. Its known answer:
+`crc8(b"123456789") == 0xF4`.
+
+**Length.** The longest line the box makes is 216 bytes; a reader's buffer should hold 256, the
+cap the firmware's own buffers are sized to (`REPORT_MAX_LEN`, with room for fields to come).
+
+**An example**, which `tests/test_interface_note.py` parses with the reference parser:
+
+```
+JUICER seq=1043 armed=1 why=none vbat=7.41 packs=7.42,7.39 revs=12873 ovf=2 gen=1 fw=1.0.0+abc1234 cfg=2rev,noair,float *39
+```
+
+and one from a box that is withholding ARM on its battery, with pack B's fuse blown and the last
+write of the count to flash failed:
+
+```
+JUICER seq=1042 armed=0 why=battery vbat=6.68 packs=6.71,0.21 revs=12873,unsaved ovf=0 gen=1 fw=1.0.0+abc1234 cfg=2rev,noair,float *D9
+```
+
+**The fields in more detail** (from `wl_juicer/status_link.py`'s docstring, which is fuller):
+
+- **`vbat` can be stale.** It is the mean of the rested readings in the last 1 s window that had
+  enough of them, held unchanged through windows that did not: a sustained burst of doses leaves
+  no rested tick at all. During a session it may be many seconds old, and under a dose the pack
+  is lower than it says. It is `none` before the first full window after a reset, and after a
+  window whose rested ticks were mostly unread.
+- **`packs` is reporting only** (Step 9e, ruling R-L56 8; added after the line's first
+  definition, so it is an interface change this note carries). Each pack is read at its fused
+  node, upstream of the ideal-diode OR, and filtered exactly as `vbat` is. Nothing decides ARM on
+  them: `battery` and ARM follow `vbat`, the ORed rail. **A pack figure below 1.00 V means no
+  pack or a blown fuse.** Up to about 0.3 V from LTC4412/FET leakage is expected there, so test
+  the threshold, never `== 0.00`. The pack not supplying reads its open-circuit voltage, the one
+  supplying reads loaded.
+- **`revs`** counts every revolution the head is commanded to make, PRIME and PURGE included
+  (it is taken from `STEP`, 200 steps a revolution). It is tube wear, not a dose count. A tube
+  reset (the recessed button inside the lid, held 2000 ms) sets it to 0.
+- **`,unsaved`** (firmware plan Task 15) means the box's last write of the count to its flash log
+  failed, so **the count a reset would resume from is behind the one shown** (the last count
+  saved, or 0). It clears when a later write succeeds: the next is at most 100 revolutions later,
+  or at a tube reset. A mark that stays through several hundred revolutions is a flash fault.
+- **`,stuck`** means the overflow latch still read set when its clear ended: a hardware fault,
+  not further overflows. `ovf` can undercount a burst (a blocked reward edge within about 5 ms of
+  a counted one merges into it); it never overcounts.
+- `,unsaved` and `,stuck` are reported, never reasons to withhold ARM, and a change of either
+  alone does not send a line: it is on the next one, within the heartbeat.
+
+**The format is strict.** The reference parser refuses anything that is not exactly the line
+above: a bad checksum, a field out of order, a reason repeated or out of order, a value out of
+range, or a non-canonical number. Treat a refused line as a lost one. A new field is an interface
+change, and comes with a new version of this note.
+
+## 4. When a line goes out, and silence
+
+- **On a change, at once:** a change of `armed`, of the reasons, or of `cfg` sends a line on the
+  tick it happens (a reason that comes and goes is a change), **but never less than 50 ms after
+  the last line.** A change inside those 50 ms goes out on the first tick after them, carrying
+  that tick's state.
+- **A heartbeat at least every 1000 ms,** by the box's own clock (HSI16; parent spec §4.3 gives
+  its error).
+- **2500 ms with no valid line means the box is unplugged or dead.** That covers a cable off, a
+  box switched off, a flat pack, an MCU that resets before it sends a line (parent spec §12's
+  counter-log recovery row), and the boot loader (§1).
+- **Gaps:** a `seq` that skips is a lost line (a power edge, a stray byte, a corrupted line). A
+  `seq` that restarts at 0 is an MCU reset; the box re-announces its configuration on the witness
+  line before it arms again.
+
+## 5. Coalescing
+
+The line is a summary of the time since the last line, not a sample of one instant:
+
+- `why` lists **every reason that withheld ARM on any tick since the previous line**: the ones
+  that hold now and any that held and cleared in between, so a reason that lasted one
+  millisecond still reaches the line. A reason can therefore be reported up to 50 ms after it
+  cleared.
+- `why` is `none` only while armed, and never names a reason while armed. A reason that held
+  only in the 50 ms before an arm, and was not on the line before it, is on no line.
+- Every other field is the state on the tick that sent the line.
+
+## 6. `armed` and the reasons
+
+**`armed`** is the hardware ARM (firmware plan reading R1): the box's ARM gate open
+(`RUN_PERMIT AND PARK_N`) **and** the supervisor's `ARM_SW` asserted, as the box read and drove
+them on the tick that sent the line. It is read through a one-way tap of the gate's own output,
+so PRIME, PURGE and the index park, which close the gate in hardware, show as `armed=0`.
+
+**The reasons**, in the order the line names them:
+
+| Name | Withholds ARM because |
+|---|---|
+| `air` | the air sensor's output reads HIGH (air, a sensor error, or no sensor) and the bypass link is not set |
+| `float` | the reservoir's float switch reads open: the reservoir is low, or its wire is broken |
+| `battery` | the battery check is not passed: no figure yet since a reset, a window whose readings were mostly unread, or `vbat` below 6.70 V and not yet back to 6.90 V |
+| `preset` | the DIP word is no legal preset (not a whole number of 200-step revolutions from 1 to 4); `cfg` reads `bad:<steps>` |
+| `gate` | the hardware ARM gate is closed: PRIME or PURGE held, the index park running, or power-on |
+| `announcing` | a configuration frame is playing on the witness line, or an arm or announcement is due on the next tick |
+
+`announcing` is the arming sequence's, not an input's: the box announces on the witness line
+before every arm.
+
+## 7. Attributing an arm
+
+The witness record (wl-sync `J5B`) carries the configuration announcement; this link carries
+the arm. Joining them is the consumer's job, by this rule (ruling F-R16b; parent spec §2.2):
+
+- **The rule.** Attribute an arm to the last `ConfigAnnouncement` decoded within one frame,
+  **3980 ms** (the longest frame_ms: 4 revolutions, air and float fitted, generation 7), before
+  the arm's ARM edge. If there is none in that window, the arm is **unannounced**. Never fall
+  back to an older announcement, which may be from another session or another DIP setting.
+- **The ARM edge** is the first `JUICER` line reading `armed=1` after one reading `armed=0`, or
+  the first line after `seq` restarts at 0 that reads `armed=1`, timed **on wl-xcon's clock**.
+  The witness line has no edge at an arm.
+- **How late the edge is.** The line that shows an arm has finished on the wire at most
+  **149.5 ms** after the box armed. That is the box's figure, not only the wire's: a line is due
+  at once but never less than 50 ms after the last, the core formats a line a few bytes a
+  millisecond while the UART sends it (ruling F-R24), the line before may still be going out,
+  and one flash write of the count can stall the pass (ruling F-R28; `STATUS_EDGE_LAG_MAX_MS`
+  in `tests/test_supervisor_abandon.py`). Whatever wl-xcon adds between the last byte and its
+  timestamp (the USB-serial adapter, the operating system) comes on top, and comes out of the
+  976 ms margin below.
+- **The announcement's time** is `ConfigAnnouncement.t_ms`, the start of its first preamble
+  pulse, on the witness record's clock (wl-sync).
+- **Alignment.** wl-xcon must align its clock with the witness record's within **±250 ms**.
+- **Why the window is one frame.** The arming attempt's own announcement starts 2010–2530 ms
+  before the box arms. With the box's clock at its slow corner, the 149.5 ms above and the
+  250 ms alignment, it is at most 3004 ms before the edge, 976 ms inside the window. Any older
+  announcement starts at least one more frame before it: 5110 ms or more before the edge, with
+  the clock at its fast corner and the alignment, outside the window. So the window holds
+  exactly one announcement, the arming attempt's own. F-R15a's residual (a reset at the wrong
+  instant that can announce the previous generation once) announces the wrong generation
+  several frames before the arm, outside the window. An arm whose own announcement was
+  unreadable stays unannounced, which a consumer can detect, instead of inheriting an older one.
+- **Pinned** on every board scenario and on F-R15a's cases, under three decoders, with the edge
+  moved ±250 ms (`test_f_r16b_*` in `tests/test_supervisor_abandon.py`). There is no
+  consumer-side code in `wl-juicer`; the rule is wl-xcon's to implement.
+
+### What wl-xcon's own documents say, and the open items
+
+Read 2026-12-07 at wl-xcon `origin/main` `bce6aa1a` (as last fetched on this workstation):
+
+- **No passage says how wl-xcon timestamps a line from a serial device**, this one or any
+  other. Searched: its `README.md` and `docs/`, and its code (`wl_xcon/`), for this box, a serial
+  port, clock alignment and timestamps; `wl_xcon/` names neither this box nor a serial port. **Open item 1, for wl-xcon:** read this link, and stamp each line with its
+  receive time on a stated clock.
+- **No passage says how wl-xcon aligns its clock with wl-sync's record.** What its documents do
+  say bears on how:
+  - "our log is not the timing record", and "It carries *meaning*"; the sync box records every
+    event word wl-xcon strobes, as `W` records (S3 §1,
+    `docs/superpowers/specs/2026-08-31-S3-sync-integration-design.md`);
+  - "We read event codes back only through analysis, never in the loop" (S3 §4 item 2);
+  - "hardware timestamps are for analysis, software ones for control" (REC-01,
+    `docs/references/decisions.md`);
+  - the host's NTP-disciplined wall clock "serves bookkeeping time only, never experimental
+    time" (ADR-0009, `docs/design/decisions/ADR-0009-ntp-time-synchronization.md`).
+
+  So the NTP clock is not the route, and an alignment through the record is consistent with
+  what wl-xcon already holds: for example, its own time of each event word it strobes against
+  the `W` record wl-sync makes of it. **Open item 2, for wl-xcon:** state how it aligns its
+  clock with the witness record within ±250 ms, and where the attribution is computed.
+- **Open item 3, for wl-xcon:** report the box unplugged or dead after 2500 ms of silence (§4),
+  and an arm with no announcement in its window as unannounced (§7).
+- **Open item 4, for wl-xcon:** if it imports `wl_juicer.status_link` rather than copying it,
+  that is a `requires` edge on `wl-juicer` in wl-xcon's `wl.yaml`; none exists today.
+
+## 8. `gen` and `fw`
+
+- **`gen` 0 means a development build**, never a release: an untagged build, or a bench (debug)
+  image. A record armed under generation 0 was armed by bring-up firmware, and should be read as
+  such. Releases carry the policy generation, 1 to 7, bumped whenever the arming policy changes;
+  the same number is announced on the witness line.
+- **`fw`** is `<M>.<m>.<p>+<hash7>` for a release, built only from a clean commit with one
+  `fw-v<M>.<m>.<p>` tag; `0.0.0-dev+<hash7>`, with `.dirty` for uncommitted changes, for a
+  development build; and a development version with `.debug` appended for a bench image
+  (`firmware/tools/flash.py`).
+
+## 9. What a host must not do
+
+- **Count deliveries from this link.** Only the witness record does that (first paragraph).
+- **Send anything, or wait for an answer.** There is no receive path: nothing the host sends, or
+  fails to send, reaches the box. No command, acknowledgement, flow control or handshake exists.
+- **Read silence as anything but "unplugged or dead".** Silence never means "idle and fine";
+  the heartbeat is at most 1000 ms.
+- **Take `vbat` or `packs` as the pack's level under load**, or test a pack `== 0.00`.
+- **Take `revs` as a dose count.** It includes PRIME and PURGE.
+- **Attribute an arm to an announcement older than one frame** (§7).
+- **Accept a line without its CRC-8**, or one that does not start `JUICER`.
+- **Bond the cable's braid at the computer, or power anything but the isolator's host side from
+  the adapter's VCC.**
+
+## 10. The reference parser
+
+`wl_juicer/status_link.py` is the reference: `parse_status_line(line: bytes) -> StatusReport`
+(raises `ValueError` on anything that is not exactly the line), `format_status_line`, `crc8`,
+and the constants `STATUS_PREFIX`, `REPORT_MAX_LEN`, `LONGEST_LINE_LEN`, `WHY_NAMES` and
+`FW_VERSION_MAX_LEN`. The C core (`firmware/core/wlj_report.c`) formats byte for byte what it
+formats, on every vector `tests/test_c_core_pure.py` and `tests/test_c_core_tick.py` give it.
+Its module docstring is the fullest statement of each field's meaning.
