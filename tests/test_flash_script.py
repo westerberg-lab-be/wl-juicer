@@ -639,3 +639,41 @@ def test_the_script_debug_dry_run_prints_the_bench_banner(tmp_path):
     r = run_script("--debug", "--dry-run", path=path_without_openocd(tmp_path))
     assert r.returncode == 0, r.stderr
     assert "BENCH IMAGE" in r.stdout and ".debug" in r.stdout and "WLJ_DEBUG=1" in r.stdout
+
+
+# ---------------------------------------------------------------------------
+# A log that holds data but no valid header (re-review 1, R-I1; ruling F-R31)
+# ---------------------------------------------------------------------------
+
+HEADERLESS = [b"A" * REGION,
+              b"\x00" * REGION,
+              # a header whose check fails, then records: what a torn rollover could leave
+              bytes(a_log(500, "1.0.0+abc1234")[:6]) + b"\x00\x00"
+              + a_log(500, "1.0.0+abc1234")[8:]]
+
+
+@pytest.mark.parametrize("region", HEADERLESS, ids=["A", "zeros", "torn-header"])
+def test_a_log_with_data_and_no_valid_header_is_kept_and_the_image_not_started(tmp_path,
+                                                                                region):
+    """It decodes as a fresh chip's (0 revolutions, no identity), but the image's first boot
+    would roll the log over and erase it. flash.py refuses before `reset run`, keeps the dump
+    under a name no later run overwrites, and leaves the erase to the operator."""
+    assert counter_log.decode_counter_log(region) == (0, None)
+    r = run_with(tmp_path, pre=region)
+    assert "neither page has a valid header" in r.stderr and "NOT started" in r.stderr and plain_failure(r)
+    assert not any("reset run" in c for c in r.box.calls)
+    kept = sorted((tmp_path / "build" / "flash").glob("log-unreadable-*.bin"))
+    assert len(kept) == 1 and kept[0].read_bytes() == region and str(kept[0]) in r.stderr
+    again = run_with(tmp_path, pre=region)
+    assert plain_failure(again)
+    assert len(list((tmp_path / "build" / "flash").glob("log-unreadable-*.bin"))) == 2
+
+
+def test_a_fresh_region_and_a_valid_log_still_start(tmp_path):
+    for region in (b"\xff" * REGION, a_log(12873, "1.0.0+abc1234"),
+                   # page 1 current, page 0 garbage: a valid header on either page will do
+                   b"A" * counter_log.PAGE_SIZE + a_log(7, "1.0.0+abc1234")[:counter_log.PAGE_SIZE]):
+        r = run_with(tmp_path, pre=region)
+        assert r.returncode == 0, r.stderr
+        assert "reset run" in r.box.calls[-1]
+    assert not list((tmp_path / "build" / "flash").glob("log-unreadable-*.bin"))

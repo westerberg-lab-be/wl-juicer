@@ -173,6 +173,7 @@ Every failure prints one plain line starting `flash.py:` and exits with status 2
 | The image was programmed and verified, but a dump of the counter log is incomplete | Do not use the box. Run again: the next run dumps and compares again. If it repeats, the log may hold a double ECC error; see the recovery below. |
 | OpenOCD failed while reading the version back | Run again before the box is used. |
 | The counter log changed during flashing | Do not use the box. Copy `firmware/build/flash/log-before.bin`, which is the count as it was, and `log-after.bin` before anything else, and report it. The next run overwrites them. |
+| The counter log holds data but neither page has a valid header … was NOT started | The log is neither fresh (all 0xFF) nor readable, and the new image's first boot would erase it, so `flash.py` flashed and verified the image but did not start it. Leave the box halted, or switch it off and keep it off. Report the dump it kept under `firmware/build/flash/log-unreadable-<time>.bin`, which no later run overwrites. Only then decide on the recovery below: the erase resets the count to 0, and that is your decision, never `flash.py`'s. |
 | The version read back does not match | Run again. If it repeats, check that the probe is on this box. |
 | OpenOCD reported an error after every step had completed | Run again before the box is used. |
 | The image is flashed and verified, but OpenOCD could not start it | Switch the box off and on. |
@@ -361,8 +362,11 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
       between the two sessions. This is the assumption "a failed check never starts the image"
       rests on: if the disconnect released the core, the new image would boot before the
       checks, and its identity records would land after the second dump. **Check it by hand:**
-      run `flash.py --dry-run`, run its step 4 command (the first OpenOCD session) on its own,
-      and confirm there is no status line and no PD0 activity (a `--debug` image) for 10 s;
+      run `flash.py --debug --dry-run`, then **build the image first** with its step 3 `make`
+      line (`make -C firmware target` with those variables): a dry run builds nothing, and a
+      normal run stopped at the confirmation builds nothing either, because the confirmation
+      comes before the build. Then run its step 4 command (the first OpenOCD session) on its
+      own, and confirm there is no status line and no PD0 activity (a `--debug` image) for 10 s;
       then run step 6's command, and the box starts.
 
 ## Open items

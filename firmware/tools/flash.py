@@ -45,6 +45,7 @@ Every failure prints one plain sentence and what to do, and exits with status 2.
 from __future__ import annotations
 
 import argparse
+import datetime
 import re
 import shlex
 import shutil
@@ -61,7 +62,8 @@ for _p in (str(REPO), str(TOOLS_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from counter_log import PAGE_SIZE, PAGES, decode_counter_log  # noqa: E402
+from counter_log import (PAGE_SIZE, PAGES, RECORD_BYTES, TYPE_HEADER, crc16,  # noqa: E402
+                         decode_counter_log)
 from wl_juicer.supervisor import POLICY_GENERATION  # noqa: E402
 
 LDSCRIPT = FIRMWARE / "platform" / "g030" / "juicer.ld"
@@ -384,6 +386,29 @@ def _print_plan(plan: FlashPlan) -> None:
     print("6. print the decoded log, then start the image: " + shlex.join(plan.openocd[1]))
 
 
+def _has_a_valid_header(region: bytes) -> bool:
+    """Whether either page's slot 0 is a valid header record (counter_log.h, MOUNT): the type 'H',
+    the seq 0, and the check over the first 6 bytes."""
+    for page in range(PAGES):
+        b = region[page * PAGE_SIZE:page * PAGE_SIZE + RECORD_BYTES]
+        if (len(b) == RECORD_BYTES and b[4] == TYPE_HEADER and b[5] == 0
+                and crc16(b[:6]) == int.from_bytes(b[6:8], "little")):
+            return True
+    return False
+
+
+def _keep(plan: FlashPlan, data: bytes) -> Path:
+    """The before-dump under a name no later run overwrites."""
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = plan.dump_dir / f"log-unreadable-{stamp}.bin"
+    n = 1
+    while path.exists():
+        n += 1
+        path = plan.dump_dir / f"log-unreadable-{stamp}-{n}.bin"
+    path.write_bytes(data)
+    return path
+
+
 def _describe(region: bytes) -> str:
     contents = decode_counter_log(region)
     if contents.fw is None:
@@ -495,7 +520,19 @@ def flash(args: argparse.Namespace, tools: Tools, build_dir: Path) -> int:
         raise Refusal(f"The version read back from the MCU ({readback.decode(errors='replace')}) "
                       f"does not match the one built ({expected.decode()}). Run flash.py "
                       "again; if it repeats, check that the probe is on this box.")
-    # 6 (both dumps are the region's full size here, so the decode cannot refuse their length)
+    # 6 (both dumps are the region's full size here, so the decode cannot refuse their length).
+    # A region that holds data but no valid header on either page decodes as a fresh chip's,
+    # but it is not one: the image's first boot would roll the log over and erase it, the count
+    # and the evidence with it. So it is never started from here (Task 16 re-review 1, R-I1;
+    # ruling F-R31): the dump is kept, and the recovery is the operator's decision.
+    if before != b"\xff" * len(before) and not _has_a_valid_header(before):
+        kept = _keep(plan, before)
+        raise Refusal(f"The counter log holds data but neither page has a valid header, so its "
+                      f"revolution count cannot be read, and the new image, flashed and verified, "
+                      f"was NOT started because its first boot would erase the log. The log is "
+                      f"kept at {kept}: leave the box halted or switch it off and keep it off, "
+                      f"report the dump, and only then decide on the recovery in "
+                      f"firmware/README.md, which resets the count to 0.")
     print(f"counter log unchanged: {_describe(before)}")
     print("(the new image records its own identity in the log when it first boots)")
     started = tools.run(plan.openocd[1])
