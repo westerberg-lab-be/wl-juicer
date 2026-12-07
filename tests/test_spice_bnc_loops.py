@@ -110,7 +110,7 @@ def test_the_pullup_ceiling_holds_the_released_high_against_the_leak_budget(afte
     4.75 V rail and the whole 43 uA promise leaking, the released HIGH clears V_IH 2.0 V +
     0.15 V; at 68k it does not. (4.75 - 2.15) / 43 uA = 60.5 kOhm."""
     assert bnc_loops.LEAK_BUDGET == pytest.approx(43e-6)
-    # wl-touchtrain's Sec.15.4 budget at its pull-up's +1 % end, less its own 7 uA.
+    # Our derivation: wl-touchtrain's Sec.15.4 inputs at its bringup.md B8 +1 % end, less 7 uA.
     assert (3.2505 - 2.74) / 10.1e3 - 7e-6 == pytest.approx(43.5e-6, abs=0.05e-6)
     assert 5.00 - 10e3 * bnc_loops.LEAK_BUDGET == pytest.approx(4.57)   # the Sec.12 fixture
     limit = (bnc_loops.VPU_LOW - bnc_loops.HIGH_REQ) / bnc_loops.LEAK_BUDGET

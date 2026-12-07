@@ -109,8 +109,9 @@ explained below.)
 fault, the box off — your pull-up has to hold it above your LVC541's V_IH of 2.0 V against
 whatever leaks into our side of the line: our coupler's dark current, a reverse clamp and a
 TVS, all of which grow when the box is hot. The one receiver already built, `wl-touchtrain`'s,
-allows us **43 µA** of that at our 66 °C interior limit (its pull-up is 10 kΩ ±1 %, and at
-10.1 kΩ its budget leaves us 43.5 µA), and we hold every board to it.
+budgets us 44 µA of that at our 66 °C interior limit, taking its pull-up at 10 kΩ. That part
+is 10 kΩ ±1 % (its bring-up record, B8); at 10.1 kΩ our own arithmetic on its figures leaves
+us 43.5 µA, so we promise **43 µA** and hold every board to it.
 Against your threshold — your LVC541's V_IH of 2.0 V, with the same 0.15 V guard band as the
 LOW — the ceiling depends on the rail the pull-up goes to, so the requirement names both:
 
@@ -121,7 +122,7 @@ LOW — the ceiling depends on the rail the pull-up goes to, so the requirement 
 
 Your inbound clamp's high side is +5V and your LVC541 runs on +3V3 (an LD1117S33 from +5V,
 `gen_breakout_power.py`), so either rail is a natural choice; 47 kΩ to +3V3 would leave 1.11 V,
-below V_IH. At 10 kΩ the same margin would take ≈ 260 µA (+5V) or ≈ 99 µA (+3V3) of leakage
+below V_IH. At nominal 10 kΩ the same margin would take ≈ 260 µA (+5V) or ≈ 99 µA (+3V3) of leakage
 to use up, so the floor is set by our LOW and the ceiling by our released HIGH. (We take your
 rails 5 % low. For +3V3 that is conservative: ST's LD1117 datasheet, DocID2572 Rev 38,
 Table 6, gives LD1117#33 at least 3.235 V for IO 0–800 mA and Vin 4.75–10 V — and Table 12's
@@ -154,7 +155,8 @@ one published ageing figure (CTR halved over ten years, application note AKX0078
 a life test at 20 mA and 25 °C) leaves it able to sink about 0.71 mA when hot. That is a
 design figure, not a guarantee: Toshiba's saturated-CTR guarantee (30 % at VCE 0.4 V, at 1 mA
 for Rank GB and at 8 mA for every rank) × the application note's generic ageing factor × a
-reference temperature curve. 10 kΩ asks at most 0.48 mA of that (1.46×); 4.7 kΩ asks 1.0 mA,
+reference temperature curve. 10 kΩ asks at most 0.485 mA of that at nominal (1.46×), and 0.490 mA (1.45×) at 9.90 kΩ, the
+floor's −1 % end; 4.7 kΩ asks 1.0 mA,
 more than that figure, so its LOW is no longer covered. (At 3.3 kΩ even the unaged hot case
 cleared 0.65 V by only 5 mV, which is why the floor first rose to 4.7 kΩ.)
 

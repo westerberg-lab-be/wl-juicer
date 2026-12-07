@@ -1400,12 +1400,13 @@ revision than the hash above is a new read).
 its side is drawn through our 10 kΩ. The node must stay above the LVC1G17's VT+ max, 2.74 V,
 at the +3V3 rail's low end, 3.2505 V: at most 51 µA in all, 44 µA once our own 7 µA (LVC1G17
 II 5 µA, BAT54S 2 µA, the carrier at lab ambient ≤ 40 °C, assumed) is taken out."
-Checked: (3.2505 − 2.74) V / 10 kΩ = 51.05 µA; less 7 µA, 44 µA. **Corrected (ruling R-L71,
-2026-12-07):** their pull-up is 10 kΩ ±1 % (R34, RC0603FR-0710KL; their
-`hardware/carrier/bringup.md` B8), and at 10.1 kΩ the same arithmetic gives 50.5 µA, 43.5 µA
-ours, so this side promises **≤ 43 µA**. On spec §12's 5.00 V / 10 kΩ fixture that is a
+Checked: (3.2505 − 2.74) V / 10 kΩ = 51.05 µA; less 7 µA, 44 µA. **At the part's tolerance
+(ruling R-L71, our derivation):** their `hardware/carrier/bringup.md` B8 gives that pull-up as
+"10 kΩ ±1 % (minimum 9.9 kΩ)", and their carrier BOM fits R34 as RC0603FR-0710KL, 1 %. At
+10.1 kΩ the same arithmetic gives 50.5 µA, 43.5 µA ours (their §15.4 still reads 44 µA), so
+this side promises **≤ 43 µA**. On spec §12's 5.00 V / 10 kΩ fixture that is a
 reading of ≥ 4.57 V. `wl-sync`'s own bound is looser:
-(4.75 − 2.15) V / 10 kΩ ≈ 260 µA (its LVC541A V_IH 2.0 V, `wl-sync`
+(4.75 − 2.15) V / 10 kΩ ≈ 260 µA at nominal 10 kΩ (its LVC541A V_IH 2.0 V, `wl-sync`
 `hardware/datasheet-params.toml` `[sn74lvc541a]`, plus the LOW's 0.15 V guard; a +5 V rail
 5 % low and the 10 kΩ floor, both assumed, as its witness input is not drawn yet).
 
