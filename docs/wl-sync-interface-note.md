@@ -195,20 +195,24 @@ input convention, and at that value our LOW is not reliably a LOW.
 > - **It is rev B, not rev A**, and it is not built: rev B is an approved design (spec status line),
 >   not a fabricated board. The silkscreen reads "J5B RWD WITNESS" (ruling 93;
 >   `hardware/breakout/panel-elevations.md` line 574). `J5B` is no longer a spare.
-> - **Not yet in `wl-sync`'s repository; statements from `wl-sync`'s session, not documents.**
->   (1) The timestamp resolution is about 1 µs, by design, from the PIO `tick_us`. `wl-sync`'s
+> - **The timestamp resolution: not yet in `wl-sync`'s repository, a statement from `wl-sync`'s
+>   session, not a document.** The resolution is about 1 µs, by design, from the PIO `tick_us`. `wl-sync`'s
 >   spec addendum says its software does not capture GPIO18 yet ("a separate change", line 223),
->   and that change has not been written. (2) The pull-up's worst case is 15.15 kΩ (15 kΩ + 1 %) at
->   43 µA: 3.135 − 0.65 = 2.48 V against the 2.15 V needed (V_IH 2.0 V plus our 0.15 V guard). We
->   recomputed it: 43 µA × 15.15 kΩ = 0.651 V, so 2.484 V. `wl-sync`'s own
->   `[reward_witness_pullup]` counts their LVC541 and BAT54S leakage too (7 µA more, 50 µA in all)
+>   and that change has not been written.
+> - **The pull-up's margin: in `wl-sync`'s repository** (`hardware/datasheet-params.toml`,
+>   `[reward_witness_pullup]`): worst case 15.15 kΩ (15 kΩ + 1 %), our 43 µA, and 2.15 V needed
+>   (V_IH 2.0 V plus our 0.15 V guard). With our 43 µA alone, 3.135 − 0.651 = 2.484 V (our
+>   recomputation; `wl-sync`'s session quoted 2.48 V). Their own entry counts their LVC541 and BAT54S leakage too (7 µA more, 50 µA in all)
 >   and gets 2.38 V, still 0.23 V over.
 > - **Our two requirements on the recorder.** A HIGH bias: met (the 15 kΩ pull-up to +3V3).
 >   J_edge + r_rec ≤ 0.6 ms: met by design on the ~1 µs resolution, to be confirmed when GPIO18
 >   logging lands and at bench bring-up on the real recorder.
 
 
-**Addendum, sent to `wl-sync` on 2026-12-07: the recorder's timing requirement.** Whatever records
+**Addendum, sent to `wl-sync` on 2026-12-07: the recorder's timing requirement.** (Sent as a
+message from wl-juicer's session to `wl-sync`'s, after the note at `7736344`, which `wl-sync`'s
+`[reward_witness_pullup]` cites and which lacks it; `wl-sync`'s reply answered its question
+with the ~1 µs figure above. Nothing in `wl-sync`'s repository records it yet.) Whatever records
 the witness (`J5B`'s channel, or the Intan or NI input had Ask 1 fallen back) must timestamp it
 finely enough that **J_edge + r_rec ≤ 0.6 ms on a 100 ms field gap**. The exact figure is
 0.615 ms, from the parent spec's §12 row "CFG_PULSE's edges keep their widths". J_edge is the
