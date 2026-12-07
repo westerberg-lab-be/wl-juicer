@@ -28,7 +28,8 @@ Three stages, matching the brief's own step numbering:
   3. THE ISOLATED OUTPUT DRIVER: a second opto, wired so the armed-idle state actively
      SINKS the witness line to J2's own shell (CHASSIS), never to GND -- wl-sync's own
      external pull-up (which this design must ask wl-sync to add, at 10k to 47k to +5V or
-     10k to 18k to +3V3 -- a requirement, rulings R-L65, R-L70, R-L70a;
+     10k to 18k to +3V3, the 10k nominal with +-1 % allowed -- a requirement, rulings R-L65,
+     R-L70, R-L70a, R-L71;
      their standard inbound channel has none) is what turns a dead
      or unplugged box into a recorded FAULT rather than silence. See
      _place_output_driver()'s own docstring.
@@ -732,12 +733,15 @@ def _place_output_driver(sch, refs):
     IF = 8 mA) x 6.3 mA x Dt 0.5 x 0.75 at 66 C (p.7 IC-Ta) gives 0.71 mA -- a design
     figure, not a guarantee: a saturated-CTR guarantee x an application note's generic Dt
     x a reference curve (AKX00788 p.16's method, temperature counted once). 10k asks
-    <= 0.49 mA (1.46x; it tolerates Dt down to 0.34), 4.7k asks 1.0 mA, more than that
-    figure, so its LOW is no longer covered.
-    STEP 9h BOUND ON THAT PULL-UP (spec Sec.2.3; rulings R-L65, R-L70, R-L70a): 10k to 47k
-    to +5V, or 10k to 18k to +3V3, a requirement. The ceiling: released, less the kiosk's
-    44 uA leak budget, 47k from 4.75 V leaves 2.68 V and 18k from 3.135 V leaves 2.34 V, over
-    V_IH 2.0 V + 0.15 V (limits 59k and 22.4k; bnc_loops cases Z and Z3).
+    <= 0.49 mA (1.46x; it tolerates Dt down to 0.34; at the floor's -1 % end, 9.90k, 0.490 mA,
+    1.45x, LOW 0.512 V, bnc_loops W6m), 4.7k asks 1.0 mA, more than that figure, so its LOW is
+    no longer covered.
+    STEP 9h BOUND ON THAT PULL-UP (spec Sec.2.3; rulings R-L65, R-L70, R-L70a, R-L71): 10k
+    to 47k to +5V, or 10k to 18k to +3V3, a requirement; the floor is 10k nominal, +-1 %
+    allowed (9.90k actual). The ceiling: released, less this side's 43 uA promise, 47k from
+    4.75 V leaves 2.73 V and 18k from 3.135 V leaves 2.36 V, over wl-sync's V_IH 2.0 V +
+    0.15 V (limits 60.5k and 22.9k; bnc_loops cases Z and Z3). A receiver with a higher
+    threshold computes its own (wl-touchtrain's LVC1G17, VT+ 2.74 V: about 10k).
     The LOW at wl-sync's pin is
     VCE(sat) plus the line current through the two series 100 ohms (wl-sync's and R8),
     held to <= 0.65 V: wl-sync's SN74LVC541A V_IL max 0.8 V less a 0.15 V guard band.
@@ -952,19 +956,22 @@ def _place_annotations(sch, r):
         "convention -- a false generalisation this design corrected before, not after,",
         "asking wl-sync for the fix (see docs/wl-sync-interface-note.md Sec.2).",
         "",
-        "THE PULL-UP MUST BE 10k-47k TO +5V, OR 10k-18k TO +3V3 -- A REQUIREMENT",
-        "(Step 9h; rulings R-L65, R-L70, R-L70a; spec Sec.2.3). The LOW at wl-sync's pin",
+        "THE PULL-UP MUST BE 10k-47k TO +5V, OR 10k-18k TO +3V3 -- A REQUIREMENT; THE 10k IS",
+        "NOMINAL, +-1% ALLOWED (9.90k actual). (Step 9h; rulings R-L65, R-L70, R-L70a, R-L71;",
+        "spec Sec.2.3). The LOW at wl-sync's pin",
         "is U4's VCE(sat) (<= 0.3V, TLP291 p.4) plus the line current through two 100R",
         "(wl-sync's and this sheet's). Held to <= 0.65V: wl-sync's LVC541 V_IL max 0.8V",
         "less a 0.15V guard band. At 10k (hardware/spice/bnc_loops.py): 0.40V worst at",
         "25C (W2), 0.458V scaled to the 66C interior limit (W5), 0.511V aged ten years",
         "at 66C (W6; Toshiba AKX00788 p.12, Dt 0.5: an aged sink of 0.71mA, a design",
-        "figure, not a guarantee; 10k asks 0.48mA, 1.46x). 4.7k (the floor until R-L65)",
+        "figure, not a guarantee; 10k asks 0.485mA, 1.46x; 9.90k asks 0.490mA, 1.45x,",
+        "0.512V, W6m). 4.7k (the floor until R-L65)",
         "asks 1.0mA: aged, its LOW is no longer covered.",
         "The floor was 3.3k until R-L64. At 1k the two 100R alone drop ~0.84V.",
-        "The ceiling (R-L70, R-L70a): released, less the kiosk's 44uA leakage budget at 66C,",
-        "47k from 4.75V leaves 2.68V (limit 59k) and 18k from 3.135V leaves 2.34V (limit",
-        "22.4k), over V_IH 2.0V + 0.15V. 47k to +3V3 would leave 1.07V: not a HIGH.",
+        "The ceiling (R-L70, R-L70a, R-L71): released, less this side's 43uA promise at 66C,",
+        "47k from 4.75V leaves 2.73V (limit 60.5k) and 18k from 3.135V leaves 2.36V (limit",
+        "22.9k), over wl-sync's V_IH 2.0V + 0.15V. 47k to +3V3 would leave 1.11V: not a HIGH.",
+        "A receiver with a higher threshold computes its own (wl-touchtrain's: about 10k).",
     ], X_NOTE, max(Y_NOTE6, y))
 
     y = note_block(sch, [
