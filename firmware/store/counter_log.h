@@ -70,8 +70,8 @@
  *
  * TIME. A page erase holds the CPU up to 40.0 ms, a double-word program up to 125 us (DS12991
  * Rev 6 Table 41), while it executes from flash (RM0454 Rev 5 Sec.3.3.6: "any attempt to read the
- * Flash memory stalls the bus"). One append is at most one erase and four programs (a rollover):
- * 40.5 ms. tests/test_firmware_build.py bounds a persist pass's kick-to-kick inside the
+ * Flash memory stalls the bus"). One append is at most one erase and five programs (the first after a
+ * mount pads its guard slot, then a rollover writes R, S, G and the header): 40.625 ms. tests/test_firmware_build.py bounds a persist pass's kick-to-kick inside the
  * watchdog's window (iwdg.c).
  *
  * C11, freestanding, like firmware/core: no header beyond the three, no libc, no allocation.

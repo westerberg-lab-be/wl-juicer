@@ -952,7 +952,8 @@ def test_no_branch_but_a_call_leaves_its_function(elf):
 def test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window(elf, monkeypatch):
     """Task 15 (b), ruling F-R13b rule 2: from the kick in a persist pass's after_the_write to
     the next pass's kick: the rest of after_the_write, one append (its CPU, bounded here, and
-    its flash time: one erase and four double-word programs at Table 41's maxima, 40.5 ms), up
+    its flash time: one erase and five double-word programs at Table 41's maxima, 40.625 ms:
+    the first append after a mount pads its guard slot, then rolls over; re-review 1, N-1), up
     to a millisecond to the next pass's phase, the next pass's read and policy half, and its
     after_the_write up to the kick. Each side's bound carries the bridge charge at twice the
     assumed figure (ruling F-R26). Under the timeout at the fastest LSI less one period, 65.85
@@ -963,13 +964,13 @@ def test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window(elf, monkeypat
               + sum(peripheral_wait_cycles(elf, "before the write", APB_WAIT_CYCLES_CHECK).values()))
     after = (wcet.bound_cycles(str(elf), ["after_the_write"])["after_the_write"]
              + sum(peripheral_wait_cycles(elf, "after the write", APB_WAIT_CYCLES_CHECK).values()))
-    flash_us = T_ERASE_MAX_US + 4 * T_PROG64_MAX_US
+    flash_us = T_ERASE_MAX_US + 5 * T_PROG64_MAX_US
     kick_to_kick_us = (after + bounds["wlj_log_append"] + before + after) / CYCLES_PER_US \
         + flash_us + 1000
     window_us = 1000 * (4 * 2 ** IWDG_PR * (IWDG_RL + 1) / LSI_FAST_KHZ - 1 / LSI_FAST_KHZ)
     assert round(window_us) == 65_853
     # under 2 ms: tests/test_supervisor_abandon.py's APPEND_CPU_MAX_MS, in the status line's lag
-    assert flash_us == 40_500 and bounds["wlj_log_append"] / CYCLES_PER_US < 2000, bounds
+    assert flash_us == 40_625 and bounds["wlj_log_append"] / CYCLES_PER_US < 2000, bounds
     assert kick_to_kick_us * MARGIN_NUM <= window_us * MARGIN_DEN, (
         f"persist pass kick-to-kick {kick_to_kick_us / 1000:.2f} ms: "
         f"{window_us / kick_to_kick_us:.2f}x to {window_us / 1000:.2f} ms")

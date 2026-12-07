@@ -20,7 +20,8 @@
  *     read + policy half and after_the_write, and cannot reach the log: its calls through
  *     wlj_flash_ops_t are indirect, which the tool refuses; tests/test_counter_log.py). The core
  *     sets persist only on a tick that leaves no frame playing, so the flash stall (up to
- *     40.5 ms: one page erase, 40.0 ms, and four double-word programs, 125 us each, DS12991
+ *     40.625 ms: one page erase, 40.0 ms, and five double-word programs (a guard pad, then a
+ *     rollover's four), 125 us each, DS12991
  *     Rev 6 Table 41) never lands in a frame, and never in the write phase's budget: this pass's
  *     write is already out, and the next pass starts when the stall ends, late (counted in
  *     wlj_pass_stats.late, never in late_in_frame). Through the stall the outputs hold what this
@@ -63,7 +64,7 @@
  * log is read: Task 4 review 1, H-3), the log mounts (flash.c), its count goes to wlj_init, and
  * this build's identity is appended when it differs from the log's (R3). The IWDG is kicked
  * before the mount and after it and each append, so no boot stretch between kicks is longer than
- * one append (at most 40.5 ms of flash and 1.3 ms of CPU) or the mount (at most 15.9 ms of reads
+ * one append (at most 40.625 ms of flash and 1.3 ms of CPU) or the mount (at most 15.9 ms of reads
  * and CRCs, by wcet.py with the log's loops stated: tests/test_firmware_build.py).
  *
  * WHAT THE BENCH MUST SHOW (none of it can be shown off the board; the parent spec's Sec.12
@@ -71,7 +72,7 @@
  *   - gate-sample-to-kick and kick-to-kick, with a GPIO toggle and a logic analyser over at
  *     least 10 000 passes, persists and status lines included, in every state, armed included:
  *     rule 1 needs gate-sample-to-kick under 27.0 ms (the pass budget holds 2.0), rule 2 every
- *     kick-to-kick under 65.85 ms (the persist pass, 40.5 ms at Table 41's maxima, is its
+ *     kick-to-kick under 65.85 ms (the persist pass, 40.625 ms at Table 41's maxima, is its
  *     worst case: Task 4 review 1, H-1);
  *   - the deliberate hang (WLJ_DEBUG builds: wlj_debug_hang below), ten times: last gate sample
  *     to ARM falling under 78 ms (77.97 ms at the slowest LSI) and over about 65.8 ms;
