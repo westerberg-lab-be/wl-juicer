@@ -2,16 +2,33 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A standalone, battery-powered, shielded twin-bottle mass instrument that measures the
-fluid actually leaving the juicer's reservoir and reports it live on one analog BNC into a
-`wl-sync` misc analog input — built, calibrated against a traceable mass, and bench-verified
-against the rig's own noise floor with the module powered versus off.
+**Goal:** A standalone, battery-powered, shielded mass instrument, **built with one bottle on one
+load cell (W)**, that measures the fluid actually leaving the juicer's reservoir and reports it live
+on one analog BNC into a `wl-sync` misc analog input — built, calibrated against a traceable mass,
+and bench-verified against the rig's own noise floor with the module powered versus off. A
+twin-bottle differential mode is **reserved, not built**: the carrier, the board and the firmware
+keep its slot, a board strap selects it, and it comes back only on the bench evidence of §10's
+bring-back row.
 
-**Architecture:** Two identical 1 L bottles on two load cells on one carrier plate; one plumbed to
+> **Amended 2026-12-07 (ruling R-M1).** The Goal said "twin-bottle". Jake chose one bottle and
+> kept the slot. The spec carries the reasons in its own dated blocks (§1, §3.3, §4, §6.3–§6.5,
+> §7–§10, §12, §13). Tasks M3, M5–M10, M13–M16 below are amended to match. Track M-1's shipped
+> software needs no behaviour change: it works in grams and never knew how many cells there were.
+
+**Architecture:** *(Twin mode as first written; as built, read the amendment below.)* Two
+identical 1 L bottles on two load cells on one carrier plate; one plumbed to
 the juicer's inlet, one a reference with no inlet fitting. A battery-powered instrument reads both
 bridges at 250 SPS in 24 bits, subtracts them, removes ring-down using modes it identifies from
 the pump's own dose impulses, and drives a ±5 V output whose negative half, beyond 2 g of valid headroom below zero, carries
 validity codes. Nothing connects to the juicer.
+
+> **Amended 2026-12-07 (ruling R-M1): as built.** One 1 L bottle on one load cell (W), on a carrier
+> that keeps the reference platform with no tube route. The instrument reads that one bridge at
+> 250 SPS in 24 bits and tares it. Each dose is measured plateau to plateau, which removes the slow
+> terms the twin used to cancel. The rest is unchanged: ring-down removal, the same ±5 V output and
+> the same validity codes. The board keeps `J_CELL_R`'s footprint and the ADC's second channel,
+> unpopulated. A two-position strap read at boot says which mode the module is in. It is never
+> inferred from the cells.
 
 **Tech Stack:** KiCad 10.0.5 with `kicad-cli` for headless ERC/DRC/BOM/fab, reusing the vendored
 generators in `hardware/gen/kicad_sch.py` and `kicad_pcb.py` built by juicer Task 2. Python 3.11+
@@ -46,17 +63,34 @@ A bare `§n` is the **mass module** spec; the juicer's own spec is written `juic
   supply current at 250 Hz, inside LFP and at the floor of the spike band (§5.4).
 - **DESIGN RULE 2 — the output is deliberately under-filtered.** It must pass enough noise to
   dither NI's ADC (≥ ~1 LSB ≈ 15.6 mg), or quantisation becomes a bias rather than averaging
-  noise (§6.5).
-- **Sample rate 250 SPS per channel, 24-bit, both bridges.** Output band-limited below ~100 Hz,
+  noise (§6.5). *In single mode the cell's own ~12 mg is 0.77 LSB. That still dithers, to about
+  4 × 10⁻⁵ mg of bias (§6.5's 2026-12-07 amendment). Do not filter it, and do not add noise to
+  reach 15.6 mg.*
+- **One bottle, one cell (W), as built — ruling R-M1.** Cell R and the second bottle are not
+  fitted. The board keeps `J_CELL_R`'s footprint, `R_SIG_P`/`R_SIG_N` and the ADC's second channel,
+  with the connector (and anything serving only cell R) DNP. The carrier keeps the reference
+  platform with no tube route. Fitting the twin is a parts change, never a redesign (§4).
+- **The mode comes from a two-position board strap read at boot, and is never autodetected.**
+  `MODE_SINGLE_N` and `MODE_TWIN_N`, each an MCU pin with a pull-up. Exactly one is strapped low;
+  neither or both is a fault and the module never goes valid. A broken cell R must not look like
+  "not fitted". The mode goes in the flash log header and on the display. Assembly default:
+  `SINGLE` (§4, decision 15).
+- **`CELL_R_FAULT` is reserved, emitted only in twin mode.** Its code and level do not change.
+- **Sample rate 250 SPS per channel, 24-bit: cell W's bridge, and cell R's in twin mode.** Output band-limited below ~100 Hz,
   honouring the breakout's stated expectation that *"the sensors, joystick and misc inputs are
   all slow"* (`wl-sync` breakout spec §6.4).
 - **DAC updated well above the recording band** (tens of kHz, interpolated), with a
   reconstruction low-pass after it, and a constant-current DAC topology (§5.4).
 - **Load cells are 2 kg capacity.** Gross load is ~1.1 kg; a 1 kg cell is over capacity (§4).
-- **Both bottles on one carrier plate.** Separate brackets remove common-mode rejection of
-  structural vibration (§4, decision 12).
-- **The reference bottle has no inlet fitting** — no port to plumb, not a rule about plumbing
-  (§4, decision 11).
+- **One carrier plate with both bottle positions**, sized for two. In twin mode both bottles sit
+  on it, because separate brackets remove common-mode rejection of structural vibration (§4,
+  decision 12).
+- **The reference platform has no tube route, in both modes**, and in twin mode the reference
+  bottle has no inlet fitting. There is no port to plumb; this is not a rule about plumbing (§4,
+  decision 11).
+- **Fill at least ~30 min before the session-start tare** (§4). In single mode a cell's creep
+  under a new load (0.22–0.55 g, class) is not cancelled. A mid-session refill still re-tares at
+  once.
 - **Carrier first mode above ~120 Hz**, ≈3× the cell assembly's ~42 Hz, or else measured and
   stable within a session (§4).
 - **Display is e-ink, momentary-powered, and no value ever appears without its own timestamp**
@@ -113,7 +147,7 @@ Cross-sheet consistency is asserted in Task M9.
 | Power | `VBATM`, `+5VA`, `+3V3M`, `GNDA`, `GNDD`, `CHASSISM` |
 | Excitation | `VEXC_P`, `VEXC_N` |
 | Bridge W | `W_SIG_P`, `W_SIG_N` |
-| Bridge R | `R_SIG_P`, `R_SIG_N` |
+| Bridge R | `R_SIG_P`, `R_SIG_N` — kept, to an unpopulated `J_CELL_R` (ruling R-M1) |
 | ADC | `ADC_SCLK`, `ADC_MISO`, `ADC_MOSI`, `ADC_CS_N`, `ADC_DRDY_N` |
 | Output | `MASS_OUT` |
 | Panel | `BTN_DISP_N`, `VBATM_SENSE` |
@@ -129,7 +163,13 @@ union is exactly 18.
 
 Nets that are real but deliberately **not** contract nets, because they never cross a sheet
 boundary: `MASS_OUT_BNC` (panel pin before its series resistor), `DAC_SCLK`, `DAC_MOSI`,
-`DAC_CS_N`, `FLASH_CS_N`, `EPD_*`, `VCELLM`, `SW_CHG_INH_M`.
+`DAC_CS_N`, `FLASH_CS_N`, `EPD_*`, `VCELLM`, `SW_CHG_INH_M`, and the mode strap's `MODE_SINGLE_N`
+and `MODE_TWIN_N` (IO sheet; ruling R-M1).
+
+> **Amended 2026-12-07 (ruling R-M1).** The `VEXC` note above still holds. As built there is one
+> bridge, so excitation drift cancels because the ADC is ratiometric to the one source. That is the
+> same property, needing no second bridge. `J_CELL_R` stays on `VEXC_P`/`VEXC_N`, so a fitted cell
+> R inherits it.
 
 ---
 
@@ -384,7 +424,8 @@ class FaultCode(Enum):
     WARMING_UP = -4.5
     TARING = -4.0
     CELL_W_FAULT = -3.5
-    CELL_R_FAULT = -3.0
+    CELL_R_FAULT = -3.0      # twin mode only (ruling R-M1): reserved, and never
+                             # emitted in single mode, where channel R is not read
     REFILL_RETARE = -2.5
     DISPLAY_BUTTON = -2.0
     MOUNT_SHIFTED = -1.5
@@ -937,6 +978,10 @@ def fit_doses(
         ITI 2.0 s  115 mg                        242 mg
         ITI 5.0 s  110 mg                        188 mg
 
+    17 mg was the twin build's differential figure. The single cell built under
+    ruling R-M1 is ~12 mg per sample (class), between the two columns, and its
+    band was not measured.
+
     Below that band a spurious shift is absorbed silently. That is acceptable
     only because it is not what this guard is for: SS3.3's re-tare follows a
     REFILL of a 1 L reservoir, so it is hundreds of grams. Checked at 5 g, 50 g
@@ -1211,12 +1256,22 @@ per `CLAUDE.md`: open the datasheet and read the passage relied on.
 **Files:**
 - Create: `hardware/massmod-part-selection.md`
 
-- [ ] **Step 1: Load cells — 2 kg, matched pair**
+- [ ] **Step 1: Load cells — 2 kg, one fitted, a matched second named for the twin**
 
 Requirement: 2 kg capacity (gross load ~1.1 kg), single-point, with a published **temperature
 effect on zero** figure. Record it — §6.3 carries thermal drift as a class estimate and this is
 what replaces it. Two cells from the same batch; note the batch, because §6.3's cancellation
 assumes matched behaviour rather than merely matched nominal capacity.
+
+> **Amended 2026-12-07 (ruling R-M1).** Buy **one** cell for the build. Name the part and batch
+> rule for a matched second, so that the twin stays a parts order, but do not order it. In single
+> mode two figures are no longer cancelled, and they now set the valid floor's margin (§3.3), so
+> record both from the datasheet:
+> - **temperature effect on zero**, replacing the class 40–100 mg/°C;
+> - **creep**, replacing the class 0.22–0.55 g after a fill, and **in what units**. If it is % of
+>   rated output at rated load, it scales with the applied 1.1 kg. If the datasheet says it does
+>   not scale, §3.3's bad-end sum becomes 1.79 g against the 2 g floor. Either way, say which in
+>   §3.3.
 
 Also record **rated deflection at capacity**. §4's 42 Hz assumes ~0.25 mm; the real figure moves
 the resonance and therefore the carrier-stiffness requirement.
@@ -1230,6 +1285,13 @@ scaled.
 
 §6.4's ~12 mg RMS/sample/cell is a class estimate. Replace it here and, if it differs materially,
 say so rather than leaving §6.4 stale.
+
+> **Amended 2026-12-07 (ruling R-M1).** Keep a 2-channel part: channel R is the twin's slot. If it
+> multiplexes, record that single mode never selects channel R, so an open input cannot disturb W.
+> Then **re-run §6.4's single-cell column at the selected part's noise figure**, with the same
+> harness: `tests/test_mass_fit.py::_trace`, 6 × 50 mg, `ring_tau_s=None`, seeds 1–40, through
+> `fit_doses` and `segment_session`. Do not rescale it by hand. §10's bring-back threshold is
+> 2× its 2 s row, so a stale column makes that threshold wrong.
 
 - [ ] **Step 3: DAC — and check the criterion that is easy to miss**
 
@@ -1259,7 +1321,9 @@ Calibration mass: 500 g, class M1, traceable (§8).
 - [ ] **Step 6: Reconcile §12 and commit**
 
 Update the cost table against real quotes. §12 already records that the ~€120–160 figure quoted
-during design was wrong; do not let the ~€200–270 replacement go stale the same way.
+during design was wrong; do not let the ~€200–270 replacement go stale the same way. *(R-M1: §12
+now carries two figures: ~€180–245 for the single build and ~€200–270 with the twin option. Update
+both.)*
 
 ```bash
 git add hardware/massmod-part-selection.md docs/superpowers/specs/2026-09-19-wl-juicer-mass-module-design.md
@@ -1318,6 +1382,9 @@ Two, both mechanical:
 1. **Load cell pigtail land** — 4-way keyed, one per cell. Keying matters: the two bridges are
    wired in opposition (§1), so a reversed cell inverts a channel and the differential silently
    becomes a sum. §10's polarity test catches it at bring-up; the keying stops it happening.
+   *(R-M1: both lands are still generated and placed. `J_CELL_R` is the twin's slot and is DNP.
+   In single mode a reversed W reads a lifted mass as −500 g and faults below the floor, which is
+   §10's single-mode polarity row.)*
 2. **E-ink FPC land** — per the panel selected in Task M3 Step 4.
 
 - [ ] **Step 2: Extend the geometry tests to the new footprint library**
@@ -1377,7 +1444,13 @@ of there being one source, and nothing else on the sheet enforces it.
 Follow the sibling idiom: `self_check()` asserts the net appears exactly once as a source, the way
 `gen_juicer_sensors.py` asserts `STEP`, `DIR` and `WITNESS_OUT` never appear as label text.
 
-- [ ] **Step 2: The two bridges, wired in opposition**
+- [ ] **Step 2: The two bridges, wired in opposition — cell R's kept, unpopulated**
+
+> **Amended 2026-12-07 (ruling R-M1).** Draw both, exactly as below, and mark `J_CELL_R` (and any
+> part that serves only cell R) **DNP** with KiCad's `dnp` flag, so that the BOM in Task M10 omits
+> it and the board keeps the footprint. `R_SIG_P`/`R_SIG_N` still reach the ADC's second channel
+> and `J_CELL_R` still takes `VEXC_P`/`VEXC_N`: fitting cell R must not need a board change. The
+> silkscreen at `J_CELL_R` reads `CELL R — TWIN MODE ONLY, SET STRAP`.
 
 Cell W and cell R differ only in which way their signal pair lands. Add a silkscreen note at each
 connector naming which is which — §10's polarity test (500 g on W, then on R, opposite directions)
@@ -1414,7 +1487,7 @@ git commit -m "hardware: mass module AFE -- one excitation, two opposed bridges,
 
 **Interfaces:**
 - Consumes: `+3V3M`, `GNDD`, `+5VA`, `GNDA`, `VBATM_SENSE`, and all five ADC nets from Task M6.
-- Produces: `MASS_OUT`, `BTN_DISP_N`.
+- Produces: `MASS_OUT`, `BTN_DISP_N`. Local, not contract (R-M1): `MODE_SINGLE_N`, `MODE_TWIN_N`.
 
 - [ ] **Step 1: Output stage, scaled to the codec's constants**
 
@@ -1447,6 +1520,17 @@ so firmware can mark the output invalid while it is held (Task M14).
 
 ≥ 32 Mbit on its own chip select. Its only job is §12's forensic log — the live channel is what the
 experiment uses, and this is what gets opened when a session looks wrong.
+
+- [ ] **Step 5a: The mode strap** *(added 2026-12-07, ruling R-M1)*
+
+Two MCU inputs, `MODE_SINGLE_N` and `MODE_TWIN_N`, each with its own pull-up to `+3V3M`, and one
+3-pin header `SINGLE – GND – TWIN` (or two solder jumpers) that pulls exactly one of them to `GNDD`.
+Assemble it strapped `SINGLE`. There must be two pins and not one: with a single pin and a
+pull-up, a broken strap reads as whichever mode the pull-up means, and §4 forbids a mode the
+module did not positively read. Silkscreen the two positions by name, beside `J_CELL_R`'s note.
+`self_check()` asserts that each strap net reaches exactly one MCU pin, one pull-up and the
+header, and that neither strap net is tied to a supply. Put §4's reason in the annotation block:
+*"never autodetected — a broken cell R must not look like not fitted"*.
 
 - [ ] **Step 6: Run, verify, commit**
 
@@ -1612,7 +1696,31 @@ def test_no_net_has_only_one_pin(nets):
     """Ported from test_netlist.py: a one-pin net is a typo that ERC will not catch."""
     singles = {n for n, pins in nets.items() if len(pins) < 2}
     assert not singles, f"single-pin nets: {sorted(singles)}"
+
+
+def test_the_cell_r_slot_is_kept(nets):
+    """Ruling R-M1: one bottle is built, and the twin stays a parts change. Cell R's
+    footprint stays on its signal pair and on the one excitation, unpopulated."""
+    for net in ("R_SIG_P", "R_SIG_N", "VEXC_P", "VEXC_N"):
+        assert "J_CELL_R" in {p.split(".")[0] for p in nets[net]}, net
+
+
+def test_the_mode_strap_reaches_the_mcu(nets):
+    """Ruling R-M1: the mode comes from a strap read at boot, never from the cells.
+    Two positions on two pins, so a broken strap (neither) is detectable."""
+    for net in ("MODE_SINGLE_N", "MODE_TWIN_N"):
+        refs = {p.split(".")[0] for p in nets.get(net, ())}
+        assert any(r.startswith("U") for r in refs), f"{net}: no MCU pin"
+        assert any(r.startswith("R") and not r.startswith("REF") for r in refs), f"{net}: no pull-up"
+        assert any(r.startswith("J") for r in refs), f"{net}: no strap header"
 ```
+
+> **Amended 2026-12-07 (ruling R-M1).** The last two tests are new. Add a third, which
+> `build_graph` cannot express because it returns nets only: read the symbol instances in
+> `hardware/massmod/sheets/afe.kicad_sch` and assert that `J_CELL_R` carries KiCad's `dnp` flag and
+> `J_CELL_W` does not. Its negative control is to clear the flag in a scratch copy and confirm the
+> test fails. If the strap uses solder jumpers rather than a header, change the `"J"` prefix to the
+> jumpers' reference prefix; do not delete the assertion.
 
 - [ ] **Step 4: Run tests to verify they fail**
 
@@ -1628,7 +1736,7 @@ python3 hardware/gen/gen_massmod_power.py
 python3 -m pytest tests/test_massmod_netlist.py tests/test_netlist.py -v
 kicad-cli sch erc --exit-code-violations hardware/massmod/massmod.kicad_sch
 ```
-Expected: PASS, 6 new tests, juicer tests unchanged; ERC clean
+Expected: PASS, 9 new tests (6, plus R-M1's three), juicer tests unchanged; ERC clean
 
 - [ ] **Step 6: Run the EMC rule set, and record what it cannot see**
 
@@ -1664,6 +1772,12 @@ kicad-cli sch export bom -o hardware/massmod/massmod-bom.csv \
 §12 already carries one correction — the ~€120–160 quoted in conversation omitted the enclosure,
 battery, BNC, carrier plate, second bottle and calibration mass. Reconcile the real BOM against the
 ~€200–270 table and correct it in the spec rather than in a comment.
+
+> **Amended 2026-12-07 (ruling R-M1).** The exported BOM must **omit `J_CELL_R`** (DNP). If it
+> lists it, the `dnp` flag is not set. Keep a separate, short **twin option** list, quoted but not
+> ordered: cell R from the same batch rule as cell W (Task M3 Step 1), the second bottle and its
+> 0.2 µm vent filter, and the mating half of `J_CELL_R`. Reconcile §12's two figures: the single
+> build (~€180–245) and the twin option (back to ~€200–270).
 
 - [ ] **Step 2: Every part has a real orderable number, in stock**
 
@@ -1745,10 +1859,17 @@ git commit -m "hardware: mass module fab outputs"
 **Files:**
 - Create: `chassis/gen_carrier.py`, `chassis/out/`
 
-- [ ] **Step 1: One carrier plate, both cells**
+- [ ] **Step 1: One carrier plate, both cell positions**
 
 §4 and decision 12: both bottles on one plate, or structural vibration stops being common mode.
 The plate is the part that makes the twin work, so it is the part whose stiffness is specified.
+
+> **Amended 2026-12-07 (ruling R-M1).** The single build mounts cell W only, but the plate still
+> carries both cell positions and both platforms, and it is sized for **two** full bottles. Two
+> bottles are the heavier case, so the lower first mode, so Step 2's requirement is met for the
+> twin and holds with margin for the single build. Fitting cell R must stay a parts change. The
+> unfitted cell R position takes nothing in the single build: no spacer, and no bottle on the
+> reference platform.
 
 - [ ] **Step 2: Carrier first mode above ~120 Hz**
 
@@ -1772,7 +1893,9 @@ recalibrating. Unlike juicer §6.4's dummy block, the claim is a ruler check —
 
 Specify loop length and the clamp position on the juicer side. §6.3 lists tube tension as the one
 systematic the twin cannot cancel, and §13 records that its creep and thermal drift are
-unquantified. A specified loop is what makes the unquantified term at least *repeatable*.
+unquantified. A specified loop is what makes the unquantified term at least *repeatable*. *(R-M1: in
+single mode it is one uncancelled slow term among several, and still the only one with no class
+figure.)*
 
 - [ ] **Step 6: Display window with a conductive mesh**
 
@@ -1814,6 +1937,27 @@ person to profile this will try to fix it.
 The output must pass ≥ ~1 LSB of NI noise (~15.6 mg) so the downstream quantiser stays dithered
 (§6.5). **Do not clean up the output.** Same header, same reason.
 
+*(R-M1: in single mode the cell's own ~12 mg is 0.77 LSB, and by §6.5's amendment that still
+dithers. **Do not add noise** to reach 15.6 mg: it would give back most of the single cell's
+noise advantage and buy nothing.)*
+
+- [ ] **Step 2a: Read the mode strap at boot, and never infer it** *(added 2026-12-07, ruling R-M1)*
+
+Before anything can go valid, read `MODE_SINGLE_N` and `MODE_TWIN_N` once. Exactly one low selects
+the mode. **Neither or both is a fault, and the module never enters valid.** Choose which existing
+`FaultCode` and write the reason in the file header; adding a code is a codec change, as in Step 3.
+Do not read the strap again until the next boot, so a strap knocked mid-session changes nothing
+silently. Write the mode to the forensic log's header and into every fault record, and show it on
+the panel (Step 7).
+
+- **Twin mode:** both channels, as the rest of this task describes. A fault on cell R emits
+  `CELL_R_FAULT`. A missing cell R is a fault, never a reason to fall back to single mode.
+- **Single mode:** channel R is not converted (if the ADC multiplexes, it is never selected), the
+  output is W against its tare, and **`CELL_R_FAULT` is never emitted**.
+- **Nothing decides the mode from what channel R reads.** A broken cell R must not look like "not
+  fitted" (spec §4, decision 15). This is the step a future reader will want to make "smarter";
+  write that in the header too.
+
 - [ ] **Step 3: Mirror the codec exactly**
 
 `V_ZERO`, `V_MAX`, `VOLTS_PER_GRAM`, `MIN_VALID_G`, `V_VALID_MIN`, `V_GUARD_LO`, `V_INVALID_MIN`,
@@ -1837,6 +1981,12 @@ then re-enter valid at the new zero (§3.3).
 A slow mass increase at condensation rate must **not** re-tare — §10's control. A re-tare detector
 that fires on anything is a liability.
 
+*(R-M1: in single mode the creep after a refill, 0.22–0.55 g over about 30 min (class), is not
+cancelled. Re-enter valid at once, as §3.3 says, and let the plateaus carry the creep (spec §4). You
+may hold `REFILL_RETARE` through a fast first part of the creep if bring-up measures one; say so in
+the header. The creep reads as negative delivery, so the detector must also not mistake it for
+anything. Its sign is the opposite of a refill's, so it cannot re-trigger the refill detector.)*
+
 - [ ] **Step 5: Ring-down identification from the dose impulses**
 
 `ringdown.py` identifies mode frequencies and Q from the ~10,000 impulses a session provides (§4).
@@ -1858,12 +2008,17 @@ Decision 8. The panel renders `W`, `R`, `Δ` and `as of HH:MM:SS`. **A value is 
 without a timestamp** — the bistability that makes e-ink right is what makes a stale reading
 indistinguishable from a live one.
 
+*(R-M1: that is twin mode, with `TWIN` shown. In single mode the panel renders `W`, `SINGLE` and
+`as of HH:MM:SS`, with no `R` and no `Δ`. There is no matched fill to support (spec §7). The mode
+is always rendered.)*
+
 On entering a fault, write the fault name and time to the panel as the last act, so a dead module
 reports why (§7).
 
 - [ ] **Step 8: Forensic log**
 
-Both bridges, 24-bit, 250 SPS, to flash. ~11 MB/session.
+Both bridges, 24-bit, 250 SPS, to flash. ~11 MB/session. *(R-M1: in single mode cell W's bridge
+only, about half that. The mode read in Step 2a goes in the log header.)*
 
 - [ ] **Step 9: Commit**
 
@@ -1879,7 +2034,9 @@ git commit -m "firmware: mass module -- never sleeps, never over-smooths, and sa
 ### Task M15: Order and assemble **[human]**
 
 - [ ] **Step 1: Order from the locked BOM (Task M10)**
-- [ ] **Step 2: Assemble the board, carrier, both bottles and the enclosure**
+- [ ] **Step 2: Assemble the board, carrier, the bottle on cell W, and the enclosure, with the
+      strap on `SINGLE`.** *(R-M1: was "both bottles". `J_CELL_R` stays unpopulated; the
+      reference platform stays empty.)*
 - [ ] **Step 3: Fit the height spacer to the juicer's bottle position before fitting the module** —
       Task M16's calibration comparison needs the before case to exist.
 
@@ -1895,10 +2052,18 @@ that cannot fail is the default rather than the exception.
 
 - [ ] **Step 1: Write `bringup.md` as §10's table with actual bench steps**
 
-**§10 has 19 rows; `bringup.md` gets 19 sections**, each naming the instrument, the expected number,
-and what failure looks like. Steps 2–6 below are the subset that need a particular order or a
-particular care; they do not replace the other rows, and a bring-up that runs only Steps 2–6 has
-skipped thirteen checks.
+**§10 has 22 rows; `bringup.md` gets 22 sections**, each naming the instrument, the expected number,
+and what failure looks like. Steps 2–7 below are the subset that need a particular order or a
+particular care; they do not replace the other rows. They cover ten rows: tube out, worn tube, gain
+and polarity, the failure matrix, the strap, the rig noise floor, rules 1 and 2, the spacer and the
+bring-back test. A bring-up that runs only Steps 2–7 has skipped twelve, three of which are
+twin-mode rows. *(The earlier "thirteen" did not match its own count: Steps 2–6 covered eight of
+19 rows, so eleven were skipped.)*
+
+> **Amended 2026-12-07 (ruling R-M1).** Was 19 rows. R-M1 added single-mode gain and polarity, the
+> strap, and the bring-back test. The three rows §10 marks **Twin mode** are written out in full and
+> marked *not run: single mode*, so the procedure is ready on the day the twin is fitted. A
+> single-mode bring-up runs the other nineteen.
 
 - [ ] **Step 2: Run the three checks that justify the whole subsystem first**
 
@@ -1908,13 +2073,22 @@ Before anything else, in this order:
    the module reads **zero delivered**. If this fails, nothing else matters — it is the exact
    failure juicer §6.1 says the encoder cannot see, and the reason this module exists.
 2. **Worn tube, true dose ~30% low.** The module must report 30% low, **not** 50 µL.
-3. **500 g traceable mass on W, then on R.** The differential must move the same amount in
-   opposite directions — gain and polarity in one test.
+3. **Single mode (R-M1): tare with the 500 g traceable mass on W, then lift it.** Delivered must read
+   **+500 g** within the gain tolerance — gain and polarity in one test. Negative control: reverse
+   W's signal pair with a test lead; lifting the mass must now **fault** below the −2 g floor, never
+   read +500 g. *Twin mode:* 500 g on W, then on R; the differential must move the same amount in
+   opposite directions, read from the forensic log, because the W leg is below the floor on the
+   analog channel.
 
 - [ ] **Step 3: The failure matrix**
 
 Unplug the module; unplug cell W; unplug cell R; kill power mid-session; disconnect the BNC. Each
 must occupy its own region in the NI record, and **none may decode as "valid, zero delivered."**
+
+*(R-M1: "unplug cell R" is twin mode. In single mode, run §10's strap row in its place: strap `TWIN`
+with no cell R fitted must emit `CELL_R_FAULT` and never go valid; strap `SINGLE` with a cell R
+fitted and then unplugged must stay `SINGLE` and emit no `CELL_R_FAULT`; strap neither or both
+must fault.)*
 
 Decode with `wl_juicer.mass.decode` — the same function Task M1 tested — so the bench and the
 analysis agree by construction.
@@ -1956,7 +2130,31 @@ Calibrate dose volume with the spacer, fit the module, recalibrate. The two must
 CV. Then repeat with a deliberately wrong-height spacer and confirm the calibration **does** shift —
 otherwise the check cannot fail.
 
-- [ ] **Step 7: Commit the measured numbers, including the ones that disappoint**
+- [ ] **Step 7: The bring-back test — the twin returns only on bench evidence** *(added 2026-12-07,
+      ruling R-M1)*
+
+§10's bring-back row, in single mode. Before running it, re-run spec §6.4's single-cell column at
+Task M3's ADC figure. The threshold is 2× its 2 s row: 10.7 mg at the class 12 mg.
+
+1. **Reference point first.** Take a quiet dead-weight run: no pump, a fixed mass on W. Fit it with
+   `fit_doses` against dose windows placed every 2.2 s, whose true step is 0. Its per-dose SD must
+   sit near the electrical prediction (5.4 mg at the class figure). If it does not, the harness or
+   the noise figure is wrong, and nothing after this is meaningful until that is settled.
+2. **Plateau drift.** Over a full session, with the tare taken ≥ 30 min after the last fill and the
+   room temperature logged, sum the plateau slopes × time. The test fires above **0.5 g at a swing
+   of a few °C**.
+3. **Per-dose SD** at a 2 s gap on a real dosing run. The test fires above **2× the prediction**.
+4. **Negative controls, both required.** Add mass to the W platform at a known slow rate (a syringe
+   pump into a dish, ~1 g over the session): drift must fire, and the plateaus must recover the
+   injected amount. Clamp a known vibration source to the bench, or use a deliberately soft mount:
+   the per-dose SD must exceed the threshold and fire. A bring-back test that never fires on a
+   deliberate disturbance is not evidence that the twin is unneeded.
+5. **If either fires, the next step is to fit cell R and the second bottle, set the strap to `TWIN`,
+   and run the three twin-mode rows.** The twin is not simply declared better. Criterion 3 also
+   fires on noise the twin cannot cancel (air currents on one bottle, noise carried by the tube),
+   and only the twin rows show whether it cancels. Record the outcome either way.
+
+- [ ] **Step 8: Commit the measured numbers, including the ones that disappoint**
 
 ```bash
 git add hardware/massmod/bringup.md
@@ -1969,8 +2167,8 @@ git commit -m "bringup: mass module measured, including what the negative contro
 
 - [ ] **Step 1: Replace §13's estimates with measurements, and close the gaps the code found**
 
-§13 lists ten things this design does not know. Every one that Task M16 measured gets replaced with
-the measurement, and every one still open stays listed. The largest is **the mechanical noise
+§13 lists ten things this design does not know, and R-M1's block adds seven. Every one that Task
+M16 measured gets replaced with the measurement, and every one still open stays listed. The largest is **the mechanical noise
 floor**, which §6.4 admits sets the real precision while its own table gives only an electrical
 floor. Task M16 Step 5 produces that number.
 
@@ -2006,6 +2204,8 @@ and commented at the decision site; none of them is in the spec. Every one goes 
    per-sample: 27.0 mg at 500 ms (vs 2.2), 7.6 mg at 2 s (vs 1.1), 4.9 mg at 5 s (vs 0.70).
    §10's rate-degradation control would otherwise have read a spec error as a hardware fault.
    M17 confirms the amended table against bench data rather than against the derivation.
+   *(R-M1: §6.4 now also carries a measured single-cell column at 12 mg: 19.3, 5.4 and 3.5 mg.
+   That is the column for the build as made, and the one M17 confirms.)*
 
 3. **§6.4's 50 ms row is not reachable at `fit_doses`'s default.** The table gives 12 samples,
    7.1 mg and 14% of a dose at a 50 ms inter-dose gap and concludes the design *"constrains no
