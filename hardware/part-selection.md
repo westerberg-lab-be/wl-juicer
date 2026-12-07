@@ -1368,7 +1368,8 @@ R-L66):
 | VCE(sat), IC 2.4 mA, IF 8 mA | ≤ 0.3 V | ≤ 0.3 V | the witness LOW |
 | VF, IF 10 mA | 1.1 / 1.25 / 1.4 V | 1.1 / 1.25 / 1.4 V | the kiosk's bounded drive |
 | VR / IF / Topr | 5 V / 50 mA / −55 to 110 °C | same | D4's reverse clamp |
-| Dark current, VCE 48 V, 85 °C | ≤ 50 µA (typ 2) | ≤ 50 µA (typ 1) | the released witness HIGH |
+| Dark current, VCE 48 V, 25 °C | ≤ 0.08 µA | ≤ 0.08 µA (typ 0.001), p.2 §7 | the released witness HIGH (§13.3) |
+| Dark current, VCE 48 V, 85 °C | ≤ 50 µA (typ 2) | ≤ 50 µA (typ 1), p.2 §7 | the released witness HIGH (§13.3) |
 | IC(off), VF 0.7 V, VCE 48 V | ≤ 10 µA | ≤ 10 µA | — |
 | ton / ts / toff, RL 1.9 kΩ, IF 16 mA (typ) | 2 / 30 / 60 µs | **0.5 / 25 / 40 µs** | reference only |
 | Switching time vs RL, toff at 100 kΩ (curve) | ≈ 2 ms (spec §4.1) | **≈ 1 ms** (Fig. 11.14) | spec §3.1's ≥ 5 ms LOW |
@@ -1379,9 +1380,54 @@ R-L66):
 **Result: every guaranteed figure the rulings rely on is unchanged.** The data sheet still
 publishes no ageing figure, so Dt = 0.5 remains the application note's (AKX00788 Rev.3.0,
 p.12). Two differences are recorded here and not acted on (no redesign in Step 9h): Rank GB's
-CTR maximum rises to 600 % (no figure the design uses is a CTR maximum); and the reference
+CTR maximum rises to 600 % (no DC figure the design uses is a CTR maximum, since forced-ratio
+and saturation arguments only gain from a higher CTR; but spec §4.1's toff is a typical
+curve at IF = 16 mA, which says nothing about a 600 % part that saturates deeper, so spec §12's
+per-board input row measures toff on every board, review 1, M-1); and the reference
 switching curves are faster, so spec §4.1's "turn-off about 2 ms" and spec §3.1's ≥ 5 ms rule are now
 conservative against the newer typical curve, not wrong. Both are typical curves, and neither
-data sheet states switching time against CTR rank. What BOM lock still owes: change the
-Value to the `(SE` orderable (`TLP291(GB,SE` or `TLP291(GB-TP,SE`), re-read the then-current
-data sheet against this table, and save the PDF where the project keeps its data sheets.
+data sheet states switching time against CTR rank. **The PDF is saved** at
+`.superpowers/sdd/2026-09-12-wl-juicer/datasheets/TLP291_SE_2026-09-30_Rev3.0.pdf` (beside
+ST DS12991, §10), sha256 `f83be3f022db7a1226a1a964cf78aa92af18ae249e0f3ab88d3773e42f7d00a8`.
+What BOM lock still owes: change the Value to the `(SE` orderable (`TLP291(GB,SE` or
+`TLP291(GB-TP,SE`), and re-read the then-current data sheet against this table (a newer
+revision than the hash above is a new read).
+
+### 13.3 The released witness leakage at 66 °C, against the kiosk's 44 µA (ruling R-L69)
+
+**The budget.** `wl-touchtrain`'s `hardware/part-selection.md` §15.4, "The released HIGH at
+66 °C (ruling R38(c))", read 2026-12-07: "With wl-juicer powered and U9 off, every leakage on
+its side is drawn through our 10 kΩ. The node must stay above the LVC1G17's VT+ max, 2.74 V,
+at the +3V3 rail's low end, 3.2505 V: at most 51 µA in all, 44 µA once our own 7 µA (LVC1G17
+II 5 µA, BAT54S 2 µA, the carrier at lab ambient ≤ 40 °C, assumed) is taken out."
+Checked: (3.2505 − 2.74) V / 10 kΩ = 51.05 µA; less 7 µA, **44 µA**. On spec §12's
+5.00 V / 10 kΩ fixture that is a reading of ≥ 4.56 V. `wl-sync`'s own bound is looser:
+(4.75 − 2.15) V / 10 kΩ ≈ 260 µA (its LVC541A V_IH 2.0 V, `wl-sync`
+`hardware/datasheet-params.toml` `[sn74lvc541a]`, plus the LOW's 0.15 V guard; a +5 V rail
+5 % low and the 10 kΩ floor, both assumed, as its witness input is not drawn yet).
+
+**What leaks.** With the line released, `WITNESS_DRV` (= `J5`'s centre through `R23` and
+`FB2`, series parts that leak nothing) carries three parts to `WIT_RTN` (= `J5`'s shell): `U9`'s
+collector, `D5`'s cathode and `TVS2`. `U9`'s LED is off: its anode is on +5V through `R22`
+and its cathode on the 74HC157's output, which is ≥ VCC − 0.1 V at −20 µA over temperature
+(TI SCLS113F, rev. February 2025, §4.4, VOH), so VF ≤ 0.1 V, below the IC(off) row's 0.7 V;
+the row that applies is the dark current's (IF = 0).
+
+| Leak at 66 °C | Guaranteed row (the data sheet's own conditions) | Scaled to 66 °C along the vendor's curve | Source |
+|---|---|---|---|
+| `U9` TLP291 dark current | **≤ 50 µA at 85 °C**, VCE 48 V (bounds 66 °C: Fig. 11.9 rises monotonically); ≤ 0.08 µA at 25 °C | **7.5 µA**: 50 µA × 10^(−0.0435 × 19) = 7.4 µA, the larger of that and 0.08 µA × 10^(0.0435 × 41) = 4.9 µA. Fig. 11.9's lines are straight on the log axis at ≈ 0.0435 decade/K (VCE 5–48 V, 0–110 °C; read from the figure) | `TLP291(SE` 2026-09-30 Rev.3.0, p.2 §7 (IDARK), p.6 Fig. 11.9 (IDARK–Ta, typical); IC(off) ≤ 10 µA at VF 0.7 V is p.3 §8 |
+| `D5` Nexperia BAT54,215 reverse current | **≤ 2 µA at VR 25 V, 25 °C only** (Table 7). No row above 25 °C | **8.3 µA**: Fig. 2 (typical) 0.42 µA at 25 °C and 24 µA at 85 °C at VR 3.3 V, log-interpolated to 6.7 µA at 66 °C, × 1.25 (Table 7's max / Fig. 2's ≈ 1.6 µA typical at 25 V). At the fixture's ~4.6 V, Fig. 2 reads ~5 % higher | BAT54 series product data sheet Rev. 5, 2012-10-05, Table 7, Fig. 2 |
+| `TVS2` Bourns CDSOD323-T08L | **≤ 2 µA at VWM 8 V, 25 °C only.** No temperature data at all | **none documented**; 2 µA assumed (as `wl-touchtrain` §15.4 assumes) | Bourns CDSOD323-TxxLC, REV. 04/25/23, p.1 |
+| Board surface, flux, the BNC's insulation | none | none | — |
+| **Total** | **≥ 50 µA from `U9` alone, and no bound at all on `D5` and `TVS2` at 66 °C** | **≈ 18 µA** (7.5 + 8.3 + 2), 26 µA inside 44 µA | — |
+
+**The budget does not close by guarantee.** The only row that reaches 66 °C is `U9`'s 85 °C
+one, and 50 µA alone exceeds 44 µA; `D5` and `TVS2` are guaranteed at 25 °C only. Scaled
+along each vendor's own reference curve — the basis `wl-touchtrain`'s ruling R39 adopts as its
+design case — it closes with 26 µA to spare, so `TVS2` could leak about 28 µA at 66 °C before
+the 44 µA is spent. The unscaled stack (50 + 30 + 2 = 82 µA, `wl-touchtrain`'s reported column,
+the BAT54's 85 °C curve × 1.25) would put the kiosk's node at 2.35 V, below its 2.74 V.
+**What this side can promise is therefore a measurement, not a data-sheet figure:** spec §12's
+hot-soak row holds every board to ≤ 44 µA at 66 °C, and the design estimate is ≈ 18 µA. Spec
+§14 carries it as an open cross-repo risk. (`wl-touchtrain`'s §15.4 names the BAT54 `D3`; it
+is `D5` since Step 9g's renumbering, `hardware/gen/bnc_designators.py`.)

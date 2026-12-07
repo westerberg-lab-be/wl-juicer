@@ -362,12 +362,17 @@ Y_NOTE10 = GRID(19 * ROW_PITCH)  # TASK 9c: the witness generator, its PPR floor
 NOTE_DY = GRID(5.08)
 
 
-def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> None:
+def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> float:
     """One multi-line documentation note -- Sch.text() forbids embedded newlines, so a
     paragraph is one call per line, stacked at NOTE_DY -- same convention as every
-    sibling generator's own note_block()."""
+    sibling generator's own note_block(). Returns the y at which the next note may start,
+    one blank row below this note's last line;
+    _place_annotations() starts each note at max(its Y_NOTEn slot, that y), so a note that
+    outgrows its ROW_PITCH band pushes the next one down instead of overprinting it
+    (Step 9h review 1, M-4)."""
     for i, line in enumerate(lines):
         sch.text(line, x, y0 + i * NOTE_DY)
+    return GRID(y0 + (len(lines) + 1) * NOTE_DY)
 
 
 # ---------------------------------------------------------------------------
@@ -4766,7 +4771,8 @@ def _place_annotations(sch):
     plain-text convention) -- reproduced exactly, wrapped only at existing clause
     boundaries, same practice every sibling _place_annotations() establishes.
     """
-    note_block(sch, [
+    y = Y_NOTE1
+    y = note_block(sch, [
         "STEP 1 -- STEP CLOCK: 4.096 MHz crystal / 74HC4060 divider (Q12 = /4096) =",
         "1000.000 Hz STEP_CLK exactly. Real, but deliberately NOT a contract net -- it",
         "never leaves this sheet.",
@@ -4790,9 +4796,9 @@ def _place_annotations(sch):
         "  3. Keep every segment of it AT LEAST 10 mm from either BNC (the two panel",
         "     connectors on interface.kicad_sch) -- a clock near a connector aperture",
         "     couples into the attached cable and turns the coax into the radiator.",
-    ], X_NOTE, Y_NOTE1)
+    ], X_NOTE, max(Y_NOTE1, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "STEP 2 -- EDGE DETECT AND THE DOSE QUEUE (verbatim):",
         "",
         "\"Edge-triggered. Pulse width carries no information. wl-expcontroller's S6",
@@ -4806,9 +4812,9 @@ def _place_annotations(sch):
         "of how long REWARD_IN itself stayed HIGH -- the queue counter physically",
         "cannot see the input's own pulse width, because nothing downstream of the",
         "monostable carries it.",
-    ], X_NOTE, Y_NOTE2)
+    ], X_NOTE, max(Y_NOTE2, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "STEP 3 -- THE DOWN-COUNTER PRESET, IN WHOLE REVOLUTIONS. Four cascaded",
         "74HC193 (NOT two 74HC40103 -- no such symbol exists in this machine's",
         "installed KiCad libraries; see _place_down_counter()'s own docstring for the",
@@ -4833,9 +4839,9 @@ def _place_annotations(sch):
         "these switches exist so the box can be brought up against a different head",
         "geometry, or recovered after a tube-bore change, not touched session to",
         "session.",
-    ], X_NOTE, Y_NOTE3)
+    ], X_NOTE, max(Y_NOTE3, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "STEP 4 -- ARM GATE AND THE HARDWARE RATE LIMITER (verbatim, still true of the",
         "welfare property; the MECHANISM below is fix rounds 1 and 3, commits",
         "1da1a47/24b3596/a20ea26):",
@@ -4907,9 +4913,9 @@ def _place_annotations(sch):
         "VOLUME per second of a 1-revolution one. Volume rate is what matters to the",
         "animal; dose rate was a proxy that only coincided with it at exactly one",
         "setting.",
-    ], X_NOTE, Y_NOTE4)
+    ], X_NOTE, max(Y_NOTE4, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "STEP 5 -- DOSE_ACTIVE AND THE QUIET DERIVATION. QUIET = OR(DOSE_ACTIVE,",
         "GUARD_PULSE, QUIET_SW), built from two of the shared 74LS32-rooted OR gates.",
         "",
@@ -4932,9 +4938,9 @@ def _place_annotations(sch):
         "needs to add a fixed tail -- correct at every DIP-switch preset (200-800ms)",
         "with no re-derivation, where a rising-edge-triggered monostable sized for",
         "\"dose + guard\" would need re-sizing every time the preset changed.",
-    ], X_NOTE, Y_NOTE5)
+    ], X_NOTE, max(Y_NOTE5, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "STEP 6 -- PRIME, PURGE, AND THE PANEL THAT MUST NOT GLOW (verbatim):",
         "",
         "\"Priming and purging hold the witness HIGH -- the record shows 'not armed',",
@@ -4963,9 +4969,9 @@ def _place_annotations(sch):
         "The health-check button and LED (_place_panel_and_por()): a bare",
         "power-presence check, no logic, no latch -- lit only for as long as the",
         "button is physically held.",
-    ], X_NOTE, Y_NOTE6)
+    ], X_NOTE, max(Y_NOTE6, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "CONTROL-LOGIC DESIGN NOTES (full derivation: _place_control_logic()'s own",
         "docstring).",
         "",
@@ -5051,9 +5057,9 @@ def _place_annotations(sch):
         "either, but for a different reason than the retracted text gave: DOSE_PULSE now",
         "rises only on a confirmed ENCODER transition (MOVED), and a rotor that has not",
         "turned produces none.",
-    ], X_NOTE, Y_NOTE7)
+    ], X_NOTE, max(Y_NOTE7, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "FIX ROUND 1 INDEX (commits 1da1a47, 24b3596 -- full reasoning in each cited",
         "function's own docstring, not repeated here):",
         "  1. Rate limiter: RC monostable -> crystal-derived counter (NOTE4,",
@@ -5116,9 +5122,9 @@ def _place_annotations(sch):
         "(_place_down_counter()); 74HC08/74HC32 -> 74LS08/74LS32 root symbols, Value-",
         "overridden (_place_control_logic()). 74HC165 (_place_preset_readback())",
         "needed NO substitution -- it is itself a real, installed, extends-free part.",
-    ], X_NOTE, Y_NOTE8)
+    ], X_NOTE, max(Y_NOTE8, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "FIX ROUND 3 -- THE DOSE QUEUE SATURATES, AND QUEUE_OVERFLOW LATCHES",
         "(_place_queue_guard(), commit a20ea26).",
         "",
@@ -5213,9 +5219,9 @@ def _place_annotations(sch):
         "RATE_LIMIT_READY comes up HIGH deterministically within 1ms of POR release.",
         "Correct (there is no previous dose to be separated from) and reached by a",
         "real set path, not by an undefined latch landing the right way up.",
-    ], X_NOTE, Y_NOTE9)
+    ], X_NOTE, max(Y_NOTE9, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "TASK 9c -- THE WITNESS COMES FROM THE ENCODER, NOT THE SUPERVISOR.",
         "(FIX ROUND 2: the dose must now START at the index, and PRIME/PURGE put it",
         "there. Commissioning requirement 2 -- set the encoder zero to the rotor's rest",
@@ -5447,7 +5453,7 @@ def _place_annotations(sch):
         "TASK 16 SHOULD STILL SCOPE IT, but as a confirmation rather than an open",
         "question: jam the head with the rotor resting just past the index window's far",
         "edge, at N = 1, and confirm DOSE_PULSE never falls and never shows a runt.",
-    ], X_NOTE, Y_NOTE10)
+    ], X_NOTE, max(Y_NOTE10, y))
 
 
 def build() -> tuple[Sch, dict]:

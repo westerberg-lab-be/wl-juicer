@@ -251,12 +251,17 @@ X_SK = GRID(20) + 4 * SAT_DX         # the pack Schottkys, A then B
 Y_NOTE9 = GRID(20 * ROW_PITCH)       # Step 9g: what the row above is for
 
 
-def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> None:
+def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> float:
     """Place one multi-line documentation note -- Sch.text() forbids embedded newlines
     (kicad_sch.py's own module docstring), so a paragraph is one call per line, stacked at a
-    fixed NOTE_DY row pitch, matching every sibling generator's own convention for this."""
+    fixed NOTE_DY row pitch, matching every sibling generator's own convention for this.
+    Returns the y at which the next note may start, one blank row below this note's last line;
+    _place_annotations() starts each note at max(its Y_NOTEn slot, that y), so a note that
+    outgrows its ROW_PITCH band pushes the next one down instead of overprinting it
+    (Step 9h review 1, M-4)."""
     for i, line in enumerate(lines):
         sch.text(line, x, y0 + i * NOTE_DY)
+    return GRID(y0 + (len(lines) + 1) * NOTE_DY)
 
 
 # ---------------------------------------------------------------------------
@@ -1137,16 +1142,17 @@ def _place_annotations(sch):
     interlock, deleted with the charger), NOTE3 (now unconditional) and NOTE4 (the dropout
     budget against the supervisor floor and the 135mV dose increment).
     """
-    note_block(sch, [
+    y = Y_NOTE1
+    y = note_block(sch, [
         "RUNTIME (worst case, design spec Sec.7.4; Step 9e):",
         "Two NP-F L-series 2S packs, ideal-diode ORed. Average draw over a worst-case 4h session",
         "(5000 rewards x 2 doses, 50 % hold between doses) = 3.51 Ah / 4 h = 0.88 A.",
         "Runtime = 2 x C_usable / 0.88 A: ~12.0-13.5 h at 6.6 Ah packs, ~14-16 h at 7.8 Ah",
         "(80-90 % usable assumed, unmeasured: spec Sec.12 measures it per brand). A pack can be",
         "swapped while the other runs the box, so a session need not end on a flat pack.",
-    ], X_NOTE, Y_NOTE1)
+    ], X_NOTE, max(Y_NOTE1, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "BATTERY ENTRY (Step 9e). Packs are charged OFF the box: there is no charger, no USB port and",
         "no charge interlock on this board. Each pack conductor enters through a feedthrough capacitor",
         "in the enclosure wall (FL1-FL4, case = CHASSIS): 4 x 10nF from the 0V system to CHASSIS at RF,",
@@ -1156,15 +1162,15 @@ def _place_annotations(sch):
         "PACKS MUST HAVE NO USB OR OTHER PORT besides the NP-F terminals (spec Sec.7.3): a cable in a",
         "seated pack's port bonds this board's 0V to whatever is on the other end -- the failure",
         "wl-shook documented and settled for a checklist line. A ported pack does not qualify.",
-    ], X_NOTE, Y_NOTE2)
+    ], X_NOTE, max(Y_NOTE2, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "No switching regulator anywhere in this box. The motor runs from VBAT through linear",
         "current sources; every logic rail is an LDO; the ideal-diode controllers are linear (no",
         "charge pump, no oscillator). There is no charger.",
-    ], X_NOTE, Y_NOTE3)
+    ], X_NOTE, max(Y_NOTE3, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "+5V LDO DROPOUT BUDGET -- design spec Sec.5.4's governing inequality, in full (Step 9e form):",
         "  VBAT_OFF - dV_dose >= 5.00V + V_dropout",
         "VBAT_OFF = 6.70V (ruling F-R17; 6.55V before): the supervisor's rested floor, read at VBAT",
@@ -1187,9 +1193,9 @@ def _place_annotations(sch):
         "6.565V >= 5.00V + 0.30V (5.30V required): satisfied, +1.265V to spare.",
         "A 7805-class part (~2V dropout, per brief) fails: 6.565V < 5.00V + 2.0V (7.00V required) --",
         "out of regulation only while a reward is being delivered, the worst possible failure signature.",
-    ], X_NOTE, Y_NOTE4)
+    ], X_NOTE, max(Y_NOTE4, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "VBAT bulk capacitance does NOT fight the dose sag -- SPICE (Sec.5.4) shows the same sag at every",
         "value from 100uF to 2200uF, because a 200ms flat-top is far longer than any practical RC.",
         "The sag is purely I x R_pack. Bulk capacitance here is for the 1us gate edges and HF",
@@ -1200,18 +1206,18 @@ def _place_annotations(sch):
         "actually used: at 8.4V (33.6% of the 25V rating), general published X7R-in-1210-case DC-bias",
         "behaviour puts retention at roughly 80-85% -- ~18.7uF effective per 22uF part, not 22uF",
         "nominal. C0G/NP0 (no meaningful DC-bias loss at any voltage) is used for the separate HF cap.",
-    ], X_NOTE, Y_NOTE5)
+    ], X_NOTE, max(Y_NOTE5, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "CHASSIS is the enclosure. Internal GND floats relative to it and is referenced at EXACTLY",
         "ONE POINT, here, through 1M ohm || 10nF (R/C above). This is the ONLY GND<->CHASSIS",
         "connection anywhere on this board -- a second one is a ground loop, and a netlist reads as",
         "connected either way, so nothing downstream would catch it. Any other sheet's shield/earth",
         "bond must land on CHASSIS, never directly on GND.",
-    ], X_NOTE, Y_NOTE6)
+    ], X_NOTE, max(Y_NOTE6, y))
 
     # TASK 5c -- the requirements Task 11's BOM lock must carry, on the sheet itself.
-    note_block(sch, [
+    y = note_block(sch, [
         "+5V_ABD: U3 REGULATES THE SENSOR'S FEED, AFTER F1 (Task 5c, Option A). See _place_sensor_rail().",
         "R9 (top, 3.36k) senses +5V_ABD on F1's load side; R10 (bottom, 1.07k). Both 0.1% E192 thin film,",
         "<=25ppm/C, one series. C14 (1uF) stays from U3's OUT pin to ADJ: the AC loop closes at the pin,",
@@ -1227,10 +1233,10 @@ def _place_annotations(sch):
         "C18 must be >= 16V X7R (their Values say so), and F1's PPTC Vmax >= 15V (6V-rated PPTCs excluded).",
         "U3's pin sits up to 60mA x R_F1 above +5V_ABD (<=5.70V): +165mV of headroom at VBAT 6.00V (< the 6.70V floor).",
         "OPEN, two faults deep: F1 tripped AND +5V_ABD_PRE shorted would step ADJ to ~-8.4V (TI abs max -7V).",
-    ], X_NOTE, Y_NOTE7)
+    ], X_NOTE, max(Y_NOTE7, y))
 
     # TASK 5d -- Q3's gate drive. See _place_sensor_rail().
-    note_block(sch, [
+    y = note_block(sch, [
         "Q3'S GATE DRIVE (Task 5d). QUIET is 5V logic and Q3's source is VBAT, so QUIET cannot drive Q3's gate",
         "itself: through Task 5c it held Vgs at -1.0..-3.4V and Q3 never turned off. Now: QUIET -> a spare 74HCT04",
         "unit on the sensors sheet (U55 unit 5 since fw Task 9) -> QUIET_N -> R11 47k -> Q4 2N3904 (E to GND) ->",
@@ -1245,9 +1251,9 @@ def _place_annotations(sch):
         "WITH Q3 OFF THE ABD05 IS UNPOWERED AND ABD_OUT READS LOW = LIQUID, NOT AIR (fitted or absent): its pull-up is",
         "on +5V_ABD. If ABD-IN clamps to the sensor's supply, PA3 may sit near 1.4V: undefined. Until the supervisor",
         "firmware design's goal 7 lands (QUIET tap + always-on ABD_OUT pull-up), the supervisor can read 'liquid' here.",
-    ], X_NOTE, Y_NOTE8)
+    ], X_NOTE, max(Y_NOTE8, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "POWER-PATH PROTECTION (Step 9g, ruling R-L63; the row above; hardware/spice/power_path.py).",
         "Q1's gate is soft-started: PWR_SW -> 100k -> PWR_GATE, 100nF to VCELL, 10nF to VBAT. Switch-on",
         "inrush ~1.3A (63-85A hard-switched); switch-off takes ~20ms, and nothing depends on it being fast.",
@@ -1259,7 +1265,7 @@ def _place_annotations(sch):
         "VCELL dips below the LTC4412HV's 2.5V range at its slow corner and the GATE pin is pulled",
         "below its -0.3V abs min by the FET's own gate charge; the 1k in each gate (R15, R16) cuts",
         "the pin current ~10x. Spec Sec.14; the bench's docstring.",
-    ], X_NOTE, Y_NOTE9)
+    ], X_NOTE, max(Y_NOTE9, y))
 
 
 def build() -> tuple[Sch, dict]:

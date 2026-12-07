@@ -82,11 +82,18 @@ def test_the_bounded_drive_needs_the_one_percent_parts():
 
 
 def test_the_aged_sink_sets_the_10k_floor(after):
-    """Ruling R-L65: Toshiba's Dt 0.5 (AKX00788 p.12) x 66 C x0.75 leaves a guaranteed
-    0.71 mA; 10k asks 0.49 mA (tolerates Dt down to ~0.34), 4.7k asks 1.0 mA."""
+    """Ruling R-L65: Toshiba's saturated-CTR guarantee x Dt 0.5 (AKX00788 p.12) x 66 C
+    x0.75 leaves 0.71 mA -- a design figure, not a guarantee (review 1, M-2); 10k asks
+    0.49 mA (1.46x; tolerates Dt down to ~0.34), 4.7k asks 1.0 mA. AKX00788 p.16 counts
+    temperature once; counted twice (W7, knee x1.20 as well) the LOW is 0.589 V, still
+    inside LOW_REQ (review 1, M-3)."""
     assert bnc_loops.ISINK_AGED == pytest.approx(0.709e-3, abs=0.001e-3)
     assert bnc_loops.pullup_demand(bnc_loops.FLOOR_PULLUP) == pytest.approx(0.485e-3, abs=0.001e-3)
     assert bnc_loops.pullup_demand(4.7e3) > bnc_loops.ISINK_AGED
     assert bnc_loops.dt_tolerated(bnc_loops.FLOOR_PULLUP) == pytest.approx(0.34, abs=0.005)
+    assert bnc_loops.ISINK_AGED / bnc_loops.pullup_demand(bnc_loops.FLOOR_PULLUP) == \
+        pytest.approx(1.46, abs=0.005)
     assert after["W6_aged_10k_66C"]["VWS_MID"] <= bnc_loops.LOW_REQ
+    assert after["W7_aged_10k_66C_knee"]["VWS_MID"] == pytest.approx(0.589, abs=0.003)
+    assert after["W7_aged_10k_66C_knee"]["VWS_MID"] <= bnc_loops.LOW_REQ
     assert after["Y_aged_4k7_66C"]["VWS_MID"] > bnc_loops.VIL_WSYNC

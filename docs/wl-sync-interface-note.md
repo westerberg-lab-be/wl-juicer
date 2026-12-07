@@ -121,10 +121,13 @@ figure your own `gen_breakout_taskpc_digital.py` note cites. We hold it to **≤
 At the 10 kΩ floor the aged, hot worst case is 139 mV inside our 0.65 V requirement and 289 mV
 under your 0.8 V threshold. The aged column is why the floor is 10 kΩ: our coupler's LED is on
 whenever the box is armed and idle, its current transfer ratio falls with use, and Toshiba's
-one published ageing figure (CTR halved over ten years, application note AKX00788 p.12) leaves
-it guaranteed to sink 0.71 mA when hot. 10 kΩ asks at most 0.48 mA of that; 4.7 kΩ asks 1.0 mA,
-more than an aged part is guaranteed to sink, and the LOW is lost. (At 3.3 kΩ even the unaged
-hot case cleared 0.65 V by only 5 mV, which is why the floor first rose to 4.7 kΩ.)
+one published ageing figure (CTR halved over ten years, application note AKX00788 p.12, from
+a life test at 20 mA and 25 °C) leaves it able to sink about 0.71 mA when hot. That is a
+design figure, not a guarantee: Toshiba's saturated-CTR guarantee (30 % at VCE 0.4 V, at 1 mA
+for Rank GB and at 8 mA for every rank) × the application note's generic ageing factor × a
+reference temperature curve. 10 kΩ asks at most 0.48 mA of that (1.46×); 4.7 kΩ asks 1.0 mA,
+more than that figure, so its LOW is no longer covered. (At 3.3 kΩ even the unaged hot case
+cleared 0.65 V by only 5 mV, which is why the floor first rose to 4.7 kΩ.)
 
 The worst case takes the coupler's saturation voltage at its data-sheet guarantee (0.3 V,
 Toshiba TLP291, Rank GB), our weakest LED drive and your pull-up rail 5 % high; it assumes

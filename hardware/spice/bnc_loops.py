@@ -49,17 +49,26 @@ earths it -- the bench with an SWD probe or a scope ground attached.
     `isink` defaults to Rank GB's floor, CTR >= 100 % (p.2), at R22's nominal 8.1 mA; the
     worst-case cases use 6.3 mA (VF 1.4 V max, p.3; +4.75 V; ~0.4 V across the mux).
     `isink` only matters when the pull-up asks more than it (the 1k case, and AGED below).
-      - AGED, HOT (ruling R-L65): what Toshiba guarantees in saturation, aged and hot. The
-        saturated CTR, IC/IF(sat) >= 30 % at VCE = 0.4 V (Rank GB, p.4; the all-rank
-        IF = 8 mA row is the same ratio), at the weakest drive 6.3 mA, x Dt = 0.5 for ten
-        years' CTR degradation (Toshiba application note AKX00788, "Basic Characteristics
-        and Application Circuit Design of Transistor Output Photocouplers", Rev.3.0, p.12:
-        "consider the degradation of CTR to be 50% (Dt =0.5)" for 44,000 h at a 50 %
-        working ratio -- the only ageing figure Toshiba publishes, a generic one), x 0.75
-        for 66 C (p.7's IC-Ta, as HOT): isink 0.71 mA, and vsat 0.40 V, the VCE at which
-        that CTR is stated. A 10k pull-up asks <= 0.49 mA of it, a 1.47x margin (ageing to
-        Dt = 0.34 before the sink runs out); 4.7k asks 1.0 mA, more than the aged sink has,
-        which is why the floor is 10 kOhm (case Y).
+      - AGED, HOT (ruling R-L65): the saturated sink, aged and hot -- A DESIGN FIGURE, NOT
+        A GUARANTEE. It multiplies three things of different standing: Toshiba's
+        saturated-CTR guarantee, IC/IF(sat) >= 30 % at VCE = 0.4 V (two anchors: Rank GB
+        at IF = 1 mA, and the all-rank row, IC >= 2.4 mA at IF = 8 mA, VCE(sat) <= 0.3 V,
+        p.4; together they bracket the drive), at the weakest drive 6.3 mA; x Dt = 0.5 for
+        ten years' CTR degradation (Toshiba application note AKX00788, "Basic
+        Characteristics and Application Circuit Design of Transistor Output
+        Photocouplers", Rev.3.0, p.12: "consider the degradation of CTR to be 50%
+        (Dt =0.5)" for 44,000 h at a 50 % working ratio -- the only ageing figure Toshiba
+        publishes, a generic example drawn from its Fig. 2.14, a life test at IF = 20 mA,
+        Ta = 25 C; U9 runs at 6.3-8.1 mA, up to 66 C); x 0.75 for 66 C (p.7's IC-Ta
+        reference curve, as HOT): isink 0.71 mA, and vsat 0.40 V, the VCE at which that
+        CTR is stated. THE TEMPERATURE CONVENTION differs from HOT's on purpose: this is
+        AKX00788 p.16's method, minIC = IC(min) x DIF x Dt x DVCE x DTa evaluated at
+        VCE = 0.4 V, so the knee is the guarantee's VCE and temperature enters once, as
+        DTa. Counting it twice (vsat 0.40 x 1.20 = 0.48 V as well) is case W7: 0.589 V,
+        still <= LOW_REQ. A 10k pull-up asks <= 0.49 mA of the 0.71 mA, a 1.46x margin
+        (ageing to Dt = 0.34 before the sink runs out); 4.7k asks 1.0 mA, more than that
+        figure, so its LOW is no longer covered -- which is why the floor is 10 kOhm
+        (case Y).
   * `fixed=True` is the regenerated sheet: U6 pin 2 and U9 pin 3 on RWD_RTN / WIT_RTN,
     each tied to CHASSIS (0 V sources stand in for the net ties), D4/D5 one BAT54 each,
     anode on the return, and TVS1/TVS2 (CDSOD323-T08L, fix round 1, ruling R-L62) beside
@@ -77,10 +86,12 @@ THE WITNESS LOW'S LIMIT (spec Sec.2.3, Sec.12): wl-sync reads J5B through an SN7
 0.15 V guard band for ground offset and noise at its input, the requirement is a LOW of
 <= LOW_REQ = 0.65 V at the receiver pin over the box's interior range up to 66 C and over
 ten years' CTR ageing, for any pull-up of 10 kOhm or more -- A REQUIREMENT (ruling R-L65).
-At the 10k floor: 0.399 V at 25 C (W2), 0.458 V at 66 C (W5), 0.51 V aged at 66 C (W6) --
+At the 10k floor: 0.399 V at 25 C (W2), 0.458 V at 66 C (W5), 0.51 V aged at 66 C (W6; 0.589 V, W7,
+with temperature counted twice) --
 all under LOW_REQ. The floor was 3.3 kOhm until R-L64 (0.645 V hot, 5 mV inside; case X)
 and 4.7 kOhm until R-L65: unaged it holds (0.505 V / 0.564 V, cases W1/W4), but aged it
-asks 1.0 mA of a sink guaranteed only 0.71 mA and the LOW is lost (case Y). The cases
+asks 1.0 mA of a 0.71 mA aged sink (a design figure) and the LOW is no longer covered
+(case Y). The cases
 below the floor are kept, reported, and held to nothing except Y, which must fail.
 """
 import math
@@ -145,6 +156,7 @@ DT_AGEING = 0.5                  # AKX00788 Rev.3.0 p.12, ten years
 DTA_66C = 0.75                   # p.7 IC-Ta, 25 -> 66 C
 ISINK_AGED = ISINK_WORST * SAT_CTR_GB * DT_AGEING * DTA_66C   # 0.709 mA
 VSAT_AGED = 0.40                 # the VCE the saturated CTR is stated at
+VSAT_AGED_KNEE = 1.20 * VSAT_AGED   # W7: HOT's knee factor counted on top (sensitivity)
 FLOOR_PULLUP = 10e3              # the requirement (R-L65)
 VPU_WORST = 5.25
 
@@ -261,6 +273,7 @@ def run(workdir, name, **kw):
 WORST = dict(vsat=VSAT_WORST, isink=ISINK_WORST, vpu=VPU_WORST)
 HOT = dict(vsat=VSAT_HOT, isink=ISINK_HOT, vpu=VPU_WORST)
 AGED = dict(vsat=VSAT_AGED, isink=ISINK_AGED, vpu=VPU_WORST)
+AGED_KNEE = dict(vsat=VSAT_AGED_KNEE, isink=ISINK_AGED, vpu=VPU_WORST)
 KIOSK_BOUNDED = dict(vhi=VOH_KIOSK, rdrv=0, rser=100 * 1.01, rpd=47e3 * 0.99,
                      led_is=led_is_for(VF_BOUNDED, I_SCREEN), rtol=TOL_INPUT)
 CASES = [
@@ -294,10 +307,14 @@ CASES = [
     ("W5_worst_10k_66C", dict(armed=True, rpu=10e3, **HOT), [("VWS_MID", 0, LOW_REQ)]),
     # AGED as well (R-L65): ten years at Dt = 0.5, 66 C, the saturated-CTR guarantee.
     ("W6_aged_10k_66C", dict(armed=True, rpu=10e3, **AGED), [("VWS_MID", 0, LOW_REQ)]),
+    # The same with temperature counted twice (M-3 sensitivity; AKX00788 p.16 counts it
+    # once): the knee scaled x1.20 as well. Still held to LOW_REQ.
+    ("W7_aged_10k_66C_knee", dict(armed=True, rpu=10e3, **AGED_KNEE),
+     [("VWS_MID", 0, LOW_REQ)]),
     # BELOW THE FLOOR. The retired 4.7k bound (R-L64 -> R-L65), unaged: it holds, reported.
     ("W1_worst_4k7", dict(armed=True, rpu=4.7e3, **WORST), []),
     ("W4_worst_4k7_66C", dict(armed=True, rpu=4.7e3, **HOT), []),
-    # ...and aged: it asks 1.0 mA of a 0.71 mA sink, so the LOW is lost. It must fail --
+    # ...and aged: it asks 1.0 mA of a 0.71 mA sink, so the LOW is not covered. It must fail --
     # this is the case that sets the floor at 10k.
     ("Y_aged_4k7_66C", dict(armed=True, rpu=4.7e3, **AGED), [("VWS_MID", VIL_WSYNC, 5.3)]),
     # The retired 3.3k bound at 66 C (0.645 V, 5 mV inside LOW_REQ on a reference curve --

@@ -241,12 +241,17 @@ Y_NOTE8 = GRID(13 * ROW_PITCH)  # Step 9f: the isolation boundary
 NOTE_DY = GRID(5.08)
 
 
-def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> None:
+def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> float:
     """One multi-line documentation note -- Sch.text() forbids embedded newlines, so a
     paragraph is one call per line, stacked at NOTE_DY -- same convention as
-    gen_juicer_power.py's own note_block()."""
+    gen_juicer_power.py's own note_block(). Returns the y at which the next note may start:
+    one blank row below this note's last line (gen_juicer_sensors.py's convention).
+    _place_annotations() starts each note at max(its Y_NOTEn slot, that y), so a note that
+    outgrows its ROW_PITCH band pushes the ones below it down instead of overprinting them
+    (Step 9h review 1, M-4: NOTE1 had grown into NOTE2, and NOTE2/6/7 into the next)."""
     for i, line in enumerate(lines):
         sch.text(line, x, y0 + i * NOTE_DY)
+    return GRID(y0 + (len(lines) + 1) * NOTE_DY)
 
 
 # ---------------------------------------------------------------------------
@@ -721,10 +726,14 @@ def _place_output_driver(sch, refs):
     point's 0.30 or 0.20), so 0.3 V is the worst case used -- an interpolation of two
     guarantees, said as one. AGEING (ruling R-L65): the forced ratio has to survive ten
     years' CTR loss. Toshiba publishes one ageing figure, Dt = 0.5 for 44,000 h at a 50 %
-    working ratio (application note AKX00788 Rev.3.0, p.12, a generic example). Saturated
-    CTR >= 30 % (VCE 0.4 V) x 6.3 mA x Dt 0.5 x 0.75 at 66 C (p.7 IC-Ta) leaves a
-    guaranteed 0.71 mA; 10k asks <= 0.49 mA (1.47x; it tolerates Dt down to 0.34), 4.7k
-    asks 1.0 mA, which the aged part no longer guarantees to sink.
+    working ratio (application note AKX00788 Rev.3.0, p.12, a generic example drawn from its
+    Fig. 2.14, a life test at IF = 20 mA, Ta = 25 C; U4 runs at 6.3-8.1 mA, up to 66 C).
+    Saturated CTR >= 30 % at VCE 0.4 V (Rank GB at IF = 1 mA; the all-rank row at
+    IF = 8 mA) x 6.3 mA x Dt 0.5 x 0.75 at 66 C (p.7 IC-Ta) gives 0.71 mA -- a design
+    figure, not a guarantee: a saturated-CTR guarantee x an application note's generic Dt
+    x a reference curve (AKX00788 p.16's method, temperature counted once). 10k asks
+    <= 0.49 mA (1.46x; it tolerates Dt down to 0.34), 4.7k asks 1.0 mA, more than that
+    figure, so its LOW is no longer covered.
     STEP 9h BOUND ON THAT PULL-UP (spec Sec.2.3; ruling R-L65): >= 10 kOhm, a requirement.
     The LOW at wl-sync's pin is
     VCE(sat) plus the line current through the two series 100 ohms (wl-sync's and R8),
@@ -735,7 +744,7 @@ def _place_output_driver(sch, refs):
     p.7's reference curves (VCE(sat) x1.20, IC x0.75), W5: 0.458 V (192 / 342 mV). Aged as
     well (W6: the 0.71 mA sink above at VCE 0.40 V): 0.511 V (139 / 289 mV). The floor was
     3.3k until R-L64 (0.645 V hot, 5 mV inside) and 4.7k until R-L65 (unaged 0.505 V /
-    0.564 V hot, but aged at 66 C the LOW is lost: 1.9 V, case Y). TYPICAL (p.7's
+    0.564 V hot, but aged at 66 C the LOW is no longer covered: 1.9 V, case Y). TYPICAL (p.7's
     reference VCE(sat) curve, ~0.13 V): 0.22 V at 10k. At 1k the line asks
     ~4.2 mA and the two 100 ohms alone drop ~0.84 V, past V_IL whatever the rank; the
     bench gives 0.94 V typical, 1.14 V worst. The 1k precedent is struck. Continuous
@@ -816,7 +825,8 @@ def _place_annotations(sch, r):
     gen_juicer_power.py's own _place_annotations() docstring establishes for its two
     verbatim blocks.
     """
-    note_block(sch, [
+    y = Y_NOTE1
+    y = note_block(sch, [
         "STEP 1 -- INPUT LED CURRENT: (5V - 1.2V) / (3600 + 100) ohm = 1.03 mA.",
         "103 mV dropped across the 100 ohm series R (R1); ~4.9 kOhm equivalent DC load",
         "presented to wl-sync's own R203.",
@@ -849,9 +859,9 @@ def _place_annotations(sch, r):
         "(HCPL-0201/-0211/-2201/6N137 class, all installed in Isolator), not a bigger R3.",
         "TURN-OFF: ~2ms into R3's 100k (p.7 reference curve; turn-on ~2us), so commands",
         "need >= 5ms LOW between them or two merge into one (spec Sec.3.1).",
-    ], X_NOTE, Y_NOTE1)
+    ], X_NOTE, max(Y_NOTE1, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "PANEL CONVENTION: series R + clamp at every panel pin (this board's own house",
         "rule; since Step 9f the BNC clamps are single BAT54s to the loop's own shell,",
         "NOTE8). BNC shells bond to CHASSIS, never GND -- the 360 degree shield bond",
@@ -882,18 +892,18 @@ def _place_annotations(sch, r):
         "the common-mode measure, and must not be read as one. A series part sitting where",
         "a reader expects the CM measure is worse than no part: it makes the board look",
         "like it addresses a mechanism it cannot touch.",
-    ], X_NOTE, Y_NOTE2)
+    ], X_NOTE, max(Y_NOTE2, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "BNC FOOTPRINT: Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical (Amphenol",
         "RF 112404) ONLY. Never BNC_PanelMountable_Vertical -- its pad 2 is a 15.24mm ring",
         "around a 9.65mm drill sitting outside its own courtyard, and put a hole through",
         "two op-amps on a sibling project (wl-shook/docs/wl-sync-bnc-warning.md).",
         "tests/test_footprint.py enforces this project-wide as a permanent negative",
         "control.",
-    ], X_NOTE, Y_NOTE3)
+    ], X_NOTE, max(Y_NOTE3, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "LAYOUT CONSTRAINT FOR TASK 12 (verbatim):",
         "\"Each BAT54S sits within 10 mm of the connector it protects, with at least two",
         "ground vias within 3 mm of its ground pad. At 8 kV IEC 61000-4-2 the strike is",
@@ -906,9 +916,9 @@ def _place_annotations(sch, r):
         "SUPERSEDED BY SPEC Sec.7.5 ES-001/ES-002 AS AMENDED: no ground vias at these",
         "clamps; each anode reaches its own BNC's shell through its return net and net",
         "tie, short and wide, and stitching within 10mm of a BNC is CHASSIS-only (NOTE8).",
-    ], X_NOTE, Y_NOTE4)
+    ], X_NOTE, max(Y_NOTE4, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "STEP 2 -- THE WITNESS MULTIPLEXER, the sheet's most important part. U3",
         "(74HC157-class 2:1 mux): WITNESS_OUT = ARM ? DOSE_PULSE : CFG_PULSE (S=ARM,",
         "I0a=CFG_PULSE, I1a=DOSE_PULSE, Za=WITNESS_OUT).",
@@ -918,9 +928,9 @@ def _place_annotations(sch, r):
         "and the supervisor's driver is disconnected. The supervisor can say what the box",
         "IS and never that it DELIVERED. That property is enforced here, by this mux, not",
         "by firmware discipline. Do not add a software path to this net.\"",
-    ], X_NOTE, Y_NOTE5)
+    ], X_NOTE, max(Y_NOTE5, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "STEP 3 -- THE ISOLATED OUTPUT DRIVER (U4): the armed idle state must actively",
         "SINK the witness line.",
         "",
@@ -945,12 +955,13 @@ def _place_annotations(sch, r):
         "(wl-sync's and this sheet's). Held to <= 0.65V: wl-sync's LVC541 V_IL max 0.8V",
         "less a 0.15V guard band. At 10k (hardware/spice/bnc_loops.py): 0.40V worst at",
         "25C (W2), 0.458V scaled to the 66C interior limit (W5), 0.511V aged ten years",
-        "at 66C (W6; Toshiba AKX00788 p.12, Dt 0.5: the sink is guaranteed 0.71mA, 10k",
-        "asks 0.48mA). 4.7k (the floor until R-L65) asks 1.0mA: aged, the LOW is lost.",
+        "at 66C (W6; Toshiba AKX00788 p.12, Dt 0.5: an aged sink of 0.71mA, a design",
+        "figure, not a guarantee; 10k asks 0.48mA, 1.46x). 4.7k (the floor until R-L65)",
+        "asks 1.0mA: aged, its LOW is no longer covered.",
         "The floor was 3.3k until R-L64. At 1k the two 100R alone drop ~0.84V.",
-    ], X_NOTE, Y_NOTE6)
+    ], X_NOTE, max(Y_NOTE6, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         "THIS BUILD IS INCOMPLETE: Task 9 (sequencer) does not exist yet, so",
         "DOSE_PULSE and CFG_PULSE are undriven in this commit. Same situation",
         "gen_juicer_power.py's own QUIET/Q3_GATE faced against Task 7 -- same fix, weak",
@@ -984,9 +995,9 @@ def _place_annotations(sch, r):
         "only, NOT the common-mode measure. See NOTE2 (FIX ROUND 1): design spec Sec.7.5's",
         "own \"common-mode choke\" ask was wrong as a board part; CM suppression on this",
         "line is a clip-on ferrite on the assembled cable, a BOM item, not a symbol here.",
-    ], X_NOTE, Y_NOTE7)
+    ], X_NOTE, max(Y_NOTE7, y))
 
-    note_block(sch, [
+    y = note_block(sch, [
         f"NOTE8 -- THE ISOLATION BOUNDARY RUNS THROUGH {r['input_opto']} AND {r['output_opto']} "
         f"(Step 9f, ruling R-L60).",
         f"CABLE SIDE, CHASSIS-referenced, touching neither +5V nor GND: {r['input_bnc']}/"
@@ -1021,7 +1032,7 @@ def _place_annotations(sch, r):
         "SWD header. tests/test_isolation_boundary.py checks it as topology. (The other",
         "notes on this sheet use the generator's local names -- U1/U4, D1/D2, J1/J2 --",
         "which are not the placed references; this note uses the placed ones.)",
-    ], X_NOTE, Y_NOTE8)
+    ], X_NOTE, max(Y_NOTE8, y))
 
 
 def build() -> tuple[Sch, dict]:
