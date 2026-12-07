@@ -227,8 +227,9 @@ class BoardModel:
         - **ARM falling during a dose** (checked as the board runs). On the board the dose
           pauses: GATED_STEP stops, DOSE_ACTIVE and QUIET stay HIGH, and stepping resumes when
           ARM returns (:1150, :1739-1748). What the witness line shows on that resume is an
-          open hardware question (firmware/README.md, "Dose in flight under the change-while-
-          armed rule"), so a model that resumed would be inventing it."""
+          open hardware question (firmware/README.md, "Open items", and parent spec Sec.12's row
+          "What the witness shows for a dose in flight when ARM is withdrawn"), so a model that
+          resumed would be inventing it."""
         self._check_schedulable(at_ms)
         self._schedule(at_ms, lambda: self._start_dose(at_ms, revolutions))
         return self
