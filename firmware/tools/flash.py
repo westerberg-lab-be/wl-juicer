@@ -3,17 +3,22 @@
 
     python3 firmware/tools/flash.py              a release: a clean tree, one fw-v<M>.<m>.<p> tag
     python3 firmware/tools/flash.py --dev        a development build, announced as generation 0
+    python3 firmware/tools/flash.py --debug      a bench image (WLJ_DEBUG=1), generation 0
+    python3 firmware/tools/flash.py --debug --iwdg-control no-unlock|long
+                                                 a bench image with an IWDG negative control
     python3 firmware/tools/flash.py --dry-run    print what it would do; build and flash nothing
     python3 firmware/tools/flash.py --yes        skip the question about the reward line
 
 WHAT IT DOES, in order (firmware/README.md, "Flashing"):
 
   1. checks that OpenOCD is on PATH;
-  2. asks you to confirm that no animal is connected to the reward line: while the core is
-     halted, ARM_SW holds its last level;
-  3. builds the image (`make -C firmware target`) with the version and generation below, and
-     checks what it built: the version, the generation and no debug hooks in wlj_build_id.h, the
-     counter log's symbols where juicer.ld puts them, and nothing loaded into the log's pages;
+  2. asks you to confirm that no animal is connected to the reward line: the reset that halts
+     the core withdraws ARM, mid-dose if one is running, and after the MCU's first programming
+     it runs ST's boot loader until a power cycle;
+  3. builds the image (`make -C firmware target`) with the version, generation and debug flags
+     below, and checks what it built: the version, the generation and the debug flags in
+     wlj_build_id.h, the counter log's symbols where juicer.ld puts them, and every loaded
+     segment ending at or below the log's first page;
   4. in one OpenOCD session through interface/stlink.cfg and target/stm32g0x.cfg: halts the core,
      dumps the counter log's region, programs the image and verifies it (`program <elf> verify`),
      dumps the region again and reads wlj_fw_id back, all with the new image still halted, so it
@@ -24,13 +29,16 @@ WHAT IT DOES, in order (firmware/README.md, "Flashing"):
 
 The versions: a release is <M>.<m>.<p>+<hash7> from the one fw-v<M>.<m>.<p> tag at HEAD, at the
 release's policy generation (wl_juicer.supervisor.POLICY_GENERATION); a development build is
-0.0.0-dev+<hash7>, with .dirty when the tree has uncommitted changes, at generation 0.
+0.0.0-dev+<hash7>, with .dirty when the tree has uncommitted changes, at generation 0; a bench
+(debug) image is a development build with .debug appended, also at generation 0, and never a
+release.
 
 WHAT IT NEVER DOES: mass-erase, erase a sector or an address range, or write the counter log's
-pages (juicer.ld's __counter_log_start to __counter_log_end, pages 30-31). `program` erases only
-the pages the image loads into, and step 3 refuses an image that loads into the log. The only
-way to erase the log is by hand, and the README gives it, with its cost: the revolution count
-goes to 0.
+pages (juicer.ld's __counter_log_start to __counter_log_end, pages 30-31). `program` runs
+`flash write_image erase`, which erases every sector its sections span, the gaps between them
+included (OpenOCD user's guide, `flash write_image`), so step 3 requires the whole image to lie
+below the log. The only way to erase the log is by hand, and the README gives it, with its
+cost: the revolution count goes to 0.
 
 Every failure prints one plain sentence and what to do, and exits with status 2.
 """
@@ -69,6 +77,19 @@ EXIT_FAILURE = 2
 DEV_BANNER = ("DEVELOPMENT BUILD, generation 0. Every frame this image announces carries "
               "generation 0, and every record armed by it is flagged generation 0: an untagged "
               "build, not a release.")
+DEBUG_BANNER = ("BENCH IMAGE (WLJ_DEBUG=1), NEVER WITH AN ANIMAL. It carries the bench hooks "
+                "wlj_debug_hang and wlj_debug_stall_ms, which anything on SWD can write to hang "
+                "or stall the supervisor, and toggles PD0. It is a development build at "
+                "generation 0, for parent spec Sec.12's bench rows only; flash a release (or "
+                "--dev) before the box is used.")
+IWDG_CONTROLS = {
+    # the Makefile's negative controls, which need WLJ_DEBUG=1 (firmware/Makefile, iwdg.c)
+    "no-unlock": ("WLJ_DEBUG_IWDG_NO_UNLOCK", "PR and RLR stay locked, so the IWDG refuses to "
+                  "start: this image NEVER ARMS and resets about every 0.5 s."),
+    "long": ("WLJ_DEBUG_IWDG_LONG", "RL 92 instead of 69: a watchdog timeout of 87-101 ms "
+             "instead of 66-76 ms, so a hang is caught later than the design allows."),
+}
+DEBUG_FLAGS = ("WLJ_DEBUG", "WLJ_DEBUG_IWDG_NO_UNLOCK", "WLJ_DEBUG_IWDG_LONG")
 
 
 class Refusal(Exception):
@@ -103,6 +124,8 @@ class FlashPlan:
     build_id: Path                   # the image's copy of wlj_build_id.h
     dump_dir: Path
     layout: Layout
+    debug: dict[str, int]            # DEBUG_FLAGS, as the build sets them and check_image expects
+    iwdg_control: str | None = None
 
     @property
     def log_before(self) -> Path:
@@ -179,20 +202,38 @@ def _tcl(path: Path) -> str:
 
 
 def plan_flash(state: RepoState, dev: bool, build_dir: Path = DEFAULT_BUILD,
-               layout: Layout | None = None) -> FlashPlan:
-    """What a flash of this tree does. Raises Refusal when a release cannot be built from it."""
+               layout: Layout | None = None, debug: bool = False,
+               iwdg_control: str | None = None) -> FlashPlan:
+    """What a flash of this tree does. Raises Refusal when a release cannot be built from it, or
+    when a bench image is asked for as a release (a debug image is always generation 0)."""
+    if iwdg_control is not None and not debug:
+        raise Refusal("--iwdg-control builds an IWDG negative control, which needs a bench "
+                      "image. Add --debug, or drop --iwdg-control.")
+    if iwdg_control is not None and iwdg_control not in IWDG_CONTROLS:
+        raise Refusal(f"--iwdg-control must be one of {', '.join(IWDG_CONTROLS)}. Choose one, "
+                      "then run again.")
+    if debug and not dev:
+        raise Refusal("A bench (debug) image is never a release: it is always a development "
+                      "build at generation 0. Use --debug alone, which implies --dev.")
     version, generation = _version(state, dev)
-    layout = layout or linker_layout()
+    if debug:
+        version += ".debug"
+    flags = {name: 0 for name in DEBUG_FLAGS}
+    if debug:
+        flags["WLJ_DEBUG"] = 1
+        if iwdg_control:
+            flags[IWDG_CONTROLS[iwdg_control][0]] = 1
+    layout = layout or linker_layout(LDSCRIPT)
     build_dir = Path(build_dir)
     target = build_dir / "target"
     elf, dump_dir = target / "juicer.elf", build_dir / "flash"
     make_args = ["make", "-C", str(FIRMWARE), "target", f"BUILD={build_dir}",
                  f"WLJ_FW_VERSION={version}", f"WLJ_BUILD_GENERATION={generation}",
-                 "WLJ_DEBUG=0", "WLJ_DEBUG_IWDG_NO_UNLOCK=0", "WLJ_DEBUG_IWDG_LONG=0"]
+                 *(f"{name}={value}" for name, value in flags.items())]
     head = ["openocd", "-f", OPENOCD_CONFIG[0], "-f", OPENOCD_CONFIG[1]]
     log = f"{layout.log_start:#010x} {layout.log_end - layout.log_start}"
     plan = FlashPlan(version, generation, make_args, [], elf, target / "wlj_build_id.h",
-                     dump_dir, layout)
+                     dump_dir, layout, flags, iwdg_control)
     plan.openocd.extend([
         head + ["-c", "init", "-c", "reset halt",
                 "-c", f"dump_image {_tcl(plan.log_before)} {log}",
@@ -278,8 +319,7 @@ def check_image(plan: FlashPlan, tools: Tools) -> None:
     header = plan.build_id.read_text()
     wanted = [f'#define WLJ_FW_VERSION "{plan.version}"',
               f"#define WLJ_BUILD_GENERATION {plan.generation}u",
-              "#define WLJ_DEBUG 0", "#define WLJ_DEBUG_IWDG_NO_UNLOCK 0",
-              "#define WLJ_DEBUG_IWDG_LONG 0"]
+              *(f"#define {name} {value}" for name, value in plan.debug.items())]
     if not all(line in header.splitlines() for line in wanted):
         raise Refusal("The image built is not the one planned (its wlj_build_id.h names "
                       "another version, generation or debug setting). Run `make -C firmware "
@@ -299,18 +339,32 @@ def check_image(plan: FlashPlan, tools: Tools) -> None:
     if not loads:
         raise Refusal("arm-none-eabi-readelf found nothing to load in the image, so flash.py "
                       "cannot check it. Rebuild with `make -C firmware clean`, then run again.")
+    # `program` erases every sector its sections span, the gaps between them included (OpenOCD
+    # user's guide, `flash write_image`), so the whole image must lie below the log: a segment
+    # above it would erase the log without overlapping it (Task 16 review 1, I-1).
     for a, n in loads:
-        if a < lay.log_end and lay.log_start < a + n:
-            raise Refusal("The image loads into the counter log's pages, and programming it "
-                          "would erase the revolution count. Shrink the image or fix juicer.ld; "
-                          "nothing was flashed.")
+        if a + n > lay.log_start:
+            raise Refusal("The image reaches into or past the counter log's pages, and "
+                          "programming it would erase the revolution count. Shrink the image "
+                          "or fix juicer.ld; nothing was flashed.")
 
 
-def _print_header(plan: FlashPlan, dev: bool) -> None:
-    print(f"flash.py: {'development' if dev else 'release'} build "
-          f"{plan.version}, generation {plan.generation}")
-    if dev:
-        print(DEV_BANNER)
+def _banners(plan: FlashPlan) -> list[str]:
+    if plan.debug["WLJ_DEBUG"]:
+        found = [DEBUG_BANNER]
+        if plan.iwdg_control:
+            found.append(f"IWDG NEGATIVE CONTROL ({plan.iwdg_control}): "
+                         f"{IWDG_CONTROLS[plan.iwdg_control][1]}")
+        return found
+    return [DEV_BANNER] if plan.generation == 0 else []
+
+
+def _print_header(plan: FlashPlan) -> None:
+    kind = ("bench (debug)" if plan.debug["WLJ_DEBUG"] else
+            "development" if plan.generation == 0 else "release")
+    print(f"flash.py: {kind} build {plan.version}, generation {plan.generation}")
+    for banner in _banners(plan):
+        print(banner)
 
 
 def _print_plan(plan: FlashPlan) -> None:
@@ -323,7 +377,7 @@ def _print_plan(plan: FlashPlan) -> None:
     print("2. confirm that no animal is connected to the reward line")
     print(f"3. build: {shlex.join(plan.make_args)}")
     print("   then check the image: its version, generation and debug flags; the log's "
-          "symbols; nothing loaded into the log")
+          "symbols; every loaded segment ending at or below the log")
     print(f"4. flash and check, the new image halted: {shlex.join(plan.openocd[0])}")
     print("5. require log-before.bin == log-after.bin, byte for byte, and wlj_fw_id == "
           f"{(FW_ID_PREFIX + plan.version.encode()).decode()}")
@@ -340,9 +394,45 @@ def _describe(region: bytes) -> str:
     return f"revolutions {contents.revs}; last firmware to boot {fw}"
 
 
+def _complete(path: Path, size: int) -> bool:
+    """A dump OpenOCD finished. dump_image creates its file before it reads, so a read that fails
+    leaves a partial file: existence alone says nothing (Task 16 review 1, M-2)."""
+    return path.exists() and path.stat().st_size == size
+
+
+def _session_failure(plan: FlashPlan, session: subprocess.CompletedProcess) -> str | None:
+    """None when the flash session completed every step; otherwise the plain refusal for the step
+    it stopped at, from the dumps' sizes and OpenOCD's own `program` messages."""
+    region = plan.layout.log_end - plan.layout.log_start
+    before = _complete(plan.log_before, region)
+    after = _complete(plan.log_after, region)
+    fw_id = _complete(plan.fw_id, plan.layout.fw_id_size)
+    output = (session.stdout or "") + (session.stderr or "")
+    verified = "** Verified OK **" in output
+    if session.returncode == 0 and before and after and fw_id:
+        return None
+    if not verified and not before:
+        return ("OpenOCD could not reach the MCU or read the counter log, so nothing was "
+                "written. Check the ST-Link's wiring and that the box is on and powered from "
+                "its battery (firmware/README.md, Wiring), then run again.")
+    if not verified:
+        return ("Programming failed or did not verify, so the image in flash may be incomplete. "
+                "Do not connect an animal; check the wiring, then run flash.py again.")
+    if not (before and after):
+        return ("The image was programmed and verified, but a dump of the counter log is "
+                "incomplete, so flash.py cannot show the log unchanged. Do not use the box; run "
+                "flash.py again, which dumps and compares again.")
+    if not fw_id:
+        return ("OpenOCD failed while reading the version back after programming. Run "
+                "flash.py again before the box is used.")
+    return ("OpenOCD reported an error after every step had completed. Run flash.py again "
+            "before the box is used.")
+
+
 def flash(args: argparse.Namespace, tools: Tools, build_dir: Path) -> int:
-    plan = plan_flash(tools.state(), args.dev, build_dir)
-    _print_header(plan, args.dev)
+    plan = plan_flash(tools.state(), args.dev, build_dir, debug=args.debug,
+                      iwdg_control=args.iwdg_control)
+    _print_header(plan)
     openocd = tools.which("openocd")
     if args.dry_run:
         _print_plan(plan)
@@ -364,8 +454,9 @@ def flash(args: argparse.Namespace, tools: Tools, build_dir: Path) -> int:
                       "make and the Arm GNU Toolchain (wl.yaml's third_party), then run again.")
     # 2
     if not args.yes:
-        print("While the core is halted, ARM_SW holds its last level, so no animal may be "
-              "connected to the reward line.")
+        print("The reset that halts the MCU withdraws ARM, mid-dose if a dose is running, and "
+              "after a first programming the MCU runs ST's boot loader until a power cycle. So "
+              "no animal may be connected to the reward line.")
         try:
             answer = tools.ask("Is the reward line disconnected from every animal? Type yes: ")
         except EOFError:
@@ -387,19 +478,10 @@ def flash(args: argparse.Namespace, tools: Tools, build_dir: Path) -> int:
         stale.unlink(missing_ok=True)
     print("flashing ...")
     session = tools.run(plan.openocd[0])
-    if session.returncode != 0 or not plan.fw_id.exists():
+    failure = _session_failure(plan, session)
+    if failure:
         print(_tail(session), file=sys.stderr)
-        if not plan.log_before.exists():
-            raise Refusal("OpenOCD could not reach the MCU or read the counter log, so nothing "
-                          "was written. Check the ST-Link's wiring and that the box is on and "
-                          "powered from its battery (firmware/README.md, Wiring), then run "
-                          "again.")
-        if not plan.log_after.exists():
-            raise Refusal("Programming failed or did not verify, so the image in flash may be "
-                          "incomplete. Do not connect an animal; check the wiring, then run "
-                          "flash.py again.")
-        raise Refusal("OpenOCD failed while reading the version back after programming. Run "
-                      "flash.py again before the box is used.")
+        raise Refusal(failure)
     # 5
     before, after = plan.log_before.read_bytes(), plan.log_after.read_bytes()
     if before != after:
@@ -413,14 +495,8 @@ def flash(args: argparse.Namespace, tools: Tools, build_dir: Path) -> int:
         raise Refusal(f"The version read back from the MCU ({readback.decode(errors='replace')}) "
                       f"does not match the one built ({expected.decode()}). Run flash.py "
                       "again; if it repeats, check that the probe is on this box.")
-    # 6
-    try:
-        described = _describe(before)
-    except ValueError:
-        raise Refusal(f"The counter log's dump is {len(before)} bytes, not the log's "
-                      f"{PAGES * PAGE_SIZE}, so it cannot be decoded. The image is flashed and "
-                      "halted; report this before using the box.") from None
-    print(f"counter log unchanged: {described}")
+    # 6 (both dumps are the region's full size here, so the decode cannot refuse their length)
+    print(f"counter log unchanged: {_describe(before)}")
     print("(the new image records its own identity in the log when it first boots)")
     started = tools.run(plan.openocd[1])
     if started.returncode != 0:
@@ -429,8 +505,8 @@ def flash(args: argparse.Namespace, tools: Tools, build_dir: Path) -> int:
                       "Switch the box off and on again to start it.")
     print(f"flashed {plan.version}, generation {plan.generation}: verified, read back, the "
           "counter log untouched.")
-    if args.dev:
-        print(DEV_BANNER)
+    for banner in _banners(plan):
+        print(banner)
     print("If this was the MCU's first programming, switch the box off and on: until a power-on "
           "reset it runs ST's boot loader, and the witness reads FAULT (firmware/README.md).")
     return 0
@@ -443,11 +519,16 @@ def main(argv: list[str] | None = None, tools: Tools | None = None,
         "firmware over an ST-Link. It never erases the counter log.")
     parser.add_argument("--dev", action="store_true",
                         help="a development build of any tree, announced as generation 0")
+    parser.add_argument("--debug", action="store_true",
+                        help="a bench image (WLJ_DEBUG=1); implies --dev, always generation 0")
+    parser.add_argument("--iwdg-control", choices=sorted(IWDG_CONTROLS),
+                        help="with --debug only: build one of the IWDG negative controls")
     parser.add_argument("--yes", action="store_true",
                         help="skip the question about the reward line")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the plan; build and flash nothing")
     args = parser.parse_args(argv)
+    args.dev = args.dev or args.debug     # a bench image is always a development build
     try:
         return flash(args, tools or Tools(), build_dir)
     except Refusal as refusal:

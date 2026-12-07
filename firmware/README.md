@@ -65,11 +65,15 @@ and the ST-Link wired as below:
 
     python3 firmware/tools/flash.py              # a release
     python3 firmware/tools/flash.py --dev        # a development build, generation 0
+    python3 firmware/tools/flash.py --debug      # a bench image (WLJ_DEBUG=1), generation 0
     python3 firmware/tools/flash.py --dry-run    # print the plan; build and flash nothing
 
 It checks that OpenOCD is installed, asks you to confirm that **no animal is connected to the
-reward line** (while the core is halted, `ARM_SW` holds its last level), builds the image, and
-checks what it built. Then, in one OpenOCD session, it halts the MCU, dumps the counter log,
+reward line**, builds the image, and checks what it built. The confirmation is there because the
+reset that halts the MCU withdraws ARM (`ARM_SW` returns LOW through its 100 k pull-down,
+`gen_juicer_sensors.py` `_place_mcu()`'s "RESET STATE"), mid-dose if a dose is running, which
+is the open in-flight question below; and because after the MCU's first programming it runs
+ST's boot loader until a power cycle. Then, in one OpenOCD session, it halts the MCU, dumps the counter log,
 programs and verifies the image, dumps the counter log again and reads the image's version
 (`wlj_fw_id`) back. The new image is still halted at that point, so it has not yet run. It
 requires the two dumps to be byte-identical and the version to be the one it built, prints the
@@ -85,16 +89,30 @@ question.
 - **Anything that could erase the counter log.** The log holds the pump's revolutions since the
   last tube change, and it lives in flash pages 30–31 (`juicer.ld`'s `__counter_log_start` to
   `__counter_log_end`). `flash.py` never mass-erases, and never erases a sector or an address
-  range. OpenOCD's `program` erases only the pages the image loads into, and `flash.py` refuses
-  an image that loads into the log's pages. **A reflash therefore keeps the count.** The only way
+  range. OpenOCD's `program` runs `flash write_image erase`, which erases every sector its
+  sections span, **the gaps between them included** (OpenOCD user's guide, `flash write_image`),
+  so `flash.py` requires every loaded segment to end at or below the log's first page.
+  **A reflash therefore keeps the count.** The only way
   to erase the log is the recovery below, by hand.
-- **A debug image.** It always builds with `WLJ_DEBUG=0`, whatever your environment says.
+- **A debug image by accident.** A release or `--dev` build always passes `WLJ_DEBUG=0` and both
+  IWDG controls at 0 on make's command line, whatever your environment says, and checks the
+  built header for them.
+- **A debug image as a release.** `--debug` always builds generation 0.
 
 **Development builds** (`--dev`): any tree, version `0.0.0-dev+<hash7>`, with `.dirty` appended
 when the tree has uncommitted changes. **Generation 0.** Every configuration frame the image
 announces carries generation 0, so every record armed by it is flagged generation 0: an untagged
 build, not a release. `flash.py` prints that banner before and after. Never run an experiment
 on a development build.
+
+**Bench images** (`--debug`, which implies `--dev`): a development build with `WLJ_DEBUG=1`,
+version `0.0.0-dev+<hash7>[.dirty].debug`, **always generation 0**, for parent spec §12's
+bench rows. It carries `wlj_debug_hang` and `wlj_debug_stall_ms`, which anything on SWD can
+write to hang or stall the supervisor, and drives PD0 (`TP_BENCH_MCU`). `--iwdg-control
+no-unlock` builds the IWDG negative control that never arms and resets about every 0.5 s;
+`--iwdg-control long` the one with an 87–101 ms timeout (both only with `--debug`, as the
+Makefile requires). The same guards apply: no erase, the log dumped before and after, the
+read-back. **Never with an animal**, and flash a release before the box is used again.
 
 **After the MCU's first programming, switch the box off and on.** On an empty flash, and on every
 reset after a first programming until a power-on reset, the MCU runs ST's boot loader
@@ -109,8 +127,8 @@ The board's SWD header is **J11**, a 1×4, 2.54 mm pin header: pin 1 `+3V3`, pin
 **It has no NRST pin**, so OpenOCD cannot reset the MCU through NRST or connect under reset.
 
 The STLINK-V3MINIE's target connector is an **STDC14**: 2 × 7 pins at 1.27 mm (Samtec
-FTSH-107-01-L-DV-K-A), and the probe ships with an STDC14-to-STDC14 flat cable (ST UM2910 Rev 5
-§6.3). Reaching J11 takes that cable into an STDC14 breakout to 2.54 mm pins, wired by
+FTSH-107-01-L-DV-K-A; ST UM2910 Rev 5 §6.3 and Table 4), and the probe ships with an
+STDC14-to-STDC14 flat cable (§1 and §5.3). Reaching J11 takes that cable into an STDC14 breakout to 2.54 mm pins, wired by
 UM2910 Table 4:
 
 | STDC14 pin | Signal | J11 pin |
@@ -143,13 +161,22 @@ Every failure prints one plain line starting `flash.py:` and exits with status 2
 | The image built is not the one planned | Run `make -C firmware clean`, then flash again. |
 | The image's `__counter_log_start` and `__counter_log_end` are not the pages flash.py protects | `juicer.ld` changed: make `linker_layout` in `flash.py` agree with it. Nothing was flashed. |
 | juicer.ld no longer defines the counter log the way flash.py reads them | The same: update `linker_layout`. |
-| The image loads into the counter log's pages | The image has outgrown its 60 KB, or `juicer.ld` is wrong. Nothing was flashed. |
+| juicer.ld's counter log is … bytes, but the log's format is … | `juicer.ld` and `firmware/tools/counter_log.py` disagree about the log's size: make them agree. Nothing was flashed. |
+| The image's wlj_fw_id is not at juicer.ld's WLJ_FW_ID_ADDR | `juicer.ld` or `main.c` moved the version: fix it. Nothing was flashed. |
+| arm-none-eabi-readelf found nothing to load in the image | Run `make -C firmware clean`, then flash again. Nothing was flashed. |
+| The image reaches into or past the counter log's pages | The image has outgrown its 60 KB, or `juicer.ld` is wrong. Nothing was flashed. |
+| flash.py must run from a git checkout of wl-juicer | Run it in a clone of the repository: the commit names the build. |
+| A bench (debug) image is never a release | Use `--debug` alone; it implies `--dev`. |
+| --iwdg-control … needs a bench image | Add `--debug`, or drop `--iwdg-control`. |
 | OpenOCD could not reach the MCU or read the counter log | Check the wiring, and that the box is switched on and on its battery. Nothing was written. If the box is in a reset loop, see the recovery below. |
 | Programming failed or did not verify | Do not connect an animal. Check the wiring and run again. |
+| The image was programmed and verified, but a dump of the counter log is incomplete | Do not use the box. Run again: the next run dumps and compares again. If it repeats, the log may hold a double ECC error; see the recovery below. |
 | OpenOCD failed while reading the version back | Run again before the box is used. |
 | The counter log changed during flashing | Do not use the box. Copy `firmware/build/flash/log-before.bin`, which is the count as it was, and `log-after.bin` before anything else, and report it. The next run overwrites them. |
 | The version read back does not match | Run again. If it repeats, check that the probe is on this box. |
+| OpenOCD reported an error after every step had completed | Run again before the box is used. |
 | The image is flashed and verified, but OpenOCD could not start it | Switch the box off and on. |
+| stopped (Ctrl-C) | If it stopped while programming, the image may be incomplete: run again before the box is used. |
 | An unexpected error stopped it | A bug in `flash.py`. Run again, and report the line if it repeats. |
 
 ## The counter log, and its recovery
@@ -230,7 +257,8 @@ changes:
 ## Bring-up: what the host tests cannot show
 
 On-board verification of `flash.py` itself is a bring-up step (main-plan Task 16). These are
-the firmware's checks on the first board, in addition to parent spec §12's rows.
+the firmware's checks on the first board, in addition to parent spec §12's rows. Run item 8,
+`flash.py`'s own assumptions about OpenOCD, before relying on `flash.py`.
 
 1. **The first programming, and the boot loader (ruling F-R18).** Run parent spec §12's
    boot-loader row: with the flash empty, and again after the first programming before a power
@@ -265,8 +293,13 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
       half, 1.5× to the 750 µs phase) and `max_tail_end_us` − 750 ≤ 166.7 (the tail, 1.5× to
       the next millisecond), both in µs from the start of the tick's millisecond, in 2 µs
       counts. Put PD0 on the analyser alongside, for the gate-sample and kick edges.
-      `late_writes_in_frame` must stay 0.
-   2. Measure the bridge. On TIM16 at PSC 0, time 1000 back-to-back `TIM3->CNT` reads, 1000
+      `late_writes_in_frame` must stay 0. The maxima are sticky: run the row's negative control
+      (a 1 ms `wlj_debug_stall_ms`, which must push `max_ready_us` past 1000) last, or zero
+      `max_ready_us` and `max_tail_end_us` over SWD after it, and run it with no frame playing,
+      since a 2 ms tick gap (`FRAME_LATE_TICK_MS`) abandons a frame.
+   2. Measure the bridge. **The code for this does not exist yet:** a small debug hook that runs
+      the three loops below and leaves their cycle counts for SWD to read, owned by bring-up
+      (open items). On TIM16 at PSC 0, time 1000 back-to-back `TIM3->CNT` reads, 1000
       USART2 register writes and 1000 RAM loads. The per-access bridge cost is the peripheral
       loop's cycles less the RAM loop's, divided by the accesses.
    3. Write the measured figure into `APB_WAIT_CYCLES`, citing this row, and check that the
@@ -284,7 +317,8 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
       103 ms, and should be about 44 ms: kick-to-kick is bounded at **43.71 ms**
       (`test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window`), plus a read. Read
       `wlj_pass_stats` for the pass after it (`max_ready_us`, `max_tail_end_us`), and confirm
-      that it counts in `late` and not in `late_writes_in_frame`.
+      that it counts in `late` and not in `late_writes_in_frame`. Zero the `max_*_us` maxima
+      over SWD before the persist, and again after the row's 20 ms stall control.
    2. **One rollover, timed (M-6).** Fill a page, or start from a dump near its end, and time
       the persist that rolls over, PD0 to PD0. As the boot's first append it is a guard pad and
       then the rollover: **one page erase and five double-word programs, at most 40.625 ms**
@@ -296,9 +330,11 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
       by a power loss. Expected: the box mounts and runs, with the count from the last valid R
       record, and does not reset in a loop. This also settles ADDR_ECC's encoding: §3.7.6's
       14-bit double-word offset, which `flash.c` uses, against §3.3.3's `[16:0]`.
-   4. **The recovery, and its symptom (M-3).** Show the symptom and the recovery above on the
-      bench: the status line is absent and wl-xcon reports the box dead, a reflash leaves it
-      so, and the SWD erase of pages 30–31 brings the box back with `revs=0`.
+   4. **The recovery, and its symptom (M-3).** Parent spec §12's row: a reflash keeps the
+      count (`flash.py` must report "counter log unchanged" with the count the status line
+      showed, so the row cannot pass on a dump that failed), and the SWD erase of pages 30–31
+      above brings the box back with `revs=0`. The reset-loop symptom itself is shown only if
+      item 5.3, or any other log, produces one: F-R28's fix is meant to make it unreachable.
 6. **What ARM's withdrawal does to a dose in flight** (open item, below). Parent spec §12 has
    the row.
 7. **Parent spec §12's firmware rows**, run as written there, not restated here:
@@ -310,6 +346,24 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
    - from Task 13: "The watchdog resets a hung supervisor to disarmed", "The gate is never
      unread for 103 ms", "The configured IWDG timeout took effect", "Ticks stay punctual while
      a frame plays" and "CFG_PULSE's edges keep their widths".
+8. **`flash.py`'s assumptions about OpenOCD** (Task 16 review 1). Its guarantees rest on five
+   behaviours that the OpenOCD user's guide does not fully document:
+   1. a failing `-c` command stops the session and OpenOCD exits non-zero, so a failed first
+      dump never reaches `program`. **Check it without a probe** once OpenOCD is installed:
+      `openocd -c "error boom" -c "echo REACHED" -c shutdown; echo $?` must not print
+      `REACHED`, and must print a non-zero status;
+   2. `program` without `reset` leaves the core halted (the guide's "Flash Programming");
+   3. `target/stm32g0x.cfg` resets the G030 without NRST (SYSRESETREQ under the `st-link`
+      driver; record the OpenOCD version, since older hla builds reset differently): one
+      `reset halt` and one `reset run` on J11;
+   4. `dump_image` reads a double-ECC word (with item 5.3);
+   5. **the core stays halted through OpenOCD's `shutdown` and the ST-Link's disconnect**
+      between the two sessions. This is the assumption "a failed check never starts the image"
+      rests on: if the disconnect released the core, the new image would boot before the
+      checks, and its identity records would land after the second dump. **Check it by hand:**
+      run `flash.py --dry-run`, run its step 4 command (the first OpenOCD session) on its own,
+      and confirm there is no status line and no PD0 activity (a `--debug` image) for 10 s;
+      then run step 6's command, and the box starts.
 
 ## Open items
 
@@ -328,9 +382,11 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
 - **ADDR_ECC's encoding**, which RM0454 states two ways, waits on bring-up item 5.3.
 - **The STDC14-to-2.54 mm breakout for J11 is not chosen.** ST sells none for the V3 Mini, so
   choose one and name it here.
-- **`flash.py` flashes release and development images only.** The bench rows' `WLJ_DEBUG=1`
-  images need their own way onto the board that keeps its guards (no erase, the log dumped
-  before and after). Main-plan Task 16's bring-up settles it.
+- **The APB bridge measurement hook for bring-up item 4.2 does not exist.** F-R26's row
+  needs a small debug hook that times 1000 `TIM3->CNT` reads, 1000 USART2 writes and 1000 RAM
+  loads on TIM16 at PSC 0 and leaves the counts for SWD. It is owned by bring-up.
+- **`flash.py`'s five OpenOCD assumptions** (bring-up item 8) are unchecked; the fifth is what
+  keeps a failed check from starting the image.
 - **OpenOCD is not installed on the development workstation this was written on**, by the
   lab's rule against system-wide installs (ruling F-R29). `flash.py`'s missing-OpenOCD error is
   tested, and its OpenOCD sessions have never run against a probe. Task 17 records it in
