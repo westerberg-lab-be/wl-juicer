@@ -1238,7 +1238,10 @@ actually has, with Tj from Vishay's thermal RC model; RDS(on) is not one.
   Every SOA reading is outside the chart's own condition: Vishay draws it for |VGS| at or
   above the RDS(on) specification point, 4.5 V, and these FETs conduct the peak at
   −2.8 to −3.7 V, saturated. The junction temperature from the maker's RC networks is the
-  check that applies, and it is ≤ 72 °C for all three. The SiR1309DP has no maker's model
+  check that applies, and it is ≤ 72 °C for all three. Those networks assume a uniformly heated
+die; below the zero-temperature-coefficient point (about −4 V VGS on the transfer chart), where
+each FET conducts the peak, current can crowd into hot spots, so the margin to 125 °C, not the
+72 °C figure itself, is what the choice relies on (Step 9g re-review 1, N-1). The SiR1309DP has no maker's model
   (Vishay's design-tools page lists none), so it was ranked on a scaled SiR167DP model and
   could not have been chosen on it; it ranked last on VCELL despite its lower Ciss (3250 pF),
   because its Crss (375 pF) is five times the SiRA01DP's.

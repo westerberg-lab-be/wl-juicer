@@ -2620,6 +2620,11 @@ waveforms):
   saturates — VDS 2–6 V, up to ~230 W for a few microseconds — and Vishay's SOA charts hold
   only for |VGS| at or above the 4.5 V of the RDS(on) specification. Vishay's own thermal RC
   networks, run from the 66 °C interior, put every FET's junction at ≤ 72 °C (held to 125 °C).
+  Those networks assume a uniformly heated die. At the peak Q5 conducts below its
+  zero-temperature-coefficient point (about −4 V on Vishay's transfer chart), where a hotter
+  cell carries more current, so the real hot-spot temperature can exceed the network's figure
+  (Step 9g re-review 1, N-1); the margin to 125 °C is what covers it, and §12's plate-short row
+  is the check.
   **Why this FET (ruling R-L67 (3); I-4).** The FET's gate charge, not its RDS(on), sets this
   event: the larger the gate charge, the slower the controller turns it off and the further
   VCELL falls, past the LTC4412HV's 2.5 V operating floor. With the SI4435DDY (Ciss 1.35 nF)
@@ -2643,7 +2648,8 @@ waveforms):
   the controller's range; the 1 kΩ cuts the pin's current about ten times (slow corner,
   0.2 µH: 1.31 → 0.14 mA) and adds no leakage to GND, so IG(SRC) and §12's < 1 mA figure stand.
   It cannot hold the voltage (the pin still reaches −0.6 V), and it lengthens that slow-corner
-  feed from 31 to 41 µs; nothing else moves (§14 has the table).
+  feed from 31 to 41 µs and lowers the slow-corner VCELL minimum from 2.26 to 2.15 V (0.2 µH);
+  the typ and fast corners, the peak, hot-plug and dose-end do not move (§14 has the table).
 - **A surge Schottky, onsemi MBRS540T3G (40 V, 5 A, IFSM 190 A, SMC; MBRS540T3/D Rev. 13),
   from GND (anode) to each fused PACK_x (cathode).** When the ideal-diode FET turns off, the
   lead's current now has a path; at 2 µH PACK_x rang to −14.5 V (past the LTC4412HV's −14 V
