@@ -60,10 +60,14 @@
  *     frame, against clock.c's budget 2 (about 0.1 ms with an integer-ms recorder), and
  *     wlj_pass_stats.late_writes_in_frame, which must stay 0.
  * The bench needs a pin toggled at the gate's sample and at the kick: PD0 (pad 38,
- * TP_BENCH_MCU), on TP1 with ground on TP2 (main-plan Step 9j), which Task 14's pins.h adds.
+ * TP_BENCH_MCU), on TP1 with ground on TP2 (main-plan Step 9j). WLJ_DEBUG builds toggle it in
+ * the read (io.c, at the gate's sample) and right after the kick; a release build leaves PD0
+ * analog.
  */
+#include <stddef.h>
 #include <stdint.h>
 
+#include "pins.h"
 #include "safe.h"
 #include "wlj_build_id.h"
 #include "wlj_core.h"
@@ -89,11 +93,6 @@ static const wlj_build_t build = {
     .fw_version = wlj_fw_id + WLJ_FW_ID_PREFIX_LEN,
 };
 
-/* VREFINT_CAL, the factory's VREFINT conversion at VDDA = 3.0 V, 30 C (DS12991 Rev 6 Table 6:
- * 0x1FFF 75AA-75AB). Passed to wlj_init unfiltered: the core judges it (Task 5 review 1, H-1).
- * Task 14's adc.c takes this over. */
-#define WLJ_VREFINT_CAL (*(const volatile uint16_t *)0x1FFF75AAu)
-
 /* The write's phase in each millisecond. The read and the policy half must finish before it on
  * every pass while a frame plays (the bench row counts the passes that do not); the write, the
  * kick, the report step (WLJ_REPORT_CHUNK bytes of the line) and the persist fit in the 250 us
@@ -104,16 +103,25 @@ static const wlj_build_t build = {
  * tests/test_firmware_build.py holds them
  * (test_the_read_and_the_policy_half_leave_1_5x_margin_to_the_write_phase,
  * test_the_pass_after_the_write_leaves_1_5x_margin_to_the_next_millisecond); the poll that
- * sees the new millisecond is not in either. The status line is not formatted in the tick:
- * about 1 ms of work at 16 MHz, it is spread over the passes after it, a chunk each (Task 13
- * review 1, I-2). Plan Task 14 may move this within 750-850 us (F-R25, lever (c)). */
+ * sees the new millisecond is not in either. Ruling F-R26: the peripheral waits' bridge figure
+ * is assumed, so the guarantee is provisional until main-plan Task 16's bench row measures it
+ * (and both sides, through max_ready_us and max_tail_end_us below). The status line is not
+ * formatted in the tick: about 1 ms of work at 16 MHz, it is spread over the passes after it, a
+ * chunk each (Task 13 review 1, I-2). Plan Task 14 may move this within 750-850 us (F-R25,
+ * lever (c)). */
 #define WLJ_WRITE_PHASE_US 750u
 
 /* ---- bench counters, read over SWD -------------------------------------------------------- */
 /* passes; ticks WLJ_FRAME_LATE_TICK_MS or more after the one before (late); the longest gap
  * between ticks; writes that reached WLJ_WRITE_PHASE_US late (late_writes). Each also counted
  * over the passes in which a frame was playing (frame_ticks, late_in_frame,
- * late_writes_in_frame): the bench's rates are those against frame_ticks. */
+ * late_writes_in_frame): the bench's rates are those against frame_ticks.
+ *   WLJ_DEBUG builds only (Task 14 review 1, I-1; ruling F-R26), both sides of the write phase
+ * as measured, in us from the start of the tick's millisecond (wlj_note_us_into): max_ready_us,
+ * the longest to the end of the read and the policy half (on entry to wlj_wait_for_phase), and
+ * max_tail_end_us, the longest to the end of after_the_write. Ruling F-R25's 1.5x margins are
+ * max_ready_us <= 500 and max_tail_end_us - WLJ_WRITE_PHASE_US <= 166.7 (main-plan Task 16's
+ * bench row). A release build leaves both 0: the static bound covers it instead. */
 typedef struct {
     uint32_t passes;
     uint32_t late;
@@ -122,6 +130,8 @@ typedef struct {
     uint32_t frame_ticks;
     uint32_t late_in_frame;
     uint32_t late_writes_in_frame;
+    uint32_t max_ready_us;
+    uint32_t max_tail_end_us;
 } wlj_pass_stats_t;
 
 volatile wlj_pass_stats_t wlj_pass_stats;
@@ -137,6 +147,8 @@ volatile uint32_t wlj_debug_hang;
  * which lengthens its gate-sample-to-kick and makes the tick after it late. Over the IWDG
  * timeout it ends in a reset. */
 volatile uint32_t wlj_debug_stall_ms;
+/* The pass's millisecond, for max_tail_end_us. */
+static uint32_t debug_tick_ms;
 
 static void debug_stall(void)
 {
@@ -163,39 +175,6 @@ static wlj_state_t state;
 static wlj_raw_t raw;
 static wlj_out_t out;
 static wlj_line_t line; /* zeroed, so idle: the status line the report step formats and sends */
-
-/* Task 14 replaces this with wlj_read_raw(). Until then the pass reads no pin, and every input
- * is the level that withholds ARM: the gate closed (0), no VREFINT conversion (0, so no battery
- * reading and never battery_ok), and the tube-reset button released (1). This image cannot
- * arm. */
-__attribute__((noinline)) /* its own function, so firmware/tools/wcet.py bounds it */
-static void read_inputs(wlj_raw_t *r)
-{
-    r->abd_out = 0u;
-    r->float_sw = 0u;
-    r->bypass = 0u;
-    r->preset_samples = 0u;
-    r->vbat_raw = 0u;
-    r->vrefint_raw = 0u;
-    r->gate = 0u;
-    r->step_count = 0u;
-    r->tube_button = 1u;
-    r->queue_overflow = 0u;
-    r->pack_a_raw = 0u;
-    r->pack_b_raw = 0u;
-}
-
-/* The three pins the tick drives, in one store (BSRR: set in bits 0-15, reset in 16-31). Task
- * 14 replaces this with wlj_write_out(). */
-static void write_outputs(const wlj_out_t *o)
-{
-    uint32_t high = 0u;
-    uint32_t low = 0u;
-    *(o->arm_sw_mcu ? &high : &low) |= WLJ_PB_ARM_SW_MCU;
-    *(o->cfg_pulse_mcu ? &high : &low) |= WLJ_PB_CFG_PULSE_MCU;
-    *(o->overflow_clr_mcu ? &high : &low) |= WLJ_PB_QUEUE_OVERFLOW_CLR_N_MCU;
-    GPIOB->BSRR = high | (low << 16);
-}
 
 static void note_pass(uint32_t gap_ms, bool write_on_phase, bool frame_playing)
 {
@@ -228,8 +207,12 @@ static void note_pass(uint32_t gap_ms, bool write_on_phase, bool frame_playing)
 __attribute__((noinline))
 static void after_the_write(uint32_t gap, bool on_phase, bool frame_playing)
 {
-    write_outputs(&out);                       /* write */
+    wlj_write_out(&out);                       /* write */
+    __enable_irq();                            /* masked since the last phase poll (M-3) */
     wlj_iwdg_kick();                           /* kick */
+#if WLJ_DEBUG
+    wlj_bench_toggle();                        /* the analyser's kick edge */
+#endif
     note_pass(gap, on_phase, frame_playing || state.player.playing);
 #if WLJ_DEBUG
     if (wlj_debug_hang != 0u) {
@@ -237,10 +220,15 @@ static void after_the_write(uint32_t gap, bool on_phase, bool frame_playing)
         }
     }
 #endif
-    /* report: the next WLJ_REPORT_CHUNK bytes of the line. Until Task 14's UART takes
-     * line.buf[0..line.len - 1] there is nothing to send, so every byte counts as sent. */
-    wlj_report_step(&line, line.len);
+    /* report: the next WLJ_REPORT_CHUNK bytes of the line, told how many of it the DMA has
+     * taken; then the UART is handed what is newly formatted (uart.c). Neither waits. */
+    size_t sent = wlj_uart_sent(&line);
+    wlj_report_step(&line, sent);
+    wlj_uart_send(&line);
     /* persist: out.persist_revs to the counter log when out.persist (Task 15) */
+#if WLJ_DEBUG
+    (void)wlj_note_us_into(&wlj_pass_stats.max_tail_end_us, debug_tick_ms); /* the tail's end */
+#endif
 }
 
 int main(void)
@@ -249,10 +237,19 @@ int main(void)
     wlj_clock_init();
     wlj_time_init();
     wlj_iwdg_start(); /* refuses to start, and never returns, unless its configuration took */
+    /* The peripherals before their pins (wlj_pins_init): the transmitter idles HIGH before PA2
+     * becomes its output, and STEP's counter is at CNT = 0 before PD2 can clock it (Task 4
+     * review 1, H-3). Every wait in these is bounded on the time base, far inside the IWDG's
+     * 65.85 ms (adc.c). */
+    wlj_uart_init();
+    wlj_step_init();
+    uint16_t vrefint_cal = wlj_adc_init();
+    wlj_pins_init();
 
     uint32_t last = wlj_now_ms();
-    /* No counter log until Task 15: the stored count is 0. */
-    wlj_init(&state, last, 0u, WLJ_VREFINT_CAL);
+    /* No counter log until Task 15: the stored count is 0. VREFINT_CAL is passed unfiltered:
+     * the core judges it (Task 5 review 1, H-1). */
+    wlj_init(&state, last, 0u, vrefint_cal);
 
     for (;;) {
         uint32_t now;
@@ -263,11 +260,16 @@ int main(void)
         last = now;
         bool frame_playing = state.player.playing;
 
-        read_inputs(&raw);                     /* read: the gate is sampled here */
+        wlj_read_raw(&raw);                    /* read: the gate is sampled here */
 #if WLJ_DEBUG
         debug_stall();
 #endif
         wlj_tick_policy(&state, &raw, now, &build, &out, &line); /* tick: the policy half */
+#if WLJ_DEBUG
+        debug_tick_ms = now;
+        (void)wlj_note_us_into(&wlj_pass_stats.max_ready_us, now);  /* ready for the phase */
+#endif
+        /* returns with interrupts masked; after_the_write unmasks them after the write (M-3) */
         bool on_phase = wlj_wait_for_phase(now, WLJ_WRITE_PHASE_US);
         after_the_write(gap, on_phase, frame_playing);
     }

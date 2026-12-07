@@ -99,6 +99,8 @@ uint32_t wlj_now_ms(void)
 
 void wlj_safe_outputs(void) { printf("safe\n"); }
 
+void mock_enable_irq(void) {}
+
 void mock_disable_irq(void)
 {
     printf("irq off\n");

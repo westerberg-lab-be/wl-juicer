@@ -4,7 +4,8 @@
  * real one, and then puts each peripheral the two files may touch behind a function the
  * harness writes: every `IWDG->X` or `TIM14->X` calls the model first, which records what was
  * written since the last access and presents what the hardware would return now. Every other
- * timer is one model that records any use at all, and __disable_irq() ends a refusal.
+ * timer is one model that records any use at all, __disable_irq() ends a refusal (iwdg.c) or
+ * masks the model's interrupts (time.c), and __enable_irq() unmasks them.
  *
  * An access through an address rather than these names (DBG_BASE + 8u, a TIM3 pointer built by
  * hand) is not intercepted: on the host it faults, and the test fails. */
@@ -18,6 +19,17 @@ TIM_TypeDef *mock_tim14(void);
 TIM_TypeDef *mock_other_timer(void);
 RCC_TypeDef *mock_rcc(void);
 void mock_disable_irq(void);
+void mock_enable_irq(void);
+/* Task 14: io.c and dip.c (harness_io.c), uart.c (harness_uart.c), adc.c (harness_adc.c). */
+GPIO_TypeDef *mock_gpio(int port);
+ADC_TypeDef *mock_adc(void);
+ADC_Common_TypeDef *mock_adc_common(void);
+DMA_Channel_TypeDef *mock_dma(int channel);
+DMAMUX_Channel_TypeDef *mock_dmamux(int channel);
+USART_TypeDef *mock_usart2(void);
+void mock_dmb(void);
+const volatile uint16_t *mock_vrefint_cal(unsigned long address);
+#define WLJ_VREFINT_CAL_PTR (mock_vrefint_cal(WLJ_VREFINT_CAL_ADDR))
 
 #undef IWDG
 #undef TIM14
@@ -34,7 +46,31 @@ void mock_disable_irq(void);
 #define TIM16 (mock_other_timer())
 #define TIM17 (mock_other_timer())
 #define RCC (mock_rcc())
+#undef GPIOA
+#undef GPIOB
+#undef GPIOD
+#undef ADC1
+#undef ADC1_COMMON
+#undef DMA1_Channel1
+#undef DMA1_Channel2
+#undef DMAMUX1_Channel0
+#undef DMAMUX1_Channel1
+#undef USART2
+#define GPIOA (mock_gpio(0))
+#define GPIOB (mock_gpio(1))
+#define GPIOD (mock_gpio(3))
+#define ADC1 (mock_adc())
+#define ADC1_COMMON (mock_adc_common())
+#define DMA1_Channel1 (mock_dma(1))
+#define DMA1_Channel2 (mock_dma(2))
+#define DMAMUX1_Channel0 (mock_dmamux(0))
+#define DMAMUX1_Channel1 (mock_dmamux(1))
+#define USART2 (mock_usart2())
 /* No DBG at all: a use does not compile. */
 #define __disable_irq() mock_disable_irq()
+#define __enable_irq() mock_enable_irq()
+/* uart.c's barrier before it enables the DMA (Task 14 review 1, M-4): harness_uart.c records it.
+ * CMSIS's __DMB is a function; this name, defined after it, replaces its calls. */
+#define __DMB() mock_dmb()
 
 #endif

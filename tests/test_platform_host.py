@@ -41,7 +41,7 @@ def compile_harness(out: Path, harness: str, source: str, no_unlock: int = 0,
     (out / "wlj_build_id.h").write_text(build_id(no_unlock, long))
     exe = out / harness
     subprocess.run([HOST_CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-DSTM32G030xx",
-                    f"-I{out}", f"-I{HARNESS}", f"-I{PLATFORM}",
+                    f"-I{out}", f"-I{HARNESS}", f"-I{PLATFORM}", f"-I{FIRMWARE / 'core'}",
                     "-isystem", str(FIRMWARE / "vendor/cmsis_core/CMSIS/Core/Include"),
                     "-isystem", str(FIRMWARE / "vendor/cmsis_device_g0/Include"),
                     "-o", str(exe), str(HARNESS / f"{harness}.c"), str(PLATFORM / source)],
@@ -178,7 +178,9 @@ def test_wlj_now_ms_counts_milliseconds_across_wraps(harnesses, seed, max_gap_us
 
 def phase(harnesses, tick: int, at_us: int, phase_us: int = 750) -> tuple[int, int]:
     line = run(harnesses["time"], "phase", tick, at_us, phase_us)[0]
-    m = re.fullmatch(r"RET (\d) AT_US (\d+) OTHER 0", line)
+    # Task 13 review 1, M-3: it returns with interrupts masked, and masked since its last poll
+    # of the timer, whether it waited or not; main.c unmasks them after the write.
+    m = re.fullmatch(r"RET (\d) AT_US (\d+) OTHER 0 MASKED 1 POLL_MASKED 1", line)
     assert m, line
     return int(m[1]), int(m[2]) - tick * 1000
 
@@ -204,3 +206,23 @@ def test_a_late_write_returns_at_once_and_says_so(harnesses, at_us):
 def test_time_c_names_no_timer_but_tim14():
     src = re.sub(r"/\*.*?\*/", "", (PLATFORM / "time.c").read_text(), flags=re.S)
     assert set(re.findall(r"\bTIM\d+\b", src)) == {"TIM14"}
+
+
+@needs_cc
+def test_the_debug_side_timings_read_the_us_into_the_tick_and_keep_the_largest(harnesses):
+    """Task 14 review 1, I-1 (ruling F-R26): wlj_note_us_into, which main.c's debug builds call
+    on entry to the phase wait (max_ready_us) and at the end of the tail (max_tail_end_us), returns
+    the microseconds from the start of the tick's millisecond, to the 2 us count, past 1000 for a
+    pass that overran, and keeps the largest seen across passes."""
+    calls = ["5:300", "5:900", "6:400", "7:1300", "9:200", "9:2500", "100:120000", "221:60"]
+    out = run(harnesses["time"], "into", *calls)
+    assert len(out) == len(calls), out
+    biggest = 0
+    for line, call in zip(out, calls):
+        m = re.fullmatch(r"US (\d+) AT_US (\d+) MAX (\d+)", line)
+        assert m, line
+        us, at, kept = map(int, m.groups())
+        target = int(call.split(":")[1])
+        assert us == at and target <= us <= target + 4, (call, line)
+        biggest = max(biggest, us)
+        assert kept == biggest, (call, line)
