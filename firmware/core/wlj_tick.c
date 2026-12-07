@@ -397,8 +397,8 @@ static void arm_policy(wlj_state_t *s, const wlj_arm_inputs_t *inputs, uint32_t 
  * test_the_tick_s_configuration_text_is_valid_for_every_preset_word), and cfg_valid would cost
  * the policy half about 1600 cycles (Task 13 review 1, I-2). tests/test_c_core_tick.py checks
  * the whole of wlj_report_valid on every snapshot of every vector besides. */
-static void status_line(wlj_state_t *s, const wlj_arm_inputs_t *inputs, uint32_t now_ms,
-                        const wlj_build_t *build, wlj_line_t *line)
+static void status_line(wlj_state_t *s, const wlj_arm_inputs_t *inputs, bool revs_unsaved,
+                        uint32_t now_ms, const wlj_build_t *build, wlj_line_t *line)
 {
     bool armed = s->arm_sw && inputs->gate_open;
     uint8_t now_why = wlj_report_why(inputs, s->player.playing, s->loop.pending_arm, armed);
@@ -436,6 +436,7 @@ static void status_line(wlj_state_t *s, const wlj_arm_inputs_t *inputs, uint32_t
     r->revs = wlj_revs(&s->revs);      /* min(revs, U32_MAX): a uint32 already (H-2) */
     r->ovf = s->overflow.count;        /* min(count, U32_MAX): saturated by the monitor */
     r->ovf_stuck = s->overflow.stuck;
+    r->revs_unsaved = revs_unsaved;    /* RawInputs.log_unsaved: the platform's (Task 15) */
     r->gen = build->policy_generation;
     if (cfg_len == 0u || build->policy_generation > WLJ_POLICY_GENERATION_MAX
         || !wlj_fw_version_fits(build->fw_version) || !wlj_report_fields_ok(r)) {
@@ -533,7 +534,7 @@ void wlj_tick_policy(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms,
     out->overflow_clr_mcu = wlj_overflow_clr_mcu_level(clear);
     /* 7. The status line, from the state after 1-6: snapshotted if due; formatted later. */
     out->report_len = 0u;
-    status_line(s, &inputs, now_ms, build, line);
+    status_line(s, &inputs, raw->log_unsaved == 1u, now_ms, build, line);
     s->has_last_tick = true;
     s->last_tick_ms = now_ms;
     s->framed_since_power_up = s->framed_since_power_up || s->player.playing;

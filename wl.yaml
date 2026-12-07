@@ -115,7 +115,9 @@ status:
     that nothing latches is a behavioural model there. No PCB layout yet,
     nothing ordered, nothing built.
   next: >-
-    The firmware's platform and flash tasks (Tasks 13-17; Task 3 is deferred with the air sensor). Then the change-while-armed
+    The firmware's bench and release tasks (Tasks 16-17: Tasks 13-15 built the image, its
+    pins and peripherals, and the wear-levelled count in flash, all untested on hardware;
+    Task 3 is deferred with the air sensor). Then the change-while-armed
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
     stop-ring and supply measurements gate ordering more. Then a pass that replaces
     the generators' stale line-number citations with symbol names (about one in four

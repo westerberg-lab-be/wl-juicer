@@ -41,7 +41,7 @@ def compile_harness(out: Path, harness: str, source: str, no_unlock: int = 0,
     (out / "wlj_build_id.h").write_text(build_id(no_unlock, long))
     exe = out / harness
     subprocess.run([HOST_CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-DSTM32G030xx",
-                    f"-I{out}", f"-I{HARNESS}", f"-I{PLATFORM}", f"-I{FIRMWARE / 'core'}",
+                    f"-I{out}", f"-I{HARNESS}", f"-I{PLATFORM}", f"-I{FIRMWARE / 'core'}", f"-I{FIRMWARE / 'store'}",
                     "-isystem", str(FIRMWARE / "vendor/cmsis_core/CMSIS/Core/Include"),
                     "-isystem", str(FIRMWARE / "vendor/cmsis_device_g0/Include"),
                     "-o", str(exe), str(HARNESS / f"{harness}.c"), str(PLATFORM / source)],

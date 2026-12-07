@@ -14,8 +14,8 @@
  * DMA"); it starts a new block only when the last one is done (CNDTR 0), so it never waits and
  * never touches a channel mid-block. At 115 200 baud a 5-byte block leaves in 434 us, inside the
  * millisecond to the next pass, so the DMA keeps up with the formatting: the line is free a pass
- * after its last chunk, about 43 ms after its tick, inside the 50 ms between lines (Task 6 review
- * 1; tests/test_c_core_tick.py).
+ * after its last chunk, at most 45 ms after its tick (the longest line, 216 bytes since Task 15),
+ * inside the 50 ms between lines (Task 6 review 1; tests/test_c_core_tick.py).
  *   wlj_uart_sent, before the report step, is the number of the line's bytes the DMA has taken
  * from buf: those handed off less the block's remainder (CNDTR). The core frees the line once
  * it is formatted and that reaches len, so buf is never rewritten while a byte of it is still to

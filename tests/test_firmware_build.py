@@ -350,6 +350,33 @@ def test_the_pass_ticks_once_a_new_millisecond_and_kicks_after_the_write():
     assert tail.count("wlj_uart_send(") == 1 and tail.count("wlj_write_out(") == 1
 
 
+def test_the_persist_follows_the_kick_and_runs_only_when_the_tick_asks():
+    """Task 15: the pass order read, tick, write, kick, report, persist. The one wlj_log_append
+    in the loop comes after after_the_write (so after its kick and its report step), under
+    `if (out.persist)`, and after_the_write appends nothing; nothing in the loop erases. At boot
+    the IWDG is kicked before the mount, after it, and after each identity append."""
+    main_c = code(PLATFORM / "main.c")
+    body = function_body(PLATFORM / "main.c", "main")
+    loop = body[body.index("for (;;)"):]
+    order = calls_in_order(loop, ("wlj_read_raw", "wlj_tick_policy", "after_the_write",
+                                  "wlj_log_append"))
+    assert order == sorted(order), order
+    assert loop.count("wlj_log_append(") == 1
+    assert re.search(r"if \(out\.persist\) \{\s*log_unsaved =\s*wlj_log_append\(&counter_log, "
+                     r"WLJ_LOG_TYPE_REVS, out\.persist_revs\) != WLJ_LOG_OK;\s*\}", loop), loop
+    tail = function_body(PLATFORM / "main.c", "after_the_write")
+    assert "wlj_log_" not in tail and "wlj_flash_" not in tail
+    assert "wlj_flash_erase_page" not in main_c and "wlj_flash_program64" not in main_c
+    boot = body[:body.index("for (;;)")]
+    boot_calls = re.findall(r"\b(wlj_iwdg_kick|wlj_flash_log_mount|record_identity|wlj_init)\(",
+                            boot)
+    assert boot_calls == ["wlj_iwdg_kick", "wlj_flash_log_mount", "wlj_iwdg_kick",
+                          "record_identity", "wlj_init"], boot_calls
+    identity = function_body(PLATFORM / "main.c", "record_identity")
+    assert re.findall(r"wlj_log_append|wlj_iwdg_kick", identity) == [
+        "wlj_log_append", "wlj_iwdg_kick", "wlj_log_append", "wlj_iwdg_kick"]
+
+
 @pytest.mark.parametrize("handler", ["HardFault_Handler", "NMI_Handler"])
 def test_a_fault_puts_the_outputs_safe_then_resets(handler):
     body = function_body(PLATFORM / "fault.c", handler)
@@ -836,3 +863,119 @@ def test_1_5x_still_holds_at_twice_the_assumed_bridge_figure(elf, side):
     assert total * MARGIN_NUM <= budget * MARGIN_DEN, (
         f"{side}: {total / CYCLES_PER_US:.0f} us, {budget / total:.2f}x at a bridge of "
         f"{APB_WAIT_CYCLES_CHECK} cycles an access, under 1.5x (ruling F-R26)")
+
+
+# ------------------------------------------------------------- Task 15: the counter log's time
+# The log's flash calls go through wlj_flash_ops_t, which firmware/tools/wcet.py refuses (an
+# indirect branch): the bounded pass cannot reach them, and the tool cannot bound them as they
+# are. To bound the persist, the test below names each function's indirect calls' targets
+# (asserting the number of sites, so a change is seen; where a function has two, each is charged
+# as the costlier target) and states the log's loops:
+LOG_CALLS = {"read_slot": ("wlj_flash_read_failed",), "program": ("wlj_flash_program64",),
+             # the rollover's erase, and the guard slot's pad (Task 15 review 1, M-1)
+             "wlj_log_append": ("wlj_flash_erase_page", "wlj_flash_program64")}
+LOG_LOOP_BOUNDS = {
+    "advance": [(41, "whole milliseconds since the last advance: at most one flash operation's "
+                     "stall, the 40.0 ms erase (DS12991 Rev 6 Table 41), and one more")],
+    "wait_idle": [(1, "the poll's turns while BSY1 run inside the operation's own Table 41 time, "
+                      "which the test adds whole: one turn more is charged")],
+    "wlj_log_crc16": [(6, "6 bytes"), (8, "8 bits")],
+    "wlj_log_record": [(8, "WLJ_LOG_RECORD_BYTES")],
+    "read_slot": [(8, "WLJ_LOG_RECORD_BYTES")],
+    "wlj_log_mount": [(2, "WLJ_LOG_PAGES"), (256, "the slots of a 2 KB page")],
+}
+T_ERASE_MAX_US, T_PROG64_MAX_US = 40_000, 125        # DS12991 Rev 6 Table 41, maxima
+LSI_FAST_KHZ, LSI_SLOW_KHZ = 34.0, 29.5               # DS12991 Rev 6 Table 39
+IWDG_PR, IWDG_RL = 3, 69
+
+
+def log_bounds(elf: Path, monkeypatch, roots) -> dict[str, int]:
+    wcet = load_wcet()
+    funcs = wcet.load(str(elf))
+    for name, bounds in LOG_LOOP_BOUNDS.items():
+        monkeypatch.setitem(wcet.LOOP_BOUNDS, name, bounds)
+    leaves = wcet.Bounder(funcs)
+    for name, targets in LOG_CALLS.items():
+        sites = [i for i in wcet.find(funcs, name).insns if i.op == "blx"]
+        assert len(sites) == len(targets), (name, sites)
+        target = max(targets, key=lambda t: leaves.bound(wcet.find(funcs, t).start))
+        for site in sites:
+            site.op, site.args = "bl", f"{wcet.find(funcs, target).start:x} <{target}>"
+    b = wcet.Bounder(funcs)
+    return {name: b.bound(wcet.find(funcs, name).start) for name in roots}
+
+
+@needs_arm
+def test_the_bounded_pass_never_reaches_the_log_or_the_flash(elf):
+    """The read, the policy half and after_the_write call nothing of the log or of flash.c, and
+    wcet.py refuses the log's append as it is (its flash calls are indirect): the persist is
+    outside the bounded pass, as main.c says."""
+    reached, todo = set(), ["wlj_read_raw", "wlj_tick_policy", "after_the_write"]
+    while todo:
+        name = todo.pop()
+        if name not in reached:
+            reached.add(name)
+            todo += [m[1] for line in disassembly(elf, name)
+                     if (m := re.search(r"\bbl?\s+[0-9a-f]+ <([^>+]+)>", line))]
+    log = {n for n in reached if n.startswith(("wlj_log_", "wlj_flash_", "roll_over", "program",
+                                                "read_slot", "wait_idle"))}
+    assert not log, log
+    with pytest.raises(ValueError, match="indirect branch"):
+        load_wcet().bound_cycles(str(elf), ["wlj_log_append"])
+
+
+@needs_arm
+def test_no_branch_but_a_call_leaves_its_function(elf):
+    """Ruling F-R27: no conditional or unconditional branch (B, Bcc) targets another function;
+    every cross-function transfer is a BL, which wcet.py follows as a call."""
+    funcs = []
+    for line in tool("nm", "-S", "--defined-only", elf).splitlines():
+        p = line.split()
+        if len(p) == 4 and p[2] in "Tt":
+            funcs.append((int(p[0], 16), int(p[0], 16) + int(p[1], 16), p[3]))
+
+    def owner(addr):
+        return next((n for lo, hi, n in funcs if lo <= addr < hi), None)
+
+    branch = re.compile(r"^\s*([0-9a-f]+):\s+(b(?:eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)?"
+                        r"(?:\.n|\.w)?)\s+([0-9a-f]+)")
+    seen, leaving = 0, []
+    for line in tool("objdump", "-d", "--no-show-raw-insn", elf).splitlines():
+        if m := branch.match(line):
+            seen += 1
+            if owner(int(m[1], 16)) != owner(int(m[3], 16)):
+                leaving.append(line.strip())
+    assert seen > 300 and not leaving, leaving
+
+
+@needs_arm
+def test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window(elf, monkeypatch):
+    """Task 15 (b), ruling F-R13b rule 2: from the kick in a persist pass's after_the_write to
+    the next pass's kick: the rest of after_the_write, one append (its CPU, bounded here, and
+    its flash time: one erase and five double-word programs at Table 41's maxima, 40.625 ms:
+    the first append after a mount pads its guard slot, then rolls over; re-review 1, N-1), up
+    to a millisecond to the next pass's phase, the next pass's read and policy half, and its
+    after_the_write up to the kick. Each side's bound carries the bridge charge at twice the
+    assumed figure (ruling F-R26). Under the timeout at the fastest LSI less one period, 65.85
+    ms. The mount at boot is bounded too: kicks either side of it (main.c), so it must fit."""
+    wcet = load_wcet()
+    bounds = log_bounds(elf, monkeypatch, ["wlj_log_append", "wlj_flash_log_mount"])
+    before = (sum(wcet.bound_cycles(str(elf), ["wlj_read_raw", "wlj_tick_policy"]).values())
+              + sum(peripheral_wait_cycles(elf, "before the write", APB_WAIT_CYCLES_CHECK).values()))
+    after = (wcet.bound_cycles(str(elf), ["after_the_write"])["after_the_write"]
+             + sum(peripheral_wait_cycles(elf, "after the write", APB_WAIT_CYCLES_CHECK).values()))
+    flash_us = T_ERASE_MAX_US + 5 * T_PROG64_MAX_US
+    kick_to_kick_us = (after + bounds["wlj_log_append"] + before + after) / CYCLES_PER_US \
+        + flash_us + 1000
+    window_us = 1000 * (4 * 2 ** IWDG_PR * (IWDG_RL + 1) / LSI_FAST_KHZ - 1 / LSI_FAST_KHZ)
+    assert round(window_us) == 65_853
+    # under 2 ms: tests/test_supervisor_abandon.py's APPEND_CPU_MAX_MS, in the status line's lag
+    assert flash_us == 40_625 and bounds["wlj_log_append"] / CYCLES_PER_US < 2000, bounds
+    assert kick_to_kick_us * MARGIN_NUM <= window_us * MARGIN_DEN, (
+        f"persist pass kick-to-kick {kick_to_kick_us / 1000:.2f} ms: "
+        f"{window_us / kick_to_kick_us:.2f}x to {window_us / 1000:.2f} ms")
+    # the gate goes unread across the persist no longer than kick-to-kick plus a read, about
+    # 44.1 ms: under the 103 ms the core allows (iwdg.c; rule 1, 77.97 ms, if the stall never
+    # ends, since the kick came first)
+    assert kick_to_kick_us + before / CYCLES_PER_US < 103_000
+    assert bounds["wlj_flash_log_mount"] / CYCLES_PER_US * MARGIN_NUM <= window_us * MARGIN_DEN

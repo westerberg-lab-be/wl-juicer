@@ -92,6 +92,8 @@ SHARED = (
     "REPORT_MAX_LEN", "FW_VERSION_MAX_LEN", "VBAT_LINE_MAX_MV", "DIP_WORD_MAX",
     # supervisor.py, Task 12
     "POLICY_GENERATION", "REVS_MAX",
+    # status_link.py, Task 15
+    "LONGEST_LINE_LEN",
 )
 NOT_SHARED = {
     "NOMINAL_REVOLUTION_PERIOD_MS": "fills JuicerConfig only; wlj_config_t has no period",
@@ -99,6 +101,7 @@ NOT_SHARED = {
     "EDGE_JITTER_ALLOWANCE_MS": "a float; C carries FRAME_LATE_TICK_MS, derived from it",
     "STATUS_PREFIX": "text; held byte for byte by the report vectors",
     "OVF_STUCK_MARK": "text; held byte for byte by the report vectors",
+    "REVS_UNSAVED_MARK": "text; held byte for byte by the report vectors",
     "WHY_NAMES": "text; held byte for byte by the report vectors (every why 0..63)",
     "REASON_NAMES": "the same tuple as WHY_NAMES",
 }
@@ -325,11 +328,11 @@ def report_vectors():
     - why: every value 0..63 disarmed, and 0 armed;
     - vbat, pack A and pack B: None and every mV 0..9999, each in turn;
     - seq, revs and ovf: 0, 1, every 10**k and 10**k - 1, and the top of the range, with
-      ovf_stuck either way for ovf;
+      ovf_stuck either way for ovf and revs_unsaved either way for revs (Task 15);
     - gen: 0..7; fw: every character the line allows, in strings of 1 to 32;
     - cfg: the 16 configuration texts and `bad:` with every uint16;
-    - the longest line there is (208 bytes), and 20 000 seeded random reports with every field
-      drawn at once."""
+    - the longest line there is (LONGEST_LINE_LEN, 216 bytes), and 20 000 seeded random reports
+      with every field drawn at once."""
     for why in range(64):
         yield StatusReport(**_base(why=why))
     yield StatusReport(**_base(armed=True, why=0))
@@ -341,6 +344,8 @@ def report_vectors():
             yield StatusReport(**_base(**{name: n}))
             if name == "ovf":
                 yield StatusReport(**_base(ovf=n, ovf_stuck=True))
+            if name == "revs":
+                yield StatusReport(**_base(revs=n, revs_unsaved=True))
     for gen in range(8):
         yield StatusReport(**_base(gen=gen))
     for fw in FW_SAMPLES:
@@ -364,14 +369,15 @@ def report_vectors():
             fw="".join(rng.choice(_FW_CHARS) for _ in range(rng.randint(1, 32))),
             cfg=rng.choice(CFG_TEXTS + (f"bad:{rng.randint(0, U16_MAX)}",)),
             ovf_stuck=rng.random() < 0.2, pack_a_mv=rng.choice(_MV_AXIS),
-            pack_b_mv=rng.choice(_MV_AXIS))
+            pack_b_mv=rng.choice(_MV_AXIS), revs_unsaved=rng.random() < 0.2)
 
 
 def longest_report() -> StatusReport:
-    """Every field at its longest: exactly REPORT_MAX_LEN bytes on the line."""
+    """Every field at its longest: exactly LONGEST_LINE_LEN bytes on the line (216; the cap,
+    REPORT_MAX_LEN, is 256 since plan Task 15)."""
     return StatusReport(seq=U32_MAX, armed=False, why=63, vbat_mv=9999, revs=U32_MAX,
                         ovf=U32_MAX, gen=7, fw="x" * 32, cfg="4rev,noair,nofloat",
-                        ovf_stuck=True, pack_a_mv=9999, pack_b_mv=9999)
+                        ovf_stuck=True, pack_a_mv=9999, pack_b_mv=9999, revs_unsaved=True)
 
 
 REPORT_FIELDS = tuple(f.name for f in fields(StatusReport))
@@ -782,7 +788,10 @@ def _random_vector(rng, name, ms, start_ms, generation, k) -> Vector:
             preset_samples=pack_samples(cascade_read(dip)), vbat_raw=vbat_raw,
             vrefint_raw=vrefint_raw, gate=int(t >= until["gate"]), step_count=hw,
             tube_button=int(t >= until["tube"]), queue_overflow=int(t < until["ovf"]),
-            pack_a_raw=pack_a, pack_b_raw=pack_b)
+            pack_a_raw=pack_a, pack_b_raw=pack_b,
+            # Task 15: a failed flash write held for 1.5 s in every 7 s, from the clock alone,
+            # so the random draws (and every vector recorded before it) are unchanged.
+            log_unsaved=int(t % 7000 >= 5500))
         now = (start_ms + t) & MS_MASK
         s, out = supervisor_tick(s, raw, now, build)
         if out.persist_revs is not None:
@@ -911,8 +920,10 @@ def read_input_records(path=FINGERPRINT_INPUTS):
                     break
                 row.update(changes.get(k, {}))
                 prev = (prev + row["gap_ms"]) & MS_MASK
+                # A field recorded after the inputs were (Task 15's log_unsaved) takes its
+                # default, which is what the recording ran with.
                 ticks.append((prev, RawInputs(**{f.name: row[f.name]
-                                                  for f in fields(RawInputs)})))
+                                                  for f in fields(RawInputs) if f.name in row})))
             yield rec["name"], rec["start_ms"], rec["stored_revs"], rec["vrefint_cal"], ticks
 
 

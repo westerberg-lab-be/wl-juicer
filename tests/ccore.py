@@ -30,6 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE = ROOT / "firmware"
 CORE = FIRMWARE / "core"
+STORE = FIRMWARE / "store"           # the counter log (plan Task 15), in the same host library
 BUILD = FIRMWARE / "build"
 LIB = BUILD / "host" / ("libwlj_core.dylib" if platform.system() == "Darwin"
                         else "libwlj_core.so")
@@ -39,7 +40,8 @@ TOOLCHAIN_NOTE = ("a host C11 compiler (cc) and make are wl.yaml third_party (gc
 
 CFG_TEXT_CAP = 19            # "4rev,noair,nofloat" (18) and its terminator
 FRAME_MAX_SEGMENTS = 40      # 1 lead + 2 per pulse (19 pulses at most) + 1 terminator
-REPORT_MAX_LEN = 208
+REPORT_MAX_LEN = 256         # 208 until plan Task 15
+LONGEST_LINE_LEN = 216       # the longest line the core makes (status_link's)
 
 
 class Config(Structure):
@@ -60,7 +62,7 @@ class Report(Structure):
     _fields_ = [("seq", c_uint32), ("armed", c_bool), ("why", c_uint8), ("vbat_mv", c_int32),
                 ("pack_a_mv", c_int32), ("pack_b_mv", c_int32), ("revs", c_uint32),
                 ("ovf", c_uint32), ("ovf_stuck", c_bool), ("gen", c_uint8),
-                ("cfg", c_char * CFG_TEXT_CAP)]
+                ("cfg", c_char * CFG_TEXT_CAP), ("revs_unsaved", c_bool)]
 
 
 class BuildC(Structure):
@@ -68,14 +70,16 @@ class BuildC(Structure):
 
 
 RAW_FIELDS = ("abd_out", "float_sw", "bypass", "preset_samples", "vbat_raw", "vrefint_raw",
-              "gate", "step_count", "tube_button", "queue_overflow", "pack_a_raw", "pack_b_raw")
+              "gate", "step_count", "tube_button", "queue_overflow", "pack_a_raw", "pack_b_raw",
+              "log_unsaved")
 
 
 class RawC(Structure):
     _fields_ = [("abd_out", c_uint8), ("float_sw", c_uint8), ("bypass", c_uint8),
                 ("preset_samples", c_uint16), ("vbat_raw", c_uint16), ("vrefint_raw", c_uint16),
                 ("gate", c_uint8), ("step_count", c_uint16), ("tube_button", c_uint8),
-                ("queue_overflow", c_uint8), ("pack_a_raw", c_uint16), ("pack_b_raw", c_uint16)]
+                ("queue_overflow", c_uint8), ("pack_a_raw", c_uint16), ("pack_b_raw", c_uint16),
+                ("log_unsaved", c_uint8)]
 
 
 class OutC(Structure):
@@ -181,7 +185,8 @@ _core = None
 
 def _sources_digest() -> str:
     h = hashlib.sha256()
-    for path in sorted(CORE.glob("*.[ch]")) + [FIRMWARE / "Makefile"]:
+    for path in [*sorted(CORE.glob("*.[ch]")), *sorted(STORE.glob("*.[ch]")),
+                 FIRMWARE / "Makefile"]:
         h.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
     return h.hexdigest()
 
@@ -252,13 +257,14 @@ def to_c_report(fields: dict) -> Report:
     cfg = fields["cfg"].encode("latin-1")[:CFG_TEXT_CAP]
     return Report(fields["seq"], fields["armed"], fields["why"], _mv(fields["vbat_mv"]),
                   _mv(fields["pack_a_mv"]), _mv(fields["pack_b_mv"]), fields["revs"],
-                  fields["ovf"], fields["ovf_stuck"], fields["gen"], cfg)
+                  fields["ovf"], fields["ovf_stuck"], fields["gen"], cfg,
+                  fields.get("revs_unsaved", False))
 
 
 def report_fields(r) -> dict:
     return {name: getattr(r, name) for name in ("seq", "armed", "why", "vbat_mv", "pack_a_mv",
                                                  "pack_b_mv", "revs", "ovf", "ovf_stuck",
-                                                 "gen", "fw", "cfg")}
+                                                 "gen", "fw", "cfg", "revs_unsaved")}
 
 
 # ---------------------------------------------------------------------------

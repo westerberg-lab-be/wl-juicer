@@ -7,8 +7,9 @@
  * all of them. The NMI is here as well as the HardFault because on this part it is raised by
  * hardware errors (a flash double-bit ECC error, RM0454 Rev 5 Sec.3.3.3; an SRAM parity error,
  * if the RAM_PARITY_CHECK option bit enables it, Sec.2.3), after which nothing the firmware
- * believes holds. The reset re-runs start-up: safe outputs first, and a re-announcement before
- * any arm (ruling F-R12a: the first attempt after a reset never arms).
+ * believes holds (but one, while the counter log mounts: NMI_Handler below, flash.c). The
+ * reset re-runs start-up: safe outputs first, and a re-announcement before any arm (ruling
+ * F-R12a: the first attempt after a reset never arms).
  *
  * No interrupt is enabled. Task 14's ADC and UART run by DMA and are polled (adc.c, uart.c);
  * SVC is never executed, PendSV and SysTick never pended or started. Task 13 review 1, M-1 asked
@@ -32,8 +33,14 @@ void HardFault_Handler(void)
     NVIC_SystemReset();
 }
 
+/* One NMI returns: a double ECC error in the counter log while it mounts, which flash.c notes
+ * for the mount to skip that slot as torn (a program cut by a power loss can leave one, and a
+ * reset would only read it again). Every other NMI is the reset below. */
 void NMI_Handler(void)
 {
+    if (wlj_flash_ecc_nmi()) {
+        return;
+    }
     wlj_safe_outputs();
     NVIC_SystemReset();
 }

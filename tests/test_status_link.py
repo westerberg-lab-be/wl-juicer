@@ -11,6 +11,7 @@ import pytest
 
 from wl_juicer.status_link import (
     FW_VERSION_MAX_LEN,
+    LONGEST_LINE_LEN,
     REPORT_MAX_LEN,
     STATUS_PREFIX,
     WHY_NAMES,
@@ -99,9 +100,14 @@ def test_the_longest_possible_line_fits():
             + [config_text(None, steps) for steps in (0, 65535)])
     longest = max((format_status_line(StatusReport(
         seq=U32_MAX, armed=False, why=63, vbat_mv=vbat, revs=U32_MAX, ovf=U32_MAX, gen=7,
-        fw="9" * FW_VERSION_MAX_LEN, cfg=cfg, ovf_stuck=True, pack_a_mv=pack, pack_b_mv=pack))
+        fw="9" * FW_VERSION_MAX_LEN, cfg=cfg, ovf_stuck=True, pack_a_mv=pack, pack_b_mv=pack,
+        revs_unsaved=True))
         for cfg in cfgs for vbat in (None, 9999) for pack in (None, 9999)), key=len)
-    assert len(longest) == REPORT_MAX_LEN == 208          # 192 before Step 9e's 16-byte `packs=`
+    # 192 before Step 9e's 16-byte `packs=`, 208 before Task 15's 8-byte `,unsaved`
+    assert len(longest) == LONGEST_LINE_LEN == 216
+    # Task 6 review 1, carried out by plan Task 15: the cap is 256, with room under it; the real
+    # limit is what 115200 8N1 sends in the 50 ms between two lines, 576 bytes.
+    assert REPORT_MAX_LEN == 256 and LONGEST_LINE_LEN < REPORT_MAX_LEN < 115_200 // 10 // 20
 
 
 def test_vbat_is_truncated_to_centivolts_and_none_without_a_reading():
@@ -141,12 +147,28 @@ def test_an_overflow_latch_stuck_after_its_clear_is_marked_on_the_count():
     assert b" ovf=3 gen=1 " in format_status_line(r(ovf=3))
 
 
+def test_a_failed_flash_write_is_marked_on_the_count():
+    """Plan Task 15 (Task 6 review 1): the box's last write of its counter log failed, so the
+    count a reset would resume from is behind the one on the line. Both marks can stand."""
+    assert b" revs=12,unsaved ovf=0 gen=1 " in format_status_line(r(revs=12, revs_unsaved=True))
+    assert b" revs=12 ovf=0 gen=1 " in format_status_line(r(revs=12))
+    both = r(revs=12, revs_unsaved=True, ovf=3, ovf_stuck=True)
+    assert b" revs=12,unsaved ovf=3,stuck gen=1 " in format_status_line(both)
+    assert parse_status_line(format_status_line(both)) == both
+    for bad in (b"revs=12,unsaved,unsaved", b"revs=12,unsave", b"revs=12;unsaved",
+                b"revs=,unsaved"):
+        body = format_status_line(both).split(b" *")[0].replace(b"revs=12,unsaved", bad)
+        with pytest.raises(ValueError):
+            parse_status_line(body + b" *%02X\r\n" % crc8(body))
+
+
 @pytest.mark.parametrize("kw", [
     dict(seq=-1), dict(seq=U32_MAX + 1), dict(why=64), dict(why=-1), dict(vbat_mv=10_000),
     dict(vbat_mv=-1), dict(revs=U32_MAX + 1), dict(ovf=-1), dict(gen=8), dict(gen=-1),
     dict(fw=""), dict(fw="x" * (FW_VERSION_MAX_LEN + 1)), dict(fw="1.0 beta"), dict(fw="1*0"),
     dict(cfg="2rev,air"), dict(cfg="bad:65536"), dict(cfg="5rev,air,float"), dict(cfg=""),
     dict(armed=True, why=1), dict(armed=1), dict(ovf_stuck=1), dict(seq=True), dict(seq=1.0),
+    dict(revs_unsaved=1), dict(revs_unsaved=None),
 ])
 def test_a_report_the_line_cannot_carry_is_refused(kw):
     """Every field is range-checked, and a line never reports a reason while it reports ARM on."""

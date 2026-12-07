@@ -563,10 +563,12 @@ def test_nothing_on_the_status_line_can_change_arm(name, monkeypatch):
 
 def test_the_supervisor_has_no_receive_path():
     """Nothing the MCU reads comes from the link: RawInputs is the board's levels, and the line
-    is only ever an output. (Step 9e added the two pack conversions, PA1 and PA7: board levels.)"""
+    is only ever an output. (Step 9e added the two pack conversions, PA1 and PA7: board levels.
+    Task 15 added log_unsaved: the platform's own record that its last flash append failed, not
+    a level and not from the link.)"""
     assert set(RawInputs.__dataclass_fields__) == {
         "abd_out", "float_sw", "bypass", "preset_samples", "vbat_raw", "vrefint_raw", "gate",
-        "step_count", "tube_button", "queue_overflow", "pack_a_raw", "pack_b_raw"}
+        "step_count", "tube_button", "queue_overflow", "pack_a_raw", "pack_b_raw", "log_unsaved"}
     assert set(TickOutputs.__dataclass_fields__) == {
         "arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "persist_revs", "report"}
 

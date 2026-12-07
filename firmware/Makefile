@@ -1,7 +1,8 @@
 # firmware/Makefile -- the supervisor firmware's build (plan 2026-11-07).
 #
-#   make -C firmware host       the C core as a host shared library, which tests/ccore.py loads
-#                               with ctypes and holds to the Python policy
+#   make -C firmware host       the C core and the counter log (store/) as a host shared
+#                               library, which tests/ccore.py loads with ctypes and holds to the
+#                               Python policy and to firmware/tools/counter_log.py
 #   make -C firmware cross      the C core's objects for the Cortex-M0+ (arm-none-eabi-gcc)
 #   make -C firmware check-fw   refuse WLJ_FW_VERSION unless the status line can carry it
 #   make -C firmware target     the STM32G030 image, build/target/juicer.elf (Task 13)
@@ -22,6 +23,11 @@ ARM_CC := arm-none-eabi-gcc
 CORE_DIR := core
 CORE_SRC := $(sort $(wildcard $(CORE_DIR)/*.c))
 CORE_HDR := $(CORE_DIR)/wlj_core.h
+# The counter log (plan Task 15): freestanding like the core, so the host library carries it
+# too, for tests/test_counter_log.py.
+STORE_DIR := store
+STORE_SRC := $(sort $(wildcard $(STORE_DIR)/*.c))
+STORE_HDR := $(sort $(wildcard $(STORE_DIR)/*.h))
 
 BUILD := build
 HOST_DIR := $(BUILD)/host
@@ -43,9 +49,9 @@ host: $(HOST_LIB)
 
 # Linked to a temporary name and renamed, so a process loading the library never sees half a
 # file.
-$(HOST_LIB): $(CORE_SRC) $(CORE_HDR) Makefile
+$(HOST_LIB): $(CORE_SRC) $(CORE_HDR) $(STORE_SRC) $(STORE_HDR) Makefile
 	@mkdir -p $(HOST_DIR)
-	$(CC) $(HOST_CFLAGS) -o $@.tmp $(CORE_SRC)
+	$(CC) $(HOST_CFLAGS) -I$(STORE_DIR) -o $@.tmp $(CORE_SRC) $(STORE_SRC)
 	@mv -f $@.tmp $@
 
 CROSS_OBJ := $(patsubst $(CORE_DIR)/%.c,$(CROSS_DIR)/%.o,$(CORE_SRC))
@@ -128,7 +134,7 @@ BUILD_ID := $(CFG_DIR)/wlj_build_id.h
 TGT_ARCH := -mcpu=cortex-m0plus -mthumb
 # The vendored headers are -isystem, so their own style is not held to -Wconversion; every file
 # this repository writes is.
-TGT_CPPFLAGS := -DSTM32G030xx -I$(CORE_DIR) -I$(PLAT_DIR) -I$(CFG_DIR) \
+TGT_CPPFLAGS := -DSTM32G030xx -I$(CORE_DIR) -I$(STORE_DIR) -I$(PLAT_DIR) -I$(CFG_DIR) \
                 -isystem $(CMSIS_CORE_INC) -isystem $(CMSIS_DEV)/Include
 # -Wundef: a flag tested with #if but never defined (a file that forgot wlj_build_id.h) is an
 # error, not a silent 0.
@@ -140,9 +146,10 @@ TGT_LDFLAGS := $(TGT_ARCH) -nostdlib -nostartfiles -T $(LDSCRIPT) -Wl,--gc-secti
                -Wl,-Map=$(TGT_DIR)/juicer.map -Wl,--no-warn-rwx-segments
 
 TGT_CORE_OBJ := $(patsubst $(CORE_DIR)/%.c,$(TGT_DIR)/core/%.o,$(CORE_SRC))
+TGT_STORE_OBJ := $(patsubst $(STORE_DIR)/%.c,$(TGT_DIR)/store/%.o,$(STORE_SRC))
 TGT_PLAT_OBJ := $(patsubst $(PLAT_DIR)/%.c,$(CFG_DIR)/platform/%.o,$(PLAT_SRC))
 TGT_VENDOR_OBJ := $(TGT_DIR)/vendor/system_stm32g0xx.o $(TGT_DIR)/vendor/startup_stm32g030xx.o
-TGT_OBJ := $(TGT_CORE_OBJ) $(TGT_PLAT_OBJ) $(TGT_VENDOR_OBJ)
+TGT_OBJ := $(TGT_CORE_OBJ) $(TGT_STORE_OBJ) $(TGT_PLAT_OBJ) $(TGT_VENDOR_OBJ)
 
 target: check-fw $(TGT_ELF)
 
@@ -172,7 +179,11 @@ $(TGT_DIR)/core/%.o: $(CORE_DIR)/%.c $(CORE_HDR) Makefile | check-fw
 	@mkdir -p $(dir $@)
 	$(ARM_CC) $(TGT_CFLAGS) $(TGT_CPPFLAGS) -c -o $@ $<
 
-$(CFG_DIR)/platform/%.o: $(PLAT_DIR)/%.c $(PLAT_HDR) $(CORE_HDR) $(BUILD_ID) Makefile | check-fw
+$(TGT_DIR)/store/%.o: $(STORE_DIR)/%.c $(STORE_HDR) Makefile | check-fw
+	@mkdir -p $(dir $@)
+	$(ARM_CC) $(TGT_CFLAGS) $(TGT_CPPFLAGS) -c -o $@ $<
+
+$(CFG_DIR)/platform/%.o: $(PLAT_DIR)/%.c $(PLAT_HDR) $(CORE_HDR) $(STORE_HDR) $(BUILD_ID) Makefile | check-fw
 	@mkdir -p $(dir $@)
 	$(ARM_CC) $(TGT_CFLAGS) $(TGT_CPPFLAGS) -c -o $@ $<
 

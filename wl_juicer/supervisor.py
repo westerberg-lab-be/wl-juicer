@@ -555,11 +555,16 @@ class RawInputs:
     # 1.00 V, not 0: up to about 0.3 V of LTC4412/FET leakage (status_link's `packs`).
     pack_a_raw: int = 0    # PACK_A_ADC (PA1), one 12-bit conversion against VDDA
     pack_b_raw: int = 0    # PACK_B_ADC (PA7), one 12-bit conversion against VDDA
+    # Plan 2026-11-07 Task 15: not a pin but the platform's word on its flash log, 1 when the
+    # last write to it failed and no later write of the count has succeeded. Reporting only:
+    # the status line's `revs=<n>,unsaved`; nothing that decides ARM, CFG or a persist reads it.
+    log_unsaved: int = 0
 
     def __post_init__(self) -> None:
         # As in ArmInputs, an unknown level must never pass for a reading: None == 1 is
         # False, which abd_out_high_from_level would take for liquid.
-        for name in ("abd_out", "float_sw", "bypass", "gate", "tube_button", "queue_overflow"):
+        for name in ("abd_out", "float_sw", "bypass", "gate", "tube_button", "queue_overflow",
+                     "log_unsaved"):
             v = getattr(self, name)
             if type(v) is not int:
                 raise TypeError(f"RawInputs.{name} must be an int level, got {v!r}")
@@ -1110,6 +1115,7 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
        since; and whenever REPORT_HEARTBEAT_MS has passed. Sending one clears report_seen. It
        carries seq, then seq advances by 1, wrapping at 2**32. Nothing in 1-6 reads the line or
        its bookkeeping, report_seen included, so the line cannot change ARM: it is one-way.
+       `revs` carries `,unsaved` while raw.log_unsaved is 1 (Task 15), which nothing else reads.
        Every field is in the line's range by construction, so no tick can fail to format it
        (review 1, M-1): filtered_mv <= VBAT_MAX_MV <= status_link.VBAT_LINE_MAX_MV (each pack's
        too: Step 9e's `packs=` uses the same reading and filter), the DIP word
@@ -1149,7 +1155,7 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
         revs = replace(revs, saved_revs=persist_revs)
     report, seq, last_ms, last_key, seen = _status_line(s, inputs, loop, player, arm_sw,
                                                         overflow, revs, battery, now_ms, build,
-                                                        packs)
+                                                        packs, raw.log_unsaved == 1)
     return (SupervisorState(loop, player, arm_sw, cfg_net, overflow, revs, battery,
                             s.vrefint_cal, seq, last_ms, last_key, seen, now_ms,
                             s.framed_since_power_up or player is not None, packs),
@@ -1163,10 +1169,13 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
 def _status_line(s: SupervisorState, inputs: ArmInputs, loop: LoopState,
                  player: FramePlayer | None, arm_sw: bool, overflow: OverflowMonitor,
                  revs: RevolutionMonitor, battery: BatteryMonitor, now_ms: int,
-                 build: BuildInfo, packs: tuple[BatteryMonitor, BatteryMonitor]):
+                 build: BuildInfo, packs: tuple[BatteryMonitor, BatteryMonitor],
+                 revs_unsaved: bool = False):
     """Step 7 of supervisor_tick: (line or None, report_seq, last_report_ms, last_report_key,
     report_seen) after this tick. The counts are already within 2**32 - 1, where the monitors
-    saturate them (plan Task 12, H-2); the min() here keeps the line's contract local."""
+    saturate them (plan Task 12, H-2); the min() here keeps the line's contract local.
+    `revs_unsaved` (RawInputs.log_unsaved, Task 15) marks `revs` only: it is not in the key, so
+    its change alone sends no line."""
     armed = arm_sw and inputs.gate_open
     now_why = report_why(inputs, loop, player, armed)
     seen = s.report_seen | now_why
@@ -1188,7 +1197,7 @@ def _status_line(s: SupervisorState, inputs: ArmInputs, loop: LoopState,
         revs=min(revs.revs, U32_MAX), ovf=min(overflow.count, U32_MAX),
         gen=build.policy_generation, fw=build.fw_version, cfg=cfg,
         ovf_stuck=overflow.stuck, pack_a_mv=packs[0].filtered_mv,
-        pack_b_mv=packs[1].filtered_mv))
+        pack_b_mv=packs[1].filtered_mv, revs_unsaved=revs_unsaved))
     return line, (s.report_seq + 1) & U32_MAX, now_ms, key, 0
 
 

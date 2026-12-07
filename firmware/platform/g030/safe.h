@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "counter_log.h"
 #include "wlj_core.h"
 
 /* The output pins, from hardware/gen/gen_juicer_sensors.py _MCU_PIN_MAP (pads 19, 20, 21, 24
@@ -68,5 +69,16 @@ void wlj_read_raw(wlj_raw_t *r);
 void wlj_write_out(const wlj_out_t *o);
 /* WLJ_DEBUG builds: PD0 changes level; a release build: nothing. */
 void wlj_bench_toggle(void);
+
+/* Task 15: the counter log's flash (flash.c). The two operations are the log's wlj_flash_ops_t
+ * and are called through it alone; main.c mounts the log through wlj_flash_log_mount and appends
+ * with wlj_log_append. */
+int wlj_flash_erase_page(void *ctx, uint32_t addr);
+int wlj_flash_program64(void *ctx, uint32_t addr, uint64_t v);
+bool wlj_flash_read_failed(void *ctx, uint32_t addr);
+/* NMI_Handler's question: true if this NMI was a double ECC error in the log while it mounts,
+ * now noted and cleared, so the handler returns. */
+bool wlj_flash_ecc_nmi(void);
+int wlj_flash_log_mount(wlj_log_t *log, wlj_log_contents_t *out);
 
 #endif /* WLJ_SAFE_H */

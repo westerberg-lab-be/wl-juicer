@@ -15,6 +15,7 @@ two to each other on ticked frames; the sweeps then decode the model's wires, wh
 nothing to build, where ticking every frame every ms through supervisor_tick would take days.
 """
 import random
+import re
 from dataclasses import replace
 
 import pytest
@@ -45,6 +46,7 @@ from wl_juicer.witness import (
     volume_ul,
 )
 
+from tests.ccore import FIRMWARE
 from tests.supervisor_board import (
     ARMED_MS,
     BATTERY_FIRST_OK_MS,
@@ -1040,11 +1042,12 @@ LSI_KHZ = (29.5, 34.0)                  # Table 39, VDD(min)-3.6 V, -40-85 C
 T_ERASE_MAX_MS, T_PROG64_MAX_MS = 40.0, 0.125   # Table 41
 IWDG_PR, IWDG_RL = 3, 69                # /32
 PASS_ORDER = ("read", "tick", "write", "kick", "report", "persist")   # Task 14
-# Each step's worst-case time in a pass, ms. The persist: one erase and up to four programs.
+# Each step's worst-case time in a pass, ms. The persist: one erase and up to five programs (a
+# pad in the guard slot, then a rollover's R, S, G and header; Task 15 re-review 1, N-1).
 # The rest are budgets the bench must show (Task 13): under 1 ms for tick and write while a
 # frame plays, and the report by TXE interrupt or DMA.
 PASS_STEP_MAX_MS = {"read": 1.0, "tick": 0.5, "write": 0.5, "kick": 0.0, "report": 1.0,
-                    "persist": T_ERASE_MAX_MS + 4 * T_PROG64_MAX_MS}
+                    "persist": T_ERASE_MAX_MS + 5 * T_PROG64_MAX_MS}
 
 
 def iwdg_timeout_ms(lsi_khz, pr=IWDG_PR, rl=IWDG_RL):
@@ -1064,10 +1067,10 @@ def test_the_iwdg_keeps_the_gate_read_within_the_m5_bound():
     """F-R13b rule 1: the longest gate-sample-to-kick, plus the timeout at the slowest LSI,
     plus one LSI period, stays under 103 ms: the gate is unread from its last sample, in the
     read step, to the reset (77.97 ms; re-review 3, M3-1, moved the start from the tick).
-    Rule 2: every kick-to-kick (one whole pass, the persist's 40.5 ms included) stays under
+    Rule 2: every kick-to-kick (one whole pass, the persist's 40.625 ms included) stays under
     the timeout at the fastest LSI, less one period, so a working loop is never reset."""
     slow, fast = min(LSI_KHZ), max(LSI_KHZ)
-    assert PASS_STEP_MAX_MS["persist"] == 40.5
+    assert PASS_STEP_MAX_MS["persist"] == 40.625
     assert round(iwdg_timeout_ms(slow), 2) == 75.93 and round(iwdg_timeout_ms(fast), 2) == 65.88
     rule_1 = sample_to_kick_ms() + iwdg_timeout_ms(slow) + 1 / slow
     assert sample_to_kick_ms() == 2.0 and round(rule_1, 2) == 77.97
@@ -1083,13 +1086,14 @@ def test_the_iwdg_keeps_the_gate_read_within_the_m5_bound():
 
 def test_a_kick_after_the_persist_breaks_rule_1():
     """The order Task 14 first wrote (read, tick, write, report, persist, kick) puts the
-    persist's 40.5 ms between the gate's sample and its kick: with RL 69 the gate can go
-    unread for 119.5 ms, past the forge's edge (test_m5_hazard_the_forge_exists_past_a_103_ms
+    persist's 40.625 ms between the gate's sample and its kick: with RL 69 the gate can go
+    unread for 119.6 ms (119.5 before the guard pad's fifth program, re-review 1, N-1), past
+    the forge's edge (test_m5_hazard_the_forge_exists_past_a_103_ms
     _gap...)."""
     old_order = ("read", "tick", "write", "report", "persist", "kick")
     slow = min(LSI_KHZ)
     worst = sample_to_kick_ms(old_order) + iwdg_timeout_ms(slow) + 1 / slow
-    assert round(worst, 1) == 119.5 and worst > TICK_GAP_BOUND_MS
+    assert round(worst, 1) == 119.6 and worst > TICK_GAP_BOUND_MS
 
 
 # ------------------------------------- attributing an arm to its announcement (ruling F-R16b)
@@ -1101,9 +1105,25 @@ def test_a_kick_after_the_persist_breaks_rule_1():
 # attempt's own, and it is the configuration the status line reports at the arm.
 ATTRIBUTION_WINDOW_MS = max(frame_ms_of(s) for s in ALL_SHAPES)   # 3980 ms: (4, T, T, 7)
 CLOCK_ALIGNMENT_TOLERANCE_MS = 250       # wl-xcon's clock against the witness record's
-# A status line goes out at once on a change, but never less than 50 ms after the last
-# (REPORT_MIN_SPACING_MS), and takes up to REPORT_MAX_LEN bytes at 115200 8N1 on the wire.
-STATUS_EDGE_LAG_MAX_MS = REPORT_MIN_SPACING_MS + REPORT_MAX_LEN * 10 / 115.2
+# The box's lag from an ARM edge to the end of the status line that shows it (Task 15 review 1,
+# M-2; ruling F-R28: the box, not only the wire). A line is due at once on a change, but never
+# less than 50 ms after the last (REPORT_MIN_SPACING_MS), and only once the last line is free.
+# The core formats WLJ_REPORT_CHUNK bytes a pass (ruling F-R24), so a line of REPORT_MAX_LEN
+# bytes (the cap; the longest the core makes is 216) is free ceil(256 / 5) + 1 = 53 passes after
+# its tick, its last block on the wire 0.43 ms later: LINE_MS. The DMA keeps up with the
+# formatting (11.5 bytes a ms at 115 200 8N1 against 5). So the line showing the edge starts at
+# most max(spacing, LINE_MS) after it (the line before it, due up to then, still in progress)
+# and ends LINE_MS later; and one persist stall can fall in either line, since Task 15 also on
+# the arming tick: the append's flash time at Table 41's maxima (40.625 ms) and its CPU, which
+# tests/test_firmware_build.py bounds under 2 ms (1.28 ms in the image); the passes around it
+# are counted in LINE_MS. Two persists are at least 100 revolutions apart, so one stall.
+# 149.5 ms in all (72.2 when this counted the wire alone; 149.4 before the guard pad).
+REPORT_CHUNK = int(re.search(r"#define WLJ_REPORT_CHUNK (\d+)u",
+                             (FIRMWARE / "core" / "wlj_core.h").read_text())[1])
+LINE_MS = (-(-REPORT_MAX_LEN // REPORT_CHUNK) + 1) * 1.0 + REPORT_CHUNK * 10 / 115.2
+APPEND_CPU_MAX_MS = 2.0
+PERSIST_STALL_MS = PASS_STEP_MAX_MS["persist"] + APPEND_CPU_MAX_MS
+STATUS_EDGE_LAG_MAX_MS = max(REPORT_MIN_SPACING_MS, LINE_MS) + LINE_MS + PERSIST_STALL_MS
 
 
 def attributed(events, edge_ms, window_ms=ATTRIBUTION_WINDOW_MS):
@@ -1169,8 +1189,13 @@ def test_f_r16b_the_window_holds_the_arming_announcement_and_no_older_one():
     assert (min(fm) - LEAD, max(fm) - LEAD) == (2010, 2530)
     newest_true = (max(fm) - LEAD) * slow + STATUS_EDGE_LAG_MAX_MS + CLOCK_ALIGNMENT_TOLERANCE_MS
     oldest_other = (min(fm) + min(fm) - LEAD) * fast - CLOCK_ALIGNMENT_TOLERANCE_MS
-    # 2922: Step 9e's `packs=` took REPORT_MAX_LEN 192 -> 208, +1.4 ms on the wire (was 2921).
-    assert round(newest_true) == 2922 and round(oldest_other) == 5110
+    # 2922: Step 9e's `packs=` took REPORT_MAX_LEN 192 -> 208, +1.4 ms on the wire (was 2921);
+    # 2926: Task 15's `,unsaved` raised the cap to 256, +4.2 ms more; 3004: Task 15 review 1,
+    # M-2 (ruling F-R28), the lag modelled on the box (the chunked formatting, the line before,
+    # a persist stall: 149.4 ms, was 72.2 on the wire alone); 149.5 ms with the guard pad's fifth
+    # program (re-review 1, N-1), still 3004. 976 ms inside the window.
+    assert round(STATUS_EDGE_LAG_MAX_MS, 1) == 149.5 and REPORT_CHUNK < 115.2 / 10
+    assert round(newest_true) == 3004 and round(oldest_other) == 5110
     assert newest_true < ATTRIBUTION_WINDOW_MS < oldest_other
     assert CLOCK_ALIGNMENT_TOLERANCE_MS < 2000 / 4          # "well under 2 s"
 
