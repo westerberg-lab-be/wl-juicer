@@ -28,24 +28,30 @@ static bool frame_fields(const wlj_config_t *config, uint8_t gen, uint32_t count
     return true;
 }
 
+/* The lead, each pulse and the HIGH after it, and the terminator: no loop (Task 13 review 1, I-2:
+ * the tick asks for it several times a tick). */
+static uint32_t frame_len_of(const uint32_t counts[WLJ_FIELDS])
+{
+    return 2u + 2u * (counts[0] + counts[1] + counts[2] + counts[3]);
+}
+
 int wlj_frame_len(const wlj_config_t *config, uint8_t gen)
 {
     uint32_t counts[WLJ_FIELDS];
     if (!frame_fields(config, gen, counts)) {
         return -1;
     }
-    uint32_t n = 2u; /* the lead and the terminator */
-    for (uint32_t f = 0u; f < WLJ_FIELDS; f++) {
-        n += 2u * counts[f]; /* each pulse, and the HIGH after it */
-    }
-    return (int)n;
+    return (int)frame_len_of(counts);
 }
 
 bool wlj_frame_segment(const wlj_config_t *config, uint8_t gen, int index, wlj_segment_t *out)
 {
     uint32_t counts[WLJ_FIELDS];
-    int len = wlj_frame_len(config, gen);
-    if (len < 0 || index < 0 || index >= len || !frame_fields(config, gen, counts)) {
+    if (!frame_fields(config, gen, counts)) {
+        return false;
+    }
+    int len = (int)frame_len_of(counts);
+    if (index < 0 || index >= len) {
         return false;
     }
     if (index == 0) {

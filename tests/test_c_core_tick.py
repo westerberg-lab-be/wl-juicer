@@ -19,8 +19,10 @@ the fingerprint, and recording them again is an explicit step (`python3 -m tests
 from __future__ import annotations
 
 import ctypes
+import functools
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from dataclasses import replace
@@ -29,15 +31,19 @@ from pathlib import Path
 import pytest
 
 from tests.ccore import (
+    LINE_FORMATTING,
+    LINE_IDLE,
     REPORT_MAX_LEN,
     BatteryC,
     BuildC,
+    CSplit,
     CTick,
     OutC,
     OverflowC,
     RawC,
     RevsC,
     first_divergence,
+    from_c_out,
     load_core,
     to_c_build,
 )
@@ -54,6 +60,7 @@ from tests.policy_vectors import (
 )
 from tests.supervisor_board import SCENARIOS, McuReset
 from wl_juicer import supervisor
+from wl_juicer.status_link import parse_status_line
 from wl_juicer.supervisor import (
     POLICY_GENERATION,
     REVS_MAX,
@@ -288,6 +295,211 @@ def test_a_frame_the_core_cannot_make_is_a_fail_safe_stop(core, gen):
     outs = [c.tick(good_raw(), t, build) for t in range(12_000)]
     assert all(o["arm_sw_mcu"] == 0 for o in outs)
     assert all(o["cfg_pulse_mcu"] == 0 for o in outs)        # CFG net HIGH: its disarmed idle
+
+
+# ------------------------------------------- ruling F-R24: the policy half and the report half
+
+CHUNK = int(re.search(r"#define WLJ_REPORT_CHUNK (\d+)u",
+                      (ROOT / "firmware" / "core" / "wlj_core.h").read_text())[1])
+
+
+SPLIT_GROUPS = 8
+
+
+@functools.lru_cache(maxsize=SPLIT_GROUPS)
+def split_group(k) -> tuple:
+    """Every SPLIT_GROUPS-th vector, from k, of every scenario, every edge case and the seeded
+    random vectors of test_random_input_sequences_agree (every tick spacing, the clock's wrap,
+    arming), made alone, so that a worker running one group need not make the rest (re-review
+    1, RM-4: one test over every vector set the suite's floor)."""
+    recipes = ([lambda n=n: scenario_vector(n) for n in sorted(SCENARIOS)]
+               + [lambda n=n: edge_vector(n) for n in sorted(EDGE_CASES)])
+    vs = [make() for i, make in enumerate(recipes) if i % SPLIT_GROUPS == k]
+    first = len(recipes)
+    return (*vs, *(v for i, v in enumerate(random_vectors(seed=7, n=50, ms=10_000), first)
+                   if i % SPLIT_GROUPS == k))
+
+
+# Chunk 1 resumes the formatter at every byte boundary, the property the sweep exists for; 2 and
+# 3 at every second and third; the shipped chunk and one past it; and the whole line at once. The
+# only chunk-dependent code is the `k < chunk` loop of wlj_report_format and wlj_report_step
+# (re-review 1, RM-4). Every chunk from 1 to 208 runs under `slow`, and on the longest line in
+# tests/test_c_core_pure.py by default.
+DEFAULT_CHUNKS = (1, 2, 3, CHUNK, CHUNK + 1, REPORT_MAX_LEN)
+
+
+def assert_chunks_agree(core, group, chunks):
+    lines = 0
+    for v in split_group(group):
+        ref, split = CTick(core), CSplit(core)
+        ref.init(v.start_ms, v.stored_revs, v.vrefint_cal)
+        split.init(v.start_ms, v.stored_revs, v.vrefint_cal)
+        build_c = to_c_build(v.build)
+        for entry in v.ticks:
+            if isinstance(entry, McuReset):
+                ref.init(entry.now_ms, entry.stored_revs, v.vrefint_cal)
+                split.init(entry.now_ms, entry.stored_revs, v.vrefint_cal)
+                continue
+            now_ms, raw = entry
+            want = ref.tick(raw, now_ms, build_c)["report"]
+            took = split.policy(raw, now_ms, build_c)
+            assert took == (want is not None), (v.name, now_ms)
+            if not took:
+                continue
+            for chunk in chunks:
+                assert split.line.clone().format_all(chunk) == (want, -(-len(want) // chunk)), (
+                    v.name, now_ms, chunk)
+            split.line.format_all(REPORT_MAX_LEN)
+            core.wlj_report_step(split.line.buf, len(want))
+            assert split.line.phase == LINE_IDLE
+            lines += 1
+    assert lines > 10
+
+
+@pytest.mark.parametrize("group", range(SPLIT_GROUPS))
+def test_the_line_is_the_same_at_every_chunk_size(core, group):
+    """(i) The report half formats each snapshot to the same bytes whatever the chunk: at chunk
+    sizes DEFAULT_CHUNKS, in ceil(len / chunk) calls, each line equals wlj_tick's (policy half
+    and the whole line at once), which every vector holds to the Python's. Run on every snapshot
+    of every scenario, edge case and random vector."""
+    assert_chunks_agree(core, group, DEFAULT_CHUNKS)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("group", range(SPLIT_GROUPS))
+def test_the_line_is_the_same_at_every_chunk_size_from_1_to_208(core, group):
+    assert_chunks_agree(core, group, range(1, REPORT_MAX_LEN + 1))
+
+
+PIN_FIELDS = ("arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "persist_revs")
+
+
+def why_of(line: bytes) -> int:
+    return parse_status_line(line).why
+
+
+def run_split(core, v, report):
+    """The vector through wlj_tick_policy with `report(core, line, now_ms)` as the report half
+    after every tick. Returns the pins and the persist of every tick, C's and the Python's; and
+    the lines of each: C's as (tick, armed, why, valid) at each snapshot, the Python's as (tick,
+    why) wherever it sent one, `tick` the tick's index in the vector (now_ms wraps)."""
+    split = CSplit(core)
+    split.init(v.start_ms, v.stored_revs, v.vrefint_cal)
+    build_c = to_c_build(v.build)
+    fw = v.build.fw_version.encode("ascii")
+    pins, c_lines, python_lines = [], [], []
+    expected = iter(v.expected)
+    for index, entry in enumerate(v.ticks):
+        if isinstance(entry, McuReset):
+            split.init(entry.now_ms, entry.stored_revs, v.vrefint_cal)
+            c_lines.append(None)                      # nothing carries across a reset
+            python_lines.append(None)
+            continue
+        now_ms, raw = entry
+        want = next(expected)
+        if split.policy(raw, now_ms, build_c):
+            r = split.line.report()
+            c_lines.append((index, r.armed, r.why,
+                            core.wlj_report_valid(ctypes.byref(r), fw)))
+        got = from_c_out(split.out)
+        pins.append(tuple(got[f] for f in PIN_FIELDS))
+        if want.report is not None:
+            python_lines.append((index, why_of(want.report)))
+        report(core, split.line, now_ms)
+    want_pins = [tuple(getattr(o, f) for f in PIN_FIELDS) for o in v.expected]
+    return pins, want_pins, c_lines, python_lines
+
+
+def assert_late_lines_carry_the_reasons(c_lines, python_lines):
+    """RM-2: a line held back by a busy one goes out late, but with the reasons the Python's
+    lines named meanwhile. For each Python line at tick t naming reason b, b was seen at some
+    tick in (p, t], p the Python's line before it; C carries b in its first line at or after
+    that tick. So b is in some C line in (p, c], c the first C line at or after t. Skipped where
+    a C line in that span is armed (an armed line carries none, as the Python's do) or no C line
+    comes at or after t (the vector ends first). Walked segment by segment between resets.
+    (A C line is not a superset of the Python's lines since its own last line: a reason the
+    Python names at t may have gone out already in a C line between p and t.)"""
+    def segments(xs):
+        seg = []
+        for x in xs:
+            if x is None:
+                yield seg
+                seg = []
+            else:
+                seg.append(x)
+        yield seg
+
+    checked = 0
+    for cs, ps in zip(segments(c_lines), segments(python_lines)):
+        prev = -1
+        for t, why in ps:
+            after = [c for c in cs if c[0] >= t]
+            if after:
+                span = [c for c in cs if prev < c[0] <= after[0][0]]
+                if not any(c[1] for c in span):
+                    carried = 0
+                    for c in span:
+                        carried |= c[2]
+                    assert why & carried == why, (t, why, [(c[0], c[2]) for c in span])
+                    checked += 1
+            prev = t
+    return checked
+
+
+def never(core, line, now_ms):
+    """The line is snapshotted once and never formatted or sent."""
+
+
+def one_byte_a_tick(core, line, now_ms):
+    if line.phase == LINE_FORMATTING:
+        core.wlj_report_format(line.buf, 1)
+    else:
+        core.wlj_report_step(line.buf, core.wlj_line_len(line.buf))
+
+
+def the_platform(core, line, now_ms):
+    """main.c's: one wlj_report_step a pass, every byte counted sent (no UART until Task 14)."""
+    core.wlj_report_step(line.buf, core.wlj_line_len(line.buf))
+
+
+def every_ms(v) -> bool:
+    times = [e[0] for e in v.ticks if not isinstance(e, McuReset)]
+    return all((b - a) & 0xFFFFFFFF == 1 for a, b in zip(times, times[1:]))
+
+
+@pytest.mark.parametrize("group", range(SPLIT_GROUPS))
+@pytest.mark.parametrize("report", [never, one_byte_a_tick, the_platform],
+                         ids=["never", "one-byte-a-tick", "the-platform"])
+def test_the_policy_half_s_pins_and_persist_do_not_depend_on_the_report_half(core, report,
+                                                                              group):
+    """(ii) Whether the line is never formatted, formatted a byte a tick, or stepped as the
+    platform steps it, every tick's pins and persist are the Python's. A line that waits on a
+    busy one is not lost from the record: it goes out late with the reasons the Python's lines
+    named meanwhile (RM-2). Every snapshot passes wlj_report_valid, which the policy half runs
+    only in part (wlj_tick.c, status_line).
+
+    In the platform's flow, at WLJ_REPORT_CHUNK bytes a pass a line is formatted and freed in
+    ceil(208 / chunk) + 1 passes, under WLJ_REPORT_MIN_SPACING_MS: so on every vector whose ticks
+    are 1 ms apart, C snapshots a line on exactly the ticks the Python sends one, and the busy
+    line never holds one back (with the UART keeping up: Task 14)."""
+    assert -(-REPORT_MAX_LEN // CHUNK) + 1 < supervisor.REPORT_MIN_SPACING_MS
+    deferred = carried = punctual = 0
+    for v in split_group(group):
+        pins, want_pins, c_lines, python_lines = run_split(core, v, report)
+        assert pins == want_pins, v.name
+        assert all(c[3] for c in c_lines if c is not None), v.name
+        carried += assert_late_lines_carry_the_reasons(c_lines, python_lines)
+        snapshots = [c[0] for c in c_lines if c is not None]
+        sent = [p[0] for p in python_lines if p is not None]
+        deferred += len(sent) - len(snapshots)
+        if report is the_platform and every_ms(v):
+            assert snapshots == sent, v.name
+            punctual += 1
+    assert carried > 10
+    if report is never:
+        assert deferred > 10           # the busy line held back nearly every line
+    if report is the_platform:
+        assert punctual >= 1
 
 
 # ------------------------------------------------------------------ H-2: the bounds, directly

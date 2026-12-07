@@ -383,26 +383,43 @@ static void arm_policy(wlj_state_t *s, const wlj_arm_inputs_t *inputs, uint32_t 
 
 /* ---- the status line: _status_line, step 7 ---------------------------------------------- */
 
+/* Whether a line is due, and if it is, its snapshot into an idle `line` (ruling F-R24: the
+ * formatting is the report half's). A line due while `line` is busy waits, as a line within the
+ * spacing does: report_seen gathers the reasons and nothing else moves. Both return the same
+ * way, so a busy line returns first, before the configuration text is made.
+ *
+ * Refusal. wlj_format_report refuses what wlj_report_valid refuses, and so does this. It tests
+ * the build's generation and fw text, a configuration text that could not be made, and
+ * wlj_report_fields_ok (why is reason bits and 0 while armed, each figure -1 or 0..9999 mV: the
+ * facts the report half's item table relies on, about 20 cycles; re-review 1, RM-1). Only the
+ * configuration text's grammar is left to construction: it is wlj_config_text_whole's, valid at
+ * every preset word and bypass level (tests/test_c_core_pure.py,
+ * test_the_tick_s_configuration_text_is_valid_for_every_preset_word), and cfg_valid would cost
+ * the policy half about 1600 cycles (Task 13 review 1, I-2). tests/test_c_core_tick.py checks
+ * the whole of wlj_report_valid on every snapshot of every vector besides. */
 static void status_line(wlj_state_t *s, const wlj_arm_inputs_t *inputs, uint32_t now_ms,
-                        const wlj_build_t *build, wlj_out_t *out)
+                        const wlj_build_t *build, wlj_line_t *line)
 {
-    out->report_len = 0u;
     bool armed = s->arm_sw && inputs->gate_open;
     uint8_t now_why = wlj_report_why(inputs, s->player.playing, s->loop.pending_arm, armed);
     uint8_t seen = (uint8_t)(s->report_seen | now_why);
     uint8_t why = armed ? 0u : seen;
+    if (line->phase != WLJ_LINE_IDLE) {
+        s->report_seen = seen; /* the last line is still being formatted or sent */
+        return;
+    }
+    wlj_report_t *r = &line->r; /* the idle line's snapshot is scratch until wlj_line_begin */
     wlj_config_t config;
     bool has_config = wlj_announced_config(inputs, true, &config);
-    char cfg[WLJ_CFG_TEXT_CAP];
-    size_t cfg_len = wlj_config_text(has_config ? &config : NULL, inputs->dip_preset_steps, cfg,
-                                     WLJ_CFG_TEXT_CAP);
+    size_t cfg_len = wlj_config_text_whole(has_config ? &config : NULL, inputs->dip_preset_steps,
+                                           r->cfg);
     if (cfg_len == 0u) {
-        cfg[0] = '\0'; /* no line can carry it: refused below, a divergence */
+        r->cfg[0] = '\0'; /* no line can carry it: refused below, a divergence */
     }
     if (s->has_last_report) {
         uint32_t since = wlj_elapsed_ms(now_ms, s->last_report_ms);
         bool changed = armed != s->key_armed || now_why != s->key_why
-                       || !same_text(cfg, s->key_cfg)
+                       || !same_text(r->cfg, s->key_cfg)
                        || ((uint32_t)why & ~(uint32_t)s->key_why) != 0u;
         if (since < WLJ_REPORT_HEARTBEAT_MS
             && (!changed || since < WLJ_REPORT_MIN_SPACING_MS)) {
@@ -410,34 +427,30 @@ static void status_line(wlj_state_t *s, const wlj_arm_inputs_t *inputs, uint32_t
             return;
         }
     }
-    wlj_report_t r;
-    r.seq = s->report_seq;
-    r.armed = armed;
-    r.why = why;
-    r.vbat_mv = s->battery.filtered_mv;
-    r.pack_a_mv = s->packs[0].filtered_mv;
-    r.pack_b_mv = s->packs[1].filtered_mv;
-    r.revs = wlj_revs(&s->revs);      /* min(revs, U32_MAX): a uint32 already (H-2) */
-    r.ovf = s->overflow.count;        /* min(count, U32_MAX): saturated by the monitor */
-    r.ovf_stuck = s->overflow.stuck;
-    r.gen = build->policy_generation;
-    copy_text(r.cfg, cfg);
-    size_t n = cfg_len == 0u ? 0u
-                             : wlj_format_report(&r, build->fw_version, out->report,
-                                                 WLJ_REPORT_MAX_LEN);
-    if (n == 0u) {
+    r->seq = s->report_seq;
+    r->armed = armed;
+    r->why = why;
+    r->vbat_mv = s->battery.filtered_mv;
+    r->pack_a_mv = s->packs[0].filtered_mv;
+    r->pack_b_mv = s->packs[1].filtered_mv;
+    r->revs = wlj_revs(&s->revs);      /* min(revs, U32_MAX): a uint32 already (H-2) */
+    r->ovf = s->overflow.count;        /* min(count, U32_MAX): saturated by the monitor */
+    r->ovf_stuck = s->overflow.stuck;
+    r->gen = build->policy_generation;
+    if (cfg_len == 0u || build->policy_generation > WLJ_POLICY_GENERATION_MAX
+        || !wlj_fw_version_fits(build->fw_version) || !wlj_report_fields_ok(r)) {
         /* Refused: no line. seq does not advance and report_seen is kept, so nothing is lost
          * from the next line; the oracle always formats, so this is a divergence. */
         s->report_seen = seen;
         return;
     }
-    out->report_len = (uint16_t)n;
+    wlj_line_begin(line, build->fw_version);
     s->report_seq = s->report_seq + 1u; /* wraps at 2**32 */
     s->has_last_report = true;
     s->last_report_ms = now_ms;
     s->key_armed = armed;
     s->key_why = why;
-    copy_text(s->key_cfg, cfg);
+    copy_text(s->key_cfg, r->cfg);
     s->report_seen = 0u;
 }
 
@@ -483,8 +496,8 @@ void wlj_init(wlj_state_t *s, uint32_t now_ms, uint32_t stored_revs, uint16_t vr
     wlj_battery_at_power_up(&s->packs[1], now_ms);
 }
 
-void wlj_tick(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms, const wlj_build_t *build,
-              wlj_out_t *out)
+void wlj_tick_policy(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms,
+                     const wlj_build_t *build, wlj_out_t *out, wlj_line_t *line)
 {
     /* 0. The revolution counter, then the battery and the two packs on the same rested flag. */
     wlj_revolution_step(&s->revs, raw->step_count,
@@ -514,13 +527,30 @@ void wlj_tick(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms, const wlj_b
         out->persist_revs = wlj_revs(&s->revs);
         s->revs.saved_revs = out->persist_revs;
     }
-    /* The pins, before the line is formatted (Task 6 review 1). */
+    /* The pins, before the line (Task 6 review 1). */
     out->arm_sw_mcu = wlj_arm_sw_mcu_level(s->arm_sw);
     out->cfg_pulse_mcu = wlj_cfg_pulse_mcu_level(s->cfg_net);
     out->overflow_clr_mcu = wlj_overflow_clr_mcu_level(clear);
-    /* 7. The status line, from the state after 1-6. */
-    status_line(s, &inputs, now_ms, build, out);
+    /* 7. The status line, from the state after 1-6: snapshotted if due; formatted later. */
+    out->report_len = 0u;
+    status_line(s, &inputs, now_ms, build, line);
     s->has_last_tick = true;
     s->last_tick_ms = now_ms;
     s->framed_since_power_up = s->framed_since_power_up || s->player.playing;
+}
+
+void wlj_tick(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms, const wlj_build_t *build,
+              wlj_out_t *out)
+{
+    wlj_line_t line;
+    line.phase = WLJ_LINE_IDLE;
+    wlj_tick_policy(s, raw, now_ms, build, out, &line);
+    if (line.phase == WLJ_LINE_IDLE) {
+        return;
+    }
+    wlj_report_format(&line, WLJ_REPORT_MAX_LEN); /* the whole line: none is longer */
+    for (uint32_t k = 0u; k < line.len; k++) {
+        out->report[k] = line.buf[k];
+    }
+    out->report_len = line.len;
 }

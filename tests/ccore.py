@@ -158,6 +158,22 @@ _SIGNATURES = {
     "wlj_revs": ([POINTER(RevsC)], c_uint32),
     "wlj_persist_due": ([POINTER(RevsC)], c_bool),
     "wlj_battery_step": ([POINTER(BatteryC), c_int32, c_bool, c_uint32], None),
+    # Task 13, ruling F-R24: the two halves, the line, and what the policy half's cuts rest on
+    "wlj_tick_policy": ([c_void_p, POINTER(RawC), c_uint32, POINTER(BuildC), POINTER(OutC),
+                         c_void_p], None),
+    "wlj_report_step": ([c_void_p, c_size_t], None),
+    "wlj_report_format": ([c_void_p, c_size_t], None),
+    "wlj_line_begin": ([c_void_p, c_char_p], None),
+    "wlj_sizeof_line": ([], c_size_t),
+    "wlj_line_phase": ([c_void_p], c_uint8),
+    "wlj_line_len": ([c_void_p], c_size_t),
+    "wlj_line_text": ([c_void_p], c_void_p),
+    "wlj_line_report": ([c_void_p], POINTER(Report)),
+    "wlj_report_valid": ([POINTER(Report), c_char_p], c_bool),
+    "wlj_report_fields_ok": ([POINTER(Report)], c_bool),
+    "wlj_config_text_whole": ([POINTER(Config), c_uint16, c_char_p], c_size_t),
+    "wlj_mul_hi": ([c_uint32, c_uint32], c_uint32),
+    "wlj_vbat_reciprocal": ([c_uint16], c_uint32),
 }
 
 _core = None
@@ -357,6 +373,69 @@ class CTick:
         self.core.wlj_tick(self.state, ctypes.byref(to_c_raw(raw)), now_ms,
                            ctypes.byref(build_c), ctypes.byref(self.out))
         return from_c_out(self.out)
+
+
+LINE_IDLE, LINE_FORMATTING, LINE_FORMATTED = 0, 1, 2
+
+
+class CLine:
+    """One wlj_line_t, the report half's, as bytes (zeroed: idle)."""
+
+    def __init__(self, core):
+        self.core = core
+        self.buf = ctypes.create_string_buffer(core.wlj_sizeof_line())
+
+    @property
+    def phase(self) -> int:
+        return self.core.wlj_line_phase(self.buf)
+
+    def text(self) -> bytes:
+        return ctypes.string_at(self.core.wlj_line_text(self.buf), self.core.wlj_line_len(self.buf))
+
+    def report(self) -> Report:
+        return self.core.wlj_line_report(self.buf).contents
+
+    def clone(self) -> "CLine":
+        """A copy, taken before any byte is formatted: once one is, the line points into
+        itself (its scratch, its snapshot's cfg), and a copy would read the original's."""
+        assert self.core.wlj_line_len(self.buf) == 0
+        other = CLine(self.core)
+        ctypes.memmove(other.buf, self.buf, len(self.buf))
+        return other
+
+    def format_all(self, chunk: int) -> tuple[bytes, int]:
+        """Format to the end, `chunk` bytes a call: the line and the number of calls."""
+        calls = 0
+        while self.phase == LINE_FORMATTING:
+            self.core.wlj_report_format(self.buf, chunk)
+            calls += 1
+        return self.text(), calls
+
+
+class CSplit:
+    """One wlj_state_t stepped as the platform steps it: wlj_tick_policy, then the report half
+    on the line, as `report(line)` says (the default formats the whole line and frees it, which
+    is wlj_tick)."""
+
+    def __init__(self, core):
+        self.core = core
+        self.state = ctypes.create_string_buffer(core.wlj_sizeof_state())
+        self.out = OutC()
+        self.line = CLine(core)
+
+    def init(self, now_ms, stored_revs, vrefint_cal):
+        """Power-up or an MCU reset: wlj_init, and the line as the start-up code leaves it
+        (main.c's is static, zeroed: idle)."""
+        self.core.wlj_init(self.state, now_ms, stored_revs, vrefint_cal)
+        ctypes.memset(self.line.buf, 0, len(self.line.buf))
+
+    def policy(self, raw, now_ms, build_c) -> bool:
+        """The policy half; True if it snapshotted a line."""
+        idle = self.line.phase == LINE_IDLE
+        self.core.wlj_tick_policy(self.state, ctypes.byref(to_c_raw(raw)), now_ms,
+                                  ctypes.byref(build_c), ctypes.byref(self.out), self.line.buf)
+        assert self.out.report_len == 0
+        return idle and self.line.phase == LINE_FORMATTING
 
 
 def first_divergence(core, v) -> str | None:

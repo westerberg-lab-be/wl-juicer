@@ -60,6 +60,12 @@
 #define WLJ_VDDA_MIN_MV 3100u
 #define WLJ_VDDA_MAX_MV 3600u
 #define WLJ_VBAT_MAX_MV 9000u
+/* C only: the VREFINT conversions the VDDA band admits for some calibration word in its band,
+ * ceil(3000 * CAL_MIN / VDDA_MAX) and floor(3000 * CAL_MAX / VDDA_MIN): wlj_vbat_reading's
+ * reciprocal table covers exactly these. */
+#define WLJ_VREFINT_RAW_MIN                                                                  \
+    ((WLJ_VREFINT_CAL_VDDA_MV * WLJ_VREFINT_CAL_MIN + WLJ_VDDA_MAX_MV - 1u) / WLJ_VDDA_MAX_MV)
+#define WLJ_VREFINT_RAW_MAX ((WLJ_VREFINT_CAL_VDDA_MV * WLJ_VREFINT_CAL_MAX) / WLJ_VDDA_MIN_MV)
 #define WLJ_DIP_WORD_BITS 16u
 #define WLJ_REASON_AIR 1u
 #define WLJ_REASON_FLOAT 2u
@@ -184,6 +190,11 @@ void wlj_arm_inputs_from_levels(uint8_t abd_out, uint8_t bypass, uint8_t float_s
 int32_t wlj_vbat_mv_from_adc(uint16_t vbat_raw, uint16_t vrefint_raw, uint16_t cal);
 /* vbat_reading: -1 for None. */
 int32_t wlj_vbat_reading(uint16_t vbat_raw, uint16_t vrefint_raw, uint16_t cal);
+/* C only. The high 32 bits of a * b, without a libgcc call. */
+uint32_t wlj_mul_hi(uint32_t a, uint32_t b);
+/* C only. The battery figure's reciprocal for this VREFINT conversion (wlj_levels.c), or 0
+ * outside [WLJ_VREFINT_RAW_MIN, WLJ_VREFINT_RAW_MAX]. Exported for the test that regenerates it. */
+uint32_t wlj_vbat_reciprocal(uint16_t vrefint_raw);
 /* elapsed_ms: now - since on the 32-bit millisecond clock, across its wrap. */
 uint32_t wlj_elapsed_ms(uint32_t now_ms, uint32_t since_ms);
 
@@ -222,10 +233,73 @@ bool wlj_fw_version_fits(const char *fw);
  * config_or_null NULL is the Python's None: `bad:<preset_steps>`. */
 size_t wlj_config_text(const wlj_config_t *config_or_null, uint16_t preset_steps, char *buf,
                        size_t cap);
+/* config_text into an array that holds any text (C only; the tick's): one pass, no measure. */
+size_t wlj_config_text_whole(const wlj_config_t *config_or_null, uint16_t preset_steps,
+                             char buf[WLJ_CFG_TEXT_CAP]);
 /* format_status_line: the line's length in bytes (no NUL), or 0, writing nothing, for a report
  * StatusReport would refuse, a fw that does not fit, or a line longer than `cap` or
  * WLJ_REPORT_MAX_LEN. No printf: the integers are formatted by hand. */
 size_t wlj_format_report(const wlj_report_t *report, const char *fw, char *buf, size_t cap);
+/* report_valid: what StatusReport refuses, and a fw that does not fit, is false. A valid report's
+ * line is at most WLJ_REPORT_MAX_LEN bytes. */
+bool wlj_report_valid(const wlj_report_t *report, const char *fw);
+/* report_valid's cheap half, the fields the formatter's item table relies on (re-review 1, RM-1):
+ * why is reason bits only (at most 63), 0 while armed, and each figure is -1 or 0..9999 mV. The
+ * policy half tests this on every snapshot; the rest (gen, fw, cfg) it tests as it can fail. */
+bool wlj_report_fields_ok(const wlj_report_t *report);
+
+/* ---- the report half (ruling F-R24): one line, formatted a chunk at a time ----------------
+ * The policy half (wlj_tick_policy) snapshots the report of a line that is due into an idle
+ * wlj_line_t; the report step then formats it, WLJ_REPORT_CHUNK bytes a pass, into line.buf,
+ * which the UART drains (Task 14); the line is idle again once every byte is formatted and the
+ * platform says every byte is sent. While it is not idle no line is due (wlj_tick_policy): the
+ * reasons gather in report_seen as between two lines, and seq does not advance. A zeroed
+ * wlj_line_t is idle. buf[0..len-1] are final as soon as they are written, so the UART may send
+ * them while the rest is formatted. */
+enum { WLJ_LINE_IDLE = 0, WLJ_LINE_FORMATTING = 1, WLJ_LINE_FORMATTED = 2 };
+/* Bytes the report step formats a pass: firmware/tools/wcet.py bounds the step (about 280 cycles
+ * a byte), and tests/test_firmware_build.py holds it, with the write, the kick and the rest of the
+ * pass, to half the 250 us left after the write (ruling F-R24); 6 would not fit. A 208-byte line
+ * takes 42 passes and a 43rd to free the line: at one pass a millisecond, inside the 50 ms that
+ * WLJ_REPORT_MIN_SPACING_MS puts between two lines, so no line waits on the one before it while
+ * the UART keeps up (at 115 200 baud it sends about 11 bytes a millisecond). */
+#define WLJ_REPORT_CHUNK 5u
+typedef struct {
+    uint8_t phase;   /* WLJ_LINE_* */
+    wlj_report_t r;  /* the snapshot */
+    const char *fw;  /* the build's fw text; it outlives the line */
+    /* where the formatting is: the next item, the rest of the current text, the number being
+     * written (value, its next power of ten and its last, whether a voltage's point is still to
+     * come, digits), the why names left, the CRC so far and the line's, the CRC's two digits */
+    uint8_t item;
+    const char *str;
+    uint32_t value;
+    uint8_t power;
+    uint8_t last_power;
+    bool point;
+    bool digits;
+    uint8_t why_rest;
+    uint8_t crc;
+    uint8_t line_crc;
+    char tmp[3];
+    uint16_t len;
+    char buf[WLJ_REPORT_MAX_LEN];
+} wlj_line_t;
+/* The policy half's: start formatting line->r, which it has filled and wlj_report_valid
+ * passed, with the build's fw text. */
+void wlj_line_begin(wlj_line_t *line, const char *fw);
+/* The report step, one per pass, after the kick: formats WLJ_REPORT_CHUNK more bytes while the
+ * line is being formatted; once it is formatted and `sent` (the bytes the UART has sent) has
+ * reached its length, makes it idle. */
+void wlj_report_step(wlj_line_t *line, size_t sent);
+/* The host's and the tests' form of the formatting: up to `chunk` more bytes. */
+void wlj_report_format(wlj_line_t *line, size_t chunk);
+/* For the host's tests, which see a wlj_line_t only as bytes. */
+size_t wlj_sizeof_line(void);
+uint8_t wlj_line_phase(const wlj_line_t *line);
+size_t wlj_line_len(const wlj_line_t *line);
+const char *wlj_line_text(const wlj_line_t *line);
+wlj_report_t *wlj_line_report(wlj_line_t *line);
 
 /* ---- layout, for the ctypes mirrors in tests/ccore.py --------------------------------- */
 size_t wlj_sizeof_config(void);
@@ -382,18 +456,23 @@ void wlj_revolution_step(wlj_revs_t *r, uint16_t step_count_hw, bool reset_press
 bool wlj_persist_due(const wlj_revs_t *r);
 bool wlj_rested_at(const wlj_revs_t *r, uint32_t now_ms);
 void wlj_battery_at_power_up(wlj_battery_t *b, uint32_t now_ms);
-/* battery_step: vbat_mv -1 is None (no reading), and is never compared or summed as a figure. */
+/* battery_step: vbat_mv -1 is None (no reading), and is never compared or summed as a figure.
+ * PRECONDITION: vbat_mv is -1 or 0..WLJ_VBAT_MAX_MV, as wlj_vbat_reading gives it (the window's
+ * uint32 sum and the mean's 14-bit long division rest on it). */
 void wlj_battery_step(wlj_battery_t *b, int32_t vbat_mv, bool rested, uint32_t now_ms);
 
 /* ---- wlj_tick.c: SupervisorState.at_power_up and supervisor_tick ----------------------- */
 void wlj_init(wlj_state_t *s, uint32_t now_ms, uint32_t stored_revs, uint16_t vrefint_cal);
-/* One tick. Every output is written; the pins before the line is formatted. A frame the core
- * cannot make (a generation past WLJ_POLICY_GENERATION_MAX) is a fail-safe stop: ARM off, CFG
- * idle HIGH, nothing playing, nothing pending. A line the formatter refuses is no line
- * (report_len 0): seq does not advance and report_seen is kept. The oracle can produce neither,
- * so either is a divergence in every vector.
- * PRECONDITION: now_ms advances by at least 1 between calls (modulo 2^32). The platform waits
- * for wlj_now_ms() to change before it calls wlj_tick (plan Task 13). The battery window then
+/* One tick, on the host: wlj_tick_policy, then the whole line formatted at once (the platform
+ * calls the two halves itself, wlj_tick_policy and wlj_report_step). Every output is written;
+ * the pins before the line. A frame the core cannot make (a generation past
+ * WLJ_POLICY_GENERATION_MAX) is a fail-safe stop: ARM off, CFG idle HIGH, nothing playing,
+ * nothing pending. A line wlj_report_valid refuses is no line (report_len 0): seq does not
+ * advance and report_seen is kept. The oracle can produce neither, so either is a divergence in
+ * every vector.
+ * PRECONDITION (wlj_tick_policy's too): now_ms advances by at least 1 between calls (modulo
+ * 2^32). The platform waits for wlj_now_ms() to change before it calls wlj_tick_policy (plan
+ * Task 13). The battery window then
  * sums at most WLJ_VBAT_WINDOW_MS readings, at most 9,000,000 in a uint32_t; ticks repeated at
  * one now_ms would sum without bound and wrap it (480 000 rested 9000 mV ticks close as 52 mV,
  * not OK, where the Python reads 9000 mV: Task 12 review 1, M-2). The error falls the safe way,
@@ -401,6 +480,16 @@ void wlj_init(wlj_state_t *s, uint32_t now_ms, uint32_t stored_revs, uint16_t vr
  * policy the oracle lacks. */
 void wlj_tick(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms, const wlj_build_t *build,
               wlj_out_t *out);
+/* The policy half of one tick (ruling F-R24), which the platform calls: everything wlj_tick
+ * does but format the line. Pins, persist and report_len 0 into *out (out->report is not
+ * touched); a line that is due, valid, and finds `line` idle is snapshotted into it
+ * (wlj_line_begin), and seq, the last report's time and key, and report_seen move on as
+ * wlj_tick's do. A line that is due while `line` is busy is not due yet: report_seen keeps the
+ * reasons, as between lines, and the line goes on a later tick. wlj_tick is this, with a line of
+ * its own, and the whole line formatted at once into out->report. The pins and the persist do
+ * not depend on the line (tests/test_c_core_tick.py). */
+void wlj_tick_policy(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms,
+                     const wlj_build_t *build, wlj_out_t *out, wlj_line_t *line);
 uint8_t wlj_policy_generation_release(void);
 
 size_t wlj_sizeof_state(void);
