@@ -243,6 +243,10 @@ size_t wlj_format_report(const wlj_report_t *report, const char *fw, char *buf, 
 /* report_valid: what StatusReport refuses, and a fw that does not fit, is false. A valid report's
  * line is at most WLJ_REPORT_MAX_LEN bytes. */
 bool wlj_report_valid(const wlj_report_t *report, const char *fw);
+/* report_valid's cheap half, the fields the formatter's item table relies on (re-review 1, RM-1):
+ * why is reason bits only (at most 63), 0 while armed, and each figure is -1 or 0..9999 mV. The
+ * policy half tests this on every snapshot; the rest (gen, fw, cfg) it tests as it can fail. */
+bool wlj_report_fields_ok(const wlj_report_t *report);
 
 /* ---- the report half (ruling F-R24): one line, formatted a chunk at a time ----------------
  * The policy half (wlj_tick_policy) snapshots the report of a line that is due into an idle

@@ -388,15 +388,15 @@ static void arm_policy(wlj_state_t *s, const wlj_arm_inputs_t *inputs, uint32_t 
  * spacing does: report_seen gathers the reasons and nothing else moves. Both return the same
  * way, so a busy line returns first, before the configuration text is made.
  *
- * Refusal. wlj_format_report refuses what wlj_report_valid refuses, and so does this, but it
- * tests only what can fail here: the build's generation and fw text, and a configuration text
- * that could not be made. The rest holds by construction, and tests/test_c_core_tick.py checks
- * wlj_report_valid on every snapshot of every vector besides: `why` is report_seen | report_why,
- * REASON_* bits, and 0 while armed; each figure is -1 or a floored mean of readings of at most
- * WLJ_VBAT_MAX_MV; the configuration text is wlj_config_text_whole's, valid for every preset word
- * (tests/test_c_core_pure.py, test_the_tick_s_configuration_text_is_valid_for_every_preset_word).
- * Testing those again would cost the policy half about 1600 cycles of its 6000 (Task 13 review
- * 1, I-2). */
+ * Refusal. wlj_format_report refuses what wlj_report_valid refuses, and so does this. It tests
+ * the build's generation and fw text, a configuration text that could not be made, and
+ * wlj_report_fields_ok (why is reason bits and 0 while armed, each figure -1 or 0..9999 mV: the
+ * facts the report half's item table relies on, about 20 cycles; re-review 1, RM-1). Only the
+ * configuration text's grammar is left to construction: it is wlj_config_text_whole's, valid at
+ * every preset word and bypass level (tests/test_c_core_pure.py,
+ * test_the_tick_s_configuration_text_is_valid_for_every_preset_word), and cfg_valid would cost
+ * the policy half about 1600 cycles (Task 13 review 1, I-2). tests/test_c_core_tick.py checks
+ * the whole of wlj_report_valid on every snapshot of every vector besides. */
 static void status_line(wlj_state_t *s, const wlj_arm_inputs_t *inputs, uint32_t now_ms,
                         const wlj_build_t *build, wlj_line_t *line)
 {
@@ -427,13 +427,6 @@ static void status_line(wlj_state_t *s, const wlj_arm_inputs_t *inputs, uint32_t
             return;
         }
     }
-    if (cfg_len == 0u || build->policy_generation > WLJ_POLICY_GENERATION_MAX
-        || !wlj_fw_version_fits(build->fw_version)) {
-        /* Refused: no line. seq does not advance and report_seen is kept, so nothing is lost
-         * from the next line; the oracle always formats, so this is a divergence. */
-        s->report_seen = seen;
-        return;
-    }
     r->seq = s->report_seq;
     r->armed = armed;
     r->why = why;
@@ -444,6 +437,13 @@ static void status_line(wlj_state_t *s, const wlj_arm_inputs_t *inputs, uint32_t
     r->ovf = s->overflow.count;        /* min(count, U32_MAX): saturated by the monitor */
     r->ovf_stuck = s->overflow.stuck;
     r->gen = build->policy_generation;
+    if (cfg_len == 0u || build->policy_generation > WLJ_POLICY_GENERATION_MAX
+        || !wlj_fw_version_fits(build->fw_version) || !wlj_report_fields_ok(r)) {
+        /* Refused: no line. seq does not advance and report_seen is kept, so nothing is lost
+         * from the next line; the oracle always formats, so this is a divergence. */
+        s->report_seen = seen;
+        return;
+    }
     wlj_line_begin(line, build->fw_version);
     s->report_seq = s->report_seq + 1u; /* wraps at 2**32 */
     s->has_last_report = true;

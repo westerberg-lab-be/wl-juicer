@@ -97,14 +97,16 @@ static const wlj_build_t build = {
 /* The write's phase in each millisecond. The read and the policy half must finish before it on
  * every pass while a frame plays (the bench row counts the passes that do not); the write, the
  * kick, the report step (WLJ_REPORT_CHUNK bytes of the line) and the persist fit in the 250 us
- * after it. Rulings F-R23 and F-R24 ask for static worst cases with 2x margin: the poll that sees
- * the new millisecond, the read and the policy half at most 375 us, half the phase; and
- * after_the_write at most 125 us, half the 250 us left. firmware/tools/wcet.py computes both from
- * the image, libgcc included, and tests/test_firmware_build.py holds them
- * (test_the_read_and_the_policy_half_take_at_most_half_the_write_phase,
- * test_the_pass_after_the_write_takes_at_most_half_the_rest_of_the_millisecond). The status
- * line is not formatted in the tick: about 1 ms of work at 16 MHz, it is spread over the passes
- * after it, a chunk each (Task 13 review 1, I-2). */
+ * after it. Rulings F-R23, F-R24 and F-R25: the guarantee is a static worst case with at least
+ * 1.5x margin on each side of the phase, peripheral waits added (F-R24's 2x, restated by F-R25):
+ * the read and the policy half at most 500 us of the 750 us, and after_the_write at most 167 us
+ * of the 250 us left. firmware/tools/wcet.py computes both from the image, libgcc included, and
+ * tests/test_firmware_build.py holds them
+ * (test_the_read_and_the_policy_half_leave_1_5x_margin_to_the_write_phase,
+ * test_the_pass_after_the_write_leaves_1_5x_margin_to_the_next_millisecond); the poll that
+ * sees the new millisecond is not in either. The status line is not formatted in the tick:
+ * about 1 ms of work at 16 MHz, it is spread over the passes after it, a chunk each (Task 13
+ * review 1, I-2). Plan Task 14 may move this within 750-850 us (F-R25, lever (c)). */
 #define WLJ_WRITE_PHASE_US 750u
 
 /* ---- bench counters, read over SWD -------------------------------------------------------- */
@@ -221,8 +223,8 @@ static void note_pass(uint32_t gap_ms, bool write_on_phase, bool frame_playing)
 
 /* Everything from the write to the end of the pass, in one function so that firmware/tools/wcet.py
  * bounds it: the write, the kick straight after it, the bench counters, the report step, the
- * persist. Its static worst case must leave 2x margin in the 250 us after the write
- * (WLJ_WRITE_PHASE_US). */
+ * persist. Its static worst case, peripheral waits added, must leave at least 1.5x margin in
+ * the 1000 - WLJ_WRITE_PHASE_US us after the write (ruling F-R25). */
 __attribute__((noinline))
 static void after_the_write(uint32_t gap, bool on_phase, bool frame_playing)
 {

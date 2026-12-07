@@ -580,7 +580,15 @@ def load_wcet():
 
 
 CYCLES_PER_US = 16                     # HSI16, 0 wait states (RM0454 Rev 5 Table 10)
-WRITE_PHASE_US = 750
+WRITE_PHASE_US = int(re.search(r"#define WLJ_WRITE_PHASE_US (\d+)u",
+                               (PLATFORM / "main.c").read_text())[1])
+# Ruling F-R25: at least 1.5x margin on each side of the write phase, the static bound plus the
+# peripheral waits the bound cannot see (APB bridge stalls, the DIP read's 1 us phases, ADC
+# conversion waits), measured or cited, which Task 14 adds here with their sources. Task 13's
+# counted code waits on no peripheral but the two stores in after_the_write (one bridge
+# access each, not yet counted: Task 14 owns the figure).
+MARGIN_NUM, MARGIN_DEN = 3, 2                       # 1.5x
+PERIPHERAL_WAIT_CYCLES = {"before the write": 0, "after the write": 0}
 
 
 @needs_arm
@@ -613,6 +621,68 @@ def test_a_loop_without_a_stated_bound_stops_the_tool(elf, monkeypatch):
         wcet.bound_cycles(str(elf), ["wlj_tick_policy"])
 
 
+# Re-review 1, RI-1: a 7-case switch that GCC compiles at -Os for the Cortex-M0+ to a call to
+# libgcc's __gnu_thumb1_case_uqi and a byte table after the call. The helper computes its return
+# address into lr, so a tool that took its `bx lr` for a return would count case 0 only (38
+# cycles, where case 4's eight stores make 48). loop10 is a known count: 6 + 10 x 15 + 4 + 3.
+JUMP_TABLE_C = r"""
+#include <stdint.h>
+volatile uint32_t sink;
+__attribute__((noinline)) uint32_t sw(uint32_t x)
+{
+    switch (x) {
+    case 0: sink = 1; sink = 2; sink = 3; return 7;
+    case 1: sink = 5; return 9;
+    case 2: sink = 6; sink = 1; return 11;
+    case 3: sink = 8; return 13;
+    case 4: sink = 9; sink = 9; sink = 9; sink = 9; sink = 9; sink = 9; sink = 9; sink = 9; return 2;
+    case 5: sink = 2; return 3;
+    case 6: sink = 3; return 4;
+    default: return 0;
+    }
+}
+__attribute__((noinline)) uint32_t loop10(void)
+{
+    uint32_t s = 0;
+    for (volatile uint32_t k = 0; k < 10u; k++) { s += sink; }
+    return s;
+}
+void _start(void) { sink = sw(sink) + loop10(); for (;;) {} }
+"""
+
+
+@pytest.fixture(scope="module")
+def jump_table_elf(tmp_path_factory):
+    d = tmp_path_factory.mktemp("jump-table")
+    (d / "t.c").write_text(JUMP_TABLE_C)
+    subprocess.run([ARM_GCC, "-Os", "-mcpu=cortex-m0plus", "-mthumb", "-nostdlib",
+                    "-nostartfiles", "-Wl,-e,_start", "-Wl,--no-warn-rwx-segments", "-o",
+                    str(d / "t.elf"), str(d / "t.c"), "-lgcc"], check=True, capture_output=True)
+    return str(d / "t.elf")
+
+
+@needs_arm
+def test_a_switch_compiled_to_a_jump_table_stops_the_tool(jump_table_elf, monkeypatch):
+    """RI-1: each of the tool's three refusals, alone, stops it on the switch: the case table
+    among sw's instructions; sw's BL to __gnu_thumb1_case_uqi by name; and the helper's write to
+    lr (its computed return). The counted loop beside it still bounds exactly."""
+    wcet = load_wcet()
+    monkeypatch.setitem(wcet.LOOP_BOUNDS, "loop10", [(10, "k < 10")])
+    funcs = wcet.load(jump_table_elf)
+    assert "__gnu_thumb1_case_uqi" in funcs       # GCC still makes the table: the test is live
+    assert wcet.Bounder(funcs).bound(funcs["loop10"].start) == 163
+    with pytest.raises(ValueError, match="data among sw's instructions"):
+        wcet.Bounder(funcs).bound(funcs["sw"].start)
+    funcs["sw"].data.clear()
+    with pytest.raises(ValueError, match="a call to __gnu_thumb1_case_uqi"):
+        wcet.Bounder(funcs).bound(funcs["sw"].start)
+    monkeypatch.setattr(wcet, "CASE_HELPERS", "no such helper")
+    with pytest.raises(ValueError, match="a write to lr .* in __gnu_thumb1_case_uqi"):
+        wcet.Bounder(funcs).bound(funcs["sw"].start)
+    with pytest.raises(ValueError):
+        wcet.bound_cycles(jump_table_elf, ["sw"])
+
+
 def test_the_report_step_s_loop_bound_is_the_header_s_chunk():
     """LOOP_BOUNDS bounds wlj_report_step's loop by a number: it must be WLJ_REPORT_CHUNK."""
     chunk = int(re.search(r"#define WLJ_REPORT_CHUNK (\d+)u", code(FIRMWARE / "core" / "wlj_core.h"))[1])
@@ -620,19 +690,27 @@ def test_the_report_step_s_loop_bound_is_the_header_s_chunk():
 
 
 @needs_arm
-def test_the_read_and_the_policy_half_take_at_most_half_the_write_phase(elf):
-    """Rulings F-R23 and F-R24: a static worst case for the read and the policy half
+def test_the_read_and_the_policy_half_leave_1_5x_margin_to_the_write_phase(elf):
+    """Rulings F-R23, F-R24 and F-R25: a static worst case for the read and the policy half
     (wlj_tick_policy, which snapshots a due line but formats none of it), libgcc included, at
-    16 MHz and 0 wait states, leaves at least 2x margin to the 750 us phase."""
+    16 MHz and 0 wait states, plus the peripheral waits, leaves at least 1.5x margin to the
+    write phase (WLJ_WRITE_PHASE_US, read from main.c: Task 14's lever (c) moves it)."""
     bounds = load_wcet().bound_cycles(str(elf), ["read_inputs", "wlj_tick_policy"])
-    total = sum(bounds.values())
-    assert total <= WRITE_PHASE_US // 2 * CYCLES_PER_US, f"{total / CYCLES_PER_US:.0f} us"
+    total = sum(bounds.values()) + PERIPHERAL_WAIT_CYCLES["before the write"]
+    budget = WRITE_PHASE_US * CYCLES_PER_US
+    assert total * MARGIN_NUM <= budget * MARGIN_DEN, (
+        f"read + policy half {total / CYCLES_PER_US:.0f} us: {budget / total:.2f}x to the "
+        f"{WRITE_PHASE_US} us phase, under 1.5x; apply plan Task 14's levers in order (F-R25)")
 
 
 @needs_arm
-def test_the_pass_after_the_write_takes_at_most_half_the_rest_of_the_millisecond(elf):
-    """Ruling F-R24: the write, the kick, the bench counters and the report step's chunk
-    (after_the_write, the whole pass after the phase) leave at least 2x margin to the next
-    millisecond: at most half of the 250 us after the 750 us phase."""
+def test_the_pass_after_the_write_leaves_1_5x_margin_to_the_next_millisecond(elf):
+    """Rulings F-R24 and F-R25: the write, the kick, the bench counters and the report step's
+    chunk (after_the_write, the whole pass after the phase), plus the peripheral waits, leave
+    at least 1.5x margin to the next millisecond."""
     bound = load_wcet().bound_cycles(str(elf), ["after_the_write"])["after_the_write"]
-    assert bound <= (1000 - WRITE_PHASE_US) // 2 * CYCLES_PER_US, f"{bound / CYCLES_PER_US:.0f} us"
+    total = bound + PERIPHERAL_WAIT_CYCLES["after the write"]
+    budget = (1000 - WRITE_PHASE_US) * CYCLES_PER_US
+    assert total * MARGIN_NUM <= budget * MARGIN_DEN, (
+        f"after the write {total / CYCLES_PER_US:.0f} us: {budget / total:.2f}x to the next "
+        f"millisecond, under 1.5x; apply plan Task 14's levers in order (F-R25)")

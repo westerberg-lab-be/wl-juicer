@@ -2437,14 +2437,52 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
     `hardware/` here.
   - **I-2, the read's cycles.** The read must be its own function the linker keeps (not
     inlined into `main`; Task 13's stub `read_inputs` is `noinline` for this), and
-    `firmware/tools/wcet.py` must bound it with the policy half: the sum at most half
-    `WLJ_WRITE_PHASE_US` (rulings F-R23, F-R24, `test_the_read_and_the_policy_half_take_at_most_
-    half_the_write_phase`; Task 13 leaves about 22 us of that 375 us for the read). The tool
-    counts no peripheral wait: add the APB bridge's cycles for every register access the read
-    makes, the DIP read's 48 or more 1 µs phases, and the ADC's conversion waits, cited from
-    RM0454 and DS12991. Whatever the UART adds after the write goes in `after_the_write`, which
-    `test_the_pass_after_the_write_takes_at_most_half_the_rest_of_the_millisecond` holds to
-    125 us (Task 13 leaves about 10 us of it).
+    `firmware/tools/wcet.py` must bound it with the policy half. The tool counts no peripheral
+    wait: add the APB bridge's cycles for every register access the read makes, the DIP read's
+    48 or more 1 µs phases, and the ADC's conversion waits, cited from RM0454 and DS12991, or
+    measured on the bench, into `PERIPHERAL_WAIT_CYCLES` in `tests/test_firmware_build.py`, each
+    with its source. Whatever the UART adds after the write goes in `after_the_write`, and its
+    waits into the same table.
+  - **The margin on each side of the write phase (ruling F-R25, restating F-R24).** The
+    requirement is that `wlj_pass_stats.late_writes_in_frame` stays 0; the static bounds are
+    its guarantee. Each side of the phase must keep **at least 1.5×**, the static bound plus
+    the peripheral waits:
+    - read + `wlj_tick_policy` ≤ `WLJ_WRITE_PHASE_US` / 1.5
+      (`test_the_read_and_the_policy_half_leave_1_5x_margin_to_the_write_phase`);
+    - `after_the_write` ≤ (1000 − `WLJ_WRITE_PHASE_US`) / 1.5
+      (`test_the_pass_after_the_write_leaves_1_5x_margin_to_the_next_millisecond`).
+
+    Both tests read `WLJ_WRITE_PHASE_US` from `main.c`. **Task 13 leaves, at the 750 µs phase:**
+    before the write, the read stub (26 cycles) and the policy half (5649 cycles) are 354.7 µs
+    of 500 µs (2.11×), so the read may cost about 145 µs, waits included; after the write,
+    1845 cycles are 115.3 µs of 166.7 µs (2.17×), so the UART and the persist hook may add
+    about 51 µs.
+
+    **The 2× assert F-R24 first set (375 µs before the write) will fail as specified once the
+    real read is in.** The DIP read alone is at least 50 µs of 1 µs phases (2 + 16 × 3), the
+    four conversions and the APB accesses come on top, and 2·(read + 352) + 2·115 ≤ 1000 µs
+    allows a read of 32 µs (Task 13 re-review 1, RM-3). That is why F-R25 restates it at 1.5×,
+    which Task 13's tests already hold. **If either 1.5× test fails, do not loosen it.** Apply
+    the levers in this order, re-running both tests after each, until both pass:
+    - **(a) The ADC by DMA, started in the previous pass.** The tail starts the four-conversion
+      sequence (VBAT, PACK_A, PACK_B, VREFINT) into a RAM buffer, so the read only loads the
+      results. A sequence that has not completed (EOC not seen, or OVR) still passes
+      `vrefint_raw = 0`, as Task 5 review 1, H-1 requires. The readings are then one pass old;
+      say so in `adc.c`.
+    - **(b) The DIP shift-in moved to the tail after the kick.** The policy half uses the DIP
+      word the previous pass shifted in: one pass of latency, documented in `dip.c` and here.
+      The core still sees one word per tick, and the preset is read on every tick as before.
+    - **(c) The phase anywhere in 750–850 µs.** Move `WLJ_WRITE_PHASE_US`; both tests and the
+      bench row follow it. Moving it trades margin from one side to the other.
+    - **(d) A cheaper policy half.** The largest parts left are the three VBAT readings,
+      `wlj_announced_config`, `wlj_should_arm` and `execute_actions`; remove the remaining
+      divides first. Any change to `firmware/core/` keeps the oracle and the fingerprint as
+      they are.
+
+    Report which levers were used and the bounds after each. **If all four still leave a side
+    under 1.5×, stop and report to the coordinator** with the figures; do not move the phase
+    past 850 µs or lower the margin. Cost if it is wrong: a box that announces less punctually,
+    which fails safe.
 
 - [ ] **Step 1: Write the failing tests**
 

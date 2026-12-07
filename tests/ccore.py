@@ -170,6 +170,7 @@ _SIGNATURES = {
     "wlj_line_text": ([c_void_p], c_void_p),
     "wlj_line_report": ([c_void_p], POINTER(Report)),
     "wlj_report_valid": ([POINTER(Report), c_char_p], c_bool),
+    "wlj_report_fields_ok": ([POINTER(Report)], c_bool),
     "wlj_config_text_whole": ([POINTER(Config), c_uint16, c_char_p], c_size_t),
     "wlj_mul_hi": ([c_uint32, c_uint32], c_uint32),
     "wlj_vbat_reciprocal": ([c_uint16], c_uint32),
@@ -423,7 +424,10 @@ class CSplit:
         self.line = CLine(core)
 
     def init(self, now_ms, stored_revs, vrefint_cal):
+        """Power-up or an MCU reset: wlj_init, and the line as the start-up code leaves it
+        (main.c's is static, zeroed: idle)."""
         self.core.wlj_init(self.state, now_ms, stored_revs, vrefint_cal)
+        ctypes.memset(self.line.buf, 0, len(self.line.buf))
 
     def policy(self, raw, now_ms, build_c) -> bool:
         """The policy half; True if it snapshotted a line."""

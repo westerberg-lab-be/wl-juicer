@@ -280,11 +280,16 @@ static bool cfg_valid(const char cfg[WLJ_CFG_TEXT_CAP])
 
 static bool figure_ok(int32_t mv) { return mv >= -1 && mv <= (int32_t)WLJ_VBAT_LINE_MAX_MV; }
 
-bool wlj_report_valid(const wlj_report_t *r, const char *fw)
+bool wlj_report_fields_ok(const wlj_report_t *r)
 {
     return r->why <= 63u && !(r->armed && r->why != 0u) && figure_ok(r->vbat_mv)
-           && figure_ok(r->pack_a_mv) && figure_ok(r->pack_b_mv)
-           && r->gen <= WLJ_POLICY_GENERATION_MAX && wlj_fw_version_fits(fw) && cfg_valid(r->cfg);
+           && figure_ok(r->pack_a_mv) && figure_ok(r->pack_b_mv);
+}
+
+bool wlj_report_valid(const wlj_report_t *r, const char *fw)
+{
+    return wlj_report_fields_ok(r) && r->gen <= WLJ_POLICY_GENERATION_MAX
+           && wlj_fw_version_fits(fw) && cfg_valid(r->cfg);
 }
 
 /* ---- the configuration text and the line ---------------------------------------------- */

@@ -42,6 +42,16 @@ tighter bound that holds while `caller` is on the call stack).
 A function whose loops differ in number from its LOOP_BOUNDS entry stops the tool: a change to
 the code must be re-bounded by a reader, not by a guess. --survey lists every loop reached, with
 its source line, to help that reader.
+
+WHAT IT REFUSES (an indirect branch, which a static walk cannot follow):
+  - BLX, BX to any register but LR, and an ADD, MOV or LDR into PC;
+  - any write to LR but by BL (re-review 1, RI-1): libgcc's case-table helpers
+    (__gnu_thumb1_case_uqi, _sqi, _uhi, _shi, _si; a `switch` that GCC compiles to a jump table)
+    compute their return address into LR and return through BX LR, which would otherwise read
+    as an ordinary return to the instruction after the BL;
+  - a BL to one of those helpers, by name (the same fault, caught in the caller);
+  - data inside a function, before its last instruction (the case table follows the BL; a
+    literal pool after the last instruction is the only data a counted function may hold).
 """
 from __future__ import annotations
 
@@ -106,6 +116,7 @@ class Function:
     start: int
     end: int
     insns: list[Insn] = field(default_factory=list)
+    data: list[int] = field(default_factory=list)     # addresses objdump shows as .word etc.
 
 
 COND = {"eq", "ne", "cs", "cc", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt",
@@ -115,6 +126,9 @@ ONE = {"movs", "mov", "adds", "add", "subs", "sub", "cmp", "cmn", "ands", "orrs"
        "uxtb", "uxth", "sxtb", "sxth", "rev", "rev16", "revsh", "muls", "cpsid", "cpsie",
        "nop", "adr"}
 LOADSTORE = {"ldr", "ldrb", "ldrh", "ldrsb", "ldrsh", "str", "strb", "strh"}
+# Instructions whose first operand is read, not written: lr there is no write to lr.
+READS_FIRST = {"str", "strb", "strh", "cmp", "cmn", "tst", "bx", "blx", "push", "stm", "stmia"}
+CASE_HELPERS = "__gnu_thumb1_case_"
 
 
 def run(tool: str, *args: str) -> str:
@@ -195,12 +209,15 @@ def load(elf: str) -> dict[str, Function]:
     by_start = sorted(funcs.values(), key=lambda f: f.start)
     for line in run("objdump", "-d", "--no-show-raw-insn", elf).splitlines():
         m = re.match(r"\s*([0-9a-f]+):\s+(\S+)\s*(.*)$", line)
-        if not m or m[2].startswith("."):
+        if not m:
             continue
         addr = int(m[1], 16)
         for f in by_start:
             if f.start <= addr < f.end:
-                f.insns.append(Insn(addr, m[2], m[3]))
+                if m[2].startswith("."):
+                    f.data.append(addr)
+                else:
+                    f.insns.append(Insn(addr, m[2], m[3]))
                 break
     return funcs
 
@@ -249,12 +266,22 @@ class Bounder:
         insns = f.insns
         index = {i.addr: k for k, i in enumerate(insns)}
         leaders = {entry, f.start}
+        if insns and [a for a in f.data if a < insns[-1].addr]:
+            raise ValueError(f"data among {f.name}'s instructions at "
+                             f"{min(f.data):#x} (a case table?)")
         for k, i in enumerate(insns):
             b = base_op(i.op)
+            first = i.args.replace(" ", "").split(",")[0]
             if b == "blx" or (b == "bx" and i.args.strip() != "lr") \
-                    or (b in ("add", "mov") and i.args.replace(" ", "").startswith("pc,")) \
-                    or (b == "ldr" and i.args.replace(" ", "").startswith("pc,")):
+                    or (b in ("add", "mov") and first == "pc") \
+                    or (b == "ldr" and first == "pc"):
                 raise ValueError(f"an indirect branch at {i.addr:#x} in {f.name}")
+            if first == "lr" and b not in READS_FIRST:
+                raise ValueError(f"a write to lr at {i.addr:#x} in {f.name}, not by bl "
+                                 f"(a computed return)")
+            if b == "bl" and self.owner(target(i.args)).name.startswith(CASE_HELPERS):
+                raise ValueError(f"a call to {self.owner(target(i.args)).name} at "
+                                 f"{i.addr:#x} in {f.name}: a jump table")
             if b == "b" or is_cond_branch(i.op):
                 t = target(i.args)
                 if f.start <= t < f.end:

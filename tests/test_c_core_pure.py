@@ -9,6 +9,7 @@ on which they differ, and counts its vectors, so a generator that collapses fail
 from __future__ import annotations
 
 import ctypes
+import itertools
 import os
 import re
 import shutil
@@ -672,3 +673,28 @@ def test_the_report_step_formats_a_chunk_a_pass_and_frees_the_line_once_sent(cor
         assert line.phase == LINE_FORMATTED
     core.wlj_report_step(line.buf, REPORT_MAX_LEN)
     assert line.phase == LINE_IDLE
+
+
+def test_the_cheap_half_of_report_valid_is_the_fields_the_line_relies_on(core):
+    """wlj_report_fields_ok, which the policy half runs on every snapshot (re-review 1, RM-1):
+    why at most 63 and 0 while armed, each figure -1 or 0..9999 mV; on every invalid and valid
+    report vector, read back from the C struct; and wlj_report_valid is it and the rest."""
+    def want(r):
+        ok = lambda mv: -1 <= mv <= 9999
+        return (r.why <= 63 and not (r.armed and r.why) and ok(r.vbat_mv) and ok(r.pack_a_mv)
+                and ok(r.pack_b_mv))
+    n = refused = 0
+    for f in [*invalid_report_vectors(), *itertools.islice(
+            (report_fields(r) if not isinstance(r, dict) else r for r in report_vectors()), 5000)]:
+        try:
+            r = to_c_report(f)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        got = core.wlj_report_fields_ok(ctypes.byref(r))
+        assert got == want(r), f
+        if not got:
+            assert not core.wlj_report_valid(ctypes.byref(r), f.get("fw", "0").encode("ascii",
+                                                                                     "replace"))
+            refused += 1
+        n += 1
+    assert n > 5000 and refused > 50
