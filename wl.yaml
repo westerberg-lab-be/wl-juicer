@@ -80,14 +80,18 @@ status:
     more, 10 kOhm recommended (ruling R-L64), from a worst case at the box's 66 C
     interior limit held 0.15 V under wl-sync's 0.8 V V_IL with 86 mV to spare. Step 9g
     (ruling R-L63) hardened the battery path against what a power-path verification found:
-    Q1 is soft-started through an RC on its gate (switch-on inrush about 1.3 A, was 58-118 A;
-    off about 21 ms after the switch), the three P-FETs are now the Vishay SiR167DP (IDM
-    120 A, against a simulated plate-short peak of 78 A), and a Schottky from GND to each
-    fused pack node holds it near -1 V where it rang past the controller's -14 V; an ngspice
-    bench runs it before and after. Two residuals are named in spec Sec.14: the controller's
-    GATE pin goes past its -0.3 V absolute minimum in a plate short (the earlier sheet did
-    too), and without that pin's junction the event can latch until a fuse opens, through
-    feedthroughs with no published pulse rating. No PCB layout yet,
+    Q1 is soft-started through an RC on its gate (switch-on inrush about 1.3 A, was 58-85 A;
+    off about 20 ms after the switch), and a Schottky from GND to each fused pack node holds
+    it near -1 V where it rang past the controller's -14 V. Its fix round 1 (ruling R-L67)
+    chose the three P-FETs on the plate short rather than RDS(on): the Vishay SiRA01DP (IDM
+    150 A against a simulated peak of 97 A at 10 nH, junction at most 72 C from 66 C by
+    Vishay's RC networks), whose low gate charge keeps the rail highest and which recovers
+    where round 0's SiR167DP latched; and it added 1 kOhm in each controller's gate, cutting
+    the pin's below-ground current about tenfold. An ngspice bench runs it before and after.
+    Residuals named in spec Sec.14: at the controller's slow corner the rail still dips to
+    about 2.0 V, below its 2.5 V range, for microseconds (no candidate FET avoids it), and its
+    GATE pin goes past the -0.3 V absolute minimum (the earlier sheets did too); the evidence
+    that nothing latches is a behavioural model there. No PCB layout yet,
     nothing ordered, nothing built.
   next: >-
     The firmware's other hardware, C core, platform and flash tasks (Task 3 is deferred with the air sensor). Then the change-while-armed

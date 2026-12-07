@@ -23,8 +23,8 @@ Five stages, matching the brief's own step numbering:
      CTS Tusonix 4400-093LF, case = CHASSIS), lands on its own JST VH connector (J1 pack A,
      J3 pack B; J2 is deliberately vacant -- see _place_pack_inputs()), passes a 3 A MINI
      blade fuse (F2/F3, Littelfuse 0297003.WXNV), and is ideal-diode ORed onto VCELL by an
-     LTC4412HV + SiR167DP P-FET per pack (U4/Q2, U5/Q5). VCELL is the ORed rail. A DPDT
-     power switch (both poles in parallel) gates Q1, the VBAT-gating P-FET (SiR167DP), so
+     LTC4412HV + SiRA01DP P-FET per pack (U4/Q2, U5/Q5). VCELL is the ORed rail. A DPDT
+     power switch (both poles in parallel) gates Q1, the VBAT-gating P-FET (SiRA01DP), so
      the switch's contacts carry only gate current; since Step 9g it does so through an RC
      soft-start (PWR_SW -> 100k -> PWR_GATE, 100nF to VCELL, 10nF to VBAT), and a Schottky
      from GND holds each fused pack node (_place_power_path_protection()). VCELL, PWR_GATE,
@@ -109,10 +109,12 @@ FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"               # AO3401A (Q3)
 FOOTPRINT_TO92 = "Package_TO_SOT_THT:TO-92"                 # 2N3904, Q3's level shifter (Task
 # 5d) -- the same part and land as gen_juicer_drive.py's four bridge-gate shifters, so no new
 # BOM line; Package_TO_SOT_THT is already registered.
-FOOTPRINT_POWERPAK = "Package_SO:PowerPAK_SO-8_Single"       # SiR167DP (Q1, Q2, Q5) --
-# Step 9g (ruling R-L63): Vishay SiR167DP-T1-GE3 (76017, S18-0209-Rev. A), -30V, VGS +/-25V,
-# 9.3 mOhm max at VGS -4.5V, IDM -120 A at t = 100 us. Replaces Step 9e's SI4435DDY (IDM
-# -50 A), which a plate short drove to 55-78 A (hardware/spice/power_path.py). The stock
+FOOTPRINT_POWERPAK = "Package_SO:PowerPAK_SO-8_Single"       # SiRA01DP (Q1, Q2, Q5) --
+# Step 9g fix round 1 (ruling R-L67): Vishay SiRA01DP-T1-GE3 (75510, S17-1412-Rev. A), -30V,
+# VGS +16/-20V, 8.2 mOhm max at VGS -4.5V, IDM -150 A at t = 100 us, Ciss 3490 pF, Crss 70 pF.
+# Chosen on the plate short, not RDS(on): its low gate charge keeps VCELL highest through it
+# (hardware/spice/power_path.py --compare). Replaces round 0's SiR167DP and Step 9e's
+# SI4435DDY (IDM -50 A), which a plate short drove to 55-78 A. The stock
 # Transistor_FET:Si7141DP symbol carries this footprint and the same pinout (S 1-3, G 4,
 # D 5 = the drain pad). The pads are on the package's edge: hand-solderable with care.
 FOOTPRINT_SMC = "Diode_SMD:D_SMC"   # MBRS540T3G (D2, D3), onsemi MBRS540T3/D Rev. 13
@@ -172,7 +174,7 @@ ROW_PITCH = GRID(101.6)
 # Row 1 (Y=20.32): pack, DPDT switch, VBAT-gating FET -- no divider networks, small reach.
 X_J1, Y_J1 = GRID(20), GRID(20)          # J1: pack A connector (JST VH)
 X_SW1, Y_SW1 = GRID(76.2), GRID(20)      # SW1: DPDT slide switch
-X_Q1, Y_Q1 = GRID(132.08), GRID(20)      # Q1: SiR167DP, VBAT-gating pass FET
+X_Q1, Y_Q1 = GRID(132.08), GRID(20)      # Q1: SiRA01DP, VBAT-gating pass FET
 
 # Row 2: VBAT's own bulk/HF bank -- private row (3 caps in a line, reaches to +2*SAT_DX).
 Y_VBULK = GRID(1 * ROW_PITCH)
@@ -183,7 +185,7 @@ X_VBULK = GRID(20)
 # place and stays empty, as J2 does.
 Y_ROW3 = GRID(2 * ROW_PITCH)
 X_PSENSE, Y_PSENSE0 = GRID(60.96), Y_ROW3 + GRID(5.08)  # R1/R2 10k pack-sense tops (stacked)
-X_Q2, Y_Q2 = GRID(96.52), Y_ROW3         # Q2: SiR167DP, pack A's ideal-diode FET
+X_Q2, Y_Q2 = GRID(96.52), Y_ROW3         # Q2: SiRA01DP, pack A's ideal-diode FET
 X_J3, Y_J3 = GRID(132.08), Y_ROW3        # J3: pack B connector (JST VH)
 
 # Row 4: U1 (+5V) -- private row (own divider + CIN/COUT, reaches -2*SAT_DX to +3*SAT_DX).
@@ -404,7 +406,7 @@ def _place_pack_and_switch(sch, refs):
     position defines the node solidly -- unlike Q3's gate (_place_sensor_rail()), whose
     pull-up to VBAT is the OFF half of its level shifter (Task 5d).
 
-    Q1 (Vishay SiR167DP-T1-GE3, PowerPAK SO-8, P-channel; the stock Transistor_FET:Si7141DP
+    Q1 (Vishay SiRA01DP-T1-GE3, PowerPAK SO-8, P-channel; the stock Transistor_FET:Si7141DP
     symbol, pins S 1-3, G 4, D 5, read off the installed symbol): carries VCELL->VBAT's real
     current. Source=VCELL, Drain=VBAT, Gate=PWR_GATE -- since Step 9g SW1's PWR_SW reaches
     the gate only through the soft-start's 100k (_place_power_path_protection()). Not
@@ -415,11 +417,11 @@ def _place_pack_and_switch(sch, refs):
     wl-shook/docs/superpowers/plans/2026-08-13-wl-shook.md before adopting this topology).
     STEP 9e replaced the IRF9540N: its 117 mOhm is specified only at VGS -10V, and at
     VGS = -VCELL the dose-sag arithmetic broke the 6.4V torque floor at VBAT_OFF_MV 6550.
-    STEP 9g replaced the SI4435DDY (IDM -50 A) with the SiR167DP: VDS -30V, VGS +/-25V,
-    RDS(on) 9.3 max mOhm at -4.5V, IDM -120 A at t = 100 us (Vishay 76017, S18-0209-Rev. A).
-    Hard-switched by SW1, Q1 charged VBAT's bulk at 63-85 A on every switch-on (SI4435DDY;
-    118 A with the SiR167DP's lower RDS(on)); the soft-start holds it to ~1.3 A
-    (hardware/spice/power_path.py).
+    STEP 9g replaced the SI4435DDY (IDM -50 A) with the SiR167DP, and its fix round 1 (ruling
+    R-L67) the SiR167DP with the SiRA01DP: VDS -30V, VGS +16/-20V, RDS(on) 8.2 max mOhm at
+    -4.5V, IDM -150 A at t = 100 us (Vishay 75510, S17-1412-Rev. A). Hard-switched by SW1, Q1
+    charged VBAT's bulk at 63-85 A on every switch-on (SI4435DDY; ~118 A estimated with the
+    SiR167DP's lower RDS(on)); the soft-start holds it to ~1.3 A (hardware/spice/power_path.py).
 
     PWR_SW is a real net, deliberately not a contract net.
     """
@@ -441,7 +443,7 @@ def _place_pack_and_switch(sch, refs):
         sch.label(net, x, y)
 
     q1_ref = sch.next_ref("Q")
-    q1_pins = sch.place("Transistor_FET", "Si7141DP", q1_ref, "SIR167DP-T1-GE3", X_Q1, Y_Q1,
+    q1_pins = sch.place("Transistor_FET", "Si7141DP", q1_ref, "SIRA01DP-T1-GE3", X_Q1, Y_Q1,
                         footprint=FOOTPRINT_POWERPAK)
     q1_map = {"1": "VCELL", "2": "VCELL", "3": "VCELL", "4": "PWR_GATE",          # S S S G
               "5": "VBAT"}                                                         # D (pad)
@@ -478,10 +480,11 @@ def _place_pack_and_switch(sch, refs):
 
 
 def place_powerpak_pfet(sch, ref, x, y, gate, source, drain):
-    """One SiR167DP-T1-GE3 (P-channel, PowerPAK SO-8), placed as the stock
-    Transistor_FET:Si7141DP symbol (S 1-3, G 4, D 5 -- the SiR167DP's own pinout, Vishay
-    76017 p.1: S 1-3, G 4, D 5-8 and the pad; read off the installed symbol). Step 9g."""
-    pins = sch.place("Transistor_FET", "Si7141DP", ref, "SIR167DP-T1-GE3", x, y,
+    """One SiRA01DP-T1-GE3 (P-channel, PowerPAK SO-8), placed as the stock
+    Transistor_FET:Si7141DP symbol (S 1-3, G 4, D 5 -- the SiRA01DP's own pinout, Vishay
+    75510 p.1: S 1-3, G 4, D 5-8 and the pad; read off the installed symbol). Step 9g; the
+    part since fix round 1 (ruling R-L67)."""
+    pins = sch.place("Transistor_FET", "Si7141DP", ref, "SIRA01DP-T1-GE3", x, y,
                      footprint=FOOTPRINT_POWERPAK)
     pmap = {"1": source, "2": source, "3": source, "4": gate, "5": drain}
     for num, net in pmap.items():
@@ -504,9 +507,10 @@ def _place_pack_inputs(sch, refs):
       fused pack node, so a blown fuse or absent pack reads ~0). Same role as VBAT_SENSE's
       10k: a short on the cross-sheet net is limited to <= 0.85mA. The sensors sheet's
       20k/10k + 100nF completes an exact 1/4 divider (supervisor's VBAT_ADC_DIVIDER = 4).
-    - Q2: pack A's ideal-diode FET, SiR167DP (Step 9g): D = PACK_A (body diode PACK_A -> VCELL, so
+    - Q2: pack A's ideal-diode FET, SiRA01DP (Step 9g fix round 1): D = PACK_A (body diode PACK_A -> VCELL, so
       it conducts before the controller wakes -- LTC4412HV datasheet, Operation), S = VCELL,
-      G = PACK_A_GATE (U4, _place_pack_entry()).
+      G = PACK_A_FET_G, which reaches U4's GATE (PACK_A_GATE, _place_pack_entry()) through
+      the 1k of _place_power_path_protection() (Step 9g fix round 1, ruling R-L67).
 
     The SENSE taps' 100nF filter caps and the rest of each pack's entry are placed at the
     END of build() by _place_pack_entry().
@@ -528,7 +532,8 @@ def _place_pack_inputs(sch, refs):
                    "PACK_B_SENSE", footprint=FOOTPRINT_R)
 
     q2_ref = sch.next_ref("Q")
-    place_powerpak_pfet(sch, q2_ref, X_Q2, Y_Q2, gate="PACK_A_GATE", source="VCELL", drain="PACK_A")
+    place_powerpak_pfet(sch, q2_ref, X_Q2, Y_Q2, gate="PACK_A_FET_G", source="VCELL",
+                        drain="PACK_A")
 
     refs["j3"] = j3_ref
     refs["pack_sense_r"] = [r_sa, r_sb]
@@ -550,7 +555,7 @@ def _place_pack_entry(sch, refs):
       no revision letter printed): VIN 1 = PACK_x, GND 2, CTL 3 = GND (always on), STAT 4 NC,
       GATE 5 = PACK_x_GATE, SENSE 6 = VCELL. Linear: gate pulled down by a 50uA sink, clamped
       6.3/7/7.7V below the higher of VIN and SENSE; no charge pump, no oscillator. VFR and VRTO
-      10/20/32mV; tG(OFF) 13 typ / 22 max us at CGATE 1nF (SiR167DP Ciss 4.38nF). "Load
+      10/20/32mV; tG(OFF) 13 typ / 22 max us at CGATE 1nF (SiRA01DP Ciss 3.49nF). "Load
       sharing between two or more batteries" is a use its Applications Information names.
       (Footer "sn4412hv 4412hvfs"; its text is identical to the RS-hosted copy first read.)
     - Q5: pack B's FET (pack A's, Q2, is in the old charger slot).
@@ -573,8 +578,8 @@ def _place_pack_entry(sch, refs):
       nets drives.
     """
     q5_ref = sch.next_ref("Q")
-    place_powerpak_pfet(sch, q5_ref, X_PACK_Q, Y_ROW_PACK_B, gate="PACK_B_GATE", source="VCELL",
-                    drain="PACK_B")
+    place_powerpak_pfet(sch, q5_ref, X_PACK_Q, Y_ROW_PACK_B, gate="PACK_B_FET_G", source="VCELL",
+                        drain="PACK_B")
 
     u_refs = []
     for row_y, pack in ((Y_ROW_PACK_A, "A"), (Y_ROW_PACK_B, "B")):
@@ -648,29 +653,41 @@ def _place_pack_entry(sch, refs):
 
 def _place_power_path_protection(sch, refs):
     """Step 9g (ruling R-L63), placed at the END of build() so no earlier reference on this
-    sheet moves. Order: the soft-start R, its two caps, D (pack A), D (pack B). Every value
+    sheet moves. Order: the soft-start R, its two caps, D (pack A), D (pack B), and (fix round
+    1) the gate series R for pack A, then pack B. Every value
     below is simulated in hardware/spice/power_path.py, whose SHEET is checked against this
     netlist by tests/test_power_path.py.
 
     (a) Q1's gate soft-start. PWR_SW -- 100k -- PWR_GATE; 100nF PWR_GATE->VCELL (gate-source)
         and 10nF PWR_GATE->VBAT (gate-drain). Switch-on: the gate falls through 100k; once Q1
         conducts, the 10nF's Miller feedback sets VBAT's slew to ~(VCELL - 2.5V)/(100k x
-        10.5nF), and the bulk's charging current to ~1.3 A peak (was 63-118 A). The external
-        caps dominate the FET's own (Ciss 4.38nF, Crss 0.46nF at -15V), so the timing does not
+        10.5nF), and the bulk's charging current to ~1.3 A peak (hard-switched it was 63-85 A
+        with the SI4435DDY in the verification, ~118 A estimated with the SiR167DP). The external
+        caps dominate the FET's own (Ciss 3.49nF, Crss 70pF at -15V), so the timing does not
         ride on the FET's spread. Hot-plug with SW1 already ON: the 100nF to VCELL carries the
         gate up with the arriving pack (VGS starts near 0, not -8.4V), and the same ramp
-        follows. Switch-off (SW1 to OFF ties PWR_SW to VCELL): ~19ms to cut the load, Q1
-        dissipating at most ~6 W and ~13 mJ -- far inside the SiR167DP's single-pulse rating
-        (~50 W at 10 ms). Nothing depends on a fast switch-off: the supervisor's revs counter
+        follows. Switch-off (SW1 to OFF ties PWR_SW to VCELL): ~20ms to cut the load, Q1
+        dissipating at most ~6 W and ~11 mJ -- a constant 6 W for 20 ms would take the
+        SiRA01DP's junction from 66C to ~87C by Vishay's RC networks (power_path.latch_tj()). Nothing depends on a fast switch-off: the supervisor's revs counter
         is persisted every 100 revs whatever the power-down's speed, and a slow sag is the
         "brown-out deep enough to reset" case spec Sec.12 already calls safe. Caps 50V X7R:
-        VGS swings to ~-13V on a hot-plug. Value strings name the rating.
+        VGS(Q1) reaches -8.3V (power_path.py, every case). Value strings name the rating.
     (c) GND -> PACK_x Schottky, onsemi MBRS540T3G (40V, 5A, IFSM 190A, SMC; MBRS540T3/D Rev.
         13, February 2026): anode GND, cathode the fused pack node. When the ideal-diode FET
         turns off in a plate short, the lead's current (up to ~35 A at 2uH) has a path, and
         PACK_x stays above about -0.8V instead of ringing to -14.6V, past the LTC4412HV's
-        -14V VIN limit. Leakage at 8.4V: <= ~50 uA at 25C (Figure 4), beside the sense
-        string's 210 uA.
+        -14V VIN limit. Leakage at 8.4V (Figure 4): ~60 uA at 25C, ~0.5-0.7 mA per diode at
+        the 66C interior, ~4-5 mA at 100C -- a drain on the pack only while the box is warm,
+        and it holds an empty slot's PACK_x nearer 0V (the empty-slot reading only gains).
+        Place each at its pack node, beside U4/U5's VIN and the FET's drain, with a short GND
+        return: the bench gives it no inductance (main plan Task 12).
+    (d) 1k in series from each LTC4412HV's GATE pin (PACK_x_GATE) to its FET's gate
+        (PACK_x_FET_G), Step 9g fix round 1 (ruling R-L67, review I-5). In a plate short the
+        rail collapses below the controller's 2.5V range and the FET's own gate charge drags
+        the pin below its -0.3V absolute minimum; the 1k cuts the current that pulls out of
+        the pin by about ten times (it cannot hold the voltage -- nothing that leaks can, see
+        below) and adds no leakage to GND, so IG(SRC) and the reverse-current figure stand.
+        The numbers, with and without it, are in spec Sec.14 and power_path.py.
     No clamp is added on PACK_x_GATE: see power_path.py's docstring (leakage past IG(SRC)
     would void the reverse-current figure).
     """
@@ -686,8 +703,16 @@ def _place_power_path_protection(sch, refs):
         d_refs.append(two_pin(sch, "Device", "D_Schottky", "D", "MBRS540T3G",
                               X_SK + k * SAT_DX, Y_ROW_PROTECT, f"PACK_{pack}", "GND",
                               footprint=FOOTPRINT_SMC))
+    # (d) Step 9g fix round 1 (ruling R-L67, review I-5): 1k from each LTC4412HV GATE pin
+    # (PACK_x_GATE) to its FET's gate (PACK_x_FET_G).
+    rg_refs = []
+    for k, pack in enumerate(("A", "B")):
+        rg_refs.append(two_pin(sch, "Device", "R", "R", "1k", X_SK + (2 + k) * SAT_DX,
+                               Y_ROW_PROTECT, f"PACK_{pack}_GATE", f"PACK_{pack}_FET_G",
+                               footprint=FOOTPRINT_R))
     refs["q1_soft_start"] = [r_ss, c_gs, c_gd]
     refs["pack_schottky"] = d_refs
+    refs["gate_series_r"] = rg_refs
 
 
 def _place_linear_rails(sch, refs):
@@ -1125,7 +1150,7 @@ def _place_annotations(sch):
         "no charge interlock on this board. Each pack conductor enters through a feedthrough capacitor",
         "in the enclosure wall (FL1-FL4, case = CHASSIS): 4 x 10nF from the 0V system to CHASSIS at RF,",
         "no DC path -- the single DC reference is still the 1M || 10nF below (NOTE6). Then a 3 A fuse",
-        "(F2/F3) and an LTC4412HV ideal diode (U4/Q2, U5/Q5; SiR167DP since Step 9g) per pack onto VCELL,",
+        "(F2/F3) and an LTC4412HV ideal diode (U4/Q2, U5/Q5; SiRA01DP since Step 9g) per pack onto VCELL,",
         "with a Schottky from GND on each fused pack node (NOTE9). J2 is vacant by design.",
         "PACKS MUST HAVE NO USB OR OTHER PORT besides the NP-F terminals (spec Sec.7.3): a cable in a",
         "seated pack's port bonds this board's 0V to whatever is on the other end -- the failure",
@@ -1145,8 +1170,8 @@ def _place_annotations(sch):
         "between doses, when the drive",
         "holds 50 % (2 x 0.348A). A dose adds dV_dose = 0.664A x ~204mOhm = 135mV: pack + plate +",
         "wiring ~100mOhm (assumed, unmeasured for NP-F), fuse 33.75mOhm typ, ideal-diode FET <= 35mOhm,",
-        "Q1 <= 35mOhm (Step 9e's SI4435DDY at VGS -4.5V). KEPT AS A BOUND since Step 9g: the SiR167DP",
-        "is <= 9.3mOhm, which makes it ~101mV; the 135mV the firmware budgets is not lowered.",
+        "Q1 <= 35mOhm (Step 9e's SI4435DDY at VGS -4.5V). KEPT AS A BOUND since Step 9g: the SiRA01DP",
+        "is <= 8.2mOhm, which makes it ~100mV; the 135mV the firmware budgets is not lowered.",
         "6.70V - 0.135V = 6.565V >= the 6.4V torque floor;",
         "the 165mV left covers ~5mV warm and the reading's own error, 143.9mV worst case at <=40C, <=1000h",
         "(hardware/part-selection.md Sec.10.6), which is why F-R17 raised the floor from 6.55V.",
@@ -1224,13 +1249,15 @@ def _place_annotations(sch):
     note_block(sch, [
         "POWER-PATH PROTECTION (Step 9g, ruling R-L63; the row above; hardware/spice/power_path.py).",
         "Q1's gate is soft-started: PWR_SW -> 100k -> PWR_GATE, 100nF to VCELL, 10nF to VBAT. Switch-on",
-        "inrush ~1.3A (63-118A hard-switched); switch-off takes ~21ms, and nothing depends on it being fast.",
-        "Q1, Q2, Q5 are SiR167DP (IDM -120A at 100us): a short across the supplying pack's plate feeds",
-        "VBAT's bulk backwards through Q1 and the ideal-diode FET at up to ~78A for tens of us before the",
-        "LTC4412HV turns the FET off; the SI4435DDY's IDM was 50A. A Schottky (MBRS540T3G) from GND on",
-        "each fused pack node gives the lead's current a path at turn-off: PACK_x stays above ~-0.8V,",
-        "not -14.6V (LTC4412HV VIN abs min -14V). In that event the LTC4412HV's GATE pin is pulled",
-        "below its -0.3V abs min by the FET's own gate charge; see the bench's docstring.",
+        "inrush ~1.3A (63-85A hard-switched); switch-off takes ~20ms, and nothing depends on it being fast.",
+        "Q1, Q2, Q5 are SiRA01DP (IDM -150A at 100us): a short across the supplying pack's plate feeds",
+        "VBAT's bulk backwards through Q1 and the ideal-diode FET at up to ~97A (10nH lead; 78A at",
+        "0.1uH) for tens of us before the LTC4412HV turns the FET off; the SI4435DDY's IDM was 50A.",
+        "A Schottky (MBRS540T3G) from GND on each fused pack node gives the lead's current a path at",
+        "turn-off: PACK_x stays above ~-0.8V, not -14.6V (LTC4412HV VIN abs min -14V). In that event",
+        "VCELL dips below the LTC4412HV's 2.5V range at its slow corner and the GATE pin is pulled",
+        "below its -0.3V abs min by the FET's own gate charge; the 1k in each gate (R15, R16) cuts",
+        "the pin current ~10x. Spec Sec.14; the bench's docstring.",
     ], X_NOTE, Y_NOTE9)
 
 

@@ -4,15 +4,18 @@ WHY THIS FILE EXISTS. The power-path verification of 2026-12-06 (ngspice, Vishay
 SI4435DDY model, a behavioural LTC4412HV) found three things the sheet could not show:
 
   * SW1 hard-switched Q1's gate, so every switch-on charged VBAT's bulk through Q1 at
-    63-118 A, at or past the FET's pulsed rating (IMPORTANT-2);
+    63-85 A, at or past the SI4435DDY's pulsed rating (IMPORTANT-2; ~118 A estimated for a
+    hard-switched SiR167DP);
   * a short across the supplying pack's plate fed 55-78 A backwards through its ideal-diode
     FET and Q1 for 10-120 us, past the SI4435DDY's IDM of 50 A (IMPORTANT-1);
   * at 2 uH of pack lead the same event rang PACK_x to -14.6 V, past the LTC4412HV's -14 V
     VIN limit (Minor-3).
 
 Step 9g answers them with (a) an RC soft-start on Q1's gate (series R from SW1, C to the
-source, C to the drain), (b) the three P-FETs changed to the Vishay SiR167DP (IDM -120 A at
-100 us, PowerPAK SO-8) and (c) a Schottky from GND to each fused pack node. These checks
+source, C to the drain), (b) the three P-FETs changed to the Vishay SiRA01DP (IDM -150 A at
+100 us, PowerPAK SO-8; fix round 1, ruling R-L67, replaced round 0's SiR167DP) and (c) a
+Schottky from GND to each fused pack node; fix round 1 added (d) 1k in series from each
+LTC4412HV GATE to its FET's gate. These checks
 read connectivity with test_netlist.build_graph() (the house idiom: a net is every pin
 carrying the same global label) and find every part by its role, not its reference, so a
 renumbering cannot make them check the wrong part. The waveforms are
@@ -31,7 +34,7 @@ if str(REPO_ROOT) not in sys.path:
 from tests.test_netlist import SHEETS, _symbol_blocks, build_graph  # noqa: E402
 
 FET_LIB = "Transistor_FET:Si7141DP"      # stock P-channel PowerPAK SO-8: S 1-3, G 4, D 5
-FET_VALUE = "SIR167DP-T1-GE3"
+FET_VALUE = "SIRA01DP-T1-GE3"           # fix round 1 (ruling R-L67); was SIR167DP-T1-GE3
 FET_FOOTPRINT = "Package_SO:PowerPAK_SO-8_Single"
 SCHOTTKY_LIB = "Device:D_Schottky"       # 1 = K, 2 = A
 SCHOTTKY_VALUE = "MBRS540T3G"
@@ -79,7 +82,7 @@ def _fet_nets(g, ref):
     return {"S": g.pin_net[(ref, "1")], "G": g.pin_net[(ref, "4")], "D": g.pin_net[(ref, "5")]}
 
 
-def test_the_three_power_path_fets_are_the_sir167dp(graph, props):
+def test_the_three_power_path_fets_are_the_sira01dp(graph, props):
     fets = _fets(graph)
     assert len(fets) == 3, f"expected Q1 and two ideal-diode FETs on VCELL, found {fets}"
     for ref in fets:
@@ -91,14 +94,15 @@ def test_the_three_power_path_fets_are_the_sir167dp(graph, props):
 
 def test_each_fet_sits_the_right_way_round(graph):
     """Q1: S = VCELL, D = VBAT. Each ideal-diode FET: S = VCELL, D = its fused pack node,
-    G = its LTC4412HV's GATE -- the body diode conducts pack -> VCELL (Step 9e)."""
+    G = PACK_x_FET_G, its controller's GATE through the series 1k (fix round 1) -- the body
+    diode conducts pack -> VCELL (Step 9e)."""
     roles = {}
     for ref in _fets(graph):
         n = _fet_nets(graph, ref)
         assert n["S"] == "VCELL", (ref, n)
         assert all(graph.pin_net[(ref, p)] == "VCELL" for p in ("1", "2", "3")), ref
         roles[n["D"]] = n["G"]
-    assert roles == {"VBAT": "PWR_GATE", "PACK_A": "PACK_A_GATE", "PACK_B": "PACK_B_GATE"}, roles
+    assert roles == {"VBAT": "PWR_GATE", "PACK_A": "PACK_A_FET_G", "PACK_B": "PACK_B_FET_G"}, roles
 
 
 def test_q1s_gate_is_soft_started_through_its_own_rc(graph, props):
@@ -118,8 +122,8 @@ def test_q1s_gate_is_soft_started_through_its_own_rc(graph, props):
 
 
 def test_the_soft_start_caps_are_rated_for_the_rail(props, graph):
-    """Both caps see up to VCELL (8.45 V) and, in a plate short, VGS swings to about
-    -13 V: rated 50 V, X7R, the house small-cap footprint."""
+    """Both caps see up to VCELL (8.45 V), and VGS(Q1) reaches -8.3 V (power_path.py, every
+    case): rated 50 V, X7R, the house small-cap footprint."""
     for a, b in (("PWR_GATE", "VCELL"), ("PWR_GATE", "VBAT")):
         (ref,) = _two_pin_between(graph, a, b, "Device:C")
         assert "50V" in props[ref]["Value"], (ref, props[ref]["Value"])
@@ -138,14 +142,23 @@ def test_each_pack_node_has_its_surge_schottky_to_gnd(graph, props, pack):
     assert props[ref]["Footprint"] == SCHOTTKY_FOOTPRINT, props[ref]["Footprint"]
 
 
-def test_nothing_else_joins_the_ltc4412_gate_nets(graph):
-    """Each PACK_x_GATE is the controller's GATE pin and its FET's gate, nothing else: the
-    datasheet's guarantees (VG(OFF) at -5 uA, IG(SRC) of 1 uA minimum) assume no other
-    leakage path on it, which is why no external gate clamp was added (power_path.py)."""
-    for pack in ("PACK_A", "PACK_B"):
-        refs = _parts_on(graph, f"{pack}_GATE")
-        libs = sorted(graph.lib_id[r] for r in refs)
-        assert libs == ["Power_Management:LTC4412xS6", FET_LIB], (pack, refs, libs)
+@pytest.mark.parametrize("pack", ["PACK_A", "PACK_B"])
+def test_each_ltc4412_gate_reaches_its_fet_through_1k_and_nothing_else(graph, props, pack):
+    """Fix round 1 (ruling R-L67, review I-5): PACK_x_GATE is the controller's GATE pin and
+    one 1k, nothing else; PACK_x_FET_G is that 1k and the FET's gate, nothing else. The 1k
+    limits the current a collapsing rail pulls out of the pin below GND; it adds no leakage
+    to GND, and the data sheet's guarantees (VG(OFF) at -5 uA, IG(SRC) of 1 uA minimum)
+    assume none, which is why there is still no clamp (power_path.py)."""
+    on_pin = _parts_on(graph, f"{pack}_GATE")
+    on_fet = _parts_on(graph, f"{pack}_FET_G")
+    (r,) = _two_pin_between(graph, f"{pack}_GATE", f"{pack}_FET_G", "Device:R")
+    assert props[r]["Value"] == "1k", props[r]["Value"]
+    assert sorted(graph.lib_id[x] for x in on_pin) == ["Device:R", "Power_Management:LTC4412xS6"], on_pin
+    assert sorted(graph.lib_id[x] for x in on_fet) == ["Device:R", FET_LIB], on_fet
+    (u,) = [x for x in on_pin if x != r]
+    assert graph.pin_net[(u, "5")] == f"{pack}_GATE", "the controller's GATE is pin 5"
+    (q,) = [x for x in on_fet if x != r]
+    assert graph.pin_net[(q, "4")] == f"{pack}_FET_G", "the FET's gate is pin 4"
 
 
 def test_the_spice_bench_takes_its_values_from_the_sheet(graph, props):

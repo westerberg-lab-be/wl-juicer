@@ -1365,7 +1365,7 @@ _MCU_PIN_MAP = {
     "21": "QUEUE_OVERFLOW_CLR_N_MCU",   # PB2
     # RULING F-R18 (Task 8 review 1, I-1): CFG_PULSE_MCU moved off PB11 (pad 23). The
     # system-memory boot loader makes PB11 I2C2_SDA, "open-drain pull-up mode" (AN2606 Rev 71
-    # Table 106, p.257); RPU 25-55k (DS12991 Table 48) against R98's 100k holds the pin at
+    # Table 106, p.257); RPU 25-55k (DS12991 Table 48) against R100's 100k holds the pin at
     # 2.05-2.80V, a guaranteed HCT HIGH, so CFG_PULSE went LOW and the witness read "armed,
     # healthy, idle" with no firmware running. PB12 (pad 24, FT_a, Table 12) is not in
     # Table 106. Rule (hardware/mcu/stm32g030c8_pins.json "rules"): no MCU output whose idle

@@ -1,0 +1,36 @@
+* SiR1309DP PROXY -- NOT A MAKER'S MODEL. Vishay publishes no SPICE model for the SiR1309DP
+* (its design-tools page, vishay.com/en/product/63177/tab/designtools-ppg/, fetched 2026-12-07,
+* lists none). This is vishay_sir167dp.lib (Vishay's SiR167DP model) scaled to the SiR1309DP's
+* data sheet (Vishay 63177) typicals, for ruling R-L67's comparison only:
+*   channel width x 0.715 and R1 / 0.715 (RDS(on) max at -4.5 V 13.0 vs 9.3 mOhm);
+*   CGS x 0.742 (Ciss 3250 vs 4380 pF); CGD and M2's width x 0.815 (Crss 375 vs 460 pF);
+*   RG 2.2 ohm (typical Rg; 1.6 in the SiR167DP); body diode area x 0.715. Threshold,
+*   transconductance shape and the diode's parameters are the SiR167DP's.
+* It can rank the SiR1309DP; it cannot qualify it (no part is chosen on a proxy).
+.SUBCKT SiR1309DP_PROXY D G S 
+M1 3 GX S S PMOS_P1309 W= 7296923u L= 0.30u 
+M2 S GX S D NMOS_P1309 W= 8315217u L= 0.22u 
+R1 D 3 4.459e-03 tc1=4.355e-03 tc2=1.014e-05
+CGS GX S 2.403e-09 
+CGD GX D 2.240e-10 
+RG G GY 2.2 
+RTCV 100 S 1e6 tc1=1.018e-05 tc2=-1.153e-07
+ETCV GY GX 100 200 1 
+ITCV S 100 1u 
+VTCV 200 S 1 
+DBD D S DBD_P1309 area=7.297
+************************************************* 
+.MODEL PMOS_P1309 PMOS ( LEVEL = 3 TOX = 6.5e-8 
++ RS = 0 KP = 2.556e-06 NSUB = 1.506e+16 
++ KAPPA = 3.081e-03 NFS = 1.001e+11 
++ LD = 0 IS = 0 TPG = -1    )
+************************************************* 
+.MODEL NMOS_P1309 NMOS ( LEVEL = 3 TOX = 6.5e-8 
++NSUB = 1.487e+16 IS = 0 TPG = -1    )
+************************************************* 
+.MODEL DBD_P1309 D ( 
++FC = 0.1 TT = 5e-8 TNOM = 25 BV = 31
++RS = 1.508e-02 N = 1.055e+00 IS = 2.192e-12 
++EG = 1.253e+00 XTI = -4.669e+00 TRS1 = 9.237e-04
++CJO = 3.295e-11 VJ = 1.232e+00 M = 6.008e-01 ) 
+.ENDS 

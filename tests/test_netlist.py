@@ -44,7 +44,7 @@ only as honest as its model:
     are a channel that conducts, so the walk crosses between them in either direction, as
     it would a passive part. Step 9g added this: the stock IRF7404 symbol it replaced on
     the power path marked its gate passive, so its channel was walked by accident; the
-    SiR167DP's symbol (Si7141DP) marks the gate an input, as every other transistor here
+    power-path FETs' symbol (Si7141DP) marks the gate an input, as every other transistor here
     does, and without this rule `VCELL` silently left the walk. The rule only adds edges,
     so it cannot hide a path.
   * Traversal is CUT at the power rails, and at `ARM_SW` and `CFG_PULSE_MCU`. Those two

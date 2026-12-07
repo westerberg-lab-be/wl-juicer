@@ -321,7 +321,7 @@ def test_the_two_loops_have_separate_return_nets(graph):
 #   CDSOD323-T08L (Bourns REV. 04/25/23, note 3 and the band): 1 cathode, 2 anode.
 #   TLP291 (Toshiba 2014-09-22, p.1): 1 LED anode, 2 LED cathode, 3 emitter, 4 collector.
 # A clamp or TVS conducts from the return to the line only when the line goes below the
-# shell; the input LED conducts from R16 to its return; the witness transistor sinks the
+# shell; the input LED conducts from R18 to its return; the witness transistor sinks the
 # line (collector) to its return (emitter).
 # ---------------------------------------------------------------------------------------
 ORIENTATION = {

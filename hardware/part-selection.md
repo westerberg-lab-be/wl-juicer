@@ -732,7 +732,7 @@ Pads 33 and 34 are printed "PA11 [PA9]" and "PA12 [PA10]" in Table 12, p.34.
   field in `hardware/mcu/stm32g030c8_pins.json`.
 - **`CFG_PULSE_MCU` moved from PB11 to PB12** (ruling F-R18; Task 8 review 1, I-1).
   - In the loader PB11 is I2C2_SDA with a pull-up. RPU is 25–55 kΩ (DS12991 Table 48). Against
-    R98's 100 kΩ to GND that holds the pin at 2.05–2.80 V over +3V3's corners, which is above
+    R100's 100 kΩ to GND that holds the pin at 2.05–2.80 V over +3V3's corners, which is above
     HCT's 2.0 V VIH.
   - So `CFG_PULSE` went LOW, and with ARM LOW the witness read LOW: "armed, healthy, idle",
     with no firmware running.
@@ -785,7 +785,7 @@ So PB0 (`ARM_SW_MCU`) floats from power-on, during NRST, and until firmware driv
 
 The result is disarmed. `tests/test_supervisor_sheet.py` pins all of it, including the
 reset-state field in the JSON. `CFG_PULSE_MCU` (PB12 since F-R18) and `QUEUE_OVERFLOW_CLR_N_MCU`
-(PB2) behave the same way: one stage each, held idle by R98 and R96, idling safe.
+(PB2) behave the same way: one stage each, held idle by R100 and R98, idling safe.
 
 **In the boot loader too.** The loader configures only the pins in AN2606 Table 106 (§10.3).
 PB0, PB1, PB2, PB12, PA11 and PA12 are not among them, so they stay analog with no pull there,
@@ -794,7 +794,7 @@ the first programming. Parent §12 has the bring-up row that checks it on the fi
 
 ### 10.5 The VBAT string: 0.1 % parts (Jake, 2026-11-07)
 
-R12 (power sheet, 10k), R92 (20k) and R93 (10k) are now Value `10k 0.1% 25ppm`,
+R12 (power sheet, 10k), R94 (20k) and R95 (10k) are now Value `10k 0.1% 25ppm`,
 `20k 0.1% 25ppm` and `10k 0.1% 25ppm`. DigiKey API, 2026-12-06:
 
 | MPN | Description | Stock | Unit price (qty 1) |
@@ -835,9 +835,10 @@ is accepted. `_place_pack_sense()` records the decision.
   per-brand row now logs usable Ah down to 6.70 V, which prices it.
 - The 135 mV is still the assumption it was (parent §5.4). Its main term, 100 mΩ for pack,
   plate and wiring, is unmeasured. If §12 measures more, the threshold has to move again.
-- Since Step 9g (ruling R-L63) the three power-path FETs are the SiR167DP, ≤ 9.3 mΩ at
-  −4.5 V against the SI4435DDY's 35 mΩ (§12 below). The same conditions give ~101 mV; parent
-  §5.4 keeps 135 mV as a bound, so nothing below moves. The SI4435DDY terms below are history.
+- Since Step 9g fix round 1 (ruling R-L67) the three power-path FETs are the SiRA01DP,
+  ≤ 8.2 mΩ at −4.5 V against the SI4435DDY's 35 mΩ (§12 below; round 0's SiR167DP was
+  ≤ 9.3 mΩ). The same conditions give ~100 mV; parent §5.4 keeps 135 mV as a bound, so nothing
+  below moves. The SI4435DDY terms below are history.
 
 The text below is the analysis as escalated, at 6.55 V.
 
@@ -934,8 +935,8 @@ measures it per brand.
 
 Built on the sensors sheet: `gen_juicer_sensors.py` `_place_status_link()` and
 `_place_tube_reset()`. The refdes on the sheet as generated today are U57 (isolator), C101 and C102
-(its decoupling; C102, on VCC2, is 1 µF), J12 (M8), R111 (TXD series), D10 (BAT54C) and D11
-(TPD2E1B06) (the panel-pin protection, fix round 1 and re-review 1), and R112, C103, SW7 and R113 (button); refdes move whenever parts are
+(its decoupling; C102, on VCC2, is 1 µF), J12 (M8), R113 (TXD series), D10 (BAT54C) and D11
+(TPD2E1B06) (the panel-pin protection, fix round 1 and re-review 1), and R114, C103, SW7 and R115 (button); refdes move whenever parts are
 added, so find them by symbol. DigiKey stock and prices are from the DigiKey API on 2026-12-06 (US, USD).
 
 ### 11.1 The isolator: TI ISO7710DWR
@@ -997,7 +998,7 @@ interface note says so).
 
 **Barrier on the board.** §5.6 gives CLR and CPG of 8 mm for DW. The isolation and the ≈ 0.4 pF
 CIO hold only if no copper on any layer bridges between U57's pin rows, and the GND_ISO island
-(U57 side 2, C102, D10, D11, R111, J12 pads 1–3) stays ≥ 8 mm from side-1 copper with the inner
+(U57 side 2, C102, D10, D11, R113, J12 pads 1–3) stays ≥ 8 mm from side-1 copper with the inner
 planes cut back under it: a GND plane under the island adds tens of pF from the computer's earth
 to the box's 0 V (2 cm² over 0.2 mm of prepreg is ≈ 39 pF). Parent §7.5 ISO-KO; main plan
 Task 12. (J12's own footprint leaves ≈ 1.0 mm between its SH pads, on CHASSIS, and pads 1 and 3;
@@ -1195,57 +1196,97 @@ The kicad-happy datasheets skill was loaded; its extraction pipeline (`plan_extr
 not run. Each PDF was read directly (`pdftotext`, and `pdftoppm` for the two image-only Amphenol
 drawings and the BAT54's Fig 1), and every figure above is quoted from the page cited.
 
-## 12. The battery power path, hardened (Step 9g, ruling R-L63)
+## 12. The battery power path, hardened (Step 9g, rulings R-L63 and R-L67)
 
 Built on the power sheet: `gen_juicer_power.py` (Q1, `place_powerpak_pfet()` for the two
 ideal-diode FETs, `_place_power_path_protection()`). As generated today the new parts are R14,
-C29, C30 (Q1's soft-start) and D2, D3 (the surge Schottkys); Q1, Q2 and Q5 changed part. Refdes
-move whenever parts are added, so find them by role (`tests/test_power_path.py` does). DigiKey
-API, 2026-12-06 (US, USD, cut tape). Why each exists, and the simulation behind each figure:
-parent spec §7.3 and `hardware/spice/power_path.py`.
+C29, C30 (Q1's soft-start), D2, D3 (the surge Schottkys) and R15, R16 (the gate resistors, fix
+round 1); Q1, Q2 and Q5 changed part. Refdes move whenever parts are added, so find them by
+role (`tests/test_power_path.py` does). DigiKey API, 2026-12-06 (round 0) and 2026-12-07 (fix
+round 1; US, USD, cut tape). Why each exists, and the simulation behind each figure: parent
+spec §7.3, §14 and `hardware/spice/power_path.py`.
 
-### 12.1 The three P-FETs: Vishay SiR167DP-T1-GE3 (Q1 and both ideal-diode FETs)
+### 12.1 The three P-FETs: Vishay SiRA01DP-T1-GE3 (Q1 and both ideal-diode FETs)
 
-- Data sheet: Vishay document 76017, S18-0209-Rev. A (19-Feb-18),
-  https://www.vishay.com/docs/76017/sir167dp.pdf. VDS −30 V; VGS ±25 V; **IDM −120 A at
-  t = 100 µs**; RDS(on) ≤ 5.5 mΩ at −10 V, **≤ 9.3 mΩ at −4.5 V**; Ciss 4380 pF, Crss 460 pF
-  typical; PowerPAK SO-8, S pins 1–3, G 4, D 5–8 and the pad.
-- SPICE: Vishay's own PSpice subcircuit, https://www.vishay.com/docs/75320/sir167dp_ps_reva.zip
-  (ECN S18-1217 Rev. A), adapted for ngspice by syntax only as
-  `hardware/spice/vishay_sir167dp.lib` (its header has the source's SHA-256).
+Fix round 1 (ruling R-L67) replaced round 0's SiR167DP. The ruling's criteria, in order:
+VCELL ≥ 2.5 V through a plate short; the event inside the FET's pulse rating at the VGS it
+actually has, with Tj from Vishay's thermal RC model; RDS(on) is not one.
+
+- Data sheet: Vishay document 75510, S17-1412-Rev. A (11-Sep-17),
+  https://www.vishay.com/docs/75510/sira01dp.pdf. VDS −30 V; **VGS +16 / −20 V**; **IDM −150 A
+  at t = 100 µs**; RDS(on) ≤ 4.9 mΩ at −10 V, **≤ 8.2 mΩ at −4.5 V**; VGS(th) −1.0 to −2.2 V;
+  **Ciss 3490 pF, Crss 70 pF** typical at −15 V; Qg 27 nC typical at −4.5 V; IDSS ≤ −15 µA at
+  70 °C; RthJA 20 / 25 °C/W (t ≤ 10 s); PowerPAK SO-8, S pins 1–3, G 4, D 5–8 and the pad.
+- SPICE: Vishay's own PSpice subcircuit and thermal RC networks,
+  https://www.vishay.com/docs/78229/sira01dp_ps_reva.zip (ECN S17-1635 Rev. A), adapted for
+  ngspice as `hardware/spice/vishay_sira01dp.lib` (syntax, plus the body diode's grading
+  coefficient 1 → 0.999, which ngspice cannot take at exactly 1; its header says why that is
+  immaterial) and `vishay_sira01dp_zth.lib` (values unchanged). Headers carry the SHA-256s.
 - KiCad: stock `Transistor_FET:Si7141DP` (P-channel PowerPAK SO-8: S 1–3, G 4, D 5) on
-  `Package_SO:PowerPAK_SO-8_Single`, Value `SIR167DP-T1-GE3`.
-- DigiKey SIR167DP-T1-GE3CT-ND: **24,899 in stock, Active, US$1.91 (1), US$1.213 (10)**; ×3.
-- Why this part (R-L63 (b), option ii, a higher pulsed rating). A plate short feeds VBAT's
-  bulk backwards through Q1 and the ideal-diode FET for the LTC4412HV's turn-off; its first
-  microsecond is set by the lead inductance and the loop resistance, which no controller
-  changes, so the FET's own pulsed rating is the documented answer. The bench's worst case is
-  78.1 A against 120 A. Candidates read, all Vishay P-channel 30 V: Si4143DY (IDM −70 A at
-  300 µs), Si4425DDY (−50 A), Si4435FDY (−32 A), Si4483ADY (−70 A), Si4491EDY (−60 A at
-  300 µs), Si7143DP (−60 A), Si7149DP (−70 A), Si4153DY (−100 A at 100 µs), Si4151DY and
-  SiR1309DP (−150 A at 100 µs, but ≤ 13 mΩ at −4.5 V), SiRA01DP (−150 A, 8.2 mΩ, but VGS
-  +16/−20 V, no margin on the ±20 V the brief holds VGS to); and Diodes DMP3011SSS (−90 A),
-  DMP3021SSS (−128 A), both rated at a 10 µs pulse, not 100 µs. The SiR167DP pairs a 100 µs
-  IDM of −120 A with VGS ±25 V, the lowest RDS(on) at −4.5 V of the ±25 V parts read, and a
-  maker's model the bench runs.
-- Options (i) and (iii), a controller with a documented fast reverse turn-off: ADI's LTC4414
-  and LTC4416 data sheets could not be fetched from this network (analog.com returned an HTML
-  page, not the PDF), so their answers are not "clear from the docs" here, and neither would
-  bound the first microsecond in any case.
+  `Package_SO:PowerPAK_SO-8_Single`, Value `SIRA01DP-T1-GE3`.
+- DigiKey SIRA01DP-T1-GE3CT-ND: **16,552 in stock, Active, US$2.46 (1), US$1.578 (10)**; ×3.
+- The comparison (`power_path.py --compare`; plate short on the supplying pack and with the
+  packs sharing; lead 25 nH–2 µH; the LTC4412HV's typ/slow/fast corners; the 1 kΩ gate
+  resistors; every Tj from 66 °C):
+
+  | FET | VCELL min, slow / typ / fast (supplying pack) | Peak, 25 nH / 0.1 µH | VDS and VGS at the peak | Peak vs the 100 µs SOA line | Tj max | No GATE junction |
+  |---|---|---|---|---|---|---|
+  | **SiRA01DP** (maker's model) | **1.98–2.73 / 2.76–3.88 / ≥ 4.20 V** | 91.5 / 77.7 A | 2.0–5.7 V, −2.8 to −3.6 V | no 100 µs line drawn; inside the IDM (100 µs) region, 0.61× | 71.9 °C | **recovers** at every L |
+  | SiR167DP, round 0 (maker's model) | 1.68–2.04 / 2.20–3.23 / ≥ 3.77 V | 90.2 / 78.1 A | 1.8–5.6 V, −2.7 to −3.7 V | up to 1.35× (25 nH), 1.05× (0.1 µH) | 72.5 °C | **latches** at 0.1–1 µH |
+  | SiR1309DP (**proxy**, not the maker's) | 1.57–1.92 / 1.90–2.95 / ≥ 3.43 V | 96.0 / 82.2 A | 1.1–5.7 V, −2.8 to −4.2 V | not read | 72.0 °C (SiR167DP networks; optimistic) | not run |
+
+  Every SOA reading is outside the chart's own condition: Vishay draws it for |VGS| at or
+  above the RDS(on) specification point, 4.5 V, and these FETs conduct the peak at
+  −2.8 to −3.7 V, saturated. The junction temperature from the maker's RC networks is the
+  check that applies, and it is ≤ 72 °C for all three. The SiR1309DP has no maker's model
+  (Vishay's design-tools page lists none), so it was ranked on a scaled SiR167DP model and
+  could not have been chosen on it; it ranked last on VCELL despite its lower Ciss (3250 pF),
+  because its Crss (375 pF) is five times the SiRA01DP's.
+- **Why this part.** It holds VCELL highest wherever VCELL falls furthest (a short on the
+  supplying pack: every inductance and corner, equal at 2 µH fast), and it is the only one that
+  recovers without the GATE junction; its 150 A IDM keeps the 1.5× margin down to 10 nH of lead
+  (102 A at 1 nH). **It does not meet the ruling's first criterion**: no candidate keeps VCELL
+  ≥ 2.5 V at the controller's slow corner, and 1.98 V is the best achievable here (parent
+  §14). Its VGS rating is +16 / −20 V where the SiR167DP's was ±25 V; the bench holds every
+  case to it, and the gate swings −8.3 to +1.6 V (Q1 on its 100 nF / 10 nF soft-start; the
+  ideal-diode FETs under the LTC4412HV's 6.3–7.7 V clamp). Its SOA chart has no 100 µs line,
+  only an "IDM limited" region (IDM being the t = 100 µs rating) out to 30 V; the peak sits
+  inside it, but the chart does not answer the question at this VGS, which is why Tj does.
+- Candidates read in round 0, all Vishay P-channel 30 V: Si4143DY (IDM −70 A at 300 µs),
+  Si4425DDY (−50 A), Si4435FDY (−32 A), Si4483ADY (−70 A), Si4491EDY (−60 A at 300 µs),
+  Si7143DP (−60 A), Si7149DP (−70 A), Si4153DY (−100 A at 100 µs), Si4151DY, SiR1309DP (−150 A
+  at 100 µs, Ciss 3250 pF) and SiRA01DP; and Diodes DMP3011SSS (−90 A), DMP3021SSS (−128 A),
+  both rated at a 10 µs pulse, not 100 µs. Fix round 1 also read Diodes DMP34M4SPS (IDM −350 A
+  at a 380 µs pulse, but Qg 127 nC typical, ~4.7× the SiRA01DP's, and no maker's model the
+  bench could run). Round 0 chose the
+  SiR167DP (IDM −120 A, VGS ±25 V) for the lowest RDS(on) at −4.5 V among the ±25 V parts —
+  a figure the design does not use (parent §5.4 keeps 135 mV as a bound) — and its 3.2× the
+  SI4435DDY's input capacitance is what took VCELL below 2.5 V (review 1, I-4).
+- Controllers (R-L63 options (i), (iii)): no linear, charge-pump-free P-FET controller of the
+  LTC4412's class bounds the first microsecond (4412hvfs p.8, "Protection"; review 1, M-1);
+  ADI's LTC4414 and LTC4416 data sheets could not be fetched from this network in round 0,
+  and the owner is fetching them for round 2 (the bench's CONTROLLERS hook takes their
+  models).
 
 ### 12.2 The surge Schottkys: onsemi MBRS540T3G (one from GND to each fused PACK_x)
 
 - Data sheet: onsemi MBRS540T3/D, Rev. 13 (February 2026),
   https://www.onsemi.com/pdf/datasheet/mbrs540t3-d.pdf. VRRM 40 V; IF(AV) 5 A; IFRM 10 A;
   **IFSM 190 A** (60 Hz half-sine); VF ≤ 0.50 V at 5 A, 25 °C; iR ≤ 0.3 mA at 40 V, 25 °C
-  (Figure 4: ~50 µA maximum at 8.4 V); SMC.
+  (Figure 4 at 8.4 V: ~60 µA at 25 °C, ~0.5–0.7 mA at 66 °C, ~4–5 mA at 100 °C); SMC.
 - SPICE: onsemi publishes no model on the part's page; `power_path.py`'s MBRS540 is a fit to
   the 25 °C Figure 2 maximum curve and the table's 0.50 V at 5 A (stated in the bench).
-- Duty here: at most 21 A and 0.42 mC per plate short (2 µH, fast corner), against 190 A for
+- Duty here: at most 21.5 A (1 µH, fast corner) and 0.40 mC per plate short, against 190 A for
   a ~8.3 ms half-sine; PACK_x stays ≥ −0.80 V against the LTC4412HV's −14 V VIN minimum (it
   reached −14.5 V at 2 µH without it).
-- Leakage: ~50 µA at 8.4 V, 25 °C, more when warm, in parallel with the 40 kΩ PACK_x_SENSE
-  string's ~210 µA. It loads the pack, not the reading (the string reads PACK_x itself).
+- Leakage (review 1, M-5): ~60 µA per diode at 8.4 V and 25 °C, but ~0.5–0.7 mA at the
+  66 °C interior and ~4–5 mA at 100 °C (Figure 4), against the 40 kΩ PACK_x_SENSE string's
+  ~210 µA. It loads the pack, not the reading (the string reads PACK_x itself): a drain only
+  while the box is warm, which is while it runs (the 0.7 A hold dwarfs it). An empty slot's
+  PACK_x is held nearer 0 V by it, so the < 1.00 V empty-slot reading only gains.
+- Placement (review 1, M-5; main plan Task 12): at its pack node, beside its LTC4412HV's VIN
+  and the FET's drain, with the shortest GND return the layout allows. The bench models it
+  with no inductance, so the −0.81 V PACK_x figure assumes that.
 - KiCad: stock `Device:D_Schottky` (1 = K, 2 = A) on `Diode_SMD:D_SMC`.
 - DigiKey MBRS540T3GOSCT-ND: **71,977 in stock, Active, US$1.06 (1), US$0.66 (10)**; ×2.
 
@@ -1262,9 +1303,22 @@ footprints; the MPNs below are examples priced for the cost line, not fixed.
 - Why 50 V: the gate-to-drain cap sees up to VCELL (8.45 V) and, in a plate short, VGS of
   Q1 reaches about −8.3 V; 50 V X7R keeps the DC-bias loss small at 8 V.
 
+### 12.5 The gate resistors: 1 kΩ 0603 from each LTC4412HV GATE to its FET's gate (R15, R16)
+
+Fix round 1 (ruling R-L67 (2), review 1 I-5). Value `1k` on the house 0603 footprint, like the
+board's other resistors. In a plate short at the controller's slow corner, the FET's gate
+charge drags the GATE pin below its −0.3 V absolute minimum; 1 kΩ cuts the pin's current
+about ten times (0.2 µH: 1.31 → 0.14 mA with the SiRA01DP) and adds no leakage to GND, so the
+LTC4412HV's IG(SRC) (1 µA minimum) and the reverse-current figure are untouched. It costs
+~10 µs of slow-corner feed at 0.2 µH (31 → 41 µs), and 1 V across it while the controller's
+~1 mA turn-off current flows (the pin side rises, the FET's gate follows within ~3.5 µs,
+1 kΩ × 3.49 nF). Parent §14 has the table with and without it. Dissipation: ≤ 1 mW.
+Example, priced for the cost line: Panasonic ERJ-3EKF1001V, DigiKey P1.00KHCT-ND, 3,685,095 in
+stock, Active, US$0.10 (1); any 1 kΩ 0603 serves.
+
 ### 12.4 How the datasheets were read
 
-As §11.7: each PDF read directly with `pdftotext`, and `pdftoppm` for the SiR167DP's figures
-and the MBRS540T3's Figures 2 and 4; every figure above is quoted from the page cited. The
+As §11.7: each PDF read directly with `pdftotext`, and `pdftoppm` for the SiR167DP's and
+SiRA01DP's figures (both SOA charts at 300 dpi) and the MBRS540T3's Figures 2 and 4; every figure above is quoted from the page cited. The
 Littelfuse MINI 297 sheet (REV11042021) was re-read for the fuse terms: typical melting I²t
 9.4 A²s for the 0297003, and 0.03–0.1 s opening at 600 % of rating.
