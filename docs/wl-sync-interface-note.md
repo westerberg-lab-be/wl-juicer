@@ -122,7 +122,9 @@ Your inbound clamp's high side is +5V and your LVC541 runs on +3V3 (an LD1117S33
 `gen_breakout_power.py`), so either rail is a natural choice; 47 kΩ to +3V3 would leave 1.07 V,
 below V_IH. At 10 kΩ the same margin would take ≈ 260 µA (+5V) or ≈ 99 µA (+3V3) of leakage
 to use up, so the floor is set by our LOW and the ceiling by our released HIGH. (We take your
-rails 5 % low; your documents do not record the LD1117's tolerance.)
+rails 5 % low. For +3V3 that is conservative: ST's LD1117 datasheet, DocID2572 Rev 38,
+Table 6, gives LD1117#33 at least 3.235 V for IO 0–800 mA and Vin 4.75–10 V — and Table 12's
+C grade at least 3.16 V — both above our 3.135 V, provided your +5V stays at or above 4.75 V.)
 
 *Why the floor (added 2026-12-06; worst case added the same day, after review).* Our LOW is
 an optocoupler's phototransistor sinking your pull-up through two 100 Ω resistors in
