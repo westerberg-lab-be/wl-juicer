@@ -59,7 +59,7 @@ void wlj_constants(wlj_constants_t *out)
     out->fw_version_max_len = WLJ_FW_VERSION_MAX_LEN;
     out->vbat_line_max_mv = WLJ_VBAT_LINE_MAX_MV;
     out->dip_word_max = WLJ_DIP_WORD_MAX;
-    out->policy_generation = WLJ_POLICY_GENERATION;
+    out->policy_generation = WLJ_POLICY_GENERATION_RELEASE;
     out->revs_max = WLJ_REVS_MAX;
 }
 

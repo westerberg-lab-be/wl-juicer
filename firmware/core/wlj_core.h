@@ -42,8 +42,11 @@
 #define WLJ_POLICY_GENERATION_MAX 7u
 /* The release generation (supervisor.POLICY_GENERATION). Bumped, with the Python one, whenever
  * the arming policy changes: firmware/core/policy_generations.json records each one's policy
- * fingerprint, and tests/test_c_core_tick.py fails until both are bumped and it is recorded. */
-#define WLJ_POLICY_GENERATION 1u
+ * fingerprint, and tests/test_c_core_tick.py fails until both are bumped and it is recorded.
+ * Not the generation a build announces: that is wlj_build_t.policy_generation, which Task 13's
+ * `make target WLJ_BUILD_GENERATION=...` sets (0 for an untagged build). Named apart so that a
+ * -D of the one can never redefine, or silently become, the other (Task 12 review 1, M-4). */
+#define WLJ_POLICY_GENERATION_RELEASE 1u
 #define WLJ_VBAT_ADC_DIVIDER 4u
 #define WLJ_VBAT_OFF_MV 6700u /* ruling F-R17 */
 #define WLJ_VBAT_ON_MV 6900u  /* ruling F-R17 */
@@ -297,7 +300,7 @@ typedef struct {
 } wlj_revs_t;
 
 /* window_sum is at most WLJ_VBAT_MAX_MV per rested tick, and a window holds the ticks of under
- * WLJ_VBAT_WINDOW_MS distinct ms (the platform ticks on a ms clock that advances), so at most
+ * WLJ_VBAT_WINDOW_MS distinct ms (wlj_tick's precondition: now_ms advances every call), so at most
  * 9 000 000: well inside uint32. */
 typedef struct {
     int32_t filtered_mv;
@@ -388,7 +391,14 @@ void wlj_init(wlj_state_t *s, uint32_t now_ms, uint32_t stored_revs, uint16_t vr
  * cannot make (a generation past WLJ_POLICY_GENERATION_MAX) is a fail-safe stop: ARM off, CFG
  * idle HIGH, nothing playing, nothing pending. A line the formatter refuses is no line
  * (report_len 0): seq does not advance and report_seen is kept. The oracle can produce neither,
- * so either is a divergence in every vector. */
+ * so either is a divergence in every vector.
+ * PRECONDITION: now_ms advances by at least 1 between calls (modulo 2^32). The platform waits
+ * for wlj_now_ms() to change before it calls wlj_tick (plan Task 13). The battery window then
+ * sums at most WLJ_VBAT_WINDOW_MS readings, at most 9,000,000 in a uint32_t; ticks repeated at
+ * one now_ms would sum without bound and wrap it (480 000 rested 9000 mV ticks close as 52 mV,
+ * not OK, where the Python reads 9000 mV: Task 12 review 1, M-2). The error falls the safe way,
+ * but it is a divergence, and the core does not guard against it, because the guard would be
+ * policy the oracle lacks. */
 void wlj_tick(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms, const wlj_build_t *build,
               wlj_out_t *out);
 uint8_t wlj_policy_generation_release(void);

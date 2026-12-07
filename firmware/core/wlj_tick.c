@@ -21,7 +21,7 @@ size_t wlj_sizeof_out(void) { return sizeof(wlj_out_t); }
 
 size_t wlj_sizeof_build(void) { return sizeof(wlj_build_t); }
 
-uint8_t wlj_policy_generation_release(void) { return (uint8_t)WLJ_POLICY_GENERATION; }
+uint8_t wlj_policy_generation_release(void) { return (uint8_t)WLJ_POLICY_GENERATION_RELEASE; }
 
 static void copy_config(wlj_config_t *to, const wlj_config_t *from)
 {

@@ -75,7 +75,7 @@ CONFIG_FRAME_TAIL_MS = CONFIG_LEAD_MS
 # generation + 1 pulses (plan reading R7), so a zero-pulse field never exists on the line.
 POLICY_GENERATION_MAX = 7
 # The arming policy's generation as released (plan 2026-11-07 Task 12): what a tagged build
-# announces, 1..POLICY_GENERATION_MAX. firmware/core/wlj_core.h's WLJ_POLICY_GENERATION is the
+# announces, 1..POLICY_GENERATION_MAX. firmware/core/wlj_core.h's WLJ_POLICY_GENERATION_RELEASE is the
 # same number, and firmware/core/policy_generations.json records each generation's policy
 # fingerprint (tests/policy_vectors.policy_fingerprint), so a change to the arming policy fails
 # tests/test_c_core_tick.py until this is bumped and the new fingerprint recorded.

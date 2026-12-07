@@ -8,13 +8,18 @@ on seeded random inputs, and compare every output of every tick: the three pins,
 request and the status line, byte for byte. A divergence names the vector, the tick, the field
 and both values.
 
-The policy fingerprint pins the arming policy to its generation: a change to it fails
+The policy fingerprint pins the arming policy to its generation: a change to what
+supervisor_tick does with the recorded inputs of tests/policy_fingerprint_inputs.jsonl.gz fails
 test_the_policy_fingerprint_matches_the_recorded_generation until POLICY_GENERATION is bumped in
-both languages and the new fingerprint recorded in firmware/core/policy_generations.json.
+both languages and the new fingerprint recorded in firmware/core/policy_generations.json. Those
+inputs are frozen (Task 12 review 1, I-1): a generator, scenario or board-model edit cannot move
+the fingerprint, and recording them again is an explicit step (`python3 -m tests.policy_vectors
+--record-fingerprint-inputs`).
 """
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import json
 import subprocess
 import sys
@@ -38,9 +43,11 @@ from tests.ccore import (
 )
 from tests.policy_vectors import (
     EDGE_CASES,
+    FINGERPRINT_INPUTS,
+    FINGERPRINT_RANDOM,
     Vector,
     edge_vector,
-    policy_fingerprint,
+    fingerprint_document,
     random_vectors,
     scenario_vector,
     vector_record,
@@ -93,11 +100,38 @@ def test_release_generation_is_the_same_in_c_and_python(core):
     assert core.wlj_policy_generation_release() == POLICY_GENERATION and 1 <= POLICY_GENERATION <= 7
 
 
-def test_the_policy_fingerprint_matches_the_recorded_generation():
+@pytest.fixture(scope="module")
+def fingerprint_doc():
+    return fingerprint_document()
+
+
+def test_the_policy_fingerprint_matches_the_recorded_generation(fingerprint_doc):
     recorded = json.loads(GENERATIONS.read_text())
-    assert recorded[str(POLICY_GENERATION)] == policy_fingerprint(), (
+    doc = json.dumps(fingerprint_doc, sort_keys=True, separators=(",", ":"))
+    assert recorded[str(POLICY_GENERATION)] == hashlib.sha256(doc.encode("ascii")).hexdigest(), (
         "arming policy changed: bump POLICY_GENERATION in wl_juicer/supervisor.py and "
         "firmware/core/wlj_core.h, and record the new fingerprint")
+
+
+def test_the_fingerprint_inputs_replay_and_reach_arming(fingerprint_doc):
+    """The frozen inputs replay through supervisor_tick (the fixture raised otherwise), and what
+    they hash is arming, not only frames: they hold every scenario and edge case recorded, the
+    20 s random vectors, and the I-2 edge cases; and most runs arm (review 1, I-1, whose 5000 ms
+    vectors never did)."""
+    runs = fingerprint_doc["runs"]
+    names = [r["name"] for r in runs]
+    assert len(names) == len(set(names))
+    assert {f"random(seed={FINGERPRINT_RANDOM['seed']})#{k}"
+            for k in range(FINGERPRINT_RANDOM["n"])} <= set(names)
+    assert FINGERPRINT_RANDOM["ms"] >= 20_000
+    assert {"gap_of_104_ms_from_inside_the_first_pulse_of_the_replay_frame",
+            "a_window_of_exactly_100_rested_samples",
+            "tube_button_held_2600_ms_across_the_ms_wrap"} <= set(names)
+    assert len(set(names) & set(SCENARIOS)) >= 50
+    arming = [r for r in runs if any(v["arm_sw_mcu"] for _, v in r["arm"])]
+    assert len(arming) > len(runs) // 2
+    assert sum(1 for r in arming if r["name"].startswith("random(")) >= 3
+    assert FINGERPRINT_INPUTS.stat().st_size > 0
 
 
 # ------------------------------------------------------------------- the edge cases, and more
@@ -107,15 +141,52 @@ def test_every_edge_case_agrees_tick_by_tick(core, name):
     assert first_divergence(core, edge_vector(name)) is None
 
 
+def test_the_long_gap_bound_is_at_least_the_terminator():
+    """A gap past TICK_GAP_BOUND_MS that ends in a frame's first preamble pulse finds the pulse's
+    LOW already longer than CONFIG_TERMINATOR_MS, so the abandon goes to the lead with or without
+    F-R15, and setting long_gap before the abandon or after it is the same (review 1, I-2: c29
+    is equivalent). Were the bound lowered under the terminator, the order would decide whether
+    a LOW plays, and the gap_of_*_from_inside_the_first_pulse edge cases would need gaps between
+    the two."""
+    assert supervisor.TICK_GAP_BOUND_MS >= supervisor.CONFIG_TERMINATOR_MS
+
+
 def test_random_vectors_at_every_generation_agree(core):
     vs = random_vectors(seed=8, n=12, ms=9000, generation=None)
     assert {v.build.policy_generation for v in vs} - {0} != set()
     assert [first_divergence(core, v) for v in vs] == [None] * len(vs)
 
 
+def _events(v):
+    """What the Python did while running v, read from its state tick by tick: a gate closure
+    seen by a playing frame, an abandon past the lead (it plays the abandon's LOW), a frame
+    segment started before the clock wrap and still playing after it, and a tube reset."""
+    s = SupervisorState.at_power_up(v.start_ms, v.stored_revs, v.vrefint_cal)
+    seen = set()
+    for e in v.ticks:
+        if isinstance(e, McuReset):
+            s = SupervisorState.at_power_up(e.now_ms, e.stored_revs, v.vrefint_cal)
+            continue
+        now, raw = e
+        s, _ = supervisor_tick(s, raw, now, v.build)
+        p = s.player
+        if p is not None:
+            if p.gate_closed_seen:
+                seen.add("gate closed during a frame")
+            if p.lead_index == 1:
+                seen.add("abandoned past the lead")
+            if p.start_ms > now:
+                seen.add("a frame across the wrap")
+        if s.revs.reset_done:
+            seen.add("tube reset")
+    return seen
+
+
 def test_the_vectors_reach_what_they_are_meant_to():
     """A vector set that collapsed would agree vacuously. The random set wraps the clock, has
-    late and long gaps, resets, arms, plays and abandons frames, persists and sends lines."""
+    late and long gaps, resets, arms, plays frames across the wrap and abandons them past the
+    lead, closes the gate on a playing frame, clears the overflow latch, resets the tube,
+    persists and sends lines (review 1, M-5)."""
     vs = random_vectors(seed=7, n=50, ms=10_000)
     ticks = [(v, e) for v in vs for e in v.ticks]
     outs = [o for v in vs for o in v.expected]
@@ -133,7 +204,11 @@ def test_the_vectors_reach_what_they_are_meant_to():
     assert {1, 2, 3, 104} <= gaps
     assert any(o.arm_sw_mcu for o in outs) and any(o.cfg_pulse_mcu for o in outs)
     assert any(o.persist_revs is not None for o in outs)
+    assert any(o.overflow_clr_mcu for o in outs)
     assert sum(o.report is not None for o in outs) > 500
+    events = set().union(*(_events(v) for v in vs))
+    assert events == {"gate closed during a frame", "abandoned past the lead",
+                      "a frame across the wrap", "tube reset"}
 
 
 def test_a_reset_in_a_vector_reinitialises_and_is_never_replayed_as_a_tick(core):
@@ -177,7 +252,9 @@ def test_a_line_the_formatter_refuses_is_no_line_and_keeps_seq_and_the_reasons(c
     c.init(0, 0, 1654)
     bad = BuildC(0, b"1.0 beta")
     raw = replace(good_raw(), float_sw=1)                 # the float open: a reason
+    ctypes.memset(ctypes.byref(c.out), 0xA5, ctypes.sizeof(c.out))   # review 1, M-1: a canary
     got = c.tick(raw, 0, bad)
+    assert c.out.report_len == 0
     assert got["report"] is None
     assert (got["arm_sw_mcu"], got["cfg_pulse_mcu"], got["overflow_clr_mcu"]) == (0, 0, 0)
     got = c.tick(good_raw(), 1, to_c_build(BuildInfo(0, "0.0.0-test")))

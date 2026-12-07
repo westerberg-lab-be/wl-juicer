@@ -706,9 +706,10 @@ def test_a_saturated_step_count_still_resets_on_the_button():
     (supervisor.REVS_MAX, supervisor.REVS_MAX), (supervisor.REVS_MAX + 1, supervisor.REVS_MAX),
     (supervisor.U32_MAX, supervisor.REVS_MAX)])
 def test_a_stored_count_past_the_bound_is_clamped_and_not_persisted_again(stored, resumed):
-    """at_power_up clamps a stored count whose steps would not fit a uint32 (an erased or torn
-    log word), resuming from REVS_MAX. The clamped count is also the one taken as saved, so the
-    clamp alone requests no persist."""
+    """at_power_up clamps a stored count whose steps would not fit a uint32, resuming from
+    REVS_MAX. The clamped count is also the one taken as saved, so the clamp alone requests no
+    persist. It is a last resort: Task 15's reader mounts an erased or torn log word as 0, so
+    one never reaches here (Task 12 review 1, M-6)."""
     s = SupervisorState.at_power_up(0, stored_revs=stored)
     assert (s.revs.revs, s.revs.steps, s.revs.saved_revs) == (
         resumed, resumed * STEPS_PER_REVOLUTION, resumed)

@@ -434,3 +434,39 @@ def test_at_refuses_a_change_at_or_before_a_tick_that_has_already_sampled():
     board.at(11, float_sw=0)
     board.run(11)
     assert board.ticks[-1][1].float_sw == 0
+
+
+def _spacing_run(gaps, ms):
+    """A good box from power-up, ticked at the given gaps for `ms` ms: (the first now_ms ARM is
+    on, or None; how many ticks drove CFG LOW)."""
+    s = SupervisorState.at_power_up(0, vrefint_cal=VREFINT_CAL)
+    now, first_arm, lows = 0, None, 0
+    while now < ms:
+        now += next(gaps)
+        s, out = supervisor_tick(s, GOOD_RAW, now, BUILD)
+        lows += out.cfg_pulse_mcu
+        if out.arm_sw_mcu and first_arm is None:
+            first_arm = now
+    return first_arm, lows
+
+
+def test_a_box_whose_ticks_are_not_punctual_never_arms():
+    """A tick 2 ms or more after the one before (FRAME_LATE_TICK_MS) restarts the lead
+    (F-R11a), so a box whose late ticks are not rare never gets through a lead and two frames,
+    about 8 s, and never arms. It fails safe: CFG stays at its idle and the line says
+    `announcing` (Task 12 review 1, M-3). Task 13 holds the platform to a figure for it. Ticks
+    every 1 ms arm at the replay's end; ticks 1-3 ms apart, or every 2 ms, never drive CFG LOW in 30 s;
+    1 ms ticks with a 2 ms gap on 1 % of them never arm in 60 s."""
+    def every(gap):
+        while True:
+            yield gap
+
+    def seeded(pick):
+        rng = random.Random("wl-juicer punctuality")
+        while True:
+            yield pick(rng)
+
+    assert _spacing_run(every(1), 12_000)[0] == FIRST_FRAME_MS + 2 * FRAME_MS   # F-R14: a replay
+    assert _spacing_run(seeded(lambda r: r.randint(1, 3)), 30_000) == (None, 0)
+    assert _spacing_run(every(2), 30_000) == (None, 0)
+    assert _spacing_run(seeded(lambda r: 2 if r.random() < 0.01 else 1), 60_000)[0] is None
