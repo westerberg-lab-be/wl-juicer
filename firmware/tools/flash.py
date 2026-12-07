@@ -22,7 +22,7 @@ WHAT IT DOES, in order (firmware/README.md, "Flashing"):
   4. tests the image it just built: runs tests/test_firmware_build.py on it (WLJ_FIRMWARE_BUILD
      names this build, so the tests read this image and build none of their own in its place),
      with WLJ_REQUIRE_TOOLCHAINS=1, so a missing toolchain fails instead of skipping; and for a
-     release, first the policy-fingerprint test. Any failure, error or skip refuses, before any
+     release, first the policy-fingerprint test and the C core's replay of its inputs. Any failure, error or skip refuses, before any
      OpenOCD session (final whole-branch review, I-1 and M-6; ruling F-R36). A bench image is not
      the release image the static timing proofs describe, so for one the tests marked
      release_image are deselected;
@@ -88,6 +88,10 @@ TOOLCHAIN = ("make", "arm-none-eabi-gcc", "arm-none-eabi-nm", "arm-none-eabi-rea
 IMAGE_TESTS = REPO / "tests" / "test_firmware_build.py"
 FINGERPRINT_TEST = (f"{REPO / 'tests' / 'test_c_core_tick.py'}"
                     "::test_the_policy_fingerprint_matches_the_recorded_generation")
+# ...and the C core replaying the fingerprint's inputs (final re-review RM-3): without it a
+# change made only in C passes both gates, since the fingerprint test runs the Python oracle.
+FINGERPRINT_REPLAY_TEST = (f"{REPO / 'tests' / 'test_c_core_tick.py'}"
+                           "::test_the_fingerprint_inputs_replay_and_reach_arming")
 REQUIRE_TOOLCHAINS = "WLJ_REQUIRE_TOOLCHAINS"   # tests/toolchains.py: a missing one fails
 HANDED_OFF_BUILD = "WLJ_FIRMWARE_BUILD"         # tests/test_firmware_build.py reads this build
 MAKE_OUTPUT = "make-output.txt"                 # make's output, beside the image, for the tests
@@ -248,13 +252,15 @@ def _gates(build_dir: Path, generation: int, debug: bool, release: bool) -> tupl
     if release:
         gates.append(Gate(
             "the policy fingerprint",
-            _pytest(reports / "gate-fingerprint.xml", {REQUIRE_TOOLCHAINS: "1"}, FINGERPRINT_TEST),
+            _pytest(reports / "gate-fingerprint.xml", {REQUIRE_TOOLCHAINS: "1"}, FINGERPRINT_TEST,
+                    FINGERPRINT_REPLAY_TEST),
             reports / "gate-fingerprint.xml",
-            "The policy-fingerprint test did not pass ({summary}): the arming policy no longer "
-            f"matches the fingerprint recorded for generation {generation}, so this release would "
-            "announce a generation its behaviour is not, and nothing was flashed. Bump the policy "
-            "generation as firmware/README.md's \"Bumping the policy generation\" says, then tag "
-            "and run again."))
+            "The policy-fingerprint tests did not pass ({summary}): the arming policy, in Python "
+            f"or in the C core, no longer matches the fingerprint recorded for generation "
+            f"{generation}, so this release would announce a generation its behaviour is not, and "
+            "nothing was flashed. If only the C core disagrees, fix the C core; if the policy "
+            "changed on purpose, bump the policy generation as firmware/README.md's \"Bumping the "
+            "policy generation\" says, then tag and run again."))
     # A bench image carries the hang hook, which wcet.py refuses, so the static timing proofs
     # (marked release_image) describe the release image, not it: they are deselected, never
     # skipped. Everything else in the file runs on it.

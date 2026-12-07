@@ -91,8 +91,8 @@ read that `juicer.elf` (and make's output beside it, `target/make-output.txt`) i
 building their own, and `WLJ_REQUIRE_TOOLCHAINS=1` makes a test whose toolchain is missing fail
 instead of skipping. These are the ARM-safety proofs: the IWDG's two rules, the 1.5× pass
 margins, the stack's depth, the image's layout against the counter log. For a release it first
-runs the policy-fingerprint test, so a release cannot flash generation *k* with a policy that is
-not generation *k*'s. **Any failure, error or skip refuses**, and nothing is flashed. This takes
+runs the policy-fingerprint test and the C core's replay of the fingerprint's inputs, so a release
+cannot flash generation *k* with a policy, in Python or in C, that is not generation *k*'s. **Any failure, error or skip refuses**, and nothing is flashed. This takes
 a minute or two, and needs `pytest` and `pytest-xdist` (`python3 -m pip install -e '.[dev]'`).
 For a bench image (`--debug`) the tests marked `release_image` are deselected: they are the
 static timing proofs of the release image, which `wcet.py` cannot run on a debug image (its hang
@@ -184,7 +184,7 @@ Every failure prints one plain line starting `flash.py:` and exits with status 2
 | arm-none-eabi-readelf found nothing to load in the image | Run `make -C firmware clean`, then flash again. Nothing was flashed. |
 | The image reaches into or past the counter log's pages | The image has outgrown its 60 KB, or `juicer.ld` is wrong. Nothing was flashed. |
 | The image's own tests (tests/test_firmware_build.py) did not all pass on the image just built | Read pytest's last lines, printed above the error. A skip, or a failure that names `WLJ_REQUIRE_TOOLCHAINS`, means a tool is missing: install it. Any other failure is the image breaking one of its proofs: fix the code. Nothing was flashed. |
-| The policy-fingerprint test did not pass | A release only. The arming policy changed without a new generation: follow "Bumping the policy generation" below, tag again and flash. Nothing was flashed. |
+| The policy-fingerprint tests did not pass | A release only. If only the C core's replay failed, the C core disagrees with the policy: fix it. Otherwise the arming policy changed without a new generation: follow "Bumping the policy generation" below, tag again and flash. Nothing was flashed. |
 | The tests that must pass before a flash could not run | `pytest` or `pytest-xdist` is missing: `python3 -m pip install -e '.[dev]'` in the repository. Nothing was flashed. |
 | flash.py must run from a git checkout of wl-juicer | Run it in a clone of the repository: the commit names the build. |
 | A bench (debug) image is never a release | Use `--debug` alone; it implies `--dev`. |

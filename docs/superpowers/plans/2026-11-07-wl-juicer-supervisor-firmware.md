@@ -77,7 +77,7 @@ Exact values, copied from the spec. Every task's requirements implicitly include
   USB-serial adapter.
   - **Format:** text lines with a sequence number and a checksum, at **115200 baud**.
   - **When:** immediately on any change of arm state, reason or configuration, plus a
-    **heartbeat every 1 s**.
+    **heartbeat about every 1 s** (at most about 1096 ms apart; the wl-xcon note §4).
   - **Reports:** arm state, and which input withheld ARM (air, float, battery, preset, or
     prime/purge); the overflow with a running count; revolutions since the last tube change;
     battery voltage; firmware version and configuration.
@@ -2269,7 +2269,7 @@ defined.
     `tprog` 125 µs max. The persist pass (one `wlj_log_append`, possibly a rollover: one
     erase and up to five programs: the first append after a mount pads its guard slot, then
     rolls over) blocks for at most 40.625 ms (Task 15 re-review 1, N-1: kick-to-kick 43.71 ms;
-    the old order's gap 119.6 ms).
+    the old order's gap 119.68 ms on the image's figures, 121.6 ms on the hand budget's).
   - **IWDG** (Table 63): timeout = 4 × 2^PR × (RL + 1) / f_LSI, uncertain by one LSI period.
 
   **Use PR = 3 (/32), RL = 69:** 75.93 ms at 29.5 kHz (75.97 ms with the extra period) and
@@ -2318,7 +2318,7 @@ defined.
 - **`DBG_IWDG_STOP` is not set** by the firmware.
 - **Task 4 review 1, H-1:** the persist pass (one `wlj_log_append`, possibly a guard pad and a
   rollover: one erase and up to five programs, 40.625 ms at Table 41's maxima; Task 15
-  re-review 1, N-1: kick-to-kick 43.71 ms, the old order's gap 119.6 ms) is rule 2's worst
+  re-review 1, N-1: kick-to-kick 43.71 ms, the old order's gap 119.68 ms on the image's figures, 121.6 ms on the hand budget's) is rule 2's worst
   case; show it on the bench, and the margin to 65.85 ms.
 - **Task 5 review 1, H-1:** pass `VREFINT_CAL` to `wlj_init` unfiltered: the core judges it.
   Task 14, which writes the ADC driver, reads the word and sets up the conversions; see its line.

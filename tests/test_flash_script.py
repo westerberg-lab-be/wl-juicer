@@ -833,7 +833,8 @@ def test_a_passing_gate_proceeds_and_tests_the_image_just_built(tmp_path, mode):
     assert image_gate[-1] == str(flash.IMAGE_TESTS) and "-n" in image_gate
     select = image_gate[len(image_gate) - image_gate[::-1].index("-m")]   # the last -m's value
     assert select == ("not release_image" if mode == ("--debug",) else "")
-    fingerprint = [c for c in gate_calls(r.box) if c[-1] == flash.FINGERPRINT_TEST]
+    fingerprint = [c for c in gate_calls(r.box)
+                   if c[-2:] == [flash.FINGERPRINT_TEST, flash.FINGERPRINT_REPLAY_TEST]]
     assert len(fingerprint) == (1 if mode == () else 0), "the fingerprint gates a release only"
 
 
@@ -866,7 +867,9 @@ def test_a_release_whose_policy_fingerprint_fails_is_refused(tmp_path, outcome):
     assert plain_failure(r) and "fingerprint" in r.stderr and "Bumping the policy" in r.stderr
     assert f"generation {POLICY_GENERATION}" in r.stderr
     assert not any(c[0] == "openocd" for c in r.box.calls)
-    assert [c[-1] for c in gate_calls(r.box)] == [flash.FINGERPRINT_TEST]
+    # both halves: the Python oracle's fingerprint and the C core replaying its inputs (RM-3)
+    assert [c[-2:] for c in gate_calls(r.box)] == [[flash.FINGERPRINT_TEST,
+                                                    flash.FINGERPRINT_REPLAY_TEST]]
 
 
 def test_the_dry_run_lists_the_gate_and_runs_nothing(tmp_path):
