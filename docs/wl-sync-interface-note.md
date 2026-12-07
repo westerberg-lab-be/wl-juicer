@@ -98,21 +98,31 @@ idle state is LOW (we actively sink it) and every fault condition — including 
 is HIGH on this line. The direction matters: a bias toward LOW would be worse than none at all,
 since it would make an unplugged cable read as a healthy, armed line instead of a fault,
 silently defeating the one property this ask exists to buy. Placement is yours to choose, and
-so is the value, **as long as it is between 10 kΩ and 47 kΩ — a requirement** — your 10 kΩ on
-`RWD_BTN` would do. (Raised from 3.3 kΩ to 4.7 kΩ, 10 kΩ recommended, on 2026-12-06, and to a
+so is the value, **as long as it is in the range for the rail you pull up to — a requirement:
+10 kΩ to 47 kΩ to +5V, or 10 kΩ to 18 kΩ to +3V3** — your 10 kΩ on `RWD_BTN` would do on
+either. (Raised from 3.3 kΩ to 4.7 kΩ, 10 kΩ recommended, on 2026-12-06, and to a
 10 kΩ requirement in Step 9h, once our coupler's ageing was counted; the 47 kΩ ceiling was
-added in Step 9h's fix round, 2026-12-07. Both are explained below.)
+added in Step 9h's fix round, 2026-12-07, and made rail-specific the same day. Both are
+explained below.)
 
 *Why the ceiling (added 2026-12-07).* When our box releases the line — a dose in progress, a
 fault, the box off — your pull-up has to hold it above your LVC541's V_IH of 2.0 V against
 whatever leaks into our side of the line: our coupler's dark current, a reverse clamp and a
 TVS, all of which grow when the box is hot. The one receiver already built, `wl-touchtrain`'s,
 allows us **44 µA** of that at our 66 °C interior limit, and we hold every board to it.
-Against your threshold, with the same 0.15 V guard band as the LOW and your +5 V at 4.75 V
-(5 % low, assumed), 44 µA is fine up to (4.75 V − 2.15 V) / 44 µA ≈ **59 kΩ**. **47 kΩ** is the
-standard (E12) value below it, and leaves 2.68 V at your pin. At 10 kΩ the same margin would
-take ≈ 260 µA of leakage to use up, so the floor is set by our LOW and the ceiling by our
-released HIGH.
+Against your threshold, with the same 0.15 V guard band as the LOW, the ceiling depends on the
+rail the pull-up goes to, so the requirement names both:
+
+| Pull-up rail (5 % low, assumed) | 44 µA allows | Ceiling (E12 below) | HIGH at the ceiling, 44 µA leaking |
+|---|---|---|---|
+| +5V, 4.75 V | (4.75 − 2.15) V / 44 µA ≈ 59 kΩ | **47 kΩ** | 2.68 V |
+| +3V3, 3.135 V | (3.135 − 2.15) V / 44 µA ≈ 22.4 kΩ | **18 kΩ** | 2.34 V (22 kΩ would leave 17 mV over V_IH + guard) |
+
+Your inbound clamp's high side is +5V and your LVC541 runs on +3V3 (an LD1117S33 from +5V,
+`gen_breakout_power.py`), so either rail is a natural choice; 47 kΩ to +3V3 would leave 1.07 V,
+below V_IH. At 10 kΩ the same margin would take ≈ 260 µA (+5V) or ≈ 99 µA (+3V3) of leakage
+to use up, so the floor is set by our LOW and the ceiling by our released HIGH. (We take your
+rails 5 % low; your documents do not record the LD1117's tolerance.)
 
 *Why the floor (added 2026-12-06; worst case added the same day, after review).* Our LOW is
 an optocoupler's phototransistor sinking your pull-up through two 100 Ω resistors in
@@ -187,7 +197,7 @@ someone reading two similarly-named signals and guessing which is which.
 ## Summary
 
 1. **Wire `J5B` to an inbound channel** — 100 Ω + BAT54S clamp + LVC541 + buffer, same as any
-   other `wl-sync` input, plus **a bias resistor of 10 kΩ to 47 kΩ (a requirement) pulling that channel
+   other `wl-sync` input, plus **a bias resistor (a requirement: 10–47 kΩ to +5V, or 10–18 kΩ to +3V3) pulling that channel
    HIGH**, which no standard input currently has — for our witness line. If no channel is free, we'll use a spare
    Intan/NI input instead, at the cost of co-location only.
 2. **Make the manual reward one-shot emit a configurable burst**, default 4 edges, with at

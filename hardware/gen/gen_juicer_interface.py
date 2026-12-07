@@ -27,8 +27,8 @@ Three stages, matching the brief's own step numbering:
 
   3. THE ISOLATED OUTPUT DRIVER: a second opto, wired so the armed-idle state actively
      SINKS the witness line to J2's own shell (CHASSIS), never to GND -- wl-sync's own
-     external pull-up (which this design must ask wl-sync to add, at 10 kOhm or more -- a
-     requirement, ruling R-L65;
+     external pull-up (which this design must ask wl-sync to add, at 10k to 47k to +5V or
+     10k to 18k to +3V3 -- a requirement, rulings R-L65, R-L70, R-L70a;
      their standard inbound channel has none) is what turns a dead
      or unplugged box into a recorded FAULT rather than silence. See
      _place_output_driver()'s own docstring.
@@ -734,9 +734,10 @@ def _place_output_driver(sch, refs):
     x a reference curve (AKX00788 p.16's method, temperature counted once). 10k asks
     <= 0.49 mA (1.46x; it tolerates Dt down to 0.34), 4.7k asks 1.0 mA, more than that
     figure, so its LOW is no longer covered.
-    STEP 9h BOUND ON THAT PULL-UP (spec Sec.2.3; rulings R-L65, R-L70): 10k to 47k, a
-    requirement. The ceiling: released, 47k from 4.75 V less the kiosk's 44 uA leak budget
-    leaves 2.68 V, over V_IH 2.0 V + 0.15 V ((4.75 - 2.15) / 44 uA = 59k; bnc_loops case Z).
+    STEP 9h BOUND ON THAT PULL-UP (spec Sec.2.3; rulings R-L65, R-L70, R-L70a): 10k to 47k
+    to +5V, or 10k to 18k to +3V3, a requirement. The ceiling: released, less the kiosk's
+    44 uA leak budget, 47k from 4.75 V leaves 2.68 V and 18k from 3.135 V leaves 2.34 V, over
+    V_IH 2.0 V + 0.15 V (limits 59k and 22.4k; bnc_loops cases Z and Z3).
     The LOW at wl-sync's pin is
     VCE(sat) plus the line current through the two series 100 ohms (wl-sync's and R8),
     held to <= 0.65 V: wl-sync's SN74LVC541A V_IL max 0.8 V less a 0.15 V guard band.
@@ -951,8 +952,8 @@ def _place_annotations(sch, r):
         "convention -- a false generalisation this design corrected before, not after,",
         "asking wl-sync for the fix (see docs/wl-sync-interface-note.md Sec.2).",
         "",
-        "THE PULL-UP MUST BE 10k TO 47k -- A REQUIREMENT (Step 9h; rulings R-L65, R-L70; spec",
-        "Sec.2.3). The LOW at wl-sync's pin",
+        "THE PULL-UP MUST BE 10k-47k TO +5V, OR 10k-18k TO +3V3 -- A REQUIREMENT",
+        "(Step 9h; rulings R-L65, R-L70, R-L70a; spec Sec.2.3). The LOW at wl-sync's pin",
         "is U4's VCE(sat) (<= 0.3V, TLP291 p.4) plus the line current through two 100R",
         "(wl-sync's and this sheet's). Held to <= 0.65V: wl-sync's LVC541 V_IL max 0.8V",
         "less a 0.15V guard band. At 10k (hardware/spice/bnc_loops.py): 0.40V worst at",
@@ -961,8 +962,9 @@ def _place_annotations(sch, r):
         "figure, not a guarantee; 10k asks 0.48mA, 1.46x). 4.7k (the floor until R-L65)",
         "asks 1.0mA: aged, its LOW is no longer covered.",
         "The floor was 3.3k until R-L64. At 1k the two 100R alone drop ~0.84V.",
-        "The ceiling (R-L70): released, 47k from 4.75V less the kiosk's 44uA leakage",
-        "budget at 66C leaves 2.68V, over V_IH 2.0V + 0.15V; the limit is 59k.",
+        "The ceiling (R-L70, R-L70a): released, less the kiosk's 44uA leakage budget at 66C,",
+        "47k from 4.75V leaves 2.68V (limit 59k) and 18k from 3.135V leaves 2.34V (limit",
+        "22.4k), over V_IH 2.0V + 0.15V. 47k to +3V3 would leave 1.07V: not a HIGH.",
     ], X_NOTE, max(Y_NOTE6, y))
 
     y = note_block(sch, [

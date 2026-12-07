@@ -99,7 +99,9 @@ line is wl-sync's pull-up less what leaks into WITNESS_DRV, and the kiosk budget
 44 uA at 66 C (wl-touchtrain part-selection Sec.15.4). Held to V_IH 2.0 V + the 0.15 V guard
 from a 4.75 V rail, that leak allows (4.75 - 2.15) / 44 uA = 59 kOhm; 47k is the E12 value
 below. Case Z_released_47k_44uA: 2.63 V (2.68 V by arithmetic, less the bench's TVS shunt);
-Z_released_68k_44uA, the negative control: 1.71 V.
+Z_released_68k_44uA, the negative control: 1.71 V. The ceiling depends on the rail (ruling
+R-L70a): to +3V3 (3.135 V) the limit is (3.135 - 2.15) / 44 uA = 22.4k, and the ask is 18k
+(Z3_released_18k_44uA, 2.34 V by arithmetic); 47k to +3V3 must fail (Z3_released_47k_44uA).
 """
 import math
 import os
@@ -124,6 +126,8 @@ HIGH_REQ = VIH_WSYNC + GUARD   # the released HIGH, with the LOW's guard band (r
 LEAK_BUDGET = 44e-6       # wl-touchtrain part-selection Sec.15.4: this side's share at 66 C
 VPU_LOW = 4.75            # wl-sync's +5 V, 5 % low (assumed; its witness input is not drawn)
 CEILING_PULLUP = 47e3     # ruling R-L70: E12 below (VPU_LOW - HIGH_REQ) / LEAK_BUDGET
+VPU_LOW_3V3 = 3.135       # wl-sync's +3V3 (LD1117S33), 5 % low (assumed; R-L70a)
+CEILING_PULLUP_3V3 = 18e3   # ruling R-L70a: E12 below (VPU_LOW_3V3 - HIGH_REQ) / LEAK_BUDGET
 
 # {reference: (Value as on the sheet, the two nets it sits between)} -- see the docstring.
 # References come from the published map (hardware/gen/bnc_designators.py, ruling R-L66).
@@ -304,6 +308,11 @@ CASES = [
                                  ileak=LEAK_BUDGET), [("VWS_MID", HIGH_REQ, VPU_LOW)]),
     ("Z_released_68k_44uA", dict(armed=False, rpu=68e3, vpu=VPU_LOW, ileak=LEAK_BUDGET),
      [("VWS_MID", 0, HIGH_REQ)]),
+    # The same pulled up to +3V3 (ruling R-L70a): 18k passes; 47k, the +5V ceiling, must fail.
+    ("Z3_released_18k_44uA", dict(armed=False, rpu=CEILING_PULLUP_3V3, vpu=VPU_LOW_3V3,
+                                  ileak=LEAK_BUDGET), [("VWS_MID", HIGH_REQ, VPU_LOW_3V3)]),
+    ("Z3_released_47k_44uA", dict(armed=False, rpu=CEILING_PULLUP, vpu=VPU_LOW_3V3,
+                                  ileak=LEAK_BUDGET), [("VWS_MID", 0, HIGH_REQ)]),
     ("E_bench_earthed", dict(armed=True, rpu=10e3, bond=True),
      [("ILED_MID", 0.95e-3, 1.10e-3), ("VWS_MID", 0, LOW_REQ)]),
     ("F_no_reward_cable", dict(armed=True, rpu=10e3, rwd_cable=False),

@@ -111,3 +111,15 @@ def test_the_pullup_ceiling_holds_the_released_high_against_the_leak_budget(afte
     # wl-sync's own bound at the 10k floor, reported beside the kiosk's 44 uA in spec Sec.12.
     assert (bnc_loops.VPU_LOW - bnc_loops.HIGH_REQ) / bnc_loops.FLOOR_PULLUP == \
         pytest.approx(260e-6, abs=1e-6)
+
+
+def test_the_ceiling_names_the_rail(after):
+    """Ruling R-L70a: to +3V3 (3.135 V at -5 %) the 44 uA limit is 22.4k, so the ask is 18k;
+    47k, the +5V ceiling, would lose the released HIGH there."""
+    limit = (bnc_loops.VPU_LOW_3V3 - bnc_loops.HIGH_REQ) / bnc_loops.LEAK_BUDGET
+    assert limit == pytest.approx(22.4e3, abs=0.1e3)
+    assert bnc_loops.CEILING_PULLUP_3V3 < limit < 22e3 + 1e3
+    assert bnc_loops.VPU_LOW_3V3 - 22e3 * bnc_loops.LEAK_BUDGET - bnc_loops.HIGH_REQ == \
+        pytest.approx(0.017, abs=0.001)
+    assert after["Z3_released_18k_44uA"]["VWS_MID"] >= bnc_loops.HIGH_REQ
+    assert after["Z3_released_47k_44uA"]["VWS_MID"] < bnc_loops.HIGH_REQ
