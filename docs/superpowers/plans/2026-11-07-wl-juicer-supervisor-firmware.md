@@ -2007,7 +2007,16 @@ does not exist.
     `persist` and `persist_revs`;
   - a fixed-size `wlj_state_t`;
   - `void wlj_init(wlj_state_t *, uint32_t now_ms, uint32_t stored_revs, uint16_t vrefint_cal)`;
-  - `void wlj_tick(wlj_state_t *, const wlj_raw_t *, uint32_t now_ms, const wlj_build_t *, wlj_out_t *)`;
+  - `void wlj_tick(wlj_state_t *, const wlj_raw_t *, uint32_t now_ms, const wlj_build_t *, wlj_out_t *)`.
+    **Amended by Task 13 fix round 2 (ruling F-R24):** `wlj_tick` is the host's tick, the one
+    every vector and the fingerprint run: the policy half and then the whole status line
+    formatted at once into `out->report`. The platform calls the two halves instead:
+    `void wlj_tick_policy(wlj_state_t *, const wlj_raw_t *, uint32_t now_ms, const wlj_build_t *, wlj_out_t *, wlj_line_t *)`
+    (pins, arming, monitors, persist; it snapshots the `wlj_report_t` of a due line into an
+    idle `wlj_line_t`, and formats none of it) and
+    `void wlj_report_step(wlj_line_t *, size_t sent)` (after the kick: `WLJ_REPORT_CHUNK`
+    bytes of the line a pass, then frees the line once `sent` reaches its length). A line due
+    while the line is busy waits, its reasons kept in `report_seen`;
   - `uint8_t wlj_policy_generation_release(void)`.
 - **Produces in Python:**
   - `policy_vectors.scenario_vector(name: str) -> Vector`, and `scenario_vectors()` over every
@@ -2153,7 +2162,8 @@ defined.
 - Modify: `firmware/Makefile` (targets `target` and `size`)
 
 **Interfaces:**
-- Consumes: `wlj_init` and `wlj_tick` (Task 12).
+- Consumes: `wlj_init`, and the tick's two halves, `wlj_tick_policy` and `wlj_report_step`
+  (Task 12, as amended by ruling F-R24).
 - **Produces:**
   - `firmware/build/target/juicer.elf`;
   - the symbol `wlj_fw_id` in section `.fw_id`, `"WLJFW1:" WLJ_FW_VERSION`, at a fixed address
@@ -2172,9 +2182,10 @@ defined.
   - `uint32_t wlj_now_ms(void)`, a hardware timer at 1 kHz extended to 32 bits, so a flash stall
     cannot slow the clock. It uses TIM14, TIM16 or TIM17, never the timer Task 8 reserved for
     STEP.
-  - **A platform obligation (Task 12 review 1, M-2):** `wlj_tick`'s precondition is that
+  - **A platform obligation (Task 12 review 1, M-2):** `wlj_tick`'s precondition, and
+    `wlj_tick_policy`'s (the half the platform calls, ruling F-R24), is that
     `now_ms` advances by at least 1 between calls. The loop waits for `wlj_now_ms()` to change
-    before it calls `wlj_tick`, and never calls it twice at one `now_ms`. Ticks repeated at
+    before it calls `wlj_tick_policy`, and never calls it twice at one `now_ms`. Ticks repeated at
     one `now_ms` sum the battery window without bound and wrap its `uint32_t` (480 000 rested
     9000 mV ticks close as 52 mV, not OK, where the Python reads 9000 mV). The core does not
     guard against it: the guard would be policy the oracle lacks.
@@ -2226,7 +2237,7 @@ defined.
   tick punctuality is a liveness requirement: a periodic delay that lands in every lead
   restarts the lead forever, and the box shows `announcing` and never arms. It fails safe (no
   Dose, no wrong announcement), but the box is unusable. Show the worst-case main-loop pass
-  (read, `wlj_tick`, write, report) plus interrupt latency under 1 ms while a frame plays; the
+  (read, `wlj_tick_policy`, write, the report step) plus interrupt latency under 1 ms while a frame plays; the
   persist rule (no persist while a frame plays) and the UART by TXE interrupt or DMA remove
   the two known blockers. On the bench, count late ticks while frames play over at least 100
   frames (a debug counter is enough).
@@ -2293,9 +2304,10 @@ defined.
 
   Started before the first tick. Step 1 confirms the three tables and RM0454's IWDG reset
   values and update-flag timing; cite them in `iwdg.c`.
-- **The loop:** the IWDG is kicked once per pass, after the pass has called `wlj_tick` and
-  written its outputs, and before the status line and the persist: read, tick, write, kick,
-  report, persist (ruling F-R13b; Task 14's pass order).
+- **The loop:** the IWDG is kicked once per pass, after the pass has called `wlj_tick_policy`
+  and written its outputs, and before the status line and the persist: read, tick (the policy
+  half), write, kick, report (`wlj_report_step`), persist (ruling F-R13b; Task 14's pass order;
+  ruling F-R24).
 - **HardFault:** call `wlj_safe_outputs()`, then `NVIC_SystemReset()`.
 - **`DBG_IWDG_STOP` is not set** by the firmware.
 - **Task 4 review 1, H-1:** the persist pass (one `wlj_log_append`, possibly a rollover: one
@@ -2353,8 +2365,11 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
   - `pins.h`: one entry per net `{net, port, pin, mode, af, pull}`, and `WLJ_PA11_PA12_REMAP` as
     Task 8 decided;
   - `void wlj_read_raw(wlj_raw_t *)` and `void wlj_write_out(const wlj_out_t *)`;
-  - `bool wlj_uart_send(const char *line, size_t len)`. It returns false, dropping the line, if
-    the previous line is still being sent. It never waits.
+  - the UART's side of the line (ruling F-R24): it sends `line.buf[0..line.len - 1]` as the
+    report step writes them (those bytes are final once written), by TXE interrupt or DMA, and
+    says how many it has sent, which the pass gives `wlj_report_step` as `sent`; the step frees
+    the line when every byte is formatted and sent. It never waits, and the policy half takes
+    no new line while one is busy, so nothing overwrites a line being sent.
 
 **Decisions:**
 - **Gate and QUIET inputs** get the internal pull-down, so an open trace reads closed/not-quiet.
@@ -2390,8 +2405,13 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
   An absent pack does not read 0: below 1.00 V means no pack or a blown fuse; up to about 0.3 V
   from LTC4412/FET leakage is expected. PA1 is FT_ea: leave its booster disabled.
 - **Task 6 review 1:** a full-length line (208 bytes since Step 9e, about 18.1 ms at 115200 8N1) must finish
-  sending in under 50 ms, the line spacing; and the line is copied into the send buffer, so the
-  next tick's formatting never overwrites a line still being sent.
+  sending in under 50 ms, the line spacing. Since ruling F-R24 the line is formatted
+  `WLJ_REPORT_CHUNK` (5) bytes a pass, 42 passes for 208 bytes, and the UART (about 11 bytes a
+  millisecond) sends each byte soon after it is formatted, so the line is free again about
+  43 ms after its tick, inside the 50 ms; `tests/test_c_core_tick.py`'s
+  `test_at_the_shipped_chunk_no_line_waits_while_ticks_come_every_millisecond` holds that with a
+  UART that keeps up. A UART that sends only once the line is whole would take 42 + 18 ms and
+  hold lines back.
 - **Task 13 review 1 (carried here by ruling F-R23):**
   - **M-1, the first interrupt.** When this task enables its first IRQ (the UART's TXE, or its
     DMA), give SVC, PendSV, SysTick and every IRQ it does not use a strong handler in `fault.c`
@@ -2416,11 +2436,15 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
     "the deliberate hang" and "CFG_PULSE's edges" cannot be run without it. Do not touch
     `hardware/` here.
   - **I-2, the read's cycles.** The read must be its own function the linker keeps (not
-    inlined into `main`), and `firmware/tools/wcet.py` must bound it with the tick: the sum at
-    most half `WLJ_WRITE_PHASE_US` (ruling F-R23, `test_the_read_and_the_tick_take_at_most_half_
-    the_write_phase`). The tool counts no peripheral wait: add the APB bridge's cycles for every
-    register access the read makes, the DIP read's 48 or more 1 µs phases, and the ADC's
-    conversion waits, cited from RM0454 and DS12991.
+    inlined into `main`; Task 13's stub `read_inputs` is `noinline` for this), and
+    `firmware/tools/wcet.py` must bound it with the policy half: the sum at most half
+    `WLJ_WRITE_PHASE_US` (rulings F-R23, F-R24, `test_the_read_and_the_policy_half_take_at_most_
+    half_the_write_phase`; Task 13 leaves about 22 us of that 375 us for the read). The tool
+    counts no peripheral wait: add the APB bridge's cycles for every register access the read
+    makes, the DIP read's 48 or more 1 µs phases, and the ADC's conversion waits, cited from
+    RM0454 and DS12991. Whatever the UART adds after the write goes in `after_the_write`, which
+    `test_the_pass_after_the_write_takes_at_most_half_the_rest_of_the_millisecond` holds to
+    125 us (Task 13 leaves about 10 us of it).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -2432,18 +2456,23 @@ def test_the_uart_and_timer_pins_use_alternate_functions_the_pin_has():
 def test_no_receiver_is_enabled():
     assert not re.search(r"USART_CR1_RE\b", read("firmware/platform/g030/uart.c").replace("~USART_CR1_RE", ""))
 def test_the_platform_calls_only_init_and_tick_from_the_core():
-    # core symbols = every function declared in firmware/core/*.h
-    assert core_symbols_called_in("firmware/platform/g030") <= {"wlj_init", "wlj_tick"}
+    # core symbols = every function declared in firmware/core/*.h; the tick is its two halves
+    # (ruling F-R24): the policy half before the write, the report step after the kick
+    assert core_symbols_called_in("firmware/platform/g030") <= {
+        "wlj_init", "wlj_tick_policy", "wlj_report_step"}
 def test_the_target_still_fits(): assert fits()
 ```
 
 The "no policy in the platform" check is mechanical. The platform may call no function the core
-declares except `wlj_init` and `wlj_tick`, so no level meaning, threshold or decision can be
-re-made there.
+declares except `wlj_init`, `wlj_tick_policy` and `wlj_report_step` (ruling F-R24: never
+`wlj_tick`, the host's, which formats the whole line inside the tick), so no level meaning,
+threshold or decision can be re-made there. It may read `wlj_line_t`'s `buf` and `len`, which
+the UART sends.
 
 - [ ] **Step 2: Implement** pins, the DIP read, STEP, the ADC and the UART. Wire them in
-  `main.c`. **One** pass is: read, `wlj_tick`, write, kick the IWDG, send the report if any,
-  then persist if asked (Task 15). The kick comes before the report and the persist (ruling
+  `main.c`. **One** pass is: read, `wlj_tick_policy`, write, kick the IWDG, `wlj_report_step`
+  (the next chunk of the line; the UART sends what is formatted), then persist if asked (Task
+  15). The kick comes before the report and the persist (ruling
   F-R13b, Task 13's IWDG line), so the gate is never unread for longer than the IWDG timeout
   plus the read, the tick and the write (the gate is sampled in the read; re-review 3, M3-1).
   Add `test_the_pass_kicks_after_the_write_and_before_the_report_

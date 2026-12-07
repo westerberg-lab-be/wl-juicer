@@ -2,8 +2,9 @@
  * Task 13; Task 14 wires the pins and peripherals, Task 15 the counter log).
  *
  * No policy here. Every decision is the core's (firmware/core/, held to wl_juicer/supervisor.py);
- * this file calls wlj_init once and wlj_tick once per millisecond, and moves levels between the
- * pins and the core.
+ * this file calls wlj_init once, and each millisecond the core's two halves (ruling F-R24): the
+ * policy half, wlj_tick_policy, before the write, and the report step, wlj_report_step, after
+ * the kick. It moves levels between the pins and the core.
  *
  * START-UP ORDER: wlj_safe_outputs() first, then the clock, the time base, and the IWDG, and
  * only then the core. Before main() only the vendored Reset_Handler runs: the stack pointer,
@@ -11,9 +12,10 @@
  * .data copy and the .bss clear. It touches no clock and no pin, so every output is still the
  * analog input it was at reset, its net held at the safe level by its pull-down.
  *
- * ONE PASS: read, tick, write, kick, report, persist (ruling F-R13b; Task 14's pass order).
+ * ONE PASS: read, tick (the policy half), write, kick, report (the report step), persist (ruling
+ * F-R13b; Task 14's pass order; ruling F-R24).
  *   - The pass starts only when wlj_now_ms() has moved on from the last tick's millisecond, and
- *     ticks once at the new value. wlj_tick's precondition is that now_ms advances by at least
+ *     ticks once at the new value. wlj_tick_policy's precondition is that now_ms advances by at least
  *     1 between calls (Task 12 review 1, M-2): ticks repeated at one now_ms sum the battery
  *     window without bound and wrap its uint32_t (480 000 rested 9000 mV ticks close as 52 mV,
  *     not OK, where the Python reads 9000 mV). The core does not guard against it: the guard
@@ -27,8 +29,8 @@
  *   - The write waits for a fixed phase of the millisecond, WLJ_WRITE_PHASE_US after it begins,
  *     and then writes CFG_PULSE_MCU and ARM_SW_MCU in one BSRR store. Written straight after
  *     the tick, CFG_PULSE's edges would lag the millisecond by the read and the tick, whose
- *     length varies (a tick that formats a 208-byte line and its CRC is longer than one that
- *     does not), and that spread is J_edge, which clock.c's budget 2 holds to about 0.1 ms
+ *     length varies (a tick that snapshots a line is longer than one that does not), and that
+ *     spread is J_edge, which clock.c's budget 2 holds to about 0.1 ms
  *     with an integer-millisecond recorder (wl_juicer/witness.py). At a fixed phase
  *     J_edge is one poll of the timer, a few microseconds, while the read and the tick finish
  *     before the phase; a pass that reaches it late is counted (wlj_pass_stats.late_writes).
@@ -51,7 +53,7 @@
  *     F-R11a, F-R11c), so a box whose ticks are late in every lead never arms. A lead plus two
  *     frames is about 8000 ticks: at 1 in 100 000 it passes with none 92 % of the time
  *     ((1 - 1e-5)^8000), at 1 in 10 000 only 45 % (Task 12 review 1, M-3). The pass (read,
- *     tick, write, report) plus interrupt latency must stay under 1 ms while a frame plays; the
+ *     tick, write, report step) plus interrupt latency must stay under 1 ms while a frame plays; the
  *     core never persists while a frame plays, and Task 14's UART sends by interrupt or DMA and
  *     never waits, which removes the two known blockers;
  *   - CFG_PULSE's edges: J_edge, the spread of an edge's lag behind its millisecond within one
@@ -92,14 +94,17 @@ static const wlj_build_t build = {
  * Task 14's adc.c takes this over. */
 #define WLJ_VREFINT_CAL (*(const volatile uint16_t *)0x1FFF75AAu)
 
-/* The write's phase in each millisecond. The read and the tick must finish before it on every
- * pass while a frame plays (the bench row counts the passes that do not); the kick, the report
- * (a copy into the UART's buffer, Task 14) and the poll for the next millisecond fit in the
- * 250 us after it. Ruling F-R23 asks for a static worst case of the read and the tick of at
- * most half the phase, 375 us at 16 MHz: firmware/tools/wcet.py computes it from the image,
- * libgcc included. It does not hold yet: the tick bounds far over it, and
- * tests/test_firmware_build.py marks its test an expected failure until a ruling on Task 13
- * review 1, I-2 says how the status line's formatting leaves the pass. */
+/* The write's phase in each millisecond. The read and the policy half must finish before it on
+ * every pass while a frame plays (the bench row counts the passes that do not); the write, the
+ * kick, the report step (WLJ_REPORT_CHUNK bytes of the line) and the persist fit in the 250 us
+ * after it. Rulings F-R23 and F-R24 ask for static worst cases with 2x margin: the poll that sees
+ * the new millisecond, the read and the policy half at most 375 us, half the phase; and
+ * after_the_write at most 125 us, half the 250 us left. firmware/tools/wcet.py computes both from
+ * the image, libgcc included, and tests/test_firmware_build.py holds them
+ * (test_the_read_and_the_policy_half_take_at_most_half_the_write_phase,
+ * test_the_pass_after_the_write_takes_at_most_half_the_rest_of_the_millisecond). The status
+ * line is not formatted in the tick: about 1 ms of work at 16 MHz, it is spread over the passes
+ * after it, a chunk each (Task 13 review 1, I-2). */
 #define WLJ_WRITE_PHASE_US 750u
 
 /* ---- bench counters, read over SWD -------------------------------------------------------- */
@@ -155,11 +160,13 @@ void __libc_init_array(void)
 static wlj_state_t state;
 static wlj_raw_t raw;
 static wlj_out_t out;
+static wlj_line_t line; /* zeroed, so idle: the status line the report step formats and sends */
 
 /* Task 14 replaces this with wlj_read_raw(). Until then the pass reads no pin, and every input
  * is the level that withholds ARM: the gate closed (0), no VREFINT conversion (0, so no battery
  * reading and never battery_ok), and the tube-reset button released (1). This image cannot
  * arm. */
+__attribute__((noinline)) /* its own function, so firmware/tools/wcet.py bounds it */
 static void read_inputs(wlj_raw_t *r)
 {
     r->abd_out = 0u;
@@ -212,6 +219,28 @@ static void note_pass(uint32_t gap_ms, bool write_on_phase, bool frame_playing)
     }
 }
 
+/* Everything from the write to the end of the pass, in one function so that firmware/tools/wcet.py
+ * bounds it: the write, the kick straight after it, the bench counters, the report step, the
+ * persist. Its static worst case must leave 2x margin in the 250 us after the write
+ * (WLJ_WRITE_PHASE_US). */
+__attribute__((noinline))
+static void after_the_write(uint32_t gap, bool on_phase, bool frame_playing)
+{
+    write_outputs(&out);                       /* write */
+    wlj_iwdg_kick();                           /* kick */
+    note_pass(gap, on_phase, frame_playing || state.player.playing);
+#if WLJ_DEBUG
+    if (wlj_debug_hang != 0u) {
+        for (;;) {
+        }
+    }
+#endif
+    /* report: the next WLJ_REPORT_CHUNK bytes of the line. Until Task 14's UART takes
+     * line.buf[0..line.len - 1] there is nothing to send, so every byte counts as sent. */
+    wlj_report_step(&line, line.len);
+    /* persist: out.persist_revs to the counter log when out.persist (Task 15) */
+}
+
 int main(void)
 {
     wlj_safe_outputs();
@@ -236,18 +265,8 @@ int main(void)
 #if WLJ_DEBUG
         debug_stall();
 #endif
-        wlj_tick(&state, &raw, now, &build, &out);
+        wlj_tick_policy(&state, &raw, now, &build, &out, &line); /* tick: the policy half */
         bool on_phase = wlj_wait_for_phase(now, WLJ_WRITE_PHASE_US);
-        write_outputs(&out);                   /* write */
-        wlj_iwdg_kick();                       /* kick */
-        note_pass(gap, on_phase, frame_playing || state.player.playing);
-#if WLJ_DEBUG
-        if (wlj_debug_hang != 0u) {
-            for (;;) {
-            }
-        }
-#endif
-        /* report: out.report[0..out.report_len - 1] to the UART (Task 14) */
-        /* persist: out.persist_revs to the counter log when out.persist (Task 15) */
+        after_the_write(gap, on_phase, frame_playing);
     }
 }

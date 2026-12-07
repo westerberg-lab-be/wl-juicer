@@ -4,12 +4,18 @@
 
 size_t wlj_sizeof_arm_inputs(void) { return sizeof(wlj_arm_inputs_t); }
 
+/* steps / 200 for a 16-bit word, without a divide (ruling F-R24): floor(floor(steps / 8) / 25),
+ * and for x < 2^13, floor(x / 25) = (x * 5243) >> 17 (5243 = ceil(2^17 / 25), error 3, and
+ * x * 3 < 2^17). tests/test_c_core_pure.py checks all 65 536 words. */
+_Static_assert(WLJ_STEPS_PER_REVOLUTION == 200u, "revs_of_steps divides by 8 x 25: re-derive it");
+static uint32_t revs_of_steps(uint16_t steps) { return (((uint32_t)steps >> 3) * 5243u) >> 17; }
+
 bool wlj_preset_is_legal(uint16_t steps)
 {
-    if (steps % WLJ_STEPS_PER_REVOLUTION != 0u) {
+    uint32_t revs = revs_of_steps(steps);
+    if (steps != revs * WLJ_STEPS_PER_REVOLUTION) {
         return false;
     }
-    uint32_t revs = steps / WLJ_STEPS_PER_REVOLUTION;
     return revs >= WLJ_MIN_REVOLUTIONS && revs <= WLJ_MAX_REVOLUTIONS;
 }
 
@@ -62,7 +68,7 @@ bool wlj_announced_config(const wlj_arm_inputs_t *i, bool float_switch_fitted,
     if (!wlj_preset_is_legal(i->dip_preset_steps)) {
         return false;
     }
-    out->revs = (uint8_t)(i->dip_preset_steps / WLJ_STEPS_PER_REVOLUTION);
+    out->revs = (uint8_t)revs_of_steps(i->dip_preset_steps);
     out->air_fitted = !i->air_sensor_bypassed;
     out->float_fitted = float_switch_fitted;
     return true;

@@ -498,3 +498,177 @@ def test_the_cortex_m0plus_objects_call_nothing_outside_the_core(tmp_path):
         external = (_nm_symbols(objs, "--undefined-only")
                     - _nm_symbols(objs, "--defined-only", "--extern-only"))
         assert external - LIBGCC_INTEGER_HELPERS == set(), f"{opt}: {sorted(external)}"
+
+
+# ---------------------------------------------------------------------------
+# Task 13, ruling F-R24: the policy half without a divide, and the line a chunk at a time
+# ---------------------------------------------------------------------------
+
+HOST_CC = shutil.which("cc")
+EXHAUSTIVE = Path(__file__).resolve().parent / "core_host" / "exhaustive.c"
+
+
+@pytest.fixture(scope="module")
+def exhaustive(tmp_path_factory):
+    if HOST_CC is None:
+        pytest.skip("no host cc: a host C compiler is wl.yaml's third_party gcc")
+    exe = tmp_path_factory.mktemp("core-host") / "exhaustive"
+    subprocess.run([HOST_CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", f"-I{CORE}",
+                    "-o", str(exe), str(EXHAUSTIVE), *CORE_SOURCES],
+                   check=True, capture_output=True, text=True)
+    return exe
+
+
+def run_exhaustive(exe, mode: str) -> dict:
+    out = subprocess.run([str(exe), mode], capture_output=True, text=True, timeout=300,
+                         check=True).stdout.split()
+    return {"checked": int(out[2]), "differ": int(out[4]), "line": " ".join(out)}
+
+
+def test_the_battery_reciprocal_is_exact_over_its_whole_domain(exhaustive):
+    """wlj_vbat_reading's multiply-and-shift against the uint64 floor division it replaces
+    (wlj_vbat_mv_from_adc, itself held to the Python's vbat_mv_from_adc on every vbat vector):
+    every calibration word in its band, every VREFINT conversion, and, where the VDDA band admits
+    the pair (17 722 pairs), every VBAT conversion 0..4096; the refusal elsewhere."""
+    r = run_exhaustive(exhaustive, "vbat")
+    assert r["differ"] == 0, r["line"]
+    in_band = int(r["line"].split()[6])
+    assert in_band == 17_722 and r["checked"] == in_band * 4097 + (80 * 65536 - in_band) * 6
+
+
+def test_the_battery_reciprocal_table_is_its_formula(core):
+    """Every entry ceil(4 * 3000 * 2^43 / (5 * 4095 * v)) for v in the band's range, in 32 bits,
+    and nothing outside it."""
+    lo = -(-supervisor.VREFINT_CAL_VDDA_MV * supervisor.VREFINT_CAL_MIN // supervisor.VDDA_MAX_MV)
+    hi = supervisor.VREFINT_CAL_VDDA_MV * supervisor.VREFINT_CAL_MAX // supervisor.VDDA_MIN_MV
+    assert (lo, hi) == (1340, 1632)
+    num = supervisor.VBAT_ADC_DIVIDER * supervisor.VREFINT_CAL_VDDA_MV << 43
+    for v in range(0, 65536):
+        want = -(-num // (5 * ADC_FULL_SCALE * v)) if lo <= v <= hi else 0
+        assert core.wlj_vbat_reciprocal(v) == want and want < 2**32, v
+
+
+def test_the_revolution_count_divides_exactly_at_every_quotient(exhaustive):
+    r = run_exhaustive(exhaustive, "revs")
+    assert r["differ"] == 0 and r["checked"] == 2**29, r["line"]
+
+
+def test_mul_hi_is_the_high_word_of_the_product(core):
+    import random
+    rng = random.Random(13)
+    edges = [0, 1, 2, 0xFFFF, 0x10000, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF]
+    pairs = [(a, b) for a in edges for b in edges]
+    pairs += [(rng.getrandbits(32), rng.getrandbits(32)) for _ in range(20_000)]
+    for a, b in pairs:
+        assert core.wlj_mul_hi(a, b) == (a * b) >> 32, (a, b)
+
+
+def test_every_preset_word_reads_alike_without_a_divide(core):
+    """The DIP word's bit reversal, preset_is_legal's and announced_config's divide by 200, at
+    all 65 536 words (and both bypass levels for announced_config)."""
+    for word in range(65536):
+        assert core.wlj_preset_from_samples(word) == preset_from_samples(word), word
+        assert core.wlj_preset_is_legal(word) == preset_is_legal(word), word
+        for bypassed in (False, True):
+            from wl_juicer.supervisor import ArmInputs
+            i = ArmInputs(abd_out_high=False, air_sensor_bypassed=bypassed,
+                          reservoir_above_float=True, dip_preset_steps=word, battery_ok=True,
+                          gate_open=True)
+            out = Config()
+            got = core.wlj_announced_config(ctypes.byref(to_c_inputs(i)), True, ctypes.byref(out))
+            if not preset_is_legal(word):
+                assert not got, word
+                continue
+            want = to_c_config(announced_config(i, 300.0, 0.0, True))
+            assert got and (out.revs, out.air_fitted, out.float_fitted) == (
+                want.revs, want.air_fitted, want.float_fitted), word
+
+
+def test_the_tick_s_configuration_text_is_valid_for_every_preset_word(core):
+    """wlj_config_text_whole, the policy half's (and wlj_config_text's for a buffer that holds any
+    text), against config_text at every preset word, legal or not, and both bypass levels; and
+    every text it makes is one the line carries (StatusReport's cfg grammar), which is why the
+    policy half does not test it again (wlj_tick.c, status_line)."""
+    from wl_juicer.status_link import _CFG_RE
+    from wl_juicer.supervisor import ArmInputs
+    buf = ctypes.create_string_buffer(CFG_TEXT_CAP)
+    for word in range(65536):
+        for bypassed in (False, True):
+            i = ArmInputs(abd_out_high=False, air_sensor_bypassed=bypassed,
+                          reservoir_above_float=True, dip_preset_steps=word, battery_ok=True,
+                          gate_open=True)
+            config = announced_config(i, 300.0, 0.0, True) if preset_is_legal(word) else None
+            ptr = None if config is None else ctypes.byref(to_c_config(config))
+            n = core.wlj_config_text_whole(ptr, word, buf)
+            text = buf.raw[:n].decode("ascii")
+            assert n > 0 and buf.raw[n] == 0 and text == config_text(config, word), word
+            assert _CFG_RE.fullmatch(text), text
+
+
+def test_the_firmware_version_check_takes_every_byte_as_the_python_does(core):
+    from wl_juicer.status_link import fw_version_fits
+    for b in range(1, 256):
+        for fw in (bytes([b]), b"1.0" + bytes([b]), bytes([b]) * 32, bytes([b]) * 33):
+            text = fw.decode("latin-1")
+            assert core.wlj_fw_version_fits(fw) == fw_version_fits(text), fw
+
+
+def c_line(core, fields: dict, chunk: int):
+    """The line the report half formats for a valid report, `chunk` bytes a call: (the line, the
+    calls)."""
+    from tests.ccore import CLine
+    line = CLine(core)
+    src = to_c_report(fields)
+    ctypes.memmove(ctypes.byref(line.report()), ctypes.byref(src), ctypes.sizeof(Report))
+    fw = fields["fw"].encode("ascii")
+    core.wlj_line_begin(line.buf, fw)
+    return line.format_all(chunk)
+
+
+def test_the_report_half_formats_every_report_vector_as_the_python_does(core):
+    """Every valid report vector (every why, every figure 0..9999 and none, the numbers at each
+    power of ten, every fw character, every cfg form), formatted by the report half at the
+    shipped chunk and in one call, against format_status_line; the longest line at every chunk
+    size from 1 to WLJ_REPORT_MAX_LEN."""
+    chunk = int(re.search(r"#define WLJ_REPORT_CHUNK (\d+)u", (CORE / "wlj_core.h").read_text())[1])
+    n = 0
+    for r in report_vectors():
+        f = report_fields(r) if not isinstance(r, dict) else r
+        want = format_status_line(r if not isinstance(r, dict) else StatusReport(**r))
+        for c in (chunk, REPORT_MAX_LEN):
+            text, calls = c_line(core, f, c)
+            assert text == want and calls == -(-len(want) // c), (f, c)
+        n += 1
+    assert n > 30_000
+    longest = report_fields(longest_report())
+    want = format_status_line(longest_report())
+    for c in range(1, REPORT_MAX_LEN + 1):
+        assert c_line(core, longest, c) == (want, -(-len(want) // c)), c
+
+
+def test_the_report_step_formats_a_chunk_a_pass_and_frees_the_line_once_sent(core):
+    """wlj_report_step: WLJ_REPORT_CHUNK bytes a call while formatting; formatted, the line stays
+    busy until `sent` reaches its length; idle, it does nothing."""
+    from tests.ccore import LINE_FORMATTED, LINE_FORMATTING, LINE_IDLE, CLine
+    chunk = int(re.search(r"#define WLJ_REPORT_CHUNK (\d+)u", (CORE / "wlj_core.h").read_text())[1])
+    line = CLine(core)
+    core.wlj_report_step(line.buf, 0)
+    assert line.phase == LINE_IDLE and core.wlj_line_len(line.buf) == 0
+    f = report_fields(longest_report())
+    src = to_c_report(f)
+    ctypes.memmove(ctypes.byref(line.report()), ctypes.byref(src), ctypes.sizeof(Report))
+    fw = f["fw"].encode("ascii")
+    core.wlj_line_begin(line.buf, fw)
+    passes = 0
+    while line.phase == LINE_FORMATTING:
+        before = core.wlj_line_len(line.buf)
+        core.wlj_report_step(line.buf, 0)
+        passes += 1
+        assert core.wlj_line_len(line.buf) - before == min(chunk, REPORT_MAX_LEN - before)
+    assert passes == -(-REPORT_MAX_LEN // chunk) and line.text() == format_status_line(
+        longest_report())
+    for sent in (0, 1, REPORT_MAX_LEN - 1):
+        core.wlj_report_step(line.buf, sent)
+        assert line.phase == LINE_FORMATTED
+    core.wlj_report_step(line.buf, REPORT_MAX_LEN)
+    assert line.phase == LINE_IDLE

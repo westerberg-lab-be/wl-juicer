@@ -19,8 +19,10 @@ the fingerprint, and recording them again is an explicit step (`python3 -m tests
 from __future__ import annotations
 
 import ctypes
+import functools
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from dataclasses import replace
@@ -29,15 +31,19 @@ from pathlib import Path
 import pytest
 
 from tests.ccore import (
+    LINE_FORMATTING,
+    LINE_IDLE,
     REPORT_MAX_LEN,
     BatteryC,
     BuildC,
+    CSplit,
     CTick,
     OutC,
     OverflowC,
     RawC,
     RevsC,
     first_divergence,
+    from_c_out,
     load_core,
     to_c_build,
 )
@@ -288,6 +294,150 @@ def test_a_frame_the_core_cannot_make_is_a_fail_safe_stop(core, gen):
     outs = [c.tick(good_raw(), t, build) for t in range(12_000)]
     assert all(o["arm_sw_mcu"] == 0 for o in outs)
     assert all(o["cfg_pulse_mcu"] == 0 for o in outs)        # CFG net HIGH: its disarmed idle
+
+
+# ------------------------------------------- ruling F-R24: the policy half and the report half
+
+CHUNK = int(re.search(r"#define WLJ_REPORT_CHUNK (\d+)u",
+                      (ROOT / "firmware" / "core" / "wlj_core.h").read_text())[1])
+
+
+@functools.lru_cache(maxsize=1)
+def split_vectors() -> tuple:
+    """Every scenario, every edge case, and the seeded random vectors of
+    test_random_input_sequences_agree (every tick spacing, the clock's wrap, arming); made once
+    a worker."""
+    return (*(scenario_vector(n) for n in sorted(SCENARIOS)),
+            *(edge_vector(n) for n in sorted(EDGE_CASES)),
+            *random_vectors(seed=7, n=50, ms=10_000))
+
+
+SPLIT_GROUPS = 8
+
+
+def split_group(k):
+    """Every SPLIT_GROUPS-th vector of split_vectors(), from k, made alone (a worker running one
+    group need not make the rest)."""
+    recipes = ([lambda n=n: scenario_vector(n) for n in sorted(SCENARIOS)]
+               + [lambda n=n: edge_vector(n) for n in sorted(EDGE_CASES)])
+    vs = [make() for i, make in enumerate(recipes) if i % SPLIT_GROUPS == k]
+    first = len(recipes)
+    return vs + [v for i, v in enumerate(random_vectors(seed=7, n=50, ms=10_000), first)
+                 if i % SPLIT_GROUPS == k]
+
+
+@pytest.mark.parametrize("group", range(SPLIT_GROUPS))
+def test_the_line_is_the_same_at_every_chunk_size(core, group):
+    """(i) The report half formats each snapshot to the same bytes whatever the chunk: at every
+    chunk size from 1 to WLJ_REPORT_MAX_LEN, in ceil(len / chunk) calls, each line equals
+    wlj_tick's (policy half and the whole line at once), which every vector holds to the
+    Python's. Run on every snapshot of every scenario, edge case and random vector."""
+    lines = 0
+    for v in split_group(group):
+        ref, split = CTick(core), CSplit(core)
+        ref.init(v.start_ms, v.stored_revs, v.vrefint_cal)
+        split.init(v.start_ms, v.stored_revs, v.vrefint_cal)
+        build_c = to_c_build(v.build)
+        for entry in v.ticks:
+            if isinstance(entry, McuReset):
+                ref.init(entry.now_ms, entry.stored_revs, v.vrefint_cal)
+                split.init(entry.now_ms, entry.stored_revs, v.vrefint_cal)
+                continue
+            now_ms, raw = entry
+            want = ref.tick(raw, now_ms, build_c)["report"]
+            took = split.policy(raw, now_ms, build_c)
+            assert took == (want is not None), (v.name, now_ms)
+            if not took:
+                continue
+            for chunk in range(1, REPORT_MAX_LEN + 1):
+                assert split.line.clone().format_all(chunk) == (want, -(-len(want) // chunk)), (
+                    v.name, now_ms, chunk)
+            split.line.format_all(REPORT_MAX_LEN)
+            core.wlj_report_step(split.line.buf, len(want))
+            assert split.line.phase == LINE_IDLE
+            lines += 1
+    assert lines > 100
+
+
+PIN_FIELDS = ("arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "persist_revs")
+
+
+def run_split(core, v, report):
+    """The vector through wlj_tick_policy with `report(core, line, now_ms)` as the report half
+    after every tick: the pins and the persist of every tick, the ticks a line was snapshotted
+    on and each snapshot's validity, and the ticks the Python sent a line on."""
+    split = CSplit(core)
+    split.init(v.start_ms, v.stored_revs, v.vrefint_cal)
+    build_c = to_c_build(v.build)
+    fw = v.build.fw_version.encode("ascii")
+    pins, snapshots, valid, python_lines = [], [], [], []
+    expected = iter(v.expected)
+    for entry in v.ticks:
+        if isinstance(entry, McuReset):
+            split.init(entry.now_ms, entry.stored_revs, v.vrefint_cal)
+            continue
+        now_ms, raw = entry
+        want = next(expected)
+        if split.policy(raw, now_ms, build_c):
+            snapshots.append(now_ms)
+            valid.append(core.wlj_report_valid(ctypes.byref(split.line.report()), fw))
+        got = from_c_out(split.out)
+        pins.append(tuple(got[f] for f in PIN_FIELDS))
+        if want.report is not None:
+            python_lines.append(now_ms)
+        report(core, split.line, now_ms)
+    want_pins = [tuple(getattr(o, f) for f in PIN_FIELDS) for o in v.expected]
+    return pins, want_pins, snapshots, valid, python_lines
+
+
+def never(core, line, now_ms):
+    """The line is snapshotted once and never formatted or sent."""
+
+
+def one_byte_a_tick(core, line, now_ms):
+    if line.phase == LINE_FORMATTING:
+        core.wlj_report_format(line.buf, 1)
+    else:
+        core.wlj_report_step(line.buf, core.wlj_line_len(line.buf))
+
+
+def the_platform(core, line, now_ms):
+    """main.c's: one wlj_report_step a pass, every byte counted sent (no UART until Task 14)."""
+    core.wlj_report_step(line.buf, core.wlj_line_len(line.buf))
+
+
+@pytest.mark.parametrize("report", [never, one_byte_a_tick, the_platform],
+                         ids=["never", "one-byte-a-tick", "the-platform"])
+def test_the_policy_half_s_pins_and_persist_do_not_depend_on_the_report_half(core, report):
+    """(ii) Whether the line is never formatted, formatted a byte a tick, or stepped as the
+    platform steps it, every tick's pins and persist are the Python's. A line that waits on a
+    busy one is not lost from the record: its reasons wait in report_seen. Every snapshot passes
+    wlj_report_valid, which the policy half does not run in full (wlj_tick.c, status_line)."""
+    deferred = 0
+    for v in split_vectors():
+        pins, want_pins, snapshots, valid, python_lines = run_split(core, v, report)
+        assert pins == want_pins, v.name
+        assert all(valid), v.name
+        deferred += len(python_lines) - len(snapshots)
+    if report is never:
+        assert deferred > 100          # the busy line held back nearly every line
+
+
+def test_at_the_shipped_chunk_no_line_waits_while_ticks_come_every_millisecond(core):
+    """At WLJ_REPORT_CHUNK bytes a pass, a line is formatted and freed in ceil(208 / chunk) + 1
+    passes, under WLJ_REPORT_MIN_SPACING_MS: so on every vector whose ticks are 1 ms apart, the
+    platform's flow snapshots a line on exactly the ticks the Python sends one, and the busy line
+    never holds one back (with the UART keeping up: Task 14)."""
+    assert -(-REPORT_MAX_LEN // CHUNK) + 1 < supervisor.REPORT_MIN_SPACING_MS
+    checked = 0
+    for v in split_vectors():
+        times = [e[0] for e in v.ticks if not isinstance(e, McuReset)]
+        if any((b - a) & 0xFFFFFFFF != 1 for a, b in zip(times, times[1:])):
+            continue
+        _, _, snapshots, _, python_lines = run_split(core, v, the_platform)
+        assert snapshots == python_lines, v.name
+        checked += 1
+    assert checked >= 10
 
 
 # ------------------------------------------------------------------ H-2: the bounds, directly

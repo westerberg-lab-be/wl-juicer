@@ -2,7 +2,8 @@
 """A static worst-case cycle bound for code in the STM32G030 image (plan 2026-11-07 Task 13,
 review 1, I-2; ruling F-R23).
 
-    python3 firmware/tools/wcet.py firmware/build/target/juicer.elf wlj_tick read_inputs
+    python3 firmware/tools/wcet.py firmware/build/target/juicer.elf read_inputs wlj_tick_policy \
+        after_the_write
 
 reads the linked image with arm-none-eabi-objdump and arm-none-eabi-nm, and prints, for each
 root function, the longest path in cycles through it and everything it calls, libgcc's helpers
@@ -20,8 +21,9 @@ single-cycle multiplier), at zero flash wait states (16 MHz, RM0454 Rev 5 Table 
     BL ............................................ 3;  BX/BLX 2
     DSB/DMB/ISB ................................... 3
 
-A peripheral access may stall on the APB bridge; the counted code makes none (wlj_tick is pure,
-and the stub read touches no register). Task 14's read will, and must add its own bridge cycles.
+A peripheral access may stall on the APB bridge; the counted code makes almost none (the core is
+pure, the stub read touches no register, and after_the_write's BSRR and IWDG stores are two).
+Task 14's read and UART will, and must add their own bridge cycles.
 
 THE METHOD. Each function is cut into basic blocks. A conditional branch costs 1 in its block,
 and its taken edge 1 more. A call (BL, or a B into another function, a tail call) costs its
@@ -57,27 +59,37 @@ LOOP_BOUNDS: dict[str, list[tuple[int, str]]] = {
                       "back edge is taken at most twice and the bit-11 entry crossed at most "
                       "three times: 5 edges into the loop's entries")],
     "__udivmoddi4": [(64, "one quotient bit a turn, at most 64")],
-    "__udivmoddi4<-wlj_vbat_mv_from_adc": [
-        (31, "turns = clz(den) - clz(num): num <= 4*3000*65535*4095 < 2^42 and den = "
-             "vrefint_raw*4095 >= 4095 >= 2^11 (vrefint_raw 0 returns first), so at most 31")],
     # firmware/core/wlj_levels.c
-    "wlj_preset_from_samples": [(16, "WLJ_DIP_WORD_BITS")],
     # firmware/core/wlj_frame.c
-    "wlj_frame_len": [(4, "WLJ_FIELDS")],
     "wlj_frame_segment": [(4, "WLJ_FIELDS")],
+    # firmware/core/wlj_monitors.c
+    "wlj_battery_step": [(14, "floored_mean, inlined: 14 quotient bits")],
     # firmware/core/wlj_tick.c
     "execute_actions": [(3, "n <= WLJ_ACTIONS_MAX"), (2, "then_n <= WLJ_ACTIONS_MAX - 1")],
     "copy_text": [(19, "WLJ_CFG_TEXT_CAP")],
+    "wlj_tick_policy": [(19, "same_text: WLJ_CFG_TEXT_CAP"),
+                        (19, "copy_text, inlined: WLJ_CFG_TEXT_CAP"),
+                        (2, "then_n <= WLJ_ACTIONS_MAX - 1")],
     "wlj_tick": [(19, "same_text: WLJ_CFG_TEXT_CAP"), (2, "then_n <= WLJ_ACTIONS_MAX - 1")],
     # firmware/core/wlj_report.c
     "put_str": [(32, "the longest string put: fw, at most WLJ_FW_VERSION_MAX_LEN (32), as "
                      "wlj_fw_version_fits checks first; cfg 18, literals 13, why names 10")],
-    "put_u32": [(10, "digits of a uint32: 10"), (10, "and written back: 10")],
+    "wlj_config_text_whole": [(7, "append, inlined, of bad: rev, air, noair, float, nofloat "
+                                  "(at most 7), or the digits of a uint16 preset word (at most "
+                                  "5); 7 for each loop, so their order cannot matter")] * 3,
+    "put_u32": [(10, "one digit a turn, p from at most 9 down to 0")],
     "emit_line": [(6, "WHY_NAMES: 6 bits")],
     "wlj_fw_version_fits": [(33, "WLJ_FW_VERSION_MAX_LEN + 1 characters looked at")],
     "same": [(18, "n < WLJ_CFG_TEXT_CAP")],
+    "same<-wlj_report_valid": [(13, "cfg_valid compares 4 bytes, or the rest after `Nrev,`: "
+                                    "n - 5 <= 13")],
     "wlj_format_report": [(19, "cfg_valid's strlen: WLJ_CFG_TEXT_CAP"),
                           (5, "cfg_valid's bad: digits, at most 5")],
+    "wlj_report_valid": [(19, "cfg_valid's strlen: WLJ_CFG_TEXT_CAP"),
+                         (5, "cfg_valid's bad: digits, at most 5")],
+    "format_byte": [(5, "lowest_why, inlined twice: k < 5")] * 2,
+    "wlj_report_step": [(5, "WLJ_REPORT_CHUNK bytes a pass (tests/test_firmware_build.py "
+                            "holds this to the header's value)")],
 }
 
 
@@ -418,10 +430,21 @@ class Bounder:
 BACK = -1
 
 
+def find(funcs: dict[str, Function], name: str) -> Function:
+    """The function `name`, or its one GCC clone (`name.constprop.0`, `name.isra.0`): a static
+    function called with a constant argument is compiled as such a clone."""
+    if name in funcs:
+        return funcs[name]
+    clones = [f for n, f in funcs.items() if n.split(".")[0] == name]
+    if len(clones) != 1:
+        raise ValueError(f"{name}: {len(clones)} functions of that name in the image")
+    return clones[0]
+
+
 def bound_cycles(elf: str, roots: list[str]) -> dict[str, int]:
     funcs = load(elf)
     b = Bounder(funcs)
-    return {name: b.bound(funcs[name].start) for name in roots}
+    return {name: b.bound(find(funcs, name).start) for name in roots}
 
 
 def survey(elf: str, roots: list[str]) -> list[str]:
@@ -429,7 +452,7 @@ def survey(elf: str, roots: list[str]) -> list[str]:
     funcs = load(elf)
     b = Bounder(funcs, survey=True)
     for name in roots:
-        b.bound(funcs[name].start)
+        b.bound(find(funcs, name).start)
     lines = []
     for name, headers in b.loops.items():
         if headers:

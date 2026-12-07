@@ -42,9 +42,9 @@
  *    and tick finish before the phase. A pass that does not is counted
  *    (wlj_pass_stats.late_writes_in_frame); the parent spec's Sec.12 row "CFG_PULSE's edges"
  *    measures J_edge and that count. Writing straight after the tick would have made J_edge
- *    the spread of the read and the tick, and a tick that formats a 208-byte status line and
- *    its CRC-8 by hand on a 16 MHz Cortex-M0+ could alone widen it past 0.1 ms
- *    (firmware/tools/wcet.py bounds it).
+ *    the spread of the read and the tick, and a tick that snapshots a status line is longer
+ *    than one that does not (the line itself is formatted after the write, ruling F-R24;
+ *    firmware/tools/wcet.py bounds both halves).
  *    Over -40-85 C the clock alone would take 100 / (1 - 0.0285) - 100 = 2.93 ms, past 2.5:
  *    that range is not supported, and a box colder than 0 C reads its announcements as
  *    unreadable (fail safe, and every announcement lost). The tolerance stays under 3 ms, so a field gap at its top

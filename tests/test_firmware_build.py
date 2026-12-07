@@ -321,23 +321,29 @@ def test_the_vendored_tree_carries_its_licences_and_provenance():
 def test_start_up_puts_the_outputs_safe_first_then_clock_time_base_and_iwdg():
     body = function_body(PLATFORM / "main.c", "main")
     order = calls_in_order(body, ("wlj_safe_outputs", "wlj_clock_init", "wlj_time_init",
-                                  "wlj_iwdg_start", "wlj_init", "wlj_tick"))
+                                  "wlj_iwdg_start", "wlj_init", "wlj_tick_policy"))
     assert order == sorted(order), order
     assert body.lstrip().startswith("wlj_safe_outputs();")
 
 
 def test_the_pass_ticks_once_a_new_millisecond_and_kicks_after_the_write():
-    """wlj_tick's precondition (now_ms advances between calls, Task 12 review 1, M-2), and the
-    pass order read, tick, write, kick (ruling F-R13b): the wait for a new millisecond comes
-    before the read, and the kick after the write."""
+    """wlj_tick_policy's precondition (now_ms advances between calls, Task 12 review 1, M-2),
+    and the pass order read, tick (the policy half), write, kick, report (the report step), as
+    ruling F-R13b and F-R24 give it: the wait for a new millisecond comes before the read, the
+    kick straight after the write, and the report step after the kick."""
     body = function_body(PLATFORM / "main.c", "main")
     loop = body[body.index("for (;;)"):]
-    order = calls_in_order(loop, ("wlj_now_ms", "read_inputs", "wlj_tick",
-                                  "wlj_wait_for_phase", "write_outputs", "wlj_iwdg_kick"))
+    order = calls_in_order(loop, ("wlj_now_ms", "read_inputs", "wlj_tick_policy",
+                                  "wlj_wait_for_phase", "after_the_write"))
     assert order == sorted(order), order
     assert re.search(r"do\s*\{\s*now\s*=\s*wlj_now_ms\(\);\s*\}\s*while\s*\(now\s*==\s*last\)",
                      loop)
-    assert loop.count("wlj_tick(") == 1 and loop.count("wlj_iwdg_kick(") == 1
+    assert loop.count("wlj_tick_policy(") == 1 and loop.count("after_the_write(") == 1
+    assert "wlj_tick(" not in code(PLATFORM / "main.c")
+    tail = function_body(PLATFORM / "main.c", "after_the_write")
+    order = calls_in_order(tail, ("write_outputs", "wlj_iwdg_kick", "wlj_report_step"))
+    assert order == sorted(order), order
+    assert tail.count("wlj_iwdg_kick(") == 1 and tail.count("wlj_report_step(") == 1
 
 
 @pytest.mark.parametrize("handler", ["HardFault_Handler", "NMI_Handler"])
@@ -587,31 +593,46 @@ def test_the_cycle_bound_counts_known_code_exactly(elf):
 
 
 @needs_arm
-def test_every_loop_the_tick_reaches_has_a_stated_bound(elf):
-    """The tool stops at a loop LOOP_BOUNDS does not bound; the tick, and libgcc under it,
-    bound to a finite figure, and the CRC-8 is a table (no bitwise loop in wlj_format_report's
-    reach is left unbounded)."""
+def test_every_loop_the_pass_reaches_has_a_stated_bound(elf):
+    """The tool stops at a loop LOOP_BOUNDS does not bound; the read, the policy half and the
+    tail after the write, and libgcc under them, bound to finite figures; the CRC-8 is a table
+    (no bitwise loop left); and no 64-bit divide is reached (the battery's is a reciprocal)."""
     wcet = load_wcet()
-    loops = wcet.survey(str(elf), ["wlj_tick"])
+    roots = ["read_inputs", "wlj_tick_policy", "after_the_write"]
+    loops = wcet.survey(str(elf), roots)
     assert not [line for line in loops if line.split()[0].startswith("crc8")], loops
-    assert wcet.bound_cycles(str(elf), ["wlj_tick"])["wlj_tick"] > 0
+    assert not [line for line in loops if line.split()[0].startswith("__udivmoddi4")], loops
+    assert all(v > 0 for v in wcet.bound_cycles(str(elf), roots).values())
 
 
 @needs_arm
 def test_a_loop_without_a_stated_bound_stops_the_tool(elf, monkeypatch):
     wcet = load_wcet()
-    monkeypatch.delitem(wcet.LOOP_BOUNDS, "put_u32")
-    with pytest.raises(ValueError, match="put_u32"):
-        wcet.bound_cycles(str(elf), ["wlj_tick"])
+    monkeypatch.delitem(wcet.LOOP_BOUNDS, "wlj_fw_version_fits")
+    with pytest.raises(ValueError, match="wlj_fw_version_fits"):
+        wcet.bound_cycles(str(elf), ["wlj_tick_policy"])
+
+
+def test_the_report_step_s_loop_bound_is_the_header_s_chunk():
+    """LOOP_BOUNDS bounds wlj_report_step's loop by a number: it must be WLJ_REPORT_CHUNK."""
+    chunk = int(re.search(r"#define WLJ_REPORT_CHUNK (\d+)u", code(FIRMWARE / "core" / "wlj_core.h"))[1])
+    assert load_wcet().LOOP_BOUNDS["wlj_report_step"][0][0] == chunk
 
 
 @needs_arm
-@pytest.mark.xfail(strict=True, reason=(
-    "Task 13 review 1, I-2, open: the static bound of wlj_tick on the shipped -Os image is "
-    "about 11.7 ms with the status line formatted in the tick, and about 0.56 ms with it "
-    "moved after the kick; ruling F-R23 needs <= 375 us. Awaiting the coordinator's ruling."))
-def test_the_read_and_the_tick_take_at_most_half_the_write_phase(elf):
-    """Ruling F-R23: a static worst case for the read and wlj_tick, libgcc included, at 16 MHz
-    and 0 wait states, leaves at least 2x margin to the 750 us phase."""
-    bound = load_wcet().bound_cycles(str(elf), ["wlj_tick"])["wlj_tick"]
-    assert bound <= WRITE_PHASE_US // 2 * CYCLES_PER_US, f"{bound / CYCLES_PER_US:.0f} us"
+def test_the_read_and_the_policy_half_take_at_most_half_the_write_phase(elf):
+    """Rulings F-R23 and F-R24: a static worst case for the read and the policy half
+    (wlj_tick_policy, which snapshots a due line but formats none of it), libgcc included, at
+    16 MHz and 0 wait states, leaves at least 2x margin to the 750 us phase."""
+    bounds = load_wcet().bound_cycles(str(elf), ["read_inputs", "wlj_tick_policy"])
+    total = sum(bounds.values())
+    assert total <= WRITE_PHASE_US // 2 * CYCLES_PER_US, f"{total / CYCLES_PER_US:.0f} us"
+
+
+@needs_arm
+def test_the_pass_after_the_write_takes_at_most_half_the_rest_of_the_millisecond(elf):
+    """Ruling F-R24: the write, the kick, the bench counters and the report step's chunk
+    (after_the_write, the whole pass after the phase) leave at least 2x margin to the next
+    millisecond: at most half of the 250 us after the 750 us phase."""
+    bound = load_wcet().bound_cycles(str(elf), ["after_the_write"])["after_the_write"]
+    assert bound <= (1000 - WRITE_PHASE_US) // 2 * CYCLES_PER_US, f"{bound / CYCLES_PER_US:.0f} us"

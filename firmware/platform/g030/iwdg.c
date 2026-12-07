@@ -23,8 +23,9 @@
  * PR = 3 (/32), RL = 69:
  *   timeout = 32 x 70 / 29.5 kHz = 75.93 ms (75.97 ms with the extra period),
  *             32 x 70 / 34.0 kHz = 65.88 ms (65.85 ms less the period).
- *   Rule 1: the kick comes right after the outputs are written (main.c: read, tick, write,
- *     kick, report, persist), so gate-sample-to-kick is the read, the tick and the write:
+ *   Rule 1: the kick comes right after the outputs are written (main.c: read, tick (the policy
+ *     half), write, kick, report (the report step), persist), so gate-sample-to-kick is the
+ *     read, the tick and the write:
  *     2.0 ms on the budgets tests/test_supervisor_abandon.py holds (read 1.0, tick 0.5,
  *     write 0.5). The gate is unread for at most 2.0 + 75.932 + 0.034 = 77.97 ms, about 25 ms
  *     under 103.
