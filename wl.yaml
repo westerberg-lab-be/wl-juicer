@@ -48,7 +48,7 @@ status:
     docs/superpowers/plans/2026-09-19-wl-juicer-mass-module.md, executing against
     docs/superpowers/specs/2026-09-19-wl-juicer-mass-module-design.md, of which
     only Track M-1's software exists.
-visibility: private
+visibility: public
 remote: https://github.com/westerberg-lab-be/wl-juicer.git
 
 summary: >-
