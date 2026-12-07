@@ -138,8 +138,11 @@ TGT_CPPFLAGS := -DSTM32G030xx -I$(CORE_DIR) -I$(STORE_DIR) -I$(PLAT_DIR) -I$(CFG
                 -isystem $(CMSIS_CORE_INC) -isystem $(CMSIS_DEV)/Include
 # -Wundef: a flag tested with #if but never defined (a file that forgot wlj_build_id.h) is an
 # error, not a silent 0.
+# -fstack-usage writes each object's frame sizes beside it (<object>.su); it changes no code.
+# tests/test_firmware_build.py bounds the stack's depth from them, on the image flash.py flashes
+# (final whole-branch review, M-8).
 TGT_CFLAGS := $(TGT_ARCH) -ffreestanding -std=c11 -Os -g -ffunction-sections -fdata-sections \
-              -Wall -Wextra -Wconversion -Wundef -Werror
+              -fstack-usage -Wall -Wextra -Wconversion -Wundef -Werror
 # No libc and no startup files: the vendored startup is the only entry, and libgcc supplies only
 # the integer helpers the Cortex-M0+ lacks (tests/test_firmware_build.py holds the image to it).
 TGT_LDFLAGS := $(TGT_ARCH) -nostdlib -nostartfiles -T $(LDSCRIPT) -Wl,--gc-sections \

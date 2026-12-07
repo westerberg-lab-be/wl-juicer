@@ -15,10 +15,14 @@ One line, ASCII:
 - `HH` is CRC-8 (poly 0x07, init 0x00, no reflection, no final XOR), as two upper-case hex
   digits, over every byte before ` *`. `crc8(b"123456789") == 0xF4`.
 - **When.** A line goes out at once when armed, the reasons or cfg change (a reason that comes
-  and goes is a change), but never less than 50 ms after the last line: a change inside the
-  50 ms goes out on the first tick after it, carrying the state of that tick (and, in `why`,
-  every reason since the last line). And at least every 1000 ms, by the box's clock. Treat
-  2500 ms of silence as unplugged or dead.
+  and goes is a change), but never less than 50 ms after the last line began, and on the box
+  never before the last line has finished (the core formats it a few bytes a millisecond while
+  the UART sends it, and one flash write of the count can stall that), whichever is later: a
+  change inside that time goes out on the first tick after it, carrying the state of that tick
+  (and, in `why`, every reason since the last line). And a heartbeat about every 1000 ms, by
+  the box's clock: on the box, at most about 1096 ms from the end of one line to the end of the
+  next (the interface note, §4, has the figures). Treat 2500 ms of silence as unplugged or
+  dead.
 - `seq` is 0 on the first line after power-up or any MCU reset, +1 for each line, wrapping at
   2**32. A gap is a lost line; a restart at 0 is a reset.
 - `armed` is the hardware ARM: the ARM gate (RUN_PERMIT AND PARK_N) open AND ARM_SW asserted, as
@@ -26,9 +30,10 @@ One line, ASCII:
 - `why` lists every reason that withheld ARM on any tick since the previous line, in the order
   air, float, battery, preset, gate, announcing: the reasons that hold now, and any that held
   and cleared in between, so a reason that lasted a single millisecond still reaches the line.
-  A reason can therefore be reported up to 50 ms after it cleared. `none` only while armed,
-  and never a reason while armed: a reason that held only in the 50 ms before an arm, and was
-  not on the line before it, is on no line. `announcing` means a configuration frame was
+  A reason can therefore be reported up to 50 ms after it cleared (on the box up to about
+  96 ms: the interface note, §4). `none` only while armed, and never a reason while armed: a
+  reason that held only since the last line before an arm, and was not on that line, is on no
+  line. `announcing` means a configuration frame was
   playing, or an arm or an announcement was due on the next tick.
 - `vbat` is the battery figure the box decides on, truncated to 10 mV. **It can be stale.** It
   is the mean of the rested readings in the last 1 s window that had enough of them, and it is

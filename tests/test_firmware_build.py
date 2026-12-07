@@ -4,8 +4,19 @@
 `make -C firmware target` links firmware/core with firmware/platform/g030 and the vendored
 CMSIS into build/target/juicer.elf. These tests build it once per process into a temporary
 directory (BUILD=...), so parallel workers never share a build, and read the result with the
-toolchain's own binutils. Those that need arm-none-eabi-gcc skip without it; the rest (the
-vendored files' manifest, the budgets' arithmetic, the sources' order) do not.
+toolchain's own binutils. Those that need arm-none-eabi-gcc skip without it, or fail under
+WLJ_REQUIRE_TOOLCHAINS=1 (tests/toolchains.py); the rest (the vendored files' manifest, the
+budgets' arithmetic, the sources' order) do not.
+
+THE IMAGE FLASH.PY IS ABOUT TO FLASH (final whole-branch review, I-1; ruling F-R36). With
+WLJ_FIRMWARE_BUILD=<dir> in the environment, the tests read the image already built there
+(<dir>/target/juicer.elf, make's output in <dir>/target/make-output.txt) instead of building
+their own: firmware/tools/flash.py sets it to its own build directory, with
+WLJ_REQUIRE_TOOLCHAINS=1, after it builds and before any OpenOCD session, and refuses to flash on
+any failure or skip. The tests that build variants of their own (a debug image, a named version)
+still build them, to compare with it. A bench image (WLJ_DEBUG=1) is not the release image the
+static timing proofs describe (firmware/tools/wcet.py refuses its hang hook), so the tests marked
+`release_image` fail on one; flash.py --debug deselects them (-m "not release_image").
 
 What no test here can show is on the board: the parent spec's Sec.12 rows for Task 13 (the
 watchdog, gate-sample-to-kick and kick-to-kick, the deliberate hang, late ticks, CFG_PULSE's
@@ -23,6 +34,7 @@ from pathlib import Path
 
 import pytest
 
+from tests import toolchains
 from tests.ccore import FIRMWARE
 from tests.test_c_core_pure import LIBGCC_INTEGER_HELPERS
 from tests import test_supervisor_abandon as abandon
@@ -35,10 +47,12 @@ from wl_juicer.supervisor import (
 )
 from wl_juicer.witness import CONFIG_PULSE_TOLERANCE_MS
 
-ARM_GCC = shutil.which("arm-none-eabi-gcc")
+ARM_GCC = toolchains.ARM_GCC
 NO_ARM_GCC = ("arm-none-eabi-gcc not found: it is wl.yaml's third_party arm-none-eabi-gcc "
               "(where: dws), the target compiler, with its binutils")
-needs_arm = pytest.mark.skipif(ARM_GCC is None, reason=NO_ARM_GCC)
+# Skips without the toolchain; fails instead under WLJ_REQUIRE_TOOLCHAINS=1 (tests/toolchains.py),
+# which flash.py sets when it runs this module against the image it is about to flash.
+needs_arm = toolchains.needs(ARM_GCC is None, NO_ARM_GCC)
 
 PLATFORM = FIRMWARE / "platform" / "g030"
 VENDOR = FIRMWARE / "vendor"
@@ -49,6 +63,33 @@ SRAM_BYTES = 8 * 1024
 STACK_BYTES = 1024
 FW_ID_ADDR = 0x0800_00C0
 FW_ID_BYTES = len("WLJFW1:") + 32 + 1
+
+
+HANDED_OFF = "WLJ_FIRMWARE_BUILD"
+MAKE_OUTPUT = "make-output.txt"          # in <build>/target: flash.py writes make's output there
+release_image = pytest.mark.release_image
+
+
+def handed_off_build() -> Path | None:
+    """flash.py's build directory, when it runs these tests on the image it is about to flash."""
+    value = os.environ.get(HANDED_OFF)
+    return Path(value) if value else None
+
+
+def build_header(elf: Path) -> dict[str, str]:
+    """The #defines of the image's own wlj_build_id.h (the Makefile copies it beside the ELF)."""
+    text = (elf.parent / "wlj_build_id.h").read_text()
+    return {m[1]: m[2] for m in re.finditer(r"#define (\w+) (.+)", text)}
+
+
+def image_variables(elf: Path) -> dict[str, str]:
+    """The make variables that rebuild `elf`: none for this module's own build (the Makefile's
+    defaults), the handed-off image's version and generation for flash.py's."""
+    if handed_off_build() is None:
+        return {}
+    header = build_header(elf)
+    return {"WLJ_FW_VERSION": header["WLJ_FW_VERSION"].strip('"'),
+            "WLJ_BUILD_GENERATION": header["WLJ_BUILD_GENERATION"].rstrip("u")}
 
 
 def make_target(build: Path, **variables: str) -> subprocess.CompletedProcess:
@@ -63,9 +104,28 @@ def make_target(build: Path, **variables: str) -> subprocess.CompletedProcess:
 
 @pytest.fixture(scope="module")
 def image(tmp_path_factory):
+    handed = handed_off_build()
+    if handed is not None:
+        target = handed / "target"
+        output = target / MAKE_OUTPUT
+        assert output.exists(), f"{HANDED_OFF}={handed}: no {MAKE_OUTPUT}, so not flash.py's build"
+        return (subprocess.CompletedProcess(["make"], 0, output.read_text(), ""),
+                target / "juicer.elf")
     build = tmp_path_factory.mktemp("fw-build")
     result = make_target(build)
     return result, build / "target" / "juicer.elf"
+
+
+@pytest.fixture(autouse=True)
+def _release_image_only(request):
+    """A test marked release_image fails, never skips, on a bench image: flash.py --debug
+    deselects those tests rather than letting them pass on a skip."""
+    if request.node.get_closest_marker("release_image") and handed_off_build() is not None:
+        header = build_header(handed_off_build() / "target" / "juicer.elf")
+        assert header.get("WLJ_DEBUG") == "0", (
+            f"{request.node.name} states a property of the release image, and the image handed "
+            f"to it is a bench image (WLJ_DEBUG={header.get('WLJ_DEBUG')}): deselect it with "
+            "-m 'not release_image'")
 
 
 @pytest.fixture(scope="module")
@@ -206,6 +266,12 @@ def test_the_version_is_embedded_at_its_symbol(elf, tmp_path):
     assert next(s for s in sections(elf) if s["name"] == ".fw_id")["vma"] == FW_ID_ADDR
     fw_id = read_symbol(elf, "wlj_fw_id", tmp_path)
     text = fw_id.rstrip(b"\0")
+    if handed_off_build() is not None:
+        # flash.py's image: the version its plan named, which check_image held the header to
+        version = build_header(elf)["WLJ_FW_VERSION"].strip('"')
+        assert text == f"WLJFW1:{version}".encode(), fw_id
+        assert re.fullmatch(rb"WLJFW1:[0-9A-Za-z.+_-]{1,32}", text), fw_id
+        return
     # Task 16's dev form, .dirty when a tracked file differs from HEAD (review 1, M-6)
     head = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=FIRMWARE,
                           capture_output=True, text=True, check=True).stdout.strip()
@@ -415,7 +481,8 @@ def iwdg_define(name: str) -> int:
 
 def test_iwdg_c_programs_the_reload_the_budget_holds():
     """iwdg.c's PR and RL are the ones tests/test_supervisor_abandon.py's F-R13b arithmetic
-    holds (rule 1: 77.97 ms; rule 2: a 43.5 ms pass inside 65.85 ms)."""
+    holds (rule 1: 77.97 ms; rule 2: the hand budget's 45.625 ms pass, which covers the image's
+    43.71 ms, inside 65.85 ms)."""
     assert (iwdg_define("WLJ_IWDG_PR"), iwdg_define("WLJ_IWDG_RL")) == (abandon.IWDG_PR,
                                                                         abandon.IWDG_RL)
     assert iwdg_define("WLJ_IWDG_UPDATE_BOUND_MS") == 50
@@ -542,6 +609,7 @@ def test_the_write_phase_leaves_the_kick_inside_rule_1s_budget():
 
 
 @needs_arm
+@release_image
 def test_the_bench_hooks_build_only_into_a_debug_image(elf, tmp_path):
     """The deliberate hang and the IWDG negative control (the parent spec's Sec.12 rows) build
     cleanly with WLJ_DEBUG=1, and are absent from the default image."""
@@ -553,6 +621,7 @@ def test_the_bench_hooks_build_only_into_a_debug_image(elf, tmp_path):
 
 
 @needs_arm
+@release_image
 def test_a_release_build_after_a_debug_build_in_one_directory_is_the_release_image(elf,
                                                                                     tmp_path):
     """Task 13 review 1, I-1: the debug flags reach the code only through the generated
@@ -565,7 +634,7 @@ def test_a_release_build_after_a_debug_build_in_one_directory_is_the_release_ima
     debug_elf = shared / "target" / "juicer.elf"
     assert 0x5555 not in literal_words(debug_elf, "wlj_iwdg_start")
     assert {"wlj_debug_hang", "wlj_debug_stall_ms"} <= set(symbols(debug_elf))
-    release = make_target(shared)
+    release = make_target(shared, **image_variables(elf))   # flash.py's: its version, generation
     assert release.returncode == 0, release.stderr
     assert 0x5555 in literal_words(debug_elf, "wlj_iwdg_start")
     assert not {"wlj_debug_hang", "wlj_debug_stall_ms"} & set(symbols(debug_elf))
@@ -647,6 +716,9 @@ WRITE_PHASE_US = int(re.search(r"#define WLJ_WRITE_PHASE_US (\d+)u",
 #   the test below holds 1.5x at twice the assumed figure, APB_WAIT_CYCLES_CHECK = 8, so no change
 #   erodes the cushion below that unnoticed before the bench replaces the assumption.
 MARGIN_NUM, MARGIN_DEN = 3, 2                       # 1.5x
+# When the bench's figure replaces APB_WAIT_CYCLES, say beside it that it was measured on a
+# WLJ_DEBUG=1 image (and which IWDG control, if any), not the release image these bounds describe
+# (final whole-branch review, M-7; firmware/README.md bring-up item 4).
 APB_WAIT_CYCLES = 4                                 # a load or store's bridge cycles, ASSUMED
 APB_WAIT_CYCLES_CHECK = 2 * APB_WAIT_CYCLES         # ruling F-R26: 1.5x must hold here too
 DMA_TRANSFERS_PER_MS = 4 + 12                       # the ADC's sequence; the UART at 115 200 8N1
@@ -699,6 +771,7 @@ def test_the_cycle_bound_counts_known_code_exactly(elf):
 
 
 @needs_arm
+@release_image
 def test_every_loop_the_pass_reaches_has_a_stated_bound(elf):
     """The tool stops at a loop LOOP_BOUNDS does not bound; the read, the policy half and the
     tail after the write, and libgcc under them, bound to finite figures; the CRC-8 is a table
@@ -802,6 +875,7 @@ def test_the_read_and_the_policy_half_leave_1_5x_margin_to_the_write_phase(elf):
 
 
 @needs_arm
+@release_image
 def test_the_pass_after_the_write_leaves_1_5x_margin_to_the_next_millisecond(elf):
     """Rulings F-R24 and F-R25: the write, the kick, the bench counters and the report step's
     chunk (after_the_write, the whole pass after the phase), plus the peripheral waits, leave
@@ -820,6 +894,7 @@ def test_the_write_phase_stays_in_the_window_ruling_f_r25_allows():
 
 
 @needs_arm
+@release_image
 def test_the_peripheral_wait_count_covers_every_platform_access_once(elf):
     """The bridge charge counts each load and store of the platform functions once: so none of
     them may loop, and every platform function either side reaches is in PLATFORM_FUNCTIONS (or
@@ -847,7 +922,8 @@ def test_the_peripheral_wait_count_covers_every_platform_access_once(elf):
 
 
 @needs_arm
-@pytest.mark.parametrize("side", ["before the write", "after the write"])
+@pytest.mark.parametrize("side", ["before the write",
+                                  pytest.param("after the write", marks=release_image)])
 def test_1_5x_still_holds_at_twice_the_assumed_bridge_figure(elf, side):
     """Ruling F-R26 (Task 14 review 1, I-1): the bridge figure is assumed until main-plan Task 16
     measures it, so both sides must keep 1.5x at APB_WAIT_CYCLES_CHECK (8), the DMA's derived
@@ -949,6 +1025,7 @@ def test_no_branch_but_a_call_leaves_its_function(elf):
 
 
 @needs_arm
+@release_image
 def test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window(elf, monkeypatch):
     """Task 15 (b), ruling F-R13b rule 2: from the kick in a persist pass's after_the_write to
     the next pass's kick: the rest of after_the_write, one append (its CPU, bounded here, and
@@ -979,3 +1056,183 @@ def test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window(elf, monkeypat
     # ends, since the kick came first)
     assert kick_to_kick_us + before / CYCLES_PER_US < 103_000
     assert bounds["wlj_flash_log_mount"] / CYCLES_PER_US * MARGIN_NUM <= window_us * MARGIN_DEN
+
+
+# ------------------------------------------- the hand pass budget against the image (M-5)
+# tests/test_supervisor_abandon.py's PASS_STEP_MAX_MS is a hand budget: it needs no toolchain,
+# and STATUS_EDGE_LAG_MAX_MS, the abandon model and the IWDG rules there are computed from it.
+# The figures below are the image's own, from wcet.py, each side carrying the bridge charge at
+# twice the assumed figure (ruling F-R26), as the persist test above charges it. The budget must
+# cover each one (final whole-branch review, M-5): an image that grows past it fails here, rather
+# than leaving the 149.5 ms lag in the wl-xcon note quietly optimistic.
+
+def static_pass_us(elf: Path, monkeypatch) -> dict[str, float]:
+    """The image's worst-case pass figures, in us."""
+    wcet = load_wcet()
+    bounds = log_bounds(elf, monkeypatch, ["wlj_log_append"])
+    before = (sum(wcet.bound_cycles(str(elf), ["wlj_read_raw", "wlj_tick_policy"]).values())
+              + sum(peripheral_wait_cycles(elf, "before the write", APB_WAIT_CYCLES_CHECK).values()))
+    after = (wcet.bound_cycles(str(elf), ["after_the_write"])["after_the_write"]
+             + sum(peripheral_wait_cycles(elf, "after the write", APB_WAIT_CYCLES_CHECK).values()))
+    return {"before": before / CYCLES_PER_US, "after": after / CYCLES_PER_US,
+            "append_cpu": bounds["wlj_log_append"] / CYCLES_PER_US,
+            "append_flash": T_ERASE_MAX_US + 5 * T_PROG64_MAX_US}
+
+
+@needs_arm
+@release_image
+def test_the_hand_pass_budget_covers_the_image(elf, monkeypatch):
+    """Each step of the hand budget is at least the image's static bound for it, and so is the
+    whole persist pass (kick to kick: the rest of after_the_write, the append's CPU and flash
+    time, up to a millisecond to the next pass, its read and policy half, and its
+    after_the_write; the persist test's own sum). And the two things STATUS_EDGE_LAG_MAX_MS
+    rests on hold for the image: a pass ends inside its millisecond, so LINE_MS's one pass a
+    millisecond is true; and the stall a persist puts in a line, from where its pass's
+    millisecond would have ended to the end of the append, is under PERSIST_STALL_MS."""
+    s = static_pass_us(elf, monkeypatch)
+    budget_us = {step: 1000 * ms for step, ms in abandon.PASS_STEP_MAX_MS.items()}
+    assert s["before"] <= budget_us["read"] + budget_us["tick"], s
+    assert s["after"] <= budget_us["write"] + budget_us["kick"] + budget_us["report"], s
+    assert s["append_flash"] == 1000 * abandon.APPEND_FLASH_MAX_MS
+    assert s["append_cpu"] <= 1000 * abandon.APPEND_CPU_MAX_MS, s
+    assert s["append_flash"] + s["append_cpu"] <= budget_us["persist"], s
+    # gate sample to kick: the sample is in the read, the write waits for the phase (or goes at
+    # once on a pass that reaches it late), and the kick follows the write in after_the_write
+    sample_to_kick_us = max(WRITE_PHASE_US, s["before"]) + s["after"]
+    assert sample_to_kick_us <= 1000 * abandon.sample_to_kick_ms(), s
+    kick_to_kick_us = s["after"] + s["append_cpu"] + s["append_flash"] + 1000 + s["before"] \
+        + s["after"]
+    assert round(kick_to_kick_us / 1000, 2) == 43.71, kick_to_kick_us
+    assert kick_to_kick_us <= sum(budget_us.values()), (kick_to_kick_us, sum(budget_us.values()))
+    # STATUS_EDGE_LAG_MAX_MS's two terms
+    pass_end_us = WRITE_PHASE_US + s["after"]
+    assert pass_end_us < 1000, pass_end_us
+    stall_us = pass_end_us + s["append_cpu"] + s["append_flash"] - 1000
+    assert stall_us <= 1000 * abandon.PERSIST_STALL_MS, (stall_us, abandon.PERSIST_STALL_MS)
+
+
+# ------------------------------------------------------------- the stack's depth (M-8)
+# juicer.ld keeps WLJ_STACK_SIZE (1 KB) free above .bss, and the G030 has no MPU, so a stack
+# that outgrew it would run into .bss unseen (final whole-branch review, M-8). The bound below:
+# every function's frame from GCC's -fstack-usage (the Makefile builds with it; the .su files
+# sit beside the image's own objects, which juicer.map names), or, for the startup and libgcc's
+# assembly, from its PUSH and SUB SP instructions; the deepest call chain through wcet.py's
+# call graph (each BL, and a B that leaves its function; the log's indirect calls charged to
+# the targets LOG_CALLS names); and every exception that can nest on top of it, each with its
+# own deepest chain and its stacked frame.
+EXCEPTION_FRAME_BYTES = 32 + 4      # ARMv6-M ARM (DDI 0419E) B1.5.6: 8 words, and up to 4 bytes
+                                    # to align the frame to 8 (CCR.STKALIGN reads as one)
+CONFIGURABLE_PRIORITY_LEVELS = 4    # Cortex-M0+: 2 priority bits, 4 levels (Cortex-M0+ Devices
+                                    # Generic User Guide, DUI 0662B, 4.2.6); one exception per
+                                    # level can be active at once, as one preempts only a lower one
+VECTOR_RESET, VECTOR_NMI, VECTOR_HARDFAULT = 1, 2, 3
+
+
+def stack_usage(elf: Path) -> dict[str, int]:
+    """-fstack-usage's frame sizes for every function of the image's own objects, by name (a
+    GCC clone's numeric suffix dropped, as .su names it). A frame GCC cannot bound is refused."""
+    objects = re.findall(r"^LOAD (\S+\.o)$", (elf.parent / "juicer.map").read_text(), re.M)
+    assert objects, "juicer.map names no object"
+    frames: dict[str, int] = {}
+    for obj in objects:
+        su = Path(obj).with_suffix(".su")
+        if obj.endswith("startup_stm32g030xx.o"):
+            assert not su.exists()      # assembly: its frames come from the disassembly
+            continue
+        assert su.exists(), f"{su} missing: the Makefile builds with -fstack-usage"
+        for line in su.read_text().splitlines():
+            where, size, kind = line.split("\t")
+            assert kind in ("static", "dynamic,bounded"), line
+            name = where.rsplit(":", 1)[1]
+            frames[name] = max(frames.get(name, 0), int(size))
+    return frames
+
+
+def stack_depth(elf: Path) -> dict:
+    """The deepest stack the image can use, in bytes, and its parts."""
+    wcet = load_wcet()
+    funcs = wcet.load(str(elf))
+    by_start = sorted(funcs.values(), key=lambda f: f.start)
+    names_at: dict[int, set[str]] = {}
+    for line in tool("nm", "--defined-only", elf).splitlines():
+        addr, kind, name = line.split()
+        if kind in "TtWw":
+            names_at.setdefault(int(addr, 16) & ~1, set()).add(re.sub(r"\.\d+$", "", name))
+    frames = stack_usage(elf)
+
+    def owner(addr: int):
+        found = [f for f in by_start if f.start <= addr < f.end]
+        assert found, hex(addr)
+        return found[0]
+
+    def frame(f) -> int:
+        known = [frames[n] for n in names_at.get(f.start, ()) if n in frames]
+        if known:
+            return max(known)
+        # assembly (the startup, libgcc): what its own instructions push and reserve; any
+        # other write to SP is refused, but the reset handler's load of the stack's top
+        size = 0
+        for i in f.insns:
+            b, args = wcet.base_op(i.op), i.args.replace(" ", "")
+            if b == "push":
+                size += 4 * wcet.nregs(i.args)
+            elif b == "sub" and args.startswith("sp,#"):
+                size += int(args[4:].split("@")[0], 0)
+            elif args.startswith("sp,") and b not in ("add", "str", "ldr"):
+                assert f.name == "Reset_Handler" and b == "mov", (f.name, i)
+        return size
+
+    def callees(f) -> set:
+        out = set()
+        for i in f.insns:
+            b = wcet.base_op(i.op)
+            if b == "bl" or (b == "b" and not f.start <= wcet.target(i.args) < f.end):
+                out.add(owner(wcet.target(i.args)).name)
+            elif b == "blx":
+                assert f.name.split(".")[0] in LOG_CALLS, (f.name, i)
+                out.update(LOG_CALLS[f.name.split(".")[0]])
+            elif b == "bx" and i.args.strip() != "lr":
+                raise AssertionError(f"an indirect branch in {f.name}: {i}")
+        return out
+
+    for name, targets in LOG_CALLS.items():       # every indirect call site, and only those
+        sites = [i for i in wcet.find(funcs, name).insns if i.op == "blx"]
+        assert len(sites) == len(targets), (name, sites)
+
+    memo: dict[str, tuple[int, list[str]]] = {}
+
+    def deepest(name: str, path: tuple = ()) -> tuple[int, list[str]]:
+        assert name not in path, f"recursion: {' -> '.join(path + (name,))}"
+        if name not in memo:
+            f = wcet.find(funcs, name)
+            below = [deepest(c, path + (name,)) for c in sorted(callees(f))]
+            depth, chain = max(below, default=(0, []))
+            memo[name] = (frame(f) + depth, [f"{f.name} {frame(f)}"] + chain)
+        return memo[name]
+
+    raw = Path(elf).with_suffix(".vectors.bin")
+    tool("objcopy", "-O", "binary", "-j", ".isr_vector", elf, raw)
+    data = raw.read_bytes()
+    raw.unlink()
+    vectors = [int.from_bytes(data[k:k + 4], "little") for k in range(0, len(data), 4)]
+    handler = {k: owner(v & ~1).name for k, v in enumerate(vectors) if k and v}
+    thread = deepest(handler[VECTOR_RESET])
+    configurable = max(deepest(handler[k]) for k in handler if k > VECTOR_HARDFAULT)
+    exceptions = (deepest(handler[VECTOR_NMI])[0] + deepest(handler[VECTOR_HARDFAULT])[0]
+                  + CONFIGURABLE_PRIORITY_LEVELS * configurable[0]
+                  + (2 + CONFIGURABLE_PRIORITY_LEVELS) * EXCEPTION_FRAME_BYTES)
+    return {"total": thread[0] + exceptions, "thread": thread[0], "chain": thread[1],
+            "exceptions": exceptions, "configurable": configurable}
+
+
+@needs_arm
+def test_the_deepest_stack_fits_the_1_kb_juicer_ld_keeps_free(elf):
+    """Final whole-branch review, M-8: the deepest call chain from the reset handler, plus an
+    NMI, a HardFault and one configurable exception at each of the four priority levels nested
+    on top of it, each with its deepest chain and its stacked frame, stays under juicer.ld's
+    WLJ_STACK_SIZE, which its ASSERT keeps free above .bss."""
+    ld = (PLATFORM / "juicer.ld").read_text()
+    assert int(re.search(r"\bWLJ_STACK_SIZE = (\d+);", ld)[1]) == STACK_BYTES == 1024
+    depth = stack_depth(elf)
+    assert depth["thread"] > 0 and depth["chain"][0].startswith("Reset_Handler")
+    assert depth["total"] < STACK_BYTES, depth

@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from tests import toolchains
 from tests.ccore import FIRMWARE
 from tests.test_firmware_build import (
     ARM_GCC,
@@ -46,8 +47,8 @@ PLATFORM = FIRMWARE / "platform" / "g030"
 PINS_JSON = json.loads((REPO / "hardware/mcu/stm32g030c8_pins.json").read_text())
 PAD = {p["pad"]: p for p in PINS_JSON["pads"]}
 HOST_CC = shutil.which("cc")
-needs_cc = pytest.mark.skipif(HOST_CC is None, reason="a host C compiler (cc) is wl.yaml's "
-                                                       "third_party gcc")
+needs_cc = toolchains.needs(HOST_CC is None, "a host C compiler (cc) is wl.yaml's "
+                                             "third_party gcc")
 
 ROW = re.compile(r"X\((\w+),\s*([A-D]),\s*(\d+),\s*(IN|OUT|AF|ANALOG),\s*(\d+),\s*(\w+),\s*"
                  r"(NONE|UP|DOWN)\)")
@@ -271,8 +272,7 @@ def compile_platform(out: Path, harness: str, sources: list[str]) -> Path:
 
 @pytest.fixture(scope="module")
 def harnesses(tmp_path_factory):
-    if HOST_CC is None:
-        pytest.skip("no host cc")
+    toolchains.skip_without(HOST_CC is None, "no host cc")
     root = tmp_path_factory.mktemp("platform-t14")
     return {"io": compile_platform(root / "io", "harness_io", ["io.c", "dip.c"]),
             "step": compile_platform(root / "step", "harness_step", ["step.c"]),
@@ -519,8 +519,7 @@ def vector_table(elf: Path, tmp_path: Path) -> list[int]:
 
 @pytest.fixture(scope="module")
 def release_elf(tmp_path_factory):
-    if ARM_GCC is None:
-        pytest.skip("no arm-none-eabi-gcc")
+    toolchains.skip_without(ARM_GCC is None, "no arm-none-eabi-gcc")
     build = tmp_path_factory.mktemp("t14-release")
     r = make_target(build)
     assert r.returncode == 0, r.stderr

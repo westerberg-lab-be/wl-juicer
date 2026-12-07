@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+from tests import toolchains
 from tests.ccore import FIRMWARE, load_core
 from tests.supervisor_board import BYPASS_FRAME_MS, bypass_board
 from tests.test_firmware_platform import compile_platform, run
@@ -39,8 +40,8 @@ OK, EFLASH, EARG = 0, -1, -2
 ERASED8 = b"\xff" * 8
 IDENTITY = py.fw_identity("1.4.2+abc1234")
 
-needs_cc = pytest.mark.skipif(shutil.which("cc") is None,
-                              reason="a host C compiler (cc) is wl.yaml's third_party")
+needs_cc = toolchains.needs(shutil.which("cc") is None,
+                            "a host C compiler (cc) is wl.yaml's third_party")
 
 ERASE = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
 PROGRAM = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint64)
@@ -60,8 +61,7 @@ class Contents(ctypes.Structure):
 
 @pytest.fixture(scope="module")
 def lib():
-    if shutil.which("cc") is None:
-        pytest.skip("no host cc")
+    toolchains.skip_without(shutil.which("cc") is None, "no host cc")
     core = load_core()
     core.wlj_log_mount.argtypes = [ctypes.c_void_p, ctypes.POINTER(FlashOps),
                                    ctypes.POINTER(Contents)]
@@ -576,8 +576,7 @@ def test_the_image_calls_the_erase_from_nowhere(tmp_path):
     """In the linked image no BL or B targets wlj_flash_erase_page: it is reached only through
     the log's ops (counter_log.c's one indirect call)."""
     from tests.test_firmware_build import ARM_GCC, disassembly, make_target, tool
-    if ARM_GCC is None:
-        pytest.skip("no arm-none-eabi-gcc")
+    toolchains.skip_without(ARM_GCC is None, "no arm-none-eabi-gcc")
     r = make_target(tmp_path)
     assert r.returncode == 0, r.stderr
     elf = tmp_path / "target" / "juicer.elf"
@@ -589,8 +588,7 @@ def test_the_image_calls_the_erase_from_nowhere(tmp_path):
 
 @pytest.fixture(scope="module")
 def flash_harness(tmp_path_factory):
-    if shutil.which("cc") is None:
-        pytest.skip("no host cc")
+    toolchains.skip_without(shutil.which("cc") is None, "no host cc")
     return compile_platform(tmp_path_factory.mktemp("flash"), "harness_flash",
                             ["flash.c", "../../store/counter_log.c"])
 

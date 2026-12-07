@@ -29,18 +29,22 @@
  *     2.0 ms on the budgets tests/test_supervisor_abandon.py holds (read 1.0, tick 0.5,
  *     write 0.5). The gate is unread for at most 2.0 + 75.932 + 0.034 = 77.97 ms, about 25 ms
  *     under 103.
- *   Rule 2: kick-to-kick is at most the persist's 40.625 ms plus the rest of one pass, so rule 2
- *     holds while the rest stays under 25.3 ms. Task 15 bounds it from the image
+ *   Rule 2: kick-to-kick is at most the persist's 40.625 ms of flash time plus the rest of one
+ *     pass, so rule 2 holds while the rest stays under 65.85 - 40.625 = 25.225 ms (25.2, rounded
+ *     down: final review M-1). Task 15 bounds it from the image
  *     (tests/test_firmware_build.py, test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_
  *     window): the persist runs in main() after after_the_write, so from the kick: the rest of
  *     after_the_write, the append's CPU (wcet.py, its flash calls named) and its flash time at
  *     Table 41's maxima, a millisecond to the next phase, the next read, policy half and
  *     after_the_write, each with the bridge charge at 8 cycles: 43.71 ms, 1.507x under 65.85 ms (re-review 1, N-1).
  *     The bench's kick-to-kick row (main-plan Task 16) replaces the figure.
- *   The window: RL 46-92 at /32 for a 43.5 ms pass (44-92 at the 41.5 ms that
- *     test_the_iwdg_keeps_the_gate_read_within_the_m5_bound holds); 69 sits in its middle.
+ *   The window: RL 48-92 at /32 for the 45.625 ms pass the hand budget holds (its persist step
+ *     counts the append's CPU, 2.0 ms, as well as its flash time: final review M-5), the budget
+ *     test_the_iwdg_keeps_the_gate_read_within_the_m5_bound holds and
+ *     tests/test_firmware_build.py holds to the image's 43.71 ms; 69 sits in its middle.
  *   Do not move the kick after the persist: that puts the persist between the sample and the
- *     kick, 43.6 + 75.97 = 119.6 ms with RL 69 (one erase and five programs).
+ *     kick, 43.71 + 75.97 = 119.68 ms with RL 69 on the image's figures (121.6 ms on the hand
+ *     budget's; one erase and five programs).
  *
  * The reset values (RM0454 Rev 5 Sec.21.4.2-21.4.3, pp.639-640): IWDG_PR 0 (/4), IWDG_RLR
  * 0xFFF, a timeout of 4 x 4096 / 29.5 kHz = 555 ms. A PR or RLR write that did not take (one
