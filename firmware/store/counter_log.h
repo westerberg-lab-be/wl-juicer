@@ -54,7 +54,8 @@
  * takes the older page, whose count is lower, and the next rollover erases the newer page and the
  * revolutions recorded since. It shows as a drop in the status line's `revs=` after a reset. The
  * format is unchanged for now; the bring-up review decides. flash.py refuses to start an image
- * over such a log (firmware/README.md), but a reboot without it does not stop.
+ * over such a log (firmware/README.md), unless both bad bits lie in the word's ECC bits, which a
+ * dump cannot see (Task 16 re-review 3, R3-M3); a reboot without it does not stop.
  *
  * A FAILED WRITE is reported, never retried here: wlj_log_append returns it, and the platform says
  * so on the status line (`revs=<n>,unsaved`, main.c) until an R append succeeds: the mark means

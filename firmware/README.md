@@ -214,9 +214,12 @@ tube had by hand in your records, since the box now counts from 0, and report th
 word, on the newer page, loses the count at the next rollover, with no `flash.py` involved: the
 box mounts the older page, whose count is lower, and its first rollover erases the newer page.
 ECC corrects a single-bit error, so it takes two bits in the same word. It shows as **a drop in
-the status line's `revs=`** after a reset, with no `,unsaved` mark. If you see one, switch the
-box off, dump pages 30–31 with the recovery line above **without** its `flash erase_address` and
-`reset run`, and report the dump. `flash.py` refuses to start an image over such a log, but a reboot alone does not stop. The
+the status line's `revs=`** after a reset, with no `,unsaved` mark. If you see one, keep the box
+powered (a dump needs it) and halt it at once, so no further rollover runs: connect the probe and
+run the recovery line above **without** its `flash erase_address` and `reset run`, which halts,
+dumps pages 30–31 and leaves it halted. Then switch it off and report the dump (Task 16
+re-review 3, R3-M4). `flash.py` refuses to start an image over such a log, unless both bad bits
+lie in the word's ECC bits, which a dump cannot see (R3-M3); a reboot alone does not stop. The
 log format is unchanged for now; the bring-up review decides whether to change it.
 
 ## The status line, briefly
