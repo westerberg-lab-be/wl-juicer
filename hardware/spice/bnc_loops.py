@@ -97,9 +97,10 @@ below the floor are kept, reported, and held to nothing except Y, which must fai
 
 THE CEILING (rulings R-L70, R-L70a, R-L71): the pull-up is asked for as a range, 10k to 47k
 to +5V or 10k to 18k to +3V3. Released, the line is wl-sync's pull-up less what leaks into
-WITNESS_DRV, and this side promises <= 43 uA at 66 C (R-L71; our derivation: wl-touchtrain's
-Sec.15.4 inputs, which take its pull-up at 10k and give 44 uA, at the +1 % end its bringup.md
-B8 states, (3.2505 - 2.74) V / 10.1k = 50.5 uA, less its 7 uA = 43.5 uA).
+WITNESS_DRV, and this side promises <= 43 uA at 66 C (R-L71), inside wl-touchtrain's budget
+(its hardware/part-selection.md Sec.15.4, main at 3e11dcf: its pull-up R34 is
+10k 0.1 % since its ruling R71, taken at 10.01k, (3.2505 - 2.74) V / 10.01k = 51.00 uA, less
+its 7 uA = 44.00 uA, less its ESD321's 50 nA = 43.95 uA; 43 uA leaves it ~0.95 uA, ~9.5 mV).
 The ceiling is computed against wl-sync's LVC541 (V_IH 2.0 V + the 0.15 V guard); a receiver
 with a higher threshold computes its own. From a 4.75 V rail that leak allows
 (4.75 - 2.15) / 43 uA = 60.5 kOhm; the ask is 47k, which leaves 2.73 V (0.58 V over), not 56k,
@@ -129,8 +130,8 @@ GUARD = 0.15              # the stated guard band below it
 LOW_REQ = VIL_WSYNC - GUARD
 VIH_WSYNC = 2.0           # SN74LVC541A V_IH min at VCC 2.7-3.6 V (wl-sync [sn74lvc541a])
 HIGH_REQ = VIH_WSYNC + GUARD   # the released HIGH, with the LOW's guard band (ruling R-L70)
-LEAK_BUDGET = 43e-6       # this side's promise at 66 C (ruling R-L71); our derivation: their
-                          # Sec.15.4 inputs at their B8 +1 % end, 10.1k: 50.5 - 7 = 43.5 uA
+LEAK_BUDGET = 43e-6       # this side's promise at 66 C (ruling R-L71); wl-touchtrain's Sec.15.4
+                          # at 3e11dcf (R34 10k 0.1 %, at 10.01k): 44.00 uA, 43.95 after its ESD321
 VPU_LOW = 4.75            # wl-sync's +5 V, 5 % low (assumed; its witness input is not drawn)
 CEILING_PULLUP = 47e3     # ruling R-L70: under (VPU_LOW - HIGH_REQ) / LEAK_BUDGET = 60.5k
 VPU_LOW_3V3 = 3.135       # wl-sync's +3V3 (LD1117S33), 5 % low (assumed; R-L70a)
