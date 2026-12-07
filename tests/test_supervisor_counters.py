@@ -666,3 +666,66 @@ def test_every_scenario_decodes_exactly_what_the_board_delivered(name):
     assert len([e for e in ev if isinstance(e, Dose)]) == len(board.doses)
     assert volume_ul(ev, dec) == 50.0 * len(board.doses)
     assert not [e for e in board.events(DEC_MAX) if isinstance(e, Dose)] or board.doses
+
+
+# ------------------------- Task 4 review 1, H-2 (plan 2026-11-07 Task 12): the counts' bounds
+# The C core holds `steps`, `count` and the stored count in uint32s, so the Python bounds them
+# there too, the same way: each saturates, and a stored count whose steps would not fit is
+# clamped. A wrap would read as a new tube, or as no overflow at all.
+
+def test_the_bounds_are_the_uint32_ones():
+    assert supervisor.U32_MAX == 2**32 - 1
+    assert supervisor.REVS_MAX == 21_474_836 == supervisor.U32_MAX // STEPS_PER_REVOLUTION
+    assert supervisor.REVS_MAX * STEPS_PER_REVOLUTION <= supervisor.U32_MAX
+    assert (supervisor.REVS_MAX + 1) * STEPS_PER_REVOLUTION > supervisor.U32_MAX
+
+
+@pytest.mark.parametrize("start, hw, steps", [
+    (supervisor.U32_MAX - 100, 100, supervisor.U32_MAX),         # exactly to the bound
+    (supervisor.U32_MAX - 100, 101, supervisor.U32_MAX),         # one past it
+    (supervisor.U32_MAX - 101, 100, supervisor.U32_MAX - 1),     # one under it
+    (supervisor.U32_MAX, 65_535, supervisor.U32_MAX),            # at it, the most steps a tick sees
+])
+def test_the_step_count_saturates_at_the_uint32_bound(start, hw, steps):
+    mon = RevolutionMonitor(steps=start, hw_last=0, last_step_ms=None, press_since_ms=None,
+                            reset_done=False, saved_revs=0)
+    mon = revolution_step(mon, hw, False, 1)
+    assert mon.steps == steps
+    assert mon.revs == steps // STEPS_PER_REVOLUTION <= supervisor.REVS_MAX
+
+
+def test_a_saturated_step_count_still_resets_on_the_button():
+    mon = RevolutionMonitor(steps=supervisor.U32_MAX, hw_last=0, last_step_ms=None,
+                            press_since_ms=0, reset_done=False, saved_revs=supervisor.REVS_MAX)
+    mon = revolution_step(mon, 5, True, TUBE_RESET_HOLD_MS)
+    assert (mon.steps, mon.revs, mon.reset_done) == (0, 0, True)
+
+
+@pytest.mark.parametrize("stored, resumed", [
+    (0, 0), (supervisor.REVS_MAX - 1, supervisor.REVS_MAX - 1),
+    (supervisor.REVS_MAX, supervisor.REVS_MAX), (supervisor.REVS_MAX + 1, supervisor.REVS_MAX),
+    (supervisor.U32_MAX, supervisor.REVS_MAX)])
+def test_a_stored_count_past_the_bound_is_clamped_and_not_persisted_again(stored, resumed):
+    """at_power_up clamps a stored count whose steps would not fit a uint32, resuming from
+    REVS_MAX. The clamped count is also the one taken as saved, so the clamp alone requests no
+    persist. It is a last resort: Task 15's reader mounts an erased or torn log word as 0, so
+    one never reaches here (Task 12 review 1, M-6)."""
+    s = SupervisorState.at_power_up(0, stored_revs=stored)
+    assert (s.revs.revs, s.revs.steps, s.revs.saved_revs) == (
+        resumed, resumed * STEPS_PER_REVOLUTION, resumed)
+    assert not supervisor.persist_due(s.revs)
+
+
+@pytest.mark.parametrize("stored", [-1, 2**32, 1.0, None, True])
+def test_a_stored_count_that_is_no_uint32_is_refused(stored):
+    with pytest.raises(ValueError):
+        SupervisorState.at_power_up(0, stored_revs=stored)
+
+
+def test_the_overflow_count_saturates_at_the_uint32_bound():
+    o = supervisor.OverflowMonitor(supervisor.U32_MAX - 1, False, None)
+    counts = []
+    for now in range(40):
+        o, _ = overflow_step(o, now % 20 < 10, now)          # set at 0 and at 20
+        counts.append(o.count)
+    assert counts[0] == supervisor.U32_MAX and counts[20:] == [supervisor.U32_MAX] * 20

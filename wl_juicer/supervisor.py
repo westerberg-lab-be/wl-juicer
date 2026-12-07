@@ -74,6 +74,12 @@ CONFIG_FRAME_TAIL_MS = CONFIG_LEAD_MS
 # policy changes, 0 an untagged development build. The frame's fourth field carries it as
 # generation + 1 pulses (plan reading R7), so a zero-pulse field never exists on the line.
 POLICY_GENERATION_MAX = 7
+# The arming policy's generation as released (plan 2026-11-07 Task 12): what a tagged build
+# announces, 1..POLICY_GENERATION_MAX. firmware/core/wlj_core.h's WLJ_POLICY_GENERATION_RELEASE is the
+# same number, and firmware/core/policy_generations.json records each generation's policy
+# fingerprint (tests/policy_vectors.policy_fingerprint), so a change to the arming policy fails
+# tests/test_c_core_tick.py until this is bumped and the new fingerprint recorded.
+POLICY_GENERATION = 1
 # VBAT -> VBAT_ADC (PA0, gen_juicer_sensors.py _MCU_PIN_MAP): 10k on the power sheet (VBAT -> VBAT_SENSE,
 # gen_juicer_power.py _place_vbat_sense_and_chassis_ref()), then 20k (VBAT_SENSE -> VBAT_ADC) over 10k (VBAT_ADC -> GND) here
 # (gen_juicer_sensors.py _place_float_bypass_vbat()). 10 / (10 + 20 + 10) = 1/4 (the derivation
@@ -504,6 +510,9 @@ def loop_step(state: LoopState, inputs: ArmInputs, revolution_period_ms: float,
 NOMINAL_REVOLUTION_PERIOD_MS = 300.0
 NOMINAL_UL_PER_DOSE = 0.0
 MS_CLOCK_MASK = 0xFFFF_FFFF
+# The C core holds every count in a uint32 (plan 2026-11-07 Task 12, H-2): the overflow count, the
+# step count and the stored revolution count saturate here, and the status line's seq wraps.
+U32_MAX = 0xFFFF_FFFF
 
 
 def elapsed_ms(now_ms: int, since_ms: int) -> int:
@@ -599,7 +608,7 @@ OVERFLOW_CLR_MS = 5
 
 @dataclass(frozen=True)
 class OverflowMonitor:
-    count: int                  # the running count of overflows this session (not persisted)
+    count: int                  # overflows this session (not persisted), saturating at U32_MAX
     prev_latched: bool          # the latch as the last tick read it
     clr_until_ms: int | None    # the clear is asserted on ticks before this ms, or None
     # The latch read set on the tick its clear ended, and on every tick since: a hardware fault
@@ -629,7 +638,7 @@ def overflow_step(o: OverflowMonitor, latched: bool, now_ms: int) -> tuple[Overf
     The first tick that reads it clear ends it; a set after that is a new overflow."""
     count, clr_until = o.count, o.clr_until_ms
     if latched and not o.prev_latched:
-        count += 1
+        count = min(count + 1, U32_MAX)        # H-2: saturates, as C's uint32 does
         clr_until = (now_ms + OVERFLOW_CLR_MS) & MS_CLOCK_MASK
     # Before clr_until on the modular clock: 1..OVERFLOW_CLR_MS ms still to go.
     clear = clr_until is not None and 0 < elapsed_ms(clr_until, now_ms) <= OVERFLOW_CLR_MS
@@ -642,6 +651,10 @@ def overflow_step(o: OverflowMonitor, latched: bool, now_ms: int) -> tuple[Overf
 TUBE_RESET_HOLD_MS = 2000       # continuous press, from the first pressed tick
 REVS_PERSIST_EVERY = 100        # revolutions between flash appends (Task 15 checks the wear)
 STEP_COUNT_MASK = 0xFFFF        # the STEP timer is 16 bits; it wraps every 65.5 s at 1 kHz
+# The most revolutions the count holds (plan 2026-11-07 Task 12, Task 4 review 1 H-2): `steps` is
+# a uint32 in C, saturating at U32_MAX, so the count saturates at U32_MAX // 200 = 21 474 836
+# revolutions, about 49.7 days of continuous stepping. A stored count above it is clamped to it.
+REVS_MAX = U32_MAX // STEPS_PER_REVOLUTION
 
 
 @dataclass(frozen=True)
@@ -656,7 +669,7 @@ class RevolutionMonitor:
     encoder's counts-per-revolution does not apply here: nothing reads ENCODER_Z or the encoder.
     A revolution counts once its 200th step has been commanded; a partial one is not rounded up.
     """
-    steps: int
+    steps: int                  # saturating at U32_MAX (H-2)
     hw_last: int                # the timer's count at the last tick
     last_step_ms: int | None    # now_ms of the last tick that saw a new step (Task 5's rest)
     press_since_ms: int | None  # now_ms of the first tick of the current press, or None
@@ -671,7 +684,14 @@ class RevolutionMonitor:
     def at_power_up(cls, stored_revs: int = 0) -> RevolutionMonitor:
         """From the count the platform read from the flash log. The MCU's STEP timer restarts
         at 0 with the MCU, so hw_last is 0, and a step commanded between the reset and the
-        first tick is counted."""
+        first tick is counted.
+
+        `stored_revs` is a uint32, as the log holds it (anything else is refused). One past
+        REVS_MAX, whose steps would not fit C's uint32, is clamped to REVS_MAX, and the clamped
+        count is the one taken as saved, so the clamp alone requests no persist (H-2)."""
+        if type(stored_revs) is not int or not 0 <= stored_revs <= U32_MAX:
+            raise ValueError(f"stored_revs must be a uint32 int, got {stored_revs!r}")
+        stored_revs = min(stored_revs, REVS_MAX)
         return cls(stored_revs * STEPS_PER_REVOLUTION, 0, None, None, False, stored_revs)
 
 
@@ -687,7 +707,7 @@ def revolution_step(r: RevolutionMonitor, step_count_hw: int, reset_pressed: boo
     press, so a bounce restarts the hold; a new step does not. A reset sets steps to 0,
     discarding this tick's new steps with the rest."""
     delta = (step_count_hw - r.hw_last) & STEP_COUNT_MASK
-    steps = r.steps + delta
+    steps = min(r.steps + delta, U32_MAX)      # H-2: saturates, as C's uint32 does
     last_step_ms = now_ms if delta else r.last_step_ms
     if not reset_pressed:
         return RevolutionMonitor(steps, step_count_hw, last_step_ms, None, False, r.saved_revs)
@@ -1026,7 +1046,6 @@ def execute_actions(actions, now_ms: int, arm_sw: bool, cfg_net: int):
 # every REPORT_HEARTBEAT_MS. Both are measured from now_ms, like every duration in the tick.
 REPORT_HEARTBEAT_MS = 1000
 REPORT_MIN_SPACING_MS = 50
-U32_MAX = 0xFFFF_FFFF
 
 
 def report_why(inputs: ArmInputs, loop: LoopState, player: FramePlayer | None,
@@ -1146,8 +1165,8 @@ def _status_line(s: SupervisorState, inputs: ArmInputs, loop: LoopState,
                  revs: RevolutionMonitor, battery: BatteryMonitor, now_ms: int,
                  build: BuildInfo, packs: tuple[BatteryMonitor, BatteryMonitor]):
     """Step 7 of supervisor_tick: (line or None, report_seq, last_report_ms, last_report_key,
-    report_seen) after this tick. The counts saturate at 2**32 - 1, which plan Task 12 (H-2)
-    bounds."""
+    report_seen) after this tick. The counts are already within 2**32 - 1, where the monitors
+    saturate them (plan Task 12, H-2); the min() here keeps the line's contract local."""
     armed = arm_sw and inputs.gate_open
     now_why = report_why(inputs, loop, player, armed)
     seen = s.report_seen | now_why

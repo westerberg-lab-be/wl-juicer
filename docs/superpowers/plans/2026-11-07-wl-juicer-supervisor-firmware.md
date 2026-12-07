@@ -2019,12 +2019,26 @@ does not exist.
       replay past one as if it were a tick;
   - `tests/ccore.py: first_divergence(core, v: Vector) -> str | None`. It runs `wlj_init`, then
     `wlj_tick` per tick, and names the first tick, field and both values that differ;
-  - `random_vectors(seed: int, n: int, ms: int)`, from seeded random inputs, ticks spaced 1–3 ms,
-    and some vectors starting at 2³² − 5000 ms;
+  - `random_vectors(seed: int, n: int, ms: int, generation: int | None = 0)`, from seeded
+    random inputs, ticks spaced 1–3 ms (with punctual and rarely-late spacings mixed in, since
+    uniform 1–3 ms spacing never gets past a lead: review 1, M-3), and some vectors starting at
+    2³² − 5000 ms;
   - `policy_fingerprint() -> str`: sha256 of canonical JSON (`sort_keys=True,
-    separators=(",", ":")`). It covers the `withheld_by` table, all 16 frames at generation 0,
-    and the `arm_sw_mcu`/`cfg_pulse_mcu` timelines of `random_vectors(seed=1, n=20, ms=5000)` at
-    generation 0;
+    separators=(",", ":")`). It covers the `withheld_by` table, the legal presets, all 16 frames
+    at generation 0, and the `arm_sw_mcu`/`cfg_pulse_mcu` change lists that `supervisor_tick`
+    gives, open loop at generation 0, on the **frozen** inputs of
+    `tests/policy_fingerprint_inputs.jsonl.gz` (Task 12 review 1, I-1; ruling F-R22):
+    - those inputs are every scenario vector, every edge vector and
+      `random_vectors(seed=1, n=20, ms=20_000)`, one `--dump` record each without its outputs.
+      20 s, because since F-R14 a good box first arms at the replay's end, 8160 ms; the
+      original 5000 ms vectors never armed, and the fingerprint moved for 5 of 20 policy
+      mutants;
+    - they are recorded only by `python3 -m tests.policy_vectors
+      --record-fingerprint-inputs`, and committed. A generator, scenario or board-model edit
+      therefore cannot move the fingerprint: only a change to what `supervisor_tick` does with
+      the same inputs can. Recording again is a deliberate step, visible in the diff with the
+      new hash;
+    - a test replays them and requires that most runs arm;
   - `python3 -m tests.policy_vectors --dump PATH`, which writes JSON Lines in the format under
     "Decisions" above.
 
@@ -2100,6 +2114,14 @@ def test_the_policy_fingerprint_matches_the_recorded_generation():
         "firmware/core/wlj_core.h, and record the new fingerprint")
 ```
 
+**Review 1 (ruling F-R22).** The fingerprint is defined above (I-1). The edge vectors add a gap
+of 104 and 150 ms into the first preamble pulse of the unmarked replay (F-R12a's order: the mark
+before the abandon) and windows of exactly 99, 100 and 101 rested samples (I-2); a 2.6 s tube
+press across 2³², and the overflow latch set 3 and 1 ms before it (M-5). The coverage guard
+requires a gate closed on a playing frame, an abandon past the lead, a frame across the wrap,
+an overflow clear and a tube reset (M-5). The core's release generation is
+`WLJ_POLICY_GENERATION_RELEASE`, apart from the build's (M-4).
+
 Run: `python3 -m pytest tests/test_c_core_tick.py -q`. Expected: FAIL, because `wlj_tick` is not
 defined.
 
@@ -2108,8 +2130,8 @@ defined.
 - [ ] **Step 3: Run.** `python3 -m pytest tests/test_c_core_pure.py tests/test_c_core_tick.py -q -n auto`.
   Expected: all pass.
 - [ ] **Step 4: Prove each guard fails.**
-  - Change `VBAT_ON_MV` to 6901 in Python only (one millivolt past 6900, ruling F-R17; 6751 before, Task 8 review 1 M-3): the scenario and random tests fail, and so does
-    the fingerprint.
+  - Change `VBAT_ON_MV` to 6901 in Python only (one millivolt past 6900, ruling F-R17; 6751 before, Task 8 review 1 M-3): the edge vector at exactly 6900 mV, the
+    random tests and the fingerprint fail (no scenario reads exactly 6900 mV).
   - Change it in both languages: only the fingerprint fails, with its bump message.
   - Revert.
 - [ ] **Step 5: Commit** with `-m "firmware/core: the 1 ms tick in C, agreeing with supervisor_tick on every scenario and random vector; policy generation 1 fingerprinted"`.
@@ -2138,8 +2160,11 @@ defined.
     that the flash script reads from the ELF's symbol table;
   - linker symbols `__counter_log_start`/`__counter_log_end` for the last two flash pages
     (0x0800F000–0x0800FFFF, if Step 1 confirms 2 KB pages);
-  - `make target WLJ_FW_VERSION=... WLJ_POLICY_GENERATION=...`, which defaults to
-    `0.0.0-dev+<hash>` and 0. `target` depends on Task 11's `check-fw`, which reads the same
+  - `make target WLJ_FW_VERSION=... WLJ_BUILD_GENERATION=...`, which defaults to
+    `0.0.0-dev+<hash>` and 0. `WLJ_BUILD_GENERATION` is the generation this build announces
+    (`wlj_build_t.policy_generation`); the core's `WLJ_POLICY_GENERATION_RELEASE` is the
+    release's. They are named apart so that a `-D` of one never redefines, or silently becomes,
+    the other (Task 12 review 1, M-4). `target` depends on Task 11's `check-fw`, which reads the same
     `WLJ_FW_VERSION` that `wlj_fw_id` embeds (Task 11 review 1, M-2), so a version the status
     line cannot carry stops the build;
   - `void wlj_safe_outputs(void)`: ARM_SW_MCU 0, CFG_PULSE_MCU 0 (net HIGH), QUIET_SW_MCU 0,
@@ -2147,6 +2172,12 @@ defined.
   - `uint32_t wlj_now_ms(void)`, a hardware timer at 1 kHz extended to 32 bits, so a flash stall
     cannot slow the clock. It uses TIM14, TIM16 or TIM17, never the timer Task 8 reserved for
     STEP.
+  - **A platform obligation (Task 12 review 1, M-2):** `wlj_tick`'s precondition is that
+    `now_ms` advances by at least 1 between calls. The loop waits for `wlj_now_ms()` to change
+    before it calls `wlj_tick`, and never calls it twice at one `now_ms`. Ticks repeated at
+    one `now_ms` sum the battery window without bound and wrap its `uint32_t` (480 000 rested
+    9000 mV ticks close as 52 mV, not OK, where the Python reads 9000 mV). The core does not
+    guard against it: the guard would be policy the oracle lacks.
 
 **Decisions:**
 - **Clock:** HSI16 with no PLL. 115200 baud is BRR 139, 0.08 % error.
@@ -2198,7 +2229,16 @@ defined.
   (read, `wlj_tick`, write, report) plus interrupt latency under 1 ms while a frame plays; the
   persist rule (no persist while a frame plays) and the UART by TXE interrupt or DMA remove
   the two known blockers. On the bench, count late ticks while frames play over at least 100
-  frames (a debug counter is enough). An abandon count on the status line was considered and
+  frames (a debug counter is enough).
+  **The figure (Task 12 review 1, M-3):** a late tick (gap ≥ 2 ms) in the lead restarts it, so
+  a good box arms only if a lead plus two frames, about 8 s from power-up, usually passes with
+  none. In `supervisor_tick` 1 ms ticks with a 2 ms gap on 1 % of them never arm in 60 s, and
+  ticks 1–3 ms apart or every 2 ms never drive CFG LOW
+  (`test_a_box_whose_ticks_are_not_punctual_never_arms`); at 0.1 % the first arm came at
+  13.9 s. So: **fewer than 1 late tick in 100 000 while a frame plays**. A lead plus two
+  frames is about 8000 ticks, so at that rate it passes with none 92 % of the time
+  ((1 − 10⁻⁵)^8000); at 1 in 10 000 it would be only 45 %. Measure the pass-length budget
+  against it, and record the bench count as a rate against it. An abandon count on the status line was considered and
   not added: the line's format is a strict, ordered interface (`status_link._LINE`, read by
   wl-xcon through Task 17's note), so a new field is an interface change, not a diagnostic;
   propose it there if the bench count is ever nonzero.
@@ -2421,6 +2461,12 @@ re-made there.
   - Scan the slots. Skip a non-erased slot whose check fails (a torn write); stop at the first
     erased slot.
   - The last valid record of each type wins.
+  - **An erased word never reaches `at_power_up` (Task 12 review 1, M-6).** A log with no valid
+    `R` record mounts as 0 revolutions (or "no record", which `main.c` passes as 0), never as
+    an erased or torn word's 0xFFFFFFFF. `wlj_init` clamps a `stored_revs` past `WLJ_REVS_MAX`
+    only as a last resort: passed 0xFFFFFFFF, the box would resume at 21 474 836 revolutions
+    and never persist until a tube reset. Test it: a region whose only `R` slot is erased, or
+    fails its check, mounts as 0.
 - **Rollover:**
   - erase the other page;
   - write the latest `R`, `S` and `G`;
