@@ -93,6 +93,13 @@ and 4.7 kOhm until R-L65: unaged it holds (0.505 V / 0.564 V, cases W1/W4), but 
 asks 1.0 mA of a 0.71 mA aged sink (a design figure) and the LOW is no longer covered
 (case Y). The cases
 below the floor are kept, reported, and held to nothing except Y, which must fail.
+
+THE CEILING (ruling R-L70): the pull-up is asked for as a range, 10k to 47k. Released, the
+line is wl-sync's pull-up less what leaks into WITNESS_DRV, and the kiosk budgets this side
+44 uA at 66 C (wl-touchtrain part-selection Sec.15.4). Held to V_IH 2.0 V + the 0.15 V guard
+from a 4.75 V rail, that leak allows (4.75 - 2.15) / 44 uA = 59 kOhm; 47k is the E12 value
+below. Case Z_released_47k_44uA: 2.63 V (2.68 V by arithmetic, less the bench's TVS shunt);
+Z_released_68k_44uA, the negative control: 1.71 V.
 """
 import math
 import os
@@ -112,6 +119,11 @@ T0, TW = 100e-3, 199e-3   # the command's rising edge, and wl-sync's manual one-
 VIL_WSYNC = 0.8           # SN74LVC541A V_IL max at VCC 2.7-3.6 V
 GUARD = 0.15              # the stated guard band below it
 LOW_REQ = VIL_WSYNC - GUARD
+VIH_WSYNC = 2.0           # SN74LVC541A V_IH min at VCC 2.7-3.6 V (wl-sync [sn74lvc541a])
+HIGH_REQ = VIH_WSYNC + GUARD   # the released HIGH, with the LOW's guard band (ruling R-L70)
+LEAK_BUDGET = 44e-6       # wl-touchtrain part-selection Sec.15.4: this side's share at 66 C
+VPU_LOW = 4.75            # wl-sync's +5 V, 5 % low (assumed; its witness input is not drawn)
+CEILING_PULLUP = 47e3     # ruling R-L70: E12 below (VPU_LOW - HIGH_REQ) / LEAK_BUDGET
 
 # {reference: (Value as on the sheet, the two nets it sits between)} -- see the docstring.
 # References come from the published map (hardware/gen/bnc_designators.py, ruling R-L66).
@@ -190,7 +202,7 @@ def ctr_needed(i_led):
 
 def netlist(fixed=True, armed=True, rpu=10e3, ct=50e-9, bond=False, rwd_cable=True,
             wit_cable=True, ctr=0.5, vhi=5.0, vsat=VSAT_TYP, isink=IF_U9, vpu=5.0,
-            rdrv=25, rser=100, rpd=None, led_is=3.7e-13, rtol=0.0):
+            rdrv=25, rser=100, rpd=None, led_is=3.7e-13, rtol=0.0, ileak=0.0):
     rtn1, rtn2 = ("RTN1", "RTN2") if fixed else ("G", "G")
     clamps = (
         "D4 RTN1 P BAT54\nD5 RTN2 W BAT54\nVNT1 RTN1 0 0\nVNT2 RTN2 0 0\n"
@@ -229,6 +241,7 @@ RCOAX2 WC J5C {'0.05' if wit_cable else '1G'}
 R23 J5C W {R23}
 BU9 W {rtn2} I = {isink if armed else 0}*tanh(max(v(W,{rtn2})-{vsat},0)/0.02)
 CW W {rtn2} 10p
+ILEAK W {rtn2} DC {ileak}
 {clamps}
 .tran 1u {stop} 0 5u
 .control
@@ -284,6 +297,13 @@ CASES = [
     ("B_armed_4k7", dict(armed=True, rpu=4.7e3), []),
     ("C_armed_1k", dict(armed=True, rpu=1e3), [("VWS_MID", 0.8, 1.3)]),   # fails, as it must
     ("D_disarmed_10k", dict(armed=False, rpu=10e3), [("VWS_MID", 4.9, 5.1)]),
+    # The ceiling (ruling R-L70): released, wl-sync's rail 5 % low, the kiosk's whole 44 uA
+    # budget leaking (on top of the bench's TVS shunt). At 47k the HIGH clears V_IH + guard;
+    # at 68k, the next E12 above the ~59k limit, it does not -- the negative control.
+    ("Z_released_47k_44uA", dict(armed=False, rpu=CEILING_PULLUP, vpu=VPU_LOW,
+                                 ileak=LEAK_BUDGET), [("VWS_MID", HIGH_REQ, VPU_LOW)]),
+    ("Z_released_68k_44uA", dict(armed=False, rpu=68e3, vpu=VPU_LOW, ileak=LEAK_BUDGET),
+     [("VWS_MID", 0, HIGH_REQ)]),
     ("E_bench_earthed", dict(armed=True, rpu=10e3, bond=True),
      [("ILED_MID", 0.95e-3, 1.10e-3), ("VWS_MID", 0, LOW_REQ)]),
     ("F_no_reward_cable", dict(armed=True, rpu=10e3, rwd_cable=False),

@@ -734,7 +734,9 @@ def _place_output_driver(sch, refs):
     x a reference curve (AKX00788 p.16's method, temperature counted once). 10k asks
     <= 0.49 mA (1.46x; it tolerates Dt down to 0.34), 4.7k asks 1.0 mA, more than that
     figure, so its LOW is no longer covered.
-    STEP 9h BOUND ON THAT PULL-UP (spec Sec.2.3; ruling R-L65): >= 10 kOhm, a requirement.
+    STEP 9h BOUND ON THAT PULL-UP (spec Sec.2.3; rulings R-L65, R-L70): 10k to 47k, a
+    requirement. The ceiling: released, 47k from 4.75 V less the kiosk's 44 uA leak budget
+    leaves 2.68 V, over V_IH 2.0 V + 0.15 V ((4.75 - 2.15) / 44 uA = 59k; bnc_loops case Z).
     The LOW at wl-sync's pin is
     VCE(sat) plus the line current through the two series 100 ohms (wl-sync's and R8),
     held to <= 0.65 V: wl-sync's SN74LVC541A V_IL max 0.8 V less a 0.15 V guard band.
@@ -949,7 +951,7 @@ def _place_annotations(sch, r):
         "convention -- a false generalisation this design corrected before, not after,",
         "asking wl-sync for the fix (see docs/wl-sync-interface-note.md Sec.2).",
         "",
-        "THE PULL-UP MUST BE >= 10 kOhm -- A REQUIREMENT (Step 9h; ruling R-L65; spec",
+        "THE PULL-UP MUST BE 10k TO 47k -- A REQUIREMENT (Step 9h; rulings R-L65, R-L70; spec",
         "Sec.2.3). The LOW at wl-sync's pin",
         "is U4's VCE(sat) (<= 0.3V, TLP291 p.4) plus the line current through two 100R",
         "(wl-sync's and this sheet's). Held to <= 0.65V: wl-sync's LVC541 V_IL max 0.8V",
@@ -959,6 +961,8 @@ def _place_annotations(sch, r):
         "figure, not a guarantee; 10k asks 0.48mA, 1.46x). 4.7k (the floor until R-L65)",
         "asks 1.0mA: aged, its LOW is no longer covered.",
         "The floor was 3.3k until R-L64. At 1k the two 100R alone drop ~0.84V.",
+        "The ceiling (R-L70): released, 47k from 4.75V less the kiosk's 44uA leakage",
+        "budget at 66C leaves 2.68V, over V_IH 2.0V + 0.15V; the limit is 59k.",
     ], X_NOTE, max(Y_NOTE6, y))
 
     y = note_block(sch, [

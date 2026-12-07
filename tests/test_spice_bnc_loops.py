@@ -97,3 +97,17 @@ def test_the_aged_sink_sets_the_10k_floor(after):
     assert after["W7_aged_10k_66C_knee"]["VWS_MID"] == pytest.approx(0.589, abs=0.003)
     assert after["W7_aged_10k_66C_knee"]["VWS_MID"] <= bnc_loops.LOW_REQ
     assert after["Y_aged_4k7_66C"]["VWS_MID"] > bnc_loops.VIL_WSYNC
+
+
+def test_the_pullup_ceiling_holds_the_released_high_against_the_leak_budget(after):
+    """Ruling R-L70: wl-sync's pull-up is asked for as 10k-47k. At 47k, a 4.75 V rail and the
+    kiosk's whole 44 uA leaking, the released HIGH clears V_IH 2.0 V + 0.15 V; at 68k it
+    does not. (4.75 - 2.15) / 44 uA = 59 kOhm, and 47k is the E12 value below it."""
+    limit = (bnc_loops.VPU_LOW - bnc_loops.HIGH_REQ) / bnc_loops.LEAK_BUDGET
+    assert limit == pytest.approx(59.1e3, abs=0.1e3)
+    assert bnc_loops.CEILING_PULLUP < limit < 68e3
+    assert after["Z_released_47k_44uA"]["VWS_MID"] >= bnc_loops.HIGH_REQ
+    assert after["Z_released_68k_44uA"]["VWS_MID"] < bnc_loops.HIGH_REQ
+    # wl-sync's own bound at the 10k floor, reported beside the kiosk's 44 uA in spec Sec.12.
+    assert (bnc_loops.VPU_LOW - bnc_loops.HIGH_REQ) / bnc_loops.FLOOR_PULLUP == \
+        pytest.approx(260e-6, abs=1e-6)
