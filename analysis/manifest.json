@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "project": "juicer.kicad_pro",
+  "current": "2026-12-08_1026",
+  "runs": {
+    "2026-12-08_1026": {
+      "source_hashes": {
+        "juicer.kicad_sch": "sha256:b8f3dc19090de27a59cb38818bbe11d2f1943eed84d63ba8a510da0e079c5c82",
+        "schematic.json": "sha256:a062345efd7cad2eb35998bf42fe5daca2eb176d52417a681031915a349ef3e4"
+      },
+      "outputs": {
+        "schematic": "schematic.json",
+        "emc": "emc.json"
+      },
+      "scripts": {
+        "schematic": "analyze_schematic.py juicer.kicad_sch"
+      },
+      "generated": "2026-12-08T10:26:58+01:00",
+      "pinned": false
+    }
+  }
+}

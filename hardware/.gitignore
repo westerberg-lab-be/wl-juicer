@@ -6,3 +6,6 @@ fp-info-cache
 *.kicad_pcb-bak
 *.kicad_sch-bak
 *.net
+# Except the exported netlist the contract tests read (main plan Task 10): tests/test_netlist.py
+# holds it to the sheets, so a stale copy fails a test rather than lying.
+!juicer/juicer.net
