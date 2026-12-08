@@ -43,16 +43,14 @@ THE MODELS, and whose they are:
     FET's dissipation as a voltage). Every case starts them at TAMB = 66 C, the interior
     limit; TJ_* is the hottest of the four networks (junction-to-ambient and -case, Cauer
     and Foster). They model a uniformly heated die: no current crowding in linear mode.
-  * LTC4412HV: NOT the maker's. ltc4412hv_behavioural.lib, written from the data sheet and
-    calibrated to its tG(ON)/tG(OFF) at 1 nF (its header says what is read and what is
-    assumed). ADI's LTC4412.sub is encrypted and runs only inside LTspice, and LTspice batch
-    mode does not run on this machine: under CrossOver/wine it stops at a first-run modal
-    dialog ("Anonymously Share LTspice Usage Data", "Yes, send" preselected) that only the
-    owner may answer (Step 9g report). Once answered, the plate-short and switch-on cases
-    should be re-run in LTspice with ADI's model. THE HOOK FOR THAT (ruling R-L67 (5)):
-    CONTROLLERS below; each entry gives the file, the instance line and how corners map onto
-    the model. ADI's LTC4412 (LTspice) and the LTC4414/LTC4416, when the owner has their data
-    sheets, become entries there; netlist(controller=...) selects one.
+  * LTC4412HV: the CASES below run ltc4412hv_behavioural.lib, NOT the maker's model: written
+    from the data sheet and calibrated to its tG(ON)/tG(OFF) at 1 nF (its header says what is
+    read and what is assumed), with typ / slow / fast corners. ADI's own LTC4412.sub (and
+    LTC4414.sub, LTC4416.sub) are encrypted and run only in LTspice; since Step 9g round 2
+    (ruling R-L67 (5)) they run here too, through CONTROLLERS and the LTspice runner below
+    (_run_ltspice(); ROUND2_CASES, round2(), characterise()). ADI's models are one typical
+    part each: no corners. Round 2's findings are in the spec's sec.7.3 and sec.14 and in
+    ROUND2 below.
   * MBRS540T3G: NOT the maker's. onsemi publishes no SPICE model on the part's page, so
     MBRS540 below is a fit to onsemi's data sheet MBRS540T3/D Rev. 13 (February 2026):
     0.30 V at 0.1 A on the 25 C Figure 2 maximum curve, its 70 mV/decade slope there, and the
@@ -213,22 +211,56 @@ FETS = {
                             ciss=3250e-12, proxy=True),
 }
 
-# The ideal-diode controller: one entry per model the bench can place. Each gives the file to
-# include and the instance line, with {x} the pack, {vin} its VIN node, {gate} its GATE pin
-# node and {params} the corner and threshold parameters. ROUND 2 HOOK (ruling R-L67 (5)):
-# ADI's own LTC4412 model is encrypted and runs only in LTspice, and the LTC4414/LTC4416 are
-# candidates whose data sheets the owner is fetching. Each becomes an entry here (and, for
-# LTspice, a runner that writes this netlist without its ngspice .control block); `params`
-# then maps the corner names onto that model's own knobs, or is empty.
+# The ideal-diode controller: one entry per model the bench can place (ruling R-L67 (5)).
+#   include  the statement that loads the model ({here} is this directory);
+#   line     the instance per pack, {x} the pack, {vin} its VIN node, {gate} its GATE pin node
+#            and {params} the corner and threshold parameters; or
+#   shared   instance lines written once (a dual controller), with {gate_a}/{gate_b};
+#   sims     the simulators that can run it: ADI's models are encrypted and run only in
+#            LTspice (run() picks LTspice for them, LTSPICE below);
+#   corners  whether `corner` reaches the model. ADI's models have no corner knobs: they are
+#            one typical part, so a run of one is a typ-corner run whatever `corner` says;
+#   vmin     the data sheet's minimum operating supply (VIN and/or SENSE, or V1/V2/VS);
+#   pin_current  (ngspice) the vector of the GATE junction's current, where the model has one.
 CONTROLLERS = {
     "ltc4412hv_behavioural": dict(
-        lib="ltc4412hv_behavioural.lib",
+        include=".include {here}/ltc4412hv_behavioural.lib",
         line="XU{x} {vin} 0 0 STAT_{x} {gate} VCELL LTC4412B PARAMS: {params}",
         params=lambda corner, gcl, thr: " ".join(
             [f"ISNK={CORNERS[corner]['ISNK']}", f"IOFF={CORNERS[corner]['IOFF']}",
              f"VCL={CORNERS[corner]['VCL']}", f"GCL={gcl}"]
             + [f"{k}={v}" for k, v in thr.items()]),
-        pin_current="i(v.xu{x}.vgclm)"),
+        pin_current="i(v.xu{x}.vgclm)", sims=("ngspice", "ltspice"), corners=True, vmin=2.5),
+    # ADI's own model, LTC4412.sub as shipped with LTspice (encrypted). LTspice's LTC4412HV
+    # symbol names the same file (its SpiceModel is LTC4412.sub): there is no separate HV
+    # model. Pins (LTC4412HV.asy SpiceOrder): Vin GND CTL STAT Gate Sense.
+    "ltc4412_adi": dict(
+        include=".lib LTC4412.sub",
+        line="XU{x} {vin} 0 0 STAT_{x} {gate} VCELL LTC4412\nRSTAT{x} STAT_{x} 0 100Meg",
+        sims=("ltspice",), corners=False, vmin=2.5),
+    # ADI's LTC4414.sub (encrypted). Pins (LTC4414.asy): Vin CTL GND STAT Sense Gate.
+    # 4414fc p.2: operating range 3 V to 36 V on VIN and/or SENSE.
+    "ltc4414_adi": dict(
+        include=".lib LTC4414.sub",
+        line="XU{x} {vin} 0 0 STAT_{x} VCELL {gate} LTC4414\nRSTAT{x} STAT_{x} 0 100Meg",
+        sims=("ltspice",), corners=False, vmin=3.0),
+    # ADI's LTC4416.sub (encrypted): ONE dual part for both packs. Pins (LTC4416.asy):
+    # H1 E1 GND E2 H2 G2 V2 VS V1 G1. Pack A on channel 1 (V1, G1), pack B on channel 2.
+    # Load sharing is E1 high, E2 low (4416fa p.8, Table 1): E2 to GND; E1 from VCELL through
+    # 100k, which the part's own sink holds near 1.5 V (4416fa p.6, E1). 4416fa p.2:
+    # operating range 3.6 V to 36 V on V1, V2 and/or VS.
+    "ltc4416_adi": dict(
+        include=".lib LTC4416.sub",
+        shared=("XU45 H1 E1 0 0 H2 {gate_b} PACK_B VCELL PACK_A {gate_a} LTC4416\n"
+                "RE1 VCELL E1 100k\nRH1 H1 0 100Meg\nRH2 H2 0 100Meg"),
+        sims=("ltspice",), corners=False, vmin=3.6),
+    # The same part with the packs the other way round (pack B on channel 1), so a plate
+    # short is run on each channel: E1 and E2 are not symmetric.
+    "ltc4416_adi_swap": dict(
+        include=".lib LTC4416.sub",
+        shared=("XU45 H1 E1 0 0 H2 {gate_a} PACK_A VCELL PACK_B {gate_b} LTC4416\n"
+                "RE1 VCELL E1 100k\nRH1 H1 0 100Meg\nRH2 H2 0 100Meg"),
+        sims=("ltspice",), corners=False, vmin=3.6),
 }
 CONTROLLER = "ltc4412hv_behavioural"
 IDM = {k: v["idm"] for k, v in FETS.items()}
@@ -240,20 +272,26 @@ TAMB = 66.0      # deg C: the box's interior limit (spec Sec.5, Sec.14), every T
 def netlist(name, fet=FET_AFTER, soft_start=True, schottky=True, corner="typ", gcl=1,
             A=None, B=None, sw_on="DC 1", sw_off="DC 0", imot="DC 0.70", ilog=0.1,
             cbulk=88e-6, t0=0.0, tstop=1e-3, tstep=20e-9, tmax=50e-9, thr=None, extra="",
-            rg=None, controller=None, thermal=True, tamb=TAMB, dump=None, abstol=1e-9, rshunt=None):
+            rg=None, controller=None, thermal=True, tamb=TAMB, dump=None, abstol=1e-9, rshunt=None,
+            sim="ngspice", cgx=0.0):
     """One bench. A, B: dict(V, R, L, seat, short, thr) per pack (seat/short: PWL 0..1).
     rg: the series resistor from each controller's GATE pin to its FET's gate (None: the
     sheet's value; 0: none, as before Step 9g fix round 1). controller: a CONTROLLERS key.
     thermal: add each FET's junction-temperature networks (where the maker ships them).
-    dump: a path; if given, the plate-short waveforms are written there (wrdata)."""
+    dump: a path; if given, the plate-short waveforms are written there (wrdata; ngspice).
+    sim: "ngspice" (a .control block) or "ltspice" (.meas statements, _ltspice_tail()).
+    cgx: extra capacitance from each ideal-diode FET's gate to VCELL (F), which slows a typical
+    controller model's turn-off to its data sheet's maximum (SLOW_EQUIVALENT); 0: none."""
     ctl = CONTROLLERS[controller or CONTROLLER]
+    if sim not in ctl["sims"]:
+        raise ValueError(f"{controller} runs only in {ctl['sims']}")
     f = FETS[fet]
     if rg is None:
         rg = GATE_R
     thermal = thermal and f["zth"] is not None
     L = [f"* {name}",
          f".include {HERE}/{f['lib']}",
-         f".include {HERE}/{ctl['lib']}",
+         ctl["include"].format(here=HERE),
          MBRS540]
     if thermal:
         L.append(f".include {HERE}/{f['zth']}")
@@ -280,8 +318,13 @@ def netlist(name, fet=FET_AFTER, soft_start=True, schottky=True, corner="typ", g
             L.append(f"DSK{x} 0 PACK_{x} MBRS540")
         # the controller's GATE pin is GPIN_x; the FET's gate is GATE_x
         L.append(f"RGS{x} GPIN_{x} GATE_{x} {rg if rg else 1e-3}")
-        L.append(ctl["line"].format(x=x, vin=f"PACK_{x}", gate=f"GPIN_{x}",
-                                    params=ctl["params"](corner, gcl, (thr or {}).get(x, {}))))
+        if cgx:
+            L.append(f"CGX{x} GATE_{x} VCELL {cgx}")
+        if "line" in ctl:
+            params = ctl["params"](corner, gcl, (thr or {}).get(x, {})) if ctl.get("params") else ""
+            L.append(ctl["line"].format(x=x, vin=f"PACK_{x}", gate=f"GPIN_{x}", params=params))
+    if "shared" in ctl:
+        L.append(ctl["shared"].format(gate_a="GPIN_A", gate_b="GPIN_B"))
     L += ["CCELL VCELL cc 200n", "RCCELL cc 0 5m",
           f"VON on 0 {sw_on}", f"VOFF off 0 {sw_off}",
           "BON PWR_SW 0 I = V(PWR_SW)*(1e-9+50*max(0,min(1,V(on))))",
@@ -306,6 +349,9 @@ def netlist(name, fet=FET_AFTER, soft_start=True, schottky=True, corner="typ", g
             L += [f"BPW{q} pw{q} 0 V = abs((V({sn})-V({dn}))*i({im}))",
                   f"XZ{q} pw{q} tja{q} tjaf{q} tjc{q} tjcf{q} {f.get('zth_sub', fet + '_ZTH')} "
                   f"TAMB={tamb}"]
+    if sim == "ltspice":
+        return "\n".join(L + _ltspice_tail(t0, tstop, tstep, tmax, schottky, thermal, extra,
+                                           abstol))
     pin = ctl["pin_current"]
     L += [f".options reltol=1e-4 abstol={abstol} vntol=1e-5 method=gear itl4=200"
           + (f" rshunt={rshunt}" if rshunt else ""),
@@ -319,18 +365,9 @@ def netlist(name, fet=FET_AFTER, soft_start=True, schottky=True, corner="typ", g
           "let pq2 = abs((v(PACK_A)-v(VCELL))*i(VMDA))",
           "let ia2 = ia*ia", "let ib2 = ib*ib",
           f"let igcla = {pin.format(x='a')}", f"let igclb = {pin.format(x='b')}"]
-    meas = [("IQ1_MAX", "max iq1"), ("IQ1_MIN", "min iq1"), ("IA_MAX", "max ia"),
-            ("IA_MIN", "min ia"), ("IB_MAX", "max ib"), ("IB_MIN", "min ib"),
-            ("I2T_A", "integ ia2"), ("I2T_B", "integ ib2"),
-            ("VGSQ1_MIN", "min vgsq1"), ("VGSQ1_MAX", "max vgsq1"),
-            ("VGSA_MIN", "min vgsa"), ("VGSA_MAX", "max vgsa"),
-            ("VGSB_MIN", "min vgsb"), ("VGSB_MAX", "max vgsb"),
-            ("VCELL_MIN", "min v(VCELL)"), ("VBAT_MIN", "min v(VBAT)"),
-            ("VBAT_MAX", "max v(VBAT)"), ("PACKA_MIN", "min v(PACK_A)"),
-            ("PACKB_MIN", "min v(PACK_B)"), ("PACKB_MAX", "max v(PACK_B)"),
-            ("GATEB_MIN", "min v(GPIN_B)"), ("GATEA_MIN", "min v(GPIN_A)"),
-            ("IGCL_MAX", "max igclb"), ("PQ1_MAX", "max pq1"), ("EQ1", "integ pq1"),
-            ("PQ5_MAX", "max pq5"), ("EQ5", "integ pq5"), ("PQ2_MAX", "max pq2")]
+    meas = [(k, f"{op} {v}") for k, op, v in _measures()] + [
+        ("IGCL_MAX", "max igclb"), ("PQ1_MAX", "max pq1"), ("EQ1", "integ pq1"),
+        ("PQ5_MAX", "max pq5"), ("EQ5", "integ pq5"), ("PQ2_MAX", "max pq2")]
     if schottky:
         meas += [("ISKB_MAX", "max @dskb[id]"), ("QSKB", "integ @dskb[id]")]
     if thermal:
@@ -350,7 +387,472 @@ def netlist(name, fet=FET_AFTER, soft_start=True, schottky=True, corner="typ", g
     return "\n".join(L)
 
 
+# ----------------------------------------------------------------- LTspice (round 2)
+# LTspice 26 for macOS is the Windows program in a CrossOver (wine) bottle: run it directly,
+# in batch mode (-b), from the bottle's wine. The macOS launcher does not take -b. Batch mode
+# writes NAME.log beside the netlist; .meas results are read from it. It ran once the owner
+# had answered LTspice's first-run usage-data dialog (2026-12-07; LTspice.ini then holds
+# CaptureAnalytics=false); before that every batch run exited 0 with no .log (Step 9g report).
+LTSPICE = dict(root="/Applications/LTspice.app/Contents/SharedSupport/ltspice",
+               bottles=os.path.expanduser("~/Library/Application Support/LTspice/Bottles"),
+               managed=os.path.expanduser("~/Library/Application Support/LTspice/BuiltinBottles"),
+               bottle="ltspice", exe=r"C:\Program Files\ADI\LTspice\LTspice.exe")
+
+
+def ltspice_available():
+    exe = os.path.join(LTSPICE["bottles"], LTSPICE["bottle"], "drive_c", "Program Files", "ADI",
+                       "LTspice", "LTspice.exe")
+    return os.path.exists(os.path.join(LTSPICE["root"], "bin", "wine")) and os.path.exists(exe)
+
+
+# The ngspice vectors of the .control block, as LTspice expressions.
+_LT_VEC = {
+    "iq1": "I(VMQ1)", "ia": "I(VMFA)", "ib": "I(VMFB)",
+    "vgsq1": "(V(PWR_GATE)-V(VCELL))", "vgsa": "(V(GATE_A)-V(VCELL))",
+    "vgsb": "(V(GATE_B)-V(VCELL))", "vdsb": "(V(PACK_B)-V(VCELL))",
+    "pq1": "abs((V(VCELL)-V(VBAT))*I(VMQ1))", "pq5": "abs((V(PACK_B)-V(VCELL))*I(VMDB))",
+    "pq2": "abs((V(PACK_A)-V(VCELL))*I(VMDA))",
+    "ia2": "(I(VMFA)*I(VMFA))", "ib2": "(I(VMFB)*I(VMFB))",
+    "@dskb[id]": "I(DSKB)",
+}
+for _q in ("Q1", "A", "B"):
+    _LT_VEC[f"tj{_q.lower()}"] = (f"max(max(V(tja{_q}),V(tjaf{_q})),"
+                                  f"max(V(tjc{_q}),V(tjcf{_q})))")
+
+
+def _measures():
+    """(name, op, vector) of every measure both simulators take, in the .control block's
+    vector names (_LT_VEC maps them for LTspice)."""
+    m = [("IQ1_MAX", "max", "iq1"), ("IQ1_MIN", "min", "iq1"), ("IA_MAX", "max", "ia"),
+         ("IA_MIN", "min", "ia"), ("IB_MAX", "max", "ib"), ("IB_MIN", "min", "ib"),
+         ("I2T_A", "integ", "ia2"), ("I2T_B", "integ", "ib2"),
+         ("VGSQ1_MIN", "min", "vgsq1"), ("VGSQ1_MAX", "max", "vgsq1"),
+         ("VGSA_MIN", "min", "vgsa"), ("VGSA_MAX", "max", "vgsa"),
+         ("VGSB_MIN", "min", "vgsb"), ("VGSB_MAX", "max", "vgsb"),
+         ("VCELL_MIN", "min", "v(VCELL)"), ("VBAT_MIN", "min", "v(VBAT)"),
+         ("VBAT_MAX", "max", "v(VBAT)"), ("PACKA_MIN", "min", "v(PACK_A)"),
+         ("PACKB_MIN", "min", "v(PACK_B)"), ("PACKB_MAX", "max", "v(PACK_B)"),
+         ("GATEB_MIN", "min", "v(GPIN_B)"), ("GATEA_MIN", "min", "v(GPIN_A)")]
+    return m
+
+
+def _ltspice_tail(t0, tstop, tstep, tmax, schottky, thermal, extra, abstol):
+    """The LTspice end of a bench: options, .tran, .save and the same measures as the ngspice
+    .control block, as .meas statements. IGCL_MAX (the behavioural model's own junction
+    current) has no counterpart in a model whose insides cannot be seen: IPIN_NEG_MAX is
+    the current the GATE pin sources while it is below GND, read in the series resistor."""
+    vec = lambda v: _LT_VEC.get(v, v.replace("v(", "V("))
+    meas = _measures() + [
+        ("PQ1_MAX", "max", "pq1"), ("EQ1", "integ", "pq1"), ("PQ5_MAX", "max", "pq5"),
+        ("EQ5", "integ", "pq5"), ("PQ2_MAX", "max", "pq2")]
+    if schottky:
+        meas += [("ISKB_MAX", "max", "@dskb[id]"), ("QSKB", "integ", "@dskb[id]")]
+    if thermal:
+        meas += [(f"TJ_{q}_MAX", "max", f"tj{q.lower()}") for q in ("Q1", "A", "B")]
+    save = ["V(VCELL)", "V(VBAT)", "V(PACK_A)", "V(PACK_B)", "V(PWR_GATE)", "V(GATE_A)",
+            "V(GATE_B)", "V(GPIN_A)", "V(GPIN_B)", "I(VMQ1)", "I(VMFA)", "I(VMFB)", "I(VMDA)",
+            "I(VMDB)", "I(RGSA)", "I(RGSB)"]
+    if schottky:
+        save += ["I(DSKA)", "I(DSKB)"]
+    if thermal:
+        save += [f"V({n}{q})" for q in ("Q1", "A", "B") for n in ("tja", "tjaf", "tjc", "tjcf")]
+    out = [f".options reltol=1e-4 abstol={abstol} vntol=1e-5 method=gear plotwinsize=0",
+           f".tran {tstep} {tstop} 0 {tmax}", ".save " + " ".join(save)]
+    out += [f".meas tran {k} {op} {vec(v)} from={t0} to={tstop}" for k, op, v in meas]
+    out += [f".meas tran IPIN_NEG_MAX max I(RGSB)*(V(GPIN_B)<0) from={t0} to={tstop}"]
+    for k, v in (("IA_END", "ia"), ("IB_END", "ib"), ("PQ2_END", "pq2"), ("PQ5_END", "pq5"),
+                 ("VCELL_END", "v(VCELL)")):
+        out.append(f".meas tran {k} find {vec(v)} at={tstop * 0.99}")
+    for ln in (extra or "").splitlines():
+        ln = ln.strip()
+        if not ln:
+            continue
+        ln = re.sub(r"\b(ia|ib|iq1)\b", lambda m: _LT_VEC[m.group(1)], ln)
+        ln = ln.replace("v(", "V(")
+        if " when " in ln:
+            ln = ln.replace("from=", "td=")
+        out.append("." + ln)
+    return out + [".end"]
+
+
+def _parse_ltspice_log(text):
+    """{NAME: value} from an LTspice log's .meas lines. A WHEN measure prints 'name: expr=val
+    AT t' (its value is t); FIND prints 'name: expr=val at t'; MAX/MIN/INTEG/AVG print
+    'name: OP(expr)=val FROM a TO b'. A failed one prints 'Measurement "name" FAIL'ed'."""
+    res = {}
+    for line in text.splitlines():
+        m = re.match(r"^(\w+):\s(.*)$", line.strip())
+        if not m:
+            continue
+        name, rest = m.group(1).upper(), m.group(2)
+        w = re.search(r"\sAT\s+([-\d.eE+]+)\s*$", rest)
+        v = re.search(r"=\s*([-\d.eE+]+)\s*(?:FROM\b|at\b|$)", rest)
+        if w:
+            res[name] = float(w.group(1))
+        elif v:
+            res[name] = float(v.group(1))
+    return res
+
+
+def _read_log(path):
+    raw = open(path, "rb").read()
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or (len(raw) > 1 and raw[1:2] == b"\x00"):
+        return raw.decode("utf-16", errors="replace")
+    return raw.decode("utf-8", errors="replace")
+
+
+LT_OPTIONS = ".options plotwinsize=0 abstol=1e-6"
+
+
+def _raw_last_time(path):
+    """The last simulated time in a growing LTspice .raw, or 0.0."""
+    import struct
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(4096)
+            enc = "utf-16-le" if head[1:2] == b"\x00" else "latin-1"
+            key = "Binary:\n".encode(enc)
+            if key not in head:
+                return 0.0
+            i = head.index(key)
+            nv = int(re.search(r"No\. Variables:\s*(\d+)", head[:i].decode(enc)).group(1))
+            rec = 8 + 4 * (nv - 1)
+            size = os.path.getsize(path) - i - len(key)
+            n = size // rec
+            if not n:
+                return 0.0
+            fh.seek(i + len(key) + (n - 1) * rec)
+            return abs(struct.unpack("<d", fh.read(8))[0])
+    except (OSError, ValueError, AttributeError):
+        return 0.0
+
+
+def _ltspice(path, timeout, stall=90.0):
+    """Run one netlist in LTspice batch mode; (completed, log text). A run whose simulated
+    time has not advanced 100 ns in `stall` s of wall clock, or that passes `timeout`, is
+    stopped. The .raw is left for the caller (_drop_raw)."""
+    import time
+    env = dict(os.environ, CX_ROOT=LTSPICE["root"], CX_BOTTLE_PATH=LTSPICE["bottles"],
+               CX_MANAGED_BOTTLE_PATH=LTSPICE["managed"])
+    log, raw = path[:-4] + ".log", path[:-4] + ".raw"
+    for f in (log, raw):
+        if os.path.exists(f):
+            os.remove(f)
+    proc = subprocess.Popen([os.path.join(LTSPICE["root"], "bin", "wine"),
+                             f"--bottle={LTSPICE['bottle']}", "--wait-children", LTSPICE["exe"],
+                             "-b", "Z:" + path.replace("/", "\\")], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    start = last_move = time.time()
+    last_t, stalled = -1.0, False
+    while proc.poll() is None:
+        time.sleep(2.0)
+        now, tsim = time.time(), _raw_last_time(raw)
+        if tsim - last_t > 1e-7:      # advanced 100 ns of circuit time since the last move
+            last_t, last_move = tsim, now
+        if now - start > timeout or now - last_move > stall:
+            stalled = True
+            # the wine process tree outlives the wrapper: stop LTspice on this netlist by name
+            subprocess.run(["pkill", "-f", re.escape(os.path.basename(path))], capture_output=True)
+            proc.kill()
+            break
+    out = proc.communicate()[0] if not stalled else "stopped"
+    text = _read_log(log) if os.path.exists(log) else out
+    ok = (not stalled) and proc.returncode == 0 and "Total elapsed time" in text
+    return ok, text
+
+
+def _drop_raw(path):
+    if not os.environ.get("POWER_PATH_KEEP_RAW"):
+        for ext in (".raw", ".op.raw", ".db"):
+            if os.path.exists(path[:-4] + ext):
+                os.remove(path[:-4] + ext)
+
+
+def read_raw(path):
+    """{vector (lower case): list of floats, 't': times} from an LTspice binary .raw (time
+    a double, every other vector a float32; the header UTF-16 or 8-bit). A run stopped by
+    the wall clock leaves a valid .raw up to its last whole point."""
+    import struct
+    b = open(path, "rb").read()
+    enc = "utf-16-le" if b[1:2] == b"\x00" else "latin-1"
+    key = "Binary:\n".encode(enc)
+    i = b.index(key)
+    hdr, data = b[:i].decode(enc), b[i + len(key):]
+    names, on = [], False
+    for ln in hdr.splitlines():
+        if ln.startswith("Variables:"):
+            on = True
+        elif on and ln.strip():
+            names.append(ln.split()[1].lower())
+    nv = len(names)
+    rec = 8 + 4 * (nv - 1)
+    n = len(data) // rec
+    fmt = "<d%df" % (nv - 1)
+    cols = list(zip(*struct.iter_unpack(fmt, data[:n * rec]))) if n else [[] for _ in names]
+    out = {nm: list(c) for nm, c in zip(names[1:], cols[1:])}
+    out["t"] = [abs(x) for x in cols[0]]
+    return out
+
+
+def _cross(t, x, level, rising, t0, last=False):
+    """The first (or last) time after t0 where x crosses `level` (rising or falling)."""
+    hit = None
+    for k in range(1, len(t)):
+        if t[k] < t0:
+            continue
+        a, b = x[k - 1] - level, x[k] - level
+        if (rising and a < 0 <= b) or (not rising and a > 0 >= b):
+            tk = t[k - 1] + (t[k] - t[k - 1]) * (a / (a - b) if a != b else 0)
+            if not last:
+                return tk
+            hit = tk
+    return hit
+
+
+def raw_measures(d, t0, tstop, extra=""):
+    """The bench's measures (as _measures(), the extras and derive()) from a waveform read by
+    read_raw(), over [t0, the last simulated point]. SIM_END is that point; the *_END values
+    are at 0.99 tstop if the run reached it, else at SIM_END (END_AT says which)."""
+    t = d["t"]
+    g = lambda k: d.get(k.lower())
+    V = {"iq1": g("I(VMQ1)"), "ia": g("I(VMFA)"), "ib": g("I(VMFB)"),
+         "v(VCELL)": g("V(VCELL)"), "v(VBAT)": g("V(VBAT)"), "v(PACK_A)": g("V(PACK_A)"),
+         "v(PACK_B)": g("V(PACK_B)"), "v(GPIN_B)": g("V(GPIN_B)"), "v(GPIN_A)": g("V(GPIN_A)")}
+    vc, vb = g("V(VCELL)"), g("V(VBAT)")
+    V["vgsq1"] = [a - c for a, c in zip(g("V(PWR_GATE)"), vc)]
+    V["vgsa"] = [a - c for a, c in zip(g("V(GATE_A)"), vc)]
+    V["vgsb"] = [a - c for a, c in zip(g("V(GATE_B)"), vc)]
+    V["ia2"] = [x * x for x in V["ia"]]
+    V["ib2"] = [x * x for x in V["ib"]]
+    V["pq1"] = [abs((c - b) * i) for c, b, i in zip(vc, vb, V["iq1"])]
+    V["pq5"] = [abs((pb - c) * i) for pb, c, i in zip(g("V(PACK_B)"), vc, g("I(VMDB)"))]
+    V["pq2"] = [abs((pa - c) * i) for pa, c, i in zip(g("V(PACK_A)"), vc, g("I(VMDA)"))]
+    if g("I(DSKB)") is not None:
+        V["@dskb[id]"] = g("I(DSKB)")
+    for q in ("q1", "a", "b"):
+        if g(f"V(tja{q})") is not None:
+            V[f"tj{q}"] = [max(w) for w in zip(*(g(f"V({n}{q})") for n in ("tja", "tjaf", "tjc", "tjcf")))]
+    V["ipin_neg"] = [i if v < 0 else 0.0 for i, v in zip(g("I(RGSB)"), g("V(GPIN_B)"))]
+    k0 = next((k for k, x in enumerate(t) if x >= t0), len(t))
+    res = {"SIM_END": t[-1] if t else 0.0}
+    if k0 >= len(t) - 1:
+        return res
+    tw = t[k0:]
+    meas = _measures() + [("PQ1_MAX", "max", "pq1"), ("EQ1", "integ", "pq1"),
+                          ("PQ5_MAX", "max", "pq5"), ("EQ5", "integ", "pq5"),
+                          ("PQ2_MAX", "max", "pq2"), ("ISKB_MAX", "max", "@dskb[id]"),
+                          ("QSKB", "integ", "@dskb[id]"), ("IPIN_NEG_MAX", "max", "ipin_neg")]
+    meas += [(f"TJ_{q.upper()}_MAX", "max", f"tj{q}") for q in ("q1", "a", "b")]
+    for name, op, v in meas:
+        x = V.get(v)
+        if x is None:
+            continue
+        x = x[k0:]
+        if op == "max":
+            res[name] = max(x)
+        elif op == "min":
+            res[name] = min(x)
+        else:
+            res[name] = sum((tw[k] - tw[k - 1]) * (x[k] + x[k - 1]) / 2 for k in range(1, len(tw)))
+    t_end = min(tstop * 0.99, t[-1])
+    res["END_AT"] = t_end
+    j = next(k for k, x in enumerate(t) if x >= t_end)
+    for name, v in (("IA_END", "ia"), ("IB_END", "ib"), ("PQ2_END", "pq2"), ("PQ5_END", "pq5"),
+                    ("VCELL_END", "v(VCELL)"), ("VGSB_END", "vgsb")):
+        res[name] = V[v][j]
+    for name, v, lvl, rising, last in (("TREV1", "ib", -1.0, False, False),
+                                       ("TREV2", "ib", -1.0, True, True)):
+        c = _cross(t, V[v], lvl, rising, t0, last)
+        if c is not None:
+            res[name] = c
+    m = re.search(r"TRA1 when ia=-([\d.eE+-]+)", extra or "")
+    if m:                                            # REVA, as the ngspice extra
+        lvl = float(m.group(1))
+        for name, rising, last in (("TRA1", False, False), ("TRA2", True, True)):
+            c = _cross(t, V["ia"], -lvl, rising, t0, last)
+            if c is not None:
+                res[name] = c
+    m = re.search(r"IA_STEADY avg ia from=(\S+) to=(\S+)", extra or "")
+    if m and t[-1] >= float(m.group(2)) * 0.999:     # IA_STEADY, as the ngspice extra
+        a, b = float(m.group(1)), float(m.group(2))
+        w = [k for k in range(1, len(t)) if a <= t[k] <= b]
+        if w:
+            res["IA_STEADY"] = sum((t[k] - t[k - 1]) * (V["ia"][k] + V["ia"][k - 1]) / 2
+                                   for k in w) / (t[w[-1]] - t[w[0] - 1])
+    c = _cross(t, V["v(VBAT)"], 7.5, True, t0)       # T90, as the ngspice extra
+    if c is not None:
+        res["T90"] = c
+    vcell = V["v(VCELL)"]
+    for lvl in (2.5, 3.0, 3.6):
+        # time VCELL spends below each controller's documented minimum (2.5 / 3.0 / 3.6 V)
+        res["VCELL_BELOW_%d_US" % int(lvl * 10)] = 1e6 * sum(
+            tw[k] - tw[k - 1] for k in range(1, len(tw)) if vcell[k0 + k] < lvl)
+    return res
+
+
+def _covered(res, t0, tstop, min_cover):
+    """Whether a run that stopped early still answers the case: it reached t0 + min_cover (or
+    0.99 tstop), or -- for a plate short -- it ended RECOVERED: the reverse feed over (TREV2),
+    pack B's fuse current under 0.5 A, its FET's gate off (VGS above -1 V), and pack A
+    carrying the box (0.5-2.5 A in its fuse). A latch fails it (its current does not come
+    back), and so does a run that stopped while VCELL's bulk was still carrying the load: its
+    VCELL minimum is only the last point, not the event's minimum."""
+    end = res.get("SIM_END", 0.0)
+    if end >= min(t0 + min_cover, tstop * 0.99):
+        return True
+    return ("TREV2" in res and end - res["TREV2"] >= 10e-6 and abs(res.get("IB_END", 9)) < 0.5
+            and res.get("VGSB_END", -9) > -1.0 and 0.5 < res.get("IA_END", 0.0) < 2.5)
+
+
+def _run_ltspice(workdir, name, timeout=1800, lt_options=None, min_cover=80e-6, **kw):
+    """One case in LTspice, in two runs. LTspice's transient cannot find this bench's
+    operating point (its DC solve 'with sources off' fails, with ADI's models and with the
+    behavioural one), but a plain .op finds it by source stepping; so the first run is .op
+    and writes it with .savebias, and the transient starts from it (.loadbias), at
+    LT_OPTIONS (abstol 1 uA; LTspice's other defaults). The .op is not watched for stalls (it
+    has no time axis), only timed out at 600 s; with two LTC4414s sharing it never converges.
+    THE TIMESTEP COLLAPSE. With ADI's models the transient often stops advancing -- steps of
+    ~1e-13 s, sub-mA ringing between the Vishay FETs and VBAT's bulk -- at random within the
+    first ~20 ns (a retry at another tmax passes it), and, deterministically, where pack A's
+    controller starts turning Q2 on after a plate short: ~101 us after it with the LTC4412,
+    ~80 us with the LTC4414/LTC4416 (VCELL falling through 6 V on the bulk). No tolerance
+    setting tried removed it (Step 9g round 2 report). So the figures come from the .raw
+    (raw_measures()), over whatever the run covered: SIM_END says how far it got, COMPLETE
+    whether it finished, and the case counts (ABORTED = 0) only if it covered t0 + min_cover,
+    or it stopped recovered (_covered()). For the LTC4412 that is the feed, the turn-off and
+    pack A's takeover; for the LTC4414/LTC4416, which stop before the takeover, the feed and
+    the turn-off only -- their VCELL_MIN is then the last point (VCELL_END), not the event's."""
+    workdir = os.path.realpath(workdir)
+    path = os.path.join(workdir, name + ".cir")
+    bias = os.path.join(workdir, name + ".bias")
+    body = netlist(name, **dict(kw, sim="ltspice")).splitlines()
+    op = [ln for ln in body if not ln.startswith((".meas", ".tran", ".save", ".options", ".end"))]
+    with open(path[:-4] + "_op.cir", "w") as fh:
+        fh.write("\n".join(op + [".options plotwinsize=0", ".op",
+                                 f".savebias {bias} internal", ".end"]))
+    ok, text = _ltspice(path[:-4] + "_op.cir", 600, stall=600)   # an .op has no time axis
+    _drop_raw(path[:-4] + "_op.cir")
+    res = {}
+    if ok and os.path.exists(bias):
+        tran = [((lt_options or LT_OPTIONS) if ln.startswith(".options") else ln)
+                for ln in body if ln != ".end"]
+        t0, tstop = kw.get("t0", 0.0), kw.get("tstop", 1e-3)
+        tmax = kw.get("tmax", 50e-9)
+        for k in (1.0, 0.8, 1.2, 0.9):
+            # a stall before the window (the ~20 ns one) is retried at another maximum step
+            with open(path, "w") as fh:
+                fh.write("\n".join(tran + [f".loadbias {bias}", ".end"])
+                         .replace(f".tran {kw.get('tstep', 20e-9)} {tstop} 0 {tmax}",
+                                  f".tran {kw.get('tstep', 20e-9)} {tstop} 0 {tmax * k}"))
+            ok, text = _ltspice(path, timeout)
+            res = {}
+            if os.path.exists(path[:-4] + ".raw"):
+                try:
+                    res = raw_measures(read_raw(path[:-4] + ".raw"), t0, tstop,
+                                       kw.get("extra", ""))
+                except (ValueError, KeyError, StopIteration):
+                    res = {}
+            _drop_raw(path)
+            res["COMPLETE"] = 1.0 if ok else 0.0
+            covered = _covered(res, t0, tstop, min_cover)
+            res["ABORTED"] = 0.0 if covered else 1.0
+            if covered:
+                break
+    else:
+        res["ABORTED"], res["COMPLETE"] = 1.0, 0.0
+    return derive(res)
+
+
+# ADI's three models alone, at their own data sheets' test conditions (each sheet's Notes):
+# VIN (V1, V2) held at 12 V, SENSE (VS) stepped 11.8 -> 12.2 V for tG(OFF), the reverse, for
+# tG(ON). A model that does not reproduce its own data sheet is not evidence of anything.
+#   part: (model, instance, CGATE, tG(ON) VGS, tG(OFF) typ / max, tG(ON) typ / max) -- s
+#   LTC4412HV 4412hvfs p.3: 1 nF; tG(OFF) 13 / 22 us (VGS > -1.5 V), tG(ON) 110 / 175 us (< -3 V)
+#   LTC4414 4414fc p.3: 17 nF; tG(OFF) max 20 us, tG(ON) max 600 us (< -6 V); no typ in the
+#     table (p.4 G07/G08 draw ~300 us and ~8 us at 15 nF)
+#   LTC4416 4416fa p.3: 17 nF; tG(OFF) max 30 us, tG(ON) max 60 us (< -6 V), E1 2 V, E2 GND
+DATASHEET_TIMING = {
+    "LTC4412": ("LTC4412.sub", "XU vin 0 0 stat gate sense LTC4412", "1n", -3.0,
+                (13e-6, 22e-6), (110e-6, 175e-6)),
+    "LTC4414": ("LTC4414.sub", "XU vin 0 0 stat sense gate LTC4414", "17n", -6.0,
+                (None, 20e-6), (None, 600e-6)),
+    "LTC4416": ("LTC4416.sub", "XU h1 e1 0 0 h2 g2 vin sense vin gate LTC4416\nVE1 e1 0 2\n"
+                "CG2 g2 sense 17n\nRH1 h1 0 100Meg\nRH2 h2 0 100Meg", "17n", -6.0,
+                (None, 30e-6), (None, 60e-6)),
+}
+
+
+def _char_netlist(part, mode=None, vs=None, cg_scale=1.0):
+    """A data-sheet timing bench (mode "off"/"on") or a below-range probe (vs): the reverse
+    turn-off a plate short asks for, with SENSE (VS) held at `vs` while the controller's own
+    input (VIN; V2 for the LTC4416, whose V1 is held at 6 V, the healthy pack) falls from
+    vs + 0.1 V to 0, the gate loaded with the SiRA01DP's 3.49 nF Ciss. TOFF is the time to
+    VGS > -0.5 V; it fails (absent) where the model does not turn the FET off."""
+    lib, inst, cg, von = DATASHEET_TIMING[part][:4]
+    if vs is None:
+        v0, v1 = (11.8, 12.2) if mode == "off" else (12.2, 11.8)
+        cond = ("V(gate)-V(sense)=-1.5 rise=1" if mode == "off"
+                else f"V(gate)-V(sense)={von} fall=1")
+        return "\n".join([f"* {part} tG({mode.upper()})", f".lib {lib}", "VIN vin 0 12",
+                          f"VS sense 0 PWL(0 {v0} 2m {v0} 2.0001m {v1})", inst,
+                          "RST stat 0 100Meg", f"CG gate sense {_si(cg) * cg_scale}",
+                          ".tran 0 4m 0 20n",
+                          ".options plotwinsize=0", f".meas tran TG when {cond} td=2m",
+                          ".meas tran VGATE0 find V(gate) at=1.99m", ".end"])
+    if part == "LTC4416":
+        inst = ("XU h1 e1 0 0 h2 gate vin sense v1 g1 LTC4416\nV1 v1 0 6\nRE1 sense e1 100k\n"
+                "CG1 g1 sense 3.49n\nRH1 h1 0 100Meg\nRH2 h2 0 100Meg")
+    return "\n".join([f"* {part} reverse turn-off, SENSE {vs} V", f".lib {lib}",
+                      f"VIN vin 0 PWL(0 {vs + 0.1} 1m {vs + 0.1} 1.0005m 0)", f"VS sense 0 {vs}",
+                      inst, "RST stat 0 100Meg", "CG gate sense 3.49n", ".tran 0 1.5m 0 10n",
+                      ".options plotwinsize=0",
+                      ".meas tran TOFF when V(gate)-V(sense)=-0.5 rise=1 td=1m",
+                      ".meas tran VGS_END find V(gate)-V(sense) at=1.49m", ".end"])
+
+
+PROBE_VS = (1.5, 1.8, 2.0, 2.5, 3.0, 3.5, 4.0, 6.0)
+STOPPED = "stopped"
+
+
+def characterise(jobs=6, workdir=None):
+    """{(part, "off"|"on"): tG in s} at each data sheet's conditions, and {(part, vs): TOFF
+    in s after the input falls, or None where the run completed and the model never turned
+    the FET off}. STOPPED marks a run that did not complete -- not evidence either way."""
+    out = {}
+    keys = [(p, m, None) for p in DATASHEET_TIMING for m in ("off", "on")]
+    keys += [(p, None, v) for p in DATASHEET_TIMING for v in PROBE_VS]
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(jobs) as ex:
+        wd = os.path.realpath(workdir or tmp)
+
+        def one(k):
+            part, mode, vs = k
+            path = os.path.join(wd, f"{part}_{mode or 'vs%.1f' % vs}.cir")
+            with open(path, "w") as fh:
+                fh.write(_char_netlist(part, mode, vs))
+            ok, text = _ltspice(path, 600, stall=300)
+            _drop_raw(path)
+            if not ok:          # stopped or failed: not the same as "never turned the FET off"
+                return STOPPED
+            r = _parse_ltspice_log(text)
+            if mode:
+                return r["TG"] - 2e-3 if "TG" in r else None
+            return r["TOFF"] - 1e-3 if "TOFF" in r else None
+        for k, fu in [(k, ex.submit(one, k)) for k in keys]:
+            out[(k[0], k[1] or k[2])] = fu.result()
+    return out
+
+
 def run(workdir, name, **kw):
+    """One case, in the simulator its controller model runs in (ADI's models: LTspice only;
+    the behavioural model: ngspice unless sim="ltspice" is given)."""
+    ctl = CONTROLLERS[kw.get("controller") or CONTROLLER]
+    sim = kw.pop("sim", None) or ctl["sims"][0]
+    if sim == "ltspice":
+        return _run_ltspice(workdir, name, **kw)
+    return _run_ngspice(workdir, name, **kw)
+
+
+def _run_ngspice(workdir, name, **kw):
     """One case. If ngspice aborts ("timestep too small" in the Vishay models' internal
     temperature source or body diode, at isolated points: e.g. Q1 at 9.7 ns, SiRA01DP, slow
     corner, no GATE junction; or the SiRA01DP's body diode while an absent pack's node
@@ -693,6 +1195,101 @@ def compare_report(res):
               f"{_fmt(r, 'TJ_Q1_MAX', 1, '{:6.1f}')} | {_fmt(r, 'SOA_RATIO', 1, '{:5.2f}')}")
 
 
+# ------------------------------------------------------------------ round 2 (R-L67 (5))
+# The plate short, latch and switch-on cases on ADI's own controller models (LTspice), on the
+# sheet (SiRA01DP, 1k gate resistors), beside the behavioural LTC4412HV (ngspice) on the same
+# cases. ADI's models are one typical part each, with no corner knobs. SLOW_EQUIVALENT stands
+# in for a slow part: the extra gate-to-VCELL capacitance that stretches the model's own
+# tG(OFF) at its data sheet's test conditions to that sheet's maximum (characterise():
+# LTC4412 13.2 -> 22 us, LTC4414 14.4 -> 20 us, LTC4416 16.2 -> 30 us), scaled to the
+# SiRA01DP's Ciss -- (max / model - 1) x 3.49 nF. It is an emulation, not a corner model:
+# the real slow part's other parameters (clamp, sink, thresholds) are not moved.
+#
+# What round 2 found (2026-12-08; spec sec.7.3, sec.14):
+#   * ADI's LTC4412 takes VCELL below 2.5 V too: 2.27 V typ / 2.29 V slow-equivalent at
+#     0.5 uH (behavioural: typ 2.87, slow 1.98 V), below 2.5 V for <= 5.9 us, and recovers in
+#     every case, the SiR167DP included (2.07-2.14 V). Below 2.5 V that is still a model.
+#   * ADI's LTC4414 and LTC4416 turn the shorted pack's FET off with VCELL >= 5.7 V; LTspice
+#     then stalls where pack A's controller starts conducting (VCELL falling through 6 V on
+#     the bulk), so the takeover is not simulated, and two LTC4414s sharing find no operating
+#     point (Gmin stepping, 600 s).
+TG_OFF_MODEL = {"ltc4412_adi": 13.2e-6, "ltc4414_adi": 14.4e-6, "ltc4416_adi": 16.2e-6,
+                "ltc4416_adi_swap": 16.2e-6}
+TG_OFF_MAX = {"ltc4412_adi": 22e-6, "ltc4414_adi": 20e-6, "ltc4416_adi": 30e-6,
+              "ltc4416_adi_swap": 30e-6}
+SLOW_EQUIVALENT = {k: (TG_OFF_MAX[k] / TG_OFF_MODEL[k] - 1) * FETS[FET_AFTER]["ciss"]
+                   for k in TG_OFF_MODEL}
+ROUND2_L = (0.01e-6, 0.1e-6, 0.2e-6, 0.5e-6, 1e-6, 2e-6)
+
+
+def _r2(controller, case, L, slow=False, **kw):
+    d = _plate_short(case, L, "typ")
+    d.update(controller=controller, cgx=SLOW_EQUIVALENT[controller] if slow else 0.0, **kw)
+    return d
+
+
+ROUND2_CASES = []
+for _L in ROUND2_L:
+    for _ctl in ("ltc4412_adi", "ltc4414_adi", "ltc4416_adi"):
+        for _slow in (False, True):
+            ROUND2_CASES.append((f"r2_{_ctl}_Bsup_L{int(_L * 1e9)}{'_sloweq' if _slow else ''}",
+                                 _r2(_ctl, "Bsup", _L, _slow)))
+for _L in (0.1e-6, 0.5e-6, 2e-6):
+    for _ctl in ("ltc4412_adi", "ltc4414_adi"):
+        ROUND2_CASES.append((f"r2_{_ctl}_share_L{int(_L * 1e9)}", _r2(_ctl, "share", _L)))
+    ROUND2_CASES.append((f"r2_ltc4416_adi_swap_Bsup_L{int(_L * 1e9)}",
+                         _r2("ltc4416_adi_swap", "Bsup", _L)))
+    ROUND2_CASES.append((f"r2_ltc4414_adi_Bsup_L{int(_L * 1e9)}_rg0", _r2("ltc4414_adi", "Bsup", _L, rg=0)))
+# The latch: round 0's SiR167DP, which latched on the behavioural model's slow corner.
+for _L in (0.2e-6, 1e-6):
+    for _slow in (False, True):
+        ROUND2_CASES.append((f"r2_ltc4412_adi_Bsup_L{int(_L * 1e9)}_sir167dp{'_sloweq' if _slow else ''}",
+                             _r2("ltc4412_adi", "Bsup", _L, _slow, fet=FET_REJECTED)))
+# Switch-on and hot-plug with ADI's LTC4412 and the LTC4414.
+for _ctl in ("ltc4412_adi", "ltc4414_adi"):
+    ROUND2_CASES.append((f"r2_{_ctl}_on_hold", dict(_switch_on(), controller=_ctl,
+                                                     min_cover=30e-3)))
+    ROUND2_CASES.append((f"r2_{_ctl}_hotplug_sw_on", dict(_hot_plug(), controller=_ctl,
+                                                          min_cover=30e-3)))
+# What a controller change would also have to pass: the high-into-low hot-plug and the
+# dose-end reverse transient (40 ms), on ADI's LTC4412 and LTC4414 models.
+for _ctl in ("ltc4412_adi", "ltc4414_adi"):
+    ROUND2_CASES.append((f"r2_{_ctl}_high_into_low", dict(_high_into_low("typ"), controller=_ctl,
+                                                          min_cover=95e-6)))
+    for _dv in (0.20, 0.26):
+        _d = _dose_end(FET_AFTER, _dv)
+        _d.pop("thr")
+        ROUND2_CASES.append((f"r2_{_ctl}_dose_end_dv{int(_dv * 100)}",
+                             dict(_d, controller=_ctl, min_cover=25e-3)))
+# The behavioural LTC4412HV on the same plate shorts, ngspice, typ and slow.
+for _L in ROUND2_L:
+    for _c in ("typ", "slow"):
+        ROUND2_CASES.append((f"r2_behavioural_Bsup_L{int(_L * 1e9)}_{_c}", _plate_short("Bsup", _L, _c)))
+
+
+def round2(cases=None, jobs=6):
+    cases = ROUND2_CASES if cases is None else cases
+    with tempfile.TemporaryDirectory() as wd, ThreadPoolExecutor(jobs) as pool:
+        futs = {name: pool.submit(run, wd, name, **kw) for name, kw in cases}
+        return {name: f.result() for name, f in futs.items()}
+
+
+def round2_report(res):
+    print("case                                      | done  end us | peak A | VCELL min | below "
+          "2.5/3.0/3.6 V us | GATE min V | pin<0 mA | rev>1A us | IB_END A IA_END A")
+    for name, r in res.items():
+        end = r.get("SIM_END")
+        print(f"{name:42s}| {'yes' if r.get('COMPLETE', 1) else 'part'} "
+              f"{(end - T_EV) * 1e6 if end else 0:7.1f} | {_fmt(r, 'IB_MIN', 1, '{:6.1f}')} | "
+              f"{_fmt(r, 'VCELL_MIN', 1, '{:5.2f}')}     | "
+              f"{_fmt(r, 'VCELL_BELOW_25_US', 1, '{:5.1f}')}/{_fmt(r, 'VCELL_BELOW_30_US', 1, '{:5.1f}')}/"
+              f"{_fmt(r, 'VCELL_BELOW_36_US', 1, '{:5.1f}')} | {_fmt(r, 'GATEB_MIN', 1, '{:6.2f}')} | "
+              f"{_fmt(r, 'IPIN_NEG_MAX', 1e3, '{:6.3f}')} | {_fmt(r, 'REV_US', 1, '{:6.1f}')} | "
+              f"{_fmt(r, 'IB_END', 1, '{:7.3f}')} {_fmt(r, 'IA_END', 1, '{:7.3f}')} | "
+              f"IQ1 {_fmt(r, 'IQ1_MAX', 1, '{:5.2f}')} T90 {_fmt(r, 'T90', 1e3, '{:5.2f}')} ms "
+              f"ABORTED {r.get('ABORTED')}")
+
+
 def main():
     if shutil.which("ngspice") is None:
         print("ngspice not found")
@@ -725,5 +1322,8 @@ def main():
 if __name__ == "__main__":
     if "--compare" in sys.argv:
         compare_report(compare())
+        sys.exit(0)
+    if "--round2" in sys.argv:
+        round2_report(round2())
         sys.exit(0)
     sys.exit(main())
