@@ -12,19 +12,23 @@ What these pin:
     FET off with its SENSE at 1.8 V (not at 1.5 V); the LTC4416's channel does not below
     3.5 V even with its other input at 6 V;
   * on the sheet (SiRA01DP, 1k gate resistors), a plate short on the supplying pack at
-    0.5 uH takes VCELL below 2.5 V on ADI's LTC4412 too (2.27 V typ part, 2.29 V with the
-    gate load that stretches it to the data sheet's maximum tG(OFF)) -- the residual is in
-    the maker's model, not only in ours -- and it recovers; round 0's SiR167DP, which latched
+    0.5 uH takes VCELL below 2.5 V on ADI's LTC4412 too (2.27 V on its typical part) -- the
+    residual is in the maker's model, not only in ours -- and it recovers. (The "slow-
+    equivalent" gate-load stand-in gives 2.29 V: it RAISES the minimum against the typical
+    part, so it does not bound a slow part; review 1, I-2.) Round 0's SiR167DP, which latched
     on the behavioural slow corner, recovers on ADI's model;
   * on the same bench the LTC4414 turns the FET off with VCELL near 5.8 V, far inside its
     3.0 V minimum, and the check that passes it fails the LTC4412HV (the negative control).
 
 Runtime: ~30 LTspice characterisation runs and four plate shorts, several minutes.
 """
+import os
 import sys
 from pathlib import Path
 
 import pytest
+
+from tests import toolchains
 
 SPICE = Path(__file__).parents[1] / "hardware" / "spice"
 if str(SPICE) not in sys.path:
@@ -32,8 +36,11 @@ if str(SPICE) not in sys.path:
 
 import power_path  # noqa: E402
 
-pytestmark = pytest.mark.skipif(not power_path.ltspice_available(),
-                                reason="LTspice (CrossOver bottle 'ltspice') not installed")
+# The only executable evidence for spec sec.14's LTC4414 recommendation (review 1, M-9): it
+# skips where LTspice 26's CrossOver bottle is missing, and FAILS instead under
+# WLJ_REQUIRE_TOOLCHAINS=1 (tests/toolchains.py), so a skip can be refused.
+pytestmark = toolchains.needs(not power_path.ltspice_available(),
+                              "LTspice 26 (CrossOver bottle 'ltspice') is wl.yaml's third_party")
 
 CASES = ("r2_ltc4412_adi_Bsup_L500", "r2_ltc4412_adi_Bsup_L500_sloweq",
          "r2_ltc4414_adi_Bsup_L500_sloweq", "r2_ltc4412_adi_Bsup_L200_sir167dp")
@@ -48,10 +55,21 @@ def timing():
 
 
 @pytest.fixture(scope="module")
-def r2():
+def r2_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("round2")
+
+
+@pytest.fixture(scope="module")
+def r2(r2_dir):
     cases = [c for c in power_path.ROUND2_CASES if c[0] in CASES]
     assert len(cases) == len(CASES)
-    return power_path.round2(cases, jobs=len(cases))
+    keep = os.environ.get("POWER_PATH_KEEP_RAW")
+    os.environ["POWER_PATH_KEEP_RAW"] = "1"     # the negative control re-reads a waveform
+    try:
+        return power_path.round2(cases, jobs=len(cases), workdir=str(r2_dir))
+    finally:
+        if keep is None:
+            os.environ.pop("POWER_PATH_KEEP_RAW")
 
 
 def test_each_adi_model_reproduces_its_data_sheets_gate_timing(timing):
@@ -82,10 +100,15 @@ def test_what_the_adi_models_assume_below_their_documented_range(timing):
 
 
 def test_every_round2_run_answered_its_case(r2):
-    """A run counts only if it covered the event (power_path._covered): LTspice's timestep
-    collapses on these models, so a stopped run is common and must not pass silently."""
+    """LTspice's timestep collapses on these models, so a stopped run is common and must not
+    pass silently. An LTC4412 run counts only under power_path._covered (the event and pack
+    A's takeover); an LTC4414 run, which stalls at the takeover, counts only for the turn-off,
+    under power_path.turn_off (ruling R-L74)."""
     for name, r in r2.items():
-        assert r["ABORTED"] == 0.0, (name, r)
+        if "ltc4412_adi" in name:
+            assert r["ABORTED"] == 0.0, (name, r)
+        else:
+            assert r["TURNED_OFF"] == 1.0, (name, r)
 
 
 def test_adis_ltc4412_takes_vcell_below_its_range_and_recovers(r2):
@@ -107,7 +130,7 @@ def test_the_rejected_sir167dp_recovers_on_adis_model(r2):
     ~2.1 V with it and still turns it off: the latch was the behavioural model's assumption
     below the range, and so is this recovery."""
     r = r2["r2_ltc4412_adi_Bsup_L200_sir167dp"]
-    assert r["VCELL_MIN"] < 2.5 and abs(r["IB_END"]) < 0.5 and r["IA_END"] < 2.5, r
+    assert r["VCELL_MIN"] < 2.5 and abs(r["IB_END"]) < 0.5 and 0.5 < r["IA_END"] < 2.5, r
 
 
 def test_the_ltc4414_keeps_vcell_inside_its_range_and_the_check_can_fail(r2):
@@ -118,8 +141,23 @@ def test_the_ltc4414_keeps_vcell_inside_its_range_and_the_check_can_fail(r2):
     the takeover itself is not simulated, so this pins the turn-off, not the recovery. The same
     >= 3.0 V check fails the LTC4412HV (the negative control)."""
     r = r2["r2_ltc4414_adi_Bsup_L500_sloweq"]
+    assert r["TURNED_OFF"] == 1.0, r                 # power_path.turn_off(): ruling R-L74
     assert r["VCELL_MIN"] >= 5.0, r["VCELL_MIN"]
     assert r.get("VCELL_BELOW_30_US", 0.0) == 0.0
     assert "TREV2" in r and r["REV_US"] < 20.0, r
-    assert abs(r["IB_END"]) < 0.5 and r["VGSB_END"] > -1.0, r
     assert r2["r2_ltc4412_adi_Bsup_L500_sloweq"]["VCELL_MIN"] < 3.0
+
+
+def test_a_run_cut_before_the_turn_off_does_not_count(r2, r2_dir):
+    """The negative control for turn_off() (ruling R-L74): the same LTC4414 waveform, cut
+    3 us after the short -- with pack B's FET still carrying the reverse feed -- must not
+    count as turned off; whole, it does. And the LTC4412HV's own run, which does recover,
+    counts under the same rule, so the rule is not one only the LTC4414 can pass."""
+    d = power_path.read_raw(str(r2_dir / "r2_ltc4414_adi_Bsup_L500_sloweq.raw"))
+    t0, tstop = power_path.T_EV, 0.8e-3
+    whole = power_path.raw_measures(d, t0, tstop)
+    assert whole["TURNED_OFF"] == 1.0, whole
+    k = next(i for i, x in enumerate(d["t"]) if x >= t0 + 3e-6)
+    cut = power_path.raw_measures({n: v[:k] for n, v in d.items()}, t0, tstop)
+    assert "TREV1" in cut and cut["TURNED_OFF"] == 0.0, cut
+    assert r2["r2_ltc4412_adi_Bsup_L500"]["TURNED_OFF"] == 1.0

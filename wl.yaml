@@ -136,10 +136,13 @@ status:
     round 2 (ruling R-L67 (5)) ran ADI's own encrypted LTC4412, LTC4414 and LTC4416 models in
     LTspice on the same bench: ADI's LTC4412 also takes the rail below 2.5 V (2.27 V on its
     typical part) and also recovers, so the residual is in the maker's model too, but below
-    the range that is still a model, not a document; it stays, with the spec's Sec.12 bench
-    row on the one assembled board. The LTC4414 turns the shorted pack off with the rail at
-    5.7 V or more, inside its 3.0 V minimum; changing U4/U5 to it (MSOP-8, a new symbol and
-    footprint) is recommended in spec Sec.14 for the owner's ruling, not made. No PCB layout
+    the range that is still a model, not a document, and at the slow corner the behavioural
+    1.98 V is only ~0.2 V above where ADI's model stops turning the FET off; it stays, with
+    the spec's Sec.12 bench row on the one assembled board. The LTC4414 turns the shorted
+    pack off with the rail at 5.70 V or more, inside its 3.0 V minimum, in 14 of its 18
+    plate-short runs (the other four found no operating point; none simulates pack A's
+    takeover); changing U4/U5 to it (MSOP-8, a new symbol and footprint) is recommended in
+    spec Sec.14 for the owner's ruling, not made. No PCB layout
     yet, nothing ordered, nothing built.
   next: >-
     The owner's ruling on spec Sec.14's recommendation from Step 9g round 2 -- keep the

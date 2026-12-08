@@ -246,9 +246,9 @@ CONTROLLERS = {
         sims=("ltspice",), corners=False, vmin=3.0),
     # ADI's LTC4416.sub (encrypted): ONE dual part for both packs. Pins (LTC4416.asy):
     # H1 E1 GND E2 H2 G2 V2 VS V1 G1. Pack A on channel 1 (V1, G1), pack B on channel 2.
-    # Load sharing is E1 high, E2 low (4416fa p.8, Table 1): E2 to GND; E1 from VCELL through
-    # 100k, which the part's own sink holds near 1.5 V (4416fa p.6, E1). 4416fa p.2:
-    # operating range 3.6 V to 36 V on V1, V2 and/or VS.
+    # Load sharing is E1 high, E2 low (4416fa p.7, Table 1): E2 to GND; E1 from VCELL through
+    # 100k, which the part's own sink holds near 1.5 V (4416fa p.5, E1's pin description).
+    # 4416fa p.2: operating range 3.6 V to 36 V on V1, V2 and/or VS.
     "ltc4416_adi": dict(
         include=".lib LTC4416.sub",
         shared=("XU45 H1 E1 0 0 H2 {gate_b} PACK_B VCELL PACK_A {gate_a} LTC4416\n"
@@ -682,12 +682,43 @@ def raw_measures(d, t0, tstop, extra=""):
     c = _cross(t, V["v(VBAT)"], 7.5, True, t0)       # T90, as the ngspice extra
     if c is not None:
         res["T90"] = c
+    if "TREV1" in res:                               # a plate short: the reverse feed ran
+        res.update(turn_off(t, V["ib"], V["vgsb"], res["TREV1"]))
     vcell = V["v(VCELL)"]
     for lvl in (2.5, 3.0, 3.6):
         # time VCELL spends below each controller's documented minimum (2.5 / 3.0 / 3.6 V)
         res["VCELL_BELOW_%d_US" % int(lvl * 10)] = 1e6 * sum(
             tw[k] - tw[k - 1] for k in range(1, len(tw)) if vcell[k0 + k] < lvl)
     return res
+
+
+OFF_I = 0.1        # A: the shorted pack's FET current counts as off below this,
+OFF_VGS = -1.5     # V: its VGS as off above the data sheets' tG(OFF) threshold (4412hvfs,
+                   #    4414fc, 4416fa p.3: "VGS > -1.5V"),
+OFF_HOLD = 5e-6    # s: both held together from then to the end of the run
+
+
+def turn_off(t, ib, vgsb, trev1):
+    """The structural rule for "the shorted pack's FET was turned off" (ruling R-L74), for
+    runs that stop before pack A takes over (the LTC4414/LTC4416 stall there). From the
+    reverse feed's start (TREV1, pack B's current through -1 A), T_OFF is the later of the
+    last time |I(pack B)| >= OFF_I and the last time the FET's VGS <= OFF_VGS (the data
+    sheets' turn-off threshold): from T_OFF on, the gate is past turn-off AND the current is
+    ~0. TURNED_OFF = 1 only if such a time exists and the run went on >= OFF_HOLD past it. A
+    run cut before the turn-off, or one whose current or gate comes back (a latch), does not
+    count. VCELL_MIN is raw_measures()'s, over the whole window from the event to the run's
+    last point."""
+    k1 = next((k for k, x in enumerate(t) if x >= trev1), len(t))
+    last = max((k for k in range(k1, len(t)) if abs(ib[k]) >= OFF_I or vgsb[k] <= OFF_VGS),
+               default=None)
+    out = {"TURNED_OFF": 0.0}
+    if last is None or last >= len(t) - 1:
+        return out
+    hold = t[-1] - t[last]
+    out.update(T_OFF=t[last], OFF_HOLD_US=hold * 1e6, VGSB_OFF_MIN=min(vgsb[last + 1:]))
+    if hold >= OFF_HOLD:
+        out["TURNED_OFF"] = 1.0
+    return out
 
 
 def _covered(res, t0, tstop, min_cover):
@@ -704,7 +735,8 @@ def _covered(res, t0, tstop, min_cover):
             and res.get("VGSB_END", -9) > -1.0 and 0.5 < res.get("IA_END", 0.0) < 2.5)
 
 
-def _run_ltspice(workdir, name, timeout=1800, lt_options=None, min_cover=80e-6, **kw):
+def _run_ltspice(workdir, name, timeout=1800, lt_options=None, min_cover=80e-6,
+                 stop_when_off=False, **kw):
     """One case in LTspice, in two runs. LTspice's transient cannot find this bench's
     operating point (its DC solve 'with sources off' fails, with ADI's models and with the
     behavioural one), but a plain .op finds it by source stepping; so the first run is .op
@@ -715,13 +747,16 @@ def _run_ltspice(workdir, name, timeout=1800, lt_options=None, min_cover=80e-6, 
     ~1e-13 s, sub-mA ringing between the Vishay FETs and VBAT's bulk -- at random within the
     first ~20 ns (a retry at another tmax passes it), and, deterministically, where pack A's
     controller starts turning Q2 on after a plate short: ~101 us after it with the LTC4412,
-    ~80 us with the LTC4414/LTC4416 (VCELL falling through 6 V on the bulk). No tolerance
+    15-140 us with the LTC4414/LTC4416 (VCELL falling through ~6 V). No tolerance
     setting tried removed it (Step 9g round 2 report). So the figures come from the .raw
     (raw_measures()), over whatever the run covered: SIM_END says how far it got, COMPLETE
     whether it finished, and the case counts (ABORTED = 0) only if it covered t0 + min_cover,
     or it stopped recovered (_covered()). For the LTC4412 that is the feed, the turn-off and
-    pack A's takeover; for the LTC4414/LTC4416, which stop before the takeover, the feed and
-    the turn-off only -- their VCELL_MIN is then the last point (VCELL_END), not the event's."""
+    pack A's takeover. The LTC4414/LTC4416 stop before the takeover, so _covered() rejects
+    most of their runs; they count for the turn-off only, under turn_off()'s TURNED_OFF
+    (ruling R-L74), and their VCELL_MIN is then the last point, not the event's. Each retry
+    is a fresh run; the attempt that got furthest is kept (stop_when_off ends the ladder once
+    an LTC4414/LTC4416 run has shown the turn-off)."""
     workdir = os.path.realpath(workdir)
     path = os.path.join(workdir, name + ".cir")
     bias = os.path.join(workdir, name + ".bias")
@@ -738,26 +773,37 @@ def _run_ltspice(workdir, name, timeout=1800, lt_options=None, min_cover=80e-6, 
                 for ln in body if ln != ".end"]
         t0, tstop = kw.get("t0", 0.0), kw.get("tstop", 1e-3)
         tmax = kw.get("tmax", 50e-9)
+        tran_line = f".tran {kw.get('tstep', 20e-9)} {tstop} 0 {tmax}"
+        text0 = "\n".join(tran + [f".loadbias {bias}", ".end"])
+        if tran_line not in text0:      # the retries below would rerun the same netlist
+            raise RuntimeError(f"{name}: no '{tran_line}' in the netlist to vary tmax in")
+        best = None
         for k in (1.0, 0.8, 1.2, 0.9):
             # a stall before the window (the ~20 ns one) is retried at another maximum step
             with open(path, "w") as fh:
-                fh.write("\n".join(tran + [f".loadbias {bias}", ".end"])
-                         .replace(f".tran {kw.get('tstep', 20e-9)} {tstop} 0 {tmax}",
-                                  f".tran {kw.get('tstep', 20e-9)} {tstop} 0 {tmax * k}"))
+                fh.write(text0.replace(tran_line, tran_line.rsplit(" ", 1)[0] + f" {tmax * k}"))
             ok, text = _ltspice(path, timeout)
-            res = {}
+            r = {}
             if os.path.exists(path[:-4] + ".raw"):
                 try:
-                    res = raw_measures(read_raw(path[:-4] + ".raw"), t0, tstop,
-                                       kw.get("extra", ""))
+                    r = raw_measures(read_raw(path[:-4] + ".raw"), t0, tstop, kw.get("extra", ""))
                 except (ValueError, KeyError, StopIteration):
-                    res = {}
+                    r = {}
+                if os.environ.get("POWER_PATH_KEEP_RAW"):
+                    os.replace(path[:-4] + ".raw", path[:-4] + f"_try{k}.raw")
             _drop_raw(path)
-            res["COMPLETE"] = 1.0 if ok else 0.0
-            covered = _covered(res, t0, tstop, min_cover)
-            res["ABORTED"] = 0.0 if covered else 1.0
-            if covered:
+            r["COMPLETE"] = 1.0 if ok else 0.0
+            covered = _covered(r, t0, tstop, min_cover)
+            r["ABORTED"] = 0.0 if covered else 1.0
+            r["TMAX_SCALE"] = k
+            # keep the attempt that got furthest, not merely the last one
+            if best is None or r.get("SIM_END", 0.0) > best.get("SIM_END", 0.0) or covered:
+                best = r
+            if covered or (stop_when_off and r.get("TURNED_OFF")):
                 break
+        res = best
+        if os.environ.get("POWER_PATH_KEEP_RAW"):
+            os.replace(path[:-4] + f"_try{res['TMAX_SCALE']}.raw", path[:-4] + ".raw")
     else:
         res["ABORTED"], res["COMPLETE"] = 1.0, 0.0
     return derive(res)
@@ -1203,13 +1249,20 @@ def compare_report(res):
 # tG(OFF) at its data sheet's test conditions to that sheet's maximum (characterise():
 # LTC4412 13.2 -> 22 us, LTC4414 14.4 -> 20 us, LTC4416 16.2 -> 30 us), scaled to the
 # SiRA01DP's Ciss -- (max / model - 1) x 3.49 nF. It is an emulation, not a corner model:
-# the real slow part's other parameters (clamp, sink, thresholds) are not moved.
+# the real slow part's other parameters (clamp, sink, thresholds) are not moved. AND ON THE
+# PLATE SHORT IT MOVES THE FIGURE THE WRONG WAY (review 1, I-2): the added gate-to-source
+# capacitance dilutes the Miller (Crss) current that drags the gate down as the shorted
+# pack's drain collapses, so the "slow-equivalent" LTC4412 shows a HIGHER VCELL minimum and a
+# lower peak than the typical part (0.5 uH: 2.29 against 2.27 V). It does not bound a slow
+# part. The slow-corner figure is still the behavioural model's 1.98 V -- ~0.2 V above the
+# ~1.8 V where ADI's model stops turning the FET off.
 #
 # What round 2 found (2026-12-08; spec sec.7.3, sec.14):
-#   * ADI's LTC4412 takes VCELL below 2.5 V too: 2.27 V typ / 2.29 V slow-equivalent at
-#     0.5 uH (behavioural: typ 2.87, slow 1.98 V), below 2.5 V for <= 5.9 us, and recovers in
-#     every case, the SiR167DP included (2.07-2.14 V). Below 2.5 V that is still a model.
-#   * ADI's LTC4414 and LTC4416 turn the shorted pack's FET off with VCELL >= 5.7 V; LTspice
+#   * ADI's LTC4412 takes VCELL below 2.5 V too: 2.27 V on its typical part at 0.5 uH
+#     (behavioural: typ 2.87, slow 1.98 V), below 2.5 V for <= 5.1 us, and recovers in every
+#     case, the SiR167DP included (2.07-2.14 V). Below 2.5 V that is still a model.
+#   * ADI's LTC4414 and LTC4416 turn the shorted pack's FET off (turn_off(), ruling R-L74)
+#     with VCELL well inside their minima (spec sec.7.3 lists the runs that count); LTspice
 #     then stalls where pack A's controller starts conducting (VCELL falling through 6 V on
 #     the bulk), so the takeover is not simulated, and two LTC4414s sharing find no operating
 #     point (Gmin stepping, 600 s).
@@ -1225,6 +1278,10 @@ ROUND2_L = (0.01e-6, 0.1e-6, 0.2e-6, 0.5e-6, 1e-6, 2e-6)
 def _r2(controller, case, L, slow=False, **kw):
     d = _plate_short(case, L, "typ")
     d.update(controller=controller, cgx=SLOW_EQUIVALENT[controller] if slow else 0.0, **kw)
+    if controller != "ltc4412_adi":
+        # the LTC4414/LTC4416 stall at pack A's takeover in every retry: their claim is the
+        # turn-off (turn_off()), so stop retrying once a run has shown it
+        d["stop_when_off"] = True
     return d
 
 
@@ -1267,16 +1324,18 @@ for _L in ROUND2_L:
         ROUND2_CASES.append((f"r2_behavioural_Bsup_L{int(_L * 1e9)}_{_c}", _plate_short("Bsup", _L, _c)))
 
 
-def round2(cases=None, jobs=6):
+def round2(cases=None, jobs=6, workdir=None):
     cases = ROUND2_CASES if cases is None else cases
-    with tempfile.TemporaryDirectory() as wd, ThreadPoolExecutor(jobs) as pool:
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(jobs) as pool:
+        wd = workdir or tmp
         futs = {name: pool.submit(run, wd, name, **kw) for name, kw in cases}
         return {name: f.result() for name, f in futs.items()}
 
 
 def round2_report(res):
     print("case                                      | done  end us | peak A | VCELL min | below "
-          "2.5/3.0/3.6 V us | GATE min V | pin<0 mA | rev>1A us | IB_END A IA_END A")
+          "2.5/3.0/3.6 V us | GATE min V | pin<0 mA | rev>1A us | IB_END A IA_END A | "
+          "IQ1 T90 | ABORTED (_covered) | TURNED_OFF hold us")
     for name, r in res.items():
         end = r.get("SIM_END")
         print(f"{name:42s}| {'yes' if r.get('COMPLETE', 1) else 'part'} "
@@ -1287,7 +1346,8 @@ def round2_report(res):
               f"{_fmt(r, 'IPIN_NEG_MAX', 1e3, '{:6.3f}')} | {_fmt(r, 'REV_US', 1, '{:6.1f}')} | "
               f"{_fmt(r, 'IB_END', 1, '{:7.3f}')} {_fmt(r, 'IA_END', 1, '{:7.3f}')} | "
               f"IQ1 {_fmt(r, 'IQ1_MAX', 1, '{:5.2f}')} T90 {_fmt(r, 'T90', 1e3, '{:5.2f}')} ms "
-              f"ABORTED {r.get('ABORTED')}")
+              f"ABORTED {r.get('ABORTED')} | OFF {r.get('TURNED_OFF', '-')} "
+              f"{_fmt(r, 'OFF_HOLD_US', 1, '{:5.1f}')}")
 
 
 def main():
@@ -1324,6 +1384,12 @@ if __name__ == "__main__":
         compare_report(compare())
         sys.exit(0)
     if "--round2" in sys.argv:
-        round2_report(round2())
+        # --json PATH also writes every figure, for the record
+        _res = round2(jobs=int(os.environ.get("POWER_PATH_JOBS", "6")))
+        round2_report(_res)
+        if "--json" in sys.argv:
+            import json
+            with open(sys.argv[sys.argv.index("--json") + 1], "w") as fh:
+                json.dump(_res, fh, indent=1, sort_keys=True)
         sys.exit(0)
     sys.exit(main())
