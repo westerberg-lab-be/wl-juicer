@@ -155,8 +155,10 @@ JUICER seq=1042 armed=0 why=battery vbat=6.68 packs=6.71,0.21 revs=12873,unsaved
   pack or a blown fuse** (raised from 1.00 V at main plan Step 9m fix round 1, ruling R-L76 --
   an interface change). An empty slot is not 0.00: leakage from the board's ideal-diode
   controller and FET into the pack's sense string reads up to about 0.5 V at 25 °C and about
-  1.55 V at the box's 66 °C interior rating, from data-sheet maxima; a live pack reads at least
-  4.2 V (a qualified pack cuts off at 4.50 V or above). So test the threshold, never
+  1.55 V at the box's 66 °C interior rating, from data-sheet maxima; a pack in operation (6.4 V
+  or above, the design's empty pack) reads at least about 6.0 V. A pack run below that is
+  outside operation, and reading it as "no pack" changes nothing, since ARM follows `vbat`. So
+  test the threshold, never
   `== 0.00`. The pack not supplying reads its open-circuit voltage, the one
   supplying reads loaded.
 - **`revs`** counts every revolution the head is commanded to make, PRIME and PURGE included

@@ -48,7 +48,9 @@ One line, ASCII:
   ARM on them; `battery` and ARM follow `vbat`, the ORed rail. A pack figure below 3.00 V
   means no pack or a blown fuse (1.00 V until Step 9m fix round 1, ruling R-L76); an empty
   slot reads up to about 0.5 V at 25 C and about 1.55 V at 66 C from controller and FET
-  leakage, and a live pack at least 4.2 V, so a reader tests the threshold, never `== 0.00`. The pack not supplying reads its
+  leakage, and a pack in operation (>= 6.4 V, the design's empty pack) at least about 6.0 V;
+  a pack below that is outside operation, and calling it "no pack" is harmless since ARM
+  follows `vbat`. So a reader tests the threshold, never `== 0.00`. The pack not supplying reads its
   open-circuit voltage, the one supplying reads loaded. A figure above 9.00 V is no reading (`none`), by the rule `vbat` follows.
 - `revs` is revolutions since the last tube reset (persisted across resets). `,unsaved` (plan
   2026-11-07 Task 15; Task 6 review 1) means the box's last write of the count to its flash

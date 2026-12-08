@@ -150,7 +150,7 @@ status:
     is two new Sec.12 rows on the one assembled board. An empty slot now reads up to about
     1.55 V on packs= at the box's 66 C rating from data-sheet maxima, so its fix round 1
     (ruling R-L76) raised the reader's no-pack threshold from 1.00 V to 3.00 V, an interface
-    change wl-xcon must adopt; a qualified pack must cut off at 4.50 V or above. No PCB layout
+    change wl-xcon must adopt; a pack in operation (>= 6.4 V) reads >= 6.03 V. No PCB layout
     yet, nothing ordered, nothing built.
   next: >-
     Task 12's placement, now that Step 9m has settled U4/U5 (LTC4414), then the PCBWay order;

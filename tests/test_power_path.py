@@ -33,6 +33,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tests.test_netlist import SHEETS, _symbol_blocks, build_graph  # noqa: E402
+from wl_juicer.supervisor import VBAT_OFF_MV  # noqa: E402
 
 FET_LIB = "Transistor_FET:Si7141DP"      # stock P-channel PowerPAK SO-8: S 1-3, G 4, D 5
 FET_VALUE = "SIRA01DP-T1-GE3"           # fix round 1 (ruling R-L67); was SIR167DP-T1-GE3
@@ -267,10 +268,14 @@ MCU_ILKG_UA = 0.07
 READ_GAIN_HI = 1.01 * 1.015 * 1.006 * (1 + 155.8 / 6700)
 READ_GAIN_LO = 0.99 * 0.985 * 0.994 * (1 - 155.8 / 6700)
 READ_ABS_MV = 6.5 * 3503 / 4096 * 4 + 3.6
-# The lowest live pack the reader must still call present: a qualified brand's own cut-off,
-# which spec Sec.12 row 2 now requires to be >= 4.50 V (no NP-F vendor publishes one; spec
-# Sec.5.4). The design's own empty pack is 6.4 V (spec Sec.5, part-selection Sec.6.1).
-LIVE_PACK_FLOOR_V = 4.50
+# The lowest live pack the reader must still call present (ruling R-L77): `packs=` is reporting
+# only, so the threshold need hold only across the operating range, whose documented floors are
+# the design's empty pack, 6.4 V (spec Sec.5, part-selection Sec.6.1), and the supervisor floor,
+# VBAT_OFF_MV = 6700 (ruling F-R17). The lower one governs. A pack below them is outside
+# operation; reading it as "no pack" is harmless, since ARM follows `vbat`. No NP-F vendor
+# publishes a cut-off (spec Sec.5.4), so no pack's own protection is used here.
+EMPTY_PACK_V = 6.4
+LIVE_PACK_FLOOR_V = min(EMPTY_PACK_V, VBAT_OFF_MV / 1000)
 THRESHOLD_MARGIN_V = 1.0
 _THRESHOLD_RE = re.compile(r"[Aa] pack figure below (\d\.\d\d) V\s+means no")
 
@@ -315,8 +320,10 @@ def test_the_packs_threshold_clears_an_empty_slot_hot_and_a_live_pack(graph, pro
     data sheet maxima above, with no credit for anything that sinks current, it reads up to
     ~0.50 V at 25 C and ~1.55 V at the box's 66 C rating -- past the old 1.00 V threshold. The
     reader's threshold, as published in the wl-xcon note and status_link's docstring, must
-    clear that by >= 1 V and sit >= 1 V below a live pack at the qualification floor.
-    Negative control: the old 1.00 V threshold must fail the same check."""
+    clear that by >= 1 V and sit >= 1 V below a live pack at the operating range's documented
+    floor, 6.4 V (ruling R-L77), which reads >= ~6.03 V. Negative control: the old 1.00 V
+    threshold must fail the same check."""
+    assert LIVE_PACK_FLOOR_V == 6.4
     # nothing but the parts budgeted above sits on the node and the tap
     assert {graph.lib_id[r] for r, _ in graph.net_pins[pack]} == {
         "power:PWR_FLAG", "Device:C", "Device:D_Schottky", "Device:Fuse", FET_LIB, "Device:R",
@@ -334,3 +341,4 @@ def test_the_packs_threshold_clears_an_empty_slot_hot_and_a_live_pack(graph, pro
     (threshold,) = published
     assert threshold_clears(threshold, hot), (threshold, hot)
     assert not threshold_clears(1.00, hot), "the negative control: the old 1.00 V must fail"
+    assert not threshold_clears(5.50, hot), "and the live side bites: 5.50 V is too near 6.4 V"
