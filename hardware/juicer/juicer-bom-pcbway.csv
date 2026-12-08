@@ -67,7 +67,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type
 66,1,SW7,B3F-1002-G,Omron (Aratas),B3F-1002-G,SW_PUSH_6mm_H4.3mm,THT
 67,1,TP1,5000,Keystone Electronics,5000,TestPoint_Keystone_5000-5004_Miniature,THT
 68,1,TP2,5001,Keystone Electronics,5001,TestPoint_Keystone_5000-5004_Miniature,THT
-69,2,"TVS1,TVS2",CDSOD323-T08L,Bourns,CDSOD323-T08L,D_SOD-323,SMD
+69,2,"TVS1,TVS2",CDSOD323-T08L,Bourns,NO SUBSTITUTION: CDSOD323-T08L only (R-L64: <= 2 uA and 1 pF enter the witness budget (R-L69/R-L71)). Schematic value CDSOD323-T08L,D_SOD-323,SMD
 70,3,"U1,U2,U3",TPS7A4501KTTR,Texas Instruments,TPS7A4501KTT,TO-263-5_TabPin3,SMD
 71,2,"U4,U5",LTC4414IMS8#TRPBF,Analog Devices,NO SUBSTITUTION: LTC4414IMS8#TRPBF only (R-L75). Schematic value LTC4414IMS8#TRPBF,MSOP-8_3x3mm_P0.65mm_ADI-MS8,SMD
 72,2,"U6,U9","TLP291(GB,SE",Toshiba,"NO SUBSTITUTION: TLP291(GB,SE only (R-L60/R-L61: rank GB). Schematic value TLP291(GB,E)",SOIC-4_4.55x2.6mm_P1.27mm,SMD

@@ -155,8 +155,8 @@ status:
     reachability, the single GND-CHASSIS bond, the input LED resistor and the panel clamps
     there; its first EMC pass found the analyzer's ground, decoupling and I/O rules need the
     PCB, so they wait for layout. Main-plan Task 11 locked the BOM
-    (hardware/juicer/juicer-bom.csv, 116 lines; 92 assembled by PCBWay turnkey by MPN, 333
-    parts, with the pass devices and heatsinks hand-fit on their insulators) and found and
+    (hardware/juicer/juicer-bom.csv, 116 lines; 92 assembled lines, 333
+    parts, seven of them at zero DigiKey stock and sourced elsewhere, with the pass devices and heatsinks hand-fit on their insulators) and found and
     fixed four defects: SW1's DPDT symbol on a 3-pad land shorted VCELL to GND in one
     position, four ICs had no footprint, C3 had no orderable part, and the crystal's load
     caps were 18 pF. Its fix round 1 (ruling R-L79) raised the three LDO output capacitors to

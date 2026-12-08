@@ -381,6 +381,7 @@ NO_SUBSTITUTION = {
     "R3K36P1": "0.1 % 25 ppm, one series with R10", "R1K07P1": "0.1 % 25 ppm, one series with R9",
     "STM32": "the firmware's MCU; DS12991 Rev 6",
     "D1": "R-L79",
+    "CDSOD323": "R-L64: <= 2 uA and 1 pF enter the witness budget (R-L69/R-L71)",
 }
 
 

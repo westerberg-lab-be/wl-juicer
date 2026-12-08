@@ -140,7 +140,7 @@ and nothing was uploaded.
 | 70 | `B3F-1002-G` | 1 | PCBWay THT | Active | 593 | 26 wk | $3.17 | €2.81 | €2.81 | by MPN; THT |
 | 71 | `5000` | 1 | PCBWay THT | Active | 840,656 | 11 wk | $0.27 | €0.28 | €0.28 | by MPN; THT |
 | 72 | `5001` | 1 | PCBWay THT | Active | 1,575,103 | 11 wk | $0.27 | €0.28 | €0.28 | by MPN; THT |
-| 73 | `CDSOD323-T08L` | 2 | PCBWay SMT | Active | 11,587 | 16 wk | $1.22 | €1.08 | €2.16 | by MPN |
+| 73 | `CDSOD323-T08L` | 2 | PCBWay SMT | Active | 11,587 | 16 wk | $1.22 | €1.08 | €2.16 | by MPN, NO SUBSTITUTION |
 | 74 | `TPS7A4501KTTR` | 3 | PCBWay SMT | Active | 3,864 | 26 wk | $4.37 | €3.88 | €11.64 | by MPN |
 | 75 | `LTC4414IMS8#TRPBF` | 2 | PCBWay SMT | Active | 6,057 | 19 wk | $7.57 | €6.72 | €13.44 | by MPN |
 | 76 | `TLP291(GB,SE` | 2 | PCBWay SMT | Active | 51,197 | 14 wk | $0.53 | €0.47 | €0.94 | by MPN |
@@ -154,7 +154,7 @@ and nothing was uploaded.
 | 84 | `74HC165D,653` | 2 | PCBWay SMT | Active | 12,257 | 20 wk | $0.32 | €0.28 | €0.56 | by MPN |
 | 85 | `SN74HC32DR` | 3 | PCBWay SMT | Active | 1,075 | 26 wk | $0.40 | €0.36 | €1.08 | by MPN |
 | 86 | `74HC86D,653` | 2 | PCBWay SMT | Active | 21,443 | 20 wk | $0.23 | €0.20 | €0.40 | by MPN |
-| 87 | `SN74HC74DR` | 9 | PCBWay SMT | Active | 0 at DigiKey; 847 at Newark | 26 wk (DigiKey) | $0.403 (Newark, at 10) | — | — | by MPN, NO SUBSTITUTION; consign (§2.1) |
+| 87 | `SN74HC74DR` | 9 | PCBWay SMT | Active | 0 at DigiKey; 847 at Newark | 26 wk (DigiKey) | $0.403 (Newark, at 10) | — | — | 0 at DigiKey (§2.1); NO SUBSTITUTION; consign |
 | 88 | `SN74HC27DR` | 1 | PCBWay SMT | Active | 5,784 | 26 wk | $0.43 | €0.38 | €0.38 | by MPN |
 | 89 | `SN74HC20DR` | 2 | PCBWay SMT | Active | 46,280 | 26 wk | $0.43 | €0.38 | €0.76 | by MPN |
 | 90 | `SN74LVC3G34DCTR` | 1 | PCBWay SMT | Active | 11,639 | 26 wk | $0.91 | €0.81 | €0.81 | by MPN |
@@ -219,6 +219,8 @@ The PCBWay upload's Description reads "NO SUBSTITUTION: <MPN> only (<reason>)" f
 - TLP291(GB,SE (R-L60/R-L61: rank GB). SiRA01DP-T1-GE3 (R-L67). LTC4414IMS8#TRPBF (R-L75).
 - TNPW06033K36BEEA and TNPW06031K07BEEA (R9/R10: 0.1 %, 25 ppm, one series).
 - STM32G030C8T6 (the firmware's MCU) and PTVS5V0S1UR,115 (R-L79).
+- CDSOD323-T08L, TVS1/TVS2 (R-L64: its ≤ 2 µA leakage and 1 pF enter the witness budget,
+  ≤ 44 µA against wl-touchtrain, R-L69/R-L71; another 8 V SOD-323 TVS could leak more).
 
 ### 2.3 Other lines without an ordinary orderable part
 
