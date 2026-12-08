@@ -45,7 +45,8 @@ import power_path  # noqa: E402
 # One xdist group (Task 11 review 1, M-15): the module-scoped fixtures run six concurrent
 # LTspice/CrossOver runs each, capped at 600 s wall clock (hardware/spice/power_path.py). Spread
 # over several workers beside the rest of the suite they were STOPPED at -n 8 (842 s setup);
-# grouped, one worker runs the whole module. The root conftest.py sets --dist loadgroup under -n.
+# grouped, one worker runs the whole module. The root conftest.py sets --dist loadgroup under -n
+# and passes it to the workers.
 pytestmark = [toolchains.needs(not power_path.ltspice_available(),
                                "LTspice 26 (CrossOver bottle 'ltspice') is wl.yaml's third_party"),
               pytest.mark.xdist_group("ltspice_power_path")]
