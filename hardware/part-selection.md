@@ -480,7 +480,7 @@ the `PBF` suffix specifically; the bare `IRF510` part number is Obsolete at Digi
 
 **Why this part over the obvious "big" choices.** The first candidate found by keyword
 search (Infineon `IRLZ44NPbF`, a very common 47 A logic-level part) has **C_iss = 1700 pF
-max, C_rss = 150 pF max** — both well above the SPICE model's current placeholder
+typ, C_rss = 150 pF typ** (corrected at Task 11 from "max": the sheet gives no maximum) — both well above the SPICE model's current placeholder
 (C_iss = 500 pF / C_rss = 50 pF), and spec §5.3's own finding is that **C_rss-driven Miller
 feedthrough is the dominant instability mechanism** in this exact topology. A high-current
 switching-oriented part is the wrong direction to search in for a loop-stability-sensitive
@@ -495,7 +495,20 @@ assumed, not harder, though the actual re-sweep is Task 8's job, not this docume
 |---|---|---|---|---|---|
 | **IRF510PBF (proposed)** | 180 pF | 81 pF | **15 pF** | 5.6 A | TO-220AB |
 | IRF520NPbF | 330 pF | 92 pF | 54 pF | 9.7 A | TO-220 |
-| IRLZ44NPbF | 1700 pF max | 400 pF max | 150 pF max | 47 A | TO-220AB |
+| IRLZ44NPbF | 1700 pF | 400 pF | 150 pF | 47 A | TO-220AB |
+
+**Task 11 (BOM lock) re-read every figure in this table against the makers' sheets.** All
+nine capacitances are typical values at V_GS = 0 V, V_DS = 25 V, f = 1.0 MHz, and none of
+the three sheets gives a minimum or maximum for them:
+
+- IRF510PBF: 180 / 81 / 15 pF, Vishay 91015 (S21-0819-Rev. D, 02-Aug-2021), p.2.
+- IRF520NPbF: 330 / 92 / 54 pF, Infineon IRF520NPbF Rev. 2.1 (2026-07-24), p.2.
+- IRLZ44NPbF: 1700 / 400 / 150 pF, Infineon IRLZ44NPbF Rev. 2.1 (2026-08-12), p.2. The
+  brief cites International Rectifier's PD-9.1346A; this check read Infineon's current
+  sheet instead, whose revision history records only a move to Infineon's format. The
+  earlier "max" in this row was the error: the column is typical.
+
+The I_D figures are the sheets' continuous ratings at T_C = 25 °C.
 
 IRF520NPbF's own datasheet is dated **Rev. 2.1, 2026-07-24** — Infineon's current sheet, so
 this is a live, presently-maintained alternate if IRF510's specific supply is a concern.
@@ -1572,3 +1585,49 @@ SHA-256 `90ba77f0f3b002c1c7b51cf52e43d0f94f1b00188f4c08306967904b0260b388`.
   earth, as an SWD probe does. The floating-box row of parent §12 forbids both during that row.
   The timing rows do not need the box to float.
 - Not yet priced or stocked against a distributor. Task 11 (BOM lock) does that with the rest.
+
+## 15. D1, the sensor-rail TVS, replaced (Task 11 fix round 1, ruling R-L79)
+
+**Why.** D1 was Nexperia PTVS5V0Z1USK (DSN1608-2). At BOM lock every orderable code was gone:
+PTVS5V0Z1USKYL and PTVS5V0Z1USKPYL Discontinued at DigiKey, PTVS5V0Z1USKNYL Obsolete
+(`hardware/procurement-check.md` §2.3). Ruling R-L79 chose the review's first candidate.
+
+**The part.** Nexperia **PTVS5V0S1UR,115**, unidirectional, in SOD123W (Nexperia's CFP3). On
+KiCad's stock `Diode_SMD:Nexperia_CFP3_SOD-123W` land, drawn with `Device:D_Zener` (KiCad has
+no symbol of its own for it; the interface sheet's TVS1/TVS2 use the same symbol). Cathode on
+`+5V_ABD`, anode on `GND`, as before.
+
+**Source.** Nexperia, "PTVSxS1UR series: 400 W Transient Voltage Suppressor", product data
+sheet Rev. 3, 10 January 2011 (© Nexperia B.V. 2017 on the pages), obtained from Farnell's
+datasheet CDN (`farnell.com/datasheets/2648647.pdf`, via the element14 API's listing for
+Farnell 1829262) because nexperia.com refused the download. Not committed: the repository is
+public. Read with `pdftotext -layout`.
+
+| Figure | Value | Where |
+|---|---|---|
+| VRWM, reverse standoff voltage | 5.0 V max | Table 9, p.4, PTVS5V0S1UR row (Tj = 25 °C) |
+| VBR, breakdown voltage | 6.40 min, 6.70 typ, 7.00 max V, at IR = 10 mA | Table 9 |
+| IRM, reverse leakage at VRWM | 5 µA typ, 400 µA max | Table 9 |
+| VCL, clamping voltage | 9.2 V max at IPPM = 43.5 A | Table 9 |
+| PPPM, peak pulse power | 400 W (10/1000 µs, IEC 61643-321) | Table 5, p.3 |
+| IFSM; Tj max | 50 A; 150 °C | Table 5 |
+| ESD | 30 kV contact (IEC 61000-4-2) | Table 6, p.3 |
+| Pinning | pin 1 cathode, pin 2 anode; "The marking bar indicates the cathode" | Table 2, p.2 |
+| Packing | "-115": 4 mm pitch, 8 mm tape and reel, 3000 | Table 11, p.8 |
+
+**Lifecycle and stock (2026-12-08, read-only).** DigiKey: Active, 66,242 in stock, 12-week
+lead, US$0.58 at 1, 1727-5229-1-ND. Newark 84R0320 and Farnell 1829262 also stock it.
+
+**What it changes, and what it does not.**
+
+- VRWM and VBR(min) equal the old part's (5 V, 6.4 V), so the generator's start-up claim keeps
+  its basis. Since C17 also became 22 µF in this round (BL-35), the negative control's 8.5 Ω
+  corner now reaches 6.55 V, past the 6.40 V minimum; `gen_juicer_power.py` states that case.
+  The committed design has no overshoot to clamp.
+- The rail runs 4.80–5.19 V, up to 0.19 V above VRWM. The sheet tabulates no leakage there;
+  its 400 µA maximum at VRWM is small against F1's 0.16 A hold.
+- The ABD05's own absolute maximum is still not in the design spec, so whether 6.4–7.0 V is
+  below the sensor's limit is the same open judgment the old part carried. The slot is empty on
+  the first build (spec §6.4).
+- Rejected: Bourns CDSOD323-T05S-Q on the existing SOD-323 land. Its 6.0 V VBR would have
+  required restating the start-up claim; the review ranked it second.

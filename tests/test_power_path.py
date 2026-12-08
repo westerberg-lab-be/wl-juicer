@@ -124,10 +124,27 @@ def test_q1s_gate_is_soft_started_through_its_own_rc(graph, props):
     assert len(cgs) == 1 and props[cgs[0]]["Value"].startswith("100nF"), cgs
     assert len(cgd) == 1 and props[cgd[0]]["Value"].startswith("10nF"), cgd
     on_sw = _parts_on(graph, "PWR_SW")
-    sw = [ref for ref in on_sw if graph.lib_id[ref] == "Switch:SW_Slide_DPDT"]
+    sw = [ref for ref in on_sw if graph.lib_id[ref] == "Switch:SW_SPDT"]
     assert len(sw) == 1 and set(on_sw) == {sw[0], r[0]}, on_sw
     assert set(_parts_on(graph, "PWR_GATE")) == {r[0], cgs[0], cgd[0]} | {
         ref for ref in _fets(graph) if _fet_nets(graph, ref)["D"] == "VBAT"}
+
+
+def test_sw1s_common_is_the_parts_common(graph, props):
+    """Task 11 (BOM lock). SW1 is a Wurth 450301014042, SPDT, whose COM is its centre pin,
+    numbered 1 on the part (data sheet rev 001.003 p.1). Switch:SW_SPDT's common is pin 2, so
+    SW1 sits on a land with pads 1 and 2 swapped. Before Task 11 a DPDT symbol put GND on the
+    part's COM and VCELL on a throw: one switch position shorted the pack. This pins down
+    the three nets and the land together, so neither can drift alone."""
+    sw = "SW1"
+    assert graph.lib_id[sw] == "Switch:SW_SPDT"
+    assert {p: graph.pin_net[(sw, p)] for p in ("1", "2", "3")} == {
+        "1": "GND", "2": "PWR_SW", "3": "VCELL"}
+    assert props[sw]["Footprint"] == "wl-juicer:SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2"
+    land = (Path(__file__).parents[1] / "hardware" / "lib" / "wl-juicer.pretty"
+            / "SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2.kicad_mod").read_text()
+    at = dict(re.findall(r'\(pad "(\d)" thru_hole \w+\s*\(at (-?[\d.]+) ', land))
+    assert at == {"1": "-2.54", "2": "0", "3": "2.54"}, at   # pad 2, the centre, is COM
 
 
 def test_the_soft_start_caps_are_rated_for_the_rail(props, graph):

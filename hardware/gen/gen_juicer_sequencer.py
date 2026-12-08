@@ -94,6 +94,7 @@ from kicad_sch import (
     Sch, find_max_refs, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos,
     write_project_stub,
 )
+from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
 JUICER_ROOT_SCH = OUT.parent / "juicer.kicad_sch"
@@ -434,10 +435,11 @@ def _place_step_clock(sch, refs):
     The series resistor is 1k (current limiting, per the datasheet's own note); the
     feedback bias resistor is 10M ("broader frequency response" per the same note --
     a standard, non-critical CMOS-inverter oscillator bias value); both load caps are
-    18pF (a common HC-49 fundamental-mode load capacitance point; PROVISIONAL pending
-    the real sourced crystal's own CL spec at BOM lock, same "PROVISIONAL, rebuild
-    against the real part" discipline this project's own custom connector footprints
-    already carry).
+    27pF C0G. TASK 11 (BOM lock) sized them to the sourced crystal, Abracon
+    ABL-4.096MHZ-B2 (HC-49/US, CL = 18 pF): two equal caps in series plus ~4.5 pF of pin
+    and board stray give CL = 27/2 + 4.5 = 18 pF. They were 18pF, a placeholder, which
+    would have loaded the crystal at ~13.5 pF and pulled it some tens of ppm high --
+    harmless to a 1 kHz step clock, but not the part's specified load.
     """
     y1 = two_pin(sch, "Device", "Crystal", "Y", "4.096MHz", X_XTAL, Y_XTAL,
                  "OSC_IN", "XTAL_MID", footprint=FOOTPRINT_CRYSTAL)
@@ -445,9 +447,9 @@ def _place_step_clock(sch, refs):
                     "XTAL_MID", "OSC_OUT", footprint=FOOTPRINT_R)
     r_rc = two_pin(sch, "Device", "R", "R", "10M", X_XTAL, Y_XTAL + SAT_DY,
                     "OSC_IN", "OSC_OUT", footprint=FOOTPRINT_R)
-    c1 = two_pin(sch, "Device", "C", "C", "18pF", X_XTAL, Y_XTAL - SAT_DY,
+    c1 = two_pin(sch, "Device", "C", "C", "27pF", X_XTAL, Y_XTAL - SAT_DY,
                  "OSC_IN", "GND", footprint=FOOTPRINT_C_SMALL)
-    c2 = two_pin(sch, "Device", "C", "C", "18pF", X_XTAL + SAT_DX, Y_XTAL - SAT_DY,
+    c2 = two_pin(sch, "Device", "C", "C", "27pF", X_XTAL + SAT_DX, Y_XTAL - SAT_DY,
                  "OSC_OUT", "GND", footprint=FOOTPRINT_C_SMALL)
 
     u1_ref = sch.next_ref("U")
@@ -5497,6 +5499,7 @@ def build() -> tuple[Sch, dict]:
     _place_taps(sch, refs)                    # plan 2026-11-07 Task 9 -- last, likewise
     _place_annotations(sch)
 
+    lock_unit_footprints(sch)       # Task 11: every unit carries its footprint
     return sch, refs
 
 

@@ -26,7 +26,7 @@
 * operating point, or this bench is not checking anything.
 .include tps7a4501_generic.lib
 .param VIN=7.4 FCS=1 RF1=3 RLOAD=83.3
-.param R9=3.36k R10=1.07k C14=1u C17=10u C18=100n C19=10u C20=100n
+.param R9=3.36k R10=1.07k C14=1u C17=22u C18=100n C19=10u C20=100n
 .param CFF_PRE={C14} CFF_ABD=1f
 Vin in 0 DC {VIN}
 Xu3 in pre adjin 0 TPS7A4501_GENERIC FCS={FCS}

@@ -121,6 +121,7 @@ from kicad_sch import (
     Sch, find_max_refs, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos,
     write_project_stub,
 )
+from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
 JUICER_ROOT_SCH = OUT.parent / "juicer.kicad_sch"
@@ -514,7 +515,7 @@ _HCT04_AY = {1: ("1", "2"), 2: ("3", "4"), 3: ("5", "6"), 4: ("9", "8"), 5: ("11
 
 
 def inv_unit(sch, ref, x, y, unit, in_net, out_net):
-    pins = sch.place("74xx", "74HCT04", ref, "74HCT04", x, y, unit=unit)
+    pins = sch.place("74xx", "74HCT04", ref, "74HCT04", x, y, unit=unit, footprint=FOOTPRINT_SOIC14)
     a_num, y_num = _HCT04_AY[unit]
     ax, ay = pin_pos(x, y, pins[a_num])
     sch.label(in_net, ax, ay)
@@ -1303,13 +1304,13 @@ def _place_level_shifters(sch, refs):
     up_shift_noninverting(sch, u_lvl1, X_LVL1, Y_ROW_LEVEL_SHIFT + 3 * GATE_DY, 4, 5,
                            "ARM_SW_MCU", "ARM_SW_MID", "ARM_SW")
     pins6 = sch.place("74xx", "74HCT04", u_lvl1, "74HCT04", X_LVL1,
-                       Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, unit=6)
+                       Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, unit=6, footprint=FOOTPRINT_SOIC14)
     ax, ay = pin_pos(X_LVL1, Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, pins6["13"])
     sch.label("GND", ax, ay)
     yx, yy = pin_pos(X_LVL1, Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, pins6["12"])
     sch.no_connect(yx, yy)
     pwr1_y = Y_ROW_LEVEL_SHIFT + 6 * GATE_DY
-    pwr1 = sch.place("74xx", "74HCT04", u_lvl1, "74HCT04", X_LVL1, pwr1_y, unit=7)
+    pwr1 = sch.place("74xx", "74HCT04", u_lvl1, "74HCT04", X_LVL1, pwr1_y, unit=7, footprint=FOOTPRINT_SOIC14)
     gx, gy = pin_pos(X_LVL1, pwr1_y, pwr1["7"])
     sch.label("GND", gx, gy)
     vx, vy = pin_pos(X_LVL1, pwr1_y, pwr1["14"])
@@ -1344,13 +1345,13 @@ def _place_level_shifters(sch, refs):
     # Unit 6 stays spare: tied off with the same unused-input convention every other spare
     # gate on this project uses.
     spare_y = Y_ROW_LEVEL_SHIFT + 5 * GATE_DY
-    spins = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, spare_y, unit=6)
+    spins = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, spare_y, unit=6, footprint=FOOTPRINT_SOIC14)
     ax, ay = pin_pos(X_LVL2, spare_y, spins["13"])
     sch.label("GND", ax, ay)
     yx, yy = pin_pos(X_LVL2, spare_y, spins["12"])
     sch.no_connect(yx, yy)
     pwr2_y = Y_ROW_LEVEL_SHIFT + 6 * GATE_DY
-    pwr2 = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, pwr2_y, unit=7)
+    pwr2 = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, pwr2_y, unit=7, footprint=FOOTPRINT_SOIC14)
     gx, gy = pin_pos(X_LVL2, pwr2_y, pwr2["7"])
     sch.label("GND", gx, gy)
     vx, vy = pin_pos(X_LVL2, pwr2_y, pwr2["14"])
@@ -1728,6 +1729,9 @@ def _place_annotations(sch):
         "    non-FT finding), Table 21 general operating conditions (the MCU's 3.6V is",
         "    a recommended ceiling, not the absolute max), Table 48 leakage current.",
         "    TI SLVS720F Sec.7.5 re-read: IADJ has no 'Full range' row, 25C-only.",
+        "  - TASK 11 (BOM lock) supersedes both mirrors: ST's own DS12991 Rev 6 (June 2025)",
+        "    confirms Table 12's FT pins, Table 18's FT_xx maximum and",
+        "    Table 21's 3.6V ceiling (hardware/procurement-check.md Sec.6, with pages).",
     ], X_NOTE, y)
 
     y = note_block(sch, [
@@ -1743,7 +1747,7 @@ def _place_annotations(sch):
         "    margin this project flags rather than hides). FIX ROUND 1 added a Hi-Z",
         "    case (reset/boot/left-as-input) built on PA8 being NOT 5V-tolerant, clamping",
         "    through an ESD diode to +3V3 at roughly 150uA. FIX ROUND 2 RETRACTS that:",
-        "    a newer ST revision (DS12991 Rev 3, via mirror -- st.com unreachable again)",
+        "    a newer ST revision (DS12991 Rev 3; ST's own Rev 6, read at Task 11, agrees)",
         "    shows PA8 IS FT (5V-tolerant) -- Rev 1's blank field was unpopulated, not a",
         "    finding. No clamp event likely occurs at all; PA8 simply sees +5V_ABD",
         "    directly, well inside its own real absolute max (VDD+4.0V). See",
@@ -1882,6 +1886,7 @@ def build() -> tuple[Sch, dict]:
     _place_bench_tp(sch, refs)           # Step 9j -- last, so no earlier ref moves
     _place_annotations(sch)
 
+    lock_unit_footprints(sch)       # Task 11: every unit carries its footprint
     return sch, refs
 
 

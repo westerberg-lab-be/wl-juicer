@@ -1,0 +1,481 @@
+"""Generator for hardware/juicer/juicer-bom.csv -- the locked bill of materials (Task 11).
+
+WHERE THE MPN LIVES. The spec (§13, the SN74HC74 note): "The schematic's symbols carry the
+value `74HC74` only, as every other part's do; the MPN is the BOM's." So the schematic stays
+as it is and this file holds the one table that turns each (Value, Footprint) the schematic
+uses into an orderable part. kicad-cli supplies the references and quantities; nothing here
+re-derives them.
+
+    python3 hardware/gen/gen_juicer_bom.py      (needs kicad-cli; writes juicer-bom.csv)
+
+THE LINES. One line per orderable part number. Schematic values that resolve to the same MPN
+share a line, and the line lists every value it covers (e.g. GCM188R71H104KA57D covers
+"100nF", "100nF X7R 50V", "100nF 16V X7R" and so on: a 50 V X7R part meets each of them).
+Lines come in four placements:
+
+    PCBWay SMT / PCBWay THT   on the board, bought and fitted by PCBWay turnkey (by MPN)
+    Off-board                 a schematic symbol marked off-board (BT1, BT2, FL1-FL4): bought
+                              separately and fitted at build, never by PCBWay
+    Hand-fit at build         the pass devices Q12/Q19 and their heatsinks HS1/HS2 (on the
+                              board, but fitted by hand with their insulator stack; review
+                              M-8), and items with no symbol: fuse inserts, the bypass shunt,
+                              the Sil-Pads, shoulder washers, screws and nuts
+
+The PCBWay upload's Description marks every line a ruling or the timed model fixed "NO
+SUBSTITUTION: <MPN> only (<ruling>)" (NO_SUBSTITUTION below; review I-1, ruling R-L79).
+    Harness / Mechanical      no symbol: cable-side connectors, cables, the motor, ferrites, the
+                              lid gasket, plates, the vent filter, the barb unions (spec §7.2,
+                              §7.5, §8; hardware/part-selection.md)
+
+Every cell is filled; tests/test_bom.py checks that, and that the references here are
+exactly the schematic's, once each.
+
+Sources for each choice are in hardware/procurement-check.md (DigiKey Product Information
+v4, read-only lookups on 2026-12-08: lifecycle, stock and price).
+"""
+from __future__ import annotations
+
+import csv
+import io
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCH = ROOT / "hardware" / "juicer" / "juicer.kicad_sch"
+OUT = ROOT / "hardware" / "juicer" / "juicer-bom.csv"
+# The same assembled lines in PCBWay's turnkey upload format (kicad-happy pcbway skill: Line#,
+# Qty, Designator, MPN, Manufacturer, Description, Package, Type). Off-board and loose items
+# are not PCBWay's and are left out of it.
+OUT_PCBWAY = ROOT / "hardware" / "juicer" / "juicer-bom-pcbway.csv"
+PCBWAY_COLUMNS = ["Line#", "Qty", "Designator", "MPN", "Manufacturer", "Description", "Package", "Type"]
+
+COLUMNS = ["Line", "References", "Qty", "Schematic value", "Footprint", "Placement", "DNP",
+           "Manufacturer", "MPN", "Supplier", "Supplier PN", "Notes"]
+
+DK = "DigiKey"
+
+# (Value, footprint name without library) -> part key. Every on-board and off-board symbol
+# group kicad-cli reports must appear here; gen fails on any it does not know.
+V = {
+    # ---- capacitors -------------------------------------------------------------------
+    ("22uF 25V X7R", "C_1210_3225Metric"): "C22U25",
+    ("100nF C0G/NP0 50V", "C_1206_3216Metric"): "C100N_C0G",
+    ("10nF", "C_0603_1608Metric"): "C10N",
+    ("10nF", "C_1206_3216Metric"): "C10N_1KV",
+    ("10nF 50V X7R", "C_0603_1608Metric"): "C10N",
+    ("10uF", "C_0805_2012Metric"): "C10U25",
+    ("100nF", "C_0603_1608Metric"): "C100N",
+    ("100nF 16V X7R", "C_0603_1608Metric"): "C100N",
+    ("100nF X7R 50V", "C_0603_1608Metric"): "C100N",
+    ("100nF 50V X7R", "C_0603_1608Metric"): "C100N",
+    ("100nF X7R", "C_0603_1608Metric"): "C100N",
+    ("1uF 16V X7R", "C_0603_1608Metric"): "C1U",
+    ("1uF", "C_0603_1608Metric"): "C1U",
+    ("1uF", "C_1206_3216Metric"): "C1U_1206",
+    ("27pF", "C_0603_1608Metric"): "C27P",
+    ("1nF", "C_0603_1608Metric"): "C1N",
+    ("220nF", "C_0603_1608Metric"): "C220N",
+    ("270nF X7R", "C_0603_1608Metric"): "C270N",
+    ("470pF", "C_0603_1608Metric"): "C470P",
+    ("470nF X7R", "C_0603_1608Metric"): "C470N",
+    # ---- diodes, protection, ferrites -------------------------------------------------
+    ("PTVS5V0S1UR", "Nexperia_CFP3_SOD-123W"): "D1",
+    ("MBRS540T3G", "D_SMC"): "MBRS540",
+    ("BAT54,215", "SOT-23"): "BAT54",
+    ("Health check (momentary only)", "LED_0603_1608Metric"): "LED",
+    ("1N4148W", "D_SOD-123"): "1N4148W",
+    ("BAT54C,215", "SOT-23"): "BAT54C",
+    ("TPD2E1B06DRLR", "SOT-563"): "TPD2E1B06",
+    ("CDSOD323-T08L", "D_SOD-323"): "CDSOD323",
+    ("150mA hold, Vmax>=15V (1206 PPTC class, MPN BOM-locked later)",
+     "Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder"): "PPTC",
+    ("0297003.WXNV (MINI 297, 3A)", "Fuseholder_Blade_Mini_Keystone_3568"): "FUSEHOLDER",
+    ("600R@100MHz (0603, general EMI)", "L_0603_1608Metric"): "FB",
+    ("531002B02500G", "Heatsink_AAVID_Extruded_531002B02500G_34.9x12.7mm_H25.4mm"): "HEATSINK",
+    # ---- connectors ---------------------------------------------------------------------
+    ("Pack A in (from FL1/FL2; NP-F plate A)", "JST_VH_B2P-VH_1x02_P3.96mm_Vertical"): "VH2",
+    ("Pack B in (from FL3/FL4; NP-F plate B)", "JST_VH_B2P-VH_1x02_P3.96mm_Vertical"): "VH2",
+    ("Reward in (BNC, from wl-sync J6)", "BNC_TEConnectivity_1478204_Vertical"): "BNC",
+    ("Witness out (BNC, to wl-sync J5B)", "BNC_TEConnectivity_1478204_Vertical"): "BNC",
+    ("Encoder_5W", "Encoder_5W_Keyed"): "PH5",
+    ("PumpMotor_4W", "PumpMotor_4W_Keyed"): "XH4",
+    ("ABD05_Pigtail_5W", "ABD05_Pigtail_5W_Keyed"): "XH5",
+    ("FLOAT_SW", "PinHeader_1x02_P2.54mm_Vertical"): "HDR2",
+    ("BYPASS_JP", "PinHeader_1x02_P2.54mm_Vertical"): "HDR2",
+    ("SWD", "PinHeader_1x04_P2.54mm_Vertical"): "HDR4",
+    ("M8S-03PMMR-SF8001", "Amphenol_M8S-03PMMR-SF8001"): "M8",
+    # ---- transistors --------------------------------------------------------------------
+    ("SIRA01DP-T1-GE3", "PowerPAK_SO-8_Single"): "SIRA01",
+    ("AO3401A", "SOT-23"): "AO3401A",
+    ("2N3904", "TO-92"): "2N3904",
+    ("IRF9540N", "TO-220-3_Vertical"): "IRF9540N",
+    ("IRLZ44N", "TO-220-3_Vertical"): "IRLZ44N",
+    ("IRF510PBF", "TO-220-3_Vertical"): "IRF510",
+    ("2N7002-7-F", "SOT-23"): "2N7002",
+    # ---- resistors ----------------------------------------------------------------------
+    **{(v, "R_0603_1608Metric"): k for v, k in (
+        ("10k", "R10K"), ("12.7k", "R12K7"), ("4.02k", "R4K02"), ("6.98k", "R6K98"),
+        ("100k", "R100K"), ("3.36k 0.1% 25ppm", "R3K36P1"), ("1.07k 0.1% 25ppm", "R1K07P1"),
+        ("47k", "R47K"), ("10k 0.1% 25ppm", "R10KP1"), ("1M", "R1M"), ("1k", "R1K"),
+        ("100 1%", "R100"), ("3.6k 1%", "R3K6"), ("470", "R470"), ("100", "R100"),
+        ("10M", "R10M"), ("22k", "R22K"), ("510k", "R510K"), ("330", "R330"),
+        ("820k 1%", "R820K"), ("4.7k", "R4K7"), ("100R", "R100"), ("470R", "R470"),
+        ("470R 1%", "R470"), ("33k", "R33K"), ("20k 0.1% 25ppm", "R20KP1"), ("20k", "R20K"))},
+    ("0.33R 1%", "R_1206_3216Metric"): "R0R33",
+    # ---- switches, test points ----------------------------------------------------------
+    ("SW_SPDT", "SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2"): "SW_SLIDE",
+    ("DIP preset bits 0-7", "SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm"): "DIP8",
+    ("DIP preset bits 8-15", "SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm"): "DIP8",
+    ("PRIME (momentary, forward)", "SW_PUSH_6mm"): "TACT",
+    ("PURGE (momentary, reverse)", "SW_PUSH_6mm"): "TACT",
+    ("Health check (momentary, press-to-light)", "SW_PUSH_6mm"): "TACT",
+    ("B3F-1002-G", "SW_PUSH_6mm_H4.3mm"): "B3F1002",
+    ("5000", "TestPoint_Keystone_5000-5004_Miniature"): "TP_RED",
+    ("5001", "TestPoint_Keystone_5000-5004_Miniature"): "TP_BLK",
+    # ---- ICs ----------------------------------------------------------------------------
+    ("TPS7A4501KTT", "TO-263-5_TabPin3"): "TPS7A45",
+    ("LTC4414IMS8#TRPBF", "MSOP-8_3x3mm_P0.65mm_ADI-MS8"): "LTC4414",
+    ("TLP291(GB,E)", "SOIC-4_4.55x2.6mm_P1.27mm"): "TLP291",
+    ("SN74HCT14D", "SOIC-14_3.9x8.7mm_P1.27mm"): "HCT14",
+    ("SN74HC157N", "SOIC-16_3.9x9.9mm_P1.27mm"): "HC157",
+    ("74HC4060", "SOIC-16_3.9x9.9mm_P1.27mm"): "HC4060",
+    ("74HC193", "SOIC-16_3.9x9.9mm_P1.27mm"): "HC193",
+    ("74HC123D,653", "SOIC-16_3.9x9.9mm_P1.27mm"): "HC123",
+    ("SN74HC08N", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC08",
+    ("74HC00", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC00",
+    ("74HC165", "SOIC-16_3.9x9.9mm_P1.27mm"): "HC165",
+    ("SN74HC32N", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC32",
+    ("74HC86", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC86",
+    ("74HC74", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC74",
+    ("SN74HC27N", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC27",
+    ("SN74HC20N", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC20",
+    ("SN74LVC3G34DCTR", "SSOP-8_2.95x2.8mm_P0.65mm"): "LVC3G34",
+    ("74HC191", "SOIC-16_3.9x9.9mm_P1.27mm"): "HC191",
+    ("LM2904", "SOIC-8_3.9x4.9mm_P1.27mm"): "LM2904",
+    ("74HCT04", "SOIC-14_3.9x8.7mm_P1.27mm"): "HCT04",
+    ("STM32G030C8Tx", "LQFP-48_7x7mm_P0.5mm"): "STM32",
+    ("ISO7710DWR", "SOIC-16W_7.5x10.3mm_P1.27mm"): "ISO7710",
+    ("4.096MHz", "Crystal_HC49-4H_Vertical"): "XTAL",
+    # ---- off-board symbols ----------------------------------------------------------------
+    ("NP-F L-series 2S pack, port-less (any qualified vendor)", ""): "NPF",
+    ("4400-093LF (10nF, 10A)", ""): "FEEDTHRU",
+}
+
+# part key -> (Manufacturer, MPN, Supplier, Supplier PN, Notes)
+P = {
+    "C22U25": ("Samsung Electro-Mechanics", "CL32B226KAJNNNE", DK, "1276-3392-1-ND",
+               "VBAT bulk (TH-001, >= 25 V) and, since Task 11 fix round 1, the three LDO "
+               "outputs C7/C12/C17 (TPS7A4501 >= 10 uF after DC bias; design-review BL-35). "
+               "Samsung's sheet: -44.7 % at 8.45 V, -23.3 % at 5.3 V, -7.6 % at 3.3 V"),
+    "C100N_C0G": ("Murata", "GRM31C5C1H104JA01L", DK, "490-6505-1-ND",
+                  "C3, VBAT HF. No 100 nF C0G 50 V exists in 0603 at DigiKey; footprint moved to "
+                  "1206 at Task 11"),
+    "C10N": ("Murata", "GCM188R71H103KA37D", DK, "490-4778-1-ND", "50 V X7R"),
+    "C10N_1KV": ("KEMET", "C1206C103KDRACTU", DK, "399-C1206C103KDRACTUCT-ND",
+                 "C22, the GND-CHASSIS bond: 1 kV X7R for an ESD hit on the lid "
+                 "(design-review BL-36)"),
+    "C10U25": ("Murata", "GRM21BR61E106KA73L", DK, "490-5523-1-ND",
+               "25 V X5R: C5, C10 and C15 sit on VBAT/LDO3_IN (TH-001)"),
+    "C100N": ("Murata", "GCM188R71H104KA57D", DK, "490-4779-1-ND",
+              "50 V X7R; meets every 100 nF value on the sheets (16 V, 50 V, X7R)"),
+    "C1U": ("Murata", "GCM188R71C105KA64D", DK, "490-5241-1-ND", "16 V X7R"),
+    "C1U_1206": ("KEMET", "C1206C105K3RACTU", DK, "399-C1206C105K3RACTUCT-ND", "C98, 25 V X7R"),
+    "C27P": ("KEMET", "C0603C270J5GACTU", DK, "399-C0603C270J5GACTUCT-ND",
+             "Y1 load caps, C0G, sized at Task 11 to the ABL-4.096MHZ-B2's CL = 18 pF"),
+    "C1N": ("Murata", "GCM1885C1H102JA16D", DK, "490-4768-1-ND", "C0G, 74HC123 timing"),
+    "C220N": ("Murata", "GCM188R71E224KA55D", DK, "490-4935-1-ND", "25 V X7R, 74HC123 timing"),
+    "C270N": ("Murata", "GCM188R71C274KA37D", DK, "490-16405-1-ND", "16 V X7R, hold RC (R-L55)"),
+    "C470P": ("Murata", "GCM1885C1H471JA16D", DK, "490-4965-1-ND", "C0G, op-amp compensation"),
+    "C470N": ("Murata", "GCM188R71C474KA55D", DK, "490-4775-1-ND", "16 V X7R, VREF"),
+    "D1": ("Nexperia", "PTVS5V0S1UR,115", DK, "1727-5229-1-ND",
+           "sensor-rail TVS, R-L79 (replaces the discontinued PTVS5V0Z1USK): VRWM 5.0 V, "
+           "VBR 6.40 V min, VCL 9.2 V at 43.5 A (Nexperia PTVSxS1UR Rev. 3, Table 9)"),
+    "MBRS540": ("onsemi", "MBRS540T3G", DK, "MBRS540T3GOSCT-ND", "surge Schottkys (Step 9g)"),
+    "BAT54": ("Nexperia", "BAT54,215", DK, "1727-2900-1-ND", ""),
+    "LED": ("Lite-On", "LTST-C191KGKT", DK, "160-1446-1-ND", "green, health-check LED"),
+    "1N4148W": ("Diodes Incorporated", "1N4148W-7-F", DK, "1N4148W-FDICT-ND", "HOLD fast turn-off"),
+    "BAT54C": ("Nexperia", "BAT54C,215", DK, "1727-2902-1-ND", "J12 reverse-cable guard"),
+    "TPD2E1B06": ("Texas Instruments", "TPD2E1B06DRLR", DK, "296-37298-1-ND", ""),
+    "CDSOD323": ("Bourns", "CDSOD323-T08L", DK, "CDSOD323-T08LCT-ND", "R-L64"),
+    "PPTC": ("Bel Fuse", "0ZCJ0016FF2E", DK, "5923-0ZCJ0016FF2ECT-ND",
+             "F1: 160 mA hold, 48 V max, 1206; one of the ledger's named candidates "
+             "(Vmax >= 15 V). The schematic value still says 'MPN BOM-locked later'"),
+    "FUSEHOLDER": ("Keystone Electronics", "3568", DK, "36-3568-ND",
+                   "holder only; the 0297003.WXNV fuse inserts are a separate line"),
+    "FB": ("Murata", "BLM18KG601SN1D", DK, "490-5258-1-ND", ""),
+    "HEATSINK": ("Boyd", "531002B02500G", DK, "HS351-ND",
+                 "one per IRF510 (R-L57). HAND-FIT with Q12/Q19, not by PCBWay: the IRF510's "
+                 "tab is its drain and must be insulated from the heatsink (design-review "
+                 "BL-26)"),
+    "VH2": ("JST", "B2P-VH", DK, "455-1639-ND", "pack inputs; mate VHR-2N"),
+    "BNC": ("Amphenol RF", "112404", DK, "ACX1051-ND",
+            "not TE 1-1478204-0 (obsolete); land-verified (gen_wl_juicer_footprints.py)"),
+    "PH5": ("JST", "B5B-PH-K-S", DK, "455-1707-ND", "encoder; mate PHR-5 (Task 11 land)"),
+    "XH4": ("JST", "B4B-XH-A", DK, "455-B4B-XH-A-ND", "motor; mate XHP-4 (Task 11 land)"),
+    "XH5": ("JST", "B5B-XH-A", DK, "455-B5B-XH-A-ND",
+            "ABD05 slot; fitted, sensor not (spec §6.4)"),
+    "HDR2": ("Würth Elektronik", "61300211121", DK, "732-5315-ND",
+             "J9 float switch, J10 bypass link"),
+    "HDR4": ("Würth Elektronik", "61300411121", DK, "732-5317-ND", "J11 SWD"),
+    "M8": ("Amphenol LTW", "M8S-03PMMR-SF8001", DK, "1754-M8S-03PMMR-SF8001-ND",
+           "status link (part-selection §11.3)"),
+    "SIRA01": ("Vishay Siliconix", "SIRA01DP-T1-GE3", DK, "SIRA01DP-T1-GE3CT-ND", "R-L67"),
+    "AO3401A": ("Alpha & Omega Semiconductor", "AO3401A", DK, "785-1001-1-ND", ""),
+    "2N3904": ("onsemi", "2N3904BU", DK, "2N3904FS-ND", "TO-92 bulk, straight leads"),
+    "IRF9540N": ("Infineon", "IRF9540NPBF", DK, "IRF9540NPBF-ND", ""),
+    "IRLZ44N": ("Infineon", "IRLZ44NPBF", DK, "IRLZ44NPBF-ND", ""),
+    "IRF510": ("Vishay Siliconix", "IRF510PBF", DK, "IRF510PBF-ND",
+               "pass devices. HAND-FIT with HS1/HS2: Sil-Pad, shoulder washer, screw and nut "
+               "are the hand-fit lines below (design-review BL-26)"),
+    "2N7002": ("Diodes Incorporated", "2N7002-7-F", DK, "2N7002-FDICT-ND", "HOLD switch"),
+    "R10K": ("Panasonic", "ERJ-3EKF1002V", DK, "P10.0KHCT-ND", "1 %"),
+    "R12K7": ("Panasonic", "ERJ-3EKF1272V", DK, "P12.7KHCT-ND", "1 %"),
+    "R4K02": ("Panasonic", "ERJ-3EKF4021V", DK, "P4.02KHCT-ND", "1 %"),
+    "R6K98": ("Panasonic", "ERJ-3EKF6981V", DK, "P6.98KHCT-ND", "1 %"),
+    "R100K": ("Panasonic", "ERJ-3EKF1003V", DK, "P100KHCT-ND", "1 %"),
+    "R3K36P1": ("Vishay Dale", "TNPW06033K36BEEA", DK, "541-TNPW06033K36BEEACT-ND",
+                "R9; 0.1 % 25 ppm thin film, same series as R10 so the TCRs track. Panasonic "
+                "ERA-3AEB3361V is not listed at DigiKey"),
+    "R1K07P1": ("Vishay Dale", "TNPW06031K07BEEA", DK, "541-TNPW06031K07BEEACT-ND",
+                "R10; 0.1 % 25 ppm, same series as R9"),
+    "R47K": ("Panasonic", "ERJ-3EKF4702V", DK, "P47.0KHCT-ND", "1 %"),
+    "R10KP1": ("Panasonic", "ERA-3AEB103V", DK, "P10KDBCT-ND", "VBAT string, 0.1 % (part-selection §10.5)"),
+    "R1M": ("Panasonic", "ERJ-3EKF1004V", DK, "P1.00MHCT-ND", "1 %"),
+    "R1K": ("Panasonic", "ERJ-3EKF1001V", DK, "P1.00KHCT-ND", "1 %"),
+    "R100": ("Panasonic", "ERJ-3EKF1000V", DK, "P100HCT-ND", "1 %; includes R17 (R-L68)"),
+    "R3K6": ("Panasonic", "ERJ-3EKF3601V", DK, "P3.60KHCT-ND", "R18, 1 % (R-L68)"),
+    "R470": ("Panasonic", "ERJ-3EKF4700V", DK, "P470HCT-ND", "1 %"),
+    "R10M": ("YAGEO", "RC0603FR-0710ML", DK, "311-10.0MHRCT-ND", "1 %"),
+    "R22K": ("Panasonic", "ERJ-3EKF2202V", DK, "P22.0KHCT-ND", "1 %"),
+    "R510K": ("Panasonic", "ERJ-3EKF5103V", DK, "P510KHCT-ND", "1 %"),
+    "R330": ("Panasonic", "ERJ-3EKF3300V", DK, "P330HCT-ND", "1 %"),
+    "R820K": ("Panasonic", "ERJ-3EKF8203V", DK, "P820KHCT-ND", "R58, hold RC, 1 % (R-L55)"),
+    "R4K7": ("Panasonic", "ERJ-3EKF4701V", DK, "P4.70KHCT-ND", "1 %"),
+    "R33K": ("Panasonic", "ERJ-3EKF3302V", DK, "P33.0KHCT-ND", "1 %"),
+    "R20KP1": ("Panasonic", "ERA-3AEB203V", DK, "P20KDBCT-ND", "VBAT string, 0.1 % (part-selection §10.5)"),
+    "R20K": ("Panasonic", "ERJ-3EKF2002V", DK, "P20.0KHCT-ND", "1 %"),
+    "R0R33": ("Panasonic", "ERJ-8BQFR33V", DK, "P17627CT-ND", "current sense, 1 %, 1/2 W"),
+    "SW_SLIDE": ("Würth Elektronik", "450301014042", DK, "450301014042-ND",
+                 "SW1, SPDT ON-ON; COM on pad 2 of the Task 11 land"),
+    "DIP8": ("CTS", "206-8ST", DK, "CT2068ST-ND", "preset DIP switches"),
+    "TACT": ("Omron (Aratas)", "B3F-1000", DK, "SW400-ND", "6 mm tact"),
+    "B3F1002": ("Omron (Aratas)", "B3F-1002-G", DK, "SW787-ND", "tube-reset (part-selection §11.6)"),
+    "TP_RED": ("Keystone Electronics", "5000", DK, "36-5000-ND", "TP1 (part-selection §14.3)"),
+    "TP_BLK": ("Keystone Electronics", "5001", DK, "36-5001-ND", "TP2"),
+    "TPS7A45": ("Texas Instruments", "TPS7A4501KTTR", DK, "296-24782-1-ND", ""),
+    "LTC4414": ("Analog Devices", "LTC4414IMS8#TRPBF", DK, "LTC4414IMS8#TRPBFCT-ND", "R-L75"),
+    "TLP291": ("Toshiba", "TLP291(GB,SE", DK, "TLP291(GBSE-ND",
+               "rank GB (R-L60); the (SE orderable code. The schematic value keeps (GB,E)"),
+    "HCT14": ("Texas Instruments", "SN74HCT14DR", DK, "296-14864-1-ND",
+              "SN74HCT14D (tube) is Obsolete"),
+    "HC157": ("Texas Instruments", "SN74HC157DR", DK, "296-14836-1-ND",
+              "SOIC; the schematic value's N suffix is TI's DIP code"),
+    "HC4060": ("Nexperia", "74HC4060D,653", DK, "1727-6333-1-ND", ""),
+    "HC193": ("Nexperia", "74HC193D,653", DK, "1727-5947-1-ND", "the timed model's source"),
+    "HC123": ("Nexperia", "74HC123D,653", DK, "1727-2778-1-ND", "the timed model's source"),
+    "HC08": ("Texas Instruments", "SN74HC08DR", DK, "296-1191-1-ND",
+             "the timed model's source; value's N is TI's DIP code"),
+    "HC00": ("Nexperia", "74HC00D,653", DK, "1727-2773-1-ND", "the timed model's source"),
+    "HC165": ("Nexperia", "74HC165D,653", DK, "1727-2788-1-ND", ""),
+    "HC32": ("Texas Instruments", "SN74HC32DR", DK, "296-1199-1-ND",
+             "the timed model's source; value's N is TI's DIP code"),
+    "HC86": ("Nexperia", "74HC86D,653", DK, "1727-2827-1-ND", "the timed model's source"),
+    "HC74": ("Texas Instruments", "SN74HC74DR", "Newark", "33AH4877",
+             "fixed by R-L47/R-L49/R-L50, Newark per R-L49. DigiKey stock 0 on 2026-12-08 "
+             "(26-week lead); Newark 847. No alternates: CD74HC74 is the part R-L47 rejected"),
+    "HC27": ("Texas Instruments", "SN74HC27DR", DK, "296-14848-1-ND",
+             "the timed model's source; value's N is TI's DIP code"),
+    "HC20": ("Texas Instruments", "SN74HC20DR", DK, "296-8263-1-ND",
+             "the timed model's source; value's N is TI's DIP code"),
+    "LVC3G34": ("Texas Instruments", "SN74LVC3G34DCTR", DK, "296-13285-1-ND", ""),
+    "HC191": ("Texas Instruments", "SN74HC191DR", DK, "296-14841-1-ND", ""),
+    "LM2904": ("onsemi", "LM2904DR2G", DK, "LM2904DR2GOSCT-ND",
+               "footprint added at Task 11 (it had none). Bare 'LM2904DR' is ambiguous at DigiKey "
+               "(Rohm's is Not For New Designs)"),
+    "HCT04": ("Texas Instruments", "SN74HCT04DR", DK, "296-1205-1-ND",
+              "footprint added at Task 11 (it had none)"),
+    "STM32": ("STMicroelectronics", "STM32G030C8T6", DK, "497-19772-ND",
+              "DS12991 Rev 6. DigiKey stock 0 on 2026-12-08 (52-week lead); Farnell 1,378, "
+              "Newark 1,648, LCSC 44,656 (procurement-check §2.1)"),
+    "ISO7710": ("Texas Instruments", "ISO7710DWR", DK, "296-45340-1-ND", "part-selection §11.1"),
+    "XTAL": ("Abracon", "ABL-4.096MHZ-B2", DK, "535-9058-ND", "HC-49/US, CL 18 pF"),
+    "NPF": ("any qualified vendor", "NP-F L-series 2S, port-less", "battery pass 4 (spec §7.3)",
+            "vendor-agnostic by design",
+            "OFF-BOARD, bought separately: no MPN by design (packs are qualified per brand, "
+            "§12 per-brand NP-F row)"),
+    "FEEDTHRU": ("CTS (Tusonix)", "4400-093LF", DK, "410-1164-ND",
+                 "OFF-BOARD, bought separately: wall feedthroughs (R-L58)"),
+}
+
+# Lines with no schematic symbol. (Qty, value, placement, Manufacturer, MPN, Supplier,
+# Supplier PN, Notes)
+NOT_ON_SCHEMATIC = [
+    (2, "Fuse, MINI 297, 3 A", "Hand-fit at build", "Littelfuse", "0297003.WXNV", DK, "F987-ND",
+     "inserts for F2/F3's holders (R-L58)"),
+    (1, "Shunt, 2.54 mm", "Hand-fit at build", "Würth Elektronik", "60900213421", DK, "732-2678-ND",
+     "J10 bypass link, set on the first build (spec §6.4)"),
+    (2, "Sil-Pad 900S, TO-220", "Hand-fit at build", "Bergquist (Henkel)", "SP900S-0.009-00-54", DK,
+     "BER175-ND", "IRF510 to HS1/HS2 (spec §5). Spec §13 priced the -104 sheet; -54 is the TO-220 cut"),
+    (2, "Shoulder washer, #4 nylon", "Hand-fit at build", "Keystone Electronics", "3049", DK,
+     "36-3049-ND", "IRF510 tab is its drain (spec §5)"),
+    (2, "Machine screw, #4-40 x 3/8 in, pan Phillips, stainless", "Hand-fit at build",
+     "Keystone Electronics", "9901", DK, "36-9901-ND",
+     "IRF510 to HS1/HS2, through the 3049 washer (design-review BL-26)"),
+    (2, "Hex nut, #4-40, steel", "Hand-fit at build", "Keystone Electronics", "4694", DK,
+     "36-4694-ND", "for the 9901 screws"),
+    (2, "Housing VH 2-way", "Harness", "JST", "VHR-2N", DK, "455-VHR-2N-ND", "pack leads to J1/J3"),
+    (4, "Contact VH, 18-22 AWG", "Harness", "JST", "SVH-21T-P1.1", DK, "455-1133-100-ND",
+     "for VHR-2N. DigiKey strip of 100"),
+    (1, "Housing XH 4-way", "Harness", "JST", "XHP-4", DK, "455-2267-ND", "motor leads to J7"),
+    (4, "Contact XH, 22-28 AWG", "Harness", "JST", "SXH-001T-P0.6", DK, "455-1135-100-ND",
+     "motor's 26 AWG leads (Same Sky NEMA11-AMT112S rev 1.03 p.5). DigiKey strip of 100, "
+     "0 in stock on 2026-12-08 (the reel, 455-1135TR-ND, MOQ 8000, is stocked)"),
+    (1, "Housing PH 5-way", "Harness", "JST", "PHR-5", DK, "455-1163-ND", "encoder cable to J6"),
+    (5, "Contact PH, 24-30 AWG", "Harness", "JST", "SPH-002T-P0.5S", DK, "455-1127-100-ND",
+     "on AMT-17C-1-036's stripped end: GND 4, +5V 6, B+ 8, A+ 10, Z+ 12. DigiKey strip of "
+     "100"),
+    (1, "Encoder cable, FI-W17S to free leads, 36 in", "Harness", "Same Sky", "AMT-17C-1-036", DK,
+     "102-3373-ND", "the motor's AMT112S encoder end (drawing 977-7012R rev E)"),
+    (1, "Status cable, M8 3-pin female to free leads, 1 m", "Harness", "Amphenol LTW",
+     "M8S-03BFFM-SL7D01", DK, "1754-M8S-03BFFM-SL7D01-ND",
+     "part-selection §11.5; length is the floorplan's to set"),
+    (1, "Stepper motor with AMT112S encoder", "Mechanical", "Same Sky", "NEMA11-13-01D-AMT112S", DK,
+     "102-4705-ND", "0.67 A/phase (part-selection §3.1)"),
+    (2, "Clip-on ferrite, 6.6 mm bore", "Mechanical", "Fair-Rite", "0443164251", DK, "1934-1359-ND",
+     "one per coax (spec §7.5); fits RG-58's 4.95 mm"),
+    (1, "Conductive lid gasket, fabric over foam, 24 in", "Mechanical", "Parker Chomerics",
+     "77-12-3648-02400", DK, "1944-77-12-3648-02400-ND",
+     "spec §7.5. Profile and length set by the enclosure, which is not chosen (design-review BL-14)"),
+    (2, "NP-F battery plate", "Mechanical", "SWIT", "S-7000F", "retailer", "S-7000F",
+     "R-L56; off the box (spec §7.3)"),
+    (1, "Vent filter, 0.2 µm PTFE, hydrophobic", "Mechanical", "Foxx Life Sciences", "25H-1621-OEM",
+     "Foxx Life Sciences", "25H-1621-OEM", "reservoir vent (part-selection §5.3)"),
+    (2, "Barb union, 316 stainless, for 1.6 mm ID tube", "Mechanical", "not chosen",
+     "no MPN yet", "McMaster-Carr or Nordson MEDICAL", "no part number yet",
+     "spec §7.2 bonded drains; SKU not extracted (part-selection §5.5; design-review BL-15)"),
+]
+
+PLACEMENT_THT = {"VH2", "BNC", "PH5", "XH4", "XH5", "HDR2", "HDR4", "M8", "2N3904",
+                 "IRF9540N", "IRLZ44N", "SW_SLIDE", "DIP8", "TACT", "B3F1002", "TP_RED",
+                 "TP_BLK", "XTAL", "FUSEHOLDER"}
+OFF_BOARD = {"NPF", "FEEDTHRU"}
+# On the board, but fitted by hand at build with their insulator stack, not by PCBWay (review
+# M-8): the IRF510's tab is its drain, and PCBWay fitting it bare to the heatsink would put
+# PHASE_x_RTN on HS1/HS2. Their holes are left empty in the PCBWay upload.
+HAND_FIT_ON_BOARD = {"IRF510", "HEATSINK"}
+
+# Lines PCBWay must not substitute, and the ruling or model that fixed each part (review I-1,
+# ruling R-L79). The PCBWay upload's Description leads with "NO SUBSTITUTION: <MPN> only (<why>)",
+# so the buyer reads the MPN, not the schematic value (some carry TI's DIP code, e.g. SN74HC08N).
+NO_SUBSTITUTION = {
+    "HC74": "R-L47/R-L49/R-L50: hold time; CD74HC74 rejected",
+    "HC193": "timed model, R-L40", "HC123": "timed model, R-L40",
+    "HC00": "timed model, R-L40", "HC86": "timed model, R-L40",
+    "HC08": "timed model, R-L40", "HC32": "timed model, R-L40",
+    "HC27": "timed model, R-L40", "HC20": "timed model, R-L40",
+    "BAT54": "R-L58: leakage sets the hold tail",
+    "TLP291": "R-L60/R-L61: rank GB",
+    "SIRA01": "R-L67", "LTC4414": "R-L75",
+    "R3K36P1": "0.1 % 25 ppm, one series with R10", "R1K07P1": "0.1 % 25 ppm, one series with R9",
+    "STM32": "the firmware's MCU; DS12991 Rev 6",
+    "D1": "R-L79",
+    "CDSOD323": "R-L64: <= 2 uA and 1 pF enter the witness budget (R-L69/R-L71)",
+}
+
+
+def kicad_groups() -> list[dict]:
+    """kicad-cli's own BOM export, grouped by Value + Footprint + DNP."""
+    with __import__("tempfile").TemporaryDirectory() as d:
+        out = Path(d) / "raw.csv"
+        subprocess.run(
+            ["kicad-cli", "sch", "export", "bom",
+             "--fields", "Reference,Value,Footprint,${QUANTITY},${DNP},${EXCLUDE_FROM_BOARD}",
+             "--labels", "Refs,Value,Footprint,Qty,DNP,ExclBoard",
+             "--group-by", "Value,Footprint,${DNP}", "--ref-range-delimiter", "",
+             "-o", str(out), str(SCH)],
+            check=True, capture_output=True)
+        return list(csv.DictReader(io.StringIO(out.read_text())))
+
+
+def _refkey(ref: str):
+    m = re.match(r"([A-Z]+)(\d+)$", ref)
+    return (m.group(1), int(m.group(2)))
+
+
+def build_rows(groups: list[dict]) -> list[dict]:
+    lines: dict[str, dict] = {}
+    unknown = []
+    for g in groups:
+        fp = g["Footprint"].split(":", 1)[-1]
+        key = V.get((g["Value"], fp))
+        if key is None:
+            unknown.append((g["Value"], fp, g["Refs"]))
+            continue
+        refs = [r for r in g["Refs"].split(",") if r]
+        assert len(refs) == int(g["Qty"]), (g, refs)
+        assert g["DNP"] in ("", "No"), f"DNP part found: {g}"     # none on this board
+        off = g["ExclBoard"].strip() != ""
+        assert off == (key in OFF_BOARD), (key, g)
+        ln = lines.setdefault(key, {"refs": [], "values": [], "fps": set()})
+        ln["refs"] += refs
+        if g["Value"] not in ln["values"]:
+            ln["values"].append(g["Value"])
+        ln["fps"].add(g["Footprint"] or "none (off-board)")
+    assert not unknown, f"schematic groups with no BOM entry: {unknown}"
+    rows = []
+    for key, ln in sorted(lines.items(), key=lambda kv: _refkey(sorted(kv[1]["refs"], key=_refkey)[0])):
+        mfr, mpn, sup, spn, note = P[key]
+        assert len(ln["fps"]) == 1, (key, ln["fps"])
+        placement = ("Off-board" if key in OFF_BOARD else
+                     "Hand-fit at build" if key in HAND_FIT_ON_BOARD else
+                     "PCBWay THT" if key in PLACEMENT_THT else "PCBWay SMT")
+        rows.append({
+            "References": " ".join(sorted(ln["refs"], key=_refkey)), "Qty": str(len(ln["refs"])),
+            "Schematic value": " | ".join(ln["values"]), "Footprint": ln["fps"].pop(),
+            "Placement": placement, "DNP": "No", "Manufacturer": mfr, "MPN": mpn,
+            "Supplier": sup, "Supplier PN": spn, "Notes": note or "none",
+            "_nosub": NO_SUBSTITUTION.get(key, ""),
+        })
+    for qty, value, placement, mfr, mpn, sup, spn, note in NOT_ON_SCHEMATIC:
+        rows.append({
+            "References": "--", "Qty": str(qty), "Schematic value": value,
+            "Footprint": "none (not on schematic)", "Placement": placement, "DNP": "No",
+            "Manufacturer": mfr, "MPN": mpn, "Supplier": sup, "Supplier PN": spn, "Notes": note,
+            "_nosub": "",
+        })
+    for i, r in enumerate(rows, 1):
+        r["Line"] = str(i)
+    return rows
+
+
+def main() -> None:
+    rows = build_rows(kicad_groups())
+    for r in rows:
+        empty = [c for c in COLUMNS if not r[c].strip()]
+        assert not empty, (r, empty)
+    with OUT.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=COLUMNS, lineterminator="\n", extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    board = [r for r in rows if r["Placement"].startswith("PCBWay")]
+    with OUT_PCBWAY.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=PCBWAY_COLUMNS, lineterminator="\n")
+        w.writeheader()
+        for i, r in enumerate(board, 1):
+            w.writerow({"Line#": str(i), "Qty": r["Qty"],
+                        "Designator": ",".join(r["References"].split()),
+                        "MPN": r["MPN"], "Manufacturer": r["Manufacturer"],
+                        "Description": (
+                            f"NO SUBSTITUTION: {r['MPN']} only ({r['_nosub']}). "
+                            f"Schematic value {r['Schematic value']}" if r["_nosub"]
+                            else r["Schematic value"]),
+                        "Package": r["Footprint"].split(":", 1)[-1],
+                        "Type": "THT" if r["Placement"] == "PCBWay THT" else "SMD"})
+    print(f"wrote {OUT}: {len(rows)} lines; {len(board)} assembled lines, "
+          f"{sum(int(r['Qty']) for r in board)} assembled parts")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

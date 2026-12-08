@@ -99,6 +99,7 @@ from kicad_sch import (
     Sch, find_max_refs, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos,
     write_project_stub,
 )
+from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
 JUICER_ROOT_SCH = OUT.parent / "juicer.kicad_sch"
@@ -347,7 +348,8 @@ def _place_phase_sequencer(sch, refs):
 
     def xor_unit(unit, pin_in1, pin_in2, pin_out, net_in1, net_in2, net_out):
         pins = sch.place("74xx", "74HC86", xor_ref, "74HC86",
-                          X_PHASE_XOR, Y_PHASE_XOR + (unit - 1) * GATE_DY, unit=unit)
+                          X_PHASE_XOR, Y_PHASE_XOR + (unit - 1) * GATE_DY, unit=unit,
+                          footprint=FOOTPRINT_SOIC14)
         for pnum, net in ((pin_in1, net_in1), (pin_in2, net_in2), (pin_out, net_out)):
             px, py = pin_pos(X_PHASE_XOR, Y_PHASE_XOR + (unit - 1) * GATE_DY, pins[pnum])
             sch.label(net, px, py)
@@ -358,14 +360,15 @@ def _place_phase_sequencer(sch, refs):
     # Unit 4 genuinely unused -- tied off, same convention as every sibling generator's
     # own unused-gate tie-off (inputs to GND, output no_connect).
     pins4 = sch.place("74xx", "74HC86", xor_ref, "74HC86",
-                       X_PHASE_XOR, Y_PHASE_XOR + 3 * GATE_DY, unit=4)
+                       X_PHASE_XOR, Y_PHASE_XOR + 3 * GATE_DY, unit=4, footprint=FOOTPRINT_SOIC14)
     for pnum in ("12", "13"):
         px, py = pin_pos(X_PHASE_XOR, Y_PHASE_XOR + 3 * GATE_DY, pins4[pnum])
         sch.label("GND", px, py)
     px, py = pin_pos(X_PHASE_XOR, Y_PHASE_XOR + 3 * GATE_DY, pins4["11"])
     sch.no_connect(px, py)
     pwr_y = Y_PHASE_XOR + 4 * GATE_DY
-    pwr = sch.place("74xx", "74HC86", xor_ref, "74HC86", X_PHASE_XOR, pwr_y, unit=5)
+    pwr = sch.place("74xx", "74HC86", xor_ref, "74HC86", X_PHASE_XOR, pwr_y, unit=5,
+                    footprint=FOOTPRINT_SOIC14)
     gx, gy = pin_pos(X_PHASE_XOR, pwr_y, pwr["7"])
     sch.label("GND", gx, gy)
     vx, vy = pin_pos(X_PHASE_XOR, pwr_y, pwr["14"])
@@ -565,7 +568,7 @@ def _place_phase_driver(sch, refs, ph, x0, y0, coil1_net, coil2_net, opamp_ref, 
 
     op_pins_map = _OPAMP_PINS[opamp_unit]
     op_pins = sch.place("Amplifier_Operational", "LM2904", opamp_ref, "LM2904",
-                         x_opamp, y0, unit=opamp_unit,
+                         x_opamp, y0, unit=opamp_unit, footprint=FOOTPRINT_SOIC8,
                          extra_props={"Description": "Linear current-source op-amp -- one "
                                                       "dual package, one unit per phase"})
     ox, oy = pin_pos(x_opamp, y0, op_pins[op_pins_map["out"]])
@@ -595,7 +598,8 @@ def _place_opamp_power(sch, refs, opamp_ref, x, y):
     not have here -- was chosen to sense a node close to GND, hardware/part-selection.md's
     own reasoning extended from sense-node choice to op-amp choice). V+ tied +5V, NEVER
     VBAT (same rule as V_ref itself -- spec Sec.5.4)."""
-    pins = sch.place("Amplifier_Operational", "LM2904", opamp_ref, "LM2904", x, y, unit=3)
+    pins = sch.place("Amplifier_Operational", "LM2904", opamp_ref, "LM2904", x, y, unit=3,
+                     footprint=FOOTPRINT_SOIC8)
     vminus_x, vminus_y = pin_pos(x, y, pins["4"])
     sch.label("GND", vminus_x, vminus_y)
     vplus_x, vplus_y = pin_pos(x, y, pins["8"])
@@ -946,6 +950,7 @@ def build() -> tuple[Sch, dict]:
     _place_hold_switch(sch, refs)        # Step 9e -- last, so no earlier ref moves
     _place_annotations(sch)
 
+    lock_unit_footprints(sch)       # Task 11: every unit carries its footprint
     return sch, refs
 
 

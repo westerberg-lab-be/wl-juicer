@@ -2494,6 +2494,10 @@ without touching the board.
 >   - The signed phase margin is +65.7 to +88.6° across the polyfuse range, C19 4.7–22 µF, and
 >     ×0.5–×2 the calibrated crossover. The literal "divider after the fuse" reads −0.7° to
 >     −18.3° at its worst: unstable.
+>   - *Task 11 fix round 1 (R-L79):* C17 is now 22 µF 25 V X7R in 1210, because TI's 10 µF
+>     minimum must hold after DC bias (`hardware/juicer/design-review.md` BL-35). The same
+>     benches now read +79.3 to +90.3°, and the literal control −3.8° to −20.9°
+>     (`hardware/spice/README.md`).
 >   - There is no overshoot at start-up or at any per-dose `QUIET` restart.
 > - **Checks, all in §12:**
 >   - the pigtail's length at assembly;
@@ -3443,6 +3447,37 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 > (PRE/CLR → Q 69 ns, CLK → Q 50, tW 30 ns) lie outside the timed model's envelope, and TI's
 > `CD74HC74` needs th = 3 ns, the hold the part was fixed to avoid. The schematic's symbols
 > carry the value `74HC74` only, as every other part's do; the MPN is the BOM's.
+
+> **Task 11 (BOM lock, 2026-12-08): the reconciliation, presented for the signer and not
+> absorbed.** The full figures are in `hardware/procurement-check.md` §5. The BOM is
+> `hardware/juicer/juicer-bom.csv`. All prices are DigiKey DE, € excluding VAT, at one board's
+> quantity.
+>
+> - **What could be priced comes to €382.17** (US$429.97 at DigiKey US; €378.78 before fix
+>   round 1, R-L79):
+>   - parts PCBWay assembles, €129.76;
+>   - the four feedthroughs, €45.32;
+>   - hand-fit parts, €19.07 (since fix round 1 the pass devices and heatsinks are hand-fit);
+>   - harness, €52.95;
+>   - motor, ferrites and gasket, €135.07;
+>   - plus 9 × SN74HC74DR at Newark, US$3.63.
+> - **Add this table's own figures for the lines still unpriced** (packs €50–125, plates ~€55,
+>   PCB ~€30, enclosure €35–55, float switch ~€4). That puts **the base build at about
+>   €556–651 or more**, still before:
+>   - the pump head;
+>   - the charger;
+>   - tubing and unions;
+>   - PCBWay's assembly charge, which this table never carried.
+> - **On these figures the base build is above the ~€320–420 written here.** Whether it is
+>   still "no more than a few hundred euros" is the owner's call at sign-off (design-review
+>   BL-23).
+> - **The largest single difference is the motor.** NEMA11-13-01D-AMT112S is €125.66 alone,
+>   against €60–120 for head and motor together.
+> - **The counts, taken off the sheets at Task 11, replace Step 8g's:**
+>   - **47** 74-series packages (46 74HC/HCT and one SN74LVC3G34) on four sheets;
+>   - **103** capacitors, **73** of them 100 nF;
+>   - the logic costs €17.25 at DigiKey plus US$3.63 at Newark.
+> - The rows above are left as they were written, so the gap stays visible.
 
 **The air sensor is the single largest and least certain line** — and the only unquoted one.
 Decision 14 makes that a schedule problem rather than a budget gate: the base build stands

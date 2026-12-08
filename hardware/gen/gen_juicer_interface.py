@@ -94,6 +94,7 @@ from bnc_designators import check_generated
 from kicad_sch import (
     Sch, find_max_refs, find_root_uuid, find_sheet_instance_path, pin_pos, write_project_stub,
 )
+from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
 JUICER_ROOT_SCH = OUT.parent / "juicer.kicad_sch"
@@ -1084,6 +1085,7 @@ def build() -> tuple[Sch, dict]:
     _place_output_driver(sch, refs)
     _place_annotations(sch, refs)
 
+    lock_unit_footprints(sch)       # Task 11: every unit carries its footprint
     return sch, refs
 
 

@@ -82,13 +82,17 @@ ngspice -b tps7a4501_fig34.cir && ngspice -b abd_rail_loop.cir \
 
 - **Stability.** F1 × C19 is a pole at 1.9–26 kHz. If the AC loop closed through it, the phase
   margin would collapse.
-  - This model, at the calibrated point: **+25.4 / +18.9 / +7.9 / −0.7°** at R_F1 0.6 / 1 / 3 /
-    8.5 Ω, and down to **−18.3°** at twice the crossover. The margins are **signed**: negative is
+  - This model, at the calibrated point: **+28.2 / +20.6 / +7.3 / −3.8°** at R_F1 0.6 / 1 / 3 /
+    8.5 Ω, and down to **−20.9°** at twice the crossover (C17 22 µF since Task 11 fix round 1;
+    +25.4 / +18.9 / +7.9 / −0.7° and −18.3° at 10 µF). The margins are **signed**: negative is
     unstable.
   - Even an ideal-integrator loop would get ≤ 18–45°.
-  - With C14 at the pin, Option A measures **+65.7 to +88.6°** over R_F1 0.6–8.5 Ω, C19 4.7–22 µF,
+  - With C14 at the pin, Option A measures **+79.3 to +90.3°** over R_F1 0.6–8.5 Ω, C19 4.7–22 µF,
     crossover ×0.5 / ×1 / ×2 about the calibrated point, and sensor present or absent. The
-    mid-band minimum is ≥ +14.8°.
+    mid-band minimum is ≥ +14.2°. That is with C17 at 22 µF (Task 11 fix round 1); at 10 µF it
+    read +65.7 to +88.6° (mid-band ≥ +14.8°), and at 12.9 µF, 22 µF's derated worst case, +71.0°
+    minimum (a manual run). The model is generic and is stable at 10 µF too: TI's 10 µF minimum
+    output capacitance (SLVS720F) is the data sheet's rule, which this model does not reproduce.
   - **Why it holds:** above about 200 Hz, C14 makes the feedback factor ≈ 1 at U3's own pin,
     which is what the old 10 nF already did above about 5 kHz. At crossover it is today's loop,
     and F1 only sets the DC point.
@@ -96,23 +100,24 @@ ngspice -b tps7a4501_fig34.cir && ngspice -b abd_rail_loop.cir \
   sense point lags, U3's pin runs ahead, and its charge then empties into the sensor's feed.
   - The bench runs a cold start and then `QUIET` restarts after ≥ 250 ms off, with on-times as
     short as 1 ms, across C19 4.7–22 µF.
-  - Option A shows **no overshoot**, and settles to 10 mV in 18.3–22.0 ms (8.0–9.4 ms with C14 at
-    0.47 µF). Since Task 5d these figures come from Q3 driven through the sheet's own gate network
+  - Option A shows **no overshoot**, and settles to 10 mV in 17.8–22.0 ms (7.8–9.4 ms with C14 at
+    0.47 µF; 18.3–22.0 and 8.0–9.4 ms with C17 at 10 µF). Since Task 5d these figures come from Q3 driven through the sheet's own gate network
     (next section); with the idealised switch Task 5c measured 18.3–21.9 ms.
   - The same file also:
     - finds the soft start's threshold, between 0.10 and 0.22 µF at the worst corner;
-    - gates the tripped-polyfuse ADJ excursion against TI's −7 V (it reads −1.62 V);
+    - gates the tripped-polyfuse ADJ excursion against TI's −7 V (it reads −1.17 V; −1.62 V with
+      C17 at 10 µF);
     - reports a 30 mA load step's dip and recovery.
 
 **Confirm it can fail**, as for the current-source loop. Each bench ends with a negative control,
 and `abd_rail_check.py` fails if either control *passes*:
 
 - **The divider and a 10 nF cap both after F1 (LIT).** Every case must sit ≥ 30° below Option A at
-  the same operating point (it sits 43.7–84.0° below). Every case at the calibrated point must
+  the same operating point (it sits 38.3–100.3° below; 43.7–84.0° with C17 at 10 µF). Every case at the calibrated point must
   also fail Option A's own 45° gate. At least one case must read **negative**, so a judge that
   cannot report instability fails here.
-- **Option A with C14 back at 10 nF** must overshoot by ≥ 300 mV. It peaks at 5.73 V and 6.28 V
-  (6.34 V with Task 5c's idealised 2 µs switch).
+- **Option A with C14 back at 10 nF** must overshoot by ≥ 300 mV. It peaks at 5.59 V and 6.55 V
+  with C17 at 22 µF (5.73 V and 6.28 V at 10 µF; 6.34 V with Task 5c's idealised 2 µs switch).
 
 `tests/test_spice_abd_rail.py` runs all of this whenever ngspice is installed. Without ngspice it
 still checks that the benches' R9, R10, C14 and C17–C20 match the committed power sheet, and, for
