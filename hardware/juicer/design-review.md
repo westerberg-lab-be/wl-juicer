@@ -194,6 +194,27 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 **15 rows are carried to sign-off:** BL-01, -03, -04, -10, -14, -15, -16, -17, -20, -21, -22, -23, -24, -25 and -37.
 Twenty-three are closed. BL-25 is carried with Task 12 as its owner.
 
+### Owner sign-off (Jake Westerberg, 2026-12-08)
+
+Given through the session's question dialog, after reading the carried rows' summaries. It
+is recorded here because Task 12 is gated on it.
+
+- **Signed off.** Task 12 (placement) may start.
+- **BL-24.** The agent's confirmation of DS12991 Rev 6 is accepted: Table 12's FT pins,
+  Table 18's FT_xx maximum and Table 21's 3.6 V ceiling (procurement-check §6).
+- **BL-22.** **All turnkey.** PCBWay sources every assembled line by MPN. This includes the
+  seven lines at zero DigiKey stock, U56, the nine SN74HC74DR and the four BAT54,215. The
+  recommendation to consign those was **not** taken. The 18 NO SUBSTITUTION lines in the
+  upload are the guard. If PCBWay's quote proposes a substitute or an unworkable lead time
+  for any of them, that goes back to the owner; it is not accepted at order time.
+- **BL-23.** **The cost is accepted.** The base build is at least about €556–651, against
+  §13's former €320–420. Spec §13 records the decision.
+- **BL-17.** **Accepted as a two-fault case.** F1 tripped and +5V_ABD_PRE shorted together
+  could take ADJ to about −8.4 V, beyond TI's −7 V. Not handled.
+- **BL-37.** **R13 moves to a 1206 high-voltage 1 MΩ part at layout (Task 12).** The BOM line
+  changes then, and its line in this lock is re-checked.
+- **Every other carried row stays carried,** with the owner each row names.
+
 ### Carried forward to the board (not sign-off rows)
 
 These cannot close before copper or a built board exists. They are listed so that nobody

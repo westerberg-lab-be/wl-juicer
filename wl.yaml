@@ -163,13 +163,15 @@ status:
     22 uF 1210 so TI's 10 uF minimum holds after DC bias, replaced the discontinued D1 with
     Nexperia PTVS5V0S1UR,115, and found seven assembled lines at zero DigiKey stock (the MCU
     among them; it is stocked at Farnell, Newark and LCSC). Priced parts come to EUR 382
-    against Sec.13's EUR 320-420 base, which the owner reconciles at sign-off; 15
-    design-review rows await that sign-off (hardware/juicer/design-review.md, BL-xx). No PCB
-    layout yet, nothing ordered, nothing built.
+    against Sec.13's EUR 320-420 base. The owner signed the lock off on 2026-12-08
+    (hardware/juicer/design-review.md, "Owner sign-off"): the base build at about EUR 556-651
+    or more is accepted, every assembled line goes turnkey to PCBWay under the NO SUBSTITUTION
+    notes, and R13 moves to a 1206 high-voltage part at layout. No PCB layout yet, nothing
+    ordered, nothing built.
   next: >-
-    The owner's BOM-lock sign-off (design-review BL rows carried, including the Sec.13
-    cost, which zero-stock parts to consign, and R10's 13-week lead), then Task 12's
-    placement, then the PCBWay order;
+    Task 12's placement (owner-led; R13 to 1206 HV there), then the PCBWay quote and order,
+    with any substitute or unworkable lead time PCBWay proposes, R10's among them, going back
+    to the owner;
     the owner may still take R15/R16's function out for the lower plate-short peak by fitting
     0 ohm in their places, with no renumbering (spec Sec.14). wl-xcon adopts packs='s 3.00 V
     no-pack threshold (ruling R-L76) after this merges. The firmware plan is complete through Task 17;

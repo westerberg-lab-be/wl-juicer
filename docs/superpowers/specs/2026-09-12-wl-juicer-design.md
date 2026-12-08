@@ -3478,6 +3478,10 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 >   - **103** capacitors, **73** of them 100 nF;
 >   - the logic costs €17.25 at DigiKey plus US$3.63 at Newark.
 > - The rows above are left as they were written, so the gap stays visible.
+>
+> **Owner decision, 2026-12-08 (Task 11 sign-off, design-review BL-23): the higher base
+> build cost is accepted.** The figures above stand as the budget; the witness logic that
+> drove most of the growth stays.
 
 **The air sensor is the single largest and least certain line** — and the only unquoted one.
 Decision 14 makes that a schedule problem rather than a budget gate: the base build stands

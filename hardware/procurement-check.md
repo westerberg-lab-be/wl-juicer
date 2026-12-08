@@ -207,6 +207,11 @@ U56 and the nine SN74HC74DR** to PCBWay, bought from Farnell/Newark, and the fou
 LCSC. These are the parts where a turnkey buyer's "equivalent" is not acceptable and DigiKey, the
 usual pool, has none. R10 has no source today. The rest stays turnkey.
 
+**Owner decision, 2026-12-08 (design-review BL-22): all turnkey.** PCBWay sources every
+assembled line, these included. Section 2.2's NO SUBSTITUTION notes are the guard. A quote that
+proposes a substitute, or a lead time that will not work, for any of these goes back to the
+owner. R10 still has no stock anywhere checked; the quote will show PCBWay's lead time for it.
+
 ### 2.2 Lines PCBWay must not substitute
 
 The PCBWay upload's Description reads "NO SUBSTITUTION: <MPN> only (<reason>)" for these, and
