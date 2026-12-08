@@ -2409,8 +2409,9 @@ def test_vendored_files_match_their_manifest(): assert sha256_all("firmware/vend
 - **Step 9e: four conversions, not two.** One sequence per tick: PA0 (`VBAT_ADC`), PA1
   (`PACK_A_ADC`), PA7 (`PACK_B_ADC`) and VREFINT, all ratiometric to the same VDDA. The two pack
   readings fill `pack_a_raw` and `pack_b_raw`; a pack conversion that did not complete passes 0.
-  An absent pack does not read 0: below 1.00 V means no pack or a blown fuse; up to about 0.6 V
-  from LTC4414/FET leakage is expected (0.3 V with the LTC4412HV until main plan Step 9m). PA1 is FT_ea: leave its booster disabled.
+  An absent pack does not read 0: below 3.00 V means no pack or a blown fuse (1.00 V until main
+  plan Step 9m fix round 1, ruling R-L76); up to about 1.55 V at 66 °C from LTC4414/FET leakage
+  is expected (0.3 V with the LTC4412HV until main plan Step 9m). PA1 is FT_ea: leave its booster disabled.
 - **Task 6 review 1:** a full-length line (216 bytes, the longest the core makes since
   `packs=` and `,unsaved`, about 18.8 ms at 115200 8N1; 208 when this was written) must finish
   sending in under 50 ms, the line spacing. Since ruling F-R24 the line is formatted
@@ -2801,9 +2802,10 @@ On-board verification of the flash command is a bring-up step. Task 17 adds it t
 - Consumes: `wl_juicer/status_link.py` (Task 6) and Task 10's connector and cable.
 - **Step 9e (ruling R-L56 8): the line carries `packs=<A>,<B>` after `vbat=`,** an interface
   change made after Task 6 was complete (Task 6's ledger note). The note lists it, says it is
-  reporting only (ARM follows `vbat`), and says: below 1.00 V means no pack or a blown fuse;
-  up to about 0.6 V from LTC4414/FET leakage is expected (0.3 V with the LTC4412HV until main
-  plan Step 9m), so a consumer tests the threshold,
+  reporting only (ARM follows `vbat`), and says: below 3.00 V means no pack or a blown fuse
+  (1.00 V until main plan Step 9m fix round 1, ruling R-L76); up to about 1.55 V at 66 °C from
+  LTC4414/FET leakage is expected (0.3 V with the LTC4412HV until main plan Step 9m), so a
+  consumer tests the threshold,
   never `== 0.00`. The longest line is 216 bytes (`LONGEST_LINE_LEN`, with `,unsaved`; 208
   when this was written: final review M-1), under the 256-byte cap.
 

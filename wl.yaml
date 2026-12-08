@@ -148,12 +148,15 @@ status:
     controller of record is ADI's LTC4414 model. That retires the LTC4412HV residual; what
     replaces it is unsimulated (pack A's takeover after a plate short, two packs sharing) and
     is two new Sec.12 rows on the one assembled board. An empty slot now reads up to about
-    0.6 V on packs= (0.3 V before), inside the below-1.00 V contract. No PCB layout
+    1.55 V on packs= at the box's 66 C rating from data-sheet maxima, so its fix round 1
+    (ruling R-L76) raised the reader's no-pack threshold from 1.00 V to 3.00 V, an interface
+    change wl-xcon must adopt; a qualified pack must cut off at 4.50 V or above. No PCB layout
     yet, nothing ordered, nothing built.
   next: >-
     Task 12's placement, now that Step 9m has settled U4/U5 (LTC4414), then the PCBWay order;
-    the owner may still remove R15/R16 for the lower plate-short peak (spec Sec.14), at a -2
-    renumbering of every later resistor. The firmware plan is complete through Task 17;
+    the owner may still take R15/R16's function out for the lower plate-short peak by fitting
+    0 ohm in their places, with no renumbering (spec Sec.14). wl-xcon adopts packs='s 3.00 V
+    no-pack threshold (ruling R-L76) after this merges. The firmware plan is complete through Task 17;
     what remains of it is bench bring-up on the first assembled board (parent spec Sec.12's
     firmware rows, and main-plan Task 16's first real flash with firmware/tools/flash.py,
     whose OpenOCD sessions have never run against a probe). Then the change-while-armed

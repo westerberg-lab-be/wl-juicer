@@ -29,7 +29,8 @@
  * overrun keeps the old data and, Sec.14.5.5, stops the DMA requests), and the DMA's count at 0.
  * Otherwise every figure passed is 0: vrefint_raw 0 is no reading in the core, so no battery
  * figure and never battery_ok, and a pack of 0 reads as no pack. (A real absent pack is not 0:
- * up to about 0.6 V of LTC4414/FET leakage, Step 9m; 0.3 V with Step 9e's LTC4412HV.) A sequence still running at the read is
+ * up to about 1.55 V at 66 C of LTC4414/FET leakage; the reader's threshold is 3.00 V, Step 9m
+ * fix round 1, ruling R-L76. Nothing here compares against it.) A sequence still running at the read is
  * stopped (ADSTP, Sec.14.3.14) and restarted on the next pass. Every take clears EOS (and EOC,
  * OVR, EOSMP) right after reading ISR (Task 14 review 1, M-2), so a sequence is passed at most
  * once: without it, a take that saw EOS and CNDTR 0 while ADSTART still read 1 (the last few

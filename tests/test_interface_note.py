@@ -235,10 +235,10 @@ def test_the_field_details_are_the_codes():
     assert f"held {TUBE_RESET_HOLD_MS} ms" in text
     assert f"at most {REVS_PERSIST_EVERY} revolutions later" in text
     assert f"REVS_PERSIST_EVERY" in doc and f"at most {REVS_PERSIST_EVERY} revolutions" in doc
-    for phrase in ("below 1.00 V", "about 0.6 V", "never `== 0.00`", "about 5 ms",
+    for phrase in ("below 3.00 V", "about 1.55 V", "never `== 0.00`", "about 5 ms",
                    "truncated to 10 mV", "4/s leaves no rested tick"):
         assert phrase in doc, phrase
-    for phrase in ("below 1.00 V", "about 0.6 V", "never `== 0.00`", "about 5 ms",
+    for phrase in ("below 3.00 V", "about 1.55 V", "never `== 0.00`", "about 5 ms",
                    "truncated to 10 mV", "no rested tick"):
         assert phrase in text, phrase
     gen = flat(section(note(), "`gen` and `fw`"))

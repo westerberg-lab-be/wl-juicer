@@ -238,3 +238,99 @@ def test_the_spice_bench_takes_its_values_from_the_sheet(graph, props):
         if got != value or on != nets:
             bad.append(f"{ref}: sheet {got!r} on {sorted(on)}, bench {value!r} on {sorted(nets)}")
     assert not bad, "\n".join(bad)
+
+
+# ---- Step 9m fix round 1 (review 1, I-1; ruling R-L76): the empty-slot `packs=` reading ----
+# Every source of current into an empty slot's fused node (PACK_x), at its data sheet maximum.
+# Nothing that SINKS current from the node is credited: the MBRS540T3G's reverse leakage and the
+# capacitors' leakage only pull it lower, and no data sheet guarantees a minimum leakage.
+#   LTC4414 VIN pin (U4/U5 pin 7), current out of VIN with VIN unpowered: ILEAK -10 uA max
+#     (4414fc p.2, "VIN = 0V, SENSE = 28V"; no full-range bullet, so a 25 C figure). p.4 G04
+#     gives the typical curve: IVIN about -1.3 uA at 25 C, -1.45 at 66 C, -1.6 at 125 C, +12 %
+#     to 66 C. Hot it is taken as 2 x the 25 C maximum, eight times the typical curve's growth
+#     to 66 C and four times its growth to 125 C; and at SENSE 28 V, against this box's 8.45 V.
+#   SiRA01DP drain (Q2/Q5 pin 5): IDSS -1 uA max at 25 C, -15 uA at TJ 70 C (Vishay 75510
+#     p.2, both at VDS -30 V, against this box's 8.45 V); 70 C covers the 66 C interior.
+#   SiRA01DP gate: IGSS 100 nA max (75510 p.2, 25 C), counted as if it all reached the drain,
+#     and x10 hot (no hot figure is published).
+#   STM32G030 PA1/PA7 (the divider's tap): Ilkg +-70 nA, "All except FT_e", 0 < VIN <= VDDIO1
+#     (DS12991 Rev 6 Table 48; PA1 is FT_ea with its booster left disabled, firmware plan).
+EMPTY_SLOT_SOURCES_UA = {25: {"LTC4414 VIN": 10.0, "IDSS": 1.0, "IGSS": 0.1},
+                         66: {"LTC4414 VIN": 20.0, "IDSS": 15.0, "IGSS": 1.0}}
+MCU_ILKG_UA = 0.07
+# The reading's own error, high side (hardware/part-selection.md Sec.10.6, VBAT's budget, which
+# PA1/PA7 share but for their 1 % E96 strings): proportional -- the string's total resistance
+# +1 %, its ratio +1.5 % (1.5 x tolerance), its TCR at an assumed 100 ppm/C over 25 -> 66 C,
+# x1.5 (0.6 %), and the VREFINT/VDDA terms at 66 C taken whole, 155.8 mV / 6.70 V (2.33 %);
+# absolute -- ADC TUE 6.5 LSB at VDDA 3.503 V, x4 (22.2 mV), noise 3.6 mV, and the pin leakage
+# through the tap's Thevenin resistance (added below from the netlist's values).
+READ_GAIN_HI = 1.01 * 1.015 * 1.006 * (1 + 155.8 / 6700)
+READ_GAIN_LO = 0.99 * 0.985 * 0.994 * (1 - 155.8 / 6700)
+READ_ABS_MV = 6.5 * 3503 / 4096 * 4 + 3.6
+# The lowest live pack the reader must still call present: a qualified brand's own cut-off,
+# which spec Sec.12 row 2 now requires to be >= 4.50 V (no NP-F vendor publishes one; spec
+# Sec.5.4). The design's own empty pack is 6.4 V (spec Sec.5, part-selection Sec.6.1).
+LIVE_PACK_FLOOR_V = 4.50
+THRESHOLD_MARGIN_V = 1.0
+_THRESHOLD_RE = re.compile(r"[Aa] pack figure below (\d\.\d\d) V\s+means no")
+
+
+def _value_ohms(v):
+    m = re.match(r"([\d.]+)\s*([kM]?)", v)
+    return float(m.group(1)) * {"": 1, "k": 1e3, "M": 1e6}[m.group(2)]
+
+
+def _sense_string(graph, props, pack):
+    """(R_top, R_bottom) of the pack's tap, read off the netlist: PACK_x -> R -> PACK_x_SENSE
+    -> R -> PACK_x_ADC -> R -> GND, and nothing else resistive on the way."""
+    (r1,) = _two_pin_between(graph, pack, f"{pack}_SENSE", "Device:R")
+    (r2,) = _two_pin_between(graph, f"{pack}_SENSE", f"{pack}_ADC", "Device:R")
+    (r3,) = _two_pin_between(graph, f"{pack}_ADC", "GND", "Device:R")
+    return (_value_ohms(props[r1]["Value"]) + _value_ohms(props[r2]["Value"]),
+            _value_ohms(props[r3]["Value"]))
+
+
+def empty_slot_reading_v(graph, props, pack, temp_c):
+    """The highest `packs=` figure an empty slot (or a blown fuse) can give, in volts."""
+    top, bot = _sense_string(graph, props, pack)
+    node = sum(EMPTY_SLOT_SOURCES_UA[temp_c].values()) * 1e-6 * (top + bot)
+    tap_thevenin = top * bot / (top + bot)
+    abs_v = READ_ABS_MV / 1000 + MCU_ILKG_UA * 1e-6 * tap_thevenin * (top + bot) / bot
+    return node * READ_GAIN_HI + abs_v
+
+
+def threshold_clears(threshold_v, hot_reading_v, live_floor_v=LIVE_PACK_FLOOR_V):
+    """R-L76: structural margin both ways -- the threshold sits >= THRESHOLD_MARGIN_V above the
+    hot worst empty-slot reading and >= THRESHOLD_MARGIN_V below the lowest reading a live pack
+    at the floor can give."""
+    live_low = live_floor_v * READ_GAIN_LO - READ_ABS_MV / 1000
+    return (threshold_v - hot_reading_v >= THRESHOLD_MARGIN_V
+            and live_low - threshold_v >= THRESHOLD_MARGIN_V)
+
+
+@pytest.mark.parametrize("pack", ["PACK_A", "PACK_B"])
+def test_the_packs_threshold_clears_an_empty_slot_hot_and_a_live_pack(graph, props, pack):
+    """Step 9m fix round 1 (review 1, I-1; ruling R-L76). An empty slot's fused node is not 0 V:
+    the LTC4414's VIN leakage and the FET's IDSS flow into the 40 kOhm tap. Computed from the
+    data sheet maxima above, with no credit for anything that sinks current, it reads up to
+    ~0.50 V at 25 C and ~1.55 V at the box's 66 C rating -- past the old 1.00 V threshold. The
+    reader's threshold, as published in the wl-xcon note and status_link's docstring, must
+    clear that by >= 1 V and sit >= 1 V below a live pack at the qualification floor.
+    Negative control: the old 1.00 V threshold must fail the same check."""
+    # nothing but the parts budgeted above sits on the node and the tap
+    assert {graph.lib_id[r] for r, _ in graph.net_pins[pack]} == {
+        "power:PWR_FLAG", "Device:C", "Device:D_Schottky", "Device:Fuse", FET_LIB, "Device:R",
+        CTL_LIB}, sorted(graph.net_pins[pack])
+    assert {graph.lib_id[r] for r, _ in graph.net_pins[f"{pack}_ADC"]} == {
+        "Device:C", "Device:R", "MCU_ST_STM32G0:STM32G030C8Tx"}
+    assert _sense_string(graph, props, pack) == (30e3, 10e3)
+    cold = empty_slot_reading_v(graph, props, pack, 25)
+    hot = empty_slot_reading_v(graph, props, pack, 66)
+    assert 0.45 < cold < 0.55 and 1.50 < hot < 1.60, (cold, hot)
+    note = (REPO_ROOT / "docs" / "wl-xcon-interface-note.md").read_text()
+    link = REPO_ROOT / "wl_juicer" / "status_link.py"
+    published = {float(x) for x in _THRESHOLD_RE.findall(note + link.read_text())}
+    assert len(published) == 1, published
+    (threshold,) = published
+    assert threshold_clears(threshold, hot), (threshold, hot)
+    assert not threshold_clears(1.00, hot), "the negative control: the old 1.00 V must fail"

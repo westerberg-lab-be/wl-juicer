@@ -1288,7 +1288,9 @@ each FET conducts the peak, current can crowd into hot spots, so the margin to 1
   66 °C interior and ~4–5 mA at 100 °C (Figure 4), against the 40 kΩ PACK_x_SENSE string's
   ~210 µA. It loads the pack, not the reading (the string reads PACK_x itself): a drain only
   while the box is warm, which is while it runs (the 0.7 A hold dwarfs it). An empty slot's
-  PACK_x is held nearer 0 V by it, so the < 1.00 V empty-slot reading only gains.
+  PACK_x is held nearer 0 V by it, so the empty-slot reading only gains. That is not credited:
+  no data sheet guarantees a minimum leakage, so the empty-slot figure and the reader's 3.00 V
+  threshold (ruling R-L76) are computed without it (parent §7.3).
 - Placement (review 1, M-5; main plan Task 12): at its pack node, beside its controller's VIN
   (U4/U5 pin 7, the LTC4414 since Step 9m) and the FET's drain, with the shortest GND return the layout allows. The bench models it
   with no inductance, so the −0.81 V PACK_x figure assumes that.
@@ -1315,9 +1317,11 @@ LTC4412HV's and does not arise with it (ADI's LTC4414 model holds GATE ≥ +3.9 
 counted plate short). Kept because every LTC4414 run but three has them, so they are the
 circuit the evidence describes; because in forward regulation they drop ≤ 0.5 V (IG(SNK)
 ≤ 500 µA) or ≤ 25 mV (IG(SRC) ≤ 25 µA) against an 8–9 V clamp (4414fc p.3); and because
-removing them renumbers every later resistor by −2. Their cost with the LTC4414, from the
+deleting them would renumber every later resistor by −2. Their cost with the LTC4414, from the
 three runs without them: a higher reverse peak (65.2 against 48.7 A at 0.1 µH) and a longer
-feed (5.9 against 4.1 µs), inside the 100 A held. Parent §7.3 has the figures. What follows is
+feed (5.9 against 4.1 µs), inside the 100 A held; at 10 nH the kept circuit peaks at 93.8 A,
+6 % under parent §12's 100 A fail line, and no run without them exists there. Their function
+can be removed without renumbering: fit 0 Ω in the same places (review 1, M-5). Parent §7.3 has the figures. What follows is
 the Step 9g record, for the LTC4412HV.
 
 Fix round 1 (ruling R-L67 (2), review 1 I-5). Value `1k` on the house 0603 footprint, like the
@@ -1345,7 +1349,8 @@ figures: parent spec §7.3 and §14.
   Operating range **3–36 V on VIN and/or SENSE**; VIN −14 to 40 V absolute, SENSE −14 to 40 V,
   CTL and STAT −0.3 to 40 V, GATE −0.3 V to the higher of VIN and SENSE + 0.3 V (p.2); VFR and
   VRTO 10–32 mV; IQFL **31 typ / 60 max µA**, IQFH 36 / 61 µA; ILEAK −10 to +1 µA at 25 °C
-  (p.2); IG(SRC) −25 to −7 µA, IG(SNK) 190–500 µA, VG(ON) clamp 8–9 V, **tG(OFF) ≤ 20 µs into
+  (p.2; the maximum has no full-range bullet, and p.4 G04's typical curve runs about −1.3 µA at
+  25 °C, −1.45 µA at 66 °C, −1.6 µA at 125 °C); IG(SRC) −25 to −7 µA, IG(SNK) 190–500 µA, VG(ON) clamp 8–9 V, **tG(OFF) ≤ 20 µs into
   17 nF**, tG(ON) ≤ 600 µs (p.3); STAT IS(OFF) ±1 µA, IS(SNK) 50–200 µA; CTL VIL 0.35 V, VIH
   0.9 V, 3.5 µA pull-down (p.3, p.8); θJA 200 °C/W, TJMAX 125 °C (p.2).
 - Pinout (p.2, MS8 top view): **1 STAT, 2 CTL, 3 GND, 4 NC, 5 NC, 6 SENSE, 7 VIN, 8 GATE**.
@@ -1373,8 +1378,10 @@ figures: parent spec §7.3 and §14.
   The I grade because it has the most stock and the wider range; #TRPBF is tape and reel, which
   PCBWay's turnkey assembly takes by MPN. MSL 1, RoHS3. ×2.
 - What it costs against the LTC4412HV: quiescent current up to ~3× (31 / 60 µA against
-  11 / 19 µA), drawn box ON or OFF; an empty slot's `packs=` figure up to ~0.6 V (ILEAK 10 µA
-  against 3 µA; parent §7.3); an MSOP-8 in place of a TSOT-23-6; and pack A's takeover and two
+  11 / 19 µA), drawn box ON or OFF; an empty slot's `packs=` figure up to ~0.50 V at 25 °C and
+  ~1.55 V at 66 °C from data sheet maxima (ILEAK 10 µA, 20 µA taken hot, against the
+  LTC4412HV's 3 µA, with the SiRA01DP's IDSS of 15 µA at 70 °C), which moved the reader's
+  threshold from 1.00 V to 3.00 V (fix round 1, ruling R-L76; parent §7.3); an MSOP-8 in place of a TSOT-23-6; and pack A's takeover and two
   packs sharing, which ADI's model cannot run, measured on the board instead (parent §12).
 
 ### 12.4 How the datasheets were read

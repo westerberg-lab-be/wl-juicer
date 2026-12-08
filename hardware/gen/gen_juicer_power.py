@@ -729,9 +729,13 @@ def _place_power_path_protection(sch, refs):
         runs show; (3) they show it costs some peak and feed time, inside the 100A limit: the
         runs without it reach a lower peak and a shorter feed (0.1uH: 48.7 against 65.2A,
         4.1 against 5.9us above 1A; 0.5uH: 19.2 against 33.4A; 2uH: 7.4 against 13.9A) and
-        VCELL 5.82 against 5.80V; and (4) removing it would renumber every later sheet's
-        resistors by -2 (R17 onward, cited across this repo, the firmware and the sibling
-        repos' notes). The owner can still take it out for the lower peak (spec Sec.14).
+        VCELL 5.82 against 5.80V. Where it costs the most margin is not shown: at 10nH, the
+        bench's floor, the kept circuit peaks at 93.8A, 6 % under spec Sec.12's 100A fail
+        line, and no run without the 1k exists at 10nH (review 1, M-5); and (4) deleting the
+        parts would renumber every later sheet's resistors by -2 (R17 onward, cited across
+        this repo, the firmware and the sibling repos' notes). The owner can still take the
+        function out for the lower peak with NO renumbering: fit 0 ohm (or a solder jumper)
+        in the R15/R16 places (spec Sec.14).
     No clamp is added on PACK_x_GATE: see power_path.py's docstring (it was about the
     LTC4412HV's pin below ground, which the LTC4414 does not see).
     """

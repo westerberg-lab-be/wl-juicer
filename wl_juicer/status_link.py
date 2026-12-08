@@ -45,9 +45,10 @@ One line, ASCII:
   by Task 17's note) is pack A's then pack B's voltage, each `V.VV` or `none`, read at that
   pack's fused node upstream of the ideal-diode OR and filtered exactly as `vbat` is (the same
   rested ticks, the same 1 s windows, the same staleness). **Reporting only:** nothing decides
-  ARM on them; `battery` and ARM follow `vbat`, the ORed rail. A pack figure below 1.00 V
-  means no pack or a blown fuse; up to about 0.6 V from LTC4414/FET leakage is expected (Step 9m; 0.3 V with the LTC4412HV)
-  there, so a reader tests the threshold, never `== 0.00`. The pack not supplying reads its
+  ARM on them; `battery` and ARM follow `vbat`, the ORed rail. A pack figure below 3.00 V
+  means no pack or a blown fuse (1.00 V until Step 9m fix round 1, ruling R-L76); an empty
+  slot reads up to about 0.5 V at 25 C and about 1.55 V at 66 C from controller and FET
+  leakage, and a live pack at least 4.2 V, so a reader tests the threshold, never `== 0.00`. The pack not supplying reads its
   open-circuit voltage, the one supplying reads loaded. A figure above 9.00 V is no reading (`none`), by the rule `vbat` follows.
 - `revs` is revolutions since the last tube reset (persisted across resets). `,unsaved` (plan
   2026-11-07 Task 15; Task 6 review 1) means the box's last write of the count to its flash
