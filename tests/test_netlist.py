@@ -57,10 +57,16 @@ The model is deliberately NOT symmetric through active devices. Walking backward
 gate's output to its own inputs would model something a CMOS output stage cannot do (it
 connects to the rails, not to its own gate inputs), and it would condemn the supervisor
 merely for READING `PRESET_DATA` -- which is a 74HC165 output it is supposed to read.
+
+A SECOND READING (main plan Task 10). The last section of this file reads the committed
+`hardware/juicer/juicer.net`, KiCad's own export, through `check_juicer_netlist.parse_netlist`.
+The walk is one function, `check_juicer_netlist.walk`, shared by both readings. The section
+opens by holding the two readings equal, net by net and part by part. The netlist cannot see
+parts marked `on_board no` (the packs and their feedthroughs), so those stay with this reading.
 """
 import re
 import sys
-from collections import defaultdict, deque
+from collections import defaultdict
 from pathlib import Path
 
 import pytest
@@ -74,6 +80,10 @@ if str(GEN) not in sys.path:
     sys.path.insert(0, str(GEN))
 
 from kicad_sch import extract_symbol, pin_pos, unit_pins  # noqa: E402
+# The device model the walk applies lives with the exported-netlist parser, so this file's walk
+# over the sheets and the netlist's walk (`Netlist.signal_reachable_from`) are one function.
+from hardware.gen.check_juicer_netlist import (  # noqa: E402
+    DRIVER_TYPES as _DRIVER_TYPES, parse_netlist, walk)
 
 SHEETS = REPO_ROOT / "hardware" / "juicer" / "sheets"
 
@@ -97,12 +107,6 @@ RAILS = frozenset({"GND", "+5V", "+3V3", "+5V_ABD", "VBAT", "CHASSIS"})
 # Then the two signals the supervisor is SUPPOSED to drive, cut at the point where its
 # authority ends rather than pretended away.
 CUTS = frozenset({"ARM_SW", "CFG_PULSE_MCU"})
-
-_PASSIVE_TYPES = frozenset({"passive", "unspecified", "no_connect", "free"})
-_DRIVER_TYPES = frozenset({"output", "tri_state", "open_collector", "open_emitter",
-                           "bidirectional", "power_out"})
-_SINK_TYPES = frozenset({"input", "bidirectional"})
-
 
 class Graph:
     """Components, units, pins, nets -- everything the walk needs, and nothing else."""
@@ -202,37 +206,9 @@ def reachable(g, seed_nets, cuts=CUTS, rails=RAILS, extra_edges=()):
         g.pin_type.setdefault((ref, pin), "bidirectional")
         g.pin_unit.setdefault((ref, pin), g.pin_unit.get((ref, comp_pins[ref][0]), "1"))
 
-    seen, trace, queue = set(), {}, deque()
-    for n in seed_nets:
-        if n not in cuts and n not in rails:
-            seen.add(n)
-            queue.append(n)
-    while queue:
-        net = queue.popleft()
-        for ref, pin in net_pins.get(net, ()):
-            etype = g.pin_type.get((ref, pin), "passive")
-            passive_part = all(g.pin_type.get((ref, p), "passive") in _PASSIVE_TYPES
-                               for p in comp_pins[ref])
-            if passive_part:
-                outs = [p for p in comp_pins[ref] if p != pin]
-            elif g.lib_id.get(ref, "").startswith("Transistor_") and etype in _PASSIVE_TYPES:
-                outs = [p for p in comp_pins[ref] if p != pin
-                        and g.pin_type.get((ref, p), "passive") in _PASSIVE_TYPES]
-            else:
-                if etype not in _SINK_TYPES:
-                    continue
-                unit = g.pin_unit.get((ref, pin))
-                outs = [p for p in comp_pins[ref]
-                        if g.pin_type.get((ref, p)) in _DRIVER_TYPES
-                        and g.pin_unit.get((ref, p)) == unit]
-            for p in outs:
-                nxt = pin_net[(ref, p)]
-                if nxt in cuts or nxt in rails or nxt in seen:
-                    continue
-                seen.add(nxt)
-                trace[nxt] = (net, ref, pin, p)
-                queue.append(nxt)
-    return seen, trace
+    seeds = [n for n in seed_nets if n not in cuts and n not in rails]
+    return walk(seeds, set(cuts) | set(rails), net_pins, pin_net, comp_pins, g.pin_type,
+                g.pin_unit, g.lib_id)
 
 
 def format_path(trace, target):
@@ -716,3 +692,370 @@ def test_no_two_sheets_use_the_same_reference_designator():
         f"(power, interface, sequencer, drive, sensors) -- each seeds its numbering from "
         f"the ones before it"
     )
+
+
+# ============================================ the exported netlist's contract (main plan Task 10)
+#
+# Everything above reads the sheets. What follows reads `hardware/juicer/juicer.net`, the file
+# `kicad-cli sch export netlist` wrote from them: KiCad's connectivity, not this file's
+# reconstruction of it. Two readings of one board are only worth having if something holds them
+# to the same answer, so the first test here does, and every later test then states a number the
+# design documents give -- never one read back from the netlist it checks.
+#
+# Regenerate after any sheet changes (the agreement test fails until you do); the sed only makes
+# KiCad's absolute `(source ...)` path repo-relative, so the committed file names no checkout:
+#   kicad-cli sch export netlist --output hardware/juicer/juicer.net hardware/juicer/juicer.kicad_sch
+#   sed -i '' -E '4s#\(source "[^"]*/(hardware/juicer/juicer\.kicad_sch)"\)#(source "\1")#' \
+#       hardware/juicer/juicer.net
+
+from bnc_designators import ref as bnc_ref  # noqa: E402  (hardware/gen is on sys.path above)
+
+NETLIST = REPO_ROOT / "hardware" / "juicer" / "juicer.net"
+UNCONNECTED = "unconnected-("   # KiCad's own name for a pin left unconnected on purpose
+
+# The contract nets: the plan's 23, and the five the design has added since, each where it was
+# ruled. Written out, not computed: the generators' own declarations are checked AGAINST this
+# set below, so a generator that drops a contract net fails here rather than redefining it.
+CONTRACT = {
+    # plan Task 10 as written (Tasks 5-9 and 9c)
+    "VBAT", "+5V", "+3V3", "GND", "CHASSIS", "+5V_ABD", "VBAT_SENSE",
+    "REWARD_IN", "WITNESS_OUT", "DOSE_PULSE", "CFG_PULSE",
+    "ARM", "ARM_SW", "QUIET", "QUIET_SW", "DOSE_ACTIVE", "STEP", "DIR",
+    "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD",
+    "QUEUE_OVERFLOW", "QUEUE_OVERFLOW_CLR_N",
+    # Step 9e, ruling R-L55(b): "per-pack sense to two supervisor ADC inputs" (spec Sec.7.3)
+    "PACK_A_SENSE", "PACK_B_SENSE",
+    # Step 9e, ruling R-L55(a): the 50 % hold, the sequencer's STEP-retriggered tail driving
+    # the drive sheet (spec Sec.6.1's hold paragraph; Sec.12 "Hold transition")
+    "HOLD",
+    # firmware plan 2026-11-07 Task 9 (its ledger, ruling F-R19): the supervisor's two buffered
+    # one-way taps (spec Sec.12 "The STEP tap counts commanded motion")
+    "STEP_TAP", "ARM_GATE_TAP",
+}
+
+# The brief's cut, as the brief writes it -- held equal to this file's RAILS | CUTS below, so the
+# walk over the sheets and the walk over the netlist cannot be cut in different places.
+CUT = {
+    "GND", "+5V", "+3V3", "+5V_ABD", "VBAT", "CHASSIS",
+    "ARM_SW",          # the inhibit-only select, spec 4.3 "can only ever subtract"
+    "CFG_PULSE_MCU",   # the DISARMED-state mux input, spec 2.2.1's announcement
+}
+FORBIDDEN = {"STEP", "DIR", "DOSE_PULSE", "WITNESS_OUT"}
+
+
+@pytest.fixture(scope="module")
+def net():
+    return parse_netlist(NETLIST)
+
+
+def _named(nets):
+    return {n for n in nets if not n.startswith(UNCONNECTED)}
+
+
+def _sheet_symbols():
+    """ref -> (Value, on the board?), read from the sheets themselves."""
+    out = {}
+    for path in sorted(SHEETS.glob("*.kicad_sch")):
+        for block in _symbol_blocks(path.read_text()):
+            ref = re.search(r'\(property "Reference" "([^"]+)"', block).group(1)
+            if not ref.startswith("#"):
+                value = re.search(r'\(property "Value" "([^"]*)"', block).group(1)
+                out[ref] = (value, "\t\t(on_board no)\n" not in block)
+    return out
+
+
+def _off_board():
+    return {r: v for r, (v, on) in _sheet_symbols().items() if not on}
+
+
+def _without(g, refs):
+    """A copy of `g` with `refs` removed, and any net left with no pin dropped."""
+    h = Graph()
+    for (ref, pin), net_name in g.pin_net.items():
+        if ref not in refs:
+            h.add(ref, pin, g.pin_unit[(ref, pin)], g.pin_type[(ref, pin)], net_name,
+                  g.lib_id[ref])
+    return h
+
+
+def _ohms(value):
+    """'3.6k 1%' -> 3600.0, '100 1%' -> 100.0, '1M' -> 1e6. The first word is the value."""
+    m = re.fullmatch(r"([\d.]+)([kMR]?)", value.split()[0])
+    assert m, f"not a resistance: {value!r}"
+    return float(m.group(1)) * {"": 1, "R": 1, "k": 1e3, "M": 1e6}[m.group(2)]
+
+
+def test_the_netlist_parser_actually_parsed_something(net):
+    """wl-shook's lessons open with a netlist regex that matched 0 nets in a file containing
+    89, and reported success. Assert the floor, on named nets: KiCad's `unconnected-(...)`
+    nets are one per spare pin and would hold the floor up on their own."""
+    assert len(_named(net.nets)) > 40, len(_named(net.nets))
+    assert len(net.components()) > 40, len(net.components())
+
+
+def test_the_off_board_parts_are_the_packs_and_their_feedthroughs():
+    """`kicad-cli sch export netlist` leaves out every symbol marked `on_board no`, so the
+    netlist cannot see them and the agreement test below has to set them aside. They are
+    exactly the two NP-F packs (spec Sec.7.3) and the four battery-entry feedthrough
+    capacitors, case to the wall (spec Sec.7.2, Step 9e: "4 x 10 nF"). A seventh part
+    marked off the board would vanish from the netlist checks; this names it."""
+    values = sorted(_off_board().values())
+    assert values == sorted(["4400-093LF (10nF, 10A)"] * 4
+                            + ["NP-F L-series 2S pack, port-less (any qualified vendor)"] * 2)
+
+
+def test_the_exported_netlist_is_the_schematic(net, graph):
+    """The netlist and `build_graph()` are two readings of one board; on the parts that are
+    on the board they must agree on every net, every part on it, every part's value, and on
+    what the walk reaches from every part. A stale `juicer.net` (a sheet regenerated, the
+    netlist not re-exported) fails here, and so does a parser that has drifted from KiCad's
+    format -- the case the plan names: "two netlist parsers that disagree is a defect neither
+    can detect"."""
+    board = _without(graph, set(_off_board()))
+    sheet_nets = {n: {r for r, _p in pins if not r.startswith("#")}
+                  for n, pins in board.net_pins.items()}
+    sheet_nets = {n: refs for n, refs in sheet_nets.items() if refs}
+    export_nets = {n: set(net.components_on_net(n)) for n in _named(net.nets)}
+    assert set(export_nets) == set(sheet_nets), (
+        f"only in juicer.net: {sorted(set(export_nets) - set(sheet_nets))}; "
+        f"only in the sheets: {sorted(set(sheet_nets) - set(export_nets))}")
+    differ = {n: (sorted(export_nets[n] ^ sheet_nets[n])) for n in sheet_nets
+              if export_nets[n] != sheet_nets[n]}
+    assert not differ, f"nets whose parts differ (symmetric difference): {differ}"
+    on_board = {r: v for r, (v, on) in _sheet_symbols().items() if on}
+    assert dict(net.components()) == on_board
+    walked = set()
+    for ref in sorted(r for r in board.comp_pins if not r.startswith("#")):
+        seeds = {board.pin_net[(ref, p)] for p in board.comp_pins[ref]}
+        sheet_reach, _ = reachable(board, sorted(seeds), cuts=CUT, rails=())
+        export_reach = _named(net.signal_reachable_from(ref, CUT))
+        assert export_reach == sheet_reach, (ref, sorted(export_reach ^ sheet_reach))
+        walked.add(ref)
+    # every part with a connected pin was walked both ways (the heatsinks have none)
+    assert walked == {r for r, _v in net.components() if _named(net.nets_on_component(r))}
+
+
+def test_contract_nets_are_exactly_twenty_eight(net):
+    """The plan's 23, plus five ruled since (see CONTRACT). The plan's own note says the
+    count is the union verified against the generators, not a number to keep."""
+    assert len(CONTRACT) == 28
+    assert CONTRACT <= net.nets, sorted(CONTRACT - net.nets)
+
+
+def test_the_contract_is_what_the_five_generators_declare():
+    """Each sheet generator declares the contract nets it produces or consumes, and its
+    self_check() holds its own sheet to them. Their union must be this file's CONTRACT: a
+    generator that stops declaring a net (and so stops checking it) fails here."""
+    import gen_juicer_drive, gen_juicer_interface, gen_juicer_power  # noqa: E401
+    import gen_juicer_sensors, gen_juicer_sequencer  # noqa: E401
+    union = set().union(*(m.CONTRACT_NETS for m in (
+        gen_juicer_power, gen_juicer_interface, gen_juicer_sequencer, gen_juicer_drive,
+        gen_juicer_sensors)))
+    assert union == CONTRACT, (sorted(union - CONTRACT), sorted(CONTRACT - union))
+
+
+def test_the_brief_cut_is_this_files_cut():
+    assert CUT == RAILS | CUTS
+
+
+def test_supervisor_cannot_reach_step_dir_or_the_armed_witness_source(net):
+    """Spec Sec.4.2 and Sec.4.3, on KiCad's connectivity rather than this file's: the
+    supervisor reaches none of STEP, DIR, DOSE_PULSE (the mux's armed-state input, and so
+    WITNESS_OUT whenever the box is armed) or WITNESS_OUT. Reachability, not membership --
+    see this file's docstring for the Task 9 defect membership passed. The non-vacuity half:
+    it does reach what it reads and the inhibits it drives (spec Sec.4.3), so an empty walk
+    cannot pass."""
+    mcu = net.refs_by_value_prefix("STM32G0")
+    assert len(mcu) == 1, f"expected exactly one supervisor MCU, found {mcu}"
+    reach = net.signal_reachable_from(mcu[0], cut=CUT)
+    assert not (FORBIDDEN & reach), \
+        f"supervisor reaches {sorted(FORBIDDEN & reach)} -- spec 4.3 forbids it"
+    assert {"VBAT_SENSE", "PRESET_DATA", "QUIET_SW", "STEP_TAP_MCU", "STATUS_TXD_ISO"} <= reach
+
+
+# --- negative controls for the netlist walk: each puts a defect into a copy of juicer.net ---
+
+def _node_re(ref, pin):
+    return re.compile(r'\t\t\t\(node\n\t\t\t\t\(ref "%s"\)\n\t\t\t\t\(pin "%s"\)\n'
+                      r'(?:\t\t\t\t\([^\n]*\n)+\t\t\t\)\n' % (re.escape(ref), re.escape(pin)))
+
+
+def rewire(text, ref, pin, to_net):
+    """Move one pin to `to_net` (made if absent) in a netlist's text -- a schematic edit
+    reduced to the file it produces."""
+    m = _node_re(ref, pin).search(text)
+    assert m, f"{ref}.{pin} is not in the netlist"
+    node, text = m.group(0), text[:m.start()] + text[m.end():]
+    head = f'\t\t\t(name "{to_net}")\n\t\t\t(class "Default")\n'
+    if head in text:
+        i = text.index(head) + len(head)
+        return text[:i] + node + text[i:]
+    i = text.rindex("\t)\n)")
+    return text[:i] + f'\t\t(net\n\t\t\t(code "99999")\n{head}{node}\t\t)\n' + text[i:]
+
+
+def mutated(tmp_path, *edits, values=()):
+    """A copy of juicer.net with `edits` ((ref, pin, net), ...) and `values` ((ref, new), ...)."""
+    text = NETLIST.read_text()
+    for ref, pin, to_net in edits:
+        text = rewire(text, ref, pin, to_net)
+    for ref, new in values:
+        text, n = re.subn(r'(\(ref "%s"\)\n\t\t\t\(value ")[^"]*"' % re.escape(ref),
+                          lambda m: m.group(1) + new + '"', text)
+        assert n == 1, ref
+    path = tmp_path / "mutant.net"
+    path.write_text(text)
+    return parse_netlist(path)
+
+
+MCU_SPARE = ("22",)   # PB10 -- the pin that carried the Task 9 defect, unassigned since
+
+
+def _supervisor_reach(n):
+    (mcu,) = n.refs_by_value_prefix("STM32G0")
+    return n.signal_reachable_from(mcu, cut=CUT)
+
+
+@pytest.mark.parametrize("name,edits,expect", [
+    # The brief's required case, the Task 9 shape: a spare MCU pin into a buffer input whose
+    # output drives DOSE_PULSE -- here two spare Schmitt inverters of U7 in series (their inputs
+    # are tied to GND today and their outputs unconnected), as the historical two-74HCT04 path.
+    ("two-buffer forge into DOSE_PULSE",
+     [("U56", "22", "FORGE_IN"), ("U7", "5", "FORGE_IN"), ("U7", "6", "FORGE_MID"),
+      ("U7", "9", "FORGE_MID"), ("U7", "8", "DOSE_PULSE")], {"DOSE_PULSE", "WITNESS_OUT"}),
+    # one gate: the MCU on an input of the flip-flop unit whose Q is DOSE_PULSE (U33B's ~CLR)
+    ("MCU on the DOSE_PULSE flip-flop's clear",
+     [("U56", "22", "DOSE_PULSE_RESET_N")], {"DOSE_PULSE", "WITNESS_OUT"}),
+    # the brief's direct case
+    ("MCU pin on STEP", [("U56", "22", "STEP")], {"STEP"}),
+])
+def test_the_netlist_walk_refuses_a_forged_path(tmp_path, name, edits, expect):
+    assert not (FORBIDDEN & _supervisor_reach(parse_netlist(NETLIST)))
+    reach = _supervisor_reach(mutated(tmp_path, *edits))
+    assert expect <= reach, (name, sorted(FORBIDDEN & reach))
+
+
+def test_exactly_one_gnd_to_chassis_connection(net):
+    """Spec Sec.7.2: internal 0 V meets chassis "at a single point through 1 MOhm || 10 nF".
+    A second bond is a ground loop, and the netlist reads as connected either way. The two
+    parts are the published bond pair (bnc_designators, ruling R-L66) at the spec's values."""
+    ties = net.components_bridging("GND", "CHASSIS")
+    assert ties == sorted([bnc_ref("chassis_bond_r"), bnc_ref("chassis_bond_c")]), \
+        f"expected exactly the 1M and the 10nF, got {ties}"
+    assert net.value_of(bnc_ref("chassis_bond_r")) == "1M"
+    assert net.value_of(bnc_ref("chassis_bond_c")) == "10nF"
+
+
+def test_off_the_board_gnd_meets_chassis_only_through_the_pack_feedthroughs(graph):
+    """The netlist above cannot see parts marked `on_board no`, so the same question is put to
+    the sheets: besides the board's pair, GND meets CHASSIS only through the two pack-negative
+    battery-entry feedthroughs -- spec Sec.7.2, Step 9e: "At RF only ... also at the battery
+    entry through the four feedthrough capacitors (4 x 10 nF, case to the wall), with no DC
+    path". Their case is CHASSIS and their through-conductor the pack's negative, which is
+    GND; the other two feedthroughs carry the packs' positives."""
+    both = sorted(r for r, pins in graph.comp_pins.items()
+                  if {"GND", "CHASSIS"} <= {graph.pin_net[(r, p)] for p in pins})
+    off = _off_board()
+    board = sorted(r for r in both if r not in off)
+    assert board == sorted([bnc_ref("chassis_bond_r"), bnc_ref("chassis_bond_c")]), both
+    assert sorted(off[r] for r in both if r in off) == ["4400-093LF (10nF, 10A)"] * 2, both
+
+
+def test_a_second_gnd_chassis_bond_is_seen(tmp_path):
+    """NEGATIVE CONTROL: R20 (DOSE_PULSE's 100k pull-down to GND) moved onto CHASSIS is a
+    third part across GND and CHASSIS."""
+    n = mutated(tmp_path, ("R20", "1", "CHASSIS"))
+    assert len(n.components_bridging("GND", "CHASSIS")) == 3
+
+
+def test_input_optocoupler_series_resistor_is_3k6(net):
+    """Spec Sec.4.1: R18 (3.6 kOhm, 1 % -- ruling R-L66 puts the tolerance in the Value) is
+    the one resistor into U6's LED, and with R17 (100 Ohm, 1 %) it sets the LED current
+    (5 V - 1.2 V) / (3600 + 100) Ohm = 1.03 mA. That current is what keeps wl-sync R203's
+    "high-impedance logic input" premise true, so a larger one silently breaks a
+    justification written on another board.
+
+    The plan wrote this against REWARD_IN, which was the LED's net when the input stage was
+    drawn; since Step 9f (ruling R-L60) the LED is on the cable side behind R18, on
+    RWD_LED_A, and REWARD_IN is the 74HCT14's output on the internal side."""
+    assert net.components_on_net("RWD_LED_A") == sorted([bnc_ref("input_led_r"),
+                                                         bnc_ref("input_opto")])
+    assert net.value_of(bnc_ref("input_opto")) == "TLP291(GB,E)"      # ruling R-L61
+    led_r = net.series_resistor_into("RWD_LED_A")
+    assert led_r == bnc_ref("input_led_r")
+    assert net.value_of(led_r) == "3.6k 1%"
+    series_r = net.series_resistor_into("RWD_IN_L")                   # behind FB1
+    assert net.value_of(series_r) == "100 1%"
+    i_led_ma = (5.0 - 1.2) / (_ohms(net.value_of(led_r)) + _ohms(net.value_of(series_r))) * 1e3
+    assert round(i_led_ma, 2) == 1.03, i_led_ma
+
+
+def test_the_led_resistor_value_is_read(tmp_path):
+    """NEGATIVE CONTROL (the brief's): 3.6k -> 360R is refused."""
+    n = mutated(tmp_path, values=[(bnc_ref("input_led_r"), "360R")])
+    assert n.value_of(n.series_resistor_into("RWD_LED_A")) != "3.6k 1%"
+
+
+PANEL = {
+    # panel net: (its series resistor, that resistor's value, the clamps behind it) --
+    # spec Sec.4.1 (input: R17 100 Ohm 1 %, D4 BAT54 + TVS1 CDSOD323-T08L, ruling R-L62) and
+    # Sec.2.2 / Sec.14 (witness: R23 100 Ohm, D5 BAT54 + TVS2 CDSOD323-T08L).
+    "RWD_IN_BNC": ("input_series_r", "100 1%", ("input_clamp_d", "input_tvs")),
+    "WITNESS_BNC": ("output_series_r", "100", ("output_clamp_d", "output_tvs")),
+}
+
+
+@pytest.mark.parametrize("panel", sorted(PANEL))
+def test_every_panel_net_has_series_resistance_and_a_clamp(net, panel):
+    """"Series R plus clamp is this lab's panel convention" (spec Sec.4.1): from the BNC's
+    centre pin the line meets a resistor before any semiconductor, and a clamp sits behind it."""
+    role_r, value, clamps = PANEL[panel]
+    assert net.has_series_resistor(panel), panel
+    assert net.has_clamp_diode(panel), panel
+    assert net.value_of(bnc_ref(role_r)) == value
+    for role in clamps:
+        assert {"BAT54,215", "CDSOD323-T08L"} >= {net.value_of(bnc_ref(role))}
+
+
+def test_the_panel_nets_are_every_bnc_centre(net):
+    """The panel test above covers every BNC: each coaxial connector's centre pin is on one of
+    PANEL's nets, and its shell on CHASSIS (spec Sec.7.2)."""
+    centres = set()
+    for role in ("input_bnc", "output_bnc"):
+        centres |= net.nets_on_component(bnc_ref(role)) - {"CHASSIS"}
+    assert centres == set(PANEL)
+    coax = [r for r, v in net.components() if "BNC" in v]
+    assert sorted(coax) == sorted([bnc_ref("input_bnc"), bnc_ref("output_bnc")]), coax
+
+
+@pytest.mark.parametrize("panel,edits,check", [
+    # the clamp moved ahead of the series resistor: there is still a resistor on the line
+    # (R18, to the LED), so only "meets a resistor BEFORE any semiconductor" can see it
+    ("RWD_IN_BNC", [("D4", "3", "RWD_IN_L")], "has_series_resistor"),
+    ("WITNESS_BNC", [("D5", "3", "WITNESS_L")], "has_series_resistor"),
+    # the series resistor shorted (0 Ohm in its place): RWD_IN_PROT's parts join RWD_IN_L.
+    # R18 still leads on to the LED, so again only "before any semiconductor" sees it.
+    ("RWD_IN_BNC", [("R17", "2", "RWD_IN_L"), ("D4", "3", "RWD_IN_L"), ("TVS1", "1", "RWD_IN_L"),
+                    ("R18", "1", "RWD_IN_L")], "has_series_resistor"),
+    # the series resistor removed: nothing but the ferrite between the BNC and the line
+    ("RWD_IN_BNC", [("R17", "1", "R17_REMOVED_1"), ("R17", "2", "R17_REMOVED_2"),
+                    ("FB1", "2", "RWD_IN_PROT")], "has_series_resistor"),
+    # both clamps lifted off the line
+    ("RWD_IN_BNC", [("D4", "3", "LIFTED_1"), ("TVS1", "1", "LIFTED_2")], "has_clamp_diode"),
+    ("WITNESS_BNC", [("D5", "3", "LIFTED_1"), ("TVS2", "1", "LIFTED_2")], "has_clamp_diode"),
+])
+def test_the_panel_checks_see_a_broken_panel(tmp_path, net, panel, edits, check):
+    assert getattr(net, check)(panel)
+    assert not getattr(mutated(tmp_path, *edits), check)(panel), (panel, edits)
+
+
+def test_no_switching_regulator_anywhere(net):
+    """Global Constraint (plan; spec Sec.5 "Battery -> LDOs -> logic; battery -> linear current
+    sources -> motor", Sec.7.5 SW-001 since Step 9e / R-L55(c): no switcher in the box at all).
+    The plan's part-number denylist, and the structural half a denylist cannot give: no
+    inductor, the energy store every buck and boost needs (ferrite beads are FB, not L)."""
+    banned = ("TPS6", "LM257", "MP15", "TMC2", "TMC5", "A4988", "DRV88")
+    for ref, value in net.components():
+        assert not value.upper().startswith(banned), f"{ref} = {value}"
+    inductors = [r for r, _v in net.components() if re.fullmatch(r"L\d+", r)]
+    assert not inductors, inductors

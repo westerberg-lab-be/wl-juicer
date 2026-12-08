@@ -150,8 +150,11 @@ status:
     is two new Sec.12 rows on the one assembled board. An empty slot now reads up to about
     1.55 V on packs= at the box's 66 C rating from data-sheet maxima, so its fix round 1
     (ruling R-L76) raised the reader's no-pack threshold from 1.00 V to 3.00 V, an interface
-    change wl-xcon must adopt; a pack in operation (>= 6.4 V) reads >= 6.03 V. No PCB layout
-    yet, nothing ordered, nothing built.
+    change wl-xcon must adopt; a pack in operation (>= 6.4 V) reads >= 6.03 V. Main-plan Task 10
+    holds the exported netlist to the sheets and pins the contract nets, the supervisor's
+    reachability, the single GND-CHASSIS bond, the input LED resistor and the panel clamps
+    there; its first EMC pass found the analyzer's ground, decoupling and I/O rules need the
+    PCB, so they wait for layout. No PCB layout yet, nothing ordered, nothing built.
   next: >-
     Task 12's placement, now that Step 9m has settled U4/U5 (LTC4414), then the PCBWay order;
     the owner may still take R15/R16's function out for the lower plate-short peak by fitting
@@ -163,8 +166,7 @@ status:
     in-flight test, Step 8e's circuit task, 8c, 8d, 1-8 and 9. The first assembled board's
     stop-ring and supply measurements gate ordering more. Then a pass that replaces
     the generators' stale line-number citations with symbol names (about one in four
-    is wrong, and predates Step 9e), then netlist contract
-    tests, BOM lock and its human sign-off gate, then layout. Alongside it,
+    is wrong, and predates Step 9e), then BOM lock and its human sign-off gate, then layout. Alongside it,
     depending on none of it, the optional mass module: Track M-1's software is
     complete -- output codec (M1), staircase estimator (M2), the decode-to-fit
     seam (M2a, wl_juicer/mass_session.py) and 2 g of valid headroom below zero
