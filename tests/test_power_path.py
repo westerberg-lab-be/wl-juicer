@@ -256,6 +256,10 @@ def test_the_spice_bench_takes_its_values_from_the_sheet(graph, props):
 #     and x10 hot (no hot figure is published).
 #   STM32G030 PA1/PA7 (the divider's tap): Ilkg +-70 nA, "All except FT_e", 0 < VIN <= VDDIO1
 #     (DS12991 Rev 6 Table 48; PA1 is FT_ea with its booster left disabled, firmware plan).
+#     Table 48's footnote puts the whole product's pad leakage at 10 uA + n x Ilkg(max); were
+#     all 10 uA at PA1/PA7 it would add 0.30 V (10 uA x 7.5k x 4), the hot case 1.85 V, 1.15 V
+#     under 3.00 V, still past THRESHOLD_MARGIN_V (re-review 1, N-3). Not added: it is a sum over
+#     every pad, not a figure for one.
 EMPTY_SLOT_SOURCES_UA = {25: {"LTC4414 VIN": 10.0, "IDSS": 1.0, "IGSS": 0.1},
                          66: {"LTC4414 VIN": 20.0, "IDSS": 15.0, "IGSS": 1.0}}
 MCU_ILKG_UA = 0.07
@@ -276,6 +280,10 @@ READ_ABS_MV = 6.5 * 3503 / 4096 * 4 + 3.6
 # publishes a cut-off (spec Sec.5.4), so no pack's own protection is used here.
 EMPTY_PACK_V = 6.4
 LIVE_PACK_FLOOR_V = min(EMPTY_PACK_V, VBAT_OFF_MV / 1000)
+# Why 1 V (re-review 1, N-4): it must absorb the largest single term the budget does not
+# model -- ILEAK at 3 x its 25 C maximum rather than 2 x (+0.42 V hot), or the whole of
+# DS12991's 10 uA pad-leakage footnote at one tap (+0.30 V) -- with room for a second of that
+# size, and still leave the live side (a 6.4 V pack, >= 6.03 V) clear by the same amount.
 THRESHOLD_MARGIN_V = 1.0
 _THRESHOLD_RE = re.compile(r"[Aa] pack figure below (\d\.\d\d) V\s+means no")
 
