@@ -694,7 +694,11 @@ def raw_measures(d, t0, tstop, extra=""):
 
 OFF_I = 0.1        # A: the shorted pack's FET current counts as off below this,
 OFF_VGS = -1.5     # V: its VGS as off above the data sheets' tG(OFF) threshold (4412hvfs,
-                   #    4414fc, 4416fa p.3: "VGS > -1.5V"),
+                   #    4414fc, 4416fa p.3: "VGS > -1.5V"). This is the controllers' test
+                   #    point, not the SiRA01DP's: its VGS(th) is -1.0 to -2.2 V (Vishay 75510
+                   #    p.2), so OFF_VGS alone does not prove the channel off. OFF_I carries the
+                   #    rule (final re-review N-2: the 10 nH LTC4414 hold starts at -1.499 V,
+                   #    and counts because the current is already under 0.1 A).
 OFF_HOLD = 5e-6    # s: both held together from then to the end of the run
 
 
