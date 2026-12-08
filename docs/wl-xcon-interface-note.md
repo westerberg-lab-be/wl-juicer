@@ -152,7 +152,8 @@ JUICER seq=1042 armed=0 why=battery vbat=6.68 packs=6.71,0.21 revs=12873,unsaved
   definition, so it is an interface change this note carries). Each pack is read at its fused
   node, upstream of the ideal-diode OR, and filtered exactly as `vbat` is. Nothing decides ARM on
   them: `battery` and ARM follow `vbat`, the ORed rail. **A pack figure below 1.00 V means no
-  pack or a blown fuse.** Up to about 0.3 V from LTC4412/FET leakage is expected there, so test
+  pack or a blown fuse.** Up to about 0.6 V from LTC4414/FET leakage is expected there (0.3 V
+  before the board's ideal-diode controllers changed from the LTC4412HV, Step 9m), so test
   the threshold, never `== 0.00`. The pack not supplying reads its open-circuit voltage, the one
   supplying reads loaded.
 - **`revs`** counts every revolution the head is commanded to make, PRIME and PURGE included

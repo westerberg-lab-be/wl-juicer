@@ -1114,7 +1114,8 @@ rise is not known (§14; §12 measures it).
 
 **The whole box contains no switching regulator.** Battery → LDOs → logic; battery → linear
 current sources → motor. Since Step 9e there is no charger on board at all: the packs are
-charged off the box (§7.3), and the per-pack ideal-diode controllers (LTC4412HV) are linear,
+charged off the box (§7.3), and the per-pack ideal-diode controllers (LTC4414 since Step 9m,
+ruling R-L75; LTC4412HV before) are linear,
 with no charge pump and no oscillator. This is `wl-shook`'s all-analog reasoning applied to a
 device with far more to gain from it.
 
@@ -1316,7 +1317,8 @@ RDS(on) adds about 6 %, ~4 mV across the two FETs, and the fuse ~1 mV.
 **Step 9g (ruling R-L63): 135 mV is KEPT AS A BOUND.** The SiRA01DP (fix round 1, R-L67)
 gives 0.664 A × 0.150 Ω ≈ **100 mV** under the same conditions (the SiR167DP, 101 mV), so every
 threshold below, and firmware's budget built on 135 mV, stand unchanged and now carry ~35 mV in
-hand. (While the LTC4412HV regulates its FET's drop to VFR, ~20 mV, below about 2 A, the ideal
+hand. (While the controller regulates its FET's drop to VFR, ~20 mV — 10–32 mV for the LTC4412HV
+and for the LTC4414 that replaced it at Step 9m, 4414fc p.2 — below about 2 A, the ideal
 diode adds even less than 8.2 mΩ × ΔI.) RDS(on) did not choose the FET: the plate short did
 (§7.3). The
 firmware model's 35 mΩ per FET (`wl_juicer/supervisor.py`, `tests/supervisor_board.py`) is the
@@ -2681,12 +2683,13 @@ are charged off the box. Each pack conductor enters through its own feedthrough 
 enclosure wall (CTS Tusonix 4400-093LF, 10 nF, 10 A, case bonded to the wall), lands on a JST VH
 connector, passes a 3 A MINI blade fuse (Littelfuse 0297003.WXNV, 1000 A interrupting rating at
 32 VDC), and is ORed onto the board rail by a linear ideal-diode controller and P-FET per pack
-(ADI LTC4412HV; Vishay SiRA01DP since Step 9g fix round 1, SiR167DP in round 0, SI4435DDY at
-Step 9e). A pack can be swapped
+(ADI LTC4414 since Step 9m, ruling R-L75, the LTC4412HV from Step 9e until then; Vishay SiRA01DP
+since Step 9g fix round 1, SiR167DP in round 0, SI4435DDY at Step 9e). A pack can be swapped
 while the other runs the box.
 
 **Step 9g (ruling R-L63): the power path is hardened against three defects the power-path
-verification found** (`hardware/spice/power_path.py` re-runs each, BEFORE and AFTER;
+verification found** (the bullets below are the Step 9g design, whose controller was the
+LTC4412HV; Step 9m's change of controller follows them) (`hardware/spice/power_path.py` re-runs each, BEFORE and AFTER;
 `tests/test_power_path.py` checks the topology by role, `tests/test_spice_power_path.py` the
 waveforms):
 
@@ -2782,7 +2785,8 @@ waveforms):
   higher of its own input and VS (4416fa p.6; a healthy other pack on V1 does not power
   channel 2). So each needs VCELL above its own minimum — 3.0 V (4414fc p.2), 3.6 V (4416fa
   p.2, "V1, V2 and/or VS") — and the LTC4416 serves both packs from one MSOP-10. §14 states
-  the controller change as a recommendation with its costs; it is not made here.
+  the controller change as a recommendation with its costs; it is not made here. **It was made
+  at Step 9m (ruling R-L75), below.**
 - **A 1 kΩ in series from each LTC4412HV GATE (`PACK_x_GATE`) to its FET's gate
   (`PACK_x_FET_G`)** (R15, R16; fix round 1, R-L67 (2), review 1 I-5). In the plate short the
   FET's gate charge drags the GATE pin below its −0.3 V absolute minimum while VCELL is below
@@ -2791,6 +2795,7 @@ waveforms):
   It cannot hold the voltage (the pin still reaches −0.6 V), and it lengthens that slow-corner
   feed from 31 to 41 µs and lowers the slow-corner VCELL minimum from 2.26 to 2.15 V (0.2 µH);
   the typ and fast corners, the peak, hot-plug and dose-end do not move (§14 has the table).
+  **Kept at Step 9m** with the LTC4414, which does not need it for that reason (below).
 - **A surge Schottky, onsemi MBRS540T3G (40 V, 5 A, IFSM 190 A, SMC; MBRS540T3/D Rev. 13),
   from GND (anode) to each fused PACK_x (cathode).** When the ideal-diode FET turns off, the
   lead's current now has a path; at 2 µH PACK_x rang to −14.5 V (past the LTC4412HV's −14 V
@@ -2806,6 +2811,78 @@ gate resistors; so later sheets renumber against 4f3ed4a: interface R14–R20 �
 C29–C30 → C31–C32, D2–D3 → D4–D5; sequencer R21–R57 → R24–R60, C31–C79 → C33–C81, D4–D6 →
 D6–D8; drive R58–R85 → R61–R88, C80–C90 → C82–C92, D7 → D9; sensors R86–R112 → R89–R115,
 C91–C101 → C93–C103, D8–D9 → D10–D11. Other prefixes do not move.
+
+**Step 9m (ruling R-L75, the owner, 2026-12-08): U4 and U5 are ADI LTC4414s, in place of the
+LTC4412HVs.** Why: on the Step 9g bench a plate short on the supplying pack takes VCELL below the
+LTC4412HV's 2.5 V operating range — 2.27 V on ADI's own model, 1.98 V at the behavioural slow
+corner — and drags its GATE pin past its −0.3 V absolute minimum, so the event's outcome rested
+on what two models do outside the data sheet (§14). ADI's LTC4414 model turns the shorted pack's
+FET off with VCELL ≥ 5.70 V and its GATE pin ≥ +3.9 V in every counted run (above; §14). Every
+figure here is from ADI's LTC4414 data sheet, `4414fc` (Rev C), the revision DigiKey's listing
+links:
+
+- **The part: LTC4414IMS8#TRPBF** (I grade, −40 to 125 °C; MS8, 8-lead MSOP, no exposed pad;
+  4414fc p.2). DigiKey 2026-12-08: Active, 6,057 in stock, US$7.57 at 1 (cut tape
+  LTC4414IMS8#TRPBFCT-ND); the E grade (LTC4414EMS8#TRPBF, −40 to 85 °C, 4,780) is the
+  fallback. PCBWay's turnkey assembly sources it by this MPN.
+- **Symbol and footprint are this project's own** (KiCad's library has the LTC4412 but not the
+  LTC4414): `wl-juicer:LTC4414` (`hardware/gen/gen_wl_juicer_lib.py`; pins from p.2's MS8
+  pinout, 1 STAT, 2 CTL, 3 GND, 4 NC, 5 NC, 6 SENSE, 7 VIN, 8 GATE, electrical types as KiCad
+  types the LTC4412's) on `wl-juicer:MSOP-8_3x3mm_P0.65mm_ADI-MS8`
+  (`gen_wl_juicer_footprints.py`), drawn from p.12's recommended solder pad layout (LTC DWG
+  05-08-1660): pads 0.89 × 0.42 mm at 0.65 mm pitch, 5.23 mm across their outer ends, 3.45 mm
+  between their inner ends.
+- **Wired as 4414fc's Figure 5, "Dual Battery Load Sharing" (p.11), one per pack:** VIN = the
+  fused pack (`PACK_x`), SENSE = `VCELL`, GATE = `PACK_x_GATE`, GND to GND. **CTL is tied to
+  GND**, as Figure 5 ties it: low leaves the part in automatic ideal-diode operation, high would
+  force the FET off (p.5); its 3.5 µA internal pull-down would hold an open pin low too (p.8),
+  but the sheet does not rely on it. **STAT is left open:** an open-drain output (p.5) that sinks
+  only in reverse turn-off or with CTL high; Figure 5 pulls it up only to show which pack
+  supplies, which nothing on this board reads, and open it draws nothing (IS(OFF) ±1 µA, p.3).
+  **Pins 4 and 5 are NC** (p.2; p.5 gives them no function) and carry no-connect flags. The
+  100 nF VIN bypass on each `PACK_x` stays (p.5 and p.7: 0.1–10 µF "if needed").
+- **R15/R16 (1 kΩ) are kept.** They were fitted because the LTC4412HV's GATE pin was dragged
+  below ground; the LTC4414's is not (≥ +3.9 V with them, ≥ +4.3 V without). They stay because
+  every LTC4414 run but three has them — 11 of the 14 counted plate shorts, switch-on, hot-plug
+  and the 0.26 V dose-end — so they are the circuit the evidence describes; because in forward
+  regulation they drop at most 0.5 V (IG(SNK) ≤ 500 µA) or 25 mV (IG(SRC) ≤ 25 µA, p.3)
+  against an 8–9 V clamp; and because removing them would renumber every later sheet's
+  resistors by −2 (R17 onward, cited across the firmware and the sibling repositories' notes).
+  What they cost, from the three runs without them: a higher reverse peak and a longer feed —
+  65.2 against 48.7 A and 5.9 against 4.1 µs above 1 A at 0.1 µH, 33.4 against 19.2 A at
+  0.5 µH, 13.9 against 7.4 A at 2 µH — all inside the 100 A held for the SiRA01DP, with Q5's
+  junction ≤ 68.3 °C from 66 °C either way, and VCELL 5.80 against 5.82 V. Taking them out for
+  the lower peak remains open to the owner (§14).
+- **Quiescent current: 31 µA typ / 60 µA max per controller in forward regulation at VIN 3.6 V
+  (IQFL), 36 / 61 µA at 36 V (IQFH; 4414fc p.2)**, against the LTC4412HV's 11 / 19 µA
+  (4412hvfs p.2). Drawn whenever a pack is seated, box ON or OFF: both controllers sit upstream
+  of SW1 and Q1 and run from the higher of VIN and SENSE (p.6), so with both packs seated the
+  supplying pack carries up to ~0.12 mA for the two, beside each pack's own 211 µA sense string
+  (`gen_juicer_sensors.py`). Against the box's 0.88 A worst-case average (§7.4) it changes no
+  runtime figure; a box stored OFF with packs seated loses ~0.33 mA (~8 mAh a day) from the
+  supplying pack, so packs come off the box between sessions, as they must for charging anyway.
+- **An empty slot reads higher on `packs=`.** With a pack absent (or its fuse open), current
+  leaks onto `PACK_x` through the controller's VIN pin (ILEAK −10 µA worst, −1 typ, at 25 °C
+  with SENSE at 28 V; 4414fc p.2, against the LTC4412HV's −3 µA, 4412hvfs p.2) and the FET's
+  IDSS (≤ 1 µA at 25 °C, 15 µA at 70 °C and −30 V; Vishay 75510 p.2), into the ~40 kΩ sense
+  string: (10 + 1–5) µA × 40 kΩ ≈ **up to about 0.6 V**, where the Step 9e estimate was
+  0.3 V. The contract stands — **below 1.00 V means no pack or a blown fuse** — and the margin
+  to it shrinks from ~0.7 V to ~0.4 V; §12's `packs=` row measures it.
+- **What the bench could not show** (§14): ADI's LTC4414 model stops where pack A's controller
+  starts to conduct after a plate short, and two LTC4414s sharing find no operating point. So
+  pack A's takeover and two packs sharing are unsimulated with the LTC4414; §12 has a row for
+  each on the one assembled board. During a takeover pack A's FET body diode conducts whatever
+  its controller does, so VCELL's floor is pack A's 6.0 V less the SiRA01DP's VSD (−1.1 V max at
+  −5 A, Vishay 75510 p.2) and ~0.15 V of fuse and lead: **about 4.75 V**, still far above the
+  LTC4414's 3.0 V minimum.
+- **No reference designator moves.** U4/U5 keep theirs and R15/R16 stay, so no later sheet
+  renumbers. The LTC4414's gate clamp is 8–9 V below the higher of VIN and SENSE (p.3), inside
+  the SiRA01DP's −20 V VGS; its reverse-battery protection is "limited" (p.1), which no longer
+  matters since a reversed pack opens its fuse through the surge Schottky (above).
+
+Datasheet read for Step 9m: ADI LTC4414 `4414fc.pdf` (Rev C;
+https://www.analog.com/media/en/technical-documentation/data-sheets/4414fc.pdf, the same file
+DigiKey's listing links), with Vishay 75510 (S17-1412-Rev. A) for the SiRA01DP's VSD and IDSS.
 
 Datasheets read for these parts (Step 9e): ADI `4412hvfs.pdf`, analog.com, downloaded
 2026-12-06, no revision letter printed (the owner's condition on the LTC4412HV, R-L56 1; its
@@ -3229,9 +3306,11 @@ control.
 | **The dose increment at VBAT, per pack brand (Step 9e review 1, I-2; a MEASUREMENT row)** — on each qualified brand, scope VBAT across a dose, hold to full current, with one pack supplying; record the increment against §5.4's 135 mV (a 25 °C, cold-fuse figure on an assumed 100 mΩ). An increment above 135 mV eats the 16 mV left after the reading's 143.9 mV worst case (at an interior ≤ 40 °C and ≤ 1000 h of VREFINT drift) (`hardware/part-selection.md` §10.6; ruling F-R17) and goes to the owner with `VBAT_OFF_MV` | a known 50 mΩ added in the pack lead must raise it by ≈ 33 mV (0.664 A × 50 mΩ) |
 | **SWIT S-7000F plate (Step 9e)** — contact and lead resistance at 1.5 A, measured wire gauge, insertion cycles, temperature rise | a shunt of known resistance in place of the plate |
 | **OR hot-swap under a dose (Step 9e)** — pull and reseat each pack during doses: VBAT dip, no reset, and steady reverse current into the lower pack < 1 mA (shunt in each lead). **"< 1 mA" is the steady figure: averaged over ≥ 100 ms, taken ≥ 100 ms after the last transient** (Step 9g, R-L63 (d)). A scope on the shunts will also show transients, all expected (`hardware/spice/power_path.py`): **seating a full pack into a box running on a low one**, ~5–6 A back into the low pack for 10–40 µs (its ideal diode's reverse turn-off; 10–20 µs with the SiRA01DP), while the new pack charges VBAT's bulk up to its own voltage through its lead and Q1 at ~16 A peak (Q1 is already fully on; the soft-start acts only at switch-on; fuse I²t 0.005 A²s against 9.4); **at a dose's end**, when the packs differ by ~0.17–0.28 V, up to ~170 mA into the lower pack for up to ~2–3.5 ms while its controller's gate slews (none outside that band); **a hot removal**, no reverse current into the remaining pack (the removed pack's own lead rings to ~1 A as its contact opens). None of these is the < 1 mA figure. **After a plate is rewired, check its polarity before the first insertion** (Step 9g fix round 1, M-6): a reversed pack now opens its fuse through the surge Schottky | jumper one ideal-diode FET's D–S; reverse current must appear |
-| **Plate short with the other pack powering (Step 9e)** — the ideal diode's gate turn-off time, the VBAT dip, neither fuse opens; record whether logic resets (LTC4412HV tG(OFF) is 13/22 µs at 1 nF, not specified at the SiRA01DP's 3.49 nF Ciss). **Run it last, or on a hand-assembled spare** (review 1, M-7): it deliberately takes the LTC4412HV's GATE pin past its absolute maximum, and under the lab's fab standard (5 boards, 1 assembled) the first board is the only assembled one. **Scope the shorted pack's ideal-diode FET current (Step 9g, R-L63 (d))** with a current probe rated ≥ 150 A peak and ≥ 10 MHz on that pack's lead, plus PACK_x, VCELL, that FET's drain–source voltage and its controller's GATE pin (U5's pin side of R16): the bench (SiRA01DP, 1 kΩ gate resistors) predicts **a reverse peak of 58–68 A at 0.2 µH of lead (70–78 A at 0.1 µH, 97 A at 10 nH, 20–32 A at 2 µH), VDS(Q5) at the peak 2–6 V (the FET saturates: VGS only −3.4 to −3.7 V), above 1 A for 8–65 µs, PACK_x ≥ −0.81 V, VCELL ≥ 2.0 V** (ADI's own LTC4412 model, Step 9g round 2: VCELL 2.27 V at 0.5 µH, below 2.5 V for ≤ 5.1 µs on the typical part, then recovers; a slow part is not bounded by any run, so measure the time below 2.5 V rather than expect it; GATE ≥ −1 mV); record the peak, **VDS(Q5) at the peak**, the width, VCELL's minimum **and how long it is below 2.5 V** (this row is the only evidence of what the LTC4412HV does there, §14), **the lead's measured inductance** — the bench's figures hold for ≥ 10 nH, its floor (a shorter loop is not physically available through a plate, a JST VH contact and a fuse, but the measurement is what says so) — and GATE's lowest value (the bench puts it near −0.6 V at the slow corner, past the pin's −0.3 V absolute minimum; §14). **Fail: a peak above 100 A (the SiRA01DP's 150 A IDM / 1.5), PACK_x below −2 V, or a fuse that opens** (a fuse that opens means the event latched instead of recovering, §14) | none safe for this row; record the dip only |
+| **Plate short with the other pack powering (Step 9e; controller LTC4414 since Step 9m, R-L75)** — the ideal diode's gate turn-off time, the VBAT dip, neither fuse opens; record whether logic resets (LTC4414 tG(OFF) ≤ 20 µs into 17 nF, 4414fc p.3; the SiRA01DP's Ciss is 3.49 nF). **Run it last, or on a hand-assembled spare** (review 1, M-7): it drives up to ~94 A back through the FETs, and under the lab's fab standard (5 boards, 1 assembled) the first board is the only assembled one. **With the LTC4414 (ADI's model, 1 kΩ gate resistors, Step 9g round 2): reverse peak ≤ 94 A at 10 nH, 65 A at 0.1 µH, 52 A at 0.2 µH, 33 A at 0.5 µH, 14 A at 2 µH; above 1 A for 4–32 µs; VCELL ≥ 5.7 V through the turn-off; GATE ≥ +3.9 V; then pack A takes over — unsimulated, the next row.** Fail, in addition to the three below: VCELL below 3.0 V (the LTC4414's minimum, 4414fc p.2). The figures that follow are the Step 9g bench's, for the LTC4412HV this row was written for and the behavioural model; they stay as the record of why the controller changed (§7.3, §14). **Scope the shorted pack's ideal-diode FET current (Step 9g, R-L63 (d))** with a current probe rated ≥ 150 A peak and ≥ 10 MHz on that pack's lead, plus PACK_x, VCELL, that FET's drain–source voltage and its controller's GATE pin (U5's pin side of R16): the bench (SiRA01DP, 1 kΩ gate resistors) predicts **a reverse peak of 58–68 A at 0.2 µH of lead (70–78 A at 0.1 µH, 97 A at 10 nH, 20–32 A at 2 µH), VDS(Q5) at the peak 2–6 V (the FET saturates: VGS only −3.4 to −3.7 V), above 1 A for 8–65 µs, PACK_x ≥ −0.81 V, VCELL ≥ 2.0 V** (ADI's own LTC4412 model, Step 9g round 2: VCELL 2.27 V at 0.5 µH, below 2.5 V for ≤ 5.1 µs on the typical part, then recovers; a slow part is not bounded by any run, so measure the time below 2.5 V rather than expect it; GATE ≥ −1 mV); record the peak, **VDS(Q5) at the peak**, the width, VCELL's minimum **and how long it is below 2.5 V** (this row is the only evidence of what the LTC4412HV does there, §14), **the lead's measured inductance** — the bench's figures hold for ≥ 10 nH, its floor (a shorter loop is not physically available through a plate, a JST VH contact and a fuse, but the measurement is what says so) — and GATE's lowest value (the bench puts it near −0.6 V at the slow corner, past the pin's −0.3 V absolute minimum; §14). **Fail: a peak above 100 A (the SiRA01DP's 150 A IDM / 1.5), PACK_x below −2 V, or a fuse that opens** (a fuse that opens means the event latched instead of recovering, §14) | none safe for this row; record the dip only |
 | **Thermal, lid closed (Step 9e)** — VREF forced full (HOLD_G to GND) for 2 h at lab ambient; the pass devices' tab temperature must give Tj ≤ 125 °C (§5), and the enclosure's interior rise is recorded. **The interior temperature at the MCU and the VBAT string feeds back into the VBAT budget** (Task 8 review 1, I-2; ruling F-R18): `hardware/part-selection.md` §10.6 holds at ≤ 40 °C. If the measured interior exceeds 40 °C, recompute §10.6's temperature terms (VREFINT tempco, the string's TCR, the warm FETs and fuse) at the measured figure and take the result to the owner with `VBAT_OFF_MV` (the review's re-run: E = 152.3 mV at 60 °C, 155.8 mV at 66 °C, before the FETs' own growth above 40 °C). The MCU's supported range is **0–85 °C** (§4.3): a measured interior outside it is outside the design, whatever this row's other figures say | a hold run must come out about 0.7 W × 20.3 K/W cooler |
-| **`packs=` against a meter (Step 9e)** — three voltages per channel; within the VBAT string's own tolerance. Below 1.00 V means no pack or a blown fuse; up to about 0.3 V from LTC4412/FET leakage is expected | pull pack B; it must read < 1.00 |
+| **Pack A's takeover after a plate short, LTC4414 (Step 9m, R-L75)** — run with the plate-short row, on the one assembled board: pack A at ~6.0 V, pack B supplying at 8.45 V, short pack B's plate, and scope VCELL, VBAT, pack A's lead current (shunt) and U4's GATE (pin side of R15) from the short until pack A carries the box. ADI's LTC4414 model stops where pack A's controller starts to conduct, so this is unsimulated. **Expected: VCELL ≥ ~4.75 V** — pack A's 6.0 V less its SiRA01DP's body diode (VSD ≤ 1.1 V at −5 A, Vishay 75510 p.2) and ~0.15 V of fuse and lead — then rising to pack A's voltage as U4 enhances Q2; record VCELL's minimum, the time to steady state and whether logic resets. **Fail: VCELL below 3.0 V (the LTC4414's minimum, 4414fc p.2) or a fuse that opens.** A minimum between 3.0 V and 4.75 V is not the body-diode floor: record it and take it to the owner | short pack B's plate with pack A unseated: VCELL must collapse (no supply), so the measurement can see a takeover that does not happen |
+| **Two packs sharing, LTC4414 (Step 9m, R-L75)** — both packs seated within ~20 mV of each other, at hold and at dose current: record each lead's current (shunts), VCELL, and both GATE pins for ≥ 1 s at each load. Both controllers regulate (4414fc Figure 5, p.11), so the load should split by the two leads' resistance, with no oscillation on GATE or VCELL. ADI's models of two LTC4414s sharing find no operating point, so this is unsimulated. **Fail: a sustained oscillation on either GATE pin or on VCELL, or either lead's current reversing (into a pack) by more than the < 1 mA steady figure of the hot-swap row** | pull one pack mid-dose: its lead current must fall to zero and the other's carry the whole load |
+| **`packs=` against a meter (Step 9e)** — three voltages per channel; within the VBAT string's own tolerance. Below 1.00 V means no pack or a blown fuse; up to about 0.6 V from LTC4414/FET leakage is expected (Step 9m; 0.3 V with the LTC4412HV, §7.3); record an empty slot's figure, warm and cold | pull pack B; it must read < 1.00 |
 | **Runtime, two packs, worst-case profile (Step 9e)** — §7.4's 2 × C_usable / 0.88 A | — the measured Ah of row 2 must predict it |
 | **Rig noise floor, pump cycling vs. idle** | — see §14 |
 
@@ -3280,7 +3359,7 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 | Input optocoupler, isolated output, clamps | ~8 |
 | 2 × NP-F L-series 2S packs, port-less, any qualified vendor (third-party US$23–62 each, battery pass 4) + an off-box NP-F charger (price unresolved) | ~50–125 + charger |
 | 2 × SWIT S-7000F NP-F plate (~US$28 each, retailer listing) | ~55 |
-| Battery entry: 4 × feedthrough (US$12.76), 2 × fuse + holder (US$1.51), 2 × LTC4412HV (US$7.11), 2 × SI4435DDY (US$1.21); DigiKey, 2026-12-06. **Step 9g:** the three FETs are now SiRA01DP (US$2.46 each, DigiKey 2026-12-07; round 0's SiR167DP was US$1.91), plus 2 × MBRS540T3G (US$1.06), Q1's soft-start (100 kΩ, 100 nF, 10 nF; ~US$0.42) and 2 × 1 kΩ gate resistors (US$0.10); qty 1 (`hardware/part-selection.md` §12) | ~US$71 (Step 9e) + ~US$8 (Step 9g) |
+| Battery entry: 4 × feedthrough (US$12.76), 2 × fuse + holder (US$1.51), 2 × LTC4412HV (US$7.11), 2 × SI4435DDY (US$1.21); DigiKey, 2026-12-06. **Step 9m:** the controllers are now 2 × LTC4414IMS8#TRPBF (US$7.57 each at 1, DigiKey 2026-12-08). **Step 9g:** the three FETs are now SiRA01DP (US$2.46 each, DigiKey 2026-12-07; round 0's SiR167DP was US$1.91), plus 2 × MBRS540T3G (US$1.06), Q1's soft-start (100 kΩ, 100 nF, 10 nF; ~US$0.42) and 2 × 1 kΩ gate resistors (US$0.10); qty 1 (`hardware/part-selection.md` §12) | ~US$71 (Step 9e) + ~US$8 (Step 9g), + ≤ ~US$8 (Step 9m) |
 | LDOs, passives, misc | ~30 |
 | 2 × BNC (Amphenol RF 112404), panel parts, 2 × SS union, tubing | ~55 |
 | 4-layer PCB, 5 off | ~30 |
@@ -3394,7 +3473,9 @@ Included because a spec that lists only its strengths is itself a check that can
     Ta_inside ≤ 66 °C at 2.9 W continuous (§5).
   - **The battery-entry feedthroughs put 4 × 10 nF from 0 V to chassis** at RF, 50 nF with
     the single-point reference's 10 nF, 5× what it alone gave (§7.2): an open EMC question for the layout review.
-  - **A plate short with the other pack powering** is fed for the LTC4412HV's reverse turn-off
+  - **A plate short with the other pack powering** (Step 9m: the controller is now the LTC4414,
+    ruling R-L75; the text from here to the recommendation below is the Step 9g record, for the
+    LTC4412HV, and why it was replaced) is fed for the LTC4412HV's reverse turn-off
     (13/22 µs at 1 nF; not specified at the SiRA01DP's 3.49 nF): VBAT may dip and reset the
     logic, in the safe direction (ARM withdrawn). §12 records it. **Step 9g (R-L63, and fix
     round 1, R-L67):** the reverse peak (≤ 97 A simulated at 10 nH of lead) is inside the
@@ -3469,7 +3550,8 @@ Included because a spec that lists only its strengths is itself a check that can
       and the recovery is in both; but below 2.5 V both are models of what 4412hvfs does not
       document. **The residual does not close on a document; it stays, with §12's plate-short
       row, run last on the one assembled board (M-7).**
-    - **Recommended, not made: the LTC4414 for U4 and U5.** On the same bench ADI's LTC4414
+    - **Recommended at Step 9g round 2; made at Step 9m (ruling R-L75): the LTC4414 for U4 and
+      U5.** On the same bench ADI's LTC4414
       turns the shorted pack's FET off 6–37 µs after the short with VCELL never below 5.70 V
       to that point — ≥ 2.7 V inside its 3.0 V minimum — in 14 of its 18 plate-short runs
       (every inductance of the typical part, 0.1–2 µH of the gate-loaded stand-in, three
@@ -3501,6 +3583,21 @@ Included because a spec that lists only its strengths is itself a check that can
       R15/R16 become optional (with the LTC4414 the GATE pin never falls below +3.9 V, and the
       counted runs without them reach VCELL 5.82 V). The owner rules on the change before
       Task 12's placement freeze; until then the LTC4412HV and this residual stand.
+      **The owner ruled it on 2026-12-08 (R-L75) and Step 9m made it** (§7.3): U4/U5 are
+      LTC4414IMS8#TRPBF on this project's own symbol and MS8 land, wired as 4414fc's Figure 5;
+      R15/R16 are kept (§7.3 gives the evidence); no reference designator moved. That retires
+      the LTC4412HV residual above — VCELL below the controller's range, its GATE pin past
+      −0.3 V, and the latch question — as a property of this sheet; it stays as the record.
+    - **Step 9m's own residuals (ruling R-L75).** (1) **Pack A's takeover after a plate short
+      and two packs sharing are unsimulated** with the LTC4414 (above); the takeover's expected
+      floor is ~4.75 V on pack A's body diode. §12 has a row for each, on the one assembled
+      board. (2) **An empty slot reads up to ~0.6 V on `packs=`** (ILEAK 10 µA and IDSS into
+      the 40 kΩ string; it was ~0.3 V), inside the "below 1.00 V" contract with ~0.4 V to
+      spare; 4414fc gives ILEAK at 25 °C only (p.2), so a hot figure is §12's to record. (3)
+      **The controllers draw up to ~0.12 mA together whenever a pack is seated, box OFF
+      included** (31/60 µA each, against 11/19 µA): packs come off the box between sessions.
+      (4) **R15/R16 cost reverse peak** with the LTC4414 (65 against 49 A at 0.1 µH; §7.3);
+      the owner may remove them, at a −2 renumbering of every later resistor.
   - **Whether an NP-F pack's charge-overcurrent protection trips on a hot-plug's reverse
     pulse is unknown** (Step 9g, R-L63 (e)): seating a full pack into a box running on a low
     one drives ~5–6 A back into the low pack for ~20–64 µs (bench 20–40 µs; the verification

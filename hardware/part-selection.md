@@ -1270,7 +1270,8 @@ each FET conducts the peak, current can crowd into hot spots, so the margin to 1
   LTC4412's class bounds the first microsecond (4412hvfs p.8, "Protection"; review 1, M-1);
   ADI's LTC4414 and LTC4416 data sheets could not be fetched from this network in round 0,
   and the owner is fetching them for round 2 (the bench's CONTROLLERS hook takes their
-  models).
+  models). Round 2 ran them; **Step 9m (ruling R-L75) replaced the LTC4412HV with the LTC4414**,
+  §12.6.
 
 ### 12.2 The surge Schottkys: onsemi MBRS540T3G (one from GND to each fused PACK_x)
 
@@ -1282,14 +1283,14 @@ each FET conducts the peak, current can crowd into hot spots, so the margin to 1
   the 25 °C Figure 2 maximum curve and the table's 0.50 V at 5 A (stated in the bench).
 - Duty here: at most 21.5 A (1 µH, fast corner) and 0.40 mC per plate short, against 190 A for
   a ~8.3 ms half-sine; PACK_x stays ≥ −0.80 V against the LTC4412HV's −14 V VIN minimum (it
-  reached −14.5 V at 2 µH without it).
+  reached −14.5 V at 2 µH without it); the LTC4414's VIN minimum is the same −14 V (4414fc p.2).
 - Leakage (review 1, M-5): ~60 µA per diode at 8.4 V and 25 °C, but ~0.5–0.7 mA at the
   66 °C interior and ~4–5 mA at 100 °C (Figure 4), against the 40 kΩ PACK_x_SENSE string's
   ~210 µA. It loads the pack, not the reading (the string reads PACK_x itself): a drain only
   while the box is warm, which is while it runs (the 0.7 A hold dwarfs it). An empty slot's
   PACK_x is held nearer 0 V by it, so the < 1.00 V empty-slot reading only gains.
-- Placement (review 1, M-5; main plan Task 12): at its pack node, beside its LTC4412HV's VIN
-  and the FET's drain, with the shortest GND return the layout allows. The bench models it
+- Placement (review 1, M-5; main plan Task 12): at its pack node, beside its controller's VIN
+  (U4/U5 pin 7, the LTC4414 since Step 9m) and the FET's drain, with the shortest GND return the layout allows. The bench models it
   with no inductance, so the −0.81 V PACK_x figure assumes that.
 - KiCad: stock `Device:D_Schottky` (1 = K, 2 = A) on `Diode_SMD:D_SMC`.
 - DigiKey MBRS540T3GOSCT-ND: **71,977 in stock, Active, US$1.06 (1), US$0.66 (10)**; ×2.
@@ -1307,7 +1308,17 @@ footprints; the MPNs below are examples priced for the cost line, not fixed.
 - Why 50 V: the gate-to-drain cap sees up to VCELL (8.45 V) and, in a plate short, VGS of
   Q1 reaches about −8.3 V; 50 V X7R keeps the DC-bias loss small at 8 V.
 
-### 12.5 The gate resistors: 1 kΩ 0603 from each LTC4412HV GATE to its FET's gate (R15, R16)
+### 12.5 The gate resistors: 1 kΩ 0603 from each controller's GATE to its FET's gate (R15, R16)
+
+**Kept at Step 9m (ruling R-L75), with the LTC4414**, though the reason below was the
+LTC4412HV's and does not arise with it (ADI's LTC4414 model holds GATE ≥ +3.9 V through every
+counted plate short). Kept because every LTC4414 run but three has them, so they are the
+circuit the evidence describes; because in forward regulation they drop ≤ 0.5 V (IG(SNK)
+≤ 500 µA) or ≤ 25 mV (IG(SRC) ≤ 25 µA) against an 8–9 V clamp (4414fc p.3); and because
+removing them renumbers every later resistor by −2. Their cost with the LTC4414, from the
+three runs without them: a higher reverse peak (65.2 against 48.7 A at 0.1 µH) and a longer
+feed (5.9 against 4.1 µs), inside the 100 A held. Parent §7.3 has the figures. What follows is
+the Step 9g record, for the LTC4412HV.
 
 Fix round 1 (ruling R-L67 (2), review 1 I-5). Value `1k` on the house 0603 footprint, like the
 board's other resistors. In a plate short at the controller's slow corner, the FET's gate
@@ -1319,6 +1330,52 @@ LTC4412HV's IG(SRC) (1 µA minimum) and the reverse-current figure are untouched
 1 kΩ × 3.49 nF). Parent §14 has the table with and without it. Dissipation: ≤ 1 mW.
 Example, priced for the cost line: Panasonic ERJ-3EKF1001V, DigiKey P1.00KHCT-ND, 3,685,095 in
 stock, Active, US$0.10 (1); any 1 kΩ 0603 serves.
+
+### 12.6 The ideal-diode controllers: ADI LTC4414IMS8#TRPBF (U4, U5), Step 9m
+
+Ruling R-L75 (the owner, 2026-12-08, after Step 9g round 2) replaced both LTC4412HVs
+(LTC4412HVIS6#TRMPBF, TSOT-23-6, Step 9e) with the LTC4414, which §14 of the parent spec had
+recommended: on ADI's own models the LTC4412 lets VCELL fall below its 2.5 V range in a plate
+short, and the LTC4414 turns the shorted pack's FET off with VCELL ≥ 5.70 V. Why, and the
+figures: parent spec §7.3 and §14.
+
+- Data sheet: ADI LTC4414, `4414fc.pdf` (Rev C),
+  https://www.analog.com/media/en/technical-documentation/data-sheets/4414fc.pdf — the copy in
+  this plan's datasheets folder (not committed: ADI's), the same file DigiKey's listing links.
+  Operating range **3–36 V on VIN and/or SENSE**; VIN −14 to 40 V absolute, SENSE −14 to 40 V,
+  CTL and STAT −0.3 to 40 V, GATE −0.3 V to the higher of VIN and SENSE + 0.3 V (p.2); VFR and
+  VRTO 10–32 mV; IQFL **31 typ / 60 max µA**, IQFH 36 / 61 µA; ILEAK −10 to +1 µA at 25 °C
+  (p.2); IG(SRC) −25 to −7 µA, IG(SNK) 190–500 µA, VG(ON) clamp 8–9 V, **tG(OFF) ≤ 20 µs into
+  17 nF**, tG(ON) ≤ 600 µs (p.3); STAT IS(OFF) ±1 µA, IS(SNK) 50–200 µA; CTL VIL 0.35 V, VIH
+  0.9 V, 3.5 µA pull-down (p.3, p.8); θJA 200 °C/W, TJMAX 125 °C (p.2).
+- Pinout (p.2, MS8 top view): **1 STAT, 2 CTL, 3 GND, 4 NC, 5 NC, 6 SENSE, 7 VIN, 8 GATE**.
+- Package (p.12, MS8, LTC DWG 05-08-1660): body 3.00 ± 0.102 × 3.00 ± 0.102 mm, 4.90 ± 0.152 mm
+  across the leads, 1.10 mm max high, 0.65 mm pitch, leads 0.22–0.38 mm wide; **no exposed
+  pad**. Recommended pads 0.889 ± 0.127 × 0.42 ± 0.038 mm, ≥ 5.23 mm across, 3.20–3.45 mm
+  between.
+- KiCad: this project's own symbol `wl-juicer:LTC4414` (`gen_wl_juicer_lib.py`; KiCad's library
+  has the LTC4412 but not the LTC4414) on its own land `wl-juicer:MSOP-8_3x3mm_P0.65mm_ADI-MS8`
+  (`gen_wl_juicer_footprints.py`: pads 0.89 × 0.42 mm, centres ±2.17 mm, SMD), checked against
+  the data sheet by `tests/test_custom_lib.py`. KiCad's stock `Package_SO:MSOP-8_3x3mm_P0.65mm`
+  uses IPC-derived 1.625 × 0.4 mm pads, not the maker's.
+- Wiring (Figure 5, p.11, one per pack): VIN 7 = `PACK_x`, SENSE 6 = `VCELL`, GATE 8 =
+  `PACK_x_GATE`, GND 3 and **CTL 2 to GND**; **STAT 1 open** (open drain, nothing reads it);
+  NC 4 and 5 open. `tests/test_power_path.py` pins it.
+- Orderable, DigiKey API 2026-12-08 (US, USD; ProductStatus for each):
+
+  | MPN | Grade | Status | Stock | Price (1) |
+  |---|---|---|---|---|
+  | **LTC4414IMS8#TRPBF** (chosen; cut tape LTC4414IMS8#TRPBFCT-ND) | I, −40 to 125 °C | Active | **6,057** | **US$7.57** (US$5.847 at 10) |
+  | LTC4414EMS8#TRPBF | E, −40 to 85 °C | Active | 4,780 | — |
+  | LTC4414EMS8#PBF | E | Active | 1,161 | — |
+  | LTC4414IMS8#PBF | I | Active | 200 | — |
+
+  The I grade because it has the most stock and the wider range; #TRPBF is tape and reel, which
+  PCBWay's turnkey assembly takes by MPN. MSL 1, RoHS3. ×2.
+- What it costs against the LTC4412HV: quiescent current up to ~3× (31 / 60 µA against
+  11 / 19 µA), drawn box ON or OFF; an empty slot's `packs=` figure up to ~0.6 V (ILEAK 10 µA
+  against 3 µA; parent §7.3); an MSOP-8 in place of a TSOT-23-6; and pack A's takeover and two
+  packs sharing, which ADI's model cannot run, measured on the board instead (parent §12).
 
 ### 12.4 How the datasheets were read
 

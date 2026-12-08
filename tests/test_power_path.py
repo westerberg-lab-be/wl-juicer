@@ -15,7 +15,8 @@ Step 9g answers them with (a) an RC soft-start on Q1's gate (series R from SW1, 
 source, C to the drain), (b) the three P-FETs changed to the Vishay SiRA01DP (IDM -150 A at
 100 us, PowerPAK SO-8; fix round 1, ruling R-L67, replaced round 0's SiR167DP) and (c) a
 Schottky from GND to each fused pack node; fix round 1 added (d) 1k in series from each
-LTC4412HV GATE to its FET's gate. These checks
+LTC4412HV GATE to its FET's gate. Step 9m (ruling R-L75) replaced both LTC4412HVs with ADI's
+LTC4414 (U4, U5; MS8), wired as 4414fc's Figure 5, and kept (d). These checks
 read connectivity with test_netlist.build_graph() (the house idiom: a net is every pin
 carrying the same global label) and find every part by its role, not its reference, so a
 renumbering cannot make them check the wrong part. The waveforms are
@@ -39,6 +40,13 @@ FET_FOOTPRINT = "Package_SO:PowerPAK_SO-8_Single"
 SCHOTTKY_LIB = "Device:D_Schottky"       # 1 = K, 2 = A
 SCHOTTKY_VALUE = "MBRS540T3G"
 SCHOTTKY_FOOTPRINT = "Diode_SMD:D_SMC"
+# Step 9m (ruling R-L75): the per-pack controller. Was Power_Management:LTC4412xS6,
+# LTC4412HVIS6#TRMPBF, on Package_TO_SOT_SMD:TSOT-23-6 (GATE pin 5).
+CTL_LIB = "wl-juicer:LTC4414"
+CTL_RETIRED_LIB = "Power_Management:LTC4412xS6"
+CTL_VALUE = "LTC4414IMS8#TRPBF"
+CTL_FOOTPRINT = "wl-juicer:MSOP-8_3x3mm_P0.65mm_ADI-MS8"
+CTL_GATE_PIN = "8"
 
 
 @pytest.fixture(scope="module")
@@ -143,22 +151,76 @@ def test_each_pack_node_has_its_surge_schottky_to_gnd(graph, props, pack):
 
 
 @pytest.mark.parametrize("pack", ["PACK_A", "PACK_B"])
-def test_each_ltc4412_gate_reaches_its_fet_through_1k_and_nothing_else(graph, props, pack):
-    """Fix round 1 (ruling R-L67, review I-5): PACK_x_GATE is the controller's GATE pin and
-    one 1k, nothing else; PACK_x_FET_G is that 1k and the FET's gate, nothing else. The 1k
-    limits the current a collapsing rail pulls out of the pin below GND; it adds no leakage
-    to GND, and the data sheet's guarantees (VG(OFF) at -5 uA, IG(SRC) of 1 uA minimum)
-    assume none, which is why there is still no clamp (power_path.py)."""
+def test_each_controller_gate_reaches_its_fet_through_1k_and_nothing_else(graph, props, pack):
+    """Fix round 1 (ruling R-L67, review I-5), kept at Step 9m (ruling R-L75): PACK_x_GATE is
+    the controller's GATE pin and one 1k, nothing else; PACK_x_FET_G is that 1k and the FET's
+    gate, nothing else. Fitted for the LTC4412HV's pin below GND; with the LTC4414 it is kept
+    on the evidence gen_juicer_power.py's (d) gives. It adds no leakage to GND, which is why
+    there is still no clamp (power_path.py)."""
     on_pin = _parts_on(graph, f"{pack}_GATE")
     on_fet = _parts_on(graph, f"{pack}_FET_G")
     (r,) = _two_pin_between(graph, f"{pack}_GATE", f"{pack}_FET_G", "Device:R")
     assert props[r]["Value"] == "1k", props[r]["Value"]
-    assert sorted(graph.lib_id[x] for x in on_pin) == ["Device:R", "Power_Management:LTC4412xS6"], on_pin
+    assert sorted(graph.lib_id[x] for x in on_pin) == ["Device:R", CTL_LIB], on_pin
     assert sorted(graph.lib_id[x] for x in on_fet) == ["Device:R", FET_LIB], on_fet
     (u,) = [x for x in on_pin if x != r]
-    assert graph.pin_net[(u, "5")] == f"{pack}_GATE", "the controller's GATE is pin 5"
+    assert graph.pin_net[(u, CTL_GATE_PIN)] == f"{pack}_GATE", "the LTC4414's GATE is pin 8"
     (q,) = [x for x in on_fet if x != r]
     assert graph.pin_net[(q, "4")] == f"{pack}_FET_G", "the FET's gate is pin 4"
+
+
+def _controllers(graph):
+    return sorted({ref for (ref, _p) in graph.pin_net if graph.lib_id.get(ref) == CTL_LIB})
+
+
+@pytest.mark.parametrize("pack", ["PACK_A", "PACK_B"])
+def test_each_pack_has_one_ltc4414_wired_as_its_data_sheets_figure_5(graph, props, pack):
+    """Step 9m (ruling R-L75). 4414fc p.2 (MS8: 1 STAT, 2 CTL, 3 GND, 4 NC, 5 NC, 6 SENSE,
+    7 VIN, 8 GATE) and Figure 5, "Dual Battery Load Sharing" (p.11): VIN on the pack, SENSE on
+    the load (VCELL), CTL and GND on GND. STAT is left open (open drain, p.5; nothing reads
+    it) and pins 4/5 are NC: none of the three may land on a net."""
+    mine = [u for u in _controllers(graph) if graph.pin_net.get((u, "7")) == pack]
+    assert len(mine) == 1, (pack, mine)
+    (u,) = mine
+    want = {"2": "GND", "3": "GND", "6": "VCELL", "7": pack, "8": f"{pack}_GATE"}
+    got = {p: graph.pin_net.get((u, p)) for p in ("1", "2", "3", "4", "5", "6", "7", "8")}
+    assert got == dict(want, **{"1": None, "4": None, "5": None}), (u, got)
+    assert props[u]["Value"] == CTL_VALUE, props[u]["Value"]
+    assert props[u]["Footprint"] == CTL_FOOTPRINT, props[u]["Footprint"]
+
+
+def test_there_are_exactly_two_controllers_and_no_ltc4412_is_left(graph, props):
+    """The negative control for the two checks above: they find the controller by its pins,
+    so a sheet that still carried an LTC4412xS6 (pin 1 VIN, pin 5 GATE) beside the LTC4414s
+    would not trip them. Exactly two LTC4414s, and no LTC4412 symbol or value on any sheet."""
+    assert _controllers(graph) == ["U4", "U5"], _controllers(graph)
+    stale = sorted(ref for ref, p in props.items()
+                   if "LTC4412" in p.get("Value", "") or ref in graph.lib_id
+                   and graph.lib_id[ref] == CTL_RETIRED_LIB)
+    assert not stale, stale
+    assert not any(CTL_RETIRED_LIB in p.read_text() for p in SHEETS.glob("*.kicad_sch"))
+
+
+def test_the_bench_runs_the_sheets_controller(graph):
+    """power_path.CONTROLLER is the bench's controller of record and netlist()'s default:
+    since Step 9m ADI's LTC4414 model, the part U4/U5 carry. The Step 9g bench (CASES,
+    BEFORE_CASES, REJECTED_CASES, the r2_behavioural rows) keeps the behavioural LTC4412HV it
+    ran, named explicitly, so its figures stay the ones the spec quotes; a case that lost its
+    explicit controller would silently move to the LTC4414 and fail to run in ngspice."""
+    spice = REPO_ROOT / "hardware" / "spice"
+    if str(spice) not in sys.path:
+        sys.path.insert(0, str(spice))
+    import power_path
+
+    assert power_path.CONTROLLER == "ltc4414_adi"
+    assert graph.lib_id["U4"] == graph.lib_id["U5"] == f"wl-juicer:{power_path.SHEET_CONTROLLER_PART}"
+    default = power_path.netlist("default", **power_path._plate_short("Bsup", 0.5e-6, "typ"))
+    assert "LTC4414.sub" in default and " LTC4414\n" in default + "\n", "default is not the LTC4414"
+    assert "ltc4412hv_behavioural" not in default and "LTC4412B" not in default
+    step9g = [kw for _n, kw, _c in power_path.CASES + power_path.BEFORE_CASES
+              + power_path.REJECTED_CASES]
+    step9g += [kw for n, kw in power_path.ROUND2_CASES if n.startswith("r2_behavioural_")]
+    assert step9g and all(kw.get("controller") == power_path.STEP9G_CONTROLLER for kw in step9g)
 
 
 def test_the_spice_bench_takes_its_values_from_the_sheet(graph, props):

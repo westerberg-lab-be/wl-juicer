@@ -57,6 +57,11 @@ part only from input to output, which is what makes the link one-way in the mode
 
 AND (fix round 1, ruling F-R20) TPD2E1B06, the status link's two-channel bidirectional ESD
 array; see SYM_TPD2E1B06.
+
+AND (Step 9m, ruling R-L75) LTC4414, ADI's PowerPath controller for large P-FETs, one per pack
+(U4, U5), in place of the LTC4412HV. KiCad's installed libraries have LTC4412xS6 but no
+LTC4414; see SYM_LTC4414. It sits on this project's own MS8 land,
+wl-juicer:MSOP-8_3x3mm_P0.65mm_ADI-MS8 (gen_wl_juicer_footprints.py).
 """
 from __future__ import annotations
 
@@ -374,10 +379,44 @@ SYM_TPD2E1B06 = build_ic_symbol(
 )
 
 
-SYMBOLS = [SYM_ABD05, SYM_MOTOR, SYM_ENCODER, SYM_ISO7710DW, SYM_TPD2E1B06]
-_SYMBOL_NAMES = ["ABD05_Pigtail_5W", "PumpMotor_4W", "Encoder_5W", "ISO7710DW", "TPD2E1B06"]
+# ---------------------------------------------------------------------------
+# 6. LTC4414 -- the per-pack ideal-diode controller (Step 9m, ruling R-L75). ADI's LTC4414
+#    data sheet, 4414fc (Rev C): p.2 "Package/Order Information" (MS8 top view: 1 STAT,
+#    2 CTL, 3 GND, 4 NC, 5 NC, 6 SENSE, 7 VIN, 8 GATE) and p.5 "Pin Functions". Electrical
+#    types follow KiCad's own LTC4412xS6, the part this replaces, pin for pin: VIN and GND
+#    power_in, SENSE and CTL input, STAT open_collector (p.5: "Open-Drain Output Status
+#    Pin"), GATE output, so the netlist's reachability walk crosses U4/U5 exactly as before.
+#    SENSE also powers the part when it is the higher input (p.5); it is typed input, as
+#    KiCad types the LTC4412's, so VCELL needs no power flag. NC 4 and 5 are no_connect:
+#    p.2 marks them NC and p.5 gives them no function. Drawn as the data sheet's typical
+#    applications draw it (pp.1, 9-11): VIN, CTL, GND on the left, SENSE, GATE, STAT on the
+#    right.
+# ---------------------------------------------------------------------------
+SYM_LTC4414 = build_ic_symbol(
+    "LTC4414",
+    "U",
+    "LTC4414IMS8#TRPBF",
+    "36 V low-loss PowerPath (ideal-diode) controller for large-QG P-channel MOSFETs, MS8 "
+    "(8-lead MSOP, no exposed pad); ADI (Linear Technology) LTC4414, data sheet 4414fc (Rev "
+    "C). Operating range 3-36 V on VIN and/or SENSE (p.2); forward regulation 10-32 mV "
+    "(p.2); gate clamp 8-9 V (p.3); tG(OFF) <= 20 us into 17 nF (p.3); quiescent 31 uA typ / "
+    "60 uA max in forward regulation at VIN 3.6 V (IQFL, p.2).",
+    "ideal diode OR-ing PowerPath controller PFET LTC4414",
+    "https://www.analog.com/media/en/technical-documentation/data-sheets/4414fc.pdf",
+    "wl-juicer:MSOP-8_3x3mm_P0.65mm_ADI-MS8",
+    left=[("7", "VIN", "power_in"), ("2", "CTL", "input"), ("3", "GND", "power_in"),
+          ("4", "NC", "no_connect")],
+    right=[("6", "SENSE", "input"), ("8", "GATE", "output"), ("1", "STAT", "open_collector"),
+           ("5", "NC", "no_connect")],
+    barrier=False,
+)
+
+
+SYMBOLS = [SYM_ABD05, SYM_MOTOR, SYM_ENCODER, SYM_ISO7710DW, SYM_TPD2E1B06, SYM_LTC4414]
+_SYMBOL_NAMES = ["ABD05_Pigtail_5W", "PumpMotor_4W", "Encoder_5W", "ISO7710DW", "TPD2E1B06",
+                 "LTC4414"]
 _EXPECTED_PIN_COUNTS = {"ABD05_Pigtail_5W": 5, "PumpMotor_4W": 4, "Encoder_5W": 5,
-                        "ISO7710DW": 16, "TPD2E1B06": 6}
+                        "ISO7710DW": 16, "TPD2E1B06": 6, "LTC4414": 8}
 
 
 def self_check() -> None:

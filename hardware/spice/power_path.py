@@ -2,6 +2,16 @@
 R-L67): soft-start, plate short, surge Schottkys, the FET chosen on the plate short, and a
 series resistor in each ideal-diode gate.
 
+STEP 9m (ruling R-L75): THE SHEET'S CONTROLLER IS NOW THE LTC4414 (U4, U5), ADI's own model,
+CONTROLLER below. Everything else on the sheet the bench reads (SHEET) is unchanged, R15/R16's
+1k included. The Step 9g bench below -- CASES, BEFORE_CASES, REJECTED_CASES, compare() and the
+r2_behavioural rows -- ran the behavioural LTC4412HV, the sheet's controller until Step 9m, and
+keeps it (STEP9G_CONTROLLER): its figures are the record of that design and of why it changed,
+and every one of its netlists is byte-identical to the one it ran. What this docstring says
+about the LTC4412HV is about that bench. The LTC4414's own runs are ROUND2_CASES' ltc4414_adi
+rows (LTspice); what they could not show -- pack A's takeover after a plate short and two packs
+sharing -- the spec's sec.12 measures on the assembled board.
+
 Hand-written, like every bench here: the kicad-happy:spice skill has no template for an
 ideal-diode OR or a load switch. Re-derived from the power-path verification of 2026-12-06
 (ngspice, Vishay's own SI4435DDY model, a behavioural LTC4412HV), which found the defects
@@ -262,9 +272,15 @@ CONTROLLERS = {
                 "RE1 VCELL E1 100k\nRH1 H1 0 100Meg\nRH2 H2 0 100Meg"),
         sims=("ltspice",), corners=False, vmin=3.6),
 }
-CONTROLLER = "ltc4412hv_behavioural"
+# The sheet's controller (U4, U5) since Step 9m, ruling R-L75: the default of netlist() and
+# run(). tests/test_power_path.py checks it against the netlist's U4/U5.
+CONTROLLER = "ltc4414_adi"
+SHEET_CONTROLLER_PART = "LTC4414"       # the symbol (wl-juicer:LTC4414) U4/U5 carry
+# The controller the Step 9g bench ran and keeps (see the module docstring): the behavioural
+# LTC4412HV, the sheet's controller from Step 9e to Step 9m.
+STEP9G_CONTROLLER = "ltc4412hv_behavioural"
 IDM = {k: v["idm"] for k, v in FETS.items()}
-GATE_R = _si(SHEET["R15"][0])     # each LTC4412HV GATE pin -> its FET's gate (R15, R16)
+GATE_R = _si(SHEET["R15"][0])     # each controller's GATE pin -> its FET's gate (R15, R16)
 
 TAMB = 66.0      # deg C: the box's interior limit (spec Sec.5, Sec.14), every Tj starts here
 
@@ -273,16 +289,19 @@ def netlist(name, fet=FET_AFTER, soft_start=True, schottky=True, corner="typ", g
             A=None, B=None, sw_on="DC 1", sw_off="DC 0", imot="DC 0.70", ilog=0.1,
             cbulk=88e-6, t0=0.0, tstop=1e-3, tstep=20e-9, tmax=50e-9, thr=None, extra="",
             rg=None, controller=None, thermal=True, tamb=TAMB, dump=None, abstol=1e-9, rshunt=None,
-            sim="ngspice", cgx=0.0):
+            sim=None, cgx=0.0):
     """One bench. A, B: dict(V, R, L, seat, short, thr) per pack (seat/short: PWL 0..1).
     rg: the series resistor from each controller's GATE pin to its FET's gate (None: the
     sheet's value; 0: none, as before Step 9g fix round 1). controller: a CONTROLLERS key.
     thermal: add each FET's junction-temperature networks (where the maker ships them).
     dump: a path; if given, the plate-short waveforms are written there (wrdata; ngspice).
-    sim: "ngspice" (a .control block) or "ltspice" (.meas statements, _ltspice_tail()).
+    sim: "ngspice" (a .control block) or "ltspice" (.meas statements, _ltspice_tail()); None:
+    the first simulator the controller's model runs in (ngspice for the behavioural LTC4412HV,
+    LTspice for ADI's models).
     cgx: extra capacitance from each ideal-diode FET's gate to VCELL (F), which slows a typical
     controller model's turn-off to its data sheet's maximum (SLOW_EQUIVALENT); 0: none."""
     ctl = CONTROLLERS[controller or CONTROLLER]
+    sim = sim or ctl["sims"][0]
     if sim not in ctl["sims"]:
         raise ValueError(f"{controller} runs only in {ctl['sims']}")
     f = FETS[fet]
@@ -1115,6 +1134,9 @@ REJECTED_CASES = [
                                                  **REJECTED),
      [("IA_END", 6 * FUSE_RATING, 30.0)]),
 ]
+# Step 9m (ruling R-L75): the Step 9g bench keeps the controller it ran (module docstring).
+for _name, _kw, _checks in CASES + BEFORE_CASES + REJECTED_CASES:
+    _kw.setdefault("controller", STEP9G_CONTROLLER)
 
 
 def latch_tj(fet, watts, t, tamb=TAMB):
@@ -1215,7 +1237,8 @@ def compare(fets=("SiR167DP", "SiRA01DP", "SiR1309DP_PROXY"), rg=None, jobs=None
             f, case, L, c = k
             tag = "%s_%s_%d_%s" % (f, case, int(L * 1e9), c)
             kw = _plate_short(case, L, c)
-            kw.update(fet=f, rg=rg, dump=os.path.join(wd, tag + ".dat"))
+            kw.update(fet=f, rg=rg, dump=os.path.join(wd, tag + ".dat"),
+                      controller=STEP9G_CONTROLLER)
             r = run(wd, "cmp_" + tag, **kw)
             try:
                 r["PK_I"], r["PK_VDS"], r["PK_VGS"], r["PK_P"] = _at_peak(kw["dump"])
@@ -1325,7 +1348,8 @@ for _ctl in ("ltc4412_adi", "ltc4414_adi"):
 # The behavioural LTC4412HV on the same plate shorts, ngspice, typ and slow.
 for _L in ROUND2_L:
     for _c in ("typ", "slow"):
-        ROUND2_CASES.append((f"r2_behavioural_Bsup_L{int(_L * 1e9)}_{_c}", _plate_short("Bsup", _L, _c)))
+        ROUND2_CASES.append((f"r2_behavioural_Bsup_L{int(_L * 1e9)}_{_c}",
+                             dict(_plate_short("Bsup", _L, _c), controller=STEP9G_CONTROLLER)))
 
 
 def round2(cases=None, jobs=6, workdir=None):

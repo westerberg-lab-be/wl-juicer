@@ -866,10 +866,13 @@ def _place_pack_sense(sch, refs):
     may differ by up to ~1.5 % from the strings alone, and that is accepted.
 
     Drain: 8.45V / 40k = 211uA per seated pack, box ON or OFF (the taps sit upstream of
-    SW1/Q1), plus the LTC4412HV's <= 32uA.
+    SW1/Q1), plus the ideal-diode controllers': since Step 9m (ruling R-L75) two LTC4414s,
+    <= 61uA each (4414fc p.2: IQFL 31/60uA, IQFH 36/61uA), drawn from whichever pack supplies
+    (the LTC4412HV's was <= 32uA). An empty slot reads up to ~0.6V, not ~0: the controller's
+    VIN leakage (<= 10uA) and the FET's IDSS into this string (spec Sec.7.3).
 
     Reporting only: battery-OK and the ARM rule stay on VBAT (the ORed rail, downstream of
-    Q1). A blown fuse or an absent pack reads ~0.
+    Q1). A blown fuse or an absent pack reads below 1.00V (see Drain above).
     """
     out = []
     for k, pack in enumerate(("A", "B")):

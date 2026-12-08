@@ -100,7 +100,7 @@ status:
     74HC123 half triggered from STEP; the charger, USB-C sink and charge interlock
     are deleted; two NP-F L-series packs, port-less and of any qualified vendor
     (Sony's own is out of production), enter through feedthroughs and a fuse each
-    and are ORed by LTC4412HV ideal diodes, charged off the box; the status line
+    and are ORed by ideal diodes (LTC4412HV then, LTC4414 since Step 9m), charged off the box; the status line
     reports each pack (packs=), for reporting only. Step 9f (ruling R-L60) moved the
     isolation boundary to where spec Sec.7.2 always put it: both BNC loops had returned
     through the floating internal 0 V, so on a battery alone the reward input had no
@@ -141,13 +141,19 @@ status:
     the spec's Sec.12 bench row on the one assembled board. The LTC4414 turns the shorted
     pack off with the rail at 5.70 V or more, inside its 3.0 V minimum, in 14 of its 18
     plate-short runs (the other four found no operating point; none simulates pack A's
-    takeover); changing U4/U5 to it (MSOP-8, a new symbol and footprint) is recommended in
-    spec Sec.14 for the owner's ruling, not made. No PCB layout
+    takeover). Step 9m (ruling R-L75, the owner's on 2026-12-08) made that change: U4/U5
+    are LTC4414IMS8#TRPBF (Active at DigiKey, 6,057 in stock) on this project's own symbol and
+    MS8 land, from ADI's 4414fc, wired as its dual-battery load-sharing figure (CTL to GND,
+    STAT open); the 1 kOhm gate resistors stay, so no reference designator moved; the bench's
+    controller of record is ADI's LTC4414 model. That retires the LTC4412HV residual; what
+    replaces it is unsimulated (pack A's takeover after a plate short, two packs sharing) and
+    is two new Sec.12 rows on the one assembled board. An empty slot now reads up to about
+    0.6 V on packs= (0.3 V before), inside the below-1.00 V contract. No PCB layout
     yet, nothing ordered, nothing built.
   next: >-
-    The owner's ruling on spec Sec.14's recommendation from Step 9g round 2 -- keep the
-    LTC4412HV with its recorded residual, or change U4/U5 to the LTC4414 -- which gates
-    Task 12's placement freeze and the PCBWay order. The firmware plan is complete through Task 17;
+    Task 12's placement, now that Step 9m has settled U4/U5 (LTC4414), then the PCBWay order;
+    the owner may still remove R15/R16 for the lower plate-short peak (spec Sec.14), at a -2
+    renumbering of every later resistor. The firmware plan is complete through Task 17;
     what remains of it is bench bring-up on the first assembled board (parent spec Sec.12's
     firmware rows, and main-plan Task 16's first real flash with firmware/tools/flash.py,
     whose OpenOCD sessions have never run against a probe). Then the change-while-armed
@@ -253,7 +259,9 @@ third_party:
       Step 9g round 2 (ruling R-L67 (5)) runs them through hardware/spice/power_path.py
       (--round2, characterise()) and tests/test_ltspice_power_path.py, which skips without
       it, to check the plate short against the maker's own controller rather than only the
-      behavioural one. The floor is 26 because the runner drives LTspice 26 for macOS, the
+      behavioural one. Since Step 9m (ruling R-L75) the sheet's controller is the LTC4414, whose
+      only model is ADI's, so LTspice is the only simulator that runs the board's own
+      controller (power_path.CONTROLLER). The floor is 26 because the runner drives LTspice 26 for macOS, the
       Windows program in its own CrossOver bottle, by that layout's paths (LTSPICE in
       power_path.py), in batch mode (-b). Its first-run usage-data dialog must be answered
       by the workstation's owner before batch mode runs; nothing here answers it.
