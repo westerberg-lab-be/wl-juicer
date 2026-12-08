@@ -11,7 +11,7 @@ no `net` on any pad at the LIBRARY level -- those are instance-time-only fields
 Board.place() adds when a board actually places this footprint (Task 12's job, not this
 one; no board exists yet).
 
-THREE CUSTOM FOOTPRINTS, all mechanical rather than electrical -- none of them changes what
+THREE CUSTOM CONNECTOR FOOTPRINTS, all mechanical rather than electrical -- none of them changes what
 a downstream sheet wires to which pin (see each builder's own docstring for whether pin
 function naming is or is not fixed at the SYMBOL level, gen_wl_juicer_lib.py):
 
@@ -62,12 +62,14 @@ the LTC4414 ideal-diode controllers U4/U5, drawn from the recommended solder pad
 of the LTC4414 data sheet (4414fc, Rev C) -- not KiCad's stock MSOP-8, whose IPC-derived pads
 (1.625 x 0.4 mm) are not the maker's. No exposed pad: MS8 has none. See build_msop8_ms8().
 
-Real manufacturer/part selection for #2 and #3 (unlike #1 and the BNC below, neither has a
-datasheet-verified real part behind it yet) is a BOM/procurement decision for whichever
-task locks the bill of materials -- not fabricated here, consistent with
-hardware/part-selection.md's own scope ruling ("Ordering, quoting, stock and lead time are
-explicitly out of scope") and with hardware/gen/gen_wl_sync_lib.py's own precedent of
-leaving a connector's still-open identity as a documented, not invented, gap.
+TASK 11 (BOM lock) put #2 and #3 on real parts: the motor land is a JST XH B4B-XH-A and the
+encoder land a JST PH B5B-PH-K-S, pads copied from KiCad's stock JST footprints and checked
+against them at generation time (_verify_jst_lands_match_stock()). See the block comment
+above build_jst_keyed() for the motor's leads, the encoder's FI-W17S cable and the sources.
+
+AND SW1's LAND (Task 11): SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2, the stock Wurth WS-SLTV
+land with pads 1 and 2 swapped so Switch:SW_SPDT's common (pin 2) lands on the part's COM. See
+build_sw1_land().
 
 THE BNC -- registered, not drawn. Stock KiCad already carries the correct land pattern
 (Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical); what this file adds is a single,
@@ -105,6 +107,20 @@ def fp_pad(number: str, x: float, y: float, size: float, drill: float, shape: st
         f'\t(pad "{number}" thru_hole {shape}\n'
         f"\t\t(at {_fmt(x)} {_fmt(y)})\n"
         f"\t\t(size {_fmt(size)} {_fmt(size)})\n"
+        f"\t\t(drill {_fmt(drill)})\n"
+        f'\t\t(layers "*.Cu" "*.Mask")\n'
+        f"\t\t(remove_unused_layers no)\n"
+        f"\t)"
+    )
+
+
+def fp_pad_wh(number: str, x: float, y: float, w: float, h: float, drill: float,
+              shape: str = "oval") -> str:
+    """A through-hole pad whose copper is `w` x `h` -- the stock JST lands' oval pads."""
+    return (
+        f'\t(pad "{number}" thru_hole {shape}\n'
+        f"\t\t(at {_fmt(x)} {_fmt(y)})\n"
+        f"\t\t(size {_fmt(w)} {_fmt(h)})\n"
         f"\t\t(drill {_fmt(drill)})\n"
         f'\t\t(layers "*.Cu" "*.Mask")\n'
         f"\t\t(remove_unused_layers no)\n"
@@ -457,70 +473,186 @@ def build_abd05() -> str:
 
 
 # ---------------------------------------------------------------------------
-# 2. PumpMotor_4W_Keyed
+# 2 and 3. PumpMotor_4W_Keyed and Encoder_5W_Keyed -- rebuilt at Task 11 (BOM lock) on real
+# JST headers. Until Task 11 both were PROVISIONAL 2.54 mm lands sized from first principles.
+#
+# THE MOTOR. Same Sky NEMA11-AMT112S data sheet (rev 1.03, 2024-09-12), p.5 "MOTOR WIRE
+# CONNECTIONS": four flying leads, red A, blue A-bar, green B, black B-bar, "26 AWG, PVC".
+# The board takes them on a JST XH B4B-XH-A (2.50 mm, 3 A per contact in JST's XH catalogue
+# table); the harness end is an XHP-4 housing and SXH-001T-P0.6 contacts, rated 22-28 AWG,
+# which takes the motor's own 26 AWG leads with no splice.
+#
+# THE ENCODER. The motor's AMT112S encoder ends in a JAE FI-W17S (same data sheet, p.5:
+# "Mating Connector: JAE FI-W17S"; ENCODER CONNECTIONS 4 GND, 6 +5 V, 8 B+, 10 A+, 12 Z+).
+# Same Sky sells that end made up: AMT-17C-1-036 (drawing 977-7012R rev E), 36 in of 3M
+# 3600B/20 cable, FI-W17S at the encoder, "Leads Stripped and Tinned" at the far end. The
+# board takes five of those leads on a JST PH B5B-PH-K-S (2.00 mm); the harness end is a
+# PHR-5 housing and SPH-002T-P0.5S contacts (24-30 AWG). PH, not XH, so the encoder plug
+# cannot go into the motor header or the ABD05's 5-way XH (J8): a different pitch.
+#
+# Both lands copy their pads from KiCad's own stock JST footprint, which is drawn to JST's
+# drawing, and _verify_jst_lands_match_stock() checks it at generation time. What is custom
+# is the same as for the ABD05 land: three pin-1 cues on real ink (rect pad 1, a chamfered
+# silkscreen corner, a filled arrow). The silkscreen outline and courtyard follow the
+# header's body (JST XH: (n-1) x 2.50 + 4.9 mm wide, 5.75 mm deep, pin row 2.35 mm from the
+# back face; JST PH: (n-1) x 2.00 + 3.9 mm wide, 4.5 mm deep, pin row 1.7 mm from the back),
+# the same outline KiCad's stock F.Fab layer draws.
 # ---------------------------------------------------------------------------
+JST_XH = dict(pitch=2.50, pad_w=1.7, pad_h=1.95, drill=0.95, overhang=2.45, back=2.35, front=3.40)
+JST_PH = dict(pitch=2.00, pad_w=1.2, pad_h=1.75, drill=0.75, overhang=1.95, back=1.70, front=2.80)
+
+MOTOR_STOCK = ("Connector_JST", "JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical")
+ENCODER_STOCK = ("Connector_JST", "JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical")
+
+
+def build_jst_keyed(modname: str, n_pins: int, series: dict, descr: str, tags: str) -> str:
+    """A keyed land on a real JST header: the stock pads, a body-sized outline, and the
+    project's three pin-1 cues (see build_keyed_header())."""
+    pitch = series["pitch"]
+    x0 = -series["overhang"]
+    x1 = (n_pins - 1) * pitch + series["overhang"]
+    y0, y1 = -series["back"], series["front"]
+    chamfer = 1.0
+    els: list[str] = []
+    for i in range(n_pins):
+        els.append(fp_pad_wh(str(i + 1), i * pitch, 0.0, series["pad_w"], series["pad_h"],
+                             series["drill"], "rect" if i == 0 else "oval"))
+    s = 0.11  # silkscreen sits just outside the body
+    els.append(fp_line(x0 - s + chamfer, y0 - s, x1 + s, y0 - s, "F.SilkS"))
+    els.append(fp_line(x1 + s, y0 - s, x1 + s, y1 + s, "F.SilkS"))
+    els.append(fp_line(x1 + s, y1 + s, x0 - s, y1 + s, "F.SilkS"))
+    els.append(fp_line(x0 - s, y1 + s, x0 - s, y0 - s + chamfer, "F.SilkS"))
+    els.append(fp_line(x0 - s, y0 - s + chamfer, x0 - s + chamfer, y0 - s, "F.SilkS"))
+    els.append(fp_rect(x0, y0, x1, y1, "F.Fab", 0.1))
+    arrow_tip_y = y0 - 0.5
+    arrow_base_y = y0 - 1.7
+    els.append(fp_poly([(-0.8, arrow_base_y), (0.8, arrow_base_y), (0.0, arrow_tip_y)],
+                       "F.SilkS", width=0.12, fill="yes"))
+    m = 0.5
+    els.append(fp_rect(x0 - m, arrow_base_y - m, x1 + m, y1 + m, "F.CrtYd", 0.05))
+    els.append(fp_text_ref((x0 + x1) / 2, y1 + 1.5))
+    els.append(fp_text_val((x0 + x1) / 2, arrow_base_y - 1.4, modname))
+    return assemble(modname, descr, tags, els)
+
+
+def _verify_jst_lands_match_stock() -> None:
+    """The motor and encoder lands' pads equal KiCad's stock JST footprints' pads in number,
+    position, copper size and drill. Read off the installed library, not retyped."""
+    for (lib, mod), series, n in ((MOTOR_STOCK, JST_XH, 4), (ENCODER_STOCK, JST_PH, 5)):
+        stock = pad_geometry(lib, mod)
+        assert len(stock) == n, f"{lib}:{mod}: {len(stock)} pads, expected {n}"
+        for pad in stock:
+            i = int(pad.number) - 1
+            want = (i * series["pitch"], 0.0, series["pad_w"], series["pad_h"])
+            got = (pad.x, pad.y, pad.w, pad.h)
+            assert all(abs(a - b) < 1e-6 for a, b in zip(got, want)), (
+                f"{lib}:{mod} pad {pad.number}: {got}, expected {want}")
+        drills = set(re.findall(r"\(drill ([\d.]+)\)", kicad_pcb.extract_footprint(lib, mod)))
+        assert drills == {_fmt(series["drill"])}, f"{lib}:{mod}: drills {drills}"
+
+
 def build_pump_motor() -> str:
-    """See module docstring, item 2."""
-    return build_keyed_header(
-        "PumpMotor_4W_Keyed",
-        n_pins=4, pitch=2.54, pad_size=1.8, drill=1.0,
+    """See the block comment above."""
+    return build_jst_keyed(
+        "PumpMotor_4W_Keyed", 4, JST_XH,
         descr=(
-            "4-way keyed land for the bipolar stepper's two coil phases "
-            "(NEMA11-13-01D-AMT112S, 0.67 A/phase continuous -- "
-            "hardware/part-selection.md Sec.3.1, design spec Sec.5). No stock KiCad "
-            "footprint models this as a named part, so this one is fully custom: "
-            "2.54mm pitch, 1.0mm drill / 1.8mm pad -- comparable to a standard 0.1in "
-            "pin header, commonly rated several amps per contact, comfortable margin "
-            "over the 0.67A target. PROVISIONAL: these dimensions are reasoned from "
-            "first principles (current headroom), not read off a manufacturer drawing "
-            "-- no real motor-side mating connector is chosen yet (hardware/"
-            "part-selection.md's own scope ruling). Rebuild against the real part once "
-            "Task 11's BOM lock picks one, the same way wl-sync's own MDR68/mini-XLR "
-            "footprints were rebuilt against real manufacturer drawings after audit. "
-            "Keyed the same way as the ABD05 land (chamfered "
-            "shroud corner + F.SilkS arrow + a distinct pin-1 pad shape), not because a "
-            "swapped phase pair destroys the motor, but because an incorrectly "
-            "commutated phase stalls or misdirects the rotor, and the encoder witness "
-            "(design spec Sec.6.1) then reports a real but avoidable Fault. Real "
-            "manufacturer/part selection is a BOM decision for whichever task locks the "
-            "bill of materials, not made here (hardware/part-selection.md's own scope "
-            "ruling). Pin-to-phase assignment is likewise made where this is placed "
-            "(Task 8's drive sheet), not here -- see wl-juicer:PumpMotor_4W's own "
-            "symbol comment."
+            "4-way keyed land for the stepper's two coil phases on a JST XH B4B-XH-A "
+            "(2.50 mm; pads copied from KiCad's stock "
+            "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical). Motor: Same Sky "
+            "NEMA11-13-01D-AMT112S, 0.67 A/phase, four 26 AWG flying leads (data sheet rev "
+            "1.03 p.5); harness end JST XHP-4 + SXH-001T-P0.6 (22-28 AWG). Rebuilt at Task 11 "
+            "from the provisional 2.54 mm land. Pin 1 is a RECT pad, marked again by a "
+            "chamfered silkscreen corner and a filled F.SilkS arrow: a swapped phase pair "
+            "turns into an encoder-witnessed Fault, not damage. Pin-to-phase assignment is "
+            "made on the drive sheet."
         ),
-        tags="connector motor stepper 4pin keyed",
+        tags="connector motor stepper JST XH B4B-XH-A keyed",
     )
 
 
-# ---------------------------------------------------------------------------
-# 3. Encoder_5W_Keyed
-# ---------------------------------------------------------------------------
 def build_encoder() -> str:
-    """See module docstring, item 3."""
-    return build_keyed_header(
-        "Encoder_5W_Keyed",
-        n_pins=5, pitch=2.54, pad_size=1.6, drill=0.9,
+    """See the block comment above."""
+    return build_jst_keyed(
+        "Encoder_5W_Keyed", 5, JST_PH,
         descr=(
-            "5-way keyed land for the rotor-shaft quadrature encoder (VCC, GND, A, B, Z "
-            "-- design spec Sec.6.1). Fully custom for the same reason as the motor "
-            "connector: no stock 5-way keyed signal header is named for this role. "
-            "Sized for signal-level current only (0.9mm drill/1.6mm pad -- no phase "
-            "current runs through it). PROVISIONAL: these dimensions are reasoned from "
-            "first principles (standard signal-header sizing), not read off a "
-            "manufacturer drawing -- no real encoder is chosen yet (hardware/"
-            "part-selection.md's own scope ruling). Rebuild against the real part once "
-            "Task 11's BOM lock picks one. Keyed the same way (chamfered shroud corner + "
-            "F.SilkS arrow + distinct pin-1 pad shape), because a reversed VCC/GND pair "
-            "on a cheap encoder IC is a real way to lose the only independent "
-            "confirmation this design has that a dose actually happened (design spec "
-            "Sec.6: 'There is no lick detector and none planned'). Pin function is "
-            "fixed at the wl-juicer:Encoder_5W symbol: 1=VCC 2=GND 3=A 4=B 5=Z. WIDENED "
-            "AT TASK 9c from a 4-way land: pins 1-4 keep their Task-4 positions exactly "
-            "and only pad 5 (the index channel) is added, so nothing already laid out "
-            "against this footprint moves."
+            "5-way keyed land for the rotor encoder on a JST PH B5B-PH-K-S (2.00 mm; pads "
+            "copied from KiCad's stock Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical). "
+            "Pin function at the wl-juicer:Encoder_5W symbol: 1=VCC 2=GND 3=A 4=B 5=Z. The "
+            "harness is Same Sky AMT-17C-1-036 (FI-W17S at the encoder: GND 4, +5V 6, B+ 8, "
+            "A+ 10, Z+ 12) with PHR-5 + SPH-002T-P0.5S crimped on the stripped far end. PH, "
+            "not XH, so this plug cannot enter the motor's or the ABD05's XH header. Rebuilt "
+            "at Task 11 from the provisional 2.54 mm land; pin 1 a RECT pad, a chamfered "
+            "silkscreen corner and a filled F.SilkS arrow, because reversed VCC/GND on the "
+            "encoder loses the only confirmation that a dose happened."
         ),
-        tags="connector encoder quadrature rotor keyed",
+        tags="connector encoder quadrature JST PH B5B-PH-K-S keyed",
     )
+
+
+# ---------------------------------------------------------------------------
+# SW1's land, Task 11. Wurth 450301014042 (WS-SLTV, SPDT, ON-ON), data sheet rev 001.003
+# (2025-10-28) p.1: the pins read 2, 1, 3 left to right and the schematic labels pin 1 COM.
+# KiCad's stock Button_Switch_THT:SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm numbers the
+# pads the same way (pad 1, the centre, at x=0; pad 2 at -2.54; pad 3 at +2.54), so on it
+# pad 1 is the COMMON. KiCad's Switch:SW_SPDT symbol makes pin 2 (B) the common. This land
+# is the stock one with pads 1 and 2 swapped, so the symbol's common lands on the part's
+# common: pad 1 = left throw, pad 2 = centre (COM), pad 3 = right throw.
+#
+# Before Task 11 SW1 was Switch:SW_Slide_DPDT on the stock land: pins 4-6 had no pads, and
+# pin 1 (GND) sat on the part's COM, so one switch position tied VCELL to GND through the
+# switch. See hardware/juicer/design-review.md, BOM lock.
+# ---------------------------------------------------------------------------
+SW1_STOCK = ("Button_Switch_THT", "SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm")
+SW1_MOD = "SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2"
+
+
+def build_sw1_land() -> str:
+    lib, mod = SW1_STOCK
+    stock = {p.number: p for p in pad_geometry(lib, mod)}
+    assert set(stock) == {"1", "2", "3"}, f"{lib}:{mod}: pads {sorted(stock)}"
+    assert (stock["1"].x, stock["2"].x, stock["3"].x) == (0.0, -2.54, 2.54), (
+        f"{lib}:{mod}: pad x {[stock[n].x for n in '123']}, expected 0, -2.54, 2.54")
+    block = kicad_pcb.extract_footprint(lib, mod)
+    drills = {float(d) for d in re.findall(r"\(drill ([\d.]+)\)", block)}
+    assert len(drills) == 1, f"{lib}:{mod}: drills {drills}"
+    drill = drills.pop()
+    els: list[str] = []
+    for num, src, shape in (("1", "2", "rect"), ("2", "1", "circle"), ("3", "3", "circle")):
+        p = stock[src]
+        els.append(fp_pad_wh(num, p.x, p.y, p.w, p.h, drill, shape))
+    bx0, by0, bx1, by1 = _layer_bbox(block, "F.Fab")
+    cx0, cy0, cx1, cy1 = _layer_bbox(block, "F.CrtYd")
+    s = 0.11
+    els.append(fp_rect(bx0, by0, bx1, by1, "F.Fab", 0.1))
+    els.append(fp_rect(bx0 - s, by0 - s, bx1 + s, by1 + s, "F.SilkS"))
+    # Pin-1 mark: a filled triangle beside pad 1 (the left throw), outside the body.
+    px = stock["2"].x
+    els.append(fp_poly([(px - 0.6, by0 - s - 1.3), (px + 0.6, by0 - s - 1.3), (px, by0 - s - 0.3)],
+                       "F.SilkS", width=0.12, fill="yes"))
+    els.append(fp_rect(min(cx0, bx0 - 0.5), min(cy0, by0 - s - 1.8), max(cx1, bx1 + 0.5),
+                       max(cy1, by1 + 0.5), "F.CrtYd", 0.05))
+    els.append(fp_text_ref(0, by1 + 1.5))
+    els.append(fp_text_val(0, by0 - 3.0, SW1_MOD))
+    return assemble(
+        SW1_MOD,
+        "Wurth 450301014042 (WS-SLTV) SPDT ON-ON slide switch. KiCad's stock "
+        "Button_Switch_THT:SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm with pads 1 and 2 "
+        "swapped, so the part's COM (its pin 1, the centre, data sheet rev 001.003 p.1) is pad 2, "
+        "Switch:SW_SPDT's common. Pad 1 left throw, pad 3 right throw.",
+        "switch slide SPDT Wurth WS-SLTV 450301014042",
+        els,
+    )
+
+
+def _layer_bbox(block: str, layer: str) -> tuple[float, float, float, float]:
+    xs, ys = [], []
+    for c in kicad_pcb._split_children(block):
+        if f'(layer "{layer}")' in c and kicad_pcb._child_tag(c) in ("fp_line", "fp_rect", "fp_poly"):
+            for m in re.finditer(r"\((?:start|end|xy) (-?[\d.]+) (-?[\d.]+)\)", c):
+                xs.append(float(m.group(1)))
+                ys.append(float(m.group(2)))
+    assert xs, f"no {layer} geometry"
+    return min(xs), min(ys), max(xs), max(ys)
 
 
 # ---------------------------------------------------------------------------
@@ -639,6 +771,7 @@ def _verify_bnc_registration() -> None:
 
 def main() -> None:
     _verify_abd05_matches_stock_jst_xh()
+    _verify_jst_lands_match_stock()
     _verify_bnc_registration()
     assert_only_the_correct_bnc_is_used([BNC_FOOTPRINT])           # positive control
     try:
@@ -657,6 +790,7 @@ def main() -> None:
         ("PumpMotor_4W_Keyed.kicad_mod", build_pump_motor(), 4),
         ("Encoder_5W_Keyed.kicad_mod", build_encoder(), 5),
         ("MSOP-8_3x3mm_P0.65mm_ADI-MS8.kicad_mod", build_msop8_ms8(), 8),
+        (f"{SW1_MOD}.kicad_mod", build_sw1_land(), 3),
     ]
     for filename, text, n_pads in parts:
         modname = filename[: -len(".kicad_mod")]

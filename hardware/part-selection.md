@@ -480,7 +480,7 @@ the `PBF` suffix specifically; the bare `IRF510` part number is Obsolete at Digi
 
 **Why this part over the obvious "big" choices.** The first candidate found by keyword
 search (Infineon `IRLZ44NPbF`, a very common 47 A logic-level part) has **C_iss = 1700 pF
-max, C_rss = 150 pF max** — both well above the SPICE model's current placeholder
+typ, C_rss = 150 pF typ** (corrected at Task 11 from "max": the sheet gives no maximum) — both well above the SPICE model's current placeholder
 (C_iss = 500 pF / C_rss = 50 pF), and spec §5.3's own finding is that **C_rss-driven Miller
 feedthrough is the dominant instability mechanism** in this exact topology. A high-current
 switching-oriented part is the wrong direction to search in for a loop-stability-sensitive
@@ -495,7 +495,20 @@ assumed, not harder, though the actual re-sweep is Task 8's job, not this docume
 |---|---|---|---|---|---|
 | **IRF510PBF (proposed)** | 180 pF | 81 pF | **15 pF** | 5.6 A | TO-220AB |
 | IRF520NPbF | 330 pF | 92 pF | 54 pF | 9.7 A | TO-220 |
-| IRLZ44NPbF | 1700 pF max | 400 pF max | 150 pF max | 47 A | TO-220AB |
+| IRLZ44NPbF | 1700 pF | 400 pF | 150 pF | 47 A | TO-220AB |
+
+**Task 11 (BOM lock) re-read every figure in this table against the makers' sheets.** All
+nine capacitances are typical values at V_GS = 0 V, V_DS = 25 V, f = 1.0 MHz, and none of
+the three sheets gives a minimum or maximum for them:
+
+- IRF510PBF: 180 / 81 / 15 pF, Vishay 91015 (S21-0819-Rev. D, 02-Aug-2021), p.2.
+- IRF520NPbF: 330 / 92 / 54 pF, Infineon IRF520NPbF Rev. 2.1 (2026-07-24), p.2.
+- IRLZ44NPbF: 1700 / 400 / 150 pF, Infineon IRLZ44NPbF Rev. 2.1 (2026-08-12), p.2. The
+  brief cites International Rectifier's PD-9.1346A; this check read Infineon's current
+  sheet instead, whose revision history records only a move to Infineon's format. The
+  earlier "max" in this row was the error: the column is typical.
+
+The I_D figures are the sheets' continuous ratings at T_C = 25 °C.
 
 IRF520NPbF's own datasheet is dated **Rev. 2.1, 2026-07-24** — Infineon's current sheet, so
 this is a live, presently-maintained alternate if IRF510's specific supply is a concern.

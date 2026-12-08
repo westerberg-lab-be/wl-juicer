@@ -121,6 +121,7 @@ from kicad_sch import (
     Sch, find_max_refs, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos,
     write_project_stub,
 )
+from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
 JUICER_ROOT_SCH = OUT.parent / "juicer.kicad_sch"
@@ -514,7 +515,7 @@ _HCT04_AY = {1: ("1", "2"), 2: ("3", "4"), 3: ("5", "6"), 4: ("9", "8"), 5: ("11
 
 
 def inv_unit(sch, ref, x, y, unit, in_net, out_net):
-    pins = sch.place("74xx", "74HCT04", ref, "74HCT04", x, y, unit=unit)
+    pins = sch.place("74xx", "74HCT04", ref, "74HCT04", x, y, unit=unit, footprint=FOOTPRINT_SOIC14)
     a_num, y_num = _HCT04_AY[unit]
     ax, ay = pin_pos(x, y, pins[a_num])
     sch.label(in_net, ax, ay)
@@ -1303,13 +1304,13 @@ def _place_level_shifters(sch, refs):
     up_shift_noninverting(sch, u_lvl1, X_LVL1, Y_ROW_LEVEL_SHIFT + 3 * GATE_DY, 4, 5,
                            "ARM_SW_MCU", "ARM_SW_MID", "ARM_SW")
     pins6 = sch.place("74xx", "74HCT04", u_lvl1, "74HCT04", X_LVL1,
-                       Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, unit=6)
+                       Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, unit=6, footprint=FOOTPRINT_SOIC14)
     ax, ay = pin_pos(X_LVL1, Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, pins6["13"])
     sch.label("GND", ax, ay)
     yx, yy = pin_pos(X_LVL1, Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, pins6["12"])
     sch.no_connect(yx, yy)
     pwr1_y = Y_ROW_LEVEL_SHIFT + 6 * GATE_DY
-    pwr1 = sch.place("74xx", "74HCT04", u_lvl1, "74HCT04", X_LVL1, pwr1_y, unit=7)
+    pwr1 = sch.place("74xx", "74HCT04", u_lvl1, "74HCT04", X_LVL1, pwr1_y, unit=7, footprint=FOOTPRINT_SOIC14)
     gx, gy = pin_pos(X_LVL1, pwr1_y, pwr1["7"])
     sch.label("GND", gx, gy)
     vx, vy = pin_pos(X_LVL1, pwr1_y, pwr1["14"])
@@ -1344,13 +1345,13 @@ def _place_level_shifters(sch, refs):
     # Unit 6 stays spare: tied off with the same unused-input convention every other spare
     # gate on this project uses.
     spare_y = Y_ROW_LEVEL_SHIFT + 5 * GATE_DY
-    spins = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, spare_y, unit=6)
+    spins = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, spare_y, unit=6, footprint=FOOTPRINT_SOIC14)
     ax, ay = pin_pos(X_LVL2, spare_y, spins["13"])
     sch.label("GND", ax, ay)
     yx, yy = pin_pos(X_LVL2, spare_y, spins["12"])
     sch.no_connect(yx, yy)
     pwr2_y = Y_ROW_LEVEL_SHIFT + 6 * GATE_DY
-    pwr2 = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, pwr2_y, unit=7)
+    pwr2 = sch.place("74xx", "74HCT04", u_lvl2, "74HCT04", X_LVL2, pwr2_y, unit=7, footprint=FOOTPRINT_SOIC14)
     gx, gy = pin_pos(X_LVL2, pwr2_y, pwr2["7"])
     sch.label("GND", gx, gy)
     vx, vy = pin_pos(X_LVL2, pwr2_y, pwr2["14"])
@@ -1882,6 +1883,7 @@ def build() -> tuple[Sch, dict]:
     _place_bench_tp(sch, refs)           # Step 9j -- last, so no earlier ref moves
     _place_annotations(sch)
 
+    lock_unit_footprints(sch)       # Task 11: every unit carries its footprint
     return sch, refs
 
 

@@ -3444,6 +3444,36 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 > `CD74HC74` needs th = 3 ns, the hold the part was fixed to avoid. The schematic's symbols
 > carry the value `74HC74` only, as every other part's do; the MPN is the BOM's.
 
+> **Task 11 (BOM lock, 2026-12-08): the reconciliation, presented for the signer and not
+> absorbed.** The full figures are in `hardware/procurement-check.md` §5. The BOM is
+> `hardware/juicer/juicer-bom.csv`. All prices are DigiKey DE, € excluding VAT, at one board's
+> quantity.
+>
+> - **What could be priced comes to €378.78** (US$426.15 at DigiKey US):
+>   - assembled parts, €143.71;
+>   - the four feedthroughs, €45.32;
+>   - hand-fit parts, €1.73;
+>   - harness, €52.95;
+>   - motor, ferrites and gasket, €135.07;
+>   - plus 9 × SN74HC74DR at Newark, US$3.63.
+> - **Add this table's own figures for the lines still unpriced** (packs €50–125, plates ~€55,
+>   PCB ~€30, enclosure €35–55, float switch ~€4). That puts **the base build at about
+>   €553–648 or more**, still before:
+>   - the pump head;
+>   - the charger;
+>   - tubing and unions;
+>   - PCBWay's assembly charge, which this table never carried.
+> - **On these figures the base build is above the ~€320–420 written here.** Whether it is
+>   still "no more than a few hundred euros" is the owner's call at sign-off (design-review
+>   BL-23).
+> - **The largest single difference is the motor.** NEMA11-13-01D-AMT112S is €125.66 alone,
+>   against €60–120 for head and motor together.
+> - **The counts, taken off the sheets at Task 11, replace Step 8g's:**
+>   - **47** 74-series packages (46 74HC/HCT and one SN74LVC3G34) on four sheets;
+>   - **103** capacitors, **73** of them 100 nF;
+>   - the logic costs €17.25 at DigiKey plus US$3.63 at Newark.
+> - The rows above are left as they were written, so the gap stays visible.
+
 **The air sensor is the single largest and least certain line** — and the only unquoted one.
 Decision 14 makes that a schedule problem rather than a budget gate: the base build stands
 on its own at ~€320–420, and the sensor drops into a slot that costs ~€8 to reserve, with no

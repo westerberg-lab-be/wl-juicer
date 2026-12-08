@@ -24,8 +24,8 @@ Five stages, matching the brief's own step numbering:
      J3 pack B; J2 is deliberately vacant -- see _place_pack_inputs()), passes a 3 A MINI
      blade fuse (F2/F3, Littelfuse 0297003.WXNV), and is ideal-diode ORed onto VCELL by an
      LTC4414 + SiRA01DP P-FET per pack (U4/Q2, U5/Q5; the LTC4414 replaced the LTC4412HV at
-     Step 9m, ruling R-L75). VCELL is the ORed rail. A DPDT
-     power switch (both poles in parallel) gates Q1, the VBAT-gating P-FET (SiRA01DP), so
+     Step 9m, ruling R-L75). VCELL is the ORed rail. An SPDT
+     slide switch (SW1, Task 11; it was a DPDT symbol on a 3-pad land) gates Q1, the VBAT-gating P-FET (SiRA01DP), so
      the switch's contacts carry only gate current; since Step 9g it does so through an RC
      soft-start (PWR_SW -> 100k -> PWR_GATE, 100nF to VCELL, 10nF to VBAT), and a Schottky
      from GND holds each fused pack node (_place_power_path_protection()). VCELL, PWR_GATE,
@@ -52,6 +52,7 @@ from pathlib import Path
 
 from bnc_designators import check_generated
 from kicad_sch import Sch, find_root_uuid, find_sheet_instance_path, pin_pos, write_project_stub
+from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
 
 def _place_off_board(sch: Sch, *args, **kwargs) -> dict:
@@ -129,8 +130,12 @@ FOOTPRINT_FUSEHOLDER = "Fuse:Fuseholder_Blade_Mini_Keystone_3568"  # F2, F3: Lit
 FOOTPRINT_TO263_5 = "Package_TO_SOT_SMD:TO-263-5_TabPin3"   # TPS7A4501KTT's own stock
 # Footprint property, confirmed present in this machine's installed
 # Package_TO_SOT_SMD.pretty (both already registered project-wide, Task 4).
-FOOTPRINT_SLIDE_DPDT = "Button_Switch_THT:SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm"
-# Switch:SW_Slide_DPDT's own stock Footprint property -- a real Wuerth part.
+FOOTPRINT_SLIDE_SPDT = "wl-juicer:SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2"
+# TASK 11: SW1 is Switch:SW_SPDT on the Wurth 450301014042 (WS-SLTV, SPDT ON-ON). The land is
+# the stock WS-SLTV one with pads 1 and 2 swapped, so the symbol's common (pin 2) sits on the
+# part's COM (its pin 1, the centre: data sheet rev 001.003 p.1). See _place_battery_entry()'s
+# docstring and gen_wl_juicer_footprints.py build_sw1_land().
+FOOTPRINT_C_HF_C0G = "Capacitor_SMD:C_1206_3216Metric"   # C3: 100 nF C0G 50 V exists in 1206
 FOOTPRINT_TVS = "Diode_SMD:Nexperia_DSN1608-2_1.6x0.8mm"    # PTVS5V0Z1USK's own stock Footprint
 FOOTPRINT_FUSE = "Fuse:Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder"  # same hand-solder
 # discipline as every other footprint in this file; "Fuse" is a NEW fp-lib-table row (see
@@ -176,9 +181,9 @@ SAT_DY = GRID(20.32)  # satellite vertical offset / stacked-row spacing
 # impossible rather than merely re-checking this one instance harder.
 ROW_PITCH = GRID(101.6)
 
-# Row 1 (Y=20.32): pack, DPDT switch, VBAT-gating FET -- no divider networks, small reach.
+# Row 1 (Y=20.32): pack, SPDT switch, VBAT-gating FET -- no divider networks, small reach.
 X_J1, Y_J1 = GRID(20), GRID(20)          # J1: pack A connector (JST VH)
-X_SW1, Y_SW1 = GRID(76.2), GRID(20)      # SW1: DPDT slide switch
+X_SW1, Y_SW1 = GRID(76.2), GRID(20)      # SW1: SPDT slide switch
 X_Q1, Y_Q1 = GRID(132.08), GRID(20)      # Q1: SiRA01DP, VBAT-gating pass FET
 
 # Row 2: VBAT's own bulk/HF bank -- private row (3 caps in a line, reaches to +2*SAT_DX).
@@ -387,7 +392,7 @@ def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs, s
 
 
 def _place_pack_and_switch(sch, refs):
-    """Step 1: pack A's board connector, the DPDT power switch, and the high-current FET the
+    """Step 1: pack A's board connector, the SPDT power switch, and the high-current FET the
     switch actually drives. (Step 9e: the rest of the battery entry -- J3, the fuses, the
     ideal diodes, the feedthroughs -- is placed by _place_pack_inputs() and
     _place_pack_entry(); this function keeps only what it placed before, so no reference
@@ -398,19 +403,18 @@ def _place_pack_and_switch(sch, refs):
     JST VH (3.96mm pitch, ~10A/contact class), not a plain 2.54mm header: this conductor
     carries the motor's whole draw when pack A supplies alone.
 
-    SW1 (Switch:SW_Slide_DPDT, a real Wuerth WS-SLTV part per its own stock Footprint
-    property). Pin map read directly off the installed symbol (kicad_sch.py's own
-    extract_symbol()/unit_pins(), not assumed): pins 1/2/3 = pole 1's throw-A / common /
-    throw-C; pins 4/5/6 = pole 2's throw-A / common / throw-C (the pole-2 pins are drawn
-    mirrored, at rot=180, but the LETTER is what ties a throw position across both poles --
-    pin1's "A" and pin4's "A" make contact simultaneously, one mechanical actuator moving
-    both poles together; confirmed against the symbol's own geometry).
+    SW1 (Switch:SW_SPDT, Wurth 450301014042, WS-SLTV SPDT ON-ON, 300 mA / 24 V). Common
+    (pin 2, B) = PWR_SW; throw A (pin 1, "RUN" = ON) ties PWR_SW to GND; throw C (pin 3,
+    OFF) ties PWR_SW to VCELL. SW1 is a plain ON/OFF carrying only gate current.
 
-    STEP 9e: BOTH POLES IN PARALLEL on Q1's gate. Common (pins 2, 5) = PWR_SW; throw-A
-    (pins 1, 4, "RUN" = ON) ties PWR_SW to GND; throw-C (pins 3, 6, OFF) ties PWR_SW to
-    VCELL. Pole 2 used to drive SW_CHG_INH (the charge interlock), deleted with the charger;
-    paralleling it gives a redundant contact on the gate path with no new net or part.
-    SW1 is a plain ON/OFF.
+    TASK 11 (BOM lock) replaced Switch:SW_Slide_DPDT. That symbol has six pins; the WS-SLTV
+    land it sat on has three pads, so pole 2 (pins 4-6, paralleled at Step 9e) had no copper.
+    Worse, the stock land's pad 1 is the part's COM (data sheet rev 001.003 p.1: pins read
+    2, 1, 3 left to right; the schematic marks 1 COM), and pin 1 was GND, so the part would
+    have switched GND to PWR_SW in one position and GND to VCELL in the other: a pack short
+    through a 300 mA switch contact. The land is now the stock one with pads 1 and 2 swapped
+    (wl-juicer:SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2), so pin numbers mean what the SPDT
+    symbol draws. Step 9e's redundant second contact is gone; it never existed on the board.
 
     No pull-up is added on PWR_SW: both switch positions are contacts, so each resting
     position defines the node solidly -- unlike Q3's gate (_place_sensor_rail()), whose
@@ -446,8 +450,8 @@ def _place_pack_and_switch(sch, refs):
     sch.label("GND", x, y)
 
     sw1_ref = sch.next_ref("SW")
-    sw1_pins = sch.place("Switch", "SW_Slide_DPDT", sw1_ref, "SW_Slide_DPDT", X_SW1, Y_SW1, footprint=FOOTPRINT_SLIDE_DPDT)
-    sw1_map = {"1": "GND", "2": "PWR_SW", "3": "VCELL", "4": "GND", "5": "PWR_SW", "6": "VCELL"}
+    sw1_pins = sch.place("Switch", "SW_SPDT", sw1_ref, "SW_SPDT", X_SW1, Y_SW1, footprint=FOOTPRINT_SLIDE_SPDT)
+    sw1_map = {"1": "GND", "2": "PWR_SW", "3": "VCELL"}
     for num, net in sw1_map.items():
         x, y = pin_pos(X_SW1, Y_SW1, sw1_pins[num])
         sch.label(net, x, y)
@@ -481,7 +485,7 @@ def _place_pack_and_switch(sch, refs):
     # only for how much real HF/edge decoupling this bank actually provides.
     c_bulk1 = two_pin(sch, "Device", "C", "C", "22uF 25V X7R (GRM32-class, ~85% retained at 8.4V)", X_VBULK, Y_VBULK, "VBAT", "GND", footprint=FOOTPRINT_C_BULK_HV)
     c_bulk2 = two_pin(sch, "Device", "C", "C", "22uF 25V X7R (GRM32-class, ~85% retained at 8.4V)", X_VBULK + SAT_DX, Y_VBULK, "VBAT", "GND", footprint=FOOTPRINT_C_BULK_HV)
-    c_hf = two_pin(sch, "Device", "C", "C", "100nF C0G/NP0 50V", X_VBULK + 2 * SAT_DX, Y_VBULK, "VBAT", "GND", footprint=FOOTPRINT_C_SMALL)
+    c_hf = two_pin(sch, "Device", "C", "C", "100nF C0G/NP0 50V", X_VBULK + 2 * SAT_DX, Y_VBULK, "VBAT", "GND", footprint=FOOTPRINT_C_HF_C0G)
 
     refs["j1"] = j1_ref
     refs["sw1"] = sw1_ref
@@ -1380,6 +1384,7 @@ def build() -> tuple[Sch, dict]:
     sch.power_flag("PACK_A", GRID(X_PWRFLAG0 + 4 * PWRFLAG_DX), GRID(Y_PWRFLAG))
     sch.power_flag("PACK_B", GRID(X_PWRFLAG0 + 5 * PWRFLAG_DX), GRID(Y_PWRFLAG))
 
+    lock_unit_footprints(sch)       # Task 11: every unit carries its footprint
     return sch, refs
 
 
