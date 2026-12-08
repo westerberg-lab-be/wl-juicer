@@ -646,8 +646,10 @@ def test_vbat_is_none_until_the_first_window_then_its_figure():
 def test_packs_are_reported_filtered_as_vbat_and_never_move_arm():
     """Step 9e (R-L56 9): `packs=` is reporting only. Each pack is filtered as VBAT is; pulling
     pack B, or a pack A below the off threshold, changes its figure and nothing else. An absent
-    pack does not read 0.00: LTC4412 and FET leakage into its ~40k string leaves up to about
-    0.3 V (review 1, I-3), modelled here as 0.25 V; the contract is "below 1.00 V"."""
+    pack does not read 0.00: controller and FET leakage into its ~40k string leaves up to about
+    1.55 V at 66 C with the LTC4414 (Step 9m fix round 1, ruling R-L76; tests/test_power_path.py
+    computes it), modelled here at that bound; the contract is "below 3.00 V" (1.00 V until
+    R-L76). The supervisor applies no threshold: it reports raw volts either way."""
     base = BoardModel(None)
     base.at(0, pack_a_mv=8100, pack_b_mv=7400)
     base.run(ARMED_MS + 2000)
@@ -660,10 +662,10 @@ def test_packs_are_reported_filtered_as_vbat_and_never_move_arm():
                         for rep in late)
     assert 8080 <= late[-1].pack_a_mv <= 8100 and 7380 <= late[-1].pack_b_mv <= 7400
     other = BoardModel(None)
-    other.at(0, pack_a_mv=6000, pack_b_mv=250)          # pack B absent: leakage only
+    other.at(0, pack_a_mv=6000, pack_b_mv=1550)         # pack B absent: leakage only, hot
     other.run(ARMED_MS + 2000)
     assert other.arm_writes == base.arm_writes and other.arm_writes
-    assert parsed(other)[-1][1].pack_b_mv < 1000 and parsed(other)[-1][1].pack_a_mv < supervisor.VBAT_OFF_MV
+    assert 1500 <= parsed(other)[-1][1].pack_b_mv < 3000 and parsed(other)[-1][1].pack_a_mv < supervisor.VBAT_OFF_MV
     assert [(t, rep.armed, rep.why, rep.vbat_mv) for t, rep in parsed(other)] == \
         [(t, rep.armed, rep.why, rep.vbat_mv) for t, rep in reps]
 

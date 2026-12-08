@@ -19,6 +19,8 @@ What these pin:
     on the behavioural slow corner, recovers on ADI's model;
   * on the same bench the LTC4414 turns the FET off with VCELL near 5.8 V, far inside its
     3.0 V minimum, and the check that passes it fails the LTC4412HV (the negative control).
+    Since Step 9m (ruling R-L75) the LTC4414 is the sheet's controller (U4, U5) and
+    power_path.CONTROLLER; tests/test_power_path.py pins that.
 
 Runtime: ~30 LTspice characterisation runs and four plate shorts, several minutes.
 """

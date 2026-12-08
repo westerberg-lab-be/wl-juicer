@@ -551,8 +551,10 @@ class RawInputs:
     tube_button: int       # TUBE_RESET_N: 0 = pressed
     queue_overflow: int    # QUEUE_OVERFLOW_MCU (PB13): 1 = the latch is set
     # Step 9e: each pack's fused node, divided like VBAT (1/4), for the status line's `packs=`
-    # only -- nothing that decides ARM reads them. An absent pack or blown fuse reads below
-    # 1.00 V, not 0: up to about 0.3 V of LTC4412/FET leakage (status_link's `packs`).
+    # only -- nothing that decides ARM reads them, and nothing here compares them: `packs=`
+    # carries raw volts and the reader applies the threshold. An absent pack or blown fuse reads
+    # below 3.00 V, not 0: up to about 1.55 V at 66 C of LTC4414/FET leakage (status_link's
+    # `packs`; Step 9m fix round 1, ruling R-L76; the threshold was 1.00 V).
     pack_a_raw: int = 0    # PACK_A_ADC (PA1), one 12-bit conversion against VDDA
     pack_b_raw: int = 0    # PACK_B_ADC (PA7), one 12-bit conversion against VDDA
     # Plan 2026-11-07 Task 15: not a pin but the platform's word on its flash log, 1 when the

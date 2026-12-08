@@ -151,9 +151,15 @@ JUICER seq=1042 armed=0 why=battery vbat=6.68 packs=6.71,0.21 revs=12873,unsaved
 - **`packs` is reporting only** (Step 9e, ruling R-L56 8; added after the line's first
   definition, so it is an interface change this note carries). Each pack is read at its fused
   node, upstream of the ideal-diode OR, and filtered exactly as `vbat` is. Nothing decides ARM on
-  them: `battery` and ARM follow `vbat`, the ORed rail. **A pack figure below 1.00 V means no
-  pack or a blown fuse.** Up to about 0.3 V from LTC4412/FET leakage is expected there, so test
-  the threshold, never `== 0.00`. The pack not supplying reads its open-circuit voltage, the one
+  them: `battery` and ARM follow `vbat`, the ORed rail. **A pack figure below 3.00 V means no
+  pack or a blown fuse** (raised from 1.00 V at main plan Step 9m fix round 1, ruling R-L76 --
+  an interface change). An empty slot is not 0.00: leakage from the board's ideal-diode
+  controller and FET into the pack's sense string reads up to about 0.5 V at 25 °C and about
+  1.55 V at the box's 66 °C interior rating, from data-sheet maxima; a pack in operation (6.4 V
+  or above, the design's empty pack) reads at least about 6.0 V. A pack run below that is
+  outside operation, and reading it as "no pack" changes nothing, since ARM follows `vbat`. So
+  test the threshold, never
+  `== 0.00`. The pack not supplying reads its open-circuit voltage, the one
   supplying reads loaded.
 - **`revs`** counts every revolution the head is commanded to make, PRIME and PURGE included
   (it is taken from `STEP`, 200 steps a revolution). It is tube wear, not a dose count. A tube

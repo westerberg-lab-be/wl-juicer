@@ -57,6 +57,11 @@ function naming is or is not fixed at the SYMBOL level, gen_wl_juicer_lib.py):
    confirmation this design has that a dose actually happened (design spec Sec.6: "There
    is no lick detector and none planned").
 
+AND ONE IC LAND (Step 9m, ruling R-L75): MSOP-8_3x3mm_P0.65mm_ADI-MS8, ADI's MS8 package for
+the LTC4414 ideal-diode controllers U4/U5, drawn from the recommended solder pad layout on p.12
+of the LTC4414 data sheet (4414fc, Rev C) -- not KiCad's stock MSOP-8, whose IPC-derived pads
+(1.625 x 0.4 mm) are not the maker's. No exposed pad: MS8 has none. See build_msop8_ms8().
+
 Real manufacturer/part selection for #2 and #3 (unlike #1 and the BNC below, neither has a
 datasheet-verified real part behind it yet) is a BOM/procurement decision for whichever
 task locks the bill of materials -- not fabricated here, consistent with
@@ -103,6 +108,17 @@ def fp_pad(number: str, x: float, y: float, size: float, drill: float, shape: st
         f"\t\t(drill {_fmt(drill)})\n"
         f'\t\t(layers "*.Cu" "*.Mask")\n'
         f"\t\t(remove_unused_layers no)\n"
+        f"\t)"
+    )
+
+
+def fp_smd_pad(number: str, x: float, y: float, w: float, h: float) -> str:
+    """One rectangular surface-mount pad on the top side (copper, mask and paste)."""
+    return (
+        f'\t(pad "{number}" smd rect\n'
+        f"\t\t(at {_fmt(x)} {_fmt(y)})\n"
+        f"\t\t(size {_fmt(w)} {_fmt(h)})\n"
+        f'\t\t(layers "F.Cu" "F.Mask" "F.Paste")\n'
         f"\t)"
     )
 
@@ -162,7 +178,8 @@ def fp_text_val(x: float, y: float, value: str, size: float = 1.0) -> str:
     )
 
 
-def assemble(modname: str, descr: str, tags: str, elements: list[str]) -> str:
+def assemble(modname: str, descr: str, tags: str, elements: list[str],
+             attr: str = "through_hole") -> str:
     body = "\n".join(elements)
     return (
         f'(footprint "{modname}"\n'
@@ -172,7 +189,7 @@ def assemble(modname: str, descr: str, tags: str, elements: list[str]) -> str:
         f'\t(layer "F.Cu")\n'
         f'\t(descr "{descr}")\n'
         f'\t(tags "{tags}")\n'
-        f"\t(attr through_hole)\n"
+        f"\t(attr {attr})\n"
         f"\t(duplicate_pad_numbers_are_jumpers no)\n"
         f"{body}\n"
         f"\t(embedded_fonts no)\n"
@@ -507,6 +524,69 @@ def build_encoder() -> str:
 
 
 # ---------------------------------------------------------------------------
+# 4. MSOP-8_3x3mm_P0.65mm_ADI-MS8 -- the LTC4414's land (Step 9m, ruling R-L75)
+# ---------------------------------------------------------------------------
+# Every figure from ADI's LTC4414 data sheet, 4414fc (Rev C), p.12 "Package Description", MS8
+# Package, 8-Lead Plastic MSOP (Reference LTC DWG # 05-08-1660), dimensions in mm:
+#   RECOMMENDED SOLDER PAD LAYOUT: pad 0.889 +-0.127 long, 0.42 +-0.038 wide (TYP), pitch
+#     0.65 BSC, 5.23 MIN across the pads' outer ends, 3.20-3.45 between their inner ends;
+#   body 3.00 +-0.102 x 3.00 +-0.102 (Notes 3 and 4: mould flash and interlead protrusion
+#     up to 0.152 per side, not included), 4.90 +-0.152 across the leads, 1.10 MAX high.
+# No exposed pad: the MS8 drawing has none (ADI's exposed-pad variant is a different package,
+# "MS8E"), and p.2's pinout shows eight pins only.
+# Pad centres sit midway between the two spans: (5.23 + 3.45) / 4 = 2.17 from the centre
+# line, so a 0.89 pad (inside 0.889 +-0.127) meets 5.23 at its outer ends and 3.45 at its
+# inner ones. Pin 1 top left, 1-4 down the left, 5-8 up the right (p.12's top view; p.2).
+MS8_PITCH = 0.65
+MS8_PAD_W, MS8_PAD_H = 0.89, 0.42
+MS8_PAD_X = 2.17
+MS8_BODY = 3.00
+
+
+def build_msop8_ms8() -> str:
+    """The ADI MS8 land for U4/U5 (LTC4414IMS8#TRPBF). See the block comment above."""
+    els: list[str] = []
+    ys = [(i - 1.5) * MS8_PITCH for i in range(4)]          # -0.975, -0.325, 0.325, 0.975
+    for i, y in enumerate(ys):                              # pins 1-4, left, top down
+        els.append(fp_smd_pad(str(i + 1), -MS8_PAD_X, y, MS8_PAD_W, MS8_PAD_H))
+    for i, y in enumerate(reversed(ys)):                    # pins 5-8, right, bottom up
+        els.append(fp_smd_pad(str(i + 5), MS8_PAD_X, y, MS8_PAD_W, MS8_PAD_H))
+    hb = MS8_BODY / 2
+    # Silkscreen: the body's top and bottom edges only (its sides lie under the pads' rows),
+    # and a filled pin-1 triangle above pad 1, pointing at it.
+    sy = hb + 0.11
+    els.append(fp_line(-hb, -sy, hb, -sy, "F.SilkS"))
+    els.append(fp_line(-hb, sy, hb, sy, "F.SilkS"))
+    pad1_top = ys[0] - MS8_PAD_H / 2
+    els.append(fp_poly([(-MS8_PAD_X - 0.25, pad1_top - 0.55), (-MS8_PAD_X + 0.25, pad1_top - 0.55),
+                        (-MS8_PAD_X, pad1_top - 0.25)], "F.SilkS", width=0.12, fill="yes"))
+    # Fab: the body, pin-1 corner chamfered.
+    ch = 0.5
+    els.append(fp_line(-hb + ch, -hb, hb, -hb, "F.Fab", 0.1))
+    els.append(fp_line(hb, -hb, hb, hb, "F.Fab", 0.1))
+    els.append(fp_line(hb, hb, -hb, hb, "F.Fab", 0.1))
+    els.append(fp_line(-hb, hb, -hb, -hb + ch, "F.Fab", 0.1))
+    els.append(fp_line(-hb, -hb + ch, -hb + ch, -hb, "F.Fab", 0.1))
+    # Courtyard: 0.25 beyond the pads' outer ends and beyond the body with its permitted
+    # flash (1.50 + 0.152) or the pin-1 mark, whichever is further out.
+    cx = MS8_PAD_X + MS8_PAD_W / 2 + 0.25
+    cy = max(hb + 0.152, -(pad1_top - 0.55) + 0.06) + 0.25
+    els.append(fp_rect(-cx, -cy, cx, cy, "F.CrtYd", 0.05))
+    els.append(fp_text_ref(0, -cy - 0.8))
+    els.append(fp_text_val(0, cy + 0.8, "MSOP-8_3x3mm_P0.65mm_ADI-MS8"))
+    return assemble(
+        "MSOP-8_3x3mm_P0.65mm_ADI-MS8",
+        "ADI (Linear Technology) MS8, 8-lead plastic MSOP, 3 x 3 mm body, 0.65 mm pitch, no "
+        "exposed pad (LTC DWG 05-08-1660). Pads per the data sheet's recommended solder pad "
+        "layout: 0.89 x 0.42 mm, centres 4.34 mm apart (5.23 mm outer, 3.45 mm inner). Source: "
+        "ADI LTC4414 data sheet 4414fc (Rev C), p.12. For U4/U5, LTC4414IMS8#TRPBF (Step 9m, "
+        "ruling R-L75).",
+        "MSOP MS8 MSOP-8 0.65mm LTC4414 ADI",
+        els, attr="smd",
+    )
+
+
+# ---------------------------------------------------------------------------
 # The BNC -- registered, not drawn (see module docstring).
 # ---------------------------------------------------------------------------
 BNC_FOOTPRINT = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
@@ -576,6 +656,7 @@ def main() -> None:
         ("ABD05_Pigtail_5W_Keyed.kicad_mod", build_abd05(), 5),
         ("PumpMotor_4W_Keyed.kicad_mod", build_pump_motor(), 4),
         ("Encoder_5W_Keyed.kicad_mod", build_encoder(), 5),
+        ("MSOP-8_3x3mm_P0.65mm_ADI-MS8.kicad_mod", build_msop8_ms8(), 8),
     ]
     for filename, text, n_pads in parts:
         modname = filename[: -len(".kicad_mod")]

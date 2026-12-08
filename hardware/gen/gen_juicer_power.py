@@ -13,8 +13,8 @@ net produced here be consumed on sheets 6-9 with no hierarchical sheet pins.
 
 THE CENTRAL COMMITMENT THIS SHEET HAS TO HONOUR: no switching regulator anywhere in the
 box. Step 9e deleted the charger (packs are charged off the box), so the statement is now
-unconditional. Every rail is an LDO off VBAT, and the ideal-diode controllers (LTC4412HV)
-are linear: no charge pump, no oscillator.
+unconditional. Every rail is an LDO off VBAT, and the ideal-diode controllers (LTC4414 since
+Step 9m, ruling R-L75; LTC4412HV before) are linear: no charge pump, no oscillator.
 
 Five stages, matching the brief's own step numbering:
 
@@ -23,7 +23,8 @@ Five stages, matching the brief's own step numbering:
      CTS Tusonix 4400-093LF, case = CHASSIS), lands on its own JST VH connector (J1 pack A,
      J3 pack B; J2 is deliberately vacant -- see _place_pack_inputs()), passes a 3 A MINI
      blade fuse (F2/F3, Littelfuse 0297003.WXNV), and is ideal-diode ORed onto VCELL by an
-     LTC4412HV + SiRA01DP P-FET per pack (U4/Q2, U5/Q5). VCELL is the ORed rail. A DPDT
+     LTC4414 + SiRA01DP P-FET per pack (U4/Q2, U5/Q5; the LTC4414 replaced the LTC4412HV at
+     Step 9m, ruling R-L75). VCELL is the ORed rail. A DPDT
      power switch (both poles in parallel) gates Q1, the VBAT-gating P-FET (SiRA01DP), so
      the switch's contacts carry only gate current; since Step 9g it does so through an RC
      soft-start (PWR_SW -> 100k -> PWR_GATE, 100nF to VCELL, 10nF to VBAT), and a Schottky
@@ -119,7 +120,10 @@ FOOTPRINT_POWERPAK = "Package_SO:PowerPAK_SO-8_Single"       # SiRA01DP (Q1, Q2,
 # Transistor_FET:Si7141DP symbol carries this footprint and the same pinout (S 1-3, G 4,
 # D 5 = the drain pad). The pads are on the package's edge: hand-solderable with care.
 FOOTPRINT_SMC = "Diode_SMD:D_SMC"   # MBRS540T3G (D2, D3), onsemi MBRS540T3/D Rev. 13
-FOOTPRINT_TSOT23_6 = "Package_TO_SOT_SMD:TSOT-23-6"         # LTC4412HV (U4, U5)
+FOOTPRINT_MS8 = "wl-juicer:MSOP-8_3x3mm_P0.65mm_ADI-MS8"  # LTC4414 (U4, U5) -- Step 9m
+# (ruling R-L75): this project's own land for ADI's MS8, from the LTC4414 data sheet's
+# recommended solder pad layout (4414fc p.12; gen_wl_juicer_footprints.py). Until Step 9m U4/U5
+# were LTC4412HVIS6#TRMPBF on Package_TO_SOT_SMD:TSOT-23-6.
 FOOTPRINT_FUSEHOLDER = "Fuse:Fuseholder_Blade_Mini_Keystone_3568"  # F2, F3: Littelfuse MINI
 # 297 3 A (0297003.WXNV) in a Keystone 3568 PCB holder (UL 30 A, Keystone catalogue K75 p.48)
 FOOTPRINT_TO263_5 = "Package_TO_SOT_SMD:TO-263-5_TabPin3"   # TPS7A4501KTT's own stock
@@ -241,7 +245,7 @@ X_PACK_BT = GRID(20)                 # the pack itself (off-board, BT1/BT2)
 X_PACK_FL = GRID(20) + SAT_DX        # feedthroughs (+ at X, - at X + SAT_DX)
 X_PACK_F = GRID(20) + 3 * SAT_DX     # fuse
 X_PACK_Q = GRID(20) + 4 * SAT_DX     # pack B's FET (pack A's FET, Q2, sits in row 3)
-X_PACK_U = GRID(20) + 5 * SAT_DX     # LTC4412HV (+ its three caps to its right)
+X_PACK_U = GRID(20) + 5 * SAT_DX     # LTC4414 (+ its three caps to its right)
 
 # Row 20 (Step 9g): Q1's soft-start and the two pack Schottkys, placed at the END of build()
 # so no earlier reference on this sheet moves. A private row below pack B's.
@@ -514,7 +518,9 @@ def _place_pack_inputs(sch, refs):
       10k: a short on the cross-sheet net is limited to <= 0.85mA. The sensors sheet's
       20k/10k + 100nF completes an exact 1/4 divider (supervisor's VBAT_ADC_DIVIDER = 4).
     - Q2: pack A's ideal-diode FET, SiRA01DP (Step 9g fix round 1): D = PACK_A (body diode PACK_A -> VCELL, so
-      it conducts before the controller wakes -- LTC4412HV datasheet, Operation), S = VCELL,
+      it conducts before the controller wakes -- LTC4414 data sheet 4414fc p.6, Operation:
+      "the drain to source diode will momentarily forward bias when power is first applied
+      to VIN"), S = VCELL,
       G = PACK_A_FET_G, which reaches U4's GATE (PACK_A_GATE, _place_pack_entry()) through
       the 1k of _place_power_path_protection() (Step 9g fix round 1, ruling R-L67).
 
@@ -557,19 +563,34 @@ def _place_pack_entry(sch, refs):
                                                                   +-- R1 10k -> PACK_A_SENSE
         plate - -- FL2 (wall) -- J1.2 GND
 
-    - U4/U5 LTC4412HV (LTC4412xS6, TSOT-23-6; ADI 4412hvfs.pdf, analog.com, read 2026-12-06,
-      no revision letter printed): VIN 1 = PACK_x, GND 2, CTL 3 = GND (always on), STAT 4 NC,
-      GATE 5 = PACK_x_GATE, SENSE 6 = VCELL. Linear: gate pulled down by a 50uA sink, clamped
-      6.3/7/7.7V below the higher of VIN and SENSE; no charge pump, no oscillator. VFR and VRTO
-      10/20/32mV; tG(OFF) 13 typ / 22 max us at CGATE 1nF (SiRA01DP Ciss 3.49nF). "Load
-      sharing between two or more batteries" is a use its Applications Information names.
-      (Footer "sn4412hv 4412hvfs"; its text is identical to the RS-hosted copy first read.)
+    - U4/U5 LTC4414IMS8#TRPBF (Step 9m, ruling R-L75; wl-juicer:LTC4414 on this project's MS8
+      land, gen_wl_juicer_lib.py / gen_wl_juicer_footprints.py). ADI's LTC4414 data sheet
+      4414fc (Rev C), the copy in the plan's datasheets folder, the same revision DigiKey's
+      listing links. Wired as its Figure 5, "Dual Battery Load Sharing" (p.11), one per pack:
+        VIN 7 = PACK_x (the pack, through its fuse); SENSE 6 = VCELL (the load);
+        GATE 8 = PACK_x_GATE (the FET's gate through the 1k of _place_power_path_protection());
+        GND 3 = GND;
+        CTL 2 = GND. Figure 5 grounds it: a low CTL leaves the controller in automatic
+          ideal-diode operation, a high one forces the FET off (p.5). The internal 3.5uA
+          pull-down (p.5, p.8) would hold an open pin low too; it is tied, not left to that.
+        STAT 1 no-connect. An open-drain status output that sinks only in reverse turn-off or
+          with CTL high (p.5, p.8); Figure 5 pulls it up only to report which pack supplies,
+          which nothing on this board reads, and left open it draws nothing (IS(OFF) +-1uA,
+          p.3).
+        NC 4, 5 no-connect (p.2 marks them NC; p.5 gives them no function).
+      Linear: the gate is regulated to hold 20mV across the FET (VFR 10-32mV, p.2), pulled down
+      by IG(SNK) 190-500uA and clamped 8-9V below the higher of VIN and SENSE (VG(ON), p.3); no
+      charge pump, no oscillator. tG(OFF) <= 20us into 17nF (p.3; SiRA01DP Ciss 3.49nF).
+      Operating range 3-36V on VIN and/or SENSE (p.2). Quiescent 31uA typ / 60uA max per
+      controller (IQFL, p.2), drawn with the box OFF too (VCELL is upstream of SW1/Q1).
+      Until Step 9m these were LTC4412HVIS6#TRMPBF (KiCad's LTC4412xS6, TSOT-23-6, 4412hvfs);
+      the change and why are in spec Sec.7.3 and Sec.14.
     - Q5: pack B's FET (pack A's, Q2, is in the old charger slot).
     - F2/F3: Littelfuse 0297003.WXNV (MINI 297, 3 A, 32 VDC, 1000 A interrupting rating at
       32 VDC; cold resistance 33.75 mOhm typ; REV11042021) in a Keystone 3568 holder. Even a
       0-ohm pack is limited by the fuse's own cold resistance to ~250 A, under 1000 A.
-    - Caps per pack, 100nF X7R 50V: VIN bypass on PACK_x (datasheet: 0.1-10uF), SENSE
-      bypass on VCELL, and the PACK_x_SENSE filter (mirrors VBAT_SENSE's).
+    - Caps per pack, 100nF X7R 50V: VIN bypass on PACK_x (4414fc p.5 and p.7: 0.1-10uF "if
+      needed"), SENSE bypass on VCELL, and the PACK_x_SENSE filter (mirrors VBAT_SENSE's).
     - FL1-FL4: CTS Tusonix 4400-093LF feedthrough capacitors (10nF, 70 VDC at 85C, 10 A, M3
       bushing), one per conductor, mounted in the enclosure wall: pin 1 = outer (plate
       side, PACK_x_EXT_P/N), pin 3 = inner (PACK_x_IN / GND), pin 2 = case = CHASSIS. Placed
@@ -580,8 +601,8 @@ def _place_pack_entry(sch, refs):
       plate-side conductors are real two-ended nets rather than labels on one pin (ERC's
       isolated_pin_label), and so the BOM carries the packs. Value names the format, not a
       vendor: NP-F L-series 2S, NO USB OR OTHER PORT (spec Sec.7.3/Sec.12 row 2).
-    - PWR_FLAG on PACK_A and PACK_B (build()): VIN is power_in, and nothing else on those
-      nets drives.
+    - PWR_FLAG on PACK_A and PACK_B (build()): VIN is power_in (the LTC4414 symbol types it
+      as KiCad's LTC4412xS6 did), and nothing else on those nets drives.
     """
     q5_ref = sch.next_ref("Q")
     place_powerpak_pfet(sch, q5_ref, X_PACK_Q, Y_ROW_PACK_B, gate="PACK_B_FET_G", source="VCELL",
@@ -590,17 +611,20 @@ def _place_pack_entry(sch, refs):
     u_refs = []
     for row_y, pack in ((Y_ROW_PACK_A, "A"), (Y_ROW_PACK_B, "B")):
         u_ref = sch.next_ref("U")
-        pins = sch.place("Power_Management", "LTC4412xS6", u_ref, "LTC4412HVIS6#TRMPBF",
-                         X_PACK_U, row_y, footprint=FOOTPRINT_TSOT23_6,
+        pins = sch.place("wl-juicer", "LTC4414", u_ref, "LTC4414IMS8#TRPBF",
+                         X_PACK_U, row_y, footprint=FOOTPRINT_MS8,
                          extra_props={"Description": "36V linear ideal-diode (PowerPath) "
-                                                     "controller, ADI 4412hvfs"})
-        umap = {"1": f"PACK_{pack}", "2": "GND", "3": "GND", "5": f"PACK_{pack}_GATE",
+                                                     "controller for large P-FETs, ADI 4414fc"})
+        # 4414fc p.2 (MS8 pinout) and Figure 5, p.11: VIN = the pack, SENSE = the load,
+        # CTL and GND to ground.
+        umap = {"7": f"PACK_{pack}", "3": "GND", "2": "GND", "8": f"PACK_{pack}_GATE",
                 "6": "VCELL"}
         for num, net in umap.items():
             px, py = pin_pos(X_PACK_U, row_y, pins[num])
             sch.label(net, px, py)
-        px, py = pin_pos(X_PACK_U, row_y, pins["4"])       # STAT, unused
-        sch.no_connect(px, py)
+        for num in ("1", "4", "5"):                         # STAT (unused), NC, NC
+            px, py = pin_pos(X_PACK_U, row_y, pins[num])
+            sch.no_connect(px, py)
         u_refs.append(u_ref)
 
     f_refs = []
@@ -681,21 +705,39 @@ def _place_power_path_protection(sch, refs):
     (c) GND -> PACK_x Schottky, onsemi MBRS540T3G (40V, 5A, IFSM 190A, SMC; MBRS540T3/D Rev.
         13, February 2026): anode GND, cathode the fused pack node. When the ideal-diode FET
         turns off in a plate short, the lead's current (up to ~35 A at 2uH) has a path, and
-        PACK_x stays above about -0.8V instead of ringing to -14.6V, past the LTC4412HV's
-        -14V VIN limit. Leakage at 8.4V (Figure 4): ~60 uA at 25C, ~0.5-0.7 mA per diode at
+        PACK_x stays above about -0.8V instead of ringing to -14.6V, past the controller's
+        -14V VIN limit (the LTC4412HV's then; the LTC4414's is the same, 4414fc p.2). Leakage at 8.4V (Figure 4): ~60 uA at 25C, ~0.5-0.7 mA per diode at
         the 66C interior, ~4-5 mA at 100C -- a drain on the pack only while the box is warm,
         and it holds an empty slot's PACK_x nearer 0V (the empty-slot reading only gains).
-        Place each at its pack node, beside U4/U5's VIN and the FET's drain, with a short GND
+        Place each at its pack node, beside U4/U5's VIN (pin 7) and the FET's drain, with a short GND
         return: the bench gives it no inductance (main plan Task 12).
-    (d) 1k in series from each LTC4412HV's GATE pin (PACK_x_GATE) to its FET's gate
-        (PACK_x_FET_G), Step 9g fix round 1 (ruling R-L67, review I-5). In a plate short the
-        rail collapses below the controller's 2.5V range and the FET's own gate charge drags
-        the pin below its -0.3V absolute minimum; the 1k cuts the current that pulls out of
-        the pin by about ten times (it cannot hold the voltage -- nothing that leaks can, see
-        below) and adds no leakage to GND, so IG(SRC) and the reverse-current figure stand.
-        The numbers, with and without it, are in spec Sec.14 and power_path.py.
-    No clamp is added on PACK_x_GATE: see power_path.py's docstring (leakage past IG(SRC)
-    would void the reverse-current figure).
+    (d) 1k in series from each controller's GATE pin (PACK_x_GATE) to its FET's gate
+        (PACK_x_FET_G), Step 9g fix round 1 (ruling R-L67, review I-5). Fitted for the
+        LTC4412HV: in a plate short the rail collapsed below its 2.5V range and the FET's own
+        gate charge dragged the pin below its -0.3V absolute minimum; the 1k cut that pin
+        current about ten times. KEPT AT STEP 9m (ruling R-L75) with the LTC4414, on evidence,
+        though that reason is gone: ADI's LTC4414 model holds the GATE pin at >= +3.9V
+        through every counted plate short with it (>= +4.3V without it), so nothing drags
+        the pin below ground. Kept because (1) it is the circuit the LTC4414's evidence was
+        taken on: every LTC4414 run in power_path.py's ROUND2_CASES has the 1k -- 11 of the
+        14 counted plate shorts, switch-on, hot-plug and the 0.26V dose-end -- except three
+        plate shorts (0.1, 0.5, 2uH), which are the only runs without it;
+        (2) in forward regulation it costs nothing the data sheet can see: 4414fc p.3 bounds
+        the GATE drive at IG(SNK) <= 500uA and IG(SRC) <= 25uA, at most 0.5V and 25mV
+        across 1k against an 8-9V clamp; the reverse turn-off current is not specified ("a
+        much stronger current source", p.8), so what the 1k does to the turn-off is what the
+        runs show; (3) they show it costs some peak and feed time, inside the 100A limit: the
+        runs without it reach a lower peak and a shorter feed (0.1uH: 48.7 against 65.2A,
+        4.1 against 5.9us above 1A; 0.5uH: 19.2 against 33.4A; 2uH: 7.4 against 13.9A) and
+        VCELL 5.82 against 5.80V. Where it costs the most margin is not shown: at 10nH, the
+        bench's floor, the kept circuit peaks at 93.8A, 6 % under spec Sec.12's 100A fail
+        line, and no run without the 1k exists at 10nH (review 1, M-5); and (4) deleting the
+        parts would renumber every later sheet's resistors by -2 (R17 onward, cited across
+        this repo, the firmware and the sibling repos' notes). The owner can still take the
+        function out for the lower peak with NO renumbering: fit 0 ohm (or a solder jumper)
+        in the R15/R16 places (spec Sec.14).
+    No clamp is added on PACK_x_GATE: see power_path.py's docstring (it was about the
+    LTC4412HV's pin below ground, which the LTC4414 does not see).
     """
     r_ss = two_pin(sch, "Device", "R", "R", "100k", X_SS, Y_ROW_PROTECT, "PWR_SW", "PWR_GATE",
                    footprint=FOOTPRINT_R)
@@ -709,8 +751,8 @@ def _place_power_path_protection(sch, refs):
         d_refs.append(two_pin(sch, "Device", "D_Schottky", "D", "MBRS540T3G",
                               X_SK + k * SAT_DX, Y_ROW_PROTECT, f"PACK_{pack}", "GND",
                               footprint=FOOTPRINT_SMC))
-    # (d) Step 9g fix round 1 (ruling R-L67, review I-5): 1k from each LTC4412HV GATE pin
-    # (PACK_x_GATE) to its FET's gate (PACK_x_FET_G).
+    # (d) Step 9g fix round 1 (ruling R-L67, review I-5): 1k from each controller's GATE pin
+    # (PACK_x_GATE) to its FET's gate (PACK_x_FET_G); kept with the LTC4414 at Step 9m.
     rg_refs = []
     for k, pack in enumerate(("A", "B")):
         rg_refs.append(two_pin(sch, "Device", "R", "R", "1k", X_SK + (2 + k) * SAT_DX,
@@ -1157,7 +1199,8 @@ def _place_annotations(sch):
         "no charge interlock on this board. Each pack conductor enters through a feedthrough capacitor",
         "in the enclosure wall (FL1-FL4, case = CHASSIS): 4 x 10nF from the 0V system to CHASSIS at RF,",
         "no DC path -- the single DC reference is still the 1M || 10nF below (NOTE6). Then a 3 A fuse",
-        "(F2/F3) and an LTC4412HV ideal diode (U4/Q2, U5/Q5; SiRA01DP since Step 9g) per pack onto VCELL,",
+        "(F2/F3) and an LTC4414 ideal diode (U4/Q2, U5/Q5; SiRA01DP since Step 9g, LTC4414 since Step 9m)",
+        "per pack onto VCELL,",
         "with a Schottky from GND on each fused pack node (NOTE9). J2 is vacant by design.",
         "PACKS MUST HAVE NO USB OR OTHER PORT besides the NP-F terminals (spec Sec.7.3): a cable in a",
         "seated pack's port bonds this board's 0V to whatever is on the other end -- the failure",
@@ -1258,13 +1301,14 @@ def _place_annotations(sch):
         "Q1's gate is soft-started: PWR_SW -> 100k -> PWR_GATE, 100nF to VCELL, 10nF to VBAT. Switch-on",
         "inrush ~1.3A (63-85A hard-switched); switch-off takes ~20ms, and nothing depends on it being fast.",
         "Q1, Q2, Q5 are SiRA01DP (IDM -150A at 100us): a short across the supplying pack's plate feeds",
-        "VBAT's bulk backwards through Q1 and the ideal-diode FET at up to ~97A (10nH lead; 78A at",
-        "0.1uH) for tens of us before the LTC4412HV turns the FET off; the SI4435DDY's IDM was 50A.",
+        "VBAT's bulk backwards through Q1 and the ideal-diode FET at up to ~94A (10nH lead; 65A at",
+        "0.1uH) for 4-32us before the LTC4414 turns the FET off (ADI's model); the SI4435DDY's IDM was 50A.",
         "A Schottky (MBRS540T3G) from GND on each fused pack node gives the lead's current a path at",
-        "turn-off: PACK_x stays above ~-0.8V, not -14.6V (LTC4412HV VIN abs min -14V). In that event",
-        "VCELL dips below the LTC4412HV's 2.5V range at its slow corner and the GATE pin is pulled",
-        "below its -0.3V abs min by the FET's own gate charge; the 1k in each gate (R15, R16) cuts",
-        "the pin current ~10x. Spec Sec.14; the bench's docstring.",
+        "turn-off: PACK_x stays above ~-0.8V, not -14.6V (VIN abs min -14V). STEP 9m (ruling R-L75):",
+        "U4/U5 are LTC4414s, which turn the shorted pack's FET off with VCELL >= 5.70V, inside their 3.0V",
+        "minimum; the LTC4412HV they replace let VCELL dip below its 2.5V range. The 1k in each gate",
+        "(R15, R16) was fitted for the LTC4412HV's pin below ground and is kept (spec Sec.14).",
+        "Pack A's takeover and two packs sharing are unsimulated with the LTC4414: spec Sec.12 bench row.",
     ], X_NOTE, max(Y_NOTE9, y))
 
 
@@ -1320,10 +1364,11 @@ def build() -> tuple[Sch, dict]:
     #   +5V, +3V3: U1/U2's own OUT pins ARE power_out-typed -- already driven, no flag (and
     #     flagging them anyway would trip ERC's OWN "two power outputs on one net" rule
     #     instead of satisfying anything, per kicad_sch.py's own power_flag() docstring).
-    #   PACK_A, PACK_B (Step 9e): U4/U5's VIN pins are power_in-typed on LTC4412xS6, and
+    #   PACK_A, PACK_B (Step 9e): U4/U5's VIN pins are power_in-typed (LTC4412xS6 then,
+    #     wl-juicer:LTC4414 since Step 9m, typed the same), and
     #     everything else on those nets (fuse, FET drain, R, C) is passive -- flagged.
     #   VCELL, CHASSIS: every pin checked on each of these is passive- or input-typed
-    #     (switch contacts, FET source/drain, R/C, LTC4412 SENSE = input) -- no power_in
+    #     (switch contacts, FET source/drain, R/C, the controllers' SENSE = input) -- no power_in
     #     pin anywhere on either, so ERC's power_pin_not_driven rule has
     #     nothing to fire on regardless of a flag -- none added. Verified empirically
     #     against the real `kicad-cli sch erc` run (the same run that found the LDO3_IN gap

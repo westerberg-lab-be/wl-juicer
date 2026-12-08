@@ -41,6 +41,7 @@ SYMBOL_TO_FOOTPRINT = {
     "ABD05_Pigtail_5W": "ABD05_Pigtail_5W_Keyed",
     "PumpMotor_4W": "PumpMotor_4W_Keyed",
     "Encoder_5W": "Encoder_5W_Keyed",
+    "LTC4414": "MSOP-8_3x3mm_P0.65mm_ADI-MS8",      # Step 9m, ruling R-L75
 }
 
 
@@ -143,3 +144,44 @@ def test_the_esd_array_symbol_matches_its_stock_footprint_and_the_datasheet():
     want = {"1": ("IOA1", "passive"), "2": ("IOB1", "passive"), "3": ("NC", "no_connect"),
             "4": ("IOB2", "passive"), "5": ("IOA2", "passive"), "6": ("NC", "no_connect")}
     assert {n: (p.name, p.etype) for n, p in pins.items()} == want
+
+
+def test_the_ltc4414_symbol_matches_its_data_sheet():
+    """Step 9m (ruling R-L75): ADI LTC4414 data sheet 4414fc (Rev C) p.2, MS8 top view -- 1 STAT,
+    2 CTL, 3 GND, 4 NC, 5 NC, 6 SENSE, 7 VIN, 8 GATE. Types as KiCad's own LTC4412xS6 types the
+    same functions (VIN and GND power_in, SENSE and CTL input, STAT open_collector, GATE output),
+    so the power sheet's PWR_FLAGs and the netlist walk see U4/U5 as they saw the LTC4412HV."""
+    pins = unit_pins(extract_symbol("wl-juicer", "LTC4414"), "LTC4414", 1)
+    assert {n: (p.name, p.etype) for n, p in pins.items()} == {
+        "1": ("STAT", "open_collector"), "2": ("CTL", "input"), "3": ("GND", "power_in"),
+        "4": ("NC", "no_connect"), "5": ("NC", "no_connect"), "6": ("SENSE", "input"),
+        "7": ("VIN", "power_in"), "8": ("GATE", "output"),
+    }
+
+
+def test_the_ms8_land_is_the_data_sheets_recommended_pad_layout():
+    """4414fc p.12, MS8 (LTC DWG 05-08-1660), RECOMMENDED SOLDER PAD LAYOUT: pads 0.889 +-0.127
+    by 0.42 +-0.038 mm, pitch 0.65 mm, >= 5.23 mm across the outer ends, 3.20-3.45 mm between
+    the inner ends; no exposed pad (eight pads, nothing else). Pin 1 top left, 1-4 down the
+    left, 5-8 up the right. Surface mount (a through-hole attribute would put it in the wrong
+    assembly file)."""
+    from hardware.gen.gen_wl_juicer_footprints import pad_geometry
+    mod = "MSOP-8_3x3mm_P0.65mm_ADI-MS8"
+    pads = {p.number: p for p in pad_geometry("wl-juicer", mod)}
+    assert sorted(pads, key=int) == [str(i) for i in range(1, 9)], sorted(pads)
+    for p in pads.values():
+        assert p.shape == "rect" and p.rot == 0
+        assert abs(p.w - 0.889) <= 0.127 and abs(p.h - 0.42) <= 0.038, (p.number, p.w, p.h)
+    left = [pads[str(i)] for i in range(1, 5)]
+    right = [pads[str(i)] for i in range(8, 4, -1)]           # 8, 7, 6, 5: top down
+    for col, sign in ((left, -1), (right, 1)):
+        assert all(sign * p.x > 0 for p in col)
+        ys = [p.y for p in col]
+        assert ys == sorted(ys), "pins must run top-down on the left, bottom-up on the right"
+        assert all(abs((b - a) - 0.65) < 1e-6 for a, b in zip(ys, ys[1:])), ys
+    outer = pads["8"].x + pads["8"].w / 2 - (pads["1"].x - pads["1"].w / 2)
+    inner = pads["8"].x - pads["8"].w / 2 - (pads["1"].x + pads["1"].w / 2)
+    assert outer >= 5.23 - 1e-6, outer
+    assert 3.20 - 1e-6 <= inner <= 3.45 + 1e-6, inner
+    text = (PRETTY / f"{mod}.kicad_mod").read_text()
+    assert "(attr smd)" in text and "thru_hole" not in text
