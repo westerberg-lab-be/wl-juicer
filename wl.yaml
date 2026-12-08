@@ -132,13 +132,22 @@ status:
     the pin's below-ground current about tenfold. An ngspice bench runs it before and after.
     Residuals named in spec Sec.14: at the controller's slow corner the rail still dips to
     about 2.0 V, below its 2.5 V range, for microseconds (no candidate FET avoids it), and its
-    GATE pin goes past the -0.3 V absolute minimum (the earlier sheets did too); the evidence
-    that nothing latches is a behavioural model there. No PCB layout yet,
-    nothing ordered, nothing built.
+    GATE pin goes past the -0.3 V absolute minimum (the earlier sheets did too). Step 9g
+    round 2 (ruling R-L67 (5)) ran ADI's own encrypted LTC4412, LTC4414 and LTC4416 models in
+    LTspice on the same bench: ADI's LTC4412 also takes the rail below 2.5 V (2.27 V on its
+    typical part) and also recovers, so the residual is in the maker's model too, but below
+    the range that is still a model, not a document, and at the slow corner the behavioural
+    1.98 V is only ~0.2 V above where ADI's model stops turning the FET off; it stays, with
+    the spec's Sec.12 bench row on the one assembled board. The LTC4414 turns the shorted
+    pack off with the rail at 5.70 V or more, inside its 3.0 V minimum, in 14 of its 18
+    plate-short runs (the other four found no operating point; none simulates pack A's
+    takeover); changing U4/U5 to it (MSOP-8, a new symbol and footprint) is recommended in
+    spec Sec.14 for the owner's ruling, not made. No PCB layout
+    yet, nothing ordered, nothing built.
   next: >-
-    Main-plan Step 9g round 2 (ruling R-L67 (5): the LTC4412HV below its documented range,
-    settled on ADI's own model and against the LTC4414 and LTC4416), which gates Task 12's
-    placement freeze and the PCBWay order. The firmware plan is complete through Task 17;
+    The owner's ruling on spec Sec.14's recommendation from Step 9g round 2 -- keep the
+    LTC4412HV with its recorded residual, or change U4/U5 to the LTC4414 -- which gates
+    Task 12's placement freeze and the PCBWay order. The firmware plan is complete through Task 17;
     what remains of it is bench bring-up on the first assembled board (parent spec Sec.12's
     firmware rows, and main-plan Task 16's first real flash with firmware/tools/flash.py,
     whose OpenOCD sessions have never run against a probe). Then the change-while-armed
@@ -236,6 +245,18 @@ third_party:
       plate short exceeded the FETs' pulsed rating until Step 9g
       (hardware/spice/power_path.py, run by tests/test_spice_power_path.py). Without a simulator those results cannot be
       re-derived, only believed.
+  - name: ltspice
+    constraint: ">=26"
+    where: dws
+    why: >-
+      ADI publishes its LTC4412, LTC4414 and LTC4416 models only encrypted, for LTspice;
+      Step 9g round 2 (ruling R-L67 (5)) runs them through hardware/spice/power_path.py
+      (--round2, characterise()) and tests/test_ltspice_power_path.py, which skips without
+      it, to check the plate short against the maker's own controller rather than only the
+      behavioural one. The floor is 26 because the runner drives LTspice 26 for macOS, the
+      Windows program in its own CrossOver bottle, by that layout's paths (LTSPICE in
+      power_path.py), in batch mode (-b). Its first-run usage-data dialog must be answered
+      by the workstation's owner before batch mode runs; nothing here answers it.
   - name: gcc
     where: dws
     why: >-
