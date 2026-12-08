@@ -101,7 +101,7 @@ assert len(CONTRACT_NETS) == 9
 # ---------------------------------------------------------------------------
 FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
 FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"       # 100nF/10nF/1uF -- decoupling, feed-forward
-FOOTPRINT_C_BULK = "Capacitor_SMD:C_0805_2012Metric"        # 10uF bulk at LDO IN/OUT pins
+FOOTPRINT_C_BULK = "Capacitor_SMD:C_0805_2012Metric"        # 10uF bulk at LDO IN pins (and C19)
 # VBAT's OWN bulk MLCC -- TH-001 (design spec Sec.7.5 rules table): "VBAT runs 6.4-8.4V; a
 # 16V X7R at 8.4V loses most of its capacitance". A 1210 case is used (one size up from 0805)
 # because a >=25V-rated X7R at a useful capacitance (here, 22uF) needs the extra dielectric
@@ -136,7 +136,13 @@ FOOTPRINT_SLIDE_SPDT = "wl-juicer:SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2"
 # part's COM (its pin 1, the centre: data sheet rev 001.003 p.1). See _place_battery_entry()'s
 # docstring and gen_wl_juicer_footprints.py build_sw1_land().
 FOOTPRINT_C_HF_C0G = "Capacitor_SMD:C_1206_3216Metric"   # C3: 100 nF C0G 50 V exists in 1206
-FOOTPRINT_TVS = "Diode_SMD:Nexperia_DSN1608-2_1.6x0.8mm"    # PTVS5V0Z1USK's own stock Footprint
+# D1 (Task 11 fix round 1, ruling R-L79): Nexperia PTVS5V0S1UR in CFP3 (SOD-123W), KiCad's stock
+# land. Nexperia PTVSxS1UR series data sheet Rev. 3 (10 January 2011), Table 2: pin 1 cathode
+# (the marking bar), pin 2 anode. Replaces PTVS5V0Z1USK (DSN1608-2), discontinued.
+FOOTPRINT_TVS = "Diode_SMD:Nexperia_CFP3_SOD-123W"
+# C22, the GND-CHASSIS bond capacitor (Task 11 fix round 1, review M-9): 10 nF X7R rated 1 kV,
+# which needs a 1206 case. See _place_vbat_sense_and_chassis()'s docstring for the rating.
+FOOTPRINT_C_BOND = "Capacitor_SMD:C_1206_3216Metric"
 FOOTPRINT_FUSE = "Fuse:Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder"  # same hand-solder
 # discipline as every other footprint in this file; "Fuse" is a NEW fp-lib-table row (see
 # build(), same well-precedented addition wl-sync's own gen_breakout_power.py needed for the
@@ -211,7 +217,7 @@ Y_ROW6 = GRID(5 * ROW_PITCH)
 X_Q3, Y_Q3 = GRID(20), Y_ROW6            # Q3: AO3401A, QUIET-gated FET (VBAT -> LDO3 IN)
 X_U3, Y_U3 = GRID(160), Y_ROW6           # U3: TPS7A4501KTT -- (Q3) -> +5V_ABD (pre-fuse)
 X_F1, Y_F1 = GRID(340), Y_ROW6           # F1: polyfuse, +5V_ABD_PRE -> +5V_ABD
-X_D1, Y_D1 = GRID(370), Y_ROW6 + GRID(17.78)  # D1: PTVS5V0Z1USK TVS, +5V_ABD -> GND
+X_D1, Y_D1 = GRID(370), Y_ROW6 + GRID(17.78)  # D1: PTVS5V0S1UR TVS, +5V_ABD -> GND
 X_ABDCAP, Y_ABDCAP = GRID(390), Y_ROW6   # +5V_ABD's own post-fuse bulk + HF caps
 
 # Row 7: VBAT_SENSE -- private row (small reach, R+C only).
@@ -310,7 +316,7 @@ TPS7A4501_VREF = 1.21  # V -- TI's own product page for the TPS7A45 family state
 
 
 def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs, sense_net=None,
-                    cff_val="10nF", cout_vals=("10uF", "100nF")):
+                    cff_val="10nF", cout_vals=("22uF 25V X7R", "100nF")):
     """Place one TPS7A4501KTT (hardware/juicer/sym-lib-table's own stock Regulator_Linear
     entry, Task 4 -- NOT a custom symbol; unlike wl-sync's own TPS7A4901/TPS7A3001, which
     needed one) -- IN, GND, OUT to the given nets, SHDN tied directly to IN (always enabled;
@@ -321,9 +327,24 @@ def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs, s
     from FB to OUT (10nF, across r1, unless sense_net/cff_val say otherwise -- Task 5c,
     below) -- same transient-response reasoning as wl-sync's own fb_divider()
     docstring gives for its analogous TPS7A49-family usage. CIN (10uF + 100nF, at the IN
-    pin) and COUT (10uF + 100nF, at the OUT pin) are placed here too, both referenced to
+    pin) and COUT (22uF + 100nF, at the OUT pin) are placed here too, both referenced to
     gnd_net -- TI's own TPS7A45 datasheet stability/transient-response guidance (same class
     of requirement as every adjustable LDO in this family), not merely decorative.
+
+    TASK 11 FIX ROUND 1 (review I-2, ruling R-L79) -- COUT IS 22uF 25V X7R IN 1210, NOT 10uF
+    0805. SLVS720F (Nov 2015) pin table, OUT: "A minimum output capacitor (ceramic) of 10 uF is
+    required to prevent oscillations"; Sec.9.1.1 and Sec.11.1 item 3 repeat it (ESR <= 3 ohm,
+    X5R/X7R preferred) and warn about the dielectric's voltage coefficient. A 10uF part cannot
+    meet that once biased: Samsung's own CL21B106KOQNNN characteristics sheet (10uF 16V X7R
+    0805, the part C17 had) reads -51% at 5.3V, and any 10uF +/-10% part starts at 9uF. The
+    1210 part is Samsung CL32B226KAJNNNE (22uF +/-10% 25V X7R), the same part as the VBAT
+    bulk: its characteristics sheet (Samsung, created 2020-08-04, DC bias at 0.12kHz/0.5Vrms)
+    reads -7.6% at 3.3V and -23.3% at 5.3V, so 20.3uF and 16.9uF typical, 18.3uF and 15.2uF
+    at -10% tolerance, and 15.5uF and 12.9uF with a further -15% for X7R over temperature.
+    With about -10% more at small AC amplitude (the sheet measures at 0.5Vrms), the worst
+    cases are 14.0uF (+3V3), 12.0uF (+5V at 5.0V) and 11.2uF (+5V_ABD_PRE at up to 5.7V, about
+    -26%). Every rail keeps >= 10uF (hardware/juicer/design-review.md BL-35). The bypass caps on each
+    rail add to it (Sec.9.1.1) and are not counted.
 
     TASK 5c -- `sense_net`, `cff_val` and `cout_vals`, all used by U3 only. `sense_net`
     (default: out_net) is where the TOP resistor's top lands: the net the loop regulates at DC.
@@ -334,8 +355,9 @@ def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs, s
     F1 x C(+5V_ABD), a pole at 1.9-26 kHz, inside a loop that crosses over near 0.36 MHz (TI
     Figure 34 as measured at Task 5c fix round 1, scaled to U3's divider; 0.18-0.72 MHz
     swept): phase margin <= 18-45 deg even if TI's internal loop were an ideal integrator, and
-    in hardware/spice/abd_rail_loop.cir's generic model +25.4/+18.9/+7.9/-0.7 deg at R_F1
-    0.6/1/3/8.5 ohm, down to -18.3 deg at twice the crossover -- signed: negative is unstable.
+    in hardware/spice/abd_rail_loop.cir's generic model +28.2/+20.6/+7.3/-3.8 deg at R_F1
+    0.6/1/3/8.5 ohm, down to -20.9 deg at twice the crossover -- signed: negative is unstable
+    (C17 22uF since Task 11 fix round 1; +25.4/+18.9/+7.9/-0.7 and -18.3 deg at 10uF).
     `cff_val` sets that cap; U3's is 1 uF, which makes R1*Cff a soft start (see
     _place_sensor_rail()). `cout_vals` carries U3's output-cap ratings into their Value
     strings (>= 16 V, because with F1 tripped U3's pin reaches ~VBAT). U1/U2 keep the defaults,
@@ -382,7 +404,7 @@ def place_tps7a4501(sch, x, y, in_net, gnd_net, out_net, r1_val, r2_val, refs, s
     cff = two_pin(sch, "Device", "C", "C", cff_val, x - SAT_DX, y - SAT_DY, fb_net, out_net, footprint=FOOTPRINT_C_SMALL)
     cin_bulk = two_pin(sch, "Device", "C", "C", "10uF", x, y + SAT_DY, in_net, gnd_net, footprint=FOOTPRINT_C_BULK)
     cin_hf = two_pin(sch, "Device", "C", "C", "100nF", x + SAT_DX, y + SAT_DY, in_net, gnd_net, footprint=FOOTPRINT_C_SMALL)
-    cout_bulk = two_pin(sch, "Device", "C", "C", cout_vals[0], x + 2 * SAT_DX, y - SAT_DY, out_net, gnd_net, footprint=FOOTPRINT_C_BULK)
+    cout_bulk = two_pin(sch, "Device", "C", "C", cout_vals[0], x + 2 * SAT_DX, y - SAT_DY, out_net, gnd_net, footprint=FOOTPRINT_C_BULK_HV)
     cout_hf = two_pin(sch, "Device", "C", "C", cout_vals[1], x + 3 * SAT_DX, y - SAT_DY, out_net, gnd_net, footprint=FOOTPRINT_C_SMALL)
 
     refs.setdefault("ldo", []).append(ref)
@@ -415,6 +437,12 @@ def _place_pack_and_switch(sch, refs):
     through a 300 mA switch contact. The land is now the stock one with pads 1 and 2 swapped
     (wl-juicer:SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2), so pin numbers mean what the SPDT
     symbol draws. Step 9e's redundant second contact is gone; it never existed on the board.
+
+    CONTACT SEQUENCE (Task 11 fix round 1, review M-14): the throws go to GND and VCELL, so a
+    make-before-break part would short the pack through a 300 mA contact on every flip. The
+    same Wurth sheet (rev 001.003, 2025-10-28, p.1, the schematic drawing) marks the part
+    "non-shorting", with Switching Function "On-On" (p.2): break before make. PWR_SW is open
+    for that instant, and the soft-start's 100k and Q1's gate capacitance hold PWR_GATE.
 
     No pull-up is added on PWR_SW: both switch positions are contacts, so each resting
     position defines the node solidly -- unlike Q3's gate (_place_sensor_rail()), whose
@@ -466,25 +494,24 @@ def _place_pack_and_switch(sch, refs):
         sch.label(net, x, y)
 
     # VBAT's own bulk MLCC bank (TH-001, design spec Sec.7.5): "Bulk MLCC on VBAT rated
-    # >=25V, or polymer bulk with C0G for HF." Two Murata GRM32-series-class 22uF/25V X7R
+    # >=25V, or polymer bulk with C0G for HF." Two 22uF/25V X7R
     # parts (1210 case -- one size up from 0805, needed to fit a useful capacitance at this
     # voltage rating) for bulk, plus one 100nF C0G/NP0 part for HF/1us-edge decoupling (C0G
     # dielectric specifically because it does NOT exhibit meaningful DC-bias capacitance
     # loss at all, unlike X7R -- TH-001's own "or... C0G for HF" alternative, used here
     # ALONGSIDE the >=25V X7R bulk rather than instead of it).
     #
-    # DERATING FIGURE ACTUALLY USED (not the 22uF nominal value): at VBAT's own worst-case
-    # 8.4V bias, a 1210-case X7R part sits at 8.4/25 = 33.6% of its rated voltage. Published
-    # general X7R-in-1210-case DC-bias behaviour (checked live this session; the specific
-    # adopted MPN's own Murata SimSurfing curve was not retrievable and should be confirmed
-    # at BOM lock) puts capacitance retention in roughly the 80-85% band at this voltage
-    # fraction -- this file uses ~85% (~18.7uF effective per part, ~37uF combined) as the
-    # number actually budgeted against, not 44uF nominal. This derating is NOT what fights
-    # the dose sag (see the Step 4 annotation: SPICE shows 134mV at 100uF-2200uF alike,
-    # because the 200ms flat-top is far longer than any practical RC here) -- it matters
-    # only for how much real HF/edge decoupling this bank actually provides.
-    c_bulk1 = two_pin(sch, "Device", "C", "C", "22uF 25V X7R (GRM32-class, ~85% retained at 8.4V)", X_VBULK, Y_VBULK, "VBAT", "GND", footprint=FOOTPRINT_C_BULK_HV)
-    c_bulk2 = two_pin(sch, "Device", "C", "C", "22uF 25V X7R (GRM32-class, ~85% retained at 8.4V)", X_VBULK + SAT_DX, Y_VBULK, "VBAT", "GND", footprint=FOOTPRINT_C_BULK_HV)
+    # DERATING FIGURE ACTUALLY USED (not the 22uF nominal value), TASK 11 FIX ROUND 1: the part
+    # is Samsung CL32B226KAJNNNE (the BOM's), and its own characteristics sheet (created
+    # 2020-08-04; DC bias at 0.12kHz, 0.5Vrms) reads -44.7% at VBAT's 8.45V maximum: ~12.2uF
+    # typical per part, ~24uF for the pair. The figure this comment carried before Task 11,
+    # "~85% (~18.7uF)", was general X7R-1210 data, not a maker's curve for the part, and it was
+    # optimistic (design-review BL-01). This derating is NOT what fights the dose sag (see the
+    # Step 4 annotation: SPICE shows 134mV at 100uF-2200uF alike, because the 200ms flat-top is
+    # far longer than any practical RC here) -- it matters only for how much real HF/edge
+    # decoupling this bank actually provides.
+    c_bulk1 = two_pin(sch, "Device", "C", "C", "22uF 25V X7R", X_VBULK, Y_VBULK, "VBAT", "GND", footprint=FOOTPRINT_C_BULK_HV)
+    c_bulk2 = two_pin(sch, "Device", "C", "C", "22uF 25V X7R", X_VBULK + SAT_DX, Y_VBULK, "VBAT", "GND", footprint=FOOTPRINT_C_BULK_HV)
     c_hf = two_pin(sch, "Device", "C", "C", "100nF C0G/NP0 50V", X_VBULK + 2 * SAT_DX, Y_VBULK, "VBAT", "GND", footprint=FOOTPRINT_C_HF_C0G)
 
     refs["j1"] = j1_ref
@@ -921,12 +948,13 @@ def _place_sensor_rail(sch, refs):
     bank behind 0.25 ohm (hardware/spice/abd_rail_startup.cir), at VBAT 8.4V: R7 = 1k peaks at
     54A -- AOS's IDM is 27A -- and dips VBAT 1.1V; 10k peaks at 22A; 100k lets the gate fall
     through Q3's Miller plateau at ~VBAT/100k, and the GATE block (VBAT 6.0/8.4V x VGS(th)
-    -0.5/-1.3V) reads 3.2-5.9A, under half of IDM, with VBAT dipping to 5.46V from 6.0V and
-    to 7.62V from 8.4V for tens of us.
-    TIMING AGAINST QUIET'S WINDOW (GATE block): Q3 is off (Vgs above -0.5V) 0.68-0.94ms after
-    QUIET rises, and +5V_ABD is below 4.5V 0.98-1.83ms after it, so the sensor runs that long
-    into each dose. Q3 is on (Vgs past -2.5V) 72-111us after QUIET falls, and +5V_ABD settles
-    to 10mV 18.3-22.0ms later (C14's soft start). Both edges are small beside the ~50ms guard
+    -0.5/-1.3V) reads 3.2-5.9A, under half of IDM, with VBAT dipping to 5.36V from 6.0V and
+    to 7.53V from 8.4V for tens of us (C17 22uF, Task 11 fix round 1; 5.46V and 7.62V at 10uF).
+    TIMING AGAINST QUIET'S WINDOW (GATE block, C17 22uF since Task 11 fix round 1): Q3 is off
+    (Vgs above -0.5V) 0.68-0.94ms after QUIET rises, and +5V_ABD is below 4.5V 1.11-1.96ms
+    after it (0.98-1.83ms at 10uF), so the sensor runs that long into each dose. Q3 is on (Vgs
+    past -2.5V) 72-108us after QUIET falls, and +5V_ABD settles to 10mV 17.8-22.0ms later
+    (C14's soft start). Both edges are small beside the ~50ms guard
     and the 200ms shortest dose. The restart begins when the guard ENDS, so its ~20ms of
     settling falls in the gap before the next dose, not inside the guard; at the 4 doses/s
     maximum that gap can be shorter than the guard's own tolerance, and the rail may get only
@@ -992,21 +1020,28 @@ def _place_sensor_rail(sch, refs):
       separate layout limit beyond the 80mOhm the allowance already assumes.
     Stability: hardware/spice/abd_rail_loop.cir (GENERIC LDO model calibrated to TI Figure
     34's measured 43-46mV dip and 10.6us edge -- TI's PSpice model is encrypted, its TINA
-    model has no loop): SIGNED phase margin +65.7 to +88.6 deg over F1 0.6-8.5 ohm, C19
-    4.7-22uF, crossover x0.5/x1/x2 about the calibrated point, sensor present or absent. The
-    literal "move the divider and its 10nF cap after F1" control reads +25.4/+18.9/+7.9/
-    -0.7 deg at the calibrated point (R_F1 0.6/1/3/8.5 ohm) and down to -18.3 deg at x2:
-    unstable.
+    model has no loop): SIGNED phase margin +79.3 to +90.3 deg over F1 0.6-8.5 ohm, C19
+    4.7-22uF, crossover x0.5/x1/x2 about the calibrated point, sensor present or absent, with
+    C17 at 22uF (Task 11 fix round 1; +65.7 to +88.6 deg at 10uF; +71.0 deg minimum at 12.9uF,
+    22uF's derated worst case, a manual run). The model is generic and stays stable at 10uF
+    too: it does not reproduce TI's 10uF minimum, which is the data sheet's rule, not the
+    model's. The literal "move the divider and its 10nF cap after F1" control reads
+    +28.2/+20.6/+7.3/-3.8 deg at the calibrated point (R_F1 0.6/1/3/8.5 ohm) and down to
+    -20.9 deg at x2: unstable.
     Start-up and per-dose restart (abd_rail_startup.cir, QUIET gating U3 off for >=250ms per
     dose and on for as little as 1ms; since Task 5d with Q3 driven through the gate network
     above, not an ideal switch): no overshoot on +5V_ABD at any F1 resistance or C19;
-    settles to 10mV in 18.3-22.0ms (1uF). The same file's THR block puts the overshoot
-    threshold between 0.10uF (0.17-0.32V over) and 0.22uF (none) at the worst corner (C19
+    settles to 10mV in 17.8-22.0ms (1uF). The same file's THR block puts the overshoot
+    threshold between 0.10uF (0.17-0.34V over) and 0.22uF (none) at the worst corner (C19
     22uF, F1 8.5 ohm), so 1uF keeps >=2x after X7R DC-bias loss. With 10nF its NEG block
-    puts 5.73-6.28V on the sensor's feed (6.34V with Task 5c's idealised 2us switch) -- all
-    of it below D1's 6.4V minimum breakdown
-    (DigiKey parametrics for D1's own orderable, PTVS5V0Z1USKYL), so D1 would not have
-    clamped it.
+    puts 5.59V (F1 3 ohm) and 6.55V (8.5 ohm) on the sensor's feed with C17 at 22uF (Task 11
+    fix round 1; 5.73-6.28V at 10uF, 6.34V with Task 5c's idealised 2us switch). D1's
+    breakdown is 6.40 V min at IR = 10 mA (Nexperia PTVSxS1UR series data sheet Rev. 3,
+    10 January 2011, Table 9, PTVS5V0S1UR; Task 11 fix round 1 replaced PTVS5V0Z1USK, whose
+    VBR(min) was also 6.4 V). So the 10uF figures, and 22uF's 3 ohm corner, are below it and
+    D1 would not clamp them; 22uF's 8.5 ohm corner, 6.55V, is 0.15V past the minimum and could
+    be partly clamped by a low-VBR part, hiding some of that bug's overshoot on a real board.
+    The bench has no D1 and sees it whole, and the committed design (1uF) has none to hide.
     A sensor load step is recovered, not left: a 30mA step dips +5V_ABD by ~30mA x R_F1
     (39/85/226mV at 1.35/3/8.5 ohm; the STEP block) and the DC path restores it within
     4.7-11.2ms. (Before Task 5c that drop was permanent.)
@@ -1020,15 +1055,15 @@ def _place_sensor_rail(sch, refs):
     4.80V.
     RATINGS THAT ARE NOW REQUIREMENTS (Task 11's BOM lock): with F1 tripped or +5V_ABD
     shorted the loop saturates and drives +5V_ABD_PRE to LDO3_IN - VDO, up to ~8.4V (TI
-    SLVS720F VDO 0.06V at 1mA; abd_rail_startup.cir TRIP block: 8.39V). So C17 (10uF), C18
-    (100nF) and C14 (1uF, PRE-to-ADJ) must be rated >= 16V X7R -- they saw <=5.35V before --
-    and all three carry it in their Value strings ("... 16V X7R"); F1's PPTC
+    SLVS720F VDO 0.06V at 1mA; abd_rail_startup.cir TRIP block: 8.39V). So C17 (22uF since
+    Task 11 fix round 1; 25V), C18 (100nF) and C14 (1uF, PRE-to-ADJ) must be rated >= 16V X7R
+    -- they saw <=5.35V before -- and all three carry it in their Value strings; F1's PPTC
     must have Vmax >= 15V (a tripped PPTC now holds ~VBAT, not ~5V; Bourns MF-NSMF012/016
     are 30V, but MF-NSMF035/075/110 are 6V and are excluded). U3's OUT is rated -20..20V and
     its ADJ sees at most 8.4V x 1.07/(1.07+3.36) = 2.0V statically.
     RECORDED EDGE CASE, NOT HANDLED: with F1 tripped C14 holds ~8.4V from PRE to ADJ. Q3
-    turning off then pulls ADJ to about -1.6V as PRE decays (abd_rail_startup.cir TRIP block,
-    gated at -7V by abd_rail_check.py), inside TI's -7V. But a
+    turning off then pulls ADJ to about -1.2V as PRE decays (abd_rail_startup.cir TRIP block,
+    gated at -7V by abd_rail_check.py; -1.6V with C17 at 10uF), inside TI's -7V. But a
     hard short of +5V_ABD_PRE to GND in that state would step ADJ to about -8.4V, past
     SLVS720F Sec.7.1's -7V, with only C14's ESR to limit the clamp current (Sec.8.3.5 asks
     for < 5mA). That is two faults deep (a tripped F1 AND a shorted C17/C18 or PRE trace);
@@ -1055,21 +1090,34 @@ def _place_sensor_rail(sch, refs):
     carries the Vmax requirement. At 0.16A hold -- the standard 1206 class nearest the
     sheet's "150mA" -- DigiKey stocked on 2026-11-07: Bel 0ZCJ0016FF2E 311,909 (48V),
     Littelfuse nanoSMDC016F-2 39,933 (48V), Eaton PTS120630V016 36,707 (30V), Yageo
-    SMD1206B016TF 16,462 (30V); Bourns MF-NSMF016 is 0.70-6.0 ohm, inside the covered range,
-    and derates to 0.11A at 70C (Bourns p.3), still above the 60mA draw.
+    SMD1206B016TF 16,462 (30V); Bourns MF-NSMF016 is 0.70-6.0 ohm, inside the covered range.
+    TASK 11 LOCKED F1 AS Bel Fuse 0ZCJ0016FF2E (Bel 0ZCJ series data sheet, Rev. 0ZCJ Sep2025,
+    p.1 electrical characteristics at 23 C): IH 0.16 A, IT 0.45 A, Vmax 48 V, Imax 10 A, Rmin
+    1.100 ohm, R1max 5.000 ohm (inside the covered 0.6-8.5 ohm), time to trip 0.30 s at 1.00 A.
+    Its derating table (p.2, "0012 thru 0200") gives 60% at 70 C and 48% at 85 C: hold
+    0.096 A at 70 C, ~0.10 A at the box's 66 C interior, still above the sensor's ~60 mA.
+    The ABD05 asks for its supply to be rated to 200 mA: the hold (0.16 A) is under it, but
+    the trip current (0.45 A at 23 C; Bourns' MF-NSMF016 was 0.37 A) is above it, so a fault
+    drawing between the two may not trip F1. That was as true of the Bourns part; the
+    trip current falls with temperature by the same table.
 
-    D1 (PTVS5V0Z1USK, cathode(K)->+5V_ABD, anode(A)->GND): "Protect the lines of power supply
+    D1 (PTVS5V0S1UR since Task 11 fix round 1, ruling R-L79; PTVS5V0Z1USK before, now
+    discontinued; cathode(K)->+5V_ABD, anode(A)->GND): "Protect the lines of power supply
     against overvoltage!" (same datasheet quote). Cathode on the rail, anode on the return --
     the standard unidirectional-TVS orientation for a positive rail, so the device sits
     reverse-biased (blocking) in normal operation and only avalanches above its rated standoff
     voltage (FIX ROUND 1: this was wired backwards in the first commit -- anode on the rail,
     cathode on GND, which forward-biases it continuously instead; caught by review, since both
     pins are "passive"-typed and invisible to ERC -- see the placement site's own comment).
-    A 5V0-standoff part is the closest match in this family to the rail's own 5.0-5.2V normal
-    range (no 6V0 exists in the installed PTVS sub-family checked) -- standard practice for a
-    5V rail (a TVS's own leakage at just above standoff is small, not a regulation-region
-    concern the way a zener's would be), but flagged as a judgment call pending the sensor's
-    own real absolute-max rating, not given in the design spec, at BOM lock.
+    PTVS5V0S1UR, from Nexperia's PTVSxS1UR series data sheet Rev. 3 (10 January 2011), Table 9
+    (Tj = 25 C): VRWM 5.0 V; VBR 6.40/6.70/7.00 V min/typ/max at IR = 10 mA; IRM 5 uA typ,
+    400 uA max at VRWM; VCL 9.2 V max at IPPM 43.5 A; PPPM 400 W (Table 5, 10/1000 us,
+    IEC 61643-321); SOD123W (CFP3), pin 1 cathode. The rail sits at 4.80-5.19 V, up to
+    0.19 V above VRWM, where the data sheet tabulates no leakage; its 400 uA maximum at VRWM
+    is small against F1's 0.16 A hold. The design spec gives no absolute maximum for the
+    ABD05, so whether a 6.4-7.0 V breakdown is below the sensor's own limit is not known
+    from the documents; that is the same judgment call the PTVS5V0Z1USK carried, recorded in
+    hardware/juicer/design-review.md BL-02.
 
     Bulk (10uF) + HF (100nF) decoupling on +5V_ABD itself, AFTER F1 -- closest to the
     eventual sensor connector (placed on Task 9's own sheet, per that sheet's own
@@ -1098,7 +1146,7 @@ def _place_sensor_rail(sch, refs):
     u3_ref, _ = place_tps7a4501(sch, X_U3, Y_U3, "LDO3_IN", "GND", "+5V_ABD_PRE",
                                 "3.36k 0.1% 25ppm", "1.07k 0.1% 25ppm", refs,
                                 sense_net="+5V_ABD", cff_val="1uF 16V X7R",
-                                cout_vals=("10uF 16V X7R", "100nF 16V X7R"))
+                                cout_vals=("22uF 25V X7R", "100nF 16V X7R"))
 
     # TASK 5d: Q3's level shifter -- placed AFTER U3 so the divider keeps R9/R10 and its caps
     # C14-C18 (the spec, NOTE7 and the SPICE benches name them). 2N3904 in TO-92, Q_NPN_EBC:
@@ -1128,7 +1176,7 @@ def _place_sensor_rail(sch, refs):
     # section for the full pin-by-pin audit this finding triggered across every polarised
     # part on this sheet (P-FETs' S/D, the LDOs' IN/OUT, this TVS -- the only one wrong).
     d1 = sch.next_ref("D")
-    d1_pins = sch.place("Diode", "PTVS5V0Z1USK", d1, "PTVS5V0Z1USK", X_D1, Y_D1, footprint=FOOTPRINT_TVS)
+    d1_pins = sch.place("Device", "D_Zener", d1, "PTVS5V0S1UR", X_D1, Y_D1, footprint=FOOTPRINT_TVS)
     x, y = pin_pos(X_D1, Y_D1, d1_pins["1"])  # K (cathode) -- the rail
     sch.label("+5V_ABD", x, y)
     x, y = pin_pos(X_D1, Y_D1, d1_pins["2"])  # A (anode) -- the return
@@ -1169,6 +1217,14 @@ def _place_vbat_sense_and_chassis_ref(sch, refs):
     CHASSIS here are genuinely different potentials joined through a real, finite-impedance
     bridge, which is exactly what R+C in parallel between two independently-labelled nets
     already models with no extra part needed).
+
+    C22'S RATING (Task 11 fix round 1, review M-9): 1 kV X7R, 1206 (KEMET C1206C103KDRACTU at
+    BOM lock). An IEC 61000-4-2 discharge to the lid is 150 pF charged to 8 kV (contact) or
+    15 kV (air): 1.2 uC or 2.25 uC. C22 is the only fast path between CHASSIS and GND, so
+    in the limit all of that charge lands on it: 1.2 uC / 10 nF = ~120 V, 2.25 uC / 10 nF =
+    ~225 V, decaying through R13 with tau = 10 ms. 1 kV keeps >= 4x over the air case. R13
+    (1M, 0603) sees the same ~225 V for those milliseconds, above a 0603 thick-film part's
+    working voltage; that is recorded in design-review BL-37, not changed here.
     """
     # Plan 2026-11-07 Task 8: 0.1 %, <= 25 ppm/C, the same series as the sensors sheet's 20k/10k
     # (one string, VBAT/4; Panasonic ERA-3AEB103V; hardware/part-selection.md Sec.10).
@@ -1176,7 +1232,7 @@ def _place_vbat_sense_and_chassis_ref(sch, refs):
     c_sense = two_pin(sch, "Device", "C", "C", "100nF", X_SENSE + SAT_DX, Y_SENSE, "VBAT_SENSE", "GND", footprint=FOOTPRINT_C_SMALL)
 
     r_tie = two_pin(sch, "Device", "R", "R", "1M", X_TIE, Y_TIE, "GND", "CHASSIS", footprint=FOOTPRINT_R)
-    c_tie = two_pin(sch, "Device", "C", "C", "10nF", X_TIE + SAT_DX, Y_TIE, "GND", "CHASSIS", footprint=FOOTPRINT_C_SMALL)
+    c_tie = two_pin(sch, "Device", "C", "C", "10nF", X_TIE + SAT_DX, Y_TIE, "GND", "CHASSIS", footprint=FOOTPRINT_C_BOND)
 
     refs["vbat_sense"] = [r_sense, c_sense]
     refs["chassis_ref"] = [r_tie, c_tie]
@@ -1250,9 +1306,9 @@ def _place_annotations(sch):
         "",
         "TH-001 (design spec Sec.7.5): VBAT runs 6.4-8.45V; a 16V X7R at 8.4V loses most of its",
         "capacitance. This board uses >=25V-rated X7R (1210 case) for bulk instead. Derating figure",
-        "actually used: at 8.4V (33.6% of the 25V rating), general published X7R-in-1210-case DC-bias",
-        "behaviour puts retention at roughly 80-85% -- ~18.7uF effective per 22uF part, not 22uF",
-        "nominal. C0G/NP0 (no meaningful DC-bias loss at any voltage) is used for the separate HF cap.",
+        "actually used (Task 11): the part's own Samsung characteristics sheet reads -44.7% at 8.45V,",
+        "~12.2uF effective per 22uF part, not 22uF nominal (design-review BL-01).",
+        "C0G/NP0 (no meaningful DC-bias loss at any voltage) is used for the separate HF cap.",
     ], X_NOTE, max(Y_NOTE5, y))
 
     y = note_block(sch, [
@@ -1275,7 +1331,7 @@ def _place_annotations(sch):
         "AWG34 would miss (it needs <= 0.415m), so the trim's offcut is measured: 2 x L x ohm/m <= 0.71 ohm.",
         "LAYOUT: R9's top is a Kelvin trace to J8 pin 1 (sensors sheet); R10 returns to U3's own GND.",
         "Evidence: hardware/spice/abd_rail_loop.cir + abd_rail_startup.cir (GENERIC LDO calibrated to TI",
-        "Fig.34): signed PM +65.7..+88.6 deg over F1 0.6-8.5 ohm, C19 4.7-22uF; no overshoot at any restart.",
+        "Fig.34): signed PM +79.3..+90.3 deg over F1 0.6-8.5 ohm, C19 4.7-22uF, C17 22uF; no overshoot at any restart.",
         "RATINGS FOR BOM LOCK: with F1 tripped the loop drives +5V_ABD_PRE to ~VBAT (8.4V), so C14, C17 and",
         "C18 must be >= 16V X7R (their Values say so), and F1's PPTC Vmax >= 15V (6V-rated PPTCs excluded).",
         "U3's pin sits up to 60mA x R_F1 above +5V_ABD (<=5.70V): +165mV of headroom at VBAT 6.00V (< the 6.70V floor).",

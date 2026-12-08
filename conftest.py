@@ -23,6 +23,19 @@ def pytest_configure(config):
 
 
 @pytest.hookimpl(tryfirst=True)
+def pytest_cmdline_main(config):
+    """Under -n, distribute by xdist_group (Task 11 review 1, M-15): tests/test_ltspice_power_path.py
+    is one group, so one worker runs its LTspice fixtures instead of several starving each other.
+    Set here, not in addopts: a `--dist` in addopts is an unknown option to the pytests that
+    tests/test_flash_script.py starts with `-p no:xdist`. Runs before xdist's own hook (a conftest
+    registers after the plugin), which then leaves a chosen mode alone; `--dist` on the command
+    line still wins."""
+    opt = config.option
+    if getattr(opt, "numprocesses", None) and getattr(opt, "dist", None) == "no":
+        opt.dist = "loadgroup"
+
+
+@pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item):
     """Before any fixture runs, so a fixture that builds with the missing compiler never hides
     the reason behind its own error."""

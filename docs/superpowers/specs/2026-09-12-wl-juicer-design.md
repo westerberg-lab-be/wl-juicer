@@ -2494,6 +2494,10 @@ without touching the board.
 >   - The signed phase margin is +65.7 to +88.6° across the polyfuse range, C19 4.7–22 µF, and
 >     ×0.5–×2 the calibrated crossover. The literal "divider after the fuse" reads −0.7° to
 >     −18.3° at its worst: unstable.
+>   - *Task 11 fix round 1 (R-L79):* C17 is now 22 µF 25 V X7R in 1210, because TI's 10 µF
+>     minimum must hold after DC bias (`hardware/juicer/design-review.md` BL-35). The same
+>     benches now read +79.3 to +90.3°, and the literal control −3.8° to −20.9°
+>     (`hardware/spice/README.md`).
 >   - There is no overshoot at start-up or at any per-dose `QUIET` restart.
 > - **Checks, all in §12:**
 >   - the pigtail's length at assembly;
@@ -3449,16 +3453,17 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 > `hardware/juicer/juicer-bom.csv`. All prices are DigiKey DE, € excluding VAT, at one board's
 > quantity.
 >
-> - **What could be priced comes to €378.78** (US$426.15 at DigiKey US):
->   - assembled parts, €143.71;
+> - **What could be priced comes to €382.17** (US$429.97 at DigiKey US; €378.78 before fix
+>   round 1, R-L79):
+>   - parts PCBWay assembles, €129.76;
 >   - the four feedthroughs, €45.32;
->   - hand-fit parts, €1.73;
+>   - hand-fit parts, €19.07 (since fix round 1 the pass devices and heatsinks are hand-fit);
 >   - harness, €52.95;
 >   - motor, ferrites and gasket, €135.07;
 >   - plus 9 × SN74HC74DR at Newark, US$3.63.
 > - **Add this table's own figures for the lines still unpriced** (packs €50–125, plates ~€55,
 >   PCB ~€30, enclosure €35–55, float switch ~€4). That puts **the base build at about
->   €553–648 or more**, still before:
+>   €556–651 or more**, still before:
 >   - the pump head;
 >   - the charger;
 >   - tubing and unions;

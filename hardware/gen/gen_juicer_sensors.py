@@ -1729,6 +1729,9 @@ def _place_annotations(sch):
         "    non-FT finding), Table 21 general operating conditions (the MCU's 3.6V is",
         "    a recommended ceiling, not the absolute max), Table 48 leakage current.",
         "    TI SLVS720F Sec.7.5 re-read: IADJ has no 'Full range' row, 25C-only.",
+        "  - TASK 11 (BOM lock) supersedes both mirrors: ST's own DS12991 Rev 6 (June 2025)",
+        "    confirms Table 12's FT pins, Table 18's FT_xx maximum and",
+        "    Table 21's 3.6V ceiling (hardware/procurement-check.md Sec.6, with pages).",
     ], X_NOTE, y)
 
     y = note_block(sch, [
@@ -1744,7 +1747,7 @@ def _place_annotations(sch):
         "    margin this project flags rather than hides). FIX ROUND 1 added a Hi-Z",
         "    case (reset/boot/left-as-input) built on PA8 being NOT 5V-tolerant, clamping",
         "    through an ESD diode to +3V3 at roughly 150uA. FIX ROUND 2 RETRACTS that:",
-        "    a newer ST revision (DS12991 Rev 3, via mirror -- st.com unreachable again)",
+        "    a newer ST revision (DS12991 Rev 3; ST's own Rev 6, read at Task 11, agrees)",
         "    shows PA8 IS FT (5V-tolerant) -- Rev 1's blank field was unpopulated, not a",
         "    finding. No clamp event likely occurs at all; PA8 simply sees +5V_ABD",
         "    directly, well inside its own real absolute max (VDD+4.0V). See",

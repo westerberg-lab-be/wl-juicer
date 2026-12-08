@@ -10,7 +10,13 @@ What it must be, and why each check exists:
   sheet's.
 - DNP agrees with the sheets. No symbol on this board is DNP, so neither is any line.
 - Every assembled line names a manufacturer and MPN; the off-board symbols are bought
-  separately and never assembled.
+  separately and never assembled. The pass devices and their heatsinks (Q12, Q19, HS1, HS2)
+  are on the board but fitted by hand with their insulators (review M-8), and no other
+  on-board part is.
+- Each on-board MPN's package is its footprint's (review M-12): the package is recorded per
+  MPN below, from DigiKey's "Package / Case" (2026-12-08) or the maker's sheet.
+- Placeholders ("none", "no MPN yet", ...) stand only in the lines allowed them (M-12).
+- The PCBWay upload marks every ruling-fixed line NO SUBSTITUTION, with its ruling (I-1).
 - The values the rulings fixed resolve to the parts they fixed.
 
 No kicad-cli here: hardware/gen/gen_juicer_bom.py needs it to regenerate the file, but this
@@ -33,6 +39,9 @@ BOM = REPO_ROOT / "hardware" / "juicer" / "juicer-bom.csv"
 COLUMNS = ["Line", "References", "Qty", "Schematic value", "Footprint", "Placement", "DNP",
            "Manufacturer", "MPN", "Supplier", "Supplier PN", "Notes"]
 ASSEMBLED = ("PCBWay SMT", "PCBWay THT")
+# On the board, fitted by hand at build with the insulator stack (gen_juicer_bom.py
+# HAND_FIT_ON_BOARD; design-review BL-26).
+HAND_FIT_REFS = {"Q12", "Q19", "HS1", "HS2"}
 
 
 @pytest.fixture(scope="module")
@@ -111,7 +120,8 @@ def test_every_on_board_part_is_assembled_with_an_mpn_and_has_a_land(rows, symbo
         line = by_ref[ref]
         if sym["on_board"]:
             assert sym["Footprint"], f"{ref} has no footprint"
-            assert line["Placement"] in ASSEMBLED, (ref, line["Placement"])
+            want = ("Hand-fit at build",) if ref in HAND_FIT_REFS else ASSEMBLED
+            assert line["Placement"] in want, (ref, line["Placement"])
             assert line["Manufacturer"] and line["MPN"], ref
         else:
             assert line["Placement"] == "Off-board", (ref, line["Placement"])
@@ -138,6 +148,10 @@ def test_the_off_board_symbols_are_bought_separately(rows):
     (("J4", "J5"), "112404"),                             # Amphenol RF, not TE 1-1478204-0
     (("SW1",), "450301014042"),
     (("Y1",), "ABL-4.096MHZ-B2"),
+    (("D1",), "PTVS5V0S1UR,115"),                         # R-L79
+    (("C7", "C12", "C17"), "CL32B226KAJNNNE"),            # R-L79: >= 10 uF after DC bias
+    (("C22",), "C1206C103KDRACTU"),                       # 1 kV bond cap, review M-9
+    (("Q12", "Q19"), "IRF510PBF"),
 ])
 def test_the_rulings_parts(rows, refs, mpn):
     by_ref = _by_ref(rows)
@@ -177,3 +191,134 @@ def test_the_pcbway_upload_is_the_assembled_lines(rows):
         assert u["Designator"].split(",") == r["References"].split()
         assert (u["MPN"], u["Qty"]) == (r["MPN"], r["Qty"])
         assert u["Type"] == ("THT" if r["Placement"] == "PCBWay THT" else "SMD")
+
+
+def test_the_insulator_stack_is_on_the_bom(rows):
+    """Q12/Q19 and HS1/HS2 are hand-fit (M-8), so everything between them is listed: one
+    Sil-Pad, shoulder washer, screw and nut per pass device."""
+    loose = {r["MPN"]: r for r in rows if r["References"] == "--"}
+    for mpn in ("SP900S-0.009-00-54", "3049", "9901", "4694"):
+        assert loose[mpn]["Qty"] == "2" and loose[mpn]["Placement"] == "Hand-fit at build", mpn
+
+
+# MPN -> package, as DigiKey's "Package / Case" gives it (read-only lookups, 2026-12-08) or,
+# where DigiKey's parametrics are blank, the maker's own package name (marked "maker").
+# Electromechanical parts have no package code: their land is pinned by name instead, in LANDS.
+PACKAGE = {
+    "CL32B226KAJNNNE": "1210", "GRM31C5C1H104JA01L": "1206", "C1206C103KDRACTU": "1206",
+    "C1206C105K3RACTU": "1206", "GRM21BR61E106KA73L": "0805", "ERJ-8BQFR33V": "1206",
+    "0ZCJ0016FF2E": "1206", "LTST-C191KGKT": "0603", "BLM18KG601SN1D": "0603",
+    **{m: "0603" for m in (
+        "GCM188R71H103KA37D", "GCM188R71H104KA57D", "GCM188R71C105KA64D", "C0603C270J5GACTU",
+        "GCM1885C1H102JA16D", "GCM188R71E224KA55D", "GCM188R71C274KA37D", "GCM1885C1H471JA16D",
+        "GCM188R71C474KA55D", "ERJ-3EKF1002V", "ERJ-3EKF1272V", "ERJ-3EKF4021V",
+        "ERJ-3EKF6981V", "ERJ-3EKF1003V", "TNPW06033K36BEEA", "TNPW06031K07BEEA",
+        "ERJ-3EKF4702V", "ERA-3AEB103V", "ERJ-3EKF1004V", "ERJ-3EKF1001V", "ERJ-3EKF1000V",
+        "ERJ-3EKF3601V", "ERJ-3EKF4700V", "RC0603FR-0710ML", "ERJ-3EKF2202V", "ERJ-3EKF5103V",
+        "ERJ-3EKF3300V", "ERJ-3EKF8203V", "ERJ-3EKF4701V", "ERJ-3EKF3302V", "ERA-3AEB203V",
+        "ERJ-3EKF2002V")},
+    "PTVS5V0S1UR,115": "SOD-123W", "1N4148W-7-F": "SOD-123", "CDSOD323-T08L": "SOD-323",
+    "MBRS540T3G": "SMC",
+    "BAT54,215": "SOT-23",          # maker: Nexperia BAT54 series, SOT23
+    "BAT54C,215": "SOT-23", "2N7002-7-F": "SOT-23",
+    "AO3401A": "SOT-23",            # maker: AOS AO3401A, SOT23
+    "TPD2E1B06DRLR": "SOT-563", "SIRA01DP-T1-GE3": "PowerPAK SO-8",
+    "2N3904BU": "TO-92", "IRF9540NPBF": "TO-220-3", "IRLZ44NPBF": "TO-220-3",
+    "IRF510PBF": "TO-220-3", "TPS7A4501KTTR": "TO-263-5", "LTC4414IMS8#TRPBF": "MSOP-8",
+    "TLP291(GB,SE": "SOIC-4 4.55mm", "SN74LVC3G34DCTR": "SSOP-8 2.80mm (DCT)",
+    "LM2904DR2G": "SOIC-8", "ISO7710DWR": "SOIC-16 7.50mm", "STM32G030C8T6": "LQFP-48 7x7",
+    "ABL-4.096MHZ-B2": "HC-49/US",
+    **{m: "SOIC-14" for m in ("SN74HCT14DR", "SN74HC08DR", "74HC00D,653", "SN74HC32DR",
+                              "74HC86D,653", "SN74HC74DR", "SN74HC27DR", "SN74HC20DR",
+                              "SN74HCT04DR")},     # 74HC86D: maker, Nexperia SO14
+    **{m: "SOIC-16" for m in ("SN74HC157DR", "74HC4060D,653", "74HC193D,653", "74HC123D,653",
+                              "74HC165D,653", "SN74HC191DR")},  # Nexperia "D" = SO16
+}
+# package -> the KiCad footprint name it needs
+PACKAGE_LAND = {
+    "0603": r"^(C|R|L|LED)_0603_1608Metric$", "0805": r"^C_0805_2012Metric$",
+    "1206": r"^(C|R)_1206_3216Metric$|^Fuse_1206_3216Metric", "1210": r"^C_1210_3225Metric$",
+    "SOD-123W": r"^Nexperia_CFP3_SOD-123W$", "SOD-123": r"^D_SOD-123$", "SOD-323": r"^D_SOD-323$",
+    "SMC": r"^D_SMC$", "SOT-23": r"^SOT-23$", "SOT-563": r"^SOT-563$",
+    "PowerPAK SO-8": r"^PowerPAK_SO-8_Single$", "TO-92": r"^TO-92$",
+    "TO-220-3": r"^TO-220-3_Vertical$", "TO-263-5": r"^TO-263-5_",
+    "MSOP-8": r"^MSOP-8_3x3mm_P0.65mm", "SOIC-4 4.55mm": r"^SOIC-4_4.55x2.6mm_P1.27mm$",
+    "SSOP-8 2.80mm (DCT)": r"^SSOP-8_2.95x2.8mm_P0.65mm$", "SOIC-8": r"^SOIC-8_3.9x4.9mm_P1.27mm$",
+    "SOIC-14": r"^SOIC-14_3.9x8.7mm_P1.27mm$", "SOIC-16": r"^SOIC-16_3.9x9.9mm_P1.27mm$",
+    "SOIC-16 7.50mm": r"^SOIC-16W_7.5x10.3mm_P1.27mm$", "LQFP-48 7x7": r"^LQFP-48_7x7mm_P0.5mm$",
+    "HC-49/US": r"^Crystal_HC49-4H_Vertical$",
+}
+# Electromechanical parts: the land, by name, that was checked against the part (the custom
+# lands' own tests: test_footprint.py, gen_wl_juicer_footprints.py).
+LANDS = {
+    "B2P-VH": "JST_VH_B2P-VH_1x02_P3.96mm_Vertical",
+    "112404": "BNC_TEConnectivity_1478204_Vertical",
+    "B5B-PH-K-S": "Encoder_5W_Keyed", "B4B-XH-A": "PumpMotor_4W_Keyed",
+    "B5B-XH-A": "ABD05_Pigtail_5W_Keyed",
+    "61300211121": "PinHeader_1x02_P2.54mm_Vertical",
+    "61300411121": "PinHeader_1x04_P2.54mm_Vertical",
+    "M8S-03PMMR-SF8001": "Amphenol_M8S-03PMMR-SF8001",
+    "531002B02500G": "Heatsink_AAVID_Extruded_531002B02500G_34.9x12.7mm_H25.4mm",
+    "3568": "Fuseholder_Blade_Mini_Keystone_3568",
+    "450301014042": "SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2",
+    "206-8ST": "SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm",
+    "B3F-1000": "SW_PUSH_6mm", "B3F-1002-G": "SW_PUSH_6mm_H4.3mm",
+    "5000": "TestPoint_Keystone_5000-5004_Miniature",
+    "5001": "TestPoint_Keystone_5000-5004_Miniature",
+}
+
+
+def test_every_on_board_mpn_is_its_footprints_package(rows):
+    """Review M-12: nothing tied an MPN's package to its land. A new or changed on-board line
+    fails here until its package is recorded above."""
+    seen = set()
+    for r in rows:
+        if r["References"] == "--" or r["Placement"] == "Off-board":
+            continue
+        mpn, fp = r["MPN"], r["Footprint"].split(":", 1)[-1]
+        seen.add(mpn)
+        assert (mpn in PACKAGE) != (mpn in LANDS), f"line {r['Line']}: {mpn} has no package record"
+        if mpn in LANDS:
+            assert fp == LANDS[mpn], (mpn, fp)
+        else:
+            assert re.search(PACKAGE_LAND[PACKAGE[mpn]], fp), (mpn, PACKAGE[mpn], fp)
+    assert seen == set(PACKAGE) | set(LANDS), sorted((set(PACKAGE) | set(LANDS)) - seen)
+
+
+PLACEHOLDER = re.compile(r"\b(none|no MPN|no part number|not chosen|any qualified|"
+                         r"vendor-agnostic|tbd|tba)\b", re.I)
+PLACEHOLDER_ALLOWED = {
+    "NP-F L-series 2S pack, port-less (any qualified vendor)",   # by design (spec §7.3)
+    "Barb union, 316 stainless, for 1.6 mm ID tube",              # design-review BL-15
+}
+
+
+def test_placeholders_stand_only_where_allowed(rows):
+    """Review M-12: test_every_cell_is_filled accepts any filler. Outside Notes, a placeholder
+    may stand only in the lines pinned here; a new one fails."""
+    found = {r["Schematic value"] for r in rows for c in ("Manufacturer", "MPN", "Supplier",
+                                                          "Supplier PN") if PLACEHOLDER.search(r[c])}
+    assert found == PLACEHOLDER_ALLOWED, found
+
+
+NO_SUBSTITUTION = {
+    "SN74HC74DR": "R-L47", "74HC193D,653": "R-L40", "74HC123D,653": "R-L40",
+    "74HC00D,653": "R-L40", "74HC86D,653": "R-L40", "SN74HC08DR": "R-L40",
+    "SN74HC32DR": "R-L40", "SN74HC27DR": "R-L40", "SN74HC20DR": "R-L40",
+    "BAT54,215": "R-L58", "TLP291(GB,SE": "R-L61", "SIRA01DP-T1-GE3": "R-L67",
+    "LTC4414IMS8#TRPBF": "R-L75", "TNPW06033K36BEEA": "one series",
+    "TNPW06031K07BEEA": "one series", "STM32G030C8T6": "DS12991", "PTVS5V0S1UR,115": "R-L79",
+}
+
+
+def test_the_pcbway_upload_forbids_substituting_ruling_fixed_parts():
+    """Review I-1 / ruling R-L79: a buyer's "equivalent" for these undoes a ruling or the
+    timed model (CD74HC74 for the SN74HC74DR, another BAT54 for the Nexperia one). Each is
+    marked in the Description PCBWay's buyer reads, with its reason; no other line is."""
+    path = REPO_ROOT / "hardware" / "juicer" / "juicer-bom-pcbway.csv"
+    with path.open(newline="") as f:
+        up = list(csv.DictReader(f))
+    marked = {u["MPN"]: u["Description"] for u in up if "NO SUBSTITUTION" in u["Description"]}
+    assert set(marked) == set(NO_SUBSTITUTION), (set(marked) ^ set(NO_SUBSTITUTION))
+    for mpn, why in NO_SUBSTITUTION.items():
+        assert why in marked[mpn], (mpn, marked[mpn])

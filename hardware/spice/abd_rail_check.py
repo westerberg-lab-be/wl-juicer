@@ -201,10 +201,10 @@ def check(workdir="."):
              f"  mid-band min {cond if cond is not None else float('nan'):+6.1f} deg")
     # LIT negative control (fix round 1 -- review I1/I2). Three conditions, chosen so they still
     # discriminate after recalibration: (1) every case sits >= LIT_BELOW_A_DEG below Option A at
-    # the same operating point -- the robust one, 43.7 deg at its tightest; (2) every case at the
+    # the same operating point -- the robust one, 38.3 deg at its tightest (43.7 with C17 at 10uF); (2) every case at the
     # calibrated point (FCS=1) fails Option A's own 45-deg gate; (3) at least one case reads
     # NEGATIVE, so a judge that cannot report instability fails here. An absolute "< 45" on every
-    # case is NOT used: at FCS=0.5 and R_F1 0.6 ohm LIT reads +44.8 deg, too close to call.
+    # case is NOT used: at FCS=0.5 and R_F1 0.6 ohm LIT reads +51.2 deg (C17 22uF; +44.8 at 10uF).
     lit_files = sorted(glob.glob(os.path.join(workdir, "loopLIT_*.txt")))
     lit_pms = []
     for p in lit_files:
