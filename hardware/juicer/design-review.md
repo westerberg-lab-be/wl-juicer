@@ -46,6 +46,13 @@ Task 12, on the layout, and this section must not be read as having passed them.
 finding changed to a `buck` named TPS62130. SW-001 then fires three times (one per FCC band)
 and EE-002 fires once. On the real board it fires zero times.
 
+This control was **a one-off**, run by hand on 2026-12-08 and not scripted; the schematic JSON
+it edited is regenerable output and is gitignored. To repeat it: run the kicad-happy 2.1.0
+schematic analyzer on `hardware/juicer/juicer.kicad_sch`, then, in its JSON, change the
+`findings` entry with `category` `regulator_voltage` and `component` `U1` from `topology`
+`LDO`, `value` `TPS7A4501KTT` to `buck`, `TPS62130`. Run `analyze_emc.py` on the edited
+JSON. SW-001 must fire.
+
 This is the expected result since Step 9e (R-L55(c)): there is no switcher in the box
 (spec §7.5 SW-001). The netlist test `test_no_switching_regulator_anywhere` holds the same
 fact independently of this tool.
@@ -63,9 +70,10 @@ items.
     through its own net tie (NT1, NT2) at its own BNC shell. This is also deliberate.
   - Since Step 9e, the two pack-negative feedthroughs (FL2, FL4, off the board, case to the
     wall) also join `GND` to `CHASSIS`, at RF only.
-  - `tests/test_netlist.py` holds all of the above structurally: the board's pair is exactly
-    R13 and C22, at 1M and 10nF, and off the board the only other parts are the two
-    feedthroughs.
+  - Two test files hold all of the above structurally. `tests/test_netlist.py` holds the
+    `GND`–`CHASSIS` bond: the board's pair is exactly R13 and C22, at 1M and 10nF, and off the
+    board the only other parts are the two feedthroughs. `tests/test_isolation_boundary.py`
+    holds the `RWD_RTN`/NT1 and `WIT_RTN`/NT2 ties at the shells.
 - **SW-001, switching harmonics. Must NOT fire, and does not.** This is superseded at
   Step 9e (R-L55(c)): the charger was removed and the ideal-diode controllers are linear. If it
   ever fires, it is a finding (spec §7.5).

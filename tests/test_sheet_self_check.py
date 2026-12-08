@@ -76,7 +76,10 @@ def test_a_fresh_render_passes_its_own_self_check(rendered, name):
 
 def test_every_sheet_declares_something():
     """The parametrisation below is only as wide as the declarations; the drive sheet's
-    produced set is empty by design, so it is held to what it consumes."""
+    produced set is empty by design, so it is held to what it consumes. The counts are the
+    generators' own at Task 10, pinned as a change detector:
+    a declaration that grows or shrinks fails here, to be looked at. They are not spec
+    values; the contract's sources are cited in tests/test_netlist.py's CONTRACT."""
     assert {name: len(_declared(name)) for name in GENERATORS} == {
         "power": 9, "interface": 5, "sequencer": 17, "drive": 6, "sensors": 19}
 
@@ -119,3 +122,31 @@ def test_the_sequencer_sheet_refuses_a_supervisor_label(rendered):
     with pytest.raises(AssertionError, match="_MCU"):
         gen_juicer_sequencer.self_check(
             corrupt(rendered["sequencer"], "IDX_FRESH_S1", to="IDX_FRESH_S1_MCU"))
+
+
+class _SelfCheckCalled(Exception):
+    pass
+
+
+@pytest.mark.parametrize("name", sorted(GENERATORS))
+def test_main_runs_self_check_before_it_writes(monkeypatch, tmp_path, name):
+    """Main plan Task 10, Step 2b's other half (review 1, M-5): each `self_check()` can fail
+    (above), AND each generator's `main()` calls it on the text it is about to write, before
+    writing anything. `self_check` is replaced by one that raises, and the output folder by an
+    empty one: if `main()` stops calling it, or calls it after writing, a sheet appears here.
+    Nothing else holds this -- ERC's "global label only appears once" is in the ignored list,
+    so a sheet that stops producing a net another sheet consumes is not caught there."""
+    module = GENERATORS[name]
+    seen = []
+
+    def refuse(rendered):
+        seen.append(rendered)
+        raise _SelfCheckCalled
+
+    out = tmp_path / "sheets"
+    monkeypatch.setattr(module, "self_check", refuse)
+    monkeypatch.setattr(module, "OUT", out)
+    with pytest.raises(_SelfCheckCalled):
+        module.main()
+    assert list(tmp_path.iterdir()) == [], f"{name}'s main() wrote before self_check()"
+    assert '(global_label "' in seen[0], "self_check() was not handed the rendered sheet"

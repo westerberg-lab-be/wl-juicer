@@ -9,8 +9,18 @@ parser that drifts from KiCad, or a `juicer.net` left stale after a sheet change
 test rather than passing silently. Plan Task 12's `gen_juicer_pcb.py` reuses this parser
 rather than writing a second one.
 
-`Netlist` exposes exactly the members the plan's Task 10 interface lists, each one used by a
-test. `walk()` is the reachability device model, shared with `tests/test_netlist.py`'s
+WHAT THE NETLIST CANNOT SEE. `kicad-cli sch export netlist` leaves out every symbol marked
+`on_board no`. On this board those are the two NP-F packs (BT1, BT2) and the four
+battery-entry feedthrough capacitors (FL1-FL4), and FL2 and FL4 join `GND` to `CHASSIS`
+(case to the enclosure wall, through-conductor the pack's negative). So a check built on
+`parse_netlist()` alone -- a GND-CHASSIS bond count, an isolation-boundary walk -- is blind
+to them, and reads "one bond" where the box has three paths at RF. `tests/test_netlist.py`
+asks every such question twice: on the board through this module, and off the board through
+the sheets (`test_off_the_board_gnd_meets_chassis_only_through_the_pack_feedthroughs`). A
+new check here needs the same second half.
+
+`Netlist` exposes the members the plan's Task 10 interface lists, plus `pin_nets()` (added
+at Task 10 fix round 1 for the pin-level agreement test), each one used by a test. `walk()` is the reachability device model, shared with `tests/test_netlist.py`'s
 `reachable()` so that the walk over the sheets and the walk over the netlist cannot disagree
 about what a part conducts; its rules are argued in that file's docstring.
 """
@@ -68,13 +78,29 @@ def _atom(node, key):
     return c[1] if c is not None and len(c) > 1 else ""
 
 
-def walk(seeds, stop, net_pins, pin_net, comp_pins, pin_type, pin_unit, lib_id):
+def is_controlled_channel(types):
+    """True for a part whose pins, by their library electrical types, are a control terminal
+    and a channel: no pin that drives (`DRIVER_TYPES`), at least one `input` pin (the gate or
+    base) and at least two passive pins (drain and source, collector and emitter). That is how
+    every discrete transistor symbol on this board types its pins, and on this board it
+    selects the 20 transistors and nothing else. `types` is the part's pin types, one per pin."""
+    types = list(types)
+    return (not any(t in DRIVER_TYPES for t in types)
+            and any(t == "input" for t in types)
+            and sum(t in PASSIVE_TYPES for t in types) >= 2)
+
+
+def walk(seeds, stop, net_pins, pin_net, comp_pins, pin_type, pin_unit):
     """Every net reachable from `seeds`, never entering a net in `stop`, under the device
-    model `tests/test_netlist.py`'s docstring argues: a part whose pins are all passive
-    conducts between any two of them; a discrete transistor's channel conducts both ways; an
-    active unit conducts only from its own input pins to its own output pins. Returns
-    `(seen, trace)`; `trace[net] = (from_net, ref, in_pin, out_pin)` for every net reached
-    through a part, so a failure can print its path."""
+    model `tests/test_netlist.py`'s docstring argues:
+      * a part whose pins are all passive conducts between any two of them;
+      * a controlled channel (`is_controlled_channel`: a discrete transistor) conducts
+        channel to channel both ways, AND from its control pin to every channel pin -- a
+        supervisor pin on a FET's gate moves whatever net its drain is on;
+      * an active unit conducts only from its own input pins to its own output pins.
+    The part kinds are read from the pins' library electrical types, never from a name.
+    Returns `(seen, trace)`; `trace[net] = (from_net, ref, in_pin, out_pin)` for every net
+    reached through a part, so a failure can print its path."""
     seen, trace, queue = set(), {}, deque()
     for n in seeds:
         if n not in stop and n not in seen:
@@ -84,11 +110,11 @@ def walk(seeds, stop, net_pins, pin_net, comp_pins, pin_type, pin_unit, lib_id):
         net = queue.popleft()
         for ref, pin in net_pins.get(net, ()):
             etype = pin_type.get((ref, pin), "passive")
-            passive_part = all(pin_type.get((ref, p), "passive") in PASSIVE_TYPES
-                               for p in comp_pins[ref])
-            if passive_part:
+            types = [pin_type.get((ref, p), "passive") for p in comp_pins[ref]]
+            if all(t in PASSIVE_TYPES for t in types):
                 outs = [p for p in comp_pins[ref] if p != pin]
-            elif lib_id.get(ref, "").startswith("Transistor_") and etype in PASSIVE_TYPES:
+            elif is_controlled_channel(types) and (etype in PASSIVE_TYPES or etype == "input"):
+                # into the channel, from a channel pin or from the control pin
                 outs = [p for p in comp_pins[ref] if p != pin
                         and pin_type.get((ref, p), "passive") in PASSIVE_TYPES]
             else:
@@ -116,6 +142,10 @@ class Netlist:
         self._value, self._lib, self._pin_unit = {}, {}, {}
         for comp in _children(_child(root, "components"), "comp"):
             ref = _atom(comp, "ref")
+            # Two parts under one refdes would merge here -- one Value kept, both parts' pins
+            # pooled -- so refuse the file rather than read it (Task 10 review 1, M-8).
+            if ref in self._value:
+                raise ValueError(f"refdes {ref} appears twice in the netlist")
             self._value[ref] = _atom(comp, "value")
             src = _child(comp, "libsource")
             self._lib[ref] = f"{_atom(src, 'lib')}:{_atom(src, 'part')}"
@@ -146,6 +176,10 @@ class Netlist:
 
     def value_of(self, ref):
         return self._value[ref]
+
+    def pin_nets(self):
+        """{(ref, pin): net} for every pin in the file, the unconnected ones included."""
+        return dict(self._pin_net)
 
     def nets_on_component(self, ref):
         return {self._pin_net[(ref, p)] for p in self._comp_pins[ref]}
@@ -235,8 +269,7 @@ class Netlist:
         """Every net reachable from `ref`'s own nets through components and nets, never
         entering a net in `cut` (see `walk()`)."""
         seen, _trace = walk(self.nets_on_component(ref) - set(cut), set(cut), self._net_pins,
-                            self._pin_net, self._comp_pins, self._pin_type, self._pin_unit,
-                            self._lib)
+                            self._pin_net, self._comp_pins, self._pin_type, self._pin_unit)
         return seen
 
 
