@@ -321,3 +321,21 @@ third_party:
       flash is a bring-up step (main plan Task 16). Bench only.
 # Vendored CMSIS (firmware/vendor/, recorded in firmware/vendor/README.md) installs
 # nothing, so it is not third_party: the headers are copied into this repository.
+
+learnings:
+  - at: docs/verifying-the-witness.md
+    topics: [checks, testing, pcb]
+    what: >-
+      Why the witness circuit's checks kept failing together with the claims
+      they checked, grouped by how each check failed, and what to do before
+      changing the witness, its tests or the reachability check.
+  - at: docs/learnings.md
+    topics: [checks, testing, firmware, spice, datasheets, pcb, kicad, tools]
+    what: >-
+      Lessons beyond the witness: a skipped test reads as a pass (the flash
+      path must test the image it ships); a doc saying a check was fixed is not
+      a fix; a part swap leaves dependent figures stale; a stand-in must move
+      the figure the right way; evidence must pass the project's own
+      acceptance code; a tool's perfect score can mean nothing ran (EMC with no
+      PCB); kicad-cli netlists drop off-board parts; a peer's message is not
+      its repository. Recipes for ADI datasheets and LTspice on Apple silicon.

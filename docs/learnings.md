@@ -1,0 +1,173 @@
+# What wl-juicer paid to learn
+
+These are lessons that hold beyond this repository. The witness circuit's own record is a
+separate document, [`verifying-the-witness.md`](verifying-the-witness.md). That one is about
+one circuit and the checks that kept failing alongside it. This one is for anyone building a
+board, a firmware image or a simulation in the lab.
+
+Each entry gives what happened, why nothing caught it, what we now do instead, and where it
+is recorded. Ruling numbers (R-L…, F-R…) refer to the project's build ledger. Commit
+references are on `wl-juicer-build`.
+
+Most of these are the same failure seen from different sides: **a check that shares an
+assumption with the claim it checks fails together with that claim, and the suite stays
+green.** The entries are the particular ways that happened here.
+
+## Checks and tests
+
+### A skipped test reads as a pass
+
+On a machine without `arm-none-eabi-gcc`, the 26 tests that prove the firmware's ARM-safety
+timing all skipped, and the run still showed green. Those tests cover the watchdog's
+kick-to-kick bound, the pass margins and the watchdog's own configuration. The flash command
+built and flashed images without running them. A timing regression could have reached a box
+with every visible check passing.
+
+**Now:**
+- `WLJ_REQUIRE_TOOLCHAINS=1` turns every toolchain-gated skip into a failure
+  (`tests/toolchains.py`).
+- `firmware/tools/flash.py` runs `tests/test_firmware_build.py` against the very image it just
+  built, handed over through `WLJ_FIRMWARE_BUILD`. It refuses before any OpenOCD session on
+  any failure, error, skip, zero tests collected, or a missing JUnit report.
+
+**Lesson:** a skip is a test that did not run. Where the result matters, the path that ships
+the artefact must run the tests on that artefact, and must treat a skip as a failure. Final
+firmware review I-1; ruling F-R36.
+
+### A gate that checks half of a mirrored pair checks half
+
+The firmware's arming policy exists twice: as a Python reference and as C on the chip. They
+are tied together by a frozen fingerprint. The first release gate ran only the Python
+fingerprint test, so a change made only in C could have flashed with both gates green.
+
+The release gate now also runs the C core's replay of the fingerprint's inputs. Final
+re-review RM-3.
+
+**Lesson:** when two implementations must agree, a gate has to exercise both of them.
+
+### Two derivations of one figure must be compared by a test
+
+The watchdog timing had a hand-written budget (43.625 ms) and a static bound computed from
+the compiled image (43.71 ms). Other figures were derived from the hand budget. Nothing
+compared the two, and the hand budget was the smaller one, so everything derived from it was
+quietly optimistic.
+
+A test now asserts that the hand budget is at least the image's bound. Final review M-5.
+
+### A document that says a check was fixed is not a fix
+
+`verifying-the-witness.md` recorded that the welfare reachability walk had been fixed to
+cross transistors. It had not been, in the case that mattered: the walk never stepped from a
+transistor's gate or base into its channel. So a microcontroller pin on a FET gate, with the
+drain on the dose line, read clean. No test failed to show it, because no test forged that
+path.
+
+The walk now crosses from a control terminal to its channel. It identifies transistors by
+library pin electrical type, never by refdes. N-FET and P-FET forged-path controls are
+committed. Task 10 review 1, I-2; ruling R-L78.
+
+**Lesson:** a sentence claiming a fix needs a negative control that fails without the fix,
+named next to the sentence.
+
+### Check the property, not a coarser one that usually agrees with it
+
+The netlist agreement test compared which parts sit on each net, not which pin goes to which
+net. With a diode reversed in the exported netlist, all 72 netlist tests still passed. It now
+compares the full pin-to-net map in both directions. Task 10 review 1, I-1.
+
+This is the same "wrong property" pattern as net membership versus reachability in
+`verifying-the-witness.md`.
+
+### A claim must rest on runs that pass the project's own acceptance code
+
+The LTC4414's "supply stays ≥ 5.7 V at every inductance" was stated over LTspice runs that
+the committed run-acceptance code rejects. They stalled before the second pack took over.
+
+A structural `turn_off()` rule now decides whether a run counts: current under 0.1 A, held
+for at least 5 µs before the run stops. A run cut before turn-off is a negative control. The
+claim is now stated over exactly the runs that count, 14 of 18. Step 9g round 2, review I-1;
+ruling R-L74.
+
+### A stand-in for a worst case must move the figure the right way
+
+To stand in for a slow controller, the simulation added gate capacitance. That raised the
+supply's minimum instead of lowering it, so the "slow" figure (2.29 V) bounded nothing. The
+deciding worst case stayed the behavioural model's slow corner, 1.98 V. Step 9g round 2,
+review I-2.
+
+**Lesson:** before using a stand-in as a bound, run it and check which direction it moves
+the figure.
+
+### A criterion nobody can check is not a criterion
+
+A fix proposed a battery qualification rule: a brand's own cut-off voltage must be ≥ 4.50 V.
+No NP-F vendor publishes a cut-off, so the rule could never be applied. The margin was
+restated against the operating range the project already documents. Ruling R-L77.
+
+## Parts and datasheets
+
+### Swapping a part leaves every figure that depended on it stale
+
+After the power-path controller changed from the LTC4412HV to the LTC4414, the empty-slot
+reading on the status line was still computed with the previous FET's leakage. With the new
+parts' cited maxima, the empty slot reads about 1.00 V at the box's 66 °C rating, which is
+exactly the threshold that meant "no pack". The threshold was raised to 3.00 V. A test now
+computes the hot worst case from the cited maxima, with negative controls on both sides.
+Step 9m review I-1; ruling R-L76.
+
+**Lesson:** when a part changes, grep for every figure derived from its datasheet and
+recompute each one. Where a datasheet gives a figure only at 25 °C, state the extrapolation
+you use at temperature and why it is conservative. Never take credit for a leakage the
+datasheet does not guarantee as a minimum.
+
+### Calibrate a vendor model against its own datasheet before trusting it
+
+ADI's encrypted LTspice models (LTC4412, LTC4414, LTC4416) were each run first on their own
+datasheet's gate-timing test conditions. Each reproduced the published figures before any of
+our cases was believed. Step 9g round 2.
+
+## PCB tools
+
+### A tool's perfect score can mean it tested nothing
+
+kicad-happy 2.1.0's EMC analysis, run on a schematic with no PCB, runs only the
+switching-regulator rules. The ground, decoupling and I/O-filtering rules (GP-005, DC-001/2/3,
+IO-001/2) need a board. It still reports a 100/100 risk score.
+`hardware/juicer/design-review.md` records which rules ran. Task 10.
+
+**Lesson:** before reading a tool's score as a pass, list the rules that actually executed,
+and show one of them firing on a deliberate defect.
+
+### `kicad-cli`'s exported netlist leaves out off-board parts
+
+Every symbol marked `on_board no` is missing from `kicad-cli sch export netlist`. Here that
+means the battery packs BT1/BT2 and the feedthroughs FL1–FL4. Netlist-based checks, and a PCB
+generated from the netlist, cannot see them; a walk over the sheets can. The limitation is
+documented in `hardware/gen/check_juicer_netlist.py`. Task 10.
+
+## Working with other repositories and sessions
+
+### A peer session's message is not its repository
+
+wl-sync's session reported a 2.48 V margin. Its own `hardware/datasheet-params.toml` counts
+its own 7 µA of leakage as well and gets 2.38 V. A timestamp resolution it quoted appears
+nowhere in its repository. We cite the repository at a commit, and mark anything that exists
+only in a message as a statement from that session. Step 9l.
+
+### Say whether a cited commit is pushed
+
+When a citation points at another repository's local, unpushed commit, say so, because the
+hash may move on rebase. Re-pin when the merged hash arrives. Step 9l.
+
+## Recipes
+
+- **ADI datasheets.** analog.com refuses non-browser downloads. With network access allowed,
+  `curl` gets an HTTP/2 `INTERNAL_ERROR` or an empty reply. DigiKey's API gives the right
+  file URL (for example `.../data-sheets/4414fc.pdf`). Fetch it in a real browser: Playwright
+  works, using a page `fetch` of the PDF into a blob link, then `download.saveAs`. Check
+  `%PDF` and the title before using it.
+- **LTspice on Apple silicon.** LTspice 26 for macOS is the Windows program in a CrossOver
+  bottle running under Rosetta. Its first-run usage-data dialog has to be answered by a
+  person. After that, batch mode (`-b`) works when run from the bottle's own wine, and results
+  are read from the `.raw` file. The runner and its commands are in `hardware/spice/power_path.py`
+  and `hardware/spice/README.md`.
