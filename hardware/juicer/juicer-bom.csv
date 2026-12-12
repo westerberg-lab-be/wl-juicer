@@ -68,11 +68,11 @@ Line,References,Qty,Schematic value,Footprint,Placement,DNP,Manufacturer,MPN,Sup
 67,R89 R96 R104,3,33k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF3302V,DigiKey,P33.0KHCT-ND,1 %
 68,R94,1,20k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERA-3AEB203V,DigiKey,P20KDBCT-ND,"VBAT string, 0.1 % (part-selection §10.5)"
 69,R107 R109,2,20k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF2002V,DigiKey,P20.0KHCT-ND,1 %
-70,SW1,1,"Power switch (panel toggle, SPDT)",none (off-board),Off-board,No,E-Switch,100SP1T1B1M1REH,DigiKey,EG2351-ND,"SW1, OFF-BOARD, on the panel: SPDT toggle, gold contacts (dry circuit), break before make, epoxy seal, 1/4-40 bushing. Insulate its lugs"
+70,SW1,1,"Power switch (panel toggle, SPDT)",none (off-board),Off-board,No,E-Switch,100SP1T1B1M1REH,DigiKey,EG2351-ND,"SW1, OFF-BOARD, on the panel: SPDT toggle, gold contacts (dry circuit), epoxy seal, 1/4-40 bushing. Insulate its lugs"
 71,SW2 SW3,2,DIP preset bits 0-7 | DIP preset bits 8-15,Button_Switch_THT:SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm,PCBWay THT,No,CTS,206-8ST,DigiKey,CT2068ST-ND,preset DIP switches
 72,SW4 SW5 SW6,3,"PRIME (momentary, forward) | PURGE (momentary, reverse) | Health check (momentary, press-to-light)",Button_Switch_THT:SW_PUSH_6mm,PCBWay THT,No,Omron (Aratas),B3F-1000,DigiKey,SW400-ND,6 mm tact
 73,SW7,1,B3F-1002-G,Button_Switch_THT:SW_PUSH_6mm_H4.3mm,PCBWay THT,No,Omron (Aratas),B3F-1002-G,DigiKey,SW787-ND,tube-reset (part-selection §11.6)
-74,SW8 SW9,2,"PRIME panel switch (momentary, forward) | PURGE panel switch (momentary, reverse)",none (off-board),Off-board,No,APEM,ISR3SAD200,DigiKey,679-1094-ND,"SW8 PRIME, SW9 PURGE, OFF-BOARD, on the panel: momentary NO, gold contacts, plastic body and 12 mm bushing, IP67. Insulate the terminals"
+74,SW8 SW9,2,"PRIME panel switch (momentary, forward) | PURGE panel switch (momentary, reverse)",none (off-board),Off-board,No,APEM,ISR3SAD200,DigiKey,679-1094-ND,"SW8 PRIME, SW9 PURGE, OFF-BOARD, on the panel: momentary NO, gold contacts, plastic body, 13.60 mm cut-out with a flat (12.90 mm), IP67. Insulate the terminals"
 75,TP1,1,5000,TestPoint:TestPoint_Keystone_5000-5004_Miniature,PCBWay THT,No,Keystone Electronics,5000,DigiKey,36-5000-ND,TP1 (part-selection §14.3)
 76,TP2,1,5001,TestPoint:TestPoint_Keystone_5000-5004_Miniature,PCBWay THT,No,Keystone Electronics,5001,DigiKey,36-5001-ND,TP2
 77,TVS1 TVS2,2,CDSOD323-T08L,Diode_SMD:D_SOD-323,PCBWay SMT,No,Bourns,CDSOD323-T08L,DigiKey,CDSOD323-T08LCT-ND,R-L64

@@ -183,14 +183,14 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-28 | On-board parts with no footprint | **Closed** | Fixed in this task (above); `juicer_footprint_lock.py`, `test_bom.py` |
 | BL-29 | part-selection.md:482,498, IRLZ44N C_iss "max" | **Closed** | Corrected to "typ". The table's typ/max column was re-read against all three makers' sheets, and every capacitance is typical: Vishay 91015 Rev. D; Infineon IRF520NPbF and IRLZ44NPbF Rev. 2.1 (part-selection §6) |
 | BL-30 | PumpMotor_4W_Keyed and Encoder_5W_Keyed rebuilt from real drawings | **Closed** | Now JST XH-4 and PH-5 lands. Their pads are asserted equal to KiCad's stock B4B-XH-A and B5B-PH-K at generation. Sources: Same Sky NEMA11-AMT112S rev 1.03 p.5 (26 AWG leads); AMT-17C-1-036, FI-W17S at the encoder end. `tests/test_footprint.py` (courtyards) re-run |
-| BL-31 | The BNCs, J4 and J5 | **Reopened** (2026-12-12): measure a sample before the board freezes | Was closed with Amphenol RF 112404. The owner chose right-angle bulkhead BNCs, and J4 and J5 are now **Amphenol RF 112487** on a land built from the maker's drawing, Rev B (part-selection §16). The drawing does not dimension the shoulder that seats on the wall: three sources give 12.0 to 12.6 mm from the centre pin, and the board uses 12.29. Buy one, measure that, and confirm that the nut and washer come with it. J12's fit in a 1.6 mm board (its drawing's maximum; the stackup is 1.61 nominal) can be tried at the same time |
+| BL-31 | The BNCs, J4 and J5 | **Reopened** (2026-12-12): two dimensions are being looked up; the board does not freeze without them | Was closed with Amphenol RF 112404. The owner chose right-angle bulkhead BNCs, and J4 and J5 are now **Amphenol RF 112487** on a land built from the maker's drawing, Rev B (part-selection §16). The drawing does not dimension the shoulder that seats on the wall: three sources give 12.0 to 12.6 mm from the centre pin, and the board uses 12.29. Also open: whether the nut and washer come with the part, and what J12's "pcb thickness max: 1.6mm" rests on (the stackup is 1.61 nominal). **2026-12-13:** the owner has not agreed to buy samples. The makers' published figures are being searched for first |
 | BL-32 | Y1's load capacitors | **Closed** | 27 pF C0G: ABL-4.096MHZ-B2's CL = 18 pF = 27/2 + ~4.5 pF stray. The board measures the frequency at bring-up |
 | BL-33 | C3, 100 nF C0G 50 V | **Closed** | 1206, GRM31C5C1H104JA01L (no 0603 part exists at DigiKey) |
 | BL-34 | TH-001: bulk MLCC on VBAT rated ≥ 25 V | **Closed** | Every capacitor on VBAT, VCELL, PACK_A/B, LDO3_IN and their sense taps, read off `juicer.net`, is 25 V or more: CL32B226KAJ 25 V, GRM21BR61E 25 V, GCM188R71H 50 V, GRM31C5C1H 50 V |
 | BL-35 | TPS7A4501 output capacitance, C7 (+5V), C12 (+3V3), C17 (+5V_ABD_PRE), against TI's ≥ 10 µF ceramic minimum (review I-2) | **Closed** (fix round 1, R-L79) | SLVS720F pin table: "A minimum output capacitor (ceramic) of 10 μF is required to prevent oscillations" (§9.1.1, §11.1 item 3). Each was 10 µF 0805: a ±10 % part starts at 9 µF, and Samsung's sheet for C17's CL21B106KOQNNN reads −51.3 % at 5.3 V (about 4.9 µF). All three are now **22 µF 25 V X7R 1210, Samsung CL32B226KAJNNNE**. From its own sheet (DC bias at 0.12 kHz, 0.5 Vrms; TCC −15 % at 125 °C; about −10 % more at small AC amplitude), worst case = 22 µF × (1 − DC bias) × 0.9 tolerance × 0.85 temperature × 0.9 AC: **+3V3 at 3.3 V (−7.6 %): 14.0 µF. +5V at 5.0 V (−20.7 %): 12.0 µF. +5V_ABD_PRE at up to 5.7 V (about −26 %, between the sheet's 5.3 V and 8.45 V readings): 11.2 µF.** Each ≥ 10 µF before the rails' 100 nF and 1 µF bypasses, which §9.1.1 lets count. With F1 tripped U3 is in dropout at ~8.4 V, not regulating. The ABD rail benches (`abd_rail_loop.cir`, `abd_rail_startup.cir`) now carry C17 = 22 µF and pass, 176 checks; a manual run at 12.9 µF also passes (PM ≥ +71.0°). The generic model is stable at 10 µF too, so it cannot show TI's minimum: the data sheet governs. U1 and U2 have no bench |
 | BL-36 | C22, the GND–CHASSIS bond capacitor: rating for its role (review M-9) | **Closed** (fix round 1) | 10 nF X7R **1 kV**, 1206, KEMET C1206C103KDRACTU. IEC 61000-4-2 is 150 pF at 8 kV contact or 15 kV air: 1.2 µC or 2.25 µC. C22 is the only fast path from CHASSIS to GND, so in the limit it takes all of it: about 120 V or 225 V, decaying through R13 (τ = 10 ms). 1 kV keeps ≥ 4× over the air case |
 | BL-37 | R13 (1 MΩ 0603, in parallel with C22) during the same ESD event | **Closed** (main-plan Task 12, by the owner's sign-off ruling) | It sees C22's ~225 V for milliseconds. R13 is now **Bourns CHV1206-FX-1004ELF**, 1 MΩ 1 % 1206 thick-film high-voltage: Bourns CHV series data sheet REV. 03/21, p.1, "Electrical Characteristics": CHV1206 maximum working voltage **800 V**, maximum overload 1600 V, 0.25 W at 70 °C. At 1 MΩ the power rating governs first, √(0.25 W × 1 MΩ) = **500 V**, still ≥ 250 V and > 2× the 225 V event. DigiKey (read-only, 2026-12-08): Active, 173,689 in stock, CHV1206-FX-1004ELFCT-ND, US$0.20 at 1. Footprint `R_1206_3216Metric` in `gen_juicer_power.py`; BOM line 52 and PCBWay upload line 48, NO SUBSTITUTION. R86 keeps ERJ-3EKF1004V (line 64) |
-| BL-38 | SW1's contact sequence (review M-14) | **Closed** (fix round 1) | Its throws go to GND and VCELL, so a make-before-break part would short the pack on every flip. Würth 450301014042 data sheet rev 001.003 (2025-10-28) marks it **"non-shorting"** (p.1) with switching function "On-On" (p.2): break before make. Recorded in `gen_juicer_power.py` at SW1 **2026-12-12:** the new SW1 also breaks before it makes: E-Switch 100 series closure table, SP1: 2–3, OPEN, 2–1. A 10 kΩ resistor in the VCELL throw limits a bridged contact to 0.85 mA, so the pack is safe whatever the contact does |
+| BL-38 | SW1's contact sequence (review M-14) | **Closed** (fix round 1) | Its throws go to GND and VCELL, so a make-before-break part would short the pack on every flip. Würth 450301014042 data sheet rev 001.003 (2025-10-28) marks it **"non-shorting"** (p.1) with switching function "On-On" (p.2): break before make. Recorded in `gen_juicer_power.py` at SW1 **2026-12-12:** E-Switch does not state the new SW1's contact sequence. Its 100 series closure table, shared by SP1 to SP5, reads 2–3, OPEN, 2–1, and SP1's middle position is "NONE", so break before make is an inference. Nothing rests on it: the 10 kΩ in the VCELL throw (R119) limits a bridged contact to 0.85 mA |
 
 **15 rows are carried to sign-off:** BL-01, -03, -04, -10, -14, -15, -16, -17, -20, -21, -22, -23, -24, -25 and -37.
 Twenty-three are closed. BL-25 is carried with Task 12 as its owner.
@@ -199,13 +199,13 @@ Twenty-three are closed. BL-25 is carried with Task 12 as its owner.
 800 V working); 24 rows are closed. BL-25 has a draft placement and awaits the owner's acceptance
 of it.
 
-**Since sign-off (Task 12 fix round 1, 2026-12-12):** BL-31 is open again, on one measurement; 23
+**Since sign-off (Task 12 fix round 1, 2026-12-12):** BL-31 is open again, on the BNC's shoulder and J12's board thickness; 23
 rows are closed.
 
 ### Changes since sign-off (2026-12-12)
 
 The sign-off below stands as it was given and is not edited. These lines differ from the BOM it
-covered. Two owner decisions of 2026-12-12 caused all of them but R13: right-angle bulkhead BNCs, and
+covered. The owner accepted them on 2026-12-13 (below). Two owner decisions of 2026-12-12 caused all of them but R13: right-angle bulkhead BNCs, and
 PRIME, PURGE and power on the panel. Costs are DigiKey's, € excluding VAT: the new price on
 2026-12-12 less the lock's price on 2026-12-08, for one board.
 
@@ -232,6 +232,15 @@ PRIME, PURGE and power on the panel. Costs are DigiKey's, € excluding VAT: the
 - **The base build** is now at least about **€598–693**, where BL-23's accepted figure was €556–651.
 - **The NO SUBSTITUTION lines** are 20 (19): 112487 is added.
 
+### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
+
+- **The BOM change of +€42.11 is accepted** (the table above).
+- **A stuck or shorted PRIME or PURGE lead runs the pump until the box is switched off. He accepts
+  that risk.** There is no hardware time limit. The control is the daily checklist: watch the line
+  while priming, and check both buttons when the box is switched on (spec §7.3, §11.3).
+- **No sample connectors are agreed.** The makers' published dimensions are being searched for, and
+  BL-31 stays open until they are found or he decides otherwise.
+
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 
 Given through the session's question dialog, after reading the carried rows' summaries. It
@@ -242,7 +251,7 @@ is recorded here because Task 12 is gated on it.
   Table 18's FT_xx maximum and Table 21's 3.6 V ceiling (procurement-check §6).
 - **BL-22.** **All turnkey.** PCBWay sources every assembled line by MPN. This includes the
   seven lines at zero DigiKey stock, U56, the nine SN74HC74DR and the four BAT54,215. The
-  recommendation to consign those was **not** taken. The 18 NO SUBSTITUTION lines (19 since Task 12 added R13's, BL-37) in the
+  recommendation to consign those was **not** taken. The 18 NO SUBSTITUTION lines in the
   upload are the guard. If PCBWay's quote proposes a substitute or an unworkable lead time
   for any of them, that goes back to the owner; it is not accepted at order time.
 - **BL-23.** **The cost is accepted.** The base build is at least about €556–651, against
@@ -250,8 +259,7 @@ is recorded here because Task 12 is gated on it.
 - **BL-17.** **Accepted as a two-fault case.** F1 tripped and +5V_ABD_PRE shorted together
   could take ADJ to about −8.4 V, beyond TI's −7 V. Not handled.
 - **BL-37.** **R13 moves to a 1206 high-voltage 1 MΩ part at layout (Task 12).** The BOM line
-  changes then, and its line in this lock is re-checked. *Done in Task 12: CHV1206-FX-1004ELF,
-  800 V working (CHV REV. 03/21 p.1); see the BL-37 row.*
+  changes then, and its line in this lock is re-checked.
 - **Every other carried row stays carried,** with the owner each row names.
 
 ### Carried forward to the board (not sign-off rows)

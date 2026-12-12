@@ -660,7 +660,7 @@ def build_msop8_ms8() -> str:
 # 112487, DWG 112487.DWG Rev B (02/17/10), SHA-256 388e3ce8...c36. The maker's STEP model
 # (112487.stp, Creo, 2020-03-03, SHA-256 37c6ba43...f60) was read as a cross-check.
 #
-# "RECOMMENDED PCB LAYOUT", component side, mating end towards +y, origin on the centre pin:
+# "PCB MOUNTING HOLES", component side, mating end towards +y, origin on the centre pin:
 #   centre contact (0, 0) and ground contact (+2.54, 0), both 0.90 mm holes;
 #   two mounting legs at (-5.08, +5.08) and (+5.08, +5.08), 2.20 mm holes.
 # The model puts the ground contact on the same side (its z = -2.54 with the barrel along +x
@@ -681,7 +681,7 @@ def build_msop8_ms8() -> str:
 # SCALE). The land uses the middle of that range, 7.21, so either end is 0.34 mm away. A SAMPLE
 # MUST BE MEASURED BEFORE THE BOARD FREEZES (design-review.md BL-31).
 #
-# PANEL: D-hole 12.83 mm, flat 5.54 mm from its centre. The thread is 1/2-28 UNEF, 8.70 mm
+# PANEL ("RECOMMENDED MOUNTING HOLE"): D-hole 12.83 mm MIN., flat 5.54 mm MIN. from its centre. The thread is 1/2-28 UNEF, 8.70 mm
 # long; the model's washer (0.5) and nut (2.8) sit against a 5.0 mm wall.
 BNC_FOOTPRINT = "wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead"
 BNC_ORDER_PN = "Amphenol RF 112487"
@@ -723,8 +723,8 @@ def build_bnc_112487() -> str:
         BNC_FOOTPRINT.split(":")[1],
         "Amphenol RF 112487, BNC right-angle bulkhead jack, 50 ohm, die-cast body. Pad 1 centre "
         "contact; pad 2 ground contact and both mounting legs (the shell). Source: Amphenol "
-        "Connex drawing 112487 Rev B, recommended PCB layout. The wall seats on the shoulder at "
-        f"y = {BNC_SHOULDER_Y} mm (estimated, measure a sample).",
+        "Connex drawing 112487 Rev B, PCB MOUNTING HOLES. The wall seats on the shoulder at "
+        f"y = {BNC_SHOULDER_Y} mm (estimated, not on the drawing).",
         "BNC right angle bulkhead Amphenol 112487",
         els,
     )

@@ -471,7 +471,7 @@ sign-off", lists each with its cost. The reasons and the data-sheet readings are
 | Contacts, 7 | Molex 0430300008 | WM2773-ND | Active, 246,533, US$0.29 each | DigiKey parametric data |
 
 - **Not read: Molex's own drawings.** molex.com refused the request. The J13 and J14 lands are
-  KiCad's stock Molex Micro-Fit 3.0 footprints, which name the series drawings; check pad 1 and the latch side against the drawing, or a sample,
+  KiCad's stock Molex Micro-Fit 3.0 footprints, which name the series drawings; check pad 1 and the latch side against the drawing
   before the order.
 - **The BNC's stock is 780 and it has one listed source here.** Check it on the day of the order.
 - The panel switches have solder lugs. They are wired at build, with the leads crimped for J13 and

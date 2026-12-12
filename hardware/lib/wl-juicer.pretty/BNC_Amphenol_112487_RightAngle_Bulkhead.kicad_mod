@@ -3,7 +3,7 @@
 	(generator "wl-juicer-gen")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "Amphenol RF 112487, BNC right-angle bulkhead jack, 50 ohm, die-cast body. Pad 1 centre contact; pad 2 ground contact and both mounting legs (the shell). Source: Amphenol Connex drawing 112487 Rev B, recommended PCB layout. The wall seats on the shoulder at y = 12.29 mm (estimated, measure a sample).")
+	(descr "Amphenol RF 112487, BNC right-angle bulkhead jack, 50 ohm, die-cast body. Pad 1 centre contact; pad 2 ground contact and both mounting legs (the shell). Source: Amphenol Connex drawing 112487 Rev B, PCB MOUNTING HOLES. The wall seats on the shoulder at y = 12.29 mm (estimated, not on the drawing).")
 	(tags "BNC right angle bulkhead Amphenol 112487")
 	(attr through_hole)
 	(duplicate_pad_numbers_are_jumpers no)

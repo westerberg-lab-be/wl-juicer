@@ -80,6 +80,8 @@ OSC_NETS = ("OSC_IN", "OSC_OUT", "XTAL_MID")
 CK002_MAX, CK003_MIN = 100.0, 10.0       # spec Sec.7.5
 OSC_PART_MAX, OSC_NET_MAX = 8.0, 15.0    # this draft's figures: just above what it has
 LDO3_IN_MAX, DIP_NET_MAX = 20.0, 70.0    # likewise
+STEP_PLACED_MAX, REWARD_RAW_MAX = 60.0, 30.0
+LDO_CAPS, LDO_CAP_MAX = {"C7": "U1", "C12": "U2", "C17": "U3"}, 5.0
 BL25_GAP = 20.0                          # J7 to J8, courtyard to courtyard
 
 INTERNAL_NETS = frozenset({"GND", "+5V", "+3V3", "VBAT"})
@@ -168,6 +170,7 @@ class Fp:
     sheet: str
     pads: list[Pad] = field(default_factory=list)
     crtyd: tuple[float, float, float, float] | None = None        # absolute bbox
+    value: str = ""
     crtyd_local: tuple[float, float, float, float] | None = None  # in the footprint's frame
     pads_local: list[tuple[str, list[tuple[float, float]]]] = field(default_factory=list)
 
@@ -256,7 +259,8 @@ def parse(text: str) -> Board:
         rot = float(at[3]) if len(at) > 3 else 0.0
         ref = next(p[2] for p in kids(f, "property") if p[1] == "Reference")
         sn = kid(f, "sheetname")
-        fp = Fp(ref, f[1], fx, fy, rot, sn[1] if sn else "")
+        fp = Fp(ref, f[1], fx, fy, rot, sn[1] if sn else "",
+                value=next((p[2] for p in kids(f, "property") if p[1] == "Value"), ""))
 
         def absolute(lx, ly):
             dx, dy = rotate(lx, ly, rot)
@@ -853,14 +857,34 @@ def _protection(b: Board):
                 yield j, f
 
 
+def _clamp_distance(b: Board, j: str, f: Fp) -> float:
+    """From a clamp to its connector, worst of the nets it clamps, pad to the same net's pad, or
+    to the nearest electrical pad where a ferrite or resistor comes between (the BNC loops). A
+    connector's unplated peg holes are not pads (re-review 1, N-2)."""
+    pins = [p for p in b.fps[j].pads if p.num and p.net]
+    shared = {p.net for p in f.pads if p.net} & {p.net for p in pins} - {"GND", "GND_ISO", "CHASSIS"}
+    if not shared:
+        return copper_gap([p for p in f.pads if p.net], pins)
+    return max(copper_gap([p for p in f.pads if p.net == n], [p for p in pins if p.net == n])
+               for n in shared)
+
+
 def check_clamps_at_connectors(b: Board) -> list[str]:
     out = []
     seen = set()
     for j, f in _protection(b):
         seen.add(f.ref)
-        d = copper_gap([p for p in f.pads if p.layers], [p for p in b.fps[j].pads if p.layers])
+        d = _clamp_distance(b, j, f)
         if d > CLAMP_MAX:
             out.append(f"{f.ref} is {d:.1f} mm from {j} (> {CLAMP_MAX})")
+    # A lead meets its clamp before its 470R (re-review 1, N-2).
+    for net in ("PRIME_PNL", "PURGE_PNL"):
+        pin = [p for p in b.fps["J13"].pads if p.net == net]
+        gap = {f.ref[0]: copper_gap([p for p in f.pads if p.net == net], pin)
+               for f in b.fps.values() if f.ref != "J13" and any(p.net == net for p in f.pads)}
+        if set(gap) != {"D", "R"} or gap["D"] > gap["R"]:
+            out.append(f"{net}: clamp {gap.get('D', math.inf):.1f} mm from J13, resistor "
+                       f"{gap.get('R', math.inf):.1f} mm")
     for need in ("RWD_IN_PROT", "WITNESS_DRV", "+5V_ABD", "STATUS_TXD_ISO", "PRIME_PNL"):
         if not any(p.net == need for r in seen for p in b.fps[r].pads):
             out.append(f"no clamp found on {need}")
@@ -1332,11 +1356,32 @@ def check_long_runs(b: Board) -> list[str]:
     out = []
     if tree(b, "LDO3_IN") > LDO3_IN_MAX:
         out.append(f"LDO3_IN: {tree(b, 'LDO3_IN'):.0f} mm (> {LDO3_IN_MAX})")
+    # Re-review 1. N-3: R59, into HOLD's trigger, stands at U34, not at the end of a 50 mm run of
+    # STEP. N-4: the dose request leaves U6 with a 100k pull-up and no capacitor.
+    if tree(b, "STEP") > STEP_PLACED_MAX:
+        out.append(f"STEP: {tree(b, 'STEP'):.0f} mm (> {STEP_PLACED_MAX})")
+    if tree(b, "REWARD_IN_RAW") > REWARD_RAW_MAX:
+        out.append(f"REWARD_IN_RAW: {tree(b, 'REWARD_IN_RAW'):.0f} mm (> {REWARD_RAW_MAX})")
     for i in range(16):
         L = tree(b, f"DIP_BIT{i}")
         if L > DIP_NET_MAX:
             out.append(f"DIP_BIT{i}: {L:.0f} mm (> {DIP_NET_MAX})")
     return out
+
+
+def check_regulator_output_capacitors(b: Board) -> list[str]:
+    """TI SLVS720F Sec.11.1 item 4: the output capacitor as close as possible to OUT. C7, C12 and C17 are what keep U1-U3
+    stable (design-review BL-35)."""
+    out = []
+    for c, u in LDO_CAPS.items():
+        if _cap_to_out(b, c, u) > LDO_CAP_MAX:
+            out.append(f"{c} is {_cap_to_out(b, c, u):.1f} mm from {u}'s OUT pin (> {LDO_CAP_MAX})")
+    return out
+
+
+def _cap_to_out(b: Board, c: str, u: str) -> float:
+    pin = b.pad(u, "4")
+    return copper_gap([p for p in b.fps[c].pads if p.net == pin[0].net], pin)
 
 
 # --- TP1/TP2 ----------------------------------------------------------------------------------
@@ -1438,6 +1483,7 @@ CHECKS = [
     check_step_clock,
     check_crystal_at_its_oscillator,
     check_long_runs,
+    check_regulator_output_capacitors,
     check_test_points,
     check_motor_and_sensor_headers_apart,
 ]
@@ -1669,6 +1715,9 @@ def _breakers():
         (check_crystal_at_its_oscillator, to("Y1", 105.0, 120.0)),
         (check_crystal_at_its_oscillator, to("C33", 130.0, 80.0)),
         (check_long_runs, to("Q3", 123.9, 28.7)),
+        (check_long_runs, to("R59", 168.025, 96.825)),              # fix round 1's places
+        (check_long_runs, to("U7", 31.0, 108.5)),
+        (check_regulator_output_capacitors, to("C17", 23.85, 74.2)),
         (check_long_runs, to("SW2", 20.0, 112.0)),
         (check_board_edge, off_the_edge),
         (check_tie_tracks, nt1_far),
@@ -1676,6 +1725,8 @@ def _breakers():
         (check_coupler_gap, gnd_via_in_gap),
         (check_coupler_gap, lambda t: without_zone(t, "U9 isolation gap")),
         (check_clamps_at_connectors, tvs_far),
+        (check_clamps_at_connectors, to("D12", 110.0, 131.5)),      # fix round 1's side of J13
+        (check_clamps_at_connectors, swapped("D12", "R117")),       # the resistor before the clamp
         (check_no_gnd_via_near_bnc, gnd_via_at_bnc),
         (check_nothing_internal_on_cable_side, gnd_part_on_cable_side),
         (check_isolator_rows, via_between_rows),
@@ -1744,22 +1795,32 @@ def test_the_board_carries_the_netlist():
     for name, broken in {
             "a pad on the wrong net": PCB.read_text().replace(f'"PRIME_PNL")', '"PURGE_PNL")', 2),
             "a part missing": (lambda t: t[:_fp_span(t, "R13")[0]] + t[_fp_span(t, "R13")[1]:])(PCB.read_text()),
+            "a wrong value": with_value(PCB.read_text(), "R117", "47"),
             "a part too many": PCB.read_text().replace('"Reference" "FID1"', '"Reference" "R999"', 1),
     }.items():
         assert parity(parse(broken), want, pin_net), name
+
+
+def with_value(text: str, ref: str, value: str) -> str:
+    a, c = _fp_span(text, ref)
+    new, n = re.subn(r'\(property "Value" "[^"]*"', f'(property "Value" "{value}"', text[a:c], count=1)
+    assert n == 1
+    return text[:a] + new + text[c:]
 
 
 def parity(b: Board, want, pin_net) -> list[str]:
     extra = {r for r in b.fps if r not in want}
     out = [f"not in the netlist: {sorted(x for x in extra if not re.match(r'(FID|H)[0-9]+$', x))}"
            ] if any(not re.match(r"(FID|H)[0-9]+$", x) for x in extra) else []
-    for ref, (footprint, _value) in want.items():
+    for ref, (footprint, value) in want.items():
         if ref not in b.fps:
             out.append(f"{ref} is not on the board")
             continue
         f = b.fps[ref]
         if f.lib != footprint:
             out.append(f"{ref}: {f.lib}, netlist says {footprint}")
+        if f.value != value:
+            out.append(f"{ref}: value {f.value!r}, netlist says {value!r}")
         for p in f.pads:
             if p.num and p.net != pin_net.get((ref, p.num), ""):
                 out.append(f"{ref}.{p.num}: {p.net!r}, netlist says {pin_net.get((ref, p.num))!r}")
@@ -1827,8 +1888,7 @@ def measurements(b: Board) -> dict[str, float]:
             if net == "CHASSIS" and any(inside(e, p.poly) for e in (a, c) for p in tie.pads):
                 m[f"{tie.ref}->{bnc.ref} track"] = math.hypot(c[0] - a[0], c[1] - a[1])
     for j, f in _protection(b):
-        m[f"{f.ref}->{j}"] = copper_gap([p for p in f.pads if p.layers],
-                                        [p for p in b.fps[j].pads if p.layers])
+        m[f"{f.ref}->{j}"] = _clamp_distance(b, j, f)
     for t in _timing(b):
         m[f"{t.ref}->heat (nearest)"] = min(bbox_gap(t.crtyd, h.crtyd) for h in _hot(b))
     for pack in ("PACK_A", "PACK_B"):
@@ -1843,8 +1903,10 @@ def measurements(b: Board) -> dict[str, float]:
                                                          [p for p in fet.pads if p.net == pack])
         m[f"{ctrl.ref}.6->{fet.ref} source"] = copper_gap(b.pad(ctrl.ref, "6"),
                                                           [p for p in fet.pads if p.net == "VCELL"])
-    for net in (*STEP_NETS, *OSC_NETS, "LDO3_IN"):
+    for net in (*STEP_NETS, *OSC_NETS, "LDO3_IN", "REWARD_IN_RAW", "HOLD_TRIG"):
         m[f"{net} pad tree"] = tree(b, net)
+    for c, u in LDO_CAPS.items():
+        m[f"{c}->{u}.4 (OUT)"] = _cap_to_out(b, c, u)
     m["DIP_BIT pad tree (longest)"] = max(tree(b, f"DIP_BIT{i}") for i in range(16))
     for tie, _ in _bnc_pairs(b):
         rtn = [p for p in tie.pads if p.net != "CHASSIS"]

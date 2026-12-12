@@ -96,7 +96,7 @@ def test_sw1_is_the_panel_toggle_on_j14(graph, props):
 
 
 # --------------------------------------------------------------- single-fault analysis
-def solve(graph, props, *, held=(), power="OFF", cut=(), short=()):
+def solve(graph, props, *, held=(), power="OFF", cut=(), short=(), v5=V5):
     """DC node voltages. `held`: panel buttons pressed. `power`: ON, OFF or OPEN (travelling).
     `cut`: (header, pin) leads open. `short`: pairs of lead nets joined at the harness.
     Lead-side nodes are named <net>@p, so a cut lead separates the two sides."""
@@ -118,7 +118,7 @@ def solve(graph, props, *, held=(), power="OFF", cut=(), short=()):
     res.append((lead("J14", "2"), lead("J14", "3"), 0.1 if power == "OFF" else 1e12))
     for a, b in short:
         res.append((lead(*a), b if isinstance(b, str) else lead(*b), 0.05))
-    fixed = {"GND": 0.0, "VCELL": VCELL, "+5V": V5}
+    fixed = {"GND": 0.0, "VCELL": VCELL, "+5V": v5}
     nodes = sorted({n for a, b, _ in res for n in (a, b)} - set(fixed))
     v = dict(fixed, **{n: 1.0 for n in nodes})
     idx = {n: i for i, n in enumerate(nodes)}
@@ -202,6 +202,58 @@ def test_each_shorted_pair(graph, props, name):
         v = solve(graph, props, power=power, short=[pair])
         assert state(v) == want, (power, v)
         assert v["I_VCELL"] < 1e-3, v["I_VCELL"]
+
+
+# ------------------------------------------------ shorts between the two panel harnesses
+@pytest.mark.parametrize("name,pin", [("PRIME", "1"), ("PURGE", "3")])
+def test_a_power_lead_on_a_button_lead(graph, props, name, pin):
+    """Re-review 1, N-5; the last rows of spec Sec.7.3's table. PWR_SW on a button lead: with SW1 ON the
+    lead is at GND, so the pump runs; pressing that button with SW1 OFF switches the box on. With
+    SW1 OFF and nothing pressed Q1 is PARTLY on. VCELL_SW on a button lead is the same with SW1 OFF
+    (the switch joins the two) and does nothing with it ON."""
+    held = ("pressed", "idle") if name == "PRIME" else ("idle", "pressed")
+    button = ("J13", pin)
+    for lead in ("2", "3"):                                     # PWR_SW, VCELL_SW
+        short = [(("J14", lead), button)]
+        on = solve(graph, props, power="ON", short=short)
+        assert state(on) == ((*held, "ON") if lead == "2" else ("idle", "idle", "ON"))
+        assert state(solve(graph, props, power="OFF", short=short, held=(name,))) == (*held, "ON")
+        # Q1 is past its minimum threshold whatever +5V is doing, and not at its -4.5 V test point.
+        for v5, vgs in ((0.0, -3.9), (5.0, -1.6)):
+            v = solve(graph, props, power="OFF", short=short, v5=v5)
+            assert v["PWR_SW"] - VCELL == pytest.approx(vgs, abs=0.05)
+            assert -4.5 < v["PWR_SW"] - VCELL < Q1_VGS_OFF
+        assert all(solve(graph, props, power=p, short=short)["I_VCELL"] < 1e-3 for p in ("ON", "OFF"))
+
+
+def q1_partly_on(vcell, vth, load, clamped):
+    """(VBAT, watts in Q1) for PWR_SW on an idle button lead with SW1 OFF. Q1 is a square-law P-FET
+    of threshold `vth`, scaled to 8.2 mohm at -4.5 V (Vishay 75510); +5V follows VBAT down, 0.35 V
+    below it; `clamped` lets the button's logic input conduct into +5V above +5V + 0.6 V."""
+    r_top = 1 / (1 / 10e3 + 1 / 100e3)
+    k = 1 / (8.2e-3 * (4.5 - vth))
+
+    def drive(vbat):
+        v5 = max(0.0, min(5.0, vbat - 0.35))
+        i = (vcell - v5) / (r_top + 470 + 10e3)
+        if clamped and i * 10e3 > 0.6:
+            i = (vcell - v5 - 0.6) / (r_top + 470)
+        return i * r_top                                        # |VGS|
+    for mv in range(int(vcell * 1000), -1, -1):
+        vbat = mv / 1000
+        over, vds = drive(vbat) - vth, vcell - vbat
+        if over > 0 and k * (over * min(vds, over) - min(vds, over) ** 2 / 2) >= load:
+            return vbat, load * vds
+    raise AssertionError("no operating point")
+
+
+def test_q1_can_overheat_partly_on():
+    """Why the harnesses are kept apart: at the box's 0.88 A average, a Q1 at the top of its -1.0 to
+    -2.2 V threshold range drops several volts. It is not harmless, so the table does not say so."""
+    watts = {(vc, vth, c): q1_partly_on(vc, vth, 0.88, c)[1]
+             for vc in (6.4, 7.4, 8.45) for vth in (1.0, 2.2) for c in (False, True)}
+    assert 3.5 < max(watts.values()) < 4.5, watts
+    assert min(watts.values()) < 0.1                            # or the box simply stays on
 
 
 def test_negative_control_without_the_pull_up_a_cut_lead_floats(graph, props):

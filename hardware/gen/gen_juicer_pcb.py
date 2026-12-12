@@ -113,7 +113,7 @@ BRIDGE = (0.0, 9.0)                     # the one join: the moat's vertical leg 
 Y_PANEL = H                             # the panel wall
 # The wall's inner face. J4, J5 and J12 all seat against it, so each has the same board-edge-to-
 # wall distance, WALL_GAP: the BNCs' shoulder is BNC_SHOULDER_Y in front of the centre pin
-# (gen_wl_juicer_footprints.py; measure a sample) and the M8's flange J12_FLANGE in front of pad 1's row.
+# (gen_wl_juicer_footprints.py; an estimate, BL-31) and the M8's flange J12_FLANGE in front of pad 1's row.
 WALL_GAP = 0.5
 WALL_Y = H + WALL_GAP
 BNC_SHOULDER_Y = 12.29
@@ -558,13 +558,16 @@ def place_all(comps: dict[str, Comp]) -> tuple[Placer, dict]:
     # ---------------- Left edge: encoder, ABD05 slot, float switch, bypass ----------------
     P.put_edge("J6", "left", 68.0, 270)   # encoder (PH-5) beside the motor bay
     P.put_edge("J8", "left", 86.0, 270)   # ABD05 pigtail (XH-5)
-    P.put("D1", 13.0, 86.0, 90)                 # sensor-rail TVS within 10 mm of J8
+    P.put("D1", 9.6, 84.6, 270)                 # sensor-rail TVS within 10 mm of J8
     P.put_edge("J9", "left", 104.0, 0)           # float switch
     P.put("J10", 9.0, 104.0, 0)                 # air-sensor bypass link
     P.put("U3", 30.0, 82.0, 0)                  # +5V_ABD_PRE LDO beside the sensor rail
     # Its switch Q3 and level shifter Q4 beside it, so LDO3_IN stays short (review 1, M-4).
     left = (EDGE, MOTOR[3] + MOAT_W, 60.0, 110.0)
     P.near("Q3", *P.pad("U3", "2"), left, rots=(0.0, 90.0, 180.0, 270.0), pad="3")
+    # U3's own capacitors before the logic slots can take their places.
+    for c, pin in (("C17", "4"), ("C15", "2"), ("C16", "2")):
+        P.near(c, *P.pad("U3", pin), left, rots=(0.0, 90.0, 180.0, 270.0), pad="1")
     P.near("Q4", *P.pad("Q3", "1"), left)
 
     # ---------------- The preset DIP switches, against the counters they load (M-5) -------
@@ -572,12 +575,15 @@ def place_all(comps: dict[str, Comp]) -> tuple[Placer, dict]:
     P.put("SW3", 108.5, 97.2, 0)
 
     # ---------------- Panel leads, bottom middle: PRIME/PURGE and power ----------------
-    P.put("J13", 99.5, 123.0, 0)
+    # J13's pins 1 and 3 (PRIME, PURGE) face up the board, and the leads' ESD array is between them
+    # and the 470R resistors: a lead meets its clamp first (re-review 1, N-2).
+    P.put("J13", 102.0, 126.0, 270)
+    P.put("D12", 100.5, 120.65, 180)
     P.put("J14", 110.9, 123.0, 0)
-    P.near("D12", *P.pad("J13", "1"), (95.0, 94.0, CABLE_X0, 130.0))
-    for r, (j, pin) in {"R117": ("J13", "1"), "R118": ("J13", "3"), "R119": ("J14", "3"),
+    for r, (j, pin) in {"R117": ("D12", "2"), "R118": ("D12", "5"), "R119": ("J14", "3"),
                         "R120": ("J14", "2")}.items():
-        P.near(r, *P.pad(j, pin), (95.0, 94.0, CABLE_X0, H - EDGE))
+        P.near(r, *P.pad(j, pin), (95.0, 94.0, CABLE_X0, 119.7 if j == "D12" else H - EDGE), rots=(0.0, 90.0, 180.0, 270.0),
+               pad=next(p_ for p_, n in comps[r].pads.items() if n == comps[j].pads[pin]))
     # Q1's soft-start at its gate, not at the far end of the PWR_SW run.
     for r in ("R14", "C29", "C30"):
         P.near(r, *P.pad("Q1", "4"), (W - 45.0, EDGE, W - EDGE, 27.0))
@@ -689,7 +695,8 @@ LOGIC_RE = re.compile(r"(SOIC|SSOP)-1[46]")
 LOGIC_AREAS = [SEQ_MAIN, (86.5, 27.5, 120.5, 40.5), (122.0, 94.0, W - EDGE, 112.5),
                (16.0, 62.5, 112.0, 101.5), SEQ_LEFT]
 # Net weights: the step clock's three nets must stay under 100 mm (spec Sec.7.5 CK-002).
-NET_WEIGHT = {"STEP": 12.0, "STEP_CLK": 12.0, "GATED_STEP": 8.0}
+# REWARD_IN_RAW, the dose request off U6, has a 100k pull-up and no capacitor: keep it short.
+NET_WEIGHT = {"STEP": 12.0, "STEP_CLK": 12.0, "GATED_STEP": 8.0, "REWARD_IN_RAW": 12.0}
 
 
 def assign_logic(P: Placer, refs: list[str]) -> None:
@@ -796,6 +803,10 @@ def pack_rest(P: Placer, notes: dict) -> None:
     P.block(corner, "zone")
     assign_logic(P, logic)
     P.unblock("zone")
+    # HOLD's trigger resistor where STEP already is, so STEP does not run on to U17 (N-3).
+    P.near("R59", *P.pad("U34", next(p_ for p_, n in comps["U34"].pads.items() if n == "STEP")),
+           (MOTOR[2] + MOAT_W, 27.0, W - EDGE, H - EDGE), rots=(0.0, 90.0, 180.0, 270.0),
+           pad=next(p_ for p_, n in comps["R59"].pads.items() if n == "STEP"))
     # The STEP tap's buffer at the gate that drives STEP: a stub, not another end of the net.
     P.near("U50", *P.pad("U27", next(p_ for p_, n in comps["U27"].pads.items() if n == "STEP")),
            (MOTOR[2] + MOAT_W, 27.0, W - EDGE, H - EDGE),
@@ -818,6 +829,11 @@ def pack_rest(P: Placer, notes: dict) -> None:
                     continue
             raise AssertionError(f"{r}: no room in {IC_REGION[group]}")
         with_zone(c, go)
+
+    # U1's and U2's output capacitors at their OUT pins, before anything can stand there.
+    for c_, u in (("C7", "U1"), ("C12", "U2")):
+        P.near(c_, *P.pad(u, "4"), (MOTOR[2] + MOAT_W, EDGE, W - EDGE, 60.0),
+               rots=(0.0, 90.0, 180.0, 270.0), pad="1")
 
     # 2) Each IC's own 100 nF, before any other passive, its supply pad at the IC's supply pin.
     for r, (u, pin) in sorted(bypass.items(), key=lambda kv: order(kv[0])):

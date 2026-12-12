@@ -435,10 +435,10 @@ def _place_pack_and_switch(sch, refs):
     gold (the R in the part number: 0.4 VA max at 20 V max, E-Switch 100 series data sheet). A
     silver contact needs a minimum current this circuit does not supply.
 
-    PINS AND CONTACT SEQUENCE. The same data sheet's closure table for the SP1 function: POS 1
-    connects 2-3, POS 3 connects 2-1, and the travel between them is OPEN. So terminal 2 is the
-    common, which is the symbol's, and the part breaks before it makes. With the 10k a
-    make-before-break part would be harmless too (0.85 mA).
+    PINS AND CONTACT SEQUENCE. The same data sheet's closure table: POS 1 connects 2-3, POS 3
+    connects 2-1. So terminal 2 is the common, which is the symbol's. Break before make is NOT
+    stated: the table's middle "OPEN" is shared by SP1 to SP5, and SP1's middle position is
+    "NONE". It does not matter: the 10k limits a bridged contact to 0.85 mA.
 
     THE PULL-UP on PWR_SW (100k to VCELL, beside J14) is new with the leads: on the board both
     throws defined the node, but a lead can be cut, and an open PWR_SW must read OFF.

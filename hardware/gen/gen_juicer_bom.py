@@ -274,11 +274,11 @@ P = {
                "CHV series REV. 03/21 p.1: 800 V max working, 1600 V overload; 500 V at 1 Mohm "
                "by sqrt(PR). Owner ruling at Task 11 sign-off; design-review BL-37"),
     "SW_PANEL": ("E-Switch", "100SP1T1B1M1REH", DK, "EG2351-ND",
-                 "SW1, OFF-BOARD, on the panel: SPDT toggle, gold contacts (dry circuit), break "
-                 "before make, epoxy seal, 1/4-40 bushing. Insulate its lugs"),
+                 "SW1, OFF-BOARD, on the panel: SPDT toggle, gold contacts (dry circuit), "
+                 "epoxy seal, 1/4-40 bushing. Insulate its lugs"),
     "PB_PANEL": ("APEM", "ISR3SAD200", DK, "679-1094-ND",
                  "SW8 PRIME, SW9 PURGE, OFF-BOARD, on the panel: momentary NO, gold contacts, "
-                 "plastic body and 12 mm bushing, IP67. Insulate the terminals"),
+                 "plastic body, 13.60 mm cut-out with a flat (12.90 mm), IP67. Insulate the terminals"),
     "DIP8": ("CTS", "206-8ST", DK, "CT2068ST-ND", "preset DIP switches"),
     "TACT": ("Omron (Aratas)", "B3F-1000", DK, "SW400-ND", "6 mm tact"),
     "B3F1002": ("Omron (Aratas)", "B3F-1002-G", DK, "SW787-ND", "tube-reset (part-selection §11.6)"),

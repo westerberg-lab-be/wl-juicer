@@ -1,4 +1,4 @@
-# wl-juicer board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix round 1, 2026-12-12)
+# wl-juicer board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix rounds 1 and 2, 2026-12-12 and 2026-12-13)
 
 **Status: a draft placement for the owner to review and adjust.** It is not routed. No zone is
 filled, and the layout EMC pass has not been run.
@@ -80,18 +80,21 @@ y = 140.5, and `panel_connectors_seat_on_one_wall` holds the three to it.
 | J4, J5 | the body's shoulder | **12.29 mm, estimated**; the drawing does not dimension it (12.0–12.6 in three sources) | y 128.21 | **0.5 mm** (0.16–0.84 over that range) |
 | J12 | the flange | 7.8 mm (the stock land's body step; drawing M8S-XXPMMR-SF8001 Rev C) | y 132.7 | **0.5 mm** |
 
-- **Measure a sample 112487 before the board freezes** (design-review BL-31). If the shoulder is not
-  at 12.29 mm, change `BNC_SHOULDER_Y` in the generator; J4 and J5 then move and J12 does not. A
+- **The shoulder's true position is needed before the board freezes** (design-review BL-31, open). No
+  sample is agreed; the maker's published figures are being searched for. If the shoulder is not at
+  12.29 mm, change `BNC_SHOULDER_Y` in the generator; J4 and J5 then move and J12 does not. A
   wrong figure loads the solder joints when the nut is tightened.
 - **Wall thickness: 2.0–4.0 mm.** J12 sets it. The BNC's 8.70 mm thread takes that with its washer
   and nut.
-- **Cut-outs.** BNC: a 12.83 mm hole with a flat 5.54 mm from its centre, centre 6.80 ± 0.5 mm above
-  the board. M8: 8.1 mm with a 7.1 mm flat. Both are from the makers' drawings; check them on samples.
+- **Cut-outs.** BNC: a hole of **at least** 12.83 mm with a flat **at least** 5.54 mm from its centre
+  (the drawing marks both MIN.), centre 6.80 ± 0.5 mm above the board. Make the hole a little larger,
+  never smaller. M8: 8.1 mm with a 7.1 mm flat. Both are from the makers' drawings. PRIME and PURGE
+  (not on the board): Ø13.60 mm with a flat, 12.90 mm across it (part-selection §17).
 - **Tolerance between the parts.** Three connectors fastened to one wall and soldered to one board
   share their errors. Bolt them to the wall, or to a drilled jig, before soldering.
 - **J12 and the board's thickness.** Its drawing says "For pcb thickness max: 1.6mm". The stackup is
   1.61 mm nominal, and PCBWay's tolerance adds to that. The figure concerns the ground legs' reach
-  through the board. Try a sample in a bare board; a 1.2 mm board is the fallback if it does not fit.
+  through the board. What it rests on is being looked up (BL-31); a 1.2 mm board is the fallback.
 
 ---
 
@@ -142,13 +145,13 @@ would cut a plane. The step clock now runs on an outer layer over unbroken GND.
       │ H1  HS1 [Q12]   HS2 [Q19]  │o│ J1 F2   J3 F3                             H2       │
       │  C84 R69  C87 R80          │p│  D2 Q2   D3 Q5            Q1             FID1      │
       │  Q8..Q11  Q15..Q18 (bridges│e│  R15 U4  R16 U5                                   │
-      │  U53 Q6 Q7 Q13 Q14 Q20     │n│  U22 U52          U50    U1 (+5V)  U2 (+3V3)       │
-      │ J7 MOTOR          ← MOAT ──┘ │  U29 U25 U21 U51 U26 U41 … : logic grid          │
- y=60 ├──────────────── moat (all 4 layers) ─┘   U10 Y1 U27 U34 (step clock) …               │
-      │ J6 enc              J11 SWD   TP1 TP2  SW7                                    H4    │
-      │ J8 ABD05 Q3 U3  U16 U28 U56 (MCU)  U55 U15 U24 U14 …                                │
-      │ J9 J10  U20 U19 U11 U18 U54   SW2 SW3 (presets)  U23 U13 U8 U42   U17+timers        │
-      │ SW4 SW5 SW6  U45…U49          U57 (ISO7710)      R13 C22 ── U9 ──── U6 ──── │ y=114.5
+      │  U53 Q6 Q7 Q13 Q14 Q20     │n│                          U1 (+5V)  U2 (+3V3)       │
+      │ J7 MOTOR          ← MOAT ──┘ │  U38 U30 U21 U25 U26 U29 U22 : logic grid         │
+ y=60 ├──────────────── moat (all 4 layers) ─┘   U10 Y1 U41 U51 U52 (step clock)             │
+      │ J6 enc  U43 U44     J11 SWD   TP1 TP2  SW7  U50 U55 U27 U34 U28 U16           H4    │
+      │ J8 ABD05 Q3 U3  U40 U33 U56 (MCU)  U54 U36 U13 U23 U12 U18 U11 U19 U20              │
+      │ J9 J10  U45 U47 U42 U39 U37 U35 U8   SW2 SW3 (presets)  U24 U14 U15 U7  U17+timers  │
+      │ SW4 SW5 SW6  U46 U49 U31 U48 U32   U57 (ISO7710)   R13 C22 ── U9 ──── U6 ─── │ y=114.5
       │ H3 FID2        [GND_ISO island]  J13 J14 (panel leads)  FB2 TVS2 D5 NT2  FB1 TVS1 D4 NT1 H5 │
  y=140└──────────── panel wall: J12 (M8, x 74)  ············  J5 (x 141)     J4 (x 167) ────┘
 ```
@@ -177,9 +180,10 @@ The rest are packed automatically:
 - **Logic packages** go on a regular 10 × 13 mm grid. The regular rows leave even routing channels.
   - Which package takes which slot is chosen by simulated annealing from a fixed seed
     (`assign_logic`), to make the total net length least, with the step clock's three nets
-    weighted most.
+    weighted most, then `REWARD_IN_RAW`.
   - The first draft filled the slots in schematic order. The change cut the sum of all signal
-    nets' minimum trees from 11.9 m to 8.3 m.
+    nets' minimum trees from 11.9 m to 8.8 m. Fix round 2 gave back 0.5 m of fix round 1's 8.3 m to bring
+    `REWARD_IN_RAW` and STEP in.
 - **Each two-pin part** goes to the free spot nearest the pad it shares a signal net with.
 - **Each IC's own 100 nF** is paired with it one to one (the schematic draws one beside each) and
   goes first, its supply pad at the IC's supply pin. All 50 ICs on +5V or +3V3 have theirs within
@@ -212,7 +216,7 @@ fail there (`test_negative_control[…]`; `test_every_check_has_a_negative_contr
 | **Clamps at the ties:** each BNC clamp's and TVS's anode ≤ 3 mm from its loop's tie pad, so a strike goes TVS → tie → shell | D4, TVS1 at NT1; D5, TVS2 at NT2 | 1.39 mm (BAT54), 1.89 mm (TVS) | `clamp_anodes_at_the_tie` |
 | **The GND–CHASSIS bond** stands across the line: R13 and C22's GND pads on the logic side, CHASSIS pads inside the island | R13 (124, 114.5), C22 (128, 114.5), both rot 270 | | `bond_straddles_the_line` |
 | **R-L60 test 2:** a gap band ≥ 1.0 mm under U6 and U9, between pins 1–2 and 3–4, with no copper of any net on any layer; a rule area forbidding tracks, vias and pour on all four layers | U6 (169, 114.5) rot 90, U9 (143, 114.5) rot 270, both with their cable side down | band 1.0 mm (tested); rule areas **2.0 mm** across the barrier, 12 mm long | `coupler_gap` |
-| **R-L60 test 3 / ES-001, ES-002:** every clamp and TVS ≤ 10 mm (pad copper to nearest connector pad), found by net | D4 → J4 6.69, TVS1 → J4 5.94; D5 → J5 the same; **D1 (PTVS5V0S1UR,115, CFP3) → J8 8.61**; D11 (TPD2E1B06) → J12 2.98; D10 → J12 2.77; D12 (TPD2E1B06) → J13 1.38 mm | as placed | `clamps_at_connectors` |
+| **R-L60 test 3 / ES-001, ES-002:** every clamp and TVS ≤ 10 mm, found by net, and **measured from the clamp's pad to the same net's pad on the connector**, the worst of its nets. On J13 the clamp also comes before the 470 Ω | D4 → J4 6.69, TVS1 → J4 5.94; D5 → J5 the same; **D1 (PTVS5V0S1UR,115, CFP3) → J8 5.25**; D11 (TPD2E1B06) → J12 5.20; D10 → J12 7.38; D12 (TPD2E1B06) → J13 **4.45 mm** | as placed. Fix round 1 measured to the nearest pad of any net, which gave D12 1.38 mm from the wrong side of J13 | `clamps_at_connectors` |
 | **R-L60 test 4 / BE-003:** no GND via within 10 mm of a BNC's origin | no vias yet | | `no_gnd_via_near_bnc` |
 | **Nothing internal on the cable side:** every pad, track, via and zone on every layer, from the gap line to the panel, is CHASSIS or one of the loops' own nets. A rule area named "cable side" and a DRU rule make KiCad's DRC say the same while routing (fill the zones first; DRC does not see an unfilled pour) | x 122–185, y 114.5–140 | | `nothing_internal_on_cable_side` |
 | **ISO-KO:** no copper between the ISO7710's pin rows; rule area on all layers | U57 (75.75, 116.7) rot 270; area 10.8 × 7.25 mm | | `isolator_rows` |
@@ -226,11 +230,12 @@ fail there (`test_negative_control[…]`; `test_every_check_has_a_negative_contr
 | **R15/R16 at the GATE pins** (M-5): copper ≤ 3 mm | R15 (104.9, 22.8), R16 (136.9, 22.8) | **1.47 mm** each | `pack_nodes` |
 | **Kelvin VIN/SENSE** (4414fc pp.7–8, M-6): placement's share — VIN (pin 7) ≤ 3 mm from its FET's drain, SENSE (pin 6) ≤ 3 mm from its source | U4 under Q2, U5 under Q5 | U4.7 → Q2 drain 1.43, U4.6 → Q2 source 1.91; U5 the same | `kelvin_placement` |
 | **D2/D3's GND pad** ≤ 10 mm from its header's GND pin (the surge's return) | D2 to J1, D3 to J3 | **9.42 mm** each; F2 and F3 stand between (§6.5) | `surge_return_to_the_header` |
-| **CK-002:** STEP_CLK, GATED_STEP and STEP each < 100 mm. Before routing, the minimum spanning tree over a net's pads stands in for its length | U10, U21, U25, U26, U27, U34, U41, U50, U51 | STEP_CLK **45.0**, GATED_STEP **26.6**, STEP **87.5 mm** (142.5, 69.8 and 180.9 in the first draft) | `step_clock` |
+| **CK-002:** STEP_CLK, GATED_STEP and STEP each < 100 mm. Before routing, the minimum spanning tree over a net's pads stands in for its length | U10, U21, U25, U26, U27, U34, U41, U50, U51; R59 at U34 (138.0, 71.4) | STEP_CLK **38.6**, GATED_STEP **39.6**, STEP **50.9 mm** (142.5, 69.8 and 180.9 in the first draft). The check also holds STEP to 60 mm | `step_clock` |
 | **CK-003:** every pad of those nets and of the oscillator ≥ 10 mm from either BNC | | | `step_clock` |
 | **The crystal at U10:** Y1, C33, C34, R24, R25 ≤ 8 mm from pins 10 and 11, each net ≤ 15 mm | Y1 (123.5, 62.4), right of U10 | OSC_IN 11.5, OSC_OUT 8.5, XTAL_MID 13.0 mm | `crystal_at_its_oscillator` |
-| **Long runs brought in:** LDO3_IN ≤ 20 mm, each preset line DIP_BITn ≤ 70 mm | Q3, Q4 at U3; SW2, SW3 under the counters | LDO3_IN 11.2 mm (was 121), presets ≤ 64.9 mm (were 120–137) | `long_runs` |
-| **The board carries the netlist:** every part, footprint and pad net against `juicer.net`, without the generator | 347 parts | | `test_the_board_carries_the_netlist` |
+| **Long runs brought in:** LDO3_IN ≤ 20 mm, each preset line DIP_BITn ≤ 70 mm, REWARD_IN_RAW ≤ 30 mm (100 kΩ pull-up, no capacitor, and it requests doses) | Q3, Q4 at U3; SW2, SW3 under the counters; U7 (157, 100.5) near U6 | LDO3_IN 12.0 mm (was 121), presets ≤ 51.0 mm (were 120–137), REWARD_IN_RAW **20.3 mm** (was 140 in fix round 1) | `long_runs` |
+| **Regulator output capacitors** C7, C12, C17 ≤ 5 mm from U1's, U2's and U3's OUT pins (TI SLVS720F §11.1 item 4; design-review BL-35). TI gives no distance; 5 mm is this draft's | C7 (141.5, 34.4), C12 (166.0, 41.3), C17 (16.9, 84.2) | 1.12, 4.38 and 1.12 mm; U1's tab keeps C12 from coming closer | `regulator_output_capacitors` |
+| **The board carries the netlist:** every part, value, footprint and pad net against `juicer.net`, without the generator | 347 parts | | `test_the_board_carries_the_netlist` |
 | Kelvin traces separate, carrying no load current | — | — | **recorded** (§7) |
 | **TP1/TP2** (Step 9j): side by side; no tall part within 8 mm; ≥ 25 mm from the BNCs and from U6/U9's cable side; R116 ≤ 5 mm from the MCU's pad | TP1 (73.25, 66.34), TP2 (79.25, 66.34), above U56; R116 at (76.25, 72.84) | 6.0 mm apart; 91.8 mm to the nearest BNC; R116 → U56 pad 38 **1.04 mm** | `test_points` |
 | **BL-25:** J7 and J8 ≥ 20 mm apart, both labelled, each label clear of every part | J7 (5.15, 49.75), J8 (2.95, 81.0); silkscreen "MOTOR J7", "ABD05 J8 (not motor)" | ≥ 20 mm (tested) | `motor_and_sensor_headers_apart` |
@@ -270,7 +275,7 @@ board.
 
 - U57 (ISO7710, SOIC-16W) stands with side 1 (pins 1–8) up, towards the logic, and side 2
   (pins 9–16) down, towards J12 and the panel.
-- The island holds J12 (pads 1–3), D11 (TPD2E1B06, 2.98 mm from J12), D10, R113 and C102. The
+- The island holds J12 (pads 1–3), D11 (TPD2E1B06, 5.2 mm from J12), D10, R113 and C102. The
   island's copper is at least 8 mm from all other copper. CHASSIS is the exception: J12's
   shell and the wall it clamps are the screen of the far side, not side 1.
 - Rule areas implement the keep-out:
@@ -295,7 +300,7 @@ board.
   without crossing the logic ground.
 - **The trade-off.** Five slow logic signals cross the moat between the
   phase logic and the corner: PHASE_A_DIR, NOT_PHASE_A_DIR, PHASE_B_DIR, NOT_PHASE_B_DIR and
-  HOLD. U51/U52 sit right of the moat at y 29–53, and U17 is far right. VBAT and +5V cross
+  HOLD. U51/U52 sit right of the moat at (143, 60.5) and (153, 60.5), and U17 is far right. VBAT and +5V cross
   it too. A signal crossing a plane cut returns the long way round. Ruling R-L80 keeps the first
   option:
   - **Keep the opening at the battery entry, and route the five signals through it.** This is
@@ -337,7 +342,7 @@ number. The cost is a longer HOLD trace to the motor corner.
 
 ### 6.6 The sensor rail and J8 (R-L79; BL-25)
 
-- D1 (PTVS5V0S1UR,115, CFP3) is 8.61 mm from J8, inside ES-001's 10 mm. F1, U3, Q3 and Q4 sit
+- D1 (PTVS5V0S1UR,115, CFP3) is 5.25 mm from J8's +5V_ABD pin, inside ES-001's 10 mm. F1, U3, Q3 and Q4 sit
   beside it.
 - J8's centre is 31 mm from J7's (26.8 mm courtyard to courtyard), and each is labelled on
   silkscreen. The housings differ in width
@@ -362,9 +367,11 @@ number. The cost is a longer HOLD trace to the motor corner.
 - **SW7** (B3F-1002-G, 4.3 mm) is at (92, 64). It sits inside the lid, mid-board, reachable
   only with the lid open, as §11.6 requires. Main-plan Task 14 (chassis) makes it recessed.
 - **PRIME, PURGE and power are on the panel** (owner, 2026-12-12; spec §7.3).
-  - **SW8** (PRIME) and **SW9** (PURGE) wire to **J13** (Micro-Fit 2 × 2) at (99.5, 123), with
-    their ESD array D12 1.4 mm away. They are in parallel with SW4 and SW5.
+  - **SW8** (PRIME) and **SW9** (PURGE) wire to **J13** (Micro-Fit 2 × 2) at (102, 126), turned so
+    that its PRIME and PURGE pins face up the board. Their ESD array D12 stands there at (100.5, 120.65),
+    4.45 mm away, and the 470 Ω resistors R117 and R118 come after it. They are in parallel with SW4 and SW5.
   - **SW1** (the power toggle) wires to **J14** (Micro-Fit 1 × 3) at (110.9, 123).
+  - The two go to their switches as two separate cables (spec §7.3).
   - Both headers stand between the GND_ISO island and the CHASSIS island, on the logic side of
     each. Dress their leads away from the motor leads and from the BNCs.
   - The panel layout waits for the enclosure. All three switches go through the same wall as the
@@ -400,13 +407,12 @@ number. The cost is a longer HOLD trace to the motor corner.
    - The In1/In2 cut-back stays when planes are poured.
 7. **Thermal vias** under Q1, Q2, Q5 (SiRA01DP PowerPAK) and under U1, U2, U3 (TPS7A4501 DDPAK
    tabs). kicad-happy flagged all six (TV-001).
-8. **U2's output capacitor.** The analyzer's DC-001 puts it 5.5 mm from U2, centre to centre;
-   the DDPAK body accounts for most of that. Keep its traces short and wide.
+8. **U2's output capacitor.** C12 is 4.4 mm from U2's OUT pin, the longest of the three regulators. Keep its traces short and wide.
 9. **Crystal Y1** (4.096 MHz) and its 27 pF caps: a local GND pour under them (CK-004).
 10. **The step clock** (CK-001 as amended): STEP_CLK, GATED_STEP and STEP on an outer layer, over
-    unbroken GND, with no plane cut under them. STEP has 12 mm to spare against CK-002 as a minimum
-    tree, so route it as a chain through its pads, not as a star.
-11. **Silkscreen.** KiCad reports 283 overlaps: reference text over pads and other references.
+    unbroken GND, with no plane cut under them. STEP has 49 mm to spare against CK-002 as a minimum
+    tree. Route it as a chain through its pads, not as a star.
+11. **Silkscreen.** KiCad reports 292 overlaps: reference text over pads and other references.
     These are library default positions; tidy them once parts stop moving.
 
 ---
@@ -425,12 +431,12 @@ number. The cost is a longer HOLD trace to the motor corner.
 
 ## 9. Checks run on this draft
 
-The DRC figures are for fix round 1 (2026-12-12). The kicad-happy runs below them are the first
+The DRC figures are for fix round 2 (2026-12-13). The kicad-happy runs below them are the first
 draft's and were not repeated: nothing is routed yet, and Step 5 repeats them.
 
 - **KiCad DRC** (`kicad-cli pcb drc --schematic-parity --severity-all`, KiCad 10):
   - **0 rule violations of error severity.**
-  - **285 warnings, all silkscreen:** 167 silk over copper, 116 silk overlap, and 2 silk past
+  - **294 warnings, all silkscreen:** 173 silk over copper, 119 silk overlap, and 2 silk past
     the edge, which are J12's barrel outline, by design.
   - **499 unconnected items:** the board is unrouted. KiCad gives these error severity, so
     `--exit-code-violations` fails until Step 4 is done.
@@ -468,7 +474,7 @@ draft's and were not repeated: nothing is routed yet, and Step 5 repeats them.
   - **Evaluated, with findings:**
     - GP-002 (no ground zones: expected before planes are poured);
     - GP-005 (two ground domains: GND and CHASSIS, by design);
-    - DC-001 (U2, §7 item 8; and U6, a false positive);
+    - DC-001 (U2's output capacitor, §7 item 8; and U6, a false positive);
     - DC-002 (U9, a false positive: the TLP291s have no supply pin to decouple). The analyzer
       counts any capacitor near an IC, whatever its net, so it missed that the MCU's supply pin
       was 16.5 mm from a +3V3 capacitor in an earlier draft; `every_ic_has_its_own_bypass`

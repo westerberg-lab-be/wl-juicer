@@ -258,7 +258,7 @@ def test_a_custom_shape_pad_raises_instead_of_being_graded_wrong():
 
 
 def test_the_bnc_land_is_the_makers_drawing():
-    """Amphenol Connex drawing 112487 Rev B, "RECOMMENDED PCB LAYOUT", component side, mating end
+    """Amphenol Connex drawing 112487 Rev B, "PCB MOUNTING HOLES", component side, mating end
     towards +y: centre contact and ground contact 2.54 apart (0.90 holes), two legs 10.16 apart and
     5.08 ahead (2.20 holes). Every hole but the centre contact's is the shell, pad 2."""
     lib, mod = BNC_FOOTPRINT.split(":", 1)

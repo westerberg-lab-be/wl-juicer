@@ -1648,11 +1648,11 @@ lead, US$0.58 at 1, 1727-5229-1-ND. Newark 84R0320 and Farnell 1829262 also stoc
 
 | Figure | Value | Where |
 |---|---|---|
-| Land | centre contact (0, 0) and ground contact (+2.54, 0), 0.90 mm holes; two legs at (± 5.08, +5.08), 2.20 mm holes; mating end towards + | drawing, "Recommended PCB layout"; handedness from the model |
+| Land | centre contact (0, 0) and ground contact (+2.54, 0), 0.90 mm holes; two legs at (± 5.08, +5.08), 2.20 mm holes; mating end towards + | drawing, "PCB MOUNTING HOLES"; handedness from the model |
 | What the shell is | the body, thread, legs and the second contact: nickel-plated die cast | drawing, material list |
 | Axis above the board | 6.80 ± 0.5 mm (model 6.44) | drawing |
 | Body | 14.66 ± 0.30 wide, 13.10 ± 0.5 high | drawing |
-| Panel hole | 12.83 mm, flat 5.54 mm from the centre | drawing |
+| Panel hole | 12.83 mm **minimum**, flat 5.54 mm **minimum** from the centre | drawing, "RECOMMENDED MOUNTING HOLE"; both are marked MIN. |
 | Thread | 1/2-28 UNEF, 8.70 mm long | drawing |
 | Washer, nut | 0.5 and 2.8 mm; the model shows a 5.0 mm wall | model |
 | **Legs to the shoulder that seats on the wall** | **not dimensioned** | see below |
@@ -1661,7 +1661,8 @@ lead, US$0.58 at 1, 1727-5229-1-ND. Newark 84R0320 and Farnell 1829262 also stoc
 (`hardware/gen/gen_wl_juicer_footprints.py`); KiCad has none for this part. Pad 1 is the centre
 contact. Pad 2 is the ground contact and both legs, so all of them are `CHASSIS` (spec §7.2).
 
-**Two things a sample must settle before the board freezes** (design-review BL-31):
+**Two things to settle before the board freezes** (design-review BL-31). The owner has not agreed to buy
+a sample (2026-12-13); the maker's published figures are being searched for:
 
 1. **The shoulder.** It decides the board-edge-to-wall distance. The model gives 6.87 mm from the
    legs, the sibling 112412's drawing gives 7.37 ± 0.30, and this drawing, which says not to scale
@@ -1683,19 +1684,19 @@ contacts need more than that to stay clean, so every contact in these paths is g
 
 | Ref | Part | DigiKey | Figures read, and where |
 |---|---|---|---|
-| SW8 PRIME, SW9 PURGE | **APEM ISR3SAD200** | 679-1094-ND, Active, 8,167, US$11.19 | IS series sheet (SHA-256 `8db1258d…`): momentary, function 3 (NO); contacts silver, gold plated; case, bushing and actuator plastic; IP67 at the panel; 12 mm bushing, panel 1.5–4 mm; 1,000 Vrms; 1,000,000 cycles at low level; −40 to 85 °C |
+| SW8 PRIME, SW9 PURGE | **APEM ISR3SAD200** | 679-1094-ND, Active, 8,167, US$11.19 | IS series sheet (SHA-256 `8db1258d…`): momentary, function 3 (NO); contacts silver, gold plated; case, bushing and actuator plastic; IP67 at the panel; panel cut-out **Ø13.60 mm with a flat, 12.90 mm across it**, panel 1.5–4 mm (p.2, "Mounting standard bezel"; the sheet calls the series "threaded bushing Ø 12 mm", which is not the hole); 1,000 Vrms; 1,000,000 cycles at low level; −40 to 85 °C |
 | SW1 power | **E-Switch 100SP1T1B1M1REH** | EG2351-ND, Active, 1,077, US$4.55 | 100 series sheet (SHA-256 `2e9a5cc9…`): SP1 is SPDT On-None-On; R, gold, 0.4 VA at 20 V maximum; solder lugs, epoxy seal, hardware included; 1,000 V RMS; −40 to 85 °C |
 | J13 | **Molex 0430450413**, Micro-Fit 3.0 2 × 2 | WM2649-ND, Active, 6,676, US$1.72 | gold, vertical |
 | J14 | **Molex 0436500316**, Micro-Fit 3.0 1 × 3 | WM1923-ND, Active, 5,590, US$1.47 | gold, vertical |
 | Plugs | Molex 0430250400 (J13), 0436450300 (J14), contacts 0430300008 × 7 (gold, 20–24 AWG) | WM1784-ND, WM1846-ND, WM2773-ND | US$0.42, US$0.42, US$0.29 each |
 
-- **SW1 breaks before it makes** (design-review BL-38). Its throws go to GND and VCELL. The 100
-  series closure table gives the SP1's two positions as 2–3 and 2–1 with OPEN between them. If the
-  contacts ever bridged, the 10 kΩ in the VCELL throw limits the current to 0.85 mA, so this no
-  longer rests on the switch alone.
+- **SW1's contact sequence is not stated** (design-review BL-38). Its throws go to GND and VCELL. The
+  100 series closure table, shared by SP1 to SP5, reads 2–3, OPEN, 2–1, and SP1's middle position is
+  "NONE". Break before make is therefore an inference. It does not matter: if the contacts bridge, the
+  10 kΩ in the VCELL throw limits the current to 0.85 mA.
 - **SW1 is not splash-proof at the lever.** E-Switch sells boots for the bushing. Choose one with
   the enclosure if the panel can be wetted.
 - **A toggle lever can be knocked.** Its position on the panel, and a guard if needed, go with the
   enclosure.
 - **Molex's drawings were not read:** molex.com refused the request. The lands are KiCad's stock ones,
-  which name the part families. Check a sample plug before the order.
+  which name the part families. Check them against the drawings before the order.
