@@ -1631,3 +1631,71 @@ lead, US$0.58 at 1, 1727-5229-1-ND. Newark 84R0320 and Farnell 1829262 also stoc
   the first build (spec §6.4).
 - Rejected: Bourns CDSOD323-T05S-Q on the existing SOD-323 land. Its 6.0 V VBR would have
   required restating the start-up claim; the review ranked it second.
+
+## 16. J4 and J5: the right-angle bulkhead BNC (Task 12 fix round 1, owner's decision 2026-12-12)
+
+**Chosen: Amphenol RF 112487.** DigiKey ACX1969-ND, Active, 780 in stock, US$10.38 at 1
+(2026-12-12, read-only). It replaces the vertical 112404.
+
+**Sources.**
+
+- Amphenol Connex drawing "BNC R/A PC MOUNT RECEPTACLE JACK LOW PROFILE 50 OHMS", 112487.DWG
+  **Rev B** (02/17/10), from a distributor's copy at media.masterelectronics.com, SHA-256
+  `388e3ce89d2ea83e40cc5a70a9dc706779928d56032490673d51949f0f10bc36`.
+- The maker's STEP model, linked from DigiKey's product page, SHA-256
+  `43037c6ba43594cf0c529027a47a57cf213be4b46255d220424197626bea3f60`.
+- Both were read here and are not committed: the repository is public.
+
+| Figure | Value | Where |
+|---|---|---|
+| Land | centre contact (0, 0) and ground contact (+2.54, 0), 0.90 mm holes; two legs at (± 5.08, +5.08), 2.20 mm holes; mating end towards + | drawing, "Recommended PCB layout"; handedness from the model |
+| What the shell is | the body, thread, legs and the second contact: nickel-plated die cast | drawing, material list |
+| Axis above the board | 6.80 ± 0.5 mm (model 6.44) | drawing |
+| Body | 14.66 ± 0.30 wide, 13.10 ± 0.5 high | drawing |
+| Panel hole | 12.83 mm, flat 5.54 mm from the centre | drawing |
+| Thread | 1/2-28 UNEF, 8.70 mm long | drawing |
+| Washer, nut | 0.5 and 2.8 mm; the model shows a 5.0 mm wall | model |
+| **Legs to the shoulder that seats on the wall** | **not dimensioned** | see below |
+
+**The land is this project's own**, built from the drawing
+(`hardware/gen/gen_wl_juicer_footprints.py`); KiCad has none for this part. Pad 1 is the centre
+contact. Pad 2 is the ground contact and both legs, so all of them are `CHASSIS` (spec §7.2).
+
+**Two things a sample must settle before the board freezes** (design-review BL-31):
+
+1. **The shoulder.** It decides the board-edge-to-wall distance. The model gives 6.87 mm from the
+   legs, the sibling 112412's drawing gives 7.37 ± 0.30, and this drawing, which says not to scale
+   it, scales to 7.55. The land uses 7.21, so the true figure is within about 0.34 mm.
+2. **The nut and washer.** Rev B's revision note removes the hardware from the drawing. DigiKey's
+   photograph and the model show both. Confirm that they come with the part.
+
+**Rejected: Amphenol RF 112412.** Its drawing (Rev E, SHA-256 `b05aabc6…`) gives the housing as "PBT
++15% glass fiber". The thread is plastic, so the nut would not bond the shell to the wall, and spec
+§7.2 wants that bond.
+
+## 17. The panel switches and their headers (Task 12 fix round 1, owner's decision 2026-12-12)
+
+Spec §7.3 has the circuit and the single-fault table. All stock and prices: DigiKey, read-only,
+2026-12-12.
+
+**The contacts switch almost nothing:** 0.5 mA at 5 V for PRIME and PURGE, 85 µA for power. Silver
+contacts need more than that to stay clean, so every contact in these paths is gold.
+
+| Ref | Part | DigiKey | Figures read, and where |
+|---|---|---|---|
+| SW8 PRIME, SW9 PURGE | **APEM ISR3SAD200** | 679-1094-ND, Active, 8,167, US$11.19 | IS series sheet (SHA-256 `8db1258d…`): momentary, function 3 (NO); contacts silver, gold plated; case, bushing and actuator plastic; IP67 at the panel; 12 mm bushing, panel 1.5–4 mm; 1,000 Vrms; 1,000,000 cycles at low level; −40 to 85 °C |
+| SW1 power | **E-Switch 100SP1T1B1M1REH** | EG2351-ND, Active, 1,077, US$4.55 | 100 series sheet (SHA-256 `2e9a5cc9…`): SP1 is SPDT On-None-On; R, gold, 0.4 VA at 20 V maximum; solder lugs, epoxy seal, hardware included; 1,000 V RMS; −40 to 85 °C |
+| J13 | **Molex 0430450413**, Micro-Fit 3.0 2 × 2 | WM2649-ND, Active, 6,676, US$1.72 | gold, vertical |
+| J14 | **Molex 0436500316**, Micro-Fit 3.0 1 × 3 | WM1923-ND, Active, 5,590, US$1.47 | gold, vertical |
+| Plugs | Molex 0430250400 (J13), 0436450300 (J14), contacts 0430300008 × 7 (gold, 20–24 AWG) | WM1784-ND, WM1846-ND, WM2773-ND | US$0.42, US$0.42, US$0.29 each |
+
+- **SW1 breaks before it makes** (design-review BL-38). Its throws go to GND and VCELL. The 100
+  series closure table gives the SP1's two positions as 2–3 and 2–1 with OPEN between them. If the
+  contacts ever bridged, the 10 kΩ in the VCELL throw limits the current to 0.85 mA, so this no
+  longer rests on the switch alone.
+- **SW1 is not splash-proof at the lever.** E-Switch sells boots for the bushing. Choose one with
+  the enclosure if the panel can be wetted.
+- **A toggle lever can be knocked.** Its position on the panel, and a guard if needed, go with the
+  enclosure.
+- **Molex's drawings were not read:** molex.com refused the request. The lands are KiCad's stock ones,
+  which name the part families. Check a sample plug before the order.

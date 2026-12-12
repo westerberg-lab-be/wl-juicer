@@ -2709,6 +2709,9 @@ waveforms):
   (VGS(Q1) −1.27 V through C29 for microseconds, 70 mA, VBAT +4 mV; review 1, M-8). **Switch-off
   is slow by design: Q1 is off ~20 ms after SW1 leaves ON** (RC through 110 nF), dissipating
   ≤ 6.0 W peak and 11.4 mJ at dose current.
+  *(Since 2026-12-12 `SW1` is on the panel and `PWR_SW` has a 100 kΩ pull-up to `VCELL`: off at
+  21.6 ms at hold current, 21.2 ms at dose current, and 37.3 ms if the switch's lead is cut while
+  running, 6.4 W peak in Q1, junction 72 °C.)*
   Nothing depends on a fast switch-off: SW1 is the operator's power switch, not an interlock (this spec gives it no other job) —
   arming, the witness line and the step inhibit act through the logic (§2.2, §4.3), and the
   supervisor's floor through firmware.
@@ -2970,6 +2973,50 @@ interlock did. If the port-less pool ever shrinks to one vendor, the fallback �
 pack port while seated, a checklist line, and a bench row recording the bond — is weaker, and
 must be stated as such.
 
+#### The panel switches: PRIME, PURGE and power (added 2026-12-12, the owner's decision)
+
+All three operator controls are on the panel. Priming comes before every session (§12), and a switch
+inside the lid would open the shield every time. `SW4` and `SW5` stay on the board, in parallel, for
+the bench. Parts and data-sheet readings: `hardware/part-selection.md` §17.
+
+| Switch | Part | Header | What is on the board |
+|---|---|---|---|
+| `SW8` PRIME, `SW9` PURGE | momentary, normally open, gold, sealed IP67, plastic body | `J13`, 2 × 2 | per lead: a TPD2E1B06 channel (`D12`) at the header, 470 Ω, then 1 nF on the existing node (`PRIME_RAW`, `PURGE_RAW`). The 10 kΩ pull-ups and the Schmitt inputs are unchanged |
+| `SW1` power | SPDT toggle, gold, break before make | `J14`, 1 × 3 | throws to `GND` (ON) and, through 10 kΩ, to `VCELL` (OFF); common to `PWR_SW`, with 100 kΩ to `VCELL` |
+
+- **Keyed.** The two headers have different shells, and neither plug fits the other or any of
+  `J1`–`J12`.
+- **Insulated from the panel.** The leads are `GND`-referenced, so no contact or lead may touch the
+  enclosure: that would bypass the single `GND`–`CHASSIS` bond (§7.2). The push-buttons' bodies are
+  plastic. The toggle's bushing is metal and bolts to the wall; its contacts are insulated from it
+  (1,000 V RMS). Sleeve every lug.
+- **Static at the actuator.** A strike on the toggle's lever goes to the wall. A push-button's is a
+  plastic actuator, and whatever couples to its leads is clamped by `D12` at `J13`.
+- **Pickup.** With the 10 kΩ pull-up the 1 nF makes a 10 µs filter. 20 pF of coupling from an 8.45 V
+  motor edge moves the node by 0.17 V.
+- **A slow edge, accepted.** The 1 nF makes `PURGE_RAW` release in about 10 µs, against the 500 ns
+  the SN74HC74 recommends for an input transition. That node drives `U38`'s asynchronous set. A set
+  that chatters as it releases sets a flip-flop that is already set, and the reset input is inactive
+  until the rotor parks.
+
+**What each single lead fault does** (`tests/test_panel_leads.py` solves the circuit for each):
+
+| Fault | Result |
+|---|---|
+| Any one of `J13`'s leads cut | that panel button is dead; the pump does not start |
+| **PRIME or PURGE lead shorted to `GND`** | **the same as holding the button: the pump runs until the short clears or the box is switched off.** At 1000 steps/s and 50 µL a revolution that is about 0.25 mL/s. `RUN_PERMIT` and `ARM` are LOW, so `WITNESS_OUT` shows FAULT and no dose is counted |
+| PRIME shorted to PURGE | nothing while idle; either button then presses both |
+| `GND` or `PWR_SW` power lead cut | the box is OFF |
+| `VCELL_SW` power lead cut | no effect; the 100 kΩ still turns the box off |
+| `PWR_SW` shorted to `GND` | the box is ON and the switch cannot turn it off; unplug the packs |
+| `VCELL_SW` shorted to `GND` | 0.85 mA, no fuse opens; switching to OFF leaves the box ON |
+| `PWR_SW` shorted to `VCELL_SW` | no effect |
+| Any lead touching `CHASSIS` | no current by itself (the bond is 1 MΩ), but `GND` is then bonded to the wall, or a node is pulled towards it through 1 MΩ; find it by the resistance check at build |
+
+A shorted button lead delivers fluid with no counted dose, as a button stuck down always could. The
+witness line reports it at once; nothing on the board stops it, because no hardware limits how long
+a prime may last.
+
 ### 7.4 Battery and runtime
 
 Two mounting cases must both work, so the harder one sets the design:
@@ -3068,7 +3115,7 @@ too; it is the same open assembly item.
 
 | Rule | Constraint | Why it applies here |
 |---|---|---|
-| CK-001/002/003 | Step clock on an **inner layer**, net **< 100 mm**, and **≥ 10 mm from either BNC** | §4.2's crystal + 74HC4060 chain is a clock. This design treated it purely as timing and never as an emitter |
+| CK-001/002/003 | Step clock on an **outer layer over unbroken `GND`** (CK-001 amended 2026-12-12, ruling R-L80: both inner layers are `GND` planes 0.19 mm from the outer ones, and an inner-layer clock would cut one; it read "an inner layer"), net **< 100 mm**, and **≥ 10 mm from either BNC** | §4.2's crystal + 74HC4060 chain is a clock. This design treated it purely as timing and never as an emitter |
 | ES-001 | Each BNC's clamp and TVS (`D4`+`TVS1` at `J4`, `D5`+`TVS2` at `J5`), the sensor-rail TVS and the status link's TPD2E1B06 (at `J12`) **within 10 mm** of the connector it protects | 8 kV IEC 61000-4-2 is 37.5 GA/s; each nH of path inductance is ~37.5 V of overshoot |
 | ES-002 | **BNC clamps and TVSs (amended 2026-12-06, Step 9f):** each anode reaches **its own BNC's shell** through its return net (`RWD_RTN`/`WIT_RTN`) and that loop's net tie, short and wide — **no `GND` via at these parts**. The sensor-rail TVS keeps **≥ 2 ground vias within 3 mm** of its ground pad; the status link's TPD2E1B06 takes its vias to the `GND_ISO` island (ISO-KO), never to `GND` or `CHASSIS` | Two parallel paths halve the inductance; a `GND` via on a BNC clamp would put the strike — and the loop — back on the internal 0 V that R-L60 took them off |
 | ISO-KO | **Status-isolator keep-out:** no copper on any layer between the isolator's pin rows; the `GND_ISO` island (the isolator's side 2, its VCC2 capacitor, the BAT54C, the TPD2E1B06, the TXD series resistor, J12 pads 1–3) **≥ 8 mm** from side-1 copper, inner planes cut back under it. (the TPD2E1B06's ES-002 vias go to the `GND_ISO` island, not to a plane) | SLLSER9E §5.6: CLR and CPG 8 mm for DW. The DC isolation and the ≈ 0.4 pF CIO hold on the board only if nothing bridges under the isolator; a GND plane under the island adds tens of pF (2 cm² over 0.2 mm of prepreg ≈ 39 pF) from the computer's earth to the box's 0 V |
@@ -3122,7 +3169,7 @@ or conductive elastomer, ~€15). The BNC and tube apertures themselves are not 
 - **Plastic spout (PEEK or PP), not stainless.** With no lick sensing, a metal spout would
   be a floating conductor in the animal's mouth for no benefit. A plastic spout leaves the
   bonded union at the box as the fluid column's only drain, which is where it should be.
-- **PRIME and PURGE** are momentary panel switches running the head continuously forward and
+- **PRIME and PURGE** are momentary panel switches (`SW8`, `SW9` on `J13`; §7.3) running the head continuously forward and
   reverse. **While priming or purging, the witness line is held in the FAULT state**, so the
   record shows "not armed" rather than a flood of phantom doses. Prime and purge can never
   contaminate the welfare count. **Each ends with the index park of §6.1, and as of Task 9c
@@ -3300,6 +3347,7 @@ control.
 | **Pre-order gate (Task 9d Step 8g): the stop ring, in quadrature counts** | Jake's decisions: it cannot be measured before a board exists, so it becomes a pre-order gate (2026-11-06); and **the first assembled board gates the rest** (2026-11-07) — this row and the next are measured on it, before another board is ordered. With the tubing loaded and primed, run N = 1 doses at the full-step 1 kHz rate and log `A`, `B`, `Z`, `STEP_CLK` and `DOSE_ACTIVE` on a logic analyser **from the `Z` rise before the stop through the whole interval to the next dose** — the session's longest inter-dose interval, and at least 10 s — and **record the `A`/`B`/`Z` state at the next dose's `DOSE_ACTIVE` rise** (ruling R-L50; the R-L47 review, M4): a load that grows after the stop and a slow settle can take seconds, the rest that matters is the one the rotor holds when the next dose starts, and on a lagging rotor the forward pass past the clearing `B` edge can begin before the last `STEP` edge. At a dozen rest offsets (rotate the coupling, or reprogram the encoder's zero, between runs) record the largest excursion *behind* the final rest count, the number of count boundaries crossed backwards, and when each falls relative to the witness line's fall. **Take the same capture after the stop at the end of a `PRIME` park, as well as a dose's** (Step 8g fix review 1, I1: W′, placed until ruling R-L43, lost the next dose to a fast one-count ring there at nearly every rest). **This number sets NEAR's cry-wolf cost** (Task 9d Step 8g, NB): NEAR keeps the direction samplers armed between doses from the moment the rotor is in the window until channel `B` has moved forward with `Z` LOW, so a stop ring or a slow settle that crosses a count boundary backwards *within NEAR's reach* refuses the next dose. At an index whose `A`/`B` state has `A = B` that reach is the window and the count above it, and any backward crossing from there re-enters the window, which every board refuses — no extra cost. At an `A ≠ B` index it is a count longer, and **rings under a count at rests 1.75–2.25 counts past the window's start, and settles of 0.5–1.5 counts at rests 2.25–2.75 past it**, cost a dose (`tests/test_timed_model.py` section 10 pins both, at three stops, against rotor lag). So record, per rest, the rest's position in counts past the window's start, and which backward crossings land before channel `B`'s first forward edge after the stop. **Also record, after the `PRIME` park's stop and after a dose's, whether the rotor first passes channel `B`'s first forward edge after `Z` falls and then comes to rest in the count that holds `Z`'s upper edge, with `Z` LOW** (ruling R-L47; ruling R-L50 narrows the band to that count, the R-L47 review's M3) — the window's own count when `hi < 0`, the count above it when `hi > 0`. The capture cannot place the rotor within a count, but it can tell which count it is in and `Z`'s level; a rest in a count beyond that one is not in the band, because the sag from there crosses an `A`/`B` boundary the samplers see. That is the approach from above of §6.1's sub-count residual — NEAR cleared by the forward pass, the return unarmed — and the final rest against `Z`'s upper edge, after a forward overshoot, is what this row did not record until then. This record does not gate GL; the index-edge row's decision does, and this row sizes and rates the route for GL's design pass. The choice was made on the swept model, without a measured bound; this row is where the bound comes from. Negative control: after a stop, turn the shaft back one count by hand and confirm the capture and its decode report exactly one backward crossing, so that a ring measured as zero is a zero and not a blind capture |
 | **Pre-order gate (Task 9d Step 8f's price, measured with the row above)** | From the same captures over 100 doses from rest: count how often a dose's **first** quadrature transition is backwards. Step 8f's arm refuses every such dose, even one that then delivers in full, and nothing has measured how often a stepper commanded forwards from rest moves backwards first. Then, with the rotor powered and still for 10 s at a rest offset that leaves it exactly on a count boundary and at one that leaves it mid-count, count `A`/`B` edges with no commanded step: an encoder that chatters at a boundary produces backward transitions with no shaft motion, which every arming option counts. Negative control: jog one count forward and then back by hand and confirm both transitions are seen, each with the right sign |
 | **The index's edges against `A`/`B`, at both ends of the window (Task 9d Step 8g, NB; the NB review's conditions 1 and 6)** | On the first board, drive off, turn the shaft **slowly by hand** through the index window **in both directions**, several times, and scope `Z` against `A` and `B` (and `ENC_Z_N`, U7 pin 4, against them). Record: **the index's `A`/`B` state** (which of 00/10/11/01 `Z` is HIGH in; `A = B` is NB's zero-extra-cost half, and `A ≠ B` means NA — the same parts watching channel `A` — is the cheaper wiring, a rework of U49's four inputs); **`Z`'s width in counts** (wider than one widens NEAR's cost at every state); **where `Z`'s lower edge and `Z`'s upper edge each sit against the nearest `A`/`B` transition**, in fractions of a count, going forward and going backward; **the `Z`-to-`B` skew at the window's upper edge**, in ns, at full speed (it decides whether the `A ≠ B` cost band exists at all: it does only if `Z` falls no more than a few ns before `B`); and **the narrowest `Z` pulse** seen at full speed (NEAR needs `Z` HIGH for about 20–60 ns to set). **Decision (rulings R-L47 and R-L50).** If either `Z` edge sits off its `A`/`B` boundary by more than the scope's resolution, the sub-count residual of §6.1 is real on this assembly, and **GL is placed before another board is ordered, after its own full design pass and review** (§6.1). The residual's routes are: through `Z`, a settle; the `PRIME` park alone (upper edge inside the window's count); a `PURGE`'s park alone (lower edge inside it; `PRIME` after `PURGE` removes this one only); the upper-overlap settle (upper edge late); and from above, with the upper edge off (`hi ≠ 0`), the approach from above with NEAR clear. G and GdRC close only the routes through `Z`, so neither is placed in GL's stead. **The stop-ring, park-position and drive-off back-drive captures do not gate this decision.** They record which routes this assembly's head actually takes — a rest, after a pass past channel `B`'s first forward edge, in the count that holds `Z`'s upper edge with `Z` LOW; a park ending in a gap; a back-drive into the band — and those records go to GL's design pass, to size the residual and to rate it, and are the evidence for any later decision to remove GL. If both edges are on their boundaries, nothing is placed, and the captures are still recorded. Also record, after a dozen `PRIME`s and a dozen `PURGE` taps, where the park left the rotor against `Z`'s edges, so the park routes are measured as well as the edges | Repeat with the encoder's zero reprogrammed one count over (or the coupling rotated), and confirm the recorded `A`/`B` state moves with it, so the capture is shown to read the encoder and not a fixed pattern |
+| **Panel switches: insulation and lead faults** (added 2026-12-12; §7.3) | On the first board, unpowered: every `J13` and `J14` lead reads `R13`'s 1 MΩ or more to the enclosure, in both positions of `SW1`. Powered: unplug `J13`, and the pump stays still; unplug `J14`, and the box turns OFF | Touch one lug to the enclosure and confirm the reading falls below 1 MΩ; short PRIME to its `GND` at the plug and confirm that the pump runs and the witness line shows FAULT |
 | **Drive-off back-drive, and the approach from above (ruling R-L47; the Gd design pass's review)** | On the first board, with the tubing loaded and primed and the logic powered, run a `PRIME` and let it park; then **cut the motor current with the logic still up** — pull `VREF` to ground at its 100 nF bypass on the drive sheet, which takes both current sources to zero; or unplug the 4-way motor connector, which leaves the encoder powered on its own 5-way connector (the board has no phase fuse and no driver enable; ruling R-L50, the R-L47 review's M5) — and log `A`, `B` and `Z` for a few seconds. Record how far, and which way, the tube back-drives the free rotor, and where it comes to rest against `Z`'s upper edge and channel `B`'s first forward edge above it. This is **loss of hold**, one of the three mechanisms §6.1 names for the residual's approach from above: a driver fault, or a VBAT sag that drops the motor current while the +5 V LDO keeps the logic up, leaves the rotor free, and the next dose a stalled one. (A brown-out deep enough to reset the logic is safe: power-on clears `HOMED`.) The other two — a forward overshoot at the stop and then a settle back, and a load that grows after the stop — are what the stop-ring row's extended record looks for. This capture does not gate GL (ruling R-L50): the index-edge row's decision does. It records whether loss of hold takes this head into the band — a rest in the count that holds `Z`'s upper edge, with `Z` LOW — and that record goes to GL's design pass, to size and rate the route. | Before cutting the current, with the logic powered and the drive energised, turn the shaft back two counts by hand against the hold and confirm the log records two backward transitions with the right sign, so a capture that reads no back-drive is shown to be able to read one |
 | **Cable noise does not cry wolf between doses (Task 9d Step 8g, NB; the NB review, M3)** | NB keeps the direction samplers armed **indefinitely** between doses while the rotor rests in the index window or just above it — which is where every dose and every `PRIME` park ends — so a glitch on `A` or `B` from the encoder cable there latches the stall and refuses the next dose. The board Step 8g started from was disarmed between doses. **Soak**: with the drive energised and the head parked by a `PRIME`, at a rest in the window and at one a count or two above it, leave the box armed and idle for at least 4 h next to the rig's normal noise sources (pump, rig motors, the sync line's own traffic), then probe `STALL` (U34 pin 9) and run a dose. Count spurious stalls per hour; the target is none | Inject a deliberate glitch — a 1 µs pulse coupled onto `B` at the connector — with the head parked in the window, and confirm `STALL` latches, so a soak that reads zero is shown to be able to read one |
 | **The Step 8g detector is alive on this assembly** (Task 16 Step 5c; for whichever detector closes Step 8g) | With the board powered, after a `PRIME` has parked the head, and with the head stopped between doses, turn the shaft **backwards by hand through the index window**: in across its upper edge and out across its lower edge, so the rotor ends behind the window. Do it at **the assembly's own rest position** — do not rotate the coupling or reprogram the encoder's zero first — because whether a detector is exercised can depend on where the rest sits relative to the window. **Probe the fault latch the placed detector sets, directly** (on the board as placed now, NB: `STALL`, the stall latch's Q, U34 pin 9; and NEAR itself, `NEAR_N` at U49 pin 6, which must read LOW — NEAR set — while the rotor is in the window and still LOW after it is turned out backwards), not only the witness line: the line cannot tell a latched fault from a cleared `HOMED`, and both refuse the next dose. The latch must be set. This is the check that a detector which never arms fails — a dead or unpowered gate, an open trace, a stage stuck in its disarmed state — and nothing else on the bench catches that, because a dead detector refuses nothing more and silently certifies the dose that starts behind the window again. Negative control: `PRIME`, confirm the latch clears and the next healthy dose completes, so the probe is shown to read a latch that moves both ways |
@@ -3385,9 +3433,11 @@ never been measured.
 `wl-shook/docs/wl-sync-bnc-warning.md` records that
 `Connector_Coaxial:BNC_PanelMountable_Vertical` has a 15.24 mm annular pad around a 9.65 mm
 drill sitting 12.7 mm off-centre, **outside its own courtyard** — on `wl-shook` it landed a
-hole through two op-amps and no courtyard-based check caught it. Use a PCB-mount part:
-`Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`, orderable as **Amphenol RF 112404**
-(*not* TE `1-1478204-0`, which that document records as obsolete with zero stock).
+hole through two op-amps and no courtyard-based check caught it. Use a PCB-mount part: **Amphenol
+RF 112487**, a right-angle bulkhead BNC, on this repository's own land
+`wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead`. *(Changed 2026-12-12 by the owner. It was the
+vertical Amphenol RF 112404 on `BNC_TEConnectivity_1478204_Vertical`, whose axis cannot pass through
+the wall that `J12` uses. The nut now clamps the shell to the wall, which is §7.2's 360° bond.)*
 
 ---
 
@@ -3408,7 +3458,8 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 | 2 × SWIT S-7000F NP-F plate (~US$28 each, retailer listing) | ~55 |
 | Battery entry: 4 × feedthrough (US$12.76), 2 × fuse + holder (US$1.51), 2 × LTC4412HV (US$7.11), 2 × SI4435DDY (US$1.21); DigiKey, 2026-12-06. **Step 9m:** the controllers are now 2 × LTC4414IMS8#TRPBF (US$7.57 each at 1, DigiKey 2026-12-08). **Step 9g:** the three FETs are now SiRA01DP (US$2.46 each, DigiKey 2026-12-07; round 0's SiR167DP was US$1.91), plus 2 × MBRS540T3G (US$1.06), Q1's soft-start (100 kΩ, 100 nF, 10 nF; ~US$0.42) and 2 × 1 kΩ gate resistors (US$0.10); qty 1 (`hardware/part-selection.md` §12) | ~US$71 (Step 9e) + ~US$8 (Step 9g), + ≤ ~US$8 (Step 9m) |
 | LDOs, passives, misc | ~30 |
-| 2 × BNC (Amphenol RF 112404), panel parts, 2 × SS union, tubing | ~55 |
+| 2 × BNC (Amphenol RF 112487 since 2026-12-12, €19.08 the pair), panel parts, 2 × SS union, tubing | ~55 |
+| Panel switches SW1, SW8, SW9 and their leads (added 2026-12-12): €27.41, with the headers €30.34 | ~30 |
 | 4-layer PCB, 5 off | ~30 |
 | Die-cast aluminium enclosure + quick-release lid | 35–55 |
 | **Base build, sensor slot fitted but empty** | **~320–420 before Step 9e; not re-totalled** (the Step 9e rows above are US$ quotes in a € table, and the pack and charger lines are ranges; Task 11 totals it) |
@@ -3482,6 +3533,10 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 > **Owner decision, 2026-12-08 (Task 11 sign-off, design-review BL-23): the higher base
 > build cost is accepted.** The figures above stand as the budget; the witness logic that
 > drove most of the growth stays.
+>
+> **Since then (2026-12-12):** right-angle bulkhead BNCs and the panel switches, both the owner's
+> decisions, add €42.11. €424.37 is priced, and the base build is at least about €598–693
+> (design-review, "Changes since sign-off").
 
 **The air sensor is the single largest and least certain line** — and the only unquoted one.
 Decision 14 makes that a schedule problem rather than a budget gate: the base build stands
