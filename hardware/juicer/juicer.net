@@ -1,8 +1,8 @@
 (export
 	(version "E")
 	(design
-		(source "/Users/jakewesterberg/GitHub/wl-juicer/.claude/worktrees/task11/hardware/juicer/juicer.kicad_sch")
-		(date "2026-12-08T13:36:07")
+		(source "/Users/jakewesterberg/GitHub/wl-juicer/.claude/worktrees/task12/hardware/juicer/juicer.kicad_sch")
+		(date "2026-12-08T16:18:56")
 		(tool "Eeschema 10.0.5")
 		(sheet
 			(number "1")
@@ -333,7 +333,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "df93ef45-b4f5-40c3-bebb-ccea8760dd9b")
+			(tstamps "bc1a4806-d4b6-4a56-8b7f-22bd77c994c8")
 			(units
 				(unit
 					(name "A")
@@ -387,7 +387,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "4951e181-8ad1-474a-9d4a-a63ccb29d73e")
+			(tstamps "c55783ab-73e1-49bd-9b87-2ccd7e9bc650")
 			(units
 				(unit
 					(name "A")
@@ -441,7 +441,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "f543d0ae-0e30-461a-893d-4961a9d838b0")
+			(tstamps "900337e4-f9d6-4f21-aed7-dae57dc28657")
 			(units
 				(unit
 					(name "A")
@@ -495,7 +495,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "423e1323-5f10-48b4-a67f-fb51a585f965")
+			(tstamps "c8ac48f2-2ba7-485d-899f-5fb51dc928c7")
 			(units
 				(unit
 					(name "A")
@@ -549,7 +549,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "cd2ae3e5-b546-4d89-9ebe-2443503123f5")
+			(tstamps "1ebe949d-d317-47af-82e0-2d7f23af7cf9")
 			(units
 				(unit
 					(name "A")
@@ -603,7 +603,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "adaba574-390b-4f1b-a3e3-b118e229a40a")
+			(tstamps "6282fd65-05ea-4fff-8c0a-7bce2f1f78f1")
 			(units
 				(unit
 					(name "A")
@@ -657,7 +657,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "b5c02420-8a75-48ed-bdcd-b579a903cc95")
+			(tstamps "9a899de1-4489-4ad9-9779-232cbdcaa787")
 			(units
 				(unit
 					(name "A")
@@ -711,7 +711,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "d141538e-b5ba-4ec5-89c5-3a2b96579442")
+			(tstamps "8e64c377-84c6-45f6-a7b8-0766c35ba974")
 			(units
 				(unit
 					(name "A")
@@ -765,7 +765,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "fa7afacd-b67a-40ac-a517-4113d6c6e4b6")
+			(tstamps "c40dbb55-9ee9-4aca-b509-d13d9ca4ffa4")
 			(units
 				(unit
 					(name "A")
@@ -819,7 +819,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "922794e5-4c3c-4a3b-a411-3f3275399761")
+			(tstamps "bcd18491-e222-43ec-aabc-de48370969da")
 			(units
 				(unit
 					(name "A")
@@ -873,7 +873,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "d95aba2c-7533-4086-aebd-9508a0f5e8a1")
+			(tstamps "d1d22356-675f-422a-a4e3-b6b88f851d24")
 			(units
 				(unit
 					(name "A")
@@ -927,7 +927,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "a7eb6870-a19a-4005-b7f4-c0b589a119b5")
+			(tstamps "ee4b3bba-4f32-4204-a0dd-74708f7d7d4e")
 			(units
 				(unit
 					(name "A")
@@ -981,7 +981,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "6a534719-2d4b-49c3-9439-c2153725ed07")
+			(tstamps "a199dea9-4312-4a59-9faf-f04516181657")
 			(units
 				(unit
 					(name "A")
@@ -1035,7 +1035,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "a604e84b-d87f-446c-9436-819c1753e703")
+			(tstamps "ae515af5-1f9d-406d-b70f-7e335efd9899")
 			(units
 				(unit
 					(name "A")
@@ -1089,7 +1089,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "36950993-8f7c-49d4-99bf-4b3822940ae0")
+			(tstamps "dcdc0b7b-c4a4-4a63-8f0c-e1bb046f64ff")
 			(units
 				(unit
 					(name "A")
@@ -1143,7 +1143,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "51d8e372-444b-456a-b17a-1b420e45aa40")
+			(tstamps "ff0898b8-5a88-43b9-ae2c-b7420b6d0347")
 			(units
 				(unit
 					(name "A")
@@ -1197,7 +1197,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "ec618110-02f5-4438-a032-51f7b638fc34")
+			(tstamps "b9f643a6-3ead-45af-b374-96455ee85d14")
 			(units
 				(unit
 					(name "A")
@@ -1251,7 +1251,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "bf4e0fcb-0703-4f35-85cd-5d9e3f83d805")
+			(tstamps "54c96c1e-ab7b-4ac6-92d1-faf04ff5f119")
 			(units
 				(unit
 					(name "A")
@@ -1305,7 +1305,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "ea2e3a6e-6673-4c60-9c23-15034bc7e753")
+			(tstamps "39f059a5-e6df-43ab-a937-246d9058d0d5")
 			(units
 				(unit
 					(name "A")
@@ -1359,7 +1359,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "41f7dcf8-d955-49e3-b642-406994a91082")
+			(tstamps "5a6a025d-689c-42b9-a962-cefd2fcd4778")
 			(units
 				(unit
 					(name "A")
@@ -1413,7 +1413,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "019d988f-b483-4651-b0d0-692dc1c48a2a")
+			(tstamps "1ebb60b0-3bdc-4512-a58d-85b39e0f0d04")
 			(units
 				(unit
 					(name "A")
@@ -1467,7 +1467,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "a46f5602-313a-45d3-ac60-8bfec4b6173f")
+			(tstamps "0ff17766-9ca2-4884-ba61-7d803ba3186f")
 			(units
 				(unit
 					(name "A")
@@ -1521,7 +1521,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "d3eb64d8-799a-4fad-84a7-281b9a7323d2")
+			(tstamps "788e77f3-ac1c-4a13-abbc-e88bfbf4e8e4")
 			(units
 				(unit
 					(name "A")
@@ -1575,7 +1575,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "a6c7c135-3e6d-43a7-9cd0-29304824992d")
+			(tstamps "775c0aa7-c402-46f3-99d0-b0978cda1c19")
 			(units
 				(unit
 					(name "A")
@@ -1629,7 +1629,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "b4bbca38-e5a7-4614-ad77-d17f9dbff4aa")
+			(tstamps "c64320dd-b8ba-43c5-90ef-f2ebd6f0f419")
 			(units
 				(unit
 					(name "A")
@@ -1683,7 +1683,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "7bbaf329-cbbe-428f-b2ec-cff90e97b81d")
+			(tstamps "1dcc3b67-3dea-471e-85ce-240d714e917f")
 			(units
 				(unit
 					(name "A")
@@ -1737,7 +1737,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "2eb8fb3b-fd01-4510-92b1-c2cacb9a0b61")
+			(tstamps "eeda104a-2d3a-4659-9c10-f3694ba935cf")
 			(units
 				(unit
 					(name "A")
@@ -1791,7 +1791,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "ed0ce261-0513-405b-8866-221ab8476a2d")
+			(tstamps "a7cabdcb-dfe3-4bdb-b70b-355db57833a1")
 			(units
 				(unit
 					(name "A")
@@ -1845,7 +1845,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "b10dd69d-4a32-4651-887a-3559a62cdc3e")
+			(tstamps "d2bb2e78-9836-4548-ab8a-d16533177e51")
 			(units
 				(unit
 					(name "A")
@@ -1899,7 +1899,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "8ce12b2d-e65b-4d61-ac3d-8687565ce423")
+			(tstamps "439540ad-d4d5-4607-8617-b927c5ca24e9")
 			(units
 				(unit
 					(name "A")
@@ -1953,7 +1953,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "3116939c-53fb-47ff-89f8-4ac6e13df433")
+			(tstamps "f4d03cb9-5a2b-4012-9eeb-b9a094ac7810")
 			(units
 				(unit
 					(name "A")
@@ -2007,7 +2007,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "85bc35fa-a503-47d7-ae34-46461c08f7a6")
+			(tstamps "891a8114-7e10-4fab-8113-1d6a68af5247")
 			(units
 				(unit
 					(name "A")
@@ -2061,7 +2061,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "ea26dbc7-508f-430c-b8ed-8ba9e39991ed")
+			(tstamps "9551b728-95e6-4a2f-beab-c2de494ec962")
 			(units
 				(unit
 					(name "A")
@@ -2115,7 +2115,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "1939265a-c422-46f2-b16e-9c984912b338")
+			(tstamps "6e73b5c5-21fc-44be-92b0-f60d2b85d652")
 			(units
 				(unit
 					(name "A")
@@ -2169,7 +2169,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "4c27308b-560d-495f-b110-815f0d357325")
+			(tstamps "84465809-0610-41c3-a9eb-24108fc1cfe1")
 			(units
 				(unit
 					(name "A")
@@ -2223,7 +2223,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "f841c735-dbf1-43d4-b506-712627fca4bc")
+			(tstamps "5e84a979-a091-4d48-9cb7-1c07455033d2")
 			(units
 				(unit
 					(name "A")
@@ -2277,7 +2277,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "d011f950-aeb8-4b85-b362-16de0c3745e3")
+			(tstamps "e6bada21-cf3b-4fbd-86b1-4212762dc0a8")
 			(units
 				(unit
 					(name "A")
@@ -2331,7 +2331,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "a3e8a12f-b8a2-417a-9175-8dd9d633465e")
+			(tstamps "ee817d19-e7e7-4ed5-b79e-f74023e2e6eb")
 			(units
 				(unit
 					(name "A")
@@ -2385,7 +2385,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "bbd99ec4-d462-4449-85fb-b9006800eb48")
+			(tstamps "932254f5-dcfa-44e9-ab79-52513d023e6e")
 			(units
 				(unit
 					(name "A")
@@ -2448,7 +2448,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "ce46b6aa-7018-463e-9d37-6d18227b0389")
+			(tstamps "6edd3856-2036-4573-b6ee-0191163d5650")
 			(units
 				(unit
 					(name "A")
@@ -2511,7 +2511,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "1a62320c-9dfb-4477-99ef-f70ced3a501d")
+			(tstamps "9cc1709c-13a4-4687-90d5-1f05481a1ff4")
 			(units
 				(unit
 					(name "A")
@@ -2564,7 +2564,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "64047b93-ef39-4a2c-928c-845db43d5451")
+			(tstamps "d98038ff-12ef-4e5c-ab79-33209a3357c9")
 			(units
 				(unit
 					(name "A")
@@ -2621,7 +2621,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "d3a59826-b397-49e1-a299-6ec396e5b02d")
+			(tstamps "71dcdd90-c39f-4367-a22d-54653f5add26")
 			(units
 				(unit
 					(name "A")
@@ -2684,7 +2684,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "fc75a10b-5302-463c-9a5d-becb4dd6c515")
+			(tstamps "b6aa873a-0519-4f24-bba7-827315d5c56e")
 			(units
 				(unit
 					(name "A")
@@ -2738,7 +2738,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "24160e19-583f-4084-a514-7d9a42ed130d")
+			(tstamps "208ca2db-0f50-4380-add8-12303bd888ee")
 			(units
 				(unit
 					(name "A")
@@ -2792,7 +2792,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "689eba1d-4bc5-4a2b-ae79-8a550c8ca4de")
+			(tstamps "7fe20679-a207-4259-8ed2-b3e736c01673")
 			(units
 				(unit
 					(name "A")
@@ -2846,7 +2846,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "e281d864-daa9-459c-a645-deb54e67959a")
+			(tstamps "f52013b1-fe24-41fe-b540-fd8971998114")
 			(units
 				(unit
 					(name "A")
@@ -2900,7 +2900,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "e863ec14-849f-4a89-939f-793048e89f61")
+			(tstamps "b14d4ab4-c83a-4afa-a2a4-b0d2bd6028eb")
 			(units
 				(unit
 					(name "A")
@@ -2954,7 +2954,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "86c38d8b-2f54-42c6-8b37-8e0b6199b828")
+			(tstamps "9b4f10f0-678d-4c49-bfa2-915532a403d9")
 			(units
 				(unit
 					(name "A")
@@ -3008,7 +3008,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "21e67e88-fa30-468d-9fd8-0fbfba853224")
+			(tstamps "78791dce-6124-42d9-afdb-d0187c9de3e3")
 			(units
 				(unit
 					(name "A")
@@ -3062,7 +3062,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "d8bc6654-752c-4ca3-a6d1-4c94e9844313")
+			(tstamps "add3fdfc-be50-4448-8c08-730bee04b078")
 			(units
 				(unit
 					(name "A")
@@ -3116,7 +3116,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "2e534fa3-8fca-46a9-8b4c-19fdc9a963bc")
+			(tstamps "9dc72c3b-0ceb-4637-97ac-7f2eeb889eff")
 			(units
 				(unit
 					(name "A")
@@ -3170,7 +3170,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "5e93c0ac-bdfb-4fba-80f1-30b90945b33d")
+			(tstamps "c5dee34c-835f-43d3-b3c1-144efc87749b")
 			(units
 				(unit
 					(name "A")
@@ -3224,7 +3224,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "c62f90dd-fcfa-4d6f-9d9a-5bd2b88f1a16")
+			(tstamps "2a93afea-38dd-4bd7-978e-e5914a750e4c")
 			(units
 				(unit
 					(name "A")
@@ -3278,7 +3278,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "90b448c2-9cf7-41f2-b4f0-d3797ed5ba23")
+			(tstamps "5aa153d9-1122-4205-aad2-ec5e6c008ce5")
 			(units
 				(unit
 					(name "A")
@@ -3296,10 +3296,10 @@
 		(comp
 			(ref "R13")
 			(value "1M")
-			(footprint "Resistor_SMD:R_0603_1608Metric")
+			(footprint "Resistor_SMD:R_1206_3216Metric")
 			(fields
 				(field
-					(name "Footprint") "Resistor_SMD:R_0603_1608Metric")
+					(name "Footprint") "Resistor_SMD:R_1206_3216Metric")
 				(field
 					(name "Datasheet")
 				)
@@ -3332,7 +3332,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "624fee74-215d-4375-b865-23c316f341ef")
+			(tstamps "5046d224-533f-405f-b1c5-885fb55005e8")
 			(units
 				(unit
 					(name "A")
@@ -3386,7 +3386,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "95a1a341-4e2f-437e-b1ec-044cb2db993f")
+			(tstamps "d12c799e-e773-4e72-9e73-617a7f10a900")
 			(units
 				(unit
 					(name "A")
@@ -3440,7 +3440,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "d7a17c71-e2f6-40c7-b0db-c8bce63d33ea")
+			(tstamps "53c53a79-b9a9-4931-862b-f8c05d1af980")
 			(units
 				(unit
 					(name "A")
@@ -3494,7 +3494,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "3793bda7-728a-446a-b49f-91680a158917")
+			(tstamps "0729e0d0-f847-4025-ade9-59511b239cbd")
 			(units
 				(unit
 					(name "A")
@@ -3544,7 +3544,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "41743f35-7046-42af-8904-9a8d7fbb0e7e")
+			(tstamps "53b80108-74fe-42b4-b518-d2bec7b86fcd")
 			(units
 				(unit
 					(name "A")
@@ -3601,7 +3601,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "429c7daa-a6d8-4f64-80d8-49ce43663fc2")
+			(tstamps "452a9cd3-1c8e-4af8-9adf-04d8808e0126")
 			(units
 				(unit
 					(name "A")
@@ -3664,7 +3664,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "a706d32c-27dc-46b2-8db8-8ca31bd08e52")
+			(tstamps "de4af8c4-bf0a-41f2-bd6d-207a00788e4d")
 			(units
 				(unit
 					(name "A")
@@ -3727,7 +3727,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "a9d7af45-f706-49e3-b05e-527b9c74f073")
+			(tstamps "0056daa4-23e3-47bb-8b2a-19b9f2d74040")
 			(units
 				(unit
 					(name "A")
@@ -3786,7 +3786,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "effe878d-1f21-445e-bba9-c349c6174438")
+			(tstamps "67ae2963-5f42-4f03-a6a0-fbee0775e8f8")
 			(units
 				(unit
 					(name "A")
@@ -3854,7 +3854,7 @@
 				(names "/power/")
 				(tstamps "/af790c88-284f-4b11-85ac-e483c60bc0d1/")
 			)
-			(tstamps "5ee6d52f-11da-44de-b186-9300dd1ef80e")
+			(tstamps "a2a09a24-34fe-4c63-8d39-89c0f1412f09")
 			(units
 				(unit
 					(name "A")

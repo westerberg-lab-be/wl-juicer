@@ -1,0 +1,21 @@
+(version 1)
+
+# Written by hardware/gen/gen_juicer_pcb.py -- do not edit by hand.
+# PCBWay 4-layer capability (kicad-happy:pcbway skill, read 2026-12-08).
+(rule "PCBWay 4L: track width >= 0.09 mm"
+  (constraint track_width (min 0.09mm)))
+(rule "PCBWay 4L: hole >= 0.15 mm"
+  (constraint hole_size (min 0.15mm)))
+(rule "PCBWay 4L: annular ring >= 0.15 mm"
+  (layer outer)
+  (condition "A.Type == 'Via'")
+  (constraint annular_width (min 0.15mm)))
+(rule "PCBWay 4L: copper to board edge >= 0.3 mm"
+  (constraint edge_clearance (min 0.3mm)))
+
+# D11 is a TPD2E1B06 in SOT-563 (Package_TO_SOT_SMD:SOT-563): the land pattern's own pads
+# are 0.15 mm apart, under the 0.2 mm default and over PCBWay's 0.09 mm. Pad to pad inside
+# that one footprint only.
+(rule "SOT-563 land pattern: pad to pad 0.15 mm (D11)"
+  (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D11') && B.memberOfFootprint('D11')")
+  (constraint clearance (min 0.15mm)))

@@ -1,0 +1,902 @@
+"""Generator for hardware/juicer/juicer.kicad_pcb -- main-plan Task 12, Steps 1-3: the stackup,
+a DRAFT placement, and the keep-outs that carry the floorplan's rules. No routing, no fill.
+
+    python3 hardware/gen/gen_juicer_pcb.py
+
+The task is human-led (plan Task 12): this file produces a placement for the owner to review
+and move. Every rule the floorplan states that a placement can carry is either built in here
+AND asserted on the written board by tests/test_placement.py, or recorded in
+hardware/juicer/floorplan.md as a routing rule for Step 4. The test reads the .kicad_pcb back
+(it shares no arithmetic with this file), so a hand edit in pcbnew is checked as well.
+
+WHERE THE PARTS AND NETS COME FROM. The committed schematic's own export,
+hardware/juicer/juicer.net (`kicad-cli sch export netlist`), read with the parser Task 10 wrote
+(check_juicer_netlist.py): every on-board part, its footprint, its sheet path and every pad's
+net. Nothing is retyped. The netlist cannot see the off-board parts (BT1, BT2, FL1-FL4;
+docs/learnings.md): their connectors are placed (J1, J3), and where the parts themselves go is
+drawn on User.Drawings and recorded in floorplan.md.
+
+HOW THE BOARD IS WRITTEN. KiCad 10's own Python (pcbnew) is not importable from this
+workstation's python3, and kicad-cli has no netlist import (kicad_pcb.py's docstring), so the
+s-expression is written directly by the vendored hardware/gen/kicad_pcb.py, as wl-sync's boards
+are, and kicad_sch.py writes the schematics. The two things that module lacks -- a track, and a
+zone rule area on chosen layers with chosen permissions -- are written here, in the same format.
+
+THE PLACEMENT, IN THREE KINDS.
+  1. Anchored parts, at coordinates written below, each with the rule it serves: the connectors
+     on their walls, the two BNC loops and their ties, the optocouplers on the copper gap, the
+     status isolator's island, the battery path, the motor-drive corner, the MCU and the test
+     points, the timing parts kept away from the heatsinks.
+  2. ICs packed into their sheet's region, row by row in the order the schematic draws them.
+  3. Every remaining passive placed at the nearest free spot to the pad it shares a net with
+     (a decoupling capacitor at its IC's supply pin, a pull-up at its input).
+All three avoid each other's courtyards by construction (`Placer`), and the tests check the
+result independently.
+
+THE BOARD OUTLINE IS PROVISIONAL (BL-14: no enclosure is chosen). floorplan.md states the
+working assumption and what must be re-checked once an enclosure is picked.
+"""
+from __future__ import annotations
+
+import math
+import re
+import sys
+from collections import defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import kicad_pcb as K  # noqa: E402
+from check_juicer_netlist import _atom, _child, _children, _sexpr  # noqa: E402
+
+ROOT = HERE.parents[1]
+NETLIST = ROOT / "hardware" / "juicer" / "juicer.net"
+SHEETS = ROOT / "hardware" / "juicer" / "sheets"
+OUT = ROOT / "hardware" / "juicer" / "juicer.kicad_pcb"
+
+# ---------------------------------------------------------------------------------------------
+# Step 1: the stackup. PCBWay's own standard 4-layer build at 1.6 mm, 1 oz outer (0.5 oz base
+# plated up) and 1 oz inner, the "70 % inner residual copper" variant (#1), which their page
+# recommends above 60 % -- both inner layers here are planes. Read 2026-12-08 from
+# https://www.pcbway.com/multi-layer-laminated-structure.html: 7628 RC46 % prepreg, DK 4.74,
+# 0.1855 mm after lamination; core DK 4.6, 1.030 mm; inner copper 0.035 mm; 1.61 mm finished.
+# The page gives no loss tangent: 0.02 is FR-4's customary figure, not PCBWay's. The finish is
+# not chosen (PCBWay offers HASL, ENIG and others); "None" is written rather than a guess.
+# ---------------------------------------------------------------------------------------------
+STACKUP = (
+    "\t\t(stackup\n"
+    '\t\t\t(layer "F.SilkS" (type "Top Silk Screen"))\n'
+    '\t\t\t(layer "F.Paste" (type "Top Solder Paste"))\n'
+    '\t\t\t(layer "F.Mask" (type "Top Solder Mask") (thickness 0.01))\n'
+    '\t\t\t(layer "F.Cu" (type "copper") (thickness 0.035))\n'
+    '\t\t\t(layer "dielectric 1" (type "prepreg") (thickness 0.1855) (material "7628 RC46%") '
+    "(epsilon_r 4.74) (loss_tangent 0.02))\n"
+    '\t\t\t(layer "In1.Cu" (type "copper") (thickness 0.035))\n'
+    '\t\t\t(layer "dielectric 2" (type "core") (thickness 1.03) (material "FR4") '
+    "(epsilon_r 4.6) (loss_tangent 0.02))\n"
+    '\t\t\t(layer "In2.Cu" (type "copper") (thickness 0.035))\n'
+    '\t\t\t(layer "dielectric 3" (type "prepreg") (thickness 0.1855) (material "7628 RC46%") '
+    "(epsilon_r 4.74) (loss_tangent 0.02))\n"
+    '\t\t\t(layer "B.Cu" (type "copper") (thickness 0.035))\n'
+    '\t\t\t(layer "B.Mask" (type "Bottom Solder Mask") (thickness 0.01))\n'
+    '\t\t\t(layer "B.Paste" (type "Bottom Solder Paste"))\n'
+    '\t\t\t(layer "B.SilkS" (type "Bottom Silk Screen"))\n'
+    '\t\t\t(copper_finish "None")\n'
+    "\t\t\t(dielectric_constraints no)\n"
+    "\t\t)\n"
+)
+COPPER = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
+
+# ---------------------------------------------------------------------------------------------
+# The outline (provisional, BL-14). Origin top-left, x right, y down. The PANEL WALL is the
+# bottom edge (y = H): the two BNCs, the M8 status receptacle and the outlet union are on it.
+# The FEEDTHROUGH WALL is the top edge (y = 0): the packs' four feedthrough capacitors land on
+# J1/J3 there. The FLUID BAY (pump, ABD05 slot, tube) is off the board's LEFT edge (x < 0), so
+# the motor connector, the encoder and the sensor connectors are on the left edge.
+# ---------------------------------------------------------------------------------------------
+W, H = 185.0, 140.0
+EDGE = 0.6           # least courtyard-to-edge distance for a part not on a wall
+
+# Motor-drive corner (Step 1): top-left, its own return, joined to the rest of GND at one point.
+MOTOR = (0.0, 0.0, 84.0, 60.0)          # x0, y0, x1, y1
+MOAT_W = 1.5                            # plane cut between the corner and the logic ground
+BRIDGE = (0.0, 9.0)                     # the one join: the moat's vertical leg starts at y = 9
+
+# Panel-side regions.
+Y_PANEL = H                             # the panel wall
+BNC_Y = H - 8.0                         # BNC centres, 8 mm in from the panel edge
+J4_X, J5_X = W - 18.0, W - 44.0         # reward in, witness out, 26 mm apart
+GAP_Y = BNC_Y - 17.5                    # the U6/U9 copper gap's centre line (horizontal)
+GAP_HALF = 1.0                          # the gap band is GAP_Y +- 1.0 (>= 1.0 mm wide; R-L60)
+J12_X = 74.0                            # the M8's pad 1; the island is around it
+
+
+@dataclass
+class Comp:
+    ref: str
+    value: str
+    footprint: str
+    sheet: str
+    path: str
+    sheetfile: str
+    pads: dict = field(default_factory=dict)   # pad number -> net
+
+
+def read_netlist(path: Path = NETLIST) -> dict[str, Comp]:
+    root = _sexpr(path.read_text())
+    comps: dict[str, Comp] = {}
+    for c in _children(_child(root, "components"), "comp"):
+        ref = _atom(c, "ref")
+        sp = _child(c, "sheetpath")
+        props = {_atom(p, "name"): _atom(p, "value") for p in _children(c, "property")}
+        comps[ref] = Comp(ref, _atom(c, "value"), _atom(c, "footprint"),
+                          _atom(sp, "names").strip("/"),
+                          _atom(sp, "tstamps") + _atom(c, "tstamps"),
+                          props.get("Sheetfile", ""))
+    for n in _children(_child(root, "nets"), "net"):
+        name = _atom(n, "name")
+        for node in _children(n, "node"):
+            comps[_atom(node, "ref")].pads[_atom(node, "pin")] = name
+    return comps
+
+
+def read_descriptions(path: Path = NETLIST) -> dict[str, str]:
+    root = _sexpr(path.read_text())
+    return {_atom(c, "ref"): (_atom(c, "description") or "")
+            for c in _children(_child(root, "components"), "comp")}
+
+
+def with_descriptions(text: str, descs: dict[str, str]) -> str:
+    """The vendored Board writes every footprint's Description as "", which DRC's schematic
+    parity reports as 53 field mismatches; carry the schematic's own text instead."""
+    parts = text.split("\t(footprint ")
+    for i, chunk in enumerate(parts[1:], 1):
+        m = _REF_RE.search(chunk)
+        d = descs.get(m.group(1), "") if m else ""
+        if d:
+            parts[i] = chunk.replace('(property "Description" ""',
+                                     f'(property "Description" "{K._escape(d)}"', 1)
+    return "\t(footprint ".join(parts)
+
+
+_SYM_RE = re.compile(r'\n\t\(symbol\n\t\t\(lib_id "[^"]*"\)\n\t\t\(at ([-\d.]+) ([-\d.]+)')
+_REF_RE = re.compile(r'\(property "Reference" "([^"]+)"')
+
+
+def schematic_positions() -> dict[str, tuple[str, float, float]]:
+    """{ref: (sheet, x, y)} of each part's first unit on its sheet -- the order the schematic
+    draws a stage in, which the packer keeps."""
+    out = {}
+    for f in sorted(SHEETS.glob("*.kicad_sch")):
+        text = f.read_text()
+        for m in _SYM_RE.finditer(text):
+            end = text.find("\n\t)", m.end())
+            r = _REF_RE.search(text, m.end(), end)
+            if r and not r.group(1).startswith("#") and r.group(1) not in out:
+                out[r.group(1)] = (f.stem, float(m.group(1)), float(m.group(2)))
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Geometry of a placed footprint, for the placer (the tests read the written file instead).
+# ---------------------------------------------------------------------------------------------
+def _split(fp: str) -> tuple[str, str]:
+    return tuple(fp.split(":", 1))  # type: ignore[return-value]
+
+
+_PAD_SIZE_RE = re.compile(r"\(size\s+([-\d.]+)\s+([-\d.]+)\)")
+
+
+_ARC_RE = re.compile(r"\((start|mid|end)\s+(-?[\d.]+)\s+(-?[\d.]+)\)")
+
+
+def arc_points(arc: str, n: int = 32) -> list[tuple[float, float]]:
+    """Points along an `(fp_arc (start) (mid) (end))`, through the circle the three define."""
+    pt = {m.group(1): (float(m.group(2)), float(m.group(3))) for m in _ARC_RE.finditer(arc)}
+    (ax, ay), (bx, by), (cx, cy) = pt["start"], pt["mid"], pt["end"]
+    d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) < 1e-12:
+        return [pt["start"], pt["mid"], pt["end"]]
+    ux = ((ax**2 + ay**2) * (by - cy) + (bx**2 + by**2) * (cy - ay) + (cx**2 + cy**2) * (ay - by)) / d
+    uy = ((ax**2 + ay**2) * (cx - bx) + (bx**2 + by**2) * (ax - cx) + (cx**2 + cy**2) * (bx - ax)) / d
+    r = math.hypot(ax - ux, ay - uy)
+    a0, am, a1 = (math.atan2(y - uy, x - ux) for x, y in (pt["start"], pt["mid"], pt["end"]))
+    # sweep from start to end through mid
+    def ccw(a, b):
+        return (b - a) % (2 * math.pi)
+    sweep = ccw(a0, a1) if ccw(a0, am) <= ccw(a0, a1) else -ccw(a1, a0)
+    return [(ux + r * math.cos(a0 + sweep * i / n), uy + r * math.sin(a0 + sweep * i / n))
+            for i in range(n + 1)]
+
+
+def local_extent(fp: str) -> tuple[float, float, float, float]:
+    """The footprint's keep-clear box in its own frame: its courtyard, or (a part drawn with
+    none, the net ties) its pads' copper."""
+    lib, mod = _split(fp)
+    cy = K.footprint_courtyard_bbox(lib, mod)
+    if cy:
+        # The vendored reader takes an fp_arc's start and end but not its bulge (the HC49
+        # crystal's courtyard is two arcs, 2.83 mm proud of its lines): add the arc's points.
+        xs, ys = [cy[0], cy[2]], [cy[1], cy[3]]
+        for child in K._split_children(K.extract_footprint(lib, mod)):
+            if K._child_tag(child) == "fp_arc" and "CrtYd" in child:
+                for x, y in arc_points(child):
+                    xs.append(x)
+                    ys.append(y)
+        return (min(xs), min(ys), max(xs), max(ys))
+    xs, ys = [], []
+    for child in K._split_children(K.extract_footprint(lib, mod)):
+        if K._child_tag(child) != "pad":
+            continue
+        x, y, _ = K._child_at(child)
+        w, h = (float(v) for v in _PAD_SIZE_RE.search(child).groups())
+        xs += [x - w / 2, x + w / 2]
+        ys += [y - h / 2, y + h / 2]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def placed_box(fp: str, x: float, y: float, rot: float) -> tuple[float, float, float, float]:
+    x0, y0, x1, y1 = local_extent(fp)
+    pts = [K.place_point(x, y, rot, a, b) for a in (x0, x1) for b in (y0, y1)]
+    return (min(p[0] for p in pts), min(p[1] for p in pts),
+            max(p[0] for p in pts), max(p[1] for p in pts))
+
+
+def pad_xy(fp: str, x: float, y: float, rot: float, num: str) -> list[tuple[float, float]]:
+    lib, mod = _split(fp)
+    return [K.place_point(x, y, rot, lx, ly) for lx, ly, _ in K.footprint_pads(lib, mod)[num]]
+
+
+def _overlap(a, b, gap=0.0) -> bool:
+    return not (a[2] + gap <= b[0] or b[2] + gap <= a[0] or a[3] + gap <= b[1] or b[3] + gap <= a[1])
+
+
+class Placer:
+    """Holds every placement and refuses one whose keep-clear box overlaps another's or leaves
+    its region. `CLEAR` is the least gap between two courtyards. Boxes are indexed on a 5 mm
+    grid so that the nearest-free-spot search stays fast."""
+    CLEAR = 0.25
+    CELL = 5.0
+
+    def __init__(self, comps: dict[str, Comp]):
+        self.comps = comps
+        self.at: dict[str, tuple[float, float, float]] = {}
+        self.boxes: dict[str, tuple[float, float, float, float]] = {}
+        self._grid: dict[tuple[int, int], list] = defaultdict(list)
+
+    def _cells(self, b, pad=0.0):
+        c = self.CELL
+        for i in range(int((b[0] - pad) // c), int((b[2] + pad) // c) + 1):
+            for j in range(int((b[1] - pad) // c), int((b[3] + pad) // c) + 1):
+                yield (i, j)
+
+    def block(self, b, tag="blocked"):
+        """An area no part may enter (a mounting hole's head, a keep-out)."""
+        for cell in self._cells(b):
+            self._grid[cell].append((b, tag))
+
+    def unblock(self, tag):
+        for k in self._grid:
+            self._grid[k] = [e for e in self._grid[k] if e[1] != tag]
+
+    def box(self, ref, x, y, rot):
+        return placed_box(self.comps[ref].footprint, x, y, rot)
+
+    def hits(self, b, gap=None):
+        gap = self.CLEAR if gap is None else gap
+        out = set()
+        for cell in self._cells(b, gap):
+            for o, tag in self._grid.get(cell, ()):
+                if _overlap(b, o, gap):
+                    out.add(tag)
+        return out
+
+    def free(self, b, region=None, gap=None) -> bool:
+        if region and not (region[0] - 1e-6 <= b[0] and b[2] <= region[2] + 1e-6
+                           and region[1] - 1e-6 <= b[1] and b[3] <= region[3] + 1e-6):
+            return False
+        return not self.hits(b, gap)
+
+    def put(self, ref, x, y, rot=0.0, *, check=True, box=None):
+        assert ref in self.comps, f"{ref}: not in the netlist"
+        assert ref not in self.at, f"{ref}: placed twice"
+        x, y = round(x, 3), round(y, 3)
+        b = box or self.box(ref, x, y, rot)
+        if check:
+            assert self.free(b), f"{ref} at ({x}, {y}, {rot}) overlaps {sorted(self.hits(b))}"
+            assert EDGE - 1e-6 <= b[0] and b[2] <= W - EDGE + 1e-6 and \
+                EDGE - 1e-6 <= b[1] and b[3] <= H - EDGE + 1e-6, f"{ref}: off the board {b}"
+        self.at[ref] = (x, y, rot)
+        self.boxes[ref] = b
+        self.block(b, ref)
+
+    def put_edge(self, ref, side, along, rot=0.0, inset=EDGE):
+        """Put `ref` with its keep-clear box `inset` from the `side` edge ("left", "right",
+        "top", "bottom"), its box centred on `along` in the other axis."""
+        b = self.box(ref, 0, 0, rot)
+        cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        if side == "left":
+            self.put(ref, inset - b[0], along - cy, rot)
+        elif side == "right":
+            self.put(ref, W - inset - b[2], along - cy, rot)
+        elif side == "top":
+            self.put(ref, along - cx, inset - b[1], rot)
+        else:
+            self.put(ref, along - cx, H - inset - b[3], rot)
+
+    def pad(self, ref, num) -> tuple[float, float]:
+        x, y, r = self.at[ref]
+        return pad_xy(self.comps[ref].footprint, x, y, r, num)[0]
+
+    def near(self, ref, tx, ty, region, rots=(0.0, 90.0), step=0.5, rmax=80.0, pad=None):
+        """Put `ref` at the free spot inside `region` whose centre -- or whose pad `pad`, if
+        given -- is nearest (tx, ty)."""
+        tx = min(max(tx, region[0]), region[2])
+        ty = min(max(ty, region[1]), region[3])
+        shapes = []
+        for rot in rots:
+            b0 = placed_box(self.comps[ref].footprint, 0, 0, rot)
+            if pad is None:
+                shapes.append((rot, b0, (b0[0] + b0[2]) / 2, (b0[1] + b0[3]) / 2))
+            else:
+                shapes.append((rot, b0, *pad_xy(self.comps[ref].footprint, 0, 0, rot, pad)[0]))
+        best = None
+        for ring in range(int(rmax / step) + 1):
+            if best and ring * step > best[0] + step:
+                break
+            cands = ([(0, 0)] if ring == 0 else
+                     [(i, -ring) for i in range(-ring, ring + 1)] +
+                     [(i, ring) for i in range(-ring, ring + 1)] +
+                     [(-ring, j) for j in range(-ring + 1, ring)] +
+                     [(ring, j) for j in range(-ring + 1, ring)])
+            for i, j in cands:
+                for rot, b0, cx, cy in shapes:
+                    x, y = tx + i * step - cx, ty + j * step - cy
+                    b = (b0[0] + x, b0[1] + y, b0[2] + x, b0[3] + y)
+                    if self.free(b, region):
+                        d = math.hypot(i, j) * step
+                        if best is None or d < best[0]:
+                            best = (d, x, y, rot, b)
+        assert best, f"{ref}: no free spot within {rmax} mm of ({tx:.1f}, {ty:.1f}) in {region}"
+        self.put(ref, best[1], best[2], best[3])
+
+    def slot(self, ref, region, px=10.0, py=13.0, rot=0.0):
+        """Put `ref` centred in the first free cell of a regular `px` x `py` grid laid over
+        `region`, row by row. Regular rows leave even channels for the passives and the routes."""
+        x0, y0, x1, y1 = region
+        b0 = self.box(ref, 0, 0, rot)
+        cx, cy = (b0[0] + b0[2]) / 2, (b0[1] + b0[3]) / 2
+        ny = int((y1 - y0) // py)
+        nx = int((x1 - x0) // px)
+        for j in range(ny):
+            for i in range(nx):
+                sx, sy = x0 + (i + 0.5) * px, y0 + (j + 0.5) * py
+                b = (b0[0] + sx - cx, b0[1] + sy - cy, b0[2] + sx - cx, b0[3] + sy - cy)
+                if self.free(b, region, gap=1.0):
+                    self.put(ref, sx - cx, sy - cy, rot)
+                    return
+        raise AssertionError(f"{ref}: region {region} is full")
+
+    def shelf(self, refs, region, gap=2.0, rot=0.0):
+        """Pack `refs` left to right, top to bottom, `gap` between boxes."""
+        x0, y0, x1, y1 = region
+        for ref in refs:
+            b0 = self.box(ref, 0, 0, rot)
+            w, h = b0[2] - b0[0], b0[3] - b0[1]
+            done = False
+            yy = y0
+            while yy + h <= y1 + 1e-6 and not done:
+                xx = x0
+                while xx + w <= x1 + 1e-6:
+                    bx = (xx, yy, xx + w, yy + h)
+                    hit = [o for cell in self._cells(bx, gap) for o, _t in self._grid.get(cell, ())
+                           if _overlap(bx, o, gap)]
+                    if not hit:
+                        self.put(ref, xx - b0[0], yy - b0[1], rot)
+                        done = True
+                        break
+                    xx = max(xx + 0.5, max(o[2] for o in hit) + gap)
+                yy += 0.5
+            assert done, f"{ref}: region {region} is full"
+
+
+# ---------------------------------------------------------------------------------------------
+# Rule areas and tracks: the two items kicad_pcb.Board does not write.
+# ---------------------------------------------------------------------------------------------
+def rule_area(name: str, pts, layers, *, tracks=False, vias=False, pour=False) -> str:
+    def word(ok):
+        return "allowed" if ok else "not_allowed"
+    body = " ".join(f"(xy {K._fmt(x)} {K._fmt(y)})" for x, y in pts)
+    lay = " ".join(f'"{name}"' for name in layers)
+    return (f'\t(zone\n\t\t(net 0)\n\t\t(net_name "")\n\t\t(layers {lay})\n'
+            f'\t\t(uuid "{K.uid()}")\n\t\t(name "{K._escape(name)}")\n\t\t(hatch edge 0.5)\n'
+            f'\t\t(connect_pads (clearance 0))\n\t\t(min_thickness 0.254)\n'
+            f'\t\t(filled_areas_thickness no)\n\t\t(keepout\n\t\t\t(tracks {word(tracks)})\n'
+            f'\t\t\t(vias {word(vias)})\n\t\t\t(pads allowed)\n'
+            f'\t\t\t(copperpour {word(pour)})\n\t\t\t(footprints allowed)\n\t\t)\n'
+            f'\t\t(fill (thermal_gap 0.5) (thermal_bridge_width 0.5))\n'
+            f'\t\t(polygon\n\t\t\t(pts\n\t\t\t\t{body}\n\t\t\t)\n\t\t)\n\t)')
+
+
+def rect(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def segment(board: K.Board, a, b, width: float, layer: str, net: str) -> str:
+    code = board.net_code(net)
+    return (f'\t(segment\n\t\t(start {K._fmt(a[0])} {K._fmt(a[1])})\n'
+            f'\t\t(end {K._fmt(b[0])} {K._fmt(b[1])})\n\t\t(width {K._fmt(width)})\n'
+            f'\t\t(layer "{layer}")\n\t\t(net {code})\n\t\t(uuid "{K.uid()}")\n\t)')
+
+
+# ---------------------------------------------------------------------------------------------
+# The placement.
+# ---------------------------------------------------------------------------------------------
+TO220 = ("Q8", "Q9", "Q10", "Q11", "Q15", "Q16", "Q17", "Q18")
+MOUNT_HOLES = {"H1": (4.5, 4.5), "H2": (W - 4.5, 4.5), "H3": (4.5, H - 4.5), "H4": (W - 4.5, 70.0)}
+# Three global fiducials on F.Cu for PCBWay's assembled board (kicad-happy:kicad FD-001: an SMT
+# line wants three, non-collinear, near the corners). 1 mm copper, 2 mm mask opening.
+FIDUCIALS = {"FID1": (W - 4.5, 12.0), "FID2": (4.5, H - 12.0), "FID3": (100.0, H - 4.0)}
+
+
+def place_all(comps: dict[str, Comp]) -> tuple[Placer, dict]:
+    P = Placer(comps)
+    notes: dict = {}
+    # Mounting holes (board-only, unplated, no net): keep everything 1 mm off their heads.
+    for (hx, hy) in MOUNT_HOLES.values():
+        P.block((hx - 3.8, hy - 3.8, hx + 3.8, hy + 3.8), "hole")
+    for (fx, fy) in FIDUCIALS.values():
+        P.block((fx - 2.0, fy - 2.0, fx + 2.0, fy + 2.0), "fiducial")
+
+    # ---------------- Motor-drive corner (top-left), Step 1 ----------------
+    # Two pass devices on their heatsinks along the top edge; each phase's H-bridge below its own
+    # heatsink; sense resistors and VBAT bulk at the bridge; the motor connector on the left edge.
+    hs_y = 7.6
+    for hs, q, cx in (("HS1", "Q12", 27.0), ("HS2", "Q19", 64.0)):
+        P.put(hs, cx, hs_y, 0)
+        # TO-220 vertical: tab (and its hole on the heatsink) on the local -y side, so the tab
+        # faces the heatsink above it; pins 1-3 left to right.
+        P.put(q, cx - 2.54, hs_y + 7.0 + 3.4 + 0.3, 0)
+    for qs, cx in ((("Q8", "Q9", "Q10", "Q11"), 27.0), (("Q15", "Q16", "Q17", "Q18"), 64.0)):
+        for i, q in enumerate(qs):
+            P.put(q, cx - 13.5 + i * 9.0, 32.2, 90)
+    P.put("R69", 36.5, 22.0, 0)
+    P.put("R80", 74.0, 22.0, 0)
+    P.put("C84", 14.5, 22.0, 0)
+    P.put("C87", 52.0, 22.0, 0)
+    P.put_edge("J7", "left", 46.0, 90)             # motor phases, on the left edge
+    P.put("U53", 35.0, 46.0, 0)                     # the two current-source op-amps
+    for i, q in enumerate(("Q6", "Q7", "Q13", "Q14")):
+        P.put(q, 46.0 + i * 8.0, 46.0, 0)
+
+    # ---------------- Power entry (top edge, feedthrough wall) ----------------
+    # Each pack: J -> fuse -> pack node, where the surge Schottky, the controller's VIN and
+    # the ideal-diode FET's drain meet (Step 9g, M-5); GATE resistor at the controller's pin 8.
+    def pack(j, f, d, u, q, r, px):
+        P.put_edge(j, "top", px - 18.0, 0)                     # VH-2, pins along the top edge
+        P.put(f, px - 8.5, 4.0, 0)                      # mini blade fuse holder
+        P.put(q, px, 17.0, 180)                         # SiRA01DP: drain pads on the left
+        P.put(d, px - 9.2, 17.0, 180)                   # MBRS540: cathode (pad 1) to the right
+        P.put(u, px, 23.0, 90)                          # LTC4414: pins 8,7,6,5 left to right
+        P.put(r, px - 3.1, 22.8, 270)                   # 1 k at GATE (pin 8), pad 1 up
+    pack("J1", "F2", "D2", "U4", "Q2", "R15", 108.0)
+    pack("J3", "F3", "D3", "U5", "Q5", "R16", 140.0)
+    P.put("Q1", W - 25.0, 17.0, 0)                      # VCELL -> VBAT switch
+    P.put_edge("SW1", "top", W - 25.0, 0)                         # power switch on the top edge
+
+    # ---------------- Panel: BNC loops (bottom right), R-L60 / ES-001 / ES-002 ----------------
+    def bnc(j, nt, fb, rs, tvs, clamp, rled, opto, opto_rot, xb, mirror):
+        s = -1 if mirror else 1
+        P.put(j, xb, BNC_Y, 0)
+        # The tie's CHASSIS pad (2) sits straight above one of the BNC's shell pads, outside its
+        # courtyard; its RTN pad (1) points away from the BNC.
+        P.put(nt, xb - s * 3.175 - s * 2.0, BNC_Y - 6.9, 0 if not mirror else 180)
+        row = BNC_Y - 7.6
+        P.put(fb, xb + s * 0.9, row, 90)
+        P.put(rs, xb + s * 3.6, row, 90)
+        P.put(tvs, xb + s * 6.5, row, 90)
+        P.put(clamp, xb + s * 10.4, row, 0)
+        P.put(opto, xb + s * 2.0, GAP_Y, opto_rot)
+        P.put(rled, xb + s * 6.5, BNC_Y - 12.0, 90) if rled else None
+    bnc("J4", "NT1", "FB1", "R17", "TVS1", "D4", "R18", "U6", 90, J4_X, mirror=False)
+    bnc("J5", "NT2", "FB2", "R23", "TVS2", "D5", None, "U9", 270, J5_X, mirror=False)
+    # The single GND-CHASSIS bond (spec Sec.7.2): across the split line, left of the BNC island.
+    P.put("R13", J5_X - 17.0, GAP_Y, 90)
+    P.put("C22", J5_X - 13.0, GAP_Y, 90)
+
+    # ---------------- Status link island (bottom middle), ISO-KO ----------------
+    j12y = Y_PANEL - 7.8                 # the footprint's body step (Fab x = -7.8) on the edge
+    P.put("J12", J12_X, j12y, 90, check=False)   # its barrel overhangs the edge by design
+    P.boxes["J12"] = (J12_X - 7.5, j12y - 3.45, J12_X + 11.0, H)
+    u57x, u57y = J12_X + 1.75, j12y - 15.5
+    P.put("U57", u57x, u57y, 270)        # side 1 (pins 1-8) up, side 2 (9-16) toward J12
+    P.put("D11", J12_X + 1.0, j12y - 6.6, 0)   # TPD2E1B06 at J12 (ES-001)
+    P.put("D10", J12_X + 6.2, j12y - 6.6, 0)   # BAT54C into VCC2
+    P.put("R113", J12_X - 4.0, j12y - 6.6, 90)  # TXD series 1 k
+    P.put("C102", J12_X + 9.4, j12y - 9.8, 90)  # VCC2 1 uF
+
+    # ---------------- MCU and the bench test points ----------------
+    P.put("U56", 74.0, 80.0, 0)                 # TP1/TP2 above it clear the moat (y 60-61.5)
+    tb = P.pad("U56", "38")
+    P.put("R116", tb[0] + 0.0, tb[1] - 3.0, 90)
+    P.put("TP1", tb[0] - 3.0, tb[1] - 9.5, 0)
+    P.put("TP2", tb[0] + 3.0, tb[1] - 9.5, 0)
+    P.put("J11", 56.0, 64.0, 0)                 # SWD, off the session (spec Sec.7.2)
+    P.put("SW7", 92.0, 64.0, 0)                 # tube reset, reachable with the lid open
+
+    # ---------------- Left edge: encoder, ABD05 slot, float switch, bypass ----------------
+    P.put_edge("J6", "left", 68.0, 270)   # encoder (PH-5) beside the motor bay
+    P.put_edge("J8", "left", 86.0, 270)   # ABD05 pigtail (XH-5)
+    P.put("D1", 13.0, 86.0, 90)                 # sensor-rail TVS within 10 mm of J8
+    P.put_edge("J9", "left", 104.0, 0)           # float switch
+    P.put("J10", 9.0, 104.0, 0)                 # air-sensor bypass link
+    P.put("U3", 30.0, 82.0, 0)                  # +5V_ABD_PRE LDO beside the sensor rail
+
+    # ---------------- Hold and guard timers, away from the heatsinks (R-L59) ----------------
+    # and from the regulators too: U1, U2 (DDPAK) fill the right edge down to y = 38.
+    P.put("U17", W - 12.0, 100.0, 0)
+
+    notes["j12y"] = j12y
+    notes["u57"] = (u57x, u57y)
+    return P, notes
+
+
+# Where the packed (unanchored) parts go. Each sheet's ICs fill their region row by row; each
+# passive then goes to the free spot nearest the pad it shares a net with, inside its ZONE.
+SEQ_MAIN = (88.0, 41.0, W - EDGE, 93.0)
+SEQ_LEFT = (16.0, 102.0, 62.0, H - EDGE)
+IC_REGION = {
+    "drive": [(38.0, 39.0, MOTOR[2] - 0.5, MOTOR[3] - 0.5)],
+    "drivelogic": [(86.5, 27.0, 120.5, 40.5)],
+    "power": [(121.0, 27.0, W - EDGE, 40.5), (16.0, 102.0, 62.0, H - EDGE)],
+    "sequencer": [SEQ_MAIN, (16.0, 62.5, 112.0, 101.5), (86.0, 93.0, J5_X - 20.0, H - EDGE),
+                  SEQ_LEFT],
+    "operator": [(16.0, 102.0, 62.0, H - EDGE), SEQ_MAIN],
+    "interface": [(J5_X - 20.0, 94.0, W - EDGE, GAP_Y - GAP_HALF - 0.6)],
+    "sensors": [(16.0, 62.5, 112.0, 101.5)],
+}
+IC_GROUP = {"U51": "drivelogic", "U52": "drivelogic",   # phase logic: GND side of the bridge
+            # what the operator sets or presses with the lid open, kept together
+            "SW2": "operator", "SW3": "operator", "SW4": "operator", "SW5": "operator",
+            "SW6": "operator"}
+
+POWER_NETS = {"+5V", "+3V3", "GND", "VBAT", "+5V_ABD", "+5V_ABD_PRE", "VCELL", "CHASSIS",
+              "GND_ISO", "STATUS_VCC2_ISO", "LDO3_IN"}
+ISO_NETS = {"GND_ISO", "STATUS_VCC_ISO", "STATUS_TXD_ISO", "STATUS_OUT_ISO", "STATUS_VCC2_ISO"}
+ISO_CLEAR = 8.0       # SLLSER9E Sec.5.6, CLR/CPG for DW (spec Sec.7.5 ISO-KO)
+DRIVE_KEEP_IN = (EDGE, EDGE, MOTOR[2], MOTOR[3])
+
+
+def is_ic(c: Comp) -> bool:
+    return c.ref.startswith(("U", "SW", "J", "Q")) or len(c.pads) > 4
+
+
+def in_corner(c: Comp) -> bool:
+    """A part of the motor drive's power stage (the drive sheet, less the phase logic)."""
+    return c.sheet == "drive" and c.ref not in IC_GROUP
+
+
+def supply_pins(path: Path = NETLIST) -> dict[str, str]:
+    """{IC: its supply pin on +5V or +3V3}, by the symbol's pin type, so that a logic input
+    strapped high is not taken for one. With several (the MCU's VBAT/VREF+/VDD), the last."""
+    out: dict[str, str] = {}
+    for net in _children(_child(_sexpr(path.read_text()), "nets"), "net"):
+        if _atom(net, "name") not in ("+5V", "+3V3"):
+            continue
+        for node in _children(net, "node"):
+            ref, pin = _atom(node, "ref"), _atom(node, "pin")
+            if ref.startswith("U") and _atom(node, "pintype").startswith("power_in"):
+                out[ref] = max(out.get(ref, "0"), pin, key=int)
+    return out
+
+
+def bypass_of(comps: dict[str, Comp], sch: dict) -> dict[str, tuple[str, str]]:
+    """{100 nF capacitor: (the one IC it serves, that IC's supply pin)}. The schematic draws one
+    beside each IC; pair them off, closest first, within a sheet and a rail."""
+    pins = supply_pins()
+    pairs = []
+    for c in comps.values():
+        if c.ref.startswith("C") and c.value == "100nF" and c.ref in sch:
+            for u, pin in pins.items():
+                if comps[u].sheet == c.sheet and {comps[u].pads[pin], "GND"} == set(c.pads.values()):
+                    d = math.hypot(sch[u][1] - sch[c.ref][1], sch[u][2] - sch[c.ref][2])
+                    pairs.append((d, c.ref, u))
+    out, served = {}, set()
+    for _, c, u in sorted(pairs):
+        if c not in out and u not in served:
+            out[c] = (u, pins[u])
+            served.add(u)
+    assert served == set(pins), f"no 100 nF for {sorted(set(pins) - served)}"
+    return out
+
+
+def island_rect(P: Placer) -> tuple[float, float, float, float]:
+    """The status-link island: every pad on an isolated net, grown by 2 mm, to the panel."""
+    pts = []
+    for ref, c in P.comps.items():
+        if ref in P.at:
+            for num, net in c.pads.items():
+                if net in ISO_NETS:
+                    pts += pad_xy(c.footprint, *P.at[ref], num)
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    return (min(xs) - 2.0, min(ys) - 2.0, max(xs) + 2.0, H)
+
+
+def pack_rest(P: Placer, notes: dict) -> None:
+    comps = P.comps
+    sch = schematic_positions()
+
+    def order(r):
+        s = sch.get(r, ("", 0.0, 0.0))
+        return (s[2] // 40, s[1], r)
+
+    # Keep-outs for everything packed from here on: the isolated island and its 8 mm, the BNC
+    # cable side below the gap, and (for parts not in the corner) the motor corner and its moat.
+    isl = notes["island"]
+    P.block((isl[0] - ISO_CLEAR, isl[1] - ISO_CLEAR, isl[2] + ISO_CLEAR, H), "island")
+    P.block(notes["cable"], "cable")
+
+    unplaced = sorted((r for r in comps if r not in P.at), key=order)
+    ics = [r for r in unplaced if is_ic(comps[r])]
+    passives = [r for r in unplaced if r not in ics]
+
+    corner = (0.0, 0.0, MOTOR[2] + MOAT_W, MOTOR[3] + MOAT_W)
+    outside = [(MOTOR[2], 0.0, W, H), (0.0, MOTOR[3], W, H)]
+
+    bypass = bypass_of(comps, sch)
+    beside_logic = {r for r, (u, _) in bypass.items() if u in IC_GROUP}   # U51/U52's, outside
+
+    def with_zone(c: Comp, fn):
+        if in_corner(c) and c.ref not in beside_logic:
+            for b in outside:
+                P.block(b, "zone")
+        else:
+            P.block(corner, "zone")
+        try:
+            fn()
+        finally:
+            P.unblock("zone")
+
+    # 1) ICs and other multi-pin parts, region by region, in schematic order; the logic
+    #    packages first, on the grid, then everything else.
+    ics.sort(key=lambda r: (not re.match(r"(SOIC|SSOP)-1[46]", _split(comps[r].footprint)[1]),
+                            order(r)))
+    for r in ics:
+        c = comps[r]
+        group = IC_GROUP.get(r, c.sheet)
+
+        def go(r=r, group=group):
+            logic = re.match(r"(SOIC|SSOP)-1[46]", _split(c.footprint)[1])
+            for reg in IC_REGION[group]:
+                try:
+                    if logic:
+                        P.slot(r, reg)
+                    else:
+                        P.shelf([r], reg, gap=2.4)
+                    return
+                except AssertionError:
+                    continue
+            raise AssertionError(f"{r}: no room in {IC_REGION[group]}")
+        with_zone(c, go)
+
+    # 2) Each IC's own 100 nF, before any other passive, its supply pad at the IC's supply pin.
+    for r, (u, pin) in sorted(bypass.items(), key=lambda kv: order(kv[0])):
+        if r in P.at:
+            continue
+        rail = next(p_ for p_, n in comps[r].pads.items() if n != "GND")
+        tx, ty = P.pad(u, pin)
+        reg = (DRIVE_KEEP_IN if in_corner(comps[r]) and r not in beside_logic
+               else (EDGE, EDGE, W - EDGE, H - EDGE))
+        with_zone(comps[r], lambda r=r, tx=tx, ty=ty, reg=reg, rail=rail:
+                  P.near(r, tx, ty, reg, rots=(0.0, 90.0, 180.0, 270.0), pad=rail))
+    passives = [r for r in passives if r not in P.at]
+
+    # 3) The other two-pin parts at the nearest free spot to the pad they serve.
+    pad_of_net: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for c in comps.values():
+        for p_, n in c.pads.items():
+            pad_of_net[n].append((c.ref, p_))
+
+    def target(r):
+        c = comps[r]
+        sig = [n for n in c.pads.values() if n not in POWER_NETS and not n.startswith("unconnected")]
+        best = None
+        for n in sig:
+            for (o, p_) in pad_of_net[n]:
+                if o == r or o not in P.at:
+                    continue
+                score = (0 if is_ic(comps[o]) else 1, len(pad_of_net[n]), o, p_)
+                if best is None or score < best:
+                    best = score
+        if best:
+            return best[2], best[3]
+        # A supply capacitor: the nearest IC on its own sheet (schematic distance) with the same
+        # rail, at that IC's rail pin.
+        rails = [n for n in c.pads.values() if n in POWER_NETS and n != "GND"]
+        s = sch.get(r)
+        cands = []
+        for o in P.at:
+            oc = comps[o]
+            if not s or o not in sch or sch[o][0] != s[0] or not is_ic(oc):
+                continue
+            pins = sorted(p_ for p_, n in oc.pads.items() if n in rails)
+            if pins:
+                # an IC before a connector: the MCU's 1 uF is not the SWD header's
+                cands.append((o.startswith("J"), math.hypot(sch[o][1] - s[1], sch[o][2] - s[2]),
+                              o, pins[0]))
+        if cands:
+            return min(cands)[2:]
+        # No IC on that rail (C19/C20 on +5V_ABD): the rail's connector or protection part.
+        on_rail = sorted((o, p_) for n in rails for (o, p_) in pad_of_net[n]
+                         if o != r and o in P.at and is_ic(comps[o]))
+        return on_rail[0] if on_rail else None
+
+    pending = passives
+    for _ in range(4):
+        later = []
+        for r in pending:
+            t = target(r)
+            if t is None:
+                later.append(r)
+                continue
+            tx, ty = P.pad(*t)
+            reg = DRIVE_KEEP_IN if in_corner(comps[r]) else (EDGE, EDGE, W - EDGE, H - EDGE)
+            with_zone(comps[r], lambda r=r, tx=tx, ty=ty, reg=reg: P.near(r, tx, ty, reg))
+        if not later:
+            break
+        pending = later
+    assert not later, f"no target for {later}"
+
+
+def build() -> tuple[K.Board, Placer, dict]:
+    K.seed_uuids("juicer")
+    comps = read_netlist()
+    P, notes = place_all(comps)
+    notes["island"] = island_rect(P)
+    notes["cable"] = (J5_X - 16.0, GAP_Y - GAP_HALF, W, H)
+    pack_rest(P, notes)
+    missing = set(comps) - set(P.at)
+    assert not missing, f"unplaced: {sorted(missing)}"
+
+    board = K.Board(project="juicer", width=W, height=H, sch_filename="juicer.kicad_sch",
+                    copper_layers=4, stackup=STACKUP)
+    for ref in sorted(P.at, key=lambda r: (re.match(r"[A-Z]+", r).group(), int(re.search(r"\d+", r).group()))):
+        c = comps[ref]
+        x, y, rot = P.at[ref]
+        lib, mod = _split(c.footprint)
+        b = P.boxes[ref]
+        ref_at = None
+        if b[1] < 3.0:              # a part on the top edge: its reference below its body
+            ref_at = ((b[0] + b[2]) / 2, b[3] + 1.2)
+        board.place(lib, mod, ref, c.value, x, y, rot, pad_nets=dict(c.pads),
+                    sch_path=c.path, sheetname=c.sheet, sheetfile=c.sheetfile,
+                    ref_at=ref_at)
+    for name, (fx, fy) in FIDUCIALS.items():
+        board.place("Fiducial", "Fiducial_1mm_Mask2mm", name, "Fiducial", fx, fy, 0,
+                    board_only=True, ref_at=(fx, fy + 2.6 if fy < H / 2 else fy - 2.6))
+    for name, (hx, hy) in MOUNT_HOLES.items():
+        board.place("MountingHole", "MountingHole_3.2mm_M3", name, "M3, no net", hx, hy, 0,
+                    board_only=True, ref_at=(hx, hy + 4.6 if hy < H / 2 else hy - 4.6))
+    board.edge_rect(0, 0, W, H)
+    extra = []
+
+    # Each tie's CHASSIS pad, tracked to its own BNC's nearest shell pad (R-L60, test 1).
+    for nt, j in (("NT1", "J4"), ("NT2", "J5")):
+        a = P.pad(nt, "2")
+        shells = pad_xy(comps[j].footprint, *P.at[j], "2")
+        b = min(shells, key=lambda s: math.hypot(s[0] - a[0], s[1] - a[1]))
+        extra.append(segment(board, a, b, 1.0, "F.Cu", "CHASSIS"))
+        notes[f"{nt}_track"] = math.hypot(b[0] - a[0], b[1] - a[1])
+
+    zones = []
+    # U6/U9 copper gap: the band +-GAP_HALF about each package's centre line, the package's
+    # length plus 3 mm each side, every copper layer: no track, via or pour of any net.
+    for u in ("U6", "U9"):
+        x, y, _ = P.at[u]
+        zones.append(rule_area(f"{u} isolation gap (R-L60)",
+                               rect(x - 6.0, y - GAP_HALF, x + 6.0, y + GAP_HALF), COPPER))
+    # ISO7710: nothing between the pin rows, any layer (ISO-KO). SOIC-16W pads are 2.05 mm
+    # long at +-4.65 mm, so the rows' inner edges are +-3.625 mm from the centre; the area
+    # runs from one row's inner edge to the other's, 0.65 mm past the rows' ends.
+    ux, uy = notes["u57"]
+    zones.append(rule_area("U57 between pin rows (ISO-KO)",
+                           rect(ux - 5.4, uy - 3.625, ux + 5.4, uy + 3.625), COPPER))
+    # The island's inner planes cut back: 8 mm round the island's copper on In1/In2. Side 2's pad
+    # inner edges are 3.625 mm below U57's centre, so the cut starts 4.4 mm above it.
+    isl = notes["island"]
+    zones.append(rule_area("GND_ISO island: inner planes cut back 8 mm (ISO-KO)",
+                           rect(isl[0] - ISO_CLEAR, uy - 4.4, isl[2] + ISO_CLEAR, H),
+                           ("In1.Cu", "In2.Cu")))
+    zones.append(rule_area("GND_ISO island: no pour within 8 mm (ISO-KO)",
+                           rect(isl[0] - ISO_CLEAR, uy - 4.4, isl[2] + ISO_CLEAR, H),
+                           ("F.Cu", "B.Cu"), tracks=True, vias=True))
+    # The motor corner's moat: the plane layers (and B.Cu's pour) are cut along the corner's
+    # right and bottom sides, except the bridge at the top edge, so the corner's return joins
+    # the rest of GND at one point, next to the battery entry.
+    x1, y1 = MOTOR[2], MOTOR[3]
+    moat = [rect(x1, BRIDGE[1], x1 + MOAT_W, y1 + MOAT_W), rect(0, y1, x1 + MOAT_W, y1 + MOAT_W)]
+    for i, pts in enumerate(moat):
+        zones.append(rule_area(f"motor-corner moat {i + 1}: single-point return",
+                               pts, ("In1.Cu", "In2.Cu", "B.Cu"), tracks=True, vias=True))
+    board.zones_text.extend(zones)
+    board.graphics_text.extend(extra)
+    _documentation(board, P, notes)
+    return board, P, notes
+
+
+def _documentation(board: K.Board, P: Placer, notes) -> None:
+    """Off-board parts and walls on User.Drawings, labels on the silkscreen."""
+    L = "Dwgs.User"
+    board.drawing_line(0, H + 1.5, W, H + 1.5, L, 0.3)          # panel wall's inner face
+    board.drawing_line(0, -1.5, W, -1.5, L, 0.3)                # feedthrough wall
+    board.silk_text("PANEL WALL (provisional, BL-14): J4, J5, J12, outlet union", W / 2, H + 4,
+                    1.2, layer=L)
+    board.silk_text("FEEDTHROUGH WALL: FL1/FL2 -> J1, FL3/FL4 -> J3 (off-board, Task 10)",
+                    W / 2, -4, 1.2, layer=L)
+    # The fluid bay, off the left edge: pump with motor, ABD05 slot, outlet union.
+    board.drawing_rect(-62, 20, -6, 62, L)                       # pump + NEMA 11 motor
+    board.silk_text("PUMP HEAD + NEMA11 (J7, J6)", -34, 41, 1.2, layer=L)
+    board.drawing_rect(-45, 72, -10, 107, L)                     # ABD05 35 x 35 envelope
+    board.silk_text("ABD05 slot 35x35x30, 2xM4 on 27 mm (J8)", -27.5, 89.5, 1.0, layer=L)
+    for dx, dy in ((-13.5, -13.5), (13.5, 13.5)):
+        board.drawing_rect(-27.5 + dx - 2, 89.5 + dy - 2, -27.5 + dx + 2, 89.5 + dy + 2, L, 0.1)
+    board.drawing_rect(-30, H - 6, -18, H + 1.5, L)              # SS union at the panel
+    board.silk_text("SS union, bonded to wall", -24, H - 8, 1.0, layer=L)
+    board.drawing_rect(60, -40, 115, -8, L)                      # NP-F plate A, outside
+    board.drawing_rect(125, -40, 170, -8, L)                     # NP-F plate B, outside
+    board.silk_text("BT1 on S-7000F plate A (outside)", 87, -24, 1.0, layer=L)
+    board.silk_text("BT2 on S-7000F plate B (outside)", 147, -24, 1.0, layer=L)
+    # Silkscreen labels the owner and the builder need.
+    jx, jy, _ = P.at["J7"]
+    board.silk_text("MOTOR J7", jx + 5.0, jy - 7.5, 1.2, justify="left")
+    ex, ey, _ = P.at["J8"]
+    # in the clear strip under J8, on two lines: D1, F1 and U3 fill the space beside it
+    board.silk_text("ABD05 J8", ex + 3.5, ey + 15.6, 1.0, justify="left")
+    board.silk_text("(not motor)", ex + 3.5, ey + 17.2, 1.0, justify="left")
+    tx, ty, _ = P.at["TP1"]
+    board.silk_text("TP1 TP2", tx + 3.0, ty - 3.2, 1.0)
+
+
+# PCBWay's multilayer minimums (kicad-happy:pcbway, "Multi-layer (4+ layers)" and "Tips"; read
+# 2026-12-08): 0.09 mm track and space, 0.15 mm drill, 0.15 mm annular ring, copper >= 0.3 mm
+# from the board edge. These are the fab's floor, written as DRC rules so that a route below
+# it fails; the net classes' own 0.2 mm default clearance stays above it.
+DRU = """(version 1)
+
+# Written by hardware/gen/gen_juicer_pcb.py -- do not edit by hand.
+# PCBWay 4-layer capability (kicad-happy:pcbway skill, read 2026-12-08).
+(rule "PCBWay 4L: track width >= 0.09 mm"
+  (constraint track_width (min 0.09mm)))
+(rule "PCBWay 4L: hole >= 0.15 mm"
+  (constraint hole_size (min 0.15mm)))
+(rule "PCBWay 4L: annular ring >= 0.15 mm"
+  (layer outer)
+  (condition "A.Type == 'Via'")
+  (constraint annular_width (min 0.15mm)))
+(rule "PCBWay 4L: copper to board edge >= 0.3 mm"
+  (constraint edge_clearance (min 0.3mm)))
+
+# D11 is a TPD2E1B06 in SOT-563 (Package_TO_SOT_SMD:SOT-563): the land pattern's own pads
+# are 0.15 mm apart, under the 0.2 mm default and over PCBWay's 0.09 mm. Pad to pad inside
+# that one footprint only.
+(rule "SOT-563 land pattern: pad to pad 0.15 mm (D11)"
+  (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D11') && B.memberOfFootprint('D11')")
+  (constraint clearance (min 0.15mm)))
+"""
+
+
+def main() -> None:
+    board, P, notes = build()
+    OUT.write_text(with_descriptions(board.render(), read_descriptions()))
+    OUT.with_suffix(".kicad_dru").write_text(DRU)
+    print(f"wrote {OUT}: {len(P.at)} parts + {len(MOUNT_HOLES)} holes + {len(FIDUCIALS)} fiducials, {W} x {H} mm, 4 layers")
+    for k in ("NT1_track", "NT2_track"):
+        print(f"  {k}: {notes[k]:.2f} mm")
+
+
+if __name__ == "__main__":
+    main()

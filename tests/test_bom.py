@@ -138,6 +138,7 @@ def test_the_off_board_symbols_are_bought_separately(rows):
     (("U4", "U5"), "LTC4414IMS8#TRPBF"),                 # Step 9m, R-L75
     (("R17",), "ERJ-3EKF1000V"),                          # 100 ohm 1 %, R-L68
     (("R18",), "ERJ-3EKF3601V"),                          # 3.6k 1 %, R-L68
+    (("R13",), "CHV1206-FX-1004ELF"),                     # 1206 HV, BL-37 (Task 12)
     (("R58",), "ERJ-3EKF8203V"),                          # 820k hold RC, R-L55
     (("R12", "R95"), "ERA-3AEB103V"),                     # VBAT string, 0.1 %
     (("R94",), "ERA-3AEB203V"),
@@ -207,6 +208,7 @@ def test_the_insulator_stack_is_on_the_bom(rows):
 PACKAGE = {
     "CL32B226KAJNNNE": "1210", "GRM31C5C1H104JA01L": "1206", "C1206C103KDRACTU": "1206",
     "C1206C105K3RACTU": "1206", "GRM21BR61E106KA73L": "0805", "ERJ-8BQFR33V": "1206",
+    "CHV1206-FX-1004ELF": "1206",
     "0ZCJ0016FF2E": "1206", "LTST-C191KGKT": "0603", "BLM18KG601SN1D": "0603",
     **{m: "0603" for m in (
         "GCM188R71H103KA37D", "GCM188R71H104KA57D", "GCM188R71C105KA64D", "C0603C270J5GACTU",
@@ -308,7 +310,7 @@ NO_SUBSTITUTION = {
     "BAT54,215": "R-L58", "TLP291(GB,SE": "R-L61", "SIRA01DP-T1-GE3": "R-L67",
     "LTC4414IMS8#TRPBF": "R-L75", "TNPW06033K36BEEA": "one series",
     "TNPW06031K07BEEA": "one series", "STM32G030C8T6": "DS12991", "PTVS5V0S1UR,115": "R-L79",
-    "CDSOD323-T08L": "R-L64",
+    "CDSOD323-T08L": "R-L64", "CHV1206-FX-1004ELF": "BL-37",
 }
 
 

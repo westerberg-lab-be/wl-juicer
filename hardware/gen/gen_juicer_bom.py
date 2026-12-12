@@ -124,6 +124,7 @@ V = {
         ("820k 1%", "R820K"), ("4.7k", "R4K7"), ("100R", "R100"), ("470R", "R470"),
         ("470R 1%", "R470"), ("33k", "R33K"), ("20k 0.1% 25ppm", "R20KP1"), ("20k", "R20K"))},
     ("0.33R 1%", "R_1206_3216Metric"): "R0R33",
+    ("1M", "R_1206_3216Metric"): "R1M_HV",
     # ---- switches, test points ----------------------------------------------------------
     ("SW_SPDT", "SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2"): "SW_SLIDE",
     ("DIP preset bits 0-7", "SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm"): "DIP8",
@@ -257,6 +258,10 @@ P = {
     "R20KP1": ("Panasonic", "ERA-3AEB203V", DK, "P20KDBCT-ND", "VBAT string, 0.1 % (part-selection §10.5)"),
     "R20K": ("Panasonic", "ERJ-3EKF2002V", DK, "P20.0KHCT-ND", "1 %"),
     "R0R33": ("Panasonic", "ERJ-8BQFR33V", DK, "P17627CT-ND", "current sense, 1 %, 1/2 W"),
+    "R1M_HV": ("Bourns", "CHV1206-FX-1004ELF", DK, "CHV1206-FX-1004ELFCT-ND",
+               "R13, across C22 (the GND-CHASSIS bond): sees ~225 V for ms in an ESD event. "
+               "CHV series REV. 03/21 p.1: 800 V max working, 1600 V overload; 500 V at 1 Mohm "
+               "by sqrt(PR). Owner ruling at Task 11 sign-off; design-review BL-37"),
     "SW_SLIDE": ("Würth Elektronik", "450301014042", DK, "450301014042-ND",
                  "SW1, SPDT ON-ON; COM on pad 2 of the Task 11 land"),
     "DIP8": ("CTS", "206-8ST", DK, "CT2068ST-ND", "preset DIP switches"),
@@ -381,6 +386,7 @@ NO_SUBSTITUTION = {
     "R3K36P1": "0.1 % 25 ppm, one series with R10", "R1K07P1": "0.1 % 25 ppm, one series with R9",
     "STM32": "the firmware's MCU; DS12991 Rev 6",
     "D1": "R-L79",
+    "R1M_HV": "BL-37: working voltage >= 250 V; a generic 1206 is 200 V",
     "CDSOD323": "R-L64: <= 2 uA and 1 pF enter the witness budget (R-L69/R-L71)",
 }
 

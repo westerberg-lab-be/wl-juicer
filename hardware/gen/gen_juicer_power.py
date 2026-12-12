@@ -143,6 +143,12 @@ FOOTPRINT_TVS = "Diode_SMD:Nexperia_CFP3_SOD-123W"
 # C22, the GND-CHASSIS bond capacitor (Task 11 fix round 1, review M-9): 10 nF X7R rated 1 kV,
 # which needs a 1206 case. See _place_vbat_sense_and_chassis()'s docstring for the rating.
 FOOTPRINT_C_BOND = "Capacitor_SMD:C_1206_3216Metric"
+# R13, the 1 Mohm across C22 (main-plan Task 12; owner's BL-37 ruling at the Task 11 sign-off,
+# 2026-12-08): it sees C22's ~225 V for milliseconds in an ESD event, so it is a 1206
+# high-voltage part, Bourns CHV1206-FX-1004ELF (CHV series data sheet REV. 03/21, p.1,
+# "Electrical Characteristics": CHV1206 maximum working voltage 800 V, maximum overload
+# 1600 V, 0.25 W at 70 C; at 1 Mohm sqrt(0.25 W x 1 Mohm) = 500 V governs, >= 250 V).
+FOOTPRINT_R_BOND = "Resistor_SMD:R_1206_3216Metric"
 FOOTPRINT_FUSE = "Fuse:Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder"  # same hand-solder
 # discipline as every other footprint in this file; "Fuse" is a NEW fp-lib-table row (see
 # build(), same well-precedented addition wl-sync's own gen_breakout_power.py needed for the
@@ -1223,15 +1229,17 @@ def _place_vbat_sense_and_chassis_ref(sch, refs):
     15 kV (air): 1.2 uC or 2.25 uC. C22 is the only fast path between CHASSIS and GND, so
     in the limit all of that charge lands on it: 1.2 uC / 10 nF = ~120 V, 2.25 uC / 10 nF =
     ~225 V, decaying through R13 with tau = 10 ms. 1 kV keeps >= 4x over the air case. R13
-    (1M, 0603) sees the same ~225 V for those milliseconds, above a 0603 thick-film part's
-    working voltage; that is recorded in design-review BL-37, not changed here.
+    sees the same ~225 V for those milliseconds, above a 0603 thick-film part's working
+    voltage (design-review BL-37). The owner ruled it a 1206 high-voltage part at layout
+    (Task 11 sign-off, 2026-12-08); main-plan Task 12 made it one: Bourns CHV1206-FX-1004ELF,
+    500 V working at 1 Mohm (FOOTPRINT_R_BOND above has the citation).
     """
     # Plan 2026-11-07 Task 8: 0.1 %, <= 25 ppm/C, the same series as the sensors sheet's 20k/10k
     # (one string, VBAT/4; Panasonic ERA-3AEB103V; hardware/part-selection.md Sec.10).
     r_sense = two_pin(sch, "Device", "R", "R", "10k 0.1% 25ppm", X_SENSE, Y_SENSE, "VBAT", "VBAT_SENSE", footprint=FOOTPRINT_R)
     c_sense = two_pin(sch, "Device", "C", "C", "100nF", X_SENSE + SAT_DX, Y_SENSE, "VBAT_SENSE", "GND", footprint=FOOTPRINT_C_SMALL)
 
-    r_tie = two_pin(sch, "Device", "R", "R", "1M", X_TIE, Y_TIE, "GND", "CHASSIS", footprint=FOOTPRINT_R)
+    r_tie = two_pin(sch, "Device", "R", "R", "1M", X_TIE, Y_TIE, "GND", "CHASSIS", footprint=FOOTPRINT_R_BOND)
     c_tie = two_pin(sch, "Device", "C", "C", "10nF", X_TIE + SAT_DX, Y_TIE, "GND", "CHASSIS", footprint=FOOTPRINT_C_BOND)
 
     refs["vbat_sense"] = [r_sense, c_sense]

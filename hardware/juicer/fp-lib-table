@@ -20,5 +20,7 @@
 	(lib (name "NetTie") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/NetTie.pretty") (options "") (descr "Net tie footprints -- registered here for NetTie-2_SMD_Pad2.0mm, each BNC loop's return tie to its own shell (Step 9f)"))
 	(lib (name "Connector_Amphenol") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Connector_Amphenol.pretty") (options "") (descr "Amphenol connector footprints -- registered here for Amphenol_M8S-03PMMR-SF8001, the isolated status link's M8 3-pin panel receptacle (firmware plan Task 10)"))
 	(lib (name "TestPoint") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/TestPoint.pretty") (options "") (descr "Test point footprints -- registered here for TestPoint_Keystone_5000-5004_Miniature, the bench timing test point and its ground (Step 9j)"))
+	(lib (name "Fiducial") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Fiducial.pretty") (options "") (descr "Fiducials -- registered here for Fiducial_1mm_Mask2mm, the three global fiducials FID1-FID3 for the assembled board (main-plan Task 12)"))
+	(lib (name "MountingHole") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/MountingHole.pretty") (options "") (descr "Mounting holes -- registered here for MountingHole_3.2mm_M3, the four unplated M3 board holes H1-H4 (main-plan Task 12)"))
 	(lib (name "wl-juicer") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-juicer.pretty") (options "") (descr "wl-juicer custom footprints: ABD05 sensor pigtail (keyed), pump motor connector (keyed), rotor encoder connector (keyed), ADI MS8 land for the LTC4414 (Step 9m, U4/U5)"))
 )

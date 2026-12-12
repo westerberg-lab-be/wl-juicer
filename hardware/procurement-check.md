@@ -24,13 +24,14 @@ and nothing was uploaded.
   line, and the line lists every value it covers.
   - Example: GCM188R71H104KA57D covers "100nF", "100nF X7R 50V", "100nF 50V X7R", "100nF 16V X7R"
     and "100nF X7R". A 50 V X7R part meets each of them.
-- **Counts.** There are 116 lines (114 at 79cfabc; fix round 1 moved Q12/Q19/HS1/HS2 to
+- **Counts.** There are 117 lines (114 at 79cfabc; fix round 1 moved Q12/Q19/HS1/HS2 to
   hand-fit, added the #4-40 screws and nuts, gave C22 its own line and folded C17 into the
-  22 µF line):
+  22 µF line; main-plan Task 12 gave R13 its own 1206 high-voltage line, BL-37, and every
+  line after 51 moved down one):
 
 | Placement | Lines | Parts | Who buys and fits |
 |---|---|---|---|
-| PCBWay SMT | 73 | 297 | PCBWay turnkey, by MPN |
+| PCBWay SMT | 74 | 297 | PCBWay turnkey, by MPN |
 | PCBWay THT | 19 | 36 | PCBWay turnkey, by MPN |
 | Hand-fit at build, on the board (Q12, Q19, HS1, HS2) | 2 | 4 | the lab, with the insulator stack (BL-26) |
 | Off-board (BT1, BT2, FL1–FL4) | 2 | 6 | bought separately, fitted at build |
@@ -119,7 +120,7 @@ and nothing was uploaded.
 | 49 | `TNPW06031K07BEEA` | 1 | PCBWay SMT | Active | 0 | 13 wk | $0.26 | €0.23 | €0.23 | 0 at DigiKey (§2.1) |
 | 50 | `ERJ-3EKF4702V` | 4 | PCBWay SMT | Active | 511,296 | 19 wk | $0.10 | €0.09 | €0.36 | by MPN |
 | 51 | `ERA-3AEB103V` | 2 | PCBWay SMT | Active | 145,636 | 55 wk | $0.10 | €0.09 | €0.18 | by MPN |
-| 52 | `ERJ-3EKF1004V` | 2 | PCBWay SMT | Active | 1,157,078 | 19 wk | $0.10 | €0.09 | €0.18 | by MPN |
+| 52 | `CHV1206-FX-1004ELF` | 1 | PCBWay SMT | Active | 173,689 | 22 wk | $0.20 | €0.18 | €0.18 | by MPN |
 | 53 | `ERJ-3EKF1001V` | 10 | PCBWay SMT | Active | 3,685,095 | 19 wk | $0.039 | €0.035 | €0.35 | by MPN |
 | 54 | `ERJ-3EKF1000V` | 4 | PCBWay SMT | Active | 2,181,627 | 19 wk | $0.10 | €0.09 | €0.36 | by MPN |
 | 55 | `ERJ-3EKF3601V` | 1 | PCBWay SMT | Active | 45,353 | 19 wk | $0.10 | €0.09 | €0.09 | by MPN |
@@ -131,59 +132,60 @@ and nothing was uploaded.
 | 61 | `ERJ-3EKF8203V` | 1 | PCBWay SMT | Active | 47,600 | 19 wk | $0.10 | €0.09 | €0.09 | by MPN |
 | 62 | `ERJ-3EKF4701V` | 4 | PCBWay SMT | Active | 1,215,901 | 19 wk | $0.10 | €0.09 | €0.36 | by MPN |
 | 63 | `ERJ-8BQFR33V` | 2 | PCBWay SMT | Active | 4,338 | 15 wk | $0.31 | €0.28 | €0.56 | by MPN |
-| 64 | `ERJ-3EKF3302V` | 3 | PCBWay SMT | Active | 171,596 | 19 wk | $0.10 | €0.09 | €0.27 | by MPN |
-| 65 | `ERA-3AEB203V` | 1 | PCBWay SMT | Active | 201,784 | 55 wk | $0.10 | €0.09 | €0.09 | by MPN |
-| 66 | `ERJ-3EKF2002V` | 2 | PCBWay SMT | Active | 299,494 | 19 wk | $0.10 | €0.09 | €0.18 | by MPN |
-| 67 | `450301014042` | 1 | PCBWay THT | Active | 6,866 | 15 wk | $2.15 | €1.91 | €1.91 | by MPN; THT |
-| 68 | `206-8ST` | 2 | PCBWay THT | Active | 443 | 12 wk | $1.56 | €1.38 | €2.76 | by MPN; THT |
-| 69 | `B3F-1000` | 3 | PCBWay THT | Active | 13,758 | 26 wk | $0.35 | €0.31 | €0.93 | by MPN; THT |
-| 70 | `B3F-1002-G` | 1 | PCBWay THT | Active | 593 | 26 wk | $3.17 | €2.81 | €2.81 | by MPN; THT |
-| 71 | `5000` | 1 | PCBWay THT | Active | 840,656 | 11 wk | $0.27 | €0.28 | €0.28 | by MPN; THT |
-| 72 | `5001` | 1 | PCBWay THT | Active | 1,575,103 | 11 wk | $0.27 | €0.28 | €0.28 | by MPN; THT |
-| 73 | `CDSOD323-T08L` | 2 | PCBWay SMT | Active | 11,587 | 16 wk | $1.22 | €1.08 | €2.16 | by MPN, NO SUBSTITUTION |
-| 74 | `TPS7A4501KTTR` | 3 | PCBWay SMT | Active | 3,864 | 26 wk | $4.37 | €3.88 | €11.64 | by MPN |
-| 75 | `LTC4414IMS8#TRPBF` | 2 | PCBWay SMT | Active | 6,057 | 19 wk | $7.57 | €6.72 | €13.44 | by MPN |
-| 76 | `TLP291(GB,SE` | 2 | PCBWay SMT | Active | 51,197 | 14 wk | $0.53 | €0.47 | €0.94 | by MPN |
-| 77 | `SN74HCT14DR` | 2 | PCBWay SMT | Active | 1,005 | 26 wk | $0.45 | €0.40 | €0.80 | by MPN |
-| 78 | `SN74HC157DR` | 1 | PCBWay SMT | Active | 4,867 | 26 wk | $0.53 | €0.47 | €0.47 | by MPN |
-| 79 | `74HC4060D,653` | 1 | PCBWay SMT | Active | 8,631 | 24 wk | $0.40 | €0.36 | €0.36 | by MPN |
-| 80 | `74HC193D,653` | 9 | PCBWay SMT | Active | 3,716 | 22 wk | $0.84 | €0.75 | €6.75 | by MPN |
-| 81 | `74HC123D,653` | 3 | PCBWay SMT | Active | 21,473 | 20 wk | $0.34 | €0.30 | €0.90 | by MPN |
-| 82 | `SN74HC08DR` | 3 | PCBWay SMT | Active | 37,640 | 26 wk | $0.52 | €0.46 | €1.38 | by MPN |
-| 83 | `74HC00D,653` | 5 | PCBWay SMT | Active | 89,713 | 20 wk | $0.22 | €0.20 | €1.00 | by MPN |
-| 84 | `74HC165D,653` | 2 | PCBWay SMT | Active | 12,257 | 20 wk | $0.32 | €0.28 | €0.56 | by MPN |
-| 85 | `SN74HC32DR` | 3 | PCBWay SMT | Active | 1,075 | 26 wk | $0.40 | €0.36 | €1.08 | by MPN |
-| 86 | `74HC86D,653` | 2 | PCBWay SMT | Active | 21,443 | 20 wk | $0.23 | €0.20 | €0.40 | by MPN |
-| 87 | `SN74HC74DR` | 9 | PCBWay SMT | Active | 0 at DigiKey; 847 at Newark | 26 wk (DigiKey) | $0.403 (Newark, at 10) | — | — | 0 at DigiKey (§2.1); NO SUBSTITUTION; consign |
-| 88 | `SN74HC27DR` | 1 | PCBWay SMT | Active | 5,784 | 26 wk | $0.43 | €0.38 | €0.38 | by MPN |
-| 89 | `SN74HC20DR` | 2 | PCBWay SMT | Active | 46,280 | 26 wk | $0.43 | €0.38 | €0.76 | by MPN |
-| 90 | `SN74LVC3G34DCTR` | 1 | PCBWay SMT | Active | 11,639 | 26 wk | $0.91 | €0.81 | €0.81 | by MPN |
-| 91 | `SN74HC191DR` | 1 | PCBWay SMT | Active | 2,173 | 26 wk | $0.88 | €0.78 | €0.78 | by MPN |
-| 92 | `LM2904DR2G` | 1 | PCBWay SMT | Active | 75,750 | 10 wk | $0.23 | €0.20 | €0.20 | by MPN |
-| 93 | `SN74HCT04DR` | 2 | PCBWay SMT | Active | 21,106 | 26 wk | $0.46 | €0.41 | €0.82 | by MPN |
-| 94 | `STM32G030C8T6` | 1 | PCBWay SMT | Active | 0 | 52 wk | $2.15 | €1.91 | €1.91 | 0 at DigiKey (§2.1) |
-| 95 | `ISO7710DWR` | 1 | PCBWay SMT | Active | 3,953 | 26 wk | $2.14 | €1.90 | €1.90 | by MPN |
-| 96 | `ABL-4.096MHZ-B2` | 1 | PCBWay THT | Active | 10,000 | 14 wk | $0.32 | €0.28 | €0.28 | by MPN; THT |
-| 97 | `0297003.WXNV` | 2 | Hand-fit at build | Active | 83,441 | 12 wk | $0.39 | €0.35 | €0.70 | not PCBWay's |
-| 98 | `60900213421` | 1 | Hand-fit at build | Active | 103,324 | 14 wk | $0.30 | €0.27 | €0.27 | not PCBWay's |
-| 99 | `SP900S-0.009-00-54` | 2 | Hand-fit at build | Active | 18,669 | 10 wk | $0.30 | €0.27 | €0.54 | not PCBWay's |
-| 100 | `3049` | 2 | Hand-fit at build | Active | 227,178 | 11 wk | $0.11 | €0.11 | €0.22 | not PCBWay's |
-| 101 | `9901` | 2 | Hand-fit at build | Active | 60,485 | 11 wk | $0.18 | €0.16 | €0.32 | not PCBWay's |
-| 102 | `4694` | 2 | Hand-fit at build | Active | 54,942 | 11 wk | $0.10 | €0.10 | €0.20 | not PCBWay's |
-| 103 | `VHR-2N` | 2 | Harness | Active | 99,227 | 16 wk | $0.10 | €0.09 | €0.18 | not PCBWay's |
-| 104 | `SVH-21T-P1.1` | 4 | Harness | Active | 12,600 (strip of 100, 455-1133-100-ND) | 16 wk | $8.11 per 100 | — | — | not PCBWay's |
-| 105 | `XHP-4` | 1 | Harness | Active | 57,632 | 16 wk | $0.10 | €0.09 | €0.09 | not PCBWay's |
-| 106 | `SXH-001T-P0.6` | 4 | Harness | Active | 0 (strip of 100, 455-1135-100-ND) | 16 wk | $4.71 per 100 | — | — | not PCBWay's |
-| 107 | `PHR-5` | 1 | Harness | Active | 39,323 | 16 wk | $0.10 | €0.09 | €0.09 | not PCBWay's |
-| 108 | `SPH-002T-P0.5S` | 5 | Harness | Active | 2,100 (strip of 100, 455-1127-100-ND) | 16 wk | $4.09 per 100 | — | — | not PCBWay's |
-| 109 | `AMT-17C-1-036` | 1 | Harness | Active | 360 | 29 wk | $45.61 | €40.49 | €40.49 | not PCBWay's |
-| 110 | `M8S-03BFFM-SL7D01` | 1 | Harness | Active | 10 | 15 wk | $13.63 | €12.10 | €12.10 | not PCBWay's |
-| 111 | `NEMA11-13-01D-AMT112S` | 1 | Mechanical | Active | 17 | 22 wk | $141.56 | €125.66 | €125.66 | not PCBWay's |
-| 112 | `0443164251` | 2 | Mechanical | Active | 195,461 | 20 wk | $2.76 | €2.45 | €4.90 | not PCBWay's |
-| 113 | `77-12-3648-02400` | 1 | Mechanical | Active | 6,262 | 11 wk | $5.08 | €4.51 | €4.51 | not PCBWay's |
-| 114 | `S-7000F` | 2 | Mechanical | not a DigiKey line | — | — | — | — | — | not PCBWay's |
-| 115 | `25H-1621-OEM` | 1 | Mechanical | not a DigiKey line | — | — | — | — | — | not PCBWay's |
-| 116 | `no MPN yet` | 2 | Mechanical | not a DigiKey line | — | — | — | — | — | not PCBWay's |
+| 64 | `ERJ-3EKF1004V` | 1 | PCBWay SMT | Active | 1,157,078 | 19 wk | $0.10 | €0.09 | €0.09 | by MPN |
+| 65 | `ERJ-3EKF3302V` | 3 | PCBWay SMT | Active | 171,596 | 19 wk | $0.10 | €0.09 | €0.27 | by MPN |
+| 66 | `ERA-3AEB203V` | 1 | PCBWay SMT | Active | 201,784 | 55 wk | $0.10 | €0.09 | €0.09 | by MPN |
+| 67 | `ERJ-3EKF2002V` | 2 | PCBWay SMT | Active | 299,494 | 19 wk | $0.10 | €0.09 | €0.18 | by MPN |
+| 68 | `450301014042` | 1 | PCBWay THT | Active | 6,866 | 15 wk | $2.15 | €1.91 | €1.91 | by MPN; THT |
+| 69 | `206-8ST` | 2 | PCBWay THT | Active | 443 | 12 wk | $1.56 | €1.38 | €2.76 | by MPN; THT |
+| 70 | `B3F-1000` | 3 | PCBWay THT | Active | 13,758 | 26 wk | $0.35 | €0.31 | €0.93 | by MPN; THT |
+| 71 | `B3F-1002-G` | 1 | PCBWay THT | Active | 593 | 26 wk | $3.17 | €2.81 | €2.81 | by MPN; THT |
+| 72 | `5000` | 1 | PCBWay THT | Active | 840,656 | 11 wk | $0.27 | €0.28 | €0.28 | by MPN; THT |
+| 73 | `5001` | 1 | PCBWay THT | Active | 1,575,103 | 11 wk | $0.27 | €0.28 | €0.28 | by MPN; THT |
+| 74 | `CDSOD323-T08L` | 2 | PCBWay SMT | Active | 11,587 | 16 wk | $1.22 | €1.08 | €2.16 | by MPN, NO SUBSTITUTION |
+| 75 | `TPS7A4501KTTR` | 3 | PCBWay SMT | Active | 3,864 | 26 wk | $4.37 | €3.88 | €11.64 | by MPN |
+| 76 | `LTC4414IMS8#TRPBF` | 2 | PCBWay SMT | Active | 6,057 | 19 wk | $7.57 | €6.72 | €13.44 | by MPN |
+| 77 | `TLP291(GB,SE` | 2 | PCBWay SMT | Active | 51,197 | 14 wk | $0.53 | €0.47 | €0.94 | by MPN |
+| 78 | `SN74HCT14DR` | 2 | PCBWay SMT | Active | 1,005 | 26 wk | $0.45 | €0.40 | €0.80 | by MPN |
+| 79 | `SN74HC157DR` | 1 | PCBWay SMT | Active | 4,867 | 26 wk | $0.53 | €0.47 | €0.47 | by MPN |
+| 80 | `74HC4060D,653` | 1 | PCBWay SMT | Active | 8,631 | 24 wk | $0.40 | €0.36 | €0.36 | by MPN |
+| 81 | `74HC193D,653` | 9 | PCBWay SMT | Active | 3,716 | 22 wk | $0.84 | €0.75 | €6.75 | by MPN |
+| 82 | `74HC123D,653` | 3 | PCBWay SMT | Active | 21,473 | 20 wk | $0.34 | €0.30 | €0.90 | by MPN |
+| 83 | `SN74HC08DR` | 3 | PCBWay SMT | Active | 37,640 | 26 wk | $0.52 | €0.46 | €1.38 | by MPN |
+| 84 | `74HC00D,653` | 5 | PCBWay SMT | Active | 89,713 | 20 wk | $0.22 | €0.20 | €1.00 | by MPN |
+| 85 | `74HC165D,653` | 2 | PCBWay SMT | Active | 12,257 | 20 wk | $0.32 | €0.28 | €0.56 | by MPN |
+| 86 | `SN74HC32DR` | 3 | PCBWay SMT | Active | 1,075 | 26 wk | $0.40 | €0.36 | €1.08 | by MPN |
+| 87 | `74HC86D,653` | 2 | PCBWay SMT | Active | 21,443 | 20 wk | $0.23 | €0.20 | €0.40 | by MPN |
+| 88 | `SN74HC74DR` | 9 | PCBWay SMT | Active | 0 at DigiKey; 847 at Newark | 26 wk (DigiKey) | $0.403 (Newark, at 10) | — | — | 0 at DigiKey (§2.1); NO SUBSTITUTION; consign |
+| 89 | `SN74HC27DR` | 1 | PCBWay SMT | Active | 5,784 | 26 wk | $0.43 | €0.38 | €0.38 | by MPN |
+| 90 | `SN74HC20DR` | 2 | PCBWay SMT | Active | 46,280 | 26 wk | $0.43 | €0.38 | €0.76 | by MPN |
+| 91 | `SN74LVC3G34DCTR` | 1 | PCBWay SMT | Active | 11,639 | 26 wk | $0.91 | €0.81 | €0.81 | by MPN |
+| 92 | `SN74HC191DR` | 1 | PCBWay SMT | Active | 2,173 | 26 wk | $0.88 | €0.78 | €0.78 | by MPN |
+| 93 | `LM2904DR2G` | 1 | PCBWay SMT | Active | 75,750 | 10 wk | $0.23 | €0.20 | €0.20 | by MPN |
+| 94 | `SN74HCT04DR` | 2 | PCBWay SMT | Active | 21,106 | 26 wk | $0.46 | €0.41 | €0.82 | by MPN |
+| 95 | `STM32G030C8T6` | 1 | PCBWay SMT | Active | 0 | 52 wk | $2.15 | €1.91 | €1.91 | 0 at DigiKey (§2.1) |
+| 96 | `ISO7710DWR` | 1 | PCBWay SMT | Active | 3,953 | 26 wk | $2.14 | €1.90 | €1.90 | by MPN |
+| 97 | `ABL-4.096MHZ-B2` | 1 | PCBWay THT | Active | 10,000 | 14 wk | $0.32 | €0.28 | €0.28 | by MPN; THT |
+| 98 | `0297003.WXNV` | 2 | Hand-fit at build | Active | 83,441 | 12 wk | $0.39 | €0.35 | €0.70 | not PCBWay's |
+| 99 | `60900213421` | 1 | Hand-fit at build | Active | 103,324 | 14 wk | $0.30 | €0.27 | €0.27 | not PCBWay's |
+| 100 | `SP900S-0.009-00-54` | 2 | Hand-fit at build | Active | 18,669 | 10 wk | $0.30 | €0.27 | €0.54 | not PCBWay's |
+| 101 | `3049` | 2 | Hand-fit at build | Active | 227,178 | 11 wk | $0.11 | €0.11 | €0.22 | not PCBWay's |
+| 102 | `9901` | 2 | Hand-fit at build | Active | 60,485 | 11 wk | $0.18 | €0.16 | €0.32 | not PCBWay's |
+| 103 | `4694` | 2 | Hand-fit at build | Active | 54,942 | 11 wk | $0.10 | €0.10 | €0.20 | not PCBWay's |
+| 104 | `VHR-2N` | 2 | Harness | Active | 99,227 | 16 wk | $0.10 | €0.09 | €0.18 | not PCBWay's |
+| 105 | `SVH-21T-P1.1` | 4 | Harness | Active | 12,600 (strip of 100, 455-1133-100-ND) | 16 wk | $8.11 per 100 | — | — | not PCBWay's |
+| 106 | `XHP-4` | 1 | Harness | Active | 57,632 | 16 wk | $0.10 | €0.09 | €0.09 | not PCBWay's |
+| 107 | `SXH-001T-P0.6` | 4 | Harness | Active | 0 (strip of 100, 455-1135-100-ND) | 16 wk | $4.71 per 100 | — | — | not PCBWay's |
+| 108 | `PHR-5` | 1 | Harness | Active | 39,323 | 16 wk | $0.10 | €0.09 | €0.09 | not PCBWay's |
+| 109 | `SPH-002T-P0.5S` | 5 | Harness | Active | 2,100 (strip of 100, 455-1127-100-ND) | 16 wk | $4.09 per 100 | — | — | not PCBWay's |
+| 110 | `AMT-17C-1-036` | 1 | Harness | Active | 360 | 29 wk | $45.61 | €40.49 | €40.49 | not PCBWay's |
+| 111 | `M8S-03BFFM-SL7D01` | 1 | Harness | Active | 10 | 15 wk | $13.63 | €12.10 | €12.10 | not PCBWay's |
+| 112 | `NEMA11-13-01D-AMT112S` | 1 | Mechanical | Active | 17 | 22 wk | $141.56 | €125.66 | €125.66 | not PCBWay's |
+| 113 | `0443164251` | 2 | Mechanical | Active | 195,461 | 20 wk | $2.76 | €2.45 | €4.90 | not PCBWay's |
+| 114 | `77-12-3648-02400` | 1 | Mechanical | Active | 6,262 | 11 wk | $5.08 | €4.51 | €4.51 | not PCBWay's |
+| 115 | `S-7000F` | 2 | Mechanical | not a DigiKey line | — | — | — | — | — | not PCBWay's |
+| 116 | `25H-1621-OEM` | 1 | Mechanical | not a DigiKey line | — | — | — | — | — | not PCBWay's |
+| 117 | `no MPN yet` | 2 | Mechanical | not a DigiKey line | — | — | — | — | — | not PCBWay's |
 
 ### 2.1 Zero stock at DigiKey: the seven lines, and every other source (review I-1)
 
@@ -194,8 +196,8 @@ element14's "level" is its own stock figure; the lead times it gives are in days
 
 | Line | Part (refs) | DigiKey | Newark / Farnell | LCSC | What it means |
 |---|---|---|---|---|---|
-| 94 | **STM32G030C8T6** (U56, the only MCU) | Active, **0**, 52-week lead; the TR code 0, 52 weeks | Farnell 3246909: STOCKED, level 1,378 (UK and DE stores). Newark 39AH5636: level 1,648, shipped from the UK | C529329: 44,656, US$1.73 | **Sourced, not stranded.** No same-pinout alternative is needed. DigiKey lists only two G030C8 codes, C8T6 and C8T6TR, both −40 to 85 °C LQFP48, both at 0; no other temperature grade or packaging is listed there |
-| 87 | **SN74HC74DR** (U32–U35, U38, U45, U46, U48, U49) | Active, **0**, 26-week lead | Newark 33AH4877 (R-L49's source): level 847. Farnell 3006388: 847 | C6762: 21,622 | Sourced. NO SUBSTITUTION (R-L47/R-L49/R-L50) |
+| 95 | **STM32G030C8T6** (U56, the only MCU) | Active, **0**, 52-week lead; the TR code 0, 52 weeks | Farnell 3246909: STOCKED, level 1,378 (UK and DE stores). Newark 39AH5636: level 1,648, shipped from the UK | C529329: 44,656, US$1.73 | **Sourced, not stranded.** No same-pinout alternative is needed. DigiKey lists only two G030C8 codes, C8T6 and C8T6TR, both −40 to 85 °C LQFP48, both at 0; no other temperature grade or packaging is listed there |
+| 88 | **SN74HC74DR** (U32–U35, U38, U45, U46, U48, U49) | Active, **0**, 26-week lead | Newark 33AH4877 (R-L49's source): level 847. Farnell 3006388: 847 | C6762: 21,622 | Sourced. NO SUBSTITUTION (R-L47/R-L49/R-L50) |
 | 18 | **BAT54,215** (D4, D5, D7, D8) | Active, **0**, 30-week lead | Newark 11N8483: 0, ~375-day lead. Farnell 1081190: 0, ~378 days; Farnell's 2315568 code is marked NO_LONGER_MANUFACTURED | C85084: 58,350 | LCSC only. NO SUBSTITUTION (R-L58) |
 | 49 | **TNPW06031K07BEEA** (R10) | Active, **0**, 13-week lead; every TNPW0603 1.07k 0.1 % code at 0 | Newark 05R3203: 0, NO_LONGER_STOCKED. Farnell: none | none | **No stock anywhere checked.** NO SUBSTITUTION (one series with R9). Stocked 0.1 % 25 ppm 1.07k parts exist (Panasonic ERA-3AEB1071V 36,759; YAGEO RT0603BRD071K07L 5,711) but none of their series lists R9's 3.36k at DigiKey, so moving R10 alone breaks the tracking pair. Order at the 13-week lead, or the owner decides a new pair |
 | 43 | ERJ-3EKF1002V (42 × 10k) | Active, **0**, 19-week lead | none | none by exact MPN | Generic 1 % 0603 thick film; no ruling fixes the maker. An equivalent is acceptable |
@@ -224,6 +226,10 @@ The PCBWay upload's Description reads "NO SUBSTITUTION: <MPN> only (<reason>)" f
 - TLP291(GB,SE (R-L60/R-L61: rank GB). SiRA01DP-T1-GE3 (R-L67). LTC4414IMS8#TRPBF (R-L75).
 - TNPW06033K36BEEA and TNPW06031K07BEEA (R9/R10: 0.1 %, 25 ppm, one series).
 - STM32G030C8T6 (the firmware's MCU) and PTVS5V0S1UR,115 (R-L79).
+- CHV1206-FX-1004ELF, R13 (BL-37, owner's ruling at the Task 11 sign-off; main-plan Task 12): its
+  800 V working rating is the reason for the line (Bourns CHV series data sheet REV. 03/21, p.1,
+  "Electrical Characteristics"; at 1 MΩ the 0.25 W rating limits it to 500 V, still ≥ 250 V). A
+  generic 1206 thick-film part is rated 200 V.
 - CDSOD323-T08L, TVS1/TVS2 (R-L64: its ≤ 2 µA leakage and 1 pF enter the witness budget,
   ≤ 44 µA against wl-touchtrain, R-L69/R-L71; another 8 V SOD-323 TVS could leak more).
 
@@ -354,13 +360,13 @@ All figures are € excluding VAT, at DigiKey DE on 2026-12-08, for one board's 
 
 | What | € | Basis |
 |---|---|---|
-| Assembled by PCBWay, 91 DigiKey lines | 129.76 | SMT 82.60 + THT 47.16 |
+| Assembled by PCBWay, 92 DigiKey lines | 129.85 | SMT 82.69 + THT 47.16 (Task 12: R13's CHV1206 at €0.18 replaces its €0.09 share of ERJ-3EKF1004V) |
 | + 9 × SN74HC74DR at Newark | US$3.63 | US$0.403 at 10 (spec §13) |
 | Off-board: 4 × feedthrough 4400-093LF | 45.32 | |
 | Hand-fit: IRF510s and heatsinks (16.82), fuses, shunt, insulator stack | 19.07 | |
 | Harness: AMT-17C-1-036 (40.49), M8 cable (12.10), housings | 52.95 | contacts: three strips of 100, about US$20 |
 | Mechanical: motor NEMA11-13-01D-AMT112S (125.66), ferrites, gasket | 135.07 | plates and vent filter not DigiKey lines |
-| **Priced today** | **382.17** (US$429.97) | 378.78 at 79cfabc; fix round 1 adds the 22 µF parts, C22, D1 and the screws |
+| **Priced today** | **382.26** (US$430.07) | 378.78 at 79cfabc; fix round 1 adds the 22 µF parts, C22, D1 and the screws; 382.17 at the Task 11 lock, R13 (BL-37) adds 0.09 |
 
 Not priced from any source today. Each figure below is §13's own estimate, carried unchanged:
 
@@ -378,7 +384,7 @@ Not priced from any source today. Each figure below is §13's own estimate, carr
 
 **The reconciliation, for the signer.**
 
-- The priced subset alone is €382.17. That is already inside §13's base band of €320–420, and
+- The priced subset alone is €382.26 (€382.17 at the Task 11 lock). That is already inside §13's base band of €320–420, and
   that band was meant to cover everything.
 - Add §13's own estimates for the five lines it does price that are still unpriced (packs, plates,
   PCB, enclosure, float switch): **the base build is at least about €556–651.** That figure is
