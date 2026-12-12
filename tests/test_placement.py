@@ -25,8 +25,11 @@ asserted here.
 """
 from __future__ import annotations
 
+import json
 import math
 import re
+import shutil
+import subprocess
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -53,14 +56,30 @@ GND_VIA_KEEPOUT = 10.0                   # R-L60 test 4; BE-003 as amended
 ISO_CLEAR = 8.0                          # SLLSER9E Sec.5.6, CLR/CPG for the DW package
 TIMING_FROM_HEAT = 30.0                  # R-L59: D7, D8 and the timing R/C from HS1/HS2, Q12/Q19
 TIMING_FROM_LDO = 20.0     # mm; this draft's figure, as TIMING_FROM_HEAT is
-PACK_NODE_MAX = 8.0                      # D2/D3 to the controller's VIN pin and the FET drain
+PACK_VIN_MAX, PACK_DRAIN_MAX = 5.0, 2.0  # D2/D3 to the controller's VIN pin, the FET drain
 GATE_R_MAX = 3.0                         # R15/R16 copper to the GATE pin
-KELVIN_MAX = 6.0                         # U4/U5 VIN, SENSE copper to the FET's drain, source
+KELVIN_MAX = 3.0                         # U4/U5 VIN, SENSE copper to the FET's drain, source
 TP_PAIR_MAX = 10.0                       # TP2 within a probe lead's reach of TP1
 TP_TALL_CLEAR = 8.0                      # no tall part's courtyard nearer a test point
 TP_FROM_CABLE = 25.0                     # TP1/TP2 from the BNCs and U6/U9's cable side
 R116_MAX = 5.0                           # R116 copper to the MCU's pad (TP_BENCH_MCU)
 BYPASS_MAX = 3.0                         # mm, copper to copper: an IC's 100 nF to its supply pin
+CABLE_X0, CABLE_Y0 = 122.0, 114.5        # the CHASSIS island's left side; the U6/U9 gap's centre
+ANODE_TO_TIE_MAX = 3.0                   # I-2: TVS/BAT54 anode to its loop's tie pad
+SURGE_RETURN_MAX = 10.0                  # M-3: D2/D3 GND pad to J1/J3 GND pin
+WALL_GAP = 0.5                           # board edge to the panel wall's inner face
+BNC_SHOULDER = 12.29                     # 112487: centre pin to the shoulder (estimated, BL-31)
+M8_FLANGE = 7.8                          # M8S-03PMMR-SF8001: pad 1 to the flange's face
+BNC_HOLE_MAX = 20.0                      # M-6: J4 to the nearest mounting hole
+HS_WEB_FACE, HS_POCKET_W, HS_FIN_TIP, HS_NOTCH_W = 0.785, 15.88, 6.35, 11.18   # Boyd 531002
+TAB_TO_LEAD = (2.41 + 2.92) / 2          # Vishay TO-220AB J(1), doc 66542
+TO220_W, TO220_A = 10.52, 4.65           # the same drawing, E and A maxima
+TAB_TO_WEB_MAX = 0.5                     # the Sil-Pad 900S is 0.23
+STEP_NETS = ("STEP_CLK", "GATED_STEP", "STEP")
+OSC_NETS = ("OSC_IN", "OSC_OUT", "XTAL_MID")
+CK002_MAX, CK003_MIN = 100.0, 10.0       # spec Sec.7.5
+OSC_PART_MAX, OSC_NET_MAX = 8.0, 15.0    # this draft's figures: just above what it has
+LDO3_IN_MAX, DIP_NET_MAX = 20.0, 70.0    # likewise
 BL25_GAP = 20.0                          # J7 to J8, courtyard to courtyard
 
 INTERNAL_NETS = frozenset({"GND", "+5V", "+3V3", "VBAT"})
@@ -531,6 +550,74 @@ def _pairs(items, key, gap=0.0):
                 yield a, c
 
 
+def is_bnc(f: Fp) -> bool:
+    return ":BNC_" in f.lib
+
+
+# The only two pairs that may share a courtyard: each pass device is bolted inside its heatsink
+# (review 1, C-1). Everything else in this file still applies to them.
+MATED = {"Q12": "HS1", "Q19": "HS2"}
+
+
+def mated(a: str, c: str) -> bool:
+    return MATED.get(a) == c or MATED.get(c) == a
+
+
+def check_pass_devices_sit_on_their_heatsinks(b: Board) -> list[str]:
+    """Review 1, C-1. In the heatsink's own frame: the tab's back lies flat on the web, one
+    Sil-Pad off it; the body is inside the pocket between the fins; the leads are inside the
+    notch cut in the web's foot. Dimensions: Boyd 531002 (stock footprint outline and the 5310
+    data sheet), Vishay TO-220AB (doc 66542)."""
+    out = []
+    for q_ref, hs_ref in MATED.items():
+        q, hs = b.fps[q_ref], b.fps[hs_ref]
+        local = [rotate(p.x - hs.x, p.y - hs.y, -hs.rot) for p in q.pads]
+        cx = sum(x for x, _ in local) / len(local)
+        row = local[0][1]
+        if max(abs(y - row) for _, y in local) > 0.01 or (q.rot - hs.rot) % 360 != 0:
+            out.append(f"{q_ref}: not square to {hs_ref}, tab towards the web")
+            continue
+        gap = row - TAB_TO_LEAD - HS_WEB_FACE
+        if not 0.0 <= gap <= TAB_TO_WEB_MAX:
+            out.append(f"{q_ref}: tab face {gap:.2f} mm from {hs_ref}'s web, want 0 to {TAB_TO_WEB_MAX}")
+        if abs(cx) + TO220_W / 2 > HS_POCKET_W / 2:
+            out.append(f"{q_ref}: body outside {hs_ref}'s pocket (centre {cx:+.2f} mm)")
+        if gap + HS_WEB_FACE + TO220_A > HS_FIN_TIP:
+            out.append(f"{q_ref}: body stands proud of {hs_ref}'s fins")
+        xs = [v for p in q.pads for v in (bbox(p.poly)[0] - hs.x, bbox(p.poly)[2] - hs.x)]
+        if max(map(abs, xs)) > HS_NOTCH_W / 2:
+            out.append(f"{q_ref}: leads outside {hs_ref}'s notch")
+    return out
+
+
+def check_panel_connectors_seat_on_one_wall(b: Board) -> list[str]:
+    """J4, J5 and J12 share one wall, so each part's seat is on the same line, WALL_GAP outside
+    the board edge, and each points out of the box (review 1, M-7)."""
+    out = []
+    want = BOARD_H + WALL_GAP
+    for f in b.fps.values():
+        if is_bnc(f):
+            seat = f.y + BNC_SHOULDER
+            outward = all(p.y >= f.y - 1e-6 for p in f.pads) and f.rot % 360 == 0
+        elif f.ref == "J12":
+            seat, outward = f.y + M8_FLANGE, f.rot % 360 == 90
+        else:
+            continue
+        if not outward:
+            out.append(f"{f.ref} does not face the panel")
+        if abs(seat - want) > 0.01:
+            out.append(f"{f.ref} seats at y {seat:.2f}, the wall is at {want}")
+    return out
+
+
+def check_mounting_hole_by_the_bncs(b: Board) -> list[str]:
+    """Review 1, M-6: BNC push-and-twist is carried by a screw in the same corner."""
+    holes = [p for f in b.fps.values() if f.lib.startswith("MountingHole:") for p in f.pads]
+    j = max((f for f in b.fps.values() if is_bnc(f)), key=lambda f: f.x)
+    d = min(math.hypot(h.x - j.x, h.y - j.y) for h in holes)
+    return [f"nearest mounting hole {d:.1f} mm from {j.ref}"] if d > BNC_HOLE_MAX else []
+
+
 def check_no_pad_overlaps_another_parts_pad(b: Board) -> list[str]:
     pads = [(p, bbox(p.poly)) for p in b.pads() if p.layers]
     out = []
@@ -549,7 +636,7 @@ def check_nothing_inside_another_parts_hole(b: Board) -> list[str]:
         for f in b.fps.values():
             if f.ref == h.ref:
                 continue
-            if f.crtyd and bbox_gap(f.crtyd, hb) == 0.0:
+            if f.crtyd and bbox_gap(f.crtyd, hb) == 0.0 and not mated(f.ref, h.ref):
                 out.append(f"{f.ref}'s courtyard over {h.ref} pad {h.num}'s {h.drill} mm hole")
                 continue
             for p in f.pads:
@@ -564,15 +651,15 @@ def check_no_courtyards_overlap(b: Board) -> list[str]:
     for a, c in _pairs(fs, key=lambda f: f.crtyd):
         x = min(a.crtyd[2], c.crtyd[2]) - max(a.crtyd[0], c.crtyd[0])
         y = min(a.crtyd[3], c.crtyd[3]) - max(a.crtyd[1], c.crtyd[1])
-        if x > 1e-3 and y > 1e-3:
+        if x > 1e-3 and y > 1e-3 and not mated(a.ref, c.ref):
             out.append(f"{a.ref} and {c.ref} courtyards overlap")
     return out
 
 
 def check_board_edge(b: Board) -> list[str]:
     """Every pad's copper at least 0.3 mm inside the outline (PCBWay); every courtyard inside
-    it, except J12, whose barrel goes through the panel wall by design -- and only over the
-    panel edge."""
+    it, except J12 and the two BNCs, whose barrels go through the panel wall by design -- and only
+    over the panel edge."""
     x0, y0, x1, y1 = b.edge
     out = []
     for p in b.pads():
@@ -586,7 +673,7 @@ def check_board_edge(b: Board) -> list[str]:
             continue
         c = f.crtyd
         over = [c[0] < x0 - 1e-3, c[1] < y0 - 1e-3, c[2] > x1 + 1e-3, c[3] > y1 + 1e-3]
-        if f.ref == "J12" and over == [False, False, False, True]:
+        if (f.ref == "J12" or is_bnc(f)) and over == [False, False, False, True]:
             continue
         if any(over):
             out.append(f"{f.ref}: courtyard off the board {c}")
@@ -614,7 +701,7 @@ def _bnc_pairs(b: Board):
     """(tie, BNC), found by net: the tie's pad 1 carries a loop's return; the BNC is the one
     whose line (centre pin, through its ferrite and resistor) meets that return at a clamp.
     NT1/J4 and NT2/J5 today."""
-    bncs = [f for f in b.fps.values() if f.lib.startswith("Connector_Coaxial:")]
+    bncs = [f for f in b.fps.values() if is_bnc(f)]
     out = []
     for loop in ("RWD_RTN", "WIT_RTN"):
         tie = next(f for f in b.fps.values() if f.lib.startswith("NetTie:")
@@ -626,29 +713,74 @@ def _bnc_pairs(b: Board):
     return out
 
 
+def _chassis_path(b: Board, start: list[Pad], end: list[Pad]) -> float | None:
+    """The shortest run of connected CHASSIS track from a `start` pad to an `end` pad, bends
+    included (review 1, M-2); None if there is none. Two track ends meet if they coincide."""
+    segs = [(a, c) for a, c, _w, _lay, net in b.segments if net == "CHASSIS"]
+    best: dict[tuple[float, float], float] = {}
+    todo = [(0.0, e) for s in segs for e in s if any(inside(e, p.poly) for p in start)]
+    while todo:
+        todo.sort()
+        d, at = todo.pop(0)
+        if best.get(at, math.inf) <= d:
+            continue
+        best[at] = d
+        if any(inside(at, p.poly) for p in end):
+            return d
+        for a, c in segs:
+            for here, there in ((a, c), (c, a)):
+                if math.hypot(here[0] - at[0], here[1] - at[1]) < 1e-3:
+                    todo.append((d + math.hypot(a[0] - c[0], a[1] - c[1]), there))
+    return None
+
+
 def check_tie_tracks(b: Board) -> list[str]:
     out = []
     for tie, bnc in _bnc_pairs(b):
         p2 = [p for p in tie.pads if p.net == "CHASSIS"]
-        shells = [p for p in bnc.pads if p.num == "2"]
-        ok = False
-        for a, c, w, lay, net in b.segments:
-            if net != "CHASSIS":
-                continue
-            ends = (a, c)
-            on_tie = any(inside(e, p.poly) for e in ends for p in p2)
-            on_shell = any(inside(e, p.poly) for e in ends for p in shells)
-            if on_tie and on_shell:
-                L = math.hypot(c[0] - a[0], c[1] - a[1])
-                if L <= TIE_TRACK_MAX:
-                    ok = True
-                else:
-                    out.append(f"{tie.ref}->{bnc.ref} track {L:.2f} mm > {TIE_TRACK_MAX}")
-        if not ok:
-            out.append(f"{tie.ref}: no CHASSIS track <= {TIE_TRACK_MAX} mm to {bnc.ref}'s shell")
+        L = _chassis_path(b, p2, [p for p in bnc.pads if p.num == "2"])
+        if L is None:
+            out.append(f"{tie.ref}: no CHASSIS track to {bnc.ref}'s shell")
+        elif L > TIE_TRACK_MAX:
+            out.append(f"{tie.ref}->{bnc.ref} track {L:.2f} mm > {TIE_TRACK_MAX}")
         for z in b.zones:
             if z.net == "CHASSIS" and any(poly_dist(p.poly, z.pts) == 0.0 for p in p2):
                 out.append(f"a CHASSIS zone touches {tie.ref} pad 2")
+    return out
+
+
+def check_clamp_anodes_at_the_tie(b: Board) -> list[str]:
+    """Review 1, I-2. A strike returns TVS anode -> tie -> shell, so each clamp's anode stands
+    beside its loop's tie pad. ES-002: short and wide; the width is the router's."""
+    out = []
+    for tie, bnc in _bnc_pairs(b):
+        rtn = [p for p in tie.pads if p.net != "CHASSIS"]
+        loop = rtn[0].net
+        clamps = [f for f in b.fps.values() if re.match(r"(D|TVS)\d", f.ref)
+                  and any(p.net == loop for p in f.pads)]
+        if len(clamps) != 2:
+            out.append(f"{loop}: {len(clamps)} clamps, want the TVS and the BAT54")
+        for f in clamps:
+            g = copper_gap([p for p in f.pads if p.net == loop], rtn)
+            if g > ANODE_TO_TIE_MAX:
+                out.append(f"{f.ref}'s anode is {g:.1f} mm from {tie.ref} (> {ANODE_TO_TIE_MAX})")
+    return out
+
+
+def check_bond_straddles_the_line(b: Board) -> list[str]:
+    """Review 1, I-1. R13 and C22, the only GND-CHASSIS bond, stand across the isolation line with
+    their GND pads on the logic side and their CHASSIS pads inside the CHASSIS island."""
+    out = []
+    bond = [f for f in b.fps.values() if {p.net for p in f.pads} == {"GND", "CHASSIS"}]
+    if len(bond) != 2:
+        out.append(f"GND-CHASSIS parts {[f.ref for f in bond]}, want two")
+    for f in bond:
+        for p in f.pads:
+            x0, y0, x1, y1 = bbox(p.poly)
+            if p.net == "GND" and y1 > CABLE_Y0:
+                out.append(f"{f.ref}: GND pad on the cable side (y {p.y:.2f})")
+            if p.net == "CHASSIS" and not (y0 > CABLE_Y0 and x0 > CABLE_X0):
+                out.append(f"{f.ref}: CHASSIS pad outside the CHASSIS island ({p.x:.2f}, {p.y:.2f})")
     return out
 
 
@@ -709,9 +841,11 @@ def check_coupler_gap(b: Board) -> list[str]:
 def _protection(b: Board):
     """(connector, protection part) pairs, found by net: every diode or TVS with a pad on the
     net each connector's line is clamped on. J4: RWD_IN_PROT; J5: WITNESS_DRV; J8: the
-    sensor rail +5V_ABD; J12: the status link's two isolated lines."""
+    sensor rail +5V_ABD; J12: the status link's two isolated lines; J13: the two
+    panel-button leads."""
     clamp_nets = {"J4": {"RWD_IN_PROT"}, "J5": {"WITNESS_DRV"}, "J8": {"+5V_ABD"},
-                  "J12": {"STATUS_TXD_ISO", "STATUS_VCC_ISO"}}
+                  "J12": {"STATUS_TXD_ISO", "STATUS_VCC_ISO"},
+                  "J13": {"PRIME_PNL", "PURGE_PNL"}}
     for j, nets in clamp_nets.items():
         for f in b.fps.values():
             if re.match(r"(D|TVS)\d", f.ref) and not f.lib.startswith("LED_") \
@@ -727,7 +861,7 @@ def check_clamps_at_connectors(b: Board) -> list[str]:
         d = copper_gap([p for p in f.pads if p.layers], [p for p in b.fps[j].pads if p.layers])
         if d > CLAMP_MAX:
             out.append(f"{f.ref} is {d:.1f} mm from {j} (> {CLAMP_MAX})")
-    for need in ("RWD_IN_PROT", "WITNESS_DRV", "+5V_ABD", "STATUS_TXD_ISO"):
+    for need in ("RWD_IN_PROT", "WITNESS_DRV", "+5V_ABD", "STATUS_TXD_ISO", "PRIME_PNL"):
         if not any(p.net == need for r in seen for p in b.fps[r].pads):
             out.append(f"no clamp found on {need}")
     return out
@@ -736,7 +870,7 @@ def check_clamps_at_connectors(b: Board) -> list[str]:
 def check_no_gnd_via_near_bnc(b: Board) -> list[str]:
     out = []
     for f in b.fps.values():
-        if not f.lib.startswith("Connector_Coaxial:"):
+        if not is_bnc(f):
             continue
         for (x, y), size, net in b.vias:
             if net == "GND" and math.hypot(x - f.x, y - f.y) < GND_VIA_KEEPOUT:
@@ -750,7 +884,7 @@ def cable_side(b: Board):
     every net that reaches a BNC centre pin through its ferrite and resistor)."""
     loop_nets = set()
     for f in b.fps.values():
-        if f.lib.startswith("Connector_Coaxial:"):
+        if is_bnc(f):
             loop_nets |= {p.net for p in f.pads}
     grow = True
     while grow:                     # follow two-pin series parts (FB, R) out from each BNC
@@ -767,12 +901,28 @@ def cable_side(b: Board):
     return bbox(pts), loop_nets
 
 
+def cable_region(b: Board):
+    """From the U6/U9 gap's centre line to the panel, and from the CHASSIS island's left side to
+    the board's right edge (floorplan Sec.3)."""
+    return (CABLE_X0, CABLE_Y0, b.edge[2], b.edge[3])
+
+
 def check_nothing_internal_on_cable_side(b: Board) -> list[str]:
-    region, _ = cable_side(b)
+    """R-L60 and BE-003 (review 1, I-4): every pad, track, via and zone on every layer, not only
+    pads. The region holds CHASSIS and the two loops' own nets, and nothing else. A rule area marks
+    it and juicer.kicad_dru forbids the rest there, so DRC says so while the board is routed."""
+    region = cable_region(b)
+    _, loop_nets = cable_side(b)
+    allowed = loop_nets | {"CHASSIS"}
     out = []
-    for p in b.pads():
-        if p.net in INTERNAL_NETS and bbox_gap(bbox(p.poly), region) == 0.0:
-            out.append(f"{p.ref}.{p.num} ({p.net}) on the cable side")
+    for owner, net, poly in copper_items(b):
+        if net in allowed or not net or net.startswith("unconnected-"):
+            continue
+        if bbox_gap(bbox(poly), region) == 0.0 and poly_dist(poly, rect(*region)) == 0.0:
+            out.append(f"{owner} ({net}) on the cable side")
+    area = [z for z in b.zones if z.name == "cable side"]
+    if len(area) != 1 or bbox(area[0].pts) != region or not set(COPPER) <= area[0].layers:
+        out.append("no 'cable side' rule area over the region on every layer")
     return out
 
 
@@ -954,8 +1104,17 @@ def _moat_openings(b: Board, lay: str) -> list[tuple[float, float]]:
 
 
 def check_moat(b: Board) -> list[str]:
+    """One opening per layer, at the top edge, on every layer (F.Cu too: review 1, I-5). And no
+    F.Cu pour drawn across the moat: F.Cu's pours are local to one side (floorplan Sec.3), so
+    one that spans it is a mistake even where the rule areas would cut it."""
     out = []
-    for lay in ("In1.Cu", "In2.Cu", "B.Cu"):
+    for z in b.zones:
+        if z.net and "F.Cu" in z.layers:
+            x0, y0, x1, y1 = MOTOR_CORNER
+            probe = [(x, y) for x in range(2, 186, 4) for y in range(2, 140, 4) if inside((x, y), z.pts)]
+            if len({x < x1 and y < y1 for x, y in probe}) == 2:
+                out.append(f"F.Cu: a {z.net} pour spans the motor corner's moat")
+    for lay in COPPER:
         runs = _moat_openings(b, lay)
         if len(runs) != 1:
             out.append(f"{lay}: {len(runs)} openings in the moat, want exactly one")
@@ -1077,10 +1236,11 @@ def check_pack_nodes(b: Board) -> list[str]:
         dk = [p for p in d.pads if p.net == pack]
         vin = b.pad(ctrl.ref, "7")
         drain = [p for p in fet.pads if p.net == pack]
-        for what, pads in (("VIN pin", vin), (f"{fet.ref} drain", drain)):
+        for what, pads, most in ((f"{ctrl.ref} VIN pin", vin, PACK_VIN_MAX),
+                                 (f"{fet.ref} drain", drain, PACK_DRAIN_MAX)):
             g = copper_gap(dk, pads)
-            if g > PACK_NODE_MAX:
-                out.append(f"{d.ref} is {g:.1f} mm from {ctrl.ref if 'VIN' in what else ''} {what}")
+            if g > most:
+                out.append(f"{d.ref} is {g:.1f} mm from {what} (> {most})")
         g = copper_gap([p for p in r.pads if p.net == f"{pack}_GATE"], b.pad(ctrl.ref, "8"))
         if g > GATE_R_MAX:
             out.append(f"{r.ref} is {g:.1f} mm from {ctrl.ref}'s GATE pin (> {GATE_R_MAX})")
@@ -1100,6 +1260,82 @@ def check_kelvin_placement(b: Board) -> list[str]:
             g = copper_gap(b.pad(ctrl.ref, pin), pads)
             if g > KELVIN_MAX:
                 out.append(f"{ctrl.ref} pin {pin} is {g:.1f} mm from {fet.ref}'s {name}")
+    return out
+
+
+def check_surge_return_to_the_header(b: Board) -> list[str]:
+    """Review 1, M-3: D2/D3 return a lead's surge to the pack header it came in on. Their anode's
+    distance to that header's GND pin is recorded and held."""
+    out = []
+    for pack in ("PACK_A", "PACK_B"):
+        g = _surge_return(b, pack)
+        if g > SURGE_RETURN_MAX:
+            out.append(f"{pack}: Schottky GND pad {g:.1f} mm from its header's GND pin")
+    return out
+
+
+def _surge_return(b: Board, pack: str) -> float:
+    _, _, d, _ = _pack(b, pack)
+    j = next(f for f in b.fps.values() if f.ref.startswith("J") and any(p.net == f"{pack}_IN" for p in f.pads))
+    return copper_gap([p for p in d.pads if p.net == "GND"], [p for p in j.pads if p.net == "GND"])
+
+
+# --- The clocks, and the two long runs the first draft had -------------------------------------
+def tree(b: Board, net: str) -> float:
+    """The least wire that can join a net's pads (minimum spanning tree, pad centre to centre).
+    A routed net is at least the Steiner tree, which is never under 0.866 of this."""
+    pts = [(p.x, p.y) for p in b.on_net(net)]
+    assert len(pts) > 1, f"{net}: {len(pts)} pads"
+    joined, rest, total = [pts[0]], pts[1:], 0.0
+    while rest:
+        d, i = min((math.hypot(q[0] - a[0], q[1] - a[1]), i) for i, q in enumerate(rest) for a in joined)
+        total += d
+        joined.append(rest.pop(i))
+    return total
+
+
+def check_step_clock(b: Board) -> list[str]:
+    """Spec Sec.7.5 CK-002 (each step-clock net under 100 mm) and CK-003 (none within 10 mm of a
+    BNC), as far as a placement decides them (review 1, I-3)."""
+    out = []
+    for net in STEP_NETS:
+        L = tree(b, net)
+        if L >= CK002_MAX:
+            out.append(f"{net}: at least {L:.0f} mm between its pads (CK-002: < {CK002_MAX:.0f})")
+    for net in (*STEP_NETS, *OSC_NETS):
+        for p in b.on_net(net):
+            for j in b.fps.values():
+                if is_bnc(j) and bbox_gap(bbox(p.poly), j.crtyd) < CK003_MIN:
+                    out.append(f"{p.ref}.{p.num} ({net}) within {CK003_MIN} mm of {j.ref} (CK-003)")
+    return out
+
+
+def check_crystal_at_its_oscillator(b: Board) -> list[str]:
+    """Y1, its two load capacitors and its two resistors against U10's pins 10 and 11."""
+    u = next(f for f in b.fps.values() if f.ref.startswith("U") and any(p.net == "OSC_IN" for p in f.pads))
+    out = []
+    for net in OSC_NETS[:2]:
+        pin = [p for p in u.pads if p.net == net]
+        for p in b.on_net(net):
+            g = copper_gap([p], pin)
+            if p.ref != u.ref and g > OSC_PART_MAX:
+                out.append(f"{p.ref}.{p.num} ({net}) is {g:.1f} mm from {u.ref}.{pin[0].num}")
+    for net in OSC_NETS:
+        if tree(b, net) > OSC_NET_MAX:
+            out.append(f"{net}: {tree(b, net):.1f} mm between its pads (> {OSC_NET_MAX})")
+    return out
+
+
+def check_long_runs(b: Board) -> list[str]:
+    """Review 1, M-4 and M-5: the sensor rail's switch beside its regulator, and the sixteen
+    preset lines short."""
+    out = []
+    if tree(b, "LDO3_IN") > LDO3_IN_MAX:
+        out.append(f"LDO3_IN: {tree(b, 'LDO3_IN'):.0f} mm (> {LDO3_IN_MAX})")
+    for i in range(16):
+        L = tree(b, f"DIP_BIT{i}")
+        if L > DIP_NET_MAX:
+            out.append(f"DIP_BIT{i}: {L:.0f} mm (> {DIP_NET_MAX})")
     return out
 
 
@@ -1130,7 +1366,7 @@ def check_test_points(b: Board) -> list[str]:
             if g < TP_TALL_CLEAR:
                 out.append(f"{f.ref} ({f.lib.split(':')[0]}) {g:.1f} mm from {tp.ref}")
         for f in b.fps.values():
-            if f.lib.startswith("Connector_Coaxial:"):
+            if is_bnc(f):
                 g = math.hypot(f.x - tp.x, f.y - tp.y)
                 if g < TP_FROM_CABLE:
                     out.append(f"{tp.ref} is {g:.1f} mm from {f.ref}")
@@ -1178,8 +1414,13 @@ CHECKS = [
     check_no_pad_overlaps_another_parts_pad,
     check_nothing_inside_another_parts_hole,
     check_no_courtyards_overlap,
+    check_pass_devices_sit_on_their_heatsinks,
+    check_panel_connectors_seat_on_one_wall,
+    check_mounting_hole_by_the_bncs,
     check_board_edge,
     check_tie_tracks,
+    check_clamp_anodes_at_the_tie,
+    check_bond_straddles_the_line,
     check_coupler_gap,
     check_clamps_at_connectors,
     check_no_gnd_via_near_bnc,
@@ -1193,6 +1434,10 @@ CHECKS = [
     check_every_ic_has_its_own_bypass,
     check_pack_nodes,
     check_kelvin_placement,
+    check_surge_return_to_the_header,
+    check_step_clock,
+    check_crystal_at_its_oscillator,
+    check_long_runs,
     check_test_points,
     check_motor_and_sensor_headers_apart,
 ]
@@ -1228,7 +1473,7 @@ def _breakers():
         return moved(t, tvs.ref, tvs.x - 30.0, tvs.y - 40.0)
 
     def gnd_via_at_bnc(t):
-        j = next(f for f in _real().fps.values() if f.lib.startswith("Connector_Coaxial:"))
+        j = next(f for f in _real().fps.values() if is_bnc(f))
         return with_via(t, j.x - 6.0, j.y - 6.0, "GND")
 
     def gnd_part_on_cable_side(t):
@@ -1342,6 +1587,50 @@ def _breakers():
         _, _, _, r = _pack(_real(), "PACK_A")
         return moved(t, r.ref, r.x, r.y + 12.0)
 
+    def at_rot(ref, add):
+        def turn(t):
+            f = _real().fps[ref]
+            return moved(t, ref, f.x, f.y, (f.rot + add) % 360)
+        turn.__name__ = f"{ref}_turned_{add}"
+        return turn
+
+    def to(ref, x, y):
+        def go(t):
+            return moved(t, ref, x, y)
+        go.__name__ = f"{ref}_to_{x}_{y}"
+        return go
+
+    def swapped(p, q):
+        def go(t):
+            a, c = _real().fps[p], _real().fps[q]
+            return moved(moved(t, p, c.x, c.y, c.rot), q, a.x, a.y, a.rot)
+        go.__name__ = f"{p}_{q}_swapped"
+        return go
+
+    def gnd_via(x, y):
+        def go(t):
+            return with_via(t, x, y, "GND")
+        go.__name__ = f"gnd_via_{x}_{y}"
+        return go
+
+    def gnd_track_on_cable_side(t):
+        seg = (f'\t(segment\n\t\t(start 126 100)\n\t\t(end 126 117)\n\t\t(width 0.3)\n'
+               f'\t\t(layer "B.Cu")\n\t\t(net {_net_no(t, "+5V")})\n\t)\n')
+        i = t.rindex(")")
+        return t[:i] + seg + t[i:]
+
+    def gnd_plane_under_cable_side(t):
+        return with_zone(t, rect(130, 116, 185, 140), "GND", ("In1.Cu", "In2.Cu"))
+
+    def fcu_pour_over_moat(t):
+        return with_zone(t, rect(1, 1, 120, 62), "GND")
+
+    def moat_open_on_fcu(t):
+        new, n = re.subn(r'\(layers "F.Cu" ("In1.Cu" "In2.Cu" "B.Cu"\)(?:\n\t\t[^\n]*){1,2}\n\t\t\(name "motor-corner moat)',
+                         r"(layers \1", t)
+        assert n == 2, n
+        return new
+
     def no_silk_label(t):
         return t.replace("MOTOR J7", "MOTOR", 1)
 
@@ -1351,6 +1640,36 @@ def _breakers():
         (check_no_pad_overlaps_another_parts_pad, part_on_part),
         (check_nothing_inside_another_parts_hole, part_in_hole),
         (check_no_courtyards_overlap, courtyard_on_courtyard),
+        (check_pass_devices_sit_on_their_heatsinks, swapped("Q12", "Q19")),
+        (check_pass_devices_sit_on_their_heatsinks, to("Q12", 24.46, 18.3)),    # the first draft's
+        (check_pass_devices_sit_on_their_heatsinks, at_rot("Q19", 180)),
+        (check_no_courtyards_overlap, swapped("Q12", "Q19")),    # the exemption is for the pair only
+        (check_nothing_inside_another_parts_hole, swapped("Q12", "Q19")),
+        (check_panel_connectors_seat_on_one_wall, to("J4", 167.0, 127.0)),
+        (check_panel_connectors_seat_on_one_wall, at_rot("J12", 180)),
+        (check_mounting_hole_by_the_bncs, to("H5", 100.0, 70.0)),
+        (check_clamp_anodes_at_the_tie, at_rot("TVS1", 180)),
+        (check_clamp_anodes_at_the_tie, at_rot("NT1", 180)),
+        (check_clamp_anodes_at_the_tie, to("D5", 133.0, 120.0)),
+        (check_bond_straddles_the_line, at_rot("R13", 180)),
+        (check_bond_straddles_the_line, at_rot("C22", 180)),
+        (check_bond_straddles_the_line, to("R13", 119.0, 114.5)),
+        (check_nothing_internal_on_cable_side, gnd_via(175.0, 120.0)),
+        (check_nothing_internal_on_cable_side, gnd_via(147.0, 119.5)),
+        (check_nothing_internal_on_cable_side, gnd_track_on_cable_side),
+        (check_nothing_internal_on_cable_side, gnd_plane_under_cable_side),
+        (check_nothing_internal_on_cable_side, lambda t: without_zone(t, "cable side")),
+        (check_moat, fcu_pour_over_moat),
+        (check_moat, moat_open_on_fcu),
+        (check_kelvin_placement, at_rot("Q2", 180)),
+        (check_pack_nodes, at_rot("Q2", 180)),
+        (check_surge_return_to_the_header, at_rot("D2", 180)),
+        (check_step_clock, to("U41", 40.0, 110.0)),
+        (check_step_clock, to("U10", 167.0, 112.0)),
+        (check_crystal_at_its_oscillator, to("Y1", 105.0, 120.0)),
+        (check_crystal_at_its_oscillator, to("C33", 130.0, 80.0)),
+        (check_long_runs, to("Q3", 123.9, 28.7)),
+        (check_long_runs, to("SW2", 20.0, 112.0)),
         (check_board_edge, off_the_edge),
         (check_tie_tracks, nt1_far),
         (check_tie_tracks, no_tie_track),
@@ -1393,6 +1712,103 @@ def test_every_check_has_a_negative_control():
     assert {c for c, _ in BREAKERS} == set(CHECKS)
 
 
+def test_a_tie_track_may_bend():
+    """Review 1, M-2: the rule is the length of the run, not its shape."""
+    b = _real()
+    text = PCB.read_text()
+    (a, c, *_), = [s for s in b.segments if inside(s[0], b.fps["NT1"].pads[0].poly)
+                   or inside(s[0], b.fps["NT1"].pads[1].poly)]
+    old = re.search(rf"\t\(segment\n\t\t\(start {a[0]:g} {a[1]:g}\)\n\t\t\(end {c[0]:g} {c[1]:g}\)"
+                    r"(?:\n\t\t[^\n]*)+\n\t\)\n", text).group(0)
+
+    def bent(dx):
+        mid = f"{a[0] + dx:g} {(a[1] + c[1]) / 2:g}"
+        return text.replace(old, old.replace(f"(end {c[0]:g} {c[1]:g})", f"(end {mid})")
+                            + old.replace(f"(start {a[0]:g} {a[1]:g})", f"(start {mid})"))
+    assert check_tie_tracks(parse(bent(0.5))) == []
+    assert check_tie_tracks(parse(bent(3.0)))            # too long once bent
+    assert check_tie_tracks(parse(text.replace(old, old.replace(f"(end {c[0]:g} {c[1]:g})",
+                                                                f"(end {a[0]:g} {a[1] + 1:g})"))))
+
+
+def test_the_board_carries_the_netlist():
+    """Review 1, M-9. Every part of juicer.net is on the board once, with its footprint and value,
+    and every pad is on the netlist's net. The only parts the netlist lacks are board-only: the
+    fiducials and the mounting holes. This outlives the generator."""
+    root = sexpr(NETLIST.read_text())
+    want = {kid(c, "ref")[1]: (kid(c, "footprint")[1], kid(c, "value")[1])
+            for c in kids(kid(root, "components"), "comp")}
+    pin_net = {(kid(n, "ref")[1], kid(n, "pin")[1]): kid(net, "name")[1]
+               for net in kids(kid(root, "nets"), "net") for n in kids(net, "node")}
+    assert parity(parse(PCB.read_text()), want, pin_net) == []
+    for name, broken in {
+            "a pad on the wrong net": PCB.read_text().replace(f'"PRIME_PNL")', '"PURGE_PNL")', 2),
+            "a part missing": (lambda t: t[:_fp_span(t, "R13")[0]] + t[_fp_span(t, "R13")[1]:])(PCB.read_text()),
+            "a part too many": PCB.read_text().replace('"Reference" "FID1"', '"Reference" "R999"', 1),
+    }.items():
+        assert parity(parse(broken), want, pin_net), name
+
+
+def parity(b: Board, want, pin_net) -> list[str]:
+    extra = {r for r in b.fps if r not in want}
+    out = [f"not in the netlist: {sorted(x for x in extra if not re.match(r'(FID|H)[0-9]+$', x))}"
+           ] if any(not re.match(r"(FID|H)[0-9]+$", x) for x in extra) else []
+    for ref, (footprint, _value) in want.items():
+        if ref not in b.fps:
+            out.append(f"{ref} is not on the board")
+            continue
+        f = b.fps[ref]
+        if f.lib != footprint:
+            out.append(f"{ref}: {f.lib}, netlist says {footprint}")
+        for p in f.pads:
+            if p.num and p.net != pin_net.get((ref, p.num), ""):
+                out.append(f"{ref}.{p.num}: {p.net!r}, netlist says {pin_net.get((ref, p.num))!r}")
+        missing = {n for r, n in pin_net if r == ref} - {p.num for p in f.pads}
+        if missing:
+            out.append(f"{ref}: no pad for pins {sorted(missing)}")
+    return out
+
+
+def _drc_errors(tmp_path, text: str) -> list[tuple[str, str]]:
+    """KiCad's own DRC, with the project's rules, on a copy of the board. It sees a pour only once
+    the pour is filled."""
+    for f in PCB.parent.glob("juicer.kicad_*"):
+        if f.suffix in (".kicad_pro", ".kicad_dru"):
+            shutil.copy(f, tmp_path / f.name)
+    shutil.copy(PCB.parent / "fp-lib-table", tmp_path / "fp-lib-table")
+    (tmp_path / "juicer.kicad_pcb").write_text(text)
+    out = tmp_path / "drc.json"
+    subprocess.run(["kicad-cli", "pcb", "drc", "--refill-zones", "--severity-error", "--format", "json", "-o", str(out),
+                    str(tmp_path / "juicer.kicad_pcb")], check=True, capture_output=True)
+    return [(v["type"], v["description"] + " | " + " | ".join(i["description"] for i in v["items"]))
+            for v in json.loads(out.read_text())["violations"]]
+
+
+@pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed")
+def test_drc_enforces_the_cable_side_and_exempts_only_the_mated_pairs(tmp_path):
+    """The rules in juicer.kicad_dru work in KiCad itself, not only in this file: they are what
+    the owner sees while routing."""
+    text = PCB.read_text()
+
+    def errors(name, t):
+        d = tmp_path / name
+        d.mkdir()
+        return _drc_errors(d, t)
+    assert errors("real", text) == []
+    # On bare laminate: KiCad gives a via that lands on a pad the pad's net when it loads the file.
+    got = errors("via", with_via(text, 152.0, 122.0, "GND"))
+    assert any(k == "items_not_allowed" and "cable side" in d for k, d in got), got
+    got = errors("plane", with_zone(text, rect(130, 116, 184, 139), "GND", ("In1.Cu", "In2.Cu")))
+    assert any(k == "items_not_allowed" and "cable side" in d for k, d in got), got
+    got = errors("track", text[:text.rindex(")")] + (
+        f'\t(segment\n\t\t(start 126 108)\n\t\t(end 126 119)\n\t\t(width 0.3)\n\t\t(layer "B.Cu")\n'
+        f'\t\t(net {_net_no(text, "GND")})\n\t)\n') + ")\n")
+    assert any(k == "items_not_allowed" and "cable side" in d for k, d in got), got
+    a, c = _real().fps["Q12"], _real().fps["Q19"]
+    got = errors("swap", moved(moved(text, "Q12", c.x, c.y), "Q19", a.x, a.y))
+    assert {k for k, _ in got} >= {"courtyards_overlap", "pth_inside_courtyard"}, got
+
+
 def test_dru_carries_pcbway_minimums():
     """The fab's floor is in the board's own DRC rules, so a route below it fails DRC."""
     dru = DRU.read_text()
@@ -1420,16 +1836,27 @@ def measurements(b: Board) -> dict[str, float]:
         dk = [p for p in d.pads if p.net == pack]
         m[f"{d.ref}->{ctrl.ref}.7"] = copper_gap(dk, b.pad(ctrl.ref, "7"))
         m[f"{d.ref}->{fet.ref} drain"] = copper_gap(dk, [p for p in fet.pads if p.net == pack])
+        m[f"{d.ref} GND->header GND"] = _surge_return(b, pack)
         m[f"{r.ref}->{ctrl.ref}.8"] = copper_gap([p for p in r.pads if p.net == f"{pack}_GATE"],
                                                  b.pad(ctrl.ref, "8"))
         m[f"{ctrl.ref}.7->{fet.ref} drain"] = copper_gap(b.pad(ctrl.ref, "7"),
                                                          [p for p in fet.pads if p.net == pack])
         m[f"{ctrl.ref}.6->{fet.ref} source"] = copper_gap(b.pad(ctrl.ref, "6"),
                                                           [p for p in fet.pads if p.net == "VCELL"])
+    for net in (*STEP_NETS, *OSC_NETS, "LDO3_IN"):
+        m[f"{net} pad tree"] = tree(b, net)
+    m["DIP_BIT pad tree (longest)"] = max(tree(b, f"DIP_BIT{i}") for i in range(16))
+    for tie, _ in _bnc_pairs(b):
+        rtn = [p for p in tie.pads if p.net != "CHASSIS"]
+        for f in b.fps.values():
+            if re.match(r"(D|TVS)\d", f.ref) and any(p.net == rtn[0].net for p in f.pads):
+                m[f"{f.ref} anode->{tie.ref}"] = copper_gap([p for p in f.pads if p.net == rtn[0].net], rtn)
+    for q, hs in MATED.items():
+        m[f"{q} tab->{hs} web"] = b.fps[q].y - b.fps[hs].y - TAB_TO_LEAD - HS_WEB_FACE
     tp1, tp2 = _test_points(b)
     m["TP1-TP2"] = math.hypot(tp1.x - tp2.x, tp1.y - tp2.y)
     m["TP1->nearest BNC"] = min(math.hypot(f.x - tp1.x, f.y - tp1.y) for f in b.fps.values()
-                                if f.lib.startswith("Connector_Coaxial:"))
+                                if is_bnc(f))
     r = next(f for f in b.fps.values() if {p.net for p in f.pads} == {"TP_BENCH", "TP_BENCH_MCU"})
     m[f"{r.ref}->MCU pad"] = copper_gap([p for p in r.pads if p.net == "TP_BENCH_MCU"],
                                         [p for p in b.on_net("TP_BENCH_MCU") if p.ref != r.ref])
@@ -1437,7 +1864,7 @@ def measurements(b: Board) -> dict[str, float]:
         z = next(z for z in b.zones if z.name.startswith(f"{f.ref} isolation gap"))
         x0, y0, x1, y1 = bbox(z.pts)
         m[f"{f.ref} gap rule area, across the barrier"] = min(x1 - x0, y1 - y0)
-    for lay in ("In1.Cu", "In2.Cu", "B.Cu"):
+    for lay in COPPER:
         (a, c), = _moat_openings(b, lay)
         m[f"moat opening {lay}"] = c - a
     return m

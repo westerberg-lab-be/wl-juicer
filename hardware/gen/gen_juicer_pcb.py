@@ -13,7 +13,8 @@ WHERE THE PARTS AND NETS COME FROM. The committed schematic's own export,
 hardware/juicer/juicer.net (`kicad-cli sch export netlist`), read with the parser Task 10 wrote
 (check_juicer_netlist.py): every on-board part, its footprint, its sheet path and every pad's
 net. Nothing is retyped. The netlist cannot see the off-board parts (BT1, BT2, FL1-FL4;
-docs/learnings.md): their connectors are placed (J1, J3), and where the parts themselves go is
+docs/learnings.md), nor the panel switches SW1, SW8 and SW9: their connectors are placed (J1, J3,
+J13, J14), and where the parts themselves go is
 drawn on User.Drawings and recorded in floorplan.md.
 
 HOW THE BOARD IS WRITTEN. KiCad 10's own Python (pcbnew) is not importable from this
@@ -27,7 +28,9 @@ THE PLACEMENT, IN THREE KINDS.
      on their walls, the two BNC loops and their ties, the optocouplers on the copper gap, the
      status isolator's island, the battery path, the motor-drive corner, the MCU and the test
      points, the timing parts kept away from the heatsinks.
-  2. ICs packed into their sheet's region, row by row in the order the schematic draws them.
+  2. The 14- and 16-pin logic packages on a regular grid of slots, assigned by a seeded annealing
+     run that minimises total net length, the step-clock nets weighted most (`assign_logic`);
+     other ICs packed into their sheet's region, row by row.
   3. Every remaining passive placed at the nearest free spot to the pad it shares a net with
      (a decoupling capacitor at its IC's supply pin, a pull-up at its input).
 All three avoid each other's courtyards by construction (`Placer`), and the tests check the
@@ -39,6 +42,7 @@ working assumption and what must be re-checked once an enclosure is picked.
 from __future__ import annotations
 
 import math
+import random
 import re
 import sys
 from collections import defaultdict
@@ -107,9 +111,17 @@ BRIDGE = (0.0, 9.0)                     # the one join: the moat's vertical leg 
 
 # Panel-side regions.
 Y_PANEL = H                             # the panel wall
-BNC_Y = H - 8.0                         # BNC centres, 8 mm in from the panel edge
+# The wall's inner face. J4, J5 and J12 all seat against it, so each has the same board-edge-to-
+# wall distance, WALL_GAP: the BNCs' shoulder is BNC_SHOULDER_Y in front of the centre pin
+# (gen_wl_juicer_footprints.py; measure a sample) and the M8's flange J12_FLANGE in front of pad 1's row.
+WALL_GAP = 0.5
+WALL_Y = H + WALL_GAP
+BNC_SHOULDER_Y = 12.29
+J12_FLANGE = 7.8
+BNC_Y = round(WALL_Y - BNC_SHOULDER_Y, 3)       # the BNCs' centre pins
 J4_X, J5_X = W - 18.0, W - 44.0         # reward in, witness out, 26 mm apart
-GAP_Y = BNC_Y - 17.5                    # the U6/U9 copper gap's centre line (horizontal)
+GAP_Y = 114.5                           # the U6/U9 copper gap's centre line (horizontal)
+CABLE_X0 = 122.0                        # the CHASSIS island's left side: it takes in R13 and C22
 GAP_HALF = 1.0                          # the gap band is GAP_Y +- 1.0 (>= 1.0 mm wide; R-L60)
 J12_X = 74.0                            # the M8's pad 1; the island is around it
 
@@ -300,13 +312,15 @@ class Placer:
             return False
         return not self.hits(b, gap)
 
-    def put(self, ref, x, y, rot=0.0, *, check=True, box=None):
+    def put(self, ref, x, y, rot=0.0, *, check=True, box=None, mated=None):
+        """`mated`: the one part this one is bolted to, whose courtyard it may enter."""
         assert ref in self.comps, f"{ref}: not in the netlist"
         assert ref not in self.at, f"{ref}: placed twice"
         x, y = round(x, 3), round(y, 3)
         b = box or self.box(ref, x, y, rot)
         if check:
-            assert self.free(b), f"{ref} at ({x}, {y}, {rot}) overlaps {sorted(self.hits(b))}"
+            hit = self.hits(b) - {mated}
+            assert not hit, f"{ref} at ({x}, {y}, {rot}) overlaps {sorted(hit)}"
             assert EDGE - 1e-6 <= b[0] and b[2] <= W - EDGE + 1e-6 and \
                 EDGE - 1e-6 <= b[1] and b[3] <= H - EDGE + 1e-6, f"{ref}: off the board {b}"
         self.at[ref] = (x, y, rot)
@@ -436,10 +450,23 @@ def segment(board: K.Board, a, b, width: float, layer: str, net: str) -> str:
 # The placement.
 # ---------------------------------------------------------------------------------------------
 TO220 = ("Q8", "Q9", "Q10", "Q11", "Q15", "Q16", "Q17", "Q18")
-MOUNT_HOLES = {"H1": (4.5, 4.5), "H2": (W - 4.5, 4.5), "H3": (4.5, H - 4.5), "H4": (W - 4.5, 70.0)}
+MOUNT_HOLES = {"H1": (4.5, 4.5), "H2": (W - 4.5, 4.5), "H3": (4.5, H - 4.5), "H4": (W - 4.5, 70.0),
+               # beside J4: BNC push-and-twist lands on this corner (review 1, M-6)
+               "H5": (W - 4.5, H - 4.5)}
 # Three global fiducials on F.Cu for PCBWay's assembled board (kicad-happy:kicad FD-001: an SMT
 # line wants three, non-collinear, near the corners). 1 mm copper, 2 mm mask opening.
 FIDUCIALS = {"FID1": (W - 4.5, 12.0), "FID2": (4.5, H - 12.0), "FID3": (100.0, H - 4.0)}
+
+
+# Q12 on HS1, Q19 on HS2 (review 1, C-1). The stack from the heatsink's web outwards: the web's
+# face is 0.785 mm below the footprint's centre line (Boyd 531002's extrusion, the stock
+# footprint's outline), the Sil-Pad 900S is 0.23 mm, and the lead row stands J(1) = 2.41-2.92 mm
+# in front of the tab's back (Vishay TO-220AB, doc 66542; its middle is used, and the leads
+# take up the +-0.26 mm). KiCad's TO-220 outline draws 3.15 mm there, so its tab overlaps the web
+# by 0.25 mm on F.Fab; the part does not.
+WEB_FACE = 0.785
+SIL_PAD = 0.23
+TAB_TO_LEAD = (2.41 + 2.92) / 2
 
 
 def place_all(comps: dict[str, Comp]) -> tuple[Placer, dict]:
@@ -457,9 +484,8 @@ def place_all(comps: dict[str, Comp]) -> tuple[Placer, dict]:
     hs_y = 7.6
     for hs, q, cx in (("HS1", "Q12", 27.0), ("HS2", "Q19", 64.0)):
         P.put(hs, cx, hs_y, 0)
-        # TO-220 vertical: tab (and its hole on the heatsink) on the local -y side, so the tab
-        # faces the heatsink above it; pins 1-3 left to right.
-        P.put(q, cx - 2.54, hs_y + 7.0 + 3.4 + 0.3, 0)
+        # TO-220 vertical: the tab on the local -y side, flat on the web between the fins.
+        P.put(q, cx - 2.54, hs_y + WEB_FACE + SIL_PAD + TAB_TO_LEAD, 0, mated=hs)
     for qs, cx in ((("Q8", "Q9", "Q10", "Q11"), 27.0), (("Q15", "Q16", "Q17", "Q18"), 64.0)):
         for i, q in enumerate(qs):
             P.put(q, cx - 13.5 + i * 9.0, 32.2, 90)
@@ -485,30 +511,32 @@ def place_all(comps: dict[str, Comp]) -> tuple[Placer, dict]:
     pack("J1", "F2", "D2", "U4", "Q2", "R15", 108.0)
     pack("J3", "F3", "D3", "U5", "Q5", "R16", 140.0)
     P.put("Q1", W - 25.0, 17.0, 0)                      # VCELL -> VBAT switch
-    P.put_edge("SW1", "top", W - 25.0, 0)                         # power switch on the top edge
 
     # ---------------- Panel: BNC loops (bottom right), R-L60 / ES-001 / ES-002 ----------------
-    def bnc(j, nt, fb, rs, tvs, clamp, rled, opto, opto_rot, xb, mirror):
-        s = -1 if mirror else 1
-        P.put(j, xb, BNC_Y, 0)
-        # The tie's CHASSIS pad (2) sits straight above one of the BNC's shell pads, outside its
-        # courtyard; its RTN pad (1) points away from the BNC.
-        P.put(nt, xb - s * 3.175 - s * 2.0, BNC_Y - 6.9, 0 if not mirror else 180)
-        row = BNC_Y - 7.6
-        P.put(fb, xb + s * 0.9, row, 90)
-        P.put(rs, xb + s * 3.6, row, 90)
-        P.put(tvs, xb + s * 6.5, row, 90)
-        P.put(clamp, xb + s * 10.4, row, 0)
-        P.put(opto, xb + s * 2.0, GAP_Y, opto_rot)
-        P.put(rled, xb + s * 6.5, BNC_Y - 12.0, 90) if rled else None
-    bnc("J4", "NT1", "FB1", "R17", "TVS1", "D4", "R18", "U6", 90, J4_X, mirror=False)
-    bnc("J5", "NT2", "FB2", "R23", "TVS2", "D5", None, "U9", 270, J5_X, mirror=False)
-    # The single GND-CHASSIS bond (spec Sec.7.2): across the split line, left of the BNC island.
-    P.put("R13", J5_X - 17.0, GAP_Y, 90)
-    P.put("C22", J5_X - 13.0, GAP_Y, 90)
+    # From the BNC inwards, above its body: the ferrite over the centre pin, the series resistor,
+    # then the TVS and the BAT54 across the line and the loop's return. The net tie stands over
+    # the BNC's ground pin (2.54 mm right of centre), CHASSIS pad first, so that a strike's path is
+    # TVS anode -> tie -> shell, a few mm long and crossing nothing (review 1, I-2).
+    def bnc(j, nt, fb, fb_rot, rs, rs_rot, tvs, clamp, rled, opto, opto_rot, xb):
+        P.put(j, xb, BNC_Y, 0, check=False)     # the barrel overhangs the edge by design
+        P.boxes[j] = (P.boxes[j][0], P.boxes[j][1], P.boxes[j][2], H)
+        P.put(nt, xb + 4.54, 124.05, 180)
+        P.put(fb, xb - 0.4, 123.5, fb_rot)
+        P.put(rs, xb + 0.5, 120.9, rs_rot)
+        P.put(tvs, xb + 4.0, 121.2, 0)
+        P.put(clamp, xb + 7.9, 121.0, 180)
+        P.put(opto, xb + 2.0, GAP_Y, opto_rot)
+        if rled:
+            P.put(rled, xb + 6.9, 118.2, 180)
+    bnc("J4", "NT1", "FB1", 90, "R17", 0, "TVS1", "D4", "R18", "U6", 90, J4_X)
+    bnc("J5", "NT2", "FB2", 270, "R23", 180, "TVS2", "D5", None, "U9", 270, J5_X)
+    # The single GND-CHASSIS bond (spec Sec.7.2), across the split line at the island's left end:
+    # GND pads up, on the logic side; CHASSIS pads down, in the island.
+    P.put("R13", J5_X - 17.0, GAP_Y, 270)
+    P.put("C22", J5_X - 13.0, GAP_Y, 270)
 
     # ---------------- Status link island (bottom middle), ISO-KO ----------------
-    j12y = Y_PANEL - 7.8                 # the footprint's body step (Fab x = -7.8) on the edge
+    j12y = WALL_Y - J12_FLANGE           # its flange (Fab x = -7.8) seats on the wall
     P.put("J12", J12_X, j12y, 90, check=False)   # its barrel overhangs the edge by design
     P.boxes["J12"] = (J12_X - 7.5, j12y - 3.45, J12_X + 11.0, H)
     u57x, u57y = J12_X + 1.75, j12y - 15.5
@@ -534,6 +562,36 @@ def place_all(comps: dict[str, Comp]) -> tuple[Placer, dict]:
     P.put_edge("J9", "left", 104.0, 0)           # float switch
     P.put("J10", 9.0, 104.0, 0)                 # air-sensor bypass link
     P.put("U3", 30.0, 82.0, 0)                  # +5V_ABD_PRE LDO beside the sensor rail
+    # Its switch Q3 and level shifter Q4 beside it, so LDO3_IN stays short (review 1, M-4).
+    left = (EDGE, MOTOR[3] + MOAT_W, 60.0, 110.0)
+    P.near("Q3", *P.pad("U3", "2"), left, rots=(0.0, 90.0, 180.0, 270.0), pad="3")
+    P.near("Q4", *P.pad("Q3", "1"), left)
+
+    # ---------------- The preset DIP switches, against the counters they load (M-5) -------
+    P.put("SW2", 96.9, 97.2, 0)
+    P.put("SW3", 108.5, 97.2, 0)
+
+    # ---------------- Panel leads, bottom middle: PRIME/PURGE and power ----------------
+    P.put("J13", 99.5, 123.0, 0)
+    P.put("J14", 110.9, 123.0, 0)
+    P.near("D12", *P.pad("J13", "1"), (95.0, 94.0, CABLE_X0, 130.0))
+    for r, (j, pin) in {"R117": ("J13", "1"), "R118": ("J13", "3"), "R119": ("J14", "3"),
+                        "R120": ("J14", "2")}.items():
+        P.near(r, *P.pad(j, pin), (95.0, 94.0, CABLE_X0, H - EDGE))
+    # Q1's soft-start at its gate, not at the far end of the PWR_SW run.
+    for r in ("R14", "C29", "C30"):
+        P.near(r, *P.pad("Q1", "4"), (W - 45.0, EDGE, W - EDGE, 27.0))
+
+    # ---------------- The step clock: U10 and its crystal (review 1, I-3) ----------------
+    # OSC_OUT and OSC_IN are pins 10 and 11, on the right; everything on those two nets stands
+    # against them, the crystal last.
+    P.put("U10", 113.0, 60.5, 0)
+    osc = (116.0, 50.0, 136.0, 72.0)
+    P.near("R25", *P.pad("U10", "11"), osc, rots=(90.0, 270.0))
+    P.near("C33", *P.pad("U10", "11"), osc, rots=(0.0, 180.0), pad="1")
+    P.near("C34", *P.pad("U10", "10"), osc, rots=(0.0, 180.0), pad="1")
+    P.near("R24", *P.pad("U10", "10"), osc, rots=(0.0, 90.0, 180.0, 270.0), pad="2")
+    P.near("Y1", *P.pad("U10", "11"), osc, rots=(0.0, 90.0, 180.0, 270.0), pad="1")
 
     # ---------------- Hold and guard timers, away from the heatsinks (R-L59) ----------------
     # and from the regulators too: U1, U2 (DDPAK) fill the right edge down to y = 38.
@@ -626,6 +684,77 @@ def island_rect(P: Placer) -> tuple[float, float, float, float]:
     return (min(xs) - 2.0, min(ys) - 2.0, max(xs) + 2.0, H)
 
 
+LOGIC_RE = re.compile(r"(SOIC|SSOP)-1[46]")
+# Slots for the logic packages: 10 x 13 mm cells over each area. A cell is used only if it is free.
+LOGIC_AREAS = [SEQ_MAIN, (86.5, 27.5, 120.5, 40.5), (122.0, 94.0, W - EDGE, 112.5),
+               (16.0, 62.5, 112.0, 101.5), SEQ_LEFT]
+# Net weights: the step clock's three nets must stay under 100 mm (spec Sec.7.5 CK-002).
+NET_WEIGHT = {"STEP": 12.0, "STEP_CLK": 12.0, "GATED_STEP": 8.0}
+
+
+def assign_logic(P: Placer, refs: list[str]) -> None:
+    """Assign each logic package to a slot so that the total half-perimeter net length is least:
+    simulated annealing from a fixed seed, so the board stays reproducible. Fixed ends are the
+    parts already placed."""
+    px, py = 10.0, 13.0
+    slots = []
+    probe = placed_box(P.comps["U10"].footprint, 0, 0, 0)         # SOIC-16, the largest
+    for x0, y0, x1, y1 in LOGIC_AREAS:
+        for j in range(int((y1 - y0) // py)):
+            for i in range(int((x1 - x0) // px)):
+                x, y = x0 + (i + 0.5) * px, y0 + (j + 0.5) * py
+                b = (probe[0] + x, probe[1] + y, probe[2] + x, probe[3] + y)
+                if P.free(b, gap=1.0) and all(math.hypot(x - a, y - c) > 9.9 for a, c in slots):
+                    slots.append((x, y))
+    n = len(slots)
+    assert n >= len(refs), f"{len(refs)} logic packages, {n} slots"
+    nets: dict[str, tuple[list, list]] = defaultdict(lambda: ([], []))
+    for k, r in enumerate(refs):
+        c = P.comps[r]
+        for num, net in c.pads.items():
+            if net not in POWER_NETS and not net.startswith("unconnected"):
+                nets[net][0].append((k, *pad_xy(c.footprint, 0, 0, 0, num)[0]))
+    for r, c in P.comps.items():
+        if r in P.at:
+            for num, net in c.pads.items():
+                if net in nets:
+                    nets[net][1].append(P.pad(r, num))
+    names = [m for m, (mov, fix) in nets.items() if len(mov) + len(fix) > 1]
+    data = [(NET_WEIGHT.get(m, 1.0), *nets[m]) for m in names]
+    touch = [[] for _ in range(n)]
+    for i, (_w, mov, _f) in enumerate(data):
+        for k in {m[0] for m in mov}:
+            touch[k].append(i)
+    at = list(range(n))                       # at[k]: item k's slot; k >= len(refs) is empty
+
+    def cost(i):
+        w, mov, fix = data[i]
+        xs = [slots[at[k]][0] + a for k, a, _ in mov] + [f[0] for f in fix]
+        ys = [slots[at[k]][1] + c for k, _, c in mov] + [f[1] for f in fix]
+        return w * (max(xs) - min(xs) + max(ys) - min(ys))
+
+    now = [cost(i) for i in range(len(data))]
+    rng = random.Random(12)
+    steps, t0, t1 = 60000, 150.0, 1.0
+    for s in range(steps):
+        a, c = rng.randrange(len(refs)), rng.randrange(n)
+        if a == c:
+            continue
+        hit = set(touch[a]) | set(touch[c])
+        at[a], at[c] = at[c], at[a]
+        new = {i: cost(i) for i in sorted(hit)}
+        d = sum(v - now[i] for i, v in new.items())
+        if d <= 0 or rng.random() < math.exp(-d / (t0 * (t1 / t0) ** (s / steps))):
+            for i, v in new.items():
+                now[i] = v
+        else:
+            at[a], at[c] = at[c], at[a]
+    for k, r in enumerate(refs):
+        b = P.box(r, 0, 0, 0)
+        x, y = slots[at[k]]
+        P.put(r, x - (b[0] + b[2]) / 2, y - (b[1] + b[3]) / 2, 0)
+
+
 def pack_rest(P: Placer, notes: dict) -> None:
     comps = P.comps
     sch = schematic_positions()
@@ -663,20 +792,27 @@ def pack_rest(P: Placer, notes: dict) -> None:
 
     # 1) ICs and other multi-pin parts, region by region, in schematic order; the logic
     #    packages first, on the grid, then everything else.
-    ics.sort(key=lambda r: (not re.match(r"(SOIC|SSOP)-1[46]", _split(comps[r].footprint)[1]),
-                            order(r)))
-    for r in ics:
+    logic = sorted((r for r in ics if LOGIC_RE.match(_split(comps[r].footprint)[1])), key=order)
+    P.block(corner, "zone")
+    assign_logic(P, logic)
+    P.unblock("zone")
+    # The STEP tap's buffer at the gate that drives STEP: a stub, not another end of the net.
+    P.near("U50", *P.pad("U27", next(p_ for p_, n in comps["U27"].pads.items() if n == "STEP")),
+           (MOTOR[2] + MOAT_W, 27.0, W - EDGE, H - EDGE),
+           pad=next(p_ for p_, n in comps["U50"].pads.items() if n == "STEP"))
+    # The PRIME/PURGE lead filters at the Schmitt inputs that read them.
+    for c_, net in (("C104", "PRIME_RAW"), ("C105", "PURGE_RAW")):
+        P.near(c_, *P.pad("U30", next(p_ for p_, n in comps["U30"].pads.items() if n == net)),
+               (EDGE, MOTOR[3] + MOAT_W, W - EDGE, H - EDGE), pad="1")
+    passives = [r for r in passives if r not in P.at]
+    for r in sorted((r for r in ics if r not in P.at), key=order):
         c = comps[r]
         group = IC_GROUP.get(r, c.sheet)
 
         def go(r=r, group=group):
-            logic = re.match(r"(SOIC|SSOP)-1[46]", _split(c.footprint)[1])
             for reg in IC_REGION[group]:
                 try:
-                    if logic:
-                        P.slot(r, reg)
-                    else:
-                        P.shelf([r], reg, gap=2.4)
+                    P.shelf([r], reg, gap=2.4)
                     return
                 except AssertionError:
                     continue
@@ -757,7 +893,7 @@ def build() -> tuple[K.Board, Placer, dict]:
     comps = read_netlist()
     P, notes = place_all(comps)
     notes["island"] = island_rect(P)
-    notes["cable"] = (J5_X - 16.0, GAP_Y - GAP_HALF, W, H)
+    notes["cable"] = (CABLE_X0, GAP_Y - GAP_HALF, W, H)
     pack_rest(P, notes)
     missing = set(comps) - set(P.at)
     assert not missing, f"unplaced: {sorted(missing)}"
@@ -814,14 +950,18 @@ def build() -> tuple[K.Board, Placer, dict]:
     zones.append(rule_area("GND_ISO island: no pour within 8 mm (ISO-KO)",
                            rect(isl[0] - ISO_CLEAR, uy - 4.4, isl[2] + ISO_CLEAR, H),
                            ("F.Cu", "B.Cu"), tracks=True, vias=True))
-    # The motor corner's moat: the plane layers (and B.Cu's pour) are cut along the corner's
+    # The motor corner's moat: every layer's pour is cut along the corner's
     # right and bottom sides, except the bridge at the top edge, so the corner's return joins
     # the rest of GND at one point, next to the battery entry.
     x1, y1 = MOTOR[2], MOTOR[3]
     moat = [rect(x1, BRIDGE[1], x1 + MOAT_W, y1 + MOAT_W), rect(0, y1, x1 + MOAT_W, y1 + MOAT_W)]
     for i, pts in enumerate(moat):
         zones.append(rule_area(f"motor-corner moat {i + 1}: single-point return",
-                               pts, ("In1.Cu", "In2.Cu", "B.Cu"), tracks=True, vias=True))
+                               pts, COPPER, tracks=True, vias=True))
+    # The cable side (R-L60 test 4, BE-003): the CHASSIS island, on every layer. The area itself
+    # forbids nothing; juicer.kicad_dru's rule keeps every other net's copper out of it, live.
+    zones.append(rule_area(CABLE_AREA, rect(CABLE_X0, GAP_Y, W, H), COPPER,
+                           tracks=True, vias=True, pour=True))
     board.zones_text.extend(zones)
     board.graphics_text.extend(extra)
     _documentation(board, P, notes)
@@ -831,9 +971,9 @@ def build() -> tuple[K.Board, Placer, dict]:
 def _documentation(board: K.Board, P: Placer, notes) -> None:
     """Off-board parts and walls on User.Drawings, labels on the silkscreen."""
     L = "Dwgs.User"
-    board.drawing_line(0, H + 1.5, W, H + 1.5, L, 0.3)          # panel wall's inner face
+    board.drawing_line(0, WALL_Y, W, WALL_Y, L, 0.1)            # panel wall's inner face
     board.drawing_line(0, -1.5, W, -1.5, L, 0.3)                # feedthrough wall
-    board.silk_text("PANEL WALL (provisional, BL-14): J4, J5, J12, outlet union", W / 2, H + 4,
+    board.silk_text("PANEL WALL (provisional, BL-14), inner face 0.5 mm off the edge: J4, J5, J12, outlet union", W / 2, H + 4,
                     1.2, layer=L)
     board.silk_text("FEEDTHROUGH WALL: FL1/FL2 -> J1, FL3/FL4 -> J3 (off-board, Task 10)",
                     W / 2, -4, 1.2, layer=L)
@@ -865,6 +1005,12 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
 # 2026-12-08): 0.09 mm track and space, 0.15 mm drill, 0.15 mm annular ring, copper >= 0.3 mm
 # from the board edge. These are the fab's floor, written as DRC rules so that a route below
 # it fails; the net classes' own 0.2 mm default clearance stays above it.
+# The nets a BNC loop is made of, from the BNC to its optocoupler. Only these and CHASSIS may have
+# copper on the cable side.
+CABLE_AREA = "cable side"
+CABLE_NETS = ("CHASSIS", "RWD_IN_BNC", "RWD_IN_L", "RWD_IN_PROT", "RWD_LED_A", "RWD_RTN",
+              "WITNESS_BNC", "WITNESS_L", "WITNESS_DRV", "WIT_RTN")
+
 DRU = """(version 1)
 
 # Written by hardware/gen/gen_juicer_pcb.py -- do not edit by hand.
@@ -880,12 +1026,33 @@ DRU = """(version 1)
 (rule "PCBWay 4L: copper to board edge >= 0.3 mm"
   (constraint edge_clearance (min 0.3mm)))
 
-# D11 is a TPD2E1B06 in SOT-563 (Package_TO_SOT_SMD:SOT-563): the land pattern's own pads
+# D11 and D12 are TPD2E1B06s in SOT-563 (Package_TO_SOT_SMD:SOT-563): the land pattern's own pads
 # are 0.15 mm apart, under the 0.2 mm default and over PCBWay's 0.09 mm. Pad to pad inside
 # that one footprint only.
 (rule "SOT-563 land pattern: pad to pad 0.15 mm (D11)"
   (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D11') && B.memberOfFootprint('D11')")
   (constraint clearance (min 0.15mm)))
+(rule "SOT-563 land pattern: pad to pad 0.15 mm (D12)"
+  (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D12') && B.memberOfFootprint('D12')")
+  (constraint clearance (min 0.15mm)))
+
+# Q12 is bolted inside HS1 and Q19 inside HS2 (review 1, C-1): these two pairs, and no other, may
+# share a courtyard.
+(rule "Q12 sits in HS1's pocket"
+  (severity ignore)
+  (condition "(A.Reference == 'Q12' && B.Reference == 'HS1') || (A.Reference == 'HS1' && B.Reference == 'Q12')")
+  (constraint courtyard_clearance (min 0mm)))
+(rule "Q19 sits in HS2's pocket"
+  (severity ignore)
+  (condition "(A.Reference == 'Q19' && B.Reference == 'HS2') || (A.Reference == 'HS2' && B.Reference == 'Q19')")
+  (constraint courtyard_clearance (min 0mm)))
+
+# The cable side of U6 and U9 is the CHASSIS island and the two BNC loops, on every layer: no GND
+# or supply track, via, pad or pour (spec Sec.7.5 BE-003, R-L60).
+(rule "cable side: CHASSIS and the BNC loops only"
+  (condition "A.intersectsArea('""" + CABLE_AREA + """') && A.NetName != '' && A.NetName != 'unconnected-*' && """ + \
+    " && ".join(f"A.NetName != '{n}'" for n in CABLE_NETS) + """")
+  (constraint disallow track via pad zone))
 """
 
 

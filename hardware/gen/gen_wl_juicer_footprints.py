@@ -67,14 +67,15 @@ encoder land a JST PH B5B-PH-K-S, pads copied from KiCad's stock JST footprints 
 against them at generation time (_verify_jst_lands_match_stock()). See the block comment
 above build_jst_keyed() for the motor's leads, the encoder's FI-W17S cable and the sources.
 
-AND SW1's LAND (Task 11): SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2, the stock Wurth WS-SLTV
-land with pads 1 and 2 swapped so Switch:SW_SPDT's common (pin 2) lands on the part's COM. See
-build_sw1_land().
+SW1'S LAND IS GONE (Task 12 fix round 1). Task 11 drew a land for a board-mounted slide switch.
+The owner moved power switching to the panel (2026-12-12), so SW1 is an off-board toggle on the
+keyed header J14 and needs no land.
 
-THE BNC -- registered, not drawn. Stock KiCad already carries the correct land pattern
-(Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical); what this file adds is a single,
-guarded, importable name for it, and an equally guarded name for the one thing never to
-use instead. See BNC_FOOTPRINT below.
+THE BNC (Task 12 fix round 1, owner's decision 2026-12-12): a right-angle bulkhead jack that bolts
+to the enclosure wall, Amphenol RF 112487. Stock KiCad has no land for it, so the land is drawn
+here from the maker's own drawing. See the block comment above build_bnc_112487(). The stock
+vertical land (Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical, Amphenol RF 112404) that
+Tasks 4 to 11 registered is no longer used: its barrel points up and cannot reach the wall.
 """
 from __future__ import annotations
 
@@ -590,72 +591,6 @@ def build_encoder() -> str:
 
 
 # ---------------------------------------------------------------------------
-# SW1's land, Task 11. Wurth 450301014042 (WS-SLTV, SPDT, ON-ON), data sheet rev 001.003
-# (2025-10-28) p.1: the pins read 2, 1, 3 left to right and the schematic labels pin 1 COM.
-# KiCad's stock Button_Switch_THT:SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm numbers the
-# pads the same way (pad 1, the centre, at x=0; pad 2 at -2.54; pad 3 at +2.54), so on it
-# pad 1 is the COMMON. KiCad's Switch:SW_SPDT symbol makes pin 2 (B) the common. This land
-# is the stock one with pads 1 and 2 swapped, so the symbol's common lands on the part's
-# common: pad 1 = left throw, pad 2 = centre (COM), pad 3 = right throw.
-#
-# Before Task 11 SW1 was Switch:SW_Slide_DPDT on the stock land: pins 4-6 had no pads, and
-# pin 1 (GND) sat on the part's COM, so one switch position tied VCELL to GND through the
-# switch. See hardware/juicer/design-review.md, BOM lock.
-# ---------------------------------------------------------------------------
-SW1_STOCK = ("Button_Switch_THT", "SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm")
-SW1_MOD = "SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2"
-
-
-def build_sw1_land() -> str:
-    lib, mod = SW1_STOCK
-    stock = {p.number: p for p in pad_geometry(lib, mod)}
-    assert set(stock) == {"1", "2", "3"}, f"{lib}:{mod}: pads {sorted(stock)}"
-    assert (stock["1"].x, stock["2"].x, stock["3"].x) == (0.0, -2.54, 2.54), (
-        f"{lib}:{mod}: pad x {[stock[n].x for n in '123']}, expected 0, -2.54, 2.54")
-    block = kicad_pcb.extract_footprint(lib, mod)
-    drills = {float(d) for d in re.findall(r"\(drill ([\d.]+)\)", block)}
-    assert len(drills) == 1, f"{lib}:{mod}: drills {drills}"
-    drill = drills.pop()
-    els: list[str] = []
-    for num, src, shape in (("1", "2", "rect"), ("2", "1", "circle"), ("3", "3", "circle")):
-        p = stock[src]
-        els.append(fp_pad_wh(num, p.x, p.y, p.w, p.h, drill, shape))
-    bx0, by0, bx1, by1 = _layer_bbox(block, "F.Fab")
-    cx0, cy0, cx1, cy1 = _layer_bbox(block, "F.CrtYd")
-    s = 0.11
-    els.append(fp_rect(bx0, by0, bx1, by1, "F.Fab", 0.1))
-    els.append(fp_rect(bx0 - s, by0 - s, bx1 + s, by1 + s, "F.SilkS"))
-    # Pin-1 mark: a filled triangle beside pad 1 (the left throw), outside the body.
-    px = stock["2"].x
-    els.append(fp_poly([(px - 0.6, by0 - s - 1.3), (px + 0.6, by0 - s - 1.3), (px, by0 - s - 0.3)],
-                       "F.SilkS", width=0.12, fill="yes"))
-    els.append(fp_rect(min(cx0, bx0 - 0.5), min(cy0, by0 - s - 1.8), max(cx1, bx1 + 0.5),
-                       max(cy1, by1 + 0.5), "F.CrtYd", 0.05))
-    els.append(fp_text_ref(0, by1 + 1.5))
-    els.append(fp_text_val(0, by0 - 3.0, SW1_MOD))
-    return assemble(
-        SW1_MOD,
-        "Wurth 450301014042 (WS-SLTV) SPDT ON-ON slide switch. KiCad's stock "
-        "Button_Switch_THT:SW_Slide-03_Wuerth-WS-SLTV_10x2.5x6.4_P2.54mm with pads 1 and 2 "
-        "swapped, so the part's COM (its pin 1, the centre, data sheet rev 001.003 p.1) is pad 2, "
-        "Switch:SW_SPDT's common. Pad 1 left throw, pad 3 right throw.",
-        "switch slide SPDT Wurth WS-SLTV 450301014042",
-        els,
-    )
-
-
-def _layer_bbox(block: str, layer: str) -> tuple[float, float, float, float]:
-    xs, ys = [], []
-    for c in kicad_pcb._split_children(block):
-        if f'(layer "{layer}")' in c and kicad_pcb._child_tag(c) in ("fp_line", "fp_rect", "fp_poly"):
-            for m in re.finditer(r"\((?:start|end|xy) (-?[\d.]+) (-?[\d.]+)\)", c):
-                xs.append(float(m.group(1)))
-                ys.append(float(m.group(2)))
-    assert xs, f"no {layer} geometry"
-    return min(xs), min(ys), max(xs), max(ys)
-
-
-# ---------------------------------------------------------------------------
 # 4. MSOP-8_3x3mm_P0.65mm_ADI-MS8 -- the LTC4414's land (Step 9m, ruling R-L75)
 # ---------------------------------------------------------------------------
 # Every figure from ADI's LTC4414 data sheet, 4414fc (Rev C), p.12 "Package Description", MS8
@@ -719,13 +654,81 @@ def build_msop8_ms8() -> str:
 
 
 # ---------------------------------------------------------------------------
-# The BNC -- registered, not drawn (see module docstring).
+# 5. BNC_Amphenol_112487_RightAngle_Bulkhead -- J4 and J5 (Task 12 fix round 1)
 # ---------------------------------------------------------------------------
-BNC_FOOTPRINT = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
-BNC_ORDER_PN = "Amphenol RF 112404"  # land-pattern-verified pad-for-pad match to
-# BNC_FOOTPRINT, per wl-shook/docs/wl-sync-bnc-warning.md. NOT TE 1-1478204-0 -- that
-# document records it Obsolete with 0 stock at DigiKey (absent from Newark and LCSC too,
-# checked there 2026-08-17).
+# THE DRAWING: Amphenol Connex "BNC R/A PC MOUNT RECEPTACLE JACK LOW PROFILE 50 OHMS", PART NO.
+# 112487, DWG 112487.DWG Rev B (02/17/10), SHA-256 388e3ce8...c36. The maker's STEP model
+# (112487.stp, Creo, 2020-03-03, SHA-256 37c6ba43...f60) was read as a cross-check.
+#
+# "RECOMMENDED PCB LAYOUT", component side, mating end towards +y, origin on the centre pin:
+#   centre contact (0, 0) and ground contact (+2.54, 0), both 0.90 mm holes;
+#   two mounting legs at (-5.08, +5.08) and (+5.08, +5.08), 2.20 mm holes.
+# The model puts the ground contact on the same side (its z = -2.54 with the barrel along +x
+# and the axis up, which is +x here).
+#
+# WHICH PIN IS THE SHELL. The material list has one centre contact and one insulator; the body
+# is nickel-plated die-cast metal, threads and legs included. So the second contact and both
+# legs are the shell, pad 2, and go to CHASSIS (spec Sec.7.2). The nut then bonds the shell to the
+# wall. (112412, the other candidate, has a PLASTIC threaded housing: its nut would be insulated
+# from the shell. Amphenol drawing 112412 Rev E, housing "PBT +15% glass fiber".)
+#
+# HEIGHT: the barrel's axis is 6.80 +-0.5 mm above the board (model: 6.44); body 14.66 +-0.30
+# wide, 13.10 +-0.5 high.
+#
+# THE SHOULDER, the face the wall seats against. The 112487 drawing does NOT dimension it from
+# any hole. Three sources disagree: 6.87 mm from the legs in the maker's model, 7.37 +-0.30 on
+# the drawing of the sibling 112412, 7.55 scaled off the 112487 drawing (which says DO NOT
+# SCALE). The land uses the middle of that range, 7.21, so either end is 0.34 mm away. A SAMPLE
+# MUST BE MEASURED BEFORE THE BOARD FREEZES (design-review.md BL-31).
+#
+# PANEL: D-hole 12.83 mm, flat 5.54 mm from its centre. The thread is 1/2-28 UNEF, 8.70 mm
+# long; the model's washer (0.5) and nut (2.8) sit against a 5.0 mm wall.
+BNC_FOOTPRINT = "wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead"
+BNC_ORDER_PN = "Amphenol RF 112487"
+BNC_PITCH = 2.54
+BNC_LEG_X, BNC_LEG_Y = 5.08, 5.08
+BNC_LEG_TO_SHOULDER = (6.87 + 7.55) / 2         # see THE SHOULDER above
+BNC_SHOULDER_Y = round(BNC_LEG_Y + BNC_LEG_TO_SHOULDER, 2)      # 12.29
+BNC_FACE_TO_TIP = 20.80
+BNC_BODY_W = 14.66
+BNC_REAR_Y = -2.65                              # the model's furthest point behind the pins
+BNC_AXIS_HEIGHT = 6.80
+
+
+def build_bnc_112487() -> str:
+    """The right-angle bulkhead BNC. See the block comment above."""
+    hw, nut = BNC_BODY_W / 2, 8.0
+    tip = BNC_SHOULDER_Y + BNC_FACE_TO_TIP
+    els = [
+        fp_pad("1", 0, 0, 1.7, 0.90),
+        fp_pad("2", BNC_PITCH, 0, 1.7, 0.90, "rect"),
+        fp_pad("2", -BNC_LEG_X, BNC_LEG_Y, 3.4, 2.20),
+        fp_pad("2", BNC_LEG_X, BNC_LEG_Y, 3.4, 2.20),
+        # Fab: the body, then the barrel.
+        fp_rect(-hw, BNC_REAR_Y, hw, BNC_SHOULDER_Y, "F.Fab", 0.1),
+        fp_rect(-6.35, BNC_SHOULDER_Y, 6.35, tip, "F.Fab", 0.1),
+        fp_line(-nut, BNC_SHOULDER_Y, nut, BNC_SHOULDER_Y, "Cmts.User", 0.1),
+    ]
+    # Silkscreen: the rear and the sides, stopping 1.5 mm short of the shoulder because the
+    # board edge lies between the two.
+    s = hw + 0.12
+    rear, stop = BNC_REAR_Y - 0.12, BNC_SHOULDER_Y - 1.5
+    els += [fp_line(-s, rear, s, rear, "F.SilkS"), fp_line(-s, rear, -s, stop, "F.SilkS"),
+            fp_line(s, rear, s, stop, "F.SilkS")]
+    # Courtyard: the body with its +0.30 width tolerance, the nut's corners and the barrel.
+    els.append(fp_rect(-nut - 0.25, BNC_REAR_Y - 0.25, nut + 0.25, tip + 0.25, "F.CrtYd", 0.05))
+    els.append(fp_text_ref(0, rear - 1.0))
+    els.append(fp_text_val(0, 8.5, "112487"))
+    return assemble(
+        BNC_FOOTPRINT.split(":")[1],
+        "Amphenol RF 112487, BNC right-angle bulkhead jack, 50 ohm, die-cast body. Pad 1 centre "
+        "contact; pad 2 ground contact and both mounting legs (the shell). Source: Amphenol "
+        "Connex drawing 112487 Rev B, recommended PCB layout. The wall seats on the shoulder at "
+        f"y = {BNC_SHOULDER_Y} mm (estimated, measure a sample).",
+        "BNC right angle bulkhead Amphenol 112487",
+        els,
+    )
+
 
 # NEVER THIS ONE. wl-shook/docs/wl-sync-bnc-warning.md: pad 2 is a 15.24mm annular ring
 # around a 9.65mm drill at local (-12.7, 0) -- outside this footprint's own courtyard,
@@ -752,8 +755,8 @@ def assert_only_the_correct_bnc_is_used(footprint_ids) -> None:
 
 
 def _verify_bnc_registration() -> None:
-    """Confirms, against the real installed stock library (not the warning document's
-    own prose), that BNC_FOOTPRINT's pads' real COPPER all lies within its courtyard and
+    """Confirms, against the written land and the installed stock library (not the warning
+    document's own prose), that BNC_FOOTPRINT's pads' real COPPER all lies within its courtyard and
     BNC_FOOTPRINT_FORBIDDEN's does not -- i.e. that this project's own courtyard-based
     check (pads_whose_copper_extent_is_outside_courtyard(), also used directly by
     tests/test_footprint.py -- ONE implementation, not a second copy here that could
@@ -772,7 +775,6 @@ def _verify_bnc_registration() -> None:
 def main() -> None:
     _verify_abd05_matches_stock_jst_xh()
     _verify_jst_lands_match_stock()
-    _verify_bnc_registration()
     assert_only_the_correct_bnc_is_used([BNC_FOOTPRINT])           # positive control
     try:
         assert_only_the_correct_bnc_is_used([BNC_FOOTPRINT_FORBIDDEN])
@@ -790,7 +792,7 @@ def main() -> None:
         ("PumpMotor_4W_Keyed.kicad_mod", build_pump_motor(), 4),
         ("Encoder_5W_Keyed.kicad_mod", build_encoder(), 5),
         ("MSOP-8_3x3mm_P0.65mm_ADI-MS8.kicad_mod", build_msop8_ms8(), 8),
-        (f"{SW1_MOD}.kicad_mod", build_sw1_land(), 3),
+        (f"{BNC_FOOTPRINT.split(':')[1]}.kicad_mod", build_bnc_112487(), 4),
     ]
     for filename, text, n_pads in parts:
         modname = filename[: -len(".kicad_mod")]
@@ -798,7 +800,8 @@ def main() -> None:
         (OUT_DIR / filename).write_text(text)
         print(f"wrote {OUT_DIR / filename} ({len(text)} bytes), {n_pads} pads")
 
-    print(f"BNC registered: {BNC_FOOTPRINT} (order as {BNC_ORDER_PN})")
+    _verify_bnc_registration()      # reads the land just written
+    print(f"BNC land:       {BNC_FOOTPRINT} (order as {BNC_ORDER_PN})")
     print(f"BNC forbidden:  {BNC_FOOTPRINT_FORBIDDEN} -- guard verified live")
 
 

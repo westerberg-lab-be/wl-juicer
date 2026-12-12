@@ -25,7 +25,7 @@ Five stages, matching the brief's own step numbering:
      blade fuse (F2/F3, Littelfuse 0297003.WXNV), and is ideal-diode ORed onto VCELL by an
      LTC4414 + SiRA01DP P-FET per pack (U4/Q2, U5/Q5; the LTC4414 replaced the LTC4412HV at
      Step 9m, ruling R-L75). VCELL is the ORed rail. An SPDT
-     slide switch (SW1, Task 11; it was a DPDT symbol on a 3-pad land) gates Q1, the VBAT-gating P-FET (SiRA01DP), so
+     toggle on the panel (SW1, on J14 since Task 12 fix round 1) gates Q1, the VBAT-gating P-FET (SiRA01DP), so
      the switch's contacts carry only gate current; since Step 9g it does so through an RC
      soft-start (PWR_SW -> 100k -> PWR_GATE, 100nF to VCELL, 10nF to VBAT), and a Schottky
      from GND holds each fused pack node (_place_power_path_protection()). VCELL, PWR_GATE,
@@ -130,11 +130,6 @@ FOOTPRINT_FUSEHOLDER = "Fuse:Fuseholder_Blade_Mini_Keystone_3568"  # F2, F3: Lit
 FOOTPRINT_TO263_5 = "Package_TO_SOT_SMD:TO-263-5_TabPin3"   # TPS7A4501KTT's own stock
 # Footprint property, confirmed present in this machine's installed
 # Package_TO_SOT_SMD.pretty (both already registered project-wide, Task 4).
-FOOTPRINT_SLIDE_SPDT = "wl-juicer:SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2"
-# TASK 11: SW1 is Switch:SW_SPDT on the Wurth 450301014042 (WS-SLTV, SPDT ON-ON). The land is
-# the stock WS-SLTV one with pads 1 and 2 swapped, so the symbol's common (pin 2) sits on the
-# part's COM (its pin 1, the centre: data sheet rev 001.003 p.1). See _place_battery_entry()'s
-# docstring and gen_wl_juicer_footprints.py build_sw1_land().
 FOOTPRINT_C_HF_C0G = "Capacitor_SMD:C_1206_3216Metric"   # C3: 100 nF C0G 50 V exists in 1206
 # D1 (Task 11 fix round 1, ruling R-L79): Nexperia PTVS5V0S1UR in CFP3 (SOD-123W), KiCad's stock
 # land. Nexperia PTVSxS1UR series data sheet Rev. 3 (10 January 2011), Table 2: pin 1 cathode
@@ -195,7 +190,7 @@ ROW_PITCH = GRID(101.6)
 
 # Row 1 (Y=20.32): pack, SPDT switch, VBAT-gating FET -- no divider networks, small reach.
 X_J1, Y_J1 = GRID(20), GRID(20)          # J1: pack A connector (JST VH)
-X_SW1, Y_SW1 = GRID(76.2), GRID(20)      # SW1: SPDT slide switch
+X_SW1, Y_SW1 = GRID(76.2), GRID(20)      # SW1: SPDT panel toggle, off-board
 X_Q1, Y_Q1 = GRID(132.08), GRID(20)      # Q1: SiRA01DP, VBAT-gating pass FET
 
 # Row 2: VBAT's own bulk/HF bank -- private row (3 caps in a line, reaches to +2*SAT_DX).
@@ -431,28 +426,25 @@ def _place_pack_and_switch(sch, refs):
     JST VH (3.96mm pitch, ~10A/contact class), not a plain 2.54mm header: this conductor
     carries the motor's whole draw when pack A supplies alone.
 
-    SW1 (Switch:SW_SPDT, Wurth 450301014042, WS-SLTV SPDT ON-ON, 300 mA / 24 V). Common
-    (pin 2, B) = PWR_SW; throw A (pin 1, "RUN" = ON) ties PWR_SW to GND; throw C (pin 3,
-    OFF) ties PWR_SW to VCELL. SW1 is a plain ON/OFF carrying only gate current.
+    SW1 (Switch:SW_SPDT) is ON THE PANEL since Task 12 fix round 1 (owner, 2026-12-12): an
+    E-Switch 100SP1T1B1M1REH toggle, off-board, on the keyed header J14 (sensors sheet,
+    _place_panel_leads()). Common (pin 2) = PWR_SW; pin 1 = GND, the ON throw; pin 3 = VCELL_SW,
+    the OFF throw, which reaches VCELL through 10k at J14.
 
-    TASK 11 (BOM lock) replaced Switch:SW_Slide_DPDT. That symbol has six pins; the WS-SLTV
-    land it sat on has three pads, so pole 2 (pins 4-6, paralleled at Step 9e) had no copper.
-    Worse, the stock land's pad 1 is the part's COM (data sheet rev 001.003 p.1: pins read
-    2, 1, 3 left to right; the schematic marks 1 COM), and pin 1 was GND, so the part would
-    have switched GND to PWR_SW in one position and GND to VCELL in the other: a pack short
-    through a 300 mA switch contact. The land is now the stock one with pads 1 and 2 swapped
-    (wl-juicer:SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2), so pin numbers mean what the SPDT
-    symbol draws. Step 9e's redundant second contact is gone; it never existed on the board.
+    THE CONTACTS. SW1 switches a dry circuit: 85 uA of pull-up and Q1's gate. So the contacts are
+    gold (the R in the part number: 0.4 VA max at 20 V max, E-Switch 100 series data sheet). A
+    silver contact needs a minimum current this circuit does not supply.
 
-    CONTACT SEQUENCE (Task 11 fix round 1, review M-14): the throws go to GND and VCELL, so a
-    make-before-break part would short the pack through a 300 mA contact on every flip. The
-    same Wurth sheet (rev 001.003, 2025-10-28, p.1, the schematic drawing) marks the part
-    "non-shorting", with Switching Function "On-On" (p.2): break before make. PWR_SW is open
-    for that instant, and the soft-start's 100k and Q1's gate capacitance hold PWR_GATE.
+    PINS AND CONTACT SEQUENCE. The same data sheet's closure table for the SP1 function: POS 1
+    connects 2-3, POS 3 connects 2-1, and the travel between them is OPEN. So terminal 2 is the
+    common, which is the symbol's, and the part breaks before it makes. With the 10k a
+    make-before-break part would be harmless too (0.85 mA).
 
-    No pull-up is added on PWR_SW: both switch positions are contacts, so each resting
-    position defines the node solidly -- unlike Q3's gate (_place_sensor_rail()), whose
-    pull-up to VBAT is the OFF half of its level shifter (Task 5d).
+    THE PULL-UP on PWR_SW (100k to VCELL, beside J14) is new with the leads: on the board both
+    throws defined the node, but a lead can be cut, and an open PWR_SW must read OFF.
+
+    History: until Step 9e, Switch:SW_Slide_DPDT on a three-pad land; Task 11 made it an SPDT
+    slide on the board (Wurth 450301014042) after finding that the old land shorted the pack.
 
     Q1 (Vishay SiRA01DP-T1-GE3, PowerPAK SO-8, P-channel; the stock Transistor_FET:Si7141DP
     symbol, pins S 1-3, G 4, D 5, read off the installed symbol): carries VCELL->VBAT's real
@@ -484,8 +476,11 @@ def _place_pack_and_switch(sch, refs):
     sch.label("GND", x, y)
 
     sw1_ref = sch.next_ref("SW")
-    sw1_pins = sch.place("Switch", "SW_SPDT", sw1_ref, "SW_SPDT", X_SW1, Y_SW1, footprint=FOOTPRINT_SLIDE_SPDT)
-    sw1_map = {"1": "GND", "2": "PWR_SW", "3": "VCELL"}
+    sw1_pins = _place_off_board(sch, "Switch", "SW_SPDT", sw1_ref, "Power switch (panel toggle, SPDT)",
+                                X_SW1, Y_SW1,
+                                extra_props={"Description": "On the panel, on J14: 1 ON throw, "
+                                                            "2 common, 3 OFF throw"})
+    sw1_map = {"1": "GND", "2": "PWR_SW", "3": "VCELL_SW"}
     for num, net in sw1_map.items():
         x, y = pin_pos(X_SW1, Y_SW1, sw1_pins[num])
         sch.label(net, x, y)

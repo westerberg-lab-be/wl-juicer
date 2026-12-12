@@ -81,7 +81,8 @@ def test_every_footprints_courtyard_encloses_its_own_pads():
     exact defect put a 9.65 mm drill through two op-amps and no check caught it until
     an autorouter could not connect two adjacent pins on one package.
     """
-    footprints = _custom_footprints() + [tuple(BNC_FOOTPRINT.split(":", 1))]
+    footprints = _custom_footprints()
+    assert tuple(BNC_FOOTPRINT.split(":", 1)) in footprints, BNC_FOOTPRINT
     checked = sum(len(insts) for lib, mod in footprints for insts in kicad_pcb.footprint_pads(lib, mod).values())
     assert checked > 0, (
         f"self-integrity: swept zero pads across {footprints} -- this test would pass "
@@ -254,3 +255,16 @@ def test_a_custom_shape_pad_raises_instead_of_being_graded_wrong():
     """
     with pytest.raises(CustomPadShapeNotSupported, match="custom"):
         pad_geometry("Battery", "BatteryHolder_Keystone_1057_1x2032")
+
+
+def test_the_bnc_land_is_the_makers_drawing():
+    """Amphenol Connex drawing 112487 Rev B, "RECOMMENDED PCB LAYOUT", component side, mating end
+    towards +y: centre contact and ground contact 2.54 apart (0.90 holes), two legs 10.16 apart and
+    5.08 ahead (2.20 holes). Every hole but the centre contact's is the shell, pad 2."""
+    lib, mod = BNC_FOOTPRINT.split(":", 1)
+    text = (LOCAL_PRETTY / f"{mod}.kicad_mod").read_text()
+    got = sorted((m[1], float(m[2]), float(m[3]), float(m[4])) for m in re.finditer(
+        r'\(pad "(\d)" thru_hole \w+\s+\(at (-?[\d.]+) (-?[\d.]+)\)\s+\(size [\d. ]+\)\s+'
+        r'\(drill ([\d.]+)\)', text))
+    assert got == [("1", 0.0, 0.0, 0.9), ("2", -5.08, 5.08, 2.2), ("2", 2.54, 0.0, 0.9),
+                   ("2", 5.08, 5.08, 2.2)]

@@ -129,7 +129,7 @@ def test_every_on_board_part_is_assembled_with_an_mpn_and_has_a_land(rows, symbo
 
 def test_the_off_board_symbols_are_bought_separately(rows):
     by_ref = _by_ref(rows)
-    for ref in ("BT1", "BT2", "FL1", "FL2", "FL3", "FL4"):
+    for ref in ("BT1", "BT2", "FL1", "FL2", "FL3", "FL4", "SW1", "SW8", "SW9"):
         assert by_ref[ref]["Placement"] == "Off-board", ref
     assert by_ref["FL1"]["MPN"] == "4400-093LF"
 
@@ -146,8 +146,10 @@ def test_the_off_board_symbols_are_bought_separately(rows):
     (("U6", "U9"), "TLP291(GB,SE"),                       # rank GB, R-L60
     (("TVS1", "TVS2"), "CDSOD323-T08L"),                  # R-L64
     (("Q1", "Q2", "Q5"), "SIRA01DP-T1-GE3"),              # R-L67
-    (("J4", "J5"), "112404"),                             # Amphenol RF, not TE 1-1478204-0
-    (("SW1",), "450301014042"),
+    (("J4", "J5"), "112487"),                             # right-angle bulkhead (owner, 2026-12-12)
+    (("SW1",), "100SP1T1B1M1REH"),                        # panel toggle, gold (2026-12-12)
+    (("SW8", "SW9"), "ISR3SAD200"),                       # panel PRIME, PURGE
+    (("J13",), "0430450413"), (("J14",), "0436500316"),   # gold Micro-Fit, one finish
     (("Y1",), "ABL-4.096MHZ-B2"),
     (("D1",), "PTVS5V0S1UR,115"),                         # R-L79
     (("C7", "C12", "C17"), "CL32B226KAJNNNE"),            # R-L79: >= 10 uF after DC bias
@@ -171,7 +173,8 @@ def test_r9_and_r10_are_one_thin_film_series():
 def test_the_items_with_no_symbol_are_listed(rows):
     loose = {r["MPN"] for r in rows if r["References"] == "--"}
     for mpn in ("0297003.WXNV", "60900213421", "0443164251", "77-12-3648-02400",
-                "25H-1621-OEM", "NEMA11-13-01D-AMT112S", "AMT-17C-1-036", "XHP-4", "PHR-5"):
+                "25H-1621-OEM", "NEMA11-13-01D-AMT112S", "AMT-17C-1-036", "XHP-4", "PHR-5",
+                "0430250400", "0436450300", "0430300008"):
         assert mpn in loose, mpn
     unions = [r for r in rows if r["Schematic value"].startswith("Barb union")]
     assert len(unions) == 1 and unions[0]["Qty"] == "2"
@@ -254,7 +257,9 @@ PACKAGE_LAND = {
 # lands' own tests: test_footprint.py, gen_wl_juicer_footprints.py).
 LANDS = {
     "B2P-VH": "JST_VH_B2P-VH_1x02_P3.96mm_Vertical",
-    "112404": "BNC_TEConnectivity_1478204_Vertical",
+    "112487": "BNC_Amphenol_112487_RightAngle_Bulkhead",
+    "0430450413": "Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical",
+    "0436500316": "Molex_Micro-Fit_3.0_43650-0315_1x03_P3.00mm_Vertical",
     "B5B-PH-K-S": "Encoder_5W_Keyed", "B4B-XH-A": "PumpMotor_4W_Keyed",
     "B5B-XH-A": "ABD05_Pigtail_5W_Keyed",
     "61300211121": "PinHeader_1x02_P2.54mm_Vertical",
@@ -262,7 +267,6 @@ LANDS = {
     "M8S-03PMMR-SF8001": "Amphenol_M8S-03PMMR-SF8001",
     "531002B02500G": "Heatsink_AAVID_Extruded_531002B02500G_34.9x12.7mm_H25.4mm",
     "3568": "Fuseholder_Blade_Mini_Keystone_3568",
-    "450301014042": "SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2",
     "206-8ST": "SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm",
     "B3F-1000": "SW_PUSH_6mm", "B3F-1002-G": "SW_PUSH_6mm_H4.3mm",
     "5000": "TestPoint_Keystone_5000-5004_Miniature",
@@ -310,7 +314,7 @@ NO_SUBSTITUTION = {
     "BAT54,215": "R-L58", "TLP291(GB,SE": "R-L61", "SIRA01DP-T1-GE3": "R-L67",
     "LTC4414IMS8#TRPBF": "R-L75", "TNPW06033K36BEEA": "one series",
     "TNPW06031K07BEEA": "one series", "STM32G030C8T6": "DS12991", "PTVS5V0S1UR,115": "R-L79",
-    "CDSOD323-T08L": "R-L64", "CHV1206-FX-1004ELF": "BL-37",
+    "CDSOD323-T08L": "R-L64", "CHV1206-FX-1004ELF": "BL-37", "112487": "owner",
 }
 
 
