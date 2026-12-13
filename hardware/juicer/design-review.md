@@ -271,8 +271,8 @@ what they replace; the pump and tube are Boxer's own list price, excluding VAT a
   §5). It was found here, before anything was made. Q12, Q19 and U53 change because of it.
 - **What the total now includes that it did not:** the pump head. The base build is about **€614–709** (€611–706 before fix round 1, €598–693 before Step 9n).
 - **Reference designators.** None moved. The new parts are numbered from 201.
-- **Part 1b (2026-12-13), why.** The owner ruled "fix it now": GL, the reserve design that refuses the sub-count
-  residual, is placed after its design pass (spec §6.1; `step-9n-part1b-report.md`). One package (`U203`) and three
+- **Part 1b (2026-12-13), why.** The owner ruled "fix it now": GL, the design held in reserve until then that refuses the
+  sub-count residual, is placed after its design pass (spec §6.1; `step-9n-part1b-report.md`). One package (`U203`) and three
   passives; its gates are spare units of `U7` and `U201`. Counts: 127 lines and 97 assembled lines (unchanged),
   361 parts fitted by PCBWay (357), packages 46 → 47. It also needs C1 amended a second time (spec §6.1), which
   the owner has yet to confirm.
@@ -343,6 +343,10 @@ reads the BOM lock as having closed them.
 - **Step 9n Part 2's placement** (Step 9n Part 1 re-review, N2 and N4): keep `J201`'s and `J202`'s in-line
   shunt parking sites (beyond pin 1) clear of other parts — on the draft, `J201`'s is beside `R20` and `J202`'s over `U201` — and re-measure
   `floorplan.md`'s millimetre figures, which date from 09d066e.
+- **`U203` (GL's latch) in Step 9n Part 2's placement** (Part 1b review, M-8). The draft puts it at (41, 121.5),
+  by NEAR's `U49`, and `U201` at (171, 77), so `L_R_N` and `L_F_N` cross the board. Timing does not care (µs of
+  margin) and noise on `A`/`B` cannot clear L, but place `U203` beside `U201`/`U7` (with `R212`, `C207` by
+  `U7`), or keep it by `U49` deliberately and say why.
 - **The EMC rules that need a PCB** (spec §7.5; pass 1 above).
   - Task 12's layout run must exercise: GP-005, DC-001/2/3, IO-001/2, CK-001/2/3, ES-001/002,
     VS-001, BE-002/003, TH-002 (no ferrite within 10 mm of the pass devices) and PD-001/003.

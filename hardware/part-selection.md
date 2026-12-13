@@ -1814,7 +1814,7 @@ Spec §6.1. No new BOM line: every part is one already fitted, by the same MPN.
   (§18.6) but right here: the node it reads is a slow exponential from a CMOS output, not a cable.
 - **AND3:** the two spare units of `U201`, SN74HC11DR (§18.4): `L_N = AND(L_R_N, L_F_N)` and
   `HONOUR_EN = AND(V_GE_192_G, L_N_D)`.
-- **Not chosen:** a second `74HC00` (GdRC's and the reserve GL's form): a package more than the spare gates, for
+- **Not chosen:** a second `74HC00` (GdRC's form, and GL's while it was held in reserve): a package more than the spare gates, for
   the same function.
 - **The race** [C]: U33 must take `D` before `L_D` follows `Z`. The envelope is one HC11 transition (19 ns, TI
   SCLS084E) plus th = 0; the RC gives at least 2.7 µs. `tests/test_timed_model.py` section 13 measures it.
