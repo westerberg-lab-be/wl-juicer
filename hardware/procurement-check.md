@@ -57,6 +57,9 @@ and nothing was uploaded.
   - **105 capacitors, 73 of them 100 nF.** Spec §13's note counted 46 packages and 60 of 100 nF at
     Step 8g; the board has grown since.
 
+> **Step 9n (2026-12-13) changed 15 lines.** Section 8 lists them with their stock and price, and the line numbers in
+> section 2's table from 70 on are the lock's, not today's BOM. `design-review.md` has the cost.
+
 ## 2. Every line: lifecycle, stock, price, and whether PCBWay can source it
 
 - "Unit" is DigiKey's price at the line's own quantity, for one board. "€ ext." is that price
@@ -240,6 +243,9 @@ The PCBWay upload's Description reads "NO SUBSTITUTION: <MPN> only (<reason>)" f
   800 V working rating is the reason for the line (Bourns CHV series data sheet REV. 03/21, p.1,
   "Electrical Characteristics"; at 1 MΩ the 0.25 W rating limits it to 500 V, still ≥ 250 V). A
   generic 1206 thick-film part is rated 200 V.
+- Added at Step 9n: MCP6002T-I/SN (its output must reach the +5 V rail), C0603C152J5GACTU (C0G: it
+  sets the current loop's margin), ABL-11.0592MHZ-B2 (the step clock: another frequency is another
+  dose time) and SN74HC11DR (a timed model's source).
 - 112487, J4/J5 (owner's choice, 2026-12-12): another right-angle BNC does not fit this land, and the
   similar 112412 has a plastic threaded housing, which would break the shell's bond to the wall.
 - CDSOD323-T08L, TVS1/TVS2 (R-L64: its ≤ 2 µA leakage and 1 pF enter the witness budget,
@@ -476,3 +482,28 @@ sign-off", lists each with its cost. The reasons and the data-sheet readings are
 - **The BNC's stock is 780 and it has one listed source here.** Check it on the day of the order.
 - The panel switches have solder lugs. They are wired at build, with the leads crimped for J13 and
   J14. Micro-Fit contacts need a crimp tool that is not on the BOM, as JST's do (BL-20).
+
+## 8. Lines changed at Step 9n (2026-12-13)
+
+The pump, its motor and encoder, the dose time and the drive changed. Reasons and data-sheet readings:
+`part-selection.md` §18. Costs against the accepted BOM: `design-review.md`, "Changes since sign-off, Step 9n Part 1".
+
+| Part | MPN | DigiKey | Status, stock, US$ / € at 1 | Second source (Farnell NL) |
+|---|---|---|---|---|
+| Pump, motor and encoder | Boxer **9802.740** | — | Boxer's own shop: available, 1–2 days, €180.99 excluding VAT (read 2026-12-12) | none |
+| Pump tube, 1 m | Boxer **81010.601** | — | Boxer's own shop, €4.94 | Pharm-a-line 9000.535, €19.07 |
+| Q12, Q19 | Vishay **IRL510PBF** | IRL510PBF-ND | Active, 3,659, 2.65 / 2.44 | 9102779, 1,338, €2.00 |
+| HS1, HS2 | Boyd **531102B02500G** | HS352-ND | Active, 31,885, 1.96 / 1.80 | not listed by that number |
+| U53 | Microchip **MCP6002T-I/SN** | MCP6002T-I/SNCT-ND | Active, 233,578, 0.42 / 0.39 | 2764391, 42,470, €0.36 |
+| C86, C89 | KEMET **C0603C152J5GACTU** | 399-C0603C152J5GACTUCT-ND | Active, 163,311, 0.57 / 0.52 | 1865487, 30,814, €0.16 at 10 |
+| Y1 | Abracon **ABL-11.0592MHZ-B2** | 535-9036-ND | Active, 8,103, 0.34 / 0.31 | 2467706, 365, €0.28 at 5 |
+| U201 | TI **SN74HC11DR** | 296-14830-1-ND | Active, 43,751, 0.48 / 0.44 | not listed by that number |
+| R201, R205 (R202, R203, R206, R207 not fitted) | Panasonic **ERJ-3GEY0R00V** | P0.0GCT-ND | Active, 3,776,028, 0.10 / 0.09 | not asked |
+| On hand, not on the BOM: the 1.0 A fallback | Panasonic **ERJ-3EKF6980V** | P698HCT-ND | Active, 57,808, 0.10 / 0.09 | no answer |
+
+- **Gone:** NEMA11-13-01D-AMT112S, AMT-17C-1-036, IRF510PBF, 531002B02500G, LM2904DR2G, ABL-4.096MHZ-B2
+  and the 470 pF GCM1885C1H471JA16D. Rows for them above are the lock's record.
+- **The pump has one source and no alternate that fits the mounting.** Boxer's shipping was €11.60 on 2026-12-12.
+- **The pump's leads are crimped at build** into the plugs already on the BOM: the motor's four into
+  XHP-4, the encoder's five into PHR-5. The other three encoder leads are insulated.
+- **Priced today: €437.49**, from €424.37.

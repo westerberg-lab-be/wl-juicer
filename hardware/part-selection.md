@@ -15,6 +15,9 @@ Consumed by: Task 8 Step 2b (MOSFET C_iss/C_rss for the SPICE re-sweep), Task 11
 and pre-layout design review — specifically its checklist rows "does one revolution actually
 give 50 µL" and "did τ = L/R pass, and if not has the dose moved to 300 ms").
 
+> **Step 9n (2026-12-13): §§1–3, 5.1 and 6 below are the record of earlier choices.** The pump, its motor and
+> encoder, the tube, the pass device, the op-amp and the crystal are now in **§18**.
+
 ---
 
 ## 1. The headline finding, stated first
@@ -532,7 +535,7 @@ likely somewhat higher than the typ-at-25V figures recorded above.
 **Fetched the same Vishay document (91015, Rev. D) directly** (`www.vishay.com/docs/91015/irf510.pdf`,
 this session) rather than reasoning from the 25 V headline figures above, per this repo's
 `CLAUDE.md` and the caveat this document itself raised. `ngspice`'s own `op` analysis on
-`hardware/spice/current_source_loop.cir` gives the real operating point directly rather than
+`hardware/spice/current_source_loop.cir` (replaced at Step 9n by `phase_drive.py`) gives the real operating point directly rather than
 the "4–6 V" estimate: **V_DS = v(d) − v(s) = 4.43 V at V_BAT = 8.4 V (full), 2.43 V at
 V_BAT = 6.4 V (empty)** — both well left of the 25 V table, exactly the concern raised above.
 
@@ -591,6 +594,10 @@ coil's own current-rise time). Recorded here rather than silently reconciled, pe
 project's own house rule against a check that cannot fail.
 
 **IRF510PBF stands as the pass MOSFET, C_c = 470 pF stands, R_fb = 10 kΩ stands unchanged.**
+
+> **Overturned at Step 9n (§18.2).** This section checked the loop's margin and never the gate's voltage. Neither
+> this bench nor the sheet had the op-amp's output limit or the bridge switch above the pass
+> device, so the drive's missing 1.57 V did not show. C_c is now 1.5 nF, with the IRL510PBF.
 
 ---
 
@@ -1700,3 +1707,56 @@ contacts need more than that to stay clean, so every contact in these paths is g
   enclosure.
 - **Molex's drawings were not read:** molex.com refused the request. The lands are KiCad's stock ones,
   which name the part families. Check them against the drawings before the order.
+
+## 18. The Boxer pump, its drive and its clock (Step 9n, 2026-12-13)
+
+Marks: **[V]** the maker states it, **[C]** calculated or simulated here, **[A]** assumed, **[I]** inferred.
+
+### 18.1 The pump: Boxer 9QX 9802.740
+
+| Figure | Value | Where |
+|---|---|---|
+| Motor | [V] NEMA 14, two-phase bipolar, 1.8°, class B, at most 80 °C rise, −20 to +50 °C ambient | D9032.003 p.2 |
+| Winding | [V] 1.0 A, 2.7 Ω ±10 %, 4.3 mH ±20 % a phase; "A current limiter should be set at approx. 1.0 A" | p.2 |
+| Leads | [V] 26 AWG, 300 mm; phases black–green and red–blue | p.2 |
+| Starting | [V] without a ramp below 300 rpm; we run at 202.5 rpm | p.4, p.6 |
+| Encoder | [V] 200 PPR `A`/`B`, `Z` once a revolution, 3.0–5.5 V, 14 mA at most; high ≥ supply − 0.5 V, low ≤ 0.5 V | p.7 |
+| Encoder plug | [V] JST ZR, 8 ways; mating part with 30 cm leads supplied | p.7 |
+| **`Z` width, and its edges against `A`/`B`** | **not stated** | spec §6.1 |
+| Who makes the motor | [I] SOYO, SY35ST36-1004A, from the name inside Boxer's STEP file; that sheet gives 1.4 kg·cm holding and 14 g·cm² | not a Boxer statement |
+| Who makes the encoder IC | [I] MagnTek MT6701, whose index width is programmable | not a Boxer statement |
+
+**The encoder's harness.** Red to `J6` pin 1 (+5 V), black to 2 (GND), purple to 3 (`A`), yellow to 4 (`B`), blue to 5
+(`Z`). Orange, white and green are insulated. The pump's ZR plug stays on the pump, so a pump change needs no soldering.
+The motor: black, green, red, blue to `J7` pins 1 to 4.
+
+**Tube.** Innovaprene P60, 1.0 mm bore and wall (81010.601, 1 m). Alternative: Pharm-a-line (9000.535).
+Boxer says its products are "not suitable for in-vivo applications"; the owner accepts food-contact tube (spec §8).
+
+### 18.2 The phase drive: IRL510PBF, MCP6002, 1.5 nF
+
+`hardware/spice/phase_drive.py` simulates the whole path: +5 V op-amp with its output limit, gate, pass
+device, sense resistor, coil and the bridge switch above it. All [C], from [V] limits.
+
+| | V_GS available less V_GS needed, 0.68 A, typical / worst |
+|---|---|
+| IRF510 + LM2904 (the board accepted on 2026-12-08) | **−1.57 / −1.87 V** |
+| IRL510 + LM2904 | +0.68 / +0.36 V |
+| **IRL510 + MCP6002** | **+2.13 / +1.79 V** |
+| the same, at 1.0 A | +1.82 / +1.48 V |
+
+- **IRL510PBF** (Vishay 91297 Rev C): logic level, TO-220, the IRF510's outline and pin order.
+- **MCP6002T-I/SN** (Microchip DS20001733L, p.1, p.3–4): output to within 25 mV of the supply with 0.5 V of input overdrive,
+  1.0 MHz, 1.8–6.0 V, the LM2904's pin-out.
+- **1.5 nF C0G**: 66.3 to 81.4° over the coil's tolerance and both ends of the pack. With 470 pF it is under 60°.
+- **531102B02500G** (Boyd catalogue p.59): 38.1 mm, 10.4 °C/W against 13.4. See spec §5 for the temperatures.
+
+### 18.3 The crystal: Abracon ABL-11.0592MHZ-B2
+
+11.0592 MHz / 2¹⁴ = 675 Hz exactly. ESR 50 Ω at most, 18 pF (ABL rev 03-31-23, Table 1). Margin ≥ 4.8 × ESR at the worst corner with the
+new network, and −0.4 × with the old one [C]: `hardware/spice/step_clock_osc.py`, from Nexperia's 74HC4060 Rev 7, Fig. 13.
+Considered and not chosen: 2.7648 MHz / 2¹², which gives the same clock, but is below the ABL series' range (3.579545 MHz).
+
+### 18.4 The index gate: SN74HC11DR
+
+Spec §6.1. Delay 10 ns typical and 25 ns at most at 4.5 V, −40 to 85 °C (TI SCLS084E §6.6).

@@ -190,7 +190,7 @@ def test_the_completion_gate_reads_the_synchronised_freshness_and_the_rise_reads
 # 2. EQUIVALENCE. Everything the two models must agree about, asserted.
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("rest_offset", [0.0, 2.5, 7.5])
+@pytest.mark.parametrize("rest_offset", [0.0, 2.5, 3.5])
 @pytest.mark.parametrize("release_phase", [0.0, 0.37, 0.81])
 @pytest.mark.parametrize("purge", [False, True])
 def test_the_two_models_agree_on_every_park(graph, purge, release_phase, rest_offset):
@@ -1000,7 +1000,7 @@ def test_family_b_a_settle_between_doses_then_a_late_creep_is_refused_under_ever
 def test_family_c_a_purge_then_a_late_creep_is_refused_under_every_model(graph,
                                                                         model_name, t_re):
     """`test_witness_logic`'s family c at `ALIGNED_ON`, rest offset 1.0 (the PURGE leaves
-    the rotor seven counts behind the window), under gate delays. Committed as a strict
+    the rotor three counts behind the window), under gate delays. Committed as a strict
     xfail: the board Step 8g started from certified it under every model here. Since the
     fix `STALL` latches at the PURGE's own last step. Since NB the PURGE is family c's
     5-step tap after the session's PRIME (`W.purge_tap`): on NB a PURGE held through the
@@ -1009,12 +1009,12 @@ def test_family_c_a_purge_then_a_late_creep_is_refused_under_every_model(graph,
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=1.0)
         W.purge_tap(bench)
         behind = W.counts_behind_the_window(bench)
-        assert behind == 7, f"the PURGE left the rotor {behind} counts behind, not 7"
+        assert behind == 3, f"the PURGE left the rotor {behind} counts behind, not 3"
         stalled = bench.sim.net["STALL"]
         _r, fall, turned = bench.dose(1, rotor=W.rotor_creep_in(behind, t_re),
                                       idle_tail=260)
     assert fall is None, (
-        f"under {model_name}, after a PURGE, a dose that crept seven counts in at {t_re} "
+        f"under {model_name}, after a PURGE, a dose that crept three counts in at {t_re} "
         f"was CERTIFIED (fall at {fall}) having turned {turned:.4f} rev"
     )
     assert stalled, f"under {model_name} the PURGE's last step did not latch STALL"
@@ -1031,7 +1031,7 @@ def test_families_b_and_c_controls_are_refused_under_every_model(graph, model_na
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=1.0)
         W.purge_tap(bench)
         bench.prime(release_phase=0.37)
-        _r, fall_c, _t = bench.dose(1, rotor=W.rotor_creep_in(7, 215.5), idle_tail=260)
+        _r, fall_c, _t = bench.dose(1, rotor=W.rotor_creep_in(3, 215.5), idle_tail=260)
     assert fall_b is None and fall_c is None, (
         f"under {model_name}: family b's control {'certified' if fall_b else 'refused'}, "
         f"family c's control {'certified' if fall_c else 'refused'}"
@@ -1049,7 +1049,7 @@ def test_negative_control_without_near_the_timed_model_certifies_both_families(
     with using(timed(model_name)):
         got_b = W.family_b(board, W.ALIGNED_ON, 0.0, 1, 215.5)
         got_c = W.family_c(board, W.ALIGNED_ON, 1.0, 215.5)
-    assert got_b is not None and got_c is not None and got_c[3] == 7
+    assert got_b is not None and got_c is not None and got_c[3] == 3
     assert got_b[1] is not None and got_c[1] is not None, (
         f"under {model_name}, without NEAR, family b was "
         f"{'certified' if got_b[1] is not None else 'refused'} and family c "
@@ -1061,12 +1061,12 @@ def test_negative_control_without_near_the_timed_model_certifies_both_families(
 # MEASURED (NB placement review 1, M6, and fix round 1): where a healthy dose straight after
 # the session's PRIME and a 5-step PURGE tap is REFUSED, under the timed models. The zero-delay
 # pin (`W.test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused`) refuses
-# at every rest but on 0.5 / before 7.5: there the tap from a rest IN the window (on 0.0,
-# before 7.0) wins the race between its first reverse step and PARK's set, so `STALL` latches
+# at every rest but on 0.5 / before 3.5: there the tap from a rest IN the window (on 0.0,
+# before 3.0) wins the race between its first reverse step and PARK's set, so `STALL` latches
 # and the park is aborted. Under every timed model that race goes the other way: the tap's
 # park runs (195 steps) and ends in the window, and the dose straight after is certified.
-PURGE_TAP_REFUSED_TIMED = {W.ALIGNED_ON: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 7.5],
-                           W.ALIGNED_BEFORE: [0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]}
+PURGE_TAP_REFUSED_TIMED = {W.ALIGNED_ON: [1.0, 1.5, 2.0, 2.5, 3.0, 3.5],
+                           W.ALIGNED_BEFORE: [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]}
 
 
 @pytest.mark.parametrize("model_name", ["typ", "max+tw", "uniform12+tw"])
@@ -1075,7 +1075,7 @@ def test_p_prime_after_purge_under_the_timed_models(graph, model_name, idx_start
     """P-PRIME-AFTER-PURGE's pin, timed (NB placement review 1, M6). A healthy dose straight
     after the session's PRIME and a 5-step PURGE tap is refused exactly where the tap left
     `STALL` latched, at the pinned rests, and the PRIME the premise requires recovers every
-    one. The rests differ from the zero-delay pin at on 0.0 and before 7.0 only, where a
+    one. The rests differ from the zero-delay pin at on 0.0 and before 3.0 only, where a
     zero-delay settle decides a race the timed models decide the other way -- the
     "Wrong model" class of docs/verifying-the-witness.md, recorded here so that neither
     model's answer is reported as the board's alone."""
@@ -1510,7 +1510,7 @@ def test_a_purge_whose_hold_passes_the_index_ends_without_its_park_at_the_maxima
 def test_a_dwell_in_the_lower_gap_then_a_backward_exit_is_refused_under_typ(
         graph, idx_start, rest_offset, lo, wait):
     """`test_witness_logic`'s two-stage dwell (fix review 1, I2) under datasheet typicals:
-    W' certified every case, having turned 1/1600 rev. NB refuses each with `STALL` latched
+    W' certified every case, having turned 1/800 rev. NB refuses each with `STALL` latched
     by the backward exit, before the dose."""
     with using(timed("typ")):
         bench, fall, turned = W.two_stage_dwell(graph, idx_start, rest_offset, lo, wait)
@@ -1534,10 +1534,10 @@ HUNT_CASES = {
                rp=0.6561787651833042,
                segs=[(-0.45995395285230467, 0.02, 0), (-1.059042010338299, 0.05, 1)],
                t_re=192.5),
-    1592: dict(lag=1, lo=0.02, hi=0.0, idx=W.ALIGNED_BEFORE, rest=7.5, start="prime_purge",
+    1592: dict(lag=1, lo=0.02, hi=0.0, idx=W.ALIGNED_BEFORE, rest=3.5, start="prime_purge",
                rp=0.12922388654141748,
-               segs=[(0.8400254637697384, 0.25, 0), (0.005573139520488546, 0.25, 50),
-                     (-2.45897268109953, 0.25, 50), (-1.6776582695826279, 0.02, 1),
+               segs=[(0.8400254637697384, 0.125, 0), (0.005573139520488546, 0.125, 50),
+                     (-2.45897268109953, 0.125, 50), (-1.6776582695826279, 0.02, 1),
                      (-0.045144943096937507, 0.02, 50)],
                t_re=207.84721254751838),
 }
@@ -1580,7 +1580,7 @@ def test_the_nb_reviews_hunt_cases_are_refused(graph, seed):
     (W''s hold expired), then a slow walk back across the window's lower A/B boundary and
     in again to just below it. Seed 1269: a PURGE from power-on whose park ended in the
     lower gap, then the same backward walk. A dose that creeps a tenth of a count into `Z`
-    late was then CERTIFIED on W', having turned about 1/1600 rev. NB refuses both with
+    late was then CERTIFIED on W', having turned about 1/1000 rev. NB refuses both with
     `STALL` latched before the dose: seed 1592 by the backward walk across the boundary
     (NEAR still set from the PURGE's park), seed 1269 already at power-on (NEAR seeded set),
     which its PURGE -- held through the index -- does not clear."""
@@ -1596,11 +1596,11 @@ def test_the_nb_reviews_hunt_cases_are_refused(graph, seed):
 # board before Step 8g keeps it (fix review 1, I1; measured at lags 0 and 8, typ).
 PRIME_RING_W_PRIME_LOSES = [
     pytest.param(idx, off, lag, id=f"{name}-{off}-lag{lag}")
-    for name, idx, off, lag in (("on", W.ALIGNED_ON, 2.25, 0), ("on", W.ALIGNED_ON, 4.75, 0),
-                                ("before", W.ALIGNED_BEFORE, 1.25, 0),
-                                ("before", W.ALIGNED_BEFORE, 3.75, 0),
-                                ("on", W.ALIGNED_ON, 0.25, 8),
-                                ("before", W.ALIGNED_BEFORE, 2.25, 8))]
+    for name, idx, off, lag in (("on", W.ALIGNED_ON, 2.375, 0), ("on", W.ALIGNED_ON, 3.625, 0),
+                                ("before", W.ALIGNED_BEFORE, 1.375, 0),
+                                ("before", W.ALIGNED_BEFORE, 2.625, 0),
+                                ("on", W.ALIGNED_ON, 0.125, 8),
+                                ("before", W.ALIGNED_BEFORE, 2.125, 8))]
 
 
 @pytest.mark.parametrize("idx_start, rest_offset, lag", PRIME_RING_W_PRIME_LOSES)
@@ -1731,8 +1731,8 @@ def creep_into_z(bench, rel, route, offset, t_re=215.5):
 
 PARK_GAP_RESTS = [(name, idx, off) for name, idx in (("on", W.ALIGNED_ON),
                                                       ("before", W.ALIGNED_BEFORE))
-                  for off in sorted(set(W.REST_OFFSETS_UNIFORM + [0.0, 0.5, 0.9, 7.0, 7.5,
-                                                                  7.9]))]
+                  for off in sorted(set(W.REST_OFFSETS_UNIFORM + [0.0, 0.5, 0.9, 3.0, 3.5,
+                                                                  3.9]))]
 # MEASURED, typ (fix round 1's `routes.py` on the candidate harness, 22 rests x 2 alignments x
 # lags 0/8/16, under typ, max+tw and uniform12+tw alike; review 1's `park_gap.py` at lags 0
 # and 8; the re-review's `lagsweep.py`, lags 0-16 for PRIME 0.25 and PURGE 0.25, formed at
@@ -1743,15 +1743,15 @@ PARK_GAP_RESTS = [(name, idx, off) for name, idx in (("on", W.ALIGNED_ON),
 # the window's lower A/B boundary (rel 0.0), so any late lower edge is enough. A PURGE held
 # past the index (release phase 0.47) forms at the same points as the tap.
 PARK_GAP_FORMS = {
-    ("prime", 0.125): {lag: [("before", 7.9), ("on", 0.9)] for lag in (0, 3)}
+    ("prime", 0.125): {lag: [("before", 3.9), ("on", 0.9)] for lag in (0, 3)}
     | {4: [], 8: [], 16: []},
-    ("prime", 0.25): {lag: [("before", 7.75), ("before", 7.9), ("on", 0.75), ("on", 0.9)]
+    ("prime", 0.25): {lag: [("before", 3.75), ("before", 3.9), ("on", 0.75), ("on", 0.9)]
                       for lag in (0, 3)} | {4: [], 8: [], 16: []},
-    ("purge", 0.02): {lag: [("before", 7.0), ("on", 0.0)] for lag in (0, 3)}
+    ("purge", 0.02): {lag: [("before", 3.0), ("on", 0.0)] for lag in (0, 3)}
     | {4: [], 8: [], 16: []},
-    ("purge", 0.125): {lag: [("before", 7.0), ("on", 0.0)] for lag in (0, 3)}
+    ("purge", 0.125): {lag: [("before", 3.0), ("on", 0.0)] for lag in (0, 3)}
     | {4: [], 8: [], 16: []},
-    ("purge", 0.25): {lag: [("before", 7.0), ("on", 0.0)] for lag in (0, 3)}
+    ("purge", 0.25): {lag: [("before", 3.0), ("on", 0.0)] for lag in (0, 3)}
     | {4: [], 8: [], 16: []},
 }
 
@@ -1848,23 +1848,23 @@ def seeded_timed(model, near_seed):
 PARK_HUNT_CASES = {
     570: dict(model="typ", lag=0, align="ON", rest=0.0, start="primed", op=("tap", 20),
               edges=(0.125, 0.0), settle=0, t_re=215.5),
-    1907: dict(model="typ", lag=0, align="BEFORE", rest=7.0, start="pon_CC", op=("tap", 20),
+    1907: dict(model="typ", lag=0, align="BEFORE", rest=3.0, start="pon_CC", op=("tap", 20),
                edges=(0.02, 0.0), settle=0, t_re=215.5),
     1059: dict(model="typ", lag=0, align="ON", rest=0.0, start="pon_CC",
                op=("abort_tap", 5), rp2=0.6980815503923955, edges=(0.02, 0.0), settle=0,
                t_re=193.5),
-    2832: dict(model="typ", lag=2, align="BEFORE", rest=7.0, start="primed",
+    2832: dict(model="typ", lag=2, align="BEFORE", rest=3.0, start="primed",
                op=("abort_tap", 5), rp2=0.5161421409253532, edges=(0.125, 0.0), settle=0,
                t_re=193.5),
-    730: dict(model="max+tw", lag=0, align="BEFORE", rest=7.0, start="pon_CC", op=("tap", 3),
+    730: dict(model="max+tw", lag=0, align="BEFORE", rest=3.0, start="pon_CC", op=("tap", 3),
               edges=(0.02, 0.0), settle=0, t_re=222.5),
-    1410: dict(model="max+tw", lag=2, align="BEFORE", rest=7.0, start="primed",
+    1410: dict(model="max+tw", lag=2, align="BEFORE", rest=3.0, start="primed",
                op=("tap_tap", 5), edges=(0.02, 0.0), settle=0, t_re=222.5),
     2280: dict(model="max+tw", lag=0, align="ON", rest=0.5, start="primed", op=("hold", 0.47),
                edges=(0.125, -0.125), settle=0.5, t_re=215.5),
     330: dict(model="uniform12+tw", lag=0, align="ON", rest=0.0, start="primed",
               op=("hold", 0.9), edges=(0.125, 0.0), settle=0, t_re=205.5),
-    1954: dict(model="zero", lag=2, align="BEFORE", rest=7.0, start="primed",
+    1954: dict(model="zero", lag=2, align="BEFORE", rest=3.0, start="primed",
                op=("tap_prime_tap", 5), edges=(0.125, 0.0), settle=0, t_re=205.5),
 }
 

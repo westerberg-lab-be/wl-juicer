@@ -87,13 +87,19 @@ connector and nothing electrically.
 | Line state | Meaning |
 |---|---|
 | **LOW** | armed, healthy, idle (`wl-juicer` actively sinks) |
-| **HIGH pulse, ~200 ms** | one dose. Rising edge = encoder-confirmed rotor onset (±1 ms). Falling edge = encoder-confirmed completion of the revolution. Pulse width is the true delivery interval |
-| **HIGH for > `T_fault`** | fault, inhibited, priming/purging, powered off, cable unplugged, or a dose that started and failed to complete. `T_fault` = nominal dose duration + 200 ms = 400 ms at the nominal one-revolution dose |
+| **HIGH pulse, ~300 ms** | one dose (296.3 ms at the board's clock). Rising edge = encoder-confirmed rotor onset (within ±1 ms of its own mean; it can trail the first motion by up to one motor step, 1.5 ms). Falling edge = encoder-confirmed completion of the revolution. Pulse width is the true delivery interval |
+| **HIGH for > `T_fault`** | fault, inhibited, priming/purging, powered off, cable unplugged, or a dose that started and failed to complete. `T_fault` = nominal dose duration + 200 ms = 500 ms at the nominal one-revolution dose (800, 1100 and 1400 ms at two, three and four) |
 | **Short 20 ms LOW-going pulses**, line otherwise HIGH | a configuration announcement, emitted only while disarmed |
 
-Minimum 50 ms LOW between consecutive dose pulses, hardware-enforced (max sustained rate is
-4 doses/s) — so consecutive doses can never merge into something that reads as a stuck-HIGH
+Minimum 46 ms LOW between consecutive dose pulses, hardware-enforced (max sustained rate is
+2.9 doses/s) — so consecutive doses can never merge into something that reads as a stuck-HIGH
 fault.
+
+*Changed on 2026-12-13:* the pump is now a Boxer 9QX with its own motor, and the owner lengthened
+the dose from 200 to 300 ms. A dose was ~200 ms, `T_fault` 400 ms, the minimum LOW 50 ms and the
+rate 4 doses/s. Nothing electrical changed. A recorder that uses `T_fault` should take the
+published 500 ms and not work it out from the 296.3 ms: the 300 ms is rounded up so that a healthy
+dose is never called a fault.
 
 **2. A bias resistor on that channel, pulling toward HIGH.** We checked rather than assumed:
 `_place_inbound()` gives each of your 19 existing inbound channels 100 Ω and a BAT54S clamp and

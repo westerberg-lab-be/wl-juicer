@@ -25,7 +25,7 @@ WHY IT WAS REBUILT AGAIN AT FIX ROUND 2 -- READ THIS BEFORE TOUCHING `RELEASE_PH
 Round 1 fixed that and then made the same mistake one level up. Its circuit was correct
 only for a rotor whose rest phase `p` was ~0; it said so, called `p < 0.48` a
 commissioning band, and swept **nothing inside that band**. Both of its alignments are
-`p ~ 0` -- they are one quadrature count apart, 1/1600 of a revolution -- so the 260-
+`p ~ 0` -- they are one quadrature count apart, 1/800 of a revolution -- so the 260-
 configuration under-delivery sweep it reported as "0.0000%" had no axis that entered the
 region the design was documenting as acceptable. Run at `p = 0.47` with the rotor stalling
 two steps after its single index crossing, that circuit emits a full-length, entirely
@@ -655,7 +655,7 @@ def rotor_backlash(revolutions, at, counts):
     commanded steps LATE, which is inside the lag budget and is what a real recovery looks
     like. TWO EARLIER DRAFTS OF THIS FUNCTION WERE WRONG IN THE SAME DIRECTION and both are
     worth recording. The first subtracted a ramp from the uniform trajectory, which against
-    8 counts/step of commanded motion never went backwards at all and reported a clean
+    8 counts/step of commanded motion (400 PPR then) never went backwards at all and reported a clean
     sweep to 16 counts. The second made the lost ground up over the rest of the dose, which
     at N = 1 is an 8.7% overspeed -- so it arrived EARLY, landed under the 192-step floor,
     and was refused for a reason that had nothing to do with direction. A trajectory that
@@ -916,7 +916,7 @@ class Bench:
         every sub-tick, so when a PURGE park's last crossing cleared `PARK` (and with it
         `PARK_REV`, so `DIR` went forward) partway through a step, the modelled rotor
         turned round for the rest of that step -- a reversal the board cannot command.
-        It hid where a PURGE really leaves the rotor: up to seven counts BEHIND the index
+        It hid where a PURGE really leaves the rotor: up to three counts (a step less one) BEHIND the index
         window, not on it."""
         d = self.direction                  # D/U as the translator samples it, at STEP's rise
         for sub in range(NSUB):
@@ -1179,14 +1179,16 @@ def run_dose(graph, revolutions, idx_start, **kw):
 # the assembly and nothing on the board can change it; see `Bench.__init__`. A PRIME's
 # forward park leaves the rotor `rest_offset` counts past the index window's start, and a
 # PURGE's reverse park finishes its last step backwards and leaves it in the window (offset
-# under one count) or `8 - floor(rest_offset)` counts BEHIND it, so the two operations
+# under one count) or `4 - floor(rest_offset)` counts BEHIND it, so the two operations
 # sample the rotor's rest from opposite sides of the window and both have to be swept.
 # (Until Task 9d Step 8g this said a PURGE left `-rest_offset`. That was the harness
 # turning the rotor round mid-step, not the board: see `Bench._one_step`.)
-REST_OFFSETS = [0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 7.5]
-REST_OFFSETS_COARSE = [0.0, 1.0, 2.5, 4.0, 6.0, 7.5]
-# Sixteen rests at the centre of each half-count, so none sits on a count boundary.
-REST_OFFSETS_UNIFORM = [(i + 0.5) / 2.0 for i in range(16)]
+# SINCE STEP 9n A STEP IS 4 COUNTS (the Boxer's 200 PPR; 8 at the AMT112S's 400), so the rests
+# are the half counts of [0, 4). A rest of 4 or more is the same shaft one step on.
+REST_OFFSETS = [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5]
+REST_OFFSETS_COARSE = [0.0, 0.5, 1.0, 2.0, 2.5, 3.5]
+# Sixteen rests at the centre of each quarter-count, so none sits on a count boundary.
+REST_OFFSETS_UNIFORM = [(i + 0.5) / 4.0 for i in range(16)]
 
 # THE ROTOR LAG, AS AN AXIS (Task 9d Step 8g's fix): how many sub-ticks after the STEP edge
 # that commands a position the rotor reaches it (`Bench(rotor_lag=...)`). 0, a quarter, a
@@ -1217,7 +1219,7 @@ def test_the_two_alignments_are_actually_different():
 
 def test_the_release_phase_sweep_is_actually_a_circle():
     """THE AXIS ROUND 1 DID NOT HAVE. `RELEASE_PHASES` must cover the whole revolution,
-    not a neighbourhood of zero: round 1's sweep ran two points 1/1600 of a revolution
+    not a neighbourhood of zero: round 1's sweep ran two points 1/800 of a revolution
     apart and reported 0.0000% under-delivery while the circuit certified 46.5% at
     p = 0.47. A sweep clustered near zero is how that happened; this test refuses one."""
     assert min(RELEASE_PHASES) < 0.05 and max(RELEASE_PHASES) > 0.9, (
@@ -2368,7 +2370,7 @@ def test_the_under_delivery_bound_is_zero_for_every_forward_trajectory(graph):
 
     THE HISTORY OF THIS SWEEP IS THE HISTORY OF THE TASK. Round 1's version returned
     0.0000% on a circuit that certified 46.5%: it swept N, stall point, slip and index
-    alignment and had no REST PHASE axis, because its two alignments were 1/1600 of a
+    alignment and had no REST PHASE axis, because its two alignments were 1/800 of a
     revolution apart. Round 2 added the prime release phase and returned 0.0000% on a
     circuit that certified 100%: it had no axis on which the rotor could move BACKWARDS,
     and no DIRECTION axis either -- every prime in it ran forwards.
@@ -2780,15 +2782,15 @@ def test_p_ring_the_closure_does_not_depend_on_the_rings_amplitude(graph, amplit
 
 # THE DOSE'S FIRST EDGE (Task 9d Step 8f). Every case below rests the rotor INSIDE the
 # one-count index window, which is where the park leaves it at `ALIGNED_ON` for a rest
-# offset under one count and at `ALIGNED_BEFORE` for one of seven or more (the window
+# offset under one count and at `ALIGNED_BEFORE` for one of three or more (the window
 # there is one count earlier, so the park's last step ends in it). Every other rest
 # offset leaves the rotor past the window, and this trajectory cannot reach the window
 # from there.
 FIRST_EDGE_IN_WINDOW = [
     pytest.param(ALIGNED_ON, 0.0, id="on-0.0"),
     pytest.param(ALIGNED_ON, 0.5, id="on-0.5"),
-    pytest.param(ALIGNED_BEFORE, 7.0, id="before-7.0"),
-    pytest.param(ALIGNED_BEFORE, 7.5, id="before-7.5"),
+    pytest.param(ALIGNED_BEFORE, 3.0, id="before-3.0"),
+    pytest.param(ALIGNED_BEFORE, 3.5, id="before-3.5"),
 ]
 
 
@@ -2955,8 +2957,8 @@ def test_the_real_board_before_step_8g_is_available(pre_8g):
 def rotor_first_edge_twitch(revolutions):
     """A FULL delivery whose FIRST transition is a one-count backward twitch: one count
     back on the dose's first sub-tick, still until half a commanded step, then forward at
-    the commanded rate to the whole rotation. It lags the commanded phase by 5 counts
-    throughout, so it ends 5/8 of a commanded step late (t = 200.625 at N = 1), inside
+    the commanded rate to the whole rotation. It lags the commanded phase by 3 counts
+    throughout, so it ends 3/4 of a commanded step late (t = 200.75 at N = 1), inside
     every budget. It never leads the commanded phase."""
     steps = revolutions * STEPS_PER_REV
 
@@ -3121,7 +3123,7 @@ def test_the_price_of_sampling_the_first_edge_is_a_refused_first_transition_twit
             )
             if fall is None:
                 refused[name].append(rest_offset)
-    near_only = ([0.0, 0.5, 1.0] if idx_start == ALIGNED_ON else [0.0, 0.5, 7.0, 7.5])
+    near_only = ([0.0, 0.5, 1.0] if idx_start == ALIGNED_ON else [0.0, 0.5, 3.0, 3.5])
     want = {"placed": REST_OFFSETS, "Step 8f's arm only": REST_OFFSETS,
             "NEAR only": near_only, "neither": []}
     assert refused == want, (
@@ -3138,7 +3140,7 @@ def test_the_price_of_sampling_the_first_edge_is_a_refused_first_transition_twit
 #             the dose itself has no backward motion in it at all;
 #   family c  a PURGE, whose index park finishes its last step backwards (the translator
 #             latches `DIR` at the STEP edge, `Bench._one_step`) and so leaves the rotor
-#             1 to 7 counts behind the window, with the park's own crossing honoured.
+#             1 to 3 counts behind the window, with the park's own crossing honoured.
 # In both the dose is then still for ~192 commanded steps and creeps those counts back in
 # late, so the re-entry is a fresh forward `Z` edge at v in [192, 223) and is honoured as
 # a revolution mark. Closure step (c) took p = 0 from P-POWERED, which gives p <= 0 only.
@@ -3172,7 +3174,7 @@ def settle_back_between_doses(bench, counts):
 
 def rotor_creep_in(counts, t_re):
     """STILL from the dose's start, then `counts` quadrature counts forward, one per
-    sub-tick, the last landing at `t_re` commanded steps. It turns counts/1600 of a
+    sub-tick, the last landing at `t_re` commanded steps. It turns counts/800 of a
     revolution and never leads the commanded phase. From `counts` behind the window, that
     last count is a `Z` rising edge at v = t_re."""
     start = t_re - (counts - 1) / NSUB
@@ -3191,14 +3193,14 @@ def counts_behind_the_window(bench):
 
 
 # Where a PURGE leaves the rotor BEHIND the window (the window's own count is not here):
-# at `ALIGNED_ON` every rest offset of one count or more, `8 - floor(offset)` counts
-# behind; at `ALIGNED_BEFORE` every offset under seven, `7 - floor(offset)` behind.
+# at `ALIGNED_ON` every rest offset of one count or more, `4 - floor(offset)` counts
+# behind; at `ALIGNED_BEFORE` every offset under three, `3 - floor(offset)` behind.
 PURGE_LEAVES_IT_BEHIND = [
-    pytest.param(ALIGNED_ON, 1.0, 7, id="on-1.0-7behind"),
-    pytest.param(ALIGNED_ON, 4.0, 4, id="on-4.0-4behind"),
-    pytest.param(ALIGNED_ON, 7.5, 1, id="on-7.5-1behind"),
-    pytest.param(ALIGNED_BEFORE, 0.5, 7, id="before-0.5-7behind"),
-    pytest.param(ALIGNED_BEFORE, 6.5, 1, id="before-6.5-1behind"),
+    pytest.param(ALIGNED_ON, 1.0, 3, id="on-1.0-3behind"),
+    pytest.param(ALIGNED_ON, 2.0, 2, id="on-2.0-2behind"),
+    pytest.param(ALIGNED_ON, 3.5, 1, id="on-3.5-1behind"),
+    pytest.param(ALIGNED_BEFORE, 0.5, 3, id="before-0.5-3behind"),
+    pytest.param(ALIGNED_BEFORE, 2.5, 1, id="before-2.5-1behind"),
 ]
 
 def family_b(board, idx_start, rest_offset, counts, t_re, rotor_lag=0):
@@ -3224,7 +3226,7 @@ def family_b(board, idx_start, rest_offset, counts, t_re, rotor_lag=0):
     bench.stall_before_the_dose = bench.sim.net["STALL"]
     _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(counts, t_re), idle_tail=260)
     assert turned == pytest.approx(counts / CPR, abs=1e-9), (
-        f"the trajectory turned {turned:.6f} rev, not {counts}/1600"
+        f"the trajectory turned {turned:.6f} rev, not {counts}/800"
     )
     return bench, fall, turned
 
@@ -3257,7 +3259,7 @@ def family_c(board, idx_start, rest_offset, t_re, rotor_lag=0):
     bench.stall_before_the_dose = bench.sim.net["STALL"]
     _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(behind, t_re), idle_tail=260)
     assert turned == pytest.approx(behind / CPR, abs=1e-9), (
-        f"the trajectory turned {turned:.6f} rev, not {behind}/1600"
+        f"the trajectory turned {turned:.6f} rev, not {behind}/800"
     )
     return bench, fall, turned, behind
 
@@ -3276,7 +3278,7 @@ def test_a_rotor_that_settles_back_between_doses_and_creeps_in_late_is_refused(
     (the park's crossing set `IDX_TICK`, and the settle produced no `Z` rising edge to clear
     it), the rotor sits still, and then creeps the same `counts` back in at `t_re`: a
     forward `Z` edge at v >= 192, honoured. The board before the fix certified it having
-    turned `counts`/1600 of a revolution: the samplers were disarmed between doses, and
+    turned `counts`/800 of a revolution: the samplers were disarmed between doses, and
     Step 8f's arm watches only from `DOSE_ACTIVE`'s rise. The controller reproduced it
     independently at `ALIGNED_ON` 0.0 and 0.5, one count, t_re 195.5 and 215.5, under the
     zero-delay model, typ and max+tw.
@@ -3297,7 +3299,7 @@ def test_a_rotor_that_settles_back_between_doses_and_creeps_in_late_is_refused(
     stall_before_the_dose = bench.sim.net["STALL"]
     _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(counts, t_re), idle_tail=260)
     assert turned == pytest.approx(counts / CPR, abs=1e-9), (
-        f"the trajectory turned {turned:.6f} rev, not {counts}/1600"
+        f"the trajectory turned {turned:.6f} rev, not {counts}/800"
     )
     assert fall is None, (
         f"a rotor that settled {counts} count(s) back between doses and crept back in at "
@@ -3343,7 +3345,7 @@ def test_a_dose_after_a_purge_that_creeps_into_the_window_late_is_refused(
     which is honoured (`IDX_HONOUR` is HIGH while `PARK_N` is LOW), so `IDX_TICK` is set
     and the next dose reads `HOMED` true. But the translator latched `DIR` at the STEP
     edge of the step that reached the window, so the rotor finishes that step BACKWARDS
-    and rests 1 to 7 counts behind the window. The harness hid this until Step 8g by
+    and rests 1 to 3 counts behind the window. The harness hid this until Step 8g by
     turning the rotor round mid-step. The next dose is still, then creeps those counts in
     at `t_re`: honoured, and on the board before the fix certified, having turned under
     0.005 revolution. P-PRIME-AFTER-PURGE says a PRIME always follows a PURGE, which makes
@@ -3367,7 +3369,7 @@ def test_a_dose_after_a_purge_that_creeps_into_the_window_late_is_refused(
     stall_at_the_purge = bench.sim.net["STALL"]
     _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(behind, t_re), idle_tail=260)
     assert turned == pytest.approx(behind / CPR, abs=1e-9), (
-        f"the trajectory turned {turned:.6f} rev, not {behind}/1600"
+        f"the trajectory turned {turned:.6f} rev, not {behind}/800"
     )
     assert fall is None, (
         f"after a PURGE that left the rotor {behind} count(s) behind the window, a dose "
@@ -3396,7 +3398,7 @@ def test_the_same_creep_after_the_purge_and_a_prime_is_refused(graph, idx_start,
     if behind != behind_want:
         pytest.fail(f"the PURGE left the rotor {behind} counts behind, not {behind_want}")
     bench.prime(release_phase=0.37)
-    if 1 <= counts_behind_the_window(bench) <= 7:
+    if 1 <= counts_behind_the_window(bench) <= 3:
         pytest.fail("the PRIME left the rotor behind the window")
     _r, fall, _turned = bench.dose(1, rotor=rotor_creep_in(behind, t_re), idle_tail=260)
     assert fall is None, (
@@ -3429,16 +3431,16 @@ def test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused(gr
 
     SINCE NB THE PURGE HERE IS family c's TAP AFTER THE SESSION's PRIME (`purge_tap`), and
     the pinned rests moved, for a board reason. UNDER THIS ZERO-DELAY MODEL, a tap from a
-    rest IN the window (on 0.0, before 7.0) carries the rotor backwards out of it with NEAR
+    rest IN the window (on 0.0, before 3.0) carries the rotor backwards out of it with NEAR
     set, so `STALL` latches during the tap and the park is aborted 40 counts behind (five
-    steps); the tap from on 0.5 and before 7.5 happens to park and end in the window. So
+    steps); the tap from on 0.5 and before 3.5 happens to park and end in the window. So
     the healthy dose straight after is refused at every rest but those two, and `STALL` is
     latched exactly where it is refused. THAT IS THE ZERO-DELAY MODEL's ANSWER, NOT THE
-    BOARD's (NB placement review 1, M6): at on 0.0 and before 7.0 a zero-delay settle
+    BOARD's (NB placement review 1, M6): at on 0.0 and before 3.0 a zero-delay settle
     decides the race between the tap's first reverse step and PARK's set. Under typ,
     max+tw and uniform12+tw the tap's park runs (195 steps) and ends in the window, and the
     dose straight after is CERTIFIED there too -- refused at every rest but two per
-    alignment, on 0.0 and 0.5, before 7.0 and 7.5
+    alignment, on 0.0 and 0.5, before 3.0 and 3.5
     (`test_p_prime_after_purge_under_the_timed_models`, tests/test_timed_model.py). Cost
     direction only either way. (A PURGE HELD past the index usually ends without its park
     and with `STALL` -- 69 / 82 / 88 % of holds at rotor lags 0 / 8 / 16, typ, not every
@@ -3478,17 +3480,17 @@ def test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused(gr
             f"rest offset {rest_offset}: after the PURGE and then a PRIME, a healthy dose "
             f"was refused -- the PRIME P-PRIME-AFTER-PURGE requires does not recover it"
         )
-    want = [o for o in REST_OFFSETS if o != (0.5 if idx_start == ALIGNED_ON else 7.5)]
+    want = [o for o in REST_OFFSETS if o != (0.5 if idx_start == ALIGNED_ON else 3.5)]
     assert refused_where == want, (
         f"a healthy dose straight after a PURGE is refused at rest offsets "
         f"{refused_where}, not the pinned {want}"
     )
 
 
-FAMILY_B_CASES = [(ALIGNED_ON, 0.0), (ALIGNED_ON, 0.5), (ALIGNED_BEFORE, 7.0),
-                  (ALIGNED_BEFORE, 7.5)]          # FIRST_EDGE_IN_WINDOW's four rests
-FAMILY_C_CASES = [(ALIGNED_ON, 1.0, 7), (ALIGNED_ON, 4.0, 4), (ALIGNED_ON, 7.5, 1),
-                  (ALIGNED_BEFORE, 0.5, 7), (ALIGNED_BEFORE, 6.5, 1)]  # PURGE_LEAVES_IT_BEHIND
+FAMILY_B_CASES = [(ALIGNED_ON, 0.0), (ALIGNED_ON, 0.5), (ALIGNED_BEFORE, 3.0),
+                  (ALIGNED_BEFORE, 3.5)]          # FIRST_EDGE_IN_WINDOW's four rests
+FAMILY_C_CASES = [(ALIGNED_ON, 1.0, 3), (ALIGNED_ON, 2.0, 2), (ALIGNED_ON, 3.5, 1),
+                  (ALIGNED_BEFORE, 0.5, 3), (ALIGNED_BEFORE, 2.5, 1)]  # PURGE_LEAVES_IT_BEHIND
 
 
 @pytest.mark.parametrize("family", ["b", "c"])
@@ -3540,7 +3542,7 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
     WHERE EACH FAMILY FORMS DEPENDS ON THE LAG, and that is pinned, because it is a finding
     about the board rather than about the harness. Family b needs the PRIME to leave the
     rotor resting IN the window, and at lag 0 it does at four of these rests. At lags of 1
-    and 2 sub-ticks it still does at two (on 0.5, before 7.5: the rests whose window count
+    and 2 sub-ticks it still does at two (on 0.5, before 3.5: the rests whose window count
     the park's last step enters earliest), and at 8, 16 and 24 at none: the park's crossing
     lands after the NEXT STEP edge, so the park issues one more step and the rotor rests a
     step past the window (Step 8g review 1, I1's trace). From there every route behind the
@@ -3593,9 +3595,9 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
                     f"lag {lag}, {cell}: without NEAR family {family} was refused, "
                     f"so the placed board's refusal is not shown to be NEAR's"
                 )
-    want_b = {0: [("on", 0.0), ("on", 0.5), ("before", 7.0), ("before", 7.5)],
-              1: [("on", 0.5), ("before", 7.5)],
-              2: [("on", 0.5), ("before", 7.5)]}.get(lag, [])
+    want_b = {0: [("on", 0.0), ("on", 0.5), ("before", 3.0), ("before", 3.5)],
+              1: [("on", 0.5), ("before", 3.5)],
+              2: [("on", 0.5), ("before", 3.5)]}.get(lag, [])
     assert sorted(formed["b"]) == sorted(want_b), (
         f"at lag {lag} family b formed at {formed['b']}, not the pinned {want_b}"
     )
@@ -3614,7 +3616,7 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
 # because the case that sank W' (Step 8g fix review 1, I2) lives on it and nowhere else.
 # ---------------------------------------------------------------------------
 
-# Full speed: one commanded step is COUNTS_PER_STEP counts in NSUB sub-ticks, 0.25 count per
+# Full speed: one commanded step is COUNTS_PER_STEP counts in NSUB sub-ticks, 0.125 count per
 # sub-tick. A move between doses must not be faster. The NB review's random hunt moved the
 # rotor up to a whole count per sub-tick; in its two hits on NB (seeds 5263 and 5801, and in
 # one of W''s, 1459) the rotor jumped clean over a narrowed `Z` without ever presenting an
@@ -3706,7 +3708,7 @@ def two_stage_dwell(board, idx_start, rest_offset, lo, wait):
     (to lo/2: `Z` falls, A and B do not move, no A/B transition at all), rests there `wait`
     ms, then settles on back across the window's lower A/B boundary, half a count, and rests
     50 ms. The dose sits still and creeps one count back in at t_re 215.5, a forward `Z` edge
-    at v >= 192. The rotor started the dose behind the window having turned 1/1600 rev.
+    at v >= 192. The rotor started the dose behind the window having turned 1/800 rev.
     Returns (bench, fall, turned), with `bench.stall_before_the_dose`."""
     bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
                   index_edges=(lo, 0.0))
@@ -3728,7 +3730,7 @@ def two_stage_dwell(board, idx_start, rest_offset, lo, wait):
 # window is an A/B edge with `Z` already LOW); a dwell of 0-1 ms is still inside the hold.
 INDEX_EDGE_DWELL_CASES = [
     pytest.param(idx, off, lo, wait, id=f"{name}-{off}-lo{lo}-{wait}ms")
-    for name, idx, off in (("on", ALIGNED_ON, 0.5), ("before", ALIGNED_BEFORE, 7.5))
+    for name, idx, off in (("on", ALIGNED_ON, 0.5), ("before", ALIGNED_BEFORE, 3.5))
     for lo in INDEX_EDGE_OFFSETS for wait in (3, 50)]
 
 
@@ -3737,7 +3739,7 @@ def test_a_rotor_that_dwells_in_the_lower_gap_then_leaves_backwards_is_refused(
         graph, idx_start, rest_offset, lo, wait):
     """FAMILY b WITH `Z`'s LOWER EDGE INSIDE THE WINDOW's A/B COUNT (Step 8g fix review 1, I2;
     the design pass's family i2). Committed FAILING on W', which certifies every case here
-    having turned 1/1600 rev: W' arms for one to two STEP_CLK periods after `Z` falls, so a
+    having turned 1/800 rev: W' arms for one to two STEP_CLK periods after `Z` falls, so a
     rotor that rests in the gap between `Z`'s edge and the A/B boundary for longer than that
     crosses the boundary unarmed. W' needed `Z`'s lower edge to coincide with the A/B
     boundary in POSITION, which P-INDEX did not state and this harness could not violate.
@@ -3808,7 +3810,7 @@ RESIDUAL_CELLS = {("lower", 0.02): (10, True), ("lower", 0.125): (10, False),
                   ("lower", -0.125): (2, False), ("lower", -0.25): (2, False),
                   ("upper", -0.02): (14, True), ("upper", -0.125): (10, False),
                   ("upper", -0.25): (10, False)}
-RESIDUAL_RESTS = [0.0, 0.25, 0.5, 0.9, 1.0, 2.0, 4.0, 6.0, 7.0, 7.5, 7.9]
+RESIDUAL_RESTS = [0.0, 0.25, 0.5, 0.9, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 3.9]
 
 
 @pytest.mark.parametrize("edge, offset", sorted(RESIDUAL_CELLS))
@@ -3955,24 +3957,24 @@ def approach_from_above(board, idx_start, rest_offset, hi, stop, rotor_lag=0, t_
     return bench, fall, turned
 
 
-APPROACH_RESTS = [0.5, 0.9, 2.25, 4.75, 7.9]
+APPROACH_RESTS = [0.5, 0.9, 1.75, 2.75, 3.9]
 # MEASURED (zero-delay; R-L47's reproduction ran typ as well, with the same formed points except
 # a few BEFORE rests at lag 0 where the PRIME's last step leaves NEAR set under typ): (hi, lag)
 # -> the (alignment, rest) points of APPROACH_RESTS at which the route forms, the same after
 # the PRIME park's stop and after a dose's. Every formed point is CERTIFIED, on NB and on the
 # real pre-8g netlist, having turned under one count backwards: one revolution short.
 APPROACH_FROM_ABOVE_FORMS = {
-    (-0.125, 0): [("before", 0.5), ("before", 0.9), ("before", 2.25), ("before", 4.75),
-                  ("on", 2.25), ("on", 4.75), ("on", 7.9)],
-    (0.125, 0): [("before", 0.9), ("before", 2.25), ("before", 4.75),
-                 ("on", 2.25), ("on", 4.75), ("on", 7.9)],
+    (-0.125, 0): [("before", 0.5), ("before", 0.9), ("before", 1.75), ("before", 2.75),
+                  ("on", 1.75), ("on", 2.75), ("on", 3.9)],
+    (0.125, 0): [("before", 0.9), ("before", 1.75), ("before", 2.75),
+                 ("on", 1.75), ("on", 2.75), ("on", 3.9)],
     (-0.125, 16): [(name, rest) for name in ("before", "on") for rest in APPROACH_RESTS],
     (0.125, 16): [(name, rest) for name in ("before", "on") for rest in APPROACH_RESTS],
 }
 # The same over every rest of the park-gap grid (22 rests x 2 alignments), formed counts:
 # pinned in the slow test below.
 APPROACH_FROM_ABOVE_ALL = {(-0.125, 0): 32, (0.125, 0): 26, (-0.125, 16): 44, (0.125, 16): 44}
-APPROACH_ALL_RESTS = sorted(set(REST_OFFSETS_UNIFORM + [0.0, 0.5, 0.9, 7.0, 7.5, 7.9]))
+APPROACH_ALL_RESTS = sorted(set(REST_OFFSETS_UNIFORM + [0.0, 0.5, 0.9, 3.0, 3.5, 3.9]))
 
 
 def _approach_from_above_cell(graph, pre_8g, hi, lag, stop, rests):
@@ -4037,8 +4039,8 @@ def test_the_approach_from_above_is_certified_on_nb_and_the_pre_8g_board(graph, 
 # (zero-delay): lag -> the (alignment, rest) points at which the route forms, the same after
 # the PRIME park's stop and after a dose's; NB refuses all 17.
 APPROACH_FROM_ABOVE_AT_HI_0 = {
-    0: [("before", 0.5), ("before", 0.9), ("before", 2.25), ("before", 4.75),
-        ("on", 2.25), ("on", 4.75), ("on", 7.9)],
+    0: [("before", 0.5), ("before", 0.9), ("before", 1.75), ("before", 2.75),
+        ("on", 1.75), ("on", 2.75), ("on", 3.9)],
     16: [(name, rest) for name in ("before", "on") for rest in APPROACH_RESTS],
 }
 
@@ -4165,7 +4167,7 @@ def test_family_b_is_refused_at_every_index_edge_offset(graph, edges):
     without = without_near(graph)
     formed = live = 0
     for idx_start in (ALIGNED_ON, ALIGNED_BEFORE):
-        for rest_offset in (0.0, 0.25, 0.5, 0.9, 7.0, 7.25, 7.5, 7.9):
+        for rest_offset in (0.0, 0.25, 0.5, 0.9, 3.0, 3.25, 3.5, 3.9):
             for counts in (1, 2, 4):
                 runs = []
                 for board in (graph, without):
@@ -4245,14 +4247,14 @@ def test_near_s_power_up_state_is_safe_either_way(graph, seed):
             assert fall is None, f"NEAR {seed} at power-up: a dose before any PRIME certified"
         parked = []
         for idx_start in (ALIGNED_ON, ALIGNED_BEFORE):
-            for rest_offset in (0.5, 2.0, 5.0, 7.5):
+            for rest_offset in (0.5, 1.5, 2.5, 3.5):
                 bench = Bench(graph, idx_start, park=False, rest_offset=rest_offset)
                 bench.prime(purge=True, hold_steps=0)
                 if bench.park_travel:
                     parked.append((idx_start, rest_offset))
         want = ([(ALIGNED_ON, 2.0), (ALIGNED_BEFORE, 0.5), (ALIGNED_BEFORE, 2.0)]
                 if near == (True, True) else
-                [(i, o) for i in (ALIGNED_ON, ALIGNED_BEFORE) for o in (0.5, 2.0, 5.0, 7.5)
+                [(i, o) for i in (ALIGNED_ON, ALIGNED_BEFORE) for o in (0.5, 1.5, 2.5, 3.5)
                  if (i, o) != (ALIGNED_ON, 0.5)])
         assert parked == want, (
             f"NEAR {seed} at power-up: a PURGE released at once parked at {parked}, not the "
@@ -4260,7 +4262,7 @@ def test_near_s_power_up_state_is_safe_either_way(graph, seed):
         )
         formed = 0
         for idx_start in (ALIGNED_ON, ALIGNED_BEFORE):
-            for rest_offset in (0.5, 2.0, 5.0, 7.5):
+            for rest_offset in (0.5, 1.5, 2.5, 3.5):
                 for hold in (None, 0, 5):
                     bench = Bench(graph, idx_start, park=False, rest_offset=rest_offset)
                     bench.prime(release_phase=0.37, purge=True, hold_steps=hold)
@@ -4439,8 +4441,8 @@ def test_p_index_a_wider_index_window_changes_nothing(graph, idx_width, revoluti
     """PREMISE P-INDEX, VIOLATED. The datasheet makes the index exactly one quadrature
     count wide (`I = P/2`), and this stage reads only its RISING edge -- so the WIDTH
     ought not to appear in any statement it makes. That is a claim, and this is the test
-    of it: a window up to eight counts wide (2 degrees at 400 PPR, wider than a full motor
-    step) must leave both a healthy dose and a stalled one behaving exactly as they do at
+    of it: a window up to eight counts wide (3.6 degrees at 200 PPR, two full motor
+    steps) must leave both a healthy dose and a stalled one behaving exactly as they do at
     one count. If a future edit ever starts reading the index as a level, this is one of
     the tests that notices."""
     bench = Bench(graph, ALIGNED_ON, idx_width=idx_width)
@@ -4520,7 +4522,7 @@ def test_the_price_of_the_direction_samplers_is_one_quadrature_count(graph, coun
     backward COUNT BOUNDARY, so a retreat of one full quadrature count always crosses one
     and always faults, and a retreat smaller than that faults only when it happens to
     straddle a boundary -- which is a coin whose bias is the retreat itself. One quadrature
-    count is 0.225 deg at the factory-default 400 PPR and 0.9375 deg at the 96 PPR floor,
+    count is 0.45 deg at the Boxer's 200 PPR and 0.9375 deg at the 96 PPR floor,
     so the tolerance is a COMMISSIONING LEVER, and it moves the right way: programming the
     encoder coarser makes the board more forgiving of a twitch and blinder to a small ring,
     programming it finer does the reverse. That trade is now explicit, which it was not
