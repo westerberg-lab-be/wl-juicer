@@ -2227,7 +2227,15 @@ response. It gates the same `v ≥ 192` term on a latch L instead of NEAR:
   second time (below): `Z`'s level, and `A`/`B` through `U203`, reach U33's `D`.
 
 **GL's design pass (Step 9n Part 1b; `step-9n-part1b-report.md`).** At 200 PPR, with the input
-filter and Schmitt in the timed model and the RC in both models:
+filter and Schmitt in the timed model and the RC in both models. Its closure and cost grids ran
+on an in-memory patch of the frozen ba9a1fa graph (`UL1`, `RL1`, `CL1`), which the Part 1b
+review compared pin for pin with the placed netlist and found equivalent; with one stall
+creep time (`t_re` 215.5); and the timed grids skipped a run whose net, flip-flop and counter
+state matched one already run, which ignores pending events and RC voltages (harmless after the
+50 ms idles). The review's own grid ran on the placed netlist, with both `t_re` (193.5 and
+215.5), `Z` edges off the pass's placements and other lags and delay sets, and agreed: 30 040
+paired runs, 5 916 certified without GL, none with it. Fix round 1 re-ran the seed axis and the
+cost probe on the placed board.
 
 - **Closure.** Over the sub-count residual's every route — the settle through `Z`, the `PRIME`
   park, the `PURGE` park (taps and holds), the upper-overlap settle and the approach from above —
@@ -2249,13 +2257,31 @@ filter and Schmitt in the timed model and the RC in both models:
   whose park crosses the index with the rotor's last pass through `Z` not yet followed by
   forward `B` edges); each was re-run on the board without GL and gave the same outcome. At
   no point did U33 sample within 200 ns of a change on `V_LT_192` with no park running,
-  which is where the term's extra 50–105 ns could have mattered.
+  which is where the term's extra 50–105 ns could have mattered. That probe read `L_D`, which
+  reaches U39 50–105 ns later (the Part 1b review, M-4), so fix round 1 re-ran the grid on the
+  placed board at lags 0, 3, 7, 11, 16, 22 and 29 (9 632 runs) with the probe on the term U39
+  itself reads — `V_LT_OR_L` differing from `V_LT_192` at a capture with no park running, and
+  any change on `V_LT_192`, `V_LT_OR_L` or `L_D` within 200 ns before one: it flagged the same
+  222 points as the old probe at those lags, all `PURGE` runs, none near, and every one gave the
+  same outcome without GL. **Not run in the cost grid** (closure grids and the race sweep cover
+  some of it; the rest rests on the argument by construction below): the zero-delay, max,
+  max+tw, typ+tw and uniform12+tw models; the RC's short and long corners; the input filters'
+  spreads; `Z` edges off their boundaries (only the closure grid's healthy dose after each
+  `dose` stop, none lost); N ≥ 3; and the index gate selected. By construction: GL changes
+  `IDX_HONOUR` only by AND-ing NOT `L_D` into the `v ≥ 192` term, and L is set at a healthy
+  honoured crossing only after backward motion into `Z`, which latches `STALL` during a dose.
 - **The Step 8e search** (`WD_HI_Q3` or `WD_HI_Q2`, the honour floor's decode, made late in
   0.5 ns steps from 0 to 30 ns, at one bench point: ALIGNED_ON, rest 1.0, N = 1; under typ,
   max, typ+tw, max+tw, uniform12 and uniform12+tw): the same first refusal with and without GL
   in all 12 cases.
-- **The power-up seed axis**: L's seed changed no outcome, at any NEAR seed, under zero-delay
-  or typ.
+- **The power-up seed axis** (redone in fix round 1 on the placed board, the seeds applied
+  after the bench's power-on; the design pass applied them before it, so the harness's first
+  tick overwrote stage 1 wherever `B` was HIGH): every L seed times every NEAR seed, zero-delay
+  and typ, four scenarios (a `PRIME` and a dose; a stalled creep into `Z` and a healthy dose,
+  each before any `PRIME`; a `PURGE`, a dose, a `PRIME` and a dose), both alignments, four
+  rests, lags 0 and 16 — 2 560 runs. L held its seed at every point except the two rests in
+  `Z`, where the preset set it; L's seed changed no outcome, and every outcome matched the
+  board without GL's. No dose before the first park was certified on either board.
 - **The index gate**: GL reads the gate's output, `ENCODER_Z`, so a gated index is the same to
   it as a one-count `Z` with its edges on its boundaries. `tests/test_index_width.py` runs on
   the placed board, GL included: every width the gate supports (1–4 counts, gated or
