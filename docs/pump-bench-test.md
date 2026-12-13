@@ -26,7 +26,7 @@ witness circuit, and that matters more than the pump.
 
 | # | Do | Pass | Spec §12 row |
 |---|---|---|---|
-| 1 | Drive off, turn the rotor slowly by hand both ways through the index. Log `A`, `B` and `ENCODER_Z_RAW` | `Z` is one count wide, on `A`/`B` edges. If it is 2–4, move the index gate's links. Over 4, stop | "`Z`'s width and edges" |
+| 1 | Drive off, turn the rotor slowly by hand both ways through the index. Log `A`, `B` and `ENCODER_Z_RAW` | `Z` is one count wide, on `A`/`B` edges. If it is 2–4, move the index gate's links as that row says. Over 4, stop | "`Z`'s width and edges" |
 | 2 | `STEP_CLK` on a counter | 675.0 ± 0.1 Hz | "The step clock starts" |
 | 3 | Fit the tube, then `PRIME` | Water moves towards the spout, no stall reported | "The pump turns the right way" |
 | 4 | Leave the tube clamped overnight with the power off. Then one dose | Lines meet, dose reported. This is the hardest start the box sees | "The motor starts and keeps step" |

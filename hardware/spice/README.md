@@ -9,6 +9,7 @@ against its simulator backend (ngspice 47).
 | File | Answers |
 |---|---|
 | `phase_drive.py` | Can one phase's linear drive deliver the set current, is its loop stable, how much current does a step get, and how hot do the pass devices run? (spec §5, §5.1, §5.3; Step 9n). Replaces `current_source_loop.cir` and `loop_margin.py`, which checked the loop only. `tests/test_spice_phase_drive.py` judges it |
+| `motor_start.py` | Does the rotor keep step from rest at 675 Hz, and at 1000 Hz, against a constant load, with the coil's slew and back-EMF? (spec §5.1; Step 9n). Calculated from an **inferred** motor; `tests/test_motor_start.py` |
 | `step_clock_osc.py` | Does the 74HC4060 start the 11.0592 MHz crystal, and at what drive level? (spec §4.2; Step 9n). Calculated, not SPICE: `tests/test_step_clock.py` |
 | `vbat_pdn.cir` | How far does `VBAT` sag under a dose, and does the `+5V` LDO survive it? (§5.4) |
 | `abd_rail_loop.cir` | Is U3 stable with its divider sensing `+5V_ABD` after the polyfuse F1? (Task 5c) |

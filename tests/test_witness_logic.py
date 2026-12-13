@@ -1410,8 +1410,8 @@ def test_the_rotor_lag_axis_is_real(graph, lag):
             )
             if final_transit_straddles_a_clock_edge(runs, rests_in):
                 straddling.append((idx_name, rest_offset))
-    want = {0: [], 8: [("on", 2.25), ("before", 1.25)], 16: [("on", 4.25), ("before", 3.25)],
-            24: [("on", 6.25), ("before", 5.25)]}[lag]
+    want = [("on", lag / 8 + d) for d in (0.125, 0.375, 0.625)] + [
+        ("before", lag / 8 - 1 + d) for d in (0.125, 0.375, 0.625)] if lag else []
     assert straddling == want, (
         f"at rotor_lag {lag} a healthy dose's final index transit straddles a STEP_CLK edge "
         f"at {straddling}, not the pinned {want}"
@@ -1602,8 +1602,9 @@ def test_negative_control_the_index_level_walk_refuses_c1_rebuilt_through_the_in
         latch reset -- round 1's defect exactly, by a new route. The walk finds `Z`'s level
         on the stall latch and refuses.
       * C1 THROUGH A RESISTOR (Step 8g fix review 1, I3, which applies to NB unchanged):
-        `ENCODER_Z`'s 100k pull-down lifted off GND onto a new net, and the STALL latch's
-        ~RD moved onto that net -- C1 through one series resistor, the ordinary way to
+        the cable pull-down moved to `ENCODER_Z` and a new net (it stands on
+        `ENCODER_Z_RAW` since Step 9n's index gate), and the STALL latch's ~RD moved onto
+        that net -- C1 through one series resistor, the ordinary way to
         bring a cable signal to a gate. Until the walk crossed passive parts it PASSED this.
       * A second direct level read on the cable: NEAR's stage 1 D moved onto `ENCODER_Z`
         (as W, the version Jake did not choose, had it). The walk refuses it on that pin
@@ -1612,13 +1613,14 @@ def test_negative_control_the_index_level_walk_refuses_c1_rebuilt_through_the_in
     c1 = rewired(graph, {(stall_ref, m["R"]): "ENC_Z_N"})
     with pytest.raises(AssertionError, match="LEVEL reaches"):
         check_the_index_level_reaches_only_the_samplers_arming(c1)
-    pulldown = [(r, p) for r, p in graph.net_pins["ENCODER_Z"]
+    assert not [r for r, _p in graph.net_pins["ENCODER_Z"] if _is_passive_part(graph, r)]
+    pulldown = [(r, p) for r, p in graph.net_pins["ENCODER_Z_RAW"]
                 if _is_passive_part(graph, r) and len(graph.comp_pins[r]) == 2]
-    assert len(pulldown) == 1, f"ENCODER_Z's two-pin passive parts are {pulldown}"
-    pd_ref = pulldown[0][0]
+    assert len(pulldown) == 1, f"ENCODER_Z_RAW's two-pin passive parts are {pulldown}"
+    pd_ref, pd_pin = pulldown[0]
     pd_gnd = [q for q in graph.comp_pins[pd_ref] if graph.pin_net[(pd_ref, q)] == "GND"]
-    assert len(pd_gnd) == 1, f"{pd_ref} is not ENCODER_Z's pull-down to GND"
-    through_r = rewired(graph, {(pd_ref, pd_gnd[0]): "Z_VIA_R",
+    assert len(pd_gnd) == 1, f"{pd_ref} is not ENCODER_Z_RAW's pull-down to GND"
+    through_r = rewired(graph, {(pd_ref, pd_pin): "ENCODER_Z", (pd_ref, pd_gnd[0]): "Z_VIA_R",
                                 (stall_ref, m["R"]): "Z_VIA_R"})
     with pytest.raises(AssertionError, match="LEVEL reaches"):
         check_the_index_level_reaches_only_the_samplers_arming(through_r)
@@ -3123,7 +3125,7 @@ def test_the_price_of_sampling_the_first_edge_is_a_refused_first_transition_twit
             )
             if fall is None:
                 refused[name].append(rest_offset)
-    near_only = ([0.0, 0.5, 1.0] if idx_start == ALIGNED_ON else [0.0, 0.5, 3.0, 3.5])
+    near_only = ([0.0, 0.5, 1.0, 1.5] if idx_start == ALIGNED_ON else [0.0, 0.5, 3.0, 3.5])
     want = {"placed": REST_OFFSETS, "Step 8f's arm only": REST_OFFSETS,
             "NEAR only": near_only, "neither": []}
     assert refused == want, (
@@ -3443,7 +3445,7 @@ def test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused(gr
     alignment, on 0.0 and 0.5, before 3.0 and 3.5
     (`test_p_prime_after_purge_under_the_timed_models`, tests/test_timed_model.py). Cost
     direction only either way. (A PURGE HELD past the index usually ends without its park
-    and with `STALL` -- 69 / 82 / 88 % of holds at rotor lags 0 / 8 / 16, typ, not every
+    and with `STALL` -- 66 / 69 / 75 % of holds at rotor lags 0 / 8 / 16, typ, not every
     one: `test_a_purge_whose_hold_passes_the_index_ends_without_its_park`.)
 
     The harness could not show this until Step 8g: it read `DIR` on every sub-tick, so the
@@ -3528,7 +3530,7 @@ def test_negative_control_without_near_families_b_and_c_are_certified(graph, fam
 FAMILY_LAGS = [0, 1, 2, 8, 16, 24]
 # Family c's tap (`purge_tap`) on NB, per lag: (rests where it forms and is refused, rests
 # where it forms only on the board without NEAR because NB's PURGE ended without its park).
-FAMILY_C_FORMS = {0: (16, 0), 1: (16, 0), 2: (18, 0), 8: (12, 8), 16: (4, 16), 24: (0, 20)}
+FAMILY_C_FORMS = {0: (12, 0), 1: (12, 0), 2: (12, 0), 8: (14, 2), 16: (10, 6), 24: (8, 8)}
 
 
 @pytest.mark.parametrize("lag", FAMILY_LAGS)
@@ -3551,9 +3553,8 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
     above during the dose is the residual's approach from above, ruling R-L47, which forms at
     every lag and is pinned as a known residual.) Lags 1 and 2 are here so that the
     family-b mechanism is exercised on a lagging rotor at all (Step 8g fix review 1, M3).
-    Family c forms at every rest a PURGE leaves the rotor behind: 16 of 20 at lags 0 and 1,
-    18 at lag 2, and all 20 at 8, 16 and 24, where the extra step leaves it 2 to 13 counts
-    behind. Step 8g's fix closes both at every lag: its argument has no lag in it.
+    Family c forms at every rest a PURGE leaves the rotor behind: 12 of 16 at lags 0, 1 and
+    2, and all 16 at 8, 16 and 24, where the extra step leaves it further behind. Step 8g's fix closes both at every lag: its argument has no lag in it.
     SINCE NB, FAMILY c's PURGE IS A TAP AFTER THE SESSION's PRIME (`purge_tap`), and on a
     lagging rotor NB's tap often ends WITHOUT ITS PARK (STALL latched, the head where the
     tap left it: the PURGE change, pinned across lag in tests/test_timed_model.py). There
@@ -3601,9 +3602,9 @@ def test_families_b_and_c_are_refused_on_a_lagging_rotor(graph, lag):
     assert sorted(formed["b"]) == sorted(want_b), (
         f"at lag {lag} family b formed at {formed['b']}, not the pinned {want_b}"
     )
-    want_c = {0: 16, 1: 16, 2: 18}.get(lag, 20)
+    want_c = {0: 12, 1: 12, 2: 12}.get(lag, 16)
     assert (len(formed["c"]), len(aborted_c)) == FAMILY_C_FORMS[lag], (
-        f"at lag {lag} family c formed on NB at {len(formed['c'])} of 20 rests and on the "
+        f"at lag {lag} family c formed on NB at {len(formed['c'])} of 16 rests and on the "
         f"board without NEAR only at {len(aborted_c)} ({aborted_c}), not the pinned "
         f"{FAMILY_C_FORMS[lag]}; on the board without NEAR it forms at {want_c}"
     )
@@ -3965,11 +3966,11 @@ APPROACH_RESTS = [0.5, 0.9, 1.75, 2.75, 3.9]
 # real pre-8g netlist, having turned under one count backwards: one revolution short.
 APPROACH_FROM_ABOVE_FORMS = {
     (-0.125, 0): [("before", 0.5), ("before", 0.9), ("before", 1.75), ("before", 2.75),
-                  ("on", 1.75), ("on", 2.75), ("on", 3.9)],
-    (0.125, 0): [("before", 0.9), ("before", 1.75), ("before", 2.75),
-                 ("on", 1.75), ("on", 2.75), ("on", 3.9)],
+                  ("on", 2.75), ("on", 3.9)],
+    (0.125, 0): [("before", 2.75), ("on", 2.75), ("on", 3.9)],
     (-0.125, 16): [(name, rest) for name in ("before", "on") for rest in APPROACH_RESTS],
-    (0.125, 16): [(name, rest) for name in ("before", "on") for rest in APPROACH_RESTS],
+    (0.125, 16): [(name, rest) for name in ("before", "on") for rest in APPROACH_RESTS
+                  if (name, rest) != ("before", 1.75)],
 }
 # The same over every rest of the park-gap grid (22 rests x 2 alignments), formed counts:
 # pinned in the slow test below.
@@ -4037,10 +4038,10 @@ def test_the_approach_from_above_is_certified_on_nb_and_the_pre_8g_board(graph, 
 # `Z`'s upper edge ON its A/B boundary (hi = 0). The move ends on that boundary, so the sag
 # back into `Z` crosses it, the dose's samplers see the crossing, and NB refuses. MEASURED
 # (zero-delay): lag -> the (alignment, rest) points at which the route forms, the same after
-# the PRIME park's stop and after a dose's; NB refuses all 17.
+# the PRIME park's stop and after a dose's; NB refuses all 16.
 APPROACH_FROM_ABOVE_AT_HI_0 = {
     0: [("before", 0.5), ("before", 0.9), ("before", 1.75), ("before", 2.75),
-        ("on", 1.75), ("on", 2.75), ("on", 3.9)],
+        ("on", 2.75), ("on", 3.9)],
     16: [(name, rest) for name in ("before", "on") for rest in APPROACH_RESTS],
 }
 
@@ -4252,7 +4253,7 @@ def test_near_s_power_up_state_is_safe_either_way(graph, seed):
                 bench.prime(purge=True, hold_steps=0)
                 if bench.park_travel:
                     parked.append((idx_start, rest_offset))
-        want = ([(ALIGNED_ON, 2.0), (ALIGNED_BEFORE, 0.5), (ALIGNED_BEFORE, 2.0)]
+        want = ([(ALIGNED_ON, 2.5), (ALIGNED_BEFORE, 0.5), (ALIGNED_BEFORE, 2.5)]
                 if near == (True, True) else
                 [(i, o) for i in (ALIGNED_ON, ALIGNED_BEFORE) for o in (0.5, 1.5, 2.5, 3.5)
                  if (i, o) != (ALIGNED_ON, 0.5)])
@@ -4548,9 +4549,8 @@ def test_the_price_of_the_direction_samplers_is_one_quadrature_count(graph, coun
 
 
 @pytest.mark.parametrize("period,amplitude,expect_fall", [
-    (10.0, 4.0, True), (10.0, 8.0, True), (10.0, 12.0, True),
-    (10.0, 14.0, False), (10.0, 20.0, False),
-    (20.0, 16.0, True), (20.0, 30.0, False),
+    (6.75, 2.0, True), (6.75, 4.0, True), (6.75, 5.5, False), (6.75, 10.0, False),
+    (13.5, 8.0, True), (13.5, 15.0, False),
 ])
 def test_a_rotor_that_stays_in_sync_is_never_refused_for_reversing(graph, period,
                                                                    amplitude,
@@ -4565,13 +4565,14 @@ def test_a_rotor_that_stays_in_sync_is_never_refused_for_reversing(graph, period
     `2*pi*amplitude/period > COUNTS_PER_STEP`; below that the rotor is always moving
     forwards however much it wobbles, and the samplers cannot fire.
 
-    Measured here at 100 Hz (period 10 commanded steps), where that threshold is 12.7
-    quadrature counts = **1.59 full motor steps of oscillation amplitude**, and at 50 Hz,
-    where it is 25.4 counts = 3.2 full steps. A 1.8 deg hybrid's pull-out angle is two full
-    steps: a rotor oscillating by more than that has lost sync by definition, and a dose it
-    was part of SHOULD fault. But the margin at 100 Hz is 1.59 against 2.0, which is not
-    comfortable, and that number belongs in the bench plan rather than in a paragraph
-    asserting that healthy rotors behave."""
+    Measured here at 100 Hz (period 6.75 commanded steps at 675 steps/s), where that
+    threshold is 4.3 quadrature counts = **1.07 full motor steps of oscillation amplitude**,
+    and at 50 Hz, where it is 8.6 counts = 2.1 full steps. IT FELL AT STEP 9n: in steps it is
+    `step rate / (2*pi*f)`, so at 1000 steps/s it was 1.59 steps at 100 Hz. A 1.8 deg hybrid's
+    pull-out angle is two full steps: a rotor oscillating by more than that has lost sync by
+    definition, and a dose it was part of SHOULD fault. An oscillation of 1.07 to 2 steps at
+    100 Hz keeps sync and is refused. Whether the loaded rotor does that is not known; spec
+    Sec.12's velocity-ripple row measures it."""
     _r, fall, turned = run_dose(graph, 1, ALIGNED_ON,
                                 rotor=rotor_resonant(1, amplitude, period))
     assert turned == pytest.approx(1.0, abs=0.01), "the trajectory under-delivered"

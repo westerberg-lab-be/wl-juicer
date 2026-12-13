@@ -15,7 +15,7 @@ status:
     run for run and certified nothing the board before it did not, at every rotor
     lag and index-edge offset tried. A sub-count creep across either index edge
     remains, certified on the earlier board too: one revolution short per event,
-    reachable after a settle, a PRIME park or a PURGE park on rotors lagging 0-3
+    reachable after a settle, a PRIME park or a PURGE park on rotors lagging 0-7
     sub-ticks (a real rotor lags 3-29), and, found by G's design pass, by an
     approach from above with NEAR clear after any stop, at every lag measured,
     which no NEAR-gated fix can see; whether a real head makes that move is

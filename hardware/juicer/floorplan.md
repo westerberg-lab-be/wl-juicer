@@ -419,7 +419,7 @@ number. The cost is a longer HOLD trace to the motor corner.
     **The index gate** (U201, Step 9n) stands at the latches it feeds, with its links R201–R203 and
     R205–R207 round it. ENCODER_Z is a slow signal; keep it off STEP. A link must stay reachable
     with an iron, because moving one is a step in spec §12.
-11. **Silkscreen.** KiCad reports 303 overlaps: reference text over pads and other references.
+11. **Silkscreen.** KiCad reports 331 overlaps: reference text over pads and other references.
     These are library default positions; tidy them once parts stop moving.
 
 ---
@@ -443,8 +443,9 @@ draft's and were not repeated: nothing is routed yet, and Step 5 repeats them.
 
 - **KiCad DRC** (`kicad-cli pcb drc --schematic-parity --severity-all`, KiCad 10):
   - **0 rule violations of error severity.**
-  - **305 warnings, all silkscreen:** 186 silk over copper, 117 silk overlap, and 2 silk past
-    the edge, which are J12's barrel outline, by design.
+  - **333 warnings, all silkscreen:** 197 silk over copper, 134 silk overlap, and 2 silk past
+    the edge, which are J12's barrel outline, by design. The count is not
+    stable: two regenerations with every part in the same place gave 305 and 333.
   - **499 unconnected items:** the board is unrouted. KiCad gives these error severity, so
     `--exit-code-violations` fails until Step 4 is done.
   - **0 schematic-parity issues.**

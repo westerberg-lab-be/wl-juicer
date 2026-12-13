@@ -59,6 +59,8 @@ and nothing was uploaded.
 
 > **Step 9n (2026-12-13) changed 15 lines.** Section 8 lists them with their stock and price, and the line numbers in
 > section 2's table from 70 on are the lock's, not today's BOM. `design-review.md` has the cost.
+> Today's BOM has 127 lines: PCBWay SMT 76 (310 parts), PCBWay THT 20 (37), hand-fit 8 (15), off-board 4 (9),
+> harness 10 (27), mechanical 8 (11), and 1 line of 4 parts not fitted (the index gate's spare links).
 
 ## 2. Every line: lifecycle, stock, price, and whether PCBWay can source it
 

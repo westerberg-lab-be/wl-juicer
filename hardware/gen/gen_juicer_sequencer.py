@@ -2435,11 +2435,11 @@ def _place_witness(sch, refs):
       IS THAT A REAL RISK? A stepper rotor oscillates about the commanded phase at its own
       natural frequency; its instantaneous velocity goes negative -- the only thing a
       direction decode can see -- exactly when the oscillation's peak speed exceeds the
-      commanded speed, i.e. when 2*pi*A/T > 8 counts per step. Measured against the placed
-      logic at 100 Hz (T = 10 commanded steps): the threshold is A = 12.7 counts, which is
-      1.59 FULL MOTOR STEPS of oscillation amplitude; at 50 Hz it is 3.2 full steps. A
-      1.8 deg hybrid's pull-out angle is two full steps, so a rotor that trips this has
-      lost sync and a dose it was part of SHOULD fault -- but 1.59 against 2.0 is not a
+      commanded speed, i.e. when 2*pi*A/T > 4 counts per step. Measured against the placed
+      logic at 100 Hz (T = 6.75 commanded steps): the threshold is A = 4.3 counts, which is
+      1.07 FULL MOTOR STEPS of oscillation amplitude; at 50 Hz it is 2.1 full steps (1.59 and
+      3.2 until Step 9n: it is the step rate over 2*pi*f). A 1.8 deg hybrid's pull-out angle
+      is two full steps, so a rotor between 1.07 and 2 keeps sync and is refused. That is not a
       comfortable margin and it belongs on the bench list (spec Sec.12) rather than in a
       sentence asserting that healthy rotors behave.
       THE COMMISSIONING LEVER, now that the PPR setting has a second consequence: coarser
@@ -2568,6 +2568,10 @@ def _place_witness(sch, refs):
         tCP). At 42 ns (typ) and 103 ns (max) the one-stage board certifies 15 of the 36
         -- the same 15, falling at the same commanded step, that the board with no
         synchroniser certifies.
+      * STEP 9n's INDEX GATE is on the reset path and takes 10 ns (typ) or 25 ns (max) of
+        its head start: at typ what one stage leaves is then under zero, and it certifies no
+        race ring at any skew from 0 to 200 ns; at max its band is 108-130 ns, measured. The
+        figures in this section are the board's before the gate.
     So one stage is not enough because a phase exists at which the residual still clears
     the latch: 40 ns at max is twice the 74HC74's 20 ns guaranteed tW(~RD). The second
     stage takes the first stage's output as it stood BEFORE each edge, so `IDX_FRESH_SYNC`
@@ -3132,8 +3136,8 @@ def _place_witness(sch, refs):
                  `test_a_rotor_that_stays_in_sync_is_never_refused_for_reversing`, which
                  is the other side: a rotor oscillating about the commanded phase does not
                  retreat at all until its peak oscillation speed exceeds the commanded
-                 speed (2*pi*A/T > 8 counts/step), measured at 1.59 full motor steps of
-                 amplitude at 100 Hz and 3.2 at 50 Hz.
+                 speed (2*pi*A/T > 4 counts/step), measured at 1.07 full motor steps of
+                 amplitude at 100 Hz and 2.1 at 50 Hz (Step 9n's 675 steps/s).
 
       P-RING     RETIRED AT FIX ROUND 4. Kept in full because the argument is correct and
                  because it is what says why the fix had to be a DIRECTION rather than a
@@ -3262,16 +3266,16 @@ def _place_witness(sch, refs):
                  boundary while Z is still HIGH (NEAR stays set) and is certified on NB
                  and on the board Step 8g started from
                  (`test_the_upper_overlap_settle_is_certified_on_nb_and_the_pre_8g_board`).
-                 Measured at rotor lags of 0-3 sub-ticks (typ; at lag 0 also max+tw and
-                 uniform12+tw, alike): both parks leave the rotor in their gap at one or two
-                 rests per alignment of 22 (the PRIME at on 0.9 and before 7.9 with the
-                 upper edge 0.125 count early, and also 0.75 / 7.75 at 0.25; a PURGE, tapped
-                 or held, at on 0.0 and before 7.0, exactly on the window's lower A/B
-                 boundary, with the lower edge anywhere from 0.02 to 0.25 count late), at
-                 the same points at each of those lags, and every board certifies the
-                 creep. At lags of 4 to 16 sub-ticks (swept, typ) neither park leaves it
+                 Measured at rotor lags of 0-7 sub-ticks (typ, 200 PPR; 0-3 at 400 PPR):
+                 both parks leave the rotor in their gap at one or two
+                 rests per alignment of 22 (the PRIME at on 0.875 and 0.9, before 3.875 and
+                 3.9, with the upper edge 0.125 or 0.25 count early; a PURGE tap at
+                 on 0.0 and before 3.0, on the window's lower A/B
+                 boundary, with the lower edge anywhere from 0.02 to 0.25 count late),
+                 and every board certifies the
+                 creep. At lags of 8 and 16 sub-ticks neither park leaves it
                  there -- the park issues one more step. A real rotor lags by 3-29
-                 sub-ticks (P-PRIME-AFTER-PURGE, below), so lag 3 is in range. No sampler
+                 sub-ticks (P-PRIME-AFTER-PURGE, below), so lags 3-7 are in range. No sampler
                  can see it, because no count boundary is crossed: the board Step 8g started from (its real netlist,
                  a4ce7c0), B, W' and NB certify the same park and settle runs. Its size is set by how far
                  each Z edge sits from its boundary, which only the bench can measure
@@ -3377,9 +3381,9 @@ def _place_witness(sch, refs):
                      without its park (next bullet) leaves STALL latched anyway. Pinned for a
                      5-step tap after the session's PRIME: under the zero-delay model,
                      refused at every rest offset but the one per alignment whose park ends
-                     in the window (on 0.5, before 7.5); under typ, max+tw and uniform12+tw,
-                     at every rest offset but two per alignment (on 0.0 and 0.5, before 7.0
-                     and 7.5). From a rest in the window the tap's first reverse step races
+                     in the window (on 0.5, before 3.5); under typ, max+tw and uniform12+tw,
+                     at every rest offset but two per alignment (on 0.0 and 0.5, before 3.0
+                     and 3.5). From a rest in the window the tap's first reverse step races
                      PARK's set; a zero-delay settle decides that race one way and every
                      timed model the other, so the tap's park runs and ends in the window
                      (NB placement review 1, M6;
@@ -3419,7 +3423,7 @@ def _place_witness(sch, refs):
                      LOWER GAP -- in the window's count, Z LOW, NEAR set, STALL clear, HOMED
                      true -- and a stalled rotor that creeps a fraction of a count forward
                      into Z is CERTIFIED having turned under one count, on every board: the
-                     PURGE route of P-INDEX's residual (on 0.0 and before 7.0 at lags 0-3, typ;
+                     PURGE route of P-INDEX's residual (on 0.0 and before 3.0 at lags 0-7, typ;
                      the review's hunt found 19 such runs in 3 000, and the board Step 8g
                      started from certified all 19). The PRIME this premise requires carries
                      the rotor forward through Z and ends its park in or past the window, so
@@ -3869,7 +3873,7 @@ def _place_witness(sch, refs):
          any of them; the board Step 8g started from, B, W' and NB certify the same
          through-Z runs, and NB and the board Step 8g started from certify the same
          approach-from-above runs (B and W' were not run on it).
-         The parks reach it at rotor lags of 0-3 sub-ticks, not at 4 or more; the approach
+         The parks reach it at rotor lags of 0-7 sub-ticks, not at 8 or 16; the approach
          from above at every lag measured (0-24), after every stop. Its size is one
          revolution (50 uL) per event, at every N; how often depends on the encoder (hi
          and lo) and on how the head stops, an assembly property the first board measures
@@ -3882,11 +3886,11 @@ def _place_witness(sch, refs):
          step past the window's start; a dose that stops that many counts short of its N
          revolutions ends IN the window, its final crossing is honoured, and it is
          certified. Every "0% under-delivery" in this docstring is 0% to within that:
-         under 8 counts of 1600 (0.5%) at N = 1 on a prompt rotor, under 16 (1%) on one that
-         lags its step by more than an eighth of a step, and those divided by N. Measured:
-         at ALIGNED_ON rest 7.5, 7 counts short (0.44%) is certified and 8 short is refused,
-         zero-delay and typ alike; at a lag of 24 sub-ticks (zero-delay), up to 13 counts
-         short (0.81%) is certified. It is a step's worth of the delivered fluid (spec Sec.5.2:
+         under 4 counts of 800 (0.5%) at N = 1 on a prompt rotor, under 8 (1%) on one that
+         lags its step, and those divided by N. Measured at 200 PPR (zero-delay):
+         at ALIGNED_ON rest 3.5, 3 counts short (0.38%) is certified and 4 short is refused;
+         at a lag of 24 sub-ticks, up to 6 counts
+         short (0.75%) is certified. It is a step's worth of the delivered fluid (spec Sec.5.2:
          0.25 uL per step), not a missing revolution.
       2. NOTHING HERE MEASURES VOLUME. The claim is "the rotor turned N revolutions";
          spec Sec.5.2's geometry is what converts that to microlitres, and a collapsed
@@ -4551,7 +4555,8 @@ def _place_witness(sch, refs):
     #
     # (Nexperia 74HC74 Rev.9 tPD 17/18/19 ns for nCP/nSD/nRD; 74HC193 Rev.8 PL->Qn 25 ns;
     # 74HC00 9 ns; 74HC86 14 ns; TI SCLS200F SN74HC32 10 ns -- all typical, VCC = 4.5 V,
-    # CL = 50 pF.) The reset arrives FIRST, by 26 ns. Fix round 4's docstring claimed the
+    # CL = 50 pF.) The reset arrives FIRST, by 26 ns (16 since Step 9n's index gate, 10 ns, on
+    # the reset path; the figures below are the board's before it). Fix round 4's docstring claimed the
     # opposite ("five stages each ... the trip path is the shorter of the two"); it
     # counted six against four in its own diagram and drew the conclusion from the prose.
     # THE COUNTER LOAD IS ON THE RESET SIDE.
@@ -4722,17 +4727,17 @@ def _place_witness(sch, refs):
     #     rings at most that fraction wide (the design pass's offset runs).
     #   * AT AN A != B INDEX, UP TO A NARROW BAND: B toggles at the window's UPPER boundary,
     #     which coincides with Z's fall and is ignored, so the clear comes a B boundary later.
-    #     Rings of under a count from rests 1.75-2.25 counts past the window's start, and
-    #     slow backward settles of 0.5-1.5 counts from rests 2.25-2.75 past it, then latch
+    #     Rings of under a count from rests 1.6-2.4 counts past the window's start, and
+    #     slow backward settles of 0.5-1.5 counts from rests 2.1-2.9 past it, then latch
     #     STALL and cost the next dose -- at all three stops (a dose's, the PRIME park's, a
-    #     PURGE's then the PRIME's), at lags 0 and 8; none at 16. "Up to":
+    #     PURGE's then the PRIME's), at lags 0, 8 and 16. "Up to":
     #     only if the encoder's Z falls no more than a few ns before B there (tsu(PRE
     #     inactive)); if Z leads by more, the band is not there (the NB review, M1). NA, the
     #     same parts watching channel A, swaps the halves; the bench decides (spec Sec.12).
     #   * A WIDER Z widens the reach at every index state (the NB review, M2).
     #   * A PURGE WHOSE HOLD PASSES THE INDEX USUALLY ENDS WITHOUT ITS PARK: STALL latched,
     #     the head stopped where the button is let go (P-PRIME-AFTER-PURGE's RESULT has the
-    #     mechanism; holds 69 / 82 / 88 % and taps 0 / 40 / 80 % at rotor lags 0 / 8 / 16).
+    #     mechanism; holds 66 / 69 / 75 % and taps 0 / 13 / 63 % at rotor lags 0 / 8 / 16).
     #     The PRIME the procedure requires recovers every one.
     #   * AN EXPOSURE TO NOISE BETWEEN DOSES: the samplers stay armed indefinitely while the
     #     rotor rests in or just above the window, which is where every dose and PRIME park
@@ -5473,7 +5478,7 @@ def _place_annotations(sch):
         "DID deliver is refused if the shaft gives a full count back while the samplers",
         "are armed -- its first transition included, since Step 8f. A rotor in sync does",
         "not: its instantaneous velocity goes negative only when its oscillation's peak",
-        "speed exceeds the commanded speed, measured at 1.59 full",
+        "speed exceeds the commanded speed, measured at 1.07 full",
         "motor steps of amplitude at 100 Hz. TASK 16 SHOULD MEASURE THE ROTOR'S VELOCITY",
         "RIPPLE at worst-case charge.",
         "(The AMT112S could be reprogrammed to fewer counts if this refused good doses. The",

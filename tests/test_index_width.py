@@ -279,6 +279,16 @@ def test_the_gate_removes_the_z_edges_own_position(boards):
     assert ungated and not gated
 
 
+def test_the_gate_does_not_cure_a_one_count_index_that_sits_off_its_edges(boards):
+    """So the gated count must be one that Z covers from end to end. An index one count wide and a
+    quarter count late covers no count completely: gated or not, a Z edge stands inside a count and
+    the residual stays. That is GL's case (ruling R-L47), not the gate's."""
+    edges = (0.25, 0.25)
+    gated, _ = false_doses(lambda idx: board_for(boards, 0, idx), 1, edges)
+    ungated, _ = false_doses(lambda idx: boards["bypass"], 1, edges)
+    assert gated and ungated
+
+
 # --- refuse: what a width costs --------------------------------------------------------------
 
 def doses_lost_to_a_ring(boards, gate, width, degrees):
