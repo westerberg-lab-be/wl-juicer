@@ -214,10 +214,15 @@ status:
     stainless shim rings (four BOM lines, unpriced) (floorplan.md Sec.2). DRC 0 rule errors and 0
     parity, 499 unconnected. The priced BOM is EUR 545.55 plus the extra SN74HC74DR, with the
     mounting hardware (+44.48), accepted on 2026-12-13; the plate, bracket and shims are unpriced
-    until quoted.
+    until quoted. Fix round 4 shortened the standoff screws so the two in each never meet and put
+    M3.5 thread-forming screws in the posts (+5.37, EUR 550.92, for the owner to accept), and made
+    the overwrite guard take a plain KiCad save. Open for the owner (re-review 2, I-6): with the
+    connectors soldered the board must slide about 10 mm level to enter its cut-outs, and no
+    position of the panel row clears both that and the panel edge (floorplan.md Sec.2).
     Not routed, nothing ordered, nothing built.
   next: >-
-    The plate, bracket and shims are quoted, and the owner measures his box (floorplan.md Sec.1.1); a changed figure goes into
+    The owner settles I-6, the insertion room (floorplan.md Sec.2), and accepts fix round 4's
+    cost; the plate, bracket and shims are quoted, and the owner measures his box (floorplan.md Sec.1.1); a changed figure goes into
     hardware/juicer/enclosure.json and gen_juicer_pcb.py --apply-box moves the panel row, notches
     and holes and redraws the plate. He reviews and adjusts the frozen placement in KiCad and takes it in with
     --freeze-from-board, before routing. Then routing (Task 12 Step 4, the owner's), the

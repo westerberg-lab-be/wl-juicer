@@ -1046,7 +1046,14 @@ clears something, and a report line does none of those.
 **Source.** Drawing M8S-XXPMMR-SF8001, Rev. C (2022-12-19); fetched from DigiKey's copy
 (mm.digikey.com; Amphenol LTW's own link failed), SHA-256
 `93be57e862630aa0a505e7490737dc888803affb2a5a3ed153244498ad5a17ed`. The drawing is an image; it
-was read rendered.
+was read rendered. **The current revision is Rev D (2025-06-19)**, RS's copy (the plan's datasheets folder,
+`amphenolltw-m8s/rs-A700000015088334.pdf`); every mechanical figure for J12 is cited from it (re-review 2,
+N-7). Rev C and Rev D agree on the panel range (2.0–4.0), the O-ring, the 8.1 / 7.1 cut-out, 12.0 and 17.0,
+"pcb thickness max: 1.6mm" and the 3P pin assignment; Rev D adds 6.3 (the seat to the axis), 3.35, 15.9 (Rev C:
+16.0), IP69K mated and a 6P layout. Neither prints a pin-to-flange figure. The pin assignment below is read from
+Rev C and is the same on Rev D's sheet 2. The nut torque, 4–6 kgf·cm, is printed only on Rev A (2016-01-20,
+Farnell's copy `farnell-2258851.pdf`). In the same folder, `farnell-2258850.pdf` is the female M8S-XXPFFR
+(Rev A) and `farnell-4783437.pdf` an M12 (M12A-XXPMMR-SF8001, Rev L): neither is this part.
 
 - M8 × 1.0, 3-pin male, panel mount from the front with a nut, 90° PCB mount; panel 2.0–4.0 mm,
   PCB ≤ 1.6 mm; IP68 mated. Shield, ground legs and nut are metal.

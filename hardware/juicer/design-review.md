@@ -349,6 +349,23 @@ panel on its posts (`board_origin` y 10.5 → 9.3); J12 and its island moved 1.2
 - **Counts.** 141 lines (137 + 4 shim lines), 97 assembled lines, 361 parts fitted by PCBWay, 25 NO SUBSTITUTION lines.
 - **Reference designators.** None added and none renumbered.
 
+### Changes since sign-off, Step 9n Part 2 fix round 4 (2026-12-13): the standoff and post screws, **for the owner to accept**
+
+Re-review 2 found the two M3 × 6 screws in each 6 mm standoff needed 8.4 mm of thread (I-7), and ST3.5 self-tappers
+in the posts' 3.2 mm holes (N-9). Prices are € excluding VAT, read-only on 2026-12-13, a pack per line as before.
+
+| Change | Reference | Was | Is | € |
+|---|---|---|---|---|
+| **Changed**, mechanical | screws up into the standoffs × 6 | M3 × 6 countersunk (Farnell 1420421, 7.54) | M3 × 5 countersunk, DIN 965, A2, TR Fastenings TR00008223-000 (Farnell 4156268), into a 5.7 mm sink | **+0.31** |
+| **Changed**, mechanical | screws into the board × 6 | M3 × 6 pan head (Farnell 1420032, 8.44) | M3 × 4 pan head, ISO 7045, A2, TR Fastenings TR00009645-000 (Farnell 4156489) | **+1.85** |
+| **Changed**, mechanical | screws into the posts × 7 | ST3.5 × 9.5 self-tapping (Farnell 3757967, 0.54) | M3.5 × 8 pan head, thread-forming, TR Fastenings 3.58PRST30TC1D (Farnell 2474946), pack of 100, 3.75 | **+3.21** |
+| **Total** (plus the extra SN74HC74DR) | | 545.55 | **550.92**, the plate, bracket and shims not priced | **+5.37** |
+
+- **What the board itself costs more: nothing.** The plate's standoff countersinks go from 6.6 to 5.7 mm.
+- **Counts.** 141 lines, 97 assembled lines, 361 parts fitted by PCBWay, 25 NO SUBSTITUTION lines: unchanged.
+- **I-6 is open** (floorplan.md §2, "Insertion room"): no position of the panel row clears both the insertion and
+  the panel edge, so nothing on the board moved and the choice is the owner's.
+
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 
 - **The BOM change of +€42.11 is accepted** (the table above).

@@ -559,10 +559,10 @@ sign-off, Step 9n Part 2". All prices excluding VAT, at 1, read-only on 2026-12-
   | Chassis plate, aluminium 2 mm, bare or chromate Class 3 | 1 | cut to `hardware/juicer/plate.dxf` | **unpriced [A]** |
   | Pump bracket, the same, bent | 1 | cut and bent to `plate.dxf` (BRACKET) | **unpriced [A]** |
   | Hex standoff M3 × 6 mm F-F, aluminium, Iridite | 6 | Keystone 24431, DigiKey 36-24431-ND, 2374 in stock | €0.56 each, €3.36 |
-  | M3 × 6 countersunk, Pozi, A2 (DIN 965) | 6 | TR Fastenings M36 KRA2MCS100-, Farnell 1420421, 422 packs | €7.54 / 100 |
-  | M3 × 6 pan head, Pozi, A2 (ISO 7045) | 6 | TR Fastenings M36 PRA2MCS100-, Farnell 1420032, 616 packs | €8.44 / 100 |
+  | M3 × 5 countersunk, Pozi, A2 (DIN 965) (fix round 4, I-7; was M3 × 6) | 6 | TR Fastenings TR00008223-000, Farnell 4156268, 25 packs | €7.85 / 100 |
+  | M3 × 4 pan head, Pozi, A2 (ISO 7045) (fix round 4, I-7; was M3 × 6) | 6 | TR Fastenings TR00009645-000, Farnell 4156489, 39 packs | €10.29 / 100 |
   | M3 washer, form A, 7.0 mm, A2 (ISO 7089) | 6 | Duratool M3 STAINLESS FORM A, Farnell 1377551, 614 packs | €2.17 / 100 |
-  | ST3.5 × 9.5 pan head, self-tapping, zinc-plated steel | 7 | Würth 70995ST33, Farnell 3757967, 344 in stock | €0.0768 each, €0.54 |
+  | M3.5 × 8 pan head, thread-forming, zinc-plated steel (fix round 4, N-9; was ST3.5 × 9.5) | 7 | TR Fastenings 3.58PRST30TC1D, Farnell 2474946, 5 packs | €3.75 / 100 |
   | M3 × 8 countersunk, A2 | 2 | TR Fastenings TR00008225-000, Farnell 4156269, 38 packs | €7.65 / 100 |
   | M3 × 10 pan head, Pozi, A2 (ISO 7045) | 3 | TR Fastenings M310 PRA2MCS100-, Farnell 1420034, 340 packs | €6.72 / 100 |
   | M3 nut, nylon insert, A2 | 5 | TR Fastenings M3- N5A2-S100-, Farnell 1420440, 570 packs | €8.06 / 100 |
@@ -587,7 +587,8 @@ sign-off, Step 9n Part 2". All prices excluding VAT, at 1, read-only on 2026-12-
 - **The box's lid screws** (six M4 × 20 in external ears) come with it. The enclosure shortlist's suggestion of
   knurled screws is not on the BOM.
 - **Priced today: €501.07 plus the extra SN74HC74DR** (accepted by the owner on 2026-12-13; **€545.55** with the
-  mounting above, accepted on 2026-12-13, the plate, bracket and shims unpriced), from €440.95 plus the same: the BNCs +€10.06, the box +€54.57, the gasket −€4.51. The BNC change is
+  mounting above, accepted on 2026-12-13; **€550.92** with fix round 4's screws, +€5.37, for the owner to accept;
+  the plate, bracket and shims unpriced), from €440.95 plus the same: the BNCs +€10.06, the box +€54.57, the gasket −€4.51. The BNC change is
   the only part of it that touches the board's own cost; the box was always going to be bought and moves from
   §13's estimate (€35–55) into the priced total. **The base build is about €639–714** (€614–709 before):
   §13's enclosure estimate gives way to its price.
