@@ -414,12 +414,14 @@ NOT_ON_SCHEMATIC = [
      "carries the 9QX by Boxer's panel cut-out (9802.7[X]0); flat pattern at K 0.33, inner R2 [A]"),
     (6, "Hex standoff, M3, 6 mm, female-female, aluminium, Iridite", "Mechanical", "Keystone", "24431", DK,
      "36-24431-ND", "the board on the plate, under H1-H6 (owner, 2026-12-13); 5 mm hex; EUR 0.56 each"),
-    # Fix round 4, I-7: the two screws in each 6 mm standoff total 5.0 mm nominal and 5.96 at the
-    # worst corner, so they never meet (M3 x 6 and M3 x 6 needed 8.4); floorplan.md Sec.1.2.
-    (6, "Screw M3 x 5, countersunk, Pozi, A2 stainless (DIN 965)", "Mechanical", "TR Fastenings",
-     "TR00008223-000", "Farnell", "4156268",
-     "up through the plate's 5.7 mm countersink into each standoff, 3.1 mm of thread; pack of 100, "
-     "EUR 7.85 the pack"),
+    # Fix round 4, I-7: the two screws in each 6 mm standoff never meet (M3 x 6 and M3 x 6 needed
+    # 8.4). Fix round 6, N-11: with the standoff's own 6 +-0.1 [A] the M3 x 5 countersunk could meet
+    # the pan head by 0.06, so M3 x 4: 4.96 at most in 5.9, 0.94 apart (floorplan.md Sec.1.2).
+    (6, "Screw M3 x 4, countersunk, Pozi or slotted, A2 stainless (DIN 965 / ISO 7046-1)", "Mechanical",
+     "to specification", "M3 x 4 DIN 965 A2", "not listed at Farnell; not found at DigiKey", "unpriced [A]",
+     "up through the plate's 5.7 mm countersink into each standoff, 2.1 mm of thread (1.73 at least); "
+     "any maker's DIN 965 or ISO 7046-1 M3 x 4 in A2 (fix round 6, N-11; Farnell lists TR Fastenings' "
+     "M3 x 5 and longer only, 2026-12-13)"),
     (6, "Screw M3 x 4, pan head, Pozi, A2 stainless (ISO 7045)", "Mechanical", "TR Fastenings",
      "TR00009645-000", "Farnell", "4156489",
      "the board onto the standoffs, through the slots and washer, 1.9 mm of thread; pack of 100, "

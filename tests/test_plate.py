@@ -32,6 +32,11 @@ CSK = (3.4, 5.7)              # M3 clearance; the standoffs' countersink (fix ro
 # board 1.61 +-10 %; EN 485-4 2 mm sheet +-0.08; the countersink cut to +-0.1 [A].
 SCREW_LEN_TOL, WASHER_T, CSK_HEAD = 0.24, (0.45, 0.55), (5.2, 5.5)
 BOARD_T, PLATE_T_TOL, SINK_TOL = (1.45, 1.77), 0.08, 0.1
+# Re-review 3, N-11: the standoff's own length. Keystone's drawing (catalogue M65/K75 p.87, the
+# DigiKey datasheet for 24431) prints no tolerance, nor do its standoff pages 70-88; ISO 2768-m
+# for a 6 mm length, +-0.1, is taken [A]. At +-0.1 the fix-round-4 pair (M3 x 4 pan, M3 x 5
+# countersunk) meets by 0.06, so fix round 6 shortens the countersunk screw to M3 x 4.
+STANDOFF_LEN_TOL = 0.1
 SCREW_GAP_MIN = 0.0           # the two screw ends never meet
 ENGAGE_MIN = 1.4              # mm of thread in the standoff, each screw, thinnest corner [A]: ~3 pitches
 BOXER = {"pitch": 32.0, "rise": 52.0, "hole": 3.6, "cut": (37.0, 44.0), "below": 4.0}   # 9802.7[X]0
@@ -218,7 +223,7 @@ def screw_stack(board_screw: float, plate_screw: float, sink: float, E: dict) ->
               plate_screw + SCREW_LEN_TOL + (sink + SINK_TOL - CSK_HEAD[0]) / 2 - (plate - PLATE_T_TOL),
               plate_screw - SCREW_LEN_TOL + (sink - SINK_TOL - CSK_HEAD[1]) / 2 - (plate + PLATE_T_TOL))
     return {"nominal": round(top[0] + bottom[0], 3), "worst": round(top[1] + bottom[1], 3),
-            "gap": round(standoff - (top[1] + bottom[1]), 3), "top_min": round(top[2], 3),
+            "gap": round(standoff - STANDOFF_LEN_TOL - (top[1] + bottom[1]), 3), "top_min": round(top[2], 3),
             "bottom_min": round(bottom[2], 3), "proud": (sink - SINK_TOL) < CSK_HEAD[1]}
 
 
@@ -227,7 +232,7 @@ def stack_faults(s: dict) -> list[str]:
     if s["nominal"] > 5.5:
         out.append(f"{s['nominal']} mm of screw in the 6 mm standoff, nominal (at most 5.5)")
     if s["gap"] < SCREW_GAP_MIN:
-        out.append(f"the screw ends meet at the worst corner ({s['worst']} mm in 6)")
+        out.append(f"the screw ends meet at the worst corner ({s['worst']} mm in {6 - STANDOFF_LEN_TOL:g})")
     if min(s["top_min"], s["bottom_min"]) < ENGAGE_MIN:
         out.append(f"a screw engages {min(s['top_min'], s['bottom_min'])} mm at the thinnest corner")
     if s["proud"]:
@@ -245,13 +250,14 @@ def _bom_screw(word: str) -> float:
 
 
 def test_the_standoff_screws_never_meet():
-    """Re-review 2, I-7. The board's pan head from above and the plate's countersunk screw from
-    below share each 6 mm Keystone 24431. From the BOM's two lines and the drawing's countersink:
-    at most 5.5 mm of screw in the standoff nominally, the ends apart at every tolerance corner,
-    each screw at least ENGAGE_MIN into the thread, and the head never proud of the plate. Negative
-    controls: fix round 2's M3 x 6 pair (8.44 mm), the review's M3 x 5 pan with M3 x 4 countersunk
-    in the old 6.6 mm sink (5.44 nominal, but the ends meet at the worst corner), and a 5.4 mm sink
-    (the head proud)."""
+    """Re-review 2, I-7; re-review 3, N-11. The board's pan head from above and the plate's
+    countersunk screw from below share each 6 mm Keystone 24431, itself 6 +-0.1 [A]. From the BOM's
+    two lines and the drawing's countersink: at most 5.5 mm of screw in the standoff nominally, the
+    ends apart at every tolerance corner (M3 x 4 and M3 x 4: 4.96 at most in 5.9, 0.94 apart), each
+    screw at least ENGAGE_MIN into the thread (1.44 above, 1.73 below), and the head never proud of
+    the plate. Negative controls: fix round 2's M3 x 6 pair (8.44 mm), the review's M3 x 5 pan with
+    M3 x 4 countersunk in the old 6.6 mm sink, fix round 4's M3 x 4 pan with M3 x 5 countersunk
+    (5.96 in 5.9: they meet), and a 5.4 mm sink (the head proud)."""
     E = table()
     sinks = sorted({round(d, 3) for _, _, d in circles(read_dxf(DXF.read_text()), "PLATE_CSK") if d > CSK[0]})
     board_holes_sink = CSK[1]
@@ -261,6 +267,8 @@ def test_the_standoff_screws_never_meet():
     assert stack_faults(screw_stack(6.0, 6.0, 6.6, E))
     assert stack_faults(screw_stack(5.0, 4.0, 6.6, E))
     assert stack_faults(screw_stack(4.0, 5.0, 5.4, E))
+    assert stack_faults(screw_stack(4.0, 5.0, 5.7, E)) == ["the screw ends meet at the worst corner (5.96 mm in 5.9)"]
+    assert s["gap"] == 0.94 and (s["top_min"], s["bottom_min"]) == (1.44, 1.73), s
 
 
 def test_the_table_carries_the_owners_stack():

@@ -55,7 +55,8 @@ CSK_HOLE, CSK_DIA = 3.4, 6.6   # ISO 273 medium for M3; 90 deg countersink: a DI
 # standoff never meet. A DIN 965 M3 head (5.2-5.5) in a 90 deg sink of 5.7 +-0.1 sits 0.05-0.3 inside
 # the underside, never proud of it (the plate rests on posts under H2, H4, H6 and H5).
 STANDOFF_CSK_DIA = 5.7
-BOARD_SCREW, PLATE_SCREW = 4.0, 5.0   # M3 x 4 pan head from above, M3 x 5 countersunk from below
+BOARD_SCREW, PLATE_SCREW = 4.0, 4.0   # M3 x 4 pan head from above, M3 x 4 countersunk from below
+                                      # (fix round 6, N-11: M3 x 5 met at the standoff's -0.1 [A])
 ON_POST = 0.01            # a board hole within this of a post's axis stands on that post
 
 # --- The pump and its bracket (Boxer 9802.7[X]0 rev 00; the floorplan's fluid bay) ----------------
