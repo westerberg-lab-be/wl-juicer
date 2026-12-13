@@ -861,7 +861,7 @@ def _place_down_counter(sch, refs):
 
     CASCADE (LSB=stage 0 -> MSB=stage 3, ripple-borrow, the standard multi-package
     74193 down-counting technique -- confirmed real pin functions before wiring, not
-    assumed): stage 0's DOWN (pin 4) is GATED_STEP, the same gated 1 kHz pulse train
+    assumed): stage 0's DOWN (pin 4) is GATED_STEP, the same gated step-clock pulse train
     this sheet also sends out as STEP -- each physical step pulse both moves the motor
     AND decrements the remaining-steps count, by construction, not by two independently-
     maintained counters that could drift apart. Stage i's own ~BO (pin 13, active LOW
