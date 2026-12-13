@@ -25,6 +25,7 @@ asserted here.
 """
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import re
@@ -84,6 +85,18 @@ BNC_FLANGE_HALF = 7.75                   # half the flange's 15.1 width, +0.2
 BNC_EDGE_FROM_WALL_MIN = 1.3             # the brief's floor: the board edge under a BNC from the wall
 BNC_FLANGE_BELOW_TOP = 1.7               # 12.2 / 2 - 4.4: how far the flange reaches below the board top
 M8_FLANGE = 7.8                          # M8S-03PMMR-SF8001: pad 1 to the flange's face
+# Fix round 3 (the owner, 2026-12-13, option (a)): J12 is the connector that seats. Each connector's
+# reach to the wall varies by its seat, its land and its float (floorplan.md Sec.2), and the wall's
+# inner face by WALL_FACE_TOL at each cut-out. J12 stands the table's j12_lead nearer the wall than
+# the BNCs, so it touches first at every corner of these; each BNC's stand-off, up to BNC_SHIM_MAX,
+# is filled with metal shims.
+BNC_REACH_TOL = 0.4 + 0.075 + 0.1        # seat (Vitelec issue 6) + land (PCBWay) + legs' float [A]
+J12_REACH_TOL = 0.25 + 0.075 + 0.1       # flange [A; Rev C prints none] + land + float [A]
+WALL_FACE_TOL = 0.1                      # the casting's inner face at each cut-out [A]
+BNC_SHIM_MAX = 2.4                       # the owner's: the BNCs take metal shims up to 2.4 mm
+BNC_THREAD, BNC_NUT, BNC_LOCK_WASHER = 9.8, 2.6, 1.0   # [C] 20.3 - 10.5; [P] item 5; [A] item 4
+WALL_T_MIN, WALL_T_MAX = 2.5 - 0.3, 2.5 + 0.3   # Gainta HQ011, +-0.3
+M8_PANEL = (2.0, 4.0)                    # Amphenol LTW Rev C: "panel thickness 2.0~4.0mm"
 BNC_HOLE_MAX = 20.0                      # M-6: J4 to the nearest mounting hole
 HS_WEB_FACE, HS_POCKET_W, HS_FIN_TIP, HS_NOTCH_W = 0.785, 15.88, 6.35, 11.18   # Boyd 531002
 TAB_TO_LEAD = (2.41 + 2.92) / 2          # Vishay TO-220AB J(1), doc 66542
@@ -640,13 +653,15 @@ def check_pass_devices_sit_on_their_heatsinks(b: Board) -> list[str]:
 
 
 def check_panel_connectors_seat_on_one_wall(b: Board) -> list[str]:
-    """J4, J5 and J12 share one wall, so each part's seat is on the table's wall line, outside
-    the board edge, and each points out of the box (review 1, M-7)."""
+    """J4, J5 and J12 share one wall, and each points out of the box (review 1, M-7). J12's seat
+    is on the table's wall line; the BNCs' seats stand the table's j12_lead behind it (fix round
+    3), both outside the board edge."""
     out = []
-    want = wall_y()
     for f in b.fps.values():
+        want = wall_y()
         if is_bnc(f):
             seat = f.y + BNC_SHOULDER
+            want = round(wall_y() - ENC.get("j12_lead", 0.0), 3)
             # rotation 0 puts the mating end towards +y: the courtyard reaches further past the
             # pin towards the wall than behind it (the VBM511's rear legs are behind the pin)
             outward = f.rot % 360 == 0 and f.crtyd and f.crtyd[3] - f.y > f.y - f.crtyd[1]
@@ -657,7 +672,44 @@ def check_panel_connectors_seat_on_one_wall(b: Board) -> list[str]:
         if not outward:
             out.append(f"{f.ref} does not face the panel")
         if abs(seat - want) > 0.01:
-            out.append(f"{f.ref} seats at y {seat:.2f}, the wall is at {want}")
+            out.append(f"{f.ref} seats at y {seat:.2f}, want {want} (the wall at {wall_y()})")
+    return out
+
+
+def panel_seat_corners(lead: float) -> tuple[float, float]:
+    """Every corner of the panel row's tolerances, for J12's seat `lead` mm nearer the wall than a
+    BNC's: (the least margin by which J12 touches the wall before that BNC, the greatest gap the BNC
+    is then left to shim). Pushing the board to the wall, the connector with the smaller gap
+    touches first; a gap is the wall's face at its cut-out less the connector's reach."""
+    worst_first, worst_gap = math.inf, -math.inf
+    for rj, rb, wj, wb in itertools.product((-J12_REACH_TOL, J12_REACH_TOL), (-BNC_REACH_TOL, BNC_REACH_TOL),
+                                            (-WALL_FACE_TOL, WALL_FACE_TOL), (-WALL_FACE_TOL, WALL_FACE_TOL)):
+        gap_j12 = wj - (lead + rj)              # in the frame where a nominal BNC seat is at 0
+        gap_bnc = wb - rb
+        worst_first = min(worst_first, gap_bnc - gap_j12)
+        worst_gap = max(worst_gap, gap_bnc - gap_j12)
+    return round(worst_first, 6), round(worst_gap, 6)
+
+
+def check_j12_seats_first(b: Board) -> list[str]:
+    """Fix round 3 (the owner, 2026-12-13, option (a)). From the lands on the board: J12's seat
+    stands far enough ahead of each BNC's that J12 touches the wall first at every tolerance
+    corner, so its panel O-ring is squeezed and its grip is the wall alone (within Rev C's 2.0 to
+    4.0); and no BNC is left a gap over BNC_SHIM_MAX, whose shims, wall, lock washer and nut fit
+    the BNC's thread."""
+    out = []
+    j12 = b.fps["J12"].y + M8_FLANGE
+    for f in sorted((f for f in b.fps.values() if is_bnc(f)), key=lambda f: f.ref):
+        lead = round(j12 - (f.y + BNC_SHOULDER), 6)
+        first, gap = panel_seat_corners(lead)
+        if first < -1e-9:
+            out.append(f"{f.ref} can touch the wall {-first:.3f} mm before J12 (J12 leads it by {lead:.3f})")
+        if gap > BNC_SHIM_MAX + 1e-9:
+            out.append(f"{f.ref} can stand {gap:.3f} mm off the wall, past the {BNC_SHIM_MAX} mm of shims")
+        if gap + WALL_T_MAX + BNC_LOCK_WASHER + BNC_NUT > BNC_THREAD + 1e-9:
+            out.append(f"{f.ref}: at {gap:.3f} mm of shims the nut runs off the {BNC_THREAD} mm thread")
+    if not (M8_PANEL[0] <= WALL_T_MIN and WALL_T_MAX <= M8_PANEL[1]):
+        out.append("J12's grip, the wall alone, is outside Rev C's panel range")
     return out
 
 
@@ -1718,6 +1770,7 @@ CHECKS = [
     check_no_courtyards_overlap,
     check_pass_devices_sit_on_their_heatsinks,
     check_panel_connectors_seat_on_one_wall,
+    check_j12_seats_first,
     check_mounting_hole_by_the_bncs,
     check_board_edge,
     check_tie_tracks,
@@ -1952,18 +2005,19 @@ def _breakers():
         pts = f"(pts (xy 0 0) (xy {BOARD_W:g} 0) (xy {BOARD_W:g} {BOARD_H:g}) (xy 0 {BOARD_H:g}))"
         return t[:m.start()] + re.sub(r"\(pts [^\n]*\)", pts, m.group(0), count=1) + t[m.end():]
 
-    def shallow_notches(t):              # the board edge 1.0 mm from the wall under the flange
+    def shallow_notches(t):              # the notch bottom 0.3 mm past the flange's worst rear face
         m = _outline_text(t)
-        bottom = f" {round(wall_y() - BNC_SHOULDER + BNC_FLANGE_REAR_MIN - 0.5, 3):g})"
+        pin = wall_y() - ENC.get("j12_lead", 0.0) - BNC_SHOULDER
+        bottom = f" {round(pin + BNC_FLANGE_REAR_MIN - 0.5, 3):g})"
         assert bottom in m.group(0)
-        return t[:m.start()] + m.group(0).replace(bottom, f" {round(wall_y() - 1.0, 3):g})") + t[m.end():]
+        return t[:m.start()] + m.group(0).replace(bottom, f" {round(pin + BNC_FLANGE_REAR_MIN + 0.3, 3):g})") + t[m.end():]
 
-    def square_corner(t):                # the board's corner square, into the box's radius
+    def square_corner(t):                # the board's corner square and grown to 0.5 mm off both walls
         m = _outline_text(t)
         pts = [q for q in _real().outline
                if not (q[0] > BOARD_W - ENC["corner_r"] + 1e-6 and q[1] > BOARD_H - ENC["corner_r"] + 1e-6)]
         i = next(k for k, q in enumerate(pts) if q == (BOARD_W, BOARD_H - ENC["corner_r"]))
-        pts = pts[:i] + [(BOARD_W, BOARD_H)] + pts[i + 1:]
+        pts = pts[:i] + [(round(right_wall_x() - 0.5, 3), round(wall_y() - 0.5, 3))] + pts[i + 1:]
         new = "(pts " + " ".join(f"(xy {x:g} {y:g})" for x, y in pts) + ")"
         return t[:m.start()] + re.sub(r"\(pts [^\n]*\)", new, m.group(0), count=1) + t[m.end():]
 
@@ -1993,6 +2047,10 @@ def _breakers():
         (check_nothing_inside_another_parts_hole, swapped("Q12", "Q19")),
         (check_panel_connectors_seat_on_one_wall, to("J4", 167.0, 127.0)),
         (check_panel_connectors_seat_on_one_wall, at_rot("J12", 180)),
+        (check_panel_connectors_seat_on_one_wall, lambda t: moved(t, "J12", 74.0, round(wall_y() - ENC.get("j12_lead", 0.0) - M8_FLANGE, 3))),
+        (check_j12_seats_first, lambda t: moved(t, "J12", 74.0, round(_real().fps["J12"].y - 0.1, 3))),   # a 1.1 lead
+        (check_j12_seats_first, lambda t: moved(t, "J12", 74.0, round(_real().fps["J12"].y - 1.2, 3))),   # level with the BNCs
+        (check_j12_seats_first, lambda t: moved(t, "J4", 157.0, round(_real().fps["J4"].y - 0.1, 3))),    # J4 0.1 further back: 2.5 to shim
         (check_mounting_hole_by_the_bncs, to("H5", 100.0, 70.0)),
         (check_clamp_anodes_at_the_tie, at_rot("TVS1", 180)),
         (check_clamp_anodes_at_the_tie, at_rot("NT1", 180)),
@@ -2029,7 +2087,7 @@ def _breakers():
         (check_lead_filters_at_their_schmitt, to("C104", 60.0, 100.0)),
         (check_holes_on_the_posts, lambda t: moved(t, "H4", _real().fps["H4"].x, _real().fps["H4"].y + 1.0)),
         (check_holes_float_to_the_seat, round_holes),
-        (check_holes_float_to_the_seat, to("D7", 164.975, 97.5)),      # into H6's swept head
+        (check_holes_float_to_the_seat, to("D7", 164.975, 98.7)),      # into H6's swept head
         (check_board_clears_the_box_corners, square_corner),
         (check_no_copper_under_the_screws, lambda t: without_zone(t, "H3 washer")),
         (check_tie_tracks, nt1_far),
@@ -2389,8 +2447,8 @@ def test_apply_box_moves_the_panel_row_notches_and_holes_together(tmp_path, monk
                and (f.x, f.y, f.rot) != (before.fps[r_].x, before.fps[r_].y, before.fps[r_].rot)]
     assert unmoved == []
     monkeypatch.setitem(globals(), "ENC", table)
-    for check in (check_panel_connectors_seat_on_one_wall, check_board_stops_behind_the_bnc_flanges,
-                  check_holes_on_the_posts, check_board_edge, check_board_clears_the_box_corners,
+    for check in (check_panel_connectors_seat_on_one_wall, check_j12_seats_first,
+                  check_board_stops_behind_the_bnc_flanges, check_holes_on_the_posts, check_board_edge, check_board_clears_the_box_corners,
                   check_holes_float_to_the_seat, check_no_courtyards_overlap, check_tie_tracks):
         assert check(after) == [], check.__name__
     assert check_panel_connectors_seat_on_one_wall(before)      # the old row is off the new wall
@@ -2413,13 +2471,25 @@ def test_apply_box_moves_the_panel_row_notches_and_holes_together(tmp_path, monk
     juicer = root / "hardware" / "juicer"
     assert plate_faults((juicer / "plate.dxf").read_text(), pcb.read_text(), table) == []
     assert plate_faults((REPO_ROOT / "hardware" / "juicer" / "plate.dxf").read_text(), pcb.read_text(), table)
+    # Fix round 3: J12's lead over the BNCs is in the table too. A smaller one moves J4, J5 and
+    # their notches towards the wall, J12 stays on it, and nothing else moves.
+    table = _edit_table(root, lambda E: E.__setitem__("j12_lead", round(E["j12_lead"] - 0.2, 3)))
+    assert _run(root, "--apply-box").returncode == 0
+    led = parse(pcb.read_text())
+    assert sorted(r_ for r_, f in led.fps.items()
+                  if (f.x, f.y, f.rot) != (again.fps[r_].x, again.fps[r_].y, again.fps[r_].rot)) == ["J4", "J5"]
+    assert {j: round(led.fps[j].y - again.fps[j].y, 3) for j in ("J4", "J5", "J12")} == {"J4": 0.2, "J5": 0.2, "J12": 0.0}
+    assert _notch_bottoms(led) == [round(y + 0.2, 3) for y in _notch_bottoms(again)]
+    monkeypatch.setitem(globals(), "ENC", table)
+    assert check_panel_connectors_seat_on_one_wall(led) == []
+    assert check_j12_seats_first(led)                   # a 1.0 lead lets a BNC touch first: refused by the check
 
 
-@pytest.mark.parametrize("dy, says", [(-0.4, "(at least 0.2)"), (+0.8, "(at most 1.2)")])
+@pytest.mark.parametrize("dy, says", [(-1.6, "(at least 0.2)"), (+0.8, "(at most 2.4)")])
 def test_apply_box_refuses_a_wall_the_board_no_longer_fits(tmp_path, dy, says):
     """Review 1, I-2, and fix round 2, N-2: --apply-box refuses a panel wall closer than 0.2 mm to
-    the board's edge, or further than 1.2 (at +1.5 the notches would open into tabs), and writes
-    nothing."""
+    the board's edge, or further than 1.2 beyond the BNCs' own 0.5 and J12's lead (2.4 since fix
+    round 3; past it the notches near tabs), and writes nothing."""
     root = _scratch(tmp_path)
     pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
     before = pcb.read_text()

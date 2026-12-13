@@ -424,6 +424,21 @@ NOT_ON_SCHEMATIC = [
      "M3 STAINLESS FORM A", "Farnell", "1377551",
      "under each board screw: its 7.0 mm is the keep-out the board clears (floorplan.md Sec.1); "
      "pack of 100, EUR 2.17 the pack"),
+    # The BNCs' shims (fix round 3; the owner, 2026-12-13, option (a)): J12 seats, and each BNC stands
+    # off 0-2.4 mm, filled at assembly from this set (floorplan.md Sec.2). Per BNC: 0.1 x 2, 0.2,
+    # 0.5 x 2, 1.0, which make every 0.1 mm step from 0 to 2.4.
+    (4, "Shim ring 13 x 18 x 0.1 mm, stainless steel, bare", "Mechanical", "to specification",
+     "13 x 18 x 0.1 (DIN 988 form)", "not listed at DigiKey or Farnell", "unpriced [A]",
+     "J4, J5: two each. Bore 13.0 over the 1/2-28 thread; OD 18.0 at most, so that below the board's top it stays inside the 17.0 mm notch (floorplan.md Sec.2). Metal, bare: the bond is flange - shim - wall"),
+    (2, "Shim ring 13 x 18 x 0.2 mm, stainless steel, bare", "Mechanical", "to specification",
+     "13 x 18 x 0.2 (DIN 988 form)", "not listed at DigiKey or Farnell", "unpriced [A]",
+     'J4, J5: one each (floorplan.md Sec.2)'),
+    (4, "Shim ring 13 x 18 x 0.5 mm, stainless steel, bare", "Mechanical", "to specification",
+     "13 x 18 x 0.5 (DIN 988 form)", "not listed at DigiKey or Farnell", "unpriced [A]",
+     'J4, J5: two each (floorplan.md Sec.2)'),
+    (2, "Shim ring 13 x 18 x 1.0 mm, stainless steel, bare", "Mechanical", "to specification",
+     "13 x 18 x 1.0 (DIN 988 form)", "not listed at DigiKey or Farnell", "unpriced [A]",
+     'J4, J5: one each (floorplan.md Sec.2)'),
     (7, "Screw ST3.5 x 9.5, pan head, self-tapping, zinc-plated steel", "Mechanical", "Wurth Elektronik",
      "70995ST33", "Farnell", "3757967",
      "the plate to seven floor posts (3.2 x 8 mm holes, 'accept M3.5 grounding screw', Gainta HQ011); "

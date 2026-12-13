@@ -185,12 +185,15 @@ def walls(E: dict) -> dict:
     holes = dict(PLATE_HOLES)
     holes.update({"H2": right[0], "H4": right[1], "H6": right[2]})
     holes = {k: holes[k] for k in sorted(holes)}
-    bnc_y = round(wall_y - BNC_SHOULDER_Y, 3)
+    # J12 is the connector that seats (fix round 3; the owner, 2026-12-13, option (a)): its flange is
+    # on the wall, and the BNCs' seats stand j12_lead behind it, so that J12 touches first at every
+    # tolerance corner and its panel O-ring is squeezed; each BNC's stand-off is shimmed.
+    bnc_y = round(wall_y - BNC_SHOULDER_Y - E.get("j12_lead", 0.0), 3)
     panel = {"J4": (J4_X, bnc_y, 0.0), "J5": (J5_X, bnc_y, 0.0),
              "J12": (J12_X, round(wall_y - J12_FLANGE, 3), 90.0)}
     # A board corner within CORNER_ROUND_WITHIN of a box corner's radius is rounded to that radius
     # (review 1, I-4): the casting's inside corners are R3 (drawing), and at the lower right the
-    # board stands 2.0 and 0.5 mm off the two walls.
+    # board stands 2.0 and 1.7 mm off the two walls (0.5 until fix round 3).
     r = E["corner_r"]
     faces_x, faces_y = (0.0 - ox, right_x), (0.0 - oy, wall_y)
     corners = {}
@@ -223,7 +226,7 @@ BRIDGE = (0.0, 9.0)                     # the one join: the moat's vertical leg 
 # four feedthrough capacitors land on J1/J3 there. The FLUID BAY (pump, ABD05 slot, tube) is off
 # the board's LEFT edge (x < 0), so the motor, encoder and sensor connectors are on the left edge.
 Y_PANEL = H
-# The wall's inner face, from the table. J4, J5 and J12 all seat against it.
+# The wall's inner face, from the table. J12 seats against it; J4 and J5 j12_lead behind it, shimmed.
 WALL_Y = WALLS["wall_y"]
 WALL_GAP = WALLS["panel_gap"]
 BNC_Y = WALLS["panel"]["J4"][1]         # the BNCs' centre pins: 132.08
@@ -635,9 +638,10 @@ MOUNT_HOLE_KEEP = (SCREW_HEAD_R + 0.3, SCREW_HEAD_R + SLOT_FLOAT + 0.2)
 # The copper keep-out round each hole (fix round 2, N-4): the washer swept +-0.6 along the slot, and
 # 0.2 round it, on every copper layer. The standoff's face (5 mm hex, 5.8 across corners) is inside it.
 SCREW_KEEPOUT_R = SCREW_HEAD_R + 0.2
-# --apply-box's limits on the panel-wall gap (fix round 2, N-2): at least 0.2; at most 1.2, beyond
-# which J12 stands too far from its wall and the notch bottom (wall - 2.0) nears the edge.
-PANEL_GAP_MIN, PANEL_GAP_MAX = 0.2, 1.2
+# --apply-box's limits on the panel-wall gap (fix round 2, N-2): at least 0.2 (the edge off the wall);
+# at most 1.2 beyond the BNCs' own 0.5 (j12_lead further since fix round 3), past which the notch
+# bottom nears the edge and J12's land nears its limit.
+PANEL_GAP_MIN, PANEL_GAP_OVER = 0.2, 1.2
 NOTCH_MIN_DEPTH = 0.3
 # Three global fiducials on F.Cu for PCBWay's assembled board (kicad-happy:kicad FD-001: an SMT
 # line wants three, non-collinear, near the corners). 1 mm copper, 2 mm mask opening.
@@ -1329,11 +1333,12 @@ def apply_box(comps: dict, frozen: dict, E: dict) -> dict:
     if w["panel_gap"] < PANEL_GAP_MIN:
         trouble.append(f"the board edge is {w['panel_gap']} mm from the panel wall (at least {PANEL_GAP_MIN}): "
                        f"change board_origin, which moves the board on its posts")
-    if w["panel_gap"] > PANEL_GAP_MAX:
+    gap_max = round(PANEL_GAP_OVER + E.get("j12_lead", 0.0), 3)
+    if w["panel_gap"] > gap_max:
         trouble.append(f"the board edge would be {w['panel_gap']} mm from the panel wall (at most "
-                       f"{PANEL_GAP_MAX}): change board_origin, which moves the board on its posts, "
+                       f"{gap_max}): change board_origin, which moves the board on its posts, "
                        f"towards the wall")
-    if H - (w["wall_y"] - BNC_SHOULDER_Y + NOTCH_FROM_PIN) < NOTCH_MIN_DEPTH:
+    if H - (w["panel"]["J4"][1] + NOTCH_FROM_PIN) < NOTCH_MIN_DEPTH:
         trouble.append(f"the notches would be under {NOTCH_MIN_DEPTH} mm deep")
     if w["right_gap"] < 0.5:
         trouble.append(f"the board's right edge is {w['right_gap']} mm from the short wall (at least 0.5)")
@@ -1583,7 +1588,8 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
     for j in ("J4", "J5"):
         xb, yb, _ = P.at[j]
         board.silk_text(f"notch {2 * NOTCH_HALF:.1f} x {H - yb - NOTCH_FROM_PIN:.2f}: flange 15.1 wide, "
-                        f"{BNC_SHOULDER_Y} to the wall", xb, H + 1.8, 0.8, layer=L)
+                        f"{BNC_SHOULDER_Y} to its seat, {E.get('j12_lead', 0.0):g} nominal off the wall (shimmed)",
+                        xb, H + 1.8, 0.8, layer=L)
     # The fluid bay, off the left edge (box X 0-75): the Boxer 9QX on the plate, its axis across
     # the box, motor towards the feedthrough wall and head towards the panel; ABD05 slot and the
     # outlet union between the head and the panel wall. All provisional with the box.
