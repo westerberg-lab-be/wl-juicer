@@ -67,7 +67,15 @@ BYPASS_MAX = 3.0                         # mm, copper to copper: an IC's 100 nF 
 CABLE_X0, CABLE_Y0 = 117.5, 114.5        # the CHASSIS island's left side; the U6/U9 gap's centre
 ANODE_TO_TIE_MAX = 3.0                   # I-2: TVS/BAT54 anode to its loop's tie pad
 SURGE_RETURN_MAX = 10.0                  # M-3: D2/D3 GND pad to J1/J3 GND pin
-WALL_GAP = 0.5                           # board edge to the panel wall's inner face
+# THE BOX. Every wall figure comes from the one table the generator reads too,
+# hardware/juicer/enclosure.json (review 1, I-2): nothing here restates a wall. ENC is a module
+# global so that a test can check a board made from another table against that table.
+ENCLOSURE_FILE = REPO_ROOT / "hardware" / "juicer" / "enclosure.json"
+ENC = json.loads(ENCLOSURE_FILE.read_text())["table"]
+SCREW_HEAD_R = 3.5                       # M3.5 pan head, 7.0 across (ISO 7045 / DIN 7985)
+SLOT_FLOAT_MIN = 0.6                     # review 1, I-3: each hole lets its screw move +-0.6 in y
+SCREW_D = 3.5
+CORNER_CLEAR = 0.5                       # this draft's: a board corner inside the box's radius by this
 BNC_SHOULDER = 8.42                      # VBM511-1502: centre pin to the flange's front face, printed
 BNC_FLANGE_REAR_MIN = 6.92               # centre pin to the flange's rear face, worst case (7.12 - 0.2)
 BNC_FLANGE_HALF = 7.75                   # half the flange's 15.1 width, +0.2
@@ -95,6 +103,21 @@ BL25_GAP = 20.0                          # J7 to J8, courtyard to courtyard
 ENC_CLAMP_MAX, ENC_RC_MAX = 6.0, 4.0
 SHUNT_REACH = 4.06                       # a parked shunt's far end past pin 1's centre
 LEAD_FILTER_MAX = 3.0                    # N-10: C104/C105 to U30's input pins
+
+
+
+def wall_y() -> float:
+    """The panel wall's inner face in the board frame, from the table."""
+    return ENC["panel_face_y"] - ENC["board_origin"][1]
+
+
+def right_wall_x() -> float:
+    return ENC["right_face_x"] - ENC["board_origin"][0]
+
+
+def is_hole(f) -> bool:
+    return "MountingHole" in f.lib
+
 
 INTERNAL_NETS = frozenset({"GND", "+5V", "+3V3", "VBAT"})
 ISO_NETS = frozenset({"GND_ISO", "STATUS_VCC_ISO", "STATUS_TXD_ISO", "STATUS_OUT_ISO",
@@ -181,6 +204,7 @@ class Fp:
     rot: float
     sheet: str
     pads: list[Pad] = field(default_factory=list)
+    side: str = "F"
     crtyd: tuple[float, float, float, float] | None = None        # absolute bbox
     value: str = ""
     crtyd_local: tuple[float, float, float, float] | None = None  # in the footprint's frame
@@ -273,7 +297,8 @@ def parse(text: str) -> Board:
         ref = next(p[2] for p in kids(f, "property") if p[1] == "Reference")
         sn = kid(f, "sheetname")
         fp = Fp(ref, f[1], fx, fy, rot, sn[1] if sn else "",
-                value=next((p[2] for p in kids(f, "property") if p[1] == "Value"), ""))
+                value=next((p[2] for p in kids(f, "property") if p[1] == "Value"), ""),
+                side=kid(f, "layer")[1][0])
 
         def absolute(lx, ly):
             dx, dy = rotate(lx, ly, rot)
@@ -613,10 +638,10 @@ def check_pass_devices_sit_on_their_heatsinks(b: Board) -> list[str]:
 
 
 def check_panel_connectors_seat_on_one_wall(b: Board) -> list[str]:
-    """J4, J5 and J12 share one wall, so each part's seat is on the same line, WALL_GAP outside
+    """J4, J5 and J12 share one wall, so each part's seat is on the table's wall line, outside
     the board edge, and each points out of the box (review 1, M-7)."""
     out = []
-    want = BOARD_H + WALL_GAP
+    want = wall_y()
     for f in b.fps.values():
         if is_bnc(f):
             seat = f.y + BNC_SHOULDER
@@ -636,7 +661,7 @@ def check_panel_connectors_seat_on_one_wall(b: Board) -> list[str]:
 
 def check_mounting_hole_by_the_bncs(b: Board) -> list[str]:
     """Review 1, M-6: BNC push-and-twist is carried by a screw in the same corner."""
-    holes = [p for f in b.fps.values() if f.lib.startswith("MountingHole:") for p in f.pads]
+    holes = [p for f in b.fps.values() if is_hole(f) for p in f.pads]
     j = max((f for f in b.fps.values() if is_bnc(f)), key=lambda f: f.x)
     d = min(math.hypot(h.x - j.x, h.y - j.y) for h in holes)
     return [f"nearest mounting hole {d:.1f} mm from {j.ref}"] if d > BNC_HOLE_MAX else []
@@ -724,7 +749,7 @@ def check_board_stops_behind_the_bnc_flanges(b: Board) -> list[str]:
     wall), there is no board -- the board edge there is at least BNC_EDGE_FROM_WALL_MIN from the
     wall -- and the board still carries all five of the part's holes."""
     out = []
-    wall = BOARD_H + WALL_GAP
+    wall = wall_y()
     for f in b.fps.values():
         if not is_bnc(f):
             continue
@@ -740,6 +765,70 @@ def check_board_stops_behind_the_bnc_flanges(b: Board) -> list[str]:
             else:
                 continue
             break
+    return out
+
+
+def check_holes_on_the_posts(b: Board) -> list[str]:
+    """Step 9n Part 2: three holes stand on the axes of the right-hand short wall's floor posts, so
+    one screw can take board, standoff, plate and post. The posts come from the table."""
+    ox, oy = ENC["board_origin"]
+    posts = [(X - ox, Y - oy) for X, Y in ENC["posts_short"] if X > ENC["inside"][0] / 2]
+    holes = [f for f in b.fps.values() if is_hole(f)]
+    out = []
+    for px, py in posts:
+        if not any(math.hypot(h.x - px, h.y - py) < 0.01 for h in holes):
+            out.append(f"no mounting hole on the post at ({px:.2f}, {py:.2f})")
+    return out
+
+
+def check_holes_float_to_the_seat(b: Board) -> list[str]:
+    """Review 1, I-3: every mounting hole is a slot along the BNCs' axes (y) that lets an M3.5 move
+    at least +-0.6 mm, so the board follows J4, J5 and J12 to their seats (8.42 +-0.4 for the BNC);
+    and the screw's head, swept along the slot, lands on no part's courtyard."""
+    out = []
+    for f in b.fps.values():
+        if not is_hole(f):
+            continue
+        for p in f.pads:
+            x0, y0, x1, y1 = bbox(p.poly)
+            if (y1 - y0) - SCREW_D < 2 * SLOT_FLOAT_MIN - 1e-6:
+                out.append(f"{f.ref}: {y1 - y0:.2f} mm along y, an M3.5 floats "
+                           f"+-{((y1 - y0) - SCREW_D) / 2:.2f}")
+            if (x1 - x0) - SCREW_D > 0.4 + 1e-6:
+                out.append(f"{f.ref}: {x1 - x0:.2f} mm across, loose in x")
+        sweep = (f.x - SCREW_HEAD_R, f.y - SCREW_HEAD_R - SLOT_FLOAT_MIN,
+                 f.x + SCREW_HEAD_R, f.y + SCREW_HEAD_R + SLOT_FLOAT_MIN)
+        for g in b.fps.values():
+            if g is f or not g.crtyd or is_hole(g):
+                continue
+            if bbox_gap(g.crtyd, sweep) == 0.0:
+                out.append(f"{f.ref}: the M3.5 head, along its slot, lands on {g.ref}")
+    return out
+
+
+def check_board_clears_the_box_corners(b: Board) -> list[str]:
+    """Review 1, I-4: the box's inside vertical corners are rounded (the table's corner_r; R3 on
+    the drawing). Wherever the board reaches into a corner's square, it stays CORNER_CLEAR inside
+    the radius. The faces at the board's height come from the table."""
+    r = ENC["corner_r"]
+    ox, oy = ENC["board_origin"]
+    xs, ys = (-ox, right_wall_x()), (-oy, wall_y())
+    out = []
+    pts = []
+    for (a, c) in _edges(b.outline):
+        n = max(1, int(math.hypot(c[0] - a[0], c[1] - a[1]) / 0.1))
+        pts += [(a[0] + (c[0] - a[0]) * i / n, a[1] + (c[1] - a[1]) * i / n) for i in range(n + 1)]
+    for fx in xs:
+        for fy in ys:
+            cx = fx + r if fx == xs[0] else fx - r          # the radius' centre
+            cy = fy + r if fy == ys[0] else fy - r
+            for x, y in pts:
+                beyond_x = x < cx if fx == xs[0] else x > cx
+                beyond_y = y < cy if fy == ys[0] else y > cy
+                if beyond_x and beyond_y and math.hypot(x - cx, y - cy) > r - CORNER_CLEAR + 1e-6:
+                    out.append(f"the board at ({x:.2f}, {y:.2f}) reaches into the box's R{r:g} corner "
+                               f"({math.hypot(x - cx, y - cy):.2f} mm from its centre)")
+                    break
     return out
 
 
@@ -1633,6 +1722,9 @@ CHECKS = [
     check_encoder_chain,
     check_shunt_parking_sites,
     check_lead_filters_at_their_schmitt,
+    check_holes_on_the_posts,
+    check_holes_float_to_the_seat,
+    check_board_clears_the_box_corners,
 ]
 
 
@@ -1836,7 +1928,24 @@ def _breakers():
 
     def shallow_notches(t):              # the board edge 1.0 mm from the wall under the flange
         m = _outline_text(t)
-        return t[:m.start()] + m.group(0).replace(" 138.5)", " 139.5)") + t[m.end():]
+        bottom = f" {round(wall_y() - BNC_SHOULDER + BNC_FLANGE_REAR_MIN - 0.5, 3):g})"
+        assert bottom in m.group(0)
+        return t[:m.start()] + m.group(0).replace(bottom, f" {round(wall_y() - 1.0, 3):g})") + t[m.end():]
+
+    def square_corner(t):                # the board's corner square, into the box's radius
+        m = _outline_text(t)
+        pts = [q for q in _real().outline
+               if not (q[0] > BOARD_W - ENC["corner_r"] + 1e-6 and q[1] > BOARD_H - ENC["corner_r"] + 1e-6)]
+        i = next(k for k, q in enumerate(pts) if q == (BOARD_W, BOARD_H - ENC["corner_r"]))
+        pts = pts[:i] + [(BOARD_W, BOARD_H)] + pts[i + 1:]
+        new = "(pts " + " ".join(f"(xy {x:g} {y:g})" for x, y in pts) + ")"
+        return t[:m.start()] + re.sub(r"\(pts [^\n]*\)", new, m.group(0), count=1) + t[m.end():]
+
+    def round_holes(t):                  # H1-H6 back to plain 3.7 mm holes
+        new, n = re.subn(r"\(size 3\.7 4\.9\)\n(\t+)\(drill oval 3\.7 4\.9\)",
+                         r"(size 3.7 3.7)\n\1(drill 3.7)", t)
+        assert n == 6, n
+        return new
 
     def onto_parking_site(t):
         x0, y0, x1, y1 = bbox(_site(_real().fps["J201"]))
@@ -1892,6 +2001,10 @@ def _breakers():
         (check_encoder_chain, to("D202", 30.0, 76.0)),
         (check_shunt_parking_sites, onto_parking_site),
         (check_lead_filters_at_their_schmitt, to("C104", 60.0, 100.0)),
+        (check_holes_on_the_posts, lambda t: moved(t, "H4", _real().fps["H4"].x, _real().fps["H4"].y + 1.0)),
+        (check_holes_float_to_the_seat, round_holes),
+        (check_holes_float_to_the_seat, to("D7", 164.975, 97.5)),      # into H6's swept head
+        (check_board_clears_the_box_corners, square_corner),
         (check_tie_tracks, nt1_far),
         (check_tie_tracks, no_tie_track),
         (check_coupler_gap, gnd_via_in_gap),
@@ -2113,33 +2226,64 @@ def test_report(board, capsys):
 
 
 FROZEN = REPO_ROOT / "hardware" / "juicer" / "placement-frozen.json"
+GENERATOR = REPO_ROOT / "hardware" / "gen" / "gen_juicer_pcb.py"
 
 
 def frozen_moves(b: Board, frozen: dict) -> list[str]:
-    """Every part whose place on the board differs from the committed frozen placement."""
+    """Every part whose place on the board differs from the committed frozen placement: moved,
+    turned, flipped to the other side, or gone (review 1, I-1 and M-14)."""
     out = []
-    for ref, (x, y, rot) in frozen.items():
+    for ref, (x, y, rot, side) in frozen.items():
         f = b.fps.get(ref)
         if f is None:
             out.append(f"{ref}: frozen, not on the board")
-        elif abs(f.x - x) > 1e-6 or abs(f.y - y) > 1e-6 or abs((f.rot - rot + 180) % 360 - 180) > 1e-6:
-            out.append(f"{ref}: on the board at ({f.x}, {f.y}, {f.rot}), frozen at ({x}, {y}, {rot})")
+        elif abs(f.x - x) > 1e-6 or abs(f.y - y) > 1e-6 or abs((f.rot - rot + 180) % 360 - 180) > 1e-6 \
+                or f.side != side:
+            out.append(f"{ref}: on the board at ({f.x}, {f.y}, {f.rot}, {f.side}), "
+                       f"frozen at ({x}, {y}, {rot}, {side})")
     return out
+
+
+def flipped(text: str, ref: str) -> str:
+    """The part turned over onto the back, as KiCad's flip leaves its own layer."""
+    s, e = _fp_span(text, ref)
+    block = text[s:e]
+    assert '\n\t\t(layer "F.Cu")' in block
+    return text[:s] + block.replace('\n\t\t(layer "F.Cu")', '\n\t\t(layer "B.Cu")', 1) + text[e:]
+
+
+def deleted(text: str, ref: str) -> str:
+    s, e = _fp_span(text, ref)
+    return text[:s] + text[e:]
 
 
 def test_no_frozen_part_has_moved(board):
     """Step 9n Part 2: the placement is frozen, so that a regeneration cannot undo hand routing.
-    Every part stands where placement-frozen.json says; a part moved by hand fails here until the
-    move is taken into the file on purpose (gen_juicer_pcb.py --freeze-from-board)."""
+    Every part stands where placement-frozen.json says, on the side it says; a part moved, turned,
+    flipped or deleted by hand fails here until the change is taken into the file on purpose
+    (gen_juicer_pcb.py --freeze-from-board)."""
     frozen = json.loads(FROZEN.read_text())["parts"]
     root = sexpr(NETLIST.read_text())
     assert set(frozen) == {kid(c, "ref")[1] for c in kids(kid(root, "components"), "comp")}
     assert frozen_moves(board, frozen) == []
-    # Negative controls: one part moved 0.1 mm, one turned.
-    for broken in (moved(PCB.read_text(), "U201", board.fps["U201"].x + 0.1, board.fps["U201"].y),
-                   moved(PCB.read_text(), "C104", board.fps["C104"].x, board.fps["C104"].y,
-                         (board.fps["C104"].rot + 90) % 360)):
-        assert frozen_moves(parse(broken), frozen)
+    text = PCB.read_text()
+    u, c = board.fps["U201"], board.fps["C104"]
+    broken = {"moved 0.1 mm": moved(text, "U201", u.x + 0.1, u.y),
+              "turned": moved(text, "C104", c.x, c.y, (c.rot + 90) % 360),
+              "flipped": flipped(text, "R92"),
+              "deleted": deleted(text, "C205")}
+    for what, t in broken.items():
+        assert frozen_moves(parse(t), frozen), f"a part {what} was not caught"
+
+
+def _gen_module():
+    import importlib.util
+    import sys
+    spec = importlib.util.spec_from_file_location("gen_juicer_pcb", GENERATOR)
+    gen = importlib.util.module_from_spec(spec)
+    sys.modules["gen_juicer_pcb"] = gen              # its dataclasses look themselves up there
+    spec.loader.exec_module(gen)
+    return gen
 
 
 def test_committed_board_is_the_generators_output():
@@ -2148,13 +2292,7 @@ def test_committed_board_is_the_generators_output():
     generator; the checks above do not.) Once the owner starts routing in KiCad (Step 4), this
     test is retired with the generator, as hardware/juicer/floorplan.md says; the frozen-placement
     test above stays."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "gen_juicer_pcb", REPO_ROOT / "hardware" / "gen" / "gen_juicer_pcb.py")
-    import sys
-    gen = importlib.util.module_from_spec(spec)
-    sys.modules["gen_juicer_pcb"] = gen              # its dataclasses look themselves up there
-    spec.loader.exec_module(gen)
+    gen = _gen_module()
     board, _, _ = gen.build()
     assert gen.with_descriptions(board.render(), gen.read_descriptions()) == PCB.read_text()
     assert gen.DRU == DRU.read_text()
@@ -2164,13 +2302,136 @@ def test_the_placer_still_gives_the_frozen_placement():
     """Running the placer again (--refreeze) reproduces the committed frozen file today, so the
     frozen positions are the reviewed placer's and nothing was frozen by accident. Once the
     owner has moved parts by hand this stops holding, and is retired with the generator."""
-    import importlib.util
-    import sys
-    spec = importlib.util.spec_from_file_location(
-        "gen_juicer_pcb", REPO_ROOT / "hardware" / "gen" / "gen_juicer_pcb.py")
-    gen = importlib.util.module_from_spec(spec)
-    sys.modules["gen_juicer_pcb"] = gen
-    spec.loader.exec_module(gen)
+    gen = _gen_module()
     _, P, _ = gen.build("place")
-    frozen = json.loads(FROZEN.read_text())["parts"]
-    assert {r: list(v) for r, v in P.at.items()} == {r: [float(a) for a in v] for r, v in frozen.items()}
+    frozen = json.loads(FROZEN.read_text())
+    assert frozen["enclosure"] == ENC
+    assert {r: list(v) for r, v in P.at.items()} == {r: [float(a) for a in v[:3]] for r, v in frozen["parts"].items()}
+    assert {v[3] for v in frozen["parts"].values()} == {"F"}
+
+
+# --- The generator on a scratch copy of hardware/: what it refuses, and what it moves ----------
+def _scratch(tmp_path: Path) -> Path:
+    for d in ("gen", "juicer", "lib"):
+        shutil.copytree(REPO_ROOT / "hardware" / d, tmp_path / "hardware" / d,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    return tmp_path
+
+
+def _run(root: Path, *args: str) -> subprocess.CompletedProcess:
+    import sys
+    return subprocess.run([sys.executable, str(root / "hardware" / "gen" / "gen_juicer_pcb.py"), *args],
+                          capture_output=True, text=True, timeout=300)
+
+
+def _edit_table(root: Path, fn) -> dict:
+    f = root / "hardware" / "juicer" / "enclosure.json"
+    d = json.loads(f.read_text())
+    fn(d["table"])
+    f.write_text(json.dumps(d, indent=2))
+    return d["table"]
+
+
+def _notch_bottoms(b: Board) -> list[float]:
+    return sorted({round(y, 3) for x, y in b.outline if 5.0 < x < BOARD_W - 5.0 and BOARD_H - 3.0 < y < BOARD_H})
+
+
+def test_apply_box_moves_the_panel_row_notches_and_holes_together(tmp_path, monkeypatch):
+    """Review 1, I-2. The owner measures the panel face 0.4 mm further out (M7) and enters it in the
+    table. A plain run refuses (the frozen placement was made for the old wall); --apply-box moves
+    J4, J5 and J12 0.4 mm to the new wall and the notches with the BNCs, keeps the flange margin,
+    and moves nothing else. A post measurement (M6) then moves H2/H4/H6 onto the posts, and nothing
+    else. Every check that reads the table passes on the result, against the new table."""
+    root = _scratch(tmp_path)
+    pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
+    before = parse(pcb.read_text())
+    table = _edit_table(root, lambda E: E.__setitem__("panel_face_y", E["panel_face_y"] + 0.4))
+    r = _run(root)
+    assert r.returncode != 0 and "--apply-box" in r.stderr, r.stderr
+    assert parse(pcb.read_text()).fps["J4"].y == before.fps["J4"].y      # nothing written
+    r = _run(root, "--apply-box")
+    assert r.returncode == 0, r.stderr
+    after = parse(pcb.read_text())
+    for j in ("J4", "J5", "J12"):
+        a, b = after.fps[j], before.fps[j]
+        assert (a.x, round(a.y - b.y, 3), a.rot) == (b.x, 0.4, b.rot), j
+    assert _notch_bottoms(after) == [round(y + 0.4, 3) for y in _notch_bottoms(before)]
+    for j in ("J4", "J5"):                         # the flange margin: notch bottom at pin + 6.42
+        assert round(after.fps[j].y + BNC_FLANGE_REAR_MIN - 0.5, 3) in _notch_bottoms(after)
+    unmoved = [r_ for r_, f in after.fps.items() if r_ not in ("J4", "J5", "J12")
+               and (f.x, f.y, f.rot) != (before.fps[r_].x, before.fps[r_].y, before.fps[r_].rot)]
+    assert unmoved == []
+    monkeypatch.setitem(globals(), "ENC", table)
+    for check in (check_panel_connectors_seat_on_one_wall, check_board_stops_behind_the_bnc_flanges,
+                  check_holes_on_the_posts, check_board_edge, check_board_clears_the_box_corners,
+                  check_holes_float_to_the_seat, check_no_courtyards_overlap, check_tie_tracks):
+        assert check(after) == [], check.__name__
+    assert check_panel_connectors_seat_on_one_wall(before)      # the old row is off the new wall
+    assert _run(root).returncode == 0                             # the file now matches the table
+    # M6: the right wall's posts 0.3 mm further from the feedthrough wall.
+    table = _edit_table(root, lambda E: E.__setitem__(
+        "posts_short", [[X, Y + 0.3] if X > E["inside"][0] / 2 else [X, Y] for X, Y in E["posts_short"]]))
+    assert _run(root, "--apply-box").returncode == 0
+    again = parse(pcb.read_text())
+    for h in ("H2", "H4", "H6"):
+        assert round(again.fps[h].y - after.fps[h].y, 3) == 0.3, h
+    assert [r_ for r_, f in again.fps.items() if r_ not in ("H2", "H4", "H6")
+            and (f.x, f.y, f.rot) != (after.fps[r_].x, after.fps[r_].y, after.fps[r_].rot)] == []
+    monkeypatch.setitem(globals(), "ENC", table)
+    assert check_holes_on_the_posts(again) == []
+    assert check_holes_on_the_posts(after)                         # the old holes are off the posts
+
+
+def test_apply_box_refuses_a_wall_the_board_no_longer_fits(tmp_path):
+    root = _scratch(tmp_path)
+    _edit_table(root, lambda E: E.__setitem__("panel_face_y", E["panel_face_y"] - 0.4))
+    r = _run(root, "--apply-box")
+    assert r.returncode != 0 and "from the panel wall" in r.stderr, r.stderr
+
+
+def test_freeze_from_board_takes_moves_turns_and_flips_and_leaves_the_board(tmp_path):
+    """Review 1, I-1. A hand edit in KiCad -- a part moved, one turned, one flipped, a track drawn --
+    is taken into placement-frozen.json with --freeze-from-board, side included, and the board file
+    is not touched: the track is still there. A plain run then refuses rather than put the flipped
+    part back on the front."""
+    root = _scratch(tmp_path)
+    pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
+    b = parse(pcb.read_text())
+    u, c = b.fps["U201"], b.fps["C104"]
+    text = flipped(moved(moved(pcb.read_text(), "U201", u.x + 1.0, u.y), "C104", c.x, c.y,
+                         (c.rot + 90) % 360), "R92")
+    seg = (f'\t(segment\n\t\t(start 100 100)\n\t\t(end 105 100)\n\t\t(width 0.25)\n'
+           f'\t\t(layer "F.Cu")\n\t\t(net {_net_no(text, "GND")})\n\t)\n')
+    text = text[:text.rindex(")")] + seg + ")\n"
+    pcb.write_text(text)
+    r = _run(root, "--freeze-from-board")
+    assert r.returncode == 0, r.stderr
+    assert pcb.read_text() == text
+    parts = json.loads((root / "hardware" / "juicer" / "placement-frozen.json").read_text())["parts"]
+    assert parts["U201"][:2] == [round(u.x + 1.0, 3), u.y]
+    assert parts["C104"][2] == (c.rot + 90) % 360
+    assert parts["R92"][3] == "B" and parts["U201"][3] == "F"
+    r = _run(root)
+    assert r.returncode != 0 and "R92" in r.stderr and "back" in r.stderr, r.stderr
+    assert pcb.read_text() == text
+
+
+def test_the_generator_will_not_overwrite_hand_work(tmp_path):
+    """Review 1, I-1. A board carrying copper the generator did not draw, or a part moved by hand and
+    not frozen, is not overwritten; --force overwrites it and says what was lost."""
+    root = _scratch(tmp_path)
+    pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
+    base = pcb.read_text()
+    with_track = base[:base.rindex(")")] + (
+        f'\t(segment\n\t\t(start 100 100)\n\t\t(end 105 100)\n\t\t(width 0.25)\n'
+        f'\t\t(layer "F.Cu")\n\t\t(net {_net_no(base, "GND")})\n\t)\n)\n')
+    for what, text in (("track", with_via(with_track, 101.0, 101.0, "GND")),
+                       ("U201", moved(base, "U201", parse(base).fps["U201"].x + 1.0, parse(base).fps["U201"].y))):
+        pcb.write_text(text)
+        r = _run(root)
+        assert r.returncode != 0 and "refusing to overwrite" in r.stderr and what in r.stderr, r.stderr
+        assert pcb.read_text() == text
+    pcb.write_text(with_via(with_track, 101.0, 101.0, "GND"))
+    r = _run(root, "--force")
+    assert r.returncode == 0 and "LOST" in r.stdout and "1 vias" in r.stdout and "1 track segments" in r.stdout, r.stdout
+    assert pcb.read_text() == base

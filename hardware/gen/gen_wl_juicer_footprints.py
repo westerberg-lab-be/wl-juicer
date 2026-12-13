@@ -759,6 +759,36 @@ def build_bnc_vbm511() -> str:
 BNC_FOOTPRINT_FORBIDDEN = "Connector_Coaxial:BNC_PanelMountable_Vertical"
 
 
+# ---------------------------------------------------------------------------
+# 6. MountingHole_3.7x4.9mm_SlotY -- H1-H6 (Step 9n Part 2 fix round 1, review I-3)
+# ---------------------------------------------------------------------------
+# An unplated slot for an M3.5 screw, long in y: 3.7 x 4.9 mm, so the screw has +-0.6 mm of float
+# along the BNCs' axes and the board can follow J4, J5 and J12 to their seats on the panel wall
+# (the BNC's seat is 8.42 +-0.4 from its pin, part to part). KiCad has no slotted mounting hole.
+# The courtyard is the M3.5 pan head (7.0 across, ISO 7045 / DIN 7985) swept +-0.6 in y, and
+# 0.25 round it; Cmts.User shows the head at both ends of its travel.
+SLOT_W, SLOT_H = 3.7, 4.9
+SLOT_HEAD_R, SLOT_FLOAT = 3.5, 0.6
+
+
+def build_mounting_slot() -> str:
+    modname = "MountingHole_3.7x4.9mm_SlotY"
+    cx, cy = SLOT_HEAD_R + 0.25, SLOT_HEAD_R + SLOT_FLOAT + 0.25
+    els = [
+        (f'\t(pad "" np_thru_hole oval\n\t\t(at 0 0)\n\t\t(size {_fmt(SLOT_W)} {_fmt(SLOT_H)})\n'
+         f'\t\t(drill oval {_fmt(SLOT_W)} {_fmt(SLOT_H)})\n\t\t(layers "*.Cu" "*.Mask")\n\t)'),
+        fp_rect(-cx, -cy, cx, cy, "F.CrtYd", 0.05),
+    ]
+    for s in (-1, 1):
+        els.append(f"\t(fp_circle\n\t\t(center 0 {_fmt(s * SLOT_FLOAT)})\n\t\t(end {_fmt(SLOT_HEAD_R)} "
+                   f"{_fmt(s * SLOT_FLOAT)})\n\t\t(stroke (width 0.1) (type solid))\n\t\t(fill no)\n"
+                   f'\t\t(layer "Cmts.User")\n\t)')
+    els += [fp_text_ref(0, -cy - 0.8), fp_text_val(0, cy + 0.8, modname)]
+    return assemble(modname, "Mounting slot 3.7 x 4.9 mm for M3.5, +-0.6 mm float in y, no annular ring "
+                    "(wl-juicer, Step 9n Part 2 fix round 1)", "mountinghole slot", els,
+                    attr="exclude_from_pos_files exclude_from_bom")
+
+
 def assert_only_the_correct_bnc_is_used(footprint_ids) -> None:
     """Guard for whichever later sheet places the BNC jacks (Task 6 interface and/or
     Task 9 sensors/supervisor -- not decided by this task): fails loudly if the
@@ -813,6 +843,7 @@ def main() -> None:
         ("Encoder_5W_Keyed.kicad_mod", build_encoder(), 5),
         ("MSOP-8_3x3mm_P0.65mm_ADI-MS8.kicad_mod", build_msop8_ms8(), 8),
         (f"{BNC_FOOTPRINT.split(':')[1]}.kicad_mod", build_bnc_vbm511(), 5),
+        ("MountingHole_3.7x4.9mm_SlotY.kicad_mod", build_mounting_slot(), 0),
     ]
     for filename, text, n_pads in parts:
         modname = filename[: -len(".kicad_mod")]

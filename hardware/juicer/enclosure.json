@@ -1,0 +1,33 @@
+{
+  "about": "The one table of the box's figures for the juicer board (Step 9n Part 2, fix round 1). The box is the owner's Multicomp Pro HQ011EMS, Gainta drawing HQ011 (base HQ011B; +-0.3, holes +-0.1). Every figure under \"table\" is the drawing's floor-level figure and PROVISIONAL until the owner measures his box: the drawing gives no wall taper. Box frame: X along the box's length from the left short wall's inner face, Y across it from the feedthrough wall's inner face, mm. hardware/gen/gen_juicer_pcb.py derives every wall figure on the board from this table (the panel row J4/J5/J12, the BNC notches, H2/H4/H6, the rounded corner), and tests/test_placement.py reads the same table. To enter a measurement: change the figure here, then run `gen_juicer_pcb.py --apply-box` (floorplan.md Sec.1.1). \"measures\" says which measurement (M1-M10) fixes each figure.",
+  "table": {
+    "inside": [252.0, 151.0],
+    "height": 95.0,
+    "wall": 2.5,
+    "post_h": 8.0,
+    "posts_long": [[34.9, 7.0], [217.1, 7.0], [34.9, 144.0], [217.1, 144.0]],
+    "posts_short": [[10.9, 37.4], [10.9, 75.5], [10.9, 113.6], [241.1, 37.4], [241.1, 75.5], [241.1, 113.6]],
+    "posts_corner": [[5.0, 5.0], [247.0, 5.0], [5.0, 146.0], [247.0, 146.0]],
+    "corner_r": 3.0,
+    "panel_face_y": 151.0,
+    "right_face_x": 252.0,
+    "plate": 2.0,
+    "standoff": 6.0,
+    "board_origin": [75.0, 10.5]
+  },
+  "measures": {
+    "inside": "M1, M2: inside length and width at the floor (draws the walls on Dwgs.User)",
+    "height": "M3: inside height, floor to the lid's inner face (base 77.5 + lid 17.5)",
+    "wall": "M4: panel-wall thickness at the cut-outs (+-0.3)",
+    "post_h": "M5: the floor posts' top faces above the floor",
+    "posts_long": "M6: the long-wall posts' hole centres (M3.5, 3.2 x 8 deep), 7 mm from the wall",
+    "posts_short": "M6: the short-wall posts' hole centres, 10.9 mm from the wall, 38.1 apart; the right wall's three fix H2, H4, H6",
+    "posts_corner": "M5, M6: the four corner posts (M5, 10 x 10)",
+    "corner_r": "M10: the inside vertical corner radius at 16-18 mm above the floor (drawing: R3)",
+    "panel_face_y": "M7: Y of the panel wall's inner face at 22-24 mm above the floor (the connector axes), measured from the feedthrough wall as the posts are",
+    "right_face_x": "M8: X of the right short wall's inner face at 16-18 mm above the floor",
+    "plate": "DESIGN [A]: the chassis plate on the posts (Task 14, the owner's mounting choice)",
+    "standoff": "DESIGN [A]: board standoffs above the plate",
+    "board_origin": "DESIGN: the board's top-left corner in the box frame; fixed when the placement was frozen, so a measurement moves the panel row to the wall rather than the board off its posts"
+  }
+}

@@ -225,8 +225,8 @@ P = {
     "VH2": ("JST", "B2P-VH", DK, "455-1639-ND", "pack inputs; mate VHR-2N"),
     "BNC": ("Cinch Connectivity Solutions", "VBM511-1502", DK, "2111-VBM511-1502-ND",
             "right-angle bulkhead, zinc-alloy shell, nut to the wall (owner, 2026-12-13; Amphenol RF "
-            "112487 before). Hex nut and lock washer come with the part: items 4 and 5 of the maker's "
-            "parts list (drawing issue 6), DigiKey 'Bulkhead - Front Side Nut'. Panel hole 12.8 mm "
+            "112487 before). Hex nut and lock washer are items 5 and 4 of the maker's parts list "
+            "(drawing issue 6), so they should come with the part: check on receipt. Panel hole 12.8 mm "
             "with flats 11.2 apart"),
     "MF4": ("Molex", "0430450413", DK, "WM2649-ND",
             "J13; Micro-Fit 3.0 2x2, gold (dry-circuit contacts); mate 0430250400"),
