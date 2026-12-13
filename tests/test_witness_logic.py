@@ -142,6 +142,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from tests.test_netlist import SHEETS, _symbol_blocks  # noqa: E402
 from tests.test_netlist import build_graph as build_placed_graph  # noqa: E402
+from tests.timedsim import find_rc_nodes  # noqa: E402
 
 PPR = 200                       # Boxer 9QX (D9032.003 p.7); the AMT112S ran at 400 until Step 9n
 CPR = 4 * PPR                   # quadrature counts per revolution
@@ -378,6 +379,13 @@ class Sim:
             f"expected {sum(EXPECTED_PARTS.values())} devices, found {sorted(self.pin)}"
         )
         self.net = {"+5V": True}
+        # RC nodes (Step 9n Part 1b, GL): node -> source. A node FOLLOWS ITS SOURCE AT THE END
+        # OF EACH TICK, after the tick's clocks, because every RC on the board is shorter than a
+        # sub-tick (tests/timedsim.py RC_NODE gives 2.7-25.5 us against 46.3 us) and longer
+        # than any gate path inside one: a flip-flop clocked in the same tick as the source
+        # changes sees the node's old level, which is the race the RC exists to win. A node
+        # starts discharged (absent from `net`, so LOW), as a capacitor does at power-on.
+        self.rc = find_rc_nodes(graph, self.part)
         # The nets the harness's ENCODER_A/B/Z land on (harness_nets()).
         self.in_net = harness_nets(set(self.part.values()))
         self.ff, self.ffclk, self.ctr, self.ctrclk = {}, {}, {}, {}
@@ -534,7 +542,23 @@ class Sim:
             if not self._clocks():
                 break
             self._settle()
+        if self.rc and self._rc_follow():
+            self._settle()
+            for _ in range(12):
+                if not self._clocks():
+                    break
+                self._settle()
         return self.net["DOSE_PULSE"]
+
+    def _rc_follow(self):
+        """Every RC node takes its source's level (the end of a tick: see `__init__`)."""
+        moved = False
+        for dst, src in self.rc.items():
+            v = self.net.get(src, False)
+            if self.net.get(dst, False) != v:
+                self.net[dst] = v
+                moved = True
+        return moved
 
 
 def encoder(position, idx_start, present=True, idx_width=IDX_WIDTH, index_edges=(0.0, 0.0)):
