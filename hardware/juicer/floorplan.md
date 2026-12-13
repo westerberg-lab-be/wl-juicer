@@ -14,6 +14,13 @@ filled, and the layout EMC pass has not been run.
 > packages, and the passives that follow them. SW5, the board's PURGE button, moved 19 mm with R52. The
 > connectors, the drive corner and the BNCs did not move. Every placement test passes on the new placement, and the figures in this file are the
 > new placement's. Part 2 places the board again on its new outline.
+>
+> **Fix round 1 moved them again.** The select headers and the encoder's input parts changed the netlist,
+> so the annealing ran again: **146 existing parts moved** against 09d066e (the 74HC packages, U201 among them,
+> their passives, SW4, SW5 and SW6; U51 and U52 now at (153, 86.5) and (173, 86.5), U34 at (153, 73.5), R59 at
+> (148.0, 71.4)). The connectors, the drive corner, the BNCs and the step clock's U10 did not move. Every placement
+> test passes on this placement, J6's new clamp checks with them. **The millimetre figures quoted in the tables below
+> are 09d066e's and were not re-measured**; the tests, not this file, hold the limits. Part 2 places the board again.
 
 **What exists:**
 - **The board.** `hardware/juicer/juicer.kicad_pcb` is written by `hardware/gen/gen_juicer_pcb.py`

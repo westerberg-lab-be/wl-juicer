@@ -2572,6 +2572,12 @@ def _place_witness(sch, refs):
         its head start: at typ what one stage leaves is then under zero, and it certifies no
         race ring at any skew from 0 to 200 ns; at max its band is 108-130 ns, measured. The
         figures in this section are the board's before the gate.
+      * STEP 9n FIX ROUND 1's ENCODER INPUT FILTER (1k, 27 pF, two Schmitts a channel) is on
+        both paths and is slower falling than rising; the race's Z edge rises and its A/B
+        edge falls, so the head start becomes 31 ns at typ and 111 at max (119 and 170 at
+        the filters' worst spread), and the one-stage band is 94-107 ns at typ and 244-310
+        at max (79-180 and 185-310 at the spread). The placed board refuses all 36 at every
+        skew from -60 to +400 ns and at both ends of the spread (spec Sec.6.1).
     So one stage is not enough because a phase exists at which the residual still clears
     the latch: 40 ns at max is twice the 74HC74's 20 ns guaranteed tW(~RD). The second
     stage takes the first stage's output as it stood BEFORE each edge, so `IDX_FRESH_SYNC`

@@ -203,7 +203,15 @@ def test_the_two_models_agree_on_every_park(graph, purge, release_phase, rest_of
     in the same place. If they do not, the timed model is wrong and every measurement
     below is worthless, so this runs first."""
     out = []
-    for model in (W.Sim, timed("typ")):
+    # STEP 9n FIX ROUND 1: A PURGE FROM REST OFFSET 0.0, RELEASED AT 0.37 OR 0.81, CROSSES THE INDEX
+    # ON A STEP-CLOCK EDGE,
+    # and there the outcome is the encoder-to-clock phase's. Under `typ` the board parks (74 or 162
+    # steps) with the encoder edge up to 82 ns ahead of the clock edge and ends without its park
+    # from 84 ns on, which is what the zero-delay model gives. Until the encoder input filter
+    # (46-61 ns at typ) the boundary sat about 30 ns ahead of zero skew, so zero skew agreed. The
+    # comparison is therefore made at 100 ns there, and the disagreement at zero is pinned.
+    on_the_edge = purge and rest_offset == 0.0 and release_phase in (0.37, 0.81)
+    for model in (W.Sim, timed("typ", 100 if on_the_edge else 0)):
         with using(model):
             bench = W.Bench(graph, W.ALIGNED_ON, park=False, rest_offset=rest_offset)
             parked = bench.prime(release_phase=release_phase, purge=purge)
@@ -213,6 +221,13 @@ def test_the_two_models_agree_on_every_park(graph, purge, release_phase, rest_of
         f"zero-delay park {out[0]} vs timed park {out[1]} at "
         f"purge={purge} release_phase={release_phase} rest_offset={rest_offset}"
     )
+    if on_the_edge:
+        with using(timed("typ")):
+            bench = W.Bench(graph, W.ALIGNED_ON, park=False, rest_offset=rest_offset)
+            parked = bench.prime(release_phase=release_phase, purge=purge)
+        assert parked > 0 and out[0][0] == 0, (
+            f"at zero skew the timed PURGE parked {parked} steps and the zero-delay one "
+            f"{out[0][0]}: the phase boundary described above has moved")
 
 
 @pytest.mark.parametrize("rest_offset", [0.0, 1.0, 3.0])
@@ -1015,16 +1030,18 @@ BEHIND_TIMED = ([(m, 215.5) for m in sorted(DELAY_MODELS)]
                 + [(m, 195.5) for m in sorted(DELAY_MODELS) if m != "uniform12"])
 
 
+@pytest.mark.parametrize("spread", [None, "Z early", "Z late"])
 @pytest.mark.parametrize("model_name, t_re", BEHIND_TIMED)
 def test_family_b_a_settle_between_doses_then_a_late_creep_is_refused_under_every_model(
-        graph, model_name, t_re):
+        graph, model_name, t_re, spread):
     """`test_witness_logic`'s family b at `ALIGNED_ON`, rest offset 0.0, one count, under
     gate delays: a PRIME, a one-count settle back between doses, then a dose that sits
     still and creeps the count back in at `t_re`. Committed as a strict xfail: the board
     Step 8g started from certified it under every model here. Nothing in it is a race; the
     backward count was simply before the samplers were ever armed. Since the fix NEAR arms
-    them while the rotor rests in the window, so the settle latches `STALL`."""
-    with using(timed(model_name)):
+    them while the rotor rests in the window, so the settle latches `STALL`. Since Step 9n
+    fix round 1 also with the input filters at either end of their spread (`SPREADS`)."""
+    with using(timed(model_name, 0, SPREADS.get(spread))):
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=0.0)
         W.settle_back_between_doses(bench, 1)
         assert W.counts_behind_the_window(bench) == 1, (
@@ -1039,16 +1056,19 @@ def test_family_b_a_settle_between_doses_then_a_late_creep_is_refused_under_ever
     assert stalled, f"under {model_name} the settle out of the window did not latch STALL"
 
 
+@pytest.mark.parametrize("spread", [None, "Z early", "Z late"])
 @pytest.mark.parametrize("model_name, t_re", BEHIND_TIMED)
 def test_family_c_a_purge_then_a_late_creep_is_refused_under_every_model(graph,
-                                                                        model_name, t_re):
+                                                                        model_name, t_re,
+                                                                        spread):
     """`test_witness_logic`'s family c at `ALIGNED_ON`, rest offset 1.0 (the PURGE leaves
     the rotor three counts behind the window), under gate delays. Committed as a strict
     xfail: the board Step 8g started from certified it under every model here. Since the
     fix `STALL` latches at the PURGE's own last step. Since NB the PURGE is family c's
     5-step tap after the session's PRIME (`W.purge_tap`): on NB a PURGE held through the
-    index from power-on ends without its park, so it never forms family c."""
-    with using(timed(model_name)):
+    index from power-on ends without its park, so it never forms family c. Since Step 9n fix
+    round 1 also with the input filters at either end of their spread."""
+    with using(timed(model_name, 0, SPREADS.get(spread))):
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=1.0)
         W.purge_tap(bench)
         behind = W.counts_behind_the_window(bench)
@@ -1063,12 +1083,13 @@ def test_family_c_a_purge_then_a_late_creep_is_refused_under_every_model(graph,
     assert stalled, f"under {model_name} the PURGE's last step did not latch STALL"
 
 
+@pytest.mark.parametrize("spread", [None, "Z early", "Z late"])
 @pytest.mark.parametrize("model_name", sorted(DELAY_MODELS))
-def test_families_b_and_c_controls_are_refused_under_every_model(graph, model_name):
+def test_families_b_and_c_controls_are_refused_under_every_model(graph, model_name, spread):
     """The two controls under gate delays, at t_re 215.5: family b's creep with no settle
     before it, and family c's creep after the PURGE and a PRIME. Both refused under every
-    model on the placed board, and on any fix."""
-    with using(timed(model_name)):
+    model on the placed board, and on any fix, with the filters alike or spread."""
+    with using(timed(model_name, 0, SPREADS.get(spread))):
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=0.0)
         _r, fall_b, _t = bench.dose(1, rotor=W.rotor_creep_in(1, 215.5), idle_tail=260)
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=1.0)
@@ -1502,10 +1523,14 @@ def purge_run(board, model, idx_start, rest_offset, lag, release_phase, hold_ste
 # both-LOW row, which keeps PARK_R_N LOW -- a loop that lasts until release, when STALL
 # sets and clears PARK. On W' the loop ended when the hold expired; NEAR has no time term.
 # MEASURED at 200 PPR (Step 9n), typ: of the PURGEs below, how many end aborted, by lag.
-# Holds 42 / 44 / 48 of 64 (66 / 69 / 75 %), taps 0 / 4 / 20 of 32 (0 / 13 / 63 %) at lags
-# 0 / 8 / 16. At 400 PPR, the NB review's figures, they were 69 / 82 / 88 % and 0 / 40 / 80 %.
-PURGE_ABORTED = {0: {"hold": 42, "tap": 0}, 8: {"hold": 44, "tap": 4},
-                 16: {"hold": 48, "tap": 20}}
+# Holds 42 / 46 / 50 of 64 (66 / 72 / 78 %), taps 0 / 8 / 24 of 32 (0 / 25 / 75 %) at lags
+# 0 / 8 / 16, since Step 9n fix round 1's encoder input filter (42 / 44 / 48 and 0 / 4 / 20 before
+# it). Where the crossing falls on a step-clock edge the outcome depends on the encoder-to-clock
+# phase, which nothing on the board sets, and the filter's 46-61 ns (typ) moved that phase; see
+# test_the_two_models_agree_on_every_park. At 400 PPR, the NB review's figures, they were
+# 69 / 82 / 88 % and 0 / 40 / 80 %.
+PURGE_ABORTED = {0: {"hold": 42, "tap": 0}, 8: {"hold": 46, "tap": 8},
+                 16: {"hold": 50, "tap": 24}}
 
 
 @pytest.mark.parametrize("lag", NEAR_LAGS)

@@ -2309,8 +2309,10 @@ discovered.** (The third was added at Task 9d Step 8g.)
    NB). One that did usually **ends without its park, with the stall latched and the head
    stopped where the button was let go** — a median of about 150 counts from the index, at
    most about half a revolution. Measured from a primed box, datasheet-typical delays: holds of
-   at least a revolution end that way in **66 % / 69 % / 75 %** of runs at rotor lags of 0 / 8 /
-   16 sub-ticks (0, ¼ and ½ of a step), and 5- or 50-step taps in **0 % / 13 % / 63 %** — a real
+   at least a revolution end that way in **66 % / 72 % / 78 %** of runs at rotor lags of 0 / 8 /
+   16 sub-ticks (0, ¼ and ½ of a step), and 5- or 50-step taps in **0 % / 25 % / 75 %** (66 / 69 / 75 % and
+   0 / 13 / 63 % before Step 9n fix round 1's encoder input filter: where the crossing falls on a step-clock
+   edge the outcome is the encoder-to-clock phase's, which the filter's delay moved) — a real
    rotor lags its step by its load angle, so on a real head many `PURGE`s, taps included, end
    this way. The mechanism: the honoured crossing while the button holds the park latch set
    puts that latch in the `74HC74`'s both-LOW row, so the samplers' park term reads "no park";
