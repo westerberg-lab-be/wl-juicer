@@ -2226,7 +2226,9 @@ filter and Schmitt in the timed model and the RC in both models:
   of them, **GL certified none**, and neither lost a healthy dose. Under typ, at lags 0, 3,
   7, 16 and 29, the same: 117 270 paired runs, 12 116 certified without GL, **none with
   it**; and under max with the 74HC74 pulse-width filter at the RC's short corner, at lags 0
-  and 16, MAXTW_PLACEHOLDER.
+  and 16, 91 995 paired runs, 10 408 certified without GL, **none with it**. The board
+  without GL certified at every placement with an edge off its boundary except the lower
+  edge 0.02 early; with both edges on their boundaries it certified none.
 - **Healthy doses.** The full ring, settle and `PURGE` cost grids at every lag 0–29 (1 376
   points a lag, typ; 41 280 runs: rings after a dose's, a `PRIME` park's and a `PURGE`-then-`PRIME`'s
   stops, slow settles after each, `PURGE` holds and taps, and healthy doses): **no outcome
