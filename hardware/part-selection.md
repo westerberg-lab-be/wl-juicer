@@ -1767,3 +1767,28 @@ Considered and not chosen: 2.7648 MHz / 2¹², which gives the same clock, but i
 ### 18.4 The index gate: SN74HC11DR
 
 Spec §6.1. Delay 10 ns typical and 25 ns at most at 4.5 V, −40 to 85 °C (TI SCLS084E §6.6).
+
+### 18.5 The index gate's selects: Würth 61300311121 and one shunt each (fix round 1, review I-1)
+
+Two 1×3 headers, `J201` (`A`) and `J202` (`B`): pin 1 the channel, pin 2 `IDX_SEL`, pin 3 the channel's inverse,
+with a 100 kΩ pull-up on each `IDX_SEL` (`R204`, `R208`). One Würth 60900213421 shunt each, the part `J10` already
+uses (so three on the BOM), fitted parked on pin 1 alone: the bypass. A shunt covers two neighbouring pins, so it
+selects 1–2 or 2–3, never both, and never joins the channel to its inverse; +5 V is not on the header. The six 0 Ω
+lands this replaces let a second link short an encoder output to +5 V. `tests/test_index_width.py` reads the
+pads off the board and fails if a select can take two connections.
+
+### 18.6 The encoder's inputs: TPD2E1B06DRLR, 1 kΩ, 27 pF C0G, CD74HC14M96 (fix round 1, review I-2, ruling R-L85)
+
+- **ESD:** TI TPD2E1B06DRLR × 2 (`D201`: `A`, `B`; `D202`: `Z`, its second channel grounded), the part `J12` and
+  `J13` use: 0.85 pF a line, ±5.5 V working (SLVSC77D). Within 10 mm of `J6`, before the series resistor.
+- **Filter:** 1 kΩ 1 % (ERJ-3EKF1001V) and 27 pF 5 % C0G (C0603C270J5GACTU), both already on the BOM. τ 26–49 ns [C].
+- **Schmitt:** TI **CD74HC14M96** (SCHS129G, May 2021). §6.5 p.5 at 4.5 V, −40 to 85 °C: VT+ 1.7–3.15 V, VT−
+  0.9–2.2 V, ΔVT 0.4–1.4 V, Ci 10 pF [V]. §6.6 p.6: tpd 34 ns max at 4.5 V and 50 pF, −40 to 85 °C; 11 ns typical
+  at 5 V and 15 pF [V]. Boxer's levels (D9032.003 p.7: high ≥ supply − 0.5 V, low ≤ 0.5 V [V]) clear both
+  thresholds. Two gates a channel, so the logic's nets keep their sense.
+- **Not chosen:** TI SN74HC14DR (SCLS085L: VT+ 1.55–3.13 V, VT− 0.9–2.45 V, tpd 31 ns max), no stock at DigiKey
+  (26 weeks) or Farnell on 2026-12-13. Nexperia 74HC14D,653 is stocked (136,980, €0.19) but its data sheet could
+  not be fetched, so its thresholds are unread. An HCT14 (the `U7` part) is not suitable: its VT− minimum is
+  0.5 V at 4.5 V (TI SCLS225G §6.5 p.5), level with Boxer's stated low.
+- **Timing** [C]: an edge reaches its Schmitt 9–68 ns (rising) or 19–112 ns (falling) after the encoder's, then
+  two gates; `tests/timedsim.py` `ENC_RC` and spec §6.1.

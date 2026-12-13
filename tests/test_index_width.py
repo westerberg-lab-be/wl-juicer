@@ -354,6 +354,16 @@ def test_at_five_counts_what_matters_is_whether_the_gated_state_occurs_once(boar
     assert bool(bad) is certifies, f"gate {gate}: {len(bad)} of {runs}"
 
 
+# MEASURED (fix round 1): every gate position at widths 6 and 7. The certifying ones are exactly the
+# positions whose state comes back four counts later; each certifies 1,568 of 36,864, the others 0.
+@pytest.mark.slow  # 8 x 36,864 runs, about 6 minutes with -n 8
+@pytest.mark.parametrize("width, gate", [(w, g) for w in (6, 7) for g in range(4)])
+def test_at_six_and_seven_counts_only_a_state_that_occurs_once_is_safe(boards, width, gate):
+    occurs_twice = gate + 4 < width
+    bad, runs = false_doses(lambda idx: board_for(boards, gate, idx), width)
+    assert bool(bad) is occurs_twice, f"width {width}, gate {gate}: {len(bad)} of {runs}"
+
+
 def test_the_gate_removes_the_z_edges_own_position(boards):
     """The sub-count residual (P-INDEX): a Z edge a quarter count off its A/B edge certifies a
     stalled rotor on every ungated board. On an index 3 counts wide, the gate on the middle

@@ -5925,7 +5925,7 @@ def _place_encoder_inputs(sch, refs):
         supply - 0.5 V, LOW 0.5 V) clear both thresholds: 4.5 V against 3.15 V (3.5 V scaled to
         5 V), 0.5 V against 0.9 V. TWO INVERTERS A CHANNEL, so every net the witness stage reads
         keeps its sense and nothing downstream changes; six gates, one package. HC, not HCT:
-        HCT's VT- is 0.5 V at its minimum (SCLS225G), level with Boxer's stated LOW.
+        HCT's VT- is 0.5 V at its minimum (SCLS225G Sec.6.5 p.5, at 4.5 V), level with Boxer's stated LOW.
 
     THE VALUES, FROM THE EDGE RATE AND THE DRIVE. At the fastest step rate (675 Hz) the counts
     are 370 us apart, and a stop ring at ten times the speed still leaves 37 us. The filter has

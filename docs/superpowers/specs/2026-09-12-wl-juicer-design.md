@@ -1849,7 +1849,7 @@ review I-2, ruling R-L85): at `J6` a TI TPD2E1B06DRLR (0.85 pF a line; `D201` fo
 10 mm and before anything else (ES-001), with the 100 kΩ pull-down; then 1 kΩ in series, 27 pF C0G to ground, and two
 gates of one TI CD74HC14M96 (`U202`), so every net the witness stage reads keeps its sense. Boxer's levels clear the
 CD74HC14's thresholds (SCHS129G §6.5 p.5, at 4.5 V: VT+ 1.7–3.15 V, VT− 0.9–2.2 V): 4.5 V against 3.15 V
-(about 3.5 V at 5 V, interpolated), 0.5 V against 0.9 V. HCT would not do: its VT− is 0.5 V at its minimum. The
+(about 3.5 V at 5 V, interpolated), 0.5 V against 0.9 V. HCT would not do: its VT− is 0.5 V at its minimum (TI SCLS225G §6.5 p.5). The
 30 cm leads run beside the motor's inside the box, so until now a glitch on `A` or `B` could clock the direction
 samplers; the clamp is the one every other off-board signal has. **The values** come from the edge rate and the drive:
 at the fastest step rate the counts are 370 µs apart, and τ = 26–49 ns (1 kΩ ± 1 %, 27 pF ± 5 %, the Schmitt's
@@ -1888,7 +1888,8 @@ One count is now a quarter of a motor step, 0.45°.
   HIGH by its 100 kΩ pull-up and `Z` passes whole; a shunt that is lost leaves the same bypass. What matters is that
   the chosen state occurs **once** in the window: five counts wide, the first count's state recurs at the fifth and
   the sweep, gated on it, certifies 1,568 of 36,864 false doses, while gated on the second count it certifies none
-  (`tests/test_index_width.py`). At four counts or fewer every state occurs at most once, so **the shunts move only
+  (`tests/test_index_width.py`); at six and seven counts, likewise, exactly the positions whose state recurs four
+  counts later certify. At four counts or fewer every state occurs at most once, so **the shunts move only
   after the width is measured and is four counts or fewer** (§12): that is the rule made simple enough to commission,
   not the limit of what is safe. Before power after any move, an ohmmeter check (§12).
 - **Edges off the `A`/`B` edges** leave the sub-count residual of P-INDEX, below, unless gated. Gating
