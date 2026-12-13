@@ -57,22 +57,23 @@ def graph():
     return build_graph()
 
 
-def timed(name="typ", skew=0, enc_rc=None):
+def timed(name="typ", skew=0, enc_rc=None, rc_node="typ"):
     """A `Sim`-shaped class the harness can be pointed at, for one named delay set.
     `skew` is in ns, the time by which every sub-tick's encoder edges lead its other
     inputs (see section 6); 0, the default, is the model every other test here runs.
     `enc_rc` (Step 9n fix round 1) gives channels "A", "B" and "Z" their own (rise, fall)
-    through the input filter; a channel not named takes the delay set's own."""
+    through the input filter; a channel not named takes the delay set's own. `rc_node` (Step 9n
+    Part 1b) is GL's RC corner, a key of `timedsim.RC_NODE`."""
     delays, tw = DELAY_MODELS[name]
 
     class _Timed(TimedSim):
         def __init__(self, g):
             super().__init__(g, W.WITNESS_NETS, delays=delays, tw_min=tw, skew=skew,
-                             enc_rc=enc_rc)
+                             enc_rc=enc_rc, rc_node=rc_node)
             self.initialize()
 
-    _Timed.__name__ = (f"TimedSim[{name}]" if not (skew or enc_rc)
-                       else f"TimedSim[{name}, skew={skew}, rc={enc_rc}]")
+    _Timed.__name__ = (f"TimedSim[{name}]" if not (skew or enc_rc or rc_node != "typ")
+                       else f"TimedSim[{name}, skew={skew}, rc={enc_rc}, gl={rc_node}]")
     return _Timed
 
 
@@ -1756,7 +1757,7 @@ def test_negative_control_w_prime_and_a_near_that_never_clears_fail_the_new_case
 # 12. THE SUB-COUNT RESIDUAL REACHED BY A PARK ALONE (NB placement review 1, I2; its fix
 #     round 1). P-INDEX's residual needs only the rotor at rest INSIDE the window's A/B count
 #     with `Z` LOW, and a creep of a fraction of a count into `Z` at v >= 192. test_witness_logic's
-#     `test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges` pins the
+#     `test_the_sub_count_residual_is_refused_by_gl_and_certified_without_it` pins the
 #     SETTLE route (`sub_count_settle`). The board's own parks
 #     reach it too, with no motion between doses at all:
 #       "prime"  the session's PRIME park stops on the step in which the rotor reaches the
@@ -1766,18 +1767,20 @@ def test_negative_control_w_prime_and_a_near_that_never_clears_fail_the_new_case
 #       "purge"  a PURGE's reverse park (here a 5-step tap after the PRIME) can end in the
 #                LOWER GAP, with `Z`'s lower edge inside the count; a stalled rotor that
 #                creeps FORWARD a fraction of a count re-enters `Z`.
-#     Every board certifies both: NB, the board without NEAR, and the real netlist Step 8g
-#     started from. NEAR cannot see them -- no count boundary is crossed -- and they are
-#     not NB's: the size is the residual's. Both parks leave the rotor there at rotor lags of
+#     Every board before Step 9n Part 1b certified both: NB (`W.without_gl`), the board
+#     without NEAR, and the real netlist Step 8g started from. NEAR cannot see them -- no count
+#     boundary is crossed -- and they were not NB's: the size is the residual's. Both parks leave the rotor there at rotor lags of
 #     0-7 sub-ticks at 200 PPR (Step 9n; at 400 PPR it was 0-3, NB fix round 1's re-review
 #     having swept 0-16), none at 8 or more, where the park issues one more step -- and the
 #     generator puts a real rotor at 3-29, so lags 3 to 7 are in range. Pinned at lags 0, 3,
 #     4, 7, 8, 9 and 16 (Step 9n Part 1 review, minor 8: the reviewer's sweep found 5 and 6
 #     forming as 4 does and 9-15 forming none; 9 is the guard on the range's end). G (spec
-#     Sec.6.1) was simulated against them, not placed; GL, the reserve form since ruling
-#     R-L47, would close them too. The fourth route, the approach from above with NEAR
-#     clear, is pinned in test_witness_logic. If either form is placed,
-#     these flip.
+#     Sec.6.1) was simulated against them, not placed. GL IS PLACED (Step 9n Part 1b, the
+#     owner's ruling of 2026-12-13) and refuses every formed point: the park left Z with no
+#     forward B edge of each polarity after it, so L is still set when the creep raises Z, and
+#     the v >= 192 term is withheld. The fourth route, the approach from above with NEAR
+#     clear, is pinned in test_witness_logic. These tests pin both halves: GL refuses, and the
+#     same board without GL (and the real pre-8g netlist) certifies.
 # ---------------------------------------------------------------------------
 
 pre_8g = W.pre_8g        # the real a4ce7c0 netlist, read out of git (module-scoped fixture)
@@ -1824,7 +1827,8 @@ PARK_GAP_RESTS = [(name, idx, off) for name, idx in (("on", W.ALIGNED_ON),
                   for off in sorted(set(W.REST_OFFSETS_UNIFORM + [0.0, 0.5, 0.9, 3.0, 3.5,
                                                                   3.9]))]
 # MEASURED at 200 PPR (Step 9n), typ: (route, offset) -> {lag: the (alignment, rest) points at
-# which the park leaves the rotor in the gap}. Every formed point is CERTIFIED on every board.
+# which the park leaves the rotor in the gap}. Every formed point is REFUSED by GL and CERTIFIED
+# on the board without it and on the pre-8g board (Step 9n Part 1b).
 # IT FORMS AT LAGS 0 TO 7, and at 8 and 16 nowhere; at 400 PPR it stopped at 3, because the
 # window was crossed in half the time. The PRIME park leaves the rotor at 0.875 or 0.9 count
 # into the window's count at those rests, so it needs the upper edge at least 0.1 count early;
@@ -1846,21 +1850,23 @@ PARK_GAP_FORMS = {
 
 
 @pytest.mark.parametrize("route, offset", sorted(PARK_GAP_FORMS))
-def test_the_sub_count_residual_is_reached_by_a_park_alone_on_every_board(graph, pre_8g,
-                                                                          route, offset):
-    """THE RESIDUAL WITH NO SETTLE (NB placement review 1, I2), pinned as what it is: on NB,
-    on the board without NEAR, and on the real netlist Step 8g started from (`W.PRE_8G`,
-    where this checkout has git history), at rotor lags 0, 3, 4, 7, 8, 9 and 16, typ. Where the park
-    leaves the rotor in the gap, `STALL` is clear, `IDX_TICK` stands (HOMED reads true),
-    and a creep of a fraction of a count into `Z` is CERTIFIED: the dose turned under one
-    count -- at lags 3 to 7 as at lag 0, inside the 3-29 sub-ticks a real rotor lags. Where
-    the pinned lists say the park does not leave it there (lags 8, 9 and 16), it does not. And on the PURGE route, the PRIME that P-PRIME-AFTER-PURGE requires removes
-    it: after that PRIME the same creep is refused at every formed point -- the premise is
-    load-bearing in the certify direction again, at sub-count size, wherever `Z`'s lower edge
-    is off its boundary. It does nothing for the PRIME route, which IS the PRIME.
-    IF G OR GL (spec Sec.6.1) IS PLACED this test fails at every formed point: flip it then, and
-    update P-INDEX, spec Sec.6.1 and Sec.12 with it."""
-    without = W.without_near(graph)
+def test_the_sub_count_residual_reached_by_a_park_is_refused_by_gl(graph, pre_8g, route,
+                                                                   offset):
+    """THE RESIDUAL WITH NO SETTLE (NB placement review 1, I2), CLOSED BY GL (Step 9n Part 1b).
+    At rotor lags 0, 3, 4, 7, 8, 9 and 16, typ: where the park leaves the rotor in the gap,
+    `STALL` is clear, `IDX_TICK` stands (HOMED reads true), and a creep of a fraction of a
+    count into `Z` -- under one count turned -- is REFUSED by the placed board. The same board
+    without GL (`W.without_gl`, logically ba9a1fa's NB), the board without NEAR or GL, and the
+    real netlist Step 8g started from (`W.PRE_8G`, where this checkout has git history)
+    CERTIFY it at every formed point: that pair is the control showing the refusal is GL's.
+    Where the pinned lists say the park does not leave the rotor in the gap (lags 8, 9 and 16),
+    it does not, on any board. On the PURGE route, the PRIME that P-PRIME-AFTER-PURGE requires
+    still refuses the same creep, so that premise is no longer load-bearing for this route."""
+    no_gl = W.without_gl(graph)
+    others = [("without GL", no_gl, W.EXPECTED_PARTS),
+              ("without NEAR or GL", W.without_near(no_gl), W.EXPECTED_PARTS)]
+    if pre_8g is not None:
+        others.append(("pre-8g " + W.PRE_8G, pre_8g, W.PRE_8G_PARTS))
     formed = {}
     for lag in sorted(PARK_GAP_FORMS[(route, offset)]):
         formed[lag] = []
@@ -1871,25 +1877,21 @@ def test_the_sub_count_residual_is_reached_by_a_park_alone_on_every_board(graph,
                 continue
             formed[lag].append((name, rest_offset))
             fall, turned = creep_into_z(bench, rel, route, offset)
-            assert fall is not None, (
+            assert fall is None, (
                 f"{route} {offset}, lag {lag}, {name} {rest_offset}: the park left the rotor "
-                f"in the gap and the creep into Z was REFUSED on NB -- if a fix (G) closed "
-                f"it, flip this test and update P-INDEX, spec Sec.6.1 and Sec.12"
+                f"in the gap and GL CERTIFIED the creep into Z, turned {turned:.6f} rev"
             )
             assert not bench.stall_before_the_dose and bench.homed_before_the_dose
-            others = [("without NEAR", without, W.EXPECTED_PARTS)]
-            if pre_8g is not None:
-                others.append(("pre-8g " + W.PRE_8G, pre_8g, W.PRE_8G_PARTS))
             for label, board, parts in others:
                 with W.simulating(parts):
                     b2, rel2 = park_into_a_gap(board, timed("typ"), route, offset, idx_start,
                                                rest_offset, lag)
                 assert rel2 == pytest.approx(rel) and in_the_gap(b2, rel2, route, offset), (
-                    f"{label}: the park did not leave the rotor where NB's did")
+                    f"{label}: the park did not leave the rotor where GL's did")
                 fall2, _t = creep_into_z(b2, rel2, route, offset)
                 assert fall2 is not None, (
                     f"{route} {offset}, lag {lag}, {name} {rest_offset}: {label} refused "
-                    f"the residual NB certified, so it is not every board's"
+                    f"the residual too, so this point does not show what GL closes"
                 )
             if route == "purge":
                 bench, rel = park_into_a_gap(graph, timed("typ"), route, offset, idx_start,
@@ -2019,34 +2021,118 @@ def park_hunt_case(board, sc, lag=None, seed_near=False):
 
 
 @pytest.mark.parametrize("seed", sorted(PARK_HUNT_CASES))
-def test_the_reviews_hunt_reaches_the_residual_by_a_purge_park_on_every_board(graph,
-                                                                             pre_8g, seed):
+def test_the_reviews_hunt_reaches_the_residual_by_a_purge_park_and_gl_refuses_it(graph,
+                                                                                 pre_8g, seed):
     """THE PURGE ROUTE AS THE REVIEW'S HUNT FOUND IT (NB placement review 1, I2: 19 of 3 000
-    family-c scenarios), nine of them by seed. At the scenario's own lag the PURGE's park
-    leaves the rotor in the lower gap -- `Z` LOW, `STALL` clear, HOMED true, under a tenth
-    of a count above the window's lower boundary -- and the creep into `Z` is CERTIFIED,
-    having turned under one count, on NB, on the board without NEAR and on the real netlist
-    Step 8g started from. At a rotor lag of 8 sub-ticks NB refuses the same scenario. (The
-    board before Step 8g still certifies it there: from behind the window, as family c,
-    which NEAR closes; not asserted here.)"""
+    family-c scenarios), nine of them by seed, CLOSED BY GL (Step 9n Part 1b). At the
+    scenario's own lag the PURGE's park leaves the rotor in the lower gap -- `Z` LOW, `STALL`
+    clear, HOMED true, under a tenth of a count above the window's lower boundary -- and the
+    creep into `Z` is REFUSED by the placed board. The same board without GL, the board
+    without NEAR or GL, and the real netlist Step 8g started from CERTIFY it, having turned
+    under one count: the control. At a rotor lag of 8 sub-ticks the placed board refuses the
+    same scenario as well."""
     sc = PARK_HUNT_CASES[seed]
     fall, turned, bench = park_hunt_case(graph, sc, seed_near=True)
-    assert fall is not None and abs(turned) < 1.0 / W.CPR, (
-        f"seed {seed}: NB refused the hunt's residual case (fall {fall}, turned {turned}) "
-        f"-- if a fix (G) closed it, flip this test and update P-INDEX and spec Sec.6.1"
-    )
+    assert fall is None, (
+        f"seed {seed}: GL CERTIFIED the hunt's residual case, turned {turned:.6f} rev")
     assert 0 <= bench.rel_start < sc["edges"][0], "the PURGE did not leave the rotor in the gap"
     assert not bench.stall_before_the_dose and bench.homed_before_the_dose
-    boards = [("without NEAR", W.without_near(graph), W.EXPECTED_PARTS)]
+    no_gl = W.without_gl(graph)
+    boards = [("without GL", no_gl, W.EXPECTED_PARTS),
+              ("without NEAR or GL", W.without_near(no_gl), W.EXPECTED_PARTS)]
     if pre_8g is not None:
         boards.append(("pre-8g " + W.PRE_8G, pre_8g, W.PRE_8G_PARTS))
     for label, board, parts in boards:
         with W.simulating(parts):
             fall2, turned2, _b = park_hunt_case(board, sc)
         assert fall2 is not None and abs(turned2) < 1.0 / W.CPR, (
-            f"seed {seed}: {label} refused the residual case NB certified")
+            f"seed {seed}: {label} refused the residual case too, so it does not show what "
+            f"GL closes")
     fall8, turned8, _b = park_hunt_case(graph, sc, lag=8, seed_near=True)
     assert fall8 is None, (
-        f"seed {seed} at a rotor lag of 8: NB CERTIFIED it (turned {turned8:.6f} rev); the "
-        f"residual by a park is pinned as absent on a lagging rotor"
-    )
+        f"seed {seed} at a rotor lag of 8: CERTIFIED (turned {turned8:.6f} rev)")
+
+
+# ---------------------------------------------------------------------------
+# 13. GL's RACE (Step 9n Part 1b). L is set while `Z` is HIGH (both stages' ~SD on ENC_Z_N), and `Z` rises at the very edge
+#     U33 samples on. What keeps a healthy crossing honoured is that U33 latches D before L's
+#     set reaches it: L's ~Q falls within one HC74 delay of `Z`, but `L_D` cannot rise until
+#     the RC node (R212 10k, C207 1 nF C0G) charges from its settled LOW to U7's VT+ -- at
+#     least 12.4 us at the short corner as modelled (tau 9.415 us, VOH 4.5 V, VT+ 1.6 V; see
+#     `timedsim.RC_NODE`).
+#     The envelope that has to fit inside that is the skew between U33's clock and every other
+#     reader of `ENCODER_Z` (at most one HC11 transition, 19 ns, TI SCLS084E) plus U33's hold
+#     time (0, TI SN74HC74). Measured by moving U33's clock alone LATE by `late` ns: a healthy
+#     dose and its successor certify at 2.7 us late -- the floor of the RC's set time from ANY
+#     node state, hysteresis-limited -- at every delay set, at the short corner; and the same
+#     board with the RC removed (U7's input on L_N directly) refuses at 392 ns late, the old
+#     skew-plus-hold envelope, which is why the RC is there. (Swept, first refusal: 13 us at the
+#     short corner, 18 us typ, 30 us long; without the RC, 200 ns typ and 392 ns max.)
+# ---------------------------------------------------------------------------
+
+GL_LATE_FLOOR_NS = 2700.0
+
+
+def _late_clock(graph):
+    ref, m = W.dff_unit(graph, "IDX_TICK")
+    assert graph.pin_net[(ref, m["C"])] == "ENCODER_Z"
+    return W.rewired(graph, {(ref, m["C"]): "ZCLK_LATE"})
+
+
+def _late(model, late, rc_node="short"):
+    base = timed(model, rc_node=rc_node)
+
+    class _Late(base):
+        def notify(self, ref, pin, t):
+            if self.pin[ref][pin] == "ENCODER_Z":
+                self.set_net(t + late, "ZCLK_LATE", self.net.get("ENCODER_Z", False))
+            return super().notify(ref, pin, t)
+    _Late.__name__ = f"{base.__name__}[U33 clock +{late} ns]"
+    return _Late
+
+
+def _healthy_pair(board, model):
+    out = []
+    with using(model):
+        for idx_start in (W.ALIGNED_ON, W.ALIGNED_BEFORE):
+            for rest_offset in (0.5, 2.5):
+                for lag in (0, 16):
+                    bench = W.Bench(board, idx_start, release_phase=0.37,
+                                    rest_offset=rest_offset, rotor_lag=lag)
+                    bench.idle(50)
+                    r1 = bench.dose(1, idle_tail=60)[1] is not None
+                    bench.idle(50)
+                    r2 = bench.dose(2, idle_tail=60)[1] is not None
+                    out.append(((idx_start, rest_offset, lag), r1 and r2))
+    return out
+
+
+@pytest.fixture(scope="module")
+def late_witness_nets():
+    W.WITNESS_NETS.add("ZCLK_LATE")
+    yield
+    W.WITNESS_NETS.discard("ZCLK_LATE")
+
+
+@pytest.mark.parametrize("model", ["typ", "max+tw", "uniform12+tw"])
+def test_gl_s_rc_holds_l_off_the_index_latch_past_the_race(graph, late_witness_nets, model):
+    """GL's RACE, MEASURED (section 13): with U33's clock 2.7 us late against every other
+    reader of `ENCODER_Z` -- about 140 times the 19 ns skew-plus-hold envelope -- a healthy dose
+    and its successor certify at every point, at the RC's short corner."""
+    got = _healthy_pair(_late_clock(graph), _late(model, GL_LATE_FLOOR_NS))
+    bad = [k for k, ok in got if not ok]
+    assert not bad, f"{model}: U33's clock {GL_LATE_FLOOR_NS} ns late lost healthy doses at {bad}"
+
+
+def test_negative_control_gl_without_its_rc_loses_healthy_doses_to_the_race(
+        graph, late_witness_nets):
+    """THE CONTROL: the same board with GL's RC bypassed (U7's Schmitt input moved from L_RC to
+    L_N, so L reaches U201 and U39 through gates alone) loses healthy doses with U33's clock
+    392 ns late, the old envelope -- so the RC is what the race margin rests on."""
+    ref_pin = [(r, p) for r, p in graph.net_pins["L_RC"] if graph.pin_type[(r, p)] == "input"]
+    assert len(ref_pin) == 1
+    no_rc = W.rewired(_late_clock(graph), {ref_pin[0]: "L_N"})
+    got = _healthy_pair(no_rc, _late("max", 392.0))
+    assert any(not ok for _k, ok in got), (
+        "without its RC GL still certified every healthy dose with U33's clock 392 ns late, "
+        "so this test does not measure the RC")

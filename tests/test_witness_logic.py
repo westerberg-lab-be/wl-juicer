@@ -229,6 +229,9 @@ WITNESS_NETS = {
     # while the rotor is in the index window, and after it, until channel B moves forward
     # with the rotor out of the window
     "ENC_Z_N", "NEAR_1", "NEAR_2", "NEAR_N", "DA_OR_NEAR",
+    # Step 9n Part 1b -- GL: L's two stages (U203), L_N = AND(L_R_N, L_F_N), the RC node and
+    # U7's Schmitt (L_D), and the gate into IDX_HONOUR: V_LT_OR_L = V_LT_192 OR L_D
+    "L_R_N", "L_F_N", "L_N", "L_RC", "L_D", "L_N_D", "V_GE_192_G", "HONOUR_EN", "V_LT_OR_L",
 }
 GATE4 = {1: ("1", "2", "3"), 2: ("4", "5", "6"), 3: ("9", "10", "8"), 4: ("12", "13", "11")}
 NOR3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
@@ -267,7 +270,9 @@ CTR_D = ["15", "1", "10", "9"]  # D0..D3
 #     second 74HC00, whose fourth unit was tied off until then.
 #   * (Step 9n fix round 1) the encoder input Schmitt, the "74LS14" symbol placed as a
 #     CD74HC14M96: two inverters a channel between each filtered node and the logic.
-EXPECTED_PARTS = {"74HC86": 1, "74HC74": 9, "74LS27": 1, "74LS20": 2,
+#   * (Step 9n Part 1b) GL: a tenth 74HC74, U203 (L, NEAR's two stages without the lock); its
+#     gates are spare units of U7 and U201, already counted, and its RC is an RC node (`Sim`).
+EXPECTED_PARTS = {"74HC86": 1, "74HC74": 10, "74LS27": 1, "74LS20": 2,
                   "74HC00": 3, "74HC14": 2, "74LS32": 2, "74HC193": 2,
                   "74LS08": 2, "74LS11": 1, "74LS14": 1}
 
@@ -1531,10 +1536,7 @@ def index_level_reads(graph):
     conductors: on `ENCODER_Z` itself it is the cable the level comes from, and anywhere
     else on a level path it is a level leaving the board, and is recorded as an
     endpoint."""
-    arming = set()
-    for net, hold in SAMPLER_HOLD.items():
-        ref, m = dff_unit(graph, net)
-        arming.add((ref, m[hold]))
+    arming = set(level_endpoints_allowed(graph))
     clocks = {DFF[u]["C"] for u in DFF}
     edge_reads, direct, endpoints, path = set(), set(), set(), set()
     seen, frontier = {"ENCODER_Z"}, ["ENCODER_Z"]
@@ -1582,6 +1584,22 @@ def index_level_reads(graph):
     return edge_reads, direct, endpoints, path
 
 
+def level_endpoints_allowed(graph):
+    """Where C1's amended rule lets `ENCODER_Z`'s LEVEL end, and the walk stop: the four direction
+    samplers' arming inputs (Task 9d Step 8g) and, since Step 9n Part 1b, the index latch's D
+    (GL: `IDX_HONOUR` = PARK OR (v >= 192 AND NOT L_D), and L is set while Z is HIGH). Both can
+    only ADD refusals: an armed sampler only latches STALL, and L only withholds an honour from
+    a crossing the board would otherwise have honoured."""
+    out = []
+    for net, hold in SAMPLER_HOLD.items():
+        ref, m = dff_unit(graph, net)
+        out.append((ref, m[hold]))
+    if "L_N" in graph.net_pins:
+        ref, m = dff_unit(graph, "IDX_TICK")
+        out.append((ref, m["D"]))
+    return out
+
+
 def check_the_index_level_reaches_only_the_samplers_arming(graph):
     """C1's rule as amended by Jake (2026-11-07, Task 9d Step 8g), as an assertion that a
     negative control can make fail: EVERY NON-CLOCK PATH FROM `ENCODER_Z` ENDS AT THE FOUR
@@ -1601,15 +1619,13 @@ def check_the_index_level_reaches_only_the_samplers_arming(graph):
         f"ENCODER_Z is read as a level directly by {sorted(direct)}; the only level read on "
         f"the cable signal is NEAR's Schmitt inverter"
     )
-    arming = set()
-    for net, hold in SAMPLER_HOLD.items():
-        ref, m = dff_unit(graph, net)
-        arming.add((ref, m[hold]))
+    arming = set(level_endpoints_allowed(graph))
     assert endpoints == arming, (
         f"ENCODER_Z's LEVEL reaches {sorted(endpoints - arming)} as well as, or instead of, "
-        f"the four direction samplers' arming inputs {sorted(arming)}. Anywhere else the "
-        f"level could hold a check off, enable a fall or clear a fault -- which is what C1 "
-        f"was -- so the amended rule forbids it. Level paths walked: {sorted(path)}"
+        f"the four direction samplers' arming inputs and the index latch's D {sorted(arming)}. "
+        f"Anywhere else the level could hold a check off, enable a fall or clear a fault -- "
+        f"which is what C1 was -- so the amended rule forbids it. Level paths walked: "
+        f"{sorted(path)}"
     )
 
 
@@ -1643,12 +1659,21 @@ def test_nothing_reads_the_index_as_a_level_except_the_samplers_arming(graph):
     The walk crosses passive parts as well (fix review 1, I3), so the resistor the
     negative control below puts in the path is seen."""
     check_the_index_level_reaches_only_the_samplers_arming(graph)
-    _edge, _direct, _endpoints, path = index_level_reads(graph)
+    _edge, _direct, endpoints, path = index_level_reads(graph)
     near_ref, m = dff_unit(graph, "NEAR_N")
     assert (near_ref, m["S"]) in path, (
         "the walk passed without going through NEAR, so it is not walking the path the "
         "amendment is about"
     )
+    # THE SECOND AMENDMENT (Step 9n Part 1b, GL; spec Sec.6.1): Z's level also sets L, and L,
+    # through its RC, U7's Schmitt and U201's AND3, reaches the index latch's D. The walk must
+    # go that way -- through U203's ~SD and the RC's resistor -- and end there.
+    l_ref, lm = dff_unit(graph, "L_R_N")
+    tick_ref, tm = dff_unit(graph, "IDX_TICK")
+    assert (l_ref, lm["S"]) in path and (tick_ref, tm["D"]) in endpoints, (
+        "the walk did not go through L's set input to the index latch's D")
+    assert any(graph.lib_id[r] == "Device:R" for r, _p in path), (
+        "the walk did not cross GL's RC resistor")
 
 
 def test_negative_control_the_index_level_walk_refuses_c1_rebuilt_through_the_inverter_or_a_resistor(
@@ -1689,6 +1714,12 @@ def test_negative_control_the_index_level_walk_refuses_c1_rebuilt_through_the_in
     second = rewired(graph, {(stage1, m1["D"]): "ENCODER_Z"})
     with pytest.raises(AssertionError, match="read as a level directly"):
         check_the_index_level_reaches_only_the_samplers_arming(second)
+    # GL's level taken somewhere it may not go (Step 9n Part 1b): L_N_D, NOT L delayed, on the
+    # STALL latch's ~RD instead of U201's AND3, so a rotor resting in Z holds the stall latch
+    # reset -- C1 again, through GL. The walk refuses it.
+    gl_c1 = rewired(graph, {(stall_ref, m["R"]): "L_N_D"})
+    with pytest.raises(AssertionError, match="LEVEL reaches"):
+        check_the_index_level_reaches_only_the_samplers_arming(gl_c1)
 
 
 def test_the_park_latch_gates_the_prime_step_bypass(graph):
@@ -1818,6 +1849,62 @@ def test_the_completion_gate_requires_the_dose_to_have_started_at_the_index(grap
     )
 
 
+def check_gl(graph):
+    """GL as placed (Step 9n Part 1b; spec Sec.6.1), read out of the schematic gate by gate.
+    Each assertion is one thing the closure argument rests on."""
+    for net, d, clk in (("L_R_N", "ENCODER_A_N", "ENCODER_B"),
+                        ("L_F_N", "ENCODER_A", "ENCODER_B_N")):
+        ref, m = dff_unit(graph, net)
+        got = {k: graph.pin_net.get((ref, pin)) for k, pin in m.items()}
+        assert m["QN"] and got["QN"] == net and got["Q"] is None, (
+            f"{net} must be L's ~Q, with Q unused: {got}")
+        assert (got["D"], got["C"], got["S"], got["R"]) == (d, clk, "ENC_Z_N", "+5V"), (
+            f"{net}'s stage is D={got['D']} CLK={got['C']} ~SD={got['S']} ~RD={got['R']}; "
+            f"it must be D={d} CLK={clk} ~SD=ENC_Z_N ~RD=+5V -- set while Z is HIGH, cleared "
+            f"by the forward B edge of its polarity, and NOT locked as NEAR's stages are")
+    want = {"L_N": ("74LS11", ["+5V", "L_F_N", "L_R_N"]),
+            "L_D": ("74HC14", [GL_RC_NODE]),
+            "L_N_D": ("74HC14", ["L_D"]),
+            "V_GE_192_G": ("74HC14", ["V_LT_192"]),
+            "HONOUR_EN": ("74LS11", ["+5V", "L_N_D", "V_GE_192_G"]),
+            "V_LT_OR_L": ("74HC14", ["HONOUR_EN"]),
+            "IDX_HONOUR": ("74HC00", ["PARK_N", "V_LT_OR_L"])}
+    for net, (part, ins) in want.items():
+        got = _driver(graph, net)
+        assert got == (part, ins), f"{net} is {got[0]}{tuple(got[1])}, not {part}{tuple(ins)}"
+    rc = find_rc_nodes(graph, Sim(graph).part)
+    assert rc == {GL_RC_NODE: "L_N"}, f"GL's RC node is {rc}, not {{L_RC: L_N}}"
+    assert len(graph.net_pins[GL_RC_NODE]) == 3, (
+        f"L_RC carries {graph.net_pins[GL_RC_NODE]}: R212, C207 and U7's input, nothing else")
+    # EARLY_N still reads V_LT_192 itself, not GL's delayed copy
+    assert "V_LT_192" in _driver(graph, "EARLY_N")[1], "EARLY_N no longer reads V_LT_192"
+
+
+GL_RC_NODE = "L_RC"
+
+
+def test_gl_is_the_v_ge_192_term_and_nothing_else(graph):
+    """GL, STRUCTURALLY (Step 9n Part 1b). L = two 74HC74 stages (U203) set while `Z` is HIGH
+    and cleared only by a FORWARD B edge of each polarity -- NEAR's stages without NEAR's lock
+    -- so L stays set from the moment the rotor is in `Z` until it has gone a count forward past
+    `Z`'s fall. L_N = AND(L_R_N, L_F_N) on U201's spare AND3, through R212/C207 (10 k, 1 nF C0G)
+    and U7's spare Schmitt to L_D; and the honour term is (v >= 192) AND NOT L_D, so
+    `IDX_HONOUR` = PARK OR (v >= 192 AND NOT L_D). A crossing whose rotor reached `Z` without
+    going a count forward past it since the last one is not honoured, whatever v reads."""
+    check_gl(graph)
+
+
+def test_negative_control_gl_check_refuses_a_locked_or_ungated_l(graph):
+    """THE CONTROLS: the check fails on L wired with NEAR's lock (stage 2's ~RD on stage 1's Q
+    -- the form that cannot see the approach from above), and on the board without GL."""
+    ref, m = dff_unit(graph, "L_F_N")
+    locked = rewired(graph, {(ref, m["R"]): "L_R_N"})
+    with pytest.raises(AssertionError, match="NOT locked"):
+        check_gl(locked)
+    with pytest.raises(AssertionError, match="IDX_HONOUR"):
+        check_gl(without_gl(graph))
+
+
 def test_a_crossing_below_the_floor_is_neither_a_revolution_mark_nor_ignored(graph):
     """THE STRUCTURAL STATEMENT OF FIX ROUND 3's CRITICAL FIX, in four gates.
 
@@ -1832,9 +1919,10 @@ def test_a_crossing_below_the_floor_is_neither_a_revolution_mark_nor_ignored(gra
     is not enough, and `test_negative_control_without_the_early_crossing_trip_a_ring_is_
     certified` is why: a ring that is merely ignored simply waits for the floor."""
     part, ins = _driver(graph, "IDX_HONOUR")
-    assert (part, ins) == ("74HC00", ["PARK_N", "V_LT_192"]), (
-        f"IDX_HONOUR is {part}{tuple(ins)}; it must be NAND(V_LT_192, PARK_N), i.e. "
-        f"(v >= {V_FLOOR}) OR (a park is running)"
+    assert (part, ins) == ("74HC00", ["PARK_N", "V_LT_OR_L"]), (
+        f"IDX_HONOUR is {part}{tuple(ins)}; it must be NAND(V_LT_OR_L, PARK_N), i.e. "
+        f"(v >= {V_FLOOR} AND NOT L_D) OR (a park is running) -- GL since Step 9n Part 1b; "
+        f"`test_gl_is_the_v_ge_192_term_and_nothing_else` reads the GL half"
     )
     part, ins = _driver(graph, "V_LT_192")
     assert (part, ins) == ("74LS20", ["+5V", "WD_HI_Q1", "WD_HI_Q2", "WD_HI_Q3"]), (
@@ -2900,6 +2988,18 @@ def without_near(graph):
     return rewired(graph, {_arm_input(graph, "NEAR_N"): "+5V"})
 
 
+def without_gl(graph):
+    """GL (Step 9n Part 1b) removed, and nothing else: U39's input back on `V_LT_192`, so
+    `IDX_HONOUR` = NAND(V_LT_192, PARK_N), the board of ba9a1fa. L, its RC and its gates stay
+    placed and read by nothing. Under delays this board's v >= 192 term reaches U39 two
+    inverters and an AND3 sooner than GL's, as ba9a1fa's did. The control every GL pin is
+    measured against: where it certifies an under-delivered dose and the placed board does not,
+    the refusal is GL's."""
+    (ref, pin), = [(r, p) for r, p in graph.net_pins["V_LT_OR_L"]
+                   if graph.pin_type[(r, p)] == "input"]
+    return rewired(graph, {(ref, pin): "V_LT_192"})
+
+
 def armed_on_the_line_alone(graph):
     """Both of `DA_OR_NEAR`'s inputs tied HIGH, so it is NAND(1, 1) = 0 and `REV_ARM_EN` =
     OR(DOSE_PULSE, 0) = DOSE_PULSE: the samplers armed on the line alone, which is the
@@ -3864,9 +3964,9 @@ def sub_count_settle(board, idx_start, rest_offset, edge, offset, t_re):
 
 # MEASURED (zero-delay; the NB review's `residual.py` measured the same cells under typ):
 # (edge, offset) -> (runs that form, of 11 rests x 2 alignments x 2 t_re; and whether the
-# settle crosses an A/B boundary). Where it does not cross one, the case is the residual and
-# is CERTIFIED on every board; where it does (offsets of 0.02, under the settle's 0.05), NB
-# refuses it.
+# settle crosses an A/B boundary). Where it does not cross one, the case is the residual: every
+# board before Step 9n Part 1b CERTIFIED it, and GL refuses it. Where it does (offsets of 0.02,
+# under the settle's 0.05), NB refused it already.
 RESIDUAL_CELLS = {("lower", 0.02): (10, True), ("lower", 0.125): (10, False),
                   ("lower", 0.25): (10, False), ("lower", -0.02): (0, None),
                   ("lower", -0.125): (2, False), ("lower", -0.25): (2, False),
@@ -3876,37 +3976,30 @@ RESIDUAL_RESTS = [0.0, 0.25, 0.5, 0.9, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 3.9]
 
 
 @pytest.mark.parametrize("edge, offset", sorted(RESIDUAL_CELLS))
-def test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges(
+def test_the_sub_count_residual_is_refused_by_gl_and_certified_without_it(
         graph, pre_8g, edge, offset):
-    """THE RESIDUAL NB DOES NOT CLOSE, BY ITS SETTLE ROUTE, PINNED AS WHAT IT IS (the NB
-    review's condition 1, and its I1: the design pass stated only the lower edge). If one of
-    `Z`'s edges sits a fraction of a count off its A/B boundary, a rotor resting in `Z` can
-    settle across that `Z` edge without crossing any A/B boundary, and a stalled dose that
-    creeps the fraction back into `Z` -- FORWARD at the lower edge (gap or overlap),
-    BACKWARD at the upper edge -- at v >= 192 is honoured: CERTIFIED having turned under one
-    count. No sampler can see it, because no count boundary was crossed, so it is the same,
-    cell for cell, on NB, on the board without NEAR (`without_near`, logically Step 8g's
-    starting board) and on that board's real netlist (`a4ce7c0`, read out of git by
-    `the_board_before_step_8g`; where there is no git history, on the first two only). That
-    is P-INDEX in position. G (spec Sec.6.1) would close it, and so would GL, its reserve
-    form since ruling R-L47.
-    A SETTLE IS ONE OF FOUR ROUTES: the board's own parks leave the rotor in the same gaps
-    with no motion between doses (NB placement review 1, I2), pinned under typ in
-    tests/test_timed_model.py section 12; and the approach from above, a forward pass that
-    clears NEAR and then a return unarmed to rest beside Z's upper edge (ruling R-L47), is
-    pinned below, at `test_the_approach_from_above_is_certified_on_nb_and_the_pre_8g_board`.
-    The other half of each pair is pinned too: at an offset of 0.02 the 0.05-count settle
-    DOES cross an A/B boundary, and NB refuses it with `STALL` latched by that crossing --
-    so the residual is exactly the sub-count band, at both edges and both creep
-    directions, and nothing wider."""
-    without = without_near(graph)
+    """THE SUB-COUNT RESIDUAL BY ITS SETTLE ROUTE, CLOSED BY GL (Step 9n Part 1b; the owner's
+    ruling of 2026-12-13). If one of `Z`'s edges sits a fraction of a count off its A/B
+    boundary, a rotor resting in `Z` can settle across that `Z` edge without crossing any A/B
+    boundary, and a stalled dose that creeps the fraction back into `Z` -- FORWARD at the lower
+    edge (gap or overlap), BACKWARD at the upper edge -- raises `Z` at v >= 192. No sampler can
+    see it, because no count boundary was crossed. Until GL that crossing was honoured and the
+    dose CERTIFIED having turned under one count, on NB and on the boards before it.
+    GL refuses it: the settle left Z with no forward B edge of each polarity after it, so L is
+    still set when Z rises again and the v >= 192 term is withheld. PINNED BOTH WAYS, cell for
+    cell: the placed board REFUSES every formed run, and the same board with GL taken out
+    (`without_gl`, logically ba9a1fa) and the real netlist Step 8g started from (`a4ce7c0`,
+    where this checkout has git history) CERTIFY every one -- so the refusal is GL's.
+    The other half of each pair: at an offset of 0.02 the 0.05-count settle DOES cross an A/B
+    boundary, and NB refuses it with `STALL` latched by that crossing, with or without GL."""
+    nogl = without_gl(graph)
     want_formed, want_crossed = RESIDUAL_CELLS[(edge, offset)]
     formed = 0
     for idx_start in (ALIGNED_ON, ALIGNED_BEFORE):
         for rest_offset in RESIDUAL_RESTS:
             for t_re in (193.5, 215.5):
                 got = sub_count_settle(graph, idx_start, rest_offset, edge, offset, t_re)
-                ref = sub_count_settle(without, idx_start, rest_offset, edge, offset, t_re)
+                ref = sub_count_settle(nogl, idx_start, rest_offset, edge, offset, t_re)
                 assert (got is None) == (ref is None)
                 real = None
                 if pre_8g is not None:
@@ -3923,24 +4016,24 @@ def test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges(
                     f"{'crossed' if crossed else 'did not cross'} an A/B boundary"
                 )
                 if crossed:
-                    # lower edge: the settle's own backward crossing latches STALL; upper
-                    # edge: the settle crosses forward, and the dose's backward creep back
-                    # across it latches STALL, with the samplers armed by DOSE_ACTIVE
                     assert fall is None and bench.sim.net["STALL"], (
                         f"{edge} edge {offset}, {idx_start} {rest_offset}, t_re {t_re}: a "
-                        f"settle across an A/B boundary was not refused by STALL on NB"
+                        f"settle across an A/B boundary was not refused by STALL"
                     )
                     assert bench.stall_before_the_dose is (edge == "lower")
                 else:
-                    assert fall is not None and ref[1] is not None, (
+                    assert fall is None, (
+                        f"{edge} edge {offset}, {idx_start} {rest_offset}, t_re {t_re}: GL "
+                        f"CERTIFIED the sub-count residual, turned {turned:.6f} rev"
+                    )
+                    assert ref[1] is not None, (
                         f"{edge} edge {offset}, {idx_start} {rest_offset}, t_re {t_re}: the "
-                        f"residual is no longer certified on "
-                        f"{'NB' if fall is None else 'the board without NEAR'} -- if a fix "
-                        f"(G) has closed it, update P-INDEX, spec Sec.6.1 and this pin"
+                        f"board without GL refused the residual too, so this run does not show "
+                        f"what GL closes"
                     )
                     assert real is None or real[1] is not None, (
                         f"{edge} edge {offset}, {idx_start} {rest_offset}, t_re {t_re}: the "
-                        f"real pre-8g netlist ({PRE_8G}) refused the residual NB certified"
+                        f"real pre-8g netlist ({PRE_8G}) refused the residual"
                     )
     assert formed == want_formed, (
         f"{edge} edge {offset}: the case formed {formed} times, not the pinned {want_formed}"
@@ -3955,10 +4048,10 @@ def test_the_sub_count_residual_is_certified_on_every_board_at_both_index_edges(
 # can reach the upper gap or the upper overlap FROM ABOVE with NEAR clear, which closure step
 # c4 as first written said re-enters `Z` with v < 192. It does, between doses; a stalled dose's
 # sub-count sag DURING the dose does not.
-# PINNED AS KNOWN RESIDUALS, not as safety claims, the way RESIDUAL_CELLS above and
-# tests/test_timed_model.py's PARK_GAP_FORMS pin the others: these tests pass while NB and the
-# board Step 8g started from CERTIFY an under-delivered dose. If a fix closes them (GL, the
-# reserve form since R-L47), they fail: flip them then, with P-INDEX, spec Sec.6.1 and Sec.12.
+# Until Step 9n Part 1b these were pinned as known residuals: NB and the board Step 8g started
+# from CERTIFIED an under-delivered dose. GL is placed now (the owner's ruling of 2026-12-13), and
+# they are pinned the other way: GL REFUSES every formed run, and the same board with GL taken
+# out (`without_gl`) and the real pre-8g netlist still certify it, which is the control.
 # ---------------------------------------------------------------------------
 
 def rotor_sag_fraction(counts, t_re):
@@ -4023,8 +4116,9 @@ APPROACH_RESTS = [0.5, 0.9, 1.75, 2.75, 3.9]
 # MEASURED (zero-delay; R-L47's reproduction ran typ as well, with the same formed points except
 # a few BEFORE rests at lag 0 where the PRIME's last step leaves NEAR set under typ): (hi, lag)
 # -> the (alignment, rest) points of APPROACH_RESTS at which the route forms, the same after
-# the PRIME park's stop and after a dose's. Every formed point is CERTIFIED, on NB and on the
-# real pre-8g netlist, having turned under one count backwards: one revolution short.
+# the PRIME park's stop and after a dose's. Every formed point is REFUSED by GL, and CERTIFIED
+# on the board without GL and on the real pre-8g netlist, having turned under one count
+# backwards: one revolution short.
 APPROACH_FROM_ABOVE_FORMS = {
     (-0.125, 0): [("before", 0.5), ("before", 0.9), ("before", 1.75), ("before", 2.75),
                   ("on", 2.75), ("on", 3.9)],
@@ -4040,13 +4134,14 @@ APPROACH_ALL_RESTS = sorted(set(REST_OFFSETS_UNIFORM + [0.0, 0.5, 0.9, 3.0, 3.5,
 
 
 def _approach_from_above_cell(graph, pre_8g, hi, lag, stop, rests):
-    """Run the route at every (alignment, rest) of `rests` on NB and on the board Step 8g
-    started from (or, where this checkout has no git history, the board without NEAR), assert
-    every formed point certified on both, and return the formed points."""
+    """Run the route at every (alignment, rest) of `rests` on the placed board, on the same board
+    without GL and on the board Step 8g started from (where this checkout has no git history,
+    the first two only). Assert that every formed point is REFUSED by GL and CERTIFIED by each
+    of the others, and return the formed points. The route forms by the same test on every
+    board -- `formed` reads NEAR, and GL does not touch NEAR -- so the points are the same."""
+    others = [("without GL", without_gl(graph), EXPECTED_PARTS)]
     if pre_8g is not None:
-        other, other_parts, label = pre_8g, PRE_8G_PARTS, "pre-8g " + PRE_8G
-    else:
-        other, other_parts, label = without_near(graph), EXPECTED_PARTS, "without NEAR"
+        others.append(("pre-8g " + PRE_8G, pre_8g, PRE_8G_PARTS))
     formed = []
     for name, idx_start in (("on", ALIGNED_ON), ("before", ALIGNED_BEFORE)):
         for rest_offset in rests:
@@ -4055,38 +4150,39 @@ def _approach_from_above_cell(graph, pre_8g, hi, lag, stop, rests):
                 continue
             bench, fall, turned = got
             formed.append((name, rest_offset))
-            assert fall is not None and turned < 0, (
-                f"hi {hi}, lag {lag}, {stop} stop, {name} {rest_offset}: NB REFUSED the "
-                f"approach from above (turned {turned:.6f} rev) -- if a fix (GL) has closed it, "
-                f"flip this pin and update P-INDEX, spec Sec.6.1 and Sec.12"
+            assert fall is None, (
+                f"hi {hi}, lag {lag}, {stop} stop, {name} {rest_offset}: GL CERTIFIED the "
+                f"approach from above, turned {turned:.6f} rev"
             )
-            with simulating(other_parts):
-                ref = approach_from_above(other, idx_start, rest_offset, hi, stop,
-                                          rotor_lag=lag)
-            assert ref is not None and ref[0].rel == pytest.approx(bench.rel), (
-                f"{label}: the stop and the move did not leave the rotor where NB's did")
-            assert ref[1] is not None, (
-                f"hi {hi}, lag {lag}, {stop} stop, {name} {rest_offset}: {label} refused "
-                f"the approach from above NB certified, so it is not every board's"
-            )
+            for label, other, other_parts in others:
+                with simulating(other_parts):
+                    ref = approach_from_above(other, idx_start, rest_offset, hi, stop,
+                                              rotor_lag=lag)
+                assert ref is not None and ref[0].rel == pytest.approx(bench.rel), (
+                    f"{label}: the stop and the move did not leave the rotor where GL's did")
+                assert ref[1] is not None and ref[2] < 0, (
+                    f"hi {hi}, lag {lag}, {stop} stop, {name} {rest_offset}: {label} refused "
+                    f"the approach from above too, so this point does not show what GL closes"
+                )
     return sorted(formed)
 
 
 @pytest.mark.parametrize("stop", ["prime", "dose"])
 @pytest.mark.parametrize("hi, lag", sorted(APPROACH_FROM_ABOVE_FORMS))
-def test_the_approach_from_above_is_certified_on_nb_and_the_pre_8g_board(graph, pre_8g, hi,
-                                                                          lag, stop):
-    """A KNOWN RESIDUAL, PINNED AS ONE (ruling R-L47): P-INDEX's fourth route. After a stop that
+def test_the_approach_from_above_is_refused_by_gl_and_certified_without_it(graph, pre_8g, hi,
+                                                                             lag, stop):
+    """P-INDEX's fourth route (ruling R-L47), CLOSED BY GL (Step 9n Part 1b). After a stop that
     left the rotor past channel B's first forward edge after `Z` fell -- NEAR clear and locked
     clear -- the rotor moves back between doses, unarmed by design, to rest beside `Z`'s upper
     edge without re-entering `Z`: in the upper overlap with the edge 0.125 count late, in the
     upper gap with it 0.125 early. A stalled dose whose rotor then sags back into `Z` by under a
-    count crosses no A/B boundary, raises `Z` at v >= 192 and is CERTIFIED: the dose turned
-    under one count BACKWARDS, so it is one revolution short. NB and the real netlist Step 8g
-    started from certify it alike, at rotor lags 0 and 16 (it forms at every lag; the park
-    routes stop forming at 4), after the PRIME park's stop and after a dose's. G could not see
-    it, because NEAR is clear; GL is the reserve form that would. Unmeasured on hardware: the
-    backward move between doses is scripted here (spec Sec.12's stop-ring and back-drive rows
+    count crosses no A/B boundary and raises `Z` at v >= 192. Until GL it was CERTIFIED: the
+    dose turned under one count BACKWARDS, one revolution short. GL refuses it: the move back
+    re-crossed a B edge backwards, which set L, and L is still set when Z rises. PINNED BOTH
+    WAYS at rotor lags 0 and 16, after the PRIME park's stop and after a dose's: the placed board
+    refuses every formed point; the same board without GL and the real netlist Step 8g started
+    from certify every one. G could not see it, because NEAR is clear. Unmeasured on hardware:
+    the backward move between doses is scripted here (spec Sec.12's stop-ring and back-drive rows
     measure whether a real head makes it)."""
     formed = _approach_from_above_cell(graph, pre_8g, hi, lag, stop, APPROACH_RESTS)
     assert formed == APPROACH_FROM_ABOVE_FORMS[(hi, lag)], (
@@ -4133,12 +4229,13 @@ def test_the_approach_from_above_is_refused_with_the_upper_edge_on_its_boundary(
         f"{APPROACH_FROM_ABOVE_AT_HI_0[lag]}")
 
 
-@pytest.mark.slow  # 22 rests x 2 alignments x 2 boards x 8 cells, zero-delay: about 13 CPU-min
+@pytest.mark.slow  # 22 rests x 2 alignments x 3 boards x 8 cells, zero-delay: about 20 CPU-min
 @pytest.mark.parametrize("stop", ["prime", "dose"])
 @pytest.mark.parametrize("hi, lag", sorted(APPROACH_FROM_ABOVE_ALL))
 def test_the_approach_from_above_at_every_rest_of_the_park_grid(graph, pre_8g, hi, lag, stop):
     """The same pin over every rest of the park-gap grid: how many of the 44 (alignment, rest)
-    points form the route, every one of them certified on NB and the pre-8g board. At lag 16
+    points form the route, every one of them refused by GL and certified on the board without
+    it and on the pre-8g board. At lag 16
     every rest forms it with the edge early, and all but four with it late (the park's extra step
     leaves the rotor past channel B's first forward edge); at lag 0 the rests the park leaves inside or just above the window do not."""
     formed = _approach_from_above_cell(graph, pre_8g, hi, lag, stop, APPROACH_ALL_RESTS)
@@ -4149,39 +4246,42 @@ def test_the_approach_from_above_at_every_rest_of_the_park_grid(graph, pre_8g, h
 
 
 # MEASURED (zero-delay; typ gives the same): offset -> (runs that form, of 11 rests x 2
-# alignments x 2 t_re, and whether they are certified). The settle ends in the count above the
-# window, crossing its upper A/B boundary forwards with `Z` still HIGH (NEAR set) at 14 of the
-# 18 (at the other 4 the PRIME left the rotor already past that boundary, in `Z`); at 0.02 the
-# 0.10-count creep back then crosses the boundary backwards during the dose and is refused.
+# alignments x 2 t_re, and whether the board without GL certifies them). The settle ends in the
+# count above the window, crossing its upper A/B boundary forwards with `Z` still HIGH (NEAR set)
+# at 14 of the 18 (at the other 4 the PRIME left the rotor already past that boundary, in `Z`);
+# at 0.02 the 0.10-count creep back then crosses the boundary backwards during the dose and is
+# refused by STALL on every board.
 UPPER_OVERLAP_CELLS = {0.02: (18, False), 0.125: (18, True), 0.25: (18, True)}
 
 
 @pytest.mark.parametrize("offset", sorted(UPPER_OVERLAP_CELLS))
-def test_the_upper_overlap_settle_is_certified_on_nb_and_the_pre_8g_board(graph, pre_8g,
-                                                                          offset):
-    """A KNOWN RESIDUAL, PINNED AS ONE (ruling R-L47): the UPPER OVERLAP reached through `Z`.
-    With `Z`'s upper edge `offset` count LATE, the committed settle
-    (`sub_count_settle(..., "upper", offset)`) carries the rotor from a PRIME rest in `Z`
-    forward to 0.05 past `Z`'s upper edge -- into the count above the window, across its upper
-    A/B boundary while `Z` is still HIGH, so NEAR stays set -- and a stalled dose that creeps 0.10 count back into `Z`
-    without crossing that boundary is CERTIFIED having turned under one count, on NB and on
-    the real netlist Step 8g started from (where there is no git history, on the board
-    without NEAR). `RESIDUAL_CELLS` pinned the upper edge EARLY only. The other half: at 0.02
-    the creep back crosses the boundary, the samplers (armed by `DOSE_ACTIVE`) see it, and NB
-    refuses with `STALL` latched during the dose. G would close this one (NEAR is set); so
-    would GL."""
+def test_the_upper_overlap_settle_is_refused_by_gl_and_certified_without_it(graph, pre_8g,
+                                                                             offset):
+    """The UPPER OVERLAP reached through `Z` (ruling R-L47), CLOSED BY GL (Step 9n Part 1b). With
+    `Z`'s upper edge `offset` count LATE, the committed settle (`sub_count_settle(..., "upper",
+    offset)`) carries the rotor from a PRIME rest in `Z` forward to 0.05 past `Z`'s upper edge --
+    into the count above the window, across its upper A/B boundary while `Z` is still HIGH -- and
+    a stalled dose creeps 0.10 count back into `Z` without crossing that boundary. Until GL it was
+    CERTIFIED having turned under one count. GL refuses it: no forward B edge followed Z's fall,
+    so L is still set. PINNED BOTH WAYS: the placed board refuses every formed run; the same board
+    without GL, and the real netlist Step 8g started from (where there is git history), certify
+    every one. The other half: at 0.02 the creep back crosses the boundary, the samplers (armed by
+    `DOSE_ACTIVE`) see it, and every board refuses with `STALL` latched during the dose."""
     want_formed, want_cert = UPPER_OVERLAP_CELLS[offset]
-    other = pre_8g if pre_8g is not None else without_near(graph)
-    other_parts = PRE_8G_PARTS if pre_8g is not None else EXPECTED_PARTS
+    others = [("without GL", without_gl(graph), EXPECTED_PARTS)]
+    if pre_8g is not None:
+        others.append(("pre-8g " + PRE_8G, pre_8g, PRE_8G_PARTS))
     formed = 0
     for idx_start in (ALIGNED_ON, ALIGNED_BEFORE):
         for rest_offset in RESIDUAL_RESTS:
             for t_re in (193.5, 215.5):
                 got = sub_count_settle(graph, idx_start, rest_offset, "upper", offset, t_re)
-                with simulating(other_parts):
-                    ref = sub_count_settle(other, idx_start, rest_offset, "upper", offset,
-                                           t_re)
-                assert (got is None) == (ref is None)
+                refs = []
+                for label, other, other_parts in others:
+                    with simulating(other_parts):
+                        refs.append((label, sub_count_settle(other, idx_start, rest_offset,
+                                                             "upper", offset, t_re)))
+                assert all((got is None) == (r is None) for _l, r in refs)
                 if got is None:
                     continue
                 formed += 1
@@ -4189,20 +4289,21 @@ def test_the_upper_overlap_settle_is_certified_on_nb_and_the_pre_8g_board(graph,
                 # the settle ended 0.05 past Z's upper edge, in the count above the window;
                 # the creep has taken the rotor 0.10 back from there
                 assert bench.shaft - window_start(bench) == pytest.approx(1 + offset - 0.05)
+                assert fall is None, (
+                    f"upper overlap {offset}, {idx_start} {rest_offset}, t_re {t_re}: GL "
+                    f"CERTIFIED it, turned {turned:.6f} rev"
+                )
                 if want_cert:
-                    assert fall is not None and ref[1] is not None, (
-                        f"upper overlap {offset}, {idx_start} {rest_offset}, t_re {t_re}: "
-                        f"{'NB' if fall is None else 'the other board'} REFUSED the residual "
-                        f"-- if a fix closed it, flip this pin and update P-INDEX and spec "
-                        f"Sec.6.1"
-                    )
+                    for label, r in refs:
+                        assert r[1] is not None, (
+                            f"upper overlap {offset}, {idx_start} {rest_offset}, t_re {t_re}: "
+                            f"{label} refused it too, so this run does not show what GL closes"
+                        )
                 else:
-                    assert fall is None and bench.sim.net["STALL"], (
+                    assert bench.sim.net["STALL"] and not bench.stall_before_the_dose, (
                         f"upper overlap {offset}, {idx_start} {rest_offset}, t_re {t_re}: a "
-                        f"creep back across the window's upper boundary was not refused by "
-                        f"STALL on NB"
+                        f"creep back across the window's upper boundary was not refused by STALL"
                     )
-                    assert not bench.stall_before_the_dose
     assert formed == want_formed, (
         f"upper overlap {offset}: the case formed {formed} times, not the pinned {want_formed}"
     )
@@ -4345,6 +4446,45 @@ def test_near_s_power_up_state_is_safe_either_way(graph, seed):
         bench = Bench(graph, ALIGNED_ON, release_phase=0.37, rest_offset=2.0)
         assert not bench.sim.net["STALL"], f"NEAR {seed}: the PRIME left STALL latched"
         assert bench.dose(1)[1] is not None, f"NEAR {seed}: a healthy dose after the PRIME"
+    finally:
+        globals()["Sim"] = saved
+
+
+class LSeededSim(Sim):
+    """`Sim` with GL's two L stages (U203) powering up in a chosen state."""
+    l_seed = None
+
+    def __init__(self, graph):
+        super().__init__(graph)
+        if self.l_seed is not None:
+            ref, _m = dff_unit(graph, "L_R_N")
+            for unit, q in zip((1, 2), self.l_seed):
+                self.ff[(ref, unit)] = (q, not q)
+            self._settle()
+
+
+@pytest.mark.parametrize("seed", sorted(NEAR_SEEDS))
+def test_l_s_power_up_state_changes_nothing(graph, seed):
+    """L HAS NO POR EITHER (Step 9n Part 1b), AND ITS POWER-UP STATE IS INVISIBLE. With L
+    seeded in each of its four states: a dose before any PRIME is refused (HOMED reads LOW
+    until a park, whatever L holds); the session's PRIME clears L -- its forward motion past
+    `Z`'s fall clears both stages -- so a healthy dose after it certifies; and the approach
+    from above is refused after it. (Swept wider in Step 9n Part 1b's design pass: every L
+    seed times every NEAR seed, zero-delay and typ, four scenarios, 16 points each: L's seed
+    changed no outcome, and every outcome matched the board without GL's.)"""
+    cls = type(f"LSeededSim{seed}", (LSeededSim,), {"l_seed": NEAR_SEEDS[seed]})
+    saved = globals()["Sim"]
+    globals()["Sim"] = cls
+    try:
+        bench = Bench(graph, ALIGNED_ON, park=False, rest_offset=2.0)
+        assert bench.sim.ff[(dff_unit(graph, "L_R_N")[0], 1)][0] is NEAR_SEEDS[seed][0]
+        assert bench.dose(1)[1] is None, f"L {seed} at power-up: a dose before any PRIME"
+        bench = Bench(graph, ALIGNED_ON, release_phase=0.37, rest_offset=2.0)
+        assert bench.sim.net["L_N"], f"L {seed}: the PRIME did not clear L"
+        assert bench.dose(1)[1] is not None, f"L {seed}: a healthy dose after the PRIME"
+        got = approach_from_above(graph, ALIGNED_BEFORE, 0.5, -0.125, "prime", rotor_lag=0)
+        assert got is not None and got[0].formed and got[1] is None, (
+            f"L {seed}: the approach from above after the PRIME")
     finally:
         globals()["Sim"] = saved
 

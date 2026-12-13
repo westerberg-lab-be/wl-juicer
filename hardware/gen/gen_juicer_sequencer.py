@@ -4214,7 +4214,9 @@ def _place_witness(sch, refs):
     #                 stranded the box with a latched stall no dose could clear.
     u_nand2 = sch.next_ref("U")
     for unit, in1, in2, out, uy in (
-        (1, "V_LT_192", "PARK_N", "IDX_HONOUR", 0),
+        # STEP 9n PART 1b: GL. The first input is V_LT_OR_L = V_LT_192 OR L_D (U7.u6 on the
+        # interface sheet), so IDX_HONOUR = PARK OR (v >= 192 AND NOT L_D). `_place_gl()`.
+        (1, "V_LT_OR_L", "PARK_N", "IDX_HONOUR", 0),
         (2, "WD_TRIP_N", "EARLY_N", "STALL_S_X", 1),
         # FIX ROUND 4: the input is `STALL_S_ANY`, not `STALL_S_X`. There are THREE
         # trips now -- the 223-step watchdog, the early crossing, and a rotor that
@@ -5554,6 +5556,7 @@ def build() -> tuple[Sch, dict]:
     _place_taps(sch, refs)                    # plan 2026-11-07 Task 9 -- last, likewise
     _place_index_gate(sch, refs)              # Step 9n -- references from its own block
     _place_encoder_inputs(sch, refs)          # Step 9n fix round 1 -- the same block
+    _place_gl(sch, refs)                      # Step 9n Part 1b -- the same block
     _place_annotations(sch)
 
     lock_unit_footprints(sch)       # Task 11: every unit carries its footprint
@@ -5833,22 +5836,21 @@ def _place_index_gate(sch, refs):
     and 25 C, 25 ns over -40 to 85 C (Sec.6.6): Z reaches the stage that much after A and B. NEAR's order still
     holds: forward, at the window's upper boundary, a B edge that comes with Z's fall is already
     ignored, which is the case the price figures assume.
-    Units 2 and 3 are unused: inputs to GND.
+    Units 2 and 3 are GL's since Step 9n Part 1b (`_place_gl()`): L_N = AND(L_R_N, L_F_N) and
+    HONOUR_EN = AND(V_GE_192_G, L_N_D).
     """
     x, y0 = X_IDX_GATE, Y_ROW_WITNESS
     u, c = f"U{LATE_REF_BASE + 1}", f"C{LATE_REF_BASE + 1}"
-    units = {1: (("1", "ENCODER_Z_RAW"), ("2", "IDX_SEL_A"), ("13", "IDX_SEL_B"), "12"),
-             2: (("3", "GND"), ("4", "GND"), ("5", "GND"), "6"),
-             3: (("9", "GND"), ("10", "GND"), ("11", "GND"), "8")}
-    for unit, (a, b, cc, out) in units.items():
+    # Units 2 and 3 are GL's (Step 9n Part 1b, `_place_gl()`); they were spare, inputs on GND.
+    units = {1: (("1", "ENCODER_Z_RAW"), ("2", "IDX_SEL_A"), ("13", "IDX_SEL_B"), "12", "ENCODER_Z"),
+             2: (("3", "L_R_N"), ("4", "L_F_N"), ("5", "+5V"), "6", "L_N"),
+             3: (("9", "V_GE_192_G"), ("10", "L_N_D"), ("11", "+5V"), "8", "HONOUR_EN")}
+    for unit, (a, b, cc, out, y_net) in units.items():
         y = y0 + (unit - 1) * GATE_DY
         pins = sch.place("74xx", "74LS11", u, "74HC11", x, y, unit=unit, footprint=FOOTPRINT_SOIC14)
         for num, net in (a, b, cc):
             sch.label(net, *pin_pos(x, y, pins[num]))
-        if unit == 1:
-            sch.label("ENCODER_Z", *pin_pos(x, y, pins[out]))
-        else:
-            sch.no_connect(*pin_pos(x, y, pins[out]))
+        sch.label(y_net, *pin_pos(x, y, pins[out]))
     y = y0 + 4 * GATE_DY
     pins = sch.place("74xx", "74LS11", u, "74HC11", x, y, unit=4, footprint=FOOTPRINT_SOIC14)
     sch.label("GND", *pin_pos(x, y, pins["7"]))
@@ -5977,6 +5979,67 @@ def _place_encoder_inputs(sch, refs):
         "tau 26-49 ns, against 370 us between counts at 675 Hz. Keep the three channels' RCs alike.",
     ], x - 3 * SAT_DX, y0 + 7 * GATE_DY)
     refs["encoder_inputs"] = {"schmitt_u": u, "esd": esd, "decouple_c": cd}
+
+
+def _place_gl(sch, refs):
+    """STEP 9n PART 1b: GL, PLACED (the owner's ruling of 2026-12-13, "fix it now"; spec Sec.6.1).
+
+    WHAT IT CLOSES. The sub-count residual (P-INDEX): with one of Z's edges a fraction of a count
+    off its A/B boundary, a stalled dose whose rotor sags or creeps into Z by under a count
+    crosses no A/B boundary, so no direction sampler sees it, and the crossing it raises at
+    v >= 192 was honoured: one revolution certified that did not turn. Four routes reach it:
+    three through Z (a settle, the PRIME park alone, a PURGE's park alone), which NEAR sees
+    set, and the approach from above, where NEAR is clear and locked. GL withholds the v >= 192
+    term of IDX_HONOUR while L is set:
+        IDX_HONOUR = PARK OR (v >= 192 AND NOT L_D)
+    so every crossing GL honours, NB honoured too, and a park's crossing is untouched.
+
+    L. U203, a 74HC74 wired as NEAR's two stages WITHOUT the lock: both ~SD on ENC_Z_N, both ~RD
+    on +5V; unit 1 D = ENCODER_A_N clocked by ENCODER_B (L_R), unit 2 D = ENCODER_A clocked by
+    ENCODER_B_N (L_F). Each holds the direction of the last B edge of its polarity (0 forward,
+    1 backward), and both are set while Z is HIGH. L = L_R OR L_F; U201.u2 gives L_N =
+    AND(L_R_N, L_F_N). WHY IT CLOSES ALL FOUR, BY POSITION: L is clear only once a forward B edge
+    of each polarity has passed with Z LOW since Z was last HIGH; a rotor that then comes back
+    to Z from above re-crosses at least one of those edges backwards, which sets L, and one
+    that comes from below passes Z first. So L is set at every Z rise from above, at any edge
+    offset, dwell or lag, and at the end of every through-Z route. A healthy dose clears it 2 to
+    5 counts after it leaves Z, some 795 counts before its next crossing. L powers up set
+    (no POR), the refuse direction; the session's PRIME ends in Z, which sets it anyway.
+
+    THE DELAY. The Z rise that sets L also clocks U33, so L must reach U33's D after U33 has
+    sampled it. L_N runs through 10k / 1 nF C0G (R212 / C207) into U7.u4 on the interface
+    sheet: at least 2.7 us however L last moved, 12.4 us from a settled node, against a race of
+    under 19 ns (spec Sec.6.1 has the arithmetic). Then U7.u5 (L_N_D), U201.u3 with V_GE_192_G
+    from U7.u3 (HONOUR_EN), and U7.u6 into U39 in place of V_LT_192 (V_LT_OR_L).
+
+    THE PART. TI SN74HC74DR (SCLS094F), the same orderable as the other nine (rulings R-L47,
+    R-L49), and its own 100 nF. No new BOM line: the inverters and AND3s are spare units of U7
+    and U201, and the RC's values are already on the BOM. One package more (46 -> 47).
+    tests/test_witness_logic.py and tests/test_timed_model.py simulate it; the design pass is
+    .superpowers/sdd/2026-09-12-wl-juicer/step-9n-part1b-report.md.
+    """
+    x, y0 = X_IDX_GATE + 7 * SAT_DX, Y_ROW_WITNESS
+    u, cd = GL_U_REF, GL_C_REF
+    # Only the ~Q outputs are read (L_N = AND of them); the Q outputs are no-connects.
+    _dff(sch, u, 1, x, y0, d="ENCODER_A_N", c="ENCODER_B", s_n="ENC_Z_N", r_n="+5V",
+         q=None, q_n="L_R_N")
+    _dff(sch, u, 2, x, y0 + 3 * GATE_DY, d="ENCODER_A", c="ENCODER_B_N", s_n="ENC_Z_N",
+         r_n="+5V", q=None, q_n="L_F_N")
+    y = y0 + 6 * GATE_DY
+    pwr = sch.place("74xx", "74HC74", u, "74HC74", x, y, unit=3, footprint=FOOTPRINT_SOIC14)
+    sch.label("GND", *pin_pos(x, y, pwr["7"]))
+    sch.label("+5V", *pin_pos(x, y, pwr["14"]))
+    two_pin_at(sch, "C", cd, "100nF", x - SAT_DX, y0, "+5V", "GND", FOOTPRINT_C_SMALL)
+    note_block(sch, [
+        f"GL (Step 9n Part 1b, spec Sec.6.1). {u}: L, NEAR's two stages without the lock, set while Z is HIGH,",
+        "cleared by a forward B edge of each polarity. IDX_HONOUR = PARK OR (v >= 192 AND NOT L_D).",
+        "L_N -> 10k / 1 nF (R212 / C207, interface sheet, at U7 pin 9) -> U7.u4: L reaches U33's D 2.7 us at",
+        "the soonest after the Z rise that clocks U33. Gates: U201.u2/u3 here, U7.u3-u6 on the interface sheet.",
+    ], x - SAT_DX, y0 + 8 * GATE_DY)
+    refs["gl"] = {"u": u, "decouple_c": cd}
+
+
+GL_U_REF, GL_C_REF = f"U{LATE_REF_BASE + 3}", f"C{LATE_REF_BASE + 6}"
 
 
 INV_PINS = {1: ("1", "2"), 2: ("3", "4"), 3: ("5", "6"), 4: ("9", "8"), 5: ("11", "10"), 6: ("13", "12")}

@@ -262,6 +262,11 @@ def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> float:
 # ---------------------------------------------------------------------------
 
 
+# GL's RC (Step 9n Part 1b): references from the late block (kicad_sch.LATE_REF_BASE), so no
+# reference already in a document moves.
+GL_R_REF, GL_C_REF, GL_RC_NODE = "R212", "C207", "L_RC"
+
+
 def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint=""):
     """Place a 2-pin part between two labelled nets. Identical to gen_juicer_power.py's
     own two_pin()."""
@@ -603,13 +608,40 @@ def _place_input_chain(sch, refs):
     px, py = pin_pos(X_U2, Y_U2 + GATE_DY, up["4"])
     sch.label("ENC_Z_N", px, py)
 
-    for unum, in_p, out_p in ((3, "5", "6"), (4, "9", "8"), (5, "11", "10"), (6, "13", "12")):
+    # UNITS 3-6 ARE GL's (Step 9n Part 1b; spec Sec.6.1, the owner's ruling of 2026-12-13): the
+    # gate that withholds the index latch's v >= 192 term while L -- an unlocked twin of NEAR's
+    # two stages, U203 on the sequencer sheet -- is set. Until then they were spare, inputs on
+    # GND. Their nets are global labels to the sequencer sheet, where U201's two spare AND3s and
+    # the index latch are:
+    #   u3  V_LT_192    -> V_GE_192_G   (v >= 192)
+    #   u4  L_RC        -> L_D          (L, delayed: the Schmitt reads the RC node below)
+    #   u5  L_D         -> L_N_D        (NOT L_D)
+    #   u6  HONOUR_EN   -> V_LT_OR_L    (NOT (v >= 192 AND NOT L_D)), into U39 in place of V_LT_192
+    # THE RC, AND WHY IT IS HERE. L is set by the same Z rise that clocks the index latch U33, so
+    # L must reach U33's D later than U33's hold time after that clock, with the threshold skew
+    # between this package's input and U33's clock input on top. 10k 1 % (ERJ-3EKF1002V) and
+    # 1 nF C0G (GCM1885C1H102JA16D), both already on the BOM, from U201.u2's output (L_N) to
+    # this Schmitt's input: tau 9.4-10.7 us, and the node falls to VT- (SCLS225G Sec.6.5: 0.5-1.4 V
+    # over VCC 4.5-5.5 V) no sooner than 12.4 us after a settled node starts, and no sooner than
+    # 2.7 us however recently L cleared (0.4 V of hysteresis at least). The race is under 19 ns
+    # (spec Sec.6.1). The RC is on the falling node of L's set, so the set is the long edge and the
+    # clear (2.8-5.8 us) the short one. R and C sit at this pin, so the 10k node is short.
+    for unum, in_p, out_p, a, y in ((3, "5", "6", "V_LT_192", "V_GE_192_G"),
+                                    (4, "9", "8", GL_RC_NODE, "L_D"),
+                                    (5, "11", "10", "L_D", "L_N_D"),
+                                    (6, "13", "12", "HONOUR_EN", "V_LT_OR_L")):
         uy = Y_U2 + (unum - 1) * GATE_DY
         up = sch.place("74xx", "74HC14", u2_ref, "SN74HCT14D", X_U2, uy, unit=unum, footprint=FOOTPRINT_SOIC14)
         px, py = pin_pos(X_U2, uy, up[in_p])
-        sch.label("GND", px, py)
+        sch.label(a, px, py)
         px, py = pin_pos(X_U2, uy, up[out_p])
-        sch.no_connect(px, py)
+        sch.label(y, px, py)
+    for ref, sym, value, net1, net2, dx in ((GL_R_REF, "R", "10k", "L_N", GL_RC_NODE, 2),
+                                           (GL_C_REF, "C", "1nF", GL_RC_NODE, "GND", 3)):
+        pins = sch.place("Device", sym, ref, value, X_U2 + dx * SAT_DX, Y_U2 + 3 * GATE_DY,
+                         footprint=FOOTPRINT_R if sym == "R" else FOOTPRINT_C_SMALL)
+        sch.label(net1, *pin_pos(X_U2 + dx * SAT_DX, Y_U2 + 3 * GATE_DY, pins["1"]))
+        sch.label(net2, *pin_pos(X_U2 + dx * SAT_DX, Y_U2 + 3 * GATE_DY, pins["2"]))
 
     pwr_y = Y_U2 + 6 * GATE_DY
     pp = sch.place("74xx", "74HC14", u2_ref, "SN74HCT14D", X_U2, pwr_y, unit=7, footprint=FOOTPRINT_SOIC14)
@@ -630,6 +662,7 @@ def _place_input_chain(sch, refs):
     refs["input_pullup_r"] = r3
     refs["input_schmitt_u"] = u2_ref
     refs["input_schmitt_decouple_c"] = cap
+    refs["gl_rc"] = (GL_R_REF, GL_C_REF)
 
 
 def _place_witness_mux(sch, refs):

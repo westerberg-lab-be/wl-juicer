@@ -848,6 +848,14 @@ def pack_rest(P: Placer, notes: dict) -> None:
     for c_, net in (("C104", "PRIME_RAW"), ("C105", "PURGE_RAW")):
         P.near(c_, *P.pad("U30", next(p_ for p_, n in comps["U30"].pads.items() if n == net)),
                (EDGE, MOTOR[3] + MOAT_W, W - EDGE, H - EDGE), pad="1")
+    # GL's RC (Step 9n Part 1b) at the Schmitt input it feeds, U7 pin 9: the 10k node is high
+    # impedance, so it stays a short stub there, with the capacitor first.
+    P.block(corner, "zone")
+    for r_ in ("C207", "R212"):
+        P.near(r_, *P.pad("U7", "9"), (EDGE, EDGE, W - EDGE, H - EDGE),
+               rots=(0.0, 90.0, 180.0, 270.0),
+               pad=next(p_ for p_, n in comps[r_].pads.items() if n == "L_RC"))
+    P.unblock("zone")
     passives = [r for r in passives if r not in P.at]
     for r in sorted((r for r in ics if r not in P.at), key=order):
         c = comps[r]
