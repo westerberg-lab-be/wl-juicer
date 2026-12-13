@@ -76,6 +76,9 @@ TAB_TO_LEAD = (2.41 + 2.92) / 2          # Vishay TO-220AB J(1), doc 66542
 TO220_W, TO220_A = 10.52, 4.65           # the same drawing, E and A maxima
 TAB_TO_WEB_MAX = 0.5                     # the Sil-Pad 900S is 0.23
 STEP_NETS = ("STEP_CLK", "GATED_STEP", "STEP")
+# The encoder's leads at J6, each with its series 1k to the filter node (Step 9n fix round 1).
+ENCODER_LEADS = {"ENCODER_A_IN": "ENCODER_A_RC", "ENCODER_B_IN": "ENCODER_B_RC",
+                 "ENCODER_Z_IN": "ENCODER_Z_RC"}
 OSC_NETS = ("OSC_IN", "OSC_OUT", "XTAL_MID")
 CK002_MAX, CK003_MIN = 100.0, 10.0       # spec Sec.7.5
 OSC_PART_MAX, OSC_NET_MAX = 8.0, 15.0    # this draft's figures: just above what it has
@@ -846,10 +849,11 @@ def _protection(b: Board):
     """(connector, protection part) pairs, found by net: every diode or TVS with a pad on the
     net each connector's line is clamped on. J4: RWD_IN_PROT; J5: WITNESS_DRV; J8: the
     sensor rail +5V_ABD; J12: the status link's two isolated lines; J13: the two
-    panel-button leads."""
+    panel-button leads; J6: the encoder's three channels (Step 9n fix round 1, review I-2)."""
     clamp_nets = {"J4": {"RWD_IN_PROT"}, "J5": {"WITNESS_DRV"}, "J8": {"+5V_ABD"},
                   "J12": {"STATUS_TXD_ISO", "STATUS_VCC_ISO"},
-                  "J13": {"PRIME_PNL", "PURGE_PNL"}}
+                  "J13": {"PRIME_PNL", "PURGE_PNL"},
+                  "J6": set(ENCODER_LEADS)}
     for j, nets in clamp_nets.items():
         for f in b.fps.values():
             if re.match(r"(D|TVS)\d", f.ref) and not f.lib.startswith("LED_") \
@@ -885,7 +889,18 @@ def check_clamps_at_connectors(b: Board) -> list[str]:
         if set(gap) != {"D", "R"} or gap["D"] > gap["R"]:
             out.append(f"{net}: clamp {gap.get('D', math.inf):.1f} mm from J13, resistor "
                        f"{gap.get('R', math.inf):.1f} mm")
-    for need in ("RWD_IN_PROT", "WITNESS_DRV", "+5V_ABD", "STATUS_TXD_ISO", "PRIME_PNL"):
+    # ...and an encoder lead meets its clamp before its series 1k (fix round 1, review I-2).
+    for net, rc in ENCODER_LEADS.items():
+        pin = [p for p in b.fps["J6"].pads if p.net == net]
+        clamp = [copper_gap([p for p in f.pads if p.net == net], pin) for f in b.fps.values()
+                 if re.match(r"D\d", f.ref) and any(p.net == net for p in f.pads)]
+        series = [copper_gap([p for p in f.pads if p.net == net], pin) for f in b.fps.values()
+                  if f.ref.startswith("R") and {p.net for p in f.pads} == {net, rc}]
+        if not clamp or not series or min(clamp) > min(series):
+            out.append(f"{net}: clamp {min(clamp, default=math.inf):.1f} mm from J6, series "
+                       f"resistor {min(series, default=math.inf):.1f} mm")
+    for need in ("RWD_IN_PROT", "WITNESS_DRV", "+5V_ABD", "STATUS_TXD_ISO", "PRIME_PNL",
+                 *ENCODER_LEADS):
         if not any(p.net == need for r in seen for p in b.fps[r].pads):
             out.append(f"no clamp found on {need}")
     return out
@@ -1727,6 +1742,8 @@ def _breakers():
         (check_clamps_at_connectors, tvs_far),
         (check_clamps_at_connectors, to("D12", 110.0, 131.5)),      # fix round 1's side of J13
         (check_clamps_at_connectors, swapped("D12", "R117")),       # the resistor before the clamp
+        (check_clamps_at_connectors, to("D202", 40.0, 100.0)),      # the encoder's Z clamp away
+        (check_clamps_at_connectors, swapped("D201", "R209")),      # the encoder's 1k first
         (check_no_gnd_via_near_bnc, gnd_via_at_bnc),
         (check_nothing_internal_on_cable_side, gnd_part_on_cable_side),
         (check_isolator_rows, via_between_rows),

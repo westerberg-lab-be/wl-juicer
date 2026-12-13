@@ -192,6 +192,13 @@ TYP = {
     "CTR_TC": 14,
     # 74HC11, TI SCLS084E Sec.6.6: 10 typ, and 25 at most over -40 to +85 C, at 4.5 V
     "74LS11": 10,
+    # Step 9n fix round 1: the encoder input Schmitt, CD74HC14M96 (TI SCHS129G Sec.6.6 p.6):
+    # 11 ns typical at 5 V and 15 pF, 34 at most at 4.5 V and 50 pF over -40 to +85 C.
+    "74LS14": 11,
+    # ...and the 1k / 27 pF filter ahead of it: the time from an encoder edge to the Schmitt's
+    # threshold (ENC_RC below), rising and falling. Typical: tau 32 ns, thresholds mid-range.
+    "RC_RISE": 24,
+    "RC_FALL": 39,
 }
 MAX = {
     "74HC00": 23,
@@ -212,8 +219,26 @@ MAX = {
     "CTR_CP": 54,
     "CTR_TC": 31,
     "74LS11": 25,
+    "74LS14": 34,
+    "RC_RISE": 68,
+    "RC_FALL": 112,
 }
 UNIFORM = {k: 12 for k in TYP}
+
+# STEP 9n FIX ROUND 1 (review I-2, ruling R-L85): THE ENCODER INPUT FILTER, CALCULATED.
+# Boxer drives each channel from 0.5 V to supply - 0.5 V (D9032.003 p.7, stated; the edge itself
+# and the output resistance are not stated: an ideal step and 0-200 ohm are ASSUMED) through a
+# 1k 1 % (ERJ-3EKF1001V) into 27 pF 5 % C0G (C0603C270J5GACTU), the Schmitt's Ci (10 pF max,
+# SCHS129G Sec.6.5) and 1-3 pF of board (assumed): tau = 26-49 ns, 32 nominal. The thresholds
+# are SCHS129G Sec.6.5 p.5 at 4.5 V (VT+ 1.7-3.15 V, VT- 0.9-2.2 V), widened to 3.5 V and
+# 2.47 V for VT+ and VT- max at 5 V by interpolating to the 6 V row (calculated). Edge to
+# threshold, with V from 0.5 V to 4.5 V on +5 V:
+#     rise  t = tau ln(4.0 / (4.5 - VT+))   0.357 to 1.386 tau    9 to 68 ns
+#     fall  t = tau ln(4.0 / (VT- - 0.5))    0.708 to 2.303 tau   19 to 112 ns
+# so each channel reaches its Schmitt 9-112 ns after the encoder's edge, and two channels can
+# differ by up to 103 ns: one at the fastest rise, the other at the slowest fall. ENC_RC holds
+# the corners as (rise, fall); `enc_rc` gives TimedSim one channel's own pair.
+ENC_RC = {"min": (9, 19), "typ": (24, 39), "max": (68, 112)}
 # 74HC74 tW(nSD, nRD LOW), VCC = 4.5 V, -40 to +85 C: 20 ns minimum (Nexperia Rev.9
 # Table 8). A part is only GUARANTEED to respond to an asynchronous pulse at least this
 # wide; it is permitted to respond to narrower ones and typically does above ~7 ns.
@@ -237,7 +262,7 @@ DELAY_MODELS = {
 }
 
 SIM_PARTS = {"74HC86", "74HC00", "74HC14", "74LS27", "74LS20", "74LS32", "74HC74",
-             "74HC193", "74LS08", "74LS11"}
+             "74HC193", "74LS08", "74LS11", "74LS14"}
 
 # The harness inputs `skew` separates from the rest of a tick: the three encoder channels.
 # Everything else a `Bench` drives -- STEP_CLK and STEP above all -- is on the other side.
@@ -249,10 +274,14 @@ class TimedSim:
     the harness's point of view (a graph), same `tick(**inputs) -> DOSE_PULSE`, same
     `.net` dict. Everything else is different on purpose."""
 
-    def __init__(self, graph, witness_nets, delays=None, tw_min=None, skew=0):
+    def __init__(self, graph, witness_nets, delays=None, tw_min=None, skew=0, enc_rc=None):
         self.D = dict(TYP)
         if delays:
             self.D.update(delays)
+        # (rise, fall) ns from the harness's edge to the Schmitt's threshold, per channel
+        # ("A", "B", "Z"); a channel not named takes the delay table's RC_RISE / RC_FALL.
+        self.enc_rc = {ch: (self.D["RC_RISE"], self.D["RC_FALL"]) for ch in "ABZ"}
+        self.enc_rc.update(enc_rc or {})
         self.tw_min = tw_min          # if set, async pulses narrower than this are ignored
         self.skew = skew              # ns the non-encoder inputs of a tick trail the encoder
         self.pin, self.part = {}, {}
@@ -263,8 +292,15 @@ class TimedSim:
                 self.pin[ref] = {p: graph.pin_net[(ref, p)] for p in pins}
                 self.part[ref] = part
         self.net = {"+5V": True, "GND": False}
-        # Since Step 9n the encoder's Z is the index gate's input (test_witness_logic.Sim).
-        self.z_net = "ENCODER_Z_RAW" if "74LS11" in self.part.values() else "ENCODER_Z"
+        # The nets the harness's ENCODER_A/B/Z land on (test_witness_logic.harness_nets(); the
+        # same rule, restated here so that this file imports nothing from the harness).
+        parts = set(self.part.values())
+        if "74LS14" in parts:
+            self.in_net = {"ENCODER_A": "ENCODER_A_RC", "ENCODER_B": "ENCODER_B_RC",
+                           "ENCODER_Z": "ENCODER_Z_RC"}
+        else:
+            self.in_net = {"ENCODER_Z": "ENCODER_Z_RAW" if "74LS11" in parts else "ENCODER_Z"}
+        self.rc_net = {net: ch[-1] for ch, net in self.in_net.items() if net.endswith("_RC")}
         self.ff, self.ffclk, self.ctr, self.ctrclk = {}, {}, {}, {}
         for ref, part in self.part.items():
             if part == "74HC74":
@@ -320,7 +356,7 @@ class TimedSim:
                     r = {"74HC00": not (va and vb), "74HC86": va ^ vb,
                          "74LS32": va or vb, "74LS08": va and vb}[part]
                     self.set_net(t + d, have[y], r)
-        elif part == "74HC14":
+        elif part in ("74HC14", "74LS14"):
             for a, y in INV6.values():
                 if y in have:
                     self.set_net(t + d, have[y], not self.g(ref, a))
@@ -527,7 +563,13 @@ class TimedSim:
         inputs of one batch are simultaneous with each other. This is the body `tick()`
         always had, moved here unchanged so a skewed tick can apply it twice."""
         changed = []
-        inputs = {self.z_net if n == "ENCODER_Z" else n: v for n, v in inputs.items()}
+        inputs = {self.in_net.get(n, n): v for n, v in inputs.items()}
+        for n, v in list(inputs.items()):
+            if n in self.rc_net:
+                # Through the channel's RC: the Schmitt sees the edge its own delay later.
+                rise, fall = self.enc_rc[self.rc_net[n]]
+                self.set_net(t + (rise if v else fall), n, v)
+                del inputs[n]
         for n, v in inputs.items():
             if self.net.get(n) != v:
                 changed.append((n, v))

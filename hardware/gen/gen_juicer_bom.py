@@ -20,7 +20,7 @@ Lines come in four placements:
                               board, but fitted by hand with their insulator stack; review
                               M-8), and items with no symbol: fuse inserts, the bypass shunt,
                               the Sil-Pads, shoulder washers, screws and nuts
-    Not fitted                DNP lands (R202, R203, R206, R207: the index gate's other links)
+    Not fitted                DNP lands (none since Step 9n fix round 1: the index gate's links became headers)
 
 The PCBWay upload's Description marks every line a ruling or the timed model fixed "NO
 SUBSTITUTION: <MPN> only (<ruling>)" (NO_SUBSTITUTION below; review I-1, ruling R-L79).
@@ -106,6 +106,8 @@ V = {
     ("FLOAT_SW", "PinHeader_1x02_P2.54mm_Vertical"): "HDR2",
     ("BYPASS_JP", "PinHeader_1x02_P2.54mm_Vertical"): "HDR2",
     ("SWD", "PinHeader_1x04_P2.54mm_Vertical"): "HDR4",
+    ("IDX_SEL_A", "PinHeader_1x03_P2.54mm_Vertical"): "HDR3",
+    ("IDX_SEL_B", "PinHeader_1x03_P2.54mm_Vertical"): "HDR3",
     ("PRIME/PURGE panel leads", "Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical"): "MF4",
     ("Power switch panel leads", "Molex_Micro-Fit_3.0_43650-0315_1x03_P3.00mm_Vertical"): "MF3",
     ("M8S-03PMMR-SF8001", "Amphenol_M8S-03PMMR-SF8001"): "M8",
@@ -123,7 +125,7 @@ V = {
         ("100k", "R100K"), ("3.36k 0.1% 25ppm", "R3K36P1"), ("1.07k 0.1% 25ppm", "R1K07P1"),
         ("47k", "R47K"), ("10k 0.1% 25ppm", "R10KP1"), ("1M", "R1M"), ("1k", "R1K"),
         ("100 1%", "R100"), ("3.6k 1%", "R3K6"), ("470", "R470"), ("100", "R100"),
-        ("10M", "R10M"), ("0R", "R0"), ("22k", "R22K"), ("510k", "R510K"), ("330", "R330"),
+        ("10M", "R10M"), ("22k", "R22K"), ("510k", "R510K"), ("330", "R330"),
         ("820k 1%", "R820K"), ("4.7k", "R4K7"), ("100R", "R100"), ("470R", "R470"),
         ("470R 1%", "R470"), ("33k", "R33K"), ("20k 0.1% 25ppm", "R20KP1"), ("20k", "R20K"))},
     ("0.33R 1%", "R_1206_3216Metric"): "R0R33",
@@ -158,6 +160,7 @@ V = {
     ("74HC191", "SOIC-16_3.9x9.9mm_P1.27mm"): "HC191",
     ("MCP6002", "SOIC-8_3.9x4.9mm_P1.27mm"): "MCP6002",
     ("74HC11", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC11",
+    ("74HC14", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC14",
     ("74HCT04", "SOIC-14_3.9x8.7mm_P1.27mm"): "HCT04",
     ("STM32G030C8Tx", "LQFP-48_7x7mm_P0.5mm"): "STM32",
     ("ISO7710DWR", "SOIC-16W_7.5x10.3mm_P1.27mm"): "ISO7710",
@@ -190,7 +193,8 @@ P = {
     "C1U": ("Murata", "GCM188R71C105KA64D", DK, "490-5241-1-ND", "16 V X7R"),
     "C1U_1206": ("KEMET", "C1206C105K3RACTU", DK, "399-C1206C105K3RACTUCT-ND", "C98, 25 V X7R"),
     "C27P": ("KEMET", "C0603C270J5GACTU", DK, "399-C0603C270J5GACTUCT-ND",
-             "Y1 load caps, C0G, for the crystal's CL = 18 pF"),
+             "Y1 load caps, C0G, for the crystal's CL = 18 pF; and the encoder input filters "
+             "C203-C205 (Step 9n fix round 1)"),
     "C1N": ("Murata", "GCM1885C1H102JA16D", DK, "490-4768-1-ND", "C0G: 74HC123 timing, and the PRIME/PURGE lead filters"),
     "C220N": ("Murata", "GCM188R71E224KA55D", DK, "490-4935-1-ND", "25 V X7R, 74HC123 timing"),
     "C270N": ("Murata", "GCM188R71C274KA37D", DK, "490-16405-1-ND", "16 V X7R, hold RC (R-L55)"),
@@ -206,7 +210,7 @@ P = {
     "1N4148W": ("Diodes Incorporated", "1N4148W-7-F", DK, "1N4148W-FDICT-ND", "HOLD fast turn-off"),
     "BAT54C": ("Nexperia", "BAT54C,215", DK, "1727-2902-1-ND", "J12 reverse-cable guard"),
     "TPD2E1B06": ("Texas Instruments", "TPD2E1B06DRLR", DK, "296-37298-1-ND",
-                  "status link (J12) and PRIME/PURGE leads (J13) ESD"),
+                  "status link (J12), PRIME/PURGE leads (J13) and encoder (J6, Step 9n fix round 1) ESD"),
     "CDSOD323": ("Bourns", "CDSOD323-T08L", DK, "CDSOD323-T08LCT-ND", "R-L64"),
     "PPTC": ("Bel Fuse", "0ZCJ0016FF2E", DK, "5923-0ZCJ0016FF2ECT-ND",
              "F1: 160 mA hold, 48 V max, 1206; one of the ledger's named candidates "
@@ -234,6 +238,8 @@ P = {
     "HDR2": ("Würth Elektronik", "61300211121", DK, "732-5315-ND",
              "J9 float switch, J10 bypass link"),
     "HDR4": ("Würth Elektronik", "61300411121", DK, "732-5317-ND", "J11 SWD"),
+    "HDR3": ("Würth Elektronik", "61300311121", DK, "732-5316-ND",
+             "index-gate selects (Step 9n fix round 1): one shunt each, parked on pin 1 = bypass"),
     "M8": ("Amphenol LTW", "M8S-03PMMR-SF8001", DK, "1754-M8S-03PMMR-SF8001-ND",
            "status link (part-selection §11.3)"),
     "SIRA01": ("Vishay Siliconix", "SIRA01DP-T1-GE3", DK, "SIRA01DP-T1-GE3CT-ND", "R-L67"),
@@ -263,9 +269,6 @@ P = {
     "R3K6": ("Panasonic", "ERJ-3EKF3601V", DK, "P3.60KHCT-ND", "R18, 1 % (R-L68)"),
     "R470": ("Panasonic", "ERJ-3EKF4700V", DK, "P470HCT-ND", "1 %"),
     "R10M": ("YAGEO", "RC0603FR-0710ML", DK, "311-10.0MHRCT-ND", "1 %"),
-    "R0": ("Panasonic", "ERJ-3GEY0R00V", DK, "P0.0GCT-ND",
-           "index-gate links. R201 and R205 fitted: the gate is bypassed. R202, R203, R206 and "
-           "R207 are DNP; spec §12 says when to move a link"),
     "R22K": ("Panasonic", "ERJ-3EKF2202V", DK, "P22.0KHCT-ND", "1 %"),
     "R510K": ("Panasonic", "ERJ-3EKF5103V", DK, "P510KHCT-ND", "1 %"),
     "R330": ("Panasonic", "ERJ-3EKF3300V", DK, "P330HCT-ND", "1 %"),
@@ -321,6 +324,9 @@ P = {
                 "phase current op-amp, rail-to-rail (Step 9n)"),
     "HC11": ("Texas Instruments", "SN74HC11DR", DK, "296-14830-1-ND",
              "the timed model's source (Step 9n, the index gate)"),
+    "HC14": ("Texas Instruments", "CD74HC14M96", DK, "296-9179-1-ND",
+             "encoder input Schmitt (Step 9n fix round 1): SCHS129G thresholds and tpd are the "
+             "timed model's; TI SN74HC14DR is out of stock (0 at DigiKey and Farnell, 2026-12-13)"),
     "HCT04": ("Texas Instruments", "SN74HCT04DR", DK, "296-1205-1-ND",
               "footprint added at Task 11 (it had none)"),
     "STM32": ("STMicroelectronics", "STM32G030C8T6", DK, "497-19772-ND",
@@ -342,8 +348,9 @@ P = {
 NOT_ON_SCHEMATIC = [
     (2, "Fuse, MINI 297, 3 A", "Hand-fit at build", "Littelfuse", "0297003.WXNV", DK, "F987-ND",
      "inserts for F2/F3's holders (R-L58)"),
-    (1, "Shunt, 2.54 mm", "Hand-fit at build", "Würth Elektronik", "60900213421", DK, "732-2678-ND",
-     "J10 bypass link, set on the first build (spec §6.4)"),
+    (3, "Shunt, 2.54 mm", "Hand-fit at build", "Würth Elektronik", "60900213421", DK, "732-2678-ND",
+     "J10 bypass link, set on the first build (spec §6.4); J201 and J202, the index-gate selects, "
+     "one each, parked on pin 1 alone (the bypass; spec §6.1, §12)"),
     (2, "Sil-Pad 900S, TO-220", "Hand-fit at build", "Bergquist (Henkel)", "SP900S-0.009-00-54", DK,
      "BER175-ND", "IRL510 to HS1/HS2 (spec §5). Spec §13 priced the -104 sheet; -54 is the TO-220 cut"),
     (2, "Shoulder washer, #4 nylon", "Hand-fit at build", "Keystone Electronics", "3049", DK,
@@ -398,7 +405,7 @@ NOT_ON_SCHEMATIC = [
      "spec §7.2 bonded drains; SKU not extracted (part-selection §5.5; design-review BL-15)"),
 ]
 
-PLACEMENT_THT = {"VH2", "BNC", "PH5", "XH4", "XH5", "HDR2", "HDR4", "M8", "2N3904",
+PLACEMENT_THT = {"VH2", "BNC", "PH5", "XH4", "XH5", "HDR2", "HDR3", "HDR4", "M8", "2N3904",
                  "IRF9540N", "IRLZ44N", "MF4", "MF3", "DIP8", "TACT", "B3F1002", "TP_RED",
                  "TP_BLK", "XTAL", "FUSEHOLDER"}
 OFF_BOARD = {"NPF", "FEEDTHRU", "SW_PANEL", "PB_PANEL"}
@@ -406,9 +413,9 @@ OFF_BOARD = {"NPF", "FEEDTHRU", "SW_PANEL", "PB_PANEL"}
 # M-8): the IRL510's tab is its drain, and PCBWay fitting it bare to the heatsink would put
 # PHASE_x_RTN on HS1/HS2. Their holes are left empty in the PCBWay upload.
 HAND_FIT_ON_BOARD = {"IRL510", "HEATSINK"}
-# The index gate's other links: lands for a build whose encoder needs the gate (spec §12). They are
-# on a line of their own and are left out of the PCBWay upload.
-DNP_REFS = {"R202", "R203", "R206", "R207"}
+# Not-fitted lands, each on a line of its own and left out of the PCBWay upload. None since Step 9n fix
+# round 1: the index gate's six 0R links became two 1x3 headers with one shunt each (review I-1).
+DNP_REFS: set[str] = set()
 
 # Lines PCBWay must not substitute, and the ruling or model that fixed each part (review I-1,
 # ruling R-L79). The PCBWay upload's Description leads with "NO SUBSTITUTION: <MPN> only (<why>)",
@@ -419,6 +426,7 @@ NO_SUBSTITUTION = {
     "HC00": "timed model, R-L40", "HC86": "timed model, R-L40",
     "HC08": "timed model, R-L40", "HC32": "timed model, R-L40",
     "HC27": "timed model, R-L40", "HC20": "timed model, R-L40", "HC11": "timed model, R-L40",
+    "HC14": "Step 9n fix round 1: thresholds and tpd are the timed model's (SCHS129G)",
     "MCP6002": "Step 9n: rail-to-rail output, or the pass FET does not open",
     "C1N5": "Step 9n: C0G, the current loop's compensation",
     "XTAL": "Step 9n: the step clock; 4.096 MHz would give 250 Hz",

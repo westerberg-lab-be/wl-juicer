@@ -3908,8 +3908,8 @@ def _place_witness(sch, refs):
                       extra_props={"Description": "Rotor quadrature encoder + index, read "
                                                   "independently of the drive -- the only "
                                                   "source of DOSE_PULSE (spec Sec.6.1)"})
-    for num, net in (("1", "+5V"), ("2", "GND"), ("3", "ENCODER_A"),
-                     ("4", "ENCODER_B"), ("5", "ENCODER_Z_RAW")):
+    for num, net in (("1", "+5V"), ("2", "GND"), ("3", "ENCODER_A_IN"),
+                     ("4", "ENCODER_B_IN"), ("5", "ENCODER_Z_IN")):
         px, py = pin_pos(X_ENC_CONN, Y_ROW_WITNESS, cpins[num])
         sch.label(net, px, py)
     # STEP 9n: THE ENCODER IS BOXER'S (9QX data sheet D9032.003 p.7), 200 pulses a revolution
@@ -3917,9 +3917,10 @@ def _place_witness(sch, refs):
     # less 0.5 V and LOW to 0.5 V, so from +5V a HIGH is 4.5 V against the 3.5 V a 5 V 74HC
     # input needs (0.7 VCC) and a LOW is 0.5 V against 1.5 V. Boxer supplies the mating plug
     # on 300 mm of 28 AWG lead; its free ends are crimped into the plug for this 5-way header.
-    # Boxer's pins 3, 5 and 7 carry nothing and are insulated back. No RC filter: the three
-    # channels must keep their order to within a step of NEAR's edges, and unequal RC
-    # tolerances would break that for nothing on an internal lead of 300 mm.
+    # Boxer's pins 3, 5 and 7 carry nothing and are insulated back. The leads run beside the
+    # motor's inside the box, so each channel reaches the logic through an ESD array at this
+    # connector, a series 1k, 27 pF and two Schmitt inverters (Step 9n fix round 1, ruling
+    # R-L85; _place_encoder_inputs()). The nets here are the connector's, *_IN.
     # One 100k pull-down per encoder channel. The encoder's own push-pull
     # output overpowers 100k by three orders of magnitude when it is
     # present; when it is NOT -- unplugged cable, dead encoder, broken conductor --
@@ -3927,7 +3928,7 @@ def _place_witness(sch, refs):
     # input, and a defined LOW is what makes the watchdog above fire. Same weak-pull
     # magnitude and same "give an undriven CMOS input a real DC path to its safe
     # default" purpose as every other 100k on this project.
-    for i, net in enumerate(("ENCODER_A", "ENCODER_B", "ENCODER_Z_RAW")):
+    for i, net in enumerate(("ENCODER_A_IN", "ENCODER_B_IN", "ENCODER_Z_IN")):
         two_pin(sch, "Device", "R", "R", "100k", X_ENC_PULLS, Y_ROW_WITNESS + i * SAT_DY,
                 net, "GND", footprint=FOOTPRINT_R)
 
@@ -5546,6 +5547,7 @@ def build() -> tuple[Sch, dict]:
     _place_damping_diodes(sch, refs)          # Step 9e fix round 1 (M-3) -- after it
     _place_taps(sch, refs)                    # plan 2026-11-07 Task 9 -- last, likewise
     _place_index_gate(sch, refs)              # Step 9n -- references from its own block
+    _place_encoder_inputs(sch, refs)          # Step 9n fix round 1 -- the same block
     _place_annotations(sch)
 
     lock_unit_footprints(sch)       # Task 11: every unit carries its footprint
@@ -5771,15 +5773,20 @@ def _place_taps(sch, refs):
 # taken from a block of their own (U201, C201, R201-...), which find_max_refs() does not read as a
 # sibling's highest number (kicad_sch.LATE_REF_BASE), so no reference already in a document, a
 # test or the order list moves.
-FOOTPRINT_LINK = FOOTPRINT_R
-LINK_VALUE = "0R"
+FOOTPRINT_SELECT = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
+SELECT_PINS = ("1", "2", "3")          # channel, IDX_SEL, inverse
+# The shunt's position is not a connection KiCad can draw, so it is a field on the header, read by
+# the BOM's notes and by tests/test_witness_logic.py's fitted_index_links(): "1-2", "2-3", or parked.
+SHUNT_FIELD = "Shunt"
+SHUNT_AS_BUILT = "parked on pin 1 (bypass)"
 
 
 def _place_index_gate(sch, refs):
     """STEP 9n: THE INDEX GATE. ENCODER_Z, which every index consumer reads (both index latches'
     clocks, and NEAR's set through the interface sheet's inverter), is
         ENCODER_Z = ENCODER_Z_RAW AND IDX_SEL_A AND IDX_SEL_B
-    and each IDX_SEL is linked to +5V (as built), to its channel, or to its channel's inverse.
+    and each IDX_SEL is held HIGH by a 100k (as built: the bypass), or tied by a shunt to its channel
+    or to its channel's inverse.
 
     WHY. The witness stage was designed and simulated on an index ONE quadrature count wide (the
     AMT112S's stated width). Boxer does not state the 9QX's. What a wider one does was
@@ -5801,10 +5808,17 @@ def _place_index_gate(sch, refs):
     So the gate is FITTED AS A BYPASS, and the links move only after the first board's index has
     been measured at 4 counts or less (spec Sec.12). Wider than that: leave the bypass, and the
     index needs another answer.
-    EVERY WRONG LINK FAILS SAFE. A pair of levels that does not occur while Z is HIGH gives no
-    index: PRIME's park runs to its trip, HOMED stays LOW and no dose is certified. A missing
-    link reads LOW through its 100k, with the same result. Fitting two links on one input ties
-    two outputs together: the note on the sheet forbids it.
+    EVERY WRONG SELECT FAILS SAFE. A pair of levels that does not occur while Z is HIGH gives no
+    index: PRIME's park runs to its trip, HOMED stays LOW and no dose is certified. A shunt that
+    is lost reads HIGH through its 100k, which is the bypass, honest at every width.
+    THE SELECTS ARE HEADERS, NOT LINKS (fix round 1, review I-1, ruling R-L85). Until then each
+    input had three 0R lands, to +5V, the channel and its inverse, and a second link fitted
+    beside the first tied an encoder channel to +5V or to its own inverse. Now each is a 1x3
+    header, channel / IDX_SEL / inverse, with one shunt: a shunt covers two neighbouring pins, so
+    it cannot join the channel to its inverse, and +5V is not on the header at all. Three choices
+    cannot be made mutually exclusive on one straight header with +5V as one of them (any two of
+    three positions that each include IDX_SEL can be fitted together unless they share a pin), so
+    the bypass is the 100k pull-up with the shunt parked on pin 1 alone.
 
     THE PART: TI SN74HC11DR (SCLS084E, rev. April 2021): unit 1 is 1A=1, 1B=2, 1C=13, 1Y=12 (p.3).
     Drawn with KiCad's 74LS11, whose pins are the same. 74HC and not a single LVC gate because
@@ -5840,26 +5854,133 @@ def _place_index_gate(sch, refs):
         sch.label(net2, *pin_pos(px, py, p["2"]))
         return ref
     part("C", c, "100nF", x - SAT_DX / 2, y0, "+5V", "GND", FOOTPRINT_C_SMALL)
-    links, n = {}, LATE_REF_BASE
-    for col, (sel, channel) in enumerate((("IDX_SEL_A", "ENCODER_A"), ("IDX_SEL_B", "ENCODER_B"))):
+    selects = {}
+    for col, (sel, channel, pull) in enumerate((("IDX_SEL_A", "ENCODER_A", 4),
+                                               ("IDX_SEL_B", "ENCODER_B", 8))):
         px = x + (col + 1) * SAT_DX
-        for row, (source, fitted) in enumerate((("+5V", True), (channel, False),
-                                                (channel + "_N", False))):
-            n += 1
-            links[(sel, source)] = part("R", f"R{n}", LINK_VALUE, px, y0 + row * SAT_DY,
-                                        source, sel, FOOTPRINT_LINK, dnp=not fitted)
-        n += 1
-        part("R", f"R{n}", "100k", px, y0 + 3 * SAT_DY, sel, "GND", FOOTPRINT_R)
+        j = f"J{LATE_REF_BASE + 1 + col}"
+        jp = sch.place("Connector_Generic", "Conn_01x03", j, sel, px, y0,
+                       footprint=FOOTPRINT_SELECT,
+                       extra_props={SHUNT_FIELD: SHUNT_AS_BUILT,
+                                    "Description": f"Index gate select {sel[-1]}: one shunt. "
+                                                   f"1-2 = {channel} HIGH, 2-3 = {channel} LOW, "
+                                                   f"parked on pin 1 alone = bypass"})
+        for num, net in zip(SELECT_PINS, (channel, sel, channel + "_N")):
+            sch.label(net, *pin_pos(px, y0, jp[num]))
+        selects[sel] = j
+        part("R", f"R{LATE_REF_BASE + pull}", "100k", px, y0 + 3 * SAT_DY, sel, "+5V", FOOTPRINT_R)
     note_block(sch, [
-        "INDEX GATE LINKS (Step 9n). As built: both inputs to +5V, the gate passes the encoder's Z unchanged.",
-        "Move them only after the index has been measured 4 COUNTS WIDE OR LESS (spec Sec.12). Wider, a selected gate",
-        "opens twice a revolution and a seized head can be certified.",
-        f"A level: {links[('IDX_SEL_A', 'ENCODER_A')]} = HIGH, {links[('IDX_SEL_A', 'ENCODER_A_N')]} = LOW. "
-        f"B level: {links[('IDX_SEL_B', 'ENCODER_B')]} = HIGH, {links[('IDX_SEL_B', 'ENCODER_B_N')]} = LOW.",
-        "FIT EXACTLY ONE LINK PER INPUT: two tie an output to +5V or to its own inverse.",
+        "INDEX GATE SELECTS (Step 9n; fix round 1, ruling R-L85). Each is a 1x3 header with ONE shunt:",
+        f"pin 1 = the channel, pin 2 = IDX_SEL, pin 3 = its inverse. As built the shunt is PARKED ON PIN 1 ALONE,",
+        "IDX_SEL is held HIGH by its 100k and the gate passes the encoder's Z unchanged (bypass).",
+        f"{selects['IDX_SEL_A']}: 1-2 = A HIGH, 2-3 = A LOW. {selects['IDX_SEL_B']}: 1-2 = B HIGH, 2-3 = B LOW.",
+        "Select only after the index has been measured 4 COUNTS WIDE OR LESS (spec Sec.12). Wider, a selected gate",
+        "can open twice a revolution and a seized head can be certified.",
+        "One shunt cannot bridge two positions, and +5V is not on the header, so no fit shorts an output.",
+        "Before power after any move: ohmmeter, spec Sec.12.",
     ], x, y0 + 5 * GATE_DY + SAT_DY)
     refs["index_gate_u"] = u
-    refs["index_gate_links_r"] = links
+    refs["index_gate_selects_j"] = selects
+
+
+# STEP 9n FIX ROUND 1 (review I-2, ruling R-L85): the encoder's three channels between J6 and
+# the logic. References from the same late block as the index gate.
+ENC_SERIES_R = "1k"
+ENC_FILTER_C = "27pF"
+ENC_SCHMITT_VALUE = "74HC14"           # CD74HC14M96 on the BOM (gen_juicer_bom.py)
+ENC_ESD_VALUE = "TPD2E1B06DRLR"
+FOOTPRINT_SOT563 = "Package_TO_SOT_SMD:SOT-563"
+ENC_CHANNELS = (("ENCODER_A_IN", "ENCODER_A_RC", "ENCODER_A_INV", "ENCODER_A"),
+                ("ENCODER_B_IN", "ENCODER_B_RC", "ENCODER_B_INV", "ENCODER_B"),
+                ("ENCODER_Z_IN", "ENCODER_Z_RC", "ENCODER_Z_INV", "ENCODER_Z_RAW"))
+
+
+def _place_encoder_inputs(sch, refs):
+    """STEP 9n FIX ROUND 1: WHAT EACH ENCODER CHANNEL PASSES BETWEEN J6 AND THE LOGIC.
+
+        J6 -> *_IN (100k to GND, ESD array) -> 1k -> *_RC (27 pF to GND) -> Schmitt -> Schmitt -> logic
+
+    WHY (review I-2, ruling R-L85). Boxer's 300 mm encoder leads run beside the motor's inside the
+    box, and every other signal that leaves the board has a clamp within 10 mm of its connector
+    (spec Sec.7.5 ES-001). Until now A and B went bare into 74HC74 clocks.
+
+    THE PARTS.
+      * ESD: two TI TPD2E1B06DRLR (SLVSC77D), the part J12 and J13 already use: 0.85 pF a
+        channel, VRWM +-5.5 V. A and B on the first, Z on the second; the second's other channel
+        is grounded at both ends.
+      * 1k and 27 pF C0G, both already on the BOM. With the Schmitt's input (Ci 10 pF max) and
+        about 2 pF of board, tau is 26-42 ns (R 1 %, C 5 %), more by Boxer's output resistance,
+        which it does not state (0-200 ohm assumed: 50 ns). The 1k also limits what the ESD
+        array lets through into the Schmitt's clamp diodes. The charge current is 5 mA for a few
+        tens of ns, which a push-pull output that sinks to 0.5 V supplies.
+      * TI CD74HC14M96 (SCHS129G, May 2021). Sec.6.5 p.5, at 4.5 V, -40 to 85 C: VT+ 1.7-3.15 V,
+        VT- 0.9-2.2 V, hysteresis 0.4-1.4 V, Ci 10 pF max. Sec.6.6 p.6: tpd 34 ns max at 4.5 V
+        and 50 pF, -40 to 85 C; 11 ns typical at 5 V and 15 pF. Boxer's levels (D9032.003 p.7: HIGH
+        supply - 0.5 V, LOW 0.5 V) clear both thresholds: 4.5 V against 3.15 V (3.5 V scaled to
+        5 V), 0.5 V against 0.9 V. TWO INVERTERS A CHANNEL, so every net the witness stage reads
+        keeps its sense and nothing downstream changes; six gates, one package. HC, not HCT:
+        HCT's VT- is 0.5 V at its minimum (SCLS225G), level with Boxer's stated LOW.
+
+    THE VALUES, FROM THE EDGE RATE AND THE DRIVE. At the fastest step rate (675 Hz) the counts
+    are 370 us apart, and a stop ring at ten times the speed still leaves 37 us. The filter has
+    to delay an edge by a small fraction of that, so the channels keep their order, and it must
+    outlast a fast transient, an ESD residue or a switching spike of a few ns, by enough that
+    the hysteresis does the rest. tau of tens of ns does both. A larger tau buys nothing against
+    the motor's own edges (slew-limited to about 1 us, spec Sec.7.5) and spreads the channels.
+
+    WHAT IT DOES TO THE TIMING. Each edge now reaches the logic 12-104 ns (RC, to the Schmitt's
+    threshold, over every corner) plus two gate delays (up to 68 ns) after it leaves the
+    encoder, and the three channels need not agree within that: up to 160 ns between them.
+    tests/timedsim.py carries it (ENC_FILTER_DELAY) and tests/test_timed_model.py runs the
+    race rings, families b and c and the healthy doses with each channel at either end.
+    """
+    x, y0 = X_IDX_GATE + 4 * SAT_DX, Y_ROW_WITNESS
+    u, cd = f"U{LATE_REF_BASE + 2}", f"C{LATE_REF_BASE + 2}"
+    for i, (ch_in, rc, inv, out) in enumerate(ENC_CHANNELS):
+        for k, (a, y_) in enumerate(((rc, inv), (inv, out))):
+            unit = 2 * i + k + 1
+            y = y0 + (unit - 1) * GATE_DY
+            pins = sch.place("74xx", "74LS14", u, ENC_SCHMITT_VALUE, x, y, unit=unit,
+                             footprint=FOOTPRINT_SOIC14)
+            sch.label(a, *pin_pos(x, y, pins[INV_PINS[unit][0]]))
+            sch.label(y_, *pin_pos(x, y, pins[INV_PINS[unit][1]]))
+        two_pin_at(sch, "R", f"R{LATE_REF_BASE + 9 + i}", ENC_SERIES_R, x - 2 * SAT_DX,
+                   y0 + i * SAT_DY, ch_in, rc, FOOTPRINT_R)
+        two_pin_at(sch, "C", f"C{LATE_REF_BASE + 3 + i}", ENC_FILTER_C, x - SAT_DX,
+                   y0 + i * SAT_DY, rc, "GND", FOOTPRINT_C_SMALL)
+    y = y0 + 6 * GATE_DY
+    pins = sch.place("74xx", "74LS14", u, ENC_SCHMITT_VALUE, x, y, unit=7, footprint=FOOTPRINT_SOIC14)
+    sch.label("GND", *pin_pos(x, y, pins["7"]))
+    sch.label("+5V", *pin_pos(x, y, pins["14"]))
+    two_pin_at(sch, "C", cd, "100nF", x + SAT_DX, y0, "+5V", "GND", FOOTPRINT_C_SMALL)
+    esd = []
+    for k, (line_a, line_b) in enumerate((("ENCODER_A_IN", "ENCODER_B_IN"), ("ENCODER_Z_IN", "GND"))):
+        d = f"D{LATE_REF_BASE + 1 + k}"
+        xe, ye = x - 3 * SAT_DX, y0 + (k * 2) * SAT_DY
+        ep = sch.place("wl-juicer", "TPD2E1B06", d, ENC_ESD_VALUE, xe, ye, footprint=FOOTPRINT_SOT563,
+                       extra_props={"Description": "Encoder lead ESD at J6, within 10 mm (ES-001)"})
+        for num, net in (("2", line_a), ("5", line_b), ("1", "GND"), ("4", "GND")):
+            sch.label(net, *pin_pos(xe, ye, ep[num]))
+        for num in ("3", "6"):
+            sch.no_connect(*pin_pos(xe, ye, ep[num]))
+        esd.append(d)
+    note_block(sch, [
+        "ENCODER INPUTS (Step 9n fix round 1, ruling R-L85). J6 -> ESD -> 1k -> 27 pF -> two Schmitt inverters.",
+        f"{esd[0]}/{esd[1]} within 10 mm of J6, and between J6 and the 1k. The 1k and 27 pF at {u}'s inputs.",
+        "tau 26-50 ns: a few % of nothing against 370 us between counts at 675 Hz. Keep the three channels' RCs alike.",
+    ], x - 3 * SAT_DX, y0 + 7 * GATE_DY)
+    refs["encoder_inputs"] = {"schmitt_u": u, "esd": esd, "decouple_c": cd}
+
+
+INV_PINS = {1: ("1", "2"), 2: ("3", "4"), 3: ("5", "6"), 4: ("9", "8"), 5: ("11", "10"), 6: ("13", "12")}
+
+
+def two_pin_at(sch, sym, ref, value, px, py, net1, net2, footprint):
+    """A two-pin Device part under a reference the caller chose (the late block's own)."""
+    p = sch.place("Device", sym, ref, value, px, py, footprint=footprint)
+    sch.label(net1, *pin_pos(px, py, p["1"]))
+    sch.label(net2, *pin_pos(px, py, p["2"]))
+    return ref
 
 
 if __name__ == "__main__":

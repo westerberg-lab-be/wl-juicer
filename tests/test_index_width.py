@@ -119,22 +119,95 @@ def test_each_pair_of_links_passes_one_count_of_the_index(boards, state):
         assert gate_output(boards[state], a, b, z) is (z and (a, b) == state)
 
 
-def test_a_missing_link_gives_no_index(placed):
-    """Each IDX_SEL net has a 100k to GND, so an input with no link reads LOW: no index, which the
-    board refuses (`test_a_wrong_link_refuses_every_dose`)."""
+def test_a_missing_shunt_gives_the_bypass(placed, boards):
+    """Since fix round 1 (review I-1) each IDX_SEL net has a 100k to +5V and nothing else but its
+    header's middle pin, so a select with no shunt, or with its shunt parked on pin 1 alone, reads
+    HIGH: the bypass, honest at every index width. Until then it had a 100k to GND, and a lost
+    link meant no index at all."""
     for sel in BYPASS:
-        pulls = [r for r, _ in placed.net_pins[sel] if r.startswith("R")
-                 and "GND" in {placed.pin_net[(r, "1")], placed.pin_net[(r, "2")]}]
-        assert len(pulls) == 1
-        one_missing = W.with_index_links(placed, {k: v for k, v in BYPASS.items() if k != sel})
-        assert not any(gate_output(one_missing, *i) for i in EVERY_INPUT)
+        members = placed.net_pins[sel]
+        pulls = [r for r, _ in members if r.startswith("R")]
+        assert len(pulls) == 1, f"{sel}: resistors {pulls}"
+        (pull,) = pulls
+        assert {placed.pin_net[(pull, "1")], placed.pin_net[(pull, "2")]} == {sel, "+5V"}, (
+            f"{pull} is not {sel}'s pull-up to +5V")
+        headers = [(r, p) for r, p in members if r.startswith("J")]
+        assert [p for _, p in headers] == ["2"], f"{sel} is on {headers}, not one header's pin 2"
+        others = {r for r, _ in members} - {pull, headers[0][0]}
+        assert all(placed.lib_id[r].endswith(":74LS11") for r in others), (
+            f"{sel} reaches {sorted(others)} besides its pull-up, its header and the gate")
+    for a, b, z in EVERY_INPUT:
+        assert gate_output(boards["bypass"], a, b, z) is z
+
+
+# --- one shunt, one position (fix round 1, review I-1) ----------------------------------------
+
+def header_pads(pcb_text, ref):
+    """{pad: (x, y)} of footprint `ref` in its own frame, read from the board."""
+    import re
+    for block in pcb_text.split("\n\t(footprint ")[1:]:
+        if f'(property "Reference" "{ref}"' in block:
+            return {m.group(1): (float(m.group(2)), float(m.group(3)))
+                    for m in re.finditer(r'\(pad "(\d+)" thru_hole \w+\s*\(at ([-\d.]+) ([-\d.]+)', block)}
+    raise AssertionError(f"{ref} is not on the board")
+
+
+SHUNT_PITCH = 2.54     # a 2.54 mm two-pin shunt (60900213421) bridges two pads this far apart
+
+
+def double_fits(pads, pad_net, select):
+    """Every way a select's lands let MORE than one connection be made at once, or a connection
+    that does not involve the select. `pads`: {pad: (x, y)}; `pad_net`: {pad: net}. A position is
+    two pads one shunt pitch apart; two positions can both be fitted when they share no pad."""
+    names = sorted(pads)
+    positions = [(p, q) for i, p in enumerate(names) for q in names[i + 1:]
+                 if abs(math.dist(pads[p], pads[q]) - SHUNT_PITCH) < 0.05]
+    faults = [("not through the select", pos) for pos in positions
+              if select not in (pad_net[pos[0]], pad_net[pos[1]])]
+    faults += [("two at once", p1, p2) for i, p1 in enumerate(positions)
+               for p2 in positions[i + 1:] if not set(p1) & set(p2)]
+    faults += [("a supply on the header", p) for p, n in pad_net.items() if n in ("+5V", "GND")]
+    return faults
+
+
+def test_a_select_cannot_take_two_shunts():
+    """REVIEW I-1. Each index select is a 1x3 header whose middle pin is IDX_SEL, with the channel
+    and its inverse on the ends, and +5V nowhere on it: a shunt bridges 1-2 or 2-3, both need pin
+    2, so only one can be fitted, and no position joins the channel to its inverse. Read from the
+    board, so a footprint or a pin order that allows a second connection fails here."""
+    from pathlib import Path
+    pcb = (Path(__file__).parents[1] / "hardware/juicer/juicer.kicad_pcb").read_text()
+    sheets = W.build_placed_graph()
+    for ref, sel in (("J201", "IDX_SEL_A"), ("J202", "IDX_SEL_B")):
+        pads = header_pads(pcb, ref)
+        pad_net = {p: sheets.pin_net[(ref, p)] for p in pads}
+        assert sorted(pads) == ["1", "2", "3"] and pad_net["2"] == sel, (ref, pad_net)
+        assert double_fits(pads, pad_net, sel) == [], (ref, double_fits(pads, pad_net, sel))
+
+
+@pytest.mark.parametrize("name, pads, pad_net", [
+    pytest.param("the 0R links of before (three lands, each its own pair of pads)",
+                 {"1": (0, 0), "2": (0, 2.54), "3": (3, 0), "4": (3, 2.54), "5": (6, 0), "6": (6, 2.54)},
+                 {"1": "IDX_SEL_A", "2": "+5V", "3": "IDX_SEL_A", "4": "ENCODER_A",
+                  "5": "IDX_SEL_A", "6": "ENCODER_A_N"}, id="0R-links"),
+    pytest.param("a 1x3 with the select on an end",
+                 {"1": (0, 0), "2": (0, 2.54), "3": (0, 5.08)},
+                 {"1": "IDX_SEL_A", "2": "ENCODER_A", "3": "ENCODER_A_N"}, id="select-on-end"),
+    pytest.param("a 1x4 with two sources each side",
+                 {"1": (0, 0), "2": (0, 2.54), "3": (0, 5.08), "4": (0, 7.62)},
+                 {"1": "ENCODER_A", "2": "IDX_SEL_A", "3": "IDX_SEL_A", "4": "ENCODER_A_N"},
+                 id="1x4"),
+])
+def test_negative_control_a_select_that_takes_two_shunts_is_caught(name, pads, pad_net):
+    assert double_fits(pads, pad_net, "IDX_SEL_A"), f"{name}: not caught"
 
 
 def test_the_encoders_own_z_reaches_nothing_but_the_gate(placed):
     """Everything that reads the index reads it after the gate. A reader on the raw net would see
     the other counts of a wide index whatever the links say."""
     readers = {(placed.lib_id[r].split(":")[1], p) for r, p in placed.net_pins["ENCODER_Z_RAW"]}
-    assert {part for part, _ in readers} == {"Encoder_5W", "R", "74LS11"}
+    # Since fix round 1 the raw net runs from the input Schmitt (74LS14 symbol) to the gate alone.
+    assert {part for part, _ in readers} == {"74LS14", "74LS11"}
     drivers = [(r, p) for r, p in placed.net_pins["ENCODER_Z"]
                if placed.pin_type[(r, p)] == "output"]
     assert [placed.lib_id[r] for r, _ in drivers] == ["74xx:74LS11"]

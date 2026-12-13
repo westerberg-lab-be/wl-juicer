@@ -135,7 +135,13 @@ class Comp:
     path: str
     sheetfile: str
     dnp: bool = False
+    fields: dict = field(default_factory=dict)  # the symbol's own non-standard fields
     pads: dict = field(default_factory=dict)   # pad number -> net
+
+
+# Symbol fields carried onto the footprint, so that DRC's schematic parity finds them (Step 9n fix
+# round 1: the index-gate selects' shunt position).
+SYMBOL_FIELDS = ("Shunt",)
 
 
 def read_netlist(path: Path = NETLIST) -> dict[str, Comp]:
@@ -148,7 +154,8 @@ def read_netlist(path: Path = NETLIST) -> dict[str, Comp]:
         comps[ref] = Comp(ref, _atom(c, "value"), _atom(c, "footprint"),
                           _atom(sp, "names").strip("/"),
                           _atom(sp, "tstamps") + _atom(c, "tstamps"),
-                          props.get("Sheetfile", ""), dnp="dnp" in props)
+                          props.get("Sheetfile", ""), dnp="dnp" in props,
+                          fields={k: v for k, v in props.items() if k in SYMBOL_FIELDS})
     for n in _children(_child(root, "nets"), "net"):
         name = _atom(n, "name")
         for node in _children(n, "node"):
@@ -570,6 +577,20 @@ def place_all(comps: dict[str, Comp]) -> tuple[Placer, dict]:
     for c, pin in (("C17", "4"), ("C15", "2"), ("C16", "2")):
         P.near(c, *P.pad("U3", pin), left, rots=(0.0, 90.0, 180.0, 270.0), pad="1")
     P.near("Q4", *P.pad("Q3", "1"), left)
+    # The encoder's inputs (Step 9n fix round 1, review I-2): each lead meets its ESD array at J6,
+    # then its 1k, its 27 pF and the Schmitt, in that order (spec Sec.7.5 ES-001).
+    def pin_of(ref, net):
+        return next(p_ for p_, n in comps[ref].pads.items() if n == net)
+    four = (0.0, 90.0, 180.0, 270.0)
+    for d_, net in (("D201", "ENCODER_A_IN"), ("D202", "ENCODER_Z_IN")):
+        P.near(d_, *P.pad("J6", pin_of("J6", net)), left, rots=four, pad=pin_of(d_, net))
+    P.near("U202", *P.pad("J6", pin_of("J6", "ENCODER_B_IN")), (14.0, MOTOR[3] + MOAT_W, 60.0, 110.0),
+           rots=(90.0, 270.0))
+    P.near("C202", *P.pad("U202", "14"), left, rots=four, pad="1")
+    for i, ch in enumerate("ABZ"):
+        rc = f"ENCODER_{ch}_RC"
+        P.near(f"R{209 + i}", *P.pad("U202", pin_of("U202", rc)), left, rots=four, pad=pin_of(f"R{209 + i}", rc))
+        P.near(f"C{203 + i}", *P.pad("U202", pin_of("U202", rc)), left, rots=four, pad=pin_of(f"C{203 + i}", rc))
 
     # ---------------- The preset DIP switches, against the counters they load (M-5) -------
     P.put("SW2", 96.9, 97.2, 0)
@@ -801,7 +822,7 @@ def pack_rest(P: Placer, notes: dict) -> None:
     # 1) ICs and other multi-pin parts, region by region, in schematic order; the logic
     #    packages first, on the grid, then everything else.
     logic = sorted((r for r in ics if LOGIC_RE.match(_split(comps[r].footprint)[1])
-                    and r != "U201"), key=order)        # the index gate goes at its consumers, below
+                    and r not in ("U201", "U202")), key=order)   # placed at their own pins
     P.block(corner, "zone")
     assign_logic(P, logic)
     P.unblock("zone")
@@ -813,14 +834,14 @@ def pack_rest(P: Placer, notes: dict) -> None:
     P.near("U50", *P.pad("U27", next(p_ for p_, n in comps["U27"].pads.items() if n == "STEP")),
            (MOTOR[2] + MOAT_W, 27.0, W - EDGE, H - EDGE),
            pad=next(p_ for p_, n in comps["U50"].pads.items() if n == "STEP"))
-    # The index gate at the index latches it feeds, its links and its 100 nF at its own pins, so
-    # that a link is found and moved in one place (Step 9n; spec Sec.12).
+    # The index gate at the index latches it feeds, its selects and its 100 nF at its own pins, so
+    # that a shunt is found and moved in one place (Step 9n; spec Sec.12).
     seq = (EDGE, MOTOR[3] + MOAT_W, W - EDGE, H - EDGE)
     P.near("U201", *P.pad("U38", next(p_ for p_, n in comps["U38"].pads.items()
                                       if n == "ENCODER_Z")), seq)
     P.near("C201", *P.pad("U201", "14"), seq, rots=(0.0, 90.0, 180.0, 270.0), pad="1")
-    for r_, pin in (("R201", "2"), ("R202", "2"), ("R203", "2"), ("R204", "2"),
-                    ("R205", "13"), ("R206", "13"), ("R207", "13"), ("R208", "13")):
+    for j_, r_, pin in (("J201", "R204", "2"), ("J202", "R208", "13")):
+        P.near(j_, *P.pad("U201", pin), seq, rots=(0.0, 90.0, 180.0, 270.0), pad="2")
         P.near(r_, *P.pad("U201", pin), seq, rots=(0.0, 90.0, 180.0, 270.0),
                pad=next(p_ for p_, n in comps[r_].pads.items() if n.startswith("IDX_SEL")))
     # The PRIME/PURGE lead filters at the Schmitt inputs that read them.
@@ -938,7 +959,7 @@ def build() -> tuple[K.Board, Placer, dict]:
             ref_at = ((b[0] + b[2]) / 2, b[3] + 1.2)
         board.place(lib, mod, ref, c.value, x, y, rot, pad_nets=dict(c.pads),
                     sch_path=c.path, sheetname=c.sheet, sheetfile=c.sheetfile,
-                    ref_at=ref_at, dnp=c.dnp)
+                    ref_at=ref_at, dnp=c.dnp, sym_fields=c.fields)
     for name, (fx, fy) in FIDUCIALS.items():
         board.place("Fiducial", "Fiducial_1mm_Mask2mm", name, "Fiducial", fx, fy, 0,
                     board_only=True, ref_at=(fx, fy + 2.6 if fy < H / 2 else fy - 2.6))
@@ -1054,7 +1075,7 @@ DRU = """(version 1)
 (rule "PCBWay 4L: copper to board edge >= 0.3 mm"
   (constraint edge_clearance (min 0.3mm)))
 
-# D11 and D12 are TPD2E1B06s in SOT-563 (Package_TO_SOT_SMD:SOT-563): the land pattern's own pads
+# D11, D12, D201 and D202 are TPD2E1B06s in SOT-563 (Package_TO_SOT_SMD:SOT-563): the land pattern's own pads
 # are 0.15 mm apart, under the 0.2 mm default and over PCBWay's 0.09 mm. Pad to pad inside
 # that one footprint only.
 (rule "SOT-563 land pattern: pad to pad 0.15 mm (D11)"
@@ -1062,6 +1083,12 @@ DRU = """(version 1)
   (constraint clearance (min 0.15mm)))
 (rule "SOT-563 land pattern: pad to pad 0.15 mm (D12)"
   (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D12') && B.memberOfFootprint('D12')")
+  (constraint clearance (min 0.15mm)))
+(rule "SOT-563 land pattern: pad to pad 0.15 mm (D201)"
+  (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D201') && B.memberOfFootprint('D201')")
+  (constraint clearance (min 0.15mm)))
+(rule "SOT-563 land pattern: pad to pad 0.15 mm (D202)"
+  (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D202') && B.memberOfFootprint('D202')")
   (constraint clearance (min 0.15mm)))
 
 # Q12 is bolted inside HS1 and Q19 inside HS2 (review 1, C-1): these two pairs, and no other, may

@@ -108,12 +108,13 @@ def test_values_and_footprints_are_the_sheets(rows, symbols):
         assert line["Footprint"] == want, (ref, want, line["Footprint"])
 
 
-DNP_REFS = {"R202", "R203", "R206", "R207"}       # the index gate's other links (Step 9n)
+DNP_REFS: set = set()    # the index gate's DNP links went with fix round 1's select headers
 
 
 def test_dnp_agrees_with_the_sheets(rows, symbols):
-    """Only the index gate's unused links are DNP, on a line of their own that nobody fits. Fitting
-    one beside the bypass link would short a logic output to +5V."""
+    """Nothing is DNP since Step 9n fix round 1 (review I-1): the index gate's six 0R lands, of which
+    four were DNP and any one fitted beside the bypass link shorted a logic output to +5V, became
+    two 1x3 headers with one shunt each. A DNP part would be on a line of its own that nobody fits."""
     assert {ref for ref, s in symbols.items() if s["dnp"]} == DNP_REFS
     for r in rows:
         dnp = set(r["References"].split()) <= DNP_REFS
@@ -166,7 +167,9 @@ def test_the_off_board_symbols_are_bought_separately(rows):
     (("C86", "C89"), "C0603C152J5GACTU"),                 # 1.5 nF C0G (Step 9n)
     (("HS1", "HS2"), "531102B02500G"),                    # 10.4 C/W (Step 9n)
     (("U201",), "SN74HC11DR"),                            # index gate (Step 9n)
-    (("R201", "R205"), "ERJ-3GEY0R00V"),
+    (("J201", "J202"), "61300311121"),                    # index-gate selects (fix round 1)
+    (("U202",), "CD74HC14M96"),                           # encoder input Schmitt (fix round 1)
+    (("D201", "D202"), "TPD2E1B06DRLR"),                  # encoder ESD (fix round 1)
 ])
 def test_the_rulings_parts(rows, refs, mpn):
     by_ref = _by_ref(rows)
@@ -233,7 +236,7 @@ PACKAGE = {
         "ERJ-3EKF4702V", "ERA-3AEB103V", "ERJ-3EKF1004V", "ERJ-3EKF1001V", "ERJ-3EKF1000V",
         "ERJ-3EKF3601V", "ERJ-3EKF4700V", "RC0603FR-0710ML", "ERJ-3EKF2202V", "ERJ-3EKF5103V",
         "ERJ-3EKF3300V", "ERJ-3EKF8203V", "ERJ-3EKF4701V", "ERJ-3EKF3302V", "ERA-3AEB203V",
-        "ERJ-3EKF2002V", "ERJ-3GEY0R00V")},
+        "ERJ-3EKF2002V")},
     "PTVS5V0S1UR,115": "SOD-123W", "1N4148W-7-F": "SOD-123", "CDSOD323-T08L": "SOD-323",
     "MBRS540T3G": "SMC",
     "BAT54,215": "SOT-23",          # maker: Nexperia BAT54 series, SOT23
@@ -247,7 +250,7 @@ PACKAGE = {
     "ABL-11.0592MHZ-B2": "HC-49/US",
     **{m: "SOIC-14" for m in ("SN74HCT14DR", "SN74HC08DR", "74HC00D,653", "SN74HC32DR",
                               "74HC86D,653", "SN74HC74DR", "SN74HC27DR", "SN74HC20DR",
-                              "SN74HCT04DR", "SN74HC11DR")},     # 74HC86D: maker, Nexperia SO14
+                              "SN74HCT04DR", "SN74HC11DR", "CD74HC14M96")},     # 74HC86D: maker, Nexperia SO14
     **{m: "SOIC-16" for m in ("SN74HC157DR", "74HC4060D,653", "74HC193D,653", "74HC123D,653",
                               "74HC165D,653", "SN74HC191DR")},  # Nexperia "D" = SO16
 }
@@ -276,6 +279,7 @@ LANDS = {
     "B5B-XH-A": "ABD05_Pigtail_5W_Keyed",
     "61300211121": "PinHeader_1x02_P2.54mm_Vertical",
     "61300411121": "PinHeader_1x04_P2.54mm_Vertical",
+    "61300311121": "PinHeader_1x03_P2.54mm_Vertical",
     "M8S-03PMMR-SF8001": "Amphenol_M8S-03PMMR-SF8001",
     "531102B02500G": "Heatsink_AAVID_Extruded_531102B02500G_34.9x12.7mm_H38.1mm",
     "3568": "Fuseholder_Blade_Mini_Keystone_3568",
@@ -329,7 +333,7 @@ NO_SUBSTITUTION = {
     "TNPW06031K07BEEA": "one series", "STM32G030C8T6": "DS12991", "PTVS5V0S1UR,115": "R-L79",
     "CDSOD323-T08L": "R-L64", "CHV1206-FX-1004ELF": "BL-37", "112487": "owner",
     "SN74HC11DR": "R-L40", "MCP6002T-I/SN": "Step 9n", "C0603C152J5GACTU": "Step 9n",
-    "ABL-11.0592MHZ-B2": "Step 9n",
+    "ABL-11.0592MHZ-B2": "Step 9n", "CD74HC14M96": "SCHS129G",
 }
 
 
@@ -344,3 +348,15 @@ def test_the_pcbway_upload_forbids_substituting_ruling_fixed_parts():
     assert set(marked) == set(NO_SUBSTITUTION), (set(marked) ^ set(NO_SUBSTITUTION))
     for mpn, why in NO_SUBSTITUTION.items():
         assert why in marked[mpn], (mpn, marked[mpn])
+
+
+def test_one_shunt_for_each_header_that_takes_one(rows, symbols):
+    """Step 9n fix round 1 (review I-1): J10's bypass link and the two index-gate selects take one
+    shunt each, and the BOM buys exactly that many. A select with no shunt still reads the bypass
+    (its 100k pull-up), but the shunt parked on pin 1 is the one a later move uses."""
+    takers = {r for r, s in symbols.items() if s["Footprint"].endswith(
+        ("PinHeader_1x02_P2.54mm_Vertical", "PinHeader_1x03_P2.54mm_Vertical"))
+        and s["Value"] in ("BYPASS_JP", "IDX_SEL_A", "IDX_SEL_B")}
+    assert takers == {"J10", "J201", "J202"}, takers
+    (shunt,) = [r for r in rows if r["MPN"] == "60900213421"]
+    assert int(shunt["Qty"]) == len(takers), shunt

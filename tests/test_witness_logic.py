@@ -192,7 +192,7 @@ V_TRIP = 223                    # WD_HI TCU asserts at v = 223
 FALL_SYNC_STEPS = 2
 
 SIM_PARTS = {"74HC86", "74HC00", "74HC14", "74LS27", "74LS20", "74LS32", "74HC74",
-             "74HC193", "74LS08", "74LS11"}
+             "74HC193", "74LS08", "74LS11", "74LS14"}
 # FIX ROUND 3 ADDED TWO PART TYPES TO THE MODEL, and both additions are the point rather
 # than housekeeping. The 74HC00 carries the new honour/trip logic. The 74HC14 is the
 # sequencer's shared inverter package, and it is here so that `DIR` -- which decides
@@ -220,6 +220,10 @@ WITNESS_NETS = {
     "IDX_FRESH_S1", "IDX_FRESH_SYNC",
     # Step 9n -- the index gate, between the encoder's Z and every reader of ENCODER_Z
     "ENCODER_Z_RAW",
+    # Step 9n fix round 1 -- the encoder's input Schmitts (review I-2, ruling R-L85): the harness
+    # drives each channel's filtered node, and two inverters bring it to the logic
+    "ENCODER_A_RC", "ENCODER_B_RC", "ENCODER_Z_RC",
+    "ENCODER_A_INV", "ENCODER_B_INV", "ENCODER_Z_INV",
     # Task 9d Step 8g -- NEAR (NB, ruling R-L43; W' until then): the samplers also arm
     # while the rotor is in the index window, and after it, until channel B moves forward
     # with the rotor out of the window
@@ -260,25 +264,54 @@ CTR_D = ["15", "1", "10", "9"]  # D0..D3
 #     until Step 8f. Since Step 8g `REV_ARM_EN` = OR(DOSE_PULSE, DA_OR_NEAR), where
 #     DA_OR_NEAR = NAND(DA_N, NEAR_N) = DOSE_ACTIVE OR NEAR, on the witness stage's
 #     second 74HC00, whose fourth unit was tied off until then.
+#   * (Step 9n fix round 1) the encoder input Schmitt, the "74LS14" symbol placed as a
+#     CD74HC14M96: two inverters a channel between each filtered node and the logic.
 EXPECTED_PARTS = {"74HC86": 1, "74HC74": 9, "74LS27": 1, "74LS20": 2,
                   "74HC00": 3, "74HC14": 2, "74LS32": 2, "74HC193": 2,
-                  "74LS08": 2, "74LS11": 1}
+                  "74LS08": 2, "74LS11": 1, "74LS14": 1}
+
+
+def harness_nets(parts):
+    """{the channel a harness names: the net it drives} for a board whose parts are `parts`.
+    Since Step 9n the encoder's Z is the index gate's input; since its fix round 1 each channel
+    enters through a 1k/27 pF filter and two Schmitt inverters, and the harness drives the
+    filtered node (tests/timedsim.py adds the filter's delay). An older board keeps its own."""
+    if "74LS14" in parts:
+        return {"ENCODER_A": "ENCODER_A_RC", "ENCODER_B": "ENCODER_B_RC",
+                "ENCODER_Z": "ENCODER_Z_RC"}
+    return {"ENCODER_Z": "ENCODER_Z_RAW" if "74LS11" in parts else "ENCODER_Z"}
+
+
+# The index gate's select headers (Step 9n fix round 1, review I-1): the shunt's position is a
+# field on the header, since KiCad cannot draw a shunt. Parked on pin 1 alone is the bypass.
+SHUNT_POSITIONS = {"parked on pin 1 (bypass)": None, "1-2": "1", "2-3": "3"}
 
 
 def fitted_index_links(sheets_dir=SHEETS):
-    """{IDX_SEL_x: the net its one FITTED 0R link ties it to}, read from the sheet (Step 9n). A
-    DNP link is not a connection, and an input with no link, or two, is an error."""
+    """{IDX_SEL_x: the net the index gate's input is on}, read from the sheet. Since fix round 1
+    each select is a 1x3 header, channel / IDX_SEL / inverse, with one shunt, and its "Shunt"
+    field says where: "1-2" or "2-3" ties IDX_SEL to pin 1's or pin 3's net, and a shunt parked
+    on pin 1 alone leaves it on its 100k pull-up, which this model reads as +5V. A board from
+    Step 9n before the fix had 0R links: one fitted (not DNP) link per input."""
     g = build_placed_graph(sheets_dir)
+    text = (sheets_dir / "sequencer.kicad_sch").read_text()
     out = collections.defaultdict(list)
-    for block in _symbol_blocks((sheets_dir / "sequencer.kicad_sch").read_text()):
-        if '(property "Value" "0R"' not in block or "(dnp yes)" in block:
-            continue
+    for block in _symbol_blocks(text):
         ref = re.search(r'\(property "Reference" "([^"]+)"', block).group(1)
-        nets = {g.pin_net[(ref, "1")], g.pin_net[(ref, "2")]}
-        (sel,) = [n for n in nets if n.startswith("IDX_SEL_")]
-        out[sel] += nets - {sel}
+        shunt = re.search(r'\(property "Shunt" "([^"]+)"', block)
+        if shunt:
+            sel = g.pin_net[(ref, "2")]
+            assert sel.startswith("IDX_SEL_"), f"{ref}'s pin 2 is {sel}, not an index select"
+            assert shunt.group(1) in SHUNT_POSITIONS, f"{ref}: no such shunt position {shunt.group(1)!r}"
+            pin = SHUNT_POSITIONS[shunt.group(1)]
+            out[sel].append("+5V" if pin is None else g.pin_net[(ref, pin)])
+        elif '(property "Value" "0R"' in block and "(dnp yes)" not in block:
+            nets = {g.pin_net[(ref, "1")], g.pin_net[(ref, "2")]}
+            sels = [n for n in nets if n.startswith("IDX_SEL_")]
+            if sels:
+                out[sels[0]] += nets - {sels[0]}
     assert sorted(out) == ["IDX_SEL_A", "IDX_SEL_B"] and all(len(v) == 1 for v in out.values()), (
-        f"each index gate input needs exactly one fitted link: {dict(out)}")
+        f"each index gate input needs exactly one select: {dict(out)}")
     return {sel: source for sel, (source,) in out.items()}
 
 
@@ -345,8 +378,8 @@ class Sim:
             f"expected {sum(EXPECTED_PARTS.values())} devices, found {sorted(self.pin)}"
         )
         self.net = {"+5V": True}
-        # The harness drives the encoder's Z. Since Step 9n that is the index gate's input.
-        self.z_net = "ENCODER_Z_RAW" if "74LS11" in self.part.values() else "ENCODER_Z"
+        # The nets the harness's ENCODER_A/B/Z land on (harness_nets()).
+        self.in_net = harness_nets(set(self.part.values()))
         self.ff, self.ffclk, self.ctr, self.ctrclk = {}, {}, {}, {}
         for ref, part in self.part.items():
             if part == "74HC74":
@@ -398,7 +431,7 @@ class Sim:
                     for a, b, y in GATE4.values():
                         if y in have:
                             self.s(ref, y, self.g(ref, a) and self.g(ref, b))
-                elif part == "74HC14":
+                elif part in ("74HC14", "74LS14"):
                     for a, y in INV6.values():
                         if y in have:
                             self.s(ref, y, not self.g(ref, a))
@@ -495,7 +528,7 @@ class Sim:
         return moved
 
     def tick(self, **inputs):
-        self.net.update({self.z_net if n == "ENCODER_Z" else n: v for n, v in inputs.items()})
+        self.net.update({self.in_net.get(n, n): v for n, v in inputs.items()})
         self._settle()
         for _ in range(12):
             if not self._clocks():
@@ -1603,7 +1636,8 @@ def test_negative_control_the_index_level_walk_refuses_c1_rebuilt_through_the_in
         on the stall latch and refuses.
       * C1 THROUGH A RESISTOR (Step 8g fix review 1, I3, which applies to NB unchanged):
         the cable pull-down moved to `ENCODER_Z` and a new net (it stands on
-        `ENCODER_Z_RAW` since Step 9n's index gate), and the STALL latch's ~RD moved onto
+        `ENCODER_Z_RAW` since Step 9n's index gate, and on `ENCODER_Z_IN` at J6 since its fix
+        round 1), and the STALL latch's ~RD moved onto
         that net -- C1 through one series resistor, the ordinary way to
         bring a cable signal to a gate. Until the walk crossed passive parts it PASSED this.
       * A second direct level read on the cable: NEAR's stage 1 D moved onto `ENCODER_Z`
@@ -1614,12 +1648,15 @@ def test_negative_control_the_index_level_walk_refuses_c1_rebuilt_through_the_in
     with pytest.raises(AssertionError, match="LEVEL reaches"):
         check_the_index_level_reaches_only_the_samplers_arming(c1)
     assert not [r for r, _p in graph.net_pins["ENCODER_Z"] if _is_passive_part(graph, r)]
-    pulldown = [(r, p) for r, p in graph.net_pins["ENCODER_Z_RAW"]
-                if _is_passive_part(graph, r) and len(graph.comp_pins[r]) == 2]
-    assert len(pulldown) == 1, f"ENCODER_Z_RAW's two-pin passive parts are {pulldown}"
+    # The cable pull-down: on ENCODER_Z_IN, at J6, since Step 9n fix round 1's input filter.
+    cable = "ENCODER_Z_IN" if "ENCODER_Z_IN" in graph.net_pins else "ENCODER_Z_RAW"
+    pulldown = [(r, p) for r, p in graph.net_pins[cable]
+                if _is_passive_part(graph, r) and len(graph.comp_pins[r]) == 2
+                and "GND" in {graph.pin_net[(r, q)] for q in graph.comp_pins[r]}]
+    assert len(pulldown) == 1, f"{cable}'s two-pin passive parts to GND are {pulldown}"
     pd_ref, pd_pin = pulldown[0]
     pd_gnd = [q for q in graph.comp_pins[pd_ref] if graph.pin_net[(pd_ref, q)] == "GND"]
-    assert len(pd_gnd) == 1, f"{pd_ref} is not ENCODER_Z_RAW's pull-down to GND"
+    assert len(pd_gnd) == 1, f"{pd_ref} is not {cable}'s pull-down to GND"
     through_r = rewired(graph, {(pd_ref, pd_pin): "ENCODER_Z", (pd_ref, pd_gnd[0]): "Z_VIA_R",
                                 (stall_ref, m["R"]): "Z_VIA_R"})
     with pytest.raises(AssertionError, match="LEVEL reaches"):
