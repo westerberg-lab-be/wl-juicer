@@ -2185,8 +2185,17 @@ response. It gates the same `v ≥ 192` term on a latch L instead of NEAR:
   dwell or lag. The routes through `Z` close the same way: the rotor left `Z` and came back
   without a forward `B` edge of each polarity in between. Clearing L needs one forward `B`
   edge of each polarity (at most 4 counts) after `Z` falls; a dose passes about 800 forward
-  counts before its next index crossing. L powers up in any state; the session's `PRIME` clears
-  it.
+  counts before its next index crossing.
+- **Power-up.** L has no defined power-up state: the SN74HC74 states none, `U203` has no POR,
+  and its `~SD` (`ENC_Z_N`) is released unless the rotor rests in `Z`. `C207` starts
+  discharged, so `L_RC` is LOW and `L_D` reads HIGH — the refuse direction — for the clear
+  time (at most 6.1 µs), and then follows whatever L holds. Nothing depends on it: `HOMED`
+  reads LOW until a park, so no dose is certified before one, whatever L holds; and the
+  session's `PRIME` passes `Z`, which **presets** L whatever it held, so from the `PRIME` on
+  L's state is the board's own. Whether L is still set when the park stops depends on where it
+  stops (it ends set at one test point and clear at another); the first dose's forward motion
+  past `Z` clears it, and each dose's final crossing sets it again.
+  (`test_l_s_power_up_state_changes_nothing` and its control without the preset.)
 - **The race, and why the RC is there.** On a healthy crossing L is set by the same `Z` rise
   that clocks U33, so U33 must latch `D` before L's set reaches it. Without the RC GL loses that
   race at 0 ns: it refuses every healthy dose under the zero-delay model, and under the timed
@@ -2194,21 +2203,25 @@ response. It gates the same `v ≥ 192` term on a latch L instead of NEAR:
   the RC, `L_D` cannot rise until `L_RC`, which follows `L_N` down when L sets, falls from HIGH
   to `U7`'s VT−: τ = R·C = 9.4–10.7 µs (1 % and 5 % parts), and at the corners of TI's SCLS225G
   thresholds (VT+ 1.2–2.1 V, VT− 0.5–1.4 V, hysteresis ≥ 0.4 V) the set delay from a settled
-  node is at least **12.4 µs**, and at least **2.7 µs** from any node state (a re-set just after
-  a clear, when the node has only just risen past VT+, so the hysteresis sets the floor),
+  node is at least **12.4 µs**, and at least **2.3 µs** from any node state (a re-set just after
+  a clear, when the node has only just risen past VT+, so the hysteresis sets the floor:
+  2.37 µs on the 5.5 V row, VT− 1.4 V and VT+ 1.8 V; 2.7 µs on the 4.5 V row),
   against the envelope it must cover: the skew between
   U33's clock and every other reader of `ENCODER_Z`, at most one HC11 transition (19 ns, TI
-  SCLS084E), plus U33's hold time (0, TI SN74HC74). The margin is about 140 times from any node
+  SCLS084E), plus U33's hold time (0, TI SN74HC74). The margin is about 125 times from any node
   state and about 650 times on a healthy crossing; against the old 392 ns envelope (U7 against a
   CMOS clock input, before the input Schmitt made every reader CMOS) it is still about 7 times.
-  The clear delay is at most 5.8 µs and the set delay at most 25.7 µs, both under one sub-tick
-  (46.3 µs), so L_D follows L within a step. Measured on the timed model by moving U33's clock
-  alone late: a healthy dose and its successor certify at 2.7 µs late at every delay set at the
-  short corner, and the first refusal comes at 13 µs (short), 18 µs (typ) and 30 µs (long).
+  The clear delay is at most 6.1 µs (from a node settled at 0 V) and the set delay at most
+  25.7 µs, both under one sub-tick (46.3 µs), so L_D follows L within a step. Measured on the
+  timed model by moving U33's clock alone late: a healthy dose and its successor certify at
+  2.3 µs late under typ, max, max+tw and uniform12+tw at the short corner (uniform12 without
+  the pulse-width filter refuses healthy doses at 0 ns on the board with GL and without it
+  alike, as Step 8e found: a property of that delay set, not of GL), and the first refusal
+  comes at 13 µs (short), 18 µs (typ) and 30 µs (long).
 - **The price on `V_LT_192`'s path.** `IDX_HONOUR`'s `v ≥ 192` term now reaches U39 through
   two HCT14 inverters and an HC11 more: about 50 ns typ, 105 ns max later. Against the step
   period (1.48 ms) that is nothing; the Step 8e lateness search (below) moves `v`'s decode late
-  by whole sub-ticks and gives the same answer with and without GL.
+  in 0.5 ns steps to 30 ns, at one point, and gives the same answer with and without GL.
 - **Cost**: `U203` and its 100 nF (`C206`), `R212` and `C207` — packages 46 → 47, no new BOM
   line (the `74HC74`, 10 kΩ, 1 nF C0G and 100 nF lines each gain one). It needed C1 amended a
   second time (below): `Z`'s level, and `A`/`B` through `U203`, reach U33's `D`.
@@ -2237,8 +2250,10 @@ filter and Schmitt in the timed model and the RC in both models:
   forward `B` edges); each was re-run on the board without GL and gave the same outcome. At
   no point did U33 sample within 200 ns of a change on `V_LT_192` with no park running,
   which is where the term's extra 50–105 ns could have mattered.
-- **The Step 8e search** (the honour floor's decode made late by whole sub-ticks, every delay
-  set): the same answer, sub-tick for sub-tick, with and without GL.
+- **The Step 8e search** (`WD_HI_Q3` or `WD_HI_Q2`, the honour floor's decode, made late in
+  0.5 ns steps from 0 to 30 ns, at one bench point: ALIGNED_ON, rest 1.0, N = 1; under typ,
+  max, typ+tw, max+tw, uniform12 and uniform12+tw): the same first refusal with and without GL
+  in all 12 cases.
 - **The power-up seed axis**: L's seed changed no outcome, at any NEAR seed, under zero-delay
   or typ.
 - **The index gate**: GL reads the gate's output, `ENCODER_Z`, so a gated index is the same to

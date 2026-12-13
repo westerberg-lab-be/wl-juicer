@@ -623,9 +623,9 @@ def _place_input_chain(sch, refs):
     # 1 nF C0G (GCM1885C1H102JA16D), both already on the BOM, from U201.u2's output (L_N) to
     # this Schmitt's input: tau 9.4-10.7 us, and the node falls to VT- (SCLS225G Sec.6.5: 0.5-1.4 V
     # over VCC 4.5-5.5 V) no sooner than 12.4 us after a settled node starts, and no sooner than
-    # 2.7 us however recently L cleared (0.4 V of hysteresis at least). The race is under 19 ns
-    # (spec Sec.6.1). The RC is on the falling node of L's set, so the set is the long edge and the
-    # clear (2.8-5.8 us) the short one. R and C sit at this pin, so the 10k node is short.
+    # 2.3 us however recently L cleared (0.4 V of hysteresis at least: 2.37 us on the 5.5 V row,
+    # 2.7 us on the 4.5 V row). The race is under 19 ns (spec Sec.6.1). The RC is on the falling
+    # node of L's set, so the set is the long edge and the clear (2.8-6.1 us) the short one. R and C sit at this pin, so the 10k node is short.
     for unum, in_p, out_p, a, y in ((3, "5", "6", "V_LT_192", "V_GE_192_G"),
                                     (4, "9", "8", GL_RC_NODE, "L_D"),
                                     (5, "11", "10", "L_D", "L_N_D"),

@@ -6013,13 +6013,17 @@ def _place_gl(sch, refs):
     to Z from above re-crosses at least one of those edges backwards, which sets L, and one
     that comes from below passes Z first. So L is set at every Z rise from above, at any edge
     offset, dwell or lag, and at the end of every through-Z route. A healthy dose clears it 2 to
-    5 counts after it leaves Z, some 795 counts before its next crossing. L powers up set
-    (no POR), the refuse direction; the session's PRIME ends in Z, which sets it anyway.
+    5 counts after it leaves Z, some 795 counts before its next crossing. L HAS NO DEFINED
+    POWER-UP STATE: the SN74HC74 states none, there is no POR, and ~SD (ENC_Z_N) is released
+    unless the rotor rests in Z. C207 starts discharged, so L_D reads HIGH -- the refuse
+    direction -- for the clear time (at most 6.1 us), then follows L. Nothing depends on it:
+    HOMED reads LOW until a park, so no dose is certified before one, and the session's PRIME
+    passes Z, which PRESETS L whatever it held.
 
     THE DELAY. The Z rise that sets L also clocks U33, so L must reach U33's D after U33 has
     sampled it. L_N runs through 10k / 1 nF C0G (R212 / C207) into U7.u4 on the interface
-    sheet: at least 2.7 us however L last moved, 12.4 us from a settled node, against a race of
-    under 19 ns (spec Sec.6.1 has the arithmetic). Then U7.u5 (L_N_D), U201.u3 with V_GE_192_G
+    sheet: at least 2.3 us however L last moved (2.37 us at 5.5 V, 2.7 us at 4.5 V), 12.4 us from
+    a settled node, against a race of under 19 ns (spec Sec.6.1 has the arithmetic). Then U7.u5 (L_N_D), U201.u3 with V_GE_192_G
     from U7.u3 (HONOUR_EN), and U7.u6 into U39 in place of V_LT_192 (V_LT_OR_L).
 
     THE PART. TI SN74HC74DR (SCLS094F), the same orderable as the other nine (rulings R-L47,
@@ -6043,8 +6047,9 @@ def _place_gl(sch, refs):
     note_block(sch, [
         f"GL (Step 9n Part 1b, spec Sec.6.1). {u}: L, NEAR's two stages without the lock, set while Z is HIGH,",
         "cleared by a forward B edge of each polarity. IDX_HONOUR = PARK OR (v >= 192 AND NOT L_D).",
-        "L_N -> 10k / 1 nF (R212 / C207, interface sheet, at U7 pin 9) -> U7.u4: L reaches U33's D 2.7 us at",
+        "L_N -> 10k / 1 nF (R212 / C207, interface sheet, at U7 pin 9) -> U7.u4: L reaches U33's D 2.3 us at",
         "the soonest after the Z rise that clocks U33. Gates: U201.u2/u3 here, U7.u3-u6 on the interface sheet.",
+        "No defined power-up state: HOMED refuses until a park, and the PRIME passes Z, which presets L.",
     ], x - SAT_DX, y0 + 8 * GATE_DY)
     refs["gl"] = {"u": u, "decouple_c": cd}
 

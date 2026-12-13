@@ -126,7 +126,7 @@ models, not the board.
 
 **Now:** the RC is a node in both models (`tests/timedsim.py`, `find_rc_nodes`): an
 exponential between the Schmitt's thresholds in the timed model, a follower in the zero-delay
-one. The fix's race test has a control with the RC removed, which must lose. Step 9n Part 1b.
+one. The fix's race test has a control with the RC removed, which must lose, in each model. Step 9n Part 1b.
 
 **Lesson:** before a model's verdict on a fix counts, check that the model contains every
 part the fix is made of.

@@ -19,7 +19,8 @@ status:
     is refused since Step 9n Part 1b by GL, placed on the owner's ruling of
     2026-12-13: an unlocked twin of NEAR's stages (one more SN74HC74DR, 47
     packages) behind an RC delay on spare gates. Its design pass refused every
-    route at every index-edge offset and rotor lag 0-29 and changed no healthy
+    route at every index-edge placement and rotor lag it swept (zero-delay at lags
+    0-29; timed at 0, 3, 7, 16 and 29, and at 0 and 16) and changed no healthy
     dose; each pin keeps the board without GL as its control. Whether a real head
     takes those routes is unmeasured; the first board's captures measure what GL
     does there. The 74HC74 is TI SN74HC74DR, confirmed by the owner (R-L50, from
@@ -188,11 +189,12 @@ status:
     to 4 once the width has been measured on the first board. The new drive bench
     (hardware/spice/phase_drive.py) found that the accepted pass devices and op-amp could not reach
     the set current with either motor; they are now IRL510PBF and MCP6002T-I/SN. The BOM is 127
-    lines, 96 assembled, 347 parts; the net change is EUR 13.12 and now includes the pump head. He has not yet accepted it
+    lines, 97 assembled, 357 parts; the net change is EUR 16.31 and now includes the pump head. He has not yet accepted it
     (hardware/juicer/design-review.md, "Changes since sign-off, Step 9n Part 1").
     Step 9n Part 1b (2026-12-13) placed GL (U203, R212, C207, C206; spare gates of U7 and U201)
     and amended C1 a second time, which the owner has yet to confirm; the BOM's 74HC74, 10k,
-    1 nF and 100 nF lines each gain one part.
+    1 nF and 100 nF lines each gain one part: 127 lines, 97 assembled, 361 parts, and a net
+    change since sign-off of EUR 16.58.
     The outline is still the provisional 185 x 140 mm. Not routed, nothing
     ordered, nothing built.
   next: >-

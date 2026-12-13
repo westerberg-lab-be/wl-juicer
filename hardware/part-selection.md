@@ -1803,9 +1803,9 @@ Spec §6.1. No new BOM line: every part is one already fitted, by the same MPN.
   ten now needed. DigiKey still 0.
 - **RC:** 10 kΩ 1 % (`R212`, Panasonic ERJ-3EKF1002V; Newark 64R5309, 3 150 in stock) and 1 nF 5 % C0G (`C207`, Murata
   GCM1885C1H102JA16D; Newark 94AK6842, 80 379 in stock) [V]. C0G so that τ does not move with temperature or bias.
-  τ = 9.4–10.7 µs with `U7`'s input and the trace [C]. 1 nF gives a set delay of at least 2.7 µs from any node
-  state and 12.4 µs from a settled one, and its set time (≤ 25.7 µs) and clear time (≤ 5.8 µs) both stay under one
-  sub-tick (46.3 µs) [C]. GdRC's 470 pF would also clear the race (about 1.3 µs from any state), but the BOM no
+  τ = 9.4–10.7 µs with `U7`'s input and the trace [C]. 1 nF gives a set delay of at least 2.3 µs from any node
+  state (2.37 µs on the 5.5 V row, 2.7 µs on the 4.5 V row) and 12.4 µs from a settled one, and its set time (≤ 25.7 µs) and clear time (≤ 6.1 µs) both stay under one
+  sub-tick (46.3 µs) [C]. GdRC's 470 pF would also clear the race (about 1.1 µs from any state), but the BOM no
   longer has a 470 pF line (C86/C89 became 1.5 nF at Step 9n), and 1 nF C0G is one, so 1 nF adds no line and doubles
   the margin.
 - **Schmitt:** the three spare units of `U7`, TI **SN74HCT14** (already fitted), and its fourth spare for
@@ -1817,4 +1817,4 @@ Spec §6.1. No new BOM line: every part is one already fitted, by the same MPN.
 - **Not chosen:** a second `74HC00` (GdRC's form, and GL's while it was held in reserve): a package more than the spare gates, for
   the same function.
 - **The race** [C]: U33 must take `D` before `L_D` follows `Z`. The envelope is one HC11 transition (19 ns, TI
-  SCLS084E) plus th = 0; the RC gives at least 2.7 µs. `tests/test_timed_model.py` section 13 measures it.
+  SCLS084E) plus th = 0; the RC gives at least 2.3 µs, about 125 times. `tests/test_timed_model.py` section 13 measures it.
