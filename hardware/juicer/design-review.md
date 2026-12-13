@@ -382,6 +382,21 @@ HS1/Q12/R70/R71, HS2/Q19/R81/R82, J1 and J3 move 2.0 mm with it, F2 and F3 0.52 
   not move that estimate; the price is read from PCBWay's quote at order time (BL-21).
 - **Counts.** 141 lines, 97 assembled lines, 361 parts fitted by PCBWay: unchanged.
 
+### Changes since sign-off, Step 9n Part 2 fix round 6 (2026-12-13): the countersunk screw, and the feedthroughs fitted last
+
+Re-review 3. Keystone prints no length tolerance for the 24431; at ISO 2768-m's ± 0.1 [A] fix round 4's pair could
+meet by 0.06 mm (N-11). And the board's tilted entry, about 20°, sweeps the feedthrough wall from about 16 to
+71 mm up, so FL1–FL4 are fitted after the board (I-8; floorplan.md §2). The board, netlist and placement do not change.
+
+| Change | Reference | Was | Is | € |
+|---|---|---|---|---|
+| **Changed**, mechanical | screws up into the standoffs × 6 | M3 × 5 countersunk (Farnell 4156268, 7.85) | M3 × 4 countersunk, DIN 965 / ISO 7046-1, A2, to specification: not listed at Farnell, not found at DigiKey | **−7.85**, and the line **unpriced [A]** |
+| **Total** (plus the extra SN74HC74DR) | | 550.92 | **543.07**, the plate, bracket, shims and M3 × 4 countersunk screws not priced | **−7.85** |
+
+- **The screws now stand 0.94 mm apart** at the worst corner, the standoff at its shortest (5.9); least thread 1.44 mm
+  above and 1.73 below. The pan heads are tightened lightly, about 0.3–0.4 N·m [A].
+- **Counts.** 141 lines, 97 assembled lines, 361 parts fitted by PCBWay: unchanged.
+
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 
 - **The BOM change of +€42.11 is accepted** (the table above).

@@ -123,7 +123,7 @@ standoffs (Keystone 24431), and the pump on the same plate. `hardware/gen/gen_ju
 - **The plate**: 250 × 149 mm, 1.0 mm inside each wall at the floor [A], corners R3. **Seven 4.0 mm holes** on
   the long-wall posts and the left short wall's posts, for M3.5 × 8 pan-head thread-forming screws into the
   posts' 3.2 × 8 mm holes (Gainta: "accept M3.5 grounding screw"). **Six 3.4 mm holes countersunk from below**
-  to 5.7 mm under H1–H6, for M3 × 5 countersunk screws up into the standoffs (fix round 4, I-7, below). H2, H4 and H6 stand over the right short
+  to 5.7 mm under H1–H6, for M3 × 4 countersunk screws up into the standoffs (fix round 4, I-7; M3 × 4 since fix round 6, N-11, below). H2, H4 and H6 stand over the right short
   wall's posts: the standoff stands on the post through the plate, and nothing screws into those three posts;
   H5's screw head lies flush on the corner post. The plate rests on all ten posts and is screwed to seven
   (review M-2 is answered this way: no tapped plate hole and no blind standoff are needed).
@@ -144,20 +144,25 @@ standoffs (Keystone 24431), and the pump on the same plate. `hardware/gen/gen_ju
   already make at the wall, where §7.2 wants it. So all six are unplated and on no net, and a rule area on
   every copper layer keeps tracks, vias and pour out of the washer's swept face and the standoff's, 0.2 mm
   round them (`no_copper_under_the_screws`).
-- **Hardware** (BOM lines, all priced but the two parts cut to the drawing): 6 × Keystone 24431; 6 × M3 × 5
-  countersunk (DIN 965); 6 × M3 × 4 pan head (ISO 7045) with 6 × M3 form A washers (7.0 mm, ISO 7089) for the
+- **Hardware** (BOM lines, all priced but the two parts cut to the drawing and the countersunk screw): 6 ×
+  Keystone 24431; 6 × M3 × 4 countersunk (DIN 965 or ISO 7046-1, A2; unpriced [A], fix round 6); 6 × M3 × 4 pan head (ISO 7045) with 6 × M3 form A washers (7.0 mm, ISO 7089) for the
   board; 7 × M3.5 × 8 thread-forming pan head; 2 × M3 × 8 countersunk and 5 × M3 nyloc nuts; 3 × M3 × 10 pan
   head for the pump (Boxer: head at most Ø6.0 × 5.0).
-- **The two screws in each standoff never meet** (re-review 2, I-7; fix round 4). The 24431 is 6 mm long and
-  threaded through. From above, the M3 × 4 pan head passes the washer (0.5) and the board (1.61): **1.89 mm**
-  in. From below, the M3 × 5 countersunk head sits (5.7 − 5.5) / 2 = 0.1 inside the plate's underside and passes
-  its 2.0: **3.10 mm** in. **4.99 mm** in all, nominally (fix round 2's two M3 × 6 needed 8.44). At every corner
-  of their tolerances (lengths ± 0.24, ISO 4759-1 A; washer 0.45–0.55; head 5.2–5.5; board 1.45–1.77; plate
-  ± 0.08; the sink ± 0.1 [A]) the ends stay apart (5.96 at most), each screw has at least 1.44 mm (above) and
-  2.73 mm (below) of thread, and the head is never proud of the underside that rests on the posts. The review's
-  other pair, M3 × 5 pan with M3 × 4 countersunk in the 6.6 mm sink, is 5.44 nominal but meets at 6.41; no
-  A2 M3 × 4 countersunk is listed at Farnell. `test_the_standoff_screws_never_meet` reads the BOM's two lines
-  and the drawing's sink. The bracket's foot keeps its 6.6 mm sinks for the M3 × 8.
+- **The two screws in each standoff never meet** (re-review 2, I-7; fix round 4; re-review 3, N-11, fix round 6).
+  The 24431 is 6 mm long and threaded through. **Its length tolerance:** Keystone's drawing (catalogue p.87, the
+  24431's datasheet) prints none, nor do its standoff pages 70–88, so ISO 2768-m's **± 0.1** for a 6 mm length is
+  taken [A]: 5.9 mm at the shortest. From above, the M3 × 4 pan head passes the washer (0.5) and the board (1.61):
+  **1.89 mm** in. From below, the **M3 × 4** countersunk head sits (5.7 − 5.5) / 2 = 0.1 inside the plate's
+  underside and passes its 2.0: **2.10 mm** in. **3.99 mm** in all, nominally. At every corner of their
+  tolerances (lengths ± 0.24, ISO 4759-1 A; washer 0.45–0.55; head 5.2–5.5; board 1.45–1.77; plate ± 0.08; the
+  sink ± 0.1 [A]; the standoff ± 0.1 [A]) the ends stay **0.94 mm** apart at least (4.96 in 5.9), each screw has
+  at least 1.44 mm (above) and 1.73 mm (below) of thread, and the head is never proud of the underside that
+  rests on the posts. Fix round 4's M3 × 5 countersunk reached 5.96 in the shortest 5.9: they could meet by 0.06.
+  No A2 M3 × 4 countersunk is listed at Farnell (TR Fastenings' DIN 965 starts at M3 × 5 there, 2026-12-13) or
+  found at DigiKey, so the line is to specification and unpriced [A]: any maker's DIN 965 or ISO 7046-1 M3 × 4 in
+  A2. The pan heads are tightened lightly, about 0.3–0.4 N·m [A]: 1.44 mm is three turns of thread in aluminium.
+  `test_the_standoff_screws_never_meet` reads the BOM's two lines and the drawing's sink. The bracket's foot
+  keeps its 6.6 mm sinks for the M3 × 8.
 - **The posts take M3.5 thread-forming screws** (re-review 2, N-9). Gainta's 3.2 × 8 mm holes "accept M3.5":
   a thread-forming M3.5 × 8 forms its thread in the casting, 6.0 mm of it below the 2 mm plate, where an ST3.5's
   1.3 mm pitch would engage about 0.17 mm a side. The better thread is also the plate's grounding path.
@@ -236,11 +241,14 @@ edge (only the flanges need the room):
   -LG or -BK.
 - **Assembly order** (fix round 2, I-5; the owner, 2026-12-13: **PCBWay solders J4, J5 and J12**). The board
   arrives with the three connectors soldered, so they cannot be nutted first. The order is:
-  1. Screw the six standoffs to the plate (M3 × 5 countersunk from below) and the plate to its seven posts
+  0. **FL1–FL4 are not fitted yet** (they go in after the board, step 7; re-review 3, I-8).
+  1. Screw the six standoffs to the plate (M3 × 4 countersunk from below) and the plate to its seven posts
      (M3.5 × 8 thread-forming). Take the nuts and washers off J4, J5 and J12.
   2. **First insertion.** Hold the board with its panel edge low and tilted, and pass the BNCs' bayonets and
-     J12's nose into their cut-outs: they stand 10.5 and 3.0 mm ahead of the threads, so they are already in the
-     wall when the board can lie level, and the tilt is still needed. Bring the board level **before any thread
+     J12's nose towards their cut-outs. The bayonets stand 10.5 mm ahead of the threads, so they are already
+     about 8–9 mm into the wall when the board can lie level, and the tilt is still needed for them. J12's nose
+     (3.0 mm) is then only about 0.7 mm in, nominally, and short of the wall face at the roomier corners: it
+     enters level, on its chamfer, as the board slides (re-review 3, N-13). Bring the board level **before any thread
      reaches the wall** (the threads allow about 2°), lay it on the six standoff tops, and slide it straight
      towards the panel wall on them until **J12's flange** touches. J12 touches first at every tolerance corner
      (fix round 3, below). **The slots take up the error the three share** (± 0.6 mm: the box's post-to-wall
@@ -259,7 +267,10 @@ edge (only the flanges need the room):
      stack: it would hold J12 off the wall and open its seal.
   5. **Second insertion**, as step 2: J12 touches first again. J12's nut tight, then each BNC's lock washer
      and nut.
-  6. **Tighten the board's six screws last** (M3 × 4 pan head with its washer).
+  6. **Tighten the board's six screws** (M3 × 4 pan head with its washer), lightly: about 0.3–0.4 N·m [A], since
+     each has as little as 1.44 mm of thread in the aluminium standoff (re-review 3, N-11).
+  7. **FL1–FL4 last**: each screwed into its tapped hole from outside, its inner lead's wire soldered from above,
+     and its housing plugged onto J1 or J3 (I-8, below).
 
   **Why a shim, and not the nut alone.** A nut tightened on a connector whose flange stands off the wall
   does not close the gap: it pulls the connector, so its clamping force passes through the solder joints
@@ -346,11 +357,28 @@ edge (only the flanges need the room):
   (4.5, 4.5) to **(4.5, 6.5)**, and with it the plate's standoff hole under it. Nothing else moved. The R3
   corner, the notches, H2–H6 and the panel row are at the panel side and did not change.
 
-  **FL1–FL4 must sit high.** Each CTS 4400-093LF (catalogue p.22, style 1) stands about 14 mm into the box from
-  the feedthrough wall's inner face (its 11.0 ± 1 lead and part of the 3.0 mm hex and M3 thread). The board's
-  back edge goes 10 mm nearer that wall than its final place, so J1 and J3 pass under them: their height on the
-  wall must clear J1's and J3's tops, and their leads are connected to J1 and J3 after the board is in. Their
-  height is not yet drawn [A].
+  **FL1–FL4 are fitted after the board is in** (re-review 3, I-8; fix round 6). The tilted entry needs room
+  above the feedthrough edge, not only behind it. From the BNCs' bayonet tips at board y 160.8 to the back edge at
+  y 2.0 is 158.8 mm along the board, and the BNC axis stands 6.0 mm above the board's underside, so when the tips
+  first reach the panel wall's 151 mm the board is tilted **about 20°** (158.8 cos θ + 6.0 sin θ = 151 gives
+  20.3°) [C]. Its back edge is then about **71 mm above the floor** and next to the feedthrough wall. Coming down
+  to level, the back strip sweeps the band from the feedthrough wall to **about 12 mm in** (the edge, plus J1's and
+  J3's 10 mm of depth behind it), from **about 16 mm up to about 71 mm** above the floor, and J1's and J3's tops
+  higher still [C]. The HQ011 base wall is 77.5 mm high (the box table's note on M3), so no place on it for
+  FL1–FL4 clears the sweep: they are fitted after the board, which the part allows.
+  - **Each is screwed in from outside.** The 4400-093LF is a bushing part (CTS catalogue p.22, style 1): hex body
+    3.0 long, 4.0 across flats, M3 × 0.5 thread 4.0 long, 11.0 ± 1 and 12.0 ± 1 leads. Its thread goes into the
+    feedthrough wall's tapped M3 hole from outside, hex on the outer face, which bonds its case to the wall
+    [A: the face bare under it]. Inside, about 12.5 ± 1 mm stands in from the inner face (1.5 of thread past the
+    2.5 mm wall and the 11.0 lead), above J1 and J3. The nut and lock washer CTS supplies run onto that 1.5 mm
+    from above with the lid off, if used as a lock [A]; the bond does not need them.
+  - **Then the inner leads are wired.** Each inner lead's wire is soldered to it in place, from above with the lid
+    off (a wire fitted first would turn with the part as it is screwed in, and its JST VH housing would not pass
+    the M3 hole), and its housing plugged onto J1 or J3. The packs' outer leads are wired outside.
+  - **The battery-lead entry is these four parts.** Each pack conductor enters only through its own feedthrough
+    (spec §7.3), so nothing else on the feedthrough wall is fitted before the board. Nothing needs to be fitted
+    before the board: the tapped holes are reached from outside, and the inner leads from above.
+  - The floor posts by that wall (box Y 7.0) are 8 mm tall, below the sweep.
 
   **The board slides on the standoffs' tops.** Its height is held by the threads in the cut-outs, so it cannot
   be lifted over them. No through-hole lead lies in any standoff's 10.8 mm path. H3's and H5's standoffs start

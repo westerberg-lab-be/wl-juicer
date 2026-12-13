@@ -219,7 +219,11 @@ status:
     the overwrite guard take a plain KiCad save. Fix round 5 took the owner's answer to I-6: the
     board is 175 x 138 mm, cut at the feedthrough edge (enclosure.json depth), so with its
     connectors soldered it slides into its cut-outs with at least 0.975 mm to spare at every
-    tolerance corner (floorplan.md Sec.2); ten parts, two fuses and H1 moved with the edge.
+    tolerance corner (floorplan.md Sec.2); ten parts, two fuses and H1 moved with the edge. Fix
+    round 6 (re-review 3): FL1-FL4 are fitted after the board, since its tilted entry (about 20
+    degrees) sweeps the feedthrough wall up to about 71 mm; the countersunk standoff screw is
+    M3 x 4 (unpriced [A]), so the two screws stand 0.94 mm apart with the standoff at 6 -0.1 [A];
+    the priced BOM is EUR 543.07 plus the extra SN74HC74DR.
     Not routed, nothing ordered, nothing built.
   next: >-
     The plate, bracket and shims are quoted, and the owner measures his box (floorplan.md Sec.1.1); a changed figure goes into
