@@ -557,7 +557,6 @@ class Board:
         sheetname: str = "/",
         sheetfile: str | None = None,
         dnp: bool = False,
-        sym_fields: dict[str, str] | None = None,
         board_only: bool = False,
     ) -> None:
         """Place one footprint instance at (x, y), rotated `rot` degrees.
@@ -739,18 +738,6 @@ class Board:
             f'\t\t\t(effects (font (size 1 1) (thickness 0.15)))\n'
             f'\t\t)'
         )
-        # A symbol's own fields beyond KiCad's standard four (Step 9n fix round 1: the index-gate
-        # selects' "Shunt"), so that schematic parity finds them on the footprint as well.
-        for name, val in (sym_fields or {}).items():
-            props += (
-                f'\n\t\t(property "{_escape(name)}" "{_escape(val)}"\n'
-                f'\t\t\t(at 0 0 {prot})\n'
-                f'\t\t\t(layer "F.Fab")\n'
-                f'\t\t\t(hide yes)\n'
-                f'\t\t\t(uuid "{uid()}")\n'
-                f'\t\t\t(effects (font (size 1 1) (thickness 0.15)))\n'
-                f'\t\t)'
-            )
         link = ""
         if sch_path:
             link = (

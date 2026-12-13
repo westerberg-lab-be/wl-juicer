@@ -186,6 +186,19 @@ only in a message as a statement from that session. Step 9l.
 When a citation points at another repository's local, unpushed commit, say so, because the
 hash may move on rebase. Re-pin when the merged hash arrives. Step 9l.
 
+### A test that skips in a worktree hides what it guards
+
+`tests/test_vendored.py` looked for wl-sync at `../wl-sync`, relative to the working directory.
+From a worktree that path names nothing, so the test skipped. Step 9n edited both vendored
+generators in a worktree, and the edits went through six fix rounds of green full suites,
+"1 skipped" each time, until the merge ran the test from the main checkout. The test now finds
+wl-sync from the git common directory, and a negative control shows that a one-byte edit
+fails. The two behaviours moved to `hardware/gen/juicer_refs.py` and `gen_juicer_pcb.Board`.
+R-L92.
+
+**Lesson:** read the skip count. A skip is a test that measured nothing, so find out why,
+and resolve a test's paths from its own file, never from the working directory.
+
 ## Recipes
 
 - **ADI datasheets.** analog.com refuses non-browser downloads. With network access allowed,

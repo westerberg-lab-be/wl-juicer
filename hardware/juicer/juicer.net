@@ -1,7 +1,7 @@
 (export
 	(version "E")
 	(design
-		(source "/Users/jakewesterberg/GitHub/wl-juicer/.claude/worktrees/step9n/hardware/juicer/juicer.kicad_sch")
+		(source "hardware/juicer/juicer.kicad_sch")
 		(date "2026-12-13T16:47:38")
 		(tool "Eeschema 10.0.5")
 		(sheet
