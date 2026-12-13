@@ -389,6 +389,14 @@ third_party:
       on the workstation the firmware was written on (firmware plan ruling F-R29),
       so flash.py's OpenOCD sessions have never run against a probe; the first
       flash is a bring-up step (main plan Task 16). Bench only.
+  - name: build123d
+    where: dws
+    why: >-
+      hardware/gen/gen_juicer_plate.py (Step 9n Part 2, fix round 2) writes the chassis plate's
+      and pump bracket's 3D model, hardware/juicer/plate.step, with it (on OpenCASCADE, which it
+      brings); gen_juicer_pcb.py --apply-box runs that generator, so a box measurement needs it.
+      The drawing, plate.dxf, is written without it, and tests/test_plate.py reads that with its
+      own parser, so the tests do not need it. 0.11.1 is the one it was run with; no constraint.
 # Vendored CMSIS (firmware/vendor/, recorded in firmware/vendor/README.md) installs
 # nothing, so it is not third_party: the headers are copied into this repository.
 

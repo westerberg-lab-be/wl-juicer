@@ -71729,7 +71729,7 @@
 			(uuid "c59b9dd3-04a9-5354-a1dd-dbc947df13a8")
 			(effects (font (size 0.8 0.8) (thickness 0.13)))
 		)
-		(property "Value" "M3.5, no net"
+		(property "Value" "M3 + washer, no net"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -71798,7 +71798,7 @@
 			(uuid "423e964d-7a21-53a6-b87a-4a6ec0d1ea3a")
 			(effects (font (size 0.8 0.8) (thickness 0.13)))
 		)
-		(property "Value" "M3.5, no net"
+		(property "Value" "M3 + washer, no net"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -71867,7 +71867,7 @@
 			(uuid "a915e9dc-018a-542b-b4c2-81527d8452b6")
 			(effects (font (size 0.8 0.8) (thickness 0.13)))
 		)
-		(property "Value" "M3.5, no net"
+		(property "Value" "M3 + washer, no net"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -71936,7 +71936,7 @@
 			(uuid "8a59bc8a-b6b7-5ba9-89c8-34731bfe11a8")
 			(effects (font (size 0.8 0.8) (thickness 0.13)))
 		)
-		(property "Value" "M3.5, no net"
+		(property "Value" "M3 + washer, no net"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -72005,7 +72005,7 @@
 			(uuid "c009a28d-47b5-5e2e-8034-63a3b7187b23")
 			(effects (font (size 0.8 0.8) (thickness 0.13)))
 		)
-		(property "Value" "M3.5, no net"
+		(property "Value" "M3 + washer, no net"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -72074,7 +72074,7 @@
 			(uuid "c20d6f66-614f-5343-8cea-eb5bf387678a")
 			(effects (font (size 0.8 0.8) (thickness 0.13)))
 		)
-		(property "Value" "M3.5, no net"
+		(property "Value" "M3 + washer, no net"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -72162,25 +72162,25 @@
 		(stroke (width 0.2) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "84ebdf77-5663-5a43-bd8f-0d439066d170")
+		(uuid "72baa4a3-558f-5972-ab3f-2413ce988ffa")
 	)
 	(gr_line
 		(start 0 140.5)
 		(end 175 140.5)
 		(stroke (width 0.1) (type default))
 		(layer "Dwgs.User")
-		(uuid "bdd2d71b-c008-5156-93d4-2ef1ed1658fc")
+		(uuid "0730f6e3-c902-59e7-91e3-be81a94f5324")
 	)
-	(gr_text "PANEL WALL, inner face 0.5 mm off the edge: J4, J5, J12, outlet union (HQ011EMS, provisional: floorplan.md Sec.1, M1-M9)"
+	(gr_text "PANEL WALL, inner face 0.5 mm off the edge: J4, J5, J12, outlet union (HQ011EMS, provisional: floorplan.md Sec.1, M1-M10)"
 		(at 47.5 144.0 0)
 		(layer "Dwgs.User")
-		(uuid "298d3e67-f680-59c6-93a3-04960fa423d4")
+		(uuid "2cb028e8-f786-5477-91cd-2c05009a5d5b")
 		(effects (font (size 1.2 1.2) (thickness 0.180)))
 	)
 	(gr_text "FEEDTHROUGH WALL, 10.5 mm off the edge: FL1/FL2 -> J1, FL3/FL4 -> J3 (off-board, tapped M3 into the wall)"
 		(at 87.5 -13.5 0)
 		(layer "Dwgs.User")
-		(uuid "c2e58032-b2c9-5032-9403-0a14a1b2b4b0")
+		(uuid "95c23e9f-8c08-52a7-9ba5-320b2e2e779c")
 		(effects (font (size 1.2 1.2) (thickness 0.180)))
 	)
 	(gr_rect
@@ -72189,7 +72189,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "724f21a7-4571-5d0d-8dc5-9b6241dc5713")
+		(uuid "c1b4fafd-f6fa-59b9-bf09-76df4ccc7d36")
 	)
 	(gr_rect
 		(start 139.6 -6)
@@ -72197,7 +72197,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "ddb2846d-1590-5e1e-b8e7-557f2d771160")
+		(uuid "16544856-229a-5398-b893-5945c433be3c")
 	)
 	(gr_rect
 		(start -42.6 131)
@@ -72205,7 +72205,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "72baa4a3-558f-5972-ab3f-2413ce988ffa")
+		(uuid "8c49b889-2c09-5d0c-a194-0a127b7a4fb3")
 	)
 	(gr_rect
 		(start 139.6 131)
@@ -72213,7 +72213,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "0730f6e3-c902-59e7-91e3-be81a94f5324")
+		(uuid "a1711f59-73b8-5bc4-8469-32f1309ac09c")
 	)
 	(gr_rect
 		(start -66.6 24.4)
@@ -72221,7 +72221,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "2cb028e8-f786-5477-91cd-2c05009a5d5b")
+		(uuid "6ae84cc4-9f27-5738-8168-6e894b5755d4")
 	)
 	(gr_rect
 		(start -66.6 62.5)
@@ -72229,7 +72229,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "95c23e9f-8c08-52a7-9ba5-320b2e2e779c")
+		(uuid "73518bd7-2fd5-5340-996e-072554297226")
 	)
 	(gr_rect
 		(start -66.6 100.6)
@@ -72237,7 +72237,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "c1b4fafd-f6fa-59b9-bf09-76df4ccc7d36")
+		(uuid "b5f20cbe-90bb-5b85-b13a-4b792249ab65")
 	)
 	(gr_rect
 		(start 163.6 24.4)
@@ -72245,7 +72245,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "16544856-229a-5398-b893-5945c433be3c")
+		(uuid "4a2c5ab2-15d0-5407-ab73-f06ccd3c7639")
 	)
 	(gr_rect
 		(start 163.6 62.5)
@@ -72253,7 +72253,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "8c49b889-2c09-5d0c-a194-0a127b7a4fb3")
+		(uuid "5a1392f8-e045-5901-8854-83b25fefa921")
 	)
 	(gr_rect
 		(start 163.6 100.6)
@@ -72261,7 +72261,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "a1711f59-73b8-5bc4-8469-32f1309ac09c")
+		(uuid "b1bb678c-b075-5cb8-acb6-1af6136604df")
 	)
 	(gr_rect
 		(start -75 -10.5)
@@ -72269,7 +72269,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "6ae84cc4-9f27-5738-8168-6e894b5755d4")
+		(uuid "2ef20694-86ac-5efb-95a9-1a81804a1f9b")
 	)
 	(gr_rect
 		(start 167 -10.5)
@@ -72277,7 +72277,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "73518bd7-2fd5-5340-996e-072554297226")
+		(uuid "48b61b05-6433-5899-a587-18bd12ae0d41")
 	)
 	(gr_rect
 		(start -75 130.5)
@@ -72285,7 +72285,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "b5f20cbe-90bb-5b85-b13a-4b792249ab65")
+		(uuid "0c0d90b3-34de-502c-b86a-d868d9ee69f0")
 	)
 	(gr_rect
 		(start 167 130.5)
@@ -72293,18 +72293,18 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "4a2c5ab2-15d0-5407-ab73-f06ccd3c7639")
+		(uuid "4ae3c7a9-3baa-55c7-85bf-3a5137ffacf2")
 	)
 	(gr_text "notch 17.0 x 1.50: flange 15.1 wide, 8.42 to the wall"
 		(at 157.0 141.8 0)
 		(layer "Dwgs.User")
-		(uuid "5a1392f8-e045-5901-8854-83b25fefa921")
+		(uuid "f01f9fd4-a208-518b-a26c-38b419c876d3")
 		(effects (font (size 0.8 0.8) (thickness 0.120)))
 	)
 	(gr_text "notch 17.0 x 1.50: flange 15.1 wide, 8.42 to the wall"
 		(at 131.0 141.8 0)
 		(layer "Dwgs.User")
-		(uuid "b1bb678c-b075-5cb8-acb6-1af6136604df")
+		(uuid "d6d112d7-2a61-5d48-b128-1a629a30870c")
 		(effects (font (size 0.8 0.8) (thickness 0.120)))
 	)
 	(gr_rect
@@ -72313,7 +72313,7 @@
 		(stroke (width 0.15) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "2ef20694-86ac-5efb-95a9-1a81804a1f9b")
+		(uuid "50304921-11c4-59b6-b535-715db3186de2")
 	)
 	(gr_rect
 		(start -62.5 53.5)
@@ -72321,18 +72321,18 @@
 		(stroke (width 0.15) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "48b61b05-6433-5899-a587-18bd12ae0d41")
+		(uuid "8211fc10-7078-5097-b99f-6b360ae891fd")
 	)
 	(gr_text "BOXER 9QX: 50 x 71 high (85 flip-top open) x 79; motor + encoder (J7, J6)"
 		(at -37.5 29.0 0)
 		(layer "Dwgs.User")
-		(uuid "0c0d90b3-34de-502c-b86a-d868d9ee69f0")
+		(uuid "13e1f1bd-f179-5c77-b241-5158072caf0e")
 		(effects (font (size 1.0 1.0) (thickness 0.150)))
 	)
 	(gr_text "head"
 		(at -37.5 68.5 0)
 		(layer "Dwgs.User")
-		(uuid "4ae3c7a9-3baa-55c7-85bf-3a5137ffacf2")
+		(uuid "3bd919fd-b34d-5ccc-b04d-9b95bd2ddf8b")
 		(effects (font (size 1.0 1.0) (thickness 0.150)))
 	)
 	(gr_rect
@@ -72341,7 +72341,7 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "f01f9fd4-a208-518b-a26c-38b419c876d3")
+		(uuid "43cee1b2-d900-566d-8a63-7a511cb3594a")
 	)
 	(gr_rect
 		(start -12.5 62.5)
@@ -72349,12 +72349,12 @@
 		(stroke (width 0.1) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "d6d112d7-2a61-5d48-b128-1a629a30870c")
+		(uuid "26cb9d2c-efe2-5940-ba8d-f002aac0a403")
 	)
 	(gr_text "tube bends, 12 mm"
 		(at -68.5 76.5 0)
 		(layer "Dwgs.User")
-		(uuid "50304921-11c4-59b6-b535-715db3186de2")
+		(uuid "9273b134-8018-58f2-adc3-72a1cddea6b9")
 		(effects (font (size 0.8 0.8) (thickness 0.120)))
 	)
 	(gr_rect
@@ -72363,12 +72363,12 @@
 		(stroke (width 0.15) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "8211fc10-7078-5097-b99f-6b360ae891fd")
+		(uuid "26c9d53b-5c05-5cc6-8d43-5bed09198c1b")
 	)
 	(gr_text "ABD05 slot 35x35x30, 2xM4 on 27 mm (J8)"
 		(at -37.5 107.0 0)
 		(layer "Dwgs.User")
-		(uuid "13e1f1bd-f179-5c77-b241-5158072caf0e")
+		(uuid "753167ea-c9bc-5f32-a934-4f504a5a765c")
 		(effects (font (size 1.0 1.0) (thickness 0.150)))
 	)
 	(gr_rect
@@ -72377,12 +72377,12 @@
 		(stroke (width 0.15) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "3bd919fd-b34d-5ccc-b04d-9b95bd2ddf8b")
+		(uuid "4c677633-62c4-5ad0-8043-71193d163264")
 	)
 	(gr_text "SS union, bonded to wall"
 		(at -37.5 131.0 0)
 		(layer "Dwgs.User")
-		(uuid "43cee1b2-d900-566d-8a63-7a511cb3594a")
+		(uuid "244c1436-01c8-5938-b2c6-0d2124c7b77e")
 		(effects (font (size 1.0 1.0) (thickness 0.150)))
 	)
 	(gr_rect
@@ -72391,7 +72391,7 @@
 		(stroke (width 0.15) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "26cb9d2c-efe2-5940-ba8d-f002aac0a403")
+		(uuid "0f5489b7-3888-5fe7-8a85-db853f501cae")
 	)
 	(gr_rect
 		(start 125 -50.5)
@@ -72399,18 +72399,18 @@
 		(stroke (width 0.15) (type default))
 		(fill none)
 		(layer "Dwgs.User")
-		(uuid "9273b134-8018-58f2-adc3-72a1cddea6b9")
+		(uuid "f430f577-b9ef-576e-bcb6-16cb43001639")
 	)
 	(gr_text "BT1 on S-7000F plate A (outside)"
 		(at 87 -34.5 0)
 		(layer "Dwgs.User")
-		(uuid "26c9d53b-5c05-5cc6-8d43-5bed09198c1b")
+		(uuid "e5647a9b-737e-5ca6-8e3e-62c60a7e56d3")
 		(effects (font (size 1.0 1.0) (thickness 0.150)))
 	)
 	(gr_text "BT2 on S-7000F plate B (outside)"
 		(at 147 -34.5 0)
 		(layer "Dwgs.User")
-		(uuid "753167ea-c9bc-5f32-a934-4f504a5a765c")
+		(uuid "cbcff810-fb97-518b-a3bf-c1a6b22e2f33")
 		(effects (font (size 1.0 1.0) (thickness 0.150)))
 	)
 	(gr_rect
@@ -72419,7 +72419,7 @@
 		(stroke (width 0.12) (type default))
 		(fill none)
 		(layer "F.SilkS")
-		(uuid "4c677633-62c4-5ad0-8043-71193d163264")
+		(uuid "33594bda-d172-5062-82bd-4ef5cc0f2bbb")
 	)
 	(gr_rect
 		(start 157.5 99.5)
@@ -72427,30 +72427,30 @@
 		(stroke (width 0.12) (type default))
 		(fill none)
 		(layer "F.SilkS")
-		(uuid "244c1436-01c8-5938-b2c6-0d2124c7b77e")
+		(uuid "462ba9bb-fa77-5eb9-b4db-5cfc6daa5bfd")
 	)
 	(gr_text "MOTOR J7"
 		(at 10.15 42.25 0)
 		(layer "F.SilkS")
-		(uuid "0f5489b7-3888-5fe7-8a85-db853f501cae")
+		(uuid "ce16e6c3-db77-548e-9daf-1ef4070791d3")
 		(effects (font (size 1.2 1.2) (thickness 0.180)) (justify left))
 	)
 	(gr_text "ABD05 J8"
 		(at 6.45 96.6 0)
 		(layer "F.SilkS")
-		(uuid "f430f577-b9ef-576e-bcb6-16cb43001639")
+		(uuid "0a5ed41c-a43e-55cc-b20a-4208ddf0fb35")
 		(effects (font (size 1.0 1.0) (thickness 0.150)) (justify left))
 	)
 	(gr_text "(not motor)"
 		(at 6.45 98.2 0)
 		(layer "F.SilkS")
-		(uuid "e5647a9b-737e-5ca6-8e3e-62c60a7e56d3")
+		(uuid "85a17e25-f876-56ca-afcf-93f0edecf330")
 		(effects (font (size 1.0 1.0) (thickness 0.150)) (justify left))
 	)
 	(gr_text "TP1 TP2"
 		(at 76.25 63.13799999999999 0)
 		(layer "F.SilkS")
-		(uuid "cbcff810-fb97-518b-a3bf-c1a6b22e2f33")
+		(uuid "4188118f-086f-50d8-8a41-7c6c84899842")
 		(effects (font (size 1.0 1.0) (thickness 0.150)))
 	)
 	(zone
@@ -72642,6 +72642,150 @@
 		(polygon
 			(pts
 				(xy 117.5 114.5) (xy 175 114.5) (xy 175 140) (xy 117.5 140)
+			)
+		)
+	)
+	(zone
+		(net 0)
+		(net_name "")
+		(layers "F.Cu" "In1.Cu" "In2.Cu" "B.Cu")
+		(uuid "84ebdf77-5663-5a43-bd8f-0d439066d170")
+		(name "H1 washer and standoff: no copper (N-4)")
+		(hatch edge 0.5)
+		(connect_pads (clearance 0))
+		(min_thickness 0.254)
+		(filled_areas_thickness no)
+		(keepout
+			(tracks not_allowed)
+			(vias not_allowed)
+			(pads allowed)
+			(copperpour not_allowed)
+			(footprints allowed)
+		)
+		(fill (thermal_gap 0.5) (thermal_bridge_width 0.5))
+		(polygon
+			(pts
+				(xy 0.8 3.9) (xy 0.9261 2.9424) (xy 1.2957 2.05) (xy 1.8837 1.2837) (xy 2.65 0.6957) (xy 3.5424 0.3261) (xy 4.5 0.2) (xy 5.4576 0.3261) (xy 6.35 0.6957) (xy 7.1163 1.2837) (xy 7.7043 2.05) (xy 8.0739 2.9424) (xy 8.2 3.9) (xy 8.2 5.1) (xy 8.0739 6.0576) (xy 7.7043 6.95) (xy 7.1163 7.7163) (xy 6.35 8.3043) (xy 5.4576 8.6739) (xy 4.5 8.8) (xy 3.5424 8.6739) (xy 2.65 8.3043) (xy 1.8837 7.7163) (xy 1.2957 6.95) (xy 0.9261 6.0576) (xy 0.8 5.1)
+			)
+		)
+	)
+	(zone
+		(net 0)
+		(net_name "")
+		(layers "F.Cu" "In1.Cu" "In2.Cu" "B.Cu")
+		(uuid "bdd2d71b-c008-5156-93d4-2ef1ed1658fc")
+		(name "H2 washer and standoff: no copper (N-4)")
+		(hatch edge 0.5)
+		(connect_pads (clearance 0))
+		(min_thickness 0.254)
+		(filled_areas_thickness no)
+		(keepout
+			(tracks not_allowed)
+			(vias not_allowed)
+			(pads allowed)
+			(copperpour not_allowed)
+			(footprints allowed)
+		)
+		(fill (thermal_gap 0.5) (thermal_bridge_width 0.5))
+		(polygon
+			(pts
+				(xy 162.4 26.3) (xy 162.5261 25.3424) (xy 162.8957 24.45) (xy 163.4837 23.6837) (xy 164.25 23.0957) (xy 165.1424 22.7261) (xy 166.1 22.6) (xy 167.0576 22.7261) (xy 167.95 23.0957) (xy 168.7163 23.6837) (xy 169.3043 24.45) (xy 169.6739 25.3424) (xy 169.8 26.3) (xy 169.8 27.5) (xy 169.6739 28.4576) (xy 169.3043 29.35) (xy 168.7163 30.1163) (xy 167.95 30.7043) (xy 167.0576 31.0739) (xy 166.1 31.2) (xy 165.1424 31.0739) (xy 164.25 30.7043) (xy 163.4837 30.1163) (xy 162.8957 29.35) (xy 162.5261 28.4576) (xy 162.4 27.5)
+			)
+		)
+	)
+	(zone
+		(net 0)
+		(net_name "")
+		(layers "F.Cu" "In1.Cu" "In2.Cu" "B.Cu")
+		(uuid "298d3e67-f680-59c6-93a3-04960fa423d4")
+		(name "H3 washer and standoff: no copper (N-4)")
+		(hatch edge 0.5)
+		(connect_pads (clearance 0))
+		(min_thickness 0.254)
+		(filled_areas_thickness no)
+		(keepout
+			(tracks not_allowed)
+			(vias not_allowed)
+			(pads allowed)
+			(copperpour not_allowed)
+			(footprints allowed)
+		)
+		(fill (thermal_gap 0.5) (thermal_bridge_width 0.5))
+		(polygon
+			(pts
+				(xy 0.8 134.9) (xy 0.9261 133.9424) (xy 1.2957 133.05) (xy 1.8837 132.2837) (xy 2.65 131.6957) (xy 3.5424 131.3261) (xy 4.5 131.2) (xy 5.4576 131.3261) (xy 6.35 131.6957) (xy 7.1163 132.2837) (xy 7.7043 133.05) (xy 8.0739 133.9424) (xy 8.2 134.9) (xy 8.2 136.1) (xy 8.0739 137.0576) (xy 7.7043 137.95) (xy 7.1163 138.7163) (xy 6.35 139.3043) (xy 5.4576 139.6739) (xy 4.5 139.8) (xy 3.5424 139.6739) (xy 2.65 139.3043) (xy 1.8837 138.7163) (xy 1.2957 137.95) (xy 0.9261 137.0576) (xy 0.8 136.1)
+			)
+		)
+	)
+	(zone
+		(net 0)
+		(net_name "")
+		(layers "F.Cu" "In1.Cu" "In2.Cu" "B.Cu")
+		(uuid "c2e58032-b2c9-5032-9403-0a14a1b2b4b0")
+		(name "H4 washer and standoff: no copper (N-4)")
+		(hatch edge 0.5)
+		(connect_pads (clearance 0))
+		(min_thickness 0.254)
+		(filled_areas_thickness no)
+		(keepout
+			(tracks not_allowed)
+			(vias not_allowed)
+			(pads allowed)
+			(copperpour not_allowed)
+			(footprints allowed)
+		)
+		(fill (thermal_gap 0.5) (thermal_bridge_width 0.5))
+		(polygon
+			(pts
+				(xy 162.4 64.4) (xy 162.5261 63.4424) (xy 162.8957 62.55) (xy 163.4837 61.7837) (xy 164.25 61.1957) (xy 165.1424 60.8261) (xy 166.1 60.7) (xy 167.0576 60.8261) (xy 167.95 61.1957) (xy 168.7163 61.7837) (xy 169.3043 62.55) (xy 169.6739 63.4424) (xy 169.8 64.4) (xy 169.8 65.6) (xy 169.6739 66.5576) (xy 169.3043 67.45) (xy 168.7163 68.2163) (xy 167.95 68.8043) (xy 167.0576 69.1739) (xy 166.1 69.3) (xy 165.1424 69.1739) (xy 164.25 68.8043) (xy 163.4837 68.2163) (xy 162.8957 67.45) (xy 162.5261 66.5576) (xy 162.4 65.6)
+			)
+		)
+	)
+	(zone
+		(net 0)
+		(net_name "")
+		(layers "F.Cu" "In1.Cu" "In2.Cu" "B.Cu")
+		(uuid "724f21a7-4571-5d0d-8dc5-9b6241dc5713")
+		(name "H5 washer and standoff: no copper (N-4)")
+		(hatch edge 0.5)
+		(connect_pads (clearance 0))
+		(min_thickness 0.254)
+		(filled_areas_thickness no)
+		(keepout
+			(tracks not_allowed)
+			(vias not_allowed)
+			(pads allowed)
+			(copperpour not_allowed)
+			(footprints allowed)
+		)
+		(fill (thermal_gap 0.5) (thermal_bridge_width 0.5))
+		(polygon
+			(pts
+				(xy 166.3 134.4) (xy 166.4261 133.4424) (xy 166.7957 132.55) (xy 167.3837 131.7837) (xy 168.15 131.1957) (xy 169.0424 130.8261) (xy 170 130.7) (xy 170.9576 130.8261) (xy 171.85 131.1957) (xy 172.6163 131.7837) (xy 173.2043 132.55) (xy 173.5739 133.4424) (xy 173.7 134.4) (xy 173.7 135.6) (xy 173.5739 136.5576) (xy 173.2043 137.45) (xy 172.6163 138.2163) (xy 171.85 138.8043) (xy 170.9576 139.1739) (xy 170 139.3) (xy 169.0424 139.1739) (xy 168.15 138.8043) (xy 167.3837 138.2163) (xy 166.7957 137.45) (xy 166.4261 136.5576) (xy 166.3 135.6)
+			)
+		)
+	)
+	(zone
+		(net 0)
+		(net_name "")
+		(layers "F.Cu" "In1.Cu" "In2.Cu" "B.Cu")
+		(uuid "ddb2846d-1590-5e1e-b8e7-557f2d771160")
+		(name "H6 washer and standoff: no copper (N-4)")
+		(hatch edge 0.5)
+		(connect_pads (clearance 0))
+		(min_thickness 0.254)
+		(filled_areas_thickness no)
+		(keepout
+			(tracks not_allowed)
+			(vias not_allowed)
+			(pads allowed)
+			(copperpour not_allowed)
+			(footprints allowed)
+		)
+		(fill (thermal_gap 0.5) (thermal_bridge_width 0.5))
+		(polygon
+			(pts
+				(xy 162.4 102.5) (xy 162.5261 101.5424) (xy 162.8957 100.65) (xy 163.4837 99.8837) (xy 164.25 99.2957) (xy 165.1424 98.9261) (xy 166.1 98.8) (xy 167.0576 98.9261) (xy 167.95 99.2957) (xy 168.7163 99.8837) (xy 169.3043 100.65) (xy 169.6739 101.5424) (xy 169.8 102.5) (xy 169.8 103.7) (xy 169.6739 104.6576) (xy 169.3043 105.55) (xy 168.7163 106.3163) (xy 167.95 106.9043) (xy 167.0576 107.2739) (xy 166.1 107.4) (xy 165.1424 107.2739) (xy 164.25 106.9043) (xy 163.4837 106.3163) (xy 162.8957 105.55) (xy 162.5261 104.6576) (xy 162.4 103.7)
 			)
 		)
 	)

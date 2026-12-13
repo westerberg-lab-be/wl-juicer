@@ -42,7 +42,9 @@ so every figure taken from the box's walls and posts is PROVISIONAL until the ow
 box. They live in ONE table, hardware/juicer/enclosure.json, which tests/test_placement.py reads
 too; walls() derives from it the panel row's places (J4, J5, J12 seat on the wall), H2/H4/H6 (on the
 right wall's posts) and the rounded corner (the box's R3), and the notches follow the BNCs' own
-places. floorplan.md Sec.1.1 lists the measurements and how each goes into the table.
+places. floorplan.md Sec.1.1 lists the measurements and how each goes into the table. The chassis
+plate and pump bracket (gen_juicer_plate.py: plate.dxf, plate.step) are drawn from the same table
+and walls(), and --apply-box rewrites them with the board (fix round 2).
 
 THE PLACEMENT IS FROZEN (Step 9n Part 2; fix round 1, review I-1 and I-2). The annealer and the packer
 move parts whenever they run, which would undo the owner's work. So every part's place -- x, y,
@@ -55,7 +57,9 @@ made for, and a plain run places every part from that file and nothing else:
                                                                 writes ONLY the file, never the board
     python3 hardware/gen/gen_juicer_pcb.py --apply-box          take a changed enclosure.json in:
                                                                 moves the panel row, the notches and
-                                                                the holes, nothing else; no placer
+                                                                the holes, nothing else; no placer;
+                                                                refuses a panel gap outside 0.2-1.2;
+                                                                rewrites plate.dxf and plate.step
     python3 hardware/gen/gen_juicer_pcb.py --refreeze           run the placer again (re-anneals
                                                                 every part; before hand work only)
     ... --force                                                 overwrite a board carrying work this
@@ -63,7 +67,8 @@ made for, and a plain run places every part from that file and nothing else:
 
 A plain run refuses if the box table has changed since the freeze (use --apply-box), if a part is
 frozen on the back (this generator writes front-side parts only), or if the board on disk carries
-tracks, vias, zones or hand moves it did not make. tests/test_placement.py::test_no_frozen_part_has_moved
+tracks, vias, zones, graphics or hand moves (of parts, holes or fiducials) it did not make; --refreeze
+also counts the frozen places it would discard (fix round 2, N-1). tests/test_placement.py::test_no_frozen_part_has_moved
 fails if a part on the board is moved, turned, flipped or missing against the file. Once the owner
 starts routing, the board is edited in KiCad only and this generator is not run on it again.
 """
@@ -582,6 +587,16 @@ def rect(x0, y0, x1, y1):
     return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
 
+def screw_keepout(hx: float, hy: float, steps: int = 12) -> list[tuple[float, float]]:
+    """The stadium a washer of radius SCREW_KEEPOUT_R covers, swept +-SLOT_FLOAT in y."""
+    r = SCREW_KEEPOUT_R
+    top = [(hx + r * math.cos(math.pi + math.pi * i / steps), hy - SLOT_FLOAT + r * math.sin(math.pi + math.pi * i / steps))
+           for i in range(steps + 1)]
+    bot = [(hx + r * math.cos(math.pi * i / steps), hy + SLOT_FLOAT + r * math.sin(math.pi * i / steps))
+           for i in range(steps + 1)]
+    return [(round(x, 4), round(y, 4)) for x, y in top + bot]
+
+
 def segment(board: K.Board, a, b, width: float, layer: str, net: str) -> str:
     code = board.net_code(net)
     return (f'\t(segment\n\t\t(start {K._fmt(a[0])} {K._fmt(a[1])})\n'
@@ -593,29 +608,37 @@ def segment(board: K.Board, a, b, width: float, layer: str, net: str) -> str:
 # The placement.
 # ---------------------------------------------------------------------------------------------
 TO220 = ("Q8", "Q9", "Q10", "Q11", "Q15", "Q16", "Q17", "Q18")
-# Mounting holes (Step 9n Part 2; fix round 1, review I-3), for M3.5. The board stands on 6 mm
-# standoffs on the chassis plate, which is screwed to the box's posts (an assumption [A]: the
-# mounting is the owner's, Task 14; floorplan.md Sec.1.2 sets out the options). Where a post lies
-# under the board -- the three on the right-hand short wall -- the hole is on the post's axis
-# (walls()), so that one M3.5 screw can take board, standoff, plate and post: DERIVED FROM THE BOX,
-# and provisional with it. H1 and H3 are over the plate only (no post is under the left 140 mm: the
-# pump bay is); H5 is over the corner post at box (247, 146), 1.5 mm off its axis, so it needs a
-# tapped plate hole or a blind standoff (review 1, M-2). The panel-wall post at X = 217.1 falls
-# between J5's loop and J4 at (142.1, 133.5), on the cable side, and the feedthrough-wall posts
-# fall off the board (y = -3.5): no hole is put on them.
-# EVERY HOLE IS A SLOT IN Y, 3.7 x 4.9 mm: +-0.6 mm of float for an M3.5, so the board can follow
-# the three panel connectors to their seats on the wall (the BNC's seat is 8.42 +-0.4 from its pin,
-# and nothing measures the parts). All six float, or the round ones would pin the board. Assembly
-# order: nut J4, J5 and J12 to the wall, solder them, then tighten the board's screws last
-# (floorplan.md Sec.2).
+# Mounting holes (Step 9n Part 2; fix rounds 1 and 2). The owner's mounting (2026-12-13, option A):
+# a 2 mm aluminium plate on the box's ten floor posts, the board on six 6 mm M3 female-female
+# standoffs (Keystone 24431) on it, each held to the plate by an M3 countersunk screw from below,
+# and the board held to them by an M3 pan-head screw over an ISO 7089 washer (7.0 mm across). The
+# plate is drawn by gen_juicer_plate.py from the same box table. Where a post lies under the board
+# -- the three on the right-hand short wall -- the hole is on the post's axis (walls()), so the
+# standoff stands straight over the post and its load goes into it: DERIVED FROM THE BOX, and
+# provisional with it. H1, H3 and H5 stand on the plate only; H5 is over the corner post at box
+# (247, 146), 2.06 mm off its axis, where the plate's countersunk screw lies flush on the post.
+# EVERY HOLE IS A SLOT IN Y, 3.7 x 4.9 mm: the M3 screw has +-0.95 mm in it, but the washer's keep-out
+# allows +-0.6, and +-0.6 is the float the floorplan counts on. The slot stays sized for M3.5 so that
+# PCBWay's routed fallback (3.9 x 5.1, +-0.2) still passes an M3 (fix round 2, N-3). The slots take up
+# the error J4, J5 and J12 share; each connector's own difference is taken at its nut (floorplan.md
+# Sec.2, the assembly order, fix round 2, I-5). No hole has a net or plating: the plate and the
+# standoffs are at the box's potential, and GND may meet it only at the single point (spec Sec.7.2),
+# so a keep-out on every copper layer clears the washer's swept face and the standoff's (N-4).
 MOUNT_HOLES = WALLS["holes"]
 MOUNT_HOLE_FP = ("wl-juicer", "MountingHole_3.7x4.9mm_SlotY")
-SCREW_HEAD_R = 3.5                      # M3.5 pan head, 7.0 mm across (ISO 7045 / DIN 7985)
+SCREW_HEAD_R = 3.5                      # the M3 screw's ISO 7089 washer, 7.0 mm across (an M3.5 pan head is the same)
 SLOT_FLOAT = 0.6                        # +-, in y
 # The head's keep-clear box: 0.3 mm round it across the slot, 0.2 along it at the ends of its travel
 # (the placer adds its own 0.25 courtyard clearance to both). 0.2 keeps D7, frozen 0.48 mm from
 # H6's swept head, where the placer put it before the holes were slotted.
 MOUNT_HOLE_KEEP = (SCREW_HEAD_R + 0.3, SCREW_HEAD_R + SLOT_FLOAT + 0.2)
+# The copper keep-out round each hole (fix round 2, N-4): the washer swept +-0.6 along the slot, and
+# 0.2 round it, on every copper layer. The standoff's face (5 mm hex, 5.8 across corners) is inside it.
+SCREW_KEEPOUT_R = SCREW_HEAD_R + 0.2
+# --apply-box's limits on the panel-wall gap (fix round 2, N-2): at least 0.2; at most 1.2, beyond
+# which J12 stands too far from its wall and the notch bottom (wall - 2.0) nears the edge.
+PANEL_GAP_MIN, PANEL_GAP_MAX = 0.2, 1.2
+NOTCH_MIN_DEPTH = 0.3
 # Three global fiducials on F.Cu for PCBWay's assembled board (kicad-happy:kicad FD-001: an SMT
 # line wants three, non-collinear, near the corners). 1 mm copper, 2 mm mask opening.
 FIDUCIALS = {"FID1": (W - 4.5, 12.0), "FID2": (4.5, H - 12.0), "FID3": (100.0, H - 4.0)}
@@ -1303,9 +1326,15 @@ def apply_box(comps: dict, frozen: dict, E: dict) -> dict:
                       f"{sorted(extra)}): settle that first")
     w = walls(E)
     trouble = []
-    if w["panel_gap"] < 0.2:
-        trouble.append(f"the board edge is {w['panel_gap']} mm from the panel wall (at least 0.2): "
+    if w["panel_gap"] < PANEL_GAP_MIN:
+        trouble.append(f"the board edge is {w['panel_gap']} mm from the panel wall (at least {PANEL_GAP_MIN}): "
                        f"change board_origin, which moves the board on its posts")
+    if w["panel_gap"] > PANEL_GAP_MAX:
+        trouble.append(f"the board edge would be {w['panel_gap']} mm from the panel wall (at most "
+                       f"{PANEL_GAP_MAX}): change board_origin, which moves the board on its posts, "
+                       f"towards the wall")
+    if H - (w["wall_y"] - BNC_SHOULDER_Y + NOTCH_FROM_PIN) < NOTCH_MIN_DEPTH:
+        trouble.append(f"the notches would be under {NOTCH_MIN_DEPTH} mm deep")
     if w["right_gap"] < 0.5:
         trouble.append(f"the board's right edge is {w['right_gap']} mm from the short wall (at least 0.5)")
     parts.update(panel_row(E, parts))
@@ -1357,12 +1386,57 @@ def _seg_key(block: str):
     return (tuple(pts), layer[1] if layer else "")
 
 
-def foreign_work(old_text: str, frozen: dict, comps: dict, new_zone_names: set[str]) -> list[str]:
+GRAPHICS = ("gr_line", "gr_rect", "gr_circle", "gr_arc", "gr_poly", "gr_curve", "gr_text",
+            "gr_text_box", "dimension", "image", "group", "target")
+
+
+def _graphics(text: str) -> dict[str, list[str]]:
+    """Board-level graphics by layer, uuid stripped (a group's members are listed by uuid)."""
+    out: dict[str, list[str]] = {}
+    for tag in GRAPHICS:
+        for blk in _blocks(text, tag):
+            layer = re.search(r'\(layer "([^"]+)"', blk)
+            out.setdefault(layer[1] if layer else "", []).append(re.sub(r'\(uuid "[^"]*"\)', "", blk))
+    return out
+
+
+def foreign_work(old_text: str, frozen: dict, comps: dict, new_zone_names: set[str],
+                 new_text: str | None = None) -> list[str]:
     """What a regeneration would destroy on the board file `old_text` that this generator did not
     write (review 1, I-1): tracks other than the two tie tracks it draws for the frozen placement,
     any via, any zone it does not write or any filled zone, and any part that stands elsewhere
-    than the frozen file says (a hand move not yet taken in with --freeze-from-board)."""
+    than the frozen file says (a hand move not yet taken in with --freeze-from-board). Fix round 2,
+    N-1: also a mounting hole or fiducial moved, turned, flipped or deleted against where the
+    generator puts it for the frozen file's box table, and graphics it did not draw -- compared
+    with `new_text`, the board about to be written: an outline other than its one polygon, and on
+    every other layer any item beyond its own (on Dwgs.User, whose text follows the box, by count)."""
     lost = []
+    want = {**walls(frozen["enclosure"])["holes"], **FIDUCIALS}
+    seen = {}
+    for r, x, y, rot, side, _ in _footprints(old_text):
+        if r in want:
+            seen[r] = (x, y, rot, side)
+    off = sorted(r for r in want if r not in seen or _differs((*want[r], 0.0, "F"), seen[r]))
+    if off:
+        lost.append(f"holes or fiducials moved, flipped or deleted by hand: {', '.join(off)}")
+    if new_text is not None:
+        old_g, new_g = _graphics(old_text), _graphics(new_text)
+        extra = 0
+        for layer, items in old_g.items():
+            mine = new_g.get(layer, [])
+            if layer == "Edge.Cuts":
+                extra += max(0, len(items) - 1) + sum(1 for i in items if not i.lstrip("\t").startswith("(gr_poly"))
+            elif layer == "Dwgs.User":
+                extra += max(0, len(items) - len(mine))
+            else:
+                pool = list(mine)
+                for i in items:
+                    if i in pool:
+                        pool.remove(i)
+                    else:
+                        extra += 1
+        if extra:
+            lost.append(f"{extra} graphic items this generator did not draw (silkscreen, outline or other)")
     P, _ = place_frozen(comps, {r: v for r, v in frozen["parts"].items() if r in comps})
     own = {_seg_key(f"(segment (start {a[0]} {a[1]}) (end {b[0]} {b[1]}) (layer \"F.Cu\"))")
            for a, b in tie_tracks(P).values()}
@@ -1432,7 +1506,7 @@ def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Pl
         board.place("Fiducial", "Fiducial_1mm_Mask2mm", name, "Fiducial", fx, fy, 0,
                     board_only=True, ref_at=(fx, fy + 2.6 if fy < H / 2 else fy - 2.6))
     for name, (hx, hy) in MOUNT_HOLES.items():
-        board.place(*MOUNT_HOLE_FP, name, "M3.5, no net", hx, hy, 0,
+        board.place(*MOUNT_HOLE_FP, name, "M3 + washer, no net", hx, hy, 0,
                     board_only=True, ref_at=(hx, hy + 4.6 if hy < H / 2 else hy - 4.6))
     board.edge_poly(outline([P.at[j][:2] for j in ("J4", "J5")]))
     extra = []
@@ -1476,6 +1550,10 @@ def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Pl
     # forbids nothing; juicer.kicad_dru's rule keeps every other net's copper out of it, live.
     zones.append(rule_area(CABLE_AREA, rect(CABLE_X0, GAP_Y, W, H), COPPER,
                            tracks=True, vias=True, pour=True))
+    # Under each mounting screw's washer and its standoff's face: no copper on any layer (N-4).
+    for name, (hx, hy) in MOUNT_HOLES.items():
+        zones.append(rule_area(f"{name} washer and standoff: no copper (N-4)",
+                               screw_keepout(hx, hy), COPPER))
     board.zones_text.extend(zones)
     board.graphics_text.extend(extra)
     _documentation(board, P, notes)
@@ -1491,7 +1569,7 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
     board.drawing_rect(xl, yt, xr, yb, L, 0.2)
     board.drawing_line(0, WALL_Y, W, WALL_Y, L, 0.1)            # panel wall's inner face
     board.silk_text(f"PANEL WALL, inner face {WALL_GAP} mm off the edge: J4, J5, J12, outlet union "
-                    f"(HQ011EMS, provisional: floorplan.md Sec.1, M1-M9)", W / 2 - 40, H + 4, 1.2, layer=L)
+                    f"(HQ011EMS, provisional: floorplan.md Sec.1, M1-M10)", W / 2 - 40, H + 4, 1.2, layer=L)
     board.silk_text(f"FEEDTHROUGH WALL, {-yt:.1f} mm off the edge: FL1/FL2 -> J1, FL3/FL4 -> J3 "
                     f"(off-board, tapped M3 into the wall)", W / 2, yt - 3, 1.2, layer=L)
     # The box's floor posts (8 mm tall; the chassis plate stands on them).
@@ -1523,7 +1601,7 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
     ax, ay = box_to_board(20.0, 100.0)
     board.drawing_rect(ax, ay, ax + 35.0, ay + 35.0, L)                  # ABD05 35 x 35 envelope
     board.silk_text("ABD05 slot 35x35x30, 2xM4 on 27 mm (J8)", ax + 17.5, ay + 17.5, 1.0, layer=L)
-    ux, uy = box_to_board(31.5, 151.0)
+    ux, uy = box_to_board(31.5, E["panel_face_y"])
     board.drawing_rect(ux, uy - 7.5, ux + 12.0, uy + E["wall"], L)       # SS union at the panel
     board.silk_text("SS union, bonded to wall", ux + 6.0, uy - 9.5, 1.0, layer=L)
     board.drawing_rect(60, yt - 40, 115, yt - 8, L)                       # NP-F plate A, outside
@@ -1606,13 +1684,13 @@ DRU = """(version 1)
 """
 
 
-def write_board(board: K.Board, frozen_before: dict, force: bool) -> None:
+def write_board(board: K.Board, frozen_before: dict, force: bool, discarded: tuple = ()) -> None:
     """Write juicer.kicad_pcb, unless the board there carries work this generator did not make.
     `frozen_before` is the frozen placement the board on disk was made from."""
     text = with_descriptions(board.render(), read_descriptions())
     if OUT.exists():
         names = {m[1] for m in re.finditer(r'\(name "([^"]*)"\)', "\n".join(board.zones_text))}
-        lost = foreign_work(OUT.read_text(), frozen_before, read_netlist(), names)
+        lost = foreign_work(OUT.read_text(), frozen_before, read_netlist(), names, text) + list(discarded)
         if lost and not force:
             raise Refused(f"refusing to overwrite {OUT.name}: it carries work this generator did not "
                           f"make, which a regeneration would delete -- {'; '.join(lost)}. Once routing "
@@ -1647,9 +1725,22 @@ def main(argv: list[str] | None = None) -> None:
         board, P, notes = build("frozen", frozen)
         write_board(board, before, force)
         write_frozen(frozen["parts"], ENCLOSURE, "--apply-box")
+        # The chassis plate is drawn from the same table (fix round 2): it follows the box too.
+        import gen_juicer_plate
+        gen_juicer_plate.write_all(ENCLOSURE)
     elif modes == ["--refreeze"]:
         board, P, notes = build("place")
-        write_board(board, before, force)
+        # What the placer discards of the frozen file (fix round 2, N-1): every part it places
+        # elsewhere, and every flip it puts back on the front.
+        gone = [r for r, v in before["parts"].items() if r in P.at and _differs(v, (*P.at[r], "F"))]
+        flips = [r for r, v in before["parts"].items() if v[3] == "B"]
+        discarded = ()
+        if gone:
+            discarded = (f"frozen places the placer discards: {len(gone)} parts"
+                         + (f", {len(flips)} of them flipped to the back ({', '.join(sorted(flips, key=_ref_key))})"
+                            if flips else "") + f" ({', '.join(sorted(gone, key=_ref_key)[:12])}"
+                         + (", ..." if len(gone) > 12 else "") + ")",)
+        write_board(board, before, force, discarded)
         write_frozen({r: (*v, "F") for r, v in P.at.items()}, ENCLOSURE, "--refreeze")
     else:
         board, P, notes = build("frozen", before)

@@ -402,6 +402,39 @@ NOT_ON_SCHEMATIC = [
      "versions. Its own shielded gasket is the lid seal (design-review BL-14): the Parker 77-12-3648-02400 "
      "the lock carried is 3.81 mm wide and does not fit the 2.8 mm groove. Board on 6 mm standoffs on a "
      "2 mm plate on the box's posts (floorplan.md Sec.1)"),
+    # The owner's mounting, option A (2026-12-13; floorplan.md Sec.1.2, Step 9n Part 2 fix round 2):
+    # plate and bracket drawn by gen_juicer_plate.py (hardware/juicer/plate.dxf, plate.step).
+    (1, "Chassis plate, aluminium 2 mm, bare or chromate Class 3 (conductive), cut to drawing",
+     "Mechanical", "to drawing", "plate.dxf (PLATE)", "sheet-metal shop", "cut to drawing, unpriced [A]",
+     "hardware/juicer/plate.dxf, layers PLATE*; on the box's ten floor posts, screwed to seven. Provisional "
+     "with the box: gen_juicer_pcb.py --apply-box redraws it. Not anodised, not painted: it bonds the pump "
+     "and the standoffs to the box"),
+    (1, "Pump bracket, aluminium 2 mm, same finish, cut and bent to drawing", "Mechanical", "to drawing",
+     "plate.dxf (BRACKET)", "sheet-metal shop", "cut and bent to drawing, unpriced [A]",
+     "carries the 9QX by Boxer's panel cut-out (9802.7[X]0); flat pattern at K 0.33, inner R2 [A]"),
+    (6, "Hex standoff, M3, 6 mm, female-female, aluminium, Iridite", "Mechanical", "Keystone", "24431", DK,
+     "36-24431-ND", "the board on the plate, under H1-H6 (owner, 2026-12-13); 5 mm hex; EUR 0.56 each"),
+    (6, "Screw M3 x 6, countersunk, Pozi, A2 stainless (DIN 965)", "Mechanical", "TR Fastenings",
+     "M36 KRA2MCS100-", "Farnell", "1420421",
+     "up through the plate into each standoff; pack of 100, EUR 7.54 the pack"),
+    (6, "Screw M3 x 6, pan head, Pozi, A2 stainless (ISO 7045)", "Mechanical", "TR Fastenings",
+     "M36 PRA2MCS100-", "Farnell", "1420032",
+     "the board onto the standoffs, through the slots; pack of 100, EUR 8.44 the pack"),
+    (6, "Washer M3, form A, 7.0 mm, A2 stainless (ISO 7089)", "Mechanical", "Duratool",
+     "M3 STAINLESS FORM A", "Farnell", "1377551",
+     "under each board screw: its 7.0 mm is the keep-out the board clears (floorplan.md Sec.1); "
+     "pack of 100, EUR 2.17 the pack"),
+    (7, "Screw ST3.5 x 9.5, pan head, self-tapping, zinc-plated steel", "Mechanical", "Wurth Elektronik",
+     "70995ST33", "Farnell", "3757967",
+     "the plate to seven floor posts (3.2 x 8 mm holes, 'accept M3.5 grounding screw', Gainta HQ011); "
+     "EUR 0.0768 each"),
+    (2, "Screw M3 x 8, countersunk, A2 stainless", "Mechanical", "TR Fastenings", "TR00008225-000",
+     "Farnell", "4156269", "the bracket's foot to the plate; pack of 100, EUR 7.65 the pack"),
+    (3, "Screw M3 x 10, pan head, Pozi, A2 stainless (ISO 7045)", "Mechanical", "TR Fastenings",
+     "M310 PRA2MCS100-", "Farnell", "1420034",
+     "the 9QX to its bracket (Boxer: head 6.0 across, 5.0 high at most); pack of 100, EUR 6.72 the pack"),
+    (5, "Nut M3, nylon insert, A2 stainless", "Mechanical", "TR Fastenings", "M3- N5A2-S100-", "Farnell",
+     "1420440", "the bracket's foot (2) and the pump (3); pack of 100, EUR 8.06 the pack"),
     (2, "NP-F battery plate", "Mechanical", "SWIT", "S-7000F", "retailer", "S-7000F",
      "R-L56; off the box (spec §7.3)"),
     (1, "Vent filter, 0.2 µm PTFE, hydrophobic", "Mechanical", "Foxx Life Sciences", "25H-1621-OEM",

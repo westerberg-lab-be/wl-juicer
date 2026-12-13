@@ -72,9 +72,11 @@ SURGE_RETURN_MAX = 10.0                  # M-3: D2/D3 GND pad to J1/J3 GND pin
 # global so that a test can check a board made from another table against that table.
 ENCLOSURE_FILE = REPO_ROOT / "hardware" / "juicer" / "enclosure.json"
 ENC = json.loads(ENCLOSURE_FILE.read_text())["table"]
-SCREW_HEAD_R = 3.5                       # M3.5 pan head, 7.0 across (ISO 7045 / DIN 7985)
+SCREW_HEAD_R = 3.5                       # the M3 screw's ISO 7089 washer, 7.0 across (an M3.5 pan head too)
 SLOT_FLOAT_MIN = 0.6                     # review 1, I-3: each hole lets its screw move +-0.6 in y
-SCREW_D = 3.5
+SCREW_D = 3.0                            # M3 into the Keystone 24431 standoffs (owner, 2026-12-13, option A)
+SLOT_X_LOOSE_MAX = 0.9                   # 3.9 mm across, PCBWay's routed fallback (fix round 2, N-3), still holds
+SCREW_KEEPOUT_MARGIN = 0.2               # fix round 2, N-4: no copper within the swept washer and 0.2 round it
 CORNER_CLEAR = 0.5                       # this draft's: a board corner inside the box's radius by this
 BNC_SHOULDER = 8.42                      # VBM511-1502: centre pin to the flange's front face, printed
 BNC_FLANGE_REAR_MIN = 6.92               # centre pin to the flange's rear face, worst case (7.12 - 0.2)
@@ -792,9 +794,9 @@ def check_holes_float_to_the_seat(b: Board) -> list[str]:
         for p in f.pads:
             x0, y0, x1, y1 = bbox(p.poly)
             if (y1 - y0) - SCREW_D < 2 * SLOT_FLOAT_MIN - 1e-6:
-                out.append(f"{f.ref}: {y1 - y0:.2f} mm along y, an M3.5 floats "
+                out.append(f"{f.ref}: {y1 - y0:.2f} mm along y, an M3 floats "
                            f"+-{((y1 - y0) - SCREW_D) / 2:.2f}")
-            if (x1 - x0) - SCREW_D > 0.4 + 1e-6:
+            if (x1 - x0) - SCREW_D > SLOT_X_LOOSE_MAX + 1e-6:
                 out.append(f"{f.ref}: {x1 - x0:.2f} mm across, loose in x")
         sweep = (f.x - SCREW_HEAD_R, f.y - SCREW_HEAD_R - SLOT_FLOAT_MIN,
                  f.x + SCREW_HEAD_R, f.y + SCREW_HEAD_R + SLOT_FLOAT_MIN)
@@ -802,7 +804,30 @@ def check_holes_float_to_the_seat(b: Board) -> list[str]:
             if g is f or not g.crtyd or is_hole(g):
                 continue
             if bbox_gap(g.crtyd, sweep) == 0.0:
-                out.append(f"{f.ref}: the M3.5 head, along its slot, lands on {g.ref}")
+                out.append(f"{f.ref}: the washer, along its slot, lands on {g.ref}")
+    return out
+
+
+def check_no_copper_under_the_screws(b: Board) -> list[str]:
+    """Fix round 2, N-4: the washer under each board screw, swept +-0.6 along its slot, and the
+    standoff's face under the hole touch the board's copper nowhere. The holes have no net: the
+    screws, standoffs and plate are at the box's potential, which GND may meet only at the single
+    point (spec Sec.7.2). So each hole has a rule area on every copper layer forbidding tracks,
+    vias and pour over the swept washer and SCREW_KEEPOUT_MARGIN round it."""
+    out = []
+    r = SCREW_HEAD_R + SCREW_KEEPOUT_MARGIN - 0.05          # the polygon's chords sag 0.03
+    for f in b.fps.values():
+        if not is_hole(f):
+            continue
+        if any(p.net for p in f.pads):
+            out.append(f"{f.ref} has a net")
+        ring = [(f.x + r * math.cos(a * math.pi / 18), f.y + dy + r * math.sin(a * math.pi / 18))
+                for a in range(36) for dy in (-SLOT_FLOAT_MIN, SLOT_FLOAT_MIN)]
+        ok = [z for z in b.zones if set(COPPER) <= z.layers
+              and all(z.keepout.get(k) == "not_allowed" for k in ("tracks", "vias", "copperpour"))
+              and all(inside(q, z.pts) for q in ring)]
+        if not ok:
+            out.append(f"{f.ref}: no copper keep-out on every layer under its swept washer")
     return out
 
 
@@ -1725,6 +1750,7 @@ CHECKS = [
     check_holes_on_the_posts,
     check_holes_float_to_the_seat,
     check_board_clears_the_box_corners,
+    check_no_copper_under_the_screws,
 ]
 
 
@@ -2005,6 +2031,7 @@ def _breakers():
         (check_holes_float_to_the_seat, round_holes),
         (check_holes_float_to_the_seat, to("D7", 164.975, 97.5)),      # into H6's swept head
         (check_board_clears_the_box_corners, square_corner),
+        (check_no_copper_under_the_screws, lambda t: without_zone(t, "H3 washer")),
         (check_tie_tracks, nt1_far),
         (check_tie_tracks, no_tie_track),
         (check_coupler_gap, gnd_via_in_gap),
@@ -2380,13 +2407,26 @@ def test_apply_box_moves_the_panel_row_notches_and_holes_together(tmp_path, monk
     monkeypatch.setitem(globals(), "ENC", table)
     assert check_holes_on_the_posts(again) == []
     assert check_holes_on_the_posts(after)                         # the old holes are off the posts
+    # The plate follows (fix round 2): its standoff holes under the moved slots, its post holes on
+    # the moved posts; the committed plate no longer fits the measured box.
+    from tests.test_plate import plate_faults
+    juicer = root / "hardware" / "juicer"
+    assert plate_faults((juicer / "plate.dxf").read_text(), pcb.read_text(), table) == []
+    assert plate_faults((REPO_ROOT / "hardware" / "juicer" / "plate.dxf").read_text(), pcb.read_text(), table)
 
 
-def test_apply_box_refuses_a_wall_the_board_no_longer_fits(tmp_path):
+@pytest.mark.parametrize("dy, says", [(-0.4, "(at least 0.2)"), (+0.8, "(at most 1.2)")])
+def test_apply_box_refuses_a_wall_the_board_no_longer_fits(tmp_path, dy, says):
+    """Review 1, I-2, and fix round 2, N-2: --apply-box refuses a panel wall closer than 0.2 mm to
+    the board's edge, or further than 1.2 (at +1.5 the notches would open into tabs), and writes
+    nothing."""
     root = _scratch(tmp_path)
-    _edit_table(root, lambda E: E.__setitem__("panel_face_y", E["panel_face_y"] - 0.4))
+    pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
+    before = pcb.read_text()
+    _edit_table(root, lambda E: E.__setitem__("panel_face_y", E["panel_face_y"] + dy))
     r = _run(root, "--apply-box")
-    assert r.returncode != 0 and "from the panel wall" in r.stderr, r.stderr
+    assert r.returncode != 0 and says in r.stderr, r.stderr
+    assert pcb.read_text() == before
 
 
 def test_freeze_from_board_takes_moves_turns_and_flips_and_leaves_the_board(tmp_path):
@@ -2435,3 +2475,35 @@ def test_the_generator_will_not_overwrite_hand_work(tmp_path):
     r = _run(root, "--force")
     assert r.returncode == 0 and "LOST" in r.stdout and "1 vias" in r.stdout and "1 track segments" in r.stdout, r.stdout
     assert pcb.read_text() == base
+
+
+def test_the_guard_sees_holes_fiducials_and_graphics(tmp_path):
+    """Fix round 2, N-1. A mounting hole or fiducial moved by hand, a silkscreen line and an extra
+    Edge.Cuts line are all work this generator did not make: a plain run refuses and names them."""
+    root = _scratch(tmp_path)
+    pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
+    base = pcb.read_text()
+    b = parse(base)
+    line = ('\t(gr_line\n\t\t(start 60 60)\n\t\t(end 70 60)\n\t\t(stroke\n\t\t\t(width 0.12)\n'
+            '\t\t\t(type solid)\n\t\t)\n\t\t(layer "{}")\n\t\t(uuid "00000000-0000-0000-0000-00000000beef")\n\t)\n')
+    cases = {"H1": moved(base, "H1", b.fps["H1"].x + 0.5, b.fps["H1"].y),
+             "FID3": moved(base, "FID3", b.fps["FID3"].x, b.fps["FID3"].y - 0.5),
+             "graphic items": base[:base.rindex(")")] + line.format("F.SilkS") + ")\n",
+             "graphic items ": base[:base.rindex(")")] + line.format("Edge.Cuts") + ")\n"}
+    for says, text in cases.items():
+        pcb.write_text(text)
+        r = _run(root)
+        assert r.returncode != 0 and says.strip() in r.stderr, (says, r.stderr)
+        assert pcb.read_text() == text
+
+
+def test_refreeze_says_what_it_discards(tmp_path):
+    """Fix round 2, N-1. --refreeze puts every part where the placer puts it, so it discards the
+    frozen file's hand places and flips; it refuses without --force and names them."""
+    root = _scratch(tmp_path)
+    f = root / "hardware" / "juicer" / "placement-frozen.json"
+    d = json.loads(f.read_text())
+    d["parts"]["R92"][3] = "B"
+    f.write_text(json.dumps(d))
+    r = _run(root, "--refreeze")
+    assert r.returncode != 0 and "discards: 1 parts, 1 of them flipped to the back (R92)" in r.stderr, r.stderr
