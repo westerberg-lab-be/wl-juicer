@@ -4,14 +4,14 @@ Line,References,Qty,Schematic value,Footprint,Placement,DNP,Manufacturer,MPN,Sup
 3,C3,1,100nF C0G/NP0 50V,Capacitor_SMD:C_1206_3216Metric,PCBWay SMT,No,Murata,GRM31C5C1H104JA01L,DigiKey,490-6505-1-ND,"C3, VBAT HF. No 100 nF C0G 50 V exists in 0603 at DigiKey; footprint moved to 1206 at Task 11"
 4,C4 C9 C30,3,10nF | 10nF 50V X7R,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM188R71H103KA37D,DigiKey,490-4778-1-ND,50 V X7R
 5,C5 C10 C15 C19,4,10uF,Capacitor_SMD:C_0805_2012Metric,PCBWay SMT,No,Murata,GRM21BR61E106KA73L,DigiKey,490-5523-1-ND,"25 V X5R: C5, C10 and C15 sit on VBAT/LDO3_IN (TH-001)"
-6,C6 C8 C11 C13 C16 C18 C20 C21 C23 C24 C25 C26 C27 C28 C29 C31 C32 C35 C36 C37 C38 C39 C40 C44 C45 C46 C47 C49 C50 C51 C52 C53 C54 C55 C56 C57 C58 C59 C61 C62 C63 C64 C65 C66 C67 C68 C69 C70 C71 C72 C73 C74 C75 C76 C77 C78 C79 C81 C82 C83 C85 C88 C90 C92 C94 C95 C96 C97 C99 C100 C101 C103,72,100nF | 100nF 16V X7R | 100nF X7R 50V | 100nF 50V X7R | 100nF X7R,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM188R71H104KA57D,DigiKey,490-4779-1-ND,"50 V X7R; meets every 100 nF value on the sheets (16 V, 50 V, X7R)"
+6,C6 C8 C11 C13 C16 C18 C20 C21 C23 C24 C25 C26 C27 C28 C29 C31 C32 C35 C36 C37 C38 C39 C40 C44 C45 C46 C47 C49 C50 C51 C52 C53 C54 C55 C56 C57 C58 C59 C61 C62 C63 C64 C65 C66 C67 C68 C69 C70 C71 C72 C73 C74 C75 C76 C77 C78 C79 C81 C82 C83 C85 C88 C90 C92 C94 C95 C96 C97 C99 C100 C101 C103 C201 C202 C206,75,100nF | 100nF 16V X7R | 100nF X7R 50V | 100nF 50V X7R | 100nF X7R,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM188R71H104KA57D,DigiKey,490-4779-1-ND,"50 V X7R; meets every 100 nF value on the sheets (16 V, 50 V, X7R)"
 7,C14 C60 C93 C102,4,1uF 16V X7R | 1uF,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM188R71C105KA64D,DigiKey,490-5241-1-ND,16 V X7R
 8,C22,1,10nF,Capacitor_SMD:C_1206_3216Metric,PCBWay SMT,No,KEMET,C1206C103KDRACTU,DigiKey,399-C1206C103KDRACTUCT-ND,"C22, the GND-CHASSIS bond: 1 kV X7R for an ESD hit on the lid (design-review BL-36)"
-9,C33 C34,2,27pF,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,KEMET,C0603C270J5GACTU,DigiKey,399-C0603C270J5GACTUCT-ND,"Y1 load caps, C0G, sized at Task 11 to the ABL-4.096MHZ-B2's CL = 18 pF"
-10,C41 C42 C48 C104 C105,5,1nF,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM1885C1H102JA16D,DigiKey,490-4768-1-ND,"C0G: 74HC123 timing, and the PRIME/PURGE lead filters"
+9,C33 C34 C203 C204 C205,5,27pF,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,KEMET,C0603C270J5GACTU,DigiKey,399-C0603C270J5GACTUCT-ND,"Y1 load caps, C0G, for the crystal's CL = 18 pF; and the encoder input filters C203-C205 (Step 9n fix round 1)"
+10,C41 C42 C48 C104 C105 C207,6,1nF,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM1885C1H102JA16D,DigiKey,490-4768-1-ND,"C0G: 74HC123 timing, the PRIME/PURGE lead filters, and GL's RC (C207)"
 11,C43,1,220nF,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM188R71E224KA55D,DigiKey,490-4935-1-ND,"25 V X7R, 74HC123 timing"
 12,C80,1,270nF X7R,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM188R71C274KA37D,DigiKey,490-16405-1-ND,"16 V X7R, hold RC (R-L55)"
-13,C86 C89,2,470pF,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM1885C1H471JA16D,DigiKey,490-4965-1-ND,"C0G, op-amp compensation"
+13,C86 C89,2,1.5nF C0G,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,KEMET,C0603C152J5GACTU,DigiKey,399-C0603C152J5GACTUCT-ND,"C0G 5 %, op-amp compensation (Step 9n)"
 14,C91,1,470nF X7R,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM188R71C474KA55D,DigiKey,490-4775-1-ND,"16 V X7R, VREF"
 15,C98,1,1uF,Capacitor_SMD:C_1206_3216Metric,PCBWay SMT,No,KEMET,C1206C105K3RACTU,DigiKey,399-C1206C105K3RACTUCT-ND,"C98, 25 V X7R"
 16,D1,1,PTVS5V0S1UR,Diode_SMD:Nexperia_CFP3_SOD-123W,PCBWay SMT,No,Nexperia,"PTVS5V0S1UR,115",DigiKey,1727-5229-1-ND,"sensor-rail TVS, R-L79 (replaces the discontinued PTVS5V0Z1USK): VRWM 5.0 V, VBR 6.40 V min, VCL 9.2 V at 43.5 A (Nexperia PTVSxS1UR Rev. 3, Table 9)"
@@ -20,15 +20,15 @@ Line,References,Qty,Schematic value,Footprint,Placement,DNP,Manufacturer,MPN,Sup
 19,D6,1,Health check (momentary only),LED_SMD:LED_0603_1608Metric,PCBWay SMT,No,Lite-On,LTST-C191KGKT,DigiKey,160-1446-1-ND,"green, health-check LED"
 20,D9,1,1N4148W,Diode_SMD:D_SOD-123,PCBWay SMT,No,Diodes Incorporated,1N4148W-7-F,DigiKey,1N4148W-FDICT-ND,HOLD fast turn-off
 21,D10,1,"BAT54C,215",Package_TO_SOT_SMD:SOT-23,PCBWay SMT,No,Nexperia,"BAT54C,215",DigiKey,1727-2902-1-ND,J12 reverse-cable guard
-22,D11 D12,2,TPD2E1B06DRLR,Package_TO_SOT_SMD:SOT-563,PCBWay SMT,No,Texas Instruments,TPD2E1B06DRLR,DigiKey,296-37298-1-ND,status link (J12) and PRIME/PURGE leads (J13) ESD
+22,D11 D12 D201 D202,4,TPD2E1B06DRLR,Package_TO_SOT_SMD:SOT-563,PCBWay SMT,No,Texas Instruments,TPD2E1B06DRLR,DigiKey,296-37298-1-ND,"status link (J12), PRIME/PURGE leads (J13) and encoder (J6, Step 9n fix round 1) ESD"
 23,F1,1,"150mA hold, Vmax>=15V (1206 PPTC class, MPN BOM-locked later)",Fuse:Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder,PCBWay SMT,No,Bel Fuse,0ZCJ0016FF2E,DigiKey,5923-0ZCJ0016FF2ECT-ND,"F1: 160 mA hold, 48 V max, 1206; one of the ledger's named candidates (Vmax >= 15 V). The schematic value still says 'MPN BOM-locked later'"
 24,F2 F3,2,"0297003.WXNV (MINI 297, 3A)",Fuse:Fuseholder_Blade_Mini_Keystone_3568,PCBWay THT,No,Keystone Electronics,3568,DigiKey,36-3568-ND,holder only; the 0297003.WXNV fuse inserts are a separate line
 25,FB1 FB2,2,"600R@100MHz (0603, general EMI)",Inductor_SMD:L_0603_1608Metric,PCBWay SMT,No,Murata,BLM18KG601SN1D,DigiKey,490-5258-1-ND,none
 26,FL1 FL2 FL3 FL4,4,"4400-093LF (10nF, 10A)",none (off-board),Off-board,No,CTS (Tusonix),4400-093LF,DigiKey,410-1164-ND,"OFF-BOARD, bought separately: wall feedthroughs (R-L58)"
-27,HS1 HS2,2,531002B02500G,Heatsink:Heatsink_AAVID_Extruded_531002B02500G_34.9x12.7mm_H25.4mm,Hand-fit at build,No,Boyd,531002B02500G,DigiKey,HS351-ND,"one per IRF510 (R-L57). HAND-FIT with Q12/Q19, not by PCBWay: the IRF510's tab is its drain and must be insulated from the heatsink (design-review BL-26)"
+27,HS1 HS2,2,531102B02500G,Heatsink:Heatsink_AAVID_Extruded_531102B02500G_34.9x12.7mm_H38.1mm,Hand-fit at build,No,Boyd,531102B02500G,DigiKey,HS352-ND,"38.1 mm tall, 10.4 C/W (Step 9n), one per IRL510 (R-L57). HAND-FIT with Q12/Q19, not by PCBWay: the IRL510's tab is its drain and must be insulated from the heatsink (design-review BL-26)"
 28,J1 J3,2,Pack A in (from FL1/FL2; NP-F plate A) | Pack B in (from FL3/FL4; NP-F plate B),Connector_JST:JST_VH_B2P-VH_1x02_P3.96mm_Vertical,PCBWay THT,No,JST,B2P-VH,DigiKey,455-1639-ND,pack inputs; mate VHR-2N
-29,J4 J5,2,"Reward in (BNC, from wl-sync J6) | Witness out (BNC, to wl-sync J5B)",wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead,PCBWay THT,No,Amphenol RF,112487,DigiKey,ACX1969-ND,"right-angle bulkhead, metal body, nut to the wall (owner, 2026-12-12). Never 112412: its threaded housing is plastic. Drawing Rev B removed the nut and washer from the part; DigiKey's photo shows them. Confirm they ship, or add 1/2-28 UNEF hardware"
-30,J6,1,Encoder_5W,wl-juicer:Encoder_5W_Keyed,PCBWay THT,No,JST,B5B-PH-K-S,DigiKey,455-1707-ND,encoder; mate PHR-5 (Task 11 land)
+29,J4 J5,2,"Reward in (BNC, from wl-sync J6) | Witness out (BNC, to wl-sync J5B)",wl-juicer:BNC_Cinch_VBM511-1502_RightAngle_Bulkhead,PCBWay THT,No,Cinch Connectivity Solutions,VBM511-1502,DigiKey,2111-VBM511-1502-ND,"right-angle bulkhead, zinc-alloy shell, nut to the wall (owner, 2026-12-13; Amphenol RF 112487 before). Hex nut and lock washer are items 5 and 4 of the maker's parts list (drawing issue 6), so they should come with the part: check on receipt. Panel hole 12.8 mm with flats 11.2 apart"
+30,J6,1,Encoder_5W,wl-juicer:Encoder_5W_Keyed,PCBWay THT,No,JST,B5B-PH-K-S,DigiKey,455-1707-ND,encoder; mate PHR-5 on the pump's own encoder leads
 31,J7,1,PumpMotor_4W,wl-juicer:PumpMotor_4W_Keyed,PCBWay THT,No,JST,B4B-XH-A,DigiKey,455-B4B-XH-A-ND,motor; mate XHP-4 (Task 11 land)
 32,J8,1,ABD05_Pigtail_5W,wl-juicer:ABD05_Pigtail_5W_Keyed,PCBWay THT,No,JST,B5B-XH-A,DigiKey,455-B5B-XH-A-ND,"ABD05 slot; fitted, sensor not (spec §6.4)"
 33,J9 J10,2,FLOAT_SW | BYPASS_JP,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,PCBWay THT,No,Würth Elektronik,61300211121,DigiKey,732-5315-ND,"J9 float switch, J10 bypass link"
@@ -36,89 +36,107 @@ Line,References,Qty,Schematic value,Footprint,Placement,DNP,Manufacturer,MPN,Sup
 35,J12,1,M8S-03PMMR-SF8001,Connector_Amphenol:Amphenol_M8S-03PMMR-SF8001,PCBWay THT,No,Amphenol LTW,M8S-03PMMR-SF8001,DigiKey,1754-M8S-03PMMR-SF8001-ND,status link (part-selection §11.3)
 36,J13,1,PRIME/PURGE panel leads,Connector_Molex:Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical,PCBWay THT,No,Molex,0430450413,DigiKey,WM2649-ND,"J13; Micro-Fit 3.0 2x2, gold (dry-circuit contacts); mate 0430250400"
 37,J14,1,Power switch panel leads,Connector_Molex:Molex_Micro-Fit_3.0_43650-0315_1x03_P3.00mm_Vertical,PCBWay THT,No,Molex,0436500316,DigiKey,WM1923-ND,"J14; Micro-Fit 3.0 1x3, gold (dry-circuit contacts); mate 0436450300"
-38,Q1 Q2 Q5,3,SIRA01DP-T1-GE3,Package_SO:PowerPAK_SO-8_Single,PCBWay SMT,No,Vishay Siliconix,SIRA01DP-T1-GE3,DigiKey,SIRA01DP-T1-GE3CT-ND,R-L67
-39,Q3,1,AO3401A,Package_TO_SOT_SMD:SOT-23,PCBWay SMT,No,Alpha & Omega Semiconductor,AO3401A,DigiKey,785-1001-1-ND,none
-40,Q4 Q6 Q7 Q13 Q14,5,2N3904,Package_TO_SOT_THT:TO-92,PCBWay THT,No,onsemi,2N3904BU,DigiKey,2N3904FS-ND,"TO-92 bulk, straight leads"
-41,Q8 Q9 Q15 Q16,4,IRF9540N,Package_TO_SOT_THT:TO-220-3_Vertical,PCBWay THT,No,Infineon,IRF9540NPBF,DigiKey,IRF9540NPBF-ND,none
-42,Q10 Q11 Q17 Q18,4,IRLZ44N,Package_TO_SOT_THT:TO-220-3_Vertical,PCBWay THT,No,Infineon,IRLZ44NPBF,DigiKey,IRLZ44NPBF-ND,none
-43,Q12 Q19,2,IRF510PBF,Package_TO_SOT_THT:TO-220-3_Vertical,Hand-fit at build,No,Vishay Siliconix,IRF510PBF,DigiKey,IRF510PBF-ND,"pass devices. HAND-FIT with HS1/HS2: Sil-Pad, shoulder washer, screw and nut are the hand-fit lines below (design-review BL-26)"
-44,Q20,1,2N7002-7-F,Package_TO_SOT_SMD:SOT-23,PCBWay SMT,No,Diodes Incorporated,2N7002-7-F,DigiKey,2N7002-FDICT-ND,HOLD switch
-45,R1 R2 R26 R27 R28 R29 R30 R31 R32 R33 R34 R35 R36 R37 R38 R39 R40 R41 R51 R52 R61 R63 R65 R66 R67 R68 R70 R72 R74 R76 R77 R78 R79 R81 R83 R91 R92 R93 R106 R108 R110 R114 R119,43,10k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1002V,DigiKey,P10.0KHCT-ND,1 %
-46,R3,1,12.7k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1272V,DigiKey,P12.7KHCT-ND,1 %
-47,R4 R6,2,4.02k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF4021V,DigiKey,P4.02KHCT-ND,1 %
-48,R5,1,6.98k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF6981V,DigiKey,P6.98KHCT-ND,1 %
-49,R7 R8 R14 R19 R20 R21 R45 R47 R48 R49 R50 R54 R55 R56 R57 R60 R98 R99 R100 R101 R102 R103 R120,23,100k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1003V,DigiKey,P100KHCT-ND,1 %
-50,R9,1,3.36k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Vishay Dale,TNPW06033K36BEEA,DigiKey,541-TNPW06033K36BEEACT-ND,"R9; 0.1 % 25 ppm thin film, same series as R10 so the TCRs track. Panasonic ERA-3AEB3361V is not listed at DigiKey"
-51,R10,1,1.07k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Vishay Dale,TNPW06031K07BEEA,DigiKey,541-TNPW06031K07BEEACT-ND,"R10; 0.1 % 25 ppm, same series as R9"
-52,R11 R90 R97 R105,4,47k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF4702V,DigiKey,P47.0KHCT-ND,1 %
-53,R12 R95,2,10k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERA-3AEB103V,DigiKey,P10KDBCT-ND,"VBAT string, 0.1 % (part-selection §10.5)"
-54,R13,1,1M,Resistor_SMD:R_1206_3216Metric,PCBWay SMT,No,Bourns,CHV1206-FX-1004ELF,DigiKey,CHV1206-FX-1004ELFCT-ND,"R13, across C22 (the GND-CHASSIS bond): sees ~225 V for ms in an ESD event. CHV series REV. 03/21 p.1: 800 V max working, 1600 V overload; 500 V at 1 Mohm by sqrt(PR). Owner ruling at Task 11 sign-off; design-review BL-37"
-55,R15 R16 R24 R59 R88 R111 R112 R113 R115 R116,10,1k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1001V,DigiKey,P1.00KHCT-ND,1 %
-56,R17 R23 R71 R82,4,100 1% | 100 | 100R,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1000V,DigiKey,P100HCT-ND,1 %; includes R17 (R-L68)
-57,R18,1,3.6k 1%,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF3601V,DigiKey,P3.60KHCT-ND,"R18, 1 % (R-L68)"
-58,R22 R84 R85 R117 R118,5,470 | 470R | 470R 1%,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF4700V,DigiKey,P470HCT-ND,1 %
-59,R25 R87,2,10M,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,YAGEO,RC0603FR-0710ML,DigiKey,311-10.0MHRCT-ND,1 %
-60,R42 R43 R46,3,22k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF2202V,DigiKey,P22.0KHCT-ND,1 %
-61,R44,1,510k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF5103V,DigiKey,P510KHCT-ND,1 %
-62,R53,1,330,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF3300V,DigiKey,P330HCT-ND,1 %
-63,R58,1,820k 1%,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF8203V,DigiKey,P820KHCT-ND,"R58, hold RC, 1 % (R-L55)"
-64,R62 R64 R73 R75,4,4.7k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF4701V,DigiKey,P4.70KHCT-ND,1 %
-65,R69 R80,2,0.33R 1%,Resistor_SMD:R_1206_3216Metric,PCBWay SMT,No,Panasonic,ERJ-8BQFR33V,DigiKey,P17627CT-ND,"current sense, 1 %, 1/2 W"
-66,R86,1,1M,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1004V,DigiKey,P1.00MHCT-ND,1 %
-67,R89 R96 R104,3,33k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF3302V,DigiKey,P33.0KHCT-ND,1 %
-68,R94,1,20k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERA-3AEB203V,DigiKey,P20KDBCT-ND,"VBAT string, 0.1 % (part-selection §10.5)"
-69,R107 R109,2,20k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF2002V,DigiKey,P20.0KHCT-ND,1 %
-70,SW1,1,"Power switch (panel toggle, SPDT)",none (off-board),Off-board,No,E-Switch,100SP1T1B1M1REH,DigiKey,EG2351-ND,"SW1, OFF-BOARD, on the panel: SPDT toggle, gold contacts (dry circuit), epoxy seal, 1/4-40 bushing. Insulate its lugs"
-71,SW2 SW3,2,DIP preset bits 0-7 | DIP preset bits 8-15,Button_Switch_THT:SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm,PCBWay THT,No,CTS,206-8ST,DigiKey,CT2068ST-ND,preset DIP switches
-72,SW4 SW5 SW6,3,"PRIME (momentary, forward) | PURGE (momentary, reverse) | Health check (momentary, press-to-light)",Button_Switch_THT:SW_PUSH_6mm,PCBWay THT,No,Omron (Aratas),B3F-1000,DigiKey,SW400-ND,6 mm tact
-73,SW7,1,B3F-1002-G,Button_Switch_THT:SW_PUSH_6mm_H4.3mm,PCBWay THT,No,Omron (Aratas),B3F-1002-G,DigiKey,SW787-ND,tube-reset (part-selection §11.6)
-74,SW8 SW9,2,"PRIME panel switch (momentary, forward) | PURGE panel switch (momentary, reverse)",none (off-board),Off-board,No,APEM,ISR3SAD200,DigiKey,679-1094-ND,"SW8 PRIME, SW9 PURGE, OFF-BOARD, on the panel: momentary NO, gold contacts, plastic body, 13.60 mm cut-out with a flat (12.90 mm), IP67. Insulate the terminals"
-75,TP1,1,5000,TestPoint:TestPoint_Keystone_5000-5004_Miniature,PCBWay THT,No,Keystone Electronics,5000,DigiKey,36-5000-ND,TP1 (part-selection §14.3)
-76,TP2,1,5001,TestPoint:TestPoint_Keystone_5000-5004_Miniature,PCBWay THT,No,Keystone Electronics,5001,DigiKey,36-5001-ND,TP2
-77,TVS1 TVS2,2,CDSOD323-T08L,Diode_SMD:D_SOD-323,PCBWay SMT,No,Bourns,CDSOD323-T08L,DigiKey,CDSOD323-T08LCT-ND,R-L64
-78,U1 U2 U3,3,TPS7A4501KTT,Package_TO_SOT_SMD:TO-263-5_TabPin3,PCBWay SMT,No,Texas Instruments,TPS7A4501KTTR,DigiKey,296-24782-1-ND,none
-79,U4 U5,2,LTC4414IMS8#TRPBF,wl-juicer:MSOP-8_3x3mm_P0.65mm_ADI-MS8,PCBWay SMT,No,Analog Devices,LTC4414IMS8#TRPBF,DigiKey,LTC4414IMS8#TRPBFCT-ND,R-L75
-80,U6 U9,2,"TLP291(GB,E)",Package_SO:SOIC-4_4.55x2.6mm_P1.27mm,PCBWay SMT,No,Toshiba,"TLP291(GB,SE",DigiKey,TLP291(GBSE-ND,"rank GB (R-L60); the (SE orderable code. The schematic value keeps (GB,E)"
-81,U7 U30,2,SN74HCT14D,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HCT14DR,DigiKey,296-14864-1-ND,SN74HCT14D (tube) is Obsolete
-82,U8,1,SN74HC157N,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC157DR,DigiKey,296-14836-1-ND,SOIC; the schematic value's N suffix is TI's DIP code
-83,U10,1,74HC4060,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC4060D,653",DigiKey,1727-6333-1-ND,none
-84,U11 U12 U13 U14 U15 U21 U22 U43 U44,9,74HC193,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC193D,653",DigiKey,1727-5947-1-ND,the timed model's source
-85,U16 U17 U20,3,"74HC123D,653",Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC123D,653",DigiKey,1727-2778-1-ND,the timed model's source
-86,U18 U25 U26,3,SN74HC08N,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC08DR,DigiKey,296-1191-1-ND,the timed model's source; value's N is TI's DIP code
-87,U19 U29 U39 U41 U47,5,74HC00,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC00D,653",DigiKey,1727-2773-1-ND,the timed model's source
-88,U23 U24,2,74HC165,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC165D,653",DigiKey,1727-2788-1-ND,none
-89,U27 U28 U42,3,SN74HC32N,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC32DR,DigiKey,296-1199-1-ND,the timed model's source; value's N is TI's DIP code
-90,U31 U52,2,74HC86,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC86D,653",DigiKey,1727-2827-1-ND,the timed model's source
-91,U32 U33 U34 U35 U38 U45 U46 U48 U49,9,74HC74,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC74DR,Newark,33AH4877,"fixed by R-L47/R-L49/R-L50, Newark per R-L49. DigiKey stock 0 on 2026-12-08 (26-week lead); Newark 847. No alternates: CD74HC74 is the part R-L47 rejected"
-92,U36,1,SN74HC27N,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC27DR,DigiKey,296-14848-1-ND,the timed model's source; value's N is TI's DIP code
-93,U37 U40,2,SN74HC20N,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC20DR,DigiKey,296-8263-1-ND,the timed model's source; value's N is TI's DIP code
-94,U50,1,SN74LVC3G34DCTR,Package_SO:SSOP-8_2.95x2.8mm_P0.65mm,PCBWay SMT,No,Texas Instruments,SN74LVC3G34DCTR,DigiKey,296-13285-1-ND,none
-95,U51,1,74HC191,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC191DR,DigiKey,296-14841-1-ND,none
-96,U53,1,LM2904,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,PCBWay SMT,No,onsemi,LM2904DR2G,DigiKey,LM2904DR2GOSCT-ND,footprint added at Task 11 (it had none). Bare 'LM2904DR' is ambiguous at DigiKey (Rohm's is Not For New Designs)
-97,U54 U55,2,74HCT04,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HCT04DR,DigiKey,296-1205-1-ND,footprint added at Task 11 (it had none)
-98,U56,1,STM32G030C8Tx,Package_QFP:LQFP-48_7x7mm_P0.5mm,PCBWay SMT,No,STMicroelectronics,STM32G030C8T6,DigiKey,497-19772-ND,"DS12991 Rev 6. DigiKey stock 0 on 2026-12-08 (52-week lead); Farnell 1,378, Newark 1,648, LCSC 44,656 (procurement-check §2.1)"
-99,U57,1,ISO7710DWR,Package_SO:SOIC-16W_7.5x10.3mm_P1.27mm,PCBWay SMT,No,Texas Instruments,ISO7710DWR,DigiKey,296-45340-1-ND,part-selection §11.1
-100,Y1,1,4.096MHz,Crystal:Crystal_HC49-4H_Vertical,PCBWay THT,No,Abracon,ABL-4.096MHZ-B2,DigiKey,535-9058-ND,"HC-49/US, CL 18 pF"
-101,--,2,"Fuse, MINI 297, 3 A",none (not on schematic),Hand-fit at build,No,Littelfuse,0297003.WXNV,DigiKey,F987-ND,inserts for F2/F3's holders (R-L58)
-102,--,1,"Shunt, 2.54 mm",none (not on schematic),Hand-fit at build,No,Würth Elektronik,60900213421,DigiKey,732-2678-ND,"J10 bypass link, set on the first build (spec §6.4)"
-103,--,2,"Sil-Pad 900S, TO-220",none (not on schematic),Hand-fit at build,No,Bergquist (Henkel),SP900S-0.009-00-54,DigiKey,BER175-ND,IRF510 to HS1/HS2 (spec §5). Spec §13 priced the -104 sheet; -54 is the TO-220 cut
-104,--,2,"Shoulder washer, #4 nylon",none (not on schematic),Hand-fit at build,No,Keystone Electronics,3049,DigiKey,36-3049-ND,IRF510 tab is its drain (spec §5)
-105,--,2,"Machine screw, #4-40 x 3/8 in, pan Phillips, stainless",none (not on schematic),Hand-fit at build,No,Keystone Electronics,9901,DigiKey,36-9901-ND,"IRF510 to HS1/HS2, through the 3049 washer (design-review BL-26)"
-106,--,2,"Hex nut, #4-40, steel",none (not on schematic),Hand-fit at build,No,Keystone Electronics,4694,DigiKey,36-4694-ND,for the 9901 screws
-107,--,2,Housing VH 2-way,none (not on schematic),Harness,No,JST,VHR-2N,DigiKey,455-VHR-2N-ND,pack leads to J1/J3
-108,--,4,"Contact VH, 18-22 AWG",none (not on schematic),Harness,No,JST,SVH-21T-P1.1,DigiKey,455-1133-100-ND,for VHR-2N. DigiKey strip of 100
-109,--,1,Housing XH 4-way,none (not on schematic),Harness,No,JST,XHP-4,DigiKey,455-2267-ND,motor leads to J7
-110,--,4,"Contact XH, 22-28 AWG",none (not on schematic),Harness,No,JST,SXH-001T-P0.6,DigiKey,455-1135-100-ND,"motor's 26 AWG leads (Same Sky NEMA11-AMT112S rev 1.03 p.5). DigiKey strip of 100, 0 in stock on 2026-12-08 (the reel, 455-1135TR-ND, MOQ 8000, is stocked)"
-111,--,1,Housing PH 5-way,none (not on schematic),Harness,No,JST,PHR-5,DigiKey,455-1163-ND,encoder cable to J6
-112,--,5,"Contact PH, 24-30 AWG",none (not on schematic),Harness,No,JST,SPH-002T-P0.5S,DigiKey,455-1127-100-ND,"on AMT-17C-1-036's stripped end: GND 4, +5V 6, B+ 8, A+ 10, Z+ 12. DigiKey strip of 100"
-113,--,1,Housing Micro-Fit 2x2,none (not on schematic),Harness,No,Molex,0430250400,DigiKey,WM1784-ND,PRIME and PURGE leads to J13
-114,--,1,Housing Micro-Fit 1x3,none (not on schematic),Harness,No,Molex,0436450300,DigiKey,WM1846-ND,power switch leads to J14
-115,--,7,"Contact Micro-Fit, 20-24 AWG, gold",none (not on schematic),Harness,No,Molex,0430300008,DigiKey,WM2773-ND,for both Micro-Fit housings; gold to match the headers
-116,--,1,"Encoder cable, FI-W17S to free leads, 36 in",none (not on schematic),Harness,No,Same Sky,AMT-17C-1-036,DigiKey,102-3373-ND,the motor's AMT112S encoder end (drawing 977-7012R rev E)
-117,--,1,"Status cable, M8 3-pin female to free leads, 1 m",none (not on schematic),Harness,No,Amphenol LTW,M8S-03BFFM-SL7D01,DigiKey,1754-M8S-03BFFM-SL7D01-ND,part-selection §11.5; length is the floorplan's to set
-118,--,1,Stepper motor with AMT112S encoder,none (not on schematic),Mechanical,No,Same Sky,NEMA11-13-01D-AMT112S,DigiKey,102-4705-ND,0.67 A/phase (part-selection §3.1)
-119,--,2,"Clip-on ferrite, 6.6 mm bore",none (not on schematic),Mechanical,No,Fair-Rite,0443164251,DigiKey,1934-1359-ND,one per coax (spec §7.5); fits RG-58's 4.95 mm
-120,--,1,"Conductive lid gasket, fabric over foam, 24 in",none (not on schematic),Mechanical,No,Parker Chomerics,77-12-3648-02400,DigiKey,1944-77-12-3648-02400-ND,"spec §7.5. Profile and length set by the enclosure, which is not chosen (design-review BL-14)"
-121,--,2,NP-F battery plate,none (not on schematic),Mechanical,No,SWIT,S-7000F,retailer,S-7000F,R-L56; off the box (spec §7.3)
-122,--,1,"Vent filter, 0.2 µm PTFE, hydrophobic",none (not on schematic),Mechanical,No,Foxx Life Sciences,25H-1621-OEM,Foxx Life Sciences,25H-1621-OEM,reservoir vent (part-selection §5.3)
-123,--,2,"Barb union, 316 stainless, for 1.6 mm ID tube",none (not on schematic),Mechanical,No,not chosen,no MPN yet,McMaster-Carr or Nordson MEDICAL,no part number yet,spec §7.2 bonded drains; SKU not extracted (part-selection §5.5; design-review BL-15)
+38,J201 J202,2,IDX_SEL_A | IDX_SEL_B,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,PCBWay THT,No,Würth Elektronik,61300311121,DigiKey,732-5316-ND,"index-gate selects (Step 9n fix round 1): one shunt each, parked on pin 1 = bypass"
+39,Q1 Q2 Q5,3,SIRA01DP-T1-GE3,Package_SO:PowerPAK_SO-8_Single,PCBWay SMT,No,Vishay Siliconix,SIRA01DP-T1-GE3,DigiKey,SIRA01DP-T1-GE3CT-ND,R-L67
+40,Q3,1,AO3401A,Package_TO_SOT_SMD:SOT-23,PCBWay SMT,No,Alpha & Omega Semiconductor,AO3401A,DigiKey,785-1001-1-ND,none
+41,Q4 Q6 Q7 Q13 Q14,5,2N3904,Package_TO_SOT_THT:TO-92,PCBWay THT,No,onsemi,2N3904BU,DigiKey,2N3904FS-ND,"TO-92 bulk, straight leads"
+42,Q8 Q9 Q15 Q16,4,IRF9540N,Package_TO_SOT_THT:TO-220-3_Vertical,PCBWay THT,No,Infineon,IRF9540NPBF,DigiKey,IRF9540NPBF-ND,none
+43,Q10 Q11 Q17 Q18,4,IRLZ44N,Package_TO_SOT_THT:TO-220-3_Vertical,PCBWay THT,No,Infineon,IRLZ44NPBF,DigiKey,IRLZ44NPBF-ND,none
+44,Q12 Q19,2,IRL510PBF,Package_TO_SOT_THT:TO-220-3_Vertical,Hand-fit at build,No,Vishay Siliconix,IRL510PBF,DigiKey,IRL510PBF-ND,"pass devices, logic level (Step 9n: an IRF510 needs more gate voltage than a 5 V op-amp has). HAND-FIT with HS1/HS2: Sil-Pad, shoulder washer, screw and nut are the hand-fit lines below (design-review BL-26)"
+45,Q20,1,2N7002-7-F,Package_TO_SOT_SMD:SOT-23,PCBWay SMT,No,Diodes Incorporated,2N7002-7-F,DigiKey,2N7002-FDICT-ND,HOLD switch
+46,R1 R2 R26 R27 R28 R29 R30 R31 R32 R33 R34 R35 R36 R37 R38 R39 R40 R41 R51 R52 R61 R63 R65 R66 R67 R68 R70 R72 R74 R76 R77 R78 R79 R81 R83 R91 R92 R93 R106 R108 R110 R114 R119 R212,44,10k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1002V,DigiKey,P10.0KHCT-ND,1 %
+47,R3,1,12.7k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1272V,DigiKey,P12.7KHCT-ND,1 %
+48,R4 R6,2,4.02k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF4021V,DigiKey,P4.02KHCT-ND,1 %
+49,R5,1,6.98k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF6981V,DigiKey,P6.98KHCT-ND,1 %
+50,R7 R8 R14 R19 R20 R21 R45 R47 R48 R49 R50 R54 R55 R56 R57 R60 R98 R99 R100 R101 R102 R103 R120 R204 R208,25,100k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1003V,DigiKey,P100KHCT-ND,1 %
+51,R9,1,3.36k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Vishay Dale,TNPW06033K36BEEA,DigiKey,541-TNPW06033K36BEEACT-ND,"R9; 0.1 % 25 ppm thin film, same series as R10 so the TCRs track. Panasonic ERA-3AEB3361V is not listed at DigiKey"
+52,R10,1,1.07k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Vishay Dale,TNPW06031K07BEEA,DigiKey,541-TNPW06031K07BEEACT-ND,"R10; 0.1 % 25 ppm, same series as R9"
+53,R11 R90 R97 R105,4,47k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF4702V,DigiKey,P47.0KHCT-ND,1 %
+54,R12 R95,2,10k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERA-3AEB103V,DigiKey,P10KDBCT-ND,"VBAT string, 0.1 % (part-selection §10.5)"
+55,R13,1,1M,Resistor_SMD:R_1206_3216Metric,PCBWay SMT,No,Bourns,CHV1206-FX-1004ELF,DigiKey,CHV1206-FX-1004ELFCT-ND,"R13, across C22 (the GND-CHASSIS bond): sees ~225 V for ms in an ESD event. CHV series REV. 03/21 p.1: 800 V max working, 1600 V overload; 500 V at 1 Mohm by sqrt(PR). Owner ruling at Task 11 sign-off; design-review BL-37"
+56,R15 R16 R24 R59 R88 R111 R112 R113 R115 R116 R209 R210 R211,13,1k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1001V,DigiKey,P1.00KHCT-ND,1 %
+57,R17 R23,2,100 1% | 100,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1000V,DigiKey,P100HCT-ND,1 %; includes R17 (R-L68)
+58,R18,1,3.6k 1%,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF3601V,DigiKey,P3.60KHCT-ND,"R18, 1 % (R-L68)"
+59,R22 R71 R82 R84 R85 R117 R118,7,470 | 470R | 470R 1%,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF4700V,DigiKey,P470HCT-ND,1 %
+60,R25 R86,2,1M,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF1004V,DigiKey,P1.00MHCT-ND,1 %
+61,R42 R43 R46,3,22k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF2202V,DigiKey,P22.0KHCT-ND,1 %
+62,R44,1,510k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF5103V,DigiKey,P510KHCT-ND,1 %
+63,R53,1,330,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF3300V,DigiKey,P330HCT-ND,1 %
+64,R58,1,820k 1%,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF8203V,DigiKey,P820KHCT-ND,"R58, hold RC, 1 % (R-L55)"
+65,R62 R64 R73 R75,4,4.7k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF4701V,DigiKey,P4.70KHCT-ND,1 %
+66,R69 R80,2,0.33R 1%,Resistor_SMD:R_1206_3216Metric,PCBWay SMT,No,Panasonic,ERJ-8BQFR33V,DigiKey,P17627CT-ND,"current sense, 1 %, 1/2 W"
+67,R87,1,10M,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,YAGEO,RC0603FR-0710ML,DigiKey,311-10.0MHRCT-ND,1 %
+68,R89 R96 R104,3,33k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF3302V,DigiKey,P33.0KHCT-ND,1 %
+69,R94,1,20k 0.1% 25ppm,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERA-3AEB203V,DigiKey,P20KDBCT-ND,"VBAT string, 0.1 % (part-selection §10.5)"
+70,R107 R109,2,20k,Resistor_SMD:R_0603_1608Metric,PCBWay SMT,No,Panasonic,ERJ-3EKF2002V,DigiKey,P20.0KHCT-ND,1 %
+71,SW1,1,"Power switch (panel toggle, SPDT)",none (off-board),Off-board,No,E-Switch,100SP1T1B1M1REH,DigiKey,EG2351-ND,"SW1, OFF-BOARD, on the panel: SPDT toggle, gold contacts (dry circuit), epoxy seal, 1/4-40 bushing. Insulate its lugs"
+72,SW2 SW3,2,DIP preset bits 0-7 | DIP preset bits 8-15,Button_Switch_THT:SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm,PCBWay THT,No,CTS,206-8ST,DigiKey,CT2068ST-ND,preset DIP switches
+73,SW4 SW5 SW6,3,"PRIME (momentary, forward) | PURGE (momentary, reverse) | Health check (momentary, press-to-light)",Button_Switch_THT:SW_PUSH_6mm,PCBWay THT,No,Omron (Aratas),B3F-1000,DigiKey,SW400-ND,6 mm tact
+74,SW7,1,B3F-1002-G,Button_Switch_THT:SW_PUSH_6mm_H4.3mm,PCBWay THT,No,Omron (Aratas),B3F-1002-G,DigiKey,SW787-ND,tube-reset (part-selection §11.6)
+75,SW8 SW9,2,"PRIME panel switch (momentary, forward) | PURGE panel switch (momentary, reverse)",none (off-board),Off-board,No,APEM,ISR3SAD200,DigiKey,679-1094-ND,"SW8 PRIME, SW9 PURGE, OFF-BOARD, on the panel: momentary NO, gold contacts, plastic body, 13.60 mm cut-out with a flat (12.90 mm), IP67. Insulate the terminals"
+76,TP1,1,5000,TestPoint:TestPoint_Keystone_5000-5004_Miniature,PCBWay THT,No,Keystone Electronics,5000,DigiKey,36-5000-ND,TP1 (part-selection §14.3)
+77,TP2,1,5001,TestPoint:TestPoint_Keystone_5000-5004_Miniature,PCBWay THT,No,Keystone Electronics,5001,DigiKey,36-5001-ND,TP2
+78,TVS1 TVS2,2,CDSOD323-T08L,Diode_SMD:D_SOD-323,PCBWay SMT,No,Bourns,CDSOD323-T08L,DigiKey,CDSOD323-T08LCT-ND,R-L64
+79,U1 U2 U3,3,TPS7A4501KTT,Package_TO_SOT_SMD:TO-263-5_TabPin3,PCBWay SMT,No,Texas Instruments,TPS7A4501KTTR,DigiKey,296-24782-1-ND,none
+80,U4 U5,2,LTC4414IMS8#TRPBF,wl-juicer:MSOP-8_3x3mm_P0.65mm_ADI-MS8,PCBWay SMT,No,Analog Devices,LTC4414IMS8#TRPBF,DigiKey,LTC4414IMS8#TRPBFCT-ND,R-L75
+81,U6 U9,2,"TLP291(GB,E)",Package_SO:SOIC-4_4.55x2.6mm_P1.27mm,PCBWay SMT,No,Toshiba,"TLP291(GB,SE",DigiKey,TLP291(GBSE-ND,"rank GB (R-L60); the (SE orderable code. The schematic value keeps (GB,E)"
+82,U7 U30,2,SN74HCT14D,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HCT14DR,DigiKey,296-14864-1-ND,SN74HCT14D (tube) is Obsolete
+83,U8,1,SN74HC157N,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC157DR,DigiKey,296-14836-1-ND,SOIC; the schematic value's N suffix is TI's DIP code
+84,U10,1,74HC4060,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC4060D,653",DigiKey,1727-6333-1-ND,none
+85,U11 U12 U13 U14 U15 U21 U22 U43 U44,9,74HC193,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC193D,653",DigiKey,1727-5947-1-ND,the timed model's source
+86,U16 U17 U20,3,"74HC123D,653",Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC123D,653",DigiKey,1727-2778-1-ND,the timed model's source
+87,U18 U25 U26,3,SN74HC08N,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC08DR,DigiKey,296-1191-1-ND,the timed model's source; value's N is TI's DIP code
+88,U19 U29 U39 U41 U47,5,74HC00,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC00D,653",DigiKey,1727-2773-1-ND,the timed model's source
+89,U23 U24,2,74HC165,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC165D,653",DigiKey,1727-2788-1-ND,none
+90,U27 U28 U42,3,SN74HC32N,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC32DR,DigiKey,296-1199-1-ND,the timed model's source; value's N is TI's DIP code
+91,U31 U52,2,74HC86,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC86D,653",DigiKey,1727-2827-1-ND,the timed model's source
+92,U32 U33 U34 U35 U38 U45 U46 U48 U49 U203,10,74HC74,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC74DR,Newark,33AH4877,"fixed by R-L47/R-L49/R-L50, Newark per R-L49. DigiKey stock 0 on 2026-12-08 (26-week lead); Newark 847, 442 on 2026-12-13. No alternates: CD74HC74 is the part R-L47 rejected"
+93,U36,1,SN74HC27N,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC27DR,DigiKey,296-14848-1-ND,the timed model's source; value's N is TI's DIP code
+94,U37 U40,2,SN74HC20N,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC20DR,DigiKey,296-8263-1-ND,the timed model's source; value's N is TI's DIP code
+95,U50,1,SN74LVC3G34DCTR,Package_SO:SSOP-8_2.95x2.8mm_P0.65mm,PCBWay SMT,No,Texas Instruments,SN74LVC3G34DCTR,DigiKey,296-13285-1-ND,none
+96,U51,1,74HC191,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC191DR,DigiKey,296-14841-1-ND,none
+97,U53,1,MCP6002,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,PCBWay SMT,No,Microchip Technology,MCP6002T-I/SN,DigiKey,MCP6002T-I/SNCT-ND,"phase current op-amp, rail-to-rail (Step 9n)"
+98,U54 U55,2,74HCT04,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HCT04DR,DigiKey,296-1205-1-ND,footprint added at Task 11 (it had none)
+99,U56,1,STM32G030C8Tx,Package_QFP:LQFP-48_7x7mm_P0.5mm,PCBWay SMT,No,STMicroelectronics,STM32G030C8T6,DigiKey,497-19772-ND,"DS12991 Rev 6. DigiKey stock 0 on 2026-12-08 (52-week lead); Farnell 1,378, Newark 1,648, LCSC 44,656 (procurement-check §2.1)"
+100,U57,1,ISO7710DWR,Package_SO:SOIC-16W_7.5x10.3mm_P1.27mm,PCBWay SMT,No,Texas Instruments,ISO7710DWR,DigiKey,296-45340-1-ND,part-selection §11.1
+101,U201,1,74HC11,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC11DR,DigiKey,296-14830-1-ND,"the timed model's source (Step 9n, the index gate)"
+102,U202,1,74HC14,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,CD74HC14M96,DigiKey,296-9179-1-ND,"encoder input Schmitt (Step 9n fix round 1): SCHS129G thresholds and tpd are the timed model's; TI SN74HC14DR is out of stock (0 at DigiKey and Farnell, 2026-12-13)"
+103,Y1,1,11.0592MHz,Crystal:Crystal_HC49-4H_Vertical,PCBWay THT,No,Abracon,ABL-11.0592MHZ-B2,DigiKey,535-9036-ND,"HC-49/US, CL 18 pF, ESR 50 ohm; / 2^14 = the 675 Hz step clock (Step 9n)"
+104,--,2,"Fuse, MINI 297, 3 A",none (not on schematic),Hand-fit at build,No,Littelfuse,0297003.WXNV,DigiKey,F987-ND,inserts for F2/F3's holders (R-L58)
+105,--,3,"Shunt, 2.54 mm",none (not on schematic),Hand-fit at build,No,Würth Elektronik,60900213421,DigiKey,732-2678-ND,"J10 bypass link, set on the first build (spec §6.4); J201 and J202, the index-gate selects, one each, parked on pin 1 alone (the bypass; spec §6.1, §12), its free socket in line beyond pin 1, away from pin 2 (spec §12)"
+106,--,2,"Sil-Pad 900S, TO-220",none (not on schematic),Hand-fit at build,No,Bergquist (Henkel),SP900S-0.009-00-54,DigiKey,BER175-ND,IRL510 to HS1/HS2 (spec §5). Spec §13 priced the -104 sheet; -54 is the TO-220 cut
+107,--,2,"Shoulder washer, #4 nylon",none (not on schematic),Hand-fit at build,No,Keystone Electronics,3049,DigiKey,36-3049-ND,IRL510 tab is its drain (spec §5)
+108,--,2,"Machine screw, #4-40 x 3/8 in, pan Phillips, stainless",none (not on schematic),Hand-fit at build,No,Keystone Electronics,9901,DigiKey,36-9901-ND,"IRL510 to HS1/HS2, through the 3049 washer (design-review BL-26)"
+109,--,2,"Hex nut, #4-40, steel",none (not on schematic),Hand-fit at build,No,Keystone Electronics,4694,DigiKey,36-4694-ND,for the 9901 screws
+110,--,2,Housing VH 2-way,none (not on schematic),Harness,No,JST,VHR-2N,DigiKey,455-VHR-2N-ND,pack leads to J1/J3
+111,--,4,"Contact VH, 18-22 AWG",none (not on schematic),Harness,No,JST,SVH-21T-P1.1,DigiKey,455-1133-100-ND,for VHR-2N. DigiKey strip of 100
+112,--,1,Housing XH 4-way,none (not on schematic),Harness,No,JST,XHP-4,DigiKey,455-2267-ND,motor leads to J7
+113,--,4,"Contact XH, 22-28 AWG",none (not on schematic),Harness,No,JST,SXH-001T-P0.6,DigiKey,455-1135-100-ND,"on the motor's own 26 AWG leads: 1 black, 2 green, 3 red, 4 blue (Boxer D9032.003 p.2). DigiKey strip of 100, 0 in stock on 2026-12-08 (the reel, 455-1135TR-ND, MOQ 8000, is stocked)"
+114,--,1,Housing PH 5-way,none (not on schematic),Harness,No,JST,PHR-5,DigiKey,455-1163-ND,encoder leads to J6
+115,--,5,"Contact PH, 24-30 AWG",none (not on schematic),Harness,No,JST,SPH-002T-P0.5S,DigiKey,455-1127-100-ND,"on the pump's own 28 AWG encoder leads: 1 red, 2 black, 3 purple (A), 4 yellow (B), 5 blue (Z); insulate orange, white and green (Boxer D9032.003 p.7). DigiKey strip of 100"
+116,--,1,Housing Micro-Fit 2x2,none (not on schematic),Harness,No,Molex,0430250400,DigiKey,WM1784-ND,PRIME and PURGE leads to J13
+117,--,1,Housing Micro-Fit 1x3,none (not on schematic),Harness,No,Molex,0436450300,DigiKey,WM1846-ND,power switch leads to J14
+118,--,7,"Contact Micro-Fit, 20-24 AWG, gold",none (not on schematic),Harness,No,Molex,0430300008,DigiKey,WM2773-ND,for both Micro-Fit housings; gold to match the headers
+119,--,1,"Status cable, M8 3-pin female to free leads, 1 m",none (not on schematic),Harness,No,Amphenol LTW,M8S-03BFFM-SL7D01,DigiKey,1754-M8S-03BFFM-SL7D01-ND,part-selection §11.5; length is the floorplan's to set
+120,--,1,"Peristaltic pump, 4 rollers, with its own NEMA 14 motor and encoder",none (not on schematic),Mechanical,No,Boxer,9802.740,Boxer (boxerpumps.com),9802.740,"9QX; 50 uL a revolution with 1.0 mm tube, 1.0 A, 2.7 ohm, 200 PPR A/B/Z. Its encoder plug with 30 cm leads comes with it (D9032.003 p.2, p.7, p.9)"
+121,--,1,"Pump tube, Innovaprene P60, 1.0 mm bore, 1.0 mm wall, 1 m",none (not on schematic),Mechanical,No,Boxer,81010.601,Boxer (boxerpumps.com),81010.601,one length through the pump. Alternative: Pharm-a-line 9000.535 (part-selection §5)
+122,--,1,Grounded wall union for the juice line,none (not on schematic),Mechanical,No,not chosen,no MPN yet,with the booth passthrough,no part number yet,"MOUNTING ITEM: stainless, where the juice line enters the booth, bonded to the booth. Required in mounting case A (spec §8.1). Size open until the owner's passthrough is known"
+123,--,2,"Clip-on ferrite, 6.6 mm bore",none (not on schematic),Mechanical,No,Fair-Rite,0443164251,DigiKey,1934-1359-ND,one per coax (spec §7.5); fits RG-58's 4.95 mm
+124,--,1,"Enclosure, die-cast aluminium, 252 x 151 x 95 mm inside, with its silicone and shielded lid gaskets",none (not on schematic),Mechanical,No,Multicomp Pro,HQ011EMS,Farnell,1857172,owner's choice (2026-12-12; sdd enclosure-shortlist.md). Natural finish: not the -LG or -BK painted versions. Its own shielded gasket is the lid seal (design-review BL-14): the Parker 77-12-3648-02400 the lock carried is 3.81 mm wide and does not fit the 2.8 mm groove. Board on 6 mm standoffs on a 2 mm plate on the box's posts (floorplan.md Sec.1)
+125,--,1,"Chassis plate, aluminium 2 mm, bare or chromate Class 3 (conductive), cut to drawing",none (not on schematic),Mechanical,No,to drawing,plate.dxf (PLATE),sheet-metal shop,"cut to drawing, unpriced [A]","hardware/juicer/plate.dxf, layers PLATE*; on the box's ten floor posts, screwed to seven. Provisional with the box: gen_juicer_pcb.py --apply-box redraws it. Not anodised, not painted: it bonds the pump and the standoffs to the box"
+126,--,1,"Pump bracket, aluminium 2 mm, same finish, cut and bent to drawing",none (not on schematic),Mechanical,No,to drawing,plate.dxf (BRACKET),sheet-metal shop,"cut and bent to drawing, unpriced [A]","carries the 9QX by Boxer's panel cut-out (9802.7[X]0); flat pattern at K 0.33, inner R2 [A]"
+127,--,6,"Hex standoff, M3, 6 mm, female-female, aluminium, Iridite",none (not on schematic),Mechanical,No,Keystone,24431,DigiKey,36-24431-ND,"the board on the plate, under H1-H6 (owner, 2026-12-13); 5 mm hex; EUR 0.56 each"
+128,--,6,"Screw M3 x 4, countersunk, Pozi or slotted, A2 stainless (DIN 965 / ISO 7046-1)",none (not on schematic),Mechanical,No,to specification,M3 x 4 DIN 965 A2,not listed at Farnell; not found at DigiKey,unpriced [A],"up through the plate's 5.7 mm countersink into each standoff, 2.1 mm of thread (1.73 at least); any maker's DIN 965 or ISO 7046-1 M3 x 4 in A2 (fix round 6, N-11; Farnell lists TR Fastenings' M3 x 5 and longer only, 2026-12-13)"
+129,--,6,"Screw M3 x 4, pan head, Pozi, A2 stainless (ISO 7045)",none (not on schematic),Mechanical,No,TR Fastenings,TR00009645-000,Farnell,4156489,"the board onto the standoffs, through the slots and washer, 1.9 mm of thread; pack of 100, EUR 10.29 the pack"
+130,--,6,"Washer M3, form A, 7.0 mm, A2 stainless (ISO 7089)",none (not on schematic),Mechanical,No,Duratool,M3 STAINLESS FORM A,Farnell,1377551,"under each board screw: its 7.0 mm is the keep-out the board clears (floorplan.md Sec.1); pack of 100, EUR 2.17 the pack"
+131,--,4,"Shim ring 13 x 18 x 0.1 mm, stainless steel, bare",none (not on schematic),Mechanical,No,to specification,13 x 18 x 0.1 (DIN 988 form),not listed at DigiKey or Farnell,unpriced [A],"J4, J5: two each. Bore 13.0 over the 1/2-28 thread; OD 18.0 at most, so that below the board's top it stays inside the 17.0 mm notch (floorplan.md Sec.2). Metal, bare: the bond is flange - shim - wall"
+132,--,2,"Shim ring 13 x 18 x 0.2 mm, stainless steel, bare",none (not on schematic),Mechanical,No,to specification,13 x 18 x 0.2 (DIN 988 form),not listed at DigiKey or Farnell,unpriced [A],"J4, J5: one each (floorplan.md Sec.2)"
+133,--,4,"Shim ring 13 x 18 x 0.5 mm, stainless steel, bare",none (not on schematic),Mechanical,No,to specification,13 x 18 x 0.5 (DIN 988 form),not listed at DigiKey or Farnell,unpriced [A],"J4, J5: two each (floorplan.md Sec.2)"
+134,--,2,"Shim ring 13 x 18 x 1.0 mm, stainless steel, bare",none (not on schematic),Mechanical,No,to specification,13 x 18 x 1.0 (DIN 988 form),not listed at DigiKey or Farnell,unpriced [A],"J4, J5: one each (floorplan.md Sec.2)"
+135,--,7,"Screw M3.5 x 8, pan head, thread-forming for metal, zinc-plated steel",none (not on schematic),Mechanical,No,TR Fastenings,3.58PRST30TC1D,Farnell,2474946,"the plate to seven floor posts: forms an M3.5 thread in their 3.2 x 8 mm holes ('accept M3.5 grounding screw', Gainta HQ011), 6.0 mm of it (fix round 4, N-9: an ST3.5's 1.3 mm pitch engages about 0.17 mm a side there); pack of 100, EUR 3.75 the pack"
+136,--,2,"Screw M3 x 8, countersunk, A2 stainless",none (not on schematic),Mechanical,No,TR Fastenings,TR00008225-000,Farnell,4156269,"the bracket's foot to the plate; pack of 100, EUR 7.65 the pack"
+137,--,3,"Screw M3 x 10, pan head, Pozi, A2 stainless (ISO 7045)",none (not on schematic),Mechanical,No,TR Fastenings,M310 PRA2MCS100-,Farnell,1420034,"the 9QX to its bracket (Boxer: head 6.0 across, 5.0 high at most); pack of 100, EUR 6.72 the pack"
+138,--,5,"Nut M3, nylon insert, A2 stainless",none (not on schematic),Mechanical,No,TR Fastenings,M3- N5A2-S100-,Farnell,1420440,"the bracket's foot (2) and the pump (3); pack of 100, EUR 8.06 the pack"
+139,--,2,NP-F battery plate,none (not on schematic),Mechanical,No,SWIT,S-7000F,retailer,S-7000F,R-L56; off the box (spec §7.3)
+140,--,1,"Vent filter, 0.2 µm PTFE, hydrophobic",none (not on schematic),Mechanical,No,Foxx Life Sciences,25H-1621-OEM,Foxx Life Sciences,25H-1621-OEM,reservoir vent (part-selection §5.3)
+141,--,2,"Barb union, 316 stainless, for 1.6 mm ID tube",none (not on schematic),Mechanical,No,not chosen,no MPN yet,McMaster-Carr or Nordson MEDICAL,no part number yet,spec §7.2 bonded drains; SKU not extracted (part-selection §5.5; design-review BL-15)

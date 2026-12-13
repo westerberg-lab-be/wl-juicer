@@ -48,7 +48,8 @@
  *    Over -40-85 C the clock alone would take 100 / (1 - 0.0285) - 100 = 2.93 ms, past 2.5:
  *    that range is not supported, and a box colder than 0 C reads its announcements as
  *    unreadable (fail safe, and every announcement lost). The tolerance stays under 3 ms, so a field gap at its top
- *    (102.5 ms) stays under the 103 ms shortest certified dose.
+ *    (102.5 ms) stays under the shortest certified dose: 152.6 ms on this board's 675 Hz step
+ *    clock, and 103 ms on the 1 kHz design these bounds were set for and still keep.
  * tests/test_firmware_build.py holds both budgets' arithmetic.
  */
 #include "safe.h"

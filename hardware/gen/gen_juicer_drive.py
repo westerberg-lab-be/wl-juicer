@@ -1,6 +1,6 @@
 """Generator for hardware/juicer/sheets/drive.kicad_sch -- Task 8
 (.superpowers/sdd/2026-09-12-wl-juicer/task-8-brief.md): the linear motor drive. Two
-MOSFET H-bridges (one per stepper phase) that change state only at ~1 kHz step
+MOSFET H-bridges (one per stepper phase) that change state only at 675 Hz step
 boundaries and never PWM; current magnitude in each bridge's low-side return is set by
 a compensated linear regulator (op-amp + sense resistor + pass MOSFET), not a chopper.
 **This sheet contains no switching regulator anywhere** -- the entire point, since the
@@ -12,7 +12,7 @@ Same house idiom as every sibling generator (gen_juicer_power.py / gen_juicer_in
 own exact schematic coordinate; two pins share a net iff their labels share text; no wires.
 
 WHY A DIGITAL SEQUENCER LIVES ON A SHEET CALLED "drive" -- STEP/DIR ALONE DO NOT DRIVE A
-BRIDGE. `STEP`/`DIR` (Task 7) is a single 1 kHz pulse train plus one direction level --
+BRIDGE. `STEP`/`DIR` (Task 7) is a single 675 Hz pulse train plus one direction level --
 exactly a commodity stepper-driver IC's own STEP/DIR interface (A4988/DRV8825-class), which
 internally runs a 4-state translator most of these boards buy in silicon. There is no such
 IC here (Task 7's own CONTRACT_NETS produce STEP/DIR and nothing more granular), so
@@ -48,20 +48,17 @@ FIVE STAGES:
 REAL-PART VERIFICATION DONE THIS TASK, NOT ASSUMED (CLAUDE.md's "open the document" rule,
 same discipline Task 7 applied to TI's CD4060B and this task applies again):
 
-  - Vishay IRF510PBF (the pass MOSFET, hardware/part-selection.md Sec.6): Sec.6.1 of that
-    document (added this task) fetched the same datasheet (91015 Rev.D) directly and
-    PIXEL-READ its own Fig.5 ("Typical Capacitance vs Drain-to-Source Voltage") at the
-    REAL in-circuit V_DS (2.43-4.43V, from this sheet's own SPICE testbench's `op` analysis
-    printing v(d)-v(s) -- hardware/spice/current_source_loop.cir), not the 25V headline
-    table -- because the loop's own DC operating point puts V_DS nowhere near 25V, exactly
-    the gap that document's own Sec.6 caveat flagged. The read method was validated against
-    the SAME figure's own 25V point before being trusted at the real one (reproduced the
-    datasheet's own 180/81/15pF table to within 2pF). Finding, recorded in full in
-    part-selection.md Sec.6.1: C_gd moves the loop's margin under 1.5 degrees across the
-    entire real range (10-56pF) -- the margin is governed by Rfb/Cc and the coil's own
-    impedance, not by which low-Crss TO-220 part is fitted. C_c=470pF stands, confirmed
-    (not merely carried over) against real numbers: 61.9 deg / 559us at VBAT=8.4V, 61.6 deg
-    / 564us at 6.4V -- reproducing spec Sec.5.3's own quoted 61.8/558 (rounding only).
+  - STEP 9n REPLACED THE WHOLE CURRENT SOURCE'S PARTS for the Boxer 9QX's motor, and found that
+    the old ones could not have driven either motor. hardware/spice/phase_drive.py has the
+    figures, tests/test_spice_phase_drive.py gates them:
+      * HEADROOM. The IRF510 needs ~4.85 V of VGS at 0.68 A (Vishay 91015 Rev D Fig.3, typical)
+        and its gate sits 0.22 V higher. The LM2904 on +5 V gives 3.3 V min, 3.5 V typ (onsemi
+        LM358/D Rev 36). The bench of Task 8 assumed VTO 2.0 V and an op-amp with no rails, so
+        it could not show it. Now: IRL510PBF, ~2.6 V at 0.68 A (Vishay 91297 Rev C Fig.3;
+        VGS(th) 1.0-2.0 V), and an MCP6002 (Microchip DS20001733), which swings to 25 mV of
+        its rails: 2.1 V typical, 1.8 V worst-case headroom, and 1.5 V at 1.0 A.
+      * LOOP. The IRL510 has seven times the IRF510's gain, so C_c goes from 470 pF to 1.5 nF:
+        66-81 deg at 3.7-4.2 kHz over the coil's tolerance and 6.4-8.4 V.
   - TI SN74LS191 (the phase counter, placed as 74HC191 -- see _place_phase_sequencer() for
     the substitution): SDLS072 fetched directly; logic diagram (its own p.4) confirms CLK
     is the single synchronous clock (no dual up/down clock hazard the way a 74193-family
@@ -70,20 +67,15 @@ same discipline Task 7 applied to TI's CD4060B and this task applies again):
     parallel load -- none of this taken from the part's name or from memory of the more
     common 74193 family, which is NOT pin-for-pin compatible in behaviour (dual clock vs
     single clock + direction pin).
-  - Op-amp GBW: this sheet places a real part (LM2904 -- see _place_phase_driver()), whose
-    own real GBW (~0.7-1.1MHz typ) is well below the "ordinary 10MHz op-amp" spec Sec.5.3's
-    own SPICE table used to demonstrate the uncompensated loop's instability. Re-run this
-    task at GBW=0.7/1.1MHz against the compensated (470pF) loop: 61.9-62.4 deg margin --
-    slightly BETTER than the 10MHz assumption, not worse. The real part was checked, not
-    merely assumed compatible with a number computed for a generic "ordinary" op-amp.
 
 PART SUBSTITUTIONS (no installed KiCad symbol for the exact class; same discipline as
 every substitution Tasks 6/7 made -- named plainly, Value overridden to the real orderable
 part, root symbol placed by its own real name):
   - 74HC191 -> 74xx:74LS191 (root symbol; no 74HC191 entry in this machine's installed
     library, confirmed by grep; SN74HC191 is a real, orderable TI part).
-  - IRF510PBF -> Transistor_FET:Q_NMOS_GDS (root symbol; no dedicated IRF510 entry, unlike
+  - IRL510PBF -> Transistor_FET:Q_NMOS_GDS (root symbol; no dedicated IRL510 entry, unlike
     IRF9540N/IRLZ44N below which both exist as real, dedicated, extends-free symbols).
+  - MCP6002 -> Amplifier_Operational:LM2904, whose SOIC-8 pinout is the same (Step 9n).
 
 Run directly: `python3 hardware/gen/gen_juicer_drive.py` (writes
 hardware/juicer/sheets/drive.kicad_sch). Requires hardware/juicer/juicer.kicad_sch (Task 4)
@@ -131,20 +123,22 @@ assert len(CONSUMES) == 6
 # ---------------------------------------------------------------------------
 FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
 FOOTPRINT_R_SENSE = "Resistor_SMD:R_1206_3216Metric"          # R_sense: ~0.15W continuous
-# during a 200ms dose at 0.67A/0.33ohm -- a 1206 case (vs 0603's ~100mW rating) so a
+# during a 300ms dose at 0.67A/0.33ohm -- a 1206 case (vs 0603's ~100mW rating) so a
 # temperature-dependent resistance drift never becomes a current-accuracy question.
 FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"          # decoupling, Cc, Vref bypass
 FOOTPRINT_C_BULK_HV = "Capacitor_SMD:C_1210_3225Metric"        # local VBAT bulk -- TH-001
 # (design spec Sec.7.5 rules table, restated by gen_juicer_power.py's own identical
 # constant): VBAT runs 6.4-8.4V; a 16V-rated X7R at 8.4V loses most of its capacitance.
-FOOTPRINT_TO220 = "Package_TO_SOT_THT:TO-220-3_Vertical"       # IRF9540N, IRLZ44N, IRF510PBF
+FOOTPRINT_TO220 = "Package_TO_SOT_THT:TO-220-3_Vertical"       # IRF9540N, IRLZ44N, IRL510PBF
 FOOTPRINT_TO92 = "Package_TO_SOT_THT:TO-92"                    # 2N3904 level-shifter NPNs
 FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"                   # 2N7002, the HOLD switch (Step 9e)
 FOOTPRINT_SOD123 = "Diode_SMD:D_SOD-123"                        # 1N4148W, HOLD fast turn-off
-# STEP 9e: one heatsink per pass device (IRF510PBF, TO-220). Boyd 531002B02500G, 13.4
-# C/W natural convection, stock land; Package registered as the new "Heatsink" row.
-FOOTPRINT_HEATSINK = "Heatsink:Heatsink_AAVID_Extruded_531002B02500G_34.9x12.7mm_H25.4mm"
-FOOTPRINT_SOIC8 = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"        # LM2904
+# One heatsink per pass device (TO-220). Step 9n: Boyd 531102B02500G, 10.4 C/W natural convection
+# (Boyd board-level catalogue p.59), the 38.1 mm tall version of Step 9e's 531002B02500G (25.4 mm,
+# 13.4 C/W): the same extrusion on the same land, because a 2.7 ohm coil leaves the pass device
+# 4.3 W with VREF stuck at full where the old 5.6 ohm one left 2.9 W.
+FOOTPRINT_HEATSINK = "Heatsink:Heatsink_AAVID_Extruded_531102B02500G_34.9x12.7mm_H38.1mm"
+FOOTPRINT_SOIC8 = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"        # MCP6002
 FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"      # 74HC86
 FOOTPRINT_SOIC16 = "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"      # 74LS191(->74HC191)
 FOOTPRINT_MOTOR_CONN = "wl-juicer:PumpMotor_4W_Keyed"          # Task 4's own custom keyed
@@ -381,7 +375,7 @@ def _place_phase_sequencer(sch, refs):
     refs["phase_xor_decouple_c"] = xor_c
 
 
-# LM2904 (real, dedicated, extends-free symbol -- checked before use) unit->pin map, both
+# MCP6002, drawn with the LM2904's symbol (the same SOIC-8 pinout: Microchip DS20001733 p.1) unit->pin map, both
 # amplifier units of the ONE physical dual op-amp this sheet shares across both phases
 # (unit 3 is the shared power pins, placed once by _place_opamp_power(), not per phase).
 _OPAMP_PINS = {1: {"out": "1", "inv": "2", "noninv": "3"},
@@ -412,20 +406,22 @@ def _place_phase_driver(sch, refs, ph, x0, y0, coil1_net, coil2_net, opamp_ref, 
     (-2 to -4V is common), an incomplete, tolerance-dependent turn-off, i.e. a real
     shoot-through risk that a code read of "gate driven high" would not reveal. Driving the
     SAME leg's N-channel from 0-5V logic fails independently and for a different reason:
-    its source (PHASE_x_RTN) sits at VBAT - I*Rcoil = 2.65-4.65V (this project's own SPICE
-    testbench, hardware/spice/current_source_loop.cir, confirms this arithmetic via its own
-    `op` analysis), so a 5V gate drive gives a FIXED Vgs=VBAT-PHASE_x_RTN=I*Rcoil=3.75V
-    regardless of VBAT -- workable with a logic-level part but not guaranteed for a
-    standard-threshold one (Vgs(th) up to 4.0V, IRF510PBF's own datasheet, Sec 2). Both
+    its source (PHASE_x_RTN) sits at about VBAT - I*Rcoil, 4.5-6.5V, so a 5V gate could not
+    turn it on at a full pack. Both
     problems disappear once the gate genuinely swings 0-VBAT: the P-channel OFF state
     becomes Vgs=VBAT-VBAT=0V exactly regardless of VBAT, and its ON state Vgs=-VBAT is
-    enormous overdrive for any real threshold; the N-channel's fixed 3.75V ON overdrive
-    is chosen to be comfortable for a LOGIC-LEVEL part (IRLZ44N, Vgs(th) 1-2V typ) even
-    though it would be marginal for a standard-threshold one -- which is why the bridge
+    enormous overdrive for any real threshold.
+    STEP 9n, THE N-CHANNEL WITH A 2.7 OHM COIL. Its Vgs is whatever lies between VBAT and
+    PHASE_x_RTN. The old 5.6 ohm coil alone made that 3.8V; the 9QX's makes it 1.8V, which is
+    inside the IRLZ44N's 1.0-2.0V threshold range. It then works as a source follower: RTN
+    drops until Vgs carries the set current, 1.4-2.4V, so the FET stands at most ~0.6V at
+    0.68A (0.4 W) and ~1.5V at hold (0.5 W), in a bare TO-220 at 62 C/W. The pass device
+    loses that voltage, and has it to spare (hardware/spice/phase_drive.py carries the FET in
+    both benches). A LOGIC-LEVEL part is now required here, not just comfortable -- which is why the bridge
     positions use IRLZ44N (rejected in hardware/part-selection.md Sec.6 for the PASS
     MOSFET role specifically because its C_rss=150pF is too high for THAT loop -- a
     disqualifier that does not apply here, since a bridge switch sits outside the linear
-    feedback loop and only ever changes state at a ~1kHz step boundary).
+    feedback loop and only ever changes state at a step boundary).
 
     THE LEVEL SHIFTER, one per leg (two per phase, four total on this sheet): an NPN
     (2N3904, already precedented on this project -- gen_juicer_sequencer.py's own ARM
@@ -467,13 +463,13 @@ def _place_phase_driver(sch, refs, ph, x0, y0, coil1_net, coil2_net, opamp_ref, 
     THE CURRENT SOURCE -- op-amp + Rfb/Cc + pass MOSFET, IN THE BRIDGE'S LOW-SIDE RETURN
     (PHASE_x_RTN), exactly spec Sec.5.3's compensated topology, unchanged from the block
     diagram in this task's own brief: R_fb=10k from the sense node (pass MOSFET's own
-    source, top of R_sense) to the op-amp's inverting input; C_c=470pF from the op-amp's
+    source, top of R_sense) to the op-amp's inverting input; C_c=1.5nF from the op-amp's
     OUTPUT to that same inverting-input node (NOT across the op-amp's own two inputs --
     see NOTE3 for why that distinction is the entire finding); R_gate=100R from the
     op-amp's output to the pass MOSFET's gate. V_ref (this phase's op-amp non-inverting
     input) is the shared VREF net from _place_vref_and_connector() -- off +5V, never VBAT
     (spec Sec.5.4's own requirement, restated on NOTE3). R_sense=0.33R 1%, matching this
-    sheet's own already-verified SPICE testbench (hardware/spice/current_source_loop.cir)
+    sheet's own already-verified SPICE testbench (hardware/spice/phase_drive.py)
     exactly, so the schematic and the simulated numbers this sheet quotes describe the
     same circuit rather than two circuits that happen to share a topology diagram.
     """
@@ -548,11 +544,11 @@ def _place_phase_driver(sch, refs, ph, x0, y0, coil1_net, coil2_net, opamp_ref, 
 
     # --- the compensated linear current source, in the bridge's low-side return ---
     pass_ref = sch.next_ref("Q")
-    pins = sch.place("Transistor_FET", "Q_NMOS_GDS", pass_ref, "IRF510PBF", x_pass, y0,
+    pins = sch.place("Transistor_FET", "Q_NMOS_GDS", pass_ref, "IRL510PBF", x_pass, y0,
                       footprint=FOOTPRINT_TO220,
                       extra_props={"Description": "Linear current-source pass MOSFET -- "
-                                                   "selected for low C_rss, hardware/"
-                                                   "part-selection.md Sec.6/6.1"})
+                                                   "logic level, so a 5 V op-amp can "
+                                                   "drive it (Step 9n; part-selection.md)"})
     gx, gy = pin_pos(x_pass, y0, pins["1"])
     sch.label(g_pass, gx, gy)
     dx, dy = pin_pos(x_pass, y0, pins["2"])
@@ -563,11 +559,11 @@ def _place_phase_driver(sch, refs, ph, x0, y0, coil1_net, coil2_net, opamp_ref, 
     two_pin(sch, "Device", "R", "R", "0.33R 1%", x_sense, y0, sense, "GND",
             footprint=FOOTPRINT_R_SENSE)
     two_pin(sch, "Device", "R", "R", "10k", x_fb, y0, sense, fb, footprint=FOOTPRINT_R)
-    two_pin(sch, "Device", "C", "C", "470pF", x_fb, y0 + SAT_DY, opout, fb,
+    two_pin(sch, "Device", "C", "C", "1.5nF C0G", x_fb, y0 + SAT_DY, opout, fb,
             footprint=FOOTPRINT_C_SMALL)
 
     op_pins_map = _OPAMP_PINS[opamp_unit]
-    op_pins = sch.place("Amplifier_Operational", "LM2904", opamp_ref, "LM2904",
+    op_pins = sch.place("Amplifier_Operational", "LM2904", opamp_ref, "MCP6002",
                          x_opamp, y0, unit=opamp_unit, footprint=FOOTPRINT_SOIC8,
                          extra_props={"Description": "Linear current-source op-amp -- one "
                                                       "dual package, one unit per phase"})
@@ -578,7 +574,9 @@ def _place_phase_driver(sch, refs, ph, x0, y0, coil1_net, coil2_net, opamp_ref, 
     nx, ny = pin_pos(x_opamp, y0, op_pins[op_pins_map["noninv"]])
     sch.label("VREF", nx, ny)
 
-    two_pin(sch, "Device", "R", "R", "100R", x_rgate, y0, opout, g_pass, footprint=FOOTPRINT_R)
+    # 470R since Step 9n Part 1 fix round 1 (review minor 3): the MCP6002's isolating resistor
+    # into the gate, Microchip DS20001733L Sec.4.3 and Fig. 4-4 (100R until then).
+    two_pin(sch, "Device", "R", "R", "470R", x_rgate, y0, opout, g_pass, footprint=FOOTPRINT_R)
 
     refs[f"phase_{ph}_leg1_q"] = q_leg1
     refs[f"phase_{ph}_leg2_q"] = q_leg2
@@ -590,7 +588,7 @@ def _place_phase_driver(sch, refs, ph, x0, y0, coil1_net, coil2_net, opamp_ref, 
 
 
 def _place_opamp_power(sch, refs, opamp_ref, x, y):
-    """LM2904 unit 3 -- the shared package's OWN power pins, placed exactly once (not
+    """MCP6002 unit 3 (VSS pin 4, VDD pin 8) -- the shared package's OWN power pins, placed exactly once (not
     per phase, unlike units 1/2 -- one physical IC, one set of supply pins). V- tied GND
     (single-supply operation: this op-amp's own input common-mode range and output swing
     both include the negative rail, standard for this device class and exactly why it
@@ -598,7 +596,7 @@ def _place_opamp_power(sch, refs, opamp_ref, x, y):
     not have here -- was chosen to sense a node close to GND, hardware/part-selection.md's
     own reasoning extended from sense-node choice to op-amp choice). V+ tied +5V, NEVER
     VBAT (same rule as V_ref itself -- spec Sec.5.4)."""
-    pins = sch.place("Amplifier_Operational", "LM2904", opamp_ref, "LM2904", x, y, unit=3,
+    pins = sch.place("Amplifier_Operational", "LM2904", opamp_ref, "MCP6002", x, y, unit=3,
                      footprint=FOOTPRINT_SOIC8)
     vminus_x, vminus_y = pin_pos(x, y, pins["4"])
     sch.label("GND", vminus_x, vminus_y)
@@ -613,6 +611,15 @@ def _place_vref_and_connector(sch, refs):
     (hardware/lib/wl-juicer.kicad_sym's own PumpMotor_4W docstring names this sheet as the
     one that does it -- pins are numbered 1-4 by physical position only, with no assignment
     baked into the symbol).
+
+    STEP 9n, THE 1.0 A FALLBACK. Boxer rates the motor at 1.0 A and asks for a limiter there
+    (D9032.003 p.2). If the pump stalls at 0.68A, fit 698R for the divider's bottom 470R: VREF
+    0.326V, 0.99A, hold 0.41A. Nothing else changes: the op-amp keeps 1.5V of headroom. What
+    it costs is heat: 5.3W per pass device with VREF stuck at full at 8.4V, which needs the air
+    beside the heatsinks under 34 C instead of 50. And it buys little on a flat pack with the
+    worst coil, where the current never gets there between reversals. The crystal's land takes
+    any HC-49 part, but a SLOWER clock is not free: above 300 ms a revolution the published
+    T_fault and the configuration frame's tail no longer hold.
 
     V_REF ARITHMETIC, matching this sheet's own SPICE testbench exactly (not a separate,
     unreconciled number): I_set*R_sense = 0.67A * 0.33R = 0.2211V. R_top=10k/R_bot=470R off
@@ -631,8 +638,10 @@ def _place_vref_and_connector(sch, refs):
     matching the symbol's own "named by physical position only" convention. Which winding
     is "Phase A" vs "Phase B" and which lead is "terminal 1" vs "2" is arbitrary (per
     _place_phase_sequencer()'s own Gray-decode note) and is fixed by nothing more
-    consequential than this ordering; a real motor's own datasheet lead-color coding (once
-    sourced) maps onto it at commissioning, not before.
+    consequential than this ordering. STEP 9n, Boxer's leads (D9032.003 p.2, 26 AWG, 300 mm):
+    Phase 1 is Black and Green, Phase 2 is Red and Blue, so 1 = Black, 2 = Green, 3 = Red, 4 =
+    Blue. Whether that turns the head the way the inlet and outlet need (anti-clockwise from the
+    front, inlet right, p.4) is for the first board to show; if not, swap 3 and 4.
     """
     two_pin(sch, "Device", "R", "R", "10k", X_VREF, Y_VREF, "+5V", "VREF", footprint=FOOTPRINT_R)
     two_pin(sch, "Device", "R", "R", "470R", X_VREF, Y_VREF + SAT_DY, "VREF", "GND",
@@ -647,8 +656,8 @@ def _place_vref_and_connector(sch, refs):
     pins = sch.place("wl-juicer", "PumpMotor_4W", conn_ref, "PumpMotor_4W",
                       X_MOTOR_CONN, Y_MOTOR_CONN, footprint=FOOTPRINT_MOTOR_CONN,
                       extra_props={"Description": "4-way keyed motor connector -- "
-                                                   "NEMA11-13-01D-AMT112S, twisted leads, "
-                                                   "short (Step 4)"})
+                                                   "Boxer 9QX motor: 1 Black, 2 Green, "
+                                                   "3 Red, 4 Blue (D9032.003 p.2)"})
     conn_map = {"1": "PHASE_A_1", "2": "PHASE_A_2", "3": "PHASE_B_1", "4": "PHASE_B_2"}
     for num, net in conn_map.items():
         px, py = pin_pos(X_MOTOR_CONN, Y_MOTOR_CONN, pins[num])
@@ -714,9 +723,9 @@ def _place_hold_switch(sch, refs):
         # solder pins), and kicad_sch.py places only symbols with pins. The pad is marked
         # no-connect: the heatsink floats, insulated from the drain tab by the Sil-Pad.
         hs_x = x + (2 + i) * SAT_DX
-        hs_pins = sch.place("Mechanical", "Heatsink_Pad", hs_ref, "531002B02500G", hs_x, y3,
+        hs_pins = sch.place("Mechanical", "Heatsink_Pad", hs_ref, "531102B02500G", hs_x, y3,
                             footprint=FOOTPRINT_HEATSINK,
-                            extra_props={"Description": f"Boyd 531002B02500G, 13.4 C/W, for "
+                            extra_props={"Description": f"Boyd 531102B02500G, 10.4 C/W, for "
                                                         f"phase {ph}'s pass device; Sil-Pad "
                                                         "900S + insulating shoulder washer "
                                                         "(tab = drain)"})
@@ -732,13 +741,13 @@ def _place_annotations(sch):
     """Stage 5: on-sheet documentation -- the brief's own explicit demand ("Annotate the
     derivation on the sheet", repeated for the slew rate, the R_fb finding, the dissipation
     numbers, and the linear-vs-chopper rationale verbatim). Every number quoted here is
-    reconciled against this task's own SPICE re-run (hardware/spice/current_source_loop.cir,
-    hardware/part-selection.md Sec.6.1) and against the actually-placed component values
+    reconciled against this task's own SPICE re-run (hardware/spice/phase_drive.py,
+    hardware/part-selection.md Sec.18.2) and against the actually-placed component values
     above, not carried over from the spec unchecked.
     """
     note_block(sch, [
         "DRIVE SHEET (Task 8): two MOSFET H-bridges (P-channel high side / N-channel low",
-        "side), changing state only at ~1kHz step boundaries. THIS SHEET CONTAINS NO",
+        "side), changing state only at 675 Hz step boundaries. THIS SHEET CONTAINS NO",
         "SWITCHING REGULATOR -- current magnitude per phase is a linear regulator",
         "(op-amp + sense resistor + pass MOSFET) in the bridge's own low-side return,",
         "never a chopper. See NOTE5 for why, verbatim from this task's own brief.",
@@ -770,16 +779,14 @@ def _place_annotations(sch):
         "  IRLZ44N (Intl Rectifier PD-9.1346A): Ciss=1700pF typ -> tau=17us,",
         "    t_r~37.4us.",
         "Both clear the 1us floor by more than an order of magnitude. A 1us transition",
-        "inside a 1ms step period costs 0.1% of the period, and a linear drive pays NO",
+        "inside a 1.48ms step period costs under 0.1% of it, and a linear drive pays NO",
         "efficiency penalty for a slow edge. The next person to touch this sheet will",
         "otherwise 'fix' the slow gate drive -- do not.",
     ], X_NOTE, Y_NOTE2)
 
     note_block(sch, [
-        "WHY R_fb IS LOAD-BEARING, NOT DECORATION (spec Sec.5.3; re-verified this task",
-        "against the REAL IRF510PBF at its real V_DS, hardware/part-selection.md Sec.6.1,",
-        "not the placeholder capacitances the spec's own SPICE table used before Task 1",
-        "chose a motor). Without R_fb the op-amp's inverting input sits DIRECTLY on the",
+        "WHY R_fb IS LOAD-BEARING, NOT DECORATION (spec Sec.5.3). Without R_fb the",
+        "op-amp's inverting input sits DIRECTLY on the",
         "sense node -- a low-impedance point held stiff by the pass MOSFET's own source-",
         "follower action, with no summing junction for a compensation cap to act against.",
         "SPICE confirms: a capacitor placed straight across the op-amp's own two inputs",
@@ -789,49 +796,47 @@ def _place_annotations(sch):
         "",
         "The real fix, as placed on this sheet: R_fb=10k from the sense node to the",
         "inverting input (a genuine impedance, giving C_c something to integrate",
-        "against); C_c=470pF from the op-amp's OUTPUT to that same inverting-input node",
+        "against); C_c=1.5nF from the op-amp's OUTPUT to that same inverting-input node",
         "(a dominant-pole compensator, not a plain input-referred cap); R_gate=100R",
         "isolating the op-amp's output from the pass MOSFET's own C_iss. R_gate was swept",
         "10-470R in spec Sec.5.3 and moves the margin under a degree -- the lag is C_gd",
         "Miller feedthrough via the coil's own AC impedance, not the gate network; 100R",
         "stands.",
         "",
-        "CONFIRMED THIS TASK, against real IRF510PBF Cgd/Cgs (40-56pF / 169-170pF, read",
-        "off Vishay's own Fig.5 at the real V_DS=2.43-4.43V, NOT the 25V headline table --",
-        "part-selection.md Sec.6.1): crossover 5.37kHz, phase margin 61.9deg, settling",
-        "~559us at VBAT=8.4V; 61.6deg/564us at 6.4V -- insensitive to battery state.",
-        "Negative control (Cc=0.001pF): -30.7deg -- confirms the check can fail.",
+        "STEP 9n, AGAINST THE BOXER 9QX'S MOTOR (2.7 ohm, 4.3 mH) AND THE IRL510:",
+        "hardware/spice/phase_drive.py. 3.7-4.2 kHz and 66-81 deg over the coil's",
+        "tolerance (+-10 % R, +-20 % L) at 6.4 and 8.4 V; -75 deg with no C_c, which",
+        "confirms the check can fail. 470pF with this FET would leave about 40 deg.",
         "",
-        "ONE CONSEQUENCE, ACCEPTED RATHER THAN HIDDEN: loop settling (559us) now EXCEEDS",
-        "the coil's own current rise (325-485us) -- current establishment costs ~56% of a",
-        "1ms step. No C_c value gives BOTH >=60deg margin AND <300us settling",
-        "simultaneously with R_fb fixed at 10k (swept this task, part-selection.md",
-        "Sec.6.1) -- margin and settling trade off directly through C_c alone. This",
-        "design keeps the margin: an underdamped loop rings, and ringing is exactly the",
-        "switching-noise-like behaviour this whole sheet exists to avoid.",
+        "CURRENT IN A DOSE (same file, full-step drive, each phase reversing every second",
+        "step): 81 % of the set current on average at 6.4 V, 90 % at 8.4 V; 75 % with the",
+        "slowest coil and the flattest pack. At 1 kHz that last figure was 49 %, which is",
+        "why the step clock is 675 Hz. Peak 1.0-1.2 A for a few hundred us after each",
+        "reversal while C_c unwinds. The motor allows 1.0 A continuous.",
     ], X_NOTE, Y_NOTE3)
 
     note_block(sch, [
-        "DISSIPATION BUDGET -- against NEMA11-13-01D-AMT112S (0.67A/phase, 5.6ohm,",
-        "3.08mH). STEP 9e: the drive holds 50 % between doses, so the pass devices",
-        "dissipate CONTINUOUSLY, not in 200ms bursts:",
+        "DISSIPATION BUDGET -- Boxer 9QX motor (1.0A rated, 2.7ohm, 4.3mH; D9032.003 p.2).",
+        "The drive holds 50 % between doses, so the pass devices dissipate CONTINUOUSLY:",
         "",
         "    Rail            VBAT 6.4-8.4V, direct, no regulator",
         "    Run current     VREF 0.2244V / 0.33ohm = 0.680A per phase",
         "    Hold current    VREF 0.115V (HOLD switch) = 0.348A per phase",
-        "    Pass device     hold: 0.348A x (8.4V - 0.348A x ~6.05ohm) = 2.2 W, continuous",
-        "                    stuck at full (HOLD lost): 0.68A x (8.4V - 0.68A x ~6.05ohm)",
-        "                    = 2.9 W, continuous -- THE SIZING CASE",
-        "                    (~6.05ohm = coil 5.6 + sense 0.33 + bridge switches)",
-        "    Motor I2R       2 x (0.348A)^2 x 5.6ohm = 1.36 W at hold; 5.2 W at run",
+        "    Pass device     hold: 0.348A x (8.4V - 0.348A x 3.15ohm) = 2.5 W, continuous",
+        "                    in a dose: 2.7 W at 8.4 V (simulated)",
+        "                    stuck at full (HOLD lost): 0.68A x (8.4V - 0.68A x 3.15ohm)",
+        "                    = 4.3 W, continuous -- THE SIZING CASE",
+        "                    (3.15ohm = coil 2.7 + sense 0.33 + bridge 0.12)",
+        "    Motor I2R       2 x (0.348A)^2 x 2.7ohm = 0.65 W at hold; 2.5 W at run",
         "",
-        "HEATSINK, ONE PER PASS DEVICE (HS1/HS2): Boyd 531002B02500G, 13.4 C/W natural",
+        "HEATSINK, ONE PER PASS DEVICE (HS1/HS2): Boyd 531102B02500G, 10.4 C/W natural",
         "convection; Bergquist Sil-Pad 900S (3.41 C/W, TO-220, 25 psi; Henkel TDS TSP",
-        "1600S) and an insulating shoulder washer: the IRF510's tab is its drain",
-        "(PHASE_x_RTN), so the heatsink must float. IRF510 RthJC 3.5 C/W (Vishay 91015).",
-        "    Tj = Ta_inside + 2.9W x (3.5 + 3.41 + 13.4) = Ta_inside + 58.9 K",
-        "A 125 C design limit (TJ max 175 C) allows Ta_inside <= 66 C. The sealed",
-        "enclosure's interior rise is NOT KNOWN: a bench row (spec Sec.12) measures it.",
+        "1600S) and an insulating shoulder washer: the IRL510's tab is its drain",
+        "(PHASE_x_RTN), so the heatsink must float. IRL510 RthJC 3.5 C/W (Vishay 91297).",
+        "    Tj = Ta_inside + 4.3W x (3.5 + 3.41 + 10.4) = Ta_inside + 74 K",
+        "A 125 C design limit (TJ max 175 C) allows Ta_inside <= 51 C. THE MOTOR'S OWN LIMIT",
+        "IS LOWER: 50 C ambient. So the inside of the box must stay at or under 50 C, at the",
+        "motor (ruling R-L81). The sealed box's rise is NOT KNOWN: spec Sec.12 measures it.",
         "Do not mount the devices on the enclosure wall: the circuit floats from it.",
     ], X_NOTE, Y_NOTE4)
 
@@ -849,7 +854,7 @@ def _place_annotations(sch):
     note_block(sch, [
         "TH-002 KEEP-OUT (a layout constraint, not enforceable from a schematic -- recorded",
         "here for whoever lays out the board): NO FERRITE BEAD WITHIN 10mm OF THE PASS",
-        "DEVICES. They dissipate up to 2.9W each, continuously; ferrite permeability falls 30-50%",
+        "DEVICES. They dissipate up to 4.3W each, continuously; ferrite permeability falls 30-50%",
         "when hot, so a filter placed there stops filtering exactly when current is",
         "flowing. This sheet places no ferrite anywhere near them by construction.",
         "",
@@ -864,22 +869,21 @@ def _place_annotations(sch):
         "  74HC191 -> 74xx:74LS191 root symbol, Value-overridden (no 74HC191 entry in",
         "             this machine's installed library, confirmed by grep; SN74HC191 is",
         "             a real, orderable TI part).",
-        "  IRF510PBF -> Transistor_FET:Q_NMOS_GDS root symbol, Value-overridden (no",
-        "             dedicated IRF510 entry; IRF9540N and IRLZ44N below both ARE real,",
+        "  IRL510PBF -> Transistor_FET:Q_NMOS_GDS root symbol, Value-overridden (no",
+        "             dedicated IRL510 entry; IRF9540N and IRLZ44N below both ARE real,",
         "             dedicated, extends-free symbols -- checked directly, no",
         "             substitution needed for either).",
         "",
         "REAL-DATASHEET VERIFICATION THIS TASK (CLAUDE.md's own rule, extended to",
         "vendors, same discipline Task 7 applied to TI's CD4060B):",
-        "  - Vishay IRF510PBF (91015 Rev.D): Fig.5 pixel-read at the real V_DS, not the",
-        "    25V table -- hardware/part-selection.md Sec.6.1 has the full method/result.",
+        "  - Vishay IRL510PBF (91297 Rev.C, Step 9n): Fig.3 for the gate voltage, Fig.5 for",
+        "    the capacitances at the real V_DS.",
         "  - TI SN74LS191 (SDLS072): CLK/D-U/CTEN/~LOAD polarity confirmed from the",
         "    datasheet's own logic and timing diagrams -- NOT assumed from the more",
         "    common 74193 family's own (different!) dual-clock behaviour.",
-        "  - LM2904's real GBW (~0.7-1.1MHz, well below the 'ordinary 10MHz op-amp' spec",
-        "    Sec.5.3 used to demonstrate the uncompensated loop's instability) re-checked",
-        "    against the compensated loop: 61.9-62.4deg -- the real, cheaper, slower",
-        "    part is fine, confirmed rather than assumed compatible.",
+        "  - MCP6002 (DS20001733, Step 9n): rail-to-rail in and out, 1 MHz. The LM2904 it",
+        "    replaces stops at 3.3-3.5 V on a 5 V supply, under the gate voltage the old",
+        "    IRF510 needed: that drive could not have reached its set current.",
     ], X_NOTE, Y_NOTE7)
 
     note_block(sch, [

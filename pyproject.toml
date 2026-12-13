@@ -7,7 +7,7 @@ dependencies = []
 
 [project.optional-dependencies]
 cad = ["build123d>=0.5"]
-dev = ["pytest>=8.0", "pytest-xdist>=3.8", "build123d>=0.5"]
+dev = ["pytest>=8.0", "pytest-xdist>=3.8", "build123d>=0.5", "numpy"]
 
 [build-system]
 requires = ["setuptools>=68"]

@@ -266,26 +266,29 @@ def test_the_minimum_dose_width_is_the_encoder_paths_own_bound():
     NAND4). A tolerance picked by hand would not be pinned to anything the board does.
 
     CHANGED BY FIX ROUND 1 (review 1 I-2): the step period is the shorter of the
-    snapshot's and the board's (_place_step_clock: STEP_CLK = 4.096 MHz / 4096, 200 ms
-    per revolution). Under spec 5.1's 300 ms fallback this used to pin 154.5-1054.5 ms,
-    and a healthy dose of this 1 kHz board fell under that at N = 2-4. The minimum now
-    stays at 103-703 ms. T_fault still follows the snapshot's period, unchanged."""
+    snapshot's and the board's (_place_step_clock: STEP_CLK = 11.0592 MHz / 2^14, 296.3 ms
+    per revolution since Step 9n). A snapshot period longer than the board's, such as the
+    published 300 ms, therefore cannot raise the minimum above what a healthy dose clears.
+    T_fault still follows the snapshot's period, unchanged."""
     assert (STEPS_PER_REVOLUTION, DOSE_SHORTFALL_STEPS) == (200, 97)
-    assert BOARD_REVOLUTION_PERIOD_MS == 200.0
+    assert BOARD_REVOLUTION_PERIOD_MS == pytest.approx(296.2963, abs=1e-4)
+    board = [103 / .675, 303 / .675, 503 / .675, 703 / .675]
+    published = [JuicerConfig(n, 300.0, 50.0 * n, True, True) for n in (1, 2, 3, 4)]
+    assert [c.min_dose_ms for c in published] == pytest.approx(board)
+    assert [c.t_fault_ms for c in published] == [500.0, 800.0, 1100.0, 1400.0]
+    far_too_long = [JuicerConfig(n, 450.0, 50.0 * n, True, True) for n in (1, 2, 3, 4)]
+    assert [c.min_dose_ms for c in far_too_long] == pytest.approx(board)
+    # A snapshot period SHORTER than the board's shrinks the minimum (fewer forgeries refused,
+    # never a dose): the 1 kHz design's 200 ms, which no board was built to, and half of it.
     at_1khz = [JuicerConfig(n, 200.0, 50.0 * n, True, True) for n in (1, 2, 3, 4)]
     assert [c.min_dose_ms for c in at_1khz] == [103.0, 303.0, 503.0, 703.0]
     assert [c.step_ms for c in at_1khz] == [1.0] * 4
-    fallback = [JuicerConfig(n, 300.0, 50.0 * n, True, True) for n in (1, 2, 3, 4)]
-    assert [c.min_dose_ms for c in fallback] == [103.0, 303.0, 503.0, 703.0]
-    assert [c.t_fault_ms for c in fallback] == [500.0, 800.0, 1100.0, 1400.0]
-    assert [c.t_fault_ms for c in at_1khz] == [400.0, 600.0, 800.0, 1000.0]
-    # A snapshot period SHORTER than the board's shrinks the minimum: fewer forgeries
-    # refused, never a dose.
     assert JuicerConfig(1, 100.0, 50.0, True, True).min_dose_ms == 51.5
-    for c in at_1khz + fallback:
-        # Below T_fault, and a healthy dose of this board (200N ms) clears it by 97 ms.
+    for c in published + far_too_long:
+        # Below T_fault, and a healthy dose of this board clears it by 97 steps, 143.7 ms.
         assert 0.0 < c.min_dose_ms < c.t_fault_ms
-        assert 200.0 * c.revolutions_per_dose - c.min_dose_ms == 97.0
+        assert (BOARD_REVOLUTION_PERIOD_MS * c.revolutions_per_dose - c.min_dose_ms
+                == pytest.approx(97 / .675))
 
 
 @pytest.mark.parametrize("revolutions", [1, 2, 3, 4])
@@ -320,26 +323,29 @@ def test_a_short_high_between_doses_takes_nothing_from_the_doses_around_it():
 
 
 def test_a_snapshot_period_longer_than_the_boards_does_not_refuse_a_healthy_dose():
-    """Task 9e item 1 review 1, I-2. The snapshot says 300 ms per revolution, which is
-    spec 5.1's fallback, but this board's step clock is fixed at 1 kHz (200 ms). A
-    healthy 2-revolution pulse at 1 kHz measures 400.906 ms (tests/test_witness_logic.py).
-    Before this fix, the minimum scaled with the snapshot's period, to 454.5 ms, so the
-    pulse was refused as a ShortHigh and the record lost 100 uL it had delivered."""
-    config = JuicerConfig(2, 300.0, 100.0, True, True)
-    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1400.906, 0)]
+    """Task 9e item 1 review 1, I-2, at this board's clock (Step 9n). A healthy 2-revolution
+    pulse is 400.906 steps wide (tests/test_witness_logic.py), 593.9 ms at 675 Hz. A minimum
+    scaled by a snapshot that said 450 ms a revolution would be 681.8 ms, and the record
+    would lose 100 uL it had delivered."""
+    config = JuicerConfig(2, 450.0, 100.0, True, True)
+    width = 400.906 / .675
+    assert width < 303 * 450.0 / 200
+    tr = [Transition(0.0, 0), Transition(1000.0, 1), Transition(1000.0 + width, 0)]
     events = decode(tr, config, record_end_ms=3000.0)
-    assert events == [Dose(onset_ms=1000.0, completion_ms=1400.906)]
+    assert events == [Dose(onset_ms=1000.0, completion_ms=1000.0 + width)]
     assert volume_ul(events, config) == 100.0
 
 
+@pytest.mark.parametrize("period_ms", [300.0, 450.0])
 @pytest.mark.parametrize("revolutions", [1, 2, 3, 4])
-def test_every_healthy_dose_of_this_board_survives_the_fallback_snapshot(revolutions):
-    """The same at every N. The healthy width is the model's 200N + 0.906 ms, and the
-    narrowest full delivery it certifies is the still-then-catch-up rotor's 200N - 95 ms
-    (tests/test_witness_min_width.py). Both count under a 300 ms snapshot, where before
-    this fix N = 2-4 were refused."""
-    config = JuicerConfig(revolutions, 300.0, 50.0 * revolutions, True, True)
-    for width in (200.0 * revolutions + 0.906, 200.0 * revolutions - 95.0):
+def test_every_healthy_dose_of_this_board_counts_under_the_published_snapshot(
+        revolutions, period_ms):
+    """The same at every N. The healthy width is the model's 200N + 0.906 steps, and the
+    narrowest full delivery it certifies is the still-then-catch-up rotor's 200N - 95
+    (tests/test_witness_min_width.py), at 675 steps a second."""
+    config = JuicerConfig(revolutions, period_ms, 50.0 * revolutions, True, True)
+    for steps in (200.0 * revolutions + 0.906, 200.0 * revolutions - 95.0):
+        width = steps / .675
         events = decode([Transition(0.0, 0), Transition(1000.0, 1),
                          Transition(1000.0 + width, 0)], config, record_end_ms=5000.0)
         assert events == [Dose(onset_ms=1000.0, completion_ms=1000.0 + width)], width

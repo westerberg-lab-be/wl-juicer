@@ -156,18 +156,18 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-01 | C1, C2, C84, C87 (22 µF 25 V X7R 1210): capacitance retained at 8.4 V | **Carried** | Answered from the maker's own data in fix round 1, and the schematic's "~85 %" was wrong. The line is now Samsung CL32B226KAJNNNE (one part for every 22 µF position, BL-35). Samsung's characteristics sheet (2020-08-04; 0.12 kHz, 0.5 Vrms) reads **−44.7 % at 8.45 V**: about 12.2 µF per part, 24 µF on VBAT, not the ~37 µF the schematic assumed. Murata's curve for the former GRM32ER71E226ME15K is behind a JavaScript tool and was not read. Bulk on VBAT does not set the dose sag (Step 4: 134 mV at 100 µF–2200 µF alike); it sets the HF decoupling at C84/C87 beside each phase. The owner accepts ~12 µF per part, or asks for more there |
 | BL-02 | D1, the sensor-rail TVS | **Closed** (fix round 1, R-L79) | PTVS5V0Z1USK had no Active code. D1 is now **Nexperia PTVS5V0S1UR,115** on KiCad's stock `Nexperia_CFP3_SOD-123W` land. From Nexperia's PTVSxS1UR series data sheet, Rev. 3 (10 January 2011): Table 9 (Tj = 25 °C) VRWM 5.0 V; VBR 6.40 / 6.70 / 7.00 V min/typ/max at IR = 10 mA; IRM 5 µA typ, 400 µA max at VRWM; VCL 9.2 V max at IPPM 43.5 A. Table 5: PPPM 400 W (10/1000 µs). Table 2: pin 1 cathode. Active at DigiKey, 66,242 in stock. VBR min equals the old part's 6.4 V, so the start-up claim stands for every case the generator records except the negative control's 8.5 Ω corner at C17 = 22 µF (6.55 V), which the generator now states. The ABD05's own absolute maximum is still not in the design spec; that judgment is the same as for the old part, and with the slot empty (§6.4) nothing depends on it yet |
 | BL-03 | Step 3 Q1: did `wl-sync` accept J5B? | **Carried** | Yes, by their own documents: ruling 93 (line 107 of their routing rulings), on `wl-sync` branch `breakout-rev-b`, re-read 2026-12-08. That branch is local and **not merged to their `main`** (8a0cdeb is not an ancestor of `main`; the branch head is now 9904921). Rev B is not built. Spec §2.3 records the same. It gates only which connector the witness lands on (ledger, Task 0→12), not this board. **Action when rev B merges:** re-pin the seven places that cite `8a0cdeb` to the merged hash (`docs/learnings.md`, "Say whether a cited commit is pushed"): spec:574; plan:270 and plan:3896; `docs/wl-sync-interface-note.md`:7 and :184; `docs/wl-xcon-interface-note.md`:16; `wl.yaml`:91 (and `tests/test_interface_note.py`:307, which pins the note's text) |
-| BL-04 | Step 3 Q2: pump head µL/rev from the vendor's datasheet | **Carried** | No head is chosen, so there is no datasheet to read. The motor is locked (NEMA11-13-01D-AMT112S). §12's gravimetric rows measure delivered volume regardless. The head must mount on a NEMA 11 5 mm shaft |
-| BL-05 | Step 3 Q3: motor τ against the step period | **Closed**, by spec §5.1's criterion | τ = L/R = 3.08 mH / 5.6 Ω = **0.55 ms** against a **1 ms** step at 1000 steps/s. Part-selection §3.1's table marks 0.550 ms as **failing** both ⅓-period rules; that is not what closes the row. Spec §5.1 replaced those rules with the current actually reached: t_rise 0.485 ms and 79 % average current at 6.4 V (spec:1126–1162), 0.33–0.49 ms off 6.4–8.4 V (spec §5 table). **T_fault is unchanged**: spec:190, "§5.1's 300 ms fallback was never invoked on this board". §12's "Hold transition, measured" row confirms it on the board |
+| BL-04 | Step 3 Q2: pump head µL/rev from the vendor's datasheet | **Closed by the owner's choice** (2026-12-13, Step 9n) | Boxer 9QX **9802.740**, pump, NEMA 14 motor and encoder in one. Boxer gives 50 µL a revolution with 1.0 mm tube (D9032.003). Nothing has been measured: there is no bench test, and the first assembled board is the test (§12's Step 9n rows). §12's gravimetric rows measure the volume |
+| BL-05 | Step 3 Q3: motor τ against the step period | **Closed**, by spec §5.1's criterion | τ = L/R = 3.08 mH / 5.6 Ω = **0.55 ms** against a **1 ms** step at 1000 steps/s. Part-selection §3.1's table marks 0.550 ms as **failing** both ⅓-period rules; that is not what closes the row. Spec §5.1 replaced those rules with the current actually reached: t_rise 0.485 ms and 79 % average current at 6.4 V (spec:1126–1162), 0.33–0.49 ms off 6.4–8.4 V (spec §5 table). **T_fault is unchanged**: spec:190, "§5.1's 300 ms fallback was never invoked on this board". §12's "Hold transition, measured" row confirms it on the board. *Step 9n (the 9QX stepper; its motor taken to be a SOYO SY35ST36-1004A, which is **inferred**, not stated): τ = 4.3 mH / 2.7 Ω = **1.59 ms** against a **1.48 ms** step at 675 steps/s, so τ is now longer than the step. Closed the same way, by spec §5.1's reversal criterion, which the 300 ms dose (now the design, published as 300 ms; `T_fault` 500 ms) meets at every corner of `hardware/spice/motor_start.py`* |
 | BL-06 | Step 3 Q4: ABD05 fitted, or the slot empty? | **Closed** | Slot empty for the first build: J8 fitted, no sensor bought, dummy block in the line, bypass link J10 set (Jake, 2026-12-05; spec §6.4). The BOM carries J8 and the shunt, and no ABD05 |
-| BL-07 | Step 3 Q5: heatsink transient thermal impedance against 11 W for 200 ms | **Closed, by bound** | The question is superseded. 11 W is the box's total during a dose, motor I²R included (spec §5: 8.6–11.3 W). Each pass device dissipates at most **3.1 W** during a dose and **2.2 W** at hold. Since Step 9e (R-L55d) each heatsink is sized for **2.9 W continuous**: Boyd 531002B02500G, 13.4 °C/W, on Sil-Pad 900S, 20.31 K/W junction to air in all. The interior is rated to **66 °C** (spec §5, §14). At hold: 2.2 W × 20.31 K/W = 44.7 K. The dose's extra 0.9 W lasts 200 ms, which the heatsink (time constant minutes) does not see; only junction-to-case and the pad do, about 6.9 K/W: ≈ 6 K. So **Tj ≈ 66 + 44.7 + 6 ≈ 117 °C**, under 125 °C. (The first text multiplied the full 3.1 W by 20.31 K/W and concluded a 62 °C interior limit, which is not the spec's figure; review M-1.) §12's "Thermal, lid closed" row measures it |
+| BL-07 | Step 3 Q5: heatsink transient thermal impedance against 11 W for 200 ms | **Closed, by bound** | The question is superseded. 11 W is the box's total during a dose, motor I²R included (spec §5: 8.6–11.3 W). Each pass device dissipates at most **3.1 W** during a dose and **2.2 W** at hold. Since Step 9e (R-L55d) each heatsink is sized for **2.9 W continuous**: Boyd 531002B02500G, 13.4 °C/W, on Sil-Pad 900S, 20.31 K/W junction to air in all. The interior is rated to **66 °C** (spec §5, §14). At hold: 2.2 W × 20.31 K/W = 44.7 K. The dose's extra 0.9 W lasts 200 ms, which the heatsink (time constant minutes) does not see; only junction-to-case and the pad do, about 6.9 K/W: ≈ 6 K. So **Tj ≈ 66 + 44.7 + 6 ≈ 117 °C**, under 125 °C. (The first text multiplied the full 3.1 W by 20.31 K/W and concluded a 62 °C interior limit, which is not the spec's figure; review M-1.) §12's "Thermal, lid closed" row measures it. **Worked again at Step 9n:** the Boxer coil is 2.7 Ω, so 4.26 W with VREF stuck at full, 2.54 W at hold, and the 531102B02500G at 10.4 °C/W, 17.3 K/W in all. Tj ≤ 125 °C holds to 51 °C inside. The interior limit is now the motor's 50 °C (R-L81) |
 | BL-08 | TLP291(SE data sheet re-read for U6/U9 (R-L66) | **Closed** | part-selection §13.2, against TLP291(SE Rev.3.0, 2026-09-30: every guaranteed figure the rulings rely on is unchanged. That section's heading still reads "OPEN"; its result closes it. The BOM orders TLP291(GB,SE |
 | BL-09 | Charger: boost topology (Task 5 concern 4); backfeed into VBUS_RAW (Task 5 minor) | **Closed** | There has been no charger on the board since Step 9e (R-L55(c); spec §5, §7.3): packs are charged off the box. `VBUS_RAW` does not exist in `juicer.net` |
 | BL-10 | Task 5d's false-"liquid" exposure until firmware goal 7 (ledger: "record as a BOM-lock blocker") | **Carried** | It cannot arise on the first build: the sensor is not fitted and the bypass is set (BL-06). It returns the day an ABD05 is fitted. The owner accepts it, or makes goal 7 a condition of fitting |
 | BL-11 | J8's crimp range against the ABD05 pigtail (Task 5c fix round 3) | **Closed for this build** | J8 stays empty (BL-06). It reopens with the sensor, together with §12's three ABD05 build rows |
-| BL-12 | AMT encoder resolution: the AMT11 series sheet defaults to 2048 PPR; the spec uses 400 | **Closed** | The motor assembly's own drawing: Same Sky NEMA11-AMT112S rev 1.03 p.2, note 1, "Default resolution set to 400 PPR". §12's bench self-test turns the shaft and counts |
+| BL-12 | AMT encoder resolution: the AMT11 series sheet defaults to 2048 PPR; the spec uses 400 | **Closed** | The motor assembly's own drawing: Same Sky NEMA11-AMT112S rev 1.03 p.2, note 1, "Default resolution set to 400 PPR". §12's bench self-test turns the shaft and counts. **Step 9n:** this encoder is gone. The Boxer 9QX's is fixed at 200 PPR (D9032.003 p.7), and §6.1 is re-derived for it. Its `Z` width is not stated; spec §12 measures it |
 | BL-13 | Keystone catalogue M65 p.56 and ST RM0454 are cited but not in the repo (Step 9j review minor) | **Closed** | Vendor documents are not committed; the repo is public. Each citation names its revision and page (RM0454 Rev 5 at part-selection.md:668; Keystone at gen_juicer_sensors.py:1168). TP1/TP2 are Keystone 5000/5001, Active at DigiKey |
-| BL-14 | Conductive lid gasket: profile and length | **Carried** | Parker Chomerics 77-12-3648-02400 is on the BOM (fabric over foam; spec §7.5). Profile and cut length follow the enclosure, which is not chosen |
-| BL-15 | Stainless barb unions and bonding tabs (spec §7.2) | **Carried** | On the BOM as 2 × "no MPN yet". No SKU, because McMaster's catalogue cannot be read by script (part-selection §5.5). The bonding tab is the union's ring-lug strap, sized by the enclosure drawing |
+| BL-14 | Conductive lid gasket: profile and length | **Closed on the choice; M9 verifies it** (Step 9n Part 2, 2026-12-13; fix round 1) | The owner chose the Multicomp Pro HQ011EMS (2026-12-12), and it is a BOM line now (Farnell 1857172, €54.57). It comes with its own silicone and shielded lid gaskets in two 2.8 × 3 mm grooves (Gainta's table: "with the silicon & shielded gasket"). That shielded gasket is the lid seal: the Parker Chomerics 77-12-3648-02400 the lock carried is 3.81 mm wide and fits no groove of the box, so its line is removed (sdd enclosure-shortlist.md §3.1). The gasket's material and performance are not published, so the bench measures it: resistance lid to base on arrival and after ten openings (floorplan.md §1.1, M9); if it does not bond, the fallback is a conductive-elastomer solid O-strip 2.62 mm across (0.103"), which fits the 2.8 mm groove: Parker Chomerics 10-04-1720-S6305 (Ni/C silicone, DigiKey 1944-10-04-1720-S6305-DS-ND, €6.11 a foot, about 3 ft for the 0.83 m seam [A]) or, better matched to bare aluminium, 10-04-1720-1298 (Ag/Al fluorosilicone, €35.28 a foot, 570 in stock), read-only 2026-12-13. Whether the lid compresses a 2.62 mm cord in the 3 mm-deep groove is unknown until the box is in hand [A]. The board is fitted to the box: 175 × 140 mm, every wall-derived figure provisional until the owner's measurements M1–M8 (floorplan.md §1). Height: the board top is 17.61 mm above the floor and HS1/HS2's tips 55.7, of 95 |
+| BL-15 | Stainless barb unions and bonding tabs (spec §7.2) | **Carried** | On the BOM as 2 × "no MPN yet". No SKU, because McMaster's catalogue cannot be read by script (part-selection §5.5). The bonding tab is the union's ring-lug strap, sized by the enclosure drawing. **Step 9n:** in mounting case A the union at the booth wall is required, not optional (spec §8.1, corrected). It has its own BOM line as a mounting item; its size waits for the passthrough |
 | BL-16 | Reservoir float switch (spec §6.3; J9) | **Carried** | J9's header is on the BOM; the switch is not chosen (§13: ~€4). It must be a normally-closed or normally-open dry contact, matching the firmware's polarity |
 | BL-17 | Task 5b's two-faults-deep ADJ edge case (recorded, not handled) | **Carried** | Accept it or not; the owner decides. The ledger records it as a concern, with no ruling |
 | BL-18 | Schematic values SN74HC08N, SN74HC32N, SN74HC27N, SN74HC20N, SN74HC157N carry TI's DIP code on SOIC footprints | **Closed** | The BOM orders the SOIC "DR" parts, and every line lists the schematic value it covers. This is a deviation from the values, not a different part. Renaming the values would churn five sheets for no electrical change |
@@ -178,13 +178,13 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-23 | Cost against spec §13 | **Carried** | €382.17 is priced today (€378.78 at 79cfabc). With §13's own figures for what is still unpriced, the base build is at least about €556–651, before the pump head, the charger, the fluid parts and PCBWay's fee. §13's base is €320–420. The figures are presented, not absorbed: the signer decides (procurement-check §5) |
 | BL-24 | DS12991 Rev 6: Table 12 FT for the seven pins, Table 18's FT_xx maximum, Table 21's 3.6 V ceiling | **Carried** | An agent confirmed all three against Rev 6 (procurement-check §6, with pages and the file's SHA-256). A person signs it off. The brief's pin list is stale (Task 9c, firmware Task 8); the facts hold for the pins in use now |
 | BL-25 | Motor header (XH-4, J7) next to the ABD05 header (XH-5, J8): mis-mating risk | **Carried**, owner Task 12 | Low: the housings differ in width, and J8 is empty on the first build. Task 12 places J7 and J8 apart and labels both on silkscreen; it is not closed until that placement exists (review M-3). **Task 12 draft placement (2026-12-08):** J7 in the motor corner and J8 at the sensor rail, ≥ 20 mm apart courtyard to courtyard, silkscreen "MOTOR J7" and "ABD05 J8 (not motor)"; `tests/test_placement.py::check_motor_and_sensor_headers_apart` holds both. Closes when the owner accepts the placement |
-| BL-26 | TO-220 mounting for the two pass devices (Q12, Q19 on HS1, HS2) | **Closed** (fix round 1, review M-8) | Q12, Q19, HS1 and HS2 are **hand-fit at build**, not fitted by PCBWay, so no one bolts the IRF510's drain tab bare to a heatsink. The stack is on the BOM, two of each: Sil-Pad 900S, Keystone 3049 #4 nylon shoulder washer, Keystone 9901 #4-40 × 3/8 in stainless pan screw, Keystone 4694 #4-40 nut. The screw length covers tab, pad, washer and nut; the heatsink's base thickness was not read, so the first build confirms the fit |
+| BL-26 | TO-220 mounting for the two pass devices (Q12, Q19 on HS1, HS2) | **Closed** (fix round 1, review M-8) | Q12, Q19, HS1 and HS2 are **hand-fit at build**, not fitted by PCBWay, so no one bolts the IRF510's drain tab bare to a heatsink. The stack is on the BOM, two of each: Sil-Pad 900S, Keystone 3049 #4 nylon shoulder washer, Keystone 9901 #4-40 × 3/8 in stainless pan screw, Keystone 4694 #4-40 nut. *(Step 9n: the parts are now the IRL510PBF and the 38.1 mm 531102B02500G, on the same stack; the IRL510's tab is its drain too.)* The screw length covers tab, pad, washer and nut; the heatsink's base thickness was not read, so the first build confirms the fit |
 | BL-27 | SW1 shorting VCELL to GND | **Closed** | Fixed in this task (above); `test_sw1s_common_is_the_parts_common` **2026-12-12:** SW1 is now a panel toggle (E-Switch 100SP1T1B1M1REH) on J14, so the slide switch, its land and that test are gone. `tests/test_panel_leads.py::test_sw1_is_the_panel_toggle_on_j14` holds the common on PWR_SW |
 | BL-28 | On-board parts with no footprint | **Closed** | Fixed in this task (above); `juicer_footprint_lock.py`, `test_bom.py` |
 | BL-29 | part-selection.md:482,498, IRLZ44N C_iss "max" | **Closed** | Corrected to "typ". The table's typ/max column was re-read against all three makers' sheets, and every capacitance is typical: Vishay 91015 Rev. D; Infineon IRF520NPbF and IRLZ44NPbF Rev. 2.1 (part-selection §6) |
-| BL-30 | PumpMotor_4W_Keyed and Encoder_5W_Keyed rebuilt from real drawings | **Closed** | Now JST XH-4 and PH-5 lands. Their pads are asserted equal to KiCad's stock B4B-XH-A and B5B-PH-K at generation. Sources: Same Sky NEMA11-AMT112S rev 1.03 p.5 (26 AWG leads); AMT-17C-1-036, FI-W17S at the encoder end. `tests/test_footprint.py` (courtyards) re-run |
-| BL-31 | The BNCs, J4 and J5 | **Reopened** (2026-12-12): two dimensions are being looked up; the board does not freeze without them | Was closed with Amphenol RF 112404. The owner chose right-angle bulkhead BNCs, and J4 and J5 are now **Amphenol RF 112487** on a land built from the maker's drawing, Rev B (part-selection §16). The drawing does not dimension the shoulder that seats on the wall: three sources give 12.0 to 12.6 mm from the centre pin, and the board uses 12.29. Also open: whether the nut and washer come with the part, and what J12's "pcb thickness max: 1.6mm" rests on (the stackup is 1.61 nominal). **2026-12-13:** the owner has not agreed to buy samples. The makers' published figures are being searched for first |
-| BL-32 | Y1's load capacitors | **Closed** | 27 pF C0G: ABL-4.096MHZ-B2's CL = 18 pF = 27/2 + ~4.5 pF stray. The board measures the frequency at bring-up |
+| BL-30 | PumpMotor_4W_Keyed and Encoder_5W_Keyed rebuilt from real drawings | **Closed** | Now JST XH-4 and PH-5 lands. Their pads are asserted equal to KiCad's stock B4B-XH-A and B5B-PH-K at generation. Sources: Same Sky NEMA11-AMT112S rev 1.03 p.5 (26 AWG leads); AMT-17C-1-036, FI-W17S at the encoder end. `tests/test_footprint.py` (courtyards) re-run. **Step 9n:** the lands are unchanged. The Boxer pump's own leads are crimped into the same plugs (part-selection §18.1) |
+| BL-31 | The BNCs, J4 and J5 | **Closed** (Step 9n Part 2, 2026-12-13), on the printed figure | Was closed with Amphenol RF 112404, then reopened on the 112487, whose drawing did not dimension the shoulder that seats on the wall (three sources gave 12.0–12.6 mm). The owner chose the **Cinch/Vitelec VBM511-1502** (2026-12-13), whose drawing prints it: issue 6, 15 May 15, centre pin to the flange's rear face 7.12, flange 1.3, so the seat is **8.42 mm** in front of the centre pin (± 0.2 each). The land is built from the same drawing (one 1.0 mm hole, four 1.7 mm on 6.35 × 6.35; pad 1 the centre contact, pad 2 the four shell legs on CHASSIS), and `tests/test_footprint.py` holds it. The flange reaches 1.7 mm below the board's top, so the board is notched under each flange (floorplan.md §2; `board_stops_behind_the_bnc_flanges`). The nut and lock washer are items 5 and 4 of the part's own parts list, so they ship with it. J12's "pcb thickness max: 1.6mm": the 1.61 mm board is kept and J12 is held by its nut or a jig while soldering (R-L83). No sample was bought. DigiKey 2111-VBM511-1502-ND, Active, 496 in stock, €14.57 at 1 (2026-12-13); element14 does not list it |
+| BL-32 | Y1's load capacitors | **Closed** | 27 pF C0G: ABL-4.096MHZ-B2's CL = 18 pF = 27/2 + ~4.5 pF stray. The board measures the frequency at bring-up. **Step 9n:** Y1 is now ABL-11.0592MHZ-B2, also CL = 18 pF, so the 27 pF parts stay; R24 and R25 changed (spec §4.2) |
 | BL-33 | C3, 100 nF C0G 50 V | **Closed** | 1206, GRM31C5C1H104JA01L (no 0603 part exists at DigiKey) |
 | BL-34 | TH-001: bulk MLCC on VBAT rated ≥ 25 V | **Closed** | Every capacitor on VBAT, VCELL, PACK_A/B, LDO3_IN and their sense taps, read off `juicer.net`, is 25 V or more: CL32B226KAJ 25 V, GRM21BR61E 25 V, GCM188R71H 50 V, GRM31C5C1H 50 V |
 | BL-35 | TPS7A4501 output capacitance, C7 (+5V), C12 (+3V3), C17 (+5V_ABD_PRE), against TI's ≥ 10 µF ceramic minimum (review I-2) | **Closed** (fix round 1, R-L79) | SLVS720F pin table: "A minimum output capacitor (ceramic) of 10 μF is required to prevent oscillations" (§9.1.1, §11.1 item 3). Each was 10 µF 0805: a ±10 % part starts at 9 µF, and Samsung's sheet for C17's CL21B106KOQNNN reads −51.3 % at 5.3 V (about 4.9 µF). All three are now **22 µF 25 V X7R 1210, Samsung CL32B226KAJNNNE**. From its own sheet (DC bias at 0.12 kHz, 0.5 Vrms; TCC −15 % at 125 °C; about −10 % more at small AC amplitude), worst case = 22 µF × (1 − DC bias) × 0.9 tolerance × 0.85 temperature × 0.9 AC: **+3V3 at 3.3 V (−7.6 %): 14.0 µF. +5V at 5.0 V (−20.7 %): 12.0 µF. +5V_ABD_PRE at up to 5.7 V (about −26 %, between the sheet's 5.3 V and 8.45 V readings): 11.2 µF.** Each ≥ 10 µF before the rails' 100 nF and 1 µF bypasses, which §9.1.1 lets count. With F1 tripped U3 is in dropout at ~8.4 V, not regulating. The ABD rail benches (`abd_rail_loop.cir`, `abd_rail_startup.cir`) now carry C17 = 22 µF and pass, 176 checks; a manual run at 12.9 µF also passes (PM ≥ +71.0°). The generic model is stable at 10 µF too, so it cannot show TI's minimum: the data sheet governs. U1 and U2 have no bench |
@@ -201,6 +201,9 @@ of it.
 
 **Since sign-off (Task 12 fix round 1, 2026-12-12):** BL-31 is open again, on the BNC's shoulder and J12's board thickness; 23
 rows are closed.
+
+**Since sign-off (Step 9n Part 2, 2026-12-13):** BL-14 and BL-31 are closed: the box is chosen and on the BOM, its own
+gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are closed, 12 carried.
 
 ### Changes since sign-off (2026-12-12)
 
@@ -232,6 +235,168 @@ PRIME, PURGE and power on the panel. Costs are DigiKey's, € excluding VAT: the
 - **The base build** is now at least about **€598–693**, where BL-23's accepted figure was €556–651.
 - **The NO SUBSTITUTION lines** are 20 (19): 112487 is added.
 
+### Changes since sign-off, Step 9n Part 1 (2026-12-13): **accepted by the owner on 2026-12-13** (€440.95 plus the extra SN74HC74DR; "Owner's answers since the sign-off")
+
+The owner chose the pump and the 300 ms dose (2026-12-13). These lines follow from that. He accepted the cost on
+2026-12-13. Prices are DigiKey DE, € excluding VAT, 2026-12-13, against the lock's price for
+what they replace; the pump and tube are Boxer's own list price, excluding VAT and shipping.
+
+| Change | Reference | Was | Is | € |
+|---|---|---|---|---|
+| **Changed**, off the board | pump | Same Sky NEMA11-13-01D-AMT112S motor (125.66), **with no pump head chosen or priced** | Boxer **9802.740**: head, motor and encoder (180.99) | +55.33 |
+| **Removed**, harness | — | Same Sky AMT-17C-1-036 encoder cable (40.49) | the pump comes with its own leads | −40.49 |
+| **Added** | tube | not a BOM line | Boxer **81010.601**, Innovaprene, 1 m | +4.94 |
+| **Changed** | Q12, Q19 | IRF510PBF × 2 (5.04) | **IRL510PBF** × 2 (4.88) | −0.16 |
+| **Changed** | HS1, HS2 | 531002B02500G × 2 (11.78) | **531102B02500G** × 2 (3.60) | −8.18 |
+| **Changed** | U53 | LM2904DR2G (0.20) | **MCP6002T-I/SN** (0.39), NO SUBSTITUTION | +0.19 |
+| **Changed** | C86, C89 | 470 pF × 2 (0.34) | **C0603C152J5GACTU**, 1.5 nF C0G × 2 (1.04), NO SUBSTITUTION | +0.70 |
+| **Changed** | Y1 | ABL-4.096MHZ-B2 (0.28) | **ABL-11.0592MHZ-B2** (0.31), NO SUBSTITUTION | +0.03 |
+| **Added** | U201 | — | **SN74HC11DR**, the index gate, NO SUBSTITUTION | +0.44 |
+| **Added** | R201, R205, R204, R208, C201 | — | 0 Ω × 2, 100 kΩ × 2, 100 nF (by MPN already on the BOM) | +0.32 |
+| **Added, not fitted** | R202, R203, R206, R207 | — | 0 Ω lands for the gate's links | 0 |
+| **Value only** | R25 | 10 MΩ | 1 MΩ, a part already on the BOM (the crystal's bias resistor, spec §4.2) | 0 |
+| **Added, no part number yet** | booth-wall union | a note | a BOM line, a mounting item (case A) | open |
+| *Subtotal, Part 1 as first reported* | | 424.37 | 437.49 | +13.12 |
+| **Fix round 1, removed** | R201, R205 (and the not-fitted R202, R203, R206, R207) | 0 Ω × 2 (0.18) | the index gate's selects are headers now (review I-1) | −0.18 |
+| **Fix round 1, added** | J201, J202 | — | Würth **61300311121**, 1×3 header × 2 (0.24) | +0.24 |
+| **Fix round 1, changed**, hand-fit | shunt | **60900213421** × 1, J10 (0.28) | × 3: J10, J201, J202 (0.84) | +0.56 |
+| **Fix round 1, added** | U202 | — | TI **CD74HC14M96**, the encoder input Schmitt (0.48), NO SUBSTITUTION (review I-2, ruling R-L85) | +0.48 |
+| **Fix round 1, added** | D201, D202 | — | **TPD2E1B06DRLR** × 2, the encoder's ESD at J6, by MPN already on the BOM (2 → 4: 1.64 → 3.28) | +1.64 |
+| **Fix round 1, value only** | R71, R82 | 100 Ω × 2 | 470 Ω × 2, the MCP6002's gate isolating resistor (review minor 3), a part already on the BOM | 0.00 |
+| **Fix round 1, added** | R209–R211, C203–C205, C202 | — | 1 kΩ × 3, 27 pF C0G × 3, 100 nF, by MPN already on the BOM (marginal, at the lines' new quantities) | +0.45 |
+| *Subtotal, Part 1 with fix round 1* | | 424.37 | 440.68 | +16.31 |
+| **Part 1b (GL), added** | C206, C207, R212 | — | 100 nF (GCM188R71H104KA57D, 0.072), 1 nF C0G (GCM1885C1H102JA16D, 0.17), 10 kΩ (ERJ-3EKF1002V, 0.026), by MPN already on the BOM (5 → 6 and 43 → 44) | +0.27 |
+| **Part 1b (GL), added**, Newark | U203 | — | **SN74HC74DR**, PCBWay turnkey under NO SUBSTITUTION like the other nine (BL-22; the owner's answer of 2026-12-13 keeps it there); priced in US$ outside this € total, as they are: US$0.42 at 10 (Newark 33AH4877, 2026-12-13), the ten US$4.22 against the nine's US$3.63 at the lock | (US$ +0.59) |
+| **Total** | | 424.37 | **440.95** | **+16.58** |
+
+- **The accepted board would not have worked.** The pass device and its op-amp could not deliver the set
+  current from a 5 V supply: the simulation is 1.57 V short at 0.68 A, with the old motor or the new (spec
+  §5). It was found here, before anything was made. Q12, Q19 and U53 change because of it.
+- **What the total now includes that it did not:** the pump head. The base build is about **€614–709** (€611–706 before fix round 1, €598–693 before Step 9n).
+- **Reference designators.** None moved. The new parts are numbered from 201.
+- **Part 1b (2026-12-13), why.** The owner ruled "fix it now": GL, the design held in reserve until then that refuses the
+  sub-count residual, is placed after its design pass (spec §6.1; `step-9n-part1b-report.md`). One package (`U203`) and three
+  passives; its gates are spare units of `U7` and `U201`. Counts: 127 lines and 97 assembled lines (unchanged),
+  361 parts fitted by PCBWay (357), packages 46 → 47. It also needs C1 amended a second time (spec §6.1), which
+  the owner allowed on 2026-12-13.
+- **Counts.** 127 lines (123), 97 assembled lines (94), 357 parts fitted by PCBWay (341), no DNP line. 25 NO SUBSTITUTION lines (20).
+  Fix round 1's own change: 96 → 97 assembled lines, 347 → 357 parts, 24 → 25 NO SUBSTITUTION lines (+3.19).
+- **Fix round 1 (2026-12-13), why.** The index gate's six 0 Ω lands let a second link short an encoder output to
+  +5 V (review I-1); each select is now a 1×3 header with one shunt, parked on pin 1 for the bypass, with a 100 kΩ
+  pull-up. The encoder's three leads had no clamp, filter or Schmitt (review I-2, ruling R-L85); each now has a
+  TPD2E1B06 at J6, 1 kΩ, 27 pF and two gates of a CD74HC14M96. TI's SN74HC14DR, the first choice, has no stock
+  (DigiKey 0, 26 weeks; Farnell 0; 2026-12-13); the CD74HC14M96 has 21,083 at DigiKey and its sheet, SCHS129G, gives
+  the thresholds and delays the timed model uses.
+- **To have in hand for the first board:** 698 Ω (ERJ-3EKF6980V) for the 1.0 A fallback, €0.09. It is not a BOM line.
+
+### Changes since sign-off, Step 9n Part 2 (2026-12-13): **accepted by the owner on 2026-12-13** (€501.07 plus the extra SN74HC74DR)
+
+The owner chose the BNC (2026-12-13) and the box (2026-12-12). These lines follow. Prices are € excluding
+VAT on 2026-12-13, against the lines they replace at the prices the accepted tables carry.
+
+| Change | Reference | Was | Is | € |
+|---|---|---|---|---|
+| **Changed** | J4, J5 | Amphenol RF 112487 × 2 (19.08; DigiKey ACX1969-ND, US$10.38 each) | Cinch/Vitelec **VBM511-1502** × 2 (29.14; DigiKey 2111-VBM511-1502-ND, €14.57 / US$15.86 each), NO SUBSTITUTION. Nut and lock washer included | **+10.06** |
+| **Added**, mechanical | enclosure | §13's estimate, €35–55, not a BOM line | Multicomp Pro **HQ011EMS** (Farnell 1857172, €54.57, 36 in stock), with its own gaskets | **+54.57** |
+| **Removed**, mechanical | lid gasket | Parker Chomerics 77-12-3648-02400 (4.51) | the box's own shielded gasket (BL-14) | **−4.51** |
+| **Total** (each plus the extra SN74HC74DR) | | 440.95 | **501.07** | **+60.12** |
+
+- **What the board itself costs more: €10.06**, the BNCs. The enclosure was always going to be bought; it moves from
+  §13's estimate into the priced total. Against the base build: about **€614–709 → €639–714** (the enclosure's
+  €35–55 estimate replaced by €54.57; the BNCs +10.06; the gasket −4.51). The lid's six M4 screws come with the box;
+  the knurled ones the enclosure shortlist suggests are not on the BOM.
+- **Counts.** 127 lines, 97 assembled lines, 361 parts fitted by PCBWay, 25 NO SUBSTITUTION lines: unchanged (the
+  BNC line keeps its place and its NO SUBSTITUTION; the box replaces the gasket's line).
+- **Reference designators.** None moved and none added.
+
+### Changes since sign-off, Step 9n Part 2 fix round 2 (2026-12-13): the mounting, **accepted by the owner on 2026-12-13** (€545.55 plus the extra SN74HC74DR; the plate and bracket unpriced until quoted)
+
+The owner chose mounting A (2026-12-13). Its parts are BOM lines now (floorplan.md §1.2; drawn by
+`gen_juicer_plate.py` as `plate.dxf` and `plate.step`). Prices are € excluding VAT, read-only on 2026-12-13, for what
+one build buys: a pack where the part is sold by the pack (each pack covers all five boards).
+
+| Change | Reference | Is | € |
+|---|---|---|---|
+| **Added**, mechanical | chassis plate | aluminium 2 mm, bare or chromate Class 3, **cut to drawing, unpriced [A]** | — |
+| **Added**, mechanical | pump bracket | the same, **cut and bent to drawing, unpriced [A]** | — |
+| **Added**, mechanical | standoffs × 6 | Keystone 24431, M3 × 6 mm F-F, Iridite (DigiKey 36-24431-ND, €0.56 each) | **+3.36** |
+| **Added**, mechanical | M3 × 6 countersunk × 6 | TR Fastenings M36 KRA2MCS100- (Farnell 1420421), pack of 100 | **+7.54** |
+| **Added**, mechanical | M3 × 6 pan head × 6 | TR Fastenings M36 PRA2MCS100- (Farnell 1420032), pack of 100 | **+8.44** |
+| **Added**, mechanical | M3 washers × 6 | Duratool M3 stainless form A (Farnell 1377551), pack of 100 | **+2.17** |
+| **Added**, mechanical | ST3.5 × 9.5 × 7 | Würth 70995ST33 (Farnell 3757967), €0.0768 each | **+0.54** |
+| **Added**, mechanical | M3 × 8 countersunk × 2 | TR Fastenings TR00008225-000 (Farnell 4156269), pack of 100 | **+7.65** |
+| **Added**, mechanical | M3 × 10 pan head × 3 | TR Fastenings M310 PRA2MCS100- (Farnell 1420034), pack of 100 | **+6.72** |
+| **Added**, mechanical | M3 nyloc nuts × 5 | TR Fastenings M3- N5A2-S100- (Farnell 1420440), pack of 100 | **+8.06** |
+| **Total** (plus the extra SN74HC74DR) | | 501.07 → **545.55**, the plate and bracket not priced | **+44.48** |
+
+- **What the board itself costs more: nothing.** The holes keep their places and size; the keep-outs are copper rules.
+- **Counts.** 137 lines (127 + 10 mechanical), 97 assembled lines, 361 parts fitted by PCBWay, 25 NO SUBSTITUTION lines.
+- **Shims for I-5** (floorplan §2): the owner chose option (a) (2026-12-13), and fix round 3 adds them (next section).
+
+### Changes since sign-off, Step 9n Part 2 fix round 3 (2026-12-13): J12 seats first, the BNCs' shims
+
+The owner chose option (a) for J12 (2026-12-13): its land moves 1.2 mm towards the wall, so it always seats first and
+its O-ring seals, and the BNCs take metal shims of up to 2.4 mm (floorplan.md §2). The board moved 1.2 mm towards the
+panel on its posts (`board_origin` y 10.5 → 9.3); J12 and its island moved 1.2 mm on the board; the BNCs did not.
+
+| Change | Reference | Is | € |
+|---|---|---|---|
+| **Moved** | J12, U57, C101, C102, D10, D11, R113 | + 1.2 mm in y (J12 pad 1 at y 133.9); H2, H4, H6 + 1.2 with their posts | — |
+| **Added**, mechanical | shim rings × 12 | stainless steel, bare, 13 × 18 mm: 0.1 × 4, 0.2 × 2, 0.5 × 4, 1.0 × 2 (per BNC 0.1 × 2, 0.2, 0.5 × 2, 1.0); **not listed at DigiKey or Farnell, unpriced [A]** | — |
+| **Total** (plus the extra SN74HC74DR) | | **545.55**, the plate, bracket and shims not priced | **0.00** |
+
+- **What the board itself costs more: nothing.** No part changes; J12's island moves on the board.
+- **Counts.** 141 lines (137 + 4 shim lines), 97 assembled lines, 361 parts fitted by PCBWay, 25 NO SUBSTITUTION lines.
+- **Reference designators.** None added and none renumbered.
+
+### Changes since sign-off, Step 9n Part 2 fix round 4 (2026-12-13): the standoff and post screws, **accepted by the owner on 2026-12-13**
+
+Re-review 2 found the two M3 × 6 screws in each 6 mm standoff needed 8.4 mm of thread (I-7), and ST3.5 self-tappers
+in the posts' 3.2 mm holes (N-9). Prices are € excluding VAT, read-only on 2026-12-13, a pack per line as before.
+
+| Change | Reference | Was | Is | € |
+|---|---|---|---|---|
+| **Changed**, mechanical | screws up into the standoffs × 6 | M3 × 6 countersunk (Farnell 1420421, 7.54) | M3 × 5 countersunk, DIN 965, A2, TR Fastenings TR00008223-000 (Farnell 4156268), into a 5.7 mm sink | **+0.31** |
+| **Changed**, mechanical | screws into the board × 6 | M3 × 6 pan head (Farnell 1420032, 8.44) | M3 × 4 pan head, ISO 7045, A2, TR Fastenings TR00009645-000 (Farnell 4156489) | **+1.85** |
+| **Changed**, mechanical | screws into the posts × 7 | ST3.5 × 9.5 self-tapping (Farnell 3757967, 0.54) | M3.5 × 8 pan head, thread-forming, TR Fastenings 3.58PRST30TC1D (Farnell 2474946), pack of 100, 3.75 | **+3.21** |
+| **Total** (plus the extra SN74HC74DR) | | 545.55 | **550.92**, the plate, bracket and shims not priced | **+5.37** |
+
+- **What the board itself costs more: nothing.** The plate's standoff countersinks go from 6.6 to 5.7 mm.
+- **Counts.** 141 lines, 97 assembled lines, 361 parts fitted by PCBWay, 25 NO SUBSTITUTION lines: unchanged.
+- **I-6** was open at fix round 4 (no position of the panel row cleared both the insertion and the panel edge);
+  the owner closed it on 2026-12-13 with a 138 mm board (fix round 5, below).
+
+### Changes since sign-off, Step 9n Part 2 fix round 5 (2026-12-13): the board 138 mm deep
+
+The owner's answer to I-6. The board loses 2 mm at its feedthrough edge (floorplan.md §2, "Insertion room"):
+HS1/Q12/R70/R71, HS2/Q19/R81/R82, J1 and J3 move 2.0 mm with it, F2 and F3 0.52 mm, H1 and its plate hole
+2.0 mm. Nothing priced changes.
+
+| Change | Reference | Was | Is | € |
+|---|---|---|---|---|
+| **Changed**, the bare board | 4-layer PCB, 5 off | 175 × 140 mm, 245.0 cm² | 175 × 138 mm, 241.5 cm² (−1.4 %) | **0.00** (§13's ~€30 estimate is kept: no PCBWay quote) |
+| **Total** (plus the extra SN74HC74DR) | | 550.92 | **550.92**, the plate, bracket and shims not priced | **0.00** |
+
+- **The board line.** The BOM carries no line for the bare board: PCBWay prices it by area, layers and quantity in
+  its own quote, which was not taken (no vendor contact). §13 carries it as ~€30 for 5. A 1.4 % smaller area does
+  not move that estimate; the price is read from PCBWay's quote at order time (BL-21).
+- **Counts.** 141 lines, 97 assembled lines, 361 parts fitted by PCBWay: unchanged.
+
+### Changes since sign-off, Step 9n Part 2 fix round 6 (2026-12-13): the countersunk screw, and the feedthroughs fitted last
+
+Re-review 3. Keystone prints no length tolerance for the 24431; at ISO 2768-m's ± 0.1 [A] fix round 4's pair could
+meet by 0.06 mm (N-11). And the board's tilted entry, about 20°, sweeps the feedthrough wall from about 16 to
+71 mm up, so FL1–FL4 are fitted after the board (I-8; floorplan.md §2). The board, netlist and placement do not change.
+
+| Change | Reference | Was | Is | € |
+|---|---|---|---|---|
+| **Changed**, mechanical | screws up into the standoffs × 6 | M3 × 5 countersunk (Farnell 4156268, 7.85) | M3 × 4 countersunk, DIN 965 / ISO 7046-1, A2, to specification: not listed at Farnell, not found at DigiKey | **−7.85**, and the line **unpriced [A]** |
+| **Total** (plus the extra SN74HC74DR) | | 550.92 | **543.07**, the plate, bracket, shims and M3 × 4 countersunk screws not priced | **−7.85** |
+
+- **The screws now stand 0.94 mm apart** at the worst corner, the standoff at its shortest (5.9); least thread 1.44 mm
+  above and 1.73 below. The pan heads are tightened lightly, about 0.3–0.4 N·m [A].
+- **Counts.** 141 lines, 97 assembled lines, 361 parts fitted by PCBWay: unchanged.
+
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 
 - **The BOM change of +€42.11 is accepted** (the table above).
@@ -240,6 +405,24 @@ PRIME, PURGE and power on the panel. Costs are DigiKey's, € excluding VAT: the
   while priming, and check both buttons when the box is switched on (spec §7.3, §11.3).
 - **No sample connectors are agreed.** The makers' published dimensions are being searched for, and
   BL-31 stays open until they are found or he decides otherwise.
+- **C1's second amendment is allowed (2026-12-13).** `ENCODER_Z`'s level may reach U33's `D` only
+  through `U203`'s presets and GL's RC (`R212`/`C207`), where it can only withhold an honour (spec
+  §6.1, the C1 rule). The C1 walk's second pass, with those parts as terminals, enforces the path.
+- **The Step 9n cost is accepted (2026-12-13):** +€3.19 (encoder ESD, filters and shunt headers) and
+  +€0.27 (GL's passives), for a total of **€440.95** plus the extra `SN74HC74DR` (the table under
+  "Changes since sign-off, Step 9n Part 1").
+- **`SN74HC74DR` supply (2026-12-13):** the line has been turnkey under NO SUBSTITUTION since the sign-off
+  (BL-22); this answer, given the stock, keeps the tenth part (`U203`) on the same footing. A shortage, or a
+  substitute PCBWay proposes, goes back to him. Stock that day: Newark 442, DigiKey 0; ten per board
+  (`hardware/procurement-check.md` §9).
+
+- **Mounting (Step 9n Part 2, 2026-12-13): option A**: a 2 mm aluminium plate on the ten floor posts, the board on six 6 mm standoffs (Keystone 24431), the pump on the same plate; the plate cut to a drawing this project provides (`hardware/juicer/plate.dxf`, `plate.step`).
+- **Step 9n Part 2's +€60.12 (to €501.07 plus the extra SN74HC74DR): accepted.**
+- **J4, J5 and J12 are soldered by PCBWay** (re-review 1, I-5): not fitted by hand. The assembly order accepts the difference between them (floorplan.md §2).
+- **J12's seal (Step 9n Part 2 fix round 2, 2026-12-13): option (a).** J12's land moves 1.2 mm towards the wall, so J12 always seats first and its O-ring seals. The BNCs take metal shims of up to 2.4 mm. Done in fix round 3 (the section above).
+- **Fix round 2's +€44.48 for the mounting hardware (2026-12-13): accepted**, giving **€545.55** plus the extra `SN74HC74DR`. The plate and bracket stay unpriced until they are quoted.
+- **I-6, the insertion room (2026-12-13): the board goes from 140 to 138 mm deep.** The panel row and J12's 1.2 mm lead stay as they are. Done in fix round 5 (the section above): the cut is at the feedthrough edge.
+- **Fix round 4's +€5.37 for the screws (2026-12-13): accepted**, giving **€550.92** plus the extra `SN74HC74DR`.
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 
@@ -286,7 +469,40 @@ reads the BOM lock as having closed them.
 - **wl-xcon adopts `packs=`'s 3.00 V no-pack threshold** (ruling R-L76), which `wl.yaml`'s
   `next` still lists. It is wl-xcon's change, not this board's.
 - **Re-pin `8a0cdeb` when `wl-sync` rev B merges** (BL-03 lists the seven places).
+- **Step 9n Part 2's placement** (Step 9n Part 1 re-review, N2 and N4): keep `J201`'s and `J202`'s in-line
+  shunt parking sites (beyond pin 1) clear of other parts — on the draft, `J201`'s is beside `R20` and `J202`'s over `U201` — and re-measure
+  `floorplan.md`'s millimetre figures, which date from 09d066e.
+- **`U203` (GL's latch) in Step 9n Part 2's placement** (Part 1b review, M-8). The draft puts it at (41, 121.5),
+  by NEAR's `U49`, and `U201` at (171, 77), so `L_R_N` and `L_F_N` cross the board. Timing does not care (µs of
+  margin) and noise on `A`/`B` cannot clear L, but place `U203` beside `U201`/`U7` (with `R212`, `C207` by
+  `U7`), or keep it by `U49` deliberately and say why.
 - **The EMC rules that need a PCB** (spec §7.5; pass 1 above).
   - Task 12's layout run must exercise: GP-005, DC-001/2/3, IO-001/2, CK-001/2/3, ES-001/002,
     VS-001, BE-002/003, TH-002 (no ferrite within 10 mm of the pass devices) and PD-001/003.
   - TH-001 is closed by the BOM (BL-34).
+
+### Carried forward to the board: where each stands after Step 9n Part 2 (2026-12-13)
+
+The list above, item by item, on the placement Part 2 froze:
+
+- **§12 bench rows.** Unchanged: each needs a built board. The box is now chosen, so "Thermal, lid closed" runs in
+  the HQ011EMS; the board top is 17.61 mm above the floor and the heatsinks' tips 55.7, of 95 (floorplan.md §1).
+- **RM-1.** Still parked; `tests/test_mass_session.py` was not touched.
+- **The stale line-citation pass.** Not done here; it stays in `wl.yaml`'s `next`. Part 2 added no
+  `gen_juicer_*.py:<line>` citation.
+- **wl-xcon and `packs=`'s 3.00 V threshold.** wl-xcon's change, not this board's; untouched.
+- **Re-pin `8a0cdeb` when wl-sync rev B merges.** Untouched; the board does not depend on it.
+- **Part 2's placement (Part 1 re-review N2, N4).** **Done.** J201's and J202's parking sites, beyond pin 1, are kept
+  clear by the placer, drawn on the silkscreen and tested (`shunt_parking_sites`); every millimetre figure in
+  floorplan.md is re-measured on this placement.
+- **U203 (Part 1b review M-8).** **Done: beside U201**, the reviewer's first option, at (150.1, 109.4) against U201
+  at (145.0, 96.2). L_R_N and L_F_N are 13.0 and 16.1 mm as minimum trees; its four encoder inputs are the nets
+  J201 and J202 already bring there. R212 and C207 stay at U7's pin 9 (floorplan.md §6.9).
+- **The EMC rules that need a PCB.** `analyze_emc.py` was run on this placement: 18 findings, risk score 65.5
+  (floorplan.md §9). Of the list: GP-005 (two domains, by design), DC-001 (U2's C12 at 4.38 mm, inside the
+  5 mm the tests hold; U9 a false positive), VS-001 (no vias yet) and the IO rows evaluated. TH-002 by
+  measurement: FB1 and FB2, the only ferrites, are 131.6 and 119.0 mm from the nearest pass device or heatsink.
+  DC-002, DC-003, CK-001…003, BE-002/003, IO-001's filtering on the BNCs, ES-001/002 and PD-001/003 cannot be
+  judged before routing, or the analyzer did not evaluate them; the placement tests hold ES-001 for every clamp
+  and BE-003's cable side. They stay carried to the routed pass (Step 5).
+

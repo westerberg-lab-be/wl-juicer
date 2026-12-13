@@ -35,8 +35,8 @@ function naming is or is not fixed at the SYMBOL level, gen_wl_juicer_lib.py):
    independent, redundant cue.
 
 2. PumpMotor_4W_Keyed -- 4-way land for the bipolar stepper's two coil phases
-   (NEMA11-13-01D-AMT112S, 0.67 A/phase continuous -- hardware/part-selection.md Sec.3.1,
-   design spec Sec.5). No stock KiCad footprint models "a 4-way keyed header sized for
+   (the Boxer 9QX's own since Step 9n, run at 0.68 A/phase -- hardware/part-selection.md
+   Sec.3.1, design spec Sec.5). No stock KiCad footprint models "a 4-way keyed header sized for
    this current" as a named part, so this one is fully custom: 2.54mm pitch (this
    project's own schematic connection grid) with a 1.0mm drill / 1.8mm pad -- comparable
    to a standard 0.1in pin header, commonly rated several amps per contact, comfortable
@@ -65,17 +65,17 @@ of the LTC4414 data sheet (4414fc, Rev C) -- not KiCad's stock MSOP-8, whose IPC
 TASK 11 (BOM lock) put #2 and #3 on real parts: the motor land is a JST XH B4B-XH-A and the
 encoder land a JST PH B5B-PH-K-S, pads copied from KiCad's stock JST footprints and checked
 against them at generation time (_verify_jst_lands_match_stock()). See the block comment
-above build_jst_keyed() for the motor's leads, the encoder's FI-W17S cable and the sources.
+above build_jst_keyed() for the motor's and the encoder's leads and the sources.
 
 SW1'S LAND IS GONE (Task 12 fix round 1). Task 11 drew a land for a board-mounted slide switch.
 The owner moved power switching to the panel (2026-12-12), so SW1 is an off-board toggle on the
 keyed header J14 and needs no land.
 
-THE BNC (Task 12 fix round 1, owner's decision 2026-12-12): a right-angle bulkhead jack that bolts
-to the enclosure wall, Amphenol RF 112487. Stock KiCad has no land for it, so the land is drawn
-here from the maker's own drawing. See the block comment above build_bnc_112487(). The stock
-vertical land (Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical, Amphenol RF 112404) that
-Tasks 4 to 11 registered is no longer used: its barrel points up and cannot reach the wall.
+THE BNC (Step 9n Part 2, owner's decision 2026-12-13): a right-angle bulkhead jack that bolts to
+the enclosure wall, Cinch/Vitelec VBM511-1502, whose drawing prints the seat (7.12 + 1.3 mm from
+the centre pin). It replaced the Amphenol RF 112487 (Task 12 fix round 1), whose drawing did not
+(design-review BL-31); that land is gone. Stock KiCad has no land for either, so the land is drawn
+here from the maker's drawing. See the block comment above build_bnc_vbm511().
 """
 from __future__ import annotations
 
@@ -477,16 +477,15 @@ def build_abd05() -> str:
 # 2 and 3. PumpMotor_4W_Keyed and Encoder_5W_Keyed -- rebuilt at Task 11 (BOM lock) on real
 # JST headers. Until Task 11 both were PROVISIONAL 2.54 mm lands sized from first principles.
 #
-# THE MOTOR. Same Sky NEMA11-AMT112S data sheet (rev 1.03, 2024-09-12), p.5 "MOTOR WIRE
-# CONNECTIONS": four flying leads, red A, blue A-bar, green B, black B-bar, "26 AWG, PVC".
+# THE MOTOR. Boxer 9QX data sheet D9032.003, p.2: four 26 AWG leads, 300 mm; phase 1 black and
+# green, phase 2 red and blue.
 # The board takes them on a JST XH B4B-XH-A (2.50 mm, 3 A per contact in JST's XH catalogue
 # table); the harness end is an XHP-4 housing and SXH-001T-P0.6 contacts, rated 22-28 AWG,
 # which takes the motor's own 26 AWG leads with no splice.
 #
-# THE ENCODER. The motor's AMT112S encoder ends in a JAE FI-W17S (same data sheet, p.5:
-# "Mating Connector: JAE FI-W17S"; ENCODER CONNECTIONS 4 GND, 6 +5 V, 8 B+, 10 A+, 12 Z+).
-# Same Sky sells that end made up: AMT-17C-1-036 (drawing 977-7012R rev E), 36 in of 3M
-# 3600B/20 cable, FI-W17S at the encoder, "Leads Stripped and Tinned" at the far end. The
+# THE ENCODER. The pump's encoder has a JST ZR 8-way, and Boxer supplies the mating plug with
+# 30 cm of 28 AWG free leads (same sheet, p.7: red supply, black ground, purple A, yellow B,
+# blue Z; orange, white and green unused). The
 # board takes five of those leads on a JST PH B5B-PH-K-S (2.00 mm); the harness end is a
 # PHR-5 housing and SPH-002T-P0.5S contacts (24-30 AWG). PH, not XH, so the encoder plug
 # cannot go into the motor header or the ABD05's 5-way XH (J8): a different pitch.
@@ -559,9 +558,8 @@ def build_pump_motor() -> str:
         descr=(
             "4-way keyed land for the stepper's two coil phases on a JST XH B4B-XH-A "
             "(2.50 mm; pads copied from KiCad's stock "
-            "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical). Motor: Same Sky "
-            "NEMA11-13-01D-AMT112S, 0.67 A/phase, four 26 AWG flying leads (data sheet rev "
-            "1.03 p.5); harness end JST XHP-4 + SXH-001T-P0.6 (22-28 AWG). Rebuilt at Task 11 "
+            "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical). Motor: the Boxer "
+            "9QX's own, four 26 AWG flying leads (D9032.003 p.2); harness end JST XHP-4 + SXH-001T-P0.6 (22-28 AWG). Rebuilt at Task 11 "
             "from the provisional 2.54 mm land. Pin 1 is a RECT pad, marked again by a "
             "chamfered silkscreen corner and a filled F.SilkS arrow: a swapped phase pair "
             "turns into an encoder-witnessed Fault, not damage. Pin-to-phase assignment is "
@@ -579,8 +577,8 @@ def build_encoder() -> str:
             "5-way keyed land for the rotor encoder on a JST PH B5B-PH-K-S (2.00 mm; pads "
             "copied from KiCad's stock Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical). "
             "Pin function at the wl-juicer:Encoder_5W symbol: 1=VCC 2=GND 3=A 4=B 5=Z. The "
-            "harness is Same Sky AMT-17C-1-036 (FI-W17S at the encoder: GND 4, +5V 6, B+ 8, "
-            "A+ 10, Z+ 12) with PHR-5 + SPH-002T-P0.5S crimped on the stripped far end. PH, "
+            "harness is the Boxer 9QX's own encoder plug and 28 AWG leads (D9032.003 p.7) "
+            "with PHR-5 + SPH-002T-P0.5S crimped on the free ends. PH, "
             "not XH, so this plug cannot enter the motor's or the ABD05's XH header. Rebuilt "
             "at Task 11 from the provisional 2.54 mm land; pin 1 a RECT pad, a chamfered "
             "silkscreen corner and a filled F.SilkS arrow, because reversed VCC/GND on the "
@@ -654,78 +652,100 @@ def build_msop8_ms8() -> str:
 
 
 # ---------------------------------------------------------------------------
-# 5. BNC_Amphenol_112487_RightAngle_Bulkhead -- J4 and J5 (Task 12 fix round 1)
+# 5. BNC_Cinch_VBM511-1502_RightAngle_Bulkhead -- J4 and J5 (Step 9n Part 2)
 # ---------------------------------------------------------------------------
-# THE DRAWING: Amphenol Connex "BNC R/A PC MOUNT RECEPTACLE JACK LOW PROFILE 50 OHMS", PART NO.
-# 112487, DWG 112487.DWG Rev B (02/17/10), SHA-256 388e3ce8...c36. The maker's STEP model
-# (112487.stp, Creo, 2020-03-03, SHA-256 37c6ba43...f60) was read as a cross-check.
+# THE PART (owner, 2026-12-13): Cinch Connectivity Solutions / Vitelec VBM511-1502, "Shielded BNC
+# PCB Mount R/A Jack", replacing the Amphenol RF 112487 whose seat was not dimensioned (BL-31).
 #
-# "PCB MOUNTING HOLES", component side, mating end towards +y, origin on the centre pin:
-#   centre contact (0, 0) and ground contact (+2.54, 0), both 0.90 mm holes;
-#   two mounting legs at (-5.08, +5.08) and (+5.08, +5.08), 2.20 mm holes.
-# The model puts the ground contact on the same side (its z = -2.54 with the barrel along +x
-# and the axis up, which is +x here).
+# THE DRAWING: Vitelec VBM511-1502, issue 6, "Dimension Update", 15 May 15 (sdd datasheets/
+# bnc-alternatives/vbm511-1502.pdf, SHA-256 079a3523...f614). Millimetres, +-0.2 unless stated,
+# "Not To Scale". Every number below is printed [P] unless it is marked [S] (scaled off the
+# drawing, which says not to) or [C] (arithmetic on printed numbers).
 #
-# WHICH PIN IS THE SHELL. The material list has one centre contact and one insulator; the body
-# is nickel-plated die-cast metal, threads and legs included. So the second contact and both
-# legs are the shell, pad 2, and go to CHASSIS (spec Sec.7.2). The nut then bonds the shell to the
-# wall. (112412, the other candidate, has a PLASTIC threaded housing: its nut would be insulated
-# from the shell. Amphenol drawing 112412 Rev E, housing "PBT +15% glass fiber".)
+# "RECOMMENDED PCB LAYOUT": four 1.7 mm holes on the corners of a 6.35 x 6.35 square and one
+# 1.0 mm hole at its centre (3.17 from each side). The side view puts the centre contact (item 3)
+# midway between the front and rear legs, so the square is centred on the centre pin: legs at
+# (+-3.175, +-3.175) here, origin on the centre pin, mating end towards +y.
 #
-# HEIGHT: the barrel's axis is 6.80 +-0.5 mm above the board (model: 6.44); body 14.66 +-0.30
-# wide, 13.10 +-0.5 high.
+# WHICH NET EACH LEG TAKES. The parts list has one socket contact (item 3, phosphor bronze, gold)
+# held in one polypropylene insulator (item 2); everything else is the shell (item 1, zinc alloy,
+# nickel), and the four legs are cast with it. So:
+#   pad "1", the 1.0 mm hole at (0, 0): the centre contact, the signal (RWD_IN_BNC / WITNESS_BNC);
+#   pad "2", all four 1.7 mm holes: the shell, CHASSIS.
+# That is the 112487's assignment (centre pin pad 1, every shell lead pad 2), so the schematic's
+# 2-pin Conn_Coaxial symbol, the net ties NT1/NT2 and every clamp path are unchanged.
 #
-# THE SHOULDER, the face the wall seats against. The 112487 drawing does NOT dimension it from
-# any hole. Three sources disagree: 6.87 mm from the legs in the maker's model, 7.37 +-0.30 on
-# the drawing of the sibling 112412, 7.55 scaled off the 112487 drawing (which says DO NOT
-# SCALE). The land uses the middle of that range, 7.21, so either end is 0.34 mm away. A SAMPLE
-# MUST BE MEASURED BEFORE THE BOARD FREEZES (design-review.md BL-31).
-#
-# PANEL ("RECOMMENDED MOUNTING HOLE"): D-hole 12.83 mm MIN., flat 5.54 mm MIN. from its centre. The thread is 1/2-28 UNEF, 8.70 mm
-# long; the model's washer (0.5) and nut (2.8) sit against a 5.0 mm wall.
-BNC_FOOTPRINT = "wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead"
-BNC_ORDER_PN = "Amphenol RF 112487"
-BNC_PITCH = 2.54
-BNC_LEG_X, BNC_LEG_Y = 5.08, 5.08
-BNC_LEG_TO_SHOULDER = (6.87 + 7.55) / 2         # see THE SHOULDER above
-BNC_SHOULDER_Y = round(BNC_LEG_Y + BNC_LEG_TO_SHOULDER, 2)      # 12.29
-BNC_FACE_TO_TIP = 20.80
-BNC_BODY_W = 14.66
-BNC_REAR_Y = -2.65                              # the model's furthest point behind the pins
-BNC_AXIS_HEIGHT = 6.80
+# ALONG THE AXIS, from the centre pin: flange rear face 7.12, flange 1.3 thick, so the seat (the
+# flange's front face, which the wall's inner face meets) is at 8.42 [C], +-0.4 if both
+# tolerances stack. Flange front to the bayonet tip 20.3; plain bayonet 10.5, so 9.8 mm of
+# 1/2-28 UNEF thread [C]. Overall 33.5, so the body ends 33.5 - 20.3 - 1.3 = 11.9 behind the
+# flange's rear face [C]: 4.78 behind the centre pin.
+# ACROSS: flange 15.1 wide, 12.2 high; thread flats 11 apart. Axis 4.4 above the seating plane
+# (end view, "4.4"). The flange is centred on the axis, so it reaches 12.2 / 2 - 4.4 = 1.7 mm
+# BELOW the board's top surface [C]: through a 1.61 mm board. The board edge must therefore stop
+# behind the flange's rear face, at most 7.12 - 0.2 = 6.92 mm in front of the centre pin
+# (floorplan.md Sec.2; gen_juicer_pcb.py draws the notch). Body width behind the flange is not
+# printed; about 9.5 [S].
+# PANEL ("RECOMMENDED PANEL CUTOUT"): 12.8 mm across, with two flats 11.2 apart, flats parallel to
+# the board. Hardware: item 4 lock washer (15.8, iron, nickel), item 5 hex nut (14 hex, 2.6
+# thick, brass, nickel), both in the part's own parts list; DigiKey's photo of 2111-VBM511-1502-ND
+# shows them with the jack (procurement-check.md).
+BNC_FOOTPRINT = "wl-juicer:BNC_Cinch_VBM511-1502_RightAngle_Bulkhead"
+BNC_ORDER_PN = "Cinch Connectivity Solutions VBM511-1502"
+BNC_LEG = 6.35 / 2                              # legs at (+-3.175, +-3.175)
+BNC_PIN_HOLE, BNC_LEG_HOLE = 1.0, 1.7
+BNC_PIN_PAD, BNC_LEG_PAD = 1.8, 2.7             # annular ring 0.4 and 0.5 (PCBWay >= 0.15)
+BNC_PIN_TO_FLANGE = 7.12                        # centre pin to the flange's rear face, +-0.2
+BNC_FLANGE_T = 1.3                              # +-0.2
+BNC_SHOULDER_Y = round(BNC_PIN_TO_FLANGE + BNC_FLANGE_T, 2)     # 8.42: the seat, on the wall
+BNC_SEAT_TOL = 0.4
+BNC_FLANGE_REAR_MIN = round(BNC_PIN_TO_FLANGE - 0.2, 2)         # 6.92: the board edge stops short of it
+BNC_FACE_TO_TIP = 20.3
+BNC_THREAD = 20.3 - 10.5                        # 9.8
+BNC_FLANGE_W, BNC_FLANGE_H = 15.1, 12.2
+BNC_AXIS_HEIGHT = 4.4
+BNC_FLANGE_BELOW_TOP = round(BNC_FLANGE_H / 2 - BNC_AXIS_HEIGHT, 2)   # 1.7
+BNC_REAR_Y = round(-(33.5 - BNC_FACE_TO_TIP - BNC_FLANGE_T - BNC_PIN_TO_FLANGE), 2)   # -4.78
+BNC_BODY_W = 9.5                                # [S]
+BNC_CUTOUT = (12.8, 11.2)                       # panel hole across, and across its flats
 
 
-def build_bnc_112487() -> str:
-    """The right-angle bulkhead BNC. See the block comment above."""
-    hw, nut = BNC_BODY_W / 2, 8.0
+def build_bnc_vbm511() -> str:
+    """The right-angle bulkhead BNC, Cinch/Vitelec VBM511-1502. See the block comment above."""
+    hb, hf = BNC_BODY_W / 2, BNC_FLANGE_W / 2
     tip = BNC_SHOULDER_Y + BNC_FACE_TO_TIP
-    els = [
-        fp_pad("1", 0, 0, 1.7, 0.90),
-        fp_pad("2", BNC_PITCH, 0, 1.7, 0.90, "rect"),
-        fp_pad("2", -BNC_LEG_X, BNC_LEG_Y, 3.4, 2.20),
-        fp_pad("2", BNC_LEG_X, BNC_LEG_Y, 3.4, 2.20),
-        # Fab: the body, then the barrel.
-        fp_rect(-hw, BNC_REAR_Y, hw, BNC_SHOULDER_Y, "F.Fab", 0.1),
+    els = [fp_pad("1", 0, 0, BNC_PIN_PAD, BNC_PIN_HOLE)]
+    for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        els.append(fp_pad("2", sx * BNC_LEG, sy * BNC_LEG, BNC_LEG_PAD, BNC_LEG_HOLE,
+                          "rect" if (sx, sy) == (1, -1) else "circle"))
+    els += [
+        # Fab: the body behind the flange, the flange, the thread and bayonet.
+        fp_rect(-hb, BNC_REAR_Y, hb, BNC_PIN_TO_FLANGE, "F.Fab", 0.1),
+        fp_rect(-hf, BNC_PIN_TO_FLANGE, hf, BNC_SHOULDER_Y, "F.Fab", 0.1),
         fp_rect(-6.35, BNC_SHOULDER_Y, 6.35, tip, "F.Fab", 0.1),
-        fp_line(-nut, BNC_SHOULDER_Y, nut, BNC_SHOULDER_Y, "Cmts.User", 0.1),
+        # The seat (the wall's inner face) and the furthest the board edge may come.
+        fp_line(-hf - 1.0, BNC_SHOULDER_Y, hf + 1.0, BNC_SHOULDER_Y, "Cmts.User", 0.1),
+        fp_line(-hf - 1.0, BNC_FLANGE_REAR_MIN, hf + 1.0, BNC_FLANGE_REAR_MIN, "Cmts.User", 0.05),
     ]
-    # Silkscreen: the rear and the sides, stopping 1.5 mm short of the shoulder because the
-    # board edge lies between the two.
-    s = hw + 0.12
-    rear, stop = BNC_REAR_Y - 0.12, BNC_SHOULDER_Y - 1.5
+    # Silkscreen: the rear and the sides of the body, stopping 1.5 mm short of the flange, where
+    # the board's notch begins.
+    s = hb + 0.12
+    rear, stop = BNC_REAR_Y - 0.12, BNC_PIN_TO_FLANGE - 1.5
     els += [fp_line(-s, rear, s, rear, "F.SilkS"), fp_line(-s, rear, -s, stop, "F.SilkS"),
             fp_line(s, rear, s, stop, "F.SilkS")]
-    # Courtyard: the body with its +0.30 width tolerance, the nut's corners and the barrel.
-    els.append(fp_rect(-nut - 0.25, BNC_REAR_Y - 0.25, nut + 0.25, tip + 0.25, "F.CrtYd", 0.05))
+    # Courtyard: the flange's width with its +0.2 tolerance, the rear of the body, and the tip.
+    els.append(fp_rect(-hf - 0.2 - 0.25, BNC_REAR_Y - 0.25, hf + 0.2 + 0.25, tip + 0.25,
+                       "F.CrtYd", 0.05))
     els.append(fp_text_ref(0, rear - 1.0))
-    els.append(fp_text_val(0, 8.5, "112487"))
+    els.append(fp_text_val(0, 2.0, "VBM511-1502"))
     return assemble(
         BNC_FOOTPRINT.split(":")[1],
-        "Amphenol RF 112487, BNC right-angle bulkhead jack, 50 ohm, die-cast body. Pad 1 centre "
-        "contact; pad 2 ground contact and both mounting legs (the shell). Source: Amphenol "
-        "Connex drawing 112487 Rev B, PCB MOUNTING HOLES. The wall seats on the shoulder at "
-        f"y = {BNC_SHOULDER_Y} mm (estimated, not on the drawing).",
-        "BNC right angle bulkhead Amphenol 112487",
+        "Cinch Connectivity Solutions (Vitelec) VBM511-1502, BNC right-angle bulkhead jack, 50 ohm, "
+        "zinc-alloy shell. Pad 1 the centre contact; pad 2 the four shell legs on 6.35 x 6.35. Source: "
+        "Vitelec drawing VBM511-1502 issue 6 (15 May 15), RECOMMENDED PCB LAYOUT. The wall seats on "
+        f"the flange's front face at y = {BNC_SHOULDER_Y} mm (printed: 7.12 + 1.3). The flange reaches "
+        f"{BNC_FLANGE_BELOW_TOP} mm below the board top: the board edge stops at y < {BNC_FLANGE_REAR_MIN}.",
+        "BNC right angle bulkhead Cinch Vitelec VBM511-1502",
         els,
     )
 
@@ -737,6 +757,36 @@ def build_bnc_112487() -> str:
 # wl-shook this put a 9.65mm hole through two MCP6004 op-amps and nothing caught it until
 # an autorouter failed to connect two adjacent pins on one package.
 BNC_FOOTPRINT_FORBIDDEN = "Connector_Coaxial:BNC_PanelMountable_Vertical"
+
+
+# ---------------------------------------------------------------------------
+# 6. MountingHole_3.7x4.9mm_SlotY -- H1-H6 (Step 9n Part 2 fix round 1, review I-3)
+# ---------------------------------------------------------------------------
+# An unplated slot for an M3.5 screw, long in y: 3.7 x 4.9 mm, so the screw has +-0.6 mm of float
+# along the BNCs' axes and the board can follow J4, J5 and J12 to their seats on the panel wall
+# (the BNC's seat is 8.42 +-0.4 from its pin, part to part). KiCad has no slotted mounting hole.
+# The courtyard is the M3.5 pan head (7.0 across, ISO 7045 / DIN 7985) swept +-0.6 in y, and
+# 0.25 round it; Cmts.User shows the head at both ends of its travel.
+SLOT_W, SLOT_H = 3.7, 4.9
+SLOT_HEAD_R, SLOT_FLOAT = 3.5, 0.6
+
+
+def build_mounting_slot() -> str:
+    modname = "MountingHole_3.7x4.9mm_SlotY"
+    cx, cy = SLOT_HEAD_R + 0.25, SLOT_HEAD_R + SLOT_FLOAT + 0.25
+    els = [
+        (f'\t(pad "" np_thru_hole oval\n\t\t(at 0 0)\n\t\t(size {_fmt(SLOT_W)} {_fmt(SLOT_H)})\n'
+         f'\t\t(drill oval {_fmt(SLOT_W)} {_fmt(SLOT_H)})\n\t\t(layers "*.Cu" "*.Mask")\n\t)'),
+        fp_rect(-cx, -cy, cx, cy, "F.CrtYd", 0.05),
+    ]
+    for s in (-1, 1):
+        els.append(f"\t(fp_circle\n\t\t(center 0 {_fmt(s * SLOT_FLOAT)})\n\t\t(end {_fmt(SLOT_HEAD_R)} "
+                   f"{_fmt(s * SLOT_FLOAT)})\n\t\t(stroke (width 0.1) (type solid))\n\t\t(fill no)\n"
+                   f'\t\t(layer "Cmts.User")\n\t)')
+    els += [fp_text_ref(0, -cy - 0.8), fp_text_val(0, cy + 0.8, modname)]
+    return assemble(modname, "Mounting slot 3.7 x 4.9 mm for M3.5, +-0.6 mm float in y, no annular ring "
+                    "(wl-juicer, Step 9n Part 2 fix round 1)", "mountinghole slot", els,
+                    attr="exclude_from_pos_files exclude_from_bom")
 
 
 def assert_only_the_correct_bnc_is_used(footprint_ids) -> None:
@@ -792,7 +842,8 @@ def main() -> None:
         ("PumpMotor_4W_Keyed.kicad_mod", build_pump_motor(), 4),
         ("Encoder_5W_Keyed.kicad_mod", build_encoder(), 5),
         ("MSOP-8_3x3mm_P0.65mm_ADI-MS8.kicad_mod", build_msop8_ms8(), 8),
-        (f"{BNC_FOOTPRINT.split(':')[1]}.kicad_mod", build_bnc_112487(), 4),
+        (f"{BNC_FOOTPRINT.split(':')[1]}.kicad_mod", build_bnc_vbm511(), 5),
+        ("MountingHole_3.7x4.9mm_SlotY.kicad_mod", build_mounting_slot(), 0),
     ]
     for filename, text, n_pads in parts:
         modname = filename[: -len(".kicad_mod")]

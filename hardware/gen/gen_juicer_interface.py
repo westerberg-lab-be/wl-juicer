@@ -148,12 +148,13 @@ FOOTPRINT_SOIC16 = "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"     # 74LS157 -- also 
 # Footprint property; confirmed present on disk (Package_SO.pretty) for a real SN74HC157
 # family SOIC-16 (D-suffix) part, matching this project's hand-solderable-SOIC convention
 # for every other 74-series part on this board (never TSSOP).
-FOOTPRINT_BNC = "wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead"  # Amphenol RF 112487,
-# right-angle, nut to the wall (owner, 2026-12-12; Task 12 fix round 1). Drawn from the maker's
-# drawing in gen_wl_juicer_footprints.py: pad "1" the centre contact, pad "2" the ground contact
-# and both mounting legs (the shell), matching Connector:Conn_Coaxial's 2-pin symbol. NEVER
-# BNC_PanelMountable_Vertical, whose pad 2 sits outside its own courtyard
-# (wl-shook/docs/wl-sync-bnc-warning.md); tests/test_footprint.py keeps that as a control.
+FOOTPRINT_BNC = "wl-juicer:BNC_Cinch_VBM511-1502_RightAngle_Bulkhead"  # Cinch/Vitelec
+# VBM511-1502, right-angle, nut to the wall (owner, 2026-12-13, Step 9n Part 2; the Amphenol RF 112487
+# before, whose seat was not dimensioned). Drawn from the maker's drawing in
+# gen_wl_juicer_footprints.py: pad "1" the centre contact, pad "2" the four shell legs, matching
+# Connector:Conn_Coaxial's 2-pin symbol. NEVER BNC_PanelMountable_Vertical, whose pad 2 sits outside
+# its own courtyard (wl-shook/docs/wl-sync-bnc-warning.md); tests/test_footprint.py keeps that as a
+# control.
 FOOTPRINT_FERRITE = "Inductor_SMD:L_0603_1608Metric"          # ferrite bead, 0603 -- see
 # build()'s own fp-lib-table note; "Inductor_SMD" is a NEW row this task adds, same
 # well-precedented pattern Task 5 used for Fuse/Connector_JST/Connector_USB.
@@ -260,6 +261,11 @@ def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> float:
 # gen_juicer_power.py's own module comment gives for this (kicad_sch.py is this
 # project's shared machinery; another generator file is not).
 # ---------------------------------------------------------------------------
+
+
+# GL's RC (Step 9n Part 1b): references from the late block (kicad_sch.LATE_REF_BASE), so no
+# reference already in a document moves.
+GL_R_REF, GL_C_REF, GL_RC_NODE = "R212", "C207", "L_RC"
 
 
 def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint=""):
@@ -593,8 +599,8 @@ def _place_input_chain(sch, refs):
     # sheet, not anything here. A spare unit of a part already placed, so
     # no package and no BOM line: the same SN74HCT14D (TI SCLS225G) as unit 1 and the
     # sequencer's shared inverter, on the same +5V/GND as the rest of the logic, decoupled
-    # by this package's own 100nF. Its input sees the encoder's 5 V CMOS push-pull Z
-    # directly (VDD-0.1 V / 0.1 V, 8 ns edges, AMT112S datasheet p.2), well clear of the
+    # by this package's own 100nF. Its input sees the index gate's 74HC
+    # output (Step 9n; the encoder's own Z ends at that gate on the sequencer sheet), well clear of the
     # HCT thresholds; the Schmitt action is a bonus on a cable signal, not a requirement.
     up = sch.place("74xx", "74HC14", u2_ref, "SN74HCT14D", X_U2, Y_U2 + GATE_DY, unit=2,
                    footprint=FOOTPRINT_SOIC14)
@@ -603,13 +609,40 @@ def _place_input_chain(sch, refs):
     px, py = pin_pos(X_U2, Y_U2 + GATE_DY, up["4"])
     sch.label("ENC_Z_N", px, py)
 
-    for unum, in_p, out_p in ((3, "5", "6"), (4, "9", "8"), (5, "11", "10"), (6, "13", "12")):
+    # UNITS 3-6 ARE GL's (Step 9n Part 1b; spec Sec.6.1, the owner's ruling of 2026-12-13): the
+    # gate that withholds the index latch's v >= 192 term while L -- an unlocked twin of NEAR's
+    # two stages, U203 on the sequencer sheet -- is set. Until then they were spare, inputs on
+    # GND. Their nets are global labels to the sequencer sheet, where U201's two spare AND3s and
+    # the index latch are:
+    #   u3  V_LT_192    -> V_GE_192_G   (v >= 192)
+    #   u4  L_RC        -> L_D          (L, delayed: the Schmitt reads the RC node below)
+    #   u5  L_D         -> L_N_D        (NOT L_D)
+    #   u6  HONOUR_EN   -> V_LT_OR_L    (NOT (v >= 192 AND NOT L_D)), into U39 in place of V_LT_192
+    # THE RC, AND WHY IT IS HERE. L is set by the same Z rise that clocks the index latch U33, so
+    # L must reach U33's D later than U33's hold time after that clock, with the threshold skew
+    # between this package's input and U33's clock input on top. 10k 1 % (ERJ-3EKF1002V) and
+    # 1 nF C0G (GCM1885C1H102JA16D), both already on the BOM, from U201.u2's output (L_N) to
+    # this Schmitt's input: tau 9.4-10.7 us, and the node falls to VT- (SCLS225G Sec.6.5: 0.5-1.4 V
+    # over VCC 4.5-5.5 V) no sooner than 12.4 us after a settled node starts, and no sooner than
+    # 2.3 us however recently L cleared (0.4 V of hysteresis at least: 2.37 us on the 5.5 V row,
+    # 2.7 us on the 4.5 V row). The race is under 19 ns (spec Sec.6.1). The RC is on the falling
+    # node of L's set, so the set is the long edge and the clear (2.8-6.1 us) the short one. R and C sit at this pin, so the 10k node is short.
+    for unum, in_p, out_p, a, y in ((3, "5", "6", "V_LT_192", "V_GE_192_G"),
+                                    (4, "9", "8", GL_RC_NODE, "L_D"),
+                                    (5, "11", "10", "L_D", "L_N_D"),
+                                    (6, "13", "12", "HONOUR_EN", "V_LT_OR_L")):
         uy = Y_U2 + (unum - 1) * GATE_DY
         up = sch.place("74xx", "74HC14", u2_ref, "SN74HCT14D", X_U2, uy, unit=unum, footprint=FOOTPRINT_SOIC14)
         px, py = pin_pos(X_U2, uy, up[in_p])
-        sch.label("GND", px, py)
+        sch.label(a, px, py)
         px, py = pin_pos(X_U2, uy, up[out_p])
-        sch.no_connect(px, py)
+        sch.label(y, px, py)
+    for ref, sym, value, net1, net2, dx in ((GL_R_REF, "R", "10k", "L_N", GL_RC_NODE, 2),
+                                           (GL_C_REF, "C", "1nF", GL_RC_NODE, "GND", 3)):
+        pins = sch.place("Device", sym, ref, value, X_U2 + dx * SAT_DX, Y_U2 + 3 * GATE_DY,
+                         footprint=FOOTPRINT_R if sym == "R" else FOOTPRINT_C_SMALL)
+        sch.label(net1, *pin_pos(X_U2 + dx * SAT_DX, Y_U2 + 3 * GATE_DY, pins["1"]))
+        sch.label(net2, *pin_pos(X_U2 + dx * SAT_DX, Y_U2 + 3 * GATE_DY, pins["2"]))
 
     pwr_y = Y_U2 + 6 * GATE_DY
     pp = sch.place("74xx", "74HC14", u2_ref, "SN74HCT14D", X_U2, pwr_y, unit=7, footprint=FOOTPRINT_SOIC14)
@@ -630,6 +663,7 @@ def _place_input_chain(sch, refs):
     refs["input_pullup_r"] = r3
     refs["input_schmitt_u"] = u2_ref
     refs["input_schmitt_decouple_c"] = cap
+    refs["gl_rc"] = (GL_R_REF, GL_C_REF)
 
 
 def _place_witness_mux(sch, refs):
@@ -902,10 +936,10 @@ def _place_annotations(sch, r):
     ], X_NOTE, max(Y_NOTE2, y))
 
     y = note_block(sch, [
-        "BNC: Amphenol RF 112487, right-angle bulkhead, on this project's own land (drawn from",
-        "drawing 112487 Rev B). Its nut bonds the metal body to the enclosure wall; its ground",
-        "contact and both legs are pad 2, on CHASSIS. Never 112412: its threaded housing is",
-        "plastic. Never KiCad's BNC_PanelMountable_Vertical: its pad 2 sits outside its own",
+        "BNC: Cinch/Vitelec VBM511-1502, right-angle bulkhead, on this project's own land (drawn",
+        "from its drawing, issue 6). Its zinc-alloy shell seats on the wall and its nut and lock",
+        "washer bond it there; its four legs are pad 2, on CHASSIS. Never 112412: its threaded",
+        "housing is plastic. Never KiCad's BNC_PanelMountable_Vertical: its pad 2 sits outside its own",
         "courtyard (wl-shook/docs/wl-sync-bnc-warning.md; tests/test_footprint.py).",
     ], X_NOTE, max(Y_NOTE3, y))
 

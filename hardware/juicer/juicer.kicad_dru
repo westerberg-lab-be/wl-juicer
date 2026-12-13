@@ -13,7 +13,7 @@
 (rule "PCBWay 4L: copper to board edge >= 0.3 mm"
   (constraint edge_clearance (min 0.3mm)))
 
-# D11 and D12 are TPD2E1B06s in SOT-563 (Package_TO_SOT_SMD:SOT-563): the land pattern's own pads
+# D11, D12, D201 and D202 are TPD2E1B06s in SOT-563 (Package_TO_SOT_SMD:SOT-563): the land pattern's own pads
 # are 0.15 mm apart, under the 0.2 mm default and over PCBWay's 0.09 mm. Pad to pad inside
 # that one footprint only.
 (rule "SOT-563 land pattern: pad to pad 0.15 mm (D11)"
@@ -21,6 +21,12 @@
   (constraint clearance (min 0.15mm)))
 (rule "SOT-563 land pattern: pad to pad 0.15 mm (D12)"
   (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D12') && B.memberOfFootprint('D12')")
+  (constraint clearance (min 0.15mm)))
+(rule "SOT-563 land pattern: pad to pad 0.15 mm (D201)"
+  (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D201') && B.memberOfFootprint('D201')")
+  (constraint clearance (min 0.15mm)))
+(rule "SOT-563 land pattern: pad to pad 0.15 mm (D202)"
+  (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D202') && B.memberOfFootprint('D202')")
   (constraint clearance (min 0.15mm)))
 
 # Q12 is bolted inside HS1 and Q19 inside HS2 (review 1, C-1): these two pairs, and no other, may

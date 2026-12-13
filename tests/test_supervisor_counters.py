@@ -377,6 +377,19 @@ def test_uneven_ticks_lose_no_steps_across_the_wrap():                  # Review
     assert mon.steps == total
 
 
+def test_the_count_is_exact_at_the_boards_own_step_rate():
+    """675 steps a second (Step 9n), read on ticks 1 to 103 ms apart, past two wraps. The rest of
+    the suite steps the model at 1 kHz (tests/supervisor_board.py STEP_MS)."""
+    from wl_juicer.witness import STEP_CLOCK_HZ
+    rng = random.Random(20261213)
+    mon = RevolutionMonitor.at_power_up()
+    now = 0
+    while now < 250_000:
+        now += rng.randint(1, 103)
+        mon = revolution_step(mon, int(now * STEP_CLOCK_HZ / 1000) & 0xFFFF, False, now)
+    assert mon.steps == int(now * STEP_CLOCK_HZ / 1000) > 2 * 65_536
+
+
 def test_the_board_counts_a_70_s_purge_across_its_timer_wrap():
     """The board's own timer starts at 0 with the MCU and wraps at 65 536 steps."""
     board = bypass_board()

@@ -158,11 +158,20 @@ tick, which keeps the event order, and the cancellation and the deferral act onl
 **Do not rewrite it from a description of what it does.** Rewriting a model from prose
 is how a model drifts back to its author's assumptions, which is the whole failure this
 file exists to break.
+
+STEP 9n PART 1b (GL): AN RC NODE. GL delays its latch L into the index latch's D through
+10 kOhm, 1 nF C0G and a spare Schmitt inverter (`find_rc_nodes`, `RC_NODE` below). The node is
+modelled as what it is, an exponential towards the driving gate's output with the Schmitt's
+two thresholds, not as a fixed delay: a node that has only partly charged when its source
+turns round reaches the other threshold sooner, and the hysteresis is what bounds how soon.
+Every other device is unchanged, and a board without such a node runs exactly as before.
 """
 import heapq
+import math
 
 GATE4 = {1: ("1", "2", "3"), 2: ("4", "5", "6"), 3: ("9", "10", "8"), 4: ("12", "13", "11")}
 NOR3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
+AND3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
 NAND4 = {1: ("1", "2", "4", "5", "6"), 2: ("9", "10", "12", "13", "8")}
 INV6 = {1: ("1", "2"), 2: ("3", "4"), 3: ("5", "6"),
         4: ("9", "8"), 5: ("11", "10"), 6: ("13", "12")}
@@ -189,6 +198,15 @@ TYP = {
     "CTR_MR": 21,
     "CTR_CP": 23,
     "CTR_TC": 14,
+    # 74HC11, TI SCLS084E Sec.6.6: 10 typ, and 25 at most over -40 to +85 C, at 4.5 V
+    "74LS11": 10,
+    # Step 9n fix round 1: the encoder input Schmitt, CD74HC14M96 (TI SCHS129G Sec.6.6 p.6):
+    # 11 ns typical at 5 V and 15 pF, 34 at most at 4.5 V and 50 pF over -40 to +85 C.
+    "74LS14": 11,
+    # ...and the 1k / 27 pF filter ahead of it: the time from an encoder edge to the Schmitt's
+    # threshold (ENC_RC below), rising and falling. Typical: tau 32 ns, thresholds mid-range.
+    "RC_RISE": 24,
+    "RC_FALL": 39,
 }
 MAX = {
     "74HC00": 23,
@@ -208,20 +226,92 @@ MAX = {
     "CTR_MR": 50,
     "CTR_CP": 54,
     "CTR_TC": 31,
+    "74LS11": 25,
+    "74LS14": 34,
+    "RC_RISE": 68,
+    "RC_FALL": 112,
 }
 UNIFORM = {k: 12 for k in TYP}
+
+# STEP 9n PART 1b (GL): THE RC NODE AHEAD OF U7's SPARE SCHMITT, CALCULATED. A 74HC11 output
+# (TI SCLS084E) drives 10 kOhm 1 % (Panasonic ERJ-3EKF1002V) into 1 nF 5 % C0G (Murata
+# GCM1885C1H102JA16D), the SN74HCT14's input (Ci 3 pF typ, 10 max, SCLS225G Sec.6.5 p.5) and
+# 1-3 pF of board (assumed): tau = 9.42-10.74 us, 10.05 typical. The thresholds are SCLS225G
+# Sec.6.5 p.5 over VCC 4.5-5.5 V: VT+ 1.2-2.1 V, VT- 0.5-1.4 V, hysteresis at least 0.4 V. The
+# gate's output is VCC and GND to within 0.1 V at this load (SCLS084E Sec.6.5, 20 uA rows; the
+# node draws at most 0.55 mA, so 0.1 V is assumed for it). Three corners, as (tau ns, VOH, VOL,
+# VT+, VT-):
+#   short: the shortest L-SET delay, which is GL's race: tau min, VCC 4.5 V, VT- at its 1.2 V
+#          maximum and VT+ 0.4 V above it. Full set 12.4 us; a set that starts the moment a
+#          clear has crossed VT+ 2.7 us (hysteresis-limited); clear 4.1 us. This is the 4.5 V
+#          row. At 5.5 V (VT- 1.4 V, VT+ 1.8 V) the full set is 12.9 us but the any-state floor
+#          is 2.37 us, ln(1.8/1.4) tau: the lowest of either row, and the one section 13 tests.
+#   typ:   VCC 5 V, thresholds typical (interpolated between the 4.5 and 5.5 V rows). Set 16.7 us,
+#          clear 3.9 us.
+#   long:  the longest set and clear: tau max, VOH 4.4, VOL 0.1, VT+ 1.9, VT- 0.5. Set 25.5 us,
+#          clear 5.8 us from the node's 0.1 V (6.1 us from a node settled nearer 0 V).
+# Every one is shorter than a sub-tick (TICK_GAP_NS, 46.3 us), which is what lets the zero-delay
+# model treat the node as following its source at the end of each tick.
+RC_NODE = {
+    "short": (9415.0, 4.5, 0.0, 1.6, 1.2),
+    "typ": (10050.0, 5.0, 0.0, 1.6, 0.95),
+    "long": (10736.0, 4.4, 0.1, 1.9, 0.5),
+}
+
+
+def find_rc_nodes(graph, parts):
+    """{node net: source net} for every RC delay in the simulated stage: a two-pin resistor from
+    a net an output of a simulated part drives (`parts`: ref -> part) to a net that carries
+    only that resistor, one capacitor to GND and inputs of simulated parts. The encoder's input
+    filters are not among them (their resistors' far side is the cable, which nothing drives)."""
+    out = {}
+    for ref, pins in graph.comp_pins.items():
+        if graph.lib_id[ref] != "Device:R" or len(pins) != 2:
+            continue
+        nets = [graph.pin_net[(ref, p)] for p in pins]
+        for src, dst in (nets, nets[::-1]):
+            driven = any(r in parts and graph.pin_type[(r, p)] == "output"
+                         for r, p in graph.net_pins[src])
+            caps, readers, other = [], [], []
+            for r, p in graph.net_pins[dst]:
+                if r == ref:
+                    continue
+                if graph.lib_id[r] == "Device:C" and len(graph.comp_pins[r]) == 2:
+                    caps.append({graph.pin_net[(r, q)] for q in graph.comp_pins[r]})
+                elif r in parts and graph.pin_type[(r, p)] == "input":
+                    readers.append((r, p))
+                else:
+                    other.append((r, p))
+            if driven and readers and not other and caps == [{dst, "GND"}]:
+                out[dst] = src
+    return out
+
+# STEP 9n FIX ROUND 1 (review I-2, ruling R-L85): THE ENCODER INPUT FILTER, CALCULATED.
+# Boxer drives each channel from 0.5 V to supply - 0.5 V (D9032.003 p.7, stated; the edge itself
+# and the output resistance are not stated: an ideal step and 0-200 ohm are ASSUMED) through a
+# 1k 1 % (ERJ-3EKF1001V) into 27 pF 5 % C0G (C0603C270J5GACTU), the Schmitt's Ci (10 pF max,
+# SCHS129G Sec.6.5) and 1-3 pF of board (assumed): tau = 26-49 ns, 32 nominal. The thresholds
+# are SCHS129G Sec.6.5 p.5 at 4.5 V (VT+ 1.7-3.15 V, VT- 0.9-2.2 V), widened to 3.5 V and
+# 2.47 V for VT+ and VT- max at 5 V by interpolating to the 6 V row (calculated). Edge to
+# threshold, with V from 0.5 V to 4.5 V on +5 V:
+#     rise  t = tau ln(4.0 / (4.5 - VT+))   0.357 to 1.386 tau    9 to 68 ns
+#     fall  t = tau ln(4.0 / (VT- - 0.5))    0.708 to 2.303 tau   19 to 112 ns
+# so each channel reaches its Schmitt 9-112 ns after the encoder's edge, and two channels can
+# differ by up to 103 ns: one at the fastest rise, the other at the slowest fall. ENC_RC holds
+# the corners as (rise, fall); `enc_rc` gives TimedSim one channel's own pair.
+ENC_RC = {"min": (9, 19), "typ": (24, 39), "max": (68, 112)}
 # 74HC74 tW(nSD, nRD LOW), VCC = 4.5 V, -40 to +85 C: 20 ns minimum (Nexperia Rev.9
 # Table 8). A part is only GUARANTEED to respond to an asynchronous pulse at least this
 # wide; it is permitted to respond to narrower ones and typically does above ~7 ns.
 TW_MIN_ASYNC = 20
 
 # The time between one tick coming to rest and the next tick's t = 0. `Bench` ticks
-# NSUB = 32 times per commanded step (tests/test_witness_logic.py) of the 1 kHz crystal step
-# clock (spec Sec.4.2), so on the board consecutive sub-ticks are 1 ms / 32 = 31 250 ns
-# apart; the ticks that are not sub-ticks (power-on, a button) are further apart than that.
+# NSUB = 32 times per commanded step (tests/test_witness_logic.py) of the 675 Hz crystal step
+# clock (spec Sec.4.2), so on the board consecutive sub-ticks are 1.4815 ms / 32 = 46 296 ns
+# apart (31 250 ns at the 1 kHz of before Step 9n); the ticks that are not sub-ticks (power-on, a button) are further apart than that.
 # Only the 74HC74 pulse-width filter reads time across ticks, and it gives the same answer
 # for every gap of at least `tw_min`.
-TICK_GAP_NS = 31250
+TICK_GAP_NS = 46296
 
 DELAY_MODELS = {
     "typ": (TYP, None),
@@ -233,11 +323,11 @@ DELAY_MODELS = {
 }
 
 SIM_PARTS = {"74HC86", "74HC00", "74HC14", "74LS27", "74LS20", "74LS32", "74HC74",
-             "74HC193", "74LS08"}
+             "74HC193", "74LS08", "74LS11", "74LS14"}
 
 # The harness inputs `skew` separates from the rest of a tick: the three encoder channels.
 # Everything else a `Bench` drives -- STEP_CLK and STEP above all -- is on the other side.
-ENCODER_INPUTS = ("ENCODER_A", "ENCODER_B", "ENCODER_Z")
+ENCODER_INPUTS = ("ENCODER_A", "ENCODER_B", "ENCODER_Z", "ENCODER_Z_RAW")
 
 
 class TimedSim:
@@ -245,10 +335,15 @@ class TimedSim:
     the harness's point of view (a graph), same `tick(**inputs) -> DOSE_PULSE`, same
     `.net` dict. Everything else is different on purpose."""
 
-    def __init__(self, graph, witness_nets, delays=None, tw_min=None, skew=0):
+    def __init__(self, graph, witness_nets, delays=None, tw_min=None, skew=0, enc_rc=None,
+                 rc_node="typ"):
         self.D = dict(TYP)
         if delays:
             self.D.update(delays)
+        # (rise, fall) ns from the harness's edge to the Schmitt's threshold, per channel
+        # ("A", "B", "Z"); a channel not named takes the delay table's RC_RISE / RC_FALL.
+        self.enc_rc = {ch: (self.D["RC_RISE"], self.D["RC_FALL"]) for ch in "ABZ"}
+        self.enc_rc.update(enc_rc or {})
         self.tw_min = tw_min          # if set, async pulses narrower than this are ignored
         self.skew = skew              # ns the non-encoder inputs of a tick trail the encoder
         self.pin, self.part = {}, {}
@@ -259,6 +354,15 @@ class TimedSim:
                 self.pin[ref] = {p: graph.pin_net[(ref, p)] for p in pins}
                 self.part[ref] = part
         self.net = {"+5V": True, "GND": False}
+        # The nets the harness's ENCODER_A/B/Z land on (test_witness_logic.harness_nets(); the
+        # same rule, restated here so that this file imports nothing from the harness).
+        parts = set(self.part.values())
+        if "74LS14" in parts:
+            self.in_net = {"ENCODER_A": "ENCODER_A_RC", "ENCODER_B": "ENCODER_B_RC",
+                           "ENCODER_Z": "ENCODER_Z_RC"}
+        else:
+            self.in_net = {"ENCODER_Z": "ENCODER_Z_RAW" if "74LS11" in parts else "ENCODER_Z"}
+        self.rc_net = {net: ch[-1] for ch, net in self.in_net.items() if net.endswith("_RC")}
         self.ff, self.ffclk, self.ctr, self.ctrclk = {}, {}, {}, {}
         for ref, part in self.part.items():
             if part == "74HC74":
@@ -272,6 +376,15 @@ class TimedSim:
         for ref, pins in self.pin.items():
             for p, n in pins.items():
                 self.sens.setdefault(n, set()).add((ref, p))
+        # RC nodes (Step 9n Part 1b): node -> source; each starts discharged, as at power-on.
+        self.rc = find_rc_nodes(graph, self.part)
+        self.rc_by_src = {}
+        for dst, src in self.rc.items():
+            self.rc_by_src.setdefault(src, []).append(dst)
+        self.rc_param = RC_NODE[rc_node]
+        vol = self.rc_param[2]
+        self.rc_state = {dst: {"v0": vol, "t0": 0.0, "target": vol, "out": False, "tok": 0}
+                         for dst in self.rc}
         self.pending = {}             # net -> last scheduled value
         self.ffpend = {}              # (ref,u) -> last scheduled state
         self.ctrpend = {}
@@ -314,7 +427,7 @@ class TimedSim:
                     r = {"74HC00": not (va and vb), "74HC86": va ^ vb,
                          "74LS32": va or vb, "74LS08": va and vb}[part]
                     self.set_net(t + d, have[y], r)
-        elif part == "74HC14":
+        elif part in ("74HC14", "74LS14"):
             for a, y in INV6.values():
                 if y in have:
                     self.set_net(t + d, have[y], not self.g(ref, a))
@@ -323,6 +436,11 @@ class TimedSim:
                 if y in have:
                     self.set_net(t + d, have[y],
                                  not (self.g(ref, a) or self.g(ref, b) or self.g(ref, c)))
+        elif part == "74LS11":
+            for a, b, c, y in AND3.values():
+                if y in have:
+                    self.set_net(t + d, have[y],
+                                 self.g(ref, a) and self.g(ref, b) and self.g(ref, c))
         elif part == "74LS20":
             for a, b, c, e, y in NAND4.values():
                 if y in have:
@@ -342,6 +460,23 @@ class TimedSim:
         for i, qn in enumerate(CTR_Q):
             if qn in have:
                 self.set_net(t, have[qn], bool(self.ctr[ref] >> i & 1))
+
+    def _rc_drive(self, dst, t):
+        """The source of RC node `dst` has just changed: the node heads for the new level from
+        wherever it is, and the Schmitt sees it cross the threshold it is moving towards at the
+        time the exponential gives. A crossing still pending from before is withdrawn."""
+        tau, voh, vol, vtp, vtm = self.rc_param
+        st = self.rc_state[dst]
+        v = st["target"] + (st["v0"] - st["target"]) * math.exp(-(t - st["t0"]) / tau)
+        high = self.net.get(self.rc[dst], False)
+        st.update(v0=v, t0=t, target=voh if high else vol, tok=st["tok"] + 1)
+        if high and not st["out"]:
+            when = t if v >= vtp else t + tau * math.log((voh - v) / (voh - vtp))
+        elif not high and st["out"]:
+            when = t if v <= vtm else t + tau * math.log((v - vol) / (vtm - vol))
+        else:
+            return
+        self.push(when, "rc", (dst, st["tok"], high))
 
     def eval_ctr_tcu(self, ref, t):
         have = self.pin[ref]
@@ -491,6 +626,15 @@ class TimedSim:
                 self.net[net] = val
                 for (ref, pin) in self.sens.get(net, ()):
                     self.notify(ref, pin, t)
+                for dst in self.rc_by_src.get(net, ()):
+                    self._rc_drive(dst, t)
+            elif kind == "rc":
+                dst, tok, val = payload
+                st = self.rc_state[dst]
+                if tok != st["tok"]:
+                    continue
+                st["out"] = val
+                self.set_net(t, dst, val)
             elif kind == "ffstate":
                 if _s in self.cancelled:
                     self.cancelled.discard(_s)
@@ -516,6 +660,13 @@ class TimedSim:
         inputs of one batch are simultaneous with each other. This is the body `tick()`
         always had, moved here unchanged so a skewed tick can apply it twice."""
         changed = []
+        inputs = {self.in_net.get(n, n): v for n, v in inputs.items()}
+        for n, v in list(inputs.items()):
+            if n in self.rc_net:
+                # Through the channel's RC: the Schmitt sees the edge its own delay later.
+                rise, fall = self.enc_rc[self.rc_net[n]]
+                self.set_net(t + (rise if v else fall), n, v)
+                del inputs[n]
         for n, v in inputs.items():
             if self.net.get(n) != v:
                 changed.append((n, v))

@@ -15,6 +15,9 @@ Consumed by: Task 8 Step 2b (MOSFET C_iss/C_rss for the SPICE re-sweep), Task 11
 and pre-layout design review — specifically its checklist rows "does one revolution actually
 give 50 µL" and "did τ = L/R pass, and if not has the dose moved to 300 ms").
 
+> **Step 9n (2026-12-13): §§1–3, 5.1 and 6 below are the record of earlier choices.** The pump, its motor and
+> encoder, the tube, the pass device, the op-amp and the crystal are now in **§18**.
+
 ---
 
 ## 1. The headline finding, stated first
@@ -532,7 +535,7 @@ likely somewhat higher than the typ-at-25V figures recorded above.
 **Fetched the same Vishay document (91015, Rev. D) directly** (`www.vishay.com/docs/91015/irf510.pdf`,
 this session) rather than reasoning from the 25 V headline figures above, per this repo's
 `CLAUDE.md` and the caveat this document itself raised. `ngspice`'s own `op` analysis on
-`hardware/spice/current_source_loop.cir` gives the real operating point directly rather than
+`hardware/spice/current_source_loop.cir` (replaced at Step 9n by `phase_drive.py`) gives the real operating point directly rather than
 the "4–6 V" estimate: **V_DS = v(d) − v(s) = 4.43 V at V_BAT = 8.4 V (full), 2.43 V at
 V_BAT = 6.4 V (empty)** — both well left of the 25 V table, exactly the concern raised above.
 
@@ -591,6 +594,10 @@ coil's own current-rise time). Recorded here rather than silently reconciled, pe
 project's own house rule against a check that cannot fail.
 
 **IRF510PBF stands as the pass MOSFET, C_c = 470 pF stands, R_fb = 10 kΩ stands unchanged.**
+
+> **Overturned at Step 9n (§18.2).** This section checked the loop's margin and never the gate's voltage. Neither
+> this bench nor the sheet had the op-amp's output limit or the bridge switch above the pass
+> device, so the drive's missing 1.57 V did not show. C_c is now 1.5 nF, with the IRL510PBF.
 
 ---
 
@@ -1039,7 +1046,14 @@ clears something, and a report line does none of those.
 **Source.** Drawing M8S-XXPMMR-SF8001, Rev. C (2022-12-19); fetched from DigiKey's copy
 (mm.digikey.com; Amphenol LTW's own link failed), SHA-256
 `93be57e862630aa0a505e7490737dc888803affb2a5a3ed153244498ad5a17ed`. The drawing is an image; it
-was read rendered.
+was read rendered. **The current revision is Rev D (2025-06-19)**, RS's copy (the plan's datasheets folder,
+`amphenolltw-m8s/rs-A700000015088334.pdf`); every mechanical figure for J12 is cited from it (re-review 2,
+N-7). Rev C and Rev D agree on the panel range (2.0–4.0), the O-ring, the 8.1 / 7.1 cut-out, 12.0 and 17.0,
+"pcb thickness max: 1.6mm" and the 3P pin assignment; Rev D adds 6.3 (the seat to the axis), 3.35, 15.9 (Rev C:
+16.0), IP69K mated and a 6P layout. Neither prints a pin-to-flange figure. The pin assignment below is read from
+Rev C and is the same on Rev D's sheet 2. The nut torque, 4–6 kgf·cm, is printed only on Rev A (2016-01-20,
+Farnell's copy `farnell-2258851.pdf`). In the same folder, `farnell-2258850.pdf` is the female M8S-XXPFFR
+(Rev A) and `farnell-4783437.pdf` an M12 (M12A-XXPMMR-SF8001, Rev L): neither is this part.
 
 - M8 × 1.0, 3-pin male, panel mount from the front with a nut, 90° PCB mount; panel 2.0–4.0 mm,
   PCB ≤ 1.6 mm; IP68 mated. Shield, ground legs and nut are metal.
@@ -1632,47 +1646,57 @@ lead, US$0.58 at 1, 1727-5229-1-ND. Newark 84R0320 and Farnell 1829262 also stoc
 - Rejected: Bourns CDSOD323-T05S-Q on the existing SOD-323 land. Its 6.0 V VBR would have
   required restating the start-up claim; the review ranked it second.
 
-## 16. J4 and J5: the right-angle bulkhead BNC (Task 12 fix round 1, owner's decision 2026-12-12)
+## 16. J4 and J5: the right-angle bulkhead BNC (owner's decisions 2026-12-12 and 2026-12-13)
 
-**Chosen: Amphenol RF 112487.** DigiKey ACX1969-ND, Active, 780 in stock, US$10.38 at 1
-(2026-12-12, read-only). It replaces the vertical 112404.
+**Chosen: Cinch Connectivity Solutions (Vitelec) VBM511-1502** (owner, 2026-12-13; Step 9n Part 2).
+DigiKey 2111-VBM511-1502-ND, Active, 496 in stock, manufacturer lead time 16 weeks, **€14.57 at 1**
+(US$15.86), read-only on 2026-12-13. element14 (Farnell BE and UK, Newark) does not list it (0 results
+by MPN, 2026-12-13). It replaces the Amphenol RF 112487 (fix round 1, 2026-12-12), which replaced the
+vertical 112404. NO SUBSTITUTION: the land and the board's notches are drawn for this part.
 
-**Sources.**
+**Why it replaced the 112487.** The 112487's drawing did not dimension the shoulder that seats on the wall,
+and three sources gave 12.0 to 12.6 mm for it (design-review BL-31). This drawing prints it.
 
-- Amphenol Connex drawing "BNC R/A PC MOUNT RECEPTACLE JACK LOW PROFILE 50 OHMS", 112487.DWG
-  **Rev B** (02/17/10), from a distributor's copy at media.masterelectronics.com, SHA-256
-  `388e3ce89d2ea83e40cc5a70a9dc706779928d56032490673d51949f0f10bc36`.
-- The maker's STEP model, linked from DigiKey's product page, SHA-256
-  `43037c6ba43594cf0c529027a47a57cf213be4b46255d220424197626bea3f60`.
-- Both were read here and are not committed: the repository is public.
+**Source.** Vitelec drawing VBM511-1502, **issue 6**, "Dimension Update", 15 May 15: millimetres, ± 0.2
+unless stated, "Not To Scale". SHA-256
+`079a352334a760e0eef0bd09e95428e8f0000d03f5c6bb6cb98ed791c85ff614`. It was read here and is not committed:
+the repository is public. [P] printed, [C] arithmetic on printed figures, [S] scaled (the drawing says not to).
 
 | Figure | Value | Where |
 |---|---|---|
-| Land | centre contact (0, 0) and ground contact (+2.54, 0), 0.90 mm holes; two legs at (± 5.08, +5.08), 2.20 mm holes; mating end towards + | drawing, "PCB MOUNTING HOLES"; handedness from the model |
-| What the shell is | the body, thread, legs and the second contact: nickel-plated die cast | drawing, material list |
-| Axis above the board | 6.80 ± 0.5 mm (model 6.44) | drawing |
-| Body | 14.66 ± 0.30 wide, 13.10 ± 0.5 high | drawing |
-| Panel hole | 12.83 mm **minimum**, flat 5.54 mm **minimum** from the centre | drawing, "RECOMMENDED MOUNTING HOLE"; both are marked MIN. |
-| Thread | 1/2-28 UNEF, 8.70 mm long | drawing |
-| Washer, nut | 0.5 and 2.8 mm; the model shows a 5.0 mm wall | model |
-| **Legs to the shoulder that seats on the wall** | **not dimensioned** | see below |
+| Land | four **1.7 mm** holes on the corners of a **6.35 × 6.35** square, one **1.0 mm** hole at its centre (3.17 from each side) | [P] "RECOMMENDED PCB LAYOUT" |
+| Centre pin in the square | midway between the front and rear legs, so the square is centred on it | [P] side view |
+| Centre pin to the flange's rear face | **7.12** | [P] |
+| Flange | **1.3** thick, **15.1** wide, **12.2** high, centred on the axis | [P] |
+| **Centre pin to the seat** (the flange's front face, on the wall) | **8.42**, ± 0.4 stacked | [C] 7.12 + 1.3 |
+| Axis above the seating plane | **4.4** | [P] end view |
+| Flange below the board's top surface | **1.7** | [C] 12.2 / 2 − 4.4 |
+| Flange front to the bayonet tip; plain bayonet | 20.3; 10.5, so **9.8** mm of 1/2-28 UNEF thread | [P]; [C] |
+| Overall length; body behind the centre pin | 33.5; 4.78 | [P]; [C] 33.5 − 20.3 − 1.3 − 7.12 |
+| Body width behind the flange | about 9.5 | [S] |
+| Panel cut-out | **12.8 mm** across, **two flats 11.2 mm apart**, flats parallel to the board | [P] "RECOMMENDED PANEL CUTOUT" |
+| Materials | shell (item 1) zinc alloy, nickel; insulator (item 2) polypropylene; contact (item 3) phosphor bronze, gold | [P] parts list |
+| Hardware | item 4 **lock washer** (15.8, iron, nickel); item 5 **hex nut** (14 hex, 2.6 thick, brass, nickel) | [P] parts list |
 
-**The land is this project's own**, built from the drawing
-(`hardware/gen/gen_wl_juicer_footprints.py`); KiCad has none for this part. Pad 1 is the centre
-contact. Pad 2 is the ground contact and both legs, so all of them are `CHASSIS` (spec §7.2).
+**The land is this project's own** (`hardware/gen/gen_wl_juicer_footprints.py`,
+`BNC_Cinch_VBM511-1502_RightAngle_Bulkhead`); KiCad has none for this part. Pads 1.8 and 2.7 mm across
+(annular rings 0.4 and 0.5). **Which net each leg takes:** the parts list has one contact in one
+insulator, and everything else is the shell, cast with its four legs. So pad 1 (the 1.0 mm hole) is the
+centre contact, the signal (RWD_IN_BNC on J4, WITNESS_BNC on J5), and pad 2 is all four 1.7 mm legs,
+**CHASSIS** (spec §7.2). That is the 112487's assignment, so the schematic, NT1/NT2 and the clamp paths do
+not change (floorplan.md §6.1 re-measures them). `tests/test_footprint.py` holds the pads to the drawing.
 
-**Two things to settle before the board freezes** (design-review BL-31). The owner has not agreed to buy
-a sample (2026-12-13); the maker's published figures are being searched for:
+**The flange and the board.** The flange reaches 1.7 mm below the board's top surface, through it, so the
+board stops behind it: a 17.0 × 1.5 mm notch under each BNC, the edge 6.42 mm in front of the centre pin,
+0.5 mm short of the flange's worst-case rear face (6.92) and 2.0 mm from the wall (floorplan.md §2).
 
-1. **The shoulder.** It decides the board-edge-to-wall distance. The model gives 6.87 mm from the
-   legs, the sibling 112412's drawing gives 7.37 ± 0.30, and this drawing, which says not to scale
-   it, scales to 7.55. The land uses 7.21, so the true figure is within about 0.34 mm.
-2. **The nut and washer.** Rev B's revision note removes the hardware from the drawing. DigiKey's
-   photograph and the model show both. Confirm that they come with the part.
+**The nut and washer should come with the part.** They are items 4 and 5 of the drawing's own parts list.
+(DigiKey's "Bulkhead – Front Side Nut" is its Mounting Type field, not a statement of what ships: review M-6.)
+No BOM line; **check on receipt.**
 
-**Rejected: Amphenol RF 112412.** Its drawing (Rev E, SHA-256 `b05aabc6…`) gives the housing as "PBT
-+15% glass fiber". The thread is plastic, so the nut would not bond the shell to the wall, and spec
-§7.2 wants that bond.
+**Rejected, kept for the record.** The Amphenol RF 112487 (shoulder not dimensioned; its land, its BOM line
+and BL-31's open wording are retired) and the Amphenol RF 112412 (its housing is "PBT +15% glass fiber",
+so the thread is plastic and the nut would not bond the shell to the wall, which spec §7.2 wants).
 
 ## 17. The panel switches and their headers (Task 12 fix round 1, owner's decision 2026-12-12)
 
@@ -1700,3 +1724,114 @@ contacts need more than that to stay clean, so every contact in these paths is g
   enclosure.
 - **Molex's drawings were not read:** molex.com refused the request. The lands are KiCad's stock ones,
   which name the part families. Check them against the drawings before the order.
+
+## 18. The Boxer pump, its drive and its clock (Step 9n, 2026-12-13)
+
+Marks: **[V]** the maker states it, **[C]** calculated or simulated here, **[A]** assumed, **[I]** inferred.
+
+### 18.1 The pump: Boxer 9QX 9802.740
+
+| Figure | Value | Where |
+|---|---|---|
+| Motor | [V] NEMA 14, two-phase bipolar, 1.8°, class B, at most 80 °C rise, −20 to +50 °C ambient | D9032.003 p.2 |
+| Winding | [V] 1.0 A, 2.7 Ω ±10 %, 4.3 mH ±20 % a phase; "A current limiter should be set at approx. 1.0 A" | p.2 |
+| Leads | [V] 26 AWG, 300 mm; phases black–green and red–blue | p.2 |
+| Starting | [V] without a ramp below 300 rpm; we run at 202.5 rpm | p.4, p.6 |
+| Encoder | [V] 200 PPR `A`/`B`, `Z` once a revolution, 3.0–5.5 V, 14 mA at most; high ≥ supply − 0.5 V, low ≤ 0.5 V | p.7 |
+| Encoder plug | [V] JST ZR, 8 ways; mating part with 30 cm leads supplied | p.7 |
+| **`Z` width, and its edges against `A`/`B`** | **not stated** | spec §6.1 |
+| Who makes the motor | [I] SOYO, SY35ST36-1004A, from the name inside Boxer's STEP file; that sheet gives 1.4 kg·cm holding and 14 g·cm² | not a Boxer statement |
+| Who makes the encoder IC | [I] MagnTek MT6701, whose index width is programmable | not a Boxer statement |
+
+**The encoder's harness.** Red to `J6` pin 1 (+5 V), black to 2 (GND), purple to 3 (`A`), yellow to 4 (`B`), blue to 5
+(`Z`). Orange, white and green are insulated. The pump's ZR plug stays on the pump, so a pump change needs no soldering.
+The motor: black, green, red, blue to `J7` pins 1 to 4.
+
+**Tube.** Innovaprene P60, 1.0 mm bore and wall (81010.601, 1 m). Alternative: Pharm-a-line (9000.535).
+Boxer says "These peristaltic pumps are not suitable for in-vivo applications" (D9032.001 p.5, the 9QX stepper's
+earlier sheet; also D9031.001 p.6 and D29012.001 p.7; D9032.003 r24 does not carry it); the owner accepts
+food-contact tube (spec §8).
+
+### 18.2 The phase drive: IRL510PBF, MCP6002, 1.5 nF
+
+`hardware/spice/phase_drive.py` simulates the whole path: +5 V op-amp with its output limit, gate, pass
+device, sense resistor, coil and the bridge switch above it. All [C], from [V] limits.
+
+| | V_GS available less V_GS needed, 0.68 A, typical / threshold-shift estimate |
+|---|---|
+| IRF510 + LM2904 (the board accepted on 2026-12-08) | **−1.57 / −1.87 V** |
+| IRL510 + LM2904 | +0.68 / +0.36 V |
+| **IRL510 + MCP6002** | **+2.13 / +1.79 V** |
+| the same, at 1.0 A | +1.82 / +1.48 V |
+| IRL510 + MCP6002, Fig. 3 moved by the whole stated threshold range (1.0–2.0 V), 0.68 / 1.0 A | +0.90 / +0.59 V |
+
+The second column moves Vishay's typical Fig. 3 curve by its fitted threshold's distance to the stated maximum; it is an
+estimate, not a stated worst case (review minor 2). The last row is the bound. `R_gate` is 470 Ω since fix round 1
+(Microchip DS20001733L Fig. 4-4; spec §5.3).
+
+- **IRL510PBF** (Vishay 91297 Rev C): logic level, TO-220, the IRF510's outline and pin order.
+- **MCP6002T-I/SN** (Microchip DS20001733L, p.1, p.3–4): output to within 25 mV of the supply with 0.5 V of input overdrive,
+  1.0 MHz, 1.8–6.0 V, the LM2904's pin-out.
+- **1.5 nF C0G**: 66.3 to 81.4° over the coil's tolerance and both ends of the pack. With 470 pF it is under 60°.
+- **531102B02500G** (Boyd catalogue p.59): 38.1 mm, 10.4 °C/W against 13.4. See spec §5 for the temperatures.
+
+### 18.3 The crystal: Abracon ABL-11.0592MHZ-B2
+
+11.0592 MHz / 2¹⁴ = 675 Hz exactly. ESR 50 Ω at most, 18 pF (ABL rev 03-31-23, Table 1). Margin ≥ 4.8 × ESR at the worst corner with the
+new network, and −0.4 × with the old one [C]: `hardware/spice/step_clock_osc.py`, from Nexperia's 74HC4060 Rev 7, Fig. 13.
+Considered and not chosen: 2.7648 MHz / 2¹², which gives the same clock, but is below the ABL series' range (3.579545 MHz).
+
+### 18.4 The index gate: SN74HC11DR
+
+Spec §6.1. Delay 10 ns typical and 25 ns at most at 4.5 V, −40 to 85 °C (TI SCLS084E §6.6).
+
+### 18.5 The index gate's selects: Würth 61300311121 and one shunt each (fix round 1, review I-1)
+
+Two 1×3 headers, `J201` (`A`) and `J202` (`B`): pin 1 the channel, pin 2 `IDX_SEL`, pin 3 the channel's inverse,
+with a 100 kΩ pull-up on each `IDX_SEL` (`R204`, `R208`). One Würth 60900213421 shunt each, the part `J10` already
+uses (so three on the BOM), fitted parked on pin 1 alone: the bypass. A shunt covers two neighbouring pins, so it
+selects 1–2 or 2–3, never both, and never joins the channel to its inverse; +5 V is not on the header. The six 0 Ω
+lands this replaces let a second link short an encoder output to +5 V. `tests/test_index_width.py` reads the
+pads off the board and fails if a select can take two connections.
+
+### 18.6 The encoder's inputs: TPD2E1B06DRLR, 1 kΩ, 27 pF C0G, CD74HC14M96 (fix round 1, review I-2, ruling R-L85)
+
+- **ESD:** TI TPD2E1B06DRLR × 2 (`D201`: `A`, `B`; `D202`: `Z`, its second channel grounded), the part `J12` and
+  `J13` use: 0.85 pF a line, ±5.5 V working (SLVSC77D). Within 10 mm of `J6`, before the series resistor.
+- **Filter:** 1 kΩ 1 % (ERJ-3EKF1001V) and 27 pF 5 % C0G (C0603C270J5GACTU), both already on the BOM. τ 26–49 ns [C].
+- **Schmitt:** TI **CD74HC14M96** (SCHS129G, May 2021). §6.5 p.5 at 4.5 V, −40 to 85 °C: VT+ 1.7–3.15 V, VT−
+  0.9–2.2 V, ΔVT 0.4–1.4 V, Ci 10 pF [V]. §6.6 p.6: tpd 34 ns max at 4.5 V and 50 pF, −40 to 85 °C; 11 ns typical
+  at 5 V and 15 pF [V]. Boxer's levels (D9032.003 p.7: high ≥ supply − 0.5 V, low ≤ 0.5 V [V]) clear both
+  thresholds. Two gates a channel, so the logic's nets keep their sense.
+- **Not chosen:** TI SN74HC14DR (SCLS085L: VT+ 1.55–3.13 V, VT− 0.9–2.45 V, tpd 31 ns max), no stock at DigiKey
+  (26 weeks) or Farnell on 2026-12-13. Nexperia 74HC14D,653 is stocked (136,980, €0.19) but its data sheet could
+  not be fetched, so its thresholds are unread. An HCT14 (the `U7` part) is not suitable: its VT− minimum is
+  0.5 V at 4.5 V (TI SCLS225G §6.5 p.5), level with Boxer's stated low.
+- **Timing** [C]: an edge reaches its Schmitt 9–68 ns (rising) or 19–112 ns (falling) after the encoder's, then
+  two gates; `tests/timedsim.py` `ENC_RC` and spec §6.1.
+
+### 18.7 GL: SN74HC74DR, 10 kΩ, 1 nF C0G, and spare gates (Step 9n Part 1b, the owner's ruling of 2026-12-13)
+
+Spec §6.1. No new BOM line: every part is one already fitted, by the same MPN.
+
+- **L:** TI **SN74HC74DR** (`U203`), the part R-L47, R-L49 and R-L50 fix for every 74HC74 here (hold time 0, TI
+  SN74HC74 data sheet; CD74HC74 is the part R-L47 rejected). Its 100 nF is `C206`, GCM188R71H104KA57D. Newark
+  33AH4877: 442 in stock, US$0.568 at 1, $0.422 at 10, $0.345 at 100 (element14 API, 2026-12-13) [V], against the
+  ten now needed. DigiKey still 0.
+- **RC:** 10 kΩ 1 % (`R212`, Panasonic ERJ-3EKF1002V; Newark 64R5309, 3 150 in stock) and 1 nF 5 % C0G (`C207`, Murata
+  GCM1885C1H102JA16D; Newark 94AK6842, 80 379 in stock) [V]. C0G so that τ does not move with temperature or bias.
+  τ = 9.4–10.7 µs with `U7`'s input and the trace [C]. 1 nF gives a set delay of at least 2.3 µs from any node
+  state (2.37 µs on the 5.5 V row, 2.7 µs on the 4.5 V row) and 12.4 µs from a settled one, and its set time (≤ 25.7 µs) and clear time (≤ 6.1 µs) both stay under one
+  sub-tick (46.3 µs) [C]. GdRC's 470 pF would also clear the race (about 1.1 µs from any state), but the BOM no
+  longer has a 470 pF line (C86/C89 became 1.5 nF at Step 9n), and 1 nF C0G is one, so 1 nF adds no line and doubles
+  the margin.
+- **Schmitt:** the three spare units of `U7`, TI **SN74HCT14** (already fitted), and its fourth spare for
+  `V_GE_192_G`. Thresholds from TI SCLS225G §6.5 p.5, −40 to 85 °C: VT+ 1.2–1.9 V and VT− 0.5–1.2 V at 4.5 V, 1.4–2.1 V
+  and 0.6–1.4 V at 5.5 V, ΔVT ≥ 0.4 V; tpd 40 ns max, tt 19 ns max at 4.5 V [V]. An HCT14 is wrong for the encoder
+  (§18.6) but right here: the node it reads is a slow exponential from a CMOS output, not a cable.
+- **AND3:** the two spare units of `U201`, SN74HC11DR (§18.4): `L_N = AND(L_R_N, L_F_N)` and
+  `HONOUR_EN = AND(V_GE_192_G, L_N_D)`.
+- **Not chosen:** a second `74HC00` (GdRC's form, and GL's while it was held in reserve): a package more than the spare gates, for
+  the same function.
+- **The race** [C]: U33 must take `D` before `L_D` follows `Z`. The envelope is one HC11 transition (19 ns, TI
+  SCLS084E) plus th = 0; the RC gives at least 2.37 µs from any node state, 2.37 µs / 19 ns, about 125 times (spec §6.1). `tests/test_timed_model.py` section 13 measures it.

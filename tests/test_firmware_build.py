@@ -554,7 +554,10 @@ def test_the_init_array_hook_is_one_return(elf):
 HSI16_AT_30C = (15.88 / 16 - 1, 16.08 / 16 - 1)
 HSI16_DRIFT_T = {"0-85 C": (-0.01, 0.01), "-40-85 C": (-0.02, 0.015)}
 HSI16_DRIFT_VDD = (-0.001, 0.0005)
-SHORTEST_CERTIFIED_DOSE_MS = 103.0   # min_dose_ms at 1 revolution, 1 kHz (wl_juicer/witness.py)
+# min_dose_ms at 1 revolution on the 1 kHz design, which is what the firmware's 103 ms bounds were
+# set from. The board's is longer since Step 9n (152.6 ms at 675 Hz), so they hold with more room;
+# test_the_103_ms_bounds_are_inside_this_boards_shortest_dose checks that they still do.
+SHORTEST_CERTIFIED_DOSE_MS = 103.0
 
 
 def hsi16_error(temperature: str) -> tuple[float, float]:
@@ -566,6 +569,13 @@ def hsi16_error(temperature: str) -> tuple[float, float]:
 def test_hsi16_error_is_as_clock_c_states_it():
     assert [round(x * 100, 2) for x in hsi16_error("0-85 C")] == [-1.85, 1.55]
     assert [round(x * 100, 2) for x in hsi16_error("-40-85 C")] == [-2.85, 2.05]
+
+
+def test_the_103_ms_bounds_are_inside_this_boards_shortest_dose():
+    from wl_juicer.supervisor import TICK_GAP_BOUND_MS
+    from wl_juicer.witness import JuicerConfig
+    board = JuicerConfig(1, 300.0, 50.0, True, True).min_dose_ms
+    assert TICK_GAP_BOUND_MS == SHORTEST_CERTIFIED_DOSE_MS < board == pytest.approx(152.6, abs=.05)
 
 
 @pytest.mark.parametrize("temperature", ["0-85 C", "-40-85 C"])

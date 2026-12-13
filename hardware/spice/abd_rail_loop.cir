@@ -7,7 +7,7 @@
 * loop is broken by Middlebrook series injection at the ADJ input (Vinj): the generic model's
 * ADJ input draws no current, so the break is exact. T = v(adj)/v(adjin); it starts near 180
 * degrees and the loop is unstable if the phase reaches 0 with |T| > 1 -- the same convention
-* as current_source_loop.cir / loop_margin.py. abd_rail_check.py unwraps the phase from the
+* as phase_drive.py. abd_rail_check.py unwraps the phase from the
 * lowest frequency and reports it SIGNED (fix round 1: a margin that cannot go negative cannot
 * see an unstable loop).
 *

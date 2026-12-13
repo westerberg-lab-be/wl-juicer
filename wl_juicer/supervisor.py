@@ -22,7 +22,7 @@ from wl_juicer.status_link import (
     format_status_line,
     fw_version_fits,
 )
-from wl_juicer.witness import JuicerConfig, Transition
+from wl_juicer.witness import NOMINAL_REVOLUTION_PERIOD_MS, JuicerConfig, Transition
 
 # The STEPPER's full-step count: 1.8 deg/step x 200 = 360 deg of the MOTOR shaft.
 # It is NOT the encoder's counts-per-revolution, which is a separate, PC-programmable
@@ -50,9 +50,9 @@ CONFIG_TERMINATOR_MS = 100.0
 # revolution reduction while armed) can hold a larger one than the box now announces.
 # Largest = MAX_REVOLUTIONS at the period ceiling spec 2.2 allows ("T_fault = nominal dose
 # duration + 200 ms", period "~300 ms" if 5.1's inductance constraint forces it; 5.1).
-# (The board's step clock is a fixed 4.096 MHz crystal through a 74HC4060 /4096 = 1000 Hz,
-# gen_juicer_sequencer.py:414-433, so one revolution is 200 ms and the real maximum T_fault
-# is 1000 ms; 1400 ms is the spec's ~300 ms fallback, kept as margin.)
+# (Step 9n: the board's step clock is 11.0592 MHz / 2^14 = 675 Hz, so a revolution takes
+# 296.296 ms and is published as 300 ms, this ceiling. The largest T_fault a reader can hold is
+# therefore exactly the 1400 ms this was already sized for, when the clock was 1 kHz.)
 REVOLUTION_PERIOD_CEILING_MS = 300.0
 CONFIG_LEAD_MARGIN_MS = 50.0
 PREAMBLE_PULSES = 3
@@ -504,10 +504,10 @@ def loop_step(state: LoopState, inputs: ArmInputs, revolution_period_ms: float,
 # ---------------------------------------------------------------------------
 
 # Nominal values, data not policy (moved from the retired firmware/main.py). Neither is
-# carried by the announcement itself, and NOMINAL_REVOLUTION_PERIOD_MS does NOT size the
+# carried by the announcement itself, and NOMINAL_REVOLUTION_PERIOD_MS (witness.py's, the one
+# published period) does NOT size the
 # T_fault lead: CONFIG_LEAD_MS does, from the largest legal T_fault. They only fill
 # JuicerConfig's fields, and loop_step compares configs that all carry the same two values.
-NOMINAL_REVOLUTION_PERIOD_MS = 300.0
 NOMINAL_UL_PER_DOSE = 0.0
 MS_CLOCK_MASK = 0xFFFF_FFFF
 # The C core holds every count in a uint32 (plan 2026-11-07 Task 12, H-2): the overflow count, the
@@ -657,10 +657,10 @@ def overflow_step(o: OverflowMonitor, latched: bool, now_ms: int) -> tuple[Overf
 # Revolutions since the tube change.
 TUBE_RESET_HOLD_MS = 2000       # continuous press, from the first pressed tick
 REVS_PERSIST_EVERY = 100        # revolutions between flash appends (Task 15 checks the wear)
-STEP_COUNT_MASK = 0xFFFF        # the STEP timer is 16 bits; it wraps every 65.5 s at 1 kHz
+STEP_COUNT_MASK = 0xFFFF        # the STEP timer is 16 bits; it wraps every 97 s at 675 Hz
 # The most revolutions the count holds (plan 2026-11-07 Task 12, Task 4 review 1 H-2): `steps` is
 # a uint32 in C, saturating at U32_MAX, so the count saturates at U32_MAX // 200 = 21 474 836
-# revolutions, about 49.7 days of continuous stepping. A stored count above it is clamped to it.
+# revolutions, about 74 days of continuous stepping. A stored count above it is clamped to it.
 REVS_MAX = U32_MAX // STEPS_PER_REVOLUTION
 
 
@@ -707,8 +707,8 @@ def revolution_step(r: RevolutionMonitor, step_count_hw: int, reset_pressed: boo
     """One tick of the revolution counter. Pure.
 
     The new steps are (step_count_hw - hw_last) & 0xFFFF, so the timer's wrap loses nothing as
-    long as fewer than 65 536 steps fall between two ticks: STEP runs at 1 kHz at most, and plan
-    Task 13 bounds the gap between ticks below 103 ms, so at most 103 do. The tube reset fires
+    long as fewer than 65 536 steps fall between two ticks: STEP runs at 675 Hz, and plan
+    Task 13 bounds the gap between ticks below 103 ms, so at most 70 do. The tube reset fires
     once per press, on the first tick at least TUBE_RESET_HOLD_MS after the press's first
     pressed tick, measured from now_ms. Any tick that reads the button released ends the
     press, so a bounce restarts the hold; a new step does not. A reset sets steps to 0,
@@ -996,6 +996,9 @@ def abandon_frame(player: FramePlayer, now_ms: int) -> FramePlayer:
 # armed leaves a HIGH of its own width on the witness line, a Dose, before any tick can act,
 # so no core rule undoes it (re-review 2, N2-1; test_m5_hazard_*). Only the platform closes
 # M-5: Task 13's IWDG and pass-length MUST keep every stall under the bound.
+# 103 ms was the shortest HIGH the 1 kHz design could certify. At Step 9n's 675 Hz that is
+# 152.6 ms (witness.min_dose_ms), so the bound is now 49.6 ms tighter than it has to be. It is
+# kept: it is arming policy, the IWDG already meets it, and tightness costs nothing here.
 TICK_GAP_BOUND_MS = 103
 
 

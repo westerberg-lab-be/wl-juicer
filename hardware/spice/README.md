@@ -3,12 +3,14 @@
 Hand-written, not generated. The `kicad-happy:spice` skill auto-generates testbenches from the
 schematic analyzer's subcircuit detections, but it lists **"regulator control loop stability"**
 among the things it explicitly does not simulate — behavioural models cover DC feedback only. That
-is the one question that mattered most here, so these two testbenches were written directly
+is the one question that mattered most here, so these testbenches were written directly
 against its simulator backend (ngspice 47).
 
 | File | Answers |
 |---|---|
-| `current_source_loop.cir` | Does the linear phase current source oscillate? (design spec §5.3) |
+| `phase_drive.py` | Can one phase's linear drive deliver the set current, is its loop stable, how much current does a step get, and how hot do the pass devices run? (spec §5, §5.1, §5.3; Step 9n). Replaces `current_source_loop.cir` and `loop_margin.py`, which checked the loop only. `tests/test_spice_phase_drive.py` judges it |
+| `motor_start.py` | Does the rotor keep step from rest at 675 Hz, and at 1000 Hz, against a constant load, with the coil's slew and back-EMF? (spec §5.1; Step 9n). Calculated from an **inferred** motor; `tests/test_motor_start.py` |
+| `step_clock_osc.py` | Does the 74HC4060 start the 11.0592 MHz crystal, and at what drive level? (spec §4.2; Step 9n). Calculated, not SPICE: `tests/test_step_clock.py` |
 | `vbat_pdn.cir` | How far does `VBAT` sag under a dose, and does the `+5V` LDO survive it? (§5.4) |
 | `abd_rail_loop.cir` | Is U3 stable with its divider sensing `+5V_ABD` after the polyfuse F1? (Task 5c) |
 | `abd_rail_startup.cir` | Does `+5V_ABD` overshoot at start-up, or at every per-dose `QUIET` restart? (Task 5c) Does Q3's gate drive turn it off and on, and at what inrush? (Task 5d) |
@@ -24,49 +26,22 @@ against its simulator backend (ngspice 47).
 | `proxy_sir1309dp.lib` | **Not a maker's model**: the SiR167DP's scaled to the SiR1309DP's data sheet (Vishay publishes none), used only to rank that part in `power_path.py --compare` |
 | `ltc4412hv_behavioural.lib` | A **behavioural** LTC4412HV written from ADI's data sheet -- not ADI's model, which is encrypted and runs only in LTspice (round 2 runs that one too, through `CONTROLLERS`). The sheet's controller until Step 9m; the Step 9g bench still runs it |
 
-## Re-run against the real MOSFET — done at Task 8 Step 2b
-
-`current_source_loop.cir` now carries the **real** Vishay IRF510PBF `C_gs`/`C_gd`, read off
-the vendor's own Fig. 5 ("Typical Capacitance vs. Drain-to-Source Voltage") **at the real
-in-circuit V_DS** (4.43 V at the committed default `VBAT=8.4`, confirmed by this file's own
-`op` analysis printing `v(d)-v(s)`) rather than the 25 V headline table or the placeholder
-`C_iss=500p`/`C_rss=50p` this file used before Task 1 selected a part. Full reading method
-and the empty-battery (`VBAT=6.4`, `V_DS=2.43V`) cross-check are in
-`hardware/part-selection.md` §6.1.
-
-**Finding: `C_c` does not move much either.** `C_c=470p` still gives ≥ 60° at both battery
-corners (61.9° at 8.4 V, 61.6° at 6.4 V) — matching spec §5.3's own quoted 5.4 kHz/61.8°/558 µs
-almost exactly, confirming that result already used realistic figures. Sweeping `C_gd` from
-10–56 pF at fixed `C_c` moved the margin under 1.5°: **this loop's margin is governed by
-`R_fb`/`C_c` and the coil's own impedance, not by MOSFET selection among reasonable
-low-`C_rss` parts** — a lower-`C_rss` part than IRF510 would not have bought the margin
-back. **No `C_c` achieves both ≥ 60° phase margin and < 300 µs settling simultaneously**
-with `R_fb` fixed at 10 kΩ (they trade off directly and monotonically through `C_c`); the
-design keeps 470 pF and accepts the margin side, per spec §5.3's own resolution.
-
-## Reading the result
+## The phase drive (Step 9n)
 
 ```bash
-ngspice -b current_source_loop.cir && python3 loop_margin.py
+python3 hardware/spice/phase_drive.py
 ```
 
-```
-crossover        5.37 kHz
-phase margin     61.9 deg
-settling ~3/fc    559 us  (step period is 1000 us)
-```
+It prints four things:
+1. **Headroom.** The op-amp's highest output, less the gate voltage the pass device needs. The parts accepted on
+   2026-12-08, an IRF510 on an LM2904, are 1.57 V short at 0.68 A. The older bench had an ideal op-amp and no bridge
+   switch, so it could not show that. The IRL510 on an MCP6002 has 2.13 V to spare.
+2. **The loop.** 66.3 to 81.4° over the coil's tolerance, at 6.4 and 8.4 V. Without `C_c`, the control, it is −75.5°.
+3. **A step's share of its current.** Each phase is reversed every second step; the figure is the mean over those two steps.
+4. **Heat**, and the warmest inside air for a 125 °C junction.
 
-`loop_margin.py` exits non-zero below 60 degrees, so it works as a gate rather than as a number to
-eyeball. **Confirm it can fail** before trusting it — set `CC=0.001p` (removing the compensation)
-and re-run; it should report **-30.7 deg** (real `C_gs`/`C_gd`; the file's older placeholder
-capacitances gave -50.1 deg — both clearly negative, which is what this control checks) and exit 1.
-A stability check that passes at every value is not checking anything.
-
-Loop gain is `T = v(s)/v(sbrk)`. `T` starts near 180 degrees because the op-amp inverts, and lags
-as frequency rises; the loop is unstable when the phase reaches zero with `|T|` still above unity.
-`VBAT` should be checked at both 8.4 V and 6.4 V (edit `.param VBAT=` and, per Task 8 Step 2b, the
-matching `Cgs`/`Cgd` corner — see `hardware/part-selection.md` §6.1 for both); the compensated loop
-proved insensitive to it (61.9 vs 61.6 degrees).
+The test file also runs the accepted parts and requires them to fail, so the headroom check is shown
+to be able to fail. The IRF510 loop work this section used to hold is in `hardware/part-selection.md` §6.1.
 
 ## U3 and the polyfuse inside its loop — Task 5c
 

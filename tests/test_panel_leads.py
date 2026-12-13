@@ -276,8 +276,8 @@ def test_a_button_lead_shorted_from_power_up_runs_disarmed_and_never_counts_a_do
     """A lead shorted to its GND before the box is switched on. The pump runs, as it does for a
     held button, and the board says so: ARM's RUN_PERMIT stays LOW for as long as the short
     lasts, so WITNESS_OUT shows FAULT (Sec.2.2), and DOSE_PULSE never rises."""
-    from test_witness_logic import Bench
-    b = Bench(build_graph(), idx_start=0, park=False)
+    from test_witness_logic import Bench, build_graph as linked_graph
+    b = Bench(linked_graph(), idx_start=0, park=False)
     setattr(b, node, False)
     for _ in range(450):                          # more than two revolutions
         b._one_step()

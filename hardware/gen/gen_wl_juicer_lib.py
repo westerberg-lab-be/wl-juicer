@@ -287,7 +287,7 @@ SYM_MOTOR = build_symbol(
     "J",
     "PumpMotor_4W",
     "4-way connector to the bipolar stepper's two coil phases "
-    "(NEMA11-13-01D-AMT112S, 0.67 A/phase continuous -- hardware/part-selection.md "
+    "(the Boxer 9QX's own motor, run at 0.68 A/phase -- hardware/part-selection.md "
     "Sec.3.1, design spec Sec.5). Pin-to-phase assignment is made where this is placed "
     "(Task 8's drive sheet), not here -- naming these pins by physical position only "
     "avoids this symbol inventing an assignment a later sheet would then have to "
@@ -312,13 +312,8 @@ SYM_ENCODER = build_symbol(
     "read independently of the drive; the encoder-confirmed source of the witness "
     "pulse ('step counting is not a witness -- a stalled motor counts steps happily'). "
     "Pin 1 = VCC, 2 = GND, 3 = A (quadrature channel A), 4 = B (quadrature channel B), "
-    "5 = Z (index: 'one pulse per 360 degree rotation', Same Sky NEMA11-AMT112S "
-    "datasheet rev 1.03 dated 09/12/2024, p.2 'INCREMENTAL CHARACTERISTICS'; the "
-    "encoder's own pin 12 'Z+' on the 17-way combo connector, same sheet p.5 'ENCODER "
-    "CONNECTIONS'). The index is what makes revolution completion knowable without "
-    "knowing the PPR -- which this board has no way to read back, because the "
-    "resolution is programmed over TX_ENC+/RX_ENC+ serial pins that are not on this "
-    "connector. See wl-juicer:Encoder_5W_Keyed for the matching keyed footprint.",
+    "5 = Z (index: one pulse per revolution, Boxer D9032.003 p.7). The index is what "
+    "makes revolution completion knowable without knowing the PPR. See wl-juicer:Encoder_5W_Keyed for the matching keyed footprint.",
     "connector encoder quadrature index rotor keyed",
     "",
     [("1", "VCC"), ("2", "GND"), ("3", "A"), ("4", "B"), ("5", "Z")],

@@ -4,7 +4,7 @@
     ngspice -b tps7a4501_fig34.cir && ngspice -b abd_rail_loop.cir \
         && ngspice -b abd_rail_startup.cir && python3 abd_rail_check.py
 
-Exits non-zero if any check fails, like loop_margin.py, so it works as a gate. Every number
+Exits non-zero if any check fails, so it works as a gate. Every number
 comes from tps7a4501_generic.lib -- a GENERIC LDO calibrated to TI SLVS720F Figure 34, not
 TI's model -- so the phase margins are a sensitivity study across a stated crossover range
 (x0.5 / x1 / x2 about the calibrated point), not a certification of the TPS7A4501's own loop.

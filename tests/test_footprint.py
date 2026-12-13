@@ -258,13 +258,17 @@ def test_a_custom_shape_pad_raises_instead_of_being_graded_wrong():
 
 
 def test_the_bnc_land_is_the_makers_drawing():
-    """Amphenol Connex drawing 112487 Rev B, "PCB MOUNTING HOLES", component side, mating end
-    towards +y: centre contact and ground contact 2.54 apart (0.90 holes), two legs 10.16 apart and
-    5.08 ahead (2.20 holes). Every hole but the centre contact's is the shell, pad 2."""
+    """Vitelec drawing VBM511-1502 issue 6 (15 May 15), "RECOMMENDED PCB LAYOUT", mating end
+    towards +y: one 1.0 mm hole for the centre contact at the centre of a 6.35 x 6.35 square of
+    four 1.7 mm holes. The centre contact is pad 1; every leg is the shell, pad 2 (Step 9n Part 2)."""
     lib, mod = BNC_FOOTPRINT.split(":", 1)
+    assert mod == "BNC_Cinch_VBM511-1502_RightAngle_Bulkhead"
     text = (LOCAL_PRETTY / f"{mod}.kicad_mod").read_text()
     got = sorted((m[1], float(m[2]), float(m[3]), float(m[4])) for m in re.finditer(
         r'\(pad "(\d)" thru_hole \w+\s+\(at (-?[\d.]+) (-?[\d.]+)\)\s+\(size [\d. ]+\)\s+'
         r'\(drill ([\d.]+)\)', text))
-    assert got == [("1", 0.0, 0.0, 0.9), ("2", -5.08, 5.08, 2.2), ("2", 2.54, 0.0, 0.9),
-                   ("2", 5.08, 5.08, 2.2)]
+    assert got == [("1", 0.0, 0.0, 1.0), ("2", -3.175, -3.175, 1.7), ("2", -3.175, 3.175, 1.7),
+                   ("2", 3.175, -3.175, 1.7), ("2", 3.175, 3.175, 1.7)]
+    # The seat is printed: 7.12 to the flange's rear face, plus the 1.3 flange.
+    assert "y = 8.42 mm" in text and "y < 6.92" in text
+    assert not (LOCAL_PRETTY / "BNC_Amphenol_112487_RightAngle_Bulkhead.kicad_mod").exists()

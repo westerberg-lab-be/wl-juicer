@@ -21,7 +21,8 @@ supervisor's own level functions:
   inside the 50 ms rate gap, which the board queues; and ARM falling during a dose, which the
   board pauses (GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE, gen_juicer_sequencer.py:1218,
   :1807-1816);
-- STEP = OR(GATED_STEP, PRIME_BYPASS_STEP) on the one 1 kHz STEP_CLK (:1150-1154): an edge at
+- STEP = OR(GATED_STEP, PRIME_BYPASS_STEP) on the one STEP_CLK (:1150-1154), which this model
+  runs at 1 kHz, not the board's 675 Hz, on purpose (see STEP_MS): an edge at
   every whole ms while a dose, a PRIME or PURGE, or its index park is stepping. Overlapping runs
   share the clock, so the board counts the union of their edges. A PRIME or PURGE ends with an
   index park (:1151, :2011-2015): it steps on, with the gate still closed (PARK_N), to the next
@@ -79,7 +80,11 @@ MS_CLOCK_MASK = 0xFFFF_FFFF
 ENV_DEFAULTS = dict(abd_out=0, float_sw=0, bypass=1, dip=200, vbat_mv=7400, vdda_mv=3300,
                     vbat_raw=None, vrefint_raw=None, gate=1, tube_button=1,
                     pack_a_mv=None, pack_b_mv=None)
-# The board's fixed step clock, STEP_CLK: 1000 Hz (gen_juicer_sequencer.py:414-433).
+# The model's step clock, 1 kHz. The board's is 675 Hz since Step 9n (gen_juicer_sequencer.py
+# _place_step_clock). The supervisor only COUNTS steps; no decision of its reads their rate, so the
+# faster clock is kept as the harder case for the count (more steps in a late tick, an earlier
+# wrap), and every scenario's whole-ms times and the recorded policy vectors with it.
+# tests/test_supervisor_counters.py runs the count at the board's own rate.
 STEP_MS = 1
 STEPS_PER_REV = 200         # written here from the motor, not read from the supervisor
 QUIET_AFTER_DOSE_MS = 50

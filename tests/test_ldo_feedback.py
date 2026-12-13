@@ -99,9 +99,9 @@ E192 = {100, 101, 102, 104, 105, 106, 107, 109, 110, 111, 113, 114, 115, 117, 11
 assert len(E192) == 192 and E96 <= E192
 
 # Each LDO's SENSED net, its nominal target, and the ceiling its worst-case HIGH must clear.
-#   +5V feeds the AMT112S encoder: Same Sky NEMA11-AMT112S rev 1.03, p.2, "AMT112S ENCODER /
-#     ELECTRICAL", power supply VDD 4.5 MIN / 5 TYP / 5.5 MAX V -- the only supply figure
-#     Same Sky publishes (no separate absolute-maximum tier), treated as the ceiling.
+#   +5V feeds the pump's encoder: Boxer D9032.003 p.7, 3.0-5.5 V, with no separate
+#     absolute-maximum tier, so 5.5 V is the ceiling. (The AMT112S until Step 9n: 4.5-5.5 V.)
+#     4.5 V stays the floor: the board's 74HC figures are read there.
 #   +5V_ABD is U3's regulation point since Task 5c (before it, U3 sensed +5V_ABD_PRE, its own
 #     pin). The encoder is NOT on this rail; its 5.5 V ceiling comes from the supervisor MCU
 #     instead: with ABD_IN's pin (PB6 since firmware plan Task 8; PA8 before) Hi-Z -- reset, boot, or left as an input -- the ABD05's own

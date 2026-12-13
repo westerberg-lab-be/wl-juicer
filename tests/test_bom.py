@@ -8,7 +8,7 @@ What it must be, and why each check exists:
   kicad-cli's netlist, which leaves out off-board symbols (BT1, BT2, FL1-FL4).
 - Each line's quantity is its reference count; each reference's footprint and value are the
   sheet's.
-- DNP agrees with the sheets. No symbol on this board is DNP, so neither is any line.
+- DNP agrees with the sheets: the four unused links of the index gate, and nothing else.
 - Every assembled line names a manufacturer and MPN; the off-board symbols are bought
   separately and never assembled. The pass devices and their heatsinks (Q12, Q19, HS1, HS2)
   are on the board but fitted by hand with their insulators (review M-8), and no other
@@ -108,10 +108,17 @@ def test_values_and_footprints_are_the_sheets(rows, symbols):
         assert line["Footprint"] == want, (ref, want, line["Footprint"])
 
 
+DNP_REFS: set = set()    # the index gate's DNP links went with fix round 1's select headers
+
+
 def test_dnp_agrees_with_the_sheets(rows, symbols):
-    """No symbol is DNP on this board; a DNP part would need a DNP line of its own."""
-    assert not [ref for ref, s in symbols.items() if s["dnp"]]
-    assert {r["DNP"] for r in rows} == {"No"}
+    """Nothing is DNP since Step 9n fix round 1 (review I-1): the index gate's six 0R lands, of which
+    four were DNP and any one fitted beside the bypass link shorted a logic output to +5V, became
+    two 1x3 headers with one shunt each. A DNP part would be on a line of its own that nobody fits."""
+    assert {ref for ref, s in symbols.items() if s["dnp"]} == DNP_REFS
+    for r in rows:
+        dnp = set(r["References"].split()) <= DNP_REFS
+        assert (r["DNP"], r["Placement"] == "Not fitted") == ("Yes" if dnp else "No", dnp), r
 
 
 def test_every_on_board_part_is_assembled_with_an_mpn_and_has_a_land(rows, symbols):
@@ -120,7 +127,8 @@ def test_every_on_board_part_is_assembled_with_an_mpn_and_has_a_land(rows, symbo
         line = by_ref[ref]
         if sym["on_board"]:
             assert sym["Footprint"], f"{ref} has no footprint"
-            want = ("Hand-fit at build",) if ref in HAND_FIT_REFS else ASSEMBLED
+            want = (("Hand-fit at build",) if ref in HAND_FIT_REFS else
+                    ("Not fitted",) if ref in DNP_REFS else ASSEMBLED)
             assert line["Placement"] in want, (ref, line["Placement"])
             assert line["Manufacturer"] and line["MPN"], ref
         else:
@@ -142,19 +150,27 @@ def test_the_off_board_symbols_are_bought_separately(rows):
     (("R58",), "ERJ-3EKF8203V"),                          # 820k hold RC, R-L55
     (("R12", "R95"), "ERA-3AEB103V"),                     # VBAT string, 0.1 %
     (("R94",), "ERA-3AEB203V"),
-    (("U32", "U33", "U34", "U35", "U38", "U45", "U46", "U48", "U49"), "SN74HC74DR"),  # R-L47/50
+    (("U32", "U33", "U34", "U35", "U38", "U45", "U46", "U48", "U49", "U203"),
+     "SN74HC74DR"),                                       # R-L47/50; U203 is GL (Part 1b)
     (("U6", "U9"), "TLP291(GB,SE"),                       # rank GB, R-L60
     (("TVS1", "TVS2"), "CDSOD323-T08L"),                  # R-L64
     (("Q1", "Q2", "Q5"), "SIRA01DP-T1-GE3"),              # R-L67
-    (("J4", "J5"), "112487"),                             # right-angle bulkhead (owner, 2026-12-12)
+    (("J4", "J5"), "VBM511-1502"),                        # right-angle bulkhead (owner, 2026-12-13)
     (("SW1",), "100SP1T1B1M1REH"),                        # panel toggle, gold (2026-12-12)
     (("SW8", "SW9"), "ISR3SAD200"),                       # panel PRIME, PURGE
     (("J13",), "0430450413"), (("J14",), "0436500316"),   # gold Micro-Fit, one finish
-    (("Y1",), "ABL-4.096MHZ-B2"),
+    (("Y1",), "ABL-11.0592MHZ-B2"),                       # 675 Hz step clock (Step 9n)
     (("D1",), "PTVS5V0S1UR,115"),                         # R-L79
     (("C7", "C12", "C17"), "CL32B226KAJNNNE"),            # R-L79: >= 10 uF after DC bias
     (("C22",), "C1206C103KDRACTU"),                       # 1 kV bond cap, review M-9
-    (("Q12", "Q19"), "IRF510PBF"),
+    (("Q12", "Q19"), "IRL510PBF"),                        # logic level (Step 9n)
+    (("U53",), "MCP6002T-I/SN"),                          # rail-to-rail (Step 9n)
+    (("C86", "C89"), "C0603C152J5GACTU"),                 # 1.5 nF C0G (Step 9n)
+    (("HS1", "HS2"), "531102B02500G"),                    # 10.4 C/W (Step 9n)
+    (("U201",), "SN74HC11DR"),                            # index gate (Step 9n)
+    (("J201", "J202"), "61300311121"),                    # index-gate selects (fix round 1)
+    (("U202",), "CD74HC14M96"),                           # encoder input Schmitt (fix round 1)
+    (("D201", "D202"), "TPD2E1B06DRLR"),                  # encoder ESD (fix round 1)
 ])
 def test_the_rulings_parts(rows, refs, mpn):
     by_ref = _by_ref(rows)
@@ -172,8 +188,8 @@ def test_r9_and_r10_are_one_thin_film_series():
 
 def test_the_items_with_no_symbol_are_listed(rows):
     loose = {r["MPN"] for r in rows if r["References"] == "--"}
-    for mpn in ("0297003.WXNV", "60900213421", "0443164251", "77-12-3648-02400",
-                "25H-1621-OEM", "NEMA11-13-01D-AMT112S", "AMT-17C-1-036", "XHP-4", "PHR-5",
+    for mpn in ("0297003.WXNV", "60900213421", "0443164251", "HQ011EMS",
+                "25H-1621-OEM", "9802.740", "81010.601", "XHP-4", "PHR-5",
                 "0430250400", "0436450300", "0430300008"):
         assert mpn in loose, mpn
     unions = [r for r in rows if r["Schematic value"].startswith("Barb union")]
@@ -215,7 +231,7 @@ PACKAGE = {
     "0ZCJ0016FF2E": "1206", "LTST-C191KGKT": "0603", "BLM18KG601SN1D": "0603",
     **{m: "0603" for m in (
         "GCM188R71H103KA37D", "GCM188R71H104KA57D", "GCM188R71C105KA64D", "C0603C270J5GACTU",
-        "GCM1885C1H102JA16D", "GCM188R71E224KA55D", "GCM188R71C274KA37D", "GCM1885C1H471JA16D",
+        "GCM1885C1H102JA16D", "GCM188R71E224KA55D", "GCM188R71C274KA37D", "C0603C152J5GACTU",
         "GCM188R71C474KA55D", "ERJ-3EKF1002V", "ERJ-3EKF1272V", "ERJ-3EKF4021V",
         "ERJ-3EKF6981V", "ERJ-3EKF1003V", "TNPW06033K36BEEA", "TNPW06031K07BEEA",
         "ERJ-3EKF4702V", "ERA-3AEB103V", "ERJ-3EKF1004V", "ERJ-3EKF1001V", "ERJ-3EKF1000V",
@@ -229,13 +245,13 @@ PACKAGE = {
     "AO3401A": "SOT-23",            # maker: AOS AO3401A, SOT23
     "TPD2E1B06DRLR": "SOT-563", "SIRA01DP-T1-GE3": "PowerPAK SO-8",
     "2N3904BU": "TO-92", "IRF9540NPBF": "TO-220-3", "IRLZ44NPBF": "TO-220-3",
-    "IRF510PBF": "TO-220-3", "TPS7A4501KTTR": "TO-263-5", "LTC4414IMS8#TRPBF": "MSOP-8",
+    "IRL510PBF": "TO-220-3", "TPS7A4501KTTR": "TO-263-5", "LTC4414IMS8#TRPBF": "MSOP-8",
     "TLP291(GB,SE": "SOIC-4 4.55mm", "SN74LVC3G34DCTR": "SSOP-8 2.80mm (DCT)",
-    "LM2904DR2G": "SOIC-8", "ISO7710DWR": "SOIC-16 7.50mm", "STM32G030C8T6": "LQFP-48 7x7",
-    "ABL-4.096MHZ-B2": "HC-49/US",
+    "MCP6002T-I/SN": "SOIC-8", "ISO7710DWR": "SOIC-16 7.50mm", "STM32G030C8T6": "LQFP-48 7x7",
+    "ABL-11.0592MHZ-B2": "HC-49/US",
     **{m: "SOIC-14" for m in ("SN74HCT14DR", "SN74HC08DR", "74HC00D,653", "SN74HC32DR",
                               "74HC86D,653", "SN74HC74DR", "SN74HC27DR", "SN74HC20DR",
-                              "SN74HCT04DR")},     # 74HC86D: maker, Nexperia SO14
+                              "SN74HCT04DR", "SN74HC11DR", "CD74HC14M96")},     # 74HC86D: maker, Nexperia SO14
     **{m: "SOIC-16" for m in ("SN74HC157DR", "74HC4060D,653", "74HC193D,653", "74HC123D,653",
                               "74HC165D,653", "SN74HC191DR")},  # Nexperia "D" = SO16
 }
@@ -257,15 +273,16 @@ PACKAGE_LAND = {
 # lands' own tests: test_footprint.py, gen_wl_juicer_footprints.py).
 LANDS = {
     "B2P-VH": "JST_VH_B2P-VH_1x02_P3.96mm_Vertical",
-    "112487": "BNC_Amphenol_112487_RightAngle_Bulkhead",
+    "VBM511-1502": "BNC_Cinch_VBM511-1502_RightAngle_Bulkhead",
     "0430450413": "Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical",
     "0436500316": "Molex_Micro-Fit_3.0_43650-0315_1x03_P3.00mm_Vertical",
     "B5B-PH-K-S": "Encoder_5W_Keyed", "B4B-XH-A": "PumpMotor_4W_Keyed",
     "B5B-XH-A": "ABD05_Pigtail_5W_Keyed",
     "61300211121": "PinHeader_1x02_P2.54mm_Vertical",
     "61300411121": "PinHeader_1x04_P2.54mm_Vertical",
+    "61300311121": "PinHeader_1x03_P2.54mm_Vertical",
     "M8S-03PMMR-SF8001": "Amphenol_M8S-03PMMR-SF8001",
-    "531002B02500G": "Heatsink_AAVID_Extruded_531002B02500G_34.9x12.7mm_H25.4mm",
+    "531102B02500G": "Heatsink_AAVID_Extruded_531102B02500G_34.9x12.7mm_H38.1mm",
     "3568": "Fuseholder_Blade_Mini_Keystone_3568",
     "206-8ST": "SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm",
     "B3F-1000": "SW_PUSH_6mm", "B3F-1002-G": "SW_PUSH_6mm_H4.3mm",
@@ -296,6 +313,7 @@ PLACEHOLDER = re.compile(r"\b(none|no MPN|no part number|not chosen|any qualifie
 PLACEHOLDER_ALLOWED = {
     "NP-F L-series 2S pack, port-less (any qualified vendor)",   # by design (spec §7.3)
     "Barb union, 316 stainless, for 1.6 mm ID tube",              # design-review BL-15
+    "Grounded wall union for the juice line",                     # spec §8.1, awaits the passthrough
 }
 
 
@@ -314,7 +332,9 @@ NO_SUBSTITUTION = {
     "BAT54,215": "R-L58", "TLP291(GB,SE": "R-L61", "SIRA01DP-T1-GE3": "R-L67",
     "LTC4414IMS8#TRPBF": "R-L75", "TNPW06033K36BEEA": "one series",
     "TNPW06031K07BEEA": "one series", "STM32G030C8T6": "DS12991", "PTVS5V0S1UR,115": "R-L79",
-    "CDSOD323-T08L": "R-L64", "CHV1206-FX-1004ELF": "BL-37", "112487": "owner",
+    "CDSOD323-T08L": "R-L64", "CHV1206-FX-1004ELF": "BL-37", "VBM511-1502": "owner",
+    "SN74HC11DR": "R-L40", "MCP6002T-I/SN": "Step 9n", "C0603C152J5GACTU": "Step 9n",
+    "ABL-11.0592MHZ-B2": "Step 9n", "CD74HC14M96": "SCHS129G",
 }
 
 
@@ -329,3 +349,15 @@ def test_the_pcbway_upload_forbids_substituting_ruling_fixed_parts():
     assert set(marked) == set(NO_SUBSTITUTION), (set(marked) ^ set(NO_SUBSTITUTION))
     for mpn, why in NO_SUBSTITUTION.items():
         assert why in marked[mpn], (mpn, marked[mpn])
+
+
+def test_one_shunt_for_each_header_that_takes_one(rows, symbols):
+    """Step 9n fix round 1 (review I-1): J10's bypass link and the two index-gate selects take one
+    shunt each, and the BOM buys exactly that many. A select with no shunt still reads the bypass
+    (its 100k pull-up), but the shunt parked on pin 1 is the one a later move uses."""
+    takers = {r for r, s in symbols.items() if s["Footprint"].endswith(
+        ("PinHeader_1x02_P2.54mm_Vertical", "PinHeader_1x03_P2.54mm_Vertical"))
+        and s["Value"] in ("BYPASS_JP", "IDX_SEL_A", "IDX_SEL_B")}
+    assert takers == {"J10", "J201", "J202"}, takers
+    (shunt,) = [r for r in rows if r["MPN"] == "60900213421"]
+    assert int(shunt["Qty"]) == len(takers), shunt

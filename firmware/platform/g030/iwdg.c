@@ -4,7 +4,8 @@
  * Why it exists. While the box is armed, a gate closure that opens and closes inside one stall
  * between ticks is never read, and leaves a HIGH of its own width on the witness line: a Dose no
  * core rule can undo (Task 2 review 1, M-5). The gate must never go unread for more than
- * 103 ms, in any state, armed included. The platform alone closes it, by two rules (both MUST):
+ * 103 ms, in any state, armed included (the shortest dose the 1 kHz design could certify; at Step
+ * 9n's 675 Hz it is 152.6 ms, and the bound is kept, now with 49.6 ms to spare). The platform alone closes it, by two rules (both MUST):
  *
  *   1. the longest gate-sample-to-kick, plus the IWDG timeout at the slowest LSI, plus one LSI
  *      period, stays under 103 ms (counted from the gate's sample in the read step, not from

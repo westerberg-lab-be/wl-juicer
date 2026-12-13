@@ -346,6 +346,14 @@ def test_reachability_catches_a_spare_mcu_pin_wired_into_the_witness_input(graph
     # other's reset, so either one held LOW would do the same.
     ("ENC_Z_N", "DOSE_PULSE"), ("NEAR_1", "DOSE_PULSE"), ("NEAR_2", "DOSE_PULSE"),
     ("NEAR_N", "DOSE_PULSE"), ("DA_OR_NEAR", "DOSE_PULSE"),
+    # Step 9n Part 1b -- GL. Every one reaches the index latch's D and so the fall. A
+    # supervisor pin able to hold `L_N_D` or `HONOUR_EN` HIGH would quietly reopen the
+    # sub-count residual GL closes, and one on `L_RC` would do it through the RC's resistor.
+    # Five of them (`L_RC`, `L_D`, `L_N_D`, `V_GE_192_G`, `V_LT_OR_L`) are driven on the
+    # INTERFACE sheet, by U7's spare units, like `ENC_Z_N`.
+    ("L_R_N", "DOSE_PULSE"), ("L_F_N", "DOSE_PULSE"), ("L_N", "DOSE_PULSE"),
+    ("L_RC", "DOSE_PULSE"), ("L_D", "DOSE_PULSE"), ("L_N_D", "DOSE_PULSE"),
+    ("V_GE_192_G", "DOSE_PULSE"), ("HONOUR_EN", "DOSE_PULSE"), ("V_LT_OR_L", "DOSE_PULSE"),
 ])
 def test_reachability_catches_a_spare_mcu_pin_on_any_net_the_witness_stage_gained(
         graph, supervisor, net, target):
