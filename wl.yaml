@@ -207,15 +207,17 @@ status:
     slots for +-0.6 mm of float and the board's corner is R3 (fix round 1). The owner chose
     mounting A (a 2 mm plate on the ten floor posts, six Keystone 24431 standoffs, the pump on a
     bracket on the plate); gen_juicer_plate.py draws the plate from the same box table
-    (hardware/juicer/plate.dxf, plate.step), and PCBWay solders J4, J5 and J12, so each flange's
-    own stand-off is shimmed at assembly; J12's panel seal fails at the worst-case stand-off and
-    is the owner's to settle (floorplan.md Sec.2). DRC 0 rule errors and 0 parity, 499
-    unconnected. The priced BOM is EUR 501.07 plus the extra SN74HC74DR (accepted), and EUR
-    545.55 with the mounting hardware (+44.48; plate and bracket unpriced), for the owner to accept.
+    (hardware/juicer/plate.dxf, plate.step), and PCBWay solders J4, J5 and J12. The owner chose
+    (2026-12-13) that J12 seats first: its land stands 1.2 mm nearer the wall than the BNCs'
+    (enclosure.json j12_lead; the board moved 1.2 mm towards the panel on its posts), so its O-ring
+    seals at every tolerance corner, and each BNC's stand-off of 0 to 2.4 mm is filled with bare
+    stainless shim rings (four BOM lines, unpriced) (floorplan.md Sec.2). DRC 0 rule errors and 0
+    parity, 499 unconnected. The priced BOM is EUR 545.55 plus the extra SN74HC74DR, with the
+    mounting hardware (+44.48), accepted on 2026-12-13; the plate, bracket and shims are unpriced
+    until quoted.
     Not routed, nothing ordered, nothing built.
   next: >-
-    The owner accepts or changes the mounting's cost, answers J12's seal (floorplan.md Sec.2),
-    and measures his box (floorplan.md Sec.1.1); a changed figure goes into
+    The plate, bracket and shims are quoted, and the owner measures his box (floorplan.md Sec.1.1); a changed figure goes into
     hardware/juicer/enclosure.json and gen_juicer_pcb.py --apply-box moves the panel row, notches
     and holes and redraws the plate. He reviews and adjusts the frozen placement in KiCad and takes it in with
     --freeze-from-board, before routing. Then routing (Task 12 Step 4, the owner's), the

@@ -309,7 +309,7 @@ VAT on 2026-12-13, against the lines they replace at the prices the accepted tab
   BNC line keeps its place and its NO SUBSTITUTION; the box replaces the gasket's line).
 - **Reference designators.** None moved and none added.
 
-### Changes since sign-off, Step 9n Part 2 fix round 2 (2026-12-13): the mounting, **for the owner to accept**
+### Changes since sign-off, Step 9n Part 2 fix round 2 (2026-12-13): the mounting, **accepted by the owner on 2026-12-13** (€545.55 plus the extra SN74HC74DR; the plate and bracket unpriced until quoted)
 
 The owner chose mounting A (2026-12-13). Its parts are BOM lines now (floorplan.md §1.2; drawn by
 `gen_juicer_plate.py` as `plate.dxf` and `plate.step`). Prices are € excluding VAT, read-only on 2026-12-13, for what
@@ -331,8 +331,23 @@ one build buys: a pack where the part is sold by the pack (each pack covers all 
 
 - **What the board itself costs more: nothing.** The holes keep their places and size; the keep-outs are copper rules.
 - **Counts.** 137 lines (127 + 10 mechanical), 97 assembled lines, 361 parts fitted by PCBWay, 25 NO SUBSTITUTION lines.
-- **Shims for I-5** (floorplan §2) are not BOM lines yet: their thicknesses come from the feeler gauge at assembly, and
-  J12's depend on the owner's answer to its seal (options (a)–(c)).
+- **Shims for I-5** (floorplan §2): the owner chose option (a) (2026-12-13), and fix round 3 adds them (next section).
+
+### Changes since sign-off, Step 9n Part 2 fix round 3 (2026-12-13): J12 seats first, the BNCs' shims
+
+The owner chose option (a) for J12 (2026-12-13): its land moves 1.2 mm towards the wall, so it always seats first and
+its O-ring seals, and the BNCs take metal shims of up to 2.4 mm (floorplan.md §2). The board moved 1.2 mm towards the
+panel on its posts (`board_origin` y 10.5 → 9.3); J12 and its island moved 1.2 mm on the board; the BNCs did not.
+
+| Change | Reference | Is | € |
+|---|---|---|---|
+| **Moved** | J12, U57, C101, C102, D10, D11, R113 | + 1.2 mm in y (J12 pad 1 at y 133.9); H2, H4, H6 + 1.2 with their posts | — |
+| **Added**, mechanical | shim rings × 12 | stainless steel, bare, 13 × 18 mm: 0.1 × 4, 0.2 × 2, 0.5 × 4, 1.0 × 2 (per BNC 0.1 × 2, 0.2, 0.5 × 2, 1.0); **not listed at DigiKey or Farnell, unpriced [A]** | — |
+| **Total** (plus the extra SN74HC74DR) | | **545.55**, the plate, bracket and shims not priced | **0.00** |
+
+- **What the board itself costs more: nothing.** No part changes; J12's island moves on the board.
+- **Counts.** 141 lines (137 + 4 shim lines), 97 assembled lines, 361 parts fitted by PCBWay, 25 NO SUBSTITUTION lines.
+- **Reference designators.** None added and none renumbered.
 
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 
@@ -356,6 +371,8 @@ one build buys: a pack where the part is sold by the pack (each pack covers all 
 - **Mounting (Step 9n Part 2, 2026-12-13): option A**: a 2 mm aluminium plate on the ten floor posts, the board on six 6 mm standoffs (Keystone 24431), the pump on the same plate; the plate cut to a drawing this project provides (`hardware/juicer/plate.dxf`, `plate.step`).
 - **Step 9n Part 2's +€60.12 (to €501.07 plus the extra SN74HC74DR): accepted.**
 - **J4, J5 and J12 are soldered by PCBWay** (re-review 1, I-5): not fitted by hand. The assembly order accepts the difference between them (floorplan.md §2).
+- **J12's seal (Step 9n Part 2 fix round 2, 2026-12-13): option (a).** J12's land moves 1.2 mm towards the wall, so J12 always seats first and its O-ring seals. The BNCs take metal shims of up to 2.4 mm. Done in fix round 3 (the section above).
+- **Fix round 2's +€44.48 for the mounting hardware (2026-12-13): accepted**, giving **€545.55** plus the extra `SN74HC74DR`. The plate and bracket stay unpriced until they are quoted.
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 

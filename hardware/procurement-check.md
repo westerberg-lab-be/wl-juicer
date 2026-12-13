@@ -568,13 +568,26 @@ sign-off, Step 9n Part 2". All prices excluding VAT, at 1, read-only on 2026-12-
   | M3 nut, nylon insert, A2 | 5 | TR Fastenings M3- N5A2-S100-, Farnell 1420440, 570 packs | €8.06 / 100 |
 
   **€44.48** for one build's hardware (+ the plate and bracket). The Keystone line is DigiKey's; the rest are
-  Farnell's (element14 API). Second sources are many for every screw, nut and washer. Shims for the panel
-  connectors (floorplan.md §2, I-5) are not lines yet.
+  Farnell's (element14 API). Second sources are many for every screw, nut and washer. **Accepted by the owner on
+  2026-12-13**; the plate and bracket stay unpriced until quoted.
+
+  **The BNCs' shims** (fix round 3; the owner's option (a), 2026-12-13: J12 seats first, the BNCs take up to 2.4 mm;
+  floorplan.md §2). Four BOM lines, 12 rings for the board:
+
+  | Part | Qty | Source | € |
+  |---|---|---|---|
+  | Shim ring 13 × 18 × 0.1, stainless, bare | 4 | not listed at DigiKey or Farnell (keyword searches, 2026-12-13) | **unpriced [A]** |
+  | Shim ring 13 × 18 × 0.2, the same | 2 | the same | **unpriced [A]** |
+  | Shim ring 13 × 18 × 0.5, the same | 4 | the same | **unpriced [A]** |
+  | Shim ring 13 × 18 × 1.0, the same | 2 | the same | **unpriced [A]** |
+
+  A fastener supplier's DIN 988 shim rings, or rings cut from stainless shim stock. Outside 18.0 mm at most (the
+  notch, floorplan.md §2), bore 13.0. Not 13 × 19.
 
 - **The box's lid screws** (six M4 × 20 in external ears) come with it. The enclosure shortlist's suggestion of
   knurled screws is not on the BOM.
-- **Priced today: €501.07 plus the extra SN74HC74DR** (accepted by the owner on 2026-12-13; €545.55 with the
-  mounting above, for the owner to accept), from €440.95 plus the same: the BNCs +€10.06, the box +€54.57, the gasket −€4.51. The BNC change is
+- **Priced today: €501.07 plus the extra SN74HC74DR** (accepted by the owner on 2026-12-13; **€545.55** with the
+  mounting above, accepted on 2026-12-13, the plate, bracket and shims unpriced), from €440.95 plus the same: the BNCs +€10.06, the box +€54.57, the gasket −€4.51. The BNC change is
   the only part of it that touches the board's own cost; the box was always going to be bought and moves from
   §13's estimate (€35–55) into the priced total. **The base build is about €639–714** (€614–709 before):
   §13's enclosure estimate gives way to its price.
