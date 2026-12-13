@@ -5770,7 +5770,7 @@ def _place_taps(sch, refs):
 
 
 # STEP 9n. References for parts added after the boards' documents had settled on the numbers:
-# taken from a block of their own (U201, C201, R201-...), which find_max_refs() does not read as a
+# taken from a block of their own (U201, C201, J201, ...), which find_max_refs() does not read as a
 # sibling's highest number (kicad_sch.LATE_REF_BASE), so no reference already in a document, a
 # test or the order list moves.
 FOOTPRINT_SELECT = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
@@ -5910,9 +5910,9 @@ def _place_encoder_inputs(sch, refs):
         is grounded at both ends.
       * 1k and 27 pF C0G, both already on the BOM. With the Schmitt's input (Ci 10 pF max) and
         about 2 pF of board, tau is 26-42 ns (R 1 %, C 5 %), more by Boxer's output resistance,
-        which it does not state (0-200 ohm assumed: 50 ns). The 1k also limits what the ESD
-        array lets through into the Schmitt's clamp diodes. The charge current is 5 mA for a few
-        tens of ns, which a push-pull output that sinks to 0.5 V supplies.
+        which it does not state (0-200 ohm assumed: 49 ns). The 1k also limits what the ESD
+        array lets through into the Schmitt's clamp diodes. The charge current is at most 4 mA,
+        (4.5 - 0.5) V / 1k, for a few tens of ns; Boxer states no drive current.
       * TI CD74HC14M96 (SCHS129G, May 2021). Sec.6.5 p.5, at 4.5 V, -40 to 85 C: VT+ 1.7-3.15 V,
         VT- 0.9-2.2 V, hysteresis 0.4-1.4 V, Ci 10 pF max. Sec.6.6 p.6: tpd 34 ns max at 4.5 V
         and 50 pF, -40 to 85 C; 11 ns typical at 5 V and 15 pF. Boxer's levels (D9032.003 p.7: HIGH
@@ -5928,11 +5928,12 @@ def _place_encoder_inputs(sch, refs):
     the hysteresis does the rest. tau of tens of ns does both. A larger tau buys nothing against
     the motor's own edges (slew-limited to about 1 us, spec Sec.7.5) and spreads the channels.
 
-    WHAT IT DOES TO THE TIMING. Each edge now reaches the logic 12-104 ns (RC, to the Schmitt's
-    threshold, over every corner) plus two gate delays (up to 68 ns) after it leaves the
-    encoder, and the three channels need not agree within that: up to 160 ns between them.
-    tests/timedsim.py carries it (ENC_FILTER_DELAY) and tests/test_timed_model.py runs the
-    race rings, families b and c and the healthy doses with each channel at either end.
+    WHAT IT DOES TO THE TIMING. Each edge now reaches its Schmitt 9-68 ns (rising) or 19-112 ns
+    (falling) after it leaves the encoder, over every corner, then two gate delays (11 ns typ,
+    34 max each), and the three channels need not agree: up to 103 ns between them.
+    tests/timedsim.py carries it (ENC_RC, "74LS14") and tests/test_timed_model.py runs the
+    race rings, families b and c and the healthy doses with the channels alike and at either
+    end of the spread (spec Sec.6.1 gives the margins).
     """
     x, y0 = X_IDX_GATE + 4 * SAT_DX, Y_ROW_WITNESS
     u, cd = f"U{LATE_REF_BASE + 2}", f"C{LATE_REF_BASE + 2}"
@@ -5967,7 +5968,7 @@ def _place_encoder_inputs(sch, refs):
     note_block(sch, [
         "ENCODER INPUTS (Step 9n fix round 1, ruling R-L85). J6 -> ESD -> 1k -> 27 pF -> two Schmitt inverters.",
         f"{esd[0]}/{esd[1]} within 10 mm of J6, and between J6 and the 1k. The 1k and 27 pF at {u}'s inputs.",
-        "tau 26-50 ns: a few % of nothing against 370 us between counts at 675 Hz. Keep the three channels' RCs alike.",
+        "tau 26-49 ns, against 370 us between counts at 675 Hz. Keep the three channels' RCs alike.",
     ], x - 3 * SAT_DX, y0 + 7 * GATE_DY)
     refs["encoder_inputs"] = {"schmitt_u": u, "esd": esd, "decouple_c": cd}
 

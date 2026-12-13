@@ -283,6 +283,15 @@ third_party:
       firmware/tools/flash.py runs its image tests with -n 8, so it is needed wherever a box
       is flashed.
 
+  - name: numpy
+    where: dws
+    why: >-
+      hardware/spice/motor_start.py (Step 9n) integrates the stepper's start against a load
+      for every load at once as numpy arrays, and tests/test_motor_start.py runs it: the
+      reversal criterion of design spec section 5.1 and its slowest-coil corner come from
+      it. Nothing the board or the firmware ships imports it. Any numpy with asarray, where
+      and sign serves; 2.3.5 is the one it was run with, so no constraint (review of Step 9n
+      Part 1, minor 11).
   - name: ngspice
     constraint: ">=47"
     where: dws

@@ -46,6 +46,9 @@ def test_the_bench_is_the_sheets_circuit(net):
         assert pass_fet in sense and "U53" not in sense, (phase, sense)
         got = sorted(value(r) for r in sense if r.startswith("R"))
         assert got == ["0.33R 1%", "10k"], (phase, got)
+        gate = net.pin_nets()[(pass_fet, "1")]           # TO-220 pin 1 is the gate
+        rg = [value(r) for r in net.components_on_net(gate) if r.startswith("R")]
+        assert rg == [f"{D.SHEET['rgate']}R"], (phase, gate, rg)
     assert {value(c) for c in ("C86", "C89")} == {"1.5nF C0G"} and D.SHEET["cc_pf"] == 1500
     vref = {value(r) for r in net.components_on_net("VREF") if r.startswith("R")}
     assert vref == {"10k", "470R", "470R 1%"}, vref          # the last is the hold switch's
@@ -61,8 +64,9 @@ def test_the_set_currents():
 
 @pytest.mark.parametrize("amps", [0.68, 1.0])
 def test_the_op_amp_can_open_the_pass_fet(amps):
-    typ, worst = D.headroom("IRL510PBF", "MCP6002", amps)
-    assert typ > 1.5 and worst > 1.0
+    typ, shift = D.headroom("IRL510PBF", "MCP6002", amps)
+    _typ, bound = D.headroom("IRL510PBF", "MCP6002", amps, bound=True)
+    assert typ > 1.5 and shift > 1.0 and bound > 0.5
 
 
 def test_the_old_pair_could_not_turn_either_motor():
@@ -89,9 +93,15 @@ def test_the_loop_check_can_fail():
 
 @needs_ngspice
 def test_the_current_a_phase_gets_between_reversals():
+    """The slowest coil on an empty pack gets 75.0 % (74.98 with the 470R gate resistor, 75.01 with
+    100R) of the set current over the two steps a phase keeps one direction, and that 75 % includes
+    the loop's overshoot: Cc winds up during the reversal and the current peaks at 0.99 A against 0.68.
+    Without it the reviewer's estimate is about 69 %. So the bound here is 74.5 %: spec Sec.5.1's
+    75 % rule to the model's resolution, met with nothing to spare (review minor 1)."""
     worst = D.reversal(6.4, "slowest")
     nominal = D.reversal(6.4, "nominal")
-    assert 0.72 < worst["share"] < nominal["share"] < 0.90
+    assert 0.745 <= worst["share"] < nominal["share"] < 0.90
+    assert worst["peak"] > 1.3 * D.I_RUN
     assert max(D.reversal(8.4, c)["peak"] for c in D.COIL) < 1.25
     assert D.reversal(6.4, "slowest", step_s=1e-3)["share"] < 0.67 * worst["share"]
 

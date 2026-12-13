@@ -500,7 +500,11 @@ The pump, its motor and encoder, the dose time and the drive changed. Reasons an
 | C86, C89 | KEMET **C0603C152J5GACTU** | 399-C0603C152J5GACTUCT-ND | Active, 163,311, 0.57 / 0.52 | 1865487, 30,814, €0.16 at 10 |
 | Y1 | Abracon **ABL-11.0592MHZ-B2** | 535-9036-ND | Active, 8,103, 0.34 / 0.31 | 2467706, 365, €0.28 at 5 |
 | U201 | TI **SN74HC11DR** | 296-14830-1-ND | Active, 43,751, 0.48 / 0.44 | not listed by that number |
-| R201, R205 (R202, R203, R206, R207 not fitted) | Panasonic **ERJ-3GEY0R00V** | P0.0GCT-ND | Active, 3,776,028, 0.10 / 0.09 | not asked |
+| ~~R201, R205~~ (removed at fix round 1) | ~~Panasonic ERJ-3GEY0R00V~~ | P0.0GCT-ND | the index gate's selects are headers now | — |
+| J201, J202 (fix round 1) | Würth **61300311121**, 1×3 | 732-5316-ND | Active, 188,318, — / 0.12 | not asked |
+| Shunts, 3 (J10, J201, J202) | Würth **60900213421** | 732-2678-ND | Active, 98,960, — / 0.28 | not asked |
+| U202 (fix round 1) | TI **CD74HC14M96** | 296-9179-1-ND | Active, 21,083, — / 0.48. TI SN74HC14DR: 0 at DigiKey (26 weeks) and Farnell; Nexperia 74HC14D,653 136,980 at 0.19, but its sheet could not be fetched, so its thresholds are unread | not asked |
+| D201, D202 (fix round 1) | TI **TPD2E1B06DRLR** | 296-37298-1-ND | Active, 375,536, — / 0.82 | not asked |
 | On hand, not on the BOM: the 1.0 A fallback | Panasonic **ERJ-3EKF6980V** | P698HCT-ND | Active, 57,808, 0.10 / 0.09 | no answer |
 
 - **Gone:** NEMA11-13-01D-AMT112S, AMT-17C-1-036, IRF510PBF, 531002B02500G, LM2904DR2G, ABL-4.096MHZ-B2
@@ -508,4 +512,5 @@ The pump, its motor and encoder, the dose time and the drive changed. Reasons an
 - **The pump has one source and no alternate that fits the mounting.** Boxer's shipping was €11.60 on 2026-12-12.
 - **The pump's leads are crimped at build** into the plugs already on the BOM: the motor's four into
   XHP-4, the encoder's five into PHR-5. The other three encoder leads are insulated.
-- **Priced today: €437.49**, from €424.37.
+- **Priced today: €440.68**, from €424.37: €437.49 for Part 1 as first reported, and €3.19 for fix round 1
+  (design-review, "Changes since sign-off, Step 9n Part 1"). Fix round 1's US$ figures were not read; € only.

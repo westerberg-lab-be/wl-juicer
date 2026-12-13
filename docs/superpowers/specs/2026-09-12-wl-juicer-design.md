@@ -219,8 +219,9 @@ on the first board.
 > on its own the floor bounds the pulse at only 192N − 96.
 >
 > **The period is capped at the board's (fix round 1, review 1 I-2).** The snapshot's
-> revolution period can be wrong. §5.1's 300 ms fallback was never invoked on this board,
-> but the repository's own decode configurations use it. A minimum scaled by a period
+> revolution period can be wrong. When this was written §5.1's 300 ms dose was a fallback the
+> 1 kHz board never invoked, and the repository's own decode configurations used it anyway;
+> since Step 9n it is the design (296.3 ms at 675 Hz, published as 300 ms). A minimum scaled by a period
 > that is too long refuses every healthy dose: a measured 400.906 ms 2-revolution pulse
 > was refused under a 300 ms snapshot, and so were 3 and 4 revolutions. So the minimum
 > uses the shorter of the snapshot's period and the board's own, `BOARD_REVOLUTION_PERIOD_MS`:
@@ -974,9 +975,12 @@ most 0.67 mW of the 1 mW allowed. Calculated, not measured: §12 checks that it 
 
 **Fallback, solderable.** The pads take any HC-49/US crystal. If the motor needs more time, a
 10.000 MHz part gives 610 Hz and 327.7 ms a revolution, for about 11 % more energy a dose and the
-same current and heat rate. Its limit is the configuration frame: `T_fault` must stay under the 1450 ms lead and tail
-(§2.2.1), so at four revolutions the revolution may not exceed 312.5 ms. A 10 MHz box would have to
-be limited to three. The decoder's constants and the published note would change with it.
+same current and heat rate, and the sustained rate falls from 2.88 to about 2.6 doses/s (327.7 ms
+plus the 34-step gap, 55.7 ms). Its limit is `T_fault`, which the firmware holds to
+`WLJ_MAX_T_FAULT_MS` = 1400 ms so that it stays inside the configuration frame's 1450 ms lead and
+tail (§2.2.1): at four revolutions, 4 × period + 200 ms ≤ 1400 ms, so the revolution may not exceed
+300 ms. A 10 MHz box would have to be limited to three. The decoder's constants and the published
+note would change with it.
 
 Discrete 74HC logic, matching the house style (`wl-sync` uses 74HCT123/32/14 for its own
 reward path). Auditable, no firmware, deterministic timing.
@@ -1168,7 +1172,10 @@ shoulder washer, since the tab is the drain. Then Tj ≤ 125 °C allows **51 °C
 (49 °C with the coil at its low limit); the old 25.4 mm 531002B02500G would have allowed 39 °C.
 
 **The interior limit is 50 °C, and it is the motor's (ruling R-L81).** It is the lower of two: what the pass devices
-allow (51 °C) and the motor's stated ambient range, −20 to +50 °C (D9032.003 p.2). The air that counts is the air **at
+allow (51 °C, and **49 °C with a coil at its low limit**) and the motor's stated ambient range, −20 to +50 °C
+(D9032.003 p.2). At the low-coil corner the pass devices' 49 °C is the lower, by 1 °C; that corner is
+a coil the box cannot see, so §12's tab-temperature check under VREF stuck at full governs there rather than
+the 50 °C figure. The air that counts is the air **at
 the motor**, which §12's lid-closed row measures. Until Step 9n the limit was the pass devices'
 66 °C. Budgets elsewhere in this document that were worked at 66 °C (the witness line's leakage,
 the couplers' ageing) are kept: they are now conservative. The sealed enclosure's interior rise is
@@ -1180,7 +1187,10 @@ under a low-side bridge switch whose source rides on the coil's return, and its 
 stops about 1.5 V below its supply), the drive simulated **1.57 V short of headroom at 0.68 A**: the
 board accepted on 2026-12-08 could not have reached its current with either motor. It was never built. The
 logic-level **IRL510PBF** (91297 Rev C) and the rail-to-rail **MCP6002T-I/SN** (DS20001733L) leave
-**+2.13 V typical, +1.79 V worst case** at 0.68 A, and +1.82 / +1.48 V at 1.0 A.
+**+2.13 V typical** at 0.68 A and +1.82 V at 1.0 A. Moving Vishay's typical Fig. 3 curve by the distance from its
+own fitted threshold to the stated maximum (a threshold-shift estimate, not a stated worst case) leaves +1.79 V and
++1.48 V; moving it by the whole stated range, 1.0–2.0 V, as if Fig. 3's part had sat at the minimum, still leaves
+**+0.90 V and +0.59 V** (review minor 2; the sheet gives no typical threshold).
 
 **The whole box contains no switching regulator.** Battery → LDOs → logic; battery → linear
 current sources → motor. Since Step 9e there is no charger on board at all: the packs are
@@ -1233,7 +1243,10 @@ device with far more to gain from it.
 >
 > The formula starts each step from zero current. Full-step drive **reverses** a phase every second
 > step, which takes longer. Simulated over a reversal at 675 Hz (`phase_drive.py`): 81 % at 6.4 V and 90 %
-> at 8.4 V with the nominal coil; 75 % and 86 % with the slowest. At 1000 Hz the slowest coil gave 49 %. **So the 300 ms dose is what
+> at 8.4 V with the nominal coil; 75 % and 86 % with the slowest. **The slowest corner's 75 % includes the loop's
+> overshoot**: `C_c` winds up during the reversal and the current peaks at 0.99 A against 0.68 A; without it the
+> review's hand estimate is about 69 % (review minor 1). It is 75.0 % to the model's resolution (74.98 % with the
+> 470 Ω gate resistor, 75.01 % with 100 Ω), and `tests/test_spice_phase_drive.py` holds it at 74.5 %. At 1000 Hz the slowest coil gave 49 %. **So the 300 ms dose is what
 > makes this motor meet the 75 % rule, with nothing to spare at the slowest coil and an empty pack.** All of it is calculated.
 >
 > **These shares leave out the motor's back-EMF.** It needs a torque constant, which Boxer does not give.
@@ -1364,7 +1377,7 @@ sense node ──[ R_fb 10 kΩ ]──┬── op-amp inverting input
                              │
 op-amp output ──[ C_c 220 pF ]┘
 
-op-amp output ──[ R_gate 100 Ω ]── MOSFET gate
+op-amp output ──[ R_gate 100 Ω ]── MOSFET gate      (470 Ω since Step 9n fix round 1, below)
 ```
 
 `R_fb` makes the inverting input a real summing junction; `C_c` then sets a dominant pole;
@@ -1386,6 +1399,18 @@ op-amp output ──[ R_gate 100 Ω ]── MOSFET gate
 **470 pF is the recommendation**, still insensitive to battery state (61.8° at 8.4 V, 61.6° at
 6.4 V). `R_gate` was swept over 10 Ω–470 Ω and moves the margin by under a degree: the lag is
 Miller feedthrough, not the gate-drive network, so 100 Ω stands.
+
+> **Step 9n Part 1 fix round 1 (review minor 3): `R_gate` is 470 Ω** (`R71`, `R82`). The op-amp is now the MCP6002,
+> and Microchip asks for an isolating resistor when it drives more than about 100 pF at a noise gain of 1 (DS20001733L
+> §4.3, Fig. 4-4), which is what the gate is at the loop's high frequencies, where `C_c` ties the output to the input.
+> The gate is about 200 pF there (the IRL510's 245 pF `C_gs`, partly bootstrapped by the source, and 45 pF `C_gd`;
+> calculated), where Fig. 4-4 reads about 650–700 Ω. **470 Ω is a compromise, not the figure's value**: in
+> `hardware/spice/phase_drive.py` it costs about 2° of the outer loop's margin (64.2° at the worst corner, against 66.3°
+> with 100 Ω) and nothing measurable of the reversal share (74.98 % against 75.01 % at the slowest coil and 6.4 V), while
+> 680 Ω costs 3.7° and takes that share to 73.8 %, under §5.1's 75 %. The bench's op-amp has one pole and so cannot show
+> the op-amp's own output-pole interaction that Fig. 4-4 is about; Microchip's macro model was not run (no copy from
+> Microchip was found; third-party copies were not used). **The first board's gate is the check: §12's "Hold transition, measured"
+> row, with the gate node probed for ringing on each step edge.**
 
 **One consequence worth stating, because it did not exist at 220 pF.** Loop settling is now
 **558 µs against a coil current rise of 325–485 µs** (§5.1) — the loop has become the *slower*
@@ -1743,6 +1768,20 @@ witness** — a stalled motor counts steps happily.
 > still does, with the encoder edge 108–130 ns ahead (measured in 1 ns steps). The second stage stays. The nanosecond figures above are
 > the board's before the gate.
 >
+> **Step 9n fix round 1: the encoder's input filter is on both paths** (review I-2, ruling R-L85; §6.1's encoder
+> paragraph above). Each channel now passes 1 kΩ, 27 pF and two Schmitt inverters, which delay an edge 9–112 ns plus
+> two gates of 11 ns typical and 34 ns at most, and the filter is slower falling than rising. The race's `Z` edge
+> rises and its `A`/`B` edge falls, so the filter alone moves the reset ahead: **the head start**, measured as the LOW
+> glitch on `DOSE_PULSE_RESET_N` on the board with no synchroniser, **is 31 ns at typicals, 111 ns at maxima and 44 ns
+> under a uniform 12 ns** (it was 16 ns typical since the gate). With `Z`'s filter at its fastest and `A`/`B`'s at their
+> slowest, the worst spread, it is 119, 170 and 147 ns; the other way round there is none at typicals, and 18 ns at
+> maxima, under the 74HC74's 20 ns floor. A one-stage board certifies the race again at typicals, in a window of
+> 94–107 ns of skew, and at maxima in 244–310 ns (244–291 with the floor; 61–72 ns under uniform 12 ns with it), the
+> windows sitting later by the filter's delay; at the worst spread they widen to 79–180, 185–310, 185–291 and 58–172 ns.
+> **The placed two-stage board refuses all 36 race rings at every skew from −60 to +400 ns, with the three filters
+> alike and at both ends of the spread, under every model, and certifies a healthy dose unchanged at each**: its margin
+> is still one step-clock period, 1.48 ms, against at most 170 ns. `tests/test_timed_model.py` section 6.
+>
 > **The price.** One package, **44 → 45 project-wide**; the witness stage 17 → 18. **The
 > fall is up to two commanded steps late** — 2 ms on a 200 ms pulse then, 3.0 ms on 296 ms since Step 9n, measured at exactly one
 > step on every healthy dose — against a `T_fault` budget of 200 ms that round 3's own
@@ -1804,8 +1843,22 @@ witness** — a stalled motor counts steps happily.
 > reserve form is GL** (below), which would close all four.
 **Part (Step 9n).** The encoder on the Boxer 9QX's own motor (Boxer D9032.003 p.7). It gives `A`
 and `B` at 200 pulses a revolution and `Z` once a revolution, from 3.0–5.5 V at 14 mA at most. High is
-at least the supply less 0.5 V and low at most 0.5 V, so at +5 V it meets the Schmitt inputs as the
-AMT112S did. It is fed from +5 V, through the same clamps, filters and 5-way header `J6`. Seen from
+at least the supply less 0.5 V and low at most 0.5 V. It is fed from +5 V through the 5-way header `J6`.
+**Each channel reaches the logic through a clamp, a filter and two Schmitt inverters** (Step 9n fix round 1,
+review I-2, ruling R-L85): at `J6` a TI TPD2E1B06DRLR (0.85 pF a line; `D201` for `A` and `B`, `D202` for `Z`), within
+10 mm and before anything else (ES-001), with the 100 kΩ pull-down; then 1 kΩ in series, 27 pF C0G to ground, and two
+gates of one TI CD74HC14M96 (`U202`), so every net the witness stage reads keeps its sense. Boxer's levels clear the
+CD74HC14's thresholds (SCHS129G §6.5 p.5, at 4.5 V: VT+ 1.7–3.15 V, VT− 0.9–2.2 V): 4.5 V against 3.15 V
+(about 3.5 V at 5 V, interpolated), 0.5 V against 0.9 V. HCT would not do: its VT− is 0.5 V at its minimum. The
+30 cm leads run beside the motor's inside the box, so until now a glitch on `A` or `B` could clock the direction
+samplers; the clamp is the one every other off-board signal has. **The values** come from the edge rate and the drive:
+at the fastest step rate the counts are 370 µs apart, and τ = 26–49 ns (1 kΩ ± 1 %, 27 pF ± 5 %, the Schmitt's
+10 pF and the board's; Boxer's output resistance is not stated and is taken as 0–200 Ω) is a small fraction of that
+while it outlasts a few-ns spike by enough for the hysteresis. Boxer states no drive current; 1 kΩ asks at most 4 mA
+for the tens of ns the capacitor charges. **What it costs in time:** an encoder edge reaches its Schmitt 9–68 ns
+(rising) or 19–112 ns (falling) later, calculated from those thresholds, then two gates, 11 ns typical and 34 ns at
+most each (SCHS129G §6.6 p.6), and two channels can differ by up to 103 ns. `tests/timedsim.py` carries both, and §6.1
+gives the race margins they move. Seen from
 the shaft turning anticlockwise, `A` leads `B`. Until Step 9n the part was the Same Sky AMT112S at
 400 PPR (datasheet rev 1.03, p.2), whose index was stated to be one quadrature count wide.
 
@@ -1827,10 +1880,17 @@ One count is now a quarter of a motor step, 0.45°.
   samplers for longer. Without NEAR the same runs do certify.
 - **Refusing is what suffers.** A wide window makes an ordinary stop ring cross `Z`'s edge and come back, which is refused.
 - **The index gate.** One 74HC11 (`U201`) passes `Z` only while `A` and `B` hold one chosen state, which cuts any
-  `Z` of up to four counts to a single count whose edges are `A`/`B` edges. Four pairs of 0 Ω links choose the state. **It is
-  fitted as a bypass**: both select inputs tied high, so `Z` passes whole. Above four counts the chosen
-  state occurs twice in the window, and the sweep then certifies 1,568 of 36,864 false doses. So **the
-  links move only after the width is measured and is four counts or fewer** (§12).
+  `Z` of up to four counts to a single count whose edges are `A`/`B` edges. Two 1×3 headers, `J201` and `J202`, choose
+  the state, one shunt each: pin 1 is the channel, pin 2 the select, pin 3 the channel's inverse, so a shunt on 1–2
+  selects the channel HIGH and on 2–3 LOW, and one shunt cannot make two connections or join a channel to its inverse
+  (Step 9n fix round 1, review I-1; until then it was six 0 Ω lands, and a second link fitted beside the first shorted
+  an encoder output to +5 V). **It is fitted as a bypass**: each shunt parked on pin 1 alone, so each select is held
+  HIGH by its 100 kΩ pull-up and `Z` passes whole; a shunt that is lost leaves the same bypass. What matters is that
+  the chosen state occurs **once** in the window: five counts wide, the first count's state recurs at the fifth and
+  the sweep, gated on it, certifies 1,568 of 36,864 false doses, while gated on the second count it certifies none
+  (`tests/test_index_width.py`). At four counts or fewer every state occurs at most once, so **the shunts move only
+  after the width is measured and is four counts or fewer** (§12): that is the rule made simple enough to commission,
+  not the limit of what is safe. Before power after any move, an ohmmeter check (§12).
 - **Edges off the `A`/`B` edges** leave the sub-count residual of P-INDEX, below, unless gated. Gating
   removes it, because the gate's edges are `A`/`B` edges. One gate delay remains, 10 ns typical and 25 ns at most.
 - **An inference, not a fact to design on:** the encoder IC looks like a MagnTek MT6701, whose index width is
@@ -2722,7 +2782,7 @@ no information, or to be disturbed by the board that powers it.
     board drives `ABD_IN` high (PB6's UART TX idles high): the current, and the voltage
     `+5V_ABD` rises to with `Q3` off.
 - **(d) A decision on the burst blind spot.** Doses closer together than the `QUIET` guard
-  plus the start-up blanking leave **no valid air sample between them**. At the 4/s maximum
+  plus the start-up blanking leave **no valid air sample between them**. At the 2.88/s maximum
   (§3.1) a whole burst runs on the sample taken before it began, so the witness claim of
   §6.2 ("liquid at the last sample before this dose") reaches back to before the burst.
   Decide whether to accept that and word the claim to match, to have the supervisor withdraw
@@ -3342,8 +3402,9 @@ or conductive elastomer, ~€15). The BNC and tube apertures themselves are not 
   2026-12-13). Boxer gives 50 µL a revolution with the 1.0 mm tube. Seen from the front and
   turning anticlockwise, the inlet is on the right.
 - **Pump tube: Innovaprene P60, 1.0 mm ID, 1.0 mm wall** (Boxer 81010.601, 1 m), or **Pharm-a-line**
-  (9000.535) if it wears faster than is convenient. It is the only consumable. **Boxer says that its products are
-  "not suitable for in-vivo applications".** **The owner accepts food-contact tube for this use
+  (9000.535) if it wears faster than is convenient. It is the only consumable. **Boxer says: "These peristaltic pumps
+  are not suitable for in-vivo applications"** (D9032.001 p.5, the 9QX stepper's earlier sheet; also D9031.001
+  p.6 and D29012.001 p.7; not in D9032.003 r24). **The owner accepts food-contact tube for this use
   (2026-12-13):** the box delivers drinking juice to the animal's mouth, and nothing is implanted or infused.
   *(Until Step 9n this line named Pharmed BPT.)*
 - **Delivery line: PE, 1.6 mm ID × 2.4 mm OD.** Three constraints converge here. (1) The
@@ -3554,7 +3615,7 @@ control.
 | **Pre-order gate (Task 9d Step 8f's price, measured with the row above)** | From the same captures over 100 doses from rest: count how often a dose's **first** quadrature transition is backwards. Step 8f's arm refuses every such dose, even one that then delivers in full, and nothing has measured how often a stepper commanded forwards from rest moves backwards first. Then, with the rotor powered and still for 10 s at a rest offset that leaves it exactly on a count boundary and at one that leaves it mid-count, count `A`/`B` edges with no commanded step: an encoder that chatters at a boundary produces backward transitions with no shaft motion, which every arming option counts. Negative control: jog one count forward and then back by hand and confirm both transitions are seen, each with the right sign |
 | **The index's edges against `A`/`B`, at both ends of the window (Task 9d Step 8g, NB; the NB review's conditions 1 and 6)** | On the first board, drive off, turn the shaft **slowly by hand** through the index window **in both directions**, several times, and scope `Z` against `A` and `B` (and `ENC_Z_N`, U7 pin 4, against them). Record: **the index's `A`/`B` state** (which of 00/10/11/01 `Z` is HIGH in; `A = B` is NB's zero-extra-cost half, and `A ≠ B` means NA — the same parts watching channel `A` — is the cheaper wiring, a rework of U49's four inputs); **`Z`'s width in counts** (wider than one widens NEAR's cost at every state); **where `Z`'s lower edge and `Z`'s upper edge each sit against the nearest `A`/`B` transition**, in fractions of a count, going forward and going backward; **the `Z`-to-`B` skew at the window's upper edge**, in ns, at full speed (it decides whether the `A ≠ B` cost band exists at all: it does only if `Z` falls no more than a few ns before `B`); and **the narrowest `Z` pulse** seen at full speed (NEAR needs `Z` HIGH for about 20–60 ns to set). **Decision (rulings R-L47 and R-L50).** If either `Z` edge sits off its `A`/`B` boundary by more than the scope's resolution, the sub-count residual of §6.1 is real on this assembly, and **GL is placed before another board is ordered, after its own full design pass and review** (§6.1). The residual's routes are: through `Z`, a settle; the `PRIME` park alone (upper edge inside the window's count); a `PURGE`'s park alone (lower edge inside it; `PRIME` after `PURGE` removes this one only); the upper-overlap settle (upper edge late); and from above, with the upper edge off (`hi ≠ 0`), the approach from above with NEAR clear. G and GdRC close only the routes through `Z`, so neither is placed in GL's stead. **The stop-ring, park-position and drive-off back-drive captures do not gate this decision.** They record which routes this assembly's head actually takes — a rest, after a pass past channel `B`'s first forward edge, in the count that holds `Z`'s upper edge with `Z` LOW; a park ending in a gap; a back-drive into the band — and those records go to GL's design pass, to size the residual and to rate it, and are the evidence for any later decision to remove GL. If both edges are on their boundaries, nothing is placed, and the captures are still recorded. Also record, after a dozen `PRIME`s and a dozen `PURGE` taps, where the park left the rotor against `Z`'s edges, so the park routes are measured as well as the edges | Turn the shaft a quarter turn away and confirm that `Z` stays LOW while `A` and `B` go on, so the capture is shown to read the encoder and not a fixed pattern |
 | **Panel switches: insulation and lead faults** (added 2026-12-12; §7.3) | On the first board, unpowered: every `J13` and `J14` lead reads `R13`'s 1 MΩ or more to the enclosure, in both positions of `SW1`. With both plugs out and the buttons released, every way of `J13`'s plug reads open to every way of `J14`'s, in both positions of `SW1` (§7.3). **The plug-to-plug check is done on every box, not only the first, and again after any rework of the panel or its harness** (N-11). Powered: unplug `J13`, and the pump stays still; unplug `J14`, and the box turns OFF | Touch one lug to the enclosure and confirm the reading falls below 1 MΩ; bridge a PRIME lug to `SW1`'s common, still unpowered, and confirm that the plug-to-plug check finds it; short PRIME to its `GND` at the plug and confirm that the pump runs and the witness line shows FAULT |
-| **`Z`'s width and edges, before any index-gate link moves (Step 9n)** | Boxer does not state either. On the first board, with the index gate as fitted (bypassed: `R201`, `R205`), drive off, turn the shaft slowly by hand through the index both ways and log `A`, `B` and `ENCODER_Z_RAW`. Count `Z`'s width in `A`/`B` counts and note the `A`/`B` state at each edge. **One count with both edges on `A`/`B` edges: leave the links. Two to four counts: choose a count that `Z` covers from end to end in both directions, move the two links to that count's `A`/`B` state, and repeat the capture on `ENCODER_Z`, which must now be one count. That also removes any offset of `Z`'s own edges. One count with an edge off its `A`/`B` edge: the gate does not help, because `Z` covers no count completely; leave the links, and decide GL by the row above. More than four counts: do not move the links** — the gate would then pass the index twice and a false dose could be certified (§6.1). The box stays safe, but loses most doses that follow a ring; take it to the owner. Do this before the row above decides about GL: a gated index has no edge off its boundary | Move one link to a state that the window does not have: no index, so a `PRIME` ends on the stall trip and every dose reads FAULT |
+| **`Z`'s width and edges, before any index-gate shunt moves (Step 9n; selects since fix round 1)** | Boxer does not state either. On the first board, with the index gate as fitted (bypassed: the shunts on `J201` and `J202` parked on pin 1 alone), drive off, turn the shaft slowly by hand through the index both ways and log `A`, `B` and `ENCODER_Z_RAW`. Count `Z`'s width in `A`/`B` counts and note the `A`/`B` state at each edge. **One count with both edges on `A`/`B` edges: leave the shunts. Two to four counts: choose a count that `Z` covers from end to end in both directions, move the two shunts to that count's `A`/`B` state (`J201` 1–2 for `A` HIGH, 2–3 for `A` LOW; `J202` likewise for `B`), and repeat the capture on `ENCODER_Z`, which must now be one count. That also removes any offset of `Z`'s own edges. One count with an edge off its `A`/`B` edge: the gate does not help, because `Z` covers no count completely; leave the shunts, and decide GL by the row above. More than four counts: do not move the shunts** — the gate could then pass the index twice and a false dose could be certified (§6.1). The box stays safe, but loses most doses that follow a ring; take it to the owner. Do this before the row above decides about GL: a gated index has no edge off its boundary. **Before power, after fitting or moving a shunt (fix round 1, review I-1), on the unpowered board with an ohmmeter, for `J201`: pin 2 (`IDX_SEL_A`) to +5 V reads its 100 kΩ pull-up; pin 2 reads 0 Ω to exactly one of pins 1 and 3 when a shunt is set, and to neither when it is parked; pin 1 to pin 3 reads well above 1 kΩ (0 Ω would be `A` tied to its inverse); and no pin reads 0 Ω to +5 V or to GND. The same on `J202` for `B`.** | Move one shunt to a state that the window does not have: no index, so a `PRIME` ends on the stall trip and every dose reads FAULT. For the ohmmeter step: try a second shunt on `J201` 2–3 beside one on 1–2 (it does not fit: both need pin 2), then with one shunt on 1–2 confirm the meter reads 0 Ω from pin 2 to pin 1 and not to pin 3 |
 | **The step clock starts and is 675 Hz (Step 9n)** | `STEP_CLK` at 675.0 Hz ± 0.1 Hz from 20 power-ups, with the box cold and again after the thermal row. §4.2's margin is calculated, from a transconductance that Nexperia gives only as a curve | Put 220 Ω in series with the crystal: it must still start, since the calculated margin is at least 240 Ω. Then 4.7 kΩ: it must not, so the test is shown to be able to fail |
 | **The pump turns the right way (Step 9n)** | `PRIME` moves water from the bottle to the spout, and the status line reports no stall. `A` must lead or lag `B` as the sequencer expects when the pump runs forward: a wrong order reads as motion backwards, and every dose is refused | Exchange pins 3 and 4 of `J7` (one motor phase): the pump must run backwards and the next dose must read FAULT |
 | **The motor starts and keeps step (Step 9n)** | There is no bench test before this board (owner, 2026-12-13). With the tube fitted, primed and the delivery line attached, at VBAT 6.4 V from a bench supply: 1000 single doses, then 100 bursts of 15. Every one completes, and the 100-dose weight agrees with the count. Repeat from a rotor that was stalled by hand, and after an hour at rest with the tube closed by a roller. If doses fail, use §5.1's fallbacks | Lower VREF until doses fail, and record the current at which they do: the margin is 0.68 A over that |
@@ -3581,7 +3642,7 @@ control.
 | **Priming at session start (added 2026-12-05, with the sensor deferred)** — before every session, prime **5–10 mL** through the line with `PRIME`: about one to two volumes of §8's delivery line (a 2.5 m run holds 5.0 mL), and the same 5–10 mL that published lab protocols run to clear air before calibration and before each session (`.superpowers/sdd/2026-09-12-wl-juicer/research-air-in-reward-lines.md` §1, §4). Stop only once fluid leaves the spout with no air visible in the translucent line. Bring refrigerated juice to room temperature first, since cold fluid outgasses as it warms (same note, §1) | start a session with the line deliberately purged to air and not primed, and weigh its first doses (singly, or in groups of five): they must come out **short**, because the first line volume's worth of doses fills the line instead of reaching the spout. A weighed check that cannot see an air-filled line cannot vouch for a primed one |
 | **Gravimetric spot check, at the start of each day (added 2026-12-05)** — after priming, run **N = 20** doses into a tared vessel and weigh them (1.0 g at 50 µL/dose, so a 0.01 g balance resolves 1 %). Divide by N, convert by the fluid's density, and compare with §9's recorded µL/dose for that fluid and tube batch. **Tolerance: the dose CV measured by this table's first row** ("Dose repeatability, gravimetric, 100 doses"), the same dose CV the "Dummy block preserves calibration" row below uses, for the same fluid and tube batch. A day that fails recalibrates (§9) before any session and records the failure. Log every result: the research note's judgement is that the sensor is worth revisiting only if logged spot checks show unexplained per-dose shortfalls | run the spot check once with a deliberately worn or loosened tube, as the first row's control does, and confirm it **fails**. A spot check that passes a pump known to be short is not checking the dose |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* Unplugging the air sensor refuses arming | with the bypass link set, confirm it *does* arm and the capability flag clears — a bypass that changes nothing observable is not a bypass |
-| **The unfitted, bypassed build (the first build, §6.4)** — J8 empty, dummy block fitted, bypass link set. Confirm the box arms, the announcement decodes with the air-sensor flag cleared (`air_sensor_fitted` false), and 100 doses at the sustained 4/s maximum all complete with `ARM` never withdrawn, while a scope on PA3 (`ABD_OUT` at the MCU) shows it swinging between H between doses and L in each `QUIET` window. That swing is what the bypass must ignore | remove the bypass link and confirm the box **refuses** to arm, the witness line stays FAULT, and the status line reports `why=air`. A build that arms with no sensor and no link is reading `ABD_OUT` as liquid |
+| **The unfitted, bypassed build (the first build, §6.4)** — J8 empty, dummy block fitted, bypass link set. Confirm the box arms, the announcement decodes with the air-sensor flag cleared (`air_sensor_fitted` false), and 100 doses at the sustained 2.88/s maximum all complete with `ARM` never withdrawn, while a scope on PA3 (`ABD_OUT` at the MCU) shows it swinging between H between doses and L in each `QUIET` window. That swing is what the bypass must ignore | remove the bypass link and confirm the box **refuses** to arm, the witness line stays FAULT, and the status line reports `why=air`. A build that arms with no sensor and no link is reading `ABD_OUT` as liquid |
 | Configuration announcement decodes | change one DIP and confirm the decoded revolutions-per-dose changes with it |
 | Supervisor cannot forge a dose | drive the announcement output continuously while armed; confirm **no** pulse reaches the witness line |
 | **The witness reads FAULT while the MCU runs its boot loader (Task 8 review 1, I-1; ruling F-R18)** — the STM32's system-memory loader runs on an empty flash, and on every reset after the first programming until a power cycle (RM0454 §2.5); it puts pull-ups on PA2/PA3, PA9/PA10, PB6/PB7 and PB10/PB11 (AN2606 Rev 71 Table 106). On the first board, **with the flash empty**, power up and confirm the witness line reads FAULT (HIGH), `ARM_SW` LOW, and `QUEUE_OVERFLOW_CLR_N` HIGH. Then program the flash over SWD and **reset without a power cycle** (NRST or the debugger): confirm FAULT again for as long as the loader runs. On PB11 (`CFG_PULSE_MCU` before F-R18) the loader's I2C2_SDA pull-up drove the line LOW, "armed, healthy, idle" | temporarily strap `CFG_PULSE_MCU` to +3V3 through 33 kΩ (inside the loader pull-up's 25–55 kΩ range, typical 40 kΩ; the lower half, so the strap errs toward showing the failure) with the flash empty; the line must read LOW, which shows the check can see the failure |
@@ -3607,7 +3668,7 @@ control.
 | **The counter log's recovery, and its symptom (firmware plan Task 15; ruling F-R28 (4), M-3)** — a log whose mount resets the MCU in a loop shows as no status line, and wl-xcon reports the box **dead**; a reflash with `firmware/tools/flash.py` does not clear it, because it writes only the program region and never erases pages 30–31. The recovery is the explicit SWD erase of 0x0800 F000–0x0800 FFFF in `firmware/README.md`, outside `flash.py`, which **resets the revolution count to 0**. **The fault:** F-R28's ECC fix is meant to make a looping mount unreachable, so this row runs the symptom only if the ECC row above, or any log, produces one; otherwise it runs on a healthy log. **The run:** with a count of at least 100 revolutions on the status line, reflash with `flash.py`; it must report "counter log unchanged" with that count (both dumps whole, so the row cannot pass on a failed dump), and the next status line must show the same `revs=`. Then run the README's erase line: the next status line must read `revs=0` | the count surviving the reflash and falling to 0 only at the erase is the control: a reflash that erased the log, or an erase that missed it, fails one half. A `flash.py` that stopped at a failed dump does not count as a run |
 | **What the witness shows for a dose in flight when ARM is withdrawn (firmware plan Task 4 re-review N-1; main-plan Task 9e item 4)** — during a 4-revolution dose, withdraw ARM mid-dose by each route (a DIP change while armed, the float, the battery on a bench supply) and record the witness line, `DOSE_ACTIVE` and `GATED_STEP`: whether the dose aborts or freezes, whether the remaining steps complete after the re-arm or the witness stall watchdog trips first, and whether a second, short dose appears at the re-arm. **Timing the battery route:** ARM falls on the battery only when a 1 s VBAT window closes (`VBAT_WINDOW_MS`) with at least 100 rested samples (`VBAT_MIN_SAMPLES`) averaging below 6.70 V, and a dose leaves no rested tick (none within 100 ms of a STEP edge, `VBAT_REST_MS`), so the samples are those taken before the dose. Drop the bench supply from 7.0 V to 6.50 V, command the longest dose the preset allows 0.5–0.9 s later, and repeat; an attempt counts only when `why=battery` arrives while the witness line is HIGH, and attempts where ARM fell before the dose are discarded. The board model refuses this shape until this row answers it; then model the pause, resume and queue in `tests/supervisor_board.py` and add the scenarios before Task 12's vectors are regenerated | the same DIP change while disarmed between doses: no witness pulse, and the frame re-announced |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **Dummy block preserves calibration** | calibrate with the dummy block, fit the sensor, recalibrate; confirm the two agree inside the dose CV — this is the claim §6.4 rests on |
-| **Hold transition, measured (Step 9e; a MEASUREMENT row, owner)** — capture phase current at full and at hold, the monostable tail after the last step, the hold ramp, VBAT around both transitions, and the current on a dose's first step (hardware/spice/hold_ramp.cir predicts 0.680 / 0.349 A, the ramp 90 % done 30–82 ms after HOLD rises, and VREF back within 5 % of full 0.56–0.71 ms after a dose starts). **What the tail must do (ruling R-L58):** (i) keep HOLD LOW through any operation, so it must exceed the ≈ 12 ms retrigger time plus the longest STEP pause inside an operation; (ii) never exceed about 100 ms (`VBAT_REST_MS`, and heat). A shorter tail harms neither. **Pass criteria (review 1, I-1 and M-4; R-L58):** measured **cold (about 25 °C)**, the tail lies in **65–100 ms**: about 80–92 ms typ with the BAT54 (87.5–99.6 ms without it, note [3]'s retrigger time; the leakage shortens it, §14), and the window is wide for the tolerance stack (270 nF X7R at −10 %, the last step's phase against the retrigger time, the diode's 25 °C leakage), against requirements of only > ~13 ms and ≤ 100 ms (re-review 1, N-2; R-L59). **A cold tail under 65 ms:** check R_EXT/C_EXT against their tolerance and D7/D8's leakage first, before anything is changed. Measured again **at the thermal row's hot soak** (interior at its limit), the tail is **≥ 30 ms** (left at 30 ms: a healthy board with −10 % C and a maximum-leakage diode can read ≈ 27–33 ms, but a false fail costs only the fallback diode, and the requirement is still met twice over), and scoping HOLD (U17 pin 4) **at that temperature** through a 4-revolution dose and through a PRIME of at least 10 s, **HOLD stays LOW throughout** (cold as well); and **no missed first step** after a hold, at 6.4 V with the tightest tube occlusion (§5.1's torque row). A HOLD rising mid-run is an owner question (a divide-down retrigger or a counter-based tail); a hot tail under 30 ms takes the fallback, a lower-leakage damping diode (§14) | jumper HOLD_G to GND; the current must stay at 0.68 A between doses |
+| **Hold transition, measured (Step 9e; a MEASUREMENT row, owner)** — capture phase current at full and at hold, the monostable tail after the last step, the hold ramp, VBAT around both transitions, and the current on a dose's first step (hardware/spice/hold_ramp.cir predicts 0.680 / 0.349 A, the ramp 90 % done 30–82 ms after HOLD rises, and VREF back within 5 % of full 0.56–0.71 ms after a dose starts). **What the tail must do (ruling R-L58):** (i) keep HOLD LOW through any operation, so it must exceed the ≈ 12 ms retrigger time plus the longest STEP pause inside an operation; (ii) never exceed about 100 ms (`VBAT_REST_MS`, and heat). A shorter tail harms neither. **Pass criteria (review 1, I-1 and M-4; R-L58):** measured **cold (about 25 °C)**, the tail lies in **65–100 ms**: about 80–92 ms typ with the BAT54 (87.5–99.6 ms without it, note [3]'s retrigger time; the leakage shortens it, §14), and the window is wide for the tolerance stack (270 nF X7R at −10 %, the last step's phase against the retrigger time, the diode's 25 °C leakage), against requirements of only > ~13 ms and ≤ 100 ms (re-review 1, N-2; R-L59). **A cold tail under 65 ms:** check R_EXT/C_EXT against their tolerance and D7/D8's leakage first, before anything is changed. Measured again **at the thermal row's hot soak** (interior at its limit), the tail is **≥ 30 ms** (left at 30 ms: a healthy board with −10 % C and a maximum-leakage diode can read ≈ 27–33 ms, but a false fail costs only the fallback diode, and the requirement is still met twice over), and scoping HOLD (U17 pin 4) **at that temperature** through a 4-revolution dose and through a PRIME of at least 10 s, **HOLD stays LOW throughout** (cold as well); and **no missed first step** after a hold, at 6.4 V with the tightest tube occlusion (§5.1's torque row). A HOLD rising mid-run is an owner question (a divide-down retrigger or a counter-based tail); a hot tail under 30 ms takes the fallback, a lower-leakage damping diode (§14). **Also probe `Q12`'s and `Q19`'s gates at full current for ringing on each step edge (Step 9n fix round 1, review minor 3): `R_gate` is 470 Ω, short of the 650–700 Ω Microchip's Fig. 4-4 reads for this load; a gate that rings more than one cycle takes `R_gate` to 680 Ω and the reversal share back to the owner** | jumper HOLD_G to GND; the current must stay at 0.68 A between doses |
 | **Per-brand NP-F qualification, two samples per brand (Step 9e, row 2)** — usable Ah down to **6.70 V** (the cutoff since ruling F-R17; 6.55 V before) at 0.9 A, logged per pack brand. This prices F-R17's runtime cost, which is otherwise unpriced: no NP-F vendor publishes a discharge curve; ΔV across a 0.7 → 1.4 A step (settles §5.4's assumed 100 mΩ); off-charger voltage ≤ 8.45 V; the pack's own cut-off, recorded only; **and no USB or other port besides the NP-F terminals: a ported pack does not qualify (§7.3)** | a known 50 mΩ series resistor must read as +50 mΩ |
 | **The dose increment at VBAT, per pack brand (Step 9e review 1, I-2; a MEASUREMENT row)** — on each qualified brand, scope VBAT across a dose, hold to full current, with one pack supplying; record the increment against §5.4's 135 mV (a 25 °C, cold-fuse figure on an assumed 100 mΩ). An increment above 135 mV eats the 16 mV left after the reading's 143.9 mV worst case (at an interior ≤ 40 °C and ≤ 1000 h of VREFINT drift) (`hardware/part-selection.md` §10.6; ruling F-R17) and goes to the owner with `VBAT_OFF_MV` | a known 50 mΩ added in the pack lead must raise it by ≈ 33 mV (0.664 A × 50 mΩ) |
 | **SWIT S-7000F plate (Step 9e)** — contact and lead resistance at 1.5 A, measured wire gauge, insertion cycles, temperature rise | a shunt of known resistance in place of the plate |
@@ -3743,7 +3804,9 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 > **Step 9n (2026-12-13):** the pump, with its motor and encoder, is **€180.99**, and 1 m of tube €4.94. They replace
 > the €125.66 motor and its €40.49 encoder cable, and they include the **pump head, which no total above
 > did**. With the new drive parts, crystal and index gate the priced BOM rises by **€13.12, to €437.49**
-> (design-review, "Changes since sign-off"). The base build is then at least about €611–706, excluding VAT and Boxer's shipping.
+> (design-review, "Changes since sign-off"), and with Step 9n fix round 1's select headers and encoder input
+> protection (three shunts, two headers, a CD74HC14M96, two TPD2E1B06, three 1 kΩ, four capacitors) by €3.19 more,
+> **to €440.68**. The base build is then at least about €614–709, excluding VAT and Boxer's shipping.
 
 **The air sensor is the single largest and least certain line** — and the only unquoted one.
 Decision 14 makes that a schedule problem rather than a budget gate: the base build stands

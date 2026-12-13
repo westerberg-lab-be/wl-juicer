@@ -574,7 +574,9 @@ def _place_phase_driver(sch, refs, ph, x0, y0, coil1_net, coil2_net, opamp_ref, 
     nx, ny = pin_pos(x_opamp, y0, op_pins[op_pins_map["noninv"]])
     sch.label("VREF", nx, ny)
 
-    two_pin(sch, "Device", "R", "R", "100R", x_rgate, y0, opout, g_pass, footprint=FOOTPRINT_R)
+    # 470R since Step 9n Part 1 fix round 1 (review minor 3): the MCP6002's isolating resistor
+    # into the gate, Microchip DS20001733L Sec.4.3 and Fig. 4-4 (100R until then).
+    two_pin(sch, "Device", "R", "R", "470R", x_rgate, y0, opout, g_pass, footprint=FOOTPRINT_R)
 
     refs[f"phase_{ph}_leg1_q"] = q_leg1
     refs[f"phase_{ph}_leg2_q"] = q_leg2

@@ -1731,19 +1731,26 @@ Marks: **[V]** the maker states it, **[C]** calculated or simulated here, **[A]*
 The motor: black, green, red, blue to `J7` pins 1 to 4.
 
 **Tube.** Innovaprene P60, 1.0 mm bore and wall (81010.601, 1 m). Alternative: Pharm-a-line (9000.535).
-Boxer says its products are "not suitable for in-vivo applications"; the owner accepts food-contact tube (spec §8).
+Boxer says "These peristaltic pumps are not suitable for in-vivo applications" (D9032.001 p.5, the 9QX stepper's
+earlier sheet; also D9031.001 p.6 and D29012.001 p.7; D9032.003 r24 does not carry it); the owner accepts
+food-contact tube (spec §8).
 
 ### 18.2 The phase drive: IRL510PBF, MCP6002, 1.5 nF
 
 `hardware/spice/phase_drive.py` simulates the whole path: +5 V op-amp with its output limit, gate, pass
 device, sense resistor, coil and the bridge switch above it. All [C], from [V] limits.
 
-| | V_GS available less V_GS needed, 0.68 A, typical / worst |
+| | V_GS available less V_GS needed, 0.68 A, typical / threshold-shift estimate |
 |---|---|
 | IRF510 + LM2904 (the board accepted on 2026-12-08) | **−1.57 / −1.87 V** |
 | IRL510 + LM2904 | +0.68 / +0.36 V |
 | **IRL510 + MCP6002** | **+2.13 / +1.79 V** |
 | the same, at 1.0 A | +1.82 / +1.48 V |
+| IRL510 + MCP6002, Fig. 3 moved by the whole stated threshold range (1.0–2.0 V), 0.68 / 1.0 A | +0.90 / +0.59 V |
+
+The second column moves Vishay's typical Fig. 3 curve by its fitted threshold's distance to the stated maximum; it is an
+estimate, not a stated worst case (review minor 2). The last row is the bound. `R_gate` is 470 Ω since fix round 1
+(Microchip DS20001733L Fig. 4-4; spec §5.3).
 
 - **IRL510PBF** (Vishay 91297 Rev C): logic level, TO-220, the IRF510's outline and pin order.
 - **MCP6002T-I/SN** (Microchip DS20001733L, p.1, p.3–4): output to within 25 mV of the supply with 0.5 V of input overdrive,

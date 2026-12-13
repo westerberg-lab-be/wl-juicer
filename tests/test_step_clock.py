@@ -131,6 +131,40 @@ def test_the_interface_note_check_sees_the_old_numbers():
     assert all(published(old)[k] and published(old)[k] != expected()[k] for k in expected())
 
 
+def spec_figures(text):
+    """The step clock, dose width, LOW and rate the design spec states in sec. 3.1 and sec. 4.2
+    (review of Step 9n Part 1, minor 12: SPEC was defined here and never read)."""
+    flat = re.sub(r"\s+", " ", text)
+    return {
+        "clock": re.findall(r"74HC4060 divider ─→ step clock \((\d+) Hz\)", flat),
+        "dose": re.findall(r"\| Dose duration \| \*\*([\d.]+) ms\*\* \(200 steps at (\d+) steps/s\)", flat),
+        "low": re.findall(r"\| Minimum LOW between dose pulses \| \*\*(\d+) ms\*\*", flat),
+        "rate": re.findall(r"\*\*([\d.]+) doses/s at the nominal 1-revolution dose\*\*", flat),
+    }
+
+
+def spec_expected():
+    hz = witness.STEP_CLOCK_HZ
+    period = (200 + witness.DOSE_GAP_STEPS) / hz
+    floor = (witness.DOSE_GAP_STEPS - 2.5) / hz * 1000
+    return {"clock": [f"{hz:.0f}"], "dose": [(f"{200 / hz * 1000:.1f}", f"{hz:.0f}")],
+            "low": [f"{int(floor)}"], "rate": [f"{1 / period:.2f}"]}
+
+
+def test_the_spec_states_the_boards_clock_dose_gap_and_rate():
+    assert spec_figures(SPEC.read_text()) == spec_expected()
+
+
+def test_the_spec_check_sees_the_old_numbers():
+    """Control: the 1 kHz board's lines are not accepted."""
+    old = ("crystal ─→ 74HC4060 divider ─→ step clock (1000 Hz)\n"
+           "| Dose duration | **200.0 ms** (200 steps at 1000 steps/s); published |\n"
+           "| Minimum LOW between dose pulses | **50 ms** as a recorder |\n"
+           "→ 250 ms and **4.00 doses/s at the nominal 1-revolution dose**;")
+    got, want = spec_figures(old), spec_expected()
+    assert all(got[k] and got[k] != want[k] for k in want), got
+
+
 # --- the crystal ---------------------------------------------------------------------------
 
 def second_capacitor_net(graph, values):

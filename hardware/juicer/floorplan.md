@@ -422,9 +422,14 @@ number. The cost is a longer HOLD trace to the motor corner.
 10. **The step clock** (CK-001 as amended): STEP_CLK, GATED_STEP and STEP on an outer layer, over
     unbroken GND, with no plane cut under them. STEP has 57 mm to spare against CK-002 as a minimum
     tree. Route it as a chain through its pads, not as a star.
-    **The index gate** (U201, Step 9n) stands at the latches it feeds, with its links R201–R203 and
-    R205–R207 round it. ENCODER_Z is a slow signal; keep it off STEP. A link must stay reachable
-    with an iron, because moving one is a step in spec §12.
+    **The index gate** (U201, Step 9n) stands at the latches it feeds, with its select headers J201 and
+    J202 and their pull-ups R204 and R208 round it (fix round 1: they replaced the 0R links). ENCODER_Z
+    is a slow signal; keep it off STEP. A shunt must stay reachable with fingers or tweezers, because
+    moving one is a step in spec §12; leave room above J201 and J202 for a shunt's grip.
+    **The encoder's inputs** (fix round 1, review I-2): D201 and D202 (TPD2E1B06) within 10 mm of J6,
+    each lead meeting its clamp before its 1k (tests/test_placement.py checks both); then R209–R211,
+    C203–C205 and the Schmitt U202 with its 100 nF C202, between J6 and the logic. Keep the three
+    channels' runs alike, and ENCODER_A/B/Z_RAW off the motor's phase tracks.
 11. **Silkscreen.** KiCad reports 331 overlaps: reference text over pads and other references.
     These are library default positions; tidy them once parts stop moving.
 

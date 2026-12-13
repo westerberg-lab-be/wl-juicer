@@ -48,7 +48,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from tests import test_witness_logic as W          # noqa: E402
 from tests.test_witness_logic import build_graph    # noqa: E402
-from tests.timedsim import (DELAY_MODELS, TICK_GAP_NS, TW_MIN_ASYNC,  # noqa: E402
+from tests.timedsim import (DELAY_MODELS, ENC_RC, TICK_GAP_NS, TW_MIN_ASYNC,  # noqa: E402
                             TimedSim)
 
 
@@ -57,18 +57,22 @@ def graph():
     return build_graph()
 
 
-def timed(name="typ", skew=0):
+def timed(name="typ", skew=0, enc_rc=None):
     """A `Sim`-shaped class the harness can be pointed at, for one named delay set.
     `skew` is in ns, the time by which every sub-tick's encoder edges lead its other
-    inputs (see section 6); 0, the default, is the model every other test here runs."""
+    inputs (see section 6); 0, the default, is the model every other test here runs.
+    `enc_rc` (Step 9n fix round 1) gives channels "A", "B" and "Z" their own (rise, fall)
+    through the input filter; a channel not named takes the delay set's own."""
     delays, tw = DELAY_MODELS[name]
 
     class _Timed(TimedSim):
         def __init__(self, g):
-            super().__init__(g, W.WITNESS_NETS, delays=delays, tw_min=tw, skew=skew)
+            super().__init__(g, W.WITNESS_NETS, delays=delays, tw_min=tw, skew=skew,
+                             enc_rc=enc_rc)
             self.initialize()
 
-    _Timed.__name__ = f"TimedSim[{name}]" if not skew else f"TimedSim[{name}, skew={skew}]"
+    _Timed.__name__ = (f"TimedSim[{name}]" if not (skew or enc_rc)
+                       else f"TimedSim[{name}, skew={skew}, rc={enc_rc}]")
     return _Timed
 
 
@@ -498,34 +502,46 @@ def test_arming_the_samplers_on_dose_active_still_separates_under_the_timed_mode
 #    encoder knows nothing of the step clock, so every phase between the two happens.
 #    These tests move the clock edge off the encoder edge.
 #
-#    Three delay models: datasheet max, and -- since Task 9d made `tw_min` work --
-#    `max+tw` and `uniform12+tw`, each with its own measured window. Not `typ`, since Step
-#    9n: the index gate adds its 10 ns to the reset path, which leaves one stage 26 - 10 -
-#    17 = -1 ns, and swept from 0 to 200 ns (in 1 ns steps from 30 to 75) the one-stage
-#    board under `typ` certifies none of the race grid. Until then its window was 38-46 ns.
-#    The gate helps only there; at the maxima the window is as wide as it was, so the second
-#    stage stays. And not `uniform12`, because under it the
+#    Four delay models: datasheet typ and max, and -- since Task 9d made `tw_min` work --
+#    `max+tw` and `uniform12+tw`, each with its own measured window. `typ` was left out at
+#    Step 9n, whose index gate took the reset's head start to 16 ns, short of one clock-to-Q,
+#    and came back at its fix round 1 (review I-2): THE ENCODER INPUT FILTER. Each channel
+#    now reaches the logic through a 1k / 27 pF and two Schmitt inverters, and the filter
+#    is slower falling than rising (tests/timedsim.py ENC_RC). The race's Z edge rises and
+#    its A/B edge falls, so the filter alone gives the reset a further 15 ns at typ and 44
+#    at max: the head start, measured as the LOW glitch on `DOSE_PULSE_RESET_N` on the board
+#    with no synchroniser, is 31 ns at typ, 111 at max and 44 under uniform12. With Z's
+#    filter at its fastest and A/B's at their slowest (the spread, ENC_RC "min" and "max")
+#    it is 119, 170 and 147; the other way round there is none, or 18 ns at max, which the
+#    20 ns floor refuses. The one-stage windows move with the filter's delay and widen with
+#    the head start; they are measured below. The second stage stays, and holds at every
+#    skew and at both ends of the spread (`test_skew_the_placed_board_refuses_the_race_at_
+#    every_skew_and_spread`). And not `uniform12`, because under it the
 #    placed board refuses a HEALTHY dose too, so its refusal of a race ring there is not
 #    evidence of anything -- `test_skew_uniform12_refuses_a_healthy_dose_so_it_is_left_out`
 #    pins that, and says what to do when it stops being true.
 # ---------------------------------------------------------------------------
 
-# Per delay model, a skew (ns, encoder edge AHEAD of the clock edge) that lands the
-# `WD_CLK` edge INSIDE the race: after the reset path has raised `IDX_FRESH`, before the
-# trip has latched `STALL`. From tests/timedsim.py's own tables, with `WD_CLK` two 74HC00
-# behind `STEP_CLK` in the tail: the first stage sees the new `IDX_FRESH` once
-# skew + 2*tPD(74HC00) reaches the reset path (154 ns max, the index gate's 25 included), and
-# passes it on before `STALL_N` falls while skew + 2*tPD(74HC00) + tCP is short of the trip
-# path (213 ns max). All three windows are MEASURED, on the one-stage board in 1 ns steps at
-# their ends: 108-130 ns at max; the filter narrows each to the phases whose glitch is at
-# least 20 ns, which leaves 108-111 ns under `max+tw` and 25-36 ns under `uniform12+tw`,
-# with the same 15 configurations certified throughout.
+# Per delay model, a skew (ns, encoder edge AHEAD of the clock edge, both at the encoder and
+# the crystal, before the input filter) that lands the `WD_CLK` edge INSIDE the race: after
+# the reset path has raised `IDX_FRESH`, before the trip has latched `STALL`. The encoder's
+# edge now reaches the logic through the filter and two Schmitts (68-112 ns + 2 x 34 at max),
+# so the windows sit that much later than Step 9n's 108-130 ns. All four are MEASURED, on the
+# one-stage board in 1 ns steps at their ends (Step 9n fix round 1): 244-310 ns at max,
+# 244-291 under `max+tw` (the 20 ns floor trims the late end), 94-107 at typ and 61-72 under
+# `uniform12+tw`, with the 15 configurations certified at the middle. At the spread's worst
+# end (Z fastest, A/B slowest) they widen to 185-310, 185-291, 79-180 and 58-172.
 # Each value below is the middle of its window, not its edge.
-SKEW_INSIDE_THE_RACE = {"max": 119, "max+tw": 109, "uniform12+tw": 30}
+SKEW_INSIDE_THE_RACE = {"max": 277, "max+tw": 267, "typ": 100, "uniform12+tw": 66}
 
-# The span the placed board is swept across. Every window above lies inside it, and the
-# steps put at least one point inside each: `max+tw`'s is only 4 ns wide, so 109 and 111 are in.
-SKEW_SWEEP = sorted(list(range(-60, 201, 10)) + [109, 111])
+# The span the placed board is swept across. Every window above lies inside it, at both ends of
+# the spread, and the steps put at least one point inside each.
+SKEW_SWEEP = list(range(-60, 401, 10))
+
+# The input filter's spread at its two ends (Step 9n fix round 1, review I-2): one channel at the
+# fastest rise and fall the filter can give, the others at the slowest (tests/timedsim.py ENC_RC).
+SPREADS = {"Z early": {"Z": ENC_RC["min"], "A": ENC_RC["max"], "B": ENC_RC["max"]},
+           "Z late": {"Z": ENC_RC["max"], "A": ENC_RC["min"], "B": ENC_RC["min"]}}
 
 # How many of the race grid's 36 configurations the board with NO synchroniser -- the
 # round-4 board, completion gate on the raw `IDX_FRESH` -- certifies at zero skew. Pinned
@@ -737,27 +753,53 @@ def test_skew_one_stage_certifies_the_race_rings_the_placed_board_refuses(graph,
     )
 
 
-@pytest.mark.slow  # 108 cases; at 54 (two models) 5:01 serial, 262 s CPU, 2026-11-06
+@pytest.mark.slow  # 564 cases (4 models x 47 skews x 3 spreads); see the timing note in the report
+@pytest.mark.parametrize("spread", [None, "Z early", "Z late"])
 @pytest.mark.parametrize("skew", SKEW_SWEEP)
 @pytest.mark.parametrize("model_name", sorted(SKEW_INSIDE_THE_RACE))
-def test_skew_the_placed_board_refuses_the_race_at_every_skew(graph, model_name, skew):
+def test_skew_the_placed_board_refuses_the_race_at_every_skew_and_spread(graph, model_name,
+                                                                         skew, spread):
     """THE SWEEP: the placed board refuses the whole race grid at every skew from -60 ns
-    (clock edge first) to +200 ns (encoder edge first), in 10 ns steps that put at least
-    one point inside every model's one-stage window, and certifies a healthy dose at
-    every one of them exactly as it does at zero skew -- at both index alignments, so
-    the refusal cannot be the skew refusing everything."""
-    placed = race_rings_certified(graph, timed(model_name, skew))
+    (clock edge first) to +400 ns (encoder edge first), in 10 ns steps that put at least
+    one point inside every model's one-stage window, with the three channels' filters alike
+    or at either end of their spread (Step 9n fix round 1), and certifies a healthy dose at
+    every one of them exactly as it does at zero skew with the same filters -- at both index
+    alignments, so the refusal cannot be the skew refusing everything."""
+    rc = SPREADS.get(spread)
+    placed = race_rings_certified(graph, timed(model_name, skew, rc))
     assert placed == [], (
-        f"{model_name}, skew {skew} ns: the placed board certified {len(placed)} race "
-        f"rings: {placed[:6]}"
+        f"{model_name}, skew {skew} ns, spread {spread}: the placed board certified "
+        f"{len(placed)} race rings: {placed[:6]}"
     )
     for idx_start in (W.ALIGNED_ON, W.ALIGNED_BEFORE):
-        at_skew = healthy_dose(graph, timed(model_name, skew), idx_start)
-        at_zero = healthy_dose(graph, timed(model_name), idx_start)
+        at_skew = healthy_dose(graph, timed(model_name, skew, rc), idx_start)
+        at_zero = healthy_dose(graph, timed(model_name, 0, rc), idx_start)
         assert at_skew == at_zero and at_skew[1] is not None, (
-            f"{model_name}, skew {skew} ns, idx_start {idx_start}: a healthy dose gave "
-            f"{at_skew}, and {at_zero} at zero skew"
+            f"{model_name}, skew {skew} ns, spread {spread}, idx_start {idx_start}: a "
+            f"healthy dose gave {at_skew}, and {at_zero} at zero skew"
         )
+
+
+@pytest.mark.parametrize("model_name", sorted(SKEW_INSIDE_THE_RACE))
+def test_the_input_filters_spread_widens_the_one_stage_window_and_the_second_stage_holds(
+        graph, model_name):
+    """STEP 9n FIX ROUND 1 (review I-2): THE SPREAD IS ON THE RACE, and the regression guard
+    for it. With Z's filter at its fastest and A/B's at their slowest, the reset gains up to
+    103 ns on the trip, and the one-stage board certifies the race at a skew where, with the
+    three filters alike, it certified nothing (the window's early end moves from 244 to 185 ns
+    at max). The placed board refuses at that skew, and certifies a healthy dose there as at
+    zero skew."""
+    early = {"max": 200, "max+tw": 200, "typ": 140, "uniform12+tw": 120}[model_name]
+    rc = SPREADS["Z early"]
+    alike = race_rings_certified(one_stage(graph), timed(model_name, early))
+    spread = race_rings_certified(one_stage(graph), timed(model_name, early, rc))
+    assert alike == [] and spread, (
+        f"{model_name}, skew {early} ns: the one-stage board certified {len(alike)} race "
+        f"rings with the filters alike and {len(spread)} with Z's early, so this skew is no "
+        f"longer inside the spread's widening of the window; re-measure it")
+    assert race_rings_certified(graph, timed(model_name, early, rc)) == []
+    healthy = healthy_dose(graph, timed(model_name, early, rc))
+    assert healthy == healthy_dose(graph, timed(model_name, 0, rc)) and healthy[1] is not None
 
 
 # ---------------------------------------------------------------------------
@@ -1400,6 +1442,27 @@ def test_the_stop_ring_price_table_at_three_stops(graph, lag):
     )
 
 
+# THE SAME GRID AT THE OLD ANGLES (Step 9n Part 1 review, minor 10): the amplitudes halved in counts,
+# so each ring turns the rotor through the angle it did at 400 PPR. MEASURED, typ, the PRIME park's
+# stop on the placed board: runs of 320 that lose a dose, at lags 0 / 8 / 16. At 400 PPR the same
+# angles lost 76 / 10 / 0. So the refusal price rose at equal angle, not only with the grid's units;
+# the lag is still in sub-ticks, which are 46.3 us now and were 31.25, so the lags are not equal in
+# time, and that part of the comparison stays confounded.
+STOP_RING_LOST_OLD_ANGLES = {0: 108, 8: 52, 16: 8}
+
+
+@pytest.mark.slow  # 3 lags x 320 timed ring runs; about 20 s with -n 12
+@pytest.mark.parametrize("lag", NEAR_LAGS)
+def test_the_prime_stop_ring_price_at_the_400_ppr_angles(graph, lag):
+    lost = 0
+    for _name, idx_start, rest_offset in RING_RESTS:
+        for amp in [a / 2 for a in RING_AMPS]:
+            for period in RING_PERIODS:
+                lost += not prime_ring_then_dose(graph, timed("typ"), idx_start, rest_offset, lag,
+                                                 amp, period)[1]
+    assert lost == STOP_RING_LOST_OLD_ANGLES[lag], (lag, lost)
+
+
 def purge_run(board, model, idx_start, rest_offset, lag, release_phase, hold_steps):
     """The NB review's PURGE experiment (`revNB/work/purge_mine.py`): the session's PRIME,
     50 ms, then a PURGE -- a tap of `hold_steps` steps, or (None) held for at least a
@@ -1681,9 +1744,11 @@ def test_negative_control_w_prime_and_a_near_that_never_clears_fail_the_new_case
 #     Every board certifies both: NB, the board without NEAR, and the real netlist Step 8g
 #     started from. NEAR cannot see them -- no count boundary is crossed -- and they are
 #     not NB's: the size is the residual's. Both parks leave the rotor there at rotor lags of
-#     0-3 sub-ticks (NB fix round 1's re-review swept 0-16: the same points at 0, 1, 2 and 3,
-#     none at 4 or more, where the park issues one more step) -- and the generator puts a
-#     real rotor at 3-29, so lag 3 is in range. Pinned at lags 0, 3, 4, 8 and 16. G (spec
+#     0-7 sub-ticks at 200 PPR (Step 9n; at 400 PPR it was 0-3, NB fix round 1's re-review
+#     having swept 0-16), none at 8 or more, where the park issues one more step -- and the
+#     generator puts a real rotor at 3-29, so lags 3 to 7 are in range. Pinned at lags 0, 3,
+#     4, 7, 8, 9 and 16 (Step 9n Part 1 review, minor 8: the reviewer's sweep found 5 and 6
+#     forming as 4 does and 9-15 forming none; 9 is the guard on the range's end). G (spec
 #     Sec.6.1) was simulated against them, not placed; GL, the reserve form since ruling
 #     R-L47, would close them too. The fourth route, the approach from above with NEAR
 #     clear, is pinned in test_witness_logic. If either form is placed,
@@ -1741,18 +1806,17 @@ PARK_GAP_RESTS = [(name, idx, off) for name, idx in (("on", W.ALIGNED_ON),
 # the PURGE tap leaves it on or 0.125 above the window's lower A/B boundary, so any late lower
 # edge is enough.
 _GAP_LAGS = (0, 3, 4, 7)
+_NONE = {8: [], 9: [], 16: []}
 PARK_GAP_FORMS = {
     ("prime", 0.125): {lag: [("before", 3.875), ("before", 3.9), ("on", 0.875), ("on", 0.9)]
-                       for lag in _GAP_LAGS} | {8: [], 16: []},
+                       for lag in _GAP_LAGS} | _NONE,
     ("prime", 0.25): {lag: [("before", 3.875), ("before", 3.9), ("on", 0.875), ("on", 0.9)]
-                      for lag in _GAP_LAGS} | {8: [], 16: []},
-    ("purge", 0.02): {lag: [("before", 3.0), ("on", 0.0)] for lag in _GAP_LAGS}
-    | {8: [], 16: []},
-    ("purge", 0.125): {lag: [("before", 3.0), ("on", 0.0)] for lag in _GAP_LAGS}
-    | {8: [], 16: []},
+                      for lag in _GAP_LAGS} | _NONE,
+    ("purge", 0.02): {lag: [("before", 3.0), ("on", 0.0)] for lag in _GAP_LAGS} | _NONE,
+    ("purge", 0.125): {lag: [("before", 3.0), ("on", 0.0)] for lag in _GAP_LAGS} | _NONE,
     ("purge", 0.25): {lag: [("before", 3.0), ("before", 3.125), ("on", 0.0), ("on", 0.125)]
                       for lag in (0, 3, 4)}
-    | {7: [("before", 3.0), ("on", 0.0)], 8: [], 16: []},
+    | {7: [("before", 3.0), ("on", 0.0)]} | _NONE,
 }
 
 
@@ -1761,11 +1825,11 @@ def test_the_sub_count_residual_is_reached_by_a_park_alone_on_every_board(graph,
                                                                           route, offset):
     """THE RESIDUAL WITH NO SETTLE (NB placement review 1, I2), pinned as what it is: on NB,
     on the board without NEAR, and on the real netlist Step 8g started from (`W.PRE_8G`,
-    where this checkout has git history), at rotor lags 0, 3, 4, 7, 8 and 16, typ. Where the park
+    where this checkout has git history), at rotor lags 0, 3, 4, 7, 8, 9 and 16, typ. Where the park
     leaves the rotor in the gap, `STALL` is clear, `IDX_TICK` stands (HOMED reads true),
     and a creep of a fraction of a count into `Z` is CERTIFIED: the dose turned under one
     count -- at lags 3 to 7 as at lag 0, inside the 3-29 sub-ticks a real rotor lags. Where
-    the pinned lists say the park does not leave it there (lags 8 and 16), it does not. And on the PURGE route, the PRIME that P-PRIME-AFTER-PURGE requires removes
+    the pinned lists say the park does not leave it there (lags 8, 9 and 16), it does not. And on the PURGE route, the PRIME that P-PRIME-AFTER-PURGE requires removes
     it: after that PRIME the same creep is refused at every formed point -- the premise is
     load-bearing in the certify direction again, at sub-count size, wherever `Z`'s lower edge
     is off its boundary. It does nothing for the PRIME route, which IS the PRIME.

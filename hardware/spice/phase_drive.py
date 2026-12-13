@@ -39,7 +39,10 @@ from pathlib import Path
 
 STEP_S = 1 / 675.0
 # What the bench assumes of the sheet (tests/test_spice_phase_drive.py reads the sheet).
-SHEET = {"pass_fet": "IRL510PBF", "op_amp": "MCP6002", "cc_pf": 1500, "rfb": 10e3, "rgate": 100,
+# rgate: 470 ohm since Step 9n Part 1 fix round 1 (review minor 3; it was 100). Microchip DS20001733L
+# Fig. 4-4 asks for an isolating resistor when the MCP6002 drives more than about 100 pF at a noise
+# gain of 1, which the gate is at the loop's high frequencies (Cc shorts the output to the input).
+SHEET = {"pass_fet": "IRL510PBF", "op_amp": "MCP6002", "cc_pf": 1500, "rfb": 10e3, "rgate": 470,
          "rsense": 0.33, "vref_top": 10e3, "vref_bottom": 470, "r_hold": 470, "r_bridge_gate": 10e3,
          "heatsink": "531102B02500G"}
 VREF = 5 * SHEET["vref_bottom"] / (SHEET["vref_top"] + SHEET["vref_bottom"])
@@ -57,11 +60,15 @@ VBAT = (6.4, 8.4)
 # VGS for the set current: stated typical curve, plus the spread of the stated threshold.
 #   IRL510PBF, Vishay 91297 Rev C: VGS(th) 1.0-2.0 V; Fig.3, 25 C: ~2.6 V at 0.68 A, ~2.8 at 1 A.
 #   IRF510PBF, Vishay 91015 Rev D: VGS(th) 2.0-4.0 V; Fig.3, 25 C: ~4.85 V at 0.68 A.
-# "worst" adds the distance from the curve's own threshold (FIT) to the stated maximum.
-PASS = {"IRL510PBF": dict(vto=1.885, kp=2.4, vth_max=2.0, vgs={0.68: 2.6, 1.0: 2.8}, rth_jc=3.5,
-                          cgs=245, cgd=45),
-        "IRF510PBF": dict(vto=3.9, kp=1.5, vth_max=4.0, vgs={0.68: 4.85, 1.0: 5.0}, rth_jc=3.5,
-                          cgs=170, cgd=40)}
+# "shift" is a THRESHOLD-SHIFT ESTIMATE, not a stated worst case: it moves Fig.3's typical curve by
+# the distance from the curve's own threshold (FIT) to the stated maximum. Fig.3's part is a typical
+# one whose threshold the sheet does not give, so "bound" moves it by the whole stated range instead
+# (vth_max - vth_min), as if Fig.3 had been drawn from a part at the minimum (Step 9n Part 1 review,
+# minor 2). The margin survives both.
+PASS = {"IRL510PBF": dict(vto=1.885, kp=2.4, vth_min=1.0, vth_max=2.0, vgs={0.68: 2.6, 1.0: 2.8},
+                          rth_jc=3.5, cgs=245, cgd=45),
+        "IRF510PBF": dict(vto=3.9, kp=1.5, vth_min=2.0, vth_max=4.0, vgs={0.68: 4.85, 1.0: 5.0},
+                          rth_jc=3.5, cgs=170, cgd=40)}
 # Output high on a +5 V supply. The +5 V rail is taken at 4.75 V (ASSUMED 5 % low).
 #   MCP6002, Microchip DS20001733L: VOH >= VDD - 25 mV (0.5 V input overdrive), GBW 1 MHz typ.
 #   LM2904, onsemi LM358/D Rev 36: VOH 3.3 V min, 3.5 V typ, at VCC 5 V, 2 kohm, 25 C.
@@ -74,12 +81,14 @@ TJ_LIMIT_C = 125.0                              # the project's design limit; bo
 R_BRIDGE = 0.12                                 # IRF9540N's on-resistance (0.117 ohm max at 10 V)
 
 
-def headroom(pass_fet, op_amp, amps):
-    """(typical, worst) volts the op-amp has left above the gate voltage it must reach."""
+def headroom(pass_fet, op_amp, amps, bound=False):
+    """(typical, threshold-shift estimate) volts the op-amp has left above the gate voltage it must
+    reach; with `bound`, the second figure moves the curve by the whole stated threshold range."""
     fet, amp = PASS[pass_fet], OP_AMP[op_amp]
     vs = amps * SHEET["rsense"]
     typ = amp["voh_typ"] - (fet["vgs"][amps] + vs)
-    return typ, amp["voh_min"] - (fet["vgs"][amps] + max(0.0, fet["vth_max"] - fet["vto"]) + vs)
+    shift = (fet["vth_max"] - fet["vth_min"]) if bound else max(0.0, fet["vth_max"] - fet["vto"])
+    return typ, amp["voh_min"] - (fet["vgs"][amps] + shift + vs)
 
 
 def pass_watts(amps, vbat=8.4, coil="nominal"):
@@ -263,12 +272,12 @@ def reversal(vbat=6.4, coil="nominal", amps=I_RUN, cc=SHEET["cc_pf"], gbw=1e6, v
 
 def main():
     print(f"set current {I_RUN:.3f} A, hold {I_HOLD:.3f} A")
-    print("1. headroom above the gate voltage needed, V (typical, worst)")
+    print("1. headroom above the gate voltage needed, V (typical, threshold-shift estimate, bound)")
     for fet, amp in (("IRF510PBF", "LM2904"), ("IRL510PBF", "LM2904"),
                      ("IRL510PBF", "MCP6002")):
         print(f"   {fet} + {amp}: " + "; ".join(
-            f"{a} A {headroom(fet, amp, a)[0]:+.2f}, {headroom(fet, amp, a)[1]:+.2f}"
-            for a in (0.68, 1.0)))
+            f"{a} A {headroom(fet, amp, a)[0]:+.2f}, {headroom(fet, amp, a)[1]:+.2f}, "
+            f"{headroom(fet, amp, a, bound=True)[1]:+.2f}" for a in (0.68, 1.0)))
     print("2. loop")
     for coil in COIL:
         for vbat in VBAT:

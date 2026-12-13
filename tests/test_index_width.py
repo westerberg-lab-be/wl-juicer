@@ -342,6 +342,18 @@ def test_the_gate_must_not_be_selected_on_an_index_wider_than_four_counts(boards
     assert len(bad) > 1000, f"{len(bad)} of {runs}"
 
 
+@pytest.mark.parametrize("gate, certifies", [(0, True), (1, False)])
+def test_at_five_counts_what_matters_is_whether_the_gated_state_occurs_once(boards, gate,
+                                                                             certifies):
+    """Step 9n Part 1 review, minor 9. Five counts wide, the window's first count's state comes
+    back at its fifth, and gated on it a nudged stalled rotor is certified; the second count's
+    state comes once, and gated on it nothing is. So the rule underneath is "a state that occurs
+    once in the window". The spec keeps "four counts or fewer" because it is that rule made simple
+    enough to commission: at 1-4 counts every state occurs at most once, and at 5-7 only some do."""
+    bad, runs = false_doses(lambda idx: board_for(boards, gate, idx), 5)
+    assert bool(bad) is certifies, f"gate {gate}: {len(bad)} of {runs}"
+
+
 def test_the_gate_removes_the_z_edges_own_position(boards):
     """The sub-count residual (P-INDEX): a Z edge a quarter count off its A/B edge certifies a
     stalled rotor on every ungated board. On an index 3 counts wide, the gate on the middle
