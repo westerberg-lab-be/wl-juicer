@@ -11,8 +11,8 @@ filled, and the layout EMC pass has not been run.
 >
 > **Part 1 moved more than its new parts.** The generator places the logic packages by annealing over the
 > nets' lengths, and any change to the netlist runs it again. 110 existing parts therefore moved: the 74HC
-> packages, and the passives that follow them. The connectors, the drive corner, the BNCs and the
-> panel parts did not move. Every placement test passes on the new placement, and the figures in this file are the
+> packages, and the passives that follow them. SW5, the board's PURGE button, moved 19 mm with R52. The
+> connectors, the drive corner and the BNCs did not move. Every placement test passes on the new placement, and the figures in this file are the
 > new placement's. Part 2 places the board again on its new outline.
 
 **What exists:**
