@@ -25,7 +25,7 @@ Lines come in four placements:
 The PCBWay upload's Description marks every line a ruling or the timed model fixed "NO
 SUBSTITUTION: <MPN> only (<ruling>)" (NO_SUBSTITUTION below; review I-1, ruling R-L79).
     Harness / Mechanical      no symbol: cable-side connectors, cables, the pump, ferrites, the
-                              lid gasket, plates, the vent filter, the barb unions (spec §7.2,
+                              the enclosure, plates, the vent filter, the barb unions (spec §7.2,
                               §7.5, §8; hardware/part-selection.md)
 
 Every cell is filled; tests/test_bom.py checks that, and that the references here are
@@ -98,8 +98,8 @@ V = {
     # ---- connectors ---------------------------------------------------------------------
     ("Pack A in (from FL1/FL2; NP-F plate A)", "JST_VH_B2P-VH_1x02_P3.96mm_Vertical"): "VH2",
     ("Pack B in (from FL3/FL4; NP-F plate B)", "JST_VH_B2P-VH_1x02_P3.96mm_Vertical"): "VH2",
-    ("Reward in (BNC, from wl-sync J6)", "BNC_Amphenol_112487_RightAngle_Bulkhead"): "BNC",
-    ("Witness out (BNC, to wl-sync J5B)", "BNC_Amphenol_112487_RightAngle_Bulkhead"): "BNC",
+    ("Reward in (BNC, from wl-sync J6)", "BNC_Cinch_VBM511-1502_RightAngle_Bulkhead"): "BNC",
+    ("Witness out (BNC, to wl-sync J5B)", "BNC_Cinch_VBM511-1502_RightAngle_Bulkhead"): "BNC",
     ("Encoder_5W", "Encoder_5W_Keyed"): "PH5",
     ("PumpMotor_4W", "PumpMotor_4W_Keyed"): "XH4",
     ("ABD05_Pigtail_5W", "ABD05_Pigtail_5W_Keyed"): "XH5",
@@ -223,10 +223,11 @@ P = {
                  "tab is its drain and must be insulated from the heatsink (design-review "
                  "BL-26)"),
     "VH2": ("JST", "B2P-VH", DK, "455-1639-ND", "pack inputs; mate VHR-2N"),
-    "BNC": ("Amphenol RF", "112487", DK, "ACX1969-ND",
-            "right-angle bulkhead, metal body, nut to the wall (owner, 2026-12-12). Never 112412: "
-            "its threaded housing is plastic. Drawing Rev B removed the nut and washer from the "
-            "part; DigiKey's photo shows them. Confirm they ship, or add 1/2-28 UNEF hardware"),
+    "BNC": ("Cinch Connectivity Solutions", "VBM511-1502", DK, "2111-VBM511-1502-ND",
+            "right-angle bulkhead, zinc-alloy shell, nut to the wall (owner, 2026-12-13; Amphenol RF "
+            "112487 before). Hex nut and lock washer come with the part: items 4 and 5 of the maker's "
+            "parts list (drawing issue 6), DigiKey 'Bulkhead - Front Side Nut'. Panel hole 12.8 mm "
+            "with flats 11.2 apart"),
     "MF4": ("Molex", "0430450413", DK, "WM2649-ND",
             "J13; Micro-Fit 3.0 2x2, gold (dry-circuit contacts); mate 0430250400"),
     "MF3": ("Molex", "0436500316", DK, "WM1923-ND",
@@ -395,9 +396,12 @@ NOT_ON_SCHEMATIC = [
      "in mounting case A (spec §8.1). Size open until the owner's passthrough is known"),
     (2, "Clip-on ferrite, 6.6 mm bore", "Mechanical", "Fair-Rite", "0443164251", DK, "1934-1359-ND",
      "one per coax (spec §7.5); fits RG-58's 4.95 mm"),
-    (1, "Conductive lid gasket, fabric over foam, 24 in", "Mechanical", "Parker Chomerics",
-     "77-12-3648-02400", DK, "1944-77-12-3648-02400-ND",
-     "spec §7.5. Profile and length set by the enclosure, which is not chosen (design-review BL-14)"),
+    (1, "Enclosure, die-cast aluminium, 252 x 151 x 95 mm inside, with its silicone and shielded lid gaskets",
+     "Mechanical", "Multicomp Pro", "HQ011EMS", "Farnell", "1857172",
+     "owner's choice (2026-12-12; sdd enclosure-shortlist.md). Natural finish: not the -LG or -BK painted "
+     "versions. Its own shielded gasket is the lid seal (design-review BL-14): the Parker 77-12-3648-02400 "
+     "the lock carried is 3.81 mm wide and does not fit the 2.8 mm groove. Board on 6 mm standoffs on a "
+     "2 mm plate on the box's posts (floorplan.md Sec.1)"),
     (2, "NP-F battery plate", "Mechanical", "SWIT", "S-7000F", "retailer", "S-7000F",
      "R-L56; off the box (spec §7.3)"),
     (1, "Vent filter, 0.2 µm PTFE, hydrophobic", "Mechanical", "Foxx Life Sciences", "25H-1621-OEM",
@@ -439,7 +443,7 @@ NO_SUBSTITUTION = {
     "STM32": "the firmware's MCU; DS12991 Rev 6",
     "D1": "R-L79",
     "R1M_HV": "BL-37: working voltage >= 250 V; a generic 1206 is 200 V",
-    "BNC": "owner 2026-12-12: metal body, this land; 112412 is plastic",
+    "BNC": "owner 2026-12-13: this land and its printed seat; 112412 is plastic",
     "CDSOD323": "R-L64: <= 2 uA and 1 pF enter the witness budget (R-L69/R-L71)",
 }
 

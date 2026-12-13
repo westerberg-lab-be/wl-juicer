@@ -148,12 +148,13 @@ FOOTPRINT_SOIC16 = "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"     # 74LS157 -- also 
 # Footprint property; confirmed present on disk (Package_SO.pretty) for a real SN74HC157
 # family SOIC-16 (D-suffix) part, matching this project's hand-solderable-SOIC convention
 # for every other 74-series part on this board (never TSSOP).
-FOOTPRINT_BNC = "wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead"  # Amphenol RF 112487,
-# right-angle, nut to the wall (owner, 2026-12-12; Task 12 fix round 1). Drawn from the maker's
-# drawing in gen_wl_juicer_footprints.py: pad "1" the centre contact, pad "2" the ground contact
-# and both mounting legs (the shell), matching Connector:Conn_Coaxial's 2-pin symbol. NEVER
-# BNC_PanelMountable_Vertical, whose pad 2 sits outside its own courtyard
-# (wl-shook/docs/wl-sync-bnc-warning.md); tests/test_footprint.py keeps that as a control.
+FOOTPRINT_BNC = "wl-juicer:BNC_Cinch_VBM511-1502_RightAngle_Bulkhead"  # Cinch/Vitelec
+# VBM511-1502, right-angle, nut to the wall (owner, 2026-12-13, Step 9n Part 2; the Amphenol RF 112487
+# before, whose seat was not dimensioned). Drawn from the maker's drawing in
+# gen_wl_juicer_footprints.py: pad "1" the centre contact, pad "2" the four shell legs, matching
+# Connector:Conn_Coaxial's 2-pin symbol. NEVER BNC_PanelMountable_Vertical, whose pad 2 sits outside
+# its own courtyard (wl-shook/docs/wl-sync-bnc-warning.md); tests/test_footprint.py keeps that as a
+# control.
 FOOTPRINT_FERRITE = "Inductor_SMD:L_0603_1608Metric"          # ferrite bead, 0603 -- see
 # build()'s own fp-lib-table note; "Inductor_SMD" is a NEW row this task adds, same
 # well-precedented pattern Task 5 used for Fuse/Connector_JST/Connector_USB.
@@ -935,10 +936,10 @@ def _place_annotations(sch, r):
     ], X_NOTE, max(Y_NOTE2, y))
 
     y = note_block(sch, [
-        "BNC: Amphenol RF 112487, right-angle bulkhead, on this project's own land (drawn from",
-        "drawing 112487 Rev B). Its nut bonds the metal body to the enclosure wall; its ground",
-        "contact and both legs are pad 2, on CHASSIS. Never 112412: its threaded housing is",
-        "plastic. Never KiCad's BNC_PanelMountable_Vertical: its pad 2 sits outside its own",
+        "BNC: Cinch/Vitelec VBM511-1502, right-angle bulkhead, on this project's own land (drawn",
+        "from its drawing, issue 6). Its zinc-alloy shell seats on the wall and its nut and lock",
+        "washer bond it there; its four legs are pad 2, on CHASSIS. Never 112412: its threaded",
+        "housing is plastic. Never KiCad's BNC_PanelMountable_Vertical: its pad 2 sits outside its own",
         "courtyard (wl-shook/docs/wl-sync-bnc-warning.md; tests/test_footprint.py).",
     ], X_NOTE, max(Y_NOTE3, y))
 

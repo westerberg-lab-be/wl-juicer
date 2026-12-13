@@ -24,7 +24,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type
 23,2,"F2,F3",3568,Keystone Electronics,"0297003.WXNV (MINI 297, 3A)",Fuseholder_Blade_Mini_Keystone_3568,THT
 24,2,"FB1,FB2",BLM18KG601SN1D,Murata,"600R@100MHz (0603, general EMI)",L_0603_1608Metric,SMD
 25,2,"J1,J3",B2P-VH,JST,Pack A in (from FL1/FL2; NP-F plate A) | Pack B in (from FL3/FL4; NP-F plate B),JST_VH_B2P-VH_1x02_P3.96mm_Vertical,THT
-26,2,"J4,J5",112487,Amphenol RF,"NO SUBSTITUTION: 112487 only (owner 2026-12-12: metal body, this land; 112412 is plastic). Schematic value Reward in (BNC, from wl-sync J6) | Witness out (BNC, to wl-sync J5B)",BNC_Amphenol_112487_RightAngle_Bulkhead,THT
+26,2,"J4,J5",VBM511-1502,Cinch Connectivity Solutions,"NO SUBSTITUTION: VBM511-1502 only (owner 2026-12-13: this land and its printed seat; 112412 is plastic). Schematic value Reward in (BNC, from wl-sync J6) | Witness out (BNC, to wl-sync J5B)",BNC_Cinch_VBM511-1502_RightAngle_Bulkhead,THT
 27,1,J6,B5B-PH-K-S,JST,Encoder_5W,Encoder_5W_Keyed,THT
 28,1,J7,B4B-XH-A,JST,PumpMotor_4W,PumpMotor_4W_Keyed,THT
 29,1,J8,B5B-XH-A,JST,ABD05_Pigtail_5W,ABD05_Pigtail_5W_Keyed,THT

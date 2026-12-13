@@ -155,7 +155,7 @@ def test_the_off_board_symbols_are_bought_separately(rows):
     (("U6", "U9"), "TLP291(GB,SE"),                       # rank GB, R-L60
     (("TVS1", "TVS2"), "CDSOD323-T08L"),                  # R-L64
     (("Q1", "Q2", "Q5"), "SIRA01DP-T1-GE3"),              # R-L67
-    (("J4", "J5"), "112487"),                             # right-angle bulkhead (owner, 2026-12-12)
+    (("J4", "J5"), "VBM511-1502"),                        # right-angle bulkhead (owner, 2026-12-13)
     (("SW1",), "100SP1T1B1M1REH"),                        # panel toggle, gold (2026-12-12)
     (("SW8", "SW9"), "ISR3SAD200"),                       # panel PRIME, PURGE
     (("J13",), "0430450413"), (("J14",), "0436500316"),   # gold Micro-Fit, one finish
@@ -188,7 +188,7 @@ def test_r9_and_r10_are_one_thin_film_series():
 
 def test_the_items_with_no_symbol_are_listed(rows):
     loose = {r["MPN"] for r in rows if r["References"] == "--"}
-    for mpn in ("0297003.WXNV", "60900213421", "0443164251", "77-12-3648-02400",
+    for mpn in ("0297003.WXNV", "60900213421", "0443164251", "HQ011EMS",
                 "25H-1621-OEM", "9802.740", "81010.601", "XHP-4", "PHR-5",
                 "0430250400", "0436450300", "0430300008"):
         assert mpn in loose, mpn
@@ -273,7 +273,7 @@ PACKAGE_LAND = {
 # lands' own tests: test_footprint.py, gen_wl_juicer_footprints.py).
 LANDS = {
     "B2P-VH": "JST_VH_B2P-VH_1x02_P3.96mm_Vertical",
-    "112487": "BNC_Amphenol_112487_RightAngle_Bulkhead",
+    "VBM511-1502": "BNC_Cinch_VBM511-1502_RightAngle_Bulkhead",
     "0430450413": "Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical",
     "0436500316": "Molex_Micro-Fit_3.0_43650-0315_1x03_P3.00mm_Vertical",
     "B5B-PH-K-S": "Encoder_5W_Keyed", "B4B-XH-A": "PumpMotor_4W_Keyed",
@@ -332,7 +332,7 @@ NO_SUBSTITUTION = {
     "BAT54,215": "R-L58", "TLP291(GB,SE": "R-L61", "SIRA01DP-T1-GE3": "R-L67",
     "LTC4414IMS8#TRPBF": "R-L75", "TNPW06033K36BEEA": "one series",
     "TNPW06031K07BEEA": "one series", "STM32G030C8T6": "DS12991", "PTVS5V0S1UR,115": "R-L79",
-    "CDSOD323-T08L": "R-L64", "CHV1206-FX-1004ELF": "BL-37", "112487": "owner",
+    "CDSOD323-T08L": "R-L64", "CHV1206-FX-1004ELF": "BL-37", "VBM511-1502": "owner",
     "SN74HC11DR": "R-L40", "MCP6002T-I/SN": "Step 9n", "C0603C152J5GACTU": "Step 9n",
     "ABL-11.0592MHZ-B2": "Step 9n", "CD74HC14M96": "SCHS129G",
 }

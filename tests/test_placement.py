@@ -44,7 +44,7 @@ DRU = REPO_ROOT / "hardware" / "juicer" / "juicer.kicad_dru"
 COPPER = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
 
 # --- the floorplan's numbers (hardware/juicer/floorplan.md states each one's source) --------
-BOARD_W, BOARD_H = 185.0, 140.0          # provisional outline (BL-14 open)
+BOARD_W, BOARD_H = 175.0, 140.0          # in the HQ011EMS (Step 9n Part 2); provisional with the box
 PANEL_EDGE_Y = BOARD_H                   # J4, J5 and J12 sit on the panel edge
 MOTOR_CORNER = (0.0, 0.0, 84.0, 60.0)     # x0, y0, x1, y1
 MOAT_OPENING_MAX = 10.0                  # the corner's one join to the logic ground
@@ -64,11 +64,15 @@ TP_TALL_CLEAR = 8.0                      # no tall part's courtyard nearer a tes
 TP_FROM_CABLE = 25.0                     # TP1/TP2 from the BNCs and U6/U9's cable side
 R116_MAX = 5.0                           # R116 copper to the MCU's pad (TP_BENCH_MCU)
 BYPASS_MAX = 3.0                         # mm, copper to copper: an IC's 100 nF to its supply pin
-CABLE_X0, CABLE_Y0 = 122.0, 114.5        # the CHASSIS island's left side; the U6/U9 gap's centre
+CABLE_X0, CABLE_Y0 = 117.5, 114.5        # the CHASSIS island's left side; the U6/U9 gap's centre
 ANODE_TO_TIE_MAX = 3.0                   # I-2: TVS/BAT54 anode to its loop's tie pad
 SURGE_RETURN_MAX = 10.0                  # M-3: D2/D3 GND pad to J1/J3 GND pin
 WALL_GAP = 0.5                           # board edge to the panel wall's inner face
-BNC_SHOULDER = 12.29                     # 112487: centre pin to the shoulder (estimated, BL-31)
+BNC_SHOULDER = 8.42                      # VBM511-1502: centre pin to the flange's front face, printed
+BNC_FLANGE_REAR_MIN = 6.92               # centre pin to the flange's rear face, worst case (7.12 - 0.2)
+BNC_FLANGE_HALF = 7.75                   # half the flange's 15.1 width, +0.2
+BNC_EDGE_FROM_WALL_MIN = 1.3             # the brief's floor: the board edge under a BNC from the wall
+BNC_FLANGE_BELOW_TOP = 1.7               # 12.2 / 2 - 4.4: how far the flange reaches below the board top
 M8_FLANGE = 7.8                          # M8S-03PMMR-SF8001: pad 1 to the flange's face
 BNC_HOLE_MAX = 20.0                      # M-6: J4 to the nearest mounting hole
 HS_WEB_FACE, HS_POCKET_W, HS_FIN_TIP, HS_NOTCH_W = 0.785, 15.88, 6.35, 11.18   # Boyd 531002
@@ -86,6 +90,11 @@ LDO3_IN_MAX, DIP_NET_MAX = 20.0, 70.0    # likewise
 STEP_PLACED_MAX, REWARD_RAW_MAX = 60.0, 30.0
 LDO_CAPS, LDO_CAP_MAX = {"C7": "U1", "C12": "U2", "C17": "U3"}, 5.0
 BL25_GAP = 20.0                          # J7 to J8, courtyard to courtyard
+# Step 9n Part 2: D201/D202 to J6's pin, R209-R211 and C203-C205 to U202's input. D201 is one SOT-563
+# for both A and B, and J6's pins are 2 mm apart, so its B channel cannot stand at its pin.
+ENC_CLAMP_MAX, ENC_RC_MAX = 6.0, 4.0
+SHUNT_REACH = 4.06                       # a parked shunt's far end past pin 1's centre
+LEAD_FILTER_MAX = 3.0                    # N-10: C104/C105 to U30's input pins
 
 INTERNAL_NETS = frozenset({"GND", "+5V", "+3V3", "VBAT"})
 ISO_NETS = frozenset({"GND_ISO", "STATUS_VCC_ISO", "STATUS_TXD_ISO", "STATUS_OUT_ISO",
@@ -194,11 +203,12 @@ class Board:
     segments: list[tuple[tuple[float, float], tuple[float, float], float, str, str]]
     vias: list[tuple[tuple[float, float], float, str]]
     zones: list[Zone]
-    edge: tuple[float, float, float, float]
+    edge: tuple[float, float, float, float]             # the outline's bounding box
     copper_layers: list[str]
     stackup: list
     texts: list[str]
     silk: list[tuple[str, tuple[float, float, float, float]]]    # F.SilkS text, its box
+    outline: list[tuple[float, float]] = field(default_factory=list)   # Edge.Cuts, one polygon
 
     def pads(self):
         for f in self.fps.values():
@@ -333,14 +343,19 @@ def parse(text: str) -> Board:
                           frozenset(layers[1:]),
                           {k[0]: k[1] for k in ko[1:]} if ko else {},
                           [xy(p) for p in kids(kid(kid(z, "polygon"), "pts"), "xy")]))
-    edge = None
+    edge, outline = None, []
     for g in kids(root, "gr_rect"):
         if kid(g, "layer")[1] == "Edge.Cuts":
             (x0, y0), (x1, y1) = xy(kid(g, "start")), xy(kid(g, "end"))
-            edge = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+            outline = rect(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+    for g in kids(root, "gr_poly"):
+        if kid(g, "layer")[1] == "Edge.Cuts":
+            outline = [xy(q) for q in kids(kid(g, "pts"), "xy")]
+    if outline:
+        edge = bbox(outline)
     texts = [t[1] for t in kids(root, "gr_text")]
     silk = [(t[1], _text_box(t)) for t in kids(root, "gr_text") if kid(t, "layer")[1] == "F.SilkS"]
-    return Board(text, fps, segs, vias, zones, edge, copper, stack, texts, silk)
+    return Board(text, fps, segs, vias, zones, edge, copper, stack, texts, silk, outline)
 
 
 @lru_cache(maxsize=1)
@@ -605,7 +620,9 @@ def check_panel_connectors_seat_on_one_wall(b: Board) -> list[str]:
     for f in b.fps.values():
         if is_bnc(f):
             seat = f.y + BNC_SHOULDER
-            outward = all(p.y >= f.y - 1e-6 for p in f.pads) and f.rot % 360 == 0
+            # rotation 0 puts the mating end towards +y: the courtyard reaches further past the
+            # pin towards the wall than behind it (the VBM511's rear legs are behind the pin)
+            outward = f.rot % 360 == 0 and f.crtyd and f.crtyd[3] - f.y > f.y - f.crtyd[1]
         elif f.ref == "J12":
             seat, outward = f.y + M8_FLANGE, f.rot % 360 == 90
         else:
@@ -663,27 +680,66 @@ def check_no_courtyards_overlap(b: Board) -> list[str]:
     return out
 
 
+def edge_dist(poly, outline) -> float:
+    """Least distance from a polygon inside the outline to the outline's boundary; -1 if any of it
+    is outside."""
+    if not all(inside(v, outline) for v in poly) or any(inside(v, poly) for v in outline):
+        return -1.0
+    oe, pe = _edges(outline), _edges(poly)
+    return min(min(_seg_dist(v, c, d) for v in poly for c, d in oe),
+               min(_seg_dist(v, a, c) for v in outline for a, c in pe))
+
+
 def check_board_edge(b: Board) -> list[str]:
-    """Every pad's copper at least 0.3 mm inside the outline (PCBWay); every courtyard inside
-    it, except J12 and the two BNCs, whose barrels go through the panel wall by design -- and only
-    over the panel edge."""
+    """Every pad's copper at least 0.3 mm inside the outline, notches included (PCBWay); every
+    courtyard inside it, except J12 and the two BNCs, whose barrels go through the panel wall by
+    design -- and only over the panel edge."""
     x0, y0, x1, y1 = b.edge
     out = []
     for p in b.pads():
         if not p.layers:
             continue
-        px0, py0, px1, py1 = bbox(p.poly)
-        if min(px0 - x0, py0 - y0, x1 - px1, y1 - py1) < PCBWAY_EDGE - 1e-6:
+        if bbox_gap(bbox(p.poly), (x0 + 2, y0 + 2, x1 - 2, y1 - 2)) == 0.0 and \
+                all(inside(v, b.outline) for v in p.poly) and \
+                not any(x0 + 2 < v[0] < x1 - 2 and y0 + 2 < v[1] < y1 - 2 for v in b.outline):
+            continue                                    # well inside: no edge near it
+        if edge_dist(p.poly, b.outline) < PCBWAY_EDGE - 1e-6:
             out.append(f"{p.ref}.{p.num}: copper within {PCBWAY_EDGE} mm of the edge")
     for f in b.fps.values():
         if not f.crtyd:
             continue
         c = f.crtyd
-        over = [c[0] < x0 - 1e-3, c[1] < y0 - 1e-3, c[2] > x1 + 1e-3, c[3] > y1 + 1e-3]
-        if (f.ref == "J12" or is_bnc(f)) and over == [False, False, False, True]:
+        if (f.ref == "J12" or is_bnc(f)) and c[0] >= x0 - 1e-3 and c[2] <= x1 + 1e-3 \
+                and c[1] >= y0 - 1e-3 and c[3] > y1:
             continue
-        if any(over):
+        if edge_dist(rect(*c), b.outline) < -0.5:
             out.append(f"{f.ref}: courtyard off the board {c}")
+    return out
+
+
+def check_board_stops_behind_the_bnc_flanges(b: Board) -> list[str]:
+    """Step 9n Part 2. The VBM511-1502's flange is centred on the axis, 4.4 mm above the board
+    top, and 12.2 high, so it reaches 1.7 mm below the board's top surface. Wherever the flange
+    is (its 15.1 width +0.2, from its rear face at worst 6.92 mm in front of the centre pin to the
+    wall), there is no board -- the board edge there is at least BNC_EDGE_FROM_WALL_MIN from the
+    wall -- and the board still carries all five of the part's holes."""
+    out = []
+    wall = BOARD_H + WALL_GAP
+    for f in b.fps.values():
+        if not is_bnc(f):
+            continue
+        y_back = min(f.y + BNC_FLANGE_REAR_MIN, wall - BNC_EDGE_FROM_WALL_MIN)
+        n = 40
+        for i in range(n + 1):
+            for k in range(n + 1):
+                x = f.x - BNC_FLANGE_HALF + 2 * BNC_FLANGE_HALF * i / n
+                y = y_back + (wall - y_back) * k / n
+                if inside((x, y), b.outline):
+                    out.append(f"{f.ref}: board under the flange at ({x:.2f}, {y:.2f})")
+                    break
+            else:
+                continue
+            break
     return out
 
 
@@ -1445,6 +1501,78 @@ def check_test_points(b: Board) -> list[str]:
     return out
 
 
+# --- Step 9n Part 2: the encoder's input chain, the select headers' parking sites, N-10 ------
+def _encoder_chain(b: Board) -> dict[str, float]:
+    """{part: copper gap}: each encoder clamp to J6's pin on its net, and each series 1k and 27 pF
+    to the Schmitt input pad on its filter node (found by net: the gate input on ENCODER_x_RC)."""
+    m = {}
+    for net, rc in ENCODER_LEADS.items():
+        pin = [p for p in b.fps["J6"].pads if p.net == net]
+        for f in b.fps.values():
+            if re.match(r"D\d", f.ref) and any(p.net == net for p in f.pads):
+                m[f"{f.ref} ({net})->J6"] = copper_gap([p for p in f.pads if p.net == net], pin)
+        gate = [p for f in b.fps.values() if f.ref.startswith("U") for p in f.pads if p.net == rc]
+        for f in b.fps.values():
+            if f.ref[0] in "RC" and len(f.pads) == 2 and any(p.net == rc for p in f.pads):
+                m[f"{f.ref} ({rc})->{gate[0].ref}.{gate[0].num}"] = copper_gap(
+                    [p for p in f.pads if p.net == rc], gate)
+    return m
+
+
+def check_encoder_chain(b: Board) -> list[str]:
+    """Each encoder lead's clamp within ENC_CLAMP_MAX of J6's pin, and each lead's 1k and 27 pF
+    within ENC_RC_MAX of the CD74HC14 input they feed (Part 2 addendum)."""
+    out = []
+    for k, d in _encoder_chain(b).items():
+        lim = ENC_CLAMP_MAX if k.startswith("D") else ENC_RC_MAX
+        if d > lim:
+            out.append(f"{k}: {d:.2f} mm (> {lim})")
+    if sum(k.startswith("D") for k in _encoder_chain(b)) < 3:
+        out.append("an encoder lead has no clamp")
+    return out
+
+
+def _site(f: Fp) -> list[tuple[float, float]]:
+    """A 1x3 select header's parking site: beyond pin 1, in line, where a shunt parked on pin 1
+    alone hangs (2.54 pitch; its far end 3.81 mm past pin 1's centre, +0.25), 1.5 mm each side."""
+    p1, p2 = (next(p for p in f.pads if p.num == n) for n in ("1", "2"))
+    ux, uy = (p1.x - p2.x) / 2.54, (p1.y - p2.y) / 2.54
+    a = (p1.x + ux * 1.27, p1.y + uy * 1.27)
+    c = (p1.x + ux * SHUNT_REACH, p1.y + uy * SHUNT_REACH)
+    hx, hy = abs(uy) * 1.5, abs(ux) * 1.5
+    return rect(min(a[0], c[0]) - hx, min(a[1], c[1]) - hy, max(a[0], c[0]) + hx, max(a[1], c[1]) + hy)
+
+
+def check_shunt_parking_sites(b: Board) -> list[str]:
+    """Part 1 re-review N2: J201's and J202's shunts park on pin 1 alone (the bypass), so the spot
+    beyond pin 1 is clear of every other part's courtyard and copper, and on the board."""
+    out = []
+    for j in ("J201", "J202"):
+        s = _site(b.fps[j])
+        if edge_dist(s, b.outline) < 0:
+            out.append(f"{j}: parking site off the board")
+        for f in b.fps.values():
+            if f.ref != j and f.crtyd and bbox_gap(f.crtyd, bbox(s)) == 0.0 and \
+                    poly_dist(rect(*f.crtyd), s) == 0.0:
+                out.append(f"{j}: {f.ref} on the parking site")
+    return out
+
+
+def check_lead_filters_at_their_schmitt(b: Board) -> list[str]:
+    """N-10: C104 and C105, the PRIME/PURGE lead filters, stand at U30's pins 3 and 5."""
+    out = []
+    for net in ("PRIME_RAW", "PURGE_RAW"):
+        gate = [p for p in b.pads() if p.ref.startswith("U") and p.net == net]
+        caps = [f for f in b.fps.values() if f.ref.startswith("C") and any(p.net == net for p in f.pads)]
+        if not caps:
+            out.append(f"{net}: no filter capacitor")
+        for f in caps:
+            d = copper_gap([p for p in f.pads if p.net == net], gate)
+            if d > LEAD_FILTER_MAX:
+                out.append(f"{f.ref}: {d:.2f} mm from {gate[0].ref}.{gate[0].num} (> {LEAD_FILTER_MAX})")
+    return out
+
+
 # --- BL-25 ------------------------------------------------------------------------------------
 def check_motor_and_sensor_headers_apart(b: Board) -> list[str]:
     motor = next(f for f in b.fps.values() if any(p.net == "PHASE_A_1" for p in f.pads)
@@ -1501,6 +1629,10 @@ CHECKS = [
     check_regulator_output_capacitors,
     check_test_points,
     check_motor_and_sensor_headers_apart,
+    check_board_stops_behind_the_bnc_flanges,
+    check_encoder_chain,
+    check_shunt_parking_sites,
+    check_lead_filters_at_their_schmitt,
 ]
 
 
@@ -1692,6 +1824,24 @@ def _breakers():
         assert n == 2, n
         return new
 
+    def _outline_text(t):
+        m = re.search(r'\t\(gr_poly\n\t\t\(pts [^\n]*\)\n(?:\t\t[^\n]*\n)*?\t\t\(layer "Edge.Cuts"\)', t)
+        assert m, "no Edge.Cuts polygon"
+        return m
+
+    def no_notches(t):
+        m = _outline_text(t)
+        pts = f"(pts (xy 0 0) (xy {BOARD_W:g} 0) (xy {BOARD_W:g} {BOARD_H:g}) (xy 0 {BOARD_H:g}))"
+        return t[:m.start()] + re.sub(r"\(pts [^\n]*\)", pts, m.group(0), count=1) + t[m.end():]
+
+    def shallow_notches(t):              # the board edge 1.0 mm from the wall under the flange
+        m = _outline_text(t)
+        return t[:m.start()] + m.group(0).replace(" 138.5)", " 139.5)") + t[m.end():]
+
+    def onto_parking_site(t):
+        x0, y0, x1, y1 = bbox(_site(_real().fps["J201"]))
+        return moved(t, "C201", round((x0 + x1) / 2, 3), round((y0 + y1) / 2, 3))
+
     def no_silk_label(t):
         return t.replace("MOTOR J7", "MOTOR", 1)
 
@@ -1714,7 +1864,7 @@ def _breakers():
         (check_clamp_anodes_at_the_tie, to("D5", 133.0, 120.0)),
         (check_bond_straddles_the_line, at_rot("R13", 180)),
         (check_bond_straddles_the_line, at_rot("C22", 180)),
-        (check_bond_straddles_the_line, to("R13", 119.0, 114.5)),
+        (check_bond_straddles_the_line, to("R13", 114.5, 114.5)),
         (check_nothing_internal_on_cable_side, gnd_via(175.0, 120.0)),
         (check_nothing_internal_on_cable_side, gnd_via(147.0, 119.5)),
         (check_nothing_internal_on_cable_side, gnd_track_on_cable_side),
@@ -1726,7 +1876,7 @@ def _breakers():
         (check_pack_nodes, at_rot("Q2", 180)),
         (check_surge_return_to_the_header, at_rot("D2", 180)),
         (check_step_clock, to("U41", 40.0, 110.0)),
-        (check_step_clock, to("U10", 167.0, 112.0)),
+        (check_step_clock, to("U10", 12.0, 130.0)),
         (check_crystal_at_its_oscillator, to("Y1", 105.0, 120.0)),
         (check_crystal_at_its_oscillator, to("C33", 130.0, 80.0)),
         (check_long_runs, to("Q3", 123.9, 28.7)),
@@ -1735,6 +1885,13 @@ def _breakers():
         (check_regulator_output_capacitors, to("C17", 23.85, 74.2)),
         (check_long_runs, to("SW2", 20.0, 112.0)),
         (check_board_edge, off_the_edge),
+        (check_board_edge, to("R23", 131.0, 139.6)),                # copper in J5's notch
+        (check_board_stops_behind_the_bnc_flanges, no_notches),
+        (check_board_stops_behind_the_bnc_flanges, shallow_notches),
+        (check_encoder_chain, to("C204", 50.0, 90.0)),
+        (check_encoder_chain, to("D202", 30.0, 76.0)),
+        (check_shunt_parking_sites, onto_parking_site),
+        (check_lead_filters_at_their_schmitt, to("C104", 60.0, 100.0)),
         (check_tie_tracks, nt1_far),
         (check_tie_tracks, no_tie_track),
         (check_coupler_gap, gnd_via_in_gap),
@@ -1955,11 +2112,42 @@ def test_report(board, capsys):
             print(f"  {k}: {v:.2f} mm")
 
 
+FROZEN = REPO_ROOT / "hardware" / "juicer" / "placement-frozen.json"
+
+
+def frozen_moves(b: Board, frozen: dict) -> list[str]:
+    """Every part whose place on the board differs from the committed frozen placement."""
+    out = []
+    for ref, (x, y, rot) in frozen.items():
+        f = b.fps.get(ref)
+        if f is None:
+            out.append(f"{ref}: frozen, not on the board")
+        elif abs(f.x - x) > 1e-6 or abs(f.y - y) > 1e-6 or abs((f.rot - rot + 180) % 360 - 180) > 1e-6:
+            out.append(f"{ref}: on the board at ({f.x}, {f.y}, {f.rot}), frozen at ({x}, {y}, {rot})")
+    return out
+
+
+def test_no_frozen_part_has_moved(board):
+    """Step 9n Part 2: the placement is frozen, so that a regeneration cannot undo hand routing.
+    Every part stands where placement-frozen.json says; a part moved by hand fails here until the
+    move is taken into the file on purpose (gen_juicer_pcb.py --freeze-from-board)."""
+    frozen = json.loads(FROZEN.read_text())["parts"]
+    root = sexpr(NETLIST.read_text())
+    assert set(frozen) == {kid(c, "ref")[1] for c in kids(kid(root, "components"), "comp")}
+    assert frozen_moves(board, frozen) == []
+    # Negative controls: one part moved 0.1 mm, one turned.
+    for broken in (moved(PCB.read_text(), "U201", board.fps["U201"].x + 0.1, board.fps["U201"].y),
+                   moved(PCB.read_text(), "C104", board.fps["C104"].x, board.fps["C104"].y,
+                         (board.fps["C104"].rot + 90) % 360)):
+        assert frozen_moves(parse(broken), frozen)
+
+
 def test_committed_board_is_the_generators_output():
-    """The board in the repository is what hardware/gen/gen_juicer_pcb.py writes now: nobody
-    edited one without the other. (This one test imports the generator; the checks above do
-    not.) Once the owner starts hand-placing in KiCad (Step 4), this test is retired with the
-    generator, as hardware/juicer/floorplan.md says."""
+    """The board in the repository is what hardware/gen/gen_juicer_pcb.py writes now, from the
+    frozen placement: nobody edited one without the other. (This test and the next import the
+    generator; the checks above do not.) Once the owner starts routing in KiCad (Step 4), this
+    test is retired with the generator, as hardware/juicer/floorplan.md says; the frozen-placement
+    test above stays."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         "gen_juicer_pcb", REPO_ROOT / "hardware" / "gen" / "gen_juicer_pcb.py")
@@ -1970,3 +2158,19 @@ def test_committed_board_is_the_generators_output():
     board, _, _ = gen.build()
     assert gen.with_descriptions(board.render(), gen.read_descriptions()) == PCB.read_text()
     assert gen.DRU == DRU.read_text()
+
+
+def test_the_placer_still_gives_the_frozen_placement():
+    """Running the placer again (--refreeze) reproduces the committed frozen file today, so the
+    frozen positions are the reviewed placer's and nothing was frozen by accident. Once the
+    owner has moved parts by hand this stops holding, and is retired with the generator."""
+    import importlib.util
+    import sys
+    spec = importlib.util.spec_from_file_location(
+        "gen_juicer_pcb", REPO_ROOT / "hardware" / "gen" / "gen_juicer_pcb.py")
+    gen = importlib.util.module_from_spec(spec)
+    sys.modules["gen_juicer_pcb"] = gen
+    spec.loader.exec_module(gen)
+    _, P, _ = gen.build("place")
+    frozen = json.loads(FROZEN.read_text())["parts"]
+    assert {r: list(v) for r, v in P.at.items()} == {r: [float(a) for a in v] for r, v in frozen.items()}

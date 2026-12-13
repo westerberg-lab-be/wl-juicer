@@ -2,7 +2,7 @@
 	(version "E")
 	(design
 		(source "/Users/jakewesterberg/GitHub/wl-juicer/.claude/worktrees/step9n/hardware/juicer/juicer.kicad_sch")
-		(date "2026-12-13T16:22:26")
+		(date "2026-12-13T16:47:38")
 		(tool "Eeschema 10.0.5")
 		(sheet
 			(number "1")
@@ -3873,7 +3873,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "02a91ad0-ad16-4505-bc1a-4f5d98cc8b8e")
+			(tstamps "0896ba5f-5106-4182-81cb-dd08cd20a3b5")
 			(units
 				(unit
 					(name "A")
@@ -3927,7 +3927,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "8e45135a-fcf9-4a81-a435-3aba13ed78ff")
+			(tstamps "ecf3b8bc-5262-4ff1-8d76-a68950d32d33")
 			(units
 				(unit
 					(name "A")
@@ -3981,7 +3981,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "b951c59f-54d9-42b7-aaf1-4d1e0b791b36")
+			(tstamps "fe705d47-2cb4-403a-b12f-1bb96d1fe4ad")
 			(units
 				(unit
 					(name "A")
@@ -4035,7 +4035,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "f6ae715d-7a9c-41cb-b09d-60822972f585")
+			(tstamps "39a52010-8f01-4284-a7cb-5d05f8aab9a7")
 			(units
 				(unit
 					(name "A")
@@ -4092,7 +4092,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "22cb9ff5-0c86-4268-bd69-406ccda8e7d7")
+			(tstamps "2d4218ea-167c-42c3-89d2-e3b6a74c9711")
 			(units
 				(unit
 					(name "A")
@@ -4149,7 +4149,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "16ef8405-8323-4332-835d-9be91dead63e")
+			(tstamps "ee2738f1-3b31-4c5d-8a3b-976641bc0cf1")
 			(units
 				(unit
 					(name "A")
@@ -4203,7 +4203,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "18fe6f01-d6f9-4c59-b96d-6d2dac35f866")
+			(tstamps "3c984e82-d1d1-4d41-934a-0021914eb172")
 			(units
 				(unit
 					(name "A")
@@ -4221,10 +4221,10 @@
 		(comp
 			(ref "J4")
 			(value "Reward in (BNC, from wl-sync J6)")
-			(footprint "wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead")
+			(footprint "wl-juicer:BNC_Cinch_VBM511-1502_RightAngle_Bulkhead")
 			(fields
 				(field
-					(name "Footprint") "wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead")
+					(name "Footprint") "wl-juicer:BNC_Cinch_VBM511-1502_RightAngle_Bulkhead")
 				(field
 					(name "Datasheet")
 				)
@@ -4257,7 +4257,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "f8e4aa9a-e8a6-4517-87cb-74933d9d1d04")
+			(tstamps "c6d98edd-2282-44ed-adad-cd31a51d476f")
 			(units
 				(unit
 					(name "A")
@@ -4275,10 +4275,10 @@
 		(comp
 			(ref "J5")
 			(value "Witness out (BNC, to wl-sync J5B)")
-			(footprint "wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead")
+			(footprint "wl-juicer:BNC_Cinch_VBM511-1502_RightAngle_Bulkhead")
 			(fields
 				(field
-					(name "Footprint") "wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead")
+					(name "Footprint") "wl-juicer:BNC_Cinch_VBM511-1502_RightAngle_Bulkhead")
 				(field
 					(name "Datasheet")
 				)
@@ -4311,7 +4311,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "70310d11-1a3f-450f-8e8d-d1b3fe576993")
+			(tstamps "8ce6483f-8484-46ea-8feb-89c12d0df946")
 			(units
 				(unit
 					(name "A")
@@ -4368,7 +4368,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "da894dce-8774-4e18-92ed-f29f7fcfacca")
+			(tstamps "18447f54-b7f5-4a4b-8247-6f2ee00abff3")
 			(units
 				(unit
 					(name "A")
@@ -4425,7 +4425,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "1a213835-1528-45c0-92c5-258ad3b3b9b4")
+			(tstamps "f8c9be6e-e9ef-400d-959e-2fc06c8496ad")
 			(units
 				(unit
 					(name "A")
@@ -4479,7 +4479,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "25f7d279-d6cb-483f-832e-24a1f13a52d2")
+			(tstamps "0c9bd01a-fc7e-4d05-9e60-8e9585910085")
 			(units
 				(unit
 					(name "A")
@@ -4533,7 +4533,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "e241b23a-85a8-438b-b7c4-ccec6676ea3c")
+			(tstamps "e51e1c65-b421-4c1a-a3f2-eacfefd94558")
 			(units
 				(unit
 					(name "A")
@@ -4587,7 +4587,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "df299c09-a551-4333-87c3-b1a071ac6b88")
+			(tstamps "2f60d5fd-31cc-4d21-bb5d-d515bb111eb0")
 			(units
 				(unit
 					(name "A")
@@ -4641,7 +4641,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "cb44d64d-b423-4f5f-8284-826152725957")
+			(tstamps "c6c33872-29fb-4caa-997f-4a2c4c6167e3")
 			(units
 				(unit
 					(name "A")
@@ -4695,7 +4695,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "80e67114-b2e0-434c-95aa-5850358671a3")
+			(tstamps "b435ec12-6bb5-4ca9-bf0a-79063057fafa")
 			(units
 				(unit
 					(name "A")
@@ -4749,7 +4749,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "b04bf5cd-1d04-4a8f-bcff-86892ab4aa5e")
+			(tstamps "ee599f04-cb95-4d9a-82d0-768d1a94a66f")
 			(units
 				(unit
 					(name "A")
@@ -4803,7 +4803,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "369b5d27-84fd-4234-996b-7bf5fd002f74")
+			(tstamps "eadaf361-9377-4e71-8860-8e1c52335f01")
 			(units
 				(unit
 					(name "A")
@@ -4857,7 +4857,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "91773acf-2901-4f45-bfeb-614e4a211617")
+			(tstamps "b707945d-6daf-492f-8cff-12e41810d7ea")
 			(units
 				(unit
 					(name "A")
@@ -4911,7 +4911,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "6a406184-403b-49be-9a6f-590a33e61f56")
+			(tstamps "0fbff551-c696-484d-b203-896720b5ef55")
 			(units
 				(unit
 					(name "A")
@@ -4965,7 +4965,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "a8cca51a-d60d-4e9c-9a8f-ae72756a753f")
+			(tstamps "ab3a024e-9a79-40e1-9939-902ef07a9beb")
 			(units
 				(unit
 					(name "A")
@@ -5019,7 +5019,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "6b4c30cc-16f3-4240-8a6e-21a5e9e809bf")
+			(tstamps "13396332-94e7-4baa-8444-3eed0721afaa")
 			(units
 				(unit
 					(name "A")
@@ -5079,10 +5079,10 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "4cca5d73-c2d2-4844-88ef-4d93ecf9b300" "5232758a-4791-42e7-a736-77d6e00af2d1"
-				"bb7a6469-2fa8-4ce0-9022-f184834a8e29" "d4b77295-60c2-4f08-974e-caf50d40e51d"
-				"17de3fe0-fe87-49c7-8fea-32e281608b9e" "3c199b04-28c8-4b61-b85c-6d1c641df0b0"
-				"159d85dc-1639-4c2c-842e-1f8e52f98219"
+			(tstamps "74a9991d-d351-450e-9219-72aeec0101e0" "677c7d1e-9890-48e7-a25e-bfa0ee19473e"
+				"baee820c-f744-44b6-af2f-9e15475f124e" "43dc32c8-5313-483f-b1bc-06efbfc6ad71"
+				"92f2e058-c3f4-4c83-8e67-3647b603eb03" "b308d088-39ae-45be-85d3-cdfb52158ec9"
+				"08730bcd-d028-44bd-bb7a-364bfb1761f8"
 			)
 			(units
 				(unit
@@ -5203,7 +5203,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "76f53ae6-bde9-4b83-b278-35acd3476268")
+			(tstamps "31815f2f-dd3c-4bdd-ba86-9291b6531b34")
 			(units
 				(unit
 					(name "A")
@@ -5299,7 +5299,7 @@
 				(names "/interface/")
 				(tstamps "/a48e11fb-6f82-40e0-8494-0ad93d2dd2de/")
 			)
-			(tstamps "8ba2dbf8-9036-4ffd-9c0b-16f324f98b38")
+			(tstamps "ee171246-f29e-4011-95d1-59d3aa318294")
 			(units
 				(unit
 					(name "A")
