@@ -8,6 +8,12 @@ filled, and the layout EMC pass has not been run.
 > **Step 9n is half done.** Part 1 (2026-12-13) changed the circuit: the pump, the 675 Hz clock, the
 > pass devices and their heatsinks, and an index gate. The parts are placed on this same outline. **Part 2 replaces
 > the outline** with 175 × 140 mm for the owner's enclosure, the Multicomp Pro HQ011EMS, and moves the BNCs.
+>
+> **Part 1 moved more than its new parts.** The generator places the logic packages by annealing over the
+> nets' lengths, and any change to the netlist runs it again. 110 existing parts therefore moved: the 74HC
+> packages, and the passives that follow them. The connectors, the drive corner, the BNCs and the
+> panel parts did not move. Every placement test passes on the new placement, and the figures in this file are the
+> new placement's. Part 2 places the board again on its new outline.
 
 **What exists:**
 - **The board.** `hardware/juicer/juicer.kicad_pcb` is written by `hardware/gen/gen_juicer_pcb.py`
@@ -304,7 +310,7 @@ board.
   without crossing the logic ground.
 - **The trade-off.** Five slow logic signals cross the moat between the
   phase logic and the corner: PHASE_A_DIR, NOT_PHASE_A_DIR, PHASE_B_DIR, NOT_PHASE_B_DIR and
-  HOLD. U51/U52 sit right of the moat at (143, 60.5) and (153, 60.5), and U17 is far right. VBAT and +5V cross
+  HOLD. U51/U52 sit right of the moat at (143, 73.5) and (163, 73.5), and U17 is far right. VBAT and +5V cross
   it too. A signal crossing a plane cut returns the long way round. Ruling R-L80 keeps the first
   option:
   - **Keep the opening at the battery entry, and route the five signals through it.** This is
