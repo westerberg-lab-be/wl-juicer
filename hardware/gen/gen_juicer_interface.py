@@ -92,8 +92,9 @@ from pathlib import Path
 
 from bnc_designators import check_generated
 from kicad_sch import (
-    Sch, find_max_refs, find_root_uuid, find_sheet_instance_path, pin_pos, write_project_stub,
+    Sch, find_root_uuid, find_sheet_instance_path, pin_pos, write_project_stub,
 )
+from juicer_refs import find_max_refs  # noqa: E402
 from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
@@ -263,7 +264,7 @@ def note_block(sch: Sch, lines: list[str], x: float, y0: float) -> float:
 # ---------------------------------------------------------------------------
 
 
-# GL's RC (Step 9n Part 1b): references from the late block (kicad_sch.LATE_REF_BASE), so no
+# GL's RC (Step 9n Part 1b): references from the late block (juicer_refs.LATE_REF_BASE), so no
 # reference already in a document moves.
 GL_R_REF, GL_C_REF, GL_RC_NODE = "R212", "C207", "L_RC"
 

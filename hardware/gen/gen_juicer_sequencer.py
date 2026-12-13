@@ -91,9 +91,9 @@ import re
 from pathlib import Path
 
 from kicad_sch import (
-    LATE_REF_BASE, Sch, find_max_refs, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos,
-    write_project_stub,
+    Sch, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos, write_project_stub,
 )
+from juicer_refs import LATE_REF_BASE, find_max_refs  # noqa: E402
 from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"

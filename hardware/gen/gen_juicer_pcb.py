@@ -296,6 +296,39 @@ class Comp:
 SYMBOL_FIELDS = ("Shunt",)
 
 
+class Board(K.Board):
+    """kicad_pcb.Board, plus `sym_fields`: a symbol's own fields beyond KiCad's standard four,
+    written onto its footprint as hidden F.Fab properties after "Description", so that schematic
+    parity finds them on the footprint as well (SYMBOL_FIELDS).
+
+    Local to this project: the vendored kicad_pcb.py is not edited (tests/test_vendored.py holds
+    it to wl-sync's copy). Step 9n fix round 1 first wrote this into the vendored place(), and
+    R-L92 moved it here. Each field's uuid is drawn right after place()'s own last one, the same
+    point in the seeded sequence as before, so the board is unchanged."""
+
+    _DESCRIPTION_RE = re.compile(r'\t\t\(property "Description" ""\n\t\t\t\(at 0 0 ([^)]*)\)\n'
+                                 r'(?:\t\t\t.*\n)*?\t\t\)')
+
+    def place(self, *args, sym_fields: dict[str, str] | None = None, **kwargs) -> None:
+        super().place(*args, **kwargs)
+        if not sym_fields:
+            return
+        text = self.footprints_text[-1]
+        m = self._DESCRIPTION_RE.search(text)
+        assert m, "kicad_pcb.Board.place() no longer writes the Description property this follows"
+        prot = m.group(1)
+        props = "".join(
+            f'\n\t\t(property "{K._escape(name)}" "{K._escape(val)}"\n'
+            f'\t\t\t(at 0 0 {prot})\n'
+            f'\t\t\t(layer "F.Fab")\n'
+            f'\t\t\t(hide yes)\n'
+            f'\t\t\t(uuid "{K.uid()}")\n'
+            f'\t\t\t(effects (font (size 1 1) (thickness 0.15)))\n'
+            f'\t\t)'
+            for name, val in sym_fields.items())
+        self.footprints_text[-1] = text[:m.end()] + props + text[m.end():]
+
+
 def read_netlist(path: Path = NETLIST) -> dict[str, Comp]:
     root = _sexpr(path.read_text())
     comps: dict[str, Comp] = {}
@@ -1532,8 +1565,8 @@ def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Pl
     missing = set(comps) - set(P.at)
     assert not missing, f"unplaced: {sorted(missing)}"
 
-    board = K.Board(project="juicer", width=W, height=H, sch_filename="juicer.kicad_sch",
-                    copper_layers=4, stackup=STACKUP)
+    board = Board(project="juicer", width=W, height=H, sch_filename="juicer.kicad_sch",
+                  copper_layers=4, stackup=STACKUP)
     for ref in sorted(P.at, key=lambda r: (re.match(r"[A-Z]+", r).group(), int(re.search(r"\d+", r).group()))):
         c = comps[ref]
         x, y, rot = P.at[ref]

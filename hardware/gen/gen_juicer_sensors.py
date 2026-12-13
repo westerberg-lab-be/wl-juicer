@@ -117,9 +117,9 @@ import re
 from pathlib import Path
 
 from kicad_sch import (
-    Sch, find_max_refs, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos,
-    write_project_stub,
+    Sch, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos, write_project_stub,
 )
+from juicer_refs import find_max_refs  # noqa: E402
 from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 from gen_juicer_power import _place_off_board  # noqa: E402
 
