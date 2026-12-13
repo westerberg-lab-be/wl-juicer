@@ -263,10 +263,10 @@ def test_the_gate_on_the_windows_first_count_certifies_nothing_either(boards, wi
 
 def test_the_gate_must_not_be_selected_on_an_index_wider_than_four_counts(boards):
     """The gate's safety limit, and why it is fitted as a bypass. Eight counts wide, the selected
-    pair of levels comes twice while Z is HIGH, and a rotor pushed 4 counts is certified."""
-    bad, _ = false_doses(lambda idx: board_for(boards, 0, idx), 8)
-    assert bad and all(abs(counts) >= 3 or abs(settle) >= 1
-                       for _, _, _, settle, counts, _, _ in bad)
+    pair of levels comes twice while Z is HIGH, and a stalled rotor that is nudged, even a quarter
+    count, at the end of the dose is certified."""
+    bad, runs = false_doses(lambda idx: board_for(boards, 0, idx), 8)
+    assert len(bad) > 1000, f"{len(bad)} of {runs}"
 
 
 def test_the_gate_removes_the_z_edges_own_position(boards):

@@ -11,7 +11,7 @@ share a net iff their labels share text; no wires.
 
 FIVE STAGES, matching the brief's own step numbering:
 
-  1. STEP CLOCK: crystal -> 74HC4060 divider -> STEP_CLK, 1 kHz, real but deliberately
+  1. STEP CLOCK: crystal -> 74HC4060 divider -> STEP_CLK, 675 Hz, real but deliberately
      NOT a contract net (never leaves this sheet). See _place_step_clock()'s own
      docstring for the crystal-oscillator pin assignment (verified against TI's real
      CD4060B datasheet, not assumed) and the exact-division arithmetic.
@@ -45,8 +45,8 @@ FIVE STAGES, matching the brief's own step numbering:
      line. It lives on THIS sheet and not on the supervisor's because it must count
      STEP and gen_juicer_sensors.py's own self_check() forbids STEP from appearing
      there -- see _place_witness()'s docstring for the full reasoning, including the one
-     surviving trap (onset latency is PPR-dependent) and the 96 PPR commissioning floor
-     the x4 quadrature decode sets. THE ROTOR DOES NOT REST AT THE INDEX BECAUSE A BENCH
+     surviving trap (onset latency is PPR-dependent; the 9QX's encoder is fixed at 200 PPR,
+     over the 96 PPR floor the x4 quadrature decode sets). THE ROTOR DOES NOT REST AT THE INDEX BECAUSE A BENCH
      INSTRUCTION PUT IT THERE -- fix round 2 retired that requirement; it rests there
      because PRIME/PURGE now end with an INDEX PARK that drives it there, and the board
      checks the result (`HOMED`) instead of trusting it.
@@ -60,7 +60,7 @@ FIVE STAGES, matching the brief's own step numbering:
      what counts as a revolution mark, makes a crossing inside the band below it a
      FAULT rather than something to ignore, and gives the completion test a DEADLINE
      (the watchdog now keeps counting on STEP_CLK while the line is still HIGH, so "late,
-     not absent" is bounded at 223 ms instead of for ever). It also fixes two real
+     not absent" is bounded at 223 steps, 330 ms, instead of for ever). It also fixes two real
      behaviours: a PURGE's park now runs BACKWARDS like the purge it belongs to, and
      either panel button now zeroes the watchdog so one tapped PRIME always recovers a
      faulted box. COST, since the number only ever goes one way: this stage is 14
@@ -427,16 +427,16 @@ def _place_step_clock(sch, refs):
     4.096 MHz that worked on paper. At 11.0592 MHz it does not: the 1k is about twice the
     27 pF's own reactance, and the circuit's negative resistance falls to 1.5 times the
     crystal's ESR limit at the weakest inverter of the sweep, and below zero in its worst
-    corner. With the capacitor moved, it is at least 4.6 times ESR in that same corner, and
-    13 times with Nexperia's minimum gfs (7.8 mA/V at 5 V, Fig.13) alone.
+    corner. With the capacitor moved, it is 4.8 times ESR in that same corner, and
+    14 times with Nexperia's minimum gfs (7.8 mA/V at 5 V, Fig.13) alone.
     hardware/spice/step_clock_osc.py computes both; tests/test_step_clock.py keeps the old
     network as its negative control. The inverter's output resistance is not published and is
     swept (1 k, 2 k, infinite), so the first board must show that the clock starts (spec
     Sec.12).
 
     FREQUENCY RATING. fmax at RS is 30 MHz minimum at VCC 4.5 V and 25 C, 24 MHz to 85 C
-    (Table 6, p.9): 2.2 times the crystal at 85 C. DRIVE LEVEL: about 0.2 mW in an ESR of 50
-    ohm with R2 = 1k, under the ABL's 1 mW maximum (p.1); without R2 it would exceed it.
+    (Table 6, p.9): 2.2 times the crystal at 85 C. DRIVE LEVEL: at most 0.67 mW, taking the
+    output as a full 5 V square wave, under the ABL's 1 mW maximum (p.1).
     LOAD: 27 pF C0G each. The two in series, plus about 4.5 pF of pin and board stray
     (assumed), are the crystal's 18 pF. BIAS: 1M, the top of Nexperia's 100 kohm to 1 Mohm
     range (Fig.11); it was 10M, out of that range.
@@ -1010,11 +1010,11 @@ def _place_monostables(sch, refs):
     1000 kOhm maximum). NOT EVERY STEP EDGE RETRIGGERS IT. Table 7 note [3]: "The output
     pulse width will only be extended when the time between the active-going edges of the
     trigger input pulses meets the minimum retrigger time", trtrig = 30 + 0.19 x REXT x
-    CEXT^0.9 + 13 x REXT^1.05 ns (kOhm, pF) = ~12.1 ms here, against STEP's 1 ms. So the
-    expected behaviour is an effective retrigger about every 12-13 ms (the first STEP edge
+    CEXT^0.9 + 13 x REXT^1.05 ns (kOhm, pF) = ~12.1 ms here, against STEP's 1.48 ms. So the
+    expected behaviour is an effective retrigger about every 12-14 ms (the first STEP edge
     past trtrig), ~Q LOW throughout a run, and a tail of about 80-92 ms typ at 25 C with
     the BAT54 (87.5-99.6 ms without it), shorter when warm (_place_damping_diodes()).
-    No R/C choice brings trtrig under 1 ms at tW ~100 ms (trtrig/tW ~0.12 for any pair),
+    No R/C choice brings trtrig under one step period at tW ~100 ms (trtrig/tW ~0.12 for any pair),
     and the datasheet does not exclude a short HIGH excursion mid-run; spec Sec.12's hold
     row scopes HOLD through a 4-revolution dose and a >= 10 s PRIME, and a failure there
     is an owner question. (A HOLD mid-dose costs current, not certification: missed steps
@@ -1045,7 +1045,7 @@ def _place_monostables(sch, refs):
     DOSE_ACTIVE itself in _place_control_logic() to give QUIET = HIGH for the dose's
     OWN duration (already true while DOSE_ACTIVE is HIGH) PLUS this fixed guard after
     -- deliberately triggered on the FALLING edge with a fixed width, not on the rising
-    edge with a width trying to track DOSE_ACTIVE's own variable duration (200-800ms
+    edge with a width trying to track DOSE_ACTIVE's own variable duration (300-1185 ms
     depending on the DIP preset): a monostable retriggered/sized to chase a variable
     dose length would need re-deriving every time the DIP switches change; anchoring to
     the falling edge with a fixed guard is correct for every preset value without
@@ -1275,7 +1275,7 @@ def _place_control_logic(sch, refs):
     triggered at round 3; RESET REBUILT at FIX ROUND 4 -- see NOTE4 and
     _place_rate_limit_counter()'s own docstring for the full history and the
     structural argument): built identically to the `DOSE_ACTIVE` latch, one level
-    down. `RATE_BO_N` is the rate-limit counter's own final `~BO` -- asserts 49.5-50.5
+    down. `RATE_BO_N` is the rate-limit counter's own final `~BO` -- asserts 49.6-51.1
     ms after that counter's ~LOAD is released. The RESET input is `DOSE_ACTIVE_BAR`,
     a LEVEL held LOW for the whole dose, and it is the SAME net that holds the
     counter loaded, so `RATE_LIMIT_READY` is LOW from the instant a dose starts until
@@ -1531,7 +1531,7 @@ def _place_rate_limit_counter(sch, refs):
         rate counter ~LOAD = DOSE_ACTIVE_BAR      (was RATE_LOAD_N)
 
     `DOSE_ACTIVE_BAR` is LOW for the entire duration of a dose. So for that entire
-    duration (200-800ms) the rate latch is held RESET -- `RATE_LIMIT_READY` LOW -- and
+    duration (296-1185 ms) the rate latch is held RESET -- `RATE_LIMIT_READY` LOW -- and
     the counter is held LOADED at its preset, which keeps `RATE_BO_N` HIGH, so the SET
     input cannot contend. At the completion event, therefore:
 
@@ -1545,7 +1545,7 @@ def _place_rate_limit_counter(sch, refs):
         is already 0 and stays 0 while the permitting input rises. `SET_BAR` never
         falls, and `DOSE_ACTIVE` goes LOW cleanly -- no runt on a net four other
         things (two monostables, QUIET, GATED_STEP) are edge-sensitive to.
-      - The permit can only open when `RATE_BO_N` fires, >=49.5ms later, from a
+      - The permit can only open when `RATE_BO_N` fires, >=49.6 ms later, from a
         crystal-derived count. That is not a margin over gate delay; it is a different
         order of causation.
 
@@ -1782,7 +1782,7 @@ def _place_prime_purge(sch, refs):
     STEP/DIR BYPASS: PRIME_OR_PURGE (_place_control_logic(), one gate on the shared
     STEP/QUIET OR package) AND'd with STEP_CLK gives PRIME_BYPASS_STEP, OR'd into
     STEP alongside the normal dose path (another gate on that same package) -- so
-    either switch alone drives the head continuously at the raw 1kHz step rate for as
+    either switch alone drives the head continuously at the raw 675 Hz step rate for as
     long as it is held, completely bypassing the queue and the down-counter. DIR
     (_place_control_logic(), one unit of the shared inverter package) =
     NOT(PARK_REV) as of FIX ROUND 3, and NOT(PURGE_ACTIVE) before it: HIGH (forward)
@@ -2006,6 +2006,20 @@ def _place_witness(sch, refs):
     in its path. This is the stage that makes design spec Sec.4.3's own promise true --
     "in the armed state the supervisor's driver is physically disconnected ... enforced
     by the multiplexer, not by firmware discipline" -- rather than merely asserted.
+
+    READ THIS FIRST: STEP 9n CHANGED THE CLOCK AND THE ENCODER UNDER THIS DOCSTRING. Every
+    threshold is a count of steps, so every argument in steps below stands as written. But:
+      * ONE STEP IS 1.481 ms (675 Hz), not 1 ms. 32, 96, 192 and 223 steps are 47, 142, 284
+        and 330 ms; the 23-step lag budget is 34 ms; a revolution is 296 ms.
+      * THE ENCODER IS THE BOXER 9QX'S, 200 PPR AND NOT PROGRAMMABLE (D9032.003 p.7). One
+        quadrature count is 0.45 deg and there are 4 to a step. Where the text below says
+        0.225 deg, 8 counts a step or "the factory-default 400 PPR", it describes the
+        AMT112S it was measured with. At 200 PPR the direction samplers tolerate twice the
+        twitch, and the sub-count residual is twice the angle.
+      * ONSET. The first transition still comes inside the first commanded step (R >= 50), but
+        that step is 1.48 ms, so the rising edge can trail first motion by up to that. Its
+        SPREAD is at most half of it either way, inside spec Sec.2.2's +-1 ms.
+      * THE INDEX WIDTH IS UNKNOWN. See _place_index_gate().
 
     WHY IT IS ON THIS SHEET AND NOT ON THE SUPERVISOR'S (a deliberate deviation from
     task-9c-brief.md, which names gen_juicer_sensors.py). The watchdog below must count
@@ -4457,7 +4471,7 @@ def _place_witness(sch, refs):
     #
     # WHAT IT COSTS IN NUISANCE, STATED HERE BECAUSE IT IS THE PRICE. The detector fires
     # on ONE quadrature count of backward shaft motion -- 0.225 deg at the factory
-    # default 400 PPR, 0.9375 deg at the 96 PPR floor. A stepper that holds sync never
+    # default 400 PPR, 0.45 deg at the 9QX's 200, 0.9375 deg at the 96 PPR floor. A stepper that holds sync never
     # reverses at all, so a rotor that trips this has pulled out; but the threshold is
     # tight, and it is tighter the finer the encoder is programmed. That is the OPPOSITE
     # failure direction from the quadrature travel counter fix round 3 rejected: too fine
@@ -4601,7 +4615,7 @@ def _place_witness(sch, refs):
     # have something to say about it.
     #
     # WHAT IT COSTS IN BEHAVIOUR, STATED RATHER THAN ABSORBED.
-    #   * THE FALL IS UP TO TWO COMMANDED STEPS LATE -- 2 ms on a 200 ms pulse. Spec
+    #   * THE FALL IS UP TO TWO COMMANDED STEPS LATE -- 3 ms on a 296 ms pulse at 675 Hz. Spec
     #     Sec.2.2 gives the RISE a +-1 ms guarantee and the rise is untouched (MOVED's
     #     ~SD is still the RAW `IDX_FRESH`, so the 96-step rise of last resort is
     #     unchanged too). The fall's budget is T_fault = nominal + 200 ms, and fix round
@@ -4679,7 +4693,7 @@ def _place_witness(sch, refs):
     #   No STEP_CLK premise and no timing margin remain. The edges NB newly relies on are a
     #   function-table row (clock ignored while ~SD is LOW), tsu(PRE inactive) (5-6 ns, TI
     #   SCLS094F p.6 -- it decides only the cost band below), and D setup (D is the other
-    #   channel, stable for a whole count, >= ~125 us at full speed, against 20-25 ns).
+    #   channel, stable for a whole count, >= ~370 us at full speed and 200 PPR, against 20-25 ns).
     #
     # WHY THIS READS Z AS A LEVEL, AND WHY C1 DOES NOT FORBID IT (Jake's ruling,
     # 2026-11-07, made for W' and unchanged for NB). C1 was a Z level holding a check
@@ -4794,18 +4808,18 @@ def _place_annotations(sch):
     """
     y = Y_NOTE1
     y = note_block(sch, [
-        "STEP 1 -- STEP CLOCK: 4.096 MHz crystal / 74HC4060 divider (Q12 = /4096) =",
-        "1000.000 Hz STEP_CLK exactly. Real, but deliberately NOT a contract net -- it",
+        "STEP 1 -- STEP CLOCK: 11.0592 MHz crystal / 74HC4060 (14th stage = /16384) =",
+        "675.000 Hz STEP_CLK. Real, but deliberately NOT a contract net -- it",
         "never leaves this sheet.",
         "",
-        "THE VALUE AND ITS CONSEQUENCE FOR T_fault (a decoder needs this number, and",
-        "this sheet is where it is true): Task 1's part-selection research found the",
-        "adopted motor (NEMA11-13-01D-AMT112S, 0.67 A/phase) clears the real torque",
-        "constraint at the NOMINAL 200 ms dose (200 steps @ 1000 steps/s) -- the",
-        "documented fallback that would have forced a 300 ms dose (667 Hz step rate,",
-        "T_fault 400ms -> 500ms) was NOT invoked. This clock is 1000 Hz, not 667 Hz,",
-        "and T_fault is 400 ms (200 ms dose + 200 ms margin, design spec Sec.2.2),",
-        "because that constraint was actually met, not assumed met.",
+        "THE VALUE AND WHAT READS IT (Step 9n, with the Boxer 9QX): one revolution is",
+        "200 steps = 296.3 ms. A step lasts 1.481 ms. A reader of the witness line is told",
+        "300 ms a revolution and T_fault 500 / 800 / 1100 / 1400 ms for 1-4 revolutions:",
+        "rounded UP, so T_fault is never early. Those numbers live in one place,",
+        "wl_juicer/witness.py, and tests/test_step_clock.py derives them from this sheet.",
+        "A different crystal changes every one of them and the rate limiter's count.",
+        "C2 IS ON THE CRYSTAL'S SIDE OF THE 1k (Nexperia 74HC4060 Fig.11). On the pin's side",
+        "the oscillator may not start at this frequency.",
         "",
         "LAYOUT CONSTRAINTS FOR TASK 12 (spec Sec.7.5, CK-001/002/003) -- this is a",
         "clock and must be treated as an EMI source, not pure timing:",
@@ -4873,6 +4887,15 @@ def _place_annotations(sch):
         "doses separable on the witness line is a consequence of this part, so",
         "changing it changes how the recorded line decodes.\"",
         "",
+        "STEP 9n, THE NUMBERS NOW: the preset is 34 steps of 1.481 ms. The gap is",
+        "49.6-51.1 ms after every dose, whatever its length, and the limit is:",
+        "  1 rev: 296.3 + 50.4 ms ->  2.88 doses/s (the quote's 4/s was at 1 kHz)",
+        "  2 rev: 592.6 + 50.4 ms ->  1.56 doses/s",
+        "  3 rev: 888.9 + 50.4 ms ->  1.06 doses/s",
+        "  4 rev: 1185.2 + 50.4 ms -> 0.81 doses/s",
+        "The fix-round notes below keep the figures of their own day: a 1 kHz clock, a",
+        "200 ms revolution and presets of 49 and 50. Their reasoning is unchanged.",
+        "",
         "FIX ROUND 1 -- WHY THIS IS A COUNTER, NOT THE RC MONOSTABLE THE QUOTE ABOVE",
         "ORIGINALLY DESCRIBED: a 74HC123 varies +-20% once K-factor/R/C tolerances",
         "stack, against a tolerance budget this margin cannot survive (round 3 below",
@@ -4913,7 +4936,7 @@ def _place_annotations(sch):
         "held at its preset so no borrow can re-arm it mid-dose. At the completion",
         "event the blocking term DOES NOT TRANSITION AT ALL: there is no path from",
         "DOSE_DONE_CLK to RATE_LIMIT_READY, so there is no race to win or lose --",
-        "not a deeper path, NO path. The permit can only open 49.5-50.5ms later,",
+        "not a deeper path, NO path. The permit can only open 49.6-51.1 ms later,",
         "when the crystal-derived counter borrows. This is a structural property of",
         "the topology, not a claim that the parts are fast enough.",
         "",
@@ -4956,7 +4979,7 @@ def _place_annotations(sch):
         "width (the guard package's own unit B), not to the rising edge with a width",
         "sized to the dose itself: the dose portion of QUIET's coverage is already",
         "given for free by DOSE_ACTIVE being OR'd in directly, so the guard only ever",
-        "needs to add a fixed tail -- correct at every DIP-switch preset (200-800ms)",
+        "needs to add a fixed tail -- correct at every DIP-switch preset (296-1185 ms)",
         "with no re-derivation, where a rising-edge-triggered monostable sized for",
         "\"dose + guard\" would need re-sizing every time the preset changed.",
     ], X_NOTE, max(Y_NOTE5, y))
@@ -5020,7 +5043,7 @@ def _place_annotations(sch):
         "THE MID-DOSE RE-TRIGGER FIX: DOSE_START_POS = AND(AND(QUEUE_NOT_EMPTY,",
         "RATE_LIMIT_READY), AND(ARM, DOSE_ACTIVE_BAR)) -- the DOSE_ACTIVE_BAR term is",
         "load-bearing, not decoration. Without it, a queued burst longer than one dose",
-        "(rate-limit window 250ms, a 4-revolution dose runs 800ms) lets the rate",
+        "(the limiter counted from dose START then: 250 ms against 800 ms) lets the rate",
         "limiter re-open WHILE THE DOWN-COUNTER IS STILL COUNTING the first dose,",
         "re-firing the LOAD-pulse monostable and tearing the preset out from under an",
         "in-progress count. DOSE_ACTIVE_BAR (the NAND latch's own second output, free)",
@@ -5073,7 +5096,7 @@ def _place_annotations(sch):
         "channels, with no MCU pin on any net in its path -- see NOTE10.",
         "",
         "A spurious power-on DOSE_ACTIVE=1 still cannot produce a dose: it self-corrects",
-        "within one STEP_CLK period (1ms) of arming, once ARM=1 lets the POR-cleared",
+        "within one STEP_CLK period (1.5 ms) of arming, once ARM=1 lets the POR-cleared",
         "down-counter run and immediately underflow. It cannot produce a witness pulse",
         "either, but for a different reason than the retracted text gave: DOSE_PULSE now",
         "rises only on a confirmed ENCODER transition (MOVED), and a rotor that has not",
@@ -5237,7 +5260,7 @@ def _place_annotations(sch):
         "THE RATE-LIMIT LATCH WAS CHECKED FOR THE SAME GAP and does not have it: its",
         "SET input is the rate counter's ~BO, and that counter IS POR-cleared to 0000",
         "with its ~LOAD inactive, so ~BO pulses on the first STEP_CLK low phase and",
-        "RATE_LIMIT_READY comes up HIGH deterministically within 1ms of POR release.",
+        "RATE_LIMIT_READY comes up HIGH deterministically within 1.5 ms of POR release.",
         "Correct (there is no previous dose to be separated from) and reached by a",
         "real set path, not by an undefined latch landing the right way up.",
     ], X_NOTE, max(Y_NOTE9, y))
@@ -5269,7 +5292,7 @@ def _place_annotations(sch):
         "         it at DOSE_ACTIVE's rising edge (rotor stationary, no race); the first",
         "         time they differ, MOVED latches and sets the pulse. If NO transition",
         "         ever comes -- dead drive, open coil, seized head, unplugged encoder --",
-        "         v reaching 96 forces MOVED instead, so the line is HIGH within 96 ms",
+        "         v reaching 96 forces MOVED instead, so the line is HIGH in 142 ms",
         "         and the failure is never reported as silence.",
         "  FALLS  when THIS DOSE STARTED AT THE INDEX (HOMED) AND the sequencer has",
         "         issued every commanded step AND the rotor crossed the index within",
@@ -5296,8 +5319,8 @@ def _place_annotations(sch):
         "head always stops ON THE INDEX from any release point. ARM stays LOW for the",
         "whole park (the witness line therefore reads FAULT throughout, per NOTE6, and no",
         "queued dose can start on top of it). If the encoder never answers, the 223-step",
-        "stall trip clears PARK instead: at most 223 ms more priming, and a latched",
-        "stall to report it. AT MOST ONE REVOLUTION -- 200 ms, 50 uL (spec Sec.5.2's own",
+        "stall trip clears PARK instead: at most 330 ms more priming, and a latched",
+        "stall to report it. AT MOST ONE REVOLUTION -- 296 ms, 50 uL (spec Sec.5.2's own",
         "head geometry) -- INTO A LINE THAT IS BEING PRIMED ANYWAY. Do not add a",
         "\"stop immediately\" override without reading the closure below.",
         "",
@@ -5305,7 +5328,7 @@ def _place_annotations(sch):
         "index crossings (spec Sec.5.2: one revolution = 200 steps; the index fires once",
         "per revolution, whatever the PPR). A LOST revolution is 400. The trip therefore",
         "belongs in (202, 400): 223 sits 10% above the honest figure and 44% below a",
-        "lost one, in milliseconds of a 1 kHz clock, with no component tolerance in it.",
+        "lost one, counted in crystal-clocked steps, with no component tolerance in it.",
         "96 is the companion threshold WD_HI's own Q3 gives for free at that trip.",
         "(THEY SIT 32 STEPS HIGHER -- 128 and 255 -- WHENEVER THE COUNTERS HAVE BEEN",
         "CLEARED RATHER THAN LOADED, i.e. at power-up and after either panel button, ",
@@ -5349,7 +5372,7 @@ def _place_annotations(sch):
         "",
         "WHAT SLIP THIS TOLERATES, IN NUMBERS. PER REVOLUTION the gap between crossings",
         "may run from 200 to 223 commanded steps: 23 steps, 11.5% of a revolution,",
-        "41.4 deg of shaft, 23 ms. That is a LAG budget, not a lost-motion budget -- and",
+        "41.4 deg of shaft, 34 ms. That is a LAG budget, not a lost-motion budget -- and",
         "lag is forgiven completely, because STEP stops at the last commanded step and v",
         "freezes, so a rotor that settles its lag out and crosses during the tail still",
         "completes, LATE. Across a 4-revolution dose the lag may grow 23 steps in each of",
@@ -5359,7 +5382,7 @@ def _place_annotations(sch):
         "inside the pull-out angle, ~2 full steps -- an EIGHTH of the budget above) or",
         "pulls out and loses a whole electrical cycle (4 steps, 2% of a revolution), in",
         "which case the dose really is short. TASK 16 SHOULD MEASURE HOW MUCH THE LAG",
-        "GROWS WITHIN ONE REVOLUTION at worst-case charge, against 23 ms -- not whether",
+        "GROWS WITHIN ONE REVOLUTION at worst-case charge, against 34 ms -- not whether",
         "it loses steps. Spec Sec.5.1's torque margin is still unmeasured.",
         "THE FLOOR COSTS SOME OF THAT BUDGET ON THE OTHER SIDE, and the number is",
         "measured, not estimated: the gap may be as short as 193 steps, so the rotor's",
@@ -5367,14 +5390,15 @@ def _place_annotations(sch):
         "three times a 1.8 deg hybrid's pull-out angle, so a rotor that stayed in sync",
         "cannot exceed it; one that did not, did not deliver.",
         "",
-        "ONE COMMISSIONING REQUIREMENT, not readable from this board, set with the",
-        "manufacturer's own PC tool (Same Sky NEMA11-AMT112S datasheet rev 1.03,",
-        "09/12/2024, p.2 note 1):",
-        "  1. RESOLUTION >= 96 PPR. Onset detection granularity is one quadrature count",
-        "     = 90/R mechanical degrees; the +-1 ms guarantee in spec Sec.2.2 needs that",
-        "     to be smaller than one 1.8 deg motor step, i.e. R >= 50, so 96 is the",
-        "     lowest selectable value that qualifies. The factory default 400 PPR gives",
-        "     0.225 deg (0.125 ms) -- 4x margin. ONLY 48 PPR FAILS; do not program it.",
+        "THE ENCODER (Step 9n): the Boxer 9QX's own, fixed at 200 PPR, so nothing is",
+        "programmed at commissioning. Onset detection granularity is one quadrature count",
+        "= 90/R degrees, 0.45 deg here, a quarter of a motor step; the floor is 96 PPR.",
+        "The first transition therefore comes inside the first commanded step.",
+        "",
+        "ITS INDEX WIDTH IS NOT STATED BY BOXER. This stage was designed on one count.",
+        "No width certifies a dose that did not happen (simulated, 1 count to half a turn),",
+        "but past one or two counts a stop ring costs the next dose. U201 can cut a window",
+        "of 2-4 counts down to one: see the INDEX GATE note beside it. MEASURE FIRST.",
         "",
         "RETRACTED AT FIX ROUND 2 -- REQUIREMENT 2, \"ZERO POSITION SET TO THE ROTOR'S",
         "REST ANGLE\". Do not perform it and do not reinstate it. Round 1 asked for the",
@@ -5439,21 +5463,21 @@ def _place_annotations(sch):
         "NEAR) -- so a rotor that gets behind the window between doses is seen. Z's LEVEL",
         "reaches only this arming term, which can only add refusals; C1's rule is amended",
         "to say so, and tests/test_witness_logic.py walks the graph to check it.",
-        "The index window is ONE count wide, so its edges ARE count boundaries: a ring that",
+        "The index window's edges are taken to be count boundaries: a ring that",
         "never crosses one produces no index edge at all, and one that does is seen. ALL",
         "FOUR SAMPLERS ARE NEEDED because which boundary the index sits on is set by the",
-        "encoder's programmed zero, which this board cannot read -- measured, one- and",
+        "encoder's own zero, which this board cannot read -- measured, one- and",
         "two-sampler versions certify rings at some zero settings and not others.",
         "THE PRICE, STATED: the samplers fire on ONE quadrature count of backward shaft",
-        "motion -- 0.225 deg at 400 PPR, 0.9375 deg at the 96 PPR floor -- so a dose that",
+        "motion -- 0.45 deg at the 9QX's 200 PPR -- so a dose that",
         "DID deliver is refused if the shaft gives a full count back while the samplers",
         "are armed -- its first transition included, since Step 8f. A rotor in sync does",
         "not: its instantaneous velocity goes negative only when its oscillation's peak",
         "speed exceeds the commanded speed, measured at 1.59 full",
         "motor steps of amplitude at 100 Hz. TASK 16 SHOULD MEASURE THE ROTOR'S VELOCITY",
         "RIPPLE at worst-case charge.",
-        "THE PPR SETTING NOW HAS TWO CONSEQUENCES, not one: coarser is more forgiving of a",
-        "twitch and blinder to a sub-count ring, finer is the reverse. The 96 floor stands.",
+        "(The AMT112S could be reprogrammed to fewer counts if this refused good doses. The",
+        "9QX's encoder cannot: 200 PPR is the only setting, twice as forgiving as before.)",
         "",
         "FIX ROUND 5 -- THE RACE ROUND 4 LEFT, AND IT RESOLVED THE OTHER WAY.",
         "Round 4 wrote here that \"the stall trip and the completion reset race by roughly",
@@ -5466,10 +5490,10 @@ def _place_annotations(sch):
         "of this same netlist: 18 of 600 ring configurations.",
         "WHAT CLOSES IT: the completion gate's freshness term is now IDX_FRESH_SYNC, two",
         "74HC74 stages clocked by WD_CLK, so it cannot rise until the second step-clock",
-        "edge after the crossing -- a millisecond after the stall latch has settled. The",
+        "edge after the crossing -- a step after the stall latch has settled. The",
         "ordering is structural, not a margin: it holds at datasheet typ, at max, and at a",
         "uniform 12 ns per device. Cost one 74HC74 package (project 44 -> 45, this stage",
-        "17 -> 18). THE FALL IS NOW UP TO 2 ms LATER than the crossing that causes it; the",
+        "17 -> 18). THE FALL IS NOW UP TO 3 ms LATER than the crossing that causes it; the",
         "RISE is unchanged, because MOVED's ~SD still reads the RAW IDX_FRESH.",
         "TASK 16 SHOULD STILL SCOPE IT, but as a confirmation rather than an open",
         "question: jam the head with the rotor resting just past the index window's far",
@@ -5667,7 +5691,7 @@ def _place_taps(sch, refs):
       * Partial power-down: Sec.6.5, Ioff +-10 uA at VCC = 0 with VI or VO = 5.5 V -- +5V up
         before +3V3 costs nothing.
       * Propagation: Sec.6.6, tpd 1.4-4.1 ns at 3.3 V +- 0.3 V (5.1 ns to 125 C). Against a
-        1 kHz STEP and a gate level, nothing.
+        675 Hz STEP and a gate level, nothing.
       * Unused input: Sec.6.3 note 1, "held at VCC or GND". The 3A/3Y unit is QUIET's tap
         when the air sensor is taken up; until then 3A is tied to GND and 3Y no-connected.
     The output is the MCU's own +3V3, so PD2 and PB14 never see more than VDD: Task 14 may
@@ -5767,8 +5791,8 @@ def _place_index_gate(sch, refs):
     the chosen count is one Z covers from end to end.
 
     THE LIMIT, AND IT IS A SAFETY LIMIT. A and B repeat every four counts. On an index wider than
-    4 counts a selected gate opens TWICE a revolution, 4 counts apart, and a seized head that is
-    pushed 4 counts at the end of a dose is then certified (the same test's control shows it).
+    4 counts a selected gate opens TWICE a revolution, 4 counts apart, and a stalled
+    head that is nudged at the end of a dose is then certified (the same test's control shows it).
     So the gate is FITTED AS A BYPASS, and the links move only after the first board's index has
     been measured at 4 counts or less (spec Sec.12). Wider than that: leave the bypass, and the
     index needs another answer.
@@ -5780,8 +5804,8 @@ def _place_index_gate(sch, refs):
     THE PART: TI SN74HC11DR (SCLS084E, rev. April 2021): unit 1 is 1A=1, 1B=2, 1C=13, 1Y=12 (p.3).
     Drawn with KiCad's 74LS11, whose pins are the same. 74HC and not a single LVC gate because
     its inputs accept the 500 ns edges of Sec.6.2 at 4.5 V, as every other input on the encoder's
-    channels does; LVC's 5 ns/V is faster than anything Boxer promises. tpd is 25 ns at most at
-    4.5 V and 25 C (Sec.6.6): Z reaches the stage that much after A and B. NEAR's order still
+    channels does; LVC's 5 ns/V is faster than anything Boxer promises. tpd is 20 ns at most at 4.5 V
+    and 25 C, 25 ns over -40 to 85 C (Sec.6.6): Z reaches the stage that much after A and B. NEAR's order still
     holds: forward, at the window's upper boundary, a B edge that comes with Z's fall is already
     ignored, which is the case the price figures assume.
     Units 2 and 3 are unused: inputs to GND.

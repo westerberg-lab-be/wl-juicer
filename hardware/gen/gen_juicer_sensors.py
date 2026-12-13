@@ -38,10 +38,9 @@ worry:
     tolerant, which this task could not confirm for either candidate MCU family within this
     session's reach (see _place_annotations() NOTE7) -- so this sheet does not gamble on
     it, and divides instead.
-  - Same Sky's NEMA11-AMT112S combo datasheet (page 2, "AMT112S ENCODER ELECTRICAL",
-    fetched directly): "channels CMOS voltage: A, B, Z", VDD 4.5-5.5V, output high >=VDD-
-    0.1V -- the encoder is ALSO a 5V CMOS push-pull source. part-selection.md Sec.4 flagged
-    this half of the datasheet as Task 9's own to read; this is that reading.
+  - The encoder is ALSO a 5V source. Until Step 9n it was the AMT112S; the Boxer 9QX's
+    gives supply - 0.5 V high and 0.5 V low at most on a 3.0-5.5 V supply (D9032.003 p.7).
+    It never reaches this sheet.
   - The REVERSE direction is just as real: every signal THIS sheet's MCU drives into
     Task 7's 74HC-family logic (ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, PRESET_CLK,
     PRESET_LOAD) and into Task 6's 74HC157 witness mux (DOSE_PULSE, CFG_PULSE) must clear
@@ -408,7 +407,8 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     Rev 6, June 2025, Sec.5.3.1 Table 21 and Sec.5.2 Table 18 -- unchanged from Rev 3, and
     again a mirror copy: st.com would not complete a fetch for Task 5b either.)
 
-    THE WORST-CASE-LOW SOURCE: the encoder's own datasheet (Same Sky NEMA11-AMT112S combo
+    THE WORST-CASE-LOW SOURCE (computed while the encoder still came here; it has not since
+    Task 9c): the old encoder's datasheet (Same Sky NEMA11-AMT112S combo
     sheet, rev 1.03, 2024-09-12, p.2, "AMT112S ENCODER" electrical table: output high >=
     VDD-0.1V) applied to THIS board's own real VDD floor (4.81V, above) rather than the
     encoder's own generic 4.5V acceptable-supply floor: 4.81-0.1 = **4.71V** is the lowest
@@ -1725,11 +1725,10 @@ def _place_annotations(sch):
         "",
         "WHAT THE PREVIOUS RETRACTION LEFT OPEN IS NOW CLOSED. FIX ROUND 1 retracted a",
         "claim that dose completion 'decodes A/B against the known PPR' -- no such number",
-        "is knowable from this board, because the AMT112S's resolution is programmed over",
-        "TX_ENC+/RX_ENC+ serial pins that are not on the connector. The mechanism that",
-        "replaces it is the INDEX (Z) channel: 'one pulse per 360 degree rotation'",
-        "regardless of PPR (Same Sky NEMA11-AMT112S datasheet rev 1.03 dated 09/12/2024,",
-        "p.2 'INCREMENTAL CHARACTERISTICS'), landed as pin 5 of the widened Encoder_5W",
+        "was knowable from this board with the programmable encoder of the time. (The Boxer",
+        "9QX's is fixed at 200 PPR.) The mechanism that replaces it is the INDEX (Z)",
+        "channel, one pulse per revolution regardless of PPR (Boxer D9032.003 p.7), landed",
+        "as pin 5 of the widened Encoder_5W",
         "connector. STEPS_PER_REVOLUTION=200 (spec Sec.4.2) remains the STEPPER MOTOR's",
         "own full-step count -- a different counting unit on the same shaft, still not a",
         "stand-in for the encoder's PPR, and still not used as one.",
@@ -1791,8 +1790,8 @@ def _place_annotations(sch):
         "reasoning): the brief specifies a 3.3V MCU; every sibling sheet's logic runs at",
         "+5V. Two real, fetched datasheets confirmed a real, checkable problem rather",
         "than a vague worry -- SONOTEC ABD05 Rev 4.7L (2024-01-30): ABD-OUT is '5V logic,",
-        "TTL, push-pull'. Same Sky NEMA11-AMT112S combo sheet, p.2: the encoder is also",
-        "5V CMOS (VDD 4.5-5.5V, output high >=VDD-0.1V). Both get a plain resistive",
+        "TTL, push-pull'. The encoder is also a 5V source, and no longer reaches this",
+        "sheet. Every such signal gets a plain resistive",
         "divider (down_shift(), 33k/47k as of FIX ROUND 1 -- was 33k/56k, no cap) into the",
         "MCU -- so do PRESET_DATA, DOSE_ACTIVE and QUEUE_OVERFLOW, the project's own",
         "ordinary 74HC-family outputs. The divider's real ceiling traces to Task 5's own",
@@ -1812,10 +1811,7 @@ def _place_annotations(sch):
         "  - SONOTEC SONOCHECK ABD05.xx Technical Data Sheet, Revision 4.7L, 2024-01-30",
         "    (sonotecusa.com) -- p.4 electrical spec table (ABD-IN/ABD-OUT ratings,",
         "    shield note), p.1 revision block (matches part-selection.md's own citation).",
-        "  - Same Sky NEMA11-AMT112S combo datasheet, rev 1.03 2024-09-12",
-        "    (sameskydevices.com/cuidevices.com) -- p.2 'AMT112S ENCODER ELECTRICAL' and",
-        "    'INCREMENTAL CHARACTERISTICS' tables (part-selection.md Sec.3.1 fetched the",
-        "    same PDF for the motor half only; this is the encoder half it left open).",
+        "  - Boxer 9QX datasheet D9032.003, p.7: the pump's own encoder (Step 9n).",
         "  - 74HCT04 and STM32G030C8Tx: confirmed present, by their own real names, in",
         "    this machine's installed 74xx.kicad_sym / MCU_ST_STM32G0.kicad_sym via",
         "    extract_symbol()/unit_pins() before use -- no Value-override substitution",

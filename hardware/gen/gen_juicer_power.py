@@ -843,14 +843,11 @@ def _place_linear_rails(sch, refs):
 
     WHAT THOSE NUMBERS ARE CHECKED AGAINST, and two caveats carried here rather than
     dropped:
-      - +5V feeds the AMT112S encoder (on sequencer.kicad_sch). Same Sky's NEMA11-AMT112S
-        combo sheet (rev 1.03, p.2, "AMT112S ENCODER / ELECTRICAL") and its AMT11 series
-        sheet (rev 1.11, p.1, "ELECTRICAL") both give power supply VDD 4.5 MIN / 5 TYP /
-        5.5 MAX V and nothing else -- ONE table, no separate absolute-maximum tier the way
-        TI and ST publish one. Calling 5.5V an "absolute" ceiling claims more rigor than
-        the document has; it is the only number Same Sky publishes, and treating it as the
-        ceiling is the conservative call. HIGH margin: 14mV before, 148mV now. LOW margin
-        against 4.5V: about 310mV, unchanged to 1mV (310.4 -> 309.5mV).
+      - +5V feeds the pump's encoder (on sequencer.kicad_sch). Boxer's 9QX sheet (D9032.003,
+        p.7) gives 3.0-5.5 V and 14 mA at most, with no separate absolute-maximum tier, so
+        5.5 V is treated as the ceiling: the same ceiling the AMT112S had until Step 9n.
+        HIGH margin: 14mV before Task 5b, 148mV now. The floor is 1.8 V away; 4.5 V stays the
+        floor the tests hold, because the board's 74HC figures are read at 4.5 V.
       - +3V3 feeds the STM32G030. ST's DS12991 has two DIFFERENT tables with different
         purposes, and conflating them produced a false alarm on this very finding once:
         Sec.5.3.1 Table 21 "General operating conditions", VDD/VDDA 2.0-3.6V, is the line to

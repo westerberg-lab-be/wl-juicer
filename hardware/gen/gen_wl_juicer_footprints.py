@@ -35,8 +35,8 @@ function naming is or is not fixed at the SYMBOL level, gen_wl_juicer_lib.py):
    independent, redundant cue.
 
 2. PumpMotor_4W_Keyed -- 4-way land for the bipolar stepper's two coil phases
-   (NEMA11-13-01D-AMT112S, 0.67 A/phase continuous -- hardware/part-selection.md Sec.3.1,
-   design spec Sec.5). No stock KiCad footprint models "a 4-way keyed header sized for
+   (the Boxer 9QX's own since Step 9n, run at 0.68 A/phase -- hardware/part-selection.md
+   Sec.3.1, design spec Sec.5). No stock KiCad footprint models "a 4-way keyed header sized for
    this current" as a named part, so this one is fully custom: 2.54mm pitch (this
    project's own schematic connection grid) with a 1.0mm drill / 1.8mm pad -- comparable
    to a standard 0.1in pin header, commonly rated several amps per contact, comfortable
@@ -65,7 +65,7 @@ of the LTC4414 data sheet (4414fc, Rev C) -- not KiCad's stock MSOP-8, whose IPC
 TASK 11 (BOM lock) put #2 and #3 on real parts: the motor land is a JST XH B4B-XH-A and the
 encoder land a JST PH B5B-PH-K-S, pads copied from KiCad's stock JST footprints and checked
 against them at generation time (_verify_jst_lands_match_stock()). See the block comment
-above build_jst_keyed() for the motor's leads, the encoder's FI-W17S cable and the sources.
+above build_jst_keyed() for the motor's and the encoder's leads and the sources.
 
 SW1'S LAND IS GONE (Task 12 fix round 1). Task 11 drew a land for a board-mounted slide switch.
 The owner moved power switching to the panel (2026-12-12), so SW1 is an off-board toggle on the
@@ -477,16 +477,15 @@ def build_abd05() -> str:
 # 2 and 3. PumpMotor_4W_Keyed and Encoder_5W_Keyed -- rebuilt at Task 11 (BOM lock) on real
 # JST headers. Until Task 11 both were PROVISIONAL 2.54 mm lands sized from first principles.
 #
-# THE MOTOR. Same Sky NEMA11-AMT112S data sheet (rev 1.03, 2024-09-12), p.5 "MOTOR WIRE
-# CONNECTIONS": four flying leads, red A, blue A-bar, green B, black B-bar, "26 AWG, PVC".
+# THE MOTOR. Boxer 9QX data sheet D9032.003, p.2: four 26 AWG leads, 300 mm; phase 1 black and
+# green, phase 2 red and blue.
 # The board takes them on a JST XH B4B-XH-A (2.50 mm, 3 A per contact in JST's XH catalogue
 # table); the harness end is an XHP-4 housing and SXH-001T-P0.6 contacts, rated 22-28 AWG,
 # which takes the motor's own 26 AWG leads with no splice.
 #
-# THE ENCODER. The motor's AMT112S encoder ends in a JAE FI-W17S (same data sheet, p.5:
-# "Mating Connector: JAE FI-W17S"; ENCODER CONNECTIONS 4 GND, 6 +5 V, 8 B+, 10 A+, 12 Z+).
-# Same Sky sells that end made up: AMT-17C-1-036 (drawing 977-7012R rev E), 36 in of 3M
-# 3600B/20 cable, FI-W17S at the encoder, "Leads Stripped and Tinned" at the far end. The
+# THE ENCODER. The pump's encoder has a JST ZR 8-way, and Boxer supplies the mating plug with
+# 30 cm of 28 AWG free leads (same sheet, p.7: red supply, black ground, purple A, yellow B,
+# blue Z; orange, white and green unused). The
 # board takes five of those leads on a JST PH B5B-PH-K-S (2.00 mm); the harness end is a
 # PHR-5 housing and SPH-002T-P0.5S contacts (24-30 AWG). PH, not XH, so the encoder plug
 # cannot go into the motor header or the ABD05's 5-way XH (J8): a different pitch.
@@ -559,9 +558,8 @@ def build_pump_motor() -> str:
         descr=(
             "4-way keyed land for the stepper's two coil phases on a JST XH B4B-XH-A "
             "(2.50 mm; pads copied from KiCad's stock "
-            "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical). Motor: Same Sky "
-            "NEMA11-13-01D-AMT112S, 0.67 A/phase, four 26 AWG flying leads (data sheet rev "
-            "1.03 p.5); harness end JST XHP-4 + SXH-001T-P0.6 (22-28 AWG). Rebuilt at Task 11 "
+            "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical). Motor: the Boxer "
+            "9QX's own, four 26 AWG flying leads (D9032.003 p.2); harness end JST XHP-4 + SXH-001T-P0.6 (22-28 AWG). Rebuilt at Task 11 "
             "from the provisional 2.54 mm land. Pin 1 is a RECT pad, marked again by a "
             "chamfered silkscreen corner and a filled F.SilkS arrow: a swapped phase pair "
             "turns into an encoder-witnessed Fault, not damage. Pin-to-phase assignment is "
@@ -579,8 +577,8 @@ def build_encoder() -> str:
             "5-way keyed land for the rotor encoder on a JST PH B5B-PH-K-S (2.00 mm; pads "
             "copied from KiCad's stock Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical). "
             "Pin function at the wl-juicer:Encoder_5W symbol: 1=VCC 2=GND 3=A 4=B 5=Z. The "
-            "harness is Same Sky AMT-17C-1-036 (FI-W17S at the encoder: GND 4, +5V 6, B+ 8, "
-            "A+ 10, Z+ 12) with PHR-5 + SPH-002T-P0.5S crimped on the stripped far end. PH, "
+            "harness is the Boxer 9QX's own encoder plug and 28 AWG leads (D9032.003 p.7) "
+            "with PHR-5 + SPH-002T-P0.5S crimped on the free ends. PH, "
             "not XH, so this plug cannot enter the motor's or the ABD05's XH header. Rebuilt "
             "at Task 11 from the provisional 2.54 mm land; pin 1 a RECT pad, a chamfered "
             "silkscreen corner and a filled F.SilkS arrow, because reversed VCC/GND on the "

@@ -3,7 +3,7 @@
 	(generator "wl-juicer-gen")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "5-way keyed land for the rotor encoder on a JST PH B5B-PH-K-S (2.00 mm; pads copied from KiCad's stock Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical). Pin function at the wl-juicer:Encoder_5W symbol: 1=VCC 2=GND 3=A 4=B 5=Z. The harness is Same Sky AMT-17C-1-036 (FI-W17S at the encoder: GND 4, +5V 6, B+ 8, A+ 10, Z+ 12) with PHR-5 + SPH-002T-P0.5S crimped on the stripped far end. PH, not XH, so this plug cannot enter the motor's or the ABD05's XH header. Rebuilt at Task 11 from the provisional 2.54 mm land; pin 1 a RECT pad, a chamfered silkscreen corner and a filled F.SilkS arrow, because reversed VCC/GND on the encoder loses the only confirmation that a dose happened.")
+	(descr "5-way keyed land for the rotor encoder on a JST PH B5B-PH-K-S (2.00 mm; pads copied from KiCad's stock Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical). Pin function at the wl-juicer:Encoder_5W symbol: 1=VCC 2=GND 3=A 4=B 5=Z. The harness is the Boxer 9QX's own encoder plug and 28 AWG leads (D9032.003 p.7) with PHR-5 + SPH-002T-P0.5S crimped on the free ends. PH, not XH, so this plug cannot enter the motor's or the ABD05's XH header. Rebuilt at Task 11 from the provisional 2.54 mm land; pin 1 a RECT pad, a chamfered silkscreen corner and a filled F.SilkS arrow, because reversed VCC/GND on the encoder loses the only confirmation that a dose happened.")
 	(tags "connector encoder quadrature JST PH B5B-PH-K-S keyed")
 	(attr through_hole)
 	(duplicate_pad_numbers_are_jumpers no)

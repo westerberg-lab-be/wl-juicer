@@ -90,8 +90,8 @@ def test_the_encoder_symbol_carries_the_index_channel_on_pin_five():
 
     Pins 1-4 keep their Task-4 assignment (VCC, GND, A, B) so that nothing already wired
     against this symbol re-maps, and the index lands as pin 5. The pin FUNCTIONS are real
-    -- they come from the manufacturer's own connector table (Same Sky NEMA11-AMT112S
-    datasheet rev 1.03, 09/12/2024, p.5 "ENCODER CONNECTIONS": +5 V, GND, A+, B+, Z+) --
+    -- they come from the manufacturer's own connector table (Boxer D9032.003 p.7: supply,
+    ground, A, B, Z) --
     so the symbol names them, and this test is what keeps those names honest.
     """
     pins = unit_pins(extract_symbol("wl-juicer", "Encoder_5W"), "Encoder_5W", 1)

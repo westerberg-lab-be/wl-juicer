@@ -3,7 +3,7 @@
 	(generator "wl-juicer-gen")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "4-way keyed land for the stepper's two coil phases on a JST XH B4B-XH-A (2.50 mm; pads copied from KiCad's stock Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical). Motor: Same Sky NEMA11-13-01D-AMT112S, 0.67 A/phase, four 26 AWG flying leads (data sheet rev 1.03 p.5); harness end JST XHP-4 + SXH-001T-P0.6 (22-28 AWG). Rebuilt at Task 11 from the provisional 2.54 mm land. Pin 1 is a RECT pad, marked again by a chamfered silkscreen corner and a filled F.SilkS arrow: a swapped phase pair turns into an encoder-witnessed Fault, not damage. Pin-to-phase assignment is made on the drive sheet.")
+	(descr "4-way keyed land for the stepper's two coil phases on a JST XH B4B-XH-A (2.50 mm; pads copied from KiCad's stock Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical). Motor: the Boxer 9QX's own, four 26 AWG flying leads (D9032.003 p.2); harness end JST XHP-4 + SXH-001T-P0.6 (22-28 AWG). Rebuilt at Task 11 from the provisional 2.54 mm land. Pin 1 is a RECT pad, marked again by a chamfered silkscreen corner and a filled F.SilkS arrow: a swapped phase pair turns into an encoder-witnessed Fault, not damage. Pin-to-phase assignment is made on the drive sheet.")
 	(tags "connector motor stepper JST XH B4B-XH-A keyed")
 	(attr through_hole)
 	(duplicate_pad_numbers_are_jumpers no)

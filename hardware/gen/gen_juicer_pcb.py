@@ -134,6 +134,7 @@ class Comp:
     sheet: str
     path: str
     sheetfile: str
+    dnp: bool = False
     pads: dict = field(default_factory=dict)   # pad number -> net
 
 
@@ -147,7 +148,7 @@ def read_netlist(path: Path = NETLIST) -> dict[str, Comp]:
         comps[ref] = Comp(ref, _atom(c, "value"), _atom(c, "footprint"),
                           _atom(sp, "names").strip("/"),
                           _atom(sp, "tstamps") + _atom(c, "tstamps"),
-                          props.get("Sheetfile", ""))
+                          props.get("Sheetfile", ""), dnp="dnp" in props)
     for n in _children(_child(root, "nets"), "net"):
         name = _atom(n, "name")
         for node in _children(n, "node"):
@@ -459,7 +460,7 @@ FIDUCIALS = {"FID1": (W - 4.5, 12.0), "FID2": (4.5, H - 12.0), "FID3": (100.0, H
 
 
 # Q12 on HS1, Q19 on HS2 (review 1, C-1). The stack from the heatsink's web outwards: the web's
-# face is 0.785 mm below the footprint's centre line (Boyd 531002's extrusion, the stock
+# face is 0.785 mm below the footprint's centre line (Boyd 5310xx/5311xx's extrusion, the stock
 # footprint's outline), the Sil-Pad 900S is 0.23 mm, and the lead row stands J(1) = 2.41-2.92 mm
 # in front of the tab's back (Vishay TO-220AB, doc 66542; its middle is used, and the leads
 # take up the +-0.26 mm). KiCad's TO-220 outline draws 3.15 mm there, so its tab overlaps the web
@@ -696,7 +697,7 @@ LOGIC_AREAS = [SEQ_MAIN, (86.5, 27.5, 120.5, 40.5), (122.0, 94.0, W - EDGE, 112.
                (16.0, 62.5, 112.0, 101.5), SEQ_LEFT]
 # Net weights: the step clock's three nets must stay under 100 mm (spec Sec.7.5 CK-002).
 # REWARD_IN_RAW, the dose request off U6, has a 100k pull-up and no capacitor: keep it short.
-NET_WEIGHT = {"STEP": 12.0, "STEP_CLK": 12.0, "GATED_STEP": 8.0, "REWARD_IN_RAW": 12.0}
+NET_WEIGHT = {"STEP": 12.0, "STEP_CLK": 12.0, "GATED_STEP": 8.0, "REWARD_IN_RAW": 16.0}
 
 
 def assign_logic(P: Placer, refs: list[str]) -> None:
@@ -799,7 +800,8 @@ def pack_rest(P: Placer, notes: dict) -> None:
 
     # 1) ICs and other multi-pin parts, region by region, in schematic order; the logic
     #    packages first, on the grid, then everything else.
-    logic = sorted((r for r in ics if LOGIC_RE.match(_split(comps[r].footprint)[1])), key=order)
+    logic = sorted((r for r in ics if LOGIC_RE.match(_split(comps[r].footprint)[1])
+                    and r != "U201"), key=order)        # the index gate goes at its consumers, below
     P.block(corner, "zone")
     assign_logic(P, logic)
     P.unblock("zone")
@@ -811,6 +813,16 @@ def pack_rest(P: Placer, notes: dict) -> None:
     P.near("U50", *P.pad("U27", next(p_ for p_, n in comps["U27"].pads.items() if n == "STEP")),
            (MOTOR[2] + MOAT_W, 27.0, W - EDGE, H - EDGE),
            pad=next(p_ for p_, n in comps["U50"].pads.items() if n == "STEP"))
+    # The index gate at the index latches it feeds, its links and its 100 nF at its own pins, so
+    # that a link is found and moved in one place (Step 9n; spec Sec.12).
+    seq = (EDGE, MOTOR[3] + MOAT_W, W - EDGE, H - EDGE)
+    P.near("U201", *P.pad("U38", next(p_ for p_, n in comps["U38"].pads.items()
+                                      if n == "ENCODER_Z")), seq)
+    P.near("C201", *P.pad("U201", "14"), seq, rots=(0.0, 90.0, 180.0, 270.0), pad="1")
+    for r_, pin in (("R201", "2"), ("R202", "2"), ("R203", "2"), ("R204", "2"),
+                    ("R205", "13"), ("R206", "13"), ("R207", "13"), ("R208", "13")):
+        P.near(r_, *P.pad("U201", pin), seq, rots=(0.0, 90.0, 180.0, 270.0),
+               pad=next(p_ for p_, n in comps[r_].pads.items() if n.startswith("IDX_SEL")))
     # The PRIME/PURGE lead filters at the Schmitt inputs that read them.
     for c_, net in (("C104", "PRIME_RAW"), ("C105", "PURGE_RAW")):
         P.near(c_, *P.pad("U30", next(p_ for p_, n in comps["U30"].pads.items() if n == net)),
@@ -926,7 +938,7 @@ def build() -> tuple[K.Board, Placer, dict]:
             ref_at = ((b[0] + b[2]) / 2, b[3] + 1.2)
         board.place(lib, mod, ref, c.value, x, y, rot, pad_nets=dict(c.pads),
                     sch_path=c.path, sheetname=c.sheet, sheetfile=c.sheetfile,
-                    ref_at=ref_at)
+                    ref_at=ref_at, dnp=c.dnp)
     for name, (fx, fy) in FIDUCIALS.items():
         board.place("Fiducial", "Fiducial_1mm_Mask2mm", name, "Fiducial", fx, fy, 0,
                     board_only=True, ref_at=(fx, fy + 2.6 if fy < H / 2 else fy - 2.6))
@@ -994,8 +1006,8 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
     board.silk_text("FEEDTHROUGH WALL: FL1/FL2 -> J1, FL3/FL4 -> J3 (off-board, Task 10)",
                     W / 2, -4, 1.2, layer=L)
     # The fluid bay, off the left edge: pump with motor, ABD05 slot, outlet union.
-    board.drawing_rect(-62, 20, -6, 62, L)                       # pump + NEMA 11 motor
-    board.silk_text("PUMP HEAD + NEMA11 (J7, J6)", -34, 41, 1.2, layer=L)
+    board.drawing_rect(-62, 20, -6, 62, L)                       # pump + its own motor
+    board.silk_text("BOXER 9QX PUMP (J7, J6)", -34, 41, 1.2, layer=L)
     board.drawing_rect(-45, 72, -10, 107, L)                     # ABD05 35 x 35 envelope
     board.silk_text("ABD05 slot 35x35x30, 2xM4 on 27 mm (J8)", -27.5, 89.5, 1.0, layer=L)
     for dx, dy in ((-13.5, -13.5), (13.5, 13.5)):

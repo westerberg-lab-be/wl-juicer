@@ -593,8 +593,8 @@ def _place_input_chain(sch, refs):
     # sheet, not anything here. A spare unit of a part already placed, so
     # no package and no BOM line: the same SN74HCT14D (TI SCLS225G) as unit 1 and the
     # sequencer's shared inverter, on the same +5V/GND as the rest of the logic, decoupled
-    # by this package's own 100nF. Its input sees the encoder's 5 V CMOS push-pull Z
-    # directly (VDD-0.1 V / 0.1 V, 8 ns edges, AMT112S datasheet p.2), well clear of the
+    # by this package's own 100nF. Its input sees the index gate's 74HC
+    # output (Step 9n; the encoder's own Z ends at that gate on the sequencer sheet), well clear of the
     # HCT thresholds; the Schmitt action is a bonus on a cable signal, not a requirement.
     up = sch.place("74xx", "74HC14", u2_ref, "SN74HCT14D", X_U2, Y_U2 + GATE_DY, unit=2,
                    footprint=FOOTPRINT_SOIC14)

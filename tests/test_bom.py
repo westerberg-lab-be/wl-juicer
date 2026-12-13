@@ -8,7 +8,7 @@ What it must be, and why each check exists:
   kicad-cli's netlist, which leaves out off-board symbols (BT1, BT2, FL1-FL4).
 - Each line's quantity is its reference count; each reference's footprint and value are the
   sheet's.
-- DNP agrees with the sheets. No symbol on this board is DNP, so neither is any line.
+- DNP agrees with the sheets: the four unused links of the index gate, and nothing else.
 - Every assembled line names a manufacturer and MPN; the off-board symbols are bought
   separately and never assembled. The pass devices and their heatsinks (Q12, Q19, HS1, HS2)
   are on the board but fitted by hand with their insulators (review M-8), and no other
@@ -108,10 +108,16 @@ def test_values_and_footprints_are_the_sheets(rows, symbols):
         assert line["Footprint"] == want, (ref, want, line["Footprint"])
 
 
+DNP_REFS = {"R202", "R203", "R206", "R207"}       # the index gate's other links (Step 9n)
+
+
 def test_dnp_agrees_with_the_sheets(rows, symbols):
-    """No symbol is DNP on this board; a DNP part would need a DNP line of its own."""
-    assert not [ref for ref, s in symbols.items() if s["dnp"]]
-    assert {r["DNP"] for r in rows} == {"No"}
+    """Only the index gate's unused links are DNP, on a line of their own that nobody fits. Fitting
+    one beside the bypass link would short a logic output to +5V."""
+    assert {ref for ref, s in symbols.items() if s["dnp"]} == DNP_REFS
+    for r in rows:
+        dnp = set(r["References"].split()) <= DNP_REFS
+        assert (r["DNP"], r["Placement"] == "Not fitted") == ("Yes" if dnp else "No", dnp), r
 
 
 def test_every_on_board_part_is_assembled_with_an_mpn_and_has_a_land(rows, symbols):
@@ -120,7 +126,8 @@ def test_every_on_board_part_is_assembled_with_an_mpn_and_has_a_land(rows, symbo
         line = by_ref[ref]
         if sym["on_board"]:
             assert sym["Footprint"], f"{ref} has no footprint"
-            want = ("Hand-fit at build",) if ref in HAND_FIT_REFS else ASSEMBLED
+            want = (("Hand-fit at build",) if ref in HAND_FIT_REFS else
+                    ("Not fitted",) if ref in DNP_REFS else ASSEMBLED)
             assert line["Placement"] in want, (ref, line["Placement"])
             assert line["Manufacturer"] and line["MPN"], ref
         else:
@@ -150,11 +157,16 @@ def test_the_off_board_symbols_are_bought_separately(rows):
     (("SW1",), "100SP1T1B1M1REH"),                        # panel toggle, gold (2026-12-12)
     (("SW8", "SW9"), "ISR3SAD200"),                       # panel PRIME, PURGE
     (("J13",), "0430450413"), (("J14",), "0436500316"),   # gold Micro-Fit, one finish
-    (("Y1",), "ABL-4.096MHZ-B2"),
+    (("Y1",), "ABL-11.0592MHZ-B2"),                       # 675 Hz step clock (Step 9n)
     (("D1",), "PTVS5V0S1UR,115"),                         # R-L79
     (("C7", "C12", "C17"), "CL32B226KAJNNNE"),            # R-L79: >= 10 uF after DC bias
     (("C22",), "C1206C103KDRACTU"),                       # 1 kV bond cap, review M-9
-    (("Q12", "Q19"), "IRF510PBF"),
+    (("Q12", "Q19"), "IRL510PBF"),                        # logic level (Step 9n)
+    (("U53",), "MCP6002T-I/SN"),                          # rail-to-rail (Step 9n)
+    (("C86", "C89"), "C0603C152J5GACTU"),                 # 1.5 nF C0G (Step 9n)
+    (("HS1", "HS2"), "531102B02500G"),                    # 10.4 C/W (Step 9n)
+    (("U201",), "SN74HC11DR"),                            # index gate (Step 9n)
+    (("R201", "R205"), "ERJ-3GEY0R00V"),
 ])
 def test_the_rulings_parts(rows, refs, mpn):
     by_ref = _by_ref(rows)
@@ -173,7 +185,7 @@ def test_r9_and_r10_are_one_thin_film_series():
 def test_the_items_with_no_symbol_are_listed(rows):
     loose = {r["MPN"] for r in rows if r["References"] == "--"}
     for mpn in ("0297003.WXNV", "60900213421", "0443164251", "77-12-3648-02400",
-                "25H-1621-OEM", "NEMA11-13-01D-AMT112S", "AMT-17C-1-036", "XHP-4", "PHR-5",
+                "25H-1621-OEM", "9802.740", "81010.601", "XHP-4", "PHR-5",
                 "0430250400", "0436450300", "0430300008"):
         assert mpn in loose, mpn
     unions = [r for r in rows if r["Schematic value"].startswith("Barb union")]
@@ -215,13 +227,13 @@ PACKAGE = {
     "0ZCJ0016FF2E": "1206", "LTST-C191KGKT": "0603", "BLM18KG601SN1D": "0603",
     **{m: "0603" for m in (
         "GCM188R71H103KA37D", "GCM188R71H104KA57D", "GCM188R71C105KA64D", "C0603C270J5GACTU",
-        "GCM1885C1H102JA16D", "GCM188R71E224KA55D", "GCM188R71C274KA37D", "GCM1885C1H471JA16D",
+        "GCM1885C1H102JA16D", "GCM188R71E224KA55D", "GCM188R71C274KA37D", "C0603C152J5GACTU",
         "GCM188R71C474KA55D", "ERJ-3EKF1002V", "ERJ-3EKF1272V", "ERJ-3EKF4021V",
         "ERJ-3EKF6981V", "ERJ-3EKF1003V", "TNPW06033K36BEEA", "TNPW06031K07BEEA",
         "ERJ-3EKF4702V", "ERA-3AEB103V", "ERJ-3EKF1004V", "ERJ-3EKF1001V", "ERJ-3EKF1000V",
         "ERJ-3EKF3601V", "ERJ-3EKF4700V", "RC0603FR-0710ML", "ERJ-3EKF2202V", "ERJ-3EKF5103V",
         "ERJ-3EKF3300V", "ERJ-3EKF8203V", "ERJ-3EKF4701V", "ERJ-3EKF3302V", "ERA-3AEB203V",
-        "ERJ-3EKF2002V")},
+        "ERJ-3EKF2002V", "ERJ-3GEY0R00V")},
     "PTVS5V0S1UR,115": "SOD-123W", "1N4148W-7-F": "SOD-123", "CDSOD323-T08L": "SOD-323",
     "MBRS540T3G": "SMC",
     "BAT54,215": "SOT-23",          # maker: Nexperia BAT54 series, SOT23
@@ -229,13 +241,13 @@ PACKAGE = {
     "AO3401A": "SOT-23",            # maker: AOS AO3401A, SOT23
     "TPD2E1B06DRLR": "SOT-563", "SIRA01DP-T1-GE3": "PowerPAK SO-8",
     "2N3904BU": "TO-92", "IRF9540NPBF": "TO-220-3", "IRLZ44NPBF": "TO-220-3",
-    "IRF510PBF": "TO-220-3", "TPS7A4501KTTR": "TO-263-5", "LTC4414IMS8#TRPBF": "MSOP-8",
+    "IRL510PBF": "TO-220-3", "TPS7A4501KTTR": "TO-263-5", "LTC4414IMS8#TRPBF": "MSOP-8",
     "TLP291(GB,SE": "SOIC-4 4.55mm", "SN74LVC3G34DCTR": "SSOP-8 2.80mm (DCT)",
-    "LM2904DR2G": "SOIC-8", "ISO7710DWR": "SOIC-16 7.50mm", "STM32G030C8T6": "LQFP-48 7x7",
-    "ABL-4.096MHZ-B2": "HC-49/US",
+    "MCP6002T-I/SN": "SOIC-8", "ISO7710DWR": "SOIC-16 7.50mm", "STM32G030C8T6": "LQFP-48 7x7",
+    "ABL-11.0592MHZ-B2": "HC-49/US",
     **{m: "SOIC-14" for m in ("SN74HCT14DR", "SN74HC08DR", "74HC00D,653", "SN74HC32DR",
                               "74HC86D,653", "SN74HC74DR", "SN74HC27DR", "SN74HC20DR",
-                              "SN74HCT04DR")},     # 74HC86D: maker, Nexperia SO14
+                              "SN74HCT04DR", "SN74HC11DR")},     # 74HC86D: maker, Nexperia SO14
     **{m: "SOIC-16" for m in ("SN74HC157DR", "74HC4060D,653", "74HC193D,653", "74HC123D,653",
                               "74HC165D,653", "SN74HC191DR")},  # Nexperia "D" = SO16
 }
@@ -265,7 +277,7 @@ LANDS = {
     "61300211121": "PinHeader_1x02_P2.54mm_Vertical",
     "61300411121": "PinHeader_1x04_P2.54mm_Vertical",
     "M8S-03PMMR-SF8001": "Amphenol_M8S-03PMMR-SF8001",
-    "531002B02500G": "Heatsink_AAVID_Extruded_531002B02500G_34.9x12.7mm_H25.4mm",
+    "531102B02500G": "Heatsink_AAVID_Extruded_531102B02500G_34.9x12.7mm_H38.1mm",
     "3568": "Fuseholder_Blade_Mini_Keystone_3568",
     "206-8ST": "SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm",
     "B3F-1000": "SW_PUSH_6mm", "B3F-1002-G": "SW_PUSH_6mm_H4.3mm",
@@ -296,6 +308,7 @@ PLACEHOLDER = re.compile(r"\b(none|no MPN|no part number|not chosen|any qualifie
 PLACEHOLDER_ALLOWED = {
     "NP-F L-series 2S pack, port-less (any qualified vendor)",   # by design (spec §7.3)
     "Barb union, 316 stainless, for 1.6 mm ID tube",              # design-review BL-15
+    "Grounded wall union for the juice line",                     # spec §8.1, awaits the passthrough
 }
 
 
@@ -315,6 +328,8 @@ NO_SUBSTITUTION = {
     "LTC4414IMS8#TRPBF": "R-L75", "TNPW06033K36BEEA": "one series",
     "TNPW06031K07BEEA": "one series", "STM32G030C8T6": "DS12991", "PTVS5V0S1UR,115": "R-L79",
     "CDSOD323-T08L": "R-L64", "CHV1206-FX-1004ELF": "BL-37", "112487": "owner",
+    "SN74HC11DR": "R-L40", "MCP6002T-I/SN": "Step 9n", "C0603C152J5GACTU": "Step 9n",
+    "ABL-11.0592MHZ-B2": "Step 9n",
 }
 
 
