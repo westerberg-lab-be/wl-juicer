@@ -1340,19 +1340,20 @@ RING_PERIODS = [2.0, 4.0]
 # per stop per lag (5 amplitudes x 2 periods x 32 rests), how many lose a dose, per board, and
 # the (alignment, rest) points of NB's extra losses against the board without NEAR.
 STOP_RING_LOST = {
-    0: {"d": {"placed": 196, "no near": 192, "B": 288},     # 61% / 60% / 90%
-        "p": {"placed": 76, "no near": 68, "B": 288},       # 24% / 21% / 90%
-        "u": {"placed": 76, "no near": 68, "B": 288}},
-    8: {"d": {"placed": 72, "no near": 70, "B": 288},
-        "p": {"placed": 10, "no near": 8, "B": 288},
-        "u": {"placed": 10, "no near": 8, "B": 288}},
-    16: {"d": {"placed": 32, "no near": 32, "B": 288},
-         "p": {"placed": 0, "no near": 0, "B": 288},
-         "u": {"placed": 0, "no near": 0, "B": 288}},
+    0: {"d": {"placed": 212, "no near": 200, "B": 288},     # 66% / 63% / 90%
+        "p": {"placed": 160, "no near": 144, "B": 288},     # 50% / 45% / 90%
+        "u": {"placed": 160, "no near": 144, "B": 288}},
+    8: {"d": {"placed": 119, "no near": 104, "B": 288},
+        "p": {"placed": 88, "no near": 72, "B": 288},
+        "u": {"placed": 88, "no near": 72, "B": 288}},
+    16: {"d": {"placed": 24, "no near": 16, "B": 288},
+         "p": {"placed": 24, "no near": 16, "B": 288},
+         "u": {"placed": 24, "no near": 16, "B": 288}},
 }
-# NB's extra losses: 4 / 8 / 8 runs (d / p / u) at lag 0, 2 each at lag 8, none at lag 16 --
-# the NB review's own figures -- and all of them at these two BEFORE rests.
-NEAR_EXTRA_ANY_RING = {0: [("before", 0.75), ("before", 1.25)], 8: [("before", 1.25)], 16: []}
+# Re-measured at 200 PPR (Step 9n). The amplitudes are in counts, so they are twice the angle they
+# were at 400 PPR, where the PRIME stop lost 76 / 10 / 0 at lags 0 / 8 / 16. NB's extra losses: 12 to 16
+# runs a stop at lags 0 and 8, 8 at lag 16, all of them at these BEFORE rests.
+NEAR_EXTRA_ANY_RING = dict(NEAR_RING_EXTRA)
 
 
 @pytest.mark.slow  # 3 boards x 3 stops x 320 timed ring runs per lag

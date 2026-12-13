@@ -3974,7 +3974,7 @@ APPROACH_FROM_ABOVE_FORMS = {
 }
 # The same over every rest of the park-gap grid (22 rests x 2 alignments), formed counts:
 # pinned in the slow test below.
-APPROACH_FROM_ABOVE_ALL = {(-0.125, 0): 32, (0.125, 0): 26, (-0.125, 16): 44, (0.125, 16): 44}
+APPROACH_FROM_ABOVE_ALL = {(-0.125, 0): 26, (0.125, 0): 15, (-0.125, 16): 44, (0.125, 16): 40}
 APPROACH_ALL_RESTS = sorted(set(REST_OFFSETS_UNIFORM + [0.0, 0.5, 0.9, 3.0, 3.5, 3.9]))
 
 
@@ -4078,8 +4078,8 @@ def test_the_approach_from_above_is_refused_with_the_upper_edge_on_its_boundary(
 def test_the_approach_from_above_at_every_rest_of_the_park_grid(graph, pre_8g, hi, lag, stop):
     """The same pin over every rest of the park-gap grid: how many of the 44 (alignment, rest)
     points form the route, every one of them certified on NB and the pre-8g board. At lag 16
-    every rest forms it (the park's extra step leaves the rotor past channel B's first forward
-    edge); at lag 0 the rests the park leaves inside or just above the window do not."""
+    every rest forms it with the edge early, and all but four with it late (the park's extra step
+    leaves the rotor past channel B's first forward edge); at lag 0 the rests the park leaves inside or just above the window do not."""
     formed = _approach_from_above_cell(graph, pre_8g, hi, lag, stop, APPROACH_ALL_RESTS)
     assert len(formed) == APPROACH_FROM_ABOVE_ALL[(hi, lag)], (
         f"hi {hi}, lag {lag}, {stop} stop: the route formed at {len(formed)} of 44 points, not "
