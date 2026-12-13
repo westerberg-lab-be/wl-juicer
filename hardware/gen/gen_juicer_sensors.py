@@ -196,7 +196,7 @@ assert len(CONSUMES) == 19
 # supervisor's own sheet in any form.
 FORBIDDEN_NETS = {
     "STEP", "DIR", "WITNESS_OUT", "DOSE_PULSE", "DOSE_ACTIVE",
-    "ENCODER_A", "ENCODER_B", "ENCODER_Z",
+    "ENCODER_A", "ENCODER_B", "ENCODER_Z", "ENCODER_Z_RAW", "IDX_SEL_A", "IDX_SEL_B",
 }
 
 # ---------------------------------------------------------------------------

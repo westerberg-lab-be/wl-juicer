@@ -786,6 +786,11 @@ def find_all_instance_paths(sch_text: str) -> list[str]:
 _INSTANCE_REFERENCE_RE = re.compile(r'\(property "Reference" "([A-Za-z#]+?)(\d+)"')
 
 
+# References above this are a late part's own (Step 9n: U201, C201, R201-R208): placed by name, and
+# not read here as a sheet's highest number, so adding one moves no other reference.
+LATE_REF_BASE = 200
+
+
 def find_max_refs(sch_text: str) -> dict[str, int]:
     """{reference prefix: highest number already used} for every PLACED INSTANCE's own
     `(property "Reference" "...")` in a rendered .kicad_sch file -- e.g. {"J": 1, "R": 4,
@@ -808,7 +813,7 @@ def find_max_refs(sch_text: str) -> dict[str, int]:
     maxes: dict[str, int] = {}
     for prefix, num in _INSTANCE_REFERENCE_RE.findall(sch_text):
         n = int(num)
-        if n > maxes.get(prefix, 0):
+        if maxes.get(prefix, 0) < n <= LATE_REF_BASE:
             maxes[prefix] = n
     return maxes
 

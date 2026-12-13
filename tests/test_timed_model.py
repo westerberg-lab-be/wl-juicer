@@ -47,7 +47,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tests import test_witness_logic as W          # noqa: E402
-from tests.test_netlist import build_graph          # noqa: E402
+from tests.test_witness_logic import build_graph    # noqa: E402
 from tests.timedsim import (DELAY_MODELS, TICK_GAP_NS, TW_MIN_ASYNC,  # noqa: E402
                             TimedSim)
 

@@ -80,8 +80,9 @@ CONFIG_GENERATION_FIELD_MAX_PULSES = 8      # generation 0-7, sent as generation
 #   * Below CONFIG_PULSE_MAX_MS - CONFIG_PULSE_MS = 15 ms, by a wide margin, so that every
 #     in-spec pulse is still a short LOW (the 35 ms ceiling is unchanged), and below 3 ms, so
 #     that the longest in-spec gap, CONFIG_FIELD_GAP_MS + this = 102.5 ms, stays under the
-#     shortest HIGH the encoder path certifies, 103 ms (min_dose_ms at 1 revolution on this
-#     board's 1 kHz step clock). Nothing that links config traffic below
+#     shortest HIGH the encoder path certifies: 152.6 ms on this board (min_dose_ms at 1
+#     revolution, 675 Hz step clock), and 103 ms on a record from the 1 kHz design before Step
+#     9n, which is what chose this 3 ms and the bounds below it. Nothing that links config traffic below
 #     (CONFIG_GAP_MAX_MS) can therefore be a certified dose. A 25 ms pulse, 5 ms over, must
 #     already be out of spec (Jake's check).
 #   * Above what a correct frame's widths move by on the way to the record. That budget
@@ -134,9 +135,9 @@ CONFIG_STRETCHED_PULSE_MAX_MS = CONFIG_TERMINATOR_MS - CONFIG_PULSE_TOLERANCE_MS
 #     when the count is 0 and GATED_STEP is LOW: the falling edge of the dose's 200N-th
 #     step. The fall's other terms only make it later: an honoured crossing (v >= 192
 #     since the last) within the last 96 steps, through a two-stage synchroniser.
-#   PERIOD (_place_step_clock). STEP_CLK is a 4.096 MHz crystal (OSC_IN/OSC_OUT) divided
-#     by 2^12 in the 74HC4060, 1000 Hz. A revolution is 200 commanded steps (spec 4.2),
-#     so 200 ms: BOARD_REVOLUTION_PERIOD_MS.
+#   PERIOD (_place_step_clock). STEP_CLK is an 11.0592 MHz crystal (OSC_IN/OSC_OUT) divided
+#     by 2^14 in the 74HC4060, 675 Hz (Step 9n; 4.096 MHz / 2^12 = 1 kHz until then). A
+#     revolution is 200 commanded steps (spec 4.2), so 296.296 ms: BOARD_REVOLUTION_PERIOD_MS.
 # From edge 97 to the falling edge of step 200N is (200N - 96.5) step periods. This
 # assumes the down counter and the watchdog see the same commanded edges. They do on a
 # line armed throughout. A runt first step, when DOSE_ACTIVE rises inside a STEP_CLK HIGH
@@ -148,16 +149,17 @@ CONFIG_STRETCHED_PULSE_MAX_MS = CONFIG_TERMINATOR_MS - CONFIG_PULSE_TOLERANCE_MS
 # fix, its families b and c reach it one revolution short; with the fix they are refused,
 # and the extreme is the full delivery that tests/test_witness_min_width.py pins
 # (200N - 95 in the model). Rounded
-# down to a whole step, the minimum is (200N - 97) steps: 103, 303, 503 and 703 ms at
+# down to a whole step, the minimum is (200N - 97) steps: 152.6, 448.9, 745.2 and 1041.5 ms at
 # N = 1-4, i.e. N x period x (1 - 0.485/N). The half step this leaves is the slack for
 # recording jitter and crystal error. A rotor in step rises within a step of the dose's
 # start, so its HIGH sits about 96 steps above the minimum.
 # The 192-step crossing floor gives a weaker bound here, not a stronger one: it spaces
 # the honoured crossings, but the rise can trail the dose's start by up to 96 steps.
 # THE PERIOD IS CAPPED AT THE BOARD'S (Task 9e item 1 review 1, I-2). The snapshot's
-# revolution_period_ms can be wrong; spec 5.1's 300 ms fallback was never invoked on this
-# board. A minimum scaled by a period that is too long would refuse every healthy dose,
-# at N = 2-4 for 300 ms. So min_dose_ms uses min(snapshot, BOARD_REVOLUTION_PERIOD_MS).
+# revolution_period_ms can be wrong, and the published one is rounded up on purpose (below).
+# A minimum scaled by a period that is too long refuses healthy doses: on the 1 kHz design a
+# 300 ms snapshot would have refused every one at N = 2-4. So min_dose_ms uses
+# min(snapshot, BOARD_REVOLUTION_PERIOD_MS).
 # The cost: a future board with a slower step clock would get a smaller minimum than its
 # own bound allows. That refuses fewer forgeries, but it never refuses a dose.
 # The bound is about the encoder path only. A supervisor HIGH at least this long, from
@@ -180,9 +182,21 @@ CONFIG_STRETCHED_PULSE_MAX_MS = CONFIG_TERMINATOR_MS - CONFIG_PULSE_TOLERANCE_MS
 # pulse or gap never makes the decoder announce a wrong configuration; two can only when one
 # of them is widened by more than the longest gap between ticks Task 13 allows (103 ms),
 # which no late tick does (task-7-report.md, fix round 1's hunt).
+#
+# THE ONE SOURCE OF WHAT A READER USES (Step 9n). The next five constants are the board's clock and
+# the one period that is published. tests/test_step_clock.py derives them again from the
+# committed sheets and reads them back out of the documents that quote them.
+#   BOARD_REVOLUTION_PERIOD_MS is exact, 296.296 ms, and is only ever a LOWER bound.
+#   NOMINAL_REVOLUTION_PERIOD_MS is what a snapshot carries and what is published: 300 ms, so
+#     T_fault = 300 N + 200 = 500, 800, 1100, 1400 ms at N = 1-4. It is rounded UP, so a
+#     reader never calls a healthy dose a fault; the cost is 3.7 ms a revolution on the time
+#     to call a real one. No reader should use 296.3 or 496.3.
 STEPS_PER_REVOLUTION = 200
 DOSE_SHORTFALL_STEPS = 97     # a certified HIGH is at most 96.5 steps short of 200N
-BOARD_REVOLUTION_PERIOD_MS = 200.0  # _place_step_clock: STEP_CLK = 4.096 MHz / 4096
+STEP_CLOCK_HZ = 675.0         # _place_step_clock: 11.0592 MHz / 2^14
+DOSE_GAP_STEPS = 34           # _place_rate_limit_counter: 33.5-34.5 periods, 49.6-51.1 ms
+BOARD_REVOLUTION_PERIOD_MS = STEPS_PER_REVOLUTION * 1000.0 / STEP_CLOCK_HZ
+NOMINAL_REVOLUTION_PERIOD_MS = 300.0
 
 
 @dataclass(frozen=True)
@@ -786,7 +800,7 @@ def decode(
     fall below the minimum and decode as ShortHighs, where before they were counted at
     the snapshot's larger ul_per_dose. The snapshot's revolution period is capped at the
     board's own (BOARD_REVOLUTION_PERIOD_MS) for the minimum only, so a period that is
-    too long, such as spec 5.1's 300 ms fallback on this 1 kHz board, cannot refuse a
+    too long, such as the published 300 ms on this 296.3 ms board, cannot refuse a
     healthy dose (review 1 I-2). A period that is too short makes the minimum smaller,
     which refuses fewer forgeries but never a dose. T_fault still uses the snapshot's
     period.

@@ -163,6 +163,7 @@ import heapq
 
 GATE4 = {1: ("1", "2", "3"), 2: ("4", "5", "6"), 3: ("9", "10", "8"), 4: ("12", "13", "11")}
 NOR3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
+AND3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
 NAND4 = {1: ("1", "2", "4", "5", "6"), 2: ("9", "10", "12", "13", "8")}
 INV6 = {1: ("1", "2"), 2: ("3", "4"), 3: ("5", "6"),
         4: ("9", "8"), 5: ("11", "10"), 6: ("13", "12")}
@@ -189,6 +190,8 @@ TYP = {
     "CTR_MR": 21,
     "CTR_CP": 23,
     "CTR_TC": 14,
+    # 74HC11, TI SCLS084E Sec.6.6: 10 typ, and 25 at most over -40 to +85 C, at 4.5 V
+    "74LS11": 10,
 }
 MAX = {
     "74HC00": 23,
@@ -208,6 +211,7 @@ MAX = {
     "CTR_MR": 50,
     "CTR_CP": 54,
     "CTR_TC": 31,
+    "74LS11": 25,
 }
 UNIFORM = {k: 12 for k in TYP}
 # 74HC74 tW(nSD, nRD LOW), VCC = 4.5 V, -40 to +85 C: 20 ns minimum (Nexperia Rev.9
@@ -216,12 +220,12 @@ UNIFORM = {k: 12 for k in TYP}
 TW_MIN_ASYNC = 20
 
 # The time between one tick coming to rest and the next tick's t = 0. `Bench` ticks
-# NSUB = 32 times per commanded step (tests/test_witness_logic.py) of the 1 kHz crystal step
-# clock (spec Sec.4.2), so on the board consecutive sub-ticks are 1 ms / 32 = 31 250 ns
-# apart; the ticks that are not sub-ticks (power-on, a button) are further apart than that.
+# NSUB = 32 times per commanded step (tests/test_witness_logic.py) of the 675 Hz crystal step
+# clock (spec Sec.4.2), so on the board consecutive sub-ticks are 1.4815 ms / 32 = 46 296 ns
+# apart (31 250 ns at the 1 kHz of before Step 9n); the ticks that are not sub-ticks (power-on, a button) are further apart than that.
 # Only the 74HC74 pulse-width filter reads time across ticks, and it gives the same answer
 # for every gap of at least `tw_min`.
-TICK_GAP_NS = 31250
+TICK_GAP_NS = 46296
 
 DELAY_MODELS = {
     "typ": (TYP, None),
@@ -233,11 +237,11 @@ DELAY_MODELS = {
 }
 
 SIM_PARTS = {"74HC86", "74HC00", "74HC14", "74LS27", "74LS20", "74LS32", "74HC74",
-             "74HC193", "74LS08"}
+             "74HC193", "74LS08", "74LS11"}
 
 # The harness inputs `skew` separates from the rest of a tick: the three encoder channels.
 # Everything else a `Bench` drives -- STEP_CLK and STEP above all -- is on the other side.
-ENCODER_INPUTS = ("ENCODER_A", "ENCODER_B", "ENCODER_Z")
+ENCODER_INPUTS = ("ENCODER_A", "ENCODER_B", "ENCODER_Z", "ENCODER_Z_RAW")
 
 
 class TimedSim:
@@ -259,6 +263,8 @@ class TimedSim:
                 self.pin[ref] = {p: graph.pin_net[(ref, p)] for p in pins}
                 self.part[ref] = part
         self.net = {"+5V": True, "GND": False}
+        # Since Step 9n the encoder's Z is the index gate's input (test_witness_logic.Sim).
+        self.z_net = "ENCODER_Z_RAW" if "74LS11" in self.part.values() else "ENCODER_Z"
         self.ff, self.ffclk, self.ctr, self.ctrclk = {}, {}, {}, {}
         for ref, part in self.part.items():
             if part == "74HC74":
@@ -323,6 +329,11 @@ class TimedSim:
                 if y in have:
                     self.set_net(t + d, have[y],
                                  not (self.g(ref, a) or self.g(ref, b) or self.g(ref, c)))
+        elif part == "74LS11":
+            for a, b, c, y in AND3.values():
+                if y in have:
+                    self.set_net(t + d, have[y],
+                                 self.g(ref, a) and self.g(ref, b) and self.g(ref, c))
         elif part == "74LS20":
             for a, b, c, e, y in NAND4.values():
                 if y in have:
@@ -516,6 +527,7 @@ class TimedSim:
         inputs of one batch are simultaneous with each other. This is the body `tick()`
         always had, moved here unchanged so a skewed tick can apply it twice."""
         changed = []
+        inputs = {self.z_net if n == "ENCODER_Z" else n: v for n, v in inputs.items()}
         for n, v in inputs.items():
             if self.net.get(n) != v:
                 changed.append((n, v))

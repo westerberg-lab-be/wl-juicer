@@ -129,6 +129,7 @@ import collections
 import contextlib
 import copy
 import math
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -139,14 +140,16 @@ REPO_ROOT = Path(__file__).parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tests.test_netlist import build_graph  # noqa: E402
+from tests.test_netlist import SHEETS, _symbol_blocks  # noqa: E402
+from tests.test_netlist import build_graph as build_placed_graph  # noqa: E402
 
-PPR = 400                       # the AMT112S factory default
+PPR = 200                       # Boxer 9QX (D9032.003 p.7); the AMT112S ran at 400 until Step 9n
 CPR = 4 * PPR                   # quadrature counts per revolution
 STEPS_PER_REV = 200             # spec §5.2
 COUNTS_PER_STEP = CPR / float(STEPS_PER_REV)
 NSUB = 32                       # sub-ticks per commanded step; see module docstring
-IDX_WIDTH = 1                   # one quadrature count (datasheet: index width I = P/2)
+IDX_WIDTH = 1                   # one quadrature count. ASSUMED for the 9QX, whose sheet does not
+#                                 state it (the AMT112S's did); tests/test_index_width.py sweeps it
 
 # The two index alignments every behavioural case below is run against. They differ by
 # one quadrature count -- which is ALL the encoder's zero setting can still change, now
@@ -189,7 +192,7 @@ V_TRIP = 223                    # WD_HI TCU asserts at v = 223
 FALL_SYNC_STEPS = 2
 
 SIM_PARTS = {"74HC86", "74HC00", "74HC14", "74LS27", "74LS20", "74LS32", "74HC74",
-             "74HC193", "74LS08"}
+             "74HC193", "74LS08", "74LS11"}
 # FIX ROUND 3 ADDED TWO PART TYPES TO THE MODEL, and both additions are the point rather
 # than housekeeping. The 74HC00 carries the new honour/trip logic. The 74HC14 is the
 # sequencer's shared inverter package, and it is here so that `DIR` -- which decides
@@ -215,6 +218,8 @@ WITNESS_NETS = {
     "REV_ARM_EN",
     # fix round 5 -- the freshness synchroniser
     "IDX_FRESH_S1", "IDX_FRESH_SYNC",
+    # Step 9n -- the index gate, between the encoder's Z and every reader of ENCODER_Z
+    "ENCODER_Z_RAW",
     # Task 9d Step 8g -- NEAR (NB, ruling R-L43; W' until then): the samplers also arm
     # while the rotor is in the index window, and after it, until channel B moves forward
     # with the rotor out of the window
@@ -222,6 +227,7 @@ WITNESS_NETS = {
 }
 GATE4 = {1: ("1", "2", "3"), 2: ("4", "5", "6"), 3: ("9", "10", "8"), 4: ("12", "13", "11")}
 NOR3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
+AND3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
 NAND4 = {1: ("1", "2", "4", "5", "6"), 2: ("9", "10", "12", "13", "8")}
 DFF = {1: {"R": "1", "D": "2", "C": "3", "S": "4", "Q": "5", "QN": "6"},
        2: {"R": "13", "D": "12", "C": "11", "S": "10", "Q": "9", "QN": "8"}}
@@ -256,7 +262,45 @@ CTR_D = ["15", "1", "10", "9"]  # D0..D3
 #     second 74HC00, whose fourth unit was tied off until then.
 EXPECTED_PARTS = {"74HC86": 1, "74HC74": 9, "74LS27": 1, "74LS20": 2,
                   "74HC00": 3, "74HC14": 2, "74LS32": 2, "74HC193": 2,
-                  "74LS08": 2}
+                  "74LS08": 2, "74LS11": 1}
+
+
+def fitted_index_links(sheets_dir=SHEETS):
+    """{IDX_SEL_x: the net its one FITTED 0R link ties it to}, read from the sheet (Step 9n). A
+    DNP link is not a connection, and an input with no link, or two, is an error."""
+    g = build_placed_graph(sheets_dir)
+    out = collections.defaultdict(list)
+    for block in _symbol_blocks((sheets_dir / "sequencer.kicad_sch").read_text()):
+        if '(property "Value" "0R"' not in block or "(dnp yes)" in block:
+            continue
+        ref = re.search(r'\(property "Reference" "([^"]+)"', block).group(1)
+        nets = {g.pin_net[(ref, "1")], g.pin_net[(ref, "2")]}
+        (sel,) = [n for n in nets if n.startswith("IDX_SEL_")]
+        out[sel] += nets - {sel}
+    assert sorted(out) == ["IDX_SEL_A", "IDX_SEL_B"] and all(len(v) == 1 for v in out.values()), (
+        f"each index gate input needs exactly one fitted link: {dict(out)}")
+    return {sel: source for sel, (source,) in out.items()}
+
+
+def with_index_links(graph, links):
+    """The board with the index gate's inputs on the nets `links` names: a fitted 0R link is a
+    wire, and this model has no resistors."""
+    g = copy.deepcopy(graph)
+    for (ref, pin), net in list(g.pin_net.items()):
+        if net in links and g.lib_id[ref].endswith(":74LS11"):
+            g.net_pins[net].remove((ref, pin))
+            g.pin_net[(ref, pin)] = links[net]
+            g.net_pins[links[net]].append((ref, pin))
+    return g
+
+
+def build_graph(sheets_dir=None):
+    """`test_netlist.build_graph`, with the index gate's fitted links as wires (a board from
+    before Step 9n has no gate and no links)."""
+    g = build_placed_graph(sheets_dir)
+    if "ENCODER_Z_RAW" in g.net_pins:
+        g = with_index_links(g, fitted_index_links(sheets_dir or SHEETS))
+    return g
 
 
 class Sim:
@@ -301,6 +345,8 @@ class Sim:
             f"expected {sum(EXPECTED_PARTS.values())} devices, found {sorted(self.pin)}"
         )
         self.net = {"+5V": True}
+        # The harness drives the encoder's Z. Since Step 9n that is the index gate's input.
+        self.z_net = "ENCODER_Z_RAW" if "74LS11" in self.part.values() else "ENCODER_Z"
         self.ff, self.ffclk, self.ctr, self.ctrclk = {}, {}, {}, {}
         for ref, part in self.part.items():
             if part == "74HC74":
@@ -361,6 +407,11 @@ class Sim:
                         if y in have:
                             self.s(ref, y, not (self.g(ref, a) or self.g(ref, b)
                                                 or self.g(ref, c)))
+                elif part == "74LS11":
+                    for a, b, c, y in AND3.values():
+                        if y in have:
+                            self.s(ref, y, self.g(ref, a) and self.g(ref, b)
+                                   and self.g(ref, c))
                 elif part == "74LS20":
                     for a, b, c, d, y in NAND4.values():
                         if y in have:
@@ -444,7 +495,7 @@ class Sim:
         return moved
 
     def tick(self, **inputs):
-        self.net.update(inputs)
+        self.net.update({self.z_net if n == "ENCODER_Z" else n: v for n, v in inputs.items()})
         self._settle()
         for _ in range(12):
             if not self._clocks():

@@ -91,7 +91,7 @@ import re
 from pathlib import Path
 
 from kicad_sch import (
-    Sch, find_max_refs, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos,
+    LATE_REF_BASE, Sch, find_max_refs, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos,
     write_project_stub,
 )
 from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
@@ -348,6 +348,8 @@ X_WIT_FF9 = GRID(1094.74)    # TASK 9d STEP 8g: 74HC74 -- NEAR (NB, ruling R-L43
 # rotor is in the index window until channel B has moved forward with Z LOW, so a rotor
 # cannot get behind the window unseen
 
+X_IDX_GATE = GRID(1150.62)   # STEP 9n: 74HC11 -- the index gate, and its six 0603 links
+
 # Rows 9+: on-sheet annotation text blocks.
 Y_NOTE1 = GRID(9 * ROW_PITCH)    # step clock value + T_fault + EMC layout constraints
 Y_NOTE2 = GRID(10 * ROW_PITCH)   # edge detect (verbatim)
@@ -402,65 +404,67 @@ def decouple(sch, x, y):
 
 
 def _place_step_clock(sch, refs):
-    """Step 1: crystal -> 74HC4060 divider -> STEP_CLK, 1 kHz.
+    """Step 1: crystal -> 74HC4060 divider -> STEP_CLK, 675 Hz (Step 9n; 1 kHz until then).
 
-    PIN ASSIGNMENT VERIFIED AGAINST TI'S OWN CD4060B DATASHEET (SCHS049C, revised
-    2003-10, Harris-acquired -- fetched and read directly, Fig.13 "Typical crystal
-    circuit", not assumed from a hobbyist schematic or from training memory alone, per
-    this repo's own CLAUDE.md rule -- an oscillator that never starts is a first-order
-    functional defect and this project's own house rule is to open the source, not
-    reason from a name). Fig.13 draws the crystal (+ a series resistor, "current
-    limiting") between pins 11 and 10, a feedback bias resistor ("broader frequency
-    response") in parallel across that same 11-10 span, and two load caps (pin 11 ->
-    GND, pin 10 -> GND) -- the datasheet's own figure calls these four parts Rs, Rc,
-    C1 and C2, a labelling convention that belongs to TI's own drawing, not a claim
-    about which reference designators this generator assigns them (see this file's
-    own FIX ROUND 2 note, module-level coordinate-constants block, for why). Pin 9 is
-    a separate, internally-buffered tap (not part of the
-    oscillator loop) -- left no_connect, matching this project's "never leave a CMOS
-    pin undocumented" discipline via an explicit marker rather than a bare gap. Pin 12
-    (Master Reset) is confirmed ACTIVE HIGH directly from the same datasheet's Fig.1
-    caption: "R + HIGH DOMINATES (RESETS ALL STAGES)" -- tied GND (inactive) here, not
-    assumed from the generic pin name alone.
+    THE FREQUENCY. 11.0592 MHz (a standard UART crystal) divided by 2^14, all fourteen
+    stages, is EXACTLY 675.000 Hz. One dose revolution is 200 steps (spec Sec.5.2), so it lasts
+    200/675 s = 296.296 ms: the "300 ms dose" the owner chose with the Boxer 9QX
+    (2026-12-13), and never longer than the 300 ms the decoder's readers are told
+    (wl_juicer/witness.py holds every number a reader uses; tests/test_step_clock.py checks
+    them against this netlist). The output is Q13 in Nexperia's numbering (the 14th stage, pin
+    3); KiCad's symbol calls the same pin Q14.
 
-    ARITHMETIC (annotated again on-sheet, NOTE1, since a decoder needs it): a 4.096 MHz
-    crystal (a real, standard "binary" catalogue frequency, exactly 4096 x 1000 Hz --
-    e.g. the E1 telecom family's 2.048 MHz doubled) divided by 2^12 = 4096 lands on pin
-    1 (Q12) at EXACTLY 1000.000 Hz -- not an approximation the way the far more common
-    32.768 kHz watch crystal would give (32768/32 = 1024 Hz, 2.4% high). This is the
-    NOMINAL 200 ms dose case (Task 1's adopted NEMA11-13-01D-AMT112D clears the real
-    torque constraint at 200 ms -- the fallback that would have forced 667 Hz/300 ms
-    was NOT invoked; see NOTE1 for the full consequence table).
+    WHY THIS CRYSTAL. 675 Hz also comes from 5.5296 MHz / 2^13 and 2.7648 MHz / 2^12.
+    DigiKey (2026-12-13) lists neither in the crystal series this board already uses, whose
+    range starts at 3.579545 MHz (Abracon ABL, rev. 03-31-23, p.1). ABL-11.0592MHZ-B2 is that
+    series, case, footprint and CL (18 pF) at 11.0592 MHz, with a lower ESR limit: 50 ohm
+    against 180 ohm at 4.096 MHz (Table 1, p.2).
 
-    The series resistor is 1k (current limiting, per the datasheet's own note); the
-    feedback bias resistor is 10M ("broader frequency response" per the same note --
-    a standard, non-critical CMOS-inverter oscillator bias value); both load caps are
-    27pF C0G. TASK 11 (BOM lock) sized them to the sourced crystal, Abracon
-    ABL-4.096MHZ-B2 (HC-49/US, CL = 18 pF): two equal caps in series plus ~4.5 pF of pin
-    and board stray give CL = 27/2 + 4.5 = 18 pF. They were 18pF, a placeholder, which
-    would have loaded the crystal at ~13.5 pF and pulled it some tens of ppm high --
-    harmless to a 1 kHz step clock, but not the part's specified load.
+    THE OSCILLATOR NETWORK IS NEXPERIA'S OWN CRYSTAL CIRCUIT (74HC_HCT4060 Rev. 7, 27 March
+    2024, Sec.12.2, Fig.11): the output RTC (pin 10) feeds the crystal through R2, "the power
+    limiting resistor", and the second load capacitor sits on the CRYSTAL side of R2. Until
+    Step 9n that capacitor sat on pin 10, which put the 1k in series with the crystal. At
+    4.096 MHz that worked on paper. At 11.0592 MHz it does not: the 1k is about twice the
+    27 pF's own reactance, and the circuit's negative resistance falls to 1.5 times the
+    crystal's ESR limit at the weakest inverter of the sweep, and below zero in its worst
+    corner. With the capacitor moved, it is at least 4.6 times ESR in that same corner, and
+    13 times with Nexperia's minimum gfs (7.8 mA/V at 5 V, Fig.13) alone.
+    hardware/spice/step_clock_osc.py computes both; tests/test_step_clock.py keeps the old
+    network as its negative control. The inverter's output resistance is not published and is
+    swept (1 k, 2 k, infinite), so the first board must show that the clock starts (spec
+    Sec.12).
+
+    FREQUENCY RATING. fmax at RS is 30 MHz minimum at VCC 4.5 V and 25 C, 24 MHz to 85 C
+    (Table 6, p.9): 2.2 times the crystal at 85 C. DRIVE LEVEL: about 0.2 mW in an ESR of 50
+    ohm with R2 = 1k, under the ABL's 1 mW maximum (p.1); without R2 it would exceed it.
+    LOAD: 27 pF C0G each. The two in series, plus about 4.5 pF of pin and board stray
+    (assumed), are the crystal's 18 pF. BIAS: 1M, the top of Nexperia's 100 kohm to 1 Mohm
+    range (Fig.11); it was 10M, out of that range.
+
+    Pin 9 (CTC) is not part of the crystal circuit and is left no_connect. Pin 12 (MR) is
+    active HIGH (Table 2) and is tied to GND.
     """
-    y1 = two_pin(sch, "Device", "Crystal", "Y", "4.096MHz", X_XTAL, Y_XTAL,
+    y1 = two_pin(sch, "Device", "Crystal", "Y", "11.0592MHz", X_XTAL, Y_XTAL,
                  "OSC_IN", "XTAL_MID", footprint=FOOTPRINT_CRYSTAL)
     r_rs = two_pin(sch, "Device", "R", "R", "1k", X_XTAL + SAT_DX, Y_XTAL,
                     "XTAL_MID", "OSC_OUT", footprint=FOOTPRINT_R)
-    r_rc = two_pin(sch, "Device", "R", "R", "10M", X_XTAL, Y_XTAL + SAT_DY,
+    r_rc = two_pin(sch, "Device", "R", "R", "1M", X_XTAL, Y_XTAL + SAT_DY,
                     "OSC_IN", "OSC_OUT", footprint=FOOTPRINT_R)
     c1 = two_pin(sch, "Device", "C", "C", "27pF", X_XTAL, Y_XTAL - SAT_DY,
                  "OSC_IN", "GND", footprint=FOOTPRINT_C_SMALL)
     c2 = two_pin(sch, "Device", "C", "C", "27pF", X_XTAL + SAT_DX, Y_XTAL - SAT_DY,
-                 "OSC_OUT", "GND", footprint=FOOTPRINT_C_SMALL)
+                 "XTAL_MID", "GND", footprint=FOOTPRINT_C_SMALL)
 
     u1_ref = sch.next_ref("U")
     pins = sch.place("74xx", "74HC4060", u1_ref, "74HC4060", X_CLOCK_DIV, Y_CLOCK_DIV,
                       footprint=FOOTPRINT_SOIC16,
                       extra_props={"Description": "14-stage ripple counter/divider + oscillator"})
-    used = {"11": "OSC_IN", "10": "OSC_OUT", "12": "GND", "8": "GND", "16": "+5V", "1": "STEP_CLK"}
+    used = {"11": "OSC_IN", "10": "OSC_OUT", "12": "GND", "8": "GND", "16": "+5V",
+            "3": "STEP_CLK"}               # 14th stage, /16384
     for num, net in used.items():
         px, py = pin_pos(X_CLOCK_DIV, Y_CLOCK_DIV, pins[num])
         sch.label(net, px, py)
-    for num in ("9", "2", "3", "4", "5", "6", "7", "13", "14", "15"):
+    for num in ("9", "1", "2", "4", "5", "6", "7", "13", "14", "15"):
         px, py = pin_pos(X_CLOCK_DIV, Y_CLOCK_DIV, pins[num])
         sch.no_connect(px, py)
     cap = decouple(sch, X_CLOCK_DIV, Y_CLOCK_DIV)
@@ -1556,6 +1560,12 @@ def _place_rate_limit_counter(sch, refs):
     would have aborted every dose a few tens of ns after starting it. Checked before
     writing it, not after.)
 
+    STEP 9n, THE PRESET IS 34 (ruling R-L82). The step clock is 675 Hz, T = 1.4815 ms, so the
+    old 50 edges would have made the gap 73-75 ms. 34 edges give ((N-0.5)T, (N+0.5)T] =
+    49.63-51.11 ms by the fencepost below: the 50 ms gap again, and 2.88 doses/s at one
+    revolution (1 / (296.30 + 50.37 ms)). Every figure in this docstring from here on that
+    assumes T = 1 ms or a preset of 49 or 50 is history.
+
     FIX ROUND 4, THE FENCEPOST, RE-DERIVED AGAINST THE REAL PART: preset 49 -> 50.
     Round 3 argued "N+1 edges to borrow, so N=49 gives the borrow on the 50th edge".
     That is the fencepost for the UNDERFLOW (0000 -> 1111), which is not when ~BO
@@ -1588,20 +1598,21 @@ def _place_rate_limit_counter(sch, refs):
     volume/s of a 1-revolution one, and volume rate is what matters to the animal.
 
     Two cascaded 74HC193 (8 bits, ripple-borrow, LSB->MSB -- identical cascading
-    technique to _place_down_counter(), one level smaller), preset HARDWIRED to 50
-    (fix round 4, was 49 -- never DIP-switch-set either way; this is an architectural
-    constant, not a commissioning value): binary 00110010 -- low nibble 0010
-    (A=0,B=1,C=0,D=0), high nibble 0011 (A=1,B=1,C=0,D=0), 3x16 + 2 = 50, re-added by
+    technique to _place_down_counter(), one level smaller), preset HARDWIRED to 34
+    (Step 9n; 50 at fix round 4, 49 before -- never DIP-switch-set; this is an architectural
+    constant, not a commissioning value): binary 00100010 -- low nibble 0010
+    (A=0,B=1,C=0,D=0), high nibble 0010 (the same), 2x16 + 2 = 34, re-added by
     hand against the A=LSB bit-to-pin map confirmed from SCLS122D's own clear/load/
     count waveform (p.4, "Load (preset) to binary 13" drawn as A=1,B=0,C=1,D=1).
     ~LOAD is held asserted by `DOSE_ACTIVE_BAR` for the whole dose and released by the
     dose's own completion; the counter then counts down on `STEP_CLK` directly --
     free-running, not gated, same simplification `_place_down_counter()` already uses:
-    50, 49, ..., 1, 0, and `~BO` goes LOW during the LOW half-period that follows the
-    50th edge. That is `RATE_BO_N`, consumed by `_place_control_logic()`'s own
+    34, 33, ..., 1, 0, and `~BO` goes LOW during the LOW half-period that follows the
+    34th edge. That is `RATE_BO_N`, consumed by `_place_control_logic()`'s own
     rate-limit latch as its SET_BAR-equivalent input.
 
-    THE HONEST FIGURE, not overstated: the COUNT is cycle-accurate at the crystal's own
+    THE HONEST FIGURE, not overstated (at 675 Hz read 49.63-51.11 ms, floor 49.63 ms, 14.6 ms
+    over the 35 ms ceiling; the 1 kHz figures below are fix round 4's): the COUNT is cycle-accurate at the crystal's own
     ~50ppm, but two effects make the delivered gap a small range rather than a number.
     (a) `~BO` is level-sensitive, not a synchronous edge -- it asserts during the LOW
     half-period after the 50th edge, so +T/2. (b) ~LOAD releases at an arbitrary phase
@@ -1619,7 +1630,7 @@ def _place_rate_limit_counter(sch, refs):
     only thing that could make a spurious borrow matter is it arriving while the latch
     is meant to be held RESET, and it structurally cannot -- the reset (DOSE_ACTIVE_BAR
     LOW) and ~LOAD are the SAME signal, so whenever the latch is held reset the counter
-    is held loaded at 50 and `~BO` is HIGH. One net does both jobs, which is why they
+    is held loaded at 34 and `~BO` is HIGH. One net does both jobs, which is why they
     cannot drift apart.
 
     CPU (count-up, pin 5) tied +5V on both stages -- never used, and SCLS122D p.4 note
@@ -1631,7 +1642,7 @@ def _place_rate_limit_counter(sch, refs):
     (DOSE_ACTIVE_BAR is HIGH -- the dose down-counter is POR-cleared to 0000 with
     GATED_STEP frozen LOW, so DOSE_DONE_CLK is LOW and forces it), so `~BO` pulses on
     the first STEP_CLK low phase and `RATE_LIMIT_READY` comes up HIGH deterministically
-    within one 1ms period: the first dose after power-up is not rate-limited against a
+    within one STEP_CLK period: the first dose after power-up is not rate-limited against a
     previous dose that did not happen, which is correct, and it is reached by a real
     set path rather than by an undefined latch happening to land the right way up.
     `~CO` and QA-QD unused on both stages, no_connect -- nothing external reads this
@@ -1640,7 +1651,7 @@ def _place_rate_limit_counter(sch, refs):
     stage_refs = []
     presets = (
         (X_RATE_COUNTER, "GND", "+5V", "GND", "GND"),          # LSB: A,B,C,D = 0,1,0,0 = 0x2
-        (X_RATE_COUNTER + DOWN_COUNTER_DX, "+5V", "+5V", "GND", "GND"),  # MSB: 1,1,0,0 = 0x3
+        (X_RATE_COUNTER + DOWN_COUNTER_DX, "GND", "+5V", "GND", "GND"),  # MSB: 0,1,0,0 = 0x2
     )
     down_in = "STEP_CLK"  # LSB's own DOWN source -- free-running, not gated (same
     # simplification _place_down_counter() already uses for its own LSB stage)
@@ -1649,7 +1660,7 @@ def _place_rate_limit_counter(sch, refs):
         pins = sch.place("74xx", "74HC193", ref, "74HC193", x, Y_RATE_COUNTER,
                           footprint=FOOTPRINT_SOIC16,
                           extra_props={"Description": f"4-bit down-counter, nibble {i} of the "
-                                                       f"fixed 49-count (50ms) rate-limit timer"})
+                                                       f"fixed 34-count (50 ms) rate-limit timer"})
         down_net = down_in if i == 0 else "RATE_BORROW_0"
         bo_net = "RATE_BO_N" if i == 1 else "RATE_BORROW_0"
         used = {
@@ -3880,17 +3891,25 @@ def _place_witness(sch, refs):
                                                   "independently of the drive -- the only "
                                                   "source of DOSE_PULSE (spec Sec.6.1)"})
     for num, net in (("1", "+5V"), ("2", "GND"), ("3", "ENCODER_A"),
-                     ("4", "ENCODER_B"), ("5", "ENCODER_Z")):
+                     ("4", "ENCODER_B"), ("5", "ENCODER_Z_RAW")):
         px, py = pin_pos(X_ENC_CONN, Y_ROW_WITNESS, cpins[num])
         sch.label(net, px, py)
-    # One 100k pull-down per encoder channel. The encoder's own 5 V CMOS push-pull
-    # output (15 mA/channel) overpowers 100k by four orders of magnitude when it is
+    # STEP 9n: THE ENCODER IS BOXER'S (9QX data sheet D9032.003 p.7), 200 pulses a revolution
+    # on A and B, one Z. It runs from 3.0-5.5 V at up to 14 mA and drives HIGH to its supply
+    # less 0.5 V and LOW to 0.5 V, so from +5V a HIGH is 4.5 V against the 3.5 V a 5 V 74HC
+    # input needs (0.7 VCC) and a LOW is 0.5 V against 1.5 V. Boxer supplies the mating plug
+    # on 300 mm of 28 AWG lead; its free ends are crimped into the plug for this 5-way header.
+    # Boxer's pins 3, 5 and 7 carry nothing and are insulated back. No RC filter: the three
+    # channels must keep their order to within a step of NEAR's edges, and unequal RC
+    # tolerances would break that for nothing on an internal lead of 300 mm.
+    # One 100k pull-down per encoder channel. The encoder's own push-pull
+    # output overpowers 100k by three orders of magnitude when it is
     # present; when it is NOT -- unplugged cable, dead encoder, broken conductor --
     # these are what give the three inputs a defined LOW instead of a floating CMOS
     # input, and a defined LOW is what makes the watchdog above fire. Same weak-pull
     # magnitude and same "give an undriven CMOS input a real DC path to its safe
     # default" purpose as every other 100k on this project.
-    for i, net in enumerate(("ENCODER_A", "ENCODER_B", "ENCODER_Z")):
+    for i, net in enumerate(("ENCODER_A", "ENCODER_B", "ENCODER_Z_RAW")):
         two_pin(sch, "Device", "R", "R", "100k", X_ENC_PULLS, Y_ROW_WITNESS + i * SAT_DY,
                 net, "GND", footprint=FOOTPRINT_R)
 
@@ -5497,6 +5516,7 @@ def build() -> tuple[Sch, dict]:
     _place_hold_timer(sch, refs)              # Step 9e -- last, so no earlier ref moves
     _place_damping_diodes(sch, refs)          # Step 9e fix round 1 (M-3) -- after it
     _place_taps(sch, refs)                    # plan 2026-11-07 Task 9 -- last, likewise
+    _place_index_gate(sch, refs)              # Step 9n -- references from its own block
     _place_annotations(sch)
 
     lock_unit_footprints(sch)       # Task 11: every unit carries its footprint
@@ -5716,6 +5736,101 @@ def _place_taps(sch, refs):
     refs["tap_buffer_u"] = ref
     refs["tap_buffer_decouple_c"] = cap
     refs["arm_gate_tap_pull_down_r"] = pull
+
+
+# STEP 9n. References for parts added after the boards' documents had settled on the numbers:
+# taken from a block of their own (U201, C201, R201-...), which find_max_refs() does not read as a
+# sibling's highest number (kicad_sch.LATE_REF_BASE), so no reference already in a document, a
+# test or the order list moves.
+FOOTPRINT_LINK = FOOTPRINT_R
+LINK_VALUE = "0R"
+
+
+def _place_index_gate(sch, refs):
+    """STEP 9n: THE INDEX GATE. ENCODER_Z, which every index consumer reads (both index latches'
+    clocks, and NEAR's set through the interface sheet's inverter), is
+        ENCODER_Z = ENCODER_Z_RAW AND IDX_SEL_A AND IDX_SEL_B
+    and each IDX_SEL is linked to +5V (as built), to its channel, or to its channel's inverse.
+
+    WHY. The witness stage was designed and simulated on an index ONE quadrature count wide (the
+    AMT112S's stated width). Boxer does not state the 9QX's. What a wider one does was
+    simulated at 200 PPR (tests/test_index_width.py has the sweeps):
+      * NO FALSE DOSE AT ANY WIDTH, 1 count to half a revolution, with Z's edges on A/B edges.
+      * BUT NEXT DOSES ARE LOST FROM 2 COUNTS UP. NEAR arms the direction samplers while Z is
+        HIGH, so a stop ring or a settle that crosses any count boundary INSIDE the window
+        latches STALL. At 2 counts that is slightly more rests than at 1; at 3 and more,
+        nearly every rest at any ring of 0.23 degree. The board would be safe and useless.
+    WHAT THE LINKS DO. With IDX_SEL_A/B on the pair of levels that A and B have in ONE count of
+    the window, the gate passes that count only, and an index 2, 3 or 4 counts wide behaves
+    exactly as one 1 count wide. Its edges are then A or B edges, not Z's, so a Z edge that is
+    off its A/B boundary no longer matters either (the sub-count residual, P-INDEX), as long as
+    the chosen count is one Z covers from end to end.
+
+    THE LIMIT, AND IT IS A SAFETY LIMIT. A and B repeat every four counts. On an index wider than
+    4 counts a selected gate opens TWICE a revolution, 4 counts apart, and a seized head that is
+    pushed 4 counts at the end of a dose is then certified (the same test's control shows it).
+    So the gate is FITTED AS A BYPASS, and the links move only after the first board's index has
+    been measured at 4 counts or less (spec Sec.12). Wider than that: leave the bypass, and the
+    index needs another answer.
+    EVERY WRONG LINK FAILS SAFE. A pair of levels that does not occur while Z is HIGH gives no
+    index: PRIME's park runs to its trip, HOMED stays LOW and no dose is certified. A missing
+    link reads LOW through its 100k, with the same result. Fitting two links on one input ties
+    two outputs together: the note on the sheet forbids it.
+
+    THE PART: TI SN74HC11DR (SCLS084E, rev. April 2021): unit 1 is 1A=1, 1B=2, 1C=13, 1Y=12 (p.3).
+    Drawn with KiCad's 74LS11, whose pins are the same. 74HC and not a single LVC gate because
+    its inputs accept the 500 ns edges of Sec.6.2 at 4.5 V, as every other input on the encoder's
+    channels does; LVC's 5 ns/V is faster than anything Boxer promises. tpd is 25 ns at most at
+    4.5 V and 25 C (Sec.6.6): Z reaches the stage that much after A and B. NEAR's order still
+    holds: forward, at the window's upper boundary, a B edge that comes with Z's fall is already
+    ignored, which is the case the price figures assume.
+    Units 2 and 3 are unused: inputs to GND.
+    """
+    x, y0 = X_IDX_GATE, Y_ROW_WITNESS
+    u, c = f"U{LATE_REF_BASE + 1}", f"C{LATE_REF_BASE + 1}"
+    units = {1: (("1", "ENCODER_Z_RAW"), ("2", "IDX_SEL_A"), ("13", "IDX_SEL_B"), "12"),
+             2: (("3", "GND"), ("4", "GND"), ("5", "GND"), "6"),
+             3: (("9", "GND"), ("10", "GND"), ("11", "GND"), "8")}
+    for unit, (a, b, cc, out) in units.items():
+        y = y0 + (unit - 1) * GATE_DY
+        pins = sch.place("74xx", "74LS11", u, "74HC11", x, y, unit=unit, footprint=FOOTPRINT_SOIC14)
+        for num, net in (a, b, cc):
+            sch.label(net, *pin_pos(x, y, pins[num]))
+        if unit == 1:
+            sch.label("ENCODER_Z", *pin_pos(x, y, pins[out]))
+        else:
+            sch.no_connect(*pin_pos(x, y, pins[out]))
+    y = y0 + 4 * GATE_DY
+    pins = sch.place("74xx", "74LS11", u, "74HC11", x, y, unit=4, footprint=FOOTPRINT_SOIC14)
+    sch.label("GND", *pin_pos(x, y, pins["7"]))
+    sch.label("+5V", *pin_pos(x, y, pins["14"]))
+
+    def part(sym, ref, value, px, py, net1, net2, footprint, dnp=False):
+        p = sch.place("Device", sym, ref, value, px, py, footprint=footprint, dnp=dnp)
+        sch.label(net1, *pin_pos(px, py, p["1"]))
+        sch.label(net2, *pin_pos(px, py, p["2"]))
+        return ref
+    part("C", c, "100nF", x - SAT_DX / 2, y0, "+5V", "GND", FOOTPRINT_C_SMALL)
+    links, n = {}, LATE_REF_BASE
+    for col, (sel, channel) in enumerate((("IDX_SEL_A", "ENCODER_A"), ("IDX_SEL_B", "ENCODER_B"))):
+        px = x + (col + 1) * SAT_DX
+        for row, (source, fitted) in enumerate((("+5V", True), (channel, False),
+                                                (channel + "_N", False))):
+            n += 1
+            links[(sel, source)] = part("R", f"R{n}", LINK_VALUE, px, y0 + row * SAT_DY,
+                                        source, sel, FOOTPRINT_LINK, dnp=not fitted)
+        n += 1
+        part("R", f"R{n}", "100k", px, y0 + 3 * SAT_DY, sel, "GND", FOOTPRINT_R)
+    note_block(sch, [
+        "INDEX GATE LINKS (Step 9n). As built: both inputs to +5V, the gate passes the encoder's Z unchanged.",
+        "Move them only after the index has been measured 4 COUNTS WIDE OR LESS (spec Sec.12). Wider, a selected gate",
+        "opens twice a revolution and a seized head can be certified.",
+        f"A level: {links[('IDX_SEL_A', 'ENCODER_A')]} = HIGH, {links[('IDX_SEL_A', 'ENCODER_A_N')]} = LOW. "
+        f"B level: {links[('IDX_SEL_B', 'ENCODER_B')]} = HIGH, {links[('IDX_SEL_B', 'ENCODER_B_N')]} = LOW.",
+        "FIT EXACTLY ONE LINK PER INPUT: two tie an output to +5V or to its own inverse.",
+    ], x, y0 + 5 * GATE_DY + SAT_DY)
+    refs["index_gate_u"] = u
+    refs["index_gate_links_r"] = links
 
 
 if __name__ == "__main__":

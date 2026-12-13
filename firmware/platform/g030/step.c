@@ -7,7 +7,7 @@
  * prescaler, ETPS 00; rising edges, ETP 0; ECE 1; CEN 1). TIM3 is the only timer on this part
  * with a slave-mode controller and an ETR on a free pin (hardware/part-selection.md Sec.10.3).
  * The counter can take ETR at most at a quarter of TIMxCLK, 4 MHz here (Sec.16.3.3), against a
- * step clock of 1 kHz.
+ * step clock of 675 Hz.
  *
  * Task 4 review 1, H-3: the counter starts from CNT = 0, counts up over the whole 16 bits (ARR
  * 0xFFFF, PSC 0), and is never re-zeroed or written again: the core reads its 16-bit count each
