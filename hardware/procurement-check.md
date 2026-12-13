@@ -514,3 +514,19 @@ The pump, its motor and encoder, the dose time and the drive changed. Reasons an
   XHP-4, the encoder's five into PHR-5. The other three encoder leads are insulated.
 - **Priced today: €440.68**, from €424.37: €437.49 for Part 1 as first reported, and €3.19 for fix round 1
   (design-review, "Changes since sign-off, Step 9n Part 1"). Fix round 1's US$ figures were not read; € only.
+
+## 9. Step 9n Part 1b (GL) and the owner's answers (2026-12-13)
+
+GL adds no BOM line: `U203` joins the `SN74HC74DR` line (9 → 10), `C206` the 100 nF line, `C207` the 1 nF C0G
+line and `R212` the 10 kΩ line, each by the MPN already there (`part-selection.md` §18.7). +€0.27 in passives,
+**to €440.95**, and one more `SN74HC74DR` at US$0.42 (Newark, at 10), priced outside the € total as the other
+nine are.
+
+- **`SN74HC74DR` stock, 2026-12-13:** Newark 33AH4877 **442** (847 on 2026-12-08, §2), DigiKey **0** (26-week
+  lead). **Ten per board.**
+- **Supply, the owner's answer of 2026-12-13:** the `SN74HC74DR` is left to **PCBWay turnkey under NO
+  SUBSTITUTION**; a shortage, or any substitute PCBWay proposes, goes back to him. For this line that replaces
+  §2's "consign" and §2.1's plan to send the nine to PCBWay from Farnell/Newark.
+- **Cost, accepted by the owner on 2026-12-13:** +€3.19 (Step 9n fix round 1: encoder ESD, filters and shunt
+  headers) and +€0.27 (GL's passives), a total of €440.95 plus the extra `SN74HC74DR`
+  (`design-review.md`, "Owner's answers since the sign-off").

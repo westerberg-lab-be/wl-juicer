@@ -1965,11 +1965,15 @@ amendment does not remove is the commissioning dependence the rule was also abou
 and L — through its RC, `U7` and `U201` — reaches one more place: the index latch U33's `D`,
 through `IDX_HONOUR`. There too it can only **add** refusals: L set withholds an honour from a
 crossing the board would otherwise have honoured, and L clear changes nothing, so the level
-cannot hold a check off, enable a fall or clear a fault. The walk now ends at the samplers'
-arming inputs and U33's `D`, must pass through L's preset and GL's resistor to get there, and a
-new negative control moves `L_N_D` onto the stall latch's reset and shows the walk refuses it.
-**This amendment is the owner's to confirm** (the first was Jake's ruling of 2026-11-07); it
-follows from placing GL, which the spec recorded as needing it.
+cannot hold a check off, enable a fall or clear a fault. **Allowed by the owner on 2026-12-13**
+(the first amendment was his ruling of 2026-11-07): `ENCODER_Z`'s level may reach U33's `D`
+**only through `U203`'s presets and GL's RC (`R212`/`C207`)**, where it can only withhold an
+honour. The walk now ends at the samplers' arming inputs and U33's `D`, and a second walk
+enforces the path (Step 9n Part 1b fix round 1): walked again with `U203`'s two `~SD` pins as
+terminals, and again with `R212` as one, it must no longer reach U33's `D`. Its negative
+controls move `L_N_D` onto the stall latch's reset, and feed `ENC_Z_N` (past L and its RC) and
+`L_N` (through L but past its RC) into the spare input of `HONOUR_EN`'s AND3, and the walk
+refuses all three.
 Through Task 9c's first build the stall latch's reset was `NOR(Z, POR)` — held asserted for
 as long as `Z` was HIGH — while this very section told the builder to put the index window
 *on* the rotor's rest angle, which leaves `Z` HIGH at rest. On a correctly commissioned
@@ -3890,6 +3894,10 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 > (PRE/CLR → Q 69 ns, CLK → Q 50, tW 30 ns) lie outside the timed model's envelope, and TI's
 > `CD74HC74` needs th = 3 ns, the hold the part was fixed to avoid. The schematic's symbols
 > carry the value `74HC74` only, as every other part's do; the MPN is the BOM's.
+> **Since Step 9n Part 1b there are ten** (GL's `U203`). **Supply, the owner's answer of 2026-12-13:** the
+> `SN74HC74DR` is left to PCBWay turnkey under NO SUBSTITUTION; a shortage, or any substitute PCBWay
+> proposes, goes back to him. Stock that day: Newark 442, DigiKey 0; ten per board
+> (`hardware/procurement-check.md` §9).
 
 > **Task 11 (BOM lock, 2026-12-08): the reconciliation, presented for the signer and not
 > absorbed.** The full figures are in `hardware/procurement-check.md` §5. The BOM is
@@ -3936,6 +3944,9 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 > (design-review, "Changes since sign-off"), and with Step 9n fix round 1's select headers and encoder input
 > protection (three shunts, two headers, a CD74HC14M96, two TPD2E1B06, three 1 kΩ, four capacitors) by €3.19 more,
 > **to €440.68**. The base build is then at least about €614–709, excluding VAT and Boxer's shipping.
+> Step 9n Part 1b's GL adds €0.27 of passives, **to €440.95**, and one more `SN74HC74DR` (US$0.42, priced
+> outside the € total as the other nine are). **The owner accepted the cost on 2026-12-13**: +€3.19 (encoder
+> ESD, filters and shunt headers) and +€0.27 (GL's passives), a total of €440.95 plus the extra `SN74HC74DR`.
 
 **The air sensor is the single largest and least certain line** — and the only unquoted one.
 Decision 14 makes that a schedule problem rather than a budget gate: the base build stands

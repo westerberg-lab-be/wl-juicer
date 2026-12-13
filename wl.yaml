@@ -189,12 +189,13 @@ status:
     to 4 once the width has been measured on the first board. The new drive bench
     (hardware/spice/phase_drive.py) found that the accepted pass devices and op-amp could not reach
     the set current with either motor; they are now IRL510PBF and MCP6002T-I/SN. The BOM is 127
-    lines, 97 assembled, 357 parts; the net change is EUR 16.31 and now includes the pump head. He has not yet accepted it
-    (hardware/juicer/design-review.md, "Changes since sign-off, Step 9n Part 1").
+    lines, 97 assembled, 357 parts; the net change is EUR 16.31 and now includes the pump head. He accepted it on 2026-12-13
+    (hardware/juicer/design-review.md, "Owner's answers since the sign-off").
     Step 9n Part 1b (2026-12-13) placed GL (U203, R212, C207, C206; spare gates of U7 and U201)
-    and amended C1 a second time, which the owner has yet to confirm; the BOM's 74HC74, 10k,
+    and amended C1 a second time, which the owner allowed on 2026-12-13; the BOM's 74HC74, 10k,
     1 nF and 100 nF lines each gain one part: 127 lines, 97 assembled, 361 parts, and a net
-    change since sign-off of EUR 16.58.
+    change since sign-off of EUR 16.58, accepted (total EUR 440.95 plus the extra SN74HC74DR,
+    which PCBWay sources turnkey under NO SUBSTITUTION).
     The outline is still the provisional 185 x 140 mm. Not routed, nothing
     ordered, nothing built.
   next: >-
