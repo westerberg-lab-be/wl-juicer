@@ -739,8 +739,8 @@ def _place_annotations(sch):
     """Stage 5: on-sheet documentation -- the brief's own explicit demand ("Annotate the
     derivation on the sheet", repeated for the slew rate, the R_fb finding, the dissipation
     numbers, and the linear-vs-chopper rationale verbatim). Every number quoted here is
-    reconciled against this task's own SPICE re-run (hardware/spice/current_source_loop.cir,
-    hardware/part-selection.md Sec.6.1) and against the actually-placed component values
+    reconciled against this task's own SPICE re-run (hardware/spice/phase_drive.py,
+    hardware/part-selection.md Sec.18.2) and against the actually-placed component values
     above, not carried over from the spec unchecked.
     """
     note_block(sch, [

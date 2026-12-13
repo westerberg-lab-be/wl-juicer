@@ -1,45 +1,57 @@
-# Bench test: can the Boxer 9QX give our dose?
+# First board: does the Boxer 9QX give our dose?
 
-The owner decided on 2026-12-12 to buy one Boxer 9QX and test it before it replaces the motor
-this design is drawn around (design-review BL-04). The enclosure is held until this test passes,
-because the pump sets how much room the box needs.
+**This is a bring-up check, not a purchase gate.** The owner decided on 2026-12-13 that there is no
+bench test before the board: the first assembled board tests the pump (Step 9n). An earlier
+version of this file was that bench test.
 
-**The question.** A dose is one revolution in 200 ms, 200 full steps at 1000 steps/s, starting
-from rest with no ramp (spec §4.2). Does the pump do that at 6.4 V and 0.67 A without losing a
-step?
+**The question.** A dose is one revolution in 296.3 ms: 200 full steps at 675 steps/s, from rest,
+with no ramp (spec §4.2). Does the pump do that at 6.4 V and 0.68 A without losing a step?
 
-**Why it is in doubt.** Boxer states 50 µL per revolution at 1.0 mm bore, but no torque. Its data
-sheet (D9032.003) says to start "at slow to medium speed (less than 300 rpm) to avoid stalling".
-Our dose is 300 rpm from the first step. No pump head's load has ever been measured for this
-project (spec §14).
+**What is known.**
+- Boxer says to start below 300 rpm (D9032.003 p.4). Our dose is 202.5 rpm.
+- Boxer states no torque for the motor, and none for the pump head's load. Neither has been measured for this project (spec §14).
+- Simulation gives the motor 81 % of its set current on average at 6.4 V, and 75 % with the slowest coil Boxer's tolerance allows (spec §5.1).
 
-## What to order
+Spec §12 has the pass limits and controls. This file has the order of work, and what to do if the
+pump fails.
 
-Prices are Boxer's, excluding VAT, read 2026-12-12. Order from boxerpumps.com.
+## On the board
 
-| Part | Number | Price |
-|---|---|---|
-| 9QX pump, 4 rollers, stepper motor and encoder | **9802.740** | €180.99 |
-| Innovaprene tube, 1.0 mm bore, 1 m | 81010.601 | €4.94 |
-| Pharm-a-line tube, 1.0 mm bore, 1 m | 9000.535 | €19.07 |
-| Shipping to Belgium | | €11.60 |
-| **Total** | | **€216.60** |
+Supply `VBAT` at 6.4 V from a bench supply. **Switch it off before touching the motor's plug.**
 
-Check the part number on the order. 9800.740 is the same pump without the encoder, and 9802.730
-and 9802.760 have 3 and 6 rollers, which change the volume per turn.
+**Mark the rotor.** Put a fine line on the rotor and one on the body, lined up at rest. A stepper
+that slips lands 4 full steps away, 7.2°, or a multiple of that. After any whole number of doses
+the lines must meet again. The witness should say the same; if the two disagree, the fault is in the
+witness circuit, and that matters more than the pump.
 
-Also needed, if the lab does not have them:
-- a bench supply that gives 6.4 V at 2 A;
-- a stepper driver that works at 6.4 V. The Pololu DRV8834 carrier (2134, US$9.95) takes
-  2.5–10.8 V. Many common drivers need 8 V or more and will not do;
-- a 100 µF capacitor, 16 V or more, across the driver's motor supply;
-- a Raspberry Pi Pico running MicroPython, with `bench/pump_pulses.py` on it;
-- a multimeter, a 0.01 g balance, a beaker of water and a bottle.
+| # | Do | Pass | Spec §12 row |
+|---|---|---|---|
+| 1 | Drive off, turn the rotor slowly by hand both ways through the index. Log `A`, `B` and `ENCODER_Z_RAW` | `Z` is one count wide, on `A`/`B` edges. If it is 2–4, move the index gate's links. Over 4, stop | "`Z`'s width and edges" |
+| 2 | `STEP_CLK` on a counter | 675.0 ± 0.1 Hz | "The step clock starts" |
+| 3 | Fit the tube, then `PRIME` | Water moves towards the spout, no stall reported | "The pump turns the right way" |
+| 4 | Leave the tube clamped overnight with the power off. Then one dose | Lines meet, dose reported. This is the hardest start the box sees | "The motor starts and keeps step" |
+| 5 | 1000 single doses, then 100 bursts of 15 | Lines meet, every dose reported | the same |
+| 6 | Lower VREF until doses fail | Record the current. The margin is 0.68 A over that | the same |
+| 7 | Weigh 100 doses, five times | Near 5.0 g each; note the spread | "Dose repeatability" |
+| 8 | Power off, bottle 30 cm above the outlet, one hour | No water at the outlet | — |
 
-## Wiring
+If Pharm-a-line tube is also bought, repeat 4 to 7 with it.
 
-**Switch the supply off before connecting or disconnecting the motor.** Doing it live can destroy
-the driver.
+## If doses are lost
+
+1. **Find out whether it is the pump or the board**, with the pump-alone check below.
+2. **More current.** Change `R84` from 470 Ω to 698 Ω (ERJ-3EKF6980V): 1.0 A, the motor's rating. The pass devices then
+   need the inside of the box at 34 °C or less (spec §5.1), so it is a diagnosis, not a finished fix.
+3. **A slower clock.** A 10.000 MHz crystal at `Y1` gives 610 steps/s and a 328 ms dose. This changes
+   the published dose time, the fault time and the longest dose (3 revolutions), which other lab
+   packages read. It is the owner's decision (spec §5.1).
+4. **A ramp** at the start of each dose changes the step circuit, so it is a new board.
+
+## The pump alone
+
+This runs the pump from a commercial driver, with the same steps at the same rate. If it passes here and fails on the board, the fault is in the board's drive. It needs a supply that gives 6.4 V at 2 A; a Raspberry Pi Pico with MicroPython and
+`bench/pump_pulses.py`; a 100 µF, 16 V capacitor across the driver's motor supply; and a stepper driver that works at
+6.4 V. The Pololu DRV8834 carrier (2134) takes 2.5–10.8 V; many common drivers need 8 V or more.
 
 | From | To |
 |---|---|
@@ -50,71 +62,15 @@ the driver.
 | Motor black and green | driver A1 and A2 |
 | Motor red and blue | driver B1 and B2 |
 
-If the pump turns the wrong way, swap black and green.
+In full-step mode each coil gets about 70 % of this driver's limit, and the limit is 2 × VREF. So
+for a coil current I, set **VREF = I ÷ 1.4**: 0.49 V gives 0.68 A, and 0.32 V gives 0.45 A.
 
-**Set the current.** In full-step mode each coil gets about 70 % of this driver's limit, and the
-limit is 2 × VREF. So for a coil current I, set **VREF = I ÷ 1.4**: 0.48 V gives 0.67 A, and
-0.32 V gives 0.45 A.
-
-**Mark the rotor.** Put a fine line on the rotor and one on the body, lined up at rest. A stepper
-that slips lands 4 full steps away, 7.2°, or a multiple of that. After any whole number of doses
-the lines must meet again. A miss means lost steps.
-
-## The test
-
-Fit a new Innovaprene tube, fill it with water with `run(10)`, and leave it clamped overnight with
-the power off. That is the hardest start the box will see.
-
-| # | Do | Pass |
-|---|---|---|
-| 1 | First dose after the night: `doses(1)` at 6.4 V, VREF 0.48 V | Lines meet |
-| 2 | `doses(100)`, ten times, checking the lines each time | Lines meet all ten times |
-| 3 | `doses(100)` again at lower current, VREF 0.43, 0.39, 0.35 and 0.32 V, and write down the first that slips | **No slip down to 0.32 V** (0.45 A), a margin of 1.5 |
-| 4 | Back at 0.48 V: `doses(100)` with the supply at 6.0 V | Lines meet |
-| 5 | `doses(100, reverse=True)` | Lines meet |
-| 6 | Weigh `doses(100, gap_ms=1000)` five times | Near 5.0 g each; note the spread |
-| 7 | Power off, bottle 30 cm above the outlet, one hour | No water at the outlet |
-| 8 | Fit Pharm-a-line and repeat 1 to 6 | As above |
-| 9 | On a scope: encoder powered at 3.3 V (red +, black GND), channels A (purple), B (yellow) and Z (blue), turning slowly both ways | Record how wide Z is against A, in quarter cycles, and the levels of A and B while Z is high |
-
-Measure the 6.4 V at the driver's pins while the pump is turning.
-
-**Step 3 is the one that matters most.** The bench driver is kinder than the box in two ways:
-- it holds full current between doses. The box holds half and needs up to 0.7 ms to return to full
-  as a dose starts (spec §12, "Hold transition");
-- it wastes less of the battery voltage than the box's linear drive does.
-
-The margin at 0.45 A is there to cover both. 1.5 is a judgement, not a calculated figure.
-
-**Step 9 decides something too.** The circuit that checks each dose was designed around an index
-pulse one count wide. Boxer does not state the width of this one.
-
-## If it fails
-
-1. Run steps 1 to 5 with `ms=300`, a 300 ms dose. That is the first fallback. It changes `T_fault`
-   from 400 to 500 ms, which other lab packages read, so it is a decision for the owner.
-2. Next is a higher current, up to Boxer's 1.0 A (VREF 0.71 V). It means more heat and a larger
-   heatsink, and it shortens battery life.
-3. Last is a ramp at the start of each dose, which changes the step circuit on the board.
-
-## If it passes
-
-The pump replaces NEMA11-13-01D-AMT112S, and this follows before the board is frozen:
-- the drive's current margin and the heatsinks, re-derived for a 2.7 Ω, 4.3 mH motor;
-- the dose-checking circuit, re-run at 200 pulses per turn with the measured Z width;
-- the encoder connector and cable, for Boxer's 8-pin plug;
-- the parts list, the cost and the spec;
-- the enclosure, then the board outline.
-
-## Tube material
-
-The owner accepted Boxer's food-contact tubes on 2026-12-12 in place of the Saint-Gobain Pharmed
-BPT named in the spec. Boxer lists Innovaprene as USP Class VI and FDA 21 CFR 177.2600. Boxer also
-states that its pumps are "not suitable for in-vivo applications" and leaves suitability to whoever
-builds the device.
+Run `doses(100)` ten times at 0.49 V, checking the lines each time, then again at 0.43, 0.39, 0.35 and
+0.32 V. Write down the first that slips. This driver is kinder than the box: it holds full current
+between doses, and it wastes less of the battery voltage.
 
 ## Results
 
-| # | Date | Tube | Supply at driver | VREF | Result |
-|---|---|---|---|---|---|
-| | | | | | |
+| # | Date | Box | Tube | `VBAT` | Coil current | Result |
+|---|---|---|---|---|---|---|
+| | | | | | | |

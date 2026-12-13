@@ -355,7 +355,7 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
    1. **A persist while armed (M-6).** With a `WLJ_DEBUG=1` image, force a persist **while
       armed and mid-dose**, by crossing a 100-revolution boundary during a dose. On the analyser
       (PD0), record the gate-sample-to-next-gate-sample interval across it. It passes under
-      103 ms, and should be about 44 ms: kick-to-kick is bounded at **43.71 ms**
+      103 ms (a bound set when the shortest dose the decoder takes was 103 ms; it is 152.6 ms since Step 9n, so this is the stricter limit, kept), and should be about 44 ms: kick-to-kick is bounded at **43.71 ms**
       (`test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window`), plus a read. Wherever
       the measured interval is written down, record beside it that it was measured on the
       `WLJ_DEBUG=1` image, whose read is slightly longer and whose timing the release bound does

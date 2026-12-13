@@ -1,13 +1,17 @@
-# wl-juicer board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix rounds 1 and 2, 2026-12-12 and 2026-12-13)
+# wl-juicer board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix rounds 1 and 2, 2026-12-12 and 2026-12-13; Step 9n Part 1, 2026-12-13)
 
 **Status: a draft placement for the owner to review and adjust.** It is not routed. No zone is
 filled, and the layout EMC pass has not been run.
 - Step 4 (routing) is the owner's.
 - Steps 5–6 come after routing.
 
+> **Step 9n is half done.** Part 1 (2026-12-13) changed the circuit: the pump, the 675 Hz clock, the
+> pass devices and their heatsinks, and an index gate. The parts are placed on this same outline. **Part 2 replaces
+> the outline** with 175 × 140 mm for the owner's enclosure, the Multicomp Pro HQ011EMS, and moves the BNCs.
+
 **What exists:**
 - **The board.** `hardware/juicer/juicer.kicad_pcb` is written by `hardware/gen/gen_juicer_pcb.py`
-  from the committed netlist (`juicer.net`) and the footprint libraries. It holds 347 parts, 5
+  from the committed netlist (`juicer.net`) and the footprint libraries. It holds 357 parts, 5
   holes and 3 fiducials, with no tracks except the two tie tracks of §6.1.
 - **The design rules.** `juicer.kicad_dru` carries PCBWay's 4-layer minimums (§9).
 - **The placement tests.** `tests/test_placement.py` checks every rule below that can be measured
@@ -40,14 +44,14 @@ panel edge below are provisional. They are taken from what the spec and part-sel
 | Feedthrough edge | **y = 0** (top): J1 and J3, which receive FL1/FL2 and FL3/FL4 |
 | Fluid bay | off the **left** edge (x < 0): pump and motor, ABD05 slot, outlet union |
 
-**Why this size.** The courtyards of the 347 parts, each grown by 0.25 mm a side, total about
+**Why this size.** The courtyards of the 347 parts of fix round 2, each grown by 0.25 mm a side, total about
 12,750 mm² (with the barrels outside the edge). The first try, 170 × 125 mm, could not hold the 47 logic packages in rows with
 routing channels between them; 185 × 140 mm can, at about half cover on that measure. The outline is
 not tight. A smaller enclosure can take a smaller board by closing up the logic grid (§4).
 
 **What to re-check once an enclosure is picked (BL-14):**
 1. **Inner floor.** The board plus the fluid bay on its left (about 65 mm for the pump with its
-   NEMA 11 motor and the ABD05 slot, drawn on Dwgs.User) has to fit. So does the cable bend
+   own motor and the ABD05 slot, drawn on Dwgs.User) has to fit. So does the cable bend
    room at J6, J7 and J8.
 2. **Panel wall.**
    - The board must be able to stand 0.5 mm from the wall's inner face, with the wall flat and
@@ -56,7 +60,7 @@ not tight. A smaller enclosure can take a smaller board by closing up the logic 
    - The BNC axis is 6.80 mm above the board. Check it against the wall's lip and the standoffs.
    - The panel also takes SW1, SW8 and SW9 (§6.8), which are not on the board.
 3. **Hole positions** against the enclosure's bosses, and the standoff height.
-4. **Lid clearance** over the tallest parts. These are the HS1/HS2 heatsinks with Q12/Q19
+4. **Lid clearance** over the tallest parts. These are the HS1/HS2 heatsinks (38.1 mm since Step 9n, 25.4 before) with Q12/Q19
    standing in them, the TO-220 bridges, and the VH/XH/PH headers. TP1/TP2
    and SW7 must stay reachable with the lid open (§6.7, §6.8).
 5. **Feedthrough wall.** The four 4400-093LF feedthroughs sit in the wall above J1 (x 85.6–94.4)
@@ -121,7 +125,7 @@ to "None" until it is chosen at order.
 then sits 0.19 mm from a solid reference. The 1.03 mm core would make a GND/power pair a poor
 capacitor anyway (kicad-happy's SU-003 concern). The rails (+5V, +3V3, VBAT, +5V_ABD) go as
 wide traces or local pours on F.Cu/B.Cu. No board signal is faster than the 74HC edges and the
-4.096 MHz crystal.
+11.0592 MHz crystal.
 
 **CK-001 was amended to fit this** (spec §7.5). It asked for the step clock on an inner layer, which
 would cut a plane. The step clock now runs on an outer layer over unbroken GND.
@@ -161,7 +165,7 @@ in that order of distance from the pump. Off-board parts are drawn on Dwgs.User:
 - **BT1/BT2** stand on the two S-7000F plates outside the enclosure, beyond the feedthrough
   wall. The plates are drawn above y = 0, with a label saying they are outside.
 - **FL1–FL4** sit in the feedthrough wall, directly above J1 and J3.
-- **The pump head with its NEMA 11 motor** is in the fluid bay, level with J7 and J6.
+- **The pump, with its own NEMA 14 motor (Step 9n)** is in the fluid bay, level with J7 and J6.
 - **The ABD05 slot** (35 × 35 × 30 mm, 2 × M4 on a 27 mm diagonal) is in the fluid bay, level
   with J8.
   - The first boards ship without the sensor (spec §6.4). A printed dummy block of the same
@@ -230,12 +234,12 @@ fail there (`test_negative_control[…]`; `test_every_check_has_a_negative_contr
 | **R15/R16 at the GATE pins** (M-5): copper ≤ 3 mm | R15 (104.9, 22.8), R16 (136.9, 22.8) | **1.47 mm** each | `pack_nodes` |
 | **Kelvin VIN/SENSE** (4414fc pp.7–8, M-6): placement's share — VIN (pin 7) ≤ 3 mm from its FET's drain, SENSE (pin 6) ≤ 3 mm from its source | U4 under Q2, U5 under Q5 | U4.7 → Q2 drain 1.43, U4.6 → Q2 source 1.91; U5 the same | `kelvin_placement` |
 | **D2/D3's GND pad** ≤ 10 mm from its header's GND pin (the surge's return) | D2 to J1, D3 to J3 | **9.42 mm** each; F2 and F3 stand between (§6.5) | `surge_return_to_the_header` |
-| **CK-002:** STEP_CLK, GATED_STEP and STEP each < 100 mm. Before routing, the minimum spanning tree over a net's pads stands in for its length | U10, U21, U25, U26, U27, U34, U41, U50, U51; R59 at U34 (138.0, 71.4) | STEP_CLK **38.6**, GATED_STEP **39.6**, STEP **50.9 mm** (142.5, 69.8 and 180.9 in the first draft). The check also holds STEP to 60 mm | `step_clock` |
+| **CK-002:** STEP_CLK, GATED_STEP and STEP each < 100 mm. Before routing, the minimum spanning tree over a net's pads stands in for its length | U10, U21, U25, U26, U27, U34, U41, U50, U51; R59 at U34 (138.0, 84.4) | STEP_CLK **47.3**, GATED_STEP **30.9**, STEP **43.2 mm** (142.5, 69.8 and 180.9 in the first draft). The check also holds STEP to 60 mm | `step_clock` |
 | **CK-003:** every pad of those nets and of the oscillator ≥ 10 mm from either BNC | | | `step_clock` |
-| **The crystal at U10:** Y1, C33, C34, R24, R25 ≤ 8 mm from pins 10 and 11, each net ≤ 15 mm | Y1 (123.5, 62.4), right of U10 | OSC_IN 11.5, OSC_OUT 8.5, XTAL_MID 13.0 mm | `crystal_at_its_oscillator` |
+| **The crystal at U10:** Y1, C33, C34, R24, R25 ≤ 8 mm from pins 10 and 11, each net ≤ 15 mm | Y1 (123.5, 62.4), right of U10 | OSC_IN 11.5, OSC_OUT 7.1, XTAL_MID 13.2 mm | `crystal_at_its_oscillator` |
 | **Long runs brought in:** LDO3_IN ≤ 20 mm, each preset line DIP_BITn ≤ 70 mm, REWARD_IN_RAW ≤ 30 mm (100 kΩ pull-up, no capacitor, and it requests doses) | Q3, Q4 at U3; SW2, SW3 under the counters; U7 (157, 100.5) near U6 | LDO3_IN 12.0 mm (was 121), presets ≤ 51.0 mm (were 120–137), REWARD_IN_RAW **20.3 mm** (was 140 in fix round 1) | `long_runs` |
 | **Regulator output capacitors** C7, C12, C17 ≤ 5 mm from U1's, U2's and U3's OUT pins (TI SLVS720F §11.1 item 4; design-review BL-35). TI gives no distance; 5 mm is this draft's | C7 (141.5, 34.4), C12 (166.0, 41.3), C17 (16.9, 84.2) | 1.12, 4.38 and 1.12 mm; U1's tab keeps C12 from coming closer | `regulator_output_capacitors` |
-| **The board carries the netlist:** every part, value, footprint and pad net against `juicer.net`, without the generator | 347 parts | | `test_the_board_carries_the_netlist` |
+| **The board carries the netlist:** every part, value, footprint and pad net against `juicer.net`, without the generator | 357 parts | | `test_the_board_carries_the_netlist` |
 | Kelvin traces separate, carrying no load current | — | — | **recorded** (§7) |
 | **TP1/TP2** (Step 9j): side by side; no tall part within 8 mm; ≥ 25 mm from the BNCs and from U6/U9's cable side; R116 ≤ 5 mm from the MCU's pad | TP1 (73.25, 66.34), TP2 (79.25, 66.34), above U56; R116 at (76.25, 72.84) | 6.0 mm apart; 91.8 mm to the nearest BNC; R116 → U56 pad 38 **1.04 mm** | `test_points` |
 | **BL-25:** J7 and J8 ≥ 20 mm apart, both labelled, each label clear of every part | J7 (5.15, 49.75), J8 (2.95, 81.0); silkscreen "MOTOR J7", "ABD05 J8 (not motor)" | ≥ 20 mm (tested) | `motor_and_sensor_headers_apart` |
@@ -408,11 +412,14 @@ number. The cost is a longer HOLD trace to the motor corner.
 7. **Thermal vias** under Q1, Q2, Q5 (SiRA01DP PowerPAK) and under U1, U2, U3 (TPS7A4501 DDPAK
    tabs). kicad-happy flagged all six (TV-001).
 8. **U2's output capacitor.** C12 is 4.4 mm from U2's OUT pin, the longest of the three regulators. Keep its traces short and wide.
-9. **Crystal Y1** (4.096 MHz) and its 27 pF caps: a local GND pour under them (CK-004).
+9. **Crystal Y1** (11.0592 MHz) and its 27 pF caps: a local GND pour under them (CK-004).
 10. **The step clock** (CK-001 as amended): STEP_CLK, GATED_STEP and STEP on an outer layer, over
-    unbroken GND, with no plane cut under them. STEP has 49 mm to spare against CK-002 as a minimum
+    unbroken GND, with no plane cut under them. STEP has 57 mm to spare against CK-002 as a minimum
     tree. Route it as a chain through its pads, not as a star.
-11. **Silkscreen.** KiCad reports 292 overlaps: reference text over pads and other references.
+    **The index gate** (U201, Step 9n) stands at the latches it feeds, with its links R201–R203 and
+    R205–R207 round it. ENCODER_Z is a slow signal; keep it off STEP. A link must stay reachable
+    with an iron, because moving one is a step in spec §12.
+11. **Silkscreen.** KiCad reports 303 overlaps: reference text over pads and other references.
     These are library default positions; tidy them once parts stop moving.
 
 ---
@@ -423,7 +430,7 @@ number. The cost is a longer HOLD trace to the motor corner.
 |---|---|---|
 | BT1, BT2 (NP-F L-series 2S, port-less) | on two SWIT S-7000F plates, **outside** the enclosure, beyond the feedthrough wall | J1 (pack A), J3 (pack B), JST VH |
 | FL1–FL4 (CTS 4400-093LF, 10 nF, 10 A) | in the feedthrough wall, case bonded to it, one per pack conductor, directly above J1 and J3 | J1, J3 |
-| Pump head + NEMA 11 motor (NEMA11-13-01D-AMT112S) | fluid bay, left of the board, level with J7/J6; motor body bonded to the enclosure (spec §7.2) | J7 (motor, XH-4), J6 (encoder) |
+| Boxer 9QX 9802.740, the pump with its own motor and encoder (Step 9n) | fluid bay, left of the board, level with J7/J6; motor body bonded to the enclosure (spec §7.2) | J7 (motor, XH-4), J6 (encoder) |
 | ABD05 (deferred; dummy block on the first boards) | fluid bay, level with J8; 35 × 35 × 30 mm, 2 × M4 on 27 mm | J8 (XH-5, keyed) |
 | Stainless outlet union | at the panel wall, at the fluid bay's lower corner, bonded to the wall (assumed wall; §4) | — |
 
@@ -431,12 +438,12 @@ number. The cost is a longer HOLD trace to the motor corner.
 
 ## 9. Checks run on this draft
 
-The DRC figures are for fix round 2 (2026-12-13). The kicad-happy runs below them are the first
+The DRC figures are for Step 9n Part 1 (2026-12-13). The kicad-happy runs below them are the first
 draft's and were not repeated: nothing is routed yet, and Step 5 repeats them.
 
 - **KiCad DRC** (`kicad-cli pcb drc --schematic-parity --severity-all`, KiCad 10):
   - **0 rule violations of error severity.**
-  - **294 warnings, all silkscreen:** 173 silk over copper, 119 silk overlap, and 2 silk past
+  - **305 warnings, all silkscreen:** 186 silk over copper, 117 silk overlap, and 2 silk past
     the edge, which are J12's barrel outline, by design.
   - **499 unconnected items:** the board is unrouted. KiCad gives these error severity, so
     `--exit-code-violations` fails until Step 4 is done.

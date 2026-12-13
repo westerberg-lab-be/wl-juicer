@@ -63,7 +63,7 @@ PASS = {"IRL510PBF": dict(vto=1.885, kp=2.4, vth_max=2.0, vgs={0.68: 2.6, 1.0: 2
         "IRF510PBF": dict(vto=3.9, kp=1.5, vth_max=4.0, vgs={0.68: 4.85, 1.0: 5.0}, rth_jc=3.5,
                           cgs=170, cgd=40)}
 # Output high on a +5 V supply. The +5 V rail is taken at 4.75 V (ASSUMED 5 % low).
-#   MCP6002, Microchip DS20001733: VOH = VDD - 25 mV at 10 kohm, GBW 1 MHz typ.
+#   MCP6002, Microchip DS20001733L: VOH >= VDD - 25 mV (0.5 V input overdrive), GBW 1 MHz typ.
 #   LM2904, onsemi LM358/D Rev 36: VOH 3.3 V min, 3.5 V typ, at VCC 5 V, 2 kohm, 25 C.
 OP_AMP = {"MCP6002": dict(voh_min=4.75 - 0.025, voh_typ=4.95), "LM2904": dict(
     voh_min=3.3, voh_typ=3.5)}

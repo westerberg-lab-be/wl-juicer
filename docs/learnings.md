@@ -104,6 +104,18 @@ A fix proposed a battery qualification rule: a brand's own cut-off voltage must 
 No NP-F vendor publishes a cut-off, so the rule could never be applied. The margin was
 restated against the operating range the project already documents. Ruling R-L77.
 
+### An ideal part in a bench hides that part's own limit
+
+The current drive's SPICE bench proved the loop stable and was accepted with the BOM. Its op-amp
+had no output limit, and the bridge switch above the pass device was left out. With both in, the op-amp could
+not turn the pass device on: 1.57 V short at the set current, for the motor the board was designed around as well
+as its replacement. It was found by asking a new question of the old parts, because the motor had changed (Step 9n,
+2026-12-13; `hardware/spice/phase_drive.py`).
+
+**Lesson:** before accepting a bench, list what each ideal element leaves out, and check the circuit's
+DC operating point against every part's stated limits. A stability result says nothing about
+whether the circuit reaches its operating point.
+
 ## Parts and datasheets
 
 ### Swapping a part leaves every figure that depended on it stale
