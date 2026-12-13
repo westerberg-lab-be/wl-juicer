@@ -545,14 +545,29 @@ sign-off, Step 9n Part 2". All prices excluding VAT, at 1, read-only on 2026-12-
 | Enclosure | Multicomp Pro **HQ011EMS** | Farnell 1857172 | 36 in stock, **€54.57** (€48.47 at 3+) | not asked |
 | ~~Lid gasket~~ | ~~Parker Chomerics 77-12-3648-02400~~ | ~~DigiKey~~ | **removed**: 3.81 mm wide, it fits no groove of this box (2.8 mm); the box's own shielded gasket is the seal (design-review BL-14) | — |
 
-- **The BNC's nut and lock washer come with it:** items 5 and 4 of the drawing's parts list; DigiKey's listing
-  pictures them ("Bulkhead – Front Side Nut"). No line.
+- **The BNC's nut and lock washer should come with it:** they are items 5 and 4 of the maker's drawing's parts
+  list. (DigiKey's "Bulkhead – Front Side Nut" is its Mounting Type field, not a list of what ships.) No line;
+  **check on receipt**, and a 1/2-28 UNEF hex nut (14 mm across flats) and lock washer are needed if they are missing.
 - **The BNC has one listed source, 496 in stock.** Two per board, ten for five boards if all are built. Check it
   on the day of the order. The DigiKey API returned US-site prices for this part; the € figure is the one read
   from DigiKey's Belgian site the same day, consistent with the day's rate.
+- **The board's mounting stack is not on the BOM** (fix round 1, review M-1). The board assumes a 2 mm plate on the
+  posts and 6 mm standoffs (floorplan.md §1, heights), but the mounting is the owner's choice (floorplan.md §1.2,
+  Task 14). Unpriced lines, all **[A]**, until it is chosen:
+
+  | Item | For | Qty [A] | Indicative, read-only 2026-12-13 |
+  |---|---|---|---|
+  | Chassis plate, aluminium, 2 mm, about 240 × 145 mm, drilled to the ten floor posts and the six board holes | options A and C | 1 | not priced (cut to order) [A] |
+  | Hex standoff, M3, 6 mm, female-female, aluminium | option A | 6 | Keystone 24431, DigiKey 36-24431-ND, €0.56 |
+  | Hex standoff, M3, 8 mm, for option B (8 + 8 + 1.61 = 17.61) | option B | 6 | Keystone 24432, DigiKey 36-24432-ND, €0.61 |
+  | Pan-head screw M3.5, about × 8 [A], plate to the floor posts | option A | 10 | [A]; for scale, DigiKey lists Essentra's M3.5 × 16 (50M035060P016) at €0.14 |
+  | Pan-head screw M3 × 6, board and plate to the standoffs | options A, B | 12 | [A] |
+  | H5's fastener: a tapped M3 plate hole or a blind standoff (it stands over a corner post) | options A, C | 1 | [A] |
+  | M5 screws to the four corner posts | option C | 4 | [A] |
+
 - **The box's lid screws** (six M4 × 20 in external ears) come with it. The enclosure shortlist's suggestion of
   knurled screws is not on the BOM.
-- **Priced today: €501.07**, from €440.95: the BNCs +€10.06, the box +€54.57, the gasket −€4.51. The BNC change is
+- **Priced today: €501.07 plus the extra SN74HC74DR**, from €440.95 plus the same: the BNCs +€10.06, the box +€54.57, the gasket −€4.51. The BNC change is
   the only part of it that touches the board's own cost; the box was always going to be bought and moves from
   §13's estimate (€35–55) into the priced total. **The base build is about €639–714** (€614–709 before):
   §13's enclosure estimate gives way to its price.

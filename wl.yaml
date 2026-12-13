@@ -199,17 +199,21 @@ status:
     Step 9n Part 2 (2026-12-13) fitted the board to the owner's enclosure, the Multicomp Pro
     HQ011EMS: 175 x 140 mm with a notch under each BNC flange, three of its six holes on the box's
     floor posts, every wall-derived figure provisional until he measures the box (floorplan.md
-    Sec.1.1, M1-M9). The BNCs are Cinch/Vitelec VBM511-1502, whose drawing prints the seat (BL-31
-    closed); the box's own shielded gasket replaces the Parker line (BL-14 closed). The placement
-    was re-run and is now frozen (hardware/juicer/placement-frozen.json; a test fails if a part
-    moves). DRC 0 rule errors and 0 parity, 499 unconnected. The priced BOM is EUR 501.07
-    (+60.12: BNCs +10.06, the box +54.57, the gasket -4.51), for the owner to accept.
+    Sec.1.1, M1-M10, all in hardware/juicer/enclosure.json). The BNCs are Cinch/Vitelec
+    VBM511-1502, whose drawing prints the seat (BL-31 closed); the box's own shielded gasket replaces
+    the Parker line (BL-14 closed on the choice; M9 verifies it). The placement was re-run and is now
+    frozen, side included (hardware/juicer/placement-frozen.json; a test fails if a part moves,
+    turns, flips or goes); the generator refuses to overwrite hand routing. The six holes are
+    slots for +-0.6 mm of float and the board's corner is R3 (fix round 1). DRC 0 rule errors and
+    0 parity, 499 unconnected. The priced BOM is EUR 501.07 plus the extra SN74HC74DR (+60.12:
+    BNCs +10.06, the box +54.57, the gasket -4.51), for the owner to accept.
     Not routed, nothing ordered, nothing built.
   next: >-
     The owner accepts or changes Step 9n Part 2's cost, measures his box (floorplan.md Sec.1.1)
-    and settles the mounting (plate on the posts, or standoffs through the floor); a changed figure
-    goes into ENCLOSURE in gen_juicer_pcb.py and the placement is re-frozen. He reviews and adjusts
-    the frozen placement. Then routing (Task 12 Step 4, the owner's), the
+    and settles the mounting (floorplan.md Sec.1.2); a changed figure goes into
+    hardware/juicer/enclosure.json and gen_juicer_pcb.py --apply-box moves the panel row, notches
+    and holes. He reviews and adjusts the frozen placement in KiCad and takes it in with
+    --freeze-from-board, before routing. Then routing (Task 12 Step 4, the owner's), the
     routed-board checks (Steps 5-6), then the PCBWay quote and order,
     with any substitute or unworkable lead time PCBWay proposes, R10's among them, going back
     to the owner;

@@ -1683,8 +1683,9 @@ not change (floorplan.md §6.1 re-measures them). `tests/test_footprint.py` hold
 board stops behind it: a 17.0 × 1.5 mm notch under each BNC, the edge 6.42 mm in front of the centre pin,
 0.5 mm short of the flange's worst-case rear face (6.92) and 2.0 mm from the wall (floorplan.md §2).
 
-**The nut and washer come with the part.** They are items 4 and 5 of the drawing's own parts list, and
-DigiKey's listing pictures the jack with them ("Bulkhead – Front Side Nut"). No BOM line.
+**The nut and washer should come with the part.** They are items 4 and 5 of the drawing's own parts list.
+(DigiKey's "Bulkhead – Front Side Nut" is its Mounting Type field, not a statement of what ships: review M-6.)
+No BOM line; **check on receipt.**
 
 **Rejected, kept for the record.** The Amphenol RF 112487 (shoulder not dimensioned; its land, its BOM line
 and BL-31's open wording are retired) and the Amphenol RF 112412 (its housing is "PBT +15% glass fiber",
