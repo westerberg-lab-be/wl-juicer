@@ -1510,7 +1510,7 @@ def _is_passive_part(graph, ref):
                for p in graph.comp_pins[ref])
 
 
-def index_level_reads(graph):
+def index_level_reads(graph, stops=()):
     """Every way `ENCODER_Z`'s LEVEL, as opposed to its rising edge, can propagate through
     the placed netlist. Returns (edge_reads, direct_level_reads, endpoints, path):
       * edge_reads -- the 74HC74 CLOCK pins `ENCODER_Z` drives directly. An edge-triggered
@@ -1535,7 +1535,11 @@ def index_level_reads(graph):
     ends on GND. A passive part with more pins is a connector, whose pins are separate
     conductors: on `ENCODER_Z` itself it is the cable the level comes from, and anywhere
     else on a level path it is a level leaving the board, and is recorded as an
-    endpoint."""
+    endpoint.
+    `stops` (Step 9n Part 1b fix round 1, the review's M-2) are TERMINALS: input pins the walk
+    does not enter, and passive parts (by ref) it does not cross. Walking with GL's own parts
+    as terminals asks whether the level can reach a pin WITHOUT going through them."""
+    stops = set(stops)
     arming = set(level_endpoints_allowed(graph))
     clocks = {DFF[u]["C"] for u in DFF}
     edge_reads, direct, endpoints, path = set(), set(), set(), set()
@@ -1546,6 +1550,8 @@ def index_level_reads(graph):
                    if not _is_passive_part(graph, r) and graph.pin_type[(r, p)] == "input"]
         passives = [(r, p) for r, p in graph.net_pins[net] if _is_passive_part(graph, r)]
         for ref, pin in passives:
+            if ref in stops:
+                continue
             others = [q for q in graph.comp_pins[ref] if q != pin]
             if len(others) != 1:
                 if net != "ENCODER_Z":
@@ -1560,6 +1566,8 @@ def index_level_reads(graph):
         if not readers and not passives:
             endpoints.add(("net", net))
         for ref, pin in readers:
+            if (ref, pin) in stops:
+                continue
             part = graph.lib_id[ref].split(":", 1)[1]
             if net == "ENCODER_Z" and part == "74HC74" and pin in clocks:
                 edge_reads.add((ref, pin))
@@ -1594,10 +1602,27 @@ def level_endpoints_allowed(graph):
     for net, hold in SAMPLER_HOLD.items():
         ref, m = dff_unit(graph, net)
         out.append((ref, m[hold]))
-    if "L_N" in graph.net_pins:
+    if gl_level_terminals(graph):
         ref, m = dff_unit(graph, "IDX_TICK")
         out.append((ref, m["D"]))
     return out
+
+
+def gl_level_terminals(graph):
+    """GL's parts that every level path from `ENCODER_Z` to the index latch's D must cross (the
+    C1 second amendment, spec Sec.6.1): L's two asynchronous-set inputs (U203 ~SD, on
+    `ENC_Z_N`) and the RC's resistor (R212, the one resistor on GL's RC node). Returns
+    (the ~SD pins, the resistor's ref), or None on a board without L."""
+    if "L_R_N" not in graph.net_pins or "L_F_N" not in graph.net_pins:
+        return None
+    sd = []
+    for q in ("L_R_N", "L_F_N"):
+        ref, m = dff_unit(graph, q)
+        sd.append((ref, m["S"]))
+    rs = [r for r, _p in graph.net_pins.get(GL_RC_NODE, ())
+          if graph.lib_id[r] == "Device:R"]
+    assert len(rs) == 1, f"GL's RC node {GL_RC_NODE} carries resistors {rs}, not one"
+    return sd, rs[0]
 
 
 def check_the_index_level_reaches_only_the_samplers_arming(graph):
@@ -1627,6 +1652,18 @@ def check_the_index_level_reaches_only_the_samplers_arming(graph):
         f"which is what C1 was -- so the amended rule forbids it. Level paths walked: "
         f"{sorted(path)}"
     )
+    # THE SECOND AMENDMENT'S SCOPE (Step 9n Part 1b fix round 1, the review's M-2): the level
+    # may reach the index latch's D only THROUGH L's preset and GL's resistor. Walk again with
+    # each as a terminal; the latch's D must then be out of reach.
+    terminals = gl_level_terminals(graph)
+    if terminals:
+        sd, r_gl = terminals
+        tick_ref, tm = dff_unit(graph, "IDX_TICK")
+        for what, stop in (("L's preset (U203 ~SD)", sd), (f"GL's resistor ({r_gl})", [r_gl])):
+            _e, _d, ends, _p = index_level_reads(graph, stops=stop)
+            assert (tick_ref, tm["D"]) not in ends, (
+                f"ENCODER_Z's LEVEL reaches the index latch's D by a path that does not pass "
+                f"through {what}; the second amendment admits it only through L and its RC")
 
 
 def test_nothing_reads_the_index_as_a_level_except_the_samplers_arming(graph):
@@ -1691,7 +1728,10 @@ def test_negative_control_the_index_level_walk_refuses_c1_rebuilt_through_the_in
         bring a cable signal to a gate. Until the walk crossed passive parts it PASSED this.
       * A second direct level read on the cable: NEAR's stage 1 D moved onto `ENCODER_Z`
         (as W, the version Jake did not choose, had it). The walk refuses it on that pin
-        (review 1, M4)."""
+        (review 1, M4).
+      * GL's level on the stall latch, and Z's level fed to the index latch's D past L's
+        preset or past GL's resistor (Step 9n Part 1b and its fix round 1): the second
+        walk, with those parts as terminals, refuses both bypasses."""
     stall_ref, m = dff_unit(graph, "STALL")
     c1 = rewired(graph, {(stall_ref, m["R"]): "ENC_Z_N"})
     with pytest.raises(AssertionError, match="LEVEL reaches"):
@@ -1720,6 +1760,26 @@ def test_negative_control_the_index_level_walk_refuses_c1_rebuilt_through_the_in
     gl_c1 = rewired(graph, {(stall_ref, m["R"]): "L_N_D"})
     with pytest.raises(AssertionError, match="LEVEL reaches"):
         check_the_index_level_reaches_only_the_samplers_arming(gl_c1)
+    # BYPASSES OF GL's OWN PARTS (Step 9n Part 1b fix round 1, the review's M-2). The spare
+    # input of HONOUR_EN's AND3 (U201 unit 3, on +5V) moved onto `ENC_Z_N`, so Z's level reaches
+    # the index latch's D past L and its RC; and moved onto `L_N`, so it arrives through L but
+    # past the RC. Every net keeps its readers, so nothing dangles and the first walk ends where
+    # it always did (the review's probes on U7.11 or U201.10 were caught only by a dangling net);
+    # the second walk, with L's preset or GL's resistor as a terminal, still reaches the latch.
+    h_ref, h_pin = [(r, p) for r, p in graph.net_pins["HONOUR_EN"]
+                    if graph.pin_type[(r, p)] == "output"][0]
+    spare = [p for p in graph.comp_pins[h_ref]
+             if graph.pin_unit[(h_ref, p)] == graph.pin_unit[(h_ref, h_pin)]
+             and graph.pin_type[(h_ref, p)] == "input" and graph.pin_net[(h_ref, p)] == "+5V"]
+    assert len(spare) == 1, f"HONOUR_EN's gate {h_ref} has spare inputs {spare}, not one"
+    for net, what in (("ENC_Z_N", "L's preset"), ("L_N", "GL's resistor")):
+        bypass = rewired(graph, {(h_ref, spare[0]): net})
+        _e, _d, ends, _p = index_level_reads(bypass)
+        assert ends == set(level_endpoints_allowed(bypass)), (
+            f"the bypass onto {net} changed the first walk's endpoints ({sorted(ends)}), so "
+            f"it does not test the second walk")
+        with pytest.raises(AssertionError, match=f"does not pass through {what}"):
+            check_the_index_level_reaches_only_the_samplers_arming(bypass)
 
 
 def test_the_park_latch_gates_the_prime_step_bypass(graph):
@@ -1903,6 +1963,44 @@ def test_negative_control_gl_check_refuses_a_locked_or_ungated_l(graph):
         check_gl(locked)
     with pytest.raises(AssertionError, match="IDX_HONOUR"):
         check_gl(without_gl(graph))
+
+
+GL_HEALTHY_POINTS = ((ALIGNED_ON, 0.5), (ALIGNED_BEFORE, 2.5), (ALIGNED_ON, 2.5))
+
+
+def gl_healthy_pairs(board):
+    """At each of `GL_HEALTHY_POINTS`: the session's PRIME, then a dose of N = 1 and one of
+    N = 2 -- whether both certify."""
+    out = []
+    for idx_start, rest_offset in GL_HEALTHY_POINTS:
+        bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset)
+        bench.idle(50)
+        r1 = bench.dose(1, idle_tail=60)[1] is not None
+        bench.idle(50)
+        out.append(r1 and bench.dose(2, idle_tail=60)[1] is not None)
+    return out
+
+
+def test_negative_control_gl_without_its_rc_refuses_healthy_doses_in_the_zero_delay_model(graph):
+    """THE ZERO-DELAY CONTROL FOR GL's RC (Step 9n Part 1b fix round 1, the review's M-6). The
+    zero-delay model has no gate delays, so the only thing that keeps L's set off the index
+    latch on a healthy crossing is the RC node, which follows its source at the END of the tick
+    (`Sim._rc_follow`). With U7's Schmitt input moved from L_RC to L_N -- the RC bypassed --
+    L reaches U33's D in the same tick as the Z rise that clocks it, and every healthy pair is
+    refused; on the placed board every one certifies. If `find_rc_nodes` stopped finding the
+    node, or the follower were removed, this test fails by name rather than as a scatter of
+    healthy-dose failures. The timed control is
+    `test_negative_control_gl_without_its_rc_loses_healthy_doses_to_the_race`."""
+    assert gl_healthy_pairs(graph) == [True] * len(GL_HEALTHY_POINTS), (
+        "the placed board refused a healthy pair, so the control below would prove nothing")
+    reader = [(r, p) for r, p in graph.net_pins[GL_RC_NODE] if graph.pin_type[(r, p)] == "input"]
+    assert len(reader) == 1, f"{GL_RC_NODE}'s readers are {reader}, not U7's input alone"
+    no_rc = rewired(graph, {reader[0]: "L_N"})
+    assert not find_rc_nodes(no_rc, Sim(no_rc).part), "the RC node survived the bypass"
+    got = gl_healthy_pairs(no_rc)
+    assert got == [False] * len(GL_HEALTHY_POINTS), (
+        f"without its RC GL still certified healthy pairs {got} in the zero-delay model, so the "
+        "model's RC node is not what keeps L off the index latch")
 
 
 def test_a_crossing_below_the_floor_is_neither_a_revolution_mark_nor_ignored(graph):
@@ -4462,41 +4560,127 @@ def test_near_s_power_up_state_is_safe_either_way(graph, seed):
         globals()["Sim"] = saved
 
 
-class LSeededSim(Sim):
-    """`Sim` with GL's two L stages (U203) powering up in a chosen state."""
-    l_seed = None
+def seed_l(bench, ref, seed):
+    """Put GL's L (`ref`, U203) into `seed` on a bench that has ALREADY POWERED UP, and let the
+    board settle (`Sim.tick()` with no input change: gates, clocks, then the RC node). L has no
+    defined power-up state, so this is the state it may hold when the harness's power-on is
+    over. Seeding it in `Sim`'s constructor instead, as Step 9n Part 1b first did, puts it
+    BEFORE the bench's power-on, whose first tick clocks stage 1 at rests where `B` is HIGH:
+    at ALIGNED_ON, rest 2.0, the four seeds left only two states of L (the Part 1b review,
+    I-2). Returns L's two stages as they stand afterwards."""
+    for unit, q in zip((1, 2), seed):
+        bench.sim.ff[(ref, unit)] = (q, not q)
+    bench.sim.tick()
+    return tuple(bench.sim.ff[(ref, u)][0] for u in (1, 2))
 
-    def __init__(self, graph):
-        super().__init__(graph)
-        if self.l_seed is not None:
-            ref, _m = dff_unit(graph, "L_R_N")
-            for unit, q in zip((1, 2), self.l_seed):
-                self.ff[(ref, unit)] = (q, not q)
-            self._settle()
+
+# Where the PRIME's park leaves the rotor decides whether L is still set when it stops: at
+# ALIGNED_ON, rest 2.0, the park ends in the window with L set; at ALIGNED_BEFORE, rest 2.0, its
+# last steps carry the rotor past a forward B edge of each polarity after Z falls, and L ends
+# clear. Either way the PRIME passed Z, which preset L, so the seed is gone.
+L_AFTER_THE_PRIME = ((ALIGNED_ON, 2.0, True), (ALIGNED_BEFORE, 2.0, False))
+
+
+def l_power_up_case(board, seed):
+    """What L's power-up state does on `board`, seeded `seed` after power-on (`seed_l`)."""
+    ref = dff_unit(board, "L_R_N")[0]
+    got = {}
+    # C207 starts discharged: before the RC node has followed anything, L_D reads HIGH (the
+    # refuse direction) whatever L holds.
+    sim = Sim(board)
+    for unit, q in zip((1, 2), seed):
+        sim.ff[(ref, unit)] = (q, not q)
+    sim._settle()
+    got["l_d_before_the_rc"] = sim.net["L_D"]
+    # ~SD is ENC_Z_N: released unless the rotor rests in Z, where it presets L.
+    bench = Bench(board, ALIGNED_ON, park=False, rest_offset=0.5)
+    got["in_z"] = (bench.sim.net["ENCODER_Z"], seed_l(bench, ref, seed))
+    # Outside Z the seed holds, and nothing is certified before a park: HOMED reads LOW.
+    got["refused"] = []
+    for b in (board, without_gl(board)):
+        bench = Bench(b, ALIGNED_ON, park=False, rest_offset=2.0)
+        held = seed_l(bench, ref, seed)
+        got["refused"].append((held, bench.sim.net["HOMED_N"], bench.dose(1)[1] is None))
+    # The session's PRIME passes Z, which presets L: L is set at every tick with Z HIGH, and
+    # afterwards the board is in the state it is in with no seed at all.
+    got["prime"] = []
+    for idx_start, rest_offset, _l_after in L_AFTER_THE_PRIME:
+        ref_bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset)
+        bench = Bench(board, idx_start, park=False, rest_offset=rest_offset)
+        seed_l(bench, ref, seed)
+        at_z, tick = [], bench.sim.tick
+
+        def watched(**inputs):
+            out = tick(**inputs)
+            if bench.sim.net["ENCODER_Z"]:
+                at_z.append(not bench.sim.net["L_N"])
+            return out
+        bench.sim.tick = watched
+        bench.prime(release_phase=0.37)
+        bench.sim.tick = tick
+        same = ((bench.sim.ff, bench.sim.ctr, bench.sim.net, bench.shaft)
+                == (ref_bench.sim.ff, ref_bench.sim.ctr, ref_bench.sim.net, ref_bench.shaft))
+        l_after = not bench.sim.net["L_N"]
+        bench.idle(50)
+        got["prime"].append((at_z, same, l_after, bench.dose(1, idle_tail=60)[1] is not None))
+    return got
 
 
 @pytest.mark.parametrize("seed", sorted(NEAR_SEEDS))
 def test_l_s_power_up_state_changes_nothing(graph, seed):
-    """L HAS NO POR EITHER (Step 9n Part 1b), AND ITS POWER-UP STATE IS INVISIBLE. With L
-    seeded in each of its four states: a dose before any PRIME is refused (HOMED reads LOW
-    until a park, whatever L holds); after the session's PRIME -- which passes `Z` and so sets
-    L by its preset whatever the seed was, and its park leaves the rotor at the window -- a
-    healthy dose certifies, and the approach from above is refused. (Swept wider in Step 9n Part 1b's design pass: every L
-    seed times every NEAR seed, zero-delay and typ, four scenarios, 16 points each: L's seed
-    changed no outcome, and every outcome matched the board without GL's.)"""
-    cls = type(f"LSeededSim{seed}", (LSeededSim,), {"l_seed": NEAR_SEEDS[seed]})
-    saved = globals()["Sim"]
-    globals()["Sim"] = cls
-    try:
-        bench = Bench(graph, ALIGNED_ON, park=False, rest_offset=2.0)
-        assert bench.dose(1)[1] is None, f"L {seed} at power-up: a dose before any PRIME"
-        bench = Bench(graph, ALIGNED_ON, release_phase=0.37, rest_offset=2.0)
-        assert bench.dose(1)[1] is not None, f"L {seed}: a healthy dose after the PRIME"
-        got = approach_from_above(graph, ALIGNED_BEFORE, 0.5, -0.125, "prime", rotor_lag=0)
-        assert got is not None and got[0].formed and got[1] is None, (
-            f"L {seed}: the approach from above after the PRIME")
-    finally:
-        globals()["Sim"] = saved
+    """L HAS NO DEFINED POWER-UP STATE (Step 9n Part 1b; the Part 1b review, I-2). The
+    SN74HC74 states none, U203 has no POR, and its ~SD (ENC_Z_N) is released unless the rotor
+    rests in Z. Nothing depends on it, and with L seeded AFTER power-on in each of its four
+    states this pins what is true for every one:
+      * C207 starts discharged, so L_D reads HIGH -- the refuse direction -- until the RC node
+        follows L (the clear time, at most 6.1 us), whatever L holds;
+      * resting in Z, the preset sets L whatever it held;
+      * resting outside Z the seed holds, and a dose before any park is refused, on this board
+        and on the board without GL alike: HOMED reads LOW until a park, so it is HOMED, not
+        L, that refuses it;
+      * the session's PRIME passes Z, which PRESETS L: L reads set at every tick of the PRIME
+        with Z HIGH, and when the PRIME ends the board -- every flip-flop, counter and net --
+        is in the state the same PRIME leaves with no seed at all. Whether L is still set
+        when the park stops depends on where it stops (`L_AFTER_THE_PRIME`: set at one
+        point, clear at the other), not on the seed; and a healthy dose then certifies.
+    `test_negative_control_l_without_its_preset_keeps_its_seed_through_the_prime` is the
+    control. (Step 9n Part 1b asserted here that the PRIME CLEARS L; it presets it.)"""
+    seed_q = NEAR_SEEDS[seed]
+    got = l_power_up_case(graph, seed_q)
+    assert got["l_d_before_the_rc"], f"L {seed}: L_D did not read HIGH before C207 charged"
+    assert got["in_z"] == (True, (True, True)), (
+        f"L {seed}: resting in Z, the preset did not set L: {got['in_z']}")
+    for board, (held, homed_n, refused) in zip(("GL", "without GL"), got["refused"]):
+        assert held == seed_q, f"L {seed} on the board {board}: the seed did not hold ({held})"
+        assert homed_n, f"L {seed} on the board {board}: HOMED read HIGH before any park"
+        assert refused, f"L {seed} on the board {board}: a dose before any PRIME certified"
+    for (idx_start, rest_offset, l_after), (at_z, same, l_got, ok) in zip(
+            L_AFTER_THE_PRIME, got["prime"]):
+        where = f"L {seed}, {idx_start} rest {rest_offset}"
+        assert at_z and all(at_z), f"{where}: L was not set while the PRIME had Z HIGH: {at_z}"
+        assert same, f"{where}: after the PRIME the board still differs from an unseeded one"
+        assert l_got is l_after, f"{where}: L after the PRIME is {l_got}, not {l_after}"
+        assert ok, f"{where}: a healthy dose after the PRIME was refused"
+
+
+@pytest.mark.parametrize("seed", sorted(NEAR_SEEDS))
+def test_negative_control_l_without_its_preset_keeps_its_seed_through_the_prime(graph, seed):
+    """THE CONTROL: U203's two ~SD tied to +5V, so nothing presets L. The seed still holds and
+    HOMED still refuses a dose before any park -- those do not depend on the preset -- but the
+    test above fails, and for its own reason: L is NOT set while the PRIME has Z HIGH (its
+    forward motion has cleared L, or the seed left it clear, and Z no longer sets it)."""
+    ref, m = dff_unit(graph, "L_R_N")
+    no_preset = rewired(graph, {(ref, m["S"]): "+5V", (ref, DFF[2]["S"]): "+5V"})
+    seed_q = NEAR_SEEDS[seed]
+    got = l_power_up_case(no_preset, seed_q)
+    for held, homed_n, refused in got["refused"]:
+        assert held == seed_q and homed_n and refused, (
+            f"L {seed} without its preset: the parts of the test that do not depend on the "
+            f"preset changed ({got['refused']}), so this control is not isolating it")
+    for at_z, _same, _l, _ok in got["prime"]:
+        assert at_z and not all(at_z), (
+            f"L {seed} without its preset: L read set at every tick with Z HIGH ({at_z}), so "
+            "the test above does not see the preset")
 
 
 def test_the_cheaper_direction_decodes_all_leave_a_hole(graph):

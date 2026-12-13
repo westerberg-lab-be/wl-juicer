@@ -243,11 +243,13 @@ UNIFORM = {k: 12 for k in TYP}
 # VT+, VT-):
 #   short: the shortest L-SET delay, which is GL's race: tau min, VCC 4.5 V, VT- at its 1.2 V
 #          maximum and VT+ 0.4 V above it. Full set 12.4 us; a set that starts the moment a
-#          clear has crossed VT+ 2.7 us (hysteresis-limited); clear 4.1 us.
+#          clear has crossed VT+ 2.7 us (hysteresis-limited); clear 4.1 us. This is the 4.5 V
+#          row. At 5.5 V (VT- 1.4 V, VT+ 1.8 V) the full set is 12.9 us but the any-state floor
+#          is 2.37 us, ln(1.8/1.4) tau: the lowest of either row, and the one section 13 tests.
 #   typ:   VCC 5 V, thresholds typical (interpolated between the 4.5 and 5.5 V rows). Set 16.7 us,
 #          clear 3.9 us.
 #   long:  the longest set and clear: tau max, VOH 4.4, VOL 0.1, VT+ 1.9, VT- 0.5. Set 25.5 us,
-#          clear 5.8 us.
+#          clear 5.8 us from the node's 0.1 V (6.1 us from a node settled nearer 0 V).
 # Every one is shorter than a sub-tick (TICK_GAP_NS, 46.3 us), which is what lets the zero-delay
 # model treat the node as following its source at the end of each tick.
 RC_NODE = {

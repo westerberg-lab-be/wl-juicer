@@ -2067,14 +2067,18 @@ def test_the_reviews_hunt_reaches_the_residual_by_a_purge_park_and_gl_refuses_it
 #     The envelope that has to fit inside that is the skew between U33's clock and every other
 #     reader of `ENCODER_Z` (at most one HC11 transition, 19 ns, TI SCLS084E) plus U33's hold
 #     time (0, TI SN74HC74). Measured by moving U33's clock alone LATE by `late` ns: a healthy
-#     dose and its successor certify at 2.7 us late -- the floor of the RC's set time from ANY
-#     node state, hysteresis-limited -- at every delay set, at the short corner; and the same
+#     dose and its successor certify at 2.3 us late -- the floor of the RC's set time from ANY
+#     node state, hysteresis-limited: 2.37 us on the 5.5 V row (VT- 1.4 V, VT+ 1.8 V), 2.71 us
+#     on the 4.5 V row the short corner models -- under typ, max, max+tw and uniform12+tw, at
+#     the short corner. (uniform12 without the pulse-width filter refuses healthy doses at 0 ns
+#     on the board with GL and without it alike, as Step 8e found: a property of that delay
+#     set, not of GL, so it is not among them.) And the same
 #     board with the RC removed (U7's input on L_N directly) refuses at 392 ns late, the old
 #     skew-plus-hold envelope, which is why the RC is there. (Swept, first refusal: 13 us at the
 #     short corner, 18 us typ, 30 us long; without the RC, 200 ns typ and 392 ns max.)
 # ---------------------------------------------------------------------------
 
-GL_LATE_FLOOR_NS = 2700.0
+GL_LATE_FLOOR_NS = 2300.0
 
 
 def _late_clock(graph):
@@ -2119,11 +2123,12 @@ def late_witness_nets():
 
 
 @pytest.mark.parametrize("spread", [None, "Z early", "Z late"])
-@pytest.mark.parametrize("model", ["typ", "max+tw", "uniform12+tw"])
+@pytest.mark.parametrize("model", ["typ", "max", "max+tw", "uniform12+tw"])
 def test_gl_s_rc_holds_l_off_the_index_latch_past_the_race(graph, late_witness_nets, model,
                                                             spread):
-    """GL's RACE, MEASURED (section 13): with U33's clock 2.7 us late against every other
-    reader of `ENCODER_Z` -- about 140 times the 19 ns skew-plus-hold envelope -- a healthy dose
+    """GL's RACE, MEASURED (section 13): with U33's clock 2.3 us late against every other
+    reader of `ENCODER_Z` -- about 120 times the 19 ns skew-plus-hold envelope, the RC's floor
+    from any node state at 5.5 V -- a healthy dose
     and its successor certify at every point, at the RC's short corner, with the input filters
     alike and at both ends of their spread (the re-review's point for GL: the spread moves the
     encoder-to-clock phase by up to 103 ns, which L's clear by the B edges also sees)."""
