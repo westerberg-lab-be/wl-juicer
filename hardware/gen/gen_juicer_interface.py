@@ -148,13 +148,12 @@ FOOTPRINT_SOIC16 = "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"     # 74LS157 -- also 
 # Footprint property; confirmed present on disk (Package_SO.pretty) for a real SN74HC157
 # family SOIC-16 (D-suffix) part, matching this project's hand-solderable-SOIC convention
 # for every other 74-series part on this board (never TSSOP).
-FOOTPRINT_BNC = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"  # Amphenol RF
-# 112404 -- mandatory, per this project's own CLAUDE.md-adjacent house rule (task-6
-# dispatch, and tests/test_footprint.py's own permanent negative control): NEVER
-# BNC_PanelMountable_Vertical, whose pad 2 is a 15.24mm ring around a 9.65mm drill sitting
-# outside its own courtyard (wl-shook/docs/wl-sync-bnc-warning.md) -- confirmed this
-# footprint's real pad layout instead (pad "1" once at the centre, pad "2" four times, the
-# shell's own mounting legs), matching Connector:Conn_Coaxial's 2-pin symbol exactly.
+FOOTPRINT_BNC = "wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead"  # Amphenol RF 112487,
+# right-angle, nut to the wall (owner, 2026-12-12; Task 12 fix round 1). Drawn from the maker's
+# drawing in gen_wl_juicer_footprints.py: pad "1" the centre contact, pad "2" the ground contact
+# and both mounting legs (the shell), matching Connector:Conn_Coaxial's 2-pin symbol. NEVER
+# BNC_PanelMountable_Vertical, whose pad 2 sits outside its own courtyard
+# (wl-shook/docs/wl-sync-bnc-warning.md); tests/test_footprint.py keeps that as a control.
 FOOTPRINT_FERRITE = "Inductor_SMD:L_0603_1608Metric"          # ferrite bead, 0603 -- see
 # build()'s own fp-lib-table note; "Inductor_SMD" is a NEW row this task adds, same
 # well-precedented pattern Task 5 used for Fuse/Connector_JST/Connector_USB.
@@ -903,12 +902,11 @@ def _place_annotations(sch, r):
     ], X_NOTE, max(Y_NOTE2, y))
 
     y = note_block(sch, [
-        "BNC FOOTPRINT: Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical (Amphenol",
-        "RF 112404) ONLY. Never BNC_PanelMountable_Vertical -- its pad 2 is a 15.24mm ring",
-        "around a 9.65mm drill sitting outside its own courtyard, and put a hole through",
-        "two op-amps on a sibling project (wl-shook/docs/wl-sync-bnc-warning.md).",
-        "tests/test_footprint.py enforces this project-wide as a permanent negative",
-        "control.",
+        "BNC: Amphenol RF 112487, right-angle bulkhead, on this project's own land (drawn from",
+        "drawing 112487 Rev B). Its nut bonds the metal body to the enclosure wall; its ground",
+        "contact and both legs are pad 2, on CHASSIS. Never 112412: its threaded housing is",
+        "plastic. Never KiCad's BNC_PanelMountable_Vertical: its pad 2 sits outside its own",
+        "courtyard (wl-shook/docs/wl-sync-bnc-warning.md; tests/test_footprint.py).",
     ], X_NOTE, max(Y_NOTE3, y))
 
     y = note_block(sch, [

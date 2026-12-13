@@ -565,8 +565,11 @@ def test_the_panel_pins_have_series_resistance_a_reverse_guard_and_a_clamp(graph
     assert len(diodes) == 1, diodes
     assert pin_nets(graph, diodes[0]) == {"1": "STATUS_VCC_ISO", "2": "GND_ISO",
                                           "3": "STATUS_VCC2_ISO"}
-    esd = [r for r, lib in graph.lib_id.items() if lib == ESD_LIB]
+    arrays = [r for r, lib in graph.lib_id.items() if lib == ESD_LIB]
+    esd = [r for r in arrays if ISO_DOMAIN & set(pin_nets(graph, r).values())]
     assert len(esd) == 1, esd
+    # The other array, on J13's PRIME and PURGE leads (Task 12 fix round 1), is all on the box's side.
+    assert len(arrays) == 2
     nets = pin_nets(graph, esd[0])
     assert nets["1"] == nets["4"] == "GND_ISO", nets
     assert {nets["2"], nets["5"]} == {"STATUS_TXD_ISO", "STATUS_VCC_ISO"}, nets

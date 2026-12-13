@@ -14,7 +14,7 @@ share a line, and the line lists every value it covers (e.g. GCM188R71H104KA57D 
 Lines come in four placements:
 
     PCBWay SMT / PCBWay THT   on the board, bought and fitted by PCBWay turnkey (by MPN)
-    Off-board                 a schematic symbol marked off-board (BT1, BT2, FL1-FL4): bought
+    Off-board                 a schematic symbol marked off-board (BT1, BT2, FL1-FL4, SW1, SW8, SW9): bought
                               separately and fitted at build, never by PCBWay
     Hand-fit at build         the pass devices Q12/Q19 and their heatsinks HS1/HS2 (on the
                               board, but fitted by hand with their insulator stack; review
@@ -97,14 +97,16 @@ V = {
     # ---- connectors ---------------------------------------------------------------------
     ("Pack A in (from FL1/FL2; NP-F plate A)", "JST_VH_B2P-VH_1x02_P3.96mm_Vertical"): "VH2",
     ("Pack B in (from FL3/FL4; NP-F plate B)", "JST_VH_B2P-VH_1x02_P3.96mm_Vertical"): "VH2",
-    ("Reward in (BNC, from wl-sync J6)", "BNC_TEConnectivity_1478204_Vertical"): "BNC",
-    ("Witness out (BNC, to wl-sync J5B)", "BNC_TEConnectivity_1478204_Vertical"): "BNC",
+    ("Reward in (BNC, from wl-sync J6)", "BNC_Amphenol_112487_RightAngle_Bulkhead"): "BNC",
+    ("Witness out (BNC, to wl-sync J5B)", "BNC_Amphenol_112487_RightAngle_Bulkhead"): "BNC",
     ("Encoder_5W", "Encoder_5W_Keyed"): "PH5",
     ("PumpMotor_4W", "PumpMotor_4W_Keyed"): "XH4",
     ("ABD05_Pigtail_5W", "ABD05_Pigtail_5W_Keyed"): "XH5",
     ("FLOAT_SW", "PinHeader_1x02_P2.54mm_Vertical"): "HDR2",
     ("BYPASS_JP", "PinHeader_1x02_P2.54mm_Vertical"): "HDR2",
     ("SWD", "PinHeader_1x04_P2.54mm_Vertical"): "HDR4",
+    ("PRIME/PURGE panel leads", "Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical"): "MF4",
+    ("Power switch panel leads", "Molex_Micro-Fit_3.0_43650-0315_1x03_P3.00mm_Vertical"): "MF3",
     ("M8S-03PMMR-SF8001", "Amphenol_M8S-03PMMR-SF8001"): "M8",
     # ---- transistors --------------------------------------------------------------------
     ("SIRA01DP-T1-GE3", "PowerPAK_SO-8_Single"): "SIRA01",
@@ -124,8 +126,8 @@ V = {
         ("820k 1%", "R820K"), ("4.7k", "R4K7"), ("100R", "R100"), ("470R", "R470"),
         ("470R 1%", "R470"), ("33k", "R33K"), ("20k 0.1% 25ppm", "R20KP1"), ("20k", "R20K"))},
     ("0.33R 1%", "R_1206_3216Metric"): "R0R33",
+    ("1M", "R_1206_3216Metric"): "R1M_HV",
     # ---- switches, test points ----------------------------------------------------------
-    ("SW_SPDT", "SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2"): "SW_SLIDE",
     ("DIP preset bits 0-7", "SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm"): "DIP8",
     ("DIP preset bits 8-15", "SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm"): "DIP8",
     ("PRIME (momentary, forward)", "SW_PUSH_6mm"): "TACT",
@@ -161,6 +163,9 @@ V = {
     # ---- off-board symbols ----------------------------------------------------------------
     ("NP-F L-series 2S pack, port-less (any qualified vendor)", ""): "NPF",
     ("4400-093LF (10nF, 10A)", ""): "FEEDTHRU",
+    ("Power switch (panel toggle, SPDT)", ""): "SW_PANEL",
+    ("PRIME panel switch (momentary, forward)", ""): "PB_PANEL",
+    ("PURGE panel switch (momentary, reverse)", ""): "PB_PANEL",
 }
 
 # part key -> (Manufacturer, MPN, Supplier, Supplier PN, Notes)
@@ -184,7 +189,7 @@ P = {
     "C1U_1206": ("KEMET", "C1206C105K3RACTU", DK, "399-C1206C105K3RACTUCT-ND", "C98, 25 V X7R"),
     "C27P": ("KEMET", "C0603C270J5GACTU", DK, "399-C0603C270J5GACTUCT-ND",
              "Y1 load caps, C0G, sized at Task 11 to the ABL-4.096MHZ-B2's CL = 18 pF"),
-    "C1N": ("Murata", "GCM1885C1H102JA16D", DK, "490-4768-1-ND", "C0G, 74HC123 timing"),
+    "C1N": ("Murata", "GCM1885C1H102JA16D", DK, "490-4768-1-ND", "C0G: 74HC123 timing, and the PRIME/PURGE lead filters"),
     "C220N": ("Murata", "GCM188R71E224KA55D", DK, "490-4935-1-ND", "25 V X7R, 74HC123 timing"),
     "C270N": ("Murata", "GCM188R71C274KA37D", DK, "490-16405-1-ND", "16 V X7R, hold RC (R-L55)"),
     "C470P": ("Murata", "GCM1885C1H471JA16D", DK, "490-4965-1-ND", "C0G, op-amp compensation"),
@@ -197,7 +202,8 @@ P = {
     "LED": ("Lite-On", "LTST-C191KGKT", DK, "160-1446-1-ND", "green, health-check LED"),
     "1N4148W": ("Diodes Incorporated", "1N4148W-7-F", DK, "1N4148W-FDICT-ND", "HOLD fast turn-off"),
     "BAT54C": ("Nexperia", "BAT54C,215", DK, "1727-2902-1-ND", "J12 reverse-cable guard"),
-    "TPD2E1B06": ("Texas Instruments", "TPD2E1B06DRLR", DK, "296-37298-1-ND", ""),
+    "TPD2E1B06": ("Texas Instruments", "TPD2E1B06DRLR", DK, "296-37298-1-ND",
+                  "status link (J12) and PRIME/PURGE leads (J13) ESD"),
     "CDSOD323": ("Bourns", "CDSOD323-T08L", DK, "CDSOD323-T08LCT-ND", "R-L64"),
     "PPTC": ("Bel Fuse", "0ZCJ0016FF2E", DK, "5923-0ZCJ0016FF2ECT-ND",
              "F1: 160 mA hold, 48 V max, 1206; one of the ledger's named candidates "
@@ -210,8 +216,14 @@ P = {
                  "tab is its drain and must be insulated from the heatsink (design-review "
                  "BL-26)"),
     "VH2": ("JST", "B2P-VH", DK, "455-1639-ND", "pack inputs; mate VHR-2N"),
-    "BNC": ("Amphenol RF", "112404", DK, "ACX1051-ND",
-            "not TE 1-1478204-0 (obsolete); land-verified (gen_wl_juicer_footprints.py)"),
+    "BNC": ("Amphenol RF", "112487", DK, "ACX1969-ND",
+            "right-angle bulkhead, metal body, nut to the wall (owner, 2026-12-12). Never 112412: "
+            "its threaded housing is plastic. Drawing Rev B removed the nut and washer from the "
+            "part; DigiKey's photo shows them. Confirm they ship, or add 1/2-28 UNEF hardware"),
+    "MF4": ("Molex", "0430450413", DK, "WM2649-ND",
+            "J13; Micro-Fit 3.0 2x2, gold (dry-circuit contacts); mate 0430250400"),
+    "MF3": ("Molex", "0436500316", DK, "WM1923-ND",
+            "J14; Micro-Fit 3.0 1x3, gold (dry-circuit contacts); mate 0436450300"),
     "PH5": ("JST", "B5B-PH-K-S", DK, "455-1707-ND", "encoder; mate PHR-5 (Task 11 land)"),
     "XH4": ("JST", "B4B-XH-A", DK, "455-B4B-XH-A-ND", "motor; mate XHP-4 (Task 11 land)"),
     "XH5": ("JST", "B5B-XH-A", DK, "455-B5B-XH-A-ND",
@@ -257,8 +269,16 @@ P = {
     "R20KP1": ("Panasonic", "ERA-3AEB203V", DK, "P20KDBCT-ND", "VBAT string, 0.1 % (part-selection §10.5)"),
     "R20K": ("Panasonic", "ERJ-3EKF2002V", DK, "P20.0KHCT-ND", "1 %"),
     "R0R33": ("Panasonic", "ERJ-8BQFR33V", DK, "P17627CT-ND", "current sense, 1 %, 1/2 W"),
-    "SW_SLIDE": ("Würth Elektronik", "450301014042", DK, "450301014042-ND",
-                 "SW1, SPDT ON-ON; COM on pad 2 of the Task 11 land"),
+    "R1M_HV": ("Bourns", "CHV1206-FX-1004ELF", DK, "CHV1206-FX-1004ELFCT-ND",
+               "R13, across C22 (the GND-CHASSIS bond): sees ~225 V for ms in an ESD event. "
+               "CHV series REV. 03/21 p.1: 800 V max working, 1600 V overload; 500 V at 1 Mohm "
+               "by sqrt(PR). Owner ruling at Task 11 sign-off; design-review BL-37"),
+    "SW_PANEL": ("E-Switch", "100SP1T1B1M1REH", DK, "EG2351-ND",
+                 "SW1, OFF-BOARD, on the panel: SPDT toggle, gold contacts (dry circuit), "
+                 "epoxy seal, 1/4-40 bushing. Insulate its lugs"),
+    "PB_PANEL": ("APEM", "ISR3SAD200", DK, "679-1094-ND",
+                 "SW8 PRIME, SW9 PURGE, OFF-BOARD, on the panel: momentary NO, gold contacts, "
+                 "plastic body, 13.60 mm cut-out with a flat (12.90 mm), IP67. Insulate the terminals"),
     "DIP8": ("CTS", "206-8ST", DK, "CT2068ST-ND", "preset DIP switches"),
     "TACT": ("Omron (Aratas)", "B3F-1000", DK, "SW400-ND", "6 mm tact"),
     "B3F1002": ("Omron (Aratas)", "B3F-1002-G", DK, "SW787-ND", "tube-reset (part-selection §11.6)"),
@@ -336,6 +356,12 @@ NOT_ON_SCHEMATIC = [
     (5, "Contact PH, 24-30 AWG", "Harness", "JST", "SPH-002T-P0.5S", DK, "455-1127-100-ND",
      "on AMT-17C-1-036's stripped end: GND 4, +5V 6, B+ 8, A+ 10, Z+ 12. DigiKey strip of "
      "100"),
+    (1, "Housing Micro-Fit 2x2", "Harness", "Molex", "0430250400", DK, "WM1784-ND",
+     "PRIME and PURGE leads to J13"),
+    (1, "Housing Micro-Fit 1x3", "Harness", "Molex", "0436450300", DK, "WM1846-ND",
+     "power switch leads to J14"),
+    (7, "Contact Micro-Fit, 20-24 AWG, gold", "Harness", "Molex", "0430300008", DK, "WM2773-ND",
+     "for both Micro-Fit housings; gold to match the headers"),
     (1, "Encoder cable, FI-W17S to free leads, 36 in", "Harness", "Same Sky", "AMT-17C-1-036", DK,
      "102-3373-ND", "the motor's AMT112S encoder end (drawing 977-7012R rev E)"),
     (1, "Status cable, M8 3-pin female to free leads, 1 m", "Harness", "Amphenol LTW",
@@ -358,9 +384,9 @@ NOT_ON_SCHEMATIC = [
 ]
 
 PLACEMENT_THT = {"VH2", "BNC", "PH5", "XH4", "XH5", "HDR2", "HDR4", "M8", "2N3904",
-                 "IRF9540N", "IRLZ44N", "SW_SLIDE", "DIP8", "TACT", "B3F1002", "TP_RED",
+                 "IRF9540N", "IRLZ44N", "MF4", "MF3", "DIP8", "TACT", "B3F1002", "TP_RED",
                  "TP_BLK", "XTAL", "FUSEHOLDER"}
-OFF_BOARD = {"NPF", "FEEDTHRU"}
+OFF_BOARD = {"NPF", "FEEDTHRU", "SW_PANEL", "PB_PANEL"}
 # On the board, but fitted by hand at build with their insulator stack, not by PCBWay (review
 # M-8): the IRF510's tab is its drain, and PCBWay fitting it bare to the heatsink would put
 # PHASE_x_RTN on HS1/HS2. Their holes are left empty in the PCBWay upload.
@@ -381,6 +407,8 @@ NO_SUBSTITUTION = {
     "R3K36P1": "0.1 % 25 ppm, one series with R10", "R1K07P1": "0.1 % 25 ppm, one series with R9",
     "STM32": "the firmware's MCU; DS12991 Rev 6",
     "D1": "R-L79",
+    "R1M_HV": "BL-37: working voltage >= 250 V; a generic 1206 is 200 V",
+    "BNC": "owner 2026-12-12: metal body, this land; 112412 is plastic",
     "CDSOD323": "R-L64: <= 2 uA and 1 pF enter the witness budget (R-L69/R-L71)",
 }
 

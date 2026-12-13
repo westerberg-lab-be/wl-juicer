@@ -170,6 +170,8 @@ SHEET = {
     "Q2": ("SIRA01DP-T1-GE3", {"VCELL", "PACK_A_FET_G", "PACK_A"}),
     "Q5": ("SIRA01DP-T1-GE3", {"VCELL", "PACK_B_FET_G", "PACK_B"}),
     "R14": ("100k", {"PWR_SW", "PWR_GATE"}),
+    "R119": ("10k", {"VCELL", "VCELL_SW"}),        # SW1's OFF throw (PANEL_CASES)
+    "R120": ("100k", {"VCELL", "PWR_SW"}),         # a cut lead reads OFF (PANEL_CASES)
     "R15": ("1k", {"PACK_A_GATE", "PACK_A_FET_G"}),
     "R16": ("1k", {"PACK_B_GATE", "PACK_B_FET_G"}),
     "C29": ("100nF 50V X7R", {"PWR_GATE", "VCELL"}),
@@ -289,7 +291,7 @@ def netlist(name, fet=FET_AFTER, soft_start=True, schottky=True, corner="typ", g
             A=None, B=None, sw_on="DC 1", sw_off="DC 0", imot="DC 0.70", ilog=0.1,
             cbulk=88e-6, t0=0.0, tstop=1e-3, tstep=20e-9, tmax=50e-9, thr=None, extra="",
             rg=None, controller=None, thermal=True, tamb=TAMB, dump=None, abstol=1e-9, rshunt=None,
-            sim=None, cgx=0.0):
+            sim=None, cgx=0.0, panel=False):
     """One bench. A, B: dict(V, R, L, seat, short, thr) per pack (seat/short: PWL 0..1).
     rg: the series resistor from each controller's GATE pin to its FET's gate (None: the
     sheet's value; 0: none, as before Step 9g fix round 1). controller: a CONTROLLERS key.
@@ -299,7 +301,9 @@ def netlist(name, fet=FET_AFTER, soft_start=True, schottky=True, corner="typ", g
     the first simulator the controller's model runs in (ngspice for the behavioural LTC4412HV,
     LTspice for ADI's models).
     cgx: extra capacitance from each ideal-diode FET's gate to VCELL (F), which slows a typical
-    controller model's turn-off to its data sheet's maximum (SLOW_EQUIVALENT); 0: none."""
+    controller model's turn-off to its data sheet's maximum (SLOW_EQUIVALENT); 0: none.
+    panel: SW1 on its panel leads (Task 12 fix round 1): the OFF throw through R119, R120 as the
+    pull-up. False keeps every earlier case's netlist as it was run."""
     ctl = CONTROLLERS[controller or CONTROLLER]
     sim = sim or ctl["sims"][0]
     if sim not in ctl["sims"]:
@@ -349,6 +353,9 @@ def netlist(name, fet=FET_AFTER, soft_start=True, schottky=True, corner="typ", g
           "BON PWR_SW 0 I = V(PWR_SW)*(1e-9+50*max(0,min(1,V(on))))",
           "BOFF PWR_SW VCELL I = V(PWR_SW,VCELL)*(1e-9+50*max(0,min(1,V(off))))",
           "RPSW PWR_SW 0 100Meg"]
+    if panel:
+        L[-2] = "BOFF PWR_SW VCSW I = V(PWR_SW,VCSW)*(1e-9+50*max(0,min(1,V(off))))"
+        L += [f"RVCSW VCELL VCSW {_si(SHEET['R119'][0])}", f"RPUP VCELL PWR_SW {_si(SHEET['R120'][0])}"]
     if soft_start:
         s = SOFT_START
         L += [f"RSS PWR_SW PWR_GATE {s['R']}", f"CSGS PWR_GATE VCELL {s['Cgs']}",
@@ -1085,6 +1092,22 @@ CASES = [
     ("off_dose", _switch_off(DOSE, 1.46), [("TOFF", 5e-3, 30e-3), ("PQ1_MAX", 0, 10),
                                            ("EQ1", 0, 30e-3)] + VGS),
 ]
+# Task 12 fix round 1: SW1 is on the panel, its OFF throw behind R119 (10k) with R120 (100k) as
+# the pull-up. Switch-on, switch-off and a pack seated while OFF keep the same limits, and a
+# power lead cut while the box runs (off_lead_cut: the ON contact opens and no throw ever
+# closes) turns it off through R120 alone, twice as slowly.
+PANEL_CASES = [
+    ("panel_on_hold", dict(_switch_on(), panel=True),
+     [("IQ1_MAX", 0, 3.0), ("T90", 2e-3, 15e-3)] + VGS + NO_FUSE),
+    ("panel_seat_sw_off", dict(_seat_sw_off(), panel=True),
+     [("IQ1_MAX", -0.1, 0.1), ("VBAT_MAX", -0.1, 0.1)] + VGS + NO_FUSE),
+    ("panel_off_hold", dict(_switch_off(HOLD, 0.80), panel=True),
+     [("TOFF", 5e-3, 30e-3), ("PQ1_MAX", 0, 10), ("EQ1", 0, 30e-3)] + VGS),
+    ("panel_off_dose", dict(_switch_off(DOSE, 1.46), panel=True),
+     [("TOFF", 5e-3, 30e-3), ("PQ1_MAX", 0, 10), ("EQ1", 0, 30e-3)] + VGS),
+    ("panel_off_lead_cut", dict(_switch_off(DOSE, 1.46), panel=True, sw_off="DC 0", tstop=90e-3),
+     [("TOFF", 5e-3, 60e-3), ("PQ1_MAX", 0, 10), ("EQ1", 0, 60e-3)] + VGS),
+]
 # Lead inductance: 10 nH is the floor at which the peak is held to IDM / 1.5 (spec Sec.12's
 # plate-short row; 102 A at 1 nH, 0.68 x IDM); 0.1-2 uH spans a plate, a contact and a lead.
 PS_L = (0.01e-6, 0.1e-6, 0.2e-6, 1e-6, 2e-6)
@@ -1135,7 +1158,7 @@ REJECTED_CASES = [
      [("IA_END", 6 * FUSE_RATING, 30.0)]),
 ]
 # Step 9m (ruling R-L75): the Step 9g bench keeps the controller it ran (module docstring).
-for _name, _kw, _checks in CASES + BEFORE_CASES + REJECTED_CASES:
+for _name, _kw, _checks in CASES + BEFORE_CASES + REJECTED_CASES + PANEL_CASES:
     _kw.setdefault("controller", STEP9G_CONTROLLER)
 
 

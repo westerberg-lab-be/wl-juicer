@@ -25,7 +25,7 @@ Five stages, matching the brief's own step numbering:
      blade fuse (F2/F3, Littelfuse 0297003.WXNV), and is ideal-diode ORed onto VCELL by an
      LTC4414 + SiRA01DP P-FET per pack (U4/Q2, U5/Q5; the LTC4414 replaced the LTC4412HV at
      Step 9m, ruling R-L75). VCELL is the ORed rail. An SPDT
-     slide switch (SW1, Task 11; it was a DPDT symbol on a 3-pad land) gates Q1, the VBAT-gating P-FET (SiRA01DP), so
+     toggle on the panel (SW1, on J14 since Task 12 fix round 1) gates Q1, the VBAT-gating P-FET (SiRA01DP), so
      the switch's contacts carry only gate current; since Step 9g it does so through an RC
      soft-start (PWR_SW -> 100k -> PWR_GATE, 100nF to VCELL, 10nF to VBAT), and a Schottky
      from GND holds each fused pack node (_place_power_path_protection()). VCELL, PWR_GATE,
@@ -130,11 +130,6 @@ FOOTPRINT_FUSEHOLDER = "Fuse:Fuseholder_Blade_Mini_Keystone_3568"  # F2, F3: Lit
 FOOTPRINT_TO263_5 = "Package_TO_SOT_SMD:TO-263-5_TabPin3"   # TPS7A4501KTT's own stock
 # Footprint property, confirmed present in this machine's installed
 # Package_TO_SOT_SMD.pretty (both already registered project-wide, Task 4).
-FOOTPRINT_SLIDE_SPDT = "wl-juicer:SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2"
-# TASK 11: SW1 is Switch:SW_SPDT on the Wurth 450301014042 (WS-SLTV, SPDT ON-ON). The land is
-# the stock WS-SLTV one with pads 1 and 2 swapped, so the symbol's common (pin 2) sits on the
-# part's COM (its pin 1, the centre: data sheet rev 001.003 p.1). See _place_battery_entry()'s
-# docstring and gen_wl_juicer_footprints.py build_sw1_land().
 FOOTPRINT_C_HF_C0G = "Capacitor_SMD:C_1206_3216Metric"   # C3: 100 nF C0G 50 V exists in 1206
 # D1 (Task 11 fix round 1, ruling R-L79): Nexperia PTVS5V0S1UR in CFP3 (SOD-123W), KiCad's stock
 # land. Nexperia PTVSxS1UR series data sheet Rev. 3 (10 January 2011), Table 2: pin 1 cathode
@@ -143,6 +138,12 @@ FOOTPRINT_TVS = "Diode_SMD:Nexperia_CFP3_SOD-123W"
 # C22, the GND-CHASSIS bond capacitor (Task 11 fix round 1, review M-9): 10 nF X7R rated 1 kV,
 # which needs a 1206 case. See _place_vbat_sense_and_chassis()'s docstring for the rating.
 FOOTPRINT_C_BOND = "Capacitor_SMD:C_1206_3216Metric"
+# R13, the 1 Mohm across C22 (main-plan Task 12; owner's BL-37 ruling at the Task 11 sign-off,
+# 2026-12-08): it sees C22's ~225 V for milliseconds in an ESD event, so it is a 1206
+# high-voltage part, Bourns CHV1206-FX-1004ELF (CHV series data sheet REV. 03/21, p.1,
+# "Electrical Characteristics": CHV1206 maximum working voltage 800 V, maximum overload
+# 1600 V, 0.25 W at 70 C; at 1 Mohm sqrt(0.25 W x 1 Mohm) = 500 V governs, >= 250 V).
+FOOTPRINT_R_BOND = "Resistor_SMD:R_1206_3216Metric"
 FOOTPRINT_FUSE = "Fuse:Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder"  # same hand-solder
 # discipline as every other footprint in this file; "Fuse" is a NEW fp-lib-table row (see
 # build(), same well-precedented addition wl-sync's own gen_breakout_power.py needed for the
@@ -189,7 +190,7 @@ ROW_PITCH = GRID(101.6)
 
 # Row 1 (Y=20.32): pack, SPDT switch, VBAT-gating FET -- no divider networks, small reach.
 X_J1, Y_J1 = GRID(20), GRID(20)          # J1: pack A connector (JST VH)
-X_SW1, Y_SW1 = GRID(76.2), GRID(20)      # SW1: SPDT slide switch
+X_SW1, Y_SW1 = GRID(76.2), GRID(20)      # SW1: SPDT panel toggle, off-board
 X_Q1, Y_Q1 = GRID(132.08), GRID(20)      # Q1: SiRA01DP, VBAT-gating pass FET
 
 # Row 2: VBAT's own bulk/HF bank -- private row (3 caps in a line, reaches to +2*SAT_DX).
@@ -425,28 +426,25 @@ def _place_pack_and_switch(sch, refs):
     JST VH (3.96mm pitch, ~10A/contact class), not a plain 2.54mm header: this conductor
     carries the motor's whole draw when pack A supplies alone.
 
-    SW1 (Switch:SW_SPDT, Wurth 450301014042, WS-SLTV SPDT ON-ON, 300 mA / 24 V). Common
-    (pin 2, B) = PWR_SW; throw A (pin 1, "RUN" = ON) ties PWR_SW to GND; throw C (pin 3,
-    OFF) ties PWR_SW to VCELL. SW1 is a plain ON/OFF carrying only gate current.
+    SW1 (Switch:SW_SPDT) is ON THE PANEL since Task 12 fix round 1 (owner, 2026-12-12): an
+    E-Switch 100SP1T1B1M1REH toggle, off-board, on the keyed header J14 (sensors sheet,
+    _place_panel_leads()). Common (pin 2) = PWR_SW; pin 1 = GND, the ON throw; pin 3 = VCELL_SW,
+    the OFF throw, which reaches VCELL through 10k at J14.
 
-    TASK 11 (BOM lock) replaced Switch:SW_Slide_DPDT. That symbol has six pins; the WS-SLTV
-    land it sat on has three pads, so pole 2 (pins 4-6, paralleled at Step 9e) had no copper.
-    Worse, the stock land's pad 1 is the part's COM (data sheet rev 001.003 p.1: pins read
-    2, 1, 3 left to right; the schematic marks 1 COM), and pin 1 was GND, so the part would
-    have switched GND to PWR_SW in one position and GND to VCELL in the other: a pack short
-    through a 300 mA switch contact. The land is now the stock one with pads 1 and 2 swapped
-    (wl-juicer:SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2), so pin numbers mean what the SPDT
-    symbol draws. Step 9e's redundant second contact is gone; it never existed on the board.
+    THE CONTACTS. SW1 switches a dry circuit: 85 uA of pull-up and Q1's gate. So the contacts are
+    gold (the R in the part number: 0.4 VA max at 20 V max, E-Switch 100 series data sheet). A
+    silver contact needs a minimum current this circuit does not supply.
 
-    CONTACT SEQUENCE (Task 11 fix round 1, review M-14): the throws go to GND and VCELL, so a
-    make-before-break part would short the pack through a 300 mA contact on every flip. The
-    same Wurth sheet (rev 001.003, 2025-10-28, p.1, the schematic drawing) marks the part
-    "non-shorting", with Switching Function "On-On" (p.2): break before make. PWR_SW is open
-    for that instant, and the soft-start's 100k and Q1's gate capacitance hold PWR_GATE.
+    PINS AND CONTACT SEQUENCE. The same data sheet's closure table: POS 1 connects 2-3, POS 3
+    connects 2-1. So terminal 2 is the common, which is the symbol's. Break before make is NOT
+    stated: the table's middle "OPEN" is shared by SP1 to SP5, and SP1's middle position is
+    "NONE". It does not matter: the 10k limits a bridged contact to 0.85 mA.
 
-    No pull-up is added on PWR_SW: both switch positions are contacts, so each resting
-    position defines the node solidly -- unlike Q3's gate (_place_sensor_rail()), whose
-    pull-up to VBAT is the OFF half of its level shifter (Task 5d).
+    THE PULL-UP on PWR_SW (100k to VCELL, beside J14) is new with the leads: on the board both
+    throws defined the node, but a lead can be cut, and an open PWR_SW must read OFF.
+
+    History: until Step 9e, Switch:SW_Slide_DPDT on a three-pad land; Task 11 made it an SPDT
+    slide on the board (Wurth 450301014042) after finding that the old land shorted the pack.
 
     Q1 (Vishay SiRA01DP-T1-GE3, PowerPAK SO-8, P-channel; the stock Transistor_FET:Si7141DP
     symbol, pins S 1-3, G 4, D 5, read off the installed symbol): carries VCELL->VBAT's real
@@ -478,8 +476,11 @@ def _place_pack_and_switch(sch, refs):
     sch.label("GND", x, y)
 
     sw1_ref = sch.next_ref("SW")
-    sw1_pins = sch.place("Switch", "SW_SPDT", sw1_ref, "SW_SPDT", X_SW1, Y_SW1, footprint=FOOTPRINT_SLIDE_SPDT)
-    sw1_map = {"1": "GND", "2": "PWR_SW", "3": "VCELL"}
+    sw1_pins = _place_off_board(sch, "Switch", "SW_SPDT", sw1_ref, "Power switch (panel toggle, SPDT)",
+                                X_SW1, Y_SW1,
+                                extra_props={"Description": "On the panel, on J14: 1 ON throw, "
+                                                            "2 common, 3 OFF throw"})
+    sw1_map = {"1": "GND", "2": "PWR_SW", "3": "VCELL_SW"}
     for num, net in sw1_map.items():
         x, y = pin_pos(X_SW1, Y_SW1, sw1_pins[num])
         sch.label(net, x, y)
@@ -1223,15 +1224,17 @@ def _place_vbat_sense_and_chassis_ref(sch, refs):
     15 kV (air): 1.2 uC or 2.25 uC. C22 is the only fast path between CHASSIS and GND, so
     in the limit all of that charge lands on it: 1.2 uC / 10 nF = ~120 V, 2.25 uC / 10 nF =
     ~225 V, decaying through R13 with tau = 10 ms. 1 kV keeps >= 4x over the air case. R13
-    (1M, 0603) sees the same ~225 V for those milliseconds, above a 0603 thick-film part's
-    working voltage; that is recorded in design-review BL-37, not changed here.
+    sees the same ~225 V for those milliseconds, above a 0603 thick-film part's working
+    voltage (design-review BL-37). The owner ruled it a 1206 high-voltage part at layout
+    (Task 11 sign-off, 2026-12-08); main-plan Task 12 made it one: Bourns CHV1206-FX-1004ELF,
+    500 V working at 1 Mohm (FOOTPRINT_R_BOND above has the citation).
     """
     # Plan 2026-11-07 Task 8: 0.1 %, <= 25 ppm/C, the same series as the sensors sheet's 20k/10k
     # (one string, VBAT/4; Panasonic ERA-3AEB103V; hardware/part-selection.md Sec.10).
     r_sense = two_pin(sch, "Device", "R", "R", "10k 0.1% 25ppm", X_SENSE, Y_SENSE, "VBAT", "VBAT_SENSE", footprint=FOOTPRINT_R)
     c_sense = two_pin(sch, "Device", "C", "C", "100nF", X_SENSE + SAT_DX, Y_SENSE, "VBAT_SENSE", "GND", footprint=FOOTPRINT_C_SMALL)
 
-    r_tie = two_pin(sch, "Device", "R", "R", "1M", X_TIE, Y_TIE, "GND", "CHASSIS", footprint=FOOTPRINT_R)
+    r_tie = two_pin(sch, "Device", "R", "R", "1M", X_TIE, Y_TIE, "GND", "CHASSIS", footprint=FOOTPRINT_R_BOND)
     c_tie = two_pin(sch, "Device", "C", "C", "10nF", X_TIE + SAT_DX, Y_TIE, "GND", "CHASSIS", footprint=FOOTPRINT_C_BOND)
 
     refs["vbat_sense"] = [r_sense, c_sense]

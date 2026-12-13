@@ -122,6 +122,7 @@ from kicad_sch import (
     write_project_stub,
 )
 from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
+from gen_juicer_power import _place_off_board  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
 JUICER_ROOT_SCH = OUT.parent / "juicer.kicad_sch"
@@ -170,14 +171,20 @@ assert len(CONTRACT_NETS) == 4
 # to the enclosure here, as each BNC shell does on the interface sheet (_place_status_link()). It
 # is the power sheet's contract net, consumed; the link's own nets (STATUS_TX_MCU,
 # STATUS_TXD_ISO, STATUS_VCC_ISO, GND_ISO, TUBE_RESET_N) never leave this sheet (plan reading R9).
+#
+# TASK 12 FIX ROUND 1 adds the panel leads (_place_panel_leads()): PRIME_RAW and PURGE_RAW, the
+# sequencer sheet's two switch nodes, and PWR_SW and VCELL from the power sheet. They are here
+# only because this is the last sheet and a part placed on an earlier one would renumber every
+# later part. None of them has a path to the supervisor.
 CONSUMES = {
     "+5V_ABD", "+3V3", "VBAT_SENSE", "QUEUE_OVERFLOW",
     "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD", "+5V", "GND", "QUIET",
     "PACK_A_SENSE", "PACK_B_SENSE",
     "STEP_TAP", "ARM_GATE_TAP",
     "CHASSIS",
+    "PRIME_RAW", "PURGE_RAW", "PWR_SW", "VCELL",
 }
-assert len(CONSUMES) == 15
+assert len(CONSUMES) == 19
 
 # Nets this sheet must NEVER label -- the welfare property, asserted mechanically in
 # self_check() rather than left as a comment someone has to remember to re-check.
@@ -1218,6 +1225,103 @@ def _place_bench_tp(sch, refs):
     refs["bench_tp"] = {"series_r": r, "tp": tps[0], "gnd_tp": tps[1]}
 
 
+# The panel switches and their headers (_place_panel_leads()). Molex Micro-Fit 3.0: polarised,
+# latching shells. J13 is the dual-row 2 x 2 and J14 the single-row 1 x 3, so neither plug fits
+# the other, nor the JST VH, PH and XH shells of J1/J3 and J6-J8, nor the bare pin headers J9-J11.
+FOOTPRINT_MICROFIT_2X2 = "Connector_Molex:Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical"
+FOOTPRINT_MICROFIT_1X3 = "Connector_Molex:Molex_Micro-Fit_3.0_43650-0315_1x03_P3.00mm_Vertical"
+PANEL_PB_VALUE = {"PRIME": "PRIME panel switch (momentary, forward)",
+                  "PURGE": "PURGE panel switch (momentary, reverse)"}
+PANEL_SERIES_R, PANEL_FILTER_C = "470", "1nF"
+PANEL_VCELL_R, PWR_SW_PULLUP = "10k", "100k"
+
+
+def _place_panel_leads(sch, refs):
+    """TASK 12 FIX ROUND 1 (owner's decision, 2026-12-12): PRIME, PURGE and power on the panel.
+    Placed last on the last sheet, so no existing reference moves.
+
+    PRIME AND PURGE. J13 brings two panel push-buttons (SW8 PRIME, SW9 PURGE, off-board) in
+    parallel with the bench buttons SW4 and SW5. The sequencer sheet is untouched: its 10k
+    pull-ups R51/R52 still hold PRIME_RAW and PURGE_RAW HIGH, and U30's Schmitt inputs still
+    read them. Per lead, from the panel inwards:
+      * D12, one TPD2E1B06 (both channels), at J13: a finger strikes the actuator, and the lead
+        is an antenna beside the motor leads;
+      * 470R in series. Held, the node sits at 5 V x 470 / 10.47k = 0.22 V, under the HCT14's
+        0.5 V minimum VT- and U38's 1.35 V VIL;
+      * 1 nF on the node. With the 10k it is a 10 us filter: 20 pF of coupling from an 8.45 V
+        motor edge moves the node by 0.17 V instead of most of the edge.
+    The 1 nF makes PURGE_RAW release over ~10 us, slower than the 500 ns the SN74HC74 asks of its
+    inputs. U38's /SD is level-sensitive and idempotent: extra assertions while it releases set a
+    flip-flop that is already set, and its /R (PARK) stays HIGH until the rotor parks, long after.
+
+    POWER. SW1 (power sheet) is a panel toggle on J14: pin 1 GND (the ON throw), pin 2 PWR_SW
+    (the common), pin 3 VCELL_SW (the OFF throw). GND and VCELL are not neighbours.
+      * 10k from VCELL to VCELL_SW. A VCELL lead shorted to GND, or a switch that briefly bridges
+        its throws, passes 0.85 mA instead of opening a pack's fuse.
+      * 100k from PWR_SW to VCELL. Without it a cut lead leaves PWR_SW open and Q1 wherever its
+        gate capacitor drifts; with it ANY cut power lead turns the box OFF. It costs 85 uA while
+        the box is on and nothing while it is off.
+    No clamp on these two: the toggle's metal body is bolted to the wall, so a strike on the lever
+    goes to CHASSIS; PWR_SW meets Q1's gate through 100k and 110 nF; VCELL_SW meets VCELL through
+    10k.
+
+    SINGLE LEAD FAULTS are tabled in the design spec, Sec.7.3, and checked in
+    tests/test_panel_leads.py.
+    """
+    y = Y_ROW_MCU + 4 * SAT_DY
+    out = {}
+
+    j13 = sch.next_ref("J")
+    jp = sch.place("Connector_Generic", "Conn_01x04", j13, "PRIME/PURGE panel leads",
+                   X_STATUS, y, footprint=FOOTPRINT_MICROFIT_2X2,
+                   extra_props={"Description": "To the panel push-buttons SW8 and SW9: 1 PRIME, "
+                                               "2 GND, 3 PURGE, 4 GND"})
+    for num, net in (("1", "PRIME_PNL"), ("2", "GND"), ("3", "PURGE_PNL"), ("4", "GND")):
+        sch.label(net, *pin_pos(X_STATUS, y, jp[num]))
+    out["j_buttons"] = j13
+
+    j14 = sch.next_ref("J")
+    x = X_STATUS + SAT_DX
+    jp = sch.place("Connector_Generic", "Conn_01x03", j14, "Power switch panel leads", x, y,
+                   footprint=FOOTPRINT_MICROFIT_1X3,
+                   extra_props={"Description": "To the panel power switch SW1: 1 GND (ON throw), "
+                                               "2 PWR_SW (common), 3 VCELL_SW (OFF throw)"})
+    for num, net in (("1", "GND"), ("2", "PWR_SW"), ("3", "VCELL_SW")):
+        sch.label(net, *pin_pos(x, y, jp[num]))
+    out["j_power"] = j14
+
+    esd = sch.next_ref("D")
+    x = X_STATUS + 2 * SAT_DX
+    ep = sch.place("wl-juicer", "TPD2E1B06", esd, STATUS_ESD_VALUE, x, y, footprint=FOOTPRINT_SOT563,
+                   extra_props={"Description": "Panel-lead ESD, PRIME and PURGE to GND; at J13"})
+    for num, net in (("2", "PRIME_PNL"), ("5", "PURGE_PNL"), ("1", "GND"), ("4", "GND")):
+        sch.label(net, *pin_pos(x, y, ep[num]))
+    for num in ("3", "6"):
+        sch.no_connect(*pin_pos(x, y, ep[num]))
+    out["esd"] = esd
+
+    for k, (name, row) in enumerate((("PRIME", y + SAT_DY), ("PURGE", y + 2 * SAT_DY))):
+        r = two_pin(sch, "Device", "R", "R", PANEL_SERIES_R, X_STATUS, row, f"{name}_PNL",
+                    f"{name}_RAW", footprint=FOOTPRINT_R)
+        c = two_pin(sch, "Device", "C", "C", PANEL_FILTER_C, X_STATUS + SAT_DX, row,
+                    f"{name}_RAW", "GND", footprint=FOOTPRINT_C_SMALL)
+        sw = sch.next_ref("SW")
+        x = X_STATUS + 2 * SAT_DX
+        sp = _place_off_board(sch, "Switch", "SW_Push", sw, PANEL_PB_VALUE[name], x, row,
+                              extra_props={"Description": f"On the panel, on J13; in parallel with "
+                                                          f"the bench button {'SW4' if not k else 'SW5'}"})
+        sch.label(f"{name}_PNL", *pin_pos(x, row, sp["1"]))
+        sch.label("GND", *pin_pos(x, row, sp["2"]))
+        out[name.lower()] = {"series_r": r, "filter_c": c, "switch": sw}
+
+    x = X_STATUS + 3 * SAT_DX
+    out["vcell_r"] = two_pin(sch, "Device", "R", "R", PANEL_VCELL_R, x, y + SAT_DY, "VCELL",
+                             "VCELL_SW", footprint=FOOTPRINT_R)
+    out["pullup_r"] = two_pin(sch, "Device", "R", "R", PWR_SW_PULLUP, x, y + 2 * SAT_DY, "VCELL",
+                              "PWR_SW", footprint=FOOTPRINT_R)
+    refs["panel_leads"] = out
+
+
 def _place_preset_interface(sch, refs):
     """Stage 4: PRESET_DATA down-shifted into the MCU. PRESET_CLK and PRESET_LOAD are the
     MCU's own outputs INTO the sequencer sheet's 74HC165 chain (Task 7's own docstring:
@@ -1851,6 +1955,10 @@ def _place_annotations(sch):
         "  gate-sample-to-kick, kick-to-kick and deliberate-hang rows on a logic analyser. 1k, not 100R:",
         "  a probe slip to GND must stay under DS12991 Table 19's 15 mA. BOTH LOOPS MUST BE REACHABLE",
         "  WITH A GRABBER ON THE ASSEMBLED BOARD (main plan Task 12). An earthed probe ground earths GND.",
+        "PANEL LEADS (main plan Task 12 fix round 1): J13 carries PRIME (SW8) and PURGE (SW9), in parallel",
+        "  with SW4/SW5; J14 carries the power toggle SW1. Contacts and leads are GND- and VCELL-referenced",
+        "  and the panel is CHASSIS: INSULATE EVERY TERMINAL. 100k PWR_SW -> VCELL turns the box OFF if a",
+        "  power lead is cut; 10k in the VCELL lead keeps a short to GND at 0.85 mA. Twist each pair.",
     ], X_NOTE, y)
 
 
@@ -1884,6 +1992,7 @@ def build() -> tuple[Sch, dict]:
     _place_status_link(sch, refs)        # plan 2026-11-07 Task 10 -- after those, likewise
     _place_tube_reset(sch, refs)
     _place_bench_tp(sch, refs)           # Step 9j -- last, so no earlier ref moves
+    _place_panel_leads(sch, refs)        # Task 12 fix round 1 -- after it, likewise
     _place_annotations(sch)
 
     lock_unit_footprints(sch)       # Task 11: every unit carries its footprint

@@ -41,6 +41,13 @@ def test_the_step_9g_power_path_meets_every_check(after):
     assert not bad, "\n".join(bad)
 
 
+def test_the_panel_switch_leads_keep_every_switching_limit():
+    """Task 12 fix round 1: SW1 on J14, with R119 and R120. A cut lead still ends OFF."""
+    res = power_path.sweep(power_path.PANEL_CASES)
+    bad = power_path.failures(res, power_path.PANEL_CASES)
+    assert not bad, "\n".join(bad)
+
+
 def test_the_step_9e_sheet_shows_every_defect_the_verification_found(before):
     """Negative control: hard-switched Q1 past the SI4435DDY's 50 A IDM, the plate short past
     it too, and PACK_B below the LTC4412HV's -14 V at 2 uH without the Schottky."""

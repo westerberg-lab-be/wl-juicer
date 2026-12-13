@@ -125,26 +125,24 @@ def test_q1s_gate_is_soft_started_through_its_own_rc(graph, props):
     assert len(cgd) == 1 and props[cgd[0]]["Value"].startswith("10nF"), cgd
     on_sw = _parts_on(graph, "PWR_SW")
     sw = [ref for ref in on_sw if graph.lib_id[ref] == "Switch:SW_SPDT"]
-    assert len(sw) == 1 and set(on_sw) == {sw[0], r[0]}, on_sw
+    # and, since Task 12 fix round 1, the panel header and the pull-up that turns a cut lead OFF
+    pull = _two_pin_between(graph, "PWR_SW", "VCELL", "Device:R")
+    assert len(pull) == 1 and props[pull[0]]["Value"] == "100k", pull
+    assert len(sw) == 1 and set(on_sw) == {sw[0], r[0], pull[0], "J14"}, on_sw
     assert set(_parts_on(graph, "PWR_GATE")) == {r[0], cgs[0], cgd[0]} | {
         ref for ref in _fets(graph) if _fet_nets(graph, ref)["D"] == "VBAT"}
 
 
-def test_sw1s_common_is_the_parts_common(graph, props):
-    """Task 11 (BOM lock). SW1 is a Wurth 450301014042, SPDT, whose COM is its centre pin,
-    numbered 1 on the part (data sheet rev 001.003 p.1). Switch:SW_SPDT's common is pin 2, so
-    SW1 sits on a land with pads 1 and 2 swapped. Before Task 11 a DPDT symbol put GND on the
-    part's COM and VCELL on a throw: one switch position shorted the pack. This pins down
-    the three nets and the land together, so neither can drift alone."""
-    sw = "SW1"
-    assert graph.lib_id[sw] == "Switch:SW_SPDT"
-    assert {p: graph.pin_net[(sw, p)] for p in ("1", "2", "3")} == {
-        "1": "GND", "2": "PWR_SW", "3": "VCELL"}
-    assert props[sw]["Footprint"] == "wl-juicer:SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2"
-    land = (Path(__file__).parents[1] / "hardware" / "lib" / "wl-juicer.pretty"
-            / "SW_Wuerth_WS-SLTV_450301014042_COM-on-pad2.kicad_mod").read_text()
-    at = dict(re.findall(r'\(pad "(\d)" thru_hole \w+\s*\(at (-?[\d.]+) ', land))
-    assert at == {"1": "-2.54", "2": "0", "3": "2.54"}, at   # pad 2, the centre, is COM
+def test_sw1_never_ties_vcell_to_gnd(graph, props):
+    """SW1 is a panel toggle on J14 (Task 12 fix round 1; tests/test_panel_leads.py has its leads'
+    faults). Its OFF throw reaches VCELL only through 10k, so no contact sequence and no shorted
+    lead can short the pack, which Task 11's board-mounted switch had to prove of its land."""
+    assert graph.lib_id["SW1"] == "Switch:SW_SPDT"
+    assert {p: graph.pin_net[("SW1", p)] for p in ("1", "2", "3")} == {
+        "1": "GND", "2": "PWR_SW", "3": "VCELL_SW"}
+    r = _two_pin_between(graph, "VCELL", "VCELL_SW", "Device:R")
+    assert len(r) == 1 and props[r[0]]["Value"] == "10k", r
+    assert set(_parts_on(graph, "VCELL_SW")) == {"SW1", "J14", r[0]}
 
 
 def test_the_soft_start_caps_are_rated_for_the_rail(props, graph):
