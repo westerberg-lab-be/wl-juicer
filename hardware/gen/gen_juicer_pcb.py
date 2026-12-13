@@ -1395,13 +1395,33 @@ GRAPHICS = ("gr_line", "gr_rect", "gr_circle", "gr_arc", "gr_poly", "gr_curve", 
             "gr_text_box", "dimension", "image", "group", "target")
 
 
+_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[()]|[^\s()"]+')
+
+
+def _norm_graphic(blk: str) -> str:
+    """One graphic item as KiCad means it, not as it is spelled (fix round 4, N-6): KiCad's own
+    save writes `(fill no)` for `(fill none)`, breaks lists over lines, and drops trailing zeros
+    (`1.0` -> `1`, `63.13799999999999` -> `63.138`). So compare tokens, numbers rounded to 4
+    places, with the uuid dropped."""
+    toks = _TOKEN.findall(re.sub(r'\(uuid "[^"]*"\)', "", blk))
+    out = []
+    for i, tok in enumerate(toks):
+        if tok == "none" and i and toks[i - 1] == "fill":
+            tok = "no"
+        elif re.fullmatch(r"-?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?", tok):
+            tok = f"{round(float(tok), 4):g}"
+        out.append(tok)
+    return " ".join(out).replace("( ", "(").replace(" )", ")")
+
+
 def _graphics(text: str) -> dict[str, list[str]]:
-    """Board-level graphics by layer, uuid stripped (a group's members are listed by uuid)."""
+    """Board-level graphics by layer, each normalised by _norm_graphic (a group's members are
+    listed by uuid, which it drops)."""
     out: dict[str, list[str]] = {}
     for tag in GRAPHICS:
         for blk in _blocks(text, tag):
             layer = re.search(r'\(layer "([^"]+)"', blk)
-            out.setdefault(layer[1] if layer else "", []).append(re.sub(r'\(uuid "[^"]*"\)', "", blk))
+            out.setdefault(layer[1] if layer else "", []).append(_norm_graphic(blk))
     return out
 
 
@@ -1430,7 +1450,7 @@ def foreign_work(old_text: str, frozen: dict, comps: dict, new_zone_names: set[s
         for layer, items in old_g.items():
             mine = new_g.get(layer, [])
             if layer == "Edge.Cuts":
-                extra += max(0, len(items) - 1) + sum(1 for i in items if not i.lstrip("\t").startswith("(gr_poly"))
+                extra += max(0, len(items) - 1) + sum(1 for i in items if not i.startswith("(gr_poly"))
             elif layer == "Dwgs.User":
                 extra += max(0, len(items) - len(mine))
             else:

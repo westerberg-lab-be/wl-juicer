@@ -345,7 +345,7 @@ PLATE_CSK
 30
 0
 40
-3.3
+2.85
 0
 CIRCLE
 8
@@ -369,7 +369,7 @@ PLATE_CSK
 30
 0
 40
-3.3
+2.85
 0
 CIRCLE
 8
@@ -393,7 +393,7 @@ PLATE_CSK
 30
 0
 40
-3.3
+2.85
 0
 CIRCLE
 8
@@ -417,7 +417,7 @@ PLATE_CSK
 30
 0
 40
-3.3
+2.85
 0
 CIRCLE
 8
@@ -441,7 +441,7 @@ PLATE_CSK
 30
 0
 40
-3.3
+2.85
 0
 CIRCLE
 8
@@ -465,7 +465,7 @@ PLATE_CSK
 30
 0
 40
-3.3
+2.85
 0
 CIRCLE
 8
@@ -1845,7 +1845,7 @@ NOTES
 40
 2.5
 1
-PLATE_THRU 4: ST3.5 x 9.5 pan head (ISO 7049) into the post's 3.2 x 8 hole, 7 places.
+PLATE_THRU 4: M3.5 x 8 pan head, thread-forming (for metal; DIN 7500 form) into the post's 3.2 x 8 hole, 7 places.
 0
 TEXT
 8
@@ -1859,7 +1859,7 @@ NOTES
 40
 2.5
 1
-PLATE_CSK 3.4, countersunk 90 deg to 6.6 FROM BELOW: M3 x 6 countersunk (DIN 965) up into each 6 mm standoff (Keystone 24431) at H1-H6; M3 x 8 countersunk with an M3 nyloc nut through the bracket's foot (2 places).
+PLATE_CSK 3.4, countersunk 90 deg FROM BELOW: at H1-H6 to 5.7 +-0.1 (the head never proud), M3 x 5 countersunk (DIN 965) up into each 6 mm standoff (Keystone 24431), the board on top with M3 x 4 pan head and washer: the two screws never meet; at the bracket's foot to 6.6, M3 x 8 countersunk with an M3 nyloc nut (2 places).
 0
 TEXT
 8

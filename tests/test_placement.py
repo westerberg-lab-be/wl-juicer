@@ -91,12 +91,12 @@ M8_FLANGE = 7.8                          # M8S-03PMMR-SF8001: pad 1 to the flang
 # the BNCs, so it touches first at every corner of these; each BNC's stand-off, up to BNC_SHIM_MAX,
 # is filled with metal shims.
 BNC_REACH_TOL = 0.4 + 0.075 + 0.1        # seat (Vitelec issue 6) + land (PCBWay) + legs' float [A]
-J12_REACH_TOL = 0.25 + 0.075 + 0.1       # flange [A; Rev C prints none] + land + float [A]
+J12_REACH_TOL = 0.25 + 0.075 + 0.1       # flange [A; neither Rev C nor Rev D prints it] + land + float [A]
 WALL_FACE_TOL = 0.1                      # the casting's inner face at each cut-out [A]
 BNC_SHIM_MAX = 2.4                       # the owner's: the BNCs take metal shims up to 2.4 mm
 BNC_THREAD, BNC_NUT, BNC_LOCK_WASHER = 9.8, 2.6, 1.0   # [C] 20.3 - 10.5; [P] item 5; [A] item 4
 WALL_T_MIN, WALL_T_MAX = 2.5 - 0.3, 2.5 + 0.3   # Gainta HQ011, +-0.3
-M8_PANEL = (2.0, 4.0)                    # Amphenol LTW Rev C: "panel thickness 2.0~4.0mm"
+M8_PANEL = (2.0, 4.0)                    # Amphenol LTW Rev D (2025-06-19), as Rev C: "panel thickness 2.0~4.0mm"
 BNC_HOLE_MAX = 20.0                      # M-6: J4 to the nearest mounting hole
 HS_WEB_FACE, HS_POCKET_W, HS_FIN_TIP, HS_NOTCH_W = 0.785, 15.88, 6.35, 11.18   # Boyd 531002
 TAB_TO_LEAD = (2.41 + 2.92) / 2          # Vishay TO-220AB J(1), doc 66542
@@ -694,7 +694,7 @@ def panel_seat_corners(lead: float) -> tuple[float, float]:
 def check_j12_seats_first(b: Board) -> list[str]:
     """Fix round 3 (the owner, 2026-12-13, option (a)). From the lands on the board: J12's seat
     stands far enough ahead of each BNC's that J12 touches the wall first at every tolerance
-    corner, so its panel O-ring is squeezed and its grip is the wall alone (within Rev C's 2.0 to
+    corner, so its panel O-ring is squeezed and its grip is the wall alone (within Rev D's 2.0 to
     4.0); and no BNC is left a gap over BNC_SHIM_MAX, whose shims, wall, lock washer and nut fit
     the BNC's thread."""
     out = []
@@ -709,7 +709,54 @@ def check_j12_seats_first(b: Board) -> list[str]:
         if gap + WALL_T_MAX + BNC_LOCK_WASHER + BNC_NUT > BNC_THREAD + 1e-9:
             out.append(f"{f.ref}: at {gap:.3f} mm of shims the nut runs off the {BNC_THREAD} mm thread")
     if not (M8_PANEL[0] <= WALL_T_MIN and WALL_T_MAX <= M8_PANEL[1]):
-        out.append("J12's grip, the wall alone, is outside Rev C's panel range")
+        out.append("J12's grip, the wall alone, is outside Rev D's panel range")
+    return out
+
+
+# Re-review 2, I-6 (fix round 4): inserting the board with J4, J5 and J12 soldered. No maker's STEP
+# model was to be had (DigiKey lists the VBM511-1502's drawing and photo only; KiCad 10 ships no 3D
+# model for either part), so these are the drawings' figures. Each thread goes through its cut-out
+# straight (the BNC's 12.7 in 12.8, the M8 in 8.1), so the board is level on the standoff tops when the
+# first thread reaches the wall's inner face, and that far behind its final place.
+BNC_THREAD_TOL = 0.4                     # 20.3 and 10.5, each +-0.2 (Vitelec general tolerance)
+J12_THREAD, J12_THREAD_TOL = 8.9, 0.3    # Rev D side view, the seat to the thread's front [S], +-0.3 [A]
+BOX_SPAN_TOL = 0.3                       # Gainta HQ011: 151 +-0.3 between the long walls' inner faces
+BOX_SPAN_TOL_MEASURED = 0.1              # once the owner has measured his box (Sec.1.1)
+OUTLINE_TOL = 0.2                        # PCBWay: each board edge to the lands
+INSERT_MARGIN_MIN, PANEL_EDGE_GAP_MIN = 0.0, 0.0
+
+
+def insertion_room(b: Board, inside_y: float, span_tol: float, shift: float = 0.0) -> dict:
+    """Every corner of the tolerances, with the panel row (J4, J5, J12) moved `shift` mm on the board
+    (+ towards the panel edge) and J12 seated: the least room behind the board's back edge when
+    each kind of connector's thread reaches the wall ("bnc", "j12"; the feedthrough wall's face
+    +-WALL_FACE_TOL), and the panel edge's least gap to the panel wall ("gap"; J12 cannot seat if it
+    touches). A BNC's travel is BNC_THREAD - g, g its final stand-off: the worst is g = 0."""
+    j12_seat = b.fps["J12"].y + M8_FLANGE + shift
+    oy = inside_y - j12_seat                   # the board's box Y with J12 seated, nominal
+    leads = [round(j12_seat - (f.y + shift + BNC_SHOULDER), 6) for f in b.fps.values() if is_bnc(f)]
+    worst = {"bnc": math.inf, "j12": math.inf, "gap": math.inf}
+    for lead in leads:
+        for w, wj, wb, we, wf, rj, rb, ob, of, lt, jt in itertools.product(
+                (-span_tol, span_tol), *[(-WALL_FACE_TOL, WALL_FACE_TOL)] * 4,
+                (-J12_REACH_TOL, J12_REACH_TOL), (-BNC_REACH_TOL, BNC_REACH_TOL),
+                (-OUTLINE_TOL, OUTLINE_TOL), (-OUTLINE_TOL, OUTLINE_TOL),
+                (-BNC_THREAD_TOL, BNC_THREAD_TOL), (-J12_THREAD_TOL, J12_THREAD_TOL)):
+            back = oy + w + wj - rj + ob       # the back edge's box Y, J12 on its wall
+            g = lead + (wb - wj) + rj - rb     # that BNC's stand-off, to be shimmed
+            if g < -1e-9:
+                continue                       # not a corner: J12 seats first (check_j12_seats_first)
+            worst["bnc"] = min(worst["bnc"], back - (BNC_THREAD + lt - g) - wf)
+            worst["j12"] = min(worst["j12"], back - (J12_THREAD + jt) - wf)
+            worst["gap"] = min(worst["gap"], inside_y + w + we - (back + BOARD_H - ob + of))
+    return {k: round(v, 3) for k, v in worst.items()}
+
+
+def insertion_faults(room: dict) -> list[str]:
+    out = [f"the board needs {-room[k]:.3f} mm more room behind it to insert {k.upper()}"
+           for k in ("bnc", "j12") if room[k] < INSERT_MARGIN_MIN - 1e-9]
+    if room["gap"] < PANEL_EDGE_GAP_MIN - 1e-9:
+        out.append(f"the panel edge can touch the panel wall ({room['gap']:.3f}) before J12 seats")
     return out
 
 
@@ -2485,6 +2532,30 @@ def test_apply_box_moves_the_panel_row_notches_and_holes_together(tmp_path, monk
     assert check_j12_seats_first(led)                   # a 1.0 lead lets a BNC touch first: refused by the check
 
 
+def test_insertion_room_i6_is_open():
+    """Re-review 2, I-6, fix round 4: the board goes in with its connectors soldered (the owner chose
+    PCBWay's soldering), level and sliding, about 10 mm. This records the finding, which is the
+    owner's to settle (ruling R-L90), not a pass: at the committed lands it does not clear, and no
+    shift of the panel row from -2.0 to +0.5 mm clears both the insertion and the panel edge at the
+    box drawing's tolerance. The analysis can pass: a box 1 mm roomier clears with the row moved
+    0.5 mm back (the positive control). A tight box (150.7) clears nowhere even measured. When the
+    owner settles I-6 this test becomes the check that his choice clears."""
+    b = _real()
+    Y = ENC["panel_face_y"]
+    here = insertion_room(b, Y, BOX_SPAN_TOL)
+    assert here == {"bnc": -0.975, "j12": -1.025, "gap": 0.875}, here      # e438a20, as floorplan Sec.2
+    assert insertion_faults(here)
+    shifts = [round(-2.0 + 0.05 * i, 2) for i in range(51)]
+    assert all(insertion_faults(insertion_room(b, Y, BOX_SPAN_TOL, s)) for s in shifts)
+    best = max(shifts, key=lambda s: min(insertion_room(b, Y, BOX_SPAN_TOL, s).values()))
+    assert (best, min(insertion_room(b, Y, BOX_SPAN_TOL, best).values())) == (-0.95, -0.075)
+    measured = [s for s in shifts if not insertion_faults(insertion_room(b, Y, BOX_SPAN_TOL_MEASURED, s))]
+    assert measured == [-0.85], measured                                   # 0.025 each way: no margin
+    assert insertion_room(b, Y + 1.0, BOX_SPAN_TOL, -0.5) == {"bnc": 0.525, "j12": 0.475, "gap": 0.375}
+    assert not insertion_faults(insertion_room(b, Y + 1.0, BOX_SPAN_TOL, -0.5))
+    assert all(insertion_faults(insertion_room(b, Y - 0.3, BOX_SPAN_TOL_MEASURED, s)) for s in shifts)
+
+
 @pytest.mark.parametrize("dy, says", [(-1.6, "(at least 0.2)"), (+0.8, "(at most 2.4)")])
 def test_apply_box_refuses_a_wall_the_board_no_longer_fits(tmp_path, dy, says):
     """Review 1, I-2, and fix round 2, N-2: --apply-box refuses a panel wall closer than 0.2 mm to
@@ -2565,6 +2636,50 @@ def test_the_guard_sees_holes_fiducials_and_graphics(tmp_path):
         r = _run(root)
         assert r.returncode != 0 and says.strip() in r.stderr, (says, r.stderr)
         assert pcb.read_text() == text
+
+
+KICAD_PYTHON = Path("/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3")
+
+
+def _kicad_spelling(text: str) -> str:
+    """The committed board's graphics re-spelt the way KiCad's own save writes them (re-review 2,
+    N-6, found on a pcbnew load-and-save): `(fill no)`, lists broken over lines, trailing zeros
+    and float noise dropped. The meaning is unchanged."""
+    text = text.replace("(fill none)", "(fill no)")
+    text = re.sub(r"\(stroke \(width ([\d.]+)\) \(type (\w+)\)\)",
+                  r"(stroke\n\t\t\t(width \1)\n\t\t\t(type \2)\n\t\t)", text)
+    text = re.sub(r"\(effects \(font \(size ([\d.]+) ([\d.]+)\) \(thickness ([\d.]+)\)\)",
+                  lambda m: "(effects\n\t\t\t(font\n\t\t\t\t(size {:g} {:g})\n\t\t\t\t(thickness {:g})\n\t\t\t)".format(
+                      *(float(v) for v in m.groups())), text)
+    return re.sub(r"(\d+\.\d{3})\d{6,}", lambda m: f"{float(m[0]):g}", text)
+
+
+def test_the_guard_takes_a_kicad_save_and_still_sees_new_graphics(tmp_path):
+    """Re-review 2, N-6. A board KiCad has only loaded and saved holds no work of anyone's, so a
+    plain run takes it: graphics are compared as KiCad means them (`_norm_graphic`), not as they
+    are spelt. A silkscreen line added to that board is still refused (the negative control). With
+    KiCad's own Python on this machine the save is KiCad's; without it, `_kicad_spelling`."""
+    root = _scratch(tmp_path)
+    pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
+    saved = pcb.with_name("resaved.kicad_pcb")
+    if KICAD_PYTHON.exists():
+        r = subprocess.run([str(KICAD_PYTHON), "-c", "import pcbnew, sys; "
+                            "pcbnew.SaveBoard(sys.argv[2], pcbnew.LoadBoard(sys.argv[1]))", str(pcb), str(saved)],
+                           capture_output=True, text=True, timeout=300)
+        assert saved.exists(), r.stderr
+        text = saved.read_text()
+    else:
+        text = _kicad_spelling(pcb.read_text())
+    assert text != pcb.read_text()
+    pcb.write_text(text)
+    r = _run(root)
+    assert r.returncode == 0, r.stderr
+    line = ('\t(gr_line\n\t\t(start 60 60)\n\t\t(end 70 60)\n\t\t(stroke\n\t\t\t(width 0.12)\n'
+            '\t\t\t(type solid)\n\t\t)\n\t\t(layer "F.SilkS")\n\t\t(uuid "00000000-0000-0000-0000-00000000beef")\n\t)\n')
+    text = _kicad_spelling(pcb.read_text())
+    pcb.write_text(text[:text.rindex(")")] + line + ")\n")
+    r = _run(root)
+    assert r.returncode != 0 and "1 graphic items" in r.stderr, r.stderr
 
 
 def test_refreeze_says_what_it_discards(tmp_path):

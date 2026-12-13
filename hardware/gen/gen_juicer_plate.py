@@ -17,9 +17,9 @@ Sec.1.1); gen_juicer_pcb.py --apply-box rewrites the plate with the board.
 THE DRAWING (plate.dxf, millimetres, the box frame: X along the box from the left short wall's inner
 face, Y across it from the feedthrough wall's, as the posts are dimensioned; viewed from above):
     PLATE            the plate's outline
-    PLATE_THRU       through holes: 4.0 mm for the ST3.5 screws into seven posts
-    PLATE_CSK        3.4 mm holes countersunk 90 deg to 6.6 mm FROM BELOW, for M3 countersunk screws
-                     (DIN 965) up into the standoffs and the bracket's nuts
+    PLATE_THRU       through holes: 4.0 mm for the M3.5 thread-forming screws into seven posts
+    PLATE_CSK        3.4 mm holes countersunk 90 deg FROM BELOW for M3 countersunk screws (DIN 965):
+                     to 5.7 mm under the standoffs (fix round 4, I-7), to 6.6 mm at the bracket's nuts
     BRACKET          the bracket's flat pattern, drawn below the plate (its own origin is noted)
     BRACKET_HOLES    its holes and the pump's cut-out
     BRACKET_BEND     its bend line (fold up 90 deg, inner radius 2)
@@ -48,8 +48,14 @@ STEP_OUT = ROOT / "hardware" / "juicer" / "plate.step"
 WALL_CLEAR = 1.0          # [A] plate edge to the walls' inner faces at the floor (the walls draft outwards)
 PLATE_CORNER_R = 3.0      # inside the box's corner radius with WALL_CLEAR (test_plate checks it)
 POST_HOLE = 4.0           # ISO 273 medium for 3.5 mm; posts are 3.2 mm x 8 deep, "accept M3.5 x 6 grounding screw"
+POST_SCREW = "M3.5 x 8 pan head, thread-forming (for metal; DIN 7500 form)"   # N-9: 6.0 into the 8 mm hole
 CSK_HOLE, CSK_DIA = 3.4, 6.6   # ISO 273 medium for M3; 90 deg countersink: a DIN 965 M3 head (5.5) sits
                                # 0.55 inside the underside, an ISO 10642 head (6.72 max) about flush
+# The standoffs' own countersink (fix round 4, I-7): shallower, so that the two screws in each 6 mm
+# standoff never meet. A DIN 965 M3 head (5.2-5.5) in a 90 deg sink of 5.7 +-0.1 sits 0.05-0.3 inside
+# the underside, never proud of it (the plate rests on posts under H2, H4, H6 and H5).
+STANDOFF_CSK_DIA = 5.7
+BOARD_SCREW, PLATE_SCREW = 4.0, 5.0   # M3 x 4 pan head from above, M3 x 5 countersunk from below
 ON_POST = 0.01            # a board hole within this of a post's axis stands on that post
 
 # --- The pump and its bracket (Boxer 9802.7[X]0 rev 00; the floorplan's fluid bay) ----------------
@@ -93,8 +99,8 @@ def geometry(E: dict) -> dict:
     foot_y = PUMP_FLANGE_Y - FOOT_HOLES_DY
     return {
         "outline": (WALL_CLEAR, WALL_CLEAR, X1 - WALL_CLEAR, Y1 - WALL_CLEAR, PLATE_CORNER_R),
-        "post_holes": post_holes,                     # ST3.5 x 9.5 into the post
-        "standoffs": standoffs,                       # M3 x 6 countersunk up into the standoff
+        "post_holes": post_holes,                     # M3.5 x 8 thread-forming into the post
+        "standoffs": standoffs,                       # M3 x 5 countersunk up into the standoff
         "bracket_screws": [(cx - FOOT_HOLE_DX, foot_y), (cx + FOOT_HOLE_DX, foot_y)],
         "pump_cx": cx,
         "plate_z": E["post_h"],                       # the plate's underside, on the posts
@@ -184,7 +190,10 @@ def dxf_text(E: dict) -> str:
     d.round_rect("PLATE", x0, -y1, x1, -y0, r)
     for X, Y in g["post_holes"]:
         d.circle("PLATE_THRU", p(X, Y), POST_HOLE)
-    for X, Y in list(g["standoffs"].values()) + g["bracket_screws"]:
+    for X, Y in g["standoffs"].values():
+        d.circle("PLATE_CSK", p(X, Y), CSK_HOLE)
+        d.circle("PLATE_CSK", p(X, Y), STANDOFF_CSK_DIA)
+    for X, Y in g["bracket_screws"]:
         d.circle("PLATE_CSK", p(X, Y), CSK_HOLE)
         d.circle("PLATE_CSK", p(X, Y), CSK_DIA)
     for h, (X, Y) in g["standoffs"].items():
@@ -221,11 +230,13 @@ def dxf_text(E: dict) -> str:
         "standoffs to the box through the posts.",
         "BRACKET: the same sheet and finish, bent up 90 deg. Tolerances: holes +-0.1, outline +-0.2, "
         "hole positions +-0.1.",
-        f"PLATE_THRU {_f(POST_HOLE)}: ST3.5 x 9.5 pan head (ISO 7049) into the post's 3.2 x 8 hole, "
+        f"PLATE_THRU {_f(POST_HOLE)}: {POST_SCREW} into the post's 3.2 x 8 hole, "
         f"{len(g['post_holes'])} places.",
-        f"PLATE_CSK {_f(CSK_HOLE)}, countersunk 90 deg to {_f(CSK_DIA)} FROM BELOW: M3 x 6 countersunk "
-        "(DIN 965) up into each 6 mm standoff (Keystone 24431) at H1-H6; M3 x 8 countersunk with an M3 "
-        "nyloc nut through the bracket's foot (2 places).",
+        f"PLATE_CSK {_f(CSK_HOLE)}, countersunk 90 deg FROM BELOW: at H1-H6 to {_f(STANDOFF_CSK_DIA)} +-0.1 "
+        f"(the head never proud), M3 x {_f(PLATE_SCREW)} countersunk (DIN 965) up into each 6 mm standoff "
+        f"(Keystone 24431), the board on top with M3 x {_f(BOARD_SCREW)} pan head and washer: the two "
+        f"screws never meet; at the bracket's foot to {_f(CSK_DIA)}, M3 x 8 countersunk with an M3 nyloc "
+        "nut (2 places).",
         "The standoffs at H2, H4, H6 stand over posts: no screw into those posts; the plate is screwed to the other seven.",
         "Pump: 3 x M3 x 10 pan head and M3 nyloc nuts through the 9QX flange and the bracket (Boxer: head max 6.0 dia, 5.0 high).",
     ]
@@ -247,10 +258,11 @@ def step_model(E: dict):
     cuts = []
     for X, Y in g["post_holes"]:
         cuts.append(bd.Cylinder(POST_HOLE / 2, t * 3).moved(bd.Location((X, Y, z0 + t / 2))))
-    for X, Y in list(g["standoffs"].values()) + g["bracket_screws"]:
+    for (X, Y), sink in ([(xy, STANDOFF_CSK_DIA) for xy in g["standoffs"].values()]
+                         + [(xy, CSK_DIA) for xy in g["bracket_screws"]]):
         cuts.append(bd.Cylinder(CSK_HOLE / 2, t * 3).moved(bd.Location((X, Y, z0 + t / 2))))
-        cone_h = (CSK_DIA - CSK_HOLE) / 2
-        cuts.append(bd.Cone(CSK_DIA / 2, CSK_HOLE / 2, cone_h,
+        cone_h = (sink - CSK_HOLE) / 2
+        cuts.append(bd.Cone(sink / 2, CSK_HOLE / 2, cone_h,
                             align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)).moved(bd.Location((X, Y, z0))))
     for c in cuts:
         plate = plate - c

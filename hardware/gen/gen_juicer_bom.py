@@ -414,12 +414,16 @@ NOT_ON_SCHEMATIC = [
      "carries the 9QX by Boxer's panel cut-out (9802.7[X]0); flat pattern at K 0.33, inner R2 [A]"),
     (6, "Hex standoff, M3, 6 mm, female-female, aluminium, Iridite", "Mechanical", "Keystone", "24431", DK,
      "36-24431-ND", "the board on the plate, under H1-H6 (owner, 2026-12-13); 5 mm hex; EUR 0.56 each"),
-    (6, "Screw M3 x 6, countersunk, Pozi, A2 stainless (DIN 965)", "Mechanical", "TR Fastenings",
-     "M36 KRA2MCS100-", "Farnell", "1420421",
-     "up through the plate into each standoff; pack of 100, EUR 7.54 the pack"),
-    (6, "Screw M3 x 6, pan head, Pozi, A2 stainless (ISO 7045)", "Mechanical", "TR Fastenings",
-     "M36 PRA2MCS100-", "Farnell", "1420032",
-     "the board onto the standoffs, through the slots; pack of 100, EUR 8.44 the pack"),
+    # Fix round 4, I-7: the two screws in each 6 mm standoff total 5.0 mm nominal and 5.96 at the
+    # worst corner, so they never meet (M3 x 6 and M3 x 6 needed 8.4); floorplan.md Sec.1.2.
+    (6, "Screw M3 x 5, countersunk, Pozi, A2 stainless (DIN 965)", "Mechanical", "TR Fastenings",
+     "TR00008223-000", "Farnell", "4156268",
+     "up through the plate's 5.7 mm countersink into each standoff, 3.1 mm of thread; pack of 100, "
+     "EUR 7.85 the pack"),
+    (6, "Screw M3 x 4, pan head, Pozi, A2 stainless (ISO 7045)", "Mechanical", "TR Fastenings",
+     "TR00009645-000", "Farnell", "4156489",
+     "the board onto the standoffs, through the slots and washer, 1.9 mm of thread; pack of 100, "
+     "EUR 10.29 the pack"),
     (6, "Washer M3, form A, 7.0 mm, A2 stainless (ISO 7089)", "Mechanical", "Duratool",
      "M3 STAINLESS FORM A", "Farnell", "1377551",
      "under each board screw: its 7.0 mm is the keep-out the board clears (floorplan.md Sec.1); "
@@ -439,10 +443,11 @@ NOT_ON_SCHEMATIC = [
     (2, "Shim ring 13 x 18 x 1.0 mm, stainless steel, bare", "Mechanical", "to specification",
      "13 x 18 x 1.0 (DIN 988 form)", "not listed at DigiKey or Farnell", "unpriced [A]",
      'J4, J5: one each (floorplan.md Sec.2)'),
-    (7, "Screw ST3.5 x 9.5, pan head, self-tapping, zinc-plated steel", "Mechanical", "Wurth Elektronik",
-     "70995ST33", "Farnell", "3757967",
-     "the plate to seven floor posts (3.2 x 8 mm holes, 'accept M3.5 grounding screw', Gainta HQ011); "
-     "EUR 0.0768 each"),
+    (7, "Screw M3.5 x 8, pan head, thread-forming for metal, zinc-plated steel", "Mechanical",
+     "TR Fastenings", "3.58PRST30TC1D", "Farnell", "2474946",
+     "the plate to seven floor posts: forms an M3.5 thread in their 3.2 x 8 mm holes ('accept M3.5 "
+     "grounding screw', Gainta HQ011), 6.0 mm of it (fix round 4, N-9: an ST3.5's 1.3 mm pitch "
+     "engages about 0.17 mm a side there); pack of 100, EUR 3.75 the pack"),
     (2, "Screw M3 x 8, countersunk, A2 stainless", "Mechanical", "TR Fastenings", "TR00008225-000",
      "Farnell", "4156269", "the bracket's foot to the plate; pack of 100, EUR 7.65 the pack"),
     (3, "Screw M3 x 10, pan head, Pozi, A2 stainless (ISO 7045)", "Mechanical", "TR Fastenings",

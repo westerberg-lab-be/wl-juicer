@@ -26,7 +26,14 @@ TABLE = JUICER / "enclosure.json"
 WALL_CLEAR_MIN = 0.8          # the plate's edge at least this far inside the walls at the floor
 CORNER_CLEAR_MIN = 0.5        # and this far inside the box's corner radius
 POST_SCREW_HOLE = (3.8, 4.2)  # for a 3.5 mm screw
-CSK = (3.4, 6.6)              # M3 clearance, countersunk for ISO 10642
+CSK = (3.4, 5.7)              # M3 clearance; the standoffs' countersink (fix round 4, I-7)
+# I-7: the two M3 screws in each 6 mm standoff, at every corner of their tolerances. ISO 4759-1 grade A
+# lengths js15 (+-0.24 up to 6 mm); ISO 7089 M3 washer 0.45-0.55; DIN 965 M3 head 5.2-5.5; PCBWay's
+# board 1.61 +-10 %; EN 485-4 2 mm sheet +-0.08; the countersink cut to +-0.1 [A].
+SCREW_LEN_TOL, WASHER_T, CSK_HEAD = 0.24, (0.45, 0.55), (5.2, 5.5)
+BOARD_T, PLATE_T_TOL, SINK_TOL = (1.45, 1.77), 0.08, 0.1
+SCREW_GAP_MIN = 0.0           # the two screw ends never meet
+ENGAGE_MIN = 1.4              # mm of thread in the standoff, each screw, thinnest corner [A]: ~3 pitches
 BOXER = {"pitch": 32.0, "rise": 52.0, "hole": 3.6, "cut": (37.0, 44.0), "below": 4.0}   # 9802.7[X]0
 
 
@@ -198,6 +205,62 @@ def test_the_drawing_is_the_generators_and_the_model_is_todays():
     head = STEP.read_text()[:2000]
     assert f"enclosure.json sha256 {sha}" in head
     assert "2026-12-13T00:00:00" in head                 # no time stamp to churn the file
+
+
+def screw_stack(board_screw: float, plate_screw: float, sink: float, E: dict) -> dict:
+    """Thread each screw puts into the standoff: the board's pan head through its washer and the
+    board; the countersunk head from below, sitting (sink - head) / 2 inside the plate's underside.
+    Returns the nominal sum, the worst-case sum and each screw's least engagement."""
+    plate, standoff = E["plate"], E["standoff"]
+    top = (board_screw - 0.5 - 1.61, board_screw + SCREW_LEN_TOL - WASHER_T[0] - BOARD_T[0],
+           board_screw - SCREW_LEN_TOL - WASHER_T[1] - BOARD_T[1])
+    bottom = (plate_screw + (sink - CSK_HEAD[1]) / 2 - plate,
+              plate_screw + SCREW_LEN_TOL + (sink + SINK_TOL - CSK_HEAD[0]) / 2 - (plate - PLATE_T_TOL),
+              plate_screw - SCREW_LEN_TOL + (sink - SINK_TOL - CSK_HEAD[1]) / 2 - (plate + PLATE_T_TOL))
+    return {"nominal": round(top[0] + bottom[0], 3), "worst": round(top[1] + bottom[1], 3),
+            "gap": round(standoff - (top[1] + bottom[1]), 3), "top_min": round(top[2], 3),
+            "bottom_min": round(bottom[2], 3), "proud": (sink - SINK_TOL) < CSK_HEAD[1]}
+
+
+def stack_faults(s: dict) -> list[str]:
+    out = []
+    if s["nominal"] > 5.5:
+        out.append(f"{s['nominal']} mm of screw in the 6 mm standoff, nominal (at most 5.5)")
+    if s["gap"] < SCREW_GAP_MIN:
+        out.append(f"the screw ends meet at the worst corner ({s['worst']} mm in 6)")
+    if min(s["top_min"], s["bottom_min"]) < ENGAGE_MIN:
+        out.append(f"a screw engages {min(s['top_min'], s['bottom_min'])} mm at the thinnest corner")
+    if s["proud"]:
+        out.append("the countersunk head can stand proud of the plate's underside")
+    return out
+
+
+def _bom_screw(word: str) -> float:
+    import csv
+    rows = list(csv.DictReader((JUICER / "juicer-bom.csv").open()))
+    hits = [r for r in rows if r["Schematic value"].startswith("Screw M3 x ") and word in r["Schematic value"]
+            and "standoff" in r["Notes"]]
+    assert len(hits) == 1, [r["Schematic value"] for r in hits]
+    return float(re.match(r"Screw M3 x ([\d.]+)", hits[0]["Schematic value"])[1])
+
+
+def test_the_standoff_screws_never_meet():
+    """Re-review 2, I-7. The board's pan head from above and the plate's countersunk screw from
+    below share each 6 mm Keystone 24431. From the BOM's two lines and the drawing's countersink:
+    at most 5.5 mm of screw in the standoff nominally, the ends apart at every tolerance corner,
+    each screw at least ENGAGE_MIN into the thread, and the head never proud of the plate. Negative
+    controls: fix round 2's M3 x 6 pair (8.44 mm), the review's M3 x 5 pan with M3 x 4 countersunk
+    in the old 6.6 mm sink (5.44 nominal, but the ends meet at the worst corner), and a 5.4 mm sink
+    (the head proud)."""
+    E = table()
+    sinks = sorted({round(d, 3) for _, _, d in circles(read_dxf(DXF.read_text()), "PLATE_CSK") if d > CSK[0]})
+    board_holes_sink = CSK[1]
+    assert board_holes_sink in sinks, sinks
+    s = screw_stack(_bom_screw("pan head"), _bom_screw("countersunk"), board_holes_sink, E)
+    assert stack_faults(s) == [], s
+    assert stack_faults(screw_stack(6.0, 6.0, 6.6, E))
+    assert stack_faults(screw_stack(5.0, 4.0, 6.6, E))
+    assert stack_faults(screw_stack(4.0, 5.0, 5.4, E))
 
 
 def test_the_table_carries_the_owners_stack():
