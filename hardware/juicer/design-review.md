@@ -261,13 +261,21 @@ what they replace; the pump and tube are Boxer's own list price, excluding VAT a
 | **Fix round 1, added** | D201, D202 | — | **TPD2E1B06DRLR** × 2, the encoder's ESD at J6, by MPN already on the BOM (2 → 4: 1.64 → 3.28) | +1.64 |
 | **Fix round 1, value only** | R71, R82 | 100 Ω × 2 | 470 Ω × 2, the MCP6002's gate isolating resistor (review minor 3), a part already on the BOM | 0.00 |
 | **Fix round 1, added** | R209–R211, C203–C205, C202 | — | 1 kΩ × 3, 27 pF C0G × 3, 100 nF, by MPN already on the BOM (marginal, at the lines' new quantities) | +0.45 |
-| **Total** | | 424.37 | **440.68** | **+16.31** |
+| *Subtotal, Part 1 with fix round 1* | | 424.37 | 440.68 | +16.31 |
+| **Part 1b (GL), added** | C206, C207, R212 | — | 100 nF (GCM188R71H104KA57D, 0.072), 1 nF C0G (GCM1885C1H102JA16D, 0.17), 10 kΩ (ERJ-3EKF1002V, 0.026), by MPN already on the BOM (5 → 6 and 43 → 44) | +0.27 |
+| **Part 1b (GL), added**, Newark | U203 | — | **SN74HC74DR**, consigned like the other nine; priced in US$ outside this € total, as they are: US$0.42 at 10 (Newark 33AH4877, 2026-12-13), the ten US$4.22 against the nine's US$3.63 at the lock | (US$ +0.59) |
+| **Total** | | 424.37 | **440.95** | **+16.58** |
 
 - **The accepted board would not have worked.** The pass device and its op-amp could not deliver the set
   current from a 5 V supply: the simulation is 1.57 V short at 0.68 A, with the old motor or the new (spec
   §5). It was found here, before anything was made. Q12, Q19 and U53 change because of it.
 - **What the total now includes that it did not:** the pump head. The base build is about **€614–709** (€611–706 before fix round 1, €598–693 before Step 9n).
 - **Reference designators.** None moved. The new parts are numbered from 201.
+- **Part 1b (2026-12-13), why.** The owner ruled "fix it now": GL, the reserve design that refuses the sub-count
+  residual, is placed after its design pass (spec §6.1; `step-9n-part1b-report.md`). One package (`U203`) and three
+  passives; its gates are spare units of `U7` and `U201`. Counts: 127 lines and 97 assembled lines (unchanged),
+  361 parts fitted by PCBWay (357), packages 46 → 47. It also needs C1 amended a second time (spec §6.1), which
+  the owner has yet to confirm.
 - **Counts.** 127 lines (123), 97 assembled lines (94), 357 parts fitted by PCBWay (341), no DNP line. 25 NO SUBSTITUTION lines (20).
   Fix round 1's own change: 96 → 97 assembled lines, 347 → 357 parts, 24 → 25 NO SUBSTITUTION lines (+3.19).
 - **Fix round 1 (2026-12-13), why.** The index gate's six 0 Ω lands let a second link short an encoder output to

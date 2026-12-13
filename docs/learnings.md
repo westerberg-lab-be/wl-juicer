@@ -116,6 +116,21 @@ as its replacement. It was found by asking a new question of the old parts, beca
 DC operating point against every part's stated limits. A stability result says nothing about
 whether the circuit reaches its operating point.
 
+### A model with no element for a part cannot judge a fix built from it
+
+GL, the index latch's guard, works by a delay: an RC holds its output off the latch until the
+latch has sampled. The zero-delay logic model had no element for an RC, so it applied the
+guard at once, and the guard refused every healthy dose there. The timed model, without the
+RC, lost healthy doses once the latch's clock was 200 ns late. Both answers were about the
+models, not the board.
+
+**Now:** the RC is a node in both models (`tests/timedsim.py`, `find_rc_nodes`): an
+exponential between the Schmitt's thresholds in the timed model, a follower in the zero-delay
+one. The fix's race test has a control with the RC removed, which must lose. Step 9n Part 1b.
+
+**Lesson:** before a model's verdict on a fix counts, check that the model contains every
+part the fix is made of.
+
 ## Parts and datasheets
 
 ### Swapping a part leaves every figure that depended on it stale

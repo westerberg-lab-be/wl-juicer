@@ -787,8 +787,8 @@ _INSTANCE_REFERENCE_RE = re.compile(r'\(property "Reference" "([A-Za-z#]+?)(\d+)
 
 
 # References above this are a late part's own (Step 9n: U201, C201, R204, R208; fix round 1: U202,
-# C202-C205, D201-D202, J201-J202, R209-R211): placed by name, and
-# not read here as a sheet's highest number, so adding one moves no other reference.
+# C202-C205, D201-D202, J201-J202, R209-R211; Part 1b, GL: U203, C206, C207, R212): placed by
+# name, and not read here as a sheet's highest number, so adding one moves no other reference.
 LATE_REF_BASE = 200
 
 

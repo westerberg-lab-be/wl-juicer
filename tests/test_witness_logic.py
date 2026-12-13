@@ -3373,7 +3373,7 @@ def family_b(board, idx_start, rest_offset, counts, t_re, rotor_lag=0):
     no family b to make: from a rest past the window, any route behind it passes through
     it, and a re-entry from above BETWEEN DOSES is an unhonoured `Z` edge that clears
     `IDX_TICK`. (A sub-count re-entry from above DURING the dose is the residual's approach
-    from above, ruling R-L47: `test_the_approach_from_above_is_certified_on_nb_and_the_pre_8g_board`.)
+    from above, ruling R-L47: `test_the_approach_from_above_is_refused_by_gl_and_certified_without_it`.)
     With `rotor_lag` the rotor gets the 50 ms minimum gap to finish its last park step."""
     bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset,
                   rotor_lag=rotor_lag)
@@ -3935,7 +3935,7 @@ def sub_count_settle(board, idx_start, rest_offset, edge, offset, t_re):
                 window: it crosses the window's upper A/B boundary forwards while Z is still
                 HIGH (so NEAR stays set), and `crossed` is True; a creep that then stays
                 inside that count is the residual
-                (`test_the_upper_overlap_settle_is_certified_on_nb_and_the_pre_8g_board`).
+                (`test_the_upper_overlap_settle_is_refused_by_gl_and_certified_without_it`).
     Returns None where the PRIME does not leave the rotor where the case starts; otherwise
     (bench, fall, turned, crossed), `crossed` meaning the settle crossed an A/B boundary."""
     edges = (offset, 0.0) if edge == "lower" else (0.0, offset)

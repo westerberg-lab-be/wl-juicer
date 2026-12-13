@@ -150,7 +150,8 @@ def test_the_off_board_symbols_are_bought_separately(rows):
     (("R58",), "ERJ-3EKF8203V"),                          # 820k hold RC, R-L55
     (("R12", "R95"), "ERA-3AEB103V"),                     # VBAT string, 0.1 %
     (("R94",), "ERA-3AEB203V"),
-    (("U32", "U33", "U34", "U35", "U38", "U45", "U46", "U48", "U49"), "SN74HC74DR"),  # R-L47/50
+    (("U32", "U33", "U34", "U35", "U38", "U45", "U46", "U48", "U49", "U203"),
+     "SN74HC74DR"),                                       # R-L47/50; U203 is GL (Part 1b)
     (("U6", "U9"), "TLP291(GB,SE"),                       # rank GB, R-L60
     (("TVS1", "TVS2"), "CDSOD323-T08L"),                  # R-L64
     (("Q1", "Q2", "Q5"), "SIRA01DP-T1-GE3"),              # R-L67

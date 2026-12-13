@@ -195,7 +195,7 @@ P = {
     "C27P": ("KEMET", "C0603C270J5GACTU", DK, "399-C0603C270J5GACTUCT-ND",
              "Y1 load caps, C0G, for the crystal's CL = 18 pF; and the encoder input filters "
              "C203-C205 (Step 9n fix round 1)"),
-    "C1N": ("Murata", "GCM1885C1H102JA16D", DK, "490-4768-1-ND", "C0G: 74HC123 timing, and the PRIME/PURGE lead filters"),
+    "C1N": ("Murata", "GCM1885C1H102JA16D", DK, "490-4768-1-ND", "C0G: 74HC123 timing, the PRIME/PURGE lead filters, and GL's RC (C207)"),
     "C220N": ("Murata", "GCM188R71E224KA55D", DK, "490-4935-1-ND", "25 V X7R, 74HC123 timing"),
     "C270N": ("Murata", "GCM188R71C274KA37D", DK, "490-16405-1-ND", "16 V X7R, hold RC (R-L55)"),
     "C1N5": ("KEMET", "C0603C152J5GACTU", DK, "399-C0603C152J5GACTUCT-ND",
@@ -313,7 +313,8 @@ P = {
     "HC86": ("Nexperia", "74HC86D,653", DK, "1727-2827-1-ND", "the timed model's source"),
     "HC74": ("Texas Instruments", "SN74HC74DR", "Newark", "33AH4877",
              "fixed by R-L47/R-L49/R-L50, Newark per R-L49. DigiKey stock 0 on 2026-12-08 "
-             "(26-week lead); Newark 847. No alternates: CD74HC74 is the part R-L47 rejected"),
+             "(26-week lead); Newark 847, 442 on 2026-12-13. No alternates: CD74HC74 is the "
+             "part R-L47 rejected"),
     "HC27": ("Texas Instruments", "SN74HC27DR", DK, "296-14848-1-ND",
              "the timed model's source; value's N is TI's DIP code"),
     "HC20": ("Texas Instruments", "SN74HC20DR", DK, "296-8263-1-ND",

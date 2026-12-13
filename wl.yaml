@@ -13,18 +13,17 @@ status:
     reviewed: a rewiring of the earlier fix's own parts that refuses only a rotor
     actually left behind the index. The placed board matched the reviewed design
     run for run and certified nothing the board before it did not, at every rotor
-    lag and index-edge offset tried. A sub-count creep across either index edge
-    remains, certified on the earlier board too: one revolution short per event,
-    reachable after a settle, a PRIME park or a PURGE park on rotors lagging 0-7
-    sub-ticks (a real rotor lags 3-29), and, found by G's design pass, by an
-    approach from above with NEAR clear after any stop, at every lag measured,
-    which no NEAR-gated fix can see; whether a real head makes that move is
-    unmeasured. Ruling R-L47: G stays unplaced and its reserve form is GL, an
-    unlocked twin of NEAR's stages behind an RC delay (48 packages), placed if
-    either index edge on the first board sits off its A/B boundary, and only after
-    its own design pass and review (ruling R-L50: the captures size and rate the
-    routes, they do not gate it); both new routes are pinned as known residuals;
-    the 74HC74 is TI SN74HC74DR, confirmed by the owner (R-L50, from Newark). The witness decoder has a minimum dose width and counts nothing
+    lag and index-edge offset tried. A sub-count creep across either index edge,
+    certified on every earlier board (one revolution short per event, after a
+    settle, a PRIME park, a PURGE park, or an approach from above with NEAR clear),
+    is refused since Step 9n Part 1b by GL, placed on the owner's ruling of
+    2026-12-13: an unlocked twin of NEAR's stages (one more SN74HC74DR, 47
+    packages) behind an RC delay on spare gates. Its design pass refused every
+    route at every index-edge offset and rotor lag 0-29 and changed no healthy
+    dose; each pin keeps the board without GL as its control. Whether a real head
+    takes those routes is unmeasured; the first board's captures measure what GL
+    does there. The 74HC74 is TI SN74HC74DR, confirmed by the owner (R-L50, from
+    Newark). The witness decoder has a minimum dose width and counts nothing
     a recording started inside or before its
     first steady LOW (Task 9e item 1); the supervisor's new gate input closes the
     last known forgery, a HIGH just after a PRIME gate opens, in the model (firmware
@@ -191,6 +190,9 @@ status:
     the set current with either motor; they are now IRL510PBF and MCP6002T-I/SN. The BOM is 127
     lines, 96 assembled, 347 parts; the net change is EUR 13.12 and now includes the pump head. He has not yet accepted it
     (hardware/juicer/design-review.md, "Changes since sign-off, Step 9n Part 1").
+    Step 9n Part 1b (2026-12-13) placed GL (U203, R212, C207, C206; spare gates of U7 and U201)
+    and amended C1 a second time, which the owner has yet to confirm; the BOM's 74HC74, 10k,
+    1 nF and 100 nF lines each gain one part.
     The outline is still the provisional 185 x 140 mm. Not routed, nothing
     ordered, nothing built.
   next: >-

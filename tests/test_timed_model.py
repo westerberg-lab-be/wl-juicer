@@ -1529,7 +1529,11 @@ def purge_run(board, model, idx_start, rest_offset, lag, release_phase, hold_ste
 # it). Where the crossing falls on a step-clock edge the outcome depends on the encoder-to-clock
 # phase, which nothing on the board sets, and the filter's 46-61 ns (typ) moved that phase; see
 # test_the_two_models_agree_on_every_park. At 400 PPR, the NB review's figures, they were
-# 69 / 82 / 88 % and 0 / 40 / 80 %.
+# 69 / 82 / 88 % and 0 / 40 / 80 %. THESE ARE ONE PHASE'S COUNTS (Step 9n Part 1 re-review, N3):
+# they are measured at zero skew, and on a board the PURGEs whose crossing falls on a clock edge
+# split by phase, either way. Both ways are safe: the PURGE parks at the index with STALL clear,
+# or it ends without its park with STALL latched, the next dose is refused, and the PRIME clears
+# it (the re-review's sweep of 3 987 runs found no third outcome).
 PURGE_ABORTED = {0: {"hold": 42, "tap": 0}, 8: {"hold": 46, "tap": 8},
                  16: {"hold": 50, "tap": 24}}
 
@@ -2079,8 +2083,8 @@ def _late_clock(graph):
     return W.rewired(graph, {(ref, m["C"]): "ZCLK_LATE"})
 
 
-def _late(model, late, rc_node="short"):
-    base = timed(model, rc_node=rc_node)
+def _late(model, late, rc_node="short", spread=None):
+    base = timed(model, rc_node=rc_node, enc_rc=SPREADS[spread] if spread else None)
 
     class _Late(base):
         def notify(self, ref, pin, t):
@@ -2114,12 +2118,16 @@ def late_witness_nets():
     W.WITNESS_NETS.discard("ZCLK_LATE")
 
 
+@pytest.mark.parametrize("spread", [None, "Z early", "Z late"])
 @pytest.mark.parametrize("model", ["typ", "max+tw", "uniform12+tw"])
-def test_gl_s_rc_holds_l_off_the_index_latch_past_the_race(graph, late_witness_nets, model):
+def test_gl_s_rc_holds_l_off_the_index_latch_past_the_race(graph, late_witness_nets, model,
+                                                            spread):
     """GL's RACE, MEASURED (section 13): with U33's clock 2.7 us late against every other
     reader of `ENCODER_Z` -- about 140 times the 19 ns skew-plus-hold envelope -- a healthy dose
-    and its successor certify at every point, at the RC's short corner."""
-    got = _healthy_pair(_late_clock(graph), _late(model, GL_LATE_FLOOR_NS))
+    and its successor certify at every point, at the RC's short corner, with the input filters
+    alike and at both ends of their spread (the re-review's point for GL: the spread moves the
+    encoder-to-clock phase by up to 103 ns, which L's clear by the B edges also sees)."""
+    got = _healthy_pair(_late_clock(graph), _late(model, GL_LATE_FLOOR_NS, spread=spread))
     bad = [k for k, ok in got if not ok]
     assert not bad, f"{model}: U33's clock {GL_LATE_FLOOR_NS} ns late lost healthy doses at {bad}"
 

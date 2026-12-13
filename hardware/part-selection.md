@@ -1792,3 +1792,29 @@ pads off the board and fails if a select can take two connections.
   0.5 V at 4.5 V (TI SCLS225G §6.5 p.5), level with Boxer's stated low.
 - **Timing** [C]: an edge reaches its Schmitt 9–68 ns (rising) or 19–112 ns (falling) after the encoder's, then
   two gates; `tests/timedsim.py` `ENC_RC` and spec §6.1.
+
+### 18.7 GL: SN74HC74DR, 10 kΩ, 1 nF C0G, and spare gates (Step 9n Part 1b, the owner's ruling of 2026-12-13)
+
+Spec §6.1. No new BOM line: every part is one already fitted, by the same MPN.
+
+- **L:** TI **SN74HC74DR** (`U203`), the part R-L47, R-L49 and R-L50 fix for every 74HC74 here (hold time 0, TI
+  SN74HC74 data sheet; CD74HC74 is the part R-L47 rejected). Its 100 nF is `C206`, GCM188R71H104KA57D. Newark
+  33AH4877: 442 in stock, US$0.568 at 1, $0.422 at 10, $0.345 at 100 (element14 API, 2026-12-13) [V], against the
+  ten now needed. DigiKey still 0.
+- **RC:** 10 kΩ 1 % (`R212`, Panasonic ERJ-3EKF1002V; Newark 64R5309, 3 150 in stock) and 1 nF 5 % C0G (`C207`, Murata
+  GCM1885C1H102JA16D; Newark 94AK6842, 80 379 in stock) [V]. C0G so that τ does not move with temperature or bias.
+  τ = 9.4–10.7 µs with `U7`'s input and the trace [C]. 1 nF gives a set delay of at least 2.7 µs from any node
+  state and 12.4 µs from a settled one, and its set time (≤ 25.7 µs) and clear time (≤ 5.8 µs) both stay under one
+  sub-tick (46.3 µs) [C]. GdRC's 470 pF would also clear the race (about 1.3 µs from any state), but the BOM no
+  longer has a 470 pF line (C86/C89 became 1.5 nF at Step 9n), and 1 nF C0G is one, so 1 nF adds no line and doubles
+  the margin.
+- **Schmitt:** the three spare units of `U7`, TI **SN74HCT14** (already fitted), and its fourth spare for
+  `V_GE_192_G`. Thresholds from TI SCLS225G §6.5 p.5, −40 to 85 °C: VT+ 1.2–1.9 V and VT− 0.5–1.2 V at 4.5 V, 1.4–2.1 V
+  and 0.6–1.4 V at 5.5 V, ΔVT ≥ 0.4 V; tpd 40 ns max, tt 19 ns max at 4.5 V [V]. An HCT14 is wrong for the encoder
+  (§18.6) but right here: the node it reads is a slow exponential from a CMOS output, not a cable.
+- **AND3:** the two spare units of `U201`, SN74HC11DR (§18.4): `L_N = AND(L_R_N, L_F_N)` and
+  `HONOUR_EN = AND(V_GE_192_G, L_N_D)`.
+- **Not chosen:** a second `74HC00` (GdRC's and the reserve GL's form): a package more than the spare gates, for
+  the same function.
+- **The race** [C]: U33 must take `D` before `L_D` follows `Z`. The envelope is one HC11 transition (19 ns, TI
+  SCLS084E) plus th = 0; the RC gives at least 2.7 µs. `tests/test_timed_model.py` section 13 measures it.

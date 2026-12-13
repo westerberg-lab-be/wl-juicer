@@ -8,7 +8,7 @@ Line,References,Qty,Schematic value,Footprint,Placement,DNP,Manufacturer,MPN,Sup
 7,C14 C60 C93 C102,4,1uF 16V X7R | 1uF,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM188R71C105KA64D,DigiKey,490-5241-1-ND,16 V X7R
 8,C22,1,10nF,Capacitor_SMD:C_1206_3216Metric,PCBWay SMT,No,KEMET,C1206C103KDRACTU,DigiKey,399-C1206C103KDRACTUCT-ND,"C22, the GND-CHASSIS bond: 1 kV X7R for an ESD hit on the lid (design-review BL-36)"
 9,C33 C34 C203 C204 C205,5,27pF,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,KEMET,C0603C270J5GACTU,DigiKey,399-C0603C270J5GACTUCT-ND,"Y1 load caps, C0G, for the crystal's CL = 18 pF; and the encoder input filters C203-C205 (Step 9n fix round 1)"
-10,C41 C42 C48 C104 C105 C207,6,1nF,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM1885C1H102JA16D,DigiKey,490-4768-1-ND,"C0G: 74HC123 timing, and the PRIME/PURGE lead filters"
+10,C41 C42 C48 C104 C105 C207,6,1nF,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM1885C1H102JA16D,DigiKey,490-4768-1-ND,"C0G: 74HC123 timing, the PRIME/PURGE lead filters, and GL's RC (C207)"
 11,C43,1,220nF,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM188R71E224KA55D,DigiKey,490-4935-1-ND,"25 V X7R, 74HC123 timing"
 12,C80,1,270nF X7R,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,Murata,GCM188R71C274KA37D,DigiKey,490-16405-1-ND,"16 V X7R, hold RC (R-L55)"
 13,C86 C89,2,1.5nF C0G,Capacitor_SMD:C_0603_1608Metric,PCBWay SMT,No,KEMET,C0603C152J5GACTU,DigiKey,399-C0603C152J5GACTUCT-ND,"C0G 5 %, op-amp compensation (Step 9n)"
@@ -90,7 +90,7 @@ Line,References,Qty,Schematic value,Footprint,Placement,DNP,Manufacturer,MPN,Sup
 89,U23 U24,2,74HC165,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC165D,653",DigiKey,1727-2788-1-ND,none
 90,U27 U28 U42,3,SN74HC32N,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC32DR,DigiKey,296-1199-1-ND,the timed model's source; value's N is TI's DIP code
 91,U31 U52,2,74HC86,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Nexperia,"74HC86D,653",DigiKey,1727-2827-1-ND,the timed model's source
-92,U32 U33 U34 U35 U38 U45 U46 U48 U49 U203,10,74HC74,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC74DR,Newark,33AH4877,"fixed by R-L47/R-L49/R-L50, Newark per R-L49. DigiKey stock 0 on 2026-12-08 (26-week lead); Newark 847. No alternates: CD74HC74 is the part R-L47 rejected"
+92,U32 U33 U34 U35 U38 U45 U46 U48 U49 U203,10,74HC74,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC74DR,Newark,33AH4877,"fixed by R-L47/R-L49/R-L50, Newark per R-L49. DigiKey stock 0 on 2026-12-08 (26-week lead); Newark 847, 442 on 2026-12-13. No alternates: CD74HC74 is the part R-L47 rejected"
 93,U36,1,SN74HC27N,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC27DR,DigiKey,296-14848-1-ND,the timed model's source; value's N is TI's DIP code
 94,U37 U40,2,SN74HC20N,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,PCBWay SMT,No,Texas Instruments,SN74HC20DR,DigiKey,296-8263-1-ND,the timed model's source; value's N is TI's DIP code
 95,U50,1,SN74LVC3G34DCTR,Package_SO:SSOP-8_2.95x2.8mm_P0.65mm,PCBWay SMT,No,Texas Instruments,SN74LVC3G34DCTR,DigiKey,296-13285-1-ND,none
