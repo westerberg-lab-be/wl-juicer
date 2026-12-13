@@ -2224,9 +2224,17 @@ filter and Schmitt in the timed model and the RC in both models:
   a `PURGE` hold, and twelve moves between doses into and beside `Z` before a stalled dose's
   sub-count creep (124 530 paired runs, zero-delay): the board without GL certified 12 078
   of them, **GL certified none**, and neither lost a healthy dose. Under typ, at lags 0, 3,
-  7, 16 and 29, the same: TYP_PLACEHOLDER.
+  7, 16 and 29, the same: 117 270 paired runs, 12 116 certified without GL, **none with
+  it**; and under max with the 74HC74 pulse-width filter at the RC's short corner, at lags 0
+  and 16, MAXTW_PLACEHOLDER.
 - **Healthy doses.** The full ring, settle and `PURGE` cost grids at every lag 0–29 (1 376
-  points a lag, typ): COST_PLACEHOLDER.
+  points a lag, typ; 41 280 runs: rings after a dose's, a `PRIME` park's and a `PURGE`-then-`PRIME`'s
+  stops, slow settles after each, `PURGE` holds and taps, and healthy doses): **no outcome
+  changed.** GL withheld an honour at 939 points, every one a `PURGE` run (a hold or tap
+  whose park crosses the index with the rotor's last pass through `Z` not yet followed by
+  forward `B` edges); each was re-run on the board without GL and gave the same outcome. At
+  no point did U33 sample within 200 ns of a change on `V_LT_192` with no park running,
+  which is where the term's extra 50–105 ns could have mattered.
 - **The Step 8e search** (the honour floor's decode made late by whole sub-ticks, every delay
   set): the same answer, sub-tick for sub-tick, with and without GL.
 - **The power-up seed axis**: L's seed changed no outcome, at any NEAR seed, under zero-delay
