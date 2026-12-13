@@ -5,7 +5,7 @@ zone is filled.
 - Step 4 (routing) is the owner's.
 - Steps 5–6 come after routing.
 
-> **Step 9n Part 2 (2026-12-13) placed the board again** on its new outline, 175 × 140 mm in the owner's
+> **Step 9n Part 2 (2026-12-13) placed the board again** on its new outline, 175 × 140 mm (138 deep since fix round 5) in the owner's
 > Multicomp Pro HQ011EMS, with the BNCs changed to the Cinch/Vitelec VBM511-1502. **Every millimetre figure in
 > this file was re-measured on that placement** (Part 1 re-review N4), from
 > `pytest tests/test_placement.py -k report -s` and the generator's own output.
@@ -65,15 +65,15 @@ marked *(box)* are provisional in this way.
 
 | | |
 |---|---|
-| Outline | **175 × 140 mm**, origin top-left, y down. **Two notches in the panel edge**, one under each BNC flange (§2): x 148.5–165.5 (J4) and 122.5–139.5 (J5), 1.5 mm deep (y 138.5–140). **The lower-right corner is R3** (review I-4): there the board is 2.0 mm and 1.7 mm off the two walls (0.5 until fix round 3), inside the casting's R3 corner. The furthest board point in that corner's square is 0.53 mm from the radius' centre, 2.47 mm inside it; `board_clears_the_box_corners` holds it 0.5 mm inside. (At 1.7 mm a square corner would also clear; the rounding stays, since a measured wall may bring it back.) No other corner is within 1 mm of a box radius |
+| Outline | **175 × 138 mm** (fix round 5, the owner's answer to I-6: `depth` in `enclosure.json`, cut from the feedthrough edge, §2). The frame is unchanged: x 0–175, **y 2.0–140**, y down, the panel edge at y = 140. **Two notches in the panel edge**, one under each BNC flange (§2): x 148.5–165.5 (J4) and 122.5–139.5 (J5), 1.5 mm deep (y 138.5–140). **The lower-right corner is R3** (review I-4): there the board is 2.0 mm and 1.7 mm off the two walls (0.5 until fix round 3), inside the casting's R3 corner. The furthest board point in that corner's square is 0.53 mm from the radius' centre, 2.47 mm inside it; `board_clears_the_box_corners` holds it 0.5 mm inside. (At 1.7 mm a square corner would also clear; the rounding stays, since a measured wall may bring it back.) No other corner is within 1 mm of a box radius |
 | Layers | **4** (F.Cu, In1.Cu, In2.Cu, B.Cu), 1.61 mm |
-| In the box *(box)* | `board_origin` (75.0, 9.3): board x = box X − 75.0, board y = box Y − 9.3 (10.5 until fix round 3, which moved the board 1.2 mm towards the panel so that J12 seats first, §2). Right edge 2.0 mm from the right-hand short wall; panel edge **1.7 mm** from the panel wall (J12's flange on the wall, the BNCs' seats 1.2 mm behind it, `j12_lead`); feedthrough edge 9.3 mm from the feedthrough wall; the fluid bay, box X 0–75, off the left edge |
+| In the box *(box)* | `board_origin` (75.0, 9.3): board x = box X − 75.0, board y = box Y − 9.3 (10.5 until fix round 3, which moved the board 1.2 mm towards the panel so that J12 seats first, §2). Right edge 2.0 mm from the right-hand short wall; panel edge **1.7 mm** from the panel wall (J12's flange on the wall, the BNCs' seats 1.2 mm behind it, `j12_lead`); feedthrough edge (y 2.0) **11.3 mm** from the feedthrough wall (9.3 until fix round 5); the fluid bay, box X 0–75, off the left edge |
 | Heights *(box)* | posts 8.0, chassis plate 2.0, standoffs 6.0 (the owner's option A, §1.2), board 1.61 (± 0.16, PCBWay's ± 10 %): board top **17.61 mm** above the inside floor. BNC axis 4.4 above the board, **22.0 mm** above the floor; M8 axis 6.3 above (Amphenol LTW Rev D, 2025-06-19), **23.9 mm**. The plate's flatness and the standoffs' ± 0.1 [A] add to these |
-| Holes | 6 × **3.7 × 4.9 mm slots, long in y** (`wl-juicer:MountingHole_3.7x4.9mm_SlotY`), unplated, no net (§1.2): with the owner's M3 screw and 7.0 mm washer the board floats **± 0.6 mm** (the washer's keep-out; the slot itself allows ± 0.95) along the BNCs' axes, so the board can follow J12 to its seat on the wall (§2, review I-3; J12 seats first since fix round 3). All six are slotted: a round hole anywhere would pin the board. **H2 (166.1, 28.1), H4 (166.1, 66.2), H6 (166.1, 104.3) are on the axes of the three floor posts on the right-hand short wall** *(box)*: each standoff stands on its post through the plate. H1 (4.5, 4.5) and H3 (4.5, 135.5) stand on the plate only: no post is under the left 140 mm (the pump bay is). **H5 (170.0, 135.0)** is 5 mm in from both edges (the R3 corner left no room at 4.5) and 13.3 mm from J4's centre pin, so it takes a BNC plug's push and twist in that corner (M-6). It stands over the corner post at box (247, 146), 10 × 10, 2.6 mm off its axis (2.0 and 1.7), where the standoff's countersunk screw lies flush on the post's top (§1.2; review M-2). The panel-wall post at box (217.1, 144) falls at (142.1, 134.7), on the cable side, and the feedthrough-wall posts fall off the board (y −2.3). |
+| Holes | 6 × **3.7 × 4.9 mm slots, long in y** (`wl-juicer:MountingHole_3.7x4.9mm_SlotY`), unplated, no net (§1.2): with the owner's M3 screw and 7.0 mm washer the board floats **± 0.6 mm** (the washer's keep-out; the slot itself allows ± 0.95) along the BNCs' axes, so the board can follow J12 to its seat on the wall (§2, review I-3; J12 seats first since fix round 3). All six are slotted: a round hole anywhere would pin the board. **H2 (166.1, 28.1), H4 (166.1, 66.2), H6 (166.1, 104.3) are on the axes of the three floor posts on the right-hand short wall** *(box)*: each standoff stands on its post through the plate. H1 (4.5, 6.5; 4.5 from the feedthrough edge, (4.5, 4.5) until fix round 5) and H3 (4.5, 135.5) stand on the plate only: no post is under the left 140 mm (the pump bay is). **H5 (170.0, 135.0)** is 5 mm in from both edges (the R3 corner left no room at 4.5) and 13.3 mm from J4's centre pin, so it takes a BNC plug's push and twist in that corner (M-6). It stands over the corner post at box (247, 146), 10 × 10, 2.6 mm off its axis (2.0 and 1.7), where the standoff's countersunk screw lies flush on the post's top (§1.2; review M-2). The panel-wall post at box (217.1, 144) falls at (142.1, 134.7), on the cable side, and the feedthrough-wall posts fall off the board (y −2.3). |
 | Head clearance | The washer under each M3 screw is **Ø7.0** (ISO 7089), as an M3.5 pan head would be (review M-4). Swept ± 0.6 along its slot, it clears every courtyard: by 1.67 mm (D7, at H6; 0.47 before fix round 3 moved H6 1.2 mm away), 1.0 (HS1's courtyard, at H1; 0.96 to HS1 itself by the review's measure), 1.5 (J4, at H5), 4.87 (C73, at H4), 5.9 (U2, at H2), 8.0 (SW4, at H3). `holes_float_to_the_seat` checks the slot and the washer; a copper keep-out covers it on every layer (N-4) |
 | Fiducials | 3 × 1 mm copper, 2 mm mask: FID1 (170.5, 12), FID2 (4.5, 128), FID3 (100, 136) (kicad-happy FD-001) |
 | Panel edge | **y = 140** (bottom): J4, J5 and J12 |
-| Feedthrough edge | **y = 0** (top): J1 and J3, which receive FL1/FL2 and FL3/FL4 |
+| Feedthrough edge | **y = 2.0** (top; y = 0 until fix round 5): J1 and J3, which receive FL1/FL2 and FL3/FL4 |
 | Fluid bay | off the **left** edge, box X 0–75: the pump, the ABD05 slot, the outlet union (§8) |
 
 **Why 175.** The 185 mm board did not fit the HQ011EMS with the 9QX beside it (enclosure shortlist: 252 − 259,
@@ -97,7 +97,7 @@ drawing dimensions the posts.
 | # | Measure | Field in `enclosure.json` (provisional figure) | What follows |
 |---|---|---|---|
 | M1 | Inside length (X) at the floor | `inside[0]` (252) | the walls drawn on Dwgs.User; the bay's width for the pump and its tube bends (75 mm) |
-| M2 | Inside width (Y) at the floor | `inside[1]` (151) | the walls drawn; the 9.3 mm feedthrough-side gap for FL1–FL4's leads (10.5 until fix round 3) |
+| M2 | Inside width (Y) at the floor | `inside[1]` (151) | the walls drawn; the 11.3 mm feedthrough-side gap for FL1–FL4's leads (9.3 until fix round 5, 10.5 until fix round 3) |
 | M3 | Inside height, floor to the lid's inner face and to the ends of the lid's posts | `height` (95) | lid clearance over HS1/HS2 (board top 17.61 + 38.1) and over the pump (on the plate: 10 + 71 = 81; its flip-top opens to 85 only with the lid off). **With the lid on, also check** (re-review 2, N-10; the pump's "about 3 mm" is scaled [S]): the pump's top (about 84) under the lid's 8 mm posts (ending at 87) and its 12 mm screw bosses (ending at about 85.5), and that they fall outside the pump's plan; under the pump, the two post screws' pan heads (Ø7.0 × 2.6) at box (10.9, 37.4) and (10.9, 75.5), which overlap its plan at X 12.5–14.4 by about 0.4 mm to spare, and the bracket foot's two M3 nyloc nuts (4 mm tall) at (20.5, 52) and (54.5, 52) under the motor. Or dry-fit |
 | M4 | Panel-wall thickness at the two BNC cut-outs and at the M8's | `wall` (2.5 ± 0.3) | J12 takes 2.0–4.0 (Rev D, as Rev C), the wall alone; the BNC's 9.8 mm thread takes up to 2.4 mm of shims, the wall, lock washer and 2.6 mm nut |
 | M5 | Height of the floor posts' top faces above the floor, all ten, and of the corner posts | `post_h` (8.0); beside it the owner's `plate` (2.0) and `standoff` (6.0, Keystone 24431), §1.2 | board top 17.61 [A], so the cut-out centres at 22.0 (BNC) and 23.9 (M8) above the floor; PCBWay's ± 10 % on 1.61 mm adds ± 0.16 to both |
@@ -239,11 +239,13 @@ edge (only the flanges need the room):
   1. Screw the six standoffs to the plate (M3 × 5 countersunk from below) and the plate to its seven posts
      (M3.5 × 8 thread-forming). Take the nuts and washers off J4, J5 and J12.
   2. **First insertion.** Hold the board with its panel edge low and tilted, and pass the BNCs' bayonets and
-     J12's nose into their cut-outs. Bring the board level **before any thread reaches the wall** (the threads
-     allow about 2°), lay it on the six standoff tops, and slide it straight towards the panel wall on them
-     until **J12's flange** touches. J12 touches first at every tolerance corner (fix round 3, below). **The
-     slots take up the error the three share** (± 0.6 mm: the box's post-to-wall figure and the connectors'
-     common offset). The room this needs behind the board is **open** (I-6, below).
+     J12's nose into their cut-outs: they stand 10.5 and 3.0 mm ahead of the threads, so they are already in the
+     wall when the board can lie level, and the tilt is still needed. Bring the board level **before any thread
+     reaches the wall** (the threads allow about 2°), lay it on the six standoff tops, and slide it straight
+     towards the panel wall on them until **J12's flange** touches. J12 touches first at every tolerance corner
+     (fix round 3, below). **The slots take up the error the three share** (± 0.6 mm: the box's post-to-wall
+     figure and the connectors' common offset). The board's 138 mm depth leaves at least 0.975 mm behind it at
+     every corner (I-6, below).
   3. **J12's nut on and tight**, 4–6 kgf·cm (0.39–0.59 N·m; Amphenol LTW's drawing, Rev A sheet 1, the only
      revision that prints it), so that its O-ring is squeezed as it will be (re-review 2, N-8). Then read each
      BNC's gap to the wall with a feeler gauge (0 to 2.4 mm). **If a BNC's flange is on the wall and J12's is
@@ -308,37 +310,47 @@ edge (only the flanges need the room):
   ring (searched 2026-12-13): **unpriced [A]**, from a fastener supplier's DIN 988 shim rings in 13 × 18, or
   cut from stainless shim stock.
 
-  **Insertion room (re-review 2, I-6): open, for the owner.** The threads must go through their cut-outs
-  straight: a BNC's 12.7 mm thread in its 12.8 mm cut-out, J12's M8 in its 8.1 mm (both about 2° once in the
-  wall). So the board is level, on the standoff tops, when the first thread reaches the wall's inner face, and
-  then slides straight in. That is **T = 9.8 − g** behind its final place for a BNC with final gap g (the
-  thread, 20.3 − 10.5 [P], ± 0.4 from their ± 0.2), and **8.9 ± 0.3 mm [S]** for J12 (Rev D's side view: the
-  seat to the thread's front; the 3.0 mm nose ahead of it is 6.7 across [S] and enters tilted). The worst is a
-  BNC with g = 0: **10.2 mm**. The board's back edge must then stay off the feedthrough wall; and at the panel,
-  J12 seated, its edge must stay off the panel wall, or J12 cannot seat. Every corner of the tolerances in this
-  section, the box's 151 ± 0.3, PCBWay's ± 0.2 at each edge and ± 0.1 at each wall face, gives
-  (`board_origin` y, room left behind the board at the worst insertion, then the panel edge's least gap):
+  **Insertion room (re-review 2, I-6; closed in fix round 5 by the owner's 138 mm depth).** The threads must go
+  through their cut-outs straight: a BNC's 12.7 mm thread in its 12.8 mm cut-out, J12's M8 in its 8.1 mm (both
+  about 2° once in the wall). So the board is level, on the standoff tops, when the first thread reaches the
+  wall's inner face, and then slides straight in. That is **T = 9.8 − g** behind its final place for a BNC with
+  final gap g (the thread, 20.3 − 10.5 [P], ± 0.4 from their ± 0.2), and **8.9 ± 0.3 mm [S]** for J12 (Rev D's
+  side view: the seat to the thread's front). The worst is a BNC with g = 0: **10.2 mm**. No maker's STEP model
+  was to be had (DigiKey lists the VBM511-1502's drawing and photo only; KiCad 10 has no 3D model for either
+  part), so these are the drawings' figures. The board's back edge must then stay off the feedthrough wall; and
+  at the panel, J12 seated, its edge must stay off the panel wall, or J12 cannot seat. The two share the box's
+  151 mm less the board, and J12's seat fixes where the board's frame stands, so moving the panel row only
+  traded one against the other (fix round 4: 11.15 mm needed of 11.0, at the drawing's tolerances).
 
-  | `board_origin` y (panel row on the board) | Box from the drawing (151 ± 0.3) | Box measured (± 0.1) |
-  |---|---|---|
-  | **9.3 (as built, e438a20)** | J12 −1.03, BNC −0.98; gap +0.88 | J12 −0.83, BNC −0.78; gap +0.88 |
-  | 10.0 (−0.7) | J12 −0.33, BNC −0.28; gap +0.18 | J12 −0.13, BNC −0.08; gap +0.18 |
-  | 10.15 (−0.85) | J12 −0.18, BNC −0.13; gap +0.03 | J12 +0.03, BNC +0.08; gap +0.03 |
-  | 10.5 (−1.2, the review's figure) | J12 +0.18, BNC +0.23; gap **−0.33** | J12 +0.38, BNC +0.43; gap **−0.33** |
+  **The owner's answer (2026-12-13): the board is 138 mm deep, the panel row and J12's 1.2 mm lead unchanged.**
+  The 2 mm come off the **feedthrough edge**, which now lies at **y = 2.0** in the board frame (`enclosure.json`
+  `depth`; the frame, the panel edge at y = 140 and every other coordinate are as before). That is the edge that
+  gives the insertion its room: J12's seat holds the board's frame where it is, so a cut at the panel edge would
+  only have widened the panel gap, while a cut at the back moves the back edge 2 mm off the feedthrough wall
+  (box Y 11.3). At every corner of the tolerances (the box's 151 ± 0.3, PCBWay's ± 0.2 at each edge, ± 0.1 at
+  each wall face, each connector's reach and thread), for the first insertion and for the second after
+  shimming (which ends where J12 seats, the shims riding the thread behind its front):
 
-  Moving the panel row trades one against the other: their sum is the box's 151 less the board's 140, 11.0 mm,
-  and the two need 11.15 with the drawing's tolerances. **With the drawing's tolerances no land position clears
-  both**: the best, `board_origin` y 10.25, misses each by 0.075. With the box measured to ± 0.1 they need 10.95,
-  and `board_origin` y 10.125–10.175 clears both by at most 0.025, which no figure here is good to. So the row has
-  not been moved (ruling R-L90: the owner decides). The board's own length is the lever: every millimetre off
-  the panel edge adds a millimetre to the sum, but H3, H5, FID3, R51–R53 and D6 stand within 3 mm of that edge. A tilted entry that credits the threads' first millimetre or
-  two in the wall would gain about 2 mm [A], and a dry fit of a blank board would show it.
+  | Least margin | 138 mm (as built) | 140 mm (e438a20, negative control) | 138 mm in a 150.0 box (negative control) |
+  |---|---|---|---|
+  | behind the board, J12's thread at the wall | **+0.975** | −1.025 | −0.025 |
+  | behind the board, a BNC's at g = 0 | **+1.025** | −0.975 | +0.025 |
+  | panel edge to the panel wall | **+0.875** | +0.875 | +0.875 |
 
-  **FL1–FL4 are in the way too, unless they sit high.** Each CTS 4400-093LF (catalogue p.22, style 1) stands
-  about 14 mm into the box from the feedthrough wall's inner face (its 11.0 ± 1 lead and part of the 3.0 mm hex
-  and M3 thread). The board's back edge goes 10 mm nearer that wall than its final place, so J1 and J3 (courtyards
-  from y 0.6) pass under them: their height on the wall must clear J1's and J3's tops, and their leads are
-  connected to J1 and J3 after the board is in. Their height is not yet drawn [A].
+  `test_the_board_inserts_with_its_connectors_soldered` holds these. With the box measured to ± 0.1 the two
+  insertion margins grow by 0.2; the panel edge's does not, since J12's seat places both the board and its edge.
+
+  **What moved** (scoped, by `--freeze-from-board` and `--apply-box`; the placer, run again, gives the same
+  frozen file): HS1 with Q12, R70 and R71, HS2 with Q19, R81 and R82, and J1 and J3 by +2.0 mm, each keeping its
+  0.6 mm from the edge and its place against its neighbours; F2 and F3 by +0.52 to keep their 0.6; H1 from
+  (4.5, 4.5) to **(4.5, 6.5)**, and with it the plate's standoff hole under it. Nothing else moved. The R3
+  corner, the notches, H2–H6 and the panel row are at the panel side and did not change.
+
+  **FL1–FL4 must sit high.** Each CTS 4400-093LF (catalogue p.22, style 1) stands about 14 mm into the box from
+  the feedthrough wall's inner face (its 11.0 ± 1 lead and part of the 3.0 mm hex and M3 thread). The board's
+  back edge goes 10 mm nearer that wall than its final place, so J1 and J3 pass under them: their height on the
+  wall must clear J1's and J3's tops, and their leads are connected to J1 and J3 after the board is in. Their
+  height is not yet drawn [A].
 
   **The board slides on the standoffs' tops.** Its height is held by the threads in the cut-outs, so it cannot
   be lifted over them. No through-hole lead lies in any standoff's 10.8 mm path. H3's and H5's standoffs start
@@ -382,7 +394,7 @@ would cut a plane. The step clock now runs on an outer layer over unbroken GND.
 | Domain | Where | Joined to GND |
 |---|---|---|
 | **GND**, logic | everywhere not listed below | — |
-| **GND**, motor corner | x 0–84, y 0–60: HS1/HS2, Q12/Q19, the eight TO-220 bridge transistors, the drivers, the bulk capacitors and J7 | at one point: the moat's single opening, x 84–85.5 at the top edge (y 0–9), beside J1's GND |
+| **GND**, motor corner | x 0–84, y 0–60: HS1/HS2, Q12/Q19, the eight TO-220 bridge transistors, the drivers, the bulk capacitors and J7 | at one point: the moat's single opening, x 84–85.5 at the top edge (y 2–9 since fix round 5), beside J1's GND |
 | **CHASSIS** | the cable side, x 117.5–175, y ≥ 115.5 (below U6/U9's gap), the BNC shells and J12's shell. The island starts at x = 117.5 so that it takes in R13 and C22's CHASSIS pads | only through R13 ∥ C22, which straddle the gap line at (119.5–123.5, 114.5); and at RF through the four feedthroughs |
 | **RWD_RTN / WIT_RTN** | each BNC loop | to CHASSIS only through NT1/NT2, at its own shell |
 | **GND_ISO** | the status-link island around J12 and U57's side 2, x ≈ 68–85, y ≥ 120 | never (ISO7710) |
@@ -392,7 +404,7 @@ would cut a plane. The step clock now runs on an outer layer over unbroken GND.
 ## 4. The floorplan
 
 ```
- y=0  ┌──────────── feedthrough wall (9.3 mm off):  FL1/FL2 → J1   FL3/FL4 → J3 ───────────┐
+ y=2  ┌─────────── feedthrough wall (11.3 mm off):  FL1/FL2 → J1   FL3/FL4 → J3 ───────────┐
       │ H1  HS1 [Q12]   HS2 [Q19]  │o│ J1 F2   J3 F3                                FID1   │
       │  C84 R69  C87 R80          │p│  D2 Q2 U4  D3 Q5 U5   Q1 (R14 C29 C30)              │
       │  Q8..Q11  Q15..Q18 (bridges│e│  U22 U29     C7 U1 (+5V)   U2 (+3V3)          H2    │
@@ -472,7 +484,7 @@ fail there (`test_negative_control[…]`; `test_every_check_has_a_negative_contr
 
 | Rule (source) | Placed | Measured | Test |
 |---|---|---|---|
-| Board: 4 copper layers, 175 × 140 outline, PCBWay #1 dielectrics (Step 1) | | | `outline_and_stackup` |
+| Board: 4 copper layers, 175 × 138 outline (y 2–140, the table's `depth`), PCBWay #1 dielectrics (Step 1) | | | `outline_and_stackup` |
 | Every pad inside its own courtyard (Task 4 suite) | | | `courtyard_encloses_pads` |
 | No pad overlaps another part's pad (Task 4 suite) | | | `no_pad_overlaps_another_parts_pad` |
 | Nothing inside another part's hole (Task 4 suite; the `wl-shook` 9.65 mm hole) | | | `nothing_inside_another_parts_hole` |
@@ -494,7 +506,7 @@ fail there (`test_negative_control[…]`; `test_every_check_has_a_negative_contr
 | **ISO-KO:** GND_ISO island copper ≥ 8 mm from all other copper but CHASSIS (SLLSER9E §5.6, CLR/CPG for DW) | island around J12, D10, D11, R113, C102, U57 side 2 | | `island_clearance` |
 | **ISO-KO:** In1/In2 cut back 8 mm round the island | rule area x 60–93.4, y 112.8–140, In1 and In2, no pour; and on F/B, no pour within 8 mm | | `inner_planes_cut_back` |
 | **Motor corner (Step 1):** every drive-sheet power part inside x 0–84, y 0–60; no other part in it | HS1, HS2, Q12, Q19, Q8–Q11, Q15–Q18, the drivers, C84, C87, R69, R80, J7 | | `motor_corner` |
-| **Motor corner's own return:** a no-pour moat on all four layers along the corner's right and bottom sides, leaving exactly one opening ≤ 10 mm, at the top edge | moat 1.5 mm wide; opening x 84–85.5, y 0–9, beside J1 | opening **9.0 mm** on each layer | `moat` |
+| **Motor corner's own return:** a no-pour moat on all four layers along the corner's right and bottom sides, leaving exactly one opening ≤ 10 mm, at the top edge | moat 1.5 mm wide; opening x 84–85.5, y 2–9, beside J1 | opening **7.0 mm** on each layer (9.0 until fix round 5) | `moat` |
 | **R-L59:** D7, D8 and the timing R/C (R58 820k, C80 270n, R44, C43 220n) ≥ 30 mm from HS1/HS2 and the pass devices Q12/Q19, and ≥ 20 mm from the linear regulators U1–U3 | beside U17 at (153, 100), lower right | **106.7 mm** nearest to a heatsink or pass device (D8 to HS2); **55.7 mm** nearest to a regulator (D7 to U2) | `timing_away_from_heat` |
 | **Bypass:** every IC on +5V or +3V3 has a 100 nF of its own (none counted twice) ≤ 3 mm from its supply pin, copper to copper | 53 ICs | **1.38 mm** worst (U50) | `every_ic_has_its_own_bypass` |
 | **D2/D3 at their pack nodes** (Step 9g, M-5): Schottky's pack pad ≤ 5 mm from the controller's VIN pin and ≤ 2 mm from its FET's drain | D2 at (98.8, 17), D3 at (130.8, 17) | D2 → U4.7 4.37, D2 → Q2 drain 1.24; D3 → U5.7 4.37, D3 → Q5 drain 1.25 mm | `pack_nodes` |

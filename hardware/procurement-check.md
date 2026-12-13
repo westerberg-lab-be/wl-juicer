@@ -399,7 +399,7 @@ Not priced from any source today. Each figure below is §13's own estimate, carr
 |---|---|---|
 | 2 × NP-F pack | €50–125 | plus an off-box charger, "price unresolved" |
 | 2 × SWIT S-7000F plate | ~€55 | retailer listing |
-| 4-layer PCB, 5 off | ~€30 | no PCBWay quote |
+| 4-layer PCB, 5 off | ~€30 | no PCBWay quote; 175 × 138 mm since fix round 5 (241.5 cm², −1.4 %), estimate kept |
 | ~~Enclosure + quick-release lid~~ | ~~€35–55~~ | **chosen and priced since:** Multicomp Pro HQ011EMS, €54.57 (§10) |
 | Float switch | ~€4 (§6.3) | not chosen (BL-16) |
 | Pump head | inside "€60–120 head + motor" | not chosen; the motor alone is now €125.66 (row 2) |
@@ -587,7 +587,7 @@ sign-off, Step 9n Part 2". All prices excluding VAT, at 1, read-only on 2026-12-
 - **The box's lid screws** (six M4 × 20 in external ears) come with it. The enclosure shortlist's suggestion of
   knurled screws is not on the BOM.
 - **Priced today: €501.07 plus the extra SN74HC74DR** (accepted by the owner on 2026-12-13; **€545.55** with the
-  mounting above, accepted on 2026-12-13; **€550.92** with fix round 4's screws, +€5.37, for the owner to accept;
+  mounting above, accepted on 2026-12-13; **€550.92** with fix round 4's screws, +€5.37, accepted on 2026-12-13 (fix round 5's 138 mm board changes nothing priced);
   the plate, bracket and shims unpriced), from €440.95 plus the same: the BNCs +€10.06, the box +€54.57, the gasket −€4.51. The BNC change is
   the only part of it that touches the board's own cost; the box was always going to be bought and moves from
   §13's estimate (€35–55) into the priced total. **The base build is about €639–714** (€614–709 before):

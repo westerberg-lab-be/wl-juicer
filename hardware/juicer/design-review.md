@@ -349,7 +349,7 @@ panel on its posts (`board_origin` y 10.5 → 9.3); J12 and its island moved 1.2
 - **Counts.** 141 lines (137 + 4 shim lines), 97 assembled lines, 361 parts fitted by PCBWay, 25 NO SUBSTITUTION lines.
 - **Reference designators.** None added and none renumbered.
 
-### Changes since sign-off, Step 9n Part 2 fix round 4 (2026-12-13): the standoff and post screws, **for the owner to accept**
+### Changes since sign-off, Step 9n Part 2 fix round 4 (2026-12-13): the standoff and post screws, **accepted by the owner on 2026-12-13**
 
 Re-review 2 found the two M3 × 6 screws in each 6 mm standoff needed 8.4 mm of thread (I-7), and ST3.5 self-tappers
 in the posts' 3.2 mm holes (N-9). Prices are € excluding VAT, read-only on 2026-12-13, a pack per line as before.
@@ -363,8 +363,24 @@ in the posts' 3.2 mm holes (N-9). Prices are € excluding VAT, read-only on 202
 
 - **What the board itself costs more: nothing.** The plate's standoff countersinks go from 6.6 to 5.7 mm.
 - **Counts.** 141 lines, 97 assembled lines, 361 parts fitted by PCBWay, 25 NO SUBSTITUTION lines: unchanged.
-- **I-6 is open** (floorplan.md §2, "Insertion room"): no position of the panel row clears both the insertion and
-  the panel edge, so nothing on the board moved and the choice is the owner's.
+- **I-6** was open at fix round 4 (no position of the panel row cleared both the insertion and the panel edge);
+  the owner closed it on 2026-12-13 with a 138 mm board (fix round 5, below).
+
+### Changes since sign-off, Step 9n Part 2 fix round 5 (2026-12-13): the board 138 mm deep
+
+The owner's answer to I-6. The board loses 2 mm at its feedthrough edge (floorplan.md §2, "Insertion room"):
+HS1/Q12/R70/R71, HS2/Q19/R81/R82, J1 and J3 move 2.0 mm with it, F2 and F3 0.52 mm, H1 and its plate hole
+2.0 mm. Nothing priced changes.
+
+| Change | Reference | Was | Is | € |
+|---|---|---|---|---|
+| **Changed**, the bare board | 4-layer PCB, 5 off | 175 × 140 mm, 245.0 cm² | 175 × 138 mm, 241.5 cm² (−1.4 %) | **0.00** (§13's ~€30 estimate is kept: no PCBWay quote) |
+| **Total** (plus the extra SN74HC74DR) | | 550.92 | **550.92**, the plate, bracket and shims not priced | **0.00** |
+
+- **The board line.** The BOM carries no line for the bare board: PCBWay prices it by area, layers and quantity in
+  its own quote, which was not taken (no vendor contact). §13 carries it as ~€30 for 5. A 1.4 % smaller area does
+  not move that estimate; the price is read from PCBWay's quote at order time (BL-21).
+- **Counts.** 141 lines, 97 assembled lines, 361 parts fitted by PCBWay: unchanged.
 
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 
@@ -390,6 +406,8 @@ in the posts' 3.2 mm holes (N-9). Prices are € excluding VAT, read-only on 202
 - **J4, J5 and J12 are soldered by PCBWay** (re-review 1, I-5): not fitted by hand. The assembly order accepts the difference between them (floorplan.md §2).
 - **J12's seal (Step 9n Part 2 fix round 2, 2026-12-13): option (a).** J12's land moves 1.2 mm towards the wall, so J12 always seats first and its O-ring seals. The BNCs take metal shims of up to 2.4 mm. Done in fix round 3 (the section above).
 - **Fix round 2's +€44.48 for the mounting hardware (2026-12-13): accepted**, giving **€545.55** plus the extra `SN74HC74DR`. The plate and bracket stay unpriced until they are quoted.
+- **I-6, the insertion room (2026-12-13): the board goes from 140 to 138 mm deep.** The panel row and J12's 1.2 mm lead stay as they are. Done in fix round 5 (the section above): the cut is at the feedthrough edge.
+- **Fix round 4's +€5.37 for the screws (2026-12-13): accepted**, giving **€550.92** plus the extra `SN74HC74DR`.
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 
