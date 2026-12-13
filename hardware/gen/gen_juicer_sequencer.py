@@ -3104,7 +3104,8 @@ def _place_witness(sch, refs):
                  channel B has moved forward with Z LOW. Motion before the dose starts was
                  not seen until then; now the one motion that matters -- out of the
                  window across its lower A/B boundary, backwards -- is, however long the
-                 rotor dwelt first (to within the sub-count residual, P-INDEX). What remains is the weaker, checkable P-FWD-CHK.
+                 rotor dwelt first (to within the sub-count residual, P-INDEX, which GL
+                 refuses). What remains is the weaker, checkable P-FWD-CHK.
                  VIOLATED BY: `rotor_ringing` and `rotor_ratcheting` in
                  `test_p_forward_a_rotor_that_rings_about_the_index_is_not_a_dose` and
                  `test_p_forward_a_ratcheting_rotor_never_certifies_a_short_dose`, swept
@@ -3251,7 +3252,8 @@ def _place_witness(sch, refs):
                      design (NEAR clear, no dose), crossing A/B boundaries but not entering
                      Z, and comes to rest beside Z's upper edge: in the upper gap (hi < 0)
                      or the upper overlap (hi > 0). A stalled dose whose rotor then sags
-                     back into Z by under a count is honoured. It is closure step c4's
+                     back into Z by under a count was honoured on every board before GL
+                     (GL refuses it). It is closure step c4's
                      exception: a re-entry from above DURING the dose, not between doses.
                      Wherever it forms, NB and the board Step 8g started from certify it:
                      measured at Z's upper edge 0.125 count late and early, rotor lags 0
@@ -3490,7 +3492,9 @@ def _place_witness(sch, refs):
           v < 192 and IDX_HONOUR LOW, so it clears IDX_TICK and HOMED reads false. A
           SUB-COUNT re-entry DURING THE DOSE is the residual (c5): from a rest beside Z's
           upper edge, in the count that holds it, a stalled dose's sag back into Z crosses
-          no A/B boundary and raises Z at v >= 192, so it is honoured. [Ruling R-L47, from
+          no A/B boundary and raises Z at v >= 192; on every board before GL it was
+          honoured. GL refuses it: L was set when the rotor was last in Z and nothing has
+          cleared it. [Ruling R-L47, from
           the Gd design pass's review: this step read "comes back must re-enter it from
           above. That is a Z rising edge with v < 192", which is true only between doses.]
       c5. So if the line falls, p >= 0, to within the sub-count residual (P-INDEX: a rest
@@ -5382,7 +5386,8 @@ def _place_annotations(sch):
         "A/B boundary, backwards -- latches the stall, however long the rotor dwelt first",
         "(to within the sub-count residual: a rest with Z LOW in the count holding an index",
         "edge, left by a PRIME's park, a PURGE's park, a settle or the approach from above",
-        "with NEAR clear, then a creep into Z of under a count that no sampler sees: P-INDEX).",
+        "with NEAR clear, then a creep into Z of under a count that no sampler sees: P-INDEX;",
+        "GL refuses it, Step 9n Part 1b).",
         "So the rotor starts the dose AT the index, and if fewer than N HONOURED crossings",
         "then happened during the dose, v at the last commanded",
         "step is at least 223 - 23N -- 200, 177, 154, 131 and 108 steps for N = 1..5 --",

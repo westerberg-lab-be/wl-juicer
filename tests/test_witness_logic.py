@@ -3021,7 +3021,7 @@ def test_p_ring_the_closure_does_not_depend_on_the_rings_amplitude(graph, amplit
     what `test_a_dose_whose_first_edge_is_backwards_and_that_turned_nothing_is_refused`
     pins. A rotor already behind the window when the dose starts needs no backward
     crossing during it; since Task 9d Step 8g NEAR arms the samplers for the one that put
-    it there (to within the sub-count residual, P-INDEX). There is no amplitude in that argument, which is why there is no amplitude in
+    it there (to within the sub-count residual, P-INDEX, which GL refuses). There is no amplitude in that argument, which is why there is no amplitude in
     the result."""
     assert not certifies_a_ring(graph, 210, amplitude=amplitude,
                                 rest_offset=rest_offset), (
@@ -4577,7 +4577,10 @@ def seed_l(bench, ref, seed):
 # Where the PRIME's park leaves the rotor decides whether L is still set when it stops: at
 # ALIGNED_ON, rest 2.0, the park ends in the window with L set; at ALIGNED_BEFORE, rest 2.0, its
 # last steps carry the rotor past a forward B edge of each polarity after Z falls, and L ends
-# clear. Either way the PRIME passed Z, which preset L, so the seed is gone.
+# clear. That is this (zero-delay) model's answer: under typ the same stop ends with L set, and
+# across all stops L ends clear after 26 % (typ) to 45 % (zero-delay), always at least 2 counts
+# above Z, where any return into Z sets L first (spec Sec.6.1, Power-up). Either way the PRIME
+# passed Z, which preset L, so the seed is gone.
 L_AFTER_THE_PRIME = ((ALIGNED_ON, 2.0, True), (ALIGNED_BEFORE, 2.0, False))
 
 

@@ -263,7 +263,7 @@ what they replace; the pump and tube are Boxer's own list price, excluding VAT a
 | **Fix round 1, added** | R209–R211, C203–C205, C202 | — | 1 kΩ × 3, 27 pF C0G × 3, 100 nF, by MPN already on the BOM (marginal, at the lines' new quantities) | +0.45 |
 | *Subtotal, Part 1 with fix round 1* | | 424.37 | 440.68 | +16.31 |
 | **Part 1b (GL), added** | C206, C207, R212 | — | 100 nF (GCM188R71H104KA57D, 0.072), 1 nF C0G (GCM1885C1H102JA16D, 0.17), 10 kΩ (ERJ-3EKF1002V, 0.026), by MPN already on the BOM (5 → 6 and 43 → 44) | +0.27 |
-| **Part 1b (GL), added**, Newark | U203 | — | **SN74HC74DR**, PCBWay turnkey under NO SUBSTITUTION (the owner's answer of 2026-12-13); priced in US$ outside this € total, as they are: US$0.42 at 10 (Newark 33AH4877, 2026-12-13), the ten US$4.22 against the nine's US$3.63 at the lock | (US$ +0.59) |
+| **Part 1b (GL), added**, Newark | U203 | — | **SN74HC74DR**, PCBWay turnkey under NO SUBSTITUTION like the other nine (BL-22; the owner's answer of 2026-12-13 keeps it there); priced in US$ outside this € total, as they are: US$0.42 at 10 (Newark 33AH4877, 2026-12-13), the ten US$4.22 against the nine's US$3.63 at the lock | (US$ +0.59) |
 | **Total** | | 424.37 | **440.95** | **+16.58** |
 
 - **The accepted board would not have worked.** The pass device and its op-amp could not deliver the set
@@ -300,7 +300,8 @@ what they replace; the pump and tube are Boxer's own list price, excluding VAT a
 - **The Step 9n cost is accepted (2026-12-13):** +€3.19 (encoder ESD, filters and shunt headers) and
   +€0.27 (GL's passives), for a total of **€440.95** plus the extra `SN74HC74DR` (the table under
   "Changes since sign-off, Step 9n Part 1").
-- **`SN74HC74DR` supply (2026-12-13):** left to PCBWay turnkey under NO SUBSTITUTION; a shortage, or a
+- **`SN74HC74DR` supply (2026-12-13):** the line has been turnkey under NO SUBSTITUTION since the sign-off
+  (BL-22); this answer, given the stock, keeps the tenth part (`U203`) on the same footing. A shortage, or a
   substitute PCBWay proposes, goes back to him. Stock that day: Newark 442, DigiKey 0; ten per board
   (`hardware/procurement-check.md` §9).
 

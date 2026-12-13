@@ -168,7 +168,7 @@ and nothing was uploaded.
 | 88 | `74HC165D,653` | 2 | PCBWay SMT | Active | 12,257 | 20 wk | $0.32 | €0.28 | €0.56 | by MPN |
 | 89 | `SN74HC32DR` | 3 | PCBWay SMT | Active | 1,075 | 26 wk | $0.40 | €0.36 | €1.08 | by MPN |
 | 90 | `74HC86D,653` | 2 | PCBWay SMT | Active | 21,443 | 20 wk | $0.23 | €0.20 | €0.40 | by MPN |
-| 91 | `SN74HC74DR` | 9 | PCBWay SMT | Active | 0 at DigiKey; 847 at Newark | 26 wk (DigiKey) | $0.403 (Newark, at 10) | — | — | 0 at DigiKey (§2.1); NO SUBSTITUTION; consign |
+| 91 | `SN74HC74DR` | 9 | PCBWay SMT | Active | 0 at DigiKey; 847 at Newark | 26 wk (DigiKey) | $0.403 (Newark, at 10) | — | — | 0 at DigiKey (§2.1); NO SUBSTITUTION; turnkey (BL-22, 2026-12-08); 10 since Step 9n Part 1b (§9) |
 | 92 | `SN74HC27DR` | 1 | PCBWay SMT | Active | 5,784 | 26 wk | $0.43 | €0.38 | €0.38 | by MPN |
 | 93 | `SN74HC20DR` | 2 | PCBWay SMT | Active | 46,280 | 26 wk | $0.43 | €0.38 | €0.76 | by MPN |
 | 94 | `SN74LVC3G34DCTR` | 1 | PCBWay SMT | Active | 11,639 | 26 wk | $0.91 | €0.81 | €0.81 | by MPN |
@@ -524,9 +524,10 @@ nine are.
 
 - **`SN74HC74DR` stock, 2026-12-13:** Newark 33AH4877 **442** (847 on 2026-12-08, §2), DigiKey **0** (26-week
   lead). **Ten per board.**
-- **Supply, the owner's answer of 2026-12-13:** the `SN74HC74DR` is left to **PCBWay turnkey under NO
-  SUBSTITUTION**; a shortage, or any substitute PCBWay proposes, goes back to him. For this line that replaces
-  §2's "consign" and §2.1's plan to send the nine to PCBWay from Farnell/Newark.
+- **Supply.** The 2026-12-08 sign-off (BL-22) already made the line turnkey under NO SUBSTITUTION (§2.1, the
+  owner's decision there). The owner's answer of 2026-12-13, given the stock above, keeps the tenth part,
+  `U203`, on the same footing: **PCBWay turnkey under NO SUBSTITUTION**, and a shortage, or any substitute
+  PCBWay proposes, goes back to him.
 - **Cost, accepted by the owner on 2026-12-13:** +€3.19 (Step 9n fix round 1: encoder ESD, filters and shunt
   headers) and +€0.27 (GL's passives), a total of €440.95 plus the extra `SN74HC74DR`
   (`design-review.md`, "Owner's answers since the sign-off").

@@ -1892,8 +1892,9 @@ One count is now a quarter of a motor step, 0.45°.
   counts later certify. At four counts or fewer every state occurs at most once, so **the shunts move only
   after the width is measured and is four counts or fewer** (§12): that is the rule made simple enough to commission,
   not the limit of what is safe. Before power after any move, an ohmmeter check (§12).
-- **Edges off the `A`/`B` edges** leave the sub-count residual of P-INDEX, below, unless gated. Gating
-  removes it, because the gate's edges are `A`/`B` edges. One gate delay remains, 10 ns typical and 25 ns at most.
+- **Edges off the `A`/`B` edges** leave the rotor able to rest beside a `Z` edge with no boundary
+  between (the sub-count residual of P-INDEX, below), which GL refuses; gating removes the condition
+  itself, because the gate's edges are `A`/`B` edges. One gate delay remains, 10 ns typical and 25 ns at most.
 - **An inference, not a fact to design on:** the encoder IC looks like a MagnTek MT6701, whose index width is
   programmable: 1, 2, 4, 8, 12 or 16 of its counts, or half a turn. If it is wider than four
   counts, the box is safe but hardly usable, and the fix would be a new design or a programmed encoder from Boxer.
@@ -2047,14 +2048,16 @@ one revolution short (Task 9d Step 8f's region map, every delay model). **Since 
    that re-enters from above **between doses** makes a `Z` edge with `v < 192`, not honoured,
    which clears the latch, so `HOMED` reads false. A **sub-count re-entry during the dose** is
    the residual (below): from a rest beside `Z`'s upper edge in the count that holds it, a
-   stalled dose's sag back into `Z` crosses no `A`/`B` boundary and raises `Z` at `v ≥ 192`, so
-   it is honoured. *(Ruling R-L47, from the Gd design pass's review: this step said only "a `Z`
+   stalled dose's sag back into `Z` crosses no `A`/`B` boundary and raises `Z` at `v ≥ 192`; on
+   every board before GL it was honoured. GL refuses it: L was set when the rotor was last in
+   `Z` and nothing has cleared it. *(Ruling R-L47, from the Gd design pass's review: this step said only "a `Z`
    edge with `v < 192`", which is true only between doses.)*
 5. So if the line falls, the rotor started the dose on the index, or less than one commanded
    step past it (two on a rotor that lags its step): the park ends on the step in which the
    rotor reaches the window, so it can leave the rotor up to that step past the window's
    start. That is the tolerance of every "0%" below, and the does-not-certify paragraph at
-   the end of this section prices it. **And to within the sub-count residual**, below.
+   the end of this section prices it. **And to within the sub-count residual**, below — which
+   GL (Step 9n Part 1b) refuses, so with GL the line falls only as above.
 
 Its premises are that the rotor is powered, that `A` and `B` are in quadrature, and P-INDEX —
 for the residual only. **There is no step-clock premise and no timing margin in it.** W′ needed
@@ -2094,8 +2097,9 @@ The fourth arrives **from above, with NEAR clear** (the Gd design pass's hunt fo
   forward edge after `Z` fell, so NEAR is clear and locked clear. Between doses the rotor moves
   back, unarmed by design (NEAR clear, no dose), across `A`/`B` boundaries but not into `Z`,
   and comes to rest beside `Z`'s upper edge — in the upper gap (`hi < 0`) or the upper overlap
-  (`hi > 0`). A stalled dose whose rotor then sags back into `Z` by under a count is honoured:
-  closure step 4's exception, a re-entry from above *during* the dose.
+  (`hi > 0`). A stalled dose whose rotor then sags back into `Z` by under a count was honoured on
+  every board before GL: closure step 4's exception, a re-entry from above *during* the dose.
+  GL refuses it.
 
 No sampler can see it, because the creep into `Z` crosses no count boundary: the board Step 8g
 started from (its real netlist, `a4ce7c0`), B, W′ and NB (the placed board without GL) certify
@@ -2196,9 +2200,21 @@ response. It gates the same `v ≥ 192` term on a latch L instead of NEAR:
   time (at most 6.1 µs), and then follows whatever L holds. Nothing depends on it: `HOMED`
   reads LOW until a park, so no dose is certified before one, whatever L holds; and the
   session's `PRIME` passes `Z`, which **presets** L whatever it held, so from the `PRIME` on
-  L's state is the board's own. Whether L is still set when the park stops depends on where it
-  stops (it ends set at one test point and clear at another); the first dose's forward motion
-  past `Z` clears it, and each dose's final crossing sets it again.
+  L's state is the board's own. Whether L is still set when a stop ends depends on where the
+  rotor rests, and **L clear after a stop is common**: the Part 1b re-review read L after every
+  stop on the placed board (both alignments, 24 rests, 12 `Z` placements, nine lags under typ
+  and six under zero-delay; the `PRIME` park, a healthy dose after it, a `PURGE` tap) and found it
+  clear after 4 104 of 15 552 typ stops (26 %) and 3 082 of 6 912 zero-delay stops (45 %), never
+  after a `PURGE` tap and never with `STALL` latched or `HOMED` LOW. Which stops leave it clear
+  depends on the model: ALIGNED_BEFORE, rest 2.0, lag 0 ends clear under zero-delay and set
+  under typ (the test pins the zero-delay case). **It is harmless.** L clears only once both
+  stages have been clocked by forward `B` edges after `Z` falls, and those edges are two count
+  boundaries apart, so every rest with L clear is at least 2 counts above `Z`'s upper edge; any
+  return into `Z` crosses the last of those edges backwards, which sets L before `Z` rises. From
+  the L-clear rest nearest `Z` in each cell (569 points; typ, zero-delay and max+tw), stalled
+  doses into `Z`, sub-count sags, the approach from above and a creep in from below: 8 384
+  paired runs, 4 970 of them starting with L clear; GL certified none, and the board without GL
+  certified 1 312, every one the approach from above, which sets L on its way back.
   (`test_l_s_power_up_state_changes_nothing` and its control without the preset.)
 - **The race, and why the RC is there.** On a healthy crossing L is set by the same `Z` rise
   that clocks U33, so U33 must latch `D` before L's set reaches it. Without the RC GL loses that
@@ -2212,8 +2228,9 @@ response. It gates the same `v ≥ 192` term on a latch L instead of NEAR:
   2.37 µs on the 5.5 V row, VT− 1.4 V and VT+ 1.8 V; 2.7 µs on the 4.5 V row),
   against the envelope it must cover: the skew between
   U33's clock and every other reader of `ENCODER_Z`, at most one HC11 transition (19 ns, TI
-  SCLS084E), plus U33's hold time (0, TI SN74HC74). The margin is about 125 times from any node
-  state and about 650 times on a healthy crossing; against the old 392 ns envelope (U7 against a
+  SCLS084E), plus U33's hold time (0, TI SN74HC74). The margin is 2.37 µs / 19 ns, about 125 times,
+  from any node state, and 12.4 µs / 19 ns, about 650 times, on a healthy crossing (the race test
+  moves U33's clock 2.3 µs late, just under the first); against the old 392 ns envelope (U7 against a
   CMOS clock input, before the input Schmitt made every reader CMOS) it is still about 7 times.
   The clear delay is at most 6.1 µs (from a node settled at 0 V) and the set delay at most
   25.7 µs, both under one sub-tick (46.3 µs), so L_D follows L within a step. Measured on the
@@ -3894,9 +3911,9 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 > (PRE/CLR → Q 69 ns, CLK → Q 50, tW 30 ns) lie outside the timed model's envelope, and TI's
 > `CD74HC74` needs th = 3 ns, the hold the part was fixed to avoid. The schematic's symbols
 > carry the value `74HC74` only, as every other part's do; the MPN is the BOM's.
-> **Since Step 9n Part 1b there are ten** (GL's `U203`). **Supply, the owner's answer of 2026-12-13:** the
-> `SN74HC74DR` is left to PCBWay turnkey under NO SUBSTITUTION; a shortage, or any substitute PCBWay
-> proposes, goes back to him. Stock that day: Newark 442, DigiKey 0; ten per board
+> **Since Step 9n Part 1b there are ten** (GL's `U203`). **Supply:** the line has been PCBWay turnkey under
+> NO SUBSTITUTION since the 2026-12-08 sign-off (BL-22); the owner's answer of 2026-12-13, given the stock,
+> keeps the tenth part on the same footing, and a shortage, or any substitute PCBWay proposes, goes back to him. Stock that day: Newark 442, DigiKey 0; ten per board
 > (`hardware/procurement-check.md` §9).
 
 > **Task 11 (BOM lock, 2026-12-08): the reconciliation, presented for the signer and not

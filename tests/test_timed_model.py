@@ -2127,8 +2127,9 @@ def late_witness_nets():
 def test_gl_s_rc_holds_l_off_the_index_latch_past_the_race(graph, late_witness_nets, model,
                                                             spread):
     """GL's RACE, MEASURED (section 13): with U33's clock 2.3 us late against every other
-    reader of `ENCODER_Z` -- about 120 times the 19 ns skew-plus-hold envelope, the RC's floor
-    from any node state at 5.5 V -- a healthy dose
+    reader of `ENCODER_Z` -- just under the RC's floor from any node state, 2.37 us at 5.5 V
+    (2.71 us on the 4.5 V row this short corner models), which is the race margin: 2.37 us /
+    19 ns, about 125 times the skew-plus-hold envelope (spec Sec.6.1) -- a healthy dose
     and its successor certify at every point, at the RC's short corner, with the input filters
     alike and at both ends of their spread (the re-review's point for GL: the spread moves the
     encoder-to-clock phase by up to 103 ns, which L's clear by the B edges also sees)."""
