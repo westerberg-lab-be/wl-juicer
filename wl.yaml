@@ -204,15 +204,20 @@ status:
     the Parker line (BL-14 closed on the choice; M9 verifies it). The placement was re-run and is now
     frozen, side included (hardware/juicer/placement-frozen.json; a test fails if a part moves,
     turns, flips or goes); the generator refuses to overwrite hand routing. The six holes are
-    slots for +-0.6 mm of float and the board's corner is R3 (fix round 1). DRC 0 rule errors and
-    0 parity, 499 unconnected. The priced BOM is EUR 501.07 plus the extra SN74HC74DR (+60.12:
-    BNCs +10.06, the box +54.57, the gasket -4.51), for the owner to accept.
+    slots for +-0.6 mm of float and the board's corner is R3 (fix round 1). The owner chose
+    mounting A (a 2 mm plate on the ten floor posts, six Keystone 24431 standoffs, the pump on a
+    bracket on the plate); gen_juicer_plate.py draws the plate from the same box table
+    (hardware/juicer/plate.dxf, plate.step), and PCBWay solders J4, J5 and J12, so each flange's
+    own stand-off is shimmed at assembly; J12's panel seal fails at the worst-case stand-off and
+    is the owner's to settle (floorplan.md Sec.2). DRC 0 rule errors and 0 parity, 499
+    unconnected. The priced BOM is EUR 501.07 plus the extra SN74HC74DR (accepted), and EUR
+    545.55 with the mounting hardware (+44.48; plate and bracket unpriced), for the owner to accept.
     Not routed, nothing ordered, nothing built.
   next: >-
-    The owner accepts or changes Step 9n Part 2's cost, measures his box (floorplan.md Sec.1.1)
-    and settles the mounting (floorplan.md Sec.1.2); a changed figure goes into
+    The owner accepts or changes the mounting's cost, answers J12's seal (floorplan.md Sec.2),
+    and measures his box (floorplan.md Sec.1.1); a changed figure goes into
     hardware/juicer/enclosure.json and gen_juicer_pcb.py --apply-box moves the panel row, notches
-    and holes. He reviews and adjusts the frozen placement in KiCad and takes it in with
+    and holes and redraws the plate. He reviews and adjusts the frozen placement in KiCad and takes it in with
     --freeze-from-board, before routing. Then routing (Task 12 Step 4, the owner's), the
     routed-board checks (Steps 5-6), then the PCBWay quote and order,
     with any substitute or unworkable lead time PCBWay proposes, R10's among them, going back

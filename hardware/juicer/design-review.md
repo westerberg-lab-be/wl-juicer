@@ -289,7 +289,7 @@ what they replace; the pump and tube are Boxer's own list price, excluding VAT a
   the thresholds and delays the timed model uses.
 - **To have in hand for the first board:** 698 Ω (ERJ-3EKF6980V) for the 1.0 A fallback, €0.09. It is not a BOM line.
 
-### Changes since sign-off, Step 9n Part 2 (2026-12-13): **for the owner to accept**
+### Changes since sign-off, Step 9n Part 2 (2026-12-13): **accepted by the owner on 2026-12-13** (€501.07 plus the extra SN74HC74DR)
 
 The owner chose the BNC (2026-12-13) and the box (2026-12-12). These lines follow. Prices are € excluding
 VAT on 2026-12-13, against the lines they replace at the prices the accepted tables carry.
@@ -309,6 +309,31 @@ VAT on 2026-12-13, against the lines they replace at the prices the accepted tab
   BNC line keeps its place and its NO SUBSTITUTION; the box replaces the gasket's line).
 - **Reference designators.** None moved and none added.
 
+### Changes since sign-off, Step 9n Part 2 fix round 2 (2026-12-13): the mounting, **for the owner to accept**
+
+The owner chose mounting A (2026-12-13). Its parts are BOM lines now (floorplan.md §1.2; drawn by
+`gen_juicer_plate.py` as `plate.dxf` and `plate.step`). Prices are € excluding VAT, read-only on 2026-12-13, for what
+one build buys: a pack where the part is sold by the pack (each pack covers all five boards).
+
+| Change | Reference | Is | € |
+|---|---|---|---|
+| **Added**, mechanical | chassis plate | aluminium 2 mm, bare or chromate Class 3, **cut to drawing, unpriced [A]** | — |
+| **Added**, mechanical | pump bracket | the same, **cut and bent to drawing, unpriced [A]** | — |
+| **Added**, mechanical | standoffs × 6 | Keystone 24431, M3 × 6 mm F-F, Iridite (DigiKey 36-24431-ND, €0.56 each) | **+3.36** |
+| **Added**, mechanical | M3 × 6 countersunk × 6 | TR Fastenings M36 KRA2MCS100- (Farnell 1420421), pack of 100 | **+7.54** |
+| **Added**, mechanical | M3 × 6 pan head × 6 | TR Fastenings M36 PRA2MCS100- (Farnell 1420032), pack of 100 | **+8.44** |
+| **Added**, mechanical | M3 washers × 6 | Duratool M3 stainless form A (Farnell 1377551), pack of 100 | **+2.17** |
+| **Added**, mechanical | ST3.5 × 9.5 × 7 | Würth 70995ST33 (Farnell 3757967), €0.0768 each | **+0.54** |
+| **Added**, mechanical | M3 × 8 countersunk × 2 | TR Fastenings TR00008225-000 (Farnell 4156269), pack of 100 | **+7.65** |
+| **Added**, mechanical | M3 × 10 pan head × 3 | TR Fastenings M310 PRA2MCS100- (Farnell 1420034), pack of 100 | **+6.72** |
+| **Added**, mechanical | M3 nyloc nuts × 5 | TR Fastenings M3- N5A2-S100- (Farnell 1420440), pack of 100 | **+8.06** |
+| **Total** (plus the extra SN74HC74DR) | | 501.07 → **545.55**, the plate and bracket not priced | **+44.48** |
+
+- **What the board itself costs more: nothing.** The holes keep their places and size; the keep-outs are copper rules.
+- **Counts.** 137 lines (127 + 10 mechanical), 97 assembled lines, 361 parts fitted by PCBWay, 25 NO SUBSTITUTION lines.
+- **Shims for I-5** (floorplan §2) are not BOM lines yet: their thicknesses come from the feeler gauge at assembly, and
+  J12's depend on the owner's answer to its seal (options (a)–(c)).
+
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 
 - **The BOM change of +€42.11 is accepted** (the table above).
@@ -327,6 +352,10 @@ VAT on 2026-12-13, against the lines they replace at the prices the accepted tab
   (BL-22); this answer, given the stock, keeps the tenth part (`U203`) on the same footing. A shortage, or a
   substitute PCBWay proposes, goes back to him. Stock that day: Newark 442, DigiKey 0; ten per board
   (`hardware/procurement-check.md` §9).
+
+- **Mounting (Step 9n Part 2, 2026-12-13): option A**: a 2 mm aluminium plate on the ten floor posts, the board on six 6 mm standoffs (Keystone 24431), the pump on the same plate; the plate cut to a drawing this project provides (`hardware/juicer/plate.dxf`, `plate.step`).
+- **Step 9n Part 2's +€60.12 (to €501.07 plus the extra SN74HC74DR): accepted.**
+- **J4, J5 and J12 are soldered by PCBWay** (re-review 1, I-5): not fitted by hand. The assembly order accepts the difference between them (floorplan.md §2).
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 

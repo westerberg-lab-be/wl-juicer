@@ -551,23 +551,30 @@ sign-off, Step 9n Part 2". All prices excluding VAT, at 1, read-only on 2026-12-
 - **The BNC has one listed source, 496 in stock.** Two per board, ten for five boards if all are built. Check it
   on the day of the order. The DigiKey API returned US-site prices for this part; the € figure is the one read
   from DigiKey's Belgian site the same day, consistent with the day's rate.
-- **The board's mounting stack is not on the BOM** (fix round 1, review M-1). The board assumes a 2 mm plate on the
-  posts and 6 mm standoffs (floorplan.md §1, heights), but the mounting is the owner's choice (floorplan.md §1.2,
-  Task 14). Unpriced lines, all **[A]**, until it is chosen:
+- **The board's mounting is on the BOM** (fix round 2; the owner chose option A on 2026-12-13, floorplan.md §1.2).
+  Read-only on 2026-12-13, € excluding VAT, the price of what one build buys (a pack where sold by the pack):
 
-  | Item | For | Qty [A] | Indicative, read-only 2026-12-13 |
+  | Item | Qty | Part | Price |
   |---|---|---|---|
-  | Chassis plate, aluminium, 2 mm, about 240 × 145 mm, drilled to the ten floor posts and the six board holes | options A and C | 1 | not priced (cut to order) [A] |
-  | Hex standoff, M3, 6 mm, female-female, aluminium | option A | 6 | Keystone 24431, DigiKey 36-24431-ND, €0.56 |
-  | Hex standoff, M3, 8 mm, for option B (8 + 8 + 1.61 = 17.61) | option B | 6 | Keystone 24432, DigiKey 36-24432-ND, €0.61 |
-  | Pan-head screw M3.5, about × 8 [A], plate to the floor posts | option A | 10 | [A]; for scale, DigiKey lists Essentra's M3.5 × 16 (50M035060P016) at €0.14 |
-  | Pan-head screw M3 × 6, board and plate to the standoffs | options A, B | 12 | [A] |
-  | H5's fastener: a tapped M3 plate hole or a blind standoff (it stands over a corner post) | options A, C | 1 | [A] |
-  | M5 screws to the four corner posts | option C | 4 | [A] |
+  | Chassis plate, aluminium 2 mm, bare or chromate Class 3 | 1 | cut to `hardware/juicer/plate.dxf` | **unpriced [A]** |
+  | Pump bracket, the same, bent | 1 | cut and bent to `plate.dxf` (BRACKET) | **unpriced [A]** |
+  | Hex standoff M3 × 6 mm F-F, aluminium, Iridite | 6 | Keystone 24431, DigiKey 36-24431-ND, 2374 in stock | €0.56 each, €3.36 |
+  | M3 × 6 countersunk, Pozi, A2 (DIN 965) | 6 | TR Fastenings M36 KRA2MCS100-, Farnell 1420421, 422 packs | €7.54 / 100 |
+  | M3 × 6 pan head, Pozi, A2 (ISO 7045) | 6 | TR Fastenings M36 PRA2MCS100-, Farnell 1420032, 616 packs | €8.44 / 100 |
+  | M3 washer, form A, 7.0 mm, A2 (ISO 7089) | 6 | Duratool M3 STAINLESS FORM A, Farnell 1377551, 614 packs | €2.17 / 100 |
+  | ST3.5 × 9.5 pan head, self-tapping, zinc-plated steel | 7 | Würth 70995ST33, Farnell 3757967, 344 in stock | €0.0768 each, €0.54 |
+  | M3 × 8 countersunk, A2 | 2 | TR Fastenings TR00008225-000, Farnell 4156269, 38 packs | €7.65 / 100 |
+  | M3 × 10 pan head, Pozi, A2 (ISO 7045) | 3 | TR Fastenings M310 PRA2MCS100-, Farnell 1420034, 340 packs | €6.72 / 100 |
+  | M3 nut, nylon insert, A2 | 5 | TR Fastenings M3- N5A2-S100-, Farnell 1420440, 570 packs | €8.06 / 100 |
+
+  **€44.48** for one build's hardware (+ the plate and bracket). The Keystone line is DigiKey's; the rest are
+  Farnell's (element14 API). Second sources are many for every screw, nut and washer. Shims for the panel
+  connectors (floorplan.md §2, I-5) are not lines yet.
 
 - **The box's lid screws** (six M4 × 20 in external ears) come with it. The enclosure shortlist's suggestion of
   knurled screws is not on the BOM.
-- **Priced today: €501.07 plus the extra SN74HC74DR**, from €440.95 plus the same: the BNCs +€10.06, the box +€54.57, the gasket −€4.51. The BNC change is
+- **Priced today: €501.07 plus the extra SN74HC74DR** (accepted by the owner on 2026-12-13; €545.55 with the
+  mounting above, for the owner to accept), from €440.95 plus the same: the BNCs +€10.06, the box +€54.57, the gasket −€4.51. The BNC change is
   the only part of it that touches the board's own cost; the box was always going to be bought and moves from
   §13's estimate (€35–55) into the priced total. **The base build is about €639–714** (€614–709 before):
   §13's enclosure estimate gives way to its price.
