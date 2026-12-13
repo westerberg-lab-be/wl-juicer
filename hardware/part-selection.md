@@ -1639,47 +1639,56 @@ lead, US$0.58 at 1, 1727-5229-1-ND. Newark 84R0320 and Farnell 1829262 also stoc
 - Rejected: Bourns CDSOD323-T05S-Q on the existing SOD-323 land. Its 6.0 V VBR would have
   required restating the start-up claim; the review ranked it second.
 
-## 16. J4 and J5: the right-angle bulkhead BNC (Task 12 fix round 1, owner's decision 2026-12-12)
+## 16. J4 and J5: the right-angle bulkhead BNC (owner's decisions 2026-12-12 and 2026-12-13)
 
-**Chosen: Amphenol RF 112487.** DigiKey ACX1969-ND, Active, 780 in stock, US$10.38 at 1
-(2026-12-12, read-only). It replaces the vertical 112404.
+**Chosen: Cinch Connectivity Solutions (Vitelec) VBM511-1502** (owner, 2026-12-13; Step 9n Part 2).
+DigiKey 2111-VBM511-1502-ND, Active, 496 in stock, manufacturer lead time 16 weeks, **€14.57 at 1**
+(US$15.86), read-only on 2026-12-13. element14 (Farnell BE and UK, Newark) does not list it (0 results
+by MPN, 2026-12-13). It replaces the Amphenol RF 112487 (fix round 1, 2026-12-12), which replaced the
+vertical 112404. NO SUBSTITUTION: the land and the board's notches are drawn for this part.
 
-**Sources.**
+**Why it replaced the 112487.** The 112487's drawing did not dimension the shoulder that seats on the wall,
+and three sources gave 12.0 to 12.6 mm for it (design-review BL-31). This drawing prints it.
 
-- Amphenol Connex drawing "BNC R/A PC MOUNT RECEPTACLE JACK LOW PROFILE 50 OHMS", 112487.DWG
-  **Rev B** (02/17/10), from a distributor's copy at media.masterelectronics.com, SHA-256
-  `388e3ce89d2ea83e40cc5a70a9dc706779928d56032490673d51949f0f10bc36`.
-- The maker's STEP model, linked from DigiKey's product page, SHA-256
-  `43037c6ba43594cf0c529027a47a57cf213be4b46255d220424197626bea3f60`.
-- Both were read here and are not committed: the repository is public.
+**Source.** Vitelec drawing VBM511-1502, **issue 6**, "Dimension Update", 15 May 15: millimetres, ± 0.2
+unless stated, "Not To Scale". SHA-256
+`079a352334a760e0eef0bd09e95428e8f0000d03f5c6bb6cb98ed791c85ff614`. It was read here and is not committed:
+the repository is public. [P] printed, [C] arithmetic on printed figures, [S] scaled (the drawing says not to).
 
 | Figure | Value | Where |
 |---|---|---|
-| Land | centre contact (0, 0) and ground contact (+2.54, 0), 0.90 mm holes; two legs at (± 5.08, +5.08), 2.20 mm holes; mating end towards + | drawing, "PCB MOUNTING HOLES"; handedness from the model |
-| What the shell is | the body, thread, legs and the second contact: nickel-plated die cast | drawing, material list |
-| Axis above the board | 6.80 ± 0.5 mm (model 6.44) | drawing |
-| Body | 14.66 ± 0.30 wide, 13.10 ± 0.5 high | drawing |
-| Panel hole | 12.83 mm **minimum**, flat 5.54 mm **minimum** from the centre | drawing, "RECOMMENDED MOUNTING HOLE"; both are marked MIN. |
-| Thread | 1/2-28 UNEF, 8.70 mm long | drawing |
-| Washer, nut | 0.5 and 2.8 mm; the model shows a 5.0 mm wall | model |
-| **Legs to the shoulder that seats on the wall** | **not dimensioned** | see below |
+| Land | four **1.7 mm** holes on the corners of a **6.35 × 6.35** square, one **1.0 mm** hole at its centre (3.17 from each side) | [P] "RECOMMENDED PCB LAYOUT" |
+| Centre pin in the square | midway between the front and rear legs, so the square is centred on it | [P] side view |
+| Centre pin to the flange's rear face | **7.12** | [P] |
+| Flange | **1.3** thick, **15.1** wide, **12.2** high, centred on the axis | [P] |
+| **Centre pin to the seat** (the flange's front face, on the wall) | **8.42**, ± 0.4 stacked | [C] 7.12 + 1.3 |
+| Axis above the seating plane | **4.4** | [P] end view |
+| Flange below the board's top surface | **1.7** | [C] 12.2 / 2 − 4.4 |
+| Flange front to the bayonet tip; plain bayonet | 20.3; 10.5, so **9.8** mm of 1/2-28 UNEF thread | [P]; [C] |
+| Overall length; body behind the centre pin | 33.5; 4.78 | [P]; [C] 33.5 − 20.3 − 1.3 − 7.12 |
+| Body width behind the flange | about 9.5 | [S] |
+| Panel cut-out | **12.8 mm** across, **two flats 11.2 mm apart**, flats parallel to the board | [P] "RECOMMENDED PANEL CUTOUT" |
+| Materials | shell (item 1) zinc alloy, nickel; insulator (item 2) polypropylene; contact (item 3) phosphor bronze, gold | [P] parts list |
+| Hardware | item 4 **lock washer** (15.8, iron, nickel); item 5 **hex nut** (14 hex, 2.6 thick, brass, nickel) | [P] parts list |
 
-**The land is this project's own**, built from the drawing
-(`hardware/gen/gen_wl_juicer_footprints.py`); KiCad has none for this part. Pad 1 is the centre
-contact. Pad 2 is the ground contact and both legs, so all of them are `CHASSIS` (spec §7.2).
+**The land is this project's own** (`hardware/gen/gen_wl_juicer_footprints.py`,
+`BNC_Cinch_VBM511-1502_RightAngle_Bulkhead`); KiCad has none for this part. Pads 1.8 and 2.7 mm across
+(annular rings 0.4 and 0.5). **Which net each leg takes:** the parts list has one contact in one
+insulator, and everything else is the shell, cast with its four legs. So pad 1 (the 1.0 mm hole) is the
+centre contact, the signal (RWD_IN_BNC on J4, WITNESS_BNC on J5), and pad 2 is all four 1.7 mm legs,
+**CHASSIS** (spec §7.2). That is the 112487's assignment, so the schematic, NT1/NT2 and the clamp paths do
+not change (floorplan.md §6.1 re-measures them). `tests/test_footprint.py` holds the pads to the drawing.
 
-**Two things to settle before the board freezes** (design-review BL-31). The owner has not agreed to buy
-a sample (2026-12-13); the maker's published figures are being searched for:
+**The flange and the board.** The flange reaches 1.7 mm below the board's top surface, through it, so the
+board stops behind it: a 17.0 × 1.5 mm notch under each BNC, the edge 6.42 mm in front of the centre pin,
+0.5 mm short of the flange's worst-case rear face (6.92) and 2.0 mm from the wall (floorplan.md §2).
 
-1. **The shoulder.** It decides the board-edge-to-wall distance. The model gives 6.87 mm from the
-   legs, the sibling 112412's drawing gives 7.37 ± 0.30, and this drawing, which says not to scale
-   it, scales to 7.55. The land uses 7.21, so the true figure is within about 0.34 mm.
-2. **The nut and washer.** Rev B's revision note removes the hardware from the drawing. DigiKey's
-   photograph and the model show both. Confirm that they come with the part.
+**The nut and washer come with the part.** They are items 4 and 5 of the drawing's own parts list, and
+DigiKey's listing pictures the jack with them ("Bulkhead – Front Side Nut"). No BOM line.
 
-**Rejected: Amphenol RF 112412.** Its drawing (Rev E, SHA-256 `b05aabc6…`) gives the housing as "PBT
-+15% glass fiber". The thread is plastic, so the nut would not bond the shell to the wall, and spec
-§7.2 wants that bond.
+**Rejected, kept for the record.** The Amphenol RF 112487 (shoulder not dimensioned; its land, its BOM line
+and BL-31's open wording are retired) and the Amphenol RF 112412 (its housing is "PBT +15% glass fiber",
+so the thread is plastic and the nut would not bond the shell to the wall, which spec §7.2 wants).
 
 ## 17. The panel switches and their headers (Task 12 fix round 1, owner's decision 2026-12-12)
 

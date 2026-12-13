@@ -166,7 +166,7 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-11 | J8's crimp range against the ABD05 pigtail (Task 5c fix round 3) | **Closed for this build** | J8 stays empty (BL-06). It reopens with the sensor, together with §12's three ABD05 build rows |
 | BL-12 | AMT encoder resolution: the AMT11 series sheet defaults to 2048 PPR; the spec uses 400 | **Closed** | The motor assembly's own drawing: Same Sky NEMA11-AMT112S rev 1.03 p.2, note 1, "Default resolution set to 400 PPR". §12's bench self-test turns the shaft and counts. **Step 9n:** this encoder is gone. The Boxer 9QX's is fixed at 200 PPR (D9032.003 p.7), and §6.1 is re-derived for it. Its `Z` width is not stated; spec §12 measures it |
 | BL-13 | Keystone catalogue M65 p.56 and ST RM0454 are cited but not in the repo (Step 9j review minor) | **Closed** | Vendor documents are not committed; the repo is public. Each citation names its revision and page (RM0454 Rev 5 at part-selection.md:668; Keystone at gen_juicer_sensors.py:1168). TP1/TP2 are Keystone 5000/5001, Active at DigiKey |
-| BL-14 | Conductive lid gasket: profile and length | **Carried** | Parker Chomerics 77-12-3648-02400 is on the BOM (fabric over foam; spec §7.5). Profile and cut length follow the enclosure. The owner chose the Multicomp Pro HQ011EMS (2026-12-12); Step 9n Part 2 fits the board to it and closes this row. The taller heatsinks need about 53 mm from the wall of the box to their tips, and the box has 95 mm inside |
+| BL-14 | Conductive lid gasket: profile and length | **Closed** (Step 9n Part 2, 2026-12-13) | The owner chose the Multicomp Pro HQ011EMS (2026-12-12), and it is a BOM line now (Farnell 1857172, €54.57). It comes with its own silicone and shielded lid gaskets in two 2.8 × 3 mm grooves (Gainta's table: "with the silicon & shielded gasket"). That shielded gasket is the lid seal: the Parker Chomerics 77-12-3648-02400 the lock carried is 3.81 mm wide and fits no groove of the box, so its line is removed (sdd enclosure-shortlist.md §3.1). The gasket's material and performance are not published, so the bench measures it: resistance lid to base on arrival and after ten openings (floorplan.md §1.1, M9); if it does not bond, a gasket that fits the 2.8 mm groove is chosen then. The board is fitted to the box: 175 × 140 mm, every wall-derived figure provisional until the owner's measurements M1–M8 (floorplan.md §1). Height: the board top is 17.61 mm above the floor and HS1/HS2's tips 55.7, of 95 |
 | BL-15 | Stainless barb unions and bonding tabs (spec §7.2) | **Carried** | On the BOM as 2 × "no MPN yet". No SKU, because McMaster's catalogue cannot be read by script (part-selection §5.5). The bonding tab is the union's ring-lug strap, sized by the enclosure drawing. **Step 9n:** in mounting case A the union at the booth wall is required, not optional (spec §8.1, corrected). It has its own BOM line as a mounting item; its size waits for the passthrough |
 | BL-16 | Reservoir float switch (spec §6.3; J9) | **Carried** | J9's header is on the BOM; the switch is not chosen (§13: ~€4). It must be a normally-closed or normally-open dry contact, matching the firmware's polarity |
 | BL-17 | Task 5b's two-faults-deep ADJ edge case (recorded, not handled) | **Carried** | Accept it or not; the owner decides. The ledger records it as a concern, with no ruling |
@@ -183,7 +183,7 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-28 | On-board parts with no footprint | **Closed** | Fixed in this task (above); `juicer_footprint_lock.py`, `test_bom.py` |
 | BL-29 | part-selection.md:482,498, IRLZ44N C_iss "max" | **Closed** | Corrected to "typ". The table's typ/max column was re-read against all three makers' sheets, and every capacitance is typical: Vishay 91015 Rev. D; Infineon IRF520NPbF and IRLZ44NPbF Rev. 2.1 (part-selection §6) |
 | BL-30 | PumpMotor_4W_Keyed and Encoder_5W_Keyed rebuilt from real drawings | **Closed** | Now JST XH-4 and PH-5 lands. Their pads are asserted equal to KiCad's stock B4B-XH-A and B5B-PH-K at generation. Sources: Same Sky NEMA11-AMT112S rev 1.03 p.5 (26 AWG leads); AMT-17C-1-036, FI-W17S at the encoder end. `tests/test_footprint.py` (courtyards) re-run. **Step 9n:** the lands are unchanged. The Boxer pump's own leads are crimped into the same plugs (part-selection §18.1) |
-| BL-31 | The BNCs, J4 and J5 | **Reopened** (2026-12-12): two dimensions are being looked up; the board does not freeze without them | Was closed with Amphenol RF 112404. The owner chose right-angle bulkhead BNCs, and J4 and J5 are now **Amphenol RF 112487** on a land built from the maker's drawing, Rev B (part-selection §16). The drawing does not dimension the shoulder that seats on the wall: three sources give 12.0 to 12.6 mm from the centre pin, and the board uses 12.29. Also open: whether the nut and washer come with the part, and what J12's "pcb thickness max: 1.6mm" rests on (the stackup is 1.61 nominal). **2026-12-13:** the owner has not agreed to buy samples. The makers' published figures are being searched for first |
+| BL-31 | The BNCs, J4 and J5 | **Closed** (Step 9n Part 2, 2026-12-13), on the printed figure | Was closed with Amphenol RF 112404, then reopened on the 112487, whose drawing did not dimension the shoulder that seats on the wall (three sources gave 12.0–12.6 mm). The owner chose the **Cinch/Vitelec VBM511-1502** (2026-12-13), whose drawing prints it: issue 6, 15 May 15, centre pin to the flange's rear face 7.12, flange 1.3, so the seat is **8.42 mm** in front of the centre pin (± 0.2 each). The land is built from the same drawing (one 1.0 mm hole, four 1.7 mm on 6.35 × 6.35; pad 1 the centre contact, pad 2 the four shell legs on CHASSIS), and `tests/test_footprint.py` holds it. The flange reaches 1.7 mm below the board's top, so the board is notched under each flange (floorplan.md §2; `board_stops_behind_the_bnc_flanges`). The nut and lock washer are items 5 and 4 of the part's own parts list, so they ship with it. J12's "pcb thickness max: 1.6mm": the 1.61 mm board is kept and J12 is held by its nut or a jig while soldering (R-L83). No sample was bought. DigiKey 2111-VBM511-1502-ND, Active, 496 in stock, €14.57 at 1 (2026-12-13); element14 does not list it |
 | BL-32 | Y1's load capacitors | **Closed** | 27 pF C0G: ABL-4.096MHZ-B2's CL = 18 pF = 27/2 + ~4.5 pF stray. The board measures the frequency at bring-up. **Step 9n:** Y1 is now ABL-11.0592MHZ-B2, also CL = 18 pF, so the 27 pF parts stay; R24 and R25 changed (spec §4.2) |
 | BL-33 | C3, 100 nF C0G 50 V | **Closed** | 1206, GRM31C5C1H104JA01L (no 0603 part exists at DigiKey) |
 | BL-34 | TH-001: bulk MLCC on VBAT rated ≥ 25 V | **Closed** | Every capacitor on VBAT, VCELL, PACK_A/B, LDO3_IN and their sense taps, read off `juicer.net`, is 25 V or more: CL32B226KAJ 25 V, GRM21BR61E 25 V, GCM188R71H 50 V, GRM31C5C1H 50 V |
@@ -201,6 +201,9 @@ of it.
 
 **Since sign-off (Task 12 fix round 1, 2026-12-12):** BL-31 is open again, on the BNC's shoulder and J12's board thickness; 23
 rows are closed.
+
+**Since sign-off (Step 9n Part 2, 2026-12-13):** BL-14 and BL-31 are closed: the box is chosen and on the BOM, its own
+gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are closed, 12 carried.
 
 ### Changes since sign-off (2026-12-12)
 
@@ -286,6 +289,26 @@ what they replace; the pump and tube are Boxer's own list price, excluding VAT a
   the thresholds and delays the timed model uses.
 - **To have in hand for the first board:** 698 Ω (ERJ-3EKF6980V) for the 1.0 A fallback, €0.09. It is not a BOM line.
 
+### Changes since sign-off, Step 9n Part 2 (2026-12-13): **for the owner to accept**
+
+The owner chose the BNC (2026-12-13) and the box (2026-12-12). These lines follow. Prices are € excluding
+VAT on 2026-12-13, against the lines they replace at the prices the accepted tables carry.
+
+| Change | Reference | Was | Is | € |
+|---|---|---|---|---|
+| **Changed** | J4, J5 | Amphenol RF 112487 × 2 (19.08; DigiKey ACX1969-ND, US$10.38 each) | Cinch/Vitelec **VBM511-1502** × 2 (29.14; DigiKey 2111-VBM511-1502-ND, €14.57 / US$15.86 each), NO SUBSTITUTION. Nut and lock washer included | **+10.06** |
+| **Added**, mechanical | enclosure | §13's estimate, €35–55, not a BOM line | Multicomp Pro **HQ011EMS** (Farnell 1857172, €54.57, 36 in stock), with its own gaskets | **+54.57** |
+| **Removed**, mechanical | lid gasket | Parker Chomerics 77-12-3648-02400 (4.51) | the box's own shielded gasket (BL-14) | **−4.51** |
+| **Total** | | 440.95 | **501.07** | **+60.12** |
+
+- **What the board itself costs more: €10.06**, the BNCs. The enclosure was always going to be bought; it moves from
+  §13's estimate into the priced total. Against the base build: about **€614–709 → €639–714** (the enclosure's
+  €35–55 estimate replaced by €54.57; the BNCs +10.06; the gasket −4.51). The lid's six M4 screws come with the box;
+  the knurled ones the enclosure shortlist suggests are not on the BOM.
+- **Counts.** 127 lines, 97 assembled lines, 361 parts fitted by PCBWay, 25 NO SUBSTITUTION lines: unchanged (the
+  BNC line keeps its place and its NO SUBSTITUTION; the box replaces the gasket's line).
+- **Reference designators.** None moved and none added.
+
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 
 - **The BOM change of +€42.11 is accepted** (the table above).
@@ -361,3 +384,29 @@ reads the BOM lock as having closed them.
   - Task 12's layout run must exercise: GP-005, DC-001/2/3, IO-001/2, CK-001/2/3, ES-001/002,
     VS-001, BE-002/003, TH-002 (no ferrite within 10 mm of the pass devices) and PD-001/003.
   - TH-001 is closed by the BOM (BL-34).
+
+### Carried forward to the board: where each stands after Step 9n Part 2 (2026-12-13)
+
+The list above, item by item, on the placement Part 2 froze:
+
+- **§12 bench rows.** Unchanged: each needs a built board. The box is now chosen, so "Thermal, lid closed" runs in
+  the HQ011EMS; the board top is 17.61 mm above the floor and the heatsinks' tips 55.7, of 95 (floorplan.md §1).
+- **RM-1.** Still parked; `tests/test_mass_session.py` was not touched.
+- **The stale line-citation pass.** Not done here; it stays in `wl.yaml`'s `next`. Part 2 added no
+  `gen_juicer_*.py:<line>` citation.
+- **wl-xcon and `packs=`'s 3.00 V threshold.** wl-xcon's change, not this board's; untouched.
+- **Re-pin `8a0cdeb` when wl-sync rev B merges.** Untouched; the board does not depend on it.
+- **Part 2's placement (Part 1 re-review N2, N4).** **Done.** J201's and J202's parking sites, beyond pin 1, are kept
+  clear by the placer, drawn on the silkscreen and tested (`shunt_parking_sites`); every millimetre figure in
+  floorplan.md is re-measured on this placement.
+- **U203 (Part 1b review M-8).** **Done: beside U201**, the reviewer's first option, at (150.1, 109.4) against U201
+  at (145.0, 96.2). L_R_N and L_F_N are 13.0 and 16.1 mm as minimum trees; its four encoder inputs are the nets
+  J201 and J202 already bring there. R212 and C207 stay at U7's pin 9 (floorplan.md §6.9).
+- **The EMC rules that need a PCB.** `analyze_emc.py` was run on this placement: 18 findings, risk score 65.5
+  (floorplan.md §9). Of the list: GP-005 (two domains, by design), DC-001 (U2's C12 at 4.38 mm, inside the
+  5 mm the tests hold; U9 a false positive), VS-001 (no vias yet) and the IO rows evaluated. TH-002 by
+  measurement: FB1 and FB2, the only ferrites, are 131.6 and 119.0 mm from the nearest pass device or heatsink.
+  DC-002, DC-003, CK-001…003, BE-002/003, IO-001's filtering on the BNCs, ES-001/002 and PD-001/003 cannot be
+  judged before routing, or the analyzer did not evaluate them; the placement tests hold ES-001 for every clamp
+  and BE-003's cable side. They stay carried to the routed pass (Step 5).
+

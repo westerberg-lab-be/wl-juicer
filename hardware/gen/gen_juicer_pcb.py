@@ -818,6 +818,8 @@ LOGIC_AREAS = [SEQ_MAIN, (86.5, 27.5, 120.5, 40.5), (122.0, 94.0, W - EDGE, 112.
                (16.0, 62.5, 112.0, 101.5), SEQ_LEFT]
 # Net weights: the step clock's three nets must stay under 100 mm (spec Sec.7.5 CK-002).
 # REWARD_IN_RAW, the dose request off U6, has a 100k pull-up and no capacitor: keep it short.
+# Its weight was 16 until Step 9n Part 2; on the 175 mm board that gave 30.2 mm, over the test's
+# 30, and 24 gave 30.2 too and pushed the DIP_BIT nets out. 32 gives 28.7.
 NET_WEIGHT = {"STEP": 12.0, "STEP_CLK": 12.0, "GATED_STEP": 8.0, "REWARD_IN_RAW": 32.0}
 
 

@@ -2996,7 +2996,11 @@ the cables and the fluid.
 
 - **Die-cast aluminium enclosure is the shield.** Both coax shields bonded **360° at the
   point of entry**, so enclosure + braid + `wl-sync` chassis is one continuous shield. Both
-  coaxes run the same route, keeping the loop between them small.
+  coaxes run the same route, keeping the loop between them small. *(Step 9n Part 2, 2026-12-13: the box
+  is the owner's **Multicomp Pro HQ011EMS**, natural finish, 252 × 151 × 95 mm inside, with its own
+  shielded lid gasket (design-review BL-14). The BNCs are **Cinch/Vitelec VBM511-1502**: each zinc-alloy
+  flange bears on the wall's bare inner face, and its toothed washer and nut clamp the wall from
+  outside. The board is notched under each flange (`hardware/juicer/floorplan.md` §2).)*
 - **The status cable enters the way the coaxes do (firmware plan Task 10); shield bonded at
   the box only.** A shielded M8 3-pin receptacle (Amphenol LTW M8S-03PMMR-SF8001) whose metal
   shell and nut clamp the wall at the point of entry, so the cable's braid meets the enclosure
@@ -3416,7 +3420,9 @@ Two mounting cases must both work, so the harder one sets the design:
 - **Case B** — pump inside the booth on the wall, ~1.5 m from the animal, 2–3 m of tubing.
   Strictly harder. **Designed to.** Case A then comes free.
 
-Case B is only defensible battery-powered and floating, so that is the design.
+Case B is only defensible battery-powered and floating, so that is the design. *(Step 9n Part 2: in the
+HQ011EMS the packs and their plates stay outside the box, beyond the feedthrough wall, and the pump stands in
+the box's fluid bay beside the board; `hardware/juicer/floorplan.md` §1, §4.)*
 
 Sizing against the stated worst case (session size is highly variable; training and
 recording differ):
@@ -3534,6 +3540,9 @@ a slot antenna at `f = c/2L`: a 150 mm unbroken seam resonates at 1 GHz, a 250 m
 serviceability by giving up seam continuity. **Restore it with a conductive gasket** (fingerstock
 or conductive elastomer, ~€15). The BNC and tube apertures themselves are not the problem —
 9.5 mm and 6 mm slots resonate at 15.8 GHz and 25 GHz, far above anything this board produces.
+*(Step 9n Part 2: the HQ011EMS comes with a shielded gasket in its lid groove, and that is the seal; the
+Parker line is gone, and §12 measures lid-to-base resistance (design-review BL-14). The BNC cut-out is
+12.8 mm with flats 11.2 apart: a 12.8 mm slot is above 10 GHz.)*
 
 ---
 
@@ -3550,7 +3559,11 @@ or conductive elastomer, ~€15). The BNC and tube apertures themselves are not 
   route. A 0.2 µm hydrophobic filter vents without contaminating.
 - **Pump: Boxer 9QX, 9802.740**, four rollers, with its own motor and encoder (D9032.003; the owner's choice,
   2026-12-13). Boxer gives 50 µL a revolution with the 1.0 mm tube. Seen from the front and
-  turning anticlockwise, the inlet is on the right.
+  turning anticlockwise, the inlet is on the right. *(Step 9n Part 2: it stands in the HQ011EMS's fluid bay,
+  left of the board, on the mounting plate, with 12.5 mm each side of its head for the tube's bends; the
+  flip-top opens only with the lid off. The outlet union is in the panel wall in the same bay.
+  `hardware/juicer/floorplan.md` §4 and §8; every figure there that comes from the box's walls is
+  provisional until the owner measures his box.)*
 - **Pump tube: Innovaprene P60, 1.0 mm ID, 1.0 mm wall** (Boxer 81010.601, 1 m), or **Pharm-a-line**
   (9000.535) if it wears faster than is convenient. It is the only consumable. **Boxer says: "These peristaltic pumps
   are not suitable for in-vivo applications"** (D9032.001 p.5, the 9QX stepper's earlier sheet; also D9031.001
@@ -3765,6 +3778,7 @@ control.
 | **Pre-order gate (Task 9d Step 8f's price, measured with the row above)** | From the same captures over 100 doses from rest: count how often a dose's **first** quadrature transition is backwards. Step 8f's arm refuses every such dose, even one that then delivers in full, and nothing has measured how often a stepper commanded forwards from rest moves backwards first. Then, with the rotor powered and still for 10 s at a rest offset that leaves it exactly on a count boundary and at one that leaves it mid-count, count `A`/`B` edges with no commanded step: an encoder that chatters at a boundary produces backward transitions with no shaft motion, which every arming option counts. Negative control: jog one count forward and then back by hand and confirm both transitions are seen, each with the right sign |
 | **The index's edges against `A`/`B`, at both ends of the window (Task 9d Step 8g, NB; the NB review's conditions 1 and 6)** | On the first board, drive off, turn the shaft **slowly by hand** through the index window **in both directions**, several times, and scope `Z` against `A` and `B` (and `ENC_Z_N`, U7 pin 4, against them). Record: **the index's `A`/`B` state** (which of 00/10/11/01 `Z` is HIGH in; `A = B` is NB's zero-extra-cost half, and `A ≠ B` means NA — the same parts watching channel `A` — is the cheaper wiring, a rework of U49's four inputs); **`Z`'s width in counts** (wider than one widens NEAR's cost at every state); **where `Z`'s lower edge and `Z`'s upper edge each sit against the nearest `A`/`B` transition**, in fractions of a count, going forward and going backward; **the `Z`-to-`B` skew at the window's upper edge**, in ns, at full speed (it decides whether the `A ≠ B` cost band exists at all: it does only if `Z` falls no more than a few ns before `B`); and **the narrowest `Z` pulse** seen at full speed (NEAR needs `Z` HIGH for about 20–60 ns to set). **What GL does (Step 9n Part 1b: GL is fitted; until then this row decided whether to fit it, rulings R-L47 and R-L50).** If either `Z` edge sits off its `A`/`B` boundary by more than the scope's resolution, the sub-count residual of §6.1 is real on this assembly and GL is what refuses it; if both are on their boundaries, it has nothing to refuse. Either way, measure GL: probe `L_D` (`U7` pin 8) and `L_RC` (`U7` pin 9) with the three encoder lines. Turning forward through `Z`, `L_D` must go HIGH when `Z` rises, about 12–26 µs after it at speed (at once, to the eye, by hand), and LOW again after the next forward `B` edge of each polarity past `Z`'s fall; turning back into `Z` from above, `L_D` must already be HIGH before `Z` rises. At full speed, check on a healthy dose that `IDX_TICK` (U33 pin 5) sets at the `Z` rise although `L_D` follows it: the margin is the RC's set time, at least 12.4 µs at its short corner. The routes the residual can take are: through `Z`, a settle; the `PRIME` park alone (upper edge inside the window's count); a `PURGE`'s park alone (lower edge inside it); the upper-overlap settle (upper edge late); and from above, with the upper edge off (`hi ≠ 0`), the approach from above with NEAR clear. GL refuses each in simulation. **The stop-ring, park-position and drive-off back-drive captures** record which routes this assembly's head actually takes — a rest, after a pass past channel `B`'s first forward edge, in the count that holds `Z`'s upper edge with `Z` LOW; a park ending in a gap; a back-drive into the band — and so how often GL's refusal will be seen as a FAULT on a head that delivered nothing short; they are the evidence for any later decision to remove GL. Also record, after a dozen `PRIME`s and a dozen `PURGE` taps, where the park left the rotor against `Z`'s edges, so the park routes are measured as well as the edges | Turn the shaft a quarter turn away and confirm that `Z` stays LOW while `A` and `B` go on, so the capture is shown to read the encoder and not a fixed pattern. For `L_D`: hold the shaft in `Z` and confirm `L_D` reads HIGH, then turn it a count forward past `Z` and confirm it reads LOW, so a probe that reads `L_D` stuck is shown to be able to read both levels |
 | **Panel switches: insulation and lead faults** (added 2026-12-12; §7.3) | On the first board, unpowered: every `J13` and `J14` lead reads `R13`'s 1 MΩ or more to the enclosure, in both positions of `SW1`. With both plugs out and the buttons released, every way of `J13`'s plug reads open to every way of `J14`'s, in both positions of `SW1` (§7.3). **The plug-to-plug check is done on every box, not only the first, and again after any rework of the panel or its harness** (N-11). Powered: unplug `J13`, and the pump stays still; unplug `J14`, and the box turns OFF | Touch one lug to the enclosure and confirm the reading falls below 1 MΩ; bridge a PRIME lug to `SW1`'s common, still unpowered, and confirm that the plug-to-plug check finds it; short PRIME to its `GND` at the plug and confirm that the pump runs and the witness line shows FAULT |
+| **The box: lid bond, panel fit and the board's place in it** (Step 9n Part 2, 2026-12-13; design-review BL-14, BL-31) | Before the first board is fitted: measure the box (`hardware/juicer/floorplan.md` §1.1, M1–M8) and re-run `gen_juicer_pcb.py --refreeze` or move the parts if any figure changes. With the lid on and its six screws tight, lid to base reads ≤ 10 mΩ (this draft's limit: no source gives one; the owner may set another) through the supplied shielded gasket (four-wire, on bare metal at opposite corners), on arrival and after ten openings (M9). With the board fitted: each BNC flange and J12 seat flat on the wall's inner face with their nuts tight, the board flat on its standoffs, and no flange touching the board in its notch; each BNC shell reads ≤ 10 mΩ to the box | Lift one corner of the lid gasket with a 0.1 mm shim and confirm the reading rises; back one BNC nut off a turn and confirm its shell-to-box reading rises |
 | **`Z`'s width and edges, before any index-gate shunt moves (Step 9n; selects since fix round 1)** | Boxer does not state either. On the first board, with the index gate as fitted (bypassed: the shunts on `J201` and `J202` parked on pin 1 alone, each with its free socket in line beyond pin 1, away from pin 2. On the draft placement neither in-line site is clear (`J201`'s is beside `R20`, `J202`'s over `U201`'s pins 11–12); Part 2's placement keeps both clear, re-review N2), drive off, turn the shaft slowly by hand through the index both ways and log `A`, `B` and `ENCODER_Z_RAW`. Count `Z`'s width in `A`/`B` counts and note the `A`/`B` state at each edge. **One count with both edges on `A`/`B` edges: leave the shunts. Two to four counts: choose a count that `Z` covers from end to end in both directions, move the two shunts to that count's `A`/`B` state (`J201` 1–2 for `A` HIGH, 2–3 for `A` LOW; `J202` likewise for `B`), and repeat the capture on `ENCODER_Z`, which must now be one count. That also removes any offset of `Z`'s own edges. One count with an edge off its `A`/`B` edge: the gate does not help, because `Z` covers no count completely; leave the shunts. GL (fitted since Step 9n Part 1b) refuses the sub-count residual this leaves; the row above measures it. More than four counts: do not move the shunts** — the gate could then pass the index twice and a false dose could be certified (§6.1). The box stays safe, but loses most doses that follow a ring; take it to the owner. Do this before the row above measures GL: a gated index has no edge off its boundary. **Before power, after fitting or moving a shunt (fix round 1, review I-1), on the unpowered board with an ohmmeter, for `J201`: pin 2 (`IDX_SEL_A`) to +5 V reads not 0 Ω, in either polarity (the 100 kΩ pull-up has input clamp diodes across it in circuit, so its value is not a reliable reading); pin 2 reads 0 Ω to exactly one of pins 1 and 3 when a shunt is set, and to neither when it is parked; pin 1 to pin 3 reads well above 1 kΩ (0 Ω would be `A` tied to its inverse); and no pin reads 0 Ω to +5 V or to GND. The same on `J202` for `B`.** | Move one shunt to a state that the window does not have: no index, so a `PRIME` ends on the stall trip and every dose reads FAULT. For the ohmmeter step: try a second shunt on `J201` 2–3 beside one on 1–2 (it does not fit: both need pin 2), then with one shunt on 1–2 confirm the meter reads 0 Ω from pin 2 to pin 1 and not to pin 3 |
 | **The step clock starts and is 675 Hz (Step 9n)** | `STEP_CLK` at 675.0 Hz ± 0.1 Hz from 20 power-ups, with the box cold and again after the thermal row. §4.2's margin is calculated, from a transconductance that Nexperia gives only as a curve | Put 220 Ω in series with the crystal: it must still start, since the calculated margin is at least 240 Ω. Then 4.7 kΩ: it must not, so the test is shown to be able to fail |
 | **The pump turns the right way (Step 9n)** | `PRIME` moves water from the bottle to the spout, and the status line reports no stall. `A` must lead or lag `B` as the sequencer expects when the pump runs forward: a wrong order reads as motion backwards, and every dose is refused | Exchange pins 3 and 4 of `J7` (one motor phase): the pump must run backwards and the next dose must read FAULT |
@@ -3851,6 +3865,9 @@ RF 112487**, a right-angle bulkhead BNC, on this repository's own land
 `wl-juicer:BNC_Amphenol_112487_RightAngle_Bulkhead`. *(Changed 2026-12-12 by the owner. It was the
 vertical Amphenol RF 112404 on `BNC_TEConnectivity_1478204_Vertical`, whose axis cannot pass through
 the wall that `J12` uses. The nut now clamps the shell to the wall, which is §7.2's 360° bond.)*
+**Since 2026-12-13 (the owner; Step 9n Part 2): Cinch/Vitelec VBM511-1502** on
+`wl-juicer:BNC_Cinch_VBM511-1502_RightAngle_Bulkhead`, because its drawing prints the seat (8.42 mm from the
+centre pin) and the 112487's did not (design-review BL-31). The 112487's land is gone.
 
 ---
 
@@ -3871,10 +3888,10 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 | 2 × SWIT S-7000F NP-F plate (~US$28 each, retailer listing) | ~55 |
 | Battery entry: 4 × feedthrough (US$12.76), 2 × fuse + holder (US$1.51), 2 × LTC4412HV (US$7.11), 2 × SI4435DDY (US$1.21); DigiKey, 2026-12-06. **Step 9m:** the controllers are now 2 × LTC4414IMS8#TRPBF (US$7.57 each at 1, DigiKey 2026-12-08). **Step 9g:** the three FETs are now SiRA01DP (US$2.46 each, DigiKey 2026-12-07; round 0's SiR167DP was US$1.91), plus 2 × MBRS540T3G (US$1.06), Q1's soft-start (100 kΩ, 100 nF, 10 nF; ~US$0.42) and 2 × 1 kΩ gate resistors (US$0.10); qty 1 (`hardware/part-selection.md` §12) | ~US$71 (Step 9e) + ~US$8 (Step 9g), + ≤ ~US$8 (Step 9m) |
 | LDOs, passives, misc | ~30 |
-| 2 × BNC (Amphenol RF 112487 since 2026-12-12, €19.08 the pair), panel parts, 2 × SS union, tubing | ~55 |
+| 2 × BNC (Cinch VBM511-1502 since 2026-12-13, €29.14 the pair; the Amphenol RF 112487 from 2026-12-12, €19.08), panel parts, 2 × SS union, tubing | ~55 |
 | Panel switches SW1, SW8, SW9 and their leads (added 2026-12-12): €27.41, with the headers €30.34 | ~30 |
 | 4-layer PCB, 5 off | ~30 |
-| Die-cast aluminium enclosure + quick-release lid | 35–55 |
+| Die-cast aluminium enclosure + quick-release lid (since 2026-12-13 priced: Multicomp Pro HQ011EMS, €54.57, with its gaskets) | 35–55 |
 | **Base build, sensor slot fitted but empty** | **~320–420 before Step 9e; not re-totalled** (the Step 9e rows above are US$ quotes in a € table, and the pack and charger lines are ranges; Task 11 totals it) |
 | **+ SONOCHECK ABD05.56, dropped in later or at build** | **+150–350, quote required** |
 | **Total, fully populated** | **~470–770** |
@@ -3964,6 +3981,11 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 > Step 9n Part 1b's GL adds €0.27 of passives, **to €440.95**, and one more `SN74HC74DR` (US$0.42, priced
 > outside the € total as the other nine are). **The owner accepted the cost on 2026-12-13**: +€3.19 (encoder
 > ESD, filters and shunt headers) and +€0.27 (GL's passives), a total of €440.95 plus the extra `SN74HC74DR`.
+>
+> **Step 9n Part 2 (2026-12-13), for the owner to accept:** the VBM511-1502 BNCs (+€10.06 against the
+> 112487), the HQ011EMS enclosure as a priced line (+€54.57; §13's €35–55 estimate retires) and the Parker
+> gasket removed (−€4.51, the box has its own), **to €501.07**. The base build is about **€639–714**
+> (design-review, "Changes since sign-off, Step 9n Part 2").
 
 **The air sensor is the single largest and least certain line** — and the only unquoted one.
 Decision 14 makes that a schedule problem rather than a budget gate: the base build stands

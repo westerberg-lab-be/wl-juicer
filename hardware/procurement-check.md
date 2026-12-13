@@ -106,7 +106,7 @@ and nothing was uploaded.
 | 26 | `4400-093LF` | 4 | Off-board | Active | 7,964 | 20 wk | $12.76 | €11.33 | €45.32 | not PCBWay's |
 | 27 | `531002B02500G` | 2 | Hand-fit at build | Active | 4,673 | 14 wk | $6.63 | €5.89 | €11.78 | on the board, hand-fit (BL-26) |
 | 28 | `B2P-VH` | 2 | PCBWay THT | Active | 68,497 | 16 wk | $0.16 | €0.14 | €0.28 | by MPN; THT |
-| 29 † | `112487` | 2 | PCBWay THT | Active | 780 | 12 wk | $10.38 | €9.54 | €19.08 | by MPN, NO SUBSTITUTION; THT |
+| 29 † | `112487` → **`VBM511-1502`** (§10) | 2 | PCBWay THT | Active | 780 → 496 | 12 → 16 wk | $10.38 → $15.86 | €9.54 → €14.57 | €19.08 → €29.14 | by MPN, NO SUBSTITUTION; THT. Step 9n Part 2 |
 | 30 | `B5B-PH-K-S` | 1 | PCBWay THT | Active | 145,930 | 16 wk | $0.25 | €0.22 | €0.22 | by MPN; THT |
 | 31 | `B4B-XH-A` | 1 | PCBWay THT | Active | 5,697 | 16 wk | $0.17 | €0.15 | €0.15 | by MPN; THT |
 | 32 | `B5B-XH-A` | 1 | PCBWay THT | Active | 54,287 | 20 wk | $0.20 | €0.18 | €0.18 | by MPN; THT |
@@ -197,7 +197,7 @@ and nothing was uploaded.
 | 117 | `M8S-03BFFM-SL7D01` | 1 | Harness | Active | 10 | 15 wk | $13.63 | €12.10 | €12.10 | not PCBWay's |
 | 118 | `NEMA11-13-01D-AMT112S` | 1 | Mechanical | Active | 17 | 22 wk | $141.56 | €125.66 | €125.66 | not PCBWay's |
 | 119 | `0443164251` | 2 | Mechanical | Active | 195,461 | 20 wk | $2.76 | €2.45 | €4.90 | not PCBWay's |
-| 120 | `77-12-3648-02400` | 1 | Mechanical | Active | 6,262 | 11 wk | $5.08 | €4.51 | €4.51 | not PCBWay's |
+| 120 | ~~`77-12-3648-02400`~~ → **`HQ011EMS`** (§10) | 1 | Mechanical | Active | 36 (Farnell) | — | — | €54.57 | €54.57 | not PCBWay's. Step 9n Part 2: the box, whose own gasket replaces the Parker line |
 | 121 | `S-7000F` | 2 | Mechanical | not a DigiKey line | — | — | — | — | — | not PCBWay's |
 | 122 | `25H-1621-OEM` | 1 | Mechanical | not a DigiKey line | — | — | — | — | — | not PCBWay's |
 | 123 | `no MPN yet` | 2 | Mechanical | not a DigiKey line | — | — | — | — | — | not PCBWay's |
@@ -248,8 +248,9 @@ The PCBWay upload's Description reads "NO SUBSTITUTION: <MPN> only (<reason>)" f
 - Added at Step 9n: MCP6002T-I/SN (its output must reach the +5 V rail), C0603C152J5GACTU (C0G: it
   sets the current loop's margin), ABL-11.0592MHZ-B2 (the step clock: another frequency is another
   dose time) and SN74HC11DR (a timed model's source).
-- 112487, J4/J5 (owner's choice, 2026-12-12): another right-angle BNC does not fit this land, and the
-  similar 112412 has a plastic threaded housing, which would break the shell's bond to the wall.
+- VBM511-1502, J4/J5 (owner's choice, 2026-12-13; the 112487 from 2026-12-12): another right-angle BNC
+  does not fit this land or the board's notches, and the Amphenol 112412 has a plastic threaded housing,
+  which would break the shell's bond to the wall.
 - CDSOD323-T08L, TVS1/TVS2 (R-L64: its ≤ 2 µA leakage and 1 pF enter the witness budget,
   ≤ 44 µA against wl-touchtrain, R-L69/R-L71; another 8 V SOD-323 TVS could leak more).
 
@@ -281,7 +282,7 @@ The PCBWay upload's Description reads "NO SUBSTITUTION: <MPN> only (<reason>)" f
   - U6, U9: TLP291(GB,SE (R-L60/R-L61; part-selection §13.2 checked the (SE data sheet).
   - TVS1, TVS2: CDSOD323-T08L (R-L64).
   - Q1, Q2, Q5: SiRA01DP-T1-GE3 (R-L67).
-  - J4, J5: Amphenol RF 112487 (owner, 2026-12-12; 112404 at the lock).
+  - J4, J5: Cinch/Vitelec VBM511-1502 (owner, 2026-12-13; 112487 from 2026-12-12, 112404 at the lock).
   - D1: PTVS5V0S1UR,115 (R-L79). C7, C12, C17: Samsung CL32B226KAJNNNE (R-L79, below).
     C22: KEMET C1206C103KDRACTU (review M-9, below).
 - **R9/R10 (3.36 k / 1.07 k, 0.1 %, 25 ppm).** Both are Vishay TNPW, one series so the TCRs track.
@@ -399,7 +400,7 @@ Not priced from any source today. Each figure below is §13's own estimate, carr
 | 2 × NP-F pack | €50–125 | plus an off-box charger, "price unresolved" |
 | 2 × SWIT S-7000F plate | ~€55 | retailer listing |
 | 4-layer PCB, 5 off | ~€30 | no PCBWay quote |
-| Enclosure + quick-release lid | €35–55 | not chosen |
+| ~~Enclosure + quick-release lid~~ | ~~€35–55~~ | **chosen and priced since:** Multicomp Pro HQ011EMS, €54.57 (§10) |
 | Float switch | ~€4 (§6.3) | not chosen (BL-16) |
 | Pump head | inside "€60–120 head + motor" | not chosen; the motor alone is now €125.66 (row 2) |
 | Tubing, bottle, barb unions, vent filter | part of §13's ~€55 "BNC, panel parts, unions, tubing" | the BNCs are now priced on the board |
@@ -470,7 +471,7 @@ sign-off", lists each with its cost. The reasons and the data-sheet readings are
 
 | Part | MPN | DigiKey | Status, stock, price at 1 (2026-12-12) | Read from |
 |---|---|---|---|---|
-| J4, J5 | Amphenol RF 112487 | ACX1969-ND | Active, 780, US$10.38 | Amphenol Connex drawing 112487 Rev B (02/17/10); the maker's STEP model |
+| J4, J5 | Amphenol RF 112487 (**replaced at Step 9n Part 2 by the VBM511-1502, §10**) | ACX1969-ND | Active, 780, US$10.38 | Amphenol Connex drawing 112487 Rev B (02/17/10); the maker's STEP model |
 | SW8, SW9 | APEM ISR3SAD200 | 679-1094-ND | Active, 8,167, US$11.19 | APEM IS series data sheet |
 | SW1 | E-Switch 100SP1T1B1M1REH | EG2351-ND | Active, 1,077, US$4.55 | E-Switch 100 series data sheet |
 | J13 | Molex 0430450413 | WM2649-ND | Active, 6,676, US$1.72 | KiCad's stock land; DigiKey parametric data |
@@ -481,7 +482,7 @@ sign-off", lists each with its cost. The reasons and the data-sheet readings are
 - **Not read: Molex's own drawings.** molex.com refused the request. The J13 and J14 lands are
   KiCad's stock Molex Micro-Fit 3.0 footprints, which name the series drawings; check pad 1 and the latch side against the drawing
   before the order.
-- **The BNC's stock is 780 and it has one listed source here.** Check it on the day of the order.
+- **The BNC's stock was 780 and it had one listed source here.** Its successor's is in §10.
 - The panel switches have solder lugs. They are wired at build, with the leads crimped for J13 and
   J14. Micro-Fit contacts need a crimp tool that is not on the BOM, as JST's do (BL-20).
 
@@ -531,3 +532,28 @@ nine are.
 - **Cost, accepted by the owner on 2026-12-13:** +€3.19 (Step 9n fix round 1: encoder ESD, filters and shunt
   headers) and +€0.27 (GL's passives), a total of €440.95 plus the extra `SN74HC74DR`
   (`design-review.md`, "Owner's answers since the sign-off").
+
+## 10. Step 9n Part 2: the BNC and the box (2026-12-13)
+
+The owner chose the BNC on 2026-12-13 and the box on 2026-12-12. Readings: `part-selection.md` §16 (BNC) and
+sdd `enclosure-shortlist.md` (box). Costs against the accepted BOM: `design-review.md`, "Changes since
+sign-off, Step 9n Part 2". All prices excluding VAT, at 1, read-only on 2026-12-13.
+
+| Part | MPN | Distributor | Status, stock, price at 1 | Second source |
+|---|---|---|---|---|
+| J4, J5 | Cinch Connectivity Solutions (Vitelec) **VBM511-1502** | DigiKey 2111-VBM511-1502-ND | Active, 496, manufacturer lead 16 weeks, **€14.57** (US$15.86) | element14: **not listed** (Farnell BE and UK, Newark: 0 results by MPN) |
+| Enclosure | Multicomp Pro **HQ011EMS** | Farnell 1857172 | 36 in stock, **€54.57** (€48.47 at 3+) | not asked |
+| ~~Lid gasket~~ | ~~Parker Chomerics 77-12-3648-02400~~ | ~~DigiKey~~ | **removed**: 3.81 mm wide, it fits no groove of this box (2.8 mm); the box's own shielded gasket is the seal (design-review BL-14) | — |
+
+- **The BNC's nut and lock washer come with it:** items 5 and 4 of the drawing's parts list; DigiKey's listing
+  pictures them ("Bulkhead – Front Side Nut"). No line.
+- **The BNC has one listed source, 496 in stock.** Two per board, ten for five boards if all are built. Check it
+  on the day of the order. The DigiKey API returned US-site prices for this part; the € figure is the one read
+  from DigiKey's Belgian site the same day, consistent with the day's rate.
+- **The box's lid screws** (six M4 × 20 in external ears) come with it. The enclosure shortlist's suggestion of
+  knurled screws is not on the BOM.
+- **Priced today: €501.07**, from €440.95: the BNCs +€10.06, the box +€54.57, the gasket −€4.51. The BNC change is
+  the only part of it that touches the board's own cost; the box was always going to be bought and moves from
+  §13's estimate (€35–55) into the priced total. **The base build is about €639–714** (€614–709 before):
+  §13's enclosure estimate gives way to its price.
+
