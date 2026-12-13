@@ -73,7 +73,11 @@ again. The 46.5 % hole lived inside a band the design described as safe.
 **4. Every negative control must fail without its fix, and must not pass for free.** Two
 controls here were discovered to be passing by accident: with only their own mechanism
 disconnected, a *different* mechanism refused the case anyway. Check both directions — disable
-the fix, and disable everything else.
+the fix, and disable everything else. Placing GL (Step 9n Part 1b) failed 21 tests, most of them controls, at
+once: GL refuses families b and c, rings across the index and the race rings too, so each
+control that removed only its own mechanism was refused by GL. Every control now starts from
+the board without GL (`without_gl`), and the redundancy is recorded rather than hidden — on
+the cheaper-decode grid, with GL placed, the one-sampler (x1) decode leaves no hole.
 
 **5. Prefer structural arguments to thresholds — and when one fails, change the domain rather
 than the number.** Three successive closures were timing heuristics — a floor, a window, a rate

@@ -356,7 +356,7 @@ def test_negative_control_without_the_freshness_synchroniser_the_race_certifies(
         f"expected exactly one IDX_FRESH_SYNC input on the completion gate, found "
         f"{target}"
     )
-    unsynced = W.rewired(graph, {(ref, target[0]): "IDX_FRESH"})
+    unsynced = W.rewired(W.without_gl(graph), {(ref, target[0]): "IDX_FRESH"})
 
     def certified(board, model):
         out = []
@@ -485,7 +485,7 @@ def test_arming_the_samplers_on_dose_active_still_separates_under_the_timed_mode
     so the control proved nothing about the arming term. It has to hold under both models
     or the arming term's justification rests on a model that cannot see the failure."""
     ref, pins = W.gate_pins(graph, "REV_ARM")
-    broken = W.rewired(graph, {(ref, p): "DOSE_ACTIVE" for p in pins})
+    broken = W.rewired(W.without_gl(graph), {(ref, p): "DOSE_ACTIVE" for p in pins})
     with using(timed("typ")):
         blind = [h for h in (200, 210, 220)
                  if W.certifies_a_ring(broken, h, amplitude=0.5, rest_offset=rest_offset)]
@@ -597,12 +597,12 @@ def one_stage(graph):
         "IDX_FRESH", "IDX_FRESH_S1"), (
         "the synchroniser is not IDX_FRESH -> IDX_FRESH_S1 -> IDX_FRESH_SYNC any more"
     )
-    return W.rewired(graph, {_freshness_input(graph): "IDX_FRESH_S1"})
+    return W.rewired(W.without_gl(graph), {_freshness_input(graph): "IDX_FRESH_S1"})
 
 
 def no_synchroniser(graph):
     """The round-4 board: the completion gate on the raw `IDX_FRESH`."""
-    return W.rewired(graph, {_freshness_input(graph): "IDX_FRESH"})
+    return W.rewired(W.without_gl(graph), {_freshness_input(graph): "IDX_FRESH"})
 
 
 def race_rings_certified(board, model):
@@ -1179,7 +1179,7 @@ def arming_on_the_index_tick(graph):
     armed for as long as the honoured crossing's tick stands -- across the whole gap between
     doses. Not placed (Jake chose W' on 2026-11-07, and NB replaced it under R-L43); kept so
     the price NB was chosen on stays a measured comparison."""
-    return W.rewired(graph, {W._arm_input(graph, "NEAR_N"): "IDX_TICK_N"})
+    return W.rewired(W.without_gl(graph), {W._arm_input(graph, "NEAR_N"): "IDX_TICK_N"})
 
 
 def stop_ring(amp, period):

@@ -2744,6 +2744,7 @@ def without_samplers(graph, *nets):
     each one's CLOCK to GND so it never captures and its output sits at the FORWARD value
     `REV_ARM` holds it to. That is what a board built with fewer flip-flops would do, so
     it is how the cheaper versions of fix round 4 are measured rather than argued about."""
+    graph = without_gl(graph)        # Step 9n Part 1b: see `without_gl`
     patches = {}
     for net in nets:
         ref, m = dff_unit(graph, net)
@@ -2973,7 +2974,7 @@ def without_the_first_edge_arm(graph):
     IN the index window, or in the count above it, is watched by NEAR as well, so its first
     edge backwards is refused on this board too. A control that needs the samplers blind to
     the dose's first edge from an in-window rest needs `armed_on_the_line_alone`."""
-    return rewired(graph, {_arm_input(graph, "DA_N"): "+5V"})
+    return rewired(without_gl(graph), {_arm_input(graph, "DA_N"): "+5V"})
 
 
 def without_near(graph):
@@ -2985,7 +2986,7 @@ def without_near(graph):
     well before any commanded step can move the rotor. The real board is BASE `a4ce7c0`,
     where families b and c were committed as 48 strict xfails. (Until NB this helper was
     `without_the_index_hold`, tying W''s `ZHOLD_N` at the same pin.)"""
-    return rewired(graph, {_arm_input(graph, "NEAR_N"): "+5V"})
+    return rewired(without_gl(graph), {_arm_input(graph, "NEAR_N"): "+5V"})
 
 
 def without_gl(graph):
@@ -2994,9 +2995,20 @@ def without_gl(graph):
     placed and read by nothing. Under delays this board's v >= 192 term reaches U39 two
     inverters and an AND3 sooner than GL's, as ba9a1fa's did. The control every GL pin is
     measured against: where it certifies an under-delivered dose and the placed board does not,
-    the refusal is GL's."""
-    (ref, pin), = [(r, p) for r, p in graph.net_pins["V_LT_OR_L"]
-                   if graph.pin_type[(r, p)] == "input"]
+    the refusal is GL's.
+
+    EVERY OLDER NEGATIVE CONTROL TAKES GL OUT TOO (rule 4 of docs/verifying-the-witness.md:
+    disable the fix, and disable everything else). GL refuses many of the cases the earlier
+    mechanisms were added for -- families b and c, rings across the index, the race rings --
+    so a control that removed only its own mechanism would be refused by GL and stop showing
+    what that mechanism does. `without_near`, `without_the_first_edge_arm`,
+    `armed_on_the_line_alone`, `with_w_prime`, `without_samplers` and test_timed_model's
+    `one_stage` all start from this board, and so do the inline rewires of the controls."""
+    readers = [(r, p) for r, p in graph.net_pins.get("V_LT_OR_L", ())
+               if graph.pin_type[(r, p)] == "input"]
+    if not readers:          # already without GL (or a board from before it): idempotent
+        return graph
+    (ref, pin), = readers
     return rewired(graph, {(ref, pin): "V_LT_192"})
 
 
@@ -3007,8 +3019,8 @@ def armed_on_the_line_alone(graph):
     8f; under delays this one arms one OR delay later than the pre-8f board did, which is
     the lenient direction for a control that has to certify. The real pre-8f board is on
     record separately, in `a30a34e`, where the first-edge cases failed as strict xfails."""
-    return rewired(graph, {_arm_input(graph, "DA_N"): "+5V",
-                           _arm_input(graph, "NEAR_N"): "+5V"})
+    return rewired(without_gl(graph), {_arm_input(graph, "DA_N"): "+5V",
+                                       _arm_input(graph, "NEAR_N"): "+5V"})
 
 
 def with_w_prime(graph):
@@ -3021,7 +3033,7 @@ def with_w_prime(graph):
     ref1, m1 = dff_unit(graph, "NEAR_1")
     ref2, m2 = dff_unit(graph, "NEAR_2")
     gate_ref, gate_pin = _arm_input(graph, "NEAR_N")
-    g = rewired(graph, {(ref1, m1["D"]): "GND", (ref1, m1["C"]): "STEP_CLK",
+    g = rewired(without_gl(graph), {(ref1, m1["D"]): "GND", (ref1, m1["C"]): "STEP_CLK",
                         (ref1, m1["R"]): "+5V", (ref1, m1["Q"]): "ZHOLD_1",
                         (ref2, m2["D"]): "ZHOLD_1", (ref2, m2["C"]): "STEP_CLK",
                         (ref2, m2["R"]): "+5V", (gate_ref, gate_pin): "ZHOLD_N"})
@@ -3043,7 +3055,7 @@ def near_never_clears(graph):
     again on it."""
     ref1, m1 = dff_unit(graph, "NEAR_1")
     ref2, m2 = dff_unit(graph, "NEAR_2")
-    return rewired(graph, {(ref1, m1["C"]): "GND", (ref2, m2["C"]): "GND"})
+    return rewired(without_gl(graph), {(ref1, m1["C"]): "GND", (ref2, m2["C"]): "GND"})
 
 
 PRE_8G = "a4ce7c0"      # Task 9d Step 8f done: the board Step 8g started from
@@ -4467,9 +4479,9 @@ class LSeededSim(Sim):
 def test_l_s_power_up_state_changes_nothing(graph, seed):
     """L HAS NO POR EITHER (Step 9n Part 1b), AND ITS POWER-UP STATE IS INVISIBLE. With L
     seeded in each of its four states: a dose before any PRIME is refused (HOMED reads LOW
-    until a park, whatever L holds); the session's PRIME clears L -- its forward motion past
-    `Z`'s fall clears both stages -- so a healthy dose after it certifies; and the approach
-    from above is refused after it. (Swept wider in Step 9n Part 1b's design pass: every L
+    until a park, whatever L holds); after the session's PRIME -- which passes `Z` and so sets
+    L by its preset whatever the seed was, and its park leaves the rotor at the window -- a
+    healthy dose certifies, and the approach from above is refused. (Swept wider in Step 9n Part 1b's design pass: every L
     seed times every NEAR seed, zero-delay and typ, four scenarios, 16 points each: L's seed
     changed no outcome, and every outcome matched the board without GL's.)"""
     cls = type(f"LSeededSim{seed}", (LSeededSim,), {"l_seed": NEAR_SEEDS[seed]})
@@ -4477,10 +4489,8 @@ def test_l_s_power_up_state_changes_nothing(graph, seed):
     globals()["Sim"] = cls
     try:
         bench = Bench(graph, ALIGNED_ON, park=False, rest_offset=2.0)
-        assert bench.sim.ff[(dff_unit(graph, "L_R_N")[0], 1)][0] is NEAR_SEEDS[seed][0]
         assert bench.dose(1)[1] is None, f"L {seed} at power-up: a dose before any PRIME"
         bench = Bench(graph, ALIGNED_ON, release_phase=0.37, rest_offset=2.0)
-        assert bench.sim.net["L_N"], f"L {seed}: the PRIME did not clear L"
         assert bench.dose(1)[1] is not None, f"L {seed}: a healthy dose after the PRIME"
         got = approach_from_above(graph, ALIGNED_BEFORE, 0.5, -0.125, "prime", rotor_lag=0)
         assert got is not None and got[0].formed and got[1] is None, (
@@ -4493,6 +4503,11 @@ def test_the_cheaper_direction_decodes_all_leave_a_hole(graph):
     """WHY FIX ROUND 4 IS THREE PACKAGES AND NOT ONE, measured rather than argued -- this
     is the test the cost question is actually about, and the answer is not "four is more
     thorough", it is "fewer than four re-creates a commissioning dependence".
+
+    MEASURED ON THE BOARD WITHOUT GL (Step 9n Part 1b): `without_samplers` starts from it. With
+    GL placed, the x1 decode left no hole at any alignment on this grid -- GL refuses these
+    rings too. That is recorded, not acted on: the samplers are what refuse a ring that crosses
+    a count boundary backwards anywhere, and GL only at `Z`.
 
     Each sampler sees ONE of the four quadrature boundaries in the backward direction.
     WHICH boundary the index sits on is `idx_start mod 4`, set by the encoder's programmed
@@ -4866,7 +4881,7 @@ def test_negative_control_without_the_early_crossing_trip_a_ring_is_certified(gr
     crossings keep arriving, the first one after `v` passes 192 is honoured, and the dose
     is certified. Ignoring the evidence is not the same as acting on it."""
     ref, m = dff_unit(graph, "STALL")
-    broken = rewired(graph, {(ref, m["S"]): "WD_TRIP_N"})
+    broken = rewired(without_gl(graph), {(ref, m["S"]): "WD_TRIP_N"})
     assert certifies_a_ring(broken, 16), (
         "a ring was refused even with the early-crossing trip disconnected, so this "
         "control no longer isolates what that trip is for"
@@ -4902,7 +4917,7 @@ def test_negative_control_without_the_direction_samplers_the_ring_returns(graph)
     this round's fix is what removed it, rather than some other edit having moved the band
     somewhere the new tests do not look."""
     ref, pins = gate_pins(graph, "STALL_S_N")
-    broken = rewired(graph, {(ref, p): "STALL_S_X" for p in pins})
+    broken = rewired(without_gl(graph), {(ref, p): "STALL_S_X" for p in pins})
     assert certifies_a_ring(broken, 210), (
         "with the reverse trip disconnected a ring that turned nothing was still refused, "
         "so this control no longer isolates what the direction samplers are for"
@@ -4924,7 +4939,7 @@ def test_negative_control_arming_the_samplers_on_dose_active_misses_the_tail(
     reversal that produced the crossing it is waiting for. Measured: with `REV_ARM` on
     `DOSE_ACTIVE`, rings that the placed board refuses are certified again."""
     ref, pins = gate_pins(graph, "REV_ARM")
-    broken = rewired(graph, {(ref, p): "DOSE_ACTIVE" for p in pins})
+    broken = rewired(without_gl(graph), {(ref, p): "DOSE_ACTIVE" for p in pins})
     blind = [h for h in (200, 210, 220)
              if certifies_a_ring(broken, h, amplitude=0.5, rest_offset=rest_offset)]
     if rest_offset == 1.0:

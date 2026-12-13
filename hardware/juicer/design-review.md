@@ -340,6 +340,9 @@ reads the BOM lock as having closed them.
 - **wl-xcon adopts `packs=`'s 3.00 V no-pack threshold** (ruling R-L76), which `wl.yaml`'s
   `next` still lists. It is wl-xcon's change, not this board's.
 - **Re-pin `8a0cdeb` when `wl-sync` rev B merges** (BL-03 lists the seven places).
+- **Step 9n Part 2's placement** (Step 9n Part 1 re-review, N2 and N4): keep `J201`'s and `J202`'s in-line
+  shunt parking sites (beyond pin 1) clear of other parts — on the draft, `J201`'s is beside `R20` and `J202`'s over `U201` — and re-measure
+  `floorplan.md`'s millimetre figures, which date from 09d066e.
 - **The EMC rules that need a PCB** (spec §7.5; pass 1 above).
   - Task 12's layout run must exercise: GP-005, DC-001/2/3, IO-001/2, CK-001/2/3, ES-001/002,
     VS-001, BE-002/003, TH-002 (no ferrite within 10 mm of the pass devices) and PD-001/003.

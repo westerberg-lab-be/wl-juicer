@@ -826,6 +826,15 @@ def pack_rest(P: Placer, notes: dict) -> None:
     P.block(corner, "zone")
     assign_logic(P, logic)
     P.unblock("zone")
+    # U7's 100 nF at U7's supply pin before the index gate's parts are placed near U38 (Step 9n
+    # Part 1b: with U203 added the grid moved, and J201 then took U7's decoupler's place).
+    for r_, (u_, pin_) in bypass.items():
+        if u_ == "U7" and r_ not in P.at:
+            rail_ = next(p_ for p_, n in comps[r_].pads.items() if n != "GND")
+            P.block(corner, "zone")
+            P.near(r_, *P.pad(u_, pin_), (EDGE, EDGE, W - EDGE, H - EDGE),
+                   rots=(0.0, 90.0, 180.0, 270.0), pad=rail_)
+            P.unblock("zone")
     # HOLD's trigger resistor where STEP already is, so STEP does not run on to U17 (N-3).
     P.near("R59", *P.pad("U34", next(p_ for p_, n in comps["U34"].pads.items() if n == "STEP")),
            (MOTOR[2] + MOAT_W, 27.0, W - EDGE, H - EDGE), rots=(0.0, 90.0, 180.0, 270.0),
@@ -848,14 +857,6 @@ def pack_rest(P: Placer, notes: dict) -> None:
     for c_, net in (("C104", "PRIME_RAW"), ("C105", "PURGE_RAW")):
         P.near(c_, *P.pad("U30", next(p_ for p_, n in comps["U30"].pads.items() if n == net)),
                (EDGE, MOTOR[3] + MOAT_W, W - EDGE, H - EDGE), pad="1")
-    # GL's RC (Step 9n Part 1b) at the Schmitt input it feeds, U7 pin 9: the 10k node is high
-    # impedance, so it stays a short stub there, with the capacitor first.
-    P.block(corner, "zone")
-    for r_ in ("C207", "R212"):
-        P.near(r_, *P.pad("U7", "9"), (EDGE, EDGE, W - EDGE, H - EDGE),
-               rots=(0.0, 90.0, 180.0, 270.0),
-               pad=next(p_ for p_, n in comps[r_].pads.items() if n == "L_RC"))
-    P.unblock("zone")
     passives = [r for r in passives if r not in P.at]
     for r in sorted((r for r in ics if r not in P.at), key=order):
         c = comps[r]
@@ -886,6 +887,15 @@ def pack_rest(P: Placer, notes: dict) -> None:
                else (EDGE, EDGE, W - EDGE, H - EDGE))
         with_zone(comps[r], lambda r=r, tx=tx, ty=ty, reg=reg, rail=rail:
                   P.near(r, tx, ty, reg, rots=(0.0, 90.0, 180.0, 270.0), pad=rail))
+    # GL's RC (Step 9n Part 1b) at the Schmitt input it feeds, U7 pin 9: the 10k node is high
+    # impedance, so it stays a short stub there, with the capacitor first --
+    # after the decouplers, so that U7's own 100 nF keeps its place at U7's supply pin.
+    P.block(corner, "zone")
+    for r_ in ("C207", "R212"):
+        P.near(r_, *P.pad("U7", "9"), (EDGE, EDGE, W - EDGE, H - EDGE),
+               rots=(0.0, 90.0, 180.0, 270.0),
+               pad=next(p_ for p_, n in comps[r_].pads.items() if n == "L_RC"))
+    P.unblock("zone")
     passives = [r for r in passives if r not in P.at]
 
     # 3) The other two-pin parts at the nearest free spot to the pad they serve.

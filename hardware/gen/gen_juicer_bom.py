@@ -351,7 +351,8 @@ NOT_ON_SCHEMATIC = [
      "inserts for F2/F3's holders (R-L58)"),
     (3, "Shunt, 2.54 mm", "Hand-fit at build", "Würth Elektronik", "60900213421", DK, "732-2678-ND",
      "J10 bypass link, set on the first build (spec §6.4); J201 and J202, the index-gate selects, "
-     "one each, parked on pin 1 alone (the bypass; spec §6.1, §12)"),
+     "one each, parked on pin 1 alone (the bypass; spec §6.1, §12), its free socket in line "
+     "beyond pin 1, away from pin 2 (spec §12)"),
     (2, "Sil-Pad 900S, TO-220", "Hand-fit at build", "Bergquist (Henkel)", "SP900S-0.009-00-54", DK,
      "BER175-ND", "IRL510 to HS1/HS2 (spec §5). Spec §13 priced the -104 sheet; -54 is the TO-220 cut"),
     (2, "Shoulder washer, #4 nylon", "Hand-fit at build", "Keystone Electronics", "3049", DK,

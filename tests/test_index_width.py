@@ -339,7 +339,11 @@ def test_the_gate_must_not_be_selected_on_an_index_wider_than_four_counts(boards
     pair of levels comes twice while Z is HIGH, and a stalled rotor that is nudged, even a quarter
     count, at the end of the dose is certified."""
     bad, runs = false_doses(lambda idx: board_for(boards, 0, idx), 8)
-    assert len(bad) > 1000, f"{len(bad)} of {runs}"
+    # Step 9n Part 1b: GL refuses part of them (692 of 36 864 still certify, measured), but not
+    # all, so the limit stands; without GL it is more than 1 000.
+    assert len(bad) > 500, f"{len(bad)} of {runs}"
+    no_gl, runs = false_doses(lambda idx: W.without_gl(board_for(boards, 0, idx)), 8)
+    assert len(no_gl) > 1000, f"without GL: {len(no_gl)} of {runs}"
 
 
 @pytest.mark.parametrize("gate, certifies", [(0, True), (1, False)])
@@ -366,22 +370,30 @@ def test_at_six_and_seven_counts_only_a_state_that_occurs_once_is_safe(boards, w
 
 def test_the_gate_removes_the_z_edges_own_position(boards):
     """The sub-count residual (P-INDEX): a Z edge a quarter count off its A/B edge certifies a
-    stalled rotor on every ungated board. On an index 3 counts wide, the gate on the middle
-    count, which Z covers from end to end, leaves no Z edge in the circuit."""
+    stalled rotor on every ungated board without GL. On an index 3 counts wide, the gate on the
+    middle count, which Z covers from end to end, leaves no Z edge in the circuit. Since Step 9n
+    Part 1b GL refuses the ungated case as well, on the placed board."""
     edges = (-0.25, 0.25)
-    ungated, _ = false_doses(lambda idx: boards["bypass"], 3, edges)
-    gated, _ = false_doses(lambda idx: board_for(boards, 1, idx), 3, edges)
+    ungated, _ = false_doses(lambda idx: W.without_gl(boards["bypass"]), 3, edges)
+    gated, _ = false_doses(lambda idx: W.without_gl(board_for(boards, 1, idx)), 3, edges)
     assert ungated and not gated
+    placed, _ = false_doses(lambda idx: boards["bypass"], 3, edges)
+    gated_gl, _ = false_doses(lambda idx: board_for(boards, 1, idx), 3, edges)
+    assert not placed and not gated_gl
 
 
 def test_the_gate_does_not_cure_a_one_count_index_that_sits_off_its_edges(boards):
     """So the gated count must be one that Z covers from end to end. An index one count wide and a
     quarter count late covers no count completely: gated or not, a Z edge stands inside a count and
-    the residual stays. That is GL's case (ruling R-L47), not the gate's."""
+    the residual stays without GL. That is GL's case (ruling R-L47), not the gate's, and since Step
+    9n Part 1b GL refuses it, gated or not."""
     edges = (0.25, 0.25)
-    gated, _ = false_doses(lambda idx: board_for(boards, 0, idx), 1, edges)
-    ungated, _ = false_doses(lambda idx: boards["bypass"], 1, edges)
+    gated, _ = false_doses(lambda idx: W.without_gl(board_for(boards, 0, idx)), 1, edges)
+    ungated, _ = false_doses(lambda idx: W.without_gl(boards["bypass"]), 1, edges)
     assert gated and ungated
+    gated_gl, _ = false_doses(lambda idx: board_for(boards, 0, idx), 1, edges)
+    ungated_gl, _ = false_doses(lambda idx: boards["bypass"], 1, edges)
+    assert not gated_gl and not ungated_gl
 
 
 # --- refuse: what a width costs --------------------------------------------------------------
