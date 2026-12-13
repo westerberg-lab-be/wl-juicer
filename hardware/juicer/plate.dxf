@@ -329,7 +329,7 @@ PLATE_CSK
 10
 79.5
 20
--13.8
+-15.8
 30
 0
 40
@@ -341,7 +341,7 @@ PLATE_CSK
 10
 79.5
 20
--13.8
+-15.8
 30
 0
 40
@@ -521,7 +521,7 @@ NOTES
 10
 83.5
 20
--14.8
+-16.8
 30
 0
 40
@@ -1803,7 +1803,7 @@ NOTES
 40
 2.5
 1
-PROVISIONAL: every post, wall and standoff figure is from hardware/juicer/enclosure.json (sha256 febcbac4276dc735); regenerate after the box is measured (gen_juicer_pcb.py --apply-box).
+PROVISIONAL: every post, wall and standoff figure is from hardware/juicer/enclosure.json (sha256 f149866d0049b6d0); regenerate after the box is measured (gen_juicer_pcb.py --apply-box).
 0
 TEXT
 8

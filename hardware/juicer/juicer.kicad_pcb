@@ -18270,7 +18270,7 @@
 	(footprint "Fuse:Fuseholder_Blade_Mini_Keystone_3568"
 		(layer "F.Cu")
 		(uuid "f5d4cf34-e20a-5ca7-8055-64c2594b3fc9")
-		(at 99.5 4.0)
+		(at 99.5 4.52)
 		(property "Reference" "F2"
 			(at 4.960000000000008 6.52 0)
 			(layer "F.SilkS")
@@ -18539,7 +18539,7 @@
 	(footprint "Fuse:Fuseholder_Blade_Mini_Keystone_3568"
 		(layer "F.Cu")
 		(uuid "9502d533-f5a1-5f66-8bf9-79cf78b5dd48")
-		(at 131.5 4.0)
+		(at 131.5 4.52)
 		(property "Reference" "F3"
 			(at 4.960000000000008 6.52 0)
 			(layer "F.SilkS")
@@ -19050,9 +19050,9 @@
 	(footprint "Heatsink:Heatsink_AAVID_Extruded_531102B02500G_34.9x12.7mm_H38.1mm"
 		(layer "F.Cu")
 		(uuid "5cef40c8-7484-5eb7-9b16-56e8062965a3")
-		(at 27.0 7.6)
+		(at 27.0 9.6)
 		(property "Reference" "HS1"
-			(at 0.0 8.2 0)
+			(at 0.0 8.200000000000001 0)
 			(layer "F.SilkS")
 			(uuid "d5d8da7d-cd8d-54ec-9bfd-6b61e0b1596a")
 			(effects (font (size 0.8 0.8) (thickness 0.13)))
@@ -19958,9 +19958,9 @@
 	(footprint "Heatsink:Heatsink_AAVID_Extruded_531102B02500G_34.9x12.7mm_H38.1mm"
 		(layer "F.Cu")
 		(uuid "9c700626-96fc-5aab-86bc-d09de4a6de19")
-		(at 64.0 7.6)
+		(at 64.0 9.6)
 		(property "Reference" "HS2"
-			(at 0.0 8.2 0)
+			(at 0.0 8.200000000000001 0)
 			(layer "F.SilkS")
 			(uuid "7140eb2b-6c02-5f5d-89c4-3ae87b0c20ff")
 			(effects (font (size 0.8 0.8) (thickness 0.13)))
@@ -20866,7 +20866,7 @@
 	(footprint "Connector_JST:JST_VH_B2P-VH_1x02_P3.96mm_Vertical"
 		(layer "F.Cu")
 		(uuid "c58547ec-54fe-5c8d-91da-83550809bf8f")
-		(at 88.02 4.8)
+		(at 88.02 6.8)
 		(property "Reference" "J1"
 			(at 1.980000000000004 6.499999999999999 0)
 			(layer "F.SilkS")
@@ -21130,7 +21130,7 @@
 	(footprint "Connector_JST:JST_VH_B2P-VH_1x02_P3.96mm_Vertical"
 		(layer "F.Cu")
 		(uuid "d26e91a5-f634-5374-a8cb-1f2a13ae342e")
-		(at 120.02 4.8)
+		(at 120.02 6.8)
 		(property "Reference" "J3"
 			(at 1.980000000000004 6.499999999999999 0)
 			(layer "F.SilkS")
@@ -27089,9 +27089,9 @@
 	(footprint "Package_TO_SOT_THT:TO-220-3_Vertical"
 		(layer "F.Cu")
 		(uuid "bc4c41d6-f523-5233-b2f7-6139f188a348")
-		(at 24.46 11.28)
+		(at 24.46 13.28)
 		(property "Reference" "Q12"
-			(at 2.539999999999999 -4.2 0)
+			(at 2.539999999999999 -4.200000000000001 0)
 			(layer "F.SilkS")
 			(uuid "c7c83c57-3659-5f95-8503-2d7b1f90a2b1")
 			(effects (font (size 0.8 0.8) (thickness 0.13)))
@@ -28565,9 +28565,9 @@
 	(footprint "Package_TO_SOT_THT:TO-220-3_Vertical"
 		(layer "F.Cu")
 		(uuid "3735e94c-17c3-5225-83a8-43d7338e935d")
-		(at 61.46 11.28)
+		(at 61.46 13.28)
 		(property "Reference" "Q19"
-			(at 2.539999999999999 -4.2 0)
+			(at 2.539999999999999 -4.200000000000001 0)
 			(layer "F.SilkS")
 			(uuid "15201c71-3449-50ed-a92e-6a88c3e5938f")
 			(effects (font (size 0.8 0.8) (thickness 0.13)))
@@ -37473,7 +37473,7 @@
 	(footprint "Resistor_SMD:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "daf58d5d-215b-58ea-8fac-2e8b84ded20c")
-		(at 29.54 15.78)
+		(at 29.54 17.78)
 		(property "Reference" "R70"
 			(at 0.0 -1.5300000000000011 0)
 			(layer "F.SilkS")
@@ -37594,7 +37594,7 @@
 	(footprint "Resistor_SMD:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "a2c2bf95-a4f9-5a2d-ae2f-6347714e5680")
-		(at 24.46 15.78)
+		(at 24.46 17.78)
 		(property "Reference" "R71"
 			(at 0.0 -1.5300000000000011 0)
 			(layer "F.SilkS")
@@ -38804,7 +38804,7 @@
 	(footprint "Resistor_SMD:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "bcffded8-7563-581c-b023-0c7706acc620")
-		(at 66.54 15.78)
+		(at 66.54 17.78)
 		(property "Reference" "R81"
 			(at 0.0 -1.5300000000000011 0)
 			(layer "F.SilkS")
@@ -38925,7 +38925,7 @@
 	(footprint "Resistor_SMD:R_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "77ab4cf7-6a3a-556b-b73a-fc171334d88e")
-		(at 61.46 15.78)
+		(at 61.46 17.78)
 		(property "Reference" "R82"
 			(at 0.0 -1.5300000000000011 0)
 			(layer "F.SilkS")
@@ -71722,7 +71722,7 @@
 	(footprint "wl-juicer:MountingHole_3.7x4.9mm_SlotY"
 		(layer "F.Cu")
 		(uuid "01dd5823-b1a1-5f3b-937c-4adfbc7b75fe")
-		(at 4.5 4.5)
+		(at 4.5 6.5)
 		(property "Reference" "H1"
 			(at 0.0 4.6 0)
 			(layer "F.SilkS")
@@ -72134,7 +72134,7 @@
 (embedded_fonts no)
 	)
 	(gr_poly
-		(pts (xy 0 0) (xy 175 0) (xy 175 137) (xy 174.9743 137.3916) (xy 174.8978 137.7765) (xy 174.7716 138.1481) (xy 174.5981 138.5) (xy 174.3801 138.8263) (xy 174.1213 139.1213) (xy 173.8263 139.3801) (xy 173.5 139.5981) (xy 173.1481 139.7716) (xy 172.7765 139.8978) (xy 172.3916 139.9743) (xy 172 140) (xy 165.5 140) (xy 165.5 138.5) (xy 148.5 138.5) (xy 148.5 140) (xy 139.5 140) (xy 139.5 138.5) (xy 122.5 138.5) (xy 122.5 140) (xy 0 140))
+		(pts (xy 0 2) (xy 175 2) (xy 175 137) (xy 174.9743 137.3916) (xy 174.8978 137.7765) (xy 174.7716 138.1481) (xy 174.5981 138.5) (xy 174.3801 138.8263) (xy 174.1213 139.1213) (xy 173.8263 139.3801) (xy 173.5 139.5981) (xy 173.1481 139.7716) (xy 172.7765 139.8978) (xy 172.3916 139.9743) (xy 172 140) (xy 165.5 140) (xy 165.5 138.5) (xy 148.5 138.5) (xy 148.5 140) (xy 139.5 140) (xy 139.5 138.5) (xy 122.5 138.5) (xy 122.5 140) (xy 0 140))
 		(stroke (width 0.15) (type default))
 		(fill none)
 		(layer "Edge.Cuts")
@@ -72177,7 +72177,7 @@
 		(uuid "2cb028e8-f786-5477-91cd-2c05009a5d5b")
 		(effects (font (size 1.2 1.2) (thickness 0.180)))
 	)
-	(gr_text "FEEDTHROUGH WALL, 9.3 mm off the edge: FL1/FL2 -> J1, FL3/FL4 -> J3 (off-board, tapped M3 into the wall)"
+	(gr_text "FEEDTHROUGH WALL, 11.3 mm off the edge: FL1/FL2 -> J1, FL3/FL4 -> J3 (off-board, tapped M3 into the wall)"
 		(at 87.5 -12.3 0)
 		(layer "Dwgs.User")
 		(uuid "95c23e9f-8c08-52a7-9ba5-320b2e2e779c")
@@ -72665,7 +72665,7 @@
 		(fill (thermal_gap 0.5) (thermal_bridge_width 0.5))
 		(polygon
 			(pts
-				(xy 0.8 3.9) (xy 0.9261 2.9424) (xy 1.2957 2.05) (xy 1.8837 1.2837) (xy 2.65 0.6957) (xy 3.5424 0.3261) (xy 4.5 0.2) (xy 5.4576 0.3261) (xy 6.35 0.6957) (xy 7.1163 1.2837) (xy 7.7043 2.05) (xy 8.0739 2.9424) (xy 8.2 3.9) (xy 8.2 5.1) (xy 8.0739 6.0576) (xy 7.7043 6.95) (xy 7.1163 7.7163) (xy 6.35 8.3043) (xy 5.4576 8.6739) (xy 4.5 8.8) (xy 3.5424 8.6739) (xy 2.65 8.3043) (xy 1.8837 7.7163) (xy 1.2957 6.95) (xy 0.9261 6.0576) (xy 0.8 5.1)
+				(xy 0.8 5.9) (xy 0.9261 4.9424) (xy 1.2957 4.05) (xy 1.8837 3.2837) (xy 2.65 2.6957) (xy 3.5424 2.3261) (xy 4.5 2.2) (xy 5.4576 2.3261) (xy 6.35 2.6957) (xy 7.1163 3.2837) (xy 7.7043 4.05) (xy 8.0739 4.9424) (xy 8.2 5.9) (xy 8.2 7.1) (xy 8.0739 8.0576) (xy 7.7043 8.95) (xy 7.1163 9.7163) (xy 6.35 10.3043) (xy 5.4576 10.6739) (xy 4.5 10.8) (xy 3.5424 10.6739) (xy 2.65 10.3043) (xy 1.8837 9.7163) (xy 1.2957 8.95) (xy 0.9261 8.0576) (xy 0.8 7.1)
 			)
 		)
 	)

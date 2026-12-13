@@ -1,5 +1,5 @@
 {
-  "about": "The one table of the box's figures for the juicer board (Step 9n Part 2, fix round 1). The box is the owner's Multicomp Pro HQ011EMS, Gainta drawing HQ011 (base HQ011B; +-0.3, holes +-0.1). Every figure under \"table\" is the drawing's floor-level figure and PROVISIONAL until the owner measures his box: the drawing gives no wall taper. Box frame: X along the box's length from the left short wall's inner face, Y across it from the feedthrough wall's inner face, mm. hardware/gen/gen_juicer_pcb.py derives every wall figure on the board from this table (the panel row J4/J5/J12 (J12 on the wall, the BNCs j12_lead behind it), the BNC notches, H2/H4/H6, the rounded corner), and tests/test_placement.py reads the same table. To enter a measurement: change the figure here, then run `gen_juicer_pcb.py --apply-box` (floorplan.md Sec.1.1). \"measures\" says which measurement (M1-M10) fixes each figure.",
+  "about": "The one table of the box's figures for the juicer board (Step 9n Part 2, fix round 1). The box is the owner's Multicomp Pro HQ011EMS, Gainta drawing HQ011 (base HQ011B; +-0.3, holes +-0.1). Every figure under \"table\" is the drawing's floor-level figure and PROVISIONAL until the owner measures his box: the drawing gives no wall taper. Box frame: X along the box's length from the left short wall's inner face, Y across it from the feedthrough wall's inner face, mm. hardware/gen/gen_juicer_pcb.py derives every wall figure on the board from this table (the panel row J4/J5/J12 (J12 on the wall, the BNCs j12_lead behind it), the BNC notches, H2/H4/H6, the rounded corner, and from \"depth\" the feedthrough edge with H1), and tests/test_placement.py reads the same table. To enter a measurement: change the figure here, then run `gen_juicer_pcb.py --apply-box` (floorplan.md Sec.1.1). \"measures\" says which measurement (M1-M10) fixes each figure.",
   "table": {
     "inside": [252.0, 151.0],
     "height": 95.0,
@@ -14,7 +14,8 @@
     "plate": 2.0,
     "standoff": 6.0,
     "board_origin": [75.0, 9.3],
-    "j12_lead": 1.2
+    "j12_lead": 1.2,
+    "depth": 138.0
   },
   "measures": {
     "inside": "M1, M2: inside length and width at the floor (draws the walls on Dwgs.User)",
@@ -28,6 +29,7 @@
     "panel_face_y": "M7: Y of the panel wall's inner face at 22-24 mm above the floor (the connector axes), measured from the feedthrough wall as the posts are",
     "right_face_x": "M8: X of the right short wall's inner face at 16-18 mm above the floor",
     "plate": "DESIGN [A]: the chassis plate on the posts (Task 14, the owner's mounting choice)",
+    "depth": "DESIGN: the board's depth across the box, panel edge to feedthrough edge (the owner, 2026-12-13, I-6: 138, cut from the feedthrough edge so that the board with its connectors soldered can be slid in; floorplan.md Sec.2)",
     "standoff": "DESIGN [A]: board standoffs above the plate",
     "board_origin": "DESIGN: the board's top-left corner in the box frame; fixed when the placement was frozen, so a measurement moves the panel row to the wall rather than the board off its posts. 10.5 until fix round 3; 9.3 since, so that J12, 1.2 mm further forward on the board, seats on the wall with the BNCs where they were",
     "j12_lead": "DESIGN (owner, 2026-12-13, option (a); fix round 3): J12's seat stands this far ahead of the BNCs' seats, so J12 touches the wall first at every tolerance corner (BNC +-0.575, J12 +-0.425, wall +-0.1 at each) and its panel O-ring seals; each BNC then stands off 0 to 2.4 mm, taken up by a metal shim"

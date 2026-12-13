@@ -36,7 +36,7 @@ THE PLACEMENT, IN THREE KINDS.
 All three avoid each other's courtyards by construction (`Placer`), and the tests check the
 result independently.
 
-THE BOX AND THE OUTLINE (Step 9n Part 2; fix round 1). The board is 175 x 140 mm in the owner's
+THE BOX AND THE OUTLINE (Step 9n Part 2; fix round 1). The board is 175 x 138 mm (fix round 5) in the owner's
 Multicomp Pro HQ011EMS, drawn from Gainta's drawing HQ011. That drawing leaves out the wall taper,
 so every figure taken from the box's walls and posts is PROVISIONAL until the owner measures his
 box. They live in ONE table, hardware/juicer/enclosure.json, which tests/test_placement.py reads
@@ -148,6 +148,13 @@ def load_enclosure(path: Path = ENCLOSURE_FILE) -> dict:
 
 ENCLOSURE = load_enclosure()
 W, H = 175.0, 140.0
+# The board's depth is the box table's "depth" (fix round 5, I-6; the owner, 2026-12-13: 138). The
+# frame stays where it was -- y = H is the panel edge, and the panel row, the notches and every part
+# keep their coordinates -- and the cut comes off the FEEDTHROUGH edge, which then lies at
+# y = H - depth (walls()["back"]). That edge is the one that gives the insertion its room: with the
+# connectors soldered the board slides about 10 mm towards the panel wall, and its back edge must
+# clear the feedthrough wall while J12 still seats; the panel edge's gap is set by J12's seat and
+# would not change (floorplan.md Sec.2, "Insertion room").
 EDGE = 0.6           # least courtyard-to-edge distance for a part not on a wall
 # The BNC, Cinch/Vitelec VBM511-1502 (drawing issue 6): the wall seats on the flange's front face,
 # 7.12 + 1.3 = 8.42 mm in front of the centre pin (printed). The flange is 15.1 wide and reaches
@@ -168,7 +175,7 @@ PANEL_ROW = ("J4", "J5", "J12")         # the parts that seat on the panel wall
 # Where the board's three left holes and H5 stand. H2, H4 and H6 come from the posts (walls()).
 # H5 stands 5 mm in from both edges: the R3 corner (review 1, I-4) leaves no room for the head's
 # swept courtyard at 4.5.
-PLATE_HOLES = {"H1": (4.5, 4.5), "H3": (4.5, H - 4.5), "H5": (W - 5.0, H - 5.0)}
+PLATE_HOLES = {"H1": (4.5, 4.5), "H3": (4.5, H - 4.5), "H5": (W - 5.0, H - 5.0)}   # H1: from the back edge
 CORNER_ROUND_WITHIN = 1.0               # round a board corner within 1 mm of a box corner's radius
 
 
@@ -182,7 +189,9 @@ def walls(E: dict) -> dict:
         return (round(X - ox, 3), round(Y - oy, 3))
     right = sorted((to_board(X, Y) for X, Y in E["posts_short"] if X > E["inside"][0] / 2),
                    key=lambda p: p[1])
+    back = round(H - E.get("depth", H), 3)            # the feedthrough edge, board frame
     holes = dict(PLATE_HOLES)
+    holes["H1"] = (PLATE_HOLES["H1"][0], round(back + PLATE_HOLES["H1"][1], 3))
     holes.update({"H2": right[0], "H4": right[1], "H6": right[2]})
     holes = {k: holes[k] for k in sorted(holes)}
     # J12 is the connector that seats (fix round 3; the owner, 2026-12-13, option (a)): its flange is
@@ -197,18 +206,19 @@ def walls(E: dict) -> dict:
     r = E["corner_r"]
     faces_x, faces_y = (0.0 - ox, right_x), (0.0 - oy, wall_y)
     corners = {}
-    for cx, cy in ((0.0, 0.0), (W, 0.0), (W, H), (0.0, H)):
+    for cx, cy in ((0.0, back), (W, back), (W, H), (0.0, H)):
         dx = min(abs(cx - f) for f in faces_x)
         dy = min(abs(cy - f) for f in faces_y)
         if dx < r + CORNER_ROUND_WITHIN and dy < r + CORNER_ROUND_WITHIN:
             corners[(cx, cy)] = r
-    return {"origin": (ox, oy), "wall_y": wall_y, "right_x": right_x, "holes": holes,
+    return {"origin": (ox, oy), "back": back, "wall_y": wall_y, "right_x": right_x, "holes": holes,
             "panel": panel, "corners": corners,
             "panel_gap": round(wall_y - H, 3), "right_gap": round(right_x - W, 3)}
 
 
 WALLS = walls(ENCLOSURE)
-BOX_X0, BOX_Y0 = WALLS["origin"]                                             # 75.0, 10.5
+BOX_X0, BOX_Y0 = WALLS["origin"]                                             # 75.0, 9.3
+BACK = WALLS["back"]                    # the feedthrough edge: 2.0 at the owner's 138 mm depth
 BOARD_TOP_Z = (ENCLOSURE["post_h"] + ENCLOSURE["plate"] + ENCLOSURE["standoff"] + 1.61)   # 17.61
 
 
@@ -247,16 +257,19 @@ def _arc(cx: float, cy: float, r: float, a0: float) -> list[tuple[float, float]]
             for i in range(CORNER_STEPS + 1)]
 
 
-def outline(bncs: list[tuple[float, float]], corners: dict | None = None) -> list[tuple[float, float]]:
-    """The board outline, clockwise from the top-left corner: a notch under each BNC, taken from
-    the BNC's own place (centre pin (x, y)), and the rounded corners walls() asks for."""
+def outline(bncs: list[tuple[float, float]], corners: dict | None = None,
+            back: float | None = None) -> list[tuple[float, float]]:
+    """The board outline, clockwise from the top-left corner (y = back, the feedthrough edge): a
+    notch under each BNC, taken from the BNC's own place (centre pin (x, y)), and the rounded
+    corners walls() asks for."""
     corners = WALLS["corners"] if corners is None else corners
+    back = WALLS["back"] if back is None else back
 
     def corner(cx, cy, a0, ccx, ccy):
         r = corners.get((cx, cy))
         return _arc(ccx(r), ccy(r), r, a0) if r else [(cx, cy)]
-    pts = corner(0.0, 0.0, 180.0, lambda r: r, lambda r: r)
-    pts += corner(W, 0.0, 270.0, lambda r: W - r, lambda r: r)
+    pts = corner(0.0, back, 180.0, lambda r: r, lambda r: back + r)
+    pts += corner(W, back, 270.0, lambda r: W - r, lambda r: back + r)
     pts += corner(W, H, 0.0, lambda r: W - r, lambda r: H - r)
     for xb, yb in sorted(bncs, reverse=True):
         ny = round(yb + NOTCH_FROM_PIN, 3)
@@ -488,7 +501,7 @@ class Placer:
         elif side == "right":
             self.put(ref, W - inset - b[2], along - cy, rot)
         elif side == "top":
-            self.put(ref, along - cx, inset - b[1], rot)
+            self.put(ref, along - cx, BACK + inset - b[1], rot)       # from the feedthrough edge
         else:
             self.put(ref, along - cx, H - inset - b[3], rot)
 
@@ -675,7 +688,7 @@ def place_all(comps: dict[str, Comp]) -> tuple[Placer, dict]:
     # ---------------- Motor-drive corner (top-left), Step 1 ----------------
     # Two pass devices on their heatsinks along the top edge; each phase's H-bridge below its own
     # heatsink; sense resistors and VBAT bulk at the bridge; the motor connector on the left edge.
-    hs_y = 7.6
+    hs_y = BACK + 7.6                   # 7.6 below the feedthrough edge (fix round 5: y 2 + 7.6)
     for hs, q, cx in (("HS1", "Q12", 27.0), ("HS2", "Q19", 64.0)):
         P.put(hs, cx, hs_y, 0)
         # TO-220 vertical: the tab on the local -y side, flat on the web between the fins.
@@ -697,7 +710,7 @@ def place_all(comps: dict[str, Comp]) -> tuple[Placer, dict]:
     # the ideal-diode FET's drain meet (Step 9g, M-5); GATE resistor at the controller's pin 8.
     def pack(j, f, d, u, q, r, px):
         P.put_edge(j, "top", px - 18.0, 0)                     # VH-2, pins along the top edge
-        P.put(f, px - 8.5, 4.0, 0)                      # mini blade fuse holder
+        P.put(f, px - 8.5, max(4.0, BACK + EDGE + 1.92), 0)   # mini blade fuse holder (courtyard 1.92 up)
         P.put(q, px, 17.0, 180)                         # SiRA01DP: drain pads on the left
         P.put(d, px - 9.2, 17.0, 180)                   # MBRS540: cathode (pad 1) to the right
         P.put(u, px, 23.0, 90)                          # LTC4414: pins 8,7,6,5 left to right
@@ -709,7 +722,7 @@ def place_all(comps: dict[str, Comp]) -> tuple[Placer, dict]:
     # the space (Step 9n Part 2: on the 175 mm board C12 ended 7.6 mm off). R-L79, LDO_CAP_MAX.
     for u, c_, x in (("U1", "C7", 131.2), ("U2", "C12", 150.25)):
         P.put(u, x, 34.15, 0)
-        P.near(c_, *P.pad(u, "4"), (MOTOR[2] + MOAT_W, EDGE, W - EDGE, 60.0),
+        P.near(c_, *P.pad(u, "4"), (MOTOR[2] + MOAT_W, BACK + EDGE, W - EDGE, 60.0),
                rots=(0.0, 90.0, 180.0, 270.0), pad="1")
 
     # ---------------- Panel: BNC loops (bottom right), R-L60 / ES-001 / ES-002 ----------------
@@ -804,7 +817,7 @@ def place_all(comps: dict[str, Comp]) -> tuple[Placer, dict]:
                pad=next(p_ for p_, n in comps[r].pads.items() if n == comps[j].pads[pin]))
     # Q1's soft-start at its gate, not at the far end of the PWR_SW run.
     for r in ("R14", "C29", "C30"):
-        P.near(r, *P.pad("Q1", "4"), (W - 45.0, EDGE, W - EDGE, 27.0))
+        P.near(r, *P.pad("Q1", "4"), (W - 45.0, BACK + EDGE, W - EDGE, 27.0))
 
     # ---------------- The step clock: U10 and its crystal (review 1, I-3) ----------------
     # OSC_OUT and OSC_IN are pins 10 and 11, on the right; everything on those two nets stands
@@ -849,7 +862,7 @@ POWER_NETS = {"+5V", "+3V3", "GND", "VBAT", "+5V_ABD", "+5V_ABD_PRE", "VCELL", "
               "GND_ISO", "STATUS_VCC2_ISO", "LDO3_IN"}
 ISO_NETS = {"GND_ISO", "STATUS_VCC_ISO", "STATUS_TXD_ISO", "STATUS_OUT_ISO", "STATUS_VCC2_ISO"}
 ISO_CLEAR = 8.0       # SLLSER9E Sec.5.6, CLR/CPG for DW (spec Sec.7.5 ISO-KO)
-DRIVE_KEEP_IN = (EDGE, EDGE, MOTOR[2], MOTOR[3])
+DRIVE_KEEP_IN = (EDGE, BACK + EDGE, MOTOR[2], MOTOR[3])
 
 
 def is_ic(c: Comp) -> bool:
@@ -1077,7 +1090,7 @@ def pack_rest(P: Placer, notes: dict) -> None:
         if u_ in ("U7", "U57") and r_ not in P.at:     # U57: the isolator's side-1 supply (Part 2)
             rail_ = next(p_ for p_, n in comps[r_].pads.items() if n != "GND")
             P.block(corner, "zone")
-            P.near(r_, *P.pad(u_, pin_), (EDGE, EDGE, W - EDGE, H - EDGE),
+            P.near(r_, *P.pad(u_, pin_), (EDGE, BACK + EDGE, W - EDGE, H - EDGE),
                    rots=(0.0, 90.0, 180.0, 270.0), pad=rail_)
             P.unblock("zone")
     # HOLD's trigger resistor where STEP already is, so STEP does not run on to U17 (N-3).
@@ -1092,7 +1105,7 @@ def pack_rest(P: Placer, notes: dict) -> None:
     # that a shunt is found and moved in one place (Step 9n; spec Sec.12).
     # The whole board, with the motor corner and its moat blocked (Step 9n Part 2: the earlier
     # region started at the moat's y, below U30's and U201's own supply pins -- N-10).
-    seq = (EDGE, EDGE, W - EDGE, H - EDGE)
+    seq = (EDGE, BACK + EDGE, W - EDGE, H - EDGE)
     P.block(corner, "zone")
     P.near("U201", *P.pad("U38", next(p_ for p_, n in comps["U38"].pads.items()
                                       if n == "ENCODER_Z")), seq)
@@ -1130,7 +1143,7 @@ def pack_rest(P: Placer, notes: dict) -> None:
     for c_, u in (("C7", "U1"), ("C12", "U2")):
         if c_ in P.at:
             continue
-        P.near(c_, *P.pad(u, "4"), (MOTOR[2] + MOAT_W, EDGE, W - EDGE, 60.0),
+        P.near(c_, *P.pad(u, "4"), (MOTOR[2] + MOAT_W, BACK + EDGE, W - EDGE, 60.0),
                rots=(0.0, 90.0, 180.0, 270.0), pad="1")
 
     # 2) Each IC's own 100 nF, before any other passive, its supply pad at the IC's supply pin.
@@ -1140,7 +1153,7 @@ def pack_rest(P: Placer, notes: dict) -> None:
         rail = next(p_ for p_, n in comps[r].pads.items() if n != "GND")
         tx, ty = P.pad(u, pin)
         reg = (DRIVE_KEEP_IN if in_corner(comps[r]) and r not in beside_logic
-               else (EDGE, EDGE, W - EDGE, H - EDGE))
+               else (EDGE, BACK + EDGE, W - EDGE, H - EDGE))
         with_zone(comps[r], lambda r=r, tx=tx, ty=ty, reg=reg, rail=rail:
                   P.near(r, tx, ty, reg, rots=(0.0, 90.0, 180.0, 270.0), pad=rail))
     # GL's RC (Step 9n Part 1b) at the Schmitt input it feeds, U7 pin 9: the 10k node is high
@@ -1148,7 +1161,7 @@ def pack_rest(P: Placer, notes: dict) -> None:
     # after the decouplers, so that U7's own 100 nF keeps its place at U7's supply pin.
     P.block(corner, "zone")
     for r_ in ("C207", "R212"):
-        P.near(r_, *P.pad("U7", "9"), (EDGE, EDGE, W - EDGE, H - EDGE),
+        P.near(r_, *P.pad("U7", "9"), (EDGE, BACK + EDGE, W - EDGE, H - EDGE),
                rots=(0.0, 90.0, 180.0, 270.0),
                pad=next(p_ for p_, n in comps[r_].pads.items() if n == "L_RC"))
     P.unblock("zone")
@@ -1203,7 +1216,7 @@ def pack_rest(P: Placer, notes: dict) -> None:
                 later.append(r)
                 continue
             tx, ty = P.pad(*t)
-            reg = DRIVE_KEEP_IN if in_corner(comps[r]) else (EDGE, EDGE, W - EDGE, H - EDGE)
+            reg = DRIVE_KEEP_IN if in_corner(comps[r]) else (EDGE, BACK + EDGE, W - EDGE, H - EDGE)
             with_zone(comps[r], lambda r=r, tx=tx, ty=ty, reg=reg: P.near(r, tx, ty, reg))
         if not later:
             break
@@ -1344,6 +1357,11 @@ def apply_box(comps: dict, frozen: dict, E: dict) -> dict:
         trouble.append(f"the board's right edge is {w['right_gap']} mm from the short wall (at least 0.5)")
     parts.update(panel_row(E, parts))
     P, _ = place_frozen(comps, parts)
+    # The board's depth (fix round 5): no part's courtyard within EDGE of the feedthrough edge. The
+    # parts the cut reaches are moved by hand (or by a scoped edit) and frozen first.
+    behind = sorted((r for r, bx in P.boxes.items() if bx[1] < w["back"] + EDGE - 1e-6), key=_ref_key)
+    if behind:
+        trouble.append(f"{behind} would lie within {EDGE} mm of the feedthrough edge at y {w['back']}")
     for j in PANEL_ROW:
         if parts[j][:2] != frozen["parts"][j][:2]:
             hit = P.hits(P.boxes[j], gap=0.0) - {j}
@@ -1522,7 +1540,7 @@ def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Pl
         lib, mod = _split(c.footprint)
         b = P.boxes[ref]
         ref_at = None
-        if b[1] < 3.0:              # a part on the top edge: its reference below its body
+        if b[1] < BACK + 3.0:       # a part on the top edge: its reference below its body
             ref_at = ((b[0] + b[2]) / 2, b[3] + 1.2)
         board.place(lib, mod, ref, c.value, x, y, rot, pad_nets=dict(c.pads),
                     sch_path=c.path, sheetname=c.sheet, sheetfile=c.sheetfile,
@@ -1595,7 +1613,7 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
     board.drawing_line(0, WALL_Y, W, WALL_Y, L, 0.1)            # panel wall's inner face
     board.silk_text(f"PANEL WALL, inner face {WALL_GAP} mm off the edge: J4, J5, J12, outlet union "
                     f"(HQ011EMS, provisional: floorplan.md Sec.1, M1-M10)", W / 2 - 40, H + 4, 1.2, layer=L)
-    board.silk_text(f"FEEDTHROUGH WALL, {-yt:.1f} mm off the edge: FL1/FL2 -> J1, FL3/FL4 -> J3 "
+    board.silk_text(f"FEEDTHROUGH WALL, {BACK - yt:.1f} mm off the edge: FL1/FL2 -> J1, FL3/FL4 -> J3 "
                     f"(off-board, tapped M3 into the wall)", W / 2, yt - 3, 1.2, layer=L)
     # The box's floor posts (8 mm tall; the chassis plate stands on them).
     for X, Y in E["posts_long"] + E["posts_short"]:
@@ -1771,7 +1789,8 @@ def main(argv: list[str] | None = None) -> None:
     else:
         board, P, notes = build("frozen", before)
         write_board(board, before, force)
-    print(f"wrote {OUT}: {len(P.at)} parts + {len(MOUNT_HOLES)} holes + {len(FIDUCIALS)} fiducials, {W} x {H} mm, 4 layers")
+    print(f"wrote {OUT}: {len(P.at)} parts + {len(MOUNT_HOLES)} holes + {len(FIDUCIALS)} fiducials, "
+          f"{W} x {round(H - BACK, 3)} mm, 4 layers")
     for k in ("NT1_track", "NT2_track"):
         print(f"  {k}: {notes[k]:.2f} mm")
 

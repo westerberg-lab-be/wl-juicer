@@ -575,8 +575,9 @@ def check_outline_and_stackup(b: Board) -> list[str]:
     out = []
     if b.copper_layers != list(COPPER):
         out.append(f"copper layers {b.copper_layers}, want {list(COPPER)}")
-    if b.edge != (0.0, 0.0, BOARD_W, BOARD_H):
-        out.append(f"Edge.Cuts {b.edge}, want 0,0,{BOARD_W},{BOARD_H}")
+    back = round(BOARD_H - ENC.get("depth", BOARD_H), 3)     # fix round 5: the feedthrough edge
+    if b.edge != (0.0, back, BOARD_W, BOARD_H):
+        out.append(f"Edge.Cuts {b.edge}, want 0,{back},{BOARD_W},{BOARD_H} (depth {ENC.get('depth', BOARD_H)})")
     diel = [(float(kid(ly, "thickness")[1]), float(kid(ly, "epsilon_r")[1]))
             for ly in kids(b.stackup or [], "layer") if kid(ly, "epsilon_r")]
     if diel != [(0.1855, 4.74), (1.03, 4.6), (0.1855, 4.74)]:
@@ -723,17 +724,22 @@ J12_THREAD, J12_THREAD_TOL = 8.9, 0.3    # Rev D side view, the seat to the thre
 BOX_SPAN_TOL = 0.3                       # Gainta HQ011: 151 +-0.3 between the long walls' inner faces
 BOX_SPAN_TOL_MEASURED = 0.1              # once the owner has measured his box (Sec.1.1)
 OUTLINE_TOL = 0.2                        # PCBWay: each board edge to the lands
-INSERT_MARGIN_MIN, PANEL_EDGE_GAP_MIN = 0.0, 0.0
+INSERT_MARGIN_MIN, PANEL_EDGE_GAP_MIN = 0.0, 0.0  # touching is a fail; the margins are stated
 
 
-def insertion_room(b: Board, inside_y: float, span_tol: float, shift: float = 0.0) -> dict:
+def insertion_room(b: Board, inside_y: float, span_tol: float, shift: float = 0.0,
+                   edge: tuple[float, float] | None = None) -> dict:
     """Every corner of the tolerances, with the panel row (J4, J5, J12) moved `shift` mm on the board
-    (+ towards the panel edge) and J12 seated: the least room behind the board's back edge when
-    each kind of connector's thread reaches the wall ("bnc", "j12"; the feedthrough wall's face
-    +-WALL_FACE_TOL), and the panel edge's least gap to the panel wall ("gap"; J12 cannot seat if it
-    touches). A BNC's travel is BNC_THREAD - g, g its final stand-off: the worst is g = 0."""
+    (+ towards the panel edge) and J12 seated, for the board's own feedthrough and panel edges (or
+    `edge`, (back, front), board y): the least room behind the back edge when each kind of
+    connector's thread reaches the wall ("bnc", "j12"; the feedthrough wall's face +-WALL_FACE_TOL),
+    and the panel edge's least gap to the panel wall ("gap"; J12 cannot seat if it touches). A BNC's
+    travel is BNC_THREAD - g, g its final stand-off: the worst is g = 0. Both insertions are the
+    same: the second (after shimming) ends where J12 seats, as the first does, and the shims ride
+    the thread behind its front."""
+    back_y, front_y = (b.edge[1], b.edge[3]) if edge is None else edge
     j12_seat = b.fps["J12"].y + M8_FLANGE + shift
-    oy = inside_y - j12_seat                   # the board's box Y with J12 seated, nominal
+    oy = inside_y - j12_seat                   # the board frame's box Y with J12 seated, nominal
     leads = [round(j12_seat - (f.y + shift + BNC_SHOULDER), 6) for f in b.fps.values() if is_bnc(f)]
     worst = {"bnc": math.inf, "j12": math.inf, "gap": math.inf}
     for lead in leads:
@@ -742,13 +748,14 @@ def insertion_room(b: Board, inside_y: float, span_tol: float, shift: float = 0.
                 (-J12_REACH_TOL, J12_REACH_TOL), (-BNC_REACH_TOL, BNC_REACH_TOL),
                 (-OUTLINE_TOL, OUTLINE_TOL), (-OUTLINE_TOL, OUTLINE_TOL),
                 (-BNC_THREAD_TOL, BNC_THREAD_TOL), (-J12_THREAD_TOL, J12_THREAD_TOL)):
-            back = oy + w + wj - rj + ob       # the back edge's box Y, J12 on its wall
+            frame = oy + w + wj - rj           # the board frame's box Y, J12 on its wall
             g = lead + (wb - wj) + rj - rb     # that BNC's stand-off, to be shimmed
             if g < -1e-9:
                 continue                       # not a corner: J12 seats first (check_j12_seats_first)
+            back = frame + back_y + ob         # the feedthrough edge, PCBWay's outline tolerance
             worst["bnc"] = min(worst["bnc"], back - (BNC_THREAD + lt - g) - wf)
             worst["j12"] = min(worst["j12"], back - (J12_THREAD + jt) - wf)
-            worst["gap"] = min(worst["gap"], inside_y + w + we - (back + BOARD_H - ob + of))
+            worst["gap"] = min(worst["gap"], inside_y + w + we - (frame + front_y + of))
     return {k: round(v, 3) for k, v in worst.items()}
 
 
@@ -2532,28 +2539,49 @@ def test_apply_box_moves_the_panel_row_notches_and_holes_together(tmp_path, monk
     assert check_j12_seats_first(led)                   # a 1.0 lead lets a BNC touch first: refused by the check
 
 
-def test_insertion_room_i6_is_open():
-    """Re-review 2, I-6, fix round 4: the board goes in with its connectors soldered (the owner chose
-    PCBWay's soldering), level and sliding, about 10 mm. This records the finding, which is the
-    owner's to settle (ruling R-L90), not a pass: at the committed lands it does not clear, and no
-    shift of the panel row from -2.0 to +0.5 mm clears both the insertion and the panel edge at the
-    box drawing's tolerance. The analysis can pass: a box 1 mm roomier clears with the row moved
-    0.5 mm back (the positive control). A tight box (150.7) clears nowhere even measured. When the
-    owner settles I-6 this test becomes the check that his choice clears."""
+def test_the_board_inserts_with_its_connectors_soldered():
+    """Re-review 2, I-6; fix round 5 (the owner, 2026-12-13: the board 138 mm deep, cut from the
+    feedthrough edge; the panel row and J12's lead as they were). With J4, J5 and J12 soldered
+    (PCBWay) the board slides level about 10 mm towards the panel wall; at every corner of the
+    tolerances its back edge stays off the feedthrough wall, and its panel edge off the panel wall,
+    at the box drawing's +-0.3: J12 +0.975, a BNC at g = 0 +1.025, the panel edge +0.875. The same
+    holds for the second insertion, after shimming. Negative controls: the 140 mm board of e438a20
+    (J12 -1.025, BNC -0.975), and a tight box, 150.0 inside (J12 -0.025)."""
     b = _real()
     Y = ENC["panel_face_y"]
-    here = insertion_room(b, Y, BOX_SPAN_TOL)
-    assert here == {"bnc": -0.975, "j12": -1.025, "gap": 0.875}, here      # e438a20, as floorplan Sec.2
-    assert insertion_faults(here)
-    shifts = [round(-2.0 + 0.05 * i, 2) for i in range(51)]
-    assert all(insertion_faults(insertion_room(b, Y, BOX_SPAN_TOL, s)) for s in shifts)
-    best = max(shifts, key=lambda s: min(insertion_room(b, Y, BOX_SPAN_TOL, s).values()))
-    assert (best, min(insertion_room(b, Y, BOX_SPAN_TOL, best).values())) == (-0.95, -0.075)
-    measured = [s for s in shifts if not insertion_faults(insertion_room(b, Y, BOX_SPAN_TOL_MEASURED, s))]
-    assert measured == [-0.85], measured                                   # 0.025 each way: no margin
-    assert insertion_room(b, Y + 1.0, BOX_SPAN_TOL, -0.5) == {"bnc": 0.525, "j12": 0.475, "gap": 0.375}
-    assert not insertion_faults(insertion_room(b, Y + 1.0, BOX_SPAN_TOL, -0.5))
-    assert all(insertion_faults(insertion_room(b, Y - 0.3, BOX_SPAN_TOL_MEASURED, s)) for s in shifts)
+    assert b.edge[1] == round(BOARD_H - ENC["depth"], 3) == 2.0
+    room = insertion_room(b, Y, BOX_SPAN_TOL)
+    assert insertion_faults(room) == [], room
+    assert room == {"bnc": 1.025, "j12": 0.975, "gap": 0.875}, room            # floorplan Sec.2
+    assert min(room.values()) >= 0.8                                          # the margin, stated
+    assert insertion_faults(insertion_room(b, Y, BOX_SPAN_TOL_MEASURED)) == []
+    old = insertion_room(b, Y, BOX_SPAN_TOL, edge=(0.0, BOARD_H))           # the 140 mm board
+    assert old == {"bnc": -0.975, "j12": -1.025, "gap": 0.875}, old
+    assert insertion_faults(old)
+    tight = insertion_room(b, Y - 1.0, BOX_SPAN_TOL)
+    assert tight["j12"] == -0.025 and insertion_faults(tight), tight
+
+
+def test_apply_box_takes_the_depth_and_refuses_a_cut_into_parts(tmp_path):
+    """Fix round 5: the board's depth is the box table's. 1 mm more (139) moves the feedthrough
+    edge and H1 back by 1 and nothing else; 1 mm less (137) would cut into J1, J3, HS1 and HS2,
+    which stand 0.6 from the edge, so --apply-box refuses and writes nothing."""
+    root = _scratch(tmp_path)
+    pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
+    before = parse(pcb.read_text())
+    _edit_table(root, lambda E: E.__setitem__("depth", 139.0))
+    assert _run(root, "--apply-box").returncode == 0
+    after = parse(pcb.read_text())
+    assert after.edge == (0.0, 1.0, BOARD_W, BOARD_H)
+    moved = sorted(r for r, f in after.fps.items() if (f.x, f.y, f.rot) != (before.fps[r].x, before.fps[r].y, before.fps[r].rot))
+    assert moved == ["H1"] and round(after.fps["H1"].y - before.fps["H1"].y, 3) == -1.0, moved
+    text = pcb.read_text()
+    _edit_table(root, lambda E: E.__setitem__("depth", 137.0))
+    r = _run(root, "--apply-box")
+    assert r.returncode != 0 and "within 0.6 mm of the feedthrough edge" in r.stderr, r.stderr
+    for ref in ("HS1", "HS2", "J1", "J3"):
+        assert ref in r.stderr
+    assert pcb.read_text() == text
 
 
 @pytest.mark.parametrize("dy, says", [(-1.6, "(at least 0.2)"), (+0.8, "(at most 2.4)")])
