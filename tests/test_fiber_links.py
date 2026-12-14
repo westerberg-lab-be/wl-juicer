@@ -179,8 +179,8 @@ def test_the_sheets_schmitt_is_an_hc14(graph):
         for b in _symbol_blocks(path.read_text()):
             ref = re.search(r'\(property "Reference" "([^"]+)"', b).group(1)
             vals[ref] = re.search(r'\(property "Value" "([^"]*)"', b).group(1)
-    on_raw = {r for r, _p in graph.net_pins["REWARD_IN_RAW"]}
-    schmitt = [r for r in on_raw if graph.lib_id[r].startswith("74xx:")]
+    on_filt = {r for r, _p in graph.net_pins["REWARD_IN_FILT"]}
+    schmitt = [r for r in on_filt if graph.lib_id[r].startswith("74xx:")]
     assert len(schmitt) == 1 and graph.lib_id[schmitt[0]] == "74xx:74HC14", schmitt
     assert vals[schmitt[0]] == "74HC14"
 
@@ -228,11 +228,17 @@ def _unit_io(graph, ref, net):
     return outs[0]
 
 
-def witness_light(graph, witness_level, inverting=True):
-    """Lit or dark for a WITNESS_OUT level: through the Schmitt unit (inverting), into the
-    low-side switch's gate, which sinks the LED."""
-    on_wo = [r for r, _p in graph.net_pins["WITNESS_OUT"] if graph.lib_id[r] == "74xx:74HC14"]
+INVERTING_LIBS = {"74xx:74HC14": True, "74xx:74HCT14": True, "74xx:74HC04": True, "74xx:74HCT04": True,
+                  "74xx:74HC244": False, "74xx:74LVC1G17": False, "74xx:74HC125": False}
+
+
+def witness_light(graph, witness_level):
+    """Lit or dark for a WITNESS_OUT level: through the gate the SHEET puts on WITNESS_OUT (its
+    sense read from its symbol: an inverter or a buffer), into the low-side switch's gate, which
+    sinks the LED."""
+    on_wo = [r for r, _p in graph.net_pins["WITNESS_OUT"] if graph.lib_id[r] in INVERTING_LIBS]
     assert len(on_wo) == 1, on_wo
+    inverting = INVERTING_LIBS[graph.lib_id[on_wo[0]]]
     gate = _unit_io(graph, on_wo[0], "WITNESS_OUT")
     fets = [r for r, _p in graph.net_pins[gate] if graph.lib_id[r] == "Transistor_FET:Q_NMOS_GSD"]
     assert len(fets) == 1 and graph.pin_net[(fets[0], "1")] == gate, fets
@@ -250,17 +256,23 @@ def test_the_witness_is_lit_only_when_armed_and_idle(graph):
 
 
 def test_the_witness_sense_check_sees_a_non_inverting_stage(graph):
-    """NEGATIVE CONTROL: with a buffer where the inverter is, a dose would light the fiber and an
-    idle box go dark -- 'off' and 'armed, idle' indistinguishable. The check must say so."""
-    assert witness_light(graph, False, inverting=False) == "dark"
+    """NEGATIVE CONTROL (fix round 1, M-6: the sheet, not a flag): the graph with U205 swapped for
+    a non-inverting buffer symbol. A dose would then light the fiber and an idle box go dark --
+    'off' and 'armed, idle' indistinguishable. The check must say so."""
+    import copy
+    g = copy.deepcopy(graph)
+    on_wo = [r for r, _p in g.net_pins["WITNESS_OUT"] if g.lib_id[r] == "74xx:74HC14"]
+    g.lib_id[on_wo[0]] = "74xx:74HC244"
+    assert witness_light(g, False) == "dark"
+    assert witness_light(g, True) == "lit"
 
 
 def test_the_reward_command_is_lit(graph):
-    """Lit -> the receiver sinks REWARD_IN_RAW -> the inverting Schmitt drives REWARD_IN HIGH, a
-    command (spec Sec.2.2.1's sense, unchanged). So dark -- no fiber, a cut fiber, the far end off
-    -- is no command."""
-    on_raw = [r for r, _p in graph.net_pins["REWARD_IN_RAW"] if graph.lib_id[r] == "74xx:74HC14"]
-    assert _unit_io(graph, on_raw[0], "REWARD_IN_RAW") == "REWARD_IN"
+    """Lit -> the receiver sinks REWARD_IN_RAW -> R218/C214 carry it to REWARD_IN_FILT -> the
+    inverting Schmitt drives REWARD_IN HIGH, a command (spec Sec.2.2.1's sense, unchanged). So
+    dark -- no fiber, a cut fiber, the far end off -- is no command."""
+    on_filt = [r for r, _p in graph.net_pins["REWARD_IN_FILT"] if graph.lib_id[r] == "74xx:74HC14"]
+    assert _unit_io(graph, on_filt[0], "REWARD_IN_FILT") == "REWARD_IN"
 
 
 @pytest.mark.parametrize("gate", ["WIT_TX_ON", "STAT_TX_ON"])
@@ -287,3 +299,114 @@ def test_the_links_meet_every_worst_case_check():
     if not (F.VCC_RX[0] <= F.V5_MIN and F.V5_MAX <= F.VCC_RX[1]):
         bad.append("+5V window")
     assert not bad, bad
+
+
+# ------------------------------------------- the lit-width filter (fix round 1, I-2; R-L94)
+# A timed model, not SPICE: one RC into a Schmitt, solved exactly at every corner
+# (fiber_links.lit_pulse_reaches_schmitt / command_detected). U16's monostable counts any input
+# pulse longer than ~10 us, so whatever reaches U205 is a queued dose.
+
+def filter_faults(graph):
+    """The filter as the sheet draws it: REWARD_IN_RAW -> one resistor -> REWARD_IN_FILT, one
+    capacitor to GND, and the Schmitt's input on REWARD_IN_FILT, nothing else on that net."""
+    bad = []
+    on = graph.net_pins.get("REWARD_IN_FILT", [])
+    kinds = sorted(graph.lib_id[r] for r, _p in on)
+    if kinds != ["74xx:74HC14", "Device:C", "Device:R"]:
+        bad.append(f"REWARD_IN_FILT carries {kinds}")
+    for r, _p in on:
+        nets = {graph.pin_net[(r, q)] for q in graph.comp_pins[r]}
+        if graph.lib_id[r] == "Device:R" and nets != {"REWARD_IN_RAW", "REWARD_IN_FILT"}:
+            bad.append(f"{r} on {nets}")
+        if graph.lib_id[r] == "Device:C" and nets != {"REWARD_IN_FILT", "GND"}:
+            bad.append(f"{r} on {nets}")
+    if any(graph.lib_id[r] == "74xx:74HC14" for r, _p in graph.net_pins["REWARD_IN_RAW"]):
+        bad.append("a Schmitt reads REWARD_IN_RAW directly: the filter is bypassed")
+    return bad
+
+
+def test_the_sheet_has_the_lit_width_filter(graph):
+    assert not filter_faults(graph)
+
+
+def test_the_filter_check_sees_a_bypassed_filter(graph):
+    """NEGATIVE CONTROL: U205 unit 1 moved back onto REWARD_IN_RAW (the Part A board)."""
+    import copy
+    g = copy.deepcopy(graph)
+    u = next(r for r, _p in g.net_pins["REWARD_IN_FILT"] if g.lib_id[r] == "74xx:74HC14")
+    pin = next(q for q in g.comp_pins[u] if g.pin_net[(u, q)] == "REWARD_IN_FILT")
+    g.pin_net[(u, pin)] = "REWARD_IN_RAW"
+    g.net_pins["REWARD_IN_FILT"] = [x for x in g.net_pins["REWARD_IN_FILT"] if x != (u, pin)]
+    g.net_pins["REWARD_IN_RAW"] = list(g.net_pins["REWARD_IN_RAW"]) + [(u, pin)]
+    assert filter_faults(g)
+
+
+def test_a_50_us_glitch_does_not_queue_a_dose():
+    """The controller's requirement: a 50 us lit pulse -- a receiver start-up transient, chatter in
+    its unspecified -40 to -24 dBm band, a far end's gate glitch -- never reaches U205, at the
+    worst corner (tau at -1 %/-5 %, the dark level at 4.788 V with full leakage, VT- at its
+    maximum). The shortest lit interval that can reach it anywhere is 54.9 us."""
+    assert not F.lit_pulse_reaches_schmitt(F.GLITCH_TEST)
+    assert F.filter_rejects_below() == pytest.approx(54.9e-6, abs=0.3e-6)
+    assert F.filter_rejects_below() > F.GLITCH_TEST
+
+
+def test_without_the_filter_a_50_us_glitch_queues_a_dose():
+    """NEGATIVE CONTROL: the Part A board (no R218/C214) -- the receiver answers in ~0.1 us and
+    U16 counts anything over ~10 us, so the same glitch is a dose."""
+    assert F.lit_pulse_reaches_schmitt(F.GLITCH_TEST, r=0)
+
+
+def test_a_1_nf_filter_passes_the_glitch():
+    """NEGATIVE CONTROL: the check sees an undersized capacitor."""
+    assert F.lit_pulse_reaches_schmitt(F.GLITCH_TEST, c=1e-9)
+
+
+def test_a_1_ms_command_queues_a_dose():
+    """The minimum command (spec Sec.3.1) reaches U205 at every corner, within 238 us: 4.2x margin.
+    The delay's spread across corners (55-238 us) sits inside the witness's +-1 ms budget."""
+    assert F.command_detected(F.COMMAND_MIN)
+    assert F.filter_detects_within() < F.COMMAND_MIN / 4
+    assert F.filter_detects_within() < 1e-3
+
+
+def test_an_oversized_filter_loses_a_1_ms_command():
+    """NEGATIVE CONTROL: 100 nF would swallow the shortest legal command."""
+    assert not F.command_detected(F.COMMAND_MIN, c=100e-9)
+
+
+def test_the_filter_releases_well_inside_the_5_ms_gap():
+    """After the light ends, C214 climbs back through R19 + R218 past VT+ max within 0.21 ms, so
+    two commands 5 ms apart stay two edges."""
+    assert F.filter_releases_within() < 0.25e-3
+
+
+# ------------------------------------------------------------------ POR (fix round 1, I-3)
+
+def test_por_is_27_to_58_ms():
+    """R54 x C60 into U30 (SN74HCT14, VT+ 1.2-2.1 V): about 27-58 ms from an instant +5V. The old
+    "~75-80 ms" assumed a mid-rail threshold."""
+    lo, hi = F.por_window()
+    assert 25e-3 < lo < 28e-3 and 55e-3 < hi < 60e-3
+
+
+def test_a_mid_rail_threshold_gives_the_old_figure():
+    """NEGATIVE CONTROL: at VT+ = V/2 the same RC gives ~69 ms -- outside the window above, so the
+    test would see the old assumption."""
+    import math
+    t = F.POR_R * F.POR_C * math.log(2)
+    lo, hi = F.por_window()
+    assert not lo <= t <= hi
+
+
+# -------------------------------------------- the install pass and the heat (fix round 1, I-4)
+
+def test_the_install_pass_leaves_room_for_ageing():
+    """A new link must show >= -22.5 dBm: the receiver's -24 dBm floor plus the 1.5 dB ageing
+    allowance. At the contract's own corner (100 m, 2 matings) 0.85 dB is left beyond ageing."""
+    assert F.INSTALL_PASS_DBM == pytest.approx(-22.5)
+    assert F.contract_corner_margin_db() == pytest.approx(0.85, abs=0.01)
+
+
+def test_the_witness_link_adds_about_0_8_w():
+    assert sum(F.added_heat_watts().values()) == pytest.approx(0.80, abs=0.03)

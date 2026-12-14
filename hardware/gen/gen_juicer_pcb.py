@@ -189,7 +189,7 @@ PANEL_ROW = ("J4", "J5", "J12")         # the parts that seat on the panel wall 
 from juicer_refs import RETIRED_REFS  # noqa: E402
 RETIRED = frozenset(RETIRED_REFS["interface"]) | frozenset(RETIRED_REFS["sensors"])
 PARKED = ("U204", "C208", "U205", "C209", "U206", "R213", "Q201", "R214", "C210", "C211",
-          "U207", "R215", "Q202", "R216", "R217", "C212", "C213")
+          "U207", "R215", "Q202", "R216", "R217", "C212", "C213", "R218", "C214")
 PARK_X0, PARK_Y0, PARK_DX, PARK_DY, PARK_COLS = W + 20.0, 20.0, 34.0, 18.0, 3
 # Where the board's three left holes and H5 stand. H2, H4 and H6 come from the posts (walls()).
 # H5 stands 5 mm in from both edges: the R3 corner (review 1, I-4) leaves no room for the head's

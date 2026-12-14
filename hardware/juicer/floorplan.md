@@ -10,7 +10,8 @@ zone is filled.
 > - **What is retired.** J4, J5 and J12 are retired, with the isolation boundary (§6.1) and the
 >   status link's island (§6.2). The links leave on fiber (part-selection §19).
 > - **Where the board stands.** Part A changed the circuit, not the placement. The 17 new parts
->   (U204–U207, Q201, Q202, R213–R217, C208–C213) are **parked off the board**, to its right
+>   (U204–U207, Q201, Q202, R213–R217, C208–C213), and fix round 1's lit-width filter R218/C214,
+>   are **parked off the board**, to its right
 >   (`gen_juicer_pcb.py` `PARKED`). The retired parts are dropped. `placement-frozen.json` is
 >   unchanged. The outline keeps its notches, drawn from J4's and J5's frozen places, and
 >   `--apply-box` and `--refreeze` refuse until Part B.
@@ -30,6 +31,9 @@ zone is filled.
 >    - Set the heights above the inside floor: board top 17.61 mm (§1) plus the axis height.
 >    - Keep 820 nm ports clear of the PRIME and PURGE switches' cut-outs.
 >    - Label each port: REWARD IN, WITNESS OUT, STATUS OUT.
+>    - **The wall and the nut (fix round 1, review M-4).** The HQ011EMS's 2.5 mm wall (±0.3,
+>      provisional) takes the HFBR-4411Z nut and washer. If the owner chooses the €0.75 C&K
+>      472706201 nut (2.29 mm thick) instead, spot-face the wall to ~2.0 mm at each port.
 > 2. **Decide what replaces the notches.** The ST body has no flange below the board, so the notches
 >    can go: a straight panel edge.
 > 3. **Decide what replaces "J12 seats first".**
@@ -40,10 +44,18 @@ zone is filled.
 > 4. **Redo the insertion analysis** (§2's insertion room, and FL1–FL4 fitted last) for the ST
 >    threads' reach in place of the BNC bayonets and J12's nose.
 > 5. **Move the parked parts onto the board.** The witness and status LED drivers (Q201/R213,
->    Q202/R215) go near their transmitters; U205 and R19 near U204. Then re-freeze with
->    `--freeze-from-board`.
-> 6. **Give `CHASSIS` a conductor** (design-review BL-39): a plated hole bonded through a standoff
->    and the plate, or a lug. Or the owner removes R13/C22.
+>    Q202/R215) go near their transmitters; U205, R19, R218 and C214 near U204, C214 at U205's
+>    input. Then re-freeze with `--freeze-from-board`.
+>    - **U204's bypass:** C208, 100 nF from pin 2 to pin 3, leads ≤ 20 mm (AV02-0176EN p.22).
+>    - **The anode copper (fix round 1, review I-4):** pins 2, 6 and 7 of U206 (and U207) on as
+>      large a copper area as the layout allows (p.17, note d). The witness LED dissipates up to
+>      ~0.16 W while armed, about 78 K over the interior at θJA 490 K/W.
+>    - **Tests to re-enable (review M-6):** `test_placement`'s `_bypass_distances` skips the parked
+>      parts, and `check_long_runs` and `measurements` skip REWARD_IN_RAW while it has one pad on
+>      the board. Both must cover U204–U207 and the filter once they are placed.
+> 6. **Give `CHASSIS` a conductor: REQUIRED** (design-review BL-39; fix round 1, review I-5). A
+>    plated hole bonded through a standoff and the plate, or a lug to a wall screw. Removing
+>    R13/C22 is no longer an option.
 > 7. **Change `enclosure.json`:**
 >    - `j12_lead` goes, or becomes the ST shoulder's lead;
 >    - `panel_face_y` and `wall` stay, but every check that used them for the BNC seat and the notch

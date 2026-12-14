@@ -616,9 +616,16 @@ Readings: `part-selection.md` §19.
 | R3 | Panasonic **ERA-3AEB1242V** | DigiKey P12.4KDBCT-ND | Active, 34 610, **55 wk**, €0.09 | not asked |
 | R4 | Panasonic **ERA-3AEB4021V** | DigiKey P4.02KDBCT-ND | Active, 75 564, **55 wk**, €0.09 | not asked |
 | U205 | TI **CD74HC14M96** | DigiKey 296-9179-1-ND | Active, 21 083, 26 wk, €0.48 (U202's line) | as §8 |
+| R218 (fix round 1) | Panasonic **ERJ-3EKF1002V** | the board's 10k line | €0.09 | many |
+| C214 (fix round 1) | Murata **GCM1885C1H103JA16D**, 10 nF C0G 5 % | DigiKey 490-GCM1885C1H103JA16DCT-ND | Active, 13 278, €0.18 | not asked |
+| Reward port cap (fix round 1) | L-com **DSTCP-RSTADPTN**, nickel-plated brass, lanyard | DigiKey 5073-DSTCP-RSTADPTN-ND | 5 in stock, **€51.84** | L-com DSTCP-RSTADPTS (stainless), 1 in stock, €56.12 |
+| Transmitter port caps (fix round 1) | Essentra **EFA02-43-002**, black PVC, × 2 | DigiKey EFA02-43-002-ND | 284 in stock, €2.72 | L-com DSTCP-ST, €7.00 |
 
-- **PCBWay must source the three HFBR parts, R3, R4 and R213/R215 by MPN: NO SUBSTITUTION**
-  (`gen_juicer_bom.py`).
+- **PCBWay must source the three HFBR parts, R3, R4, R213/R215, Q201/Q202 and C214 by MPN: NO
+  SUBSTITUTION** (`gen_juicer_bom.py`).
+  - Q201/Q202 (fix round 1, review I-6): Alpha & Omega's AO3400A only. DigiKey lists the same MPN
+    from GOODWORK, UMW and EVVO; a shorted Q201 masks the witness.
+  - C214 (fix round 1): C0G sets the lit-width filter's time constant.
   - The HFBR parts are the specific 820 nm ST pair the link budget rests on.
   - R3 and R4's 0.1 % holds +5V inside the receiver's 4.75–5.25 V.
   - R213 and R215's 1 % holds the LED current at or above 60 mA.
@@ -626,14 +633,21 @@ Readings: `part-selection.md` §19.
   the THT count, so that count stays 21.
 - **R3 and R4 have a 55-week lead when out of stock.** Check them on the day of the order,
   together with BL-22's lines.
-- **The HFBR-4411Z is a pack of 100.** One build uses three nuts and washers. Whether an
-  equivalent 3/8-32 UNEF nut will do is the owner's question.
+- **The HFBR-4411Z is a pack of 100.** One build uses three nuts and washers. **Fix round 1
+  (review M-4, ruling R-L94):** no single 3/8-32 UNEF-2B nut ≤ 1.65 mm thick was found in a
+  published drawing; the reviewer's C&K 472706201 is 2.29 mm (part-selection §19.1). The kit stays,
+  bought from **Farnell 2401094 at €104.66** (the BOM's source now). Three €0.75 C&K nuts would do
+  only with a spot-faced wall: the owner's option.
+- **The HFBR parts' assembly notes** (AV02-0176EN p.6, review M-8) are on the PCBWay lines: keep
+  the protective plug on while soldering; no acetone, MEK or halogenated cleaners.
 - **Broadcom's ST port plug, HFBR-4120Z** (500 a pack), would be the natural dust cap. DigiKey lists
   it at an MOQ of 12 500 with none in stock (516-2595-ND, 2026-12-14).
+- **The caps are chosen (fix round 1, review I-1),** above. No maker publishes an 820 nm opacity
+  for any ST cap found; the reward port's is metal for that reason.
 - **Unpriced, "no MPN yet":**
-  - **3 opaque ST dust caps** (Essentra EFA02-43-002 and L-com DSTCP-ST are candidates; 820 nm
-    opacity is unverified);
   - **3 ST–ST 50/125 µm fibers**, length per site, ≤ 100 m;
   - **the insulated mount**.
 - **Priced today: €696.61** plus the extra SN74HC74DR, from €543.07: **+€153.54**, of which the nut
   kit is €126.62. For the owner to accept (design-review, "Changes since sign-off, Step 9o Part A").
+- **Fix round 1: €754.16 (+€57.55)**: the filter (+€0.27) and the caps (+€57.28). With the kit from
+  Farnell, €732.20.

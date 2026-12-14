@@ -1104,7 +1104,7 @@ def test_a_second_gnd_chassis_bond_is_seen(tmp_path):
 # WHAT BECAME OF THE BNC-ERA CHECKS HERE:
 #   * the input optocoupler's LED stage (R18 3.6k 1 %, 1.03 mA, and the 360R negative control)
 #     -> the reward receiver's pull-up: R19 2.2k 1 % on +5V, the only part besides the receiver
-#     and the Schmitt on REWARD_IN_RAW, with the worst-case dark and lit levels from
+#     and the filter's R218 on REWARD_IN_RAW (fix round 1: R218/C214 then feed the Schmitt), with the worst-case dark and lit levels from
 #     hardware/gen/fiber_links.py; negative control 22k, whose dark leakage reads as a command;
 #   * series R plus clamp at every BNC net, a clamp in the wrong role, every BNC centre is a panel
 #     net, and the panel checks seeing a broken panel -> REASON: no conductor leaves the box at a
@@ -1113,14 +1113,18 @@ def test_a_second_gnd_chassis_bond_is_seen(tmp_path):
 #     with the removed-resistor control. Their clamp is a TPD2E1B06 array, which
 #     has_clamp_diode() does not model; tests/test_supervisor_sheet.py counts those arrays.
 #     And no link net may reach a connector (with its control), and no coax remains.
-LINK_NETS = ("REWARD_IN_RAW", "WIT_LED_A", "WIT_LED_K", "WIT_TX_ON", "STAT_LED_A", "STAT_LED_K",
+LINK_NETS = ("REWARD_IN_RAW", "REWARD_IN_FILT", "WIT_LED_A", "WIT_LED_K", "WIT_TX_ON", "STAT_LED_A", "STAT_LED_K",
              "STAT_TX_ON")
 
 
 def assert_reward_receiver(n):
     on = n.components_on_net("REWARD_IN_RAW")
-    want = sorted([link_ref("reward_rx_u"), link_ref("input_pullup_r"), link_ref("link_schmitt_u")])
+    want = sorted([link_ref("reward_rx_u"), link_ref("input_pullup_r"), link_ref("reward_filter_r")])
     assert on == want, on
+    # The lit-width filter (fix round 1, I-2): R218 to REWARD_IN_FILT, C214 to GND, then U205.
+    filt = n.components_on_net("REWARD_IN_FILT")
+    assert filt == sorted([link_ref("reward_filter_r"), link_ref("reward_filter_c"),
+                           link_ref("link_schmitt_u")]), filt
     r19 = link_ref("input_pullup_r")
     value = n.value_of(r19)
     assert value.endswith(" 1%"), f"pull-up is {value!r}"

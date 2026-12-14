@@ -60,6 +60,21 @@ RDS_ON_HOT = 0.032 * 1.5                 # [AOS] at 4.5 V, x1.5 for a hot die
 R19, R19_TOL = 2200.0, 0.01              # the reward receiver's pull-up
 HC14_VT_PLUS_MAX, HC14_VT_MINUS_MIN = 3.15, 0.9   # [TI14] at 4.5 V
 HCT14_VT_MINUS_MIN = 0.5                 # TI SCLS225G, the 74HCT14 the input used before
+# [TI14] Sec.6.5 rows at VCC 4.5 V and 6 V; between them a straight line in VCC (the table gives
+# no other point; every threshold here is linear in VCC to within the table's own rounding).
+HC14_VT = {"VT+": {4.5: (1.7, 3.15), 6.0: (2.1, 4.2)}, "VT-": {4.5: (0.9, 2.2), 6.0: (1.2, 3.0)}}
+HC14_IIN_MAX = 1e-6                      # A, input leakage, 6 V row [TI14]
+
+# ---- the lit-width filter (fix round 1, review I-2, ruling R-L94): R218 / C214
+R_FLT, R_FLT_TOL = 10e3, 0.01            # Panasonic ERJ-3EKF1002V
+C_FLT, C_FLT_TOL = 10e-9, 0.05           # Murata GCM1885C1H103JA16D, C0G: no bias or ageing loss
+GLITCH_TEST = 50e-6                      # the controller's negative control: must not queue
+MONOSTABLE_MIN = 10e-6                   # U16 (22k, 1 nF): any input pulse longer than this counts
+
+# ---- POR (the sequencer's R54 100k 1 % x C60 1 uF 10 %, into U30, SN74HCT14) -- fix round 1, I-3
+POR_R, POR_R_TOL = 100e3, 0.01
+POR_C, POR_C_TOL = 1e-6, 0.10
+HCT14_VT_PLUS = {4.5: (1.2, 1.9), 5.5: (1.4, 2.1)}   # TI SCLS225G Sec.6.5
 
 # ---- the cable, ASSUMED [568]
 FIBER_DB_PER_KM = 3.5
@@ -147,6 +162,106 @@ def uart_bit_fraction() -> float:
     return T_LINK_ASSUMED_MAX / (1.0 / BAUD)
 
 
+def hc14_threshold(edge: str, vcc: float) -> tuple[float, float]:
+    """(min, max) of the 74HC14's VT+ or VT- at `vcc`, linear between [TI14]'s 4.5 V and 6 V rows."""
+    lo, hi = HC14_VT[edge][4.5], HC14_VT[edge][6.0]
+    f = (vcc - 4.5) / 1.5
+    return lo[0] + f * (hi[0] - lo[0]), lo[1] + f * (hi[1] - lo[1])
+
+
+def filter_dark_volts(v5: float, leak: float = IOH_MAX) -> float:
+    """REWARD_IN_FILT with the fiber dark: +5V less the receiver's leakage through R19 (high) and
+    the 74HC14's input leakage through R218 (high)."""
+    return v5 - leak * R19 * (1 + R19_TOL) - HC14_IIN_MAX * R_FLT * (1 + R_FLT_TOL)
+
+
+def filter_rejects_below() -> float:
+    """The shortest lit interval that can reach U205 at ANY corner: C214 falls from the lowest
+    dark level toward 0 V through the smallest tau and must pass the highest VT-. Anything lit for
+    less is rejected everywhere."""
+    tau = R_FLT * (1 - R_FLT_TOL) * C_FLT * (1 - C_FLT_TOL)
+    return min(tau * math.log(filter_dark_volts(v5) / hc14_threshold("VT-", v5)[1])
+               for v5 in (V5_MIN, V5_MAX))
+
+
+def filter_detects_within() -> float:
+    """The longest a lit interval takes to reach U205 at ANY corner: from the highest dark level
+    (no leakage) toward VOL max through the largest tau, to the lowest VT-."""
+    tau = R_FLT * (1 + R_FLT_TOL) * C_FLT * (1 + C_FLT_TOL)
+    worst = 0.0
+    for v5 in (V5_MIN, V5_MAX):
+        v0 = filter_dark_volts(v5, leak=0.0) + 2 * HC14_IIN_MAX * R_FLT * (1 + R_FLT_TOL)
+        vt = hc14_threshold("VT-", v5)[0]
+        worst = max(worst, tau * math.log((v0 - VOL_MAX) / (vt - VOL_MAX)))
+    return worst
+
+
+def filter_releases_within() -> float:
+    """The longest C214 takes, after the light ends, to climb back past VT+ max through R19 + R218,
+    from 0 V toward the lowest dark level."""
+    tau = (R19 * (1 + R19_TOL) + R_FLT * (1 + R_FLT_TOL)) * C_FLT * (1 + C_FLT_TOL)
+    worst = 0.0
+    for v5 in (V5_MIN, V5_MAX):
+        vf = filter_dark_volts(v5)
+        worst = max(worst, tau * math.log(vf / (vf - hc14_threshold("VT+", v5)[1])))
+    return worst
+
+
+def lit_pulse_reaches_schmitt(width: float, r: float = R_FLT, c: float = C_FLT) -> bool:
+    """Timed model of one lit pulse at the WORST corner for rejection (smallest tau, lowest dark
+    level, highest VT-): True if C214 crosses VT- before the light ends, i.e. U205 switches and U16
+    sees an edge -- a queued dose. r = 0 is the board without the filter (the receiver alone,
+    ~0.1 us, and U16's 10 us)."""
+    if r == 0:
+        return width > MONOSTABLE_MIN
+    tau = r * (1 - R_FLT_TOL) * c * (1 - C_FLT_TOL)
+    for v5 in (V5_MIN, V5_MAX):
+        v_end = filter_dark_volts(v5) * math.exp(-width / tau)
+        if v_end < hc14_threshold("VT-", v5)[1]:
+            return True
+    return False
+
+
+def command_detected(width: float, r: float = R_FLT, c: float = C_FLT) -> bool:
+    """Timed model of one lit command at the WORST corner for detection: True if C214 reaches the
+    lowest VT- at every corner before the light ends."""
+    tau = r * (1 + R_FLT_TOL) * c * (1 + C_FLT_TOL)
+    for v5 in (V5_MIN, V5_MAX):
+        v0 = filter_dark_volts(v5, leak=0.0) + 2 * HC14_IIN_MAX * r * (1 + R_FLT_TOL)
+        v_end = VOL_MAX + (v0 - VOL_MAX) * math.exp(-width / tau)
+        if v_end > hc14_threshold("VT-", v5)[0]:
+            return False
+    return True
+
+
+def por_window() -> tuple[float, float]:
+    """(shortest, longest) POR, seconds, from +5V stepping up: R54 x C60 charging to U30's VT+
+    (SN74HCT14, linear in VCC between the 4.5 V and 5.5 V rows). C60's X7R bias loss would only
+    shorten it; spec Sec.12 measures it."""
+    def vt(v5, i):
+        a, b = HCT14_VT_PLUS[4.5][i], HCT14_VT_PLUS[5.5][i]
+        return a + (v5 - 4.5) * (b - a)
+    lo = POR_R * (1 - POR_R_TOL) * POR_C * (1 - POR_C_TOL) * math.log(V5_MAX / (V5_MAX - vt(V5_MAX, 0)))
+    hi = POR_R * (1 + POR_R_TOL) * POR_C * (1 + POR_C_TOL) * math.log(V5_MIN / (V5_MIN - vt(V5_MIN, 1)))
+    return lo, hi
+
+
+INSTALL_PASS_DBM = PRL[0] + AGING_DB     # -22.5 dBm: the received power a new link must show
+
+
+def contract_corner_margin_db(run_m: float = 100.0, inline_matings: int = 2) -> float:
+    """What the budget leaves beyond ageing at the contract's own corner (fix round 1, I-4)."""
+    return loss_budget_db() - FIBER_DB_PER_KM * run_m / 1000 - MATING_DB * inline_matings
+
+
+def added_heat_watts(vbat: float = 8.4) -> dict[str, float]:
+    """Worst-case heat the witness link adds inside the box (fix round 1, I-4): U1 drops VBAT to
+    +5V for the LED current, R213 and the LED. VF at 100 mA typical 1.84 V (p.20) as the LED's
+    drop at the window's top."""
+    i = led_current_window()[1]
+    return {"U1": i * (vbat - V5_MIN), "R213": led_resistor_watts(), "LED": i * 1.84}
+
+
 def supply_draw_amps() -> dict[str, tuple[float, float]]:
     """{item: (typical-ish, worst) A} the links add to +5V, for spec Sec.7.4. The witness LED is
     lit while the box is armed and idle -- most of a session."""
@@ -176,3 +291,8 @@ if __name__ == "__main__":
         print(f"pull-up {name}: {a:.0f} - {b:.0f} ohm")
     print(f"R19 dark {r19_dark_volts():.3f} V, lit {r19_lit_amps() * 1e3:.2f} mA")
     print(f"UART bit fraction {uart_bit_fraction():.3f}")
+    print(f"filter: rejects < {filter_rejects_below() * 1e6:.1f} us, detects within "
+          f"{filter_detects_within() * 1e6:.0f} us, releases within {filter_releases_within() * 1e6:.0f} us")
+    a, b = por_window()
+    print(f"POR {a * 1e3:.1f}-{b * 1e3:.1f} ms; install pass {INSTALL_PASS_DBM} dBm; "
+          f"contract-corner margin {contract_corner_margin_db():.2f} dB; heat {added_heat_watts()}")

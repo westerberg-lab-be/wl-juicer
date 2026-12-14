@@ -350,6 +350,12 @@ def down_shift(sch, x, y, src_net, dst_net, fail_safe_pullup_net=None):
     4.853-5.190V with IADJ included (gen_juicer_power.py _place_sensor_rail()), inside
     +5V's range at both ends. So every range and margin in this docstring is still set by
     +5V alone, and none of them moves.
+    STEP 9o (fix round 1, review M-3): U1 is now 12.4k/4.02k at 0.1 % (gen_juicer_power.py
+    U1_TOP), so +5V is 4.788-5.184 V. The two sentences above no longer hold exactly: +5V_ABD's
+    high (5.190 V) now sits 6 mV ABOVE +5V's, and +5V's floor is 4.788 V, not 4.81 V. Both are
+    harmless here -- the high end is inside the 5.26 V every margin below was computed at, and the
+    low end moves the old encoder's 4.71 V source figure (which this sheet no longer reads, since
+    Task 9c) by 22 mV -- but read 4.81 V below as the Task 5b figure, not today's.
 
     A SECOND, SMALLER TERM THE OLD MODEL ALSO NEVER CONSIDERED, flagged rather than
     silently folded in: TI's same Section 7.5 also specifies an ADJ-pin bias current

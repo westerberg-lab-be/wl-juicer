@@ -14,8 +14,8 @@
 >
 > **For `wl-sync` in particular.**
 > - Your rev-B fiber design plans 15 kΩ to +3V3 on `RWD_WIT`. That fails the rule: the
->   receiver's dark leakage (250 µA) would make a dark fiber read LOW, "armed, idle". **Use
->   ≤ 3.94 kΩ to +3V3; 2.2 kΩ is recommended.**
+>   receiver's guaranteed dark leakage (250 µA; typically 5 µA) may make a dark fiber read LOW,
+>   "armed, idle". **Use ≤ 3.94 kΩ to +3V3; 2.2 kΩ is recommended.**
 > - Size the reward transmitter for **≥ 60 mA worst case**: 43 Ω 1 % from +5 V gives 61–89 mA.
 > - Keep `RWD_DLVR`'s LED dark through your power edges: a flash is a command, and a command
 >   made while the juicer is disarmed is delivered when it arms.

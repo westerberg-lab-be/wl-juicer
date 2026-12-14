@@ -1890,6 +1890,20 @@ calculation and [A] an assumption.
     (PR > −24 dBm).
   - ICC ≤ 6.3 mA dark and ≤ 10 mA lit, at 5.25 V.
   - It reads LOW for PR from −24.0 to −10.0 dBm, −40 to +85 °C (p.26).
+  - **It is guaranteed HIGH (dark) only below −40 dBm, 0.1 µW** (the IOH row's condition). Between
+    −40 and −24 dBm its output is not specified and may chatter [V]. Fix round 1 (review I-1)
+    corrects Part A, which put the ambient-light threshold at 4 µW: the margin is 40× smaller.
+    Review 1 estimates about −47 dBm into an open port in office light, ~7 dB under the undefined
+    band; a lamp or window in view, or a torch, can enter it [A, the review's estimate].
+  - **The cap.** The reward port wears **L-com DSTCP-RSTADPTN**, a rigid nickel-plated brass ST cap
+    on a lanyard (DigiKey 5073-DSTCP-RSTADPTN-ND, €51.84, 5 in stock, 2026-12-14). **No maker
+    publishes an 820 nm opacity for any ST cap found** (L-com, Essentra); a solid metal cap is
+    opaque by its material [A]. The transmitter ports take Essentra EFA02-43-002 (black PVC, €2.72)
+    for dust only. **Broadcom's shipped protective plug is not a cap:** AV02-0176EN's handling notes
+    say it is "not meant to remain on the part". Spec §12's ambient-light row tests the cap with a
+    torch.
+  - **Handling (p.6) [V].** Keep the protective plug on while soldering; no acetone, MEK or
+    halogenated cleaners. These go on the PCBWay notes (review M-8).
   - The specification holds for fiber with a core ≤ 100 µm and NA ≤ 0.35 [V].
   - Bypass: 100 nF from pin 2 to pin 3, leads ≤ 20 mm (p.26) [V].
 - **Sense.** LIT pulls DATA LOW; DARK leaves DATA to its pull-up, HIGH. The first item after a
@@ -1901,6 +1915,22 @@ calculation and [A] an assumption.
 - **Mechanical.** Threaded ST: a 3/8-32 UNEF-2A thread through a wall of at most 2.8 mm, with the
   HFBR-4411Z hex nut (12.70 mm, 1.65 mm thick) and washer (14.27 mm outside, 0.46 mm thick); p.11 [V]. The
   HQ011EMS's wall is 2.5 mm (`enclosure.json`, provisional), inside the 2.8 mm (p.4).
+  - **An equivalent nut (review M-4; ruling R-L94).** The ruling asked for a single 3/8-32 UNEF-2B
+    nut ≤ 1.65 mm thick in place of the kit. **None was found in a published drawing** [V, makers'
+    drawings, 2026-12-14]:
+
+    | Nut | Thickness | Price, stock (DigiKey BE) |
+    |---|---|---|
+    | C&K 472706201 (the reviewer's candidate) | 0.090 in, **2.29 mm** (C&K catalogue p. L-22; 12.37 mm flats) | €0.75, 2195 |
+    | CTS 45T3 "thin" | 0.092 ± 0.009 in, 2.34 mm | €0.39, 2140 |
+    | Keystone 1456 | 0.093 in, 2.36 mm | €0.36 |
+    | Essentra 0437532HJNB (nylon) | 0.125 in, 3.18 mm | — |
+
+    With a 2.29 mm nut and no washer the wall must be ≤ 4.91 − 2.29 = 2.62 mm; the HQ011EMS's
+    2.5 mm is provisional at ±0.3 mm, so that is not robust. A 2.0 mm spot-face at each port would
+    fit the nut and the washer (2.0 + 0.46 + 2.29 = 4.75 mm). **The kit stays on the BOM** (Farnell
+    2401094, €104.66, the cheaper source); the spot-face is the owner's option, reported as a
+    question.
   - The footprint is 2 × 4 pins on 2.54 mm, holes ≥ 1.02 mm [V].
   - Land: `wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded` (`gen_wl_juicer_footprints.py`), mirrored from
     the datasheet's bottom view.
@@ -1915,26 +1945,47 @@ calculation and [A] an assumption.
 - **LED current.** Each LED is fed from +5V through **43 Ω 1 % 1 W, YAGEO RC2512FK-0743RL**, switched
   on the low side by an **AOS AO3400A**.
   - The AO3400A's RDS(on) is < 32 mΩ at VGS 4.5 V and < 48 mΩ at 2.5 V; VGS(th) is 0.65–1.45 V.
+  - **Alpha & Omega's AO3400A only, NO SUBSTITUTION** (fix round 1, review I-6). Other makers sell
+    parts under the same name (DigiKey lists GOODWORK, UMW and EVVO), with their own limits. A
+    shorted Q201 holds the witness lit, "armed, idle", and masks doses and faults.
   - The current is **62.1–87.0 mA**: inside the 60–100 mA the launched-power rows span, and under the
     100 mA absolute maximum. The resistor dissipates at most 0.33 W.
   - The 1 % tolerance is load-bearing: at 5 % the floor falls to 59.7 mA.
 - **The optical budget on 50/125 µm.** The weakest new LED (−19.8 dBm), less 1.5 dB for ageing, has
   **2.7 dB** to the receiver's −24 dBm floor. The brightest (−10.8 dBm) stays **0.8 dB** under the
   −10 dBm ceiling at zero loss, so no attenuator is needed at any length.
-  - At 3.5 dB/km and 0.75 dB a mated pair [A, ANSI/TIA-568 limits], that is about 770 m with no
-    inline mating, 557 m with one and 343 m with two.
-  - **The contract asks for ≤ 100 m and ≤ 2 inline matings,** leaving most of the budget for a dirty
-    ferrule or a tight bend.
+  - At 3.5 dB/km and 0.75 dB a mated pair [A, ANSI/TIA-568 limits], **the contract corner
+    (≤ 100 m, ≤ 2 inline matings) leaves 0.85 dB beyond ageing** (`contract_corner_margin_db`). That
+    margin, not a maximum length, is what the draft publishes (fix round 1, review I-4; the Part A
+    "343 m" spent the whole margin).
+  - **Install pass: ≥ −22.5 dBm received**, the −24 dBm floor plus the 1.5 dB ageing allowance
+    (`INSTALL_PASS_DBM`). The 1.5 dB has no published current, temperature or hours, so spec §12
+    measures the witness LED hot and after burn-in.
   - **On 62.5/125 µm (OM1) a short link can overdrive the receiver by up to 3.0 dB,** and 200 µm PCS
     by up to 10.5 dB. 200 µm PCS is also outside the receiver's stated fiber range.
 - **The reward receiver's pull-up.** `R19` is **2.2 kΩ 1 %, Panasonic ERJ-3EKF2201V**, to +5V.
   - Dark: REWARD_IN_RAW ≥ 4.788 − 250 µA × 2.222 kΩ = **4.23 V**, 1.08 V over the 74HC14's VT+ max of
-    3.15 V.
+    3.15 V. (The filter's R218 adds at most 1 µA × 10 kΩ = 10 mV of the HC14's input leakage.)
   - Lit: the receiver sinks ≤ 2.38 mA, inside the 8 mA at which VOL ≤ 0.5 V is stated, and 0.5 V is
     0.4 V under VT− min 0.9 V.
+- **The lit-width filter (fix round 1, review I-2; ruling R-L94).** `R218` **10 kΩ 1 %** (Panasonic
+  ERJ-3EKF1002V, already the board's 10k) from REWARD_IN_RAW to REWARD_IN_FILT, and `C214` **10 nF
+  C0G 5 %** (Murata GCM1885C1H103JA16D, DigiKey 490-GCM1885C1H103JA16DCT-ND, €0.18, 13 278 in stock)
+  to GND. `U205` unit 1 reads REWARD_IN_FILT.
+  - **Rejects** any lit interval under **54.9 µs** at every corner (τ −1 %/−5 %; the dark level at
+    4.788 V less the full leakage; VT− at its maximum, interpolated in VCC from SCHS129G); about
+    85 µs typically. A 50 µs flash is rejected.
+  - **Detects** a 1 ms command at every corner within **238 µs** (4.2× margin); **releases** within
+    0.21 ms.
+  - Without the filter, the receiver's ~0.1 µs answer and U16's ~10 µs monostable make any flash
+    over ~10 µs a dose (the negative control in `tests/test_fiber_links.py`).
+  - **Why not 15 kΩ:** ERJ-3EKF1502V had none in stock, and no 15 nF C0G 0603 was found at DigiKey;
+    10k/10n meets the 50 µs requirement with ~10 % margin at the worst corner.
+  - C0G is NO SUBSTITUTION: an X7R part's bias and ageing loss would shorten τ.
+  - Not a POR hold: it filters at every moment.
 - **The Schmitt is a 74HC14, TI CD74HC14M96** (`U205`), not an HCT14. The HCT14's VT− min is 0.5 V,
   level with the receiver's VOL max, so a lit fiber might not read LOW.
-  - Its unit 1 inverts REWARD_IN_RAW into REWARD_IN. Unit 2 inverts WITNESS_OUT into WIT_TX_ON, the
+  - Its unit 1 inverts REWARD_IN_FILT into REWARD_IN. Unit 2 inverts WITNESS_OUT into WIT_TX_ON, the
     witness LED switch's gate. Units 3–6 are tied off.
   - The old input Schmitt `U7` unit 1 is now spare.
 - **Gate pull-downs.** `R214` and `R216` are 100 kΩ to GND, so an unpowered or unseated driver
@@ -1945,8 +1996,10 @@ calculation and [A] an assumption.
   - R ≤ (V_pu,min − V_IH − 0.15 V) / 250 µA, so that a dark receiver still reads HIGH;
   - R ≥ V_pu,max / 8 mA, so that a lit one reaches VOL.
   - **To 3.3 V into an LVC541: 433 Ω to 3.94 kΩ** (3.3 kΩ leaves 2.31 V). To 5 V: 656 Ω to 10.4 kΩ, for an input whose V_IH is 2.0 V.
-  - wl-sync's planned 15 kΩ and wl-touchtrain's 10 kΩ to 3.3 V both fail it: **a dark fiber would read
-    LOW** (`tests/test_fiber_links.py`).
+  - wl-sync's planned 15 kΩ and wl-touchtrain's 10 kΩ to 3.3 V both fail it: **a dark fiber may read
+    LOW at the guaranteed leakage** (typical leakage is 5 µA; `tests/test_fiber_links.py`).
+  - The rule holds only with the receiver's VCC at 4.75–5.25 V, and with the far end's own input and
+    clamp leakage added to the 250 µA (review M-1).
 - **Timing.** At the assumed 1 µs and a 300 m run, any edge moves by < 0.3 % of the 1 ms command, the
   35 ms config ceiling or the 46 ms witness LOW.
   - At 115200 baud, 8N1, the assumed 1 µs is 0.115 of an 8.68 µs bit; the typical 26 ns is 0.003. A
@@ -1964,8 +2017,15 @@ Each figure is the typical-to-worst range, drawn from +5V.
 | Status LED | ~1 % of 62–87 mA | Lit only on space bits; a line about every 50 ms to 1000 ms |
 
 - **What came off:** U9's LED (~8 mA while armed), U6's (~1 mA) and the ISO7710's box side (~1–2 mA).
-- **Net: about +60 to +90 mA while armed.** Against spec §7.4's 300 mA average and 2 × 7.2 V × 2.2 Ah
-  packs, the runtime falls by roughly 8–10 %. The figure is to be measured (spec §12).
+- **Net: about +60 to +90 mA while armed.** Against spec §7.4's basis (0.93 A average; 2 × 6.6 Ah
+  packs, 80–90 % usable) the runtime falls by about 6–9 %, from 11.4–12.8 h to about 10.4–12.0 h.
+  The figure is to be measured (spec §12). (Fix round 1, review M-5: the Part A text used an older
+  300 mA, 2.2 Ah basis.)
+- **Heat (fix round 1, review I-4).** At VBAT 8.4 V: U1's extra drop ~0.31 W, R213 ~0.33 W, the
+  witness LED ~0.16 W, about **0.8 W** in all (`fiber_links.added_heat_watts`). The LED junction
+  sits about 78 K above the interior at θJA 490 K/W (AV02-0176EN, 2023 revision, as review 1 read
+  it; the 2025 copy read here gives no θJA). Its rated ambient is −40 to +85 °C at IF dc ≤ 100 mA.
+  Part B gives the anode pins (2, 6, 7) copper for heat spreading.
 
 ### 19.4 Sourcing (read-only lookups, 2026-12-14; DigiKey BE and Farnell BE) [V]
 
@@ -1980,16 +2040,17 @@ Each figure is the typical-to-worst range, drawn from +5V.
 | ERA-3AEB1242V | P12.4KDBCT-ND | — | **55 weeks when out of stock** | — |
 | ERA-3AEB4021V | P4.02KDBCT-ND | — | — | — |
 | CD74HC14M96 | 296-9179-1-ND | — | — | — |
+| GCM1885C1H103JA16D (C214, fix round 1) | 490-GCM1885C1H103JA16DCT-ND, 13 278 in stock | — | — | €0.18 at 1 |
+| L-com DSTCP-RSTADPTN (reward port cap) | 5073-DSTCP-RSTADPTN-ND, 5 in stock | — | — | €51.84 |
+| Essentra EFA02-43-002 (× 2) | EFA02-43-002-ND, 284 in stock | — | — | €2.72 |
 
-- **The kit costs €126.62, and a build uses three nuts.** Whether an equivalent 3/8-32 UNEF nut
-  (12.7 mm, ≤ 1.65 mm thick) will do is the owner's question.
+- **The kit costs €126.62 (DigiKey) or €104.66 (Farnell), and a build uses three nuts.** No
+  equivalent ≤ 1.65 mm thick was found (§19.1); the BOM buys the kit from Farnell.
 - **HFBR-4120Z is Broadcom's own ST port plug**, 500 a pack (AV02-0176EN, "Port Cap Hardware"). It
   would be the natural dust cap, but DigiKey lists it at an MOQ of 12 500 with none in stock
   (516-2595-ND, €0.29 each, 2026-12-14). It is not an option for five boards.
-- **All three HFBR parts, the two 0.1 % divider resistors and the 43 Ω parts are marked NO
-  SUBSTITUTION in the PCBWay upload** (`gen_juicer_bom.py`).
+- **All three HFBR parts, the two 0.1 % divider resistors, the 43 Ω parts, the AO3400A and C214
+  are marked NO SUBSTITUTION in the PCBWay upload** (`gen_juicer_bom.py`).
 - **Not chosen yet:**
-  - the opaque dust caps (candidates: Essentra EFA02-43-002 and L-com DSTCP-ST; opacity at 820 nm
-    unverified);
   - the fiber cables;
   - the insulated mount.

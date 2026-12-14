@@ -238,11 +238,15 @@ status:
     Part B's. ERC 0; DRC 0 rule errors and 0 parity.
     Not routed, nothing ordered, nothing built.
   next: >-
-    Step 9o Part B places the ST ports on the panel wall, decides CHASSIS's bond, and
-    re-freezes; the peers review docs/fiber-interface-draft.md and the owner signs or
-    returns docs/fiber-welfare-review.md. The plate and bracket are quoted, and the owner measures his box (floorplan.md Sec.1.1); a changed figure goes into
-    hardware/juicer/enclosure.json and gen_juicer_pcb.py --apply-box moves the panel row, notches
-    and holes and redraws the plate. He reviews and adjusts the frozen placement in KiCad and takes it in with
+    Step 9o Part A fix round 1 (the lit-width filter R218/C214, the metal cap on the reward
+    port, the AO3400A locked) awaits a scoped re-review; then the owner's decisions and the
+    welfare review, then the draft to the peers. Step 9o Part B places the ST ports on the
+    panel wall, fits CHASSIS's required bond, rewrites enclosure.json for the ST seat and
+    re-enables --apply-box and --refreeze, which refuse until then. The peers review
+    docs/fiber-interface-draft.md and the owner signs or returns docs/fiber-welfare-review.md.
+    The plate and bracket are quoted, and the owner measures his box (floorplan.md Sec.1.1);
+    after Part B a changed figure goes into hardware/juicer/enclosure.json and --apply-box
+    moves the panel row and holes and redraws the plate. He reviews and adjusts the frozen placement in KiCad and takes it in with
     --freeze-from-board, before routing. Then routing (Task 12 Step 4, the owner's), the
     routed-board checks (Steps 5-6), then the PCBWay quote and order,
     with any substitute or unworkable lead time PCBWay proposes, R10's among them, going back

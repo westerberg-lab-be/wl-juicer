@@ -105,8 +105,12 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 >   still reads as a fault.
 > - **What no longer applies:** "How the LOW is made", `U9`, `NT2`, `J5`, the braid, and the
 >   10–47 kΩ / 10–18 kΩ pull-up ranges below.
-> - **The far end's pull-up** is now set by the receiver's 250 µA dark leakage: ≤ 3.94 kΩ to
->   3.3 V, or ≤ 10.4 kΩ to 5 V (`docs/fiber-interface-draft.md` §2.2).
+> - **The far end's pull-up** is now set by the receiver's guaranteed 250 µA dark leakage
+>   (typically 5 µA): ≤ 3.94 kΩ to 3.3 V, or ≤ 10.4 kΩ to 5 V for an input with V_IH 2.0 V
+>   (`docs/fiber-interface-draft.md` §2.2).
+> - **Ready and queue empty (fix round 1, review M-10):** a lit interval longer than **55 ms**
+>   means armed with no dose queued. The lit gaps between queued doses (49.6–51.1 ms) never pass
+>   it; configuration pulses (20 ms) never do (`docs/fiber-interface-draft.md` §6, §9).
 > - **Contract:** `docs/fiber-interface-draft.md` (DRAFT). **Parts:** `hardware/part-selection.md`
 >   §19.
 
@@ -865,8 +869,15 @@ truthful about timing rather than about intent.
 > optocoupler argument below are kept as the record.
 >
 > - **The chain is now** `U204` HFBR-2412TZ (pin 6 DATA, open collector) → `REWARD_IN_RAW`,
->   pulled up by `R19` (**2.2 kΩ 1 %** to +5V, was 100 kΩ) → `U205` unit 1 (**74HC14**, was
->   `U7`'s HCT14) → `REWARD_IN`.
+>   pulled up by `R19` (**2.2 kΩ 1 %** to +5V, was 100 kΩ) → **`R218` 10 kΩ 1 % → `REWARD_IN_FILT`,
+>   `C214` 10 nF C0G to GND** (fix round 1) → `U205` unit 1 (**74HC14**, was `U7`'s HCT14) →
+>   `REWARD_IN`.
+> - **The lit-width filter (fix round 1, review I-2; ruling R-L94).** A lit interval shorter than
+>   **54.9 µs at every corner** (about 85 µs typically) never reaches `U205`, and so never reaches
+>   `U16`'s monostable, which counts any input over about 10 µs. A **1 ms command** passes at every
+>   corner **within 238 µs**; the input releases within 0.21 ms. The added delay (55–238 µs) is
+>   inside the witness's ±1 ms budget. It is not a POR hold: it filters at every moment, not only
+>   at power-up. Timed model: `fiber_links.lit_pulse_reaches_schmitt`.
 > - **Lit pulls DATA LOW, so `REWARD_IN` goes HIGH: lit is a command.** Dark, a cut fiber or an
 >   unpowered sender is no command.
 > - **Thresholds.** Dark gives ≥ 4.23 V against VT+ max 3.15 V. Lit gives ≤ 0.5 V against VT− min
@@ -875,11 +886,14 @@ truthful about timing rather than about intent.
 >   stays inside the receiver's 4.75–5.25 V: it is now 4.788–5.184 V.
 > - **Retired:** `J4`, `FB1`, `R17`, `R18`, `D4`, `TVS1`, `NT1`, `U6`.
 > - **What the fiber adds.**
->   - Ambient light into an open port is a command. Every empty port and loose fiber end must be
->     capped.
+>   - **Ambient light.** The receiver is guaranteed dark (DATA HIGH) only below **0.1 µW
+>     (−40 dBm)**, and guaranteed lit only above 4 µW (−24 dBm). Between, its output is not
+>     specified. Light of milliseconds into an open port can be a command. The reward port wears a
+>     metal cap (L-com DSTCP-RSTADPTN) whenever it is empty; design-review BL-40.
 >   - The receiver's power-up behaviour is unpublished: a §12 row.
->   - **The ≥ 5 ms command gap (§3.1) rested on `U6`'s ~2 ms turn-off.** The receiver turns off in
->     about 0.1 µs, so the reason is gone. The figure is unchanged pending the owner (open
+>   - **The ≥ 5 ms command gap (§3.1) rested on `U6`'s ~2 ms turn-off** into 100 kΩ (its turn-on
+>     was about 2 µs). The receiver turns off in about 0.1 µs and the filter releases within
+>     0.21 ms, so the reason is gone. The figure is unchanged pending the owner (open
 >     question).
 > - **Arithmetic:** `hardware/gen/fiber_links.py`.
 
@@ -3046,15 +3060,20 @@ the cables and the fluid.
 >   - the booth-wall union in case A;
 >   - the motor bond.
 > - **New: the box's mount is insulated** (owner, 2026-12-14). It stands on nylon standoffs or a
->   plastic bracket. An install check reads **open circuit from the enclosure to earth**. Only
->   then is the box the floating, single-reference object this section describes.
-> - **New, open: `CHASSIS` has no conductor to the enclosure.** The BNC shells were its only one.
->   `H1`–`H6` are unplated with no net, so `R13`/`C22` now bond `GND` to a net that reaches the
->   enclosure only through the feedthroughs' capacitance.
->   - Options: a plated, bonded mounting hole on `CHASSIS` through its standoff and the plate; or a
->     lug from a `CHASSIS` pad to a wall screw.
->   - Or the owner may decide that the board's reference to the box is only the feedthroughs.
->   - This is Part B's and the owner's (design-review BL-39).
+>   plastic bracket.
+> - **The install check (fix round 1, review I-5).** The filled juice line joins the enclosure,
+>   through its bonded union, to the booth's bonded wall union: a few MΩ (§8.1). So the check is
+>   made **with the line dry or the box's union disconnected, and no animal present**:
+>   - **test voltage:** a DMM's resistance range, or an insulation tester at 50–100 V; never 500 V
+>     or more, which would run along any wet line to the spout;
+>   - **pass:** > 100 MΩ from the enclosure to the booth's earth;
+>   - **control:** with the line filled, the same meter shows the column's few MΩ.
+>   Only then is the box the floating, single-reference object this section describes.
+> - **Required: a conductor from `CHASSIS` to the enclosure** (design-review BL-39). The BNC shells
+>   were its only one. `H1`–`H6` are unplated with no net, so `R13`/`C22` would otherwise bond
+>   `GND` to a net that reaches the enclosure only through the feedthroughs' capacitance. Part B
+>   fits a plated, bonded mounting hole on `CHASSIS` through its standoff and the plate, or a lug
+>   from a `CHASSIS` pad to a wall screw.
 > - **New: light.** The witness transmitter is lit while the box is armed and idle. At 820 nm,
 >   near-infrared, a directly viewed open fiber end can look faintly red. With the box outside the
 >   booth (case A) and every fiber terminated in its receiver, no light enters the booth. **An
@@ -3490,7 +3509,15 @@ checklist (§11.3): watch the line while priming, and check both buttons when th
 >
 > - **Removed:** `U9`'s LED (~8 mA while armed) and the ISO7710.
 > - **Net: about +60 to +90 mA while armed,** roughly +7–10 % on the 0.93 A average. Runtime falls by
->   about 8–10 %, to about 10.5–11.7 h at 6.6 Ah. Measured by §12's runtime row.
+>   about 6–9 % on this section's own basis (2 × 6.6 Ah, 80–90 % usable, 0.93 A): from 11.4–12.8 h
+>   to about 10.4–12.0 h. Measured by §12's runtime row. (Fix round 1, M-5: part-selection §19.3
+>   had used an older 300 mA basis.)
+> - **Heat (fix round 1, review I-4).** At VBAT 8.4 V the links add about **0.8 W** inside the box:
+>   U1's extra drop ~0.31 W, R213 ~0.33 W, the witness LED ~0.16 W. The LED's junction is then
+>   about 78 K above the interior (θJA 490 K/W, AV02-0176EN's 2023 revision); its rating is
+>   TA −40 to +85 °C at IF ≤ 100 mA, which the box's interior stays inside. Its ageing at that
+>   duty is not published, so §12 measures launch power hot and after burn-in. Part B gives the
+>   anode pins copper for heat spreading (floorplan).
 > - **The owner chose case A** (outside the booth, at the passthrough) on 2026-12-14. Case B stays
 >   the design's harder case.
 
@@ -3686,7 +3713,9 @@ Parker line is gone, and §12 measures lid-to-base resistance (design-review BL-
 >   required.
 > - **The box's own mount is insulated** (§7.2). So the enclosure is not earthed through its
 >   mounting. Charge drained at the union goes to the enclosure and from there to the box's
->   1 MΩ reference, not to the room.
+>   1 MΩ reference **once the `CHASSIS` conductor (BL-39) is fitted**; until then it reaches
+>   `GND` only through the feedthroughs' capacitance. It goes not to the room: the insulated
+>   mount removes any second earth path (fix round 1, review I-5).
 > - **Whether the enclosure should also be bonded to the booth shield** (a single, deliberate
 >   bond) is an open question for the owner. It trades the floating box against a defined
 >   potential at the union.
@@ -3865,13 +3894,15 @@ contract, not a software artifact, and belongs in an interface note." Then `wl-c
 > | Fiber link check (Step 9o) | Negative control |
 > |---|---|
 > | **Reward link:** from a bench HFBR-1414TZ at 60 mA through 2 m of 50/125 µm, a 1 ms lit pulse gives exactly one dose; 20 pulses 5 ms apart queue 15 (the guard), and `ovf` counts the rest | the same pulses with the fiber pulled: no dose, nothing queued |
-> | **Reward link, optical floor:** with an inline attenuator, reduce the received power until a 1 ms command fails; record the margin above it at the installed length | at −40 dBm (dark) no command, 100 power cycles |
-> | **Receiver power-up (unpublished in AV02-0176EN):** cycle the box's power 100 times, reward port capped; no dose is queued or delivered at the next ARM | the same with the far LED deliberately flashed 1 ms after power-up: one dose at ARM (shows the row can see it) |
-> | **Ambient light:** reward port uncapped under the lab's lighting, then a torch into it, 10 s each; nothing queued | the same with the chosen cap fitted, checked for 820 nm opacity |
+> | **Reward link, optical floor:** with an inline attenuator, reduce the received power until a 1 ms command fails; record the margin above it at the installed length | below −40 dBm (guaranteed dark) no command, 100 power cycles |
+> | **Receiver power-up (unpublished in AV02-0176EN):** cycle the box's power 100 times, reward port capped; no dose is queued or delivered at the next ARM. **Fix round 1 (review I-3):** measure POR's width on the same captures (calculated about 27–58 ms) | **positive control:** a 1 ms flash **≥ 200 ms after +5V reaches 4.75 V** gives exactly one dose at ARM (shows the row can see a queued dose). **And:** a 1 ms flash ~5 ms after +5V reaches 4.75 V, inside POR, gives none (shows POR clears the queue) |
+> | **Lit-width filter (fix round 1, review I-2):** a 50 µs lit pulse from the bench transmitter, 100 times while armed: nothing queued, no dose | a 1 ms lit pulse: exactly one dose each time. Record REWARD_IN's delay from the light (55–238 µs by the model) |
+> | **Ambient light (fix round 1, review I-1):** a torch held at the reward port **with its metal cap fitted**, and the lab's lighting, 10 s each, while disarmed and then armed: nothing queued | the same with the cap off, and at the open far end of a reward fiber still plugged into the box: **record** what queues (shows what the cap guards against). A result of nothing there does not show the cap is needed or not; the receiver's −40 to −24 dBm band is unspecified |
 > | **Witness link:** at the far receiver with its chosen pull-up, the states of §2.2 (idle, a dose, `T_fault`, a configuration frame) read as at the box, within 1 µs | the box off and the fiber pulled: the far input reads HIGH (fault), never LOW |
 > | **Status link:** 1000 lines at 115200 8N1 through the PC receiver with no framing error; resync after a power cycle within one line | the receiver's pull-up removed: the adapter reads a continuous break (shows that the pull-up is load-bearing) |
-> | **Insulated mount:** enclosure to earth reads open (> 100 MΩ at 500 V) as installed | a deliberate bond wire: reads closed |
-> | **Lengths:** received power at each link's installed length within the receiver's −24 to −10 dBm | — |
+> | **Insulated mount (fix round 1, review I-5):** **with the juice line dry, or the box's union disconnected, and no animal present**, enclosure to the booth's earth reads > 100 MΩ, on a DMM's resistance range or an insulation tester at 50–100 V (never ≥ 500 V: on a wet line it would run along the juice to the spout) | a deliberate bond wire: reads closed. And, still with no animal present, the line filled: the column's few MΩ (shows the meter sees the juice path) |
+> | **Lengths (fix round 1, review I-4):** received power at each link's installed length **≥ −22.5 dBm** (the −24 dBm floor plus the 1.5 dB ageing allowance) and ≤ −10 dBm | the same with an extra 3 dB attenuator: below −22.5 dBm, fails (shows the criterion bites) |
+> | **Witness transmitter, hot and aged (fix round 1, review I-4):** launched power out of 1 m of 50/125 µm at the thermal row's hot soak and at lab ambient, then again after a 500 h lit burn-in (or each quarter in service); ≥ −19.8 dBm (p.21's minimum at 60 mA) | the meter on a known source at the same set-up (shows the meter's reading is the LED's) |
 > | **Draw:** +5V current armed-idle with and without the witness fiber; ≤ 100 mA added | — |
 
 `wl-shook`'s first lesson is that a check which cannot fail is the default rather than the
@@ -4006,6 +4037,15 @@ centre pin) and the 112487's did not (design-review BL-31). The 112487's land is
 >   gone.
 > - **Each peer's own fiber parts are theirs:** a transmitter and a receiver at wl-sync, a
 >   receiver at the PC.
+> - **Fix round 1 (review 1; ruling R-L94), for the owner to accept: +€57.55, to €754.16 priced.**
+>   - The lit-width filter: `R218` 10 kΩ (+€0.09) and `C214` 10 nF C0G (+€0.18).
+>   - The caps, now chosen: L-com DSTCP-RSTADPTN, metal, on the reward port (+€51.84) and two
+>     Essentra EFA02-43-002 on the transmitter ports (+€5.44).
+>   - **The nut kit stays.** The ruling asked for a single 3/8-32 UNEF-2B nut ≤ 1.65 mm thick in its
+>     place. The reviewer's candidate, C&K 472706201, is 2.29 mm thick by C&K's drawing, and no
+>     thinner one was found (part-selection §19.1). Bought from Farnell (2401094, €104.66), as the BOM
+>     now says, the total is €732.20. If the owner accepts a 2.0 mm spot-face at the three ports, three
+>     €0.75 nuts replace the kit: about €629.79.
 
 The stated budget is "no more than a few hundred euros". Estimated by class, not quoted:
 
@@ -4151,10 +4191,16 @@ works for juice or for water but not reliably for both.
     pulse-width distortion; 1 µs is assumed.
   - **No light level has been measured** at any length.
   - **The response to ambient light at an open port is unmeasured.**
-  - **The dust caps' opacity at 820 nm is unknown.**
-  - **`CHASSIS` has no conductor to the enclosure** (§7.2). The EMC effect of a board referenced
-    to its box only through the feedthroughs is unknown.
-  - **The draw added by the witness LED is calculated, not measured.**
+  - **The dust caps' opacity at 820 nm is unpublished.** The reward port's cap is solid metal,
+    opaque by its material; §12's ambient-light row tests it with a torch.
+  - **`CHASSIS` needs a conductor to the enclosure** (§7.2, design-review BL-39): Part B fits it.
+  - **The draw added by the witness LED is calculated, not measured.** So are the ~0.8 W it adds
+    to the box's heat (§7.4) and the LED's junction temperature (about 78 K over the interior).
+    Its ageing at that duty is unpublished; §12 measures it hot and after burn-in.
+  - **POR's width (about 27–58 ms) is calculated** from R54 × C60 and the HCT14's VT+; §12
+    measures it.
+  - **The lit-width filter's corners are a timed model**, not a measurement; §12's filter row
+    measures them.
 
 Included because a spec that lists only its strengths is itself a check that cannot fail.
 

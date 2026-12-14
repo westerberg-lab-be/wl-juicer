@@ -340,22 +340,42 @@ def test_each_fiber_parts_nc_pins_are_left_unconnected(graph, ref):
     assert not on, f"{ref} NC pins {on} are on {[graph.pin_net[(ref, p)] for p in on]}"
 
 
-def test_the_fiber_arithmetic_takes_its_values_from_the_sheet(graph, values):
-    """hardware/gen/fiber_links.py holds the links' worst-case arithmetic; this ties it to the
-    sheets, as the retired SPICE bench's SHEET was tied (review I-6): every part it rests on must
-    carry the Value it assumes and sit between the nets it assumes."""
+def _sheet_value_faults(graph, values):
+    """Every part fiber_links.py rests on must carry the Value it assumes and sit between the nets
+    it assumes. Returns the faults."""
     want = {
         "R19": (f"{fiber_links.R19 / 1e3:g}k 1%", {"+5V", "REWARD_IN_RAW"}),
+        "R218": (f"{fiber_links.R_FLT / 1e3:g}k 1%", {"REWARD_IN_RAW", "REWARD_IN_FILT"}),
+        "C214": (f"{fiber_links.C_FLT * 1e9:g}nF C0G", {"REWARD_IN_FILT", "GND"}),
         "R213": ("43R 1% 1W", {"+5V", "WIT_LED_A"}),
         "R215": ("43R 1% 1W", {"+5V", "STAT_LED_A"}),
         "Q201": ("AO3400A", {"WIT_TX_ON", "GND", "WIT_LED_K"}),
         "Q202": ("AO3400A", {"STAT_TX_ON", "GND", "STAT_LED_K"}),
         "U205": ("74HC14", None),
     }
-    assert fiber_links.R_LED == 43.0 and fiber_links.R_LED_TOL == 0.01
     bad = []
     for ref, (value, nets) in sorted(want.items()):
         on = {graph.pin_net[(ref, p)] for p in graph.comp_pins.get(ref, ())}
         if values.get(ref) != value or (nets is not None and on != nets):
             bad.append(f"{ref}: sheet {values.get(ref)!r} on {sorted(on)}, assumed {value!r} on {nets}")
+    return bad
+
+
+def test_the_fiber_arithmetic_takes_its_values_from_the_sheet(graph, values):
+    """hardware/gen/fiber_links.py holds the links' worst-case arithmetic; this ties it to the
+    sheets, as the retired SPICE bench's SHEET was tied (review I-6): every part it rests on must
+    carry the Value it assumes and sit between the nets it assumes."""
+    assert fiber_links.R_LED == 43.0 and fiber_links.R_LED_TOL == 0.01
+    bad = _sheet_value_faults(graph, values)
     assert not bad, "\n".join(bad)
+
+
+@pytest.mark.parametrize("ref,mutant", [("R19", "22k 1%"), ("R213", "33R 1% 1W"), ("C214", "1nF C0G"),
+                                        ("U205", "74HCT14")])
+def test_the_sheet_value_check_sees_a_changed_part(graph, values, ref, mutant):
+    """NEGATIVE CONTROL (fix round 1, M-6): a sheet whose part differs from the arithmetic's --
+    R19 at 22k (a dark fiber then reads LOW), R213 at 33R (over 100 mA), C214 at 1 nF (the filter
+    passes a 50 us glitch), U205 an HCT14 (no margin lit) -- fails the check."""
+    mutated = dict(values)
+    mutated[ref] = mutant
+    assert any(f.startswith(ref + ":") for f in _sheet_value_faults(graph, mutated))

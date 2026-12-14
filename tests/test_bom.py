@@ -152,6 +152,7 @@ def test_the_off_board_symbols_are_bought_separately(rows):
     (("Q201", "Q202"), "AO3400A"),                        # the LED switches (Step 9o)
     (("U204",), "HFBR-2412TZ"), (("U206", "U207"), "HFBR-1414TZ"),   # threaded ST (Step 9o)
     (("U205",), "CD74HC14M96"),                           # HC, not HCT: VT- 0.9 V (Step 9o)
+    (("R218",), "ERJ-3EKF1002V"), (("C214",), "GCM1885C1H103JA16D"),  # lit-width filter (fix round 1, I-2)
     (("R13",), "CHV1206-FX-1004ELF"),                     # 1206 HV, BL-37 (Task 12)
     (("R58",), "ERJ-3EKF8203V"),                          # 820k hold RC, R-L55
     (("R12", "R95"), "ERA-3AEB103V"),                     # VBAT string, 0.1 %
@@ -193,7 +194,7 @@ def test_the_items_with_no_symbol_are_listed(rows):
     loose = {r["MPN"] for r in rows if r["References"] == "--"}
     # Step 9o: the clip-on ferrites (0443164251, one per coax) went with the coax; the HFBR-4411Z
     # nut kit (the ST ports through the wall) is new.
-    for mpn in ("0297003.WXNV", "60900213421", "HFBR-4411Z", "HQ011EMS",
+    for mpn in ("0297003.WXNV", "60900213421", "HFBR-4411Z", "DSTCP-RSTADPTN", "EFA02-43-002", "HQ011EMS",
                 "25H-1621-OEM", "9802.740", "81010.601", "XHP-4", "PHR-5",
                 "0430250400", "0436450300", "0430300008"):
         assert mpn in loose, mpn
@@ -254,6 +255,7 @@ PACKAGE = {
     "SN74LVC3G34DCTR": "SSOP-8 2.80mm (DCT)",
     "MCP6002T-I/SN": "SOIC-8", "STM32G030C8T6": "LQFP-48 7x7",
     "AO3400A": "SOT-23",            # maker: AOS AO3400A, SOT23 (Step 9o)
+    "GCM1885C1H103JA16D": "0603",   # maker: Murata GCM188 series, 0603 (Step 9o fix round 1)
     "RC2512FK-0743RL": "2512", "ERJ-3EKF2201V": "0603", "ERA-3AEB1242V": "0603",
     "ERA-3AEB4021V": "0603",
     "ABL-11.0592MHZ-B2": "HC-49/US",
@@ -324,7 +326,6 @@ PLACEHOLDER_ALLOWED = {
     "Barb union, 316 stainless, for 1.6 mm ID tube",              # design-review BL-15
     "Grounded wall union for the juice line",                     # spec §8.1, awaits the passthrough
     # Step 9o Part A: chosen with Part B or by the owner (docs/fiber-interface-draft.md)
-    "Dust cap for an ST port, opaque",
     "Fiber cable, ST to ST, 50/125 um multimode (OM2, OM3 or OM4), simplex or one duplex + one simplex",
     "Insulated mount for the box at the passthrough: nylon standoffs or a plastic bracket",
 }
@@ -351,6 +352,8 @@ NO_SUBSTITUTION = {
     # Step 9o Part A: the fiber parts and the values their worst cases rest on
     "HFBR-2412TZ": "Step 9o", "HFBR-1414TZ": "Step 9o", "ERA-3AEB1242V": "Step 9o",
     "ERA-3AEB4021V": "Step 9o", "RC2512FK-0743RL": "Step 9o",
+    # Step 9o fix round 1: Q201's short masks the witness (I-6); C214's C0G sets the filter (I-2)
+    "AO3400A": "Alpha & Omega", "GCM1885C1H103JA16D": "C0G",
 }
 
 

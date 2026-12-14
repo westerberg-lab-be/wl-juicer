@@ -195,6 +195,8 @@ ROW_PITCH = GRID(101.6)
 Y_ROW0 = GRID(0)
 X_RX, Y_RX = GRID(101.6), Y_ROW0         # U204: HFBR-2412TZ
 X_RX_C, Y_RX_C = GRID(60.96), Y_ROW0     # C208: its 100 nF, pins 2-3
+X_FLT_R, Y_FLT_R = GRID(142.24), Y_ROW0  # R218: the lit-width filter's series R (fix round 1, I-2)
+X_FLT_C, Y_FLT_C = GRID(182.88), Y_ROW0  # C214: its C0G capacitor to GND
 
 # Row 1: U205, the fiber links' 74HC14 (7 units stacked) and its decoupling.
 Y_ROW1 = GRID(1 * ROW_PITCH)
@@ -291,6 +293,7 @@ def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprin
 # before or after them moves.
 RX_REWARD_U, RX_REWARD_C = "U204", "C208"
 HC_U, HC_C = "U205", "C209"
+FLT_R, FLT_C = "R218", "C214"
 TX_WIT_U, TX_WIT_R, TX_WIT_Q, TX_WIT_RG = "U206", "R213", "Q201", "R214"
 TX_WIT_CB, TX_WIT_CS = "C210", "C211"
 
@@ -312,6 +315,19 @@ REWARD_PULLUP_VALUE = "2.2k 1%"
 TX_R_VALUE = "43R 1% 1W"
 TX_FET_VALUE = "AO3400A"
 TX_GATE_PULLDOWN = "100k"
+# R218 / C214, the minimum-lit-width filter (fix round 1, review I-2, ruling R-L94): REWARD_IN_RAW
+# -> R218 -> REWARD_IN_FILT (C214 to GND) -> U205 unit 1. The receiver answers in ~0.1 us
+# (AV02-0176EN: tPLH 72 ns, tPHL 46 ns typical), and between -40 and -24 dBm its output is not
+# specified, so it may chatter; U16's monostable (~10 us, retriggerable) would count any lit
+# interval over ~10 us. With tau = 10k x 10 nF the node must fall from its dark level to U205's
+# VT- before the 74HC14 switches: a lit pulse under 54.9 us is rejected at every corner (tau 1 %/5 %
+# low, the dark level low, VT- at its maximum), typically ~85 us; a 1 ms command is detected
+# within 238 us at every corner (4.2x margin); release takes <= 0.21 ms, inside the 5 ms gap.
+# fiber_links.filter_* holds the arithmetic and tests/test_fiber_links.py the corners, with the
+# unfiltered and 1 nF boards as negative controls. It does not stop slow light (lamp flicker,
+# daylight): the caps and the peers' dark power edges stay mandatory.
+FLT_R_VALUE = "10k 1%"
+FLT_C_VALUE = "10nF C0G"
 
 
 def _no_connects(sch, x, y, pins, numbers):
@@ -327,7 +343,8 @@ def _place_reward_receiver(sch, refs):
     from pin 2 to pin 3: "a bypass capacitor (100 nF) is required ... with lead lengths ... not
     exceeding 20 mm" (p.26 note; the land puts it beside the pins -- Part B places it). R19
     (2.2k 1 %, placed by the caller where the old 100k sat, so it keeps its reference) pulls
-    REWARD_IN_RAW to +5V; U205 unit 1 inverts it onto REWARD_IN.
+    REWARD_IN_RAW to +5V; R218/C214 (the lit-width filter, fix round 1) feed REWARD_IN_FILT, and
+    U205 unit 1 inverts it onto REWARD_IN. A lit interval under ~55 us never reaches U205.
 
     THE SENSE, AND EVERY STATE OF IT:
       lit   (the far LED on, the fiber in, >= -24 dBm) -> DATA sinks -> REWARD_IN_RAW LOW ->
@@ -341,8 +358,9 @@ def _place_reward_receiver(sch, refs):
             no fiber is fitted.
       U204 unpowered: it shares +5V with U205, the counter and the queue, so nothing it does
             then is read; U205's input then sits at R19's +5V, i.e. no command.
-      power-up: POR (the sequencer's 100k x 1 uF) holds the queue cleared, asynchronously,
-            for ~75-80 ms after +5V rises, so any edge U204 makes while settling, or a far
+      power-up: POR (the sequencer's 100k x 1 uF into an HCT14, VT+ 1.2-2.1 V) holds the queue
+            cleared, asynchronously, for about 27-58 ms after +5V rises (calculated; spec Sec.12
+            measures it; fix round 1, I-3 -- "75-80 ms" assumed a mid-rail threshold), so any edge U204 makes while settling, or a far
             LED already lit, is cleared, not queued. AN EDGE AFTER POR RELEASES IS QUEUED and
             delivered once ARM is asserted: the ARM gate holds a queued dose, it does not drop
             it (spec Sec.2.2). Broadcom publishes no settling time for the receiver, so spec
@@ -363,7 +381,15 @@ def _place_reward_receiver(sch, refs):
     # U205: the fiber links' Schmitt inverters. A spare unit of nothing: U7 has none left (unit 1
     # was this input; 2 is the index hold, 3-6 are GL). CD74HC14M96, the BOM's existing line
     # (U202's), TI SCHS129G.
-    for unum, a, y in ((1, "REWARD_IN_RAW", "REWARD_IN"), (2, "WITNESS_OUT", "WIT_TX_ON")):
+    # The lit-width filter (fix round 1, I-2): R218 and C214 between the receiver and U205 unit 1.
+    rp = sch.place("Device", "R", FLT_R, FLT_R_VALUE, X_FLT_R, Y_FLT_R, footprint=FOOTPRINT_R)
+    sch.label("REWARD_IN_RAW", *pin_pos(X_FLT_R, Y_FLT_R, rp["1"]))
+    sch.label("REWARD_IN_FILT", *pin_pos(X_FLT_R, Y_FLT_R, rp["2"]))
+    fc = sch.place("Device", "C", FLT_C, FLT_C_VALUE, X_FLT_C, Y_FLT_C, footprint=FOOTPRINT_C_SMALL)
+    sch.label("REWARD_IN_FILT", *pin_pos(X_FLT_C, Y_FLT_C, fc["1"]))
+    sch.label("GND", *pin_pos(X_FLT_C, Y_FLT_C, fc["2"]))
+
+    for unum, a, y in ((1, "REWARD_IN_FILT", "REWARD_IN"), (2, "WITNESS_OUT", "WIT_TX_ON")):
         uy = Y_HC + (unum - 1) * GATE_DY
         up = sch.place("74xx", "74HC14", HC_U, "74HC14", X_HC, uy, unit=unum,
                        footprint=FOOTPRINT_SOIC14,
@@ -388,6 +414,8 @@ def _place_reward_receiver(sch, refs):
     refs["reward_rx_c"] = RX_REWARD_C
     refs["link_schmitt_u"] = HC_U
     refs["link_schmitt_c"] = HC_C
+    refs["reward_filter_r"] = FLT_R
+    refs["reward_filter_c"] = FLT_C
 
 
 def _place_witness_transmitter(sch, refs):
@@ -668,16 +696,20 @@ def _place_annotations(sch, r):
         f"NOTE1 -- STEP 9o: THE REWARD COMMAND IS LIGHT. {r['reward_rx_u']} (Broadcom HFBR-2412TZ,",
         "threaded ST, 820 nm; AV02-0176EN, June 23, 2025) on +5V. Its DATA pin is an open collector",
         f"with no internal pull-up; {r['input_pullup_r']} (2.2k 1%) pulls REWARD_IN_RAW to +5V and",
-        f"{r['link_schmitt_u']} unit 1 (74HC14) inverts it onto REWARD_IN.",
+        f"{r['reward_filter_r']}/{r['reward_filter_c']} (10k 1%, 10nF C0G) filter it onto REWARD_IN_FILT and",
+        f"{r['link_schmitt_u']} unit 1 (74HC14) inverts that onto REWARD_IN.",
+        "LIT-WIDTH FILTER (fix round 1, I-2): a lit interval under 54.9us (worst case; ~85us typ)",
+        "never reaches the Schmitt; a 1ms command does, within 238us; release <= 0.21ms.",
         "  LIT  (>= -24 dBm)  -> DATA LOW (<= 0.5V at 8mA) -> REWARD_IN HIGH: a command.",
         "  DARK (<= -40 dBm)  -> DATA released (<= 250uA)  -> REWARD_IN LOW: no command.",
         "  Fiber pulled or cut, far end off, far LED dead: DARK. NEVER A DOSE.",
-        "  Between -40 and -24 dBm the output is not specified: CAP THE PORT when no fiber is in.",
+        "  Dark is guaranteed only below 0.1uW (-40dBm); lit above 4uW (-24dBm); between, the output",
+        "  is not specified and may chatter. CAP THE PORT (an opaque cap, not the shipped plug).",
         "2.2k: dark, 250uA leaves REWARD_IN_RAW >= 4.23V (74HC14 VT+ max 3.15V at 4.5V); lit,",
         "it asks <= 2.4mA of the 8mA the VOL is tested at, and 0.5V is 0.4V under VT- min 0.9V.",
         "A 74HCT14's VT- min is 0.5V: no margin. That is why this is an HC part.",
         f"{r['reward_rx_c']}: 100nF from pin 2 to pin 3, leads <= 20mm (AV02-0176EN p.26).",
-        "POWER-UP: an edge inside POR's ~75-80ms is cleared with the queue; one after it is",
+        "POWER-UP: an edge inside POR's ~27-58ms is cleared with the queue; one after it is",
         "queued and delivered when ARM rises. Broadcom gives no settling time: spec Sec.12 measures it.",
     ], X_NOTE, max(Y_NOTE1, y))
 

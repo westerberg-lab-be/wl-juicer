@@ -5,6 +5,16 @@
 > is the only place wl-juicer tells its peers about the fiber change (Step 9o Part A).
 >
 > **Changelog**
+> - 2026-12-14, Step 9o Part A fix round 1 (review 1; ruling R-L94):
+>   - the receiver's dark threshold is 0.1 µW, not 4 µW (§4); a metal cap on the reward port;
+>   - a lit-width filter on the box's reward input (§2.3);
+>   - POR is about 27–58 ms (§4);
+>   - an install pass of −22.5 dBm, and the margin at the contract corner in place of a length
+>     (§7);
+>   - the earth check's conditions (§0);
+>   - the pull-up rule's conditions (§2.2);
+>   - the PC end's supply (§11);
+>   - the ready rule raised to lit > 55 ms, the same threshold as the resync rule (§9).
 > - 2026-12-14, Step 9o Part A: first draft, written after the owner's decisions of the same day.
 
 ## 0. What changed, and why
@@ -17,8 +27,15 @@ The owner decided the following on 2026-12-14.
 - **One interface everywhere.** wl-sync, the Touchtrain kiosk and the task computer all use fiber.
 - **The copper links come off, with no BNC variant.** The two BNCs (J4, J5), the M8 status connector
   (J12) and its ISO7710 isolator (U57) are removed.
-- **The box's mount is insulated.** An install check confirms that the box reads open circuit to
-  earth.
+- **The box's mount is insulated.** The owner asked for an install check that the box reads open
+  circuit to earth.
+  - As installed, a filled juice line joins the enclosure (through the bonded box union) to the booth
+    (through the bonded wall union). It is a few MΩ, so "open circuit" cannot hold then.
+  - A high test voltage would also run along the column to where the animal drinks.
+  - So the check is made **with the line dry or the box's union disconnected, and no animal
+    present** (spec §12). Its control is a second reading with the line filled, which should show
+    the column's few MΩ.
+  - The owner is asked to confirm the check in this form (§12).
 
 What this fixes: the cables were the only conductors between the floating box and anything earthed.
 The ground-loop and forged-dose history in spec §2.2 and §7.2 all came through them. Glass carries
@@ -48,7 +65,7 @@ checks it. The data sheet is Broadcom **AV02-0176EN** (June 23, 2025). `hardware
 - **Fiber.** Every link uses glass multimode **50/125 µm (OM2, OM3 or OM4)**, ST at both ends, at
   most **100 m** with at most **2 inline matings**.
 - **Ports.** All three ports are Broadcom's **threaded ST**: a 3/8-32 thread through the wall, held by
-  the HFBR-4411Z nut.
+  the HFBR-4411Z nut. The reward port wears an opaque metal cap whenever no fiber is in it (§4).
 
 ## 2. What each end must fit, at the pins
 
@@ -80,8 +97,14 @@ checks it. The data sheet is Broadcom **AV02-0176EN** (June 23, 2025). `hardware
 | 6 (DATA) | the logic input, with a **pull-up** (below) |
 | 1, 4, 5, 8 | NC |
 
-- **There is no internal pull-up.** DATA is an open collector. **Lit:** it sinks, VOL ≤ 0.5 V at
-  8 mA. **Dark:** it leaks up to **250 µA** (IOH, PR < −40 dBm).
+- **There is no internal pull-up.** DATA is an open collector.
+  - **Lit:** it sinks, VOL ≤ 0.5 V at 8 mA.
+  - **Dark:** it leaks up to **250 µA**. That is the guaranteed maximum, at VO = 18 V and
+    PR < −40 dBm; the typical figure is 5 µA.
+- **The rule below holds only:**
+  - with the receiver's VCC inside 4.75–5.25 V;
+  - with the far end's own input and clamp leakage (wl-sync's BAT54S, for example) added to the
+    250 µA.
 - **The pull-up rule.**
   - **R ≤ (V_pu,min − V_IH − 0.15 V) / 250 µA.** A dark fiber must still read HIGH with the full
     leakage.
@@ -95,9 +118,28 @@ checks it. The data sheet is Broadcom **AV02-0176EN** (June 23, 2025). `hardware
 
 A 5 V HC input (V_IH 0.7 × VCC) needs its own figure from the same rule; it is not one of the peers' inputs.
 
-**The failure the rule prevents:** a dark receiver reading LOW. On the witness, LOW is "armed, healthy,
+**The failure the rule prevents:** a dark receiver that may read LOW at the guaranteed leakage. On the witness, LOW is "armed, healthy,
 idle". A pull-up that is too large makes a cut fiber or an unpowered box look healthy.
 `tests/test_fiber_links.py` refuses 15 kΩ and 10 kΩ for exactly this reason.
+
+### 2.3 The box's own reward input: a lit-width filter (fix round 1)
+
+`U204` DATA → `R19` 2.2 kΩ to +5V → **`R218` 10 kΩ 1 % → `REWARD_IN_FILT`, `C214` 10 nF C0G to
+GND** → `U205` (74HC14) → `REWARD_IN`.
+
+- **Why it is there.** The receiver answers in about 0.1 µs, and between −40 and −24 dBm its output
+  is not specified, so it may chatter. The box's edge monostable counts any input over about 10 µs.
+- **What it rejects.** Any lit interval **shorter than 54.9 µs at every corner** (about 85 µs
+  typically). That covers the receiver's own start-up transient, chatter, and the microsecond
+  flashes a far end's reset or gate can make.
+- **What it passes.** A **1 ms command at every corner, within 238 µs**: 4.2× margin. It releases
+  within 0.21 ms, far inside the 5 ms gap.
+- **The cost to timing.** The command-to-dose delay grows by 55–238 µs, inside the witness's ±1 ms
+  budget.
+- **What it does not stop:** slow light (lamp flicker, daylight), or a far LED lit for milliseconds
+  at a power edge. The cap and the peers' dark power edges stay mandatory.
+- The timed model is `hardware/gen/fiber_links.py`. Its corners are tested in
+  `tests/test_fiber_links.py`, with the unfiltered board and a 1 nF capacitor as negative controls.
 
 ## 3. The senses, and every witness state as light
 
@@ -146,28 +188,39 @@ These are the counting rules after PWD, unchanged from spec §2.2.
 
 | Case | Reward (into the box) | Witness (out) | Status (out) |
 |---|---|---|---|
-| The box powers up | `U204` and R19 rise with +5V. Any glitch inside POR (~75–80 ms; POR clears the 74HC193 queue asynchronously) is cleared. **The receiver's start-up time is not published:** a §12 bench row | dark until armed, then lit | dark (idle). A few-ms break while +5V is up and +3V3 is not; a stray byte is resynced (`docs/wl-xcon-interface-note.md` §1) |
+| The box powers up | `U204` and R19 rise with +5V. Any glitch inside POR, **about 27–58 ms** (calculated from R54 × C60 into an HCT14's VT+; §12 measures it), is cleared: POR clears the 74HC193 queue asynchronously. A lit interval under 55 µs never reaches the queue (§2.3). **The receiver's start-up time is not published:** a §12 bench row | dark until armed, then lit | dark (idle). A few-ms break while +5V is up and +3V3 is not; a stray byte is resynced (`docs/wl-xcon-interface-note.md` §1) |
 | The box powers down | nothing is queued; the box is off | dark: a fault after `T_fault` | dark, then silence: the 2500 ms rule |
 | The far end powers up or down | **any flash of the far LED is a command.** A command after POR is **queued and delivered when ARM returns** (§6): the ARM gate does not discard it. The far end must hold its LED dark through its own power edges (gate pull-down; drive from a signal that is LOW through its reset) | the far receiver's reading while it is unpowered is the far end's to define. The box is unaffected | the same |
 | The fiber is pulled or cut, or the port is empty | dark: no command | dark: a fault at `T_fault` | dark: idle, then silence: the 2500 ms rule |
 | The far LED or its switch is stuck on | **one** rising edge, so **one** dose, then nothing: the input is edge-triggered | — | — |
 | The box's LED switch (`Q201`) is stuck on | — | always lit, "armed, idle": **masks doses and faults.** Pacing still fails safe: the kiosk stops at 15 outstanding with no witness falls | — |
 | The box's LED switch is stuck off, or the LED is open | — | always dark: reads as a fault | silence |
-| **Ambient light into an open reward port** | **A residual hazard.** The receiver reads LOW from 4 µW peak at 820 nm. A lamp or sunlight into an empty port, or into the open far end of an unplugged fiber, could cross that, and a flickering source could do it repeatedly. Each crossing is a command; up to 15 queue, and they are delivered at ARM | an open witness port at the far end reads room light as "armed, idle": cap it | an open receiver at the PC reads light as a break: cap it |
+| **Ambient light into an open reward port** | **A residual hazard.** The receiver is guaranteed dark only below **0.1 µW (−40 dBm)** and guaranteed lit only above 4 µW (−24 dBm). Between the two its output is not specified, and it may chatter. An open port sees roughly 20 nW (−47 dBm) in office light: only ~7 dB under the undefined band (review 1's estimate). A lamp or window in view, a torch, or the open far end of a reward fiber still plugged into the box can enter it. A flicker lasting tens of microseconds is filtered out (§2.3); one lasting milliseconds is a command. Up to 15 queue, and they are delivered at ARM | an open witness port at the far end reads room light as "armed, idle": cap it | an open receiver at the PC reads light as a break: cap it |
 
 **What this asks.**
 
-- **Every ST port with no fiber in it carries an opaque cap, always.** The box's reward port, and
-  every unplugged fiber end, are the welfare-relevant ones.
-- The caps are on the BOM as "not chosen". Their opacity at 820 nm has to be confirmed.
-- A §12 row tests an open, uncapped port under the lab's lighting and a torch: it must queue nothing.
+- **The cap must hold the port below 0.1 µW at 820 nm,** under the worst lighting in view of it,
+  including a torch held at the port.
+- **The box's reward port: L-com DSTCP-RSTADPTN,** a rigid nickel-plated brass ST cap on a lanyard.
+  - No maker publishes an 820 nm opacity for any ST cap found. A solid metal cap is opaque by its
+    material.
+  - The lanyard keeps it on the box.
+- **Broadcom's protective plug, shipped on each part, is not the cap.** AV02-0176EN's handling notes
+  say it is "not meant to remain on the part".
+- **Unplug the reward fiber at the box first, and cap the port.** If the fiber stays in the box and
+  is unplugged at the far end, its open end carries room light to the receiver.
+- **The far ends' receiver ports** (witness, status) are also capped when empty: open, they read
+  light as "armed, idle" or as a break.
+- **The §12 "Ambient light" row passes only if nothing is queued.** It is run with a torch held at
+  the uncapped port, at the capped port, and at the open far end of a reward fiber still plugged
+  into the box.
 
 **Corrections to wl-xcon's survey** (`.superpowers/pc-specs/booth-fiber.md` in wl-xcon, read
 2026-12-14):
 
 1. It quoted the HFBR-14**x2**Z launched-power rows. Those are for the 200 µm-optimised part. The
    part for 50 or 62.5 µm is the 14**x4**Z (AV02-0176EN p.21).
-2. It reasoned that the ARM gate discards a spurious reward. The controller's queue answers
+2. It reasoned that the ARM gate discards a spurious reward (its line 339). The controller's queue answers
    (§6) say otherwise: a request made while disarmed is held and delivered when ARM returns. A
    spurious command after POR is therefore a dose, and the far end's power edges must be dark.
 3. It recommended OM1 (62.5/125 µm). On OM1 a short link can overdrive the receiver by up to
@@ -183,8 +236,10 @@ These are the counting rules after PWD, unchanged from spec §2.2.
 
 - **The ≥ 5 ms LOW between commands is unchanged here, and it is an open question.** Spec §3.1 asks
   for it because `U6` took ~2 ms to turn off into a 100 kΩ pull-up.
-- The fiber receiver turns off in about 0.1 µs into 2.2 kΩ, so the input itself would now separate
-  commands tens of microseconds apart.
+  - The TLP291 turned *on* in about 2 µs (spec §4.1). The old input was hard to trigger because it
+    needed about 1 mA into an LED, not because it was slow.
+- **The box's input now releases within 0.21 ms** (§2.3), so it would separate commands well under
+  a millisecond apart.
 - Whether the sequencer's edge path and the protocol figure should follow is the owner's to decide.
   The figure stays 5 ms until then.
 
@@ -208,8 +263,11 @@ These are the counting rules after PWD, unchanged from spec §2.2.
   - bridged doses;
   - a dose that reaches `T_fault`.
 - **GL only ever turns a dose into a fault.**
-- **Resync.** An armed lit interval longer than about 52 ms (the inter-dose gap is 49.6–51.1 ms)
-  means the queue is empty.
+- **Resync, and "ready", by one rule.** A lit interval longer than **55 ms** means the box is armed
+  **and the queue is empty**.
+  - The gap between queued doses is lit for 49.6–51.1 ms (34 steps of the crystal clock), so it
+    never passes 55 ms.
+  - The 3.9 ms above 51.1 ms covers a reader's millisecond timestamps.
 
 ## 7. The fiber, the cable and the lengths
 
@@ -217,11 +275,16 @@ These are the counting rules after PWD, unchanged from spec §2.2.
 - **Budget.**
   - The weakest new transmitter, less 1.5 dB for ageing, leaves **2.7 dB** to the receiver's floor.
   - The brightest stays 0.8 dB under the ceiling at zero length.
-  - The cable figures are assumptions (ANSI/TIA-568 limits: 3.5 dB/km, 0.75 dB a mated pair). On
-    them, **each link supports about 343 m with two inline matings**, 557 m with one, and 771 m
-    with none.
-  - **The contract asks ≤ 100 m and ≤ 2 inline matings.** The rest is margin for a dirty ferrule
-    or a tight bend.
+  - The cable figures are assumptions (ANSI/TIA-568 limits: 3.5 dB/km, 0.75 dB a mated pair).
+  - **The contract asks ≤ 100 m and ≤ 2 inline matings.** At that corner the budget leaves
+    **0.85 dB beyond ageing**: the margin for a dirty ferrule or a tight bend. This draft publishes
+    that margin, not a maximum length.
+  - **Install pass: ≥ −22.5 dBm received** at each link's installed length. That is the floor plus
+    the 1.5 dB ageing allowance; a link that passes at −23.9 dBm on day one has nothing left for
+    ageing.
+  - **The witness transmitter runs lit for most of a session,** at up to 87 mA, inside a box of up
+    to 66 °C. That is within the part's ratings (TA −40 to +85 °C, IF dc ≤ 100 mA). Its ageing at
+    that duty is unpublished, so spec §12 measures launched power hot and after burn-in.
 - **Not 62.5/125 µm (OM1).** A short OM1 link can exceed the receiver's −10 dBm ceiling by up to
   3.0 dB.
 - **Not 200 µm PCS.** It overdrives by up to 10.5 dB and is outside the receiver's fiber range.
@@ -235,10 +298,12 @@ These are the counting rules after PWD, unchanged from spec §2.2.
 
 ## 8. Why this many fibers
 
-The owner asked on 2026-12-14: "Why 4 fiber lines. Surely 1 is enough." **It is three, not four.**
+On 2026-12-14 the owner's remark, as the controller relayed it, was "Why 4 fiber lines. Surely 1 is
+enough." That remark is the reason a fourth fiber was rejected (recorded in `hardware/juicer/design-review.md`,
+"Owner's answers since the sign-off, 2026-12-14"). **It is three, not four.**
 
-- **A fourth fiber for "ready" is not proposed.** It is rejected in §9, which uses what is already
-  there.
+- **A fourth fiber for "ready" is not proposed.** It is rejected in §9: the witness already carries
+  "ready".
 - **One fiber per direction is the minimum with these parts.** Each HFBR part is simplex: one LED or
   one receiver per port. The reward comes in and the witness goes out, so even one peer needs two
   fibers.
@@ -270,16 +335,26 @@ The owner asked on 2026-12-14: "Why 4 fiber lines. Surely 1 is enough." **It is 
 
 | Option | Latency from ARM changing | Fail-safe sense | Cost | Contract change |
 |---|---|---|---|---|
-| **A. The witness level** | ready: **lit for > 35 ms** (35 ms after ARM rises, < 1 µs of fiber). Not ready: dark with nothing outstanding at once; otherwise dark for `T_fault` (500 ms) | dark (off, cut, fault, disarmed) is "not ready" | none: the fiber is already there | none: a reading rule on the existing witness |
+| **A. The witness level** | ready: **lit for > 55 ms**, 55 ms after ARM rises with the queue empty (< 1 µs of fiber). Not ready: any dark (at once) | dark (off, cut, fault, disarmed, dosing) is "not ready" | none: the fiber is already there | none: a reading rule on the existing witness |
 | B. Status serial `armed` / `why` | ≤ 149.5 ms after ARM changes; heartbeat ~1000 ms; silence for 2500 ms means dead | silence is "not ready" | none, if the kiosk has the status fiber; otherwise a fiber and a receiver | none: a reader of the existing line. Firmware-made |
 | C. A 4th fiber from `ARM_GATE_TAP_MCU` / PB14 | ~µs | dark | a transmitter, a fiber and a receiver per box | a new link. **Rejected:** A gives the same answer in hardware with no new part |
 
-**The recommendation is A: lit for more than 35 ms means armed and ready.**
+**The recommendation is A: lit for more than 55 ms means armed, idle and the queue empty.**
 
 - It needs no firmware, and it is on the fiber the kiosk already reads.
-- Lit can only mean ARM is asserted and the line is idle.
-- Configuration pulses are lit for 20 ms, and only while disarmed, so they never pass the 35 ms
-  rule.
+- **Why 55 ms and not 35 ms.** While a queue drains, the line is lit for 49.6–51.1 ms between doses,
+  and a 35 ms rule would call each of those gaps "ready". The kiosk would then send while the box
+  still owes doses. 55 ms is the resync rule's threshold (§6), so one reading gives both "ready" and
+  "queue empty".
+- **What is never mistaken for ready:**
+  - the configuration pulses, lit for 20 ms and only while disarmed;
+  - the inter-dose gaps;
+  - any dark.
+- **The rules together:**
+  - **count** a dose per §3.1;
+  - **resync** on lit > 55 ms;
+  - **ready** = lit and > 55 ms since the last dark;
+  - **not ready** = dark, at once.
 - B adds the reason when the box is not ready.
 
 The choice is the owner's (§12).
@@ -291,8 +366,9 @@ The choice is the owner's (§12).
    - **Yes, exactly.** The kiosk fits an HFBR-2412TZ. Its pin 6, DATA, is an open collector that is
      LOW when lit, and lit is armed and idle.
    - Its output replaces the kiosk's optocoupler. Its pull-up, though, must meet §2.2's rule.
-   - **10 kΩ to 3.3 V fails it.** Dark, the receiver's 250 µA leakage pulls the line to about
-     0.6–0.8 V, which reads "armed, idle" when the box is off.
+   - **10 kΩ to 3.3 V fails it.** Dark, the receiver may leak up to its guaranteed 250 µA (typically
+     5 µA). At that leakage the line sits at about 0.6–0.8 V, which reads "armed, idle" when the
+     box is off.
    - If the kiosk's input needs 2.74 V, the window at 3.3 V is 433–980 Ω (680 Ω 1 % fits). At
      V_IH 2.0 V it is up to 3.94 kΩ.
 2. **The reward: drive, current, minimum pulse.**
@@ -312,24 +388,27 @@ The choice is the owner's (§12).
 5. **The status: baud, sense, and who powers the PC receiver.**
    - 115200 baud, 8N1.
    - Mark (idle) is dark, and space is lit, so DATA reads as a normal UART with no inversion.
-   - The **host powers its receiver** from USB 5 V; the box powers only its transmitter.
+   - The **host powers its receiver** from a regulated 5 V (§11); the box powers only its transmitter.
 6. **Exact parts and connectors.**
    - Transmitter: **Broadcom HFBR-1414TZ**. Receiver: **HFBR-2412TZ**.
    - Both are **threaded ST**, the "T" option, with the standard plastic port (not the conductive C or
      metal M option). The panel nut is the HFBR-4411Z.
+   - The reward port's cap is L-com DSTCP-RSTADPTN, metal (§4).
    - Fiber: **50/125 µm multimode, ST–ST**.
    - Data sheet: Broadcom AV02-0176EN.
 
 ## 11. The PC end (wl-xcon), from published parts
 
 - **Receiver.** An HFBR-2412TZ (AV02-0176EN):
-  - pin 2 to the adapter's 5 V (USB VBUS, 4.75–5.25 V by the USB 2.0 specification), with 100 nF to
-    pin 3 at the pins;
+  - pin 2 to a **regulated 5 V inside 4.75–5.25 V**, with 100 nF to pin 3 at the pins;
+    - a host's own USB port may do;
+    - a bus-powered hub and a long cable can bring VBUS below 4.75 V, outside the range the
+      receiver is characterised over;
   - pins 3 and 7 to the adapter's GND;
   - pin 6 to the adapter's RX, with **2.2 kΩ 1 % to the adapter's 3.3 V I/O supply** (§2.2).
-- **The adapter.** Any USB-serial adapter with 3.3 V I/O that brings out 5 V, GND and RX. FTDI's
-  TTL-232R-3V3 cable is one example. **Its pin colours and its 5 V current were not read in this
-  step:** check them against FTDI's data sheet before wiring.
+- **The adapter.** A USB-serial adapter with 3.3 V I/O that brings out GND and RX. No adapter's
+  data sheet was read in this step, so none is named. The adapter's maker's data sheet sets the
+  RX input's V_IH, and the pull-up follows §2.2.
 - **Draw.** The receiver takes ≤ 10 mA.
 - **No inversion is set** (`docs/wl-xcon-interface-note.md` §1).
 - **Construction.** The receiver needs a carrier: a small board, or the ST part on perfboard with
@@ -341,20 +420,26 @@ The choice is the owner's (§12).
 
 1. The ≥ 5 ms command gap: keep it, or let it follow the fiber (§5)?
 2. The fiber type: 50/125 µm (this draft) against wl-xcon's OM1 (§7).
-3. The +5V divider change. It is made here, to keep the receiver inside its supply range:
-   12.4k/4.02k at 0.1 %; one part has a 55-week lead time when out of stock.
-4. Ambient light into an open reward port. Mandatory opaque caps, the cap part, and whether to add
-   a hardware guard (§4).
+3. The +5V divider change, made here to keep the receiver inside its supply range: 12.4k/4.02k at
+   0.1 %. Both parts are stocked (34 610 and 75 564 at DigiKey); the 55-week figure is only the
+   factory lead time. For information rather than decision.
+4. Ambient light into an open reward port. The metal cap on a lanyard (L-com DSTCP-RSTADPTN), the
+   unplug-at-the-box-first procedure, and whether a hardware guard is still wanted beyond the
+   lit-width filter (§2.3, §4).
 5. The ready indication: A (the witness level) or B (status `armed`) (§9).
 6. The receiver's power-up time is unpublished. Accept a §12 bench row in its place?
-7. The HFBR-4411Z kit (€105–127 for three nuts used) against an equivalent 3/8-32 nut.
-8. About 8–10 % less runtime from the witness LED.
+7. The HFBR-4411Z kit (€104.66 at Farnell for three nuts used). No single 3/8-32 UNEF-2B nut
+   ≤ 1.65 mm thick was found: the thinnest drawn are 2.29 mm (C&K 472706201, €0.75). That nut fits
+   only a wall spot-faced to ≤ 2.6 mm at the ports, without the washer: keep the kit, or spot-face?
+8. Less runtime from the witness LED: on spec §7.3's basis (0.93 A, 6.6 Ah) about 8 %
+   (part-selection §19).
 9. Three fibers or two (§8).
 10. The insulated mount's part.
-11. **CHASSIS now has no conductor to the box.** The BNC shells were its only one, so R13/C22 bond
-    GND to a net with no path to the enclosure. Options: a plated mounting slot bonded through its
-    standoff, or a lug to a wall screw. Or accept a board whose only reference to the box is the
-    feedthroughs' capacitance.
+11. **CHASSIS needs a conductor to the box** (design-review BL-39, required). The BNC shells were
+    its only one. Part B fits a plated mounting hole bonded through its standoff and the plate, or a
+    lug to a wall screw.
+12. **The earth check's form:** the line dry or the box's union disconnected, no animal present, a
+    stated low test voltage, and a filled-line control (§0).
 
 **For wl-sync**
 

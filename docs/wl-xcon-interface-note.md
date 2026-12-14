@@ -72,14 +72,14 @@ goal 5, and the attribution rule is the parent spec,
 
 | Pin | Name | Wire to |
 |---|---|---|
-| 2 | VCC | the adapter's 5 V (USB VBUS), with 100 nF to pin 3 at the pins |
+| 2 | VCC | a regulated 5 V inside 4.75–5.25 V (a host's own USB port may do; not a bus-powered hub), with 100 nF to pin 3 at the pins |
 | 3 | COMMON | the adapter's GND |
 | 7 | COMMON | the adapter's GND |
 | 6 | DATA | the adapter's RX, with a pull-up to the adapter's I/O supply |
 
 - **The pull-up is not optional, and its value matters.**
-  - A dark receiver leaks up to 250 µA, so too large a pull-up reads a dark fiber as LOW, a
-    continuous break.
+  - A dark receiver leaks up to 250 µA (the guaranteed maximum; typically 5 µA), so too large a
+    pull-up may read a dark fiber as LOW, a continuous break.
   - To a 3.3 V I/O supply it must be 433 Ω to 3.94 kΩ: 2.2 kΩ 1 % is the recommendation. To 5 V it
     must be 656 Ω to 10.4 kΩ (part-selection §19.2).
 - **No inversion is needed.**

@@ -66,6 +66,7 @@ V = {
     ("10nF", "C_0603_1608Metric"): "C10N",
     ("10nF", "C_1206_3216Metric"): "C10N_1KV",
     ("10nF 50V X7R", "C_0603_1608Metric"): "C10N",
+    ("10nF C0G", "C_0603_1608Metric"): "C10N_C0G",
     ("10uF", "C_0805_2012Metric"): "C10U25",
     ("100nF", "C_0603_1608Metric"): "C100N",
     ("100nF 16V X7R", "C_0603_1608Metric"): "C100N",
@@ -123,7 +124,7 @@ V = {
         ("10M", "R10M"), ("22k", "R22K"), ("510k", "R510K"), ("330", "R330"),
         ("820k 1%", "R820K"), ("4.7k", "R4K7"), ("100R", "R100"), ("470R", "R470"),
         ("470R 1%", "R470"), ("33k", "R33K"), ("20k 0.1% 25ppm", "R20KP1"), ("20k", "R20K"),
-        ("2.2k 1%", "R2K2"), ("12.4k 0.1% 25ppm", "R12K4P1"), ("4.02k 0.1% 25ppm", "R4K02P1"))},
+        ("2.2k 1%", "R2K2"), ("10k 1%", "R10K"), ("12.4k 0.1% 25ppm", "R12K4P1"), ("4.02k 0.1% 25ppm", "R4K02P1"))},
     ("0.33R 1%", "R_1206_3216Metric"): "R0R33",
     ("43R 1% 1W", "R_2512_6332Metric"): "R43_1W",
     ("1M", "R_1206_3216Metric"): "R1M_HV",
@@ -181,6 +182,9 @@ P = {
                   "C3, VBAT HF. No 100 nF C0G 50 V exists in 0603 at DigiKey; footprint moved to "
                   "1206 at Task 11"),
     "C10N": ("Murata", "GCM188R71H103KA37D", DK, "490-4778-1-ND", "50 V X7R"),
+    "C10N_C0G": ("Murata", "GCM1885C1H103JA16D", DK, "490-GCM1885C1H103JA16DCT-ND",
+                 "C214, the reward input's lit-width filter (Step 9o fix round 1, I-2): C0G 5 %, "
+                 "no bias or ageing loss"),
     "C10N_1KV": ("KEMET", "C1206C103KDRACTU", DK, "399-C1206C103KDRACTUCT-ND",
                  "C22, the GND-CHASSIS bond: 1 kV X7R for an ESD hit on the lid "
                  "(design-review BL-36)"),
@@ -234,13 +238,17 @@ P = {
     "SIRA01": ("Vishay Siliconix", "SIRA01DP-T1-GE3", DK, "SIRA01DP-T1-GE3CT-ND", "R-L67"),
     "AO3401A": ("Alpha & Omega Semiconductor", "AO3401A", DK, "785-1001-1-ND", ""),
     "AO3400A": ("Alpha & Omega Semiconductor", "AO3400A", DK, "785-1000-1-ND",
-                "Q201/Q202, the fiber LEDs' low-side switches (Step 9o): RDS(on) < 32 mOhm at 4.5 V"),
+                "Q201/Q202, the fiber LEDs' low-side switches (Step 9o): RDS(on) < 32 mOhm at 4.5 V. "
+                "Alpha & Omega's part only: other makers sell parts under the same name"),
     "HFBR2412": ("Broadcom", "HFBR-2412TZ", DK, "516-2055-ND",
                  "U204, the reward receiver, threaded ST (Step 9o; AV02-0176EN). Farnell 1247650. "
-                 "Ships without the nut: see HFBR-4411Z"),
+                 "Ships without the nut: see HFBR-4411Z. ASSEMBLY: keep Broadcom's protective port plug "
+                 "on while soldering; no acetone, MEK or halogenated cleaners (AV02-0176EN, Handling "
+                 "and Design Information)"),
     "HFBR1414": ("Broadcom", "HFBR-1414TZ", DK, "516-2039-ND",
                  "U206 witness and U207 status transmitters, threaded ST (Step 9o; AV02-0176EN). "
-                 "Farnell 1247627"),
+                 "Farnell 1247627. ASSEMBLY: keep Broadcom's protective port plug on while soldering; "
+                 "no acetone, MEK or halogenated cleaners (AV02-0176EN, Handling and Design Information)"),
     "R43_1W": ("YAGEO", "RC2512FK-0743RL", DK, "13-RC2512FK-0743RLCT-ND",
                "R213/R215, 1 % 1 W 2512: the fiber LEDs' 61-87 mA (Step 9o)"),
     "R2K2": ("Panasonic", "ERJ-3EKF2201V", DK, "P2.20KHCT-ND", "R19, the reward receiver's pull-up, 1 %"),
@@ -389,15 +397,23 @@ NOT_ON_SCHEMATIC = [
      "one length through the pump. Alternative: Pharm-a-line 9000.535 (part-selection §5)"),
     # Step 9o Part A: the fiber links' loose parts.
     (1, "Nut and washer kit for threaded ST ports, 100 of each", "Mechanical", "Broadcom", "HFBR-4411Z",
-     DK, "516-2202-ND",
-     "three used: U204, U206, U207 through the wall (<= 2.8 mm; AV02-0176EN p.4). The smallest pack "
-     "Broadcom sells; EUR 126.62 at DigiKey BE, 105 in stock (Farnell 2401094: EUR 104.66, 6 in stock), "
-     "2026-12-14. Alternative: any 3/8-32 UNEF hex nut, 12.7 mm, <= 1.65 mm thick, open question"),
-    (3, "Dust cap for an ST port, opaque", "Mechanical", "not chosen", "no MPN yet", "with Part B",
-     "no part number yet",
-     "on every port with no fiber in it, always on the reward port (docs/fiber-welfare-review.md). "
-     "Candidates Essentra EFA02-43-002 and L-com DSTCP-ST, opacity not published: open question. "
-     "Broadcom's own ST port plug HFBR-4120Z: MOQ 12500 at DigiKey, none in stock"),
+     "Farnell", "2401094",
+     "three used: U204, U206, U207 through the wall (<= 2.8 mm with this nut and washer; AV02-0176EN "
+     "p.4). Farnell BE EUR 104.66, 6 in stock; DigiKey 516-2202-ND EUR 126.62, 105 in stock "
+     "(2026-12-14). No single 3/8-32 UNEF-2B nut <= 1.65 mm thick was found in a published drawing: "
+     "C&K 472706201 is 0.090 in (2.29 mm), CTS 45T3 0.092 in, Keystone 1456 0.093 in (fix round 1, "
+     "M-4). Fitted by the lab at final assembly"),
+    (1, "Dust cap for the REWARD port (U204), opaque metal, with lanyard", "Mechanical", "L-com",
+     "DSTCP-RSTADPTN", DK, "5073-DSTCP-RSTADPTN-ND",
+     "WELFARE (fix round 1, I-1): on the reward port whenever no fiber is in it. Rigid nickel-plated "
+     "brass (DigiKey's product data): no maker publishes an 820 nm opacity for any ST cap; a solid "
+     "metal cap is opaque by its material. Broadcom's shipped port plug is not a cap (AV02-0176EN: "
+     "'not meant to remain on the part'). Spec Sec.12's ambient-light row tests it. EUR 51.84, 5 in "
+     "stock; fit checked on receipt"),
+    (2, "Dust cap for the witness and status ports (U206, U207), black PVC", "Mechanical",
+     "Essentra Components", "EFA02-43-002", DK, "EFA02-43-002-ND",
+     "dust only: these ports are transmitters, so light into them reaches no receiver. EUR 2.72, 284 "
+     "in stock; fit checked on receipt"),
     (3, "Fiber cable, ST to ST, 50/125 um multimode (OM2, OM3 or OM4), simplex or one duplex + one "
      "simplex", "Harness", "not chosen", "no MPN yet", "to the site's run", "no part number yet",
      "one per link, juicer to the kiosk or wl-sync; length and route are the site's "
@@ -405,8 +421,9 @@ NOT_ON_SCHEMATIC = [
      "not to be used"),
     (1, "Insulated mount for the box at the passthrough: nylon standoffs or a plastic bracket", "Mechanical",
      "not chosen", "no MPN yet", "with the booth passthrough", "no part number yet",
-     "REQUIRED (owner, 2026-12-14): the install check reads the box open circuit to earth (spec §7.2, "
-     "§12)"),
+     "REQUIRED (owner, 2026-12-14): it keeps the enclosure off any earth but the booth's, which it "
+     "reaches only through the juice union and the fluid column. Install check (spec §12): juice "
+     "line dry or the box's union disconnected, no animal present"),
     (1, "Grounded wall union for the juice line", "Mechanical", "not chosen", "no MPN yet",
      "with the booth passthrough", "no part number yet",
      "MOUNTING ITEM: stainless, where the juice line enters the booth, bonded to the booth. Required "
@@ -501,6 +518,8 @@ NO_SUBSTITUTION = {
     "R12K4P1": "Step 9o: 0.1 % 25 ppm, one series with R4K02P1; +5V inside the receiver's 4.75-5.25 V",
     "R4K02P1": "Step 9o: 0.1 % 25 ppm, one series with R12K4P1",
     "R43_1W": "Step 9o: 1 % and 1 W set the LED current window 61-87 mA",
+    "AO3400A": "Step 9o fix round 1, I-6: Alpha & Omega's AO3400A only; Q201's short masks the witness",
+    "C10N_C0G": "Step 9o fix round 1, I-2: C0G sets the lit-width filter's tau",
     "R1M_HV": "BL-37: working voltage >= 250 V; a generic 1206 is 200 V",
 }
 

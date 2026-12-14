@@ -61,7 +61,7 @@ COPPER = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
 # STEP 9o PART A. Restated, not imported (INDEPENDENCE above); test_the_parked_parts_are_the_generators
 # holds them equal to gen_juicer_pcb.PARKED and juicer_refs.RETIRED_REFS.
 PARKED = ("U204", "C208", "U205", "C209", "U206", "R213", "Q201", "R214", "C210", "C211",
-          "U207", "R215", "Q202", "R216", "R217", "C212", "C213")
+          "U207", "R215", "Q202", "R216", "R217", "C212", "C213", "R218", "C214")
 RETIRED = frozenset({"J4", "FB1", "R17", "D4", "TVS1", "R18", "U6", "NT1", "R22", "U9", "D5", "TVS2",
                      "R23", "FB2", "J5", "NT2", "U57", "C101", "C102", "J12", "R113", "D10", "D11"})
 BASE_9N = "3edcce1"                      # the last Step 9n board: the retired checks' negative control

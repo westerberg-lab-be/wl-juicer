@@ -28,11 +28,14 @@ no_connect is not a net here.
 """
 
 LINK_DESIGNATORS = {
-    # The reward: light on U204 -> REWARD_IN_RAW (R19 to +5V) -> U205 unit 1 -> REWARD_IN.
+    # The reward: light on U204 -> REWARD_IN_RAW (R19 to +5V) -> R218/C214 (the lit-width filter,
+    # fix round 1) -> REWARD_IN_FILT -> U205 unit 1 -> REWARD_IN.
     "reward_rx_u":       ("U204", "interface", "wl-juicer:HFBR-2412TZ", {"+5V", "GND", "REWARD_IN_RAW"}),
     "input_pullup_r":    ("R19",  "interface", "Device:R", {"+5V", "REWARD_IN_RAW"}),
+    "reward_filter_r":   ("R218", "interface", "Device:R", {"REWARD_IN_RAW", "REWARD_IN_FILT"}),
+    "reward_filter_c":   ("C214", "interface", "Device:C", {"REWARD_IN_FILT", "GND"}),
     "link_schmitt_u":    ("U205", "interface", "74xx:74HC14",
-                          {"+5V", "GND", "REWARD_IN_RAW", "REWARD_IN", "WITNESS_OUT", "WIT_TX_ON"}),
+                          {"+5V", "GND", "REWARD_IN_FILT", "REWARD_IN", "WITNESS_OUT", "WIT_TX_ON"}),
     # The witness: WITNESS_OUT -> U205 unit 2 -> Q201 -> U206's LED, R213 from +5V.
     "witness_tx_u":      ("U206", "interface", "wl-juicer:HFBR-1414TZ", {"WIT_LED_A", "WIT_LED_K"}),
     "witness_tx_r":      ("R213", "interface", "Device:R", {"+5V", "WIT_LED_A"}),
