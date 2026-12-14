@@ -4,7 +4,8 @@
 > decisions of the same day. The technical contract is `docs/fiber-interface-draft.md`, and the
 > arithmetic is `hardware/gen/fiber_links.py`. Revised the same day after review 1 (fix round 1):
 > the receiver's light threshold, a filter on the reward input, the metal cap, the power-up figures,
-> the earth check and the battery figure.
+> the earth check and the battery figure. Revised again in fix round 2 (re-review 1): the "ready"
+> rule, and the controller's rulings on the technical questions.
 
 ## What changed, in plain words
 
@@ -69,6 +70,8 @@ is connected.
   power-up gives one reward when the box arms. A flash inside the power-up reset (about 27–58 ms,
   measured in the same test) gives none.
 - **The input filter.** A 50 µs flash must give no reward; a 1 ms command must give one.
+- **How long the light stays on between waiting rewards,** and with a rotor held still. The test
+  measures both against the 60 ms and 200 ms rules above.
 - **Ambient light.** The test: with a torch at the open reward port, at the capped port, and at the
   loose far end of a reward fiber plugged into the juicer, confirm what is queued. Capped: nothing.
   The open-port result is recorded; it shows what the cap is guarding against.
@@ -83,17 +86,27 @@ is connected.
   is joined to the booth through the juice, so it cannot read open then, and a high test voltage
   would run along the juice to the spout.
 
-## Decisions for the owner
+## How the kiosk knows the juicer is ready
 
-These are listed in full in `docs/fiber-interface-draft.md` §12. The welfare-relevant ones are:
+The kiosk reads "ready" from the witness light: lit for more than 60 ms. That is not proof that
+no rewards are still waiting. If the pump's rotor fails to start, the light stays on for up to about
+0.2 s while a reward is owed, and "ready" shows during that time. So the kiosk must keep its own
+count of rewards it asked for less rewards it saw completed, and must never reset that count
+because "ready" showed. Only a light that stays on for more than 200 ms means nothing is waiting.
+If the kiosk got this wrong, the effect would be rewards asked for and dropped (the juicer refuses
+more than 15 waiting and records it), not extra juice.
 
-1. A metal cap on a lanyard on the reward port, and the reward fiber unplugged at the juicer first.
-   Is a further guard against ambient light wanted beyond the input filter?
-2. Accept the receiver's unpublished start-up behaviour on the strength of the bench test?
-3. Three fibers, or two (losing the status report, including the count of rewards dropped at a full
-   queue)?
-4. Which "ready" signal the kiosk uses. The recommended one is "the witness lit for more than
-   55 ms", which also means no rewards are still waiting.
-5. The earth check in the form above (dry line or union off, no animal, low test voltage).
+## Settled for the owner by the controller
+
+The technical questions were settled by the controller (ruling R-L95), not by the owner: the metal
+cap and unplugging at the juicer first, with no further guard against light; the bench test of the
+receiver's start-up; three fibers; the "ready" rule above; the earth check in the form above; a
+required ground conductor from the board to the metal box; and no bond from the box to the booth,
+which would undo the insulated mount. They are listed in `docs/fiber-interface-draft.md` §12.
+
+## What the owner decides
+
+1. Sign this review, or return it with changes.
+2. The cost, which is in `docs/fiber-interface-draft.md` §12.
 
 Signed: ______________________ (owner)    Date: __________

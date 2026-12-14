@@ -192,7 +192,7 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-37 | R13 (1 MΩ 0603, in parallel with C22) during the same ESD event | **Closed** (main-plan Task 12, by the owner's sign-off ruling) | It sees C22's ~225 V for milliseconds. R13 is now **Bourns CHV1206-FX-1004ELF**, 1 MΩ 1 % 1206 thick-film high-voltage: Bourns CHV series data sheet REV. 03/21, p.1, "Electrical Characteristics": CHV1206 maximum working voltage **800 V**, maximum overload 1600 V, 0.25 W at 70 °C. At 1 MΩ the power rating governs first, √(0.25 W × 1 MΩ) = **500 V**, still ≥ 250 V and > 2× the 225 V event. DigiKey (read-only, 2026-12-08): Active, 173,689 in stock, CHV1206-FX-1004ELFCT-ND, US$0.20 at 1. Footprint `R_1206_3216Metric` in `gen_juicer_power.py`; BOM line 52 and PCBWay upload line 48, NO SUBSTITUTION. R86 keeps ERJ-3EKF1004V (line 64) |
 | BL-38 | SW1's contact sequence (review M-14) | **Closed** (fix round 1) | Its throws go to GND and VCELL, so a make-before-break part would short the pack on every flip. Würth 450301014042 data sheet rev 001.003 (2025-10-28) marks it **"non-shorting"** (p.1) with switching function "On-On" (p.2): break before make. Recorded in `gen_juicer_power.py` at SW1 **2026-12-12:** E-Switch does not state the new SW1's contact sequence. Its 100 series closure table, shared by SP1 to SP5, reads 2–3, OPEN, 2–1, and SP1's middle position is "NONE", so break before make is an inference. Nothing rests on it: the 10 kΩ in the VCELL throw (R119) limits a bridged contact to 0.85 mA |
 | BL-39 | `CHASSIS` has no conductor to the enclosure (Step 9o Part A) | **Open**, Part B: **a bond is required** (fix round 1, review I-5) | The BNC shells were `CHASSIS`'s only conductor. `H1`–`H6` are unplated with no net, so `R13`/`C22` bond `GND` to a net that reaches the box only through `FL1`–`FL4`'s capacitance; charge drained at the juice union could not reach the 1 MΩ reference. Part B fits a plated mounting hole on `CHASSIS`, bonded through its standoff and the plate (option A), or a lug from a `CHASSIS` pad to a wall screw. The Part A option of removing `R13`/`C22` is withdrawn. Spec §7.2, §8.1 |
-| BL-40 | Ambient light into an open reward port (Step 9o Part A) | **Open**, owner | **Fix round 1 (review I-1):** the receiver is guaranteed dark only below **0.1 µW (−40 dBm)**; from there to 4 µW (−24 dBm) its output is unspecified and may chatter. Part A's "4 µW" understated the hazard 40×. The reward port wears a metal cap on a lanyard (L-com DSTCP-RSTADPTN); no maker publishes an 820 nm opacity, so metal is chosen for its material. Broadcom's shipped plug is not a cap. The reward fiber is unplugged at the box first. A lit-width filter (`R218`/`C214`) rejects flashes under 55 µs, not slow light. Spec §4.1, §12's "Ambient light" row; whether to add a further guard is the owner's |
+| BL-40 | Ambient light into an open reward port (Step 9o Part A) | **Open**, on spec §12's test (the guard settled by the controller, R-L95: the cap and unplug-first) | **Fix round 1 (review I-1):** the receiver is guaranteed dark only below **0.1 µW (−40 dBm)**; from there to 4 µW (−24 dBm) its output is unspecified and may chatter. Part A's "4 µW" understated the hazard 40×. The reward port wears a metal cap on a lanyard (L-com DSTCP-RSTADPTN); no maker publishes an 820 nm opacity, so metal is chosen for its material. Broadcom's shipped plug is not a cap. The reward fiber is unplugged at the box first. A lit-width filter (`R218`/`C214`) rejects flashes under 55 µs, not slow light. Spec §4.1, §12's "Ambient light" row; whether to add a further guard is the owner's |
 | BL-41 | The HFBR-2412TZ's power-up behaviour (Step 9o Part A) | **Carried**, needs a board | AV02-0176EN publishes no start-up time or output state. A glitch longer than 55 µs after POR (about 27–58 ms, calculated) is queued and delivered at ARM; a shorter one is filtered (fix round 1). Spec §12's "Receiver power-up" row, with its positive control at ≥ 200 ms and POR measured |
 | BL-42 | The peers' pull-ups and transmitter currents (Step 9o Part A) | **Open**, peers | wl-sync's planned 15 kΩ and wl-touchtrain's 10 kΩ may both read a dark fiber as LOW at the guaranteed leakage. `docs/fiber-interface-draft.md` §2 and §12 |
 
@@ -233,6 +233,30 @@ gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are cl
 - **The nut kit stays:** no single 3/8-32 UNEF-2B nut ≤ 1.65 mm thick was found (C&K 472706201 is
   2.29 mm). Farnell's €104.66 is now the BOM's source. A spot-face option is the owner's.
 - **Priced: €696.61 → €754.16 (+€57.55)** on the DigiKey basis; €732.20 with the kit from Farnell.
+
+**Step 9o Part A, fix round 2 (2026-12-14; re-review 1, ruling R-L95).**
+
+- **Settled by the controller, not the owner (R-L95, on review 1's triage):**
+  - keep the ≥ 5 ms command gap;
+  - 50/125 µm fiber (wl-xcon to agree);
+  - "ready" is the witness level (A), with the status line's `armed` / `why` as the reason channel
+    (B);
+  - three fibers;
+  - ambient light: the metal cap and unplugging the reward fiber at the box first, no further
+    guard (BL-40's question closed; the row stays open on its §12 test);
+  - the receiver's start-up: accepted on spec §12's bench row (BL-41 stays carried);
+  - the runtime (6–9 % less) and the heat (~0.8 W): accepted;
+  - the insulated mount's part: chosen in Part B;
+  - the earth check: spec §7.2's form, with the DMM read over range on its highest range (m-2);
+  - `CHASSIS` bonded to the enclosure: required (BL-39);
+  - **no** bond from the enclosure to the booth shield: it would undo the insulated mount.
+- **The nut is decided by M4's wall measurement.** ≤ about 2.4 mm at the ports: three C&K
+  472706201, no washer, no spot-face. Thicker: the owner chooses the kit or a spot-face (spec §13,
+  part-selection §19.1, floorplan Part B item 1).
+- **The "ready" rule (re-review 1, I-7):** ready = lit > 60 ms; queue empty = lit > 200 ms; "ready"
+  never zeroes a reader's count (`docs/fiber-interface-draft.md` §6, §9; spec §2.2, §12).
+- **Left to the owner:** the cost (€754.16 priced) and the welfare review's signature.
+- Nothing priced changes.
 
 ### Changes since sign-off (2026-12-12)
 
@@ -523,8 +547,9 @@ Given to the controller on 2026-12-14, and carried into Step 9o's brief.
    - GL, and mounting plate option A;
    - PCBWay turnkey, 5 boards with 1 assembled.
 
-**Not yet answered:** the cost above, the welfare review (`docs/fiber-welfare-review.md`, unsigned),
-and the open questions in `docs/fiber-interface-draft.md` §12.
+**Not yet answered:** the cost above and the welfare review (`docs/fiber-welfare-review.md`,
+unsigned). The technical questions were settled by the controller (ruling R-L95), not by the owner:
+"Changes since sign-off", fix round 2, above.
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 

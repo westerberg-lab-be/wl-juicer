@@ -402,10 +402,13 @@ NOT_ON_SCHEMATIC = [
      "p.4). Farnell BE EUR 104.66, 6 in stock; DigiKey 516-2202-ND EUR 126.62, 105 in stock "
      "(2026-12-14). No single 3/8-32 UNEF-2B nut <= 1.65 mm thick was found in a published drawing: "
      "C&K 472706201 is 0.090 in (2.29 mm), CTS 45T3 0.092 in, Keystone 1456 0.093 in (fix round 1, "
-     "M-4). Fitted by the lab at final assembly"),
+     "M-4). DECIDED BY THE WALL (ruling R-L95): if M4 measures the wall at the ports <= ~2.4 mm, "
+     "three C&K 472706201 replace this kit (no washer, no spot-face; <= 2.62 mm fits); thicker, the "
+     "owner chooses this kit or a ~2.0 mm spot-face. Fitted by the lab at final assembly"),
     (1, "Dust cap for the REWARD port (U204), opaque metal, with lanyard", "Mechanical", "L-com",
      "DSTCP-RSTADPTN", DK, "5073-DSTCP-RSTADPTN-ND",
-     "WELFARE (fix round 1, I-1): on the reward port whenever no fiber is in it. Rigid nickel-plated "
+     "WELFARE (fix round 1, I-1): on the reward port whenever no fiber is in it. Fallback: L-com "
+     "DSTCP-RSTADPTS (stainless, EUR 56.12). Rigid nickel-plated "
      "brass (DigiKey's product data): no maker publishes an 820 nm opacity for any ST cap; a solid "
      "metal cap is opaque by its material. Broadcom's shipped port plug is not a cap (AV02-0176EN: "
      "'not meant to remain on the part'). Spec Sec.12's ambient-light row tests it. EUR 51.84, 5 in "

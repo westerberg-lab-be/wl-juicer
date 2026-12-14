@@ -320,12 +320,14 @@ TX_GATE_PULLDOWN = "100k"
 # (AV02-0176EN: tPLH 72 ns, tPHL 46 ns typical), and between -40 and -24 dBm its output is not
 # specified, so it may chatter; U16's monostable (~10 us, retriggerable) would count any lit
 # interval over ~10 us. With tau = 10k x 10 nF the node must fall from its dark level to U205's
-# VT- before the 74HC14 switches: a lit pulse under 54.9 us is rejected at every corner (tau 1 %/5 %
+# VT- before the 74HC14 switches: an ISOLATED lit pulse under 54.9 us is rejected at every corner (tau 1 %/5 %
 # low, the dark level low, VT- at its maximum), typically ~85 us; a 1 ms command is detected
 # within 238 us at every corner (4.2x margin); release takes <= 0.21 ms, inside the 5 ms gap.
 # fiber_links.filter_* holds the arithmetic and tests/test_fiber_links.py the corners, with the
 # unfiltered and 1 nF boards as negative controls. It does not stop slow light (lamp flicker,
-# daylight): the caps and the peers' dark power edges stay mandatory.
+# daylight), nor a train of short pulses lit more than about half the time (chatter at the
+# threshold walks C214 down; re-review 1 m-1): the caps, the unplug-first rule and the link budget
+# are the guard there, and the peers' dark power edges stay mandatory.
 FLT_R_VALUE = "10k 1%"
 FLT_C_VALUE = "10nF C0G"
 
@@ -698,7 +700,7 @@ def _place_annotations(sch, r):
         f"with no internal pull-up; {r['input_pullup_r']} (2.2k 1%) pulls REWARD_IN_RAW to +5V and",
         f"{r['reward_filter_r']}/{r['reward_filter_c']} (10k 1%, 10nF C0G) filter it onto REWARD_IN_FILT and",
         f"{r['link_schmitt_u']} unit 1 (74HC14) inverts that onto REWARD_IN.",
-        "LIT-WIDTH FILTER (fix round 1, I-2): a lit interval under 54.9us (worst case; ~85us typ)",
+        "LIT-WIDTH FILTER (fix round 1, I-2): an isolated lit pulse under 54.9us (worst; ~85us typ)",
         "never reaches the Schmitt; a 1ms command does, within 238us; release <= 0.21ms.",
         "  LIT  (>= -24 dBm)  -> DATA LOW (<= 0.5V at 8mA) -> REWARD_IN HIGH: a command.",
         "  DARK (<= -40 dBm)  -> DATA released (<= 250uA)  -> REWARD_IN LOW: no command.",

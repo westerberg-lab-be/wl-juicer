@@ -274,6 +274,50 @@ def supply_draw_amps() -> dict[str, tuple[float, float]]:
     }
 
 
+# ------------------------------------------- the ready and resync rules (fix round 2, I-7; R-L95)
+# What the witness shows between queued doses, from the sequencer's own figures (spec Sec.2.2,
+# Sec.3.1 and Sec.6.1; gen_juicer_sequencer.py). All times run off the crystal step clock.
+STEP_PERIOD = 2 ** 14 / 11.0592e6        # 74HC4060 /2^14 of 11.0592 MHz: 1.4815 ms (675 Hz)
+CRYSTAL_PPM = 50e-6
+INHIBIT_STEPS = (33.5, 34.5)             # the re-trigger inhibit, 49.6-51.1 ms, from DOSE_ACTIVE's fall
+TO_FIRST_STEP_STEPS = 1.0                # DOSE_ACTIVE rises at any phase of STEP_CLK: <= 1 step to edge 1
+TO_FIRST_COUNT_STEPS = 1.0               # edge 1 to the first quadrature transition, a rotor in step (Sec.2.2)
+FORCED_RISE_EDGE = 97                    # a still rotor: the line is forced HIGH by commanded edge 97 (v = 96)
+READER_RESOLUTION = 1e-3                 # a reader's millisecond timestamps
+CFG_PULSE_MAX = 20.4e-3                  # configuration pulses, lit, only while disarmed
+READY_LIT = 60e-3                        # ready: lit longer than this
+RESYNC_LIT = 200e-3                      # queue empty: lit longer than this
+
+
+def _steps(n: float) -> float:
+    return n * STEP_PERIOD * (1 + CRYSTAL_PPM)
+
+
+def longest_lit_gap_in_step() -> float:
+    """The longest the witness stays lit between two queued doses with the rotor in step: the
+    inhibit's maximum, then up to a step to the first commanded edge, then up to a step to the
+    first quadrature transition. The witness falls no earlier than DOSE_ACTIVE (the fall's
+    synchroniser only delays it), so nothing else lengthens the gap. 54.1 ms."""
+    return _steps(INHIBIT_STEPS[1] + TO_FIRST_STEP_STEPS + TO_FIRST_COUNT_STEPS)
+
+
+def longest_lit_gap_stalled() -> float:
+    """The same with a rotor that does not move: the line is forced HIGH by commanded edge 97,
+    96 steps after edge 1 (spec Sec.2.2, Sec.6.1's "rotor never moves at all"). 194.8 ms. A rotor
+    that starts late, anywhere before v = 96, lies between the two bounds."""
+    return _steps(INHIBIT_STEPS[1] + TO_FIRST_STEP_STEPS + (FORCED_RISE_EDGE - 1))
+
+
+def ready_margin() -> float:
+    """READY_LIT over the in-step bound, less a reader's timestamp resolution: 4.9 ms."""
+    return READY_LIT - longest_lit_gap_in_step() - READER_RESOLUTION
+
+
+def resync_margin() -> float:
+    """RESYNC_LIT over the stalled bound, less a reader's timestamp resolution: 4.2 ms."""
+    return RESYNC_LIT - longest_lit_gap_stalled() - READER_RESOLUTION
+
+
 if __name__ == "__main__":
     lo, hi = led_current_window()
     print(f"LED current {lo * 1e3:.1f}-{hi * 1e3:.1f} mA; R {led_resistor_watts():.2f} W")
@@ -296,3 +340,6 @@ if __name__ == "__main__":
     a, b = por_window()
     print(f"POR {a * 1e3:.1f}-{b * 1e3:.1f} ms; install pass {INSTALL_PASS_DBM} dBm; "
           f"contract-corner margin {contract_corner_margin_db():.2f} dB; heat {added_heat_watts()}")
+    print(f"lit gap with doses queued: in step <= {longest_lit_gap_in_step() * 1e3:.2f} ms, stalled <= "
+          f"{longest_lit_gap_stalled() * 1e3:.1f} ms; ready > {READY_LIT * 1e3:.0f} ms (margin "
+          f"{ready_margin() * 1e3:.1f} ms), resync > {RESYNC_LIT * 1e3:.0f} ms (margin {resync_margin() * 1e3:.1f} ms)")

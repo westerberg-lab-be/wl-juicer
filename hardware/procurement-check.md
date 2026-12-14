@@ -636,8 +636,10 @@ Readings: `part-selection.md` §19.
 - **The HFBR-4411Z is a pack of 100.** One build uses three nuts and washers. **Fix round 1
   (review M-4, ruling R-L94):** no single 3/8-32 UNEF-2B nut ≤ 1.65 mm thick was found in a
   published drawing; the reviewer's C&K 472706201 is 2.29 mm (part-selection §19.1). The kit stays,
-  bought from **Farnell 2401094 at €104.66** (the BOM's source now). Three €0.75 C&K nuts would do
-  only with a spot-faced wall: the owner's option.
+  bought from **Farnell 2401094 at €104.66** (the BOM's source now) **until M4 measures the wall**
+  (ruling R-L95): at ≤ about 2.4 mm at the ports, three €0.75 C&K 472706201 nuts replace it with
+  no washer and no spot-face (≤ 2.62 mm fits); thicker, the owner chooses the kit or a spot-face
+  to about 2.0 mm.
 - **The HFBR parts' assembly notes** (AV02-0176EN p.6, review M-8) are on the PCBWay lines: keep
   the protective plug on while soldering; no acetone, MEK or halogenated cleaners.
 - **Broadcom's ST port plug, HFBR-4120Z** (500 a pack), would be the natural dust cap. DigiKey lists

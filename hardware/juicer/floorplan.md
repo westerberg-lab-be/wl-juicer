@@ -31,9 +31,11 @@ zone is filled.
 >    - Set the heights above the inside floor: board top 17.61 mm (§1) plus the axis height.
 >    - Keep 820 nm ports clear of the PRIME and PURGE switches' cut-outs.
 >    - Label each port: REWARD IN, WITNESS OUT, STATUS OUT.
->    - **The wall and the nut (fix round 1, review M-4).** The HQ011EMS's 2.5 mm wall (±0.3,
->      provisional) takes the HFBR-4411Z nut and washer. If the owner chooses the €0.75 C&K
->      472706201 nut (2.29 mm thick) instead, spot-face the wall to ~2.0 mm at each port.
+>    - **The wall and the nut (ruling R-L95; re-review 1, m-3).** The C&K 472706201 nut (2.29 mm)
+>      fits a wall ≤ 2.62 mm without the washer (≤ 2.16 mm with it). M4 measures the wall at the
+>      ports' height: ≤ about 2.4 mm takes the C&K nut with no washer and no spot-face; thicker,
+>      the owner chooses the HFBR-4411Z kit or a spot-face to about 2.0 mm at each port (clear of
+>      the lid gasket: check when the port heights are set).
 > 2. **Decide what replaces the notches.** The ST body has no flange below the board, so the notches
 >    can go: a straight panel edge.
 > 3. **Decide what replaces "J12 seats first".**

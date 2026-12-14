@@ -1898,7 +1898,9 @@ calculation and [A] an assumption.
   - **The cap.** The reward port wears **L-com DSTCP-RSTADPTN**, a rigid nickel-plated brass ST cap
     on a lanyard (DigiKey 5073-DSTCP-RSTADPTN-ND, €51.84, 5 in stock, 2026-12-14). **No maker
     publishes an 820 nm opacity for any ST cap found** (L-com, Essentra); a solid metal cap is
-    opaque by its material [A]. The transmitter ports take Essentra EFA02-43-002 (black PVC, €2.72)
+    opaque by its material [A]. Its seat on the HFBR threaded port is shown by category only (L-com's
+    drawing was not readable); spec §12 checks it seats and stays. Fallback: L-com DSTCP-RSTADPTS,
+    stainless, €56.12. The transmitter ports take Essentra EFA02-43-002 (black PVC, €2.72)
     for dust only. **Broadcom's shipped protective plug is not a cap:** AV02-0176EN's handling notes
     say it is "not meant to remain on the part". Spec §12's ambient-light row tests the cap with a
     torch.
@@ -1926,11 +1928,15 @@ calculation and [A] an assumption.
     | Keystone 1456 | 0.093 in, 2.36 mm | €0.36 |
     | Essentra 0437532HJNB (nylon) | 0.125 in, 3.18 mm | — |
 
-    With a 2.29 mm nut and no washer the wall must be ≤ 4.91 − 2.29 = 2.62 mm; the HQ011EMS's
-    2.5 mm is provisional at ±0.3 mm, so that is not robust. A 2.0 mm spot-face at each port would
-    fit the nut and the washer (2.0 + 0.46 + 2.29 = 4.75 mm). **The kit stays on the BOM** (Farnell
-    2401094, €104.66, the cheaper source); the spot-face is the owner's option, reported as a
-    question.
+    **The nut is decided by measurement (ruling R-L95; re-review 1, m-3).** The thread's reach
+    beyond the shoulder is taken as 2.8 + 0.46 + 1.65 = 4.91 mm (an inference; not printed). So
+    the C&K nut fits a wall **≤ 2.62 mm without the washer** (≤ 2.16 mm with it). M4 measures the
+    HQ011EMS's wall at the ports' height (its walls carry draft):
+    - **≤ about 2.4 mm:** the C&K nut, no washer, **no spot-face**;
+    - **thicker:** the owner chooses the HFBR-4411Z kit (Farnell 2401094, €104.66, on the BOM until
+      then) or a spot-face of the inside face to about 2.0 mm at each port, which takes the C&K nut
+      with the washer (2.0 + 0.46 + 2.29 = 4.75 mm). Re-review 1 judged the spot-face sound in
+      die-cast aluminium; Part B checks it lands clear of the lid gasket.
   - The footprint is 2 × 4 pins on 2.54 mm, holes ≥ 1.02 mm [V].
   - Land: `wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded` (`gen_wl_juicer_footprints.py`), mirrored from
     the datasheet's bottom view.

@@ -342,10 +342,12 @@ def test_the_filter_check_sees_a_bypassed_filter(graph):
 
 
 def test_a_50_us_glitch_does_not_queue_a_dose():
-    """The controller's requirement: a 50 us lit pulse -- a receiver start-up transient, chatter in
-    its unspecified -40 to -24 dBm band, a far end's gate glitch -- never reaches U205, at the
-    worst corner (tau at -1 %/-5 %, the dark level at 4.788 V with full leakage, VT- at its
-    maximum). The shortest lit interval that can reach it anywhere is 54.9 us."""
+    """The controller's requirement: an ISOLATED 50 us lit pulse -- a receiver start-up transient,
+    a far end's gate glitch -- never reaches U205, at the worst corner (tau at -1 %/-5 %, the dark level at 4.788 V with full leakage, VT- at its
+    maximum). The shortest lit interval that can reach it anywhere is 54.9 us. A TRAIN of short
+    pulses (chatter in the receiver's unspecified -40 to -24 dBm band) lit more than about half the
+    time walks C214 down through VT- however short each pulse is (re-review 1, m-1): against that,
+    the cap, the unplug-first rule and the link budget are the guard, not the filter."""
     assert not F.lit_pulse_reaches_schmitt(F.GLITCH_TEST)
     assert F.filter_rejects_below() == pytest.approx(54.9e-6, abs=0.3e-6)
     assert F.filter_rejects_below() > F.GLITCH_TEST
@@ -410,3 +412,51 @@ def test_the_install_pass_leaves_room_for_ageing():
 
 def test_the_witness_link_adds_about_0_8_w():
     assert sum(F.added_heat_watts().values()) == pytest.approx(0.80, abs=0.03)
+
+
+# ---------------------------------------- the ready and resync rules (fix round 2, I-7; R-L95)
+# "Lit" on the witness is LOW on the old line. A peer reads two thresholds off it: "ready" (lit >
+# READY_LIT) and "the queue is empty" (lit > RESYNC_LIT). Re-review 1 I-7: the gap between queued
+# doses is the inhibit PLUS the next dose's onset, and a still rotor keeps the line lit until v = 96.
+
+def test_the_gap_figures_are_the_decoders():
+    """fiber_links derives the gap from the same clock and preset the decoder publishes
+    (wl_juicer/witness.py; tests/test_step_clock.py ties those to the sheet)."""
+    from wl_juicer import witness
+    assert 1 / F.STEP_PERIOD == pytest.approx(witness.STEP_CLOCK_HZ, rel=1e-9)
+    assert F.INHIBIT_STEPS == (witness.DOSE_GAP_STEPS - 0.5, witness.DOSE_GAP_STEPS + 0.5)
+
+
+def test_the_longest_lit_gap_with_doses_queued():
+    """Rotor in step: 34.5 + 1 + 1 steps, 54.1 ms. Still rotor: 34.5 + 1 + 96 steps, 194.8 ms."""
+    assert F.longest_lit_gap_in_step() == pytest.approx(54.08e-3, abs=0.02e-3)
+    assert F.longest_lit_gap_stalled() == pytest.approx(194.8e-3, abs=0.1e-3)
+
+
+def test_ready_clears_the_in_step_gap_with_margin():
+    """Ready = lit > 60 ms: 4.9 ms over the in-step bound after a reader's 1 ms timestamps; and
+    far over the 20.4 ms configuration pulses."""
+    assert F.ready_margin() > 4e-3
+    assert F.READY_LIT > F.CFG_PULSE_MAX + F.READER_RESOLUTION
+
+
+def test_the_fix_round_1_ready_rule_does_not_clear_the_gap():
+    """NEGATIVE CONTROL: the 55 ms rule of fix round 1, against the inhibit plus the onset with a
+    reader's 1 ms, leaves no margin: a queue-drain gap could read 'ready'."""
+    assert 55e-3 - F.longest_lit_gap_in_step() - F.READER_RESOLUTION < 0
+
+
+def test_ready_can_show_during_a_stalled_start():
+    """Stated, not hidden: a still rotor keeps the line lit past READY_LIT while doses are owed.
+    So 'ready' must never zero a peer's outstanding count (draft Sec.6, Sec.9)."""
+    assert F.longest_lit_gap_stalled() > F.READY_LIT
+
+
+def test_the_resync_rule_clears_the_stalled_start():
+    """Queue empty = lit > 200 ms: 4.2 ms over the stalled bound after a reader's 1 ms."""
+    assert F.resync_margin() > 4e-3
+
+
+def test_a_resync_at_the_ready_threshold_would_fire_during_a_stall():
+    """NEGATIVE CONTROL: resyncing on READY_LIT would zero the count while a still rotor owes doses."""
+    assert F.READY_LIT - F.longest_lit_gap_stalled() - F.READER_RESOLUTION < 0

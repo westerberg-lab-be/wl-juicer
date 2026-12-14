@@ -238,9 +238,10 @@ status:
     Part B's. ERC 0; DRC 0 rule errors and 0 parity.
     Not routed, nothing ordered, nothing built.
   next: >-
-    Step 9o Part A fix round 1 (the lit-width filter R218/C214, the metal cap on the reward
-    port, the AO3400A locked) awaits a scoped re-review; then the owner's decisions and the
-    welfare review, then the draft to the peers. Step 9o Part B places the ST ports on the
+    Step 9o Part A fix round 2 (the ready rule at lit > 60 ms and the resync rule at lit >
+    200 ms; the controller's ruling R-L95 on the technical questions) awaits a scoped re-review;
+    then the owner decides the cost and signs the welfare review, then the draft goes to the
+    peers. M4 measures the box wall at the ports, which decides the nut. Step 9o Part B places the ST ports on the
     panel wall, fits CHASSIS's required bond, rewrites enclosure.json for the ST seat and
     re-enables --apply-box and --refreeze, which refuse until then. The peers review
     docs/fiber-interface-draft.md and the owner signs or returns docs/fiber-welfare-review.md.
