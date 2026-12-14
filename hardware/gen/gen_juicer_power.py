@@ -50,7 +50,7 @@ ancestor path, exactly as gen_breakout_power.py does for its own parent.
 import re
 from pathlib import Path
 
-from bnc_designators import check_generated
+from link_designators import check_generated
 from kicad_sch import Sch, find_root_uuid, find_sheet_instance_path, pin_pos, write_project_stub
 from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
@@ -795,9 +795,26 @@ def _place_power_path_protection(sch, refs):
     refs["gate_series_r"] = rg_refs
 
 
+# STEP 9o PART A: U1's divider. The fiber parts on +5V include the HFBR-2412TZ receiver, whose
+# characterized supply is 4.75-5.25 V (Broadcom AV02-0176EN p.26) -- and Task 5b's 12.7k/4.02k at
+# 1 % gave 4.810-5.352 V, 102 mV over that ceiling. 0.1 % 25 ppm thin film, one series so the TCRs
+# track (Task 5c's U3 precedent), at the E192 ratio that centres the window:
+#   HIGH: 1.246 x (1 + 12.4124k/4.01598k) + 7uA x 12.4124k = 5.097 + 0.087 = 5.184 V (66 mV under)
+#   LOW:  1.174 x (1 + 12.3876k/4.02402k)                                   = 4.788 V (38 mV over)
+#   nominal (VADJ 1.21, ratio only) 4.942 V. 25 ppm/K tracking moves the ratio by well under 1 mV.
+# The other +5V consumers are inside it: the 74HC logic is read at 4.5 V, the 9QX encoder takes
+# 3.0-5.5 V, the HFBR-1414TZ's drive is sized over 4.788-5.184 V (gen_juicer_interface.py).
+U1_TOP, U1_BOTTOM = "12.4k 0.1% 25ppm", "4.02k 0.1% 25ppm"
+
+
 def _place_linear_rails(sch, refs):
     """Step 3: +5V and +3V3, each its own TPS7A4501KTT off VBAT -- never cascaded off each
     other, and (see _place_sensor_rail()'s own docstring) not the source for +5V_ABD either.
+
+    STEP 9o PART A: U1's divider is now U1_TOP/U1_BOTTOM (12.4k/4.02k, 0.1 % 25 ppm), so +5V
+    stays inside the fiber receiver's 4.75-5.25 V: 4.788-5.184 V worst case (the block above
+    U1_TOP has the arithmetic). The Task 5b figures below (12.7k/4.02k at 1 %, 4.810-5.352 V)
+    are the history and still hold for U2.
 
     U1 (+5V): R1=12.7k (top), R2=4.02k (bottom) -> nominal Vout = 1.21 * (1 + 12.7/4.02) =
     5.033V (+0.65%, E96 rounding -- same acceptance band wl-sync's own fb_divider() call
@@ -867,7 +884,7 @@ def _place_linear_rails(sch, refs):
     3.36k/1.07k 0.1% divider (_place_sensor_rail()): U3's share is 1.131mA, +0.830mA more,
     ~6.1mW at 7.4V -- ~0.09% of the average, under a minute more of runtime.
     """
-    u1_ref, _ = place_tps7a4501(sch, X_U1, Y_U1, "VBAT", "GND", "+5V", "12.7k", "4.02k", refs)
+    u1_ref, _ = place_tps7a4501(sch, X_U1, Y_U1, "VBAT", "GND", "+5V", U1_TOP, U1_BOTTOM, refs)
     u2_ref, _ = place_tps7a4501(sch, X_U2, Y_U2, "VBAT", "GND", "+3V3", "6.98k", "4.02k", refs)
     refs["u1_5v"] = u1_ref
     refs["u2_3v3"] = u2_ref

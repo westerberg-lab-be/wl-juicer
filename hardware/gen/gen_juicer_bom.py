@@ -87,19 +87,14 @@ V = {
     ("BAT54,215", "SOT-23"): "BAT54",
     ("Health check (momentary only)", "LED_0603_1608Metric"): "LED",
     ("1N4148W", "D_SOD-123"): "1N4148W",
-    ("BAT54C,215", "SOT-23"): "BAT54C",
     ("TPD2E1B06DRLR", "SOT-563"): "TPD2E1B06",
-    ("CDSOD323-T08L", "D_SOD-323"): "CDSOD323",
     ("150mA hold, Vmax>=15V (1206 PPTC class, MPN BOM-locked later)",
      "Fuse_1206_3216Metric_Pad1.42x1.75mm_HandSolder"): "PPTC",
     ("0297003.WXNV (MINI 297, 3A)", "Fuseholder_Blade_Mini_Keystone_3568"): "FUSEHOLDER",
-    ("600R@100MHz (0603, general EMI)", "L_0603_1608Metric"): "FB",
     ("531102B02500G", "Heatsink_AAVID_Extruded_531102B02500G_34.9x12.7mm_H38.1mm"): "HEATSINK",
     # ---- connectors ---------------------------------------------------------------------
     ("Pack A in (from FL1/FL2; NP-F plate A)", "JST_VH_B2P-VH_1x02_P3.96mm_Vertical"): "VH2",
     ("Pack B in (from FL3/FL4; NP-F plate B)", "JST_VH_B2P-VH_1x02_P3.96mm_Vertical"): "VH2",
-    ("Reward in (BNC, from wl-sync J6)", "BNC_Cinch_VBM511-1502_RightAngle_Bulkhead"): "BNC",
-    ("Witness out (BNC, to wl-sync J5B)", "BNC_Cinch_VBM511-1502_RightAngle_Bulkhead"): "BNC",
     ("Encoder_5W", "Encoder_5W_Keyed"): "PH5",
     ("PumpMotor_4W", "PumpMotor_4W_Keyed"): "XH4",
     ("ABD05_Pigtail_5W", "ABD05_Pigtail_5W_Keyed"): "XH5",
@@ -110,7 +105,6 @@ V = {
     ("IDX_SEL_B", "PinHeader_1x03_P2.54mm_Vertical"): "HDR3",
     ("PRIME/PURGE panel leads", "Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical"): "MF4",
     ("Power switch panel leads", "Molex_Micro-Fit_3.0_43650-0315_1x03_P3.00mm_Vertical"): "MF3",
-    ("M8S-03PMMR-SF8001", "Amphenol_M8S-03PMMR-SF8001"): "M8",
     # ---- transistors --------------------------------------------------------------------
     ("SIRA01DP-T1-GE3", "PowerPAK_SO-8_Single"): "SIRA01",
     ("AO3401A", "SOT-23"): "AO3401A",
@@ -119,16 +113,19 @@ V = {
     ("IRLZ44N", "TO-220-3_Vertical"): "IRLZ44N",
     ("IRL510PBF", "TO-220-3_Vertical"): "IRL510",
     ("2N7002-7-F", "SOT-23"): "2N7002",
+    ("AO3400A", "SOT-23"): "AO3400A",
     # ---- resistors ----------------------------------------------------------------------
     **{(v, "R_0603_1608Metric"): k for v, k in (
         ("10k", "R10K"), ("12.7k", "R12K7"), ("4.02k", "R4K02"), ("6.98k", "R6K98"),
         ("100k", "R100K"), ("3.36k 0.1% 25ppm", "R3K36P1"), ("1.07k 0.1% 25ppm", "R1K07P1"),
         ("47k", "R47K"), ("10k 0.1% 25ppm", "R10KP1"), ("1M", "R1M"), ("1k", "R1K"),
-        ("100 1%", "R100"), ("3.6k 1%", "R3K6"), ("470", "R470"), ("100", "R100"),
+        ("100 1%", "R100"), ("470", "R470"), ("100", "R100"),
         ("10M", "R10M"), ("22k", "R22K"), ("510k", "R510K"), ("330", "R330"),
         ("820k 1%", "R820K"), ("4.7k", "R4K7"), ("100R", "R100"), ("470R", "R470"),
-        ("470R 1%", "R470"), ("33k", "R33K"), ("20k 0.1% 25ppm", "R20KP1"), ("20k", "R20K"))},
+        ("470R 1%", "R470"), ("33k", "R33K"), ("20k 0.1% 25ppm", "R20KP1"), ("20k", "R20K"),
+        ("2.2k 1%", "R2K2"), ("12.4k 0.1% 25ppm", "R12K4P1"), ("4.02k 0.1% 25ppm", "R4K02P1"))},
     ("0.33R 1%", "R_1206_3216Metric"): "R0R33",
+    ("43R 1% 1W", "R_2512_6332Metric"): "R43_1W",
     ("1M", "R_1206_3216Metric"): "R1M_HV",
     # ---- switches, test points ----------------------------------------------------------
     ("DIP preset bits 0-7", "SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm"): "DIP8",
@@ -142,7 +139,6 @@ V = {
     # ---- ICs ----------------------------------------------------------------------------
     ("TPS7A4501KTT", "TO-263-5_TabPin3"): "TPS7A45",
     ("LTC4414IMS8#TRPBF", "MSOP-8_3x3mm_P0.65mm_ADI-MS8"): "LTC4414",
-    ("TLP291(GB,E)", "SOIC-4_4.55x2.6mm_P1.27mm"): "TLP291",
     ("SN74HCT14D", "SOIC-14_3.9x8.7mm_P1.27mm"): "HCT14",
     ("SN74HC157N", "SOIC-16_3.9x9.9mm_P1.27mm"): "HC157",
     ("74HC4060", "SOIC-16_3.9x9.9mm_P1.27mm"): "HC4060",
@@ -163,8 +159,10 @@ V = {
     ("74HC14", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC14",
     ("74HCT04", "SOIC-14_3.9x8.7mm_P1.27mm"): "HCT04",
     ("STM32G030C8Tx", "LQFP-48_7x7mm_P0.5mm"): "STM32",
-    ("ISO7710DWR", "SOIC-16W_7.5x10.3mm_P1.27mm"): "ISO7710",
     ("11.0592MHz", "Crystal_HC49-4H_Vertical"): "XTAL",
+    # ---- the fiber links (Step 9o Part A) -------------------------------------------------
+    ("HFBR-2412TZ", "Broadcom_HFBR-x41xTZ_ST_Threaded"): "HFBR2412",
+    ("HFBR-1414TZ", "Broadcom_HFBR-x41xTZ_ST_Threaded"): "HFBR1414",
     # ---- off-board symbols ----------------------------------------------------------------
     ("NP-F L-series 2S pack, port-less (any qualified vendor)", ""): "NPF",
     ("4400-093LF (10nF, 10A)", ""): "FEEDTHRU",
@@ -208,26 +206,18 @@ P = {
     "BAT54": ("Nexperia", "BAT54,215", DK, "1727-2900-1-ND", ""),
     "LED": ("Lite-On", "LTST-C191KGKT", DK, "160-1446-1-ND", "green, health-check LED"),
     "1N4148W": ("Diodes Incorporated", "1N4148W-7-F", DK, "1N4148W-FDICT-ND", "HOLD fast turn-off"),
-    "BAT54C": ("Nexperia", "BAT54C,215", DK, "1727-2902-1-ND", "J12 reverse-cable guard"),
     "TPD2E1B06": ("Texas Instruments", "TPD2E1B06DRLR", DK, "296-37298-1-ND",
-                  "status link (J12), PRIME/PURGE leads (J13) and encoder (J6, Step 9n fix round 1) ESD"),
-    "CDSOD323": ("Bourns", "CDSOD323-T08L", DK, "CDSOD323-T08LCT-ND", "R-L64"),
+                  "PRIME/PURGE leads (J13) and encoder (J6, Step 9n fix round 1) ESD"),
     "PPTC": ("Bel Fuse", "0ZCJ0016FF2E", DK, "5923-0ZCJ0016FF2ECT-ND",
              "F1: 160 mA hold, 48 V max, 1206; one of the ledger's named candidates "
              "(Vmax >= 15 V). The schematic value still says 'MPN BOM-locked later'"),
     "FUSEHOLDER": ("Keystone Electronics", "3568", DK, "36-3568-ND",
                    "holder only; the 0297003.WXNV fuse inserts are a separate line"),
-    "FB": ("Murata", "BLM18KG601SN1D", DK, "490-5258-1-ND", ""),
     "HEATSINK": ("Boyd", "531102B02500G", DK, "HS352-ND",
                  "38.1 mm tall, 10.4 C/W (Step 9n), one per IRL510 (R-L57). HAND-FIT with Q12/Q19, not by PCBWay: the IRL510's "
                  "tab is its drain and must be insulated from the heatsink (design-review "
                  "BL-26)"),
     "VH2": ("JST", "B2P-VH", DK, "455-1639-ND", "pack inputs; mate VHR-2N"),
-    "BNC": ("Cinch Connectivity Solutions", "VBM511-1502", DK, "2111-VBM511-1502-ND",
-            "right-angle bulkhead, zinc-alloy shell, nut to the wall (owner, 2026-12-13; Amphenol RF "
-            "112487 before). Hex nut and lock washer are items 5 and 4 of the maker's parts list "
-            "(drawing issue 6), so they should come with the part: check on receipt. Panel hole 12.8 mm "
-            "with flats 11.2 apart"),
     "MF4": ("Molex", "0430450413", DK, "WM2649-ND",
             "J13; Micro-Fit 3.0 2x2, gold (dry-circuit contacts); mate 0430250400"),
     "MF3": ("Molex", "0436500316", DK, "WM1923-ND",
@@ -241,10 +231,23 @@ P = {
     "HDR4": ("Würth Elektronik", "61300411121", DK, "732-5317-ND", "J11 SWD"),
     "HDR3": ("Würth Elektronik", "61300311121", DK, "732-5316-ND",
              "index-gate selects (Step 9n fix round 1): one shunt each, parked on pin 1 = bypass"),
-    "M8": ("Amphenol LTW", "M8S-03PMMR-SF8001", DK, "1754-M8S-03PMMR-SF8001-ND",
-           "status link (part-selection §11.3)"),
     "SIRA01": ("Vishay Siliconix", "SIRA01DP-T1-GE3", DK, "SIRA01DP-T1-GE3CT-ND", "R-L67"),
     "AO3401A": ("Alpha & Omega Semiconductor", "AO3401A", DK, "785-1001-1-ND", ""),
+    "AO3400A": ("Alpha & Omega Semiconductor", "AO3400A", DK, "785-1000-1-ND",
+                "Q201/Q202, the fiber LEDs' low-side switches (Step 9o): RDS(on) < 32 mOhm at 4.5 V"),
+    "HFBR2412": ("Broadcom", "HFBR-2412TZ", DK, "516-2055-ND",
+                 "U204, the reward receiver, threaded ST (Step 9o; AV02-0176EN). Farnell 1247650. "
+                 "Ships without the nut: see HFBR-4411Z"),
+    "HFBR1414": ("Broadcom", "HFBR-1414TZ", DK, "516-2039-ND",
+                 "U206 witness and U207 status transmitters, threaded ST (Step 9o; AV02-0176EN). "
+                 "Farnell 1247627"),
+    "R43_1W": ("YAGEO", "RC2512FK-0743RL", DK, "13-RC2512FK-0743RLCT-ND",
+               "R213/R215, 1 % 1 W 2512: the fiber LEDs' 61-87 mA (Step 9o)"),
+    "R2K2": ("Panasonic", "ERJ-3EKF2201V", DK, "P2.20KHCT-ND", "R19, the reward receiver's pull-up, 1 %"),
+    "R12K4P1": ("Panasonic", "ERA-3AEB1242V", DK, "P12.4KDBCT-ND",
+                "U1's top, 0.1 % 25 ppm, one series with its bottom (Step 9o: +5V inside 4.75-5.25 V)"),
+    "R4K02P1": ("Panasonic", "ERA-3AEB4021V", DK, "P4.02KDBCT-ND",
+                "U1's bottom, 0.1 % 25 ppm, one series with its top (Step 9o)"),
     "2N3904": ("onsemi", "2N3904BU", DK, "2N3904FS-ND", "TO-92 bulk, straight leads"),
     "IRF9540N": ("Infineon", "IRF9540NPBF", DK, "IRF9540NPBF-ND", ""),
     "IRLZ44N": ("Infineon", "IRLZ44NPBF", DK, "IRLZ44NPBF-ND", ""),
@@ -267,7 +270,6 @@ P = {
     "R1M": ("Panasonic", "ERJ-3EKF1004V", DK, "P1.00MHCT-ND", "1 %"),
     "R1K": ("Panasonic", "ERJ-3EKF1001V", DK, "P1.00KHCT-ND", "1 %"),
     "R100": ("Panasonic", "ERJ-3EKF1000V", DK, "P100HCT-ND", "1 %; includes R17 (R-L68)"),
-    "R3K6": ("Panasonic", "ERJ-3EKF3601V", DK, "P3.60KHCT-ND", "R18, 1 % (R-L68)"),
     "R470": ("Panasonic", "ERJ-3EKF4700V", DK, "P470HCT-ND", "1 %"),
     "R10M": ("YAGEO", "RC0603FR-0710ML", DK, "311-10.0MHRCT-ND", "1 %"),
     "R22K": ("Panasonic", "ERJ-3EKF2202V", DK, "P22.0KHCT-ND", "1 %"),
@@ -296,8 +298,6 @@ P = {
     "TP_BLK": ("Keystone Electronics", "5001", DK, "36-5001-ND", "TP2"),
     "TPS7A45": ("Texas Instruments", "TPS7A4501KTTR", DK, "296-24782-1-ND", ""),
     "LTC4414": ("Analog Devices", "LTC4414IMS8#TRPBF", DK, "LTC4414IMS8#TRPBFCT-ND", "R-L75"),
-    "TLP291": ("Toshiba", "TLP291(GB,SE", DK, "TLP291(GBSE-ND",
-               "rank GB (R-L60); the (SE orderable code. The schematic value keeps (GB,E)"),
     "HCT14": ("Texas Instruments", "SN74HCT14DR", DK, "296-14864-1-ND",
               "SN74HCT14D (tube) is Obsolete"),
     "HC157": ("Texas Instruments", "SN74HC157DR", DK, "296-14836-1-ND",
@@ -327,14 +327,14 @@ P = {
     "HC11": ("Texas Instruments", "SN74HC11DR", DK, "296-14830-1-ND",
              "the timed model's source (Step 9n, the index gate)"),
     "HC14": ("Texas Instruments", "CD74HC14M96", DK, "296-9179-1-ND",
-             "encoder input Schmitt (Step 9n fix round 1): SCHS129G thresholds and tpd are the "
+             "U202 the encoder input Schmitt (Step 9n fix round 1), U205 the fiber links' (Step 9o): "
+             "SCHS129G thresholds; for U202 its tpd is the "
              "timed model's; TI SN74HC14DR is out of stock (0 at DigiKey and Farnell, 2026-12-13)"),
     "HCT04": ("Texas Instruments", "SN74HCT04DR", DK, "296-1205-1-ND",
               "footprint added at Task 11 (it had none)"),
     "STM32": ("STMicroelectronics", "STM32G030C8T6", DK, "497-19772-ND",
               "DS12991 Rev 6. DigiKey stock 0 on 2026-12-08 (52-week lead); Farnell 1,378, "
               "Newark 1,648, LCSC 44,656 (procurement-check §2.1)"),
-    "ISO7710": ("Texas Instruments", "ISO7710DWR", DK, "296-45340-1-ND", "part-selection §11.1"),
     "XTAL": ("Abracon", "ABL-11.0592MHZ-B2", DK, "535-9036-ND",
              "HC-49/US, CL 18 pF, ESR 50 ohm; / 2^14 = the 675 Hz step clock (Step 9n)"),
     "NPF": ("any qualified vendor", "NP-F L-series 2S, port-less", "battery pass 4 (spec §7.3)",
@@ -380,9 +380,6 @@ NOT_ON_SCHEMATIC = [
      "power switch leads to J14"),
     (7, "Contact Micro-Fit, 20-24 AWG, gold", "Harness", "Molex", "0430300008", DK, "WM2773-ND",
      "for both Micro-Fit housings; gold to match the headers"),
-    (1, "Status cable, M8 3-pin female to free leads, 1 m", "Harness", "Amphenol LTW",
-     "M8S-03BFFM-SL7D01", DK, "1754-M8S-03BFFM-SL7D01-ND",
-     "part-selection §11.5; length is the floorplan's to set"),
     (1, "Peristaltic pump, 4 rollers, with its own NEMA 14 motor and encoder", "Mechanical", "Boxer",
      "9802.740", "Boxer (boxerpumps.com)", "9802.740",
      "9QX; 50 uL a revolution with 1.0 mm tube, 1.0 A, 2.7 ohm, 200 PPR A/B/Z. Its encoder plug with "
@@ -390,12 +387,30 @@ NOT_ON_SCHEMATIC = [
     (1, "Pump tube, Innovaprene P60, 1.0 mm bore, 1.0 mm wall, 1 m", "Mechanical", "Boxer",
      "81010.601", "Boxer (boxerpumps.com)", "81010.601",
      "one length through the pump. Alternative: Pharm-a-line 9000.535 (part-selection §5)"),
+    # Step 9o Part A: the fiber links' loose parts.
+    (1, "Nut and washer kit for threaded ST ports, 100 of each", "Mechanical", "Broadcom", "HFBR-4411Z",
+     DK, "516-2202-ND",
+     "three used: U204, U206, U207 through the wall (<= 2.8 mm; AV02-0176EN p.4). The smallest pack "
+     "Broadcom sells; EUR 126.62 at DigiKey BE, 105 in stock (Farnell 2401094: EUR 104.66, 6 in stock), "
+     "2026-12-14. Alternative: any 3/8-32 UNEF hex nut, 12.7 mm, <= 1.65 mm thick, open question"),
+    (3, "Dust cap for an ST port, opaque", "Mechanical", "not chosen", "no MPN yet", "with Part B",
+     "no part number yet",
+     "on every port with no fiber in it, always on the reward port (docs/fiber-welfare-review.md). "
+     "Candidates Essentra EFA02-43-002 and L-com DSTCP-ST, opacity not published: open question. "
+     "Broadcom's own ST port plug HFBR-4120Z: MOQ 12500 at DigiKey, none in stock"),
+    (3, "Fiber cable, ST to ST, 50/125 um multimode (OM2, OM3 or OM4), simplex or one duplex + one "
+     "simplex", "Harness", "not chosen", "no MPN yet", "to the site's run", "no part number yet",
+     "one per link, juicer to the kiosk or wl-sync; length and route are the site's "
+     "(docs/fiber-interface-draft.md: <= 100 m with <= 2 inline matings). 62.5 um and 200 um PCS are "
+     "not to be used"),
+    (1, "Insulated mount for the box at the passthrough: nylon standoffs or a plastic bracket", "Mechanical",
+     "not chosen", "no MPN yet", "with the booth passthrough", "no part number yet",
+     "REQUIRED (owner, 2026-12-14): the install check reads the box open circuit to earth (spec §7.2, "
+     "§12)"),
     (1, "Grounded wall union for the juice line", "Mechanical", "not chosen", "no MPN yet",
      "with the booth passthrough", "no part number yet",
      "MOUNTING ITEM: stainless, where the juice line enters the booth, bonded to the booth. Required "
      "in mounting case A (spec §8.1). Size open until the owner's passthrough is known"),
-    (2, "Clip-on ferrite, 6.6 mm bore", "Mechanical", "Fair-Rite", "0443164251", DK, "1934-1359-ND",
-     "one per coax (spec §7.5); fits RG-58's 4.95 mm"),
     (1, "Enclosure, die-cast aluminium, 252 x 151 x 95 mm inside, with its silicone and shielded lid gaskets",
      "Mechanical", "Multicomp Pro", "HQ011EMS", "Farnell", "1857172",
      "owner's choice (2026-12-12; sdd enclosure-shortlist.md). Natural finish: not the -LG or -BK painted "
@@ -430,21 +445,6 @@ NOT_ON_SCHEMATIC = [
      "M3 STAINLESS FORM A", "Farnell", "1377551",
      "under each board screw: its 7.0 mm is the keep-out the board clears (floorplan.md Sec.1); "
      "pack of 100, EUR 2.17 the pack"),
-    # The BNCs' shims (fix round 3; the owner, 2026-12-13, option (a)): J12 seats, and each BNC stands
-    # off 0-2.4 mm, filled at assembly from this set (floorplan.md Sec.2). Per BNC: 0.1 x 2, 0.2,
-    # 0.5 x 2, 1.0, which make every 0.1 mm step from 0 to 2.4.
-    (4, "Shim ring 13 x 18 x 0.1 mm, stainless steel, bare", "Mechanical", "to specification",
-     "13 x 18 x 0.1 (DIN 988 form)", "not listed at DigiKey or Farnell", "unpriced [A]",
-     "J4, J5: two each. Bore 13.0 over the 1/2-28 thread; OD 18.0 at most, so that below the board's top it stays inside the 17.0 mm notch (floorplan.md Sec.2). Metal, bare: the bond is flange - shim - wall"),
-    (2, "Shim ring 13 x 18 x 0.2 mm, stainless steel, bare", "Mechanical", "to specification",
-     "13 x 18 x 0.2 (DIN 988 form)", "not listed at DigiKey or Farnell", "unpriced [A]",
-     'J4, J5: one each (floorplan.md Sec.2)'),
-    (4, "Shim ring 13 x 18 x 0.5 mm, stainless steel, bare", "Mechanical", "to specification",
-     "13 x 18 x 0.5 (DIN 988 form)", "not listed at DigiKey or Farnell", "unpriced [A]",
-     'J4, J5: two each (floorplan.md Sec.2)'),
-    (2, "Shim ring 13 x 18 x 1.0 mm, stainless steel, bare", "Mechanical", "to specification",
-     "13 x 18 x 1.0 (DIN 988 form)", "not listed at DigiKey or Farnell", "unpriced [A]",
-     'J4, J5: one each (floorplan.md Sec.2)'),
     (7, "Screw M3.5 x 8, pan head, thread-forming for metal, zinc-plated steel", "Mechanical",
      "TR Fastenings", "3.58PRST30TC1D", "Farnell", "2474946",
      "the plate to seven floor posts: forms an M3.5 thread in their 3.2 x 8 mm holes ('accept M3.5 "
@@ -466,7 +466,7 @@ NOT_ON_SCHEMATIC = [
      "spec §7.2 bonded drains; SKU not extracted (part-selection §5.5; design-review BL-15)"),
 ]
 
-PLACEMENT_THT = {"VH2", "BNC", "PH5", "XH4", "XH5", "HDR2", "HDR3", "HDR4", "M8", "2N3904",
+PLACEMENT_THT = {"VH2", "HFBR2412", "HFBR1414", "PH5", "XH4", "XH5", "HDR2", "HDR3", "HDR4", "2N3904",
                  "IRF9540N", "IRLZ44N", "MF4", "MF3", "DIP8", "TACT", "B3F1002", "TP_RED",
                  "TP_BLK", "XTAL", "FUSEHOLDER"}
 OFF_BOARD = {"NPF", "FEEDTHRU", "SW_PANEL", "PB_PANEL"}
@@ -492,14 +492,16 @@ NO_SUBSTITUTION = {
     "C1N5": "Step 9n: C0G, the current loop's compensation",
     "XTAL": "Step 9n: the step clock; 4.096 MHz would give 250 Hz",
     "BAT54": "R-L58: leakage sets the hold tail",
-    "TLP291": "R-L60/R-L61: rank GB",
     "SIRA01": "R-L67", "LTC4414": "R-L75",
     "R3K36P1": "0.1 % 25 ppm, one series with R10", "R1K07P1": "0.1 % 25 ppm, one series with R9",
     "STM32": "the firmware's MCU; DS12991 Rev 6",
     "D1": "R-L79",
+    "HFBR2412": "Step 9o: the optical budget, the senses and the 250 uA dark leakage are this part's",
+    "HFBR1414": "Step 9o: the launched power into 50/125 um is this part's (AV02-0176EN p.19)",
+    "R12K4P1": "Step 9o: 0.1 % 25 ppm, one series with R4K02P1; +5V inside the receiver's 4.75-5.25 V",
+    "R4K02P1": "Step 9o: 0.1 % 25 ppm, one series with R12K4P1",
+    "R43_1W": "Step 9o: 1 % and 1 W set the LED current window 61-87 mA",
     "R1M_HV": "BL-37: working voltage >= 250 V; a generic 1206 is 200 V",
-    "BNC": "owner 2026-12-13: this land and its printed seat; 112412 is plastic",
-    "CDSOD323": "R-L64: <= 2 uA and 1 pF enter the witness budget (R-L69/R-L71)",
 }
 
 

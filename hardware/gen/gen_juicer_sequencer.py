@@ -93,7 +93,7 @@ from pathlib import Path
 from kicad_sch import (
     Sch, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos, write_project_stub,
 )
-from juicer_refs import LATE_REF_BASE, find_max_refs  # noqa: E402
+from juicer_refs import LATE_REF_BASE, RETIRED_REFS, find_max_refs  # noqa: E402
 from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
@@ -5549,7 +5549,7 @@ def build() -> tuple[Sch, dict]:
     instance_path = find_sheet_instance_path(juicer_text, juicer_root_uuid, SEQUENCER_SHEETFILE)
     ref_start = merge_max_refs(
         find_max_refs(POWER_SCH.read_text()),
-        find_max_refs(INTERFACE_SCH.read_text()),
+        find_max_refs(INTERFACE_SCH.read_text(), RETIRED_REFS["interface"]),
     )
 
     sch = Sch(project="juicer", instance_path_prefix=instance_path, ref_start=ref_start)

@@ -94,6 +94,22 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 
 ### 2.2 Outbound — the witness line, to `wl-sync` `J5B`
 
+> **Step 9o Part A (2026-12-14): the witness leaves on a fiber.** The owner's decisions are
+> recorded in `hardware/juicer/design-review.md`, "Owner's answers since the sign-off".
+>
+> - **Unchanged:** the line's states, widths, `T_fault`, `min_dose` and the configuration frame
+>   in this section.
+> - **What carries them:** an HFBR-1414TZ (`U206`) that is **lit for LOW** (armed, healthy, idle)
+>   and **dark for HIGH**. It is switched by `Q201` from `U205`'s inversion of `WITNESS_OUT`.
+>   Dark is also what a powered-off box, a cut fiber or an empty port shows, so each of these
+>   still reads as a fault.
+> - **What no longer applies:** "How the LOW is made", `U9`, `NT2`, `J5`, the braid, and the
+>   10–47 kΩ / 10–18 kΩ pull-up ranges below.
+> - **The far end's pull-up** is now set by the receiver's 250 µA dark leakage: ≤ 3.94 kΩ to
+>   3.3 V, or ≤ 10.4 kΩ to 5 V (`docs/fiber-interface-draft.md` §2.2).
+> - **Contract:** `docs/fiber-interface-draft.md` (DRAFT). **Parts:** `hardware/part-selection.md`
+>   §19.
+
 `wl-sync` has exactly one spare front-panel BNC port. `hardware/gen/bnc_dual.py`'s
 `spare_port` docstring names it: *"The FRONT spare is J5B, the second port of
 taskpc-digital's own reward-remote body."* It is physically on the reward connector body,
@@ -844,6 +860,28 @@ truthful about timing rather than about intent.
 ## 4. Signal chain and the dose sequencer
 
 ### 4.1 Input
+
+> **Step 9o Part A (2026-12-14): the input is a fiber receiver.** The drawing and the
+> optocoupler argument below are kept as the record.
+>
+> - **The chain is now** `U204` HFBR-2412TZ (pin 6 DATA, open collector) → `REWARD_IN_RAW`,
+>   pulled up by `R19` (**2.2 kΩ 1 %** to +5V, was 100 kΩ) → `U205` unit 1 (**74HC14**, was
+>   `U7`'s HCT14) → `REWARD_IN`.
+> - **Lit pulls DATA LOW, so `REWARD_IN` goes HIGH: lit is a command.** Dark, a cut fiber or an
+>   unpowered sender is no command.
+> - **Thresholds.** Dark gives ≥ 4.23 V against VT+ max 3.15 V. Lit gives ≤ 0.5 V against VT− min
+>   0.9 V; the receiver sinks ≤ 2.4 mA.
+> - **Supply.** The receiver's VCC is +5V. U1's divider changed (12.4k/4.02k, 0.1 %) so that +5V
+>   stays inside the receiver's 4.75–5.25 V: it is now 4.788–5.184 V.
+> - **Retired:** `J4`, `FB1`, `R17`, `R18`, `D4`, `TVS1`, `NT1`, `U6`.
+> - **What the fiber adds.**
+>   - Ambient light into an open port is a command. Every empty port and loose fiber end must be
+>     capped.
+>   - The receiver's power-up behaviour is unpublished: a §12 row.
+>   - **The ≥ 5 ms command gap (§3.1) rested on `U6`'s ~2 ms turn-off.** The receiver turns off in
+>     about 0.1 µs, so the reason is gone. The figure is unchanged pending the owner (open
+>     question).
+> - **Arithmetic:** `hardware/gen/fiber_links.py`.
 
 ```
   CABLE SIDE: CHASSIS-referenced, never +5 V or GND              ║  INTERNAL SIDE: GND
@@ -2994,6 +3032,34 @@ the cables and the fluid.
 
 ### 7.2 Scheme
 
+> **Step 9o Part A (2026-12-14): no conductor leaves the box on a signal link.**
+>
+> - **What is removed.** The two coaxes, their 360° entries, the M8 status cable, its braid rule,
+>   the ISO7710 and `GND_ISO` all come off. So do this section's isolation boundary through
+>   `U6`/`U9`, its net ties, and the ≤ 5 mm tie-track rule.
+> - **What replaces them.** Three glass fibers through threaded ST ports (the "T" option) with
+>   the standard plastic port: no conductor.
+> - **Kept:**
+>   - `R13`/`C22` (1 MΩ ∥ 10 nF), the single point between `GND` and `CHASSIS`;
+>   - the four battery-entry feedthroughs `FL1`–`FL4`;
+>   - the stainless outlet union, bonded to the enclosure;
+>   - the booth-wall union in case A;
+>   - the motor bond.
+> - **New: the box's mount is insulated** (owner, 2026-12-14). It stands on nylon standoffs or a
+>   plastic bracket. An install check reads **open circuit from the enclosure to earth**. Only
+>   then is the box the floating, single-reference object this section describes.
+> - **New, open: `CHASSIS` has no conductor to the enclosure.** The BNC shells were its only one.
+>   `H1`–`H6` are unplated with no net, so `R13`/`C22` now bond `GND` to a net that reaches the
+>   enclosure only through the feedthroughs' capacitance.
+>   - Options: a plated, bonded mounting hole on `CHASSIS` through its standoff and the plate; or a
+>     lug from a `CHASSIS` pad to a wall screw.
+>   - Or the owner may decide that the board's reference to the box is only the feedthroughs.
+>   - This is Part B's and the owner's (design-review BL-39).
+> - **New: light.** The witness transmitter is lit while the box is armed and idle. At 820 nm,
+>   near-infrared, a directly viewed open fiber end can look faintly red. With the box outside the
+>   booth (case A) and every fiber terminated in its receiver, no light enters the booth. **An
+>   unplugged fiber end must be capped**, as this section's no-panel-light rule requires.
+
 - **Die-cast aluminium enclosure is the shield.** Both coax shields bonded **360° at the
   point of entry**, so enclosure + braid + `wl-sync` chassis is one continuous shield. Both
   coaxes run the same route, keeping the loop between them small. *(Step 9n Part 2, 2026-12-13: the box
@@ -3413,6 +3479,21 @@ checklist (§11.3): watch the line while priming, and check both buttons when th
 
 ### 7.4 Battery and runtime
 
+> **Step 9o Part A (2026-12-14): the fiber links add to the draw** (`hardware/part-selection.md`
+> §19.3).
+>
+> | Part | Draw |
+> |---|---|
+> | Witness LED (`U206`), lit while armed and idle | 62–87 mA |
+> | Reward receiver (`U204`) | 6.3–10 mA |
+> | Status LED (`U207`) | ~1 % duty |
+>
+> - **Removed:** `U9`'s LED (~8 mA while armed) and the ISO7710.
+> - **Net: about +60 to +90 mA while armed,** roughly +7–10 % on the 0.93 A average. Runtime falls by
+>   about 8–10 %, to about 10.5–11.7 h at 6.6 Ah. Measured by §12's runtime row.
+> - **The owner chose case A** (outside the booth, at the passthrough) on 2026-12-14. Case B stays
+>   the design's harder case.
+
 Two mounting cases must both work, so the harder one sets the design:
 
 - **Case A** — pump outside the booth wall at a facilities-installed passthrough. Motor EMI
@@ -3597,6 +3678,19 @@ Parker line is gone, and §12 measures lid-to-base resistance (design-review BL-
 
 ### 8.1 The fluid column as a conductor
 
+> **Step 9o Part A (2026-12-14), case A.**
+>
+> - **The box is outside the booth** (owner, 2026-12-14), and its links are fiber. The fluid
+>   column is now the **only** conductor between the box and the booth.
+> - **The juice union at the box stays bonded to the enclosure,** and the booth-wall union stays
+>   required.
+> - **The box's own mount is insulated** (§7.2). So the enclosure is not earthed through its
+>   mounting. Charge drained at the union goes to the enclosure and from there to the box's
+>   1 MΩ reference, not to the room.
+> - **Whether the enclosure should also be bonded to the booth shield** (a single, deliberate
+>   bond) is an open question for the owner. It trades the floating box against a defined
+>   potential at the union.
+
 Fruit juice measures 1.3–6.3 mS/cm (Palaniappan & Sastry 1991, *J Food Process Eng* 14(4);
 conductivity *falls* with solids content, so diluted juice sits at the high end). For a
 column, R = L/(σA), at σ = 0.3 S/m:
@@ -3758,6 +3852,28 @@ contract, not a software artifact, and belongs in an interface note." Then `wl-c
 
 ## 12. Test plan, with negative controls
 
+> **Step 9o Part A (2026-12-14).** The rows below that drive or read a BNC, or use the M8, the
+> ISO7710 or the braid, describe hardware that is retired. They are superseded by the **fiber link
+> check** that follows, and are kept as the record:
+> - "Both BNC interfaces work in a floating box";
+> - "Per-board input threshold";
+> - "Witness CTR, temperature and ageing";
+> - "Released witness leakage at `J5`";
+> - the status-cable rows from "No DC path from the computer's ground" to "The status link's
+>   host side".
+>
+> | Fiber link check (Step 9o) | Negative control |
+> |---|---|
+> | **Reward link:** from a bench HFBR-1414TZ at 60 mA through 2 m of 50/125 µm, a 1 ms lit pulse gives exactly one dose; 20 pulses 5 ms apart queue 15 (the guard), and `ovf` counts the rest | the same pulses with the fiber pulled: no dose, nothing queued |
+> | **Reward link, optical floor:** with an inline attenuator, reduce the received power until a 1 ms command fails; record the margin above it at the installed length | at −40 dBm (dark) no command, 100 power cycles |
+> | **Receiver power-up (unpublished in AV02-0176EN):** cycle the box's power 100 times, reward port capped; no dose is queued or delivered at the next ARM | the same with the far LED deliberately flashed 1 ms after power-up: one dose at ARM (shows the row can see it) |
+> | **Ambient light:** reward port uncapped under the lab's lighting, then a torch into it, 10 s each; nothing queued | the same with the chosen cap fitted, checked for 820 nm opacity |
+> | **Witness link:** at the far receiver with its chosen pull-up, the states of §2.2 (idle, a dose, `T_fault`, a configuration frame) read as at the box, within 1 µs | the box off and the fiber pulled: the far input reads HIGH (fault), never LOW |
+> | **Status link:** 1000 lines at 115200 8N1 through the PC receiver with no framing error; resync after a power cycle within one line | the receiver's pull-up removed: the adapter reads a continuous break (shows that the pull-up is load-bearing) |
+> | **Insulated mount:** enclosure to earth reads open (> 100 MΩ at 500 V) as installed | a deliberate bond wire: reads closed |
+> | **Lengths:** received power at each link's installed length within the receiver's −24 to −10 dBm | — |
+> | **Draw:** +5V current armed-idle with and without the witness fiber; ≤ 100 mA added | — |
+
 `wl-shook`'s first lesson is that a check which cannot fail is the default rather than the
 exception — it accumulated nineteen. Every check below therefore has an explicit negative
 control.
@@ -3873,6 +3989,24 @@ centre pin) and the 112487's did not (design-review BL-31). The 112487's land is
 
 ## 13. Cost
 
+> **Step 9o Part A (2026-12-14), for the owner to accept.** DigiKey BE, at 1, excluding VAT.
+>
+> - **Added: €216.87.**
+>   - The three HFBR parts: €87.31.
+>   - The HFBR-4411Z nut-and-washer kit: €126.62. It is a pack of 100; three are used.
+>   - The FETs, 43 Ω resistors, 0.1 % divider, 74HC14 and passives: €2.94.
+> - **Removed: €63.33.**
+>   - The two VBM511-1502: €29.14.
+>   - The M8 receptacle and cordset: €22.12.
+>   - The ferrites: €4.90.
+>   - The TLP291s, ISO7710, TVSs, clamps, beads and resistors: €7.17.
+> - **Net: +€153.54, to €696.61 priced.** Without the nut kit, if an equivalent 3/8-32 nut is
+>   accepted, it is +€26.92.
+> - **Still unpriced:** the dust caps, the fiber cables and the insulated mount. The BNC shims are
+>   gone.
+> - **Each peer's own fiber parts are theirs:** a transmitter and a receiver at wl-sync, a
+>   receiver at the PC.
+
 The stated budget is "no more than a few hundred euros". Estimated by class, not quoted:
 
 | | € |
@@ -3883,7 +4017,7 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 | Rotor encoder, reservoir float switch | ~10 |
 | Air-sensor slot: keyed connector, filtered LDO, polyfuse, TVS, printed dummy block | ~8 |
 | Dose sequencer (74HC logic, crystal, DIP) + supervisor MCU | ~12 — **stale; see below** |
-| Input optocoupler, isolated output, clamps | ~8 |
+| ~~Input optocoupler, isolated output, clamps~~ **Step 9o: fiber links, 2 × HFBR-1414TZ + HFBR-2412TZ (€87.31 at 1), FETs, 43 Ω, 74HC14, HFBR-4411Z nut kit (€126.62)** | ~~about 8~~ **~216** |
 | 2 × NP-F L-series 2S packs, port-less, any qualified vendor (third-party US$23–62 each, battery pass 4) + an off-box NP-F charger (price unresolved) | ~50–125 + charger |
 | 2 × SWIT S-7000F NP-F plate (~US$28 each, retailer listing) | ~55 |
 | Battery entry: 4 × feedthrough (US$12.76), 2 × fuse + holder (US$1.51), 2 × LTC4412HV (US$7.11), 2 × SI4435DDY (US$1.21); DigiKey, 2026-12-06. **Step 9m:** the controllers are now 2 × LTC4414IMS8#TRPBF (US$7.57 each at 1, DigiKey 2026-12-08). **Step 9g:** the three FETs are now SiRA01DP (US$2.46 each, DigiKey 2026-12-07; round 0's SiR167DP was US$1.91), plus 2 × MBRS540T3G (US$1.06), Q1's soft-start (100 kΩ, 100 nF, 10 nF; ~US$0.42) and 2 × 1 kΩ gate resistors (US$0.10); qty 1 (`hardware/part-selection.md` §12) | ~US$71 (Step 9e) + ~US$8 (Step 9g), + ≤ ~US$8 (Step 9m) |
@@ -4011,6 +4145,16 @@ works for juice or for water but not reliably for both.
 ---
 
 ## 14. What this design does not know
+
+- **Step 9o Part A (2026-12-14), the fiber links.**
+  - **The receiver's start-up glitch is unpublished.** So is its maximum propagation delay and
+    pulse-width distortion; 1 µs is assumed.
+  - **No light level has been measured** at any length.
+  - **The response to ambient light at an open port is unmeasured.**
+  - **The dust caps' opacity at 820 nm is unknown.**
+  - **`CHASSIS` has no conductor to the enclosure** (§7.2). The EMC effect of a board referenced
+    to its box only through the feedthroughs is unknown.
+  - **The draw added by the witness LED is calculated, not measured.**
 
 Included because a spec that lists only its strengths is itself a check that cannot fail.
 

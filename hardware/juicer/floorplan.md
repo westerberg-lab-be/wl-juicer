@@ -5,6 +5,54 @@ zone is filled.
 - Step 4 (routing) is the owner's.
 - Steps 5–6 come after routing.
 
+> **Step 9o Part A (2026-12-14): the panel sections are SUPERSEDED, pending Part B.**
+>
+> - **What is retired.** J4, J5 and J12 are retired, with the isolation boundary (§6.1) and the
+>   status link's island (§6.2). The links leave on fiber (part-selection §19).
+> - **Where the board stands.** Part A changed the circuit, not the placement. The 17 new parts
+>   (U204–U207, Q201, Q202, R213–R217, C208–C213) are **parked off the board**, to its right
+>   (`gen_juicer_pcb.py` `PARKED`). The retired parts are dropped. `placement-frozen.json` is
+>   unchanged. The outline keeps its notches, drawn from J4's and J5's frozen places, and
+>   `--apply-box` and `--refreeze` refuse until Part B.
+> - **Superseded.** §2 (one wall for J4, J5 and J12; the notches; J12 seats first; the shims; the
+>   assembly order and the insertion room), §6.1, §6.2, and every figure below that names J4, J5 or
+>   J12. They are kept as the record.
+>
+> **Part B's work:**
+>
+> 1. **Place U204, U206 and U207 on the panel wall.** Use the threaded ST port's drawing
+>    (AV02-0176EN p.10): 3/8-32 UNEF-2A thread, a wall ≤ 2.8 mm with the HFBR-4411Z nut and washer
+>    (p.4), and 1.02 mm holes for all eight pins.
+>    - Read the port's axis height above the board, and the thread's reach in front of the
+>      body's shoulder, from the drawing.
+>    - Set the cut-out: about Ø9.7 mm clearance for the 9.525 mm major diameter [A]. Check whether
+>      the body has an anti-rotation flat or key.
+>    - Set the heights above the inside floor: board top 17.61 mm (§1) plus the axis height.
+>    - Keep 820 nm ports clear of the PRIME and PURGE switches' cut-outs.
+>    - Label each port: REWARD IN, WITNESS OUT, STATUS OUT.
+> 2. **Decide what replaces the notches.** The ST body has no flange below the board, so the notches
+>    can go: a straight panel edge.
+> 3. **Decide what replaces "J12 seats first".**
+>    - With no O-ring connector, nothing needs to seat first.
+>    - Decide whether the three ST bodies' shoulders all seat on the wall's inner face, and how
+>      their common offset is taken up (the slotted holes' ± 0.6 mm, or a shim).
+>    - The BNCs' 12 shim rings go (removed from the BOM).
+> 4. **Redo the insertion analysis** (§2's insertion room, and FL1–FL4 fitted last) for the ST
+>    threads' reach in place of the BNC bayonets and J12's nose.
+> 5. **Move the parked parts onto the board.** The witness and status LED drivers (Q201/R213,
+>    Q202/R215) go near their transmitters; U205 and R19 near U204. Then re-freeze with
+>    `--freeze-from-board`.
+> 6. **Give `CHASSIS` a conductor** (design-review BL-39): a plated hole bonded through a standoff
+>    and the plate, or a lug. Or the owner removes R13/C22.
+> 7. **Change `enclosure.json`:**
+>    - `j12_lead` goes, or becomes the ST shoulder's lead;
+>    - `panel_face_y` and `wall` stay, but every check that used them for the BNC seat and the notch
+>      is rewritten for the ST seat;
+>    - new fields: the ST cut-out's diameter and axis height.
+>
+>    Then re-enable the six placement tests skipped with `PART_B`, and retire or rewrite the 13
+>    checks in `RETIRED_CHECKS` against the ST row.
+
 > **Step 9n Part 2 (2026-12-13) placed the board again** on its new outline, 175 × 140 mm (138 deep since fix round 5) in the owner's
 > Multicomp Pro HQ011EMS, with the BNCs changed to the Cinch/Vitelec VBM511-1502. **Every millimetre figure in
 > this file was re-measured on that placement** (Part 1 re-review N4), from
@@ -176,6 +224,8 @@ M5 corner posts (a 242 mm span, so a thicker plate, which would raise the cut-ou
 ---
 
 ## 2. One wall for J4, J5 and J12; the notches (settled 2026-12-13; fix round 1)
+
+> **SUPERSEDED by Step 9o Part A (2026-12-14), pending Part B.** See the note at the top of this file.
 
 J4 and J5 are **Cinch/Vitelec VBM511-1502** right-angle bulkhead jacks (owner, 2026-12-13; part-selection §16),
 on a land drawn from the maker's drawing (issue 6, 15 May 15). J12 is the Amphenol M8 receptacle. All three go

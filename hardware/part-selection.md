@@ -962,6 +962,9 @@ added, so find them by symbol. DigiKey stock and prices are from the DigiKey API
 
 ### 11.1 The isolator: TI ISO7710DWR
 
+**SUPERSEDED in Step 9o (§19): the status link is fiber; U57 is retired. Kept as the record.**
+
+
 **Source.** TI SLLSER9E, "ISO7710 High-Speed, Robust EMC Reinforced and Basic Single-Channel
 Digital Isolator", Rev. E (November 2016, revised December 2024). Fetched via DigiKey's
 datasheet link on 2026-12-06; SHA-256
@@ -1043,6 +1046,9 @@ clears something, and a report line does none of those.
 
 ### 11.3 The connector: Amphenol LTW M8S-03PMMR-SF8001
 
+**SUPERSEDED in Step 9o (§19): J12 is retired. Kept as the record.**
+
+
 **Source.** Drawing M8S-XXPMMR-SF8001, Rev. C (2022-12-19); fetched from DigiKey's copy
 (mm.digikey.com; Amphenol LTW's own link failed), SHA-256
 `93be57e862630aa0a505e7490737dc888803affb2a5a3ed153244498ad5a17ed`. The drawing is an image; it
@@ -1080,6 +1086,9 @@ Farnell's copy `farnell-2258851.pdf`). In the same folder, `farnell-2258850.pdf`
   §12).
 
 ### 11.4 The panel-pin protection (fix round 1, ruling F-R20)
+
+**SUPERSEDED in Step 9o (§19): no panel pin remains on the status link. Kept as the record.**
+
 
 J12's pins are bare on the panel with the cable off (the receptacle is male), and the isolator's
 side-2 pins rate HBM ±6 kV only: SLLSER9E §5.2's IEC ±8 kV is "applied across the barrier with
@@ -1186,6 +1195,9 @@ link on 2026-12-06, SHA-256 `0f79179df5733be0f8754ee0cc563c7f10c1ebb7abfadee226e
   power sheet's C14.
 
 ### 11.5 The cable: Amphenol LTW M8S-03BFFM-SL7Dxx
+
+**SUPERSEDED in Step 9o (§19): the status line leaves on fiber. Kept as the record.**
+
 
 **Source.** Drawing M8S-XXBFFM-SL7DXX, Rev. F (2022-12-20), SHA-256
 `3a77f4d20f50899a93b1f85392994c801a14a461f9abaa3e700e0b7ec10dd7a7`; read rendered.
@@ -1420,6 +1432,9 @@ Littelfuse MINI 297 sheet (REV11042021) was re-read for the fuse terms: typical 
 
 ## 13. The BNC input and witness couplers (Step 9h, rulings R-L65 and R-L66)
 
+**SUPERSEDED in Step 9o (§19): U6 and U9 are retired. Kept as the record.**
+
+
 ### 13.1 The input's two resistors: 1 % parts (R17, R18)
 
 `R17` (100 Ω, the series resistor after `FB1`) and `R18` (3.6 kΩ, `U6`'s LED resistor) are now
@@ -1648,6 +1663,9 @@ lead, US$0.58 at 1, 1727-5229-1-ND. Newark 84R0320 and Farnell 1829262 also stoc
 
 ## 16. J4 and J5: the right-angle bulkhead BNC (owner's decisions 2026-12-12 and 2026-12-13)
 
+**SUPERSEDED in Step 9o (§19): J4 and J5 are retired. Kept as the record.**
+
+
 **Chosen: Cinch Connectivity Solutions (Vitelec) VBM511-1502** (owner, 2026-12-13; Step 9n Part 2).
 DigiKey 2111-VBM511-1502-ND, Active, 496 in stock, manufacturer lead time 16 weeks, **€14.57 at 1**
 (US$15.86), read-only on 2026-12-13. element14 (Farnell BE and UK, Newark) does not list it (0 results
@@ -1835,3 +1853,143 @@ Spec §6.1. No new BOM line: every part is one already fitted, by the same MPN.
   the same function.
 - **The race** [C]: U33 must take `D` before `L_D` follows `Z`. The envelope is one HC11 transition (19 ns, TI
   SCLS084E) plus th = 0; the RC gives at least 2.37 µs from any node state, 2.37 µs / 19 ns, about 125 times (spec §6.1). `tests/test_timed_model.py` section 13 measures it.
+
+## 19. The fiber links (Step 9o Part A, the owner's decisions of 2026-12-14)
+
+The owner's decisions of 2026-12-14: the box sits outside the booth at the juice passthrough (mounting
+case A); all three signals go on fiber, the reward in, the witness out, and the status line; one
+interface everywhere, the Touchtrain kiosk included; the BNCs, the M8 and the ISO7710 come off, with no
+BNC variant; and the box's mount is insulated. **This section supersedes §11.1, §11.3, §11.4 and
+§11.5 (the isolator, the M8 and its cable), §13 (the TLP291 couplers) and §16 (the BNCs).** Those
+sections stay as the record of what was there. Their references are retired and never reused
+(`hardware/gen/juicer_refs.py` `RETIRED_REFS`). The worst-case arithmetic is
+`hardware/gen/fiber_links.py`, and `tests/test_fiber_links.py` checks it.
+
+Source for every figure marked [V]: Broadcom **AV02-0176EN**, "HFBR-14xxZ and HFBR-24xxZ Series Data
+Sheet", June 23, 2025, read in full. It is copied to the sdd datasheets folder. [C] marks a
+calculation and [A] an assumption.
+
+### 19.1 The parts
+
+- **Transmitter: Broadcom HFBR-1414TZ** (`U206` witness, `U207` status). An 820 nm LED with a threaded
+  ST port; "T" is the threaded-port option (p.4). The port is the standard plastic one: the conductive (C) and
+  metal (M) port options, whose port is tied to pins 1, 4, 5 and 8, are not used. Pins 2, 6 and 7 are the anode, 3 the cathode, and
+  1, 4, 5 and 8 NC (p.19) [V].
+  - VF is 1.48 / 1.70 / 2.09 V at IF = 60 mA, −40 to +85 °C (p.20).
+  - The absolute maximum IF is 100 mA dc, and 200 mA peak for ≤ 2 ns (p.19).
+  - Launched power at the end of 1 m of 50/125 µm (NA 0.2), −40 to +85 °C: −19.8 to −12.8 dBm at
+    60 mA, and −18.9 to −10.8 dBm at 100 mA. The 62.5/125 µm figures are −16.0 to −9.0 and −15.1 to
+    −7.0 dBm (p.21) [V].
+  - These are the **14x4Z rows**. Xcon's survey quoted the 14x2Z rows, which are the 200 µm-optimised
+    part.
+- **Receiver: Broadcom HFBR-2412TZ** (`U204` reward). A photodiode, amplifier and open-collector
+  output, with a threaded ST port.
+  - Pins: 2 VCC, 3 and 7 COMMON, 6 DATA, and 1, 4, 5 and 8 NC (pp.25–26) [V].
+  - VCC 4.75–5.25 V; every characteristic is stated over that range.
+  - **No internal pull-up.** IOH ≤ 250 µA dark (PR < −40 dBm, VO = 18 V). VOL ≤ 0.5 V at 8 mA lit
+    (PR > −24 dBm).
+  - ICC ≤ 6.3 mA dark and ≤ 10 mA lit, at 5.25 V.
+  - It reads LOW for PR from −24.0 to −10.0 dBm, −40 to +85 °C (p.26).
+  - The specification holds for fiber with a core ≤ 100 µm and NA ≤ 0.35 [V].
+  - Bypass: 100 nF from pin 2 to pin 3, leads ≤ 20 mm (p.26) [V].
+- **Sense.** LIT pulls DATA LOW; DARK leaves DATA to its pull-up, HIGH. The first item after a
+  power-on is therefore never a lit fiber [V].
+- **Timing.** At PR = −21 dBm and 5 MBd, typical tPLH 72 ns and tPHL 46 ns, and the system PWD
+  typically 26 ns. Figure 7 gives about 25–55 ns over the received power.
+  - **No maximum is published.** Propagation adds 5 ns/m (p.27) [V].
+  - `fiber_links.py` assumes 1 µs end to end as the missing maximum [A].
+- **Mechanical.** Threaded ST: a 3/8-32 UNEF-2A thread through a wall of at most 2.8 mm, with the
+  HFBR-4411Z hex nut (12.70 mm, 1.65 mm thick) and washer (14.27 mm outside, 0.46 mm thick); p.11 [V]. The
+  HQ011EMS's wall is 2.5 mm (`enclosure.json`, provisional), inside the 2.8 mm (p.4).
+  - The footprint is 2 × 4 pins on 2.54 mm, holes ≥ 1.02 mm [V].
+  - Land: `wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded` (`gen_wl_juicer_footprints.py`), mirrored from
+    the datasheet's bottom view.
+
+### 19.2 The values and their worst cases [C]
+
+- **+5V moves inside the receiver's window.** Since Task 5b, U1's divider (12.7k/4.02k, 1 %) let +5V
+  reach 5.352 V, above the 5.25 V the receiver is specified at. It is now **12.4 kΩ / 4.02 kΩ, 0.1 %,
+  25 ppm**, Panasonic ERA-3AEB1242V and ERA-3AEB4021V.
+  - That gives 4.788–5.184 V, nominal 4.942 V (`gen_juicer_power.py` `U1_TOP`).
+  - `tests/test_ldo_feedback.py` holds the window. Its negative control is the old divider.
+- **LED current.** Each LED is fed from +5V through **43 Ω 1 % 1 W, YAGEO RC2512FK-0743RL**, switched
+  on the low side by an **AOS AO3400A**.
+  - The AO3400A's RDS(on) is < 32 mΩ at VGS 4.5 V and < 48 mΩ at 2.5 V; VGS(th) is 0.65–1.45 V.
+  - The current is **62.1–87.0 mA**: inside the 60–100 mA the launched-power rows span, and under the
+    100 mA absolute maximum. The resistor dissipates at most 0.33 W.
+  - The 1 % tolerance is load-bearing: at 5 % the floor falls to 59.7 mA.
+- **The optical budget on 50/125 µm.** The weakest new LED (−19.8 dBm), less 1.5 dB for ageing, has
+  **2.7 dB** to the receiver's −24 dBm floor. The brightest (−10.8 dBm) stays **0.8 dB** under the
+  −10 dBm ceiling at zero loss, so no attenuator is needed at any length.
+  - At 3.5 dB/km and 0.75 dB a mated pair [A, ANSI/TIA-568 limits], that is about 770 m with no
+    inline mating, 557 m with one and 343 m with two.
+  - **The contract asks for ≤ 100 m and ≤ 2 inline matings,** leaving most of the budget for a dirty
+    ferrule or a tight bend.
+  - **On 62.5/125 µm (OM1) a short link can overdrive the receiver by up to 3.0 dB,** and 200 µm PCS
+    by up to 10.5 dB. 200 µm PCS is also outside the receiver's stated fiber range.
+- **The reward receiver's pull-up.** `R19` is **2.2 kΩ 1 %, Panasonic ERJ-3EKF2201V**, to +5V.
+  - Dark: REWARD_IN_RAW ≥ 4.788 − 250 µA × 2.222 kΩ = **4.23 V**, 1.08 V over the 74HC14's VT+ max of
+    3.15 V.
+  - Lit: the receiver sinks ≤ 2.38 mA, inside the 8 mA at which VOL ≤ 0.5 V is stated, and 0.5 V is
+    0.4 V under VT− min 0.9 V.
+- **The Schmitt is a 74HC14, TI CD74HC14M96** (`U205`), not an HCT14. The HCT14's VT− min is 0.5 V,
+  level with the receiver's VOL max, so a lit fiber might not read LOW.
+  - Its unit 1 inverts REWARD_IN_RAW into REWARD_IN. Unit 2 inverts WITNESS_OUT into WIT_TX_ON, the
+    witness LED switch's gate. Units 3–6 are tied off.
+  - The old input Schmitt `U7` unit 1 is now spare.
+- **Gate pull-downs.** `R214` and `R216` are 100 kΩ to GND, so an unpowered or unseated driver
+  leaves each LED dark.
+  - `R217` is 100 kΩ from +3V3 to STATUS_TX_MCU, so PA2 floating (reset, the loader before USART2)
+    is a UART mark.
+- **The far end's pull-up rule.** A receiver's pull-up must satisfy:
+  - R ≤ (V_pu,min − V_IH − 0.15 V) / 250 µA, so that a dark receiver still reads HIGH;
+  - R ≥ V_pu,max / 8 mA, so that a lit one reaches VOL.
+  - **To 3.3 V into an LVC541: 433 Ω to 3.94 kΩ** (3.3 kΩ leaves 2.31 V). To 5 V: 656 Ω to 10.4 kΩ, for an input whose V_IH is 2.0 V.
+  - wl-sync's planned 15 kΩ and wl-touchtrain's 10 kΩ to 3.3 V both fail it: **a dark fiber would read
+    LOW** (`tests/test_fiber_links.py`).
+- **Timing.** At the assumed 1 µs and a 300 m run, any edge moves by < 0.3 % of the 1 ms command, the
+  35 ms config ceiling or the 46 ms witness LOW.
+  - At 115200 baud, 8N1, the assumed 1 µs is 0.115 of an 8.68 µs bit; the typical 26 ns is 0.003. A
+    16×-oversampling UART tolerates about 0.25–0.4 of a bit.
+
+### 19.3 What it adds to the supply (spec §7.4) [C]
+
+Each figure is the typical-to-worst range, drawn from +5V.
+
+| Item | Draw | Notes |
+|---|---|---|
+| Witness LED | 62–87 mA | Lit while the box is armed and idle, so most of a session |
+| Reward receiver | 6.3–10 mA | Dark, then lit |
+| R19 | ≤ 2.4 mA | Only while a command is lit |
+| Status LED | ~1 % of 62–87 mA | Lit only on space bits; a line about every 50 ms to 1000 ms |
+
+- **What came off:** U9's LED (~8 mA while armed), U6's (~1 mA) and the ISO7710's box side (~1–2 mA).
+- **Net: about +60 to +90 mA while armed.** Against spec §7.4's 300 mA average and 2 × 7.2 V × 2.2 Ah
+  packs, the runtime falls by roughly 8–10 %. The figure is to be measured (spec §12).
+
+### 19.4 Sourcing (read-only lookups, 2026-12-14; DigiKey BE and Farnell BE) [V]
+
+| Part | DigiKey | Farnell | Lead time | Price |
+|---|---|---|---|---|
+| HFBR-1414TZ | 516-2039-ND, 3223 in stock | 1247627 | DigiKey 18 weeks if out | €29.32 at 1 and €22.996 at 15 (DigiKey); €25.39 at 1 and €22.59 at 5 (Farnell) |
+| HFBR-2412TZ | 516-2055-ND, 2120 in stock | 1247650 | — | €28.67 at 1 (DigiKey); €24.52 at 1 and €21.14 at 5 (Farnell) |
+| HFBR-4411Z nut-and-washer kit, 100 of each | 516-2202-ND, 105 in stock | 2401094, 6 in stock | — | €126.62 (DigiKey); €104.66 (Farnell) |
+| AO3400A | 785-1000-1-ND | — | — | €0.48 at 1 |
+| RC2512FK-0743RL | 13-RC2512FK-0743RLCT-ND | — | — | €0.32 at 1 |
+| ERJ-3EKF2201V | P2.20KHCT-ND | — | — | — |
+| ERA-3AEB1242V | P12.4KDBCT-ND | — | **55 weeks when out of stock** | — |
+| ERA-3AEB4021V | P4.02KDBCT-ND | — | — | — |
+| CD74HC14M96 | 296-9179-1-ND | — | — | — |
+
+- **The kit costs €126.62, and a build uses three nuts.** Whether an equivalent 3/8-32 UNEF nut
+  (12.7 mm, ≤ 1.65 mm thick) will do is the owner's question.
+- **HFBR-4120Z is Broadcom's own ST port plug**, 500 a pack (AV02-0176EN, "Port Cap Hardware"). It
+  would be the natural dust cap, but DigiKey lists it at an MOQ of 12 500 with none in stock
+  (516-2595-ND, €0.29 each, 2026-12-14). It is not an option for five boards.
+- **All three HFBR parts, the two 0.1 % divider resistors and the 43 Ω parts are marked NO
+  SUBSTITUTION in the PCBWay upload** (`gen_juicer_bom.py`).
+- **Not chosen yet:**
+  - the opaque dust caps (candidates: Essentra EFA02-43-002 and L-com DSTCP-ST; opacity at 820 nm
+    unverified);
+  - the fiber cables;
+  - the insulated mount.

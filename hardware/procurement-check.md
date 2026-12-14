@@ -595,3 +595,45 @@ sign-off, Step 9n Part 2". All prices excluding VAT, at 1, read-only on 2026-12-
   §13's estimate (€35–55) into the priced total. **The base build is about €639–714** (€614–709 before):
   §13's enclosure estimate gives way to its price.
 
+
+## 11. Step 9o Part A: the fiber links (2026-12-14)
+
+> **§10's BNC (`VBM511-1502`), its shims and the M8 (§2 lines 35 and 117) are retired. So are the
+> ISO7710, the TLP291s and the coax ferrites.** See `design-review.md`, "Changes since sign-off,
+> Step 9o Part A". This section adds only the new lines.
+
+Read-only on 2026-12-14: DigiKey BE (product-details API, EUR) and Farnell BE. € excluding VAT.
+Readings: `part-selection.md` §19.
+
+| Part | MPN | Distributor | Status, stock, lead, price | Second source |
+|---|---|---|---|---|
+| U206, U207 | Broadcom **HFBR-1414TZ** | DigiKey 516-2039-ND | Active, 3223, 18 wk, **€29.32** at 1, €23.00 at 15 | Farnell 1247627, €25.39 at 1, €22.59 at 5 |
+| U204 | Broadcom **HFBR-2412TZ** | DigiKey 516-2055-ND | Active, 2120, 18 wk, **€28.67** at 1 | Farnell 1247650, €24.52 at 1, €21.14 at 5 |
+| ST nuts and washers | Broadcom **HFBR-4411Z** (100 of each) | DigiKey 516-2202-ND | Active, 105, 18 wk, **€126.62** | Farnell 2401094, 6 in stock, €104.66 |
+| Q201, Q202 | AOS **AO3400A** | DigiKey 785-1000-1-ND | Active, 38 042, 16 wk, €0.48 | not asked |
+| R213, R215 | YAGEO **RC2512FK-0743RL** | DigiKey 13-RC2512FK-0743RLCT-ND | Active, 4000, 24 wk, €0.32 | not asked |
+| R19 | Panasonic **ERJ-3EKF2201V** | DigiKey P2.20KHCT-ND | Active, 433 956, €0.09 | many |
+| R3 | Panasonic **ERA-3AEB1242V** | DigiKey P12.4KDBCT-ND | Active, 34 610, **55 wk**, €0.09 | not asked |
+| R4 | Panasonic **ERA-3AEB4021V** | DigiKey P4.02KDBCT-ND | Active, 75 564, **55 wk**, €0.09 | not asked |
+| U205 | TI **CD74HC14M96** | DigiKey 296-9179-1-ND | Active, 21 083, 26 wk, €0.48 (U202's line) | as §8 |
+
+- **PCBWay must source the three HFBR parts, R3, R4 and R213/R215 by MPN: NO SUBSTITUTION**
+  (`gen_juicer_bom.py`).
+  - The HFBR parts are the specific 820 nm ST pair the link budget rests on.
+  - R3 and R4's 0.1 % holds +5V inside the receiver's 4.75–5.25 V.
+  - R213 and R215's 1 % holds the LED current at or above 60 mA.
+- **The HFBR parts are through-hole (PCBWay THT).** They replace J4, J5 and J12 one for one in
+  the THT count, so that count stays 21.
+- **R3 and R4 have a 55-week lead when out of stock.** Check them on the day of the order,
+  together with BL-22's lines.
+- **The HFBR-4411Z is a pack of 100.** One build uses three nuts and washers. Whether an
+  equivalent 3/8-32 UNEF nut will do is the owner's question.
+- **Broadcom's ST port plug, HFBR-4120Z** (500 a pack), would be the natural dust cap. DigiKey lists
+  it at an MOQ of 12 500 with none in stock (516-2595-ND, 2026-12-14).
+- **Unpriced, "no MPN yet":**
+  - **3 opaque ST dust caps** (Essentra EFA02-43-002 and L-com DSTCP-ST are candidates; 820 nm
+    opacity is unverified);
+  - **3 ST–ST 50/125 µm fibers**, length per site, ≤ 100 m;
+  - **the insulated mount**.
+- **Priced today: €696.61** plus the extra SN74HC74DR, from €543.07: **+€153.54**, of which the nut
+  kit is €126.62. For the owner to accept (design-review, "Changes since sign-off, Step 9o Part A").

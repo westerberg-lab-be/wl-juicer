@@ -1,5 +1,19 @@
 # wl-juicer → wl-xcon interface note: the status link
 
+> **DRAFT, pending peer review and the owner's welfare review (Step 9o Part A, 2026-12-14).** The
+> owner decided on 2026-12-14 that every link leaves the box on fiber. This note's physical layer
+> (§1) and cable (§2) are rewritten for it. §3–§10, the line itself, are unchanged. The contract
+> both ends must fit is `docs/fiber-interface-draft.md`.
+>
+> **Changelog.**
+> - 2026-12-14, Step 9o Part A: §1 and §2 rewritten for the status fiber.
+>   - Box side: an HFBR-1414TZ transmitter, threaded ST.
+>   - Host side: an HFBR-2412TZ receiver into a USB-serial adapter.
+>   - Mark (idle) is dark.
+>   - The ISO7710, the M8, its cordset, `GND_ISO`, the braid rule and the pinout are gone.
+>   - The opening's "isolated" now says "optical".
+> - 2026-12-07: first version (firmware plan Task 17).
+
 **The status link is not evidence that a reward was delivered, and nothing on it is.** It
 reports what the box is: armed or not, why not, its battery, its count and its firmware. The
 only evidence of delivery is the witness line, recorded where Ask 1 of
@@ -9,7 +23,7 @@ Intan or NI input the ask named as a fallback was not taken. A host that counts 
 or treats a quiet link as "nothing was delivered", has misread it.
 
 **Written 2026-12-07.** `wl-juicer` is the lab's metered-dose peristaltic reward box. Its
-supervisor MCU sends one text line at a time on an isolated, one-way serial link to the
+supervisor MCU sends one text line at a time on an optical (since Step 9o), one-way serial link to the
 experiment computer, where `wl-xcon` runs (`wlo show wl-xcon`: aliases `wl-expcontroller`, runs
 on `rig/task`). This note is what `wl-xcon` needs to read it.
 
@@ -29,7 +43,7 @@ barcode. Below, "the witness record" means that record.
 
 **Why now:** the firmware that sends the line is written and host-tested (plan
 `docs/superpowers/plans/2026-11-07-wl-juicer-supervisor-firmware.md`, Tasks 1–16), the board's
-connector and cable are chosen (`hardware/part-selection.md` §11), and nothing in `wl-xcon` reads
+connector and cable are chosen (`hardware/part-selection.md` §11; fiber since Step 9o, §19), and nothing in `wl-xcon` reads
 the line yet. `wlo dependents wl-juicer` (2026-12-07) reports that nothing in the workspace
 declares a dependency on `wl-juicer`.
 
@@ -46,59 +60,60 @@ goal 5, and the attribution rule is the parent spec,
 
 | Property | Value | Source |
 |---|---|---|
-| Direction | one-way, box to host; the box has no receive path | firmware spec §2 goal 5 |
-| Isolation | TI ISO7710DWR digital isolator; the host side shares no ground with the box | `hardware/part-selection.md` §11.1 |
+| Direction | One-way, box to host. The box has no receiver on this fiber. | firmware spec §2 goal 5; `hardware/part-selection.md` §19 |
+| Medium | Light at 820 nm on glass multimode fiber, 50/125 µm (OM2, OM3 or OM4), ≤ 100 m, ≤ 2 inline matings. No conductor joins the box and the host. | part-selection §19.2 |
+| Box's transmitter | Broadcom HFBR-1414TZ, threaded ST | part-selection §19.1 |
 | Framing | 115200 baud, 8N1, ASCII lines | `firmware/platform/g030/uart.c` |
-| Host-side supply | the adapter's VCC, 3.3 V or 5 V (the isolator's VCC2 takes 2.25–5.5 V) | SLLSER9E §5.3, via part-selection §11.1 |
-| Idle | HIGH, also when the box is off or its MCU pin is not yet driven (the isolator's default output) | SLLSER9E Table 7-2, via part-selection §11.1 |
-| Connector | M8 3-pin panel receptacle, Amphenol LTW M8S-03PMMR-SF8001 | part-selection §11.3 |
-| Cable | M8 3-pin female cordset to free leads, Amphenol LTW M8S-03BFFM-SL7Dxx, with an overall braid | part-selection §11.5 |
+| Sense | Mark (idle, a 1 bit) is DARK; space (a 0 bit, the start bit) is LIT. | part-selection §19.2 |
+| Idle when off | DARK. A box that is off, in reset, or whose MCU pin is not yet driven reads as an idle line, and so does a pulled or cut fiber; none reads as a break. | part-selection §19.2 |
+| Host-side receiver | Broadcom HFBR-2412TZ, threaded ST, VCC 4.75–5.25 V from the host's USB, its open-collector DATA pulled up into the adapter's RX | part-selection §19.1; `docs/fiber-interface-draft.md` |
 
-**The pinout** (as built at firmware plan Task 10, from the Amphenol drawing, Rev C;
-`tests/test_supervisor_sheet.py` pins it):
+**The host's receiver** (AV02-0176EN pp.25–26, as part-selection §19.1 records it):
 
-| Pad | Contact | Core colour | Net | Wire to the adapter's |
-|---|---|---|---|---|
-| 1 | 1 | brown | `STATUS_VCC_ISO` | VCC (its I/O-level supply) |
-| 2 | 4 | black | `STATUS_TXD_ISO` | RX |
-| 3 | 3 | blue | `GND_ISO` | GND |
+| Pin | Name | Wire to |
+|---|---|---|
+| 2 | VCC | the adapter's 5 V (USB VBUS), with 100 nF to pin 3 at the pins |
+| 3 | COMMON | the adapter's GND |
+| 7 | COMMON | the adapter's GND |
+| 6 | DATA | the adapter's RX, with a pull-up to the adapter's I/O supply |
 
-Beep the cable's cut end to the box's pads before wiring the adapter, as confirmation (parent
-spec §12's pad-to-contact row).
+- **The pull-up is not optional, and its value matters.**
+  - A dark receiver leaks up to 250 µA, so too large a pull-up reads a dark fiber as LOW, a
+    continuous break.
+  - To a 3.3 V I/O supply it must be 433 Ω to 3.94 kΩ: 2.2 kΩ 1 % is the recommendation. To 5 V it
+    must be 656 Ω to 10.4 kΩ (part-selection §19.2).
+- **No inversion is needed.**
+  - Dark leaves DATA HIGH, a UART's idle. Lit pulls it LOW, a space.
+  - An ordinary 3.3 V or 5 V USB-serial adapter reads the line as sent. Its own signal-inversion
+    setting stays off.
+- **A line can be lost at the box's power-up or power-down.** While +5V is up and +3V3 is not yet,
+  `STATUS_TX_MCU` reads LOW and the LED is lit, a break of a few milliseconds. A stray byte or a
+  framing error can then precede the next line, which fails the match. Resync on `JUICER` and count
+  the gap by `seq` (§3).
+- **While the MCU's boot loader runs** (an empty flash, or after a reset until the next power cycle)
+  the line idles dark and sends nothing unless 0x7F arrives on the MCU's PA3 (AN2606 Rev 71 Table
+  106, Fig. 63; part-selection §11.2).
+  - PA3 idles HIGH and drops LOW in each QUIET window, which PRIME and PURGE can cause. No plausible
+    QUIET pattern forms 0x7F.
+  - Anything the loader sends is 8E1 ACK bytes, never a `JUICER` line.
+  - Count only lines that start `JUICER` and carry a valid CRC-8. The loader then reads as silence,
+    which the 2500 ms rule (§4) reports as unplugged or dead.
 
-- **VCC comes from the adapter's I/O-level supply** (firmware plan Task 10 review 1, M-7a). VCC
-  sets the line's HIGH. A raw 5 V VCC pin into an adapter whose RX is 3.3 V only, not
-  5 V-tolerant, overdrives that RX; the 1 kΩ in series limits the current, it does not fix the
-  level. VCC powers only the isolator's host side, never the box.
-- **The levels.** From a 3.3 V adapter (2.97 V at −10 %) the isolator's VCC2 is at least
-  2.62 V, and the HIGH at the adapter's RX at least 0.7 × its VCC (part-selection §11.4; parent
-  spec §12's host-side row measures both).
-- **The panel pins are protected on the isolated side** (ruling F-R20; part-selection §11.4):
-  1 kΩ in series on TXD, a TPD2E1B06 from TXD and from VCC to `GND_ISO`, and a BAT54C into VCC2
-  (one diode in series, the other clamping VCC2 to `GND_ISO`). A reversed cable does no damage.
-- **One line can be lost at the box's power-up or power-down** (review 1, M-7b): while the
-  isolator's box-side supply is between 1.7 and 2.25 V its output is undetermined (SLLSER9E
-  Table 7-2 note 2). A stray byte can precede the next line, which then fails the match. Resync
-  on `JUICER` and count the gap by `seq` (§3).
-- **While the MCU's boot loader runs** (an empty flash, or after a reset until the next power
-  cycle) the line idles HIGH and sends nothing unless 0x7F arrives on the MCU's PA3 (AN2606
-  Rev 71 Table 106, Fig. 63; part-selection §11.2). PA3 idles HIGH and drops LOW in each QUIET
-  window, which PRIME and PURGE can cause; no plausible QUIET pattern forms 0x7F, and anything
-  the loader sends is 8E1 ACK bytes, never a `JUICER` line. Count only lines that start
-  `JUICER` and carry a valid CRC-8, and the loader reads as silence, which the 2500 ms rule
-  (§4) reports as unplugged or dead.
+## 2. The fiber
 
-## 2. The cable
-
-- **The braid is bonded at the box only**, through the coupling nut and the receptacle's
-  shell, which clamp the enclosure wall at the point of entry as each coax's shell does. **At
-  the computer it is cut back and insulated, never put on the adapter's ground.** The cable runs
-  the coaxes' route (parent spec §7.2; part-selection §11.5).
-- The computer's ground, often mains earth, therefore never reaches the floating box: `GND_ISO`
-  has no DC path to the box's 0 V or chassis (parent spec §12's "no DC path" and "floating box"
-  rows measure it).
-- The box behaves the same with the cable attached, attached and unpowered, or absent (parent
-  spec §12).
+- **Use a simplex ST-to-ST patch cord, 50/125 µm multimode, at most 100 m with at most two inline
+  matings.**
+  - Do not use 62.5/125 µm (OM1): a short OM1 link can overdrive the receiver by up to 3 dB.
+  - Do not use 200 µm PCS (part-selection §19.2).
+  - The status fiber can be one fiber of a duplex or multi-fiber cable that also carries the reward
+    and witness fibers, with an ST connector on each (`docs/fiber-interface-draft.md`).
+- **There is nothing to bond.** The fiber is glass and the ports are plastic, so the computer's
+  ground, often mains earth, cannot reach the floating box this way. The old braid and `GND_ISO`
+  rules are gone with the copper.
+- **Cap an unused port.** An open receiver port on the host can read room light as a lit fiber, a
+  break. The box's status port is a transmitter and has no such risk.
+- **The box behaves the same with the fiber attached, attached to an unpowered receiver, or absent**
+  (parent spec §12).
 
 ## 3. The line
 
@@ -332,8 +347,8 @@ Read 2026-12-07 at wl-xcon `origin/main` `bce6aa1a` (as last fetched on this wor
 - **Take `revs` as a dose count.** It includes PRIME and PURGE.
 - **Attribute an arm to an announcement older than one frame** (§7).
 - **Accept a line without its CRC-8**, or one that does not start `JUICER`.
-- **Bond the cable's braid at the computer, or power anything but the isolator's host side from
-  the adapter's VCC.**
+- **Fit the host's receiver without its pull-up, or with one above the limits in §1.** A dark
+  fiber then reads as a break, not an idle line.
 
 ## 10. The reference parser
 

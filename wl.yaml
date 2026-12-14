@@ -224,9 +224,23 @@ status:
     degrees) sweeps the feedthrough wall up to about 71 mm; the countersunk standoff screw is
     M3 x 4 (unpriced [A]), so the two screws stand 0.94 mm apart with the standoff at 6 -0.1 [A];
     the priced BOM is EUR 543.07 plus the extra SN74HC74DR.
+    Step 9o Part A (2026-12-14), on the owner's decisions of that day (case A outside the
+    booth, all three links on fiber, one interface everywhere with no BNC variant, an
+    insulated mount): the reward, the witness and the status line leave on glass fiber
+    through Broadcom HFBR-2412TZ / HFBR-1414TZ threaded ST parts (part-selection.md Sec.19;
+    the arithmetic in hardware/gen/fiber_links.py). The BNCs, the TLP291 couplers, the M8
+    and the ISO7710 are retired; lit is a command, the witness is lit only while armed and
+    idle, and the status line idles dark. The +5V divider is 0.1 % so the receiver stays in
+    its supply range. The peers' contract is DRAFT (docs/fiber-interface-draft.md), with a
+    welfare review for the owner to sign (docs/fiber-welfare-review.md); priced BOM EUR
+    696.61 plus the extra SN74HC74DR, for the owner to accept. The new parts are parked off
+    the board: the panel, the ST cut-outs and the CHASSIS bond (design-review BL-39) are
+    Part B's. ERC 0; DRC 0 rule errors and 0 parity.
     Not routed, nothing ordered, nothing built.
   next: >-
-    The plate, bracket and shims are quoted, and the owner measures his box (floorplan.md Sec.1.1); a changed figure goes into
+    Step 9o Part B places the ST ports on the panel wall, decides CHASSIS's bond, and
+    re-freezes; the peers review docs/fiber-interface-draft.md and the owner signs or
+    returns docs/fiber-welfare-review.md. The plate and bracket are quoted, and the owner measures his box (floorplan.md Sec.1.1); a changed figure goes into
     hardware/juicer/enclosure.json and gen_juicer_pcb.py --apply-box moves the panel row, notches
     and holes and redraws the plate. He reviews and adjusts the frozen placement in KiCad and takes it in with
     --freeze-from-board, before routing. Then routing (Task 12 Step 4, the owner's), the
@@ -264,7 +278,7 @@ visibility: public
 remote: https://github.com/westerberg-lab-be/wl-juicer.git
 
 summary: >-
-  Pump-based reward system, controlled by a BNC input. Same class as wl-shook
+  Pump-based reward system, controlled over an optical fiber (a BNC input until Step 9o). Same class as wl-shook
   and wl-sync, so wl-shook's spec-to-schematic-to-board playbook applies. Driven
   by wl-exptasks' tasks, which reach it through the sync box's GPIO rather
   than directly.
@@ -275,7 +289,7 @@ summary: >-
 runs_on: []
 builds_on: [dws]
 
-# No requires edge: the BNC control line to wl-sync is an electrical contract,
+# No requires edge: the fiber control line to wl-sync is a physical contract,
 # not a software artifact, and belongs in an interface note of the kind
 # wl-shook keeps (docs/wl-sync-interface-note.md) -- not in requires or
 # publishes.

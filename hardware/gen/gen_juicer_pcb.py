@@ -46,6 +46,18 @@ places. floorplan.md Sec.1.1 lists the measurements and how each goes into the t
 plate and pump bracket (gen_juicer_plate.py: plate.dxf, plate.step) are drawn from the same table
 and walls(), and --apply-box rewrites them with the board (fix round 2).
 
+STEP 9o PART A (the owner's decisions of 2026-12-14): THE BNCs, J12 AND THEIR PARTS ARE RETIRED, AND
+THE FIBER PARTS ARE PARKED. The netlist no longer has J4, J5, J12, U6, U9, U57 or their loop and
+island parts (RETIRED). placement-frozen.json still lists them and is NOT rewritten: Part A must not
+re-place or re-freeze the board, and the outline is not moved -- the notches still stand where the
+frozen J4 and J5 stood. A plain run places every frozen part that is still in the netlist, skips the
+retired ones, and puts each new Step 9o part (PARKED) OFF the board, right of its right edge, in a
+grid, so the board carries its footprint and its nets for DRC's parity check and nothing on the
+board moves. The tie tracks, the U6/U9 gap, U57's ISO-KO areas, the GND_ISO cut-backs and the
+"cable side" area and rule went with the parts they served. --apply-box and --refreeze refuse
+until Part B re-places the panel (the ST bulkheads), which is where the notches, the J12-first
+seat and the shims are replaced (docs/fiber-interface-draft.md; Step 9o Part A report).
+
 THE PLACEMENT IS FROZEN (Step 9n Part 2; fix round 1, review I-1 and I-2). The annealer and the packer
 move parts whenever they run, which would undo the owner's work. So every part's place -- x, y,
 rotation and side -- is committed in hardware/juicer/placement-frozen.json, with the box table it was
@@ -171,7 +183,14 @@ NOTCH_FROM_PIN = round(BNC_FLANGE_REAR_MIN - 0.5, 2)                            
 J12_FLANGE = 7.8
 J4_X, J5_X = W - 18.0, W - 44.0         # reward in, witness out, 26 mm apart
 J12_X = 74.0                            # the M8's pad 1; the island is around it
-PANEL_ROW = ("J4", "J5", "J12")         # the parts that seat on the panel wall
+PANEL_ROW = ("J4", "J5", "J12")         # the parts that seat on the panel wall (until Step 9o)
+# STEP 9o PART A: the parts retired with the BNCs and the status M8 (juicer_refs.RETIRED_REFS), and
+# the new fiber parts, parked off the board until Part B places them (module docstring).
+from juicer_refs import RETIRED_REFS  # noqa: E402
+RETIRED = frozenset(RETIRED_REFS["interface"]) | frozenset(RETIRED_REFS["sensors"])
+PARKED = ("U204", "C208", "U205", "C209", "U206", "R213", "Q201", "R214", "C210", "C211",
+          "U207", "R215", "Q202", "R216", "R217", "C212", "C213")
+PARK_X0, PARK_Y0, PARK_DX, PARK_DY, PARK_COLS = W + 20.0, 20.0, 34.0, 18.0, 3
 # Where the board's three left holes and H5 stand. H2, H4 and H6 come from the posts (walls()).
 # H5 stands 5 mm in from both edges: the R3 corner (review 1, I-4) leaves no room for the head's
 # swept courtyard at 4.5.
@@ -1323,9 +1342,11 @@ def panel_row(E: dict, frozen_parts: dict) -> dict:
 
 def check_frozen(comps: dict, frozen: dict, E: dict) -> None:
     """A plain (frozen) run places only from the file, so the file must agree with the netlist, the
-    box table and this generator. Each refusal says what to do."""
+    box table and this generator. Each refusal says what to do. Step 9o Part A: a RETIRED part may
+    stay in the file, and a PARKED part may be missing from it; nothing else may differ."""
     parts = frozen["parts"]
-    missing, extra = set(comps) - set(parts), set(parts) - set(comps)
+    missing = set(comps) - set(parts) - set(PARKED)
+    extra = set(parts) - set(comps) - RETIRED
     if missing or extra:
         raise Refused(f"the frozen placement does not match the netlist: not frozen {sorted(missing)}, "
                       f"frozen but gone {sorted(extra)}. Place the new parts by hand in KiCad and run "
@@ -1343,6 +1364,8 @@ def check_frozen(comps: dict, frozen: dict, E: dict) -> None:
                       f"front-side parts only, so it would put them back on the front: the board is the "
                       f"owner's now. Keep editing it in KiCad and do not regenerate it (floorplan.md, "
                       f"'Hand edits')")
+    # The panel row's seat on the wall (Step 9n) is checked for the BNC-era rows the frozen file still
+    # carries: the outline's notches are drawn from J4's and J5's frozen places until Part B.
     want = panel_row(E, parts)
     off = [f"{j} at y {parts[j][1]}, the wall wants {want[j][1]}" for j in PANEL_ROW
            if abs(parts[j][1] - want[j][1]) > 1e-3]
@@ -1352,6 +1375,11 @@ def check_frozen(comps: dict, frozen: dict, E: dict) -> None:
 
 
 def tie_tracks(P: Placer) -> dict[str, tuple[tuple[float, float], tuple[float, float]]]:
+    """RETIRED IN STEP 9o with NT1/NT2; kept for the --refreeze path, which refuses until Part B."""
+    return _tie_tracks(P)
+
+
+def _tie_tracks(P: Placer) -> dict[str, tuple[tuple[float, float], tuple[float, float]]]:
     """The only copper this generator draws: each net tie's CHASSIS pad to its own BNC's nearest
     shell pad (R-L60, test 1)."""
     out = {}
@@ -1369,6 +1397,9 @@ def apply_box(comps: dict, frozen: dict, E: dict) -> dict:
     H2/H4/H6, which follow the posts. Every other part keeps its frozen place. Refuses, saying
     what to move by hand, if a moved part or hole would land on another part or the board would no
     longer fit the box."""
+    raise Refused("--apply-box refused (Step 9o Part A): the panel row it moves, J4, J5 and J12, is "
+                  "retired, and the fiber bulkheads that replace it are Part B's to place. Run it "
+                  "again once Part B has re-placed the panel")
     parts = dict(frozen["parts"])
     missing, extra = set(comps) - set(parts), set(parts) - set(comps)
     if missing or extra:
@@ -1513,9 +1544,8 @@ def foreign_work(old_text: str, frozen: dict, comps: dict, new_zone_names: set[s
                         extra += 1
         if extra:
             lost.append(f"{extra} graphic items this generator did not draw (silkscreen, outline or other)")
-    P, _ = place_frozen(comps, {r: v for r, v in frozen["parts"].items() if r in comps})
     own = {_seg_key(f"(segment (start {a[0]} {a[1]}) (end {b[0]} {b[1]}) (layer \"F.Cu\"))")
-           for a, b in tie_tracks(P).values()}
+           for a, b in retired_tie_tracks(frozen["parts"]).values()}
     for tag in ("segment", "arc"):
         n = sum(1 for blk in _blocks(old_text, tag) if tag == "arc" or _seg_key(blk) not in own)
         if n:
@@ -1528,7 +1558,7 @@ def foreign_work(old_text: str, frozen: dict, comps: dict, new_zone_names: set[s
         name = name[1] if name else ""
         if "(filled_polygon" in blk:
             lost.append(f"the fill of zone '{name or 'unnamed'}'")
-        elif name not in new_zone_names:
+        elif name not in new_zone_names and name not in RETIRED_ZONES:
             lost.append(f"zone '{name or 'unnamed'}'")
     moved = []
     for r, x, y, rot, side, _ in _footprints(old_text):
@@ -1540,11 +1570,44 @@ def foreign_work(old_text: str, frozen: dict, comps: dict, new_zone_names: set[s
     return lost
 
 
+# STEP 9o PART A: what the Step 9n generator drew for the retired parts. A board that carries
+# exactly these is carrying this generator's own earlier work, not the owner's, so a regeneration
+# may drop it (foreign_work()).
+RETIRED_ZONES = frozenset({"U6 isolation gap (R-L60)", "U9 isolation gap (R-L60)",
+                           "U57 between pin rows (ISO-KO)",
+                           "GND_ISO island: inner planes cut back 8 mm (ISO-KO)",
+                           "GND_ISO island: no pour within 8 mm (ISO-KO)", "cable side"})
+NET_TIE_FP = "NetTie:NetTie-2_SMD_Pad2.0mm"
+BNC_FP = "wl-juicer:BNC_Cinch_VBM511-1502_RightAngle_Bulkhead"
+
+
+def retired_tie_tracks(parts: dict) -> dict:
+    """The two tie tracks the Step 9n generator drew (NT1 -> J4's, NT2 -> J5's nearest shell pad),
+    from the frozen places of those retired parts."""
+    out = {}
+    for nt, j in (("NT1", "J4"), ("NT2", "J5")):
+        if nt in parts and j in parts:
+            a = pad_xy(NET_TIE_FP, *parts[nt][:3], "2")[0]
+            shells = pad_xy(BNC_FP, *parts[j][:3], "2")
+            out[nt] = (a, min(shells, key=lambda q: math.hypot(q[0] - a[0], q[1] - a[1])))
+    return out
+
+
+def park_site(i: int) -> tuple[float, float]:
+    """The i-th PARKED part's place, off the board's right edge (Step 9o Part A)."""
+    return (PARK_X0 + (i % PARK_COLS) * PARK_DX, PARK_Y0 + (i // PARK_COLS) * PARK_DY)
+
+
 def place_frozen(comps: dict[str, Comp], parts: dict) -> tuple[Placer, dict]:
     P = Placer(comps)
     for ref, (x, y, rot, _side) in parts.items():
+        if ref in RETIRED and ref not in comps:
+            continue
         P.put(ref, float(x), float(y), float(rot), check=False)
-    return P, {"j12y": P.at["J12"][1], "u57": P.at["U57"][:2]}
+    for i, ref in enumerate(r for r in PARKED if r in comps and r not in parts):
+        P.put(ref, *park_site(i), 0.0, check=False)
+    # The notches follow the BNCs' frozen places, which the outline keeps until Part B.
+    return P, {"notch_bncs": [tuple(parts[j][:2]) for j in ("J4", "J5")]}
 
 
 def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Placer, dict]:
@@ -1555,9 +1618,9 @@ def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Pl
         frozen = read_frozen() if frozen is None else frozen
         check_frozen(comps, frozen, ENCLOSURE)
         P, notes = place_frozen(comps, frozen["parts"])
-        notes["island"] = island_rect(P)
-        notes["cable"] = (CABLE_X0, GAP_Y - GAP_HALF, W, H)
     else:
+        raise Refused("--refreeze refused (Step 9o Part A): place_all() still anchors the retired BNC "
+                      "loops and the status island; Part B rewrites it with the fiber bulkheads")
         P, notes = place_all(comps)
         notes["island"] = island_rect(P)
         notes["cable"] = (CABLE_X0, GAP_Y - GAP_HALF, W, H)
@@ -1584,36 +1647,12 @@ def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Pl
     for name, (hx, hy) in MOUNT_HOLES.items():
         board.place(*MOUNT_HOLE_FP, name, "M3 + washer, no net", hx, hy, 0,
                     board_only=True, ref_at=(hx, hy + 4.6 if hy < H / 2 else hy - 4.6))
-    board.edge_poly(outline([P.at[j][:2] for j in ("J4", "J5")]))
+    board.edge_poly(outline(notes["notch_bncs"]))
     extra = []
-
-    # Each tie's CHASSIS pad, tracked to its own BNC's nearest shell pad (R-L60, test 1).
-    for nt, (a, b) in tie_tracks(P).items():
-        extra.append(segment(board, a, b, 1.0, "F.Cu", "CHASSIS"))
-        notes[f"{nt}_track"] = math.hypot(b[0] - a[0], b[1] - a[1])
-
+    # STEP 9o PART A: no tie tracks (NT1/NT2 retired), no U6/U9 copper gap, no U57 ISO-KO areas, no
+    # GND_ISO cut-backs and no "cable side" area: the parts they served are gone. Part B decides
+    # what the ST bulkheads need (nothing conducts through their plastic ports).
     zones = []
-    # U6/U9 copper gap: the band +-GAP_HALF about each package's centre line, the package's
-    # length plus 3 mm each side, every copper layer: no track, via or pour of any net.
-    for u in ("U6", "U9"):
-        x, y, _ = P.at[u]
-        zones.append(rule_area(f"{u} isolation gap (R-L60)",
-                               rect(x - 6.0, y - GAP_HALF, x + 6.0, y + GAP_HALF), COPPER))
-    # ISO7710: nothing between the pin rows, any layer (ISO-KO). SOIC-16W pads are 2.05 mm
-    # long at +-4.65 mm, so the rows' inner edges are +-3.625 mm from the centre; the area
-    # runs from one row's inner edge to the other's, 0.65 mm past the rows' ends.
-    ux, uy = notes["u57"]
-    zones.append(rule_area("U57 between pin rows (ISO-KO)",
-                           rect(ux - 5.4, uy - 3.625, ux + 5.4, uy + 3.625), COPPER))
-    # The island's inner planes cut back: 8 mm round the island's copper on In1/In2. Side 2's pad
-    # inner edges are 3.625 mm below U57's centre, so the cut starts 4.4 mm above it.
-    isl = notes["island"]
-    zones.append(rule_area("GND_ISO island: inner planes cut back 8 mm (ISO-KO)",
-                           rect(isl[0] - ISO_CLEAR, uy - 4.4, isl[2] + ISO_CLEAR, H),
-                           ("In1.Cu", "In2.Cu")))
-    zones.append(rule_area("GND_ISO island: no pour within 8 mm (ISO-KO)",
-                           rect(isl[0] - ISO_CLEAR, uy - 4.4, isl[2] + ISO_CLEAR, H),
-                           ("F.Cu", "B.Cu"), tracks=True, vias=True))
     # The motor corner's moat: every layer's pour is cut along the corner's
     # right and bottom sides, except the bridge at the top edge, so the corner's return joins
     # the rest of GND at one point, next to the battery entry.
@@ -1622,10 +1661,6 @@ def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Pl
     for i, pts in enumerate(moat):
         zones.append(rule_area(f"motor-corner moat {i + 1}: single-point return",
                                pts, COPPER, tracks=True, vias=True))
-    # The cable side (R-L60 test 4, BE-003): the CHASSIS island, on every layer. The area itself
-    # forbids nothing; juicer.kicad_dru's rule keeps every other net's copper out of it, live.
-    zones.append(rule_area(CABLE_AREA, rect(CABLE_X0, GAP_Y, W, H), COPPER,
-                           tracks=True, vias=True, pour=True))
     # Under each mounting screw's washer and its standoff's face: no copper on any layer (N-4).
     for name, (hx, hy) in MOUNT_HOLES.items():
         zones.append(rule_area(f"{name} washer and standoff: no copper (N-4)",
@@ -1644,8 +1679,11 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
     xr, yb = box_to_board(*E["inside"])
     board.drawing_rect(xl, yt, xr, yb, L, 0.2)
     board.drawing_line(0, WALL_Y, W, WALL_Y, L, 0.1)            # panel wall's inner face
-    board.silk_text(f"PANEL WALL, inner face {WALL_GAP} mm off the edge: J4, J5, J12, outlet union "
-                    f"(HQ011EMS, provisional: floorplan.md Sec.1, M1-M10)", W / 2 - 40, H + 4, 1.2, layer=L)
+    board.silk_text(f"PANEL WALL, inner face {WALL_GAP} mm off the edge: outlet union; the fiber ST "
+                    f"bulkheads are Part B's (Step 9o). HQ011EMS, provisional: floorplan.md Sec.1",
+                    W / 2 - 40, H + 4, 1.2, layer=L)
+    board.silk_text("STEP 9o PART A: fiber parts PARKED here, off the board, until Part B places them",
+                    PARK_X0 + PARK_DX, PARK_Y0 - 10.0, 1.2, layer=L)
     board.silk_text(f"FEEDTHROUGH WALL, {BACK - yt:.1f} mm off the edge: FL1/FL2 -> J1, FL3/FL4 -> J3 "
                     f"(off-board, tapped M3 into the wall)", W / 2, yt - 3, 1.2, layer=L)
     # The box's floor posts (8 mm tall; the chassis plate stands on them).
@@ -1655,12 +1693,10 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
     for X, Y in E["posts_corner"]:
         x, y = box_to_board(X, Y)
         board.drawing_rect(x - 5.0, y - 5.0, x + 5.0, y + 5.0, L, 0.1)
-    # The notches: the board stops behind each BNC's flange.
-    for j in ("J4", "J5"):
-        xb, yb, _ = P.at[j]
-        board.silk_text(f"notch {2 * NOTCH_HALF:.1f} x {H - yb - NOTCH_FROM_PIN:.2f}: flange 15.1 wide, "
-                        f"{BNC_SHOULDER_Y} to its seat, {E.get('j12_lead', 0.0):g} nominal off the wall (shimmed)",
-                        xb, H + 1.8, 0.8, layer=L)
+    # The notches: cut for the retired BNCs' flanges; kept, unmoved, until Part B (Step 9o).
+    for xb, yb in notes["notch_bncs"]:
+        board.silk_text(f"notch {2 * NOTCH_HALF:.1f} x {H - yb - NOTCH_FROM_PIN:.2f}: cut for a retired BNC "
+                        f"(Step 9o); Part B decides it", xb, H + 1.8, 0.8, layer=L)
     # The fluid bay, off the left edge (box X 0-75): the Boxer 9QX on the plate, its axis across
     # the box, motor towards the feedthrough wall and head towards the panel; ABD05 slot and the
     # outlet union between the head and the panel wall. All provisional with the box.
@@ -1725,12 +1761,9 @@ DRU = """(version 1)
 (rule "PCBWay 4L: copper to board edge >= 0.3 mm"
   (constraint edge_clearance (min 0.3mm)))
 
-# D11, D12, D201 and D202 are TPD2E1B06s in SOT-563 (Package_TO_SOT_SMD:SOT-563): the land pattern's own pads
+# D12, D201 and D202 are TPD2E1B06s in SOT-563 (D11 retired in Step 9o) (Package_TO_SOT_SMD:SOT-563): the land pattern's own pads
 # are 0.15 mm apart, under the 0.2 mm default and over PCBWay's 0.09 mm. Pad to pad inside
 # that one footprint only.
-(rule "SOT-563 land pattern: pad to pad 0.15 mm (D11)"
-  (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D11') && B.memberOfFootprint('D11')")
-  (constraint clearance (min 0.15mm)))
 (rule "SOT-563 land pattern: pad to pad 0.15 mm (D12)"
   (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D12') && B.memberOfFootprint('D12')")
   (constraint clearance (min 0.15mm)))
@@ -1751,13 +1784,6 @@ DRU = """(version 1)
   (severity ignore)
   (condition "(A.Reference == 'Q19' && B.Reference == 'HS2') || (A.Reference == 'HS2' && B.Reference == 'Q19')")
   (constraint courtyard_clearance (min 0mm)))
-
-# The cable side of U6 and U9 is the CHASSIS island and the two BNC loops, on every layer: no GND
-# or supply track, via, pad or pour (spec Sec.7.5 BE-003, R-L60).
-(rule "cable side: CHASSIS and the BNC loops only"
-  (condition "A.intersectsArea('""" + CABLE_AREA + """') && A.NetName != '' && A.NetName != 'unconnected-*' && """ + \
-    " && ".join(f"A.NetName != '{n}'" for n in CABLE_NETS) + """")
-  (constraint disallow track via pad zone))
 """
 
 
@@ -1824,8 +1850,7 @@ def main(argv: list[str] | None = None) -> None:
         write_board(board, before, force)
     print(f"wrote {OUT}: {len(P.at)} parts + {len(MOUNT_HOLES)} holes + {len(FIDUCIALS)} fiducials, "
           f"{W} x {round(H - BACK, 3)} mm, 4 layers")
-    for k in ("NT1_track", "NT2_track"):
-        print(f"  {k}: {notes[k]:.2f} mm")
+    print(f"  parked off the board (Step 9o Part A): {', '.join(r for r in PARKED if r in P.at)}")
 
 
 if __name__ == "__main__":

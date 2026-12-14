@@ -1,5 +1,25 @@
 """Generator for hardware/juicer/sheets/interface.kicad_sch -- Task 6
-(.superpowers/sdd/2026-09-12-wl-juicer/task-6-brief.md): wl-juicer's entire electrical
+(.superpowers/sdd/2026-09-12-wl-juicer/task-6-brief.md), REWORKED FOR FIBER IN STEP 9o PART A.
+
+STEP 9o PART A (the owner's decisions of 2026-12-14; step-9o-brief.md). Both BNC loops are gone:
+the reward arrives as light on U204 (Broadcom HFBR-2412TZ, threaded ST) and the witness leaves
+as light from U206 (HFBR-1414TZ). There is no copper between this box and anything that touches
+the far end, so the isolation boundary of Step 9f, the shell ties, the clamps, the TVSs, the
+ferrites and the coax are retired with the BNCs. Their references are burnt, not reused
+(juicer_refs.RETIRED_REFS); hardware/gen/link_designators.py publishes the new ones.
+  * REWARD: light = a command. U204's open collector pulls REWARD_IN_RAW LOW against R19 (2.2k
+    to +5V); U205 unit 1 (74HC14, CMOS thresholds) inverts it onto REWARD_IN, active HIGH as
+    before. Dark -- fiber out, far end off, LED dead -- is REWARD_IN LOW: no dose. See
+    _place_reward_receiver().
+  * WITNESS: light = armed and idle. U205 unit 2 inverts WITNESS_OUT onto Q201's gate, and Q201
+    sinks U206's LED through R213 (43R 1 % 1 W) from +5V. WITNESS_OUT HIGH -- a dose, a fault,
+    a config pulse -- is dark, and so is this box with no power: the far receiver's pull-up then
+    reads HIGH, exactly the level the BNC's released line gave. See _place_witness_transmitter().
+  * STATUS: the third link, on the sensors sheet beside the MCU (gen_juicer_sensors.py).
+The mux (stage 2 below) is unchanged. The text after this paragraph is the sheet's history
+through Step 9n and describes the BNC loops as they were.
+
+THE SHEET AS IT WAS THROUGH STEP 9n: wl-juicer's entire electrical
 boundary with the outside world. One BNC in from wl-sync's J6 ("Reward driver out"), one
 BNC out reporting every dose to wl-sync's J5B. Everything about the device's
 trustworthiness -- that a recorded dose really happened, that a dead or unplugged box
@@ -90,11 +110,11 @@ exactly as gen_juicer_power.py does.
 import re
 from pathlib import Path
 
-from bnc_designators import check_generated
+from link_designators import check_generated
 from kicad_sch import (
     Sch, find_root_uuid, find_sheet_instance_path, pin_pos, write_project_stub,
 )
-from juicer_refs import find_max_refs  # noqa: E402
+from juicer_refs import burn_retired, find_max_refs  # noqa: E402
 from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
@@ -122,14 +142,6 @@ INTERFACE_SHEETFILE = "sheets/interface.kicad_sch"  # exactly as juicer.kicad_sc
 CONTRACT_NETS = {"REWARD_IN", "WITNESS_OUT", "DOSE_PULSE", "CFG_PULSE", "ARM"}
 assert len(CONTRACT_NETS) == 5
 
-# STEP 9f (ruling R-L60): each BNC loop's own return. Each meets CHASSIS only through its
-# own net tie and touches neither +5V nor GND anywhere -- tests/test_isolation_boundary.py
-# holds both, as topology. WHERE the tie lands is not a netlist property: plan Task 12's
-# geometric rule (the tie's CHASSIS pad tracked <= 5 mm to its own BNC's shell pad, no
-# CHASSIS zone on that pad), checked by tests/test_placement.py (NOTE8).
-RWD_RTN = "RWD_RTN"   # J1 (Reward in): the input LED's cathode, the clamp's and TVS1's anodes
-WIT_RTN = "WIT_RTN"   # J2 (Witness out): the phototransistor's emitter, the clamp's and TVS2's anodes
-
 # ---------------------------------------------------------------------------
 # Footprints. Every one checked directly against this machine's installed KiCad
 # footprint libraries (kicad_pcb.footprint_pads() / a raw grep of the .pretty directory --
@@ -139,9 +151,6 @@ WIT_RTN = "WIT_RTN"   # J2 (Witness out): the phototransistor's emitter, the cla
 # ---------------------------------------------------------------------------
 FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
 FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"
-FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"                 # BAT54,215 (1 A, 2 NC, 3 K)
-FOOTPRINT_SOD323 = "Diode_SMD:D_SOD-323"   # CDSOD323-T08L: pad 1 = cathode (the band)
-FOOTPRINT_SOIC4 = "Package_SO:SOIC-4_4.55x2.6mm_P1.27mm"      # TLP291 -- its own stock Footprint
 FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"     # 74HC14 -- NO stock Footprint
 # property on this symbol (checked: blank) -- same TI SN74HCT14D package wl-sync's own
 # gen_breakout_taskpc_digital.py FOOTPRINT_SOIC14 constant uses for the identical part.
@@ -149,16 +158,12 @@ FOOTPRINT_SOIC16 = "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"     # 74LS157 -- also 
 # Footprint property; confirmed present on disk (Package_SO.pretty) for a real SN74HC157
 # family SOIC-16 (D-suffix) part, matching this project's hand-solderable-SOIC convention
 # for every other 74-series part on this board (never TSSOP).
-FOOTPRINT_BNC = "wl-juicer:BNC_Cinch_VBM511-1502_RightAngle_Bulkhead"  # Cinch/Vitelec
-# VBM511-1502, right-angle, nut to the wall (owner, 2026-12-13, Step 9n Part 2; the Amphenol RF 112487
-# before, whose seat was not dimensioned). Drawn from the maker's drawing in
-# gen_wl_juicer_footprints.py: pad "1" the centre contact, pad "2" the four shell legs, matching
-# Connector:Conn_Coaxial's 2-pin symbol. NEVER BNC_PanelMountable_Vertical, whose pad 2 sits outside
-# its own courtyard (wl-shook/docs/wl-sync-bnc-warning.md); tests/test_footprint.py keeps that as a
-# control.
-FOOTPRINT_FERRITE = "Inductor_SMD:L_0603_1608Metric"          # ferrite bead, 0603 -- see
-# build()'s own fp-lib-table note; "Inductor_SMD" is a NEW row this task adds, same
-# well-precedented pattern Task 5 used for Fuse/Connector_JST/Connector_USB.
+# STEP 9o Part A: the fiber parts. The HFBR land is this project's own, drawn from Broadcom
+# AV02-0176EN p.10 (gen_wl_juicer_footprints.py build_hfbr_st()).
+FOOTPRINT_HFBR = "wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded"
+FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"                 # AO3400A (1 G, 2 S, 3 D)
+FOOTPRINT_R2512 = "Resistor_SMD:R_2512_6332Metric"            # the LED resistors, 1 W
+FOOTPRINT_C_0805 = "Capacitor_SMD:C_0805_2012Metric"          # 10 uF, the BOM's existing part
 
 # ---------------------------------------------------------------------------
 # Layout grid -- every coordinate an exact multiple of 1.27mm (KiCad's schematic
@@ -186,20 +191,15 @@ GATE_DY = GRID(12.7)  # per-unit vertical spacing when stacking a multi-gate IC'
 # (74LS157, whose own pins span ~48.26mm) -- both comfortably inside one ROW_PITCH band.
 ROW_PITCH = GRID(101.6)
 
-# Row 0: input BNC, ferrite, 100R series -- the raw panel entry, small reach.
+# Row 0: the reward receiver and its bypass (Step 9o). Rows 0-1 were the input BNC chain.
 Y_ROW0 = GRID(0)
-X_J1, Y_J1 = GRID(20), Y_ROW0            # J1: RWD_IN_BNC panel jack
-X_FB1, Y_FB1 = GRID(60.96), Y_ROW0       # FB1: input ferrite (differential-mode only --
-# NOT the common-mode measure; see NOTE2, fix round 1)
-X_R1, Y_R1 = GRID(96.52), Y_ROW0         # R1: 100R series (the R203-premise resistor)
-X_NT1, Y_NT1 = GRID(132.08), Y_ROW0      # NT1: RWD_RTN -> CHASSIS at J1's shell (Step 9f)
+X_RX, Y_RX = GRID(101.6), Y_ROW0         # U204: HFBR-2412TZ
+X_RX_C, Y_RX_C = GRID(60.96), Y_ROW0     # C208: its 100 nF, pins 2-3
 
-# Row 1: BAT54 reverse clamp, 3.6k, opto1 (LED side of the input isolator) -- own private row.
+# Row 1: U205, the fiber links' 74HC14 (7 units stacked) and its decoupling.
 Y_ROW1 = GRID(1 * ROW_PITCH)
-X_D1, Y_D1 = GRID(20), Y_ROW1            # D1: BAT54 reverse clamp on RWD_IN_PROT (Step 9f)
-X_R2, Y_R2 = GRID(60.96), Y_ROW1         # R2: 3.6k LED current-set resistor
-X_U1, Y_U1 = GRID(101.6), Y_ROW1         # U1: TLP291(GB,E), input opto
-X_TVS1, Y_TVS1 = GRID(142.24), Y_ROW1    # TVS1: CDSOD323-T08L beside D1 (Step 9f, R-L62)
+X_HC, Y_HC = GRID(101.6), Y_ROW1         # U205
+X_HC_C = GRID(60.96)                     # C209, at the power unit's row
 
 # Row 2: pull-up + 74HC14 Schmitt (7 units stacked) -> REWARD_IN. Private row: 7 units at
 # GATE_DY=12.7mm reach ~88.9mm, well inside ROW_PITCH=101.6mm before Row 3 begins.
@@ -216,31 +216,28 @@ X_U3, Y_U3 = GRID(101.6), Y_ROW3 + GRID(25.4)  # U3: 74LS157 (74HC157-class mux)
 X_R5, Y_R5 = GRID(20), Y_ROW3 + SAT_DY    # R5: 100k, DOSE_PULSE -> GND (idle-LOW)
 X_R6, Y_R6 = GRID(20), Y_ROW3 + 2 * SAT_DY  # R6: 100k, CFG_PULSE -> +5V (idle-HIGH)
 
-# Row 4: output driver -- LED series R, opto2, BAT54 reverse clamp. Own private row.
+# Row 4: the witness transmitter (Step 9o). Rows 4-5 were the output opto and the BNC.
 Y_ROW4 = GRID(4 * ROW_PITCH)
-X_R7, Y_R7 = GRID(20), Y_ROW4            # R7: 470R LED current-set resistor (output side)
-X_U4, Y_U4 = GRID(60.96), Y_ROW4         # U4: TLP291, output opto (isolated driver)
-X_D2, Y_D2 = GRID(101.6), Y_ROW4         # D2: BAT54 reverse clamp on WITNESS_DRV (Step 9f)
-X_TVS2, Y_TVS2 = GRID(142.24), Y_ROW4    # TVS2: CDSOD323-T08L beside D2 (Step 9f, R-L62)
+X_TX_R, Y_TX_R = GRID(20), Y_ROW4        # R213: 43R 1 % 1 W, +5V -> the LED's anode
+X_TX, Y_TX = GRID(60.96), Y_ROW4         # U206: HFBR-1414TZ
+X_TX_Q, Y_TX_Q = GRID(101.6), Y_ROW4     # Q201: AO3400A, the LED's low-side switch
+X_TX_RG, Y_TX_RG = GRID(142.24), Y_ROW4  # R214: 100k, Q201's gate to GND
 
-# Row 5: witness output panel -- series R, ferrite, BNC. Own private row.
+# Row 5: the transmitter's local supply capacitors (Broadcom AV02-0176EN Figure 11).
 Y_ROW5 = GRID(5 * ROW_PITCH)
-X_R8, Y_R8 = GRID(20), Y_ROW5            # R8: 100R series (panel convention)
-X_FB2, Y_FB2 = GRID(60.96), Y_ROW5       # FB2: output ferrite (differential-mode only --
-# NOT the common-mode measure; see NOTE2, fix round 1)
-X_J2, Y_J2 = GRID(101.6), Y_ROW5         # J2: WITNESS_BNC panel jack
-X_NT2, Y_NT2 = GRID(142.24), Y_ROW5      # NT2: WIT_RTN -> CHASSIS at J2's shell (Step 9f)
+X_TX_CB, Y_TX_CB = GRID(20), Y_ROW5      # C210: 10 uF
+X_TX_CS, Y_TX_CS = GRID(60.96), Y_ROW5   # C211: 100 nF
 
 # Rows 6+: on-sheet annotation text blocks -- documentation only, no electrical meaning.
 X_NOTE = GRID(20)
-Y_NOTE1 = GRID(6 * ROW_PITCH)   # Step 1: 1.03mA arithmetic and why it matters
-Y_NOTE2 = GRID(7 * ROW_PITCH)   # panel convention, CM choke, and the ferrite substitution
-Y_NOTE3 = GRID(8 * ROW_PITCH)   # BNC footprint warning
-Y_NOTE4 = GRID(9 * ROW_PITCH)   # layout constraint for Task 12 (verbatim)
+Y_NOTE1 = GRID(6 * ROW_PITCH)   # Step 9o: the reward receiver
+Y_NOTE2 = GRID(7 * ROW_PITCH)   # Step 9o: no copper crosses the panel
+Y_NOTE3 = GRID(8 * ROW_PITCH)   # Step 9o: the fiber parts and the fiber
+Y_NOTE4 = GRID(9 * ROW_PITCH)   # Step 9o: layout for Part B
 Y_NOTE5 = GRID(10 * ROW_PITCH)  # the witness mux (verbatim)
-Y_NOTE6 = GRID(11 * ROW_PITCH)  # the isolated output driver (verbatim + correction)
+Y_NOTE6 = GRID(11 * ROW_PITCH)  # Step 9o: the witness transmitter, the far pull-up
 Y_NOTE7 = GRID(12 * ROW_PITCH)  # build-incompleteness pull resistors + part substitutions
-Y_NOTE8 = GRID(13 * ROW_PITCH)  # Step 9f: the isolation boundary
+Y_NOTE8 = GRID(13 * ROW_PITCH)  # Step 9o: the isolation boundary retired
 NOTE_DY = GRID(5.08)
 
 
@@ -281,291 +278,199 @@ def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprin
     return ref
 
 
-CLAMP_MPN = "BAT54,215"  # Nexperia, the BAT54 series product data sheet, Rev. 5 (5 October
-# 2012) -- the same orderable as the sequencer sheet's two 74HC123 damping diodes, so one
-# BOM line. Table 2: SOT23, pin 1 anode, pin 2 not connected, pin 3 cathode. Table 5: VR
-# 30 V, IF 200 mA, IFSM 600 mA (square, tp < 10 ms). Table 7: VF <= 320 mV at 1 mA, <= 400
-# mV at 10 mA, <= 800 mV at 100 mA; IR <= 2 uA at VR 25 V; Cd <= 10 pF at 1 V.
+# ---------------------------------------------------------------------------
+# STEP 9o PART A -- THE FIBER LINKS (the owner's decisions of 2026-12-14)
+# ---------------------------------------------------------------------------
+# One source for every figure the two links below rest on: Broadcom AV02-0176EN, "HFBR-14xxZ and
+# HFBR-24xxZ Series, Low-Cost, 820-nm Miniature Link Fiber-Optic Components with ST, SMA, SC and
+# FC Ports", June 23, 2025 (read in full; .superpowers/sdd/2026-09-12-wl-juicer/datasheets/).
+# hardware/gen/fiber_links.py does the arithmetic with these numbers, and tests/test_fiber_links.py
+# holds it; this block only names them for the placement code.
+#
+# The late block (juicer_refs.LATE_REF_BASE) carries every new part, by name, so nothing placed
+# before or after them moves.
+RX_REWARD_U, RX_REWARD_C = "U204", "C208"
+HC_U, HC_C = "U205", "C209"
+TX_WIT_U, TX_WIT_R, TX_WIT_Q, TX_WIT_RG = "U206", "R213", "Q201", "R214"
+TX_WIT_CB, TX_WIT_CS = "C210", "C211"
+
+RX_VALUE = "HFBR-2412TZ"
+TX_VALUE = "HFBR-1414TZ"
+# R19, the receiver's pull-up. Two bounds (AV02-0176EN p.26):
+#   dark, the output must read HIGH: IOH <= 250 uA (VO = 18 V, PR < -40 dBm); 2.2k at +1 % drops
+#     <= 0.556 V, so REWARD_IN_RAW >= 4.788 - 0.556 = 4.23 V, over the 74HC14's VT+ max of 3.15 V
+#     at 4.5 V (TI SCHS129G Sec.6.5) and over even its 6 V row's 4.2 V;
+#   lit, the output must sink it: VOL <= 0.5 V at IO = 8 mA (PR > -24 dBm); 2.2k at -1 % from
+#     5.184 V asks <= 2.4 mA, a third of the tested current, and 0.5 V sits 0.4 V under VT- min
+#     0.9 V. A 74HCT14 (U7) would have VT- min 0.5 V (SCLS225G): no margin, so U205 is HC.
+REWARD_PULLUP_VALUE = "2.2k 1%"
+# R213, the witness LED's resistor: (V(+5V) - VF - I x RDS(on)) / R, held inside 60-100 mA over
+# the +5V window (4.788-5.184 V, the power sheet's divider), VF 1.48-2.09 V at 60 mA (p.19) and R
+# at +-1 %: 61.0-87.0 mA (fiber_links.led_current_window()). At or above 60 mA the launched power
+# is the datasheet's guaranteed row; below 100 mA dc is the absolute maximum (p.18). Dissipation
+# <= 0.33 W at 87 mA, so a 1 W 2512.
+TX_R_VALUE = "43R 1% 1W"
+TX_FET_VALUE = "AO3400A"
+TX_GATE_PULLDOWN = "100k"
 
 
-def reverse_clamp(sch, x, y, net_line, net_rtn):
-    """STEP 9f (ruling R-L60): ONE Schottky, anode on the loop's own return (`net_rtn`,
-    which meets CHASSIS only through that loop's net tie at its BNC's shell), cathode on
-    the line. It replaces the BAT54S that clamped the line to +5V/GND: that part tied the
-    cable side to the internal rails, which is half of the defect R-L60 fixes, and a
-    clamp to the rails of a floating circuit clamps to nothing the cable can see.
-
-    What it does: if the line goes below the shell, it conducts and holds the line within
-    one VF of the shell (Table 7: <= 0.8 V even at 100 mA). On the input that keeps the
-    TLP291 LED's reverse voltage under its VR = 5 V (Toshiba TLP291 data sheet 2014-09-22,
-    p.3, Absolute Maximum Ratings); on the witness it keeps the phototransistor's
-    emitter-collector voltage under VECO = 7 V (same table). In normal operation it is
-    reverse-biased by the line's own 0-5 V and leaks at most 2 uA (Table 7, at 25 V) --
-    0.2 % of the 1.03 mA LED current.
-
-    POSITIVE TRANSIENTS ARE shell_tvs()'s JOB (fix round 1, ruling R-L62). Normal drive
-    never stresses this diode: the input line is wl-sync's 74HCT32 through R203, VO 0 to
-    VCC with VCC <= 5.5 V (TI SCLS064G, Oct 2022, recommended operating conditions), and
-    the witness line is wl-sync's pull-up to its own +5 V. But spec Sec.7.5 ES-001 states
-    the panel threat -- 8 kV IEC 61000-4-2 -- and a positive strike on either centre pin
-    meets this diode reverse-biased at VR 30 V (Table 5; no avalanche or ESD rating).
-    Without a TVS that 30 V is the binding positive rating on both lines (RWD_IN_PROT
-    follows the line through R1's 100 ohm; on the witness this diode is across U4, below
-    its 80 V VCEO). An earlier version of this docstring said no source states a threat;
-    Sec.7.5 does, so each line now carries a shell-referenced TVS beside this diode.
-    Placed with the stock Diode:BAT54W symbol (1 A / 2 NC / 3 K, the same as the SOT23
-    part) on a SOT-23 footprint -- the sequencer's damping diodes' precedent.
-    """
-    ref = sch.next_ref("D")
-    pins = sch.place("Diode", "BAT54W", ref, CLAMP_MPN, x, y, footprint=FOOTPRINT_SOT23,
-                     extra_props={"Description": "Reverse clamp to this loop's own shell "
-                                                 "(Nexperia BAT54 series Rev 5, SOT23 1A/2NC/3K)"})
-    px, py = pin_pos(x, y, pins["1"])
-    sch.label(net_rtn, px, py)
-    px, py = pin_pos(x, y, pins["3"])
-    sch.label(net_line, px, py)
-    px, py = pin_pos(x, y, pins["2"])
-    sch.no_connect(px, py)
-    return ref
-
-
-TVS_MPN = "CDSOD323-T08L"  # Bourns CDSOD323-TxxLC TVS Diode Series data sheet, REV. 04/25/23
-# (fetched 2026-12-06 from the URL DigiKey lists; DigiKey 2026-12-06: Active, 11 587 in
-# stock). p.1, Electrical & Thermal Characteristics, column "Uni- T08L": working peak
-# voltage VWM 8.0 V; minimum breakdown VBR 8.5 V at 1 mA; maximum clamping VC 13.4 V at
-# IP = 1 A; typical clamping 18.3 V at 15 A (8/20 us); maximum leakage ID 2 uA at VWM;
-# typical capacitance 1.0 pF at 0 V, 1 MHz; peak pulse power 350 W (8/20 us). ESD per IEC
-# 61000-4-2: contact +-8 kV minimum (+-30 kV maximum), air +-15 kV minimum. Note 3:
-# "Unidirectional only: Positive potential is applied from pin 1 to 2", and p.3: the
-# polarity band marks the cathode -- so pin 1 is the cathode, as on KiCad's D_SOD-323
-# (pad 1) and Device:D_Zener (pin 1 = K). p.3 recommended land: 0.8 x 0.5 mm pads, 1.4 mm
-# apart (KiCad's D_SOD-323: pad centres 2.1 mm apart).
-
-
-def shell_tvs(sch, x, y, net_line, net_rtn):
-    """FIX ROUND 1 (ruling R-L62): one unidirectional TVS per BNC line, beside that line's
-    reverse_clamp(), cathode on the line, anode on the loop's own return -- so a strike
-    returns to the shell through the same net tie as the clamp, never through GND.
-
-    Chosen against R-L62's four questions, every answer from TVS_MPN's data sheet:
-      * standoff: VWM 8.0 V >= 5.5 V, the most either line carries in normal operation
-        (the 74HCT32's VCC maximum; wl-sync's pull-up rail is +5 V);
-      * IEC 61000-4-2: rated +-8 kV contact, the level spec Sec.7.5 ES-001 names;
-      * leakage: <= 2 uA at VWM = 8 V, so no more at the lines' <= 5.5 V. Against the
-        input LED's 1.03 mA (0.613 mA at the kiosk) that is <= 0.33 %; on the witness it
-        adds <= 2 uA to the pull-up's load while HIGH and nothing measurable while LOW
-        (hardware/spice/bnc_loops.py models it as 2 uA at 5.5 V);
-      * capacitance: 1.0 pF typical (no maximum is published). Against R1/R8's 100 ohm
-        that is a 0.1 ns time constant; neither line has an edge that fast to keep.
-    The clamp it buys: 13.4 V maximum at 1 A and 18.3 V typical at 15 A (8/20 us), both
-    below the BAT54's 30 V VR and far below U4's 80 V VCEO; on the input the LED is then
-    forward-biased through R2's 3.6k (a few mA for nanoseconds). What the sheet does NOT
-    have is a clamping voltage under the IEC waveform itself (its first peak is ~30 A at
-    8 kV) -- the data sheet states the rating, not the residual, so the BAT54's 30 V during
-    that first nanosecond is covered by the TVS's rating and placement (ES-001), not by a
-    number. Placed on the stock Device:D_Zener symbol (pin 1 = K, pin 2 = A), the
-    unidirectional-suppressor drawing, with the part's own value; reference prefix "TVS"
-    so the sequencer sheet's committed D6.. references do not move.
-    """
-    ref = sch.next_ref("TVS")
-    pins = sch.place("Device", "D_Zener", ref, TVS_MPN, x, y, footprint=FOOTPRINT_SOD323,
-                     extra_props={"Description": "TVS, line to this loop's own shell "
-                                                 "(Bourns CDSOD323-TxxLC REV. 04/25/23; "
-                                                 "SOD-323, pin 1 = K = band)"})
-    px, py = pin_pos(x, y, pins["1"])
-    sch.label(net_line, px, py)
-    px, py = pin_pos(x, y, pins["2"])
-    sch.label(net_rtn, px, py)
-    return ref
-
-
-FOOTPRINT_NET_TIE = "NetTie:NetTie-2_SMD_Pad2.0mm"  # KiCad 10's stock 2-pad tie, 2 mm
-# pads: the clamp's surge current returns through it, so the wider of the two SMD ties.
-
-
-def shell_tie(sch, x, y, net_rtn):
-    """STEP 9f (ruling R-L60 (1)): one loop's return joins CHASSIS here and nowhere else.
-    A net tie (Device:NetTie_2) keeps `net_rtn` a separate net in the layout. That is all
-    DRC can hold: it confines `net_rtn` copper to touching CHASSIS at this part's pads, and
-    says nothing about WHERE those pads sit -- next to the other BNC, by the 1 Mohm bond's
-    pad, or in a CHASSIS pour that floods both shells all satisfy it. The landing is a
-    geometric rule (plan Task 12, checked by tests/test_placement.py, required there):
-    this part's CHASSIS pad joins its own BNC's shell pad by a dedicated track of at most
-    5 mm, and no CHASSIS zone connects that pad except through the track. A plain CHASSIS
-    label would not even give layout the separate net to hold to that rule. NOT IN THE
-    BOM: the tie is copper, not a part -- main() sets the placed instance to in_bom no
-    (Sch.place() writes yes for every part, and the vendored kicad_sch.py is not edited).
-    """
-    ref = sch.next_ref("NT")
-    pins = sch.place("Device", "NetTie_2", ref, "NetTie_2", x, y, footprint=FOOTPRINT_NET_TIE,
-                     extra_props={"Description": f"{net_rtn} to CHASSIS at its own BNC "
-                                                 f"shell pad (plan Task 12)"})
-    px, py = pin_pos(x, y, pins["1"])
-    sch.label(net_rtn, px, py)
-    px, py = pin_pos(x, y, pins["2"])
-    sch.label("CHASSIS", px, py)
-    return ref
-
-
-TLP291_RANK = "(GB,E)"  # FIX ROUND 1 of Step 9f (ruling R-L61): U1 AND U4 are Rank GB.
-# Toshiba TLP291 data sheet 2014-09-22. p.2, Note1: "Specify both the part number and a
-# rank in this format when ordering (e.g.) rank GB: TLP291 (GB,E" -- closed here with a
-# trailing ")" for a clean Value field. p.2 rank table: GB is CTR 100-400 % at IF = 5 mA,
-# VCE = 5 V (marking "GB"). WHY GB AND NOT Y: p.4, Coupled Electrical Characteristics,
-# gives Rank GB -- and only Rank GB -- two production-tested rows at almost exactly U1's
-# operating point: saturated CTR IC/IF(sat) >= 30 % at IF = 1 mA, VCE = 0.4 V, and
-# VCE(sat) <= 0.3 V at IC = 0.2 mA, IF = 1 mA. Rank Y (this constant until 2026-12-06)
-# has no row below IF = 5 mA, which is what used to send the input to a per-board
-# measurement in place of a guarantee. Higher CTR only adds margin on U4 too (a sink), so
-# both use one part number. The owner's rule: only parts whose documents answer the
-# question. "E" = RoHS-compatible. The current orderable is the (SE series
-# (TLP291(GB,SE / TLP291(GB-TP,SE, both Active at DigiKey 2026-12-06; spec Sec.14) --
-# Task 11 confirms its tables match these before BOM lock.
-
-
-def place_tlp291(sch, x, y, led_a_net, led_k_net, pt_e_net, pt_c_net):
-    """Place one Isolator:TLP291(GB,E), a PHOTOTRANSISTOR coupler: its output current is
-    CTR x I_F, so every use of it carries a CTR argument (NOTE1 for the input, the output
-    driver's docstring for the witness). HISTORY, kept because the spec used to say
-    otherwise: the original brief asked for a "TLP2361-class" part, a LOGIC-OUTPUT coupler
-    whose output does not depend on CTR; no TLP2361 symbol is installed, TLP291 was placed
-    instead at Task 6, and Step 9f (ruling R-L60) retired the "TLP2361-class" wording in
-    spec Sec.4.1 -- the part is TLP291 by design now, not a stand-in. A logic-output part
-    stays the fallback if the per-board input row (spec Sec.12) ever fails.
-
-    STEP 9f: pins 1-2 and pins 3-4 are the two sides of the isolation boundary and must
-    never share a net. U1 has its LED on the cable side (pin 2 -> RWD_RTN) and its
-    transistor inside (pin 3 -> GND); U4 the reverse (LED inside, pin 3 -> WIT_RTN).
-
-    Pin function verified directly against the symbol's own drawn graphic (pin NAMEs are
-    blank on this symbol; number alone is not evidence of function) -- see
-    task-6-report.md's polarised-part audit for the full walk: pin 1 = LED anode (the
-    diode triangle's own apex, on the same lead as pin 1's own wire), pin 2 = LED cathode
-    (the triangle's own bar, on pin 2's wire), pin 4 = phototransistor collector (the
-    plain, arrow-free lead), pin 3 = phototransistor emitter (the leg carrying the small
-    filled arrowhead, standard NPN-emitter convention). This function's own parameter
-    order (led_a, led_k, pt_e, pt_c) matches that pin order exactly -- 1,2,3,4. CONFIRMED
-    (fix round 1) against Toshiba's own TLP291 datasheet (2014-09-22, p.1 "Pin
-    Configuration": "1:ANODE 2:CATHODE 3:EMITTER 4:COLLECTOR") -- the graphic-based read
-    and the datasheet's own text agree exactly.
-    """
-    ref = sch.next_ref("U")
-    pins = sch.place(
-        "Isolator", "TLP291", ref, f"TLP291{TLP291_RANK}", x, y, footprint=FOOTPRINT_SOIC4,
-        extra_props={"Description": "Phototransistor optocoupler (CTR-dependent output); "
-                                     "pins 1-2 and 3-4 are opposite sides of the boundary"},
-    )
-    for num, net in (("1", led_a_net), ("2", led_k_net), ("3", pt_e_net), ("4", pt_c_net)):
+def _no_connects(sch, x, y, pins, numbers):
+    for num in numbers:
         px, py = pin_pos(x, y, pins[num])
+        sch.no_connect(px, py)
+
+
+def _place_reward_receiver(sch, refs):
+    """STEP 9o PART A: the reward command arrives as light. U204, HFBR-2412TZ: pin 2 VCC on +5V,
+    pins 3 and 7 COMMON on GND, pin 6 DATA (open collector, no internal pull-up) on
+    REWARD_IN_RAW, pins 1/4/5/8 NC (connected to each other inside, p.25 note 1). C208, 100 nF
+    from pin 2 to pin 3: "a bypass capacitor (100 nF) is required ... with lead lengths ... not
+    exceeding 20 mm" (p.26 note; the land puts it beside the pins -- Part B places it). R19
+    (2.2k 1 %, placed by the caller where the old 100k sat, so it keeps its reference) pulls
+    REWARD_IN_RAW to +5V; U205 unit 1 inverts it onto REWARD_IN.
+
+    THE SENSE, AND EVERY STATE OF IT:
+      lit   (the far LED on, the fiber in, >= -24 dBm) -> DATA sinks -> REWARD_IN_RAW LOW ->
+            REWARD_IN HIGH: a command, as the BNC's HIGH was. The sequencer counts the
+            rising edge (spec Sec.2.1), unchanged.
+      dark  (far LED off, the fiber pulled or cut, the far end unpowered, the port capped,
+            < -40 dBm) -> DATA released -> REWARD_IN_RAW HIGH -> REWARD_IN LOW: no command.
+      between -40 and -24 dBm the output is not specified: a damaged fiber or a stray light
+            into an open port can toggle it. That is the ambient-light hazard the welfare
+            review records (docs/fiber-welfare-review.md): keep the reward port capped when
+            no fiber is fitted.
+      U204 unpowered: it shares +5V with U205, the counter and the queue, so nothing it does
+            then is read; U205's input then sits at R19's +5V, i.e. no command.
+      power-up: POR (the sequencer's 100k x 1 uF) holds the queue cleared, asynchronously,
+            for ~75-80 ms after +5V rises, so any edge U204 makes while settling, or a far
+            LED already lit, is cleared, not queued. AN EDGE AFTER POR RELEASES IS QUEUED and
+            delivered once ARM is asserted: the ARM gate holds a queued dose, it does not drop
+            it (spec Sec.2.2). Broadcom publishes no settling time for the receiver, so spec
+            Sec.12's fiber row measures it at power-up against the POR window.
+    """
+    pins = sch.place("wl-juicer", RX_VALUE, RX_REWARD_U, RX_VALUE, X_RX, Y_RX,
+                     footprint=FOOTPRINT_HFBR,
+                     extra_props={"Description": "Reward command receiver, fiber, threaded ST: "
+                                                 "light = command (REWARD_IN HIGH), dark = none"})
+    for num, net in (("2", "+5V"), ("3", "GND"), ("7", "GND"), ("6", "REWARD_IN_RAW")):
+        px, py = pin_pos(X_RX, Y_RX, pins[num])
         sch.label(net, px, py)
-    return ref
+    _no_connects(sch, X_RX, Y_RX, pins, ("1", "4", "5", "8"))
+    cp = sch.place("Device", "C", RX_REWARD_C, "100nF", X_RX_C, Y_RX_C, footprint=FOOTPRINT_C_SMALL)
+    sch.label("+5V", *pin_pos(X_RX_C, Y_RX_C, cp["1"]))
+    sch.label("GND", *pin_pos(X_RX_C, Y_RX_C, cp["2"]))
+
+    # U205: the fiber links' Schmitt inverters. A spare unit of nothing: U7 has none left (unit 1
+    # was this input; 2 is the index hold, 3-6 are GL). CD74HC14M96, the BOM's existing line
+    # (U202's), TI SCHS129G.
+    for unum, a, y in ((1, "REWARD_IN_RAW", "REWARD_IN"), (2, "WITNESS_OUT", "WIT_TX_ON")):
+        uy = Y_HC + (unum - 1) * GATE_DY
+        up = sch.place("74xx", "74HC14", HC_U, "74HC14", X_HC, uy, unit=unum,
+                       footprint=FOOTPRINT_SOIC14,
+                       extra_props={"Description": "Hex Schmitt-trigger inverter (CMOS thresholds)"})
+        in_p, out_p = {1: ("1", "2"), 2: ("3", "4")}[unum]
+        sch.label(a, *pin_pos(X_HC, uy, up[in_p]))
+        sch.label(y, *pin_pos(X_HC, uy, up[out_p]))
+    for unum, in_p, out_p in ((3, "5", "6"), (4, "9", "8"), (5, "11", "10"), (6, "13", "12")):
+        uy = Y_HC + (unum - 1) * GATE_DY
+        up = sch.place("74xx", "74HC14", HC_U, "74HC14", X_HC, uy, unit=unum, footprint=FOOTPRINT_SOIC14)
+        sch.label("GND", *pin_pos(X_HC, uy, up[in_p]))
+        sch.no_connect(*pin_pos(X_HC, uy, up[out_p]))
+    pwr_y = Y_HC + 6 * GATE_DY
+    pp = sch.place("74xx", "74HC14", HC_U, "74HC14", X_HC, pwr_y, unit=7, footprint=FOOTPRINT_SOIC14)
+    sch.label("GND", *pin_pos(X_HC, pwr_y, pp["7"]))
+    sch.label("+5V", *pin_pos(X_HC, pwr_y, pp["14"]))
+    cp = sch.place("Device", "C", HC_C, "100nF", X_HC_C, pwr_y, footprint=FOOTPRINT_C_SMALL)
+    sch.label("+5V", *pin_pos(X_HC_C, pwr_y, cp["1"]))
+    sch.label("GND", *pin_pos(X_HC_C, pwr_y, cp["2"]))
+
+    refs["reward_rx_u"] = RX_REWARD_U
+    refs["reward_rx_c"] = RX_REWARD_C
+    refs["link_schmitt_u"] = HC_U
+    refs["link_schmitt_c"] = HC_C
+
+
+def _place_witness_transmitter(sch, refs):
+    """STEP 9o PART A: the witness leaves as light. WITNESS_OUT -> U205 unit 2 (inverter) ->
+    WIT_TX_ON -> Q201's gate (AO3400A; R214 100k to GND holds it off whenever U205 is not
+    driving). Q201's drain sinks U206's cathode (pin 3, WIT_LED_K); the anode pins 2/6/7 sit on
+    WIT_LED_A, fed from +5V through R213 (43R 1 % 1 W). C210 10 uF and C211 100 nF hold +5V
+    at the transmitter (Broadcom AV02-0176EN Figure 11: 10 uF + 100 nF on the driver's supply).
+
+    THE SENSE (Xcon's proposal, confirmed; spec Sec.2.3 as amended):
+      WITNESS_OUT LOW  (armed, idle)                         -> WIT_TX_ON HIGH -> LED LIT
+      WITNESS_OUT HIGH (a dose, a fault, a config pulse)     -> WIT_TX_ON LOW  -> LED DARK
+      +5V absent (box off, battery flat)                     -> nothing lit    -> DARK
+      U205 unpowered or its output undefined                 -> R214 holds Q201 off -> DARK
+    At the far receiver (an HFBR-2412TZ or equivalent, open collector, pull-up to the reader's
+    rail): LIT -> LOW, DARK -> HIGH. So the far pin carries the BNC line's levels exactly: LOW
+    = armed and healthy, a HIGH pulse = a dose, HIGH beyond T_fault = fault, inhibited, off or
+    unplugged. A pulled fiber is dark: fault, as an unplugged coax was. THE FAR PULL-UP HAS A
+    NEW CEILING: the receiver leaks up to 250 uA dark (p.26), so the pull-up must hold a HIGH
+    against it -- R_pu <= (V_pu,min - V_IH - guard) / 250 uA: 3.94k to a 3.135 V rail for an
+    LVC541 (docs/fiber-interface-draft.md). wl-sync's 15k to +3V3 would read a dark fiber as
+    LOW -- armed and healthy -- the unsafe reading.
+
+    A SHORTED Q201 (or a far LED driver stuck) holds the far end LOW: doses and faults are
+    masked, as a shorted U9 masked them before. The witness-paced kiosk then sees no dose
+    complete and stops at its 15 outstanding (docs/fiber-interface-draft.md, "Witness pacing").
+    """
+    pins = sch.place("wl-juicer", TX_VALUE, TX_WIT_U, TX_VALUE, X_TX, Y_TX,
+                     footprint=FOOTPRINT_HFBR,
+                     extra_props={"Description": "Witness transmitter, fiber, threaded ST: lit = "
+                                                 "armed idle, dark = dose / fault / off"})
+    for num, net in (("2", "WIT_LED_A"), ("6", "WIT_LED_A"), ("7", "WIT_LED_A"), ("3", "WIT_LED_K")):
+        sch.label(net, *pin_pos(X_TX, Y_TX, pins[num]))
+    _no_connects(sch, X_TX, Y_TX, pins, ("1", "4", "5", "8"))
+    rp = sch.place("Device", "R", TX_WIT_R, TX_R_VALUE, X_TX_R, Y_TX_R, footprint=FOOTPRINT_R2512)
+    sch.label("+5V", *pin_pos(X_TX_R, Y_TX_R, rp["1"]))
+    sch.label("WIT_LED_A", *pin_pos(X_TX_R, Y_TX_R, rp["2"]))
+    qp = sch.place("Transistor_FET", "Q_NMOS_GSD", TX_WIT_Q, TX_FET_VALUE, X_TX_Q, Y_TX_Q,
+                   footprint=FOOTPRINT_SOT23)
+    for num, net in (("1", "WIT_TX_ON"), ("2", "GND"), ("3", "WIT_LED_K")):
+        sch.label(net, *pin_pos(X_TX_Q, Y_TX_Q, qp[num]))
+    gp = sch.place("Device", "R", TX_WIT_RG, TX_GATE_PULLDOWN, X_TX_RG, Y_TX_RG, footprint=FOOTPRINT_R)
+    sch.label("WIT_TX_ON", *pin_pos(X_TX_RG, Y_TX_RG, gp["1"]))
+    sch.label("GND", *pin_pos(X_TX_RG, Y_TX_RG, gp["2"]))
+    for ref, value, x, y, fp in ((TX_WIT_CB, "10uF", X_TX_CB, Y_TX_CB, FOOTPRINT_C_0805),
+                                 (TX_WIT_CS, "100nF", X_TX_CS, Y_TX_CS, FOOTPRINT_C_SMALL)):
+        cp = sch.place("Device", "C", ref, value, x, y, footprint=fp)
+        sch.label("+5V", *pin_pos(x, y, cp["1"]))
+        sch.label("GND", *pin_pos(x, y, cp["2"]))
+
+    refs["witness_tx_u"] = TX_WIT_U
+    refs["witness_tx_r"] = TX_WIT_R
+    refs["witness_tx_q"] = TX_WIT_Q
+    refs["witness_tx_gate_r"] = TX_WIT_RG
+    refs["witness_tx_c"] = (TX_WIT_CB, TX_WIT_CS)
 
 
 def _place_input_chain(sch, refs):
-    """Step 1: BNC -> ferrite -> 100R -> {BAT54 reverse clamp, 3.6k -> opto LED} ->
-    RWD_RTN -> NT1 -> J1's shell; isolated side -> pull-up -> 74HCT14 Schmitt -> REWARD_IN.
+    """Step 1, AS OF STEP 9o PART A: the reward receiver (_place_reward_receiver(): U204, C208,
+    U205 unit 1), R19 its pull-up, then U7 -- the 74HCT14 whose unit 1 read the TLP291's node
+    and is now spare, unit 2 the encoder index's inverter, units 3-6 GL -- with its 100 nF.
 
-    J1 (Connector:Conn_Coaxial, FOOTPRINT_BNC): pin "In" -> RWD_IN_BNC (the brief's own
-    exact panel-pin name), pin "Ext" (the shell) -> CHASSIS, never GND -- the 360 degree
-    shield bond (design spec Sec.7.2; NOTE2 restates why a second GND<->CHASSIS path here
-    would be a ground loop the netlist cannot distinguish from a correct one).
+    THE RETIRED CHAIN (Task 6 to Step 9n; spec Sec.4.1 before Step 9o): J4 (BNC) -> FB1 -> R17
+    100R 1 % -> {D4 BAT54, TVS1} -> R18 3.6k 1 % -> U6 (TLP291 GB) LED -> RWD_RTN -> NT1 ->
+    J4's shell. The 3.6k/100R pair was sized to keep wl-sync's R203 premise true; R19 was
+    100k for the phototransistor's CTR. None of it applies to light: the receiver's output is
+    a logic-level open collector whose two guaranteed states (VOL at 8 mA, IOH at 250 uA) set
+    R19 alone (REWARD_PULLUP_VALUE). git history holds the chain's full reasoning
+    (gen_juicer_interface.py at 3edcce1).
 
-    FB1 (Device:FerriteBead): RWD_IN_BNC -> RWD_IN_L, in series with the centre
-    conductor only. FIX ROUND 1 (coordinator review, spec commit 4ca5163): this is
-    DIFFERENTIAL-mode/general HF suppression, NOT the common-mode measure design spec
-    Sec.7.5 originally (and wrongly) asked for as a board part -- see NOTE2, which is
-    where that correction is now recorded on-sheet.
-
-    R1 (100R): RWD_IN_L -> RWD_IN_PROT. This is wl-sync's own R203 value, reused
-    deliberately, not independently chosen -- see NOTE1.
-
-    D1 (reverse_clamp(), STEP 9f): BAT54, cathode on RWD_IN_PROT, anode on RWD_RTN.
-    Holds the LED's reverse voltage to one Schottky VF if the line goes below the shell.
-    It replaced a BAT54S to +5V/GND, which tied the cable side to the internal rails.
-
-    TVS1 (shell_tvs(), fix round 1, ruling R-L62): CDSOD323-T08L beside D1, cathode on
-    RWD_IN_PROT, anode on RWD_RTN -- the positive half D1 cannot do (spec Sec.7.5's 8 kV).
-
-    NT1 (shell_tie(), STEP 9f): RWD_RTN -> CHASSIS, its CHASSIS pad tracked to J1's own
-    shell pad (plan Task 12's geometric rule). RWD_RTN carries exactly U1 pin 2, D1's
-    anode, TVS1's anode and NT1. The loop is: wl-sync's HCT32 ->
-    R203 -> coax centre -> FB1 -> R1 -> R2 -> LED -> RWD_RTN -> NT1 -> J1's shell -> braid
-    -> wl-sync's DGND. No part of it is GND, so the box's floating 0 V cannot carry it.
-
-    R2 (3.6k) + U1 (TLP291(GB,E) -- see place_tlp291()): RWD_IN_PROT -> R2 -> LED anode;
-    LED cathode -> RWD_RTN (STEP 9f; it was GND). THE ARITHMETIC THIS PAIR EXISTS TO SATISFY
-    (NOTE1 restates it on-sheet): (5V - 1.2V) / (3600 + 100) ohm = 1.03 mA -- wl-sync's
-    own R203 comment (gen_breakout_taskpc_digital.py:1590, read directly before this was
-    written, per this repo's own CLAUDE.md rule) justifies its 100 ohm value on the
-    premise that the far end is "a high-impedance logic input"; 103 mV dropped across
-    that 100 ohm (~4.9 kOhm equivalent DC load) is what MAKES that premise true. R2/R1
-    are therefore fixed by a justification written on ANOTHER team's board, not free
-    parameters of this one -- which is exactly why the CTR margin below has to be closed
-    on the PULL-UP side, not by touching this current.
-
-    R3 (100k -- FIX ROUND 1, raised from a first-pass 47k on coordinator review): pulls
-    U1's phototransistor collector to +5V, feeding the Schmitt input. Required collector
-    current to pull the node fully to 0V through 100k is 5V/100k = 0.050 mA; at the FIXED
-    1.03 mA LED current this demands CTR >= 4.9%. TLP291 Rank GB (TLP291_RANK, ruling
-    R-L61) GUARANTEES saturated CTR >= 30 % at IF = 1 mA, VCE = 0.4 V, and VCE(sat) <= 0.3
-    V at IC = 0.2 mA, IF = 1 mA (Toshiba TLP291 data sheet 2014-09-22, p.4, Rank GB rows):
-    at 1.03 mA that is >= 0.31 mA available against the 0.050 mA needed -- 6x, production-
-    tested, at the operating point -- and REWARD_IN_RAW sits at <= 0.3 V, under the
-    74HCT14's VT- minimum of 0.5 V at VCC 4.5 V (TI SCLS225G). (Rank Y has no row below
-    IF = 5 mA; that is what an earlier version of this docstring read as "nothing is
-    guaranteed for any rank", which was wrong for GB.) The kiosk's bounded worst-case
-    drive (wl-touchtrain: 74AHCT1G126 VOH 3.8 V at -8 mA; VF 1.4285 V; its 100 ohm and
-    R1/R2 at +1 %, which is why R1/R2 are 1 % parts, ruling R-L66) gives 0.613 mA
-    (hardware/spice/bnc_loops.py I_kiosk_bounded), where the same 50 uA needs CTR >= 8.2 %:
-    the 1 mA guarantee does not reach that far, but 30 % at 1 mA against 8.2 % at 0.613 mA
-    is a short extrapolation, and spec Sec.12's per-board row CONFIRMS it on every board
-    (REWARD_IN must switch at <= 0.5 mA, at ambient and at the hot soak; 0.613 mA is 1.23x
-    that).
-
-    U2 (74xx:74HC14, unit 1 only carries real work): REWARD_IN_RAW -> REWARD_IN [contract
-    net]. 74HCT14 has no distinct installed symbol (checked directly, same situation
-    wl-sync's own place_debounce_inverter() docstring records for its identical part) --
-    74HC14 is itself the extends-free root (confirmed: 74LS14 extends IT, not the other
-    way around), placed here by that real name with Value overridden to the actually-
-    intended TTL-compatible part, SN74HCT14D, exactly as wl-sync's own file does for the
-    same IC. AN INVERTING GATE IS THE CORRECT CHOICE, not an incidental one: U1's
-    phototransistor pulls its collector LOW when the LED is ON (a dose commanded), so an
-    inverting Schmitt trigger turns "LED on" into REWARD_IN HIGH -- exactly the
-    active-HIGH, idle-LOW polarity design spec Sec.2.1 specifies. Units 3-6 are genuinely
-    unused gates on the same physical die: inputs tied to GND, outputs no_connect, same
-    discipline wl-sync's own place_octal_buffer()/place_debounce_inverter() establish
-    ("never leave a CMOS gate input floating, even on a channel that drives nothing").
     UNIT 2 IS NOT THIS SHEET'S (Task 9d Step 8g): it inverts the rotor encoder's index,
-    ENCODER_Z -> ENC_Z_N, for the witness stage's NEAR latch on the sequencer sheet. It
-    was spare, and spending it costs no package; see the comment at its placement below.
-    It shares this package's die and supply with REWARD_IN's gate and no signal: the two
-    units have no net in common.
+    ENCODER_Z -> ENC_Z_N, for the witness stage's NEAR latch on the sequencer sheet.
     """
-    j1_ref = sch.next_ref("J")
-    j1_pins = sch.place(
-        "Connector", "Conn_Coaxial", j1_ref, "Reward in (BNC, from wl-sync J6)",
-        X_J1, Y_J1, footprint=FOOTPRINT_BNC,
-    )
-    x, y = pin_pos(X_J1, Y_J1, j1_pins["1"])  # In -- centre conductor
-    sch.label("RWD_IN_BNC", x, y)
-    x, y = pin_pos(X_J1, Y_J1, j1_pins["2"])  # Ext -- shell
-    sch.label("CHASSIS", x, y)
-
-    fb1 = two_pin(sch, "Device", "FerriteBead", "FB", "600R@100MHz (0603, general EMI)",
-                  X_FB1, Y_FB1, "RWD_IN_BNC", "RWD_IN_L", footprint=FOOTPRINT_FERRITE)
-    # STEP 9h (ruling R-L66): the input's two resistors are 1 % parts, and the Value says so
-    # (part-selection Sec.10.5's precedent for a tolerance the design relies on). The
-    # kiosk's bounded drive, 0.613 mA (spec Sec.4.1; hardware/spice/bnc_loops.py
-    # I_kiosk_bounded), takes both at +1 %; a 5 % part would put it at ~0.59 mA.
-    r1 = two_pin(sch, "Device", "R", "R", "100 1%", X_R1, Y_R1, "RWD_IN_L", "RWD_IN_PROT", footprint=FOOTPRINT_R)
-    d1 = reverse_clamp(sch, X_D1, Y_D1, "RWD_IN_PROT", RWD_RTN)
-    tvs1 = shell_tvs(sch, X_TVS1, Y_TVS1, "RWD_IN_PROT", RWD_RTN)
-    r2 = two_pin(sch, "Device", "R", "R", "3.6k 1%", X_R2, Y_R2, "RWD_IN_PROT", "RWD_LED_A", footprint=FOOTPRINT_R)
-    # STEP 9f (ruling R-L60): the LED's cathode returns to J1's own shell through RWD_RTN
-    # and NT1, never to GND. The phototransistor (pins 3-4) is the internal side.
-    u1 = place_tlp291(sch, X_U1, Y_U1, "RWD_LED_A", RWD_RTN, "GND", "REWARD_IN_RAW")
-    r3 = two_pin(sch, "Device", "R", "R", "100k", X_R3, Y_R3, "+5V", "REWARD_IN_RAW", footprint=FOOTPRINT_R)
-    nt1 = shell_tie(sch, X_NT1, Y_NT1, RWD_RTN)
+    # STEP 9o PART A (the owner's decisions of 2026-12-14): the BNC, its ferrite, series R, clamp,
+    # TVS, LED resistor, opto and shell tie are retired. Their references are minted and burnt in
+    # the order they were placed, so R19, U7 and everything on the later sheets keep theirs
+    # (juicer_refs.RETIRED_REFS). The reward now arrives as light on U204.
+    burnt = burn_retired(sch, "interface", ("J", "FB", "R", "D", "TVS", "R", "U"))
+    _place_reward_receiver(sch, refs)
+    r3 = two_pin(sch, "Device", "R", "R", REWARD_PULLUP_VALUE, X_R3, Y_R3, "+5V", "REWARD_IN_RAW",
+                 footprint=FOOTPRINT_R)
+    burnt += burn_retired(sch, "interface", ("NT",))
+    refs["retired_input"] = burnt
 
     # TASK 11 (BOM lock), recorded at Task 9d Step 8g's fix: THE VALUE "SN74HCT14D" IS AN
     # OBSOLETE ORDERABLE. DigiKey's product-details API (2026-11-07): SN74HCT14D Obsolete,
@@ -581,14 +486,18 @@ def _place_input_chain(sch, refs):
     # sequencer's shared inverter is the same part (gen_juicer_sequencer.py,
     # _place_control_logic()).
     u2_ref = sch.next_ref("U")
+    # STEP 9o PART A: UNIT 1 IS SPARE. It read the TLP291's pull-up node; the fiber receiver's
+    # open collector is read by U205 (a 74HC14, CMOS thresholds), because this HCT part's VT- min
+    # of 0.5 V would leave no margin over the receiver's VOL max of 0.5 V (_place_reward_receiver()).
+    # Tied off by the project's convention: input on GND, output no_connect.
     p1 = sch.place(
         "74xx", "74HC14", u2_ref, "SN74HCT14D", X_U2, Y_U2, unit=1, footprint=FOOTPRINT_SOIC14,
         extra_props={"Description": "Hex Schmitt-trigger inverter"},
     )
     ix, iy = pin_pos(X_U2, Y_U2, p1["1"])
-    sch.label("REWARD_IN_RAW", ix, iy)
+    sch.label("GND", ix, iy)
     ox, oy = pin_pos(X_U2, Y_U2, p1["2"])
-    sch.label("REWARD_IN", ox, oy)  # contract net
+    sch.no_connect(ox, oy)
 
     # UNIT 2 IS THE WITNESS STAGE'S INDEX INVERTER (Task 9d Step 8g; placed for W', and
     # unchanged since ruling R-L43 rewired W''s flip-flop into NB): ENCODER_Z -> ENC_Z_N,
@@ -653,14 +562,6 @@ def _place_input_chain(sch, refs):
     sch.label("+5V", vx, vy)
     cap = two_pin(sch, "Device", "C", "C", "100nF", X_U2 - SAT_DX, Y_U2, "+5V", "GND", footprint=FOOTPRINT_C_SMALL)
 
-    refs["input_bnc"] = j1_ref
-    refs["input_ferrite"] = fb1
-    refs["input_series_r"] = r1
-    refs["input_clamp_d"] = d1
-    refs["input_tvs"] = tvs1
-    refs["input_shell_tie"] = nt1
-    refs["input_led_r"] = r2
-    refs["input_opto"] = u1
     refs["input_pullup_r"] = r3
     refs["input_schmitt_u"] = u2_ref
     refs["input_schmitt_decouple_c"] = cap
@@ -743,220 +644,68 @@ def _place_witness_mux(sch, refs):
 
 
 def _place_output_driver(sch, refs):
-    """Step 3: the isolated output driver onto WITNESS_BNC -- armed-idle must actively
-    SINK the line (NOTE6 restates the brief's own verbatim failure table on-sheet).
+    """Step 3, AS OF STEP 9o PART A: the witness transmitter (_place_witness_transmitter()).
 
-    U4 (TLP291, same part as U1, wired in the OPPOSITE sense -- here WITNESS_OUT drives
-    the LED and the isolated phototransistor drives the panel):
-    R7 (470R) -> LED anode (pin 1); LED cathode (pin 2) = WITNESS_OUT directly (a 74HC157
-    push-pull output sinks this trivially, no series resistor needed on that side).
-    Current: (5V - 1.2V) / 470 ohm = ~8.1mA -- NOT the input side's 3.6k/1.03mA figure,
-    and deliberately not copied from it: R2/R1 are fixed by wl-sync's own R203
-    justification (NOTE1), which has no counterpart here, so this resistor is instead
-    sized for robust phototransistor saturation against the pull-up wl-sync adds, with
-    margin. Rank GB (ruling R-L61) guarantees CTR >= 100 % at IF = 5 mA, VCE = 5 V (Toshiba
-    TLP291 data sheet 2014-09-22, p.2), so U4 can sink several mA; what sets the LOW is
-    saturation, and p.4 guarantees VCE(sat) <= 0.3 V at IC = 2.4 mA, IF = 8 mA (every rank)
-    and at IC = 0.2 mA, IF = 1 mA (Rank GB). At the 10k floor U4 runs between those points
-    (IC <= 0.49 mA at IF ~6.3-8.1 mA, IC/IF <= 0.08, far deeper in saturation than either
-    point's 0.30 or 0.20), so 0.3 V is the worst case used -- an interpolation of two
-    guarantees, said as one. AGEING (ruling R-L65): the forced ratio has to survive ten
-    years' CTR loss. Toshiba publishes one ageing figure, Dt = 0.5 for 44,000 h at a 50 %
-    working ratio (application note AKX00788 Rev.3.0, p.12, a generic example drawn from its
-    Fig. 2.14, a life test at IF = 20 mA, Ta = 25 C; U4 runs at 6.3-8.1 mA, up to 66 C).
-    Saturated CTR >= 30 % at VCE 0.4 V (Rank GB at IF = 1 mA; the all-rank row at
-    IF = 8 mA) x 6.3 mA x Dt 0.5 x 0.75 at 66 C (p.7 IC-Ta) gives 0.71 mA -- a design
-    figure, not a guarantee: a saturated-CTR guarantee x an application note's generic Dt
-    x a reference curve (AKX00788 p.16's method, temperature counted once). 10k asks
-    <= 0.49 mA (1.46x; it tolerates Dt down to 0.34; at the floor's -1 % end, 9.90k, 0.490 mA,
-    1.45x, LOW 0.512 V, bnc_loops W6m), 4.7k asks 1.0 mA, more than that figure, so its LOW is
-    no longer covered.
-    STEP 9h BOUND ON THAT PULL-UP (spec Sec.2.3; rulings R-L65, R-L70, R-L70a, R-L71): 10k
-    to 47k to +5V, or 10k to 18k to +3V3, a requirement; the floor is 10k nominal, +-1 %
-    allowed (9.90k actual). The ceiling: released, less this side's 43 uA promise, 47k from
-    4.75 V leaves 2.73 V and 18k from 3.135 V leaves 2.36 V, over wl-sync's V_IH 2.0 V +
-    0.15 V (limits 60.5k and 22.9k; bnc_loops cases Z and Z3). A receiver with a higher
-    threshold computes its own (wl-touchtrain's LVC1G17, VT+ 2.74 V: about 10k).
-    The LOW at wl-sync's pin is
-    VCE(sat) plus the line current through the two series 100 ohms (wl-sync's and R8),
-    held to <= 0.65 V: wl-sync's SN74LVC541A V_IL max 0.8 V less a 0.15 V guard band.
-    WORST CASE (hardware/spice/bnc_loops.py W2: VCE(sat) 0.3 V, 6.3 mA drive, pull-up rail
-    5.25 V), AT 25 C, where p.4 states the guarantee: 0.399 V at the 10k floor (251 mV under
-    0.65 V, 401 mV under V_IL). At the box's 66 C interior limit (spec Sec.5), scaled by
-    p.7's reference curves (VCE(sat) x1.20, IC x0.75), W5: 0.458 V (192 / 342 mV). Aged as
-    well (W6: the 0.71 mA sink above at VCE 0.40 V): 0.511 V (139 / 289 mV). The floor was
-    3.3k until R-L64 (0.645 V hot, 5 mV inside) and 4.7k until R-L65 (unaged 0.505 V /
-    0.564 V hot, but aged at 66 C the LOW is no longer covered: 1.9 V, case Y). TYPICAL (p.7's
-    reference VCE(sat) curve, ~0.13 V): 0.22 V at 10k. At 1k the line asks
-    ~4.2 mA and the two 100 ohms alone drop ~0.84 V, past V_IL whatever the rank; the
-    bench gives 0.94 V typical, 1.14 V worst. The 1k precedent is struck. Continuous
-    dissipation (~8.1mA x ~1.3V =~ 11mW in the LED, ~31mW in R7) is comfortably inside a
-    0603's rating -- and this LED genuinely IS on for hours at a time, not a rare pulse:
-    LOW is the ARMED/HEALTHY state, expected to be this line's most common condition,
-    unlike U1's LED, which is idle OFF and only pulses.
-
-    Phototransistor: emitter (pin 3) -> WIT_RTN (STEP 9f; it was GND) -> NT2 -> J2's own
-    shell; collector (pin 4) -> WITNESS_DRV. When the LED is on (WITNESS_OUT LOW, armed),
-    the phototransistor saturates WITNESS_DRV toward the shell -- that is, toward wl-sync's
-    own DGND through the braid, which is the only reference wl-sync's input can see --
-    actively sinking whatever wl-sync's own external pull-up is trying to hold
-    HIGH. When the LED is off (WITNESS_OUT HIGH -- a dose pulse, a fault, or simply no
-    supervisor asserting anything because the box is unpowered), the phototransistor is
-    OFF and WITNESS_DRV is left to wl-sync's own pull-up entirely -- this board's own
-    driver neither sources nor fights it, by construction, which is exactly what makes
-    "disconnected" and "powered off" read the same as any other HIGH-beyond-T_fault fault
-    on wl-sync's side (NOTE6).
-
-    D2 (reverse_clamp(), STEP 9f): BAT54, cathode on WITNESS_DRV, anode on WIT_RTN --
-    across U4's collector-emitter, so a line driven below the shell cannot reverse-bias
-    the phototransistor past VECO = 7 V. It replaced a BAT54S to +5V/GND, through whose
-    low-side diode the old witness LOW existed at all.
-
-    TVS2 (shell_tvs(), fix round 1, ruling R-L62): CDSOD323-T08L beside D2, cathode on
-    WITNESS_DRV, anode on WIT_RTN. Its <= 2 uA leakage costs <= 20 mV of the HIGH at a 10k
-    pull-up and nothing measurable of the LOW (bench case D: 4.98 V HIGH).
-
-    NT2 (shell_tie(), STEP 9f): WIT_RTN -> CHASSIS, its CHASSIS pad tracked to J2's own
-    shell pad (plan Task 12's geometric rule). WIT_RTN carries exactly U4 pin 3, D2's
-    anode, TVS2's anode and NT2.
-
-    R8 (100R) + FB2 (ferrite, differential-mode only -- FIX ROUND 1, see NOTE2) + J2:
-    WITNESS_DRV -> R8 -> WITNESS_L -> FB2 -> WITNESS_BNC -> J2's centre pin; J2's shell ->
-    CHASSIS. Same series-R, clamp and ferrite as the input side, mirrored --
-    "every panel connection on this board carries both" (Step 3's own brief text), and
-    the 100R reuses this board's own established panel-series value (R1's own value,
-    NOTE1) since nothing here calls for a different one. Common-mode suppression on this
-    line is a clip-on ferrite on the assembled coax (BOM item, NOTE2) -- FB2 does not
-    provide it.
+    THE RETIRED DRIVER (Task 6 to Step 9n): R22 470R -> U9 (TLP291 GB) LED, cathode on
+    WITNESS_OUT; U9's phototransistor sank WITNESS_DRV to WIT_RTN (J5's shell, through NT2),
+    with D5 BAT54 and TVS2 across it, R23 100R and FB2 out to J5. Armed idle sank the line;
+    anything else released it to the far end's pull-up. The fiber keeps that sense -- lit is
+    the sink, dark is the release -- so the far reader's levels do not change; only the pull-up's
+    bounds do (_place_witness_transmitter()). git history holds the full reasoning (3edcce1).
     """
-    r7 = two_pin(sch, "Device", "R", "R", "470", X_R7, Y_R7, "+5V", "WITNESS_LED_A", footprint=FOOTPRINT_R)
-    # STEP 9f (ruling R-L60): the emitter returns to J2's own shell through WIT_RTN and
-    # NT2, never to GND. The LED (pins 1-2) is the internal side.
-    u4 = place_tlp291(sch, X_U4, Y_U4, "WITNESS_LED_A", "WITNESS_OUT", WIT_RTN, "WITNESS_DRV")
-    d2 = reverse_clamp(sch, X_D2, Y_D2, "WITNESS_DRV", WIT_RTN)
-    tvs2 = shell_tvs(sch, X_TVS2, Y_TVS2, "WITNESS_DRV", WIT_RTN)
-    r8 = two_pin(sch, "Device", "R", "R", "100", X_R8, Y_R8, "WITNESS_DRV", "WITNESS_L", footprint=FOOTPRINT_R)
-    fb2 = two_pin(sch, "Device", "FerriteBead", "FB", "600R@100MHz (0603, general EMI)",
-                  X_FB2, Y_FB2, "WITNESS_L", "WITNESS_BNC", footprint=FOOTPRINT_FERRITE)
-
-    j2_ref = sch.next_ref("J")
-    j2_pins = sch.place(
-        "Connector", "Conn_Coaxial", j2_ref, "Witness out (BNC, to wl-sync J5B)",
-        X_J2, Y_J2, footprint=FOOTPRINT_BNC,
-    )
-    x, y = pin_pos(X_J2, Y_J2, j2_pins["1"])
-    sch.label("WITNESS_BNC", x, y)
-    x, y = pin_pos(X_J2, Y_J2, j2_pins["2"])
-    sch.label("CHASSIS", x, y)
-    nt2 = shell_tie(sch, X_NT2, Y_NT2, WIT_RTN)
-
-    refs["output_led_r"] = r7
-    refs["output_opto"] = u4
-    refs["output_clamp_d"] = d2
-    refs["output_tvs"] = tvs2
-    refs["output_shell_tie"] = nt2
-    refs["output_series_r"] = r8
-    refs["output_ferrite"] = fb2
-    refs["output_bnc"] = j2_ref
+    burnt = burn_retired(sch, "interface", ("R", "U", "D", "TVS", "R", "FB", "J", "NT"))
+    refs["retired_output"] = burnt
+    _place_witness_transmitter(sch, refs)
 
 
 def _place_annotations(sch, r):
-    """Every Sch.text() note the brief asks for. NOTE4, NOTE5 and the first paragraph of
-    NOTE6 are VERBATIM quotes from this task's own dispatch -- reproduced exactly,
-    wrapped only at existing clause boundaries -- per the same practice
-    gen_juicer_power.py's own _place_annotations() docstring establishes for its two
-    verbatim blocks.
+    """Every Sch.text() note on this sheet. STEP 9o PART A rewrote NOTE1-4, NOTE6 and NOTE8 for
+    the fiber links; NOTE5 (the mux, the dispatch's verbatim text) and NOTE7's account of the
+    defensive pulls are unchanged. The BNC-era notes are in git history (3edcce1).
     """
     y = Y_NOTE1
     y = note_block(sch, [
-        "STEP 1 -- INPUT LED CURRENT: (5V - 1.2V) / (3600 + 100) ohm = 1.03 mA.",
-        "103 mV dropped across the 100 ohm series R (R1); ~4.9 kOhm equivalent DC load",
-        "presented to wl-sync's own R203.",
-        "",
-        "wl-sync's R203 comment (gen_breakout_taskpc_digital.py:1590, read directly before",
-        "this was written) justifies its 100 ohm value because the far end is \"a",
-        "high-impedance logic input\" -- 1.03 mA is what MAKES that premise true. Anything",
-        "that raises this current -- a smaller R2, a lower-Vf opto, an added parallel",
-        "load -- silently breaks a justification written on ANOTHER team's board, not",
-        "just this one. R1=100R and R2=3.6k are therefore fixed by that arithmetic, not",
-        "free parameters of this sheet.",
-        "",
-        "CTR MARGIN (Step 9f, ruling R-L61): U1 is TLP291(GB,E), a phototransistor coupler",
-        "(\"TLP2361-class\" retired, ruling R-L60); its output current",
-        "is CTR x I_F, so at a FIXED 1.03mA this sheet cannot raise LED current for margin",
-        "-- R3 (the collector pull-up) is the only lever. R3=100k needs I_C=5V/100k=",
-        "0.050mA to pull the node fully LOW, i.e. CTR>=4.9% at 1.03mA.",
-        "RANK GB IS GUARANTEED AT THIS OPERATING POINT (Toshiba TLP291 datasheet,",
-        "2014-09-22, p.4, Rank GB rows): saturated CTR >= 30% at IF=1mA, VCE=0.4V, and",
-        "VCE(sat) <= 0.3V at IC=0.2mA, IF=1mA -- 6x the 4.9% needed, production-tested,",
-        "and the Schmitt input sits under the 74HCT14's 0.5V VT- minimum. (Rank Y has no",
-        "row below IF=5mA; it is why this note once said nothing was guaranteed.)",
-        "The kiosk's bounded worst-case drive (74AHCT1G126 VOH 3.8V, VF 1.4285V, R1/R2",
-        "and its 100R at +1%) gives 0.613mA (bnc_loops.py I_kiosk_bounded), where the",
-        "same 0.050mA needs CTR>=8.2%: below the 1mA guarantee, a short extrapolation",
-        "from 30%. R1/R2 ARE 1% PARTS for this (ruling R-L66; at 5%, ~0.59mA). Spec",
-        "Sec.12's per-board row CONFIRMS it on every board: REWARD_IN must switch at",
-        "<= 0.5mA of LED current, at ambient and at the hot soak (0.613mA is 1.23x).",
-        "If a board ever fails that row, the fix is a logic-output opto",
-        "(HCPL-0201/-0211/-2201/6N137 class, all installed in Isolator), not a bigger R3.",
-        "TURN-OFF: ~2ms into R3's 100k (p.7 reference curve; turn-on ~2us), so commands",
-        "need >= 5ms LOW between them or two merge into one (spec Sec.3.1).",
+        f"NOTE1 -- STEP 9o: THE REWARD COMMAND IS LIGHT. {r['reward_rx_u']} (Broadcom HFBR-2412TZ,",
+        "threaded ST, 820 nm; AV02-0176EN, June 23, 2025) on +5V. Its DATA pin is an open collector",
+        f"with no internal pull-up; {r['input_pullup_r']} (2.2k 1%) pulls REWARD_IN_RAW to +5V and",
+        f"{r['link_schmitt_u']} unit 1 (74HC14) inverts it onto REWARD_IN.",
+        "  LIT  (>= -24 dBm)  -> DATA LOW (<= 0.5V at 8mA) -> REWARD_IN HIGH: a command.",
+        "  DARK (<= -40 dBm)  -> DATA released (<= 250uA)  -> REWARD_IN LOW: no command.",
+        "  Fiber pulled or cut, far end off, far LED dead: DARK. NEVER A DOSE.",
+        "  Between -40 and -24 dBm the output is not specified: CAP THE PORT when no fiber is in.",
+        "2.2k: dark, 250uA leaves REWARD_IN_RAW >= 4.23V (74HC14 VT+ max 3.15V at 4.5V); lit,",
+        "it asks <= 2.4mA of the 8mA the VOL is tested at, and 0.5V is 0.4V under VT- min 0.9V.",
+        "A 74HCT14's VT- min is 0.5V: no margin. That is why this is an HC part.",
+        f"{r['reward_rx_c']}: 100nF from pin 2 to pin 3, leads <= 20mm (AV02-0176EN p.26).",
+        "POWER-UP: an edge inside POR's ~75-80ms is cleared with the queue; one after it is",
+        "queued and delivered when ARM rises. Broadcom gives no settling time: spec Sec.12 measures it.",
     ], X_NOTE, max(Y_NOTE1, y))
 
     y = note_block(sch, [
-        "PANEL CONVENTION: series R + clamp at every panel pin (this board's own house",
-        "rule; since Step 9f the BNC clamps are single BAT54s to the loop's own shell,",
-        "NOTE8). BNC shells bond to CHASSIS, never GND -- the 360 degree shield bond",
-        "(design spec Sec.7.2). Internal GND is referenced to CHASSIS at exactly ONE point,",
-        "on the power sheet (Task 5, 1M ohm || 10nF) -- a second bond anywhere, including",
-        "here, is a ground loop a netlist cannot distinguish from a correct one.",
-        "",
-        "COMMON-MODE CURRENT ON THIS BOARD'S COAX (spec Sec.7.5, IO-001) dominates",
-        "radiated coupling at 30-300MHz, and the scale is microamps -- 5uA on a 1m cable",
-        "at 100MHz gives 46.4dBuV/m at 3m. This board's coax runs 2-3m through the",
-        "recording environment. The shield bond fixes the shield's CONTINUITY; it does",
-        "nothing about common-mode current already flowing on it.",
-        "",
-        "FIX ROUND 1 -- THE SPEC WAS WRONG, NOT THE IMPLEMENTATION (coordinator review,",
-        "spec commit 4ca5163): Sec.7.5 originally asked for \"a common-mode choke at each",
-        "BNC\" as though it were a board part. It is not. Common-mode current on a coax",
-        "flows on the OUTSIDE of the shield; a series part on the centre conductor (FB1/",
-        "FB2) is DIFFERENTIAL-mode only and cannot touch it. Choking CM needs the centre",
-        "conductor AND the shield through a COMMON core -- for a panel BNC whose shield",
-        "bonds to the enclosure at the connector (this sheet's own 360-degree bond,",
-        "previous paragraph), that means a CLIP-ON FERRITE ON THE ASSEMBLED CABLE, not a",
-        "footprint on this board.",
-        "",
-        "CM SUPPRESSION ON RWD_IN_BNC AND WITNESS_BNC IS THEREFORE A BOM/ASSEMBLY ITEM --",
-        "one clip-on ferrite per coax, specified at BOM lock, NOT a symbol on this",
-        "schematic. FB1/FB2 remain placed because a series bead still earns its place for",
-        "differential-mode/general HF noise on the centre conductor -- but they are NOT",
-        "the common-mode measure, and must not be read as one. A series part sitting where",
-        "a reader expects the CM measure is worse than no part: it makes the board look",
-        "like it addresses a mechanism it cannot touch.",
+        "NOTE2 -- STEP 9o: NO COPPER CROSSES THE PANEL ON THESE LINKS. The two BNCs, their",
+        "shields, the 360-degree shell bonds, the series R + clamp panel convention, the",
+        "ferrites and the clip-on cable ferrites are retired with the coax. There is no",
+        "common-mode current on a fiber and no path for one. GND still meets CHASSIS only at",
+        "the power sheet's 1M || 10nF (and the battery feedthroughs), now for the battery leads",
+        "and the bonded juice union alone (spec Sec.7.2 as amended).",
     ], X_NOTE, max(Y_NOTE2, y))
 
     y = note_block(sch, [
-        "BNC: Cinch/Vitelec VBM511-1502, right-angle bulkhead, on this project's own land (drawn",
-        "from its drawing, issue 6). Its zinc-alloy shell seats on the wall and its nut and lock",
-        "washer bond it there; its four legs are pad 2, on CHASSIS. Never 112412: its threaded",
-        "housing is plastic. Never KiCad's BNC_PanelMountable_Vertical: its pad 2 sits outside its own",
-        "courtyard (wl-shook/docs/wl-sync-bnc-warning.md; tests/test_footprint.py).",
+        f"NOTE3 -- THE FIBER PARTS: {r['reward_rx_u']} HFBR-2412TZ (receiver), {r['witness_tx_u']} "
+        "HFBR-1414TZ (transmitter),",
+        "on this project's land wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded (AV02-0176EN p.10; 8 pins",
+        "on 2.54mm, 1.02mm holes). The T port is plastic: nothing conducts to the panel. Through the",
+        "wall on the 3/8-32 UNEF thread with the HFBR-4411Z nut and washer, wall <= 2.8mm. Fiber:",
+        "50/125um multimode (OM2-OM4) with ST connectors -- 62.5um can overdrive the receiver and",
+        "200um PCS does (docs/fiber-interface-draft.md). Panel holes and heights: Step 9o Part B.",
     ], X_NOTE, max(Y_NOTE3, y))
 
     y = note_block(sch, [
-        "LAYOUT CONSTRAINT FOR TASK 12 (verbatim):",
-        "\"Each BAT54S sits within 10 mm of the connector it protects, with at least two",
-        "ground vias within 3 mm of its ground pad. At 8 kV IEC 61000-4-2 the strike is",
-        "37.5 GA/s, so every nH of path inductance is ~37.5 V of overshoot and two",
-        "parallel vias halve it. A clamp placed conveniently instead of closely is",
-        "decoration.\"",
-        "Applies to D1 (RWD_IN_BNC's clamp) and D2 (WITNESS_BNC's clamp) alike.",
-        "STEP 9f: the clamps are now single BAT54s, each with a CDSOD323-T08L TVS beside",
-        "it (fix round 1, ruling R-L62), whose anodes sit on RWD_RTN/WIT_RTN, not GND.",
-        "SUPERSEDED BY SPEC Sec.7.5 ES-001/ES-002 AS AMENDED: no ground vias at these",
-        "clamps; each anode reaches its own BNC's shell through its return net and net",
-        "tie, short and wide, and stitching within 10mm of a BNC is CHASSIS-only (NOTE8).",
+        "NOTE4 -- LAYOUT (Step 9o Part B): each HFBR part's 100nF within 20mm of its pins 2-3;",
+        f"{r['witness_tx_c'][0]}/{r['witness_tx_c'][1]} (10uF + 100nF) at the transmitter's "
+        f"{r['witness_tx_r']}; {r['witness_tx_r']} is 1W (2512) and dissipates up to 0.33W.",
+        "The BNC-era clamp and via rules (ES-001/ES-002 at the BNCs) no longer apply here: no",
+        "panel pin on this sheet is copper.",
     ], X_NOTE, max(Y_NOTE4, y))
 
     y = note_block(sch, [
@@ -972,40 +721,22 @@ def _place_annotations(sch, r):
     ], X_NOTE, max(Y_NOTE5, y))
 
     y = note_block(sch, [
-        "STEP 3 -- THE ISOLATED OUTPUT DRIVER (U4): the armed idle state must actively",
-        "SINK the witness line.",
-        "",
-        "\"LOW = armed and healthy. HIGH pulse = a dose. HIGH beyond T_fault = fault,",
-        "inhibited, priming, powered off, OR unplugged. This line's disconnect-reads-FAULT",
-        "property depends on a bias pull-up that wl-sync must ADD -- its standard inbound",
-        "channel has none (100 R + BAT54S clamp only). Do not assume one exists; see",
-        "docs/wl-sync-interface-note.md.\"",
-        "",
-        "CORRECTED 2026-09-12: this design originally assumed wl-sync's inbound channels",
-        "already carry a pull-up. Verified directly against wl-sync's own",
-        "gen_breakout_taskpc_digital.py _place_inbound() (:1138-1153): 100R + BAT54S",
-        "clamp, nothing else, on all 19 existing channels. The only 10k on that sheet is",
-        "RWD_BTN's debounce pull-up (:1544); the only 1k is on a different sheet entirely",
-        "(gen_breakout_comparators.py:658, the frame-time comparator). Neither is an input",
-        "convention -- a false generalisation this design corrected before, not after,",
-        "asking wl-sync for the fix (see docs/wl-sync-interface-note.md Sec.2).",
-        "",
-        "THE PULL-UP MUST BE 10k-47k TO +5V, OR 10k-18k TO +3V3 -- A REQUIREMENT; THE 10k IS",
-        "NOMINAL, +-1% ALLOWED (9.90k actual). (Step 9h; rulings R-L65, R-L70, R-L70a, R-L71;",
-        "spec Sec.2.3). The LOW at wl-sync's pin",
-        "is U4's VCE(sat) (<= 0.3V, TLP291 p.4) plus the line current through two 100R",
-        "(wl-sync's and this sheet's). Held to <= 0.65V: wl-sync's LVC541 V_IL max 0.8V",
-        "less a 0.15V guard band. At 10k (hardware/spice/bnc_loops.py): 0.40V worst at",
-        "25C (W2), 0.458V scaled to the 66C interior limit (W5), 0.511V aged ten years",
-        "at 66C (W6; Toshiba AKX00788 p.12, Dt 0.5: an aged sink of 0.71mA, a design",
-        "figure, not a guarantee; 10k asks 0.485mA, 1.46x; 9.90k asks 0.490mA, 1.45x,",
-        "0.512V, W6m). 4.7k (the floor until R-L65)",
-        "asks 1.0mA: aged, its LOW is no longer covered.",
-        "The floor was 3.3k until R-L64. At 1k the two 100R alone drop ~0.84V.",
-        "The ceiling (R-L70, R-L70a, R-L71): released, less this side's 43uA promise at 66C,",
-        "47k from 4.75V leaves 2.73V (limit 60.5k) and 18k from 3.135V leaves 2.36V (limit",
-        "22.9k), over wl-sync's V_IH 2.0V + 0.15V. 47k to +3V3 would leave 1.11V: not a HIGH.",
-        "A receiver with a higher threshold computes its own (wl-touchtrain's: about 10k).",
+        f"NOTE6 -- STEP 9o: THE WITNESS IS LIGHT. {r['link_schmitt_u']} unit 2 inverts WITNESS_OUT "
+        f"onto {r['witness_tx_q']} (AO3400A),",
+        f"which sinks {r['witness_tx_u']}'s LED through {r['witness_tx_r']} (43R 1% 1W) from +5V: "
+        "61-87mA over the +5V window.",
+        "  WITNESS_OUT LOW  (armed, idle)               -> LIT  -> the far receiver reads LOW.",
+        "  WITNESS_OUT HIGH (dose, fault, config pulse) -> DARK -> the far pull-up reads HIGH.",
+        f"  Box off, +5V absent, {r['link_schmitt_u']} not driving ({r['witness_tx_gate_r']} holds "
+        "the gate): DARK -> HIGH -> FAULT.",
+        "  Fiber pulled or cut: DARK at the far end -> FAULT, as an unplugged coax was.",
+        "The far end's levels are the BNC line's: LOW = armed and healthy, a HIGH pulse = a",
+        "dose, HIGH beyond T_fault = fault, inhibited, priming, off or unplugged.",
+        "THE FAR PULL-UP MUST HOLD A HIGH AGAINST THE RECEIVER'S 250uA DARK LEAKAGE:",
+        "  R_pu <= (V_pu,min - V_IH - 0.15V) / 250uA, and R_pu >= V_pu,max / 8mA.",
+        "  To a 3.135V rail and an LVC541 (V_IH 2.0V): 3.94k at most; 3.3k gives 2.31V.",
+        "  To a 4.75V rail: 10.4k at most. A 10k-47k pull-up (the BNC-era ask) can read a dark",
+        "  fiber as LOW -- armed and healthy -- the unsafe reading. docs/fiber-interface-draft.md.",
     ], X_NOTE, max(Y_NOTE6, y))
 
     y = note_block(sch, [
@@ -1016,69 +747,26 @@ def _place_annotations(sch, r):
         "Task 9's real push-pull outputs exist:",
         "  100k: DOSE_PULSE -> GND     (matches its own idle-LOW baseline, Sec.2.2)",
         "  100k: +5V -> CFG_PULSE      (matches its own idle-HIGH baseline, Sec.2.2.1)",
-        "kicad-cli sch erc still reports one warning per net -- expected and accepted,",
-        "matching Task 5's own precedent for QUIET, not silenced by these resistors",
-        "(100k is deliberately weak).",
+        "(Task 9 has since landed; the pulls stay, 100k, deliberately weak.)",
         "",
         "ARM IS DIFFERENT (Task 7 fix round 3): it is driven project-wide by the",
         "sequencer sheet's own AND gate (ARM = ARM_SW AND NOT PRIME AND NOT PURGE) --",
-        "a real, low-impedance source, not an undriven net. This sheet's own former",
-        "defensive pull-down on ARM (100k to GND, disarmed-by-default) was removed",
-        "rather than kept: it became vestigial dead weight once that gate existed, and",
-        "the disarmed-by-default posture it provided is preserved anyway (the",
-        "sequencer's own ARM_SW is itself pulled to GND with no supervisor yet, giving",
-        "the identical power-up-disarmed result one level removed).",
+        "a real, low-impedance source, not an undriven net.",
         "",
-        "PARTS: U1/U4 are Isolator:TLP291(GB,E) (ruling R-L61), PHOTOTRANSISTOR",
-        "couplers (output = CTR x I_F). The brief's original \"TLP2361-class\" (a logic-output coupler) had no",
-        "installed symbol; Step 9f (ruling R-L60) retired that wording -- TLP291 is the",
-        "design, and NOTE1 carries its CTR argument. D1/D2 are Nexperia BAT54,215 on the",
-        "stock Diode:BAT54W symbol (same 1 A / 2 NC / 3 K pinning) and a SOT-23 footprint.",
-        "The two TVS parts are Bourns CDSOD323-T08L (ruling R-L62) on Device:D_Zener",
-        "(1 = K) and D_SOD-323 (pad 1 = K = the band). NT1/NT2 are copper, not parts:",
-        "in_bom no.",
-        "",
-        "FB1/FB2 placed as a single 2-pin Device:FerriteBead per line -- differential-mode",
-        "only, NOT the common-mode measure. See NOTE2 (FIX ROUND 1): design spec Sec.7.5's",
-        "own \"common-mode choke\" ask was wrong as a board part; CM suppression on this",
-        "line is a clip-on ferrite on the assembled cable, a BOM item, not a symbol here.",
+        f"PARTS (Step 9o): {r['reward_rx_u']} HFBR-2412TZ and {r['witness_tx_u']} HFBR-1414TZ "
+        "(wl-juicer library, drawn from AV02-0176EN);",
+        f"{r['link_schmitt_u']} 74HC14 (CD74HC14M96, the BOM's existing line); {r['witness_tx_q']} "
+        "AO3400A on the stock Transistor_FET symbol.",
+        f"Retired, references burnt: {', '.join(r['retired_input'] + r['retired_output'])}.",
     ], X_NOTE, max(Y_NOTE7, y))
 
-    y = note_block(sch, [
-        f"NOTE8 -- THE ISOLATION BOUNDARY RUNS THROUGH {r['input_opto']} AND {r['output_opto']} "
-        f"(Step 9f, ruling R-L60).",
-        f"CABLE SIDE, CHASSIS-referenced, touching neither +5V nor GND: {r['input_bnc']}/"
-        f"{r['output_bnc']}, {r['input_ferrite']}/{r['output_ferrite']}, {r['input_series_r']}, "
-        f"{r['input_led_r']}, {r['output_series_r']}, {r['input_clamp_d']}/{r['output_clamp_d']}, "
-        f"{r['input_tvs']}/{r['output_tvs']},",
-        f"{r['input_opto']}'s LED (pins 1-2), {r['output_opto']}'s phototransistor (pins 3-4), "
-        f"RWD_RTN, WIT_RTN, {r['input_shell_tie']}/{r['output_shell_tie']}.",
-        f"INTERNAL SIDE, on GND: {r['input_opto']}'s phototransistor, {r['input_pullup_r']}, "
-        f"{r['input_schmitt_u']}, {r['witness_mux_u']}, {r['dose_pulse_pulldown_r']}/"
-        f"{r['cfg_pulse_pullup_r']}, {r['output_led_r']}, {r['output_opto']}'s LED.",
-        "GND meets CHASSIS only at the power sheet's 1M (|| 10nF, and the four",
-        "battery-entry feedthroughs at RF) -- unchanged.",
-        "",
-        f"EACH LOOP RETURNS AT ITS OWN SHELL: RWD_RTN ({r['input_opto']} pin 2, "
-        f"{r['input_clamp_d']}/{r['input_tvs']} anodes) joins CHASSIS only",
-        f"through {r['input_shell_tie']}, and WIT_RTN ({r['output_opto']} pin 3, "
-        f"{r['output_clamp_d']}/{r['output_tvs']} anodes) only through {r['output_shell_tie']}.",
-        "The net ties keep each return its own net; DRC holds only that much. WHERE each",
-        f"lands is a geometric rule (plan Task 12, checked by tests/test_placement.py):",
-        f"{r['input_shell_tie']}'s CHASSIS pad joins a {r['input_bnc']} shell pad by a dedicated "
-        f"track <= 5mm, and no CHASSIS zone",
-        f"connects that pad except through it; likewise {r['output_shell_tie']} and {r['output_bnc']}.",
-        "",
-        f"WHY: until Step 9f {r['input_opto']}'s LED cathode and {r['output_opto']}'s emitter "
-        "sat on GND, so in a floating",
-        "box both loops returned through 1M. The input LED saw ~4uA, the witness LOW",
-        "existed only through a clamp diode into the reward cable, and while armed a",
-        "reward command lifted GND ~4.9V and put a HIGH on the witness for the command's",
-        "length -- a forged dose. Any earthed cable on a bench hides all of it. Spec",
-        "Sec.12's floating-box BNC row tests it on the battery alone, with nothing on the",
-        "SWD header. tests/test_isolation_boundary.py checks it as topology. (The other",
-        "notes on this sheet use the generator's local names -- U1/U4, D1/D2, J1/J2 --",
-        "which are not the placed references; this note uses the placed ones.)",
+    note_block(sch, [
+        "NOTE8 -- STEP 9o: THE ISOLATION BOUNDARY OF STEP 9f (ruling R-L60) IS RETIRED, NOT MOVED.",
+        "It existed because each coax loop needed a return, and a return through the floating",
+        "GND forged a dose (the independent check of 2026-12-06). A fiber has no return: the",
+        "reward receiver and the witness transmitter are wholly on +5V/GND, and nothing on this",
+        "sheet touches CHASSIS. tests/test_isolation_boundary.py now holds that no net on this",
+        "sheet reaches CHASSIS or a panel pin, and keeps its negative control.",
     ], X_NOTE, max(Y_NOTE8, y))
 
 
@@ -1160,10 +848,11 @@ def net_ties_out_of_bom(rendered: str, expected: int) -> str:
 
 def main():
     sch, refs = build()
-    # Step 9h (ruling R-L66): the BNC loops' designators are published
-    # (hardware/gen/bnc_designators.py); refuse to write a sheet that moved any of them.
+    # Step 9h (ruling R-L66), Step 9o: the link parts' designators are published
+    # (hardware/gen/link_designators.py); refuse to write a sheet that moved any of them.
     check_generated("interface", refs)
-    rendered = net_ties_out_of_bom(sch.render(paper="A2"), expected=2)
+    # Step 9o: no net tie is left on this sheet (NT1/NT2 retired with the BNCs).
+    rendered = net_ties_out_of_bom(sch.render(paper="A2"), expected=0)
     self_check(rendered)
     OUT.mkdir(parents=True, exist_ok=True)
     sch_path = OUT / "interface.kicad_sch"

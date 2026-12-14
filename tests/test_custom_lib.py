@@ -19,6 +19,8 @@ under a later finding is exactly when a cross-check earns its keep.
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -42,6 +44,8 @@ SYMBOL_TO_FOOTPRINT = {
     "PumpMotor_4W": "PumpMotor_4W_Keyed",
     "Encoder_5W": "Encoder_5W_Keyed",
     "LTC4414": "MSOP-8_3x3mm_P0.65mm_ADI-MS8",      # Step 9m, ruling R-L75
+    "HFBR-2412TZ": "Broadcom_HFBR-x41xTZ_ST_Threaded",   # Step 9o, AV02-0176EN
+    "HFBR-1414TZ": "Broadcom_HFBR-x41xTZ_ST_Threaded",
 }
 
 
@@ -128,6 +132,22 @@ def test_the_isolator_symbol_matches_its_stock_footprint_and_the_datasheet():
     want = {"1": ("GND1", "power_in"), "3": ("VCC1", "power_in"), "4": ("IN", "input"),
             "7": ("GND1", "power_in"), "9": ("GND2", "power_in"), "13": ("OUT", "output"),
             "14": ("VCC2", "power_in"), "16": ("GND2", "power_in")}
+    for num, pin in pins.items():
+        assert (pin.name, pin.etype) == want.get(num, ("NC", "no_connect")), (num, pin)
+
+
+@pytest.mark.parametrize("symbol,want", [
+    ("HFBR-2412TZ", {"2": ("VCC", "power_in"), "3": ("COMMON", "power_in"),
+                     "7": ("COMMON", "power_in"), "6": ("DATA", "open_collector")}),
+    ("HFBR-1414TZ", {"2": ("ANODE", "passive"), "6": ("ANODE", "passive"),
+                     "7": ("ANODE", "passive"), "3": ("CATHODE", "passive")}),
+])
+def test_the_fiber_symbols_match_the_datasheet(symbol, want):
+    """Step 9o: Broadcom AV02-0176EN's pinouts (transmitter p.19, receiver pp.25-26); every other
+    pin of the eight NC. DATA is open collector -- no pull-up inside (IOH is stated at VO = 18 V),
+    which is why the board's R19 and every far end's pull-up exist (docs/fiber-interface-draft.md)."""
+    pins = unit_pins(extract_symbol("wl-juicer", symbol), symbol, 1)
+    assert set(pins) == {str(i) for i in range(1, 9)}
     for num, pin in pins.items():
         assert (pin.name, pin.etype) == want.get(num, ("NC", "no_connect")), (num, pin)
 

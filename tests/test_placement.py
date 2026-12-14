@@ -17,6 +17,19 @@ Every check is a function that returns its violations. Each is run twice: on the
 where it must return none, and on a copy of the board text mutated to break exactly that rule,
 where it must return at least one. A check that cannot fail is not a check.
 
+STEP 9o PART A (the owner's decisions of 2026-12-14): THE LINKS ARE FIBER. J4, J5, J12, U6, U9, U57
+and their loop, tie and island parts are off the netlist; the new fiber parts (PARKED below) stand
+OFF the board, right of its right edge, until Part B places the ST bulkheads; nothing on the board
+moved and the outline (with its BNC notches) is unchanged. So:
+  * the checks below run on the board WITHOUT the parked parts (on_board()): a parked part is not
+    placed, and Part B owns its placement rules;
+  * the checks whose subject is gone are RETIRED, each with its reason and the Part B work that
+    replaces it (RETIRED_CHECKS), and kept: test_the_retired_checks_have_nothing_left_to_check
+    holds that the board really has none of their parts, with the Step 9n board (3edcce1) as its
+    negative control, and their own negative controls are kept beside them (RETIRED_BREAKERS);
+  * the tests of --apply-box and --refreeze are skipped with the reason: both refuse until Part B
+    rewrites the panel row (test_apply_box_and_refreeze_refuse_until_part_b holds the refusal).
+
 WHAT IS NOT HERE, AND WHY. A rule that concerns copper the owner has not drawn yet -- the
 Kelvin VIN/SENSE traces, the GND return of D2/D3, the anode copper of the clamps, the corner's
 star point -- is a routing rule. It is recorded in hardware/juicer/floorplan.md and enforced at
@@ -35,6 +48,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+import dataclasses
+
 import pytest
 
 REPO_ROOT = Path(__file__).parents[1]
@@ -43,6 +58,14 @@ NETLIST = REPO_ROOT / "hardware" / "juicer" / "juicer.net"
 DRU = REPO_ROOT / "hardware" / "juicer" / "juicer.kicad_dru"
 
 COPPER = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
+# STEP 9o PART A. Restated, not imported (INDEPENDENCE above); test_the_parked_parts_are_the_generators
+# holds them equal to gen_juicer_pcb.PARKED and juicer_refs.RETIRED_REFS.
+PARKED = ("U204", "C208", "U205", "C209", "U206", "R213", "Q201", "R214", "C210", "C211",
+          "U207", "R215", "Q202", "R216", "R217", "C212", "C213")
+RETIRED = frozenset({"J4", "FB1", "R17", "D4", "TVS1", "R18", "U6", "NT1", "R22", "U9", "D5", "TVS2",
+                     "R23", "FB2", "J5", "NT2", "U57", "C101", "C102", "J12", "R113", "D10", "D11"})
+BASE_9N = "3edcce1"                      # the last Step 9n board: the retired checks' negative control
+PART_B = "Step 9o Part A: refuses until Part B re-places the panel with the ST bulkheads"
 
 # --- the floorplan's numbers (hardware/juicer/floorplan.md states each one's source) --------
 BOARD_W, BOARD_H = 175.0, 140.0          # in the HQ011EMS (Step 9n Part 2); provisional with the box
@@ -407,6 +430,11 @@ def _real() -> Board:
 @pytest.fixture(scope="module")
 def board() -> Board:
     return _real()
+
+
+def on_board(b: Board) -> Board:
+    """`b` without the parked Step 9o parts (module docstring)."""
+    return dataclasses.replace(b, fps={r: f for r, f in b.fps.items() if r not in PARKED})
 
 
 # =============================================================================================
@@ -1126,8 +1154,8 @@ def _protection(b: Board):
     net each connector's line is clamped on. J4: RWD_IN_PROT; J5: WITNESS_DRV; J8: the
     sensor rail +5V_ABD; J12: the status link's two isolated lines; J13: the two
     panel-button leads; J6: the encoder's three channels (Step 9n fix round 1, review I-2)."""
-    clamp_nets = {"J4": {"RWD_IN_PROT"}, "J5": {"WITNESS_DRV"}, "J8": {"+5V_ABD"},
-                  "J12": {"STATUS_TXD_ISO", "STATUS_VCC_ISO"},
+    # Step 9o: J4, J5 and J12 are retired; the fiber links have no copper to clamp.
+    clamp_nets = {"J8": {"+5V_ABD"},
                   "J13": {"PRIME_PNL", "PURGE_PNL"},
                   "J6": set(ENCODER_LEADS)}
     for j, nets in clamp_nets.items():
@@ -1175,8 +1203,7 @@ def check_clamps_at_connectors(b: Board) -> list[str]:
         if not clamp or not series or min(clamp) > min(series):
             out.append(f"{net}: clamp {min(clamp, default=math.inf):.1f} mm from J6, series "
                        f"resistor {min(series, default=math.inf):.1f} mm")
-    for need in ("RWD_IN_PROT", "WITNESS_DRV", "+5V_ABD", "STATUS_TXD_ISO", "PRIME_PNL",
-                 *ENCODER_LEADS):
+    for need in ("+5V_ABD", "PRIME_PNL", *ENCODER_LEADS):
         if not any(p.net == need for r in seen for p in b.fps[r].pads):
             out.append(f"no clamp found on {need}")
     return out
@@ -1504,6 +1531,8 @@ def _bypass_distances(b: Board) -> dict[str, dict[str, float]]:
     caps = [f for f in b.fps.values() if f.ref.startswith("C") and values.get(f.ref) == "100nF"]
     out = {}
     for ref, pins in _power_pins().items():
+        if ref not in b.fps:
+            continue                     # a parked Step 9o part (on_board()): Part B's to bypass
         sup = [p for p in b.fps[ref].pads if p.num in pins]
         out[ref] = {c.ref: min(copper_gap([q], [p]) for q in c.pads for p in sup if q.net == p.net)
                     for c in caps
@@ -1651,7 +1680,9 @@ def check_long_runs(b: Board) -> list[str]:
     # STEP. N-4: the dose request leaves U6 with a 100k pull-up and no capacitor.
     if tree(b, "STEP") > STEP_PLACED_MAX:
         out.append(f"STEP: {tree(b, 'STEP'):.0f} mm (> {STEP_PLACED_MAX})")
-    if tree(b, "REWARD_IN_RAW") > REWARD_RAW_MAX:
+    # Step 9o Part A: REWARD_IN_RAW's receiver and Schmitt are parked; Part B places them and this
+    # rule applies again (R19 alone has nothing to run to).
+    if len(b.on_net("REWARD_IN_RAW")) > 1 and tree(b, "REWARD_IN_RAW") > REWARD_RAW_MAX:
         out.append(f"REWARD_IN_RAW: {tree(b, 'REWARD_IN_RAW'):.0f} mm (> {REWARD_RAW_MAX})")
     for i in range(16):
         L = tree(b, f"DIP_BIT{i}")
@@ -1823,20 +1854,8 @@ CHECKS = [
     check_nothing_inside_another_parts_hole,
     check_no_courtyards_overlap,
     check_pass_devices_sit_on_their_heatsinks,
-    check_panel_connectors_seat_on_one_wall,
-    check_j12_seats_first,
-    check_mounting_hole_by_the_bncs,
     check_board_edge,
-    check_tie_tracks,
-    check_clamp_anodes_at_the_tie,
-    check_bond_straddles_the_line,
-    check_coupler_gap,
     check_clamps_at_connectors,
-    check_no_gnd_via_near_bnc,
-    check_nothing_internal_on_cable_side,
-    check_isolator_rows,
-    check_island_clearance,
-    check_inner_planes_cut_back,
     check_motor_corner,
     check_moat,
     check_timing_away_from_heat,
@@ -1850,7 +1869,6 @@ CHECKS = [
     check_regulator_output_capacitors,
     check_test_points,
     check_motor_and_sensor_headers_apart,
-    check_board_stops_behind_the_bnc_flanges,
     check_encoder_chain,
     check_shunt_parking_sites,
     check_lead_filters_at_their_schmitt,
@@ -1861,9 +1879,36 @@ CHECKS = [
 ]
 
 
+# STEP 9o PART A: the checks whose subject is gone, each with its reason and what Part B does in its
+# place. Kept, not deleted: Part B may revive one for the ST bulkheads, and their negative controls
+# stand beside them (RETIRED_BREAKERS).
+RETIRED_CHECKS = {
+    check_panel_connectors_seat_on_one_wall: "J4, J5 and J12 are retired. Part B: the three ST bulkhead "
+        "parts' seat on the panel wall (their 3/8-32 thread through a <= 2.8 mm wall with the "
+        "HFBR-4411Z nut), from enclosure.json.",
+    check_j12_seats_first: "J12 is retired; nothing seats first. Part B: whether the ST parts seat on "
+        "their nuts (no first-seat rule needed) or on the board.",
+    check_mounting_hole_by_the_bncs: "the BNC mating force H5 took is gone. Part B: whether an ST "
+        "coupling's push (light) needs a hole beside it.",
+    check_tie_tracks: "NT1/NT2 and their tracks are retired with the BNC loops.",
+    check_clamp_anodes_at_the_tie: "the BNC clamps and ties are retired.",
+    check_bond_straddles_the_line: "the CHASSIS island and its line are gone; R13 and C22 stay (spec "
+        "Sec.7.2) but CHASSIS on the board is now only their pads -- Part B must give it a conductor "
+        "to the box (an open question to the owner: a bonded hole, or a lug).",
+    check_coupler_gap: "U6 and U9 (TLP291) are retired; the fiber is the barrier.",
+    check_no_gnd_via_near_bnc: "no BNC remains.",
+    check_nothing_internal_on_cable_side: "no cable side remains: the links carry no copper.",
+    check_isolator_rows: "U57 (ISO7710) is retired.",
+    check_island_clearance: "the GND_ISO island is retired.",
+    check_inner_planes_cut_back: "the GND_ISO island is retired.",
+    check_board_stops_behind_the_bnc_flanges: "the BNC flanges are gone; the notches stay cut until Part "
+        "B (Part A does not move the outline). Part B: fill them or reuse them for the ST bodies.",
+}
+
+
 @pytest.mark.parametrize("check", CHECKS, ids=lambda c: c.__name__[6:])
 def test_real_board(board, check):
-    assert check(board) == []
+    assert check(on_board(board)) == []
 
 
 def _pad_xy(b: Board, ref: str, num: str) -> tuple[float, float]:
@@ -2132,7 +2177,7 @@ def _breakers():
         (check_regulator_output_capacitors, to("C17", 23.85, 74.2)),
         (check_long_runs, to("SW2", 20.0, 112.0)),
         (check_board_edge, off_the_edge),
-        (check_board_edge, to("R23", 131.0, 139.6)),                # copper in J5's notch
+        (check_board_edge, to("R116", 131.0, 139.6)),               # copper in J5's (retired) notch
         (check_board_stops_behind_the_bnc_flanges, no_notches),
         (check_board_stops_behind_the_bnc_flanges, shallow_notches),
         (check_encoder_chain, to("C204", 50.0, 90.0)),
@@ -2148,7 +2193,6 @@ def _breakers():
         (check_tie_tracks, no_tie_track),
         (check_coupler_gap, gnd_via_in_gap),
         (check_coupler_gap, lambda t: without_zone(t, "U9 isolation gap")),
-        (check_clamps_at_connectors, tvs_far),
         (check_clamps_at_connectors, to("D12", 110.0, 131.5)),      # fix round 1's side of J13
         (check_clamps_at_connectors, swapped("D12", "R117")),       # the resistor before the clamp
         (check_clamps_at_connectors, to("D202", 40.0, 100.0)),      # the encoder's Z clamp away
@@ -2171,24 +2215,97 @@ def _breakers():
         (check_motor_and_sensor_headers_apart, j8_by_j7),
         (check_motor_and_sensor_headers_apart, no_silk_label),
         (check_motor_and_sensor_headers_apart, label_under_parts),
+        (check_clamps_at_connectors, tvs_far),
     ]
 
 
-BREAKERS = _breakers()
+_ALL_BREAKERS = _breakers()
+# Two controls of kept checks are retired with their subject: tvs_far moved TVS1 (retired) away from
+# J4; U7_to_31.0_108.5 stretched REWARD_IN_RAW from U7 (no longer on it: U204 and U205, parked, are)
+# for check_long_runs, whose REWARD_IN_RAW rule waits for Part B.
+_RETIRED_CONTROLS = ("tvs_far", "U7_to_31.0_108.5")
+BREAKERS = [(c, b) for c, b in _ALL_BREAKERS
+            if c not in RETIRED_CHECKS and b.__name__ not in _RETIRED_CONTROLS]
+# The retired checks' negative controls, kept with them (each mutates a retired part).
+RETIRED_BREAKERS = [(c, b) for c, b in _ALL_BREAKERS if (c, b) not in BREAKERS]
 
 
 @pytest.mark.parametrize("check,breaker", BREAKERS,
                          ids=[f"{c.__name__[6:]}-{b.__name__}" for c, b in BREAKERS])
 def test_negative_control(check, breaker):
     """The mutation breaks exactly the rule `check` holds, and `check` reports it."""
-    broken = parse(breaker(PCB.read_text()))
+    broken = on_board(parse(breaker(PCB.read_text())))
     assert check(broken), f"{check.__name__} passed a board broken by {breaker.__name__}"
 
 
 def test_every_check_has_a_negative_control():
     assert {c for c, _ in BREAKERS} == set(CHECKS)
+    # ...and the retired controls are the retired checks', plus _RETIRED_CONTROLS (see there).
+    assert {c for c, b in RETIRED_BREAKERS if b.__name__ not in _RETIRED_CONTROLS} <= set(RETIRED_CHECKS)
+    assert not set(CHECKS) & set(RETIRED_CHECKS)
 
 
+def _retired_subjects(b: Board) -> list[str]:
+    """What the retired checks were about, wherever it is still on `b`: a retired reference, a BNC
+    footprint, a CHASSIS track, or a zone drawn for a retired part."""
+    out = sorted(r for r in b.fps if r in RETIRED)
+    out += sorted(f.ref for f in b.fps.values() if is_bnc(f) and f.ref not in RETIRED)
+    out += [f"CHASSIS track {a}->{c}" for a, c, _w, _l, net in b.segments if net == "CHASSIS"]
+    out += sorted(z.name for z in b.zones if re.search(r"isolation gap|ISO-KO|GND_ISO|cable side", z.name))
+    return out
+
+
+def test_the_retired_checks_have_nothing_left_to_check(board):
+    """Each retired check is retired because its subject is gone; this holds that it is."""
+    assert _retired_subjects(board) == []
+    assert set(RETIRED_CHECKS) and all(RETIRED_CHECKS[c] for c in RETIRED_CHECKS)
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
+def test_the_retired_subject_check_sees_the_step_9n_board():
+    """NEGATIVE CONTROL: on the last Step 9n board every retired subject is found."""
+    r = subprocess.run(["git", "show", f"{BASE_9N}:hardware/juicer/juicer.kicad_pcb"], cwd=REPO_ROOT,
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        pytest.skip(f"{BASE_9N} is not in this clone")
+    found = _retired_subjects(parse(r.stdout))
+    for want in ("J4", "J5", "J12", "U57", "NT1", "NT2", "cable side"):
+        assert any(want == x or want in x for x in found), (want, found)
+    assert any(x.startswith("CHASSIS track") for x in found)
+
+
+def _parked_faults(b: Board) -> list[str]:
+    x1 = b.edge[2]
+    out = [f"{r}: not on the board file" for r in PARKED if r not in b.fps]
+    out += [f"{r}: parked on the board at x {b.fps[r].x}" for r in PARKED
+            if r in b.fps and b.fps[r].crtyd and b.fps[r].crtyd[0] <= x1]
+    out += [f"{r}: off the board but not parked" for r, f in b.fps.items()
+            if r not in PARKED and f.crtyd and f.crtyd[0] > x1]
+    return out
+
+
+def test_the_new_parts_are_parked_off_the_board(board):
+    """Every Step 9o part is in the board file (DRC's parity needs it) and wholly right of the
+    board's right edge; nothing else is."""
+    assert _parked_faults(board) == []
+
+
+def test_the_parking_check_sees_a_part_on_the_board():
+    """NEGATIVE CONTROL: U206 moved onto the board, and R116 moved off it, must both be named."""
+    t = moved(moved(PCB.read_text(), "U206", 100.0, 70.0), "R116", BOARD_W + 60.0, 10.0)
+    got = _parked_faults(parse(t))
+    assert any(x.startswith("U206") for x in got) and any(x.startswith("R116") for x in got), got
+
+
+def test_the_parked_parts_are_the_generators():
+    import sys
+    sys.path.insert(0, str(REPO_ROOT / "hardware" / "gen"))
+    from juicer_refs import RETIRED_REFS
+    assert RETIRED == set(RETIRED_REFS["interface"]) | set(RETIRED_REFS["sensors"])
+    assert tuple(_gen_module().PARKED) == PARKED
+
+
+@pytest.mark.skip(reason="Step 9o Part A: NT1/NT2 and their tie tracks are retired (RETIRED_CHECKS)")
 def test_a_tie_track_may_bend():
     """Review 1, M-2: the rule is the length of the run, not its shape."""
     b = _real()
@@ -2272,9 +2389,11 @@ def _drc_errors(tmp_path, text: str) -> list[tuple[str, str]]:
 
 
 @pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed")
-def test_drc_enforces_the_cable_side_and_exempts_only_the_mated_pairs(tmp_path):
+def test_drc_passes_and_exempts_only_the_mated_pairs(tmp_path):
     """The rules in juicer.kicad_dru work in KiCad itself, not only in this file: they are what
-    the owner sees while routing."""
+    the owner sees while routing. Step 9o Part A: the "cable side" rule went with the cable side
+    (the BNC loops); its three controls (a GND via, a GND plane, a GND track inside it) went with
+    it, and the DRU names no retired net (test_the_dru_names_no_retired_net)."""
     text = PCB.read_text()
 
     def errors(name, t):
@@ -2282,18 +2401,33 @@ def test_drc_enforces_the_cable_side_and_exempts_only_the_mated_pairs(tmp_path):
         d.mkdir()
         return _drc_errors(d, t)
     assert errors("real", text) == []
-    # On bare laminate: KiCad gives a via that lands on a pad the pad's net when it loads the file.
-    got = errors("via", with_via(text, 152.0, 122.0, "GND"))
-    assert any(k == "items_not_allowed" and "cable side" in d for k, d in got), got
-    got = errors("plane", with_zone(text, rect(130, 116, 184, 139), "GND", ("In1.Cu", "In2.Cu")))
-    assert any(k == "items_not_allowed" and "cable side" in d for k, d in got), got
-    got = errors("track", text[:text.rindex(")")] + (
-        f'\t(segment\n\t\t(start 126 108)\n\t\t(end 126 119)\n\t\t(width 0.3)\n\t\t(layer "B.Cu")\n'
-        f'\t\t(net {_net_no(text, "GND")})\n\t)\n') + ")\n")
-    assert any(k == "items_not_allowed" and "cable side" in d for k, d in got), got
     a, c = _real().fps["Q12"], _real().fps["Q19"]
     got = errors("swap", moved(moved(text, "Q12", c.x, c.y), "Q19", a.x, a.y))
     assert {k for k, _ in got} >= {"courtyards_overlap", "pth_inside_courtyard"}, got
+
+
+RETIRED_NETS = ("RWD_IN_BNC", "RWD_IN_L", "RWD_IN_PROT", "RWD_LED_A", "RWD_RTN", "WIT_RTN",
+                "WITNESS_DRV", "WITNESS_L", "WITNESS_BNC", "WITNESS_LED_A", "GND_ISO",
+                "STATUS_TXD_ISO", "STATUS_VCC_ISO", "STATUS_VCC2_ISO", "STATUS_OUT_ISO")
+
+
+def _dru_retired(dru: str) -> list[str]:
+    return [n for n in RETIRED_NETS if f"'{n}'" in dru or f'"{n}"' in dru] + \
+        (["cable side"] if "cable side" in dru else [])
+
+
+def test_the_dru_names_no_retired_net():
+    assert _dru_retired(DRU.read_text()) == []
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
+def test_the_dru_check_sees_the_step_9n_rules():
+    """NEGATIVE CONTROL: the Step 9n DRU's cable-side rule is found."""
+    r = subprocess.run(["git", "show", f"{BASE_9N}:hardware/juicer/juicer.kicad_dru"], cwd=REPO_ROOT,
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        pytest.skip(f"{BASE_9N} is not in this clone")
+    assert "cable side" in _dru_retired(r.stdout)
 
 
 def test_dru_carries_pcbway_minimums():
@@ -2309,7 +2443,8 @@ def test_dru_carries_pcbway_minimums():
 # =============================================================================================
 def measurements(b: Board) -> dict[str, float]:
     m: dict[str, float] = {}
-    for tie, bnc in _bnc_pairs(b):
+    b = on_board(b)
+    for tie, bnc in (_bnc_pairs(b) if any(is_bnc(f) for f in b.fps.values()) else ()):
         for a, c, w, lay, net in b.segments:
             if net == "CHASSIS" and any(inside(e, p.poly) for e in (a, c) for p in tie.pads):
                 m[f"{tie.ref}->{bnc.ref} track"] = math.hypot(c[0] - a[0], c[1] - a[1])
@@ -2330,11 +2465,12 @@ def measurements(b: Board) -> dict[str, float]:
         m[f"{ctrl.ref}.6->{fet.ref} source"] = copper_gap(b.pad(ctrl.ref, "6"),
                                                           [p for p in fet.pads if p.net == "VCELL"])
     for net in (*STEP_NETS, *OSC_NETS, "LDO3_IN", "REWARD_IN_RAW", "HOLD_TRIG"):
-        m[f"{net} pad tree"] = tree(b, net)
+        if len(b.on_net(net)) > 1:
+            m[f"{net} pad tree"] = tree(b, net)
     for c, u in LDO_CAPS.items():
         m[f"{c}->{u}.4 (OUT)"] = _cap_to_out(b, c, u)
     m["DIP_BIT pad tree (longest)"] = max(tree(b, f"DIP_BIT{i}") for i in range(16))
-    for tie, _ in _bnc_pairs(b):
+    for tie, _ in (_bnc_pairs(b) if any(is_bnc(f) for f in b.fps.values()) else ()):
         rtn = [p for p in tie.pads if p.net != "CHASSIS"]
         for f in b.fps.values():
             if re.match(r"(D|TVS)\d", f.ref) and any(p.net == rtn[0].net for p in f.pads):
@@ -2343,8 +2479,9 @@ def measurements(b: Board) -> dict[str, float]:
         m[f"{q} tab->{hs} web"] = b.fps[q].y - b.fps[hs].y - TAB_TO_LEAD - HS_WEB_FACE
     tp1, tp2 = _test_points(b)
     m["TP1-TP2"] = math.hypot(tp1.x - tp2.x, tp1.y - tp2.y)
-    m["TP1->nearest BNC"] = min(math.hypot(f.x - tp1.x, f.y - tp1.y) for f in b.fps.values()
-                                if is_bnc(f))
+    if any(is_bnc(f) for f in b.fps.values()):
+        m["TP1->nearest BNC"] = min(math.hypot(f.x - tp1.x, f.y - tp1.y) for f in b.fps.values()
+                                    if is_bnc(f))
     r = next(f for f in b.fps.values() if {p.net for p in f.pads} == {"TP_BENCH", "TP_BENCH_MCU"})
     m[f"{r.ref}->MCU pad"] = copper_gap([p for p in r.pads if p.net == "TP_BENCH_MCU"],
                                         [p for p in b.on_net("TP_BENCH_MCU") if p.ref != r.ref])
@@ -2403,7 +2540,12 @@ def test_no_frozen_part_has_moved(board):
     (gen_juicer_pcb.py --freeze-from-board)."""
     frozen = json.loads(FROZEN.read_text())["parts"]
     root = sexpr(NETLIST.read_text())
-    assert set(frozen) == {kid(c, "ref")[1] for c in kids(kid(root, "components"), "comp")}
+    # Step 9o Part A: the file keeps the retired parts (it is not rewritten until Part B) and lacks
+    # the parked ones; everything else is exactly the netlist.
+    netlist = {kid(c, "ref")[1] for c in kids(kid(root, "components"), "comp")}
+    assert set(frozen) - RETIRED == netlist - set(PARKED)
+    assert RETIRED <= set(frozen) and not set(PARKED) & set(frozen)
+    frozen = {r: v for r, v in frozen.items() if r not in RETIRED}
     assert frozen_moves(board, frozen) == []
     text = PCB.read_text()
     u, c = board.fps["U201"], board.fps["C104"]
@@ -2437,6 +2579,7 @@ def test_committed_board_is_the_generators_output():
     assert gen.DRU == DRU.read_text()
 
 
+@pytest.mark.skip(reason=PART_B)
 def test_the_placer_still_gives_the_frozen_placement():
     """Running the placer again (--refreeze) reproduces the committed frozen file today, so the
     frozen positions are the reviewed placer's and nothing was frozen by accident. Once the
@@ -2475,6 +2618,7 @@ def _notch_bottoms(b: Board) -> list[float]:
     return sorted({round(y, 3) for x, y in b.outline if 5.0 < x < BOARD_W - 5.0 and BOARD_H - 3.0 < y < BOARD_H})
 
 
+@pytest.mark.skip(reason=PART_B)
 def test_apply_box_moves_the_panel_row_notches_and_holes_together(tmp_path, monkeypatch):
     """Review 1, I-2. The owner measures the panel face 0.4 mm further out (M7) and enters it in the
     table. A plain run refuses (the frozen placement was made for the old wall); --apply-box moves
@@ -2539,6 +2683,7 @@ def test_apply_box_moves_the_panel_row_notches_and_holes_together(tmp_path, monk
     assert check_j12_seats_first(led)                   # a 1.0 lead lets a BNC touch first: refused by the check
 
 
+@pytest.mark.skip(reason=PART_B)
 def test_the_board_inserts_with_its_connectors_soldered():
     """Re-review 2, I-6; fix round 5 (the owner, 2026-12-13: the board 138 mm deep, cut from the
     feedthrough edge; the panel row and J12's lead as they were). With J4, J5 and J12 soldered
@@ -2562,6 +2707,7 @@ def test_the_board_inserts_with_its_connectors_soldered():
     assert tight["j12"] == -0.025 and insertion_faults(tight), tight
 
 
+@pytest.mark.skip(reason=PART_B)
 def test_apply_box_takes_the_depth_and_refuses_a_cut_into_parts(tmp_path):
     """Fix round 5: the board's depth is the box table's. 1 mm more (139) moves the feedthrough
     edge and H1 back by 1 and nothing else; 1 mm less (137) would cut into J1, J3, HS1 and HS2,
@@ -2584,6 +2730,7 @@ def test_apply_box_takes_the_depth_and_refuses_a_cut_into_parts(tmp_path):
     assert pcb.read_text() == text
 
 
+@pytest.mark.skip(reason=PART_B)
 @pytest.mark.parametrize("dy, says", [(-1.6, "(at least 0.2)"), (+0.8, "(at most 2.4)")])
 def test_apply_box_refuses_a_wall_the_board_no_longer_fits(tmp_path, dy, says):
     """Review 1, I-2, and fix round 2, N-2: --apply-box refuses a panel wall closer than 0.2 mm to
@@ -2710,6 +2857,7 @@ def test_the_guard_takes_a_kicad_save_and_still_sees_new_graphics(tmp_path):
     assert r.returncode != 0 and "1 graphic items" in r.stderr, r.stderr
 
 
+@pytest.mark.skip(reason=PART_B)
 def test_refreeze_says_what_it_discards(tmp_path):
     """Fix round 2, N-1. --refreeze puts every part where the placer puts it, so it discards the
     frozen file's hand places and flips; it refuses without --force and names them."""
@@ -2720,3 +2868,16 @@ def test_refreeze_says_what_it_discards(tmp_path):
     f.write_text(json.dumps(d))
     r = _run(root, "--refreeze")
     assert r.returncode != 0 and "discards: 1 parts, 1 of them flipped to the back (R92)" in r.stderr, r.stderr
+
+
+@pytest.mark.parametrize("flag", ["--apply-box", "--refreeze"])
+def test_apply_box_and_refreeze_refuse_until_part_b(tmp_path, flag):
+    """Step 9o Part A must not re-place or re-freeze: both paths that move parts refuse, name
+    Part B, and write nothing."""
+    root = _scratch(tmp_path)
+    pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
+    frozen = root / "hardware" / "juicer" / "placement-frozen.json"
+    before = (pcb.read_text(), frozen.read_text())
+    r = _run(root, flag)
+    assert r.returncode != 0 and "Part B" in r.stderr, r.stderr
+    assert (pcb.read_text(), frozen.read_text()) == before

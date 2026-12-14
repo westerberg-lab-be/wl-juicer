@@ -1,7 +1,8 @@
 /* firmware/platform/g030/uart.c -- the status line out, TX only, by DMA (plan 2026-11-07
  * Task 14; Task 10; ruling F-R24).
  *
- * USART2 on PA2 (STATUS_TX_MCU, AF1; DS12991 Rev 6 Table 13, p.35), into the ISO7710's IN.
+ * USART2 on PA2 (STATUS_TX_MCU, AF1; DS12991 Rev 6 Table 13, p.35), into the status fiber's
+ * transmitter (Step 9o: U55's inverter, Q202, U207 HFBR-1414TZ; mark/idle = dark, space = lit).
  * 115200 baud, 8N1: BRR = 139 from PCLK 16 MHz, 115 108 baud, 0.08 % slow (clock.c), word
  * length 8 (CR1 M 00), no parity, one stop bit (CR2 STOP 00), all reset values. The
  * transmitter only: CR1 sets UE and TE and never RE, and no pin is given USART2_RX (pins.h: PA3

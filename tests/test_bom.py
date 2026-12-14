@@ -55,8 +55,8 @@ def rows():
 @pytest.fixture(scope="module")
 def symbols():
     """ref -> {"Value", "Footprint", "on_board", "dnp"} for every symbol in the BOM, every
-    placed unit agreeing. Symbols kept out of the BOM (`in_bom no`: the net ties NT1/NT2,
-    interface sheet's net_ties_out_of_bom()) are copper, not parts."""
+    placed unit agreeing. Symbols kept out of the BOM (`in_bom no`: until Step 9o the net ties
+    NT1/NT2, interface sheet's net_ties_out_of_bom(); none now) are copper, not parts."""
     out = {}
     for path in sorted(SHEETS.glob("*.kicad_sch")):
         for block in _symbol_blocks(path.read_text()):
@@ -144,18 +144,21 @@ def test_the_off_board_symbols_are_bought_separately(rows):
 
 @pytest.mark.parametrize("refs, mpn", [
     (("U4", "U5"), "LTC4414IMS8#TRPBF"),                 # Step 9m, R-L75
-    (("R17",), "ERJ-3EKF1000V"),                          # 100 ohm 1 %, R-L68
-    (("R18",), "ERJ-3EKF3601V"),                          # 3.6k 1 %, R-L68
+    # Step 9o Part A: R17, R18, U6, U9, TVS1, TVS2, J4 and J5 are retired with the BNC loops; the
+    # fiber parts' rulings (the owner's decisions of 2026-12-14; AV02-0176EN) stand in their rows.
+    (("R19",), "ERJ-3EKF2201V"),                          # 2.2k 1 %, the pull-up rule (fiber_links)
+    (("R3",), "ERA-3AEB1242V"), (("R4",), "ERA-3AEB4021V"),   # +5V inside 4.75-5.25 V (Step 9o)
+    (("R213", "R215"), "RC2512FK-0743RL"),                # 43R 1 % 1 W: 62-87 mA (Step 9o)
+    (("Q201", "Q202"), "AO3400A"),                        # the LED switches (Step 9o)
+    (("U204",), "HFBR-2412TZ"), (("U206", "U207"), "HFBR-1414TZ"),   # threaded ST (Step 9o)
+    (("U205",), "CD74HC14M96"),                           # HC, not HCT: VT- 0.9 V (Step 9o)
     (("R13",), "CHV1206-FX-1004ELF"),                     # 1206 HV, BL-37 (Task 12)
     (("R58",), "ERJ-3EKF8203V"),                          # 820k hold RC, R-L55
     (("R12", "R95"), "ERA-3AEB103V"),                     # VBAT string, 0.1 %
     (("R94",), "ERA-3AEB203V"),
     (("U32", "U33", "U34", "U35", "U38", "U45", "U46", "U48", "U49", "U203"),
      "SN74HC74DR"),                                       # R-L47/50; U203 is GL (Part 1b)
-    (("U6", "U9"), "TLP291(GB,SE"),                       # rank GB, R-L60
-    (("TVS1", "TVS2"), "CDSOD323-T08L"),                  # R-L64
     (("Q1", "Q2", "Q5"), "SIRA01DP-T1-GE3"),              # R-L67
-    (("J4", "J5"), "VBM511-1502"),                        # right-angle bulkhead (owner, 2026-12-13)
     (("SW1",), "100SP1T1B1M1REH"),                        # panel toggle, gold (2026-12-12)
     (("SW8", "SW9"), "ISR3SAD200"),                       # panel PRIME, PURGE
     (("J13",), "0430450413"), (("J14",), "0436500316"),   # gold Micro-Fit, one finish
@@ -188,7 +191,9 @@ def test_r9_and_r10_are_one_thin_film_series():
 
 def test_the_items_with_no_symbol_are_listed(rows):
     loose = {r["MPN"] for r in rows if r["References"] == "--"}
-    for mpn in ("0297003.WXNV", "60900213421", "0443164251", "HQ011EMS",
+    # Step 9o: the clip-on ferrites (0443164251, one per coax) went with the coax; the HFBR-4411Z
+    # nut kit (the ST ports through the wall) is new.
+    for mpn in ("0297003.WXNV", "60900213421", "HFBR-4411Z", "HQ011EMS",
                 "25H-1621-OEM", "9802.740", "81010.601", "XHP-4", "PHR-5",
                 "0430250400", "0436450300", "0430300008"):
         assert mpn in loose, mpn
@@ -228,26 +233,29 @@ PACKAGE = {
     "CL32B226KAJNNNE": "1210", "GRM31C5C1H104JA01L": "1206", "C1206C103KDRACTU": "1206",
     "C1206C105K3RACTU": "1206", "GRM21BR61E106KA73L": "0805", "ERJ-8BQFR33V": "1206",
     "CHV1206-FX-1004ELF": "1206",
-    "0ZCJ0016FF2E": "1206", "LTST-C191KGKT": "0603", "BLM18KG601SN1D": "0603",
+    "0ZCJ0016FF2E": "1206", "LTST-C191KGKT": "0603",   # BLM18KG601SN1D left with FB1/FB2 (Step 9o)
     **{m: "0603" for m in (
         "GCM188R71H103KA37D", "GCM188R71H104KA57D", "GCM188R71C105KA64D", "C0603C270J5GACTU",
         "GCM1885C1H102JA16D", "GCM188R71E224KA55D", "GCM188R71C274KA37D", "C0603C152J5GACTU",
-        "GCM188R71C474KA55D", "ERJ-3EKF1002V", "ERJ-3EKF1272V", "ERJ-3EKF4021V",
+        "GCM188R71C474KA55D", "ERJ-3EKF1002V", "ERJ-3EKF4021V",   # 12.7k 1 % left U1 (Step 9o)
         "ERJ-3EKF6981V", "ERJ-3EKF1003V", "TNPW06033K36BEEA", "TNPW06031K07BEEA",
-        "ERJ-3EKF4702V", "ERA-3AEB103V", "ERJ-3EKF1004V", "ERJ-3EKF1001V", "ERJ-3EKF1000V",
-        "ERJ-3EKF3601V", "ERJ-3EKF4700V", "RC0603FR-0710ML", "ERJ-3EKF2202V", "ERJ-3EKF5103V",
+        "ERJ-3EKF4702V", "ERA-3AEB103V", "ERJ-3EKF1004V", "ERJ-3EKF1001V",
+        "ERJ-3EKF4700V", "RC0603FR-0710ML", "ERJ-3EKF2202V", "ERJ-3EKF5103V",
         "ERJ-3EKF3300V", "ERJ-3EKF8203V", "ERJ-3EKF4701V", "ERJ-3EKF3302V", "ERA-3AEB203V",
         "ERJ-3EKF2002V")},
-    "PTVS5V0S1UR,115": "SOD-123W", "1N4148W-7-F": "SOD-123", "CDSOD323-T08L": "SOD-323",
+    "PTVS5V0S1UR,115": "SOD-123W", "1N4148W-7-F": "SOD-123",
     "MBRS540T3G": "SMC",
-    "BAT54,215": "SOT-23",          # maker: Nexperia BAT54 series, SOT23
-    "BAT54C,215": "SOT-23", "2N7002-7-F": "SOT-23",
+    "BAT54,215": "SOT-23",          # maker: Nexperia BAT54 series, SOT23 (still used off the links)
+    "2N7002-7-F": "SOT-23",
     "AO3401A": "SOT-23",            # maker: AOS AO3401A, SOT23
     "TPD2E1B06DRLR": "SOT-563", "SIRA01DP-T1-GE3": "PowerPAK SO-8",
     "2N3904BU": "TO-92", "IRF9540NPBF": "TO-220-3", "IRLZ44NPBF": "TO-220-3",
     "IRL510PBF": "TO-220-3", "TPS7A4501KTTR": "TO-263-5", "LTC4414IMS8#TRPBF": "MSOP-8",
-    "TLP291(GB,SE": "SOIC-4 4.55mm", "SN74LVC3G34DCTR": "SSOP-8 2.80mm (DCT)",
-    "MCP6002T-I/SN": "SOIC-8", "ISO7710DWR": "SOIC-16 7.50mm", "STM32G030C8T6": "LQFP-48 7x7",
+    "SN74LVC3G34DCTR": "SSOP-8 2.80mm (DCT)",
+    "MCP6002T-I/SN": "SOIC-8", "STM32G030C8T6": "LQFP-48 7x7",
+    "AO3400A": "SOT-23",            # maker: AOS AO3400A, SOT23 (Step 9o)
+    "RC2512FK-0743RL": "2512", "ERJ-3EKF2201V": "0603", "ERA-3AEB1242V": "0603",
+    "ERA-3AEB4021V": "0603",
     "ABL-11.0592MHZ-B2": "HC-49/US",
     **{m: "SOIC-14" for m in ("SN74HCT14DR", "SN74HC08DR", "74HC00D,653", "SN74HC32DR",
                               "74HC86D,653", "SN74HC74DR", "SN74HC27DR", "SN74HC20DR",
@@ -258,6 +266,7 @@ PACKAGE = {
 # package -> the KiCad footprint name it needs
 PACKAGE_LAND = {
     "0603": r"^(C|R|L|LED)_0603_1608Metric$", "0805": r"^C_0805_2012Metric$",
+    "2512": r"^R_2512_6332Metric$",
     "1206": r"^(C|R)_1206_3216Metric$|^Fuse_1206_3216Metric", "1210": r"^C_1210_3225Metric$",
     "SOD-123W": r"^Nexperia_CFP3_SOD-123W$", "SOD-123": r"^D_SOD-123$", "SOD-323": r"^D_SOD-323$",
     "SMC": r"^D_SMC$", "SOT-23": r"^SOT-23$", "SOT-563": r"^SOT-563$",
@@ -273,7 +282,8 @@ PACKAGE_LAND = {
 # lands' own tests: test_footprint.py, gen_wl_juicer_footprints.py).
 LANDS = {
     "B2P-VH": "JST_VH_B2P-VH_1x02_P3.96mm_Vertical",
-    "VBM511-1502": "BNC_Cinch_VBM511-1502_RightAngle_Bulkhead",
+    "HFBR-2412TZ": "Broadcom_HFBR-x41xTZ_ST_Threaded",          # AV02-0176EN (Step 9o)
+    "HFBR-1414TZ": "Broadcom_HFBR-x41xTZ_ST_Threaded",
     "0430450413": "Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical",
     "0436500316": "Molex_Micro-Fit_3.0_43650-0315_1x03_P3.00mm_Vertical",
     "B5B-PH-K-S": "Encoder_5W_Keyed", "B4B-XH-A": "PumpMotor_4W_Keyed",
@@ -281,7 +291,6 @@ LANDS = {
     "61300211121": "PinHeader_1x02_P2.54mm_Vertical",
     "61300411121": "PinHeader_1x04_P2.54mm_Vertical",
     "61300311121": "PinHeader_1x03_P2.54mm_Vertical",
-    "M8S-03PMMR-SF8001": "Amphenol_M8S-03PMMR-SF8001",
     "531102B02500G": "Heatsink_AAVID_Extruded_531102B02500G_34.9x12.7mm_H38.1mm",
     "3568": "Fuseholder_Blade_Mini_Keystone_3568",
     "206-8ST": "SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm",
@@ -314,6 +323,10 @@ PLACEHOLDER_ALLOWED = {
     "NP-F L-series 2S pack, port-less (any qualified vendor)",   # by design (spec §7.3)
     "Barb union, 316 stainless, for 1.6 mm ID tube",              # design-review BL-15
     "Grounded wall union for the juice line",                     # spec §8.1, awaits the passthrough
+    # Step 9o Part A: chosen with Part B or by the owner (docs/fiber-interface-draft.md)
+    "Dust cap for an ST port, opaque",
+    "Fiber cable, ST to ST, 50/125 um multimode (OM2, OM3 or OM4), simplex or one duplex + one simplex",
+    "Insulated mount for the box at the passthrough: nylon standoffs or a plastic bracket",
 }
 
 
@@ -329,12 +342,15 @@ NO_SUBSTITUTION = {
     "SN74HC74DR": "R-L47", "74HC193D,653": "R-L40", "74HC123D,653": "R-L40",
     "74HC00D,653": "R-L40", "74HC86D,653": "R-L40", "SN74HC08DR": "R-L40",
     "SN74HC32DR": "R-L40", "SN74HC27DR": "R-L40", "SN74HC20DR": "R-L40",
-    "BAT54,215": "R-L58", "TLP291(GB,SE": "R-L61", "SIRA01DP-T1-GE3": "R-L67",
+    "BAT54,215": "R-L58", "SIRA01DP-T1-GE3": "R-L67",
     "LTC4414IMS8#TRPBF": "R-L75", "TNPW06033K36BEEA": "one series",
     "TNPW06031K07BEEA": "one series", "STM32G030C8T6": "DS12991", "PTVS5V0S1UR,115": "R-L79",
-    "CDSOD323-T08L": "R-L64", "CHV1206-FX-1004ELF": "BL-37", "VBM511-1502": "owner",
+    "CHV1206-FX-1004ELF": "BL-37",
     "SN74HC11DR": "R-L40", "MCP6002T-I/SN": "Step 9n", "C0603C152J5GACTU": "Step 9n",
     "ABL-11.0592MHZ-B2": "Step 9n", "CD74HC14M96": "SCHS129G",
+    # Step 9o Part A: the fiber parts and the values their worst cases rest on
+    "HFBR-2412TZ": "Step 9o", "HFBR-1414TZ": "Step 9o", "ERA-3AEB1242V": "Step 9o",
+    "ERA-3AEB4021V": "Step 9o", "RC2512FK-0743RL": "Step 9o",
 }
 
 

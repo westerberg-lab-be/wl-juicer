@@ -191,6 +191,10 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-36 | C22, the GND–CHASSIS bond capacitor: rating for its role (review M-9) | **Closed** (fix round 1) | 10 nF X7R **1 kV**, 1206, KEMET C1206C103KDRACTU. IEC 61000-4-2 is 150 pF at 8 kV contact or 15 kV air: 1.2 µC or 2.25 µC. C22 is the only fast path from CHASSIS to GND, so in the limit it takes all of it: about 120 V or 225 V, decaying through R13 (τ = 10 ms). 1 kV keeps ≥ 4× over the air case |
 | BL-37 | R13 (1 MΩ 0603, in parallel with C22) during the same ESD event | **Closed** (main-plan Task 12, by the owner's sign-off ruling) | It sees C22's ~225 V for milliseconds. R13 is now **Bourns CHV1206-FX-1004ELF**, 1 MΩ 1 % 1206 thick-film high-voltage: Bourns CHV series data sheet REV. 03/21, p.1, "Electrical Characteristics": CHV1206 maximum working voltage **800 V**, maximum overload 1600 V, 0.25 W at 70 °C. At 1 MΩ the power rating governs first, √(0.25 W × 1 MΩ) = **500 V**, still ≥ 250 V and > 2× the 225 V event. DigiKey (read-only, 2026-12-08): Active, 173,689 in stock, CHV1206-FX-1004ELFCT-ND, US$0.20 at 1. Footprint `R_1206_3216Metric` in `gen_juicer_power.py`; BOM line 52 and PCBWay upload line 48, NO SUBSTITUTION. R86 keeps ERJ-3EKF1004V (line 64) |
 | BL-38 | SW1's contact sequence (review M-14) | **Closed** (fix round 1) | Its throws go to GND and VCELL, so a make-before-break part would short the pack on every flip. Würth 450301014042 data sheet rev 001.003 (2025-10-28) marks it **"non-shorting"** (p.1) with switching function "On-On" (p.2): break before make. Recorded in `gen_juicer_power.py` at SW1 **2026-12-12:** E-Switch does not state the new SW1's contact sequence. Its 100 series closure table, shared by SP1 to SP5, reads 2–3, OPEN, 2–1, and SP1's middle position is "NONE", so break before make is an inference. Nothing rests on it: the 10 kΩ in the VCELL throw (R119) limits a bridged contact to 0.85 mA |
+| BL-39 | `CHASSIS` has no conductor to the enclosure (Step 9o Part A) | **Open**, Part B and the owner | The BNC shells were `CHASSIS`'s only conductor. `H1`–`H6` are unplated with no net, so `R13`/`C22` bond `GND` to a net that reaches the box only through `FL1`–`FL4`'s capacitance. Options: a plated mounting hole on `CHASSIS`, bonded through its standoff and the plate (option A); or a lug from a `CHASSIS` pad to a wall screw. Or the owner decides that the feedthroughs are the only reference, and `R13`/`C22` are removed. Spec §7.2 |
+| BL-40 | Ambient light into an open reward port (Step 9o Part A) | **Open**, owner | The receiver reads LOW from about 4 µW at 820 nm. Opaque caps on every empty port and loose fiber end, always. The cap is not chosen, and its opacity at 820 nm is unverified. Spec §12's "Ambient light" row; whether to add a hardware guard is the owner's |
+| BL-41 | The HFBR-2412TZ's power-up behaviour (Step 9o Part A) | **Carried**, needs a board | AV02-0176EN publishes no start-up time or output state. A glitch after POR is queued and delivered at ARM. Spec §12's "Receiver power-up" row |
+| BL-42 | The peers' pull-ups and transmitter currents (Step 9o Part A) | **Open**, peers | wl-sync's planned 15 kΩ and wl-touchtrain's 10 kΩ both read a dark fiber as LOW. `docs/fiber-interface-draft.md` §2 and §12 |
 
 **15 rows are carried to sign-off:** BL-01, -03, -04, -10, -14, -15, -16, -17, -20, -21, -22, -23, -24, -25 and -37.
 Twenty-three are closed. BL-25 is carried with Task 12 as its owner.
@@ -204,6 +208,18 @@ rows are closed.
 
 **Since sign-off (Step 9n Part 2, 2026-12-13):** BL-14 and BL-31 are closed: the box is chosen and on the BOM, its own
 gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are closed, 12 carried.
+
+**Since Step 9o Part A (2026-12-14).**
+
+- **Moot, and closed as superseded:**
+  - BL-08: the TLP291 is gone.
+  - BL-31: the BNCs are gone. The ST ports' seat and cut-outs are Part B's.
+- **BL-03 changes form.** J5B's BNC no longer receives the witness: a fiber receiver on wl-sync
+  does. The rest of the row stands.
+- **BL-23:** the cost is above, €696.61 priced.
+- **BL-36 and BL-37** (C22 and R13) stay closed on their parts. Their ESD source was the BNC shells,
+  and those are gone. Whether the parts stay is BL-39's question.
+- **New:** BL-39 to BL-42.
 
 ### Changes since sign-off (2026-12-12)
 
@@ -397,6 +413,47 @@ meet by 0.06 mm (N-11). And the board's tilted entry, about 20°, sweeps the fee
   above and 1.73 below. The pan heads are tightened lightly, about 0.3–0.4 N·m [A].
 - **Counts.** 141 lines, 97 assembled lines, 361 parts fitted by PCBWay: unchanged.
 
+### Changes since sign-off, Step 9o Part A (2026-12-14): the links go to fiber, **for the owner to accept**
+
+The owner's five decisions of 2026-12-14 are in the section after this one.
+
+- **What changes.** The BNCs, the M8 and the ISO7710 come off. The reward, the witness and the
+  status line each leave the box on a glass fiber.
+- **Where it is recorded.**
+  - Parts: `part-selection.md` §19. Contract for the peers: `docs/fiber-interface-draft.md`
+    (DRAFT). Welfare review, unsigned: `docs/fiber-welfare-review.md`.
+  - Arithmetic: `hardware/gen/fiber_links.py`; `tests/test_fiber_links.py` checks it.
+- **Placement is not changed (Part B's).**
+  - The 17 new parts are parked off the board, to its right.
+  - The retired parts are dropped from the board; `placement-frozen.json` is untouched.
+  - `--apply-box` and `--refreeze` refuse until Part B.
+
+| Change | References | Was | Is | € (DigiKey BE, at 1) |
+|---|---|---|---|---|
+| **Removed**, reward input | J4, FB1, R17, R18, D4, TVS1, NT1, U6 | BNC, bead, 100 Ω, 3.6 kΩ, BAT54, CDSOD323, net tie, TLP291 | — | −14.57 −0.13 −0.09 −0.09 −0.12 −1.08 −0.47 |
+| **Removed**, witness output | J5, FB2, R23, D5, TVS2, NT2, U9, R22 | BNC, bead, 100 Ω, BAT54, CDSOD323, net tie, TLP291, LED resistor | — | −14.57 −0.13 −0.09 −0.12 −1.08 −0.47 −0.09 |
+| **Removed**, status link | U57, C101, C102, J12, R113, D10, D11; the M8 cordset | ISO7710DWR, 100 nF, 1 µF, M8 receptacle, 1 kΩ series R, BAT54C reverse-cable guard, TPD2E1B06 ESD | — | −1.90 −0.07 −0.13 −10.02 −0.04 −0.13 −0.82 −12.10 |
+| **Removed**, mechanical | 2 × clip-on ferrite (0443164251); 12 shim rings | per coax; the BNCs' shims | — | −4.90; the shims were unpriced |
+| **Added**, reward input | U204 HFBR-2412TZ, C208, U205 CD74HC14M96, C209 | — | fiber receiver; 74HC14 for the input and the witness switch | +28.67 +0.07 +0.48 +0.07 |
+| **Changed** | R19 | 100 kΩ (ERJ-3EKF1003V) | 2.2 kΩ 1 %, ERJ-3EKF2201V | +0.09 −0.04 |
+| **Added**, witness output | U206 HFBR-1414TZ, R213 43 Ω 1 W, Q201 AO3400A, R214 100 kΩ, C210 10 µF, C211 100 nF | — | — | +29.32 +0.32 +0.48 +0.04 +0.15 +0.07 |
+| **Added**, status link | U207 HFBR-1414TZ, R215, Q202, R216, R217, C212, C213; U55 unit 6 used | — | — | +29.32 +0.32 +0.48 +0.04 +0.04 +0.15 +0.07 |
+| **Changed**, +5V divider | R3, R4 | 12.7 kΩ / 4.02 kΩ 1 % | 12.4 kΩ / 4.02 kΩ 0.1 % 25 ppm, ERA-3AEB1242V / ERA-3AEB4021V | +0.18 −0.19 |
+| **Added**, mechanical | HFBR-4411Z | — | nut and washer kit, 100 each | +126.62 |
+| **Added, unpriced** | dust caps × 3, ST–ST fibers × 3, insulated mount | — | "no MPN yet" | unpriced [A] |
+| **Total** (plus the extra SN74HC74DR) | | 543.07 | **696.61** | **+153.54** (+€26.92 without the nut kit) |
+
+- **The total is the class sums** (spec §13, procurement-check §10). Rounding in the rows above
+  may differ by a few cents.
+- **Counts.** 136 lines (141 before), 94 assembled lines (97), 357 parts fitted by PCBWay (361).
+  `RETIRED_REFS` in `hardware/gen/juicer_refs.py` lists every reference retired, so none is
+  reused.
+- **Checks.** ERC 0. DRC: 0 rule errors and 0 parity errors; unrouted, as expected.
+  - The retired copper checks of `tests/test_placement.py` are kept in `RETIRED_CHECKS`, each with
+    its reason, and a control proves they still fail on the Step 9n board at 3edcce1.
+  - `test_isolation_boundary.py`, `test_link_designators.py` and `test_fiber_links.py` replace the
+    BNC, coupler and isolator tests. Each removed check has a fiber equivalent or a written reason.
+
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 
 - **The BOM change of +€42.11 is accepted** (the table above).
@@ -423,6 +480,24 @@ meet by 0.06 mm (N-11). And the board's tilted entry, about 20°, sweeps the fee
 - **Fix round 2's +€44.48 for the mounting hardware (2026-12-13): accepted**, giving **€545.55** plus the extra `SN74HC74DR`. The plate and bracket stay unpriced until they are quoted.
 - **I-6, the insertion room (2026-12-13): the board goes from 140 to 138 mm deep.** The panel row and J12's 1.2 mm lead stay as they are. Done in fix round 5 (the section above): the cut is at the feedthrough edge.
 - **Fix round 4's +€5.37 for the screws (2026-12-13): accepted**, giving **€550.92** plus the extra `SN74HC74DR`.
+
+### Owner's answers since the sign-off (Jake Westerberg, 2026-12-14)
+
+Given to the controller on 2026-12-14, and carried into Step 9o's brief.
+
+1. **Mounting case A.** The box sits outside the booth, at the juice passthrough.
+2. **All three signals go on fiber:** the reward in, the witness out, and the status line.
+3. **One interface everywhere.** The Touchtrain kiosk is fiber too. The BNCs, the M8 and the
+   ISO7710 come off, and there is no BNC variant.
+4. **The mount is insulated**: nylon standoffs or a plastic bracket. An install check confirms open
+   circuit from the enclosure to earth.
+5. **Unchanged:**
+   - Boxer 9QX, the 300 ms dose, the HQ011EMS and the 175 × 138 outline;
+   - GL, and mounting plate option A;
+   - PCBWay turnkey, 5 boards with 1 assembled.
+
+**Not yet answered:** the cost above, the welfare review (`docs/fiber-welfare-review.md`, unsigned),
+and the open questions in `docs/fiber-interface-draft.md` §12.
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 

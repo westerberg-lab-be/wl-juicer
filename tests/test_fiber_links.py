@@ -1,0 +1,289 @@
+"""The fiber links' worst-case arithmetic, and the senses the sheets give them (Step 9o Part A, the
+owner's decisions of 2026-12-14).
+
+Until Step 9o this file was tests/test_spice_bnc_loops.py: it ran hardware/spice/bnc_loops.py, the
+ngspice bench of the two BNC loops in a floating box. Those loops are gone -- the reward, the
+witness and the status line are light on glass fiber -- and the bench is kept, marked RETIRED, as
+the record of why Step 9f happened. The questions it answered have fiber forms; each is below,
+with its negative control. The arithmetic is hardware/gen/fiber_links.py, every figure a
+datasheet bound (Broadcom AV02-0176EN, June 23, 2025; AO3400A; TI SCHS129G) or a stated
+assumption (the cable's loss, the missing timing maximum).
+
+WHAT BECAME OF EACH BENCH TEST:
+  * the fixed loops meet every check -> the links meet every worst-case check
+    (test_the_links_meet_every_worst_case_check);
+  * the old loops forge a dose while floating (negative control) -> REASON: no conductor leaves
+    the box, so a floating box has no loop to forge through. The fiber's own way to forge a
+    command is a far-end pull-up too weak to hold a dark receiver HIGH -- the dark output's
+    250 uA leakage then reads LOW, which on the witness is "armed, idle" and on a reward line
+    with the other sense would be a command. That is checked, with wl-sync's 15k and
+    wl-touchtrain's 10k as the controls (test_the_pull_up_rule_*);
+  * an earthed bench hides the old defect -> REASON: nothing here depends on a ground reference;
+    an earthed bench and a floating box read the same light;
+  * the kiosk's bounded drive clears the per-board screen -> the weakest transmitter, aged, still
+    lights the receiver over the worst run (test_the_optical_budget_*), with 62.5 and 200 um
+    fiber as the overdrive controls;
+  * the bounded drive needs the 1 % parts -> the LED window needs the 1 % resistor and the 0.1 %
+    divider (control: 5 % falls below the 60 mA the launched-power rows start at);
+  * the aged sink sets the 10k floor -> ageing (1.5 dB) is inside the budget; the run with
+    inline matings is what it limits (control: four matings leave no run);
+  * the pull-up ceiling against the leak budget, and the ceiling names the rail -> the far-end
+    pull-up window, by rail (3.3 V: <= 3.94k; 5 V: <= 10.4k).
+And new for fiber: the Schmitt is a 74HC14, not an HCT14 (control), 33 ohm exceeds 100 mA
+(control), the timing is negligible against every protocol interval and the UART bit, the
+sheet's +5V is the window the receiver needs, and the witness light is the inverse of
+WITNESS_OUT, so off and faulted are both dark.
+"""
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from tests.test_netlist import GEN, build_graph  # noqa: E402
+
+if str(GEN) not in sys.path:
+    sys.path.insert(0, str(GEN))
+
+import fiber_links as F  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def graph():
+    return build_graph()
+
+
+# ------------------------------------------------------------------ the LED's current window
+
+def test_the_led_window_is_inside_the_rated_rows_and_the_absolute_maximum():
+    """62.1-87.0 mA: at or above the 60 mA the launched-power rows start at, under the 100 mA dc
+    absolute maximum (AV02-0176EN pp.19-21), with the resistor under a third of its 1 W."""
+    lo, hi = F.led_current_window()
+    assert F.IF_RATED <= lo and hi <= F.IF_DC_MAX, (lo, hi)
+    assert lo == pytest.approx(0.0621, abs=0.0002) and hi == pytest.approx(0.0870, abs=0.0002)
+    assert F.led_resistor_watts() <= 0.5
+
+
+def _window_with(**kw):
+    saved = {k: getattr(F, k) for k in kw}
+    try:
+        for k, v in kw.items():
+            setattr(F, k, v)
+        return F.led_current_window()
+    finally:
+        for k, v in saved.items():
+            setattr(F, k, v)
+
+
+def test_a_five_percent_resistor_falls_below_the_rated_rows():
+    """NEGATIVE CONTROL: 43R at 5 % lets the floor fall under 60 mA, outside every launched-power
+    row, so the optical budget would rest on nothing published."""
+    lo, _ = _window_with(R_LED_TOL=0.05)
+    assert lo < F.IF_RATED
+
+
+def test_33_ohms_exceeds_the_absolute_maximum():
+    """NEGATIVE CONTROL: 33R at 1 % asks 113 mA at the window's top -- over 100 mA dc."""
+    _, hi = _window_with(R_LED=33.0)
+    assert hi > F.IF_DC_MAX
+
+
+def test_the_old_divider_breaks_the_window():
+    """NEGATIVE CONTROL: the Task 5b +5V (12.7k/4.02k at 1 %, up to 5.352 V) both exceeds the
+    receiver's 5.25 V and lifts the LED's ceiling; the 0.1 % divider is why neither happens."""
+    _, hi = _window_with(V5_MAX=5.352)
+    assert 5.352 > F.VCC_RX[1] and hi > _window_with()[1]
+
+
+# -------------------------------------------------------------------------- the optical budget
+
+def test_the_optical_budget_on_50_um_fiber():
+    """50/125 um (OM2-OM4): the weakest new transmitter (-19.8 dBm at 60 mA), less 1.5 dB ageing,
+    still clears the receiver's -24 dBm floor by 2.7 dB; the brightest (-10.8 dBm at 100 mA) stays
+    0.8 dB under its -10 dBm ceiling at zero loss -- so no attenuator is needed at any length."""
+    assert F.loss_budget_db("50/125") == pytest.approx(2.7, abs=0.05)
+    assert F.overdrive_margin_db("50/125") >= 0.0
+
+
+@pytest.mark.parametrize("fiber", ["62.5/125", "200 PCS"])
+def test_the_optical_budget_refuses_fibers_that_overdrive_a_short_link(fiber):
+    """NEGATIVE CONTROL: 62.5 um (OM1) and 200 um PCS launch enough that a short link can exceed
+    the receiver's -10 dBm ceiling (AV02-0176EN p.26); the 200 um core is also outside the
+    receiver's stated fiber range (core <= 100 um, NA <= 0.35)."""
+    assert F.overdrive_margin_db(fiber) < 0.0
+
+
+def test_the_run_the_budget_allows():
+    """Under the cabling assumptions (3.5 dB/km, 0.75 dB a mated pair): about 340 m with two inline
+    matings. The contract asks <= 100 m and <= 2 inline matings, which leaves the rest of the
+    budget for a dirty ferrule or a tight bend."""
+    assert F.max_run_m(2) == pytest.approx(343, abs=5)
+    assert F.max_run_m(2) > 100
+
+
+def test_four_inline_matings_leave_no_run():
+    """NEGATIVE CONTROL: four mated pairs (3.0 dB) exceed the 2.7 dB budget on their own."""
+    assert F.max_run_m(4) == 0.0
+
+
+# ----------------------------------------------------------------- the far end's pull-up rule
+
+def test_the_pull_up_rule_by_rail():
+    """A dark HFBR-2412TZ leaks up to 250 uA (IOH); a lit one sinks up to 8 mA at VOL <= 0.5 V.
+    Into a 74LVC541 (VIH 2.0 V) with a 0.15 V guard: to +3V3 (3.135 V low) the pull-up must be
+    433 ohm - 3.94 kOhm; to +5V (4.75 V low), 656 ohm - 10.4 kOhm."""
+    lo, hi = F.pullup_window(3.135, 3.465, 2.0)
+    assert lo == pytest.approx(433, abs=1) and hi == pytest.approx(3940, abs=1)
+    lo, hi = F.pullup_window(4.75, 5.25, 2.0)
+    assert lo == pytest.approx(656, abs=1) and hi == pytest.approx(10400, abs=1)
+    assert 3.135 - 3.3e3 * 1.01 * F.IOH_MAX >= 2.15
+
+
+@pytest.mark.parametrize("name,r,args", [
+    ("wl-sync's planned 15k to +3V3", 15e3, (3.135, 3.465, 2.0)),
+    ("wl-touchtrain's 10k to 3.3 V into its opto's 2.74 V", 10e3, (3.135, 3.465, 2.74)),
+])
+def test_the_pull_up_rule_refuses_the_peers_planned_values(name, r, args):
+    """NEGATIVE CONTROLS: both peers' planned pull-ups let a dark receiver read LOW. On the witness
+    LOW is "armed, idle": a dark fiber -- the box off, the fiber cut -- would look healthy."""
+    lo, hi = F.pullup_window(*args)
+    assert not lo <= r <= hi, (name, lo, hi)
+
+
+# ------------------------------------------------------------ the juicer's own reward receiver
+
+def test_r19_holds_dark_above_the_schmitt_and_lit_inside_8_ma():
+    """Dark: 4.788 V - 250 uA x 2.222k = 4.23 V, over the 74HC14's VT+ max 3.15 V (at 4.5 V) by
+    1.08 V. Lit: 5.184 V / 2.178k = 2.38 mA, inside the 8 mA VOL is stated at, so the receiver
+    pulls REWARD_IN_RAW to <= 0.5 V, under VT- min 0.9 V by 0.4 V."""
+    assert F.r19_dark_volts() == pytest.approx(4.232, abs=0.002)
+    assert F.r19_dark_volts() - F.HC14_VT_PLUS_MAX >= 1.0
+    assert F.r19_lit_amps() <= F.IOL_TEST
+    assert F.HC14_VT_MINUS_MIN - F.VOL_MAX >= 0.4
+
+
+def test_an_hct14_leaves_no_margin_on_a_lit_receiver():
+    """NEGATIVE CONTROL: the 74HCT14 the TLP291 input used has VT- min 0.5 V -- equal to the
+    receiver's VOL max, so a lit fiber might not read LOW at all. The Schmitt must be an HC14."""
+    assert F.HCT14_VT_MINUS_MIN - F.VOL_MAX <= 0.0
+
+
+def test_the_sheets_schmitt_is_an_hc14(graph):
+    from tests.test_netlist import SHEETS, _symbol_blocks
+    import re
+    vals = {}
+    for path in sorted(SHEETS.glob("*.kicad_sch")):
+        for b in _symbol_blocks(path.read_text()):
+            ref = re.search(r'\(property "Reference" "([^"]+)"', b).group(1)
+            vals[ref] = re.search(r'\(property "Value" "([^"]*)"', b).group(1)
+    on_raw = {r for r, _p in graph.net_pins["REWARD_IN_RAW"]}
+    schmitt = [r for r in on_raw if graph.lib_id[r].startswith("74xx:")]
+    assert len(schmitt) == 1 and graph.lib_id[schmitt[0]] == "74xx:74HC14", schmitt
+    assert vals[schmitt[0]] == "74HC14"
+
+
+def test_the_sheets_plus_5v_is_the_window_this_arithmetic_uses():
+    """fiber_links.V5_MIN/V5_MAX must be what the power sheet's divider gives (Task 5b's corners,
+    tests/test_ldo_feedback.py), and inside the receiver's 4.75-5.25 V."""
+    from tests.test_ldo_feedback import DIVIDERS, corners
+    d = next(d for d in DIVIDERS if d["sense"] == "+5V")
+    c = corners(d["top"], d["bottom"], d["top_tol"], d["bottom_tol"])
+    assert c["low"] == pytest.approx(F.V5_MIN, abs=0.001) and c["high"] == pytest.approx(F.V5_MAX, abs=0.001)
+    assert F.VCC_RX[0] <= F.V5_MIN and F.V5_MAX <= F.VCC_RX[1]
+
+
+# ------------------------------------------------------------------------------------- timing
+
+@pytest.mark.parametrize("interval,name", [(F.COMMAND_MIN, "a 1 ms command"),
+                                           (F.CFG_PULSE_CEILING, "the 35 ms config ceiling"),
+                                           (F.WITNESS_LOW_MIN, "the 46 ms witness LOW")])
+def test_the_link_delay_is_negligible_against_every_protocol_interval(interval, name):
+    """Even at the assumed 1 us worst delay (no maximum is published; the typical is ~0.1 us) and a
+    300 m run (1.5 us of glass), the link moves an edge by < 0.3 % of the shortest interval."""
+    assert F.timing_fraction(interval) < 0.003, name
+
+
+def test_115200_8n1_fits_the_edge_budget():
+    """The pulse-width distortion a UART sees is the difference of the two edges' delays; the
+    fiber's length delays both alike. At the assumed 1 us it is 0.115 of an 8.68 us bit -- inside
+    the ~0.25-0.4 bit a 16x-oversampling receiver tolerates; the typical 26 ns is 0.003."""
+    assert F.uart_bit_fraction() < 0.25
+    assert (F.PWD_TYP_RANGE[1] * F.BAUD) < 0.01
+
+
+# -------------------------------------------------------------------- the senses on the sheets
+
+def _unit_io(graph, ref, net):
+    """For the 74HC14 unit whose input is `net`: its output net."""
+    pins = [p for p in graph.comp_pins[ref] if graph.pin_net[(ref, p)] == net
+            and graph.pin_type[(ref, p)] == "input"]
+    assert len(pins) == 1, (ref, net, pins)
+    unit = graph.pin_unit[(ref, pins[0])]
+    outs = [graph.pin_net[(ref, p)] for p in graph.comp_pins[ref]
+            if graph.pin_unit[(ref, p)] == unit and graph.pin_type[(ref, p)] == "output"]
+    assert len(outs) == 1, outs
+    return outs[0]
+
+
+def witness_light(graph, witness_level, inverting=True):
+    """Lit or dark for a WITNESS_OUT level: through the Schmitt unit (inverting), into the
+    low-side switch's gate, which sinks the LED."""
+    on_wo = [r for r, _p in graph.net_pins["WITNESS_OUT"] if graph.lib_id[r] == "74xx:74HC14"]
+    assert len(on_wo) == 1, on_wo
+    gate = _unit_io(graph, on_wo[0], "WITNESS_OUT")
+    fets = [r for r, _p in graph.net_pins[gate] if graph.lib_id[r] == "Transistor_FET:Q_NMOS_GSD"]
+    assert len(fets) == 1 and graph.pin_net[(fets[0], "1")] == gate, fets
+    assert graph.pin_net[(fets[0], "3")] == "WIT_LED_K" and graph.pin_net[(fets[0], "2")] == "GND"
+    gate_level = (not witness_level) if inverting else witness_level
+    return "lit" if gate_level else "dark"
+
+
+def test_the_witness_is_lit_only_when_armed_and_idle(graph):
+    """WITNESS_OUT LOW is armed and idle (spec Sec.2.2) -> lit; HIGH is a dose, a fault or the
+    config frame -> dark. With +5V gone nothing can light the LED, so off is dark too: every state
+    but 'armed, idle' is dark at the far receiver."""
+    assert witness_light(graph, False) == "lit"
+    assert witness_light(graph, True) == "dark"
+
+
+def test_the_witness_sense_check_sees_a_non_inverting_stage(graph):
+    """NEGATIVE CONTROL: with a buffer where the inverter is, a dose would light the fiber and an
+    idle box go dark -- 'off' and 'armed, idle' indistinguishable. The check must say so."""
+    assert witness_light(graph, False, inverting=False) == "dark"
+
+
+def test_the_reward_command_is_lit(graph):
+    """Lit -> the receiver sinks REWARD_IN_RAW -> the inverting Schmitt drives REWARD_IN HIGH, a
+    command (spec Sec.2.2.1's sense, unchanged). So dark -- no fiber, a cut fiber, the far end off
+    -- is no command."""
+    on_raw = [r for r, _p in graph.net_pins["REWARD_IN_RAW"] if graph.lib_id[r] == "74xx:74HC14"]
+    assert _unit_io(graph, on_raw[0], "REWARD_IN_RAW") == "REWARD_IN"
+
+
+@pytest.mark.parametrize("gate", ["WIT_TX_ON", "STAT_TX_ON"])
+def test_each_led_switch_has_a_gate_pull_down(graph, gate):
+    """With its driver unpowered or unseated, each switch's gate is held off by <= 100k to GND,
+    so the LED is dark (AO3400A VGS(th) >= 0.65 V; a CMOS input leaks <= 1 uA, 0.1 V on 100k)."""
+    pulls = [r for r, _p in graph.net_pins[gate] if graph.lib_id[r] == "Device:R"
+             and {graph.pin_net[(r, p)] for p in graph.comp_pins[r]} == {gate, "GND"}]
+    assert len(pulls) == 1, pulls
+
+
+def test_the_links_meet_every_worst_case_check():
+    """The bench's 'every check' test, for fiber: each figure above at once."""
+    lo, hi = F.led_current_window()
+    bad = []
+    if not (F.IF_RATED <= lo and hi <= F.IF_DC_MAX):
+        bad.append(f"LED window {lo:.4f}-{hi:.4f} A")
+    if F.loss_budget_db() <= 0 or F.overdrive_margin_db() < 0:
+        bad.append("optical budget")
+    if F.r19_dark_volts() < F.HC14_VT_PLUS_MAX + 0.15 or F.r19_lit_amps() > F.IOL_TEST:
+        bad.append("R19")
+    if F.uart_bit_fraction() >= 0.25:
+        bad.append("UART")
+    if not (F.VCC_RX[0] <= F.V5_MIN and F.V5_MAX <= F.VCC_RX[1]):
+        bad.append("+5V window")
+    assert not bad, bad
