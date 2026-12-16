@@ -247,8 +247,13 @@ holds each rule below; §2.6 lists what replaced each BNC-era check.
 - **The panel edge is straight** (y = 140, corner to corner). The ST body has no flange below the board, so
   the notches went with the BNCs (`panel_edge_is_straight`).
 - **The cut-outs** (`enclosure.json` `st_cutout`): **Ø9.80 mm with two flats 8.0 mm apart**, the flats vertical
-  (left and right), on the thread's 7.6 mm flats (AV02-3593EN Fig. 2), so a plug's bayonet twist goes into
-  the wall and not the pins. The 3/8-32 UNEF-2A thread (Ø9.525 [P]) has **0.14 mm a side** in the hole.
+  (left and right), on the thread's 7.6 mm flats (AV02-3593EN Fig. 2). **What carries a plug's bayonet twist
+  is the nut clamping the port's face to the wall** (≤ 0.8 N·m, §2.3); if the nut is loose, the solder joints
+  carry it. The keyed flats are **only a backstop**: the port turns 4.2–4.5° at 8.0 (14.8–15.9° at BL-44's
+  option (b), 8.8) before a corner of its flats bears, and a soldered port cannot turn that far without
+  loading its pins. So the nut's clamp is what keeps the twist off the pins, and **the torque-stripe inspection
+  at each tube change and maintenance (ruling R-L97; §2.3; spec §9, §12) is what shows the nut is still doing
+  that job**. The 3/8-32 UNEF-2A thread (Ø9.525 [P]) has **0.14 mm a side** in the hole.
 - **Heights** (`st_axis` 5.1 [P] above the board top): post 8.0 + plate 2.0 + standoff 6.0 + board 1.61 +
   5.1 = **22.71 mm above the inside floor**, nominal. The board's ± 0.16 and the stack's tolerances move it,
   so **M11** (§1.1) measures the assembled stack before the holes are marked.
@@ -315,7 +320,8 @@ be reached there.
 - **The nut decides on M4.** Wall + nut + washer ≤ 5.1 [P]: the C&K 472706201 (2.29) with no washer fits a
   wall ≤ **2.81**. Above that, the HFBR-4411Z kit. No spot-face (R-L96).
 - **Torque ≤ 0.8 N·m** [P], with a 1/2-inch socket. Then a **torque stripe** (paint pen) across nut, thread and
-  wall, inspected at every maintenance (spec §12): a broken stripe means the nut has turned.
+  wall, inspected at every tube change and maintenance (spec §9, §12): a broken stripe means the nut has turned.
+  The nut's clamp is what carries a plug's twist (§2.1), so the stripe is what keeps the twist off the pins.
 - **No thread retainer and no adhesive near the optics** (R-L97). LOCTITE 425 exists, and is not used here.
 
 ### 2.4 Insertion room: the board goes in noses first (re-review 2, I-6, for the ST ports)
@@ -393,7 +399,7 @@ the panel edge before the slide, so the edge rides onto it; a standoff 0.1 mm pr
 | `panel_connectors_seat_on_one_wall` | `ports_seat_on_the_wall` |
 | `j12_seats_first` | nothing seats first; `seat_budget` / `test_the_ports_seat_at_the_tolerance_corners` (§2.2) |
 | `board_stops_behind_the_bnc_flanges` | `panel_edge_is_straight` |
-| `mounting_hole_by_the_bncs` | not replaced: an ST plug's push goes into the seated face and its twist into the keyed flats; nothing reaches the board. This rests on the keyed cut-out taking the port at all, which M12 checks (BL-44) |
+| `mounting_hole_by_the_bncs` | not replaced: an ST plug's push goes into the seated face, and its twist into the nut's clamp of that face on the wall (the solder joints if the nut is loose; the keyed flats only a backstop at 4–16°, §2.1), kept tight by the torque-stripe inspection (R-L97). Nothing reaches the board while the nut holds. This also rests on the keyed cut-out taking the port at all, which M12 checks (BL-44) |
 | `bond_straddles_the_line` | `chassis_bond` (§1.2) |
 | `test_the_board_inserts_with_its_connectors_soldered` | `test_the_board_inserts_with_its_ports_soldered` (§2.4) |
 | `test_apply_box_moves_the_panel_row_notches_and_holes_together` | `test_apply_box_moves_the_ports_and_holes_together` |

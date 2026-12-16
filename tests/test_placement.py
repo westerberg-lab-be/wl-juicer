@@ -2158,10 +2158,13 @@ RETIRED_CHECKS = {
         "tolerance-corner arithmetic is replaced by seat_budget() (test_the_ports_seat_at_the_tolerance_corners), "
         "whose finding -- seating at every corner is not shown without a jig and a measured wall -- is the "
         "Step 9o Part B report's open question.",
-    check_mounting_hole_by_the_bncs: "the BNC mating force H5 took is gone, and an ST plug's push and "
-        "twist go into the wall: the push into the seated face, the twist into the keyed cut-out's flats "
-        "(AV02-3593EN). Nothing reaches the board, so no hole is needed beside a port (Step 9o Part B). "
-        "That rests on the keyed cut-out taking the port at all, which M12 checks (BL-44; review 1, I-1).",
+    check_mounting_hole_by_the_bncs: "the BNC mating force H5 took is gone. An ST plug's push goes into the "
+        "seated face, and its twist into the nut clamping that face to the wall; if the nut is loose, the "
+        "solder joints carry it. The keyed flats are only a backstop: the port turns 4-16 deg (8.0 to "
+        "BL-44's 8.8) before a corner bears. The torque-stripe inspection (R-L97; spec Sec.9, Sec.12) keeps "
+        "the nut doing that job, so nothing reaches the board and no hole is needed beside a port (Step 9o "
+        "Part B; floorplan Sec.2.1). That also rests on the keyed cut-out taking the port at all, which M12 "
+        "checks (BL-44; review 1, I-1).",
     check_tie_tracks: "NT1/NT2 and their tracks are retired with the BNC loops.",
     check_clamp_anodes_at_the_tie: "the BNC clamps and ties are retired.",
     check_bond_straddles_the_line: "the CHASSIS island and its line are gone. Replaced (Step 9o Part B) "
