@@ -4036,7 +4036,7 @@ centre pin) and the 112487's did not (design-review BL-31). The 112487's land is
 
 ## 13. Cost
 
-> **Step 9o Part A (2026-12-14), for the owner to accept.** DigiKey BE, at 1, excluding VAT.
+> **Step 9o Part A (2026-12-14), accepted by the owner on 2026-12-16 (€732.20; €629.79 after R-L96).** DigiKey BE, at 1, excluding VAT.
 >
 > - **Added: €216.87.**
 >   - The three HFBR parts: €87.31.
