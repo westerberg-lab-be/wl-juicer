@@ -674,6 +674,7 @@ what one build buys (a pack where sold by the pack). Readings: `part-selection.m
 | M4 × 10 pan head, Pozi, A2 (ISO 7045): four down through the box's floor, four up through the booth's shelf | 8 | TR Fastenings M410 PRA2MCS100-, Farnell 1420039, 25 packs | **€6.52 / 100** |
 | Lanyard screw for the reward cap: M3 × 4 pan head and M3 washer, into an M3 tapping in the panel wall | 1 + 1 | the board's own lines (§10): 6 → 7 each, inside the packs already bought | €0.00 |
 | H5's CHASSIS bond (BL-39) | — | the board's own H5 (now a plated slot), its washer, standoff and screws: no new part | €0.00 |
+| **M12's test port** (re-review 1, R2-m2; design-review BL-44): one loose HFBR-1414TZ, lab-bought, not fitted; afterwards a spare for U206 or U207 | 1 | Broadcom **HFBR-1414TZ**, DigiKey 516-2039-ND, 3028 in stock (API, 2026-12-16) | **€29.32** (€23.00 at 15) |
 
 - **Second sources.** Keystone's male–female 25525 (DigiKey 36-25525-ND, €0.81) takes one screw fewer a standoff
   if the shelf is tapped. Farnell BE lists no nylon M4 standoff of 20 mm (element14 keyword search, 2026-12-16).
@@ -684,6 +685,8 @@ what one build buys (a pack where sold by the pack). Readings: `part-selection.m
 - **No shims are bought.** A port that stands off the wall takes a ≤ 0.30 mm shim only at a wall ≤ 2.50 mm
   (floorplan.md §2.2); whether shims are needed waits on the owner's seating choice (BL-43) and M4, M7 and M11.
 - **M12's scrap test hole** (fix round 1, I-1; design-review BL-44) uses an offcut of 2.5 mm aluminium and
-  either HFBR-1414TZ already bought, before any cut in the box: no new part.
-- **Priced today: €640.47 plus the extra SN74HC74DR**: R-L96's €629.79 + the standoffs €4.16 + the M4 pack €6.52
-  (**+€10.68**). For the owner to accept (design-review, "Changes since sign-off, Step 9o Part B").
+  **its own loose HFBR-1414TZ** (the table): both board ports are PCBWay THT, so the lab holds none until the
+  assembled boards arrive, and M12 runs before the order's boards and before any cut in the box. *(Fix round 1
+  said "either HFBR-1414TZ already bought ... no new part": wrong.)*
+- **Priced today: €669.79 plus the extra SN74HC74DR**: R-L96's €629.79 + the standoffs €4.16 + the M4 pack €6.52
+  + M12's port €29.32 (**+€40.00**). For the owner to accept (design-review, "Changes since sign-off, Step 9o Part B").

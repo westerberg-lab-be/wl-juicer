@@ -937,6 +937,7 @@ def place_new(comps: dict, frozen: dict, E: dict) -> tuple[dict, list[str]]:
     """--place-new: (the new frozen parts, what moved). Drops the RETIRED parts from the file,
     places the ports and every part missing from the file, and makes each move in PART_B_MOVES whose
     part still stands at its PART_B_MOVES_FROM place (one-shot). Refuses if there is nothing to place,
+    if the box table E differs from the one the placement was frozen for (run --apply-box first),
     if any other frozen part would move, or if a part will not fit."""
     old = frozen["parts"]
     new_refs = sorted(set(comps) - set(old), key=_ref_key)
@@ -945,6 +946,12 @@ def place_new(comps: dict, frozen: dict, E: dict) -> tuple[dict, list[str]]:
                       "hand in KiCad and run --freeze-from-board")
     moves = {r: how for r, how in PART_B_MOVES.items()          # one-shot (review 1, I-2)
              if r in comps and r in old and not _differs(old[r], PART_B_MOVES_FROM[r])}
+    if frozen["enclosure"] != E:                   # re-review 1, R2-m1: never take a new table in silently
+        was = frozen["enclosure"]
+        changed = sorted(k for k in set(E) | set(was) if E.get(k) != was.get(k))
+        raise Refused("--place-new refused, nothing written: the box table (enclosure.json) has changed "
+                      "since the placement was frozen (" + ", ".join(f"{k} {was.get(k)} -> {E.get(k)}"
+                      for k in changed) + "). Run --apply-box first: it moves the ST ports and the holes")
     keep = {r: v for r, v in old.items() if r in comps and r not in moves}
     P = Placer(comps)
     for r, (x, y, rot, _s) in keep.items():

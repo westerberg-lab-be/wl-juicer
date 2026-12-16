@@ -420,6 +420,14 @@ NOT_ON_SCHEMATIC = [
      "Essentra Components", "EFA02-43-002", DK, "EFA02-43-002-ND",
      "dust only: these ports are transmitters, so light into them reaches no receiver. EUR 2.72, 284 "
      "in stock; fit checked on receipt"),
+    # Step 9o Part B re-review 1, R2-m2: M12's port. Both HFBR lines are PCBWay THT, so the lab holds no
+    # loose port until assembled boards arrive; M12 must run before any cut in the box (design-review BL-44).
+    (1, "Fiber transmitter, threaded ST, loose: M12's test port (not fitted)", "Lab-bought, loose (M12)",
+     "Broadcom", "HFBR-1414TZ", DK, "516-2039-ND",
+     "M12 (floorplan.md Sec.1.1; spec Sec.12; design-review BL-44): pushed through a scrap keyed cut-out "
+     "before any cut in the box, its lug tips and their angle to the thread's flats read with calipers "
+     "first. Not soldered; afterwards a spare for U206 or U207. EUR 29.32 at 1, 3028 in stock (DigiKey BE, "
+     "2026-12-16)"),
     (3, "Fiber cable, ST to ST, 50/125 um multimode (OM2, OM3 or OM4), simplex or one duplex + one "
      "simplex", "Harness", "not chosen", "no MPN yet", "to the site's run", "no part number yet",
      "one per link, juicer to the kiosk or wl-sync; length and route are the site's "

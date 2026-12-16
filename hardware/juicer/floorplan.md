@@ -56,7 +56,9 @@ zone is filled.
 the netlist go in with **`--place-new`**, which places only them, by their rules, and refuses if any other part
 would move. Its three fixed moves (R13 and C22 to H5, R19 to U204's filter) are one-shot (review 1, I-2):
 each applies only while its part stands where the Step 9o Part A board had it, so a part moved since, by
-hand or by `--place-new`, keeps its place (`test_place_new_is_one_shot_for_its_moves`).
+hand or by `--place-new`, keeps its place (`test_place_new_is_one_shot_for_its_moves`). It also refuses, writing
+nothing, if the box table has changed since the freeze: run `--apply-box` first (re-review 1, R2-m1;
+`test_place_new_refuses_a_changed_box_table`).
 
 **What exists:**
 - **The board.** `hardware/juicer/juicer.kicad_pcb` is written by `hardware/gen/gen_juicer_pcb.py`
@@ -130,7 +132,7 @@ drawing dimensions the posts.
 | M9 | Resistance lid to base through the supplied shielded gasket, screws tight: on arrival, and after ten openings | — | design-review BL-14 |
 | M10 | The inside vertical corner radius at the lower right, 16–18 mm above the floor | `corner_r` (3.0) | the board's rounded corner |
 | M11 | **Before the cut-outs are marked** (Step 9o Part B): with the plate, standoffs and a bare board screwed in, the board top's height above the floor beside each port; and the wall's inner face at each cut-out (Y, ± 0.05) | — (marks the holes; `panel_face_y` if the three differ from M7) | each cut-out's centre = the board top + 5.1 (the thread has 0.14 mm a side in the 9.80 hole); the faces' spread is one of §2.2's terms |
-| M12 | **Before M11 and before any cut in the box** (review 1 of Part B, I-1; design-review BL-44): one keyed cut-out (Ø9.80, flats 8.0 apart, AV02-3593EN Fig. 2) cut in a scrap of 2.5 mm aluminium, and one HFBR-1414TZ pushed through it by hand, face to the scrap, then the C&K nut run on to 0.8 N·m | — | whether the nose's bayonet lugs pass the flats (§2.4). Passes: go on to M11. Stops on the lugs: **stop and tell the owner**; the cut-out is ruling R-L96's and is not changed without him |
+| M12 | **Before M11 and before any cut in the box** (review 1 of Part B, I-1; design-review BL-44), with **the BOM's loose HFBR-1414TZ** (both board ports are PCBWay's, so the lab has no other port before the boards arrive; re-review 1, R2-m2). **First, with calipers:** the lug tips across, and their angle to the thread's flats. Then one keyed cut-out (Ø9.80, flats 8.0 apart, AV02-3593EN Fig. 2) cut in a scrap of 2.5 mm aluminium, the port pushed through it by hand, face to the scrap, and the C&K nut run on to 0.8 N·m. If the owner wants (BL-44's recommendation), a second hole in the same scrap with flats 8.8 apart, option (b) | — | whether the nose's bayonet lugs pass the flats (§2.4). Passes: go on to M11. Stops on the lugs: **stop and tell the owner**; the cut-out is ruling R-L96's and is not changed without him |
 
 `board_origin` (75.0, 9.3) is not a measurement: it is where the board sits, fixed when the placement was
 frozen, so a measurement moves the panel row to the wall rather than the board off its posts. Changing it
@@ -344,10 +346,13 @@ nose's tip, so at least 9.6 mm in front of the face: every lug passes through th
 cut-out (Fig. 2) is Ø9.80 with flats **8.0** apart, keyed to the thread's 7.6, so the port cannot turn to bring
 the lugs to the round part of the hole. Read literally, each lug meets a flat by **0.2 mm**. But the drawings are
 not to scale, print no tolerance or height for the lugs, and the cut-out is Broadcom's own template for this very
-port; a literal 0.2 mm interference in Broadcom's own figure is as likely an unprinted detail (the lugs' tips
-rounded or below 8.0 across at the flats' height) as a real stop. `port_insertion` does not model the lugs;
+port. **Read literally, the lugs interfere with the flats by 0.2 mm a side; the drawing does not show whether
+the part does** (re-review 1, R2-m2). `port_insertion` does not model the lugs;
 `test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show_they_clear` holds the figures.
-**M12** (§1.1), a scrap test hole, settles it before M11 and before any cut in the box.
+**M12** (§1.1), a scrap test hole, settles it before M11 and before any cut in the box. **Option (b)**, flats
+**8.8** apart in the same Ø9.80, would clear the lugs as drawn by the 0.2 a side the thread has today and still key
+the port (it turns 14.8–15.9° before a corner bears, against 4.2–4.5° at 8.0); it is recorded in design-review
+BL-44 for the owner, not adopted.
 
 **FL1–FL4 are still fitted after the board.** At 16.8° the back edge stands about 45 mm above the noses, by
 the feedthrough wall, and sweeps the band where FL1–FL4 would stand as it comes down (the BNC-era reasoning,
@@ -367,7 +372,7 @@ the panel edge before the slide, so the edge rides onto it; a standoff 0.1 mm pr
    offset.
 3. **Check the seat.** First, with the faces on the wall, each of the six screws must stand within ± 0.6 mm of
    its slot's centre (review 1, m-5c): one at a slot's end means the common offset has used the slot up, and
-   the board is not where its holes say. Then, With the board pushed to the wall, read each port's gap with a feeler gauge (0.05 mm
+   the board is not where its holes say. Then, with the board pushed to the wall, read each port's gap with a feeler gauge (0.05 mm
    blade). All three at 0: go on. A gap ≤ 0.30 at a wall ≤ 2.50 mm: the board comes out (step 2 reversed) and
    a stainless shim ring of that gap, rounded down, goes over that port's thread against its face; then step 2
    again. A gap > 0.30, or any gap at a wall > 2.50: **stop and tell the owner** (§2.2).

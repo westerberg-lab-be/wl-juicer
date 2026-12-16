@@ -385,6 +385,15 @@ def test_the_ports_assembly_notes_reach_pcbway_and_seating_waits_for_the_owner(r
     assert sum("ASSEMBLY:" in d for d in up.values()) == 2
 
 
+def test_m12_has_its_own_loose_port(rows):
+    """Re-review 1 of Part B, R2-m2: both HFBR lines are PCBWay THT, so M12, which runs before any cut in
+    the box, buys its own loose HFBR-1414TZ, priced, and it is not on the PCBWay upload."""
+    loose = [r for r in rows if r["References"] == "--" and r["MPN"] == "HFBR-1414TZ"]
+    assert len(loose) == 1 and loose[0]["Qty"] == "1", loose
+    assert loose[0]["Placement"] == "Lab-bought, loose (M12)" and loose[0]["Supplier PN"] == "516-2039-ND"
+    assert "EUR 29.32" in loose[0]["Notes"]
+
+
 def test_one_shunt_for_each_header_that_takes_one(rows, symbols):
     """Step 9n fix round 1 (review I-1): J10's bypass link and the two index-gate selects take one
     shunt each, and the BOM buys exactly that many. A select with no shunt still reads the bypass

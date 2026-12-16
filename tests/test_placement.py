@@ -2854,13 +2854,51 @@ def test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show
       * they are drawn in line with the thread's flats (3 and 9 o'clock) and 8.4 across, and the
         cut-out's flats are 8.0 apart and keyed to the thread's 7.6, so the port cannot turn to pass
         them: read literally, each lug meets the flat by 0.2 mm;
-      * Broadcom's drawings are not to scale and print no lug tolerance or height, and the cut-out
-        is Broadcom's own template for this port, so the literal reading may not be the part.
+      * Broadcom's drawings are not to scale and print no lug tolerance or height, so the drawing
+        does not show whether the part stops there or passes.
     So the lugs are left out of port_insertion() and a scrap test hole (M12) settles it before M11
     or any cut in the box."""
     assert ST_NOSE - ST_LUG_FROM_TIP > WALL_T_MAX + NUT_T
     assert ST_THREAD_FLATS < ST_CUTOUT[1] < ST_LUG_SPAN < ST_CUTOUT[0]
     assert lug_clearance() == -0.2
+
+
+# BL-44 option (b) (the controller's question, re-review 1): a keyed cut-out with wider flats. The
+# thread's crest radius, from ASME B1.1's 3/8-32 UNEF-2A limits [C]: major 0.3739 in max, less the 2A
+# major tolerance 0.060 * p^(2/3) (p = 1/32 in) = 0.0060 in: 9.346-9.497 mm.
+ST_MAJOR = (round((0.3739 - 0.060 * (1 / 32) ** (2 / 3)) * 25.4, 3), round(0.3739 * 25.4, 3))
+NUT_AF = 12.37                          # [P] C&K 472706201 across flats (catalogue p. L-22)
+FLATS_B = 8.8                           # option (b)'s flats, proposed, not adopted
+
+
+def flat_play(w: float, major: float) -> float:
+    """Degrees the port turns, centred, before a corner of its 7.6 flats (at the thread's crest
+    radius) meets a cut-out flat w apart. Translation gains nothing: a turn drives two opposite
+    corners to opposite flats."""
+    r = major / 2
+    return round(math.degrees(math.acos(ST_THREAD_FLATS / 2 / r) - math.acos(w / 2 / r)), 1)
+
+
+def test_a_wider_keyed_flat_clears_the_lugs_as_drawn_and_still_keys_the_port():
+    """BL-44 option (b), recorded for the owner, not adopted (the cut-out stays Broadcom's 8.0, R-L96):
+      * the window: the lugs as drawn need w > 8.4, plus each port's lateral error against its hole
+        (unbudgeted; the thread has (8.0 - 7.6)/2 = 0.2 a side at Broadcom's 8.0); the flats key the
+        port only while w < the thread's least major diameter, 9.346 [C] (above it the corners pass);
+        and w <= 9.80, the hole;
+      * 8.8 gives the lugs the 0.2 a side the thread has today, and the port turns 14.8-15.9 deg before
+        a corner bears (4.2-4.5 deg at 8.0; 11.7-12.5 at the controller's example, 8.6);
+      * the nut's bearing is unchanged: the hole never reaches past its 9.80 circle whatever the
+        flats, so the C&K nut (12.37 across flats) keeps 1.285 mm a side at its flats.
+    NEGATIVE CONTROL: flats at the thread's least major diameter do not key it."""
+    assert ST_MAJOR == (9.346, 9.497)
+    assert round((FLATS_B - ST_LUG_SPAN) / 2, 3) == round((ST_CUTOUT[1] - ST_THREAD_FLATS) / 2, 3) == 0.2
+    assert ST_LUG_SPAN < FLATS_B < ST_MAJOR[0] < ST_CUTOUT[0]
+    assert (flat_play(FLATS_B, ST_MAJOR[1]), flat_play(FLATS_B, ST_MAJOR[0])) == (14.8, 15.9)
+    assert (flat_play(ST_CUTOUT[1], ST_MAJOR[1]), flat_play(ST_CUTOUT[1], ST_MAJOR[0])) == (4.2, 4.5)
+    assert (flat_play(8.6, ST_MAJOR[1]), flat_play(8.6, ST_MAJOR[0])) == (11.7, 12.5)
+    assert round((NUT_AF - ST_CUTOUT[0]) / 2, 3) == 1.285
+    with pytest.raises(ValueError):                   # acos > 1: no corner ever meets the flat
+        flat_play(ST_MAJOR[0] + 0.01, ST_MAJOR[0])
 
 
 def test_the_board_inserts_with_its_ports_soldered(board):
@@ -3055,8 +3093,9 @@ def test_apply_box_takes_the_depth_and_refuses_a_cut_into_parts(tmp_path):
 @pytest.mark.parametrize("dy, says", [(-0.8, "(at least 1.0)"), (+0.8, "(at most 2.3)")])
 def test_apply_box_refuses_a_wall_the_board_no_longer_fits(tmp_path, dy, says):
     """Step 9o Part B: --apply-box refuses a panel wall closer than 1.0 mm to the board's edge (the
-    insertion's lowering and the edge's +-0.2) or further than 3.0 (the ports would stand back on
-    the board past the 3.0 the parts behind them leave), and writes nothing. The nominal gap is 1.7."""
+    insertion's lowering and the edge's +-0.2) or further than 2.3 (review 1, m-5a: the housing's front
+    standoff feet span about 0.5-3.3 mm behind its face [S], so past 2.3 under 1.0 mm of each front foot
+    stands on the board), and writes nothing. The nominal gap is 1.7."""
     root = _scratch(tmp_path)
     pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
     before = pcb.read_text()
@@ -3237,6 +3276,34 @@ def test_place_new_refuses_to_move_a_part_it_was_not_asked_to(monkeypatch):
     del frozen["parts"]["R218"]
     with pytest.raises(gen.Refused, match=r"it would move \['R92'\]"):
         gen.place_new(gen.read_netlist(), frozen, gen.ENCLOSURE)
+
+
+def test_place_new_refuses_a_changed_box_table(tmp_path):
+    """Re-review 1 of Part B, R2-m1: --place-new never takes a changed box table in silently. With R218
+    taken out of the frozen file and the panel face measured 0.4 mm further out (the reviewer's case), it
+    refuses, names panel_face_y and --apply-box, and writes nothing (the ports would have stayed at y
+    132.81 under a table that wants 133.21). NEGATIVE CONTROL: the same scratch copy with the table put
+    back places R218."""
+    root = _scratch(tmp_path)
+    jdir = root / "hardware" / "juicer"
+    f = jdir / "placement-frozen.json"
+    d = json.loads(f.read_text())
+    d["parts"].pop("R218")
+    f.write_text(json.dumps(d, indent=1))
+    table = jdir / "enclosure.json"
+    clean = table.read_text()
+    _edit_table(root, lambda E: E.__setitem__("panel_face_y", round(E["panel_face_y"] + 0.4, 3)))
+    watched = sorted(p for p in jdir.iterdir() if p.is_file())
+    before = {p: p.read_bytes() for p in watched}
+    r = _run(root, "--place-new")
+    assert r.returncode != 0, r.stdout
+    assert "--place-new refused, nothing written" in r.stderr and "panel_face_y" in r.stderr, r.stderr
+    assert "--apply-box" in r.stderr, r.stderr
+    assert {p: p.read_bytes() for p in watched} == before
+    table.write_text(clean)
+    r = _run(root, "--place-new")
+    assert r.returncode == 0, r.stderr
+    assert "R218" in json.loads(f.read_text())["parts"]
 
 
 def test_place_new_places_only_the_new_parts(tmp_path):

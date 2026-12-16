@@ -244,12 +244,13 @@ status:
     bond (BL-39 closed); the insulated mount is four Keystone 25534 nylon standoffs. The ports'
     seat at every tolerance corner is not shown without a seating jig at soldering (BL-43, the
     owner's); the insertion is redone, and 138 mm is no longer needed for it but kept. Priced
-    BOM EUR 640.47 plus the extra SN74HC74DR, for the owner to accept.
+    BOM EUR 669.79 plus the extra SN74HC74DR, for the owner to accept.
     Not routed, nothing ordered, nothing built.
   next: >-
     Step 9o Part B awaits its review, and the owner's answers on the ports' seat (a seating
     jig at soldering and who solders, a spot-face, or carrier boards), the insulated mount's
-    holes through the box's floor, and the EUR 10.68 it adds. Then the owner signs the welfare
+    holes through the box's floor, M12's lugs test or wider flats (BL-44), and the EUR 40.00
+    Part B adds. Then the owner signs the welfare
     review, and the draft goes to the peers. The ST ports take three C&K 472706201 nuts without
     washers (ruling R-L96); M4 measures the box wall at the ports, which passes at <= 2.81 mm
     (and <= 2.50 leaves room for a port shim), and M11 the assembled stack before the cut-outs

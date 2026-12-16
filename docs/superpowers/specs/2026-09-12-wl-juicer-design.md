@@ -3977,7 +3977,7 @@ contract, not a software artifact, and belongs in an interface note." Then `wl-c
 >
 > | Check | Negative control |
 > |---|---|
-> | **M12, before M11 and before any cut in the box (review 1, I-1; design-review BL-44):** one keyed cut-out (Ø9.80, flats 8.0, AV02-3593EN Fig. 2) in a scrap of 2.5 mm aluminium; an HFBR-1414TZ pushed through by hand to its face, and the C&K nut run on to 0.8 N·m. The nose's bayonet lugs (8.4 across, in line with the flats in AV02-3593EN's end view) must pass the 8.0 flats; if they stop, the build stops and the owner decides (the cut-out is ruling R-L96's) | the same port offered to a second scrap hole with its flats 7.4 apart, under the thread's 7.6: it stops (shows the test finds a hole too small) |
+> | **M12, before M11 and before any cut in the box (review 1, I-1; design-review BL-44):** with the BOM's loose HFBR-1414TZ (re-review 1, R2-m2), first read with calipers its lug tips across and their angle to the thread's flats; then one keyed cut-out (Ø9.80, flats 8.0, AV02-3593EN Fig. 2) in a scrap of 2.5 mm aluminium; an HFBR-1414TZ pushed through by hand to its face, and the C&K nut run on to 0.8 N·m. The nose's bayonet lugs (8.4 across, in line with the flats in AV02-3593EN's end view) must pass the 8.0 flats; if they stop, the build stops and the owner decides (the cut-out is ruling R-L96's) | the same port offered to a second scrap hole with its flats 7.4 apart, under the thread's 7.6: it stops (shows the test finds a hole too small) |
 > | **M11, before the cut-outs are marked:** with the plate, standoffs and a bare board screwed in, the board top's height beside each port, and the wall's inner face at each cut-out; each centre = board top + 5.1 | a 0.5 mm feeler under one standoff: the reading moves by it (shows the gauge reads the stack) |
 > | **Port seating (floorplan §2.2):** board pushed to the wall, each port's face to the wall with a 0.05 mm feeler gauge: 0 at all three, or ≤ 0.30 and then shimmed (only at a wall ≤ 2.50 mm, M4); anything else stops the build | the 0.05 blade does not pass where a face touches (shows the gauge finds contact) |
 > | **CHASSIS bond (BL-39):** with the board screwed in, `H5`'s pad (or `C22`'s `CHASSIS` pad) to a bare spot on the box: **< 0.5 Ω** on a 4-wire milliohm meter or a DMM's lowest range with leads nulled | `H5`'s screw and washer removed and a piece of Kapton tape over `H5`'s B.Cu pad, the board resting on its other five screws: **open** (review 1 m-2; a paper washer under a backed-off screw still leaves the metal standoff touching the pad, so it could not read open) |
@@ -4134,12 +4134,13 @@ centre pin) and the 112487's did not (design-review BL-31). The 112487's land is
 >     Essentra EFA02-43-002 on the transmitter ports (+€5.44).
 >   - **The nut (ruling R-L96, superseding R-L95's measurement rule):** three C&K 472706201, no
 >     washer; the HFBR-4411Z kit only if M4 measures the wall above 2.81 mm. See below.
-> - **Step 9o Part B (2026-12-16): +€10.68, to €640.47 priced, for the owner to accept**
+> - **Step 9o Part B (2026-12-16): +€40.00, to €669.79 priced, for the owner to accept**
 >   (`hardware/procurement-check.md` §12; design-review, "Changes since sign-off, Step 9o Part B").
 >   - The insulated mount, chosen: 4 × Keystone 25534 nylon 6/6 standoffs (M4 × 20, DigiKey
 >     36-25534-ND, €1.04 each): +€4.16.
 >   - 8 × M4 × 10 A2 pan head (TR Fastenings, Farnell 1420039, a pack of 100): +€6.52.
 >   - The reward cap's lanyard screw and washer, and H5's bond: from packs already bought, €0.00.
+>   - One loose HFBR-1414TZ for M12 (DigiKey 516-2039-ND, €29.32; re-review 1, R2-m2): +€29.32.
 >   - **Still unpriced:** the fiber cables (the site's), the plate and bracket, the M3 × 4
 >     countersunk, and any port shim (floorplan §2.2).
 
@@ -4312,8 +4313,9 @@ works for juice or for water but not reliably for both.
   - **The insertion is calculated** from the drawings (138 and 140 mm both insert); the dry fit checks it.
   - **Whether the nose's bayonet lugs pass the keyed cut-out is not shown** (review 1, I-1; BL-44).
     AV02-3593EN draws them 8.4 across, in line with the thread's flats, against the cut-out's 8.0 flats;
-    the drawing is not to scale and prints no lug tolerance, and the cut-out is Broadcom's own for this
-    port. §12's M12 row, a scrap test hole, settles it before any cut in the box.
+    read literally they interfere by 0.2 mm a side, and the drawing (not to scale, no lug tolerance)
+    does not show whether the part does. §12's M12 row, a scrap test hole, settles it before any cut in
+    the box. Wider flats (8.8, design-review BL-44 option (b)) are the owner's alternative.
   - **The anode copper's area (132 mm² a layer) has no published target**; §12's hot-soak row measures
     the LED's launched power.
 - **Settled by the controller, not the owner (ruling R-L95, 2026-12-14, on review 1's triage).**
