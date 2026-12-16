@@ -789,6 +789,100 @@ def build_mounting_slot() -> str:
                     attr="exclude_from_pos_files exclude_from_bom")
 
 
+# ---------------------------------------------------------------------------
+# 6b. MountingHole_3.7x4.9mm_SlotY_PlatedBond -- H5, CHASSIS's one conductor to the box
+#     (Step 9o Part B; design-review BL-39)
+# ---------------------------------------------------------------------------
+# The same 3.7 x 4.9 slot, PLATED, with one pad ("1", the CHASSIS net) whose bare copper -- no
+# solder mask on either side -- is an oval BOND_PAD_W x BOND_PAD_H: on F.Cu it covers the 7.0 mm
+# washer swept +-0.6 along the slot, with 0.05 round it; on B.Cu the same oval covers the
+# Keystone 24431 standoff's face (5 mm hex, 5.77 across its corners). So the conductor is the
+# plating and the two clamped faces: R13/C22 -> track -> pad -> washer and screw on top, standoff
+# face below -> standoff -> plate -> the plate's screws -> the box's posts. The courtyard is the pad
+# and 0.1: at H5 the board's R3 corner leaves no more (the plain slot's head courtyard is 3.75 x 4.35).
+BOND_PAD_W = 2 * SLOT_HEAD_R + 0.1                 # 7.1
+BOND_PAD_H = 2 * (SLOT_HEAD_R + SLOT_FLOAT) + 0.1  # 8.3
+
+
+def build_bond_slot() -> str:
+    modname = "MountingHole_3.7x4.9mm_SlotY_PlatedBond"
+    cx, cy = BOND_PAD_W / 2 + 0.1, BOND_PAD_H / 2 + 0.1
+    els = [
+        (f'\t(pad "1" thru_hole oval\n\t\t(at 0 0)\n\t\t(size {_fmt(BOND_PAD_W)} {_fmt(BOND_PAD_H)})\n'
+         f'\t\t(drill oval {_fmt(SLOT_W)} {_fmt(SLOT_H)})\n\t\t(layers "*.Cu" "*.Mask")\n'
+         f'\t\t(remove_unused_layers no)\n\t)'),
+        fp_rect(-cx, -cy, cx, cy, "F.CrtYd", 0.05),
+    ]
+    for s in (-1, 1):
+        els.append(f"\t(fp_circle\n\t\t(center 0 {_fmt(s * SLOT_FLOAT)})\n\t\t(end {_fmt(SLOT_HEAD_R)} "
+                   f"{_fmt(s * SLOT_FLOAT)})\n\t\t(stroke (width 0.1) (type solid))\n\t\t(fill no)\n"
+                   f'\t\t(layer "Cmts.User")\n\t)')
+    els += [fp_text_ref(0, -cy - 0.8), fp_text_val(0, cy + 0.8, modname)]
+    return assemble(modname, "Plated mounting slot 3.7 x 4.9 mm for M3, +-0.6 mm float in y, bare oval "
+                    f"pad {BOND_PAD_W} x {BOND_PAD_H} both sides: the CHASSIS bond through washer, "
+                    "standoff and plate (wl-juicer, Step 9o Part B, BL-39)", "mountinghole slot plated bond",
+                    els, attr="exclude_from_pos_files exclude_from_bom")
+
+
+# ---------------------------------------------------------------------------
+# 7. Broadcom_HFBR-x41xTZ_ST_Threaded -- the fiber transmitters and receiver (Step 9o Part A)
+# ---------------------------------------------------------------------------
+# Broadcom AV02-0176EN (June 23, 2025), p.10, "Mechanical Dimensions - Threaded ST Port
+# (HFBR-x41xTZ)", read from the drawing:
+#   * eight pins in two rows of four, 2.54 mm pitch along a row and 2.54 mm between the rows; the
+#     row nearer the back (pins 1-4) is 3.81 mm in from the body's rear face;
+#   * pins 1, 4, 5, 8 are 0.51 x 0.38 mm, pins 2, 3, 6, 7 are 0.46 mm round; "A finished hole
+#     diameter of at least 1.02 mm (0.04 in.) is recommended for all eight pins";
+#   * the body is 12.7 x 12.7 mm, 27.2 mm long with the port; the port is a 3/8-32 UNEF-2A thread
+#     5.1 mm long, then the ST nose (7.1 mm dia.); overall height 10.2 mm.
+# THE PIN ORDER. The drawing's pin view (and p.19's and p.25's "BOTTOM VIEW") shows, port to the
+# right, the column 4-3-2-1 top to bottom nearest the rear and 5-6-7-8 beside it. Seen from the
+# top -- KiCad's view -- that view is mirrored top to bottom, so here, port toward +x, pin 1 is at
+# (0, -3.81) and pin 8 at (2.54, -3.81). This is the one fact a mirrored land would get wrong
+# (VCC and COMMON trade places on the receiver), so spec Sec.12's fiber row checks pin 1's marker
+# against this land on the first board before power.
+HFBR_FP = "Broadcom_HFBR-x41xTZ_ST_Threaded"
+HFBR_PITCH = 2.54
+HFBR_HOLE, HFBR_PAD = 1.02, 1.7
+HFBR_REAR = -3.81                     # the body's rear face, from the pin 1-4 row
+HFBR_BODY, HFBR_LEN = 12.7, 27.2
+HFBR_THREAD = 5.1
+
+
+def build_hfbr_st() -> str:
+    els = []
+    for i in range(4):
+        y = -3.81 + i * HFBR_PITCH
+        els.append(fp_pad(str(i + 1), 0, y, HFBR_PAD, HFBR_HOLE, "rect" if i == 0 else "circle"))
+        els.append(fp_pad(str(8 - i), HFBR_PITCH, y, HFBR_PAD, HFBR_HOLE))
+    front = HFBR_REAR + HFBR_BODY
+    tip = HFBR_REAR + HFBR_LEN
+    hb = HFBR_BODY / 2
+    els += [
+        fp_rect(HFBR_REAR, -hb, front, hb, "F.Fab", 0.1),
+        fp_rect(front, -9.525 / 2, front + HFBR_THREAD, 9.525 / 2, "F.Fab", 0.1),
+        fp_rect(front + HFBR_THREAD, -7.1 / 2, tip, 7.1 / 2, "F.Fab", 0.1),
+        fp_line(front, -hb - 1.0, front, hb + 1.0, "Cmts.User", 0.1),
+    ]
+    s_ = hb + 0.12
+    els += [fp_line(HFBR_REAR - 0.12, -s_, front, -s_, "F.SilkS"),
+            fp_line(HFBR_REAR - 0.12, s_, front, s_, "F.SilkS"),
+            fp_line(HFBR_REAR - 0.12, -s_, HFBR_REAR - 0.12, s_, "F.SilkS"),
+            fp_line(-1.6, -5.4, -0.6, -5.4, "F.SilkS")]          # pin 1's mark
+    els.append(fp_rect(HFBR_REAR - 0.25, -hb - 0.25, tip + 0.25, hb + 0.25, "F.CrtYd", 0.05))
+    els.append(fp_text_ref(4.0, -hb - 1.2))
+    els.append(fp_text_val(4.0, 0, "HFBR-x41xTZ"))
+    return assemble(
+        HFBR_FP,
+        "Broadcom HFBR-x41xTZ threaded ST fiber-optic transmitter or receiver, 8 pins on 2.54 mm, "
+        "1.02 mm holes, port toward +x. Source: Broadcom AV02-0176EN (June 23, 2025) p.10 and the "
+        "bottom views of pp.19, 25 (mirrored here for the top view). Panel: wall + nut + washer "
+        "<= 5.1 mm (AV02-3593EN p.2); keyed cut-out 9.80 mm with flats 8.0 mm apart (Fig. 2).",
+        "fiber optic ST threaded Broadcom HFBR-1414TZ HFBR-2412TZ",
+        els,
+    )
+
+
 def assert_only_the_correct_bnc_is_used(footprint_ids) -> None:
     """Guard for whichever later sheet places the BNC jacks (Task 6 interface and/or
     Task 9 sensors/supervisor -- not decided by this task): fails loudly if the
@@ -844,6 +938,8 @@ def main() -> None:
         ("MSOP-8_3x3mm_P0.65mm_ADI-MS8.kicad_mod", build_msop8_ms8(), 8),
         (f"{BNC_FOOTPRINT.split(':')[1]}.kicad_mod", build_bnc_vbm511(), 5),
         ("MountingHole_3.7x4.9mm_SlotY.kicad_mod", build_mounting_slot(), 0),
+        ("MountingHole_3.7x4.9mm_SlotY_PlatedBond.kicad_mod", build_bond_slot(), 1),
+        (f"{HFBR_FP}.kicad_mod", build_hfbr_st(), 8),
     ]
     for filename, text, n_pads in parts:
         modname = filename[: -len(".kicad_mod")]

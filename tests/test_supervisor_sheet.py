@@ -12,7 +12,6 @@ are written when Step 5 is taken up.
 """
 import json
 import re
-from collections import defaultdict
 from pathlib import Path
 
 import pytest
@@ -332,75 +331,42 @@ def test_a_broken_gate_tap_reads_closed(graph):
     assert _resistor_value_ohms(pulls[0]) <= 100e3, (pulls[0], _resistor_value_ohms(pulls[0]))
 
 
-# ------------------------------------------- the isolated status link and the button (Task 10)
+# ------------------------------------ the status link (Task 10; fiber since Step 9o) and the button
 #
-# STATUS_TX_MCU (PA2, pad 13, USART2_TX on AF1) feeds one TI ISO7710DWR (SLLSER9E, Rev. E): box
-# side on +3V3/GND; host side on STATUS_VCC2_ISO/GND_ISO, powered from the USB-serial adapter's
-# VCC through the cable. Fix round 1 (ruling F-R20) protects the panel pins on the isolated side,
-# as R-L62 does at the BNCs: OUT -> STATUS_OUT_ISO -> 1k -> STATUS_TXD_ISO; the cable's VCC,
-# STATUS_VCC_ISO, reaches VCC2 through a series Schottky (BAT54) against a reversed cable; and a
-# bidirectional ESD array (TPD2E1B06) clamps STATUS_TXD_ISO and STATUS_VCC_ISO to GND_ISO, never
-# to GND or CHASSIS. STATUS_VCC_ISO, STATUS_TXD_ISO and GND_ISO leave through a shielded M8 3-pin
-# receptacle (Amphenol LTW M8S-03PMMR-SF8001) whose shell lands on CHASSIS, as the BNC shells do.
-# The button: TUBE_RESET_SW has 10k to +3V3, 100nF and the switch to GND, and reaches PB15
-# (pad 27, TUBE_RESET_N) through 1k (review 1, M-9).
+# STEP 9o PART A (the owner's decisions of 2026-12-14). STATUS_TX_MCU (PA2, pad 13, USART2_TX on
+# AF1) no longer feeds an ISO7710 and an M8: it feeds U55's sixth 74HCT04 unit, whose output
+# STAT_TX_ON drives Q202 (AO3400A, low side), which sinks U207's LED (HFBR-1414TZ, threaded ST)
+# from +5V through R215 (43R 1 % 1 W). R217 (100k) pulls STATUS_TX_MCU to +3V3 and R216 (100k)
+# pulls Q202's gate to GND. The sense is the point: a UART idles HIGH (mark), the inverter makes
+# that LOW, the switch is off and the LED dark -- so mark/idle is DARK, and a box that is off, in
+# reset (PA2 analog), or not yet configured shows the host an idle line, never a break.
+#
+# WHAT BECAME OF EACH TASK 10 CHECK THAT STOOD HERE:
+#   * the isolated side has no DC path to GND or CHASSIS, and the DC check's controls (a bleed
+#     resistor, a missing barrier) -> no isolated side exists; the fiber is the barrier. Its
+#     equivalent: every part on the status link's nets is a board part on the box's own rails,
+#     named one by one, so a part added there (a Y-cap to CHASSIS, a wire out) is a conscious
+#     change -- with that control;
+#   * the isolator is the only part across the barrier; the Y-capacitor control -> the same
+#     census, the same control;
+#   * the barrier sides are the data sheet's -> the transmitter's pins are the data sheet's;
+#   * the isolator is box-on-3V3, host-on-cable and defaults HIGH -> the transmitter idles DARK
+#     with PA2 floating (the default-HIGH property's successor), with a control that reverses the
+#     pull and is refused;
+#   * series R, a reverse guard and a clamp at the panel pins (ruling F-R20) -> REASON: there is no
+#     panel pin and no host-powered side; nothing to reverse and nothing to clamp. R215 is the
+#     only resistance the link needs, and its current window is checked in
+#     tests/test_fiber_links.py;
+#   * J12's shell on CHASSIS and its pads, and the pads-swapped control -> the transmitter's pins,
+#     with an anode/cathode swap refused (no shell: the ST port is plastic).
+# The button (TUBE_RESET_SW: 10k to +3V3, 100nF and the switch to GND, 1k to PB15) is unchanged.
 
-STATUS_ISO_NETS = {"STATUS_VCC_ISO", "STATUS_TXD_ISO", "GND_ISO"}         # J12's three contacts
-ISO_DOMAIN = STATUS_ISO_NETS | {"STATUS_VCC2_ISO", "STATUS_OUT_ISO"}      # all of the host side
-ISOLATOR_LIB = "wl-juicer:ISO7710DW"
+TX_LIB = "wl-juicer:HFBR-1414TZ"
+RX_LIB = "wl-juicer:HFBR-2412TZ"
+FET_LIB = "Transistor_FET:Q_NMOS_GSD"
+INV_LIB = "74xx:74HCT04"
 ESD_LIB = "wl-juicer:TPD2E1B06"
-SCHOTTKY_LIB = "Diode:BAT54C"          # Nexperia BAT54C,215; pins 1 A1, 2 A2, 3 common K (Table 2)
-# Each isolation barrier on the board, as the pin sets on either side of it. Within one side every
-# pin is treated as joined (ESD structures and the supply rails tie them); across the barrier
-# nothing conducts: TI SLLSER9E Sec.5.6 "Insulation Specifications", RIO > 10^12 ohm at 500 V, 25 C,
-# and CIO ~0.4 pF. The pin numbers are the DW-16 package's (Sec.4, "Pin Functions").
-BARRIERS = {ISOLATOR_LIB: (frozenset({"1", "3", "4", "7"}), frozenset({"9", "13", "14", "16"}))}
-# Parts that block DC between every pair of their pins. A feedthrough capacitor passes DC through
-# its centre conductor (pins 1 and 3) and blocks it only to its case (pin 2).
-DC_BLOCKING = {"Device:C", "Device:C_Small", "Device:C_Polarized", "Device:C_Polarized_Small"}
-DC_PARTIAL = {"Device:C_Feedthrough": (frozenset({"1", "3"}), frozenset({"2"}))}
-# Every net the isolated side must stay away from.
-NOT_ISOLATED = {"GND", "CHASSIS", "+3V3", "+5V", "+5V_ABD", "VBAT"}
-
-
-def dc_groups(graph, ref, barriers=BARRIERS):
-    """The pins of one part that DC can pass between, as a list of pin sets. A connector's
-    contacts are each their own conductor on the board; a capacitor joins nothing; an isolator
-    joins each side only; every other part -- resistor, switch, diode, TVS, transistor, IC -- is
-    taken to join all of its pins, which is the conservative reading for this test."""
-    lib = graph.lib_id[ref]
-    pins = list(graph.comp_pins[ref])
-    if lib in DC_BLOCKING:
-        return [{p} for p in pins]
-    if lib.split(":", 1)[0].startswith("Connector"):
-        return [{p} for p in pins]
-    split = barriers.get(lib) or DC_PARTIAL.get(lib)
-    if split:
-        groups = [set(side) & set(pins) for side in split]
-        rest = set(pins) - set().union(*split)
-        return [g for g in groups if g] + [{p} for p in rest]
-    return [set(pins)]
-
-
-def passive_reach(graph, seeds, barriers=BARRIERS, extra_parts=()):
-    """Every net a DC current could reach from `seeds`, through any part's DC-conducting pin
-    groups (dc_groups). Rails are NOT cuts here: reaching one is the finding. `extra_parts`
-    adds stand-in two-terminal resistors, (name, net_a, net_b), for the negative controls."""
-    edges = defaultdict(set)
-    for ref in graph.comp_pins:
-        for group in dc_groups(graph, ref, barriers):
-            nets = {graph.pin_net[(ref, p)] for p in group}
-            for n in nets:
-                edges[n] |= nets
-    for _name, a, b in extra_parts:
-        edges[a].add(b)
-        edges[b].add(a)
-    seen, todo = set(seeds), list(seeds)
-    while todo:
-        for n in edges[todo.pop()] - seen:
-            seen.add(n)
-            todo.append(n)
-    return seen
+STATUS_NETS = ("STATUS_TX_MCU", "STAT_TX_ON", "STAT_LED_K", "STAT_LED_A")
 
 
 def parts_on(graph, net):
@@ -411,194 +377,138 @@ def pin_nets(graph, ref):
     return {p: graph.pin_net[(ref, p)] for p in graph.comp_pins[ref]}
 
 
-def barrier_crossings(graph, pins_of=None):
-    """Every part with a pin in ISO_DOMAIN and a pin outside it, as {ref: nets}. A no-connect pin
-    is not in the graph, so it cannot count. `pins_of` overrides pin_nets for a mutant."""
-    pins_of = pins_of or {r: pin_nets(graph, r) for r in graph.comp_pins}
-    out = {}
-    for ref, nets in pins_of.items():
-        values = set(nets.values())
-        if values & ISO_DOMAIN and values - ISO_DOMAIN:
-            out[ref] = sorted(values)
+@pytest.fixture(scope="module")
+def status_tx(graph):
+    """The status transmitter: the HFBR-1414TZ whose cathode is on STAT_LED_K."""
+    refs = sorted(r for r, lib in graph.lib_id.items() if lib == TX_LIB
+                  and "STAT_LED_K" in pin_nets(graph, r).values())
+    assert len(refs) == 1, refs
+    return refs[0]
+
+
+def transmitter_pins_ok(nets, anode, cathode):
+    """HFBR-1414TZ (Broadcom AV02-0176EN, p.19): pins 2, 6 and 7 the LED's anode, 3 its cathode,
+    1, 4, 5 and 8 NC (so absent from the sheet graph)."""
+    return (nets.get("2") == nets.get("6") == nets.get("7") == anode
+            and nets.get("3") == cathode and not {"1", "4", "5", "8"} & set(nets))
+
+
+def status_idle_light(pins_of):
+    """What the LED does with PA2 floating, derived from the parts: the level STATUS_TX_MCU's
+    resistor pulls it to; through each inverter unit on the way; into a low-side N-FET's gate
+    (on when HIGH), which sinks the LED. 'dark' or 'lit'. `pins_of` is {ref: {pin: net}} with
+    each ref's lib in pins_of['__lib__']."""
+    lib = pins_of["__lib__"]
+    pulls = [r for r, nets in pins_of.items() if r != "__lib__" and lib[r] == "Device:R"
+             and "STATUS_TX_MCU" in nets.values()]
+    assert len(pulls) == 1, pulls
+    rail = (set(pins_of[pulls[0]].values()) - {"STATUS_TX_MCU"}).pop()
+    level = {"+3V3": True, "+5V": True, "GND": False}[rail]
+    inv = [r for r in pins_of if r != "__lib__" and lib[r] == INV_LIB
+           and "STATUS_TX_MCU" in pins_of[r].values()]
+    assert len(inv) == 1, inv
+    gate = "STAT_TX_ON"
+    level = not level                                   # one inverting unit
+    fets = [r for r in pins_of if r != "__lib__" and lib[r] == FET_LIB
+            and pins_of[r].get("1") == gate]
+    assert len(fets) == 1, fets
+    f = pins_of[fets[0]]
+    assert f["2"] == "GND" and f["3"] == "STAT_LED_K", f      # low side, sinking the cathode
+    return "lit" if level else "dark"
+
+
+def _pins_of(graph):
+    out = {r: pin_nets(graph, r) for r in graph.comp_pins}
+    out["__lib__"] = dict(graph.lib_id)
     return out
 
 
-def connector_pins_ok(nets):
-    """J12, pad by pad. Amphenol LTW M8S-XXPMMR-SF8001 Rev C: the "Pin Assignments Front View"
-    numbers the 3P insert 3 upper-left, 1 upper-right, 4 bottom; the mounted front view (zone E),
-    the back view (zone E7), the section view (zone C5) and the 4P PCB layout show that insert
-    turned 180 deg on the board, its narrow (upper) contacts bending down on the far row. So pad 2,
-    the lone far hole, is contact 4; seen from the face with the board below, pad 1 (KiCad -y)
-    is contact 1 and pad 3 contact 3 (Task 10 review 1, "The M8 pin mapping ... settled"). The
-    cordset M8S-03BFFM-SL7Dxx Rev F colours them 1 brown, 3 blue, 4 black."""
-    return (nets.get("1") == "STATUS_VCC_ISO" and nets.get("2") == "STATUS_TXD_ISO"
-            and nets.get("3") == "GND_ISO" and nets.get("SH") == "CHASSIS")
+def test_the_status_transmitter_idles_dark_with_pa2_floating(graph, status_tx):
+    """The default-HIGH property's successor. PA2 is analog at reset and in the loader until it
+    configures USART2 (AN2606 Rev 71 Table 106), so R217 decides: +3V3 is a 74HCT04 HIGH (VIH
+    2.0 V; 1 uA input leakage across 100k is 0.1 V), the inverter puts Q202's gate LOW, and the
+    LED is dark -- a UART's mark. A host's receiver sees an idle line, never a break."""
+    pins_of = _pins_of(graph)
+    assert status_idle_light(pins_of) == "dark"
+    pull = [r for r in parts_on(graph, "STATUS_TX_MCU") if graph.lib_id[r] == "Device:R"]
+    assert len(pull) == 1 and _resistor_value_ohms(pull[0]) <= 100e3, pull
+    # and Q202's gate has its own pull-down, so an unpowered or unseated inverter leaves it off
+    gpd = [r for r in parts_on(graph, "STAT_TX_ON") if graph.lib_id[r] == "Device:R"]
+    assert len(gpd) == 1 and set(pin_nets(graph, gpd[0]).values()) == {"STAT_TX_ON", "GND"}, gpd
+    assert _resistor_value_ohms(gpd[0]) <= 100e3, gpd
 
 
-@pytest.fixture(scope="module")
-def isolator(graph):
-    refs = sorted(r for r, lib in graph.lib_id.items() if lib == ISOLATOR_LIB)
-    assert len(refs) == 1, refs
-    return refs[0]
+def test_the_idle_check_refuses_a_pull_down_on_pa2(graph):
+    """NEGATIVE CONTROL: R217 moved to GND makes a floating PA2 a SPACE -- the LED lit, a host
+    reading a break while the box is in reset. It must read 'lit', and so fail the test above."""
+    pins_of = _pins_of(graph)
+    pull = next(r for r in parts_on(graph, "STATUS_TX_MCU") if graph.lib_id[r] == "Device:R")
+    pins_of[pull] = {p: ("GND" if n == "+3V3" else n) for p, n in pins_of[pull].items()}
+    assert status_idle_light(pins_of) == "lit"
 
 
-@pytest.fixture(scope="module")
-def status_conn(graph):
-    refs = sorted({r for net in STATUS_ISO_NETS for r in parts_on(graph, net)
-                   if graph.lib_id[r].split(":", 1)[0].startswith("Connector")})
-    assert len(refs) == 1, refs
-    return refs[0]
+def status_census(graph, mcu_lib, extra=()):
+    """{net: sorted part kinds} for the status link, plus `extra` stand-ins ((net, lib), ...),
+    and whether it is the expected census."""
+    kinds = {n: sorted(graph.lib_id[r] for r in parts_on(graph, n)) for n in STATUS_NETS}
+    for net, lib in extra:
+        kinds[net] = sorted(kinds[net] + [lib])
+    want = {
+        "STATUS_TX_MCU": sorted([mcu_lib, "Device:R", INV_LIB]),
+        "STAT_TX_ON": sorted([INV_LIB, "Device:R", FET_LIB]),
+        "STAT_LED_K": sorted([TX_LIB, FET_LIB]),
+        "STAT_LED_A": sorted([TX_LIB, "Device:R"]),
+    }
+    return kinds, kinds == want
 
 
-def test_the_isolated_side_has_no_dc_path_to_gnd_or_chassis(graph):
-    """The box floats (parent spec Sec.7.2). The host's adapter ground is the task computer's,
-    often mains earth, so any DC path from GND_ISO to the box's 0 V or to CHASSIS would tie the
-    floating box to earth -- the loop that hid the BNC defect. GND reaches CHASSIS only through
-    R13's 1M; nothing on the isolated side may add a second path, or reach either. The walk
-    crosses the fix-round-1 protection parts (series R, Schottky, ESD array), joining all of
-    each part's pins, and still stops at the barrier."""
-    assert ISO_DOMAIN <= set(graph.net_pins), sorted(ISO_DOMAIN - set(graph.net_pins))
-    reach = passive_reach(graph, ISO_DOMAIN)
-    assert not reach & NOT_ISOLATED, sorted(reach & NOT_ISOLATED)
-    assert reach == ISO_DOMAIN, sorted(reach)
-    # and GND_ISO on its own, by name: DC-isolated from GND and from CHASSIS (Step 9f's rule
-    # that GND meets CHASSIS only through R13 holds with the computer's ground attached)
-    assert not passive_reach(graph, {"GND_ISO"}) & {"GND", "CHASSIS"}
+def test_the_status_link_is_exactly_its_board_parts(graph, mcu, status_tx):
+    """The census that replaces the barrier tests: every part on each status-link net, by kind.
+    A Y-capacitor to CHASSIS, a wire out, or a second listener is a change to this list."""
+    kinds, ok = status_census(graph, graph.lib_id[mcu])
+    assert ok, kinds
+    r_led = next(r for r in parts_on(graph, "STAT_LED_A") if graph.lib_id[r] == "Device:R")
+    assert set(pin_nets(graph, r_led).values()) == {"+5V", "STAT_LED_A"}
 
 
-def test_the_dc_isolation_check_sees_a_bleed_resistor_and_a_missing_barrier(graph):
-    """NEGATIVE CONTROLS. A 1M from GND_ISO to CHASSIS (the shield 'helpfully' grounded) must
-    reach CHASSIS and, through R13, GND. And with the isolator's barrier not declared, the walk
-    must cross it to +3V3 and GND: the isolation is the barrier's, and nothing else's."""
-    reach = passive_reach(graph, ISO_DOMAIN, extra_parts=[("R_BLEED", "GND_ISO", "CHASSIS")])
-    assert {"CHASSIS", "GND"} <= reach, sorted(reach)
-    reach = passive_reach(graph, ISO_DOMAIN, barriers={})
-    assert {"+3V3", "GND"} <= reach, sorted(reach)
+@pytest.mark.parametrize("extra", [("STAT_LED_K", "Device:C"),
+                                   ("STAT_LED_A", "Connector_Generic:Conn_01x02"),
+                                   ("STATUS_TX_MCU", "74xx:74HC14")],
+                         ids=["Y-cap on the cathode", "a wire out", "a second listener"])
+def test_the_census_sees_an_added_part(graph, mcu, extra):
+    """NEGATIVE CONTROLS: each stand-in on a status net must fail the census."""
+    _kinds, ok = status_census(graph, graph.lib_id[mcu], extra=[extra])
+    assert not ok
 
 
-def test_the_isolator_is_the_only_part_that_crosses_the_barrier(graph, isolator, status_conn):
-    """Every part with a pin on the host side has all its pins on the host side, except the
-    isolator (whose side 1 is the box) and J12 (whose shell is CHASSIS). This is the DC test's
-    blind spot closed (review 1, M-5b): a capacitor joins nothing in passive_reach, so a Y-cap
-    from STATUS_VCC2_ISO or GND_ISO to GND -- an AC path from the computer's earth into the
-    box's 0 V -- passed every other test. Adding one must be a conscious change to this test."""
-    crossing = barrier_crossings(graph)
-    assert set(crossing) == {isolator, status_conn}, crossing
-    assert set(pin_nets(graph, status_conn).values()) - ISO_DOMAIN == {"CHASSIS"}
-
-
-def test_the_crossing_check_rejects_a_y_capacitor(graph, isolator, status_conn):
-    """NEGATIVE CONTROL: the board's parts plus a 1nF from GND_ISO to GND, and plus one from
-    STATUS_VCC2_ISO to CHASSIS; each must be named as a crossing."""
-    for a, b in (("GND_ISO", "GND"), ("STATUS_VCC2_ISO", "CHASSIS")):
-        pins_of = {r: pin_nets(graph, r) for r in graph.comp_pins}
-        pins_of["C_Y_MUTANT"] = {"1": a, "2": b}
-        assert "C_Y_MUTANT" in barrier_crossings(graph, pins_of)
-
-
-def test_the_barrier_sides_are_the_datasheets(graph, isolator):
-    """BARRIERS names pins by number; the symbol names them, and both must agree with TI
-    SLLSER9E Sec.4 'Pin Functions', DW column: VCC1 3, GND1 1 and 7, IN 4; VCC2 14, GND2 9 and 16,
-    OUT 13; every other pin NC."""
-    lib, sym = ISOLATOR_LIB.split(":")
+def test_the_transmitter_symbol_names_its_pins_as_the_data_sheet(graph):
+    """AV02-0176EN p.19: 2, 6, 7 ANODE; 3 CATHODE; 1, 4, 5, 8 NC."""
+    lib, sym = TX_LIB.split(":")
     names = {n: p.name for n, p in unit_pins(extract_symbol(lib, sym), sym, 1).items()}
-    side1, side2 = BARRIERS[ISOLATOR_LIB]
-    assert {names[p] for p in side1} == {"VCC1", "GND1", "IN"}
-    assert {names[p] for p in side2} == {"VCC2", "GND2", "OUT"}
-    assert {n for n, name in names.items() if name == "NC"} == \
-        {str(i) for i in range(1, 17)} - side1 - side2
+    assert {n for n, name in names.items() if name == "ANODE"} == {"2", "6", "7"}
+    assert {n for n, name in names.items() if name == "CATHODE"} == {"3"}
+    assert {n for n, name in names.items() if name == "NC"} == {"1", "4", "5", "8"}
 
 
-def test_the_isolator_is_box_on_3v3_host_on_the_cable_and_defaults_high(graph, isolator):
-    """Box side on +3V3/GND with STATUS_TX_MCU in; host side on STATUS_VCC2_ISO/GND_ISO with
-    STATUS_OUT_ISO out. The part is the default-HIGH ISO7710, never the F suffix:
-    SLLSER9E Table 7-2, 'When VCC1 is unpowered, a channel output assumes the logic state based
-    on the selected default option. Default is High for ISO7710 and Low for ISO7710F', and 'When
-    IN is open ... Default is High for ISO7710'. HIGH is a UART's idle, so a box that is off, in
-    reset (PA2 analog), or not yet configured shows the host an idle line, never a break."""
-    nets = pin_nets(graph, isolator)
-    assert nets["3"] == "+3V3" and {nets["1"], nets["7"]} == {"GND"}
-    assert nets["4"] == "STATUS_TX_MCU" and nets["13"] == "STATUS_OUT_ISO"
-    assert nets["14"] == "STATUS_VCC2_ISO" and {nets["9"], nets["16"]} == {"GND_ISO"}
-    block = next(b for path in sorted(SHEETS.glob("*.kicad_sch"))
-                 for b in _symbol_blocks(path.read_text())
-                 if f'(property "Reference" "{isolator}"' in b)
-    value = re.search(r'\(property "Value" "([^"]+)"', block).group(1)
-    assert value == "ISO7710DWR", value
-    assert graph.pin_type[(isolator, "4")] == "input" and graph.pin_type[(isolator, "13")] == "output"
-    # the host side's decoupling (SLLSER9E Table 8-1 asks 0.1 uF), after the Schottky; the box
-    # side's sits on +3V3/GND, which is every decoupling cap on the board, so only the host
-    # side's can be told apart by its nets. It is 1 uF rated >= 10 V (re-review 1, N-2): a strike
-    # on a bare pin with the cable off charges it through the Schottky until the array's VCC
-    # channel breaks down at 7-9.5 V (SLVSC77D Sec.6.5), above VCC2's 6 V absolute maximum
-    # (SLLSER9E Sec.5.1); 8 kV on 150 pF is 1.2 uC, which raises 1 uF by <= 1.2 V.
-    host = [r for r, lib in graph.lib_id.items() if lib == "Device:C"
-            and set(pin_nets(graph, r).values()) == {"STATUS_VCC2_ISO", "GND_ISO"}]
-    assert len(host) == 1, host
-    value = _value(host[0])
-    m = re.match(r"(\d+(?:\.\d+)?)([pnu])F\b", value)
-    assert m and float(m.group(1)) * {"p": 1e-12, "n": 1e-9, "u": 1e-6}[m.group(2)] >= 1e-6, value
-    rated = re.search(r"(\d+(?:\.\d+)?)V\b", value)
-    assert rated and float(rated.group(1)) >= 10, f"{host[0]} = {value!r}: no rating >= 10 V"
+def test_the_status_transmitter_pins_are_the_data_sheets(graph, status_tx):
+    assert transmitter_pins_ok(pin_nets(graph, status_tx), "STAT_LED_A", "STAT_LED_K")
 
 
-def test_the_panel_pins_have_series_resistance_a_reverse_guard_and_a_clamp(graph, isolator,
-                                                                            status_conn):
-    """Ruling F-R20 (review 1, I-1), so that parent Sec.7.5's "series resistance and clamps at
-    every panel pin (IO-001)" is true of J12 too:
-      - 470R-1k from the isolator's OUT to the TXD contact, and nothing else on either net but the
-        clamp and the contact;
-      - a common-cathode Schottky pair, BAT54C (re-review 1, N-3): anode 1 on the cable's VCC,
-        anode 2 on GND_ISO, the common cathode on VCC2. Diode 1 blocks a reversed cable (VCC2 at
-        -3.3 or -5 V against GND2, absolute minimum -0.5 V, SLLSER9E Sec.5.1); diode 2 clamps
-        VCC2 at a Schottky's drop at uA, ~-0.1 to -0.2 V, instead of leaving it to the
-        isolator's undocumented internal junction;
-      - one bidirectional ESD array, TI TPD2E1B06 (SLVSC77D), wired as its Routing Option 1
-        (Figure 13: pins 1 and 4 to ground, lines on 2 and 5), across TXD and VCC to GND_ISO --
-        never to GND or CHASSIS (the crossing test above holds that)."""
-    series = [r for r, lib in graph.lib_id.items() if lib == "Device:R"
-              and set(pin_nets(graph, r).values()) == {"STATUS_OUT_ISO", "STATUS_TXD_ISO"}]
-    assert len(series) == 1 and 470 <= _resistor_value_ohms(series[0]) <= 1000, series
-    assert parts_on(graph, "STATUS_OUT_ISO") == sorted([isolator, series[0]])
-    diodes = [r for r, lib in graph.lib_id.items() if lib == SCHOTTKY_LIB
-              and ISO_DOMAIN & set(pin_nets(graph, r).values())]
-    assert len(diodes) == 1, diodes
-    assert pin_nets(graph, diodes[0]) == {"1": "STATUS_VCC_ISO", "2": "GND_ISO",
-                                          "3": "STATUS_VCC2_ISO"}
+def test_the_pin_check_rejects_anode_and_cathode_swapped(graph, status_tx):
+    """NEGATIVE CONTROL (the M8 pads-swapped control's successor): a reversed LED, dark always --
+    the status line silent, the host's 2500 ms rule the only sign -- must fail the pin check."""
+    nets = {p: ("STAT_LED_K" if n == "STAT_LED_A" else "STAT_LED_A") for p, n in
+            pin_nets(graph, status_tx).items()}
+    assert not transmitter_pins_ok(nets, "STAT_LED_A", "STAT_LED_K")
+
+
+def test_the_esd_arrays_are_the_panel_and_encoder_leads_only(graph):
+    """Three TPD2E1B06 arrays: J13's PRIME and PURGE leads (Task 12 fix round 1) and J6's encoder
+    leads (D201, D202; Step 9n fix round 1). Until Step 9o a fourth (D11) sat on J12's isolated
+    side; with the fiber there is no copper there to clamp."""
     arrays = [r for r, lib in graph.lib_id.items() if lib == ESD_LIB]
-    esd = [r for r in arrays if ISO_DOMAIN & set(pin_nets(graph, r).values())]
-    assert len(esd) == 1, esd
-    # The others -- on J13's PRIME and PURGE leads (Task 12 fix round 1) and on J6's encoder leads
-    # (D201, D202; Step 9n fix round 1) -- are all on the box's side: one array, and one only, on
-    # the isolated domain.
-    assert len(arrays) == 4, arrays
-    assert all(not ISO_DOMAIN & set(pin_nets(graph, r).values()) for r in arrays if r != esd[0])
-    nets = pin_nets(graph, esd[0])
-    assert nets["1"] == nets["4"] == "GND_ISO", nets
-    assert {nets["2"], nets["5"]} == {"STATUS_TXD_ISO", "STATUS_VCC_ISO"}, nets
-    assert set(nets) == {"1", "2", "4", "5"}, nets          # 3 and 6 NC (Sec.5 Pin Functions)
-    assert parts_on(graph, "STATUS_TXD_ISO") == sorted([series[0], esd[0], status_conn])
-    assert parts_on(graph, "STATUS_VCC_ISO") == sorted([diodes[0], esd[0], status_conn])
-
-
-def test_the_status_connector_shell_is_on_chassis_and_its_pads_are_the_drawings(graph, status_conn):
-    """The M8 receptacle's metal shell and nut bond the cable's braid to the enclosure at the
-    point of entry, as each BNC shell does (gen_juicer_interface.py, J1/J2 'Ext' -> CHASSIS). Its
-    three contacts carry the isolated nets only, pad by pad (connector_pins_ok's docstring has
-    the drawing views)."""
-    nets = pin_nets(graph, status_conn)
-    assert graph.lib_id[status_conn] == "Connector_Generic_Shielded:Conn_01x03_Shielded"
-    assert nets["SH"] == "CHASSIS"
-    assert nets["1"] == "STATUS_VCC_ISO" and nets["2"] == "STATUS_TXD_ISO" and nets["3"] == "GND_ISO"
-    assert connector_pins_ok(nets)
-
-
-def test_the_pad_check_rejects_pads_1_and_3_swapped(graph, status_conn):
-    """NEGATIVE CONTROL (review 1, mutant M9): J12 with pads 1 and 3 swapped -- the reversed
-    supply the Schottky guards against -- must fail the pad check."""
-    nets = dict(pin_nets(graph, status_conn))
-    nets["1"], nets["3"] = nets["3"], nets["1"]
-    assert not connector_pins_ok(nets)
+    assert len(arrays) == 3, arrays
+    assert not any(set(pin_nets(graph, r).values()) & set(STATUS_NETS) for r in arrays)
 
 
 def test_the_status_tx_is_on_usart2_pa2_a_boot_loader_pad_and_only_reports(graph, mcu):

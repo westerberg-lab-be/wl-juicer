@@ -94,6 +94,59 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 
 ### 2.2 Outbound — the witness line, to `wl-sync` `J5B`
 
+> **Step 9o Part A (2026-12-14): the witness leaves on a fiber.** The owner's decisions are
+> recorded in `hardware/juicer/design-review.md`, "Owner's answers since the sign-off".
+>
+> - **Unchanged:** the line's states, widths, `T_fault`, `min_dose` and the configuration frame
+>   in this section.
+> - **What carries them:** an HFBR-1414TZ (`U206`) that is **lit for LOW** (armed, healthy, idle)
+>   and **dark for HIGH**. It is switched by `Q201` from `U205`'s inversion of `WITNESS_OUT`.
+>   Dark is also what a powered-off box, a cut fiber or an empty port shows, so each of these
+>   still reads as a fault.
+> - **What no longer applies:** "How the LOW is made", `U9`, `NT2`, `J5`, the braid, and the
+>   10–47 kΩ / 10–18 kΩ pull-up ranges below.
+> - **The far end's pull-up** is now set by the receiver's guaranteed 250 µA dark leakage
+>   (typically 5 µA): ≤ 3.94 kΩ to 3.3 V, or ≤ 10.4 kΩ to 5 V for an input with V_IH 2.0 V
+>   (`docs/fiber-interface-draft.md` §2.2).
+> - **Ready, and queue empty (fix round 2; re-review 1, I-7; ruling R-L95).** The lit interval
+>   between queued doses is the inhibit (33.5–34.5 steps) plus the next dose's onset: up to a step
+>   to the first commanded edge and up to a step to the first quadrature transition. That is **at
+>   most 54.1 ms** with a rotor in step. A rotor that does not start keeps the line lit until it is
+>   forced dark at v = 96: **at most 194.8 ms** (`fiber_links.longest_lit_gap_*`).
+>   - **Ready = lit > 60 ms** (4.9 ms margin after a reader's 1 ms timestamps). It can show during
+>     a stalled start, with doses owed, so it **never zeroes a reader's outstanding count**.
+>   - **Queue empty (resync) = lit > 350 ms since the later of the end of the last dark and the
+>     last request sent** (fix round 3, re-review 2, I-8, for the timer's start; **350 ms since fix
+>     round 5, I-9, ruling R-L99; 200 ms until then**). A request into a lit, idle box goes dark
+>     within 3.3 ms in step, or 144.0 ms stalled, counted from the request. But a re-arm with doses
+>     held is lit from the configuration frame's terminator, **243.7–319.7 ms** before a stalled
+>     first dose goes dark, so the longest lit interval with a dose owed, counted from the later
+>     event, is **319.7 ms**, and 350 ms keeps 30.3 ms over it. 200 ms would have written off three
+>     held doses there. Counted from the last dark alone, a request just before the mark could be
+>     written off. `ARM_LIT` (200 ms: the witness record reads "armed" once the lit run from a
+>     frame's terminator passes it; wl-xcon's F5, `fiber_links.ARM_LIT`) is a different rule and is
+>     unchanged.
+>   - **The reader's rules** (`docs/fiber-interface-draft.md` §9; ruling R-L99). It counts requests
+>     sent less doses witnessed (§3.1), never zeroes or lowers the count on "ready", and keeps
+>     sending only while the count is under 15. **Rule 3: it sends nothing while the witness has been
+>     dark for `T_fault` or longer, timed across lit pulses of 35 ms or less** (so a frame's fields do
+>     not restart it). **Rule 4: it resyncs only on the 350 ms rule**, and then: with the count no
+>     higher than the lowest it has been since the end of the last dark that was not a dose and is at
+>     least `min_dose` long (a fault, a disarm, a bridged run, the record's first dark), it zeroes the
+>     count and logs the difference as **"unwitnessed: delivered or not"**, never as doses and never
+>     as "lost"; **otherwise the witness has lost doses silently, and it stops sending until the
+>     session is reset.** §12's "longest lit gap" row measures the bounds.
+>   - **A dose fault does not hold the queue** (fix round 5, C-1; ruling R-L99). `ARM` has no stall
+>     term (`ARM = RUN_PERMIT · PARK_N · ARM_SW`, `RUN_PERMIT` from `PRIME`, `PURGE` and POR alone),
+>     so after a stall the status line keeps **`armed=1`**, `ovf` never rises, and every queued and
+>     every new request still starts, one per about 347 ms, stepped into the jam or delivered
+>     unwitnessed, with the witness dark throughout, **until `PRIME`** clears the latch. Disarm,
+>     `PRIME` and `PURGE` do hold the queue. A **hardware stall hold** (`STALL_N` in the ARM gate) is
+>     **proposed, intended and pending design** (design-review BL-45, for the owner's welfare review);
+>     it is not on this board.
+> - **Contract:** `docs/fiber-interface-draft.md` (DRAFT). **Parts:** `hardware/part-selection.md`
+>   §19.
+
 `wl-sync` has exactly one spare front-panel BNC port. `hardware/gen/bnc_dual.py`'s
 `spare_port` docstring names it: *"The FRONT spare is J5B, the second port of
 taskpc-digital's own reward-remote body."* It is physically on the reward connector body,
@@ -845,6 +898,41 @@ truthful about timing rather than about intent.
 
 ### 4.1 Input
 
+> **Step 9o Part A (2026-12-14): the input is a fiber receiver.** The drawing and the
+> optocoupler argument below are kept as the record.
+>
+> - **The chain is now** `U204` HFBR-2412TZ (pin 6 DATA, open collector) → `REWARD_IN_RAW`,
+>   pulled up by `R19` (**2.2 kΩ 1 %** to +5V, was 100 kΩ) → **`R218` 10 kΩ 1 % → `REWARD_IN_FILT`,
+>   `C214` 10 nF C0G to GND** (fix round 1) → `U205` unit 1 (**74HC14**, was `U7`'s HCT14) →
+>   `REWARD_IN`.
+> - **The lit-width filter (fix round 1, review I-2; ruling R-L94).** A lit interval shorter than
+>   **54.9 µs at every corner** (about 85 µs typically), when **isolated**, never reaches `U205`, and so never reaches
+>   `U16`'s monostable, which counts any input over about 10 µs. A **1 ms command** passes at every
+>   corner **within 238 µs**; the input releases within 0.21 ms. The added delay (55–238 µs) is
+>   inside the witness's ±1 ms budget. It is not a POR hold: it filters at every moment, not only
+>   at power-up. Timed model: `fiber_links.lit_pulse_reaches_schmitt`. It does not reject a train
+>   of short pulses (chatter in the receiver's unspecified band) lit more than about half the
+>   time, which walks `C214` down; the cap, the unplug-first rule and the link budget guard
+>   against sustained light at the threshold (re-review 1, m-1).
+> - **Lit pulls DATA LOW, so `REWARD_IN` goes HIGH: lit is a command.** Dark, a cut fiber or an
+>   unpowered sender is no command.
+> - **Thresholds.** Dark gives ≥ 4.23 V against VT+ max 3.15 V. Lit gives ≤ 0.5 V against VT− min
+>   0.9 V; the receiver sinks ≤ 2.4 mA.
+> - **Supply.** The receiver's VCC is +5V. U1's divider changed (12.4k/4.02k, 0.1 %) so that +5V
+>   stays inside the receiver's 4.75–5.25 V: it is now 4.788–5.184 V.
+> - **Retired:** `J4`, `FB1`, `R17`, `R18`, `D4`, `TVS1`, `NT1`, `U6`.
+> - **What the fiber adds.**
+>   - **Ambient light.** The receiver is guaranteed dark (DATA HIGH) only below **0.1 µW
+>     (−40 dBm)**, and guaranteed lit only above 4 µW (−24 dBm). Between, its output is not
+>     specified. Light of milliseconds into an open port can be a command. The reward port wears a
+>     metal cap (L-com DSTCP-RSTADPTN) whenever it is empty; design-review BL-40.
+>   - The receiver's power-up behaviour is unpublished: a §12 row.
+>   - **The ≥ 5 ms command gap (§3.1) rested on `U6`'s ~2 ms turn-off** into 100 kΩ (its turn-on
+>     was about 2 µs). The receiver turns off in about 0.1 µs and the filter releases within
+>     0.21 ms, so the reason is gone. The figure is **kept** all the same (the controller's
+>     ruling R-L95): no peer needs less, and it costs nothing.
+> - **Arithmetic:** `hardware/gen/fiber_links.py`.
+
 ```
   CABLE SIDE: CHASSIS-referenced, never +5 V or GND              ║  INTERNAL SIDE: GND
                                                                  ║
@@ -980,7 +1068,9 @@ plus the 34-step gap, 55.7 ms). Its limit is `T_fault`, which the firmware holds
 `WLJ_MAX_T_FAULT_MS` = 1400 ms so that it stays inside the configuration frame's 1450 ms lead and
 tail (§2.2.1): at four revolutions, 4 × period + 200 ms ≤ 1400 ms, so the revolution may not exceed
 300 ms. A 10 MHz box would have to be limited to three. The decoder's constants and the published
-note would change with it.
+note would change with it. **Until a revision of `docs/fiber-interface-draft.md` and a firmware version
+that identifies the crystal both exist, every juicer runs at 675 Hz** (ruling R-L100; the draft's §6):
+a 10 MHz box is not fitted.
 
 Discrete 74HC logic, matching the house style (`wl-sync` uses 74HCT123/32/14 for its own
 reward path). Auditable, no firmware, deterministic timing.
@@ -2544,7 +2634,7 @@ against real hardware — but it means the table is checked rather than asserted
 | **A park whose index crossing never arrives** (cable out) | the 255-step stall trip clears the park and latches a stall: at most 255 steps (378 ms) more priming, and the fault is reported rather than the head running dry |
 | **`PURGE` released anywhere on the circle** | the park runs the head **backwards**, in the purge's own direction, and `DIR` returns forward only when the park ends. Round 2 ran it forward — up to 200 uncounted steps, 50 µL, into the line the operator had just emptied. **And it does not come to rest on the index** (Task 9d Step 8g): the translator finishes the park's last step backwards, so the rotor rests in the window at one rest offset in four and otherwise one to three counts behind it, and, since Task 9d Step 8g, **the stall latches at the park's own last step** there, so the next dose is refused unless a `PRIME` comes first — which, by procedure, it always does, and which clears the stall (operational consequence 3). A dose that creeps in late from there was certified one revolution short until Step 8g, and is refused. **Where it ends in the window, `PRIME` before the next dose is still the certify-direction rule at sub-count size** (NB placement review 1, I2): with `Z`'s lower edge inside the window's count the park can end in that gap, and a creep of a fraction of a count forward into `Z` was certified on every board before GL; GL refuses it, and the `PRIME` removes it too (§6.1's residual, the `PURGE` route; consequence 3). **And since NB (Task 9d Step 8g, ruling R-L43), a `PURGE` whose hold carried the rotor back through the index window usually does not park at all**: it ends with the stall latched and the head where the button was let go — holds 66 / 72 / 78 % and taps 0 / 25 / 75 % of runs at rotor lags of 0 / ¼ / ½ step (consequence 1; since Step 9n fix round 1's input filter, 66 / 69 / 75 % and 0 / 13 / 63 % before it). These are one phase's counts, at zero skew: a crossing on a clock edge goes either way on a board, and both ways are safe. The same `PRIME` recovers it |
 | **`PRIME` *tapped* after a dose that faulted** | recovers the box, at any tap length and any delay after the fault. Pressing either button zeroes the watchdog, so the stale HIGH line drops as the button goes down and the park that follows has its full 255-step allowance. Round 2 could strand the box here — a short tap tripped the stall a few steps into the park, aborted it off the index, and left a state in which no dose could complete, which made round 2's own stated mitigation ("the next completed dose clears it") impossible |
-| **A dose after a dose that faulted** | cannot be certified until a `PRIME` parks the head: a fault leaves the index-edge latch clear, so `HOMED` reads LOW. Deliberate, fail-safe, and the same one-`PRIME` recovery as every other fault state |
+| **A dose after a dose that faulted** | cannot be certified until a `PRIME` parks the head: a fault leaves the index-edge latch clear, so `HOMED` reads LOW. Deliberate, fail-safe, and the same one-`PRIME` recovery as every other fault state. **But it still starts** (Step 9o fix round 5, C-1; ruling R-L99): a dose fault does not hold the queue. `ARM` has no stall term, `armed=1` stays, and every later dose runs, uncertified, until `PRIME`. The hardware stall hold that would stop them is proposed, not built (design-review BL-45) |
 | Supervisor hung, wrong, or hostile | it has no pin on any net in this chain, and cannot produce, lengthen or shorten the pulse by any means |
 
 **What this still does not certify, stated rather than left to be discovered.** Not volume.
@@ -2994,6 +3084,55 @@ the cables and the fluid.
 
 ### 7.2 Scheme
 
+> **Step 9o Part B (2026-12-16): the CHASSIS bond and the insulated mount are built** (design-review BL-39
+> closed; `hardware/juicer/floorplan.md` §1.2).
+>
+> - **The bond is a clamped plated hole.** `H5` is a plated slot on `CHASSIS` with a bare 7.1 × 8.3 mm pad
+>   on both outer layers. Its washer and screw clamp it from above and its aluminium standoff (Keystone
+>   24431, Iridite) from below, through the plate (bare or Class 3 chromate) and its thread-forming screws
+>   to the box's posts. `R13`/`C22` stand beside it.
+> - **The single point holds.** `CHASSIS` reaches `R13`, `C22` and `H5` only. `H1`–`H4` and `H6` stay
+>   unplated with no net. A rule area round `H5` bars vias and pour on every layer, and the design rules
+>   bar any other net's track there. So `GND` meets the box only through 1 MΩ ∥ 10 nF.
+> - **The insulated mount** is four Keystone 25534 nylon 6/6 standoffs (M4 × 20, UL94V-2) under the box's
+>   floor, an M4 × 10 from each end. The bond joins `CHASSIS` to the box; the mount keeps the box off the
+>   booth. §12 checks both.
+> - **The ports carry no conductor** (Broadcom's plastic ST port), and their nuts clamp the wall only.
+
+> **Step 9o Part A (2026-12-14): no conductor leaves the box on a signal link.**
+>
+> - **What is removed.** The two coaxes, their 360° entries, the M8 status cable, its braid rule,
+>   the ISO7710 and `GND_ISO` all come off. So do this section's isolation boundary through
+>   `U6`/`U9`, its net ties, and the ≤ 5 mm tie-track rule.
+> - **What replaces them.** Three glass fibers through threaded ST ports (the "T" option) with
+>   the standard plastic port: no conductor.
+> - **Kept:**
+>   - `R13`/`C22` (1 MΩ ∥ 10 nF), the single point between `GND` and `CHASSIS`;
+>   - the four battery-entry feedthroughs `FL1`–`FL4`;
+>   - the stainless outlet union, bonded to the enclosure;
+>   - the booth-wall union in case A;
+>   - the motor bond.
+> - **New: the box's mount is insulated** (owner, 2026-12-14). It stands on nylon standoffs or a
+>   plastic bracket.
+> - **The install check (fix round 1, review I-5).** The filled juice line joins the enclosure,
+>   through its bonded union, to the booth's bonded wall union: a few MΩ (§8.1). So the check is
+>   made **with the line dry or the box's union disconnected, and no animal present**:
+>   - **test voltage:** a DMM's resistance range, or an insulation tester at 50–100 V; never 500 V
+>     or more, which would run along any wet line to the spout;
+>   - **pass:** over range on the DMM's highest range (≥ 40 MΩ; most DMMs stop at 40–60 MΩ), or
+>     > 100 MΩ on the insulation tester (re-review 1, m-2);
+>   - **control:** with the line filled, the same meter shows the column's few MΩ.
+>   Only then is the box the floating, single-reference object this section describes.
+> - **Required: a conductor from `CHASSIS` to the enclosure** (design-review BL-39). The BNC shells
+>   were its only one. `H1`–`H6` are unplated with no net, so `R13`/`C22` would otherwise bond
+>   `GND` to a net that reaches the enclosure only through the feedthroughs' capacitance. Part B
+>   fits a plated, bonded mounting hole on `CHASSIS` through its standoff and the plate, or a lug
+>   from a `CHASSIS` pad to a wall screw.
+> - **New: light.** The witness transmitter is lit while the box is armed and idle. At 820 nm,
+>   near-infrared, a directly viewed open fiber end can look faintly red. With the box outside the
+>   booth (case A) and every fiber terminated in its receiver, no light enters the booth. **An
+>   unplugged fiber end must be capped**, as this section's no-panel-light rule requires.
+
 - **Die-cast aluminium enclosure is the shield.** Both coax shields bonded **360° at the
   point of entry**, so enclosure + braid + `wl-sync` chassis is one continuous shield. Both
   coaxes run the same route, keeping the loop between them small. *(Step 9n Part 2, 2026-12-13: the box
@@ -3413,6 +3552,34 @@ checklist (§11.3): watch the line while priming, and check both buttons when th
 
 ### 7.4 Battery and runtime
 
+> **Step 9o Part A (2026-12-14): the fiber links add to the draw** (`hardware/part-selection.md`
+> §19.3).
+>
+> | Part | Draw |
+> |---|---|
+> | Witness LED (`U206`), lit while armed and idle | 62–87 mA |
+> | Reward receiver (`U204`) | 6.3–10 mA |
+> | Status LED (`U207`) | ~1 % duty |
+>
+> - **Removed:** `U9`'s LED (~8 mA while armed) and the ISO7710.
+> - **Net: about +60 to +90 mA while armed,** roughly +7–10 % on the 0.93 A average. Runtime falls by
+>   about 6–9 % on this section's own basis (2 × 6.6 Ah, 80–90 % usable, 0.93 A): from 11.4–12.8 h
+>   to about 10.4–12.0 h. Measured by §12's runtime row. (Fix round 1, M-5: part-selection §19.3
+>   had used an older 300 mA basis.)
+> - **Heat (fix round 1, review I-4).** At VBAT 8.4 V the links add about **0.8 W** inside the box:
+>   U1's extra drop ~0.31 W, R213 ~0.33 W, the witness LED ~0.16 W. The LED's junction is then
+>   about 78 K above the interior (θJA 490 K/W, AV02-0176EN's 2023 revision); its rating is
+>   TA −40 to +85 °C at IF ≤ 100 mA, which the box's interior stays inside. Its ageing at that
+>   duty is not published, so §12 measures launch power hot and after burn-in. **Part B (2026-12-16)**
+>   gives each transmitter's anode pins a copper zone on F.Cu and B.Cu under its body, 132 mm² a layer
+>   (AV02-0176EN p.10 note 2, which gives no figure), with the 43 R (the hotter part, ~0.33 W) off it
+>   (floorplan §2.1; `check_anode_copper`). The draw and heat figures above are unchanged by Part B.
+> - **The owner chose case A** (outside the booth, at the passthrough) on 2026-12-14. Case B stays
+>   the design's harder case.
+> - **The insulated mount (Part B):** in case A the box stands at the passthrough on four Keystone 25534
+>   nylon standoffs (§7.2). Their holes through the box's floor are placed with the booth's shelf (the
+>   owner's).
+
 Two mounting cases must both work, so the harder one sets the design:
 
 - **Case A** — pump outside the booth wall at a facilities-installed passthrough. Motor EMI
@@ -3597,6 +3764,20 @@ Parker line is gone, and §12 measures lid-to-base resistance (design-review BL-
 
 ### 8.1 The fluid column as a conductor
 
+> **Step 9o Part A (2026-12-14), case A.**
+>
+> - **The box is outside the booth** (owner, 2026-12-14), and its links are fiber. The fluid
+>   column is now the **only** conductor between the box and the booth.
+> - **The juice union at the box stays bonded to the enclosure,** and the booth-wall union stays
+>   required.
+> - **The box's own mount is insulated** (§7.2). So the enclosure is not earthed through its
+>   mounting. Charge drained at the union goes to the enclosure and from there to the box's
+>   1 MΩ reference **once the `CHASSIS` conductor (BL-39) is fitted**; until then it reaches
+>   `GND` only through the feedthroughs' capacitance. It goes not to the room: the insulated
+>   mount removes any second earth path (fix round 1, review I-5).
+> - **Is the enclosure also bonded to the booth shield** (a single, deliberate bond)? **No** (the controller's ruling R-L95). It would undo the insulated mount, the one
+>   thing that keeps the box from a second earth path.
+
 Fruit juice measures 1.3–6.3 mS/cm (Palaniappan & Sastry 1991, *J Food Process Eng* 14(4);
 conductivity *falls* with solids content, so diluted juice sits at the high end). For a
 column, R = L/(σA), at σ = 0.3 S/m:
@@ -3648,6 +3829,15 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
   conservative here: it also reserves the 6.7 mV long-term term, which this check now measures.
   A drift that the check shows eating into that term goes to the owner, with `VBAT_OFF_MV`. The tube-change trigger is the revolution count above, so the
   check follows use.
+- **Port nuts' torque stripes, at each tube change** (Step 9o Part B; ruling R-L97). Each of the three ST
+  port nuts carries a paint stripe across nut, thread and wall. Look at all three; a broken stripe means
+  the nut has turned: re-torque to ≤ 0.8 N·m, re-mark, and log it with the date. No thread retainer and no
+  adhesive on the ports (§12).
+- **The CHASSIS bond and the insulated mount, at each tube change** (Step 9o Part B, review 1 m-4; §12's
+  rows). With the lid off, beside the stripes: `H5`'s pad to a bare spot on the box, **< 0.5 Ω** (a loose H5
+  screw or a corroded washer opens the only path from `CHASSIS` to the box); and the box to the booth's
+  shelf, **over range** (a dropped tool or a bent M4 tip can bridge a Keystone 25534). Log both readings with
+  the date; either failing takes the box out of service until it is fixed and re-read.
 
 ---
 
@@ -3758,6 +3948,44 @@ contract, not a software artifact, and belongs in an interface note." Then `wl-c
 
 ## 12. Test plan, with negative controls
 
+> **Step 9o Part A (2026-12-14).** The rows below that drive or read a BNC, or use the M8, the
+> ISO7710 or the braid, describe hardware that is retired. They are superseded by the **fiber link
+> check** that follows, and are kept as the record:
+> - "Both BNC interfaces work in a floating box";
+> - "Per-board input threshold";
+> - "Witness CTR, temperature and ageing";
+> - "Released witness leakage at `J5`";
+> - the status-cable rows from "No DC path from the computer's ground" to "The status link's
+>   host side".
+>
+> | Fiber link check (Step 9o) | Negative control |
+> |---|---|
+> | **Reward link:** from a bench HFBR-1414TZ at 60 mA through 2 m of 50/125 µm, a 1 ms lit pulse gives exactly one dose; 20 pulses 5 ms apart queue 15 (the guard), and `ovf` counts the rest | the same pulses with the fiber pulled: no dose, nothing queued |
+> | **Reward link, optical floor:** with an inline attenuator, reduce the received power until a 1 ms command fails; record the margin above it at the installed length | below −40 dBm (guaranteed dark) no command, 100 power cycles |
+> | **Receiver power-up (unpublished in AV02-0176EN):** cycle the box's power 100 times, reward port capped; no dose is queued or delivered at the next ARM. **Fix round 1 (review I-3):** measure POR's width on the same captures (calculated about 27–58 ms) | **positive control:** a 1 ms flash **≥ 200 ms after +5V reaches 4.75 V** gives exactly one dose at ARM (shows the row can see a queued dose). **And:** a 1 ms flash ~5 ms after +5V reaches 4.75 V, inside POR, gives none (shows POR clears the queue) |
+> | **Lit-width filter (fix round 1, review I-2):** a 50 µs lit pulse from the bench transmitter, 100 times while armed: nothing queued, no dose | a 1 ms lit pulse: exactly one dose each time. Record REWARD_IN's delay from the light (55–238 µs by the model) |
+> | **Ambient light (fix round 1, review I-1):** first, **the cap seats and stays on `U204`'s threaded port** through 10 fittings and a tug on its lanyard (L-com's drawing was not readable; the fallback is DSTCP-RSTADPTS, stainless). Then a torch held at the reward port **with its metal cap fitted**, and the lab's lighting, 10 s each, while disarmed and then armed: nothing queued | the same with the cap off, and at the open far end of a reward fiber still plugged into the box: **record** what queues (shows what the cap guards against). A result of nothing there does not show the cap is needed or not; the receiver's −40 to −24 dBm band is unspecified |
+> | **Witness link:** at the far receiver with its chosen pull-up, the states of §2.2 (idle, a dose, `T_fault`, a configuration frame) read as at the box, within 1 µs | the box off and the fiber pulled: the far input reads HIGH (fault), never LOW |
+> | **Status link:** 1000 lines at 115200 8N1 through the PC receiver with no framing error; resync after a power cycle within one line | the receiver's pull-up removed: the adapter reads a continuous break (shows that the pull-up is load-bearing) |
+> | **Insulated mount (fix round 1, review I-5):** **with the juice line dry, or the box's union disconnected, and no animal present**, enclosure to the booth's earth reads over range on a DMM's highest resistance range (≥ 40 MΩ), or > 100 MΩ on an insulation tester at 50–100 V (never ≥ 500 V: on a wet line it would run along the juice to the spout) | a deliberate bond wire: reads closed. And, still with no animal present, the line filled: the column's few MΩ (shows the meter sees the juice path) |
+> | **Lengths (fix round 1, review I-4):** received power at each link's installed length **≥ −22.5 dBm** (the −24 dBm floor plus the 1.5 dB ageing allowance) and ≤ −10 dBm | the same with an extra 3 dB attenuator: below −22.5 dBm, fails (shows the criterion bites) |
+> | **Witness transmitter, hot and aged (fix round 1, review I-4):** launched power out of 1 m of 50/125 µm at the thermal row's hot soak and at lab ambient, then again after a 500 h lit burn-in (or each quarter in service); ≥ −19.8 dBm (p.21's minimum at 60 mA) | the meter on a known source at the same set-up (shows the meter's reading is the LED's) |
+> | **Draw:** +5V current armed-idle with and without the witness fiber; ≤ 100 mA added | — |
+>
+> **Step 9o Part B (2026-12-16): the ports in the wall, the bond and the mount** (`hardware/juicer/floorplan.md`
+> §1.2, §2).
+>
+> | Check | Negative control |
+> |---|---|
+> | **M12, before M11 and before any cut in the box (review 1, I-1; design-review BL-44):** with the BOM's loose HFBR-1414TZ (re-review 1, R2-m2), first read with calipers its lug tips across and their angle to the thread's flats; then one keyed cut-out (Ø9.80, flats 8.0, AV02-3593EN Fig. 2) in a scrap of 2.5 mm aluminium; an HFBR-1414TZ pushed through by hand to its face, and the C&K nut run on to 0.8 N·m. The nose's bayonet lugs (8.4 across, in line with the flats in AV02-3593EN's end view) must pass the 8.0 flats; if they stop, the build stops and the owner decides (the cut-out is ruling R-L96's) | the same port offered to a second scrap hole with its flats 7.4 apart, under the thread's 7.6: it stops (shows the test finds a hole too small) |
+> | **M11, before the cut-outs are marked:** with the plate, standoffs and a bare board screwed in, the board top's height beside each port, and the wall's inner face at each cut-out; each centre = board top + 5.1 | a 0.5 mm feeler under one standoff: the reading moves by it (shows the gauge reads the stack) |
+> | **Port seating (floorplan §2.2):** board pushed to the wall, each port's face to the wall with a 0.05 mm feeler gauge: 0 at all three, or ≤ 0.30 and then shimmed (only at a wall ≤ 2.50 mm, M4); anything else stops the build | the 0.05 blade does not pass where a face touches (shows the gauge finds contact) |
+> | **CHASSIS bond (BL-39):** with the board screwed in, `H5`'s pad (or `C22`'s `CHASSIS` pad) to a bare spot on the box: **< 0.5 Ω** on a 4-wire milliohm meter or a DMM's lowest range with leads nulled | `H5`'s screw and washer removed and a piece of Kapton tape over `H5`'s B.Cu pad, the board resting on its other five screws: **open** (review 1 m-2; a paper washer under a backed-off screw still leaves the metal standoff touching the pad, so it could not read open) |
+> | **Single point:** `GND` (TP2) to the box with every external lead off: **1 MΩ ± 5 %** (`R13`), and no other path | `R13` lifted on the bench board: over range (shows nothing else joins `GND` to the box) |
+> | **Insulated mount** (with the Part A row above): the four Keystone 25534 fitted, box to the booth's shelf and earth over range, as that row says | one M4 tip bridged to the shelf with a wire: reads closed |
+> | **Torque stripe, inspected at every maintenance (§9) and before each session block:** each port nut's stripe unbroken across nut, thread and wall; a broken stripe: re-torque to ≤ 0.8 N·m, re-mark, record | a nut deliberately turned 10° on the bench box: the stripe shows the break (shows the stripe is readable) |
+> | **No adhesive near the optics (R-L97):** at assembly and at each maintenance, no thread retainer or adhesive on the ports, nuts or cut-outs | — |
+
 `wl-shook`'s first lesson is that a check which cannot fail is the default rather than the
 exception — it accumulated nineteen. Every check below therefore has an explicit negative
 control.
@@ -3792,6 +4020,7 @@ control.
 | **A `PURGE` moves fluid only backwards** | purge with the outlet over a scale, release the button anywhere in a revolution, and confirm nothing is delivered forward while the park finishes. Round 2 delivered up to 50 µL forward here |
 | **Lag growth within one revolution, at worst-case charge** | the number §6.1's 23-step budget is actually spent against, and the one Task 16 owes: scope `STEP` against the index and measure how far the crossing drifts from 200 commanded steps across a dose, at the bottom of the battery envelope. §5.1's torque margin is still unmeasured, and this is the measurement that closes it for the witness. **The budget is now two-sided**: fix round 3's 192-step floor means the crossing may also arrive up to 7 commanded steps EARLY relative to the previous one, and no earlier |
 | Consecutive doses at 2.88/s stay separable | confirm that the LOW gap survives in the sync record at the sustained maximum, at 46 ms or more |
+| **The longest lit gap with doses queued (Step 9o fix round 2; re-review 1, I-7):** queue 15 doses while armed and record every lit interval between them at the far receiver, over 100 doses; the longest must be ≤ 54.1 ms (the inhibit plus the onset), under the 60 ms "ready" rule. **Stalled start:** with the rotor held (the motor's coupling clamped) and doses queued, record the lit interval before the forced fall at v = 96: ≤ 194.8 ms, under the 350 ms resync rule (200 ms until fix round 5, I-9); then the dose shows a fault, **and the next queued dose still starts** (C-1: a fault does not hold the queue). **A re-arm with doses held (fix round 5, I-9):** with the rotor held and doses queued while disarmed, re-arm: the lit interval from the frame's terminator to the first dark is ≤ 319.7 ms, under 350. **A request into an idle box (fix round 3):** with the rotor held, send one request 150 ms into a lit, idle box: the line goes dark ≤ 144.0 ms after the request (≤ 3.3 ms with the rotor free) | with the queue empty, the line stays lit past 350 ms (the resync rule fires; shows the row sees the end of the queue). A reader set to the 60 ms "ready" rule shows "ready" during the stalled start (shows why "ready" never zeroes the count) |
 | Fluid-arrival latency (measured once; becomes the fixed offset) | drain the line; confirm latency changes, and, only when the ABD05 is fitted, that the air sensor fires |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* Air sensor on water **and** juice | inject a deliberate bubble in each |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **The ABD05 pigtail is trimmed to ≤ 0.5 m, at assembly (Task 5c build requirement, §6.4)** — measure the installed pigtail from the sensor body to the back of J8's mating housing. It must be ≤ 0.5 m, and the sensor must be mounted within reach without stretching it. The window at the sensor's pin was sized for exactly this: at AWG 32 and a 40 °C conductor the full 1 m misses the 4.80 V floor by 24 mV, fix round 2's 0.65 m holds by only 0.8 mV, and 0.5 m holds by 11.2 mV | measure an untrimmed 1 m pigtail, and one cut to 0.65 m, the same way and confirm both fail. A length check that passes the factory length, or the superseded 0.65 m trim, is not checking this trim. This row is what rejects 0.65 m: the offcut row below would pass it |
@@ -3873,6 +4102,48 @@ centre pin) and the 112487's did not (design-review BL-31). The 112487's land is
 
 ## 13. Cost
 
+> **Step 9o Part A (2026-12-14), accepted by the owner on 2026-12-16 (€732.20; €629.79 after R-L96).** DigiKey BE, at 1, excluding VAT.
+>
+> - **Added: €216.87.**
+>   - The three HFBR parts: €87.31.
+>   - The HFBR-4411Z nut-and-washer kit: €126.62. It is a pack of 100; three are used.
+>   - The FETs, 43 Ω resistors, 0.1 % divider, 74HC14 and passives: €2.94.
+> - **Removed: €63.33.**
+>   - The two VBM511-1502: €29.14.
+>   - The M8 receptacle and cordset: €22.12.
+>   - The ferrites: €4.90.
+>   - The TLP291s, ISO7710, TVSs, clamps, beads and resistors: €7.17.
+> - **Net: +€153.54, to €696.61 priced.** Without the nut kit, if an equivalent 3/8-32 nut is
+>   accepted, it is +€26.92.
+> - **Still unpriced:** the dust caps, the fiber cables and the insulated mount. The BNC shims are
+>   gone.
+> - **Each peer's own fiber parts are theirs:** a transmitter and a receiver at wl-sync, a
+>   receiver at the PC.
+> - **Fix round 1 (review 1; ruling R-L94): +€57.55, to €754.16 priced.** Fix round 2 changes
+>   nothing priced.
+> - **Accepted by the owner on 2026-12-16** (design-review, "Owner's answers since the sign-off,
+>   2026-12-16"), through the controller's question dialog: "accept, but look for a different nut or alternative port first, that seems excessively expensive (unless it includes nuts for more than one device)". **€732.20 priced
+>   is accepted** (the nut kit from Farnell). The nut stayed open for a cheaper nut or another
+>   port.
+> - **Ruling R-L96 (the controller, 2026-12-16), the nut:** €629.79 priced: the accepted €732.20 less the HFBR-4411Z kit (€104.66) plus three C&K 472706201 nuts (€2.25). This reduces the figure the owner accepted on 2026-12-16 by €102.41. Broadcom
+>   AV02-3593EN allows wall + nut + washer ≤ 5.1 mm, so three C&K 472706201 (2.29 mm), fitted
+>   without the washer at ≤ 0.8 N·m with a torque stripe, fit any wall ≤ 2.81 mm (M4's pass). The
+>   kit is bought only if M4 measures above that; the spot-face option is dropped.
+>   - The lit-width filter: `R218` 10 kΩ (+€0.09) and `C214` 10 nF C0G (+€0.18).
+>   - The caps, now chosen: L-com DSTCP-RSTADPTN, metal, on the reward port (+€51.84) and two
+>     Essentra EFA02-43-002 on the transmitter ports (+€5.44).
+>   - **The nut (ruling R-L96, superseding R-L95's measurement rule):** three C&K 472706201, no
+>     washer; the HFBR-4411Z kit only if M4 measures the wall above 2.81 mm. See below.
+> - **Step 9o Part B (2026-12-16): +€40.00, to €669.79 priced, for the owner to accept**
+>   (`hardware/procurement-check.md` §12; design-review, "Changes since sign-off, Step 9o Part B").
+>   - The insulated mount, chosen: 4 × Keystone 25534 nylon 6/6 standoffs (M4 × 20, DigiKey
+>     36-25534-ND, €1.04 each): +€4.16.
+>   - 8 × M4 × 10 A2 pan head (TR Fastenings, Farnell 1420039, a pack of 100): +€6.52.
+>   - The reward cap's lanyard screw and washer, and H5's bond: from packs already bought, €0.00.
+>   - One loose HFBR-1414TZ for M12 (DigiKey 516-2039-ND, €29.32; re-review 1, R2-m2): +€29.32.
+>   - **Still unpriced:** the fiber cables (the site's), the plate and bracket, the M3 × 4
+>     countersunk, and any port shim (floorplan §2.2).
+
 The stated budget is "no more than a few hundred euros". Estimated by class, not quoted:
 
 | | € |
@@ -3883,7 +4154,7 @@ The stated budget is "no more than a few hundred euros". Estimated by class, not
 | Rotor encoder, reservoir float switch | ~10 |
 | Air-sensor slot: keyed connector, filtered LDO, polyfuse, TVS, printed dummy block | ~8 |
 | Dose sequencer (74HC logic, crystal, DIP) + supervisor MCU | ~12 — **stale; see below** |
-| Input optocoupler, isolated output, clamps | ~8 |
+| ~~Input optocoupler, isolated output, clamps~~ **Step 9o: fiber links, 2 × HFBR-1414TZ + HFBR-2412TZ (€87.31 at 1), FETs, 43 Ω, 74HC14, HFBR-4411Z nut kit (€126.62)** | ~~about 8~~ **~216** |
 | 2 × NP-F L-series 2S packs, port-less, any qualified vendor (third-party US$23–62 each, battery pass 4) + an off-box NP-F charger (price unresolved) | ~50–125 + charger |
 | 2 × SWIT S-7000F NP-F plate (~US$28 each, retailer listing) | ~55 |
 | Battery entry: 4 × feedthrough (US$12.76), 2 × fuse + holder (US$1.51), 2 × LTC4412HV (US$7.11), 2 × SI4435DDY (US$1.21); DigiKey, 2026-12-06. **Step 9m:** the controllers are now 2 × LTC4414IMS8#TRPBF (US$7.57 each at 1, DigiKey 2026-12-08). **Step 9g:** the three FETs are now SiRA01DP (US$2.46 each, DigiKey 2026-12-07; round 0's SiR167DP was US$1.91), plus 2 × MBRS540T3G (US$1.06), Q1's soft-start (100 kΩ, 100 nF, 10 nF; ~US$0.42) and 2 × 1 kΩ gate resistors (US$0.10); qty 1 (`hardware/part-selection.md` §12) | ~US$71 (Step 9e) + ~US$8 (Step 9g), + ≤ ~US$8 (Step 9m) |
@@ -4011,6 +4282,51 @@ works for juice or for water but not reliably for both.
 ---
 
 ## 14. What this design does not know
+
+- **Step 9o Part A (2026-12-14), the fiber links.**
+  - **The receiver's start-up glitch is unpublished.** So is its maximum propagation delay and
+    pulse-width distortion; 1 µs is assumed.
+  - **No light level has been measured** at any length.
+  - **The response to ambient light at an open port is unmeasured.**
+  - **The dust caps' opacity at 820 nm is unpublished.** The reward port's cap is solid metal,
+    opaque by its material; §12's ambient-light row tests it with a torch.
+  - ~~**`CHASSIS` needs a conductor to the enclosure**~~ **Fitted in Part B** (§7.2: H5, a clamped
+    plated hole; BL-39 closed). Its resistance is unmeasured; §12's bond row measures it.
+  - **The draw added by the witness LED is calculated, not measured.** So are the ~0.8 W it adds
+    to the box's heat (§7.4) and the LED's junction temperature (about 78 K over the interior).
+    Its ageing at that duty is unpublished; §12 measures it hot and after burn-in.
+  - **POR's width (about 27–58 ms) is calculated** from R54 × C60 and the HCT14's VT+; §12
+    measures it.
+  - **The lit-width filter's corners are a timed model**, not a measurement; §12's filter row
+    measures them. It rejects an isolated short pulse, not chatter.
+  - **The witness's onset after the first commanded step is a bound, not a measurement** (up to
+    one step for a rotor in step, §2.2). The "ready" (60 ms) and resync (350 ms; 200 ms until fix round 5) rules rest on it;
+    §12's "longest lit gap" row measures it.
+  - **The HQ011EMS's wall at the ports is not measured.** M4 passes at ≤ 2.81 mm for the C&K nut
+    without a washer (ruling R-L96); above that the kit is bought.
+- **Step 9o Part B (2026-12-16), the ports in the wall.**
+  - **The three ports' seat on the wall at every tolerance corner is not shown** for three ports
+    soldered rigidly to one board (floorplan §2.2): a middle port can stand 1.23 mm off the wall
+    soldered by hand, 0.30 against a seating bar. It holds only with the bar, M7 measured, and M4
+    ≤ 2.50 mm at the cut-outs (a ≤ 0.30 shim). The body's pin-to-face tolerance (± 0.25) is assumed:
+    Broadcom prints none. The remedies are the owner's.
+  - **The insertion is calculated** from the drawings (138 and 140 mm both insert); the dry fit checks it.
+  - **Whether the nose's bayonet lugs pass the keyed cut-out is not shown** (review 1, I-1; BL-44).
+    AV02-3593EN draws them 8.4 across, in line with the thread's flats, against the cut-out's 8.0 flats;
+    read literally they interfere by 0.2 mm a side, and the drawing (not to scale, no lug tolerance)
+    does not show whether the part does. §12's M12 row, a scrap test hole, settles it before any cut in
+    the box. Wider flats (8.8, design-review BL-44 option (b)) are the owner's alternative.
+  - **The anode copper's area (132 mm² a layer) has no published target**; §12's hot-soak row measures
+    the LED's launched power.
+- **Settled by the controller, not the owner (ruling R-L95, 2026-12-14, on review 1's triage).**
+  Keep the ≥ 5 ms command gap; 50/125 µm fiber (wl-xcon to agree); "ready" is the witness level
+  (A), with the status line's `armed` / `why` as the reason channel (B); three fibers; against
+  ambient light the metal cap and unplugging at the box first, no further guard; the receiver's
+  start-up is accepted on §12's bench row; the runtime (6–9 % less) and heat (~0.8 W) are
+  accepted; the insulated mount's part is chosen in Part B; the earth check takes §7.2's form;
+  `CHASSIS` is bonded to the enclosure (required); and the enclosure is **not** bonded to the
+  booth shield, which would undo the insulated mount. The owner accepted the cost on 2026-12-16
+  (§13), with the nut still open; left to the owner: the welfare review's signature.
 
 Included because a spec that lists only its strengths is itself a check that cannot fail.
 

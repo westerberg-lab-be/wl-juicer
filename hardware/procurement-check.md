@@ -595,3 +595,98 @@ sign-off, Step 9n Part 2". All prices excluding VAT, at 1, read-only on 2026-12-
   §13's estimate (€35–55) into the priced total. **The base build is about €639–714** (€614–709 before):
   §13's enclosure estimate gives way to its price.
 
+
+## 11. Step 9o Part A: the fiber links (2026-12-14)
+
+> **§10's BNC (`VBM511-1502`), its shims and the M8 (§2 lines 35 and 117) are retired. So are the
+> ISO7710, the TLP291s and the coax ferrites.** See `design-review.md`, "Changes since sign-off,
+> Step 9o Part A". This section adds only the new lines.
+
+Read-only on 2026-12-14: DigiKey BE (product-details API, EUR) and Farnell BE. € excluding VAT.
+Readings: `part-selection.md` §19.
+
+| Part | MPN | Distributor | Status, stock, lead, price | Second source |
+|---|---|---|---|---|
+| U206, U207 | Broadcom **HFBR-1414TZ** | DigiKey 516-2039-ND | Active, 3223, 18 wk, **€29.32** at 1, €23.00 at 15 | Farnell 1247627, €25.39 at 1, €22.59 at 5 |
+| U204 | Broadcom **HFBR-2412TZ** | DigiKey 516-2055-ND | Active, 2120, 18 wk, **€28.67** at 1 | Farnell 1247650, €24.52 at 1, €21.14 at 5 |
+| ~~ST nuts and washers~~ | ~~Broadcom HFBR-4411Z (100 of each)~~ (only if M4 > 2.81 mm) | DigiKey 516-2202-ND | Active, 105, 18 wk, €126.62 | Farnell 2401094, 6 in stock, €104.66 |
+| ST nuts × 3 (ruling R-L96) | C&K **472706201**, 3/8-32 UNEF-2B, 2.29 mm | DigiKey CKN1828-ND | 2195 in stock, **€0.75** (2026-12-16) | Farnell 3263157, €0.718, none in stock |
+| Q201, Q202 | AOS **AO3400A** | DigiKey 785-1000-1-ND | Active, 38 042, 16 wk, €0.48 | not asked |
+| R213, R215 | YAGEO **RC2512FK-0743RL** | DigiKey 13-RC2512FK-0743RLCT-ND | Active, 4000, 24 wk, €0.32 | not asked |
+| R19 | Panasonic **ERJ-3EKF2201V** | DigiKey P2.20KHCT-ND | Active, 433 956, €0.09 | many |
+| R3 | Panasonic **ERA-3AEB1242V** | DigiKey P12.4KDBCT-ND | Active, 34 610, **55 wk**, €0.09 | not asked |
+| R4 | Panasonic **ERA-3AEB4021V** | DigiKey P4.02KDBCT-ND | Active, 75 564, **55 wk**, €0.09 | not asked |
+| U205 | TI **CD74HC14M96** | DigiKey 296-9179-1-ND | Active, 21 083, 26 wk, €0.48 (U202's line) | as §8 |
+| R218 (fix round 1) | Panasonic **ERJ-3EKF1002V** | the board's 10k line | €0.09 | many |
+| C214 (fix round 1) | Murata **GCM1885C1H103JA16D**, 10 nF C0G 5 % | DigiKey 490-GCM1885C1H103JA16DCT-ND | Active, 13 278, €0.18 | not asked |
+| Reward port cap (fix round 1) | L-com **DSTCP-RSTADPTN**, nickel-plated brass, lanyard | DigiKey 5073-DSTCP-RSTADPTN-ND | 5 in stock, **€51.84** | L-com DSTCP-RSTADPTS (stainless), 1 in stock, €56.12 |
+| Transmitter port caps (fix round 1) | Essentra **EFA02-43-002**, black PVC, × 2 | DigiKey EFA02-43-002-ND | 284 in stock, €2.72 | L-com DSTCP-ST, €7.00 |
+
+- **PCBWay must source the three HFBR parts, R3, R4, R213/R215, Q201/Q202 and C214 by MPN: NO
+  SUBSTITUTION** (`gen_juicer_bom.py`).
+  - Q201/Q202 (fix round 1, review I-6): Alpha & Omega's AO3400A only. DigiKey lists the same MPN
+    from GOODWORK, UMW and EVVO; a shorted Q201 masks the witness.
+  - C214 (fix round 1): C0G sets the lit-width filter's time constant.
+  - The HFBR parts are the specific 820 nm ST pair the link budget rests on.
+  - R3 and R4's 0.1 % holds +5V inside the receiver's 4.75–5.25 V.
+  - R213 and R215's 1 % holds the LED current at or above 60 mA.
+- **The HFBR parts are through-hole (PCBWay THT).** They replace J4, J5 and J12 one for one in
+  the THT count, so that count stays 21.
+- **R3 and R4 have a 55-week lead when out of stock.** Check them on the day of the order,
+  together with BL-22's lines.
+- **The HFBR-4411Z is a pack of 100.** One build uses three nuts and washers. **Fix round 1
+  (review M-4, ruling R-L94):** no single 3/8-32 UNEF-2B nut ≤ 1.65 mm thick was found in a
+  published drawing; the reviewer's C&K 472706201 is 2.29 mm (part-selection §19.1). The kit stays,
+  bought from **Farnell 2401094 at €104.66** (the BOM's source now) **until M4 measures the wall**
+  (ruling R-L95). **Superseded by ruling R-L96 (2026-12-16):** Broadcom AV02-3593EN allows wall +
+  nut + washer ≤ 5.1 mm, so three C&K 472706201 (no washer, ≤ 0.8 N·m, torque stripe) fit any
+  wall ≤ 2.81 mm. The kit is bought only if M4 measures above that; no spot-face.
+- **The HFBR parts' assembly notes** (AV02-0176EN p.6, review M-8): keep the protective plug on while
+  soldering; no acetone, MEK or halogenated cleaners. *(Until Step 9o Part B's fix round 1, m-1, they were in
+  the lab's BOM only, not on the PCBWay lines this said; they are now in the PCBWay upload's Description of
+  both port lines, after "ASSEMBLY:", `PCBWAY_ASSEMBLY` in `gen_juicer_bom.py`.)* **The ports' seating
+  instruction is not sent:** it waits on the owner's choice (design-review BL-43). Once chosen, it goes on the
+  same two lines and in the order's assembly remarks.
+- **Broadcom's ST port plug, HFBR-4120Z** (500 a pack), would be the natural dust cap. DigiKey lists
+  it at an MOQ of 12 500 with none in stock (516-2595-ND, 2026-12-14).
+- **The caps are chosen (fix round 1, review I-1),** above. No maker publishes an 820 nm opacity
+  for any ST cap found; the reward port's is metal for that reason.
+- **Unpriced, "no MPN yet":**
+  - **3 ST–ST 50/125 µm fibers**, length per site, ≤ 100 m;
+  - ~~**the insulated mount**~~ chosen and priced in Step 9o Part B (§12).
+- **Priced today: €696.61** plus the extra SN74HC74DR, from €543.07: **+€153.54**, of which the nut
+  kit is €126.62. Accepted by the owner on 2026-12-16 (€732.20; €629.79 after R-L96) (design-review, "Changes since sign-off, Step 9o Part A").
+- **Fix round 1: €754.16 (+€57.55)**: the filter (+€0.27) and the caps (+€57.28). With the kit from
+  Farnell, €732.20.
+- **Accepted by the owner on 2026-12-16 at €732.20** (the kit from Farnell), with the nut left open
+  for a cheaper nut or another port (design-review, "Owner's answers since the sign-off,
+  2026-12-16").
+- **Ruling R-L96 (2026-12-16): €629.79 priced: the accepted €732.20 less the HFBR-4411Z kit (€104.66) plus three C&K 472706201 nuts (€2.25). This **reduces** the figure the owner accepted on 2026-12-16 by €102.41.
+
+## 12. Step 9o Part B: the ports in the wall, the insulated mount and the bond (2026-12-16)
+
+Read-only on 2026-12-16: DigiKey BE (API, EUR) and Farnell BE (element14 API). € excluding VAT, the price of
+what one build buys (a pack where sold by the pack). Readings: `part-selection.md` §19.4; floorplan.md §1.2, §2.
+
+| Item | Qty | Part | Price |
+|---|---|---|---|
+| **Insulated mount** (owner, 2026-12-14): hex standoff M4 × 20 mm, female–female, nylon 6/6 (UL94V-2), 6.0 mm hex | 4 | Keystone **25534**, DigiKey 36-25534-ND, 1615 in stock | **€1.04** each (€0.777 at 10), €4.16 |
+| M4 × 10 pan head, Pozi, A2 (ISO 7045): four down through the box's floor, four up through the booth's shelf | 8 | TR Fastenings M410 PRA2MCS100-, Farnell 1420039, 25 packs | **€6.52 / 100** |
+| Lanyard screw for the reward cap: M3 × 4 pan head and M3 washer, into an M3 tapping in the panel wall | 1 + 1 | the board's own lines (§10): 6 → 7 each, inside the packs already bought | €0.00 |
+| H5's CHASSIS bond (BL-39) | — | the board's own H5 (now a plated slot), its washer, standoff and screws: no new part | €0.00 |
+| **M12's test port** (re-review 1, R2-m2; design-review BL-44): one loose HFBR-1414TZ, lab-bought, not fitted; afterwards a spare for U206 or U207 | 1 | Broadcom **HFBR-1414TZ**, DigiKey 516-2039-ND, 3028 in stock (API, 2026-12-16) | **€29.32** (€23.00 at 15) |
+
+- **Second sources.** Keystone's male–female 25525 (DigiKey 36-25525-ND, €0.81) takes one screw fewer a standoff
+  if the shelf is tapped. Farnell BE lists no nylon M4 standoff of 20 mm (element14 keyword search, 2026-12-16).
+  Any maker's M4 × 10 A2 pan head serves.
+- **The mount's holes are the owner's** (open question): the HQ011's base has no outside mounting feature
+  (its four Ø4.5 × 8 holes are in the internal M5 corner posts, Gainta HQ011), so four Ø4.5 holes are drilled through
+  the floor where the booth's shelf wants them, clear of the plate's posts and the pump.
+- **No shims are bought.** A port that stands off the wall takes a ≤ 0.30 mm shim only at a wall ≤ 2.50 mm
+  (floorplan.md §2.2); whether shims are needed waits on the owner's seating choice (BL-43) and M4, M7 and M11.
+- **M12's scrap test hole** (fix round 1, I-1; design-review BL-44) uses an offcut of 2.5 mm aluminium and
+  **its own loose HFBR-1414TZ** (the table): both board ports are PCBWay THT, so the lab holds none until the
+  assembled boards arrive, and M12 runs before the order's boards and before any cut in the box. *(Fix round 1
+  said "either HFBR-1414TZ already bought ... no new part": wrong.)*
+- **Priced today: €669.79 plus the extra SN74HC74DR**: R-L96's €629.79 + the standoffs €4.16 + the M4 pack €6.52
+  + M12's port €29.32 (**+€40.00**). For the owner to accept (design-review, "Changes since sign-off, Step 9o Part B").

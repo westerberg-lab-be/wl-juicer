@@ -110,12 +110,18 @@ assert len(E192) == 192 and E96 <= E192
 #     voltage", caps that at Min(VDD + 3.6, 5.5) V -- 5.5 V at any +3V3 this board presents
 #     (gen_juicer_sensors.py's _place_abd05() has the reasoning). Its FLOOR consumer, the
 #     ABD05 itself (4.80 V at its own pin), is test_abd05_window_at_the_sensor_pin's job.
+#   STEP 9o PART A narrows +5V to the fiber receiver's characterized supply, 4.75-5.25 V
+#     (Broadcom AV02-0176EN p.26, HFBR-2412TZ VCC): ceiling 5.25 V, floor 4.75 V, and the target
+#     4.95 V, the window's centre less the IADJ term's lift. U1 is 12.4k/4.02k at 0.1 % since
+#     (gen_juicer_power.py U1_TOP): 4.788-5.184 V, 66 mV under the ceiling and 38 mV over the floor.
+#     Task 5b's 12.7k/4.02k at 1 % (4.810-5.352 V) fails it -- the negative control below.
 #   +3V3 feeds the STM32G030: ST DS12991 Rev 6, Sec.5.3.1 Table 21 "General operating
 #     conditions", VDD/VDDA 2.0 MIN / 3.6 MAX V -- the RECOMMENDED ceiling. The absolute
 #     maximum (Sec.5.2 Table 18, VDD 4.0 V) is a different table and a different question.
-# `min_margin` guards what Task 5b bought: 14 mV / 19 mV before, 148 mV / 98 mV after.
+# `min_margin` guards what Task 5b bought: 14 mV / 19 mV before, 148 mV / 98 mV after (+5V's is
+# 50 mV since Step 9o, against the receiver's 5.25 V).
 RAILS = {
-    "+5V": dict(target=5.0, ceiling=5.5, floor=4.5, min_margin=0.100),
+    "+5V": dict(target=4.95, ceiling=5.25, floor=4.75, min_margin=0.050),
     "+5V_ABD": dict(target=5.0, ceiling=5.5, floor=None, min_margin=0.100),
     "+3V3": dict(target=3.3, ceiling=3.6, floor=2.0, min_margin=0.050),
 }
@@ -576,3 +582,12 @@ def test_the_sheets_state_the_trim_the_window_was_sized_for():
     passes = (_stated(sensors, r"must be <= ([0-9.]*[0-9]) ohm")
               + _stated(power, r"ohm/m <= ([0-9.]*[0-9]) ohm"))
     assert passes and all(p == PIGTAIL_LOOP_PASS_OHM for p in passes), passes
+
+
+def test_task_5b_divider_breaks_the_fiber_receivers_supply_ceiling():
+    """Step 9o negative control: U1's old 12.7k/4.02k at 1 % reaches 5.352 V, over the
+    HFBR-2412TZ's 5.25 V. The new pair must be what keeps +5V inside 4.75-5.25 V."""
+    old = corners(12.7e3, 4.02e3, 0.01, 0.01)
+    assert old["high"] > RAILS["+5V"]["ceiling"], old
+    new = corners(12.4e3, 4.02e3, 0.001, 0.001)
+    assert RAILS["+5V"]["floor"] < new["low"] < 4.80 and 5.17 < new["high"] < RAILS["+5V"]["ceiling"], new

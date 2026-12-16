@@ -1,37 +1,52 @@
-"""The isolation boundary at the two BNCs, checked as topology (Step 9f, ruling R-L60).
+"""The isolation boundary at the box's external links, checked as topology (Step 9f, ruling
+R-L60; rewritten for fiber in Step 9o Part A, the owner's decisions of 2026-12-14).
 
-WHY THIS FILE EXISTS. Spec Sec.7.2 makes the internal circuitry float: internal 0 V
-(`GND`) meets the enclosure (`CHASSIS`, every BNC shell, and through the braid wl-sync's
-DGND) only through R13, 1 Mohm. Until Step 9f the interface sheet returned BOTH cable loops
-through `GND`: the input optocoupler's LED cathode and the witness optocoupler's emitter
-sat on `GND`, and both BAT54S clamps went to `+5V`/`GND`. In a floating, battery-only box
-neither loop had a DC return except 1 Mohm, so the input LED got ~4 uA steady, the witness
-LOW existed only through a clamp diode into the reward cable, and a reward command lifted
-`GND` ~4.9 V and drove the witness HIGH for the command's length -- one forged dose per
-manual press (ngspice, the independent check of 2026-12-06). On a bench, any earthed cable
-(SWD, a scope probe) supplies the missing return and hides all of it, so commissioning
-would have passed. ERC passed, the netlist exported, and every other test here passed.
+WHY THIS FILE EXISTS. Spec Sec.7.2 makes the internal circuitry float: internal 0 V (`GND`)
+meets the enclosure (`CHASSIS`) only through R13, 1 Mohm (and, at RF, C22 and FL1-FL4's cases).
+Until Step 9f the BNC loops returned through `GND`, and a floating box forged one dose per manual
+press (ngspice, 2026-12-06); Step 9f moved each loop onto its own shell. STEP 9o REMOVES THE
+LOOPS: the reward, the witness and the status line are light on glass fiber, and no conductor
+leaves the box at them. The question this file asks is the same one -- can anything at a link
+put a second DC path between GND and CHASSIS, or tie the box to the far end's ground? -- and the
+answer it now has to hold is that the link parts carry no CHASSIS and no far-end net at all.
 
-These checks read connectivity with test_netlist.build_graph() (the house idiom: a net is
-every pin carrying the same global label) and need no kicad-cli.
+These checks read connectivity with test_netlist.build_graph() (the house idiom: a net is every
+pin carrying the same global label) and need no kicad-cli.
 
 THE DC MODEL, stated because the result is only as honest as the model:
 
   * A capacitor (Device:C, Device:C_Feedthrough's case pin) and a crystal are open at DC.
     C_Feedthrough's two line pins (1, 3) are one conductor; its case (2) is the capacitor.
-  * A connector is open between its pins (what lies beyond it is off the board) -- EXCEPT
-    a coaxial connector. With its cable plugged in, which is how the box runs, the far
-    end is wl-sync's driver or pull-up, referenced to the shell: a low-impedance DC path
-    between centre and shield. That far-end path is exactly the return the old topology
-    depended on without knowing it, so a model that left the coax open could not see the
-    defect at all.
-  * A TLP291 is two parts: LED (pins 1, 2) and phototransistor (pins 3, 4). Nothing
-    conducts across the barrier between them; that is what the part is for.
-  * Every other part (resistor, ferrite, diode, net tie, IC, switch, battery) joins all of
-    its pins. That is conservative for an IC -- it makes the whole logic one DC domain --
-    and it is the right direction for an isolation check: it can only find extra paths.
-    It is blind to direction, so the clamps', TVSs' and optocouplers' orientation is
-    checked pin by pin at the end of this file (fix round 1, review I-6).
+  * A connector is open between its pins (what lies beyond it is off the board). There is no
+    coaxial connector any more, so the Step 9f exception (a coax's far end as a DC path between
+    centre and shell) has nothing left to apply to; a coax put back fails the census below.
+  * An HFBR fiber part joins its electrical pins (it is an LED, or a photodiode-and-amplifier IC)
+    and has NO pin at the far end: its optical port is plastic (Broadcom AV02-0176EN: the "T"
+    port option is the non-conductive one), and the fiber is glass. So a link adds no path.
+  * Every other part (resistor, ferrite, diode, IC, switch, battery) joins all of its pins.
+    That is conservative for an IC and the right direction for an isolation check: it can only
+    find extra paths. It is blind to direction, so the fiber parts' orientation is pinned pin
+    by pin at the end of this file.
+
+WHAT BECAME OF EACH STEP 9f CHECK (none deleted without a reason):
+  * the board has two BNCs and two optocouplers -> the board has the three HFBR parts and no
+    coax, optocoupler, net tie or shielded connector (the census);
+  * each BNC loop never touches the internal rails, and each loop node reaches CHASSIS without
+    GND -> REVERSED by design: a fiber link is entirely internal, so no net on a link part may be
+    CHASSIS, and the link parts' nets reach CHASSIS only through R13 (negative control: a link
+    pin moved onto CHASSIS is seen);
+  * the only DC path between GND and CHASSIS is the 1 Mohm bond -> kept as it was, with a
+    negative control added (a second bond is seen);
+  * each optocoupler's two sides are in different DC domains -> no optocoupler; the fiber is the
+    barrier. Its equivalent: every pin of every link part is on the box's own domain;
+  * each loop returns at its own shell through one net tie, and the two loops' return nets are
+    separate -> REASON: there is no loop, shell or net tie. What replaces them is the census
+    (no net tie) and the CHASSIS-membership test below (CHASSIS is the power sheet's only);
+  * orientation of the clamps, TVSs and optocouplers -> orientation of the receiver, the two
+    transmitters and the two LED switches, from AV02-0176EN and the AO3400A sheet;
+  * the clamps' unused pin is left unconnected -> the HFBR parts' NC pins are;
+  * the SPICE bench takes its values from the sheet (hardware/spice/bnc_loops.py, RETIRED) ->
+    the fiber arithmetic (hardware/gen/fiber_links.py) takes its values from the sheet.
 """
 import re
 import sys
@@ -46,15 +61,21 @@ if str(REPO_ROOT) not in sys.path:
 
 from tests.test_netlist import SHEETS, _symbol_blocks, build_graph  # noqa: E402
 
+if str(REPO_ROOT / "hardware" / "gen") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "hardware" / "gen"))
+
+import fiber_links  # noqa: E402
+
 INTERNAL = frozenset({"GND", "+5V"})
 CHASSIS = "CHASSIS"
-OPTO_LIB = "Isolator:TLP291"
-COAX_LIB = "Connector:Conn_Coaxial"
-NET_TIE_LIB = "Device:NetTie_2"
-OPTO_SIDES = (frozenset({"1", "2"}), frozenset({"3", "4"}))   # LED, phototransistor
+RX_LIB = "wl-juicer:HFBR-2412TZ"
+TX_LIB = "wl-juicer:HFBR-1414TZ"
+FET_LIB = "Transistor_FET:Q_NMOS_GSD"
 OPEN_LIBS = frozenset({"Device:C", "Device:C_Polarized", "Device:Crystal"})
-CLAMP_LIB = "Diode:BAT54W"      # BAT54,215: 1 = A, 2 = NC, 3 = K (Nexperia Table 2)
-TVS_LIB = "Device:D_Zener"      # CDSOD323-T08L: 1 = K (the band), 2 = A (Bourns note 3)
+# What Step 9o took off the board. Any of these back on a sheet is a conductor at a link again.
+RETIRED_LIBS = frozenset({"Connector:Conn_Coaxial", "Isolator:TLP291", "Device:NetTie_2",
+                          "wl-juicer:ISO7710DW",
+                          "Connector_Generic_Shielded:Conn_01x03_Shielded"})
 
 
 @pytest.fixture(scope="module")
@@ -81,15 +102,18 @@ def _dc_groups(g, ref):
         return []
     if lib == "Device:C_Feedthrough":
         return [pins & {"1", "3"}]
-    if lib == OPTO_LIB:
-        return [pins & side for side in OPTO_SIDES]
-    if lib.startswith("Connector") and lib != COAX_LIB:
+    if lib.startswith("Connector"):
         return []
     return [pins]
 
 
-def _dc_adjacency(g, skip=()):
+def _dc_adjacency(g, skip=(), extra=()):
+    """net -> nets joined to it at DC. `extra` adds stand-in two-terminal resistors, (net_a,
+    net_b), for the negative controls."""
     adj = defaultdict(set)
+    for a, b in extra:
+        adj[a].add(b)
+        adj[b].add(a)
     for ref in g.comp_pins:
         if ref in skip:
             continue
@@ -114,108 +138,68 @@ def _refs_by_lib(g, lib):
     return sorted({r for r, l in g.lib_id.items() if l == lib})
 
 
-def _cable_side(g, bnc):
-    """Walk the BNC's signal loop outward from its centre pin: through every part on the
-    board that touches it, crossing a TLP291 only within one side of its barrier, and
-    stopping at CHASSIS (the loop's own return; past it is the enclosure). Returns
-    (loop nets, the parts met, every internal-rail contact as (ref, pin, net))."""
-    centre = g.pin_net[(bnc, "1")]
-    nets, parts, contacts = {centre}, set(), []
-    queue = deque([centre])
-    while queue:
-        net = queue.popleft()
-        for ref, pin in g.net_pins[net]:
-            if ref == bnc:
-                continue
-            if g.lib_id[ref] == OPTO_LIB:
-                same_side = next(s for s in OPTO_SIDES if pin in s)
-                others = [p for p in g.comp_pins[ref] if p in same_side]
-            else:
-                others = list(g.comp_pins[ref])
-            parts.add(ref)
-            for p in others:
-                nxt = g.pin_net[(ref, p)]
-                if nxt in INTERNAL:
-                    contacts.append((ref, p, nxt))
-                    continue
-                if nxt == CHASSIS or nxt in nets:
-                    nets.add(nxt)
-                    continue
-                nets.add(nxt)
-                queue.append(nxt)
-    return nets, parts, contacts
+def _link_parts(g):
+    return _refs_by_lib(g, RX_LIB) + _refs_by_lib(g, TX_LIB)
 
 
-def test_the_board_has_the_two_bncs_and_two_optocouplers_this_file_is_about(graph):
-    """Self-integrity: every check below is vacuous if these are not found."""
-    assert len(_refs_by_lib(graph, COAX_LIB)) == 2, _refs_by_lib(graph, COAX_LIB)
-    assert len(_refs_by_lib(graph, OPTO_LIB)) == 2, _refs_by_lib(graph, OPTO_LIB)
-    for bnc in _refs_by_lib(graph, COAX_LIB):
-        assert graph.pin_net[(bnc, "2")] == CHASSIS, f"{bnc}'s shell is not on CHASSIS"
+def _link_nets(g, pins_of=None):
+    """Every net on a pin of an HFBR part, and of the parts that sit between it and the logic
+    (its LED resistor, its switch, its pull-up), as {ref: {pin: net}}."""
+    out = {}
+    for ref in _link_parts(g):
+        out[ref] = {p: g.pin_net[(ref, p)] for p in g.comp_pins[ref]}
+    return out
 
 
-@pytest.mark.parametrize("which", [0, 1], ids=["first BNC", "second BNC"])
-def test_each_bnc_signal_loop_never_touches_the_internal_rails(graph, which):
-    """No cable-side net may touch +5V or GND (ruling R-L60 (2)). The old clamps and the
-    old LED/emitter returns all did."""
-    bnc = _refs_by_lib(graph, COAX_LIB)[which]
-    nets, parts, contacts = _cable_side(graph, bnc)
-    assert len(nets) >= 3, f"self-integrity: {bnc}'s loop is only {sorted(nets)}"
-    assert not contacts, (
-        f"{bnc}'s signal loop ({sorted(nets)}) touches the internal rails through "
-        f"{contacts} -- the cable side must be CHASSIS-referenced (spec Sec.7.2), or a "
-        f"floating box has no return but R13's 1 Mohm"
-    )
-    assert CHASSIS in nets, f"{bnc}'s signal loop never closes on CHASSIS: {sorted(nets)}"
-    ics = sorted(r for r in parts if graph.lib_id[r].startswith("74xx"))
-    assert not ics, f"{bnc}'s signal loop reaches logic directly: {ics}"
+def test_the_board_has_the_three_fiber_parts_and_none_of_the_retired_ones(graph):
+    """Self-integrity, and the census: one receiver (reward), two transmitters (witness,
+    status), and no coax, optocoupler, net tie, isolator or shielded connector anywhere."""
+    assert len(_refs_by_lib(graph, RX_LIB)) == 1, _refs_by_lib(graph, RX_LIB)
+    assert len(_refs_by_lib(graph, TX_LIB)) == 2, _refs_by_lib(graph, TX_LIB)
+    back = sorted((r, l) for r, l in graph.lib_id.items() if l in RETIRED_LIBS)
+    assert not back, f"retired link parts on the sheets: {back}"
 
 
-@pytest.mark.parametrize("which", [0, 1], ids=["first BNC", "second BNC"])
-def test_every_node_of_each_bnc_loop_reaches_chassis_without_passing_through_gnd(
-        graph, which):
-    """Every net in the loop has a DC path to CHASSIS that never enters GND or +5V. A node
-    that can return only through GND returns through R13 in a floating box."""
-    bnc = _refs_by_lib(graph, COAX_LIB)[which]
-    nets, _parts, _contacts = _cable_side(graph, bnc)
-    assert CHASSIS in nets, f"{bnc}'s signal loop never closes on CHASSIS: {sorted(nets)}"
-    stranded = {}
-    for net in sorted(nets - {CHASSIS} - INTERNAL):
-        # The coax's own far-end path joins the centre to the shell; that is the cable,
-        # not the board. Ask the question with the board alone.
-        adj_path = _reaches_chassis_avoiding_internal_without(graph, net, skip={bnc})
-        if adj_path is None:
-            stranded[net] = "no path"
-    assert not stranded, (
-        f"{bnc}: these loop nodes reach CHASSIS only through GND or +5V: {stranded}"
-    )
+def _chassis_on_links(pins_of):
+    return sorted(f"{r}.{p}" for r, pins in pins_of.items() for p, n in pins.items() if n == CHASSIS)
 
 
-def _reaches_chassis_avoiding_internal_without(g, start, skip):
-    adj = _dc_adjacency(g, skip=skip)
-    seen, queue = {start}, deque([start])
-    while queue:
-        net = queue.popleft()
-        if net == CHASSIS:
-            return True
-        for nxt in adj[net]:
-            if nxt not in seen and nxt not in INTERNAL:
-                seen.add(nxt)
-                queue.append(nxt)
-    return None
+def test_no_fiber_part_has_a_pin_on_chassis(graph):
+    """The fiber is glass and the ports are plastic, so a link has no reason to touch CHASSIS;
+    a link pin on CHASSIS would be a second GND-CHASSIS path through the part's supply."""
+    assert not _chassis_on_links(_link_nets(graph))
+
+
+def test_the_chassis_check_sees_a_link_pin_moved_onto_chassis(graph):
+    """NEGATIVE CONTROL: the receiver's COMMON (pin 3) on CHASSIS must be named."""
+    pins_of = _link_nets(graph)
+    rx = _refs_by_lib(graph, RX_LIB)[0]
+    pins_of[rx] = dict(pins_of[rx], **{"3": CHASSIS})
+    assert _chassis_on_links(pins_of) == [f"{rx}.3"]
+
+
+def test_chassis_is_only_the_power_sheets_bond_and_feedthroughs(graph):
+    """Every part with a pin on CHASSIS is the 1 Mohm bond, its 10 nF, or one of the four
+    battery-entry feedthroughs (spec Sec.7.2, Sec.7.3). Until Step 9o the BNC shells, NT1/NT2 and
+    J12's shell were on it too."""
+    on = sorted({r for r, _p in graph.net_pins[CHASSIS]})
+    kinds = sorted(graph.lib_id[r] for r in on)
+    assert kinds == sorted(["Device:R", "Device:C"] + ["Device:C_Feedthrough"] * 4), list(zip(on, kinds))
+
+
+def _gnd_chassis_bridges(graph, extra_parts=()):
+    pins_of = {r: [{graph.pin_net[(r, p)] for p in grp} for grp in _dc_groups(graph, r)]
+               for r in graph.comp_pins}
+    for name, a, b in extra_parts:
+        pins_of[name] = [{a, b}]
+    return sorted(r for r, groups in pins_of.items() if any(g >= {"GND", CHASSIS} for g in groups))
 
 
 def test_the_only_dc_path_between_gnd_and_chassis_is_the_one_megohm_bond(graph, values):
     """Spec Sec.7.2: internal 0 V meets chassis at one point, through 1 Mohm (R13 on the
     power sheet). Every other GND-CHASSIS element is a capacitor (C22, FL1-FL4's cases).
-    With the cables plugged in -- the coax far ends modelled as DC paths, see the module
-    docstring -- removing that one resistor must leave GND and CHASSIS in separate DC
-    domains. The old interface sheet failed this through both optocouplers."""
-    bridges = sorted(
-        r for r in graph.comp_pins
-        if any({graph.pin_net[(r, p)] for p in grp} >= {"GND", CHASSIS}
-               for grp in _dc_groups(graph, r))
-    )
+    Removing that one resistor must leave GND and CHASSIS in separate DC domains."""
+    bridges = _gnd_chassis_bridges(graph)
     assert len(bridges) == 1, f"direct DC bridges GND-CHASSIS: {bridges}, expected one"
     bond = bridges[0]
     assert graph.lib_id[bond] == "Device:R" and values[bond] in ("1M", "1Meg", "1MEG"), (
@@ -224,13 +208,21 @@ def test_the_only_dc_path_between_gnd_and_chassis_is_the_one_megohm_bond(graph, 
     )
     domain = _component(_dc_adjacency(graph, skip={bond}), "GND")
     assert CHASSIS not in domain, (
-        f"with {bond} removed GND still reaches CHASSIS at DC -- a second path through "
-        f"the board and the cables. The return path: "
-        f"{_path(_dc_adjacency(graph, skip={bond}), 'GND', CHASSIS)}"
+        f"with {bond} removed GND still reaches CHASSIS at DC -- a second path. The return "
+        f"path: {_path(_dc_adjacency(graph, skip={bond}), 'GND', CHASSIS)}"
     )
     assert CHASSIS in _component(_dc_adjacency(graph), "GND"), (
         "self-integrity: GND does not reach CHASSIS even with the bond in place"
     )
+
+
+def test_the_bond_check_sees_a_second_bond(graph):
+    """NEGATIVE CONTROL: a stand-in resistor from GND to CHASSIS is a second bridge, and a
+    stand-in from a link net (WIT_LED_K) to CHASSIS joins the domains with R13 removed."""
+    assert len(_gnd_chassis_bridges(graph, [("R_MUTANT", "GND", CHASSIS)])) == 2
+    bond = _gnd_chassis_bridges(graph)[0]
+    adj = _dc_adjacency(graph, skip={bond}, extra=[("WIT_LED_K", CHASSIS)])
+    assert CHASSIS in _component(adj, "GND")
 
 
 def _path(adj, a, b):
@@ -250,93 +242,49 @@ def _path(adj, a, b):
     return None
 
 
-@pytest.mark.parametrize("which", [0, 1], ids=["first TLP291", "second TLP291"])
-def test_each_optocoupler_has_its_two_sides_in_different_dc_domains(graph, values, which):
-    """Each TLP291's LED side and transistor side share no net, and -- R13 aside -- no DC
-    path joins them anywhere else on the board or through the cables. An optocoupler
-    whose two sides meet at a common net isolates nothing (the old U6 had GND on both
-    sides; the old U9's emitter was on GND while its LED hung off the GND-referenced mux)."""
-    opto = _refs_by_lib(graph, OPTO_LIB)[which]
-    led = {graph.pin_net[(opto, p)] for p in ("1", "2")}
-    pt = {graph.pin_net[(opto, p)] for p in ("3", "4")}
-    assert not (led & pt), f"{opto}'s LED side {sorted(led)} and transistor side {sorted(pt)} share {sorted(led & pt)}"
-    bonds = [r for r in graph.comp_pins
-             if graph.lib_id[r] == "Device:R"
-             and {graph.pin_net[(r, p)] for p in graph.comp_pins[r]} == {"GND", CHASSIS}]
-    adj = _dc_adjacency(graph, skip=set(bonds))
-    domain = _component(adj, next(iter(led)))
-    joined = sorted(domain & pt)
-    assert not joined, (
-        f"{opto}'s LED side reaches its transistor side at DC through {joined}: "
-        f"{_path(adj, next(iter(led)), joined[0])}"
-    )
-
-
-@pytest.mark.parametrize("which", [0, 1], ids=["first BNC", "second BNC"])
-def test_each_loop_returns_to_chassis_at_its_own_shell_through_one_net_tie(graph, which):
-    """Ruling R-L60 (1): each loop lands at its OWN connector's shell. A plain CHASSIS label
-    would let layout return the loop anywhere on the chassis copper; a dedicated return
-    net joined to CHASSIS by one net tie gives layout a separate net to hold to. DRC then
-    confines the return to touching CHASSIS at the tie's pads -- and no more: WHERE the
-    tie lands is plan Task 12's geometric rule (a dedicated track of <= 5 mm to its own
-    shell pad), checked by tests/test_placement.py once the board exists, not here. The
-    optocoupler pin, the clamp's anode and the TVS's anode (ruling R-L62) sit on that
-    return net; nothing else does."""
-    bnc = _refs_by_lib(graph, COAX_LIB)[which]
-    nets, parts, _ = _cable_side(graph, bnc)
-    ties = sorted(r for r in parts if graph.lib_id[r] == NET_TIE_LIB)
-    assert len(ties) == 1, f"{bnc}'s loop has net ties {ties}, expected exactly one"
-    tie = ties[0]
-    tie_nets = {graph.pin_net[(tie, p)] for p in graph.comp_pins[tie]}
-    assert CHASSIS in tie_nets and len(tie_nets) == 2, f"{tie} joins {sorted(tie_nets)}"
-    rtn = next(iter(tie_nets - {CHASSIS}))
-    on_rtn = sorted({r for r, _p in graph.net_pins[rtn]})
-    kinds = sorted(graph.lib_id[r] for r in on_rtn)
-    assert kinds == sorted([NET_TIE_LIB, OPTO_LIB, CLAMP_LIB, TVS_LIB]), (
-        f"{bnc}'s return net {rtn} carries {list(zip(on_rtn, kinds))} -- expected only "
-        f"its net tie, its optocoupler's cable-side pin, its clamp's anode and its TVS's anode"
-    )
-
-
-def test_the_two_loops_have_separate_return_nets(graph):
-    """Two BNCs, two shells, two return nets: one shared return net would let the two
-    loops' currents share copper on the way to whichever shell is nearer."""
-    rtns = []
-    for bnc in _refs_by_lib(graph, COAX_LIB):
-        nets, parts, _ = _cable_side(graph, bnc)
-        ties = [r for r in parts if graph.lib_id[r] == NET_TIE_LIB]
-        rtns.append({graph.pin_net[(t, p)] for t in ties for p in graph.comp_pins[t]} - {CHASSIS})
-    assert rtns[0] and rtns[1] and not (rtns[0] & rtns[1]), rtns
+def test_every_link_part_is_on_the_boxs_own_domain(graph):
+    """The optocouplers' replacement: the barrier is the fiber, so every electrical pin of every
+    link part is on the box's side -- in GND's DC domain with R13 removed, and never on CHASSIS."""
+    bond = _gnd_chassis_bridges(graph)[0]
+    domain = _component(_dc_adjacency(graph, skip={bond}), "GND")
+    off = {r: sorted(set(p.values()) - domain) for r, p in _link_nets(graph).items()
+           if set(p.values()) - domain}
+    assert not off, off
+    assert CHASSIS not in domain
 
 
 # ---------------------------------------------------------------------------------------
-# ORIENTATION (fix round 1, review I-6). The DC model above joins every pin of a diode and
-# both pins of each optocoupler side, so nothing above can tell a part from its reverse:
-# the review reversed D4, D5, U6's LED and U9's collector/emitter and all eleven checks
-# still passed. A reversed D5 is the dangerous one -- wl-sync's pull-up forward-biases
-# it, and the witness reads LOW ("armed, healthy, idle") whenever the cable is plugged in,
-# disarmed, faulted or unpowered. So each polarised part's pins are pinned here, one net
-# per pin, from the parts' own documents:
-#   BAT54,215 (Nexperia BAT54 series Rev. 5, Table 2): 1 anode, 2 NC, 3 cathode.
-#   CDSOD323-T08L (Bourns REV. 04/25/23, note 3 and the band): 1 cathode, 2 anode.
-#   TLP291 (Toshiba 2014-09-22, p.1): 1 LED anode, 2 LED cathode, 3 emitter, 4 collector.
-# A clamp or TVS conducts from the return to the line only when the line goes below the
-# shell; the input LED conducts from R18 to its return; the witness transistor sinks the
-# line (collector) to its return (emitter).
+# ORIENTATION. The DC model above joins every pin of a part, so nothing above can tell a part
+# from its reverse. Each polarised link part's pins are pinned here, one net per pin, from the
+# parts' own documents:
+#   HFBR-2412TZ (Broadcom AV02-0176EN, receiver pinout, pp.25-26): 2 VCC, 3 and 7 COMMON,
+#     6 DATA (open collector), 1/4/5/8 NC.
+#   HFBR-1414TZ (same, transmitter pinout, p.19): 2, 6 and 7 ANODE, 3 CATHODE, 1/4/5/8 NC.
+#   AO3400A on KiCad's Q_NMOS_GSD (Alpha & Omega data sheet, SOT-23): 1 G, 2 S, 3 D.
+# A transmitter reversed is dark always -- on the witness that reads "dose, fault or off"
+# forever, which fails safe but blinds the recording; a receiver's DATA and VCC swapped is
+# a dead link. A switch with drain and source swapped conducts through its body diode only
+# the wrong way, so the LED never lights. None is dangerous; each is a board that does not
+# work, which this catches before the boards are made.
 # ---------------------------------------------------------------------------------------
 ORIENTATION = {
-    ("D4", "1"): "RWD_RTN", ("D4", "3"): "RWD_IN_PROT",
-    ("TVS1", "1"): "RWD_IN_PROT", ("TVS1", "2"): "RWD_RTN",
-    ("U6", "1"): "RWD_LED_A", ("U6", "2"): "RWD_RTN", ("U6", "3"): "GND", ("U6", "4"): "REWARD_IN_RAW",
-    ("D5", "1"): "WIT_RTN", ("D5", "3"): "WITNESS_DRV",
-    ("TVS2", "1"): "WITNESS_DRV", ("TVS2", "2"): "WIT_RTN",
-    ("U9", "1"): "WITNESS_LED_A", ("U9", "2"): "WITNESS_OUT", ("U9", "3"): "WIT_RTN", ("U9", "4"): "WITNESS_DRV",
+    ("U204", "2"): "+5V", ("U204", "3"): "GND", ("U204", "7"): "GND", ("U204", "6"): "REWARD_IN_RAW",
+    ("U206", "2"): "WIT_LED_A", ("U206", "6"): "WIT_LED_A", ("U206", "7"): "WIT_LED_A",
+    ("U206", "3"): "WIT_LED_K",
+    ("Q201", "1"): "WIT_TX_ON", ("Q201", "2"): "GND", ("Q201", "3"): "WIT_LED_K",
+    ("U207", "2"): "STAT_LED_A", ("U207", "6"): "STAT_LED_A", ("U207", "7"): "STAT_LED_A",
+    ("U207", "3"): "STAT_LED_K",
+    ("Q202", "1"): "STAT_TX_ON", ("Q202", "2"): "GND", ("Q202", "3"): "STAT_LED_K",
 }
-ORIENTATION_LIBS = {"D4": CLAMP_LIB, "D5": CLAMP_LIB, "TVS1": TVS_LIB, "TVS2": TVS_LIB,
-                    "U6": OPTO_LIB, "U9": OPTO_LIB}
-# The library's own pin names, where the symbol has them (TLP291's are blank; its
-# numbering is checked against the data sheet in gen_juicer_interface.place_tlp291()).
-LIB_PIN_NAMES = {CLAMP_LIB: {"1": "A", "3": "K"}, TVS_LIB: {"1": "K", "2": "A"}}
+ORIENTATION_LIBS = {"U204": RX_LIB, "U206": TX_LIB, "U207": TX_LIB, "Q201": FET_LIB, "Q202": FET_LIB}
+# The library's own pin names, as the sheets embed them.
+LIB_PIN_NAMES = {
+    RX_LIB: {"2": "VCC", "3": "COMMON", "7": "COMMON", "6": "DATA",
+             "1": "NC", "4": "NC", "5": "NC", "8": "NC"},
+    TX_LIB: {"2": "ANODE", "6": "ANODE", "7": "ANODE", "3": "CATHODE",
+             "1": "NC", "4": "NC", "5": "NC", "8": "NC"},
+    FET_LIB: {"1": "G", "2": "S", "3": "D"},
+}
 
 
 def _embedded_pin_names(lib_id):
@@ -353,9 +301,9 @@ def _embedded_pin_names(lib_id):
     raise AssertionError(f"no sheet embeds {lib_id}")
 
 
-def test_the_polarised_boundary_parts_are_the_parts_these_checks_name(graph):
-    """Self-integrity: the references below are the clamps, TVSs and optocouplers, so a
-    renumbering fails here, by name, rather than as a confusing pin mismatch."""
+def test_the_polarised_link_parts_are_the_parts_these_checks_name(graph):
+    """Self-integrity: the references below are the receiver, the transmitters and the
+    switches, so a renumbering fails here, by name, rather than as a confusing pin mismatch."""
     got = {r: graph.lib_id.get(r) for r in ORIENTATION_LIBS}
     assert got == ORIENTATION_LIBS, got
 
@@ -366,37 +314,68 @@ def test_the_library_symbols_name_their_pins_as_the_data_sheets_do(lib_id):
     assert {n: names.get(n) for n in LIB_PIN_NAMES[lib_id]} == LIB_PIN_NAMES[lib_id], names
 
 
-@pytest.mark.parametrize("ref_pin", sorted(ORIENTATION), ids=lambda rp: f"{rp[0]}.{rp[1]}")
-def test_each_polarised_boundary_part_faces_the_right_way(graph, ref_pin):
-    got = graph.pin_net.get(ref_pin)
-    assert got == ORIENTATION[ref_pin], (
-        f"{ref_pin[0]} pin {ref_pin[1]} is on {got}, expected {ORIENTATION[ref_pin]} -- "
-        f"a reversed part here passes every DC-topology check above")
+def _misoriented(pin_net):
+    return sorted(f"{r}.{p}: {pin_net.get((r, p))} (want {n})"
+                  for (r, p), n in ORIENTATION.items() if pin_net.get((r, p)) != n)
 
 
-@pytest.mark.parametrize("ref", ["D4", "D5"])
-def test_each_clamps_unused_pin_is_left_unconnected(graph, ref):
-    """BAT54,215's pin 2 is NC (Table 2). Before Step 9f the BAT54S's pin 2 was the +5V
-    side; on a single BAT54 anything on it is a wiring error."""
-    assert "2" not in graph.comp_pins[ref], f"{ref} pin 2 is on {graph.pin_net.get((ref, '2'))}"
+def test_each_polarised_link_part_faces_the_right_way(graph):
+    bad = _misoriented(graph.pin_net)
+    assert not bad, "a reversed part here passes every DC-topology check above:\n" + "\n".join(bad)
 
 
-def test_the_spice_bench_takes_its_values_from_the_sheet(graph, values):
-    """hardware/spice/bnc_loops.py is a hand transcription; this ties it to the netlist
-    (review I-6). Every part it models from the sheet must carry the same Value and sit
-    between the same two nets, so the bench cannot drift from the schematic unnoticed."""
-    spice = REPO_ROOT / "hardware" / "spice"
-    if str(spice) not in sys.path:
-        sys.path.insert(0, str(spice))
-    import bnc_loops
+def test_the_orientation_check_sees_a_reversed_transmitter(graph):
+    """NEGATIVE CONTROL: U206's anode and cathode swapped must be named."""
+    pin_net = dict(graph.pin_net)
+    for p in ("2", "6", "7"):
+        pin_net[("U206", p)] = "WIT_LED_K"
+    pin_net[("U206", "3")] = "WIT_LED_A"
+    assert len(_misoriented(pin_net)) == 4
 
+
+@pytest.mark.parametrize("ref", ["U204", "U206", "U207"])
+def test_each_fiber_parts_nc_pins_are_left_unconnected(graph, ref):
+    """Pins 1, 4, 5 and 8 are NC on both parts (AV02-0176EN). Anything on one is a wiring error."""
+    on = sorted(p for p in ("1", "4", "5", "8") if p in graph.comp_pins[ref])
+    assert not on, f"{ref} NC pins {on} are on {[graph.pin_net[(ref, p)] for p in on]}"
+
+
+def _sheet_value_faults(graph, values):
+    """Every part fiber_links.py rests on must carry the Value it assumes and sit between the nets
+    it assumes. Returns the faults."""
+    want = {
+        "R19": (f"{fiber_links.R19 / 1e3:g}k 1%", {"+5V", "REWARD_IN_RAW"}),
+        "R218": (f"{fiber_links.R_FLT / 1e3:g}k 1%", {"REWARD_IN_RAW", "REWARD_IN_FILT"}),
+        "C214": (f"{fiber_links.C_FLT * 1e9:g}nF C0G", {"REWARD_IN_FILT", "GND"}),
+        "R213": ("43R 1% 1W", {"+5V", "WIT_LED_A"}),
+        "R215": ("43R 1% 1W", {"+5V", "STAT_LED_A"}),
+        "Q201": ("AO3400A", {"WIT_TX_ON", "GND", "WIT_LED_K"}),
+        "Q202": ("AO3400A", {"STAT_TX_ON", "GND", "STAT_LED_K"}),
+        "U205": ("74HC14", None),
+    }
     bad = []
-    for ref, (value, nets) in sorted(bnc_loops.SHEET.items()):
+    for ref, (value, nets) in sorted(want.items()):
         on = {graph.pin_net[(ref, p)] for p in graph.comp_pins.get(ref, ())}
-        if values.get(ref) != value or on != nets:
-            bad.append(f"{ref}: sheet {values.get(ref)!r} on {sorted(on)}, "
-                       f"bench {value!r} on {sorted(nets)}")
+        if values.get(ref) != value or (nets is not None and on != nets):
+            bad.append(f"{ref}: sheet {values.get(ref)!r} on {sorted(on)}, assumed {value!r} on {nets}")
+    return bad
+
+
+def test_the_fiber_arithmetic_takes_its_values_from_the_sheet(graph, values):
+    """hardware/gen/fiber_links.py holds the links' worst-case arithmetic; this ties it to the
+    sheets, as the retired SPICE bench's SHEET was tied (review I-6): every part it rests on must
+    carry the Value it assumes and sit between the nets it assumes."""
+    assert fiber_links.R_LED == 43.0 and fiber_links.R_LED_TOL == 0.01
+    bad = _sheet_value_faults(graph, values)
     assert not bad, "\n".join(bad)
-    assert bnc_loops.ohms("3.6k") == 3600.0 and bnc_loops.ohms("100") == 100.0
-    assert bnc_loops.ohms("3.6k 1%") == 3600.0 and bnc_loops.tolerance("3.6k 1%") == 0.01
-    assert bnc_loops.tolerance("100") is None
+
+
+@pytest.mark.parametrize("ref,mutant", [("R19", "22k 1%"), ("R213", "33R 1% 1W"), ("C214", "1nF C0G"),
+                                        ("U205", "74HCT14")])
+def test_the_sheet_value_check_sees_a_changed_part(graph, values, ref, mutant):
+    """NEGATIVE CONTROL (fix round 1, M-6): a sheet whose part differs from the arithmetic's --
+    R19 at 22k (a dark fiber then reads LOW), R213 at 33R (over 100 mA), C214 at 1 nF (the filter
+    passes a 50 us glitch), U205 an HCT14 (no margin lit) -- fails the check."""
+    mutated = dict(values)
+    mutated[ref] = mutant
+    assert any(f.startswith(ref + ":") for f in _sheet_value_faults(graph, mutated))

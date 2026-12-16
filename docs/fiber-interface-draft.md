@@ -1,0 +1,766 @@
+# wl-juicer fiber interface: the contract both ends must fit
+
+> **DRAFT. It awaits peer review (wl-sync, wl-xcon, wl-touchtrain) and the owner's welfare review
+> (`docs/fiber-welfare-review.md`).** Nothing here is agreed until both have happened. This document
+> is the only place wl-juicer tells its peers about the fiber change (Step 9o Part A).
+>
+> **Changelog**
+> - 2026-12-16, Step 9o Part A fix round 5, minors (the peer-fix re-review): wl-touchtrain's bridge
+>   as built refuses after a fixed 1.45 s dark, not at `T_fault` (§6, §12); the CM5 layer's
+>   threshold is `T_fault`; the R-L95 "Ready" row leads with 350 ms; the welfare review's "with the
+>   hold" column is the intent, pending the design's analysis.
+> - 2026-12-16, Step 9o Part A fix round 5 (the peer-fix review of `5882c9b`; ruling R-L99):
+>   - **C-1: a dose fault does not hold the queue.** The start gate has no stall term, so after a
+>     stall the box goes on starting every queued and every new request, one per about 347 ms,
+>     with the witness held dark until `PRIME`; `armed` stays 1 and `ovf` never rises. Fix round
+>     4 and §6 said the queue held; corrected in §6, rule 4's fault row, the chair-rig analysis,
+>     the welfare review and the owner's question. This draft's earlier answer to the peers
+>     ("held through fault") was wrong for a stall;
+>   - **rule 3:** a reader that sees the witness sends nothing while it has been dark for
+>     `T_fault` or longer; **rule 4:** a write-off is "unwitnessed: delivered or not", never "lost";
+>   - **the chair rig:** time pacing alone is not enough today. Two layers, neither decided: a
+>     **proposed hardware stall hold** (primary, recommended, to be designed after Part B) and the
+>     sync box's CM5 reporting a long witness dark to wl-xcon, which pauses (a check alongside it,
+>     wl-sync's and wl-xcon's). Refusing at the sync box, fix round 4's (b), is withdrawn: wl-sync
+>     keeps firmware out of the dose path;
+>   - **I-9: "queue empty" is lit > 350 ms**, not 200 ms. A re-arm with doses held is lit from the
+>     frame's terminator, 243.7–319.7 ms before a stalled first dose goes dark (§6, §9);
+>   - "ready" shows during the frame's terminator (§9); the reset, IWDG and boot loader are
+>     disarms; a dead reward link stops the reader (§6).
+> - 2026-12-16, Step 9o Part A fix round 4 (the peers' reviews of this draft at `1274040`):
+>   - **rule 4 stops the reader on a silent loss** (wl-touchtrain, I-1). A stuck-on `Q201` kept
+>     the witness lit, and fix round 3's resync zeroed the count 200 ms after every request, so
+>     pacing never stopped the kiosk. A resync now writes off only a loss a dark interval explains;
+>     any other stops the reader until the session is reset (§6, §9; the §4 row corrected);
+>   - "the last request sent" is the leading (lit) edge of the command at the transmitter (§9);
+>   - a buffered adapter at the kiosk's witness input (§10.1);
+>   - **who paces the chair rig**: wl-xcon by time, 0.052 + 0.300 n s, with the sync box's count
+>     as a cross-check (wl-xcon, F1; §6, §12);
+>   - the status receiver on the sync board or the kiosk's carrier (§11); wl-sync's acceptance of
+>     the six asks (§12); the arm on the witness record (`docs/wl-xcon-interface-note.md` §7);
+>   - the spec, `hardware/juicer/design-review.md` and `hardware/part-selection.md` take the
+>     matching text in Step 9o Part B's merge, not here.
+> - 2026-12-16, ruling R-L96: the nut is three C&K 472706201, no washer, under Broadcom AV02-3593EN's
+>   5.1 mm rule; the cost falls to €629.79 (§12).
+> - 2026-12-16, Step 9o Part A fix round 3 (re-review 2, I-8): the resync timer starts at the later
+>   of the last dark and the last request sent (§6, §9); the owner accepted the cost, the nut stays
+>   open (§12).
+> - 2026-12-14, Step 9o Part A fix round 2 (re-review 1; ruling R-L95):
+>   - "ready" is lit > **60 ms** and "queue empty" is lit > **200 ms**; a stalled start reads
+>     "ready" while doses are owed, so "ready" never zeroes a count (§6, §9);
+>   - the filter's claim is for an isolated pulse (§2.3);
+>   - the earth check's DMM reading (§0);
+>   - one statement of the nut, decided by the wall's measurement (§12);
+>   - the controller's settled rulings recorded (§12); only the cost and the welfare-review
+>     signature stay open for the owner.
+> - 2026-12-14, Step 9o Part A fix round 1 (review 1; ruling R-L94):
+>   - the receiver's dark threshold is 0.1 µW, not 4 µW (§4); a metal cap on the reward port;
+>   - a lit-width filter on the box's reward input (§2.3);
+>   - POR is about 27–58 ms (§4);
+>   - an install pass of −22.5 dBm, and the margin at the contract corner in place of a length
+>     (§7);
+>   - the earth check's conditions (§0);
+>   - the pull-up rule's conditions (§2.2);
+>   - the PC end's supply (§11);
+>   - the ready rule raised to lit > 55 ms, the same threshold as the resync rule (§9); superseded
+>     by fix round 2.
+> - 2026-12-14, Step 9o Part A: first draft, written after the owner's decisions of the same day.
+
+## 0. What changed, and why
+
+The owner decided the following on 2026-12-14.
+
+- **Mounting case A.** The box sits outside the booth, at the juice passthrough.
+- **All three signals go on fiber.** These are the reward command in, the witness out, and the
+  status serial out.
+- **One interface everywhere.** wl-sync, the Touchtrain kiosk and the task computer all use fiber.
+- **The copper links come off, with no BNC variant.** The two BNCs (J4, J5), the M8 status connector
+  (J12) and its ISO7710 isolator (U57) are removed.
+- **The box's mount is insulated.** The owner asked for an install check that the box reads open
+  circuit to earth.
+  - As installed, a filled juice line joins the enclosure (through the bonded box union) to the booth
+    (through the bonded wall union). It is a few MΩ, so "open circuit" cannot hold then.
+  - A high test voltage would also run along the column to where the animal drinks.
+  - So the check is made **with the line dry or the box's union disconnected, and no animal
+    present** (spec §12).
+  - **Pass:** over range on a DMM's highest resistance range (≥ 40 MΩ; most stop at 40–60 MΩ), or
+    > 100 MΩ on an insulation tester at 50–100 V. Never 500 V or more.
+  - **Control:** a second reading with the line filled, which should show the column's few MΩ.
+  - This form is the controller's ruling (R-L95, §12).
+
+What this fixes: the cables were the only conductors between the floating box and anything earthed.
+The ground-loop and forged-dose history in spec §2.2 and §7.2 all came through them. Glass carries
+no current, so none of that history applies to the links any more.
+
+What it does **not** change:
+
+- the witness protocol: its states, widths, `T_fault`, `min_dose`, the configuration frame, and the
+  queue;
+- the status line's content;
+- the reward's edge-triggered meaning.
+
+Each link carries the same logic levels it carried before; only the medium changes.
+
+The arithmetic behind every figure is in `hardware/gen/fiber_links.py`; `tests/test_fiber_links.py`
+checks it. The data sheet is Broadcom **AV02-0176EN** (June 23, 2025). `hardware/part-selection.md`
+§19 records the parts.
+
+## 1. The three links at a glance
+
+| Link | Direction | The box's part | The far end fits | Light means | Dark means |
+|---|---|---|---|---|---|
+| Reward | into the box | HFBR-2412TZ receiver (`U204`), R19 2.2 kΩ to +5V, 74HC14 (`U205`) | HFBR-1414TZ transmitter driven at 60–100 mA | a command, the old HIGH | no command, the old LOW |
+| Witness | out of the box | HFBR-1414TZ (`U206`), 43 Ω 1 % 1 W, AO3400A (`Q201`), 74HC14 (`U205`) | HFBR-2412TZ receiver with a pull-up inside §4's window | armed and idle, the old LOW | dose, fault, disarmed, off, or no fiber: the old HIGH |
+| Status | out of the box | HFBR-1414TZ (`U207`), 43 Ω 1 % 1 W, AO3400A (`Q202`), 74HCT04 (`U55` unit 6) | HFBR-2412TZ receiver into a USB-serial adapter | a space (0 bit) | a mark, idle, or off |
+
+- **Fiber.** Every link uses glass multimode **50/125 µm (OM2, OM3 or OM4)**, ST at both ends, at
+  most **100 m** with at most **2 inline matings**.
+- **Ports.** All three ports are Broadcom's **threaded ST**: a 3/8-32 thread through the wall, held by
+  a C&K 472706201 3/8-32 UNEF-2B nut, no washer (§12, "The nut"). The reward port wears an opaque metal cap whenever no fiber is in it (§4).
+
+## 2. What each end must fit, at the pins
+
+### 2.1 A transmitter (the far end's reward; the box's witness and status)
+
+| HFBR-1414TZ pin | Connect to |
+|---|---|
+| 2, 6, 7 (anode) | +5 V through **43 Ω 1 %, ≥ 1 W** (YAGEO RC2512FK-0743RL here) |
+| 3 (cathode) | the drain of a low-side N-MOSFET (AOS AO3400A here), source to GND |
+| 1, 4, 5, 8 | NC |
+
+- **Current.** From a 5 V ±5 % rail this gives 61–89 mA. That is inside the 60–100 mA the
+  data sheet's launched-power rows span, and under the 100 mA dc absolute maximum. The box's own
+  rail (4.788–5.184 V) gives 62.1–87.0 mA.
+- **A logic pin cannot drive the LED directly.** Drive the FET's gate from 5 V CMOS logic (the box
+  uses a 74HC14 or 74HCT04 output), and pull the gate to GND with ≤ 100 kΩ. An unpowered or
+  unseated driver then leaves the LED dark.
+- **"About 60 mA" nominal is not enough.** The worst case must stay at or above 60 mA, or the
+  optical budget rests on no published row. Size for ~75 mA nominal with a 1 % resistor.
+- **Bypass.** 10 µF and 100 nF from +5 V to GND at the resistor. The LED switches up to ~90 mA
+  in about 100 ns.
+
+### 2.2 A receiver (the far end's witness and status; the box's reward)
+
+| HFBR-2412TZ pin | Connect to |
+|---|---|
+| 2 (VCC) | +5 V, **4.75–5.25 V** (every characteristic is stated over that range), with **100 nF to pin 3, leads ≤ 20 mm** |
+| 3, 7 (COMMON) | GND |
+| 6 (DATA) | the logic input, with a **pull-up** (below) |
+| 1, 4, 5, 8 | NC |
+
+- **There is no internal pull-up.** DATA is an open collector.
+  - **Lit:** it sinks, VOL ≤ 0.5 V at 8 mA.
+  - **Dark:** it leaks up to **250 µA**. That is the guaranteed maximum, at VO = 18 V and
+    PR < −40 dBm; the typical figure is 5 µA.
+- **The rule below holds only:**
+  - with the receiver's VCC inside 4.75–5.25 V;
+  - with the far end's own input and clamp leakage (wl-sync's BAT54S, for example) added to the
+    250 µA.
+- **The pull-up rule.**
+  - **R ≤ (V_pu,min − V_IH − 0.15 V) / 250 µA.** A dark fiber must still read HIGH with the full
+    leakage.
+  - **R ≥ V_pu,max / 8 mA.** A lit fiber must reach the stated VOL.
+
+| Pull-up rail, input | Allowed | A good value |
+|---|---|---|
+| 3.3 V ±5 %, LVC541 (V_IH 2.0 V) | 433 Ω – 3.94 kΩ | 2.2 kΩ 1 % (dark ≥ 2.58 V) |
+| 5 V ±5 %, an input with V_IH 2.0 V (5 V LVC, HCT) | 656 Ω – 10.4 kΩ | 4.7 kΩ 1 % |
+| 3.3 V ±5 %, an input whose V_IH is 2.74 V | 433 Ω – 980 Ω | 680 Ω 1 % |
+
+A 5 V HC input (V_IH 0.7 × VCC) needs its own figure from the same rule; it is not one of the peers' inputs.
+
+**The failure the rule prevents:** a dark receiver that may read LOW at the guaranteed leakage. On the witness, LOW is "armed, healthy,
+idle". A pull-up that is too large makes a cut fiber or an unpowered box look healthy.
+`tests/test_fiber_links.py` refuses 15 kΩ and 10 kΩ for exactly this reason.
+
+### 2.3 The box's own reward input: a lit-width filter (fix round 1)
+
+`U204` DATA → `R19` 2.2 kΩ to +5V → **`R218` 10 kΩ 1 % → `REWARD_IN_FILT`, `C214` 10 nF C0G to
+GND** → `U205` (74HC14) → `REWARD_IN`.
+
+- **Why it is there.** The receiver answers in about 0.1 µs, and between −40 and −24 dBm its output
+  is not specified, so it may chatter. The box's edge monostable counts any input over about 10 µs.
+- **What it rejects.** Any **isolated** lit pulse **shorter than 54.9 µs at every corner** (about
+  85 µs typically). That covers the receiver's own start-up transient and the microsecond flashes
+  a far end's reset or gate can make.
+- **What it passes.** A **1 ms command at every corner, within 238 µs**: 4.2× margin. It releases
+  within 0.21 ms, far inside the 5 ms gap.
+- **The cost to timing.** The command-to-dose delay grows by 55–238 µs, inside the witness's ±1 ms
+  budget.
+- **What it does not stop:**
+  - slow light (lamp flicker, daylight), or a far LED lit for milliseconds at a power edge;
+  - **chatter**: a train of short pulses, as the receiver may give in its unspecified −40 to
+    −24 dBm band. The RC integrates it; a train lit more than about half the time walks `C214`
+    down through VT− however short each pulse is.
+  - Against sustained light at the threshold the guard is the cap, the unplug-first rule and the
+    link budget, not the filter. The peers' dark power edges stay mandatory.
+- The timed model is `hardware/gen/fiber_links.py`. Its corners are tested in
+  `tests/test_fiber_links.py`, with the unfiltered board and a 1 nF capacitor as negative controls.
+
+## 3. The senses, and every witness state as light
+
+The witness keeps spec §2.2's encoding. Each line level maps to light as follows: **LOW is lit,
+HIGH is dark.** At a receiver wired as in §2.2, lit makes DATA LOW and dark makes it HIGH. The
+far end's logic input therefore reads exactly the levels the copper line had.
+
+| Witness state (spec §2.2) | Line | At the far receiver |
+|---|---|---|
+| Armed, healthy, idle | LOW | **lit**, DATA LOW |
+| One dose (296.3 ms at the board's clock, about 300 ms) | HIGH pulse | **dark** for the dose, DATA HIGH |
+| Fault, inhibited, priming or purging, a dose that did not complete | HIGH > `T_fault` (500 ms at one revolution) | **dark**, longer than `T_fault` |
+| **The box off, its +5V gone, the fiber pulled or cut, the far receiver's port empty** | none (no light) | **dark**: reads as a fault once it passes `T_fault` |
+| Configuration announcement (disarmed only) | 20 ms LOW pulses in a HIGH | 20 ms **lit** pulses inside dark |
+| Configuration frame | a 1450 ms HIGH lead, four fields of 20 ms LOW pulses, a 1450 ms HIGH tail | dark 1450 ms, the fields' 20 ms lit pulses, dark 1450 ms |
+| Restart (power cycle) | HIGH through the restart | dark. Power-up is disarmed (dark); arming lights it |
+
+- **What changes between the boxes and the far ends: nothing a decoder sees.** The fiber moves each
+  edge by the link's delay: typically ~0.1 µs, plus 5 ns per metre. No maximum is published, and
+  `fiber_links.py` assumes 1 µs.
+- **The two edges move by almost the same amount.** The difference between them, the pulse-width
+  distortion, is typically 26 ns (Figure 7: 25–55 ns).
+- **So every width keeps its meaning.** Against the 152.6 ms `min_dose`, the 46 ms minimum LOW, the
+  35 ms rule for a broken HIGH, the 20 ms configuration pulses and the ±2.5 ms field-gap tolerance,
+  the change is below 0.01 % of the shortest, even at the assumed 1 µs.
+
+### 3.1 How a reader counts doses
+
+These are the counting rules after PWD, unchanged from spec §2.2.
+
+- **A dose** is a dark interval (DATA HIGH) that begins after a lit interval longer than 35 ms, ends
+  in light, and lasts at least `min_dose` (152.6 ms at one revolution) and less than `T_fault`
+  (500 ms).
+- **A dark interval of `T_fault` or more is a fault, never a dose.** That covers the box off, a cut
+  fiber, priming, and a dose that failed. The configuration frame's lead and tail (1450 ms) are
+  faults on their own.
+- **A lit pulse of 35 ms or less inside dark never ends the dark interval.** That is the
+  announcement: its 20 ms pulses are not dose boundaries.
+- **A dark interval shorter than `min_dose` is not a dose.** It is recorded as an event of its own.
+- **At a restart,** the dark before the record's first lit interval longer than 35 ms is not
+  counted.
+- **Not every HIGH is one dose.** The queue answers in §6 list the exceptions: configuration HIGHs,
+  PRIME or PURGE fluid while a fault shows, doses started after a dose fault (which does not hold
+  the queue), bridged doses, and a dose that reaches `T_fault`.
+
+## 4. Fail-safe, case by case
+
+| Case | Reward (into the box) | Witness (out) | Status (out) |
+|---|---|---|---|
+| The box powers up | `U204` and R19 rise with +5V. Any glitch inside POR, **about 27–58 ms** (calculated from R54 × C60 into an HCT14's VT+; §12 measures it), is cleared: POR clears the 74HC193 queue asynchronously. A lit interval under 55 µs never reaches the queue (§2.3). **The receiver's start-up time is not published:** a §12 bench row | dark until armed, then lit | dark (idle). A few-ms break while +5V is up and +3V3 is not; a stray byte is resynced (`docs/wl-xcon-interface-note.md` §1) |
+| The box powers down | nothing is queued; the box is off | dark: a fault after `T_fault` | dark, then silence: the 2500 ms rule |
+| The far end powers up or down | **any flash of the far LED is a command.** A command after POR is **queued and delivered when ARM returns** (§6): the ARM gate does not discard it. The far end must hold its LED dark through its own power edges (gate pull-down; drive from a signal that is LOW through its reset) | the far receiver's reading while it is unpowered is the far end's to define. The box is unaffected | the same |
+| The fiber is pulled or cut, or the port is empty | dark: no command | dark: a fault at `T_fault` | dark: idle, then silence: the 2500 ms rule |
+| The far LED or its switch is stuck on | **one** rising edge, so **one** dose, then nothing: the input is edge-triggered | — | — |
+| The box's LED switch (`Q201`) is stuck on | — | always lit, "armed, idle": **masks doses and faults.** The rewards themselves still run. A reader under §9's rule stops sending at its first resync with a request unwitnessed: after **at most 15** requests sent from the failure, and after the first if its requests are more than 350 ms apart (`run_reader` in `fiber_links.py`) | — |
+| The box's LED switch is stuck off, or the LED is open | — | always dark: reads as a fault | silence |
+| **Ambient light into an open reward port** | **A residual hazard.** The receiver is guaranteed dark only below **0.1 µW (−40 dBm)** and guaranteed lit only above 4 µW (−24 dBm). Between the two its output is not specified, and it may chatter. An open port sees roughly 20 nW (−47 dBm) in office light: only ~7 dB under the undefined band (review 1's estimate). A lamp or window in view, a torch, or the open far end of a reward fiber still plugged into the box can enter it. A flicker lasting tens of microseconds is filtered out (§2.3); one lasting milliseconds is a command. Up to 15 queue, and they are delivered at ARM | an open witness port at the far end reads room light as "armed, idle": cap it | an open receiver at the PC reads light as a break: cap it |
+
+**What this asks.**
+
+- **The cap must hold the port below 0.1 µW at 820 nm,** under the worst lighting in view of it,
+  including a torch held at the port.
+- **The box's reward port: L-com DSTCP-RSTADPTN,** a rigid nickel-plated brass ST cap on a lanyard.
+  - No maker publishes an 820 nm opacity for any ST cap found. A solid metal cap is opaque by its
+    material; leakage around its skirt is what §12's torch row checks.
+  - The lanyard keeps it on the box.
+  - L-com's drawing could not be read, so its seat on the HFBR threaded port is shown by category
+    only ("ST adapter"). §12's row checks that it seats and stays on `U204`'s port.
+  - **Fallback:** L-com DSTCP-RSTADPTS, the same cap in stainless steel (€56.12). DigiKey held 5 of
+    the brass cap and 1 of the stainless on 2026-12-14.
+- **Broadcom's protective plug, shipped on each part, is not the cap.** AV02-0176EN's handling notes
+  say it is "not meant to remain on the part".
+- **Unplug the reward fiber at the box first, and cap the port.** If the fiber stays in the box and
+  is unplugged at the far end, its open end carries room light to the receiver.
+- **The far ends' receiver ports** (witness, status) are also capped when empty: open, they read
+  light as "armed, idle" or as a break.
+- **The §12 "Ambient light" row passes only if nothing is queued.** It is run with a torch held at
+  the uncapped port, at the capped port, and at the open far end of a reward fiber still plugged
+  into the box.
+
+**Corrections to wl-xcon's survey** (`.superpowers/pc-specs/booth-fiber.md` in wl-xcon, read
+2026-12-14):
+
+1. It quoted the HFBR-14**x2**Z launched-power rows. Those are for the 200 µm-optimised part. The
+   part for 50 or 62.5 µm is the 14**x4**Z (AV02-0176EN p.21).
+2. It reasoned that the ARM gate discards a spurious reward (its line 339). The controller's queue answers
+   (§6) say otherwise: a request made while disarmed is held and delivered when ARM returns. A
+   spurious command after POR is therefore a dose, and the far end's power edges must be dark.
+3. It recommended OM1 (62.5/125 µm). On OM1 a short link can overdrive the receiver by up to
+   3.0 dB. 50/125 µm keeps every length inside the receiver's window with no attenuator.
+
+## 5. Timing
+
+| What | Figure | Against |
+|---|---|---|
+| Link delay | ~0.1 µs typical + 5 ns/m; **1 µs assumed** (unpublished) | 1 ms minimum command: < 0.3 % even at 300 m |
+| Pulse-width distortion | 26 ns typical, 25–55 ns (Fig. 7); ≤ 1 µs assumed | 46 ms minimum LOW, 35 ms configuration ceiling: negligible |
+| Status bit | 8.68 µs at 115200 baud | the assumed 1 µs is 0.115 bit; the typical 26 ns is 0.003 bit; a 16× UART tolerates ~0.25–0.4 bit |
+
+- **The ≥ 5 ms LOW between commands is kept** (the controller's ruling R-L95). Spec §3.1 asked
+  for it because `U6` took ~2 ms to turn off into a 100 kΩ pull-up.
+  - The TLP291 turned *on* in about 2 µs (spec §4.1). The old input was hard to trigger because it
+    needed about 1 mA into an LED, not because it was slow.
+- **The box's input now releases within 0.21 ms** (§2.3), so it would separate commands well under
+  a millisecond apart.
+- The figure stays 5 ms all the same: no peer needs less (the kiosk sends 10 ms), and keeping it
+  costs nothing.
+
+## 6. Witness pacing (the controller's queue answers, as this draft states them)
+
+**Every juicer runs its step clock at 675 Hz** (ruling R-L100). The 10 MHz fallback crystal (spec §4) would
+need a revision of this draft and a firmware version that identifies it; until both exist, every juicer runs
+at 675 Hz.
+
+- **The queue is a 74HC193, up to 15 doses, cleared only at POR** (its CLR pin is tied to POR). An
+  MCU reset does not clear it.
+- **Disarm, PRIME and PURGE hold the queue;** requests are delivered when ARM returns. `ARM`
+  gates every dose's start.
+- **A dose fault does not hold the queue** (fix round 5, C-1; this draft said it did until then).
+  The start gate is `DOSE_START_POS = QUEUE_NOT_EMPTY · RATE_LIMIT_READY · ARM · DOSE_ACTIVE_BAR`
+  (`gen_juicer_sequencer.py`), with no stall term; `ARM = RUN_PERMIT · PARK_N · ARM_SW`, and
+  `RUN_PERMIT` is made from `PRIME`, `PURGE` and POR alone; the supervisor has no pin on `STALL`.
+  So after a stall every queued request, and every new one, still starts, one per about 347 ms at
+  one revolution, and `DOSE_ACTIVE` counts commanded steps whatever the rotor does:
+  - **a jammed pump** is stepped into the jam once per request, and the animal gets nothing;
+  - **a dead or unplugged encoder** delivers every dose, and none is witnessed.
+
+  The witness shows one continuous fault until `PRIME` clears the latch (spec §6.1: a dose after a
+  dose that faulted "cannot be certified until a `PRIME` parks the head"). The status line reads
+  `armed=1`, the queue drains so it never fills, and `ovf` never rises. **A hardware hold is
+  proposed** (ruling R-L99; "For the chair rig" below): designed after Part B, not decided.
+- A dose in flight when ARM falls is unmeasured. It is a spec §12 row.
+- **Requests queue whenever they arrive,** including while the witness is dark. Only the queue-full
+  guard suppresses them.
+- **A request past 15 is dropped.** It sets the latched `QUEUE_OVERFLOW`, which the status line
+  reports as `ovf`, and it **leaves no witness trace.**
+  - A reader of the witness alone cannot see a dropped request.
+  - The kiosk's refusal at 15 outstanding ("protocol 2") is what keeps it from happening.
+- **Configuration frames run only while disarmed,** and they can run with doses queued. The first
+  queued dose can bridge onto the frame's last HIGH. A reader then sees `BridgedHigh` or a fault.
+- **One dose gives one HIGH (dark interval), except:**
+  - configuration HIGHs while disarmed;
+  - PRIME or PURGE fluid delivered while a fault shows;
+  - doses started after a dose fault, under its one dark (fix round 5, C-1);
+  - bridged doses;
+  - a dose that reaches `T_fault`.
+- **GL only ever turns a dose into a fault.**
+- **How long the line stays lit while doses are still owed** (fix round 2; re-review 1, I-7;
+  `fiber_links.longest_lit_gap_in_step`, `longest_lit_gap_stalled`). The line goes lit at a dose's
+  completion and dark again at the next dose's first quadrature transition. Between them:
+  - the re-trigger inhibit, **33.5–34.5 steps (49.6–51.1 ms)**, counted from `DOSE_ACTIVE`'s fall,
+    which the witness's fall never precedes;
+  - up to **one step (1.48 ms)** from `DOSE_ACTIVE` rising, at any phase of the step clock, to the
+    first commanded step;
+  - up to **one step (1.48 ms)** from that step to the first quadrature transition, for a rotor in
+    step (spec §2.2);
+  - the crystal's 50 ppm adds 3 µs; the gates and the fiber add under 1 µs.
+  - **Rotor in step: at most 54.1 ms.** §12 measures it.
+  - **A stalled start: at most 194.8 ms.** A rotor that does not move keeps the line lit until it is
+    forced dark at commanded edge 97 (v = 96), 96 steps after the first (spec §6.1). A rotor that
+    starts late, anywhere before that, lies between the two bounds. Then the dose ends in a fault.
+  - **A re-arm with doses held** (fix round 5, I-9; `fiber_links.longest_lit_after_rearm_held`).
+    When ARM returns with doses queued the first starts at once (spec §2.2): 3.0 ms in step,
+    143.7 ms stalled. But the lit run starts at the frame's 100 ms terminator, not at ARM, and a
+    stalled tick can stretch the terminator to about 176 ms short of an IWDG reset. So the run is
+    **up to 103.0 ms in step, and 243.7–319.7 ms stalled.** Fix round 2 said "at most 3.0 ms in
+    step, or 143.7 ms stalled: inside both bounds"; it left out the terminator, and the stalled
+    case is outside both.
+- **Ready: lit for more than 60 ms.** That is 5.9 ms over the in-step bound, 4.9 ms after a reader's
+  1 ms timestamps. It is not proof that the queue is empty: **during a stalled start the line reads
+  "ready" for up to about 140 ms while doses are owed.**
+- **A request sent into a box that is already lit and idle** starts a dose the box did not owe at
+  the last dark, so its bound is counted from the request (fix round 3; re-review 2, I-8;
+  `fiber_links.longest_lit_after_request`): the filter's detection (≤ 0.24 ms), the edge path to
+  `DOSE_ACTIVE` (≤ 0.1 ms, assumed), up to a step to the first commanded edge, then up to a step to
+  onset in step, or 96 steps to the forced rise stalled. **At most 3.3 ms in step, 144.0 ms
+  stalled.** A request into a box still counting its inhibit, or with doses queued, goes dark no
+  later than the bound from the last dark.
+- **Queue empty (resync): lit for more than 350 ms since the later of the end of the last dark and
+  the last request sent** (its leading, lit edge at the transmitter, §9). Counted that way, the
+  longest the line stays lit while the box owes a dose is **319.7 ms** (the re-arm with doses held
+  and a stalled first dose behind a stretched terminator), so 350 ms holds: 30.3 ms over it,
+  **29.3 ms** after a reader's timestamps. It was 200 ms until fix round 5 (I-9), which wrote off
+  held doses at such a re-arm; the cost of 350 ms is only the resync's latency. **Counted from the
+  last dark alone it does not hold:** a request at 348 ms into an idle box goes dark up to 3.3 ms
+  later, after the 350 ms mark, and a request at 250 ms with a stalled start goes dark at about
+  394 ms.
+- **"Ready" must never be used alone to zero an outstanding count.** A peer that zeroes its count on
+  "ready" can over-send after a stalled start; requests past 15 are dropped, latch `ovf`, and leave
+  no witness trace.
+- **What a count left at a resync can mean** (fix round 4; wl-touchtrain's review, I-1). At a
+  resync the queue is empty, so a count above zero is requests the box started unwitnessed, never
+  completed or never queued. The witness cannot say which: **"unwitnessed: delivered or not"**.
+  A box leaves a request unwitnessed only behind a **dark interval of at least `min_dose` that is
+  not counted as a dose**, and only a request sent before that dark ended:
+
+  | Explanation | What the reader sees on the witness |
+  |---|---|
+  | A fault: a stall at the start or mid-dose, a dose GL refuses, a dose that does not complete. **The queue does not hold:** queued and new requests still start, stepped into a jam or delivered unwitnessed, until `PRIME` | dark for `T_fault` or more, from the dose's onset (or 144 ms after the request, stalled) until `PRIME` and the re-arm |
+  | A disarm: a DIP change, the float, the battery, the air sensor, `PRIME`, `PURGE`, the index park, and an MCU reset, the IWDG or the boot loader (`ARM_SW` reads disarmed while the MCU is in reset). A dose in flight when ARM falls is unmeasured; the queue holds | dark for `T_fault` or more, through the configuration frame's 1450 ms lead and tail; its 20 ms lit pulses do not end it (§3.1) |
+  | The box off, or a power-up: POR clears the queue, and a request while the box is off or inside POR (about 27–58 ms) is never queued | dark from the loss through the first frame, which plays twice (ruling F-R14): two dark runs of `T_fault` or more, split by its 100 ms lit terminator |
+  | A queued dose bridged onto a gate closure's dark (`BridgedHigh`), or two doses bridged by a late fall at one revolution | one dark run of at least `min_dose` and under `T_fault`, with a lit pulse of 35 ms or less inside it: not a dose |
+  | The dark the record began in (`PartialAtRecordStart`), with a request sent during it | a dark with no observed start |
+
+  Every one of them leaves the count at least as high as the requests it left unwitnessed until the
+  resync, since such a request is never witnessed later. So **what a resync may write off, as
+  unwitnessed, is at most the lowest the count has been since the end of the last such dark.**
+  These are **not** explanations, and a count they leave stops the reader:
+  - **`Q201` stuck on**, or a far end that reads lit when it should not (a pull-up over §2.2's
+    limit with the box off, an uncapped far receiver in room light): no dark at all;
+  - **a drop at the full queue**: no witness trace (it latches `ovf`). A reader that keeps rule 3
+    never fills the queue itself, so one shows that something else queued requests;
+  - **a dead reward link** (a cut or unplugged reward fiber, a dead far transmitter): requests go
+    out and no dark comes;
+  - a dark shorter than `min_dose` (`ShortHigh`): no dose the box makes is that short;
+  - a command that breaks §5 (under 1 ms, or under 5 ms after the last): the reader's own fault.
+
+  `fiber_links.run_reader` is the rule as a reader runs it; `tests/test_fiber_links.py` runs each
+  explanation (none stops), the stuck-lit witness at seven paces and after a fault (each stops
+  within 15 requests), rule 3's dark stop and the 350 ms re-arm, and five negative controls: fix
+  round 3's rule never stops a stuck-lit witness, a rule with no explanations stops on every one,
+  an allowance that is never lowered lets 20 requests through, a reader without the dark stop sends
+  15 into a fault, and 200 ms writes off three held doses at a stalled re-arm.
+- **For the chair rig: who paces** (fix round 4, wl-xcon's review, F1; corrected in fix round 5,
+  C-1 and ruling R-L99). On the rig wl-xcon commands doses through the sync box and does not see
+  the witness live. wl-sync and wl-xcon have agreed that **wl-xcon paces by time** and the sync box
+  only records.
+
+  **The per-dose bound** (`fiber_links.dose_cycle_max`). A healthy, armed box can start the next
+  dose at most this long after a request reaches it idle, or after the previous dose's
+  `DOSE_ACTIVE` falls with doses queued: the filter and the edge path (0.34 ms), up to a step to
+  the first commanded edge, the 200 N commanded steps, then the 34.5-step inhibit. That is
+  **52.9 ms + 296.3 ms × N** (about half a step over the truth, so conservative). It counts
+  commanded steps, not rotor motion:
+  - **the stalled start** (194.8 ms lit) delays the witness inside `DOSE_ACTIVE` and adds nothing.
+    The stall then latches a fault, and the queue does **not** hold (above);
+  - **the first dose after a disarm or re-arm** starts at once when ARM returns, inside the same
+    bound; the held doses then drain one per bound.
+
+  | Preset | Bound | wl-xcon's 0.052 + 0.300 N s | Margin |
+  |---|---|---|---|
+  | 1 revolution | 349.2 ms | 352 ms | 2.8 ms |
+  | 2 revolutions | 645.6 ms | 652 ms | 6.4 ms |
+  | 3 revolutions | 941.9 ms | 952 ms | 10.1 ms |
+  | 4 revolutions | 1238.2 ms | 1252 ms | 13.8 ms |
+
+  **0.052 + 0.300 N s holds at every preset,** on this board's 675 Hz clock. The fallback 10 MHz
+  crystal (327.7 ms a revolution; spec §4) would break it. The margin is thin at one revolution
+  (0.8 %), and harmless: a request early by jitter only queues, and only the average rate matters.
+
+  **Time pacing alone is not enough on the rig today.** A disarm shows on the status line as
+  `armed=0` within 149.5 ms, and wl-xcon pauses. **A dose fault shows nowhere wl-xcon reads:**
+  `ARM` has no stall term and the supervisor's arming reads neither the stall latch nor the
+  witness (`ArmInputs`, `wl_juicer/supervisor.py`), so the line reads `armed=1`; and because the
+  queue does not hold, it never fills, so `ovf` never rises. wl-xcon goes on commanding for the
+  rest of the session and nobody is alerted: **a jammed pump** is stepped into the jam once per
+  request while the animal gets nothing, and **a dead encoder** delivers every reward with none on
+  the record.
+
+  **Two layers close it. Neither is decided** (§12; `docs/fiber-welfare-review.md`):
+  1. **Primary: a hardware stall hold** (ruling R-L99; **proposed, to be designed after Part B
+     merges**). `STALL_N` joins the ARM gate (`ARM_GATE_X = RUN_PERMIT · PARK_N · STALL_N`), so a
+     latched stall closes it. The queue then holds until `PRIME` clears the latch, the existing
+     `ARM_GATE_TAP` reports `armed=0` on the status line with no new MCU pin, and the witness reads
+     disarmed. wl-xcon's pause on `armed=0` then covers a fault as it covers a disarm, on the box
+     alone. The design must analyse the stall latched at power-on (the first `PRIME` clears it),
+     ARM falling mid-dose, and the announcements. **Recommended to the owner: fit it.**
+  2. **A check alongside it: the sync box's CM5 reports a witness dark of `T_fault` or more to
+     wl-xcon** over its existing link, and wl-xcon pauses rewards until it ends. Software only, and
+     outside the dose path; wl-sync's and wl-xcon's to own and design (wl-xcon has proposed it).
+
+  **Withdrawn: fix round 4's (b),** the sync box refusing past 15 outstanding. wl-sync keeps
+  firmware out of the dose path, and the C-1 premise it rested on (a fault fills the queue) was
+  false. **The kiosk's cap holds without the hold:** at wl-touchtrain `adfcef9` the bridge as built
+  refuses at `witness_fault` after a fixed 1.45 s dark (`WITNESS_FAULT_US`), and its protocol-2
+  draft moves that to `T_fault` at the session's preset (0.5–1.39 s), which is rule 3 below. The
+  cap of 15 bounds the outcome either way.
+
+## 7. The fiber, the cable and the lengths
+
+- **Fiber: 50/125 µm multimode, OM2, OM3 or OM4.** The lab's OM4 stock is 50 µm and fits.
+- **Budget.**
+  - The weakest new transmitter, less 1.5 dB for ageing, leaves **2.7 dB** to the receiver's floor.
+  - The brightest stays 0.8 dB under the ceiling at zero length.
+  - The cable figures are assumptions (ANSI/TIA-568 limits: 3.5 dB/km, 0.75 dB a mated pair).
+  - **The contract asks ≤ 100 m and ≤ 2 inline matings.** At that corner the budget leaves
+    **0.85 dB beyond ageing**: the margin for a dirty ferrule or a tight bend. This draft publishes
+    that margin, not a maximum length.
+  - **Install pass: ≥ −22.5 dBm received** at each link's installed length. That is the floor plus
+    the 1.5 dB ageing allowance; a link that passes at −23.9 dBm on day one has nothing left for
+    ageing.
+  - **The witness transmitter runs lit for most of a session,** at up to 87 mA, inside a box of up
+    to 66 °C. That is within the part's ratings (TA −40 to +85 °C, IF dc ≤ 100 mA). Its ageing at
+    that duty is unpublished, so spec §12 measures launched power hot and after burn-in.
+- **Not 62.5/125 µm (OM1).** A short OM1 link can exceed the receiver's −10 dBm ceiling by up to
+  3.0 dB.
+- **Not 200 µm PCS.** It overdrives by up to 10.5 dB and is outside the receiver's fiber range.
+- **Cabling.** The fibers can travel together, with an ST on each fiber:
+  - **one duplex ST–ST cord** for the reward and witness (one in, one out, to the same peer);
+  - plus **one simplex ST–ST cord** for the status (to the task computer);
+  - or a 4-fiber breakout cable with one fiber spare.
+
+  Label each ST by link. A swapped pair is a dead link, not a dangerous one: a receiver into a
+  receiver is dark, and so is a transmitter into a transmitter.
+
+## 8. Why this many fibers
+
+On 2026-12-14 the owner's remark, as the controller relayed it, was "Why 4 fiber lines. Surely 1 is
+enough." That remark is the reason a fourth fiber was rejected (recorded in `hardware/juicer/design-review.md`,
+"Owner's answers since the sign-off, 2026-12-14"). **It is three, not four.**
+
+- **A fourth fiber for "ready" is not proposed.** It is rejected in §9: the witness already carries
+  "ready".
+- **One fiber per direction is the minimum with these parts.** Each HFBR part is simplex: one LED or
+  one receiver per port. The reward comes in and the witness goes out, so even one peer needs two
+  fibers.
+- **No published single-fiber bidirectional part was found** in the data sheets read for this step
+  (AV02-0176EN covers transmitters and receivers only). Bidirectional single-fiber transceivers
+  exist in the telecom SFP class, but none was read here. They are data-coded, not DC-coupled,
+  which a level-and-edge protocol like the witness needs. Using one would be a redesign, not a
+  part swap.
+- **The witness stays separate from the status serial,** and that is a welfare property, not a
+  convenience:
+  - the witness is made in hardware from the rotor encoder, with no firmware in its path
+    (spec §4.3, §6.1);
+  - its edges are the delivery record's timestamps, ±1 ms about a fixed offset;
+  - the status line is formatted by the supervisor's firmware, a line at a time.
+  Putting both on one fiber means one of two things. Either the firmware carries the witness,
+  which removes the property spec §4.3 exists to keep: the supervisor "can only ever subtract",
+  and it cannot forge a dose on the witness. Or a hardware multiplexer interleaves them, which
+  changes the witness's timing and its decoder.
+- **Two fibers would do the job only by dropping the status serial.** "Ready" would then come from
+  the witness (§9), and the cost is real:
+  - the reasons (`why`), the battery, `revs`, and **`ovf`, the only trace of a request dropped at
+    the full queue**, would no longer reach any host;
+  - the dose record itself (the witness) would be untouched.
+
+  That weakens the welfare monitoring, not the delivery record. **Three, by the controller's ruling R-L95** (§12): two would lose `ovf` and the battery report.
+
+## 9. The "ready" indication (options for wl-touchtrain)
+
+| Option | Latency from ARM changing | Fail-safe sense | Cost | Contract change |
+|---|---|---|---|---|
+| **A. The witness level** | ready: **lit for > 60 ms**, 60 ms after ARM rises with the queue empty (< 1 µs of fiber). Not ready: any dark (at once). Queue empty: lit for > 350 ms | dark (off, cut, fault, disarmed, dosing) is "not ready" | none: the fiber is already there | none: a reading rule on the existing witness |
+| B. Status serial `armed` / `why` | ≤ 149.5 ms after ARM changes; heartbeat ~1000 ms; silence for 2500 ms means dead | silence is "not ready" | none, if the kiosk has the status fiber; otherwise a fiber and a receiver | none: a reader of the existing line. Firmware-made |
+| C. A 4th fiber from `ARM_GATE_TAP_MCU` / PB14 | ~µs | dark | a transmitter, a fiber and a receiver per box | a new link. **Rejected:** A gives the same answer in hardware with no new part |
+
+**The ruling is A, with B as the reason channel** (the controller's ruling R-L95). A needs no
+firmware, and it is on the fiber the kiosk already reads. B adds why the box is not ready.
+
+**The rule a peer implements.**
+
+1. **Count outstanding requests as requests sent less completed doses witnessed.** A completed dose
+   is a dark interval counted by §3.1: dark for at least `min_dose` and less than `T_fault`, after a
+   lit interval longer than 35 ms.
+2. **Ready** = lit, and more than **60 ms** since the last dark. **Not ready** = dark, at once. Ready
+   says the box is armed and idle **now**, with one exception: the frame's lit terminator (100 ms,
+   up to about 176 ms stretched) also reads "ready" for its last 40–116 ms, while the box is
+   still disarmed and may never arm. That is harmless: a request then is held, and delivered at
+   the arm or the next one. "Ready" may also still owe doses: after a stalled start the line is
+   lit for up to about 195 ms with a dose commanded, and at a re-arm with doses held for up to
+   about 320 ms (§6).
+3. **Never zero, or lower, the count on "ready".** Keep sending only while the count is under 15,
+   **and send nothing while the witness has been dark for `T_fault` or longer** (fix round 5,
+   C-1): a dose fault does not hold the queue, so a request then is stepped into a jam or
+   delivered unwitnessed. A dark is timed across lit pulses of 35 ms or less, so a frame's fields
+   do not restart it.
+4. **Resync** only on **lit for more than 350 ms since the later of the end of the last dark and
+   the last request sent** (200 ms until fix round 5). Restart the timer at every request. **"The last request sent" is the
+   leading (lit) edge of the last command at the transmitter,** not the moment the peer's
+   software decided to send it: a bridge that queues requests internally times them as they
+   leave. A resync means armed with the queue empty.
+   - **Count zero:** nothing to do.
+   - **Count above zero, and no higher than the lowest it has been since the end of the last dark
+     interval that was not a dose and is at least `min_dose` long** (a fault, a disarm, a bridged
+     run, or the dark the record began in; §6 lists what each is): the difference is requests
+     that dark explains. Set the count to zero and **log the difference as "unwitnessed:
+     delivered or not"**, never as doses and never as "lost": behind a fault they may have been
+     delivered.
+   - **Otherwise** (above zero with no such dark since the last resync, or above that lowest
+     count): **the witness has lost doses silently** (a stuck-lit witness, a far end that reads lit,
+     a dead reward link, a drop at the full queue). **Stop sending until the session is reset,** and log it.
+
+   A stuck-on `Q201` then stops the reader after at most **15** requests sent from the failure,
+   and after the first if its requests are more than 350 ms apart (§4).
+5. A dark interval of `T_fault` or more is a fault (§3.1). It never counts as a dose.
+
+**Why 60 ms and 350 ms, and not 35, 55 or 200.**
+
+- While a queue drains, the line is lit for up to 54.1 ms between doses. A 35 ms or 55 ms rule would
+  call those gaps "ready" (the 55 ms of fix round 1 left no margin once a reader's 1 ms timestamps
+  are counted).
+- A stalled start is lit for up to 194.8 ms, and a re-arm with doses held for up to 319.7 ms, so no
+  "ready" threshold short enough to be useful can also mean "queue empty". The two thresholds are therefore separate, and the resync timer
+  restarts at every request, because a request into an idle box starts a new dose.
+- Configuration pulses are lit for 20 ms and only while disarmed, so they pass neither. The frame's
+  terminator (100–176 ms) passes "ready" but never "queue empty" (rule 2).
+
+The witness is the record; the count is reconciled against it, never against "ready", and a count
+the record cannot explain stops the sender.
+
+## 10. Touchtrain's six questions, at the part pins
+
+1. **The witness: its sense, its output type, and whether "LOW = armed/idle at an open-collector
+   output" can be kept.**
+   - **Yes, exactly.** The kiosk fits an HFBR-2412TZ. Its pin 6, DATA, is an open collector that is
+     LOW when lit, and lit is armed and idle.
+   - Its output replaces the kiosk's optocoupler. Its pull-up, though, must meet §2.2's rule.
+   - **10 kΩ to 3.3 V fails it.** Dark, the receiver may leak up to its guaranteed 250 µA (typically
+     5 µA). At that leakage the line sits at about 0.6–0.8 V, which reads "armed, idle" when the
+     box is off.
+   - If the kiosk's input needs 2.74 V, the window at 3.3 V is 433–980 Ω (680 Ω 1 % fits). At
+     V_IH 2.0 V it is up to 3.94 kΩ.
+   - **A buffered adapter is allowed** (fix round 4, m-2). The rule binds the node the receiver's
+     DATA drives. If the kiosk reads the witness through an adapter whose receiver meets §2.2's
+     rule at its own DATA node, and whose output reads **HIGH (fault, not ready) when the adapter
+     is unpowered, unplugged, or its fiber dark**, the kiosk's own 10 kΩ behind that output is not
+     a defect: the adapter's output, not a receiver's leakage, sets the level there. The adapter's
+     maker or builder shows both, and the second is a bench row: unpowered, pulled and dark, each
+     must read "not ready".
+2. **The reward: drive, current, minimum pulse.**
+   - The kiosk drives an HFBR-1414TZ at 60–100 mA, through 43 Ω 1 % from its 5 V and a low-side
+     N-FET (§2.1). Its 5 V-through-100 Ω logic drive is no longer the interface: it drives the
+     FET's gate.
+   - **Lit is a command.** The minimum command is still ≥ 1 ms lit, and the gap between commands
+     still ≥ 5 ms dark (§5).
+   - The LED must stay dark through the kiosk's own power-up and power-down (§4).
+3. **A dark fiber on each link.**
+   - Reward: no command.
+   - Witness: dark, so a fault once it passes `T_fault`, and never "ready".
+   - Status: idle, then silence.
+4. **Timing against the 46 ms minimum LOW and the 35 ms configuration ceiling.** The link moves
+   each edge by about 0.1 µs (1 µs assumed) and changes widths by about 26 ns. Both figures keep
+   their meaning (§5).
+5. **The status: baud, sense, and who powers the PC receiver.**
+   - 115200 baud, 8N1.
+   - Mark (idle) is dark, and space is lit, so DATA reads as a normal UART with no inversion.
+   - The **host powers its receiver** from a regulated 5 V (§11); the box powers only its transmitter.
+6. **Exact parts and connectors.**
+   - Transmitter: **Broadcom HFBR-1414TZ**. Receiver: **HFBR-2412TZ**.
+   - Both are **threaded ST**, the "T" option, with the standard plastic port (not the conductive C or
+     metal M option). The panel nut is a C&K 472706201, no washer (§12, "The nut").
+   - The reward port's cap is L-com DSTCP-RSTADPTN, metal (§4).
+   - Fiber: **50/125 µm multimode, ST–ST**.
+   - Data sheet: Broadcom AV02-0176EN.
+
+## 11. The PC end (wl-xcon), from published parts
+
+**Where the status receiver sits** (fix round 4; wl-xcon's F3, settled with wl-sync): **on the sync
+board (rig)**, an HFBR-2412TZ into a second MCP2221A that reaches the task PC over USB, or **on
+wl-touchtrain's carrier or adapter (kiosk)**. Either way the rules below hold at the receiver. A
+host that stamps each line on arrival keeps the ±250 ms alignment of
+`docs/wl-xcon-interface-note.md` §7.
+
+- **Receiver.** An HFBR-2412TZ (AV02-0176EN):
+  - pin 2 to a **regulated 5 V inside 4.75–5.25 V**, with 100 nF to pin 3 at the pins;
+    - a host's own USB port may do;
+    - a bus-powered hub and a long cable can bring VBUS below 4.75 V, outside the range the
+      receiver is characterised over;
+  - pins 3 and 7 to the adapter's GND;
+  - pin 6 to the adapter's RX, with **2.2 kΩ 1 % to the adapter's 3.3 V I/O supply** (§2.2).
+- **The adapter.** A USB-serial adapter with 3.3 V I/O that brings out GND and RX. No adapter's
+  data sheet was read in this step, so none is named. The adapter's maker's data sheet sets the
+  RX input's V_IH, and the pull-up follows §2.2.
+- **Draw.** The receiver takes ≤ 10 mA.
+- **No inversion is set** (`docs/wl-xcon-interface-note.md` §1).
+- **Construction.** The receiver needs a carrier: a small board, or the ST part on perfboard with
+  the 100 nF at its pins. Who builds it is a question for wl-xcon.
+
+## 12. Open questions and settled items
+
+**For the owner:**
+
+- sign or return `docs/fiber-welfare-review.md`;
+- **the proposed hardware stall hold** (§6, "For the chair rig"; ruling R-L99): a latched stall
+  closes the ARM gate, so the queue holds until `PRIME` and the status line reads `armed=0`.
+  **Recommended: fit it.** It is designed after Part B merges, and not decided until the owner
+  says so. Without it, on the chair rig today, a jam is stepped into once per request and a dead
+  encoder delivers unrecorded, for the rest of the session, with nobody alerted, unless the
+  second layer below is built;
+- **the second layer** (§6): the sync box's CM5 reports a witness dark of `T_fault` or more to wl-xcon, which
+  pauses. wl-sync's and wl-xcon's to own; not decided.
+
+**The cost: accepted by the owner on 2026-12-16**, through the controller's question dialog:
+"accept, but look for a different nut or alternative port first, that seems excessively expensive (unless it includes nuts for more than one device)". So **€732.20 priced**, on the Farnell kit basis (€754.16 at DigiKey's
+€126.62 for the kit), is accepted. **The nut stays open:** a separate task is looking for a cheaper
+nut or another port. **That came the same day as the controller's ruling R-L96, below: €629.79 priced: the accepted €732.20 less the HFBR-4411Z kit (€104.66) plus three C&K 472706201 nuts (€2.25). This **reduces** the figure the owner accepted on 2026-12-16 by €102.41.**
+
+**Settled by the controller (ruling R-L95, 2026-12-14, on review 1's triage).** These are the
+controller's rulings, not the owner's.
+
+| Item | Ruling |
+|---|---|
+| The command gap | **Keep ≥ 5 ms** (§5) |
+| Fiber | **50/125 µm, OM2–OM4** (§7). wl-xcon to agree |
+| "Ready" | **A, the witness level** (lit > 60 ms; queue empty at lit > **350 ms** since the later of the last dark and the last request; 200 ms as ruled, raised in fix round 5, I-9), with **B, status `armed` / `why`, as the reason channel** (§6, §9). *Fix round 4:* a resync that finds a count no dark explains stops the reader (§9 rule 4). *Fix round 5:* queue empty is lit > **350 ms** (I-9), and no request while dark ≥ `T_fault` (rule 3) |
+| How many fibers | **Three** (§8) |
+| Ambient light | **The metal cap and unplugging the reward fiber at the box first.** No further guard (§4) |
+| The receiver's start-up | **Accept the §12 bench row** in place of the unpublished behaviour |
+| Runtime and heat | **Accept** about 6–9 % less runtime and about 0.8 W more heat |
+| The insulated mount's part | **Chosen in Part B** (nylon standoffs or a plastic bracket) |
+| The earth check | **The form in §0** |
+| `CHASSIS` | **Bonded to the enclosure: required** (design-review BL-39) |
+| The enclosure and the booth shield | **No bond.** It would undo the insulated mount |
+| The +5V divider's lead time | Information only: both parts are stocked |
+
+**The nut: ruling R-L96 (the controller, 2026-12-16).**
+
+- **The ≤ 1.65 mm limit was wrong.** Broadcom AV02-3593EN (the threaded ST port option, 2017-06-14)
+  prints 5.1 mm of 3/8-32 UNEF-2A thread on the port, and the rule: "Any standard size nut and
+  washer will work, provided the total thickness of the wall, nut, and washer does not exceed 0.2
+  inch (5.1 mm)". Torque: not over 0.8 N·m.
+- **Three C&K 472706201 nuts (2.29 mm), fitted without the washer**, at ≤ 0.8 N·m, with a
+  torque-stripe witness mark. No thread retainer: none was sourced as safe on the port's plastic.
+- **They fit any wall ≤ 2.81 mm** (5.1 − 2.29). M4 measures the wall at the ports; only above
+  2.81 mm is Broadcom's HFBR-4411Z kit bought. There is no spot-face option.
+- **The cut-out is Broadcom's keyed hole:** Ø 9.80 mm with two flats 8.0 mm apart (AV02-3593EN
+  Fig. 2).
+- **Each housing seats directly on the wall**, at every tolerance corner: the thread leaves no room
+  for shims.
+- **The cost:** €629.79 priced: the accepted €732.20 less the HFBR-4411Z kit (€104.66) plus three C&K 472706201 nuts (€2.25). This **reduces** the figure the owner accepted on 2026-12-16 by €102.41.
+
+**For wl-sync.** **All six accepted** (as relayed by the controller, 2026-12-16; not yet read in
+wl-sync's own documents, whose rev B fiber design at `breakout-rev-b` `0006765` still reads 15 kΩ):
+
+1. **The pull-up on `RWD_WIT`.** 15 kΩ to +3V3 fails §2.2. **Accepted: 2.2 kΩ to +3V3.**
+2. Fiber type (§7). **Accepted: 50/125 µm.**
+3. Size the reward transmitter for **≥ 60 mA worst case**, not 60 mA nominal (§2.1). **Accepted:
+   the AO3400A driver at ≥ 60 mA.**
+4. Show that `RWD_DLVR`, and the LED it drives, stay dark through the sync box's power edges (§4).
+   **Accepted: a gate enable that holds it dark through power edges.**
+5. What its witness input reads while its receiver is unpowered. **Accepted: HIGH (a fault), to be
+   confirmed by wl-sync's test.**
+6. For the status receiver on the sync board: the same pull-up rule. **Accepted: the status
+   receiver on a second MCP2221A** (§11).
+7. **New, fix round 5:** the second layer of §6, "For the chair rig": the CM5 reports a witness
+   dark of `T_fault` or more to wl-xcon. Software only, outside the dose path. (Fix round 4's
+   (b), refusing at the sync box, is withdrawn.)
+
+**For wl-xcon**
+
+1. Correct the 14x2Z figures and the ARM-gate inference (§4).
+2. Agree 50/125 µm (§7).
+3. Who builds the PC receiver (§11). **Settled:** it is on the sync board (rig).
+4. **New, fix round 4:** pace the chair rig by time at 0.052 + 0.300 N s, pause on `armed=0` and
+   stop on a rise in `ovf` (§6, "For the chair rig"). **Fix round 5:** that is not enough today,
+   since a dose fault leaves `armed=1` and the queue draining; pause also on the CM5's report of
+   a witness dark ≥ `T_fault` (your proposal), and see the proposed hardware hold.
+5. **New, fix round 4:** the arm can be read on the witness record, on the lab clock
+   (`docs/wl-xcon-interface-note.md` §7).
+
+**For wl-touchtrain**
+
+1. The pull-up rule: 10 kΩ fails (§10.1).
+2. Read "ready" from the witness (lit > 60 ms), and implement §9's rule: count requests sent
+   less doses witnessed; **never zero the count on "ready"**; send nothing while the witness has
+   been dark ≥ `T_fault` (0.5–1.39 s by preset), as your protocol-2 draft has it; your bridge as
+   built (`adfcef9`) refuses after a fixed 1.45 s; resync only on
+   lit > **350 ms** since the later of the last dark and the last request's leading edge at the
+   transmitter; **at a resync, write off only what a dark explains, as "unwitnessed: delivered
+   or not", and otherwise stop sending until the session is reset.** Fix round 3's rule zeroed
+   every count, so it never stopped a stuck-lit witness (your I-1).
+3. Pacing at 15 outstanding stays the guard against filling the queue, and rule 4's stop is the
+   guard against silent losses (§6). A dose fault does not hold the queue (C-1), so up to 15
+   requests already sent when a fault begins are stepped into it or delivered unwitnessed.
+4. The LED dark through power edges (§4).
+5. **Your status receiver** may sit on your carrier or adapter (§11). Your owner's choice; no
+   change here either way.

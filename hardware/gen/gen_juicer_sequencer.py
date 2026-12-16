@@ -93,7 +93,7 @@ from pathlib import Path
 from kicad_sch import (
     Sch, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos, write_project_stub,
 )
-from juicer_refs import LATE_REF_BASE, find_max_refs  # noqa: E402
+from juicer_refs import LATE_REF_BASE, RETIRED_REFS, find_max_refs  # noqa: E402
 from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
@@ -697,7 +697,7 @@ def _place_queue_guard(sch, refs):
 
     WHY THE POWER-ON CLEAR ACTUALLY RESOLVES, rather than merely being asserted: the
     only signal that can fight it is the SET input OVERFLOW_EVENT_N, and that is a
-    monostable ~Q whose pulse is ~10us wide. POR is ~75-80ms. Even in the worst case
+    monostable ~Q whose pulse is ~10us wide. POR is ~27-58ms (Step 9o fix round 1, I-3: an HCT14's VT+, not mid-rail). Even in the worst case
     -- the 74HC123 powering up mid-pulse -- OVERFLOW_EVENT_N is back HIGH within 10us,
     four orders of magnitude before POR releases, so the latch spends the overwhelming
     majority of the POR window with RESET asserted and SET inactive, which is exactly
@@ -1881,8 +1881,10 @@ def _place_panel_and_por(sch, refs):
     toward +5V with a ~100ms time constant after power-up; _place_control_logic()'s
     own shared inverter package (one Schmitt unit) inverts it, so the POR net this
     sheet actually uses is HIGH
-    immediately at cold power-on and falls LOW (Schmitt threshold, roughly RC*0.7-0.8,
-    ~75-80ms here) once the cap has charged -- a clean, de-glitched, ACTIVE-HIGH reset
+    immediately at cold power-on and falls LOW once the cap reaches the HCT14's VT+ (1.2-2.1 V,
+    TI SCLS225G: RC*ln(V/(V-VT+)), roughly RC*0.3-0.5, about 27-58 ms over the parts' tolerances
+    and the +5V window; corrected at Step 9o fix round 1, I-3, from a mid-rail "~75-80ms"; C60's
+    X7R loses some capacitance at 5 V, which shortens it; spec Sec.12 measures it) -- a clean, de-glitched, ACTIVE-HIGH reset
     pulse feeding CLR on the queue counter and all four down-counter stages
     (_place_queue_counter(), _place_down_counter()). Closes a real gap, not a tidiness
     extra: without it, both counters power up in an UNDEFINED state, and an undefined
@@ -5282,7 +5284,7 @@ def _place_annotations(sch):
         "until this round), inverting the already-de-glitched POR so POR and POR_N",
         "are exact complements at ONE threshold crossing rather than two.",
         "WHY IT RESOLVES: the only signal that can fight the reset is the SET input,",
-        "a ~10us monostable pulse, against a ~75-80ms POR. Even powering up mid-pulse,",
+        "a ~10us monostable pulse, against a ~27-58ms POR. Even powering up mid-pulse,",
         "SET is inactive four orders of magnitude before POR releases, so the state",
         "POR leaves behind is the cleared one.",
         "THE RATE-LIMIT LATCH WAS CHECKED FOR THE SAME GAP and does not have it: its",
@@ -5549,7 +5551,7 @@ def build() -> tuple[Sch, dict]:
     instance_path = find_sheet_instance_path(juicer_text, juicer_root_uuid, SEQUENCER_SHEETFILE)
     ref_start = merge_max_refs(
         find_max_refs(POWER_SCH.read_text()),
-        find_max_refs(INTERFACE_SCH.read_text()),
+        find_max_refs(INTERFACE_SCH.read_text(), RETIRED_REFS["interface"]),
     )
 
     sch = Sch(project="juicer", instance_path_prefix=instance_path, ref_start=ref_start)

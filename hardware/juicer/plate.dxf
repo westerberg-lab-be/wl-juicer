@@ -1803,7 +1803,7 @@ NOTES
 40
 2.5
 1
-PROVISIONAL: every post, wall and standoff figure is from hardware/juicer/enclosure.json (sha256 f149866d0049b6d0); regenerate after the box is measured (gen_juicer_pcb.py --apply-box).
+PROVISIONAL: every post, wall and standoff figure is from hardware/juicer/enclosure.json (sha256 6b023e8efbc48b0f); regenerate after the box is measured (gen_juicer_pcb.py --apply-box).
 0
 TEXT
 8

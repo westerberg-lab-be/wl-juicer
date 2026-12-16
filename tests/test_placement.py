@@ -17,6 +17,19 @@ Every check is a function that returns its violations. Each is run twice: on the
 where it must return none, and on a copy of the board text mutated to break exactly that rule,
 where it must return at least one. A check that cannot fail is not a check.
 
+STEP 9o (the owner's decisions of 2026-12-14): THE LINKS ARE FIBER. Part A took J4, J5, J12, U6, U9,
+U57 and their loop, tie and island parts off the netlist and parked the new fiber parts off the board.
+Part B (2026-12-16) put the three Broadcom ST ports (U204, U206, U207) in the panel wall, placed the
+parked parts with the scoped --place-new, straightened the panel edge (no notches), made H5 the
+CHASSIS bond (BL-39), and re-froze. So:
+  * the checks whose subject is gone are RETIRED, each with its reason and its replacement
+    (RETIRED_CHECKS), and kept: test_the_retired_checks_have_nothing_left_to_check holds that the
+    board really has none of their parts, with the Step 9n board (3edcce1) as its negative control,
+    and their own negative controls are kept beside them (RETIRED_BREAKERS);
+  * the ports' seat at the tolerance corners is NOT shown for three ports soldered to one board
+    without a jig: test_the_ports_seat_at_the_tolerance_corners holds the arithmetic and the
+    conditions under which it is (floorplan Sec.2.2).
+
 WHAT IS NOT HERE, AND WHY. A rule that concerns copper the owner has not drawn yet -- the
 Kelvin VIN/SENSE traces, the GND return of D2/D3, the anode copper of the clamps, the corner's
 star point -- is a routing rule. It is recorded in hardware/juicer/floorplan.md and enforced at
@@ -35,6 +48,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+import dataclasses
+
 import pytest
 
 REPO_ROOT = Path(__file__).parents[1]
@@ -43,6 +58,13 @@ NETLIST = REPO_ROOT / "hardware" / "juicer" / "juicer.net"
 DRU = REPO_ROOT / "hardware" / "juicer" / "juicer.kicad_dru"
 
 COPPER = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
+# STEP 9o. Restated, not imported (INDEPENDENCE above); test_the_generator_parks_nothing_and_retires_the_same
+# parts holds them equal to gen_juicer_pcb.PARKED and juicer_refs.RETIRED_REFS. Part A parked 19 parts
+# off the board; Part B placed them, so nothing is parked.
+PARKED: tuple[str, ...] = ()
+RETIRED = frozenset({"J4", "FB1", "R17", "D4", "TVS1", "R18", "U6", "NT1", "R22", "U9", "D5", "TVS2",
+                     "R23", "FB2", "J5", "NT2", "U57", "C101", "C102", "J12", "R113", "D10", "D11"})
+BASE_9N = "3edcce1"                      # the last Step 9n board: the retired checks' negative control
 
 # --- the floorplan's numbers (hardware/juicer/floorplan.md states each one's source) --------
 BOARD_W, BOARD_H = 175.0, 140.0          # in the HQ011EMS (Step 9n Part 2); provisional with the box
@@ -118,6 +140,36 @@ BL25_GAP = 20.0                          # J7 to J8, courtyard to courtyard
 ENC_CLAMP_MAX, ENC_RC_MAX = 6.0, 4.0
 SHUNT_REACH = 4.06                       # a parked shunt's far end past pin 1's centre
 LEAD_FILTER_MAX = 3.0                    # N-10: C104/C105 to U30's input pins
+# --- Step 9o Part B: the three threaded ST ports (Broadcom AV02-0176EN p.10; AV02-3593EN) -----
+# [P] printed, [C] calculated from printed figures, [A] assumed (Broadcom prints no tolerance on these).
+ST_PORTS = {"U204": "REWARD IN", "U206": "WITNESS OUT", "U207": "STATUS OUT"}
+ST_LIB = "Broadcom_HFBR-x41xTZ_ST_Threaded"
+ST_FACE = round(12.7 - 3.81, 3)          # [P] pin 1's column to the housing's front face, 8.89
+ST_THREAD, ST_THREAD_D = 5.1, 9.525      # [P] 3/8-32 UNEF-2A, 5.1 long from the face
+ST_NOSE, ST_NOSE_D = 27.2 - 12.7, 7.1    # [P] the barrel in front of the face: 14.5 long, 7.1 across
+ST_CUTOUT = (9.8, 8.0)                   # [P] AV02-3593EN Fig. 2: the keyed hole, diameter and flats
+ST_AXIS = 5.1                            # [P] the axis above the seating plane (the board top)
+BOARD_T = 1.61                           # PCBWay's 1.6 mm 4-layer stack (STACKUP)
+ST_BODY_TOL = 0.25                       # [A] pin 1's column to the face: Broadcom prints none
+ST_LAND_TOL = 0.075                      # PCBWay: a land to the board's drill pattern
+ST_PIN_FLOAT = round((1.02 - math.hypot(0.51, 0.38)) / 2, 2)   # [C] the flat pins in the 1.02 holes, 0.19
+JIG_TOL = 0.05                           # [A] a seating bar at soldering: the three faces on one line
+ST_LEN_TOL = 0.25                        # [A] the thread's and the nose's lengths
+NUT_T, ST_STACK = 2.29, 5.1              # [P] C&K 472706201; AV02-3593EN: wall + nut + washer <= 5.1
+# Review 1 of Part B, I-1: the nose's bayonet lugs (AV02-3593EN p.1, end view; AV02-0176EN p.10). The end
+# view draws them at 3 and 9 o'clock, the same direction as the thread's 7.6 flats, 8.4 across their
+# tips; the top view puts them 4.9 MAX from the nose's tip. Their height across the axis is not printed.
+ST_LUG_SPAN, ST_LUG_FROM_TIP, ST_THREAD_FLATS = 8.4, 4.9, 7.6
+WALL_POS_TOL, WALL_POS_TOL_MEASURED = 0.3, 0.1   # the panel face's place: the drawing's +-0.3; M7 measured
+PLATE_TOL = 0.1                          # [A] the plate's holes (laser) and the standoffs on them
+HOLE_TO_LAND_TOL = 0.05                  # [A] PCBWay: the slots' drill to the lands' drill
+NOSE_TILT_MARGIN = 3.0                   # degrees: the insertion's tilt window must be at least this wide
+HFBR_BYPASS_MAX = 5.0                    # U204's supply pin is under its body: 3.5 is the nearest a 0603 stands
+FILTER_IN_MAX = 8.0                      # R218 to U204's output pin (under the body); C214 at U205 LEAD_FILTER_MAX
+LED_DRIVE_MAX = 10.0                     # Q201/Q202 and R213/R215 to their port's pin, copper to copper
+ANODE_AREA_MIN = 120.0                   # mm^2 of anode zone on each outer layer, under the body
+BOND_PART_MAX = 10.0                     # R13/C22's CHASSIS pads to the bond hole's pad
+BOND_WASHER = 3.5                        # the M3 washer's radius, swept +-SLOT_FLOAT_MIN: the bond pad covers it
 
 
 
@@ -208,6 +260,7 @@ class Pad:
     layers: frozenset[str]
     net: str
     drill: float = 0.0
+    drill_wh: tuple[float, float] = (0.0, 0.0)     # an oval drill's width and height; a round one's twice
 
 
 @dataclass
@@ -359,12 +412,15 @@ def parse(text: str) -> Board:
                 lay = frozenset(COPPER)
             net = kid(p, "net")
             drill = kid(p, "drill")
-            dval = 0.0
+            dval, dwh = 0.0, (0.0, 0.0)
             if drill:
                 nums = [float(v) for v in drill[1:] if re.fullmatch(r"-?[\d.]+", str(v))]
                 dval = max(nums) if nums else 0.0
+                dwh = (nums[0], nums[-1]) if nums else (0.0, 0.0)
+                if (pang - rot) % 180 == 90:
+                    dwh = (dwh[1], dwh[0])
             fp.pads.append(Pad(ref, p[1], p[2], ax, ay, poly, lay & frozenset(COPPER),
-                               net[2] if net and len(net) > 2 else "", dval))
+                               net[2] if net and len(net) > 2 else "", dval, dwh))
             fp.pads_local.append((p[1], local))
         fps[ref] = fp
     segs = []
@@ -407,6 +463,11 @@ def _real() -> Board:
 @pytest.fixture(scope="module")
 def board() -> Board:
     return _real()
+
+
+def on_board(b: Board) -> Board:
+    """`b` without the parked Step 9o parts (module docstring)."""
+    return dataclasses.replace(b, fps={r: f for r, f in b.fps.items() if r not in PARKED})
 
 
 # =============================================================================================
@@ -617,6 +678,10 @@ def is_bnc(f: Fp) -> bool:
     return ":BNC_" in f.lib
 
 
+def is_port(f: Fp) -> bool:
+    return f.lib.endswith(ST_LIB)
+
+
 # The only two pairs that may share a courtyard: each pass device is bolted inside its heatsink
 # (review 1, C-1). Everything else in this file still applies to them.
 MATED = {"Q12": "HS1", "Q19": "HS2"}
@@ -714,57 +779,14 @@ def check_j12_seats_first(b: Board) -> list[str]:
     return out
 
 
-# Re-review 2, I-6 (fix round 4): inserting the board with J4, J5 and J12 soldered. No maker's STEP
-# model was to be had (DigiKey lists the VBM511-1502's drawing and photo only; KiCad 10 ships no 3D
-# model for either part), so these are the drawings' figures. Each thread goes through its cut-out
-# straight (the BNC's 12.7 in 12.8, the M8 in 8.1), so the board is level on the standoff tops when the
-# first thread reaches the wall's inner face, and that far behind its final place.
-BNC_THREAD_TOL = 0.4                     # 20.3 and 10.5, each +-0.2 (Vitelec general tolerance)
-J12_THREAD, J12_THREAD_TOL = 8.9, 0.3    # Rev D side view, the seat to the thread's front [S], +-0.3 [A]
+# Re-review 2, I-6: inserting the board with its panel parts soldered; the box's figures.
 BOX_SPAN_TOL = 0.3                       # Gainta HQ011: 151 +-0.3 between the long walls' inner faces
 BOX_SPAN_TOL_MEASURED = 0.1              # once the owner has measured his box (Sec.1.1)
 OUTLINE_TOL = 0.2                        # PCBWay: each board edge to the lands
-INSERT_MARGIN_MIN, PANEL_EDGE_GAP_MIN = 0.0, 0.0  # touching is a fail; the margins are stated
 
 
-def insertion_room(b: Board, inside_y: float, span_tol: float, shift: float = 0.0,
-                   edge: tuple[float, float] | None = None) -> dict:
-    """Every corner of the tolerances, with the panel row (J4, J5, J12) moved `shift` mm on the board
-    (+ towards the panel edge) and J12 seated, for the board's own feedthrough and panel edges (or
-    `edge`, (back, front), board y): the least room behind the back edge when each kind of
-    connector's thread reaches the wall ("bnc", "j12"; the feedthrough wall's face +-WALL_FACE_TOL),
-    and the panel edge's least gap to the panel wall ("gap"; J12 cannot seat if it touches). A BNC's
-    travel is BNC_THREAD - g, g its final stand-off: the worst is g = 0. Both insertions are the
-    same: the second (after shimming) ends where J12 seats, as the first does, and the shims ride
-    the thread behind its front."""
-    back_y, front_y = (b.edge[1], b.edge[3]) if edge is None else edge
-    j12_seat = b.fps["J12"].y + M8_FLANGE + shift
-    oy = inside_y - j12_seat                   # the board frame's box Y with J12 seated, nominal
-    leads = [round(j12_seat - (f.y + shift + BNC_SHOULDER), 6) for f in b.fps.values() if is_bnc(f)]
-    worst = {"bnc": math.inf, "j12": math.inf, "gap": math.inf}
-    for lead in leads:
-        for w, wj, wb, we, wf, rj, rb, ob, of, lt, jt in itertools.product(
-                (-span_tol, span_tol), *[(-WALL_FACE_TOL, WALL_FACE_TOL)] * 4,
-                (-J12_REACH_TOL, J12_REACH_TOL), (-BNC_REACH_TOL, BNC_REACH_TOL),
-                (-OUTLINE_TOL, OUTLINE_TOL), (-OUTLINE_TOL, OUTLINE_TOL),
-                (-BNC_THREAD_TOL, BNC_THREAD_TOL), (-J12_THREAD_TOL, J12_THREAD_TOL)):
-            frame = oy + w + wj - rj           # the board frame's box Y, J12 on its wall
-            g = lead + (wb - wj) + rj - rb     # that BNC's stand-off, to be shimmed
-            if g < -1e-9:
-                continue                       # not a corner: J12 seats first (check_j12_seats_first)
-            back = frame + back_y + ob         # the feedthrough edge, PCBWay's outline tolerance
-            worst["bnc"] = min(worst["bnc"], back - (BNC_THREAD + lt - g) - wf)
-            worst["j12"] = min(worst["j12"], back - (J12_THREAD + jt) - wf)
-            worst["gap"] = min(worst["gap"], inside_y + w + we - (frame + front_y + of))
-    return {k: round(v, 3) for k, v in worst.items()}
-
-
-def insertion_faults(room: dict) -> list[str]:
-    out = [f"the board needs {-room[k]:.3f} mm more room behind it to insert {k.upper()}"
-           for k in ("bnc", "j12") if room[k] < INSERT_MARGIN_MIN - 1e-9]
-    if room["gap"] < PANEL_EDGE_GAP_MIN - 1e-9:
-        out.append(f"the panel edge can touch the panel wall ({room['gap']:.3f}) before J12 seats")
-    return out
+# Step 9o Part B: the BNC/J12 insertion_room() and insertion_faults() are retired with J4, J5 and J12
+# (git 3edcce1); port_insertion() and insertion_faults_st() below take their place for the ST ports.
 
 
 def check_mounting_hole_by_the_bncs(b: Board) -> list[str]:
@@ -824,9 +846,9 @@ def edge_dist(poly, outline) -> float:
 
 
 def check_board_edge(b: Board) -> list[str]:
-    """Every pad's copper at least 0.3 mm inside the outline, notches included (PCBWay); every
-    courtyard inside it, except J12 and the two BNCs, whose barrels go through the panel wall by
-    design -- and only over the panel edge."""
+    """Every pad's copper at least 0.3 mm inside the outline (PCBWay); every courtyard inside it,
+    except the three ST ports (J12 and the two BNCs until Step 9o), whose threads and noses go
+    through the panel wall by design -- and only over the panel edge."""
     x0, y0, x1, y1 = b.edge
     out = []
     for p in b.pads():
@@ -842,7 +864,7 @@ def check_board_edge(b: Board) -> list[str]:
         if not f.crtyd:
             continue
         c = f.crtyd
-        if (f.ref == "J12" or is_bnc(f)) and c[0] >= x0 - 1e-3 and c[2] <= x1 + 1e-3 \
+        if (f.ref == "J12" or is_bnc(f) or is_port(f)) and c[0] >= x0 - 1e-3 and c[2] <= x1 + 1e-3 \
                 and c[1] >= y0 - 1e-3 and c[3] > y1:
             continue
         if edge_dist(rect(*c), b.outline) < -0.5:
@@ -899,6 +921,9 @@ def check_holes_float_to_the_seat(b: Board) -> list[str]:
             continue
         for p in f.pads:
             x0, y0, x1, y1 = bbox(p.poly)
+            if p.kind == "thru_hole":           # the plated bond hole: its slot is the drill, not the copper
+                w_, h_ = p.drill_wh
+                x0, y0, x1, y1 = p.x - w_ / 2, p.y - h_ / 2, p.x + w_ / 2, p.y + h_ / 2
             if (y1 - y0) - SCREW_D < 2 * SLOT_FLOAT_MIN - 1e-6:
                 out.append(f"{f.ref}: {y1 - y0:.2f} mm along y, an M3 floats "
                            f"+-{((y1 - y0) - SCREW_D) / 2:.2f}")
@@ -919,14 +944,17 @@ def check_no_copper_under_the_screws(b: Board) -> list[str]:
     standoff's face under the hole touch the board's copper nowhere. The holes have no net: the
     screws, standoffs and plate are at the box's potential, which GND may meet only at the single
     point (spec Sec.7.2). So each hole has a rule area on every copper layer forbidding tracks,
-    vias and pour over the swept washer and SCREW_KEEPOUT_MARGIN round it."""
+    vias and pour over the swept washer and SCREW_KEEPOUT_MARGIN round it. Step 9o Part B: the one
+    hole on CHASSIS is the bond (BL-39), held by check_chassis_bond; no hole has any other net."""
     out = []
     r = SCREW_HEAD_R + SCREW_KEEPOUT_MARGIN - 0.05          # the polygon's chords sag 0.03
     for f in b.fps.values():
         if not is_hole(f):
             continue
         if any(p.net for p in f.pads):
-            out.append(f"{f.ref} has a net")
+            if not all(p.net == "CHASSIS" for p in f.pads):
+                out.append(f"{f.ref} has a net other than CHASSIS")
+            continue                    # the bond hole: check_chassis_bond holds its copper and its area
         ring = [(f.x + r * math.cos(a * math.pi / 18), f.y + dy + r * math.sin(a * math.pi / 18))
                 for a in range(36) for dy in (-SLOT_FLOAT_MIN, SLOT_FLOAT_MIN)]
         ok = [z for z in b.zones if set(COPPER) <= z.layers
@@ -960,6 +988,262 @@ def check_board_clears_the_box_corners(b: Board) -> list[str]:
                     out.append(f"the board at ({x:.2f}, {y:.2f}) reaches into the box's R{r:g} corner "
                                f"({math.hypot(x - cx, y - cy):.2f} mm from its centre)")
                     break
+    return out
+
+
+# --- Step 9o Part B: the ST ports, their parts, and the CHASSIS bond ------------------------
+def _ports(b: Board) -> list[Fp]:
+    return sorted((f for f in b.fps.values() if is_port(f)), key=lambda f: f.x)
+
+
+def port_face(f: Fp) -> float:
+    """The housing's front face, board y, from pin 1's land: the port points to +y (rotation 270),
+    and the face stands ST_FACE in front of pin 1's column."""
+    return b_pad(f, "1").y + ST_FACE
+
+
+def b_pad(f: Fp, num: str) -> Pad:
+    return next(p for p in f.pads if p.num == num)
+
+
+def check_ports_seat_on_the_wall(b: Board) -> list[str]:
+    """The three ST ports, and only they, on the panel wall: each points out of the box (rotation
+    270, its courtyard past the panel edge) and its face is on the table's wall line, so each
+    housing seats on the wall's inner face (ruling R-L96). Replaces J4/J5/J12's seat."""
+    out = []
+    ports = {f.ref: f for f in _ports(b)}
+    if set(ports) != set(ST_PORTS):
+        out.append(f"the ST ports are {sorted(ports)}, want {sorted(ST_PORTS)}")
+    for r, f in ports.items():
+        if f.rot % 360 != 270 or not (f.crtyd and f.crtyd[3] > b.edge[3]):
+            out.append(f"{r} does not point out through the panel wall")
+        face = port_face(f)
+        if abs(face - wall_y()) > 0.01:
+            out.append(f"{r}'s face at y {face:.3f}, the wall at {wall_y():.3f}")
+    return out
+
+
+def check_panel_edge_is_straight(b: Board) -> list[str]:
+    """Step 9o Part B: the notches went with the BNCs (the ST body has no flange below the board).
+    The panel edge is one straight line from corner to corner: no outline point between the two
+    corners' arcs stands off it. Replaces check_board_stops_behind_the_bnc_flanges."""
+    r = ENC["corner_r"] + 1e-3
+    x0, _, x1, y1 = b.edge
+    off = [(x, y) for x, y in b.outline if x0 + r < x < x1 - r and y1 - 20.0 < y < y1 - 1e-6]
+    return [f"the panel edge steps back to ({x:.2f}, {y:.2f})" for x, y in off]
+
+
+def _gap_to_pin(b: Board, ref: str, net: str, port: str) -> float:
+    return copper_gap([p for p in b.fps[ref].pads if p.net == net],
+                      [p for p in b.fps[port].pads if p.net == net])
+
+
+def check_receiver_filter(b: Board) -> list[str]:
+    """Step 9o Part A fix round 1 (I-2): the lit-width filter R218/C214 at the receiver's output,
+    C214 at the Schmitt's input. Found by net: the R from U204's REWARD_IN_RAW pin to U205's input,
+    the C from that input to GND."""
+    out = []
+    rx = next(f for f in _ports(b) if any(p.net == "REWARD_IN_RAW" for p in f.pads))
+    rs = [f for f in b.fps.values() if f.ref.startswith("R") and {p.net for p in f.pads} ==
+          {"REWARD_IN_RAW", "REWARD_IN_FILT"}]
+    cs = [f for f in b.fps.values() if f.ref.startswith("C") and {p.net for p in f.pads} ==
+          {"REWARD_IN_FILT", "GND"}]
+    gate = [p for p in b.on_net("REWARD_IN_FILT") if p.ref.startswith("U")]
+    if len(rs) != 1 or len(cs) != 1 or not gate:
+        return [f"the filter is {[f.ref for f in rs]} / {[f.ref for f in cs]} into {[p.ref for p in gate]}"]
+    d = _gap_to_pin(b, rs[0].ref, "REWARD_IN_RAW", rx.ref)
+    if d > FILTER_IN_MAX:
+        out.append(f"{rs[0].ref} is {d:.2f} mm from {rx.ref}'s output (> {FILTER_IN_MAX})")
+    d = copper_gap([p for p in cs[0].pads if p.net == "REWARD_IN_FILT"], gate)
+    if d > LEAD_FILTER_MAX:
+        out.append(f"{cs[0].ref} is {d:.2f} mm from {gate[0].ref}.{gate[0].num} (> {LEAD_FILTER_MAX})")
+    return out
+
+
+def check_ports_are_labelled(b: Board) -> list[str]:
+    """Step 9o Part B: each port's name on the silkscreen beside it (the builder fits the fibers by
+    it): the first word of REWARD IN, WITNESS OUT and STATUS OUT within 15 mm of its port."""
+    out = []
+    for ref, label in ST_PORTS.items():
+        f = b.fps.get(ref)
+        word = label.split()[0]
+        boxes = [bx for t, bx in b.silk if t == word]
+        if f is None or not any(math.hypot((bx[0] + bx[2]) / 2 - f.x, (bx[1] + bx[3]) / 2 - f.y) < 15.0
+                                for bx in boxes):
+            out.append(f"{ref}: no '{label}' label beside it")
+    return out
+
+
+def _led_drive(b: Board):
+    """(port, its switch, its series resistor), found by net: the FET whose drain is the LED's
+    cathode, the resistor from +5V to its anode."""
+    for f in _ports(b):
+        nets = {p.num: p.net for p in f.pads}
+        if not nets.get("2", "").endswith("_LED_A"):
+            continue
+        a, k = nets["2"], nets["3"]
+        q = next(g for g in b.fps.values() if g.ref.startswith("Q") and any(p.net == k for p in g.pads))
+        r = next(g for g in b.fps.values() if g.ref.startswith("R") and {p.net for p in g.pads} == {"+5V", a})
+        yield f, q, r, a, k
+
+
+def check_led_drivers_at_their_ports(b: Board) -> list[str]:
+    """Step 9o Part B: each transmitter's switch (Q201/Q202) and 43 R (R213/R215) close to its port:
+    the drain at the cathode pin, the resistor's anode end at an anode pin, each <= LED_DRIVE_MAX."""
+    out = []
+    found = list(_led_drive(b))
+    if len(found) != 2:
+        return [f"{len(found)} LED drivers found, want 2"]
+    for f, q, r, a, k in found:
+        for part, net in ((q, k), (r, a)):
+            d = _gap_to_pin(b, part.ref, net, f.ref)
+            if d > LED_DRIVE_MAX:
+                out.append(f"{part.ref} is {d:.2f} mm from {f.ref}'s {net} pin (> {LED_DRIVE_MAX})")
+    return out
+
+
+def _area(pts) -> float:
+    return abs(sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]))) / 2
+
+
+def check_anode_copper(b: Board) -> list[str]:
+    """Step 9o Part A fix round 1, I-4 (AV02-0176EN p.10 note 2: the anode trace as large as is
+    consistent with good RF design). Each transmitter's anode net has a zone on both outer layers
+    that takes in all three anode pins and covers at least ANODE_AREA_MIN of the board (the zone's
+    polygon less what lies over the panel gap); and its 43 R, the hotter part, is off it."""
+    out = []
+    for f, _q, r, a, _k in _led_drive(b):
+        pins = [p for p in f.pads if p.net == a]
+        for lay in ("F.Cu", "B.Cu"):
+            zs = [z for z in b.zones if z.net == a and lay in z.layers and not z.keepout]
+            ok = [z for z in zs if all(inside((p.x, p.y), z.pts) for p in pins)]
+            if not ok:
+                out.append(f"{f.ref}: no {a} zone on {lay} over its anode pins")
+                continue
+            x0, y0, x1, y1 = bbox(ok[0].pts)
+            on_board = _area(ok[0].pts) - max(0.0, x1 - x0) * max(0.0, y1 - b.edge[3])
+            if on_board < ANODE_AREA_MIN:
+                out.append(f"{f.ref}: {a} zone on {lay} {on_board:.0f} mm^2 (< {ANODE_AREA_MIN:.0f})")
+            if any(inside(v, ok[0].pts) for v in rect(*r.crtyd)):
+                out.append(f"{r.ref} stands on {f.ref}'s anode copper")
+    return out
+
+
+def _bond_hole(b: Board) -> list[Fp]:
+    return [f for f in b.fps.values() if is_hole(f) and any(p.net == "CHASSIS" for p in f.pads)]
+
+
+def check_chassis_bond(b: Board) -> list[str]:
+    """Step 9o Part B, design-review BL-39 (spec Sec.7.2): CHASSIS has exactly one conductor to the
+    box, a plated mounting hole on CHASSIS whose bare pad covers the washer swept along its slot on
+    both outer layers; R13/C22 (GND to CHASSIS, the single point) stand at it; no other pad is on
+    CHASSIS; a rule area on every layer round it forbids any via and any pour, and the design rules
+    allow no other net's track in it. Replaces check_bond_straddles_the_line."""
+    out = []
+    holes = _bond_hole(b)
+    if len(holes) != 1:
+        return [f"{len(holes)} mounting holes on CHASSIS ({sorted(h.ref for h in holes)}), want 1"]
+    h = holes[0]
+    pad = h.pads[0]
+    if pad.kind != "thru_hole" or not {"F.Cu", "B.Cu"} <= pad.layers:
+        out.append(f"{h.ref}: not plated through on both outer layers")
+    swept = [(h.x + BOND_WASHER * math.cos(a * math.pi / 18), h.y + dy + BOND_WASHER * math.sin(a * math.pi / 18))
+             for a in range(36) for dy in (-SLOT_FLOAT_MIN, SLOT_FLOAT_MIN)]
+    if not all(inside(q, pad.poly) for q in swept):
+        out.append(f"{h.ref}: its pad does not cover the washer swept along the slot")
+    others = sorted(f"{p.ref}.{p.num}" for p in b.on_net("CHASSIS") if p.ref != h.ref)
+    singles = [f for f in b.fps.values() if f.ref.startswith(("R", "C"))
+               and {p.net for p in f.pads} == {"GND", "CHASSIS"}]
+    if sorted(f.ref for f in singles) != ["C22", "R13"] or len(others) != 2:
+        out.append(f"CHASSIS reaches {others}: want R13 and C22's pads alone besides {h.ref}")
+    for f in singles:
+        d = copper_gap([p for p in f.pads if p.net == "CHASSIS"], [pad])
+        if d > BOND_PART_MAX:
+            out.append(f"{f.ref} is {d:.1f} mm from {h.ref}'s pad (> {BOND_PART_MAX})")
+    ring = [(h.x + (BOND_WASHER + SCREW_KEEPOUT_MARGIN) * math.cos(a * math.pi / 18),
+             h.y + dy + (BOND_WASHER + SCREW_KEEPOUT_MARGIN) * math.sin(a * math.pi / 18))
+            for a in range(36) for dy in (-SLOT_FLOAT_MIN, SLOT_FLOAT_MIN)]
+    areas = [z for z in b.zones if set(COPPER) <= z.layers and z.keepout.get("vias") == "not_allowed"
+             and z.keepout.get("copperpour") == "not_allowed" and all(inside(q, z.pts) for q in ring)]
+    if not areas:
+        out.append(f"{h.ref}: no rule area on every layer forbidding vias and pour round it")
+    elif not re.search(r"\(rule[^\n]*\n\s*\(condition \"[^\n]*intersectsArea\('" + re.escape(areas[0].name)
+                       + r"'\)[^\n]*NetName != 'CHASSIS'[^\n]*\"\)\s*\n\s*\(constraint disallow track\)", DRU.read_text()):
+        out.append(f"{h.ref}: the design rules do not keep other nets' tracks out of '{areas[0].name}'")
+    for p in b.pads():
+        if p.ref != h.ref and p.net not in ("CHASSIS", "") and areas and any(inside(v, areas[0].pts) for v in p.poly):
+            out.append(f"{p.ref}.{p.num} ({p.net}) inside {h.ref}'s bond area")
+    return out
+
+
+# The seat at the tolerance corners (the brief, Part B item 1). The board takes the three ports'
+# COMMON offset in its slots (+-SLOT_FLOAT_MIN along y), and their differences by turning in its slots
+# (yaw); what neither takes is a port left off the wall. Each port's face errs from its nominal place on
+# the board by its body, land and pin float -- or by JIG_TOL if the three were soldered against a
+# seating bar -- and the wall's face at each cut-out by WALL_FACE_TOL. A port's gap is (wall - face);
+# the board, pushed to the wall and turned, rests on two ports, and the best it can do for the third
+# is to leave it off by |g_mid - chord(g_end, g_end)| (or that, shared, when the middle one leads).
+def seat_budget(b: Board, jig: bool, wall_pos_tol: float, jig_ref_tol: float = OUTLINE_TOL) -> dict:
+    """{"common": the slots' travel the worst corner needs, "residual": the worst port's gap after the
+    board has turned to the best it can}. `jig_ref_tol`: how well a jig places the faces against the
+    slots (it references the panel edge: PCBWay's outline tolerance)."""
+    xs = [f.x for f in _ports(b)]
+    tp = JIG_TOL if jig else ST_BODY_TOL + ST_LAND_TOL + ST_PIN_FLOAT
+    # The faces' common error against the slots: a jig places them JIG_TOL about the edge it references;
+    # without one each port's own errors add to the slots' drill against the lands.
+    placed = JIG_TOL + jig_ref_tol if jig else tp + HOLE_TO_LAND_TOL
+    common = round(placed + wall_pos_tol + PLATE_TOL, 3)
+    worst = 0.0
+    for e in itertools.product((-tp, tp), repeat=3):
+        for w in itertools.product((-WALL_FACE_TOL, WALL_FACE_TOL), repeat=3):
+            g = [wi - ei for wi, ei in zip(w, e)]
+            t = (xs[1] - xs[0]) / (xs[2] - xs[0])
+            worst = max(worst, abs(g[1] - (g[0] + t * (g[2] - g[0]))))
+    return {"common": common, "residual": round(worst, 3)}
+
+
+def seat_faults(budget: dict, wall_t: float) -> list[str]:
+    out = []
+    if budget["common"] > SLOT_FLOAT_MIN + 1e-9:
+        out.append(f"the slots' +-{SLOT_FLOAT_MIN} cannot take the ports' common offset of "
+                   f"+-{budget['common']:.3f}")
+    room = round(ST_STACK - wall_t - NUT_T, 3)            # a shim under a port's face, within the thread
+    if budget["residual"] > room + 1e-9:
+        out.append(f"a port can stand {budget['residual']:.3f} off the wall, and a {wall_t} wall with the "
+                   f"{NUT_T} nut leaves {max(room, 0):.3f} of the {ST_STACK} thread for a shim")
+    return out
+
+
+# The insertion (re-review 2, I-6, for the ST ports). The board comes in tilted, back edge up, so that
+# the noses (ST_NOSE_D in the ST_CUTOUT hole) enter their cut-outs; the threads (ST_THREAD_D in the
+# same hole, 0.14 a side) then go in near level for the last ST_THREAD of travel. Two figures: the room
+# left behind the back edge when the threads reach the wall's inner face with the board level, and the
+# window of tilts at which the noses can enter: from the least tilt at which the board, nose tip at
+# the wall, fits between the walls, to the most at which a nose still passes the wall's thickness.
+def port_insertion(b: Board, inside_y: float, span_tol: float, edge: tuple[float, float] | None = None) -> dict:
+    back_y, _front = (b.edge[1], b.edge[3]) if edge is None else edge
+    face = max(port_face(f) for f in _ports(b))
+    reach = ST_BODY_TOL + ST_LAND_TOL + ST_PIN_FLOAT              # the face nearest the wall, worst
+    span = inside_y - span_tol - 2 * WALL_FACE_TOL               # both walls' faces, locally
+    extent = face + reach - back_y + OUTLINE_TOL                 # the board, its leading face to its back edge
+    level = span - extent - (ST_THREAD + ST_LEN_TOL)
+    length = extent + ST_NOSE + ST_LEN_TOL                       # the nose tip to the back edge
+    drop = ST_AXIS + BOARD_T                                     # the axis to the board's underside
+    tilt_min = next(a / 10 for a in range(0, 900) if length * math.cos(math.radians(a / 10))
+                    + drop * math.sin(math.radians(a / 10)) <= span)
+    t = WALL_T_MAX
+    # the flats are left and right, so in the plane of the tilt the hole is its full diameter
+    tilt_max = max(a / 10 for a in range(0, 900) if ST_NOSE_D / math.cos(math.radians(a / 10))
+                   + t * math.tan(math.radians(a / 10)) <= ST_CUTOUT[0])
+    return {"level": round(level, 3), "tilt_min": tilt_min, "tilt_max": tilt_max}
+
+
+def insertion_faults_st(room: dict) -> list[str]:
+    out = []
+    if room["level"] < 0:
+        out.append(f"the board needs {-room['level']:.3f} mm more room behind it for the threads")
+    if room["tilt_max"] - room["tilt_min"] < NOSE_TILT_MARGIN:
+        out.append(f"the noses enter only between {room['tilt_min']} and {room['tilt_max']} degrees")
     return out
 
 
@@ -1126,8 +1410,8 @@ def _protection(b: Board):
     net each connector's line is clamped on. J4: RWD_IN_PROT; J5: WITNESS_DRV; J8: the
     sensor rail +5V_ABD; J12: the status link's two isolated lines; J13: the two
     panel-button leads; J6: the encoder's three channels (Step 9n fix round 1, review I-2)."""
-    clamp_nets = {"J4": {"RWD_IN_PROT"}, "J5": {"WITNESS_DRV"}, "J8": {"+5V_ABD"},
-                  "J12": {"STATUS_TXD_ISO", "STATUS_VCC_ISO"},
+    # Step 9o: J4, J5 and J12 are retired; the fiber links have no copper to clamp.
+    clamp_nets = {"J8": {"+5V_ABD"},
                   "J13": {"PRIME_PNL", "PURGE_PNL"},
                   "J6": set(ENCODER_LEADS)}
     for j, nets in clamp_nets.items():
@@ -1175,8 +1459,7 @@ def check_clamps_at_connectors(b: Board) -> list[str]:
         if not clamp or not series or min(clamp) > min(series):
             out.append(f"{net}: clamp {min(clamp, default=math.inf):.1f} mm from J6, series "
                        f"resistor {min(series, default=math.inf):.1f} mm")
-    for need in ("RWD_IN_PROT", "WITNESS_DRV", "+5V_ABD", "STATUS_TXD_ISO", "PRIME_PNL",
-                 *ENCODER_LEADS):
+    for need in ("+5V_ABD", "PRIME_PNL", *ENCODER_LEADS):
         if not any(p.net == need for r in seen for p in b.fps[r].pads):
             out.append(f"no clamp found on {need}")
     return out
@@ -1504,6 +1787,8 @@ def _bypass_distances(b: Board) -> dict[str, dict[str, float]]:
     caps = [f for f in b.fps.values() if f.ref.startswith("C") and values.get(f.ref) == "100nF"]
     out = {}
     for ref, pins in _power_pins().items():
+        if ref not in b.fps:
+            continue                     # a parked Step 9o part (on_board()): Part B's to bypass
         sup = [p for p in b.fps[ref].pads if p.num in pins]
         out[ref] = {c.ref: min(copper_gap([q], [p]) for q in c.pads for p in sup if q.net == p.net)
                     for c in caps
@@ -1516,16 +1801,21 @@ def check_every_ic_has_its_own_bypass(b: Board) -> list[str]:
     dist = _bypass_distances(b)
     owner: dict[str, str] = {}
 
+    def limit(u: str) -> float:
+        # Step 9o Part B: an ST port's supply pin is under its own 12.7 mm body; Broadcom asks for
+        # the 100 nF's leads <= 20 mm (AV02-0176EN p.22), and 3.5 is the nearest a 0603 can stand.
+        return HFBR_BYPASS_MAX if b.fps[u].lib.endswith(ST_LIB) else BYPASS_MAX
+
     def seat(u: str, seen: set[str]) -> bool:
         for c in sorted(dist[u], key=dist[u].get):
-            if dist[u][c] <= BYPASS_MAX and c not in seen:
+            if dist[u][c] <= limit(u) and c not in seen:
                 seen.add(c)
                 if c not in owner or seat(owner[c], seen):
                     owner[c] = u
                     return True
         return False
 
-    return [f"{u}: no 100 nF of its own within {BYPASS_MAX} mm of its supply pin (nearest "
+    return [f"{u}: no 100 nF of its own within {limit(u)} mm of its supply pin (nearest "
             f"{min(dist[u].values()):.1f} mm)" for u in sorted(dist) if not seat(u, set())]
 
 
@@ -1651,7 +1941,9 @@ def check_long_runs(b: Board) -> list[str]:
     # STEP. N-4: the dose request leaves U6 with a 100k pull-up and no capacitor.
     if tree(b, "STEP") > STEP_PLACED_MAX:
         out.append(f"STEP: {tree(b, 'STEP'):.0f} mm (> {STEP_PLACED_MAX})")
-    if tree(b, "REWARD_IN_RAW") > REWARD_RAW_MAX:
+    # Step 9o Part A: REWARD_IN_RAW's receiver and Schmitt are parked; Part B places them and this
+    # rule applies again (R19 alone has nothing to run to).
+    if len(b.on_net("REWARD_IN_RAW")) > 1 and tree(b, "REWARD_IN_RAW") > REWARD_RAW_MAX:
         out.append(f"REWARD_IN_RAW: {tree(b, 'REWARD_IN_RAW'):.0f} mm (> {REWARD_RAW_MAX})")
     for i in range(16):
         L = tree(b, f"DIP_BIT{i}")
@@ -1823,20 +2115,8 @@ CHECKS = [
     check_nothing_inside_another_parts_hole,
     check_no_courtyards_overlap,
     check_pass_devices_sit_on_their_heatsinks,
-    check_panel_connectors_seat_on_one_wall,
-    check_j12_seats_first,
-    check_mounting_hole_by_the_bncs,
     check_board_edge,
-    check_tie_tracks,
-    check_clamp_anodes_at_the_tie,
-    check_bond_straddles_the_line,
-    check_coupler_gap,
     check_clamps_at_connectors,
-    check_no_gnd_via_near_bnc,
-    check_nothing_internal_on_cable_side,
-    check_isolator_rows,
-    check_island_clearance,
-    check_inner_planes_cut_back,
     check_motor_corner,
     check_moat,
     check_timing_away_from_heat,
@@ -1850,7 +2130,6 @@ CHECKS = [
     check_regulator_output_capacitors,
     check_test_points,
     check_motor_and_sensor_headers_apart,
-    check_board_stops_behind_the_bnc_flanges,
     check_encoder_chain,
     check_shunt_parking_sites,
     check_lead_filters_at_their_schmitt,
@@ -1858,12 +2137,52 @@ CHECKS = [
     check_holes_float_to_the_seat,
     check_board_clears_the_box_corners,
     check_no_copper_under_the_screws,
+    # Step 9o Part B
+    check_ports_seat_on_the_wall,
+    check_panel_edge_is_straight,
+    check_receiver_filter,
+    check_ports_are_labelled,
+    check_led_drivers_at_their_ports,
+    check_anode_copper,
+    check_chassis_bond,
 ]
+
+
+# STEP 9o PART A: the checks whose subject is gone, each with its reason and what Part B does in its
+# place. Kept, not deleted: Part B may revive one for the ST bulkheads, and their negative controls
+# stand beside them (RETIRED_BREAKERS).
+RETIRED_CHECKS = {
+    check_panel_connectors_seat_on_one_wall: "J4, J5 and J12 are retired. Replaced (Step 9o Part B) by "
+        "check_ports_seat_on_the_wall: the three ST ports' faces on the table's wall line.",
+    check_j12_seats_first: "J12 is retired; nothing seats first, the three ST faces seat together. Its "
+        "tolerance-corner arithmetic is replaced by seat_budget() (test_the_ports_seat_at_the_tolerance_corners), "
+        "whose finding -- seating at every corner is not shown without a jig and a measured wall -- is the "
+        "Step 9o Part B report's open question.",
+    check_mounting_hole_by_the_bncs: "the BNC mating force H5 took is gone. An ST plug's push goes into the "
+        "seated face, and its twist into the nut clamping that face to the wall; if the nut is loose, the "
+        "solder joints carry it. The keyed flats are only a backstop: the port turns 4-16 deg (8.0 to "
+        "BL-44's 8.8) before a corner bears. The torque-stripe inspection (R-L97; spec Sec.9, Sec.12) keeps "
+        "the nut doing that job, so nothing reaches the board and no hole is needed beside a port (Step 9o "
+        "Part B; floorplan Sec.2.1). That also rests on the keyed cut-out taking the port at all, which M12 "
+        "checks (BL-44; review 1, I-1).",
+    check_tie_tracks: "NT1/NT2 and their tracks are retired with the BNC loops.",
+    check_clamp_anodes_at_the_tie: "the BNC clamps and ties are retired.",
+    check_bond_straddles_the_line: "the CHASSIS island and its line are gone. Replaced (Step 9o Part B) "
+        "by check_chassis_bond: R13/C22 at H5, the plated bond hole (BL-39).",
+    check_coupler_gap: "U6 and U9 (TLP291) are retired; the fiber is the barrier.",
+    check_no_gnd_via_near_bnc: "no BNC remains.",
+    check_nothing_internal_on_cable_side: "no cable side remains: the links carry no copper.",
+    check_isolator_rows: "U57 (ISO7710) is retired.",
+    check_island_clearance: "the GND_ISO island is retired.",
+    check_inner_planes_cut_back: "the GND_ISO island is retired.",
+    check_board_stops_behind_the_bnc_flanges: "the BNC flanges are gone, and the notches with them. "
+        "Replaced (Step 9o Part B) by check_panel_edge_is_straight.",
+}
 
 
 @pytest.mark.parametrize("check", CHECKS, ids=lambda c: c.__name__[6:])
 def test_real_board(board, check):
-    assert check(board) == []
+    assert check(on_board(board)) == []
 
 
 def _pad_xy(b: Board, ref: str, num: str) -> tuple[float, float]:
@@ -2075,11 +2394,26 @@ def _breakers():
         new = "(pts " + " ".join(f"(xy {x:g} {y:g})" for x, y in pts) + ")"
         return t[:m.start()] + re.sub(r"\(pts [^\n]*\)", new, m.group(0), count=1) + t[m.end():]
 
-    def round_holes(t):                  # H1-H6 back to plain 3.7 mm holes
-        new, n = re.subn(r"\(size 3\.7 4\.9\)\n(\t+)\(drill oval 3\.7 4\.9\)",
-                         r"(size 3.7 3.7)\n\1(drill 3.7)", t)
+    def round_holes(t):                  # H1-H6 back to plain 3.7 mm holes (H5's plated, its pad kept)
+        new, n = re.subn(r"\(drill oval 3\.7 4\.9\)", "(drill 3.7)", t)
         assert n == 6, n
+        new, n = re.subn(r"\(size 3\.7 4\.9\)", "(size 3.7 3.7)", new)
+        assert n == 5, n
         return new
+
+    def notched(t):                      # a 10 x 1.5 notch back in the panel edge
+        m = _outline_text(t)
+        pts = list(_real().outline)
+        i = next(k for k, q in enumerate(pts) if q[1] == BOARD_H and q[0] < BOARD_W / 2)
+        pts = pts[:i] + [(150.0, BOARD_H), (150.0, BOARD_H - 1.5), (140.0, BOARD_H - 1.5), (140.0, BOARD_H)] + pts[i:]
+        new = "(pts " + " ".join(f"(xy {x:g} {y:g})" for x, y in pts) + ")"
+        return t[:m.start()] + re.sub(r"\(pts [^\n]*\)", new, m.group(0), count=1) + t[m.end():]
+
+    def bond_hole_unnetted(t):           # H5's pad taken off CHASSIS
+        s0, e0 = _fp_span(t, "H5")
+        block, n = re.subn(r'\n\t+\(net \d+ "CHASSIS"\)', "", t[s0:e0])
+        assert n == 1, n
+        return t[:s0] + block + t[e0:]
 
     def onto_parking_site(t):
         x0, y0, x1, y1 = bbox(_site(_real().fps["J201"]))
@@ -2099,6 +2433,22 @@ def _breakers():
         (check_pass_devices_sit_on_their_heatsinks, at_rot("Q19", 180)),
         (check_no_courtyards_overlap, swapped("Q12", "Q19")),    # the exemption is for the pair only
         (check_nothing_inside_another_parts_hole, swapped("Q12", "Q19")),
+        (check_ports_seat_on_the_wall, lambda t: moved(t, "U206", 136.0, round(_real().fps["U206"].y - 0.5, 3))),
+        (check_ports_seat_on_the_wall, at_rot("U204", 90)),
+        (check_ports_seat_on_the_wall, lambda t: deleted(t, "U207")),
+        (check_panel_edge_is_straight, notched),
+        (check_receiver_filter, to("R218", 150.0, 108.0)),
+        (check_receiver_filter, to("C214", 100.0, 70.0)),
+        (check_ports_are_labelled, lambda t: t.replace('(gr_text "WITNESS"', '(gr_text "WITNES"', 1)),
+        (check_led_drivers_at_their_ports, to("Q201", 125.0, 110.0)),
+        (check_led_drivers_at_their_ports, to("R215", 140.0, 112.0)),
+        (check_anode_copper, lambda t: without_zone(t, "U206 anode copper")),
+        (check_anode_copper, to("R213", 136.0, 136.0)),
+        (check_chassis_bond, to("R13", 120.0, 114.5)),
+        (check_chassis_bond, lambda t: without_zone(t, "H5 bond")),
+        (check_chassis_bond, bond_hole_unnetted),
+        (check_long_runs, to("R19", 100.0, 60.0)),                  # REWARD_IN_RAW stretched (Part B)
+        (check_every_ic_has_its_own_bypass, to("C208", 140.0, 100.0)),   # U204's own 100 nF taken away
         (check_panel_connectors_seat_on_one_wall, to("J4", 167.0, 127.0)),
         (check_panel_connectors_seat_on_one_wall, at_rot("J12", 180)),
         (check_panel_connectors_seat_on_one_wall, lambda t: moved(t, "J12", 74.0, round(wall_y() - ENC.get("j12_lead", 0.0) - M8_FLANGE, 3))),
@@ -2132,7 +2482,7 @@ def _breakers():
         (check_regulator_output_capacitors, to("C17", 23.85, 74.2)),
         (check_long_runs, to("SW2", 20.0, 112.0)),
         (check_board_edge, off_the_edge),
-        (check_board_edge, to("R23", 131.0, 139.6)),                # copper in J5's notch
+        (check_board_edge, to("R116", 131.0, 139.6)),               # copper over the panel edge
         (check_board_stops_behind_the_bnc_flanges, no_notches),
         (check_board_stops_behind_the_bnc_flanges, shallow_notches),
         (check_encoder_chain, to("C204", 50.0, 90.0)),
@@ -2148,7 +2498,6 @@ def _breakers():
         (check_tie_tracks, no_tie_track),
         (check_coupler_gap, gnd_via_in_gap),
         (check_coupler_gap, lambda t: without_zone(t, "U9 isolation gap")),
-        (check_clamps_at_connectors, tvs_far),
         (check_clamps_at_connectors, to("D12", 110.0, 131.5)),      # fix round 1's side of J13
         (check_clamps_at_connectors, swapped("D12", "R117")),       # the resistor before the clamp
         (check_clamps_at_connectors, to("D202", 40.0, 100.0)),      # the encoder's Z clamp away
@@ -2171,24 +2520,94 @@ def _breakers():
         (check_motor_and_sensor_headers_apart, j8_by_j7),
         (check_motor_and_sensor_headers_apart, no_silk_label),
         (check_motor_and_sensor_headers_apart, label_under_parts),
+        (check_clamps_at_connectors, tvs_far),
     ]
 
 
-BREAKERS = _breakers()
+_ALL_BREAKERS = _breakers()
+# Two controls of kept checks are retired with their subject: tvs_far moved TVS1 (retired) away from
+# J4; U7_to_31.0_108.5 stretched REWARD_IN_RAW from U7 (no longer on it: U204 and U205, parked, are)
+# for check_long_runs, whose REWARD_IN_RAW rule waits for Part B.
+_RETIRED_CONTROLS = ("tvs_far", "U7_to_31.0_108.5")
+BREAKERS = [(c, b) for c, b in _ALL_BREAKERS
+            if c not in RETIRED_CHECKS and b.__name__ not in _RETIRED_CONTROLS]
+# The retired checks' negative controls, kept with them (each mutates a retired part).
+RETIRED_BREAKERS = [(c, b) for c, b in _ALL_BREAKERS if (c, b) not in BREAKERS]
 
 
 @pytest.mark.parametrize("check,breaker", BREAKERS,
                          ids=[f"{c.__name__[6:]}-{b.__name__}" for c, b in BREAKERS])
 def test_negative_control(check, breaker):
     """The mutation breaks exactly the rule `check` holds, and `check` reports it."""
-    broken = parse(breaker(PCB.read_text()))
+    broken = on_board(parse(breaker(PCB.read_text())))
     assert check(broken), f"{check.__name__} passed a board broken by {breaker.__name__}"
 
 
 def test_every_check_has_a_negative_control():
     assert {c for c, _ in BREAKERS} == set(CHECKS)
+    # ...and the retired controls are the retired checks', plus _RETIRED_CONTROLS (see there).
+    assert {c for c, b in RETIRED_BREAKERS if b.__name__ not in _RETIRED_CONTROLS} <= set(RETIRED_CHECKS)
+    assert not set(CHECKS) & set(RETIRED_CHECKS)
 
 
+def _retired_subjects(b: Board) -> list[str]:
+    """What the retired checks were about, wherever it is still on `b`: a retired reference, a BNC
+    footprint, a CHASSIS track, or a zone drawn for a retired part."""
+    out = sorted(r for r in b.fps if r in RETIRED)
+    out += sorted(f.ref for f in b.fps.values() if is_bnc(f) and f.ref not in RETIRED)
+    out += [f"CHASSIS track {a}->{c}" for a, c, _w, _l, net in b.segments if net == "CHASSIS"]
+    out += sorted(z.name for z in b.zones if re.search(r"isolation gap|ISO-KO|GND_ISO|cable side", z.name))
+    return out
+
+
+def test_the_retired_checks_have_nothing_left_to_check(board):
+    """Each retired check is retired because its subject is gone; this holds that it is."""
+    assert _retired_subjects(board) == []
+    assert set(RETIRED_CHECKS) and all(RETIRED_CHECKS[c] for c in RETIRED_CHECKS)
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
+def test_the_retired_subject_check_sees_the_step_9n_board():
+    """NEGATIVE CONTROL: on the last Step 9n board every retired subject is found."""
+    r = subprocess.run(["git", "show", f"{BASE_9N}:hardware/juicer/juicer.kicad_pcb"], cwd=REPO_ROOT,
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        pytest.skip(f"{BASE_9N} is not in this clone")
+    found = _retired_subjects(parse(r.stdout))
+    for want in ("J4", "J5", "J12", "U57", "NT1", "NT2", "cable side"):
+        assert any(want == x or want in x for x in found), (want, found)
+    assert any(x.startswith("CHASSIS track") for x in found)
+
+
+def _on_board_faults(b: Board) -> list[str]:
+    """Step 9o Part B: every part in the netlist is on the board: none parked right of its right
+    edge, as Part A left 19 of them."""
+    x1 = b.edge[2]
+    return [f"{r}: off the board at x {f.x}" for r, f in b.fps.items() if f.crtyd and f.crtyd[0] > x1]
+
+
+def test_every_part_is_on_the_board(board):
+    assert _on_board_faults(board) == []
+
+
+def test_the_on_board_check_sees_a_parked_part():
+    """NEGATIVE CONTROL: U206 parked where Part A had it is named."""
+    got = _on_board_faults(parse(moved(PCB.read_text(), "U206", BOARD_W + 30.0, 70.0)))
+    assert any(x.startswith("U206") for x in got), got
+
+
+def test_the_generator_parks_nothing_and_retires_the_same_parts():
+    import sys
+    sys.path.insert(0, str(REPO_ROOT / "hardware" / "gen"))
+    from juicer_refs import RETIRED_REFS
+    assert RETIRED == set(RETIRED_REFS["interface"]) | set(RETIRED_REFS["sensors"])
+    gen = _gen_module()
+    assert tuple(gen.PARKED) == PARKED
+    assert {r: label for r, (_x, label) in gen.ST_PORTS.items()} == ST_PORTS
+    assert gen.ST_FACE == ST_FACE and gen.ST_ROT == 270.0
+
+
+@pytest.mark.skip(reason="Step 9o Part A: NT1/NT2 and their tie tracks are retired (RETIRED_CHECKS)")
 def test_a_tie_track_may_bend():
     """Review 1, M-2: the rule is the length of the run, not its shape."""
     b = _real()
@@ -2272,9 +2691,11 @@ def _drc_errors(tmp_path, text: str) -> list[tuple[str, str]]:
 
 
 @pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed")
-def test_drc_enforces_the_cable_side_and_exempts_only_the_mated_pairs(tmp_path):
+def test_drc_passes_and_exempts_only_the_mated_pairs(tmp_path):
     """The rules in juicer.kicad_dru work in KiCad itself, not only in this file: they are what
-    the owner sees while routing."""
+    the owner sees while routing. Step 9o Part A: the "cable side" rule went with the cable side
+    (the BNC loops); its three controls (a GND via, a GND plane, a GND track inside it) went with
+    it, and the DRU names no retired net (test_the_dru_names_no_retired_net)."""
     text = PCB.read_text()
 
     def errors(name, t):
@@ -2282,18 +2703,33 @@ def test_drc_enforces_the_cable_side_and_exempts_only_the_mated_pairs(tmp_path):
         d.mkdir()
         return _drc_errors(d, t)
     assert errors("real", text) == []
-    # On bare laminate: KiCad gives a via that lands on a pad the pad's net when it loads the file.
-    got = errors("via", with_via(text, 152.0, 122.0, "GND"))
-    assert any(k == "items_not_allowed" and "cable side" in d for k, d in got), got
-    got = errors("plane", with_zone(text, rect(130, 116, 184, 139), "GND", ("In1.Cu", "In2.Cu")))
-    assert any(k == "items_not_allowed" and "cable side" in d for k, d in got), got
-    got = errors("track", text[:text.rindex(")")] + (
-        f'\t(segment\n\t\t(start 126 108)\n\t\t(end 126 119)\n\t\t(width 0.3)\n\t\t(layer "B.Cu")\n'
-        f'\t\t(net {_net_no(text, "GND")})\n\t)\n') + ")\n")
-    assert any(k == "items_not_allowed" and "cable side" in d for k, d in got), got
     a, c = _real().fps["Q12"], _real().fps["Q19"]
     got = errors("swap", moved(moved(text, "Q12", c.x, c.y), "Q19", a.x, a.y))
     assert {k for k, _ in got} >= {"courtyards_overlap", "pth_inside_courtyard"}, got
+
+
+RETIRED_NETS = ("RWD_IN_BNC", "RWD_IN_L", "RWD_IN_PROT", "RWD_LED_A", "RWD_RTN", "WIT_RTN",
+                "WITNESS_DRV", "WITNESS_L", "WITNESS_BNC", "WITNESS_LED_A", "GND_ISO",
+                "STATUS_TXD_ISO", "STATUS_VCC_ISO", "STATUS_VCC2_ISO", "STATUS_OUT_ISO")
+
+
+def _dru_retired(dru: str) -> list[str]:
+    return [n for n in RETIRED_NETS if f"'{n}'" in dru or f'"{n}"' in dru] + \
+        (["cable side"] if "cable side" in dru else [])
+
+
+def test_the_dru_names_no_retired_net():
+    assert _dru_retired(DRU.read_text()) == []
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
+def test_the_dru_check_sees_the_step_9n_rules():
+    """NEGATIVE CONTROL: the Step 9n DRU's cable-side rule is found."""
+    r = subprocess.run(["git", "show", f"{BASE_9N}:hardware/juicer/juicer.kicad_dru"], cwd=REPO_ROOT,
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        pytest.skip(f"{BASE_9N} is not in this clone")
+    assert "cable side" in _dru_retired(r.stdout)
 
 
 def test_dru_carries_pcbway_minimums():
@@ -2309,7 +2745,8 @@ def test_dru_carries_pcbway_minimums():
 # =============================================================================================
 def measurements(b: Board) -> dict[str, float]:
     m: dict[str, float] = {}
-    for tie, bnc in _bnc_pairs(b):
+    b = on_board(b)
+    for tie, bnc in (_bnc_pairs(b) if any(is_bnc(f) for f in b.fps.values()) else ()):
         for a, c, w, lay, net in b.segments:
             if net == "CHASSIS" and any(inside(e, p.poly) for e in (a, c) for p in tie.pads):
                 m[f"{tie.ref}->{bnc.ref} track"] = math.hypot(c[0] - a[0], c[1] - a[1])
@@ -2330,11 +2767,12 @@ def measurements(b: Board) -> dict[str, float]:
         m[f"{ctrl.ref}.6->{fet.ref} source"] = copper_gap(b.pad(ctrl.ref, "6"),
                                                           [p for p in fet.pads if p.net == "VCELL"])
     for net in (*STEP_NETS, *OSC_NETS, "LDO3_IN", "REWARD_IN_RAW", "HOLD_TRIG"):
-        m[f"{net} pad tree"] = tree(b, net)
+        if len(b.on_net(net)) > 1:
+            m[f"{net} pad tree"] = tree(b, net)
     for c, u in LDO_CAPS.items():
         m[f"{c}->{u}.4 (OUT)"] = _cap_to_out(b, c, u)
     m["DIP_BIT pad tree (longest)"] = max(tree(b, f"DIP_BIT{i}") for i in range(16))
-    for tie, _ in _bnc_pairs(b):
+    for tie, _ in (_bnc_pairs(b) if any(is_bnc(f) for f in b.fps.values()) else ()):
         rtn = [p for p in tie.pads if p.net != "CHASSIS"]
         for f in b.fps.values():
             if re.match(r"(D|TVS)\d", f.ref) and any(p.net == rtn[0].net for p in f.pads):
@@ -2343,8 +2781,9 @@ def measurements(b: Board) -> dict[str, float]:
         m[f"{q} tab->{hs} web"] = b.fps[q].y - b.fps[hs].y - TAB_TO_LEAD - HS_WEB_FACE
     tp1, tp2 = _test_points(b)
     m["TP1-TP2"] = math.hypot(tp1.x - tp2.x, tp1.y - tp2.y)
-    m["TP1->nearest BNC"] = min(math.hypot(f.x - tp1.x, f.y - tp1.y) for f in b.fps.values()
-                                if is_bnc(f))
+    if any(is_bnc(f) for f in b.fps.values()):
+        m["TP1->nearest BNC"] = min(math.hypot(f.x - tp1.x, f.y - tp1.y) for f in b.fps.values()
+                                    if is_bnc(f))
     r = next(f for f in b.fps.values() if {p.net for p in f.pads} == {"TP_BENCH", "TP_BENCH_MCU"})
     m[f"{r.ref}->MCU pad"] = copper_gap([p for p in r.pads if p.net == "TP_BENCH_MCU"],
                                         [p for p in b.on_net("TP_BENCH_MCU") if p.ref != r.ref])
@@ -2355,6 +2794,16 @@ def measurements(b: Board) -> dict[str, float]:
     for lay in COPPER:
         (a, c), = _moat_openings(b, lay)
         m[f"moat opening {lay}"] = c - a
+    # Step 9o Part B: the ports' parts and the bond.
+    for f in _ports(b):
+        m[f"{f.ref} face to the wall"] = wall_y() - port_face(f)
+    m["R218->U204 output"] = _gap_to_pin(b, "R218", "REWARD_IN_RAW", "U204")
+    for f, q, r, a, k in _led_drive(b):
+        m[f"{q.ref}->{f.ref} cathode"] = _gap_to_pin(b, q.ref, k, f.ref)
+        m[f"{r.ref}->{f.ref} anode"] = _gap_to_pin(b, r.ref, a, f.ref)
+    for h in _bond_hole(b):
+        for r in ("R13", "C22"):
+            m[f"{r} CHASSIS->{h.ref} pad"] = copper_gap([p for p in b.fps[r].pads if p.net == "CHASSIS"], h.pads)
     return m
 
 
@@ -2362,6 +2811,119 @@ def test_report(board, capsys):
     with capsys.disabled():
         for k, v in measurements(board).items():
             print(f"  {k}: {v:.2f} mm")
+
+
+# --- Step 9o Part B: the ports seat, and the board goes in ------------------------------------
+def test_the_ports_seat_at_the_tolerance_corners(board):
+    """The brief, Part B item 1: 'seating at every tolerance corner'. NOT SHOWN, and this test holds
+    the finding (floorplan Sec.2.2; the report's open question). The three ports are soldered to one
+    board, so their faces' spread is the board's to take, and the board can take only its common
+    offset (the slots) and a turn (yaw) -- not a middle port left off the wall:
+      * soldered by hand without a jig, a port's face errs +-0.515 (body 0.25 [A], land 0.075, pin
+        float 0.19), and the worst middle port stands 1.23 off the wall after the best turn; under its
+        face 2.81 - wall of thread is left for a shim (0.31 at the 2.5 nominal wall): it does not seat;
+      * soldered against a seating bar (JIG_TOL 0.05 [A]) the worst is 0.30, which a 2.5 wall leaves
+        room to shim (0.31) and a 2.8 wall does not (0.01);
+      * the common offset is +-0.965 without a jig, past the slots' +-0.6; with the jig and the panel
+        face measured (M7) it is +-0.45, inside.
+    So the ports seat at every corner only if they are soldered on a jig, M7 is measured, and M4 finds
+    the wall at most 2.5 at the cut-outs -- three conditions the owner settles."""
+    free = seat_budget(board, jig=False, wall_pos_tol=WALL_POS_TOL)
+    assert free == {"common": 0.965, "residual": 1.23}, free
+    assert len(seat_faults(free, 2.5)) == 2
+    jig = seat_budget(board, jig=True, wall_pos_tol=WALL_POS_TOL_MEASURED)
+    assert jig == {"common": 0.45, "residual": 0.3}, jig
+    assert seat_faults(jig, 2.5) == []
+    assert seat_faults(jig, WALL_T_MAX)                        # the 2.8 wall: no room to shim
+    assert seat_faults(seat_budget(board, jig=True, wall_pos_tol=WALL_POS_TOL), 2.5)   # M7 unmeasured
+    # Review 1, m-5b: the better form of remedy 1, a fixture that copies the wall (three keyed holes at
+    # the 22 mm pitch and 22.71 height, on standoffs at H1-H6's pattern, nuts snug) references the
+    # slots, not the outline, so PCBWay's 0.2 leaves the common term: +-0.45 with M7 unmeasured.
+    fixture = seat_budget(board, jig=True, wall_pos_tol=WALL_POS_TOL, jig_ref_tol=0.0)
+    assert fixture == {"common": 0.45, "residual": 0.3}, fixture
+    assert seat_faults(fixture, 2.5) == []
+
+
+def lug_clearance() -> float:
+    """Each lug's clearance to the cut-out's flat, a side, read literally from Broadcom's figures:
+    (flats apart - lug tips across) / 2. Negative: the lugs interfere."""
+    return round((ST_CUTOUT[1] - ST_LUG_SPAN) / 2, 3)
+
+
+def test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show_they_clear():
+    """Review 1 of Part B, I-1. NOT SETTLED BY THE DRAWING (design-review BL-44; floorplan Sec.2.4):
+      * the lugs must pass the cut-out: they stand at least 14.5 - 4.9 = 9.6 mm in front of the face,
+        past the thickest wall and the nut (2.8 + 2.29), so they go through the hole on the way in;
+      * they are drawn in line with the thread's flats (3 and 9 o'clock) and 8.4 across, and the
+        cut-out's flats are 8.0 apart and keyed to the thread's 7.6, so the port cannot turn to pass
+        them: read literally, each lug meets the flat by 0.2 mm;
+      * Broadcom's drawings are not to scale and print no lug tolerance or height, so the drawing
+        does not show whether the part stops there or passes.
+    So the lugs are left out of port_insertion() and a scrap test hole (M12) settles it before M11
+    or any cut in the box."""
+    assert ST_NOSE - ST_LUG_FROM_TIP > WALL_T_MAX + NUT_T
+    assert ST_THREAD_FLATS < ST_CUTOUT[1] < ST_LUG_SPAN < ST_CUTOUT[0]
+    assert lug_clearance() == -0.2
+
+
+# BL-44 option (b) (the controller's question, re-review 1): a keyed cut-out with wider flats. The
+# thread's crest radius, from ASME B1.1's 3/8-32 UNEF-2A limits [C]: major 0.3739 in max, less the 2A
+# major tolerance 0.060 * p^(2/3) (p = 1/32 in) = 0.0060 in: 9.346-9.497 mm.
+ST_MAJOR = (round((0.3739 - 0.060 * (1 / 32) ** (2 / 3)) * 25.4, 3), round(0.3739 * 25.4, 3))
+NUT_AF = 12.37                          # [P] C&K 472706201 across flats (catalogue p. L-22)
+FLATS_B = 8.8                           # option (b)'s flats, proposed, not adopted
+
+
+def flat_play(w: float, major: float) -> float:
+    """Degrees the port turns, centred, before a corner of its 7.6 flats (at the thread's crest
+    radius) meets a cut-out flat w apart. Translation gains nothing: a turn drives two opposite
+    corners to opposite flats."""
+    r = major / 2
+    return round(math.degrees(math.acos(ST_THREAD_FLATS / 2 / r) - math.acos(w / 2 / r)), 1)
+
+
+def test_a_wider_keyed_flat_clears_the_lugs_as_drawn_and_still_keys_the_port():
+    """BL-44 option (b), recorded for the owner, not adopted (the cut-out stays Broadcom's 8.0, R-L96):
+      * the window: the lugs as drawn need w > 8.4, plus each port's lateral error against its hole
+        (unbudgeted; the thread has (8.0 - 7.6)/2 = 0.2 a side at Broadcom's 8.0); the flats key the
+        port only while w < the thread's least major diameter, 9.346 [C] (above it the corners pass);
+        and w <= 9.80, the hole;
+      * 8.8 gives the lugs the 0.2 a side the thread has today, and the port turns 14.8-15.9 deg before
+        a corner bears (4.2-4.5 deg at 8.0; 11.7-12.5 at the controller's example, 8.6);
+      * the nut's bearing is unchanged: the hole never reaches past its 9.80 circle whatever the
+        flats, so the C&K nut (12.37 across flats) keeps 1.285 mm a side at its flats.
+    NEGATIVE CONTROL: flats at the thread's least major diameter do not key it."""
+    assert ST_MAJOR == (9.346, 9.497)
+    assert round((FLATS_B - ST_LUG_SPAN) / 2, 3) == round((ST_CUTOUT[1] - ST_THREAD_FLATS) / 2, 3) == 0.2
+    assert ST_LUG_SPAN < FLATS_B < ST_MAJOR[0] < ST_CUTOUT[0]
+    assert (flat_play(FLATS_B, ST_MAJOR[1]), flat_play(FLATS_B, ST_MAJOR[0])) == (14.8, 15.9)
+    assert (flat_play(ST_CUTOUT[1], ST_MAJOR[1]), flat_play(ST_CUTOUT[1], ST_MAJOR[0])) == (4.2, 4.5)
+    assert (flat_play(8.6, ST_MAJOR[1]), flat_play(8.6, ST_MAJOR[0])) == (11.7, 12.5)
+    assert round((NUT_AF - ST_CUTOUT[0]) / 2, 3) == 1.285
+    with pytest.raises(ValueError):                   # acos > 1: no corner ever meets the flat
+        flat_play(ST_MAJOR[0] + 0.01, ST_MAJOR[0])
+
+
+def test_the_board_inserts_with_its_ports_soldered(board):
+    """Re-review 2, I-6, for the ST ports (Step 9o Part B). The board goes in tilted, back edge up,
+    noses first; the noses (7.1 in the 9.8 cut-out) enter at any tilt up to 29.8 deg through the 2.8
+    wall, and the board, nose tip at the wall, fits between the walls from 16.8 deg; then it is
+    lowered level and slid out 5.1 + 0.25 for the threads, with 4.7 to spare behind its back edge.
+    The 140 mm board of e438a20 also inserts (2.7 to spare, from 19.4 deg): 138 is no longer needed
+    for insertion. It is kept (the brief: report, do not change). Negative controls: a box 5 mm
+    shorter, and a nose that tilts no further than the board must."""
+    Y = ENC["panel_face_y"]
+    assert board.edge[1] == round(BOARD_H - ENC["depth"], 3) == 2.0
+    room = port_insertion(board, Y, BOX_SPAN_TOL)
+    assert room == {"level": 4.735, "tilt_min": 16.8, "tilt_max": 29.8}, room
+    assert insertion_faults_st(room) == []
+    assert insertion_faults_st(port_insertion(board, Y, BOX_SPAN_TOL_MEASURED)) == []
+    old = port_insertion(board, Y, BOX_SPAN_TOL, edge=(0.0, BOARD_H))
+    assert old == {"level": 2.735, "tilt_min": 19.4, "tilt_max": 29.8}, old
+    assert insertion_faults_st(old) == []
+    tight = port_insertion(board, Y - 5.0, BOX_SPAN_TOL)
+    assert tight["level"] < 0 and insertion_faults_st(tight), tight
+    assert insertion_faults_st({"level": 1.0, "tilt_min": 28.0, "tilt_max": 29.8})
 
 
 FROZEN = REPO_ROOT / "hardware" / "juicer" / "placement-frozen.json"
@@ -2403,7 +2965,10 @@ def test_no_frozen_part_has_moved(board):
     (gen_juicer_pcb.py --freeze-from-board)."""
     frozen = json.loads(FROZEN.read_text())["parts"]
     root = sexpr(NETLIST.read_text())
-    assert set(frozen) == {kid(c, "ref")[1] for c in kids(kid(root, "components"), "comp")}
+    # Step 9o Part B: the file is exactly the netlist (Part A's retired parts dropped, its parked
+    # ones placed by --place-new).
+    netlist = {kid(c, "ref")[1] for c in kids(kid(root, "components"), "comp")}
+    assert set(frozen) == netlist and not RETIRED & set(frozen)
     assert frozen_moves(board, frozen) == []
     text = PCB.read_text()
     u, c = board.fps["U201"], board.fps["C104"]
@@ -2437,18 +3002,6 @@ def test_committed_board_is_the_generators_output():
     assert gen.DRU == DRU.read_text()
 
 
-def test_the_placer_still_gives_the_frozen_placement():
-    """Running the placer again (--refreeze) reproduces the committed frozen file today, so the
-    frozen positions are the reviewed placer's and nothing was frozen by accident. Once the
-    owner has moved parts by hand this stops holding, and is retired with the generator."""
-    gen = _gen_module()
-    _, P, _ = gen.build("place")
-    frozen = json.loads(FROZEN.read_text())
-    assert frozen["enclosure"] == ENC
-    assert {r: list(v) for r, v in P.at.items()} == {r: [float(a) for a in v[:3]] for r, v in frozen["parts"].items()}
-    assert {v[3] for v in frozen["parts"].values()} == {"F"}
-
-
 # --- The generator on a scratch copy of hardware/: what it refuses, and what it moves ----------
 def _scratch(tmp_path: Path) -> Path:
     for d in ("gen", "juicer", "lib"):
@@ -2471,43 +3024,36 @@ def _edit_table(root: Path, fn) -> dict:
     return d["table"]
 
 
-def _notch_bottoms(b: Board) -> list[float]:
-    return sorted({round(y, 3) for x, y in b.outline if 5.0 < x < BOARD_W - 5.0 and BOARD_H - 3.0 < y < BOARD_H})
-
-
-def test_apply_box_moves_the_panel_row_notches_and_holes_together(tmp_path, monkeypatch):
-    """Review 1, I-2. The owner measures the panel face 0.4 mm further out (M7) and enters it in the
-    table. A plain run refuses (the frozen placement was made for the old wall); --apply-box moves
-    J4, J5 and J12 0.4 mm to the new wall and the notches with the BNCs, keeps the flange margin,
-    and moves nothing else. A post measurement (M6) then moves H2/H4/H6 onto the posts, and nothing
-    else. Every check that reads the table passes on the result, against the new table."""
+def test_apply_box_moves_the_ports_and_holes_together(tmp_path, monkeypatch):
+    """Review 1, I-2, for the ST ports (Step 9o Part B). The owner measures the panel face 0.4 mm
+    further out (M7) and enters it in the table. A plain run refuses (the frozen placement was made
+    for the old wall); --apply-box moves U204, U206 and U207 0.4 mm to the new wall, and nothing
+    else. A post measurement (M6) then moves H2/H4/H6 onto the posts, and nothing else. Every check
+    that reads the table passes on the result, against the new table, and the plate follows."""
     root = _scratch(tmp_path)
     pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
     before = parse(pcb.read_text())
     table = _edit_table(root, lambda E: E.__setitem__("panel_face_y", E["panel_face_y"] + 0.4))
     r = _run(root)
     assert r.returncode != 0 and "--apply-box" in r.stderr, r.stderr
-    assert parse(pcb.read_text()).fps["J4"].y == before.fps["J4"].y      # nothing written
+    assert parse(pcb.read_text()).fps["U204"].y == before.fps["U204"].y      # nothing written
     r = _run(root, "--apply-box")
     assert r.returncode == 0, r.stderr
     after = parse(pcb.read_text())
-    for j in ("J4", "J5", "J12"):
+    for j in ST_PORTS:
         a, b = after.fps[j], before.fps[j]
         assert (a.x, round(a.y - b.y, 3), a.rot) == (b.x, 0.4, b.rot), j
-    assert _notch_bottoms(after) == [round(y + 0.4, 3) for y in _notch_bottoms(before)]
-    for j in ("J4", "J5"):                         # the flange margin: notch bottom at pin + 6.42
-        assert round(after.fps[j].y + BNC_FLANGE_REAR_MIN - 0.5, 3) in _notch_bottoms(after)
-    unmoved = [r_ for r_, f in after.fps.items() if r_ not in ("J4", "J5", "J12")
+    unmoved = [r_ for r_, f in after.fps.items() if r_ not in ST_PORTS
                and (f.x, f.y, f.rot) != (before.fps[r_].x, before.fps[r_].y, before.fps[r_].rot)]
     assert unmoved == []
+    assert after.outline == before.outline                     # no notches to move
     monkeypatch.setitem(globals(), "ENC", table)
-    for check in (check_panel_connectors_seat_on_one_wall, check_j12_seats_first,
-                  check_board_stops_behind_the_bnc_flanges, check_holes_on_the_posts, check_board_edge, check_board_clears_the_box_corners,
-                  check_holes_float_to_the_seat, check_no_courtyards_overlap, check_tie_tracks):
+    for check in (check_ports_seat_on_the_wall, check_panel_edge_is_straight, check_holes_on_the_posts,
+                  check_board_edge, check_board_clears_the_box_corners, check_holes_float_to_the_seat,
+                  check_no_courtyards_overlap, check_chassis_bond):
         assert check(after) == [], check.__name__
-    assert check_panel_connectors_seat_on_one_wall(before)      # the old row is off the new wall
-    assert _run(root).returncode == 0                             # the file now matches the table
-    # M6: the right wall's posts 0.3 mm further from the feedthrough wall.
+    assert check_ports_seat_on_the_wall(before)                # the old row is off the new wall
+    assert _run(root).returncode == 0                          # the file now matches the table
     table = _edit_table(root, lambda E: E.__setitem__(
         "posts_short", [[X, Y + 0.3] if X > E["inside"][0] / 2 else [X, Y] for X, Y in E["posts_short"]]))
     assert _run(root, "--apply-box").returncode == 0
@@ -2518,48 +3064,11 @@ def test_apply_box_moves_the_panel_row_notches_and_holes_together(tmp_path, monk
             and (f.x, f.y, f.rot) != (after.fps[r_].x, after.fps[r_].y, after.fps[r_].rot)] == []
     monkeypatch.setitem(globals(), "ENC", table)
     assert check_holes_on_the_posts(again) == []
-    assert check_holes_on_the_posts(after)                         # the old holes are off the posts
-    # The plate follows (fix round 2): its standoff holes under the moved slots, its post holes on
-    # the moved posts; the committed plate no longer fits the measured box.
+    assert check_holes_on_the_posts(after)
     from tests.test_plate import plate_faults
     juicer = root / "hardware" / "juicer"
     assert plate_faults((juicer / "plate.dxf").read_text(), pcb.read_text(), table) == []
     assert plate_faults((REPO_ROOT / "hardware" / "juicer" / "plate.dxf").read_text(), pcb.read_text(), table)
-    # Fix round 3: J12's lead over the BNCs is in the table too. A smaller one moves J4, J5 and
-    # their notches towards the wall, J12 stays on it, and nothing else moves.
-    table = _edit_table(root, lambda E: E.__setitem__("j12_lead", round(E["j12_lead"] - 0.2, 3)))
-    assert _run(root, "--apply-box").returncode == 0
-    led = parse(pcb.read_text())
-    assert sorted(r_ for r_, f in led.fps.items()
-                  if (f.x, f.y, f.rot) != (again.fps[r_].x, again.fps[r_].y, again.fps[r_].rot)) == ["J4", "J5"]
-    assert {j: round(led.fps[j].y - again.fps[j].y, 3) for j in ("J4", "J5", "J12")} == {"J4": 0.2, "J5": 0.2, "J12": 0.0}
-    assert _notch_bottoms(led) == [round(y + 0.2, 3) for y in _notch_bottoms(again)]
-    monkeypatch.setitem(globals(), "ENC", table)
-    assert check_panel_connectors_seat_on_one_wall(led) == []
-    assert check_j12_seats_first(led)                   # a 1.0 lead lets a BNC touch first: refused by the check
-
-
-def test_the_board_inserts_with_its_connectors_soldered():
-    """Re-review 2, I-6; fix round 5 (the owner, 2026-12-13: the board 138 mm deep, cut from the
-    feedthrough edge; the panel row and J12's lead as they were). With J4, J5 and J12 soldered
-    (PCBWay) the board slides level about 10 mm towards the panel wall; at every corner of the
-    tolerances its back edge stays off the feedthrough wall, and its panel edge off the panel wall,
-    at the box drawing's +-0.3: J12 +0.975, a BNC at g = 0 +1.025, the panel edge +0.875. The same
-    holds for the second insertion, after shimming. Negative controls: the 140 mm board of e438a20
-    (J12 -1.025, BNC -0.975), and a tight box, 150.0 inside (J12 -0.025)."""
-    b = _real()
-    Y = ENC["panel_face_y"]
-    assert b.edge[1] == round(BOARD_H - ENC["depth"], 3) == 2.0
-    room = insertion_room(b, Y, BOX_SPAN_TOL)
-    assert insertion_faults(room) == [], room
-    assert room == {"bnc": 1.025, "j12": 0.975, "gap": 0.875}, room            # floorplan Sec.2
-    assert min(room.values()) >= 0.8                                          # the margin, stated
-    assert insertion_faults(insertion_room(b, Y, BOX_SPAN_TOL_MEASURED)) == []
-    old = insertion_room(b, Y, BOX_SPAN_TOL, edge=(0.0, BOARD_H))           # the 140 mm board
-    assert old == {"bnc": -0.975, "j12": -1.025, "gap": 0.875}, old
-    assert insertion_faults(old)
-    tight = insertion_room(b, Y - 1.0, BOX_SPAN_TOL)
-    assert tight["j12"] == -0.025 and insertion_faults(tight), tight
 
 
 def test_apply_box_takes_the_depth_and_refuses_a_cut_into_parts(tmp_path):
@@ -2573,8 +3082,8 @@ def test_apply_box_takes_the_depth_and_refuses_a_cut_into_parts(tmp_path):
     assert _run(root, "--apply-box").returncode == 0
     after = parse(pcb.read_text())
     assert after.edge == (0.0, 1.0, BOARD_W, BOARD_H)
-    moved = sorted(r for r, f in after.fps.items() if (f.x, f.y, f.rot) != (before.fps[r].x, before.fps[r].y, before.fps[r].rot))
-    assert moved == ["H1"] and round(after.fps["H1"].y - before.fps["H1"].y, 3) == -1.0, moved
+    moved_ = sorted(r for r, f in after.fps.items() if (f.x, f.y, f.rot) != (before.fps[r].x, before.fps[r].y, before.fps[r].rot))
+    assert moved_ == ["H1"] and round(after.fps["H1"].y - before.fps["H1"].y, 3) == -1.0, moved_
     text = pcb.read_text()
     _edit_table(root, lambda E: E.__setitem__("depth", 137.0))
     r = _run(root, "--apply-box")
@@ -2584,11 +3093,12 @@ def test_apply_box_takes_the_depth_and_refuses_a_cut_into_parts(tmp_path):
     assert pcb.read_text() == text
 
 
-@pytest.mark.parametrize("dy, says", [(-1.6, "(at least 0.2)"), (+0.8, "(at most 2.4)")])
+@pytest.mark.parametrize("dy, says", [(-0.8, "(at least 1.0)"), (+0.8, "(at most 2.3)")])
 def test_apply_box_refuses_a_wall_the_board_no_longer_fits(tmp_path, dy, says):
-    """Review 1, I-2, and fix round 2, N-2: --apply-box refuses a panel wall closer than 0.2 mm to
-    the board's edge, or further than 1.2 beyond the BNCs' own 0.5 and J12's lead (2.4 since fix
-    round 3; past it the notches near tabs), and writes nothing."""
+    """Step 9o Part B: --apply-box refuses a panel wall closer than 1.0 mm to the board's edge (the
+    insertion's lowering and the edge's +-0.2) or further than 2.3 (review 1, m-5a: the housing's front
+    standoff feet span about 0.5-3.3 mm behind its face [S], so past 2.3 under 1.0 mm of each front foot
+    stands on the board), and writes nothing. The nominal gap is 1.7."""
     root = _scratch(tmp_path)
     pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
     before = pcb.read_text()
@@ -2710,13 +3220,115 @@ def test_the_guard_takes_a_kicad_save_and_still_sees_new_graphics(tmp_path):
     assert r.returncode != 0 and "1 graphic items" in r.stderr, r.stderr
 
 
-def test_refreeze_says_what_it_discards(tmp_path):
-    """Fix round 2, N-1. --refreeze puts every part where the placer puts it, so it discards the
-    frozen file's hand places and flips; it refuses without --force and names them."""
+def test_refreeze_is_refused_for_good(tmp_path):
+    """Step 9o Part B: --refreeze re-ran the placer over every part; the placement is frozen and the
+    placer is gone, so it refuses, says what to use instead, and writes nothing."""
     root = _scratch(tmp_path)
-    f = root / "hardware" / "juicer" / "placement-frozen.json"
-    d = json.loads(f.read_text())
-    d["parts"]["R92"][3] = "B"
-    f.write_text(json.dumps(d))
+    pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
+    frozen = root / "hardware" / "juicer" / "placement-frozen.json"
+    before = (pcb.read_text(), frozen.read_text())
     r = _run(root, "--refreeze")
-    assert r.returncode != 0 and "discards: 1 parts, 1 of them flipped to the back (R92)" in r.stderr, r.stderr
+    assert r.returncode != 0 and "--place-new" in r.stderr and "--freeze-from-board" in r.stderr, r.stderr
+    assert (pcb.read_text(), frozen.read_text()) == before
+
+
+def _place_new_in_process(edit):
+    """gen_juicer_pcb.place_new on the committed frozen file after `edit(parts)`, as main() calls it,
+    writing nothing: (the parts it returns, the frozen parts it was given)."""
+    gen = _gen_module()
+    frozen = json.loads(FROZEN.read_text())
+    frozen["parts"] = {r: list(v) for r, v in frozen["parts"].items()}
+    edit(frozen["parts"])
+    given = {r: list(v) for r, v in frozen["parts"].items()}
+    parts, _said = gen.place_new(gen.read_netlist(), frozen, gen.ENCLOSURE)
+    return {r: list(v) for r, v in parts.items()}, given
+
+
+def test_place_new_is_one_shot_for_its_moves():
+    """Review 1 of Part B, I-2: --place-new moves R13, C22 and R19 once. A hand-moved R13 (taken in by
+    --freeze-from-board) keeps its place when a later --place-new places a new part; so do C22 and
+    R19, already moved. POSITIVE CONTROL: R13 put back at its Step 9o Part A place is moved to H5."""
+    def hand_moved(parts):
+        parts["R13"] = [165.0, 125.0, 90.0, "F"]
+        del parts["R218"]
+    got, given = _place_new_in_process(hand_moved)
+    assert got["R13"] == [165.0, 125.0, 90.0, "F"]
+    assert {r: v for r, v in got.items() if r in given and v != given[r]} == {}
+    assert "R218" in got
+
+    def back_at_1274040(parts):
+        parts["R13"] = [119.5, 114.5, 270.0, "F"]
+        del parts["R218"]
+    got, _ = _place_new_in_process(back_at_1274040)
+    committed = json.loads(FROZEN.read_text())["parts"]["R13"]
+    assert got["R13"] == committed and got["R13"] != [119.5, 114.5, 270.0, "F"]
+
+
+def test_place_new_refuses_to_move_a_part_it_was_not_asked_to(monkeypatch):
+    """NEGATIVE CONTROL for --place-new's scope refusal: a placer that displaces a frozen part (R92,
+    1 mm) makes it refuse, naming R92, and return nothing."""
+    gen = _gen_module()
+    real_put = gen.Placer.put
+
+    def shifted(self, ref, x, y, rot=0.0, **kw):
+        if ref == "R92":
+            x += 1.0
+        return real_put(self, ref, x, y, rot, **kw)
+    monkeypatch.setattr(gen.Placer, "put", shifted)
+    frozen = json.loads(FROZEN.read_text())
+    del frozen["parts"]["R218"]
+    with pytest.raises(gen.Refused, match=r"it would move \['R92'\]"):
+        gen.place_new(gen.read_netlist(), frozen, gen.ENCLOSURE)
+
+
+def test_place_new_refuses_a_changed_box_table(tmp_path):
+    """Re-review 1 of Part B, R2-m1: --place-new never takes a changed box table in silently. With R218
+    taken out of the frozen file and the panel face measured 0.4 mm further out (the reviewer's case), it
+    refuses, names panel_face_y and --apply-box, and writes nothing (the ports would have stayed at y
+    132.81 under a table that wants 133.21). NEGATIVE CONTROL: the same scratch copy with the table put
+    back places R218."""
+    root = _scratch(tmp_path)
+    jdir = root / "hardware" / "juicer"
+    f = jdir / "placement-frozen.json"
+    d = json.loads(f.read_text())
+    d["parts"].pop("R218")
+    f.write_text(json.dumps(d, indent=1))
+    table = jdir / "enclosure.json"
+    clean = table.read_text()
+    _edit_table(root, lambda E: E.__setitem__("panel_face_y", round(E["panel_face_y"] + 0.4, 3)))
+    watched = sorted(p for p in jdir.iterdir() if p.is_file())
+    before = {p: p.read_bytes() for p in watched}
+    r = _run(root, "--place-new")
+    assert r.returncode != 0, r.stdout
+    assert "--place-new refused, nothing written" in r.stderr and "panel_face_y" in r.stderr, r.stderr
+    assert "--apply-box" in r.stderr, r.stderr
+    assert {p: p.read_bytes() for p in watched} == before
+    table.write_text(clean)
+    r = _run(root, "--place-new")
+    assert r.returncode == 0, r.stderr
+    assert "R218" in json.loads(f.read_text())["parts"]
+
+
+def test_place_new_places_only_the_new_parts(tmp_path):
+    """Step 9o Part B: the scoped placer. With nothing new it refuses and writes nothing. With two of
+    its parts taken out of the frozen file (as if the netlist had just gained them) it puts them back
+    by its own rules -- R218 at its place, C214 at U205's input -- and moves nothing else."""
+    root = _scratch(tmp_path)
+    pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
+    f = root / "hardware" / "juicer" / "placement-frozen.json"
+    before = (pcb.read_text(), f.read_text())
+    r = _run(root, "--place-new")
+    assert r.returncode != 0 and "already frozen" in r.stderr, r.stderr
+    assert (pcb.read_text(), f.read_text()) == before
+    d = json.loads(f.read_text())
+    want = {k: d["parts"].pop(k) for k in ("R218", "C214")}
+    f.write_text(json.dumps(d, indent=1))
+    r = _run(root, "--place-new")
+    assert r.returncode == 0, r.stderr
+    got = json.loads(f.read_text())["parts"]
+    assert {k: got[k] for k in want} == want
+    old = json.loads(before[1])["parts"]
+    assert {k: v for k, v in got.items() if old.get(k) != v} == {}
+    assert check_receiver_filter(parse(pcb.read_text())) == []
+
+

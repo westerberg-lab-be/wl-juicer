@@ -13,12 +13,9 @@
 (rule "PCBWay 4L: copper to board edge >= 0.3 mm"
   (constraint edge_clearance (min 0.3mm)))
 
-# D11, D12, D201 and D202 are TPD2E1B06s in SOT-563 (Package_TO_SOT_SMD:SOT-563): the land pattern's own pads
+# D12, D201 and D202 are TPD2E1B06s in SOT-563 (D11 retired in Step 9o) (Package_TO_SOT_SMD:SOT-563): the land pattern's own pads
 # are 0.15 mm apart, under the 0.2 mm default and over PCBWay's 0.09 mm. Pad to pad inside
 # that one footprint only.
-(rule "SOT-563 land pattern: pad to pad 0.15 mm (D11)"
-  (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D11') && B.memberOfFootprint('D11')")
-  (constraint clearance (min 0.15mm)))
 (rule "SOT-563 land pattern: pad to pad 0.15 mm (D12)"
   (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D12') && B.memberOfFootprint('D12')")
   (constraint clearance (min 0.15mm)))
@@ -28,6 +25,12 @@
 (rule "SOT-563 land pattern: pad to pad 0.15 mm (D202)"
   (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D202') && B.memberOfFootprint('D202')")
   (constraint clearance (min 0.15mm)))
+
+# H5 is CHASSIS's one conductor to the box (Step 9o Part B, BL-39). Inside its rule area only CHASSIS
+# may have a track; the area itself forbids any via and any pour on every layer.
+(rule "H5 bond area: CHASSIS tracks only (BL-39)"
+  (condition "A.Type == 'Track' && A.intersectsArea('H5 bond: CHASSIS only (BL-39)') && A.NetName != 'CHASSIS'")
+  (constraint disallow track))
 
 # Q12 is bolted inside HS1 and Q19 inside HS2 (review 1, C-1): these two pairs, and no other, may
 # share a courtyard.
@@ -39,9 +42,3 @@
   (severity ignore)
   (condition "(A.Reference == 'Q19' && B.Reference == 'HS2') || (A.Reference == 'HS2' && B.Reference == 'Q19')")
   (constraint courtyard_clearance (min 0mm)))
-
-# The cable side of U6 and U9 is the CHASSIS island and the two BNC loops, on every layer: no GND
-# or supply track, via, pad or pour (spec Sec.7.5 BE-003, R-L60).
-(rule "cable side: CHASSIS and the BNC loops only"
-  (condition "A.intersectsArea('cable side') && A.NetName != '' && A.NetName != 'unconnected-*' && A.NetName != 'CHASSIS' && A.NetName != 'RWD_IN_BNC' && A.NetName != 'RWD_IN_L' && A.NetName != 'RWD_IN_PROT' && A.NetName != 'RWD_LED_A' && A.NetName != 'RWD_RTN' && A.NetName != 'WITNESS_BNC' && A.NetName != 'WITNESS_L' && A.NetName != 'WITNESS_DRV' && A.NetName != 'WIT_RTN'")
-  (constraint disallow track via pad zone))

@@ -44,7 +44,7 @@ def _render(name):
     sch, _refs = module.build()
     rendered = sch.render(paper="A2")
     if name == "interface":
-        rendered = module.net_ties_out_of_bom(rendered, expected=2)   # as its main() does
+        rendered = module.net_ties_out_of_bom(rendered, expected=0)   # as its main() does (Step 9o: none)
     return rendered
 
 
@@ -77,12 +77,12 @@ def test_a_fresh_render_passes_its_own_self_check(rendered, name):
 def test_every_sheet_declares_something():
     """The parametrisation below is only as wide as the declarations; the drive sheet's
     produced set is empty by design, so it is held to what it consumes. The counts are the
-    generators' own at Task 10 (sensors: 19 then; Task 12's panel leads consume four more nets),
-    pinned as a change detector:
+    generators' own at Task 10 (sensors: 19 then; Task 12's panel leads consume four more nets;
+    Step 9o drops CHASSIS with J12's shell), pinned as a change detector:
     a declaration that grows or shrinks fails here, to be looked at. They are not spec
     values; the contract's sources are cited in tests/test_netlist.py's CONTRACT."""
     assert {name: len(_declared(name)) for name in GENERATORS} == {
-        "power": 9, "interface": 5, "sequencer": 17, "drive": 6, "sensors": 23}
+        "power": 9, "interface": 5, "sequencer": 17, "drive": 6, "sensors": 22}
 
 
 @pytest.mark.parametrize("name,net", CASES, ids=[f"{s}-{n}" for s, n in CASES])

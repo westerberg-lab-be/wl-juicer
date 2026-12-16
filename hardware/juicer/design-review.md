@@ -191,6 +191,13 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-36 | C22, the GND–CHASSIS bond capacitor: rating for its role (review M-9) | **Closed** (fix round 1) | 10 nF X7R **1 kV**, 1206, KEMET C1206C103KDRACTU. IEC 61000-4-2 is 150 pF at 8 kV contact or 15 kV air: 1.2 µC or 2.25 µC. C22 is the only fast path from CHASSIS to GND, so in the limit it takes all of it: about 120 V or 225 V, decaying through R13 (τ = 10 ms). 1 kV keeps ≥ 4× over the air case |
 | BL-37 | R13 (1 MΩ 0603, in parallel with C22) during the same ESD event | **Closed** (main-plan Task 12, by the owner's sign-off ruling) | It sees C22's ~225 V for milliseconds. R13 is now **Bourns CHV1206-FX-1004ELF**, 1 MΩ 1 % 1206 thick-film high-voltage: Bourns CHV series data sheet REV. 03/21, p.1, "Electrical Characteristics": CHV1206 maximum working voltage **800 V**, maximum overload 1600 V, 0.25 W at 70 °C. At 1 MΩ the power rating governs first, √(0.25 W × 1 MΩ) = **500 V**, still ≥ 250 V and > 2× the 225 V event. DigiKey (read-only, 2026-12-08): Active, 173,689 in stock, CHV1206-FX-1004ELFCT-ND, US$0.20 at 1. Footprint `R_1206_3216Metric` in `gen_juicer_power.py`; BOM line 52 and PCBWay upload line 48, NO SUBSTITUTION. R86 keeps ERJ-3EKF1004V (line 64) |
 | BL-38 | SW1's contact sequence (review M-14) | **Closed** (fix round 1) | Its throws go to GND and VCELL, so a make-before-break part would short the pack on every flip. Würth 450301014042 data sheet rev 001.003 (2025-10-28) marks it **"non-shorting"** (p.1) with switching function "On-On" (p.2): break before make. Recorded in `gen_juicer_power.py` at SW1 **2026-12-12:** E-Switch does not state the new SW1's contact sequence. Its 100 series closure table, shared by SP1 to SP5, reads 2–3, OPEN, 2–1, and SP1's middle position is "NONE", so break before make is an inference. Nothing rests on it: the 10 kΩ in the VCELL throw (R119) limits a bridged contact to 0.85 mA |
+| BL-39 | `CHASSIS` has no conductor to the enclosure (Step 9o Part A) | **Closed** (Step 9o Part B, 2026-12-16) | **The conductor is a clamped plated hole.** `H5` is now a plated 3.7 × 4.9 slot on `CHASSIS` (`MountingHole_3.7x4.9mm_SlotY_PlatedBond`), bare pad 7.1 × 8.3 mm on F.Cu and B.Cu: the washer and M3 pan head clamp it from above, the Keystone 24431 (aluminium, Iridite) from below, then the M3 countersunk screw, the plate (bare or Class 3 chromate) and its M3.5 thread-forming screws to the posts and the box. `R13`/`C22` moved beside it (their `CHASSIS` pads 2.0 and 4.0 mm from its pad). **Single point:** `CHASSIS` reaches `R13`, `C22` and `H5` only; `H1`–`H4`, `H6` stay unplated, no net; a rule area bars vias and pour round `H5` on every layer, and a DRU rule bars other nets' tracks there. **Against the insulated mount:** the bond joins `CHASSIS` to the box, the Keystone 25534 nylon standoffs keep the box off the booth; neither reaches `GND` but through 1 MΩ ∥ 10 nF. `check_chassis_bond` (three negative controls); spec §12's bond and single-point rows measure it. Spec §7.2, §8.1; floorplan §1.2 |
+| BL-40 | Ambient light into an open reward port (Step 9o Part A) | **Open**, on spec §12's test (the guard settled by the controller, R-L95: the cap and unplug-first) | **Fix round 1 (review I-1):** the receiver is guaranteed dark only below **0.1 µW (−40 dBm)**; from there to 4 µW (−24 dBm) its output is unspecified and may chatter. Part A's "4 µW" understated the hazard 40×. The reward port wears a metal cap on a lanyard (L-com DSTCP-RSTADPTN); no maker publishes an 820 nm opacity, so metal is chosen for its material. Broadcom's shipped plug is not a cap. The reward fiber is unplugged at the box first. A lit-width filter (`R218`/`C214`) rejects flashes under 55 µs, not slow light. Spec §4.1, §12's "Ambient light" row; whether to add a further guard is the owner's |
+| BL-41 | The HFBR-2412TZ's power-up behaviour (Step 9o Part A) | **Carried**, needs a board | AV02-0176EN publishes no start-up time or output state. A glitch longer than 55 µs after POR (about 27–58 ms, calculated) is queued and delivered at ARM; a shorter one is filtered (fix round 1). Spec §12's "Receiver power-up" row, with its positive control at ≥ 200 ms and POR measured |
+| BL-42 | The peers' pull-ups and transmitter currents (Step 9o Part A) | **Open**, peers | wl-sync's planned 15 kΩ and wl-touchtrain's 10 kΩ may both read a dark fiber as LOW at the guaranteed leakage. `docs/fiber-interface-draft.md` §2 and §12 |
+| BL-43 | The three ST ports' seat on the wall at every tolerance corner (Step 9o Part B) | **Open**, the owner's | Three ports soldered rigidly to one board: a middle port can stand **1.23 mm** off the wall soldered by hand (body ± 0.25 [A], land ± 0.075, pin float ± 0.19, wall face ± 0.1), **0.30** against a seating bar; the slots take only the common offset (± 0.965 / ± 0.45). It seats at every corner only with the bar, M7 measured and M4 ≤ 2.50 mm (a ≤ 0.30 shim under the face). Remedies: the bar (PCBWay or the lab), or its better form, a fixture that copies the wall and references the slots (± 0.45 with M7 unmeasured; fix round 1, m-5b); a spot-face (against R-L96); carrier boards; or who solders. Until he chooses, the BOM marks seating pending and PCBWay is told nothing about it; the choice then goes on the PCBWay upload's port lines and in the order's assembly remarks (fix round 1, m-1). `test_the_ports_seat_at_the_tolerance_corners`; floorplan §2.2; spec §12's seating row |
+| BL-44 | Whether the ports' bayonet lugs pass the keyed cut-out (Step 9o Part B, fix round 1, review I-1) | **Carried**, to M12 (a scrap test hole, before M11 and any cut in the box) | AV02-3593EN's end view draws the nose's two lugs **8.4** across, at 3 and 9 o'clock, **in line with** the thread's 7.6 flats; the top view puts them 4.9 MAX from the tip, so they pass through the wall on the way in. The cut-out (Fig. 2) is Ø9.80 with flats **8.0** apart: read literally, each lug meets a flat by 0.2 mm. The drawing is not to scale and prints no lug tolerance or height, so it does not show whether the part does. **Two options, the owner's (the controller's question, re-review 1):** **(a)** M12 with Broadcom's 8.0 (R-L96, unchanged): a scrap hole and the BOM's loose HFBR-1414TZ (€29.32), calipers on the lugs first; a stop goes to him. **(b)** Flats **8.8** apart in the same Ø9.80. The window: above 8.4 for the lugs as drawn, plus each port's lateral error against its hole (unbudgeted; the thread has 0.2 a side at 8.0, and 8.8 gives the lugs the same); below 9.346, the thread's least major diameter [C, ASME B1.1 2A limits], above which the corners pass and nothing keys the port; and ≤ 9.80. At 8.8 the port turns **14.8–15.9°** before a corner of its 7.6 flats bears (8.0: 4.2–4.5°; 8.6: 11.7–12.5°, with only 0.1 a side for the lugs). The nut's bearing is unchanged: the hole never passes its Ø9.80 circle, so the C&K nut (12.37 across flats [P]) keeps 1.285 mm a side at its flats, and the port's face keeps its bearing inside. **Recommended, not decided:** (a), with a second hole at 8.8 in the same scrap, so that one M12 settles both: 8.0 passes, keep Broadcom's; 8.0 stops and 8.8 passes, (b) is his to adopt. **Noted for him:** at either width the soldered port cannot turn the few degrees it takes a corner to bear, so the flats are a backstop; the nut's clamp of the face on the wall carries a plug's twist. `test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show_they_clear`, `test_a_wider_keyed_flat_clears_the_lugs_as_drawn_and_still_keys_the_port`; floorplan §1.1 (M12), §2.4; spec §12's M12 row |
+| BL-45 | **Proposed: a hardware stall hold** (Step 9o Part A fix round 5, C-1; ruling R-L99) | **Open**, for the owner's welfare review (`docs/fiber-welfare-review.md`); **intended, pending design** (after Part B merges) | **A dose fault does not hold the queue today.** `ARM = RUN_PERMIT · PARK_N · ARM_SW` has no stall term, so after a stall `armed=1` stays, `ovf` never rises, and every queued and new request still starts, one per about 347 ms, stepped into the jam or delivered unwitnessed, with the witness dark, until `PRIME`. The proposal: `STALL_N` joins the ARM gate (`ARM_GATE_X = RUN_PERMIT · PARK_N · STALL_N`), so a latched stall holds the queue until `PRIME`, the existing `ARM_GATE_TAP` reports `armed=0` with no new MCU pin, and the witness reads disarmed. The design must analyse the stall latched at power-on (the first `PRIME` clears it), ARM falling mid-dose, and the announcements. Recommended to the owner; not on this board, and nothing here is decided. `docs/fiber-interface-draft.md` §6 ("For the chair rig") and §12; spec §2.2 |
 
 **15 rows are carried to sign-off:** BL-01, -03, -04, -10, -14, -15, -16, -17, -20, -21, -22, -23, -24, -25 and -37.
 Twenty-three are closed. BL-25 is carried with Task 12 as its owner.
@@ -204,6 +211,81 @@ rows are closed.
 
 **Since sign-off (Step 9n Part 2, 2026-12-13):** BL-14 and BL-31 are closed: the box is chosen and on the BOM, its own
 gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are closed, 12 carried.
+
+**Since Step 9o Part A (2026-12-14).**
+
+- **Moot, and closed as superseded:**
+  - BL-08: the TLP291 is gone.
+  - BL-31: the BNCs are gone. The ST ports' seat and cut-outs are Part B's.
+- **BL-03 changes form.** J5B's BNC no longer receives the witness: a fiber receiver on wl-sync
+  does. The rest of the row stands.
+- **BL-23:** the cost is above, €696.61 priced; **€754.16 after fix round 1** (below).
+- **BL-36 and BL-37** (C22 and R13) stay closed on their parts. Their ESD source was the BNC shells,
+  and those are gone. Whether the parts stay is BL-39's question.
+- **New:** BL-39 to BL-42.
+
+**Step 9o Part A, fix round 1 (2026-12-14; review 1, ruling R-L94).**
+
+- **BL-39** is now "a bond is required"; Part B fits it.
+- **BL-40** restated against the 0.1 µW threshold; the cap is chosen (metal).
+- **BL-41**'s row gains its positive control and the POR measurement.
+- **Added:** the lit-width filter `R218` 10 kΩ 1 % / `C214` 10 nF C0G (+€0.27); the caps,
+  L-com DSTCP-RSTADPTN on the reward port (+€51.84) and 2 × Essentra EFA02-43-002 (+€5.44).
+- **Locked:** `Q201`/`Q202`, Alpha & Omega AO3400A, NO SUBSTITUTION (review I-6); `C214`, C0G, NO
+  SUBSTITUTION.
+- **The nut kit stays:** no single 3/8-32 UNEF-2B nut ≤ 1.65 mm thick was found (C&K 472706201 is
+  2.29 mm). Farnell's €104.66 is now the BOM's source. A spot-face option is the owner's.
+- **Priced: €696.61 → €754.16 (+€57.55)** on the DigiKey basis; €732.20 with the kit from Farnell.
+
+**Step 9o Part A, fix round 2 (2026-12-14; re-review 1, ruling R-L95).**
+
+- **Settled by the controller, not the owner (R-L95, on review 1's triage):**
+  - keep the ≥ 5 ms command gap;
+  - 50/125 µm fiber (wl-xcon to agree);
+  - "ready" is the witness level (A), with the status line's `armed` / `why` as the reason channel
+    (B);
+  - three fibers;
+  - ambient light: the metal cap and unplugging the reward fiber at the box first, no further
+    guard (BL-40's question closed; the row stays open on its §12 test);
+  - the receiver's start-up: accepted on spec §12's bench row (BL-41 stays carried);
+  - the runtime (6–9 % less) and the heat (~0.8 W): accepted;
+  - the insulated mount's part: chosen in Part B;
+  - the earth check: spec §7.2's form, with the DMM read over range on its highest range (m-2);
+  - `CHASSIS` bonded to the enclosure: required (BL-39);
+  - **no** bond from the enclosure to the booth shield: it would undo the insulated mount.
+- **The nut is decided by M4's wall measurement.** ≤ about 2.4 mm at the ports: three C&K
+  472706201, no washer, no spot-face. Thicker: the owner chooses the kit or a spot-face (spec §13,
+  part-selection §19.1, floorplan Part B item 1). *(Superseded by R-L96: the C&K nut fits any wall
+  ≤ 2.81 mm; no spot-face.)*
+- **The "ready" rule (re-review 1, I-7):** ready = lit > 60 ms; queue empty = lit > 200 ms *(350 ms
+  since fix round 5, I-9, ruling R-L99: below, "Changes since sign-off, Step 9o Part A fix round 5")*; "ready"
+  never zeroes a reader's count (`docs/fiber-interface-draft.md` §6, §9; spec §2.2, §12).
+- **Left to the owner:** the cost (€754.16 priced) and the welfare review's signature. *(The cost
+  was accepted on 2026-12-16, at €732.20 on the Farnell kit basis: "Owner's answers since the
+  sign-off, 2026-12-16".)*
+- **Fix round 3 (2026-12-16; re-review 2, I-8):** the resync timer starts at the later of the last
+  dark and the last request sent; 200 ms still holds counted that way. *(It does not at a re-arm with doses
+  held, lit up to 319.7 ms: the resync is 350 ms since fix round 5, I-9.)*
+- **Ruling R-L96 (the controller, 2026-12-16), the nut** (from `step-9o-nut-research.md`): Broadcom
+  AV02-3593EN allows wall + nut + washer ≤ 5.1 mm. Three C&K 472706201 (DigiKey CKN1828-ND, €0.75),
+  no washer, ≤ 0.8 N·m, torque stripe, no thread retainer; the HFBR-4411Z kit only if M4 measures
+  the wall above 2.81 mm; the spot-face option dropped. Part B: Broadcom's keyed cut-out (Ø 9.80 mm,
+  flats 8.0 mm), every housing seated on the wall. **Priced €629.79**: the accepted €732.20 less the
+  kit (€104.66) plus the nuts (€2.25), a reduction of €102.41 on the figure the owner accepted.
+- Nothing priced changes.
+
+**Step 9o Part B (2026-12-16; with its fix round 1, review 1).**
+
+- **BL-39 closed:** `H5` is plated on `CHASSIS` and its screw is the bond (floorplan §1.2).
+- **BL-43 opened**, the owner's: the ports' seat at every tolerance corner is not shown without a seating
+  bar or fixture (floorplan §2.2). The BOM marks seating pending his choice and sends PCBWay nothing about it.
+- **BL-44 opened** (fix round 1, I-1), carried to M12: whether the nose's bayonet lugs pass the keyed cut-out.
+- **Priced €669.79** (+€40.00: the insulated mount and its screws, and M12's loose port; the table under "Step 9o
+  Part B").
+- **BL-45 opened** (Part A fix round 5, ruling R-L99): the proposed hardware stall hold, for the owner's
+  welfare review.
+- **27 rows are closed; 14 are carried** (BL-41 and BL-44 among them); **BL-40, BL-42, BL-43 and BL-45 are
+  open.**
 
 ### Changes since sign-off (2026-12-12)
 
@@ -397,6 +479,138 @@ meet by 0.06 mm (N-11). And the board's tilted entry, about 20°, sweeps the fee
   above and 1.73 below. The pan heads are tightened lightly, about 0.3–0.4 N·m [A].
 - **Counts.** 141 lines, 97 assembled lines, 361 parts fitted by PCBWay: unchanged.
 
+### Changes since sign-off, Step 9o Part A (2026-12-14): the links go to fiber, **accepted by the owner on 2026-12-16 (€732.20; €629.79 after R-L96)**
+
+The owner's five decisions of 2026-12-14 are in the section after this one.
+
+- **What changes.** The BNCs, the M8 and the ISO7710 come off. The reward, the witness and the
+  status line each leave the box on a glass fiber.
+- **Where it is recorded.**
+  - Parts: `part-selection.md` §19. Contract for the peers: `docs/fiber-interface-draft.md`
+    (DRAFT). Welfare review, unsigned: `docs/fiber-welfare-review.md`.
+  - Arithmetic: `hardware/gen/fiber_links.py`; `tests/test_fiber_links.py` checks it.
+- **Placement is not changed (Part B's).**
+  - The 17 new parts are parked off the board, to its right.
+  - The retired parts are dropped from the board; `placement-frozen.json` is untouched.
+  - `--apply-box` and `--refreeze` refuse until Part B.
+
+| Change | References | Was | Is | € (DigiKey BE, at 1) |
+|---|---|---|---|---|
+| **Removed**, reward input | J4, FB1, R17, R18, D4, TVS1, NT1, U6 | BNC, bead, 100 Ω, 3.6 kΩ, BAT54, CDSOD323, net tie, TLP291 | — | −14.57 −0.13 −0.09 −0.09 −0.12 −1.08 −0.47 |
+| **Removed**, witness output | J5, FB2, R23, D5, TVS2, NT2, U9, R22 | BNC, bead, 100 Ω, BAT54, CDSOD323, net tie, TLP291, LED resistor | — | −14.57 −0.13 −0.09 −0.12 −1.08 −0.47 −0.09 |
+| **Removed**, status link | U57, C101, C102, J12, R113, D10, D11; the M8 cordset | ISO7710DWR, 100 nF, 1 µF, M8 receptacle, 1 kΩ series R, BAT54C reverse-cable guard, TPD2E1B06 ESD | — | −1.90 −0.07 −0.13 −10.02 −0.04 −0.13 −0.82 −12.10 |
+| **Removed**, mechanical | 2 × clip-on ferrite (0443164251); 12 shim rings | per coax; the BNCs' shims | — | −4.90; the shims were unpriced |
+| **Added**, reward input | U204 HFBR-2412TZ, C208, U205 CD74HC14M96, C209 | — | fiber receiver; 74HC14 for the input and the witness switch | +28.67 +0.07 +0.48 +0.07 |
+| **Changed** | R19 | 100 kΩ (ERJ-3EKF1003V) | 2.2 kΩ 1 %, ERJ-3EKF2201V | +0.09 −0.04 |
+| **Added**, witness output | U206 HFBR-1414TZ, R213 43 Ω 1 W, Q201 AO3400A, R214 100 kΩ, C210 10 µF, C211 100 nF | — | — | +29.32 +0.32 +0.48 +0.04 +0.15 +0.07 |
+| **Added**, status link | U207 HFBR-1414TZ, R215, Q202, R216, R217, C212, C213; U55 unit 6 used | — | — | +29.32 +0.32 +0.48 +0.04 +0.04 +0.15 +0.07 |
+| **Changed**, +5V divider | R3, R4 | 12.7 kΩ / 4.02 kΩ 1 % | 12.4 kΩ / 4.02 kΩ 0.1 % 25 ppm, ERA-3AEB1242V / ERA-3AEB4021V | +0.18 −0.19 |
+| **Added**, mechanical | HFBR-4411Z | — | nut and washer kit, 100 each | +126.62 |
+| **Added, unpriced** | dust caps × 3, ST–ST fibers × 3, insulated mount | — | "no MPN yet" | unpriced [A] |
+| **Total** (plus the extra SN74HC74DR) | | 543.07 | **696.61** | **+153.54** (+€26.92 without the nut kit) |
+| **Fix round 1, added**, reward input | R218 10 kΩ 1 % (ERJ-3EKF1002V), C214 10 nF C0G (GCM1885C1H103JA16D) | — | the lit-width filter | +0.09 +0.18 |
+| **Fix round 1, added**, mechanical | L-com DSTCP-RSTADPTN × 1; Essentra EFA02-43-002 × 2 | dust caps × 3, "no MPN yet" | the reward port's metal cap; the transmitter ports' dust caps | +51.84 +5.44 |
+| **Fix round 1, Total** (plus the extra SN74HC74DR) | | 696.61 | **754.16** (€732.20 with the nut kit from Farnell) | **+57.55** |
+| **R-L96, changed**, mechanical | HFBR-4411Z kit → 3 × C&K 472706201 (CKN1828-ND) | nut and washer kit, 100 each (Farnell €104.66) | three nuts, no washer | −104.66 +2.25 |
+| **R-L96, Total** (plus the extra SN74HC74DR) | | 732.20 (accepted 2026-12-16) | **629.79** | **−102.41** |
+
+- **The total is the class sums** (spec §13, procurement-check §10). Rounding in the rows above
+  may differ by a few cents.
+- **Counts.** 136 lines (141 before), 94 assembled lines (97), 357 parts fitted by PCBWay (361). After fix round 1: 138 lines, 95 assembled lines (C214's), 359 parts fitted (R218, C214); the
+  two cap lines replace the one "no MPN yet" cap line.
+  `RETIRED_REFS` in `hardware/gen/juicer_refs.py` lists every reference retired, so none is
+  reused.
+- **Checks.** ERC 0. DRC: 0 rule errors and 0 parity errors; unrouted, as expected.
+  - The retired copper checks of `tests/test_placement.py` are kept in `RETIRED_CHECKS`, each with
+    its reason, and a control proves they still fail on the Step 9n board at 3edcce1.
+  - `test_isolation_boundary.py`, `test_link_designators.py` and `test_fiber_links.py` replace the
+    BNC, coupler and isolator tests. Each removed check has a fiber equivalent or a written reason.
+
+### Changes since sign-off, Step 9o Part B (2026-12-16): the ports in the wall, the parts placed, the bond, **for the owner to accept**
+
+- **The panel row is the three threaded ST ports** (floorplan §2): U204 (REWARD IN), U206 (WITNESS OUT) and
+  U207 (STATUS OUT) at board x 158, 136, 114 (box X 233, 211, 189), rotation 270, each face on the wall's
+  inner face (pin 1 at y 132.81, the face 8.89 in front of it). Keyed cut-outs Ø9.80 with flats 8.0 apart,
+  centres 22.71 mm above the floor (M11 measures the stack). 22 mm apart: room for the nuts and a 1/2-inch
+  torque socket; the nuts about 47 mm under the lid's rim. The lanyard screw is an M3 × 4 in an M3 tapping
+  14.0 above U204's axis, never under a nut.
+- **Removed:** the BNC notches (the panel edge is straight), `j12_lead`, the J12-first logic and their
+  tests. Each removed check has a fiber equivalent or a written reason (floorplan §2.6; `RETIRED_CHECKS`).
+  `enclosure.json` gains `st_cutout`, `st_axis` and `lanyard_above`.
+- **The 19 parked parts are placed** by a scoped `--place-new` (it moved R13, C22 and R19, nothing else),
+  and the placement is frozen again: `placement-frozen.json` is the netlist, 363 parts. `--refreeze` is
+  refused for good; the old placer is retired (git 3edcce1). `--apply-box` moves the ports, the holes
+  and the plate together, and refuses a panel gap outside 1.0–2.3 mm (3.0 until fix round 1, m-5a).
+- **New rules, each with a test and negative controls:** the lit-width filter at U204's output (R218
+  7.3 mm, C214 1.1 mm from U205's input); the LED drivers at their ports (Q201 3.7, R213 3.8, Q202 6.2,
+  R215 7.9 mm); the transmitters' anode copper (a zone on both outer layers, 132 mm² each); the ports'
+  labels; U204's bypass within 5.0 (C208 3.7; its supply pin is under the body).
+  The earlier properties hold: the heatsink pairs, the crystal and step clock, the LDO caps, the encoder
+  chain, GL/U203, the J201/J202 shunts and the remaining clamps.
+- **BL-39 closed** (above): H5 is the CHASSIS bond. **BL-43 opened**: the ports' seat at every tolerance
+  corner is **not shown** without a seating bar (floorplan §2.2).
+- **The insertion is redone** for the ST noses and threads (floorplan §2.4): at 138 mm, 4.7 mm to spare
+  behind the board and a tilt window of 16.8–29.8°; a 140 mm board also inserts (2.7 mm, 19.4–29.8°).
+  **138 is no longer needed for insertion; it is kept** (the owner's figure).
+- **The insulated mount is chosen:** 4 × Keystone 25534 (nylon 6/6, UL94V-2, M4 × 20 F-F), 8 × M4 × 10
+  A2. Its holes through the box's floor are the owner's to place.
+- **Minors.** r3-1: `fiber_links.resync_fires_while_owed` now models the re-trigger inhibit for requests
+  in its first 51 ms (`dark_after_request`); r3-2 (R-L97): no adhesive near the optics, a torque stripe
+  inspected at each tube change (spec §9, §12), and part-selection §19.1 corrected on LOCTITE 425; r3-3:
+  three stale "for the owner to accept" labels corrected.
+- **Fix round 1 (review 1, 2026-12-16).**
+  - **I-1, the bayonet lugs:** not settled by AV02-3593EN's drawing; **BL-44** opened, and M12, a scrap
+    test hole, comes before M11 (floorplan §1.1, §2.4; spec §12). The cut-out is unchanged.
+  - **I-2:** `--place-new`'s three moves (R13, C22, R19) are one-shot: each applies only while its part
+    stands at its Step 9o Part A place, and every other part is inside the "would move" refusal.
+    `test_place_new_is_one_shot_for_its_moves` (a hand-moved R13 keeps its place) and
+    `test_place_new_refuses_to_move_a_part_it_was_not_asked_to` (the negative control).
+  - **m-1:** the BOM's seating note is pending BL-43; the HFBR handling notes (the plug in while
+    soldering, no solvents) are now on the PCBWay upload's own two port lines.
+  - **m-2:** spec §12's bond row's negative control can now read open (Kapton over H5's pad, its screw out).
+  - **m-3:** stale `--refreeze` text in the frozen file's header and floorplan "Hand edits"; this tally.
+  - **m-4:** spec §9's tube-change list gains the H5 bond and insulated-mount readings.
+  - **m-5:** the panel gap's upper limit is 2.3 (the housing's front feet); the fixture form of remedy 1;
+    §2.5 step 3 checks each screw within ± 0.6 of its slot's centre.
+  - **R-L100:** `docs/fiber-interface-draft.md` §6 says every juicer runs at 675 Hz until a revision of
+    the draft and a firmware version identify the 10 MHz fallback crystal.
+  - Nothing priced changes.
+
+| Change | References | Was | Is | € |
+|---|---|---|---|---|
+| **Added**, mechanical | insulated mount | "no MPN yet" | 4 × Keystone 25534, DigiKey 36-25534-ND, €1.04 | +4.16 |
+| **Added**, mechanical | its screws | — | 8 × M4 × 10 A2 pan head, Farnell 1420039, a pack of 100 | +6.52 |
+| **Changed**, mechanical | M3 × 4 pan head, M3 washer | 6 each | 7 each (the lanyard), from the same packs | 0.00 |
+| **Changed**, board | H5 | unplated slot, no net | plated slot on `CHASSIS` (BL-39) | 0.00 |
+| **Added**, lab-bought | M12's test port (re-review 1, R2-m2) | — | 1 × HFBR-1414TZ, loose, DigiKey 516-2039-ND, €29.32 | +29.32 |
+| **Total** (plus the extra SN74HC74DR) | | 629.79 | **669.79** | **+40.00** |
+
+- **Counts.** 140 BOM lines (138), 95 assembled lines, 359 parts fitted by PCBWay: unchanged on the board.
+- **Checks.** ERC 0. DRC (`--schematic-parity --severity-all`): 0 rule errors, 0 parity issues; 354 warnings,
+  all silkscreen (199 silk over copper, 149 silk overlap, 6 silk past the edge: the three ports' bodies
+  drawn over the panel edge, as J12's were, accepted); 499 unconnected (unrouted).
+
+### Changes since sign-off, Step 9o Part A fix round 5 (2026-12-16): the merged fiber draft's rules (ruling R-L99), and R-L100
+
+The sign-off below stands as given. These change the spec's text to match `docs/fiber-interface-draft.md` as merged
+from `step9o-a2` (its changelog, "Step 9o Part A fix round 5"); ruling R-L98 put them in Part B's merge.
+
+- **Resync: lit > 350 ms** since the later of the end of the last dark and the last request sent (200 ms until
+  then; I-9). A re-arm with doses held is lit 243.7–319.7 ms before a stalled first dose goes dark, so 200 ms
+  could write off three held doses; 350 keeps 30.3 ms over 319.7 (`fiber_links.RESYNC_LIT`). Spec §2.2, §12's
+  "longest lit gap" row (with a re-arm case added) and §14. `ARM_LIT` (200 ms) is a different rule, unchanged.
+- **Rule 3:** a reader sends nothing while the witness has been dark for `T_fault` or longer, timed across lit
+  pulses of 35 ms or less. **Rule 4:** at a resync, a count no higher than its lowest since the last non-dose
+  dark of at least `min_dose` is zeroed and logged "unwitnessed: delivered or not", never "lost"; any other is a
+  silent loss, and the reader **stops until the session is reset**. Spec §2.2.
+- **C-1: a dose fault does not hold the queue.** `armed=1` stays and later doses run, uncertified, until `PRIME`.
+  Spec §2.2 and §6.1's table row "A dose after a dose that faulted". Neither the spec nor this review had said
+  a fault held it; the draft had (its fix round 4), and is corrected.
+- **BL-45 opened:** the proposed hardware stall hold, intended, pending design, for the owner's welfare review.
+- **R-L100:** spec §4.2's fallback crystal: every juicer runs at 675 Hz until a revision of the draft and a
+  firmware version identify a 10 MHz box (the draft's §6 carries the same sentence).
+- Nothing on the board or the BOM changes; nothing priced changes.
+
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 
 - **The BOM change of +€42.11 is accepted** (the table above).
@@ -423,6 +637,50 @@ meet by 0.06 mm (N-11). And the board's tilted entry, about 20°, sweeps the fee
 - **Fix round 2's +€44.48 for the mounting hardware (2026-12-13): accepted**, giving **€545.55** plus the extra `SN74HC74DR`. The plate and bracket stay unpriced until they are quoted.
 - **I-6, the insertion room (2026-12-13): the board goes from 140 to 138 mm deep.** The panel row and J12's 1.2 mm lead stay as they are. Done in fix round 5 (the section above): the cut is at the feedthrough edge.
 - **Fix round 4's +€5.37 for the screws (2026-12-13): accepted**, giving **€550.92** plus the extra `SN74HC74DR`.
+
+### Owner's answers since the sign-off (Jake Westerberg, 2026-12-14)
+
+Given to the controller on 2026-12-14, and carried into Step 9o's brief.
+
+1. **Mounting case A.** The box sits outside the booth, at the juice passthrough.
+2. **All three signals go on fiber:** the reward in, the witness out, and the status line.
+3. **One interface everywhere.** The Touchtrain kiosk is fiber too. The BNCs, the M8 and the
+   ISO7710 come off, and there is no BNC variant.
+4. **The mount is insulated**: nylon standoffs or a plastic bracket. An install check confirms open
+   circuit from the enclosure to earth. *(Fix round 1, review I-5: a filled juice line joins the
+   box to the booth through a few MΩ, so the check is specified with the line dry or the box's
+   union disconnected, no animal present, and a low test voltage; spec §7.2, §12. The owner is
+   asked to confirm that form.)*
+5. **"Why 4 fiber lines. Surely 1 is enough."** The owner's remark on Part A's early plan, which
+   had proposed a fourth fiber for a "ready" line. **Source:** relayed verbatim by the controller to
+   the Step 9o implementer on 2026-12-14, during Part A; recorded here because the review (M-7)
+   found it in no repository record. It is the reason the fourth fiber was rejected
+   (`docs/fiber-interface-draft.md` §8, §9: "ready" comes from the witness). The question of one
+   fiber against three is answered in the draft's §8 and stays open for the owner (two is
+   possible only by dropping the status line).
+6. **Unchanged:**
+   - Boxer 9QX, the 300 ms dose, the HQ011EMS and the 175 × 138 outline;
+   - GL, and mounting plate option A;
+   - PCBWay turnkey, 5 boards with 1 assembled.
+
+**Not yet answered:** the welfare review (`docs/fiber-welfare-review.md`, unsigned). The cost was
+answered on 2026-12-16 (below). The technical questions were settled by the controller (ruling
+R-L95), not by the owner: "Changes since sign-off", fix round 2, above.
+
+### Owner's answers since the sign-off (Jake Westerberg, 2026-12-16)
+
+Given through the controller's question dialog on 2026-12-16, and relayed to the Step 9o
+implementer.
+
+1. **The Step 9o cost.** His answer, verbatim: "accept, but look for a different nut or alternative port first, that seems excessively expensive (unless it includes nuts for more than one device)".
+   - **Recorded as:** the cost is accepted at **€732.20 priced** (the HFBR-4411Z kit from Farnell,
+     €104.66; €754.16 on the DigiKey basis). Spec §13 records it.
+   - **The nut stays open.** A separate task looks for a cheaper nut or another port; its result
+     comes as a later change. The kit is 100 nuts and 100 washers, so one kit serves about 33 boxes
+     at three ports each.
+   - *(Followed the same day by the controller's ruling R-L96, not an owner answer: three C&K
+     472706201 nuts replace the kit, €629.79 priced, €102.41 under the accepted figure. "Changes
+     since sign-off", above.)*
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 

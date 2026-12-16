@@ -224,10 +224,40 @@ status:
     degrees) sweeps the feedthrough wall up to about 71 mm; the countersunk standoff screw is
     M3 x 4 (unpriced [A]), so the two screws stand 0.94 mm apart with the standoff at 6 -0.1 [A];
     the priced BOM is EUR 543.07 plus the extra SN74HC74DR.
+    Step 9o Part A (2026-12-14), on the owner's decisions of that day (case A outside the
+    booth, all three links on fiber, one interface everywhere with no BNC variant, an
+    insulated mount): the reward, the witness and the status line leave on glass fiber
+    through Broadcom HFBR-2412TZ / HFBR-1414TZ threaded ST parts (part-selection.md Sec.19;
+    the arithmetic in hardware/gen/fiber_links.py). The BNCs, the TLP291 couplers, the M8
+    and the ISO7710 are retired; lit is a command, the witness is lit only while armed and
+    idle, and the status line idles dark. The +5V divider is 0.1 % so the receiver stays in
+    its supply range. The peers' contract is DRAFT (docs/fiber-interface-draft.md), with a
+    welfare review for the owner to sign (docs/fiber-welfare-review.md); priced BOM EUR
+    696.61 plus the extra SN74HC74DR, for the owner to accept. The new parts are parked off
+    the board: the panel, the ST cut-outs and the CHASSIS bond (design-review BL-39) are
+    Part B's. ERC 0; DRC 0 rule errors and 0 parity. The owner accepted EUR 732.20 on
+    2026-12-16 (EUR 629.79 after ruling R-L96's nuts). Step 9o Part B (2026-12-16): the three
+    ST ports stand in the panel wall at box X 189, 211 and 233, each face on the wall's inner
+    face, in keyed 9.80 mm cut-outs 22.71 mm above the floor; the BNC notches and the J12-first
+    logic are gone; the 19 parked parts are placed by a scoped --place-new and the placement is
+    frozen again (363 parts; --refreeze refused for good); H5 is a plated hole on CHASSIS, the
+    bond (BL-39 closed); the insulated mount is four Keystone 25534 nylon standoffs. The ports'
+    seat at every tolerance corner is not shown without a seating jig at soldering (BL-43, the
+    owner's); the insertion is redone, and 138 mm is no longer needed for it but kept. Priced
+    BOM EUR 669.79 plus the extra SN74HC74DR, for the owner to accept.
     Not routed, nothing ordered, nothing built.
   next: >-
-    The plate, bracket and shims are quoted, and the owner measures his box (floorplan.md Sec.1.1); a changed figure goes into
-    hardware/juicer/enclosure.json and gen_juicer_pcb.py --apply-box moves the panel row, notches
+    Step 9o Part B awaits its review, and the owner's answers on the ports' seat (a seating
+    jig at soldering and who solders, a spot-face, or carrier boards), the insulated mount's
+    holes through the box's floor, M12's lugs test or wider flats (BL-44), and the EUR 40.00
+    Part B adds. Then the owner signs the welfare
+    review, and the draft goes to the peers. The ST ports take three C&K 472706201 nuts without
+    washers (ruling R-L96); M4 measures the box wall at the ports, which passes at <= 2.81 mm
+    (and <= 2.50 leaves room for a port shim), and M11 the assembled stack before the cut-outs
+    are marked. The peers review
+    docs/fiber-interface-draft.md and the owner signs or returns docs/fiber-welfare-review.md.
+    The plate and bracket are quoted, and the owner measures his box (floorplan.md Sec.1.1);
+    a changed figure goes into hardware/juicer/enclosure.json and --apply-box moves the ST ports
     and holes and redraws the plate. He reviews and adjusts the frozen placement in KiCad and takes it in with
     --freeze-from-board, before routing. Then routing (Task 12 Step 4, the owner's), the
     routed-board checks (Steps 5-6), then the PCBWay quote and order,
@@ -264,7 +294,7 @@ visibility: public
 remote: https://github.com/westerberg-lab-be/wl-juicer.git
 
 summary: >-
-  Pump-based reward system, controlled by a BNC input. Same class as wl-shook
+  Pump-based reward system, controlled over an optical fiber (a BNC input until Step 9o). Same class as wl-shook
   and wl-sync, so wl-shook's spec-to-schematic-to-board playbook applies. Driven
   by wl-exptasks' tasks, which reach it through the sync box's GPIO rather
   than directly.
@@ -275,7 +305,7 @@ summary: >-
 runs_on: []
 builds_on: [dws]
 
-# No requires edge: the BNC control line to wl-sync is an electrical contract,
+# No requires edge: the fiber control line to wl-sync is a physical contract,
 # not a software artifact, and belongs in an interface note of the kind
 # wl-shook keeps (docs/wl-sync-interface-note.md) -- not in requires or
 # publishes.

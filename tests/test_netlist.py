@@ -99,13 +99,13 @@ TARGETS = ("STEP", "DIR", "DOSE_PULSE", "WITNESS_OUT")
 
 # Cuts. Power rails first: every device on the board shares them, so a walk that crossed
 # them would reach everything and prove nothing.
-# CHASSIS too (Step 9e fix round 1, review 1 M-6; ruling R-L57). It is the enclosure and every
-# BNC shield, bonded to 0 V at one point and, since Step 9e, reached at RF through the four
-# battery-entry feedthrough capacitors. Those are passive, so the walk treats them as
-# conducting though they block DC; uncut, it runs from the supervisor's pack taps (PA1/PA7)
-# through R1/R2, the fuse and a feedthrough onto CHASSIS, then across J4 (the walk treats a
-# BNC's shield and centre as one part) into the reward input -- a model artefact through the
-# shield, not a signal path. Cutting CHASSIS rather than PACK_A/PACK_B keeps the pack nodes,
+# CHASSIS too (Step 9e fix round 1, review 1 M-6; ruling R-L57). It is the enclosure, bonded
+# to 0 V at one point and reached at RF through the four battery-entry feedthrough capacitors.
+# Those are passive, so the walk treats them as conducting though they block DC; uncut, it ran
+# from the supervisor's pack taps (PA1/PA7) through R1/R2, the fuse and a feedthrough onto
+# CHASSIS, then across J4 (a BNC's shield and centre as one part) into the reward input -- a
+# model artefact through the shield, not a signal path. Step 9o removed J4 (the links are
+# fiber), so that route is gone; CHASSIS stays cut because it is still a model artefact. Cutting CHASSIS rather than PACK_A/PACK_B keeps the pack nodes,
 # VCELL, PWR_SW, the ideal-diode gates and the EXT nets inside the walk, so a future tap onto
 # a pack net stays visible.
 RAILS = frozenset({"GND", "+5V", "+3V3", "+5V_ABD", "VBAT", "CHASSIS"})
@@ -276,9 +276,10 @@ def test_the_supervisor_still_reaches_what_it_is_supposed_to(graph, supervisor):
                      # series resistor and stops at the buffer's output pin, which is what
                      # keeps STEP and ARM_GATE_X out of `seen` in the test above.
                      "STEP_TAP_MCU", "ARM_GATE_TAP_MCU", "STEP_TAP", "ARM_GATE_TAP",
-                     # Task 10: the status TX reaches the isolator's output (input pin to
-                     # output pin of one active unit), and the tube-reset input is read.
-                     "STATUS_TX_MCU", "STATUS_OUT_ISO", "STATUS_TXD_ISO", "TUBE_RESET_N",
+                     # Task 10: the status TX, and since Step 9o its fiber transmitter: the
+                     # inverter (input pin to output pin), Q202 (gate to channel) and the LED
+                     # (U207, passive) -- and the tube-reset input is read.
+                     "STATUS_TX_MCU", "STAT_TX_ON", "STAT_LED_K", "STAT_LED_A", "TUBE_RESET_N",
                      # Step 9j: the bench timing pin, through its 1k to the test point.
                      "TP_BENCH_MCU", "TP_BENCH"):
         assert expected in seen, (
@@ -451,39 +452,43 @@ def test_each_tap_is_driven_by_one_buffer_output_and_read_only_by_the_mcu(graph,
             f"{_net_parts(graph, f'{tap}_MCU')}")
 
 
-# --------------------------------------------------- the isolated status link (Task 10)
+# --------------------------------------------------- the status link (Task 10; fiber since Step 9o)
 #
-# Plan 2026-11-07 Task 10: a one-way UART from the MCU (STATUS_TX_MCU) through a digital isolator
-# (TI ISO7710DWR) to a shielded M8 receptacle. The host's side -- STATUS_VCC_ISO, STATUS_TXD_ISO
-# and GND_ISO -- must have no receive path back to any MCU pin (plan, Global Constraints: "no
-# receive path"; anti-goal: "no path, electrical or logical, from the host to ARM"). What makes it
-# one-way is the isolator, and the walk knows that only because its symbol types IN as input and
-# OUT as output. The control puts a resistor where the isolator is and watches the walk get in.
-
-# Every net on the host side of the isolator: J12's three contacts, and since fix round 1
-# (ruling F-R20) the isolator's own VCC2 (behind the reverse-cable Schottky) and OUT (behind the
-# 1k). GND_ISO is walked like the rest, never treated as a rail: reachable() drops a seed that is
-# also a rail, so passing it in `rails` left it unwalked (review 1, M-5a).
-STATUS_ISO_NETS = ["STATUS_TXD_ISO", "STATUS_VCC_ISO", "GND_ISO", "STATUS_VCC2_ISO",
-                   "STATUS_OUT_ISO"]
+# Plan 2026-11-07 Task 10: a one-way UART from the MCU (STATUS_TX_MCU) to the host, with no receive
+# path back (plan, Global Constraints: "no receive path"; anti-goal: "no path, electrical or
+# logical, from the host to ARM"). Until Step 9o a digital isolator (ISO7710) made it one-way and
+# this walk knew that only from the isolator's pin types. Since Step 9o the line leaves as light from
+# an LED (U207, HFBR-1414TZ): the box has no part that can receive on that fiber, so one-way is a
+# property of the parts, and the walk checks the electrical side of it: from the transmitter's own
+# nets, nothing reaches an MCU pin. The controls put a conducting part where the LED switch is.
+STATUS_LINK_NETS = ["STAT_LED_A", "STAT_LED_K"]
 
 
-def test_nothing_on_the_status_connector_reaches_the_mcu(graph, supervisor):
-    assert set(STATUS_ISO_NETS) <= set(graph.net_pins), "the status link is not on the board"
-    seen, trace = reachable(graph, STATUS_ISO_NETS)
+def test_nothing_on_the_status_transmitter_reaches_the_mcu(graph, supervisor):
+    assert set(STATUS_LINK_NETS) <= set(graph.net_pins), "the status link is not on the board"
+    seen, trace = reachable(graph, STATUS_LINK_NETS)
     hits = sorted(seen & set(supervisor[1]))
     assert not hits, (
-        f"the status connector reaches MCU net(s) {hits}:\n"
+        f"the status transmitter reaches MCU net(s) {hits}:\n"
         + "\n\n".join(format_path(trace, h) for h in hits)
     )
-    # what it does reach is the host side and nothing else: the isolator is not crossed backwards
-    assert seen == set(STATUS_ISO_NETS), sorted(seen)
+    # what it does reach is its own two nets: Q202 is not crossed from its drain to its gate
+    assert seen == set(STATUS_LINK_NETS), sorted(seen)
+
+
+def test_the_box_has_one_fiber_receiver_and_it_is_the_reward_input(graph):
+    """The other half of one-way: the only part on the board that can turn light into a signal
+    is the reward receiver, and its output is REWARD_IN_RAW -- nothing that the supervisor's
+    status line shares. A second HFBR-2412TZ (a 'status back-channel') fails here."""
+    rx = sorted(r for r, lib in graph.lib_id.items() if lib == "wl-juicer:HFBR-2412TZ")
+    assert len(rx) == 1, rx
+    assert {graph.pin_net[(rx[0], p)] for p in graph.comp_pins[rx[0]]} == {"+5V", "GND", "REWARD_IN_RAW"}
 
 
 def _with_standin(graph, ref, net_a, net_b, check):
     graph.pin_type.update({(ref, "1"): "passive", (ref, "2"): "passive"})
     try:
-        seen, _ = reachable(graph, STATUS_ISO_NETS,
+        seen, _ = reachable(graph, STATUS_LINK_NETS,
                             extra_edges=passive_between(net_a, net_b, ref=ref))
         check(seen)
     finally:
@@ -493,20 +498,21 @@ def _with_standin(graph, ref, net_a, net_b, check):
             del graph.pin_unit[key]
 
 
-def test_a_resistor_in_place_of_the_isolator_would_give_the_host_a_receive_path(graph, supervisor):
-    """NEGATIVE CONTROL: with a two-terminal passive from STATUS_OUT_ISO to STATUS_TX_MCU (an
-    isolator that conducted both ways) the walk from the connector must reach the MCU pin."""
+def test_a_resistor_in_place_of_the_led_switch_would_give_the_link_a_path_back(graph, supervisor):
+    """NEGATIVE CONTROL (the isolator control's successor): a two-terminal passive from
+    STAT_LED_K to STATUS_TX_MCU (a switch that conducted both ways, or a bodge across it) must
+    let the walk from the transmitter reach the MCU pin."""
     def check(seen):
         assert "STATUS_TX_MCU" in seen and "STATUS_TX_MCU" in supervisor[1]
-    _with_standin(graph, "R_ISOLATOR_STANDIN", "STATUS_OUT_ISO", "STATUS_TX_MCU", check)
+    _with_standin(graph, "R_SWITCH_STANDIN", "STAT_LED_K", "STATUS_TX_MCU", check)
 
 
-def test_a_resistor_from_gnd_iso_to_an_mcu_net_is_seen(graph, supervisor):
-    """NEGATIVE CONTROL (review 1, mutant M10): a resistor from GND_ISO to ABD_OUT_MCU passed
-    this file's test while GND_ISO was a rail. Walked as a seed, the walk must reach the pin."""
+def test_a_resistor_from_the_led_to_an_mcu_net_is_seen(graph, supervisor):
+    """NEGATIVE CONTROL (review 1, mutant M10's successor): a resistor from STAT_LED_A to
+    ABD_OUT_MCU must be reached."""
     def check(seen):
         assert "ABD_OUT_MCU" in seen and "ABD_OUT_MCU" in supervisor[1]
-    _with_standin(graph, "R_GND_ISO_MUTANT", "GND_ISO", "ABD_OUT_MCU", check)
+    _with_standin(graph, "R_LED_MUTANT", "STAT_LED_A", "ABD_OUT_MCU", check)
 
 
 def test_name_membership_alone_does_not_catch_the_historical_defect(graph, supervisor):
@@ -721,7 +727,8 @@ def test_no_two_sheets_use_the_same_reference_designator():
 #   sed -i '' -E '4s#\(source "[^"]*/(hardware/juicer/juicer\.kicad_sch)"\)#(source "\1")#' \
 #       hardware/juicer/juicer.net
 
-from bnc_designators import ref as bnc_ref  # noqa: E402  (hardware/gen is on sys.path above)
+from link_designators import ref as link_ref  # noqa: E402  (hardware/gen is on sys.path above)
+import fiber_links  # noqa: E402
 
 NETLIST = REPO_ROOT / "hardware" / "juicer" / "juicer.net"
 UNCONNECTED = "unconnected-("   # KiCad's own name for a pin left unconnected on purpose
@@ -917,7 +924,7 @@ def test_supervisor_cannot_reach_step_dir_or_the_armed_witness_source(net):
     reach = net.signal_reachable_from(mcu[0], cut=CUT)
     assert not (FORBIDDEN & reach), \
         f"supervisor reaches {sorted(FORBIDDEN & reach)} -- spec 4.3 forbids it"
-    assert {"VBAT_SENSE", "PRESET_DATA", "QUIET_SW", "STEP_TAP_MCU", "STATUS_TXD_ISO"} <= reach
+    assert {"VBAT_SENSE", "PRESET_DATA", "QUIET_SW", "STEP_TAP_MCU", "STAT_LED_K"} <= reach
 
 
 # --- negative controls for the netlist walk: each puts a defect into a copy of juicer.net ---
@@ -1054,16 +1061,16 @@ def test_the_parser_refuses_a_duplicated_refdes(tmp_path):
 
 def assert_one_chassis_bond(n):
     ties = n.components_bridging("GND", "CHASSIS")
-    assert ties == sorted([bnc_ref("chassis_bond_r"), bnc_ref("chassis_bond_c")]), \
+    assert ties == sorted([link_ref("chassis_bond_r"), link_ref("chassis_bond_c")]), \
         f"expected exactly the 1M and the 10nF, got {ties}"
-    assert n.value_of(bnc_ref("chassis_bond_r")) == "1M"
-    assert n.value_of(bnc_ref("chassis_bond_c")) == "10nF"
+    assert n.value_of(link_ref("chassis_bond_r")) == "1M"
+    assert n.value_of(link_ref("chassis_bond_c")) == "10nF"
 
 
 def test_exactly_one_gnd_to_chassis_connection(net):
     """Spec Sec.7.2: internal 0 V meets chassis "at a single point through 1 MOhm || 10 nF".
     A second bond is a ground loop, and the netlist reads as connected either way. The two
-    parts are the published bond pair (bnc_designators, ruling R-L66) at the spec's values."""
+    parts are the published bond pair (link_designators, ruling R-L66) at the spec's values."""
     assert_one_chassis_bond(net)
 
 
@@ -1079,7 +1086,7 @@ def test_off_the_board_gnd_meets_chassis_only_through_the_pack_feedthroughs(grap
                   if {"GND", "CHASSIS"} <= {graph.pin_net[(r, p)] for p in pins})
     off = _off_board()
     board = sorted(r for r in both if r not in off)
-    assert board == sorted([bnc_ref("chassis_bond_r"), bnc_ref("chassis_bond_c")]), both
+    assert board == sorted([link_ref("chassis_bond_r"), link_ref("chassis_bond_c")]), both
     bridging_off = [off[r] for r in both if r in off]
     assert len(bridging_off) == 2 and all(v.startswith("4400-093LF") for v in bridging_off), both
 
@@ -1092,108 +1099,91 @@ def test_a_second_gnd_chassis_bond_is_seen(tmp_path):
         assert_one_chassis_bond(n)
 
 
-def assert_led_stage(n):
-    assert n.components_on_net("RWD_LED_A") == sorted([bnc_ref("input_led_r"),
-                                                         bnc_ref("input_opto")])
-    assert n.value_of(bnc_ref("input_opto")) == "TLP291(GB,E)"      # ruling R-L61
-    led_r = n.series_resistor_into("RWD_LED_A")
-    assert led_r == bnc_ref("input_led_r")
-    assert n.value_of(led_r) == "3.6k 1%", f"LED resistor is {n.value_of(led_r)!r}"
-    series_r = n.series_resistor_into("RWD_IN_L")                   # behind FB1
-    assert n.value_of(series_r) == "100 1%"
-    i_led_ma = (5.0 - 1.2) / (_ohms(n.value_of(led_r)) + _ohms(n.value_of(series_r))) * 1e3
-    assert round(i_led_ma, 2) == 1.03, i_led_ma
+# ------------------------------------------- the reward receiver and the panel (Step 9o Part A)
+#
+# WHAT BECAME OF THE BNC-ERA CHECKS HERE:
+#   * the input optocoupler's LED stage (R18 3.6k 1 %, 1.03 mA, and the 360R negative control)
+#     -> the reward receiver's pull-up: R19 2.2k 1 % on +5V, the only part besides the receiver
+#     and the filter's R218 on REWARD_IN_RAW (fix round 1: R218/C214 then feed the Schmitt), with the worst-case dark and lit levels from
+#     hardware/gen/fiber_links.py; negative control 22k, whose dark leakage reads as a command;
+#   * series R plus clamp at every BNC net, a clamp in the wrong role, every BNC centre is a panel
+#     net, and the panel checks seeing a broken panel -> REASON: no conductor leaves the box at a
+#     link, so a link has no panel pin to protect. What remains of "series R at every panel pin"
+#     (spec Sec.7.5) is the panel switch leads; the series-R half is held here on J13's leads,
+#     with the removed-resistor control. Their clamp is a TPD2E1B06 array, which
+#     has_clamp_diode() does not model; tests/test_supervisor_sheet.py counts those arrays.
+#     And no link net may reach a connector (with its control), and no coax remains.
+LINK_NETS = ("REWARD_IN_RAW", "REWARD_IN_FILT", "WIT_LED_A", "WIT_LED_K", "WIT_TX_ON", "STAT_LED_A", "STAT_LED_K",
+             "STAT_TX_ON")
 
 
-def test_input_optocoupler_series_resistor_is_3k6(net):
-    """Spec Sec.4.1: R18 (3.6 kOhm, 1 % -- ruling R-L66 puts the tolerance in the Value) is
-    the one resistor into U6's LED, and with R17 (100 Ohm, 1 %) it sets the LED current
-    (5 V - 1.2 V) / (3600 + 100) Ohm = 1.03 mA. That current is what keeps wl-sync R203's
-    "high-impedance logic input" premise true, so a larger one silently breaks a
-    justification written on another board.
-
-    The plan wrote this against REWARD_IN, which was the LED's net when the input stage was
-    drawn; since Step 9f (ruling R-L60) the LED is on the cable side behind R18, on
-    RWD_LED_A, and REWARD_IN is the 74HCT14's output on the internal side."""
-    assert_led_stage(net)
-
-
-def test_the_led_resistor_value_is_read(tmp_path):
-    """NEGATIVE CONTROL (the brief's): 3.6k -> 360R is refused."""
-    n = mutated(tmp_path, values=[(bnc_ref("input_led_r"), "360R")])
-    with pytest.raises(AssertionError, match="LED resistor is '360R'"):
-        assert_led_stage(n)
+def assert_reward_receiver(n):
+    on = n.components_on_net("REWARD_IN_RAW")
+    want = sorted([link_ref("reward_rx_u"), link_ref("input_pullup_r"), link_ref("reward_filter_r")])
+    assert on == want, on
+    # The lit-width filter (fix round 1, I-2): R218 to REWARD_IN_FILT, C214 to GND, then U205.
+    filt = n.components_on_net("REWARD_IN_FILT")
+    assert filt == sorted([link_ref("reward_filter_r"), link_ref("reward_filter_c"),
+                           link_ref("link_schmitt_u")]), filt
+    r19 = link_ref("input_pullup_r")
+    value = n.value_of(r19)
+    assert value.endswith(" 1%"), f"pull-up is {value!r}"
+    r = _ohms(value)
+    dark = fiber_links.V5_MIN - fiber_links.IOH_MAX * r * 1.01
+    assert dark >= fiber_links.HC14_VT_PLUS_MAX + 0.15, f"pull-up is {value!r}: dark reads {dark:.2f} V"
+    lit = fiber_links.V5_MAX / (r * 0.99)
+    assert lit <= fiber_links.IOL_TEST, f"pull-up is {value!r}: lit asks {lit * 1e3:.1f} mA"
 
 
-PANEL = {
-    # panel net: (its series resistor, that resistor's value, {clamp role: its part}) --
-    # spec Sec.4.1 (input: R17 100 Ohm 1 %, D4 BAT54 + TVS1 CDSOD323-T08L, ruling R-L62) and
-    # Sec.2.2 / Sec.14 (witness: R23 100 Ohm, D5 BAT54 + TVS2 CDSOD323-T08L). Each role is
-    # held to its own part, so neither part can stand in the other's role.
-    "RWD_IN_BNC": ("input_series_r", "100 1%",
-                   {"input_clamp_d": "BAT54,215", "input_tvs": "CDSOD323-T08L"}),
-    "WITNESS_BNC": ("output_series_r", "100",
-                    {"output_clamp_d": "BAT54,215", "output_tvs": "CDSOD323-T08L"}),
-}
+def test_the_reward_receiver_reads_dark_as_no_command(net):
+    """Dark (no light, a cut fiber, the far end off) is the receiver's output OFF, leaking at most
+    250 uA (AV02-0176EN, IOH); R19 must hold REWARD_IN_RAW above the 74HC14's VT+ max (3.15 V at
+    4.5 V, SCHS129G) with a 0.15 V guard, so REWARD_IN stays LOW: no command. Lit, the output must
+    sink R19's current within the 8 mA its VOL <= 0.5 V is stated at."""
+    assert_reward_receiver(net)
 
 
-def assert_panel(n, panel):
-    role_r, value, clamps = PANEL[panel]
-    assert n.has_series_resistor(panel), panel
-    assert n.has_clamp_diode(panel), panel
-    assert n.value_of(bnc_ref(role_r)) == value
-    for role, part in clamps.items():
-        got = n.value_of(bnc_ref(role))
-        assert got == part, f"{role} ({bnc_ref(role)}) is {got!r}, not {part!r}"
+def test_a_large_pull_up_is_refused(tmp_path):
+    """NEGATIVE CONTROL: R19 at 22k reads dark as 4.79 - 250 uA x 22.2k < 0 V -- a dark fiber
+    would read as a reward command. It must be refused."""
+    n = mutated(tmp_path, values=[(link_ref("input_pullup_r"), "22k 1%")])
+    with pytest.raises(AssertionError, match="dark reads"):
+        assert_reward_receiver(n)
 
 
-@pytest.mark.parametrize("panel", sorted(PANEL))
-def test_every_panel_net_has_series_resistance_and_a_clamp(net, panel):
-    """"Series R plus clamp is this lab's panel convention" (spec Sec.4.1): from the BNC's
-    centre pin the line meets a resistor before any semiconductor, and a clamp sits behind it."""
-    assert_panel(net, panel)
+def _link_connectors(n):
+    return sorted({r for net in LINK_NETS for r in n.components_on_net(net) if r.startswith("J")})
 
 
-@pytest.mark.parametrize("role,panel", [("input_clamp_d", "RWD_IN_BNC"),
-                                        ("output_tvs", "WITNESS_BNC")])
-def test_a_clamp_in_the_wrong_role_is_seen(tmp_path, role, panel):
-    """NEGATIVE CONTROL (Task 10 review 1, M-3): each clamp valued as the other clamp part."""
-    other = {"BAT54,215": "CDSOD323-T08L", "CDSOD323-T08L": "BAT54,215"}
-    n = mutated(tmp_path, values=[(bnc_ref(role), other[PANEL[panel][2][role]])])
-    with pytest.raises(AssertionError, match=role):
-        assert_panel(n, panel)
+def test_no_link_net_reaches_a_connector(net):
+    """The links leave the box as light only: no connector has a pin on any link net."""
+    assert set(LINK_NETS) <= net.nets, sorted(set(LINK_NETS) - net.nets)
+    assert not _link_connectors(net)
 
 
-def test_the_panel_nets_are_every_bnc_centre(net):
-    """The panel test above covers every BNC: each coaxial connector's centre pin is on one of
-    PANEL's nets, and its shell on CHASSIS (spec Sec.7.2)."""
-    centres = set()
-    for role in ("input_bnc", "output_bnc"):
-        centres |= net.nets_on_component(bnc_ref(role)) - {"CHASSIS"}
-    assert centres == set(PANEL)
-    coax = [r for r, v in net.components() if "BNC" in v]
-    assert sorted(coax) == sorted([bnc_ref("input_bnc"), bnc_ref("output_bnc")]), coax
+def test_the_connector_check_sees_a_wire_on_a_link(tmp_path):
+    """NEGATIVE CONTROL: J13's PRIME lead moved onto WIT_LED_K must be named."""
+    assert _link_connectors(mutated(tmp_path, ("J13", "1", "WIT_LED_K"))) == ["J13"]
 
 
-@pytest.mark.parametrize("panel,edits,check", [
-    # the clamp moved ahead of the series resistor: there is still a resistor on the line
-    # (R18, to the LED), so only "meets a resistor BEFORE any semiconductor" can see it
-    ("RWD_IN_BNC", [("D4", "3", "RWD_IN_L")], "has_series_resistor"),
-    ("WITNESS_BNC", [("D5", "3", "WITNESS_L")], "has_series_resistor"),
-    # the series resistor shorted (0 Ohm in its place): RWD_IN_PROT's parts join RWD_IN_L.
-    # R18 still leads on to the LED, so again only "before any semiconductor" sees it.
-    ("RWD_IN_BNC", [("R17", "2", "RWD_IN_L"), ("D4", "3", "RWD_IN_L"), ("TVS1", "1", "RWD_IN_L"),
-                    ("R18", "1", "RWD_IN_L")], "has_series_resistor"),
-    # the series resistor removed: nothing but the ferrite between the BNC and the line
-    ("RWD_IN_BNC", [("R17", "1", "R17_REMOVED_1"), ("R17", "2", "R17_REMOVED_2"),
-                    ("FB1", "2", "RWD_IN_PROT")], "has_series_resistor"),
-    # both clamps lifted off the line
-    ("RWD_IN_BNC", [("D4", "3", "LIFTED_1"), ("TVS1", "1", "LIFTED_2")], "has_clamp_diode"),
-    ("WITNESS_BNC", [("D5", "3", "LIFTED_1"), ("TVS2", "1", "LIFTED_2")], "has_clamp_diode"),
-])
-def test_the_panel_checks_see_a_broken_panel(tmp_path, net, panel, edits, check):
-    assert getattr(net, check)(panel)
-    assert not getattr(mutated(tmp_path, *edits), check)(panel), (panel, edits)
+def test_no_coax_remains(net):
+    coax = [r for r, v in net.components() if "BNC" in v or "Coax" in v]
+    assert not coax, coax
+
+
+@pytest.mark.parametrize("lead", ["PRIME_PNL", "PURGE_PNL"])
+def test_the_panel_switch_leads_have_series_resistance(net, lead):
+    """"Series R plus clamp is this lab's panel convention" (spec Sec.4.1, Sec.7.5): from J13's
+    contact the line meets a resistor before any semiconductor."""
+    assert net.has_series_resistor(lead), lead
+
+
+def test_the_panel_check_sees_a_removed_series_resistor(tmp_path, net):
+    """NEGATIVE CONTROL: R117 lifted off PRIME_PNL leaves only the ESD array and the contact."""
+    assert net.has_series_resistor("PRIME_PNL")
+    pin = next(p for p in ("1", "2") if (("R117", p) in net.pin_nets()
+                                          and net.pin_nets()[("R117", p)] == "PRIME_PNL"))
+    assert not mutated(tmp_path, ("R117", pin, "R117_LIFTED")).has_series_resistor("PRIME_PNL")
 
 
 def test_no_switching_regulator_anywhere(net):

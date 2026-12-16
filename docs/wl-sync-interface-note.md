@@ -1,5 +1,34 @@
 # wl-juicer → wl-sync interface note
 
+> **DRAFT, pending peer review and the owner's welfare review (Step 9o Part A, 2026-12-14).**
+>
+> **What changed.**
+> - On 2026-12-14 the owner decided that every link between `wl-juicer` and the rest of the rig is
+>   optical fiber, with no BNC variant. The reward comes in on a fiber, and the witness goes out on
+>   one.
+> - The witness's states, widths and timing (the table in §2) are unchanged. Only the medium and
+>   the input stage change.
+> - **The fiber contract replaces §1's electrical contract and Ask 1's input stage and bias
+>   resistor.** It is `docs/fiber-interface-draft.md`, and that is where to read the parts, the pins
+>   and the pull-up rule.
+>
+> **For `wl-sync` in particular.**
+> - Your rev-B fiber design plans 15 kΩ to +3V3 on `RWD_WIT`. That fails the rule: the
+>   receiver's guaranteed dark leakage (250 µA; typically 5 µA) may make a dark fiber read LOW,
+>   "armed, idle". **Use ≤ 3.94 kΩ to +3V3; 2.2 kΩ is recommended.**
+> - Size the reward transmitter for **≥ 60 mA worst case**: 43 Ω 1 % from +5 V gives 61–89 mA.
+> - Keep `RWD_DLVR`'s LED dark through your power edges: a flash is a command, and a command
+>   made while the juicer is disarmed is delivered when it arms.
+> - The bias-resistor range in Ask 1 below (10–47 kΩ to +5V, 10–18 kΩ to +3V3) was for the
+>   copper coupler and **no longer applies**.
+>
+> **Changelog.**
+> - 2026-12-14, Step 9o Part A: this banner. §1's table and Ask 1's input stage are marked
+>   superseded by the fiber draft; the witness's states and timing are unchanged.
+> - 2026-12-13: Boxer 9QX, 300 ms dose (the "Changed on 2026-12-13" paragraph in §2).
+> - 2026-12-07: Ask 1 answered yes.
+> - 2026-09-12: first version.
+
 **Written 2026-09-12.** `wl-juicer` is a new metered-dose peristaltic reward device for the
 primate rig. It is driven by a BNC from `wl-sync`'s `J6` ("Reward driver out") and reports back
 on a second BNC. This note states two asks against `wl-sync`'s board.
@@ -29,6 +58,10 @@ version if anything below looks abridged. This note restates only the parts that
 ---
 
 ## 1. The contract we already depend on
+
+> **Superseded on 2026-12-14 (Step 9o).** `J6`'s BNC no longer reaches `wl-juicer`. The reward is
+> a lit fiber, from an HFBR-1414TZ that `RWD_DLVR` switches (`docs/fiber-interface-draft.md` §2.1).
+> The table below is kept as the record of the copper contract.
 
 Read from `wl-sync/hardware/gen/gen_breakout_taskpc_digital.py` (`_place_reward_or()`, and its
 `FINDING M3, 2026-08-16` comment block):
@@ -60,6 +93,14 @@ the contract.
 ---
 
 ## 2. Ask 1 — wire `J5B` to an inbound channel for our witness line
+
+> **Step 9o (2026-12-14).** The witness now arrives on a fiber, not at `J5B`'s BNC.
+> - What still holds: the line states and timing below, and the need for an inbound channel.
+> - What changes: the input stage is an HFBR-2412TZ receiver with a pull-up, as the fiber draft's
+>   §2.2 states.
+> - In the states below, **LOW is lit and HIGH is dark**. A cut fiber or an unpowered box is dark,
+>   so it reads HIGH (fault). The pull-up must still hold that HIGH, now against the receiver's
+>   leakage.
 
 `wl-sync/hardware/gen/bnc_dual.py`'s `spare_port` docstring gives the board's spare-port count
 as "1 front, 2 back" and names the front one: "The FRONT spare is J5B, the second port of

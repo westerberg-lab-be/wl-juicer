@@ -1,4 +1,12 @@
-"""The two BNC loops in a floating box, before and after Step 9f (ruling R-L60).
+"""RETIRED IN STEP 9o (the owner's decisions of 2026-12-14): THE BNC LOOPS THIS BENCH MODELS ARE NOT
+ON THE BOARD. The reward, the witness and the status line are light on glass fiber (U204, U206,
+U207; hardware/gen/fiber_links.py has their arithmetic, tests/test_fiber_links.py its checks).
+This file is kept as the record of why Step 9f happened -- the forged dose in a floating box --
+and still runs on its own; no test runs it and no sheet matches its SHEET any more. Its
+references are the Step 9h map's, frozen here (_RETIRED_MAP) because that map
+(hardware/gen/bnc_designators.py) is now hardware/gen/link_designators.py.
+
+The two BNC loops in a floating box, before and after Step 9f (ruling R-L60).
 
 Hand-written, like every bench here: the kicad-happy:spice skill finds no subcircuit in
 these loops (each one closes through wl-sync, off this board), so it cannot ask the
@@ -122,7 +130,16 @@ _GEN = Path(__file__).resolve().parents[1] / "gen"
 if str(_GEN) not in sys.path:
     sys.path.insert(0, str(_GEN))
 
-from bnc_designators import ref  # noqa: E402  the published role -> designator map
+# The Step 9h map's BNC roles, as they stood at 3edcce1 (hardware/gen/bnc_designators.py).
+_RETIRED_MAP = {
+    "input_series_r": "R17", "input_led_r": "R18", "input_pullup_r": "R19", "output_led_r": "R22",
+    "output_series_r": "R23", "input_clamp_d": "D4", "output_clamp_d": "D5", "input_tvs": "TVS1",
+    "output_tvs": "TVS2",
+}
+
+
+def ref(role):
+    return _RETIRED_MAP[role]
 
 T0, TW = 100e-3, 199e-3   # the command's rising edge, and wl-sync's manual one-shot width
 VIL_WSYNC = 0.8           # SN74LVC541A V_IL max at VCC 2.7-3.6 V
@@ -138,7 +155,7 @@ VPU_LOW_3V3 = 3.135       # wl-sync's +3V3 (LD1117S33), 5 % low (assumed; R-L70a
 CEILING_PULLUP_3V3 = 18e3   # ruling R-L70a: under (VPU_LOW_3V3 - HIGH_REQ) / LEAK_BUDGET = 22.9k
 
 # {reference: (Value as on the sheet, the two nets it sits between)} -- see the docstring.
-# References come from the published map (hardware/gen/bnc_designators.py, ruling R-L66).
+# References are the retired Step 9h map's (_RETIRED_MAP above; ruling R-L66).
 SHEET = {
     ref("input_series_r"): ("100 1%", {"RWD_IN_L", "RWD_IN_PROT"}),
     ref("input_led_r"): ("3.6k 1%", {"RWD_IN_PROT", "RWD_LED_A"}),

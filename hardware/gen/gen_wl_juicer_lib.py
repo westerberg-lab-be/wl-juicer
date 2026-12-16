@@ -58,6 +58,10 @@ part only from input to output, which is what makes the link one-way in the mode
 AND (fix round 1, ruling F-R20) TPD2E1B06, the status link's two-channel bidirectional ESD
 array; see SYM_TPD2E1B06.
 
+AND (Step 9o Part A) HFBR-2412TZ and HFBR-1414TZ, the fiber receiver and transmitter that replace
+the BNC loops and the status link's isolator; see SYM_HFBR2412. ISO7710DW stays in the library,
+unplaced, so the history above still resolves.
+
 AND (Step 9m, ruling R-L75) LTC4414, ADI's PowerPath controller for large P-FETs, one per pack
 (U4, U5), in place of the LTC4412HV. KiCad's installed libraries have LTC4412xS6 but no
 LTC4414; see SYM_LTC4414. It sits on this project's own MS8 land,
@@ -407,11 +411,65 @@ SYM_LTC4414 = build_ic_symbol(
 )
 
 
-SYMBOLS = [SYM_ABD05, SYM_MOTOR, SYM_ENCODER, SYM_ISO7710DW, SYM_TPD2E1B06, SYM_LTC4414]
+# ---------------------------------------------------------------------------
+# 7, 8. HFBR-2412TZ and HFBR-1414TZ -- the fiber links (Step 9o Part A, the owner's decisions of
+#    2026-12-14). Broadcom AV02-0176EN (June 23, 2025), "HFBR-14xxZ and HFBR-24xxZ Series".
+#    Receiver, p.25 "Housed Product": 2 VCC (5V), 3 COMMON, 6 DATA, 7 COMMON, 1/4/5/8 NC;
+#    note 1 "PINS 1, 4, 5, AND 8 ARE ELECTRICALLY CONNECTED", note 2 "PINS 3 AND 7 ARE
+#    ELECTRICALLY CONNECTED TO THE HEADER". DATA is the open collector ("an open-collector
+#    Schottky output transistor ... The absence of an internal pull-up resistor"), so it is typed
+#    open_collector. Transmitter, p.19 "Housed Product": 2, 6, 7 ANODE, 3 CATHODE, 1/4/5/8 NC;
+#    "PINS 1, 4, 5, AND 8 ARE ELECTRICALLY CONNECTED", "PINS 2, 6, AND 7 ARE ELECTRICALLY
+#    CONNECTED TO THE HEADER". The LED's pins are passive. No installed KiCad library has either
+#    part (Fiber_Optic.kicad_sym holds only the AFBR-1624Z/2624Z), so they are drawn here, on
+#    this project's own land, wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded.
+# ---------------------------------------------------------------------------
+HFBR_FOOTPRINT = "wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded"
+HFBR_DATASHEET = "https://docs.broadcom.com/doc/AV02-0176EN"
+
+SYM_HFBR2412 = build_ic_symbol(
+    "HFBR-2412TZ",
+    "U",
+    "HFBR-2412TZ",
+    "820 nm fiber-optic receiver, DC-5 MBd, threaded ST port, open-collector output with NO "
+    "internal pull-up: light gives LOW (VOL <= 0.5 V at 8 mA, PR > -24 dBm), dark gives the "
+    "pull-up (IOH <= 250 uA at VO 18 V, PR < -40 dBm). VCC 4.75-5.25 V; ICC 6.3 mA max dark, "
+    "10 mA max lit. A 100 nF bypass from pin 2 to pin 3. Broadcom AV02-0176EN, pp.25-27.",
+    "fiber optic receiver ST 820nm open collector HFBR-2412TZ",
+    HFBR_DATASHEET,
+    HFBR_FOOTPRINT,
+    left=[("2", "VCC", "power_in"), ("3", "COMMON", "power_in"), ("7", "COMMON", "power_in"),
+          ("1", "NC", "no_connect")],
+    right=[("6", "DATA", "open_collector"), ("4", "NC", "no_connect"), ("5", "NC", "no_connect"),
+           ("8", "NC", "no_connect")],
+    barrier=False,
+)
+
+SYM_HFBR1414 = build_ic_symbol(
+    "HFBR-1414TZ",
+    "U",
+    "HFBR-1414TZ",
+    "820 nm fiber-optic transmitter (high-power LED), threaded ST port. VF 1.48-2.09 V at 60 mA; "
+    "IF 100 mA dc absolute maximum; optical power into 50/125 um fiber -19.8 to -12.8 dBm at "
+    "60 mA and -18.9 to -10.8 dBm at 100 mA, -40 to +85 C. Broadcom AV02-0176EN, pp.19-22.",
+    "fiber optic transmitter LED ST 820nm HFBR-1414TZ",
+    HFBR_DATASHEET,
+    HFBR_FOOTPRINT,
+    left=[("2", "ANODE", "passive"), ("6", "ANODE", "passive"), ("7", "ANODE", "passive"),
+          ("1", "NC", "no_connect")],
+    right=[("3", "CATHODE", "passive"), ("4", "NC", "no_connect"), ("5", "NC", "no_connect"),
+           ("8", "NC", "no_connect")],
+    barrier=False,
+)
+
+
+SYMBOLS = [SYM_ABD05, SYM_MOTOR, SYM_ENCODER, SYM_ISO7710DW, SYM_TPD2E1B06, SYM_LTC4414,
+           SYM_HFBR2412, SYM_HFBR1414]
 _SYMBOL_NAMES = ["ABD05_Pigtail_5W", "PumpMotor_4W", "Encoder_5W", "ISO7710DW", "TPD2E1B06",
-                 "LTC4414"]
+                 "LTC4414", "HFBR-2412TZ", "HFBR-1414TZ"]
 _EXPECTED_PIN_COUNTS = {"ABD05_Pigtail_5W": 5, "PumpMotor_4W": 4, "Encoder_5W": 5,
-                        "ISO7710DW": 16, "TPD2E1B06": 6, "LTC4414": 8}
+                        "ISO7710DW": 16, "TPD2E1B06": 6, "LTC4414": 8,
+                        "HFBR-2412TZ": 8, "HFBR-1414TZ": 8}
 
 
 def self_check() -> None:

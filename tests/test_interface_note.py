@@ -58,6 +58,11 @@ def note() -> str:
     return NOTE.read_text(encoding="utf-8")
 
 
+def opening_paragraph(text: str) -> str:
+    """The first paragraph after the title that is not the Step 9o draft banner (a `> ` block)."""
+    return next(p for p in text.split("\n\n")[1:] if not p.startswith(">"))
+
+
 def flat(text: str) -> str:
     """Line breaks and runs of spaces as one space, so a figure wrapped across lines still reads."""
     return re.sub(r"\s+", " ", text)
@@ -101,7 +106,7 @@ def fields_in_note(text: str) -> list[str]:
 # --------------------------------------------------------------------------- what the note is
 
 def test_the_note_opens_by_saying_the_link_is_not_evidence_of_delivery():
-    first = note().split("\n\n")[1]          # the paragraph after the title
+    first = opening_paragraph(note())        # the paragraph after the title (and the draft banner)
     assert "not evidence" in first and "witness" in first
 
 
@@ -260,27 +265,30 @@ def test_the_framing_is_the_uarts():
     assert f"{m[1]} baud, {m[2]}" in flat(section(note(), "The physical layer"))
 
 
-def test_the_pinout_is_the_drawings_as_part_selection_records_it():
+def test_the_host_receivers_pinout_is_the_datasheets_as_part_selection_records_it():
+    """Step 9o Part A: the M8's pad-to-contact table (part-selection §11.3, retired) became the
+    host receiver's pin table. Each row's pin and name are read from part-selection §19.1's
+    receiver line, so a change on either side fails here."""
     ps = flat((ROOT / "hardware" / "part-selection.md").read_text())
-    want = re.findall(r"[Pp]ad (\d) = contact (\d) \((\w+)\) = `(\w+)`",
-                      ps[ps.index("**Pad 1 = contact 1"):][:300])
-    rows = re.findall(r"^\| (\d) \| (\d) \| (\w+) \| `(\w+)` \|", note(), re.M)
-    assert len(want) == 3 and rows == want
+    rx = ps[ps.index("**Receiver: Broadcom HFBR-2412TZ**"):][:600]
+    assert "2 VCC, 3 and 7 COMMON, 6 DATA" in rx
+    rows = re.findall(r"^\| (\d) \| (VCC|COMMON|DATA) \|", note(), re.M)
+    assert rows == [("2", "VCC"), ("3", "COMMON"), ("7", "COMMON"), ("6", "DATA")]
 
 
-# Each figure is taken from part-selection §11 by its pattern there, then looked for in the
-# note's §1 in the note's own wording: so a change to either side fails here.
+# Each figure is taken from part-selection §11 or §19 by its pattern there, then looked for in the
+# note's §1 in the note's own wording: so a change to either side fails here. Step 9o Part A: the
+# isolator's figures (SLLSER9E, §11.1 and §11.4) went with the isolator; the fiber's stand in their
+# place.
 PART_SELECTION_FIGURES = [
     # (pattern in part-selection.md, the note's wording of the captured figure)
-    (r"while VCC1 is between (\d\.\d+) and (\d\.\d+) V", "between {} and {} V"),       # SLLSER9E T7-2
-    (r"VCC1 and VCC2 each (\d\.\d+)–(\d\.\d+) V", "VCC2 takes {}–{} V"),              # SLLSER9E §5.3
-    (r"\*\*VCC2 ≥ (\d\.\d+) V", "VCC2 is at least {} V"),                                # §11.4
-    (r"3\.3 V − 10 % = (\d\.\d+) V", "({} V at −10 %)"),                                 # §11.4
-    (r"VIH: (0\.\d) × its own I/O supply", "{} × its VCC"),                               # §11.4
-    (r"\*\*Series resistor, (\d+ kΩ) 0603", "{} in series on TXD"),                        # §11.4
-    (r"\*\*ESD array: TI (TPD2E1B06)", "a {} from TXD and from VCC"),                     # §11.4
-    (r"\*\*Reverse-cable guard and clamp: Nexperia (BAT54C),215", "a {} into VCC2"),       # §11.4
-    (r"### 11\.1 The isolator: TI (ISO7710DWR)", "TI {} digital isolator"),                # §11.1
+    (r"\*\*Transmitter: Broadcom (HFBR-1414TZ)\*\*", "Broadcom {}, threaded ST"),             # §19.1
+    (r"\*\*Receiver: Broadcom (HFBR-2412TZ)\*\*", "Broadcom {}, threaded ST, VCC"),           # §19.1
+    (r"VCC (4\.75)–(5\.25) V; every characteristic", "VCC {}–{} V"),                          # §19.1
+    (r"\*\*To 3\.3 V into an LVC541: (\d+) Ω to (\d\.\d+) kΩ\*\*", "it must be {} Ω to {} kΩ"),  # §19.2
+    (r"To 5 V: (\d+) Ω to (\d+\.\d) kΩ", "To 5 V it must be {} Ω to {} kΩ"),               # §19.2
+    (r"IOH ≤ (250) µA dark", "leaks up to {} µA"),                                                # §19.1
+    (r"An (820) nm LED", "Light at {} nm"),                                                       # §19.1, the LED
     (r"(AN2606 Rev 71), §47\.1 Table 106", "{} Table 106"),                                # §11.2
     (r"Anything it then sends is (8E1 ACK bytes)", "{}"),                                   # §11.2
 ]
@@ -295,22 +303,25 @@ def test_the_physical_figures_are_the_part_selections_in_the_notes_words(pattern
 
 
 def test_the_note_states_where_the_witness_is_recorded_as_wl_sync_has_it():
-    """Step 9l (ruling R-L73): wl-sync accepted Ask 1. The note pins wl-sync's state at a named
-    commit on a named branch, local and unpushed: J5B is the witness input in rev B (GPIO18),
-    not built, not merged. Re-read wl-sync at a newer commit before changing these."""
+    """Step 9l (ruling R-L73): wl-sync accepted Ask 1, as J5B in rev B. Step 9o fix round 4 (wl-xcon's
+    F2): rev B's fiber design replaces J5B with a fiber receiver on the same RWD_WIT net. The note
+    pins wl-sync's state at a named commit on a named branch, not merged, and marks the copper path
+    superseded. Re-read wl-sync at a newer commit before changing these."""
     text = note()
-    opening = flat(text.split("\n\n")[1])
+    opening = flat(opening_paragraph(text))
     assert "`J5B`, which wl-sync accepted in rev B" in opening and "not yet built or merged" in opening
+    assert "`J5B` is removed" in opening and "fiber receiver on the same `RWD_WIT` net" in opening
     assert "fallback was not taken" in opening
     today = flat(re.search(r"\*\*Where the witness is recorded, today\.\*\*(.*?)\n\n", text,
                            re.S)[1])
-    assert "`8a0cdeb` on its branch `breakout-rev-b`" in today
-    assert "local to wl-sync, not pushed, not merged to `main`" in today and "hash may move" in today
-    assert "`J5B` is the reward-witness input in rev B" in today and "not yet built" in today
-    assert "`J7` pin 12, GPIO18" in today and "J5B RWD WITNESS" in today
-    assert "ruling 93" in today and "netlist-contract.json" in today
-    assert "`RWD_WIT_BNC`" in today and "`RWD_WIT_PI`" in today
-    assert "answered yes" in today and "a separate change not yet written" in today
+    assert "`0006765` on its branch `breakout-rev-b`" in today
+    assert "not merged to `main`" in today and "hash may move" in today
+    assert "2026-12-14-breakout-rev-b-fiber-design.md" in today
+    assert "ST receiver onto rev B's existing `RWD_WIT` net" in today and "GPIO18" in today
+    assert "`J5B`'s witness input is removed" in today and "no electrical fallback" in today
+    assert "accepted 2.2 kΩ" in today and "draft's §2.2" in today
+    assert "*Superseded by Step 9o:*" in today and "ruling 93" in today
+    assert "`RWD_WIT_BNC`" in today and "J5B RWD WITNESS" in today
     assert "unanswered" not in today and "unconnected-(J5B-B_In-Pad3)" not in today
     attribution = flat(section(text, "Attributing an arm"))
     assert "whichever system records it" in attribution

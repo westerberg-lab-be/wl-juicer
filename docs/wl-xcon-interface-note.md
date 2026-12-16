@@ -1,35 +1,63 @@
 # wl-juicer → wl-xcon interface note: the status link
 
+> **DRAFT, pending peer review and the owner's welfare review (Step 9o Part A, 2026-12-14).** The
+> owner decided on 2026-12-14 that every link leaves the box on fiber. This note's physical layer
+> (§1) and cable (§2) are rewritten for it. §3–§10, the line itself, are unchanged. The contract
+> both ends must fit is `docs/fiber-interface-draft.md`.
+>
+> **Changelog.**
+> - 2026-12-16, Step 9o Part A fix round 5 (the peer-fix review; ruling R-L99): §7's arm time
+>   can be late by up to about 76 ms (m-c); its 200 ms is the witness route's own threshold, not
+>   the draft's resync (now 350 ms). A dose fault leaves `armed=1` and does not hold the queue:
+>   the chair rig's pacing is corrected in the draft's §6, with a proposed hardware stall hold that
+>   would make a stall read `armed=0` with `gate`.
+> - 2026-12-16, Step 9o Part A fix round 4 (wl-xcon's review of the draft at `1274040`):
+>   - "Where the witness is recorded, today" describes the fiber path; rev B's copper `J5B` path is
+>     marked superseded (F2);
+>   - §7: the arm edge may be timed on either clock, and the ±250 ms binds only a host that
+>     stamps the line itself (F3); the arm on the witness record, on the lab clock (F5);
+>   - who paces the chair rig is the draft's §6, "For the chair rig" (F1).
+> - 2026-12-14, Step 9o Part A: §1 and §2 rewritten for the status fiber.
+>   - Box side: an HFBR-1414TZ transmitter, threaded ST.
+>   - Host side: an HFBR-2412TZ receiver into a USB-serial adapter.
+>   - Mark (idle) is dark.
+>   - The ISO7710, the M8, its cordset, `GND_ISO`, the braid rule and the pinout are gone.
+>   - The opening's "isolated" now says "optical".
+> - 2026-12-07: first version (firmware plan Task 17).
+
 **The status link is not evidence that a reward was delivered, and nothing on it is.** It
 reports what the box is: armed or not, why not, its battery, its count and its firmware. The
-only evidence of delivery is the witness line, recorded where Ask 1 of
-`docs/wl-sync-interface-note.md` (§2) landed it: wl-sync's `J5B`, which wl-sync accepted in rev B
-of its breakout (not yet built or merged; see "Where the witness is recorded, today"). The spare
-Intan or NI input the ask named as a fallback was not taken. A host that counts rewards from this link,
+only evidence of delivery is the witness line, recorded by the sync box where Ask 1 of
+`docs/wl-sync-interface-note.md` (§2) landed it. That was first wl-sync's copper `J5B`, which
+wl-sync accepted in rev B of its breakout; since Step 9o it is **a fiber receiver on the same
+`RWD_WIT` net, and `J5B` is removed** (not yet built or merged; see "Where the witness is recorded,
+today"). The spare Intan or NI input the ask named as a fallback was not taken. A host that counts rewards from this link,
 or treats a quiet link as "nothing was delivered", has misread it.
 
 **Written 2026-12-07.** `wl-juicer` is the lab's metered-dose peristaltic reward box. Its
-supervisor MCU sends one text line at a time on an isolated, one-way serial link to the
+supervisor MCU sends one text line at a time on an optical (since Step 9o), one-way serial link to the
 experiment computer, where `wl-xcon` runs (`wlo show wl-xcon`: aliases `wl-expcontroller`, runs
 on `rig/task`). This note is what `wl-xcon` needs to read it.
 
-**Where the witness is recorded, today.** At wl-sync commit `8a0cdeb` on its branch
-`breakout-rev-b` (local to wl-sync, not pushed, not merged to `main`; the hash may move if they
-rebase before merging), `J5B` is the reward-witness input in rev B of the breakout, which is not
-yet built (`docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md` ruling 93;
-`docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md` addendum;
-`hardware/breakout/netlist-contract.json`, nets `RWD_WIT_BNC`, `RWD_WIT_CLAMP`, `RWD_WIT_PI`):
-`J5` pad 3 through 100 Ω, a BAT54S clamp and a 15 kΩ pull-up to +3V3 to `U7` A3 and Y3, and on
-to `J7` pin 12, GPIO18, with the silkscreen "J5B RWD WITNESS". Ask 1 is answered yes, so nothing
-is recorded until rev B is built and the sync box's software logs GPIO18, which per wl-sync's
-addendum (line 223) is a separate change not yet written. At wl-sync `origin/main` `a49ee29`
-(2026-12-07), `J5B` is still unconnected. There is no NI or Intan optocoupler copy (all 24 NI
-channels are used); the record is the sync box's, aligned to NI and Intan time by the box's
-barcode. Below, "the witness record" means that record.
+**Where the witness is recorded, today.** At wl-sync commit `0006765` on its branch
+`breakout-rev-b` (2026-12-16; not merged to `main`; the hash may move if they rebase before
+merging), wl-sync's rev B fiber design (`docs/superpowers/specs/2026-12-14-breakout-rev-b-fiber-design.md`
+item 6, approved 2026-12-14) puts the witness on **an ST receiver onto rev B's existing `RWD_WIT`
+net**: a pull-up to +3V3, a BAT54S, the LVC541 and GPIO18. "Light = healthy idle; dark, unpowered or
+pulled reads HIGH, a fault." **`J5B`'s witness input is removed, and there is no electrical
+fallback.** The design still reads a 15 kΩ pull-up; wl-sync has since accepted 2.2 kΩ and the
+other five asks of `docs/fiber-interface-draft.md` §12 (as the controller relayed on 2026-12-16;
+not yet in wl-sync's documents). The receiver and its pull-up are the draft's §2.2. Nothing is
+recorded until rev B is built and the sync box's software logs GPIO18. There is no NI or Intan
+copy (all 24 NI channels are used); the record is the sync box's, aligned to NI and Intan time by
+the box's barcode. Below, "the witness record" means that record. *Superseded by Step 9o:* rev B's
+copper path at wl-sync `8a0cdeb` (ruling 93; `netlist-contract.json`, nets `RWD_WIT_BNC`,
+`RWD_WIT_CLAMP`, `RWD_WIT_PI`) took `J5` pad 3 through 100 Ω, the BAT54S and a 15 kΩ pull-up to
+`U7` and on to `J7` pin 12, GPIO18, under the silkscreen "J5B RWD WITNESS".
 
 **Why now:** the firmware that sends the line is written and host-tested (plan
 `docs/superpowers/plans/2026-11-07-wl-juicer-supervisor-firmware.md`, Tasks 1–16), the board's
-connector and cable are chosen (`hardware/part-selection.md` §11), and nothing in `wl-xcon` reads
+connector and cable are chosen (`hardware/part-selection.md` §11; fiber since Step 9o, §19), and nothing in `wl-xcon` reads
 the line yet. `wlo dependents wl-juicer` (2026-12-07) reports that nothing in the workspace
 declares a dependency on `wl-juicer`.
 
@@ -46,59 +74,60 @@ goal 5, and the attribution rule is the parent spec,
 
 | Property | Value | Source |
 |---|---|---|
-| Direction | one-way, box to host; the box has no receive path | firmware spec §2 goal 5 |
-| Isolation | TI ISO7710DWR digital isolator; the host side shares no ground with the box | `hardware/part-selection.md` §11.1 |
+| Direction | One-way, box to host. The box has no receiver on this fiber. | firmware spec §2 goal 5; `hardware/part-selection.md` §19 |
+| Medium | Light at 820 nm on glass multimode fiber, 50/125 µm (OM2, OM3 or OM4), ≤ 100 m, ≤ 2 inline matings. No conductor joins the box and the host. | part-selection §19.2 |
+| Box's transmitter | Broadcom HFBR-1414TZ, threaded ST | part-selection §19.1 |
 | Framing | 115200 baud, 8N1, ASCII lines | `firmware/platform/g030/uart.c` |
-| Host-side supply | the adapter's VCC, 3.3 V or 5 V (the isolator's VCC2 takes 2.25–5.5 V) | SLLSER9E §5.3, via part-selection §11.1 |
-| Idle | HIGH, also when the box is off or its MCU pin is not yet driven (the isolator's default output) | SLLSER9E Table 7-2, via part-selection §11.1 |
-| Connector | M8 3-pin panel receptacle, Amphenol LTW M8S-03PMMR-SF8001 | part-selection §11.3 |
-| Cable | M8 3-pin female cordset to free leads, Amphenol LTW M8S-03BFFM-SL7Dxx, with an overall braid | part-selection §11.5 |
+| Sense | Mark (idle, a 1 bit) is DARK; space (a 0 bit, the start bit) is LIT. | part-selection §19.2 |
+| Idle when off | DARK. A box that is off, in reset, or whose MCU pin is not yet driven reads as an idle line, and so does a pulled or cut fiber; none reads as a break. | part-selection §19.2 |
+| Host-side receiver | Broadcom HFBR-2412TZ, threaded ST, VCC 4.75–5.25 V from the host's USB, its open-collector DATA pulled up into the adapter's RX | part-selection §19.1; `docs/fiber-interface-draft.md` |
 
-**The pinout** (as built at firmware plan Task 10, from the Amphenol drawing, Rev C;
-`tests/test_supervisor_sheet.py` pins it):
+**The host's receiver** (AV02-0176EN pp.25–26, as part-selection §19.1 records it):
 
-| Pad | Contact | Core colour | Net | Wire to the adapter's |
-|---|---|---|---|---|
-| 1 | 1 | brown | `STATUS_VCC_ISO` | VCC (its I/O-level supply) |
-| 2 | 4 | black | `STATUS_TXD_ISO` | RX |
-| 3 | 3 | blue | `GND_ISO` | GND |
+| Pin | Name | Wire to |
+|---|---|---|
+| 2 | VCC | a regulated 5 V inside 4.75–5.25 V (a host's own USB port may do; not a bus-powered hub), with 100 nF to pin 3 at the pins |
+| 3 | COMMON | the adapter's GND |
+| 7 | COMMON | the adapter's GND |
+| 6 | DATA | the adapter's RX, with a pull-up to the adapter's I/O supply |
 
-Beep the cable's cut end to the box's pads before wiring the adapter, as confirmation (parent
-spec §12's pad-to-contact row).
+- **The pull-up is not optional, and its value matters.**
+  - A dark receiver leaks up to 250 µA (the guaranteed maximum; typically 5 µA), so too large a
+    pull-up may read a dark fiber as LOW, a continuous break.
+  - To a 3.3 V I/O supply it must be 433 Ω to 3.94 kΩ: 2.2 kΩ 1 % is the recommendation. To 5 V it
+    must be 656 Ω to 10.4 kΩ (part-selection §19.2).
+- **No inversion is needed.**
+  - Dark leaves DATA HIGH, a UART's idle. Lit pulls it LOW, a space.
+  - An ordinary 3.3 V or 5 V USB-serial adapter reads the line as sent. Its own signal-inversion
+    setting stays off.
+- **A line can be lost at the box's power-up or power-down.** While +5V is up and +3V3 is not yet,
+  `STATUS_TX_MCU` reads LOW and the LED is lit, a break of a few milliseconds. A stray byte or a
+  framing error can then precede the next line, which fails the match. Resync on `JUICER` and count
+  the gap by `seq` (§3).
+- **While the MCU's boot loader runs** (an empty flash, or after a reset until the next power cycle)
+  the line idles dark and sends nothing unless 0x7F arrives on the MCU's PA3 (AN2606 Rev 71 Table
+  106, Fig. 63; part-selection §11.2).
+  - PA3 idles HIGH and drops LOW in each QUIET window, which PRIME and PURGE can cause. No plausible
+    QUIET pattern forms 0x7F.
+  - Anything the loader sends is 8E1 ACK bytes, never a `JUICER` line.
+  - Count only lines that start `JUICER` and carry a valid CRC-8. The loader then reads as silence,
+    which the 2500 ms rule (§4) reports as unplugged or dead.
 
-- **VCC comes from the adapter's I/O-level supply** (firmware plan Task 10 review 1, M-7a). VCC
-  sets the line's HIGH. A raw 5 V VCC pin into an adapter whose RX is 3.3 V only, not
-  5 V-tolerant, overdrives that RX; the 1 kΩ in series limits the current, it does not fix the
-  level. VCC powers only the isolator's host side, never the box.
-- **The levels.** From a 3.3 V adapter (2.97 V at −10 %) the isolator's VCC2 is at least
-  2.62 V, and the HIGH at the adapter's RX at least 0.7 × its VCC (part-selection §11.4; parent
-  spec §12's host-side row measures both).
-- **The panel pins are protected on the isolated side** (ruling F-R20; part-selection §11.4):
-  1 kΩ in series on TXD, a TPD2E1B06 from TXD and from VCC to `GND_ISO`, and a BAT54C into VCC2
-  (one diode in series, the other clamping VCC2 to `GND_ISO`). A reversed cable does no damage.
-- **One line can be lost at the box's power-up or power-down** (review 1, M-7b): while the
-  isolator's box-side supply is between 1.7 and 2.25 V its output is undetermined (SLLSER9E
-  Table 7-2 note 2). A stray byte can precede the next line, which then fails the match. Resync
-  on `JUICER` and count the gap by `seq` (§3).
-- **While the MCU's boot loader runs** (an empty flash, or after a reset until the next power
-  cycle) the line idles HIGH and sends nothing unless 0x7F arrives on the MCU's PA3 (AN2606
-  Rev 71 Table 106, Fig. 63; part-selection §11.2). PA3 idles HIGH and drops LOW in each QUIET
-  window, which PRIME and PURGE can cause; no plausible QUIET pattern forms 0x7F, and anything
-  the loader sends is 8E1 ACK bytes, never a `JUICER` line. Count only lines that start
-  `JUICER` and carry a valid CRC-8, and the loader reads as silence, which the 2500 ms rule
-  (§4) reports as unplugged or dead.
+## 2. The fiber
 
-## 2. The cable
-
-- **The braid is bonded at the box only**, through the coupling nut and the receptacle's
-  shell, which clamp the enclosure wall at the point of entry as each coax's shell does. **At
-  the computer it is cut back and insulated, never put on the adapter's ground.** The cable runs
-  the coaxes' route (parent spec §7.2; part-selection §11.5).
-- The computer's ground, often mains earth, therefore never reaches the floating box: `GND_ISO`
-  has no DC path to the box's 0 V or chassis (parent spec §12's "no DC path" and "floating box"
-  rows measure it).
-- The box behaves the same with the cable attached, attached and unpowered, or absent (parent
-  spec §12).
+- **Use a simplex ST-to-ST patch cord, 50/125 µm multimode, at most 100 m with at most two inline
+  matings.**
+  - Do not use 62.5/125 µm (OM1): a short OM1 link can overdrive the receiver by up to 3 dB.
+  - Do not use 200 µm PCS (part-selection §19.2).
+  - The status fiber can be one fiber of a duplex or multi-fiber cable that also carries the reward
+    and witness fibers, with an ST connector on each (`docs/fiber-interface-draft.md`).
+- **There is nothing to bond.** The fiber is glass and the ports are plastic, so the computer's
+  ground, often mains earth, cannot reach the floating box this way. The old braid and `GND_ISO`
+  rules are gone with the copper.
+- **Cap an unused port.** An open receiver port on the host can read room light as a lit fiber, a
+  break. The box's status port is a transmitter and has no such risk.
+- **The box behaves the same with the fiber attached, attached to an unpowered receiver, or absent**
+  (parent spec §12).
 
 ## 3. The line
 
@@ -235,16 +264,20 @@ before every arm.
 
 ## 7. Attributing an arm
 
-The witness record (the sync box's, through `J5B`; see the top of this note) carries the
-configuration announcement; this link carries the arm. Joining them is the consumer's job, by this rule (ruling F-R16b; parent spec §2.2):
+The witness record (the sync box's, through its fiber receiver; see the top of this note) carries
+the configuration announcement; this link carries the arm, and so, read as below, does the witness
+record itself. Joining them is the consumer's job, by this rule (ruling F-R16b; parent spec §2.2):
 
 - **The rule.** Attribute an arm to the last `ConfigAnnouncement` decoded within one frame,
   **3980 ms** (the longest frame_ms: 4 revolutions, air and float fitted, generation 7), before
   the arm's ARM edge. If there is none in that window, the arm is **unannounced**. Never fall
   back to an older announcement, which may be from another session or another DIP setting.
 - **The ARM edge** is the first `JUICER` line reading `armed=1` after one reading `armed=0`, or
-  the first line after `seq` restarts at 0 that reads `armed=1`, timed **on wl-xcon's clock**.
-  The witness line has no edge at an arm.
+  the first line after `seq` restarts at 0 that reads `armed=1`, timed on the clock of whatever
+  stamps the line: **wl-xcon's**, when the task PC stamps each line it reads (on the rig the status
+  fiber lands on the sync board's receiver and a second MCP2221A, which reaches the task PC over
+  USB: the task PC stamps it), or **the lab clock**, if a recorder on the lab clock stamps it.
+  The witness line has no edge at an arm (below, "The arm on the witness record").
 - **How late the edge is.** The line that shows an arm has finished on the wire at most
   **149.5 ms** after the box armed. That is the box's figure, not only the wire's: a line is due
   at once but never less than 50 ms after the last, the core formats a line a few bytes a
@@ -260,8 +293,9 @@ configuration announcement; this link carries the arm. Joining them is the consu
   host that starts reading while the box is already armed sees no edge for that arm at all.
 - **The announcement's time** is `ConfigAnnouncement.t_ms`, the start of its first preamble
   pulse, on the witness record's clock, whichever system records it.
-- **Alignment.** wl-xcon must align its clock with the witness record's within **±250 ms**
-  (or carry the edge into the record itself; open item 2).
+- **Alignment.** A host that stamps the line itself must align its clock with the witness
+  record's within **±250 ms** (or carry the edge into the record itself; open item 2). An edge
+  stamped on the lab clock needs no alignment, and its window margin grows by the 250 ms.
 - **Why the window is one frame.** The arming attempt's own announcement starts 2010–2530 ms
   before the box arms. With the box's clock at its slow corner, the 149.5 ms above and the
   250 ms alignment, it is at most 3004 ms before the edge, 976 ms inside the window. Any older
@@ -274,6 +308,48 @@ configuration announcement; this link carries the arm. Joining them is the consu
 - **Pinned** on every board scenario and on F-R15a's cases, under three decoders, with the edge
   moved ±250 ms (`test_f_r16b_*` in `tests/test_supervisor_abandon.py`). There is no
   consumer-side code in `wl-juicer`; the rule is wl-xcon's to implement.
+
+### The arm on the witness record (Step 9o fix round 4; wl-xcon's F5)
+
+The fiber kept the witness's sense: lit is LOW, armed and idle, as the copper line's LOW was. So
+the witness has **no edge at an arm**, before or after Step 9o. Every frame ends in a **100 ms lit
+terminator**, and the arm, on the first supervisor tick after it, continues that lit with no seam
+(`DOSE_PULSE` idles LOW; `config_frame` in `wl_juicer/supervisor.py`). The dark-to-lit edge nearest
+an arm is the terminator's start, 100 ms before the arm, and it is there whether or not the box
+arms:
+
+- **Not armed:** the arming attempt is cancelled or, the first after a power-up or reset, played
+  again (ruling F-R14). The line goes dark again at the terminator's end.
+- **Armed with the queue empty:** the line stays lit.
+- **Armed into a non-empty queue:** the first held dose starts at once, so the line goes dark
+  about 3 ms after the terminator ends (up to 144 ms with a stalled start).
+
+So **the first lit edge after the announcement is no arm.** Counted from `ConfigAnnouncement.t_ms`
+it is the announcement's own second preamble pulse, 40 ms later (every announcement pulse is a
+20 ms lit pulse); counted from the end of the frame's tail it is the terminator, which an attempt
+that does not arm shows too. The width after the terminator does not separate the two either:
+the cancelled attempt's dark and the held dose's dark both start within a few milliseconds of the
+terminator's end.
+
+**What the witness record does show, on the lab clock.** The box armed at the end of a frame if
+**the lit run that starts at its terminator lasts more than 200 ms (this route's own threshold, not
+the draft's 350 ms resync), or the next dark is a counted
+dose.** Nothing lit lasts more than about 176 ms while the box is disarmed: the 100 ms terminator,
+or an abandoned attempt's 100 ms LOW, stretched by a stalled tick of at most about 66–76 ms before
+the watchdog resets the core and the line goes dark (parent spec §2.2.1). The arm is then the
+terminator's start + 100 ms, late by the supervisor's tick: normally about 1 ms, but up to
+about 76 ms when a stalled tick stretches the terminator short of an IWDG reset. Read that way,
+the announcement and the arm are on one record and one clock, and **the arm is attributed to the
+frame whose terminator it follows**: no ±250 ms, no 149.5 ms, no window. An unreadable frame
+leaves its arm unannounced, as above. **What it cannot see:** an arm into a queue whose first dose
+faults (the dark after the terminator is then a fault, as after a cancelled attempt), and an arm
+withdrawn within 200 ms with no dose. Both are missed arms, never wrongly attributed ones; the
+status line still shows them. A supervisor that held the line lit while disarmed would defeat it,
+the same firmware-discipline residual the parent spec §2.2 records for any disarmed HIGH.
+`tests/test_fiber_links.py` checks it on frames built by `config_frame` (the arm has no edge, the
+witness route tells an arm from none, and wl-xcon's first-lit-edge reading as the negative
+control). **Open item 5, for wl-xcon:** use the witness route, the status edge, or both (the
+witness route for attribution, the status line for the reasons).
 
 ### What wl-xcon's own documents say, and the open items
 
@@ -332,8 +408,8 @@ Read 2026-12-07 at wl-xcon `origin/main` `bce6aa1a` (as last fetched on this wor
 - **Take `revs` as a dose count.** It includes PRIME and PURGE.
 - **Attribute an arm to an announcement older than one frame** (§7).
 - **Accept a line without its CRC-8**, or one that does not start `JUICER`.
-- **Bond the cable's braid at the computer, or power anything but the isolator's host side from
-  the adapter's VCC.**
+- **Fit the host's receiver without its pull-up, or with one above the limits in §1.** A dark
+  fiber then reads as a break, not an idle line.
 
 ## 10. The reference parser
 
