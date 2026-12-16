@@ -5,7 +5,8 @@
 > arithmetic is `hardware/gen/fiber_links.py`. Revised the same day after review 1 (fix round 1):
 > the receiver's light threshold, a filter on the reward input, the metal cap, the power-up figures,
 > the earth check and the battery figure. Revised again in fix round 2 (re-review 1): the "ready"
-> rule, and the controller's rulings on the technical questions.
+> rule, and the controller's rulings on the technical questions. Revised in fix round 4 (the peers'
+> reviews): a stuck witness light now stops the kiosk, and who paces the rewards on the chair rig.
 
 ## What changed, in plain words
 
@@ -33,7 +34,8 @@ each dose. Only the wire between the boxes changed.
 | The sending side's light gets stuck on | **One** extra reward, then nothing more from that line | The juicer counts the start of a command, not how long it lasts |
 | The sending box (sync box or kiosk) flickers its light while it powers up or down | A flicker shorter than about 55 µs: **nothing**, because a filter on the juicer's input ignores it. A flash lasting longer: **up to one reward per flash, delivered later.** If the juicer is not armed, they wait and are given when it arms | The juicer holds requests it receives while not armed. The far ends must keep their light off while powering. **This is asked of them, not yet shown** |
 | **Room light or sunlight shines into an empty reward port, or into the loose end of a reward fiber still plugged into the juicer** | **Possibly unearned rewards, up to 15 at a time, given when the box arms** | The receiver is only guaranteed to read "no command" below a tenth of a microwatt of light, a level a torch or a bright lamp in view can pass. Between that and its guaranteed "command" level it may flicker. **This is the one new way to give an unearned reward.** The defence is a metal cap on a lanyard on the empty reward port, unplugging the reward fiber at the juicer first, and a test with a torch |
-| The juicer's own witness light gets stuck on | Rewards continue. The recording wrongly shows "ready, idle" and misses doses and faults; pacing stops the kiosk at 15 | A part failure. The status line still reports the box |
+| The juicer's own witness light gets stuck on | Rewards continue for a short while, unrecorded: the kiosk sends **at most 15 more**, and only one if its rewards are more than 0.2 s apart, then stops until someone resets the session. The recording wrongly shows "ready, idle" meanwhile | A part failure. The kiosk sees rewards it asked for never confirmed, with no fault to explain them, and stops. The status line still reports the box |
+| **On the chair rig, the juicer faults (a jammed pump) and nobody clears it** | No rewards while it is faulted. Rewards the task asks for meanwhile wait in the juicer, **up to 15**, and are all given back to back, a few seconds of juice, when someone presses `PRIME`. With the task computer pacing by time alone, the 16th and later are dropped and the task computer believes it gave them; with the sync box also counting, it refuses them instead | The task computer cannot see the witness light live, and a jammed dose leaves the box "armed" on the status line. The draft recommends the sync box's count as a cross-check: **the owner decides** |
 
 ## What is better
 
@@ -99,6 +101,21 @@ start.
 If the kiosk got this wrong, the effect would be rewards asked for and dropped (the juicer refuses
 more than 15 waiting and records it), not extra juice.
 
+When the light has stayed on that long and the kiosk's count still says rewards are owed, the
+kiosk checks for a reason in the recording: a fault, the juicer being switched off or re-arming, or
+a reward merged into another. If there is one, it writes the missing rewards off and logs them. If
+there is none, the light has been lying, as a stuck witness light would, and **the kiosk stops
+sending until someone resets the session.**
+
+## How the chair rig is paced
+
+On the chair rig the task computer sends rewards through the sync box and does not watch the witness
+light itself. It paces by time: no closer than 0.052 s + 0.300 s per revolution of the dose (0.352 s
+for one revolution), which is never faster than the juicer can give them. It pauses while the status
+line says the juicer is not armed, and stops if the juicer reports a dropped request. A jammed dose
+does not show as "not armed", so the draft also recommends that the sync box, which does record the
+light, refuse rewards past 15 waiting.
+
 ## Settled for the owner by the controller
 
 The technical questions were settled by the controller (ruling R-L95), not by the owner: the metal
@@ -110,7 +127,9 @@ which would undo the insulated mount. They are listed in `docs/fiber-interface-d
 ## What the owner decides
 
 1. Sign this review, or return it with changes.
-2. The cost was accepted on 2026-12-16 (`docs/fiber-interface-draft.md` §12). The controller's
+2. **The chair rig's pacing:** the task computer's time pacing alone, or with the sync box also
+   refusing past 15 waiting (recommended). See the table above.
+3. The cost was accepted on 2026-12-16 (`docs/fiber-interface-draft.md` §12). The controller's
    ruling R-L96 the same day replaced the nut kit with three cheaper nuts, which lowers it.
 
 Signed: ______________________ (owner)    Date: __________

@@ -6,6 +6,12 @@
 > both ends must fit is `docs/fiber-interface-draft.md`.
 >
 > **Changelog.**
+> - 2026-12-16, Step 9o Part A fix round 4 (wl-xcon's review of the draft at `1274040`):
+>   - "Where the witness is recorded, today" describes the fiber path; rev B's copper `J5B` path is
+>     marked superseded (F2);
+>   - §7: the arm edge may be timed on either clock, and the ±250 ms binds only a host that
+>     stamps the line itself (F3); the arm on the witness record, on the lab clock (F5);
+>   - who paces the chair rig is the draft's §6, "For the chair rig" (F1).
 > - 2026-12-14, Step 9o Part A: §1 and §2 rewritten for the status fiber.
 >   - Box side: an HFBR-1414TZ transmitter, threaded ST.
 >   - Host side: an HFBR-2412TZ receiver into a USB-serial adapter.
@@ -16,10 +22,11 @@
 
 **The status link is not evidence that a reward was delivered, and nothing on it is.** It
 reports what the box is: armed or not, why not, its battery, its count and its firmware. The
-only evidence of delivery is the witness line, recorded where Ask 1 of
-`docs/wl-sync-interface-note.md` (§2) landed it: wl-sync's `J5B`, which wl-sync accepted in rev B
-of its breakout (not yet built or merged; see "Where the witness is recorded, today"). The spare
-Intan or NI input the ask named as a fallback was not taken. A host that counts rewards from this link,
+only evidence of delivery is the witness line, recorded by the sync box where Ask 1 of
+`docs/wl-sync-interface-note.md` (§2) landed it. That was first wl-sync's copper `J5B`, which
+wl-sync accepted in rev B of its breakout; since Step 9o it is **a fiber receiver on the same
+`RWD_WIT` net, and `J5B` is removed** (not yet built or merged; see "Where the witness is recorded,
+today"). The spare Intan or NI input the ask named as a fallback was not taken. A host that counts rewards from this link,
 or treats a quiet link as "nothing was delivered", has misread it.
 
 **Written 2026-12-07.** `wl-juicer` is the lab's metered-dose peristaltic reward box. Its
@@ -27,19 +34,21 @@ supervisor MCU sends one text line at a time on an optical (since Step 9o), one-
 experiment computer, where `wl-xcon` runs (`wlo show wl-xcon`: aliases `wl-expcontroller`, runs
 on `rig/task`). This note is what `wl-xcon` needs to read it.
 
-**Where the witness is recorded, today.** At wl-sync commit `8a0cdeb` on its branch
-`breakout-rev-b` (local to wl-sync, not pushed, not merged to `main`; the hash may move if they
-rebase before merging), `J5B` is the reward-witness input in rev B of the breakout, which is not
-yet built (`docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md` ruling 93;
-`docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md` addendum;
-`hardware/breakout/netlist-contract.json`, nets `RWD_WIT_BNC`, `RWD_WIT_CLAMP`, `RWD_WIT_PI`):
-`J5` pad 3 through 100 Ω, a BAT54S clamp and a 15 kΩ pull-up to +3V3 to `U7` A3 and Y3, and on
-to `J7` pin 12, GPIO18, with the silkscreen "J5B RWD WITNESS". Ask 1 is answered yes, so nothing
-is recorded until rev B is built and the sync box's software logs GPIO18, which per wl-sync's
-addendum (line 223) is a separate change not yet written. At wl-sync `origin/main` `a49ee29`
-(2026-12-07), `J5B` is still unconnected. There is no NI or Intan optocoupler copy (all 24 NI
-channels are used); the record is the sync box's, aligned to NI and Intan time by the box's
-barcode. Below, "the witness record" means that record.
+**Where the witness is recorded, today.** At wl-sync commit `0006765` on its branch
+`breakout-rev-b` (2026-12-16; not merged to `main`; the hash may move if they rebase before
+merging), wl-sync's rev B fiber design (`docs/superpowers/specs/2026-12-14-breakout-rev-b-fiber-design.md`
+item 6, approved 2026-12-14) puts the witness on **an ST receiver onto rev B's existing `RWD_WIT`
+net**: a pull-up to +3V3, a BAT54S, the LVC541 and GPIO18. "Light = healthy idle; dark, unpowered or
+pulled reads HIGH, a fault." **`J5B`'s witness input is removed, and there is no electrical
+fallback.** The design still reads a 15 kΩ pull-up; wl-sync has since accepted 2.2 kΩ and the
+other five asks of `docs/fiber-interface-draft.md` §12 (as the controller relayed on 2026-12-16;
+not yet in wl-sync's documents). The receiver and its pull-up are the draft's §2.2. Nothing is
+recorded until rev B is built and the sync box's software logs GPIO18. There is no NI or Intan
+copy (all 24 NI channels are used); the record is the sync box's, aligned to NI and Intan time by
+the box's barcode. Below, "the witness record" means that record. *Superseded by Step 9o:* rev B's
+copper path at wl-sync `8a0cdeb` (ruling 93; `netlist-contract.json`, nets `RWD_WIT_BNC`,
+`RWD_WIT_CLAMP`, `RWD_WIT_PI`) took `J5` pad 3 through 100 Ω, the BAT54S and a 15 kΩ pull-up to
+`U7` and on to `J7` pin 12, GPIO18, under the silkscreen "J5B RWD WITNESS".
 
 **Why now:** the firmware that sends the line is written and host-tested (plan
 `docs/superpowers/plans/2026-11-07-wl-juicer-supervisor-firmware.md`, Tasks 1–16), the board's
@@ -250,16 +259,20 @@ before every arm.
 
 ## 7. Attributing an arm
 
-The witness record (the sync box's, through `J5B`; see the top of this note) carries the
-configuration announcement; this link carries the arm. Joining them is the consumer's job, by this rule (ruling F-R16b; parent spec §2.2):
+The witness record (the sync box's, through its fiber receiver; see the top of this note) carries
+the configuration announcement; this link carries the arm, and so, read as below, does the witness
+record itself. Joining them is the consumer's job, by this rule (ruling F-R16b; parent spec §2.2):
 
 - **The rule.** Attribute an arm to the last `ConfigAnnouncement` decoded within one frame,
   **3980 ms** (the longest frame_ms: 4 revolutions, air and float fitted, generation 7), before
   the arm's ARM edge. If there is none in that window, the arm is **unannounced**. Never fall
   back to an older announcement, which may be from another session or another DIP setting.
 - **The ARM edge** is the first `JUICER` line reading `armed=1` after one reading `armed=0`, or
-  the first line after `seq` restarts at 0 that reads `armed=1`, timed **on wl-xcon's clock**.
-  The witness line has no edge at an arm.
+  the first line after `seq` restarts at 0 that reads `armed=1`, timed on the clock of whatever
+  stamps the line: **wl-xcon's**, when the task PC stamps each line it reads (on the rig the status
+  fiber lands on the sync board's receiver and a second MCP2221A, which reaches the task PC over
+  USB: the task PC stamps it), or **the lab clock**, if a recorder on the lab clock stamps it.
+  The witness line has no edge at an arm (below, "The arm on the witness record").
 - **How late the edge is.** The line that shows an arm has finished on the wire at most
   **149.5 ms** after the box armed. That is the box's figure, not only the wire's: a line is due
   at once but never less than 50 ms after the last, the core formats a line a few bytes a
@@ -275,8 +288,9 @@ configuration announcement; this link carries the arm. Joining them is the consu
   host that starts reading while the box is already armed sees no edge for that arm at all.
 - **The announcement's time** is `ConfigAnnouncement.t_ms`, the start of its first preamble
   pulse, on the witness record's clock, whichever system records it.
-- **Alignment.** wl-xcon must align its clock with the witness record's within **±250 ms**
-  (or carry the edge into the record itself; open item 2).
+- **Alignment.** A host that stamps the line itself must align its clock with the witness
+  record's within **±250 ms** (or carry the edge into the record itself; open item 2). An edge
+  stamped on the lab clock needs no alignment, and its window margin grows by the 250 ms.
 - **Why the window is one frame.** The arming attempt's own announcement starts 2010–2530 ms
   before the box arms. With the box's clock at its slow corner, the 149.5 ms above and the
   250 ms alignment, it is at most 3004 ms before the edge, 976 ms inside the window. Any older
@@ -289,6 +303,46 @@ configuration announcement; this link carries the arm. Joining them is the consu
 - **Pinned** on every board scenario and on F-R15a's cases, under three decoders, with the edge
   moved ±250 ms (`test_f_r16b_*` in `tests/test_supervisor_abandon.py`). There is no
   consumer-side code in `wl-juicer`; the rule is wl-xcon's to implement.
+
+### The arm on the witness record (Step 9o fix round 4; wl-xcon's F5)
+
+The fiber kept the witness's sense: lit is LOW, armed and idle, as the copper line's LOW was. So
+the witness has **no edge at an arm**, before or after Step 9o. Every frame ends in a **100 ms lit
+terminator**, and the arm, on the first supervisor tick after it, continues that lit with no seam
+(`DOSE_PULSE` idles LOW; `config_frame` in `wl_juicer/supervisor.py`). The dark-to-lit edge nearest
+an arm is the terminator's start, 100 ms before the arm, and it is there whether or not the box
+arms:
+
+- **Not armed:** the arming attempt is cancelled or, the first after a power-up or reset, played
+  again (ruling F-R14). The line goes dark again at the terminator's end.
+- **Armed with the queue empty:** the line stays lit.
+- **Armed into a non-empty queue:** the first held dose starts at once, so the line goes dark
+  about 3 ms after the terminator ends (up to 144 ms with a stalled start).
+
+So **the first lit edge after the announcement is no arm.** Counted from `ConfigAnnouncement.t_ms`
+it is the announcement's own second preamble pulse, 40 ms later (every announcement pulse is a
+20 ms lit pulse); counted from the end of the frame's tail it is the terminator, which an attempt
+that does not arm shows too. The width after the terminator does not separate the two either:
+the cancelled attempt's dark and the held dose's dark both start within a few milliseconds of the
+terminator's end.
+
+**What the witness record does show, on the lab clock.** The box armed at the end of a frame if
+**the lit run that starts at its terminator lasts more than 200 ms, or the next dark is a counted
+dose.** Nothing lit lasts more than about 176 ms while the box is disarmed: the 100 ms terminator,
+or an abandoned attempt's 100 ms LOW, stretched by a stalled tick of at most about 66–76 ms before
+the watchdog resets the core and the line goes dark (parent spec §2.2.1). The arm is then the
+terminator's start + 100 ms, late by the supervisor's tick (normally about 1 ms). Read that way,
+the announcement and the arm are on one record and one clock, and **the arm is attributed to the
+frame whose terminator it follows**: no ±250 ms, no 149.5 ms, no window. An unreadable frame
+leaves its arm unannounced, as above. **What it cannot see:** an arm into a queue whose first dose
+faults (the dark after the terminator is then a fault, as after a cancelled attempt), and an arm
+withdrawn within 200 ms with no dose. Both are missed arms, never wrongly attributed ones; the
+status line still shows them. A supervisor that held the line lit while disarmed would defeat it,
+the same firmware-discipline residual the parent spec §2.2 records for any disarmed HIGH.
+`tests/test_fiber_links.py` checks it on frames built by `config_frame` (the arm has no edge, the
+witness route tells an arm from none, and wl-xcon's first-lit-edge reading as the negative
+control). **Open item 5, for wl-xcon:** use the witness route, the status edge, or both (the
+witness route for attribution, the status line for the reasons).
 
 ### What wl-xcon's own documents say, and the open items
 
