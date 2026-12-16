@@ -1884,8 +1884,8 @@ CHECKS = [
 # stand beside them (RETIRED_BREAKERS).
 RETIRED_CHECKS = {
     check_panel_connectors_seat_on_one_wall: "J4, J5 and J12 are retired. Part B: the three ST bulkhead "
-        "parts' seat on the panel wall (their 3/8-32 thread through a <= 2.8 mm wall with the "
-        "HFBR-4411Z nut), from enclosure.json.",
+        "parts' seat on the panel wall (their 3/8-32 thread through a <= 2.81 mm wall with the "
+        "C&K 472706201 nut, no washer; AV02-3593EN's 5.1 mm rule), from enclosure.json.",
     check_j12_seats_first: "J12 is retired; nothing seats first. Part B: whether the ST parts seat on "
         "their nuts (no first-seat rule needed) or on the board.",
     check_mounting_hole_by_the_bncs: "the BNC mating force H5 took is gone. Part B: whether an ST "

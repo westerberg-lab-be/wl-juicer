@@ -841,8 +841,8 @@ def build_hfbr_st() -> str:
         HFBR_FP,
         "Broadcom HFBR-x41xTZ threaded ST fiber-optic transmitter or receiver, 8 pins on 2.54 mm, "
         "1.02 mm holes, port toward +x. Source: Broadcom AV02-0176EN (June 23, 2025) p.10 and the "
-        "bottom views of pp.19, 25 (mirrored here for the top view). Panel: HFBR-4411Z nut and "
-        "washer, wall <= 2.8 mm (p.4).",
+        "bottom views of pp.19, 25 (mirrored here for the top view). Panel: wall + nut + washer "
+        "<= 5.1 mm (AV02-3593EN p.2); keyed cut-out 9.80 mm with flats 8.0 mm apart (Fig. 2).",
         "fiber optic ST threaded Broadcom HFBR-1414TZ HFBR-2412TZ",
         els,
     )

@@ -252,7 +252,8 @@ gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are cl
   - **no** bond from the enclosure to the booth shield: it would undo the insulated mount.
 - **The nut is decided by M4's wall measurement.** ≤ about 2.4 mm at the ports: three C&K
   472706201, no washer, no spot-face. Thicker: the owner chooses the kit or a spot-face (spec §13,
-  part-selection §19.1, floorplan Part B item 1).
+  part-selection §19.1, floorplan Part B item 1). *(Superseded by R-L96: the C&K nut fits any wall
+  ≤ 2.81 mm; no spot-face.)*
 - **The "ready" rule (re-review 1, I-7):** ready = lit > 60 ms; queue empty = lit > 200 ms; "ready"
   never zeroes a reader's count (`docs/fiber-interface-draft.md` §6, §9; spec §2.2, §12).
 - **Left to the owner:** the cost (€754.16 priced) and the welfare review's signature. *(The cost
@@ -260,6 +261,12 @@ gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are cl
   sign-off, 2026-12-16".)*
 - **Fix round 3 (2026-12-16; re-review 2, I-8):** the resync timer starts at the later of the last
   dark and the last request sent; 200 ms still holds counted that way.
+- **Ruling R-L96 (the controller, 2026-12-16), the nut** (from `step-9o-nut-research.md`): Broadcom
+  AV02-3593EN allows wall + nut + washer ≤ 5.1 mm. Three C&K 472706201 (DigiKey CKN1828-ND, €0.75),
+  no washer, ≤ 0.8 N·m, torque stripe, no thread retainer; the HFBR-4411Z kit only if M4 measures
+  the wall above 2.81 mm; the spot-face option dropped. Part B: Broadcom's keyed cut-out (Ø 9.80 mm,
+  flats 8.0 mm), every housing seated on the wall. **Priced €629.79**: the accepted €732.20 less the
+  kit (€104.66) plus the nuts (€2.25), a reduction of €102.41 on the figure the owner accepted.
 - Nothing priced changes.
 
 ### Changes since sign-off (2026-12-12)
@@ -486,6 +493,8 @@ The owner's five decisions of 2026-12-14 are in the section after this one.
 | **Fix round 1, added**, reward input | R218 10 kΩ 1 % (ERJ-3EKF1002V), C214 10 nF C0G (GCM1885C1H103JA16D) | — | the lit-width filter | +0.09 +0.18 |
 | **Fix round 1, added**, mechanical | L-com DSTCP-RSTADPTN × 1; Essentra EFA02-43-002 × 2 | dust caps × 3, "no MPN yet" | the reward port's metal cap; the transmitter ports' dust caps | +51.84 +5.44 |
 | **Fix round 1, Total** (plus the extra SN74HC74DR) | | 696.61 | **754.16** (€732.20 with the nut kit from Farnell) | **+57.55** |
+| **R-L96, changed**, mechanical | HFBR-4411Z kit → 3 × C&K 472706201 (CKN1828-ND) | nut and washer kit, 100 each (Farnell €104.66) | three nuts, no washer | −104.66 +2.25 |
+| **R-L96, Total** (plus the extra SN74HC74DR) | | 732.20 (accepted 2026-12-16) | **629.79** | **−102.41** |
 
 - **The total is the class sums** (spec §13, procurement-check §10). Rounding in the rows above
   may differ by a few cents.
@@ -566,6 +575,9 @@ implementer.
    - **The nut stays open.** A separate task looks for a cheaper nut or another port; its result
      comes as a later change. The kit is 100 nuts and 100 washers, so one kit serves about 33 boxes
      at three ports each.
+   - *(Followed the same day by the controller's ruling R-L96, not an owner answer: three C&K
+     472706201 nuts replace the kit, €629.79 priced, €102.41 under the accepted figure. "Changes
+     since sign-off", above.)*
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 

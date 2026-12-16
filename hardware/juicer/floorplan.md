@@ -22,20 +22,22 @@ zone is filled.
 > **Part B's work:**
 >
 > 1. **Place U204, U206 and U207 on the panel wall.** Use the threaded ST port's drawing
->    (AV02-0176EN p.10): 3/8-32 UNEF-2A thread, a wall ≤ 2.8 mm with the HFBR-4411Z nut and washer
->    (p.4), and 1.02 mm holes for all eight pins.
+>    (AV02-0176EN p.10): 5.1 mm of 3/8-32 UNEF-2A thread; wall + nut + washer ≤ 5.1 mm
+>    (AV02-3593EN p.2); 1.02 mm holes for all eight pins.
 >    - Read the port's axis height above the board, and the thread's reach in front of the
 >      body's shoulder, from the drawing.
->    - Set the cut-out: about Ø9.7 mm clearance for the 9.525 mm major diameter [A]. Check whether
->      the body has an anti-rotation flat or key.
+>    - **Set the cut-out to Broadcom's keyed hole: Ø 9.80 mm with two flats 8.0 mm apart**
+>      (AV02-3593EN Fig. 2), on the thread's 7.6 mm flats, so the bayonet's twist goes into the
+>      wall, not the pins (ruling R-L96).
+>    - **All three housings seat directly on the wall's inside face at every tolerance corner.**
+>      At a 2.8 mm wall the C&K nut leaves 0.01 mm of thread, so there is no room for shims: the
+>      placement must put all three faces on the wall (R-L96).
 >    - Set the heights above the inside floor: board top 17.61 mm (§1) plus the axis height.
 >    - Keep 820 nm ports clear of the PRIME and PURGE switches' cut-outs.
 >    - Label each port: REWARD IN, WITNESS OUT, STATUS OUT.
->    - **The wall and the nut (ruling R-L95; re-review 1, m-3).** The C&K 472706201 nut (2.29 mm)
->      fits a wall ≤ 2.62 mm without the washer (≤ 2.16 mm with it). M4 measures the wall at the
->      ports' height: ≤ about 2.4 mm takes the C&K nut with no washer and no spot-face; thicker,
->      the owner chooses the HFBR-4411Z kit or a spot-face to about 2.0 mm at each port (clear of
->      the lid gasket: check when the port heights are set).
+>    - **The nut (ruling R-L96).** Three C&K 472706201 (2.29 mm), no washer, fit a wall
+>      ≤ 2.81 mm (M4's pass). Tighten each to ≤ 0.8 N·m and **mark a torque stripe** across nut
+>      and wall; no thread retainer. Above 2.81 mm, buy the HFBR-4411Z kit. No spot-face.
 > 2. **Decide what replaces the notches.** The ST body has no flange below the board, so the notches
 >    can go: a straight panel edge.
 > 3. **Decide what replaces "J12 seats first".**
@@ -161,7 +163,7 @@ drawing dimensions the posts.
 | M1 | Inside length (X) at the floor | `inside[0]` (252) | the walls drawn on Dwgs.User; the bay's width for the pump and its tube bends (75 mm) |
 | M2 | Inside width (Y) at the floor | `inside[1]` (151) | the walls drawn; the 11.3 mm feedthrough-side gap for FL1–FL4's leads (9.3 until fix round 5, 10.5 until fix round 3) |
 | M3 | Inside height, floor to the lid's inner face and to the ends of the lid's posts | `height` (95) | lid clearance over HS1/HS2 (board top 17.61 + 38.1) and over the pump (on the plate: 10 + 71 = 81; its flip-top opens to 85 only with the lid off). **With the lid on, also check** (re-review 2, N-10; the pump's "about 3 mm" is scaled [S]): the pump's top (about 84) under the lid's 8 mm posts (ending at 87) and its 12 mm screw bosses (ending at about 85.5), and that they fall outside the pump's plan; under the pump, the two post screws' pan heads (Ø7.0 × 2.6) at box (10.9, 37.4) and (10.9, 75.5), which overlap its plan at X 12.5–14.4 by about 0.4 mm to spare, and the bracket foot's two M3 nyloc nuts (4 mm tall) at (20.5, 52) and (54.5, 52) under the motor. Or dry-fit |
-| M4 | Panel-wall thickness at the two BNC cut-outs and at the M8's | `wall` (2.5 ± 0.3) | J12 takes 2.0–4.0 (Rev D, as Rev C), the wall alone; the BNC's 9.8 mm thread takes up to 2.4 mm of shims, the wall, lock washer and 2.6 mm nut |
+| M4 | Panel-wall thickness at the two BNC cut-outs and at the M8's. **Since Step 9o (ruling R-L96): at the three ST ports' height** | `wall` (2.5 ± 0.3) | **ST ports: pass at ≤ 2.81 mm** (the C&K 472706201's 2.29 mm, no washer, within AV02-3593EN's 5.1 mm); above that, buy the HFBR-4411Z kit. *(Superseded: J12 takes 2.0–4.0 (Rev D, as Rev C), the wall alone; the BNC's 9.8 mm thread takes up to 2.4 mm of shims, the wall, lock washer and 2.6 mm nut)* |
 | M5 | Height of the floor posts' top faces above the floor, all ten, and of the corner posts | `post_h` (8.0); beside it the owner's `plate` (2.0) and `standoff` (6.0, Keystone 24431), §1.2 | board top 17.61 [A], so the cut-out centres at 22.0 (BNC) and 23.9 (M8) above the floor; PCBWay's ± 10 % on 1.61 mm adds ± 0.16 to both |
 | M6 | Centres of the floor posts' holes, especially the right wall's three (box X 241.1, Y 37.4 / 75.5 / 113.6), from the left wall and the feedthrough wall | `posts_short`, `posts_long`, `posts_corner` | H2, H4, H6 (166.1, 28.1 / 66.2 / 104.3) |
 | M7 | Y of the panel wall's inner face **at 22–24 mm above the floor** (the connector axes), from the feedthrough wall, as the posts are measured | `panel_face_y` (151.0) | the wall line: J12 on it, J4, J5 and the notches `j12_lead` behind it (the wall's taper moves the face, not the posts) |

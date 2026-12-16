@@ -4057,18 +4057,17 @@ centre pin) and the 112487's did not (design-review BL-31). The 112487's land is
 >   nothing priced.
 > - **Accepted by the owner on 2026-12-16** (design-review, "Owner's answers since the sign-off,
 >   2026-12-16"), through the controller's question dialog: "accept, but look for a different nut or alternative port first, that seems excessively expensive (unless it includes nuts for more than one device)". **€732.20 priced
->   is accepted** (the nut kit from Farnell). The nut stays open: a separate task looks for a
->   cheaper nut or another port.
+>   is accepted** (the nut kit from Farnell). The nut stayed open for a cheaper nut or another
+>   port.
+> - **Ruling R-L96 (the controller, 2026-12-16), the nut:** €629.79 priced: the accepted €732.20 less the HFBR-4411Z kit (€104.66) plus three C&K 472706201 nuts (€2.25). This reduces the figure the owner accepted on 2026-12-16 by €102.41. Broadcom
+>   AV02-3593EN allows wall + nut + washer ≤ 5.1 mm, so three C&K 472706201 (2.29 mm), fitted
+>   without the washer at ≤ 0.8 N·m with a torque stripe, fit any wall ≤ 2.81 mm (M4's pass). The
+>   kit is bought only if M4 measures above that; the spot-face option is dropped.
 >   - The lit-width filter: `R218` 10 kΩ (+€0.09) and `C214` 10 nF C0G (+€0.18).
 >   - The caps, now chosen: L-com DSTCP-RSTADPTN, metal, on the reward port (+€51.84) and two
 >     Essentra EFA02-43-002 on the transmitter ports (+€5.44).
->   - **The nut is decided by the wall's measurement** (ruling R-L95). No 3/8-32 UNEF-2B nut
->     ≤ 1.65 mm thick was found; the thinnest drawn, C&K 472706201, is 2.29 mm. It fits a wall
->     ≤ 2.62 mm without the washer (≤ 2.16 mm with it). If M4 measures the wall at the ports at
->     ≤ about 2.4 mm, three €0.75 C&K nuts replace the kit with no spot-face: about €629.79.
->     Otherwise the owner chooses the HFBR-4411Z kit (Farnell 2401094, €104.66: €732.20 in all;
->     €754.16 at DigiKey's €126.62) or a spot-face to about 2.0 mm at each port, which takes the
->     C&K nut with the washer.
+>   - **The nut (ruling R-L96, superseding R-L95's measurement rule):** three C&K 472706201, no
+>     washer; the HFBR-4411Z kit only if M4 measures the wall above 2.81 mm. See below.
 
 The stated budget is "no more than a few hundred euros". Estimated by class, not quoted:
 
@@ -4227,7 +4226,8 @@ works for juice or for water but not reliably for both.
   - **The witness's onset after the first commanded step is a bound, not a measurement** (up to
     one step for a rotor in step, §2.2). The "ready" (60 ms) and resync (200 ms) rules rest on it;
     §12's "longest lit gap" row measures it.
-  - **The HQ011EMS's wall at the ports is not measured.** It decides the nut (§13).
+  - **The HQ011EMS's wall at the ports is not measured.** M4 passes at ≤ 2.81 mm for the C&K nut
+    without a washer (ruling R-L96); above that the kit is bought.
 - **Settled by the controller, not the owner (ruling R-L95, 2026-12-14, on review 1's triage).**
   Keep the ≥ 5 ms command gap; 50/125 µm fiber (wl-xcon to agree); "ready" is the witness level
   (A), with the status line's `armed` / `why` as the reason channel (B); three fibers; against

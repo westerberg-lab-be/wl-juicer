@@ -241,8 +241,8 @@ status:
     Step 9o Part A fix round 3 (the resync timer from the later of the last dark and the last
     request; the owner's cost acceptance of 2026-12-16 recorded, the nut left open) awaits a
     scoped re-review; then the owner signs the welfare review, and the draft goes to the peers.
-    A separate task looks for a cheaper nut or another port; M4 measures the box wall at the
-    ports. Step 9o Part B places the ST ports on the
+    The ST ports take three C&K 472706201 nuts without washers (ruling R-L96); M4 measures
+    the box wall at the ports, which passes at <= 2.81 mm. Step 9o Part B places the ST ports on the
     panel wall, fits CHASSIS's required bond, rewrites enclosure.json for the ST seat and
     re-enables --apply-box and --refreeze, which refuse until then. The peers review
     docs/fiber-interface-draft.md and the owner signs or returns docs/fiber-welfare-review.md.

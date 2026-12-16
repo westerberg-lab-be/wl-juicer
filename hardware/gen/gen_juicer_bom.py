@@ -242,7 +242,7 @@ P = {
                 "Alpha & Omega's part only: other makers sell parts under the same name"),
     "HFBR2412": ("Broadcom", "HFBR-2412TZ", DK, "516-2055-ND",
                  "U204, the reward receiver, threaded ST (Step 9o; AV02-0176EN). Farnell 1247650. "
-                 "Ships without the nut: see HFBR-4411Z. ASSEMBLY: keep Broadcom's protective port plug "
+                 "Ships without the nut: see the C&K 472706201 line. ASSEMBLY: keep Broadcom's protective port plug "
                  "on while soldering; no acetone, MEK or halogenated cleaners (AV02-0176EN, Handling "
                  "and Design Information)"),
     "HFBR1414": ("Broadcom", "HFBR-1414TZ", DK, "516-2039-ND",
@@ -396,15 +396,14 @@ NOT_ON_SCHEMATIC = [
      "81010.601", "Boxer (boxerpumps.com)", "81010.601",
      "one length through the pump. Alternative: Pharm-a-line 9000.535 (part-selection §5)"),
     # Step 9o Part A: the fiber links' loose parts.
-    (1, "Nut and washer kit for threaded ST ports, 100 of each", "Mechanical", "Broadcom", "HFBR-4411Z",
-     "Farnell", "2401094",
-     "three used: U204, U206, U207 through the wall (<= 2.8 mm with this nut and washer; AV02-0176EN "
-     "p.4). Farnell BE EUR 104.66, 6 in stock; DigiKey 516-2202-ND EUR 126.62, 105 in stock "
-     "(2026-12-14). No single 3/8-32 UNEF-2B nut <= 1.65 mm thick was found in a published drawing: "
-     "C&K 472706201 is 0.090 in (2.29 mm), CTS 45T3 0.092 in, Keystone 1456 0.093 in (fix round 1, "
-     "M-4). DECIDED BY THE WALL (ruling R-L95): if M4 measures the wall at the ports <= ~2.4 mm, "
-     "three C&K 472706201 replace this kit (no washer, no spot-face; <= 2.62 mm fits); thicker, the "
-     "owner chooses this kit or a ~2.0 mm spot-face. Fitted by the lab at final assembly"),
+    (3, "Hex nut, 3/8-32 UNEF-2B, 2.29 mm thick, for the threaded ST ports", "Mechanical", "C&K",
+     "472706201", DK, "CKN1828-ND",
+     "U204, U206, U207 through the wall, NO WASHER (ruling R-L96). Broadcom AV02-3593EN p.2: wall + "
+     "nut + washer <= 5.1 mm, so this 2.29 mm nut fits a wall <= 2.81 mm (M4's pass). Tighten to "
+     "<= 0.8 N.m and mark a torque stripe across nut and wall; no thread retainer (none sourced as "
+     "safe on the port's plastic). If M4 measures > 2.81 mm, buy Broadcom's HFBR-4411Z kit instead "
+     "(Farnell 2401094, EUR 104.66). EUR 0.75 each, 2195 in stock (DigiKey BE, 2026-12-16). Fitted "
+     "by the lab at final assembly"),
     (1, "Dust cap for the REWARD port (U204), opaque metal, with lanyard", "Mechanical", "L-com",
      "DSTCP-RSTADPTN", DK, "5073-DSTCP-RSTADPTN-ND",
      "WELFARE (fix round 1, I-1): on the reward port whenever no fiber is in it. Fallback: L-com "

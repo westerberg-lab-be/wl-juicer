@@ -609,7 +609,8 @@ Readings: `part-selection.md` §19.
 |---|---|---|---|---|
 | U206, U207 | Broadcom **HFBR-1414TZ** | DigiKey 516-2039-ND | Active, 3223, 18 wk, **€29.32** at 1, €23.00 at 15 | Farnell 1247627, €25.39 at 1, €22.59 at 5 |
 | U204 | Broadcom **HFBR-2412TZ** | DigiKey 516-2055-ND | Active, 2120, 18 wk, **€28.67** at 1 | Farnell 1247650, €24.52 at 1, €21.14 at 5 |
-| ST nuts and washers | Broadcom **HFBR-4411Z** (100 of each) | DigiKey 516-2202-ND | Active, 105, 18 wk, **€126.62** | Farnell 2401094, 6 in stock, €104.66 |
+| ~~ST nuts and washers~~ | ~~Broadcom HFBR-4411Z (100 of each)~~ (only if M4 > 2.81 mm) | DigiKey 516-2202-ND | Active, 105, 18 wk, €126.62 | Farnell 2401094, 6 in stock, €104.66 |
+| ST nuts × 3 (ruling R-L96) | C&K **472706201**, 3/8-32 UNEF-2B, 2.29 mm | DigiKey CKN1828-ND | 2195 in stock, **€0.75** (2026-12-16) | Farnell 3263157, €0.718, none in stock |
 | Q201, Q202 | AOS **AO3400A** | DigiKey 785-1000-1-ND | Active, 38 042, 16 wk, €0.48 | not asked |
 | R213, R215 | YAGEO **RC2512FK-0743RL** | DigiKey 13-RC2512FK-0743RLCT-ND | Active, 4000, 24 wk, €0.32 | not asked |
 | R19 | Panasonic **ERJ-3EKF2201V** | DigiKey P2.20KHCT-ND | Active, 433 956, €0.09 | many |
@@ -637,9 +638,9 @@ Readings: `part-selection.md` §19.
   (review M-4, ruling R-L94):** no single 3/8-32 UNEF-2B nut ≤ 1.65 mm thick was found in a
   published drawing; the reviewer's C&K 472706201 is 2.29 mm (part-selection §19.1). The kit stays,
   bought from **Farnell 2401094 at €104.66** (the BOM's source now) **until M4 measures the wall**
-  (ruling R-L95): at ≤ about 2.4 mm at the ports, three €0.75 C&K 472706201 nuts replace it with
-  no washer and no spot-face (≤ 2.62 mm fits); thicker, the owner chooses the kit or a spot-face
-  to about 2.0 mm.
+  (ruling R-L95). **Superseded by ruling R-L96 (2026-12-16):** Broadcom AV02-3593EN allows wall +
+  nut + washer ≤ 5.1 mm, so three C&K 472706201 (no washer, ≤ 0.8 N·m, torque stripe) fit any
+  wall ≤ 2.81 mm. The kit is bought only if M4 measures above that; no spot-face.
 - **The HFBR parts' assembly notes** (AV02-0176EN p.6, review M-8) are on the PCBWay lines: keep
   the protective plug on while soldering; no acetone, MEK or halogenated cleaners.
 - **Broadcom's ST port plug, HFBR-4120Z** (500 a pack), would be the natural dust cap. DigiKey lists
@@ -656,3 +657,4 @@ Readings: `part-selection.md` §19.
 - **Accepted by the owner on 2026-12-16 at €732.20** (the kit from Farnell), with the nut left open
   for a cheaper nut or another port (design-review, "Owner's answers since the sign-off,
   2026-12-16").
+- **Ruling R-L96 (2026-12-16): €629.79 priced: the accepted €732.20 less the HFBR-4411Z kit (€104.66) plus three C&K 472706201 nuts (€2.25). This **reduces** the figure the owner accepted on 2026-12-16 by €102.41.

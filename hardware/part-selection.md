@@ -1928,15 +1928,24 @@ calculation and [A] an assumption.
     | Keystone 1456 | 0.093 in, 2.36 mm | €0.36 |
     | Essentra 0437532HJNB (nylon) | 0.125 in, 3.18 mm | — |
 
-    **The nut is decided by measurement (ruling R-L95; re-review 1, m-3).** The thread's reach
-    beyond the shoulder is taken as 2.8 + 0.46 + 1.65 = 4.91 mm (an inference; not printed). So
-    the C&K nut fits a wall **≤ 2.62 mm without the washer** (≤ 2.16 mm with it). M4 measures the
-    HQ011EMS's wall at the ports' height (its walls carry draft):
-    - **≤ about 2.4 mm:** the C&K nut, no washer, **no spot-face**;
-    - **thicker:** the owner chooses the HFBR-4411Z kit (Farnell 2401094, €104.66, on the BOM until
-      then) or a spot-face of the inside face to about 2.0 mm at each port, which takes the C&K nut
-      with the washer (2.0 + 0.46 + 2.29 = 4.75 mm). Re-review 1 judged the spot-face sound in
-      die-cast aluminium; Part B checks it lands clear of the lid gasket.
+    **The nut: ruling R-L96 (2026-12-16), from `step-9o-nut-research.md`.** The ≤ 1.65 mm "limit"
+    was wrong: it was only the kit nut's own thickness. Broadcom **AV02-3593EN** ("HFBR-0400TZ
+    Threaded ST Port Option", 2017-06-14; copied to the sdd datasheets folder, SHA-256
+    `bb93dba2…6520`) prints the thread as **5.1 mm** of 3/8-32 UNEF-2A (p.1) and the rule: "Any
+    standard size nut and washer will work, provided the total thickness of the wall, nut, and
+    washer does not exceed 0.2 inch (5.1 mm)" (p.2) [V]. The nut torque "should not exceed
+    0.8 N-m" (p.2) [V].
+    - **Three C&K 472706201 (2.29 mm), fitted without the washer**, so the wall must be
+      **≤ 5.1 − 2.29 = 2.81 mm** [C]: the HQ011's whole 2.2–2.8 mm band. DigiKey CKN1828-ND,
+      €0.75, 2195 in stock (2026-12-16) [V].
+    - **≤ 0.8 N·m, with a torque-stripe witness mark** across the nut and the wall. No lock washer,
+      and **no thread retainer**: none was sourced as safe on the port's plastic (UL 94 V-0).
+    - **M4's pass: wall ≤ 2.81 mm at the ports.** Only above that is the HFBR-4411Z kit bought
+      (Farnell 2401094, €104.66). The spot-face option is dropped.
+    - **Cut-out:** Broadcom's keyed hole, **Ø 9.80 mm with two flats 8.0 mm apart** (AV02-3593EN
+      Fig. 2) on the thread's 7.6 mm flats, so the bayonet's twist goes into the wall, not the pins.
+    - **No room for shims:** at a 2.8 mm wall the C&K nut leaves 0.01 mm of thread. Each housing
+      face must seat on the wall directly at every tolerance corner (Part B).
   - The footprint is 2 × 4 pins on 2.54 mm, holes ≥ 1.02 mm [V].
   - Land: `wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded` (`gen_wl_juicer_footprints.py`), mirrored from
     the datasheet's bottom view.
@@ -2050,8 +2059,9 @@ Each figure is the typical-to-worst range, drawn from +5V.
 | L-com DSTCP-RSTADPTN (reward port cap) | 5073-DSTCP-RSTADPTN-ND, 5 in stock | — | — | €51.84 |
 | Essentra EFA02-43-002 (× 2) | EFA02-43-002-ND, 284 in stock | — | — | €2.72 |
 
-- **The kit costs €126.62 (DigiKey) or €104.66 (Farnell), and a build uses three nuts.** No
-  equivalent ≤ 1.65 mm thick was found (§19.1); the BOM buys the kit from Farnell.
+- **The kit costs €126.62 (DigiKey) or €104.66 (Farnell), and a build uses three nuts.** Since
+  ruling R-L96 the BOM buys three C&K 472706201 (CKN1828-ND, €0.75) instead; the kit only if M4
+  measures the wall above 2.81 mm (§19.1).
 - **HFBR-4120Z is Broadcom's own ST port plug**, 500 a pack (AV02-0176EN, "Port Cap Hardware"). It
   would be the natural dust cap, but DigiKey lists it at an MOQ of 12 500 with none in stock
   (516-2595-ND, €0.29 each, 2026-12-14). It is not an option for five boards.

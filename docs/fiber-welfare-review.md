@@ -110,7 +110,7 @@ which would undo the insulated mount. They are listed in `docs/fiber-interface-d
 ## What the owner decides
 
 1. Sign this review, or return it with changes.
-2. The cost was accepted on 2026-12-16 (`docs/fiber-interface-draft.md` §12); the nut is still
-   being looked at.
+2. The cost was accepted on 2026-12-16 (`docs/fiber-interface-draft.md` §12). The controller's
+   ruling R-L96 the same day replaced the nut kit with three cheaper nuts, which lowers it.
 
 Signed: ______________________ (owner)    Date: __________

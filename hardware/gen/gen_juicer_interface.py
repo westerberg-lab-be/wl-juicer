@@ -729,7 +729,8 @@ def _place_annotations(sch, r):
         "HFBR-1414TZ (transmitter),",
         "on this project's land wl-juicer:Broadcom_HFBR-x41xTZ_ST_Threaded (AV02-0176EN p.10; 8 pins",
         "on 2.54mm, 1.02mm holes). The T port is plastic: nothing conducts to the panel. Through the",
-        "wall on the 3/8-32 UNEF thread with the HFBR-4411Z nut and washer, wall <= 2.8mm. Fiber:",
+        "wall on the 3/8-32 UNEF thread: C&K 472706201 nut, no washer, <= 0.8 N.m, torque stripe;",
+        "wall + nut + washer <= 5.1mm (AV02-3593EN), so wall <= 2.81mm (ruling R-L96). Fiber:",
         "50/125um multimode (OM2-OM4) with ST connectors -- 62.5um can overdrive the receiver and",
         "200um PCS does (docs/fiber-interface-draft.md). Panel holes and heights: Step 9o Part B.",
     ], X_NOTE, max(Y_NOTE3, y))

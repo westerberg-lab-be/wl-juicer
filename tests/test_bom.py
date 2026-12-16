@@ -192,9 +192,10 @@ def test_r9_and_r10_are_one_thin_film_series():
 
 def test_the_items_with_no_symbol_are_listed(rows):
     loose = {r["MPN"] for r in rows if r["References"] == "--"}
-    # Step 9o: the clip-on ferrites (0443164251, one per coax) went with the coax; the HFBR-4411Z
+    # Step 9o: the clip-on ferrites (0443164251, one per coax) went with the coax; the ST ports' nuts
+    # (C&K 472706201, ruling R-L96; the HFBR-4411Z kit until then)
     # nut kit (the ST ports through the wall) is new.
-    for mpn in ("0297003.WXNV", "60900213421", "HFBR-4411Z", "DSTCP-RSTADPTN", "EFA02-43-002", "HQ011EMS",
+    for mpn in ("0297003.WXNV", "60900213421", "472706201", "DSTCP-RSTADPTN", "EFA02-43-002", "HQ011EMS",
                 "25H-1621-OEM", "9802.740", "81010.601", "XHP-4", "PHR-5",
                 "0430250400", "0436450300", "0430300008"):
         assert mpn in loose, mpn

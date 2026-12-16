@@ -5,6 +5,8 @@
 > is the only place wl-juicer tells its peers about the fiber change (Step 9o Part A).
 >
 > **Changelog**
+> - 2026-12-16, ruling R-L96: the nut is three C&K 472706201, no washer, under Broadcom AV02-3593EN's
+>   5.1 mm rule; the cost falls to €629.79 (§12).
 > - 2026-12-16, Step 9o Part A fix round 3 (re-review 2, I-8): the resync timer starts at the later
 >   of the last dark and the last request sent (§6, §9); the owner accepted the cost, the nut stays
 >   open (§12).
@@ -79,7 +81,7 @@ checks it. The data sheet is Broadcom **AV02-0176EN** (June 23, 2025). `hardware
 - **Fiber.** Every link uses glass multimode **50/125 µm (OM2, OM3 or OM4)**, ST at both ends, at
   most **100 m** with at most **2 inline matings**.
 - **Ports.** All three ports are Broadcom's **threaded ST**: a 3/8-32 thread through the wall, held by
-  a 3/8-32 UNEF-2B nut (§12, "The nut"). The reward port wears an opaque metal cap whenever no fiber is in it (§4).
+  a C&K 472706201 3/8-32 UNEF-2B nut, no washer (§12, "The nut"). The reward port wears an opaque metal cap whenever no fiber is in it (§4).
 
 ## 2. What each end must fit, at the pins
 
@@ -456,7 +458,7 @@ The witness is the record; the count is reconciled against it, never against "re
 6. **Exact parts and connectors.**
    - Transmitter: **Broadcom HFBR-1414TZ**. Receiver: **HFBR-2412TZ**.
    - Both are **threaded ST**, the "T" option, with the standard plastic port (not the conductive C or
-     metal M option). The panel nut is a 3/8-32 UNEF-2B nut (§12, "The nut").
+     metal M option). The panel nut is a C&K 472706201, no washer (§12, "The nut").
    - The reward port's cap is L-com DSTCP-RSTADPTN, metal (§4).
    - Fiber: **50/125 µm multimode, ST–ST**.
    - Data sheet: Broadcom AV02-0176EN.
@@ -485,8 +487,7 @@ The witness is the record; the count is reconciled against it, never against "re
 **The cost: accepted by the owner on 2026-12-16**, through the controller's question dialog:
 "accept, but look for a different nut or alternative port first, that seems excessively expensive (unless it includes nuts for more than one device)". So **€732.20 priced**, on the Farnell kit basis (€754.16 at DigiKey's
 €126.62 for the kit), is accepted. **The nut stays open:** a separate task is looking for a cheaper
-nut or another port, and its result comes as a later change. (The HFBR-4411Z is a pack of 100 nuts
-and 100 washers, so one kit serves about 33 boxes.)
+nut or another port. **That came the same day as the controller's ruling R-L96, below: €629.79 priced: the accepted €732.20 less the HFBR-4411Z kit (€104.66) plus three C&K 472706201 nuts (€2.25). This **reduces** the figure the owner accepted on 2026-12-16 by €102.41.**
 
 **Settled by the controller (ruling R-L95, 2026-12-14, on review 1's triage).** These are the
 controller's rulings, not the owner's.
@@ -506,16 +507,21 @@ controller's rulings, not the owner's.
 | The enclosure and the booth shield | **No bond.** It would undo the insulated mount |
 | The +5V divider's lead time | Information only: both parts are stocked |
 
-**The nut: decided by measurement** (R-L95; re-review 1, m-3). The ruling asked for one 3/8-32
-UNEF-2B nut ≤ 1.65 mm thick; none is drawn that thin. The thinnest found is C&K 472706201, 2.29 mm.
+**The nut: ruling R-L96 (the controller, 2026-12-16).**
 
-- The port's thread reaches 4.91 mm beyond its shoulder: the data sheet's 2.8 mm maximum wall,
-  plus the HFBR-4411Z's 0.46 mm washer and 1.65 mm nut (an inference; the length is not printed).
-- So the C&K nut fits a wall of **≤ 2.62 mm without the washer**, or ≤ 2.16 mm with it.
-- **M4 measures the HQ011EMS's wall at the ports' height** (its walls carry draft).
-  - **≤ about 2.4 mm** (2.62 mm less a margin): the C&K nut, without the washer, and no spot-face.
-  - **Thicker:** the owner chooses between the HFBR-4411Z kit (€104.66, Farnell) and a spot-face of
-    the inside face to about 2.0 mm at each port, which takes the C&K nut with the washer.
+- **The ≤ 1.65 mm limit was wrong.** Broadcom AV02-3593EN (the threaded ST port option, 2017-06-14)
+  prints 5.1 mm of 3/8-32 UNEF-2A thread on the port, and the rule: "Any standard size nut and
+  washer will work, provided the total thickness of the wall, nut, and washer does not exceed 0.2
+  inch (5.1 mm)". Torque: not over 0.8 N·m.
+- **Three C&K 472706201 nuts (2.29 mm), fitted without the washer**, at ≤ 0.8 N·m, with a
+  torque-stripe witness mark. No thread retainer: none was sourced as safe on the port's plastic.
+- **They fit any wall ≤ 2.81 mm** (5.1 − 2.29). M4 measures the wall at the ports; only above
+  2.81 mm is Broadcom's HFBR-4411Z kit bought. There is no spot-face option.
+- **The cut-out is Broadcom's keyed hole:** Ø 9.80 mm with two flats 8.0 mm apart (AV02-3593EN
+  Fig. 2).
+- **Each housing seats directly on the wall**, at every tolerance corner: the thread leaves no room
+  for shims.
+- **The cost:** €629.79 priced: the accepted €732.20 less the HFBR-4411Z kit (€104.66) plus three C&K 472706201 nuts (€2.25). This **reduces** the figure the owner accepted on 2026-12-16 by €102.41.
 
 **For wl-sync**
 
