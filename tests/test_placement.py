@@ -2786,6 +2786,16 @@ def measurements(b: Board) -> dict[str, float]:
     for lay in COPPER:
         (a, c), = _moat_openings(b, lay)
         m[f"moat opening {lay}"] = c - a
+    # Step 9o Part B: the ports' parts and the bond.
+    for f in _ports(b):
+        m[f"{f.ref} face to the wall"] = wall_y() - port_face(f)
+    m["R218->U204 output"] = _gap_to_pin(b, "R218", "REWARD_IN_RAW", "U204")
+    for f, q, r, a, k in _led_drive(b):
+        m[f"{q.ref}->{f.ref} cathode"] = _gap_to_pin(b, q.ref, k, f.ref)
+        m[f"{r.ref}->{f.ref} anode"] = _gap_to_pin(b, r.ref, a, f.ref)
+    for h in _bond_hole(b):
+        for r in ("R13", "C22"):
+            m[f"{r} CHASSIS->{h.ref} pad"] = copper_gap([p for p in b.fps[r].pads if p.net == "CHASSIS"], h.pads)
     return m
 
 

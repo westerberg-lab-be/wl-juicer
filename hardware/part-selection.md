@@ -1939,7 +1939,10 @@ calculation and [A] an assumption.
       **≤ 5.1 − 2.29 = 2.81 mm** [C]: the HQ011's whole 2.2–2.8 mm band. DigiKey CKN1828-ND,
       €0.75, 2195 in stock (2026-12-16) [V].
     - **≤ 0.8 N·m, with a torque-stripe witness mark** across the nut and the wall. No lock washer,
-      and **no thread retainer**: none was sourced as safe on the port's plastic (UL 94 V-0).
+      and **no thread retainer** (ruling R-L97, Step 9o Part B): retainers made for plastic threads exist
+      (LOCTITE 425 is one), but **no adhesive is used near the optics**. The stripe is inspected at
+      every tube change (spec §9, §12). *(Corrected: this line said "none was sourced as safe on the
+      port's plastic", which was wrong.)*
     - **M4's pass: wall ≤ 2.81 mm at the ports.** Only above that is the HFBR-4411Z kit bought
       (Farnell 2401094, €104.66). The spot-face option is dropped.
     - **Cut-out:** Broadcom's keyed hole, **Ø 9.80 mm with two flats 8.0 mm apart** (AV02-3593EN
@@ -2067,6 +2070,15 @@ Each figure is the typical-to-worst range, drawn from +5V.
   (516-2595-ND, €0.29 each, 2026-12-14). It is not an option for five boards.
 - **All three HFBR parts, the two 0.1 % divider resistors, the 43 Ω parts, the AO3400A and C214
   are marked NO SUBSTITUTION in the PCBWay upload** (`gen_juicer_bom.py`).
-- **Not chosen yet:**
-  - the fiber cables;
-  - the insulated mount.
+- **Not chosen yet:** the fiber cables (the site's run).
+- **The insulated mount, chosen in Step 9o Part B (2026-12-16) [V]:** **Keystone 25534**, hex standoff,
+  M4, 20 mm, female–female, 6.0 mm hex, **nylon 6/6, UL94V-2** (Keystone catalogue K75 p.87, which notes
+  that female standoffs over 19 mm may be tapped from both ends). DigiKey 36-25534-ND, **€1.04** at 1
+  (€0.777 at 10), 1615 in stock (2026-12-16). Four, under the box's floor, an M4 × 10 A2 pan head from
+  each end (TR Fastenings, Farnell 1420039, €6.52 the 100): about 6 mm of nylon between the tips.
+  - **Why standoffs, not a plastic bracket:** the HQ011's base has no outside mounting feature, and a
+    catalogue standoff has a published material and flammability rating; a bracket would be cut to
+    drawing with neither.
+  - **Alternative:** Keystone 25525 (male–female, DigiKey 36-25525-ND, €0.81), if the shelf is tapped.
+  - **Farnell BE lists no nylon M4 standoff of this length** (element14 search, 2026-12-16).
+  - **The holes through the box's floor are the owner's** to place, with the booth's shelf.

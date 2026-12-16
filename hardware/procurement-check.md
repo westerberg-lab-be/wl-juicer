@@ -649,7 +649,7 @@ Readings: `part-selection.md` §19.
   for any ST cap found; the reward port's is metal for that reason.
 - **Unpriced, "no MPN yet":**
   - **3 ST–ST 50/125 µm fibers**, length per site, ≤ 100 m;
-  - **the insulated mount**.
+  - ~~**the insulated mount**~~ chosen and priced in Step 9o Part B (§12).
 - **Priced today: €696.61** plus the extra SN74HC74DR, from €543.07: **+€153.54**, of which the nut
   kit is €126.62. Accepted by the owner on 2026-12-16 (€732.20; €629.79 after R-L96) (design-review, "Changes since sign-off, Step 9o Part A").
 - **Fix round 1: €754.16 (+€57.55)**: the filter (+€0.27) and the caps (+€57.28). With the kit from
@@ -658,3 +658,26 @@ Readings: `part-selection.md` §19.
   for a cheaper nut or another port (design-review, "Owner's answers since the sign-off,
   2026-12-16").
 - **Ruling R-L96 (2026-12-16): €629.79 priced: the accepted €732.20 less the HFBR-4411Z kit (€104.66) plus three C&K 472706201 nuts (€2.25). This **reduces** the figure the owner accepted on 2026-12-16 by €102.41.
+
+## 12. Step 9o Part B: the ports in the wall, the insulated mount and the bond (2026-12-16)
+
+Read-only on 2026-12-16: DigiKey BE (API, EUR) and Farnell BE (element14 API). € excluding VAT, the price of
+what one build buys (a pack where sold by the pack). Readings: `part-selection.md` §19.4; floorplan.md §1.2, §2.
+
+| Item | Qty | Part | Price |
+|---|---|---|---|
+| **Insulated mount** (owner, 2026-12-14): hex standoff M4 × 20 mm, female–female, nylon 6/6 (UL94V-2), 6.0 mm hex | 4 | Keystone **25534**, DigiKey 36-25534-ND, 1615 in stock | **€1.04** each (€0.777 at 10), €4.16 |
+| M4 × 10 pan head, Pozi, A2 (ISO 7045): four down through the box's floor, four up through the booth's shelf | 8 | TR Fastenings M410 PRA2MCS100-, Farnell 1420039, 25 packs | **€6.52 / 100** |
+| Lanyard screw for the reward cap: M3 × 4 pan head and M3 washer, into an M3 tapping in the panel wall | 1 + 1 | the board's own lines (§10): 6 → 7 each, inside the packs already bought | €0.00 |
+| H5's CHASSIS bond (BL-39) | — | the board's own H5 (now a plated slot), its washer, standoff and screws: no new part | €0.00 |
+
+- **Second sources.** Keystone's male–female 25525 (DigiKey 36-25525-ND, €0.81) takes one screw fewer a standoff
+  if the shelf is tapped. Farnell BE lists no nylon M4 standoff of 20 mm (element14 keyword search, 2026-12-16).
+  Any maker's M4 × 10 A2 pan head serves.
+- **The mount's holes are the owner's** (open question): the HQ011's base has no outside mounting feature
+  (its four Ø4.5 × 8 holes are in the internal M5 corner posts, Gainta HQ011), so four Ø4.5 holes are drilled through
+  the floor where the booth's shelf wants them, clear of the plate's posts and the pump.
+- **No shims are bought.** A port that stands off the wall takes a ≤ 0.30 mm shim only at a wall ≤ 2.50 mm
+  (floorplan.md §2.2); whether shims are needed waits on the seating jig and M4, M7 and M11.
+- **Priced today: €640.47 plus the extra SN74HC74DR**: R-L96's €629.79 + the standoffs €4.16 + the M4 pack €6.52
+  (**+€10.68**). For the owner to accept (design-review, "Changes since sign-off, Step 9o Part B").

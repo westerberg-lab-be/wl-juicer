@@ -191,10 +191,11 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-36 | C22, the GND–CHASSIS bond capacitor: rating for its role (review M-9) | **Closed** (fix round 1) | 10 nF X7R **1 kV**, 1206, KEMET C1206C103KDRACTU. IEC 61000-4-2 is 150 pF at 8 kV contact or 15 kV air: 1.2 µC or 2.25 µC. C22 is the only fast path from CHASSIS to GND, so in the limit it takes all of it: about 120 V or 225 V, decaying through R13 (τ = 10 ms). 1 kV keeps ≥ 4× over the air case |
 | BL-37 | R13 (1 MΩ 0603, in parallel with C22) during the same ESD event | **Closed** (main-plan Task 12, by the owner's sign-off ruling) | It sees C22's ~225 V for milliseconds. R13 is now **Bourns CHV1206-FX-1004ELF**, 1 MΩ 1 % 1206 thick-film high-voltage: Bourns CHV series data sheet REV. 03/21, p.1, "Electrical Characteristics": CHV1206 maximum working voltage **800 V**, maximum overload 1600 V, 0.25 W at 70 °C. At 1 MΩ the power rating governs first, √(0.25 W × 1 MΩ) = **500 V**, still ≥ 250 V and > 2× the 225 V event. DigiKey (read-only, 2026-12-08): Active, 173,689 in stock, CHV1206-FX-1004ELFCT-ND, US$0.20 at 1. Footprint `R_1206_3216Metric` in `gen_juicer_power.py`; BOM line 52 and PCBWay upload line 48, NO SUBSTITUTION. R86 keeps ERJ-3EKF1004V (line 64) |
 | BL-38 | SW1's contact sequence (review M-14) | **Closed** (fix round 1) | Its throws go to GND and VCELL, so a make-before-break part would short the pack on every flip. Würth 450301014042 data sheet rev 001.003 (2025-10-28) marks it **"non-shorting"** (p.1) with switching function "On-On" (p.2): break before make. Recorded in `gen_juicer_power.py` at SW1 **2026-12-12:** E-Switch does not state the new SW1's contact sequence. Its 100 series closure table, shared by SP1 to SP5, reads 2–3, OPEN, 2–1, and SP1's middle position is "NONE", so break before make is an inference. Nothing rests on it: the 10 kΩ in the VCELL throw (R119) limits a bridged contact to 0.85 mA |
-| BL-39 | `CHASSIS` has no conductor to the enclosure (Step 9o Part A) | **Open**, Part B: **a bond is required** (fix round 1, review I-5) | The BNC shells were `CHASSIS`'s only conductor. `H1`–`H6` are unplated with no net, so `R13`/`C22` bond `GND` to a net that reaches the box only through `FL1`–`FL4`'s capacitance; charge drained at the juice union could not reach the 1 MΩ reference. Part B fits a plated mounting hole on `CHASSIS`, bonded through its standoff and the plate (option A), or a lug from a `CHASSIS` pad to a wall screw. The Part A option of removing `R13`/`C22` is withdrawn. Spec §7.2, §8.1 |
+| BL-39 | `CHASSIS` has no conductor to the enclosure (Step 9o Part A) | **Closed** (Step 9o Part B, 2026-12-16) | **The conductor is a clamped plated hole.** `H5` is now a plated 3.7 × 4.9 slot on `CHASSIS` (`MountingHole_3.7x4.9mm_SlotY_PlatedBond`), bare pad 7.1 × 8.3 mm on F.Cu and B.Cu: the washer and M3 pan head clamp it from above, the Keystone 24431 (aluminium, Iridite) from below, then the M3 countersunk screw, the plate (bare or Class 3 chromate) and its M3.5 thread-forming screws to the posts and the box. `R13`/`C22` moved beside it (their `CHASSIS` pads 2.0 and 4.0 mm from its pad). **Single point:** `CHASSIS` reaches `R13`, `C22` and `H5` only; `H1`–`H4`, `H6` stay unplated, no net; a rule area bars vias and pour round `H5` on every layer, and a DRU rule bars other nets' tracks there. **Against the insulated mount:** the bond joins `CHASSIS` to the box, the Keystone 25534 nylon standoffs keep the box off the booth; neither reaches `GND` but through 1 MΩ ∥ 10 nF. `check_chassis_bond` (three negative controls); spec §12's bond and single-point rows measure it. Spec §7.2, §8.1; floorplan §1.2 |
 | BL-40 | Ambient light into an open reward port (Step 9o Part A) | **Open**, on spec §12's test (the guard settled by the controller, R-L95: the cap and unplug-first) | **Fix round 1 (review I-1):** the receiver is guaranteed dark only below **0.1 µW (−40 dBm)**; from there to 4 µW (−24 dBm) its output is unspecified and may chatter. Part A's "4 µW" understated the hazard 40×. The reward port wears a metal cap on a lanyard (L-com DSTCP-RSTADPTN); no maker publishes an 820 nm opacity, so metal is chosen for its material. Broadcom's shipped plug is not a cap. The reward fiber is unplugged at the box first. A lit-width filter (`R218`/`C214`) rejects flashes under 55 µs, not slow light. Spec §4.1, §12's "Ambient light" row; whether to add a further guard is the owner's |
 | BL-41 | The HFBR-2412TZ's power-up behaviour (Step 9o Part A) | **Carried**, needs a board | AV02-0176EN publishes no start-up time or output state. A glitch longer than 55 µs after POR (about 27–58 ms, calculated) is queued and delivered at ARM; a shorter one is filtered (fix round 1). Spec §12's "Receiver power-up" row, with its positive control at ≥ 200 ms and POR measured |
 | BL-42 | The peers' pull-ups and transmitter currents (Step 9o Part A) | **Open**, peers | wl-sync's planned 15 kΩ and wl-touchtrain's 10 kΩ may both read a dark fiber as LOW at the guaranteed leakage. `docs/fiber-interface-draft.md` §2 and §12 |
+| BL-43 | The three ST ports' seat on the wall at every tolerance corner (Step 9o Part B) | **Open**, the owner's | Three ports soldered rigidly to one board: a middle port can stand **1.23 mm** off the wall soldered by hand (body ± 0.25 [A], land ± 0.075, pin float ± 0.19, wall face ± 0.1), **0.30** against a seating bar; the slots take only the common offset (± 0.965 / ± 0.45). It seats at every corner only with the bar, M7 measured and M4 ≤ 2.50 mm (a ≤ 0.30 shim under the face). Remedies: the bar (PCBWay or the lab), a spot-face (against R-L96), carrier boards, or who solders. `test_the_ports_seat_at_the_tolerance_corners`; floorplan §2.2; spec §12's seating row |
 
 **15 rows are carried to sign-off:** BL-01, -03, -04, -10, -14, -15, -16, -17, -20, -21, -22, -23, -24, -25 and -37.
 Twenty-three are closed. BL-25 is carried with Task 12 as its owner.
@@ -507,6 +508,52 @@ The owner's five decisions of 2026-12-14 are in the section after this one.
     its reason, and a control proves they still fail on the Step 9n board at 3edcce1.
   - `test_isolation_boundary.py`, `test_link_designators.py` and `test_fiber_links.py` replace the
     BNC, coupler and isolator tests. Each removed check has a fiber equivalent or a written reason.
+
+### Changes since sign-off, Step 9o Part B (2026-12-16): the ports in the wall, the parts placed, the bond, **for the owner to accept**
+
+- **The panel row is the three threaded ST ports** (floorplan §2): U204 (REWARD IN), U206 (WITNESS OUT) and
+  U207 (STATUS OUT) at board x 158, 136, 114 (box X 233, 211, 189), rotation 270, each face on the wall's
+  inner face (pin 1 at y 132.81, the face 8.89 in front of it). Keyed cut-outs Ø9.80 with flats 8.0 apart,
+  centres 22.71 mm above the floor (M11 measures the stack). 22 mm apart: room for the nuts and a 1/2-inch
+  torque socket; the nuts about 47 mm under the lid's rim. The lanyard screw is an M3 × 4 in an M3 tapping
+  14.0 above U204's axis, never under a nut.
+- **Removed:** the BNC notches (the panel edge is straight), `j12_lead`, the J12-first logic and their
+  tests. Each removed check has a fiber equivalent or a written reason (floorplan §2.6; `RETIRED_CHECKS`).
+  `enclosure.json` gains `st_cutout`, `st_axis` and `lanyard_above`.
+- **The 19 parked parts are placed** by a scoped `--place-new` (it moved R13, C22 and R19, nothing else),
+  and the placement is frozen again: `placement-frozen.json` is the netlist, 363 parts. `--refreeze` is
+  refused for good; the old placer is retired (git 3edcce1). `--apply-box` moves the ports, the holes
+  and the plate together, and refuses a panel gap outside 1.0–3.0 mm.
+- **New rules, each with a test and negative controls:** the lit-width filter at U204's output (R218
+  7.3 mm, C214 1.1 mm from U205's input); the LED drivers at their ports (Q201 3.7, R213 3.8, Q202 6.2,
+  R215 7.9 mm); the transmitters' anode copper (a zone on both outer layers, 132 mm² each); the ports'
+  labels; U204's bypass within 5.0 (C208 3.7; its supply pin is under the body).
+  The earlier properties hold: the heatsink pairs, the crystal and step clock, the LDO caps, the encoder
+  chain, GL/U203, the J201/J202 shunts and the remaining clamps.
+- **BL-39 closed** (above): H5 is the CHASSIS bond. **BL-43 opened**: the ports' seat at every tolerance
+  corner is **not shown** without a seating bar (floorplan §2.2).
+- **The insertion is redone** for the ST noses and threads (floorplan §2.4): at 138 mm, 4.7 mm to spare
+  behind the board and a tilt window of 16.8–29.8°; a 140 mm board also inserts (2.7 mm, 19.4–29.8°).
+  **138 is no longer needed for insertion; it is kept** (the owner's figure).
+- **The insulated mount is chosen:** 4 × Keystone 25534 (nylon 6/6, UL94V-2, M4 × 20 F-F), 8 × M4 × 10
+  A2. Its holes through the box's floor are the owner's to place.
+- **Minors.** r3-1: `fiber_links.resync_fires_while_owed` now models the re-trigger inhibit for requests
+  in its first 51 ms (`dark_after_request`); r3-2 (R-L97): no adhesive near the optics, a torque stripe
+  inspected at each tube change (spec §9, §12), and part-selection §19.1 corrected on LOCTITE 425; r3-3:
+  three stale "for the owner to accept" labels corrected.
+
+| Change | References | Was | Is | € |
+|---|---|---|---|---|
+| **Added**, mechanical | insulated mount | "no MPN yet" | 4 × Keystone 25534, DigiKey 36-25534-ND, €1.04 | +4.16 |
+| **Added**, mechanical | its screws | — | 8 × M4 × 10 A2 pan head, Farnell 1420039, a pack of 100 | +6.52 |
+| **Changed**, mechanical | M3 × 4 pan head, M3 washer | 6 each | 7 each (the lanyard), from the same packs | 0.00 |
+| **Changed**, board | H5 | unplated slot, no net | plated slot on `CHASSIS` (BL-39) | 0.00 |
+| **Total** (plus the extra SN74HC74DR) | | 629.79 | **640.47** | **+10.68** |
+
+- **Counts.** 139 BOM lines (138), 95 assembled lines, 359 parts fitted by PCBWay: unchanged on the board.
+- **Checks.** ERC 0. DRC (`--schematic-parity --severity-all`): 0 rule errors, 0 parity issues; 354 warnings,
+  all silkscreen (199 silk over copper, 149 silk overlap, 6 silk past the edge: the three ports' bodies
+  drawn over the panel edge, as J12's were, accepted); 499 unconnected (unrouted).
 
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 

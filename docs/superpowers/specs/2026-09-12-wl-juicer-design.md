@@ -3061,6 +3061,21 @@ the cables and the fluid.
 
 ### 7.2 Scheme
 
+> **Step 9o Part B (2026-12-16): the CHASSIS bond and the insulated mount are built** (design-review BL-39
+> closed; `hardware/juicer/floorplan.md` §1.2).
+>
+> - **The bond is a clamped plated hole.** `H5` is a plated slot on `CHASSIS` with a bare 7.1 × 8.3 mm pad
+>   on both outer layers. Its washer and screw clamp it from above and its aluminium standoff (Keystone
+>   24431, Iridite) from below, through the plate (bare or Class 3 chromate) and its thread-forming screws
+>   to the box's posts. `R13`/`C22` stand beside it.
+> - **The single point holds.** `CHASSIS` reaches `R13`, `C22` and `H5` only. `H1`–`H4` and `H6` stay
+>   unplated with no net. A rule area round `H5` bars vias and pour on every layer, and the design rules
+>   bar any other net's track there. So `GND` meets the box only through 1 MΩ ∥ 10 nF.
+> - **The insulated mount** is four Keystone 25534 nylon 6/6 standoffs (M4 × 20, UL94V-2) under the box's
+>   floor, an M4 × 10 from each end. The bond joins `CHASSIS` to the box; the mount keeps the box off the
+>   booth. §12 checks both.
+> - **The ports carry no conductor** (Broadcom's plastic ST port), and their nuts clamp the wall only.
+
 > **Step 9o Part A (2026-12-14): no conductor leaves the box on a signal link.**
 >
 > - **What is removed.** The two coaxes, their 360° entries, the M8 status cable, its braid rule,
@@ -3532,10 +3547,15 @@ checklist (§11.3): watch the line while priming, and check both buttons when th
 >   U1's extra drop ~0.31 W, R213 ~0.33 W, the witness LED ~0.16 W. The LED's junction is then
 >   about 78 K above the interior (θJA 490 K/W, AV02-0176EN's 2023 revision); its rating is
 >   TA −40 to +85 °C at IF ≤ 100 mA, which the box's interior stays inside. Its ageing at that
->   duty is not published, so §12 measures launch power hot and after burn-in. Part B gives the
->   anode pins copper for heat spreading (floorplan).
+>   duty is not published, so §12 measures launch power hot and after burn-in. **Part B (2026-12-16)**
+>   gives each transmitter's anode pins a copper zone on F.Cu and B.Cu under its body, 132 mm² a layer
+>   (AV02-0176EN p.10 note 2, which gives no figure), with the 43 R (the hotter part, ~0.33 W) off it
+>   (floorplan §2.1; `check_anode_copper`). The draw and heat figures above are unchanged by Part B.
 > - **The owner chose case A** (outside the booth, at the passthrough) on 2026-12-14. Case B stays
 >   the design's harder case.
+> - **The insulated mount (Part B):** in case A the box stands at the passthrough on four Keystone 25534
+>   nylon standoffs (§7.2). Their holes through the box's floor are placed with the booth's shelf (the
+>   owner's).
 
 Two mounting cases must both work, so the harder one sets the design:
 
@@ -3786,6 +3806,10 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
   conservative here: it also reserves the 6.7 mV long-term term, which this check now measures.
   A drift that the check shows eating into that term goes to the owner, with `VBAT_OFF_MV`. The tube-change trigger is the revolution count above, so the
   check follows use.
+- **Port nuts' torque stripes, at each tube change** (Step 9o Part B; ruling R-L97). Each of the three ST
+  port nuts carries a paint stripe across nut, thread and wall. Look at all three; a broken stripe means
+  the nut has turned: re-torque to ≤ 0.8 N·m, re-mark, and log it with the date. No thread retainer and no
+  adhesive on the ports (§12).
 
 ---
 
@@ -3919,6 +3943,19 @@ contract, not a software artifact, and belongs in an interface note." Then `wl-c
 > | **Lengths (fix round 1, review I-4):** received power at each link's installed length **≥ −22.5 dBm** (the −24 dBm floor plus the 1.5 dB ageing allowance) and ≤ −10 dBm | the same with an extra 3 dB attenuator: below −22.5 dBm, fails (shows the criterion bites) |
 > | **Witness transmitter, hot and aged (fix round 1, review I-4):** launched power out of 1 m of 50/125 µm at the thermal row's hot soak and at lab ambient, then again after a 500 h lit burn-in (or each quarter in service); ≥ −19.8 dBm (p.21's minimum at 60 mA) | the meter on a known source at the same set-up (shows the meter's reading is the LED's) |
 > | **Draw:** +5V current armed-idle with and without the witness fiber; ≤ 100 mA added | — |
+>
+> **Step 9o Part B (2026-12-16): the ports in the wall, the bond and the mount** (`hardware/juicer/floorplan.md`
+> §1.2, §2).
+>
+> | Check | Negative control |
+> |---|---|
+> | **M11, before the cut-outs are marked:** with the plate, standoffs and a bare board screwed in, the board top's height beside each port, and the wall's inner face at each cut-out; each centre = board top + 5.1 | a 0.5 mm feeler under one standoff: the reading moves by it (shows the gauge reads the stack) |
+> | **Port seating (floorplan §2.2):** board pushed to the wall, each port's face to the wall with a 0.05 mm feeler gauge: 0 at all three, or ≤ 0.30 and then shimmed (only at a wall ≤ 2.50 mm, M4); anything else stops the build | the 0.05 blade does not pass where a face touches (shows the gauge finds contact) |
+> | **CHASSIS bond (BL-39):** with the board screwed in, `H5`'s pad (or `C22`'s `CHASSIS` pad) to a bare spot on the box: **< 0.5 Ω** on a 4-wire milliohm meter or a DMM's lowest range with leads nulled | the same pad with `H5`'s screw backed off and a paper washer under the standoff: open (shows the reading is the clamp's) |
+> | **Single point:** `GND` (TP2) to the box with every external lead off: **1 MΩ ± 5 %** (`R13`), and no other path | `R13` lifted on the bench board: over range (shows nothing else joins `GND` to the box) |
+> | **Insulated mount** (with the Part A row above): the four Keystone 25534 fitted, box to the booth's shelf and earth over range, as that row says | one M4 tip bridged to the shelf with a wire: reads closed |
+> | **Torque stripe, inspected at every maintenance (§9) and before each session block:** each port nut's stripe unbroken across nut, thread and wall; a broken stripe: re-torque to ≤ 0.8 N·m, re-mark, record | a nut deliberately turned 10° on the bench box: the stripe shows the break (shows the stripe is readable) |
+> | **No adhesive near the optics (R-L97):** at assembly and at each maintenance, no thread retainer or adhesive on the ports, nuts or cut-outs | — |
 
 `wl-shook`'s first lesson is that a check which cannot fail is the default rather than the
 exception — it accumulated nineteen. Every check below therefore has an explicit negative
@@ -4068,6 +4105,14 @@ centre pin) and the 112487's did not (design-review BL-31). The 112487's land is
 >     Essentra EFA02-43-002 on the transmitter ports (+€5.44).
 >   - **The nut (ruling R-L96, superseding R-L95's measurement rule):** three C&K 472706201, no
 >     washer; the HFBR-4411Z kit only if M4 measures the wall above 2.81 mm. See below.
+> - **Step 9o Part B (2026-12-16): +€10.68, to €640.47 priced, for the owner to accept**
+>   (`hardware/procurement-check.md` §12; design-review, "Changes since sign-off, Step 9o Part B").
+>   - The insulated mount, chosen: 4 × Keystone 25534 nylon 6/6 standoffs (M4 × 20, DigiKey
+>     36-25534-ND, €1.04 each): +€4.16.
+>   - 8 × M4 × 10 A2 pan head (TR Fastenings, Farnell 1420039, a pack of 100): +€6.52.
+>   - The reward cap's lanyard screw and washer, and H5's bond: from packs already bought, €0.00.
+>   - **Still unpriced:** the fiber cables (the site's), the plate and bracket, the M3 × 4
+>     countersunk, and any port shim (floorplan §2.2).
 
 The stated budget is "no more than a few hundred euros". Estimated by class, not quoted:
 
@@ -4215,7 +4260,8 @@ works for juice or for water but not reliably for both.
   - **The response to ambient light at an open port is unmeasured.**
   - **The dust caps' opacity at 820 nm is unpublished.** The reward port's cap is solid metal,
     opaque by its material; §12's ambient-light row tests it with a torch.
-  - **`CHASSIS` needs a conductor to the enclosure** (§7.2, design-review BL-39): Part B fits it.
+  - ~~**`CHASSIS` needs a conductor to the enclosure**~~ **Fitted in Part B** (§7.2: H5, a clamped
+    plated hole; BL-39 closed). Its resistance is unmeasured; §12's bond row measures it.
   - **The draw added by the witness LED is calculated, not measured.** So are the ~0.8 W it adds
     to the box's heat (§7.4) and the LED's junction temperature (about 78 K over the interior).
     Its ageing at that duty is unpublished; §12 measures it hot and after burn-in.
@@ -4228,6 +4274,15 @@ works for juice or for water but not reliably for both.
     §12's "longest lit gap" row measures it.
   - **The HQ011EMS's wall at the ports is not measured.** M4 passes at ≤ 2.81 mm for the C&K nut
     without a washer (ruling R-L96); above that the kit is bought.
+- **Step 9o Part B (2026-12-16), the ports in the wall.**
+  - **The three ports' seat on the wall at every tolerance corner is not shown** for three ports
+    soldered rigidly to one board (floorplan §2.2): a middle port can stand 1.23 mm off the wall
+    soldered by hand, 0.30 against a seating bar. It holds only with the bar, M7 measured, and M4
+    ≤ 2.50 mm at the cut-outs (a ≤ 0.30 shim). The body's pin-to-face tolerance (± 0.25) is assumed:
+    Broadcom prints none. The remedies are the owner's.
+  - **The insertion is calculated** from the drawings (138 and 140 mm both insert); the dry fit checks it.
+  - **The anode copper's area (132 mm² a layer) has no published target**; §12's hot-soak row measures
+    the LED's launched power.
 - **Settled by the controller, not the owner (ruling R-L95, 2026-12-14, on review 1's triage).**
   Keep the ≥ 5 ms command gap; 50/125 µm fiber (wl-xcon to agree); "ready" is the witness level
   (A), with the status line's `armed` / `why` as the reason channel (B); three fibers; against
