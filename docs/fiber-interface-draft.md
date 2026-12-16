@@ -5,6 +5,10 @@
 > is the only place wl-juicer tells its peers about the fiber change (Step 9o Part A).
 >
 > **Changelog**
+> - 2026-12-16, Step 9o Part A fix round 5, minors (the peer-fix re-review): wl-touchtrain's bridge
+>   as built refuses after a fixed 1.45 s dark, not at `T_fault` (§6, §12); the CM5 layer's
+>   threshold is `T_fault`; the R-L95 "Ready" row leads with 350 ms; the welfare review's "with the
+>   hold" column is the intent, pending the design's analysis.
 > - 2026-12-16, Step 9o Part A fix round 5 (the peer-fix review of `5882c9b`; ruling R-L99):
 >   - **C-1: a dose fault does not hold the queue.** The start gate has no stall term, so after a
 >     stall the box goes on starting every queued and every new request, one per about 347 ms,
@@ -461,8 +465,10 @@ These are the counting rules after PWD, unchanged from spec §2.2.
 
   **Withdrawn: fix round 4's (b),** the sync box refusing past 15 outstanding. wl-sync keeps
   firmware out of the dose path, and the C-1 premise it rested on (a fault fills the queue) was
-  false. **The kiosk's cap holds without the hold:** wl-touchtrain's bridge already refuses at
-  `witness_fault` (dark ≥ `T_fault`), which is rule 3 below.
+  false. **The kiosk's cap holds without the hold:** at wl-touchtrain `adfcef9` the bridge as built
+  refuses at `witness_fault` after a fixed 1.45 s dark (`WITNESS_FAULT_US`), and its protocol-2
+  draft moves that to `T_fault` at the session's preset (0.5–1.39 s), which is rule 3 below. The
+  cap of 15 bounds the outcome either way.
 
 ## 7. The fiber, the cable and the lengths
 
@@ -666,7 +672,7 @@ host that stamps each line on arrival keeps the ±250 ms alignment of
   says so. Without it, on the chair rig today, a jam is stepped into once per request and a dead
   encoder delivers unrecorded, for the rest of the session, with nobody alerted, unless the
   second layer below is built;
-- **the second layer** (§6): the sync box's CM5 reports a long witness dark to wl-xcon, which
+- **the second layer** (§6): the sync box's CM5 reports a witness dark of `T_fault` or more to wl-xcon, which
   pauses. wl-sync's and wl-xcon's to own; not decided.
 
 **The cost: accepted by the owner on 2026-12-16**, through the controller's question dialog:
@@ -681,7 +687,7 @@ controller's rulings, not the owner's.
 |---|---|
 | The command gap | **Keep ≥ 5 ms** (§5) |
 | Fiber | **50/125 µm, OM2–OM4** (§7). wl-xcon to agree |
-| "Ready" | **A, the witness level** (lit > 60 ms; queue empty at lit > 200 ms since the later of the last dark and the last request), with **B, status `armed` / `why`, as the reason channel** (§6, §9). *Fix round 4:* a resync that finds a count no dark explains stops the reader (§9 rule 4). *Fix round 5:* queue empty is lit > **350 ms** (I-9), and no request while dark ≥ `T_fault` (rule 3) |
+| "Ready" | **A, the witness level** (lit > 60 ms; queue empty at lit > **350 ms** since the later of the last dark and the last request; 200 ms as ruled, raised in fix round 5, I-9), with **B, status `armed` / `why`, as the reason channel** (§6, §9). *Fix round 4:* a resync that finds a count no dark explains stops the reader (§9 rule 4). *Fix round 5:* queue empty is lit > **350 ms** (I-9), and no request while dark ≥ `T_fault` (rule 3) |
 | How many fibers | **Three** (§8) |
 | Ambient light | **The metal cap and unplugging the reward fiber at the box first.** No further guard (§4) |
 | The receiver's start-up | **Accept the §12 bench row** in place of the unpublished behaviour |
@@ -742,7 +748,8 @@ wl-sync's own documents, whose rev B fiber design at `breakout-rev-b` `0006765` 
 1. The pull-up rule: 10 kΩ fails (§10.1).
 2. Read "ready" from the witness (lit > 60 ms), and implement §9's rule: count requests sent
    less doses witnessed; **never zero the count on "ready"**; send nothing while the witness has
-   been dark ≥ `T_fault` (your bridge's `witness_fault` refusal already does); resync only on
+   been dark ≥ `T_fault` (0.5–1.39 s by preset), as your protocol-2 draft has it; your bridge as
+   built (`adfcef9`) refuses after a fixed 1.45 s; resync only on
    lit > **350 ms** since the later of the last dark and the last request's leading edge at the
    transmitter; **at a resync, write off only what a dark explains, as "unwitnessed: delivered
    or not", and otherwise stop sending until the session is reset.** Fix round 3's rule zeroed

@@ -39,7 +39,7 @@ each dose. Only the wire between the boxes changed.
 | The juicer's own witness light gets stuck on | Rewards continue for a short while, unrecorded: the kiosk sends **at most 15 more**, and only one if its rewards are more than 0.35 s apart, then stops until someone resets the session. The recording wrongly shows "ready, idle" meanwhile | A part failure. The kiosk sees rewards it asked for never confirmed, with no fault to explain them, and stops. The status line still reports the box |
 | **On the chair rig, the pump jams and nobody clears it (today, without the proposed hold)** | **No rewards for the rest of the session, and nobody is alerted.** The task computer goes on asking at its usual pace, and each request drives the motor into the jam again. The recording shows one long fault | After a jam the juicer still starts every reward it is asked for; it only stops recording them. The status line still says "armed" and nothing is dropped, so the task computer sees nothing wrong. See "A jam or a dead encoder" below |
 | **On the chair rig, the pump's encoder dies or is unplugged (today, without the proposed hold)** | **Every reward is given, and none is recorded,** for the rest of the session, with nobody alerted | The same: the juicer keeps delivering, the recording shows one long fault, and the status line says "armed" |
-| **At the kiosk, the pump jams or the encoder dies** | The rewards the kiosk had already asked for, up to 15, run into the jam (nothing) or are given unrecorded (dead encoder). Then the kiosk stops asking | The kiosk sends nothing once the light has been off for half a second (its bridge's `witness_fault` refusal), with or without the proposed hold |
+| **At the kiosk, the pump jams or the encoder dies** | The rewards the kiosk had already asked for, up to 15, run into the jam (nothing) or are given unrecorded (dead encoder). Then the kiosk stops asking | The kiosk sends nothing once the light has been off for a fixed 1.45 s (its bridge as built, at wl-touchtrain `adfcef9`); its protocol-2 draft lowers that to `T_fault`, 0.5 s at one revolution and 1.4 s at four. Either way the kiosk's cap of 15 bounds it, with or without the proposed hold |
 
 ## What is better
 
@@ -104,8 +104,9 @@ of its last dark and the kiosk's last request, means nothing is waiting: a reque
 just sent starts a new reward, which can take up to about 0.15 s to show if the rotor is slow to
 start, and when the juicer re-arms with rewards waiting the light comes on up to about 0.18 s
 before it arms and can then stay on about 0.15 s more. (Until fix round 5 the figure was 0.2 s,
-which those re-arms beat.) And the kiosk asks for nothing while the light has been off for half a
-second or more: that is a fault, and a fault does not stop the juicer starting rewards.
+which those re-arms beat.) And the kiosk asks for nothing while the light has been off for as long
+as a reward could ever take (`T_fault`: 0.5 s at one revolution, 1.4 s at four; the kiosk's bridge
+as built uses a fixed 1.45 s): that is a fault, and a fault does not stop the juicer starting rewards.
 If the kiosk got this wrong, the effect would be rewards asked for and dropped (the juicer refuses
 more than 15 waiting and records it), not extra juice.
 
@@ -132,14 +133,13 @@ above). Two layers are proposed. **Neither is decided:**
    juicer's arming gate, exactly as pressing `PRIME` does. The juicer then starts nothing more, the
    status line says "not armed" at once, the rewards asked for wait in the juicer until someone
    presses `PRIME`, and the light reads "not armed".
-2. **A check alongside it: the sync box tells the task computer when the light has been off for
-   half a second or more**, and the task computer pauses. Software only, outside the path a reward
+2. **A check alongside it: the sync box tells the task computer when the light has been off for as long as a reward could ever take (`T_fault`: 0.5 s at one revolution, 1.4 s at four)**, and the task computer pauses. Software only, outside the path a reward
    takes; for the sync box's and the task computer's teams to build (the task computer's team
    proposed it).
 
 ## A jam or a dead encoder: the proposed stall hold (a decision for the owner)
 
-| What happens | Without the hold (today) | With the hold |
+| What happens | Without the hold (today) | With the hold (intended, pending the design's analysis) |
 |---|---|---|
 | **The pump jams, chair rig** | No rewards; the motor is driven into the jam once per request for the rest of the session; nobody is alerted, unless the sync box's check (layer 2) is built, which pauses the task computer | No rewards; the motor stops trying; the status line says "not armed" and the task computer pauses within about 0.15 s. The one or two rewards asked for meanwhile wait, and are given back to back when someone fixes the jam and presses `PRIME` |
 | **The pump jams, kiosk** | The up to 15 rewards already asked for run into the jam; then the kiosk stops asking | No rewards; those already asked for wait, and are given back to back after `PRIME` (up to 15, a few seconds of juice) |
@@ -148,7 +148,10 @@ above). Two layers are proposed. **Neither is decided:**
 
 **Recommended: fit it.** It is a small change to the arming gate and needs no new part on the
 processor, but it has to be designed and checked first: the stall the juicer latches when it powers
-on (the first `PRIME` clears it), a stall in the middle of a reward, and the announcements.
+on (the first `PRIME` clears it), a stall in the middle of a reward, and the announcements. The
+right-hand column is what the hold is meant to do, not yet shown. In particular, at two to four
+revolutions a stall can trip while a reward is still running; holding then could freeze part of a
+reward, which would finish, unrecorded, after `PRIME`. The design must settle that case.
 
 ## Settled for the owner by the controller
 
