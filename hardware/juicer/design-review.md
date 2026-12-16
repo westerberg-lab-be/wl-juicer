@@ -195,7 +195,8 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-40 | Ambient light into an open reward port (Step 9o Part A) | **Open**, on spec §12's test (the guard settled by the controller, R-L95: the cap and unplug-first) | **Fix round 1 (review I-1):** the receiver is guaranteed dark only below **0.1 µW (−40 dBm)**; from there to 4 µW (−24 dBm) its output is unspecified and may chatter. Part A's "4 µW" understated the hazard 40×. The reward port wears a metal cap on a lanyard (L-com DSTCP-RSTADPTN); no maker publishes an 820 nm opacity, so metal is chosen for its material. Broadcom's shipped plug is not a cap. The reward fiber is unplugged at the box first. A lit-width filter (`R218`/`C214`) rejects flashes under 55 µs, not slow light. Spec §4.1, §12's "Ambient light" row; whether to add a further guard is the owner's |
 | BL-41 | The HFBR-2412TZ's power-up behaviour (Step 9o Part A) | **Carried**, needs a board | AV02-0176EN publishes no start-up time or output state. A glitch longer than 55 µs after POR (about 27–58 ms, calculated) is queued and delivered at ARM; a shorter one is filtered (fix round 1). Spec §12's "Receiver power-up" row, with its positive control at ≥ 200 ms and POR measured |
 | BL-42 | The peers' pull-ups and transmitter currents (Step 9o Part A) | **Open**, peers | wl-sync's planned 15 kΩ and wl-touchtrain's 10 kΩ may both read a dark fiber as LOW at the guaranteed leakage. `docs/fiber-interface-draft.md` §2 and §12 |
-| BL-43 | The three ST ports' seat on the wall at every tolerance corner (Step 9o Part B) | **Open**, the owner's | Three ports soldered rigidly to one board: a middle port can stand **1.23 mm** off the wall soldered by hand (body ± 0.25 [A], land ± 0.075, pin float ± 0.19, wall face ± 0.1), **0.30** against a seating bar; the slots take only the common offset (± 0.965 / ± 0.45). It seats at every corner only with the bar, M7 measured and M4 ≤ 2.50 mm (a ≤ 0.30 shim under the face). Remedies: the bar (PCBWay or the lab), a spot-face (against R-L96), carrier boards, or who solders. `test_the_ports_seat_at_the_tolerance_corners`; floorplan §2.2; spec §12's seating row |
+| BL-43 | The three ST ports' seat on the wall at every tolerance corner (Step 9o Part B) | **Open**, the owner's | Three ports soldered rigidly to one board: a middle port can stand **1.23 mm** off the wall soldered by hand (body ± 0.25 [A], land ± 0.075, pin float ± 0.19, wall face ± 0.1), **0.30** against a seating bar; the slots take only the common offset (± 0.965 / ± 0.45). It seats at every corner only with the bar, M7 measured and M4 ≤ 2.50 mm (a ≤ 0.30 shim under the face). Remedies: the bar (PCBWay or the lab), or its better form, a fixture that copies the wall and references the slots (± 0.45 with M7 unmeasured; fix round 1, m-5b); a spot-face (against R-L96); carrier boards; or who solders. Until he chooses, the BOM marks seating pending and PCBWay is told nothing about it; the choice then goes on the PCBWay upload's port lines and in the order's assembly remarks (fix round 1, m-1). `test_the_ports_seat_at_the_tolerance_corners`; floorplan §2.2; spec §12's seating row |
+| BL-44 | Whether the ports' bayonet lugs pass the keyed cut-out (Step 9o Part B, fix round 1, review I-1) | **Carried**, to M12 (a scrap test hole, before M11 and any cut in the box) | AV02-3593EN's end view draws the nose's two lugs **8.4** across, at 3 and 9 o'clock, **in line with** the thread's 7.6 flats; the top view puts them 4.9 MAX from the tip, so they pass through the wall on the way in. The cut-out (Fig. 2) is Ø9.80 with flats **8.0** apart: read literally, each lug meets a flat by 0.2 mm. The drawing is not to scale, prints no lug tolerance or height, and the cut-out is Broadcom's own for this port, so the drawing does not settle it. The cut-out is not changed (R-L96); a stop at M12 goes to the owner. `test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show_they_clear`; floorplan §1.1 (M12), §2.4; spec §12's M12 row |
 
 **15 rows are carried to sign-off:** BL-01, -03, -04, -10, -14, -15, -16, -17, -20, -21, -22, -23, -24, -25 and -37.
 Twenty-three are closed. BL-25 is carried with Task 12 as its owner.
@@ -269,6 +270,15 @@ gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are cl
   flats 8.0 mm), every housing seated on the wall. **Priced €629.79**: the accepted €732.20 less the
   kit (€104.66) plus the nuts (€2.25), a reduction of €102.41 on the figure the owner accepted.
 - Nothing priced changes.
+
+**Step 9o Part B (2026-12-16; with its fix round 1, review 1).**
+
+- **BL-39 closed:** `H5` is plated on `CHASSIS` and its screw is the bond (floorplan §1.2).
+- **BL-43 opened**, the owner's: the ports' seat at every tolerance corner is not shown without a seating
+  bar or fixture (floorplan §2.2). The BOM marks seating pending his choice and sends PCBWay nothing about it.
+- **BL-44 opened** (fix round 1, I-1), carried to M12: whether the nose's bayonet lugs pass the keyed cut-out.
+- **Priced €640.47** (+€10.68: the insulated mount and its screws; the table under "Step 9o Part B").
+- **27 rows are closed; 14 are carried** (BL-41 and BL-44 among them); **BL-40, BL-42 and BL-43 are open.**
 
 ### Changes since sign-off (2026-12-12)
 
@@ -523,7 +533,7 @@ The owner's five decisions of 2026-12-14 are in the section after this one.
 - **The 19 parked parts are placed** by a scoped `--place-new` (it moved R13, C22 and R19, nothing else),
   and the placement is frozen again: `placement-frozen.json` is the netlist, 363 parts. `--refreeze` is
   refused for good; the old placer is retired (git 3edcce1). `--apply-box` moves the ports, the holes
-  and the plate together, and refuses a panel gap outside 1.0–3.0 mm.
+  and the plate together, and refuses a panel gap outside 1.0–2.3 mm (3.0 until fix round 1, m-5a).
 - **New rules, each with a test and negative controls:** the lit-width filter at U204's output (R218
   7.3 mm, C214 1.1 mm from U205's input); the LED drivers at their ports (Q201 3.7, R213 3.8, Q202 6.2,
   R215 7.9 mm); the transmitters' anode copper (a zone on both outer layers, 132 mm² each); the ports'
@@ -541,6 +551,23 @@ The owner's five decisions of 2026-12-14 are in the section after this one.
   in its first 51 ms (`dark_after_request`); r3-2 (R-L97): no adhesive near the optics, a torque stripe
   inspected at each tube change (spec §9, §12), and part-selection §19.1 corrected on LOCTITE 425; r3-3:
   three stale "for the owner to accept" labels corrected.
+- **Fix round 1 (review 1, 2026-12-16).**
+  - **I-1, the bayonet lugs:** not settled by AV02-3593EN's drawing; **BL-44** opened, and M12, a scrap
+    test hole, comes before M11 (floorplan §1.1, §2.4; spec §12). The cut-out is unchanged.
+  - **I-2:** `--place-new`'s three moves (R13, C22, R19) are one-shot: each applies only while its part
+    stands at its Step 9o Part A place, and every other part is inside the "would move" refusal.
+    `test_place_new_is_one_shot_for_its_moves` (a hand-moved R13 keeps its place) and
+    `test_place_new_refuses_to_move_a_part_it_was_not_asked_to` (the negative control).
+  - **m-1:** the BOM's seating note is pending BL-43; the HFBR handling notes (the plug in while
+    soldering, no solvents) are now on the PCBWay upload's own two port lines.
+  - **m-2:** spec §12's bond row's negative control can now read open (Kapton over H5's pad, its screw out).
+  - **m-3:** stale `--refreeze` text in the frozen file's header and floorplan "Hand edits"; this tally.
+  - **m-4:** spec §9's tube-change list gains the H5 bond and insulated-mount readings.
+  - **m-5:** the panel gap's upper limit is 2.3 (the housing's front feet); the fixture form of remedy 1;
+    §2.5 step 3 checks each screw within ± 0.6 of its slot's centre.
+  - **R-L100:** `docs/fiber-interface-draft.md` §6 says every juicer runs at 675 Hz until a revision of
+    the draft and a firmware version identify the 10 MHz fallback crystal.
+  - Nothing priced changes.
 
 | Change | References | Was | Is | € |
 |---|---|---|---|---|

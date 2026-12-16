@@ -65,7 +65,7 @@ made for, and a plain run places every part from that file and nothing else:
     python3 hardware/gen/gen_juicer_pcb.py --apply-box          take a changed enclosure.json in:
                                                                 moves the ST ports and the holes,
                                                                 nothing else; no placer; refuses a
-                                                                panel gap outside 1.0-3.0; rewrites
+                                                                panel gap outside 1.0-2.3; rewrites
                                                                 plate.dxf and plate.step
     python3 hardware/gen/gen_juicer_pcb.py --place-new          place the parts the netlist has and
                                                                 the frozen file lacks, by their rules;
@@ -685,9 +685,12 @@ SCREW_KEEPOUT_R = SCREW_HEAD_R + 0.2
 # --apply-box's limits on the panel-wall gap (Step 9o Part B; N-2 before it). The ports' faces seat on
 # the wall and the board edge stands the gap behind it. At least 1.0: a port's face may stand 0.72
 # nearer the board edge than nominal (body 0.25 [A], land 0.075, pin float 0.19, outline 0.2), and the
-# edge must not reach the wall first. At most 3.0: the body then overhangs the edge by 3.0 of its
-# 12.7, and its front row of pins (6.35 behind the face) keeps 3.35 of board in front of it.
-PANEL_GAP_MIN, PANEL_GAP_MAX = 1.0, 3.0
+# edge must not reach the wall first. At most 2.3 (review 1 of Part B, m-5a): the housing's front
+# standoff feet span about 0.5-3.3 mm behind its face [S: scaled from AV02-3593EN's bottom view, not
+# printed], so at a gap g about 3.3 - g of each front foot stands on the board: 1.6 at the nominal 1.7,
+# and at least 1.0 at 2.3, which keeps the housing from sitting nose-down while it is soldered. (3.0
+# until then, which counted only the front pin row, 6.35 behind the face.)
+PANEL_GAP_MIN, PANEL_GAP_MAX = 1.0, 2.3
 # CHASSIS's one conductor to the box (Step 9o Part B; design-review BL-39; spec Sec.7.2). H5 is plated,
 # on the CHASSIS net, its bare pad clamped by the washer on top and the standoff's face below; the
 # standoff (Keystone 24431, aluminium, Iridite: conductive), its countersunk screw, the plate (bare or
@@ -773,7 +776,7 @@ def write_frozen(parts: dict, enclosure: dict, how: str, path: Path = FROZEN) ->
                     'here and runs no placer, so a regeneration cannot move a part. \\"enclosure\\" is the '
                     'box table (enclosure.json) the placement was made for; a plain run refuses if the table '
                     'has changed since (use --apply-box). Rewrite it only with --freeze-from-board, '
-                    '--apply-box or --refreeze (the module docstring).",\n'
+                    '--apply-box or --place-new (the module docstring); --refreeze is refused.",\n'
                     f'  "written_by": "{how}",\n  "enclosure": {enc},\n  "parts": {{\n{body}\n  }}\n}}\n')
 
 
@@ -892,7 +895,7 @@ def apply_box(comps: dict, frozen: dict, E: dict) -> dict:
 
 
 # STEP 9o PART B: the scoped placement (--place-new). It places the parts the netlist has and the
-# frozen file does not, and moves only the parts named in PART_B_MOVES; every other frozen part stays
+# frozen file does not, and moves only the parts named in PART_B_MOVES, once each; every other frozen part stays
 # exactly where it is, and nothing is annealed. Each new part goes to an explicit place or to the
 # nearest free spot to the pad it serves (Placer.near), with every frozen part, hole and fiducial
 # blocked. The places are the floorplan's (floorplan.md Sec.2 and Sec.4); test_placement.py holds each rule.
@@ -902,6 +905,11 @@ PART_B_MOVES = {
     # (floorplan Part B item 5): it stood 24 mm from the receiver's output.
     "R13": ("near-hole", "2"), "C22": ("near-hole", "2"), "R19": (153.4, 126.0, 270.0),
 }
+# Review 1 of Part B, I-2: each move is ONE-SHOT. It applies only while its part still stands where the
+# Step 9o Part A board (1274040) had it; once moved -- by --place-new, or by hand and --freeze-from-board --
+# the part is frozen like any other, and --place-new refuses to move it.
+PART_B_MOVES_FROM = {"R13": (119.5, 114.5, 270.0, "F"), "C22": (123.5, 114.5, 270.0, "F"),
+                     "R19": (158.365, 108.75, 0.0, "F")}
 PART_B_REGION = (100.0, 108.0, W - EDGE, 128.5)     # behind the port row: y < its rear courtyard
 PART_B_PLACES = [
     # (ref, explicit (x, y, rot) or (target ref, target pad, own pad, region or None, rotations))
@@ -927,15 +935,17 @@ BOND_PART_REGION = (160.0, 112.0, W - EDGE, H - EDGE)
 
 def place_new(comps: dict, frozen: dict, E: dict) -> tuple[dict, list[str]]:
     """--place-new: (the new frozen parts, what moved). Drops the RETIRED parts from the file,
-    applies the table E (the panel row and holes, as --apply-box), places the ports and every part
-    missing from the file, and makes the moves in PART_B_MOVES. Refuses if there is nothing to place,
-    if a part it was not asked to move would move, or if a part will not fit."""
+    places the ports and every part missing from the file, and makes each move in PART_B_MOVES whose
+    part still stands at its PART_B_MOVES_FROM place (one-shot). Refuses if there is nothing to place,
+    if any other frozen part would move, or if a part will not fit."""
     old = frozen["parts"]
     new_refs = sorted(set(comps) - set(old), key=_ref_key)
     if not new_refs:
         raise Refused("--place-new refused: every part in the netlist is already frozen. Move parts by "
                       "hand in KiCad and run --freeze-from-board")
-    keep = {r: v for r, v in old.items() if r in comps and r not in PART_B_MOVES}
+    moves = {r: how for r, how in PART_B_MOVES.items()          # one-shot (review 1, I-2)
+             if r in comps and r in old and not _differs(old[r], PART_B_MOVES_FROM[r])}
+    keep = {r: v for r, v in old.items() if r in comps and r not in moves}
     P = Placer(comps)
     for r, (x, y, rot, _s) in keep.items():
         P.put(r, x, y, rot, check=False)
@@ -952,8 +962,8 @@ def place_new(comps: dict, frozen: dict, E: dict) -> tuple[dict, list[str]]:
             if hit:
                 raise Refused(f"--place-new refused: {u} at ({x}, {y}) would overlap {sorted(hit)}")
             P.put(u, x, y, rot, check=False)
-    for ref, how in PART_B_MOVES.items():            # the explicit moves first: the places use them
-        if ref in comps and how[0] != "near-hole":
+    for ref, how in moves.items():                   # the explicit moves first: the places use them
+        if how[0] != "near-hole":
             P.put(ref, *how)
     for ref, how in PART_B_PLACES:
         if ref not in comps or ref in P.at:
@@ -964,22 +974,21 @@ def place_new(comps: dict, frozen: dict, E: dict) -> tuple[dict, list[str]]:
             t_ref, t_pad, own, region, rots = how
             P.near(ref, *P.pad(t_ref, t_pad), region or PART_B_REGION, rots=rots, pad=own)
     hx, hy = w["holes"][BOND_HOLE]
-    for ref, how in PART_B_MOVES.items():
-        if ref in comps and how[0] == "near-hole":
+    for ref, how in moves.items():
+        if how[0] == "near-hole":
             P.near(ref, hx, hy - 7.0, BOND_PART_REGION, rots=(0.0, 90.0), pad=how[1])
     left = sorted(set(comps) - set(P.at), key=_ref_key)
     if left:
         raise Refused(f"--place-new refused: no place written for {left} (PART_B_PLACES)")
     parts = {r: (*P.at[r], "F") for r in P.at}
-    unasked = sorted((r for r in old if r in comps and r not in PART_B_MOVES and r not in PANEL_ROW
+    unasked = sorted((r for r in old if r in comps and r not in moves
                       and _differs(old[r], parts[r])), key=_ref_key)
     if unasked:
         raise Refused(f"--place-new refused: it would move {unasked}, which it was not asked to move")
     trouble = _box_faults(E, P, {j: True for j in PANEL_ROW if j in comps}, frozen["enclosure"])
     if trouble:
         raise Refused("--place-new refused, nothing written: " + "; ".join(trouble))
-    moved = [f"{r} {tuple(old[r][:3])} -> {parts[r][:3]}" for r in PART_B_MOVES if r in old
-             and _differs(old[r], parts[r])]
+    moved = [f"{r} {tuple(old[r][:3])} -> {parts[r][:3]}" for r in moves if _differs(old[r], parts[r])]
     dropped = sorted((r for r in old if r not in comps), key=_ref_key)
     return parts, [f"placed {len(new_refs)} new parts: {', '.join(new_refs)}",
                    f"moved (PART_B_MOVES): {'; '.join(moved) or 'none'}",

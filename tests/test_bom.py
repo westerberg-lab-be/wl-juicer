@@ -370,6 +370,21 @@ def test_the_pcbway_upload_forbids_substituting_ruling_fixed_parts():
         assert why in marked[mpn], (mpn, marked[mpn])
 
 
+def test_the_ports_assembly_notes_reach_pcbway_and_seating_waits_for_the_owner(rows):
+    """Step 9o Part B review 1, m-1: the HFBR handling notes are on PCBWay's own lines (procurement
+    -check said so; they were in the lab's BOM only). The seating instruction is not: it waits on the
+    owner's choice (design-review BL-43), and the lab's BOM says so on both port lines."""
+    path = REPO_ROOT / "hardware" / "juicer" / "juicer-bom-pcbway.csv"
+    with path.open(newline="") as f:
+        up = {u["MPN"]: u["Description"] for u in csv.DictReader(f)}
+    for mpn in ("HFBR-2412TZ", "HFBR-1414TZ"):
+        assert "ASSEMBLY: keep Broadcom's protective port plug in while soldering" in up[mpn], up[mpn]
+        assert "SEATING" not in up[mpn] and "bar" not in up[mpn], up[mpn]
+        note = next(r["Notes"] for r in rows if r["MPN"] == mpn)
+        assert "SEATING: PENDING the owner's choice (design-review BL-43" in note, note
+    assert sum("ASSEMBLY:" in d for d in up.values()) == 2
+
+
 def test_one_shunt_for_each_header_that_takes_one(rows, symbols):
     """Step 9n fix round 1 (review I-1): J10's bypass link and the two index-gate selects take one
     shunt each, and the BOM buys exactly that many. A select with no shunt still reads the bypass

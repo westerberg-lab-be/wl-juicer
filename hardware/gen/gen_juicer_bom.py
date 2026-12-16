@@ -244,12 +244,12 @@ P = {
                  "U204, the reward receiver, threaded ST (Step 9o; AV02-0176EN). Farnell 1247650. "
                  "Ships without the nut: see the C&K 472706201 line. ASSEMBLY: keep Broadcom's protective port plug "
                  "on while soldering; no acetone, MEK or halogenated cleaners (AV02-0176EN, Handling "
-                 "and Design Information). SEATING (Step 9o Part B; floorplan.md Sec.2.2): U204, U206 and U207 are soldered with their three front faces held against one straight bar laid along the panel edge (faces on one line to +-0.05), or a port can stand off the wall by more than a shim can take"),
+                 "and Design Information). SEATING: PENDING the owner's choice (design-review BL-43; floorplan.md Sec.2.2): soldered by hand, a port can stand 1.23 mm off the wall. Until he chooses (a seating fixture, a spot-face, carrier boards, and who solders), nothing about seating goes to PCBWay; the chosen instruction then goes on the PCBWay upload's line (PCBWAY_ASSEMBLY) and in the order's assembly remarks"),
     "HFBR1414": ("Broadcom", "HFBR-1414TZ", DK, "516-2039-ND",
                  "U206 witness and U207 status transmitters, threaded ST (Step 9o; AV02-0176EN). "
                  "Farnell 1247627. ASSEMBLY: keep Broadcom's protective port plug on while soldering; "
                  "no acetone, MEK or halogenated cleaners (AV02-0176EN, Handling and Design Information). "
-                 "SEATING (Step 9o Part B; floorplan.md Sec.2.2): U204, U206 and U207 are soldered with their three front faces held against one straight bar laid along the panel edge (faces on one line to +-0.05), or a port can stand off the wall by more than a shim can take"),
+                 "SEATING: PENDING the owner's choice (design-review BL-43; floorplan.md Sec.2.2): soldered by hand, a port can stand 1.23 mm off the wall. Until he chooses (a seating fixture, a spot-face, carrier boards, and who solders), nothing about seating goes to PCBWay; the chosen instruction then goes on the PCBWay upload's line (PCBWAY_ASSEMBLY) and in the order's assembly remarks"),
     "R43_1W": ("YAGEO", "RC2512FK-0743RL", DK, "13-RC2512FK-0743RLCT-ND",
                "R213/R215, 1 % 1 W 2512: the fiber LEDs' 61-87 mA (Step 9o)"),
     "R2K2": ("Panasonic", "ERJ-3EKF2201V", DK, "P2.20KHCT-ND", "R19, the reward receiver's pull-up, 1 %"),
@@ -540,6 +540,16 @@ NO_SUBSTITUTION = {
 }
 
 
+# Assembly instructions that must reach PCBWay itself, on the upload's line (Step 9o Part B review 1,
+# m-1: procurement-check said the HFBR handling notes were "on the PCBWay lines"; they were only in the
+# lab's BOM). The ports' SEATING instruction is NOT here: it waits on the owner's choice (design-review
+# BL-43). Once chosen, it is added to this table, so it reaches PCBWay on these two lines, and repeated in
+# the order's assembly remarks.
+_HFBR_HANDLING = ("keep Broadcom's protective port plug in while soldering; no acetone, MEK or "
+                  "halogenated cleaners (AV02-0176EN, Handling and Design Information)")
+PCBWAY_ASSEMBLY = {"HFBR2412": _HFBR_HANDLING, "HFBR1414": _HFBR_HANDLING}
+
+
 def kicad_groups() -> list[dict]:
     """kicad-cli's own BOM export, grouped by Value + Footprint + DNP."""
     with __import__("tempfile").TemporaryDirectory() as d:
@@ -594,6 +604,7 @@ def build_rows(groups: list[dict]) -> list[dict]:
             "Placement": placement, "DNP": "Yes" if dnp else "No", "Manufacturer": mfr,
             "MPN": mpn, "Supplier": sup, "Supplier PN": spn, "Notes": note or "none",
             "_nosub": NO_SUBSTITUTION.get(key, ""),
+            "_assembly": PCBWAY_ASSEMBLY.get(key, ""),
         })
     for qty, value, placement, mfr, mpn, sup, spn, note in NOT_ON_SCHEMATIC:
         rows.append({
@@ -601,6 +612,7 @@ def build_rows(groups: list[dict]) -> list[dict]:
             "Footprint": "none (not on schematic)", "Placement": placement, "DNP": "No",
             "Manufacturer": mfr, "MPN": mpn, "Supplier": sup, "Supplier PN": spn, "Notes": note,
             "_nosub": "",
+            "_assembly": "",
         })
     for i, r in enumerate(rows, 1):
         r["Line"] = str(i)
@@ -625,9 +637,10 @@ def main() -> None:
                         "Designator": ",".join(r["References"].split()),
                         "MPN": r["MPN"], "Manufacturer": r["Manufacturer"],
                         "Description": (
-                            f"NO SUBSTITUTION: {r['MPN']} only ({r['_nosub']}). "
-                            f"Schematic value {r['Schematic value']}" if r["_nosub"]
-                            else r["Schematic value"]),
+                            (f"NO SUBSTITUTION: {r['MPN']} only ({r['_nosub']}). "
+                             f"Schematic value {r['Schematic value']}" if r["_nosub"]
+                             else r["Schematic value"])
+                            + (f". ASSEMBLY: {r['_assembly']}" if r["_assembly"] else "")),
                         "Package": r["Footprint"].split(":", 1)[-1],
                         "Type": "THT" if r["Placement"] == "PCBWay THT" else "SMD"})
     print(f"wrote {OUT}: {len(rows)} lines; {len(board)} assembled lines, "

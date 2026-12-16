@@ -3810,6 +3810,11 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
   port nuts carries a paint stripe across nut, thread and wall. Look at all three; a broken stripe means
   the nut has turned: re-torque to ≤ 0.8 N·m, re-mark, and log it with the date. No thread retainer and no
   adhesive on the ports (§12).
+- **The CHASSIS bond and the insulated mount, at each tube change** (Step 9o Part B, review 1 m-4; §12's
+  rows). With the lid off, beside the stripes: `H5`'s pad to a bare spot on the box, **< 0.5 Ω** (a loose H5
+  screw or a corroded washer opens the only path from `CHASSIS` to the box); and the box to the booth's
+  shelf, **over range** (a dropped tool or a bent M4 tip can bridge a Keystone 25534). Log both readings with
+  the date; either failing takes the box out of service until it is fixed and re-read.
 
 ---
 
@@ -3949,9 +3954,10 @@ contract, not a software artifact, and belongs in an interface note." Then `wl-c
 >
 > | Check | Negative control |
 > |---|---|
+> | **M12, before M11 and before any cut in the box (review 1, I-1; design-review BL-44):** one keyed cut-out (Ø9.80, flats 8.0, AV02-3593EN Fig. 2) in a scrap of 2.5 mm aluminium; an HFBR-1414TZ pushed through by hand to its face, and the C&K nut run on to 0.8 N·m. The nose's bayonet lugs (8.4 across, in line with the flats in AV02-3593EN's end view) must pass the 8.0 flats; if they stop, the build stops and the owner decides (the cut-out is ruling R-L96's) | the same port offered to a second scrap hole with its flats 7.4 apart, under the thread's 7.6: it stops (shows the test finds a hole too small) |
 > | **M11, before the cut-outs are marked:** with the plate, standoffs and a bare board screwed in, the board top's height beside each port, and the wall's inner face at each cut-out; each centre = board top + 5.1 | a 0.5 mm feeler under one standoff: the reading moves by it (shows the gauge reads the stack) |
 > | **Port seating (floorplan §2.2):** board pushed to the wall, each port's face to the wall with a 0.05 mm feeler gauge: 0 at all three, or ≤ 0.30 and then shimmed (only at a wall ≤ 2.50 mm, M4); anything else stops the build | the 0.05 blade does not pass where a face touches (shows the gauge finds contact) |
-> | **CHASSIS bond (BL-39):** with the board screwed in, `H5`'s pad (or `C22`'s `CHASSIS` pad) to a bare spot on the box: **< 0.5 Ω** on a 4-wire milliohm meter or a DMM's lowest range with leads nulled | the same pad with `H5`'s screw backed off and a paper washer under the standoff: open (shows the reading is the clamp's) |
+> | **CHASSIS bond (BL-39):** with the board screwed in, `H5`'s pad (or `C22`'s `CHASSIS` pad) to a bare spot on the box: **< 0.5 Ω** on a 4-wire milliohm meter or a DMM's lowest range with leads nulled | `H5`'s screw and washer removed and a piece of Kapton tape over `H5`'s B.Cu pad, the board resting on its other five screws: **open** (review 1 m-2; a paper washer under a backed-off screw still leaves the metal standoff touching the pad, so it could not read open) |
 > | **Single point:** `GND` (TP2) to the box with every external lead off: **1 MΩ ± 5 %** (`R13`), and no other path | `R13` lifted on the bench board: over range (shows nothing else joins `GND` to the box) |
 > | **Insulated mount** (with the Part A row above): the four Keystone 25534 fitted, box to the booth's shelf and earth over range, as that row says | one M4 tip bridged to the shelf with a wire: reads closed |
 > | **Torque stripe, inspected at every maintenance (§9) and before each session block:** each port nut's stripe unbroken across nut, thread and wall; a broken stripe: re-torque to ≤ 0.8 N·m, re-mark, record | a nut deliberately turned 10° on the bench box: the stripe shows the break (shows the stripe is readable) |
@@ -4281,6 +4287,10 @@ works for juice or for water but not reliably for both.
     ≤ 2.50 mm at the cut-outs (a ≤ 0.30 shim). The body's pin-to-face tolerance (± 0.25) is assumed:
     Broadcom prints none. The remedies are the owner's.
   - **The insertion is calculated** from the drawings (138 and 140 mm both insert); the dry fit checks it.
+  - **Whether the nose's bayonet lugs pass the keyed cut-out is not shown** (review 1, I-1; BL-44).
+    AV02-3593EN draws them 8.4 across, in line with the thread's flats, against the cut-out's 8.0 flats;
+    the drawing is not to scale and prints no lug tolerance, and the cut-out is Broadcom's own for this
+    port. §12's M12 row, a scrap test hole, settles it before any cut in the box.
   - **The anode copper's area (132 mm² a layer) has no published target**; §12's hot-soak row measures
     the LED's launched power.
 - **Settled by the controller, not the owner (ruling R-L95, 2026-12-14, on review 1's triage).**

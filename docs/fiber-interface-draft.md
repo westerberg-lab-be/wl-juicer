@@ -306,6 +306,10 @@ These are the counting rules after PWD, unchanged from spec §2.2.
 
 ## 6. Witness pacing (the controller's queue answers, as this draft states them)
 
+**Every juicer runs its step clock at 675 Hz** (ruling R-L100). The 10 MHz fallback crystal (spec §4) would
+need a revision of this draft and a firmware version that identifies it; until both exist, every juicer runs
+at 675 Hz.
+
 - **The queue is a 74HC193, up to 15 doses, cleared only at POR** (its CLR pin is tied to POR). An
   MCU reset does not clear it.
 - **Disarm, PRIME and PURGE hold the queue;** requests are delivered when ARM returns. `ARM`

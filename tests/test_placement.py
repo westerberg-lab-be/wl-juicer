@@ -156,6 +156,10 @@ ST_PIN_FLOAT = round((1.02 - math.hypot(0.51, 0.38)) / 2, 2)   # [C] the flat pi
 JIG_TOL = 0.05                           # [A] a seating bar at soldering: the three faces on one line
 ST_LEN_TOL = 0.25                        # [A] the thread's and the nose's lengths
 NUT_T, ST_STACK = 2.29, 5.1              # [P] C&K 472706201; AV02-3593EN: wall + nut + washer <= 5.1
+# Review 1 of Part B, I-1: the nose's bayonet lugs (AV02-3593EN p.1, end view; AV02-0176EN p.10). The end
+# view draws them at 3 and 9 o'clock, the same direction as the thread's 7.6 flats, 8.4 across their
+# tips; the top view puts them 4.9 MAX from the nose's tip. Their height across the axis is not printed.
+ST_LUG_SPAN, ST_LUG_FROM_TIP, ST_THREAD_FLATS = 8.4, 4.9, 7.6
 WALL_POS_TOL, WALL_POS_TOL_MEASURED = 0.3, 0.1   # the panel face's place: the drawing's +-0.3; M7 measured
 PLATE_TOL = 0.1                          # [A] the plate's holes (laser) and the standoffs on them
 HOLE_TO_LAND_TOL = 0.05                  # [A] PCBWay: the slots' drill to the lands' drill
@@ -2156,7 +2160,8 @@ RETIRED_CHECKS = {
         "Step 9o Part B report's open question.",
     check_mounting_hole_by_the_bncs: "the BNC mating force H5 took is gone, and an ST plug's push and "
         "twist go into the wall: the push into the seated face, the twist into the keyed cut-out's flats "
-        "(AV02-3593EN). Nothing reaches the board, so no hole is needed beside a port (Step 9o Part B).",
+        "(AV02-3593EN). Nothing reaches the board, so no hole is needed beside a port (Step 9o Part B). "
+        "That rests on the keyed cut-out taking the port at all, which M12 checks (BL-44; review 1, I-1).",
     check_tie_tracks: "NT1/NT2 and their tracks are retired with the BNC loops.",
     check_clamp_anodes_at_the_tie: "the BNC clamps and ties are retired.",
     check_bond_straddles_the_line: "the CHASSIS island and its line are gone. Replaced (Step 9o Part B) "
@@ -2828,6 +2833,34 @@ def test_the_ports_seat_at_the_tolerance_corners(board):
     assert seat_faults(jig, 2.5) == []
     assert seat_faults(jig, WALL_T_MAX)                        # the 2.8 wall: no room to shim
     assert seat_faults(seat_budget(board, jig=True, wall_pos_tol=WALL_POS_TOL), 2.5)   # M7 unmeasured
+    # Review 1, m-5b: the better form of remedy 1, a fixture that copies the wall (three keyed holes at
+    # the 22 mm pitch and 22.71 height, on standoffs at H1-H6's pattern, nuts snug) references the
+    # slots, not the outline, so PCBWay's 0.2 leaves the common term: +-0.45 with M7 unmeasured.
+    fixture = seat_budget(board, jig=True, wall_pos_tol=WALL_POS_TOL, jig_ref_tol=0.0)
+    assert fixture == {"common": 0.45, "residual": 0.3}, fixture
+    assert seat_faults(fixture, 2.5) == []
+
+
+def lug_clearance() -> float:
+    """Each lug's clearance to the cut-out's flat, a side, read literally from Broadcom's figures:
+    (flats apart - lug tips across) / 2. Negative: the lugs interfere."""
+    return round((ST_CUTOUT[1] - ST_LUG_SPAN) / 2, 3)
+
+
+def test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show_they_clear():
+    """Review 1 of Part B, I-1. NOT SETTLED BY THE DRAWING (design-review BL-44; floorplan Sec.2.4):
+      * the lugs must pass the cut-out: they stand at least 14.5 - 4.9 = 9.6 mm in front of the face,
+        past the thickest wall and the nut (2.8 + 2.29), so they go through the hole on the way in;
+      * they are drawn in line with the thread's flats (3 and 9 o'clock) and 8.4 across, and the
+        cut-out's flats are 8.0 apart and keyed to the thread's 7.6, so the port cannot turn to pass
+        them: read literally, each lug meets the flat by 0.2 mm;
+      * Broadcom's drawings are not to scale and print no lug tolerance or height, and the cut-out
+        is Broadcom's own template for this port, so the literal reading may not be the part.
+    So the lugs are left out of port_insertion() and a scrap test hole (M12) settles it before M11
+    or any cut in the box."""
+    assert ST_NOSE - ST_LUG_FROM_TIP > WALL_T_MAX + NUT_T
+    assert ST_THREAD_FLATS < ST_CUTOUT[1] < ST_LUG_SPAN < ST_CUTOUT[0]
+    assert lug_clearance() == -0.2
 
 
 def test_the_board_inserts_with_its_ports_soldered(board):
@@ -3019,7 +3052,7 @@ def test_apply_box_takes_the_depth_and_refuses_a_cut_into_parts(tmp_path):
     assert pcb.read_text() == text
 
 
-@pytest.mark.parametrize("dy, says", [(-0.8, "(at least 1.0)"), (+1.4, "(at most 3.0)")])
+@pytest.mark.parametrize("dy, says", [(-0.8, "(at least 1.0)"), (+0.8, "(at most 2.3)")])
 def test_apply_box_refuses_a_wall_the_board_no_longer_fits(tmp_path, dy, says):
     """Step 9o Part B: --apply-box refuses a panel wall closer than 1.0 mm to the board's edge (the
     insertion's lowering and the edge's +-0.2) or further than 3.0 (the ports would stand back on
@@ -3155,6 +3188,55 @@ def test_refreeze_is_refused_for_good(tmp_path):
     r = _run(root, "--refreeze")
     assert r.returncode != 0 and "--place-new" in r.stderr and "--freeze-from-board" in r.stderr, r.stderr
     assert (pcb.read_text(), frozen.read_text()) == before
+
+
+def _place_new_in_process(edit):
+    """gen_juicer_pcb.place_new on the committed frozen file after `edit(parts)`, as main() calls it,
+    writing nothing: (the parts it returns, the frozen parts it was given)."""
+    gen = _gen_module()
+    frozen = json.loads(FROZEN.read_text())
+    frozen["parts"] = {r: list(v) for r, v in frozen["parts"].items()}
+    edit(frozen["parts"])
+    given = {r: list(v) for r, v in frozen["parts"].items()}
+    parts, _said = gen.place_new(gen.read_netlist(), frozen, gen.ENCLOSURE)
+    return {r: list(v) for r, v in parts.items()}, given
+
+
+def test_place_new_is_one_shot_for_its_moves():
+    """Review 1 of Part B, I-2: --place-new moves R13, C22 and R19 once. A hand-moved R13 (taken in by
+    --freeze-from-board) keeps its place when a later --place-new places a new part; so do C22 and
+    R19, already moved. POSITIVE CONTROL: R13 put back at its Step 9o Part A place is moved to H5."""
+    def hand_moved(parts):
+        parts["R13"] = [165.0, 125.0, 90.0, "F"]
+        del parts["R218"]
+    got, given = _place_new_in_process(hand_moved)
+    assert got["R13"] == [165.0, 125.0, 90.0, "F"]
+    assert {r: v for r, v in got.items() if r in given and v != given[r]} == {}
+    assert "R218" in got
+
+    def back_at_1274040(parts):
+        parts["R13"] = [119.5, 114.5, 270.0, "F"]
+        del parts["R218"]
+    got, _ = _place_new_in_process(back_at_1274040)
+    committed = json.loads(FROZEN.read_text())["parts"]["R13"]
+    assert got["R13"] == committed and got["R13"] != [119.5, 114.5, 270.0, "F"]
+
+
+def test_place_new_refuses_to_move_a_part_it_was_not_asked_to(monkeypatch):
+    """NEGATIVE CONTROL for --place-new's scope refusal: a placer that displaces a frozen part (R92,
+    1 mm) makes it refuse, naming R92, and return nothing."""
+    gen = _gen_module()
+    real_put = gen.Placer.put
+
+    def shifted(self, ref, x, y, rot=0.0, **kw):
+        if ref == "R92":
+            x += 1.0
+        return real_put(self, ref, x, y, rot, **kw)
+    monkeypatch.setattr(gen.Placer, "put", shifted)
+    frozen = json.loads(FROZEN.read_text())
+    del frozen["parts"]["R218"]
+    with pytest.raises(gen.Refused, match=r"it would move \['R92'\]"):
+        gen.place_new(gen.read_netlist(), frozen, gen.ENCLOSURE)
 
 
 def test_place_new_places_only_the_new_parts(tmp_path):

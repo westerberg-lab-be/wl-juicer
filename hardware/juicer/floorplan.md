@@ -43,17 +43,20 @@ zone is filled.
    `--force` overwrites anyway and prints what was lost. It also refuses outright while any part is frozen
    on the back, because it writes front-side parts only. Since fix round 2 (N-1) it also refuses a mounting
    hole or fiducial moved by hand, and any graphic it did not draw (a silkscreen line, an Edge.Cuts cut-out);
-   `--refreeze` names the frozen places and flips it would discard.
+   `--place-new` refuses if any part it was not asked to place would move; `--refreeze` is refused for good.
 4. **A box measurement** (§1.1) goes into `hardware/juicer/enclosure.json`, then
    `gen_juicer_pcb.py --apply-box`, which moves the three ST ports and the holes and nothing else,
-   and redraws the plate (`plate.dxf`, `plate.step`). It refuses a panel-wall gap under 1.0 or over 3.0 mm
-   (Step 9o Part B; 0.2–1.2 for the BNCs, N-2).
+   and redraws the plate (`plate.dxf`, `plate.step`). It refuses a panel-wall gap under 1.0 or over 2.3 mm
+   (Step 9o Part B, review 1 m-5a: past 2.3 less than 1.0 mm of each port's front feet stands on the board;
+   0.2–1.2 for the BNCs, N-2).
    A plain run refuses until that has been done. Do this before routing: after routing, move the panel row
    by hand in KiCad instead, and run `--freeze-from-board`.
 
 `--refreeze` is refused for good (Step 9o Part B): the placer it ran is retired (git 3edcce1). Parts new to
 the netlist go in with **`--place-new`**, which places only them, by their rules, and refuses if any other part
-would move.
+would move. Its three fixed moves (R13 and C22 to H5, R19 to U204's filter) are one-shot (review 1, I-2):
+each applies only while its part stands where the Step 9o Part A board had it, so a part moved since, by
+hand or by `--place-new`, keeps its place (`test_place_new_is_one_shot_for_its_moves`).
 
 **What exists:**
 - **The board.** `hardware/juicer/juicer.kicad_pcb` is written by `hardware/gen/gen_juicer_pcb.py`
@@ -107,7 +110,7 @@ Measure with the lid off, from the inside, with calipers. Write each figure into
 That moves the panel row to the measured wall (the three ST ports' faces onto it) and H2/H4/H6 onto the
 measured posts, and nothing else. It never runs a placer. It refuses, saying what to move by hand, if a
 moved port or hole would land on another part, or if the board would no longer fit (edge under 1.0 mm from
-the panel wall, or over 3.0; or under 0.5 mm from the short wall). `test_apply_box_moves_the_ports_and_holes_together`
+the panel wall, or over 2.3; or under 0.5 mm from the short wall). `test_apply_box_moves_the_ports_and_holes_together`
 shows a +0.4 mm panel face moving the three ports 0.4 mm, and a +0.3 mm post measurement moving H2/H4/H6 alone,
 the plate following both. Do this **before routing and before the order**.
 
@@ -127,6 +130,7 @@ drawing dimensions the posts.
 | M9 | Resistance lid to base through the supplied shielded gasket, screws tight: on arrival, and after ten openings | — | design-review BL-14 |
 | M10 | The inside vertical corner radius at the lower right, 16–18 mm above the floor | `corner_r` (3.0) | the board's rounded corner |
 | M11 | **Before the cut-outs are marked** (Step 9o Part B): with the plate, standoffs and a bare board screwed in, the board top's height above the floor beside each port; and the wall's inner face at each cut-out (Y, ± 0.05) | — (marks the holes; `panel_face_y` if the three differ from M7) | each cut-out's centre = the board top + 5.1 (the thread has 0.14 mm a side in the 9.80 hole); the faces' spread is one of §2.2's terms |
+| M12 | **Before M11 and before any cut in the box** (review 1 of Part B, I-1; design-review BL-44): one keyed cut-out (Ø9.80, flats 8.0 apart, AV02-3593EN Fig. 2) cut in a scrap of 2.5 mm aluminium, and one HFBR-1414TZ pushed through it by hand, face to the scrap, then the C&K nut run on to 0.8 N·m | — | whether the nose's bayonet lugs pass the flats (§2.4). Passes: go on to M11. Stops on the lugs: **stop and tell the owner**; the cut-out is ruling R-L96's and is not changed without him |
 
 `board_origin` (75.0, 9.3) is not a measurement: it is where the board sits, fixed when the placement was
 frozen, so a measurement moves the panel row to the wall rather than the board off its posts. Changing it
@@ -287,9 +291,15 @@ turn of the board brings it to the wall. Each port's face errs from its place on
 off the wall cannot be pulled onto it by its nut: the nut's force would go through the solder joints. Four
 remedies, **each the owner's decision** (open questions in the Part B report):
 
-1. **A seating bar at soldering** (the BOM's HFBR lines carry the note): the three faces held against one
-   straight bar along the panel edge while the pins are soldered; then measured walls (M4, M7, M11) and shims
-   ≤ 0.30 mm, which fit only at a wall ≤ 2.50.
+1. **A seating bar at soldering**: the three faces held against one straight bar along the panel edge while
+   the pins are soldered; then measured walls (M4, M7, M11) and shims ≤ 0.30 mm, which fit only at a wall
+   ≤ 2.50. **Its better form** (review 1, m-5b): a fixture that copies the wall, three keyed holes at the
+   ports' 22 mm pitch and 22.71 mm above its base, on standoffs at H1–H6's pattern, with the board screwed
+   into it through its slots and the three nuts snug while the pins are soldered. It references the slots,
+   not the board's outline, so PCBWay's ± 0.2 leaves the common term: ± 0.45 with M7 unmeasured
+   (`test_the_ports_seat_at_the_tolerance_corners`). The BOM's HFBR lines say **seating is pending this
+   choice** (BL-43) and send PCBWay nothing about it until it is made; the choice then goes on the PCBWay
+   upload's two port lines (`PCBWAY_ASSEMBLY` in `gen_juicer_bom.py`) and in the order's assembly remarks.
 2. **A spot-face** at each cut-out to an exact plane. Ruling R-L96 says no spot-face; it would need the owner
    to reopen it.
 3. **Each port on its own small carrier board**, wired to the main board, seating alone.
@@ -327,6 +337,18 @@ It is **kept** (the owner's figure; changing it is his): `depth` stays 138 in `e
 `test_the_board_inserts_with_its_ports_soldered` holds these, with a box 5 mm short and a narrow tilt window
 as negative controls.
 
+**The nose's bayonet lugs: not settled by the drawing** (review 1 of Part B, I-1; design-review BL-44).
+AV02-3593EN's end view (p. 1, "Package Outline") draws the two lugs at 3 and 9 o'clock, **in line with** the
+thread's flats (7.6 across them), and **8.4 across the lugs' tips**; its top view puts them **4.9 MAX** from the
+nose's tip, so at least 9.6 mm in front of the face: every lug passes through the cut-out on the way in. The
+cut-out (Fig. 2) is Ø9.80 with flats **8.0** apart, keyed to the thread's 7.6, so the port cannot turn to bring
+the lugs to the round part of the hole. Read literally, each lug meets a flat by **0.2 mm**. But the drawings are
+not to scale, print no tolerance or height for the lugs, and the cut-out is Broadcom's own template for this very
+port; a literal 0.2 mm interference in Broadcom's own figure is as likely an unprinted detail (the lugs' tips
+rounded or below 8.0 across at the flats' height) as a real stop. `port_insertion` does not model the lugs;
+`test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show_they_clear` holds the figures.
+**M12** (§1.1), a scrap test hole, settles it before M11 and before any cut in the box.
+
 **FL1–FL4 are still fitted after the board.** At 16.8° the back edge stands about 45 mm above the noses, by
 the feedthrough wall, and sweeps the band where FL1–FL4 would stand as it comes down (the BNC-era reasoning,
 §2.7, holds with the smaller angle).
@@ -343,7 +365,9 @@ the panel edge before the slide, so the edge rides onto it; a standoff 0.1 mm pr
 2. **Insert the board** (§2.4): tilted, back edge up, the three noses into their cut-outs; lower it level onto
    the six standoff tops; slide it towards the panel wall until the faces touch. The slots take the common
    offset.
-3. **Check the seat.** With the board pushed to the wall, read each port's gap with a feeler gauge (0.05 mm
+3. **Check the seat.** First, with the faces on the wall, each of the six screws must stand within ± 0.6 mm of
+   its slot's centre (review 1, m-5c): one at a slot's end means the common offset has used the slot up, and
+   the board is not where its holes say. Then, With the board pushed to the wall, read each port's gap with a feeler gauge (0.05 mm
    blade). All three at 0: go on. A gap ≤ 0.30 at a wall ≤ 2.50 mm: the board comes out (step 2 reversed) and
    a stainless shim ring of that gap, rounded down, goes over that port's thread against its face; then step 2
    again. A gap > 0.30, or any gap at a wall > 2.50: **stop and tell the owner** (§2.2).
@@ -364,7 +388,7 @@ the panel edge before the slide, so the edge rides onto it; a standoff 0.1 mm pr
 | `panel_connectors_seat_on_one_wall` | `ports_seat_on_the_wall` |
 | `j12_seats_first` | nothing seats first; `seat_budget` / `test_the_ports_seat_at_the_tolerance_corners` (§2.2) |
 | `board_stops_behind_the_bnc_flanges` | `panel_edge_is_straight` |
-| `mounting_hole_by_the_bncs` | not replaced: an ST plug's push goes into the seated face and its twist into the keyed flats; nothing reaches the board |
+| `mounting_hole_by_the_bncs` | not replaced: an ST plug's push goes into the seated face and its twist into the keyed flats; nothing reaches the board. This rests on the keyed cut-out taking the port at all, which M12 checks (BL-44) |
 | `bond_straddles_the_line` | `chassis_bond` (§1.2) |
 | `test_the_board_inserts_with_its_connectors_soldered` | `test_the_board_inserts_with_its_ports_soldered` (§2.4) |
 | `test_apply_box_moves_the_panel_row_notches_and_holes_together` | `test_apply_box_moves_the_ports_and_holes_together` |

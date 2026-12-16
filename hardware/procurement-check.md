@@ -641,8 +641,12 @@ Readings: `part-selection.md` §19.
   (ruling R-L95). **Superseded by ruling R-L96 (2026-12-16):** Broadcom AV02-3593EN allows wall +
   nut + washer ≤ 5.1 mm, so three C&K 472706201 (no washer, ≤ 0.8 N·m, torque stripe) fit any
   wall ≤ 2.81 mm. The kit is bought only if M4 measures above that; no spot-face.
-- **The HFBR parts' assembly notes** (AV02-0176EN p.6, review M-8) are on the PCBWay lines: keep
-  the protective plug on while soldering; no acetone, MEK or halogenated cleaners.
+- **The HFBR parts' assembly notes** (AV02-0176EN p.6, review M-8): keep the protective plug on while
+  soldering; no acetone, MEK or halogenated cleaners. *(Until Step 9o Part B's fix round 1, m-1, they were in
+  the lab's BOM only, not on the PCBWay lines this said; they are now in the PCBWay upload's Description of
+  both port lines, after "ASSEMBLY:", `PCBWAY_ASSEMBLY` in `gen_juicer_bom.py`.)* **The ports' seating
+  instruction is not sent:** it waits on the owner's choice (design-review BL-43). Once chosen, it goes on the
+  same two lines and in the order's assembly remarks.
 - **Broadcom's ST port plug, HFBR-4120Z** (500 a pack), would be the natural dust cap. DigiKey lists
   it at an MOQ of 12 500 with none in stock (516-2595-ND, 2026-12-14).
 - **The caps are chosen (fix round 1, review I-1),** above. No maker publishes an 820 nm opacity
@@ -678,6 +682,8 @@ what one build buys (a pack where sold by the pack). Readings: `part-selection.m
   (its four Ø4.5 × 8 holes are in the internal M5 corner posts, Gainta HQ011), so four Ø4.5 holes are drilled through
   the floor where the booth's shelf wants them, clear of the plate's posts and the pump.
 - **No shims are bought.** A port that stands off the wall takes a ≤ 0.30 mm shim only at a wall ≤ 2.50 mm
-  (floorplan.md §2.2); whether shims are needed waits on the seating jig and M4, M7 and M11.
+  (floorplan.md §2.2); whether shims are needed waits on the owner's seating choice (BL-43) and M4, M7 and M11.
+- **M12's scrap test hole** (fix round 1, I-1; design-review BL-44) uses an offcut of 2.5 mm aluminium and
+  either HFBR-1414TZ already bought, before any cut in the box: no new part.
 - **Priced today: €640.47 plus the extra SN74HC74DR**: R-L96's €629.79 + the standoffs €4.16 + the M4 pack €6.52
   (**+€10.68**). For the owner to accept (design-review, "Changes since sign-off, Step 9o Part B").
