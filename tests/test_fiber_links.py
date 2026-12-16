@@ -453,8 +453,10 @@ def test_ready_can_show_during_a_stalled_start():
 
 
 def test_the_resync_rule_clears_the_stalled_start():
-    """Queue empty = lit > 200 ms: 4.2 ms over the stalled bound after a reader's 1 ms."""
-    assert F.resync_margin() > 4e-3
+    """Queue empty = lit > 350 ms: 29.3 ms over the longest lit run with a dose owed (the re-arm
+    with doses held, 319.7 ms) after a reader's 1 ms."""
+    assert F.resync_margin() == pytest.approx(29.3e-3, abs=0.1e-3)
+    assert F.RESYNC_LIT - F.longest_lit_gap_stalled() - F.READER_RESOLUTION > 4e-3
 
 
 def test_a_resync_at_the_ready_threshold_would_fire_during_a_stall():
@@ -463,7 +465,8 @@ def test_a_resync_at_the_ready_threshold_would_fire_during_a_stall():
 
 
 # ---------------------------------- when the resync timer starts (fix round 3; re-review 2, I-8)
-# Queue empty = lit > 200 ms since the LATER of the last dark and the last request sent.
+# Queue empty = lit > RESYNC_LIT (350 ms since fix round 5) since the LATER of the last dark and
+# the last request sent.
 
 def test_a_request_into_an_idle_box_goes_dark_inside_the_bound():
     """From the request: the filter (<= 0.238 ms), the edge path (<= 0.1 ms assumed), then 1 + 1
@@ -474,9 +477,11 @@ def test_a_request_into_an_idle_box_goes_dark_inside_the_bound():
 
 def test_200_ms_still_holds_counted_from_the_later_event():
     """The longest lit interval with a dose owed, counted from the later of the last dark and the
-    last request, is the queued-dose stall (194.8 ms): 200 ms keeps its 4.2 ms after a reader."""
-    assert F.longest_lit_with_a_dose_owed() == pytest.approx(F.longest_lit_gap_stalled())
-    assert F.RESYNC_LIT - F.longest_lit_with_a_dose_owed() - F.READER_RESOLUTION > 4e-3
+    last request, is the re-arm with doses held (319.7 ms) since fix round 5; the queued-dose stall
+    (194.8 ms) was the largest at fix round 3."""
+    assert F.longest_lit_with_a_dose_owed() == pytest.approx(F.longest_lit_after_rearm_held())
+    assert F.longest_lit_gap_stalled() < F.longest_lit_with_a_dose_owed()
+    assert F.RESYNC_LIT - F.longest_lit_with_a_dose_owed() - F.READER_RESOLUTION > 29e-3
 
 
 @pytest.mark.parametrize("stalled", [False, True])
@@ -488,17 +493,49 @@ def test_the_rule_never_fires_while_a_request_is_owed(stalled):
 
 
 def test_a_last_dark_timer_writes_off_a_stalled_start():
-    """NEGATIVE CONTROL (the reviewer's case 2): a request 150 ms into an idle box whose rotor
-    stalls. Counted from the last dark only, the 200 ms timer fires ~94 ms before the dose's dark."""
-    assert F.resync_fires_while_owed(150e-3, stalled=True, timer="dark")
-    assert not F.resync_fires_while_owed(150e-3, stalled=True, timer="later")
+    """NEGATIVE CONTROL (the reviewer's case 2, moved to 350 ms): a request 250 ms into an idle box
+    whose rotor stalls. Counted from the last dark only, the timer fires ~44 ms before the dark."""
+    assert F.resync_fires_while_owed(250e-3, stalled=True, timer="dark")
+    assert not F.resync_fires_while_owed(250e-3, stalled=True, timer="later")
 
 
-def test_a_last_dark_timer_writes_off_a_healthy_request_at_198_ms():
-    """NEGATIVE CONTROL (the reviewer's case 1): a healthy request at 198 ms. The line stays lit
-    3.3 ms more, so a last-dark timer crosses 200 ms before the dark; the rule's does not."""
-    assert F.resync_fires_while_owed(198e-3, stalled=False, timer="dark")
-    assert not F.resync_fires_while_owed(198e-3, stalled=False, timer="later")
+def test_a_last_dark_timer_writes_off_a_healthy_request_at_348_ms():
+    """NEGATIVE CONTROL (the reviewer's case 1, moved to 350 ms): a healthy request at 348 ms. The
+    line stays lit 3.3 ms more, so a last-dark timer crosses 350 ms before the dark; the rule's
+    does not."""
+    assert F.resync_fires_while_owed(348e-3, stalled=False, timer="dark")
+    assert not F.resync_fires_while_owed(348e-3, stalled=False, timer="later")
+
+
+# ---------------------- the re-arm with doses held (fix round 5; the peer-fix review, I-9)
+
+def test_the_rearm_with_doses_held_is_lit_243_7_to_319_7_ms():
+    """The lit run starts at the frame's terminator, not at ARM: 100 ms (176 ms stretched by a
+    stalled tick) + 143.7 ms to a stalled first dose's forced rise."""
+    assert F.longest_lit_after_rearm_held(stretched=False) == pytest.approx(243.7e-3, abs=0.1e-3)
+    assert F.longest_lit_after_rearm_held() == pytest.approx(319.7e-3, abs=0.1e-3)
+
+
+def _rearm_with_three_held():
+    """A disarm from 1.0 s to 3.0 s with three requests sent in its first half-second; a
+    terminator stretched to 176 ms; the first held dose stalls, forced dark 143.7 ms after ARM."""
+    dark_at = 3.0 + F.longest_lit_after_rearm_held()
+    return [(1.0, 3.0), (dark_at, dark_at + 2.0)], [1.1, 1.2, 1.3], dark_at
+
+
+def test_350_ms_writes_nothing_off_before_the_held_dose_goes_dark():
+    dark, wanted, dark_at = _rearm_with_three_held()
+    r = F.run_reader(dark, wanted, end=6.0)
+    assert r["sent"] == wanted
+    assert not [e for e in r["log"] if e[1] < dark_at], r["log"]
+
+
+def test_200_ms_writes_off_a_held_stalled_rearm():
+    """NEGATIVE CONTROL: fix round 4's 200 ms resyncs inside the stretched terminator's lit run and
+    writes off three doses still held, with no stop."""
+    dark, wanted, dark_at = _rearm_with_three_held()
+    r = F.run_reader(dark, wanted, end=6.0, resync_lit=0.2)
+    assert ("unwitnessed", 3.2, 3) in r["log"] and 3.2 < dark_at
 
 
 # ------------------------------ the counting rule (fix round 4; wl-touchtrain's review, I-1)
@@ -562,13 +599,13 @@ def test_a_healthy_box_never_stops_the_reader():
     wanted = [1 + 0.01 * k for k in range(15)] + [8.0, 8.4, 9.0]
     r = F.run_reader(healthy(wanted), wanted, end=12.0)
     assert r["stopped"] is None and r["count"] == 0 and len(r["sent"]) == 18
-    assert not [e for e in r["log"] if e[0] in ("lost", "anomaly")]
+    assert not [e for e in r["log"] if e[0] in ("unwitnessed", "anomaly")]
 
 
-@pytest.mark.parametrize("pace", [0.006, 0.05, 0.199, 0.201, 1.0, 5.0])
+@pytest.mark.parametrize("pace", [0.006, 0.05, 0.199, 0.349, 0.351, 1.0, 5.0])
 def test_a_stuck_lit_witness_stops_the_reader_within_n_requests(pace):
     """Q201 stuck on: always lit, no dose ever witnessed. The reader stops after at most 15
-    requests, and after the first if its requests are more than 200 ms apart."""
+    requests, and after the first if its requests are more than RESYNC_LIT (350 ms) apart."""
     wanted = [1 + pace * k for k in range(1000)]
     r = F.run_reader([], wanted, end=wanted[-1] + 1)
     assert r["stopped"] is not None and len(r["sent"]) <= N
@@ -591,8 +628,9 @@ def test_a_witness_that_sticks_lit_as_a_fault_ends_still_stops_within_n(owed, pa
 
 
 def test_the_lowest_count_clause_is_what_holds_n():
-    """NEGATIVE CONTROL: a fault leaves 5 held; they are delivered and witnessed; then Q201 sticks
-    on. With the allowance left at the fault's 5 (never lowered), a reader sending 5, pausing and
+    """NEGATIVE CONTROL: a disarm (which holds the queue; a dose fault does not, C-1) leaves 5
+    held; they are delivered and witnessed at the re-arm; then Q201 sticks on. With the allowance
+    left at the disarm's 5 (never lowered), a reader sending 5, pausing and
     sending again gets 20 unwitnessed requests through; with the rule it stops at 5."""
     held = [0.5 + 0.01 * k for k in range(5)]
     frame, armed = frame_dark(5.0)
@@ -616,12 +654,13 @@ def test_fix_round_3s_rule_never_stops_a_stuck_lit_witness():
 
 def _stall_then_prime(onset):
     """Three requests; the first dose's fall is blocked (a stall at its start, onset 144 ms, or GL
-    refusing a dose in step, onset 3.3 ms), so it faults and the queue holds. PRIME at 3 s; the
-    box re-announces and re-arms, and the two held doses run at once."""
+    refusing a dose in step, onset 3.3 ms), so it faults. The queue does NOT hold (C-1): the other
+    two start too, stepped into the jam or delivered unwitnessed, with the line dark until PRIME at
+    3 s; the box re-announces and re-arms with nothing held. All three are unwitnessed."""
     wanted = [1.0, 1.2, 1.3]
     frame, armed = frame_dark(3.0)
-    dark = merge([(1.0 + onset, 3.0)], frame, healthy([armed] * 2, free_from=armed))
-    return dark, wanted, 1
+    dark = merge([(1.0 + onset, 3.0)], frame)
+    return dark, wanted, 3
 
 
 def _disarm_mid_dose():
@@ -633,12 +672,13 @@ def _disarm_mid_dose():
 
 
 def _power_loss():
-    """Two queued, the box loses power at 1.1 s; a request while it is off and one inside POR are
-    lost too. Power-up is disarmed; its first frame replays after its terminator (F-R14)."""
-    wanted = [1.0, 1.01, 2.0, 3.03]
+    """Two queued, the box loses power at 1.1 s; a request while it is off is lost too (rule 3
+    lets it out because the line has been dark under T_fault). Power-up is disarmed; its first
+    frame replays after its terminator (F-R14)."""
+    wanted = [1.0, 1.01, 1.3]
     frame, armed = frame_dark(3.1, replay=True)
     dark = merge([(1.0 + ONSET, 3.1)], frame)
-    return dark, wanted, 4
+    return dark, wanted, 3
 
 
 def _bridged_onto_a_gate_closure():
@@ -661,7 +701,7 @@ def _record_starts_in_the_power_up():
 def _a_frame_with_nothing_lost():
     """A disarm and re-arm with a request held through it: delivered, nothing lost."""
     frame, armed = frame_dark(1.0)
-    return merge(frame, healthy([armed], free_from=armed)), [1.5], 0
+    return merge(frame, healthy([armed], free_from=armed)), [1.3], 0
 
 
 EXPLAINED = {
@@ -682,7 +722,7 @@ def test_every_legitimate_explanation_resyncs_without_a_stop(case):
     r = F.run_reader(dark, wanted, end=dark[-1][1] + 2,
                      record_starts_dark=case == "record starts dark")
     assert r["stopped"] is None and r["count"] == 0 and r["sent"] == wanted, r["log"]
-    written_off = sum(e[2] for e in r["log"] if e[0] == "lost")
+    written_off = sum(e[2] for e in r["log"] if e[0] == "unwitnessed")
     assert written_off == lost, r["log"]
 
 
@@ -701,6 +741,22 @@ def test_a_silent_drop_stops_the_reader():
     wanted = [1.0, 1.01]
     r = F.run_reader(healthy(wanted[:1]), wanted, end=5)
     assert r["stopped"] is not None and r["log"][-1] == ("anomaly", r["stopped"], 1)
+
+
+def test_rule_3_refuses_while_the_witness_has_been_dark_for_t_fault():
+    """C-1: after a dose fault the box goes on starting doses with the line dark. A reader that sees
+    the witness sends nothing once it has been dark T_fault or longer."""
+    wanted = [1.0] + [1.6 + 0.4 * k for k in range(40)]
+    r = F.run_reader([(1.0 + ONSET, 30.0)], wanted, end=31)
+    assert r["sent"] == [1.0]
+
+
+def test_without_the_dark_stop_a_reader_sends_into_a_fault():
+    """NEGATIVE CONTROL: without rule 3's dark clause it sends until 15 are outstanding, every one
+    commanded into the jam or delivered unwitnessed."""
+    wanted = [1.0] + [1.6 + 0.4 * k for k in range(40)]
+    r = F.run_reader([(1.0 + ONSET, 30.0)], wanted, end=31, dark_stop=False)
+    assert len(r["sent"]) == N
 
 
 def test_a_short_dark_explains_nothing():
@@ -754,9 +810,10 @@ def _record(after):
 
 def _armed_by_the_witness(tr, term, end):
     """The witness route: the box armed at the end of this frame if the lit run that starts at its
-    terminator lasts more than RESYNC_LIT, or the next dark decodes as a Dose."""
+    terminator lasts more than ARM_LIT (200 ms, its own threshold), or the next dark decodes as a
+    Dose."""
     nxt = next((x.t_ms for x in tr if x.t_ms > term and x.level == 1), end)
-    if (nxt - term) / 1e3 > F.RESYNC_LIT:
+    if (nxt - term) / 1e3 > F.ARM_LIT:
         return True
     return any(isinstance(e, Dose) and e.onset_ms == nxt for e in decode(tr, CFG, end))
 
@@ -782,7 +839,7 @@ def test_the_witness_route_tells_an_arm_from_none():
     assert _armed_by_the_witness(*_record(ARMED_IDLE))
     assert _armed_by_the_witness(*_record(ARMED_INTO_A_QUEUE))
     assert not _armed_by_the_witness(*_record(NOT_ARMED))
-    assert F.disarmed_lit_max() < F.RESYNC_LIT
+    assert F.disarmed_lit_max() < F.ARM_LIT
 
 
 def test_the_first_lit_edge_after_the_announcement_is_no_arm():

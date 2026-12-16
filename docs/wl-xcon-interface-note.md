@@ -6,6 +6,11 @@
 > both ends must fit is `docs/fiber-interface-draft.md`.
 >
 > **Changelog.**
+> - 2026-12-16, Step 9o Part A fix round 5 (the peer-fix review; ruling R-L99): §7's arm time
+>   can be late by up to about 76 ms (m-c); its 200 ms is the witness route's own threshold, not
+>   the draft's resync (now 350 ms). A dose fault leaves `armed=1` and does not hold the queue:
+>   the chair rig's pacing is corrected in the draft's §6, with a proposed hardware stall hold that
+>   would make a stall read `armed=0` with `gate`.
 > - 2026-12-16, Step 9o Part A fix round 4 (wl-xcon's review of the draft at `1274040`):
 >   - "Where the witness is recorded, today" describes the fiber path; rev B's copper `J5B` path is
 >     marked superseded (F2);
@@ -327,11 +332,13 @@ the cancelled attempt's dark and the held dose's dark both start within a few mi
 terminator's end.
 
 **What the witness record does show, on the lab clock.** The box armed at the end of a frame if
-**the lit run that starts at its terminator lasts more than 200 ms, or the next dark is a counted
+**the lit run that starts at its terminator lasts more than 200 ms (this route's own threshold, not
+the draft's 350 ms resync), or the next dark is a counted
 dose.** Nothing lit lasts more than about 176 ms while the box is disarmed: the 100 ms terminator,
 or an abandoned attempt's 100 ms LOW, stretched by a stalled tick of at most about 66–76 ms before
 the watchdog resets the core and the line goes dark (parent spec §2.2.1). The arm is then the
-terminator's start + 100 ms, late by the supervisor's tick (normally about 1 ms). Read that way,
+terminator's start + 100 ms, late by the supervisor's tick: normally about 1 ms, but up to
+about 76 ms when a stalled tick stretches the terminator short of an IWDG reset. Read that way,
 the announcement and the arm are on one record and one clock, and **the arm is attributed to the
 frame whose terminator it follows**: no ±250 ms, no 149.5 ms, no window. An unreadable frame
 leaves its arm unannounced, as above. **What it cannot see:** an arm into a queue whose first dose
