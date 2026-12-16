@@ -487,6 +487,20 @@ def test_the_rule_never_fires_while_a_request_is_owed(stalled):
     assert not fired, fired[:5]
 
 
+@pytest.mark.parametrize("stalled, bound", [(False, 54.1e-3), (True, 194.8e-3)])
+def test_a_request_inside_the_inhibit_waits_for_it(stalled, bound):
+    """Re-review 3, r3-1: a request 10 ms after the last dark cannot start its dose until the
+    re-trigger inhibit ends (<= 51.1 ms), so the line goes dark at the queued-dose bound from the
+    last dark -- not 10 ms + the request's own bound, which the board cannot produce. After the
+    inhibit, the request's own bound governs again."""
+    assert F.dark_after_request(10e-3, stalled) == pytest.approx(bound, abs=0.1e-3)
+    assert F.dark_after_request(10e-3, stalled) > 10e-3 + F.longest_lit_after_request(stalled)
+    late = 300e-3
+    assert F.dark_after_request(late, stalled) == late + F.longest_lit_after_request(stalled)
+    # the sweep's first 51 ms now model it, and the rule still never fires while a dose is owed
+    assert not any(F.resync_fires_while_owed(k / 10 * 1e-3, stalled) for k in range(0, 520))
+
+
 def test_a_last_dark_timer_writes_off_a_stalled_start():
     """NEGATIVE CONTROL (the reviewer's case 2): a request 150 ms into an idle box whose rotor
     stalls. Counted from the last dark only, the 200 ms timer fires ~94 ms before the dose's dark."""

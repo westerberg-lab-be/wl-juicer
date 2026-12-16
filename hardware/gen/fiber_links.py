@@ -341,12 +341,26 @@ def longest_lit_with_a_dose_owed() -> float:
     return max(longest_lit_gap_stalled(), longest_lit_after_request(stalled=True))
 
 
+def dark_after_inhibit(stalled: bool) -> float:
+    """The latest the line goes dark, from the last dark, for a request sent inside the inhibit:
+    the queued-dose bound, in step (54.1 ms) or stalled (194.8 ms)."""
+    return longest_lit_gap_stalled() if stalled else longest_lit_gap_in_step()
+
+
+def dark_after_request(request_at: float, stalled: bool) -> float:
+    """When the line goes dark for one request into an idle box lit since t = 0 (r3-1)."""
+    return max(request_at + longest_lit_after_request(stalled), dark_after_inhibit(stalled))
+
+
 def resync_fires_while_owed(request_at: float, stalled: bool, timer: str = "later") -> bool:
     """An idle, lit box (the last dark ended at t = 0, nothing queued); a peer sends one request at
     t = request_at. Does a RESYNC_LIT timer fire before the line goes dark for that dose?
     timer="later": counted from the later of the last dark and the last request (the rule).
-    timer="dark": counted from the last dark only (fix round 2's wording; the negative control)."""
-    dark_at = request_at + longest_lit_after_request(stalled)
+    timer="dark": counted from the last dark only (fix round 2's wording; the negative control).
+    Step 9o Part B (re-review 3, r3-1): a request inside the re-trigger inhibit (the first 51.1 ms
+    after the last dark) waits for it to end, so its dark comes no earlier than the inhibit's own
+    bound from the last dark -- in step or stalled, as the request's dose is."""
+    dark_at = dark_after_request(request_at, stalled)
     start = max(0.0, request_at) if timer == "later" else 0.0
     return start + RESYNC_LIT < dark_at and request_at < start + RESYNC_LIT
 

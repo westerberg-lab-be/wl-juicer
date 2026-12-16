@@ -326,9 +326,8 @@ PLACEHOLDER_ALLOWED = {
     "NP-F L-series 2S pack, port-less (any qualified vendor)",   # by design (spec §7.3)
     "Barb union, 316 stainless, for 1.6 mm ID tube",              # design-review BL-15
     "Grounded wall union for the juice line",                     # spec §8.1, awaits the passthrough
-    # Step 9o Part A: chosen with Part B or by the owner (docs/fiber-interface-draft.md)
+    # Step 9o Part A: chosen by the owner with the site's run (docs/fiber-interface-draft.md)
     "Fiber cable, ST to ST, 50/125 um multimode (OM2, OM3 or OM4), simplex or one duplex + one simplex",
-    "Insulated mount for the box at the passthrough: nylon standoffs or a plastic bracket",
 }
 
 

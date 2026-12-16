@@ -1,6 +1,6 @@
 ISO-10303-21;
 HEADER;
-FILE_DESCRIPTION(('wl-juicer chassis plate and pump bracket; enclosure.json sha256 f149866d0049b6d0c1cab7fb239e63f70db9f97afadd34b7262419add9db8508'),'2;1');
+FILE_DESCRIPTION(('wl-juicer chassis plate and pump bracket; enclosure.json sha256 6b023e8efbc48b0f6f50bf89bc9b6e68f315915be0d8314a97618bd270daebf6'),'2;1');
 FILE_NAME('plate.step','2026-12-13T00:00:00',('Author'),(
     'Open CASCADE'),'Open CASCADE STEP processor 7.9','build123d',
   'Unknown');

@@ -26,6 +26,12 @@
   (condition "A.Type == 'Pad' && B.Type == 'Pad' && A.memberOfFootprint('D202') && B.memberOfFootprint('D202')")
   (constraint clearance (min 0.15mm)))
 
+# H5 is CHASSIS's one conductor to the box (Step 9o Part B, BL-39). Inside its rule area only CHASSIS
+# may have a track; the area itself forbids any via and any pour on every layer.
+(rule "H5 bond area: CHASSIS tracks only (BL-39)"
+  (condition "A.Type == 'Track' && A.intersectsArea('H5 bond: CHASSIS only (BL-39)') && A.NetName != 'CHASSIS'")
+  (constraint disallow track))
+
 # Q12 is bolted inside HS1 and Q19 inside HS2 (review 1, C-1): these two pairs, and no other, may
 # share a courtyard.
 (rule "Q12 sits in HS1's pocket"

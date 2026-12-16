@@ -461,7 +461,7 @@ meet by 0.06 mm (N-11). And the board's tilted entry, about 20°, sweeps the fee
   above and 1.73 below. The pan heads are tightened lightly, about 0.3–0.4 N·m [A].
 - **Counts.** 141 lines, 97 assembled lines, 361 parts fitted by PCBWay: unchanged.
 
-### Changes since sign-off, Step 9o Part A (2026-12-14): the links go to fiber, **for the owner to accept**
+### Changes since sign-off, Step 9o Part A (2026-12-14): the links go to fiber, **accepted by the owner on 2026-12-16 (€732.20; €629.79 after R-L96)**
 
 The owner's five decisions of 2026-12-14 are in the section after this one.
 

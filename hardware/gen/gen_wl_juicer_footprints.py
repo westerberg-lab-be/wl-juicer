@@ -790,6 +790,41 @@ def build_mounting_slot() -> str:
 
 
 # ---------------------------------------------------------------------------
+# 6b. MountingHole_3.7x4.9mm_SlotY_PlatedBond -- H5, CHASSIS's one conductor to the box
+#     (Step 9o Part B; design-review BL-39)
+# ---------------------------------------------------------------------------
+# The same 3.7 x 4.9 slot, PLATED, with one pad ("1", the CHASSIS net) whose bare copper -- no
+# solder mask on either side -- is an oval BOND_PAD_W x BOND_PAD_H: on F.Cu it covers the 7.0 mm
+# washer swept +-0.6 along the slot, with 0.05 round it; on B.Cu the same oval covers the
+# Keystone 24431 standoff's face (5 mm hex, 5.77 across its corners). So the conductor is the
+# plating and the two clamped faces: R13/C22 -> track -> pad -> washer and screw on top, standoff
+# face below -> standoff -> plate -> the plate's screws -> the box's posts. The courtyard is the pad
+# and 0.1: at H5 the board's R3 corner leaves no more (the plain slot's head courtyard is 3.75 x 4.35).
+BOND_PAD_W = 2 * SLOT_HEAD_R + 0.1                 # 7.1
+BOND_PAD_H = 2 * (SLOT_HEAD_R + SLOT_FLOAT) + 0.1  # 8.3
+
+
+def build_bond_slot() -> str:
+    modname = "MountingHole_3.7x4.9mm_SlotY_PlatedBond"
+    cx, cy = BOND_PAD_W / 2 + 0.1, BOND_PAD_H / 2 + 0.1
+    els = [
+        (f'\t(pad "1" thru_hole oval\n\t\t(at 0 0)\n\t\t(size {_fmt(BOND_PAD_W)} {_fmt(BOND_PAD_H)})\n'
+         f'\t\t(drill oval {_fmt(SLOT_W)} {_fmt(SLOT_H)})\n\t\t(layers "*.Cu" "*.Mask")\n'
+         f'\t\t(remove_unused_layers no)\n\t)'),
+        fp_rect(-cx, -cy, cx, cy, "F.CrtYd", 0.05),
+    ]
+    for s in (-1, 1):
+        els.append(f"\t(fp_circle\n\t\t(center 0 {_fmt(s * SLOT_FLOAT)})\n\t\t(end {_fmt(SLOT_HEAD_R)} "
+                   f"{_fmt(s * SLOT_FLOAT)})\n\t\t(stroke (width 0.1) (type solid))\n\t\t(fill no)\n"
+                   f'\t\t(layer "Cmts.User")\n\t)')
+    els += [fp_text_ref(0, -cy - 0.8), fp_text_val(0, cy + 0.8, modname)]
+    return assemble(modname, "Plated mounting slot 3.7 x 4.9 mm for M3, +-0.6 mm float in y, bare oval "
+                    f"pad {BOND_PAD_W} x {BOND_PAD_H} both sides: the CHASSIS bond through washer, "
+                    "standoff and plate (wl-juicer, Step 9o Part B, BL-39)", "mountinghole slot plated bond",
+                    els, attr="exclude_from_pos_files exclude_from_bom")
+
+
+# ---------------------------------------------------------------------------
 # 7. Broadcom_HFBR-x41xTZ_ST_Threaded -- the fiber transmitters and receiver (Step 9o Part A)
 # ---------------------------------------------------------------------------
 # Broadcom AV02-0176EN (June 23, 2025), p.10, "Mechanical Dimensions - Threaded ST Port
@@ -903,6 +938,7 @@ def main() -> None:
         ("MSOP-8_3x3mm_P0.65mm_ADI-MS8.kicad_mod", build_msop8_ms8(), 8),
         (f"{BNC_FOOTPRINT.split(':')[1]}.kicad_mod", build_bnc_vbm511(), 5),
         ("MountingHole_3.7x4.9mm_SlotY.kicad_mod", build_mounting_slot(), 0),
+        ("MountingHole_3.7x4.9mm_SlotY_PlatedBond.kicad_mod", build_bond_slot(), 1),
         (f"{HFBR_FP}.kicad_mod", build_hfbr_st(), 8),
     ]
     for filename, text, n_pads in parts:

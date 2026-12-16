@@ -244,11 +244,12 @@ P = {
                  "U204, the reward receiver, threaded ST (Step 9o; AV02-0176EN). Farnell 1247650. "
                  "Ships without the nut: see the C&K 472706201 line. ASSEMBLY: keep Broadcom's protective port plug "
                  "on while soldering; no acetone, MEK or halogenated cleaners (AV02-0176EN, Handling "
-                 "and Design Information)"),
+                 "and Design Information). SEATING (Step 9o Part B; floorplan.md Sec.2.2): U204, U206 and U207 are soldered with their three front faces held against one straight bar laid along the panel edge (faces on one line to +-0.05), or a port can stand off the wall by more than a shim can take"),
     "HFBR1414": ("Broadcom", "HFBR-1414TZ", DK, "516-2039-ND",
                  "U206 witness and U207 status transmitters, threaded ST (Step 9o; AV02-0176EN). "
                  "Farnell 1247627. ASSEMBLY: keep Broadcom's protective port plug on while soldering; "
-                 "no acetone, MEK or halogenated cleaners (AV02-0176EN, Handling and Design Information)"),
+                 "no acetone, MEK or halogenated cleaners (AV02-0176EN, Handling and Design Information). "
+                 "SEATING (Step 9o Part B; floorplan.md Sec.2.2): U204, U206 and U207 are soldered with their three front faces held against one straight bar laid along the panel edge (faces on one line to +-0.05), or a port can stand off the wall by more than a shim can take"),
     "R43_1W": ("YAGEO", "RC2512FK-0743RL", DK, "13-RC2512FK-0743RLCT-ND",
                "R213/R215, 1 % 1 W 2512: the fiber LEDs' 61-87 mA (Step 9o)"),
     "R2K2": ("Panasonic", "ERJ-3EKF2201V", DK, "P2.20KHCT-ND", "R19, the reward receiver's pull-up, 1 %"),
@@ -400,8 +401,9 @@ NOT_ON_SCHEMATIC = [
      "472706201", DK, "CKN1828-ND",
      "U204, U206, U207 through the wall, NO WASHER (ruling R-L96). Broadcom AV02-3593EN p.2: wall + "
      "nut + washer <= 5.1 mm, so this 2.29 mm nut fits a wall <= 2.81 mm (M4's pass). Tighten to "
-     "<= 0.8 N.m and mark a torque stripe across nut and wall; no thread retainer (none sourced as "
-     "safe on the port's plastic). If M4 measures > 2.81 mm, buy Broadcom's HFBR-4411Z kit instead "
+     "<= 0.8 N.m and mark a torque stripe across nut and wall, inspected at every maintenance (spec §12). "
+     "No thread retainer and no adhesive near the optics (ruling R-L97): LOCTITE 425 exists, and is not "
+     "used here. If M4 measures > 2.81 mm, buy Broadcom's HFBR-4411Z kit instead "
      "(Farnell 2401094, EUR 104.66). EUR 0.75 each, 2195 in stock (DigiKey BE, 2026-12-16). Fitted "
      "by the lab at final assembly"),
     (1, "Dust cap for the REWARD port (U204), opaque metal, with lanyard", "Mechanical", "L-com",
@@ -411,7 +413,9 @@ NOT_ON_SCHEMATIC = [
      "brass (DigiKey's product data): no maker publishes an 820 nm opacity for any ST cap; a solid "
      "metal cap is opaque by its material. Broadcom's shipped port plug is not a cap (AV02-0176EN: "
      "'not meant to remain on the part'). Spec Sec.12's ambient-light row tests it. EUR 51.84, 5 in "
-     "stock; fit checked on receipt"),
+     "stock; fit checked on receipt. Its lanyard's 3.7 mm eyelet takes an M3 x 4 pan head and washer "
+     "(those lines) tapped M3 into the panel wall 14.0 above U204's axis, never under the port's nut "
+     "(floorplan.md Sec.2)"),
     (2, "Dust cap for the witness and status ports (U206, U207), black PVC", "Mechanical",
      "Essentra Components", "EFA02-43-002", DK, "EFA02-43-002-ND",
      "dust only: these ports are transmitters, so light into them reaches no receiver. EUR 2.72, 284 "
@@ -421,11 +425,21 @@ NOT_ON_SCHEMATIC = [
      "one per link, juicer to the kiosk or wl-sync; length and route are the site's "
      "(docs/fiber-interface-draft.md: <= 100 m with <= 2 inline matings). 62.5 um and 200 um PCS are "
      "not to be used"),
-    (1, "Insulated mount for the box at the passthrough: nylon standoffs or a plastic bracket", "Mechanical",
-     "not chosen", "no MPN yet", "with the booth passthrough", "no part number yet",
-     "REQUIRED (owner, 2026-12-14): it keeps the enclosure off any earth but the booth's, which it "
-     "reaches only through the juice union and the fluid column. Install check (spec §12): juice "
-     "line dry or the box's union disconnected, no animal present"),
+    # Step 9o Part B: the insulated mount (owner, 2026-12-14), chosen. The HQ011's base has no outside
+    # mounting feature, so four holes are drilled through its floor (positions: the owner's, with the
+    # booth's shelf; floorplan.md Sec.1.2).
+    (4, "Hex standoff, M4, 20 mm, female-female, nylon 6/6 (UL94V-2), 6.0 mm hex", "Mechanical", "Keystone",
+     "25534", DK, "36-25534-ND",
+     "THE INSULATED MOUNT (owner, 2026-12-14): the box on four nylon standoffs on the booth's shelf, so it "
+     "reaches no earth but the booth's through the juice union and the fluid column. Keystone catalogue "
+     "K75 p.87: nylon 6/6, UL94V-2; tapped from both ends. An M4 x 10 from each end leaves about 6 mm of "
+     "nylon between the tips (3 mm floor [A]). Install check (spec §12): box to booth > 1 MOhm, juice "
+     "line dry or the box's union disconnected, no animal present. EUR 1.04 each, 1615 in stock "
+     "(DigiKey BE, 2026-12-16); Farnell lists no nylon M4 standoff of this length"),
+    (8, "Screw M4 x 10, pan head, Pozi, A2 stainless (ISO 7045)", "Mechanical", "TR Fastenings",
+     "M410 PRA2MCS100-", "Farnell", "1420039",
+     "four down through the box's floor into the standoffs, four up through the booth's shelf (<= 3 mm "
+     "thick; a thicker shelf takes a longer screw); pack of 100, EUR 6.52 the pack"),
     (1, "Grounded wall union for the juice line", "Mechanical", "not chosen", "no MPN yet",
      "with the booth passthrough", "no part number yet",
      "MOUNTING ITEM: stainless, where the juice line enters the booth, bonded to the booth. Required "
@@ -456,14 +470,14 @@ NOT_ON_SCHEMATIC = [
      "up through the plate's 5.7 mm countersink into each standoff, 2.1 mm of thread (1.73 at least); "
      "any maker's DIN 965 or ISO 7046-1 M3 x 4 in A2 (fix round 6, N-11; Farnell lists TR Fastenings' "
      "M3 x 5 and longer only, 2026-12-13)"),
-    (6, "Screw M3 x 4, pan head, Pozi, A2 stainless (ISO 7045)", "Mechanical", "TR Fastenings",
+    (7, "Screw M3 x 4, pan head, Pozi, A2 stainless (ISO 7045)", "Mechanical", "TR Fastenings",
      "TR00009645-000", "Farnell", "4156489",
-     "the board onto the standoffs, through the slots and washer, 1.9 mm of thread; pack of 100, "
-     "EUR 10.29 the pack"),
-    (6, "Washer M3, form A, 7.0 mm, A2 stainless (ISO 7089)", "Mechanical", "Duratool",
+     "the board onto the standoffs, through the slots and washer, 1.9 mm of thread (6); the reward cap's "
+     "lanyard eyelet into the panel wall's M3 tapping (1, Step 9o Part B); pack of 100, EUR 10.29 the pack"),
+    (7, "Washer M3, form A, 7.0 mm, A2 stainless (ISO 7089)", "Mechanical", "Duratool",
      "M3 STAINLESS FORM A", "Farnell", "1377551",
-     "under each board screw: its 7.0 mm is the keep-out the board clears (floorplan.md Sec.1); "
-     "pack of 100, EUR 2.17 the pack"),
+     "under each board screw: its 7.0 mm is the keep-out the board clears (floorplan.md Sec.1); at H5 it "
+     "is the CHASSIS bond's top contact (BL-39); one under the lanyard screw; pack of 100, EUR 2.17 the pack"),
     (7, "Screw M3.5 x 8, pan head, thread-forming for metal, zinc-plated steel", "Mechanical",
      "TR Fastenings", "3.58PRST30TC1D", "Farnell", "2474946",
      "the plate to seven floor posts: forms an M3.5 thread in their 3.2 x 8 mm holes ('accept M3.5 "
