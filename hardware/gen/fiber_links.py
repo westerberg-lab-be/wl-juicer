@@ -286,7 +286,7 @@ FORCED_RISE_EDGE = 97                    # a still rotor: the line is forced HIG
 READER_RESOLUTION = 1e-3                 # a reader's millisecond timestamps
 CFG_PULSE_MAX = 20.4e-3                  # configuration pulses, lit, only while disarmed
 READY_LIT = 60e-3                        # ready: lit longer than this
-RESYNC_LIT = 200e-3                      # queue empty: lit longer than this
+RESYNC_LIT = 350e-3                      # queue empty: lit longer than this (200 ms until fix round 5, I-9)
 
 
 def _steps(n: float) -> float:
@@ -314,8 +314,9 @@ def ready_margin() -> float:
 
 
 def resync_margin() -> float:
-    """RESYNC_LIT over the stalled bound, less a reader's timestamp resolution: 4.2 ms."""
-    return RESYNC_LIT - longest_lit_gap_stalled() - READER_RESOLUTION
+    """RESYNC_LIT over the longest lit run with a dose owed (the re-arm with doses held, 319.7 ms),
+    less a reader's timestamp resolution: 29.3 ms."""
+    return RESYNC_LIT - longest_lit_with_a_dose_owed() - READER_RESOLUTION
 
 
 # ------------------------------------- when the resync timer starts (fix round 3; re-review 2, I-8)
@@ -335,10 +336,23 @@ def longest_lit_after_request(stalled: bool) -> float:
     return filter_detects_within() + EDGE_PATH_ALLOWANCE + _steps(steps)
 
 
+def longest_lit_after_rearm_held(stalled: bool = True, stretched: bool = True) -> float:
+    """A re-arm with doses held (fix round 5; the peer-fix review, I-9). The lit run starts at the
+    frame's terminator, not at ARM: the terminator (100 ms, or up to 176 ms with a stalled tick
+    short of an IWDG reset), then the arm, then the first held dose's onset, at once: up to a step
+    to the first commanded edge and a step to onset in step (3.0 ms), or 96 steps to the forced
+    rise stalled (143.7 ms). 243.7 ms with a plain terminator, 319.7 ms stretched."""
+    terminator = disarmed_lit_max() if stretched else CFG_TERMINATOR
+    steps = TO_FIRST_STEP_STEPS + ((FORCED_RISE_EDGE - 1) if stalled else TO_FIRST_COUNT_STEPS)
+    return terminator + _steps(steps)
+
+
 def longest_lit_with_a_dose_owed() -> float:
     """The longest lit interval, counted from the LATER of the last dark's end and the last request,
-    while the box owes a dose: the larger of the two bounds. 194.8 ms."""
-    return max(longest_lit_gap_stalled(), longest_lit_after_request(stalled=True))
+    while the box owes a dose: the largest of the three bounds, the re-arm with doses held and a
+    stalled first dose behind a stretched terminator. 319.7 ms (194.8 ms before fix round 5)."""
+    return max(longest_lit_gap_stalled(), longest_lit_after_request(stalled=True),
+               longest_lit_after_rearm_held())
 
 
 def dark_after_inhibit(stalled: bool) -> float:
@@ -363,6 +377,183 @@ def resync_fires_while_owed(request_at: float, stalled: bool, timer: str = "late
     dark_at = dark_after_request(request_at, stalled)
     start = max(0.0, request_at) if timer == "later" else 0.0
     return start + RESYNC_LIT < dark_at and request_at < start + RESYNC_LIT
+
+
+
+# ------------------------------- the counting rule (Step 9o Part A fix round 4; touchtrain's I-1)
+# Sec.9's rule as a peer implements it, run against a witness record. The question it answers: does
+# the reader stop when the witness loses doses silently (a stuck-on Q201, a far end that reads
+# lit, a drop at the full queue), and does it never stop for a loss the witness explains?
+#
+# The explanations (draft Sec.9 rule 4): a healthy box loses or fails to count a request only
+# behind a dark interval of at least min_dose that is not counted as a dose: a fault (T_fault or
+# more: a stall, a dose GL refuses, a dose in flight when ARM falls, a disarm, PRIME, PURGE, a
+# configuration frame's 1450 ms lead or tail, the box off, POR), a bridged run (a queued dose
+# bridged onto a gate closure's dark, or two doses bridged by a late fall), or the dark the record
+# began in. A request lost to one of them was sent before that dark ended and is never witnessed,
+# so the count can never fall below it afterwards: the loss is at most the LOWEST the count has
+# been since that dark ended. A count above that at a resync is a silent loss.
+BRIDGE_LIT = 35e-3                       # a lit pulse this long or shorter never ends a dark interval
+MAX_OUTSTANDING = 15                     # the 74HC193 queue; rule 3
+
+
+def _dark_runs(dark: list[tuple[float, float]], t_fault: float, min_dose: float,
+               record_starts_dark: bool = False) -> list[tuple[float, float, str]]:
+    """The raw dark segments merged across lit pulses of BRIDGE_LIT or less, each classified as
+    Sec.3.1 and the decoder do: "dose", "explains" (not a dose, at least min_dose long: a fault, a
+    bridged run, the record's first dark if the record began in it) or "short" (a ShortHigh)."""
+    runs: list[list] = []
+    for i, (a, b) in enumerate(dark):
+        if runs and a - runs[-1][1] <= BRIDGE_LIT:
+            runs[-1][1], runs[-1][2] = b, True
+        else:
+            runs.append([a, b, False, i == 0 and record_starts_dark])
+    out = []
+    for a, b, bridged, partial in runs:
+        width = b - a
+        if not bridged and not partial and min_dose <= width < t_fault:
+            kind = "dose"
+        elif width >= min_dose or partial:
+            kind = "explains"
+        else:
+            kind = "short"
+        out.append((a, b, kind))
+    return out
+
+
+def run_reader(dark: list[tuple[float, float]], wanted: list[float], end: float,
+               rule: str = "explained", t_fault: float = 0.5, min_dose: float = 0.1526,
+               record_starts_dark: bool = False, resync_lit: float = RESYNC_LIT,
+               dark_stop: bool = True) -> dict:
+    """A peer's reader of the witness, Sec.9 rules 1-5, against a record.
+
+    dark: the witness's dark segments (start, end), time-ordered, in seconds; lit elsewhere.
+    wanted: the instants the peer wants to send a request, as the leading (lit) edge of the
+    command at its transmitter (m-1). It sends one only while the count is under 15, it has not
+    stopped, and the witness has not been dark for t_fault or longer (rule 3; dark_stop=False is
+    the negative control without that clause). A dark is measured over the run, across lit pulses
+    of BRIDGE_LIT or less, so a configuration frame's fields do not restart it.
+    resync_lit: the queue-empty threshold (RESYNC_LIT; 0.2 is fix round 4's, the I-9 control).
+    rule: "explained", this draft's rule 4; "zero", fix round 3's (zero the count at every resync:
+    the negative control that never stops); "strict" (stop at any count above zero: the negative
+    control with no explanations); "unlowered" (the explanation's allowance is the count at the
+    dark's end, never lowered: the negative control for the lowest-count clause).
+
+    Returns the requests sent, the stop instant (None if it never stopped) and the events logged:
+    ("unwitnessed", t, k) for k requests a resync wrote off as explained (delivered or not: a jam
+    steps the motor into it, a dead encoder delivers unrecorded), ("anomaly", t, k) for a stop,
+    ("unrequested", t) for a dose witnessed with nothing outstanding."""
+    runs = _dark_runs(dark, t_fault, min_dose, record_starts_dark)
+    ev: list[tuple[float, int, str, object]] = []
+    for a, b in dark:
+        ev.append((a, 0, "dark", None))
+        ev.append((b, 1, "lit", None))
+    for a, b, kind in runs:
+        ev.append((b, 2, "run", kind))
+    for t in wanted:
+        ev.append((t, 3, "want", None))
+    ev.sort(key=lambda e: (e[0], e[1]))
+    count, allowance, stopped = 0, 0, None
+    sent: list[float] = []
+    log: list[tuple] = []
+    lit, last_lit, last_sent, fired = True, -math.inf, -math.inf, False
+    dark_from = 0.0 if record_starts_dark else None
+
+    def resync(t: float) -> None:
+        nonlocal count, allowance, stopped
+        if count == 0 or rule == "zero":
+            if count:
+                log.append(("unwitnessed", t, count))
+            count, allowance = 0, 0
+        elif rule != "strict" and count <= allowance:
+            log.append(("unwitnessed", t, count))
+            count, allowance = 0, 0
+        else:
+            log.append(("anomaly", t, count))
+            stopped = t
+
+    def due(t_next: float) -> None:
+        nonlocal fired
+        start = max(last_lit, last_sent)
+        if lit and not fired and stopped is None and start + resync_lit < t_next:
+            fired = True
+            resync(start + resync_lit)
+
+    for t, _, what, kind in ev:
+        due(t)
+        if what == "dark":
+            if dark_from is None or t - last_lit > BRIDGE_LIT:
+                dark_from = t
+            lit = False
+        elif what == "lit":
+            lit, last_lit, fired = True, t, False
+        elif what == "run":
+            if kind == "dose":
+                if count:
+                    count -= 1
+                else:
+                    log.append(("unrequested", t))
+            elif kind == "explains":
+                allowance = count
+        elif (stopped is None and count < MAX_OUTSTANDING
+              and not (dark_stop and not lit and t - dark_from >= t_fault)):
+            count += 1
+            sent.append(t)
+            last_sent, fired = t, False
+        if rule != "unlowered":
+            allowance = min(allowance, count)
+    due(end)
+    return {"sent": sent, "stopped": stopped, "log": log, "count": count}
+
+
+# ------------------------------ pacing by time on the chair rig (fix round 4; wl-xcon's F1)
+# On the rig wl-xcon commands through the sync box and does not see the witness live. If it paces
+# by time, the figure it needs is the longest a healthy, armed box takes to finish one dose and be
+# ready to start the next: the box then drains at least one request per that interval, so requests
+# spaced at least that far apart never build a queue while it is armed.
+WLXCON_PACE = (0.052, 0.300)             # wl-xcon's proposal: 0.052 + 0.300 n s per dose
+
+
+def dose_cycle_max(revolutions: int) -> float:
+    """From a request's light reaching an idle box (or from the previous dose's DOSE_ACTIVE
+    falling, with doses queued) to the moment the box can start the next dose: the filter's
+    detection and the edge path; up to a step to the first commanded edge and the 200 N commanded
+    steps of the train (DOSE_ACTIVE counts commanded steps, not rotor motion, so a slow or stalled
+    rotor does not lengthen it); then the re-trigger inhibit's 34.5 steps. 349.2 ms at one
+    revolution, 1238.2 ms at four. The stalled start's 194.8 ms lit gap lies inside it: it delays
+    the witness, not DOSE_ACTIVE. A stall latches a fault, but the queue does NOT hold: the start
+    gate has no stall term, so the box goes on starting doses with the witness dark until PRIME
+    (fix round 5, C-1). No pace sees that; only the witness, or the proposed hardware hold, does."""
+    steps = TO_FIRST_STEP_STEPS + 200 * revolutions + INHIBIT_STEPS[1]
+    return filter_detects_within() + EDGE_PATH_ALLOWANCE + _steps(steps)
+
+
+def wlxcon_pace(revolutions: int) -> float:
+    return WLXCON_PACE[0] + WLXCON_PACE[1] * revolutions
+
+
+def wlxcon_pace_margin(revolutions: int) -> float:
+    """wl-xcon's per-dose spacing over dose_cycle_max: 2.8 ms at one revolution, 13.8 ms at four."""
+    return wlxcon_pace(revolutions) - dose_cycle_max(revolutions)
+
+
+# -------------------------------------- the arm on the witness record (fix round 4; wl-xcon's F5)
+# The frame ends in a 100 ms lit terminator, and the arm continues it with no seam (DOSE_PULSE
+# idles LOW): the arm itself has no edge. While disarmed, nothing else is lit for longer than that
+# terminator (or an abandoned attempt's 100 ms LOW), stretched by a stalled tick that has not yet
+# reset the core: about 66-76 ms on the box, then the IWDG resets it and the line goes dark (spec
+# Sec.2.2.1, plan Task 13).
+CFG_TERMINATOR = 100e-3
+IWDG_STALL_MAX = 76e-3
+
+
+ARM_LIT = 200e-3                         # the witness route's own threshold: armed if the lit run
+                                         # from the terminator is longer (F5; not RESYNC_LIT)
+
+
+def disarmed_lit_max() -> float:
+    """The longest lit run while disarmed: 176 ms, under ARM_LIT."""
+    return CFG_TERMINATOR + IWDG_STALL_MAX
 
 
 if __name__ == "__main__":
@@ -393,3 +584,10 @@ if __name__ == "__main__":
     print(f"lit after a request into an idle box: in step <= {longest_lit_after_request(False) * 1e3:.2f} ms, "
           f"stalled <= {longest_lit_after_request(True) * 1e3:.1f} ms; with a dose owed, from the later of "
           f"the last dark and the last request: <= {longest_lit_with_a_dose_owed() * 1e3:.1f} ms")
+    print(f"lit run at a re-arm with doses held: {longest_lit_after_rearm_held(True, False) * 1e3:.1f}-"
+          f"{longest_lit_after_rearm_held() * 1e3:.1f} ms stalled, "
+          f"{longest_lit_after_rearm_held(False, False) * 1e3:.1f} ms in step")
+    for n in (1, 2, 3, 4):
+        print(f"{n} rev: dose cycle <= {dose_cycle_max(n) * 1e3:.1f} ms; wl-xcon's pace "
+              f"{wlxcon_pace(n) * 1e3:.0f} ms, margin {wlxcon_pace_margin(n) * 1e3:.1f} ms")
+    print(f"longest lit run while disarmed: {disarmed_lit_max() * 1e3:.0f} ms")

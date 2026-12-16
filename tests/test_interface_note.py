@@ -303,22 +303,25 @@ def test_the_physical_figures_are_the_part_selections_in_the_notes_words(pattern
 
 
 def test_the_note_states_where_the_witness_is_recorded_as_wl_sync_has_it():
-    """Step 9l (ruling R-L73): wl-sync accepted Ask 1. The note pins wl-sync's state at a named
-    commit on a named branch, local and unpushed: J5B is the witness input in rev B (GPIO18),
-    not built, not merged. Re-read wl-sync at a newer commit before changing these."""
+    """Step 9l (ruling R-L73): wl-sync accepted Ask 1, as J5B in rev B. Step 9o fix round 4 (wl-xcon's
+    F2): rev B's fiber design replaces J5B with a fiber receiver on the same RWD_WIT net. The note
+    pins wl-sync's state at a named commit on a named branch, not merged, and marks the copper path
+    superseded. Re-read wl-sync at a newer commit before changing these."""
     text = note()
     opening = flat(opening_paragraph(text))
     assert "`J5B`, which wl-sync accepted in rev B" in opening and "not yet built or merged" in opening
+    assert "`J5B` is removed" in opening and "fiber receiver on the same `RWD_WIT` net" in opening
     assert "fallback was not taken" in opening
     today = flat(re.search(r"\*\*Where the witness is recorded, today\.\*\*(.*?)\n\n", text,
                            re.S)[1])
-    assert "`8a0cdeb` on its branch `breakout-rev-b`" in today
-    assert "local to wl-sync, not pushed, not merged to `main`" in today and "hash may move" in today
-    assert "`J5B` is the reward-witness input in rev B" in today and "not yet built" in today
-    assert "`J7` pin 12, GPIO18" in today and "J5B RWD WITNESS" in today
-    assert "ruling 93" in today and "netlist-contract.json" in today
-    assert "`RWD_WIT_BNC`" in today and "`RWD_WIT_PI`" in today
-    assert "answered yes" in today and "a separate change not yet written" in today
+    assert "`0006765` on its branch `breakout-rev-b`" in today
+    assert "not merged to `main`" in today and "hash may move" in today
+    assert "2026-12-14-breakout-rev-b-fiber-design.md" in today
+    assert "ST receiver onto rev B's existing `RWD_WIT` net" in today and "GPIO18" in today
+    assert "`J5B`'s witness input is removed" in today and "no electrical fallback" in today
+    assert "accepted 2.2 kΩ" in today and "draft's §2.2" in today
+    assert "*Superseded by Step 9o:*" in today and "ruling 93" in today
+    assert "`RWD_WIT_BNC`" in today and "J5B RWD WITNESS" in today
     assert "unanswered" not in today and "unconnected-(J5B-B_In-Pad3)" not in today
     attribution = flat(section(text, "Attributing an arm"))
     assert "whichever system records it" in attribution
