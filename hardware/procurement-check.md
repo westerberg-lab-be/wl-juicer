@@ -653,3 +653,6 @@ Readings: `part-selection.md` §19.
   kit is €126.62. For the owner to accept (design-review, "Changes since sign-off, Step 9o Part A").
 - **Fix round 1: €754.16 (+€57.55)**: the filter (+€0.27) and the caps (+€57.28). With the kit from
   Farnell, €732.20.
+- **Accepted by the owner on 2026-12-16 at €732.20** (the kit from Farnell), with the nut left open
+  for a cheaper nut or another port (design-review, "Owner's answers since the sign-off,
+  2026-12-16").

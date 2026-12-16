@@ -255,7 +255,11 @@ gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are cl
   part-selection §19.1, floorplan Part B item 1).
 - **The "ready" rule (re-review 1, I-7):** ready = lit > 60 ms; queue empty = lit > 200 ms; "ready"
   never zeroes a reader's count (`docs/fiber-interface-draft.md` §6, §9; spec §2.2, §12).
-- **Left to the owner:** the cost (€754.16 priced) and the welfare review's signature.
+- **Left to the owner:** the cost (€754.16 priced) and the welfare review's signature. *(The cost
+  was accepted on 2026-12-16, at €732.20 on the Farnell kit basis: "Owner's answers since the
+  sign-off, 2026-12-16".)*
+- **Fix round 3 (2026-12-16; re-review 2, I-8):** the resync timer starts at the later of the last
+  dark and the last request sent; 200 ms still holds counted that way.
 - Nothing priced changes.
 
 ### Changes since sign-off (2026-12-12)
@@ -547,9 +551,21 @@ Given to the controller on 2026-12-14, and carried into Step 9o's brief.
    - GL, and mounting plate option A;
    - PCBWay turnkey, 5 boards with 1 assembled.
 
-**Not yet answered:** the cost above and the welfare review (`docs/fiber-welfare-review.md`,
-unsigned). The technical questions were settled by the controller (ruling R-L95), not by the owner:
-"Changes since sign-off", fix round 2, above.
+**Not yet answered:** the welfare review (`docs/fiber-welfare-review.md`, unsigned). The cost was
+answered on 2026-12-16 (below). The technical questions were settled by the controller (ruling
+R-L95), not by the owner: "Changes since sign-off", fix round 2, above.
+
+### Owner's answers since the sign-off (Jake Westerberg, 2026-12-16)
+
+Given through the controller's question dialog on 2026-12-16, and relayed to the Step 9o
+implementer.
+
+1. **The Step 9o cost.** His answer, verbatim: "accept, but look for a different nut or alternative port first, that seems excessively expensive (unless it includes nuts for more than one device)".
+   - **Recorded as:** the cost is accepted at **€732.20 priced** (the HFBR-4411Z kit from Farnell,
+     €104.66; €754.16 on the DigiKey basis). Spec §13 records it.
+   - **The nut stays open.** A separate task looks for a cheaper nut or another port; its result
+     comes as a later change. The kit is 100 nuts and 100 washers, so one kit serves about 33 boxes
+     at three ports each.
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 

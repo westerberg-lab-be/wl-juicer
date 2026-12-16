@@ -460,3 +460,42 @@ def test_the_resync_rule_clears_the_stalled_start():
 def test_a_resync_at_the_ready_threshold_would_fire_during_a_stall():
     """NEGATIVE CONTROL: resyncing on READY_LIT would zero the count while a still rotor owes doses."""
     assert F.READY_LIT - F.longest_lit_gap_stalled() - F.READER_RESOLUTION < 0
+
+
+# ---------------------------------- when the resync timer starts (fix round 3; re-review 2, I-8)
+# Queue empty = lit > 200 ms since the LATER of the last dark and the last request sent.
+
+def test_a_request_into_an_idle_box_goes_dark_inside_the_bound():
+    """From the request: the filter (<= 0.238 ms), the edge path (<= 0.1 ms assumed), then 1 + 1
+    steps in step (3.3 ms) or 1 + 96 steps stalled (144.0 ms)."""
+    assert F.longest_lit_after_request(stalled=False) == pytest.approx(3.30e-3, abs=0.02e-3)
+    assert F.longest_lit_after_request(stalled=True) == pytest.approx(144.0e-3, abs=0.1e-3)
+
+
+def test_200_ms_still_holds_counted_from_the_later_event():
+    """The longest lit interval with a dose owed, counted from the later of the last dark and the
+    last request, is the queued-dose stall (194.8 ms): 200 ms keeps its 4.2 ms after a reader."""
+    assert F.longest_lit_with_a_dose_owed() == pytest.approx(F.longest_lit_gap_stalled())
+    assert F.RESYNC_LIT - F.longest_lit_with_a_dose_owed() - F.READER_RESOLUTION > 4e-3
+
+
+@pytest.mark.parametrize("stalled", [False, True])
+def test_the_rule_never_fires_while_a_request_is_owed(stalled):
+    """A request at any moment, 0-1000 ms into an idle lit box, in 0.5 ms steps: the timer counted
+    from the later event never expires before the dose's dark."""
+    fired = [k / 2 for k in range(2001) if F.resync_fires_while_owed(k / 2 * 1e-3, stalled)]
+    assert not fired, fired[:5]
+
+
+def test_a_last_dark_timer_writes_off_a_stalled_start():
+    """NEGATIVE CONTROL (the reviewer's case 2): a request 150 ms into an idle box whose rotor
+    stalls. Counted from the last dark only, the 200 ms timer fires ~94 ms before the dose's dark."""
+    assert F.resync_fires_while_owed(150e-3, stalled=True, timer="dark")
+    assert not F.resync_fires_while_owed(150e-3, stalled=True, timer="later")
+
+
+def test_a_last_dark_timer_writes_off_a_healthy_request_at_198_ms():
+    """NEGATIVE CONTROL (the reviewer's case 1): a healthy request at 198 ms. The line stays lit
+    3.3 ms more, so a last-dark timer crosses 200 ms before the dark; the rule's does not."""
+    assert F.resync_fires_while_owed(198e-3, stalled=False, timer="dark")
+    assert not F.resync_fires_while_owed(198e-3, stalled=False, timer="later")

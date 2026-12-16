@@ -5,6 +5,9 @@
 > is the only place wl-juicer tells its peers about the fiber change (Step 9o Part A).
 >
 > **Changelog**
+> - 2026-12-16, Step 9o Part A fix round 3 (re-review 2, I-8): the resync timer starts at the later
+>   of the last dark and the last request sent (§6, §9); the owner accepted the cost, the nut stays
+>   open (§12).
 > - 2026-12-14, Step 9o Part A fix round 2 (re-review 1; ruling R-L95):
 >   - "ready" is lit > **60 ms** and "queue empty" is lit > **200 ms**; a stalled start reads
 >     "ready" while doses are owed, so "ready" never zeroes a count (§6, §9);
@@ -302,9 +305,19 @@ These are the counting rules after PWD, unchanged from spec §2.2.
 - **Ready: lit for more than 60 ms.** That is 5.9 ms over the in-step bound, 4.9 ms after a reader's
   1 ms timestamps. It is not proof that the queue is empty: **during a stalled start the line reads
   "ready" for up to about 140 ms while doses are owed.**
-- **Queue empty (resync): lit for more than 200 ms.** That is 5.2 ms over the stalled bound, 4.2 ms
-  after a reader's timestamps. Nothing the box does while it owes a dose keeps the line lit that
-  long.
+- **A request sent into a box that is already lit and idle** starts a dose the box did not owe at
+  the last dark, so its bound is counted from the request (fix round 3; re-review 2, I-8;
+  `fiber_links.longest_lit_after_request`): the filter's detection (≤ 0.24 ms), the edge path to
+  `DOSE_ACTIVE` (≤ 0.1 ms, assumed), up to a step to the first commanded edge, then up to a step to
+  onset in step, or 96 steps to the forced rise stalled. **At most 3.3 ms in step, 144.0 ms
+  stalled.** A request into a box still counting its inhibit, or with doses queued, goes dark no
+  later than the bound from the last dark.
+- **Queue empty (resync): lit for more than 200 ms since the later of the end of the last dark and
+  the last request sent.** Counted that way, the longest the line stays lit while the box owes a
+  dose is 194.8 ms (the stalled start with doses queued), so 200 ms holds: 5.2 ms over it, 4.2 ms
+  after a reader's timestamps. **Counted from the last dark alone it does not hold:** a request at
+  198 ms into an idle box goes dark up to 3.3 ms later, after the 200 ms mark, and a request at
+  150 ms with a stalled start goes dark at about 294 ms.
 - **"Ready" must never be used alone to zero an outstanding count.** A peer that zeroes its count on
   "ready" can over-send after a stalled start; requests past 15 are dropped, latch `ovf`, and leave
   no witness trace.
@@ -390,7 +403,9 @@ firmware, and it is on the fiber the kiosk already reads. B adds why the box is 
    says the box is armed and idle **now**. It may still owe doses: after a stalled start the line
    is lit for up to about 195 ms with a dose commanded (§6).
 3. **Never zero, or lower, the count on "ready".** Keep sending only while the count is under 15.
-4. **Resync** only on **lit for more than 200 ms**. That means armed with the queue empty. If the
+4. **Resync** only on **lit for more than 200 ms since the later of the end of the last dark and
+   the last request sent.** Restart the timer at every request. That means armed with the queue
+   empty. If the
    count is then above zero, the difference is requests the box never queued or never completed
    (dropped at the full queue, lost to POR or a fault). Set the count to zero and **log the
    difference as an event, not as doses.**
@@ -402,7 +417,8 @@ firmware, and it is on the fiber the kiosk already reads. B adds why the box is 
   call those gaps "ready" (the 55 ms of fix round 1 left no margin once a reader's 1 ms timestamps
   are counted).
 - A stalled start is lit for up to 194.8 ms, so no "ready" threshold short enough to be useful can
-  also mean "queue empty". The two thresholds are therefore separate.
+  also mean "queue empty". The two thresholds are therefore separate, and the resync timer
+  restarts at every request, because a request into an idle box starts a new dose.
 - Configuration pulses are lit for 20 ms and only while disarmed, so they pass neither.
 
 The witness is the record; the count is reconciled against it, never against "ready".
@@ -464,12 +480,13 @@ The witness is the record; the count is reconciled against it, never against "re
 
 ## 12. Open questions and settled items
 
-**For the owner** (only these two):
+**For the owner:** sign or return `docs/fiber-welfare-review.md`.
 
-1. **The cost:** €754.16 priced, on the DigiKey basis (+€211.09 over €543.07; €732.20 with the nut
-   kit from Farnell). If the wall measures thin enough (below), three C&K nuts replace the kit and
-   it is about €629.79.
-2. **Sign or return `docs/fiber-welfare-review.md`.**
+**The cost: accepted by the owner on 2026-12-16**, through the controller's question dialog:
+"accept, but look for a different nut or alternative port first, that seems excessively expensive (unless it includes nuts for more than one device)". So **€732.20 priced**, on the Farnell kit basis (€754.16 at DigiKey's
+€126.62 for the kit), is accepted. **The nut stays open:** a separate task is looking for a cheaper
+nut or another port, and its result comes as a later change. (The HFBR-4411Z is a pack of 100 nuts
+and 100 washers, so one kit serves about 33 boxes.)
 
 **Settled by the controller (ruling R-L95, 2026-12-14, on review 1's triage).** These are the
 controller's rulings, not the owner's.
@@ -478,7 +495,7 @@ controller's rulings, not the owner's.
 |---|---|
 | The command gap | **Keep ≥ 5 ms** (§5) |
 | Fiber | **50/125 µm, OM2–OM4** (§7). wl-xcon to agree |
-| "Ready" | **A, the witness level** (lit > 60 ms; queue empty at lit > 200 ms), with **B, status `armed` / `why`, as the reason channel** (§6, §9) |
+| "Ready" | **A, the witness level** (lit > 60 ms; queue empty at lit > 200 ms since the later of the last dark and the last request), with **B, status `armed` / `why`, as the reason channel** (§6, §9) |
 | How many fibers | **Three** (§8) |
 | Ambient light | **The metal cap and unplugging the reward fiber at the box first.** No further guard (§4) |
 | The receiver's start-up | **Accept the §12 bench row** in place of the unpublished behaviour |
@@ -519,6 +536,7 @@ UNEF-2B nut ≤ 1.65 mm thick; none is drawn that thin. The thinnest found is C&
 
 1. The pull-up rule: 10 kΩ fails (§10.1).
 2. Read "ready" from the witness (lit > 60 ms), and implement §9's rule: count requests sent
-   less doses witnessed; **never zero the count on "ready"**; resync only on lit > 200 ms.
+   less doses witnessed; **never zero the count on "ready"**; resync only on lit > 200 ms since the
+   later of the last dark and the last request sent.
 3. Pacing at 15 outstanding stays the guard against silent drops (§6).
 4. The LED dark through power edges (§4).

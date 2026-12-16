@@ -318,6 +318,39 @@ def resync_margin() -> float:
     return RESYNC_LIT - longest_lit_gap_stalled() - READER_RESOLUTION
 
 
+# ------------------------------------- when the resync timer starts (fix round 3; re-review 2, I-8)
+# A request sent into a box that is already lit and idle starts a dose the box did not owe at the
+# last dark. Its own onset is bounded from the REQUEST, not from the last dark.
+EDGE_PATH_ALLOWANCE = 0.1e-3             # REWARD_IN -> U16's monostable (~10 us) -> the queue's gates
+                                         # -> DOSE_ACTIVE: asynchronous logic, taken as <= 0.1 ms [A]
+
+
+def longest_lit_after_request(stalled: bool) -> float:
+    """From a request's light reaching the box (into a lit, idle box) to the line going dark:
+    the filter's worst detection, the edge path, then up to a step to the first commanded edge and
+    either up to a step to onset (in step: 3.3 ms) or 96 steps to the forced rise (stalled:
+    144.0 ms). A request into a box still counting its inhibit, or with doses queued, goes dark no
+    later than the bound from the last dark, which is later than the request."""
+    steps = TO_FIRST_STEP_STEPS + ((FORCED_RISE_EDGE - 1) if stalled else TO_FIRST_COUNT_STEPS)
+    return filter_detects_within() + EDGE_PATH_ALLOWANCE + _steps(steps)
+
+
+def longest_lit_with_a_dose_owed() -> float:
+    """The longest lit interval, counted from the LATER of the last dark's end and the last request,
+    while the box owes a dose: the larger of the two bounds. 194.8 ms."""
+    return max(longest_lit_gap_stalled(), longest_lit_after_request(stalled=True))
+
+
+def resync_fires_while_owed(request_at: float, stalled: bool, timer: str = "later") -> bool:
+    """An idle, lit box (the last dark ended at t = 0, nothing queued); a peer sends one request at
+    t = request_at. Does a RESYNC_LIT timer fire before the line goes dark for that dose?
+    timer="later": counted from the later of the last dark and the last request (the rule).
+    timer="dark": counted from the last dark only (fix round 2's wording; the negative control)."""
+    dark_at = request_at + longest_lit_after_request(stalled)
+    start = max(0.0, request_at) if timer == "later" else 0.0
+    return start + RESYNC_LIT < dark_at and request_at < start + RESYNC_LIT
+
+
 if __name__ == "__main__":
     lo, hi = led_current_window()
     print(f"LED current {lo * 1e3:.1f}-{hi * 1e3:.1f} mA; R {led_resistor_watts():.2f} W")
@@ -343,3 +376,6 @@ if __name__ == "__main__":
     print(f"lit gap with doses queued: in step <= {longest_lit_gap_in_step() * 1e3:.2f} ms, stalled <= "
           f"{longest_lit_gap_stalled() * 1e3:.1f} ms; ready > {READY_LIT * 1e3:.0f} ms (margin "
           f"{ready_margin() * 1e3:.1f} ms), resync > {RESYNC_LIT * 1e3:.0f} ms (margin {resync_margin() * 1e3:.1f} ms)")
+    print(f"lit after a request into an idle box: in step <= {longest_lit_after_request(False) * 1e3:.2f} ms, "
+          f"stalled <= {longest_lit_after_request(True) * 1e3:.1f} ms; with a dose owed, from the later of "
+          f"the last dark and the last request: <= {longest_lit_with_a_dose_owed() * 1e3:.1f} ms")

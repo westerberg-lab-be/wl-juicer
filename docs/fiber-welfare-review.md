@@ -92,7 +92,10 @@ The kiosk reads "ready" from the witness light: lit for more than 60 ms. That is
 no rewards are still waiting. If the pump's rotor fails to start, the light stays on for up to about
 0.2 s while a reward is owed, and "ready" shows during that time. So the kiosk must keep its own
 count of rewards it asked for less rewards it saw completed, and must never reset that count
-because "ready" showed. Only a light that stays on for more than 200 ms means nothing is waiting.
+because "ready" showed. Only a light that stays on for more than 200 ms, counted from the later
+of its last dark and the kiosk's last request, means nothing is waiting: a request the kiosk has
+just sent starts a new reward, which can take up to about 0.15 s to show if the rotor is slow to
+start.
 If the kiosk got this wrong, the effect would be rewards asked for and dropped (the juicer refuses
 more than 15 waiting and records it), not extra juice.
 
@@ -107,6 +110,7 @@ which would undo the insulated mount. They are listed in `docs/fiber-interface-d
 ## What the owner decides
 
 1. Sign this review, or return it with changes.
-2. The cost, which is in `docs/fiber-interface-draft.md` §12.
+2. The cost was accepted on 2026-12-16 (`docs/fiber-interface-draft.md` §12); the nut is still
+   being looked at.
 
 Signed: ______________________ (owner)    Date: __________

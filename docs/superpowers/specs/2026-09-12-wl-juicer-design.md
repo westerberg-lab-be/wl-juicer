@@ -115,7 +115,11 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 >   forced dark at v = 96: **at most 194.8 ms** (`fiber_links.longest_lit_gap_*`).
 >   - **Ready = lit > 60 ms** (4.9 ms margin after a reader's 1 ms timestamps). It can show during
 >     a stalled start, with doses owed, so it **never zeroes a reader's outstanding count**.
->   - **Queue empty (resync) = lit > 200 ms** (4.2 ms margin).
+>   - **Queue empty (resync) = lit > 200 ms since the later of the end of the last dark and the
+>     last request sent** (fix round 3; re-review 2, I-8). A request into a lit, idle box goes dark
+>     within 3.3 ms in step, or 144.0 ms stalled, counted from the request; so the longest lit
+>     interval with a dose owed, counted from the later event, stays 194.8 ms, and 200 ms keeps its
+>     4.2 ms margin. Counted from the last dark alone, a request at 150–200 ms could be written off.
 >   - The reader counts requests sent less doses witnessed (§3.1), and resyncs only on the 200 ms
 >     rule (`docs/fiber-interface-draft.md` §6, §9). §12's "Consecutive doses" row measures both
 >     bounds.
@@ -3950,7 +3954,7 @@ control.
 | **A `PURGE` moves fluid only backwards** | purge with the outlet over a scale, release the button anywhere in a revolution, and confirm nothing is delivered forward while the park finishes. Round 2 delivered up to 50 µL forward here |
 | **Lag growth within one revolution, at worst-case charge** | the number §6.1's 23-step budget is actually spent against, and the one Task 16 owes: scope `STEP` against the index and measure how far the crossing drifts from 200 commanded steps across a dose, at the bottom of the battery envelope. §5.1's torque margin is still unmeasured, and this is the measurement that closes it for the witness. **The budget is now two-sided**: fix round 3's 192-step floor means the crossing may also arrive up to 7 commanded steps EARLY relative to the previous one, and no earlier |
 | Consecutive doses at 2.88/s stay separable | confirm that the LOW gap survives in the sync record at the sustained maximum, at 46 ms or more |
-| **The longest lit gap with doses queued (Step 9o fix round 2; re-review 1, I-7):** queue 15 doses while armed and record every lit interval between them at the far receiver, over 100 doses; the longest must be ≤ 54.1 ms (the inhibit plus the onset), under the 60 ms "ready" rule. **Stalled start:** with the rotor held (the motor's coupling clamped) and doses queued, record the lit interval before the forced fall at v = 96: ≤ 194.8 ms, under the 200 ms resync rule; then the dose shows a fault | with the queue empty, the line stays lit past 200 ms (the resync rule fires; shows the row sees the end of the queue). A reader set to the 60 ms "ready" rule shows "ready" during the stalled start (shows why "ready" never zeroes the count) |
+| **The longest lit gap with doses queued (Step 9o fix round 2; re-review 1, I-7):** queue 15 doses while armed and record every lit interval between them at the far receiver, over 100 doses; the longest must be ≤ 54.1 ms (the inhibit plus the onset), under the 60 ms "ready" rule. **Stalled start:** with the rotor held (the motor's coupling clamped) and doses queued, record the lit interval before the forced fall at v = 96: ≤ 194.8 ms, under the 200 ms resync rule; then the dose shows a fault. **A request into an idle box (fix round 3):** with the rotor held, send one request 150 ms into a lit, idle box: the line goes dark ≤ 144.0 ms after the request (≤ 3.3 ms with the rotor free) | with the queue empty, the line stays lit past 200 ms (the resync rule fires; shows the row sees the end of the queue). A reader set to the 60 ms "ready" rule shows "ready" during the stalled start (shows why "ready" never zeroes the count) |
 | Fluid-arrival latency (measured once; becomes the fixed offset) | drain the line; confirm latency changes, and, only when the ABD05 is fitted, that the air sensor fires |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* Air sensor on water **and** juice | inject a deliberate bubble in each |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **The ABD05 pigtail is trimmed to ≤ 0.5 m, at assembly (Task 5c build requirement, §6.4)** — measure the installed pigtail from the sensor body to the back of J8's mating housing. It must be ≤ 0.5 m, and the sensor must be mounted within reach without stretching it. The window at the sensor's pin was sized for exactly this: at AWG 32 and a 40 °C conductor the full 1 m misses the 4.80 V floor by 24 mV, fix round 2's 0.65 m holds by only 0.8 mV, and 0.5 m holds by 11.2 mV | measure an untrimmed 1 m pigtail, and one cut to 0.65 m, the same way and confirm both fail. A length check that passes the factory length, or the superseded 0.65 m trim, is not checking this trim. This row is what rejects 0.65 m: the offcut row below would pass it |
@@ -4049,8 +4053,12 @@ centre pin) and the 112487's did not (design-review BL-31). The 112487's land is
 >   gone.
 > - **Each peer's own fiber parts are theirs:** a transmitter and a receiver at wl-sync, a
 >   receiver at the PC.
-> - **Fix round 1 (review 1; ruling R-L94), for the owner to accept: +€57.55, to €754.16 priced.**
->   Fix round 2 changes nothing priced.
+> - **Fix round 1 (review 1; ruling R-L94): +€57.55, to €754.16 priced.** Fix round 2 changes
+>   nothing priced.
+> - **Accepted by the owner on 2026-12-16** (design-review, "Owner's answers since the sign-off,
+>   2026-12-16"), through the controller's question dialog: "accept, but look for a different nut or alternative port first, that seems excessively expensive (unless it includes nuts for more than one device)". **€732.20 priced
+>   is accepted** (the nut kit from Farnell). The nut stays open: a separate task looks for a
+>   cheaper nut or another port.
 >   - The lit-width filter: `R218` 10 kΩ (+€0.09) and `C214` 10 nF C0G (+€0.18).
 >   - The caps, now chosen: L-com DSTCP-RSTADPTN, metal, on the reward port (+€51.84) and two
 >     Essentra EFA02-43-002 on the transmitter ports (+€5.44).
@@ -4227,8 +4235,8 @@ works for juice or for water but not reliably for both.
   start-up is accepted on §12's bench row; the runtime (6–9 % less) and heat (~0.8 W) are
   accepted; the insulated mount's part is chosen in Part B; the earth check takes §7.2's form;
   `CHASSIS` is bonded to the enclosure (required); and the enclosure is **not** bonded to the
-  booth shield, which would undo the insulated mount. Left to the owner: the cost (§13) and the
-  welfare review's signature.
+  booth shield, which would undo the insulated mount. The owner accepted the cost on 2026-12-16
+  (§13), with the nut still open; left to the owner: the welfare review's signature.
 
 Included because a spec that lists only its strengths is itself a check that cannot fail.
 

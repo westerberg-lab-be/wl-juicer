@@ -238,10 +238,11 @@ status:
     Part B's. ERC 0; DRC 0 rule errors and 0 parity.
     Not routed, nothing ordered, nothing built.
   next: >-
-    Step 9o Part A fix round 2 (the ready rule at lit > 60 ms and the resync rule at lit >
-    200 ms; the controller's ruling R-L95 on the technical questions) awaits a scoped re-review;
-    then the owner decides the cost and signs the welfare review, then the draft goes to the
-    peers. M4 measures the box wall at the ports, which decides the nut. Step 9o Part B places the ST ports on the
+    Step 9o Part A fix round 3 (the resync timer from the later of the last dark and the last
+    request; the owner's cost acceptance of 2026-12-16 recorded, the nut left open) awaits a
+    scoped re-review; then the owner signs the welfare review, and the draft goes to the peers.
+    A separate task looks for a cheaper nut or another port; M4 measures the box wall at the
+    ports. Step 9o Part B places the ST ports on the
     panel wall, fits CHASSIS's required bond, rewrites enclosure.json for the ST seat and
     re-enables --apply-box and --refreeze, which refuse until then. The peers review
     docs/fiber-interface-draft.md and the owner signs or returns docs/fiber-welfare-review.md.
