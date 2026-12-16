@@ -115,14 +115,35 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 >   forced dark at v = 96: **at most 194.8 ms** (`fiber_links.longest_lit_gap_*`).
 >   - **Ready = lit > 60 ms** (4.9 ms margin after a reader's 1 ms timestamps). It can show during
 >     a stalled start, with doses owed, so it **never zeroes a reader's outstanding count**.
->   - **Queue empty (resync) = lit > 200 ms since the later of the end of the last dark and the
->     last request sent** (fix round 3; re-review 2, I-8). A request into a lit, idle box goes dark
->     within 3.3 ms in step, or 144.0 ms stalled, counted from the request; so the longest lit
->     interval with a dose owed, counted from the later event, stays 194.8 ms, and 200 ms keeps its
->     4.2 ms margin. Counted from the last dark alone, a request at 150–200 ms could be written off.
->   - The reader counts requests sent less doses witnessed (§3.1), and resyncs only on the 200 ms
->     rule (`docs/fiber-interface-draft.md` §6, §9). §12's "Consecutive doses" row measures both
->     bounds.
+>   - **Queue empty (resync) = lit > 350 ms since the later of the end of the last dark and the
+>     last request sent** (fix round 3, re-review 2, I-8, for the timer's start; **350 ms since fix
+>     round 5, I-9, ruling R-L99; 200 ms until then**). A request into a lit, idle box goes dark
+>     within 3.3 ms in step, or 144.0 ms stalled, counted from the request. But a re-arm with doses
+>     held is lit from the configuration frame's terminator, **243.7–319.7 ms** before a stalled
+>     first dose goes dark, so the longest lit interval with a dose owed, counted from the later
+>     event, is **319.7 ms**, and 350 ms keeps 30.3 ms over it. 200 ms would have written off three
+>     held doses there. Counted from the last dark alone, a request just before the mark could be
+>     written off. `ARM_LIT` (200 ms: the witness record reads "armed" once the lit run from a
+>     frame's terminator passes it; wl-xcon's F5, `fiber_links.ARM_LIT`) is a different rule and is
+>     unchanged.
+>   - **The reader's rules** (`docs/fiber-interface-draft.md` §9; ruling R-L99). It counts requests
+>     sent less doses witnessed (§3.1), never zeroes or lowers the count on "ready", and keeps
+>     sending only while the count is under 15. **Rule 3: it sends nothing while the witness has been
+>     dark for `T_fault` or longer, timed across lit pulses of 35 ms or less** (so a frame's fields do
+>     not restart it). **Rule 4: it resyncs only on the 350 ms rule**, and then: with the count no
+>     higher than the lowest it has been since the end of the last dark that was not a dose and is at
+>     least `min_dose` long (a fault, a disarm, a bridged run, the record's first dark), it zeroes the
+>     count and logs the difference as **"unwitnessed: delivered or not"**, never as doses and never
+>     as "lost"; **otherwise the witness has lost doses silently, and it stops sending until the
+>     session is reset.** §12's "longest lit gap" row measures the bounds.
+>   - **A dose fault does not hold the queue** (fix round 5, C-1; ruling R-L99). `ARM` has no stall
+>     term (`ARM = RUN_PERMIT · PARK_N · ARM_SW`, `RUN_PERMIT` from `PRIME`, `PURGE` and POR alone),
+>     so after a stall the status line keeps **`armed=1`**, `ovf` never rises, and every queued and
+>     every new request still starts, one per about 347 ms, stepped into the jam or delivered
+>     unwitnessed, with the witness dark throughout, **until `PRIME`** clears the latch. Disarm,
+>     `PRIME` and `PURGE` do hold the queue. A **hardware stall hold** (`STALL_N` in the ARM gate) is
+>     **proposed, intended and pending design** (design-review BL-45, for the owner's welfare review);
+>     it is not on this board.
 > - **Contract:** `docs/fiber-interface-draft.md` (DRAFT). **Parts:** `hardware/part-selection.md`
 >   §19.
 
@@ -1047,7 +1068,9 @@ plus the 34-step gap, 55.7 ms). Its limit is `T_fault`, which the firmware holds
 `WLJ_MAX_T_FAULT_MS` = 1400 ms so that it stays inside the configuration frame's 1450 ms lead and
 tail (§2.2.1): at four revolutions, 4 × period + 200 ms ≤ 1400 ms, so the revolution may not exceed
 300 ms. A 10 MHz box would have to be limited to three. The decoder's constants and the published
-note would change with it.
+note would change with it. **Until a revision of `docs/fiber-interface-draft.md` and a firmware version
+that identifies the crystal both exist, every juicer runs at 675 Hz** (ruling R-L100; the draft's §6):
+a 10 MHz box is not fitted.
 
 Discrete 74HC logic, matching the house style (`wl-sync` uses 74HCT123/32/14 for its own
 reward path). Auditable, no firmware, deterministic timing.
@@ -2611,7 +2634,7 @@ against real hardware — but it means the table is checked rather than asserted
 | **A park whose index crossing never arrives** (cable out) | the 255-step stall trip clears the park and latches a stall: at most 255 steps (378 ms) more priming, and the fault is reported rather than the head running dry |
 | **`PURGE` released anywhere on the circle** | the park runs the head **backwards**, in the purge's own direction, and `DIR` returns forward only when the park ends. Round 2 ran it forward — up to 200 uncounted steps, 50 µL, into the line the operator had just emptied. **And it does not come to rest on the index** (Task 9d Step 8g): the translator finishes the park's last step backwards, so the rotor rests in the window at one rest offset in four and otherwise one to three counts behind it, and, since Task 9d Step 8g, **the stall latches at the park's own last step** there, so the next dose is refused unless a `PRIME` comes first — which, by procedure, it always does, and which clears the stall (operational consequence 3). A dose that creeps in late from there was certified one revolution short until Step 8g, and is refused. **Where it ends in the window, `PRIME` before the next dose is still the certify-direction rule at sub-count size** (NB placement review 1, I2): with `Z`'s lower edge inside the window's count the park can end in that gap, and a creep of a fraction of a count forward into `Z` was certified on every board before GL; GL refuses it, and the `PRIME` removes it too (§6.1's residual, the `PURGE` route; consequence 3). **And since NB (Task 9d Step 8g, ruling R-L43), a `PURGE` whose hold carried the rotor back through the index window usually does not park at all**: it ends with the stall latched and the head where the button was let go — holds 66 / 72 / 78 % and taps 0 / 25 / 75 % of runs at rotor lags of 0 / ¼ / ½ step (consequence 1; since Step 9n fix round 1's input filter, 66 / 69 / 75 % and 0 / 13 / 63 % before it). These are one phase's counts, at zero skew: a crossing on a clock edge goes either way on a board, and both ways are safe. The same `PRIME` recovers it |
 | **`PRIME` *tapped* after a dose that faulted** | recovers the box, at any tap length and any delay after the fault. Pressing either button zeroes the watchdog, so the stale HIGH line drops as the button goes down and the park that follows has its full 255-step allowance. Round 2 could strand the box here — a short tap tripped the stall a few steps into the park, aborted it off the index, and left a state in which no dose could complete, which made round 2's own stated mitigation ("the next completed dose clears it") impossible |
-| **A dose after a dose that faulted** | cannot be certified until a `PRIME` parks the head: a fault leaves the index-edge latch clear, so `HOMED` reads LOW. Deliberate, fail-safe, and the same one-`PRIME` recovery as every other fault state |
+| **A dose after a dose that faulted** | cannot be certified until a `PRIME` parks the head: a fault leaves the index-edge latch clear, so `HOMED` reads LOW. Deliberate, fail-safe, and the same one-`PRIME` recovery as every other fault state. **But it still starts** (Step 9o fix round 5, C-1; ruling R-L99): a dose fault does not hold the queue. `ARM` has no stall term, `armed=1` stays, and every later dose runs, uncertified, until `PRIME`. The hardware stall hold that would stop them is proposed, not built (design-review BL-45) |
 | Supervisor hung, wrong, or hostile | it has no pin on any net in this chain, and cannot produce, lengthen or shorten the pulse by any means |
 
 **What this still does not certify, stated rather than left to be discovered.** Not volume.
@@ -3997,7 +4020,7 @@ control.
 | **A `PURGE` moves fluid only backwards** | purge with the outlet over a scale, release the button anywhere in a revolution, and confirm nothing is delivered forward while the park finishes. Round 2 delivered up to 50 µL forward here |
 | **Lag growth within one revolution, at worst-case charge** | the number §6.1's 23-step budget is actually spent against, and the one Task 16 owes: scope `STEP` against the index and measure how far the crossing drifts from 200 commanded steps across a dose, at the bottom of the battery envelope. §5.1's torque margin is still unmeasured, and this is the measurement that closes it for the witness. **The budget is now two-sided**: fix round 3's 192-step floor means the crossing may also arrive up to 7 commanded steps EARLY relative to the previous one, and no earlier |
 | Consecutive doses at 2.88/s stay separable | confirm that the LOW gap survives in the sync record at the sustained maximum, at 46 ms or more |
-| **The longest lit gap with doses queued (Step 9o fix round 2; re-review 1, I-7):** queue 15 doses while armed and record every lit interval between them at the far receiver, over 100 doses; the longest must be ≤ 54.1 ms (the inhibit plus the onset), under the 60 ms "ready" rule. **Stalled start:** with the rotor held (the motor's coupling clamped) and doses queued, record the lit interval before the forced fall at v = 96: ≤ 194.8 ms, under the 200 ms resync rule; then the dose shows a fault. **A request into an idle box (fix round 3):** with the rotor held, send one request 150 ms into a lit, idle box: the line goes dark ≤ 144.0 ms after the request (≤ 3.3 ms with the rotor free) | with the queue empty, the line stays lit past 200 ms (the resync rule fires; shows the row sees the end of the queue). A reader set to the 60 ms "ready" rule shows "ready" during the stalled start (shows why "ready" never zeroes the count) |
+| **The longest lit gap with doses queued (Step 9o fix round 2; re-review 1, I-7):** queue 15 doses while armed and record every lit interval between them at the far receiver, over 100 doses; the longest must be ≤ 54.1 ms (the inhibit plus the onset), under the 60 ms "ready" rule. **Stalled start:** with the rotor held (the motor's coupling clamped) and doses queued, record the lit interval before the forced fall at v = 96: ≤ 194.8 ms, under the 350 ms resync rule (200 ms until fix round 5, I-9); then the dose shows a fault, **and the next queued dose still starts** (C-1: a fault does not hold the queue). **A re-arm with doses held (fix round 5, I-9):** with the rotor held and doses queued while disarmed, re-arm: the lit interval from the frame's terminator to the first dark is ≤ 319.7 ms, under 350. **A request into an idle box (fix round 3):** with the rotor held, send one request 150 ms into a lit, idle box: the line goes dark ≤ 144.0 ms after the request (≤ 3.3 ms with the rotor free) | with the queue empty, the line stays lit past 350 ms (the resync rule fires; shows the row sees the end of the queue). A reader set to the 60 ms "ready" rule shows "ready" during the stalled start (shows why "ready" never zeroes the count) |
 | Fluid-arrival latency (measured once; becomes the fixed offset) | drain the line; confirm latency changes, and, only when the ABD05 is fitted, that the air sensor fires |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* Air sensor on water **and** juice | inject a deliberate bubble in each |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **The ABD05 pigtail is trimmed to ≤ 0.5 m, at assembly (Task 5c build requirement, §6.4)** — measure the installed pigtail from the sensor body to the back of J8's mating housing. It must be ≤ 0.5 m, and the sensor must be mounted within reach without stretching it. The window at the sensor's pin was sized for exactly this: at AWG 32 and a 40 °C conductor the full 1 m misses the 4.80 V floor by 24 mV, fix round 2's 0.65 m holds by only 0.8 mV, and 0.5 m holds by 11.2 mV | measure an untrimmed 1 m pigtail, and one cut to 0.65 m, the same way and confirm both fail. A length check that passes the factory length, or the superseded 0.65 m trim, is not checking this trim. This row is what rejects 0.65 m: the offcut row below would pass it |
@@ -4276,7 +4299,7 @@ works for juice or for water but not reliably for both.
   - **The lit-width filter's corners are a timed model**, not a measurement; §12's filter row
     measures them. It rejects an isolated short pulse, not chatter.
   - **The witness's onset after the first commanded step is a bound, not a measurement** (up to
-    one step for a rotor in step, §2.2). The "ready" (60 ms) and resync (200 ms) rules rest on it;
+    one step for a rotor in step, §2.2). The "ready" (60 ms) and resync (350 ms; 200 ms until fix round 5) rules rest on it;
     §12's "longest lit gap" row measures it.
   - **The HQ011EMS's wall at the ports is not measured.** M4 passes at ≤ 2.81 mm for the C&K nut
     without a washer (ruling R-L96); above that the kit is bought.

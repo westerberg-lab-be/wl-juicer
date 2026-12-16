@@ -197,6 +197,7 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-42 | The peers' pull-ups and transmitter currents (Step 9o Part A) | **Open**, peers | wl-sync's planned 15 kΩ and wl-touchtrain's 10 kΩ may both read a dark fiber as LOW at the guaranteed leakage. `docs/fiber-interface-draft.md` §2 and §12 |
 | BL-43 | The three ST ports' seat on the wall at every tolerance corner (Step 9o Part B) | **Open**, the owner's | Three ports soldered rigidly to one board: a middle port can stand **1.23 mm** off the wall soldered by hand (body ± 0.25 [A], land ± 0.075, pin float ± 0.19, wall face ± 0.1), **0.30** against a seating bar; the slots take only the common offset (± 0.965 / ± 0.45). It seats at every corner only with the bar, M7 measured and M4 ≤ 2.50 mm (a ≤ 0.30 shim under the face). Remedies: the bar (PCBWay or the lab), or its better form, a fixture that copies the wall and references the slots (± 0.45 with M7 unmeasured; fix round 1, m-5b); a spot-face (against R-L96); carrier boards; or who solders. Until he chooses, the BOM marks seating pending and PCBWay is told nothing about it; the choice then goes on the PCBWay upload's port lines and in the order's assembly remarks (fix round 1, m-1). `test_the_ports_seat_at_the_tolerance_corners`; floorplan §2.2; spec §12's seating row |
 | BL-44 | Whether the ports' bayonet lugs pass the keyed cut-out (Step 9o Part B, fix round 1, review I-1) | **Carried**, to M12 (a scrap test hole, before M11 and any cut in the box) | AV02-3593EN's end view draws the nose's two lugs **8.4** across, at 3 and 9 o'clock, **in line with** the thread's 7.6 flats; the top view puts them 4.9 MAX from the tip, so they pass through the wall on the way in. The cut-out (Fig. 2) is Ø9.80 with flats **8.0** apart: read literally, each lug meets a flat by 0.2 mm. The drawing is not to scale, prints no lug tolerance or height, and the cut-out is Broadcom's own for this port, so the drawing does not settle it. The cut-out is not changed (R-L96); a stop at M12 goes to the owner. `test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show_they_clear`; floorplan §1.1 (M12), §2.4; spec §12's M12 row |
+| BL-45 | **Proposed: a hardware stall hold** (Step 9o Part A fix round 5, C-1; ruling R-L99) | **Open**, for the owner's welfare review (`docs/fiber-welfare-review.md`); **intended, pending design** (after Part B merges) | **A dose fault does not hold the queue today.** `ARM = RUN_PERMIT · PARK_N · ARM_SW` has no stall term, so after a stall `armed=1` stays, `ovf` never rises, and every queued and new request still starts, one per about 347 ms, stepped into the jam or delivered unwitnessed, with the witness dark, until `PRIME`. The proposal: `STALL_N` joins the ARM gate (`ARM_GATE_X = RUN_PERMIT · PARK_N · STALL_N`), so a latched stall holds the queue until `PRIME`, the existing `ARM_GATE_TAP` reports `armed=0` with no new MCU pin, and the witness reads disarmed. The design must analyse the stall latched at power-on (the first `PRIME` clears it), ARM falling mid-dose, and the announcements. Recommended to the owner; not on this board, and nothing here is decided. `docs/fiber-interface-draft.md` §6 ("For the chair rig") and §12; spec §2.2 |
 
 **15 rows are carried to sign-off:** BL-01, -03, -04, -10, -14, -15, -16, -17, -20, -21, -22, -23, -24, -25 and -37.
 Twenty-three are closed. BL-25 is carried with Task 12 as its owner.
@@ -256,13 +257,15 @@ gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are cl
   472706201, no washer, no spot-face. Thicker: the owner chooses the kit or a spot-face (spec §13,
   part-selection §19.1, floorplan Part B item 1). *(Superseded by R-L96: the C&K nut fits any wall
   ≤ 2.81 mm; no spot-face.)*
-- **The "ready" rule (re-review 1, I-7):** ready = lit > 60 ms; queue empty = lit > 200 ms; "ready"
+- **The "ready" rule (re-review 1, I-7):** ready = lit > 60 ms; queue empty = lit > 200 ms *(350 ms
+  since fix round 5, I-9, ruling R-L99: below, "Changes since sign-off, Step 9o Part A fix round 5")*; "ready"
   never zeroes a reader's count (`docs/fiber-interface-draft.md` §6, §9; spec §2.2, §12).
 - **Left to the owner:** the cost (€754.16 priced) and the welfare review's signature. *(The cost
   was accepted on 2026-12-16, at €732.20 on the Farnell kit basis: "Owner's answers since the
   sign-off, 2026-12-16".)*
 - **Fix round 3 (2026-12-16; re-review 2, I-8):** the resync timer starts at the later of the last
-  dark and the last request sent; 200 ms still holds counted that way.
+  dark and the last request sent; 200 ms still holds counted that way. *(It does not at a re-arm with doses
+  held, lit up to 319.7 ms: the resync is 350 ms since fix round 5, I-9.)*
 - **Ruling R-L96 (the controller, 2026-12-16), the nut** (from `step-9o-nut-research.md`): Broadcom
   AV02-3593EN allows wall + nut + washer ≤ 5.1 mm. Three C&K 472706201 (DigiKey CKN1828-ND, €0.75),
   no washer, ≤ 0.8 N·m, torque stripe, no thread retainer; the HFBR-4411Z kit only if M4 measures
@@ -278,7 +281,10 @@ gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are cl
   bar or fixture (floorplan §2.2). The BOM marks seating pending his choice and sends PCBWay nothing about it.
 - **BL-44 opened** (fix round 1, I-1), carried to M12: whether the nose's bayonet lugs pass the keyed cut-out.
 - **Priced €640.47** (+€10.68: the insulated mount and its screws; the table under "Step 9o Part B").
-- **27 rows are closed; 14 are carried** (BL-41 and BL-44 among them); **BL-40, BL-42 and BL-43 are open.**
+- **BL-45 opened** (Part A fix round 5, ruling R-L99): the proposed hardware stall hold, for the owner's
+  welfare review.
+- **27 rows are closed; 14 are carried** (BL-41 and BL-44 among them); **BL-40, BL-42, BL-43 and BL-45 are
+  open.**
 
 ### Changes since sign-off (2026-12-12)
 
@@ -581,6 +587,27 @@ The owner's five decisions of 2026-12-14 are in the section after this one.
 - **Checks.** ERC 0. DRC (`--schematic-parity --severity-all`): 0 rule errors, 0 parity issues; 354 warnings,
   all silkscreen (199 silk over copper, 149 silk overlap, 6 silk past the edge: the three ports' bodies
   drawn over the panel edge, as J12's were, accepted); 499 unconnected (unrouted).
+
+### Changes since sign-off, Step 9o Part A fix round 5 (2026-12-16): the merged fiber draft's rules (ruling R-L99), and R-L100
+
+The sign-off below stands as given. These change the spec's text to match `docs/fiber-interface-draft.md` as merged
+from `step9o-a2` (its changelog, "Step 9o Part A fix round 5"); ruling R-L98 put them in Part B's merge.
+
+- **Resync: lit > 350 ms** since the later of the end of the last dark and the last request sent (200 ms until
+  then; I-9). A re-arm with doses held is lit 243.7–319.7 ms before a stalled first dose goes dark, so 200 ms
+  could write off three held doses; 350 keeps 30.3 ms over 319.7 (`fiber_links.RESYNC_LIT`). Spec §2.2, §12's
+  "longest lit gap" row (with a re-arm case added) and §14. `ARM_LIT` (200 ms) is a different rule, unchanged.
+- **Rule 3:** a reader sends nothing while the witness has been dark for `T_fault` or longer, timed across lit
+  pulses of 35 ms or less. **Rule 4:** at a resync, a count no higher than its lowest since the last non-dose
+  dark of at least `min_dose` is zeroed and logged "unwitnessed: delivered or not", never "lost"; any other is a
+  silent loss, and the reader **stops until the session is reset**. Spec §2.2.
+- **C-1: a dose fault does not hold the queue.** `armed=1` stays and later doses run, uncertified, until `PRIME`.
+  Spec §2.2 and §6.1's table row "A dose after a dose that faulted". Neither the spec nor this review had said
+  a fault held it; the draft had (its fix round 4), and is corrected.
+- **BL-45 opened:** the proposed hardware stall hold, intended, pending design, for the owner's welfare review.
+- **R-L100:** spec §4.2's fallback crystal: every juicer runs at 675 Hz until a revision of the draft and a
+  firmware version identify a 10 MHz box (the draft's §6 carries the same sentence).
+- Nothing on the board or the BOM changes; nothing priced changes.
 
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 
