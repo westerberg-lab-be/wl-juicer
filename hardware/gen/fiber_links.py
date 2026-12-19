@@ -521,9 +521,10 @@ def dose_cycle_max(revolutions: int) -> float:
     steps of the train (DOSE_ACTIVE counts commanded steps, not rotor motion, so a slow or stalled
     rotor does not lengthen it); then the re-trigger inhibit's 34.5 steps. 349.2 ms at one
     revolution, 1238.2 ms at four. The stalled start's 194.8 ms lit gap lies inside it: it delays
-    the witness, not DOSE_ACTIVE. A stall latches a fault, but the queue does NOT hold: the start
-    gate has no stall term, so the box goes on starting doses with the witness dark until PRIME
-    (fix round 5, C-1). No pace sees that; only the witness, or the proposed hardware hold, does."""
+    the witness, not DOSE_ACTIVE. A stall latches a fault, and since Step 9p the queue holds: the
+    stall hold (U208) closes the ARM gate, so no further dose starts until PRIME, the status line reads
+    armed=0 within 149.5 ms, and the held doses run after the re-arm, one per this bound. Until Step 9p
+    it did not (fix round 5, C-1: the start gate had no stall term)."""
     steps = TO_FIRST_STEP_STEPS + 200 * revolutions + INHIBIT_STEPS[1]
     return filter_detects_within() + EDGE_PATH_ALLOWANCE + _steps(steps)
 

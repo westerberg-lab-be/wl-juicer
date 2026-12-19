@@ -254,6 +254,7 @@ PACKAGE = {
     "2N3904BU": "TO-92", "IRF9540NPBF": "TO-220-3", "IRLZ44NPBF": "TO-220-3",
     "IRL510PBF": "TO-220-3", "TPS7A4501KTTR": "TO-263-5", "LTC4414IMS8#TRPBF": "MSOP-8",
     "SN74LVC3G34DCTR": "SSOP-8 2.80mm (DCT)",
+    "SN74LVC2G08IDCTRQ1": "SSOP-8 2.80mm (DCT)",   # Step 9p, U208: DCT0008A (SCES557E)
     "MCP6002T-I/SN": "SOIC-8", "STM32G030C8T6": "LQFP-48 7x7",
     "AO3400A": "SOT-23",            # maker: AOS AO3400A, SOT23 (Step 9o)
     "GCM1885C1H103JA16D": "0603",   # maker: Murata GCM188 series, 0603 (Step 9o fix round 1)
@@ -354,6 +355,8 @@ NO_SUBSTITUTION = {
     "ERA-3AEB4021V": "Step 9o", "RC2512FK-0743RL": "Step 9o",
     # Step 9o fix round 1: Q201's short masks the witness (I-6); C214's C0G sets the filter (I-2)
     "AO3400A": "Alpha & Omega", "GCM1885C1H103JA16D": "C0G",
+    # Step 9p: the stall hold's gates, whose tpd the timed model uses (SCES557E)
+    "SN74LVC2G08IDCTRQ1": "BL-45",
 }
 
 
@@ -370,28 +373,34 @@ def test_the_pcbway_upload_forbids_substituting_ruling_fixed_parts():
         assert why in marked[mpn], (mpn, marked[mpn])
 
 
-def test_the_ports_assembly_notes_reach_pcbway_and_seating_waits_for_the_owner(rows):
+def test_the_ports_assembly_and_seating_notes_reach_pcbway(rows):
     """Step 9o Part B review 1, m-1: the HFBR handling notes are on PCBWay's own lines (procurement
-    -check said so; they were in the lab's BOM only). The seating instruction is not: it waits on the
-    owner's choice (design-review BL-43), and the lab's BOM says so on both port lines."""
+    -check said so; they were in the lab's BOM only). Step 9p Part B: the owner chose the seating
+    (2026-12-19, "PCBWay, with our fixture"; design-review BL-43), so the seating instruction is on the
+    same two lines and in full in the order's assembly remarks, which name the fixture's drawing."""
     path = REPO_ROOT / "hardware" / "juicer" / "juicer-bom-pcbway.csv"
     with path.open(newline="") as f:
         up = {u["MPN"]: u["Description"] for u in csv.DictReader(f)}
     for mpn in ("HFBR-2412TZ", "HFBR-1414TZ"):
         assert "ASSEMBLY: keep Broadcom's protective port plug in while soldering" in up[mpn], up[mpn]
-        assert "SEATING" not in up[mpn] and "bar" not in up[mpn], up[mpn]
-        note = next(r["Notes"] for r in rows if r["MPN"] == mpn)
-        assert "SEATING: PENDING the owner's choice (design-review BL-43" in note, note
+        assert "SEATING: solder U204, U206 and U207 only on the seating fixture SF1" in up[mpn], up[mpn]
+        note = next(r["Notes"] for r in rows if r["MPN"] == mpn and r["References"] != "--")
+        assert "PENDING" not in note and "SEATING (the owner, 2026-12-19" in note, note
     assert sum("ASSEMBLY:" in d for d in up.values()) == 2
+    remarks = (REPO_ROOT / "hardware" / "juicer" / "pcbway-assembly-remarks.txt").read_text()
+    for want in ("fixture.dxf", "fixture.step", "H3 and H5", "0.05 mm feeler", "STOP", "472706201",
+                 "protective plugs IN"):
+        assert want in remarks, want
 
 
-def test_m12_has_its_own_loose_port(rows):
-    """Re-review 1 of Part B, R2-m2: both HFBR lines are PCBWay THT, so M12, which runs before any cut in
-    the box, buys its own loose HFBR-1414TZ, priced, and it is not on the PCBWay upload."""
-    loose = [r for r in rows if r["References"] == "--" and r["MPN"] == "HFBR-1414TZ"]
-    assert len(loose) == 1 and loose[0]["Qty"] == "1", loose
-    assert loose[0]["Placement"] == "Lab-bought, loose (M12)" and loose[0]["Supplier PN"] == "516-2039-ND"
-    assert "EUR 29.32" in loose[0]["Notes"]
+def test_r_l102_drops_m12s_loose_port_and_lists_the_fixture(rows):
+    """Ruling R-L102 (2026-12-19): M12 is dropped with its loose HFBR-1414TZ (the owner keeps
+    Broadcom's 8.0; design-review BL-44). The seating fixture is listed as tooling, unpriced, and
+    not on the PCBWay upload."""
+    assert not [r for r in rows if r["References"] == "--" and r["MPN"] == "HFBR-1414TZ"]
+    sf1 = [r for r in rows if r["MPN"] == "SF1"]
+    assert len(sf1) == 1 and sf1[0]["Placement"] == "Tooling (PCBWay, at assembly)"
+    assert "UNPRICED" in sf1[0]["Notes"]
 
 
 def test_one_shunt_for_each_header_that_takes_one(rows, symbols):

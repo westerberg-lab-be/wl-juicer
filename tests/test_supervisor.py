@@ -54,7 +54,7 @@ GOOD = ArmInputs(
     reservoir_above_float=True,
     dip_preset_steps=200,        # 1 revolution
     battery_ok=True,
-    gate_open=True,              # ARM_GATE_X (RUN_PERMIT AND PARK_N) HIGH
+    gate_open=True,              # ARM_GATE_X (RUN_PERMIT AND PARK_N AND STALL_N) HIGH
 )
 
 

@@ -6,6 +6,15 @@
 > both ends must fit is `docs/fiber-interface-draft.md`.
 >
 > **Changelog.**
+> - 2026-12-19, Step 9p fix round 1: the `gate` reason's row names a latched stall (review 1, M-5);
+>   a `PRIME` or `PURGE` pressed mid-dose now ends that dose (ruling R-L103), which the line shows as
+>   it showed the press, `armed=0 why=gate`; §7 no longer says the rig's status fiber reaches the
+>   task PC through an MCP2221A (it ends on the sync box's CM5, the fiber draft's §11). No field,
+>   reason or framing changes.
+> - 2026-12-19, Step 9p: the stall hold is built (design-review BL-45), so **a stall reads
+>   `armed=0 why=gate`**, the same as `PRIME`, `PURGE` and the index park; the line cannot tell
+>   them apart (§6; the draft's §12 gives what telling them apart would cost). No field, reason
+>   or framing changes.
 > - 2026-12-16, Step 9o Part A fix round 5 (the peer-fix review; ruling R-L99): §7's arm time
 >   can be late by up to about 76 ms (m-c); its 200 ms is the witness route's own threshold, not
 >   the draft's resync (now 350 ms). A dose fault leaves `armed=1` and does not hold the queue:
@@ -244,9 +253,11 @@ The line is a summary of the time since the last line, not a sample of one insta
 ## 6. `armed` and the reasons
 
 **`armed`** is the hardware ARM (firmware plan reading R1): the box's ARM gate open
-(`RUN_PERMIT AND PARK_N`) **and** the supervisor's `ARM_SW` asserted, as the box read and drove
-them on the tick that sent the line. It is read through a one-way tap of the gate's own output,
-so PRIME, PURGE and the index park, which close the gate in hardware, show as `armed=0`.
+(`RUN_PERMIT AND PARK_N AND STALL_N`; `STALL_N` since Step 9p) **and** the supervisor's `ARM_SW`
+asserted, as the box read and drove them on the tick that sent the line. It is read through a
+one-way tap of the gate's own output, so PRIME, PURGE, the index park and a latched stall, which
+close the gate in hardware, show as `armed=0`. All four give the same reason, `why=gate`: the line
+cannot tell a stall from a PRIME (fiber draft §6).
 
 **The reasons**, in the order the line names them:
 
@@ -256,7 +267,7 @@ so PRIME, PURGE and the index park, which close the gate in hardware, show as `a
 | `float` | the reservoir's float switch reads open: the reservoir is low, or its wire is broken |
 | `battery` | the battery check is not passed: no figure yet since a reset, a window whose readings were mostly unread, or `vbat` below 6.70 V and not yet back to 6.90 V |
 | `preset` | the DIP word is no legal preset (not a whole number of 200-step revolutions from 1 to 4); `cfg` reads `bad:<steps>` |
-| `gate` | the hardware ARM gate is closed: PRIME or PURGE held, the index park running, or power-on |
+| `gate` | the hardware ARM gate is closed: PRIME or PURGE held, the index park running, or power-on, or a latched stall (Step 9p) |
 | `announcing` | a configuration frame is playing on the witness line, or an arm or announcement is due on the next tick |
 
 `announcing` is the arming sequence's, not an input's: the box announces on the witness line
@@ -274,9 +285,11 @@ record itself. Joining them is the consumer's job, by this rule (ruling F-R16b; 
   back to an older announcement, which may be from another session or another DIP setting.
 - **The ARM edge** is the first `JUICER` line reading `armed=1` after one reading `armed=0`, or
   the first line after `seq` restarts at 0 that reads `armed=1`, timed on the clock of whatever
-  stamps the line: **wl-xcon's**, when the task PC stamps each line it reads (on the rig the status
-  fiber lands on the sync board's receiver and a second MCP2221A, which reaches the task PC over
-  USB: the task PC stamps it), or **the lab clock**, if a recorder on the lab clock stamps it.
+  stamps the line: **wl-xcon's**, when the task PC stamps each line it reads, or **the lab clock**,
+  if a recorder on the lab clock stamps it. On the rig the status fiber now ends on the sync box's
+  CM5 (GPIO19, a PIO UART behind an SN74LVC541A; the fiber draft's §11, final since wl-sync's review
+  closed on 2026-12-19), not on an MCP2221A to the task PC as before that day; which clock stamps
+  the line there is wl-sync's and wl-xcon's to state.
   The witness line has no edge at an arm (below, "The arm on the witness record").
 - **How late the edge is.** The line that shows an arm has finished on the wire at most
   **149.5 ms** after the box armed. That is the box's figure, not only the wire's: a line is due

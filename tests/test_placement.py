@@ -2163,8 +2163,8 @@ RETIRED_CHECKS = {
         "solder joints carry it. The keyed flats are only a backstop: the port turns 4-16 deg (8.0 to "
         "BL-44's 8.8) before a corner bears. The torque-stripe inspection (R-L97; spec Sec.9, Sec.12) keeps "
         "the nut doing that job, so nothing reaches the board and no hole is needed beside a port (Step 9o "
-        "Part B; floorplan Sec.2.1). That also rests on the keyed cut-out taking the port at all, which M12 "
-        "checks (BL-44; review 1, I-1).",
+        "Part B; floorplan Sec.2.1). That also rests on the keyed cut-out taking the port at all: Broadcom's "
+        "8.0 is kept, and if the lugs stop the flats are filed to 8.8 (BL-44 closed, ruling R-L102).",
     check_tie_tracks: "NT1/NT2 and their tracks are retired with the BNC loops.",
     check_clamp_anodes_at_the_tie: "the BNC clamps and ties are retired.",
     check_bond_straddles_the_line: "the CHASSIS island and its line are gone. Replaced (Step 9o Part B) "
@@ -2859,19 +2859,22 @@ def test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show
         them: read literally, each lug meets the flat by 0.2 mm;
       * Broadcom's drawings are not to scale and print no lug tolerance or height, so the drawing
         does not show whether the part stops there or passes.
-    So the lugs are left out of port_insertion() and a scrap test hole (M12) settles it before M11
-    or any cut in the box."""
+    So the lugs are left out of port_insertion(). Ruling R-L102 (2026-12-19) drops M12, the scrap test
+    hole that was to settle it: the owner keeps Broadcom's 8.0 ("Keep Broadcom's 8.0"; BL-44 closed),
+    and if a port's lugs stop at the first fit the flats are filed to 8.8, the fallback below
+    (floorplan Sec.2.4, Sec.2.5)."""
     assert ST_NOSE - ST_LUG_FROM_TIP > WALL_T_MAX + NUT_T
     assert ST_THREAD_FLATS < ST_CUTOUT[1] < ST_LUG_SPAN < ST_CUTOUT[0]
     assert lug_clearance() == -0.2
 
 
-# BL-44 option (b) (the controller's question, re-review 1): a keyed cut-out with wider flats. The
+# BL-44 option (b) (the controller's question, re-review 1), since ruling R-L102 the FALLBACK: the flats
+# filed wider at the box if a port's lugs stop at Broadcom's 8.0. The
 # thread's crest radius, from ASME B1.1's 3/8-32 UNEF-2A limits [C]: major 0.3739 in max, less the 2A
 # major tolerance 0.060 * p^(2/3) (p = 1/32 in) = 0.0060 in: 9.346-9.497 mm.
 ST_MAJOR = (round((0.3739 - 0.060 * (1 / 32) ** (2 / 3)) * 25.4, 3), round(0.3739 * 25.4, 3))
 NUT_AF = 12.37                          # [P] C&K 472706201 across flats (catalogue p. L-22)
-FLATS_B = 8.8                           # option (b)'s flats, proposed, not adopted
+FLATS_B = 8.8                           # the file-the-flats fallback (R-L102), not the drawn cut-out
 
 
 def flat_play(w: float, major: float) -> float:
@@ -2883,7 +2886,8 @@ def flat_play(w: float, major: float) -> float:
 
 
 def test_a_wider_keyed_flat_clears_the_lugs_as_drawn_and_still_keys_the_port():
-    """BL-44 option (b), recorded for the owner, not adopted (the cut-out stays Broadcom's 8.0, R-L96):
+    """BL-44 option (b), since ruling R-L102 the fallback: the cut-out is drawn at Broadcom's 8.0 (R-L96)
+    and filed to 8.8 only if a port's lugs stop at it:
       * the window: the lugs as drawn need w > 8.4, plus each port's lateral error against its hole
         (unbudgeted; the thread has (8.0 - 7.6)/2 = 0.2 a side at Broadcom's 8.0); the flats key the
         port only while w < the thread's least major diameter, 9.346 [C] (above it the corners pass);

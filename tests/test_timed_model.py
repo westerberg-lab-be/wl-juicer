@@ -971,7 +971,8 @@ def test_a_dose_whose_first_edge_is_backwards_is_refused_under_every_delay_model
         bench = W.Bench(graph, W.ALIGNED_ON, release_phase=0.37, rest_offset=0.0)
         _r, fall, turned = bench.dose(1, rotor=W.rotor_first_edge_back(t_re),
                                       idle_tail=260)
-    assert turned == pytest.approx(0.0, abs=1e-9)
+    # Step 9p (BL-45): STALL now ends the dose at the backward edge, so the rotor stays there.
+    assert turned == pytest.approx(0.0 if bench.abandoned_at is None else -1.0 / W.CPR, abs=1e-9)
     assert fall is None, (
         f"under {model_name}, a dose whose first edge went one count backwards and which "
         f"stepped back at {t_re} commanded steps was certified (fall at {fall}) having "
@@ -1151,7 +1152,9 @@ def test_p_prime_after_purge_under_the_timed_models(graph, model_name, idx_start
             W.purge_tap(bench)
             stalled = bench.sim.net["STALL"]
             _r, fall, turned = bench.dose(1)
-            assert turned == pytest.approx(1.0, abs=0.001)
+            # Step 9p (BL-45): where the tap left STALL latched the ARM gate is closed and the
+            # dose is held, never started; elsewhere it runs its revolution.
+            assert turned == pytest.approx(0.0 if stalled else 1.0, abs=0.001)
             assert (fall is None) == stalled, (
                 f"{model_name}, rest {rest_offset}: refused {fall is None} but STALL {stalled}")
             if fall is None:
