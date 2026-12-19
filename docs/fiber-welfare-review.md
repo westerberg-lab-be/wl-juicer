@@ -47,7 +47,7 @@ each dose. Only the wire between the boxes changed.
 | *[changed after signing, Step 9p]* **On the chair rig, the pump jams** | **The reward in progress stops at the jam; nothing more is given until someone clears it and presses `PRIME`.** The motor is not driven into the jam again. The task computer pauses within about 0.15 s | The stall hold (Step 9p) closes the juicer's arming gate: the status line says "not armed", which the task computer already pauses on. The sync box also reports the dark light (the owner's "Both A and B"). See "A jam or a dead encoder" below |
 | *[changed after signing, Step 9p]* **On the chair rig, the pump's encoder dies or is unplugged** | **The reward in progress is cut short where the juicer notices** (at most about 1.1 turns after the last good reading), **then nothing until someone fixes it and presses `PRIME`.** That reward is unrecorded | The same hold. The part of that reward that was pumped cannot be known from the recording, so it is shown as uncertain (below) |
 | *[changed after signing, Step 9p]* **At the kiosk, the pump jams or the encoder dies** | The same as on the chair rig: the reward in progress stops, and nothing more is given until `PRIME`. The rewards the kiosk had already asked for (up to 15) wait in the juicer and are **given back to back after `PRIME`** | The kiosk also stops asking once the light has been off for `T_fault` (0.5 s at one revolution, 1.4 s at four; 1.45 s fixed in its bridge as built) |
-| *[added after signing, Step 9p]* **Someone presses `PRIME` or `PURGE` while a reward is running** | **That reward is cut short where the button was pressed,** and the juicer stays not armed until `PRIME` is pressed **a second time** | New in Step 9p. Before it, the rest of the reward was given after the button, unrecorded, and every later reward went unrecorded until the next `PRIME`. Staff are told to press `PRIME` twice if the first press was during a reward (spec §9) |
+| *[added after signing, Step 9p; changed in its fix round 1]* **Someone presses `PRIME` or `PURGE` while a reward is running** | **That reward is cut short where the button was pressed, always,** and is unrecorded. The button then does what it always does: `PRIME` pumps on to the pump's home position, `PURGE` runs back. **One `PRIME` re-arms the juicer:** a `PRIME` press is itself that `PRIME`; after a `PURGE`, the `PRIME` the procedure already asks for | New in Step 9p. Before it, the rest of the reward was given after the button, unrecorded, and every later reward went unrecorded until the next `PRIME`. Shown at every point of a reward of one to four turns (spec §9) |
 | *[added after signing, Step 9p]* **The juicer is switched on** | Possibly **no rewards until `PRIME` is pressed** | The jam detector may come up tripped. Pressing `PRIME` at the start of every session, as the session procedure already says, clears it (spec §9) |
 
 ## What is better
@@ -160,18 +160,24 @@ both read the same. The task computer pauses either way; what the operator did t
 | **The pump jams, kiosk** | The up to 15 rewards already asked for run into the jam; then the kiosk stops asking | The reward in progress stops; those already asked for (up to 15, a few seconds of juice) wait, and are given back to back after `PRIME` |
 | **The encoder dies or is unplugged, chair rig** | Every reward is given and none is recorded, for the rest of the session, with nobody alerted | The reward in progress runs on until the juicer notices (at most about 1.1 turns past the last good reading), is cut short there, unrecorded; then nothing until someone fixes it and presses `PRIME`. The status line says "not armed" |
 | **The encoder dies or is unplugged, kiosk** | The up to 15 rewards already asked for are given unrecorded; then the kiosk stops | The same as the chair rig: the one reward cut short, unrecorded; the rest wait for `PRIME` |
-| *[added after signing, Step 9p]* **`PRIME` or `PURGE` pressed during a reward** | The reward finished after the button, unrecorded, and later rewards went unrecorded until the next `PRIME` | The reward is cut short at the press; not armed until a second `PRIME` |
+| *[added after signing, Step 9p; changed in its fix round 1]* **`PRIME` or `PURGE` pressed during a reward** | The reward finished after the button, unrecorded, and later rewards went unrecorded until the next `PRIME` | The reward is cut short at the press, always; one `PRIME` re-arms |
 
 **How it was shown** (`tests/test_stall_hold.py`): a jam at three points in a four-revolution reward
 leaves the gate closed and the reward ended, never finished; one `PRIME` re-arms it and the next
 reward is recorded; a reward start is blocked while the jam detector is tripped, and starts with the
-old gate (the check that the test can see the difference). **The rest of a reward cut short by a jam
-is never given later.** The analysis found that holding a jammed reward, rather than ending it, is
+old gate (the check that the test can see the difference). *[added after signing, Step 9p fix round 1]*
+A `PRIME` or `PURGE` pressed at every point of a reward of one to four turns cut it short at the press
+every time, and one `PRIME` re-armed the juicer; with the wiring of the first Step 9p build, some of those
+presses let the rest of the reward run on afterwards. One case remains, and it needs two faults at once: if
+the juicer's own computer freezes for between 76.3 and 78 ms exactly while someone presses `PURGE` a short
+way into the last turn of a reward, that reward can be recorded as given with one turn less pumped. It is
+put to the owner (spec §6.1). **The rest of a reward cut short by a jam or a button is never given later.** The analysis found that holding a jammed reward, rather than ending it, is
 unsafe: after `PRIME` either the juicer stays locked, or the rest of the reward runs unrecorded. The
 design therefore ends it, and the test shows the unsafe form doing both.
 
-**For the owner to confirm:** that a reward cut short by a jam is not finished later; that a button
-pressed during a reward now needs a second `PRIME`; and that the juicer may come up not armed until
+**For the owner to confirm:** that a reward cut short by a jam is not finished later; *[changed after
+signing, Step 9p fix round 1]* that a button pressed during a reward cuts it short at the press, every
+time, and one `PRIME` re-arms (the first Step 9p build usually needed a second `PRIME`, and sometimes ran the rest on); and that the juicer may come up not armed until
 the session's first `PRIME`. The bench test (spec §12): jam the head, see "not armed" and no further
 steps; `PRIME` re-arms it.
 
@@ -226,8 +232,9 @@ Step 9p (2026-12-19) changed the review after the text he signed. Each change is
    "Recommended: fit it".
 2. **The failure table's three jam and dead-encoder rows** ("What the animal experiences") now state the
    hold's behaviour, not today's without it.
-3. **Two new failure-table rows:** a button pressed during a reward (a second `PRIME`), and switching on
-   (possibly not armed until the first `PRIME`).
+3. **Two new failure-table rows:** a button pressed during a reward (cut short at the press, always;
+   one `PRIME` re-arms: Step 9p fix round 1, ruling R-L103), and switching on (possibly not armed until
+   the first `PRIME`).
 4. **"How the chair rig is paced"**: time pacing is now enough on its own; the two layers are decided
    ("Both A and B"), and layer B also reports a sync box that cannot send rewards; a new paragraph that
    the status line cannot tell a jam from a `PRIME`.
@@ -239,3 +246,7 @@ Step 9p (2026-12-19) changed the review after the text he signed. Each change is
 8. **"What the owner decides"**: items 2–5 rewritten as decided, with the hold's three behaviours to confirm,
    and the cost line updated to Step 9p's €641.50.
 9. **The header**: the signed status and Step 9p's revision note.
+10. *[added after signing, Step 9p fix round 1]* **A button pressed during a reward** (ruling R-L103): the
+    rows, the "How it was shown" paragraph and the item to confirm above now say the reward is cut short
+    at the press every time and one `PRIME` re-arms, in place of "usually" and "a second `PRIME`"; and
+    the one remaining double-fault case (a computer freeze over a `PURGE`) is stated.

@@ -668,13 +668,26 @@ def test_fix_round_3s_rule_never_stops_a_stuck_lit_witness():
 
 def _stall_then_prime(onset):
     """Three requests; the first dose's fall is blocked (a stall at its start, onset 144 ms, or GL
-    refusing a dose in step, onset 3.3 ms), so it faults. The queue does NOT hold (C-1): the other
-    two start too, stepped into the jam or delivered unwitnessed, with the line dark until PRIME at
-    3 s; the box re-announces and re-arms with nothing held. All three are unwitnessed."""
+    refusing a dose in step, onset 3.3 ms), so it faults, and the other two run under the same dark
+    until PRIME at 3 s; the box re-announces and re-arms with nothing held. All three are
+    unwitnessed. That was a stall's case until Step 9p (C-1: the queue did not hold); since the hold a
+    stall holds the other two for the re-arm (`_stall_held_then_prime`). It stays as the largest
+    write-off rule 4 must explain without stopping."""
     wanted = [1.0, 1.2, 1.3]
     frame, armed = frame_dark(3.0)
     dark = merge([(1.0 + onset, 3.0)], frame)
     return dark, wanted, 3
+
+
+def _stall_held_then_prime():
+    """Step 9p, the stall hold: the same three requests and a stall at the first dose's start. The
+    stall closes the ARM gate, so the other two are HELD; PRIME at 3 s, the frame, the re-arm, and the
+    two held doses then run, witnessed. One is unwitnessed (review 1, I-2)."""
+    wanted = [1.0, 1.2, 1.3]
+    frame, armed = frame_dark(3.0)
+    dark = merge([(1.0 + F.longest_lit_after_request(stalled=True), 3.0)], frame,
+                 healthy([armed, armed], free_from=armed))
+    return dark, wanted, 1
 
 
 def _disarm_mid_dose():
@@ -720,6 +733,7 @@ def _a_frame_with_nothing_lost():
 
 EXPLAINED = {
     "stall at the start": lambda: _stall_then_prime(F.longest_lit_after_request(stalled=True)),
+    "stall at the start, held": _stall_held_then_prime,
     "GL refuses a dose": lambda: _stall_then_prime(ONSET),
     "disarm mid-dose": _disarm_mid_dose,
     "power loss and POR": _power_loss,

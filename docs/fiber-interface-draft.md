@@ -7,6 +7,24 @@
 > is the only place wl-juicer tells its peers about the fiber change (Step 9o Part A).
 >
 > **Changelog**
+> - 2026-12-19, Step 9p fix round 1 (review 1; ruling R-L103; the controller's relay of wl-sync's status
+>   path):
+>   - **any closure of the ARM gate ends the dose in flight:** the hold's second gate is now
+>     `DOSE_END_N = DOSE_DONE_CLK · ARM_GATE_X` (it read `STALL_N` in the entry below), so a stall,
+>     `PRIME`, `PURGE` or the park abandons the dose at once, and **one `PRIME` recovers** (§4, §6, §12).
+>     A `PRIME` or `PURGE` pressed mid-dose had "usually" ended it and needed a second `PRIME`, and at
+>     some press points the remainder resumed unwitnessed. An `ARM_SW` disarm still freezes and
+>     resumes. One residual of the supervisor's accepted M-5 class is stated (§6);
+>   - **layer B's terms**, as the controller gave them to wl-sync: `T_fault` by preset from the
+>     announcement (else 1400 ms), dark timed across lit pulses ≤ 35 ms, counted only while `armed=1`,
+>     so B is a cross-check that fires only if the hold fails or the status line is lost (§6, §12);
+>   - **wl-sync's status path, final** (wl-sync's review closed, 2026-12-19; their commit local, as
+>     the controller relayed it): `U97` → `R321` 2.2 kΩ 1 % to +3V3 (§2.2's LVC541 row) → `U7`
+>     SN74LVC541A on +3V3 → CM5 GPIO19 (`J7` pin 35), a PIO UART; dark reads ≥ 2.58 V at this draft's
+>     corner and ≥ 2.67 V at wl-sync's board corner, both tested by wl-sync; `U99` (the MCP2221A)
+>     removed; an unpowered receiver reads HIGH (§2.2, §11, §12). §2.2's MCP2221A example stays: wl-touchtrain uses it;
+>   - the stall latch's power-up is stated exactly: cleared by POR, set only by a trip still asserted
+>     as POR releases (§4); "cannot distinguish" a stall becomes "cannot read it directly" (§12).
 > - 2026-12-19, Step 9p (design-review BL-45, the owner's "Design the hold"; the owner's rulings of
 >   2026-12-19 as wl-xcon relayed them; wl-sync's and wl-touchtrain's owners' decisions of the same day):
 >   - **The stall hold is built** (`U208`, an SN74LVC2G08): `ARM_GATE_X = RUN_PERMIT · PARK_N ·
@@ -26,7 +44,7 @@
 >     and B", 2026-12-19) (§6);
 >   - **uncertain doses:** the owner's "Show apart, err to safety" (2026-12-19), beside rule 4 (§9);
 >   - **the status fiber ends on the sync box's CM5** (wl-sync's owner, 2026-12-19), a GPIO19 PIO
->     UART behind a 3.3 V buffer; §2.2's bound depends on the reader's V_IH (§2.2, §11, §12);
+>     UART behind an SN74LVC541A with 2.2 kΩ to +3V3 (§2.2's LVC541 row; final in fix round 1); §2.2's bound depends on the reader's V_IH (§2.2, §11, §12);
 >   - wl-touchtrain's R77 and R78 are recorded under its entry (§12);
 >   - ruling R-L102: M12 and its loose port are dropped (the owner keeps Broadcom's 8.0); the cost
 >     is €641.50 priced (§12);
@@ -213,9 +231,11 @@ A 5 V HC input (V_IH 0.7 × VCC) needs its own figure from the same rule; it is 
 
 **The bound depends on the reader's V_IH** (Step 9p), so each reader sizes its own pull-up from its
 own input's data sheet. Worked example, an MCP2221A's UART RX powered from the pull-up's own 3.3 V
-rail (V_IH 0.8 × VDD, 2.51 V at 3.135 V): R ≤ (3.135 − 2.508 − 0.15) / 250 µA = **1.91 kΩ**, which 1.8 kΩ 1 % fits. The rig's
-status reader is now the sync box's CM5 behind a 3.3 V buffer (§11), and **wl-sync is re-deriving its
-pull-up against that buffer's V_IH** (possibly 2.2 kΩ, which the rule allows only if V_IH ≤ 2.43 V).
+rail (V_IH 0.8 × VDD, 2.51 V at 3.135 V): R ≤ (3.135 − 2.508 − 0.15) / 250 µA = **1.91 kΩ**, which 1.8 kΩ 1 % fits
+(wl-touchtrain's status reader is that part, §11). The rig's status reader is now the sync box's CM5
+behind an SN74LVC541A on +3V3, with **R321 2.2 kΩ 1 % to +3V3: the table's LVC541 row** (§11;
+final, wl-sync's review closed 2026-12-19: dark reads ≥ 2.58 V at this draft's corner and ≥ 2.67 V at
+wl-sync's board corner, both tested by wl-sync).
 
 **Cap the far end's witness receiver whenever its fiber is out** (Step 9p). An **opaque** cap,
 metal or black, **never clear**, goes on the witness receiver's port at the far end (wl-sync's,
@@ -295,14 +315,14 @@ These are the counting rules after PWD, unchanged from spec §2.2.
 - **At a restart,** the dark before the record's first lit interval longer than 35 ms is not
   counted.
 - **Not every HIGH is one dose.** The queue answers in §6 list the exceptions: configuration HIGHs,
-  PRIME or PURGE fluid while a fault shows, doses started after a dose fault (which does not hold
-  the queue), bridged doses, and a dose that reaches `T_fault`.
+  PRIME or PURGE fluid while a fault shows, doses started after a dose fault (which, until Step 9p,
+  did not hold the queue), bridged doses, and a dose that reaches `T_fault`.
 
 ## 4. Fail-safe, case by case
 
 | Case | Reward (into the box) | Witness (out) | Status (out) |
 |---|---|---|---|
-| The box powers up | `U204` and R19 rise with +5V. Any glitch inside POR, **about 27–58 ms** (calculated from R54 × C60 into an HCT14's VT+; §12 measures it), is cleared: POR clears the 74HC193 queue asynchronously. A lit interval under 55 µs never reaches the queue (§2.3). **The receiver's start-up time is not published:** a §12 bench row | dark until armed, then lit. **If the stall latch comes up set** (Step 9p; its power-up state, like NEAR's, is not defined), the ARM gate stays closed: no configuration frame, no arm, dark **until the first `PRIME`** (spec §9's session start) | dark (idle). A few-ms break while +5V is up and +3V3 is not; a stray byte is resynced (`docs/wl-xcon-interface-note.md` §1). Then `armed=0 why=gate` until the first `PRIME` if the stall latch came up set |
+| The box powers up | `U204` and R19 rise with +5V. Any glitch inside POR, **about 27–58 ms** (calculated from R54 × C60 into an HCT14's VT+; §12 measures it), is cleared: POR clears the 74HC193 queue asynchronously. A lit interval under 55 µs never reaches the queue (§2.3). **The receiver's start-up time is not published:** a §12 bench row | dark until armed, then lit. **If the stall latch comes up set** (Step 9p; POR clears it, but it comes up set when a trip is still asserted as POR releases: NEAR, or a direction sampler's power-up state, neither of which has a POR), the ARM gate stays closed: no configuration frame, no arm, dark **until the first `PRIME`** (spec §9's session start) | dark (idle). A few-ms break while +5V is up and +3V3 is not; a stray byte is resynced (`docs/wl-xcon-interface-note.md` §1). Then `armed=0 why=gate` until the first `PRIME` if the stall latch came up set |
 | The box powers down | nothing is queued; the box is off | dark: a fault after `T_fault` | dark, then silence: the 2500 ms rule |
 | The far end powers up or down | **any flash of the far LED is a command.** A command after POR is **queued and delivered when ARM returns** (§6): the ARM gate does not discard it. The far end must hold its LED dark through its own power edges (gate pull-down; drive from a signal that is LOW through its reset) | the far receiver's reading while it is unpowered is the far end's to define. The box is unaffected | the same |
 | The fiber is pulled or cut, or the port is empty | dark: no command | dark: a fault at `T_fault` | dark: idle, then silence: the 2500 ms rule |
@@ -380,7 +400,8 @@ at 675 Hz.
   `armed=0` within 149.5 ms, and the witness reads disarmed (dark). Requests go on queueing; past 15
   they are dropped and latch `ovf`.
 - **A stall in the middle of a dose** (Step 9p; `tests/test_stall_hold.py`). The hold's second gate,
-  `DOSE_END_N = DOSE_DONE_CLK · STALL_N`, resets the dose latch at the stall:
+  `DOSE_END_N = DOSE_DONE_CLK · ARM_GATE_X` (ruling R-L103; `· STALL_N` at 3a3347d), resets the dose
+  latch when the gate closes, here at the stall:
   - **the animal gets what was pumped before the stall, and no more.** A jam: the volume up to the
     jam. A dead encoder with the motor turning: the dose up to the watchdog's trip, at most 223 steps
     (1.12 revolutions) after the last believed index crossing. **The rest of that dose is abandoned,
@@ -398,11 +419,22 @@ at 675 Hz.
     box disarmed, or, at a short park, reopens the gate on the dose's remainder, which runs with the
     witness held at fault. Both were found in the analysis; `tests/test_stall_hold.py` holds them as
     negative controls.
-- **A `PRIME` or `PURGE` pressed during a dose** usually ends it too (Step 9p): its park crosses the
-  index with `DOSE_ACTIVE` HIGH and latches the stall, so the dose is abandoned where the press froze
-  its counter and the box stays disarmed until a **second** `PRIME`. Before the hold that dose resumed
-  after the park, unwitnessed, and every later dose went unwitnessed until the next `PRIME`.
-- A dose in flight when ARM falls is unmeasured. It is a spec §12 row.
+- **A `PRIME` or `PURGE` pressed during a dose ends it at the press, every time** (Step 9p fix round
+  1, ruling R-L103): the button closes the ARM gate, which is a term of the dose latch's reset, so the
+  remainder is abandoned, never resumed, and never witnessed ("unwitnessed: delivered or not"). The
+  button then does what it always does (`PRIME` pumps forward to the next index, `PURGE` back). **One
+  `PRIME` recovers:** a `PRIME` press is itself that `PRIME`; after a `PURGE`, the `PRIME` that
+  always follows it. **The witness** is dark from the dose's onset through the closure and the
+  re-arm's frame lead: one fault, never a dose. **The status line** reads `armed=0 why=gate`.
+  Swept at every step of every preset: 3992 of 3992 presses end the dose at the press. At 3a3347d the press froze the dose and, where its park did
+  not latch the stall, the remainder resumed after the park, unrequested and unwitnessed; before the
+  hold it always could. One residual, in the class of the supervisor's accepted M-5: if one MCU stall
+  of 76.3–77.97 ms (the IWDG resets a longer one) covers the whole closure of a `PURGE` pressed
+  51.5–52.6 steps into a dose's last revolution, `ARM_SW` stays up and a reader can count that dark as
+  one dose with one revolution less turned (spec §6.1).
+- **A disarm through `ARM_SW`** (the supervisor: a DIP change, the float, the battery, the air
+  sensor) does not close the ARM gate, so a dose in flight then freezes and resumes at the re-arm,
+  as before Step 9p. Its witness is a spec §12 row.
 - **Requests queue whenever they arrive,** including while the witness is dark. Only the queue-full
   guard suppresses them.
 - **A request past 15 is dropped.** It sets the latched `QUEUE_OVERFLOW`, which the status line
@@ -471,7 +503,7 @@ at 675 Hz.
   | Explanation | What the reader sees on the witness |
   |---|---|
   | A fault: a stall at the start or mid-dose, a dose GL refuses, a dose that does not complete. **A stall holds the queue** (Step 9p): the faulted dose ends at the stall, and queued and new requests wait for `PRIME` and the re-arm | dark for `T_fault` or more, from the dose's onset (or 144 ms after the request, stalled) until `PRIME` and the re-arm |
-  | A disarm: a DIP change, the float, the battery, the air sensor, `PRIME`, `PURGE`, the index park, and an MCU reset, the IWDG or the boot loader (`ARM_SW` reads disarmed while the MCU is in reset). A dose in flight when ARM falls is unmeasured; the queue holds | dark for `T_fault` or more, through the configuration frame's 1450 ms lead and tail; its 20 ms lit pulses do not end it (§3.1) |
+  | A disarm: a DIP change, the float, the battery, the air sensor, `PRIME`, `PURGE`, the index park, and an MCU reset, the IWDG or the boot loader (`ARM_SW` reads disarmed while the MCU is in reset). A dose in flight is ended at a `PRIME`, `PURGE` or park (ruling R-L103) and frozen at an `ARM_SW` disarm, which is unmeasured; the queue holds | dark for `T_fault` or more, through the configuration frame's 1450 ms lead and tail; its 20 ms lit pulses do not end it (§3.1) |
   | The box off, or a power-up: POR clears the queue, and a request while the box is off or inside POR (about 27–58 ms) is never queued | dark from the loss through the first frame, which plays twice (ruling F-R14): two dark runs of `T_fault` or more, split by its 100 ms lit terminator |
   | A queued dose bridged onto a gate closure's dark (`BridgedHigh`), or two doses bridged by a late fall at one revolution | one dark run of at least `min_dose` and under `T_fault`, with a lit pulse of 35 ms or less inside it: not a dose |
   | The dark the record began in (`PartialAtRecordStart`), with a request sent during it | a dark with no observed start |
@@ -537,7 +569,11 @@ at 675 Hz.
      `armed=0` with no new MCU pin; the witness reads disarmed.
   2. **B: the sync box reports to wl-xcon** both a witness dark of `T_fault` or more and a sync
      board that cannot send rewards, over its existing link, and wl-xcon pauses rewards until it
-     ends. Software only, and outside the dose path; **wl-sync's and wl-xcon's to build.**
+     ends. Software only, and outside the dose path; **wl-sync's and wl-xcon's to build.** Its
+     terms, as the controller gave them to wl-sync (§12, wl-sync item 7): `T_fault` 500 / 800 / 1100 /
+     1400 ms by preset from the configuration announcement, else 1400; the dark timed across lit
+     pulses of 35 ms or less; **the dark counted only while `armed=1`.** So B never fires on a
+     hold-caused disarm, only if the hold itself fails or the status line is lost: a cross-check.
 
   **Withdrawn: fix round 4's (b),** the sync box refusing past 15 outstanding. wl-sync keeps
   firmware out of the dose path, and the C-1 premise it rested on (a fault fills the queue) was
@@ -730,9 +766,14 @@ the record cannot explain stops the sender.
 ## 11. The PC end (wl-xcon), from published parts
 
 **Where the status receiver sits** (fix round 4; wl-xcon's F3, settled with wl-sync):
-- **the rig: on the sync box, ending on its CM5** (wl-sync's owner, 2026-12-19; until then a second
-  MCP2221A on the sync board): an HFBR-2412TZ into the CM5's **GPIO19, a PIO UART, behind a 3.3 V
-  buffer**. wl-sync re-derives the pull-up against that buffer's V_IH (§2.2; possibly 2.2 kΩ). The
+- **the rig: on the sync box, ending on its CM5** (wl-sync's owner, 2026-12-19). **Final**
+  (wl-sync's review closed, 2026-12-19; their commit is local, as the controller relayed it):
+  **`U97` HFBR-2412TZ → `U7` SN74LVC541A on +3V3 → the CM5's GPIO19 (`J7` pin 35), read by a PIO
+  UART**, with **`R321` 2.2 kΩ 1 % to +3V3**, §2.2's LVC541 row (433 Ω – 3.94 kΩ). Dark reads
+  **≥ 2.58 V at this draft's corner and ≥ 2.67 V at wl-sync's board corner**, both tested by
+  wl-sync. `U99`, the MCP2221A the sync board carried for this line, is removed.
+  The pull-up's +3V3 stays up while the receiver's `+5V_FIB` is
+  off, so **an unpowered receiver reads HIGH (mark)**, the UART's idle, and sends no characters. The
   CM5 is also what reports a dark witness and a sync board that cannot send rewards to wl-xcon
   (§6, layer B);
 - **the kiosk: on wl-touchtrain's carrier** (its owner's choice, 2026-12-19; R77 in §12): a third
@@ -748,9 +789,9 @@ Either way the rules below hold at the receiver. A host that stamps each line on
     - a bus-powered hub and a long cable can bring VBUS below 4.75 V, outside the range the
       receiver is characterised over;
   - pins 3 and 7 to the adapter's GND;
-  - pin 6 to the reader's RX (the CM5's buffer, or the MCP2221A), with a **pull-up to that reader's
-    3.3 V I/O supply sized by §2.2 from its own V_IH** (2.2 kΩ 1 % here until Step 9p, which the
-    MCP2221A's 0.8 × VDD does not allow: ≤ 1.91 kΩ).
+  - pin 6 to the reader's RX (the rig CM5's LVC541, or the kiosk's MCP2221A), with a **pull-up to that reader's
+    3.3 V I/O supply sized by §2.2 from its own V_IH**: 2.2 kΩ 1 % for the LVC541 (V_IH 2.0 V); the
+    MCP2221A's 0.8 × VDD does not allow it (≤ 1.91 kΩ; 1.8 kΩ fits).
 - **The reader.** Its maker's data sheet sets the RX input's V_IH, and the pull-up follows §2.2.
 - **Draw.** The receiver takes ≤ 10 mA.
 - **No inversion is set** (`docs/wl-xcon-interface-note.md` §1).
@@ -765,8 +806,9 @@ Either way the rules below hold at the receiver. A host that stamps each line on
   `9e935a2`); **re-confirm Step 9p's changes to it**, listed under its signature;
 - **the stall hold: decided and built** (the owner, 2026-12-19: "Design the hold"; Step 9p, `U208`;
   §6). **To confirm:** that a stalled dose's remainder is abandoned, not resumed (the only safe
-  form the analysis found, §6); that a `PRIME` or `PURGE` pressed mid-dose now ends that dose and
-  leaves the box disarmed until a second `PRIME`; and that a box whose stall latch comes up set
+  form the analysis found, §6); that a `PRIME` or `PURGE` pressed mid-dose now ends that dose at the
+  press, every time, and one `PRIME` recovers (ruling R-L103, Step 9p fix round 1; the first Step 9p
+  build usually needed a second `PRIME`); and that a box whose stall latch comes up set
   stays disarmed until the session's first `PRIME` (§4; spec §9);
 - **the two layers: decided** (the owner, 2026-12-19, "Both A and B"): A, the hold, built; B, the
   sync box's report of a dark witness and of a sync board that cannot send rewards, wl-sync's and
@@ -830,19 +872,34 @@ wl-sync's own documents, whose rev B fiber design at `breakout-rev-b` `0006765` 
 5. What its witness input reads while its receiver is unpowered. **Accepted: HIGH (a fault), to be
    confirmed by wl-sync's test.**
 6. For the status receiver on the sync board: the same pull-up rule. ~~Accepted: the status
-   receiver on a second MCP2221A~~. **Changed by wl-sync's owner, 2026-12-19:** the status fiber
-   ends on the CM5, GPIO19 as a PIO UART behind a 3.3 V buffer; wl-sync re-derives the pull-up
-   against that buffer's V_IH (possibly 2.2 kΩ; §2.2, §11).
+   receiver on an MCP2221A on the sync board~~. **Changed by wl-sync's owner, 2026-12-19:** the
+   status fiber ends on the CM5. **Its path is final** (wl-sync's review closed, 2026-12-19; their
+   commit local; relayed by the controller, Step 9p fix round 1): `R321` 2.2 kΩ 1 % to +3V3, §2.2's
+   LVC541 row → `U7` SN74LVC541A on +3V3 → CM5 GPIO19 (`J7` pin 35), a PIO UART, fed by `U97`
+   HFBR-2412TZ; dark reads ≥ 2.58 V at this draft's corner and ≥ 2.67 V at wl-sync's board corner,
+   both tested by wl-sync; `U99` (the MCP2221A) is removed; the pull-up's rail
+   stays up while `+5V_FIB` is off, so an unpowered receiver reads HIGH (mark) (§2.2, §11).
 7. **New, fix round 5; decided 2026-12-19 (the owner's "Both A and B"):** layer B of §6: the sync
    box warns wl-xcon when the witness stays dark for `T_fault` or more, and when the sync board
    cannot send rewards. Software only, outside the dose path; wl-sync's and wl-xcon's to build.
-   (Fix round 4's (b), refusing at the sync box, is withdrawn.)
+   (Fix round 4's (b), refusing at the sync box, is withdrawn.) **Its terms, as the controller gave
+   them to wl-sync** (recorded in Step 9p fix round 1; review 1, M-4):
+   - `T_fault` is **500 / 800 / 1100 / 1400 ms** by preset (1–4 revolutions), taken from the
+     configuration announcement, **else 1400 ms**;
+   - the dark is timed **across lit pulses of 35 ms or less** (a configuration frame's 20 ms pulses
+     do not end it);
+   - **the dark is counted only while the status line reads `armed=1`.**
+
+   The consequence: since a stall now disarms the box (the hold), **B never fires on a hold-caused
+   disarm**; it fires only if the hold itself fails (a dark witness with `armed=1`) or the status
+   line is lost. That is why B is the **cross-check** on A (§6), not a second detector of the same
+   jam.
 8. **New, Step 9p: telling a stall from `PRIME` and the other disarms.** What the status line can
    say today, exactly: a stall reads **`armed=0 why=gate`**, from the first line after the stall
    (within 149.5 ms) until the re-arm after `PRIME`. **`PRIME`, `PURGE` and the index park read the
-   same,** and so does a stall latched at power-up. The firmware cannot distinguish it: the
-   supervisor's one input on the gate is `ARM_GATE_TAP`, the gate's output, and it has no pin on
-   `STALL`. The witness cannot either: dark. What it would cost:
+   same,** and so does a stall latched at power-up. The firmware cannot read the stall directly:
+   the supervisor's one input on the gate is `ARM_GATE_TAP`, the gate's output, and it has no pin on
+   `STALL`. It could infer it from `STEP_TAP` (the first option below, "firmware alone"), which is a contract change. The witness cannot either: dark. What it would cost:
    - **firmware alone, an inference:** a closed gate with no `STEP_TAP` edge for more than a few
      step periods is a stall, since `PRIME`, `PURGE` and the park all step through the bypass at
      675 Hz. No hardware; a new reason on the status line, which changes `WHY_NAMES` (held byte

@@ -210,7 +210,8 @@ TYP = {
     "RC_FALL": 39,
     # Step 9p: the stall hold, SN74LVC2G08IDCTRQ1 (TI SCES557E Sec.6.6): 1-3.8 ns at VCC 5 V +- 0.5 V,
     # -40 to +85 C, 50 pF. No typical is published at 5 V, so both tables take the maximum, rounded up. Its two
-    # outputs, ARM_GATE_X and DOSE_END_N, reach no device this model times; the harness reads them.
+    # outputs are ARM_GATE_X, which since ruling R-L103 also feeds unit 2, and DOSE_END_N, which reaches no
+    # device this model times; the harness reads both.
     "74LVC2G08": 4,
 }
 MAX = {

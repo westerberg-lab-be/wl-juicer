@@ -323,26 +323,30 @@ be reached there.
 - **The base**, 6.0 mm 5052 aluminium, the board's outline + 2 mm. The board stands on **six Keystone 24431
   standoffs** at H1–H6's pattern, as on the chassis plate (countersunk Ø3.4/5.7, M3 × 8 countersunk from
   below). Its **end face is the seating plane**, at the wall's inner face (board y 141.7), so the plane and the
-  standoffs' holes are cut in one part.
+  standoffs' holes are cut in one part, **milled (CNC) in one setup**: a laser cutter's ± 0.1 would not hold
+  the stack's ± 0.05 (review 1, M-9). The wall's keyed cut-outs are milled too.
 - **The wall plate**, 2.5 mm, the box's nominal wall, so the nut sits on the thread as in the box (2.5 + 2.29 ≤
   5.1). Three **keyed cut-outs, Ø9.80 with flats 8.0 apart**, at the ports' x (114, 136, 158) and **18.71 mm**
   above the base's underside (base 6.0 + standoff 6.0 + board 1.61 + the part's 5.1). Two M3 × 6 countersunk
   screws hold it to the base's end face.
 - **Two locating features to the board: the standoffs under H3 and H5**, the two slots along the panel edge,
   with the board's own M3 × 4 screws in them. They stand **0.96 mm** (4.9/2 − 2.98/2) behind the slots' centres:
-  when the three nuts pull the ports to the wall, each screw's shank bears on its slot's back end, and the
-  slots' centres then lie where the box's screws will. The fixture references the slots, not the outline.
+  the board is pushed to the wall by hand until each screw's shank bears on its slot's back end, the two
+  screws are snugged, and only then do the three nuts pull the ports' faces to the wall (they must not pull
+  the board through the unsoldered pins: review 1, M-10); the slots' centres then lie where the box's screws
+  will. The fixture references the slots, not the outline.
   H1, H2, H4 and H6 only carry the board.
 - **Windows** through the base under each port's pins (x ± 6.5, to 3.5 short of the end face), so the pins are
   soldered from below with the board on the fixture.
 
 **The stack** (half-bands, mm): the faces on the plate 0.05 (the feeler gate); the end face to the datum holes
-0.05 (one part); a standoff on its countersink 0.05; a slot's back end 0.05 (half PCBWay's ± 0.1 on its length);
+0.05 (one milled part); a standoff on its countersink 0.05; a slot's back end 0.05 (half PCBWay's ± 0.1 on its length);
 the M3 shank's radius 0.053 (6g major 2.874–2.980). **Placed, ± 0.253.** In the box add the panel face (M7: 0.1
 measured, 0.3 not) and the plate and its standoffs (0.1): **± 0.453 with M7 measured, inside the slots' ± 0.6;
 ± 0.653 unmeasured, outside.** So M7 is required. (Review 1's m-5b gave ± 0.45 "with M7 unmeasured"; it took
 the fixture's own reference as exact.) The residual, the faces' spread about one plane, is the fixture's 0.05
-twice and the plate's flatness: **0.30**, the seating bar's.
+twice and the plate's flatness, **0.15** in all; **0.30**, the seating check's bar (a gap ≤ 0.30 is shimmed, §2.5),
+is kept as the bound (review 1, M-11).
 
 **What it does not show.** Each pin floats ± 0.19 in its hole; the body (± 0.25 [A]), the land (± 0.075) and the
 datum terms together can exceed that at a corner, and then a face cannot reach the plate with its pins free. The
@@ -353,6 +357,8 @@ the box's holes from the board, which removes the box's term).
 
 **How it reaches PCBWay**: made by PCBWay's CNC service from `fixture.step` on the same order and used at
 assembly, or cut by the lab and shipped with the order (the owner's choice; unpriced: PCBWay quotes CNC by hand).
+Its bought items (six standoffs, eight countersunk screws, two pan heads and washers, three C&K nuts) are on the BOM's
+tooling line: PCBWay buys them by part number if it makes SF1; the lab ships them fitted if it cuts it.
 The procedure is `hardware/juicer/pcbway-assembly-remarks.txt`, and the two port lines of the PCBWay upload carry
 it (`PCBWAY_ASSEMBLY` in `gen_juicer_bom.py`).
 

@@ -197,7 +197,7 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-42 | The peers' pull-ups and transmitter currents (Step 9o Part A) | **Open**, peers | wl-sync's planned 15 kΩ and wl-touchtrain's 10 kΩ may both read a dark fiber as LOW at the guaranteed leakage. `docs/fiber-interface-draft.md` §2 and §12 |
 | BL-43 | The three ST ports' seat on the wall at every tolerance corner (Step 9o Part B) | **Closed** (Step 9p): the owner chose "PCBWay, with our fixture" (2026-12-19); the fixture SF1 is drawn (`fixture.dxf`, `fixture.step`) and the PCBWay note is final | Three ports soldered rigidly to one board: a middle port can stand **1.23 mm** off the wall soldered by hand (body ± 0.25 [A], land ± 0.075, pin float ± 0.19, wall face ± 0.1), **0.30** against a seating bar; the slots take only the common offset (± 0.965 / ± 0.45). It seats at every corner only with the bar, M7 measured and M4 ≤ 2.50 mm (a ≤ 0.30 shim under the face). Remedies: the bar (PCBWay or the lab), or its better form, a fixture that copies the wall and references the slots (± 0.45 with M7 unmeasured; fix round 1, m-5b); a spot-face (against R-L96); carrier boards; or who solders. Until he chooses, the BOM marks seating pending and PCBWay is told nothing about it; the choice then goes on the PCBWay upload's port lines and in the order's assembly remarks (fix round 1, m-1). `test_the_ports_seat_at_the_tolerance_corners`; floorplan §2.2; spec §12's seating row  **Step 9p:** SF1 copies the wall and references the slots through the H3 and H5 standoffs; its stack is ± 0.253 placed, **± 0.453 in the box with M7 measured** (inside ± 0.6) and ± 0.653 without, so M7 is required (m-5b's ± 0.45 "unmeasured" took the fixture's own reference as exact). Residual: whether each port reaches the plate inside its pins' ± 0.19 float at every corner is not shown; the 0.05 feeler check before soldering is the gate, and PCBWay stops if it fails. `tests/test_fixture.py`; floorplan §2.2; `pcbway-assembly-remarks.txt` |
 | BL-44 | Whether the ports' bayonet lugs pass the keyed cut-out (Step 9o Part B, fix round 1, review I-1) | **Closed** (Step 9p): the owner's "Keep Broadcom's 8.0" (2026-12-19); ruling R-L102 drops M12 and its loose port (−€29.32) | AV02-3593EN's end view draws the nose's two lugs **8.4** across, at 3 and 9 o'clock, **in line with** the thread's 7.6 flats; the top view puts them 4.9 MAX from the tip, so they pass through the wall on the way in. The cut-out (Fig. 2) is Ø9.80 with flats **8.0** apart: read literally, each lug meets a flat by 0.2 mm. The drawing is not to scale and prints no lug tolerance or height, so it does not show whether the part does. **Two options, the owner's (the controller's question, re-review 1):** **(a)** M12 with Broadcom's 8.0 (R-L96, unchanged): a scrap hole and the BOM's loose HFBR-1414TZ (€29.32), calipers on the lugs first; a stop goes to him. **(b)** Flats **8.8** apart in the same Ø9.80. The window: above 8.4 for the lugs as drawn, plus each port's lateral error against its hole (unbudgeted; the thread has 0.2 a side at 8.0, and 8.8 gives the lugs the same); below 9.346, the thread's least major diameter [C, ASME B1.1 2A limits], above which the corners pass and nothing keys the port; and ≤ 9.80. At 8.8 the port turns **14.8–15.9°** before a corner of its 7.6 flats bears (8.0: 4.2–4.5°; 8.6: 11.7–12.5°, with only 0.1 a side for the lugs). The nut's bearing is unchanged: the hole never passes its Ø9.80 circle, so the C&K nut (12.37 across flats [P]) keeps 1.285 mm a side at its flats, and the port's face keeps its bearing inside. **Recommended, not decided:** (a), with a second hole at 8.8 in the same scrap, so that one M12 settles both: 8.0 passes, keep Broadcom's; 8.0 stops and 8.8 passes, (b) is his to adopt. **Noted for him:** at either width the soldered port cannot turn the few degrees it takes a corner to bear, so the flats are a backstop; the nut's clamp of the face on the wall carries a plug's twist. `test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show_they_clear`, `test_a_wider_keyed_flat_clears_the_lugs_as_drawn_and_still_keys_the_port`; floorplan §1.1 (M12), §2.4; spec §12's M12 row  **Step 9p (R-L102):** the cut-outs are cut at 8.0; the fallback, if a port's lugs stop at the first fit, is to file that cut-out's flats to 8.8 (14.8–15.9° of play, the nut's bearing unchanged, no new part; floorplan §2.4, §2.5) |
-| BL-45 | **Proposed: a hardware stall hold** (Step 9o Part A fix round 5, C-1; ruling R-L99) | **Closed** (Step 9p): the owner's "Design the hold" (2026-12-19); **built** (`U208`), with three behaviours for him to confirm ("Changes since sign-off, Step 9p") | **A dose fault does not hold the queue today.** `ARM = RUN_PERMIT · PARK_N · ARM_SW` has no stall term, so after a stall `armed=1` stays, `ovf` never rises, and every queued and new request still starts, one per about 347 ms, stepped into the jam or delivered unwitnessed, with the witness dark, until `PRIME`. The proposal: `STALL_N` joins the ARM gate (`ARM_GATE_X = RUN_PERMIT · PARK_N · STALL_N`), so a latched stall holds the queue until `PRIME`, the existing `ARM_GATE_TAP` reports `armed=0` with no new MCU pin, and the witness reads disarmed. The design must analyse the stall latched at power-on (the first `PRIME` clears it), ARM falling mid-dose, and the announcements. Recommended to the owner; not on this board, and nothing here is decided. `docs/fiber-interface-draft.md` §6 ("For the chair rig") and §12; spec §2.2  **Step 9p:** built as `ARM_GATE_X = ARM_PERMIT_PARK · STALL_N` and, because the gate alone was found unsafe (the recovery `PRIME` re-latches the stall or resumes the dose unwitnessed), `DOSE_END_N = DOSE_DONE_CLK · STALL_N`, which ends the stalled dose. `tests/test_stall_hold.py`; spec §4.2, §6.1, §9, §12 |
+| BL-45 | **Proposed: a hardware stall hold** (Step 9o Part A fix round 5, C-1; ruling R-L99) | **Built** (Step 9p; the owner's "Design the hold", 2026-12-19); **open for the owner's confirmation of three behaviours** ("Changes since sign-off, Step 9p") | ~~**A dose fault does not hold the queue today.** `ARM = RUN_PERMIT · PARK_N · ARM_SW` has no stall term, so after a stall `armed=1` stays, `ovf` never rises, and every queued and new request still starts, one per about 347 ms, stepped into the jam or delivered unwitnessed, with the witness dark, until `PRIME`. The proposal: `STALL_N` joins the ARM gate (`ARM_GATE_X = RUN_PERMIT · PARK_N · STALL_N`), so a latched stall holds the queue until `PRIME`, the existing `ARM_GATE_TAP` reports `armed=0` with no new MCU pin, and the witness reads disarmed. The design must analyse the stall latched at power-on (the first `PRIME` clears it), ARM falling mid-dose, and the announcements. Recommended to the owner; not on this board, and nothing here is decided.~~ *(Until Step 9p; superseded.)* `docs/fiber-interface-draft.md` §6 ("For the chair rig") and §12; spec §2.2. **Step 9p:** built as `ARM_GATE_X = ARM_PERMIT_PARK · STALL_N` and, because the gate alone was found unsafe (the recovery `PRIME` re-latches the stall or resumes the dose unwitnessed), a second gate on the dose latch's reset, which ends the dose: `DOSE_END_N = DOSE_DONE_CLK · ARM_GATE_X` since fix round 1 (ruling R-L103; `· STALL_N` at 3a3347d), so any closure of the gate (a stall, `PRIME`, `PURGE`, the park) abandons the dose in flight. `tests/test_stall_hold.py`; spec §4.2, §6.1, §9, §12 |
 
 **15 rows are carried to sign-off:** BL-01, -03, -04, -10, -14, -15, -16, -17, -20, -21, -22, -23, -24, -25 and -37.
 Twenty-three are closed. BL-25 is carried with Task 12 as its owner.
@@ -294,7 +294,8 @@ gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are cl
 - **BL-44 closed:** "Keep Broadcom's 8.0"; M12 dropped (ruling R-L102), with the file-to-8.8 fallback.
 - **BL-43 closed:** "PCBWay, with our fixture"; the fixture SF1 drawn, the PCBWay note final.
 - **Priced €641.50** (−€29.32 for M12's port, +€1.03 for the hold; the fixture unpriced).
-- **30 rows are closed; 13 are carried** (BL-41 among them); **BL-40 and BL-42 are open.**
+- **29 rows are closed; 13 are carried** (BL-41 among them); **BL-40 and BL-42 are open; BL-45 is built and
+  open for the owner's confirmation of three behaviours** (review 1, M-2).
 
 ### Changes since sign-off (2026-12-12)
 
@@ -612,7 +613,7 @@ from `step9o-a2` (its changelog, "Step 9o Part A fix round 5"); ruling R-L98 put
   pulses of 35 ms or less. **Rule 4:** at a resync, a count no higher than its lowest since the last non-dose
   dark of at least `min_dose` is zeroed and logged "unwitnessed: delivered or not", never "lost"; any other is a
   silent loss, and the reader **stops until the session is reset**. Spec §2.2.
-- **C-1: a dose fault does not hold the queue.** `armed=1` stays and later doses run, uncertified, until `PRIME`.
+- **C-1: a dose fault does not hold the queue** *(true until Step 9p; the stall hold, BL-45, now holds it)*. `armed=1` stays and later doses run, uncertified, until `PRIME`.
   Spec §2.2 and §6.1's table row "A dose after a dose that faulted". Neither the spec nor this review had said
   a fault held it; the draft had (its fix round 4), and is corrected.
 - **BL-45 opened:** the proposed hardware stall hold, intended, pending design, for the owner's welfare review.
@@ -632,8 +633,9 @@ The sign-off below stands as given. These follow the owner's answers of 2026-12-
     can make an AND: the free units are inverters (`U7`, `U54`, four of `U205`'s 74HC14), one XOR (`U52`), three
     74LS157 sections whose select and strobe are shared, one monostable (`U20`), and `U50`'s third buffer
     (reserved for the QUIET tap). So this is the smallest addition: one dual AND package and its capacitor;
-  - unit 2, `DOSE_END_N = DOSE_DONE_CLK · STALL_N`, in place of `DOSE_DONE_CLK` at `U29` pin 4, so the
-    dose latch is reset while the stall is set.
+  - unit 2, `DOSE_END_N = DOSE_DONE_CLK · ARM_GATE_X`, in place of `DOSE_DONE_CLK` at `U29` pin 4, so the
+    dose latch is reset while the gate is closed. **Fix round 1, ruling R-L103:** pin 6 moved from `STALL_N`
+    (3a3347d) to `ARM_GATE_X`; no part added. `DOSE_END_N = DOSE_DONE_CLK · RUN_PERMIT · PARK_N · STALL_N`.
   - Levels: 5 V LVC, V_IH 0.7 × VCC, from HC outputs; active-HIGH permits, so `STALL_N` LOW closes both.
     Delay 1–3.8 ns (SCES557E): the timed model takes 4 ns, and `tests/test_timed_model.py` passes.
 - **What it does.** A latched stall closes the ARM gate: no dose starts until `PRIME` clears the latch;
@@ -656,14 +658,40 @@ The sign-off below stands as given. These follow the owner's answers of 2026-12-
   showing "locked" and "resumed unwitnessed"; a button mid-dose. `tests/test_witness_logic.py` and
   `tests/test_timed_model.py` are updated where a dose behind a latched stall is now held, not run
   (`Bench(stall_clear=...)`, the power-on cases).
+- **Fix round 1 (review 1, I-1; ruling R-L103): every closure of the gate ends the dose.** At 3a3347d a
+  `PRIME` or `PURGE` pressed mid-dose froze the dose; where the park's crossing did not latch the stall (the
+  review's sweep: `PRIME` at 150 and 350 steps, `PURGE` at 50 and 250) the gate reopened and the remainder
+  ran, unrequested and unwitnessed, until the stall latched behind it. With unit 2 on `ARM_GATE_X`:
+  - **the park:** `PARK` is set only by `PANEL_CLEAR` (a held button), with D and clock tied off, and a dose
+    cannot start while it is set; `RUN_PERMIT` falls only on a button or POR. So a normal dose never sees the
+    gate close: shown on 40 healthy doses of 1–4 revolutions at two alignments and five rests;
+  - **POR** holds the dose latch reset (RUN_PERMIT LOW), in both stall-latch states;
+  - **glitches:** on the timed model (typ, max, both with the 20 ns filter) a press or a jam gives `DOSE_END_N`
+    one clean fall and one clean rise, one LVC delay after the gate; at the reopening the reset is released
+    before any set can arrive; a press as a dose starts ends it at once, with no step;
+  - **presses:** every step of every preset (`-m slow`), `PRIME` and `PURGE`: **3992 of 3992** end the
+    dose at the press; one `PRIME` recovers (the press itself, or the procedure's `PRIME` after a `PURGE`); 3a3347d's
+    wiring is the negative control at the review's four resuming points;
+  - **the witness and the status line:** `armed=0 why=gate` while the gate is closed (at least a whole step,
+    longer than the supervisor's 1 ms tick); dark from the dose's onset through the re-arm's frame lead;
+    `DOSE_PULSE` LOW at the reopening. One residual, M-5's class: a `PURGE` 51.5–52.6 steps into a dose's
+    last revolution with a 76.3–77.97 ms MCU stall laid over its closure could be counted as one dose with
+    one revolution less turned (spec §6.1; an open question for the owner);
+  - **an `ARM_SW` disarm** (DIP, float, battery, air) is not a term of `ARM_GATE_X`: those doses freeze and
+    resume, as before.
 - **Three behaviours for the owner to confirm:**
   1. **a stalled dose's remainder is abandoned**, never resumed (unit 2);
-  2. **a `PRIME` or `PURGE` pressed during a dose usually ends that dose and leaves the box disarmed until a
-     second `PRIME`** (its park's crossing latches the stall through `EARLY_N`, as it always could). Before
-     the hold the dose resumed dark, and later doses were uncertified until the next `PRIME`;
-  3. **power-up:** the stall latch has no POR; where it comes up set (always, in the harness), the box stays
-     disarmed, announcing nothing, until the session's first `PRIME`. Spec §9 now says so: a session already
-     starts with a `PRIME`, and a `PURGE` alone does not clear it.
+  2. *(changed in fix round 1, ruling R-L103)* **a `PRIME` or `PURGE` pressed during a dose ends that dose at
+     the press, every time, and one `PRIME` recovers** (a `PRIME` press is itself that `PRIME`; after a
+     `PURGE`, the procedure's `PRIME`). At 3a3347d it usually ended there and needed a second `PRIME`, and
+     sometimes resumed; before the hold the dose resumed dark, and later doses were uncertified until the
+     next `PRIME`;
+  3. **power-up:** the stall latch is cleared during POR (`~RD = RUN_PERMIT`, which POR holds LOW) and comes
+     up set only if a trip (`STALL_S_N`) is still asserted as POR releases: NEAR, or a direction sampler's
+     power-up state (spec §6.1, consequence 2; always, in the harness). Set, the box stays disarmed,
+     announcing nothing, until the session's first `PRIME`; clear, it arms and `HOMED` refuses its first
+     dose. Both are safe. Spec §9 now says so: a session already starts with a `PRIME`, and a `PURGE` alone
+     does not clear it.
 - **The `why`.** The status line cannot tell a stall from `PRIME`, `PURGE` or the park: all read `why=gate`,
   and the supervisor has no pin on `STALL`. **No MCU pin was added.** Two ways to tell it apart, neither built,
   each a status-line contract change for the three peers: firmware inference (a closed gate with no
@@ -787,7 +815,8 @@ decided"), verbatim:
 3. **BL-43:** "PCBWay, with our fixture". The brief's gloss: PCBWay solders the ports against a seating
    fixture that the lab supplies. Whether the lab cuts it and ships it, or PCBWay makes it from the drawing on
    the same order, is not yet his answer (Step 9p's open question).
-4. **The cost:** €669.79 accepted (Step 9o Part B's figure). Step 9p brings it to €641.50.
+4. **"Accept and push"**, given for the cost and the push together: the €669.79 of Step 9o Part B's figure
+   accepted, and 9e935a2 pushed (progress record, 2026-12-19). Step 9p brings the cost to €641.50.
 
 **Through wl-xcon's question dialog, 2026-12-19.** Source: the controller's relay to the Step 9p
 implementer of wl-xcon's dialog record; this repository has not read that record itself, so the words below
@@ -808,8 +837,8 @@ are the relay's.
    signature for him to re-confirm.
 
 **Also of 2026-12-19, recorded as other repositories' decisions, not his answers here:** wl-sync's owner ends
-the status fiber on the sync box's CM5 (a GPIO19 PIO UART behind a 3.3 V buffer; the pull-up re-derived by
-wl-sync); wl-touchtrain's owner's R77 and R78 (wl-touchtrain `feab07b`). The draft's §11 and §12.
+the status fiber on the sync box's CM5 (a GPIO19 PIO UART behind an SN74LVC541A on +3V3, `R321` 2.2 kΩ 1 % to
++3V3, `U99`, the MCP2221A, removed; final: wl-sync's review closed 2026-12-19, dark ≥ 2.58 V at the draft's corner and ≥ 2.67 V at their board's, both tested; their commit local); wl-touchtrain's owner's R77 and R78 (wl-touchtrain `feab07b`). The draft's §11 and §12.
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 

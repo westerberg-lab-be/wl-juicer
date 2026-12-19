@@ -70,7 +70,7 @@ WINDOW_WEB = 3.5
 # Each term is half a band, mm. [A] assumed, [C] calculated, [P] printed.
 STACK = {
     "faces on the wall plate (nut snug; a 0.05 feeler must not enter) [A]": 0.05,
-    "base: end face to the datum standoffs' holes, one laser-cut part [A]": 0.05,
+    "base: end face to the datum standoffs' holes, milled (CNC) in one setup [A]": 0.05,
     "standoff on its countersunk hole [A]": 0.05,
     "slot's back end to its centre: half PCBWay's +-0.1 on the slot's length [A]": 0.05,
     "M3 shank radius: 6g major 2.874-2.980 [C]": round((M3_MAJOR[1] - M3_MAJOR[0]) / 2, 3),
@@ -170,7 +170,8 @@ def dxf_text(E: dict) -> str:
         "WL-JUICER PORT SEATING FIXTURE SF1 (gen_juicer_fixture.py; floorplan.md Sec.2.2; design-review BL-43). mm.",
         f"From hardware/juicer/enclosure.json (sha256 {g['sha'][:16]}). Board frame: x right, y towards the panel (drawn downwards).",
         f"BASE: 5052-H32 aluminium {_f(BASE_T)}, bare. Its END FACE (y {_f(g['plane'])}) is the seating plane: square to the top face "
-        "within 0.05, straight within 0.05. Holes +-0.05 to the end face.",
+        "within 0.05, straight within 0.05. Holes +-0.05 to the end face. MILLED (CNC): the end face and the six "
+        "holes in one setup; a laser-cut part does not hold +-0.05.",
         f"BASE_CSK {_f(CSK_HOLE)}, countersunk 90 deg from below to {_f(STANDOFF_CSK_DIA)}: M3 x 8 countersunk (DIN 965) up into a "
         "Keystone 24431 standoff (6 mm, M3 F-F), six places.",
         f"H3 and H5 are the DATUM: {_f(DATUM_SHIFT)} behind the slots' centres. The board's own M3 x 4 pan head + washer go "
@@ -178,11 +179,12 @@ def dxf_text(E: dict) -> str:
         f"BASE_WINDOW: through, for the iron, under each port's pins. Two M3 tapped {_f(WALL_TAP_DEPTH)} deep in the end face "
         f"at x {', '.join(_f(x) for x in WALL_SCREWS_X)}, z {_f(WALL_SCREW_Z)}.",
         f"WALL: 5052-H32 {_f(WALL_T)}, bare, flat within 0.05 over the three cut-outs. WALL_KEYED: dia {_f(dia)} with flats "
-        f"{_f(flats)} apart, vertical; centres {_f(g['axis_z'])} above the wall's lower edge; +-0.05.",
+        f"{_f(flats)} apart, vertical; centres {_f(g['axis_z'])} above the wall's lower edge; +-0.05, MILLED (CNC).",
         f"WALL_CSK {_f(WALL_CSK[0])}, countersunk 90 deg from outside to {_f(WALL_CSK[1])}: M3 x 6 countersunk into the base's "
         "end face. The wall's lower edge flush with the base's underside; its inner face on the end face.",
         "USE: board on the standoffs, the three ports in their holes, threads through the wall; C&K 472706201 nuts "
-        "finger-tight then 0.3 N.m; the two datum screws snug only after the nuts.",
+        "finger-tight; push the board to the wall by hand until both datum screws bear, and snug them; only then "
+        "the nuts to 0.3 N.m (the nut must not pull the board through the unsoldered pins).",
         "Then a 0.05 mm feeler must not enter at any port's face, nor between either datum screw and its slot's back end: "
         "if it does, STOP and ask the lab. Solder from below through the windows.",
         f"Stack: the fixture places the faces +-{_f(st['placed'])} against the slots' centres; in the box +-{_f(st['common'])} "
