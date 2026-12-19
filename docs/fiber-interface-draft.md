@@ -7,12 +7,14 @@
 > is the only place wl-juicer tells its peers about the fiber change (Step 9o Part A).
 >
 > **Changelog**
+> - 2026-12-19, ruling R-L104: the watchdog change is built (`iwdg.c`, RL 66), so the `PURGE`
+>   residual is closed in firmware, not pending (§6, §12). No contract change.
 > - 2026-12-19, the owner's four answers (relayed by the controller):
 >   - **"Confirm"**: Step 9p's changes to the welfare review, the changed button behaviour among them,
 >     are re-confirmed (banner, §12);
 >   - **"Shorten the watchdog"**: firmware plan Task 13 rule 1 becomes RL 66 at PR = 3, so the gate is
 >     never unread for more than 74.71 ms (63.03 ms timeout at the fastest LSI). The `PURGE` residual
->     is **closed by it, pending the firmware change** (§6, §12);
+>     is **closed by it: built in the firmware (`iwdg.c`, ruling R-L104)** (§6, §12);
 >   - **"PCBWay machines it"**: the seating fixture SF1 is PCBWay's CNC work on the same order (§12);
 >   - **"Firmware inference (i)"**: **a status-line contract change, planned:** a new reason, `stall`,
 >     inferred by the firmware from a silent `STEP_TAP` while the gate is closed; no hardware change;
@@ -449,8 +451,8 @@ at 675 Hz.
   M-5 (firmware plan F-R13b: M-5 needs an unread gate of 103 ms, and the IWDG caps it at 77.97 ms):
   this one forges at 76.3 ms, so it is the first gate-closure forgery that bound does not exclude.
   **Decided 2026-12-19 ("Shorten the watchdog"): RL 66 keeps the gate unread for at most 74.71 ms,
-  so the residual is closed once the firmware programs it (§12; until then it stands).** As it
-  stands: if one MCU stall of 76.3–77.97 ms (the IWDG resets a longer one) covers the whole closure of a `PURGE` pressed
+  so the residual is closed: the firmware programs RL 66 (`iwdg.c`, ruling R-L104; §12).** As it
+  stood at RL 69: if one MCU stall of 76.3–77.97 ms (the IWDG resets a longer one) covers the whole closure of a `PURGE` pressed
   51.5–52.6 steps into a dose's last revolution, `ARM_SW` stays up and a reader can count that dark as
   one dose with one revolution less turned (spec §6.1).
 - **A disarm through `ARM_SW`** (the supervisor: a DIP change, the float, the battery, the air
@@ -837,8 +839,8 @@ Either way the rules below hold at the receiver. A host that stamps each line on
   wl-xcon's to build (§6);
 - **uncertain doses: decided** (the owner, 2026-12-19, "Show apart, err to safety"; §9);
 - **the `PURGE` residual** (Step 9p fix round 1, §6): **decided 2026-12-19, "Shorten the watchdog":
-  RL 66, a firmware requirement; the residual is closed by it, pending the firmware change**
-  (`firmware/platform/g030/iwdg.c` still programs RL 69 until then). The options were: accept it,
+  RL 66, built in `firmware/platform/g030/iwdg.c` (ruling R-L104); the residual is closed in
+  firmware.** Rule 2's cushion at the fastest LSI is 1.44× (43.71 ms to 63.03 ms). The options were: accept it,
   or remove it by shortening the IWDG. The remedy changes firmware plan Task 13's rule 1: RL 69 → 66 at PR = 3 puts the
   longest unread gate at 74.71 ms (2.0 + 72.68 + one LSI period, at 29.5 kHz), 1.6 ms under the
   residual's 76.3 ms floor (RL 67 leaves 75.80 ms, only 0.5 ms under it). At the fastest LSI

@@ -113,8 +113,8 @@ IWDG_CONTROLS = {
     # the Makefile's negative controls, which need WLJ_DEBUG=1 (firmware/Makefile, iwdg.c)
     "no-unlock": ("WLJ_DEBUG_IWDG_NO_UNLOCK", "PR and RLR stay locked, so the IWDG refuses to "
                   "start: this image NEVER ARMS and resets about every 0.5 s."),
-    "long": ("WLJ_DEBUG_IWDG_LONG", "RL 92 instead of 69: a watchdog timeout of 87-101 ms "
-             "instead of 66-76 ms, so a hang is caught later than the design allows."),
+    "long": ("WLJ_DEBUG_IWDG_LONG", "RL 92 instead of 66: a watchdog timeout of 87-101 ms "
+             "instead of 63-73 ms, so a hang is caught later than the design allows."),
 }
 DEBUG_FLAGS = ("WLJ_DEBUG", "WLJ_DEBUG_IWDG_NO_UNLOCK", "WLJ_DEBUG_IWDG_LONG")
 

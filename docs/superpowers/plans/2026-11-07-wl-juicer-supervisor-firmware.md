@@ -2273,17 +2273,22 @@ defined.
     the old order's gap 119.68 ms on the image's figures, 121.6 ms on the hand budget's).
   - **IWDG** (Table 63): timeout = 4 × 2^PR × (RL + 1) / f_LSI, uncertain by one LSI period.
 
-  **REQUIREMENT, THE OWNER'S "Shorten the watchdog" (2026-12-19; parent spec §6.1's `PURGE`
-  residual, main plan Step 9p fix round 1): RL = 66 at PR = 3.** 72.68 ms at 29.5 kHz (72.71 ms with
+  **AS BUILT SINCE RULING R-L104: RL = 66 at PR = 3** (the owner's "Shorten the watchdog",
+  2026-12-19; parent spec §6.1's `PURGE` residual, main plan Step 9p fix round 1). 72.68 ms at 29.5 kHz (72.71 ms with
   the extra period) and 63.06 ms at 34 kHz (63.03 ms less the period). Rule 1 then bounds the gate
   unread at 2.0 + 72.68 + 0.034 = **74.71 ms**, under the residual's 76.3 ms floor, so
   gate-sample-to-kick must stay **under 3.59 ms** (budget 2.0); rule 2's limit becomes 63.03 ms,
   against the 43.71 ms longest kick-to-kick (45.625 ms on the hand budget), and RL 66 is inside the
-  window below. **Not yet made:** `firmware/platform/g030/iwdg.c` (`WLJ_IWDG_RL`), its host tests
-  (`tests/test_platform_host.py`, `tests/test_supervisor_abandon.py`) and this task's bench rows
-  still carry RL 69 until that firmware change. The figures below are RL 69's, as built.
+  window, now RL 48–67 against the 76.3 ms floor. **Built** in `firmware/platform/g030/iwdg.c`
+  (`WLJ_IWDG_RL 66u`), with its host tests. The image's static bound on gate-sample-to-kick is
+  0.91 ms on every path wcet.py walks, inside both 2.0 and 3.59 ms
+  (`test_the_hand_pass_budget_covers_the_image`). **Rule 2's cushion drops to 1.44×** (43.71 ms to
+  63.03 ms; 1.507× at RL 69): the 1.5× the image test held cannot be kept at any PR and RL that keeps
+  rule 1 under 76.3 ms, because the LSI's spread ties the fastest timeout to the slowest. That is an
+  open question for the controller (R-L104's report); the test pins 1.44×. The bench rows below
+  expect RL 66's figures.
 
-  **Use PR = 3 (/32), RL = 69** (as built; superseded by the requirement above): 75.93 ms at
+  **History, RL = 69 at PR = 3 (/32), until ruling R-L104:** 75.93 ms at
   29.5 kHz (75.97 ms with the extra period) and 65.88 ms at 34 kHz (65.85 ms less the period).
   - **Rule 1.** With the kick right after the outputs are written (the loop line below),
     gate-sample-to-kick is the read, the tick and the write: 2.0 ms on the budgets the test

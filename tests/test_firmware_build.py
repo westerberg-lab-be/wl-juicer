@@ -481,14 +481,15 @@ def iwdg_define(name: str) -> int:
 
 def test_iwdg_c_programs_the_reload_the_budget_holds():
     """iwdg.c's PR and RL are the ones tests/test_supervisor_abandon.py's F-R13b arithmetic
-    holds (rule 1: 77.97 ms; rule 2: the hand budget's 45.625 ms pass, which covers the image's
-    43.71 ms, inside 65.85 ms)."""
+    holds (rule 1: 74.71 ms at RL 66, ruling R-L104, under the PURGE residual's 76.3 ms floor;
+    77.97 ms at RL 69 before it; rule 2: the hand budget's 45.625 ms pass, which covers the
+    image's 43.71 ms, inside 63.03 ms)."""
     assert (iwdg_define("WLJ_IWDG_PR"), iwdg_define("WLJ_IWDG_RL")) == (abandon.IWDG_PR,
                                                                         abandon.IWDG_RL)
     assert iwdg_define("WLJ_IWDG_UPDATE_BOUND_MS") == 50
     slow, fast = min(abandon.LSI_KHZ), max(abandon.LSI_KHZ)
     assert (abandon.sample_to_kick_ms() + abandon.iwdg_timeout_ms(slow) + 1 / slow
-            < TICK_GAP_BOUND_MS)
+            < abandon.PURGE_RESIDUAL_FLOOR_MS < TICK_GAP_BOUND_MS)
     assert sum(abandon.PASS_STEP_MAX_MS.values()) < abandon.iwdg_timeout_ms(fast) - 1 / fast
     # The reset values (RM0454 Rev 5 Sec.21.4.2-3: PR 0, RLR 0xFFF), which a write that did
     # not take leaves, would reopen M-5: hence iwdg.c's read-back.
@@ -672,7 +673,7 @@ def test_the_long_reload_control_builds_with_rl_92(tmp_path):
     assert r.returncode == 0 and "warning" not in (r.stdout + r.stderr).lower(), r.stderr
     out = tool("objdump", "-d", "--no-show-raw-insn", tmp_path / "target" / "juicer.elf")
     body = out[out.index("<wlj_iwdg_start>:"):].split("\n\n")[0]
-    assert re.search(r"movs\s+r\d+, #92\b", body) and not re.search(r"#69\b", body)
+    assert re.search(r"movs\s+r\d+, #92\b", body) and not re.search(r"#6[69]\b", body)
 
 
 
@@ -726,6 +727,7 @@ WRITE_PHASE_US = int(re.search(r"#define WLJ_WRITE_PHASE_US (\d+)u",
 #   the test below holds 1.5x at twice the assumed figure, APB_WAIT_CYCLES_CHECK = 8, so no change
 #   erodes the cushion below that unnoticed before the bench replaces the assumption.
 MARGIN_NUM, MARGIN_DEN = 3, 2                       # 1.5x
+KICK_MARGIN_NUM, KICK_MARGIN_DEN = 36, 25            # 1.44x: kick-to-kick at RL 66 (ruling R-L104)
 # When the bench's figure replaces APB_WAIT_CYCLES, say beside it that it was measured on a
 # WLJ_DEBUG=1 image (and which IWDG control, if any), not the release image these bounds describe
 # (final whole-branch review, M-7; firmware/README.md bring-up item 4).
@@ -972,7 +974,7 @@ LOG_LOOP_BOUNDS = {
 }
 T_ERASE_MAX_US, T_PROG64_MAX_US = 40_000, 125        # DS12991 Rev 6 Table 41, maxima
 LSI_FAST_KHZ, LSI_SLOW_KHZ = 34.0, 29.5               # DS12991 Rev 6 Table 39
-IWDG_PR, IWDG_RL = 3, 69
+IWDG_PR, IWDG_RL = abandon.IWDG_PR, abandon.IWDG_RL   # 3, 66 (ruling R-L104; 69 before it)
 
 
 def log_bounds(elf: Path, monkeypatch, roots) -> dict[str, int]:
@@ -1043,8 +1045,8 @@ def test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window(elf, monkeypat
     the first append after a mount pads its guard slot, then rolls over; re-review 1, N-1), up
     to a millisecond to the next pass's phase, the next pass's read and policy half, and its
     after_the_write up to the kick. Each side's bound carries the bridge charge at twice the
-    assumed figure (ruling F-R26). Under the timeout at the fastest LSI less one period, 65.85
-    ms. The mount at boot is bounded too: kicks either side of it (main.c), so it must fit."""
+    assumed figure (ruling F-R26). Under the timeout at the fastest LSI less one period, 63.03
+    ms at RL 66 (ruling R-L104; 65.85 ms at RL 69). The mount at boot is bounded too: kicks either side of it (main.c), so it must fit."""
     wcet = load_wcet()
     bounds = log_bounds(elf, monkeypatch, ["wlj_log_append", "wlj_flash_log_mount"])
     before = (sum(wcet.bound_cycles(str(elf), ["wlj_read_raw", "wlj_tick_policy"]).values())
@@ -1055,16 +1057,32 @@ def test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window(elf, monkeypat
     kick_to_kick_us = (after + bounds["wlj_log_append"] + before + after) / CYCLES_PER_US \
         + flash_us + 1000
     window_us = 1000 * (4 * 2 ** IWDG_PR * (IWDG_RL + 1) / LSI_FAST_KHZ - 1 / LSI_FAST_KHZ)
-    assert round(window_us) == 65_853
+    assert round(window_us) == 63_029
     # under 2 ms: tests/test_supervisor_abandon.py's APPEND_CPU_MAX_MS, in the status line's lag
     assert flash_us == 40_625 and bounds["wlj_log_append"] / CYCLES_PER_US < 2000, bounds
-    assert kick_to_kick_us * MARGIN_NUM <= window_us * MARGIN_DEN, (
+    # RULING R-L104 (RL 66) AND THE 1.5x CUSHION. Rule 2 holds: 43.71 ms against 63.03 ms. The
+    # 1.5x this test held at RL 69 (1.507x to 65.85 ms) cannot hold at RL 66, nor at any PR and RL
+    # that keeps rule 1 under the PURGE residual's 76.3 ms floor: the LSI's 29.5-34 kHz spread
+    # ties the fastest timeout to the slowest, and 1.5 x 43.71 ms needs a fastest window of
+    # 65.56 ms, which needs a slowest timeout the floor forbids (asserted below). So the cushion
+    # here is pinned at what RL 66 leaves, 1.44x, and the 1.5x is an open question for the
+    # controller (main plan Step 9p, R-L104 report), not quietly dropped.
+    assert kick_to_kick_us * KICK_MARGIN_NUM <= window_us * KICK_MARGIN_DEN, (
         f"persist pass kick-to-kick {kick_to_kick_us / 1000:.2f} ms: "
         f"{window_us / kick_to_kick_us:.2f}x to {window_us / 1000:.2f} ms")
+    assert not kick_to_kick_us * MARGIN_NUM <= window_us * MARGIN_DEN
+    slow_ms = lambda pr, rl: 4 * 2 ** pr * (rl + 1) / LSI_SLOW_KHZ  # noqa: E731
+    fast_ms = lambda pr, rl: 4 * 2 ** pr * (rl + 1) / LSI_FAST_KHZ - 1 / LSI_FAST_KHZ  # noqa: E731
+    sample_to_kick_ms = (max(WRITE_PHASE_US, before / CYCLES_PER_US)
+                         + after / CYCLES_PER_US) / 1000
+    assert not any(sample_to_kick_ms + slow_ms(pr, rl) + 1 / LSI_SLOW_KHZ
+                   < abandon.PURGE_RESIDUAL_FLOOR_MS
+                   and kick_to_kick_us * MARGIN_NUM <= 1000 * fast_ms(pr, rl) * MARGIN_DEN
+                   for pr in range(7) for rl in range(4096))
     # the gate goes unread across the persist no longer than kick-to-kick plus a read, about
-    # 44.1 ms: under the 103 ms the core allows (iwdg.c; rule 1, 77.97 ms, if the stall never
-    # ends, since the kick came first)
-    assert kick_to_kick_us + before / CYCLES_PER_US < 103_000
+    # 44.1 ms: under the PURGE residual's 76.3 ms floor and the 103 ms the core allows (iwdg.c;
+    # rule 1, 74.71 ms, if the stall never ends, since the kick came first)
+    assert kick_to_kick_us + before / CYCLES_PER_US < 1000 * abandon.PURGE_RESIDUAL_FLOOR_MS < 103_000
     assert bounds["wlj_flash_log_mount"] / CYCLES_PER_US * MARGIN_NUM <= window_us * MARGIN_DEN
 
 
@@ -1110,6 +1128,12 @@ def test_the_hand_pass_budget_covers_the_image(elf, monkeypatch):
     # once on a pass that reaches it late), and the kick follows the write in after_the_write
     sample_to_kick_us = max(WRITE_PHASE_US, s["before"]) + s["after"]
     assert sample_to_kick_us <= 1000 * abandon.sample_to_kick_ms(), s
+    # Ruling R-L104: rule 1 at RL 66 leaves gate-sample-to-kick 3.59 ms under the PURGE residual's
+    # floor (76.3 - 72.71); the image's bound (0.91 ms when R-L104 was made) is inside it on every
+    # path wcet.py walks
+    slow = min(abandon.LSI_KHZ)
+    assert sample_to_kick_us < 1000 * (abandon.PURGE_RESIDUAL_FLOOR_MS
+                                       - abandon.iwdg_timeout_ms(slow) - 1 / slow), s
     kick_to_kick_us = s["after"] + s["append_cpu"] + s["append_flash"] + 1000 + s["before"] \
         + s["after"]
     assert round(kick_to_kick_us / 1000, 2) == 43.71, kick_to_kick_us

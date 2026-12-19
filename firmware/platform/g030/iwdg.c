@@ -9,7 +9,9 @@
  *
  *   1. the longest gate-sample-to-kick, plus the IWDG timeout at the slowest LSI, plus one LSI
  *      period, stays under 103 ms (counted from the gate's sample in the read step, not from
- *      the tick: re-review 3, M3-1);
+ *      the tick: re-review 3, M3-1); and, since ruling R-L104 (the owner's "Shorten the
+ *      watchdog", 2026-12-19), under 76.3 ms, the floor of the PURGE residual (main plan Step 9p
+ *      fix round 1: a PURGE's gate closure a stalled MCU misses forges a dose from 76.3 ms);
  *   2. every kick-to-kick stays under the IWDG timeout at the fastest LSI, less one period.
  *
  * The figures (STM32G030 DS12991 Rev 6, confirmed for Task 13 Step 1):
@@ -21,31 +23,36 @@
  *     tprog 85 typ, 125 us max. The persist pass (one wlj_log_append, possibly a rollover: one
  *     erase and up to five programs, Task 15) blocks for at most 40.625 ms (Task 4 review 1, H-1).
  *
- * PR = 3 (/32), RL = 69:
- *   timeout = 32 x 70 / 29.5 kHz = 75.93 ms (75.97 ms with the extra period),
- *             32 x 70 / 34.0 kHz = 65.88 ms (65.85 ms less the period).
+ * PR = 3 (/32), RL = 66 (ruling R-L104; RL 69 until then, figures in brackets):
+ *   timeout = 32 x 67 / 29.5 kHz = 72.68 ms (72.71 ms with the extra period) [75.93, 75.97],
+ *             32 x 67 / 34.0 kHz = 63.06 ms (63.03 ms less the period) [65.88, 65.85].
  *   Rule 1: the kick comes right after the outputs are written (main.c: read, tick (the policy
  *     half), write, kick, report (the report step), persist), so gate-sample-to-kick is the
  *     read, the tick and the write:
  *     2.0 ms on the budgets tests/test_supervisor_abandon.py holds (read 1.0, tick 0.5,
- *     write 0.5). The gate is unread for at most 2.0 + 75.932 + 0.034 = 77.97 ms, about 25 ms
- *     under 103.
+ *     write 0.5). The gate is unread for at most 2.0 + 72.678 + 0.034 = 74.71 ms, 1.6 ms under
+ *     the residual's 76.3 and 28 ms under 103 [77.97 ms at RL 69, inside the residual's band].
+ *     So gate-sample-to-kick must stay under 76.3 - 72.71 = 3.59 ms; tests/test_firmware_build.py
+ *     bounds it from the image (test_the_hand_pass_budget_covers_the_image).
  *   Rule 2: kick-to-kick is at most the persist's 40.625 ms of flash time plus the rest of one
- *     pass, so rule 2 holds while the rest stays under 65.85 - 40.625 = 25.225 ms (25.2, rounded
- *     down: final review M-1). Task 15 bounds it from the image
+ *     pass, so rule 2 holds while the rest stays under 63.03 - 40.625 = 22.40 ms [25.2 at RL 69,
+ *     final review M-1]. Task 15 bounds it from the image
  *     (tests/test_firmware_build.py, test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_
  *     window): the persist runs in main() after after_the_write, so from the kick: the rest of
  *     after_the_write, the append's CPU (wcet.py, its flash calls named) and its flash time at
  *     Table 41's maxima, a millisecond to the next phase, the next read, policy half and
- *     after_the_write, each with the bridge charge at 8 cycles: 43.71 ms, 1.507x under 65.85 ms (re-review 1, N-1).
+ *     after_the_write, each with the bridge charge at 8 cycles: 43.71 ms, 1.442x under 63.03 ms
+ *     [1.507x under 65.85 ms at RL 69] (re-review 1, N-1).
  *     The bench's kick-to-kick row (main-plan Task 16) replaces the figure.
- *   The window: RL 48-92 at /32 for the 45.625 ms pass the hand budget holds (its persist step
- *     counts the append's CPU, 2.0 ms, as well as its flash time: final review M-5), the budget
+ *   The window: RL 48-67 at /32 for the 45.625 ms pass the hand budget holds (its persist step
+ *     counts the append's CPU, 2.0 ms, as well as its flash time: final review M-5), against the
+ *     residual's 76.3 ms (48-92 against 103 ms before R-L104, with 69 in its middle), the budget
  *     test_the_iwdg_keeps_the_gate_read_within_the_m5_bound holds and
- *     tests/test_firmware_build.py holds to the image's 43.71 ms; 69 sits in its middle.
+ *     tests/test_firmware_build.py holds to the image's 43.71 ms. 66 leaves rule 1 1.6 ms; 67
+ *     would leave 0.5 ms.
  *   Do not move the kick after the persist: that puts the persist between the sample and the
- *     kick, 43.71 + 75.97 = 119.68 ms with RL 69 on the image's figures (121.6 ms on the hand
- *     budget's; one erase and five programs).
+ *     kick, 43.71 + 72.71 = 116.42 ms with RL 66 on the image's figures (118.3 ms on the hand
+ *     budget's; one erase and five programs) [119.68 and 121.6 ms at RL 69].
  *
  * The reset values (RM0454 Rev 5 Sec.21.4.2-21.4.3, pp.639-640): IWDG_PR 0 (/4), IWDG_RLR
  * 0xFFF, a timeout of 4 x 4096 / 29.5 kHz = 555 ms. A PR or RLR write that did not take (one
@@ -70,13 +77,14 @@
 #include "stm32g0xx.h"
 
 #define WLJ_IWDG_PR 3u   /* /32 */
-#define WLJ_IWDG_RL 69u
+#define WLJ_IWDG_RL 66u /* ruling R-L104, the owner's "Shorten the watchdog" (2026-12-19); 69u before it */
 #define WLJ_IWDG_UPDATE_BOUND_MS 50u
 
 /* Bench negative control only (WLJ_DEBUG_IWDG_LONG=1, which the Makefile allows only with
  * WLJ_DEBUG=1; Task 13 review 1, M-5): RL 92 is a timeout of 4 x 2^3 x 93 / f_LSI, 87.5 ms at
- * 34 kHz to 100.9 ms at 29.5 kHz, longer than the 77.97 ms the shipped RL 69 can take from the
- * gate's sample at most (rule 1), and the read-back agrees with it. So the box arms, and the
+ * 34 kHz to 100.9 ms at 29.5 kHz, longer than the 74.71 ms the shipped RL 66 can take from the
+ * gate's sample at most (rule 1; 77.97 ms at RL 69 before ruling R-L104), and the read-back
+ * agrees with it. So the box arms, and the
  * deliberate hang must read over 78 ms on the analyser: a row that cannot tell this build from
  * the shipped one cannot tell a wrong timeout. */
 #define WLJ_IWDG_RL_LONG 92u

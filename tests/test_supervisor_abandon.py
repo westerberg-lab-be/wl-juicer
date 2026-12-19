@@ -1040,7 +1040,13 @@ def test_the_f_r15a_residual_a_reset_then_a_first_pulse_held_low_past_35_ms(stal
 # Table 41 (flash), Table 63 (IWDG: timeout = 4 * 2**PR * (RL + 1) / f_LSI, +- one period).
 LSI_KHZ = (29.5, 34.0)                  # Table 39, VDD(min)-3.6 V, -40-85 C
 T_ERASE_MAX_MS, T_PROG64_MAX_MS = 40.0, 0.125   # Table 41
-IWDG_PR, IWDG_RL = 3, 69                # /32
+IWDG_PR, IWDG_RL = 3, 66                # /32. RL 66 since ruling R-L104 (the owner's "Shorten the
+                                        # watchdog", 2026-12-19); RL 69 until then
+IWDG_RL_RL69 = 69                       # history: the reload before R-L104
+# The PURGE residual's floor (main plan Step 9p fix round 1; tests/test_stall_hold.py): a gate
+# closure a stalled MCU can miss forges a dose from 76.3 ms. Since R-L104 rule 1 holds the gate's
+# longest unread time under it, as well as under M-5's 103 ms.
+PURGE_RESIDUAL_FLOOR_MS = 76.3
 PASS_ORDER = ("read", "tick", "write", "kick", "report", "persist")   # Task 14
 # Each step's worst-case time in a pass, ms. The persist: the append's flash time, one erase and
 # up to five programs (a pad in the guard slot, then a rollover's R, S, G and header; Task 15
@@ -1075,37 +1081,50 @@ def sample_to_kick_ms(order=PASS_ORDER):
 def test_the_iwdg_keeps_the_gate_read_within_the_m5_bound():
     """F-R13b rule 1: the longest gate-sample-to-kick, plus the timeout at the slowest LSI,
     plus one LSI period, stays under 103 ms: the gate is unread from its last sample, in the
-    read step, to the reset (77.97 ms; re-review 3, M3-1, moved the start from the tick).
+    read step, to the reset (re-review 3, M3-1, moved the start from the tick). Since ruling
+    R-L104 it also stays under the PURGE residual's 76.3 ms floor: 74.71 ms at RL 66 (77.97 ms
+    at RL 69, which left the residual's band 76.3-77.97 ms open).
     Rule 2: every kick-to-kick (one whole pass, the persist's 40.625 ms of flash and its CPU
     included, 45.625 ms) stays under the timeout at the fastest LSI, less one period, so a
     working loop is never reset."""
     slow, fast = min(LSI_KHZ), max(LSI_KHZ)
     assert APPEND_FLASH_MAX_MS == 40.625 and PASS_STEP_MAX_MS["persist"] == 42.625
-    assert round(iwdg_timeout_ms(slow), 2) == 75.93 and round(iwdg_timeout_ms(fast), 2) == 65.88
+    assert round(iwdg_timeout_ms(slow), 2) == 72.68 and round(iwdg_timeout_ms(fast), 2) == 63.06
     rule_1 = sample_to_kick_ms() + iwdg_timeout_ms(slow) + 1 / slow
-    assert sample_to_kick_ms() == 2.0 and round(rule_1, 2) == 77.97
-    assert rule_1 < TICK_GAP_BOUND_MS, rule_1
+    assert sample_to_kick_ms() == 2.0 and round(rule_1, 2) == 74.71
+    assert rule_1 < PURGE_RESIDUAL_FLOOR_MS < TICK_GAP_BOUND_MS, rule_1
+    # the margin rule 1 leaves the gate-sample-to-kick: under 3.59 ms (the budget holds 2.0)
+    assert round(PURGE_RESIDUAL_FLOOR_MS - iwdg_timeout_ms(slow) - 1 / slow, 2) == 3.59
+    # history: RL 69 left the gate unread up to 77.97 ms, inside the residual's band
+    rule_1_rl69 = sample_to_kick_ms() + iwdg_timeout_ms(slow, rl=IWDG_RL_RL69) + 1 / slow
+    assert round(rule_1_rl69, 2) == 77.97 and rule_1_rl69 > PURGE_RESIDUAL_FLOOR_MS
     kick_to_kick = sum(PASS_STEP_MAX_MS.values())
     assert kick_to_kick == 45.625 and kick_to_kick < iwdg_timeout_ms(fast) - 1 / fast, kick_to_kick
-    # and RL 69 sits inside the window: 48-92 at /32 for this 45.625 ms pass (46-92 when the
-    # pass left out the append's CPU, final review M-5)
+    # and RL 66 sits inside the window: 48-67 at /32 for this 45.625 ms pass against the residual's
+    # floor (48-92 against 103 ms until R-L104, where RL 69 sat; 46-92 when the pass left out the
+    # append's CPU, final review M-5). 67 would leave 0.5 ms; 66 leaves 1.6 ms.
     window = [rl for rl in range(4096)
-              if sample_to_kick_ms() + iwdg_timeout_ms(slow, rl=rl) + 1 / slow < 103
+              if sample_to_kick_ms() + iwdg_timeout_ms(slow, rl=rl) + 1 / slow
+              < PURGE_RESIDUAL_FLOOR_MS
               and kick_to_kick < iwdg_timeout_ms(fast, rl=rl) - 1 / fast]
-    assert (window[0], window[-1]) == (48, 92) and IWDG_RL in window
+    assert (window[0], window[-1]) == (48, 67) and IWDG_RL in window
+    old_window = [rl for rl in range(4096)
+                  if sample_to_kick_ms() + iwdg_timeout_ms(slow, rl=rl) + 1 / slow < 103
+                  and kick_to_kick < iwdg_timeout_ms(fast, rl=rl) - 1 / fast]
+    assert (old_window[0], old_window[-1]) == (48, 92)
 
 
 def test_a_kick_after_the_persist_breaks_rule_1():
     """The order Task 14 first wrote (read, tick, write, report, persist, kick) puts the
     persist (42.625 ms: its flash time and its CPU) between the gate's sample and its kick: with
-    RL 69 the gate can go unread for 121.6 ms (119.6 when the persist step left out the append's
+    RL 66 the gate can go unread for 118.3 ms (121.6 ms with RL 69) (119.6 when the persist step left out the append's
     CPU, final review M-5; 119.5 before the guard pad's fifth program, re-review 1, N-1), past
     the forge's edge (test_m5_hazard_the_forge_exists_past_a_103_ms
     _gap...)."""
     old_order = ("read", "tick", "write", "report", "persist", "kick")
     slow = min(LSI_KHZ)
     worst = sample_to_kick_ms(old_order) + iwdg_timeout_ms(slow) + 1 / slow
-    assert round(worst, 1) == 121.6 and worst > TICK_GAP_BOUND_MS
+    assert round(worst, 1) == 118.3 and worst > TICK_GAP_BOUND_MS
 
 
 # ------------------------------------- attributing an arm to its announcement (ruling F-R16b)

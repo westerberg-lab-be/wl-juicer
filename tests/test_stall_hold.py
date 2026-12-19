@@ -38,9 +38,12 @@ from wl_juicer.witness import JuicerConfig
 HOLD = "U208"
 STEP_MS = 1000.0 / 675          # the step clock's period (Step 9n: 675 Hz)
 # The longest the supervisor can go without reading the gate and not be reset: the IWDG's timeout
-# at the slowest LSI, from the last gate sample (spec Sec.12's IWDG row: under 78 ms, 77.97 ms).
-# A gate closure shorter than this can fall between two reads if the MCU stalls across it.
-IWDG_MAX_MS = 77.97
+# at the slowest LSI, from the last gate sample. A gate closure shorter than this can fall between
+# two reads if the MCU stalls across it. RL 66 since ruling R-L104 (the owner's "Shorten the
+# watchdog", 2026-12-19): 2.0 + 72.68 + one LSI period = 74.71 ms, tests/test_supervisor_abandon.py
+# rule 1. IWDG_MAX_MS_RL69 is the figure until then (77.97 ms), kept for the history control.
+IWDG_MAX_MS = 74.71
+IWDG_MAX_MS_RL69 = 77.97
 
 
 @pytest.fixture(scope="module")
@@ -462,8 +465,9 @@ def press(graph, revs, kind, at, tail=400, idx_start=ALIGNED_ON, rest_offset=0.0
         gate_at_end=b.sim.net["ARM_GATE_X"], stall_at_end=not b.sim.net["STALL_N"])
 
 
-def check_press(graph, revs, kind, at, **kw):
-    """Every claim R-L103 makes for one press, asserted; returns what it saw."""
+def check_press(graph, revs, kind, at, iwdg_max_ms=IWDG_MAX_MS, **kw):
+    """Every claim R-L103 makes for one press, asserted; returns what it saw. `iwdg_max_ms` is
+    the longest gate closure a stalled MCU can miss (the history control passes RL 69's)."""
     b, out = press(graph, revs, kind, at, **kw)
     where = f"{kind} {at} into {revs} rev"
     # The dose ends AT the press, by the button, and is never resumed.
@@ -486,9 +490,9 @@ def check_press(graph, revs, kind, at, **kw):
     out["closure_ms"] = closure_ms
     out["residual"] = False
     if out["dark_ms"] is not None and cfg.min_dose_ms <= out["dark_ms"] < cfg.t_fault_ms:
-        if out["turned"] < revs - 0.01 and (closure_ms is None or closure_ms < IWDG_MAX_MS):
+        if out["turned"] < revs - 0.01 and (closure_ms is None or closure_ms < iwdg_max_ms):
             # THE RESIDUAL (M-5's mechanism, inside the IWDG bound that excludes M-5): counted as a dose only if no supervisor tick read the
-            # gate closed, which needs a closure shorter than IWDG_MAX_MS inside one MCU stall.
+            # gate closed, which needs a closure shorter than iwdg_max_ms inside one MCU stall.
             # A longer closure is always read: ARM_SW falls and the frame's lead keeps the line
             # dark. Pinned by `test_the_purge_residual_*`; any other is a failure.
             assert kind == "purge_at" and closure_ms is not None, (where, out)
@@ -541,15 +545,15 @@ EVERY_STEP = [(revs, kind, lo) for revs in (1, 2, 3, 4) for kind in ("prime_at",
 def test_a_button_at_every_step_of_every_preset(graph, revs, kind, lo):
     for at in range(max(lo, 1), lo + 100):
         out = check_press(graph, revs, kind, at)
-        if out["residual"]:
-            assert PURGE_RESIDUAL_MS[0] <= out["closure_ms"] < IWDG_MAX_MS, (revs, kind, at, out)
-            print(f"RESIDUAL {revs} {kind} {at} closure {out['closure_ms']:.2f} ms "
-                  f"dark {out['dark_ms']:.1f} ms turned {out['turned']:.3f}")
+        # Since R-L104 (RL 66) no press leaves a residual: every closure long enough to forge a
+        # dose is read before the IWDG would let it pass. Fix round 1's run at RL 69 found exactly
+        # one per preset (PURGE 52 steps into the last revolution, closure 76.67 ms).
+        assert not out["residual"], (revs, kind, at, out)
 
 
 # THE PURGE RESIDUAL (found in fix round 1 under R-L103; spec Sec.4.2). It has M-5's mechanism, a
 # gate closure no supervisor tick reads, but it lies INSIDE the IWDG bound that excludes M-5
-# (firmware plan F-R13b: M-5 needs 103 ms unread, the IWDG caps it at 77.97 ms): it forges at
+# (firmware plan F-R13b: M-5 needs 103 ms unread, the IWDG capped it at 77.97 ms at RL 69): it forges at
 # 76.3 ms, the first gate-closure forgery that bound does not exclude. A PURGE
 # pressed early in a revolution after the first runs the head back to the index behind it, and
 # its park's end reopens the gate with DOSE_PULSE already cleared. If no supervisor tick reads
@@ -557,32 +561,44 @@ def test_a_button_at_every_step_of_every_preset(graph, revs, kind, lo):
 # line shows one dark from the dose's onset to the reopening, then lit. That dark is 2p - 200k
 # steps for a press at step p in revolution k + 1, and the closure p - 200k steps; it reaches the
 # preset's min_dose (200 N - 97 steps) at k = N - 1 only when the closure is at least 51.5 steps,
-# 76.3 ms, and the IWDG resets an MCU stalled over 77.97 ms at the slowest LSI (65.8 ms at the
-# fastest). So it needs a 76.3-77.97 ms stall laid exactly over a PURGE pressed 51.5-52.6 steps
+# 76.3 ms, and at RL 69 the IWDG reset an MCU stalled over 77.97 ms at the slowest LSI (65.8 ms at
+# the fastest). So it needed a 76.3-77.97 ms stall laid exactly over a PURGE pressed 51.5-52.6 steps
 # into a dose's last revolution, on a board whose LSI runs within 2 % of its slowest. The head
 # has then turned N - 1 revolutions and a reader counts one dose of N. Before R-L103 the same
 # press froze the dose and the line stayed dark, so no dose could be counted; the remainder
 # resumed instead, unrequested (review 1, I-1). A PRIME's park runs FORWARD to the next index,
 # so a PRIME's dark long enough to count is a dose the head did turn whole.
-PURGE_RESIDUAL_MS = (76.3, IWDG_MAX_MS)
+#
+# CLOSED IN FIRMWARE, RULING R-L104 (the owner's "Shorten the watchdog", 2026-12-19): iwdg.c programs
+# RL 66, so the gate is never unread for more than 74.71 ms, under the residual's 76.3 ms floor. The
+# band (76.3, 74.71) is empty; the points below are the residual's at RL 69 (history control).
+PURGE_RESIDUAL_FLOOR_MS = 76.3
+PURGE_RESIDUAL_MS_RL69 = (PURGE_RESIDUAL_FLOOR_MS, IWDG_MAX_MS_RL69)
+
+
+def test_the_purge_residual_band_is_empty_at_rl_66():
+    assert IWDG_MAX_MS < PURGE_RESIDUAL_FLOOR_MS < IWDG_MAX_MS_RL69
 
 
 @pytest.mark.parametrize("revs, at", [(1, 52), (2, 252)])
-def test_the_purge_residual_exists_only_inside_the_iwdg_bound(graph, revs, at):
+def test_the_purge_residual_is_closed_by_rl_66_and_existed_at_rl_69(graph, revs, at):
     out = check_press(graph, revs, "purge_at", at)
-    assert out["residual"]
-    assert PURGE_RESIDUAL_MS[0] <= out["closure_ms"] < PURGE_RESIDUAL_MS[1], out
-    assert out["turned"] == pytest.approx(revs - 1, abs=0.01)
+    assert not out["residual"] and out["closure_ms"] >= IWDG_MAX_MS, out
+    old = check_press(graph, revs, "purge_at", at, iwdg_max_ms=IWDG_MAX_MS_RL69)
+    assert old["residual"]
+    assert PURGE_RESIDUAL_MS_RL69[0] <= old["closure_ms"] < PURGE_RESIDUAL_MS_RL69[1], old
+    assert old["turned"] == pytest.approx(revs - 1, abs=0.01)
 
 
 @pytest.mark.parametrize("revs, at", [(1, 50), (1, 54), (2, 250), (2, 254)])
 def test_the_purge_residual_needs_its_closure_band(graph, revs, at):
     """Either side of the band: two steps earlier the dark is under min_dose (ShortHigh, which
     stops a reader); two steps later the closure is longer than any stall the IWDG allows, so a
-    supervisor tick reads it, withdraws ARM_SW, and the re-arm's frame lead keeps the line dark."""
-    out = check_press(graph, revs, "purge_at", at)
+    supervisor tick reads it, withdraws ARM_SW, and the re-arm's frame lead keeps the line dark.
+    (Judged at RL 69's bound, where the band existed; at RL 66 it is empty.)"""
+    out = check_press(graph, revs, "purge_at", at, iwdg_max_ms=IWDG_MAX_MS_RL69)
     cfg = config(revs)
-    assert out["dark_ms"] < cfg.min_dose_ms or out["closure_ms"] >= IWDG_MAX_MS, out
+    assert out["dark_ms"] < cfg.min_dose_ms or out["closure_ms"] >= IWDG_MAX_MS_RL69, out
 
 
 # The negative control: 3a3347d's wiring at the reviewer's resuming points.

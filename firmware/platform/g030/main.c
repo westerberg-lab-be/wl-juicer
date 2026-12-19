@@ -29,9 +29,10 @@
  *     idle (no frame), and a QUEUE_OVERFLOW clear in progress is stretched (status_link's `ovf`).
  *     The gate goes unread from this pass's sample to the next pass's, at most the rest of this
  *     pass, the append, a millisecond and the next pass's read: about 44.1 ms, against the
- *     103 ms the core's rule allows (iwdg.c; tests/test_firmware_build.py bounds it). A stall
- *     that never ends is the IWDG's: the kick came first, so the gate is unread at most
- *     77.97 ms to the reset (rule 1), and the reset puts the outputs safe.
+ *     PURGE residual's 76.3 ms and the 103 ms the core's rule allows (iwdg.c;
+ *     tests/test_firmware_build.py bounds it). A stall that never ends is the IWDG's: the kick
+ *     came first, so the gate is unread at most 74.71 ms to the reset (rule 1, RL 66 since
+ *     ruling R-L104; 77.97 ms at RL 69), and the reset puts the outputs safe.
  *   - A failed append of the count is reported, never retried here (counter_log.h):
  *     log_unsaved below goes into the next ticks' wlj_raw_t.log_unsaved, so the status line
  *     says revs=<n>,unsaved until an append of the count succeeds.
@@ -71,11 +72,12 @@
  * rows for firmware plan Task 13 name each, with its negative control):
  *   - gate-sample-to-kick and kick-to-kick, with a GPIO toggle and a logic analyser over at
  *     least 10 000 passes, persists and status lines included, in every state, armed included:
- *     rule 1 needs gate-sample-to-kick under 27.0 ms (the pass budget holds 2.0), rule 2 every
- *     kick-to-kick under 65.85 ms (the persist pass, 40.625 ms at Table 41's maxima, is its
- *     worst case: Task 4 review 1, H-1);
+ *     rule 1 needs gate-sample-to-kick under 3.59 ms at RL 66 (ruling R-L104; 27.0 ms at RL 69;
+ *     the pass budget holds 2.0), rule 2 every kick-to-kick under 63.03 ms (65.85 ms at RL 69;
+ *     the persist pass, 40.625 ms at Table 41's maxima, is its worst case: Task 4 review 1, H-1);
  *   - the deliberate hang (WLJ_DEBUG builds: wlj_debug_hang below), ten times: last gate sample
- *     to ARM falling under 78 ms (77.97 ms at the slowest LSI) and over about 65.8 ms;
+ *     to ARM falling under 74.8 ms (74.71 ms at the slowest LSI) and over about 63.0 ms at
+ *     RL 66 (under 78 and over about 65.8 ms at RL 69);
  *   - late ticks while a frame plays (wlj_pass_stats below): fewer than 1 in 100 000. A tick
  *     WLJ_FRAME_LATE_TICK_MS (2 ms) or more after the one before abandons the frame (rulings
  *     F-R11a, F-R11c), so a box whose ticks are late in every lead never arms. A lead plus two
@@ -295,7 +297,7 @@ int main(void)
     /* The peripherals before their pins (wlj_pins_init): the transmitter idles HIGH before PA2
      * becomes its output, and STEP's counter is at CNT = 0 before PD2 can clock it (Task 4
      * review 1, H-3). Every wait in these is bounded on the time base, far inside the IWDG's
-     * 65.85 ms (adc.c). */
+     * 63.03 ms (adc.c; 65.85 ms at RL 69, before ruling R-L104). */
     wlj_uart_init();
     wlj_step_init();
     uint16_t vrefint_cal = wlj_adc_init();

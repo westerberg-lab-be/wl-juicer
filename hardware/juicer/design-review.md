@@ -679,7 +679,7 @@ The sign-off below stands as given. These follow the owner's answers of 2026-12-
     `DOSE_PULSE` LOW at the reopening. One residual, M-5's mechanism inside the IWDG bound that excludes
     M-5 (F-R13b; the first gate-closure forgery that bound does not exclude): a `PURGE` 51.5–52.6 steps into a dose's
     last revolution with a 76.3–77.97 ms MCU stall laid over its closure could be counted as one dose with
-    one revolution less turned (spec §6.1; closed by the owner's "Shorten the watchdog", 2026-12-19, pending the firmware: RL 66 keeps the gate unread under 74.71 ms);
+    one revolution less turned (spec §6.1; closed by the owner's "Shorten the watchdog", 2026-12-19, built in firmware by ruling R-L104: RL 66 keeps the gate unread under 74.71 ms);
   - **an `ARM_SW` disarm** (DIP, float, battery, air) is not a term of `ARM_GATE_X`: those doses freeze and
     resume, as before.
 - **Three behaviours for the owner to confirm:**
@@ -853,9 +853,10 @@ relayed to the implementer verbatim. Source: the controller's relay.
 9. **"Shorten the watchdog"**, for the `PURGE` residual (Step 9p fix round 1, re-review 1 N-1): firmware plan
    Task 13 rule 1 becomes **RL 66 at PR = 3**, so the gate is never unread for more than 74.71 ms at the
    slowest LSI, under the residual's 76.3 ms floor; the fastest-LSI timeout becomes 63.03 ms, against a
-   43.71 ms longest kick-to-kick. **A firmware requirement:** `firmware/platform/g030/iwdg.c` still programs
-   RL 69, so the residual is **closed by this answer, pending that firmware change.** The spec §12 watchdog
-   rows carry the new figures.
+   43.71 ms longest kick-to-kick. **Built by ruling R-L104:** `firmware/platform/g030/iwdg.c` programs RL 66, so
+   the residual is **closed in firmware.** The spec §12 watchdog rows carry the new figures; the image's
+   gate-sample-to-kick bound is 0.91 ms, under 3.59 ms. Rule 2's cushion is 1.44× (1.5× cannot hold under
+   the 76.3 ms floor; an open question for the controller).
 10. **"PCBWay machines it"**, for the fixture SF1 (answer 3's open part): PCBWay's CNC service makes it from
     `fixture.step` on the same order as the boards, uses it, and returns it with the boards. Unpriced until
     quoted; the owner sees the quote before the order is paid. The assembly remarks and the BOM's tooling

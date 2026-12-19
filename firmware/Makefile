@@ -110,7 +110,7 @@ VENDOR_ASM := $(CMSIS_DEV)/Source/Templates/gcc/startup_stm32g030xx.s
 # WLJ_DEBUG=1 builds the bench-only hooks: main.c's deliberate hang and stall. Two IWDG negative
 # controls need it as well (the parent spec's Sec.12 deliberate-hang row):
 #   WLJ_DEBUG_IWDG_NO_UNLOCK=1  PR and RLR stay locked, so the read-back refuses to start;
-#   WLJ_DEBUG_IWDG_LONG=1       RL 92 instead of 69, a timeout of 87-101 ms that the read-back
+#   WLJ_DEBUG_IWDG_LONG=1       RL 92 instead of 66 (69 before ruling R-L104), a timeout of 87-101 ms that the read-back
 #                               accepts, so the analyser must read the hang over 78 ms (review 1,
 #                               M-5).
 # Never for a release. All three reach the code only through the generated header below, never

@@ -78,16 +78,16 @@ def define(name: str, path: Path) -> int:
 
 @needs_cc
 def test_iwdg_starts_unlocks_programs_waits_for_the_update_then_reloads(harnesses):
-    """Start, unlock, PR 3 and RLR 69; then it polls SR while PVU/RVU are set (the model holds
+    """Start, unlock, PR 3 and RLR 66 (ruling R-L104; RLR 69 until then); then it polls SR while PVU/RVU are set (the model holds
     them for 3 accesses, reading back the old values meanwhile), and only then reloads and
     reads back. A start without the wait reads the reset values back and refuses."""
     log = run(harnesses["iwdg"], "start", 1, 1, 3)
     assert log[-1] == "STARTED", log
     keys = [line for line in log if line.startswith("KR ")]
     assert keys == ["KR CCCC", "KR 5555", "KR AAAA"], log
-    assert log.index("PR 3") < log.index("KR AAAA") and log.index("RLR 69") < log.index("KR AAAA")
+    assert log.index("PR 3") < log.index("KR AAAA") and log.index("RLR 66") < log.index("KR AAAA")
     assert log.index("KR 5555") < log.index("PR 3")
-    assert "busy" in log[log.index("RLR 69"):log.index("KR AAAA")], log
+    assert "busy" in log[log.index("RLR 66"):log.index("KR AAAA")], log
     assert "safe" not in log
 
 
@@ -128,16 +128,17 @@ def test_the_no_unlock_negative_control_refuses_to_start(harnesses):
 @needs_cc
 def test_the_long_reload_control_programs_rl_92_and_starts(harnesses):
     """WLJ_DEBUG_IWDG_LONG=1 (review 1, M-5): RL 92, which the read-back accepts, so the box
-    arms, and the hang row's analyser can tell it from the shipped RL 69: its shortest gate
-    sample to reset (fastest LSI) is longer than the shipped one's longest (slowest LSI, rule
-    1's 77.97 ms), so a reading over 78 ms is the long build and not the shipped one."""
+    arms, and the hang row's analyser can tell it from the shipped RL 66 (ruling R-L104; RL 69
+    before it): its shortest gate sample to reset (fastest LSI) is longer than the shipped one's
+    longest (slowest LSI, rule 1's 74.71 ms; 77.97 ms at RL 69), so a reading over 78 ms is the
+    long build and not the shipped one, which must read under 74.8 ms."""
     log = run(harnesses["iwdg_long"], "start", 1, 1, 3)
     assert "RLR 92" in log and "PR 3" in log and log[-1] == "STARTED", log
     assert define("WLJ_IWDG_RL_LONG", PLATFORM / "iwdg.c") == 92
     slow, fast = min(abandon.LSI_KHZ), max(abandon.LSI_KHZ)
     shipped_longest = abandon.sample_to_kick_ms() + abandon.iwdg_timeout_ms(slow) + 1 / slow
     long_shortest = abandon.sample_to_kick_ms() + abandon.iwdg_timeout_ms(fast, rl=92)
-    assert round(shipped_longest, 2) == 77.97 and shipped_longest < 78 < long_shortest
+    assert round(shipped_longest, 2) == 74.71 and shipped_longest < 74.8 < 78 < long_shortest
     assert long_shortest < TICK_GAP_BOUND_MS
     assert round(abandon.iwdg_timeout_ms(fast, rl=92), 1) == 87.5
     assert round(abandon.iwdg_timeout_ms(min(abandon.LSI_KHZ), rl=92), 1) == 100.9

@@ -176,8 +176,7 @@ way into the last turn of a reward, that reward can be recorded as given with on
 out a related fault, does not rule this one out: it resets a freeze only after about 78 ms. It is
 put to the owner (spec §6.1). *[recorded after re-confirmation]* **The owner decided to shorten the
 watchdog** ("Shorten the watchdog", 2026-12-19), so that it resets a freeze within about 75 ms, before
-this case can happen. That closes it once the juicer's firmware is changed to match; until then it
-stands. **The rest of a reward cut short by a jam or a button is never given later.** The analysis found that holding a jammed reward, rather than ending it, is
+this case can happen. The juicer's firmware has been changed to match, so this case is closed. **The rest of a reward cut short by a jam or a button is never given later.** The analysis found that holding a jammed reward, rather than ending it, is
 unsafe: after `PRIME` either the juicer stays locked, or the rest of the reward runs unrecorded. The
 design therefore ends it, and the test shows the unsafe form doing both.
 

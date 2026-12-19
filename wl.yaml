@@ -256,9 +256,8 @@ status:
     Priced BOM EUR 641.50 plus the extra SN74HC74DR.
     Not routed, nothing ordered, nothing built.
   next: >-
-    Step 9p is merged. Two firmware changes the owner decided on 2026-12-19 are owed: the IWDG
-    at RL 66 (firmware/platform/g030/iwdg.c still programs RL 69; it closes the PURGE residual),
-    and a planned status-line reason, stall, inferred from a silent STEP_TAP while the gate is
+    Step 9p is merged. The IWDG runs at RL 66 (ruling R-L104, the owner's decision of
+    2026-12-19), which closes the PURGE residual in firmware. Planned: a status-line reason, stall, inferred from a silent STEP_TAP while the gate is
     closed (policy generation 2; a contract change the peers' parsers take first). The
     insulated mount's holes through the box's floor are open. M7 must be measured for the
     fixture's +-0.453 mm to fit the slots. The owner signed the welfare review on 2026-12-19
