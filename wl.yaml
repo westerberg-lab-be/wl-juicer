@@ -244,18 +244,27 @@ status:
     bond (BL-39 closed); the insulated mount is four Keystone 25534 nylon standoffs. The ports'
     seat at every tolerance corner is not shown without a seating jig at soldering (BL-43, the
     owner's); the insertion is redone, and 138 mm is no longer needed for it but kept. Priced
-    BOM EUR 669.79 plus the extra SN74HC74DR, for the owner to accept.
+    BOM EUR 669.79 plus the extra SN74HC74DR, accepted by the owner on 2026-12-19.
+    Step 9p (2026-12-19), on the owner's answers of that day: the stall hold is built (U208,
+    an SN74LVC2G08: a latched stall closes the ARM gate, so the queue holds until PRIME and the
+    status line reads armed=0, and it ends the dose in flight; design-review BL-45 closed, with
+    three behaviours for the owner to confirm); the ports are soldered by PCBWay on the lab's
+    seating fixture SF1 (hardware/juicer/fixture.dxf and fixture.step, unpriced; BL-43 closed);
+    Broadcom's 8.0 mm keyed flats are kept and M12 is dropped (ruling R-L102; BL-44 closed).
+    Priced BOM EUR 641.50 plus the extra SN74HC74DR.
     Not routed, nothing ordered, nothing built.
   next: >-
-    Step 9o Part B awaits its review, and the owner's answers on the ports' seat (a seating
-    jig at soldering and who solders, a spot-face, or carrier boards), the insulated mount's
-    holes through the box's floor, M12's lugs test or wider flats (BL-44), and the EUR 40.00
-    Part B adds. Then the owner signs the welfare
-    review, and the draft goes to the peers. The ST ports take three C&K 472706201 nuts without
+    Step 9p awaits its review, and the owner's confirmation of the stall hold's three
+    behaviours (a stalled dose's remainder abandoned; a button pressed mid-dose needs a second
+    PRIME; a box may come up disarmed until the first PRIME), whether the fixture is made by
+    PCBWay or by the lab, and the insulated mount's holes through the box's floor. M7 must be
+    measured for the fixture's +-0.453 mm to fit the slots. The owner signed the welfare review
+    on 2026-12-19 (on the text at 9e935a2); he re-confirms Step 9p's changes to it, and the draft
+    goes to the peers. The ST ports take three C&K 472706201 nuts without
     washers (ruling R-L96); M4 measures the box wall at the ports, which passes at <= 2.81 mm
     (and <= 2.50 leaves room for a port shim), and M11 the assembled stack before the cut-outs
     are marked. The peers review
-    docs/fiber-interface-draft.md and the owner signs or returns docs/fiber-welfare-review.md.
+    docs/fiber-interface-draft.md.
     The plate and bracket are quoted, and the owner measures his box (floorplan.md Sec.1.1);
     a changed figure goes into hardware/juicer/enclosure.json and --apply-box moves the ST ports
     and holes and redraws the plate. He reviews and adjusts the frozen placement in KiCad and takes it in with
@@ -441,6 +450,8 @@ third_party:
       hardware/gen/gen_juicer_plate.py (Step 9n Part 2, fix round 2) writes the chassis plate's
       and pump bracket's 3D model, hardware/juicer/plate.step, with it (on OpenCASCADE, which it
       brings); gen_juicer_pcb.py --apply-box runs that generator, so a box measurement needs it.
+      gen_juicer_fixture.py (Step 9p) writes the ports' seating fixture's model,
+      hardware/juicer/fixture.step, with it too.
       The drawing, plate.dxf, is written without it, and tests/test_plate.py reads that with its
       own parser, so the tests do not need it. 0.11.1 is the one it was run with; no constraint.
 # Vendored CMSIS (firmware/vendor/, recorded in firmware/vendor/README.md) installs

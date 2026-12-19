@@ -674,7 +674,7 @@ what one build buys (a pack where sold by the pack). Readings: `part-selection.m
 | M4 × 10 pan head, Pozi, A2 (ISO 7045): four down through the box's floor, four up through the booth's shelf | 8 | TR Fastenings M410 PRA2MCS100-, Farnell 1420039, 25 packs | **€6.52 / 100** |
 | Lanyard screw for the reward cap: M3 × 4 pan head and M3 washer, into an M3 tapping in the panel wall | 1 + 1 | the board's own lines (§10): 6 → 7 each, inside the packs already bought | €0.00 |
 | H5's CHASSIS bond (BL-39) | — | the board's own H5 (now a plated slot), its washer, standoff and screws: no new part | €0.00 |
-| **M12's test port** (re-review 1, R2-m2; design-review BL-44): one loose HFBR-1414TZ, lab-bought, not fitted; afterwards a spare for U206 or U207 | 1 | Broadcom **HFBR-1414TZ**, DigiKey 516-2039-ND, 3028 in stock (API, 2026-12-16) | **€29.32** (€23.00 at 15) |
+| ~~**M12's test port** (re-review 1, R2-m2; design-review BL-44): one loose HFBR-1414TZ, lab-bought, not fitted; afterwards a spare for U206 or U207~~ **Dropped, ruling R-L102 (Step 9p, §13)** | ~~1~~ 0 | ~~Broadcom HFBR-1414TZ, DigiKey 516-2039-ND~~ | ~~€29.32~~ €0.00 |
 
 - **Second sources.** Keystone's male–female 25525 (DigiKey 36-25525-ND, €0.81) takes one screw fewer a standoff
   if the shelf is tapped. Farnell BE lists no nylon M4 standoff of 20 mm (element14 keyword search, 2026-12-16).
@@ -684,9 +684,35 @@ what one build buys (a pack where sold by the pack). Readings: `part-selection.m
   the floor where the booth's shelf wants them, clear of the plate's posts and the pump.
 - **No shims are bought.** A port that stands off the wall takes a ≤ 0.30 mm shim only at a wall ≤ 2.50 mm
   (floorplan.md §2.2); whether shims are needed waits on the owner's seating choice (BL-43) and M4, M7 and M11.
-- **M12's scrap test hole** (fix round 1, I-1; design-review BL-44) uses an offcut of 2.5 mm aluminium and
-  **its own loose HFBR-1414TZ** (the table): both board ports are PCBWay THT, so the lab holds none until the
-  assembled boards arrive, and M12 runs before the order's boards and before any cut in the box. *(Fix round 1
-  said "either HFBR-1414TZ already bought ... no new part": wrong.)*
+- ~~**M12's scrap test hole** (fix round 1, I-1; design-review BL-44) uses an offcut of 2.5 mm aluminium and
+  its own loose HFBR-1414TZ~~ *(Step 9p, ruling R-L102: M12 and its port are dropped; the owner keeps
+  Broadcom's 8.0, and a port whose lugs stop has its flats filed to 8.8 at the box, floorplan.md §2.4.)*
 - **Priced today: €669.79 plus the extra SN74HC74DR**: R-L96's €629.79 + the standoffs €4.16 + the M4 pack €6.52
   + M12's port €29.32 (**+€40.00**). For the owner to accept (design-review, "Changes since sign-off, Step 9o Part B").
+
+## 13. Step 9p: the stall hold, the seating fixture and R-L102 (2026-12-19)
+
+Read-only on 2026-12-19: DigiKey BE (API, EUR). € excluding VAT, at quantity 1.
+
+| Item | Qty | Part | Price |
+|---|---|---|---|
+| **The stall hold** (design-review BL-45): `U208`, two 2-input AND gates (`ARM_GATE_X`, `DOSE_END_N`), DCT SM8, 1.65-5.5 V, tpd 1-3.8 ns at 5 V (SCES557E) | 1 | TI **SN74LVC2G08IDCTRQ1**, DigiKey 296-36980-1-ND, 517 in stock | **€0.85** |
+| `C215`, U208's 100 nF | 1 | Murata **GCM188R71H104KA57D**, the board's 100 nF line | **€0.18** |
+| **The seating fixture SF1** (design-review BL-43; `hardware/juicer/fixture.dxf`, `fixture.step`): a 6.0 mm 5052 base and a 2.5 mm wall plate, made once per order | 1 set | made from the drawing (below) | **UNPRICED** |
+| ~~M12's loose HFBR-1414TZ~~ (§12) | 0 | dropped, ruling R-L102 | **−€29.32** |
+
+- **Why the automotive grade.** The commercial SN74LVC2G08DCTR had no DigiKey BE stock on 2026-12-19 (a 26-week
+  lead). The -Q1 part is the same die and package, with the same SCES557E limits at 5 V; it is listed in the
+  no-substitution set (§2.2's rule), because the timed model's 4 ns maximum and 0.7 × VCC input threshold are its.
+  A second source: any SN74LVC2G08 in DCT at 5 V, by the same rule.
+- **The fixture's route** is the owner's choice (design-review, Step 9p): **made by PCBWay's CNC service from
+  `fixture.step` on the same order** and used at assembly, or cut by the lab and shipped to PCBWay with the order.
+  PCBWay quotes CNC parts by hand, from the uploaded model, so no public price exists; no sheet-metal service
+  with a public price was used in this step. It is listed unpriced in the BOM's tooling line.
+- **Counts.** The board gains one 74-series package (U208) and one 100 nF capacitor (C215). The BOM has 141
+  lines: PCBWay SMT 75 (322 parts), PCBWay THT 21 (39), hand-fit 8 (17), off-board 4 (9), harness 10, mechanical
+  22, and the new tooling line (SF1). The M12 loose port line is gone.
+- **No shims are bought.** With SF1 the three faces are within 0.30 mm of one plane (floorplan.md §2.2), the same
+  bar the seating check holds; the open question of §12 closes with BL-43.
+- **Priced today: €641.50 plus the extra SN74HC74DR**: Step 9o Part B's €669.79 − M12's port €29.32 (ruling
+  R-L102: **€640.47**) + U208 €0.85 + C215 €0.18 (**+€1.03**). The fixture is not in the figure.

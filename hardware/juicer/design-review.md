@@ -195,9 +195,9 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-40 | Ambient light into an open reward port (Step 9o Part A) | **Open**, on spec §12's test (the guard settled by the controller, R-L95: the cap and unplug-first) | **Fix round 1 (review I-1):** the receiver is guaranteed dark only below **0.1 µW (−40 dBm)**; from there to 4 µW (−24 dBm) its output is unspecified and may chatter. Part A's "4 µW" understated the hazard 40×. The reward port wears a metal cap on a lanyard (L-com DSTCP-RSTADPTN); no maker publishes an 820 nm opacity, so metal is chosen for its material. Broadcom's shipped plug is not a cap. The reward fiber is unplugged at the box first. A lit-width filter (`R218`/`C214`) rejects flashes under 55 µs, not slow light. Spec §4.1, §12's "Ambient light" row; whether to add a further guard is the owner's |
 | BL-41 | The HFBR-2412TZ's power-up behaviour (Step 9o Part A) | **Carried**, needs a board | AV02-0176EN publishes no start-up time or output state. A glitch longer than 55 µs after POR (about 27–58 ms, calculated) is queued and delivered at ARM; a shorter one is filtered (fix round 1). Spec §12's "Receiver power-up" row, with its positive control at ≥ 200 ms and POR measured |
 | BL-42 | The peers' pull-ups and transmitter currents (Step 9o Part A) | **Open**, peers | wl-sync's planned 15 kΩ and wl-touchtrain's 10 kΩ may both read a dark fiber as LOW at the guaranteed leakage. `docs/fiber-interface-draft.md` §2 and §12 |
-| BL-43 | The three ST ports' seat on the wall at every tolerance corner (Step 9o Part B) | **Open**, the owner's | Three ports soldered rigidly to one board: a middle port can stand **1.23 mm** off the wall soldered by hand (body ± 0.25 [A], land ± 0.075, pin float ± 0.19, wall face ± 0.1), **0.30** against a seating bar; the slots take only the common offset (± 0.965 / ± 0.45). It seats at every corner only with the bar, M7 measured and M4 ≤ 2.50 mm (a ≤ 0.30 shim under the face). Remedies: the bar (PCBWay or the lab), or its better form, a fixture that copies the wall and references the slots (± 0.45 with M7 unmeasured; fix round 1, m-5b); a spot-face (against R-L96); carrier boards; or who solders. Until he chooses, the BOM marks seating pending and PCBWay is told nothing about it; the choice then goes on the PCBWay upload's port lines and in the order's assembly remarks (fix round 1, m-1). `test_the_ports_seat_at_the_tolerance_corners`; floorplan §2.2; spec §12's seating row |
-| BL-44 | Whether the ports' bayonet lugs pass the keyed cut-out (Step 9o Part B, fix round 1, review I-1) | **Carried**, to M12 (a scrap test hole, before M11 and any cut in the box) | AV02-3593EN's end view draws the nose's two lugs **8.4** across, at 3 and 9 o'clock, **in line with** the thread's 7.6 flats; the top view puts them 4.9 MAX from the tip, so they pass through the wall on the way in. The cut-out (Fig. 2) is Ø9.80 with flats **8.0** apart: read literally, each lug meets a flat by 0.2 mm. The drawing is not to scale and prints no lug tolerance or height, so it does not show whether the part does. **Two options, the owner's (the controller's question, re-review 1):** **(a)** M12 with Broadcom's 8.0 (R-L96, unchanged): a scrap hole and the BOM's loose HFBR-1414TZ (€29.32), calipers on the lugs first; a stop goes to him. **(b)** Flats **8.8** apart in the same Ø9.80. The window: above 8.4 for the lugs as drawn, plus each port's lateral error against its hole (unbudgeted; the thread has 0.2 a side at 8.0, and 8.8 gives the lugs the same); below 9.346, the thread's least major diameter [C, ASME B1.1 2A limits], above which the corners pass and nothing keys the port; and ≤ 9.80. At 8.8 the port turns **14.8–15.9°** before a corner of its 7.6 flats bears (8.0: 4.2–4.5°; 8.6: 11.7–12.5°, with only 0.1 a side for the lugs). The nut's bearing is unchanged: the hole never passes its Ø9.80 circle, so the C&K nut (12.37 across flats [P]) keeps 1.285 mm a side at its flats, and the port's face keeps its bearing inside. **Recommended, not decided:** (a), with a second hole at 8.8 in the same scrap, so that one M12 settles both: 8.0 passes, keep Broadcom's; 8.0 stops and 8.8 passes, (b) is his to adopt. **Noted for him:** at either width the soldered port cannot turn the few degrees it takes a corner to bear, so the flats are a backstop; the nut's clamp of the face on the wall carries a plug's twist. `test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show_they_clear`, `test_a_wider_keyed_flat_clears_the_lugs_as_drawn_and_still_keys_the_port`; floorplan §1.1 (M12), §2.4; spec §12's M12 row |
-| BL-45 | **Proposed: a hardware stall hold** (Step 9o Part A fix round 5, C-1; ruling R-L99) | **Open**, for the owner's welfare review (`docs/fiber-welfare-review.md`); **intended, pending design** (after Part B merges) | **A dose fault does not hold the queue today.** `ARM = RUN_PERMIT · PARK_N · ARM_SW` has no stall term, so after a stall `armed=1` stays, `ovf` never rises, and every queued and new request still starts, one per about 347 ms, stepped into the jam or delivered unwitnessed, with the witness dark, until `PRIME`. The proposal: `STALL_N` joins the ARM gate (`ARM_GATE_X = RUN_PERMIT · PARK_N · STALL_N`), so a latched stall holds the queue until `PRIME`, the existing `ARM_GATE_TAP` reports `armed=0` with no new MCU pin, and the witness reads disarmed. The design must analyse the stall latched at power-on (the first `PRIME` clears it), ARM falling mid-dose, and the announcements. Recommended to the owner; not on this board, and nothing here is decided. `docs/fiber-interface-draft.md` §6 ("For the chair rig") and §12; spec §2.2 |
+| BL-43 | The three ST ports' seat on the wall at every tolerance corner (Step 9o Part B) | **Closed** (Step 9p): the owner chose "PCBWay, with our fixture" (2026-12-19); the fixture SF1 is drawn (`fixture.dxf`, `fixture.step`) and the PCBWay note is final | Three ports soldered rigidly to one board: a middle port can stand **1.23 mm** off the wall soldered by hand (body ± 0.25 [A], land ± 0.075, pin float ± 0.19, wall face ± 0.1), **0.30** against a seating bar; the slots take only the common offset (± 0.965 / ± 0.45). It seats at every corner only with the bar, M7 measured and M4 ≤ 2.50 mm (a ≤ 0.30 shim under the face). Remedies: the bar (PCBWay or the lab), or its better form, a fixture that copies the wall and references the slots (± 0.45 with M7 unmeasured; fix round 1, m-5b); a spot-face (against R-L96); carrier boards; or who solders. Until he chooses, the BOM marks seating pending and PCBWay is told nothing about it; the choice then goes on the PCBWay upload's port lines and in the order's assembly remarks (fix round 1, m-1). `test_the_ports_seat_at_the_tolerance_corners`; floorplan §2.2; spec §12's seating row  **Step 9p:** SF1 copies the wall and references the slots through the H3 and H5 standoffs; its stack is ± 0.253 placed, **± 0.453 in the box with M7 measured** (inside ± 0.6) and ± 0.653 without, so M7 is required (m-5b's ± 0.45 "unmeasured" took the fixture's own reference as exact). Residual: whether each port reaches the plate inside its pins' ± 0.19 float at every corner is not shown; the 0.05 feeler check before soldering is the gate, and PCBWay stops if it fails. `tests/test_fixture.py`; floorplan §2.2; `pcbway-assembly-remarks.txt` |
+| BL-44 | Whether the ports' bayonet lugs pass the keyed cut-out (Step 9o Part B, fix round 1, review I-1) | **Closed** (Step 9p): the owner's "Keep Broadcom's 8.0" (2026-12-19); ruling R-L102 drops M12 and its loose port (−€29.32) | AV02-3593EN's end view draws the nose's two lugs **8.4** across, at 3 and 9 o'clock, **in line with** the thread's 7.6 flats; the top view puts them 4.9 MAX from the tip, so they pass through the wall on the way in. The cut-out (Fig. 2) is Ø9.80 with flats **8.0** apart: read literally, each lug meets a flat by 0.2 mm. The drawing is not to scale and prints no lug tolerance or height, so it does not show whether the part does. **Two options, the owner's (the controller's question, re-review 1):** **(a)** M12 with Broadcom's 8.0 (R-L96, unchanged): a scrap hole and the BOM's loose HFBR-1414TZ (€29.32), calipers on the lugs first; a stop goes to him. **(b)** Flats **8.8** apart in the same Ø9.80. The window: above 8.4 for the lugs as drawn, plus each port's lateral error against its hole (unbudgeted; the thread has 0.2 a side at 8.0, and 8.8 gives the lugs the same); below 9.346, the thread's least major diameter [C, ASME B1.1 2A limits], above which the corners pass and nothing keys the port; and ≤ 9.80. At 8.8 the port turns **14.8–15.9°** before a corner of its 7.6 flats bears (8.0: 4.2–4.5°; 8.6: 11.7–12.5°, with only 0.1 a side for the lugs). The nut's bearing is unchanged: the hole never passes its Ø9.80 circle, so the C&K nut (12.37 across flats [P]) keeps 1.285 mm a side at its flats, and the port's face keeps its bearing inside. **Recommended, not decided:** (a), with a second hole at 8.8 in the same scrap, so that one M12 settles both: 8.0 passes, keep Broadcom's; 8.0 stops and 8.8 passes, (b) is his to adopt. **Noted for him:** at either width the soldered port cannot turn the few degrees it takes a corner to bear, so the flats are a backstop; the nut's clamp of the face on the wall carries a plug's twist. `test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show_they_clear`, `test_a_wider_keyed_flat_clears_the_lugs_as_drawn_and_still_keys_the_port`; floorplan §1.1 (M12), §2.4; spec §12's M12 row  **Step 9p (R-L102):** the cut-outs are cut at 8.0; the fallback, if a port's lugs stop at the first fit, is to file that cut-out's flats to 8.8 (14.8–15.9° of play, the nut's bearing unchanged, no new part; floorplan §2.4, §2.5) |
+| BL-45 | **Proposed: a hardware stall hold** (Step 9o Part A fix round 5, C-1; ruling R-L99) | **Closed** (Step 9p): the owner's "Design the hold" (2026-12-19); **built** (`U208`), with three behaviours for him to confirm ("Changes since sign-off, Step 9p") | **A dose fault does not hold the queue today.** `ARM = RUN_PERMIT · PARK_N · ARM_SW` has no stall term, so after a stall `armed=1` stays, `ovf` never rises, and every queued and new request still starts, one per about 347 ms, stepped into the jam or delivered unwitnessed, with the witness dark, until `PRIME`. The proposal: `STALL_N` joins the ARM gate (`ARM_GATE_X = RUN_PERMIT · PARK_N · STALL_N`), so a latched stall holds the queue until `PRIME`, the existing `ARM_GATE_TAP` reports `armed=0` with no new MCU pin, and the witness reads disarmed. The design must analyse the stall latched at power-on (the first `PRIME` clears it), ARM falling mid-dose, and the announcements. Recommended to the owner; not on this board, and nothing here is decided. `docs/fiber-interface-draft.md` §6 ("For the chair rig") and §12; spec §2.2  **Step 9p:** built as `ARM_GATE_X = ARM_PERMIT_PARK · STALL_N` and, because the gate alone was found unsafe (the recovery `PRIME` re-latches the stall or resumes the dose unwitnessed), `DOSE_END_N = DOSE_DONE_CLK · STALL_N`, which ends the stalled dose. `tests/test_stall_hold.py`; spec §4.2, §6.1, §9, §12 |
 
 **15 rows are carried to sign-off:** BL-01, -03, -04, -10, -14, -15, -16, -17, -20, -21, -22, -23, -24, -25 and -37.
 Twenty-three are closed. BL-25 is carried with Task 12 as its owner.
@@ -286,6 +286,15 @@ gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are cl
   welfare review.
 - **27 rows are closed; 14 are carried** (BL-41 and BL-44 among them); **BL-40, BL-42, BL-43 and BL-45 are
   open.**
+
+**Step 9p (2026-12-19; the owner's answers of that day).**
+
+- **BL-45 closed:** the stall hold is built (`U208`), with three behaviours for the owner to confirm ("Changes
+  since sign-off, Step 9p").
+- **BL-44 closed:** "Keep Broadcom's 8.0"; M12 dropped (ruling R-L102), with the file-to-8.8 fallback.
+- **BL-43 closed:** "PCBWay, with our fixture"; the fixture SF1 drawn, the PCBWay note final.
+- **Priced €641.50** (−€29.32 for M12's port, +€1.03 for the hold; the fixture unpriced).
+- **30 rows are closed; 13 are carried** (BL-41 among them); **BL-40 and BL-42 are open.**
 
 ### Changes since sign-off (2026-12-12)
 
@@ -611,6 +620,91 @@ from `step9o-a2` (its changelog, "Step 9o Part A fix round 5"); ruling R-L98 put
   firmware version identify a 10 MHz box (the draft's §6 carries the same sentence).
 - Nothing on the board or the BOM changes; nothing priced changes.
 
+### Changes since sign-off, Step 9p (2026-12-19): the stall hold, the seating fixture, and R-L102
+
+The sign-off below stands as given. These follow the owner's answers of 2026-12-19 (below).
+
+**The stall hold (BL-45, closed).**
+
+- **What is built.** `U208`, an SN74LVC2G08IDCTRQ1 (DCT, beside `U50`), with `C215` 100 nF:
+  - unit 1, `ARM_GATE_X = ARM_PERMIT_PARK · STALL_N`: U26 unit 3's output is renamed `ARM_PERMIT_PARK`
+    (`RUN_PERMIT · PARK_N`), so `ARM = RUN_PERMIT · PARK_N · STALL_N · ARM_SW`. No spare unit on the board
+    can make an AND: the free units are inverters (`U7`, `U54`, four of `U205`'s 74HC14), one XOR (`U52`), three
+    74LS157 sections whose select and strobe are shared, one monostable (`U20`), and `U50`'s third buffer
+    (reserved for the QUIET tap). So this is the smallest addition: one dual AND package and its capacitor;
+  - unit 2, `DOSE_END_N = DOSE_DONE_CLK · STALL_N`, in place of `DOSE_DONE_CLK` at `U29` pin 4, so the
+    dose latch is reset while the stall is set.
+  - Levels: 5 V LVC, V_IH 0.7 × VCC, from HC outputs; active-HIGH permits, so `STALL_N` LOW closes both.
+    Delay 1–3.8 ns (SCES557E): the timed model takes 4 ns, and `tests/test_timed_model.py` passes.
+- **What it does.** A latched stall closes the ARM gate: no dose starts until `PRIME` clears the latch;
+  requests queue (past 15, `ovf`); `ARM_GATE_TAP` gives the supervisor `armed=0` with no new MCU pin, so the
+  status line reads `armed=0 why=gate`; the witness reads disarmed. The rig's pacing with its pause on
+  `armed=0` is now enough on its own (the draft's §6).
+- **Why unit 2 (found by the analysis, and for the owner to confirm).** With unit 1 alone a stall inside a
+  2–4 revolution dose **freezes** it (`DOSE_ACTIVE` stays HIGH). The `PRIME` meant to clear the latch then
+  crosses the index with `DOSE_ACTIVE` HIGH, and `EARLY_N` re-latches the stall at that crossing in 3 of 4
+  release points swept, so the box stays disarmed `PRIME` after `PRIME`; at the others the gate opens and
+  the frozen remainder **resumes**, unrequested at that moment and unwitnessed. Unit 2 ends the dose at the
+  stall: **the remainder is abandoned**, and one `PRIME` recovers every case swept; the next dose is
+  certified. The animal gets what was pumped before the trip (a jam: up to the jam; a dead encoder: at most
+  223 steps past the last believed crossing), never certified: an uncertain dose (the draft's §9). The
+  hold-only board is `tests/test_stall_hold.py`'s negative control, and shows both failures.
+- **Shown by** `tests/test_stall_hold.py`: the gate's structure (STALL_N on both units; `DOSE_DONE_CLK`'s
+  only load is `U208` pin 5; the tap reads `ARM_GATE_X`); stall → `DOSE_START_POS` LOW with the old gate as
+  negative control (a dose starts there); jams at 50, 250 and 450 steps of a 4-revolution dose (gate closed,
+  dose ended, nothing certified); `PRIME` recovers at four release holds, with the hold-only control
+  showing "locked" and "resumed unwitnessed"; a button mid-dose. `tests/test_witness_logic.py` and
+  `tests/test_timed_model.py` are updated where a dose behind a latched stall is now held, not run
+  (`Bench(stall_clear=...)`, the power-on cases).
+- **Three behaviours for the owner to confirm:**
+  1. **a stalled dose's remainder is abandoned**, never resumed (unit 2);
+  2. **a `PRIME` or `PURGE` pressed during a dose usually ends that dose and leaves the box disarmed until a
+     second `PRIME`** (its park's crossing latches the stall through `EARLY_N`, as it always could). Before
+     the hold the dose resumed dark, and later doses were uncertified until the next `PRIME`;
+  3. **power-up:** the stall latch has no POR; where it comes up set (always, in the harness), the box stays
+     disarmed, announcing nothing, until the session's first `PRIME`. Spec §9 now says so: a session already
+     starts with a `PRIME`, and a `PURGE` alone does not clear it.
+- **The `why`.** The status line cannot tell a stall from `PRIME`, `PURGE` or the park: all read `why=gate`,
+  and the supervisor has no pin on `STALL`. **No MCU pin was added.** Two ways to tell it apart, neither built,
+  each a status-line contract change for the three peers: firmware inference (a closed gate with no
+  `STEP_TAP` edge for a few step periods; no hardware, a new reason and a policy-generation bump), or a
+  `STALL_N` read-back (a one-way buffer unit and one MCU pin). The draft's §12, under wl-sync.
+- **Records:** spec §2.2, §4.2, §4.3, §5, §6.1, §9, §12 (four bench rows: jam the head, a dead encoder,
+  power-up, a button mid-dose), §13; the draft's §4, §6, §9, §12 and changelog; the welfare review; the
+  wl-xcon note's §6. Both BOMs gain `U208` and `C215`. ERC 0; DRC 0 errors, 0 parity issues.
+
+**The seating fixture (BL-43, closed).** SF1, `hardware/gen/gen_juicer_fixture.py` → `hardware/juicer/fixture.dxf`
+and `fixture.step` (the table's sha in both): a 6.0 mm 5052 base whose end face is the seating plane, six Keystone
+24431 standoffs at the board's holes, and a 2.5 mm wall plate with the three keyed cut-outs (Ø9.80, flats 8.0) at the
+ports' x and 18.71 above the base. **The two locating features to the board are the H3 and H5 standoffs**, 0.96 behind
+the slots' centres, so the screws bear on the slots' back ends as the nuts pull the ports out. Stack: ± 0.253 placed;
+**± 0.453 with M7 measured** (inside the slots' ± 0.6), ± 0.653 without; residual 0.30. The BOM's two port lines and
+`pcbway-assembly-remarks.txt` carry the procedure, with the 0.05 feeler gate before soldering. **How it reaches PCBWay
+is the owner's choice** (below); it is listed as unpriced tooling.
+
+**R-L102 (the controller, 2026-12-19).** BL-44 closed at Broadcom's 8.0. M12, its test row, the loose HFBR-1414TZ and
+its €29.32 are dropped; the fallback is to file a cut-out's flats to 8.8 if a port's lugs stop. Spec §12, §13, §14;
+floorplan §1.1, §2.1, §2.4, §2.5; procurement §12, §13; `wl.yaml`.
+
+**The fiber draft (a DRAFT; the controller tells the peers).** Its §2.2 says the pull-up bound depends on the reader's
+V_IH (an MCP2221A at 0.8 × VDD: ≤ 1.91 kΩ). Its §11 ends the rig's status fiber on the sync box's CM5 (wl-sync's
+owner, 2026-12-19). Its §12 records wl-touchtrain's R77 and R78 (their owner, 2026-12-19, wl-touchtrain `feab07b`) as
+theirs. Its §2.2 now requires an opaque cap (metal or black, never clear) on a far end's witness receiver
+whenever its fiber is out (the controller, from wl-touchtrain's carrier): uncapped, room light can read
+"armed, idle"; asked of wl-sync and wl-touchtrain in §12, and a row in the welfare review. Its §2.1 now states
+the transmitter's requirement (60–100 mA at the far end's own rail corners, a 1 % resistor of adequate wattage;
+43 Ω for a 5 V ± 5 % rail) and the overdrive note (a launch near −10.8 dBm is 0.8 dB under the receiver's
+ceiling: never on OM1); §12 records wl-sync's Task 6 figures (`R324` 39 Ω, 62.1–98.7 mA, −19.8 to −10.8 dBm),
+as relayed. The box's own 43 Ω is unchanged.
+
+| Change | Part | Price |
+|---|---|---|
+| The stall hold | `U208` SN74LVC2G08IDCTRQ1, DigiKey 296-36980-1-ND, 517 in stock | +€0.85 |
+| Its bypass | `C215` GCM188R71H104KA57D (the 100 nF line) | +€0.18 |
+| R-L102 | M12's loose HFBR-1414TZ, dropped | −€29.32 |
+| The fixture SF1 | made from `fixture.step` | unpriced |
+| **Total** | €669.79 − €29.32 = €640.47, + €1.03 | **€641.50** plus the extra SN74HC74DR |
+
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 
 - **The BOM change of +€42.11 is accepted** (the table above).
@@ -681,6 +775,41 @@ implementer.
    - *(Followed the same day by the controller's ruling R-L96, not an owner answer: three C&K
      472706201 nuts replace the kit, €629.79 priced, €102.41 under the accepted figure. "Changes
      since sign-off", above.)*
+
+### Owner's answers since the sign-off (Jake Westerberg, 2026-12-19)
+
+Given to the controller on 2026-12-19 and carried into Step 9p's brief (`step-9p-brief.md`, "Already
+decided"), verbatim:
+
+1. **BL-45:** "Design the hold". Done in Step 9p (above); three behaviours wait on his confirmation.
+2. **BL-44:** "Keep Broadcom's 8.0". The brief's gloss: trust the cut-out and skip the scrap test. The
+   controller's ruling R-L102 drops M12 and adds the file-to-8.8 fallback.
+3. **BL-43:** "PCBWay, with our fixture". The brief's gloss: PCBWay solders the ports against a seating
+   fixture that the lab supplies. Whether the lab cuts it and ships it, or PCBWay makes it from the drawing on
+   the same order, is not yet his answer (Step 9p's open question).
+4. **The cost:** €669.79 accepted (Step 9o Part B's figure). Step 9p brings it to €641.50.
+
+**Through wl-xcon's question dialog, 2026-12-19.** Source: the controller's relay to the Step 9p
+implementer of wl-xcon's dialog record; this repository has not read that record itself, so the words below
+are the relay's.
+
+5. **"Both A and B"**: the juicer's stall hold (A), and the sync box reporting to wl-xcon both a witness
+   that stays dark and a sync board that cannot send rewards (B). Two layers he has decided on. B is wl-sync's
+   and wl-xcon's to build. Recorded in the draft's §6 and §12 and the welfare review.
+6. **"Show apart, err to safety"**, for uncertain doses (requested, never witnessed): a host shows them as a
+   separate "uncertain" amount; counts them as given when checking any upper limit and as not given when
+   checking the minimum; staff settle them with the reservoir reading in mL. Recorded in the draft's §9, beside
+   rule 4, and in the welfare review.
+
+7. **The welfare review: signed.** "Signed by the PI (Jake Westerberg), 2026-12-19: 'Sign as written'. Given in
+   wl-xcon's dialog on the text at 9e935a2, and confirmed for recording in wl-juicer's dialog the same day."
+   (Source: the controller's relay of that confirmation.) Recorded in `docs/fiber-welfare-review.md`'s signature
+   block. Step 9p changed the review after that text; each change is marked in place and listed under the
+   signature for him to re-confirm.
+
+**Also of 2026-12-19, recorded as other repositories' decisions, not his answers here:** wl-sync's owner ends
+the status fiber on the sync box's CM5 (a GPIO19 PIO UART behind a 3.3 V buffer; the pull-up re-derived by
+wl-sync); wl-touchtrain's owner's R77 and R78 (wl-touchtrain `feab07b`). The draft's §11 and §12.
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 

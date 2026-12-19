@@ -1,7 +1,8 @@
 # tests/test_supervisor_gate.py
 """The ARM-gate input (plan 2026-11-07, Task 2; closes N-2 in the model).
 
-The MCU reads ARM_GATE_X = RUN_PERMIT AND PARK_N through a non-inverting tap (plan reading R1).
+The MCU reads ARM_GATE_X = RUN_PERMIT AND PARK_N AND STALL_N (STALL_N since Step 9p) through a
+non-inverting tap (plan reading R1).
 It announces and asserts ARM_SW only while that gate is open. A closure during a frame never
 cuts the frame on the line (R2): the frame completes, the pending arm is cancelled, and the box
 re-announces when the gate is open again. A closure while armed withdraws ARM_SW on the next

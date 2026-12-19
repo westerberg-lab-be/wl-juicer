@@ -168,7 +168,7 @@ class ArmInputs:
     reservoir_above_float: bool
     dip_preset_steps: int
     battery_ok: bool
-    gate_open: bool               # ARM_GATE_X = RUN_PERMIT AND PARK_N is HIGH (plan reading R1)
+    gate_open: bool               # ARM_GATE_X = RUN_PERMIT AND PARK_N AND STALL_N is HIGH (R1; STALL_N since Step 9p)
 
     def __post_init__(self) -> None:
         # An unknown input must never read as permission: None is falsy, and would arm
@@ -244,8 +244,9 @@ def air_sensor_bypassed_from_level(level: int) -> bool:
 
 
 def gate_open_from_level(level: int) -> bool:
-    """ARM_GATE_X is RUN_PERMIT AND PARK_N, the hardware half of ARM (ARM = ARM_GATE_X AND
-    ARM_SW); HIGH = open. The MCU reads it through a one-way tap (plan reading R1), built at
+    """ARM_GATE_X is RUN_PERMIT AND PARK_N AND STALL_N (STALL_N since Step 9p, U208), the
+    hardware half of ARM (ARM = ARM_GATE_X AND ARM_SW); HIGH = open. A latched stall closes it
+    as PRIME, PURGE and the park do, and reads the same: REASON_GATE. The MCU reads it through a one-way tap (plan reading R1), built at
     Task 9: one non-inverting unit of a +3V3 SN74LVC3G34 on the sequencer sheet (ARM_GATE_X ->
     ARM_GATE_TAP), then 1k to PB14 as ARM_GATE_TAP_MCU (gen_juicer_sequencer.py _place_taps(),
     gen_juicer_sensors.py _place_taps_in()). It reads LOW, closed, when its source is

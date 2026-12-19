@@ -8,8 +8,8 @@ supervisor's own level functions:
 - CFG_PULSE_MCU passes through ONE inverter (gen_juicer_sensors.py _place_level_shifters());
 - ARM_SW_MCU passes through two, so ARM_SW is non-inverting (the same function);
 - WITNESS = (ARM_SW AND gate) ? DOSE_PULSE : CFG_PULSE, with DOSE_PULSE idling LOW. `gate`
-  is the hardware ARM gate, ARM_GATE_X = RUN_PERMIT AND PARK_N. The scenario drives it, as
-  PRIME, PURGE, the park switch and POR do on the board, and the MCU reads the same level
+  is the hardware ARM gate, ARM_GATE_X = RUN_PERMIT AND PARK_N AND STALL_N (STALL_N since Step
+  9p). The scenario drives it, as PRIME, PURGE, the park switch, POR and a latched stall do on the board, and the MCU reads the same level
   through Task 9's non-inverting tap (RawInputs.gate, plan reading R1);
 - with the MCU's outputs floating (before the first tick, and at a reset), the board's pulls
   give ARM_SW 0 and CFG_PULSE_MCU 0, so the CFG net is HIGH, and QUEUE_OVERFLOW_CLR_N HIGH;

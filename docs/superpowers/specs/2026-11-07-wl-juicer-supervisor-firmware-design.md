@@ -102,7 +102,8 @@ placed MCU cannot run MicroPython (Task 9b review P-1). So:
 
 7. **Three one-way buffered taps into the MCU (Jake), plus STEP's:** *(2026-12-05: the `QUIET`
    tap is deferred with the ABD05; the ARM-gate and `STEP` taps are built.)*
-   - **The ARM gate's output** (`ARM = RUN_PERMIT AND PARK_N AND ARM_SW`). The firmware
+   - **The ARM gate's output** (`ARM = RUN_PERMIT AND PARK_N AND ARM_SW`; `AND STALL_N` since
+     the main spec's Step 9p, so a latched stall reads as a closed gate). The firmware
      announces and asserts `ARM_SW` only while the gate is open, and it aborts and re-announces
      if the gate closes mid-frame. **This closes N-2**, the decoder's last known forgery path
      (Task 9e item 2). The Python model (`loop_step`) changes first, then the C core, then the

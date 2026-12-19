@@ -170,6 +170,7 @@ import heapq
 import math
 
 GATE4 = {1: ("1", "2", "3"), 2: ("4", "5", "6"), 3: ("9", "10", "8"), 4: ("12", "13", "11")}
+GATE2G = {1: ("1", "2", "7"), 2: ("5", "6", "3")}    # SN74LVC2G08, TI SCES557E Sec.5 (Step 9p)
 NOR3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
 AND3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
 NAND4 = {1: ("1", "2", "4", "5", "6"), 2: ("9", "10", "12", "13", "8")}
@@ -207,6 +208,10 @@ TYP = {
     # threshold (ENC_RC below), rising and falling. Typical: tau 32 ns, thresholds mid-range.
     "RC_RISE": 24,
     "RC_FALL": 39,
+    # Step 9p: the stall hold, SN74LVC2G08IDCTRQ1 (TI SCES557E Sec.6.6): 1-3.8 ns at VCC 5 V +- 0.5 V,
+    # -40 to +85 C, 50 pF. No typical is published at 5 V, so both tables take the maximum, rounded up. Its two
+    # outputs, ARM_GATE_X and DOSE_END_N, reach no device this model times; the harness reads them.
+    "74LVC2G08": 4,
 }
 MAX = {
     "74HC00": 23,
@@ -230,6 +235,7 @@ MAX = {
     "74LS14": 34,
     "RC_RISE": 68,
     "RC_FALL": 112,
+    "74LVC2G08": 4,
 }
 UNIFORM = {k: 12 for k in TYP}
 
@@ -323,7 +329,7 @@ DELAY_MODELS = {
 }
 
 SIM_PARTS = {"74HC86", "74HC00", "74HC14", "74LS27", "74LS20", "74LS32", "74HC74",
-             "74HC193", "74LS08", "74LS11", "74LS14"}
+             "74HC193", "74LS08", "74LS11", "74LS14", "74LVC2G08"}
 
 # The harness inputs `skew` separates from the rest of a tick: the three encoder channels.
 # Everything else a `Bench` drives -- STEP_CLK and STEP above all -- is on the other side.
@@ -427,6 +433,10 @@ class TimedSim:
                     r = {"74HC00": not (va and vb), "74HC86": va ^ vb,
                          "74LS32": va or vb, "74LS08": va and vb}[part]
                     self.set_net(t + d, have[y], r)
+        elif part == "74LVC2G08":
+            for a, b, y in GATE2G.values():
+                if y in have:
+                    self.set_net(t + d, have[y], self.g(ref, a) and self.g(ref, b))
         elif part in ("74HC14", "74LS14"):
             for a, y in INV6.values():
                 if y in have:

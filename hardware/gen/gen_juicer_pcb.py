@@ -911,6 +911,7 @@ PART_B_MOVES = {
 PART_B_MOVES_FROM = {"R13": (119.5, 114.5, 270.0, "F"), "C22": (123.5, 114.5, 270.0, "F"),
                      "R19": (158.365, 108.75, 0.0, "F")}
 PART_B_REGION = (100.0, 108.0, W - EDGE, 128.5)     # behind the port row: y < its rear courtyard
+STEP_9P_REGION = (95.0, 30.0, 165.0, 105.0)         # the sequencer's logic field round U25-U37
 PART_B_PLACES = [
     # (ref, explicit (x, y, rot) or (target ref, target pad, own pad, region or None, rotations))
     ("C208", (158.0, 127.75, 180.0)),                 # U204's 100 nF, pin 2 to pin 3, behind the body
@@ -929,6 +930,10 @@ PART_B_PLACES = [
     ("C213", ("R215", "1", "1", None, (0.0, 90.0, 180.0, 270.0))),
     ("C212", ("R215", "1", "1", None, (0.0, 90.0, 180.0, 270.0))),
     ("R217", ("Q202", "1", "2", None, (0.0, 90.0, 180.0, 270.0))),   # STATUS_TX_MCU's pull-up
+    # STEP 9p (BL-45): the stall hold, U208 (SN74LVC2G08, SM8), at U26's ARM_GATE_X output side, which
+    # it now drives, and its own 100 nF at its VCC pin. Placed in the logic field, nothing moved.
+    ("U208", ("U26", "8", "7", STEP_9P_REGION, (0.0, 90.0, 180.0, 270.0))),
+    ("C215", ("U208", "8", "1", STEP_9P_REGION, (0.0, 90.0, 180.0, 270.0))),
 ]
 BOND_PART_REGION = (160.0, 112.0, W - EDGE, H - EDGE)
 

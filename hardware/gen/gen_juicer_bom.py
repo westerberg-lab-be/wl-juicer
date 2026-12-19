@@ -154,6 +154,7 @@ V = {
     ("SN74HC27N", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC27",
     ("SN74HC20N", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC20",
     ("SN74LVC3G34DCTR", "SSOP-8_2.95x2.8mm_P0.65mm"): "LVC3G34",
+    ("SN74LVC2G08IDCTRQ1", "SSOP-8_2.95x2.8mm_P0.65mm"): "LVC2G08",   # Step 9p, the stall hold
     ("74HC191", "SOIC-16_3.9x9.9mm_P1.27mm"): "HC191",
     ("MCP6002", "SOIC-8_3.9x4.9mm_P1.27mm"): "MCP6002",
     ("74HC11", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC11",
@@ -244,12 +245,12 @@ P = {
                  "U204, the reward receiver, threaded ST (Step 9o; AV02-0176EN). Farnell 1247650. "
                  "Ships without the nut: see the C&K 472706201 line. ASSEMBLY: keep Broadcom's protective port plug "
                  "on while soldering; no acetone, MEK or halogenated cleaners (AV02-0176EN, Handling "
-                 "and Design Information). SEATING: PENDING the owner's choice (design-review BL-43; floorplan.md Sec.2.2): soldered by hand, a port can stand 1.23 mm off the wall. Until he chooses (a seating fixture, a spot-face, carrier boards, and who solders), nothing about seating goes to PCBWay; the chosen instruction then goes on the PCBWay upload's line (PCBWAY_ASSEMBLY) and in the order's assembly remarks"),
+                 "and Design Information). SEATING (the owner, 2026-12-19, design-review BL-43): PCBWay solders U204, U206 and U207 with their faces clamped to the lab's seating fixture SF1 (hardware/juicer/fixture.dxf, fixture.step; floorplan.md Sec.2.2); the instruction is on the PCBWay upload's line (PCBWAY_ASSEMBLY) and in the order's assembly remarks (hardware/juicer/pcbway-assembly-remarks.txt)"),
     "HFBR1414": ("Broadcom", "HFBR-1414TZ", DK, "516-2039-ND",
                  "U206 witness and U207 status transmitters, threaded ST (Step 9o; AV02-0176EN). "
                  "Farnell 1247627. ASSEMBLY: keep Broadcom's protective port plug on while soldering; "
                  "no acetone, MEK or halogenated cleaners (AV02-0176EN, Handling and Design Information). "
-                 "SEATING: PENDING the owner's choice (design-review BL-43; floorplan.md Sec.2.2): soldered by hand, a port can stand 1.23 mm off the wall. Until he chooses (a seating fixture, a spot-face, carrier boards, and who solders), nothing about seating goes to PCBWay; the chosen instruction then goes on the PCBWay upload's line (PCBWAY_ASSEMBLY) and in the order's assembly remarks"),
+                 "SEATING (the owner, 2026-12-19, design-review BL-43): PCBWay solders U204, U206 and U207 with their faces clamped to the lab's seating fixture SF1 (hardware/juicer/fixture.dxf, fixture.step; floorplan.md Sec.2.2); the instruction is on the PCBWay upload's line (PCBWAY_ASSEMBLY) and in the order's assembly remarks (hardware/juicer/pcbway-assembly-remarks.txt)"),
     "R43_1W": ("YAGEO", "RC2512FK-0743RL", DK, "13-RC2512FK-0743RLCT-ND",
                "R213/R215, 1 % 1 W 2512: the fiber LEDs' 61-87 mA (Step 9o)"),
     "R2K2": ("Panasonic", "ERJ-3EKF2201V", DK, "P2.20KHCT-ND", "R19, the reward receiver's pull-up, 1 %"),
@@ -330,6 +331,9 @@ P = {
     "HC20": ("Texas Instruments", "SN74HC20DR", DK, "296-8263-1-ND",
              "the timed model's source; value's N is TI's DIP code"),
     "LVC3G34": ("Texas Instruments", "SN74LVC3G34DCTR", DK, "296-13285-1-ND", ""),
+    "LVC2G08": ("Texas Instruments", "SN74LVC2G08IDCTRQ1", DK, "296-36980-1-ND",
+                "U208, the stall hold (Step 9p, BL-45): SCES557E, tpd 1-3.8 ns at 5 V; DigiKey BE 517 "
+                "on 2026-12-19, EUR 0.85; the commercial SN74LVC2G08DCTR was 0 (26-week lead)"),
     "HC191": ("Texas Instruments", "SN74HC191DR", DK, "296-14841-1-ND", ""),
     "MCP6002": ("Microchip Technology", "MCP6002T-I/SN", DK, "MCP6002T-I/SNCT-ND",
                 "phase current op-amp, rail-to-rail (Step 9n)"),
@@ -420,14 +424,17 @@ NOT_ON_SCHEMATIC = [
      "Essentra Components", "EFA02-43-002", DK, "EFA02-43-002-ND",
      "dust only: these ports are transmitters, so light into them reaches no receiver. EUR 2.72, 284 "
      "in stock; fit checked on receipt"),
-    # Step 9o Part B re-review 1, R2-m2: M12's port. Both HFBR lines are PCBWay THT, so the lab holds no
-    # loose port until assembled boards arrive; M12 must run before any cut in the box (design-review BL-44).
-    (1, "Fiber transmitter, threaded ST, loose: M12's test port (not fitted)", "Lab-bought, loose (M12)",
-     "Broadcom", "HFBR-1414TZ", DK, "516-2039-ND",
-     "M12 (floorplan.md Sec.1.1; spec Sec.12; design-review BL-44): pushed through a scrap keyed cut-out "
-     "before any cut in the box, its lug tips and their angle to the thread's flats read with calipers "
-     "first. Not soldered; afterwards a spare for U206 or U207. EUR 29.32 at 1, 3028 in stock (DigiKey BE, "
-     "2026-12-16)"),
+    # Step 9o Part B re-review 1 added M12's loose HFBR-1414TZ here; ruling R-L102 (2026-12-19) drops M12
+    # and the line with it: the owner keeps Broadcom's 8.0 (design-review BL-44, closed).
+    # Step 9p Part B: the seating fixture, tooling for PCBWay's assembly, not part of the box.
+    (1, "Seating fixture SF1: base 6.0 and wall 2.5, 5052 aluminium, to fixture.dxf / fixture.step",
+     "Tooling (PCBWay, at assembly)", "PCBWay (CNC / sheet metal), or any laser cutter", "SF1",
+     "PCBWay quote", "fixture.step",
+     "Holds the three ports' faces on one plane while PCBWay solders them (design-review BL-43; "
+     "floorplan.md Sec.2.2). Made by PCBWay from the drawing on the same order and returned with the "
+     "boards, or cut by the lab and shipped to them (the owner's choice). With it: 6 Keystone 24431 "
+     "standoffs, 6 M3 x 8 and 2 M3 x 6 countersunk, 2 M3 x 4 pan head and washers, 3 C&K 472706201 nuts. "
+     "UNPRICED: PCBWay quotes CNC and sheet metal by hand"),
     (3, "Fiber cable, ST to ST, 50/125 um multimode (OM2, OM3 or OM4), simplex or one duplex + one "
      "simplex", "Harness", "not chosen", "no MPN yet", "to the site's run", "no part number yet",
      "one per link, juicer to the kiosk or wl-sync; length and route are the site's "
@@ -545,17 +552,48 @@ NO_SUBSTITUTION = {
     "AO3400A": "Step 9o fix round 1, I-6: Alpha & Omega's AO3400A only; Q201's short masks the witness",
     "C10N_C0G": "Step 9o fix round 1, I-2: C0G sets the lit-width filter's tau",
     "R1M_HV": "BL-37: working voltage >= 250 V; a generic 1206 is 200 V",
+    "LVC2G08": "Step 9p, BL-45: the stall hold's gates; 5 V operation and the timed model's tpd (SCES557E)",
 }
 
 
 # Assembly instructions that must reach PCBWay itself, on the upload's line (Step 9o Part B review 1,
 # m-1: procurement-check said the HFBR handling notes were "on the PCBWay lines"; they were only in the
-# lab's BOM). The ports' SEATING instruction is NOT here: it waits on the owner's choice (design-review
-# BL-43). Once chosen, it is added to this table, so it reaches PCBWay on these two lines, and repeated in
-# the order's assembly remarks.
+# lab's BOM). Step 9p Part B: the ports' SEATING instruction, the owner's choice of 2026-12-19 ("PCBWay,
+# with our fixture"; design-review BL-43), is on the same two lines, and in full in the order's assembly
+# remarks, ASSEMBLY_REMARKS, written to OUT_REMARKS.
 _HFBR_HANDLING = ("keep Broadcom's protective port plug in while soldering; no acetone, MEK or "
                   "halogenated cleaners (AV02-0176EN, Handling and Design Information)")
-PCBWAY_ASSEMBLY = {"HFBR2412": _HFBR_HANDLING, "HFBR1414": _HFBR_HANDLING}
+_HFBR_SEATING = ("SEATING: solder U204, U206 and U207 only on the seating fixture SF1, each face clamped to its "
+                 "wall by its nut, after a 0.05 mm feeler check at every face: see the order's assembly remarks")
+PCBWAY_ASSEMBLY = {"HFBR2412": f"{_HFBR_HANDLING}. {_HFBR_SEATING}",
+                   "HFBR1414": f"{_HFBR_HANDLING}. {_HFBR_SEATING}"}
+OUT_REMARKS = OUT.parent / "pcbway-assembly-remarks.txt"
+ASSEMBLY_REMARKS = """\
+WL-JUICER: ASSEMBLY REMARKS FOR PCBWAY (generated by hardware/gen/gen_juicer_bom.py; design-review BL-43)
+
+THE THREE FIBER-OPTIC PORTS U204 (HFBR-2412TZ), U206 and U207 (HFBR-1414TZ), through-hole.
+They must be soldered on our seating fixture SF1 (drawing fixture.dxf, model fixture.step), so that
+their front faces lie on one plane. Do not solder them any other way.
+
+1. Fit and solder every other part first, the ports last.
+2. Fixture: screw the six 6 mm standoffs to the base with the M3 x 8 countersunk screws from below,
+   and the wall to the base's end face with the two M3 x 6 countersunk screws (the wall's lower edge
+   flush with the base's underside).
+3. Put the board on the six standoffs. Put an M3 x 4 pan-head screw and washer through the slots
+   marked H3 and H5 only, into the two DATUM standoffs, finger-tight. No screw at H1, H2, H4, H6.
+4. Put the three ports into their holes, Broadcom's protective plugs IN, each thread through its
+   keyed hole in the wall (U204, U206, U207 as marked on the drawing). Do not solder yet.
+5. Put a C&K 472706201 nut (three come with the fixture) on each thread from outside the wall and tighten it to 0.3 N.m: the nut
+   pulls the port's face onto the wall, and the board with it, until the H3 and H5 screws touch the
+   back ends of their slots. Then tighten the H3 and H5 screws.
+6. CHECK before soldering: a 0.05 mm feeler gauge must not enter between any port's face and the
+   wall, nor between the H3 or H5 screw and the back end of its slot. If it enters anywhere, STOP and
+   contact us; do not solder.
+7. Turn the fixture over and solder the ports' pins through the windows in the base.
+8. Remove the nuts and the board; keep the nuts with the board. Return the fixture with the boards.
+
+Handling: keep the protective plugs in; no acetone, MEK or halogenated cleaners (Broadcom AV02-0176EN).
+"""
 
 
 def kicad_groups() -> list[dict]:
@@ -651,6 +689,8 @@ def main() -> None:
                             + (f". ASSEMBLY: {r['_assembly']}" if r["_assembly"] else "")),
                         "Package": r["Footprint"].split(":", 1)[-1],
                         "Type": "THT" if r["Placement"] == "PCBWay THT" else "SMD"})
+    OUT_REMARKS.write_text(ASSEMBLY_REMARKS)
+    print(f"wrote {OUT_REMARKS}")
     print(f"wrote {OUT}: {len(rows)} lines; {len(board)} assembled lines, "
           f"{sum(int(r['Qty']) for r in board)} assembled parts")
 

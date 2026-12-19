@@ -25,7 +25,8 @@ One line, ASCII:
   dead.
 - `seq` is 0 on the first line after power-up or any MCU reset, +1 for each line, wrapping at
   2**32. A gap is a lost line; a restart at 0 is a reset.
-- `armed` is the hardware ARM: the ARM gate (RUN_PERMIT AND PARK_N) open AND ARM_SW asserted, as
+- `armed` is the hardware ARM: the ARM gate (RUN_PERMIT AND PARK_N AND STALL_N; STALL_N since
+  Step 9p) open AND ARM_SW asserted, as
   the box read and drove them on the tick that sent the line (plan reading R1).
 - `why` lists every reason that withheld ARM on any tick since the previous line, in the order
   air, float, battery, preset, gate, announcing: the reasons that hold now, and any that held

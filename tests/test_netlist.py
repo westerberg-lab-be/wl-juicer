@@ -377,7 +377,8 @@ def test_reachability_catches_a_spare_mcu_pin_on_any_net_the_witness_stage_gaine
 #
 # Plan 2026-11-07 Task 9: two buffered taps feed the supervisor MCU, and only it. `STEP_TAP` is
 # STEP, which the MCU counts as revolutions (TIM3_ETR on PD2); `ARM_GATE_TAP` is the hardware
-# ARM gate's own output, `ARM_GATE_X` = AND(RUN_PERMIT, PARK_N), so the MCU reports `armed`
+# ARM gate's own output, `ARM_GATE_X` = AND(RUN_PERMIT, PARK_N, STALL_N) (STALL_N since Step 9p),
+# so the MCU reports `armed`
 # from the real gate (plan reading R1). Each tap is one unit of a +3V3 SN74LVC3G34 on the
 # sequencer sheet, beside the net it taps, then a 1k series resistor on the supervisor's sheet
 # to the MCU pin. What keeps the MCU from back-driving STEP or the ARM gate is the buffer, and

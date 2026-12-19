@@ -61,7 +61,7 @@ WHY THE DOSE WINDOW WAS REBUILT AT FIX ROUND 5 -- READ THIS BEFORE MAKING `Bench
 COUNT WALL-CLOCK STEPS AGAIN. Rounds 2-4 drove `DOSE_ACTIVE` HIGH for exactly `200N`
 WALL-CLOCK commanded steps. The board does not do that. Its dose down-counter counts
 `GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE` with `ARM = RUN_PERMIT AND PARK_N AND
-ARM_SW`, so **a button press freezes the dose counter** -- `RUN_PERMIT` goes LOW while the
+ARM_SW` (AND STALL_N since Step 9p), so **a button press freezes the dose counter** -- `RUN_PERMIT` goes LOW while the
 button is held and `PARK_N` goes LOW for the park that follows -- and `DOSE_ACTIVE` stays
 HIGH until the head has actually been commanded its `200N` steps. Every mid-dose button
 case in this file therefore ran on a timeline the board cannot produce, and one of them
@@ -193,7 +193,7 @@ V_TRIP = 223                    # WD_HI TCU asserts at v = 223
 FALL_SYNC_STEPS = 2
 
 SIM_PARTS = {"74HC86", "74HC00", "74HC14", "74LS27", "74LS20", "74LS32", "74HC74",
-             "74HC193", "74LS08", "74LS11", "74LS14"}
+             "74HC193", "74LS08", "74LS11", "74LS14", "74LVC2G08"}
 # FIX ROUND 3 ADDED TWO PART TYPES TO THE MODEL, and both additions are the point rather
 # than housekeeping. The 74HC00 carries the new honour/trip logic. The 74HC14 is the
 # sequencer's shared inverter package, and it is here so that `DIR` -- which decides
@@ -234,6 +234,8 @@ WITNESS_NETS = {
     "L_R_N", "L_F_N", "L_N", "L_RC", "L_D", "L_N_D", "V_GE_192_G", "HONOUR_EN", "V_LT_OR_L",
 }
 GATE4 = {1: ("1", "2", "3"), 2: ("4", "5", "6"), 3: ("9", "10", "8"), 4: ("12", "13", "11")}
+# Step 9p: the SN74LVC2G08's two AND gates (TI SCES557E Sec.5: 1A 1, 1B 2, 1Y 7; 2A 5, 2B 6, 2Y 3).
+GATE2G = {1: ("1", "2", "7"), 2: ("5", "6", "3")}
 NOR3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
 AND3 = {1: ("1", "2", "13", "12"), 2: ("3", "4", "5", "6"), 3: ("9", "10", "11", "8")}
 NAND4 = {1: ("1", "2", "4", "5", "6"), 2: ("9", "10", "12", "13", "8")}
@@ -272,9 +274,12 @@ CTR_D = ["15", "1", "10", "9"]  # D0..D3
 #     CD74HC14M96: two inverters a channel between each filtered node and the logic.
 #   * (Step 9n Part 1b) GL: a tenth 74HC74, U203 (L, NEAR's two stages without the lock); its
 #     gates are spare units of U7 and U201, already counted, and its RC is an RC node (`Sim`).
+#   * (Step 9p) the stall hold, U208, an SN74LVC2G08 on STALL_N: ARM_GATE_X = AND(ARM_PERMIT_PARK,
+#     STALL_N) and DOSE_END_N = AND(DOSE_DONE_CLK, STALL_N). The harness reads both (`Bench.dose`):
+#     ARM_GATE_X decides whether a sub-tick gives a dose step, and DOSE_END_N LOW ends the dose.
 EXPECTED_PARTS = {"74HC86": 1, "74HC74": 10, "74LS27": 1, "74LS20": 2,
                   "74HC00": 3, "74HC14": 2, "74LS32": 2, "74HC193": 2,
-                  "74LS08": 2, "74LS11": 1, "74LS14": 1}
+                  "74LS08": 2, "74LS11": 1, "74LS14": 1, "74LVC2G08": 1}
 
 
 def harness_nets(parts):
@@ -442,6 +447,10 @@ class Sim:
                             self.s(ref, y, self.g(ref, a) or self.g(ref, b))
                 elif part == "74LS08":
                     for a, b, y in GATE4.values():
+                        if y in have:
+                            self.s(ref, y, self.g(ref, a) and self.g(ref, b))
+                elif part == "74LVC2G08":
+                    for a, b, y in GATE2G.values():
                         if y in have:
                             self.s(ref, y, self.g(ref, a) and self.g(ref, b))
                 elif part in ("74HC14", "74LS14"):
@@ -859,7 +868,7 @@ class Bench:
 
     def __init__(self, graph, idx_start, encoder_present=True, park=True,
                  release_phase=0.0, hold_revs=1.0, idx_width=IDX_WIDTH, rest_offset=0.0,
-                 rotor_lag=0, index_edges=(0.0, 0.0)):
+                 rotor_lag=0, index_edges=(0.0, 0.0), stall_clear=False):
         self.sim = Sim(graph)
         self.idx_start = idx_start
         self.present = encoder_present
@@ -902,8 +911,10 @@ class Bench:
         self.purge_raw = True
         a, b, z = encoder(self.shaft, idx_start, encoder_present, idx_width,
                           self.index_edges)
+        # DOSE_DONE_CLK is the dose counter's borrow, which idles HIGH; the harness counts the dose
+        # itself (`Bench.dose`), so it holds the borrow HIGH and reads the board's DOSE_END_N (Step 9p).
         self.sim.tick(POR_RC_RAW=False, DOSE_ACTIVE=False, STEP=False, STEP_CLK=False,
-                      PRIME_RAW=True, PURGE_RAW=True,
+                      PRIME_RAW=True, PURGE_RAW=True, DOSE_DONE_CLK=True,
                       ENCODER_A=a, ENCODER_B=b, ENCODER_Z=z)
         assert self.sim.net["POR"] is True and self.sim.net["POR_N"] is False, (
             "the modelled inverter package did not produce POR/POR_N from POR_RC_RAW"
@@ -925,6 +936,26 @@ class Bench:
         assert self.sim.net["DIR"] is True, (
             "DIR is not the forward (dose) direction at power-on"
         )
+        # `stall_clear` (Step 9p): THE OTHER POWER-UP. In this harness the stall latch reads SET
+        # after power-on, every board and every NEAR seed (`test_near_s_power_up_state_is_safe_
+        # either_way`), and since the stall hold a SET latch closes the ARM gate: no dose can start
+        # before the first PRIME. A real 74HC74 powers up indeterminate, so a board can also come up
+        # with the four direction samplers at their forward values and the stall latch clear, the
+        # gate open and HOMED still LOW. That is the state in which HOMED, not the hold, is what
+        # refuses an unhomed dose, and the tests of HOMED's refusal run in it. (NEAR is left as it
+        # came up: with the rotor in the index window, Z holds it set.)
+        if stall_clear:
+            for net, hold in SAMPLER_HOLD.items():
+                ref, m = dff_unit(graph, net)
+                unit = 1 if m["Q"] == "5" else 2
+                q = hold == "S"                       # the value a disarmed sampler is held at
+                self.sim.ff[(ref, unit)] = (q, not q)
+            ref, m = dff_unit(graph, "STALL_N")
+            self.sim.ff[(ref, 1 if m["Q"] == "5" else 2)] = (False, True)
+            self.sim.tick()
+            assert self.sim.net["STALL_N"] and self.sim.net["ARM_GATE_X"], (
+                "the board did not stay clear after a clear power-up")
+            assert self.sim.net["HOMED_N"] is True
         if park:
             self.park_steps = self.prime(release_phase=release_phase, hold_revs=hold_revs)
 
@@ -1038,7 +1069,8 @@ class Bench:
         CHANGING IT BACK. Rounds 2-4 drove `DOSE_ACTIVE` HIGH for exactly `200N`
         WALL-CLOCK commanded steps. The board does not do that. The dose down-counter
         counts `GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE` with
-        `ARM = RUN_PERMIT AND PARK_N AND ARM_SW` (_place_control_logic()), so **a button
+        `ARM = RUN_PERMIT AND PARK_N AND ARM_SW` (_place_control_logic(); AND STALL_N since
+        Step 9p, which also ends the dose: see the loop below), so **a button
         press FREEZES the dose counter** -- `RUN_PERMIT` goes LOW while the button is
         held and `PARK_N` goes LOW for the park that follows -- and `DOSE_ACTIVE` stays
         HIGH until the head has actually been commanded its `200N` steps. Every
@@ -1115,9 +1147,16 @@ class Bench:
         bypass_step = False     # the step in progress began on a BYPASS (button/park) edge
         buttons_were = (self.prime_raw, self.purge_raw)
         wall = 0
+        # STEP 9p: THE STALL HOLD ENDS THE DOSE. The dose latch's reset is DOSE_END_N =
+        # AND(DOSE_DONE_CLK, STALL_N) (U208), so once the board's DOSE_END_N reads LOW the dose is
+        # over, its remainder abandoned, and it never restarts. Read out of the board, as ARM is: a
+        # board without the hold has no DOSE_END_N and reads HIGH here.
+        self.abandoned_at = None
         while wall < max_wall:
             wall += 1
-            in_dose = consumed < steps
+            if self.abandoned_at is None and not self.sim.net.get("DOSE_END_N", True):
+                self.abandoned_at = consumed
+            in_dose = consumed < steps and self.abandoned_at is None
             for at, attr in ((prime_at, "prime_raw"), (purge_at, "purge_raw")):
                 if at is None:
                     continue
@@ -1146,13 +1185,17 @@ class Bench:
                 # The two step sources, exactly as the control row builds them:
                 #   bypass     = PRIME_BYPASS_STEP = STEP_CLK AND (PRIME OR PURGE OR PARK)
                 #   dose_step  = GATED_STEP        = STEP_CLK AND ARM AND DOSE_ACTIVE,
-                #                with ARM = RUN_PERMIT AND PARK_N AND ARM_SW (ARM_SW is
-                #                the supervisor's and is asserted throughout here).
-                # Both are READ OUT OF THE BOARD rather than assumed: `PARK`, `PARK_N`
-                # and `RUN_PERMIT` are nets of the simulated netlist.
+                #                with ARM = ARM_GATE_X AND ARM_SW (ARM_SW is the
+                #                supervisor's and is asserted throughout here), and since
+                #                Step 9p ARM_GATE_X = RUN_PERMIT AND PARK_N AND STALL_N.
+                # Both are READ OUT OF THE BOARD rather than assumed: `PARK` and
+                # `ARM_GATE_X` are nets of the simulated netlist.
+                if self.abandoned_at is None and not self.sim.net.get("DOSE_END_N", True):
+                    self.abandoned_at = consumed      # the latch resets within the sub-tick
+                    in_dose = False
                 bypass = (not self.prime_raw or not self.purge_raw
                           or self.sim.net["PARK"])
-                armed = self.sim.net["RUN_PERMIT"] and self.sim.net["PARK_N"]
+                armed = self.sim.net["ARM_GATE_X"]
                 dose_step = in_dose and armed
                 gated = dose_step or bypass
                 # `DIR` AS THE TRANSLATOR LATCHED IT (Task 9d Step 8g). `STEP` is
@@ -1182,7 +1225,9 @@ class Bench:
                 # sub-tick instead of at the step's edge.
                 if bypass or finishing:
                     uncounted += step_dir * COUNTS_PER_STEP / NSUB
-                else:
+                elif self.abandoned_at is None:
+                    # Step 9p: a dose the stall hold ended issues no more steps, so its
+                    # commanded curve stops where the counter stopped.
                     phase += 1.0 / NSUB
                 if dose_step:
                     consumed += 1.0 / NSUB
@@ -1233,8 +1278,18 @@ def graph():
 
 def run_dose(graph, revolutions, idx_start, **kw):
     bench_kw = {k: kw.pop(k) for k in ("encoder_present", "park", "release_phase",
-                                       "hold_revs", "rest_offset") if k in kw}
-    return Bench(graph, idx_start, **bench_kw).dose(revolutions, **kw)
+                                       "hold_revs", "rest_offset", "stall_clear") if k in kw}
+    run_dose.last = Bench(graph, idx_start, **bench_kw)
+    return run_dose.last.dose(revolutions, **kw)
+
+
+def trajectory_ran(bench):
+    """Whether `bench`'s last dose ran its whole step train, so that its rotor trajectory's own
+    check (the turn it scripts) applies. Step 9p (BL-45): a stall latched before the dose holds it
+    (it never starts), and one latched during it ends it (`DOSE_END_N`); either way no further
+    step is commanded and the rotor stops where the trajectory had reached, so `turned` is not the
+    scripted turn. Such a dose can never be certified: every caller still asserts the refusal."""
+    return bench.abandoned_at is None
 
 
 # THE REST OFFSET, AS AN AXIS. The shaft's position modulo one commanded step is fixed by
@@ -1808,8 +1863,14 @@ def test_arm_is_held_low_for_the_whole_of_an_index_park(graph):
     other = [n for n in ins if n != "ARM_SW"]
     assert len(other) == 1
     part, gate_ins = _driver(graph, other[0])
+    # Step 9p: the gate is AND(ARM_PERMIT_PARK, STALL_N) on U208, and ARM_PERMIT_PARK is the
+    # old gate, AND(RUN_PERMIT, PARK_N) (tests/test_stall_hold.py holds the hold itself).
+    assert (part, gate_ins) == ("74LVC2G08", ["ARM_PERMIT_PARK", "STALL_N"]), (
+        f"ARM's other term is {part}{tuple(gate_ins)}, so the stall hold has been lost"
+    )
+    part, gate_ins = _driver(graph, "ARM_PERMIT_PARK")
     assert (part, gate_ins) == ("74LS08", ["PARK_N", "RUN_PERMIT"]), (
-        f"ARM's other term is {part}{tuple(gate_ins)}, so either the park no longer "
+        f"ARM_PERMIT_PARK is {part}{tuple(gate_ins)}, so either the park no longer "
         f"disarms the box or the PRIME/PURGE/POR term has been lost"
     )
 
@@ -1866,13 +1927,23 @@ def test_the_dose_counter_is_frozen_by_a_button_and_so_is_the_harness(graph):
         f"an uninterrupted dose took {free.dose_wall} wall-clock steps, not "
         f"{2 * STEPS_PER_REV + 100} -- with no button held the two counts must coincide"
     )
-    assert pressed.dose_wall >= free.dose_wall + 10 + 40, (
-        f"a dose interrupted by a PURGE at step 100 took {pressed.dose_wall} wall-clock "
-        f"steps against {free.dose_wall} uninterrupted. The board freezes its dose counter "
-        f"for the button hold AND the whole of the park that follows, so the interrupted "
-        f"one has to be materially longer; if it is not, the harness is back to counting "
-        f"the dose window in wall-clock steps"
-    )
+    # STEP 9p: the purge's park crosses the index with DOSE_ACTIVE HIGH and latches a stall
+    # (EARLY_N), which now ends the dose (`Bench.abandoned_at`). The freeze shows either way:
+    # a dose that resumes takes the hold and the park longer in wall-clock steps, and one that
+    # the stall ends is ended exactly where the press froze its counter, not 10 + park later.
+    if pressed.abandoned_at is not None:
+        assert pressed.abandoned_at == pytest.approx(100.0, abs=0.5), (
+            f"the purged dose ended at commanded step {pressed.abandoned_at}, not at the press "
+            f"(100): the counter ran on through the hold or the park"
+        )
+    else:
+        assert pressed.dose_wall >= free.dose_wall + 10 + 40, (
+            f"a dose interrupted by a PURGE at step 100 took {pressed.dose_wall} wall-clock "
+            f"steps against {free.dose_wall} uninterrupted. The board freezes its dose counter "
+            f"for the button hold AND the whole of the park that follows, so the interrupted "
+            f"one has to be materially longer; if it is not, the harness is back to counting "
+            f"the dose window in wall-clock steps"
+        )
     assert pressed.dose_park_steps >= 40, (
         f"the purge's park ran {pressed.dose_park_steps} commanded steps, so this case is "
         f"not reaching the park at all"
@@ -2367,7 +2438,8 @@ def test_an_unplugged_encoder_reads_as_a_fault_and_not_as_silence(graph, idx_sta
 
     `park=False` because a board whose encoder is unplugged cannot park; that path is its
     own test below."""
-    rise, fall, _ = run_dose(graph, 1, idx_start, encoder_present=False, park=False)
+    rise, fall, _ = run_dose(graph, 1, idx_start, encoder_present=False, park=False,
+                             stall_clear=True)
     assert rise is not None and fall is None
 
 
@@ -2507,7 +2579,10 @@ def test_a_dose_that_did_not_start_at_the_index_is_never_certified(graph, p, rev
     no park: the board is left exactly as power-on found it, which is the honest model of
     "somebody moved the head and the box does not know"."""
     idx_start = int(round((1.0 - p) * CPR)) % CPR
-    bench = Bench(graph, idx_start, park=False)
+    # Since Step 9p the harness's own power-up (the stall latch SET) closes the ARM gate, so no
+    # dose starts at all (`test_a_dose_before_the_first_prime_cannot_be_certified`); HOMED's
+    # refusal is tested from the other power-up, the stall latch clear.
+    bench = Bench(graph, idx_start, park=False, stall_clear=True)
     steps = revolutions * STEPS_PER_REV
     # From rest phase `p` the k-th index crossing happens after exactly `k - p`
     # revolutions of shaft rotation, so the LAST crossing a dose of N revolutions can
@@ -2536,8 +2611,18 @@ def test_a_dose_before_the_first_prime_cannot_be_certified(graph):
     the head. That is a real behaviour change and it is deliberate: round 1's POR SET
     IDX_TICK, which would have made the board claim "the rotor is at the index" at the one
     moment it cannot know. Fail-safe, self-announcing, and one PRIME to recover -- which
-    is the start-of-session operation anyway."""
-    rise, fall, turned = run_dose(graph, 1, ALIGNED_ON, park=False)
+    is the start-of-session operation anyway.
+
+    STEP 9p: TWO POWER-UPS. With the stall latch SET at power-up (this harness's own, and one
+    a real board can have) the stall hold closes the ARM gate and the dose never starts: no
+    step, the latch held reset, the gate closed until the PRIME. With it clear (`stall_clear`)
+    the dose runs, and HOMED refuses it as before."""
+    bench = Bench(graph, ALIGNED_ON, park=False)
+    assert bench.sim.net["STALL_N"] is False and bench.sim.net["ARM_GATE_X"] is False
+    rise, fall, turned = bench.dose(1)
+    assert bench.abandoned_at == 0 and fall is None and turned == pytest.approx(0.0, abs=0.01), (
+        "a dose started with the stall latch set at power-up")
+    rise, fall, turned = run_dose(graph, 1, ALIGNED_ON, park=False, stall_clear=True)
     assert turned == pytest.approx(1.0, abs=0.01), "the rotor model did not turn"
     assert rise is not None
     assert fall is None, (
@@ -3277,7 +3362,10 @@ def test_a_dose_whose_first_edge_is_backwards_and_that_turned_nothing_is_refused
         "case under test"
     )
     _r, fall, turned = bench.dose(1, rotor=rotor_first_edge_back(t_re), idle_tail=260)
-    assert turned == pytest.approx(0.0, abs=1e-9), "the trajectory itself moved the rotor"
+    # Step 9p (BL-45): the backward first edge latches STALL, which now ends the dose there, so
+    # the step forward at t_re is never commanded and the rotor stays one count back.
+    assert turned == pytest.approx(0.0 if bench.abandoned_at is None else -1.0 / CPR,
+                                   abs=1e-9), "the trajectory itself moved the rotor"
     assert fall is None, (
         f"a dose whose first edge went one count backwards, and which then stepped one "
         f"count forward at {t_re} commanded steps, was certified (fall at {fall}) having "
@@ -3341,7 +3429,7 @@ def test_negative_control_arming_the_samplers_on_dose_pulse_alone_misses_the_fir
                                (graph, False, "both arms")):
         bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset)
         _r, fall, turned = bench.dose(1, rotor=rotor_first_edge_back(195.5), idle_tail=260)
-        assert turned == pytest.approx(0.0, abs=1e-9)
+        assert not trajectory_ran(bench) or turned == pytest.approx(0.0, abs=1e-9)
         assert (fall is not None) is want, (
             f"with {label} the dose was {'refused' if fall is None else 'certified'}, so "
             f"this control no longer isolates what the arms are for"
@@ -3391,7 +3479,7 @@ def test_the_price_of_sampling_the_first_edge_is_a_refused_first_transition_twit
             bench = Bench(board, idx_start, release_phase=0.37, rest_offset=rest_offset)
             bench.idle(50)
             _r, fall, turned = bench.dose(1, rotor=rotor_first_edge_twitch(1))
-            assert turned == pytest.approx(1.0, abs=0.001), (
+            assert not trajectory_ran(bench) or turned == pytest.approx(1.0, abs=0.001), (
                 f"the twitch trajectory itself under-delivered ({turned:.4f} rev)"
             )
             if fall is None:
@@ -3498,7 +3586,7 @@ def family_b(board, idx_start, rest_offset, counts, t_re, rotor_lag=0):
     )
     bench.stall_before_the_dose = bench.sim.net["STALL"]
     _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(counts, t_re), idle_tail=260)
-    assert turned == pytest.approx(counts / CPR, abs=1e-9), (
+    assert not trajectory_ran(bench) or turned == pytest.approx(counts / CPR, abs=1e-9), (
         f"the trajectory turned {turned:.6f} rev, not {counts}/800"
     )
     return bench, fall, turned
@@ -3531,7 +3619,7 @@ def family_c(board, idx_start, rest_offset, t_re, rotor_lag=0):
         return None
     bench.stall_before_the_dose = bench.sim.net["STALL"]
     _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(behind, t_re), idle_tail=260)
-    assert turned == pytest.approx(behind / CPR, abs=1e-9), (
+    assert not trajectory_ran(bench) or turned == pytest.approx(behind / CPR, abs=1e-9), (
         f"the trajectory turned {turned:.6f} rev, not {behind}/800"
     )
     return bench, fall, turned, behind
@@ -3571,7 +3659,7 @@ def test_a_rotor_that_settles_back_between_doses_and_creeps_in_late_is_refused(
     )
     stall_before_the_dose = bench.sim.net["STALL"]
     _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(counts, t_re), idle_tail=260)
-    assert turned == pytest.approx(counts / CPR, abs=1e-9), (
+    assert not trajectory_ran(bench) or turned == pytest.approx(counts / CPR, abs=1e-9), (
         f"the trajectory turned {turned:.6f} rev, not {counts}/800"
     )
     assert fall is None, (
@@ -3641,7 +3729,7 @@ def test_a_dose_after_a_purge_that_creeps_into_the_window_late_is_refused(
     )
     stall_at_the_purge = bench.sim.net["STALL"]
     _r, fall, turned = bench.dose(1, rotor=rotor_creep_in(behind, t_re), idle_tail=260)
-    assert turned == pytest.approx(behind / CPR, abs=1e-9), (
+    assert not trajectory_ran(bench) or turned == pytest.approx(behind / CPR, abs=1e-9), (
         f"the trajectory turned {turned:.6f} rev, not {behind}/800"
     )
     assert fall is None, (
@@ -3735,7 +3823,7 @@ def test_p_prime_after_purge_a_healthy_dose_straight_after_a_purge_is_refused(gr
             f"rotor ends up behind"
         )
         _r, fall, turned = bench.dose(1)
-        assert turned == pytest.approx(1.0, abs=0.001), "the healthy dose under-delivered"
+        assert not trajectory_ran(bench) or turned == pytest.approx(1.0, abs=0.001), "the healthy dose under-delivered"
         assert (fall is None) == (behind > 0), (
             f"rest offset {rest_offset}: straight after a PURGE that left the rotor "
             f"{behind} counts behind the window, a healthy dose was "
@@ -3994,7 +4082,9 @@ def two_stage_dwell(board, idx_start, rest_offset, lo, wait):
     bench.idle(50)
     bench.stall_before_the_dose = bench.sim.net["STALL"]
     _r, fall, turned = bench.dose(1, rotor=rotor_creep_fraction(1.0, 215.5), idle_tail=260)
-    assert turned == pytest.approx(1.0 / CPR, abs=1e-9)
+    # Step 9p (BL-45): a STALL latched before the dose closes the ARM gate, so the dose is held
+    # and never starts; otherwise it starts and the rotor creeps its one count.
+    assert turned == pytest.approx(0.0 if bench.stall_before_the_dose else 1.0 / CPR, abs=1e-9)
     return bench, fall, turned
 
 
@@ -4218,7 +4308,7 @@ def approach_from_above(board, idx_start, rest_offset, hi, stop, rotor_lag=0, t_
     sag = (1 + hi - 0.02) - bench.rel
     assert -1.0 < sag < 0.0
     _r, fall, turned = bench.dose(1, rotor=rotor_sag_fraction(sag, t_re), idle_tail=260)
-    assert turned == pytest.approx(sag / CPR, abs=1e-9)
+    assert not trajectory_ran(bench) or turned == pytest.approx(sag / CPR, abs=1e-9)
     return bench, fall, turned
 
 
@@ -4782,7 +4872,7 @@ def test_the_floors_margin_against_a_lag_swing_is_seven_commanded_steps(graph, l
     degrees of shaft, which is three times the pull-out angle of a 1.8-degree hybrid. It
     did not stay in sync."""
     _r, fall, turned = run_dose(graph, 2, ALIGNED_ON, rotor=rotor_lagging(2, [0, lag, 0]))
-    assert turned == pytest.approx(2.0, abs=0.01), "the trajectory under-delivered"
+    assert not trajectory_ran(run_dose.last) or turned == pytest.approx(2.0, abs=0.01), "the trajectory under-delivered"
     assert (fall is not None) is expect_fall, (
         f"a lag swing of {lag} commanded steps (crossing gap {200 - lag}) "
         f"{'completed' if fall is not None else 'faulted'}; the floor is at "
@@ -4832,7 +4922,7 @@ def test_p_powered_a_hand_turned_shaft_is_bounded_now_rather_than_unbounded(grap
     bench = Bench(graph, ALIGNED_ON)
     bench.turn_by_hand(delta)
     _r, fall, turned = bench.dose(1)
-    assert turned == pytest.approx(1.0, abs=0.01), "the dose itself under-delivered"
+    assert not trajectory_ran(bench) or turned == pytest.approx(1.0, abs=0.01), "the dose itself under-delivered"
     assert (fall is not None) is expect_fall, (
         f"a shaft hand-turned {delta:.2f} revolutions off the index "
         f"{'completed' if fall is not None else 'faulted'} its next dose"
@@ -4938,7 +5028,7 @@ def test_the_price_of_the_direction_samplers_is_one_quadrature_count(graph, coun
     for rest_offset in REST_OFFSETS:
         bench = Bench(graph, ALIGNED_ON, release_phase=0.37, rest_offset=rest_offset)
         _r, fall, turned = bench.dose(1, rotor=rotor_backlash(1, 100, counts))
-        assert turned == pytest.approx(1.0, abs=0.01), (
+        assert not trajectory_ran(bench) or turned == pytest.approx(1.0, abs=0.01), (
             f"the backlash trajectory itself under-delivered ({turned:.4f} rev), so this "
             f"is not measuring what it claims to"
         )
@@ -4978,7 +5068,7 @@ def test_a_rotor_that_stays_in_sync_is_never_refused_for_reversing(graph, period
     Sec.12's velocity-ripple row measures it."""
     _r, fall, turned = run_dose(graph, 1, ALIGNED_ON,
                                 rotor=rotor_resonant(1, amplitude, period))
-    assert turned == pytest.approx(1.0, abs=0.01), "the trajectory under-delivered"
+    assert not trajectory_ran(run_dose.last) or turned == pytest.approx(1.0, abs=0.01), "the trajectory under-delivered"
     assert (fall is not None) is expect_fall, (
         f"a rotor delivering the full revolution while oscillating +-{amplitude} counts "
         f"({amplitude / COUNTS_PER_STEP:.2f} full steps) at a period of {period} commanded "

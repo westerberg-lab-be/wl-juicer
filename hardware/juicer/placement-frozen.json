@@ -1,6 +1,6 @@
 {
   "about": "The committed placement of hardware/juicer/juicer.kicad_pcb: ref -> [x, y, rotation, side], mm and degrees, side F or B. gen_juicer_pcb.py places every part from here and runs no placer, so a regeneration cannot move a part. \"enclosure\" is the box table (enclosure.json) the placement was made for; a plain run refuses if the table has changed since (use --apply-box). Rewrite it only with --freeze-from-board, --apply-box or --place-new (the module docstring); --refreeze is refused.",
-  "written_by": "--freeze-from-board",
+  "written_by": "--place-new",
   "enclosure": {"inside": [252.0, 151.0], "height": 95.0, "wall": 2.5, "post_h": 8.0, "posts_long": [[34.9, 7.0], [217.1, 7.0], [34.9, 144.0], [217.1, 144.0]], "posts_short": [[10.9, 37.4], [10.9, 75.5], [10.9, 113.6], [241.1, 37.4], [241.1, 75.5], [241.1, 113.6]], "posts_corner": [[5.0, 5.0], [247.0, 5.0], [5.0, 146.0], [247.0, 146.0]], "corner_r": 3.0, "panel_face_y": 151.0, "right_face_x": 252.0, "plate": 2.0, "standoff": 6.0, "board_origin": [75.0, 9.3], "depth": 138.0, "st_cutout": [9.8, 8.0], "st_axis": 5.1, "lanyard_above": 14.0},
   "parts": {
     "C1": [150.69, 12, 0, "F"],
@@ -120,6 +120,7 @@
     "C212": [126.146, 120.5, 0, "F"],
     "C213": [125.971, 122.5, 0, "F"],
     "C214": [158.675, 123.175, 0, "F"],
+    "C215": [139.75, 53.96, 0, "F"],
     "D1": [9.6, 84.6, 270, "F"],
     "D2": [98.8, 17, 180, "F"],
     "D3": [130.8, 17, 180, "F"],
@@ -365,6 +366,7 @@
     "U205": [152.925, 119.365, 180, "F"],
     "U206": [136, 132.81, 270, "F"],
     "U207": [114, 132.81, 270, "F"],
+    "U208": [140.175, 50.985, 180, "F"],
     "Y1": [123.5, 62.405, 90, "F"]
   }
 }

@@ -1,4 +1,4 @@
-# wl-juicer board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix rounds 1 and 2, 2026-12-12 and 2026-12-13; Step 9n Parts 1 and 2, 2026-12-13, Part 2 fix round 3; Step 9o Part B, 2026-12-16)
+# wl-juicer board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix rounds 1 and 2, 2026-12-12 and 2026-12-13; Step 9n Parts 1 and 2, 2026-12-13, Part 2 fix round 3; Step 9o Part B, 2026-12-16; Step 9p, 2026-12-19)
 
 **Status: a placement for the owner to review, adjust and route, now FROZEN.** It is not routed. No
 zone is filled.
@@ -127,12 +127,12 @@ drawing dimensions the posts.
 | M4 | Panel-wall thickness **at the three ST ports' cut-outs** (box X 189, 211, 233; 22.71 above the floor). **It decides the nut** (ruling R-L96) | `wall` (2.5 ± 0.3) | **≤ 2.81 mm: the C&K 472706201** (2.29 mm, no washer: wall + nut ≤ AV02-3593EN's 5.1); **above 2.81: the HFBR-4411Z kit.** **≤ 2.50 also leaves room for a ≤ 0.30 mm shim** under a port's face (§2.2). *(Superseded: the BNCs' 2.4 mm of shims and J12's 2.0–4.0 range)* |
 | M5 | Height of the floor posts' top faces above the floor, all ten, and of the corner posts | `post_h` (8.0); beside it the owner's `plate` (2.0) and `standoff` (6.0, Keystone 24431), §1.2 | board top 17.61 [A], so the ports' axes at 22.71 above the floor; PCBWay's ± 10 % on 1.61 mm adds ± 0.16 (M11 measures the whole stack) |
 | M6 | Centres of the floor posts' holes, especially the right wall's three (box X 241.1, Y 37.4 / 75.5 / 113.6), from the left wall and the feedthrough wall | `posts_short`, `posts_long`, `posts_corner` | H2, H4, H6 (166.1, 28.1 / 66.2 / 104.3) |
-| M7 | Y of the panel wall's inner face **at 21–24 mm above the floor** (the ports' axes), from the feedthrough wall, as the posts are measured | `panel_face_y` (151.0) | the wall line: the three ports' faces on it (the wall's taper moves the face, not the posts). Measured, it narrows the ports' common offset from ± 0.65 to ± 0.45 with a seating bar (§2.2) |
+| M7 | Y of the panel wall's inner face **at 21–24 mm above the floor** (the ports' axes), from the feedthrough wall, as the posts are measured | `panel_face_y` (151.0) | the wall line: the three ports' faces on it (the wall's taper moves the face, not the posts). Measured, it narrows the ports' common offset from ± 0.653 to **± 0.453** with the seating fixture SF1 (§2.2): **required**, since the slots take ± 0.6 |
 | M8 | X of the right-hand short wall's inner face at 16–18 mm above the floor, from the left wall | `right_face_x` (252.0) | the board's right edge clear of the wall (2.0), and the corner below |
 | M9 | Resistance lid to base through the supplied shielded gasket, screws tight: on arrival, and after ten openings | — | design-review BL-14 |
 | M10 | The inside vertical corner radius at the lower right, 16–18 mm above the floor | `corner_r` (3.0) | the board's rounded corner |
 | M11 | **Before the cut-outs are marked** (Step 9o Part B): with the plate, standoffs and a bare board screwed in, the board top's height above the floor beside each port; and the wall's inner face at each cut-out (Y, ± 0.05) | — (marks the holes; `panel_face_y` if the three differ from M7) | each cut-out's centre = the board top + 5.1 (the thread has 0.14 mm a side in the 9.80 hole); the faces' spread is one of §2.2's terms |
-| M12 | **Before M11 and before any cut in the box** (review 1 of Part B, I-1; design-review BL-44), with **the BOM's loose HFBR-1414TZ** (both board ports are PCBWay's, so the lab has no other port before the boards arrive; re-review 1, R2-m2). **First, with calipers:** the lug tips across, and their angle to the thread's flats. Then one keyed cut-out (Ø9.80, flats 8.0 apart, AV02-3593EN Fig. 2) cut in a scrap of 2.5 mm aluminium, the port pushed through it by hand, face to the scrap, and the C&K nut run on to 0.8 N·m. If the owner wants (BL-44's recommendation), a second hole in the same scrap with flats 8.8 apart, option (b) | — | whether the nose's bayonet lugs pass the flats (§2.4). Passes: go on to M11. Stops on the lugs: **stop and tell the owner**; the cut-out is ruling R-L96's and is not changed without him |
+| ~~M12~~ | **Dropped** (Step 9p, ruling R-L102; the owner's "Keep Broadcom's 8.0", design-review BL-44 closed). There is no scrap test hole and no loose port. The cut-outs are cut at Broadcom's 8.0; if a port's lugs stop at its flats at the first fit, **both flats of that cut-out are filed to 8.8** (§2.4) | — | — |
 
 `board_origin` (75.0, 9.3) is not a measurement: it is where the board sits, fixed when the placement was
 frozen, so a measurement moves the panel row to the wall rather than the board off its posts. Changing it
@@ -249,8 +249,8 @@ holds each rule below; §2.6 lists what replaced each BNC-era check.
 - **The cut-outs** (`enclosure.json` `st_cutout`): **Ø9.80 mm with two flats 8.0 mm apart**, the flats vertical
   (left and right), on the thread's 7.6 mm flats (AV02-3593EN Fig. 2). **What carries a plug's bayonet twist
   is the nut clamping the port's face to the wall** (≤ 0.8 N·m, §2.3); if the nut is loose, the solder joints
-  carry it. The keyed flats are **only a backstop**: the port turns 4.2–4.5° at 8.0 (14.8–15.9° at BL-44's
-  option (b), 8.8) before a corner of its flats bears, and a soldered port cannot turn that far without
+  carry it. The keyed flats are **only a backstop**: the port turns 4.2–4.5° at 8.0 (14.8–15.9° at the
+  8.8 file-the-flats fallback, §2.4) before a corner of its flats bears, and a soldered port cannot turn that far without
   loading its pins. So the nut's clamp is what keeps the twist off the pins, and **the torque-stripe inspection
   at each tube change and maintenance (ruling R-L97; §2.3; spec §9, §12) is what shows the nut is still doing
   that job**. The 3/8-32 UNEF-2A thread (Ø9.525 [P]) has **0.14 mm a side** in the hole.
@@ -278,7 +278,7 @@ holds each rule below; §2.6 lists what replaced each BNC-era check.
   figure for "as large as is consistent with good RF circuit design"; this is the area between the port's
   pins and the panel edge, 12.7 wide. U205 stands at (152.9, 119.4), R19 moved to (153.4, 126.0).
 
-### 2.2 Seating at every tolerance corner: NOT SHOWN without a jig
+### 2.2 Seating at every tolerance corner: the seating fixture SF1 (Step 9p; BL-43 closed)
 
 The three ports are soldered to one board, so their faces' spread is the board's to take. The board can take
 the common offset (its slots, ± 0.6) but **not a middle port that stands back from the two ends**: no slide or
@@ -293,6 +293,7 @@ turn of the board brings it to the wall. Each port's face errs from its place on
 |---|---|---|---|---|
 | by hand, no jig | **1.23 mm** | ± 0.965 (M7 unmeasured) / ± 0.765 | 0.31 at a 2.50 wall; 0.01 at 2.80 | **no** |
 | against a seating bar (faces on one line ± 0.05 [A]) | **0.30 mm** | ± 0.65 (M7 unmeasured) / **± 0.45** (M7 measured) | **0.31** at ≤ 2.50; 0.01 at 2.80 | **only if** M7 is measured **and** M4 finds the wall ≤ 2.50 at the cut-outs |
+| **on the fixture SF1, by PCBWay** (Step 9p: the owner's choice) | **0.30 mm** | ± 0.653 (M7 unmeasured) / **± 0.453** (M7 measured) | **0.31** at ≤ 2.50; 0.01 at 2.80 | **only if** M7 is measured (± 0.453 inside the slots' ± 0.6) **and** the faces are within the 0.30 at M4's wall; the 0.05 feeler check at assembly gates it |
 
 `test_the_ports_seat_at_the_tolerance_corners` holds these figures (`seat_budget`, `seat_faults`). A port left
 off the wall cannot be pulled onto it by its nut: the nut's force would go through the solder joints. Four
@@ -314,6 +315,46 @@ remedies, **each the owner's decision** (open questions in the Part B report):
 
 Soldering in place in the box is not possible: the pins are under the body, and the board's underside cannot
 be reached there.
+
+**The owner's choice (2026-12-19): "PCBWay, with our fixture"** (design-review BL-43, closed in Step 9p). Remedy
+1's better form, drawn by `hardware/gen/gen_juicer_fixture.py` from `enclosure.json` as
+`hardware/juicer/fixture.dxf` and `fixture.step` (the table's sha in both), held by `tests/test_fixture.py`:
+
+- **The base**, 6.0 mm 5052 aluminium, the board's outline + 2 mm. The board stands on **six Keystone 24431
+  standoffs** at H1–H6's pattern, as on the chassis plate (countersunk Ø3.4/5.7, M3 × 8 countersunk from
+  below). Its **end face is the seating plane**, at the wall's inner face (board y 141.7), so the plane and the
+  standoffs' holes are cut in one part.
+- **The wall plate**, 2.5 mm, the box's nominal wall, so the nut sits on the thread as in the box (2.5 + 2.29 ≤
+  5.1). Three **keyed cut-outs, Ø9.80 with flats 8.0 apart**, at the ports' x (114, 136, 158) and **18.71 mm**
+  above the base's underside (base 6.0 + standoff 6.0 + board 1.61 + the part's 5.1). Two M3 × 6 countersunk
+  screws hold it to the base's end face.
+- **Two locating features to the board: the standoffs under H3 and H5**, the two slots along the panel edge,
+  with the board's own M3 × 4 screws in them. They stand **0.96 mm** (4.9/2 − 2.98/2) behind the slots' centres:
+  when the three nuts pull the ports to the wall, each screw's shank bears on its slot's back end, and the
+  slots' centres then lie where the box's screws will. The fixture references the slots, not the outline.
+  H1, H2, H4 and H6 only carry the board.
+- **Windows** through the base under each port's pins (x ± 6.5, to 3.5 short of the end face), so the pins are
+  soldered from below with the board on the fixture.
+
+**The stack** (half-bands, mm): the faces on the plate 0.05 (the feeler gate); the end face to the datum holes
+0.05 (one part); a standoff on its countersink 0.05; a slot's back end 0.05 (half PCBWay's ± 0.1 on its length);
+the M3 shank's radius 0.053 (6g major 2.874–2.980). **Placed, ± 0.253.** In the box add the panel face (M7: 0.1
+measured, 0.3 not) and the plate and its standoffs (0.1): **± 0.453 with M7 measured, inside the slots' ± 0.6;
+± 0.653 unmeasured, outside.** So M7 is required. (Review 1's m-5b gave ± 0.45 "with M7 unmeasured"; it took
+the fixture's own reference as exact.) The residual, the faces' spread about one plane, is the fixture's 0.05
+twice and the plate's flatness: **0.30**, the seating bar's.
+
+**What it does not show.** Each pin floats ± 0.19 in its hole; the body (± 0.25 [A]), the land (± 0.075) and the
+datum terms together can exceed that at a corner, and then a face cannot reach the plate with its pins free. The
+**0.05 mm feeler check before soldering** is the gate: PCBWay stops if a face does not seat. And in x, each
+port's axis is within ± (0.1375 + 0.05) of the pattern and each box cut-out within ± 0.1 [A] of its place, so at
+the worst corners the spread can exceed the thread's 0.14 a side; that is now budgeted, not closed (M11 marks
+the box's holes from the board, which removes the box's term).
+
+**How it reaches PCBWay**: made by PCBWay's CNC service from `fixture.step` on the same order and used at
+assembly, or cut by the lab and shipped with the order (the owner's choice; unpriced: PCBWay quotes CNC by hand).
+The procedure is `hardware/juicer/pcbway-assembly-remarks.txt`, and the two port lines of the PCBWay upload carry
+it (`PCBWAY_ASSEMBLY` in `gen_juicer_bom.py`).
 
 ### 2.3 The nut, the stripe, and no adhesive (rulings R-L96, R-L97)
 
@@ -355,10 +396,15 @@ not to scale, print no tolerance or height for the lugs, and the cut-out is Broa
 port. **Read literally, the lugs interfere with the flats by 0.2 mm a side; the drawing does not show whether
 the part does** (re-review 1, R2-m2). `port_insertion` does not model the lugs;
 `test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show_they_clear` holds the figures.
-**M12** (§1.1), a scrap test hole, settles it before M11 and before any cut in the box. **Option (b)**, flats
-**8.8** apart in the same Ø9.80, would clear the lugs as drawn by the 0.2 a side the thread has today and still key
-the port (it turns 14.8–15.9° before a corner bears, against 4.2–4.5° at 8.0); it is recorded in design-review
-BL-44 for the owner, not adopted.
+
+**Settled by the owner (2026-12-19): "Keep Broadcom's 8.0"** (design-review BL-44, closed; ruling R-L102). M12,
+its scrap test hole and its loose port are dropped. The cut-outs are cut at 8.0. **The fallback, if a port's lugs
+stop at its flats at the first fit: file both flats of that cut-out to 8.8 apart**, in the same Ø9.80. That clears
+the lugs as drawn by the 0.2 a side the thread has today and still keys the port: it turns **14.8–15.9°** before a
+corner bears (4.2–4.5° at 8.0). **The nut's bearing is unchanged**: the hole never reaches past its 9.80 circle
+whatever the flats, so the C&K nut (12.37 across flats) keeps 1.285 mm a side. **No new part.** The fixture SF1
+is cut at 8.0 and its plate's flats are filed the same way if needed (the plate only locates; the nut carries
+the face). `test_a_wider_keyed_flat_clears_the_lugs_as_drawn_and_still_keys_the_port` holds the figures.
 
 **FL1–FL4 are still fitted after the board.** At 16.8° the back edge stands about 45 mm above the noses, by
 the feedthrough wall, and sweeps the band where FL1–FL4 would stand as it comes down (the BNC-era reasoning,
@@ -375,13 +421,15 @@ the panel edge before the slide, so the edge rides onto it; a standoff 0.1 mm pr
    (M3.5 × 8 thread-forming). Take Broadcom's protective plugs out of the three ports.
 2. **Insert the board** (§2.4): tilted, back edge up, the three noses into their cut-outs; lower it level onto
    the six standoff tops; slide it towards the panel wall until the faces touch. The slots take the common
-   offset.
+   offset. **If a nose's lugs stop at its cut-out's flats:** take the board out and file both flats of that
+   cut-out to 8.8 apart (§2.4; ruling R-L102), deburr, then insert again.
 3. **Check the seat.** First, with the faces on the wall, each of the six screws must stand within ± 0.6 mm of
    its slot's centre (review 1, m-5c): one at a slot's end means the common offset has used the slot up, and
    the board is not where its holes say. Then, with the board pushed to the wall, read each port's gap with a feeler gauge (0.05 mm
    blade). All three at 0: go on. A gap ≤ 0.30 at a wall ≤ 2.50 mm: the board comes out (step 2 reversed) and
    a stainless shim ring of that gap, rounded down, goes over that port's thread against its face; then step 2
-   again. A gap > 0.30, or any gap at a wall > 2.50: **stop and tell the owner** (§2.2).
+   again. A gap > 0.30, or any gap at a wall > 2.50: **stop and tell the owner** (§2.2). With the ports
+   soldered on SF1 (§2.2) the faces are within 0.30 of one plane, so no shim is planned.
 4. **The board's six screws** (M3 × 4 pan head with washer), lightly: about 0.3–0.4 N·m [A]. **H5's washer is
    the CHASSIS bond** (§1.2): bare pad, bare washer, no paint.
 5. **The three nuts** (C&K 472706201, no washer) from outside, ≤ 0.8 N·m with a 1/2-inch socket; a torque
@@ -399,7 +447,7 @@ the panel edge before the slide, so the edge rides onto it; a standoff 0.1 mm pr
 | `panel_connectors_seat_on_one_wall` | `ports_seat_on_the_wall` |
 | `j12_seats_first` | nothing seats first; `seat_budget` / `test_the_ports_seat_at_the_tolerance_corners` (§2.2) |
 | `board_stops_behind_the_bnc_flanges` | `panel_edge_is_straight` |
-| `mounting_hole_by_the_bncs` | not replaced: an ST plug's push goes into the seated face, and its twist into the nut's clamp of that face on the wall (the solder joints if the nut is loose; the keyed flats only a backstop at 4–16°, §2.1), kept tight by the torque-stripe inspection (R-L97). Nothing reaches the board while the nut holds. This also rests on the keyed cut-out taking the port at all, which M12 checks (BL-44) |
+| `mounting_hole_by_the_bncs` | not replaced: an ST plug's push goes into the seated face, and its twist into the nut's clamp of that face on the wall (the solder joints if the nut is loose; the keyed flats only a backstop at 4–16°, §2.1), kept tight by the torque-stripe inspection (R-L97). Nothing reaches the board while the nut holds. This also rests on the keyed cut-out taking the port at all: Broadcom's 8.0, filed to 8.8 if the lugs stop (§2.4; BL-44 closed, R-L102) |
 | `bond_straddles_the_line` | `chassis_bond` (§1.2) |
 | `test_the_board_inserts_with_its_connectors_soldered` | `test_the_board_inserts_with_its_ports_soldered` (§2.4) |
 | `test_apply_box_moves_the_panel_row_notches_and_holes_together` | `test_apply_box_moves_the_ports_and_holes_together` |

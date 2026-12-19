@@ -6,6 +6,10 @@
 > both ends must fit is `docs/fiber-interface-draft.md`.
 >
 > **Changelog.**
+> - 2026-12-19, Step 9p: the stall hold is built (design-review BL-45), so **a stall reads
+>   `armed=0 why=gate`**, the same as `PRIME`, `PURGE` and the index park; the line cannot tell
+>   them apart (§6; the draft's §12 gives what telling them apart would cost). No field, reason
+>   or framing changes.
 > - 2026-12-16, Step 9o Part A fix round 5 (the peer-fix review; ruling R-L99): §7's arm time
 >   can be late by up to about 76 ms (m-c); its 200 ms is the witness route's own threshold, not
 >   the draft's resync (now 350 ms). A dose fault leaves `armed=1` and does not hold the queue:
@@ -244,9 +248,11 @@ The line is a summary of the time since the last line, not a sample of one insta
 ## 6. `armed` and the reasons
 
 **`armed`** is the hardware ARM (firmware plan reading R1): the box's ARM gate open
-(`RUN_PERMIT AND PARK_N`) **and** the supervisor's `ARM_SW` asserted, as the box read and drove
-them on the tick that sent the line. It is read through a one-way tap of the gate's own output,
-so PRIME, PURGE and the index park, which close the gate in hardware, show as `armed=0`.
+(`RUN_PERMIT AND PARK_N AND STALL_N`; `STALL_N` since Step 9p) **and** the supervisor's `ARM_SW`
+asserted, as the box read and drove them on the tick that sent the line. It is read through a
+one-way tap of the gate's own output, so PRIME, PURGE, the index park and a latched stall, which
+close the gate in hardware, show as `armed=0`. All four give the same reason, `why=gate`: the line
+cannot tell a stall from a PRIME (fiber draft §6).
 
 **The reasons**, in the order the line names them:
 
