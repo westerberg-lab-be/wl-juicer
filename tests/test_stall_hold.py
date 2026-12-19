@@ -487,7 +487,7 @@ def check_press(graph, revs, kind, at, **kw):
     out["residual"] = False
     if out["dark_ms"] is not None and cfg.min_dose_ms <= out["dark_ms"] < cfg.t_fault_ms:
         if out["turned"] < revs - 0.01 and (closure_ms is None or closure_ms < IWDG_MAX_MS):
-            # THE RESIDUAL (M-5's class): counted as a dose only if no supervisor tick read the
+            # THE RESIDUAL (M-5's mechanism, inside the IWDG bound that excludes M-5): counted as a dose only if no supervisor tick read the
             # gate closed, which needs a closure shorter than IWDG_MAX_MS inside one MCU stall.
             # A longer closure is always read: ARM_SW falls and the frame's lead keeps the line
             # dark. Pinned by `test_the_purge_residual_*`; any other is a failure.
@@ -547,7 +547,10 @@ def test_a_button_at_every_step_of_every_preset(graph, revs, kind, lo):
                   f"dark {out['dark_ms']:.1f} ms turned {out['turned']:.3f}")
 
 
-# THE PURGE RESIDUAL (found in fix round 1 under R-L103; M-5's class, spec Sec.4.2). A PURGE
+# THE PURGE RESIDUAL (found in fix round 1 under R-L103; spec Sec.4.2). It has M-5's mechanism, a
+# gate closure no supervisor tick reads, but it lies INSIDE the IWDG bound that excludes M-5
+# (firmware plan F-R13b: M-5 needs 103 ms unread, the IWDG caps it at 77.97 ms): it forges at
+# 76.3 ms, the first gate-closure forgery that bound does not exclude. A PURGE
 # pressed early in a revolution after the first runs the head back to the index behind it, and
 # its park's end reopens the gate with DOSE_PULSE already cleared. If no supervisor tick reads
 # the gate closed across that closure -- one MCU stall covering it -- ARM_SW stays HIGH, and the

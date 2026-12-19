@@ -170,7 +170,8 @@ A `PRIME` or `PURGE` pressed at every point of a reward of one to four turns cut
 every time, and one `PRIME` re-armed the juicer; with the wiring of the first Step 9p build, some of those
 presses let the rest of the reward run on afterwards. One case remains, and it needs two faults at once: if
 the juicer's own computer freezes for between 76.3 and 78 ms exactly while someone presses `PURGE` a short
-way into the last turn of a reward, that reward can be recorded as given with one turn less pumped. It is
+way into the last turn of a reward, that reward can be recorded as given with one turn less pumped. The juicer's watchdog, chosen to rule
+out a related fault, does not rule this one out: it resets a freeze only after about 78 ms. It is
 put to the owner (spec §6.1). **The rest of a reward cut short by a jam or a button is never given later.** The analysis found that holding a jammed reward, rather than ending it, is
 unsafe: after `PRIME` either the juicer stays locked, or the rest of the reward runs unrecorded. The
 design therefore ends it, and the test shows the unsafe form doing both.

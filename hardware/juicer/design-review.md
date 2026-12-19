@@ -674,7 +674,8 @@ The sign-off below stands as given. These follow the owner's answers of 2026-12-
     wiring is the negative control at the review's four resuming points;
   - **the witness and the status line:** `armed=0 why=gate` while the gate is closed (at least a whole step,
     longer than the supervisor's 1 ms tick); dark from the dose's onset through the re-arm's frame lead;
-    `DOSE_PULSE` LOW at the reopening. One residual, M-5's class: a `PURGE` 51.5–52.6 steps into a dose's
+    `DOSE_PULSE` LOW at the reopening. One residual, M-5's mechanism inside the IWDG bound that excludes
+    M-5 (F-R13b; the first gate-closure forgery that bound does not exclude): a `PURGE` 51.5–52.6 steps into a dose's
     last revolution with a 76.3–77.97 ms MCU stall laid over its closure could be counted as one dose with
     one revolution less turned (spec §6.1; an open question for the owner);
   - **an `ARM_SW` disarm** (DIP, float, battery, air) is not a term of `ARM_GATE_X`: those doses freeze and

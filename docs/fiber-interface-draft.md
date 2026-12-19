@@ -7,6 +7,10 @@
 > is the only place wl-juicer tells its peers about the fiber change (Step 9o Part A).
 >
 > **Changelog**
+> - 2026-12-19, Step 9p fix round 1, re-review 1 (N-1): the `PURGE` residual is no longer filed as
+>   "the supervisor's accepted M-5": M-5 is excluded by the IWDG (F-R13b), and this residual lies
+>   inside that bound, the first gate-closure forgery it does not exclude (§6). A new owner item
+>   gives the remedy's cost: Task 13's RL 69 → 66, feasible (§12).
 > - 2026-12-19, Step 9p fix round 1 (review 1; ruling R-L103; the controller's relay of wl-sync's status
 >   path):
 >   - **any closure of the ARM gate ends the dose in flight:** the hold's second gate is now
@@ -14,7 +18,8 @@
 >     `PRIME`, `PURGE` or the park abandons the dose at once, and **one `PRIME` recovers** (§4, §6, §12).
 >     A `PRIME` or `PURGE` pressed mid-dose had "usually" ended it and needed a second `PRIME`, and at
 >     some press points the remainder resumed unwitnessed. An `ARM_SW` disarm still freezes and
->     resumes. One residual of the supervisor's accepted M-5 class is stated (§6);
+>     resumes. One residual is stated (§6): M-5's mechanism, inside the IWDG bound that excludes M-5
+>     (F-R13b), so the first gate-closure forgery that bound does not exclude (owner item, §12);
 >   - **layer B's terms**, as the controller gave them to wl-sync: `T_fault` by preset from the
 >     announcement (else 1400 ms), dark timed across lit pulses ≤ 35 ms, counted only while `armed=1`,
 >     so B is a cross-check that fires only if the hold fails or the status line is lost (§6, §12);
@@ -428,8 +433,10 @@ at 675 Hz.
   re-arm's frame lead: one fault, never a dose. **The status line** reads `armed=0 why=gate`.
   Swept at every step of every preset: 3992 of 3992 presses end the dose at the press. At 3a3347d the press froze the dose and, where its park did
   not latch the stall, the remainder resumed after the park, unrequested and unwitnessed; before the
-  hold it always could. One residual, in the class of the supervisor's accepted M-5: if one MCU stall
-  of 76.3–77.97 ms (the IWDG resets a longer one) covers the whole closure of a `PURGE` pressed
+  hold it always could. One residual, with M-5's mechanism but inside the IWDG bound that excludes
+  M-5 (firmware plan F-R13b: M-5 needs an unread gate of 103 ms, and the IWDG caps it at 77.97 ms):
+  this one forges at 76.3 ms, so it is the first gate-closure forgery that bound does not exclude.
+  If one MCU stall of 76.3–77.97 ms (the IWDG resets a longer one) covers the whole closure of a `PURGE` pressed
   51.5–52.6 steps into a dose's last revolution, `ARM_SW` stays up and a reader can count that dark as
   one dose with one revolution less turned (spec §6.1).
 - **A disarm through `ARM_SW`** (the supervisor: a DIP change, the float, the battery, the air
@@ -814,6 +821,14 @@ Either way the rules below hold at the receiver. A host that stamps each line on
   sync box's report of a dark witness and of a sync board that cannot send rewards, wl-sync's and
   wl-xcon's to build (§6);
 - **uncertain doses: decided** (the owner, 2026-12-19, "Show apart, err to safety"; §9);
+- **the `PURGE` residual** (Step 9p fix round 1, §6; open): accept it, or remove it by shortening
+  the IWDG. The remedy changes firmware plan Task 13's rule 1: RL 69 → 66 at PR = 3 puts the
+  longest unread gate at 74.71 ms (2.0 + 72.68 + one LSI period, at 29.5 kHz), 1.6 ms under the
+  residual's 76.3 ms floor (RL 67 leaves 75.80 ms, only 0.5 ms under it). At the fastest LSI
+  (34 kHz) the timeout falls from 65.85 ms to 63.03 ms. **That is feasible:** the longest
+  legitimate kick-to-kick is 43.71 ms on the image (45.625 ms on the hand budget), and RL 66 sits
+  inside the window RL 48–92 that budget allows. It is a firmware change, and Task 13's bench row
+  and the spec §12 rows that quote 65.8–76.0 ms and 77.97 ms move with it;
 - **whether the status line should tell a stall apart** (wl-sync's question, below): a contract
   change for all three peers if so.
 
