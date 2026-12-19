@@ -7,6 +7,11 @@
 > is the only place wl-juicer tells its peers about the fiber change (Step 9o Part A).
 >
 > **Changelog**
+> - 2026-12-19, ruling R-L106 (the scoped review's I-1, M-1, M-2): the planned `stall` rule is revised
+>   to name `stall` only for a closure silent **since it began** (a `PURGE`'s own latched stall stays
+>   `gate`), with a three-tick reopening; its case table and failure modes are in §12 item 8. Ruling
+>   R-L105 (the 1.44× watchdog cushion, accepted) is recorded (§6, §12). The quote approval and the
+>   rule's 10 ms are marked as process and implementation, not the owner's words.
 > - 2026-12-19, ruling R-L104: the watchdog change is built (`iwdg.c`, RL 66), so the `PURGE`
 >   residual is closed in firmware, not pending (§6, §12). No contract change.
 > - 2026-12-19, the owner's four answers (relayed by the controller):
@@ -17,7 +22,7 @@
 >     is **closed by it: built in the firmware (`iwdg.c`, ruling R-L104)** (§6, §12);
 >   - **"PCBWay machines it"**: the seating fixture SF1 is PCBWay's CNC work on the same order (§12);
 >   - **"Firmware inference (i)"**: **a status-line contract change, planned:** a new reason, `stall`,
->     inferred by the firmware from a silent `STEP_TAP` while the gate is closed; no hardware change;
+>     inferred by the firmware from a `STEP_TAP` silent since the gate closed (revised, R-L106); no hardware change;
 >     a policy-generation bump (§6, §12 item 8; `docs/wl-xcon-interface-note.md` §6).
 > - 2026-12-19, Step 9p fix round 1, re-review 1 (N-1): the `PURGE` residual is no longer filed as
 >   "the supervisor's accepted M-5": M-5 is excluded by the IWDG (F-R13b), and this residual lies
@@ -429,7 +434,7 @@ at 675 Hz.
   - **the status line** reads `armed=0 why=gate` from the next line after the stall until the
     re-arm. It cannot tell a stall from `PRIME`, `PURGE` or the park (§12, wl-sync). **Planned**
     (the owner, 2026-12-19, "Firmware inference (i)"): it will read `why=stall` once the gate has
-    been closed with no step for 10 ms (§12 item 8 gives the rule and its failure modes);
+    been closed for 10 ms with no step since it closed (§12 item 8 gives the rule and its failure modes);
   - **requests queued at the stall are held, and run after the `PRIME`'s re-arm,** one per
     dose cycle, as after any disarm. Only POR clears the queue;
   - **why the dose is ended and not held:** with the gate alone, the stalled dose keeps
@@ -451,7 +456,9 @@ at 675 Hz.
   M-5 (firmware plan F-R13b: M-5 needs an unread gate of 103 ms, and the IWDG caps it at 77.97 ms):
   this one forges at 76.3 ms, so it is the first gate-closure forgery that bound does not exclude.
   **Decided 2026-12-19 ("Shorten the watchdog"): RL 66 keeps the gate unread for at most 74.71 ms,
-  so the residual is closed: the firmware programs RL 66 (`iwdg.c`, ruling R-L104; §12).** As it
+  so the residual is closed: the firmware programs RL 66 (`iwdg.c`, ruling R-L104; §12).** Its
+  cost is the working loop's cushion against the watchdog, 1.44× at the fastest LSI instead of 1.5×;
+  ruling R-L105 accepts that (a loop that broke it would only reset the MCU, disarmed and safe). As it
   stood at RL 69: if one MCU stall of 76.3–77.97 ms (the IWDG resets a longer one) covers the whole closure of a `PURGE` pressed
   51.5–52.6 steps into a dose's last revolution, `ARM_SW` stays up and a reader can count that dark as
   one dose with one revolution less turned (spec §6.1).
@@ -840,7 +847,7 @@ Either way the rules below hold at the receiver. A host that stamps each line on
 - **uncertain doses: decided** (the owner, 2026-12-19, "Show apart, err to safety"; §9);
 - **the `PURGE` residual** (Step 9p fix round 1, §6): **decided 2026-12-19, "Shorten the watchdog":
   RL 66, built in `firmware/platform/g030/iwdg.c` (ruling R-L104); the residual is closed in
-  firmware.** Rule 2's cushion at the fastest LSI is 1.44× (43.71 ms to 63.03 ms). The options were: accept it,
+  firmware.** Rule 2's cushion at the fastest LSI is 1.44× (43.71 ms to 63.03 ms; ruling R-L105 accepts it: breaking rule 2 only resets the MCU (outputs safe, disarmed), no PR/RL reaches 1.5× with rule 1 under 76.3 ms, and 19.3 ms are spare). The options were: accept it,
   or remove it by shortening the IWDG. The remedy changes firmware plan Task 13's rule 1: RL 69 → 66 at PR = 3 puts the
   longest unread gate at 74.71 ms (2.0 + 72.68 + one LSI period, at 29.5 kHz), 1.6 ms under the
   residual's 76.3 ms floor (RL 67 leaves 75.80 ms, only 0.5 ms under it). At the fastest LSI
@@ -854,11 +861,11 @@ Either way the rules below hold at the receiver. A host that stamps each line on
 
 **The seating fixture SF1: decided 2026-12-19, "PCBWay machines it":** PCBWay's CNC service makes it
 from `fixture.step` on the same order as the boards and returns it with them. It is unpriced until
-quoted; the owner sees the quote before the order is paid.
+quoted; the owner sees the quote before the order is paid (a process step, not his words: the route as the controller's question put it, "You'll see the quote before paying").
 
 **The cost since Step 9p: €641.50 priced** plus the extra SN74HC74DR: ruling R-L102 drops M12's
 loose HFBR-1414TZ (−€29.32) from Step 9o Part B's €669.79, giving €640.47, and the stall hold adds
-U208 (€0.85) and C215 (€0.18). The seating fixture is unpriced until PCBWay quotes its CNC by hand (the owner sees the quote before paying).
+U208 (€0.85) and C215 (€0.18). The seating fixture is unpriced until PCBWay quotes its CNC by hand (the owner sees the quote before paying: a process step, not his words: the route as the controller's question put it, "You'll see the quote before paying").
 
 **The cost: accepted by the owner on 2026-12-16**, through the controller's question dialog:
 "accept, but look for a different nut or alternative port first, that seems excessively expensive (unless it includes nuts for more than one device)". So **€732.20 priced**, on the Farnell kit basis (€754.16 at DigiKey's
@@ -941,30 +948,57 @@ wl-sync's own documents, whose rev B fiber design at `breakout-rev-b` `0006765` 
    as `PRIME`, `PURGE`, the index park and a stall latched at power-up. The firmware cannot read the
    stall directly: its one input on the gate is `ARM_GATE_TAP`, the gate's output, and it has no pin
    on `STALL` (the rejected option (ii) was a `STALL_N` read-back: one buffer unit, one MCU pin).
-   - **The rule.** On a tick on which the gate tap reads closed, the firmware names **`stall` in
-     place of `gate`** when `STEP_TAP` (TIM3's count of `STEP`'s rising edges) has not changed for
-     the last **10 ms** and the gate has been closed for all of those 10 ms; otherwise it names
-     `gate`. The two are never named for the same tick. 10 ms is 6.75 periods of the 675 Hz step
-     clock, against the supervisor's HSI16 error of under 2 %.
+   - **The rule** (the planned implementation of the owner's option (i), revised by ruling R-L106;
+     the 10 ms and the rest are the implementer's design, not his words). A **closure** begins on
+     the first tick that reads the gate tap closed, and ends only when the gate reads open on
+     **three consecutive ticks**; a shorter opening (the board makes one, 0.37 ms, between a
+     `PURGE` park's end and the stall that park latches) continues it. On each tick of a closure
+     the firmware names **`stall` in place of `gate`** when `STEP_TAP` (TIM3's count of `STEP`'s
+     rising edges, read after the gate in the same tick) **has not changed since the closure's first
+     tick**, and that tick is at least **10 ms** past; otherwise it names `gate`. The two are never
+     named for the same tick. 10 ms is 6.75 periods of the 675 Hz step clock, against the
+     supervisor's HSI16 error of under 2 %.
    - **Why it separates them.** The gate closes for `PRIME`, `PURGE`, the park, POR or a latched
      stall (`ARM_GATE_X = RUN_PERMIT · PARK_N · STALL_N`). For the first three, `PRIME_BYPASS_STEP =
-     STEP_CLK · (PRIME_OR_PURGE OR PARK)` puts a `STEP` edge out every 1.48 ms, whatever else the
-     board is doing, so `STEP_TAP` is never silent for 10 ms. With a latched stall and no button,
-     `ARM` is LOW (no `GATED_STEP`), `STALL` holds `PARK` clear (no bypass), and nothing steps.
-   - **A stall that reads `gate`.** Only (a) for its first 10 ms, plus up to one tick, after the
-     gate closes; since `why` lists every reason since the last line (wl-xcon note §5), a line that
-     goes out in that window names `gate`, and the next names `stall` (or `gate,stall` if both fell
-     in its interval); and (b) while `PRIME` or `PURGE` is held, which is no longer a latched stall
-     in any case: `RUN_PERMIT` holds the latch reset while a button is held. A spurious edge on
-     `STEP_TAP` restarts the 10 ms; to hold a real stall at `gate` it would have to recur within
-     every 10 ms, and the tap is a one-way buffered line with nothing on it but `STEP`.
-   - **Something else that reads `stall`.** Only (a) the sequencer's POR, whose `RUN_PERMIT` closes
-     the gate with no bypass: while POR is asserted (about 27–58 ms at power-up, §4) with the MCU
-     already running, a power-up can read `stall` for that long; and (b) a fault that silences
-     `STEP` or its tap (the step clock, the bypass gating, the tap buffer, PD2 or TIM3): then every
-     closure reads `stall` after 10 ms, and a held `PRIME` still reads `stall`, which is how such a
-     fault shows itself. A `PRIME` or `PURGE` press, and the index park, never read `stall` on a
-     working board.
+     STEP_CLK · (PRIME_OR_PURGE OR PARK)` puts out a `STEP` edge every 1.48 ms from the press, so
+     their closure has steps in it from its start, and it stays `gate` to its end, **including a
+     stall that a `PURGE`'s own park latches** (consequence 1 of spec §6.1: three rest offsets in
+     four, and most holds through the window), which the first form of this rule (silent for the
+     last 10 ms only) would have named `stall` about 10 ms after the park (Step 9p review, I-1). A
+     jam closes the gate as its steps stop: `ARM` falls with `STALL`, so no `GATED_STEP` follows,
+     and `STALL` holds `PARK` clear, so no bypass either. Its closure is silent from its start.
+   - **Checked on the simulated board** (`Bench`, the firmware's tick emulated at ten phases of the
+     millisecond; probe in the Step 9p report, R-L106):
+
+     | Case | Names |
+     |---|---|
+     | a jam mid-dose | `gate` for 10 ms, then `stall` until the `PRIME` |
+     | a jam at a dose's start | `gate` for 10 ms, then `stall` |
+     | power-up with the stall latch set | `gate` for 10 ms, then `stall` |
+     | `PRIME` pressed mid-dose, and its park | `gate` |
+     | `PURGE` pressed mid-dose, held, or tapped 5 or 50 steps, at 8 rest offsets and rotor lags of 0, ¼ and ½ step, whether its park latched the stall or not (120 button runs with the `PRIME` mid-dose row; none named `stall` at any tick phase) | `gate`, to the `PRIME` |
+     | a standalone `PRIME` and its park to the index | `gate` |
+     | a jam, then `PRIME` | `stall`, then `gate` from the press (the latch is reset) |
+     | a jam, then `PURGE` | `stall`, then `gate` from the press to the `PRIME`, even if the `PURGE`'s park latches the stall again |
+     | a stall inside a `PRIME`'s own motion (a dead encoder found in its park) | `gate` (failure mode 1) |
+
+   - **Its failure modes,** each a misreading, never a change to what arms:
+     1. **A stall latched inside a closure that began with motion reads `gate`:** a dead encoder or
+        a jam found during a `PRIME`'s or `PURGE`'s own hold or park. The box stays disarmed until
+        the next `PRIME`, as for a `PURGE`-latched stall; a `gate` that outlasts that `PRIME` is the sign.
+     2. **The sequencer's POR reads `stall`** while it is asserted with the MCU already running
+        (about 27–58 ms at power-up, §4; a brown-out re-POR the same), since it closes the gate
+        with no bypass.
+     3. **A fault that silences `STEP` or its tap** (the step clock, the bypass gating, the tap
+        buffer, PD2 or TIM3) makes every closure read `stall` after 10 ms, a held `PRIME` included,
+        which is how such a fault shows itself.
+     4. **An MCU reset inside a silent stretch of a closure that began with motion** (an IWDG reset
+        while a `PURGE`'s latched stall holds the gate, for instance) loses the closure's start: the
+        firmware starts a new closure, silent, and names `stall` 10 ms later.
+     5. **A jam's first 10 ms** (plus up to one tick) read `gate`; a line sent in them names `gate`, and
+        the next `stall`, or `gate,stall` if both fall in its interval (wl-xcon note §5).
+     6. **A gate opening of three ticks or more inside what is physically one stop** would split the
+        closure. None was found on the board; the one short opening seen is the 0.37 ms above.
    - **What it changes.** A new reason, `stall`, in `WHY_NAMES` and its bit (next free, 64) in
      `supervisor.py` first, then mirrored in `firmware/core` (`wlj_arm.c`'s reasons); `WHY_NAMES` is
      held byte for byte by the policy vectors, so **the policy generation goes from 1 to 2**, with

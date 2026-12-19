@@ -727,7 +727,7 @@ WRITE_PHASE_US = int(re.search(r"#define WLJ_WRITE_PHASE_US (\d+)u",
 #   the test below holds 1.5x at twice the assumed figure, APB_WAIT_CYCLES_CHECK = 8, so no change
 #   erodes the cushion below that unnoticed before the bench replaces the assumption.
 MARGIN_NUM, MARGIN_DEN = 3, 2                       # 1.5x
-KICK_MARGIN_NUM, KICK_MARGIN_DEN = 36, 25            # 1.44x: kick-to-kick at RL 66 (ruling R-L104)
+KICK_MARGIN_NUM, KICK_MARGIN_DEN = 36, 25            # 1.44x: kick-to-kick at RL 66 (rulings R-L104, R-L105)
 # When the bench's figure replaces APB_WAIT_CYCLES, say beside it that it was measured on a
 # WLJ_DEBUG=1 image (and which IWDG control, if any), not the release image these bounds describe
 # (final whole-branch review, M-7; firmware/README.md bring-up item 4).
@@ -1065,8 +1065,9 @@ def test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window(elf, monkeypat
     # that keeps rule 1 under the PURGE residual's 76.3 ms floor: the LSI's 29.5-34 kHz spread
     # ties the fastest timeout to the slowest, and 1.5 x 43.71 ms needs a fastest window of
     # 65.56 ms, which needs a slowest timeout the floor forbids (asserted below). So the cushion
-    # here is pinned at what RL 66 leaves, 1.44x, and the 1.5x is an open question for the
-    # controller (main plan Step 9p, R-L104 report), not quietly dropped.
+    # here is pinned at what RL 66 leaves, 1.44x. RULING R-L105 ACCEPTS IT: breaking rule 2 only
+    # resets the MCU (outputs safe, disarmed); no PR/RL reaches 1.5x with rule 1 under 76.3 ms
+    # (asserted below); and 19.3 ms are spare. The mount at boot keeps its 1.5x.
     assert kick_to_kick_us * KICK_MARGIN_NUM <= window_us * KICK_MARGIN_DEN, (
         f"persist pass kick-to-kick {kick_to_kick_us / 1000:.2f} ms: "
         f"{window_us / kick_to_kick_us:.2f}x to {window_us / 1000:.2f} ms")

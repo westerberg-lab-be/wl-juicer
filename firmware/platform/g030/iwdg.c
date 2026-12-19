@@ -42,7 +42,9 @@
  *     after_the_write, the append's CPU (wcet.py, its flash calls named) and its flash time at
  *     Table 41's maxima, a millisecond to the next phase, the next read, policy half and
  *     after_the_write, each with the bridge charge at 8 cycles: 43.71 ms, 1.442x under 63.03 ms
- *     [1.507x under 65.85 ms at RL 69] (re-review 1, N-1).
+ *     [1.507x under 65.85 ms at RL 69] (re-review 1, N-1). Ruling R-L105 accepts the 1.44x:
+ *     breaking rule 2 only resets the MCU (outputs safe, disarmed), no PR and RL reach 1.5x with
+ *     rule 1 under 76.3 ms, and 19.3 ms are spare.
  *     The bench's kick-to-kick row (main-plan Task 16) replaces the figure.
  *   The window: RL 48-67 at /32 for the 45.625 ms pass the hand budget holds (its persist step
  *     counts the append's CPU, 2.0 ms, as well as its flash time: final review M-5), against the

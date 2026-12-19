@@ -6,6 +6,8 @@
 > both ends must fit is `docs/fiber-interface-draft.md`.
 >
 > **Changelog.**
+> - 2026-12-19, ruling R-L106: the planned `stall` rule is revised so that a `PURGE` is never named a
+>   stall: `stall` only for a closure silent since it began (§6). Still planned, generation 2.
 > - 2026-12-19, the owner's answer "Firmware inference (i)": **a planned contract change.** A new
 >   reason, `stall`, inferred by the firmware from a silent `STEP` tap while the gate is closed (§6),
 >   with policy generation 2 (§8). **Not built:** every firmware so far is generation 1 and names a
@@ -264,15 +266,22 @@ one-way tap of the gate's own output, so PRIME, PURGE, the index park and a latc
 close the gate in hardware, show as `armed=0`. In generation 1 all four give the same reason,
 `why=gate`: the line cannot tell a stall from a PRIME (fiber draft §6).
 
-**Planned, generation 2 (the owner's "Firmware inference (i)", 2026-12-19; not built).** On a tick on
-which the gate reads closed, the box names `stall` in place of `gate` when the `STEP` tap has shown no
-rising edge for the last 10 ms and the gate has been closed throughout them; otherwise `gate`. `PRIME`,
-`PURGE` and the index park step the head through the bypass every 1.48 ms, so on a working board they
-never read `stall`; a latched stall steps nothing, so it reads `stall` from 10 ms (plus one tick) after
-the gate closed. A line sent inside those 10 ms names `gate`, and the next `stall` (or `gate,stall`,
-§5). The only other things that read `stall` are the sequencer's power-on reset while the MCU is
-already running (up to about 58 ms at power-up) and a fault that silences `STEP` or its tap, under
-which a held `PRIME` reads `stall` too. The fiber draft's §12 item 8 gives the rule in full.
+**Planned, generation 2 (the owner's "Firmware inference (i)", 2026-12-19; not built).** The rule
+below is the planned implementation of his option (i), revised by ruling R-L106; its 10 ms and its
+details are the implementer's, not his words. A closure begins on the first tick that reads the gate
+closed and ends only when the gate reads open on three consecutive ticks. On a tick of a closure the box
+names `stall` in place of `gate` when the `STEP` tap has shown **no rising edge since the closure began**
+and the closure is at least 10 ms old; otherwise `gate`. `PRIME`, `PURGE` and the index park step the
+head through the bypass every 1.48 ms from the press, so their closures are `gate` to the end, **including
+a stall a `PURGE`'s own park latches** (which most `PURGE`s do, the parent spec's §6.1), held until the
+`PRIME`. A jam stops the steps as it closes the gate, so it reads `stall` from 10 ms (plus one tick) after
+the closure began. A line sent inside those 10 ms names `gate`, and the next `stall` (or `gate,stall`,
+§5). It misreads in these cases, each a label, never a change to what arms: a stall latched inside a
+closure that began with motion (a dead encoder found in a `PRIME`'s park) reads `gate`; the sequencer's
+power-on reset while the MCU is already running (up to about 58 ms) reads `stall`; a fault that silences
+`STEP` or its tap makes every closure read `stall`, a held `PRIME` included; and an MCU reset inside the
+silent part of a `PURGE`'s closure reads `stall`. The fiber draft's §12 item 8 gives the rule, its case
+table and its failure modes in full.
 
 **The reasons**, in the order the line names them:
 
@@ -282,7 +291,7 @@ which a held `PRIME` reads `stall` too. The fiber draft's §12 item 8 gives the 
 | `float` | the reservoir's float switch reads open: the reservoir is low, or its wire is broken |
 | `battery` | the battery check is not passed: no figure yet since a reset, a window whose readings were mostly unread, or `vbat` below 6.70 V and not yet back to 6.90 V |
 | `preset` | the DIP word is no legal preset (not a whole number of 200-step revolutions from 1 to 4); `cfg` reads `bad:<steps>` |
-| `gate` | the hardware ARM gate is closed: PRIME or PURGE held, the index park running, or power-on, or a latched stall (Step 9p; from generation 2, a stall only for its first 10 ms) |
+| `gate` | the hardware ARM gate is closed: PRIME or PURGE held, the index park running, or power-on, or a latched stall (Step 9p; from generation 2, a jam's stall only for its first 10 ms, and a stall inside a button's closure throughout) |
 | `announcing` | a configuration frame is playing on the witness line, or an arm or announcement is due on the next tick |
 
 `announcing` is the arming sequence's, not an input's: the box announces on the witness line
@@ -290,8 +299,9 @@ before every arm.
 
 **Planned for generation 2, not in the table above** (the table is what the built line names; it is
 held to `WHY_NAMES` by `tests/test_interface_note.py`): **`stall`**, after `gate` in the line's order:
-the gate is closed and the `STEP` tap has been silent for 10 ms, which is a latched stall (a jam or a
-dead encoder), held until `PRIME`. From generation 2, `gate` names a stall only for its first 10 ms.
+the gate is closed, and the `STEP` tap has been silent since the closure began and for at least 10 ms:
+a stall that stopped the head (a jam, or a dead encoder found in a dose), held until `PRIME`. A stall a
+`PURGE`'s own park latches stays `gate`, as the paragraph above says.
 
 ## 7. Attributing an arm
 

@@ -357,7 +357,7 @@ the box's holes from the board, which removes the box's term).
 
 **How it reaches PCBWay** (the owner, 2026-12-19: "PCBWay machines it"): PCBWay's CNC service makes it from
 `fixture.step` on the same order as the boards, uses it at assembly and returns it with the boards. It is unpriced
-until PCBWay quotes the CNC by hand, and the owner sees that quote before the order is paid. Its bought items (six
+until PCBWay quotes the CNC by hand, and the owner sees that quote before the order is paid (a process step, not his words: the route as the controller's question put it, "You'll see the quote before paying"). Its bought items (six
 standoffs, eight countersunk screws, two pan heads and washers, three C&K nuts) are on the BOM's tooling line, and
 PCBWay buys them by part number with the fixture.
 The procedure is `hardware/juicer/pcbway-assembly-remarks.txt`, and the two port lines of the PCBWay upload carry

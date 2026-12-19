@@ -439,7 +439,8 @@ NOT_ON_SCHEMATIC = [
      "standoffs (6 mm, M3 F-F); 6 M3 x 8 and 2 M3 x 6 countersunk (DIN 965, A2); 2 M3 x 4 pan head "
      "(ISO 7045, A2) and 2 M3 washers (ISO 7089); 3 C&K 472706201 nuts (DigiKey CKN1828-ND), beyond the "
      "box's own three, bought by PCBWay by these part numbers with the fixture. "
-     "UNPRICED until PCBWay quotes the CNC by hand; the owner sees that quote before the order is paid"),
+     "UNPRICED until PCBWay quotes the CNC by hand; the owner sees that quote before the order is paid "
+     "(process: the route as the controller's question put it, 'You'll see the quote before paying')"),
     (3, "Fiber cable, ST to ST, 50/125 um multimode (OM2, OM3 or OM4), simplex or one duplex + one "
      "simplex", "Harness", "not chosen", "no MPN yet", "to the site's run", "no part number yet",
      "one per link, juicer to the kiosk or wl-sync; length and route are the site's "

@@ -856,14 +856,18 @@ relayed to the implementer verbatim. Source: the controller's relay.
    43.71 ms longest kick-to-kick. **Built by ruling R-L104:** `firmware/platform/g030/iwdg.c` programs RL 66, so
    the residual is **closed in firmware.** The spec §12 watchdog rows carry the new figures; the image's
    gate-sample-to-kick bound is 0.91 ms, under 3.59 ms. Rule 2's cushion is 1.44× (1.5× cannot hold under
-   the 76.3 ms floor; an open question for the controller).
+   the 76.3 ms floor); **ruling R-L105 accepts it: breaking rule 2 only resets the MCU (outputs safe, disarmed), no PR/RL reaches 1.5× with rule 1 under 76.3 ms, and 19.3 ms are spare**. The 1.5× stays for the mount at boot.
 10. **"PCBWay machines it"**, for the fixture SF1 (answer 3's open part): PCBWay's CNC service makes it from
     `fixture.step` on the same order as the boards, uses it, and returns it with the boards. Unpriced until
-    quoted; the owner sees the quote before the order is paid. The assembly remarks and the BOM's tooling
-    line say so.
-11. **"Firmware inference (i)"**, for telling a stall apart on the status line: a new reason, `stall`, which
-    the firmware names in place of `gate` when the gate has been closed with no `STEP_TAP` edge for 10 ms.
-    No hardware change. **A status-line contract change, planned** for the firmware with a policy-generation
+    quoted; the owner sees the quote before the order is paid. *That last step is process, not his answer:
+    it is the route as the controller's question stated it in its option text ("You'll see the quote before
+    paying").* The assembly remarks and the BOM's tooling line say so.
+11. **"Firmware inference (i)"**, for telling a stall apart on the status line: a new reason, `stall`, inferred
+    by the firmware. No hardware change. *The rule is the planned implementation of his option, not his words*
+    (revised by ruling R-L106, the scoped review's I-1): `stall` in place of `gate` when `STEP_TAP` has had no
+    edge since the gate's closure began and the closure is at least 10 ms old, so a `PURGE` whose own park
+    latches the stall stays `gate`; the first form (silent for the last 10 ms only) would have named it
+    `stall`. **A status-line contract change, planned** for the firmware with a policy-generation
     bump (1 → 2); not built. The rule and its failure modes are the fiber draft's §12 item 8, and the
     contract is `docs/wl-xcon-interface-note.md` §6.
 

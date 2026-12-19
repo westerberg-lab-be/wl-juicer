@@ -2285,7 +2285,7 @@ defined.
   (`test_the_hand_pass_budget_covers_the_image`). **Rule 2's cushion drops to 1.44×** (43.71 ms to
   63.03 ms; 1.507× at RL 69): the 1.5× the image test held cannot be kept at any PR and RL that keeps
   rule 1 under 76.3 ms, because the LSI's spread ties the fastest timeout to the slowest. That is an
-  open question for the controller (R-L104's report); the test pins 1.44×. The bench rows below
+  ruling R-L105 accepts it: breaking rule 2 only resets the MCU (outputs safe, disarmed), no PR/RL reaches 1.5× with rule 1 under 76.3 ms, and 19.3 ms are spare; the test pins 1.44×, and the mount at boot keeps 1.5×. The bench rows below
   expect RL 66's figures.
 
   **History, RL = 69 at PR = 3 (/32), until ruling R-L104:** 75.93 ms at
