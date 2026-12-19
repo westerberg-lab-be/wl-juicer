@@ -2229,8 +2229,9 @@ defined.
   Then the one row that shows the configured timeout took effect (re-review 3, M3-2): in a
   debug build, while armed, hang the loop deliberately (a `while (1)` with no kick, entered
   from a debug-only trigger). Time on the analyser from the last gate sample (the GPIO toggle
-  at the read) to the reset (ARM falling). Expect under 78 ms (77.97 ms at the slowest LSI)
-  and over about 65.8 ms (the fastest). Repeat it 10 times, and record each figure. A
+  at the read) to the reset (ARM falling). Expect under 74.8 ms (74.71 ms at the slowest LSI)
+  and over about 63.0 ms (the fastest) at RL 66, the owner's requirement of 2026-12-19 (under
+  78 ms, 77.97, and over about 65.8 ms at RL 69, as built). Repeat it 10 times, and record each figure. A
   mis-programmed IWDG passes every other row; this row is the one that catches it.
 - **While a frame plays, no tick is `FRAME_LATE_TICK_MS` (2 ms) or more after the one before
   it** (Task 7 re-review 1, N-2). Such a tick abandons the frame (rulings F-R11a, F-R11c), so
@@ -2272,8 +2273,18 @@ defined.
     the old order's gap 119.68 ms on the image's figures, 121.6 ms on the hand budget's).
   - **IWDG** (Table 63): timeout = 4 × 2^PR × (RL + 1) / f_LSI, uncertain by one LSI period.
 
-  **Use PR = 3 (/32), RL = 69:** 75.93 ms at 29.5 kHz (75.97 ms with the extra period) and
-  65.88 ms at 34 kHz (65.85 ms less the period).
+  **REQUIREMENT, THE OWNER'S "Shorten the watchdog" (2026-12-19; parent spec §6.1's `PURGE`
+  residual, main plan Step 9p fix round 1): RL = 66 at PR = 3.** 72.68 ms at 29.5 kHz (72.71 ms with
+  the extra period) and 63.06 ms at 34 kHz (63.03 ms less the period). Rule 1 then bounds the gate
+  unread at 2.0 + 72.68 + 0.034 = **74.71 ms**, under the residual's 76.3 ms floor, so
+  gate-sample-to-kick must stay **under 3.59 ms** (budget 2.0); rule 2's limit becomes 63.03 ms,
+  against the 43.71 ms longest kick-to-kick (45.625 ms on the hand budget), and RL 66 is inside the
+  window below. **Not yet made:** `firmware/platform/g030/iwdg.c` (`WLJ_IWDG_RL`), its host tests
+  (`tests/test_platform_host.py`, `tests/test_supervisor_abandon.py`) and this task's bench rows
+  still carry RL 69 until that firmware change. The figures below are RL 69's, as built.
+
+  **Use PR = 3 (/32), RL = 69** (as built; superseded by the requirement above): 75.93 ms at
+  29.5 kHz (75.97 ms with the extra period) and 65.88 ms at 34 kHz (65.85 ms less the period).
   - **Rule 1.** With the kick right after the outputs are written (the loop line below),
     gate-sample-to-kick is the read, the tick and the write: 2.0 ms on the budgets the test
     holds (read 1.0, tick 0.5, write 0.5). So the gate is unread for at most

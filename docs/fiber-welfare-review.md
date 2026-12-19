@@ -1,7 +1,9 @@
 # Welfare review: the juicer's links move to fiber (Step 9o)
 
 > **Signed by the PI on 2026-12-19 (the signature block at the end), on the text at `9e935a2`. Step 9p's
-> changes since then are marked in place and listed under the signature, for the PI to re-confirm.**
+> changes since then are marked in place and listed under the signature, and the PI re-confirmed them
+> the same day ("Confirm").** Two sentences recorded after that re-confirmation, both his own answers,
+> are marked *[recorded after re-confirmation]*.
 > *(Until signing: "For the owner to read and sign. It is not signed.")* Written 2026-12-14, after the owner's
 > decisions of the same day. The technical contract is `docs/fiber-interface-draft.md`, and the
 > arithmetic is `hardware/gen/fiber_links.py`. Revised the same day after review 1 (fix round 1):
@@ -172,7 +174,10 @@ presses let the rest of the reward run on afterwards. One case remains, and it n
 the juicer's own computer freezes for between 76.3 and 78 ms exactly while someone presses `PURGE` a short
 way into the last turn of a reward, that reward can be recorded as given with one turn less pumped. The juicer's watchdog, chosen to rule
 out a related fault, does not rule this one out: it resets a freeze only after about 78 ms. It is
-put to the owner (spec §6.1). **The rest of a reward cut short by a jam or a button is never given later.** The analysis found that holding a jammed reward, rather than ending it, is
+put to the owner (spec §6.1). *[recorded after re-confirmation]* **The owner decided to shorten the
+watchdog** ("Shorten the watchdog", 2026-12-19), so that it resets a freeze within about 75 ms, before
+this case can happen. That closes it once the juicer's firmware is changed to match; until then it
+stands. **The rest of a reward cut short by a jam or a button is never given later.** The analysis found that holding a jammed reward, rather than ending it, is
 unsafe: after `PRIME` either the juicer stays locked, or the rest of the reward runs unrecorded. The
 design therefore ends it, and the test shows the unsafe form doing both.
 
@@ -209,7 +214,8 @@ which would undo the insulated mount. They are listed in `docs/fiber-interface-d
 
 1. Sign this review, or return it with changes.
 2. *[changed after signing, Step 9p]* **The stall hold: decided** ("Design the hold", 2026-12-19) and built. **To confirm:** the three
-   behaviours listed under "A jam or a dead encoder" above.
+   behaviours listed under "A jam or a dead encoder" above. *[recorded after re-confirmation]*
+   **Confirmed** ("Confirm", 2026-12-19), with the changes listed under the signature.
 3. *[changed after signing, Step 9p]* **The sync box's check on the chair rig** (layer B): **decided** ("Both A and B", 2026-12-19);
    the sync box's and the task computer's teams build it.
 4. *[added after signing, Step 9p]* **Uncertain rewards: decided** ("Show apart, err to safety", 2026-12-19).
@@ -221,11 +227,15 @@ which would undo the insulated mount. They are listed in `docs/fiber-interface-d
 text at `9e935a2`, and confirmed for recording in wl-juicer's dialog the same day. *(Recorded from the
 controller's relay; the signed text is `git show 9e935a2:docs/fiber-welfare-review.md`.)*
 
-### Changes since the signature, for the PI to re-confirm
+### Changes since the signature: re-confirmed by the PI, 2026-12-19
+
+**Re-confirmed by the PI (Jake Westerberg), 2026-12-19: "Confirm".** Given in the controller's dialog
+on the list below (items 1–10), which includes the changed behaviour of a button pressed during a
+reward. *(Recorded from the controller's relay.)*
 
 Step 9p (2026-12-19) changed the review after the text he signed. Each change is marked in place
 (*[changed after signing, Step 9p]* or *[added after signing, Step 9p]*); the signed wording is at
-`9e935a2`. None is in force for the signature until he re-confirms it.
+`9e935a2`. The marks stay, so the signed text and what changed after it remain readable apart.
 
 1. **The stall hold's analysed behaviour replaces the "intended" column** ("A jam or a dead encoder"): the
    heading, the right-hand column and its four rows, a new row for a button pressed during a reward, and

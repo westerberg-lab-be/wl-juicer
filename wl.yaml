@@ -248,19 +248,21 @@ status:
     Step 9p (2026-12-19), on the owner's answers of that day: the stall hold is built (U208,
     an SN74LVC2G08: a latched stall closes the ARM gate, so the queue holds until PRIME and the
     status line reads armed=0, and any closure of the gate ends the dose in flight, ruling
-    R-L103 in fix round 1; design-review BL-45 built, with three behaviours for the owner to
-    confirm); the ports are soldered by PCBWay on the lab's
-    seating fixture SF1 (hardware/juicer/fixture.dxf and fixture.step, unpriced; BL-43 closed);
+    R-L103 in fix round 1; design-review BL-45 closed, its three behaviours confirmed by the
+    owner on 2026-12-19); the ports are soldered by PCBWay on the
+    seating fixture SF1, which PCBWay machines from fixture.step on the same order (the owner,
+    2026-12-19; unpriced until quoted; BL-43 closed);
     Broadcom's 8.0 mm keyed flats are kept and M12 is dropped (ruling R-L102; BL-44 closed).
     Priced BOM EUR 641.50 plus the extra SN74HC74DR.
     Not routed, nothing ordered, nothing built.
   next: >-
-    Step 9p fix round 1 awaits its re-review, and the owner's confirmation of the stall hold's
-    three behaviours (a stalled dose's remainder abandoned; a button pressed mid-dose ends that
-    dose at the press, and one PRIME recovers; a box may come up disarmed until the first PRIME), whether the fixture is made by
-    PCBWay or by the lab, and the insulated mount's holes through the box's floor. M7 must be
-    measured for the fixture's +-0.453 mm to fit the slots. The owner signed the welfare review
-    on 2026-12-19 (on the text at 9e935a2); he re-confirms Step 9p's changes to it, and the draft
+    Step 9p is merged. Two firmware changes the owner decided on 2026-12-19 are owed: the IWDG
+    at RL 66 (firmware/platform/g030/iwdg.c still programs RL 69; it closes the PURGE residual),
+    and a planned status-line reason, stall, inferred from a silent STEP_TAP while the gate is
+    closed (policy generation 2; a contract change the peers' parsers take first). The
+    insulated mount's holes through the box's floor are open. M7 must be measured for the
+    fixture's +-0.453 mm to fit the slots. The owner signed the welfare review on 2026-12-19
+    (on the text at 9e935a2) and re-confirmed Step 9p's changes to it the same day; the draft
     goes to the peers. The ST ports take three C&K 472706201 nuts without
     washers (ruling R-L96); M4 measures the box wall at the ports, which passes at <= 2.81 mm
     (and <= 2.50 leaves room for a port shim), and M11 the assembled stack before the cut-outs

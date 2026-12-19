@@ -2,11 +2,21 @@
 
 > **DRAFT. It awaits peer review (wl-sync, wl-xcon, wl-touchtrain).** The owner's welfare review
 > (`docs/fiber-welfare-review.md`) **was signed by the PI on 2026-12-19** ("Sign as written", on the text at
-> `9e935a2`); **Step 9p's changes to it await his re-confirmation**. Nothing here is agreed until the peers
+> `9e935a2`); **Step 9p's changes to it were re-confirmed by him the same day** ("Confirm"). Nothing here is agreed until the peers
 > have reviewed it. This document
 > is the only place wl-juicer tells its peers about the fiber change (Step 9o Part A).
 >
 > **Changelog**
+> - 2026-12-19, the owner's four answers (relayed by the controller):
+>   - **"Confirm"**: Step 9p's changes to the welfare review, the changed button behaviour among them,
+>     are re-confirmed (banner, §12);
+>   - **"Shorten the watchdog"**: firmware plan Task 13 rule 1 becomes RL 66 at PR = 3, so the gate is
+>     never unread for more than 74.71 ms (63.03 ms timeout at the fastest LSI). The `PURGE` residual
+>     is **closed by it, pending the firmware change** (§6, §12);
+>   - **"PCBWay machines it"**: the seating fixture SF1 is PCBWay's CNC work on the same order (§12);
+>   - **"Firmware inference (i)"**: **a status-line contract change, planned:** a new reason, `stall`,
+>     inferred by the firmware from a silent `STEP_TAP` while the gate is closed; no hardware change;
+>     a policy-generation bump (§6, §12 item 8; `docs/wl-xcon-interface-note.md` §6).
 > - 2026-12-19, Step 9p fix round 1, re-review 1 (N-1): the `PURGE` residual is no longer filed as
 >   "the supervisor's accepted M-5": M-5 is excluded by the IWDG (F-R13b), and this residual lies
 >   inside that bound, the first gate-closure forgery it does not exclude (§6). A new owner item
@@ -54,7 +64,7 @@
 >   - ruling R-L102: M12 and its loose port are dropped (the owner keeps Broadcom's 8.0); the cost
 >     is €641.50 priced (§12);
 >   - **the welfare review is signed** (the PI, 2026-12-19, on `9e935a2`); Step 9p's changes to it are
->     marked there and await his re-confirmation;
+>     marked there (re-confirmed the same day: see the newest entry);
 >   - **a far end's witness receiver is capped, opaque, whenever its fiber is out** (the controller,
 >     raised from wl-touchtrain's carrier): uncapped, room light can read "armed, idle" (§2.2, §4,
 >     §12);
@@ -415,7 +425,9 @@ at 675 Hz.
   - **the witness** is dark from the dose's onset (it never completes) through the stall, `PRIME`,
     its park and the configuration frame, and lit at the re-arm; one fault, never a dose;
   - **the status line** reads `armed=0 why=gate` from the next line after the stall until the
-    re-arm. It cannot tell a stall from `PRIME`, `PURGE` or the park (§12, wl-sync);
+    re-arm. It cannot tell a stall from `PRIME`, `PURGE` or the park (§12, wl-sync). **Planned**
+    (the owner, 2026-12-19, "Firmware inference (i)"): it will read `why=stall` once the gate has
+    been closed with no step for 10 ms (§12 item 8 gives the rule and its failure modes);
   - **requests queued at the stall are held, and run after the `PRIME`'s re-arm,** one per
     dose cycle, as after any disarm. Only POR clears the queue;
   - **why the dose is ended and not held:** with the gate alone, the stalled dose keeps
@@ -436,7 +448,9 @@ at 675 Hz.
   hold it always could. One residual, with M-5's mechanism but inside the IWDG bound that excludes
   M-5 (firmware plan F-R13b: M-5 needs an unread gate of 103 ms, and the IWDG caps it at 77.97 ms):
   this one forges at 76.3 ms, so it is the first gate-closure forgery that bound does not exclude.
-  If one MCU stall of 76.3–77.97 ms (the IWDG resets a longer one) covers the whole closure of a `PURGE` pressed
+  **Decided 2026-12-19 ("Shorten the watchdog"): RL 66 keeps the gate unread for at most 74.71 ms,
+  so the residual is closed once the firmware programs it (§12; until then it stands).** As it
+  stands: if one MCU stall of 76.3–77.97 ms (the IWDG resets a longer one) covers the whole closure of a `PURGE` pressed
   51.5–52.6 steps into a dose's last revolution, `ARM_SW` stays up and a reader can count that dark as
   one dose with one revolution less turned (spec §6.1).
 - **A disarm through `ARM_SW`** (the supervisor: a DIP change, the float, the battery, the air
@@ -810,9 +824,10 @@ Either way the rules below hold at the receiver. A host that stamps each line on
 **For the owner:**
 
 - ~~sign or return `docs/fiber-welfare-review.md`~~ **signed 2026-12-19** ("Sign as written", on
-  `9e935a2`); **re-confirm Step 9p's changes to it**, listed under its signature;
+  `9e935a2`); ~~re-confirm Step 9p's changes to it~~ **re-confirmed 2026-12-19** ("Confirm"), the
+  list under its signature;
 - **the stall hold: decided and built** (the owner, 2026-12-19: "Design the hold"; Step 9p, `U208`;
-  §6). **To confirm:** that a stalled dose's remainder is abandoned, not resumed (the only safe
+  §6). **Confirmed 2026-12-19** ("Confirm"): that a stalled dose's remainder is abandoned, not resumed (the only safe
   form the analysis found, §6); that a `PRIME` or `PURGE` pressed mid-dose now ends that dose at the
   press, every time, and one `PRIME` recovers (ruling R-L103, Step 9p fix round 1; the first Step 9p
   build usually needed a second `PRIME`); and that a box whose stall latch comes up set
@@ -821,20 +836,27 @@ Either way the rules below hold at the receiver. A host that stamps each line on
   sync box's report of a dark witness and of a sync board that cannot send rewards, wl-sync's and
   wl-xcon's to build (§6);
 - **uncertain doses: decided** (the owner, 2026-12-19, "Show apart, err to safety"; §9);
-- **the `PURGE` residual** (Step 9p fix round 1, §6; open): accept it, or remove it by shortening
-  the IWDG. The remedy changes firmware plan Task 13's rule 1: RL 69 → 66 at PR = 3 puts the
+- **the `PURGE` residual** (Step 9p fix round 1, §6): **decided 2026-12-19, "Shorten the watchdog":
+  RL 66, a firmware requirement; the residual is closed by it, pending the firmware change**
+  (`firmware/platform/g030/iwdg.c` still programs RL 69 until then). The options were: accept it,
+  or remove it by shortening the IWDG. The remedy changes firmware plan Task 13's rule 1: RL 69 → 66 at PR = 3 puts the
   longest unread gate at 74.71 ms (2.0 + 72.68 + one LSI period, at 29.5 kHz), 1.6 ms under the
   residual's 76.3 ms floor (RL 67 leaves 75.80 ms, only 0.5 ms under it). At the fastest LSI
   (34 kHz) the timeout falls from 65.85 ms to 63.03 ms. **That is feasible:** the longest
   legitimate kick-to-kick is 43.71 ms on the image (45.625 ms on the hand budget), and RL 66 sits
   inside the window RL 48–92 that budget allows. It is a firmware change, and Task 13's bench row
   and the spec §12 rows that quote 65.8–76.0 ms and 77.97 ms move with it;
-- **whether the status line should tell a stall apart** (wl-sync's question, below): a contract
-  change for all three peers if so.
+- **whether the status line should tell a stall apart** (wl-sync's question, below): **decided
+  2026-12-19, "Firmware inference (i)"**: a `stall` reason, planned, no hardware change; a contract
+  change for all three peers (item 8 below).
+
+**The seating fixture SF1: decided 2026-12-19, "PCBWay machines it":** PCBWay's CNC service makes it
+from `fixture.step` on the same order as the boards and returns it with them. It is unpriced until
+quoted; the owner sees the quote before the order is paid.
 
 **The cost since Step 9p: €641.50 priced** plus the extra SN74HC74DR: ruling R-L102 drops M12's
 loose HFBR-1414TZ (−€29.32) from Step 9o Part B's €669.79, giving €640.47, and the stall hold adds
-U208 (€0.85) and C215 (€0.18). The seating fixture is unpriced (PCBWay quotes it by hand).
+U208 (€0.85) and C215 (€0.18). The seating fixture is unpriced until PCBWay quotes its CNC by hand (the owner sees the quote before paying).
 
 **The cost: accepted by the owner on 2026-12-16**, through the controller's question dialog:
 "accept, but look for a different nut or alternative port first, that seems excessively expensive (unless it includes nuts for more than one device)". So **€732.20 priced**, on the Farnell kit basis (€754.16 at DigiKey's
@@ -909,22 +931,51 @@ wl-sync's own documents, whose rev B fiber design at `breakout-rev-b` `0006765` 
    disarm**; it fires only if the hold itself fails (a dark witness with `armed=1`) or the status
    line is lost. That is why B is the **cross-check** on A (§6), not a second detector of the same
    jam.
-8. **New, Step 9p: telling a stall from `PRIME` and the other disarms.** What the status line can
-   say today, exactly: a stall reads **`armed=0 why=gate`**, from the first line after the stall
-   (within 149.5 ms) until the re-arm after `PRIME`. **`PRIME`, `PURGE` and the index park read the
-   same,** and so does a stall latched at power-up. The firmware cannot read the stall directly:
-   the supervisor's one input on the gate is `ARM_GATE_TAP`, the gate's output, and it has no pin on
-   `STALL`. It could infer it from `STEP_TAP` (the first option below, "firmware alone"), which is a contract change. The witness cannot either: dark. What it would cost:
-   - **firmware alone, an inference:** a closed gate with no `STEP_TAP` edge for more than a few
-     step periods is a stall, since `PRIME`, `PURGE` and the park all step through the bypass at
-     675 Hz. No hardware; a new reason on the status line, which changes `WHY_NAMES` (held byte
-     for byte by the policy vectors), so a policy-generation bump, and a change to the status-line
-     contract (`docs/wl-xcon-interface-note.md` §6) for all three peers. Not built;
-   - **a read-back:** `STALL_N` into a free MCU input through one more one-way buffer (`U50`'s third
-     unit is reserved for the QUIET tap) and 1 kΩ: one part, one MCU pin, the same firmware and
-     contract change. Not built, and no MCU pin added.
-   Until either, a host that wants the difference reads it from what the operator did: a `PRIME`
-   or `PURGE` is a button somebody pressed.
+8. **New, Step 9p: telling a stall from `PRIME` and the other disarms. Decided 2026-12-19 (the
+   owner, "Firmware inference (i)"): a `stall` reason, inferred by the firmware. Planned, not
+   built; no hardware change; a status-line contract change for all three peers.**
+   *Until the firmware has it* (and in every build before it), a stall reads **`armed=0 why=gate`**,
+   from the first line after the stall (within 149.5 ms) until the re-arm after `PRIME`, the same
+   as `PRIME`, `PURGE`, the index park and a stall latched at power-up. The firmware cannot read the
+   stall directly: its one input on the gate is `ARM_GATE_TAP`, the gate's output, and it has no pin
+   on `STALL` (the rejected option (ii) was a `STALL_N` read-back: one buffer unit, one MCU pin).
+   - **The rule.** On a tick on which the gate tap reads closed, the firmware names **`stall` in
+     place of `gate`** when `STEP_TAP` (TIM3's count of `STEP`'s rising edges) has not changed for
+     the last **10 ms** and the gate has been closed for all of those 10 ms; otherwise it names
+     `gate`. The two are never named for the same tick. 10 ms is 6.75 periods of the 675 Hz step
+     clock, against the supervisor's HSI16 error of under 2 %.
+   - **Why it separates them.** The gate closes for `PRIME`, `PURGE`, the park, POR or a latched
+     stall (`ARM_GATE_X = RUN_PERMIT · PARK_N · STALL_N`). For the first three, `PRIME_BYPASS_STEP =
+     STEP_CLK · (PRIME_OR_PURGE OR PARK)` puts a `STEP` edge out every 1.48 ms, whatever else the
+     board is doing, so `STEP_TAP` is never silent for 10 ms. With a latched stall and no button,
+     `ARM` is LOW (no `GATED_STEP`), `STALL` holds `PARK` clear (no bypass), and nothing steps.
+   - **A stall that reads `gate`.** Only (a) for its first 10 ms, plus up to one tick, after the
+     gate closes; since `why` lists every reason since the last line (wl-xcon note §5), a line that
+     goes out in that window names `gate`, and the next names `stall` (or `gate,stall` if both fell
+     in its interval); and (b) while `PRIME` or `PURGE` is held, which is no longer a latched stall
+     in any case: `RUN_PERMIT` holds the latch reset while a button is held. A spurious edge on
+     `STEP_TAP` restarts the 10 ms; to hold a real stall at `gate` it would have to recur within
+     every 10 ms, and the tap is a one-way buffered line with nothing on it but `STEP`.
+   - **Something else that reads `stall`.** Only (a) the sequencer's POR, whose `RUN_PERMIT` closes
+     the gate with no bypass: while POR is asserted (about 27–58 ms at power-up, §4) with the MCU
+     already running, a power-up can read `stall` for that long; and (b) a fault that silences
+     `STEP` or its tap (the step clock, the bypass gating, the tap buffer, PD2 or TIM3): then every
+     closure reads `stall` after 10 ms, and a held `PRIME` still reads `stall`, which is how such a
+     fault shows itself. A `PRIME` or `PURGE` press, and the index park, never read `stall` on a
+     working board.
+   - **What it changes.** A new reason, `stall`, in `WHY_NAMES` and its bit (next free, 64) in
+     `supervisor.py` first, then mirrored in `firmware/core` (`wlj_arm.c`'s reasons); `WHY_NAMES` is
+     held byte for byte by the policy vectors, so **the policy generation goes from 1 to 2**, with
+     its `policy_generations.json` entry. The arming policy itself does not change: the gate already
+     withholds ARM, and `stall` only names why. The status-line contract changes for all three
+     peers (`docs/wl-xcon-interface-note.md` §6, §8, §10). The reference parser refuses a reason it
+     does not know, so a host on generation 1's parser would treat every `stall` line as lost and,
+     after 2500 ms, the box as "unplugged or dead": safe, but wrong. **The peers update their parser
+     before a generation-2 firmware is fitted.** The longest `why` grows by up to six bytes
+     (`gate,stall` on one line), so `LONGEST_LINE_LEN` and the line's 53.4 ms send time (ruling
+     F-R24) are re-derived in that firmware change.
+   Until the firmware has it, a host that wants the difference reads it from what the operator did:
+   a `PRIME` or `PURGE` is a button somebody pressed.
 9. **New, Step 9p: cap your witness receiver whenever its fiber is out** (and the status
    receiver), opaque, metal or black, never clear (§2.2). Uncapped, room light can read "armed,
    idle" and the sync box would forward requests to a box that cannot take them.

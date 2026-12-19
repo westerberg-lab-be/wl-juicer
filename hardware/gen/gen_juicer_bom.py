@@ -428,18 +428,18 @@ NOT_ON_SCHEMATIC = [
     # and the line with it: the owner keeps Broadcom's 8.0 (design-review BL-44, closed).
     # Step 9p Part B: the seating fixture, tooling for PCBWay's assembly, not part of the box.
     (1, "Seating fixture SF1: base 6.0 and wall 2.5, 5052 aluminium, to fixture.dxf / fixture.step",
-     "Tooling (PCBWay, at assembly)", "PCBWay (CNC), or any CNC mill holding +-0.05 mm", "SF1",
+     "Tooling (PCBWay, at assembly)", "PCBWay (CNC machining service)", "SF1",
      "PCBWay quote", "fixture.step",
      "Holds the three ports' faces on one plane while PCBWay solders them (design-review BL-43; "
-     "floorplan.md Sec.2.2). Made by PCBWay from the drawing on the same order and returned with the "
-     "boards, or cut by the lab and shipped to them (the owner's choice). The base's END FACE and its "
+     "floorplan.md Sec.2.2). ROUTE (the owner, 2026-12-19, \"PCBWay machines it\"): PCBWay's CNC service "
+     "makes it from fixture.step on the same order as the boards, uses it to seat the ports, and returns "
+     "it with the boards. The base's END FACE and its "
      "six holes, and the wall's three keyed cut-outs, are MILLED (CNC) to +-0.05 mm; a laser cutter's "
      "+-0.1 does not hold the stack (review 1, M-9). BOUGHT ITEMS, per fixture: 6 Keystone 24431 "
      "standoffs (6 mm, M3 F-F); 6 M3 x 8 and 2 M3 x 6 countersunk (DIN 965, A2); 2 M3 x 4 pan head "
      "(ISO 7045, A2) and 2 M3 washers (ISO 7089); 3 C&K 472706201 nuts (DigiKey CKN1828-ND), beyond the "
-     "box's own three. WHO SHIPS THEM: if PCBWay makes SF1, PCBWay buys them by these part numbers with "
-     "it; if the lab cuts it, the lab buys them and ships them fitted to it. "
-     "UNPRICED: PCBWay quotes CNC by hand"),
+     "box's own three, bought by PCBWay by these part numbers with the fixture. "
+     "UNPRICED until PCBWay quotes the CNC by hand; the owner sees that quote before the order is paid"),
     (3, "Fiber cable, ST to ST, 50/125 um multimode (OM2, OM3 or OM4), simplex or one duplex + one "
      "simplex", "Harness", "not chosen", "no MPN yet", "to the site's run", "no part number yet",
      "one per link, juicer to the kiosk or wl-sync; length and route are the site's "
@@ -580,6 +580,13 @@ THE THREE FIBER-OPTIC PORTS U204 (HFBR-2412TZ), U206 and U207 (HFBR-1414TZ), thr
 They must be soldered on our seating fixture SF1 (drawing fixture.dxf, model fixture.step), so that
 their front faces lie on one plane. Do not solder them any other way.
 
+THE FIXTURE SF1 IS PART OF THIS ORDER: please machine it with your CNC service from fixture.step
+(5052 aluminium; base 6.0 mm, wall 2.5 mm). The base's end face, its six holes and the wall's three
+keyed cut-outs are milled to +-0.05 mm. Please buy its fittings by these part numbers: 6 Keystone
+24431 standoffs (6 mm, M3 F-F); 6 M3 x 8 and 2 M3 x 6 countersunk screws (DIN 965, A2); 2 M3 x 4
+pan-head screws (ISO 7045, A2) and 2 M3 washers (ISO 7089); 3 C&K 472706201 nuts. Please quote the
+fixture separately; we approve that quote before payment. Return the fixture with the boards.
+
 1. Fit and solder every other part first, the ports last.
 2. Fixture: screw the six 6 mm standoffs to the base with the M3 x 8 countersunk screws from below,
    and the wall to the base's end face with the two M3 x 6 countersunk screws (the wall's lower edge
@@ -588,7 +595,7 @@ their front faces lie on one plane. Do not solder them any other way.
    marked H3 and H5 only, into the two DATUM standoffs, loose. No screw at H1, H2, H4, H6.
 4. Put the three ports into their holes, Broadcom's protective plugs IN, each thread through its
    keyed hole in the wall (U204, U206, U207 as marked on the drawing). Do not solder yet.
-5. Put a C&K 472706201 nut (three come with the fixture) on each thread from outside the wall,
+5. Put a C&K 472706201 nut (the fixture's three) on each thread from outside the wall,
    FINGER-TIGHT only.
 6. Push the board towards the wall BY HAND until the H3 and H5 screws bear on the back ends of their
    slots, and hold it there while you snug both screws. The board is now located by the screws.

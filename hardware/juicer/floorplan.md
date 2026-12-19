@@ -355,10 +355,11 @@ port's axis is within ± (0.1375 + 0.05) of the pattern and each box cut-out wit
 the worst corners the spread can exceed the thread's 0.14 a side; that is now budgeted, not closed (M11 marks
 the box's holes from the board, which removes the box's term).
 
-**How it reaches PCBWay**: made by PCBWay's CNC service from `fixture.step` on the same order and used at
-assembly, or cut by the lab and shipped with the order (the owner's choice; unpriced: PCBWay quotes CNC by hand).
-Its bought items (six standoffs, eight countersunk screws, two pan heads and washers, three C&K nuts) are on the BOM's
-tooling line: PCBWay buys them by part number if it makes SF1; the lab ships them fitted if it cuts it.
+**How it reaches PCBWay** (the owner, 2026-12-19: "PCBWay machines it"): PCBWay's CNC service makes it from
+`fixture.step` on the same order as the boards, uses it at assembly and returns it with the boards. It is unpriced
+until PCBWay quotes the CNC by hand, and the owner sees that quote before the order is paid. Its bought items (six
+standoffs, eight countersunk screws, two pan heads and washers, three C&K nuts) are on the BOM's tooling line, and
+PCBWay buys them by part number with the fixture.
 The procedure is `hardware/juicer/pcbway-assembly-remarks.txt`, and the two port lines of the PCBWay upload carry
 it (`PCBWAY_ASSEMBLY` in `gen_juicer_bom.py`).
 
