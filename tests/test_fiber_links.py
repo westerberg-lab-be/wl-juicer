@@ -977,7 +977,7 @@ def test_no_document_still_says_time_pacing_is_enough():
     assert "**That is not enough on its own.**" in welfare
 
 
-def test_the_welfare_reviews_signature_is_untouched_and_step_9r_is_pending():
+def test_the_welfare_reviews_signature_and_both_re_confirmations_stand():
     """From the signature block to the end of the list he re-confirmed: byte for byte as at d0b9144."""
     raw = WELFARE.read_text(encoding="utf-8")
     signed = raw[raw.index("**Signed by the PI (Jake Westerberg)"):
@@ -987,7 +987,11 @@ def test_the_welfare_reviews_signature_is_untouched_and_step_9r_is_pending():
     text = _flat(WELFARE)
     assert '**Signed by the PI (Jake Westerberg), 2026-12-19: "Sign as written".**' in text
     assert '**Re-confirmed by the PI (Jake Westerberg), 2026-12-19: "Confirm".**' in text
-    assert "Step 9r (2026-12-23): re-confirmation PENDING" in text
+    assert '**Re-confirmed by the PI (Jake Westerberg), 2026-12-23: "Confirm".**' in text
+    # the 16 items, byte for byte as he re-confirmed them at 02098ba
+    items = raw[raw.index("1. **Pacing by time is not enough on its own on the chair rig.**"):].strip()
+    assert hashlib.sha256(items.encode()).hexdigest() == (
+        "123f04b4d3e60aeafa5779e64220e9c4b68420fec18bdeb84e6b9a143167a2c9")
 
 
 # ------------------- the Step 9r rules held as sentences (review 1, finding 6): each one below was
@@ -1136,7 +1140,7 @@ def test_the_welfare_reviews_step_9r_rows():
     _has(_row("Room light or sunlight"), "one of two new ways")
 
 
-def test_the_welfare_reviews_step_9r_rules_and_pending_list():
+def test_the_welfare_reviews_step_9r_rules_and_list():
     rig = _between(WELFARE, "## How the chair rig is paced", "## A jam or a dead encoder")
     _has(rig, "when the status line has said nothing valid for 2.5 s;", "when the sync box's own report stops",
          "**\"Armed\" does not end every pause.**", "**rewards stay paused until staff have checked and say so;**",
@@ -1146,15 +1150,15 @@ def test_the_welfare_reviews_step_9r_rules_and_pending_list():
     unsure = _between(WELFARE, "**On the chair rig,** the \"not armed\" message", "So an uncertain reward can")
     _has(unsure, "is uncertain.**", "recorded as not given only if it cannot have started")
     raw = _flat(WELFARE)
-    pending = raw[raw.index("### Changes since that re-confirmation, Step 9r (2026-12-23): re-confirmation "
-                            "PENDING"):]
-    _has(pending, "**The PI has not yet confirmed this list.**", "before the next `PRIME`",
+    pending = raw[raw.index("### Changes since that re-confirmation, Step 9r: re-confirmed by the PI, "
+                            "2026-12-23"):]
+    _has(pending, "on the text at `02098ba`", "before the next `PRIME`",
          "The 10 s is not measured", "Decided, not built:", "lockout is decided, not built",
          "**It will still give its doses when the task computer has paused rewards but the juicer is armed;**",
          "**one press will give 4 doses as shipped, 1 to 8 by a dial:**", "12. **What ends a pause.**",
          "13. **A dropped request counts as uncertain,**", "14. **There are now two new ways",
          "15. **Both peer teams have changed their pull-up resistors**", "Up to about 8 one-turn rewards")
-    _has(raw, "The PI has not re-confirmed those changes: that is pending.**")
+    assert "PENDING" not in raw and "that is pending" not in raw
 
 
 def test_the_safety_phrases_of_review_2():
@@ -1188,9 +1192,11 @@ def test_the_latch_and_the_count_after_the_peers_re_checks():
     """Step 9r fix round 3. NOT COMPLETE: key phrases of the peers' corrections at ae89d43 only."""
     draft, welfare = _flat(DRAFT), _flat(WELFARE)
     _has(draft, "wl-xcon latches the pause and holds the staff acknowledgement,**",
-         "its request to wl-sync, not yet answered:**", "Equal totals do not prove that no dose was lost or added",
+         "**wl-sync accepted the same day:**", "Equal totals do not prove that no dose was lost or added",
          "**a button pulse wholly inside a command does not show at all.**", "blocked **by the button**",
-         "**What it misses:**", '"Yes, keep it working"', "No peer has agreed the whole of this revision",
-         "**wl-sync: agrees at `ae89d43` except two items**")
+         "**What it misses:**", '"Yes, keep it working"', "**AGREED ON PAPER, 2026-12-23, by each peer for the parts that bind it.**",
+         "**wl-sync: agreed at `02098ba`,**", "**wl-xcon: agreed at `02098ba`,**",
+         "**wl-touchtrain: agreed at `ae89d43`,**", "Nothing here has been measured",
+         "**A later change to a peer's part goes back to that peer.**")
     assert welfare.count('"Yes, keep it working"') == 3
     assert welfare.lower().count("matching counts do not prove that nothing went wrong") == 2

@@ -1,10 +1,10 @@
 # wl-juicer → wl-sync interface note
 
-> **DRAFT. wl-sync reviewed this note and the fiber draft at `d0b9144` on 2026-12-23, against its netlist
-> at `921608c`.** Step 9r applies its findings. **At `ae89d43` it agrees except two items** (the same day): whose
-> clock the draft's §9 bounds use, and who latches a pause. Fix round 3 applies them; wl-sync has not yet
-> confirmed. The
-> owner's welfare review was signed on 2026-12-19; Step 9r's changes to it await his re-confirmation.
+> **AGREED ON PAPER by wl-sync at `02098ba`, 2026-12-23,** this note and the fiber draft, in the parts that bind it,
+> against its netlist `921608c`. Nothing is measured, its software is not written, and its button gate, dial and
+> lockout are still being designed. A later change to these parts goes back to wl-sync. (It first reviewed both
+> at `d0b9144`; Step 9r applies its findings.) The owner's welfare review was signed on 2026-12-19, and Step
+> 9r's changes to it were re-confirmed on 2026-12-23.
 >
 > **What changed.**
 > - On 2026-12-14 the owner decided that every link between `wl-juicer` and the rest of the rig is

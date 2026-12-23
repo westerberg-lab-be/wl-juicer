@@ -1,17 +1,21 @@
 # wl-juicer fiber interface: the contract both ends must fit
 
-> **DRAFT. No peer has agreed the whole of this revision.** All three peers reviewed it at `d0b9144` on
-> 2026-12-23, and Step 9r corrects it from their findings. All three re-checked it at `ae89d43` (the same day):
-> - **wl-xcon: agreed at `ae89d43`,** for its interface note and this draft's §6, §9 and §12 "For wl-xcon",
->   read as text. It did not re-check the other sections or the figures.
+> **AGREED ON PAPER, 2026-12-23, by each peer for the parts that bind it.** Nothing here has been measured, and
+> no board is built. **A later change to a peer's part goes back to that peer.** (The file keeps its name.)
+> - **wl-xcon: agreed at `02098ba`,** for its interface note and this draft's §6, §9 and §12 "For wl-xcon",
+>   read as text (as a diff from `ae89d43`, which it had agreed). It did not re-check the other sections or
+>   the figures.
+> - **wl-sync: agreed at `02098ba`,** this draft and `docs/wl-sync-interface-note.md`, in the parts that bind
+>   it, against its netlist `921608c`. Its software is not written, and its button gate, dose dial and lockout are
+>   still being designed: it will say if the design cannot meet what is written here. It did not check the
+>   box's firmware timing, the welfare review or the kiosk's parts. **Still to come from it:** the button
+>   timers' limits, how often it reports, how long a gap is a loss, and the message format.
 > - **wl-touchtrain: agreed at `ae89d43`,** for the parts that concern it: §2.1, §2.2, §3.1, §7's swapped
 >   cords, §9, §10 items 4–6, §11's receiver, its §12 entries, and the kiosk and write-off parts of §6,
->   against its main `1980829`, on paper only. It did not review the new chair-rig text (§6; §9 rule 4's rig
->   part), §0 or §8.
-> - **wl-sync: agrees at `ae89d43` except two items** (whose clock §9's bounds use; who latches a pause). Fix
->   round 3 applies those two and four smaller corrections; wl-sync has not yet confirmed them.
+>   against its main `1980829`. It did not review the chair-rig text (§6; §9 rule 4's rig part), §0 or §8. Its
+>   parts have not changed in substance since.
 >
-> Fix round 3 changed §6, §9 (the rig's part of rule 4) and §12 after these re-checks. The first reviews:
+> The first reviews, at `d0b9144`, which Step 9r answers:
 >
 > | Peer | Reviewed at `d0b9144`, read against | Result |
 > |---|---|---|
@@ -21,8 +25,8 @@
 >
 > The owner's welfare review
 > (`docs/fiber-welfare-review.md`) **was signed by the PI on 2026-12-19** ("Sign as written", on the text at
-> `9e935a2`); **Step 9p's changes to it were re-confirmed by him the same day** ("Confirm"). **Step 9r changes it again, and his re-confirmation of those changes is
-> pending.** This document
+> `9e935a2`); **Step 9p's changes to it were re-confirmed by him the same day** ("Confirm"). **Step 9r's changes to it were re-confirmed by him on
+> 2026-12-23** ("Confirm", on the text at `02098ba`). This document
 > is the only place wl-juicer tells its peers about the fiber change (Step 9o Part A).
 >
 > **Changelog**
@@ -707,8 +711,8 @@ at 675 Hz.
   restarts its comparison. wl-xcon latches the pause and holds the staff acknowledgement,** for a commanded
   dose without a dark, a difference in the counts and a rise in `ovf`. It keeps the latch across its own
   restart, and needs no acknowledgement sent back. wl-xcon agreed its half on 2026-12-23, on one condition,
-  which is **its request to wl-sync, not yet answered:** every report carries the latest event number, and a
-  restart of the sync box is visible (a boot id, or the numbering's own start). wl-xcon treats a gap in the
+  which **wl-sync accepted the same day:** every report carries the latest event number, and an id that changes
+  when the sync box's recorder restarts. wl-xcon treats a gap in the
   numbers, or a restart, as a cause that staff acknowledge.
 
   **How late the pause is.** `armed=0` has finished arriving at the sync box's CM5 within 149.5 ms. The
@@ -1151,7 +1155,8 @@ Either way the rules below hold at the receiver. A host that stamps each line on
   - the sync box's power dip: a hardware lockout, as wl-sync relayed it. Decided, not built. It
     replaces his earlier answer of the same day, "Accept and record it"; until it is built, one
     possible extra dose per dip stands as the limit;
-- **open: re-confirm Step 9r's changes to `docs/fiber-welfare-review.md`** (its last list);
+- **Step 9r's changes to `docs/fiber-welfare-review.md`: re-confirmed** (2026-12-23, "Confirm", on the text at
+  `02098ba`; its last list);
 - **uncertain doses: decided** (the owner, 2026-12-19, "Show apart, err to safety"; §9);
 - **the `PURGE` residual** (Step 9p fix round 1, §6): **decided 2026-12-19, "Shorten the watchdog":
   RL 66, built in `firmware/platform/g030/iwdg.c` (ruling R-L104); the residual is closed in
@@ -1217,9 +1222,8 @@ controller's rulings, not the owner's.
 **For wl-sync.** **All six accepted** (as relayed by the controller, 2026-12-16), and read in wl-sync's own
 netlist and `hardware/datasheet-params.toml` at `921608c` on `origin/breakout-rev-b` (2026-12-23; not
 merged to its `main`, not built). Goal 6 of its fiber design document says 15 kΩ at that commit; wl-sync has
-corrected it to 2.2 kΩ at `dc1e7c3` (2026-12-23, local, not pushed). **wl-sync agrees
-this draft at `ae89d43` except two items** (the banner), which fix round 3 applies; its confirmation is
-pending.
+corrected it to 2.2 kΩ at `dc1e7c3` (2026-12-23, local, not pushed). **wl-sync agreed
+this draft at `02098ba`,** in the parts that bind it (the banner).
 
 1. **The pull-up on `RWD_WIT`.** 15 kΩ to +3V3 fails §2.2. **Accepted: 2.2 kΩ to +3V3** (`R265`, 1 %; at
    most 3.83 kΩ with its own leakage, §2.2).
@@ -1266,9 +1270,9 @@ pending.
      not written).
    - **Give each report a cause wl-xcon can tell apart,** because each ends differently (§6's table).
      **Report each as a numbered event and restart your comparison; wl-xcon latches the pause and holds the
-     acknowledgement** (wl-xcon agreed its half, 2026-12-23). **wl-xcon's request to you, not yet answered:**
-     put the latest event number in every report, and make a restart of the sync box visible (a boot id, or
-     the numbering's own start).
+     acknowledgement** (wl-xcon agreed its half, 2026-12-23). **You accepted
+     wl-xcon's condition** (2026-12-23): the latest event number in every report, and an id that changes when
+     your recorder restarts.
    - **Agree with wl-xcon how often you report and how long a gap is a loss.** wl-xcon pauses when your
      report stops. These and the message format come with your software design.
 8. **New, Step 9p: telling a stall from `PRIME` and the other disarms. Decided 2026-12-19 (the

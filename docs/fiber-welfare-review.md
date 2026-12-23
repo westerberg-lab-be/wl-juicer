@@ -4,8 +4,9 @@
 > changes since then are marked in place and listed under the signature, and the PI re-confirmed them
 > the same day ("Confirm").** Two sentences recorded after that re-confirmation, both his own answers,
 > are marked *[recorded after re-confirmation]*.
-> *[added after signing, Step 9r]* **Step 9r (2026-12-23) changes this review again, from the three peer teams' reviews. The PI has
-> not re-confirmed those changes: that is pending.** They are marked in place and listed at the end.
+> *[added after signing, Step 9r]* **Step 9r (2026-12-23) changes this review again, from the three peer teams' reviews, and
+> the PI re-confirmed those changes the same day ("Confirm"), on the text at `02098ba`.** They are marked in
+> place and listed at the end.
 > *(Until signing: "For the owner to read and sign. It is not signed.")* Written 2026-12-14, after the owner's
 > decisions of the same day. The technical contract is `docs/fiber-interface-draft.md`, and the
 > arithmetic is `hardware/gen/fiber_links.py`. Revised the same day after review 1 (fix round 1):
@@ -313,7 +314,7 @@ which would undo the insulated mount. They are listed in `docs/fiber-interface-d
    with a warning"); the sync box's button ("Block it when not armed"; doses a press, "programmable, four
    doses as base") and its power dips (a hardware lockout), both decided, not built. The button's block
    follows the juicer's light, not the task computer's pause; the owner decided to keep it working during a
-   pause ("Yes, keep it working"). **To re-confirm:** the Step 9r list at the end.
+   pause ("Yes, keep it working"). **Re-confirmed** ("Confirm", 2026-12-23): the Step 9r list at the end.
 
 **Signed by the PI (Jake Westerberg), 2026-12-19: "Sign as written".** Given in wl-xcon's dialog on the
 text at `9e935a2`, and confirmed for recording in wl-juicer's dialog the same day. *(Recorded from the
@@ -354,11 +355,15 @@ Step 9p (2026-12-19) changed the review after the text he signed. Each change is
     at the press every time and one `PRIME` re-arms, in place of "usually" and "a second `PRIME`"; and
     the one remaining double-fault case (a computer freeze over a `PURGE`) is stated.
 
-### Changes since that re-confirmation, Step 9r (2026-12-23): re-confirmation PENDING
+### Changes since that re-confirmation, Step 9r: re-confirmed by the PI, 2026-12-23
 
-**The PI has not yet confirmed this list.** The three peer teams reviewed the documents on 2026-12-23, and their
+**Re-confirmed by the PI (Jake Westerberg), 2026-12-23: "Confirm".** Given in the controller's dialog on the
+text at `02098ba`. The dialog summarised the changes and pointed to the full list below (items 1–16).
+*(Recorded from the controller's relay; the confirmed text is `git show 02098ba:docs/fiber-welfare-review.md`.)*
+
+The three peer teams reviewed the documents on 2026-12-23, and their
 findings changed the review. Each change is marked in place (*[changed after signing, Step 9r]* or *[added
-after signing, Step 9r]*). The text as he re-confirmed it is at `d0b9144`.
+after signing, Step 9r]*). The text as he had re-confirmed it before is at `d0b9144`.
 
 1. **Pacing by time is not enough on its own on the chair rig.** This corrects item 4 of the list above, which
    said it was. The task computer also warns and pauses when the status line is silent for 2.5 s or the

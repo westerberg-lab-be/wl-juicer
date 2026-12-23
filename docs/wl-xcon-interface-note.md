@@ -1,10 +1,10 @@
 # wl-juicer → wl-xcon interface note: the status link
 
-> **DRAFT. wl-xcon reviewed this note and the fiber draft at `d0b9144` on 2026-12-23** (5 important, 1 medium,
-> 3 minor findings). Step 9r applies them. **wl-xcon agreed at `ae89d43`** (2026-12-23) this note and the draft's
-> §6, §9 and §12 "For wl-xcon", read as text; it did not re-check other sections or the figures. Step 9r fix
-> round 3 changed the `ovf` entry in §3 after that. The owner's welfare review was signed on
-> 2026-12-19; Step 9r's changes to it await his re-confirmation. The
+> **AGREED ON PAPER by wl-xcon at `02098ba`, 2026-12-23:** this note and the fiber draft's §6, §9 and §12 "For
+> wl-xcon", read as text; it did not re-check the draft's other sections or the figures. Nothing is measured. A
+> later change to these parts goes back to wl-xcon. (It first reviewed both at `d0b9144`; Step 9r applies its
+> findings.) The owner's welfare review was signed on 2026-12-19, and Step 9r's changes to it were re-confirmed
+> on 2026-12-23. The
 > owner decided on 2026-12-14 that every link leaves the box on fiber. This note's physical layer
 > (§1) and cable (§2) are rewritten for it. The line's format (§3) is unchanged; Step 9r adds what a host
 > must do with it (§3, §4, §9). The contract
