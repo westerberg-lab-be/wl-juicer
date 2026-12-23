@@ -917,7 +917,7 @@ relayed to the implementer verbatim. Source: the controller's relay.
     edge since the gate's closure began and the closure is at least 10 ms old, so a `PURGE` whose own park
     latches the stall stays `gate`; the first form (silent for the last 10 ms only) would have named it
     `stall`. **A status-line contract change, planned** for the firmware with a policy-generation
-    bump (1 → 2); not built. The rule and its failure modes are the fiber draft's §12 item 8, and the
+    bump (1 → 2; 2 → 3 since Step 9t took 2); not built. The rule and its failure modes are the fiber draft's §12 item 8, and the
     contract is `docs/wl-xcon-interface-note.md` §6.
 
 **Dated, for the record: "Accept and push" (2026-12-19)** is answer 4 of the first set above: the €669.79 of
