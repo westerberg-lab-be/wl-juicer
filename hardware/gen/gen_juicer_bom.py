@@ -404,10 +404,10 @@ NOT_ON_SCHEMATIC = [
     (3, "Hex nut, 3/8-32 UNEF-2B, 2.29 mm thick, for the threaded ST ports", "Mechanical", "C&K",
      "472706201", DK, "CKN1828-ND",
      "U204, U206, U207 through the wall, NO WASHER (ruling R-L96). Broadcom AV02-3593EN p.2: wall + "
-     "nut + washer <= 5.1 mm, so this 2.29 mm nut fits a wall <= 2.81 mm (M4's pass). Tighten to "
+     "nut + washer <= 5.1 mm, so this 2.29 mm nut fits a wall <= 2.81 mm (the box drawing: 2.80 at most). Tighten to "
      "<= 0.8 N.m and mark a torque stripe across nut and wall, inspected at every maintenance (spec §12). "
      "No thread retainer and no adhesive near the optics (ruling R-L97): LOCTITE 425 exists, and is not "
-     "used here. If M4 measures > 2.81 mm, buy Broadcom's HFBR-4411Z kit instead "
+     "used here. A wall > 2.81 mm would take Broadcom's HFBR-4411Z kit instead "
      "(Farnell 2401094, EUR 104.66). EUR 0.75 each, 2195 in stock (DigiKey BE, 2026-12-16). Fitted "
      "by the lab at final assembly"),
     (1, "Dust cap for the REWARD port (U204), opaque metal, with lanyard", "Mechanical", "L-com",
@@ -475,8 +475,8 @@ NOT_ON_SCHEMATIC = [
     # plate and bracket drawn by gen_juicer_plate.py (hardware/juicer/plate.dxf, plate.step).
     (1, "Chassis plate, aluminium 2 mm, bare or chromate Class 3 (conductive), cut to drawing",
      "Mechanical", "to drawing", "plate.dxf (PLATE)", "sheet-metal shop", "cut to drawing, unpriced [A]",
-     "hardware/juicer/plate.dxf, layers PLATE*; on the box's ten floor posts, screwed to seven. Provisional "
-     "with the box: gen_juicer_pcb.py --apply-box redraws it. Not anodised, not painted: it bonds the pump "
+     "hardware/juicer/plate.dxf, layers PLATE*; on the box's ten floor posts, screwed to seven through "
+     "4.8 mm holes, which take the box drawing's +-0.3. Not anodised, not painted: it bonds the pump "
      "and the standoffs to the box"),
     (1, "Pump bracket, aluminium 2 mm, same finish, cut and bent to drawing", "Mechanical", "to drawing",
      "plate.dxf (BRACKET)", "sheet-metal shop", "cut and bent to drawing, unpriced [A]",

@@ -249,7 +249,7 @@ PLATE_THRU
 30
 0
 40
-2
+2.4
 0
 CIRCLE
 8
@@ -261,7 +261,7 @@ PLATE_THRU
 30
 0
 40
-2
+2.4
 0
 CIRCLE
 8
@@ -273,7 +273,7 @@ PLATE_THRU
 30
 0
 40
-2
+2.4
 0
 CIRCLE
 8
@@ -285,7 +285,7 @@ PLATE_THRU
 30
 0
 40
-2
+2.4
 0
 CIRCLE
 8
@@ -297,7 +297,7 @@ PLATE_THRU
 30
 0
 40
-2
+2.4
 0
 CIRCLE
 8
@@ -309,7 +309,7 @@ PLATE_THRU
 30
 0
 40
-2
+2.4
 0
 CIRCLE
 8
@@ -321,7 +321,7 @@ PLATE_THRU
 30
 0
 40
-2
+2.4
 0
 CIRCLE
 8
@@ -1803,7 +1803,7 @@ NOTES
 40
 2.5
 1
-PROVISIONAL: every post, wall and standoff figure is from hardware/juicer/enclosure.json (sha256 6b023e8efbc48b0f); regenerate after the box is measured (gen_juicer_pcb.py --apply-box).
+Every post, wall and standoff figure is from hardware/juicer/enclosure.json (Gainta drawing HQ011, +-0.3) (sha256 6b023e8efbc48b0f); the post holes take that tolerance.
 0
 TEXT
 8
@@ -1845,7 +1845,7 @@ NOTES
 40
 2.5
 1
-PLATE_THRU 4: M3.5 x 8 pan head, thread-forming (for metal; DIN 7500 form) into the post's 3.2 x 8 hole, 7 places.
+PLATE_THRU 4.8: M3.5 x 8 pan head, thread-forming (for metal; DIN 7500 form) into the post's 3.2 x 8 hole, 7 places.
 0
 TEXT
 8

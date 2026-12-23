@@ -609,7 +609,7 @@ Readings: `part-selection.md` §19.
 |---|---|---|---|---|
 | U206, U207 | Broadcom **HFBR-1414TZ** | DigiKey 516-2039-ND | Active, 3223, 18 wk, **€29.32** at 1, €23.00 at 15 | Farnell 1247627, €25.39 at 1, €22.59 at 5 |
 | U204 | Broadcom **HFBR-2412TZ** | DigiKey 516-2055-ND | Active, 2120, 18 wk, **€28.67** at 1 | Farnell 1247650, €24.52 at 1, €21.14 at 5 |
-| ~~ST nuts and washers~~ | ~~Broadcom HFBR-4411Z (100 of each)~~ (only if M4 > 2.81 mm) | DigiKey 516-2202-ND | Active, 105, 18 wk, €126.62 | Farnell 2401094, 6 in stock, €104.66 |
+| ~~ST nuts and washers~~ | ~~Broadcom HFBR-4411Z (100 of each)~~ (only for a wall > 2.81 mm; the drawing's thickest is 2.80) | DigiKey 516-2202-ND | Active, 105, 18 wk, €126.62 | Farnell 2401094, 6 in stock, €104.66 |
 | ST nuts × 3 (ruling R-L96) | C&K **472706201**, 3/8-32 UNEF-2B, 2.29 mm | DigiKey CKN1828-ND | 2195 in stock, **€0.75** (2026-12-16) | Farnell 3263157, €0.718, none in stock |
 | Q201, Q202 | AOS **AO3400A** | DigiKey 785-1000-1-ND | Active, 38 042, 16 wk, €0.48 | not asked |
 | R213, R215 | YAGEO **RC2512FK-0743RL** | DigiKey 13-RC2512FK-0743RLCT-ND | Active, 4000, 24 wk, €0.32 | not asked |
@@ -637,10 +637,10 @@ Readings: `part-selection.md` §19.
 - **The HFBR-4411Z is a pack of 100.** One build uses three nuts and washers. **Fix round 1
   (review M-4, ruling R-L94):** no single 3/8-32 UNEF-2B nut ≤ 1.65 mm thick was found in a
   published drawing; the reviewer's C&K 472706201 is 2.29 mm (part-selection §19.1). The kit stays,
-  bought from **Farnell 2401094 at €104.66** (the BOM's source now) **until M4 measures the wall**
-  (ruling R-L95). **Superseded by ruling R-L96 (2026-12-16):** Broadcom AV02-3593EN allows wall +
+  bought from **Farnell 2401094 at €104.66** (the BOM's source then; ruling R-L95). **Superseded by ruling R-L96 (2026-12-16):** Broadcom AV02-3593EN allows wall +
   nut + washer ≤ 5.1 mm, so three C&K 472706201 (no washer, ≤ 0.8 N·m, torque stripe) fit any
-  wall ≤ 2.81 mm. The kit is bought only if M4 measures above that; no spot-face.
+  wall ≤ 2.81 mm. The kit is bought only for a wall above that; the box drawing's
+  thickest is 2.80 (Step 9q), so none is planned.
 - **The HFBR parts' assembly notes** (AV02-0176EN p.6, review M-8): keep the protective plug on while
   soldering; no acetone, MEK or halogenated cleaners. *(Until Step 9o Part B's fix round 1, m-1, they were in
   the lab's BOM only, not on the PCBWay lines this said; they are now in the PCBWay upload's Description of
@@ -683,7 +683,8 @@ what one build buys (a pack where sold by the pack). Readings: `part-selection.m
   (its four Ø4.5 × 8 holes are in the internal M5 corner posts, Gainta HQ011), so four Ø4.5 holes are drilled through
   the floor where the booth's shelf wants them, clear of the plate's posts and the pump.
 - **No shims are bought.** A port that stands off the wall takes a ≤ 0.30 mm shim only at a wall ≤ 2.50 mm
-  (floorplan.md §2.2); whether shims are needed waits on the owner's seating choice (BL-43) and M4, M7 and M11.
+  (floorplan.md §2.5 step 3); on a thicker one the inner wall is faced instead. SF1 (BL-43) holds the faces
+  within 0.15 by its own stack, so none is planned (Step 9q: no box measurement is waited for).
 - ~~**M12's scrap test hole** (fix round 1, I-1; design-review BL-44) uses an offcut of 2.5 mm aluminium and
   its own loose HFBR-1414TZ~~ *(Step 9p, ruling R-L102: M12 and its port are dropped; the owner keeps
   Broadcom's 8.0, and a port whose lugs stop has its flats filed to 8.8 at the box, floorplan.md §2.4.)*

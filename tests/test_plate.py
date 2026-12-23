@@ -25,7 +25,7 @@ TABLE = JUICER / "enclosure.json"
 
 WALL_CLEAR_MIN = 0.8          # the plate's edge at least this far inside the walls at the floor
 CORNER_CLEAR_MIN = 0.5        # and this far inside the box's corner radius
-POST_SCREW_HOLE = (3.8, 4.2)  # for a 3.5 mm screw
+POST_SCREW_HOLE = (4.65, 5.0)  # Step 9q: an M3.5 at the drawing's post tolerance (test_box_corners), under a 7.0 head
 CSK = (3.4, 5.7)              # M3 clearance; the standoffs' countersink (fix round 4, I-7)
 # I-7: the two M3 screws in each 6 mm standoff, at every corner of their tolerances. ISO 4759-1 grade A
 # lengths js15 (+-0.24 up to 6 mm); ISO 7089 M3 washer 0.45-0.55; DIN 965 M3 head 5.2-5.5; PCBWay's
@@ -184,7 +184,7 @@ def test_negative_controls(what):
     if what == "standoff":
         assert plate_faults(_move_circle(dxf, "PLATE_CSK", CSK[0], 0.3), pcb, E)
     elif what == "post":
-        assert plate_faults(_move_circle(dxf, "PLATE_THRU", 4.0, 0.3), pcb, E)
+        assert plate_faults(_move_circle(dxf, "PLATE_THRU", 4.8, 0.3), pcb, E)
     elif what == "post table":
         E = dict(E, posts_long=[[x + 0.3, y] for x, y in E["posts_long"]])
         assert plate_faults(dxf, pcb, E)

@@ -31,11 +31,11 @@ in git 3edcce1): the placement is frozen (below), and parts new to the netlist g
 
 THE BOX AND THE OUTLINE (Step 9n Part 2; fix round 1). The board is 175 x 138 mm (fix round 5) in the owner's
 Multicomp Pro HQ011EMS, drawn from Gainta's drawing HQ011. That drawing leaves out the wall taper,
-so every figure taken from the box's walls and posts is PROVISIONAL until the owner measures his
-box. They live in ONE table, hardware/juicer/enclosure.json, which tests/test_placement.py reads
+so every figure taken from the box's walls and posts is the drawing's, and the design is held to the
+drawing's full tolerances (Step 9q, ruling R-L107: the owner will not measure the box). They live in ONE table, hardware/juicer/enclosure.json, which tests/test_placement.py reads
 too; walls() derives from it the panel row's places (the three ST ports' faces on the wall),
 H2/H4/H6 (on the right wall's posts), the rounded corner (the box's R3), and from "depth" the
-feedthrough edge with H1. floorplan.md Sec.1.1 lists the measurements and how each goes into the table. The chassis
+feedthrough edge with H1. floorplan.md Sec.1.1 takes M1-M11 one by one: the drawing's figure, the corner, and what is fitted at assembly. The chassis
 plate and pump bracket (gen_juicer_plate.py: plate.dxf, plate.step) are drawn from the same table
 and walls(), and --apply-box rewrites them with the board (fix round 2).
 
@@ -136,10 +136,11 @@ STACKUP = (
 COPPER = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
 
 # ---------------------------------------------------------------------------------------------
-# THE ENCLOSURE: Multicomp Pro HQ011EMS (Gainta drawing HQ011, base HQ011B; +-0.3, holes +-0.1).
-# PROVISIONAL: the drawing gives no wall taper. The figures are in ONE table,
+# THE ENCLOSURE: Multicomp Pro HQ011EMS (Gainta drawing HQ011, base HQ011B; +-0.3, hole
+# diameters +-0.1). THE DRAWING DECIDES (Step 9q, ruling R-L107): no box measurement is owed, the board and
+# plate work at its full tolerances, and it draws no wall taper. The figures are in ONE table,
 # hardware/juicer/enclosure.json, which tests/test_placement.py reads too; floorplan.md Sec.1.1
-# numbers the measurements (M1-M10) that replace them. walls() derives every wall figure on the
+# numbers the box's figures (M1-M11) and checks each one's corner. walls() derives every wall figure on the
 # board from it: the panel row (J4, J5, J12) on the wall, the BNC notches behind their flanges
 # (from the BNCs' own places), H2/H4/H6 on the right wall's posts and the rounded corner.
 #
@@ -661,11 +662,13 @@ TO220 = ("Q8", "Q9", "Q10", "Q11", "Q15", "Q16", "Q17", "Q18")
 # and the board held to them by an M3 pan-head screw over an ISO 7089 washer (7.0 mm across). The
 # plate is drawn by gen_juicer_plate.py from the same box table. Where a post lies under the board
 # -- the three on the right-hand short wall -- the hole is on the post's axis (walls()), so the
-# standoff stands straight over the post and its load goes into it: DERIVED FROM THE BOX, and
-# provisional with it. H1, H3 and H5 stand on the plate only; H5 is over the corner post at box
+# standoff stands straight over the post and its load goes into it: DERIVED FROM THE BOX
+# table. H1, H3 and H5 stand on the plate only; H5 is over the corner post at box
 # (247, 146), 2.06 mm off its axis, where the plate's countersunk screw lies flush on the post.
-# EVERY HOLE IS A SLOT IN Y, 3.7 x 4.9 mm: the M3 screw has +-0.95 mm in it, but the washer's keep-out
-# allows +-0.6, and +-0.6 is the float the floorplan counts on. The slot stays sized for M3.5 so that
+# EVERY HOLE IS A SLOT IN Y, 3.7 x 4.9 mm: the M3 screw has +-0.95 mm in it, +-0.9 at PCBWay's -0.1, and
+# since Step 9q (ruling R-L107) the washer's courtyard, its copper keep-out and H5's bare pad all allow
+# that +-0.9, where they allowed +-0.6: with no box measurement the ports' common offset is +-0.653
+# (floorplan.md Sec.2.2). The slot stays sized for M3.5 so that
 # PCBWay's routed fallback (3.9 x 5.1, +-0.2) still passes an M3 (fix round 2, N-3). The slots take up
 # the error J4, J5 and J12 share; each connector's own difference is taken at its nut (floorplan.md
 # Sec.2, the assembly order, fix round 2, I-5). No hole has a net or plating: the plate and the
@@ -674,12 +677,12 @@ TO220 = ("Q8", "Q9", "Q10", "Q11", "Q15", "Q16", "Q17", "Q18")
 MOUNT_HOLES = WALLS["holes"]
 MOUNT_HOLE_FP = ("wl-juicer", "MountingHole_3.7x4.9mm_SlotY")
 SCREW_HEAD_R = 3.5                      # the M3 screw's ISO 7089 washer, 7.0 mm across (an M3.5 pan head is the same)
-SLOT_FLOAT = 0.6                        # +-, in y
+SLOT_FLOAT = 0.9                        # +-, in y: (4.9 - 0.1 - 3.0) / 2 (Step 9q; 0.6 before)
 # The head's keep-clear box: 0.3 mm round it across the slot, 0.2 along it at the ends of its travel
 # (the placer adds its own 0.25 courtyard clearance to both). 0.2 keeps D7, frozen 0.48 mm from
 # H6's swept head, where the placer put it before the holes were slotted.
 MOUNT_HOLE_KEEP = (SCREW_HEAD_R + 0.3, SCREW_HEAD_R + SLOT_FLOAT + 0.2)
-# The copper keep-out round each hole (fix round 2, N-4): the washer swept +-0.6 along the slot, and
+# The copper keep-out round each hole (fix round 2, N-4): the washer swept +-0.9 along the slot, and
 # 0.2 round it, on every copper layer. The standoff's face (5 mm hex, 5.8 across corners) is inside it.
 SCREW_KEEPOUT_R = SCREW_HEAD_R + 0.2
 # --apply-box's limits on the panel-wall gap (Step 9o Part B; N-2 before it). The ports' faces seat on
@@ -699,7 +702,7 @@ PANEL_GAP_MIN, PANEL_GAP_MAX = 1.0, 2.3
 BOND_HOLE = "H5"
 BOND_HOLE_FP = ("wl-juicer", "MountingHole_3.7x4.9mm_SlotY_PlatedBond")
 BOND_AREA = "H5 bond: CHASSIS only (BL-39)"
-BOND_KEEPOUT_R = SCREW_HEAD_R + 0.6     # the bond pad's 7.1 x 8.3 oval and 0.55 round it, swept as the washer
+BOND_KEEPOUT_R = SCREW_HEAD_R + 0.6     # the bond pad's 7.1 x 8.9 oval and 0.55 round it, swept as the washer
 REFREEZE_REFUSED = ("--refreeze refused, for good (Step 9o Part B): it re-ran the placer, which re-anneals "
                     "every part and would undo the frozen placement. Move parts by hand in KiCad and run "
                     "--freeze-from-board; take parts new to the netlist in with --place-new")
@@ -1266,14 +1269,14 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
     """Off-board parts and walls on User.Drawings, labels on the silkscreen."""
     L = "Dwgs.User"
     E = ENCLOSURE
-    xl, yt = box_to_board(0.0, 0.0)                       # the walls' inner faces, PROVISIONAL
+    xl, yt = box_to_board(0.0, 0.0)                       # the walls' inner faces, from the drawing
     xr, yb = box_to_board(*E["inside"])
     board.drawing_rect(xl, yt, xr, yb, L, 0.2)
     board.drawing_line(0, WALL_Y, W, WALL_Y, L, 0.1)            # panel wall's inner face
     board.silk_text(f"PANEL WALL, inner face {WALL_GAP} mm off the edge: the three ST ports seat on it; "
-                    f"outlet union. HQ011EMS, provisional: floorplan.md Sec.1", W / 2 - 40, H + 4, 1.2, layer=L)
+                    f"outlet union. HQ011EMS, Gainta's drawing +-0.3: floorplan.md Sec.1", W / 2 - 40, H + 4, 1.2, layer=L)
     # Each port's cut-out (Step 9o Part B): Broadcom's keyed hole, its centre on the port's axis, height
-    # from the table (st_axis_z). Marked from the measured, assembled stack (floorplan.md Sec.1.1, M11).
+    # from the table (st_axis_z). Marked at assembly from the stack itself (floorplan.md Sec.2.5, M11).
     dia, flats = E["st_cutout"]
     z = st_axis_z(E)
     for i, (u, (_x, label)) in enumerate(ST_PORTS.items()):
@@ -1299,7 +1302,7 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
         board.drawing_rect(x - 5.0, y - 5.0, x + 5.0, y + 5.0, L, 0.1)
     # The fluid bay, off the left edge (box X 0-75): the Boxer 9QX on the plate, its axis across
     # the box, motor towards the feedthrough wall and head towards the panel; ABD05 slot and the
-    # outlet union between the head and the panel wall. All provisional with the box.
+    # outlet union between the head and the panel wall. All from the box table.
     px0, py0 = box_to_board(12.5, 15.0)
     board.drawing_rect(px0, py0, px0 + 50.0, py0 + 49.0, L)              # motor and encoder, 49
     board.drawing_rect(px0, py0 + 49.0, px0 + 50.0, py0 + 79.0, L)       # pump head, 30

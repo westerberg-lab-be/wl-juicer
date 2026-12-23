@@ -1916,7 +1916,7 @@ calculation and [A] an assumption.
   - `fiber_links.py` assumes 1 µs end to end as the missing maximum [A].
 - **Mechanical.** Threaded ST: a 3/8-32 UNEF-2A thread through a wall of at most 2.8 mm, with the
   HFBR-4411Z hex nut (12.70 mm, 1.65 mm thick) and washer (14.27 mm outside, 0.46 mm thick); p.11 [V]. The
-  HQ011EMS's wall is 2.5 mm (`enclosure.json`, provisional), inside the 2.8 mm (p.4).
+  HQ011EMS's wall is 2.5 ± 0.3 mm (Gainta's drawing; `enclosure.json`), at most the 2.8 mm (p.4).
   - **An equivalent nut (review M-4; ruling R-L94).** The ruling asked for a single 3/8-32 UNEF-2B
     nut ≤ 1.65 mm thick in place of the kit. **None was found in a published drawing** [V, makers'
     drawings, 2026-12-14]:
@@ -1943,8 +1943,8 @@ calculation and [A] an assumption.
       (LOCTITE 425 is one), but **no adhesive is used near the optics**. The stripe is inspected at
       every tube change (spec §9, §12). *(Corrected: this line said "none was sourced as safe on the
       port's plastic", which was wrong.)*
-    - **M4's pass: wall ≤ 2.81 mm at the ports.** Only above that is the HFBR-4411Z kit bought
-      (Farnell 2401094, €104.66). The spot-face option is dropped.
+    - **M4's pass: wall ≤ 2.81 mm at the ports.** The drawing's thickest is 2.80 (Step 9q). Only above 2.81
+      would the HFBR-4411Z kit be bought (Farnell 2401094, €104.66). The spot-face option is dropped.
     - **Cut-out:** Broadcom's keyed hole, **Ø 9.80 mm with two flats 8.0 mm apart** (AV02-3593EN
       Fig. 2) on the thread's 7.6 mm flats, so the bayonet's twist goes into the wall, not the pins.
     - **No room for shims:** at a 2.8 mm wall the C&K nut leaves 0.01 mm of thread. Each housing
@@ -2063,8 +2063,8 @@ Each figure is the typical-to-worst range, drawn from +5V.
 | Essentra EFA02-43-002 (× 2) | EFA02-43-002-ND, 284 in stock | — | — | €2.72 |
 
 - **The kit costs €126.62 (DigiKey) or €104.66 (Farnell), and a build uses three nuts.** Since
-  ruling R-L96 the BOM buys three C&K 472706201 (CKN1828-ND, €0.75) instead; the kit only if M4
-  measures the wall above 2.81 mm (§19.1).
+  ruling R-L96 the BOM buys three C&K 472706201 (CKN1828-ND, €0.75) instead; the kit only for
+  a wall above 2.81 mm, which the box drawing does not allow (§19.1).
 - **HFBR-4120Z is Broadcom's own ST port plug**, 500 a pack (AV02-0176EN, "Port Cap Hardware"). It
   would be the natural dust cap, but DigiKey lists it at an MOQ of 12 500 with none in stock
   (516-2595-ND, €0.29 each, 2026-12-14). It is not an option for five boards.

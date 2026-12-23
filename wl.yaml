@@ -259,17 +259,14 @@ status:
     Step 9p is merged. The IWDG runs at RL 66 (ruling R-L104, the owner's decision of
     2026-12-19), which closes the PURGE residual in firmware. Planned: a status-line reason, stall, inferred from a STEP_TAP silent since the gate
     closed (policy generation 2; a contract change the peers' parsers take first). The
-    insulated mount's holes through the box's floor are open. M7 must be measured for the
-    fixture's +-0.453 mm to fit the slots. The owner signed the welfare review on 2026-12-19
+    insulated mount's holes through the box's floor are open. The owner signed the welfare review on 2026-12-19
     (on the text at 9e935a2) and re-confirmed Step 9p's changes to it the same day; the draft
     goes to the peers. The ST ports take three C&K 472706201 nuts without
-    washers (ruling R-L96); M4 measures the box wall at the ports, which passes at <= 2.81 mm
-    (and <= 2.50 leaves room for a port shim), and M11 the assembled stack before the cut-outs
-    are marked. The peers review
+    washers (ruling R-L96), which fit the box drawing's thickest wall. No box measurement is
+    waited for (ruling R-L107): the board's slots float +-0.9 mm, the plate's post holes are 4.8,
+    and the cut-outs are marked from the assembled stack (floorplan.md Sec.1.1, Sec.2.5). The peers review
     docs/fiber-interface-draft.md.
-    The plate and bracket are quoted, and the owner measures his box (floorplan.md Sec.1.1);
-    a changed figure goes into hardware/juicer/enclosure.json and --apply-box moves the ST ports
-    and holes and redraws the plate. He reviews and adjusts the frozen placement in KiCad and takes it in with
+    The plate and bracket are quoted. The owner reviews and adjusts the frozen placement in KiCad and takes it in with
     --freeze-from-board, before routing. Then routing (Task 12 Step 4, the owner's), the
     routed-board checks (Steps 5-6), then the PCBWay quote and order,
     with any substitute or unworkable lead time PCBWay proposes, R10's among them, going back

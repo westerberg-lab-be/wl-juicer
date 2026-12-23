@@ -1,4 +1,4 @@
-# wl-juicer board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix rounds 1 and 2, 2026-12-12 and 2026-12-13; Step 9n Parts 1 and 2, 2026-12-13, Part 2 fix round 3; Step 9o Part B, 2026-12-16; Step 9p, 2026-12-19)
+# wl-juicer board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix rounds 1 and 2, 2026-12-12 and 2026-12-13; Step 9n Parts 1 and 2, 2026-12-13, Part 2 fix round 3; Step 9o Part B, 2026-12-16; Step 9p, 2026-12-19; Step 9q, 2026-12-23)
 
 **Status: a placement for the owner to review, adjust and route, now FROZEN.** It is not routed. No
 zone is filled.
@@ -17,8 +17,8 @@ zone is filled.
 >     (to H5) and R19, and nothing else. `placement-frozen.json` is the netlist again: 363 parts.
 >   - **H5 is the CHASSIS bond** (design-review BL-39; §1.2).
 >   - **The insertion is redone** for the ST noses and threads: 138 mm is no longer needed, and is kept (§2.4).
-> - **Not shown, for the owner:** **the three ports seat at every tolerance corner only if they are soldered
->   against a seating bar, M7 is measured, and M4 finds the wall ≤ 2.50 mm** (§2.2). The remedies are his.
+> - **The seating** was left open here. SF1 (Step 9p) and the ± 0.9 slots (Step 9q) settle it without a box
+>   measurement (§2.2).
 > - **Superseded, kept as the record:** §2.7 (J4, J5, J12, the notches, the shims, their insertion and
 >   assembly order), §6.1, §6.2, and every figure below that names J4, J5 or J12.
 
@@ -44,7 +44,7 @@ zone is filled.
    on the back, because it writes front-side parts only. Since fix round 2 (N-1) it also refuses a mounting
    hole or fiducial moved by hand, and any graphic it did not draw (a silkscreen line, an Edge.Cuts cut-out);
    `--place-new` refuses if any part it was not asked to place would move; `--refreeze` is refused for good.
-4. **A box measurement** (§1.1) goes into `hardware/juicer/enclosure.json`, then
+4. **A changed box figure** (none is planned: §1.1) goes into `hardware/juicer/enclosure.json`, then
    `gen_juicer_pcb.py --apply-box`, which moves the three ST ports and the holes and nothing else,
    and redraws the plate (`plate.dxf`, `plate.step`). It refuses a panel-wall gap under 1.0 or over 2.3 mm
    (Step 9o Part B, review 1 m-5a: past 2.3 less than 1.0 mm of each port's front feet stands on the board;
@@ -77,25 +77,26 @@ The rule checks and the frozen-placement test do not retire: they read the board
 
 ---
 
-## 1. Board outline, in the HQ011EMS (every wall-derived figure provisional)
+## 1. Board outline, in the HQ011EMS (the manufacturer's drawing decides)
 
 **The enclosure is the owner's Multicomp Pro HQ011EMS** (2026-12-12): die-cast aluminium, natural finish,
 inside 252 × 151 × 95 mm, walls 2.5 ± 0.3 mm, ten M3.5 floor posts and four M5 corner posts, all 8 mm tall,
-inside vertical corners R3 (Gainta drawing HQ011, base HQ011B; ± 0.3, holes ± 0.1). **The drawing gives no
-wall taper.** So every figure below that comes from the box's walls or posts is the drawing's floor-level
-figure and is **provisional until the owner measures his box**. They are all in one table,
+inside vertical corners R3 (Gainta drawing HQ011, base HQ011B; ± 0.3, hole **diameters** ± 0.1). **The drawing decides** (Step 9q, ruling
+R-L107; the owner, 2026-12-23: "I will not get box measurements."): the board, the plate and SF1 work at its full
+tolerances, and what it cannot settle is a fit-up step at assembly (§2.5). It shows no wall taper. The box's
+figures are all in one table,
 **`hardware/juicer/enclosure.json`**, which the generator and the tests both read; the generator's `walls()`
 derives from it the panel row (the three ST ports), H2/H4/H6 and the rounded corner. Figures
-marked *(box)* are provisional in this way.
+marked *(box)* come from it.
 
 | | |
 |---|---|
-| Outline | **175 × 138 mm** (fix round 5, the owner's answer to I-6: `depth` in `enclosure.json`, cut from the feedthrough edge, §2). The frame is unchanged: x 0–175, **y 2.0–140**, y down, the panel edge at y = 140. **The panel edge is straight** (Step 9o Part B; the BNCs' two notches are gone, §2.1). **The lower-right corner is R3** (review I-4): there the board is 2.0 mm and 1.7 mm off the two walls (0.5 until fix round 3), inside the casting's R3 corner. The furthest board point in that corner's square is 0.53 mm from the radius' centre, 2.47 mm inside it; `board_clears_the_box_corners` holds it 0.5 mm inside. (At 1.7 mm a square corner would also clear; the rounding stays, since a measured wall may bring it back.) No other corner is within 1 mm of a box radius |
+| Outline | **175 × 138 mm** (fix round 5, the owner's answer to I-6: `depth` in `enclosure.json`, cut from the feedthrough edge, §2). The frame is unchanged: x 0–175, **y 2.0–140**, y down, the panel edge at y = 140. **The panel edge is straight** (Step 9o Part B; the BNCs' two notches are gone, §2.1). **The lower-right corner is R3** (review I-4): there the board is 2.0 mm and 1.7 mm off the two walls (0.5 until fix round 3), inside the casting's R3 corner. The furthest board point in that corner's square is 0.53 mm from the radius' centre, 2.47 mm inside it; `board_clears_the_box_corners` holds it 0.5 mm inside. (At 1.7 mm a square corner would also clear; the rounding stays, since the drawing's ± 0.3 may bring it back.) No other corner is within 1 mm of a box radius |
 | Layers | **4** (F.Cu, In1.Cu, In2.Cu, B.Cu), 1.61 mm |
 | In the box *(box)* | `board_origin` (75.0, 9.3): board x = box X − 75.0, board y = box Y − 9.3 (10.5 until fix round 3, which moved the board 1.2 mm towards the panel so that J12 seats first, §2). Right edge 2.0 mm from the right-hand short wall; panel edge **1.7 mm** from the panel wall (the three ST ports' faces on the wall, §2.1); feedthrough edge (y 2.0) **11.3 mm** from the feedthrough wall (9.3 until fix round 5); the fluid bay, box X 0–75, off the left edge |
-| Heights *(box)* | posts 8.0, chassis plate 2.0, standoffs 6.0 (the owner's option A, §1.2), board 1.61 (± 0.16, PCBWay's ± 10 %): board top **17.61 mm** above the inside floor. The ST ports' axes 5.1 above the board [P], **22.71 mm** above the floor (M11 measures the stack). *(Step 9n: BNC axis 22.0, M8 23.9.)* The plate's flatness and the standoffs' ± 0.1 [A] add to these |
-| Holes | 6 × **3.7 × 4.9 mm slots, long in y** (`wl-juicer:MountingHole_3.7x4.9mm_SlotY`), unplated, no net, but H5 plated on CHASSIS since Step 9o Part B (§1.2): with the owner's M3 screw and 7.0 mm washer the board floats **± 0.6 mm** (the washer's keep-out; the slot itself allows ± 0.95) along the ports' axes, so the board can follow the three ports to their seat on the wall (§2.2, review I-3). All six are slotted: a round hole anywhere would pin the board. **H2 (166.1, 28.1), H4 (166.1, 66.2), H6 (166.1, 104.3) are on the axes of the three floor posts on the right-hand short wall** *(box)*: each standoff stands on its post through the plate. H1 (4.5, 6.5; 4.5 from the feedthrough edge, (4.5, 4.5) until fix round 5) and H3 (4.5, 135.5) stand on the plate only: no post is under the left 140 mm (the pump bay is). **H5 (170.0, 135.0)** is 5 mm in from both edges (the R3 corner left no room at 4.5). **Since Step 9o Part B it is plated, on CHASSIS: the bond** (`MountingHole_3.7x4.9mm_SlotY_PlatedBond`, bare pad 7.1 × 8.3 both sides; §1.2, BL-39). (It was placed by J4 to take a BNC plug's push and twist, M-6; an ST plug's go into the wall.) It stands over the corner post at box (247, 146), 10 × 10, 2.6 mm off its axis (2.0 and 1.7), where the standoff's countersunk screw lies flush on the post's top (§1.2; review M-2). The panel-wall post at box (217.1, 144) falls at (142.1, 134.7), on the cable side, and the feedthrough-wall posts fall off the board (y −2.3). |
-| Head clearance | The washer under each M3 screw is **Ø7.0** (ISO 7089), as an M3.5 pan head would be (review M-4). Swept ± 0.6 along its slot, it clears every courtyard: by 1.67 mm (D7, at H6; 0.47 before fix round 3 moved H6 1.2 mm away), 1.0 (HS1's courtyard, at H1; 0.96 to HS1 itself by the review's measure), 4.87 (C73, at H4), 5.9 (U2, at H2), 8.0 (SW4, at H3). `holes_float_to_the_seat` checks the slot and the washer; a copper keep-out covers it on every layer (N-4) |
+| Heights *(box)* | posts 8.0, chassis plate 2.0, standoffs 6.0 (the owner's option A, §1.2), board 1.61 (± 0.16, PCBWay's ± 10 %): board top **17.61 mm** above the inside floor. The ST ports' axes 5.1 above the board [P], **22.71 mm** above the floor (the cut-outs are marked from the stack, M11). *(Step 9n: BNC axis 22.0, M8 23.9.)* The plate's flatness and the standoffs' ± 0.1 [A] add to these |
+| Holes | 6 × **3.7 × 4.9 mm slots, long in y** (`wl-juicer:MountingHole_3.7x4.9mm_SlotY`), unplated, no net, but H5 plated on CHASSIS since Step 9o Part B (§1.2): with the owner's M3 screw and 7.0 mm washer the board floats **± 0.9 mm** (Step 9q; ± 0.6 until then, the washer's keep-out: the courtyard, the copper keep-out and H5's pad now all allow what the slot does at PCBWay's − 0.1) along the ports' axes, so the board can follow the three ports to their seat on the wall (§2.2, review I-3). All six are slotted: a round hole anywhere would pin the board. **H2 (166.1, 28.1), H4 (166.1, 66.2), H6 (166.1, 104.3) are on the axes of the three floor posts on the right-hand short wall** *(box)*: each standoff stands on its post through the plate. H1 (4.5, 6.5; 4.5 from the feedthrough edge, (4.5, 4.5) until fix round 5) and H3 (4.5, 135.5) stand on the plate only: no post is under the left 140 mm (the pump bay is). **H5 (170.0, 135.0)** is 5 mm in from both edges (the R3 corner left no room at 4.5). **Since Step 9o Part B it is plated, on CHASSIS: the bond** (`MountingHole_3.7x4.9mm_SlotY_PlatedBond`, bare pad 7.1 × 8.9 both sides, 8.3 until Step 9q; §1.2, BL-39). (It was placed by J4 to take a BNC plug's push and twist, M-6; an ST plug's go into the wall.) It stands over the corner post at box (247, 146), 10 × 10, 2.6 mm off its axis (2.0 and 1.7), where the standoff's countersunk screw lies flush on the post's top (§1.2; review M-2). The panel-wall post at box (217.1, 144) falls at (142.1, 134.7), on the cable side, and the feedthrough-wall posts fall off the board (y −2.3). |
+| Head clearance | The washer under each M3 screw is **Ø7.0** (ISO 7089), as an M3.5 pan head would be (review M-4). Swept ± 0.9 along its slot (Step 9q), it clears every courtyard: by 0.32 mm (C22, at H5: its body, on the bond's own net), 1.0 (HS1, at H1), 1.37 (D7, at H6), 4.87 (C73, at H4), 5.9 (U2, at H2), 8.0 (SW4, at H3). `holes_float_to_the_seat` checks the slot and the washer; a copper keep-out covers it on every layer (N-4) |
 | Fiducials | 3 × 1 mm copper, 2 mm mask: FID1 (170.5, 12), FID2 (4.5, 128), FID3 (100, 136) (kicad-happy FD-001) |
 | Panel edge | **y = 140** (bottom), straight: U204, U206 and U207 (§2) |
 | Feedthrough edge | **y = 2.0** (top; y = 0 until fix round 5): J1 and J3, which receive FL1/FL2 and FL3/FL4 |
@@ -105,39 +106,36 @@ marked *(box)* are provisional in this way.
 −7 mm); 175 leaves +3 mm. The courtyards of the 367 parts (Step 9n; 363 since Step 9o), each grown by 0.25 mm a side, total about
 13,200 mm², **54 %** of the board. Every logic package still sits on the 10 × 13 mm grid.
 
-### 1.1 What the owner measures on his box, and how each goes in
+### 1.1 The box's figures M1–M11, at the drawing's tolerances (Step 9q, ruling R-L107)
 
-Measure with the lid off, from the inside, with calipers. Write each figure into
-`hardware/juicer/enclosure.json` ("table"), then run `python3 hardware/gen/gen_juicer_pcb.py --apply-box`.
-That moves the panel row to the measured wall (the three ST ports' faces onto it) and H2/H4/H6 onto the
-measured posts, and nothing else. It never runs a placer. It refuses, saying what to move by hand, if a
-moved port or hole would land on another part, or if the board would no longer fit (edge under 1.0 mm from
-the panel wall, or over 2.3; or under 0.5 mm from the short wall). `test_apply_box_moves_the_ports_and_holes_together`
-shows a +0.4 mm panel face moving the three ports 0.4 mm, and a +0.3 mm post measurement moving H2/H4/H6 alone,
-the plate following both. Do this **before routing and before the order**.
+**Nobody measures the box before fabrication.** Each figure is Gainta drawing HQ011's (its note 2: hole
+diameters ± 0.10, every other dimension ± 0.30, **the posts' places included**), taken to its corners.
+`tests/test_box_corners.py` holds each row that is arithmetic, with a negative control. The box frame: X from
+the left short wall's inner face, Y from the feedthrough wall's.
 
-The box frame: X from the left short wall's inner face, Y from the feedthrough wall's inner face, as the
-drawing dimensions the posts.
-
-| # | Measure | Field in `enclosure.json` (provisional figure) | What follows |
+| # | The drawing | At every corner? | Fix, or the fit-up step (§2.5) |
 |---|---|---|---|
-| M1 | Inside length (X) at the floor | `inside[0]` (252) | the walls drawn on Dwgs.User; the bay's width for the pump and its tube bends (75 mm) |
-| M2 | Inside width (Y) at the floor | `inside[1]` (151) | the walls drawn; the 11.3 mm feedthrough-side gap for FL1–FL4's leads (9.3 until fix round 5, 10.5 until fix round 3) |
-| M3 | Inside height, floor to the lid's inner face and to the ends of the lid's posts | `height` (95) | lid clearance over HS1/HS2 (board top 17.61 + 38.1) and over the pump (on the plate: 10 + 71 = 81; its flip-top opens to 85 only with the lid off). **With the lid on, also check** (re-review 2, N-10; the pump's "about 3 mm" is scaled [S]): the pump's top (about 84) under the lid's 8 mm posts (ending at 87) and its 12 mm screw bosses (ending at about 85.5), and that they fall outside the pump's plan; under the pump, the two post screws' pan heads (Ø7.0 × 2.6) at box (10.9, 37.4) and (10.9, 75.5), which overlap its plan at X 12.5–14.4 by about 0.4 mm to spare, and the bracket foot's two M3 nyloc nuts (4 mm tall) at (20.5, 52) and (54.5, 52) under the motor. Or dry-fit |
-| M4 | Panel-wall thickness **at the three ST ports' cut-outs** (box X 189, 211, 233; 22.71 above the floor). **It decides the nut** (ruling R-L96) | `wall` (2.5 ± 0.3) | **≤ 2.81 mm: the C&K 472706201** (2.29 mm, no washer: wall + nut ≤ AV02-3593EN's 5.1); **above 2.81: the HFBR-4411Z kit.** **≤ 2.50 also leaves room for a ≤ 0.30 mm shim** under a port's face (§2.2). *(Superseded: the BNCs' 2.4 mm of shims and J12's 2.0–4.0 range)* |
-| M5 | Height of the floor posts' top faces above the floor, all ten, and of the corner posts | `post_h` (8.0); beside it the owner's `plate` (2.0) and `standoff` (6.0, Keystone 24431), §1.2 | board top 17.61 [A], so the ports' axes at 22.71 above the floor; PCBWay's ± 10 % on 1.61 mm adds ± 0.16 (M11 measures the whole stack) |
-| M6 | Centres of the floor posts' holes, especially the right wall's three (box X 241.1, Y 37.4 / 75.5 / 113.6), from the left wall and the feedthrough wall | `posts_short`, `posts_long`, `posts_corner` | H2, H4, H6 (166.1, 28.1 / 66.2 / 104.3) |
-| M7 | Y of the panel wall's inner face **at 21–24 mm above the floor** (the ports' axes), from the feedthrough wall, as the posts are measured | `panel_face_y` (151.0) | the wall line: the three ports' faces on it (the wall's taper moves the face, not the posts). Measured, it narrows the ports' common offset from ± 0.653 to **± 0.453** with the seating fixture SF1 (§2.2): **required**, since the slots take ± 0.6 |
-| M8 | X of the right-hand short wall's inner face at 16–18 mm above the floor, from the left wall | `right_face_x` (252.0) | the board's right edge clear of the wall (2.0), and the corner below |
-| M9 | Resistance lid to base through the supplied shielded gasket, screws tight: on arrival, and after ten openings | — | design-review BL-14 |
-| M10 | The inside vertical corner radius at the lower right, 16–18 mm above the floor | `corner_r` (3.0) | the board's rounded corner |
-| M11 | **Before the cut-outs are marked** (Step 9o Part B): with the plate, standoffs and a bare board screwed in, the board top's height above the floor beside each port; and the wall's inner face at each cut-out (Y, ± 0.05) | — (marks the holes; `panel_face_y` if the three differ from M7) | each cut-out's centre = the board top + 5.1 (the thread has 0.14 mm a side in the 9.80 hole); the faces' spread is one of §2.2's terms |
-| ~~M12~~ | **Dropped** (Step 9p, ruling R-L102; the owner's "Keep Broadcom's 8.0", design-review BL-44 closed). There is no scrap test hole and no loose port. The cut-outs are cut at Broadcom's 8.0; if a port's lugs stop at its flats at the first fit, **both flats of that cut-out are filed to 8.8** (§2.4) | — | — |
+| M1 | inside length 252 ± 0.3 | **works**: the 250 ± 0.2 plate goes in | — |
+| M2 | inside width 151 ± 0.3 | **works**: the 149 ± 0.2 plate goes in; the board inserts with 4.7 mm behind it, at 16.8–29.8° (§2.4) | — |
+| M3 | inside height 95 ± 0.3 | **board: works** (HS1/HS2 end at 55.7, the lid's posts at 87). **Pump: not settled by any drawing**: its top at about 84 is scaled [S] | dry fit with the lid on, step 0. If it touches: the bracket's three pump holes 1–2 mm lower (the pump's base stands about 3 above the plate) |
+| M4 | wall 2.5 ± 0.3 | **the nut works**: 2.80 + 2.29 = 5.09 ≤ Broadcom's 5.1, 0.01 to spare (the C&K nut's limit is 2.81). **A port standing back on a wall over 2.50 does not**: a 0.30 shim there takes 5.39 of 5.1 | read the wall with calipers through a cut-out; shim at ≤ 2.50, **face the inner wall at the ports that touch** above it (step 3) |
+| M5 | posts 8 ± 0.3 high | **works**: it moves the board's height, and M11 marks from the board. Posts of unequal height rock the plate | shim washers on the low posts, step 1 |
+| M6 | posts' places ± 0.3 in X and in Y | **did not work**: 0.566 mm on the diagonal with the plate's own ± 0.1, against the 4.0 holes' 0.25 | **the plate's seven post holes are 4.8** (`POST_HOLE`): 0.60 at the least; the Ø7.0 head still covers them |
+| M7 | panel face 151 ± 0.3, against the posts | **did not work**: the ports' common offset is ± 0.653 (§2.2), the washer's float was ± 0.6 | **the float is ± 0.9**: courtyard, copper keep-out and H5's pad widened along the slot. The slots are the same 3.7 × 4.9, no part moved, SF1's datum (the slots' ends) is unchanged. 0.247 to spare |
+| M8 | right wall ± 0.3 | **works**: 2.0 mm nominal; clear with the wall, the plate's slide, the slots' play and the outline all against it | — |
+| M9 | — (not a dimension) | the lid's bond cannot come from a drawing | **stays a check on the finished box**: ≤ 10 mΩ lid to base, on arrival and after ten openings (spec §12; BL-14) |
+| M10 | inside corner R3 ± 0.3 | **works** at R3.3 with the walls in | — |
+| M11 | — (the assembled stack; axes 22.71 ± 0.64 above the floor, against 0.14 a side in the cut-out) | **cannot work from a nominal height** | **the cut-outs are marked from the stack at assembly**, step 0a |
+| ~~M12~~ | dropped (Step 9p, ruling R-L102: Broadcom's 8.0 is kept; §2.4) | — | — |
 
-`board_origin` (75.0, 9.3) is not a measurement: it is where the board sits, fixed when the placement was
-frozen, so a measurement moves the panel row to the wall rather than the board off its posts. Changing it
-moves the board on the posts (the holes and the panel row move together); `--apply-box` takes that in too.
-(`j12_lead`, the owner's J12-first lead of 2026-12-13, went with J12 in Step 9o Part B.)
+**What the drawing leaves out: a wall draft.** Its sections draw the walls straight and print no taper. A draft
+opens the box upwards, so at the ports' 22.71 mm the wall would stand further out than at the floor: 0.40 mm at
+1°. The slots' 0.247 to spare takes 0.6°; the plate's slide on its 4.8 holes takes the rest (§2.5 step 3).
+
+`gen_juicer_pcb.py --apply-box` stays, for a changed figure in `enclosure.json` (another box, say): it moves the
+three ST ports and the holes together and refuses if they would land on another part, or if the panel gap leaves
+1.0–2.3 mm. `test_apply_box_moves_the_ports_and_holes_together` holds it.
+`board_origin` (75.0, 9.3) is where the board sits in the box, fixed when the placement was frozen.
 
 ### 1.2 The mounting: option A, the owner's choice (2026-12-13; fix round 2)
 
@@ -147,7 +145,7 @@ standoffs (Keystone 24431), and the pump on the same plate. `hardware/gen/gen_ju
 `gen_juicer_pcb.py --apply-box` redraws it with the board:
 - **`hardware/juicer/plate.dxf`** (R12, mm, the box frame seen from above) and **`hardware/juicer/plate.step`**
   (the plate and the folded bracket in place; the box table's SHA-256 in its header).
-- **The plate**: 250 × 149 mm, 1.0 mm inside each wall at the floor [A], corners R3. **Seven 4.0 mm holes** on
+- **The plate**: 250 × 149 mm, 1.0 mm inside each wall at the floor [A], corners R3. **Seven 4.8 mm holes** (4.0 until Step 9q: M6, §1.1) on
   the long-wall posts and the left short wall's posts, for M3.5 × 8 pan-head thread-forming screws into the
   posts' 3.2 × 8 mm holes (Gainta: "accept M3.5 grounding screw"). **Six 3.4 mm holes countersunk from below**
   to 5.7 mm under H1–H6, for M3 × 4 countersunk screws up into the standoffs (fix round 4, I-7; M3 × 4 since fix round 6, N-11, below). H2, H4 and H6 stand over the right short
@@ -172,13 +170,13 @@ standoffs (Keystone 24431), and the pump on the same plate. `hardware/gen/gen_ju
   out of the washer's swept face and the standoff's, 0.2 mm round them (`no_copper_under_the_screws`).
   **With the BNCs gone, `CHASSIS` had no conductor to the box** (Part A's review, I-5). So:
   - **The conductor is a clamped plated hole.** H5 is a plated 3.7 × 4.9 slot on `CHASSIS` whose pad is bare
-    copper, **7.1 × 8.3 mm on F.Cu and B.Cu**, no mask: it covers the 7.0 mm washer swept ± 0.6 along the slot
+    copper, **7.1 × 8.9 mm on F.Cu and B.Cu** (8.3 until Step 9q), no mask: it covers the 7.0 mm washer swept ± 0.9 along the slot
     on top, and the Keystone 24431's 5 mm hex face below. The path: R13/C22 → their `CHASSIS` pad → (a track,
     at routing) → H5's pad and plating → **the washer and M3 × 4 pan head on top, the standoff's face below** →
     the aluminium standoff (Iridite: conductive) → the M3 × 4 countersunk screw → the plate (bare or Class 3
     chromate) → its M3.5 thread-forming screws into the posts → the box. Both sides clamp, so the bond does not
     rest on one face.
-  - **R13 and C22 stand at H5**: their `CHASSIS` pads 2.0 and 4.0 mm from H5's pad (`chassis_bond`, ≤ 10), so
+  - **R13 and C22 stand at H5**: their `CHASSIS` pads 1.7 and 3.7 mm from H5's pad (`chassis_bond`, ≤ 10), so
     the single point is one short track.
   - **The single point holds.** `CHASSIS` reaches R13.2, C22.2 and H5's pad only. H5's area on every copper
     layer forbids vias and pour, and the design rules forbid any other net's track in it ("H5 bond area:
@@ -216,7 +214,7 @@ standoffs (Keystone 24431), and the pump on the same plate. `hardware/gen/gen_ju
 - **The posts take M3.5 thread-forming screws** (re-review 2, N-9). Gainta's 3.2 × 8 mm holes "accept M3.5":
   a thread-forming M3.5 × 8 forms its thread in the casting, 6.0 mm of it below the 2 mm plate, where an ST3.5's
   1.3 mm pitch would engage about 0.17 mm a side. The better thread is also the plate's grounding path.
-- **Every figure is provisional with the box** (§1.1), and the ABD05's two M4 holes are drilled at fit (the
+- **Every box figure is the drawing's** (§1.1), and the ABD05's two M4 holes are drilled at fit (the
   sensor's orientation in its slot is not drawn yet).
 
 The other two options, kept for the record: **B**, standoffs straight onto the three right-wall posts (no post
@@ -256,7 +254,7 @@ holds each rule below; §2.6 lists what replaced each BNC-era check.
   that job**. The 3/8-32 UNEF-2A thread (Ø9.525 [P]) has **0.14 mm a side** in the hole.
 - **Heights** (`st_axis` 5.1 [P] above the board top): post 8.0 + plate 2.0 + standoff 6.0 + board 1.61 +
   5.1 = **22.71 mm above the inside floor**, nominal. The board's ± 0.16 and the stack's tolerances move it,
-  so **M11** (§1.1) measures the assembled stack before the holes are marked.
+  so the holes are marked from the assembled stack (**M11**, §2.5 step 0a).
 - **Spacing, 22 mm.** It leaves 7.7 mm between the nuts' corners (C&K 472706201: 14.29 across corners
   [P]), room for a 1/2-inch torque socket (about 17–18 across [A]) on one nut beside the next. The nuts'
   tops stand about 30 mm above the floor, 47 mm under the base's 77.5 mm rim: clear of the lid's flange.
@@ -281,7 +279,7 @@ holds each rule below; §2.6 lists what replaced each BNC-era check.
 ### 2.2 Seating at every tolerance corner: the seating fixture SF1 (Step 9p; BL-43 closed)
 
 The three ports are soldered to one board, so their faces' spread is the board's to take. The board can take
-the common offset (its slots, ± 0.6) but **not a middle port that stands back from the two ends**: no slide or
+the common offset (its slots, ± 0.9 since Step 9q) but **not a middle port that stands back from the two ends**: no slide or
 turn of the board brings it to the wall. Each port's face errs from its place on the board by:
 
 - the body, pin 1 to the face: **± 0.25** [A] (Broadcom prints no tolerance);
@@ -289,29 +287,14 @@ turn of the board brings it to the wall. Each port's face errs from its place on
 - the pins' float in their 1.02 mm holes: **± 0.19** [C] (the 0.51 × 0.38 pins);
 - and the wall's face at each cut-out, **± 0.1** [A] (a casting face).
 
-| Soldered | Worst port off the wall | Common offset | Room for a shim under the face (wall + 2.29 nut ≤ 5.1) | Seats at every corner? |
-|---|---|---|---|---|
-| by hand, no jig | **1.23 mm** | ± 0.965 (M7 unmeasured) / ± 0.765 | 0.31 at a 2.50 wall; 0.01 at 2.80 | **no** |
-| against a seating bar (faces on one line ± 0.05 [A]) | **0.30 mm** | ± 0.65 (M7 unmeasured) / **± 0.45** (M7 measured) | **0.31** at ≤ 2.50; 0.01 at 2.80 | **only if** M7 is measured **and** M4 finds the wall ≤ 2.50 at the cut-outs |
-| **on the fixture SF1, by PCBWay** (Step 9p: the owner's choice) | **0.30 mm** | ± 0.653 (M7 unmeasured) / **± 0.453** (M7 measured) | **0.31** at ≤ 2.50; 0.01 at 2.80 | **only if** M7 is measured (± 0.453 inside the slots' ± 0.6) **and** the faces are within the 0.30 at M4's wall; the 0.05 feeler check at assembly gates it |
+| Soldered | Worst port off the wall | Common offset, at the drawing's ± 0.3 | Seats at every corner? |
+|---|---|---|---|
+| by hand, no jig | **1.23 mm** | ± 0.965 | **no** |
+| **on the fixture SF1, by PCBWay** (Step 9p: the owner's choice) | **0.30 mm** at the bound; 0.15 by SF1's own terms | **± 0.653**, inside the slots' ± 0.9 | **yes**: with no fit-up where the faces touch; else by a ≤ 0.30 shim at a wall ≤ 2.50, or by facing the inner wall above it (§2.5 step 3) |
 
 `test_the_ports_seat_at_the_tolerance_corners` holds these figures (`seat_budget`, `seat_faults`). A port left
-off the wall cannot be pulled onto it by its nut: the nut's force would go through the solder joints. Four
-remedies, **each the owner's decision** (open questions in the Part B report):
-
-1. **A seating bar at soldering**: the three faces held against one straight bar along the panel edge while
-   the pins are soldered; then measured walls (M4, M7, M11) and shims ≤ 0.30 mm, which fit only at a wall
-   ≤ 2.50. **Its better form** (review 1, m-5b): a fixture that copies the wall, three keyed holes at the
-   ports' 22 mm pitch and 22.71 mm above its base, on standoffs at H1–H6's pattern, with the board screwed
-   into it through its slots and the three nuts snug while the pins are soldered. It references the slots,
-   not the board's outline, so PCBWay's ± 0.2 leaves the common term: ± 0.45 with M7 unmeasured
-   (`test_the_ports_seat_at_the_tolerance_corners`). The BOM's HFBR lines say **seating is pending this
-   choice** (BL-43) and send PCBWay nothing about it until it is made; the choice then goes on the PCBWay
-   upload's two port lines (`PCBWAY_ASSEMBLY` in `gen_juicer_bom.py`) and in the order's assembly remarks.
-2. **A spot-face** at each cut-out to an exact plane. Ruling R-L96 says no spot-face; it would need the owner
-   to reopen it.
-3. **Each port on its own small carrier board**, wired to the main board, seating alone.
-4. **Who solders the ports**: PCBWay with the lab's bar, or the lab by hand (PCBWay then leaves the three out).
+off the wall cannot be pulled onto it by its nut: the nut's force would go through the solder joints. The
+remedies weighed at Step 9o were a seating bar or a fixture, a spot-face, a carrier board per port, and who solders.
 
 Soldering in place in the box is not possible: the pins are under the body, and the board's underside cannot
 be reached there.
@@ -341,10 +324,9 @@ be reached there.
 
 **The stack** (half-bands, mm): the faces on the plate 0.05 (the feeler gate); the end face to the datum holes
 0.05 (one milled part); a standoff on its countersink 0.05; a slot's back end 0.05 (half PCBWay's ± 0.1 on its length);
-the M3 shank's radius 0.053 (6g major 2.874–2.980). **Placed, ± 0.253.** In the box add the panel face (M7: 0.1
-measured, 0.3 not) and the plate and its standoffs (0.1): **± 0.453 with M7 measured, inside the slots' ± 0.6;
-± 0.653 unmeasured, outside.** So M7 is required. (Review 1's m-5b gave ± 0.45 "with M7 unmeasured"; it took
-the fixture's own reference as exact.) The residual, the faces' spread about one plane, is the fixture's 0.05
+the M3 shank's radius 0.053 (6g major 2.874–2.980). **Placed, ± 0.253.** In the box add the panel face (M7: the
+drawing's 0.3) and the plate and its standoffs (0.1): **± 0.653, inside the slots' ± 0.9.** (Until Step 9q the
+slots gave ± 0.6, and a measured M7 was required.) The residual, the faces' spread about one plane, is the fixture's 0.05
 twice and the plate's flatness, **0.15** in all; **0.30**, the seating check's bar (a gap ≤ 0.30 is shimmed, §2.5),
 is kept as the bound (review 1, M-11).
 
@@ -365,8 +347,10 @@ it (`PCBWAY_ASSEMBLY` in `gen_juicer_bom.py`).
 
 ### 2.3 The nut, the stripe, and no adhesive (rulings R-L96, R-L97)
 
-- **The nut decides on M4.** Wall + nut + washer ≤ 5.1 [P]: the C&K 472706201 (2.29) with no washer fits a
-  wall ≤ **2.81**. Above that, the HFBR-4411Z kit. No spot-face (R-L96).
+- **The nut.** Wall + nut + washer ≤ 5.1 [P]: the C&K 472706201 (2.29) with no washer fits a
+  wall ≤ **2.81**, and the drawing's thickest is **2.80** (M4). A wall out of the drawing's tolerance would take the
+  HFBR-4411Z kit. No spot-face is planned (R-L96); facing the inner wall is the fit-up remedy for a port that
+  stands back on a wall over 2.50 (§2.5 step 3).
 - **Torque ≤ 0.8 N·m** [P], with a 1/2-inch socket. Then a **torque stripe** (paint pen) across nut, thread and
   wall, inspected at every tube change and maintenance (spec §9, §12): a broken stripe means the nut has turned.
   The nut's clamp is what carries a plug's twist (§2.1), so the stripe is what keeps the twist off the pins.
@@ -423,20 +407,38 @@ the panel edge before the slide, so the edge rides onto it; a standoff 0.1 mm pr
 
 ### 2.5 Assembly order (Step 9o Part B; replaces §2.7's)
 
-0. **FL1–FL4 are not fitted yet** (step 8).
+**Who:** the person in the lab who builds the box. **With:** calipers, a 0.05 mm feeler set, a height gauge or a
+square and scriber, a drill and files, **one of the four spare bare boards**, and **SF1's wall plate**, which
+PCBWay returns with the boards (its three keyed Ø9.80 / 8.0 cut-outs are milled at the ports' 22 mm pitch).
+
+0. **Dry fit first.** Plate, bracket and pump in the box, the lid on: the pump's top clears the lid's posts and
+   bosses, and its base the two post screws' heads under it (M3). **FL1–FL4 are not fitted yet** (step 8).
+0a. **Mark the cut-outs from the stack (M11).** Six standoffs on the plate, the plate on its posts **centred on
+   its seven holes**, the bare board on the standoffs with each screw at the middle of its slot. On the panel
+   wall's inner face scribe, for each port, the vertical through its pins (board x 158, 136, 114) and the height
+   **board top + 5.1**. Take the board and plate out. Clamp SF1's wall plate to the wall with its three
+   cut-outs on the marks (it carries the pitch and the vertical flats), pilot, open and file each hole to the
+   template. Drill the lanyard's M3 tapping 14.0 above U204's axis. A thread that will not enter: file that
+   hole round by ≤ 0.3 (the nut keeps ≥ 0.9 mm of bearing a side).
 1. Screw the six standoffs to the plate (M3 × 4 countersunk from below) and the plate to its seven posts
-   (M3.5 × 8 thread-forming). Take Broadcom's protective plugs out of the three ports.
+   (M3.5 × 8 thread-forming), **centred, and only finger-tight until step 3**. If it rocks, a post is low: shim
+   washers on it (M5). Take Broadcom's protective plugs out of the three ports.
 2. **Insert the board** (§2.4): tilted, back edge up, the three noses into their cut-outs; lower it level onto
    the six standoff tops; slide it towards the panel wall until the faces touch. The slots take the common
    offset. **If a nose's lugs stop at its cut-out's flats:** take the board out and file both flats of that
    cut-out to 8.8 apart (§2.4; ruling R-L102), deburr, then insert again.
-3. **Check the seat.** First, with the faces on the wall, each of the six screws must stand within ± 0.6 mm of
-   its slot's centre (review 1, m-5c): one at a slot's end means the common offset has used the slot up, and
-   the board is not where its holes say. Then, with the board pushed to the wall, read each port's gap with a feeler gauge (0.05 mm
-   blade). All three at 0: go on. A gap ≤ 0.30 at a wall ≤ 2.50 mm: the board comes out (step 2 reversed) and
-   a stainless shim ring of that gap, rounded down, goes over that port's thread against its face; then step 2
-   again. A gap > 0.30, or any gap at a wall > 2.50: **stop and tell the owner** (§2.2). With the ports
-   soldered on SF1 (§2.2) the faces are within 0.30 of one plane, so no shim is planned.
+3. **Check the seat.** With the faces on the wall, each of the six screws must turn freely in its slot, not
+   bearing on an end; if one bears, **slide the plate** on its 4.8 holes until it does not. Tighten the plate's
+   seven screws. Then, with the board pushed to the wall, read each port's gap with a feeler gauge (0.05 mm blade):
+   - **All three at 0** (what SF1 is for): go on.
+   - **A gap ≤ 0.30, wall ≤ 2.50** (calipers, through a cut-out): the board comes out and a stainless shim
+     ring of that gap, rounded down, goes over that port's thread against its face; step 2 again.
+   - **A gap ≤ 0.30, wall > 2.50:** no shim (at a 2.80 wall the nut would have 2.00 mm of thread for its 2.29,
+     and Broadcom's 5.1 is exceeded by 0.29). **Face the inner wall at the ports that touch, by the gap**: a flat
+     pocket ≥ 13.5 square round each of those cut-outs, with a spot-facing cutter or a file against the feeler.
+     The wall there stays ≥ 2.20, the drawing's own thinnest. Then all three touch.
+   - **A gap > 0.30:** SF1 was not held. **Stop.** Never pull a port to the wall with its nut: the force goes
+     through its solder joints.
 4. **The board's six screws** (M3 × 4 pan head with washer), lightly: about 0.3–0.4 N·m [A]. **H5's washer is
    the CHASSIS bond** (§1.2): bare pad, bare washer, no paint.
 5. **The three nuts** (C&K 472706201, no washer) from outside, ≤ 0.8 N·m with a 1/2-inch socket; a torque

@@ -79,7 +79,7 @@ STACK = {
 
 def stack(wall_pos_tol: float, plate_tol: float = 0.1) -> dict:
     """The fixture's own band, and the common offset the box's slots must take with it: the fixture's
-    terms + the panel face's place (M7: 0.1 measured, 0.3 not) + the chassis plate and its standoffs
+    terms + the panel face's place (M7: the drawing's 0.3; nobody measures it, ruling R-L107) + the chassis plate and its standoffs
     (test_placement PLATE_TOL)."""
     placed = round(sum(STACK.values()), 3)
     return {"placed": placed, "common": round(placed + wall_pos_tol + plate_tol, 3)}
@@ -165,7 +165,7 @@ def dxf_text(E: dict) -> str:
     for x in WALL_SCREWS_X:
         d.circle("WALL_CSK", (x, oz + WALL_SCREW_Z), WALL_CSK[0])
         d.circle("WALL_CSK", (x, oz + WALL_SCREW_Z), WALL_CSK[1])
-    st = stack(0.1)
+    st = stack(0.3)          # the drawing's tolerance on the panel face (floorplan.md Sec.1.1, M7)
     notes = [
         "WL-JUICER PORT SEATING FIXTURE SF1 (gen_juicer_fixture.py; floorplan.md Sec.2.2; design-review BL-43). mm.",
         f"From hardware/juicer/enclosure.json (sha256 {g['sha'][:16]}). Board frame: x right, y towards the panel (drawn downwards).",
@@ -188,7 +188,7 @@ def dxf_text(E: dict) -> str:
         "Then a 0.05 mm feeler must not enter at any port's face, nor between either datum screw and its slot's back end: "
         "if it does, STOP and ask the lab. Solder from below through the windows.",
         f"Stack: the fixture places the faces +-{_f(st['placed'])} against the slots' centres; in the box +-{_f(st['common'])} "
-        "with M7 measured, inside the slots' +-0.6.",
+        "at the box drawing's +-0.3, inside the slots' +-0.9.",
     ]
     for i, s in enumerate(notes):
         d.text("NOTES", (0, 20.0 + 5.0 * (len(notes) - i)), 2.5, s)

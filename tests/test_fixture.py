@@ -3,7 +3,7 @@
 hardware/juicer/fixture.dxf is read with test_plate's DXF reader and checked against the board as
 placed (juicer.kicad_pcb: the ports' axes and H1-H6) and the box table (enclosure.json), not against
 the generator's own figures. The stack is checked against test_placement's own terms: the slots'
-+-0.6 and the seating bar's JIG_TOL.
++-0.9 and the seating bar's JIG_TOL.
 """
 from __future__ import annotations
 
@@ -126,16 +126,16 @@ def test_the_windows_open_every_port_pin_and_the_screws_miss_them(pcb):
         assert h5[0] - g.STANDOFF_CSK_DIA / 2 > tap[2] or tap[1] > h5[1] + g.STANDOFF_CSK_DIA / 2
 
 
-def test_the_stack_holds_against_the_slots_with_m7_measured():
+def test_the_stack_holds_against_the_slots_at_the_drawings_tolerance():
     """The faces' common offset against the slots' centres, in the box: the fixture's own terms
     (faces on its wall; its end face to its datum holes; the standoffs on them; the slot's back end;
-    the screw's diameter) + the panel face's place + the chassis plate. Inside the slots' +-0.6 with
-    M7 measured; not without, as for the seating bar (floorplan Sec.2.2). The faces' term is the
+    the screw's diameter) + the panel face's place + the chassis plate. Inside the slots' +-0.9 at the
+    drawing's +-0.3 on the wall (Step 9q, R-L107); outside the +-0.6 the slots gave before it (floorplan Sec.2.2). The faces' term is the
     seating bar's JIG_TOL, so the seat budget's 0.30 residual is the fixture's."""
     g = gen()
     assert list(g.STACK.values())[0] == JIG_TOL
     measured = g.stack(WALL_POS_TOL_MEASURED, PLATE_TOL)
     unmeasured = g.stack(WALL_POS_TOL, PLATE_TOL)
     assert measured == {"placed": 0.253, "common": 0.453}
-    assert measured["common"] <= SLOT_FLOAT_MIN
-    assert unmeasured["common"] == 0.653 and unmeasured["common"] > SLOT_FLOAT_MIN
+    assert unmeasured["common"] == 0.653 and 0.6 < unmeasured["common"] <= SLOT_FLOAT_MIN
+    assert "M7 measured" not in DXF.read_text()
