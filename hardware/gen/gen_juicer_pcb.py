@@ -1343,6 +1343,9 @@ def build(mode: str = "frozen", frozen: dict | None = None, routed: bool = True)
     return board, P, notes
 
 
+BOARD_NAME, BOARD_NAME_AT = "wl-xreward rev A 2026-12", (30.0, 58.5)
+
+
 def _documentation(board: K.Board, P: Placer, notes) -> None:
     """Off-board parts and walls on User.Drawings, labels on the silkscreen."""
     L = "Dwgs.User"
@@ -1406,6 +1409,9 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
     for j in ("J201", "J202"):
         s = parking_site(P, j)
         board.drawing_rect(*s, "F.SilkS", 0.12)
+    # The board's name (the owner, 2026-12-23: the project becomes wl-xreward once this build is merged). Change
+    # the revision and the date with the board. Stroke 0.225: PCBWay's least is 0.8 high, 0.15 wide.
+    board.silk_text(BOARD_NAME, *BOARD_NAME_AT, 1.5)
     # Silkscreen labels the owner and the builder need.
     jx, jy, _ = P.at["J7"]
     board.silk_text("MOTOR J7", jx + 5.0, jy - 7.5, 1.2, justify="left")
