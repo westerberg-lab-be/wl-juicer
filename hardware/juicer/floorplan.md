@@ -1054,7 +1054,12 @@ number. The cost is a longer HOLD trace to the motor corner.
     channels' runs alike, and ENCODER_A/B/Z_RAW off the motor's phase tracks.
 11. **Silkscreen.** KiCad reports 330 overlaps: reference text over pads and other references.
     These are library default positions; tidy them now that the parts are frozen.
-12. **The notches** (§2). Keep copper and silkscreen ≥ 0.3 mm off the notch edges, and no pour into them.
+12. **The queue's clear (Step 9t, 2026-12-23).** No part was added or moved; five nets changed at three parts'
+    pins. `QUEUE_CLR` is new, one track from `U54.12` (93, 86.5) to `U11.14` (71, 95), about 24 mm apart
+    part to part. `ARM` gains `U54.13` and `U208.6`; `U208` (140.2, 51) stands beside `U26`, where `ARM` starts.
+    `ARM_GATE_X` loses `U208.6`, `POR` loses `U11.14`, and GND loses `U54.13`. `QUEUE_CLR` is a slow level;
+    keep it off STEP_CLK and the motor's phase tracks, since a glitch on it empties the queue.
+13. **The notches** (§2). Keep copper and silkscreen ≥ 0.3 mm off the notch edges, and no pour into them.
 
 ---
 
