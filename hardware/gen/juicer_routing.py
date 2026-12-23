@@ -164,7 +164,8 @@ def drawn_vias() -> list[list]:
     out += [[f"PACK_{p}_FET_G", x + dx, y, *VIA] for p, dx in (("A", 0.0), ("B", 32.0)) for x, y in ((112.0, 15.1), (99.9, 16.1))]
     out += [["VBAT", x + dx, 24.6, d, h] for dx in (0.0, 37.5) for x in (12.9, 14.0)]
     out += [["GND", x + dx, y, d, h] for dx in (0.0, 37.49) for x, y in _grid((39.6, 40.7, 41.8), (21.2, 22.4))]
-    out += [["GND", x, y, *VIA] for x, y in ((104.81, 10.72), (136.81, 10.72), (108.91, 11.95))]
+    out += [["GND", x, y, *VIA] for x, y in ((104.81, 10.72), (136.81, 10.72), (108.91, 11.95), (120.7, 31.2),
+                                             (25.0, 25.3), (62.0, 25.3))]
     out += [["VBAT", 14.9, 81.6, d, h], ["VBAT", 75.3, 47.9, d, h]]
     # Under each regulator's tab: in the paste mask's own gaps (KiCad's TO-263-5 prints four windows).
     for u, (cx, cy) in {"U1": (132.7, 34.15), "U2": (151.75, 34.15), "U3": (31.5, 82.0)}.items():
@@ -201,6 +202,8 @@ def drawn_tracks() -> list[list]:
     # past J1's fused copper: 45-degree lanes x - y = u, in the order both sides leave them.
     for net, w, u, x0, x1 in CROSSINGS:
         line(net, w, (x0, round(x0 - u, 3)), (x1, round(x1 - u, 3)))
+    # +5V on from the opening down the moat's outer side at its own width: left to the router it was 24 mm of 0.15.
+    line("+5V", 0.5, (86.0, 11.1), (86.0, 39.5))
     # The motor's phases, through-hole pin to pin with no via: A1 and B1 on F.Cu, A2 and B2 on B.Cu. Their rows
     # stand 1.1 mm or more apart, edge to edge, so that a gate track can change layer between any two. A1 and
     # A2 pass outside J7 to its two lower pins, so nothing crosses on a layer.
@@ -227,6 +230,12 @@ def drawn_tracks() -> list[list]:
     # C85 and C88 to their bridges' own supply pin.
     for dx in (0.0, 37.0):
         line("VBAT", 0.6, (22.5, 27.12), (24.12, 27.12), (24.9, 27.9), dx=dx)
+    # C8, C85 and C88 stand in VBAT's pours: their GND vias, drawn through the pours clear of the current's way.
+    line("GND", 0.3, (119.825, 30.85), (120.7, 31.2))
+    for x in (25.0, 62.0):
+        line("GND", 0.3, (x, 26.345), (x, 25.3))
+    # C4's +5V pin, inside the edge of VBAT's pour at U1, to C7's.
+    line("+5V", 0.5, (119.825, 33.05), (119.825, 35.0))
     # VBAT to the four gate pull-ups R62, R64, R73 and R75, under the phases' rows.
     line("VBAT", 0.5, (81.4, 27.5), (81.4, 47.9), (75.3, 47.9), layer=B)
     line("VBAT", 0.5, (75.3, 47.9), (51.04, 47.9))

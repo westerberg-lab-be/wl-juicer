@@ -21,7 +21,7 @@ import subprocess
 import pytest
 
 from tests.test_placement import (
-    MOTOR_CORNER, PCB, REPO_ROOT, Board, _bond_hole, _net_no, _real, _run, _scratch, inside, kid,
+    MOTOR_CORNER, PCB, REPO_ROOT, Board, _bond_hole, _net_no, _real, _run, _scratch, bbox, bbox_gap, circle, inside, kid,
     kids, moved, parse, poly_dist, seg_poly, sexpr, with_via, xy)
 
 PRO = PCB.with_suffix(".kicad_pro")
@@ -289,6 +289,18 @@ def check_power_pours(b: Board) -> list[str]:
     return out
 
 
+def check_power_pours_in_one_piece(b: Board) -> list[str]:
+    """Nor does a short track cut one: every pour of those nets is filled as one piece on each of its layers
+    (a 2.0 mm track across the VBAT pour at Q1 was within CUT_MAX, and split it)."""
+    got = fills(b.text)
+    out = []
+    for z in b.zones:
+        if z.net in POURS and z.keepout == {}:
+            out += [f"{z.name} on {lay}: {n} pieces" for lay in z.layers
+                    if (n := len(got.get(z.name, {}).get(lay, []))) != 1]
+    return out
+
+
 POURS = ("PACK_A_IN", "PACK_B_IN", "PACK_A", "PACK_B", "VCELL", "VBAT", "PHASE_A_RTN", "PHASE_B_RTN",
          "PHASE_A_SENSE", "PHASE_B_SENSE")
 CUT_MAX = 2.0           # PACK_x's sense lead leaves R1's and R2's pads over the pour's own edge: 1.9 mm
@@ -296,9 +308,33 @@ CUT_MAX = 2.0           # PACK_x's sense lead leaves R1's and R2's pads over the
 CUT = {"PACK_A_SENSE": 4.5}
 
 
+BOARD_NAME = "wl-xreward rev A 2026-12"          # the owner's words, 2026-12-23
+SILK_MIN, STROKE_MIN = 0.8, 0.15                # mm, PCBWay's published legend minimums
+
+
+def check_board_name(b: Board) -> list[str]:
+    """The board's name, version and date once on the front silkscreen, at the fab's least size or larger, and
+    0.2 mm or more clear of every pad, via, hole, courtyard and other silkscreen text."""
+    found = [g for g in kids(sexpr(b.text), "gr_text") if g[1] == BOARD_NAME and kid(g, "layer")[1] == "F.SilkS"]
+    boxes = [box for text, box in b.silk if text == BOARD_NAME]
+    if len(found) != 1 or len(boxes) != 1:
+        return [f"{len(found)} names on F.SilkS"]
+    font = kid(kid(found[0], "effects"), "font")
+    out = []
+    if min(float(v) for v in kid(font, "size")[1:]) < SILK_MIN or float(kid(font, "thickness")[1]) < STROKE_MIN:
+        out.append(f"too small to print: {font}")
+    box = boxes[0]
+    things = [(f"pad {p.ref}.{p.num}", bbox(p.poly)) for p in b.pads()]
+    things += [(f"{f.ref}'s courtyard", f.crtyd) for f in b.fps.values() if f.crtyd]
+    things += [(f"text {t!r}", bx) for t, bx in b.silk if t != BOARD_NAME]
+    things += [(f"via of {v[2]}", bbox(circle(*v[0], 0.4))) for v in b.vias]
+    out += [f"the name runs over {what}" for what, bx in things if bbox_gap(box, bx) < 0.2]
+    return out
+
+
 CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_planes_are_whole, check_moat,
           check_led_loops, check_receiver_apart, check_widths, check_thermal_vias,
-          check_power_pours]
+          check_power_pours, check_power_pours_in_one_piece, check_board_name]
 
 
 @pytest.mark.parametrize("check", CHECKS, ids=lambda c: c.__name__)
@@ -355,6 +391,14 @@ BREAKS = [
     ("a 0.1 mm track", check_widths, lambda t: _wider(t, "HOLD", 0.1)),
     ("a signal across the motor's return", check_power_pours, lambda t: with_track(t, (24.0, 20.0), (30.0, 20.0), "HOLD")),
     ("a signal across VBAT's trunk", check_power_pours, lambda t: with_track(t, (30.0, 22.0), (30.0, 29.0), "HOLD", "B.Cu")),
+    ("VBAT's pour at Q1 in two", check_power_pours_in_one_piece, lambda t: t.replace(
+        '(name "VBAT at Q1")', '(name "VBAT at Q1")\n\t\t(filled_polygon\n\t\t\t(layer "F.Cu")\n\t\t\t(pts (xy 149 21) '
+        '(xy 151 21) (xy 151 22) (xy 149 22))\n\t\t)')),
+    ("no name", check_board_name, lambda t: t.replace(BOARD_NAME, "wl-xreward")),
+    ("the name over U12", check_board_name, lambda t: re.sub(
+        r'(\(gr_text "' + BOARD_NAME + r'"\n\t\t\(at )[\d.]+ [\d.]+', r"\g<1>133 85", t)),
+    ("the name too small", check_board_name, lambda t: re.sub(
+        r'(\(gr_text "' + BOARD_NAME + r'"\n(?:\t\t[^\n]*\n)*?\t\t\(effects \(font \(size )[\d.]+ [\d.]+', r"\g<1>0.6 0.6", t)),
     ("U1's tab without its vias", check_thermal_vias, lambda t: re.sub(
         r"\t\(via\n\t\t\(at 132\.7 [^\n]*\n(?:\t\t[^\n]*\n)*?\t\)\n", "", t)),
 ]
