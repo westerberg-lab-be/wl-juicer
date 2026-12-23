@@ -1,6 +1,10 @@
 # wl-juicer → wl-sync interface note
 
-> **DRAFT, pending peer review and the owner's welfare review (Step 9o Part A, 2026-12-14).**
+> **AGREED ON PAPER by wl-sync at `02098ba`, 2026-12-23,** this note and the fiber draft, in the parts that bind it,
+> against its netlist `921608c`. Nothing is measured, its software is not written, and its button gate, dial and
+> lockout are still being designed. A later change to these parts goes back to wl-sync. (It first reviewed both
+> at `d0b9144`; Step 9r applies its findings.) The owner's welfare review was signed on 2026-12-19, and Step
+> 9r's changes to it were re-confirmed on 2026-12-23.
 >
 > **What changed.**
 > - On 2026-12-14 the owner decided that every link between `wl-juicer` and the rest of the rig is
@@ -13,21 +17,42 @@
 >   and the pull-up rule.
 >
 > **For `wl-sync` in particular.**
-> - Your rev-B fiber design plans 15 kΩ to +3V3 on `RWD_WIT`. That fails the rule: the
->   receiver's guaranteed dark leakage (250 µA; typically 5 µA) may make a dark fiber read LOW,
->   "armed, idle". **Use ≤ 3.94 kΩ to +3V3; 2.2 kΩ is recommended.**
-> - Size the reward transmitter for **≥ 60 mA worst case**: 43 Ω 1 % from +5 V gives 61–89 mA.
+> - **`RWD_WIT`'s pull-up is 2.2 kΩ 1 % to +3V3** (your `R265`). With your LVC541 and BAT54S leakage
+>   added to the receiver's 250 µA (257 µA in all) the limit is **3.83 kΩ**. The 15 kΩ you first planned
+>   failed the rule: a dark fiber could read LOW, "armed, idle".
+> - **The reward transmitter runs at 62.1–98.7 mA** through 39 Ω 1 % (your `R324`), inside the 60–100 mA
+>   the draft asks for.
 > - Keep `RWD_DLVR`'s LED dark through your power edges: a flash is a command, and a command
->   made while the juicer is disarmed is delivered when it arms.
+>   made while the juicer is disarmed is delivered when it arms. **Your enable does this, but it ignores
+>   the command line:** if `RWD_DLVR` is HIGH when the enable returns, that is a command, so a dip during a
+>   command can give a second dose. The lockout is decided 2026-12-23, not built (the draft's §6).
+> - **The manual button** (`U69`, through `U12`) still gives a dose during wl-xcon's pause, and a press while
+>   the juicer is disarmed is delivered at the re-arm. **Decided 2026-12-23, not built** (the draft's §6): a
+>   press counts only after the witness has been lit without a break for a time whose shortest corner is at
+>   least 200 ms, and it gives N doses, one at a time (§3 below). The gate tests the witness, not wl-xcon's
+>   pause: a press during a pause with the juicer armed still gives its doses.
+> - **What the sync box must report to wl-xcon** is the draft's §12, "For wl-sync", item 7: rewritten
+>   from your blocking finding, with a third report, a commanded dose that no dark follows.
 > - The bias-resistor range in Ask 1 below (10–47 kΩ to +5V, 10–18 kΩ to +3V3) was for the
 >   copper coupler and **no longer applies**.
 >
+> **What of the copper text below is gone,** read in your netlist at `921608c` on `origin/breakout-rev-b`
+> (2026-12-23; not merged to your `main`, not built):
+> - `J6` (its reward port), `R203`, `R264` and the net `RWD_WIT_BNC` do not exist. `J5B` is an unconnected
+>   spare again, not our witness input;
+> - the witness is `U96` (HFBR-2412TZ) → `RWD_WIT_CLAMP` (`R265` 2.2 kΩ, `D49`) → `U7` → `J7` pin 12, GPIO18;
+> - `RWD_DLVR` feeds an NI optocoupler and **no Intan one**.
+>
 > **Changelog.**
+> - 2026-12-23, Step 9r: this banner, from wl-sync's review of `d0b9144`; the sections below are marked
+>   where the fiber replaced them. The witness's states and timing are unchanged.
 > - 2026-12-14, Step 9o Part A: this banner. §1's table and Ask 1's input stage are marked
 >   superseded by the fiber draft; the witness's states and timing are unchanged.
 > - 2026-12-13: Boxer 9QX, 300 ms dose (the "Changed on 2026-12-13" paragraph in §2).
 > - 2026-12-07: Ask 1 answered yes.
 > - 2026-09-12: first version.
+
+*(The text from here on was written for the copper links. The banner says what has replaced it.)*
 
 **Written 2026-09-12.** `wl-juicer` is a new metered-dose peristaltic reward device for the
 primate rig. It is driven by a BNC from `wl-sync`'s `J6` ("Reward driver out") and reports back
@@ -39,8 +64,8 @@ rebase before merging), record `J5B` as our reward-witness input, in rev B of th
 rev A: `docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md` ruling 93,
 `docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md` (the addendum, line 206 on), and
 `hardware/breakout/netlist-contract.json` (nets `RWD_WIT_BNC`, `RWD_WIT_CLAMP`, `RWD_WIT_PI`). The
-answer is in the Answer block under Ask 1 (§2). Ask 2 (§3) and the naming question (§4) were never
-sent, so they are still unsent. The rest of this opening, from "Why now" to the end of its paragraph, is
+answer is in the Answer block under Ask 1 (§2). Ask 2 (§3) and the naming question (§4) had not
+been sent then; Ask 2 was sent and answered on 2026-12-23, and the naming question is still unsent. The rest of this opening, from "Why now" to the end of its paragraph, is
 what we wrote on 2026-09-12 and is kept as written.
 
 **Why now (2026-09-12, kept as written; stale):** `wl-sync`'s breakout board has no `.kicad_pcb` yet.
@@ -84,7 +109,8 @@ same class of load, and honours that premise.** Our input stage draws ~1 mA of o
 current through that same 100 Ω — an equivalent DC load of ~4.9 kΩ — so the 100 Ω costs us
 103 mV, not a logic-level problem (full derivation in our own spec §4.1). We are also
 edge-triggered: pulse width carries no information to us, so `RWD_CMD`'s controller-set width
-and the manual path's fixed ~199 ms both simply mean "one dose."
+and the manual path's fixed ~199 ms both simply mean "one dose." *(Step 9r: true of today's button. Once
+the change in §3 is built, a press is N edges, N doses.)*
 
 `wl-sync/hardware/README.md` also records that "MonkeyLogic's `RewardPolarity` setting must be
 `HIGH` to match this board" — unaffected by anything in this note; we don't touch that side of
@@ -228,6 +254,9 @@ frame-time input as a reference point; **that suggestion is withdrawn** — it w
 input convention, and at that value our LOW is not reliably a LOW.
 
 
+> *(Superseded by the fiber, Step 9o: `921608c` has no `RWD_WIT_BNC`, no `R264`, and `R265` at 2.2 kΩ. Still
+> true: the channel is `U7` to GPIO18, with no NI or Intan copy, and its software is not written.)*
+>
 > **Answer to Ask 1 (read 2026-12-07 from `wl-sync`'s documents at `8a0cdeb` on `wl-sync`'s branch
 > `breakout-rev-b`, local and not yet pushed, so the hash may move).** Yes, with this wiring
 > (ruling 93; spec addendum lines 213-215; `netlist-contract.json` lines 3155-3168):
@@ -274,6 +303,28 @@ bench bring-up.
 
 ## 3. Ask 2 — make the manual reward one-shot emit a burst
 
+> **Sent and answered, 2026-12-23: yes, in a different form. Decided, not built.** The owner's words:
+> "programmable, four doses as base". Your design, as you relayed it:
+> - **N doses a press, set by a dial on the sync box, 1 to 8, shipped at 4.** That is about 200 µL a press
+>   at one revolution and 800 µL at four; the largest setting is about 1.6 mL.
+> - **One dose at a time, not a burst:** the next command goes only after the last dose was seen (the
+>   witness went dark, came back, and stayed lit for the timer). A dead reward fiber ends the sequence after one command.
+> - A dark longer than any good dose, or a drop of the reward enable, drops the rest, and they are never
+>   sent later. A second press during the sequence is ignored.
+> - **The limits you adopted:** lit, shortest corner at least 200 ms; dark, shortest corner over 1400 ms and
+>   longest under 3 s, with lit runs of 35 ms or less ignored. These are agreed requirements, not designed
+>   values.
+>
+> **Overlap and reporting, as you plan them; not built:** never more than N doses from one press; the task PC's
+> command never delayed or blocked by the button (your enable and the lockout can block it); the button's pulse
+> cut from ~199 ms to a few ms; a command that arrives during that pulse shows as one dose short, but a button
+> pulse wholly inside a command shows on neither pin, and that manual dose is lost; and each manual command (one press will be up to 8) reported to wl-xcon as its own event.
+>
+> **Once it is built, one press is no longer one dose.** Until then one press is one ~199 ms pulse, one dose.
+> The 5 ms gap below is met with room to spare, since the witness is dark and then lit between commands.
+> `RWD_DLVR`'s Intan optocoupler is gone, so the paragraph on recording below holds for NI alone. The
+> text below is the ask as written.
+
 One press of `J4` currently fires `U69` once — one ~199 ms pulse, one edge. On our side, one
 edge is one 50 µL dose, which is too small for a hand-delivered reward.
 
@@ -306,6 +357,9 @@ someone reading two similarly-named signals and guessing which is which.
 
 ## Summary
 
+> **As of 2026-12-23:** Ask 1 is met by the fiber receiver in the banner, not by `J5B`. **Ask 2 is sent and
+> answered** (§3): N doses a press, 1 to 8, shipped at 4; decided, not built. The naming question is unsent.
+
 1. **Wire `J5B` to an inbound channel** — 100 Ω + BAT54S clamp + LVC541 + buffer, same as any
    other `wl-sync` input, plus **a bias resistor (a requirement: 10–47 kΩ to +5V, or 10–18 kΩ to +3V3; 10 kΩ nominal, ±1 % allowed) pulling that channel
    HIGH**, which no standard input currently has — for our witness line. If no channel is free, we'll use a spare
@@ -315,12 +369,12 @@ someone reading two similarly-named signals and guessing which is which.
 
 We wanted a yes/no on ask 1 before we lay out our own board, since the answer decides which
 connector our witness line lands on — a "no" wouldn't have touched anything else in this note.
-**Answered 2026-12-07: yes** (the Answer block under Ask 1, §2). Ask 2 and the naming question
-are still unsent.
+**Answered 2026-12-07: yes** (the Answer block under Ask 1, §2). Ask 2 was answered on 2026-12-23 (§3).
+The naming question is still unsent.
 
 ---
 
-**Status (refreshed 2026-12-07; Ask 1 answered, see the top).** `wl-juicer`'s schematic exists: its interface sheet
+**Status (2026-12-07, before the fiber; kept as written. The BNCs are gone since Step 9o).** `wl-juicer`'s schematic exists: its interface sheet
 (`hardware/juicer/sheets/interface.kicad_sch`) carries both BNCs, and since 2026-12-06 both
 loops are referenced to the BNC shell — our input LED returns to `J4`'s shell, our witness
 sink to `J5`'s — so neither depends on anything inside our box to close. It has no board
