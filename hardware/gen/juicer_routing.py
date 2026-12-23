@@ -259,7 +259,8 @@ def zones(outline: list[tuple[float, float]]) -> list[tuple]:
     for tag, dx, inp, node in (("A", 0.0, "PACK_A_IN", "PACK_A"), ("B", 32.0, "PACK_B_IN", "PACK_B")):
         out += [(f"pack {tag} input", inp, (F, B), 5, True, _shift(PACK_IN, dx)),
                 (f"pack {tag} node", node, (F,), 5, True, _shift(PACK, dx)),
-                (f"pack {tag} surge return", "GND", (F,), 4, True, _shift(SURGE_GND, dx))]
+                # above the input pour, which goes round it on F.Cu and under it on B.Cu: at 4 it was cut in two
+                (f"pack {tag} surge return", "GND", (F,), 6, True, _shift(SURGE_GND, dx))]
     out += [("VCELL at pack A's switch", "VCELL", (F,), 5, True, VCELL_A),
             ("VCELL at pack B's switch and Q1", "VCELL", (F,), 5, True, VCELL_B),
             ("VCELL between the packs", "VCELL", (B,), 5, True, VCELL_STRIP),

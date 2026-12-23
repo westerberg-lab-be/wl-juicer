@@ -243,6 +243,9 @@ def check_widths(b: Board) -> list[str]:
     NECK mm at a pad too narrow for it."""
     out = [f"{s[4]}: {s[2]} mm" for s in b.segments if s[2] < 0.15]
     for net, w in CLASS_WIDTH.items():
+        if net in RAILS:
+            out += [f"{net}: a neck of {run:.1f} mm at {x:.1f}, {y:.1f}" for run, (x, y) in necks(on(b, net), w) if run > RAIL_NECK]
+            continue
         thin = [s for s in on(b, net) if s[2] < w - 1e-6]
         run = sum(map(seg_len, thin))
         if run > NECK.get(net, 0.0):
@@ -250,6 +253,19 @@ def check_widths(b: Board) -> list[str]:
     return out
 
 
+def necks(segs, w) -> list[tuple[float, tuple[float, float]]]:
+    """The tracks narrower than `w`, joined end to end: each run's length and one of its ends."""
+    runs: list[list] = []
+    for s in (s for s in segs if s[2] < w - 1e-6):
+        hit = [g for g in runs if any(math.dist(p, q) < 0.01 for o in g for p in s[:2] for q in o[:2])]
+        runs = [g for g in runs if g not in hit] + [[s] + [o for g in hit for o in g]]
+    return [(sum(map(seg_len, g)), g[0][0]) for g in runs]
+
+
+# A rail (at most 0.4 A) may neck down where it enters a pin or passes between two, for RAIL_NECK mm at a time:
+# 0.15 mm carries 0.5 A at 10 C. Left alone, the router made the motor corner's one +5V feed 24 mm of 0.15.
+RAILS = ("+5V", "+3V3", "+5V_ABD", "+5V_ABD_PRE", "LDO3_IN")
+RAIL_NECK = 3.0
 # PACK_x and VCELL: the Kelvin traces. CHASSIS: between C22 and R13. PHASE_x_SENSE: the tap to the current loop's
 # amplifier, which carries no motor current (that is the pour, check_power_pours).
 NECK: dict[str, float] = {"PACK_A": 2.3, "PACK_B": 2.3, "VCELL": 9.0, "CHASSIS": 4.0,
@@ -290,12 +306,13 @@ def check_power_pours(b: Board) -> list[str]:
 
 
 def check_power_pours_in_one_piece(b: Board) -> list[str]:
-    """Nor does a short track cut one: every pour of those nets is filled as one piece on each of its layers
-    (a 2.0 mm track across the VBAT pour at Q1 was within CUT_MAX, and split it)."""
+    """Nor does a short track cut one: every pour of those nets, every GND plate that returns their current or
+    takes a regulator's heat, and both anodes' copper is filled as one piece on each of its layers (a 2.0 mm track
+    across the VBAT pour at Q1 was within CUT_MAX, and split it)."""
     got = fills(b.text)
     out = []
     for z in b.zones:
-        if z.net in POURS and z.keepout == {}:
+        if z.keepout == {} and z.name != "GND plane":
             out += [f"{z.name} on {lay}: {n} pieces" for lay in z.layers
                     if (n := len(got.get(z.name, {}).get(lay, []))) != 1]
     return out
@@ -388,6 +405,10 @@ BREAKS = [
     ("the receiver by the LED", check_receiver_apart, lambda t: with_track(
         t, (120.0, 124.0), (141.0, 124.0), "REWARD_IN_RAW")),
     ("a thin motor phase", check_widths, lambda t: _wider(t, "PHASE_A_1", 0.2)),
+    ("+5V necked for 10 mm", check_widths, lambda t: with_track(t, (30.0, 56.0), (40.0, 56.0), "+5V", w=0.15)),
+    ("signals through an anode's copper", check_led_loops, lambda t: re.sub(
+        r'(\(name "U206 anode copper[^\n]*(?:\n(?!\t\)).*)*?\(layer "F\.Cu"\)\n\t\t\t\(pts\n)[^\n]*',
+        r"\g<1>\t\t\t\t(xy 130 130) (xy 135 130) (xy 135 133) (xy 130 133)", t)),
     ("a 0.1 mm track", check_widths, lambda t: _wider(t, "HOLD", 0.1)),
     ("a signal across the motor's return", check_power_pours, lambda t: with_track(t, (24.0, 20.0), (30.0, 20.0), "HOLD")),
     ("a signal across VBAT's trunk", check_power_pours, lambda t: with_track(t, (30.0, 22.0), (30.0, 29.0), "HOLD", "B.Cu")),
