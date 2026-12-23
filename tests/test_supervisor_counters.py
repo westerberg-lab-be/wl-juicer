@@ -618,8 +618,8 @@ def armed_bypass_board():
 
 @pytest.mark.parametrize("shape", ["while_disarmed", "during_a_dose", "inside_the_rate_gap"])
 def test_the_model_refuses_a_request_the_board_would_queue(shape):
-    """I-1 (b), M-3. The sequencer queues these (gen_juicer_sequencer.py:1217, :524); the model
-    has no queue, so it refuses them rather than dropping or starting them."""
+    """I-1 (b), M-3. The sequencer queues the last two and, since Step 9t, discards the first; the
+    model has no queue, so it refuses all three rather than dropping or starting them."""
     if shape == "while_disarmed":
         board = bypass_board()
         board.request_dose(1000, 1)                      # inside the first frame: ARM_SW LOW
@@ -630,7 +630,7 @@ def test_the_model_refuses_a_request_the_board_would_queue(shape):
         board.request_dose(a, 1)
         board.request_dose(a + 150 if shape == "during_a_dose" else a + 249, 1)
         end = a + 300
-    with pytest.raises(ValueError, match="queue"):
+    with pytest.raises(ValueError, match="discards" if shape == "while_disarmed" else "queue"):
         board.run(end)
 
 
