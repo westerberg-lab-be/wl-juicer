@@ -147,7 +147,7 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 >     the queue as before. The rig's time pacing with its pause on `armed=0` is **not** enough on its
 >     own (Step 9r): a silent status line, a lost sync-box report or a dose never witnessed also
 >     pauses it (`docs/fiber-interface-draft.md` §6; the owner's "Both A and B").
-> - **Contract:** `docs/fiber-interface-draft.md` (DRAFT). **Parts:** `hardware/part-selection.md`
+> - **Contract:** `docs/fiber-interface-draft.md` (agreed on paper by its peers, Step 9r). **Parts:** `hardware/part-selection.md`
 >   §19.
 
 `wl-sync` has exactly one spare front-panel BNC port. `hardware/gen/bnc_dual.py`'s
