@@ -880,3 +880,110 @@ def test_the_first_lit_edge_after_the_announcement_is_no_arm():
         first = next(x.t_ms for x in tr if x.t_ms > ann.t_ms and x.level == 0)
         assert first == pytest.approx(ann.t_ms + 40.0)
         assert any(x.t_ms == term and x.level == 0 for x in tr)
+
+
+# ------------------------------------ the draft's Step 9r rules (the peers' reviews of d0b9144)
+
+import hashlib  # noqa: E402
+import re  # noqa: E402
+
+DRAFT = REPO_ROOT / "docs" / "fiber-interface-draft.md"
+WELFARE = REPO_ROOT / "docs" / "fiber-welfare-review.md"
+
+
+def _flat(path):
+    return re.sub(r"\s+", " ", path.read_text(encoding="utf-8"))
+
+
+def test_a_lit_fiber_reads_low_only_with_room_under_v_il():
+    """VOL is given only at 8 mA (0.5 V). An LVC541 (V_IL 0.8 V) keeps the 0.15 V guard; an MCP2221A
+    (0.2 VDD) at 3.135 V does not: 0.127 V. At wl-touchtrain's 3.2505 V it has 0.1 mV over it."""
+    assert 0.8 - F.VOL_MAX >= 0.15
+    assert 0.2 * 3.135 - F.VOL_MAX == pytest.approx(0.127, abs=5e-4) and 0.127 < 0.15
+    assert 0.15 < 0.2 * 3.2505 - F.VOL_MAX < 0.1502
+    assert "0.127 V over VOL" in _flat(DRAFT)
+
+
+def test_the_gate_pull_down_is_sized_by_leakage():
+    """wl-touchtrain's 7.6 uA into 100k passes the AO3400A's 0.65 V minimum threshold; 47k does not."""
+    assert 7.6e-6 * 100e3 > 0.65 > 0.40 > 7.6e-6 * 47e3
+    text = _flat(DRAFT)
+    assert "Size the gate pull-down by leakage" in text
+    assert "pull the gate to GND with ≤ 100 kΩ" not in text
+
+
+def test_the_peers_own_leakage_bounds():
+    """Sec.2.2's rule with each peer's leakage counted: 3.83k (257 uA) and 942 ohm (260 uA)."""
+    assert (3.135 - 2.0 - 0.15) / 257e-6 == pytest.approx(3830, abs=5)
+    assert (3.135 - 2.74 - 0.15) / 260e-6 == pytest.approx(942, abs=1)
+    for v, leak, dark in ((3.135, 255e-6, 2.568), (3.235, 255e-6, 2.668),
+                          (3.135, 257e-6, 2.564), (3.235, 257e-6, 2.664)):
+        assert v - leak * 2200 * 1.01 == pytest.approx(dark, abs=1e-3)
+        assert f"{dark:.3f} V" in _flat(DRAFT)
+
+
+def test_a_status_fiber_in_the_witness_receiver_is_never_ready_and_never_a_dose():
+    """Swapped at the far end. The longest lit run in an 8N1 line is a start bit and eight 0 bits,
+    78 us: over a full line the witness reader sees one dark, bridged across every lit bit, so it
+    counts no dose. CONTROL: a real dose after real light is counted."""
+    nine_bits = 9 / F.BAUD
+    assert nine_bits == pytest.approx(78e-6, abs=1e-6) and nine_bits < F.BRIDGE_LIT < F.READY_LIT
+    dark, t = [], 1.0
+    for _ in range(3):                                    # three lines, a heartbeat apart
+        for _ in range(216):
+            dark.append((t, t + 1 / F.BAUD))
+            t += 10 / F.BAUD
+        dark.append((t, t + 0.3))                         # a dose-shaped dark between two lines
+        t += 0.3 + nine_bits
+    assert not [r for r in F._dark_runs(dark, 0.5, 0.1526) if r[2] == "dose"]
+    assert [r[2] for r in F._dark_runs([(1.0, 1.0 + DOSE)], 0.5, 0.1526)] == ["dose"]
+
+
+def test_a_commanded_dose_with_no_dark_shows_350_ms_after_the_command():
+    """Layer B's third report. With a dose owed the line is lit at most 319.7 ms, so a command still
+    lit 350 ms later, with no dark between, was not taken or not witnessed. CONTROL: 200 ms would
+    fire on a healthy re-arm with doses held."""
+    assert F.longest_lit_with_a_dose_owed() < 0.350 - F.READER_RESOLUTION
+    assert F.longest_lit_with_a_dose_owed() > 0.200
+    assert "still lit 350 ms later" in _flat(DRAFT)
+
+
+def test_the_buttons_lit_time_exceeds_the_longest_disarmed_light():
+    """The sync box's button gate (decided 2026-12-23, not built): a shortest corner of at least
+    200 ms, over the 176 ms a disarmed box can be lit. CONTROL: the plain 100 ms terminator is not
+    the bound."""
+    assert F.disarmed_lit_max() == pytest.approx(0.176)
+    assert F.CFG_TERMINATOR < F.disarmed_lit_max() < 0.200
+    text = _flat(DRAFT)
+    assert "**shortest corner is at least 200 ms**" in text and "not designed values" in text
+
+
+def test_the_doses_sent_in_a_silent_2500_ms():
+    """At one revolution and wl-xcon's pace: sends at 0, 352, ... ms inside 2500 ms: 8."""
+    pace = F.wlxcon_pace(1)
+    assert len([k for k in range(100) if k * pace < 2.5]) == 8
+    assert "up to 8 doses" in _flat(DRAFT)
+
+
+def test_no_document_still_says_time_pacing_is_enough():
+    """The blocking finding. The draft's body and the welfare review say it is not; the only 'enough
+    on its own' left in the draft's changelog is marked wrong."""
+    draft, welfare = _flat(DRAFT), _flat(WELFARE)
+    assert "**Time pacing is not enough on its own**" in draft
+    for text in (draft, welfare):
+        assert "now enough on its own" not in text.replace("time pacing is now enough on its own; the two "
+                                                           "layers", "")   # the PI's Step 9p list, kept
+    assert "**That is not enough on its own.**" in welfare
+
+
+def test_the_welfare_reviews_signature_is_untouched_and_step_9r_is_pending():
+    """From the signature block to the end of the list he re-confirmed: byte for byte as at d0b9144."""
+    raw = WELFARE.read_text(encoding="utf-8")
+    signed = raw[raw.index("**Signed by the PI (Jake Westerberg)"):
+                 raw.index("### Changes since that re-confirmation, Step 9r")].strip()
+    assert hashlib.sha256(signed.encode()).hexdigest() == (
+        "699e09b5c1f2938da87e3068fe62a78507c6b6188cc0a35089b0eabed7dfab38")
+    text = _flat(WELFARE)
+    assert '**Signed by the PI (Jake Westerberg), 2026-12-19: "Sign as written".**' in text
+    assert '**Re-confirmed by the PI (Jake Westerberg), 2026-12-19: "Confirm".**' in text
+    assert "Step 9r (2026-12-23): re-confirmation PENDING" in text

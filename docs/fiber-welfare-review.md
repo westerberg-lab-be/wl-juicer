@@ -4,6 +4,8 @@
 > changes since then are marked in place and listed under the signature, and the PI re-confirmed them
 > the same day ("Confirm").** Two sentences recorded after that re-confirmation, both his own answers,
 > are marked *[recorded after re-confirmation]*.
+> *[added after signing, Step 9r]* **Step 9r (2026-12-23) changes this review again, from the three peer teams' reviews. The PI has
+> not re-confirmed those changes: that is pending.** They are marked in place and listed at the end.
 > *(Until signing: "For the owner to read and sign. It is not signed.")* Written 2026-12-14, after the owner's
 > decisions of the same day. The technical contract is `docs/fiber-interface-draft.md`, and the
 > arithmetic is `hardware/gen/fiber_links.py`. Revised the same day after review 1 (fix round 1):
@@ -37,18 +39,22 @@ each dose. Only the wire between the boxes changed.
 
 | What happens | What the animal experiences | Why |
 |---|---|---|
-| The reward fiber is pulled, cut, or the far end is off | No rewards until it is fixed | No light means no command |
-| The juicer is switched off or its battery dies | No rewards. The recording shows a fault | No light on the witness reads as a fault |
-| The witness fiber is pulled or cut | Rewards continue as commanded. The recording shows a fault, and the kiosk stops sending after 15 unconfirmed rewards | The kiosk paces on the witness |
-| *[added after signing, Step 9p]* **The witness fiber is unplugged at the kiosk or sync box, and its receiver there is left uncapped** | **No rewards for up to 15 requests:** room light into the open receiver can read as "ready", so the kiosk or sync box sends requests that never reach the juicer, then stops (rule 4) | Added in Step 9p. The receiver reads "no light" for certain only below a tenth of a microwatt. The defence: an opaque cap (metal or black, never clear) on that receiver whenever its fiber is out. The draft asks both teams for it (§2.2, §12) |
-| The status fiber is pulled | Nothing changes for the animal. The computer reports the box as silent after 2.5 s | The status line only reports |
+| *[changed after signing, Step 9r]* The reward fiber is pulled, cut, or the far end is off | No rewards until it is fixed. **On the chair rig, today, nobody is told, and the task computer goes on counting rewards the animal does not get.** At the kiosk, the kiosk stops asking | No light means no command, and the juicer still reads "armed, ready". To be built: the sync box reports a reward that was sent and never seen, and the task computer warns and pauses ("How the chair rig is paced", below) |
+| *[changed after signing, Step 9r]* The juicer is switched off or its battery dies | No rewards. The recording shows a fault. On the chair rig the task computer warns and pauses once the status line has been silent for 2.5 s (decided, not built); the few rewards sent in that time are uncertain | No light on the witness reads as a fault, and a silent status line counts as "not armed" |
+| *[changed after signing, Step 9r]* The witness fiber is pulled or cut | The rewards already sent are given, unrecorded. The recording shows a fault. The kiosk stops asking once the light has been off for `T_fault`. On the chair rig rewards continue until the sync box reports the dark light and the task computer pauses (to be built) | The kiosk paces on the witness; the chair rig's task computer does not see it |
+| *[added after signing, Step 9p]* *[changed after signing, Step 9r]* **The witness fiber is unplugged at the kiosk or sync box, and its receiver there is left uncapped** | **Room light into the open receiver can read as "ready", even with the juicer off or jammed.** The kiosk then sends one reward (1 to 15 doses) that may never be given, and stops (rule 4). The chair rig does not pace on this light, so only the status line, or the sync box's report of a reward it never saw, stops it | Added in Step 9p. The receiver reads "no light" for certain only below a tenth of a microwatt. The defence: an opaque cap (metal or black, never clear) on that receiver whenever its fiber is out. The draft asks both teams for it (§2.2, §12) |
+| *[changed after signing, Step 9r]* The status fiber is pulled | **On the chair rig, rewards pause after 2.5 s and staff are warned,** until the line is back and says "armed" (decided 2026-12-23, not built). The juicer itself is unaffected, and the rewards sent in those 2.5 s are given. The task computer's team plans the same at the kiosk | With the line silent the computer cannot tell a pulled fiber from a juicer that is off, so it treats both as "not armed" (the owner, "Warn and pause rewards") |
 | The sending side's light gets stuck on | **One** extra reward, then nothing more from that line | The juicer counts the start of a command, not how long it lasts |
 | The sending box (sync box or kiosk) flickers its light while it powers up or down | A flicker shorter than about 55 µs: **nothing**, because a filter on the juicer's input ignores it. A flash lasting longer: **up to one reward per flash, delivered later.** If the juicer is not armed, they wait and are given when it arms | The juicer holds requests it receives while not armed. The far ends must keep their light off while powering. **This is asked of them, not yet shown** |
-| **Room light or sunlight shines into an empty reward port, or into the loose end of a reward fiber still plugged into the juicer** | **Possibly unearned rewards, up to 15 at a time, given when the box arms** | The receiver is only guaranteed to read "no command" below a tenth of a microwatt of light, a level a torch or a bright lamp in view can pass. Between that and its guaranteed "command" level it may flicker. **This is the one new way to give an unearned reward.** The defence is a metal cap on a lanyard on the empty reward port, unplugging the reward fiber at the juicer first, and a test with a torch |
-| The juicer's own witness light gets stuck on | Rewards continue for a short while, unrecorded: the kiosk sends **at most 15 more**, and only one if its rewards are more than 0.35 s apart, then stops until someone resets the session. The recording wrongly shows "ready, idle" meanwhile | A part failure. The kiosk sees rewards it asked for never confirmed, with no fault to explain them, and stops. The status line still reports the box |
-| *[changed after signing, Step 9p]* **On the chair rig, the pump jams** | **The reward in progress stops at the jam; nothing more is given until someone clears it and presses `PRIME`.** The motor is not driven into the jam again. The task computer pauses within about 0.15 s | The stall hold (Step 9p) closes the juicer's arming gate: the status line says "not armed", which the task computer already pauses on. The sync box also reports the dark light (the owner's "Both A and B"). See "A jam or a dead encoder" below |
+| *[added after signing, Step 9r]* **The sync box's power dips while it is sending a reward** (chair rig) | **Possibly one extra reward per dip.** If the juicer is not armed, it waits and is given when it arms | The sync box's light comes back on with its power if the command is still on, and the juicer counts that as a new command. This is today's limit. **Decided 2026-12-23, not built:** a hardware lockout in the sync box, so that a dip may cut a command short but must not send a second one |
+| *[added after signing, Step 9r]* **Someone presses the manual reward button on the sync box** (chair rig) | **One reward, even while the task computer has paused rewards,** and the task computer does not count it. If the juicer is not armed, the reward waits and is given when it arms. A press during a commanded reward's signal can merge with it, and one of the two is then not given | The button goes straight to the reward light in hardware. This is today's limit. **Decided 2026-12-23, not built:** the button works only after the juicer's light has been on without a break for at least 0.2 s; any other press is ignored, not saved. A few cases remain: a press within about 0.15 s of a reward being asked for, a witness light stuck on, and an uncapped witness receiver |
+| *[added after signing, Step 9r]* **A chair session ends after a jam with rewards still waiting in the juicer** | **The next `PRIME` gives them, perhaps to another animal,** unless the juicer is switched off and on first | Only switching it off empties it. The task computer is to warn staff at the session's end and at the next start until it is done ("Rewards left in the juicer when a session ends", below). Decided, not built |
+| *[added after signing, Step 9r]* **The juicer is set to a different dose size from the session's calibration** | **Every reward is the wrong size:** set to four turns when the calibration says one, the animal gets four times the water counted | The juicer reports its setting on the status line. The task computer is to compare it with the calibration before the first reward and on every line, and send nothing while they differ. To be built |
+| **Room light or sunlight shines into an empty reward port, or into the loose end of a reward fiber still plugged into the juicer** | **Possibly unearned rewards, up to 15 at a time, given when the box arms** | The receiver is only guaranteed to read "no command" below a tenth of a microwatt of light, a level a torch or a bright lamp in view can pass. Between that and its guaranteed "command" level it may flicker. **This is the one new way to give an unearned reward.** *[changed after signing, Step 9r]* *(With the sync box's power dip, above, there are two.)* The defence is a metal cap on a lanyard on the empty reward port, unplugging the reward fiber at the juicer first, and a test with a torch |
+| *[changed after signing, Step 9r]* The juicer's own witness light gets stuck on | Rewards continue for a short while, unrecorded: the kiosk gives **at most the one reward in progress (1 to 15 doses)**, then asks for nothing more until those rewards are accounted for or its bridge is restarted; resetting the session alone does not restart it. **On the chair rig rewards continue unrecorded** until the sync box reports rewards sent and never seen, and the task computer pauses (to be built). The recording wrongly shows "ready, idle" meanwhile | A part failure. The kiosk sees rewards it asked for never confirmed, with no fault to explain them, and stops. The status line still reports the box |
+| *[changed after signing, Step 9p]* *[changed after signing, Step 9r]* **On the chair rig, the pump jams** | **The reward in progress stops at the jam; nothing more is given until someone clears it and presses `PRIME`.** The motor is not driven into the jam again. The status line reaches the sync box within about 0.15 s; the task computer pauses when the sync box passes it on, a further delay nobody has measured | The stall hold (Step 9p) closes the juicer's arming gate: the status line says "not armed", which the task computer is to pause on (to be built). If the hold failed, or the status line were lost, the sync box's report of the dark light is the second layer (the owner's "Both A and B"). See "A jam or a dead encoder" below |
 | *[changed after signing, Step 9p]* **On the chair rig, the pump's encoder dies or is unplugged** | **The reward in progress is cut short where the juicer notices** (at most about 1.1 turns after the last good reading), **then nothing until someone fixes it and presses `PRIME`.** That reward is unrecorded | The same hold. The part of that reward that was pumped cannot be known from the recording, so it is shown as uncertain (below) |
-| *[changed after signing, Step 9p]* **At the kiosk, the pump jams or the encoder dies** | The same as on the chair rig: the reward in progress stops, and nothing more is given until `PRIME`. The rewards the kiosk had already asked for (up to 15) wait in the juicer and are **given back to back after `PRIME`** | The kiosk also stops asking once the light has been off for `T_fault` (0.5 s at one revolution, 1.4 s at four; 1.45 s fixed in its bridge as built) |
+| *[changed after signing, Step 9p]* *[changed after signing, Step 9r]* **At the kiosk, the pump jams or the encoder dies** | The same as on the chair rig: the dose in progress stops, and nothing more is given until `PRIME`. The doses the kiosk had already sent, at most the rest of that one reward (up to 14), wait in the juicer and are **given back to back after `PRIME`** | The kiosk gives one reward at a time, and stops sending once the light has been off for `T_fault` (0.5 s at one revolution, 1.4 s at four; 1.45 s only before its first session after a restart) |
 | *[added after signing, Step 9p; changed in its fix round 1]* **Someone presses `PRIME` or `PURGE` while a reward is running** | **That reward is cut short where the button was pressed, always,** and is unrecorded. The button then does what it always does: `PRIME` pumps on to the pump's home position, `PURGE` runs back. **One `PRIME` re-arms the juicer:** a `PRIME` press is itself that `PRIME`; after a `PURGE`, the `PRIME` the procedure already asks for | New in Step 9p. Before it, the rest of the reward was given after the button, unrecorded, and every later reward went unrecorded until the next `PRIME`. Shown at every point of a reward of one to four turns (spec §9) |
 | *[added after signing, Step 9p]* **The juicer is switched on** | Possibly **no rewards until `PRIME` is pressed** | The jam detector may come up tripped. Pressing `PRIME` at the start of every session, as the session procedure already says, clears it (spec §9) |
 
@@ -75,6 +81,7 @@ each dose. Only the wire between the boxes changed.
   battery.
 - **The far ends must fit the right pull-up resistor.** The values both peers planned (15 kΩ and
   10 kΩ) would make a dead box or a cut fiber look "ready, idle". This draft tells them so.
+  *[added after signing, Step 9r]* Both have since changed to values that meet the rule. Neither board is built.
 
 ## What is not measured yet
 
@@ -94,7 +101,13 @@ is connected.
   loose far end of a reward fiber plugged into the juicer, confirm what is queued. Capped: nothing.
   The open-port result is recorded; it shows what the cap is guarding against.
 - **The far ends' power edges.** Each peer must show that its light stays off while its box powers
-  up and down.
+  up and down. *[added after signing, Step 9r]* On the sync box this includes a dip while a reward command is on.
+- *[added after signing, Step 9r]* **How long the juicer must be off to empty it.** At least 10 s is a cautious figure, not a
+  measured one. The test: leave rewards waiting, switch off for different times, press `PRIME`, and see
+  that none is given; without switching off, all of them must be given.
+- *[added after signing, Step 9r]* **A receiver without power.** Both far ends count on it reading "no light". Its maker does not
+  publish that, so each measures it.
+- *[added after signing, Step 9r]* **How long the sync box takes to pass a "not armed" on to the task computer.**
 - **The real light levels at the real fiber lengths,** on the cables the lab will buy.
 - **The new battery runtime.**
 - **How the board's ground is tied to the metal box now that the coax shells are gone.** A
@@ -117,7 +130,8 @@ start, and when the juicer re-arms with rewards waiting the light comes on up to
 before it arms and can then stay on about 0.15 s more. (Until fix round 5 the figure was 0.2 s,
 which those re-arms beat.) And the kiosk asks for nothing while the light has been off for as long
 as a reward could ever take (`T_fault`: 0.5 s at one revolution, 1.4 s at four; the kiosk's bridge
-as built uses a fixed 1.45 s): that is a fault. *[changed after signing, Step 9p]* Since Step 9p a jam stops the juicer starting rewards,
+as built uses a fixed 1.45 s): that is a fault. *[changed after signing, Step 9r]* (Its bridge now uses `T_fault` itself, and the fixed 1.45 s only before its first session after a
+restart.) *[changed after signing, Step 9p]* Since Step 9p a jam stops the juicer starting rewards,
 but those asked for meanwhile wait and are all given after `PRIME`, so the kiosk still holds back.
 If the kiosk got this wrong, the effect would be rewards asked for and dropped (the juicer refuses
 more than 15 waiting and records it), not extra juice.
@@ -128,6 +142,10 @@ a reward merged into another. If there is one, it writes the missing rewards off
 "unrecorded: given or not", since behind a fault they may have been given. If
 there is none, the light has been lying, as a stuck witness light would, and **the kiosk stops
 sending until someone resets the session.**
+*[added after signing, Step 9r]* The reset does not wipe the count. The kiosk gives nothing more until those rewards are
+accounted for, or until its bridge is itself restarted. After a restart of its bridge, the kiosk asks for
+nothing until the light has been on for 0.35 s, because the juicer may still hold rewards from before. A
+reward that merged into another dark is not counted as given.
 
 ## How the chair rig is paced
 
@@ -136,9 +154,25 @@ light itself. It paces by time: no closer than 0.052 s + 0.300 s per revolution 
 for one revolution), which is never faster than the juicer can give them. It pauses while the status
 line says the juicer is not armed, and stops if the juicer reports a dropped request.
 
-*[changed after signing, Step 9p]* **That is now enough on its own** (Step 9p). Until this step a jammed or dead-encoder pump left the
-juicer "armed" on the status line, still starting every reward it was asked for. The stall hold
-changes that. **Two layers, both decided by the owner on 2026-12-19 ("Both A and B"):**
+*[changed after signing, Step 9r]* **That is not enough on its own.** Step 9p said it was, and the PI re-confirmed that
+wording on 2026-12-19; the peer teams' reviews of 2026-12-23 show it is wrong. Pausing on "not armed"
+covers a jam and a dead encoder, because the stall hold (Step 9p) puts them on the status line. It does
+not cover a status line that has gone silent, a dead reward fiber, or a witness light stuck on: in the last two
+the juicer still says "armed".
+
+*[added after signing, Step 9r]* **So the task computer also warns staff and pauses rewards** (the owner, 2026-12-23, "Warn and
+pause rewards"; to be built):
+
+- when the status line has said nothing valid for 2.5 s;
+- when the sync box's own report stops, since everything the task computer knows of the juicer comes
+  through it.
+
+It starts again when the line says "armed". In those 2.5 s up to about 8 one-turn rewards can be sent to a
+juicer that may be off; they are shown as uncertain. While paused, the task computer's timer stops too, so
+that it does not send more on top of rewards still waiting. If the juicer reports a dropped request, that
+reward was not given and is counted so.
+
+*[changed after signing, Step 9p]* **Two layers, both decided by the owner on 2026-12-19 ("Both A and B"):**
 
 1. **A: the stall hold in the juicer's hardware** (built in Step 9p). A jam or a dead encoder closes
    the juicer's arming gate, as pressing `PRIME` does, and ends the reward in progress. The juicer
@@ -147,10 +181,34 @@ changes that. **Two layers, both decided by the owner on 2026-12-19 ("Both A and
 2. **B: the sync box tells the task computer** when the light has been off for as long as a reward
    could ever take (`T_fault`: 0.5 s at one revolution, 1.4 s at four), **and when the sync box
    cannot send rewards**, and the task computer pauses. Software only, outside the path a reward
-   takes; for the sync box's and the task computer's teams to build. It is a cross-check on A.
+   takes; for the sync box's and the task computer's teams to build. *[changed after signing, Step 9r]* It is a
+   cross-check on A while the status line works, and it must also work when the status line is lost. **A
+   third report is added: a reward that was sent and never seen on the witness light.** Only the
+   sync box can see that. Until it is built, a dead reward fiber on the chair rig goes unnoticed.
 
 *[added after signing, Step 9p]* The status line cannot say *why* the juicer is not armed in a way that tells a jam from a `PRIME`:
 both read the same. The task computer pauses either way; what the operator did tells them apart.
+
+### Rewards left in the juicer when a session ends
+
+*[added after signing, Step 9r]* If a session ends after a jam, and nobody presses `PRIME`, the rewards asked for
+meanwhile stay in the juicer. The next session's first `PRIME` would give them, perhaps to another animal.
+**The owner decided on 2026-12-23, as the task computer's team relayed it: "Clear by off/on, with a
+warning".** To be built by that team:
+
+- Staff switch the juicer off, wait at least 10 s (a cautious figure, not measured), and switch it on,
+  **before** the next `PRIME`. Nothing else empties it.
+- The task computer warns at the session's end and at the next start, until it is done.
+- It takes it as done only when the status line went silent while the sync box was still reporting, the
+  line's counter then started again near zero, **and** staff confirm it. The counter alone is not proof: it also
+  restarts when the juicer's own computer resets, which does not empty it.
+- Once that is confirmed, the first animal's record shows those rewards as not given.
+
+### The size of a reward
+
+*[added after signing, Step 9r]* The juicer's own switches set how many turns one reward is. Before the first reward, and
+on every status line, the task computer compares that setting with the session's calibration, and gives
+nothing while they differ. To be built.
 
 ## A jam or a dead encoder: the stall hold (decided 2026-12-19, built in Step 9p)
 
@@ -158,8 +216,8 @@ both read the same. The task computer pauses either way; what the operator did t
 
 | What happens | Without the hold (until Step 9p) | With the hold (as designed, analysed and tested) |
 |---|---|---|
-| **The pump jams, chair rig** | No rewards; the motor is driven into the jam once per request for the rest of the session; nobody is alerted | The reward in progress stops at the jam; the motor is not driven again; the status line says "not armed" and the task computer pauses within about 0.15 s. Rewards asked for meanwhile wait, and are given back to back when someone fixes the jam and presses `PRIME` |
-| **The pump jams, kiosk** | The up to 15 rewards already asked for run into the jam; then the kiosk stops asking | The reward in progress stops; those already asked for (up to 15, a few seconds of juice) wait, and are given back to back after `PRIME` |
+| *[changed after signing, Step 9r]* **The pump jams, chair rig** | No rewards; the motor is driven into the jam once per request for the rest of the session; nobody is alerted | The reward in progress stops at the jam; the motor is not driven again; the status line says "not armed" at the sync box within about 0.15 s, and the task computer pauses when that is passed on (unmeasured). Rewards asked for meanwhile wait, and are given back to back when someone fixes the jam and presses `PRIME` |
+| *[changed after signing, Step 9r]* **The pump jams, kiosk** | The up to 15 rewards already asked for run into the jam; then the kiosk stops asking | The dose in progress stops; those already sent (at most the rest of that one reward, up to 14 doses) wait, and are given back to back after `PRIME` |
 | **The encoder dies or is unplugged, chair rig** | Every reward is given and none is recorded, for the rest of the session, with nobody alerted | The reward in progress runs on until the juicer notices (at most about 1.1 turns past the last good reading), is cut short there, unrecorded; then nothing until someone fixes it and presses `PRIME`. The status line says "not armed" |
 | **The encoder dies or is unplugged, kiosk** | The up to 15 rewards already asked for are given unrecorded; then the kiosk stops | The same as the chair rig: the one reward cut short, unrecorded; the rest wait for `PRIME` |
 | *[added after signing, Step 9p; changed in its fix round 1]* **`PRIME` or `PURGE` pressed during a reward** | The reward finished after the button, unrecorded, and later rewards went unrecorded until the next `PRIME` | The reward is cut short at the press, always; one `PRIME` re-arms |
@@ -198,6 +256,13 @@ and never recorded, such as the one cut short by a dead encoder, is **uncertain*
 - **counts them as not given** when it checks the animal's **minimum**;
 - leaves them for staff to **settle with the reservoir reading in mL**.
 
+*[added after signing, Step 9r]* **On the chair rig,** the "not armed" message does not say which reward was cut
+short, or how many are waiting. So until the sync box reports the rewards it saw, **every reward that was
+sent and was not yet due to have finished when the juicer stopped is uncertain.** Some of them may be
+given late, after `PRIME`. If the juicer is switched off and on instead, the waiting ones were not given;
+the one that was cut short stays uncertain. A reward sent and never seen on the witness light is uncertain
+too. The recording settles them afterwards.
+
 So an uncertain reward can never push the animal over a maximum unnoticed, and never stands in for
 juice the animal needs. (`docs/fiber-interface-draft.md` §9.)
 
@@ -221,6 +286,10 @@ which would undo the insulated mount. They are listed in `docs/fiber-interface-d
 5. *[changed after signing, Step 9p]* The cost was accepted on 2026-12-16 (`docs/fiber-interface-draft.md` §12). The controller's
    ruling R-L96 the same day replaced the nut kit with three cheaper nuts, which lowers it; Step 9p
    (€641.50 priced) drops a spare part and adds the hold's two.
+6. *[added after signing, Step 9r]* **Decided 2026-12-23,** and described above: a silent status line or a silent
+   sync box pauses rewards ("Warn and pause rewards"); rewards left at a session's end ("Clear by off/on,
+   with a warning"); the sync box's button ("Block it when not armed") and its power dips (a hardware
+   lockout), both decided, not built. **To re-confirm:** the Step 9r list at the end.
 
 **Signed by the PI (Jake Westerberg), 2026-12-19: "Sign as written".** Given in wl-xcon's dialog on the
 text at `9e935a2`, and confirmed for recording in wl-juicer's dialog the same day. *(Recorded from the
@@ -260,3 +329,33 @@ Step 9p (2026-12-19) changed the review after the text he signed. Each change is
     rows, the "How it was shown" paragraph and the item to confirm above now say the reward is cut short
     at the press every time and one `PRIME` re-arms, in place of "usually" and "a second `PRIME`"; and
     the one remaining double-fault case (a computer freeze over a `PURGE`) is stated.
+
+### Changes since that re-confirmation, Step 9r (2026-12-23): re-confirmation PENDING
+
+**The PI has not yet confirmed this list.** The three peer teams reviewed the documents on 2026-12-23, and their
+findings changed the review. Each change is marked in place (*[changed after signing, Step 9r]* or *[added
+after signing, Step 9r]*). The text as he re-confirmed it is at `d0b9144`.
+
+1. **Pacing by time is not enough on its own on the chair rig.** This corrects item 4 of the list above, which
+   said it was. The task computer also warns and pauses when the status line is silent for 2.5 s or the
+   sync box stops reporting.
+2. **A pulled status fiber now pauses rewards on the chair rig.** The signed row said nothing changes for the
+   animal. The row for a juicer switched off says the same.
+3. **A dead reward fiber on the chair rig goes unnoticed today,** with rewards counted and not given. A third
+   report from the sync box is added to layer B to catch it, and a witness light stuck on.
+4. **Which rewards are uncertain on the chair rig:** every one sent and not yet due to have finished when the
+   juicer stopped. Waiting ones may be given late.
+5. **Rewards left in the juicer when a session ends** are cleared by switching it off and on before the next
+   `PRIME`, with a warning. The 10 s is not measured.
+6. **The dose size is checked** against the calibration before the first reward and on every status line.
+7. **The sync box's manual button** gives a reward during a pause, or later if the juicer is not armed. That is
+   today's limit; blocking it is decided, not built.
+8. **A power dip at the sync box** can give one extra reward. That is today's limit; the lockout is decided, not
+   built.
+9. **"Within about 0.15 s"** is the time to the sync box. The time on to the task computer is not measured.
+10. **The kiosk gives one reward at a time,** so at most that reward's doses are left waiting or go unrecorded,
+    not 15 rewards. It stops at `T_fault`. A session reset does not wipe its count, and a restarted bridge
+    waits for 0.35 s of light. The rows for a pulled witness fiber, an uncapped witness receiver and a
+    stuck witness light say so.
+11. **Four things are added to "What is not measured yet":** the time off that empties the juicer, a receiver
+    without power, a power dip during a command, and the sync box's delay.

@@ -1,11 +1,21 @@
 # wl-juicer → wl-xcon interface note: the status link
 
-> **DRAFT, pending peer review and the owner's welfare review (Step 9o Part A, 2026-12-14).** The
+> **DRAFT. wl-xcon reviewed this note and the fiber draft at `d0b9144` on 2026-12-23** (5 important, 1 medium,
+> 3 minor findings). Step 9r applies them; its re-check is pending. The owner's welfare review was signed on
+> 2026-12-19; Step 9r's changes to it await his re-confirmation. The
 > owner decided on 2026-12-14 that every link leaves the box on fiber. This note's physical layer
-> (§1) and cable (§2) are rewritten for it. §3–§10, the line itself, are unchanged. The contract
+> (§1) and cable (§2) are rewritten for it. The line's format (§3) is unchanged; Step 9r adds what a host
+> must do with it (§3, §4, §9). The contract
 > both ends must fit is `docs/fiber-interface-draft.md`.
 >
 > **Changelog.**
+> - 2026-12-23, Step 9r (wl-xcon's review of `d0b9144`). No field, reason or framing changes:
+>   - 2500 ms without a valid line means **not armed: warn and pause rewards** (§4, §9);
+>   - check `cfg` against the session's calibration (§3, §9);
+>   - a `seq` restart is an MCU reset, and **not proof that the box was switched off** (§3, §4);
+>   - a rise in `ovf` is a dropped dose, and `ovf` restarts at 0 with the MCU (§3);
+>   - the line ends on the sync box or the kiosk's carrier, not at the task PC (opening, §1); the
+>     witness's record is read at wl-sync `921608c`, and wl-xcon's own documents at `36dcfe41` (§7).
 > - 2026-12-19, ruling R-L106: the planned `stall` rule is revised so that a `PURGE` is never named a
 >   stall: `stall` only for a closure silent since it began (§6). Still planned, generation 2.
 > - 2026-12-19, the owner's answer "Firmware inference (i)": **a planned contract change.** A new
@@ -51,19 +61,20 @@ today"). The spare Intan or NI input the ask named as a fallback was not taken. 
 or treats a quiet link as "nothing was delivered", has misread it.
 
 **Written 2026-12-07.** `wl-juicer` is the lab's metered-dose peristaltic reward box. Its
-supervisor MCU sends one text line at a time on an optical (since Step 9o), one-way serial link to the
-experiment computer, where `wl-xcon` runs (`wlo show wl-xcon`: aliases `wl-expcontroller`, runs
-on `rig/task`). This note is what `wl-xcon` needs to read it.
+supervisor MCU sends one text line at a time on an optical (since Step 9o), one-way serial link. On the
+chair rig it ends on the sync box, which relays it to `wl-xcon`; at the kiosk it ends on
+wl-touchtrain's carrier, whose USB-serial bridge gives it to the kiosk's computer. (`wlo show wl-xcon`:
+aliases `wl-expcontroller`, runs on `rig/task`.) This note is what `wl-xcon` needs to read it.
 
-**Where the witness is recorded, today.** At wl-sync commit `0006765` on its branch
-`breakout-rev-b` (2026-12-16; not merged to `main`; the hash may move if they rebase before
+**Where the witness is recorded, today.** At wl-sync commit `921608c` on its branch
+`breakout-rev-b` (read 2026-12-23; not merged to `main`; the hash may move if they rebase before
 merging), wl-sync's rev B fiber design (`docs/superpowers/specs/2026-12-14-breakout-rev-b-fiber-design.md`
 item 6, approved 2026-12-14) puts the witness on **an ST receiver onto rev B's existing `RWD_WIT`
 net**: a pull-up to +3V3, a BAT54S, the LVC541 and GPIO18. "Light = healthy idle; dark, unpowered or
 pulled reads HIGH, a fault." **`J5B`'s witness input is removed, and there is no electrical
-fallback.** The design still reads a 15 kΩ pull-up; wl-sync has since accepted 2.2 kΩ and the
-other five asks of `docs/fiber-interface-draft.md` §12 (as the controller relayed on 2026-12-16;
-not yet in wl-sync's documents). The receiver and its pull-up are the draft's §2.2. Nothing is
+fallback.** Its netlist (`hardware/breakout/netlist-contract.json`) has `U96` onto `RWD_WIT_CLAMP`, `D49`, `U7`
+and `J7` pin 12, GPIO18, with `R265` at **2.2 kΩ**. (That design document's text still says 15 kΩ; wl-sync
+accepted 2.2 kΩ, and its netlist carries it.) The receiver and its pull-up are the draft's §2.2. Nothing is
 recorded until rev B is built and the sync box's software logs GPIO18. There is no NI or Intan
 copy (all 24 NI channels are used); the record is the sync box's, aligned to NI and Intan time by
 the box's barcode. Below, "the witness record" means that record. *Superseded by Step 9o:* rev B's
@@ -96,13 +107,14 @@ goal 5, and the attribution rule is the parent spec,
 | Framing | 115200 baud, 8N1, ASCII lines | `firmware/platform/g030/uart.c` |
 | Sense | Mark (idle, a 1 bit) is DARK; space (a 0 bit, the start bit) is LIT. | part-selection §19.2 |
 | Idle when off | DARK. A box that is off, in reset, or whose MCU pin is not yet driven reads as an idle line, and so does a pulled or cut fiber; none reads as a break. | part-selection §19.2 |
-| Host-side receiver | Broadcom HFBR-2412TZ, threaded ST, VCC 4.75–5.25 V from the host's USB, its open-collector DATA pulled up into the adapter's RX | part-selection §19.1; `docs/fiber-interface-draft.md` |
+| Host-side receiver | Broadcom HFBR-2412TZ, threaded ST, VCC 4.75–5.25 V from the regulated 5 V of the board that carries it, its open-collector DATA pulled up into the reader's input: on the rig the sync box's LVC541, then its CM5's GPIO19; at the kiosk the carrier's MCP2221A | part-selection §19.1; `docs/fiber-interface-draft.md` |
 
-**The host's receiver** (AV02-0176EN pp.25–26, as part-selection §19.1 records it):
+**The host's receiver** (AV02-0176EN pp.25–26, as part-selection §19.1 records it). "The adapter" below is
+whatever reads DATA: the two boards above, or a bench USB-serial adapter:
 
 | Pin | Name | Wire to |
 |---|---|---|
-| 2 | VCC | a regulated 5 V inside 4.75–5.25 V (a host's own USB port may do; not a bus-powered hub), with 100 nF to pin 3 at the pins |
+| 2 | VCC | a regulated 5 V inside 4.75–5.25 V (both boards have their own; on a bench a host's own USB port may do, not a bus-powered hub), with 100 nF to pin 3 at the pins |
 | 3 | COMMON | the adapter's GND |
 | 7 | COMMON | the adapter's GND |
 | 6 | DATA | the adapter's RX, with a pull-up to the adapter's I/O supply |
@@ -111,7 +123,8 @@ goal 5, and the attribution rule is the parent spec,
   - A dark receiver leaks up to 250 µA (the guaranteed maximum; typically 5 µA), so too large a
     pull-up may read a dark fiber as LOW, a continuous break.
   - To a 3.3 V I/O supply it must be 433 Ω to 3.94 kΩ: 2.2 kΩ 1 % is the recommendation. To 5 V it
-    must be 656 Ω to 10.4 kΩ (part-selection §19.2).
+    must be 656 Ω to 10.4 kΩ (part-selection §19.2). Those limits are for an input with V_IH 2.0 V; the
+    kiosk's MCP2221A needs 1.8 kΩ (the draft's §2.2).
 - **No inversion is needed.**
   - Dark leaves DATA HIGH, a UART's idle. Lit pulls it LOW, a space.
   - An ordinary 3.3 V or 5 V USB-serial adapter reads the line as sent. Its own signal-inversion
@@ -155,16 +168,16 @@ JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> packs=<A>,<B> rev
 
 | Field | Meaning |
 |---|---|
-| `seq` | 0 on the first line after power-up or any MCU reset, +1 for each line, wrapping at 2^32. A gap is a lost line; a restart at 0 is a reset. |
+| `seq` | 0 on the first line after power-up or any MCU reset, +1 for each line, wrapping at 2^32. A gap is a lost line; a restart at 0 is an MCU reset, **not proof that the box was switched off** (§4). |
 | `armed` | the hardware ARM (§6): `1` when the box can deliver a commanded dose. |
 | `why` | every reason that withheld ARM since the previous line (§6), or `none`. |
 | `vbat` | the battery figure the box decides on, truncated to 10 mV, or `none`. **It can be stale** (below). |
 | `packs` | pack A's then pack B's voltage, each `V.VV` or `none`. **Reporting only** (below). |
 | `revs` | head revolutions since the last tube reset, kept across resets; `,unsaved` (below). |
-| `ovf` | reward-queue overflow latch sets this session, from 0 at every reset; `,stuck` (below). |
+| `ovf` | reward-queue overflow latch sets this session, from 0 at every reset; `,stuck` (below). **A rise means a commanded dose was dropped** (below). |
 | `gen` | the policy generation, 0–7 (§7). |
 | `fw` | the firmware's full version and git hash, 1–32 of `[0-9A-Za-z.+_-]` (§7). |
-| `cfg` | the configuration the DIP word and the bypass link give now: `<N>rev,<air\|noair>,<float\|nofloat>`, N from 1 to 4, or `bad:<steps>` for an illegal preset. |
+| `cfg` | the configuration the DIP word and the bypass link give now: `<N>rev,<air\|noair>,<float\|nofloat>`, N from 1 to 4, or `bad:<steps>` for an illegal preset. **Check N against the session's calibration** (below). |
 
 **The checksum.** `HH` is CRC-8 over every byte before ` *`, as two upper-case hex digits:
 polynomial 0x07, initial value 0x00, no reflection, no final XOR. Its known answer:
@@ -215,7 +228,13 @@ JUICER seq=1042 armed=0 why=battery vbat=6.68 packs=6.71,0.21 revs=12873,unsaved
   or at a tube reset. A mark that stays through several hundred revolutions is a flash fault.
 - **`,stuck`** means the overflow latch still read set when its clear ended: a hardware fault,
   not further overflows. `ovf` can undercount a burst (a blocked reward edge within about 5 ms of
-  a counted one merges into it); it never overcounts.
+  a counted one merges into it); it never overcounts. **When it rises, a commanded dose was dropped and
+  will not be given:** stop sending, and mark at least one dose as not given. It restarts at 0 with the
+  MCU, so compare it only with lines since the last `seq` restart.
+- **`cfg`'s `<N>rev` sets the size of every dose, and its pace.** One command is one dose of N
+  revolutions. Compare N with the session's calibration **before the first reward and on every line**, and
+  send nothing while they differ, or while it reads `bad:<steps>`. A box set to 4 when the calibration says 1
+  gives four times the water charged.
 - `,unsaved` and `,stuck` are reported, never reasons to withhold ARM, and a change of either
   alone does not send a line: it is on the next one, within the heartbeat.
 
@@ -239,10 +258,19 @@ change, and comes with a new version of this note.
   not a fault; the next rule is.
 - **2500 ms with no valid line means the box is unplugged or dead.** That covers a cable off, a
   box switched off, a flat pack, an MCU that resets before it sends a line (parent spec §12's
-  counter-log recovery row), and the boot loader (§1).
+  counter-log recovery row), and the boot loader (§1). **It means not armed: warn staff, and send no
+  reward until a valid line reads `armed=1`** (the owner, 2026-12-23, "Warn and pause rewards"). On the
+  chair rig the same holds when the sync box's own report to wl-xcon stops, since the line comes
+  through it (the draft's §6).
 - **Gaps:** a `seq` that skips is a lost line (a power edge, a stray byte, a corrupted line). A
   `seq` that restarts at 0 is an MCU reset; the box re-announces its configuration on the witness
   line before it arms again.
+- **A `seq` restart is not proof of a power cycle** (Step 9r). A watchdog or fault reset of the MCU
+  restarts it too, and leaves the reward queue as it was: only the power-on reset clears that. It
+  matters when doses held at a session's end must be cleared before the next `PRIME`. Take the box as
+  switched off and on only when **all three** hold: the line was silent for more than 2500 ms while the sync
+  box's report stayed alive; `seq` then restarted, lower than the last and near 0; and staff confirm it. Off for at least
+  10 s is the cautious figure, unmeasured (parent spec §12; the draft's §6).
 
 ## 5. Coalescing
 
@@ -317,8 +345,8 @@ record itself. Joining them is the consumer's job, by this rule (ruling F-R16b; 
   the first line after `seq` restarts at 0 that reads `armed=1`, timed on the clock of whatever
   stamps the line: **wl-xcon's**, when the task PC stamps each line it reads, or **the lab clock**,
   if a recorder on the lab clock stamps it. On the rig the status fiber now ends on the sync box's
-  CM5 (GPIO19, a PIO UART behind an SN74LVC541A; the fiber draft's §11, final since wl-sync's review
-  closed on 2026-12-19), not on an MCP2221A to the task PC as before that day; which clock stamps
+  CM5 (GPIO19, a PIO UART behind an SN74LVC541A; the fiber draft's §11, read in wl-sync's netlist at
+  `921608c`), not on an MCP2221A to the task PC as before that day; which clock stamps
   the line there is wl-sync's and wl-xcon's to state.
   The witness line has no edge at an arm (below, "The arm on the witness record").
 - **How late the edge is.** The line that shows an arm has finished on the wire at most
@@ -327,7 +355,7 @@ record itself. Joining them is the consumer's job, by this rule (ruling F-R16b; 
   millisecond while the UART sends it (ruling F-R24), the line before may still be going out,
   and one flash write of the count can stall the pass (ruling F-R28; `STATUS_EDGE_LAG_MAX_MS`
   in `tests/test_supervisor_abandon.py`). Whatever wl-xcon adds between the last byte and its
-  timestamp (the USB-serial adapter, the operating system) comes on top, and comes out of the
+  timestamp (on the rig the sync box's relay, unmeasured; the operating system) comes on top, and comes out of the
   976 ms margin below.
 - **A late or missing edge.** If the line that should carry the edge is lost (`seq` skips
   just before the first `armed=1`), the next `armed=1` line is the edge, up to a heartbeat
@@ -396,12 +424,16 @@ witness route for attribution, the status line for the reasons).
 
 ### What wl-xcon's own documents say, and the open items
 
-Read 2026-12-07 at wl-xcon `origin/main` `bce6aa1a` (as last fetched on this workstation):
+First read 2026-12-07 at wl-xcon `bce6aa1a`. Read again 2026-12-23 at its local `main` `36dcfe41`, four
+commits ahead of its `origin/main` `7163b597`: its backlog now files most of what this note asks, and
+none of it is built for the chair rig.
+
 
 - **No passage says how wl-xcon timestamps a line from a serial device**, this one or any
-  other. Searched: its `README.md` and `docs/`, and its code (`wl_xcon/`), for this box, a serial
-  port, clock alignment and timestamps; `wl_xcon/` names neither this box nor a serial port. **Open item 1, for wl-xcon:** read this link, and stamp each line with its
-  receive time on a stated clock.
+  other. Its code now names this box and drives a serial port: `wl_xcon/bridge.py`, the kiosk's USB bridge
+  to wl-touchtrain, which is not this line. **Open item 1, for wl-xcon** (its XC-750): read this link, and
+  stamp each line with its receive time on a stated clock. On the rig the sync box receives it, so
+  which clock is open with wl-sync's message shape.
 - **No passage says how wl-xcon aligns its clock with the witness record.** What its documents
   do say bears on how:
   - "our log is not the timing record", and "It carries *meaning*"; the sync box records every
@@ -424,10 +456,14 @@ Read 2026-12-07 at wl-xcon `origin/main` `bce6aa1a` (as last fetched on this wor
   and where the attribution is computed. The witness record is on the sync box's clock
   (Ask 1 was accepted; had it fallen back to an Intan or NI input, the record would have been
   on that system's clock, aligned to the sync box's offline).
-- **Open item 3, for wl-xcon:** report the box unplugged or dead after 2500 ms of silence (§4),
-  and an arm with no announcement in its window as unannounced (§7).
+- **Open item 3, for wl-xcon** (its XC-750): after 2500 ms of silence, take the box as not armed, warn, and
+  pause rewards (§4), and report an arm with no announcement in its window as unannounced (§7).
+- **Also filed there:** the pause on `armed=0` and the sync box's reports (XC-747), commanded against
+  witnessed doses (XC-890), doses held at a session's end (XC-891), and the `cfg`, `ovf` and pacing-clock
+  checks (XC-892).
 - **Open item 4, for wl-xcon:** if it imports `wl_juicer.status_link` rather than copying it,
-  that is a `requires` edge on `wl-juicer` in wl-xcon's `wl.yaml`; none exists today.
+  that is a `requires` edge on `wl-juicer` in wl-xcon's `wl.yaml`; none exists today, and by its review
+  its backlog does not hold this item.
 
 ## 8. `gen` and `fw`
 
@@ -445,6 +481,10 @@ Read 2026-12-07 at wl-xcon `origin/main` `bce6aa1a` (as last fetched on this wor
 - **Count deliveries from this link.** Only the witness record does that (first paragraph).
 - **Send anything, or wait for an answer.** There is no receive path: nothing the host sends, or
   fails to send, reaches the box. No command, acknowledgement, flow control or handshake exists.
+- **Send a reward after 2500 ms without a valid line,** or, on the chair rig, once the sync box's report has
+  stopped. Both mean not armed, until a line reads `armed=1` (§4).
+- **Send a reward while `cfg`'s `<N>rev` differs from the session's calibration** (§3).
+- **Take a `seq` restart as proof that the box was switched off and its queue emptied** (§4).
 - **Read silence as anything but "unplugged or dead".** Silence never means "idle and fine";
   the heartbeat comes about every 1000 ms, and at most about 1096 ms apart (§4).
 - **Take `vbat` or `packs` as the pack's level under load**, or test a pack `== 0.00`.
