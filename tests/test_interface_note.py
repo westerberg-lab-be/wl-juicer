@@ -337,7 +337,7 @@ def test_the_note_says_what_a_host_does_with_silence_cfg_and_a_seq_restart():
     assert "A `seq` restart is not proof of a power cycle" in silence and "all three" in silence
     line = flat(section(note(), "The line"))
     assert "**before the first reward and on every line**" in line
-    assert "a commanded dose was dropped" in line
+    assert "a commanded dose was dropped" in line and "one dose for each count as **uncertain**" in line
     never = flat(section(note(), "must not do"))
     assert "Send a reward while `cfg`'s `<N>rev` differs from the session's calibration" in never
     assert "Send a reward after 2500 ms without a valid line" in never

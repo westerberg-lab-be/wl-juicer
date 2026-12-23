@@ -892,7 +892,8 @@ WELFARE = REPO_ROOT / "docs" / "fiber-welfare-review.md"
 
 
 def _flat(path):
-    return re.sub(r"\s+", " ", path.read_text(encoding="utf-8"))
+    """One line of text, without the block quotes' leading '>'."""
+    return re.sub(r"\s+", " ", re.sub(r"(?m)^> ?", "", path.read_text(encoding="utf-8")))
 
 
 def test_a_lit_fiber_reads_low_only_with_room_under_v_il():
@@ -955,7 +956,7 @@ def test_the_buttons_lit_time_exceeds_the_longest_disarmed_light():
     assert F.disarmed_lit_max() == pytest.approx(0.176)
     assert F.CFG_TERMINATOR < F.disarmed_lit_max() < 0.200
     text = _flat(DRAFT)
-    assert "**shortest corner is at least 200 ms**" in text and "not designed values" in text
+    assert "**shortest corner is at least 200 ms**" in text and "It must exceed 176 ms" in text
 
 
 def test_the_doses_sent_in_a_silent_2500_ms():
@@ -987,3 +988,170 @@ def test_the_welfare_reviews_signature_is_untouched_and_step_9r_is_pending():
     assert '**Signed by the PI (Jake Westerberg), 2026-12-19: "Sign as written".**' in text
     assert '**Re-confirmed by the PI (Jake Westerberg), 2026-12-19: "Confirm".**' in text
     assert "Step 9r (2026-12-23): re-confirmation PENDING" in text
+
+
+# ------------------- the Step 9r rules held as sentences (review 1, finding 6): each one below was
+# shown to matter by a wrong edit that no test caught.
+
+SYNC_NOTE = REPO_ROOT / "docs" / "wl-sync-interface-note.md"
+SPEC = REPO_ROOT / "docs" / "superpowers" / "specs" / "2026-09-12-wl-juicer-design.md"
+
+
+def _between(path, start, end):
+    text = _flat(path)
+    i = text.index(start)
+    return text[i:text.index(end, i + len(start))]
+
+
+def _has(text, *phrases):
+    missing = [p for p in phrases if p not in text]
+    assert not missing, missing
+
+
+def test_the_draft_says_when_the_rig_is_not_armed_and_what_ends_each_pause():
+    rig = _between(DRAFT, "**Time pacing is not enough on its own**", "**How late the pause is.**")
+    _has(rig, "1. the last valid status line reads `armed=0`;",
+         "2. **no valid status line for 2500 ms;**",
+         "3. **the sync box's report to wl-xcon has stopped.**",
+         "**Rewards resume only when no cause is left:**",
+         "no valid line for 2500 ms; the sync box's report lost | a valid line reads `armed=1`, with the "
+         "report alive |",
+         "the dark has ended **and** a valid line reads `armed=1` |",
+         "a commanded dose that no dark follows, or a difference in the counts | **staff acknowledge it "
+         "after checking the box. `armed=1` never clears it** |",
+         "a rise in `ovf` | **staff acknowledge it. `armed=1` never clears it,**")
+    pace = _between(DRAFT, "The pace holds only for a pump that is running",
+                    "**Time pacing is not enough on its own**")
+    _has(pace, "**stop the pacing clock while the box is not armed.**",
+         "mark one dose for each count as **uncertain**, not as \"not given\"")
+
+
+def test_layer_b_fires_when_the_status_line_is_lost_in_both_places():
+    """wl-sync's blocking finding: Sec.6 and Sec.12 item 7 must both count the dark after silence."""
+    sec6 = _between(DRAFT, "**B: the sync box reports to wl-xcon**", "**Doses held when a session ends**")
+    sec12 = _between(DRAFT, "7. **Layer B of §6**", "8. **New, Step 9p: telling a stall")
+    _has(sec6, "counted while the last valid status line reads `armed=1`, and also once the line has been "
+               "silent for 2500 ms.**", "not built.**", "500 / 800 / 1100 / 1400 ms")
+    _has(sec12, "while the last valid line reads `armed=1`, and also once the line has been silent for "
+                "2500 ms.**", "say when no valid line has come for 2500 ms", "500 / 800 / 1100 / 1400 ms")
+    _has(sec6, "**Compare only at a resync:** lit for more than 350 ms since the later of the last dark and "
+               "the last command.", "**the comparison restarts from zero.**",
+         "**Report only what no dark explains,**")
+    _has(sec12, "compare only at a resync", "report only what none explains")
+
+
+def test_the_comparison_of_commands_and_doses_recovers_after_a_jam():
+    """run_reader is Sec.9 rule 4, which the comparison follows. Two commands: one witnessed, one cut by a
+    jam's long dark. At the next resync the difference is written off and nothing stops. CONTROL: the
+    same missing dose with no dark at all stops the reader."""
+    jam = F.run_reader([(1.01, 1.01 + DOSE), (2.01, 6.0)], [1.0, 2.0], 9.0, 0.5, 0.1526)
+    dead = F.run_reader([(1.01, 1.01 + DOSE)], [1.0, 2.0], 9.0, 0.5, 0.1526)
+    assert jam["stopped"] is None and dead["stopped"] is not None
+
+
+def test_held_doses_and_their_clearing_in_the_draft():
+    held = _between(DRAFT, "**Doses held when a session ends** (Step 9r", "**The dose size**")
+    _has(held, "**Only a power cycle clears the queue, and it must come before the next `PRIME`.**",
+         "A `PRIME`, a `PURGE`, a DIP change and an MCU reset all leave the doses held.",
+         "**A `seq` that restarts at 0 is not proof on its own.**",
+         "**Leave it off for at least 10 s. That figure is cautious and unmeasured.**",
+         "**only the doses that cannot have started**")
+    size = _between(DRAFT, "**The dose size**", "**What the sync box can send")
+    _has(size, "before the first reward and on every line, and sends nothing while they differ.**")
+
+
+def test_the_rigs_uncertain_doses_err_to_safety():
+    rule = _between(DRAFT, "**On the chair rig nothing writes a request off,**",
+                    "5. A dark interval of `T_fault` or more is a fault")
+    _has(rule, "**every dose sent and not yet due to have finished when the box disarmed is uncertain.**",
+         "the arrival of the last valid `armed=1` line, less 149.5 ms and the relay's delay**",
+         "**only if that line's `seq` follows the last `armed=1` line's directly:**",
+         "**Held doses may be delivered late,**",
+         "**a dose is \"not given\" only if it cannot have started**",
+         "nothing sent before that is \"not given\" without the witness record")
+
+
+def test_the_reader_rules_of_step_9r():
+    _has(_between(DRAFT, "A session reset clears", "wl-touchtrain's bridge does this"),
+         "A session reset clears the stop, not the count**")
+    _has(_flat(DRAFT), "has no lit pulse of 35 ms or less inside it",
+         "with no lit pulse of 35 ms or less inside it",
+         "**After a reader restarts, its count is unknown, and it sends nothing until a resync**")
+
+
+def test_the_peers_figures_in_the_draft_and_the_note():
+    draft, sync = _flat(DRAFT), _flat(SYNC_NOTE)
+    assert 7.6e-6 * 47e3 == pytest.approx(0.36, abs=0.005)
+    _has(draft, "It fits **47 kΩ** (0.36 V; its R81)", "**3.83 kΩ** for wl-sync's witness (257 µA)",
+         "most 3.83 kΩ with its own leakage", "942 Ω for wl-touchtrain's (260 µA)",
+         "below its trip (4.584–4.717 V on `+5V_FIB`)",
+         "below its trip** (4.584–4.717 V on `+5V_FIB`)", "only above 4.717 V")
+    _has(sync, "(257 µA in all) the limit is **3.83 kΩ**", "**`RWD_WIT`'s pull-up is 2.2 kΩ 1 % to +3V3**")
+
+
+def test_the_button_and_the_lockout_are_decided_and_not_built():
+    """N a press, the two timers' adopted limits, and what the gate does not stop. The dark limit lies
+    between the longest legal T_fault, 1400 ms, and the shortest whole frame, 3460 ms (spec Sec.2.2.1)."""
+    button = _between(DRAFT, "- **The button, decided 2026-12-23, not built**", "- **A power dip, today's")
+    _has(button, "**1 to 8, shipped at 4**", "about 200 µL", "about 800 µL", "about 1.6 mL",
+         "**shortest corner is over 1400 ms and its longest under 3 s**",
+         "**shortest corner is at least 200 ms**",
+         "a lit run of 35 ms or less neither ends nor restarts that dark",
+         "**a press during a pause while the box is armed and lit.**", "319.7 ms",
+         "ignored, not queued", "**These are agreed requirements, not designed values.**",
+         "(it has not agreed this draft)")
+    assert 8 * 4 * 50 == 1600 and 4 * 50 == 200 and 4 * 4 * 50 == 800 and 8 <= F.MAX_OUTSTANDING
+    assert "the shortest is 3460 ms" in _flat(SPEC) and 1.4 < 3.0 < 3.46
+    assert F.dose_cycle_max(4) < 1.4
+    _has(_flat(DRAFT), "- **The dip, decided 2026-12-23, not built**",
+         "recorded as decided 2026-12-23, not built. Your final button design")
+    ask2 = _between(SYNC_NOTE, "## 3. Ask 2", "One press of `J4` currently fires")
+    _has(ask2, "**Sent and answered, 2026-12-23: yes, in a different form. Decided, not built.**",
+         "1 to 8, shipped at 4.**", "lit, shortest corner at least 200 ms; dark, shortest corner over "
+         "1400 ms and longest under 3 s", "**Once it is built, one press is no longer one dose.**")
+    _has(_flat(SYNC_NOTE), "without a break for a time whose shortest corner is at least 200 ms",
+         "**Decided 2026-12-23, not built** (the draft's §6)", "The lockout is decided 2026-12-23, not built",
+         "**Ask 2 is sent and answered** (§3)")
+    assert "Ask 2 and the naming question are unsent" not in _flat(SYNC_NOTE)
+
+
+def _row(start):
+    rows = [ln for ln in WELFARE.read_text(encoding="utf-8").splitlines()
+            if ln.startswith("| ") and start in ln.split(" | ")[0]]
+    assert len(rows) == 1, (start, len(rows))
+    return rows[0]
+
+
+def test_the_welfare_reviews_step_9r_rows():
+    _has(_row("The status fiber is pulled"), "*[changed after signing, Step 9r]*",
+         "**On the chair rig, rewards pause after 2.5 s and staff are warned,**", "not built")
+    _has(_row("The reward fiber is pulled"), "nobody is told", "To be built")
+    _has(_row("power dips while"), "**Possibly one extra reward per dip.**", "**Decided 2026-12-23, not built:**")
+    _has(_row("presses the manual reward button"), "even while the task computer has paused rewards",
+         "**Decided 2026-12-23, not built:**", "from 1 to 8, **shipped at 4**", "about 200 µL at one turn",
+         "800 µL at four", "about 1.6 mL", "**The button still gives its doses then.**",
+         "re-arms with rewards waiting")
+    _has(_row("session ends after a jam"), "**The next `PRIME` gives them, perhaps to another animal,**")
+    _has(_row("different dose size"), "send nothing while they differ")
+    _has(_row("Room light or sunlight"), "one of two new ways")
+
+
+def test_the_welfare_reviews_step_9r_rules_and_pending_list():
+    rig = _between(WELFARE, "## How the chair rig is paced", "## A jam or a dead encoder")
+    _has(rig, "when the status line has said nothing valid for 2.5 s;", "when the sync box's own report stops",
+         "**\"Armed\" does not end every pause.**", "**rewards stay paused until staff have checked and say so;**",
+         "A dropped request is counted as uncertain", "**before** the next `PRIME`.",
+         "(a cautious figure, not measured)", "The counter alone is not proof",
+         "**only the rewards that cannot have started before the juicer stopped.**")
+    unsure = _between(WELFARE, "**On the chair rig,** the \"not armed\" message", "So an uncertain reward can")
+    _has(unsure, "is uncertain.**", "recorded as not given only if it cannot have started")
+    raw = _flat(WELFARE)
+    pending = raw[raw.index("### Changes since that re-confirmation, Step 9r (2026-12-23): re-confirmation "
+                            "PENDING"):]
+    _has(pending, "**The PI has not yet confirmed this list.**", "before the next `PRIME`",
+         "The 10 s is not measured", "Decided, not built:", "lockout is decided, not built",
+         "**It will still give its doses when the task computer has paused rewards but the juicer is armed;**",
+         "**one press will give 4 doses as shipped, 1 to 8 by a dial:**", "12. **What ends a pause.**",
+         "13. **A dropped request counts as uncertain,**", "14. **There are now two new ways",
+         "15. **Both peer teams have changed their pull-up resistors**", "Up to about 8 one-turn rewards")
+    _has(raw, "The PI has not re-confirmed those changes: that is pending.**")

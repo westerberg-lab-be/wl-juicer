@@ -73,7 +73,7 @@ item 6, approved 2026-12-14) puts the witness on **an ST receiver onto rev B's e
 net**: a pull-up to +3V3, a BAT54S, the LVC541 and GPIO18. "Light = healthy idle; dark, unpowered or
 pulled reads HIGH, a fault." **`J5B`'s witness input is removed, and there is no electrical
 fallback.** Its netlist (`hardware/breakout/netlist-contract.json`) has `U96` onto `RWD_WIT_CLAMP`, `D49`, `U7`
-and `J7` pin 12, GPIO18, with `R265` at **2.2 kΩ**. (That design document's text still says 15 kΩ; wl-sync
+and `J7` pin 12, GPIO18, with `R265` at **2.2 kΩ**. (That design document's text says 15 kΩ at this commit, and is corrected at `dc1e7c3`, local and not pushed; wl-sync
 accepted 2.2 kΩ, and its netlist carries it.) The receiver and its pull-up are the draft's §2.2. Nothing is
 recorded until rev B is built and the sync box's software logs GPIO18. There is no NI or Intan
 copy (all 24 NI channels are used); the record is the sync box's, aligned to NI and Intan time by
@@ -229,8 +229,11 @@ JUICER seq=1042 armed=0 why=battery vbat=6.68 packs=6.71,0.21 revs=12873,unsaved
 - **`,stuck`** means the overflow latch still read set when its clear ended: a hardware fault,
   not further overflows. `ovf` can undercount a burst (a blocked reward edge within about 5 ms of
   a counted one merges into it); it never overcounts. **When it rises, a commanded dose was dropped and
-  will not be given:** stop sending, and mark at least one dose as not given. It restarts at 0 with the
-  MCU, so compare it only with lines since the last `seq` restart.
+  will not be given:** stop sending until staff acknowledge it, and mark one dose for each count as
+  **uncertain**. On the chair rig the dropped request may have been a manual press at the sync box, so
+  book your own dose as not given only if the sync box's record shows no other source. It restarts at 0
+  with the MCU, so compare it only with lines since the last `seq` restart; a restart does not clear the
+  stop.
 - **`cfg`'s `<N>rev` sets the size of every dose, and its pace.** One command is one dose of N
   revolutions. Compare N with the session's calibration **before the first reward and on every line**, and
   send nothing while they differ, or while it reads `bad:<steps>`. A box set to 4 when the calibration says 1
@@ -259,7 +262,8 @@ change, and comes with a new version of this note.
 - **2500 ms with no valid line means the box is unplugged or dead.** That covers a cable off, a
   box switched off, a flat pack, an MCU that resets before it sends a line (parent spec §12's
   counter-log recovery row), and the boot loader (§1). **It means not armed: warn staff, and send no
-  reward until a valid line reads `armed=1`** (the owner, 2026-12-23, "Warn and pause rewards"). On the
+  reward until a valid line reads `armed=1`** (the owner, 2026-12-23, "Warn and pause rewards"). That line
+  ends a pause for silence, not one for another cause: the draft's §6 lists what ends each. On the
   chair rig the same holds when the sync box's own report to wl-xcon stops, since the line comes
   through it (the draft's §6).
 - **Gaps:** a `seq` that skips is a lost line (a power edge, a stray byte, a corrupted line). A

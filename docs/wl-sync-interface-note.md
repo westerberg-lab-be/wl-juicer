@@ -25,9 +25,10 @@
 >   the command line:** if `RWD_DLVR` is HIGH when the enable returns, that is a command, so a dip during a
 >   command can give a second dose. The lockout is decided 2026-12-23, not built (the draft's §6).
 > - **The manual button** (`U69`, through `U12`) still gives a dose during wl-xcon's pause, and a press while
->   the juicer is disarmed is delivered at the re-arm. The gate is decided 2026-12-23, not built: a press
->   counts only after the witness has been lit without a break for a time whose shortest corner is at
->   least 200 ms (the draft's §6).
+>   the juicer is disarmed is delivered at the re-arm. **Decided 2026-12-23, not built** (the draft's §6): a
+>   press counts only after the witness has been lit without a break for a time whose shortest corner is at
+>   least 200 ms, and it gives N doses, one at a time (§3 below). The gate tests the witness, not wl-xcon's
+>   pause: a press during a pause with the juicer armed still gives its doses.
 > - **What the sync box must report to wl-xcon** is the draft's §12, "For wl-sync", item 7: rewritten
 >   from your blocking finding, with a third report, a commanded dose that no dark follows.
 > - The bias-resistor range in Ask 1 below (10–47 kΩ to +5V, 10–18 kΩ to +3V3) was for the
@@ -61,8 +62,8 @@ rebase before merging), record `J5B` as our reward-witness input, in rev B of th
 rev A: `docs/superpowers/plans/2026-11-22-breakout-routing-rulings.md` ruling 93,
 `docs/superpowers/specs/2026-12-07-breakout-rev-b-design.md` (the addendum, line 206 on), and
 `hardware/breakout/netlist-contract.json` (nets `RWD_WIT_BNC`, `RWD_WIT_CLAMP`, `RWD_WIT_PI`). The
-answer is in the Answer block under Ask 1 (§2). Ask 2 (§3) and the naming question (§4) were never
-sent, so they are still unsent. The rest of this opening, from "Why now" to the end of its paragraph, is
+answer is in the Answer block under Ask 1 (§2). Ask 2 (§3) and the naming question (§4) had not
+been sent then; Ask 2 was sent and answered on 2026-12-23, and the naming question is still unsent. The rest of this opening, from "Why now" to the end of its paragraph, is
 what we wrote on 2026-09-12 and is kept as written.
 
 **Why now (2026-09-12, kept as written; stale):** `wl-sync`'s breakout board has no `.kicad_pcb` yet.
@@ -106,7 +107,8 @@ same class of load, and honours that premise.** Our input stage draws ~1 mA of o
 current through that same 100 Ω — an equivalent DC load of ~4.9 kΩ — so the 100 Ω costs us
 103 mV, not a logic-level problem (full derivation in our own spec §4.1). We are also
 edge-triggered: pulse width carries no information to us, so `RWD_CMD`'s controller-set width
-and the manual path's fixed ~199 ms both simply mean "one dose."
+and the manual path's fixed ~199 ms both simply mean "one dose." *(Step 9r: true of today's button. Once
+the change in §3 is built, a press is N edges, N doses.)*
 
 `wl-sync/hardware/README.md` also records that "MonkeyLogic's `RewardPolarity` setting must be
 `HIGH` to match this board" — unaffected by anything in this note; we don't touch that side of
@@ -299,10 +301,22 @@ bench bring-up.
 
 ## 3. Ask 2 — make the manual reward one-shot emit a burst
 
-> **Step 9r (2026-12-23).** Still unsent. Your button's path is now to be gated on the witness (the banner),
-> so this ask and that gate touch the same circuit. Our input's turn-off is now within 0.21 ms, not
-> 2 ms, but the 5 ms gap is kept (the draft's §5). `RWD_DLVR`'s Intan optocoupler is gone, so the
-> paragraph on recording below holds for NI alone.
+> **Sent and answered, 2026-12-23: yes, in a different form. Decided, not built.** The owner's words:
+> "programmable, four doses as base". Your design, as you relayed it:
+> - **N doses a press, set by a dial on the sync box, 1 to 8, shipped at 4.** That is about 200 µL a press
+>   at one revolution and 800 µL at four; the largest setting is about 1.6 mL.
+> - **One dose at a time, not a burst:** the next command goes only after the last dose was seen (the
+>   witness went dark, came back, and stayed lit for the timer). A dead reward fiber ends the sequence after one command.
+> - A dark longer than any good dose, or a drop of the reward enable, drops the rest, and they are never
+>   sent later. A second press during the sequence is ignored.
+> - **The limits you adopted:** lit, shortest corner at least 200 ms; dark, shortest corner over 1400 ms and
+>   longest under 3 s, with lit runs of 35 ms or less ignored. These are agreed requirements, not designed
+>   values.
+>
+> **Once it is built, one press is no longer one dose.** Until then one press is one ~199 ms pulse, one dose.
+> The 5 ms gap below is met with room to spare, since the witness is dark and then lit between commands.
+> `RWD_DLVR`'s Intan optocoupler is gone, so the paragraph on recording below holds for NI alone. The
+> text below is the ask as written.
 
 One press of `J4` currently fires `U69` once — one ~199 ms pulse, one edge. On our side, one
 edge is one 50 µL dose, which is too small for a hand-delivered reward.
@@ -336,8 +350,8 @@ someone reading two similarly-named signals and guessing which is which.
 
 ## Summary
 
-> **As of 2026-12-23:** Ask 1 is met by the fiber receiver in the banner, not by `J5B`. Ask 2 and the
-> naming question are unsent.
+> **As of 2026-12-23:** Ask 1 is met by the fiber receiver in the banner, not by `J5B`. **Ask 2 is sent and
+> answered** (§3): N doses a press, 1 to 8, shipped at 4; decided, not built. The naming question is unsent.
 
 1. **Wire `J5B` to an inbound channel** — 100 Ω + BAT54S clamp + LVC541 + buffer, same as any
    other `wl-sync` input, plus **a bias resistor (a requirement: 10–47 kΩ to +5V, or 10–18 kΩ to +3V3; 10 kΩ nominal, ±1 % allowed) pulling that channel
@@ -348,8 +362,8 @@ someone reading two similarly-named signals and guessing which is which.
 
 We wanted a yes/no on ask 1 before we lay out our own board, since the answer decides which
 connector our witness line lands on — a "no" wouldn't have touched anything else in this note.
-**Answered 2026-12-07: yes** (the Answer block under Ask 1, §2). Ask 2 and the naming question
-are still unsent.
+**Answered 2026-12-07: yes** (the Answer block under Ask 1, §2). Ask 2 was answered on 2026-12-23 (§3).
+The naming question is still unsent.
 
 ---
 

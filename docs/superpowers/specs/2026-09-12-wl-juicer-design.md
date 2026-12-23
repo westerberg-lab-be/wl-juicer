@@ -144,8 +144,9 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 >     **`armed=0 why=gate`** within 149.5 ms (the same as `PRIME`, `PURGE` and the park: it cannot tell
 >     them apart), and the witness reads disarmed. The dose in flight at the stall **ends there**,
 >     its remainder abandoned, never resumed (`DOSE_END_N`, §6.1). Disarm, `PRIME` and `PURGE` hold
->     the queue as before. The rig's time pacing with its pause on `armed=0` is now enough on its
->     own; the sync box's report of a dark witness is a cross-check (the owner's "Both A and B").
+>     the queue as before. The rig's time pacing with its pause on `armed=0` is **not** enough on its
+>     own (Step 9r): a silent status line, a lost sync-box report or a dose never witnessed also
+>     pauses it (`docs/fiber-interface-draft.md` §6; the owner's "Both A and B").
 > - **Contract:** `docs/fiber-interface-draft.md` (DRAFT). **Parts:** `hardware/part-selection.md`
 >   §19.
 
@@ -3883,9 +3884,7 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
   off/on, with a warning"). If a session ends with the box disarmed, switch the box off, wait at least 10 s
   (cautious, **unmeasured**; §12's Step 9r row), and switch it on, **before the next `PRIME`**, or the held
   doses are given in the next session. A `seq` that restarts at 0 does not prove this was done: an MCU
-  reset restarts it and leaves the queue. `docs/fiber-interface-draft.md` §6 gives the host's three-part check,
-  and corrects §2.2's "enough on its own" for the rig's time pacing: a silent status line or a lost sync-box
-  report also means not armed.
+  reset restarts it and leaves the queue. `docs/fiber-interface-draft.md` §6 gives the host's three-part check.
 - **Port nuts' torque stripes, at each tube change** (Step 9o Part B; ruling R-L97). Each of the three ST
   port nuts carries a paint stripe across nut, thread and wall. Look at all three; a broken stripe means
   the nut has turned: re-torque to ≤ 0.8 N·m, re-mark, and log it with the date. No thread retainer and no

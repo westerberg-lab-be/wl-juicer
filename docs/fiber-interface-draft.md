@@ -23,13 +23,17 @@
 >     "Warn and pause rewards"). Layer B now fires when the status line is lost, and has a **third
 >     report**: a commanded dose that no dark follows. The pacing clock stops while `armed=0`, and a
 >     rise in `ovf` is a dropped dose (§6, §12);
+>   - **each cause of a pause has its own end** (§6): a dead reward link is not cleared by a line that
+>     reads `armed=1`;
 >   - **uncertain doses on the rig** have a source: every dose sent and not yet due to have finished
->     when the gate closed (§9);
+>     when the box disarmed, taken at the earliest it can have; a dose is "not given" only if it
+>     cannot have started (§9);
 >   - **doses held when a session ends:** only a power cycle clears them, before the next `PRIME`, and a
 >     `seq` restart alone does not prove one (§6);
 >   - **`cfg=<N>rev` is checked** against the session's calibration (§6);
 >   - **the sync box's manual button and its power dips** are stated as they are today, with the two
->     hardware changes decided 2026-12-23 and not built (§6);
+>     hardware changes decided 2026-12-23 and not built; once the button is built, one press gives N
+>     doses, 1 to 8, shipped at 4 (§5, §6);
 >   - **reader rules:** a bridged dark is not a dose; a restarted reader's count is unknown until a
 >     resync; a session reset clears the stop, not the count (§3.1, §9);
 >   - **parts:** the gate pull-down is sized by leakage; a V_IL condition for lit; pins 1, 4, 5 and 8 are
@@ -460,6 +464,8 @@ These are the counting rules after PWD, unchanged from spec §2.2.
   a millisecond apart.
 - The figure stays 5 ms all the same: no peer needs less (the kiosk sends 10 ms), and keeping it
   costs nothing.
+- **A press of the sync box's manual button will be several commands** (Step 9r; decided 2026-12-23, not
+  built; §6): N edges, each one dose, one at a time. Today it is one ~199 ms pulse, one dose.
 
 ## 6. Witness pacing (the controller's queue answers, as this draft states them)
 
@@ -648,10 +654,13 @@ at 675 Hz.
   - **send one dose per bound,** not a reward's doses in one burst;
   - **stop the pacing clock while the box is not armed.** Nothing drains then. A clock that runs on
     believes the queue is empty at the re-arm, and sends more onto the doses still held;
-  - **after a re-arm, allow one bound for each dose sent and not yet due when the gate closed,**
+  - **after a re-arm, allow one bound for each dose that may still be held** (§9's uncertain doses),
     before sending the next;
-  - **a rise in `ovf` means a commanded dose was dropped:** stop, and count at least one dose as not
-    given. `ovf` can undercount, and it restarts at 0 with the MCU, so a fall is a reset, not a repair.
+  - **a rise in `ovf` means a request was dropped:** stop, and mark one dose for each count as
+    **uncertain**, not as "not given". The dropped request may have been a manual press or a power
+    dip's edge, not wl-xcon's. Book wl-xcon's dose as not given only if the sync box's record shows that
+    nothing else was sent. `ovf` can undercount, and it restarts at 0 with the MCU, so a fall is a
+    reset, not a repair.
 
   **Time pacing is not enough on its own** (Step 9r, correcting Step 9p; wl-sync's and wl-xcon's
   reviews). Time pacing with a pause on `armed=0` covers a disarm, a jam and a dead encoder: since the
@@ -663,13 +672,25 @@ at 675 Hz.
     counted and not given;
   - **a witness stuck lit** (`Q201`). The doses are given, and nothing records them.
 
-  **So the rig is "not armed" whenever any of these holds, and wl-xcon warns staff and pauses rewards
-  until a valid line reads `armed=1`** (the owner, 2026-12-23, "Warn and pause rewards"):
+  **So the rig is "not armed" whenever any of these holds, and wl-xcon warns staff and pauses rewards**
+  (the owner, 2026-12-23, "Warn and pause rewards"):
   1. the last valid status line reads `armed=0`;
   2. **no valid status line for 2500 ms;**
   3. **the sync box's report to wl-xcon has stopped.** Both layers below reach wl-xcon over that one
      link, so its loss is itself the alarm. How often the sync box reports, and how long a gap is a
      loss, is wl-sync's and wl-xcon's to set; no figure exists yet.
+
+  **What ends a pause depends on its cause** (Step 9r fix round 1). Several faults leave the box reading
+  `armed=1`, so that line alone must not end every pause. **Rewards resume only when no cause is left:**
+
+  | Cause of the pause | What ends it |
+  |---|---|
+  | `armed=0`; no valid line for 2500 ms; the sync box's report lost | a valid line reads `armed=1`, with the report alive |
+  | layer B: the witness dark for `T_fault` or more | the dark has ended **and** a valid line reads `armed=1` |
+  | layer B: the sync board cannot send rewards | the sync box reports that it can |
+  | layer B: a commanded dose that no dark follows, or a difference in the counts | **staff acknowledge it after checking the box. `armed=1` never clears it** |
+  | a rise in `ovf` | **staff acknowledge it. `armed=1` never clears it,** nor does `ovf` restarting at 0 |
+  | `cfg` differs from the calibration (below) | a valid line whose `cfg` matches |
 
   **How late the pause is.** `armed=0` has finished arriving at the sync box's CM5 within 149.5 ms. The
   relay from there to wl-xcon comes on top and is **unmeasured**. After a loss it is 2500 ms and the relay: at one
@@ -694,10 +715,19 @@ at 675 Hz.
        line and the witness, so it alone on the rig can see a dead reward link or a stuck-lit witness.
        **A command after which the witness is still lit 350 ms later, with no dark in between, was
        not taken or not witnessed.** With a dose owed the line stays lit at most 319.7 ms (above), so
-       350 ms does not fire on a healthy box, and each command has its own 350 ms. A command lost behind
-       an earlier dose's dark does not show this way, so the sync box also compares the number of
-       commands with the number of doses witnessed (§3.1). A dose reported this way is **uncertain**
-       (§9): the report cannot say which of the two causes it was.
+       350 ms does not fire on a healthy box, and each command has its own 350 ms. A dose reported this
+       way is **uncertain** (§9): the report cannot say which of the two causes it was.
+     - **the third report's second form: commands against doses.** A command lost behind an earlier
+       dose's dark does not show as above, so the sync box also compares the commands on its reward line
+       (manual presses included) with the doses witnessed (§3.1). It does this by §9 rule 4 (Step 9r
+       fix round 1):
+       - **Compare only at a resync:** lit for more than 350 ms since the later of the last dark and the
+         last command. At any other time doses may be running or held, and a difference means nothing.
+       - **A difference that a dark explains** (a jam, `PRIME`, `PURGE`, a disarm, a power cycle) is
+         written off as **uncertain**, is not a fault, and **the comparison restarts from zero.**
+         Without this, one jam would leave the report on for good.
+       - **Report only what no dark explains,** and any dose witnessed beyond the commands.
+       - After the sync box itself restarts, the count is unknown until its first resync (rule 6).
 
   Until Step 9r the first report was counted only while `armed=1` and yet was said to fire if the status
   line was lost, which contradicts itself (wl-sync's blocking finding).
@@ -709,7 +739,8 @@ at 675 Hz.
   - **Only a power cycle clears the queue, and it must come before the next `PRIME`.** A `PRIME`, a
     `PURGE`, a DIP change and an MCU reset all leave the doses held.
   - The host warns at the session's end, and again at the next start until it is done. Once the power
-    cycle is confirmed, the first animal's count marks the held doses as not given.
+    cycle is confirmed, the first animal's count marks as not given **only the doses that cannot have
+    started** (§9). The others stay uncertain.
   - **A `seq` that restarts at 0 is not proof on its own.** A watchdog or fault reset of the MCU restarts
     `seq` too, and leaves the queue (a 74HC193, cleared only by the power-on reset) as it was. The host
     keeps warning until **all three** hold:
@@ -735,17 +766,37 @@ at 675 Hz.
     - a press that overlaps a command merges with it into one edge, so one of the two doses is lost
       with no `ovf`;
     - nothing on the board enforces §5's widths and gaps.
-  - **The button, decided 2026-12-23, not built** (the owner; relayed by wl-sync): a hardware gate in the
-    button's path only, ahead of the OR, that works with the CM5 down. A press counts only while the witness
-    has been lit; otherwise it is ignored, not queued, and holding the button never fires later.
-    - **The agreed requirement:** lit without a break for a time whose **shortest corner is at least
-      200 ms**. Any dark restarts it, and an announcement's 20 ms pulses do not add up. It must exceed
-      176 ms because a disarmed box can be lit that long: the frame's 100 ms terminator, stretched
-      (`fiber_links.disarmed_lit_max`). wl-sync aims for more than 350 ms, if that needs no extra chip,
-      which also excludes a box with held doses about to run. **These are requirements, not designed
-      values:** the timer's real corners follow when wl-sync has designed it.
-    - **What it will not stop:** a press in the window between a request and its dark (up to 3.3 ms, or
-      144.0 ms stalled); a witness stuck lit; an uncapped witness receiver in room light (§2.2).
+  - **The button, decided 2026-12-23, not built** (the owner; relayed by wl-sync). All in hardware, in the
+    button's path only, ahead of the OR, and it works with the CM5 down.
+    - **The gate.** A press counts only after the witness has been lit; otherwise it is ignored, not
+      queued, and holding the button never fires later.
+    - **The lit time.** wl-sync adopted this requirement of ours for its button (it has not agreed this
+      draft): lit without a break for a time whose **shortest corner is at least 200 ms**. Any dark
+      restarts it, and an announcement's 20 ms pulses do not add up. It must exceed 176 ms because a
+      disarmed box can be lit that long: the frame's 100 ms terminator, stretched
+      (`fiber_links.disarmed_lit_max`). wl-sync aims for over 350 ms if that needs no extra chip, which
+      would also exclude a box with held doses about to run.
+    - **N doses a press** (the owner: "programmable, four doses as base"). A dial on the sync box sets N
+      from **1 to 8, shipped at 4**. At one revolution a press is about 200 µL, at four about 800 µL; the
+      largest setting, 8 doses of four revolutions, is about 1.6 mL.
+    - **One dose at a time.** The next command goes only after the last dose was seen: the witness went
+      dark, came back, and stayed lit for the timer. So a dead reward link or a stuck-lit witness ends the
+      sequence after one command. A dark longer than any good dose, or a drop of the reward enable, drops
+      the rest, and they are never sent later. A second press during the sequence is ignored.
+    - **The dark limit.** Also adopted by wl-sync: its **shortest corner is over 1400 ms and its longest
+      under 3 s**, and a lit run of 35 ms or less neither ends nor restarts that dark. Over 1400 ms, no good
+      dose is cut off (`T_fault` at four revolutions). Under 3 s, a disarm and re-arm always ends the
+      sequence, since every re-arm plays a whole frame first: 3460 ms or more, broken only by 20 ms pulses.
+    - **These are agreed requirements, not designed values.** The timers' real corners follow when wl-sync
+      has designed them.
+    - **What it will not stop:**
+      - **a press during a pause while the box is armed and lit.** The gate tests the witness, not
+        wl-xcon's pause: a silent status line, a lost sync-box report, a `cfg` mismatch, a rise in `ovf`
+        or a session limit does not block the button;
+      - **a press at a re-arm with doses held,** if the lit time is under 319.7 ms: the line is lit that
+        long before the first held dose shows;
+      - a press in the window between a request and its dark (up to 3.3 ms, or 144.0 ms stalled);
+      - a witness stuck lit, or an uncapped witness receiver in room light (§2.2): one command a press.
   - **A power dip, today's limit: one possible extra dose per dip.** The enable holds the LED dark below
     its trip (4.584–4.717 V on `+5V_FIB`), but it ignores the command line. If the line is HIGH when the
     enable returns, the LED lights: a new edge, and so a command. A dip during a command can therefore
@@ -904,17 +955,27 @@ firmware, and it is on the fiber the kiosk already reads. B adds why the box is 
    pumped.
 
    **On the chair rig nothing writes a request off,** since wl-xcon does not see the witness (Step 9r;
-   wl-xcon's review, 3). `armed=0` says that the box stopped. It does not say whether a dose was in flight, which
-   one, or how many are held. So, until the sync box reports the witnessed count, **every dose sent and
-   not yet due to have finished when the gate closed is uncertain.** A dose is due
-   0.052 + 0.300 N s after it could start (§6).
-   - **Take the earliest moment the gate can have closed:** 149.5 ms and the relay's delay before `armed=0`
-     arrived, or, after a silence, the last valid line that read `armed=1`. Doses sent after that, before the
-     pause took hold, are included.
+   wl-xcon's review, 3). `armed=0` says that the box stopped. It does not say whether a dose was in
+   flight, which one, or how many are held. So, until the sync box reports the witnessed count, **every
+   dose sent and not yet due to have finished when the box disarmed is uncertain.** A dose is due
+   0.052 + 0.300 N s after it could start (§6). A manual press or any other command ahead of it in the queue
+   makes it later: allow one bound for each that the sync box reports.
+   - **Take the earliest moment the box can have disarmed: the arrival of the last valid `armed=1` line,
+     less 149.5 ms and the relay's delay** (Step 9r fix round 1). A line shows the state from before it was
+     sent, so its arrival alone is too late. This holds after a silence, a lost line and an MCU reset alike.
+     A tighter bound, 149.5 ms and the relay's delay before `armed=0` arrived, is allowed **only if that
+     line's `seq` follows the last `armed=1` line's directly:** no line lost, no restart.
+   - Doses sent after that moment, before the pause took hold, are uncertain too.
    - **Held doses may be delivered late,** after the `PRIME`'s re-arm. They stay uncertain until the
      witness record settles them.
-   - **If the queue is cleared by a power cycle** (§6), the held doses were not given. The dose in flight
-     when the gate closed was cut short, not held, and stays uncertain: the oldest one not yet due.
+   - **After a confirmed power cycle** (§6) **a dose is "not given" only if it cannot have started** by the
+     **latest** moment the box can have disarmed, and the box has not armed since. Every other dose stays
+     uncertain: several may have been given in full before the box stopped, and booking them as not given
+     would understate the intake against the upper limit ("err to safety").
+     - After an `armed=0` line, the latest moment is that line's arrival at the sync box. A dose sent
+       later cannot have started. One sent earlier may have.
+     - After a silence with no `armed=0`, the box may have run on until it was switched off, so nothing
+       sent before that is "not given" without the witness record.
    - The witness record settles all of them offline.
 5. A dark interval of `T_fault` or more is a fault (§3.1). It never counts as a dose.
 6. **After a reader restarts, its count is unknown, and it sends nothing until a resync** (Step 9r). The
@@ -1039,7 +1100,8 @@ Either way the rules below hold at the receiver. A host that stamps each line on
   - a silent status line or a lost sync-box report: **"Warn and pause rewards"**;
   - doses held when a session ends: **"Clear by off/on, with a warning"** (as wl-xcon relayed it);
   - the sync box's manual button: **"Block it when not armed"**; wl-sync relayed the hardware form he
-    then chose in its session (§6). Decided, not built;
+    then chose in its session (§6). Doses a press: **"programmable, four doses as base"**. Decided, not
+    built;
   - the sync box's power dip: a hardware lockout, as wl-sync relayed it. Decided, not built. It
     replaces his earlier answer of the same day, "Accept and record it"; until it is built, one
     possible extra dose per dip stands as the limit;
@@ -1108,9 +1170,9 @@ controller's rulings, not the owner's.
 
 **For wl-sync.** **All six accepted** (as relayed by the controller, 2026-12-16), and read in wl-sync's own
 netlist and `hardware/datasheet-params.toml` at `921608c` on `origin/breakout-rev-b` (2026-12-23; not
-merged to its `main`, not built). Goal 6 of its fiber design document still says 15 kΩ; its netlist does
-not. **wl-sync has not agreed this draft** (the banner): its findings of 2026-12-23 are applied here,
-and its re-check is pending.
+merged to its `main`, not built). Goal 6 of its fiber design document says 15 kΩ at that commit; wl-sync has
+corrected it to 2.2 kΩ at `dc1e7c3` (2026-12-23, local, not pushed). **wl-sync has not agreed this
+draft** (the banner): its findings of 2026-12-23 are applied here, and its re-check is pending.
 
 1. **The pull-up on `RWD_WIT`.** 15 kΩ to +3V3 fails §2.2. **Accepted: 2.2 kΩ to +3V3** (`R265`, 1 %; at
    most 3.83 kΩ with its own leakage, §2.2).
@@ -1145,7 +1207,13 @@ and its re-check is pending.
      line has reported, and fires if the hold fails or the line is lost.
    - **Report a sync board that cannot send rewards.**
    - **Report a commanded dose that no dark follows** (new): the witness still lit 350 ms after a
-     command with no dark in between, and a count of commands that the count of doses does not reach (§6).
+     command with no dark in between.
+   - **Report a difference between commands and doses witnessed, but compare only at a resync** (lit for more
+     than 350 ms since the later of the last dark and the last command). Write off as uncertain what a dark
+     explains, and restart the comparison; report only what none explains (§6; §9 rule 4). Count manual
+     presses and tell wl-xcon of them.
+   - **Give each report a cause wl-xcon can tell apart,** because each ends differently (§6's table). A
+     commanded dose without a dark stays reported until staff acknowledge it.
    - **Agree with wl-xcon how often you report and how long a gap is a loss.** wl-xcon pauses when your
      report stops.
 8. **New, Step 9p: telling a stall from `PRIME` and the other disarms. Decided 2026-12-19 (the
@@ -1236,8 +1304,10 @@ and its re-check is pending.
       lit LED can stay lit up to 5.5 µs below 4.57 V as the rail collapses, under §2.3's 54.9 µs.
       Rewards are certain to be available only above 4.717 V. The enable ignores the command line (item 4).
 11. **New, Step 9r: the manual button and the power dip** (§6). Both hardware changes are recorded as
-    decided 2026-12-23, not built. Send the button timer's real minimum and maximum once designed: the
-    requirement is a shortest corner of at least 200 ms.
+    decided 2026-12-23, not built. Your final button design is in §6 as you relayed it: N doses a press, 1 to 8 by a
+    dial, shipped at 4, one at a time, each after the last was seen. Send both timers' real corners once
+    designed. The requirements you adopted: lit, shortest corner at least 200 ms; dark, shortest over
+    1400 ms and longest under 3 s, with lit runs of 35 ms or less ignored.
 
 **For wl-xcon**
 
@@ -1251,7 +1321,8 @@ and its re-check is pending.
    the hold is built, so a fault reads `armed=0` and your pause covers it. **Step 9r: time pacing is
    not enough on its own** (your findings 1, 2 and 6). Also pause on 2500 ms without a valid line, on the
    loss of the sync box's report, and on each of layer B's three reports; stop the pacing clock while the
-   box is not armed (§6).
+   box is not armed (§6). **Each cause has its own end:** `armed=1` alone never clears a commanded dose
+   without a dark, or a rise in `ovf`; staff acknowledge those (§6's table).
 5. **New, fix round 4:** the arm can be read on the witness record, on the lab clock
    (`docs/wl-xcon-interface-note.md` §7).
 6. **New, Step 9p:** show uncertain doses apart and err to safety (§9; the owner's ruling as your
@@ -1259,7 +1330,8 @@ and its re-check is pending.
    as not given for the minimum, settled by staff with the reservoir reading in mL.
 7. **Rewritten, Step 9r** (your finding 3): `armed=0` shows you that rewards stopped, not which dose was
    affected. Until the sync box reports the witnessed count, take as uncertain every dose sent and not
-   yet due to have finished when the gate closed (§9). Agree the witnessed count's form with wl-sync.
+   yet due to have finished when the box disarmed, at the earliest it can have (§9). Agree the witnessed
+   count's form with wl-sync, manual presses included.
 8. **New, Step 9r:** doses held when a session ends: warn, and check the power cycle three ways (§6).
 9. **New, Step 9r:** check `cfg=<N>rev` against the session's calibration before the first reward and on
    every line (§6).
