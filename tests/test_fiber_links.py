@@ -1023,7 +1023,7 @@ def test_the_draft_says_when_the_rig_is_not_armed_and_what_ends_each_pause():
     pace = _between(DRAFT, "The pace holds only for a pump that is running",
                     "**Time pacing is not enough on its own**")
     _has(pace, "**stop the pacing clock while the box is not armed.**",
-         "mark one dose for each count as **uncertain**, not as \"not given\"")
+         "mark one dose for each count as **uncertain**, never as \"not given\"")
 
 
 def test_layer_b_fires_when_the_status_line_is_lost_in_both_places():
@@ -1064,7 +1064,8 @@ def test_the_rigs_uncertain_doses_err_to_safety():
     rule = _between(DRAFT, "**On the chair rig nothing writes a request off,**",
                     "5. A dark interval of `T_fault` or more is a fault")
     _has(rule, "**every dose sent and not yet due to have finished when the box disarmed is uncertain.**",
-         "the arrival of the last valid `armed=1` line, less 149.5 ms and the relay's delay**",
+         "the arrival of the last valid `armed=1` line at the CM5, less 149.5 ms**",
+         "also subtract the longest relay delay",
          "**only if that line's `seq` follows the last `armed=1` line's directly:**",
          "**Held doses may be delivered late,**",
          "**a dose is \"not given\" only if it cannot have started**",
@@ -1098,8 +1099,7 @@ def test_the_button_and_the_lockout_are_decided_and_not_built():
          "**shortest corner is at least 200 ms**",
          "a lit run of 35 ms or less neither ends nor restarts that dark",
          "**a press during a pause while the box is armed and lit.**", "319.7 ms",
-         "ignored, not queued", "**These are agreed requirements, not designed values.**",
-         "(it has not agreed this draft)")
+         "ignored, not queued", "**These are agreed requirements, not designed values.**")
     assert 8 * 4 * 50 == 1600 and 4 * 50 == 200 and 4 * 4 * 50 == 800 and 8 <= F.MAX_OUTSTANDING
     assert "the shortest is 3460 ms" in _flat(SPEC) and 1.4 < 3.0 < 3.46
     assert F.dose_cycle_max(4) < 1.4
@@ -1182,3 +1182,15 @@ def test_the_safety_phrases_of_review_2():
     assert welfare.count("missing from the animal's total and staff must add them.**") == 2
     assert welfare.count("the juicer has not been armed again since") == 3
     assert welfare.count("count of rewards seen that does not match the count sent") == 2
+
+
+def test_the_latch_and_the_count_after_the_peers_re_checks():
+    """Step 9r fix round 3. NOT COMPLETE: key phrases of the peers' corrections at ae89d43 only."""
+    draft, welfare = _flat(DRAFT), _flat(WELFARE)
+    _has(draft, "wl-xcon latches the pause and holds the staff acknowledgement,**",
+         "its request to wl-sync, not yet answered:**", "Equal totals do not prove that no dose was lost or added",
+         "**a button pulse wholly inside a command does not show at all.**", "blocked **by the button**",
+         "**What it misses:**", '"Yes, keep it working"', "No peer has agreed the whole of this revision",
+         "**wl-sync: agrees at `ae89d43` except two items**")
+    assert welfare.count('"Yes, keep it working"') == 3
+    assert welfare.lower().count("matching counts do not prove that nothing went wrong") == 2

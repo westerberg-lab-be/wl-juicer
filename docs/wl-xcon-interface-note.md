@@ -1,7 +1,9 @@
 # wl-juicer → wl-xcon interface note: the status link
 
 > **DRAFT. wl-xcon reviewed this note and the fiber draft at `d0b9144` on 2026-12-23** (5 important, 1 medium,
-> 3 minor findings). Step 9r applies them; its re-check is pending. The owner's welfare review was signed on
+> 3 minor findings). Step 9r applies them. **wl-xcon agreed at `ae89d43`** (2026-12-23) this note and the draft's
+> §6, §9 and §12 "For wl-xcon", read as text; it did not re-check other sections or the figures. Step 9r fix
+> round 3 changed the `ovf` entry in §3 after that. The owner's welfare review was signed on
 > 2026-12-19; Step 9r's changes to it await his re-confirmation. The
 > owner decided on 2026-12-14 that every link leaves the box on fiber. This note's physical layer
 > (§1) and cable (§2) are rewritten for it. The line's format (§3) is unchanged; Step 9r adds what a host
@@ -230,8 +232,9 @@ JUICER seq=1042 armed=0 why=battery vbat=6.68 packs=6.71,0.21 revs=12873,unsaved
   not further overflows. `ovf` can undercount a burst (a blocked reward edge within about 5 ms of
   a counted one merges into it); it never overcounts. **When it rises, a commanded dose was dropped and
   will not be given:** stop sending until staff acknowledge it, and mark one dose for each count as
-  **uncertain**. On the chair rig the dropped request may have been a manual command at the sync box, so
-  book your own dose as not given only if the sync box's record shows no other source. It restarts at 0
+  **uncertain**. On the chair rig the dropped request may have been a manual command at the sync box
+  or a power dip's edge, and the sync box's record cannot rule out a dip, so never book your own dose as
+  not given on this alone. It restarts at 0
   with the MCU, so compare it only with lines since the last `seq` restart; a restart does not clear the
   stop.
 - **`cfg`'s `<N>rev` sets the size of every dose, and its pace.** One command is one dose of N

@@ -47,7 +47,7 @@ each dose. Only the wire between the boxes changed.
 | The sending side's light gets stuck on | **One** extra reward, then nothing more from that line | The juicer counts the start of a command, not how long it lasts |
 | The sending box (sync box or kiosk) flickers its light while it powers up or down | A flicker shorter than about 55 µs: **nothing**, because a filter on the juicer's input ignores it. A flash lasting longer: **up to one reward per flash, delivered later.** If the juicer is not armed, they wait and are given when it arms | The juicer holds requests it receives while not armed. The far ends must keep their light off while powering. **This is asked of them, not yet shown** |
 | *[added after signing, Step 9r]* **The sync box's power dips while it is sending a reward** (chair rig) | **Possibly one extra reward per dip.** If the juicer is not armed, it waits and is given when it arms | The sync box's light comes back on with its power if the command is still on, and the juicer counts that as a new command. This is today's limit. **Decided 2026-12-23, not built:** a hardware lockout in the sync box, so that a dip may cut a command short but must not send a second one |
-| *[added after signing, Step 9r]* **Someone presses the manual reward button on the sync box** (chair rig) | **One dose (about 50 µL a turn), even while the task computer has paused rewards,** and the task computer does not count it. **Until the sync box reports these doses, they are missing from the animal's total and staff must add them.** If the juicer is not armed, the reward waits and is given when it arms. A press during a commanded reward's signal can merge with it, and one of the two is then not given | The button goes straight to the reward light in hardware. This is today's limit. **Decided 2026-12-23, not built:** (1) The button works only after the juicer's light has been on without a break for at least 0.2 s; any other press is ignored, not saved. (2) **One press will give several doses,** set by a dial on the sync box from 1 to 8, **shipped at 4** (the owner: "programmable, four doses as base"). That is about 200 µL at one turn and 800 µL at four; the largest setting is about 1.6 mL. They are given one at a time, each only after the last was seen on the witness light. If the light stays off too long, the rest are dropped and never given later. A second press meanwhile is ignored. (3) The sync box's team plans to report each of these doses to the task computer; once reported and seen on the witness light, they count toward the animal's upper limit. **What it will not stop: a press while the task computer has paused rewards but the juicer is still armed** (a status fiber out, a silent sync box, a wrong dose size, a dropped request, a session limit). **The button still gives its doses then.** Other cases that remain: a press just as the juicer re-arms with rewards waiting, a press within about 0.15 s of a reward being asked for, a witness light stuck on, and an uncapped witness receiver |
+| *[added after signing, Step 9r]* **Someone presses the manual reward button on the sync box** (chair rig) | **One dose (about 50 µL a turn), even while the task computer has paused rewards,** and the task computer does not count it. **Until the sync box reports these doses, they are missing from the animal's total and staff must add them.** If the juicer is not armed, the reward waits and is given when it arms. A press during a commanded reward's signal can merge with it, and one of the two is then not given | The button goes straight to the reward light in hardware. This is today's limit. **Decided 2026-12-23, not built:** (1) The button works only after the juicer's light has been on without a break for at least 0.2 s; any other press is ignored, not saved. (2) **One press will give several doses,** set by a dial on the sync box from 1 to 8, **shipped at 4** (the owner: "programmable, four doses as base"). That is about 200 µL at one turn and 800 µL at four; the largest setting is about 1.6 mL. They are given one at a time, each only after the last was seen on the witness light. If the light stays off too long, the rest are dropped and never given later. A second press meanwhile is ignored. (3) The sync box's team plans to report each of these doses to the task computer; once reported and seen on the witness light, they count toward the animal's upper limit. **What it will not stop: a press while the task computer has paused rewards but the juicer is still armed** (a status fiber out, a silent sync box, a wrong dose size, a dropped request, a session limit). **The button still gives its doses then.** The owner decided to keep it so (2026-12-23, "Yes, keep it working"): staff are responsible for the animal's limit when they press it, and add the doses themselves until the software counts them. **A press can also give fewer doses than the dial says:** one that falls inside a reward signal from the task computer is lost, and nothing shows it. Other cases that remain: a press just as the juicer re-arms with rewards waiting, a press within about 0.15 s of a reward being asked for, a witness light stuck on, and an uncapped witness receiver |
 | *[added after signing, Step 9r]* **A chair session ends after a jam with rewards still waiting in the juicer** | **The next `PRIME` gives them, perhaps to another animal,** unless the juicer is switched off and on first | Only switching it off empties it. The task computer is to warn staff at the session's end and at the next start until it is done ("Rewards left in the juicer when a session ends", below). Decided, not built |
 | *[added after signing, Step 9r]* **The juicer is set to a different dose size from the session's calibration** | **Every reward is the wrong size:** set to four turns when the calibration says one, the animal gets four times the water counted | The juicer reports its setting on the status line. The task computer is to compare it with the calibration before the first reward and on every line, and send nothing while they differ. To be built |
 | **Room light or sunlight shines into an empty reward port, or into the loose end of a reward fiber still plugged into the juicer** | **Possibly unearned rewards, up to 15 at a time, given when the box arms** | The receiver is only guaranteed to read "no command" below a tenth of a microwatt of light, a level a torch or a bright lamp in view can pass. Between that and its guaranteed "command" level it may flicker. *[changed after signing, Step 9r]* **This is one of two new ways to give an unearned reward; the other is a power dip at the sync box, above.** The defence is a metal cap on a lanyard on the empty reward port, unplugging the reward fiber at the juicer first, and a test with a torch |
@@ -181,8 +181,14 @@ juicer says "armed" all the time. So:
 - after "the sync box cannot send rewards", when it reports that it can;
 - after a wrong dose size, when the setting matches the calibration.
 
-A dropped request is counted as uncertain, not as "not given": it may have been a press of the sync box's
-button and not one of the task computer's rewards.
+A dropped request is counted as uncertain, never as "not given": it may have been a press of the sync box's
+button, or a power dip there, and not one of the task computer's rewards.
+
+*[added after signing, Step 9r]* **Matching counts do not prove that nothing went wrong.** One reward lost and one extra
+reward cancel out. So the sync box is to report both counts, and every reward it writes off as uncertain, and
+not only a difference. The check for a reward never seen can also miss one, when the light goes off for
+another reason just then; only the counts can catch it later. If the sync box restarts, or one of its
+reports is missing, rewards also stay paused until staff have checked. To be built.
 
 *[changed after signing, Step 9p]* **Two layers, both decided by the owner on 2026-12-19 ("Both A and B"):**
 
@@ -306,7 +312,8 @@ which would undo the insulated mount. They are listed in `docs/fiber-interface-d
    sync box pauses rewards ("Warn and pause rewards"); rewards left at a session's end ("Clear by off/on,
    with a warning"); the sync box's button ("Block it when not armed"; doses a press, "programmable, four
    doses as base") and its power dips (a hardware lockout), both decided, not built. The button's block
-   follows the juicer's light, not the task computer's pause. **To re-confirm:** the Step 9r list at the end.
+   follows the juicer's light, not the task computer's pause; the owner decided to keep it working during a
+   pause ("Yes, keep it working"). **To re-confirm:** the Step 9r list at the end.
 
 **Signed by the PI (Jake Westerberg), 2026-12-19: "Sign as written".** Given in wl-xcon's dialog on the
 text at `9e935a2`, and confirmed for recording in wl-juicer's dialog the same day. *(Recorded from the
@@ -371,11 +378,14 @@ after signing, Step 9r]*). The text as he re-confirmed it is at `d0b9144`.
 7. **The sync box's manual button.** Today a press gives one dose, during a pause too, or later if the juicer is
    not armed. Decided, not built:
    - it will work only while the juicer's light has been on for at least 0.2 s. **It will still give its doses
-     when the task computer has paused rewards but the juicer is armed;**
+     when the task computer has paused rewards but the juicer is armed;** the owner decided this on 2026-12-23
+     ("Yes, keep it working"). Staff are responsible for the animal's limit when they press it;
    - **one press will give 4 doses as shipped, 1 to 8 by a dial:** about 200 µL at one turn, 800 µL at four,
      about 1.6 mL at the largest setting;
    - **until the sync box reports these doses, they are missing from the animal's total and staff must add
-     them.** Once reported and seen on the light, they count toward the upper limit.
+     them.** Once reported and seen on the light, they count toward the upper limit;
+   - a press can give fewer doses than the dial says, unseen, when it falls inside a reward signal from the
+     task computer.
 8. **A power dip at the sync box** can give one extra reward. That is today's limit; the lockout is decided, not
    built.
 9. **"Within about 0.15 s"** is the time to the sync box. The time on to the task computer is not measured.
@@ -386,8 +396,12 @@ after signing, Step 9r]*). The text as he re-confirmed it is at `d0b9144`.
 11. **Four things are added to "What is not measured yet":** the time off that empties the juicer, a receiver
     without power, a power dip during a command, and the sync box's delay.
 12. **What ends a pause.** "Armed" alone does not end one caused by a reward never seen, a
-    count of rewards seen that does not match the count sent, or a dropped request: staff check and say so. While paused, the task computer's timer stops.
-13. **A dropped request counts as uncertain,** not as "not given".
+    count of rewards seen that does not match the count sent, or a dropped request: staff check and say so.
+    The same holds after the sync box restarts or one of its reports is missing. While paused, the task
+    computer's timer stops.
+13. **A dropped request counts as uncertain,** never as "not given".
 14. **There are now two new ways to give an unearned reward,** not one: light into an open reward port, and a
     power dip at the sync box.
 15. **Both peer teams have changed their pull-up resistors** to values that meet the rule. Neither board is built.
+16. **Matching counts do not prove that nothing went wrong:** one reward lost and one extra cancel out. The sync
+    box is to report both counts and every reward it writes off.

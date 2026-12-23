@@ -1,7 +1,9 @@
 # wl-juicer → wl-sync interface note
 
 > **DRAFT. wl-sync reviewed this note and the fiber draft at `d0b9144` on 2026-12-23, against its netlist
-> at `921608c`, and has not agreed them.** Step 9r applies its findings; its re-check is pending. The
+> at `921608c`.** Step 9r applies its findings. **At `ae89d43` it agrees except two items** (the same day): whose
+> clock the draft's §9 bounds use, and who latches a pause. Fix round 3 applies them; wl-sync has not yet
+> confirmed. The
 > owner's welfare review was signed on 2026-12-19; Step 9r's changes to it await his re-confirmation.
 >
 > **What changed.**
@@ -314,8 +316,9 @@ bench bring-up.
 >   values.
 >
 > **Overlap and reporting, as you plan them; not built:** never more than N doses from one press; the task PC's
-> command never delayed or blocked; the button's pulse cut from ~199 ms to a few ms; a merge shows as one dose
-> short; and each manual command (one press will be up to 8) reported to wl-xcon as its own event.
+> command never delayed or blocked by the button (your enable and the lockout can block it); the button's pulse
+> cut from ~199 ms to a few ms; a command that arrives during that pulse shows as one dose short, but a button
+> pulse wholly inside a command shows on neither pin, and that manual dose is lost; and each manual command (one press will be up to 8) reported to wl-xcon as its own event.
 >
 > **Once it is built, one press is no longer one dose.** Until then one press is one ~199 ms pulse, one dose.
 > The 5 ms gap below is met with room to spare, since the witness is dark and then lit between commands.
