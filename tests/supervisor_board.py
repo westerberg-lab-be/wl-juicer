@@ -17,10 +17,10 @@ supervisor's own level functions:
   after its end. No MCU input reads QUIET while Task 3 is deferred with the ABD05;
   `board.quiet` is there for a script to drive ABD_OUT from. The model covers only the doses
   the sequencer starts at once and runs unbroken; it refuses, loudly, the three shapes it does
-  not model (request_dose says which and why): a request while ARM is LOW, during a dose or
-  inside the 50 ms rate gap, which the board queues; and ARM falling during a dose, which the
-  board pauses (GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE, gen_juicer_sequencer.py:1218,
-  :1807-1816);
+  not model (request_dose says which and why): a request while ARM is LOW, which the board
+  discards since Step 9t (QUEUE_CLR = NOT(ARM)); one during a dose or inside the 50 ms rate gap,
+  which it queues; and ARM falling during a dose, which ends the dose where it stands (DOSE_END_N
+  = DOSE_DONE_CLK AND ARM). tests/test_stop_discard.py covers those on the netlist;
 - STEP = OR(GATED_STEP, PRIME_BYPASS_STEP) on the one STEP_CLK (:1150-1154), which this model
   runs at 1 kHz, not the board's 675 Hz, on purpose (see STEP_MS): an edge at
   every whole ms while a dose, a PRIME or PURGE, or its index park is stepping. Overlapping runs
@@ -224,17 +224,15 @@ class BoardModel:
         after its end.
 
         The model refuses (ValueError) every shape it does not model, rather than guess:
-        - **a request the board would queue** (gen_juicer_sequencer.py:1217, :524, :575-631):
-          one made while ARM (ARM_SW AND the gate) is LOW, while a dose runs, or less than
+        - **a request while ARM (ARM_SW AND the gate) is LOW**: the board discards it (Step 9t);
+        - **a request the board would queue**: one made while a dose runs, or less than
           RATE_GAP_MS after the last dose ended. A queued dose starts later, when
           DOSE_START_POS allows; the queue, its depth of 15 and its own overflow path are left
           to the first task that needs them;
         - **ARM falling during a dose** (checked as the board runs). On the board the dose
-          pauses: GATED_STEP stops, DOSE_ACTIVE and QUIET stay HIGH, and stepping resumes when
-          ARM returns (:1150, :1739-1748). What the witness line shows on that resume is an
-          open hardware question (firmware/README.md, "Open items", and parent spec Sec.12's row
-          "What the witness shows for a dose in flight when ARM is withdrawn"), so a model that
-          resumed would be inventing it."""
+          ends there and never resumes (Step 9t; it paused and resumed before). The head then
+          stands off its index, which this model has no encoder to follow, so it refuses; the
+          netlist-driven Bench does (test_stop_discard.py's cut_dose tests)."""
         self._check_schedulable(at_ms)
         self._schedule(at_ms, lambda: self._start_dose(at_ms, revolutions))
         return self
@@ -327,8 +325,8 @@ class BoardModel:
     def _start_dose(self, at_ms: float, revolutions: int) -> None:
         queued = "the board queues it, and the model does not model the queue"
         if not (self.arm_net and self.env["gate"]):
-            raise ValueError(f"a dose requested at {at_ms} while ARM is LOW: {queued} "
-                             f"(gen_juicer_sequencer.py:1217, :524)")
+            raise ValueError(f"a dose requested at {at_ms} while ARM is LOW: the board discards it "
+                             f"(QUEUE_CLR), and the model does not model that")
         if self._dose_end is not None:
             raise ValueError(f"a dose requested at {at_ms} while the one ending at "
                              f"{self._dose_end} runs: {queued}")

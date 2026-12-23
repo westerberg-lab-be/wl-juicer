@@ -181,8 +181,9 @@ CONSUMES = {
     "PACK_A_SENSE", "PACK_B_SENSE",
     "STEP_TAP", "ARM_GATE_TAP",
     "PRIME_RAW", "PURGE_RAW", "PWR_SW", "VCELL",
+    "ARM",      # Step 9t: read by U54 unit 6 only, which returns QUEUE_CLR to the sequencer sheet
 }
-assert len(CONSUMES) == 18   # Step 9o: CHASSIS left with J12 (the status M8's shell)
+assert len(CONSUMES) == 19   # Step 9o: CHASSIS left with J12 (the status M8's shell)
 
 # Nets this sheet must NEVER label -- the welfare property, asserted mechanically in
 # self_check() rather than left as a comment someone has to remember to re-check.
@@ -1232,19 +1233,19 @@ def _place_level_shifters(sch, refs):
     section explains, gathered in one stage because every net here is a bare cross-sheet
     contract net with no connector of its own to hang the function off instead.
 
-    TWO SN74HCT04 PACKAGES, 11 OF 12 UNITS USED, ONE TIED OFF (same "spare units tied
+    TWO SN74HCT04 PACKAGES, ALL 12 UNITS USED SINCE STEP 9t (one was tied off until then; same "spare units tied
     off, unused input to GND, output no_connect" convention gen_juicer_drive.py's own
     _place_phase_sequencer() uses for its 74HC86 package's own 4th unit). THE COUNT WAS
-    11-OF-12 UNTIL TASK 9c, 9-OF-12 UNTIL TASK 5d, 10-OF-12 UNTIL STEP 9o; it is 11-of-12 now
-    (package 2's unit 6 is the status fiber's LED switch), and this paragraph is
+    11-OF-12 UNTIL TASK 9c, 9-OF-12 UNTIL TASK 5d, 10-OF-12 UNTIL STEP 9o, 11-OF-12 UNTIL STEP 9t; it is 12-of-12 now
+    (package 1's unit 6 is the dose queue's clear), and this paragraph is
     the accounting the brief asked to be kept honest against what is actually placed:
 
     Package 1 (u_lvl1): unit1=QUEUE_OVERFLOW_CLR_N (1 stage -- idle HIGH-when-undriven is
     what this signal's OWN name requires), unit2=PRESET_LOAD (1 stage -- Task 7's own
     sequencer sheet already pulls this to +5V, "idle=shift mode"), unit3=CFG_PULSE (1
     stage -- Task 6's own R6 already pulls this to +5V, "idle-HIGH baseline"),
-    units4+5=ARM_SW (2 stages, cascaded -- disarmed-by-default requires idle LOW), unit6
-    spare (tied off).
+    units4+5=ARM_SW (2 stages, cascaded -- disarmed-by-default requires idle LOW), unit6=ARM
+    -> QUEUE_CLR (STEP 9t: not an MCU shifter; the dose queue's clear, spare until then).
 
     Package 2 (u_lvl2): units1+2=QUIET_SW (2 stages -- not-forcing-quiet-by-default
     requires idle LOW), units3+4=PRESET_CLK (2 stages -- Task 7's own sequencer sheet
@@ -1288,12 +1289,12 @@ def _place_level_shifters(sch, refs):
                         "CFG_PULSE_MCU", "CFG_PULSE")
     up_shift_noninverting(sch, u_lvl1, X_LVL1, Y_ROW_LEVEL_SHIFT + 3 * GATE_DY, 4, 5,
                            "ARM_SW_MCU", "ARM_SW_MID", "ARM_SW")
-    pins6 = sch.place("74xx", "74HCT04", u_lvl1, "74HCT04", X_LVL1,
-                       Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, unit=6, footprint=FOOTPRINT_SOIC14)
-    ax, ay = pin_pos(X_LVL1, Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, pins6["13"])
-    sch.label("GND", ax, ay)
-    yx, yy = pin_pos(X_LVL1, Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, pins6["12"])
-    sch.no_connect(yx, yy)
+    # STEP 9t: unit 6, spare until now, makes QUEUE_CLR = NOT(ARM), the dose queue's clear
+    # (gen_juicer_sequencer.py _place_queue_counter()): the queue is held empty whenever the box is
+    # stopped. Not an MCU shifter: ARM is the sequencer's 74HC08 output, 5 V CMOS, and always driven,
+    # so there is no pull-down. ARM is only read here. The supervisor reaches the queue's clear
+    # through ARM_SW alone, i.e. it can empty the queue by disarming and can never fill it.
+    inv_unit(sch, u_lvl1, X_LVL1, Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, 6, "ARM", "QUEUE_CLR")
     pwr1_y = Y_ROW_LEVEL_SHIFT + 6 * GATE_DY
     pwr1 = sch.place("74xx", "74HCT04", u_lvl1, "74HCT04", X_LVL1, pwr1_y, unit=7, footprint=FOOTPRINT_SOIC14)
     gx, gy = pin_pos(X_LVL1, pwr1_y, pwr1["7"])
@@ -1583,7 +1584,8 @@ def _place_annotations(sch):
         "PRESET_DATA, PRESET_LOAD, +5V, GND, QUIET (Task 5d: inverted here into QUIET_N",
         "for Q3's gate drive -- a cross-sheet label, not a contract net), PACK_A_SENSE,",
         "PACK_B_SENSE, STEP_TAP, ARM_GATE_TAP, CHASSIS (firmware Task 10: the status M8's",
-        "shell). `ARM` itself is Task 7's own AND-gate output and never appears on this sheet.",
+        "shell). `ARM` (Task 7's AND-gate output) is read here since Step 9t by U54 unit 6 only,",
+        "which returns QUEUE_CLR = NOT(ARM), the dose queue's clear, to the sequencer sheet.",
         "",
         "House idiom, identical to every sibling sheet: a global label at every pin's own",
         "exact coordinate; two pins share a net iff their labels match; no wires drawn.",

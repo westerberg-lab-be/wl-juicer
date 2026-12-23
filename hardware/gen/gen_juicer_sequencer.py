@@ -538,11 +538,31 @@ def _place_queue_counter(sch, refs):
     _place_queue_guard() rather than here (this function only changes which net feeds
     this pin). ~LOAD (11) tied +5V (inactive -- this counter's data inputs are never
     used). CLR (14) is confirmed ACTIVE HIGH (async, forces 0000) -- tied to POR
-    (_place_panel_and_por()) rather than GND, so an undefined power-on queue count can
+    (_place_panel_and_por()) until Step 9t (below) rather than GND, so an undefined power-on queue count can
     never read as pending doses: a real welfare gap this closes at negligible cost (one
     RC + one spare Schmitt buffer), not merely a tidiness improvement -- an undefined
     QUEUE value at cold boot would, once armed, deliver that many REAL, uncommanded
     doses.
+
+    STEP 9t -- THE QUEUE IS EMPTY WHENEVER THE BOX IS STOPPED (the owner's answer of 2026-12-23,
+    "Throw them away when stopped"). CLR is QUEUE_CLR = NOT(ARM), not POR. ARM is the one net that
+    says "running": ARM = RUN_PERMIT AND PARK_N AND STALL_N AND ARM_SW, so a stall, PRIME, PURGE, the
+    park, every supervisor stop (DIP, float, battery, air), an MCU in reset or unpowered (ARM_SW_MCU's
+    100k pull-down) and POR (a term of RUN_PERMIT) all hold the counter at 0000. The clear is a LEVEL,
+    held for the whole stop, and MR overrides both clocks, so nothing is counted until ARM returns.
+    The inverter is U54 unit 6 on the supervisor's sheet (gen_juicer_sensors.py
+    _place_level_shifters()), the nearest spare to this counter: no part added.
+      * POR IS STILL COVERED, and for longer: RUN_PERMIT holds ARM LOW through POR, and ARM_SW stays
+        LOW until the supervisor's first frames have played, seconds later.
+      * THE DECREMENT CANNOT WRAP IT. DOWN counts on PRESET_LOAD_N's trailing edge, ~10 us after a
+        dispatch, so a stop inside those 10 us clears the count first and the edge then arrives at
+        0000. It lands under CLR and is ignored, because no closure of ARM is that short: a stall or
+        a button holds it for at least one STEP period (1.48 ms; the park), the supervisor for a frame.
+      * RELEASE AGAINST AN UP EDGE. The count is 0000 when CLR falls, and only stage A can toggle on
+        the next UP edge (B-D need the lower stages HIGH), so an edge inside the recovery time gives
+        0 or 1, never another number.
+    tests/test_stop_discard.py runs all of it on the placed netlist, with the old wiring (CLR on POR)
+    as the control.
 
     QA/QB/QC/QD (3/2/6/7) feed BOTH _place_control_logic()'s own QUEUE_NOT_EMPTY
     OR-tree AND (fix round 3) _place_queue_guard()'s own AT-MAX detector (labelled
@@ -574,7 +594,7 @@ def _place_queue_counter(sch, refs):
     used = {
         "15": "GND", "1": "GND", "10": "GND", "9": "GND",         # A,B,C,D: unused preset
         "11": "+5V",                                              # ~LOAD: inactive
-        "14": "POR",                                              # CLR: power-on-clear
+        "14": "QUEUE_CLR",                                        # CLR = NOT(ARM), Step 9t
         "5": "GATED_UP",                                          # UP -- fix round 3
         "4": "PRESET_LOAD_N",                                     # DOWN -- fix round 4
         "3": "QUEUE_QA", "2": "QUEUE_QB", "6": "QUEUE_QC", "7": "QUEUE_QD",
@@ -658,8 +678,10 @@ def _place_queue_guard(sch, refs):
     74123's own native trigger qualification rather than more gates: its B input
     triggers on a rising edge ONLY while its A input is LOW (the same family truth
     table this sheet already relies on throughout). Wiring A=QUEUE_ROOM, B=
-    REWARD_EDGE_N means this monostable fires if and only if REWARD_EDGE_N rises
-    while QUEUE_ROOM is LOW -- exactly a rejected 16th request, and structurally
+    REWARD_EDGE_N means this monostable fires only if REWARD_EDGE_N rises
+    while QUEUE_ROOM is LOW -- a rejected 16th request, and (Step 9t, simulated on the
+    netlist, tests/test_stop_discard.py) ALSO the accepted request that fills the queue:
+    QUEUE_ROOM (~A) falls just after REWARD_EDGE_N (B) has risen, which triggers it too -- and structurally
     unable to fire merely because the queue is sitting at a legitimate depth-15 full
     state with no new request arriving (QUEUE_ROOM alone, without REWARD_EDGE_N's own
     edge, triggers nothing). Its ~Q output (`OVERFLOW_EVENT_N`) is a clean ~10us
@@ -1232,7 +1254,8 @@ def _place_control_logic(sch, refs):
         POR_N                = NOT(POR)                               -- fix round 4
         RATE_LIMIT_READY_BAR = NAND(DOSE_ACTIVE_BAR, RATE_LIMIT_READY)-- rate latch, half 2
         RATE_LIMIT_READY     = NAND(RATE_BO_N, RATE_LIMIT_READY_BAR)  -- rate latch, half 1
-        DOSE_END_N           = AND(DOSE_DONE_CLK, ARM_GATE_X)         -- Step 9p, U208 (BL-45; R-L103)
+        DOSE_END_N           = AND(DOSE_DONE_CLK, ARM)                -- Step 9p, U208 (BL-45); ARM since Step 9t
+        QUEUE_CLR            = NOT(ARM)                               -- Step 9t, U54 unit 6 (sensors sheet)
         DOSE_ACTIVE_BAR      = NAND(DOSE_END_N, DOSE_ACTIVE)          -- dose latch, half 2
         DOSE_ACTIVE          = NAND(SET_BAR, DOSE_ACTIVE_BAR)         -- dose latch, half 1
         SET_BAR              = NOT(DOSE_START_POS)
@@ -1251,8 +1274,8 @@ def _place_control_logic(sch, refs):
     the supervisor's existing ARM_GATE_TAP reads the gate closed; and it ENDS THE DOSE IN FLIGHT
     (the dose latch's reset becomes DOSE_DONE_CLK AND ARM_GATE_X, ruling R-L103), so a stall inside
     a 2-4 revolution dose abandons its remainder instead of freezing it -- and so does any other
-    closure of the gate, a PRIME, a PURGE or their park; an ARM_SW disarm still freezes it, as
-    before. The second half is not
+    closure of the gate, a PRIME, a PURGE or their park; and, since Step 9t moved that input to ARM, an ARM_SW
+    disarm. The second half is not
     optional: with the first alone the frozen dose keeps DOSE_ACTIVE HIGH through the recovery
     PRIME, EARLY_N re-latches the stall at the park's crossing in most PRIMEs, and when it does
     not the remainder resumes with the witness stuck dark and the box armed
@@ -1429,9 +1452,10 @@ def _place_control_logic(sch, refs):
     u13_ref = sch.next_ref("U")
     _gate2(sch, "74xx", "74HC00", u13_ref, 1, "74HC00", X_LATCHES, Y_LATCHES,
            "SET_BAR", "DOSE_ACTIVE_BAR", "DOSE_ACTIVE", footprint=FOOTPRINT_SOIC14)
-    # STEP 9p: the reset input is DOSE_END_N = AND(DOSE_DONE_CLK, ARM_GATE_X) (U208 unit 2,
-    # _place_stall_hold(); ruling R-L103): the counter's borrow ends a dose as before, and any
-    # closure of the ARM gate -- a latched stall, PRIME, PURGE, the park -- ends it too, so no
+    # STEP 9p: the reset input is DOSE_END_N = AND(DOSE_DONE_CLK, ARM) (U208 unit 2,
+    # _place_stall_hold(); ruling R-L103; ARM_GATE_X until Step 9t): the counter's borrow ends a
+    # dose as before, and any fall of ARM -- a latched stall, PRIME, PURGE, the park, and since
+    # Step 9t the supervisor's ARM_SW -- ends it too, so no
     # closure leaves a frozen dose for the gate's reopening to resume.
     _gate2(sch, "74xx", "74HC00", u13_ref, 2, "74HC00", X_LATCHES, Y_LATCHES + GATE_DY,
            "DOSE_END_N", "DOSE_ACTIVE", "DOSE_ACTIVE_BAR", footprint=FOOTPRINT_SOIC14)
@@ -1856,16 +1880,12 @@ def _place_prime_purge(sch, refs):
     witness line directly; the property falls out of a gate Task 6 already built,
     triggered by the one thing this sheet's own AND gate now produces (ARM).
 
-    A DOSE INTERRUPTED MID-FLIGHT BY PRIME/PURGE simply pauses, not corrupts: ARM
-    dropping cuts GATED_STEP (_place_control_logic()) immediately, freezing the
-    down-counter mid-count (its own DOWN clock stops changing) while DOSE_ACTIVE stays
-    latched HIGH (nothing resets it -- ~BO cannot fire on a frozen counter) and QUIET
-    stays asserted throughout (a beneficial side effect: priming/purging disturbs the
-    line, so gating the air sensor off for it is exactly the right behaviour, not
-    merely a tolerated one). Once PRIME/PURGE releases and ARM returns, stepping
-    resumes from exactly where it stopped and completes normally -- the queue was never
-    touched (it only decrements on the completion event, which has not yet happened),
-    so no dose is lost or double-counted.
+    A DOSE INTERRUPTED MID-FLIGHT BY PRIME/PURGE IS ABANDONED, AND THE QUEUE WITH IT. Until Step 9p
+    the dose froze and resumed after the release, and until Step 9t the queued requests waited for
+    the re-arm. Now ARM's fall cuts GATED_STEP, resets the dose latch (DOSE_END_N, U208) and clears
+    the queue counter (QUEUE_CLR = NOT(ARM), U54 unit 6): what the head delivered before the press
+    is delivered and unwitnessed, the rest of that dose and every waiting request are gone, and
+    nothing is given at the re-arm that was not requested after it.
     """
     for ref_prefix, x, y, raw_net in (
         ("SW", X_SWP, Y_SWP, "PRIME_RAW"),
@@ -2657,6 +2677,7 @@ def _place_witness(sch, refs):
     ABOVE COULD BE TRUSTED. `Bench.dose()` drove `DOSE_ACTIVE` for exactly 200N WALL-CLOCK
     commanded steps. The board counts `GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE` with
     `ARM = RUN_PERMIT AND PARK_N AND ARM_SW` (and STALL_N since Step 9p), so a button press FREEZES the dose counter
+    (as wired then; since R-L103 the press ENDS the dose)
     and `DOSE_ACTIVE` stays HIGH until the head has actually been given its 200N steps.
     Every mid-dose button case in the suite therefore ran on a timeline the board cannot
     produce. Re-run with the window counted the way the board counts it:
@@ -5088,8 +5109,8 @@ def _place_annotations(sch):
         "on becoming true in response to it. That is the whole of round 4's critical",
         "fix (NOTE4), and it is the property a future change is most likely to break.",
         "",
-        "STEP 9p (U208; R-L103): the reset is now DOSE_END_N = DOSE_DONE_CLK AND",
-        "ARM_GATE_X, so a closed ARM gate (stall, PRIME, PURGE, park) ends a dose",
+        "STEP 9p (U208), 9t: the reset is now DOSE_END_N = DOSE_DONE_CLK AND ARM,",
+        "so any stop (stall, PRIME, PURGE, park, the supervisor) ends a dose",
         "with steps still owed. Such a dose leaves the counter NON-ZERO, so",
         "DOSE_DONE_CLK stays HIGH and, once the gate reopens, this latch DOES latch",
         "between doses. Benign: the next DOSE_START_POS sets it as at any start, that",
@@ -6110,7 +6131,24 @@ X_HOLD, Y_HOLD = GRID(368.3), Y_ROW4 + GRID(63.5)
 
 
 def _place_stall_hold(sch, refs):
-    """STEP 9p: THE STALL HOLD (design-review BL-45; ruling R-L99; the owner's answer of
+    """STEP 9t READ THIS FIRST: unit 2's second input is now ARM, not ARM_GATE_X, so
+
+        unit 2   DOSE_END_N = AND(DOSE_DONE_CLK, ARM)
+
+    and the supervisor's own stops (ARM_SW: DIP, float, battery, air, an MCU reset) end the dose in
+    flight too, instead of freezing it to finish after the re-arm ("nothing is given late", the owner,
+    2026-12-23). ARM = ARM_GATE_X AND ARM_SW, so every closure argued below still ends the dose, one
+    HC08 (10 ns typ, 25 max) later; where the text below says ARM_GATE_X closes or reopens the reset,
+    read ARM. At a re-arm the reset is released one LVC gate after ARM and a set needs three HC gates
+    after it AND a request counted since (the queue is held at 0000 until ARM: QUEUE_CLR).
+    WHAT AN ARM_SW STOP LEAVES. It has no park, so the rotor rests off the index. Stopped 96 steps or
+    more past the last crossing, DOSE_PULSE stays HIGH, the watchdog runs on STEP_CLK and latches the
+    stall within 223 steps: the gate closes and the box asks for a PRIME. Stopped earlier than that,
+    the box re-arms lit, and the NEXT dose is given whole but not witnessed (HOMED refuses it) and
+    then latches the stall. Neither is certified. So PRIME after any stop that cut a dose
+    (tests/test_stop_discard.py measures both). The rest of this docstring is Step 9p's.
+
+    STEP 9p: THE STALL HOLD (design-review BL-45; ruling R-L99; the owner's answer of
     2026-12-19, "Design the hold"; ruling R-L103, review 1's I-1). Two AND gates in one
     SN74LVC2G08:
 
@@ -6119,14 +6157,13 @@ def _place_stall_hold(sch, refs):
 
     so DOSE_END_N = DOSE_DONE_CLK AND RUN_PERMIT AND PARK_N AND STALL_N. Unit 2 read STALL_N at
     3a3347d; R-L103 moved it to ARM_GATE_X (no part added): a stall, a PRIME, a PURGE or the
-    park they start abandons the dose in flight at once. A disarm through ARM_SW (the
-    supervisor: DIP, float, battery, air) is not a term of ARM_GATE_X, so those doses still
-    freeze and resume, as before.
+    park they start abandons the dose in flight at once. STEP 9t moved it on to ARM, so a disarm
+    through ARM_SW (the supervisor: DIP, float, battery, air) abandons it too.
 
     WHY. Until this step a latched stall only kept the witness dark: ARM had no stall term, so
     every queued and every new request still started, stepped into a jam or delivered unwitnessed,
     while the status line said armed=1 (Step 9o fix round 5, C-1). With unit 1, STALL_N is a term
-    of ARM_GATE_X, so ARM falls, DOSE_START_POS and GATED_STEP are held LOW, the queue holds, the
+    of ARM_GATE_X, so ARM falls, DOSE_START_POS and GATED_STEP are held LOW, the queue empties (9t), the
     witness mux shows the disarmed CFG_PULSE line (dark), and ARM_GATE_TAP -- which already taps
     ARM_GATE_X for the supervisor (_place_taps()) -- reads the gate closed: armed=0, why=gate, with
     no new MCU pin. PRIME or PURGE clears the latch (RUN_PERMIT on its ~RD), as before.
@@ -6230,7 +6267,7 @@ def _place_stall_hold(sch, refs):
     u, cd = HOLD_U_REF, HOLD_C_REF
     units = (
         (1, ("1", "2", "7"), ("ARM_PERMIT_PARK", "STALL_N", "ARM_GATE_X")),
-        (2, ("5", "6", "3"), ("DOSE_DONE_CLK", "ARM_GATE_X", "DOSE_END_N")),
+        (2, ("5", "6", "3"), ("DOSE_DONE_CLK", "ARM", "DOSE_END_N")),
     )
     for unit, pnums, nets in units:
         y = Y_HOLD + (unit - 1) * TAP_DY
@@ -6247,9 +6284,9 @@ def _place_stall_hold(sch, refs):
     note_block(sch, [
         f"STALL HOLD (Step 9p, BL-45). {u}: ARM_GATE_X = ARM_PERMIT_PARK AND STALL_N -- a latched stall",
         "closes the ARM gate (no dose starts; ARM_GATE_TAP reads closed, armed=0 why=gate).",
-        "DOSE_END_N = DOSE_DONE_CLK AND ARM_GATE_X (R-L103) -- any closure (stall, PRIME, PURGE,",
-        "park) ends the dose in flight; its remainder is abandoned, never resumed. An ARM_SW",
-        "disarm (supervisor) does not touch ARM_GATE_X: those doses freeze and resume.",
+        "DOSE_END_N = DOSE_DONE_CLK AND ARM (Step 9t; ARM_GATE_X at R-L103) -- any stop (stall, PRIME,",
+        "PURGE, park, or the supervisor's ARM_SW) ends the dose in flight; its remainder is",
+        "abandoned, never resumed. The same net, inverted (QUEUE_CLR), empties the queue.",
     ], X_HOLD + SAT_DX, Y_HOLD)
     refs["stall_hold"] = {"u": u, "decouple_c": cd}
 
