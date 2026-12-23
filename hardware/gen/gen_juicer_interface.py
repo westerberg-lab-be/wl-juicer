@@ -112,8 +112,9 @@ from pathlib import Path
 
 from link_designators import check_generated
 from kicad_sch import (
-    Sch, find_root_uuid, find_sheet_instance_path, pin_pos, write_project_stub,
+    Sch, find_root_uuid, find_sheet_instance_path, pin_pos,
 )
+from juicer_routing import write_project
 from juicer_refs import burn_retired, find_max_refs  # noqa: E402
 from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
@@ -892,7 +893,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     sch_path = OUT / "interface.kicad_sch"
     sch_path.write_text(rendered)
-    write_project_stub(OUT.parent / "juicer.kicad_pro")  # no-op if already written
+    write_project(OUT.parent / "juicer.kicad_pro")
     print(f"wrote {sch_path} ({sch_path.stat().st_size} bytes)")
     print(f"reference counters: {sch.ref_counters}")
     print(f"CONTRACT_NETS ({len(CONTRACT_NETS)}): {sorted(CONTRACT_NETS)}")

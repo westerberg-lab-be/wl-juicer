@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Route the juicer board (Step 9q Part B). Run by hand; no generator or test runs it.
+
+    python3 hardware/gen/route_juicer.py WORKDIR        routes a copy in WORKDIR
+    then, once its checks pass: copy WORKDIR/final.kicad_pcb over hardware/juicer/juicer.kicad_pcb and run
+    gen_juicer_pcb.py --freeze-routing, and gen_juicer_pcb.py.
+
+It needs KiCad's Python (pcbnew, for the zone fills) and KiCadRoutingTools at the version wl.yaml
+pins (KRT below; read only, nothing is written there). The stages, each on the last one's output:
+
+  1. seed      the generator's unrouted board + juicer_routing.drawn_vias() and drawn_tracks()
+  2. sensitive the nets of SENSITIVE, group by group in this order, each at its own class's rules and
+               before anything else takes the room
+  3. the rest  at the board's own classes, no part moved: a via for every GND pad (stitch_gnd.py), the
+               +5V and +3V3 rails, every other net, then pass after pass on what KiCad reports open
+  4. final     GND's pours stitched to the planes and every zone filled by KiCad (stitch_gnd.py)
+
+A stage that is done is not run again, so a stopped run goes on where it was. The result differs a little
+between KiCadRoutingTools versions and machines: routing.json, not this file, is the record of the board.
+"""
+from __future__ import annotations
+
+import fnmatch
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import gen_juicer_pcb as G  # noqa: E402
+import juicer_routing as R  # noqa: E402
+
+KRT = Path.home() / "GitHub" / "KiCadRoutingTools"
+KICAD_PY = "/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3"
+# (stage, nets, extra router arguments). Order is priority.
+SENSITIVE = [
+    ("led", ["WIT_LED_K", "STAT_LED_K", "WIT_LED_A", "STAT_LED_A", "WIT_TX_ON", "STAT_TX_ON"], []),
+    ("receiver", ["REWARD_IN_RAW", "REWARD_IN_FILT", "REWARD_IN"], []),
+    ("crossing", [n for n, *_ in R.CROSSINGS if n != "+5V"], []),
+    ("motor", ["PHASE_A_*", "PHASE_B_*", "HOLD_G", "VREF*"], []),
+    ("battery", ["PACK_*", "VCELL", "PWR_GATE", "VBAT"], []),
+    ("step", ["STEP_CLK", "GATED_STEP", "STEP", "STEP_CLK_AND_ARM", "PRIME_BYPASS_STEP"], []),
+    ("encoder", ["ENCODER_*"], []),
+    ("dose", ["STALL_N", "ARM_GATE_X", "ARM_PERMIT_PARK", "DOSE_END_N", "DOSE_DONE_CLK", "ARM", "RUN_PERMIT",
+              "DOSE_ACTIVE", "DOSE_ACTIVE_BAR", "SET_BAR", "DOSE_PULSE", "WITNESS_OUT"], []),
+]
+# No track or via of the router's over the moat (what crosses it is drawn: juicer_routing.CROSSINGS and the VBAT
+# trunk), nor through the pours that carry the pack's or the motor's current. It calls a net joined when any copper
+# joins it, so it cut the motor's return pour in two and closed it again with one 0.3 mm via.
+CLOSED = [(G.rect(84.0, 11.6, 85.5, 61.5), G.COPPER), (G.rect(0.0, 60.0, 85.5, 61.5), G.COPPER),
+          (R.VBAT_TRUNK, ("B.Cu",)), (R.VCELL_STRIP, ("B.Cu",))] + [
+              ([(x + dx, y) for x, y in pts], ("F.Cu",))
+              for pts, dxs in ((R.RTN, (0.0, 37.0)), (R.SENSE, (0.0, 37.0)), (R.PACK, (0.0, 32.0))) for dx in dxs]
+# B.Cu is listed first because the router prefers horizontal tracks on the first layer it is given and vertical on
+# the second, and the SOICs' columns leave F.Cu vertical channels only. Its default preference (250) let the first
+# long nets run as diagonals that walled the rest in. The planes are not offered.
+LAYERS = ["--layers", "B.Cu", "F.Cu", "--direction-preference-cost", "2500", "--via-cost", "40",
+          "--same-net-pad-clearance", "0.1", "--escalation", "board"]
+
+
+def krt(tool: str, *args: str, log: Path, gate: bool = True) -> int:
+    """`gate` False: a stage's tracks cut GND's outer pours, which the last stage mends. The router's improvement
+    gate would otherwise put the stage's INPUT back in its output file, and still report the nets routed."""
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    if not gate:
+        env["KICAD_IMPROVEMENT_GATE"] = "0"
+    cmd = [str(KRT / ".venv/bin/python"), "-B", str(KRT / "py_router" / tool), *args]
+    with log.open("w") as f:
+        return subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, env=env, cwd=log.parent).returncode
+
+
+def side(work: Path, name: str, default: tuple[float, float] | None = None) -> Path:
+    """A board path in `work` with the rules beside it, and the project, which here also tells the router
+    to keep every via off its own net's pads (no via in pad)."""
+    shutil.copy(G.OUT.with_suffix(".kicad_dru"), work / f"{name}.kicad_dru")
+    pro = json.loads(R.project_text(default))
+    pro["kicad_routing_tools"] = {"same_net_pad_clearance": 0.1}
+    (work / f"{name}.kicad_pro").write_text(json.dumps(pro, indent=2))
+    return work / f"{name}.kicad_pcb"
+
+
+def seed(out: Path) -> None:
+    """The drawn copper LOCKED, which the router never rips; and, in this copy only, CLOSED to it."""
+    board, _P, _n = G.build("frozen", None, routed=False)
+    board.zones_text += [G.rule_area("router: closed", pts, layers, pour=True) for pts, layers in CLOSED]
+    # autoroute.py's later passes may cross a plane layer; the two planes stay whole (R-L80).
+    board.zones_text.append(G.rule_area("router: planes", G.rect(0.0, 0.0, G.W, G.H), G.COPPER[1:3], vias=True, pour=True))
+    board.zones_text[:0] = [G.segment(board, (x0, y0), (x1, y1), w, lay, net)
+                            for net, lay, w, x0, y0, x1, y1 in R.drawn_tracks()] + [
+                                G.via(board, *v) for v in R.drawn_vias()]
+    board.zones_text = [re.sub(r"^\t\((segment|via)\n", r"\t(\1\n\t\t(locked yes)\n", z) for z in board.zones_text]
+    out.write_text(G.with_descriptions(board.render(), G.read_descriptions()))
+
+
+def fill(src: Path, dst: Path) -> None:
+    code = ("import pcbnew,sys\nb=pcbnew.LoadBoard(sys.argv[1])\n"
+            "assert pcbnew.ZONE_FILLER(b).Fill(b.Zones())\npcbnew.SaveBoard(sys.argv[2],b,True)\n")
+    subprocess.run([KICAD_PY, "-c", code, str(src), str(dst)], check=True, stderr=subprocess.DEVNULL)
+
+
+RAILS = ["+5V", "+3V3"]
+PASSES = 8
+KEEP = [n for _stage, nets, _x in SENSITIVE[:6] for n in nets]      # locked for the rest: the LEDs to the step clock
+# The rest. (autoroute.py is not used: its plan pours +5V on In2, and R-L80 keeps both inner layers whole GND.)
+REST = [*LAYERS, "--max-iterations", "1000000"]
+
+
+def rest(work: Path, src: Path, name: str, nets: list[str], *extra: str) -> int:
+    out = side(work, name)
+    rc = krt("route.py", str(src), str(out), "--nets", *nets, *REST, *extra, log=work / f"{name}.log", gate=False)
+    if rc or not out.exists():
+        raise SystemExit(f"{name}: exit {rc}; see {work / f'{name}.log'}")
+    return len(G.read_copper(out.read_text())[0])
+
+
+def lock(text: str, nets: list[str]) -> str:
+    """Every track and via of `nets` (with * as the router's patterns) locked."""
+    names = {m[1]: m[2] for m in re.finditer(r'\n\t\(net (\d+) "([^"]*)"\)', text)}
+
+    def one(m):
+        n = re.search(r'\(net (?:(\d+)|"([^"]*)")\)', m[0])
+        net = names[n[1]] if n[1] else n[2]
+        if "(locked yes)" in m[0] or not any(fnmatch.fnmatchcase(net, p) for p in nets):
+            return m[0]
+        return m[0].replace("\n", "\n\t\t(locked yes)\n", 1)
+    return re.sub(r"\t\((?:segment|via)\n(?:\t\t[^\n]*\n)*?\t\)", one, text)
+
+
+def stitch(src: Path, dst: Path, *mode: str) -> None:
+    r = subprocess.run([KICAD_PY, "-B", str(HERE / "stitch_gnd.py"), *mode, str(src), str(dst)],
+                       check=True, capture_output=True, text=True)
+    print("  GND: " + r.stdout.strip().replace("\n", "\n       "), flush=True)
+
+
+def still_open(pcb: Path) -> dict[str, int]:
+    """Nets KiCad's DRC reports open on a filled board, with how many gaps."""
+    out = pcb.with_suffix(".drc.json")
+    subprocess.run(["kicad-cli", "pcb", "drc", "--severity-error", "--format", "json", "-o", str(out), str(pcb)],
+                   check=True, capture_output=True)
+    got: dict[str, int] = {}
+    for u in json.loads(out.read_text())["unconnected_items"]:
+        net = re.search(r"\[([^\]]+)\]", u["items"][0]["description"])[1]
+        got[net] = got.get(net, 0) + 1
+    return got
+
+
+def main(argv: list[str]) -> None:
+    work = Path(argv[0]).resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    cur = side(work, "0-seed")
+    if not (work / "1-led.done").exists():
+        seed(cur)
+    for i, (stage, nets, extra) in enumerate(SENSITIVE, 1):
+        if (work / f"{i}-{stage}.done").exists():          # a stopped run goes on where it was
+            cur = work / f"{i}-{stage}.kicad_pcb"
+            continue
+        out = side(work, f"{i}-{stage}", R.SENSITIVE_RULE)
+        rc = krt("route.py", str(cur), str(out), "--nets", *nets, *LAYERS, *extra,
+                 log=work / f"{i}-{stage}.log", gate=False)
+        new = len(G.read_copper(out.read_text())[0]) - len(G.read_copper(cur.read_text())[0])
+        print(f"{stage}: exit {rc}, {new:+d} tracks", flush=True)
+        if rc or new <= 0:
+            raise SystemExit(f"{stage}: the router laid nothing; see {work / f'{i}-{stage}.log'}")
+        (work / f"{i}-{stage}.done").touch()
+        cur = out
+    # The router reads the INPUT's project: from here on it is the board's own, no longer SENSITIVE_RULE's.
+    if not (work / "9-rail.done").exists():
+        locked = side(work, "9-locked")
+        locked.write_text(lock(cur.read_text(), KEEP))
+        stitch(locked, side(work, "9-gnd"), "--every-pad")
+        print(f"rail: {rest(work, work / '9-gnd.kicad_pcb', '9-rail', RAILS)}", flush=True)
+        (work / "9-rail.done").touch()
+    cur, nets = work / "9-rail.kicad_pcb", ["*", "!GND", *(f"!{n}" for n in RAILS)]
+    for turn in range(1, PASSES + 1):
+        name = f"10-rest{turn}"
+        if not (work / f"{name}.done").exists():
+            rest(work, cur, name, nets, "--max-ripup", "6")
+            stitch(work / f"{name}.kicad_pcb", side(work, f"{name}-gnd"))
+            (work / f"{name}.done").touch()
+        cur, left = work / f"{name}.kicad_pcb", still_open(work / f"{name}-gnd.kicad_pcb")
+        print(f"{name}: open {left}", flush=True)
+        nets = [n for n in left if n != "GND"]
+        if not nets:
+            break
+    shutil.copy(work / f"{name}-gnd.kicad_pcb", side(work, "final"))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

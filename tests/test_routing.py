@@ -1,0 +1,490 @@
+"""The juicer board's ROUTED copper (Step 9q Part B), checked on the committed board file.
+
+INDEPENDENCE. As tests/test_placement.py: this file reads `hardware/juicer/juicer.kicad_pcb` with that
+file's own reader and its own geometry, and restates the rules. It imports the generator only where the
+generator itself is the subject (the guard, the record).
+
+NEGATIVE CONTROLS. Every check returns its violations. test_each_routing_rule_can_fail runs each on a
+copy of the board broken in exactly that rule, where it must return at least one.
+
+What KiCad alone can say -- shorts, clearances, unconnected pads -- is left to KiCad's own DRC, run here on
+the committed board as it stands (its fills included, not refilled).
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import shutil
+import subprocess
+
+import pytest
+
+from tests.test_placement import (
+    MOTOR_CORNER, PCB, REPO_ROOT, Board, _bond_hole, _net_no, _real, _run, _scratch, inside, kid,
+    kids, moved, parse, poly_dist, seg_poly, sexpr, with_via, xy)
+
+PRO = PCB.with_suffix(".kicad_pro")
+ROUTING = PCB.with_name("routing.json")
+FILLS = PCB.with_name("routing-fill.json")
+OUTER = ("F.Cu", "B.Cu")
+
+# floorplan.md Sec.7 and the net classes (hardware/gen/juicer_routing.py), restated.
+CLOCKS = ("OSC_IN", "OSC_OUT", "XTAL_MID", "STEP_CLK", "GATED_STEP", "STEP")
+CLASS_WIDTH = {**dict.fromkeys(("PACK_A_IN", "PACK_B_IN", "PACK_A", "PACK_B", "VCELL", "VBAT"), 0.5),
+               **dict.fromkeys(("PHASE_A_1", "PHASE_A_2", "PHASE_B_1", "PHASE_B_2", "PHASE_A_RTN", "PHASE_B_RTN",
+                                "PHASE_A_SENSE", "PHASE_B_SENSE"), 1.2),
+               **dict.fromkeys(("+5V", "+3V3", "+5V_ABD", "+5V_ABD_PRE", "LDO3_IN"), 0.5),
+               **dict.fromkeys(("WIT_LED_A", "WIT_LED_K", "STAT_LED_A", "STAT_LED_K"), 0.6), "CHASSIS": 2.0}
+OSC_ROUTED_MAX = 20.0                    # mm, each oscillator net's whole track (this draft's: 18.3 is its longest)
+STEP_MAX = 100.0                         # spec Sec.7.5, CK-002
+LED_K_MAX = 10.0                         # each LED's cathode track, transmitter pin to driver drain
+MOAT_CROSSERS = ("PHASE_A_DIR", "NOT_PHASE_A_DIR", "PHASE_B_DIR", "NOT_PHASE_B_DIR", "HOLD", "+5V")
+MOAT_W, MOAT_Y0, CROSS_Y_MAX = 1.5, 10.0, 11.5     # the opening is y 2-10; a crossing lane may cut the corner to 11.5
+
+
+def seg_len(s) -> float:
+    (a, c, *_rest) = s
+    return math.hypot(c[0] - a[0], c[1] - a[1])
+
+
+def on(b: Board, net: str):
+    return [s for s in b.segments if s[4] == net]
+
+
+def fills(text: str) -> dict[str, dict[str, list]]:
+    """zone name -> layer -> filled polygons, from the board file."""
+    out: dict = {}
+    for z in kids(sexpr(text), "zone"):
+        name = kid(z, "name")
+        for f in kids(z, "filled_polygon"):
+            out.setdefault(name[1] if name else "", {}).setdefault(kid(f, "layer")[1], []).append(
+                [xy(p) for p in kids(kid(f, "pts"), "xy")])
+    return out
+
+
+def area(p) -> float:
+    return abs(sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(p, p[1:] + p[:1]))) / 2
+
+
+# =============================================================================================
+# The checks
+# =============================================================================================
+def check_kelvin(b: Board) -> list[str]:
+    """Sec.7 rule 1 (4414fc pp.7-8). U4/U5 pins 7 (VIN) and 6 (SENSE) each have their own trace to their own
+    FET's drain or source PAD: no pour over the pin, and nothing but that trace, that pin and that FET's pads
+    on the trace's copper (so no load current in it)."""
+    out = []
+    fets = [f for f in b.fps.values() if "SiRA" in f.value or "PowerPAK" in f.lib]
+    for u in ("U4", "U5"):
+        for num in ("7", "6"):
+            pin = b.pad(u, num)[0]
+            for z in b.zones:
+                if z.net == pin.net and not z.keepout and "F.Cu" in z.layers and any(inside(q, z.pts) for q in pin.poly):
+                    out.append(f"{u}.{num}: inside the {z.name} pour")
+            group, todo = [], [pin.poly]
+            segs = [s for s in on(b, pin.net) if s[3] == "F.Cu"]
+            others = [p for p in b.on_net(pin.net) if "F.Cu" in p.layers and p is not pin]
+            hit = set()
+            while todo:
+                poly = todo.pop()
+                for s in segs:
+                    if s not in group and poly_dist(poly, seg_poly(s[0], s[1], s[2])) == 0:
+                        group.append(s)
+                        # Do not walk on past the FET's pad: what lies beyond it is the node itself.
+                        reach = [p for p in others if poly_dist(p.poly, seg_poly(s[0], s[1], s[2])) == 0]
+                        hit |= {p.ref for p in reach}
+                        if not reach:
+                            todo.append(seg_poly(s[0], s[1], s[2]))
+            own = min((f for f in fets if any(p.net == pin.net for p in f.pads)),
+                      key=lambda f: math.hypot(f.x - pin.x, f.y - pin.y)).ref
+            if hit != {own}:
+                out.append(f"{u}.{num}: its trace reaches {sorted(hit)}, want {own} alone")
+            if any(math.hypot(v[0][0] - pin.x, v[0][1] - pin.y) < 2.0 for v in b.vias if v[2] == pin.net):
+                out.append(f"{u}.{num}: a via on its trace")
+    return out
+
+
+def check_chassis(b: Board) -> list[str]:
+    """Sec.7 rule 4 (BL-39): CHASSIS is one short track R13/C22 -> H5 on F.Cu, >= 1 mm wide, no via, no zone;
+    no GND fill touches H5's pad (its rule area), so R13/C22 are GND's only way to the box."""
+    out = []
+    segs = on(b, "CHASSIS")
+    if not segs:
+        out.append("CHASSIS is not routed")
+    if any(s[3] != "F.Cu" or s[2] < 1.0 for s in segs) or sum(map(seg_len, segs)) > 12.0:
+        out.append("CHASSIS: want F.Cu tracks >= 1.0 mm wide, <= 12 mm in all")
+    if any(v[2] == "CHASSIS" for v in b.vias) or any(z.net == "CHASSIS" for z in b.zones):
+        out.append("CHASSIS: a via or a pour")
+    pad = _bond_hole(b)[0].pads[0]
+    for name, by in fills(b.text).items():
+        for lay, polys in by.items():
+            d = min(poly_dist(pad.poly, p) for p in polys)
+            if d < 0.5:
+                out.append(f"{name} on {lay} is {d:.2f} mm from the bond pad")
+    return out
+
+
+def check_crystal(b: Board) -> list[str]:
+    """Sec.7 rule 9: the oscillator's three nets on F.Cu alone, no via, each <= OSC_ROUTED_MAX, with GND
+    filled on In1 under every one of their tracks (CK-004)."""
+    out = []
+    gnd = fills(b.text).get("GND plane", {}).get("In1.Cu", [])
+    for net in ("OSC_IN", "OSC_OUT", "XTAL_MID"):
+        segs = on(b, net)
+        length = sum(map(seg_len, segs))
+        if not segs or any(s[3] != "F.Cu" for s in segs) or any(v[2] == net for v in b.vias):
+            out.append(f"{net}: not on F.Cu alone")
+        if length > OSC_ROUTED_MAX:
+            out.append(f"{net}: {length:.1f} mm")
+        out += _over_gnd(net, segs, gnd)
+    return out
+
+
+def _over_gnd(net, segs, gnd) -> list[str]:
+    """Points every 0.5 mm along the tracks with no GND fill under them, but within 1 mm of a hole (a via or
+    pin clears the plane round itself: that is not a cut)."""
+    missing = []
+    for a, c, *_ in segs:
+        n = max(1, math.ceil(math.hypot(c[0] - a[0], c[1] - a[1]) / 0.5))
+        for i in range(n + 1):
+            q = (a[0] + (c[0] - a[0]) * i / n, a[1] + (c[1] - a[1]) * i / n)
+            if not any(inside(q, p) for p in gnd):
+                missing.append(q)
+    run, out = [], []
+    for q in missing:
+        run = run + [q] if run and math.hypot(q[0] - run[-1][0], q[1] - run[-1][1]) <= 0.75 else [q]
+        if math.hypot(q[0] - run[0][0], q[1] - run[0][1]) > 2.0:
+            out.append(f"{net}: no GND under it round ({q[0]:.1f}, {q[1]:.1f})")
+    return out
+
+
+def check_step_clock(b: Board) -> list[str]:
+    """Sec.7 rule 10 (CK-001 as amended, CK-002): on the outer layers, < 100 mm, over unbroken GND."""
+    out = []
+    planes = fills(b.text).get("GND plane", {})
+    for net in ("STEP_CLK", "GATED_STEP", "STEP"):
+        segs = on(b, net)
+        if not segs or any(s[3] not in OUTER for s in segs):
+            out.append(f"{net}: not on an outer layer")
+        if sum(map(seg_len, segs)) >= STEP_MAX:
+            out.append(f"{net}: {sum(map(seg_len, segs)):.0f} mm (CK-002)")
+        for lay, under in (("F.Cu", "In1.Cu"), ("B.Cu", "In2.Cu")):
+            out += _over_gnd(net, [s for s in segs if s[3] == lay], planes.get(under, []))
+    return out
+
+
+def check_planes_are_whole(b: Board) -> list[str]:
+    """R-L80: In1 and In2 are GND planes. No track of any net on them, and no zone but GND's."""
+    out = [f"{s[4]}: a track on {s[3]}" for s in b.segments if s[3] not in OUTER]
+    out += [f"{z.name}: {z.net} on {lay}" for z in b.zones if z.net not in ("", "GND") for lay in z.layers if lay not in OUTER]
+    return out
+
+
+def check_moat(b: Board) -> list[str]:
+    """Sec.7 rule 5: GND's fill crosses the motor corner's moat only at the opening, on every layer; and the
+    nets that cross do it at the opening (its lane may cut the moat's corner, to CROSS_Y_MAX)."""
+    out = []
+    x1, y1 = MOTOR_CORNER[2], MOTOR_CORNER[3]
+    legs = [[(x1 + f, y) for y in _steps(MOAT_Y0 + 0.2, y1 + MOAT_W)] for f in (0.2, MOAT_W / 2, MOAT_W - 0.2)]
+    legs += [[(x, y1 + f) for x in _steps(0.6, x1)] for f in (0.2, MOAT_W / 2, MOAT_W - 0.2)]
+    for name, by in fills(b.text).items():
+        for lay, polys in by.items():
+            if any(inside(q, p) for p in polys for leg in legs for q in leg):
+                out.append(f"{name} fills the moat on {lay}")
+    for a, c, _w, lay, net in b.segments:
+        n = max(1, math.ceil(math.hypot(c[0] - a[0], c[1] - a[1]) / 0.25))
+        for i in range(n + 1):
+            x, y = a[0] + (c[0] - a[0]) * i / n, a[1] + (c[1] - a[1]) * i / n
+            if (x1 < x < x1 + MOAT_W and CROSS_Y_MAX < y < y1 + MOAT_W) or (y1 < y < y1 + MOAT_W and x < x1 + MOAT_W):
+                out.append(f"{net} crosses the moat on {lay} at ({x:.1f}, {y:.1f})")
+                break
+    return out
+
+
+def _steps(a, c, d=0.5):
+    return [a + i * d for i in range(int((c - a) / d) + 1)]
+
+
+def check_led_loops(b: Board) -> list[str]:
+    """Sec.7 rule 4: each LED's cathode track is short, wide, and on one layer with no via; the anode's
+    zone is filled over its three pins on both outer layers."""
+    out = []
+    got = fills(b.text)
+    for u, k, a in (("U206", "WIT_LED_K", "WIT_LED_A"), ("U207", "STAT_LED_K", "STAT_LED_A")):
+        segs = on(b, k)
+        if not segs or len({s[3] for s in segs}) != 1 or any(v[2] == k for v in b.vias):
+            out.append(f"{k}: not one track on one layer")
+        if sum(map(seg_len, segs)) > LED_K_MAX or any(s[2] < 0.6 for s in segs):
+            out.append(f"{k}: longer than {LED_K_MAX} mm or under 0.6 mm wide")
+        zone = next((v for n, v in got.items() if n.startswith(f"{u} anode copper")), {})
+        for lay in OUTER:
+            if sum(map(area, zone.get(lay, []))) < 100.0:
+                out.append(f"{a}: its anode copper is not filled on {lay}")
+    return out
+
+
+def check_receiver_apart(b: Board) -> list[str]:
+    """Sec.7 rule 4: REWARD_IN_RAW runs from U204 to its filter alone, no nearer than 5 mm to an LED track."""
+    out = []
+    raw = [seg_poly(s[0], s[1], s[2]) for s in on(b, "REWARD_IN_RAW")]
+    if not raw:
+        return ["REWARD_IN_RAW is not routed"]
+    for net in ("WIT_LED_A", "WIT_LED_K", "STAT_LED_A", "STAT_LED_K"):
+        for s in on(b, net):
+            d = min(poly_dist(r, seg_poly(s[0], s[1], s[2])) for r in raw)
+            if d < 5.0:
+                out.append(f"REWARD_IN_RAW is {d:.1f} mm from {net}")
+    return out
+
+
+def check_widths(b: Board) -> list[str]:
+    """No track under PCBWay's standard 0.15; each class's own width but for the Kelvin traces and the last
+    NECK mm at a pad too narrow for it."""
+    out = [f"{s[4]}: {s[2]} mm" for s in b.segments if s[2] < 0.15]
+    for net, w in CLASS_WIDTH.items():
+        thin = [s for s in on(b, net) if s[2] < w - 1e-6]
+        run = sum(map(seg_len, thin))
+        if run > NECK.get(net, 0.0):
+            out.append(f"{net}: {run:.1f} mm under its class's {w} mm")
+    return out
+
+
+# PACK_x and VCELL: the Kelvin traces. CHASSIS: between C22 and R13. PHASE_x_SENSE: the tap to the current loop's
+# amplifier, which carries no motor current (that is the pour, check_power_pours).
+NECK: dict[str, float] = {"PACK_A": 2.3, "PACK_B": 2.3, "VCELL": 9.0, "CHASSIS": 4.0,
+                          "PHASE_A_SENSE": 8.0, "PHASE_B_SENSE": 8.0}
+
+
+def check_thermal_vias(b: Board) -> list[str]:
+    """TV-001: at least 9 GND vias under each regulator's tab."""
+    out = []
+    for u in ("U1", "U2", "U3"):
+        tab = max((p for p in b.fps[u].pads if p.net == "GND"), key=lambda p: area(p.poly))
+        n = sum(1 for (x, y), _d, net in b.vias if net == "GND" and inside((x, y), tab.poly))
+        if n < 9:
+            out.append(f"{u}: {n} vias under its tab")
+    return out
+
+
+def check_power_pours(b: Board) -> list[str]:
+    """A pour that carries the pack's or the motor's current is not cut. KiCad calls a net joined when any
+    copper joins it, so a signal track across the motor's return leaves DRC clean and the current in one 0.3 mm
+    via (found so in Step 9q). Foreign track inside a pour's outline, on its layer, is at most CUT_MAX mm."""
+    out = []
+    for net in POURS:
+        zs = [z for z in b.zones if z.net == net and z.keepout == {}]
+        if not zs:
+            out.append(f"{net}: no pour")
+        for z in zs:
+            for lay in z.layers:
+                cut: dict[str, float] = {}
+                for a, c, _w, seg_lay, other in b.segments:
+                    if seg_lay == lay and other != net:
+                        length = math.hypot(c[0] - a[0], c[1] - a[1])
+                        k = max(1, round(length / 0.1))
+                        mids = [(a[0] + (c[0] - a[0]) * (i + .5) / k, a[1] + (c[1] - a[1]) * (i + .5) / k) for i in range(k)]
+                        cut[other] = cut.get(other, 0.0) + length * sum(inside(p, z.pts) for p in mids) / k
+                out += [f"{z.name} on {lay}: {mm:.1f} mm of {other}" for other, mm in cut.items() if mm > CUT.get(other, CUT_MAX)]
+    return out
+
+
+POURS = ("PACK_A_IN", "PACK_B_IN", "PACK_A", "PACK_B", "VCELL", "VBAT", "PHASE_A_RTN", "PHASE_B_RTN",
+         "PHASE_A_SENSE", "PHASE_B_SENSE")
+CUT_MAX = 2.0           # PACK_x's sense lead leaves R1's and R2's pads over the pour's own edge: 1.9 mm
+# C25 stands in pack A's pour and its lead with it; the pour is drawn wide on its other side (0.7 A/mm at 1.36 A).
+CUT = {"PACK_A_SENSE": 4.5}
+
+
+CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_planes_are_whole, check_moat,
+          check_led_loops, check_receiver_apart, check_widths, check_thermal_vias,
+          check_power_pours]
+
+
+@pytest.mark.parametrize("check", CHECKS, ids=lambda c: c.__name__)
+def test_the_routed_board_keeps_its_rules(check):
+    assert check(_real()) == []
+
+
+# --- negative controls -----------------------------------------------------------------------
+def with_track(text, a, c, net, layer="F.Cu", w=0.2) -> str:
+    seg = (f'\t(segment\n\t\t(start {a[0]} {a[1]})\n\t\t(end {c[0]} {c[1]})\n\t\t(width {w})\n'
+           f'\t\t(layer "{layer}")\n\t\t(net {_net_no(text, net)})\n\t)\n')
+    i = text.rindex(")")
+    return text[:i] + seg + text[i:]
+
+
+def without_fill(text, name) -> str:
+    out = []
+    for chunk in re.split(r"(?=\t\(zone\n)", text):
+        if chunk.startswith("\t(zone\n") and f'(name "{name}' in chunk:
+            end = chunk.index("\n\t)\n") + 4
+            body = re.sub(r"\n\t\t\(filled_polygon\n.*?\n\t\t\)(?=\n)", "", chunk[:end], flags=re.S)
+            assert body != chunk[:end], name
+            chunk = body + chunk[end:]
+        out.append(chunk)
+    return "".join(out)
+
+
+def _wider(text, net, w) -> str:
+    no = _net_no(text, net)
+    new, n = re.subn(r"(\t\(segment\n\t\t\(start [^\n]*\n\t\t\(end [^\n]*\n\t\t\(width )[\d.]+(\)\n\t\t\(layer [^\n]*\n\t\t\(net "
+                     + no + r"\))", rf"\g<1>{w}\g<2>", text)
+    assert n, net
+    return new
+
+
+BREAKS = [
+    ("a load taken off U4's sense trace", check_kelvin, lambda t: with_track(t, (108.32, 20.0), (110.5, 17.0), "VCELL")),
+    ("a via on U5's VIN trace", check_kelvin, lambda t: with_via(t, 139.68, 19.9, "PACK_B")),
+    ("CHASSIS leaves by a via", check_chassis, lambda t: with_via(t, 170.0, 129.0, "CHASSIS")),
+    ("the crystal on B.Cu", check_crystal, lambda t: with_track(t, (118.0, 63.2), (123.5, 62.41), "OSC_IN", "B.Cu")),
+    ("no plane under the crystal", check_crystal, lambda t: without_fill(t, "GND plane")),
+    ("STEP on an inner layer", check_step_clock, lambda t: with_track(t, (100, 80), (105, 80), "STEP", "In1.Cu")),
+    ("STEP 100 mm longer", check_step_clock, lambda t: with_track(t, (60, 95), (160, 95), "STEP")),
+    ("no plane under STEP", check_step_clock, lambda t: without_fill(t, "GND plane")),
+    ("a signal on In2", check_planes_are_whole, lambda t: with_track(t, (100, 80), (105, 80), "RUN_PERMIT", "In2.Cu")),
+    ("a signal over the moat", check_moat, lambda t: with_track(t, (80, 40), (90, 40), "HOLD")),
+    ("GND over the moat", check_moat, lambda t: t.replace('(name "VBAT trunk to the motor corner")',
+     '(name "x")\n\t\t(filled_polygon\n\t\t\t(layer "B.Cu")\n\t\t\t(pts (xy 80 30) (xy 90 30) (xy 90 40) (xy 80 40))\n\t\t)')),
+    ("an LED cathode with a via", check_led_loops, lambda t: with_via(t, 100, 120, "WIT_LED_K")),
+    ("no anode fill", check_led_loops, lambda t: without_fill(t, "U207 anode copper")),
+    ("the receiver by the LED", check_receiver_apart, lambda t: with_track(
+        t, (120.0, 124.0), (141.0, 124.0), "REWARD_IN_RAW")),
+    ("a thin motor phase", check_widths, lambda t: _wider(t, "PHASE_A_1", 0.2)),
+    ("a 0.1 mm track", check_widths, lambda t: _wider(t, "HOLD", 0.1)),
+    ("a signal across the motor's return", check_power_pours, lambda t: with_track(t, (24.0, 20.0), (30.0, 20.0), "HOLD")),
+    ("a signal across VBAT's trunk", check_power_pours, lambda t: with_track(t, (30.0, 22.0), (30.0, 29.0), "HOLD", "B.Cu")),
+    ("U1's tab without its vias", check_thermal_vias, lambda t: re.sub(
+        r"\t\(via\n\t\t\(at 132\.7 [^\n]*\n(?:\t\t[^\n]*\n)*?\t\)\n", "", t)),
+]
+
+
+@pytest.mark.parametrize("what, check, broken", BREAKS, ids=[w for w, *_ in BREAKS])
+def test_each_routing_rule_can_fail(what, check, broken):
+    text = PCB.read_text()
+    bad = broken(text)
+    assert bad != text and check(parse(bad)), what
+
+
+# =============================================================================================
+# KiCad's own verdict, and the fills
+# =============================================================================================
+kicad = pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed")
+
+
+def _copy(tmp_path, text=None):
+    for f in ("juicer.kicad_pro", "juicer.kicad_dru", "fp-lib-table"):
+        shutil.copy(PCB.with_name(f), tmp_path / f)
+    dst = tmp_path / "juicer.kicad_pcb"
+    dst.write_text(text or PCB.read_text())
+    return dst
+
+
+def _drc(pcb, *args) -> dict:
+    out = pcb.with_name("drc.json")
+    subprocess.run(["kicad-cli", "pcb", "drc", "--severity-error", "--format", "json", *args, "-o", str(out), str(pcb)],
+                   check=True, capture_output=True)
+    return json.loads(out.read_text())
+
+
+@kicad
+def test_drc_finds_no_error_and_nothing_unconnected(tmp_path):
+    """On the committed board as it stands, fills and all: 0 errors, 0 unconnected. NEGATIVE CONTROL: with
+    one net's tracks removed KiCad reports it unconnected."""
+    d = _drc(_copy(tmp_path))
+    assert d["violations"] == [] and d["unconnected_items"] == []
+    text = PCB.read_text()
+    cut = re.sub(r"\t\(segment\n(?:\t\t[^\n]*\n)*?\t\t\(net " + _net_no(text, "OSC_IN") + r"\)\n(?:\t\t[^\n]*\n)*?\t\)\n", "", text)
+    assert _drc(_copy(tmp_path, cut))["unconnected_items"]
+
+
+def fill_faults(have: dict, want: dict) -> list[str]:
+    out = []
+    for name in sorted(set(have) | set(want)):
+        for lay in sorted(set(have.get(name, {})) | set(want.get(name, {}))):
+            h, w = (sum(map(area, q.get(name, {}).get(lay, []))) for q in (have, want))
+            if abs(h - w) > max(0.2, 0.002 * w):
+                out.append(f"{name} on {lay}: {h:.1f} mm^2, KiCad fills {w:.1f}")
+    return out
+
+
+@kicad
+def test_the_committed_fills_are_kicads(tmp_path):
+    """The board is committed filled, so it plots as it is. KiCad refills a copy: every zone's area agrees.
+    NEGATIVE CONTROL: a board with another track in the plane does not."""
+    have = fills(PCB.read_text())
+
+    def refilled(text):
+        pcb = _copy(tmp_path, text)
+        _drc(pcb, "--refill-zones", "--save-board")
+        return fills(pcb.read_text())
+    assert fill_faults(have, refilled(PCB.read_text())) == []
+    assert fill_faults(have, refilled(with_track(PCB.read_text(), (90, 100), (110, 100), "RUN_PERMIT", "In1.Cu", 1.0)))
+
+
+# =============================================================================================
+# The net classes and the record
+# =============================================================================================
+def class_faults(pro: dict) -> list[str]:
+    cls = {c["name"]: c for c in pro.get("net_settings", {}).get("classes", [])}
+    of = {p["pattern"]: p["netclass"] for p in pro.get("net_settings", {}).get("netclass_patterns", [])}
+    out = []
+    if not cls:
+        return ["no net classes"]
+    for net, w in CLASS_WIDTH.items():
+        if cls.get(of.get(net), {}).get("track_width") != w:
+            out.append(f"{net}: class {of.get(net)}, want one at {w} mm")
+    out += [f"{net}: not in Clock" for net in CLOCKS if of.get(net) != "Clock"]
+    nets = {n[2] for n in kids(sexpr(PCB.read_text()), "net")}
+    out += [f"{n}: a class for a net the board has not" for n in of if n not in nets]
+    for c in cls.values():       # PCBWay's standard process, no surcharge
+        if c["track_width"] < 0.15 or c["clearance"] < 0.15 or c["via_drill"] < 0.3 \
+                or (c["via_diameter"] - c["via_drill"]) / 2 < 0.15 - 1e-9:
+            out.append(f"{c['name']}: under PCBWay's standard")
+    return out
+
+
+def test_the_project_carries_the_net_classes():
+    """Six generators write juicer.kicad_pro; each must write the classes, not kicad_sch's empty stub (which
+    is the NEGATIVE CONTROL)."""
+    assert class_faults(json.loads(PRO.read_text())) == []
+    assert class_faults({"board": {}, "schematic": {}})
+    for g in ("", "_sensors", "_drive", "_interface", "_sequencer", "_power"):
+        src = (REPO_ROOT / "hardware" / "gen" / f"gen_juicer{g}.py").read_text()
+        assert "write_project(" in src and "write_project_stub" not in src, g
+
+
+def test_a_plain_run_keeps_the_routing(tmp_path):
+    """The brief: a plain generator run must not wipe the routing. It writes the same board again. A netlist
+    or placement the copper was not routed for is refused, and --force then says what it dropped."""
+    root = _scratch(tmp_path, routed=True)
+    pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
+    base = pcb.read_text()
+    assert len(_real().segments) > 500
+    assert _run(root).returncode == 0 and pcb.read_text() == base
+    frozen = root / "hardware" / "juicer" / "placement-frozen.json"
+    d = json.loads(frozen.read_text())
+    d["parts"]["C104"][0] += 1.0
+    frozen.write_text(json.dumps(d, indent=1))
+    pcb.write_text(moved(base, "C104", _real().fps["C104"].x + 1.0, _real().fps["C104"].y))
+    r = _run(root)
+    assert r.returncode != 0 and "routing.json" in r.stderr, r.stderr
+    r = _run(root, "--force")
+    assert r.returncode == 0 and "WITHOUT its routed copper" in r.stdout, (r.stdout, r.stderr)
+    assert parse(pcb.read_text()).segments == []
+
+
+def test_freeze_routing_takes_a_hand_edit_in(tmp_path):
+    """A track laid in KiCad is refused by a plain run, taken in by --freeze-routing (which leaves the board
+    alone), and written again by the next plain run."""
+    root = _scratch(tmp_path, routed=True)
+    pcb = root / "hardware" / "juicer" / "juicer.kicad_pcb"
+    edited = with_track(pcb.read_text(), (60.0, 100.0), (61.0, 100.0), "GND", w=0.33)
+    pcb.write_text(edited)
+    assert _run(root).returncode != 0
+    r = _run(root, "--freeze-routing")
+    assert r.returncode == 0, r.stderr
+    assert pcb.read_text() == edited
+    assert _run(root).returncode == 0
+    assert any(s[2] == 0.33 for s in parse(pcb.read_text()).segments)

@@ -1703,11 +1703,13 @@ def _moat_openings(b: Board, lay: str) -> list[tuple[float, float]]:
 
 def check_moat(b: Board) -> list[str]:
     """One opening per layer, at the top edge, on every layer (F.Cu too: review 1, I-5). And no
-    F.Cu pour drawn across the moat: F.Cu's pours are local to one side (floorplan Sec.3), so
-    one that spans it is a mistake even where the rule areas would cut it."""
+    F.Cu pour drawn across the moat but the GND plane (Step 9q: the board is routed and GND is poured
+    on all four layers): the rule areas cut that plane at the moat, and tests/test_routing.py holds
+    its FILL to the one opening. Any other net's F.Cu pour is local to one side (floorplan Sec.3), so
+    one that spans the moat is a mistake even where the rule areas would cut it."""
     out = []
     for z in b.zones:
-        if z.net and "F.Cu" in z.layers:
+        if z.net and z.name != "GND plane" and "F.Cu" in z.layers:
             x0, y0, x1, y1 = MOTOR_CORNER
             probe = [(x, y) for x in range(2, 186, 4) for y in range(2, 140, 4) if inside((x, y), z.pts)]
             if len({x < x1 and y < y1 for x, y in probe}) == 2:
@@ -2360,7 +2362,7 @@ def _breakers():
         return with_zone(t, rect(130, 116, 185, 140), "GND", ("In1.Cu", "In2.Cu"))
 
     def fcu_pour_over_moat(t):
-        return with_zone(t, rect(1, 1, 120, 62), "GND")
+        return with_zone(t, rect(1, 1, 120, 62), "+5V")
 
     def moat_open_on_fcu(t):
         new, n = re.subn(r'\(layers "F.Cu" ("In1.Cu" "In2.Cu" "B.Cu"\)(?:\n\t\t[^\n]*){1,2}\n\t\t\(name "motor-corner moat)',
@@ -3010,10 +3012,18 @@ def test_committed_board_is_the_generators_output():
 
 
 # --- The generator on a scratch copy of hardware/: what it refuses, and what it moves ----------
-def _scratch(tmp_path: Path) -> Path:
+def _scratch(tmp_path: Path, routed: bool = False) -> Path:
+    """A copy of hardware/ to run the generator in. The tests here are of the PLACEMENT's modes and guards, so
+    the copy is unrouted: its record of the routing is dropped and the board written again without it.
+    tests/test_routing.py asks for it `routed`."""
     for d in ("gen", "juicer", "lib"):
         shutil.copytree(REPO_ROOT / "hardware" / d, tmp_path / "hardware" / d,
                         ignore=shutil.ignore_patterns("__pycache__"))
+    if not routed:
+        for f in ("routing.json", "routing-fill.json"):
+            (tmp_path / "hardware" / "juicer" / f).unlink(missing_ok=True)
+        r = _run(tmp_path, "--force")
+        assert r.returncode == 0, r.stderr
     return tmp_path
 
 

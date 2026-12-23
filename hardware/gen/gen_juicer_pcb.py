@@ -94,6 +94,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import juicer_routing as R  # noqa: E402
 import kicad_pcb as K  # noqa: E402
 from check_juicer_netlist import _atom, _child, _children, _sexpr  # noqa: E402
 
@@ -240,7 +241,9 @@ def box_to_board(X: float, Y: float) -> tuple[float, float]:
 # Motor-drive corner (Step 1): top-left, its own return, joined to the rest of GND at one point.
 MOTOR = (0.0, 0.0, 84.0, 60.0)          # x0, y0, x1, y1
 MOAT_W = 1.5                            # plane cut between the corner and the logic ground
-BRIDGE = (0.0, 9.0)                     # the one join: the moat's vertical leg starts at y = 9
+# The one join: the moat's vertical leg starts at y = 10, so the opening is y 2-10. (R-L80's was 9 mm long,
+# y 0-9; the 138 mm board left 7 of it. Step 9q gives back 1 for what crosses there: juicer_routing.CROSSINGS.)
+BRIDGE = (0.0, 10.0)
 
 # Panel-side regions. The PANEL WALL is the bottom edge (y = H): the three ST ports and the outlet
 # union are on it. The FEEDTHROUGH WALL is the top edge: the packs' four feedthrough capacitors land
@@ -1110,21 +1113,26 @@ def foreign_work(old_text: str, frozen: dict, comps: dict, new_zone_names: set[s
                         extra += 1
         if extra:
             lost.append(f"{extra} graphic items this generator did not draw (silkscreen, outline or other)")
+    # Step 9q: the copper recorded in routing.json is this generator's to write again; any other is not.
+    rec = R.read_routing()
+    tracks, vias, _ = read_copper(old_text)
+    known_t, known_v = {_track_key(q) for q in rec["tracks"]}, {_via_key(q) for q in rec["vias"]}
     own = {_seg_key(f"(segment (start {a[0]} {a[1]}) (end {b[0]} {b[1]}) (layer \"F.Cu\"))")
            for a, b in retired_tie_tracks(frozen["parts"]).values()}
-    for tag in ("segment", "arc"):
-        n = sum(1 for blk in _blocks(old_text, tag) if tag == "arc" or _seg_key(blk) not in own)
-        if n:
-            lost.append(f"{n} track {tag}s")
-    n = sum(1 for _ in _blocks(old_text, "via"))
+    n = sum(1 for blk, q in zip(_blocks(old_text, "segment"), tracks)
+            if _track_key(q) not in known_t and _seg_key(blk) not in own)
+    if n:
+        lost.append(f"{n} track segments")
+    n = sum(1 for _ in _blocks(old_text, "arc"))
+    if n:
+        lost.append(f"{n} track arcs")
+    n = sum(1 for q in vias if _via_key(q) not in known_v)
     if n:
         lost.append(f"{n} vias")
     for blk in _blocks(old_text, "zone"):
         name = re.search(r'\(name "([^"]*)"\)', blk)
         name = name[1] if name else ""
-        if "(filled_polygon" in blk:
-            lost.append(f"the fill of zone '{name or 'unnamed'}'")
-        elif name not in new_zone_names and name not in RETIRED_ZONES:
+        if name not in new_zone_names and name not in RETIRED_ZONES:
             lost.append(f"zone '{name or 'unnamed'}'")
     moved = []
     for r, x, y, rot, side, _ in _footprints(old_text):
@@ -1184,20 +1192,82 @@ def anode_area(x: float, y: float) -> list[tuple[float, float]]:
     return rect(round(x - 6.35, 3), round(y - 3.81, 3), round(x + 6.35, 3), round(H - EDGE, 3))
 
 
-def copper_zone(board: K.Board, name: str, net: str, pts, layers, priority: int = 1) -> str:
-    """An unfilled copper zone on `net`, pads connected solid (KiCad's 'yes'). The owner fills it."""
+def copper_zone(board: K.Board, name: str, net: str, pts, layers, priority: int = 1,
+                solid: bool = True, fills: dict | None = None) -> str:
+    """A copper zone on `net`: pads connected solid (KiCad's 'yes') or by thermal spokes, and with KiCad's
+    own fill replayed from routing-fill.json (Step 9q)."""
+    filled = "".join(
+        f'\n\t\t(filled_polygon\n\t\t\t(layer "{l}")\n\t\t\t(pts\n\t\t\t\t'
+        + " ".join(f"(xy {K._fmt(x)} {K._fmt(y)})" for x, y in poly) + "\n\t\t\t)\n\t\t)"
+        for l in layers for poly in (fills or {}).get(name, {}).get(l, []))
+    pads = "connect_pads yes" if solid else "connect_pads"
     body = " ".join(f"(xy {K._fmt(x)} {K._fmt(y)})" for x, y in pts)
     lay = " ".join(f'"{n}"' for n in layers)
     return (f'\t(zone\n\t\t(net {board.net_code(net)})\n\t\t(net_name "{net}")\n\t\t(layers {lay})\n'
             f'\t\t(uuid "{K.uid()}")\n\t\t(name "{K._escape(name)}")\n\t\t(hatch edge 0.5)\n'
-            f'\t\t(priority {priority})\n\t\t(connect_pads yes\n\t\t\t(clearance 0.2)\n\t\t)\n'
+            f'\t\t(priority {priority})\n\t\t({pads}\n\t\t\t(clearance 0.2)\n\t\t)\n'
             f'\t\t(min_thickness 0.25)\n\t\t(filled_areas_thickness no)\n'
-            f'\t\t(fill\n\t\t\t(thermal_gap 0.5)\n\t\t\t(thermal_bridge_width 0.5)\n\t\t)\n'
-            f'\t\t(polygon\n\t\t\t(pts\n\t\t\t\t{body}\n\t\t\t)\n\t\t)\n\t)')
+            f'\t\t(fill yes\n\t\t\t(thermal_gap 0.3)\n\t\t\t(thermal_bridge_width 0.4)\n\t\t)\n'
+            f'\t\t(polygon\n\t\t\t(pts\n\t\t\t\t{body}\n\t\t\t)\n\t\t){filled}\n\t)')
 
 
-def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Placer, dict]:
-    """Every part from placement-frozen.json (or `frozen`). There is no other mode: the placer was
+def via(board: K.Board, net: str, x: float, y: float, size: float, drill: float) -> str:
+    return (f'\t(via\n\t\t(at {K._fmt(x)} {K._fmt(y)})\n\t\t(size {K._fmt(size)})\n'
+            f'\t\t(drill {K._fmt(drill)})\n\t\t(layers "F.Cu" "B.Cu")\n'
+            f'\t\t(net {board.net_code(net)})\n\t\t(uuid "{K.uid()}")\n\t)')
+
+
+def routing_key(comps: dict, at: dict) -> str:
+    """The netlist and every part's and hole's place: what the routed copper was laid for (Step 9q)."""
+    pads = [(r, n, net) for r, c in comps.items() for n, net in dict(c.pads).items()]
+    return R.routing_key(pads, {**{r: at[r][:3] for r in comps}, **MOUNT_HOLES, **FIDUCIALS})
+
+
+def check_routing(routing: dict, comps: dict, at: dict) -> None:
+    """routing.json is replayed only onto the netlist and placement it was routed for."""
+    if (routing["tracks"] or routing["vias"]) and routing["key"] != routing_key(comps, at):
+        raise Refused("the netlist or a part's place has changed since the board was routed, so "
+                      "hardware/juicer/routing.json does not fit it: route it again (hardware/gen/route_juicer.py), "
+                      "or --force to write the board without its routed copper")
+
+
+def read_copper(text: str) -> tuple[list, list, dict]:
+    """The tracks, vias and zone fills on a board file, as routing.json and routing-fill.json hold them.
+    KiCad 10 names a net on each item; this generator writes its code: both are read."""
+    names = {m[1]: m[2] for m in re.finditer(r'\n\t\(net (\d+) "([^"]*)"\)', text)}
+
+    def net(blk):
+        m = re.search(r'\(net (?:(\d+)|"([^"]*)")\)', blk)
+        return names[m[1]] if m[1] else m[2]
+
+    def num(blk, tag):
+        return [round(float(v), 4) for v in re.search(rf"\({tag} ([-\d. ]+)\)", blk)[1].split()]
+    tracks, vias, fills = [], [], {}
+    for blk in _blocks(text, "segment"):
+        tracks.append([net(blk), re.search(r'\(layer "([^"]+)"\)', blk)[1], num(blk, "width")[0],
+                       *num(blk, "start"), *num(blk, "end")])
+    for blk in _blocks(text, "via"):
+        vias.append([net(blk), *num(blk, "at"), num(blk, "size")[0], num(blk, "drill")[0]])
+    for blk in _blocks(text, "zone"):
+        name = re.search(r'\(name "([^"]*)"\)', blk)
+        for m in re.finditer(r'\(filled_polygon', blk):
+            sub = K._find_balanced(blk, m.start())
+            lay = re.search(r'\(layer "([^"]+)"\)', sub)[1]
+            pts = [[round(float(x), 4), round(float(y), 4)] for x, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", sub)]
+            fills.setdefault(name[1] if name else "", {}).setdefault(lay, []).append(pts)
+    return tracks, vias, fills
+
+
+def _track_key(t) -> tuple:
+    return (t[0], t[1], round(t[2], 3), *sorted([(round(t[3], 3), round(t[4], 3)), (round(t[5], 3), round(t[6], 3))]))
+
+
+def _via_key(v) -> tuple:
+    return (v[0], *(round(q, 3) for q in v[1:]))
+
+
+def build(mode: str = "frozen", frozen: dict | None = None, routed: bool = True) -> tuple[K.Board, Placer, dict]:
+    """Every part from placement-frozen.json (or `frozen`), and the routed copper from routing.json. There is no other mode: the placer was
     removed in Step 9o Part B (--refreeze is refused for good)."""
     K.seed_uuids("juicer")
     comps = read_netlist()
@@ -1206,6 +1276,8 @@ def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Pl
     frozen = read_frozen() if frozen is None else frozen
     check_frozen(comps, frozen, ENCLOSURE)
     P, notes = place_frozen(comps, frozen["parts"])
+    routing, fills = (R.read_routing(), R.read_fills()) if routed else ({"tracks": [], "vias": []}, {})
+    check_routing(routing, comps, P.at)
     missing = set(comps) - set(P.at)
     assert not missing, f"unplaced: {sorted(missing)}"
 
@@ -1258,7 +1330,13 @@ def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Pl
     for u, net in ANODE_NETS.items():
         if u in P.at:
             zones.append(copper_zone(board, f"{u} anode copper: heat (I-4)", net,
-                                     anode_area(*P.at[u][:2]), ANODE_LAYERS))
+                                     anode_area(*P.at[u][:2]), ANODE_LAYERS, fills=fills))
+    # Step 9q: the GND planes and the power copper, then the routed copper replayed from routing.json.
+    for name, net, layers, prio, solid, pts in R.zones(outline()):
+        zones.append(copper_zone(board, name, net, pts, layers, prio, solid, fills))
+    zones = [segment(board, (x0, y0), (x1, y1), w, layer, net)
+             for net, layer, w, x0, y0, x1, y1 in routing["tracks"]] + [
+             via(board, *v) for v in routing["vias"]] + zones
     board.zones_text.extend(zones)
     board.graphics_text.extend(extra)
     _documentation(board, P, notes)
@@ -1413,19 +1491,22 @@ def write_board(board: K.Board, frozen_before: dict, force: bool, discarded: tup
         lost = foreign_work(OUT.read_text(), frozen_before, read_netlist(), names, text) + list(discarded)
         if lost and not force:
             raise Refused(f"refusing to overwrite {OUT.name}: it carries work this generator did not "
-                          f"make, which a regeneration would delete -- {'; '.join(lost)}. Once routing "
-                          f"starts the board is edited in KiCad only (floorplan.md, 'Hand edits'). "
+                          f"make, which a regeneration would delete -- {'; '.join(lost)}. Take routed copper "
+                          f"in with --freeze-routing and moved parts with --freeze-from-board first "
+                          f"(floorplan.md, 'Hand edits'). "
                           f"--force overwrites it anyway")
         if lost:
             print(f"--force: overwriting {OUT.name}; LOST: {'; '.join(lost)}")
     OUT.write_text(text)
     OUT.with_suffix(".kicad_dru").write_text(DRU)
+    R.write_project(OUT.with_suffix(".kicad_pro"))
 
 
 def main(argv: list[str] | None = None) -> None:
     args = sys.argv[1:] if argv is None else argv
     force = "--force" in args
-    modes = [m for m in ("--freeze-from-board", "--apply-box", "--place-new", "--refreeze") if m in args]
+    modes = [m for m in ("--freeze-from-board", "--freeze-routing", "--apply-box", "--place-new",
+                         "--refreeze") if m in args]
     if len(modes) > 1:
         raise Refused(f"one of {modes} at a time")
     if modes == ["--refreeze"]:
@@ -1442,9 +1523,32 @@ def main(argv: list[str] | None = None) -> None:
         write_frozen({r: v for r, v in pos.items() if r in comps}, before["enclosure"], "--freeze-from-board")
         print(f"wrote {FROZEN}: {len(comps)} parts from {OUT.name} (the board was not touched)")
         return
+    if modes == ["--freeze-routing"]:
+        # The board's tracks, vias and fills into routing.json and routing-fill.json (Step 9q). The board
+        # is not rewritten. Its parts must stand where the frozen file says.
+        text = OUT.read_text()
+        lost = [w for w in foreign_work(text, before, comps, set(), None) if "hand moves" in w or "holes" in w or "arc" in w]
+        if lost:
+            raise Refused(f"--freeze-routing refused: {'; '.join(lost)}")
+        tracks, vias, fills = read_copper(text)
+        P, _ = place_frozen(comps, before["parts"])
+        R.write_routing(routing_key(comps, P.at), tracks, vias, "--freeze-routing")
+        R.write_fills(fills)
+        print(f"wrote {R.ROUTING.name} ({len(tracks)} tracks, {len(vias)} vias) and {R.FILLS.name} "
+              f"({len(fills)} zones) from {OUT.name} (the board was not touched)")
+        return
+    # --force on a changed netlist or placement writes the board without its routed copper, and says so.
+    def build_for(fr):
+        try:
+            return build("frozen", fr)
+        except Refused as e:
+            if not force or "routing.json" not in str(e):
+                raise
+            print("--force: writing the board WITHOUT its routed copper (routing.json no longer fits it)")
+            return build("frozen", fr, routed=False)
     if modes == ["--apply-box"]:
         frozen = apply_box(comps, before, ENCLOSURE)
-        board, P, notes = build("frozen", frozen)
+        board, P, notes = build_for(frozen)
         write_board(board, before, force)
         write_frozen(frozen["parts"], ENCLOSURE, "--apply-box")
         # The chassis plate is drawn from the same table (fix round 2): it follows the box too.
@@ -1453,7 +1557,7 @@ def main(argv: list[str] | None = None) -> None:
     elif modes == ["--place-new"]:
         parts, said = place_new(comps, before, ENCLOSURE)
         frozen = {"enclosure": ENCLOSURE, "parts": parts}
-        board, P, notes = build("frozen", frozen)
+        board, P, notes = build_for(frozen)
         write_board(board, before, force)
         write_frozen(parts, ENCLOSURE, "--place-new")
         import gen_juicer_plate
@@ -1461,7 +1565,7 @@ def main(argv: list[str] | None = None) -> None:
         for line in said:
             print(f"  --place-new: {line}")
     else:
-        board, P, notes = build("frozen", before)
+        board, P, notes = build_for(before)
         write_board(board, before, force)
     print(f"wrote {OUT}: {len(P.at)} parts + {len(MOUNT_HOLES)} holes + {len(FIDUCIALS)} fiducials, "
           f"{W} x {round(H - BACK, 3)} mm, 4 layers")
