@@ -443,6 +443,35 @@ def test_drc_finds_no_error_and_nothing_unconnected(tmp_path):
     assert _drc(_copy(tmp_path, cut))["unconnected_items"]
 
 
+# J8, TP1 and TP2 are named by larger texts of their own ("ABD05 J8", "TP1 TP2").
+HAND_LABEL = re.compile(r"^Reference field of ((?:F|J|SW)\d+)$")
+
+
+def warning_faults(d: dict) -> list[str]:
+    """KiCad's warnings that matter here: a track that ends nowhere, and the reference of a fuse, header or
+    switch, which people read with the board in hand, printed over a pad or another outline."""
+    out = [f"dangling: {v['items'][0]['description']} at {v['items'][0]['pos']}" for v in d["violations"]
+           if v["type"] in ("track_dangling", "via_dangling")]
+    for v in d["violations"]:
+        if v["type"] in ("silk_overlap", "silk_over_copper"):
+            out += [f"{m[1]}'s label: {v['type']}" for i in v["items"]
+                    if (m := HAND_LABEL.match(i["description"])) and m[1] != "J8"]
+    return out
+
+
+@kicad
+def test_no_track_dangles_and_the_labels_people_use_are_clear(tmp_path):
+    """NEGATIVE CONTROLS: a loose track; F2's label on C23, where the usual rule puts it."""
+    def warned(text=None):
+        return warning_faults(_drc(_copy(tmp_path, text) if text else _copy(tmp_path), "--severity-warning"))
+    assert warned() == []
+    text = PCB.read_text()
+    assert any("dangling" in w for w in warned(with_track(text, (30.0, 56.0), (40.0, 56.0), "HOLD")))
+    i = text.index('(property "Reference" "F2"')
+    bad = text[:i] + re.sub(r"\(at [^)]*\)", "(at 4.96 6.52 0)", text[i:], count=1)
+    assert any("F2" in w for w in warned(bad))
+
+
 def fill_faults(have: dict, want: dict) -> list[str]:
     out = []
     for name in sorted(set(have) | set(want)):

@@ -1293,6 +1293,7 @@ def build(mode: str = "frozen", frozen: dict | None = None, routed: bool = True)
             ref_at = ((b[0] + b[2]) / 2, b[3] + 1.2)
         elif ref in PANEL_ROW:      # a port: its reference behind its body, clear of the edge
             ref_at = ((b[0] + b[2]) / 2, b[1] - 0.9)
+        ref_at = LABEL_AT.get(ref, ref_at)
         board.place(lib, mod, ref, c.value, x, y, rot, pad_nets=dict(c.pads),
                     sch_path=c.path, sheetname=c.sheet, sheetfile=c.sheetfile,
                     ref_at=ref_at, dnp=c.dnp, sym_fields=c.fields)
@@ -1343,6 +1344,10 @@ def build(mode: str = "frozen", frozen: dict | None = None, routed: bool = True)
     return board, P, notes
 
 
+# The references a person reads with the board in hand (fuses, gate selects, the DIP switch), where the usual
+# place just above the part falls on a neighbour's pad or outline. The others follow the usual rule.
+LABEL_AT = {"F2": (97.5, 10.5), "F3": (129.5, 10.5), "J201": (139.0, 110.5), "J202": (154.75, 92.0),
+            "SW2": (96.5, 93.75)}
 BOARD_NAME, BOARD_NAME_AT = "wl-xreward rev A 2026-12", (30.0, 58.5)
 
 
