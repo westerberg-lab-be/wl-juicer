@@ -215,8 +215,15 @@ def resume(work: Path, clear: list[tuple[float, ...]]) -> Path:
         n = max(1, round(max(abs(x1 - x0), abs(y1 - y0)) / 0.1))
         return any(a <= x0 + (x1 - x0) * i / n <= c and b <= y0 + (y1 - y0) * i / n <= d
                    for a, b, c, d in clear for i in range(n + 1))
-    tracks = [q for q in old["tracks"] if q[0] in nets and G._track_key(q) not in drawn_t and not hit(*q[3:7])]
-    vias = [q for q in old["vias"] if q[0] in nets and G._via_key(q) not in drawn_v and not hit(q[1], q[2], q[1], q[2])]
+
+    def goes(net, narrow, *at):
+        """A net of KEEP is not routed again, so a rectangle takes only its tracks under its class's width."""
+        return hit(*at) and (narrow or not any(fnmatch.fnmatchcase(net, p) for p in KEEP))
+    rule = {n: R.NET_CLASSES[R.class_of(n)] for n in nets}
+    tracks = [q for q in old["tracks"] if q[0] in nets and G._track_key(q) not in drawn_t
+              and not goes(q[0], q[2] < rule[q[0]][0], *q[3:7])]
+    vias = [q for q in old["vias"] if q[0] in nets and G._via_key(q) not in drawn_v
+            and not goes(q[0], q[3] < rule[q[0]][2][0], q[1], q[2], q[1], q[2])]
     out = side(work, "9-rail")
     seed(out, tracks, vias)
     for _turn in range(10):
