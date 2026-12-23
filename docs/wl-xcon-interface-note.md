@@ -230,7 +230,7 @@ JUICER seq=1042 armed=0 why=battery vbat=6.68 packs=6.71,0.21 revs=12873,unsaved
   not further overflows. `ovf` can undercount a burst (a blocked reward edge within about 5 ms of
   a counted one merges into it); it never overcounts. **When it rises, a commanded dose was dropped and
   will not be given:** stop sending until staff acknowledge it, and mark one dose for each count as
-  **uncertain**. On the chair rig the dropped request may have been a manual press at the sync box, so
+  **uncertain**. On the chair rig the dropped request may have been a manual command at the sync box, so
   book your own dose as not given only if the sync box's record shows no other source. It restarts at 0
   with the MCU, so compare it only with lines since the last `seq` restart; a restart does not clear the
   stop.

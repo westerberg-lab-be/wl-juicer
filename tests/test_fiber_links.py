@@ -1142,7 +1142,7 @@ def test_the_welfare_reviews_step_9r_rules_and_pending_list():
          "**\"Armed\" does not end every pause.**", "**rewards stay paused until staff have checked and say so;**",
          "A dropped request is counted as uncertain", "**before** the next `PRIME`.",
          "(a cautious figure, not measured)", "The counter alone is not proof",
-         "**only the rewards that cannot have started before the juicer stopped.**")
+         "**only the rewards that cannot have started before the juicer stopped, and only if")
     unsure = _between(WELFARE, "**On the chair rig,** the \"not armed\" message", "So an uncertain reward can")
     _has(unsure, "is uncertain.**", "recorded as not given only if it cannot have started")
     raw = _flat(WELFARE)
@@ -1155,3 +1155,30 @@ def test_the_welfare_reviews_step_9r_rules_and_pending_list():
          "13. **A dropped request counts as uncertain,**", "14. **There are now two new ways",
          "15. **Both peer teams have changed their pull-up resistors**", "Up to about 8 one-turn rewards")
     _has(raw, "The PI has not re-confirmed those changes: that is pending.**")
+
+
+def test_the_safety_phrases_of_review_2():
+    """NOT COMPLETE, by ruling (Step 9r fix round 2): it pins the safety rules review 2 listed (N4) and
+    that round's own (N1 to N3), by key phrase. Most other sentences of these documents are held by no
+    test, so a green run does not show that an edit to them is right."""
+    draft, welfare = _flat(DRAFT), _flat(WELFARE)
+    _has(welfare, "stays uncertain, and so counts as given for the upper limit",
+         "the rest are dropped and never given later", "The reset does not wipe the count.")
+    _has(draft, "drops the rest, and they are never sent later",
+         "cannot send rewards | the sync box reports that it can |",
+         "differs from the calibration (below) | a valid line whose `cfg` matches |",
+         "written off as **uncertain**", "staff confirm that they switched the box off and on",
+         "A dose sent later cannot have started")
+    _has(_flat(REPO_ROOT / "docs" / "wl-xcon-interface-note.md"), "a restart does not clear the stop")
+    # N1: the unit is the manual command, in Sec.9 rule 4, Sec.12 for wl-sync, Sec.12 for wl-xcon
+    _has(_between(DRAFT, "**On the chair rig nothing writes a request off,**", "5. A dark interval of"),
+         "Each manual command (one press will be up to 8)", "bound for **each command**, not each press")
+    _has(_between(DRAFT, "7. **Layer B of §6**", "8. **New, Step 9p"),
+         "Report each manual command (one press will be up to 8)", "wl-xcon's own commands as well as")
+    _has(_between(DRAFT, "7. **Rewritten, Step 9r**", "8. **New, Step 9r:**"),
+         "each manual command (one press will be up to 8)")
+    # N2: manual doses and the animal's intake; N3: both conditions of "not given", and the counts
+    _has(draft, "missing from wl-xcon's total, and staff must add them.**")
+    assert welfare.count("missing from the animal's total and staff must add them.**") == 2
+    assert welfare.count("the juicer has not been armed again since") == 3
+    assert welfare.count("count of rewards seen that does not match the count sent") == 2

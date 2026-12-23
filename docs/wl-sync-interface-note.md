@@ -313,6 +313,10 @@ bench bring-up.
 >   longest under 3 s, with lit runs of 35 ms or less ignored. These are agreed requirements, not designed
 >   values.
 >
+> **Overlap and reporting, as you plan them; not built:** never more than N doses from one press; the task PC's
+> command never delayed or blocked; the button's pulse cut from ~199 ms to a few ms; a merge shows as one dose
+> short; and each manual command (one press will be up to 8) reported to wl-xcon as its own event.
+>
 > **Once it is built, one press is no longer one dose.** Until then one press is one ~199 ms pulse, one dose.
 > The 5 ms gap below is met with room to spare, since the witness is dark and then lit between commands.
 > `RWD_DLVR`'s Intan optocoupler is gone, so the paragraph on recording below holds for NI alone. The

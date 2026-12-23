@@ -657,7 +657,7 @@ at 675 Hz.
   - **after a re-arm, allow one bound for each dose that may still be held** (§9's uncertain doses),
     before sending the next;
   - **a rise in `ovf` means a request was dropped:** stop, and mark one dose for each count as
-    **uncertain**, not as "not given". The dropped request may have been a manual press or a power
+    **uncertain**, not as "not given". The dropped request may have been a manual command or a power
     dip's edge, not wl-xcon's. Book wl-xcon's dose as not given only if the sync box's record shows that
     nothing else was sent. `ovf` can undercount, and it restarts at 0 with the MCU, so a fall is a
     reset, not a repair.
@@ -718,9 +718,10 @@ at 675 Hz.
        350 ms does not fire on a healthy box, and each command has its own 350 ms. A dose reported this
        way is **uncertain** (§9): the report cannot say which of the two causes it was.
      - **the third report's second form: commands against doses.** A command lost behind an earlier
-       dose's dark does not show as above, so the sync box also compares the commands on its reward line
-       (manual presses included) with the doses witnessed (§3.1). It does this by §9 rule 4 (Step 9r
-       fix round 1):
+       dose's dark does not show as above, so the sync box also compares wl-xcon's own commands plus
+       each manual command (one press will be up to 8) with the doses witnessed (§3.1). Counting the edges on
+       the reward line alone would miss a merge: a wl-xcon command that overlaps the button's pulse leaves
+       one edge and one dose, and must show as one dose short. It compares by §9 rule 4 (Step 9r fix round 1):
        - **Compare only at a resync:** lit for more than 350 ms since the later of the last dark and the
          last command. At any other time doses may be running or held, and a difference means nothing.
        - **A difference that a dark explains** (a jam, `PRIME`, `PURGE`, a disarm, a power cycle) is
@@ -787,6 +788,14 @@ at 675 Hz.
       under 3 s**, and a lit run of 35 ms or less neither ends nor restarts that dark. Over 1400 ms, no good
       dose is cut off (`T_fault` at four revolutions). Under 3 s, a disarm and re-arm always ends the
       sequence, since every re-arm plays a whole frame first: 3460 ms or more, broken only by 20 ms pulses.
+    - **With wl-xcon's commands** (wl-sync's plan, relayed 2026-12-23; not built): a press never gives more
+      than N doses, and wl-xcon's command is never delayed or blocked. wl-sync aims to cut the button's
+      pulse from ~199 ms to a few ms, so that few commands overlap it. One that does merges, and shows as
+      one dose short.
+    - **Manual doses and the animal's intake** (Step 9r fix round 2). wl-sync plans to report each manual
+      command to wl-xcon as its own event; that software is not written. **Until it is, manual doses are
+      missing from wl-xcon's total, and staff must add them.** Once reported and witnessed, they count
+      toward the upper limit like any other dose.
     - **These are agreed requirements, not designed values.** The timers' real corners follow when wl-sync
       has designed them.
     - **What it will not stop:**
@@ -958,8 +967,9 @@ firmware, and it is on the fiber the kiosk already reads. B adds why the box is 
    wl-xcon's review, 3). `armed=0` says that the box stopped. It does not say whether a dose was in
    flight, which one, or how many are held. So, until the sync box reports the witnessed count, **every
    dose sent and not yet due to have finished when the box disarmed is uncertain.** A dose is due
-   0.052 + 0.300 N s after it could start (§6). A manual press or any other command ahead of it in the queue
-   makes it later: allow one bound for each that the sync box reports.
+   0.052 + 0.300 N s after it could start (§6). Each manual command (one press will be up to 8) and
+   any other command ahead of it in the queue makes it later: allow one bound for **each command**, not each
+   press, that the sync box reports.
    - **Take the earliest moment the box can have disarmed: the arrival of the last valid `armed=1` line,
      less 149.5 ms and the relay's delay** (Step 9r fix round 1). A line shows the state from before it was
      sent, so its arrival alone is too late. This holds after a silence, a lost line and an MCU reset alike.
@@ -1210,8 +1220,10 @@ draft** (the banner): its findings of 2026-12-23 are applied here, and its re-ch
      command with no dark in between.
    - **Report a difference between commands and doses witnessed, but compare only at a resync** (lit for more
      than 350 ms since the later of the last dark and the last command). Write off as uncertain what a dark
-     explains, and restart the comparison; report only what none explains (§6; §9 rule 4). Count manual
-     presses and tell wl-xcon of them.
+     explains, and restart the comparison; report only what none explains (§6; §9 rule 4). Compare
+     wl-xcon's own commands as well as the reward line's edges, so that a merge shows. **Report each manual
+     command (one press will be up to 8) to wl-xcon as its own event.** You plan both (relayed 2026-12-23;
+     not written).
    - **Give each report a cause wl-xcon can tell apart,** because each ends differently (§6's table). A
      commanded dose without a dark stays reported until staff acknowledge it.
    - **Agree with wl-xcon how often you report and how long a gap is a loss.** wl-xcon pauses when your
@@ -1331,7 +1343,8 @@ draft** (the banner): its findings of 2026-12-23 are applied here, and its re-ch
 7. **Rewritten, Step 9r** (your finding 3): `armed=0` shows you that rewards stopped, not which dose was
    affected. Until the sync box reports the witnessed count, take as uncertain every dose sent and not
    yet due to have finished when the box disarmed, at the earliest it can have (§9). Agree the witnessed
-   count's form with wl-sync, manual presses included.
+   count's form with wl-sync, with each manual command (one press will be up to 8) as its own event. Those
+   doses belong in the animal's total (§6).
 8. **New, Step 9r:** doses held when a session ends: warn, and check the power cycle three ways (§6).
 9. **New, Step 9r:** check `cfg=<N>rev` against the session's calibration before the first reward and on
    every line (§6).
