@@ -453,9 +453,10 @@ def test_ready_can_show_during_a_stalled_start():
 
 
 def test_the_resync_rule_clears_the_stalled_start():
-    """Queue empty = lit > 350 ms: 29.3 ms over the longest lit run with a dose owed (the re-arm
-    with doses held, 319.7 ms) after a reader's 1 ms."""
-    assert F.resync_margin() == pytest.approx(29.3e-3, abs=0.1e-3)
+    """Queue empty = lit > 350 ms: 154.2 ms over the longest lit run with a dose owed (a stalled
+    start, 194.8 ms) after a reader's 1 ms. It was 29.3 ms while a re-arm could hold doses (319.7
+    ms, until Step 9t); 350 ms stays, since the peers agreed it."""
+    assert F.resync_margin() == pytest.approx(154.2e-3, abs=0.1e-3)
     assert F.RESYNC_LIT - F.longest_lit_gap_stalled() - F.READER_RESOLUTION > 4e-3
 
 
@@ -477,10 +478,10 @@ def test_a_request_into_an_idle_box_goes_dark_inside_the_bound():
 
 def test_200_ms_still_holds_counted_from_the_later_event():
     """The longest lit interval with a dose owed, counted from the later of the last dark and the
-    last request, is the re-arm with doses held (319.7 ms) since fix round 5; the queued-dose stall
-    (194.8 ms) was the largest at fix round 3."""
-    assert F.longest_lit_with_a_dose_owed() == pytest.approx(F.longest_lit_after_rearm_held())
-    assert F.longest_lit_gap_stalled() < F.longest_lit_with_a_dose_owed()
+    last request, is the queued-dose stall (194.8 ms): at fix round 3, and again since Step 9t. In
+    between it was the re-arm with doses held (319.7 ms), which 200 ms did not clear."""
+    assert F.longest_lit_with_a_dose_owed() == pytest.approx(F.longest_lit_gap_stalled())
+    assert F.longest_lit_with_a_dose_owed() < 200e-3 < F.longest_lit_after_rearm_held()
     assert F.RESYNC_LIT - F.longest_lit_with_a_dose_owed() - F.READER_RESOLUTION > 29e-3
 
 
@@ -521,7 +522,19 @@ def test_a_last_dark_timer_writes_off_a_healthy_request_at_348_ms():
     assert not F.resync_fires_while_owed(348e-3, stalled=False, timer="later")
 
 
+# ------------------------------------------ "ready" never shows before ARM (Step 9t)
+
+def test_ready_shows_only_after_arm():
+    """A request before ARM is discarded since Step 9t, so the 60 ms rule must not pass inside the
+    frame's lit terminator. The control is the 100 ms terminator it had: ready 40 ms early."""
+    assert F.arm_after_lit() == pytest.approx(52.0e-3, abs=0.1e-3)
+    assert F.ready_after_arm_margin() == pytest.approx(7.0e-3, abs=0.1e-3)
+    assert F.READY_LIT < F.CFG_TERMINATOR_BEFORE_9T
+
+
 # ---------------------- the re-arm with doses held (fix round 5; the peer-fix review, I-9)
+# HISTORY since Step 9t: a stop empties the queue, so no box holds doses at a re-arm. These keep the
+# bound RESYNC_LIT was sized on, and the reader's behaviour against it.
 
 def test_the_rearm_with_doses_held_is_lit_243_7_to_319_7_ms():
     """The lit run starts at the frame's terminator, not at ARM: 100 ms (176 ms stretched by a
@@ -853,7 +866,7 @@ ARMED_INTO_A_QUEUE = [(0, 1.0 + ONSET * 1e3), (1, DOSE * 1e3), (0, 1000.0)]
 
 def test_the_arm_has_no_edge_on_the_witness():
     """The terminator is lit, and the arm continues it: no transition at the arm (terminator start
-    + 100 ms) when it arms idle, and all three are identical until the terminator ends."""
+    + 50 ms) when it arms idle, and all three are identical until the terminator ends."""
     recs = [_record(a) for a in (ARMED_IDLE, NOT_ARMED, ARMED_INTO_A_QUEUE)]
     term = recs[0][1]
     assert all(r[1] == term for r in recs)

@@ -308,7 +308,10 @@ def test_armed_reads_the_gate_not_just_arm_sw():
     board = BoardModel(None)
     board.prime_or_purge(prime_ms, prime_ms + 1000)
     board.run(prime_ms + 1500)
-    assert parsed(board)[[t for t, _ in parsed(board)].index(ARMED_MS)][1].armed is True
+    # Since Step 9t's shorter terminator a heartbeat falls 10 ms before the arm, so the arm's own
+    # line waits out the 50 ms spacing.
+    armed_line_time, armed_line = first_line_at_or_after(board, ARMED_MS)
+    assert armed_line.armed is True and armed_line_time - ARMED_MS <= 50
     first_line_time, r = first_line_at_or_after(board, prime_ms)   # PRIME pressed while armed
     assert r.armed is False and r.why == REASON_GATE and first_line_time - prime_ms <= 50
 
@@ -331,7 +334,8 @@ def test_announcing_is_a_reason_while_a_frame_plays():
     for _, line_during_frame in during[1:]:
         assert line_during_frame.why == REASON_ANNOUNCING and not line_during_frame.armed
     t, armed_line = first_line_at_or_after(board, ARMED_MS)
-    assert t == ARMED_MS and armed_line.armed is True and armed_line.why == 0
+    # the last heartbeat came 10 ms before the arm (Step 9t), so this line waits out the spacing
+    assert t == heartbeats[-1] + 50 and armed_line.armed is True and armed_line.why == 0
 
 
 # -------------------------------- the every-tick invariant, over every registered scenario

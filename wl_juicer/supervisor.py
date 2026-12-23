@@ -39,8 +39,13 @@ CONFIG_FIELD_GAP_MS = 100.0
 # observed LOW longer than the config-pulse ceiling (35 ms)"). In the primary case arming
 # makes it (the mux switches to DOSE_PULSE, which idles LOW); for a change announced while
 # still disarmed the supervisor holds it deliberately ("emits the same LOW deliberately").
-# Comfortably above witness.CONFIG_PULSE_MAX_MS.
-CONFIG_TERMINATOR_MS = 100.0
+# STEP 9t: 50 ms (100 until then). The line is lit for the terminator and ARM rises only at its
+# end, and a request made before ARM is now discarded (it used to be queued). A far end calls the
+# box "ready" once the line has been lit for 60 ms (fiber draft Sec.9), so 100 ms let it send 40 ms
+# too early. The window: above witness.CONFIG_PULSE_MAX_MS (35 ms) and the 46 ms minimum LOW between
+# doses even on the fastest HSI16 (50 x 0.98 = 49.0 ms), and, on the slowest and a 1 ms tick late
+# (52.0 ms), under the 60 ms. Nothing else is timed from it; the first-dose LOW only lengthens it.
+CONFIG_TERMINATOR_MS = 50.0
 # The HIGH before the first preamble pulse must exceed T_fault so the disarmed span
 # decodes as a fault (spec 2.2: "HIGH for > T_fault: fault, inhibited ... powered off").
 # Shorter, and the decoder reads the lead-in as a completed Dose.
@@ -79,7 +84,8 @@ POLICY_GENERATION_MAX = 7
 # same number, and firmware/core/policy_generations.json records each generation's policy
 # fingerprint (tests/policy_vectors.policy_fingerprint), so a change to the arming policy fails
 # tests/test_c_core_tick.py until this is bumped and the new fingerprint recorded.
-POLICY_GENERATION = 1
+# 2: Step 9t, CONFIG_TERMINATOR_MS 100 -> 50 (ARM rises 50 ms after the line goes lit).
+POLICY_GENERATION = 2
 # VBAT -> VBAT_ADC (PA0, gen_juicer_sensors.py _MCU_PIN_MAP): 10k on the power sheet (VBAT -> VBAT_SENSE,
 # gen_juicer_power.py _place_vbat_sense_and_chassis_ref()), then 20k (VBAT_SENSE -> VBAT_ADC) over 10k (VBAT_ADC -> GND) here
 # (gen_juicer_sensors.py _place_float_bypass_vbat()). 10 / (10 + 20 + 10) = 1/4 (the derivation

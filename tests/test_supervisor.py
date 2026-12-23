@@ -327,11 +327,11 @@ def test_the_tail_is_at_least_the_largest_legal_t_fault():
         assert frame[-2] == (1, CONFIG_FRAME_TAIL_MS) and frame[-1][0] == 0
 
 
-def test_the_longest_frame_lasts_3980_ms():
-    assert sum(d for _, d in config_frame(cfg(4, True, True), 7)) == 3980.0
+def test_the_longest_frame_lasts_3930_ms():
+    assert sum(d for _, d in config_frame(cfg(4, True, True), 7)) == 3930.0
     assert max(sum(d for _, d in config_frame(cfg(rev, air, flt), gen))
                for rev, air, flt, gen in product((1, 2, 3, 4), (False, True), (False, True),
-                                                 range(8))) == 3980.0
+                                                 range(8))) == 3930.0
 
 
 # The decoder configurations the scenario checks use (DEC, DEC_MAX, OWN_1KHZ, defined below),

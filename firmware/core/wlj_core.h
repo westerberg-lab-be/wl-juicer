@@ -31,7 +31,7 @@
 #define WLJ_CONFIG_PULSE_MS 20u
 #define WLJ_CONFIG_INTRA_FIELD_GAP_MS 20u
 #define WLJ_CONFIG_FIELD_GAP_MS 100u
-#define WLJ_CONFIG_TERMINATOR_MS 100u
+#define WLJ_CONFIG_TERMINATOR_MS 50u /* Step 9t: ARM before a far end can read "ready" (60 ms) */
 #define WLJ_REVOLUTION_PERIOD_CEILING_MS 300u
 #define WLJ_CONFIG_LEAD_MARGIN_MS 50u
 #define WLJ_PREAMBLE_PULSES 3u
@@ -46,7 +46,7 @@
  * Not the generation a build announces: that is wlj_build_t.policy_generation, which Task 13's
  * `make target WLJ_BUILD_GENERATION=...` sets (0 for an untagged build). Named apart so that a
  * -D of the one can never redefine, or silently become, the other (Task 12 review 1, M-4). */
-#define WLJ_POLICY_GENERATION_RELEASE 1u
+#define WLJ_POLICY_GENERATION_RELEASE 2u
 #define WLJ_VBAT_ADC_DIVIDER 4u
 #define WLJ_VBAT_OFF_MV 6700u /* ruling F-R17 */
 #define WLJ_VBAT_ON_MV 6900u  /* ruling F-R17 */

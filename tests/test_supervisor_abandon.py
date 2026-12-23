@@ -631,7 +631,8 @@ def test_review_1s_stalled_last_pulse_forges_nothing(scale_name, stall_ms):
     smallest stall that forged 200 uL under DEC_MAX at that clock, ticked every ms.
     CHANGED BY FIX ROUND 1b (ruling F-R11a). Before: the pulse played 20 + stall ms and the
     tail its full 1450 ms after it (F-R10). Now the late tick abandons: the pulse's LOW runs
-    on to 100 ms in all, then a fresh lead and the replay, which is announced."""
+    on to the terminator's length in all (100 ms; 50 since Step 9t, or the stalled pulse's own
+    length if that is longer), then a fresh lead and the replay, which is announced."""
     for truth in [(rev, air, flt, gen) for rev in (1, 4) for air in (False, True)
                   for flt in (False, True) for gen in (0, 7)]:
         frame = frame_of(truth)
@@ -640,7 +641,7 @@ def test_review_1s_stalled_last_pulse_forges_nothing(scale_name, stall_ms):
         events = [(last, 20 + stall_ms)]
         wire, _ = ticked_wire(frame, events, [stall_ms + 1])
         assert wire == merged(model_wire(frame, events)[0])
-        assert wire[-len(frame) - 1:-len(frame) + 1] == [(0, TERM), (1, LEAD)]
+        assert wire[-len(frame) - 1:-len(frame) + 1] == [(0, max(TERM, 20 + stall_ms)), (1, LEAD)]
         for dose, wrong, replay in judge(truth, frame, events, scale_name):
             assert (dose, wrong, replay) == (False, False, True), (truth, scale_name)
 
@@ -1134,7 +1135,7 @@ def test_a_kick_after_the_persist_breaks_rule_1():
 # code in wl_juicer (wl-xcon implements the rule, plan Task 17's note), so these pin the wire
 # fact the rule relies on: the window always holds exactly one announcement, the arming
 # attempt's own, and it is the configuration the status line reports at the arm.
-ATTRIBUTION_WINDOW_MS = max(frame_ms_of(s) for s in ALL_SHAPES)   # 3980 ms: (4, T, T, 7)
+ATTRIBUTION_WINDOW_MS = max(frame_ms_of(s) for s in ALL_SHAPES)   # 3930 ms: (4, T, T, 7)
 CLOCK_ALIGNMENT_TOLERANCE_MS = 250       # wl-xcon's clock against the witness record's
 # The box's lag from an ARM edge to the end of the status line that shows it (Task 15 review 1,
 # M-2; ruling F-R28: the box, not only the wire). A line is due at once on a change, but never
@@ -1190,7 +1191,7 @@ def cfg_text(a):
 def check_attribution(board, decoders=GRID_DECODERS):
     """Every status-line ARM edge, under every decoder and with the edge moved by the clock
     alignment tolerance either way, is attributed to the same announcement: the arming
-    attempt's own, 2010-2530 ms before the hardware arm, carrying the cfg and gen the arm's
+    attempt's own, 1960-2480 ms (2010-2530 until Step 9t) before the hardware arm, carrying the cfg and gen the arm's
     line reports, and the only announcement in the window widened by the tolerance."""
     edges = status_arm_edges(board)
     rises = [t for t, level in board.arm_writes if level == 1]
@@ -1204,7 +1205,7 @@ def check_attribution(board, decoders=GRID_DECODERS):
                                                        CLOCK_ALIGNMENT_TOLERANCE_MS)}
             assert len(got) == 1 and None not in got, (edge, got)
             a, = got
-            assert 2010 <= arm - a.t_ms <= 2530, (edge, a)
+            assert 1960 <= arm - a.t_ms <= 2480, (edge, a)
             assert (cfg_text(a), a.policy_generation) == (rep.cfg, rep.gen), (edge, a, rep)
             near = [x for x in anns if edge - ATTRIBUTION_WINDOW_MS - CLOCK_ALIGNMENT_TOLERANCE_MS
                     <= x.t_ms <= edge + CLOCK_ALIGNMENT_TOLERANCE_MS]
@@ -1219,17 +1220,18 @@ def test_f_r16b_the_window_holds_the_arming_announcement_and_no_older_one():
     tolerance, is outside it."""
     fm = [frame_ms_of(s) for s in ALL_SHAPES]
     slow, fast = max(CLOCK_SCALES.values()), min(CLOCK_SCALES.values())
-    assert (min(fm), max(fm), ATTRIBUTION_WINDOW_MS) == (3460, 3980, 3980)
-    assert (min(fm) - LEAD, max(fm) - LEAD) == (2010, 2530)
+    assert (min(fm), max(fm), ATTRIBUTION_WINDOW_MS) == (3410, 3930, 3930)
+    assert (min(fm) - LEAD, max(fm) - LEAD) == (1960, 2480)
     newest_true = (max(fm) - LEAD) * slow + STATUS_EDGE_LAG_MAX_MS + CLOCK_ALIGNMENT_TOLERANCE_MS
     oldest_other = (min(fm) + min(fm) - LEAD) * fast - CLOCK_ALIGNMENT_TOLERANCE_MS
     # 2922: Step 9e's `packs=` took REPORT_MAX_LEN 192 -> 208, +1.4 ms on the wire (was 2921);
     # 2926: Task 15's `,unsaved` raised the cap to 256, +4.2 ms more; 3004: Task 15 review 1,
     # M-2 (ruling F-R28), the lag modelled on the box (the chunked formatting, the line before,
     # a persist stall: 149.4 ms, was 72.2 on the wire alone); 149.5 ms with the guard pad's fifth
-    # program (re-review 1, N-1), still 3004. 976 ms inside the window.
+    # program (re-review 1, N-1), still 3004.
+    # 2952 and 5012 with Step 9t's 50 ms terminator: 978 ms inside the window, 1082 outside.
     assert round(STATUS_EDGE_LAG_MAX_MS, 1) == 149.5 and REPORT_CHUNK < 115.2 / 10
-    assert round(newest_true) == 3004 and round(oldest_other) == 5110
+    assert round(newest_true) == 2952 and round(oldest_other) == 5012
     assert newest_true < ATTRIBUTION_WINDOW_MS < oldest_other
     assert CLOCK_ALIGNMENT_TOLERANCE_MS < 2000 / 4          # "well under 2 s"
 

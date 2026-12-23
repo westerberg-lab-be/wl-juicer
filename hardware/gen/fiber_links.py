@@ -314,7 +314,7 @@ def ready_margin() -> float:
 
 
 def resync_margin() -> float:
-    """RESYNC_LIT over the longest lit run with a dose owed (the re-arm with doses held, 319.7 ms),
+    """RESYNC_LIT over the longest lit run with a dose owed (a stalled queued start, 194.8 ms),
     less a reader's timestamp resolution: 29.3 ms."""
     return RESYNC_LIT - longest_lit_with_a_dose_owed() - READER_RESOLUTION
 
@@ -337,22 +337,22 @@ def longest_lit_after_request(stalled: bool) -> float:
 
 
 def longest_lit_after_rearm_held(stalled: bool = True, stretched: bool = True) -> float:
-    """A re-arm with doses held (fix round 5; the peer-fix review, I-9). The lit run starts at the
+    """BEFORE STEP 9t ONLY: a stop now empties the queue, so no dose is held at a re-arm. Kept because
+    RESYNC_LIT was sized on it. A re-arm with doses held (fix round 5; the peer-fix review, I-9). The lit run starts at the
     frame's terminator, not at ARM: the terminator (100 ms, or up to 176 ms with a stalled tick
     short of an IWDG reset), then the arm, then the first held dose's onset, at once: up to a step
     to the first commanded edge and a step to onset in step (3.0 ms), or 96 steps to the forced
     rise stalled (143.7 ms). 243.7 ms with a plain terminator, 319.7 ms stretched."""
-    terminator = disarmed_lit_max() if stretched else CFG_TERMINATOR
+    terminator = CFG_TERMINATOR_BEFORE_9T + (IWDG_STALL_MAX if stretched else 0.0)
     steps = TO_FIRST_STEP_STEPS + ((FORCED_RISE_EDGE - 1) if stalled else TO_FIRST_COUNT_STEPS)
     return terminator + _steps(steps)
 
 
 def longest_lit_with_a_dose_owed() -> float:
     """The longest lit interval, counted from the LATER of the last dark's end and the last request,
-    while the box owes a dose: the largest of the three bounds, the re-arm with doses held and a
-    stalled first dose behind a stretched terminator. 319.7 ms (194.8 ms before fix round 5)."""
-    return max(longest_lit_gap_stalled(), longest_lit_after_request(stalled=True),
-               longest_lit_after_rearm_held())
+    while the box owes a dose: a stalled start after another dose, 194.8 ms. It was 319.7 ms, the
+    re-arm with doses held, from Step 9o's fix round 5 until Step 9t emptied the queue at a stop."""
+    return max(longest_lit_gap_stalled(), longest_lit_after_request(stalled=True))
 
 
 def dark_after_inhibit(stalled: bool) -> float:
@@ -521,9 +521,9 @@ def dose_cycle_max(revolutions: int) -> float:
     steps of the train (DOSE_ACTIVE counts commanded steps, not rotor motion, so a slow or stalled
     rotor does not lengthen it); then the re-trigger inhibit's 34.5 steps. 349.2 ms at one
     revolution, 1238.2 ms at four. The stalled start's 194.8 ms lit gap lies inside it: it delays
-    the witness, not DOSE_ACTIVE. A stall latches a fault, and since Step 9p the queue holds: the
+    the witness, not DOSE_ACTIVE. A stall latches a fault, and since Step 9p the box stops: the
     stall hold (U208) closes the ARM gate, so no further dose starts until PRIME, the status line reads
-    armed=0 within 149.5 ms, and the held doses run after the re-arm, one per this bound. Until Step 9p
+    armed=0 within 149.5 ms, and since Step 9t the waiting requests are thrown away. Until Step 9p
     it did not (fix round 5, C-1: the start gate had no stall term)."""
     steps = TO_FIRST_STEP_STEPS + 200 * revolutions + INHIBIT_STEPS[1]
     return filter_detects_within() + EDGE_PATH_ALLOWANCE + _steps(steps)
@@ -539,12 +539,14 @@ def wlxcon_pace_margin(revolutions: int) -> float:
 
 
 # -------------------------------------- the arm on the witness record (fix round 4; wl-xcon's F5)
-# The frame ends in a 100 ms lit terminator, and the arm continues it with no seam (DOSE_PULSE
+# The frame ends in a 50 ms lit terminator (100 until Step 9t), and the arm continues it with no seam (DOSE_PULSE
 # idles LOW): the arm itself has no edge. While disarmed, nothing else is lit for longer than that
-# terminator (or an abandoned attempt's 100 ms LOW), stretched by a stalled tick that has not yet
+# terminator (or an abandoned attempt's 50 ms LOW), stretched by a stalled tick that has not yet
 # reset the core: about 66-76 ms on the box, then the IWDG resets it and the line goes dark (spec
 # Sec.2.2.1, plan Task 13).
-CFG_TERMINATOR = 100e-3
+CFG_TERMINATOR = 50e-3
+CFG_TERMINATOR_BEFORE_9T = 100e-3
+HSI16_SLOWEST = 0.98                     # DS12991 Rev 6 Table 38, -2 % over -40 to +85 C
 IWDG_STALL_MAX = 76e-3
 
 
@@ -553,8 +555,21 @@ ARM_LIT = 200e-3                         # the witness route's own threshold: ar
 
 
 def disarmed_lit_max() -> float:
-    """The longest lit run while disarmed: 176 ms, under ARM_LIT."""
+    """The longest lit run while disarmed: 126 ms (176 until Step 9t), under ARM_LIT."""
     return CFG_TERMINATOR + IWDG_STALL_MAX
+
+
+def arm_after_lit() -> float:
+    """The latest ARM rises after the line goes lit, with the supervisor's 1 ms tick running: the
+    terminator on the slowest HSI16 and one tick. 52.0 ms. A stalled tick (at most IWDG_STALL_MAX)
+    can add to it; then a request sent on "ready" is discarded, and the reader counts it unwitnessed."""
+    return CFG_TERMINATOR / HSI16_SLOWEST + 1e-3
+
+
+def ready_after_arm_margin() -> float:
+    """READY_LIT over arm_after_lit(), less a reader's timestamp resolution: 7.0 ms. Since Step 9t a
+    request before ARM is discarded, so "ready" must never show first."""
+    return READY_LIT - arm_after_lit() - READER_RESOLUTION
 
 
 if __name__ == "__main__":
