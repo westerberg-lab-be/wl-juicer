@@ -15272,15 +15272,9 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "REWARD_EDGE_N"
-		(shape bidirectional)
-		(at 33.019999999999996 424.18 0)
-		(effects (font (size 1.27 1.27)) (justify left))
+	(no_connect
+		(at 33.019999999999996 424.18)
 		(uuid "f075f435-ed12-4e2e-8556-ad7b29e0cdd7")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 33.019999999999996 424.18 0)
-			(effects (font (size 1.27 1.27)) (hide yes))
-		)
 	)
 	(global_label "REWARD_EDGE_P"
 		(shape bidirectional)
@@ -17043,7 +17037,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "REWARD_EDGE_N"
+	(global_label "REWARD_EDGE_P"
 		(shape bidirectional)
 		(at 119.38000000000001 1122.6799999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
@@ -32488,7 +32482,7 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "bee54fac-ad3b-484f-9a3c-a37df798a2cc")
 	)
-	(text "THE LATCH: an overflow-event monostable triggers on REWARD_EDGE_N's own rising"
+	(text "THE LATCH: an overflow-event monostable triggers on REWARD_EDGE_P's own rising"
 		(at 20.32 3423.92 0)
 		(effects (font (size 1.27 1.27)))
 		(uuid "d4e0a21a-6b10-488b-aa7b-a4dbfd42ce70")

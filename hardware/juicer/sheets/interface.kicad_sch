@@ -4069,7 +4069,7 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "685128e2-cc4c-4eb4-8934-4854386a819a")
 	)
-	(text "queued and delivered when ARM rises. Broadcom gives no settling time: spec Sec.12 measures it."
+	(text "discarded until ARM rises (Step 9t). Broadcom gives no settling time: spec Sec.12 measures it."
 		(at 20.32 695.96 0)
 		(effects (font (size 1.27 1.27)))
 		(uuid "e056470c-cdc8-4621-b037-85862610f071")

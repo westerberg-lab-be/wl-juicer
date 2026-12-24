@@ -30,8 +30,9 @@ US, MS = 1e3, 1e6
 STEP_NS = 1e9 / 675
 T_REC = 33.0
 HCT04 = {"typ": 14, "max": 24}
-MONO_WIDTH = {"REWARD_EDGE_N": 10 * US, "PRESET_LOAD_N": 10 * US, "OVERFLOW_EVENT_N": 10 * US}
-MONO = {1: dict(A="1", B="2", R="3", Q="13", QN="4"), 2: dict(A="9", B="10", R="11", Q="5", QN="12")}
+MONO_WIDTH = {"REWARD_EDGE_N_RC": 10 * US, "PRESET_LOAD_N_RC": 10 * US, "OVERFLOW_EVENT_N_RC": 10 * US}   # by Cext net
+MONO = {1: dict(A="1", B="2", R="3", Q="13", QN="4", CX="14"),
+        2: dict(A="9", B="10", R="11", Q="5", QN="12", CX="6")}
 GATE4 = {"3": ("1", "2"), "6": ("4", "5"), "8": ("9", "10"), "11": ("12", "13")}
 INV6 = {"2": "1", "4": "3", "6": "5", "8": "9", "10": "11", "12": "13"}
 NOR3 = {"12": ("1", "2", "13"), "6": ("3", "4", "5"), "8": ("9", "10", "11")}
@@ -184,12 +185,11 @@ class QueueSim:
 
     def _monostable(self, ref, ins, changed):
         m = next(m for m in MONO.values() if m["A"] == ins[0])
-        qn = self.g.pin_net[(ref, m["QN"])]
         a, b, r = (self.pin(ref, p) for p in ins)
         assert r, f"{ref}: a cleared 74HC123 is not modelled"
         net = {k: self.g.pin_net[(ref, m[k])] for k in ("A", "B")}
         if (changed and ((changed == net["A"] and not a and b) or (changed == net["B"] and b and not a))):
-            until = self.mono[ref, m["A"]] = self.t + MONO_WIDTH[qn]
+            until = self.mono[ref, m["A"]] = self.t + MONO_WIDTH[self.g.pin_net[(ref, m["CX"])]]
             self._out(ref, m["Q"], 20, True)
             self._out(ref, m["QN"], 20, False)
             heapq.heappush(self.q, (until, next(self._n), ("mono", ref, m["A"]), until))

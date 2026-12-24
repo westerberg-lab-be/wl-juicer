@@ -673,19 +673,20 @@ def _place_queue_guard(sch, refs):
       - Increment 14 -> 15 (QUEUE_ROOM 1 -> 0) happens only just AFTER GATED_UP's own
         rising edge has been taken; the gate then drives HIGH -> HIGH. No glitch.
 
-    THE OVERFLOW-EVENT MONOSTABLE catches the QUALIFIED edge -- REWARD_EDGE_N's own
-    rising edge, but ONLY the ones that arrive while QUEUE_ROOM is LOW -- using the
-    74123's own native trigger qualification rather than more gates: its B input
-    triggers on a rising edge ONLY while its A input is LOW (the same family truth
-    table this sheet already relies on throughout). Wiring A=QUEUE_ROOM, B=
-    REWARD_EDGE_N means this monostable fires only if REWARD_EDGE_N rises
-    while QUEUE_ROOM is LOW -- a rejected 16th request, and (Step 9t, simulated on the
-    netlist, tests/test_stop_discard.py) ALSO the accepted request that fills the queue:
-    QUEUE_ROOM (~A) falls just after REWARD_EDGE_N (B) has risen, which triggers it too -- and structurally
-    unable to fire merely because the queue is sitting at a legitimate depth-15 full
-    state with no new request arriving (QUEUE_ROOM alone, without REWARD_EDGE_N's own
-    edge, triggers nothing). Its ~Q output (`OVERFLOW_EVENT_N`) is a clean ~10us
-    active-LOW pulse -- a genuine SET-bar event, not a state sample.
+    THE OVERFLOW-EVENT MONOSTABLE fires on a request that finds the queue full, using the
+    74123's own trigger qualification rather than more gates: its B input triggers on a
+    rising edge ONLY while its A input is LOW. A=QUEUE_ROOM, B=REWARD_EDGE_P (STEP 9t FIX
+    ROUND 1; it was REWARD_EDGE_N), so it fires at the START of a request's ~10us pulse if
+    count==1111 then. The part also triggers on ~A FALLING while B is HIGH, and that was the
+    fault: QUEUE_ROOM falls just after the 15th waiting request is counted, REWARD_EDGE_N was
+    HIGH again by then, and the latch set on a request that was ACCEPTED. REWARD_EDGE_P is LOW
+    by then, because its own fall is what clocks the counter (GATED_UP), so ~A's fall always
+    comes after it. A full queue with no new request triggers nothing. ONE CASE REMAINS: a
+    request that arrives at a full queue less than 10us before the count drops is flagged and
+    then counted. It needs a 16th waiting request, so a reader that keeps at most 15
+    outstanding cannot meet it (tests/test_stop_discard.py). Its ~Q output
+    (`OVERFLOW_EVENT_N`) is a clean ~10us active-LOW pulse -- a genuine SET-bar event, not a
+    state sample.
 
     THE LATCH: `QUEUE_OVERFLOW = NAND(OVERFLOW_EVENT_N, QUEUE_OVERFLOW_BAR)`,
     `QUEUE_OVERFLOW_BAR = NAND(OVERFLOW_RESET_N, QUEUE_OVERFLOW)` -- identical
@@ -811,7 +812,7 @@ def _place_queue_guard(sch, refs):
             "+5V", "QUEUE_OVERFLOW_CLR_N", footprint=FOOTPRINT_R)
 
     # The overflow-event monostable: A=QUEUE_ROOM (must be LOW -- i.e. queue full --
-    # for B to trigger), B=REWARD_EDGE_N (the qualified edge). See this function's
+    # for B to trigger), B=REWARD_EDGE_P (a request's own start). See this function's
     # own docstring for why this is the 74123's native trigger qualification, not an
     # extra gate.
     mono_ref = sch.next_ref("U")
@@ -820,7 +821,7 @@ def _place_queue_guard(sch, refs):
                            footprint=FOOTPRINT_SOIC16,
                            extra_props={"Description": "Dual retriggerable monostable -- only "
                                                         "unit A used (overflow-event shaper)"})
-    for pnum, net in (("1", "QUEUE_ROOM"), ("2", "REWARD_EDGE_N"), ("3", "+5V")):
+    for pnum, net in (("1", "QUEUE_ROOM"), ("2", "REWARD_EDGE_P"), ("3", "+5V")):
         px, py = pin_pos(X_MONO_OVERFLOW, Y_MONO_OVERFLOW, mono_pins[pnum])
         sch.label(net, px, py)
     px, py = pin_pos(X_MONO_OVERFLOW, Y_MONO_OVERFLOW, mono_pins["4"])   # ~Q
@@ -1019,7 +1020,8 @@ def _place_monostables(sch, refs):
     SAME PACKAGE, unit A's OTHER OUTPUT -- FIX ROUND 4 labels the reward shaper's Q
     pin (previously no_connect) as `REWARD_EDGE_P`, the true complement of
     `REWARD_EDGE_N` straight off the part. _place_queue_guard()'s own saturating UP
-    gate needs the active-HIGH sense; taking it from this pin rather than adding an
+    gate and (Step 9t fix round 1) its overflow monostable need the active-HIGH sense, and
+    ~Q is now a no-connect; taking it from this pin rather than adding an
     inverter means no gate ever combines Q with ~Q, so the two outputs' few-ns
     switching skew can never open a decoding window between them.
 
@@ -1078,10 +1080,13 @@ def _place_monostables(sch, refs):
     # `other_net` names the unit's OTHER output when both are genuinely used (fix
     # round 4, REWARD_EDGE_P); None leaves it no_connect, as every unit did before.
     specs = [
-        ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE, 1, "REWARD_IN", "rising", "22k", "1nF", "REWARD_EDGE_N", True, "REWARD_EDGE_P"),
+        ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE, 1, "REWARD_IN", "rising", "22k", "1nF", "REWARD_EDGE_N", True, "REWARD_EDGE_P"),   # ~Q: see `unread`
         ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE + SAT_DY * 3, 2, "DOSE_ACTIVE", "rising", "22k", "1nF", "PRESET_LOAD_N", True, None),
         ("GUARD", X_MONO_GUARD, Y_MONO_GUARD + SAT_DY * 3, 2, "DOSE_ACTIVE", "falling", "510k", "220nF", "GUARD_PULSE", False, None),
     ]
+    # Step 9t fix round 1: nothing reads U16's ~Q since the overflow monostable moved to Q. The
+    # name stays in `specs` because it names the RC nets, which are on the routed board.
+    unread = {"REWARD_EDGE_N"}
     # Keyed by PACKAGE (both units of one physical 74HC123 share one reference
     # designator), NOT by (x, y) -- the two units of one package are deliberately
     # placed at DIFFERENT (x, y) (SAT_DY*3 apart, comfortably clear of each unit's own
@@ -1114,7 +1119,10 @@ def _place_monostables(sch, refs):
         out_pin = pin_qn if use_qbar else pin_q
         other_pin = pin_q if use_qbar else pin_qn
         px, py = pin_pos(x, y, pins[out_pin])
-        sch.label(out_net, px, py)
+        if out_net in unread:
+            sch.no_connect(px, py)
+        else:
+            sch.label(out_net, px, py)
         px, py = pin_pos(x, y, pins[other_pin])
         if other_net is None:
             sch.no_connect(px, py)
@@ -5309,7 +5317,7 @@ def _place_annotations(sch):
         "the dose-start pulse: idles HIGH, one pulse per dose, decrementing on its own",
         "trailing edge. See _place_queue_counter().",
         "",
-        "THE LATCH: an overflow-event monostable triggers on REWARD_EDGE_N's own rising",
+        "THE LATCH: an overflow-event monostable triggers on REWARD_EDGE_P's own rising",
         "edge, but ONLY while QUEUE_ROOM is LOW -- using the 74123 family's own native",
         "trigger qualification (B triggers on a rising edge only while A is LOW),",
         "needing no extra gate to tell \"a real rejected request\" apart from \"the queue",

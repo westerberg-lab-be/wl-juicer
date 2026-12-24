@@ -10,6 +10,7 @@ same netlist with those two pins moved back -- is the control that must fail it.
 """
 import pytest
 
+from hardware.gen import fiber_links as F
 from tests.queue_sim import MS, STEP_NS, US, QueueSim
 from tests.test_stall_hold import evaluate, rewire
 from tests.test_witness_logic import (ALIGNED_BEFORE, ALIGNED_ON, COUNTS_PER_STEP, CPR, NSUB,
@@ -136,21 +137,24 @@ def test_nothing_is_given_after_a_stop_but_what_is_asked_for_after_it(graph, how
 
 @pytest.mark.parametrize("how", ["arm_sw", "stall", "prime", "purge"])
 def test_negative_control_the_old_circuit_gives_them_late(old, how):
-    """POR is not here: it always cleared the queue."""
+    """The HELD REQUESTS given late (the queue; for the dose in flight see test_stop_whole_box.py). POR
+    is not here: it always cleared the queue."""
     out = stopped_with_requests(old, how)
     assert out["while_stopped"] == 8, out                      # 3 waiting + 5 asked for while stopped
     assert out["late_steps"] > 200 and out["late_doses"], out
 
 
-def test_negative_control_the_old_circuit_finished_the_cut_dose_after_the_re_arm(old, graph):
-    """3c on its own: one dose, cut by ARM_SW, with nothing queued."""
+def test_negative_control_the_old_circuit_finished_the_cut_dose_after_a_short_stop(old, graph):
+    """3c on its own: one dose, cut by ARM_SW, with nothing queued. The stop is 100 ms, so the watchdog,
+    which this model does not have (STALL_N is held HIGH), would still be silent at 128 steps. Every
+    real supervisor stop is over 3.4 s, and what decides those is in test_stop_whole_box.py."""
     late = {}
     for name, g in (("old", old), ("new", graph)):
         s = armed(g)
         s.request(1)
         s.run(60 * STEP_NS)
         s.drive(ARM_SW=False)
-        s.run(500 * MS)
+        s.run(100 * MS)
         given = len(s.rises("GATED_STEP"))
         t = s.t
         s.drive(ARM_SW=True)
@@ -345,19 +349,80 @@ def test_overflow_stays_silent_through_a_stop_and_requests_during_it(graph, dela
     assert s.queued == 0 and s.rises("QUEUE_OVERFLOW") == [] and s.rises("QUEUE_ROOM") == []
 
 
-def test_overflow_sets_as_the_queue_fills_not_only_when_it_refuses(graph, old):
-    """A FINDING ABOUT THE EXISTING CIRCUIT, unchanged by Step 9t and pinned here. The '123 also
-    triggers on ~A falling with B HIGH. QUEUE_ROOM (~A) falls just after the 15th waiting request is
-    counted, when REWARD_EDGE_N (B) is already HIGH again, so QUEUE_OVERFLOW sets with that request
-    ACCEPTED. `ovf` therefore reads "the queue filled", one request before the first is lost."""
-    for g in (graph, old):
-        s = armed(g, steps=800)
-        s.request(15, width=1 * MS, gap=1 * MS)
-        assert s.queued == 14 and s.net["QUEUE_OVERFLOW"] is False
+def old_overflow(graph):
+    """The overflow monostable as it was until Step 9t fix round 1: B on the shaper's ~Q."""
+    g = rewire(graph, "U20", "2", "REWARD_EDGE_N")
+    g.pin_net[("U16", "4")] = "REWARD_EDGE_N"                 # a no-connect on the sheet now
+    g.pin_type[("U16", "4")] = "output"
+    g.net_pins["REWARD_EDGE_N"].append(("U16", "4"))
+    return g
+
+
+def test_the_overflow_monostable_reads_the_start_of_a_request(graph):
+    assert graph.pin_net[("U20", "1")] == "QUEUE_ROOM"
+    assert graph.pin_net[("U20", "2")] == graph.pin_net[("U16", "13")] == "REWARD_EDGE_P"
+    assert ("U16", "4") not in graph.pin_net                                    # ~Q, unread
+
+
+@pytest.mark.parametrize("delays", DELAYS)
+def test_overflow_sets_on_a_refused_request_and_on_no_other(graph, delays):
+    """Every count from 0 to 15 on the way up, then a refusal, then every count on the way down. The
+    control is the old wiring, which set the latch as the 15th waiting request was ACCEPTED: the '123
+    also triggers on ~A falling with B HIGH, and QUEUE_ROOM falls just after the count."""
+    s = armed(graph, steps=800, delays=delays)
+    s.request(1, width=1 * MS, gap=1 * MS)
+    for n in range(1, 16):
         s.request(1, width=1 * MS, gap=1 * MS)
-        assert s.queued == 15 and s.net["QUEUE_OVERFLOW"] is True
-        s.request(1, width=1 * MS, gap=1 * MS)
-        assert s.queued == 15
+        assert s.queued == n and s.rises("OVERFLOW_EVENT_N") == [] and not s.net["QUEUE_OVERFLOW"], n
+    s.request(1, width=1 * MS, gap=1 * MS)
+    assert s.queued == 15 and s.net["QUEUE_OVERFLOW"] and len(s.rises("OVERFLOW_EVENT_N")) == 1
+    s.run(16 * 900 * STEP_NS)
+    assert s.queued == 0 and len(s.doses()) == 16 and len(s.rises("OVERFLOW_EVENT_N")) == 1
+
+    c = armed(old_overflow(graph), steps=800, delays=delays)
+    c.request(16, width=1 * MS, gap=1 * MS)
+    assert c.queued == 15 and c.net["QUEUE_OVERFLOW"]                             # and nothing refused
+
+
+@pytest.mark.parametrize("delays", DELAYS)
+def test_a_reader_that_keeps_fifteen_outstanding_never_sets_overflow(graph, delays):
+    """Fifteen sent, then one more as each dose ends, inside the 50 ms before the next starts: 15 wait
+    at once. Nothing is refused and nothing is flagged. On the old wiring every such top-up set it."""
+    for g, flagged in ((graph, False), (old_overflow(graph), True)):
+        s = armed(g, steps=20, delays=delays)
+        s.request(15, width=0.2 * MS, gap=0.2 * MS)
+        for after_ms in (0.05, 1, 20, 45):
+            while s.net["DOSE_ACTIVE"]:
+                s.run(20 * US)
+            s.run(after_ms * MS)
+            s.request(1, width=0.2 * MS, gap=0.2 * MS)
+            assert s.queued == 15, after_ms
+            while not s.net["DOSE_ACTIVE"]:
+                s.run(1 * MS)
+        assert s.net["QUEUE_OVERFLOW"] is flagged
+        s.run(16 * 60 * STEP_NS)
+        assert len(s.doses()) == 19 and s.queued == 0
+
+
+def test_the_one_accepted_request_that_still_sets_overflow(graph):
+    """THE LIMIT, stated: a request at a FULL queue (so a 16th waiting, 17 outstanding) that comes less
+    than 10 us before the next dose takes one off it. It is flagged at its start and counted at its end.
+    Any earlier it is refused, any later it is accepted unflagged. The old wiring flagged all three."""
+    def full():
+        s = armed(graph, steps=20)
+        s.request(16, width=0.2 * MS, gap=0.2 * MS)
+        assert s.queued == 15 and not s.net["QUEUE_OVERFLOW"]
+        return s
+    s = full()
+    while s.queued == 15:
+        s.run(0.5 * US)
+    falls = s.t
+    for off_us, count, flagged in ((-30, 14, True), (-12, 14, True), (-8, 15, True), (-2, 15, True),
+                                   (0.5, 15, False), (20, 15, False)):
+        q = full()
+        q.run(falls + off_us * US - q.t)
+        q.request(1, width=0.1 * MS, gap=0.1 * MS)
+        assert (q.queued, q.net["QUEUE_OVERFLOW"]) == (count, flagged), off_us
 
 
 # -------------------------------------------------- the witness after a mid-dose stop (3c)
@@ -390,8 +455,8 @@ def test_a_dose_cut_by_arm_sw_is_never_certified_and_one_prime_recovers(graph, i
 
       * "asks at once": the watchdog runs on while the witness is dark and latches the stall, so the
         gate is closed when the supervisor would re-arm (armed=0 why=gate): PRIME first;
-      * "asks one dose later": the box re-arms lit. The next dose is given whole (200 steps) but is
-        not certified, and it latches the stall: PRIME then.
+      * "asks one dose later": the box re-arms lit. The next dose (1 to 4 revolutions, in turn) is given
+        whole but is not certified, and it latches the stall: PRIME then.
 
     Neither certifies the cut dose, and one PRIME puts both right."""
     seen = {}
@@ -404,8 +469,9 @@ def test_a_dose_cut_by_arm_sw_is_never_certified_and_one_prime_recovers(graph, i
         else:
             assert b.sim.net["DOSE_PULSE"] is False, "armed with the witness stuck dark"
             before = b.commanded
-            _rise, fall, _turned = b.dose(1)
-            assert b.commanded - before == pytest.approx(CPR, abs=1), "the next dose was not whole"
+            n = 1 + len(seen.get("asks one dose later", [])) % 4          # the next dose, 1 to 4 turns
+            _rise, fall, _turned = b.dose(n)
+            assert b.commanded - before == pytest.approx(n * CPR, abs=1), "the next dose was not whole"
             assert not (fall is not None and b.fall_gate_open), "an off-index dose was certified"
             assert b.sim.net["STALL_N"] is False, (revs, at)
             seen.setdefault("asks one dose later", []).append((revs, at))
@@ -435,20 +501,22 @@ def _arm_at(board, t):
     return level
 
 
-def test_arm_never_falls_in_normal_dosing():
-    """3a, the supervisor's half: 200 doses at the hardware's highest rate, each preset, and ARM_SW is
+@pytest.mark.parametrize("revs", [1, 2, 3, 4])
+def test_arm_never_falls_in_normal_dosing(revs):
+    """3a, the supervisor's half: 200 doses at the hardware's highest rate, at each preset, and ARM_SW is
     written once, at the arm. (The hardware's half is
     test_stall_hold.py::test_the_gate_stays_open_through_every_healthy_dose.) There is no park between
     doses, no announcement while armed, and the watchdog acts only on a hung core."""
     from tests.supervisor_board import ARMED_MS, RATE_GAP_MS, STEP_MS, BoardModel
     board = BoardModel(None)
-    revs = board.env_revs if hasattr(board, "env_revs") else 1
-    at = ARMED_MS + 100.5
+    board.at(0, dip=revs * STEPS_PER_REV)
+    at = ARMED_MS + 3000.5                      # a longer preset's frame is longer
     for _ in range(200):
         board.request_dose(at, revs)
         at += revs * STEPS_PER_REV * STEP_MS + RATE_GAP_MS + 1
     board.run(at + 1000)
-    assert board.arm_writes == [(ARMED_MS, 1)] and len(board.doses) == 200
+    assert [v for _, v in board.arm_writes] == [1] and len(board.doses) == 200
+    assert {n for _, n in board.doses} == {revs}
 
 
 def test_an_mcu_reset_is_a_stop():
@@ -480,10 +548,31 @@ def _late_tick(board):
     return bool(getattr(board, "_stalls", None))
 
 
+@pytest.mark.parametrize("into, stalled", [(45, 30), (30, 76), (49, 60)])
+def test_a_stalled_tick_in_the_terminator_abandons_the_frame_and_the_reader_goes_on(into, stalled):
+    """3b's residual, simulated (fix round 1, I-1). The MCU's loop stalls `into` ms into the terminator.
+    The line stays lit past 60 ms with ARM LOW, so a reader can send. ARM is not late: the frame is
+    abandoned, the line goes dark, and the whole frame replays before the arm. The request is lost;
+    the dark explains it, so the reader logs one "unwitnessed" and does not stop."""
+    from tests.supervisor_board import ARMED_MS, BoardModel
+    lit = ARMED_MS - 50
+    board = BoardModel(None)
+    board.stall(lit + into, lit + into + stalled)
+    board.run(ARMED_MS + 9000)
+    (a, b), = ready_while_stopped(board)
+    assert a == lit and 60 < b - a <= F.disarmed_lit_max() * 1e3
+    (armed_at, level), = board.arm_writes
+    assert level == 1 and 3000 < armed_at - ARMED_MS < 4000
+    dark = [(s / 1e3, e / 1e3) for lv, s, e in _wire(board) if lv == 1]
+    out = F.run_reader(dark, [(a + READY_MS + 1) / 1e3], board.t / 1e3, record_starts_dark=True)
+    assert out["stopped"] is None and out["count"] == 0
+    assert [e[0] for e in out["log"]] == ["unwitnessed"] and out["log"][0][2] == 1
+
+
 def test_no_scenario_reads_ready_before_arm(monkeypatch):
     """3b on the board model, over every registered scenario. A scenario that stalls the MCU's loop can
-    stretch a lit run (the residual: at most 50 + 76 ms before the watchdog resets it), so those are
-    listed, not asserted. The control is the 100 ms terminator: "ready" shows 40 ms before ARM."""
+    stretch a lit run (the residual, tested above: at most 50 + 76 ms before the watchdog resets it),
+    so those are left out. The control is the 100 ms terminator: "ready" shows 40 ms before ARM."""
     from tests import supervisor_board as SB
     from tests.test_supervisor_tick import scenario_board
     from wl_juicer import supervisor

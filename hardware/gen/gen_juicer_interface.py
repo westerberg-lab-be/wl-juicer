@@ -364,9 +364,9 @@ def _place_reward_receiver(sch, refs):
       power-up: POR (the sequencer's 100k x 1 uF into an HCT14, VT+ 1.2-2.1 V) holds the queue
             cleared, asynchronously, for about 27-58 ms after +5V rises (calculated; spec Sec.12
             measures it; fix round 1, I-3 -- "75-80 ms" assumed a mid-rail threshold), so any edge U204 makes while settling, or a far
-            LED already lit, is cleared, not queued. AN EDGE AFTER POR RELEASES IS QUEUED and
-            delivered once ARM is asserted: the ARM gate holds a queued dose, it does not drop
-            it (spec Sec.2.2). Broadcom publishes no settling time for the receiver, so spec
+            LED already lit, is cleared, not queued. AN EDGE AFTER POR RELEASES
+            AND BEFORE ARM IS DISCARDED (Step 9t): QUEUE_CLR = NOT(ARM) holds the queue at zero
+            until ARM rises (spec Sec.2.2). Broadcom publishes no settling time for the receiver, so spec
             Sec.12's fiber row measures it at power-up against the POR window.
     """
     pins = sch.place("wl-juicer", RX_VALUE, RX_REWARD_U, RX_VALUE, X_RX, Y_RX,
@@ -713,7 +713,7 @@ def _place_annotations(sch, r):
         "A 74HCT14's VT- min is 0.5V: no margin. That is why this is an HC part.",
         f"{r['reward_rx_c']}: 100nF from pin 2 to pin 3, leads <= 20mm (AV02-0176EN p.26).",
         "POWER-UP: an edge inside POR's ~27-58ms is cleared with the queue; one after it is",
-        "queued and delivered when ARM rises. Broadcom gives no settling time: spec Sec.12 measures it.",
+        "discarded until ARM rises (Step 9t). Broadcom gives no settling time: spec Sec.12 measures it.",
     ], X_NOTE, max(Y_NOTE1, y))
 
     y = note_block(sch, [
