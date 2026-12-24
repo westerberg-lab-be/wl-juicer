@@ -26,11 +26,12 @@ All volumes are calculated from the maker's figure for the pump head. **None has
 | One dose, the smallest reward | - | about 0.065 mL | the weighed value |
 | Largest single reward | 10 mL | 137 doses, about 8.9 mL | 153 doses |
 | Any 60 seconds | 20 mL | 275 doses, about 17.9 mL | 306 doses |
-| One press of PRIME or PURGE | about 20 mL | about 18 mL, 16.6 s | about 20 mL, 18.4 s |
+| One press of PRIME or PURGE | what 5 m of 2 mm tube hold: 15.7 mL | 216 quarter turns, about 14 mL, 13.0 s | 240 quarter turns, about 15.7 mL, 14.4 s |
 
 - **Every pump is weighed with water before an animal uses it,** and again after every tube change: rewards of 1, 2, 3, 15 and 137 doses (1.1).
 - The limit per minute is kept by the pump's own logic. **The limit per reward is kept by the program that sends the reward,** not by the pump.
-- **There is no daily or session limit in the pump.** At 20 mL a minute, ten minutes could give 200 mL.
+- **There is no daily or session limit in the pump,** by the owner's decision. **Anything that asks steadily for less than 20 mL a minute isn't stopped by the pump.** In ten minutes that could be almost 200 mL.
+- **One press of PRIME fills 5 m of 2 mm tube exactly, with nothing in reserve.** Until the weighing it doesn't quite fill it. A longer or wider line needs a second press. The tube chosen for the pump has a 2.4 mm bore: 5 m of it hold 22.6 mL, so two presses.
 - PRIME and PURGE are for filling and emptying the tube. **Never with an animal at the spout.** What they pump isn't held by the minute limit. It is counted apart from the rewards (`staff`), so it never appears as juice the animal earned.
 
 ## What the animal experiences
@@ -43,15 +44,27 @@ All volumes are calculated from the maker's figure for the pump head. **None has
 | **Juice comes faster than the animal swallows** | **Spilling, or choking** | Not known until it is watched. Nothing in the pump can see it |
 | A request is seen twice | One extra dose, about 0.065 mL | One pulse is one dose; a doubled pulse is two |
 | The program repeats itself by mistake | **Up to 20 mL within a minute,** then nothing | The pump's limit acts, then it locks |
+| **The sync box fails twice at once:** both circuits that end a button sequence break (chair rig) | One press of the reward button keeps juice coming, about 13 mL a minute, **until a person stops it** | A known gap, accepted by the owner. It stays below 20 mL a minute, so the pump doesn't notice. **A person or the task software has to notice it.** The first of the two losses is silent today. How to stop it: next section. Simulated by the sync box's project, not yet reviewed there |
 | **One dose is missing** (the motor didn't arrive) | That dose is lost, or partly given. The reward ends there. No juice for about 5 s, then the pump is ready again. **The missing dose is not given later** | One automatic retry; the dose is recorded as "unknown" |
+| The kiosk counts too few on a healthy pump (it answered late) | The reward ends early, 1 or 2 doses more than it counted were given | The pump's own totals show the true amount. In simulation only with late answers, or with a pump setting that isn't allowed |
 | A second dose is missing within 100 doses | No juice until a person comes | The pump locks |
 | An extra dose, the minute limit, or a failed self-check | **No juice until a person holds CLEAR for 2 s.** Switching off and on doesn't help | The pump locks, so a fault can't repeat unseen |
 | Power fails within a minute of a dose | No juice for up to 60 s after it returns | The pump can't be sure how much was given in that minute |
 | A program or a person stops the reward | Up to 2 doses (about 0.13 mL) may still come, then nothing | At most 2 doses are under way |
 | The pump gets ready | At most about 0.003 mL at the spout | The motor finds its position |
-| PRIME button or its wire is stuck | About 18 to 20 mL, once | The pump stops after its fixed count |
+| PRIME button or its wire is stuck | About 14 to 16 mL, once | The pump stops after its fixed count |
 | Same, and the pump's counter fails too | Up to about 30 mL, once | A separate timer stops the motor after about 25 s. Two faults at once |
+| The pump's logic runs away and the chip that watches it has failed too | About 2.5 mL, once | A separate timer stops the motor after about 2.2 s. Two faults at once |
 | **The tone or the pump can be heard in the booth** | A sound at every reward, which the animal may learn | See "The sound" |
+
+## For staff: juice that nobody asked for
+
+1. **Switch the pump off** at its front.
+2. **Unplug the reward fiber before you switch it on again,** or it can start again.
+
+Unplugging that fiber alone also stops it, but the doses already accepted still come: up to 16, about 1 mL.
+
+*Open:* a stop from the sync box, or a separate stop input at the pump, is being discussed. The sync box's project will ask the owner.
 
 ## What the pump can't see
 
@@ -60,11 +73,11 @@ In these cases the record says "given", and only weighing or looking shows the t
 | Fault | What the animal gets |
 |---|---|
 | **The drive tongue in the pump head breaks** | Too little, or nothing |
-| **The wrong tube is fitted** (3.2 mm instead of 1.6 mm) | 1.6 times the recorded amount |
+| **The wrong tube is fitted.** Right is a 2.4 mm bore | Bore 3.2 mm: 1.6 times the recorded amount. Bore 1.6 mm: about half |
 | **The tube bursts or comes off** | Nothing. If the bottle stands higher than the spout, juice may run by itself |
 | Empty bottle or air in the tube, **if no sensors are fitted** | Too little, or nothing |
 
-Weighing at every tube change is the only check for the first three. A wrong tube found late means that every limit above was 1.6 times too high.
+Weighing at every tube change is the only check for the first three. A tube that is too wide means that every limit above was 1.6 times too high until it was found.
 
 ## The sound
 
@@ -84,7 +97,7 @@ Weighing at every tube change is the only check for the first three. A wrong tub
 ## Worse, or new
 
 - **Juice comes much faster:** spilling and choking have to be watched for.
-- **More can come by mistake:** up to 20 mL in a minute, against about 8.6 mL.
+- **More can come by mistake:** up to 20 mL in a minute, against about 8.6 mL. And a steady fault below 20 mL a minute isn't stopped at all.
 - The smallest reward is larger.
 - **After a lock an animal can be without juice until a person comes.** If nobody is near, that can be long.
 - A tone that the animal may hear.
@@ -107,7 +120,7 @@ Weighing at every tube change is the only check for the first three. A wrong tub
 - [ ] Light times measured on the real board.
 - [ ] Listening test done; highest knob position marked.
 - [ ] A person watches the animal at the spout through the first sessions, looks for spilling and choking, and can stop the pump at once.
-- [ ] Staff know: CLEAR for 2 s, what each lock means, and that a locked pump gives nothing.
+- [ ] Staff know: how to stop juice that nobody asked for (off at the front, then unplug the reward fiber), CLEAR for 2 s, what each lock means, and that a locked pump gives nothing.
 - [ ] This review finished and signed.
 
 ## What the owner has decided
@@ -125,24 +138,25 @@ All on 2026-12-24. "Typed" are the owner's own words; "chosen" is the answer pic
 | No bench test before the board is designed | Chosen: "Skip the test and design the board" | This was not the recommended answer. If the pump, noise or motor circuit fails, the board has to be redone |
 | Missing dose | Chosen: "Try once more, then lock (Recommended)" | Ready again after about 5 s; a second one within 100 doses locks; the dose isn't given again |
 | Speaker | Typed: "can we make it so that there is a volume controlled speaker to indicate when the juicer is on?" Chosen: "While juice is being pumped (Recommended)" and "Staff, at the box (Recommended)" | - |
+| PRIME and PURGE, per press | Typed: "However much 5m of 2mm tubing is" | The fast pump gives the slow pump's 20 mL in about 18 s, so there is less time to notice a mistake; the buttons are never used with an animal at the spout. "2 mm" is read as the bore, 15.7 mL. **That reading isn't the owner's own word** |
+| After the weighing | Chosen: "Raise the counts to your limits (Recommended)" | Until then the counts give about 9 and 18 mL. The owner sees the weighed figures first |
+| Limit on a longer-term total | Chosen: "No, the minute limit is enough" | The recommended answer was to add one. If two particular circuits in the sync box fail together, one press keeps juice coming at about 13 mL a minute until a person stops it; the pump wouldn't notice. Stopping it then depends on a person or on the task software |
+| First word of the status line | Chosen: "Change it to XREWARD" | This is the easiest moment, because no pump has been built |
 
-**Decided for the slow pump, and carried over by the design, not by the owner:**
-- PRIME and PURGE may give about 20 mL a press: "2 minutes is fine. how long will it take to purge the system at the end of a session?" The slow pump takes 120 s for 20.25 mL; the fast one takes about 18 s. Question 2 asks again.
-- The PURGE button that stays in: "Add a button that stays in (Recommended)".
+**Decided for the slow pump, and carried over by the design, not by the owner:** the PURGE button that stays in, "Add a button that stays in (Recommended)".
 
 ## Questions for the owner
 
-1. **Speed.** Is 1 mL in just under a second acceptable for the animals? Should the first sessions start with a slower setting (a stop of 50 ms after each dose is possible)?
-2. **PRIME and PURGE:** is about 20 mL a press still right, now that it comes in about 18 s instead of 120 s?
-3. **After the weighing** the counts rise to about 306 doses a minute and 153 per reward, which is then really 20 and 10 mL. Is that what you meant, or should they stay at 275 and 137?
-4. **Daily or session limit:** the pump has none. Who keeps one, and how large?
-5. **A locked pump with nobody near:** who checks, and how soon must someone come? What does the animal get meanwhile?
-6. **60 s without juice** after a power cut: acceptable?
-7. **Up to about 30 mL once,** if a PRIME button is stuck and the counter fails as well: acceptable with the rule "never with an animal at the spout"?
-8. **What the pump can't see:** is weighing at every tube change enough? The maker offers a sensor in the head that sees the rotor turn; it isn't planned. Should air and bottle sensors be required?
-9. **A dose with an unknown result:** how should it count toward the animal's daily minimum and maximum?
-10. **The sound:** if the animal can hear the pump itself, is that acceptable, or must the box stand elsewhere?
-11. **Who watches the first sessions,** for how many, and what makes them stop?
+1. **Speed.** Is 1 mL in just under a second acceptable for the animals? **A slower start that works today:** the task sends small rewards with pauses between them. The pump also has a setting with a 50 ms stop after each dose, but it can't be used yet: its light times, pacing and weighing would have to be worked out and agreed first.
+2. **Daily or session limit outside the pump:** who keeps it, and how large is it? Who, or which program, notices a pump that keeps giving juice nobody asked for?
+3. **A locked pump with nobody near:** who checks, and how soon must someone come? What does the animal get meanwhile?
+4. **CLEAR for every lock.** You chose "a person holds a button for 2 seconds" for the minute limit. The design uses it for every lock, also after an extra dose or a failed self-check. Is that right?
+5. **60 s without juice** after a power cut: acceptable?
+6. **Up to about 30 mL once,** if a PRIME button is stuck and the counter fails as well: acceptable with the rule "never with an animal at the spout"?
+7. **What the pump can't see:** is weighing at every tube change enough? The maker offers a rotation sensor in the head. Whether it would see a broken tongue is to be looked into; nothing is planned. Should air and bottle sensors be required?
+8. **A dose with an unknown result:** how should it count toward the animal's daily minimum and maximum?
+9. **The sound:** if the animal can hear the pump itself, is that acceptable, or must the box stand elsewhere?
+10. **Who watches the first sessions,** for how many, and what makes them stop?
 
 ## Signature
 
