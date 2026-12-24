@@ -20,6 +20,8 @@ import subprocess
 
 import pytest
 
+from hardware.gen import fiber_links as FL
+from hardware.gen import juicer_routing as R
 from tests import copper_model as M
 from tests.test_placement import (
     MOTOR_CORNER, PCB, REPO_ROOT, Board, _bond_hole, _fp_span, _net_no, _real, _run, _scratch, bbox, bbox_gap, circle, inside, kid,
@@ -264,7 +266,7 @@ SUPPLY_MA = {"HFBR-2412TZ": 10.0,                   # AV02-0176EN: ICCL 10 max
              "MCP6002": 1.0,                        # A: 2 x 0.17 max quiescent
              "74HC4060": 15.0}                      # A: it runs the 11.0592 MHz crystal
 LOGIC_MA = 5.0                                      # A: any other logic IC, static, switching and input-level current
-PART_MA = {"J6": 40.0,                              # A: the AMT112S encoder is 16 typ, outputs unloaded
+PART_MA = {"J6": 14.0,                              # Boxer D9032.003 p.7: the encoder, 14 max
            "J11": 5.0}                              # A: a debug probe's level sense
 
 
@@ -310,6 +312,36 @@ def rail_loads(b: Board, net: str) -> dict[str, float]:
         else:
             raise AssertionError(f"{f.ref} ({f.value}) on {net}: what does it draw?")
         out.update({f"{f.ref}.{n}": amps / len(pins) for n in pins})
+    return out
+
+
+ENCODER_V, RECEIVER_V = 3.0, 4.75       # Boxer D9032.003 p.7 (3.0-5.5 V); AV02-0176EN p.26 (4.75-5.25 V)
+LEAD_OHM = 2 * 0.3 * 0.213 * 1.2 + 4 * 0.02     # the encoder's 30 cm of 28 AWG out and back, hot, and four contacts
+
+
+def supplies(b: Board) -> dict[str, float]:
+    """The least volts at the encoder, the reward receiver and the fiber LEDs' resistors: U1's low corner less what
+    the board loses with every load at its worst at once, and the encoder's lead."""
+    loads = rail_loads(b, "+5V")
+    drop, _flow = M.Rail(b, "+5V").solve(RAIL_SOURCE["+5V"], loads)
+    v = {ref: FL.V5_MIN - drop["p", f"{ref}.{num}"] for ref, num in (("J6", 1), ("U204", 2), ("R213", 1), ("R215", 1), ("U202", 14))}
+    return {**v, "J6": v["J6"] - loads["J6.1"] * LEAD_OHM}
+
+
+def check_supplies(b: Board) -> list[str]:
+    """What +5V must still be where it is used: the receiver inside the range its data sheet is stated for, the LEDs
+    at the 60 mA the optical budget starts from, the encoder 100 mV over its minimum, and the encoder's high (its
+    supply less 0.5 V) 100 mV over what the CD74HC14 may ask (SCHS129G: VT+ 3.15 V at 4.5 V, 4.2 V at 6 V)."""
+    v, out = supplies(b), []
+    for ref, least in (("U204", RECEIVER_V), ("J6", ENCODER_V + 0.1)):
+        if v[ref] < least:
+            out.append(f"{ref}: {v[ref]:.3f} V, {least} needed")
+    if v["J6"] - 0.5 < 3.15 + (FL.V5_MIN - 4.5) * 0.7 + 0.1:                # the gate at its highest supply
+        out.append(f"J6: a high of {v['J6'] - 0.5:.2f} V into U202")
+    for ref in ("R213", "R215"):
+        amps = (v[ref] - FL.VF_MAX_60) / (FL.R_LED * (1 + FL.R_LED_TOL) + FL.RDS_ON_HOT)
+        if amps < FL.IF_RATED:
+            out.append(f"{ref}: {1e3 * amps:.1f} mA, {1e3 * FL.IF_RATED:.0f} needed")
     return out
 
 
@@ -475,14 +507,17 @@ def pour_paths(b: Board) -> list[dict]:
     return out
 
 
+ETCH = 0.8              # PCBWay's normal width tolerance is 20 % (capabilities page, "width tolerance")
+
+
 def check_pour_widths(b: Board) -> list[str]:
-    """Every pour that carries the pack's or the motor's current is at its narrowest as wide as that current needs
-    at 10 C, and no via in it takes more than half of what its barrel may."""
+    """Every pour that carries the pack's or the motor's current is at its narrowest, etched 20 % under, as wide as
+    that current needs at 10 C, and no via in it takes more than half of what its barrel may."""
     out = []
     for p in pour_paths(b):
         what = f"{p['net']}, {p['from']} to {p['to']}"
-        if p["w"] < p["need"]:
-            out.append(f"{what}: {p['w']:.2f} mm at {p['at']}, {p['need']:.2f} needed")
+        if p["w"] * ETCH < p["need"]:
+            out.append(f"{what}: {p['w']:.2f} mm at {p['at']}, {p['need']:.2f} needed after etching")
         if p["via"][0] > VIA_SHARE:
             out.append(f"{what}: {p['via'][1]:.2f} A in the via at {p['via'][2]}")
     return out
@@ -552,7 +587,7 @@ def check_board_name(b: Board) -> list[str]:
 
 CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_planes_are_whole, check_moat,
           check_led_loops, check_receiver_apart, check_widths, check_thermal_vias,
-          check_power_pours, check_power_pours_in_one_piece, check_board_name, check_rail_stretches,
+          check_power_pours, check_power_pours_in_one_piece, check_board_name, check_rail_stretches, check_supplies,
           check_pour_widths, check_ground_returns]
 
 
@@ -612,6 +647,8 @@ BREAKS = [
     ("the receiver by the LED", check_receiver_apart, lambda t: with_track(
         t, (120.0, 124.0), (141.0, 124.0), "REWARD_IN_RAW")),
     ("a thin motor phase", check_widths, lambda t: _wider(t, "PHASE_A_1", 0.2)),
+    ("+5V all at 0.5, its trunk too", check_supplies, lambda t: re.sub(
+        rf"\(width {R.TRUNK_W:g}\)(\n\t\t\(layer [^\n]*\n\t\t\(net {_net_no(t, '+5V')}\))", r"(width 0.5)\1", t)),
     ("+5V all at 0.15", check_rail_stretches, lambda t: _wider(t, "+5V", 0.15)),
     ("signals through an anode's copper", check_led_loops, lambda t: re.sub(
         r'(\(name "U206 anode copper[^\n]*(?:\n(?!\t\)).*)*?\(layer "F\.Cu"\)\n\t\t\t\(pts\n)[^\n]*',
@@ -694,6 +731,8 @@ def warning_faults(d: dict) -> list[str]:
     out = [f"dangling: {v['items'][0]['description']} at {v['items'][0]['pos']}" for v in d["violations"]
            if v["type"] in ("track_dangling", "via_dangling")]
     for v in d["violations"]:
+        if v["type"] == "copper_sliver":
+            out.append(v["description"])
         if v["type"] in ("silk_overlap", "silk_over_copper"):
             out += [f"{m[1]}'s label: {v['type']}" for i in v["items"]
                     if (m := HAND_LABEL.match(i["description"])) and m[1] != "J8"]

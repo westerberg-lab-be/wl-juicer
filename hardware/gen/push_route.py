@@ -5,7 +5,8 @@ KiCadRoutingTools joins all but a handful of nets. For those it either leaves a 
 tracks) or may take up all of it, and then one stuck net became 28 open ones. Here a stuck net may pass through
 another signal's track at a price, so that it takes the way that cuts the least; each track it cuts is taken out
 where it was cut and nowhere else, and that net is joined again in its turn. A net's price rises each time it is
-cut, so two nets cannot trade the same place for ever (the PathFinder scheme).
+cut, and so does the price of the place, for every net: those with another way leave the crowded places to those
+without (the PathFinder scheme).
 
 It never touches: a locked track or via, a pad, GND, a rail or any net outside the Default class, or a closed area.
 KiCad's DRC judges the result, as for every other stage.
@@ -28,7 +29,8 @@ HOLE_GAP, EDGE_GAP = 0.25, 0.3
 VIA_COST = 1.5                          # mm of track
 AGAINST = 1.3                           # B.Cu runs across the board and F.Cu along it, as in route_juicer.LAYERS
 CUT = 0.6                               # mm of track for each 0.1 mm through another signal's room, at first
-RAISE = 1.6                             # times that, each time a net has been cut
+RAISE = 1.1                             # times that, each time a net has been cut
+CROWDED = 0.08                          # mm of track more for each 0.1 mm at a place, each time a net was cut there
 ROUNDS = 2000
 
 
@@ -60,6 +62,7 @@ class Grid:
         self.nx, self.ny = round((x1 - self.x0) / STEP) + 1, round((y1 - self.y0) / STEP) + 1
         self.hard = np.zeros((2, 2, self.ny, self.nx), np.int16)        # [track or via][layer]
         self.soft = np.zeros((2, 2, self.ny, self.nx), np.float32)
+        self.past = np.zeros((2, self.ny, self.nx), np.float32)         # [layer]: how often it was fought over
 
     def window(self, x0, y0, x1, y1):
         i0, i1 = max(0, math.floor((x0 - self.x0) / STEP)), min(self.nx, math.ceil((x1 - self.x0) / STEP) + 1)
@@ -245,6 +248,10 @@ class Router:
                 self._add(it, 1)
         if not path:
             return False
+        for lay, x, y in path:
+            i, j = round((x - self.g.x0) / STEP), round((y - self.g.y0) / STEP)
+            if self.g.soft[0, lay, j, i] > 0.01:
+                self.g.past[lay, max(0, j - 2):j + 3, max(0, i - 2):i + 3] += CROWDED
         for it in self.ends(path, parts) + self.lay(net, path):
             for other in [o for n, its in self.by_net.items() if n != net for o in its if not o.hard and self.hits(it, o)]:
                 self.cut.add(other.net)
@@ -297,9 +304,9 @@ class Router:
                 full[m[0]] = m[1]
                 no_via |= full[j0:j1, i0:i1]
         block = [memoryview(bytes(hard[0, lay].ravel().astype(np.uint8))) for lay in (0, 1)]
-        price = [soft[0, lay].ravel().tolist() for lay in (0, 1)]
+        price = [(soft[0, lay] + g.past[lay, j0:j1, i0:i1]).ravel().tolist() for lay in (0, 1)]
         via_no = memoryview(bytes(no_via.ravel().astype(np.uint8)))
-        via_price = (soft[1, 0] + soft[1, 1]).ravel().tolist()
+        via_price = (soft[1, 0] + soft[1, 1] + g.past[:, j0:j1, i0:i1].sum(0)).ravel().tolist()
         goals = {(lay, (j - j0) * ni + i - i0) for lay, j, i in goal}
         gj0, gj1 = min(c[1] for c in goal) - j0, max(c[1] for c in goal) - j0
         gi0, gi1 = min(c[2] for c in goal) - i0, max(c[2] for c in goal) - i0
