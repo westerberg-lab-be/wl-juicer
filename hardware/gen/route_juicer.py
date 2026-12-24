@@ -33,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import uuid
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -121,9 +122,12 @@ def fill(src: Path, dst: Path) -> None:
 
 RAILS = ["+5V", "+3V3"]
 PASSES = 12
+# Beside GND pins 11 and 12 of U34, where a signal wound round both left each one spoke to the pour.
+SPOKES = [(G.rect(143.4, 71.6, 144.75, 74.1), ("F.Cu",))]
 # Step 9t's timing nodes (high impedance) and the gate's output that counts a reward: joined first, short, and dear to cut.
 QUIET = ["DOSE_START_RC", "REQ_WAIT_RC", "REQ_WAIT_RCB", "REWARD_EDGE_N_RC", "REWARD_EDGE_N_RCB", "PRESET_LOAD_N_RC",
-         "PRESET_LOAD_N_RCB", "REWARD_COUNT_P", "REQ_WAIT_N"]
+         "PRESET_LOAD_N_RCB", "REWARD_COUNT_P", "REQ_WAIT_N", "REWARD_IN"]
+LOUD, QUIET_GAP = ["STEP", "GATED_STEP", "STEP_CLK*", "ENCODER_*", "PHASE_?_?"], 0.6     # mm, between those and these
 KEEP = [n for _stage, nets, _x in SENSITIVE[:7] for n in nets]      # locked for the rest: the LEDs to the step clock
 # The rest. (autoroute.py is not used: its plan pours +5V on In2, and R-L80 keeps both inner layers whole GND.)
 REST = [*LAYERS, "--max-iterations", "1000000"]
@@ -179,9 +183,9 @@ def still_open(pcb: Path) -> dict[str, int]:
     return got
 
 
-def drc(pcb: Path, severity: str = "error") -> dict:
+def drc(pcb: Path, severity: str = "error", *more: str) -> dict:
     out = pcb.with_suffix(".drc.json")
-    subprocess.run(["kicad-cli", "pcb", "drc", f"--severity-{severity}", "--format", "json", "-o", str(out), str(pcb)],
+    subprocess.run(["kicad-cli", "pcb", "drc", f"--severity-{severity}", *more, "--format", "json", "-o", str(out), str(pcb)],
                    check=True, capture_output=True)
     return json.loads(out.read_text())
 
@@ -246,7 +250,7 @@ def trim(pcb: Path) -> int:
     each takes its place. What opens a net is put back, and that net's others are then tried one by one."""
     def net_of(i):
         return re.search(r"\[([^\]]+)\]", ends[i])[1]
-    n, keep, slow, before = 0, set(), set(), still_open(pcb)
+    n, keep, slow, before, was = 0, set(), set(), still_open(pcb), conflicts(pcb)
     for _turn in range(80):
         old = pcb.read_text()
         ends = {i["uuid"]: i["description"] for v in drc(pcb, "warning")["violations"]
@@ -271,7 +275,7 @@ def trim(pcb: Path) -> int:
             mended = spokes(old, {i for i in alone if ends[i].startswith("Via")})
             new = without(mended, ids | {i for i in alone if ends[i].startswith("Via")})
             pcb.write_text(new)
-            if any(k > before.get(net, 0) for net, k in still_open(pcb).items()) or conflicts(pcb):
+            if any(k > before.get(net, 0) for net, k in still_open(pcb).items()) or conflicts(pcb) - was:
                 pcb.write_text(without(old, ids))
                 keep |= alone
         n += len(ids) + len(cut)
@@ -293,6 +297,47 @@ def clean(pcb: Path) -> None:
         if new == text:
             break
         pcb.write_text(new)
+
+
+GROWN = ((0.6, 0.3), (0.55, 0.25))
+
+
+def grow(pcb: Path) -> dict[float, int]:
+    """PCBWay's normal process takes a 0.2 mm hole through 1.6 mm at most, with no margin. So every 0.2 mm via with
+    room for it gets a 0.3 mm hole, else a 0.25 mm one, with the same 0.15 mm ring; KiCad's DRC on the refilled board is
+    the judge. Gives how many vias have each hole."""
+    drawn = {G._via_key(v)[1:3] for v in R.drawn_vias()}
+    via = re.compile(r'\t\(via\n(?:\t\t[^\n]*\n)*?\t\)\n')
+
+    def sized(text, ids, size):
+        def one(m):
+            if re.search(r'\(uuid "([^"]*)"', m[0])[1] not in ids:
+                return m[0]
+            return re.sub(r"\(drill [^)]*\)", f"(drill {size[1]})", re.sub(r"\(size [^)]*\)", f"(size {size[0]})", m[0]))
+        return via.sub(one, text)
+    small = set()
+    for m in via.finditer(pcb.read_text()):
+        x, y = re.search(r"\(at ([-\d.]+) ([-\d.]+)\)", m[0]).groups()
+        if "(drill 0.2)" in m[0] and (round(float(x), 3), round(float(y), 3)) not in drawn:
+            small.add(re.search(r'\(uuid "([^"]*)"', m[0])[1])
+    for size in GROWN:
+        big = set(small)
+        pcb.write_text(sized(pcb.read_text(), big, size))
+        while True:
+            back = set()
+            for v in drc(pcb, "error", "--refill-zones")["violations"]:
+                two = [i["uuid"] for i in v["items"] if i["uuid"] in big]
+                if two and not back & set(two):                 # of two grown vias too near each other, one
+                    back.add(two[0])
+            if not back:
+                break
+            big -= back
+            pcb.write_text(sized(pcb.read_text(), back, (0.5, 0.2)))
+        small -= big
+        print(f"grow: {len(big)} vias to {size}, {len(small)} left at 0.2", flush=True)
+        if not small:
+            break
+    return dict(Counter(v[4] for v in G.read_copper(pcb.read_text())[1]))
 
 
 def resume(work: Path, clear: list[tuple[float, ...]], board: Path | None = None) -> Path:
@@ -331,6 +376,10 @@ def resume(work: Path, clear: list[tuple[float, ...]], board: Path | None = None
             net != n and _gap(a, b, (x, y), (x, y)) < (w + s) / 2 + 0.15 - 1e-3
             or hole and _gap(a, b, (x, y), (x, y)) < (hole + d) / 2 + 0.25 - 1e-3 for n, x, y, s, d in R.drawn_vias())
     tracks = [q for q in tracks if not clash(q[0], q[1], q[2], q[3:5], q[5:7])]
+    # A quiet net that runs too near a loud one is laid again from its pads.
+    near = {q[0] for q in tracks if q[0] in QUIET for o in tracks if q[1] == o[1] and any(
+        fnmatch.fnmatchcase(o[0], p) for p in LOUD) and _gap(q[3:5], q[5:7], o[3:5], o[5:7]) < (q[2] + o[2]) / 2 + QUIET_GAP}
+    tracks, vias = ([q for q in these if q[0] not in near] for these in (tracks, vias))
     vias = [q for q in vias if not clash(q[0], None, q[3], q[1:3], q[1:3], q[4])]
     out = side(work, "9-rail")
     seed(out, tracks, vias)
@@ -452,19 +501,28 @@ def shove(work: Path, cur: Path, name: str, nets: list[str]) -> Path:
 
     def fixed(uid, net):
         return uid in held or R.class_of(net) != "Default" or net == "GND" or any(fnmatch.fnmatchcase(net, p) for p in KEEP)
-    copper = [(n, lay, w, a, b, 0.0 if lay else drill[n, round(a[0], 3), round(a[1], 3)], fixed(u, n))
+    # The tap's end is another net to the push-router, or it would join REWARD_IN to it on the way.
+    end = {G._track_key(["REWARD_IN", "F.Cu", 0.15, *a, *b]) for a, b in zip(R.TAP_END, R.TAP_END[1:])}
+    pads = json.loads(js.read_text())
+    for p in pads:
+        if p["net"] == "REWARD_IN" and math.dist((p["x"], p["y"]), R.TAP_END[-1]) < 0.1:
+            p["net"] = "REWARD_IN's end"
+    copper = [("REWARD_IN's end" if lay and G._track_key([n, lay, w, *a, *b]) in end else n, lay, w, a, b, 0.0 if lay else drill[n, round(a[0], 3), round(a[1], 3)], fixed(u, n))
               for u, n, lay, w, a, b in items(text)]
-    shut = FED + [(G.screw_keepout(*G.MOUNT_HOLES["H5"], r=G.BOND_KEEPOUT_R), G.COPPER)]
+    shut = FED + SPOKES + [(G.screw_keepout(*G.MOUNT_HOLES["H5"], r=G.BOND_KEEPOUT_R), G.COPPER)]
     for z in G._blocks(text, "zone"):
         if "(tracks not_allowed)" in z:
             pts = [(float(x), float(y)) for x, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", z)]
             shut.append((pts, re.findall(r'"([FB]\.Cu)"', re.search(r"\(layers? ([^)]*)\)", z)[1])))
     gaps = {n: R.NET_CLASSES[R.class_of(n)][1] for n in {c[0] for c in copper}}
+    loud = [n for n in gaps if any(fnmatch.fnmatchcase(n, p) for p in LOUD)]
     # Every other signal is looked at too: a joint where two tracks only graze is laid again.
     nets = sorted(nets, key=lambda n: (QUIET + [n]).index(n)) + sorted({c[0] for c in copper if R.class_of(c[0]) == "Default" and c[0] != "GND"} - set(nets))
-    tracks, vias, left = P.route(copper, json.loads(js.read_text()), nets, shut, G.outline(), gaps, (0.0, 2.0, G.W, G.H), QUIET)
+    tracks, vias, left = P.route(copper, pads, nets, shut, G.outline(), gaps, (0.0, 2.0, G.W, G.H), QUIET,
+                                 (QUIET, loud, QUIET_GAP + 0.03))
     drawn_t, drawn_v = {G._track_key(q) for q in R.drawn_tracks()}, {G._via_key(q) for q in R.drawn_vias()}
     out = side(work, name)
+    tracks = [q for q in tracks if q[0] != "REWARD_IN's end"]
     seed(out, [q for q in tracks if G._track_key(q) not in drawn_t], [q for q in vias if G._via_key(q) not in drawn_v])
     print(f"{name}: {len(nets)} nets; left {left}", flush=True)
     return out
@@ -505,6 +563,9 @@ def finish(work: Path, cur: Path, nets: list[str]) -> None:
     fill(open_, side(work, "final"))
     trimmed = trim(work / "final.kicad_pcb")
     fill(work / "final.kicad_pcb", side(work, "final"))
+    holes = grow(work / "final.kicad_pcb")
+    fill(work / "final.kicad_pcb", side(work, "final"))
+    print(f"holes: {holes}", flush=True)
     print(f"final: {trimmed} loose ends off, open {still_open(work / 'final.kicad_pcb')}", flush=True)
 
 

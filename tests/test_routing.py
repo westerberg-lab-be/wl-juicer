@@ -165,7 +165,7 @@ def _over_gnd(net, segs, gnd) -> list[str]:
 # The request hold-off's and the dose start's timing nodes (Step 9t: 10-47 kOhm, 1 nF), U16's own, and the gate output
 # that counts a reward: (longest, mm). A spike on one is a reward too many or too few.
 QUIET = {"DOSE_START_RC": 10, "REQ_WAIT_RC": 10, "REQ_WAIT_RCB": 12, "REWARD_EDGE_N_RC": 10, "REWARD_EDGE_N_RCB": 12,
-         "PRESET_LOAD_N_RC": 10, "PRESET_LOAD_N_RCB": 15, "REWARD_COUNT_P": 25}
+         "PRESET_LOAD_N_RC": 10, "PRESET_LOAD_N_RCB": 15, "REWARD_COUNT_P": 25, "REWARD_IN": 300}
 QUIET_GAP = 0.6                                     # mm, four times the least gap, from what switches fast or hard
 
 
@@ -180,6 +180,19 @@ def check_request_nodes(b: Board) -> list[str]:
         near = {o[4] for s in segs for o in loud if s[3] == o[3]
                 and poly_dist(seg_poly(*s[:3]), seg_poly(*o[:3])) < QUIET_GAP}
         out += [f"{net}: under {QUIET_GAP} mm from {n}" for n in sorted(near)]
+    return out
+
+
+def check_request_tap(b: Board) -> list[str]:
+    """R-L113: with any one track of REWARD_IN cut, U50's input still has R222 or the driver, U205; and no via stands
+    between U50.6 and R222."""
+    r, out = M.Rail(b, "REWARD_IN"), []
+    for i, s in enumerate(r.segs):
+        if not {"R222.1", "U205.2"} & r.joined_to("U50.6", {i}):
+            out.append(f"U50.6 floats with the track at {s[0]} cut")
+    r.vias, r.links = [], [q for q in r.links if not any(n[0] == "v" for n in q)]
+    if "R222.1" not in r.joined_to("U50.6"):
+        out.append("U50.6 reaches R222 through a via")
     return out
 
 
@@ -336,33 +349,52 @@ def rail_loads(b: Board, net: str) -> dict[str, float]:
     return out
 
 
-ENCODER_V, RECEIVER_V = 3.0, 4.75       # Boxer D9032.003 p.7 (3.0-5.5 V); AV02-0176EN p.26 (4.75-5.25 V)
+# The least supply each part's own data sheet names, V, for every IC on a regulated rail (U4 and U5 stand at the pack).
+LEAST_SUPPLY = [(r"HFBR-2412TZ", 4.75),             # AV02-0176EN p.26: every characteristic is stated for 4.75-5.25
+                (r"(SN)?74HCT", 4.5), (r"(SN)?74HC\d", 2.0),    # Nexperia 74HC_HCT74 Table 5, and TI's the same
+                (r"SN74LVC", 1.65),                 # SCES557E; SCES217 and SCES366 the same
+                (r"STM32G030", 2.0),                # DS12991 rev 6
+                (r"MCP6002", 1.8)]                  # DS21733
+ENCODER_V = 3.0                                     # Boxer D9032.003 p.7: 3.0-5.5 V
+RAIL_LOW = {"+5V": FL.V5_MIN, "+3V3": 3.172}        # gen_juicer_power.py: each regulator's low corner
 LEAD_OHM = 2 * 0.3 * 0.213 * 1.2 + 4 * 0.02     # the encoder's 30 cm of 28 AWG out and back, hot, and four contacts
 
 
-def supplies(b: Board) -> dict[str, float]:
-    """The least volts at the encoder, the reward receiver and the fiber LEDs' resistors: U1's low corner less what
-    the board loses with every load at its worst at once, and the encoder's lead."""
-    loads = rail_loads(b, "+5V")
-    drop, _flow = M.Rail(b, "+5V").solve(RAIL_SOURCE["+5V"], loads)
-    v = {ref: FL.V5_MIN - drop["p", f"{ref}.{num}"] for ref, num in (("J6", 1), ("U204", 2), ("R213", 1), ("R215", 1), ("U202", 14))}
-    return {**v, "J6": v["J6"] - loads["J6.1"] * LEAD_OHM}
+def supplies(b: Board) -> dict[str, tuple[float, float]]:
+    """{part: (least volts at its supply pin, volts over its data sheet's least)}: each regulator's low corner less what
+    the board loses with every load at its worst at once; for J6 less its lead too; and the fiber LEDs' resistors,
+    against what gives the LED the 60 mA the optical budget starts from."""
+    out = {}
+    for net, low in RAIL_LOW.items():
+        loads = rail_loads(b, net)
+        drop, _flow = M.Rail(b, net).solve(RAIL_SOURCE[net], loads)
+        for f in b.fps.values():
+            pins = [p.num for p in f.pads if p.net == net]
+            if not pins or f"{f.ref}.{pins[0]}" == RAIL_SOURCE[net]:
+                continue
+            if f.ref[0] == "U":
+                pins = sorted(_supply_pins(f) & set(pins))
+                least = next(v for pat, v in LEAST_SUPPLY if re.match(pat, f.value))
+            elif f.ref == "J6":
+                least = ENCODER_V
+            elif f.ref in ("R213", "R215"):
+                least = FL.VF_MAX_60 + FL.IF_RATED * (FL.R_LED * (1 + FL.R_LED_TOL) + FL.RDS_ON_HOT)
+            else:
+                continue
+            v = low - max(drop["p", f"{f.ref}.{n}"] for n in pins) - (loads["J6.1"] * LEAD_OHM if f.ref == "J6" else 0.0)
+            out[f.ref] = (v, v - least)
+    return out
 
 
 def check_supplies(b: Board) -> list[str]:
-    """What +5V must still be where it is used: the receiver inside the range its data sheet is stated for, the LEDs
-    at the 60 mA the optical budget starts from, the encoder 100 mV over its minimum, and the encoder's high (its
-    supply less 0.5 V) 100 mV over what the CD74HC14 may ask (SCHS129G: VT+ 3.15 V at 4.5 V, 4.2 V at 6 V)."""
-    v, out = supplies(b), []
-    for ref, least in (("U204", RECEIVER_V), ("J6", ENCODER_V + 0.1)):
-        if v[ref] < least:
-            out.append(f"{ref}: {v[ref]:.3f} V, {least} needed")
-    if v["J6"] - 0.5 < 3.15 + (FL.V5_MIN - 4.5) * 0.7 + 0.1:                # the gate at its highest supply
-        out.append(f"J6: a high of {v['J6'] - 0.5:.2f} V into U202")
-    for ref in ("R213", "R215"):
-        amps = (v[ref] - FL.VF_MAX_60) / (FL.R_LED * (1 + FL.R_LED_TOL) + FL.RDS_ON_HOT)
-        if amps < FL.IF_RATED:
-            out.append(f"{ref}: {1e3 * amps:.1f} mA, {1e3 * FL.IF_RATED:.0f} needed")
+    """Every IC, the encoder and the fiber LEDs have the supply their data sheets ask for, the encoder 100 mV over it;
+    and the encoder's high (its supply less 0.5 V) is 100 mV over what the CD74HC14 may ask (SCHS129G: VT+ 3.15 V
+    at 4.5 V, 4.2 V at 6 V)."""
+    v = supplies(b)
+    out = [f"{ref}: {volts:.3f} V, {1e3 * over:.0f} mV over its least" for ref, (volts, over) in v.items()
+           if over < (0.1 if ref == "J6" else 0.0)]
+    if v["J6"][0] - 0.5 < 3.15 + (FL.V5_MIN - 4.5) * 0.7 + 0.1:                # the gate at its highest supply
+        out.append(f"J6: a high of {v['J6'][0] - 0.5:.2f} V into U202")
     return out
 
 
@@ -606,7 +638,7 @@ def check_board_name(b: Board) -> list[str]:
     return out
 
 
-CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_request_nodes, check_planes_are_whole, check_moat,
+CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_request_nodes, check_request_tap, check_planes_are_whole, check_moat,
           check_led_loops, check_receiver_apart, check_widths, check_thermal_vias,
           check_power_pours, check_power_pours_in_one_piece, check_board_name, check_rail_stretches, check_supplies,
           check_pour_widths, check_ground_returns]
@@ -670,6 +702,8 @@ BREAKS = [
     ("a thin motor phase", check_widths, lambda t: _wider(t, "PHASE_A_1", 0.2)),
     ("a counted reward's line the long way round", check_request_nodes, lambda t: with_track(
         t, (57.1, 122.0), (87.0, 122.0), "REWARD_COUNT_P")),
+    ("R222 at the end of a branch, not past U50.6", check_request_tap, lambda t: t.replace(
+        "(start 117.325 70.2)", "(start 117.325 69.95)")),
     ("+5V all at 0.5, its trunk too", check_supplies, lambda t: re.sub(
         rf"\(width {R.TRUNK_W:g}\)(\n\t\t\(layer [^\n]*\n\t\t\(net {_net_no(t, '+5V')}\))", r"(width 0.5)\1", t)),
     ("+5V all at 0.15", check_rail_stretches, lambda t: _wider(t, "+5V", 0.15)),

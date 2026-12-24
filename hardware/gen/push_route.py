@@ -134,6 +134,7 @@ def _inside(p, poly) -> bool:
 
 class Router:
     def __init__(self, items: list[Item], closed, box):
+        self.apart = ((), (), 0.0)
         self.g = Grid(box)
         self.np = self.g.np
         self.by_net: dict[str, list[Item]] = defaultdict(list)
@@ -234,8 +235,11 @@ class Router:
         if len(parts) < 2:
             return None
         mine = self.by_net[net]
+        shades = self.shades(net)
         for it in mine:                                             # its own copper is no obstacle to it
             self._add(it, -1)
+        for it in shades:
+            self._add(it, 1)
         try:
             start = self.cells(parts[0])
             goal = set().union(*(self.cells(p) for p in parts[1:]))
@@ -247,6 +251,8 @@ class Router:
         finally:
             for it in mine:
                 self._add(it, 1)
+            for it in shades:
+                self._add(it, -1)
         if not path:
             return False
         for lay, x, y in path:
@@ -259,6 +265,13 @@ class Router:
                 self.take(other)
             self.put(it)
         return True
+
+    def shades(self, net: str) -> list[Item]:
+        """The tracks `net` must keep `self.apart`'s distance from, that much wider, for the length of its search."""
+        quiet, loud, gap = self.apart
+        others = loud if net in quiet else quiet if net in loud else ()
+        return [Item(n, i.lay, i.w + 2 * (gap - i.gap), i.a, i.b, layers=(i.lay,), gap=i.gap, hard=True)
+                for n in others for i in self.by_net[n] if i.lay and not i.poly]
 
     def ends(self, path, parts) -> list[Item]:
         """From each end of `path`, which is on the grid, to the middle of the track or via it starts from."""
@@ -406,10 +419,11 @@ class Router:
         return stuck + todo
 
 
-def route(copper, pads, nets, closed, edge, gaps, box, dear=()):
+def route(copper, pads, nets, closed, edge, gaps, box, dear=(), apart=((), (), 0.0)):
     """`copper` is [(net, layer or None for a via, width, one end, other end, drill, fixed)], `pads` pads_json's
     rows, `closed` [(outline, layers)], `edge` the board's outline, `gaps` each net's class clearance,
-    `dear` the nets that cost DEAR times as much to cut from the start."""
+    `dear` the nets that cost DEAR times as much to cut from the start, `apart`
+    (some nets, some others, the least gap between the two sorts' tracks)."""
     its = []
     for net, lay, w, a, b, drill, fixed in copper:
         its.append(Item(net, lay, w, a, b, layers=(lay,) if lay else LAYERS, hole=drill, gap=gaps.get(net, GAP), hard=fixed))
@@ -426,6 +440,7 @@ def route(copper, pads, nets, closed, edge, gaps, box, dear=()):
     r = Router(its, closed, box)
     for n in dear:
         r.price[n] = DEAR
+    r.apart = apart
     left = r.run(nets)
     new = [i for n in r.by_net.values() for i in n if not i.poly and i.net != "edge"]
     return ([[i.net, i.lay, i.w, *i.a, *i.b] for i in new if i.lay], [[i.net, *i.a, i.w, i.hole] for i in new if not i.lay], left)
