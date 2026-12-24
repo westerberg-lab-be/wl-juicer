@@ -954,6 +954,10 @@ PART_B_PLACES = [
     # STEP 9t fix round 3 (R-L113): the request tap's 1k at U56's PA8, and REWARD_IN's 100k at U50.6
     ("R221", ("U56", "28", "2", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
     ("R222", ("U50", "6", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    # STEP 9t fix round 5: the motor cut-off, inside the motor corner (spec Sec.7 rule 5), checked against
+    # Step 9q's routed board 2d8f157; R223 at Q203's gate, so an open gate track leaves the cut-off off
+    ("Q203", (81.25, 37.0, 0.0)),
+    ("R223", (81.75, 33.35, 90.0)),
 ]
 BOND_PART_REGION = (160.0, 112.0, W - EDGE, H - EDGE)
 

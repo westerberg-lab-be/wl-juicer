@@ -128,7 +128,7 @@ SPOKES = [(G.rect(143.4, 71.6, 144.75, 74.1), ("F.Cu",)), (G.rect(149.0, 58.7, 1
           (G.rect(55.3, 72.4, 56.7, 73.1), G.COPPER)]
 # Step 9t's timing nodes (high impedance) and the gate's output that counts a reward: joined first, short, and dear to cut.
 QUIET = ["DOSE_START_RC", "REQ_WAIT_RC", "REQ_WAIT_RCB", "REWARD_EDGE_N_RC", "REWARD_EDGE_N_RCB", "PRESET_LOAD_N_RC",
-         "PRESET_LOAD_N_RCB", "REWARD_COUNT_P", "REQ_WAIT_N", "REWARD_IN"]
+         "PRESET_LOAD_N_RCB", "REWARD_COUNT_P", "REQ_WAIT_N", "REWARD_IN", "MOTOR_CUT_MCU"]
 LOUD, QUIET_GAP = ["STEP", "GATED_STEP", "STEP_CLK*", "ENCODER_*", "PHASE_?_?"], 0.6     # mm, between those and these
 KEEP = [n for _stage, nets, _x in SENSITIVE[:7] for n in nets]      # locked for the rest: the LEDs to the step clock
 # The rest. (autoroute.py is not used: its plan pours +5V on In2, and R-L80 keeps both inner layers whole GND.)

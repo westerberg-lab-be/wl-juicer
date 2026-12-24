@@ -762,17 +762,18 @@ assembly, not a measurement the owner owes.
 
 - **The board is routed** on four layers: signals and power on F.Cu and B.Cu, In1 and In2 whole GND planes, GND
   poured on all four. DRC on the committed board, with schematic parity: 0 errors, 0 unconnected, 0 parity; no loose
-  end, no starved pad; 359 silkscreen warnings, none on a label a builder needs. 2145 vias, 13,379 tracks (19.0 m).
-- **No part of the frozen placement moved.** Two of Step 9t's new parts stand elsewhere than on its branch, by the nets they
-  serve: U209 at (57.113, 118.91, 270°), not (86.75, 94), and C217 at (60.563, 120.048), not (89.95, 95.138).
+  end, no starved pad; 360 silkscreen warnings, none on a label a builder needs. 2160 vias, 13,643 tracks (19.1 m).
+- **No part of the frozen placement moved.** Step 9t's 1f949d9 has the same places for U209, C217, Q203 and R223.
+- **The motor cut-off is routed.** `MOTOR_CUT_MCU`: 108.3 mm with 2 vias, 22.4 mm of it within 2 mm of a direction line and none near a motor lead. Step 9t's margin assumes 110 mm beside each (10.2 pF each, a gate peak of 0.32 V), so the board is no worse. R223 is joined
+  to Q203's gate by its own 3 mm track (`check_motor_cut`).
 - **+5V at the reward receiver was a fault, and is fixed.** U204 needs 4.75 V; on the first routed board 0.5 mm tracks left it
   4.58 V and the fiber LEDs 57 mA. A drawn 1.5 mm trunk with 1.2 / 0.7 vias now gives it 4.770 V with every load at its
   worst at once (20 mV over) and 4.776 V at the realistic peak of 0.49 A. `check_supplies` holds every IC with a published minimum to it; the
   next smallest margins are U54 258 mV and U7 277 mV. The margin at U204 is measured on the bench (spec §12).
 - **Ruling R-L109 (the controller):** a +5V or +3V3 stretch under 0.3 mm is judged by calculation, not by length: at most 25 mV,
-  under 10 °C, and each IC past it with its own capacitor on its side. The worst is 24.1 mm of 0.15 at (85.9, 38.9), 6 mV.
-- **0.2 mm holes.** PCBWay allows them to 1.6 mm of board and a depth ratio of 8, which this board meets with nothing to spare. 1682 of 1794
-  such vias were enlarged; 112 had no room. `pcbway-assembly-remarks.txt` asks PCBWay about those with the quote.
+  under 10 °C, and each IC past it with its own capacitor on its side. The worst is 2.2 mm of 0.15 at (89.5, 39.6), 0.4 mV.
+- **0.2 mm holes.** PCBWay allows them to 1.6 mm of board and a depth ratio of 8, which this board meets with nothing to spare. All but 110
+  such vias were enlarged; those had no room. `pcbway-assembly-remarks.txt` asks PCBWay about those with the quote.
 - **Two routers.** KiCadRoutingTools could not join the last nets; `push_route.py`, this repository's own, did, and about a fifth of the
   signal copper is its. Every check runs on the finished board and does not ask which program laid a track.
 - **Drawn, not autorouted:** the pack, VCELL and VBAT copper, both Kelvin pairs, the FETs' gate leads, the motor's
@@ -834,22 +835,60 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
   - **The same race elsewhere:** the other '123 and gate pairs on this path were run with every output's delay independent, at
     0.2 to 2 times (240 random boards): none wrong. Fix round 2's wiring fails the same test.
   - **Widths corrected:** the '123's constant at 1 nF is about 0.55, not 0.45 (spec §3.1). The in-step lit gap is 54.2 ms, published as 54.1.
-- **BL-46: single faults in the request path (fix round 3).** *Simulated*, each net forced on the netlist. **While stopped, none of them
-  gives a step.**
+- **BL-46: single faults in the queue, the dose and the prime logic (fix round 3; made complete in fix round 4, review 4).** *Simulated:* each of the
+  62 nets of the model, forced LOW and HIGH on the placed netlist (`tests/test_single_faults.py`, which fails if a net is missing here), and five
+  nets of the park latch on the whole-box model. Rows marked *reasoned* are not simulated. **Corrected:** `PRESET_LOAD_N` HIGH gives a dose without end. Until
+  fix round 4 this table said "no dose at all", because the test helper left the net at the wrong level.
+  - **Check** is spec §12's check on every new board, with its item number. It finds a fault that is there on the day, not one that comes later.
+  - **Limit** is Step 9u's planned firmware, as its brief states it. **It is not built: until then the last column reads "nothing".**
 
-  | Fault | What it does | What shows it today |
-  |---|---|---|
-  | `REQ_WAIT_N` stuck either way; `REWARD_EDGE_P` LOW; `REWARD_COUNT_P` stuck either way; `R219` open; `C41` open | **no dose at all**; nothing queues | the box reads armed and lit. A reader finds it on its first request: no dark follows, and rule 4 stops it. A person sees no juice |
-  | `REQ_BUSY_N`, `ARM_NO_REQ`, `DOSE_START_POS` or `DOSE_START_RC` LOW; `R42` open | **no dose at all**; requests queue, then `ovf` | the same, and `ovf` past 15 |
-  | `PRESET_LOAD_N` stuck either way | no dose at all, as before Step 9t | the same |
-  | **`REWARD_EDGE_P` HIGH** (`U16.13`, its ~Q still working) | nothing until a request. Then **dose after dose until the box is stopped**: the counter can no longer count down | a reader sees more darks than requests. A stop ends it, and the re-arm alone does not restart it; the next request does. **New in this place:** before fix round 2 the same fault gave no dose |
-  | `QUEUE_NOT_EMPTY` HIGH | dose after dose while armed, with no request needed | as above. Not new |
-  | `DOSE_START_POS` or `DOSE_START_RC` HIGH | steps without end while armed | as above. Not new: `DOSE_START_POS` HIGH always did it |
-  | **`REQ_BUSY_N` or `ARM_NO_REQ` HIGH; `C216` open** | doses are right until a request meets a dose start; then the old race (a dose lost or added) is back | **nothing.** Only spec §12's check on every new board |
-  | `C218` open | a start can be cut short in a window of 84 to 160 ns | **nothing** at bench steps; the start pulse's shape on a scope |
-  | `R220` open | `U30.9` floats on `C218` and can drift either way | reasoned, not simulated: no dose, or as `DOSE_START_RC` HIGH |
+  | Fault | What it does | What shows it | Check | Limit |
+  |---|---|---|---|---|
+  | **The pump runs, and dropping `ARM_SW` does not stop it** | | | | |
+  | **`PRIME_OR_PURGE_OR_PARK`, `PRIME_OR_PURGE` or `PARK` HIGH** (`U28.11`, `U27.6`, `U28.13`; R4-5) | **steps without end, armed or stopped. The box reads armed and lit.** Only the power switch stops it. Older than Step 9t | the sound of the pump, juice with no request. **No reader sees it** | 1 | **sees it, cannot stop it** |
+  | `PRIME_RAW` or `PURGE_RAW` LOW; `PRIME_ACTIVE` or `PURGE_ACTIVE` HIGH; `PANEL_CLEAR` LOW | the same, with the gate closed: as if the button were held. The owner accepted this for a stuck or shorted lead (2026-12-13) | the pump; `why=gate`; the witness reads disarmed | 1 | cannot tell it from a held button |
+  | `PARK_R_N` HIGH or `IDX_TICK` LOW | healthy until a `PRIME`; then the park never ends | the pump runs on after the button is up; `why=gate` | 4 | as above |
+  | **Doses nobody asked for; a stop ends them** | | | | |
+  | `QUEUE_NOT_EMPTY`, `QUEUE_OR_AB`, `QUEUE_OR_CD`, `QUEUE_QA`, `QUEUE_QB`, `QUEUE_QC` or `QUEUE_QD` HIGH; `DOSE_START_X` HIGH | dose after dose while armed, with no request; for `DOSE_START_X` with no pause between them | a reader sees more darks than requests, or one long dark | 1 | stops it |
+  | `DOSE_START_POS`, `DOSE_START_RC` or `DOSE_ACTIVE` HIGH; `SET_BAR` or `DOSE_ACTIVE_BAR` LOW | steps without end while armed | one long dark, past `T_fault` | 1 | stops it |
+  | **`PRESET_LOAD_N`, `DOSE_DONE_CLK`, `DOWN_BORROW_1` or `DOWN_BORROW_2` HIGH; `DOWN_BORROW_0` either way** | nothing until a request; then **one dose without end**: 13,502 steps in 20 s, about 67 turns or 3.4 mL at 50 µL a turn. Older than fix round 2 | the same | 1 | stops it, **by its cap on one run only** (R4-2); counting doses misses it |
+  | **`DOSE_END_N` HIGH** | the same, **and it goes on by itself after a stop and re-arm** | the same | 1 | stops it, again at each re-arm |
+  | `REWARD_EDGE_P` HIGH (`U16.13`, its ~Q still working) | nothing until a request; then dose after dose: the counter can no longer count down. New with fix round 2 | more darks than requests | 1 | stops it |
+  | **Rewards given late or at the wrong time** | | | | |
+  | **`QUEUE_CLR` LOW** (R4-6) | **undoes this step unseen:** requests made while stopped are kept, and given at the re-arm | nothing, until doses come at a re-arm | **4** | stops it, if credit is cleared at every stop |
+  | `ARM` or `ARM_SW` HIGH | requests are given while the MCU says stopped, also inside the re-arm's frame | the witness's darks while `armed=0` | 4 | **sees it, cannot stop it** |
+  | `ARM_GATE_X` HIGH | no button, park or stall closes the gate: a dose can run during a `PRIME` or after a jam | the status line stays `armed=1` while `PRIME` is held | 4 | nothing |
+  | `ARM_PERMIT_PARK` HIGH | the same for the buttons and the park; a stall still closes it | the same | 4 | nothing |
+  | **`STALL_N` HIGH** (`U34.8`; new in fix round 4) | nothing until the pump jams. **Then the jammed dose reads as a good one:** dark for 193 or 334 ms, then lit and armed (a reader takes 152.6 to 500 ms as one dose). The box goes on trying against the jam. Two faults at once, but the first is hidden. Older than Step 9t | **nothing on any line.** The animal gets no juice and the record says it did | **6** | nothing |
+  | `PARK_N` HIGH | the park runs past the index into a stall | the box does not re-arm after a `PRIME` | 4 | nothing |
+  | `RUN_PERMIT` HIGH, `PRIME_OR_PURGE` LOW | nothing: the park latch covers for them | nothing, and it is harmless alone | none | nothing |
+  | **`RATE_LIMIT_READY_BAR` HIGH** (new in fix round 4) | a start waits for the rate counter to come round, **up to 379 ms** | a reader's 350 ms rule can report a dose not taken that then comes | 1 | may stop it |
+  | `RATE_LIMIT_READY` HIGH; `RATE_BO_N` or `RATE_LIMIT_READY_BAR` LOW | waiting doses run with **no 50 ms pause**; the number is right | two doses read as one long dark | 5 | stops the box (the run is too long): safe, a false alarm in volume |
+  | **A dose lost or added now and then** | | | | |
+  | **`REQ_BUSY_N`, `ARM_NO_REQ` or `DOSE_START_Y` HIGH; `C216` open** | right until a request meets a dose start; then the old race is back | **nothing** | 2 | *reasoned:* an added dose, not a lost one |
+  | `C218` open | a start can be cut short in a window of 84 to 160 ns | **nothing** at bench steps; the start pulse's shape on a scope | none | nothing |
+  | `QUEUE_AND_AB` or `QUEUE_AND_CD` either way; `QUEUE_ROOM` HIGH; `QUEUE_OR_CD`, `QUEUE_QC` or `QUEUE_QD` LOW | right for a few requests; a long or full queue loses doses | fewer darks than requests | 5 | nothing |
+  | `QUEUE_QA`, `QUEUE_QB` or `QUEUE_OR_AB` LOW | a request waits for later ones, or is lost | the same | 1; `QUEUE_QB` 5 | stops it when a request has no steps; `QUEUE_QB`: nothing |
+  | `QUEUE_OVERFLOW`, `OVERFLOW_RESET_N`, `QUEUE_OVERFLOW_CLR_N` or `POR_N` LOW; `OVERFLOW_EVENT_N` or `QUEUE_OVERFLOW_BAR` HIGH | a refused request is not reported | nothing | 5 | nothing |
+  | `QUEUE_OVERFLOW` HIGH; `OVERFLOW_EVENT_N` or `QUEUE_OVERFLOW_BAR` LOW | `ovf` always shows; doses are right | the status line | 5 | nothing |
+  | **No reward, or almost none: safe for volume, and seen at the first request** | | | | |
+  | `REQ_WAIT_N`, `REWARD_COUNT_P` or `GATED_UP` either way; `REWARD_EDGE_P`, `QUEUE_ROOM`, `QUEUE_NOT_EMPTY`, `ARM_NO_REQ`, `REQ_BUSY_N`, `RATE_LIMIT_READY`, `PRESET_LOAD_N`, `DOSE_START_X`, `DOSE_START_Y`, `DOSE_START_POS`, `DOSE_START_RC`, `DOSE_ACTIVE`, `REWARD_IN`, `ARM` or `ARM_SW` LOW; `SET_BAR` or `QUEUE_CLR` HIGH; `R219`, `C41` or `R42` open | no dose at all | armed and lit, and no dark follows a request: rule 4 stops the reader. A person sees no juice | 1 | stops it (a request with no steps); `REWARD_IN` LOW: nothing, the MCU sees no request either |
+  | `ARM_GATE_X`, `ARM_PERMIT_PARK`, `RUN_PERMIT`, `STALL_N`, `PARK_N` or `POR_RC_RAW` LOW; `POR` HIGH | no dose at all: the gate never opens | `why=gate` | 1 | not needed |
+  | `STEP`, `GATED_STEP`, `STEP_CLK` or `STEP_CLK_AND_ARM` either way; `PRIME_BYPASS_STEP` HIGH | the pump does not turn | the dose shows as a fault | 1 | stops it |
+  | `RATE_BORROW_0` either way; `RATE_BO_N` or `REWARD_IN` HIGH | one dose (for `REWARD_IN` at the moment of the fault), then none | as "no dose at all" | 1 | stops it; `REWARD_IN`: nothing |
+  | `DOSE_ACTIVE_BAR` HIGH; `DOSE_END_N`, `DOSE_DONE_CLK`, `DOWN_BORROW_1` or `DOWN_BORROW_2` LOW | each dose is one step or none | the dose shows as a fault | 1 | nothing |
+  | `PRIME_ACTIVE`, `PURGE_ACTIVE`, `PRIME_BYPASS_STEP` or `PRIME_OR_PURGE_OR_PARK` LOW; `PRIME_RAW` or `PURGE_RAW` HIGH | that button does nothing, or the pump does not turn | the person pressing it | 4; `PURGE` by the daily checklist | not needed |
+  | `PARK` or `PARK_R_N` LOW; `PANEL_CLEAR` or `IDX_TICK` HIGH | no park: the head stops off the index | the next dose ends early as a fault, or the box does not re-arm | 4 | not needed |
+  | **The rest** | | | | |
+  | `PARK_REV` HIGH, `DIR` LOW | a dose turns backwards and the stall latch stops it within two steps | `why=gate` | 1 | not needed |
+  | **`PARK_REV` LOW, `DIR` HIGH** | **`PURGE` pumps towards the animal** | the person pressing it, if they watch the line | the daily checklist | nothing |
+  | `POR` LOW; `POR_N`, `POR_RC_RAW`, `OVERFLOW_RESET_N` or `QUEUE_OVERFLOW_CLR_N` HIGH | nothing once running. *Reasoned:* a latch may power up set; `ARM_SW` LOW still clears the queue and the dose | `why=gate` at some switch-ons, or an `ovf` that does not clear | none | nothing |
+  | A `DIP_BIT` line stuck | *reasoned:* a wrong preset, the same every time; the MCU reads the same line, so its cap follows the wrong value | the volume; `cfg` against the switches | none | nothing |
+  | `R220` open | *reasoned:* `U30.9` floats on `C218`: no dose, or as `DOSE_START_RC` HIGH | as those rows | 1 | as those rows |
 
   **New parts that alone can stop every dose:** `U20` unit 2, `U209`, `U8` section 2, and their R and C. They fail to no reward.
+  **For the owner (R4-5):** the first row has the effect accepted on 2026-12-13 for a stuck `PRIME` lead, but that answer covered the lead, not these gates, and
+  here the box also reads healthy. `STALL_N` HIGH is also new to the owner: it is the one fault found here that makes a missed reward read as given. A cut-off the MCU can drive was proposed to the controller in fix round 4; nothing of it is built.
 - **A limit on doses, whatever the cause (ruling R-L113).** The controller did not accept doses without end as a documented fault. The MCU will count
   requests against doses and stop the box. **The wiring is on this board** (`U50`'s spare section, `R221`, `R222`, PA8; spec §3.1). **The firmware is
   its own step: until it is done, nothing below is caught.** The rule was tried on the netlist model as a prototype (doses of 20 steps):
@@ -862,6 +901,10 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
   | `REWARD_IN` or `REQUEST_TAP` noisy, or a far end sending requests nobody meant | **not caught:** each edge counts as a request |
   | `STEP_TAP` open or stuck | **not caught:** the MCU sees no dose. Spec §12's STEP tap row finds it |
   | `ARM` or `ARM_SW` stuck HIGH after the MCU | **not stopped:** the MCU sees it and cannot act |
+  | `PRIME_OR_PURGE_OR_PARK`, `PRIME_OR_PURGE` or `PARK` stuck HIGH (R4-5) | **not stopped:** `ARM_SW` is not in that path |
+  | a dose without end (`PRESET_LOAD_N`, `DOSE_END_N`, `DOSE_DONE_CLK`, `DOWN_BORROW_*`; R4-2) | caught **only if** the step adds a cap on one unbroken run: the preset plus a small margin |
+  | `QUEUE_CLR` stuck LOW (R4-6) | caught **only if** credit is cleared at every stop and requests while stopped earn none |
+  | `U50` dead (R4-7) | **all three taps at once:** the limit is blind and nothing shows. The step must treat "armed, requests counted, no steps" as a fault; with the request tap dead too, only a dose with no request is left to see. Its own failure is found by the check's item 3 |
   | the MCU dead | its watchdog resets it and `ARM_SW` falls. An MCU that runs but no longer counts is **not caught** |
 
   **Where it is not caught, only these limit the doses:** a person (`PRIME`, the DIP or the power switch; for `ARM` stuck HIGH, the power

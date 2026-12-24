@@ -42,7 +42,7 @@ CLASS_WIDTH = {**dict.fromkeys(("PACK_A_IN", "PACK_B_IN", "PACK_A", "PACK_B", "V
 OSC_ROUTED_MAX = 20.0                    # mm, each oscillator net's whole track (this draft's: 18.3 is its longest)
 STEP_MAX = 100.0                         # spec Sec.7.5, CK-002
 LED_K_MAX = 10.0                         # each LED's cathode track, transmitter pin to driver drain
-MOAT_CROSSERS = ("PHASE_A_DIR", "NOT_PHASE_A_DIR", "PHASE_B_DIR", "NOT_PHASE_B_DIR", "HOLD", "+5V")
+MOAT_CROSSERS = ("PHASE_A_DIR", "NOT_PHASE_A_DIR", "PHASE_B_DIR", "NOT_PHASE_B_DIR", "HOLD", "MOTOR_CUT_MCU", "+5V")
 MOAT_W, MOAT_Y0, CROSS_Y_MAX = 1.5, 10.0, 11.5     # the opening is y 2-10; a crossing lane may cut the corner to 11.5
 
 
@@ -194,6 +194,43 @@ def check_request_tap(b: Board) -> list[str]:
     if "R222.1" not in r.joined_to("U50.6"):
         out.append("U50.6 reaches R222 through a via")
     return out
+
+
+CUT_NEAR, CUT_COUPLED = 2.0, 110.0      # mm: within the first a track counts as coupling with its whole capacitance
+
+
+def cut_coupling(b: Board) -> dict[str, float]:
+    """mm of MOTOR_CUT_MCU within CUT_NEAR of the direction lines, and of the motor's phases, on its layer. Beside them its
+    whole capacitance is taken as coupled, as hardware/spice/motor_cut.py takes 110 mm (gate peak 0.32 V)."""
+    out = {"direction": 0.0, "lead": 0.0}
+    for what, name in (("direction", r"(NOT_)?PHASE_[AB]_DIR$"), ("lead", r"PHASE_[AB]_[12]$")):
+        loud = [s for s in b.segments if re.match(name, s[4])]
+        for a, c, w, lay, _n in on(b, "MOTOR_CUT_MCU"):
+            n = max(1, math.ceil(math.dist(a, c) / 0.25))
+            for i in range(n):
+                p = [a[k] + (c[k] - a[k]) * (i + 0.5) / n for k in (0, 1)]
+                if any(o[3] == lay and _to_line(p, o[0], o[1]) - (w + o[2]) / 2 < CUT_NEAR for o in loud):
+                    out[what] += math.dist(a, c) / n
+    return out
+
+
+def check_motor_cut(b: Board) -> list[str]:
+    """The motor cut-off's gate (Step 9t fix round 5): while the MCU is in reset only R223 holds it low. So R223 has its own
+    short way to the gate, with no via, and a break anywhere else leaves it there; and the long track couples to the
+    direction lines and the motor's leads no more than motor_cut.py allows."""
+    r, out = M.Rail(b, "MOTOR_CUT_MCU"), []
+    if "U56.44" not in r.joined_to("Q203.1"):
+        out.append("U56.44 does not reach Q203's gate")
+    link = [i for i in range(len(r.segs)) if "R223.1" not in r.joined_to("Q203.1", {i})]
+    if (mm := sum(seg_len(r.segs[i]) for i in link)) > 4.0:
+        out.append(f"{mm:.1f} mm of track whose break leaves the gate floating")
+    r.vias, r.links = [], [q for q in r.links if not any(n[0] == "v" for n in q)]
+    if "R223.1" not in r.joined_to("Q203.1"):
+        out.append("Q203's gate reaches R223 through a via")
+    out += [f"{mm:.0f} mm beside a {what}" for what, mm in cut_coupling(b).items() if mm > CUT_COUPLED]
+    near = {o[4] for s in on(b, "MOTOR_CUT_MCU") for o in b.segments if s[3] == o[3] and re.match(r"PHASE_[AB]_[12]$", o[4])
+            and poly_dist(seg_poly(*s[:3]), seg_poly(*o[:3])) < QUIET_GAP}
+    return out + [f"MOTOR_CUT_MCU: under {QUIET_GAP} mm from {n}" for n in sorted(near)]
 
 
 def check_step_clock(b: Board) -> list[str]:
@@ -668,7 +705,7 @@ def check_board_name(b: Board) -> list[str]:
     return out
 
 
-CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_request_nodes, check_request_tap, check_planes_are_whole, check_moat,
+CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_request_nodes, check_request_tap, check_motor_cut, check_planes_are_whole, check_moat,
           check_led_loops, check_receiver_apart, check_widths, check_joints, check_thermal_vias,
           check_power_pours, check_power_pours_in_one_piece, check_board_name, check_rail_stretches, check_supplies,
           check_pour_widths, check_ground_returns]
@@ -690,6 +727,18 @@ def with_track(text, a, c, net, layer="F.Cu", w=0.2) -> str:
 def _load_on(text, net) -> tuple[float, float]:
     """A pad of `net` on some part that is neither a FET nor a controller."""
     return next((p.x, p.y) for p in parse(text).on_net(net) if p.ref[0] in "CRJ" and "F.Cu" in p.layers)
+
+
+def cut_link(text) -> str:
+    """The board with R223's own way to Q203's gate gone (the gate then has none)."""
+    b = parse(text)
+    r = M.Rail(b, "MOTOR_CUT_MCU")
+    gate = b.pad("Q203", "1")[0]
+    ends = [s for s in r.segs if any(math.dist(e, (gate.x, gate.y)) < 1.0 for e in s[:2])]
+    for (x0, y0), (x1, y1), *_ in ends:
+        text, n = re.subn(rf"\t\(segment\n\t\t\(start {x0:g} {y0:g}\)\n\t\t\(end {x1:g} {y1:g}\)\n(?:\t\t[^\n]*\n)*?\t\)\n", "", text)
+        assert n == 1
+    return text
 
 
 def without_fill(text, name) -> str:
@@ -718,6 +767,10 @@ BREAKS = [
     ("CHASSIS leaves by a via", check_chassis, lambda t: with_via(t, 170.0, 129.0, "CHASSIS")),
     ("the crystal on B.Cu", check_crystal, lambda t: with_track(t, (118.0, 63.2), (123.5, 62.41), "OSC_IN", "B.Cu")),
     ("no plane under the crystal", check_crystal, lambda t: without_fill(t, "GND plane")),
+    ("R223 not at the gate", check_motor_cut, lambda t: cut_link(t)),
+    ("the gate beside a motor lead", check_motor_cut, lambda t: with_track(t, (10, 33.0), (28, 33.0), "MOTOR_CUT_MCU")),
+    ("the gate beside a direction line for 120 mm", check_motor_cut, lambda t: with_track(with_track(
+        t, (20, 130), (140, 130), "PHASE_A_DIR"), (20, 131), (140, 131), "MOTOR_CUT_MCU")),
     ("two tracks that only graze", check_joints, lambda t: with_track(with_track(
         t, (40, 130), (42, 130), "STEP", "B.Cu", 0.15), (42.1, 130.1), (44, 130.1), "STEP", "B.Cu", 0.15)),
     ("STEP on an inner layer", check_step_clock, lambda t: with_track(t, (100, 80), (105, 80), "STEP", "In1.Cu")),

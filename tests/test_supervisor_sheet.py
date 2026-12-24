@@ -208,6 +208,16 @@ def test_no_idle_level_output_sits_on_a_pad_the_boot_loader_configures(graph, mc
         ("PB0", "PB2", "PB12")
 
 
+def test_the_motor_cut_off_is_off_unless_the_mcu_drives_it(graph, mcu):
+    """Step 9t fix round 5: PB5 straight to Q203's gate, 100k from there to GND, Q203 from VREF to
+    GND, and nothing else on the net."""
+    assert PAD[mcu_pin_of(graph, mcu, "MOTOR_CUT_MCU")]["names"] == ["PB5"] and "MOTOR_CUT_MCU" in IDLE_LEVEL_OUTPUTS
+    assert resistor_between(graph, "MOTOR_CUT_MCU", "GND") and graph.pin_net[("R223", "2")] == "GND"
+    assert [graph.pin_net[("Q203", p)] for p in "123"] == ["MOTOR_CUT_MCU", "GND", "VREF"]     # G, S, D
+    assert {k for k, n in graph.pin_net.items() if n == "MOTOR_CUT_MCU"} == {
+        (mcu, "44"), ("Q203", "1"), ("R223", "1")}
+
+
 # ---------------------------------------------------------------- the one-way taps (Task 9)
 #
 # STEP_TAP_MCU on PD2 (pad 40) and ARM_GATE_TAP_MCU on PB14 (pad 26), the pins Task 8

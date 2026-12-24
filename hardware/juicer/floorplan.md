@@ -67,7 +67,7 @@ nothing, if the box table has changed since the freeze: run `--apply-box` first 
 **What exists:**
 - **The board.** `hardware/juicer/juicer.kicad_pcb` is written by `hardware/gen/gen_juicer_pcb.py`
   from the committed netlist (`juicer.net`), the footprint libraries, the box table and the frozen
-  placement. It holds 373 parts (363 until Step 9p), 6 slotted holes (H5 plated, the CHASSIS bond) and 3 fiducials, and since
+  placement. It holds 375 parts (363 until Step 9p), 6 slotted holes (H5 plated, the CHASSIS bond) and 3 fiducials, and since
   Step 9q its routed copper, replayed from `routing.json` and `routing-fill.json`.
 - **The design rules.** `juicer.kicad_dru` carries PCBWay's 4-layer minimums (§9). `juicer.kicad_pro` carries the
   net classes (`hardware/gen/juicer_routing.py`, `NET_CLASSES`), with the drawn power copper beside them there.
@@ -1045,8 +1045,8 @@ page charges extra for holes **under** 0.2 mm or over 6 mm. It names no charge f
 quotation: the order's quote decides. **A 0.2 mm hole has no margin in depth:** the page allows a board of at most
 1.6 mm for it, and a depth-to-hole ratio of at most 8 in the normal class; this board is 1.561 mm (7.8 : 1), nominally
 1.6 (8.0 : 1), ± 10 %. So the routing's last pass gives each such via a 0.3 mm hole where there is room, else 0.25
-(`route_juicer.py`, `grow`), up to 0.5 mm to the side. 112 of 2145 vias keep the 0.2 mm hole for want of room;
-102 have 0.25, 1853 have 0.3 and 78 more. `pcbway-assembly-remarks.txt` asks PCBWay about the 112 with the quote.
+(`route_juicer.py`, `grow`), up to 0.5 mm to the side. 110 of 2160 vias keep the 0.2 mm hole for want of room;
+108 have 0.25, 1864 have 0.3 and 78 more. `pcbway-assembly-remarks.txt` asks PCBWay about the 110 with the quote.
 
 1. **Kelvin VIN/SENSE** (4414fc pp.7–8, M-6). Drawn. U4/U5 pin 7 has its own 0.25 mm trace from its own FET's drain
    pad, pin 6 its own from its own FET's source pad; both pours stop at the pads' edges, so neither trace leaves a
@@ -1058,7 +1058,7 @@ quotation: the order's quote decides. **A 0.2 mm hole has no margin in depth:** 
    are filled on both outer layers; `REWARD_IN_RAW` stands over 5 mm from any LED track (`check_led_loops`,
    `check_receiver_apart`).
 5. **The moat.** The opening is y 2–10 (y 2–9 before; R-L80 ruled 9 mm, y 0–9, before the 138 mm board). VBAT
-   crosses there as a B.Cu strip; the five slow signals of §6.3 and +5V cross there as six drawn F.Cu lanes beside
+   crosses there as a B.Cu strip; the five slow signals of §6.3, `MOTOR_CUT_MCU` and +5V cross there as seven drawn F.Cu lanes beside
    J1's pour. The router's copy of the board closes the rest of the moat to tracks, so nothing crosses elsewhere,
    and GND's fill crosses only at the opening on all four layers (`check_moat`).
 6. **GND_ISO island:** retired with the ISO7710 (Step 9o).
@@ -1088,7 +1088,12 @@ quotation: the order's quote decides. **A 0.2 mm hole has no margin in depth:** 
     `REWARD_IN` keep 0.6 mm from the step clock, the encoder's lines and the phases (`check_request_nodes`).
     **The tap** (R-L113): `REWARD_IN` passes `U50.6` and ends at `R222` on a drawn piece nothing else joins, so one broken track
     never leaves `U50`'s input floating (`check_request_tap`).
-15. **The queue's clear and the request nets, as Step 9t gave them (2026-12-23).** No part was added or moved; five nets changed at three parts'
+15. **The motor cut-off (Step 9t fix round 5).** `Q203` (81.25, 37.0, 0°) and `R223` (81.75, 33.35, 90°) stand inside the motor
+    corner, on `VREF`'s ground. `MOTOR_CUT_MCU` crosses at the opening, in the lane between `HOLD` and +5V, the farthest there
+    from `PHASE_A_DIR` (+5V moved out by one lane); beside `PHASE_A_DIR` J1's pour leaves no lane. With the MCU in reset only
+    R223 holds the gate, so the long track ends in R223's pad and a drawn 3 mm piece with no via goes on to the gate: a break in the
+    long track leaves the cut-off off. `check_motor_cut` holds that, and the coupling: the routed track is 108.3 mm with 2 vias, 22.4 mm of it within 2 mm of a direction line and none near a motor lead. Step 9t's margin assumes 110 mm beside each (10.2 pF each, a gate peak of 0.32 V), so the board is no worse. `HOLD` was routed again, for its old track ran through both parts.
+16. **The queue's clear and the request nets, as Step 9t gave them (2026-12-23).** No part was added or moved; five nets changed at three parts'
     pins. `QUEUE_CLR` is new, one track from `U54.12` (93, 86.5) to `U11.14` (71, 95), about 24 mm apart
     part to part. `ARM` gains `U54.13` and `U208.6`; `U208` (140.2, 51) stands beside `U26`, where `ARM` starts.
     `ARM_GATE_X` loses `U208.6`, `POR` loses `U11.14`, and GND loses `U54.13`. `QUEUE_CLR` is a slow level;
@@ -1116,22 +1121,22 @@ quotation: the order's quote decides. **A 0.2 mm hole has no margin in depth:** 
 
 ## 9. Checks run on this board
 
-**Step 9q, the routed board (2026-12-24).** `tests/test_routing.py` holds what follows; each check has a negative control.
+**Step 9q, the routed board with the motor cut-off (2026-12-24; work in progress: the owner has asked for a faster pump, which will probably change the motor circuit).** `tests/test_routing.py` holds what follows; each check has a negative control.
 
 | Check | Result |
 |---|---|
-| DRC, all severities, zones refilled, `--schematic-parity` | 0 errors, 0 unconnected, 0 parity; 359 warnings, all silkscreen: 199 text over copper, 154 text over text or outline, 6 at the edge |
+| DRC, all severities, zones refilled, `--schematic-parity` | 0 errors, 0 unconnected, 0 parity; 360 warnings, all silkscreen: 199 text over copper, 155 text over text or outline, 6 at the edge |
 | Labels a builder needs (fuses, connectors, switches) | clear of copper and of other text |
 | ERC | 0 |
 | KiCadRoutingTools' `check_connected.py` | every net connected |
 | KiCadRoutingTools' `check_drc.py` | 6 "soft joints", all false: it compares track ends only, and a third track runs through both. The 19 real ones of the same kind were mended, and `check_joints` holds that |
-| Tracks and vias | 13,379 tracks, 19.0 m, of which 342 (0.93 m) drawn; 2145 vias, of which 158 drawn and 427 GND |
+| Tracks and vias | 13,643 tracks, 19.1 m, of which 351 (0.99 m) drawn; 2160 vias, of which 158 drawn and 433 GND |
 | Pack, VBAT and motor pours | the narrowest place is 1.1 mm (VBAT at Q1); 0.38 needed for 1.0 A and 0.57 for 1.36 A at 10 °C, both etched 20 % under |
 | +5V | U204 4.770 V at worst (4.75 needed); U54 258 mV over, U7 277 mV over; the encoder about 4.74 V (3.0 needed) |
-| GND planes | one piece each; holes run together to over 5 mm at 38 places (36 before the vias were enlarged), the parts' own rows and mounting holes among them; the longest new one 9.3 mm at (113, 123), by J14, away from every fast net |
+| GND planes | one piece each; holes run together to over 5 mm at 40 places (36 before the vias were enlarged; counted just before `HOLD` was moved back to its lane), the parts' own rows and mounting holes among them; the longest new one 9.3 mm at (113, 123), by J14, away from every fast net |
 | Request nodes | 2.3–12.1 mm; `REWARD_COUNT_P` 15.4, `REQ_WAIT_N` 38.9, `REWARD_IN` 189.7 mm; none within 0.6 mm of a loud net |
 
-**kicad-happy's analyzers** (schematic, PCB, cross, EMC, thermal; run on this board). No finding asks for a change:
+**kicad-happy's analyzers** (schematic, PCB, cross, EMC, thermal; run on 2d8f157, before the motor cut-off, and not again since). No finding asks for a change:
 
 | Finding | Verdict |
 |---|---|
@@ -1143,7 +1148,7 @@ quotation: the order's quote decides. **A 0.2 mm hole has no margin in depth:** 
 | XV-001, nine parts not on the board | by design: the batteries, FL1–FL4 and the panel switches are off the board |
 | GP-001 ×194, gaps under signals | the tool samples a few points a track and counts each via's own clearance hole as a gap. Measured instead: the GND planes row above, and `check_step_clock` and `check_crystal` on the fast nets |
 | CK-001/002/003, "clocks" on outer layers, long, near J11, J201, J202 | by design: no signal layer is inside; `WD_CLK` runs at the 675 Hz step rate and `DOSE_PULSE` once a dose, both over unbroken GND their whole length and 3.9 mm or more from the request nodes; J201 and J202 take jumpers and J11 a cable at the bench only |
-| RP-001 ×11, no GND via beside a layer change | accepted: slow logic, its edges returned by two GND planes 427 GND vias join. The step clock's own vias are held by its check |
+| RP-001 ×11, no GND via beside a layer change | accepted: slow logic, its edges returned by two GND planes 433 GND vias join. The step clock's own vias are held by its check |
 | DC-001 ×2, DC-003 ×2 | accepted: U2's and U204's capacitors stand 5.5 and 5.1 mm off (placement frozen); C14 is U3's feed-forward capacitor, output to feedback, and needs no GND via |
 | DC-002 ×2, U206 and U207 have no capacitor | false: they are LEDs. Their drivers' feeds have C210–C213 |
 | Schematic: PP-001, PU-001, RS-001, VM-001, DS-001, SS-001 | as triaged in earlier steps; the netlist is reviewed separately. The tool does not see the MPNs, which are in the BOM's own table |

@@ -143,8 +143,10 @@ SENSORS_SHEETFILE = "sheets/sensors.kicad_sch"
 # sequencer.kicad_sch from the encoder's own A/B/Z channels (gen_juicer_sequencer.py's
 # _place_witness()), with no MCU pin anywhere in its path -- which is what design spec
 # Sec.4.3 has always required and what this sheet, as built at Task 9, quietly broke.
-CONTRACT_NETS = {"CFG_PULSE", "ARM_SW", "QUIET_SW", "QUEUE_OVERFLOW_CLR_N"}
-assert len(CONTRACT_NETS) == 4
+# STEP 9t FIX ROUND 5 adds MOTOR_CUT_MCU: PB5 straight to the drive sheet's Q203, which shorts VREF
+# to GND when HIGH (gen_juicer_drive.py _place_motor_cut()). It can stop the motor, never step it.
+CONTRACT_NETS = {"CFG_PULSE", "ARM_SW", "QUIET_SW", "QUEUE_OVERFLOW_CLR_N", "MOTOR_CUT_MCU"}
+assert len(CONTRACT_NETS) == 5
 
 # TASK 9c: DOSE_ACTIVE is no longer consumed here either. Its divider put an MCU pin
 # one 33k resistor away from a net that feeds GATED_STEP and therefore STEP -- a
@@ -1426,6 +1428,9 @@ _MCU_PIN_MAP = {
     # enforces it. (Task 9c left PB12 unassigned when it removed the DOSE_ACTIVE divider tap;
     # the tap, not the pad, was the hazard, and no divider returns with this label.)
     "24": "CFG_PULSE_MCU",              # PB12
+    # STEP 9t fix round 5: the motor cut-off, 3.3 V straight to Q203's gate, R223 100k to GND there.
+    # HIGH stops the motor; LOW or undriven leaves it alone. Not in Table 106, so F-R18 is met.
+    "44": "MOTOR_CUT_MCU",              # PB5
     # consumed, down-shifted
     "25": "QUEUE_OVERFLOW_MCU",  # PB13
     # PLAN 2026-11-07 TASK 9: the one-way taps, on the pins Task 8 reserved (hardware/
@@ -1474,7 +1479,7 @@ def _place_mcu(sch, refs):
     precision measurement, so no separate filtered reference is spent on it).
 
     EVERY PIN THIS SHEET NEEDS IS ASSIGNED IN _MCU_PIN_MAP ABOVE, TO A REAL, CONFIRMED-
-    PRESENT PHYSICAL PIN NUMBER -- 30 of 48 used since Step 9t (29 at Step 9j, 28 at firmware Task 10, 26 at Step 9e, 24
+    PRESENT PHYSICAL PIN NUMBER -- 31 of 48 used since Step 9t (29 at Step 9j, 28 at firmware Task 10, 26 at Step 9e, 24
     before; the SWD pair included), the rest no_connect()'d. PADS 33/34, CORRECTED AT PLAN 2026-11-07 TASK 8: they are "PA11 [PA9]"
     and "PA12 [PA10]" in DS12991 Rev 6 Table 12 (p.34) -- PA11 and PA12 at reset, and PA9/
     PA10 only once SYSCFG_CFGR1.PA11_RMP/PA12_RMP is set (note 4; RM0454 Rev 5 Sec.7.1.1,
@@ -1590,7 +1595,7 @@ def _place_annotations(sch):
         "does not read the encoder any more), and so did the DOSE_ACTIVE tap, whose own",
         "33k divider put an MCU pin one resistor from a net that feeds STEP.",
         "",
-        "CONTRACT_NETS produced (4): ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, CFG_PULSE.",
+        "CONTRACT_NETS produced (5): ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, CFG_PULSE, MOTOR_CUT_MCU.",
         "Consumed (15): +5V_ABD, +3V3, VBAT_SENSE, QUEUE_OVERFLOW, PRESET_CLK,",
         "PRESET_DATA, PRESET_LOAD, +5V, GND, QUIET (Task 5d: inverted here into QUIET_N",
         "for Q3's gate drive -- a cross-sheet label, not a contract net), PACK_A_SENSE,",

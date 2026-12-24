@@ -7779,6 +7779,142 @@
 		(at 134.62 579.12)
 		(uuid "61512498-734c-4072-830a-21f9dee56be7")
 	)
+	(symbol
+		(lib_id "Transistor_FET:Q_NMOS_GSD")
+		(at 134.62 535.94 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "9593a55c-18f6-4835-aee0-daf7b4c213ec")
+		(property "Reference" "Q203"
+			(at 136.65200000000002 535.94 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "AO3400A"
+			(at 136.65200000000002 538.48 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+			(at 134.62 535.94 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 134.62 535.94 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "ea205b26-fdd4-4329-85fc-535d904fadce"))
+		(pin "2" (uuid "7f3a35fb-120d-49ff-9c80-2c165c93466d"))
+		(pin "3" (uuid "4cc5adb6-eeb0-4d76-8320-04c5980dc9e0"))
+		(instances
+			(project "juicer"
+				(path "/e4a69cdf-320f-4cd2-9095-e7fbe42a117c/e44d5a53-49dc-42b5-b09c-82ce78c85ee3"
+					(reference "Q203") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "MOTOR_CUT_MCU"
+		(shape bidirectional)
+		(at 129.54 535.94 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "0b235a38-4aa7-40ca-9ca6-955af14dcfa4")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 129.54 535.94 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 137.16 541.0200000000001 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "2e10553e-f980-4541-9f5c-4f5e571ded24")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 137.16 541.0200000000001 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "VREF"
+		(shape bidirectional)
+		(at 137.16 530.86 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "ad036a78-dda4-477d-a21c-fa1c571a09a6")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 137.16 530.86 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 172.72 535.94 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "f1f168fb-f646-4d70-b02f-c7134c2aae19")
+		(property "Reference" "R223"
+			(at 174.752 535.94 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "100k"
+			(at 174.752 538.48 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 172.72 535.94 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 172.72 535.94 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "5ff7872f-b623-4bbb-b44f-101e8ae1a0c0"))
+		(pin "2" (uuid "4c168a3d-24ec-4d72-bed8-acabc8785c0f"))
+		(instances
+			(project "juicer"
+				(path "/e4a69cdf-320f-4cd2-9095-e7fbe42a117c/e44d5a53-49dc-42b5-b09c-82ce78c85ee3"
+					(reference "R223") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "MOTOR_CUT_MCU"
+		(shape bidirectional)
+		(at 172.72 532.1300000000001 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "c284a371-2353-4d70-b236-8701d72c39aa")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 172.72 532.1300000000001 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 172.72 539.75 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "7c433bc8-158d-496e-b397-ed747b172c01")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 172.72 539.75 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(text "MOTOR CUT-OFF (Step 9t fix round 5). MOTOR_CUT_MCU HIGH shorts VREF to GND: no phase current."
+		(at 210.82 535.94 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "dcef1809-cfac-4d36-b900-ee471a6f0b9a")
+	)
+	(text "PLACEMENT RULE: R223 sits AT Q203's gate, so an open gate track leaves the cut-off off;"
+		(at 210.82 541.0200000000001 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "6eceab86-f005-4d8e-8dc4-baee3ff88cab")
+	)
+	(text "both inside the motor corner; Q203's drain close to R85, no long VREF branch."
+		(at 210.82 546.1 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "04af9e60-b2e1-4489-ad75-3d2ef2828030")
+	)
 	(text "DRIVE SHEET (Task 8): two MOSFET H-bridges (P-channel high side / N-channel low"
 		(at 20.32 660.4 0)
 		(effects (font (size 1.27 1.27)))
@@ -7819,10 +7955,10 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "69943cf2-e74c-4ec3-bd41-611fc34dbe2a")
 	)
-	(text "asserted in this text). Consumed: STEP, DIR (Task 7); VBAT, +5V, GND (Task 5)."
+	(text "asserted in this text). Consumed: STEP, DIR, HOLD (Task 7); VBAT, +5V, GND (Task 5); MOTOR_CUT_MCU."
 		(at 20.32 701.04 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "79e39ad7-e57d-486c-bc5a-bcc8aa61266d")
+		(uuid "540b9ba5-37a6-426e-92a2-2002d1a02e8b")
 	)
 	(text ""
 		(at 20.32 706.12 0)

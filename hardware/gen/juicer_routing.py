@@ -233,7 +233,8 @@ def drawn_vias() -> list[list]:
 
 CROSSINGS = [("PHASE_A_DIR", 0.2, 77.97, 81.35, 88.2), ("NOT_PHASE_A_DIR", 0.2, 77.40, 81.75, 87.8),
              ("PHASE_B_DIR", 0.2, 76.83, 82.15, 87.4), ("NOT_PHASE_B_DIR", 0.2, 76.26, 82.55, 87.0),
-             ("HOLD", 0.2, 75.69, 82.95, 86.6), ("+5V", 0.5, 74.90, 83.5, 86.0)]
+             ("HOLD", 0.2, 75.69, 82.95, 86.85),
+             ("MOTOR_CUT_MCU", 0.2, 75.12, 82.8, 86.5), ("+5V", 0.5, 74.33, 83.5, 86.0)]      # the cut-off: farthest from PHASE_A_DIR
 
 
 def drawn_tracks() -> list[list]:
@@ -260,11 +261,15 @@ def drawn_tracks() -> list[list]:
     for net, w, u, x0, x1 in CROSSINGS:
         line(net, w, (x0, round(x0 - u, 3)), (x1, round(x1 - u, 3)))
     # +5V on from the opening down the moat's outer side at its own width: left to the router it was 24 mm of 0.15.
-    line("+5V", 0.5, (86.0, 11.1), (86.0, 39.5))
+    line("+5V", 0.5, (86.0, 11.67), (86.0, 39.0), (87.6, 40.6))
     # and down its inner side, past VBAT's trunk, to VREF's corner (U53, C90, R83): it was 20 mm of 0.15 there.
-    line("+5V", 0.5, (83.5, 8.6), (83.3, 8.8), (83.3, 29.6))
+    line("+5V", 0.5, (83.5, 9.17), (83.3, 9.37), (83.3, 29.6))
     line("+5V", 0.5, (83.3, 29.6), (83.3, 48.7), (81.6, 50.4), layer=B)
     line("REWARD_IN", 0.15, *TAP_END)
+    # The motor cut-off's gate: the long track ends in R223's pad, and R223 has its own way on to Q203's gate, so that a
+    # break anywhere in the long track leaves R223 holding the gate low.
+    line("MOTOR_CUT_MCU", 0.2, (82.8, 7.68), (82.8, 28.5), (82.75, 28.55), (82.75, 33.15), (81.75, 34.15))   # 0.15 clear of the +5V via
+    line("MOTOR_CUT_MCU", 0.2, (81.75, 34.15), (80.31, 35.59), (80.31, 36.05))
     for lay, pts in TRUNK:
         line("+5V", TRUNK_W, *pts, layer=lay)
     # The motor's phases, through-hole pin to pin with no via: A1 and B1 on F.Cu, A2 and B2 on B.Cu. Their rows

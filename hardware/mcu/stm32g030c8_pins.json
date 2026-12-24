@@ -1006,7 +1006,7 @@
  ],
  "rules": {
   "idle_level_outputs_off_boot_loader_pads": {
-   "rule": "Every MCU output whose idle level is load-bearing -- the pins that drive ARM_SW, CFG_PULSE and QUEUE_OVERFLOW_CLR_N, and with them QUIET_SW, PRESET_CLK and PRESET_LOAD -- sits on a pad whose boot_loader field is null: one the system-memory boot loader leaves at its reset state (analog, no pull), so its pull-down sets the idle level in the loader as it does at reset.",
+   "rule": "Every MCU output whose idle level is load-bearing -- the pins that drive ARM_SW, CFG_PULSE and QUEUE_OVERFLOW_CLR_N, and with them QUIET_SW, PRESET_CLK, PRESET_LOAD and the motor cut-off (MOTOR_CUT_MCU, Step 9t) -- sits on a pad whose boot_loader field is null: one the system-memory boot loader leaves at its reset state (analog, no pull), so its pull-down sets the idle level in the loader as it does at reset.",
    "ruling": "F-R18 (Task 8 review 1, I-1): CFG_PULSE_MCU moved from PB11 (pad 23, I2C2_SDA with pull-up in the loader) to PB12 (pad 24).",
    "nets": [
     "ARM_SW_MCU",
@@ -1014,7 +1014,8 @@
     "QUEUE_OVERFLOW_CLR_N_MCU",
     "QUIET_SW_MCU",
     "PRESET_CLK_MCU",
-    "PRESET_LOAD_MCU"
+    "PRESET_LOAD_MCU",
+    "MOTOR_CUT_MCU"
    ],
    "enforced_by": "tests/test_supervisor_sheet.py::test_no_idle_level_output_sits_on_a_pad_the_boot_loader_configures"
   }
