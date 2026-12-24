@@ -296,7 +296,7 @@ You know only bounds. They are enough.
 2. Refuse the whole reward beforehand if it doesn't fit into what is left of the last 60 s: "minute limit". The limit is 20 mL: 275 doses until the weighing, then about 306. Make it a setting. The status line gives the pump's figure.
 3. Pulse: 10 ms high, at least 50 ms low. Send pulse 1, then pulse 2 after 60 ms.
 4. Then one pulse per confirmation. **Never more than 2 unconfirmed.**
-5. Send within 30 ms of the light's return, your own filter included. Later slows the pump. It never loses or adds a dose, **but it can make your count too low:** see "Late replies" in 7.2.
+5. **Send 18 to 50 ms after the last rise, your own filter included.** Never send in the first 18 ms of light. Your board does this: 18.0 to 49.9 ms in 60 simulated rewards of 137 doses, and more than 30 ms only while another dose is outstanding. In this range every healthy dark is at least 68 ms, no dose is refused and the reward takes no longer. From 35 ms on, keep both counts (7.2).
 6. **Stalled:** 300 ms without a confirmation, counted from the later of the last rise and the sending of the oldest unconfirmed pulse. Send nothing more. Don't retry.
 7. **Stop, lost heartbeat or closed port:** drop all unsent doses at once; keep counting by rule 6. Up to 2 doses (about 0.13 mL) may still come.
 8. Report with the reward's number: requested, sent, confirmed. Missing doses are "unknown", not zero.
@@ -310,7 +310,7 @@ Count it only while one of your pulses is outstanding, and only if:
 
 **Keep both counts when the rest is in doubt.** If your pulse comes 35 to 50 ms after a rise, you can't know whether the motor stood still for 45 ms and the count of 16 began again. Then keep both counts, and ask for the 70 ms only where they agree, until the motor has surely stood still again. (Your own rule, in protocol 4.)
 
-**Late replies** (simulated, rewards of 40 doses, `hardware/fast/sim/kiosk_presets.py`). Replies up to 45 ms after the accepted light, about 63 ms after the rise, gave no false stall. **Between 50 and 60 ms after it, 171 of 400 healthy rewards ended in a false stall,** with 2 doses given and not counted; still later replies gave none. The cause is the 55 ms rule, not the count of 16: a pulse sent just after a rise, with the next one close behind, lets the motor run on, and that dose's dark can be as short as about 50 ms. Keeping both counts doesn't cure this. With 45 ms instead of 55 there was no false stall; **whether to change it is yours to decide.** Until then: reply in time.
+**The short dark.** A pulse sent within about 5 ms after a rise can give a dark of only 50 to 55 ms, if the next pulse follows about 60 ms later: the motor starts while the 22.5 ms of light are still on. It is a healthy dose, but the 55 ms rule refuses it, and your count is then too low, never too high. Only a reply about 60 ms or more after its own rise can land there. Your board never sends then, so the limits stay. (Simulated. A change of the limits would be the lab owner's decision.)
 
 **In simulation** (1,200 rewards of 40 doses per fault): no false stalls, and never more confirmed than given. A false flash or a dark flicker made the count too *low* in 70 and 66 % of the affected rewards with the rules above (30 and 18 ms; the 55 ms rule isn't in that simulation). A pulse seen twice by the pump gives one extra dose. So the pump's totals must be compared after each reward; wl-xcon does that, and waits for a line with `queued=0`.
 
@@ -339,13 +339,13 @@ Send "this reward is N doses" once, with a number. The bridge paces and reports 
 - **No pulses preloaded in the card.** After a stop, send nothing. Up to 2 doses (about 0.13 mL) may still come.
 - **A line left high gives exactly one dose**, then nothing until it has been low. After 1 s the pump goes dark with `armed=0 why=quiet`. **A staff button on the same fiber doesn't work either until the line is low.** PRIME and PURGE at the box are separate and still work.
 - After a stop the pump needs 1 s of quiet line before it arms again.
-- **The `quiet` rule may become your deliberate stop,** so it doesn't change without your yes. **Simulated by wl-sync in its own quick run; not reviewed, not built, not approved.**
+- **The `quiet` rule may become your deliberate stop,** so it doesn't change without your yes. **Simulated, not reviewed, not built, not approved.** Source of the figures below: wl-sync, its own quick run of 2026-12-24, not reviewed.
   - **Line held high for 1 s:** the pump goes dark with `armed=0 why=quiet` and stays so for as long as the line is high. Pulses that arrive meanwhile can't be told from the high line.
   - **The long pulse can itself count as one dose.** Doses accepted before it may still come during that first second. At 1 s the queue is emptied.
   - **Line low again:** the pump gets ready by itself. It is dark for at least 3.4 s in all, then needs the line low for 1 s, then tests itself: **about 5 s from the start of the dark if the line was released early, otherwise a little over 1 s after the release.** No CLEAR is needed, so hold the line until a person has looked.
   - It doesn't stop PRIME or PURGE, and it doesn't clear a lock.
   - **The simulation:** 198 pairs of failures in the sync box that make the pump run on, with this pump's model, line held for 10 s. At most 1 dose came while it was held, and none in the 10 s after the release. The run itself also ends, because the light stays dark and the sync box's step timer runs out after 2 to 3 s.
-  - **How long:** for one pair, 0.9 s was enough and 0.5 s wasn't. wl-sync advises at least 5 s. Holding until a person has looked stays the rule.
+  - **How long:** with all 198 pairs, holds of 0.75, 0.9, 1, 1.5, 2, 3 and 5 s ended every run, watched for 30 s (60 s for the 5 s hold). At 0.5 s, 80 of 198 went on. At most 1 dose came while the line was held. wl-sync advises at least 5 s. Holding until a person has looked stays the rule.
   - **It can't help** if the sync box's "or" gate, anything after it, or the box's power has failed.
 - Doses from a staff button on a shared fiber (chair rig only) can't be told apart by the pump: the sender counts them.
 
@@ -399,7 +399,6 @@ These four are real differences in what each project counts or records. The revi
 
 **Open**
 - **Light times, pacing and calibration of `q200` and `q250s50`.** Until they are agreed, both stay unused.
-- The 55 ms rule and late replies (7.2, wl-xarcade).
 - The limits after the weighing (wl-xcon).
 - The held line as a deliberate stop (8.3): wl-sync's simulation is to be reviewed, and the use approved.
 - A separate stop-only input at the pump: its place is reserved, nothing is fitted. If it ever is, it brings a new `why` word, and wl-xcon and wl-sync hear of it first.
@@ -416,5 +415,5 @@ These four are real differences in what each project counts or records. The revi
 | New row: the dose after the rest that is also the last, 105-109 ms. Longest healthy dark 120 ms, not 110 | all |
 | PRIME and PURGE: at most 15.7 mL a press, not about 20 | all |
 | The `quiet` rule doesn't change without wl-xcon's yes | wl-xcon |
-| Keep both counts; the true effect of late replies | wl-xarcade |
+| Send 18 to 50 ms after the last rise; keep both counts; the short dark. The limits stay | wl-xarcade |
 | Settled wording: at least 3.1 ms low between pulses; lines at most 1.1 s apart; at most 137 doses in one reward until the weighing | all |

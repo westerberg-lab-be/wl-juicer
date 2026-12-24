@@ -1,5 +1,6 @@
 """Why the interface allows only the preset q250 (its sections 1 and 7), and why the kiosk keeps both counts when it answers late.
-Kiosk rules as in the interface, section 7.2, against pumps with other presets; then the chair rig's 70.8 ms pacing. Uses kiosk_model.py and fsm.py."""
+Kiosk rules as in the interface, section 7.2, against pumps with other presets; then the chair rig's 70.8 ms pacing.
+Part 2 uses one fixed delay per reward and leaves out the 3 ms filter. It shows the cause, not how often it happens: with a new delay for every dose the failing band is wider. Uses kiosk_model.py and fsm.py."""
 import pathlib
 import numpy as np
 S=(pathlib.Path(__file__).parent/'kiosk_model.py').read_text().split("if __name__")[0]

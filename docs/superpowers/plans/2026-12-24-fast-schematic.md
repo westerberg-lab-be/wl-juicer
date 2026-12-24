@@ -91,7 +91,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ### Task 7: Fibers, encoder, buttons, sensors, speaker (sheets 7 to 10)
 - **In:** tasks 1, 2 and S1 (for the sensor sheet); sections 3.7, 4.2 (request filter), 9.3; the interface.
 - **Out:** four sheets; a table of every outside wire shorted.
-- [ ] **Before the fiber sheet:** wl-xcon and wl-sync have been told of the reserved stop input (task 2), and the owner has been asked whether it is to be fitted. No answer means: reserved, not fitted.
+- [ ] **Before the fiber sheet:** wl-xcon and wl-sync have been told of the reserved stop input (task 2), and the owner has decided about the stop. **wl-sync asks the owner, once, with all options;** don't ask separately. No answer means: reserved, not fitted.
 - [ ] Draw the sheets. The fourth fiber receiver is on the sheet as "not fitted"; empty, it must read "no stop".
 - [ ] For each wire that leaves the box: short to 0 V, 5 V, the box and its neighbour, on paper.
 - **Closed when:** light level and current are inside the makers' limits at both ends; no short harms a part or gives more than section 8 allows; the speaker's plug is far from PRIME's.
