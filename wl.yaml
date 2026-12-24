@@ -282,7 +282,10 @@ status:
     waited for (ruling R-L107): the board's slots float +-0.9 mm, the plate's post holes are 4.8,
     and the cut-outs are marked from the assembled stack (floorplan.md Sec.1.1, Sec.2.5). The peers review
     docs/fiber-interface-draft.md.
-    The faster design comes first (2026-12-24): the routed board is the fallback and is not ordered for now. If it is ever
+    The faster design comes first (2026-12-24). It is on paper only: docs/superpowers/specs/2026-12-24-wl-xreward-fast-design.md,
+    docs/fast-interface.md and an unsigned welfare draft; nothing is built, measured or ordered, and it is not for use with an
+    animal. Next: its schematic (docs/superpowers/plans/2026-12-24-fast-schematic.md); its board is not ordered before the
+    lever test and a firm price the owner agrees to. The slow design is parked: its routed board is the fallback and is not ordered for now. If it is ever
     wanted: its independent review, the plate and bracket (quoted), the owner's review of the routed board (an edit in KiCad
     is taken in with --freeze-routing; floorplan.md, 'Hand edits'), then the PCBWay quote and order,
     with any substitute or unworkable lead time PCBWay proposes, R10's among them, going back
@@ -313,14 +316,14 @@ status:
     docs/superpowers/specs/2026-09-12-wl-juicer-design.md; and
     docs/superpowers/plans/2026-09-19-wl-juicer-mass-module.md, executing against
     docs/superpowers/specs/2026-09-19-wl-juicer-mass-module-design.md, of which
-    only Track M-1's software exists.
+    only Track M-1's software exists. The fast pump: docs/superpowers/specs/2026-12-24-wl-xreward-fast-design.md, on paper only.
 visibility: public
 remote: https://github.com/westerberg-lab-be/wl-xreward.git
 
 summary: >-
   Pump-based reward system, controlled over an optical fiber (a BNC input until Step 9o). Same class as wl-xtilt
   and wl-sync, so wl-xtilt's spec-to-schematic-to-board playbook applies. Driven
-  by wl-exptasks' tasks, which reach it through the sync box's GPIO rather
+  by wl-xtasks' tasks, which reach it through the sync box's GPIO rather
   than directly.
 
 # Nothing this package produces runs on a lab host: it is a board whose schematic
@@ -385,6 +388,22 @@ third_party:
       regions, image filters) for the routing tests of Step 9q. Nothing the board or the
       firmware ships imports it. 1.16.3 is the one it was run with; no newer feature is
       needed, so no constraint.
+  - name: numba
+    where: dws
+    why: >-
+      hardware/fast/sim's motor and dose-logic simulations (drive.py, fsm.py, kiosk_model.py), which the fast
+      design's timing and torque figures come from, are compiled with it. No test, board or firmware uses it.
+      0.62.1 is the one they were run with; no constraint.
+  - name: matplotlib
+    where: dws
+    why: >-
+      Draws the fast design's floor plan, shaft drawings and placement trial (hardware/fast/mech, hardware/fast/placement).
+      No test uses it. Run with 3.10 and 3.11; no constraint.
+  - name: cadquery
+    where: dws
+    why: >-
+      hardware/fast/mech/shaft_parts.py and shaft_drawings.py make the fast pump's shaft adapter, motor block and test set
+      with it. No test uses it. 2.8.0 is the one they were run with; no constraint.
   - name: KiCadRoutingTools
     constraint: "==0.24.5"
     where: dws
@@ -412,7 +431,8 @@ third_party:
       floating box until Step 9f (hardware/spice/bnc_loops.py, run by
       tests/test_spice_bnc_loops.py), and that the battery path's switch-on and a
       plate short exceeded the FETs' pulsed rating until Step 9g
-      (hardware/spice/power_path.py, run by tests/test_spice_power_path.py). Without a simulator those results cannot be
+      (hardware/spice/power_path.py, run by tests/test_spice_power_path.py), and it runs the fast design's
+      limiter (hardware/fast/sim/limiter*.py, leg_test.py), which also needs the makers' models from outside the repository. Without a simulator those results cannot be
       re-derived, only believed.
   - name: ltspice
     constraint: ">=26"
