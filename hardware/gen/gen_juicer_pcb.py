@@ -941,11 +941,12 @@ PART_B_PLACES = [
     # it now drives, and its own 100 nF at its VCC pin. Placed in the logic field, nothing moved.
     ("U208", ("U26", "8", "7", STEP_9P_REGION, (0.0, 90.0, 180.0, 270.0))),
     ("C215", ("U208", "8", "1", STEP_9P_REGION, (0.0, 90.0, 180.0, 270.0))),
-    # STEP 9t fix round 2 (R-L111): the request hold-off. U209 (SN74LVC1G08, SOT-23-5) where the routing
-    # agent found room; its 100 nF at pin 5; U20 unit 2's timing R and C at U20; the dose start's R and
-    # C at U30's input. Nothing moved.
-    ("U209", (86.75, 94.0, 270.0)),
-    ("C217", (89.95, 95.138, 0.0)),                    # its 100 nF, 1.5 mm from pin 5
+    # STEP 9t fix round 2 (R-L111): the request hold-off. U209 (SN74LVC1G08, SOT-23-5) between U20 and U19,
+    # whose pins it joins (Step 9q: at its first place, (86.75, 94), its nets were three times as long);
+    # its 100 nF at pin 5; U20 unit 2's timing R and C at U20; the dose start's R and C at U30's input.
+    # Nothing moved.
+    ("U209", (57.113, 118.91, 270.0)),
+    ("C217", (60.563, 120.048, 0.0)),                  # its 100 nF, 1.7 mm from pin 5
     ("C216", ("U20", "7", "2", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
     ("R219", ("U20", "7", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
     ("C218", ("U30", "9", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
@@ -953,6 +954,10 @@ PART_B_PLACES = [
     # STEP 9t fix round 3 (R-L113): the request tap's 1k at U56's PA8, and REWARD_IN's 100k at U50.6
     ("R221", ("U56", "28", "2", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
     ("R222", ("U50", "6", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    # STEP 9t fix round 5: the motor cut-off, inside the motor corner (spec Sec.7 rule 5), checked against
+    # Step 9q's routed board 2d8f157; R223 at Q203's gate, so an open gate track leaves the cut-off off
+    ("Q203", (81.25, 37.0, 0.0)),
+    ("R223", (81.75, 33.35, 90.0)),
 ]
 BOND_PART_REGION = (160.0, 112.0, W - EDGE, H - EDGE)
 

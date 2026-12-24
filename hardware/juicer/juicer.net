@@ -1,8 +1,8 @@
 (export
 	(version "E")
 	(design
-		(source "/Users/jakewesterberg/GitHub/wl-juicer/.claude/worktrees/step9t/hardware/juicer/juicer.kicad_sch")
-		(date "2026-12-24T01:02:21")
+		(source "/private/tmp/claude-501/s/632821431244/scratchpad/b2/hardware/juicer/juicer.kicad_sch")
+		(date "2026-12-24T07:51:40")
 		(tool "Eeschema 10.0.5")
 		(sheet
 			(number "1")
@@ -18042,6 +18042,59 @@
 			)
 		)
 		(comp
+			(ref "Q203")
+			(value "AO3400A")
+			(footprint "Package_TO_SOT_SMD:SOT-23")
+			(fields
+				(field
+					(name "Footprint") "Package_TO_SOT_SMD:SOT-23")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "Transistor_FET")
+				(part "Q_NMOS_GSD")
+				(description "N-MOSFET transistor, gate/source/drain")
+			)
+			(property
+				(name "Sheetname")
+				(value "drive")
+			)
+			(property
+				(name "Sheetfile")
+				(value "sheets/drive.kicad_sch")
+			)
+			(property
+				(name "ki_keywords")
+				(value "transistor NMOS N-MOS N-MOSFET")
+			)
+			(sheetpath
+				(names "/drive/")
+				(tstamps "/e44d5a53-49dc-42b5-b09c-82ce78c85ee3/")
+			)
+			(tstamps "9593a55c-18f6-4835-aee0-daf7b4c213ec")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "3")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
 			(ref "R61")
 			(value "10k")
 			(footprint "Resistor_SMD:R_0603_1608Metric")
@@ -19539,6 +19592,60 @@
 				(tstamps "/e44d5a53-49dc-42b5-b09c-82ce78c85ee3/")
 			)
 			(tstamps "374391d3-9ca8-4b8d-9758-92d2a26f758c")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R223")
+			(value "100k")
+			(footprint "Resistor_SMD:R_0603_1608Metric")
+			(fields
+				(field
+					(name "Footprint") "Resistor_SMD:R_0603_1608Metric")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "Device")
+				(part "R")
+				(description "Resistor")
+			)
+			(property
+				(name "Sheetname")
+				(value "drive")
+			)
+			(property
+				(name "Sheetfile")
+				(value "sheets/drive.kicad_sch")
+			)
+			(property
+				(name "ki_keywords")
+				(value "R res resistor")
+			)
+			(property
+				(name "ki_fp_filters")
+				(value "R_*")
+			)
+			(sheetpath
+				(names "/drive/")
+				(tstamps "/e44d5a53-49dc-42b5-b09c-82ce78c85ee3/")
+			)
+			(tstamps "f1f168fb-f646-4d70-b02f-c7134c2aae19")
 			(units
 				(unit
 					(name "A")
@@ -23089,8 +23196,8 @@
 				(tstamps "/359ed1d7-78f3-4566-8821-fc13c6e55412/")
 			)
 			(tstamps "e03bf85a-80c9-4180-80e5-c1066dfe76b9" "521806fc-2156-4ffd-a63a-ca3b9faa352c"
-				"41c42756-8bcd-46b9-88fb-0f36d21d6aa1" "1c8a8c46-d03b-46e3-bedf-487f0f3bcc87"
 				"34b319e1-26e4-46bb-b882-5132b16d4d99" "8095129c-f59d-411f-a122-bd5096e28b3b"
+				"41c42756-8bcd-46b9-88fb-0f36d21d6aa1" "1c8a8c46-d03b-46e3-bedf-487f0f3bcc87"
 				"10a7cf50-331a-4ec1-86b2-46f0e79c3438"
 			)
 			(units
@@ -23212,9 +23319,9 @@
 				(names "/sensors/")
 				(tstamps "/359ed1d7-78f3-4566-8821-fc13c6e55412/")
 			)
-			(tstamps "47a3b0dd-f6ab-44d6-ba96-b1821f5817f7" "c4b8044b-0cfc-433e-abe1-7a9aef247b55"
-				"f7285831-14d0-4bbf-84e5-7c5455cb55b9" "1d926c6d-6cb7-46da-b5ea-adc8168e0879"
-				"e58f9eb1-7ac5-4e1a-a1d5-25e5973769fa" "c7920428-e3c8-4619-a1dd-a7ab42163828"
+			(tstamps "e58f9eb1-7ac5-4e1a-a1d5-25e5973769fa" "c7920428-e3c8-4619-a1dd-a7ab42163828"
+				"c4b8044b-0cfc-433e-abe1-7a9aef247b55" "f7285831-14d0-4bbf-84e5-7c5455cb55b9"
+				"47a3b0dd-f6ab-44d6-ba96-b1821f5817f7" "1d926c6d-6cb7-46da-b5ea-adc8168e0879"
 				"1928c7a9-d41d-499c-af6d-3958a77cf0e7"
 			)
 			(units
@@ -27265,7 +27372,7 @@
 		(net
 			(code "1")
 			(name "+3V3")
-			(class "Default")
+			(class "Rail")
 			(node
 				(ref "C12")
 				(pin "1")
@@ -27366,7 +27473,7 @@
 		(net
 			(code "2")
 			(name "+5V")
-			(class "Default")
+			(class "Rail")
 			(node
 				(ref "C201")
 				(pin "1")
@@ -28472,7 +28579,7 @@
 		(net
 			(code "3")
 			(name "+5V_ABD")
-			(class "Default")
+			(class "Rail")
 			(node
 				(ref "C19")
 				(pin "1")
@@ -28514,7 +28621,7 @@
 		(net
 			(code "4")
 			(name "+5V_ABD_PRE")
-			(class "Default")
+			(class "Rail")
 			(node
 				(ref "C14")
 				(pin "2")
@@ -28842,7 +28949,7 @@
 		(net
 			(code "20")
 			(name "CHASSIS")
-			(class "Default")
+			(class "Chassis")
 			(node
 				(ref "C22")
 				(pin "2")
@@ -30232,7 +30339,7 @@
 		(net
 			(code "77")
 			(name "GATED_STEP")
-			(class "Default")
+			(class "Clock")
 			(node
 				(ref "U12")
 				(pin "4")
@@ -30973,6 +31080,12 @@
 				(pintype "passive")
 			)
 			(node
+				(ref "Q203")
+				(pin "2")
+				(pinfunction "S_2")
+				(pintype "passive")
+			)
+			(node
 				(ref "Q4")
 				(pin "1")
 				(pinfunction "E_1")
@@ -31052,6 +31165,11 @@
 			)
 			(node
 				(ref "R222")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R223")
 				(pin "2")
 				(pintype "passive")
 			)
@@ -32365,7 +32483,7 @@
 		(net
 			(code "102")
 			(name "LDO3_IN")
-			(class "Default")
+			(class "Rail")
 			(node
 				(ref "C15")
 				(pin "1")
@@ -32544,6 +32662,28 @@
 		)
 		(net
 			(code "112")
+			(name "MOTOR_CUT_MCU")
+			(class "Default")
+			(node
+				(ref "Q203")
+				(pin "1")
+				(pinfunction "G_1")
+				(pintype "input")
+			)
+			(node
+				(ref "R223")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U56")
+				(pin "44")
+				(pinfunction "PB5_44")
+				(pintype "bidirectional")
+			)
+		)
+		(net
+			(code "113")
 			(name "MOVED_N")
 			(class "Default")
 			(node
@@ -32560,7 +32700,7 @@
 			)
 		)
 		(net
-			(code "113")
+			(code "114")
 			(name "NEAR_1")
 			(class "Default")
 			(node
@@ -32577,7 +32717,7 @@
 			)
 		)
 		(net
-			(code "114")
+			(code "115")
 			(name "NEAR_2")
 			(class "Default")
 			(node
@@ -32594,7 +32734,7 @@
 			)
 		)
 		(net
-			(code "115")
+			(code "116")
 			(name "NEAR_N")
 			(class "Default")
 			(node
@@ -32610,7 +32750,7 @@
 			)
 		)
 		(net
-			(code "116")
+			(code "117")
 			(name "NOT_PHASE_A_DIR")
 			(class "Default")
 			(node
@@ -32625,7 +32765,7 @@
 			)
 		)
 		(net
-			(code "117")
+			(code "118")
 			(name "NOT_PHASE_B_DIR")
 			(class "Default")
 			(node
@@ -32640,9 +32780,9 @@
 			)
 		)
 		(net
-			(code "118")
+			(code "119")
 			(name "OSC_IN")
-			(class "Default")
+			(class "Clock")
 			(node
 				(ref "C33")
 				(pin "1")
@@ -32667,9 +32807,9 @@
 			)
 		)
 		(net
-			(code "119")
+			(code "120")
 			(name "OSC_OUT")
-			(class "Default")
+			(class "Clock")
 			(node
 				(ref "R24")
 				(pin "2")
@@ -32688,7 +32828,7 @@
 			)
 		)
 		(net
-			(code "120")
+			(code "121")
 			(name "OVERFLOW_EVENT_N")
 			(class "Default")
 			(node
@@ -32704,7 +32844,7 @@
 			)
 		)
 		(net
-			(code "121")
+			(code "122")
 			(name "OVERFLOW_EVENT_N_RC")
 			(class "Default")
 			(node
@@ -32720,7 +32860,7 @@
 			)
 		)
 		(net
-			(code "122")
+			(code "123")
 			(name "OVERFLOW_EVENT_N_RCB")
 			(class "Default")
 			(node
@@ -32741,7 +32881,7 @@
 			)
 		)
 		(net
-			(code "123")
+			(code "124")
 			(name "OVERFLOW_RESET_N")
 			(class "Default")
 			(node
@@ -32756,9 +32896,9 @@
 			)
 		)
 		(net
-			(code "124")
+			(code "125")
 			(name "PACK_A")
-			(class "Default")
+			(class "Battery")
 			(node
 				(ref "C23")
 				(pin "1")
@@ -32794,7 +32934,7 @@
 			)
 		)
 		(net
-			(code "125")
+			(code "126")
 			(name "PACK_A_ADC")
 			(class "Default")
 			(node
@@ -32820,7 +32960,7 @@
 			)
 		)
 		(net
-			(code "128")
+			(code "129")
 			(name "PACK_A_FET_G")
 			(class "Default")
 			(node
@@ -32836,7 +32976,7 @@
 			)
 		)
 		(net
-			(code "129")
+			(code "130")
 			(name "PACK_A_GATE")
 			(class "Default")
 			(node
@@ -32852,9 +32992,9 @@
 			)
 		)
 		(net
-			(code "130")
+			(code "131")
 			(name "PACK_A_IN")
-			(class "Default")
+			(class "Battery")
 			(node
 				(ref "F2")
 				(pin "1")
@@ -32868,7 +33008,7 @@
 			)
 		)
 		(net
-			(code "131")
+			(code "132")
 			(name "PACK_A_SENSE")
 			(class "Default")
 			(node
@@ -32888,9 +33028,9 @@
 			)
 		)
 		(net
-			(code "132")
+			(code "133")
 			(name "PACK_B")
-			(class "Default")
+			(class "Battery")
 			(node
 				(ref "C26")
 				(pin "1")
@@ -32926,7 +33066,7 @@
 			)
 		)
 		(net
-			(code "133")
+			(code "134")
 			(name "PACK_B_ADC")
 			(class "Default")
 			(node
@@ -32952,7 +33092,7 @@
 			)
 		)
 		(net
-			(code "136")
+			(code "137")
 			(name "PACK_B_FET_G")
 			(class "Default")
 			(node
@@ -32968,7 +33108,7 @@
 			)
 		)
 		(net
-			(code "137")
+			(code "138")
 			(name "PACK_B_GATE")
 			(class "Default")
 			(node
@@ -32984,9 +33124,9 @@
 			)
 		)
 		(net
-			(code "138")
+			(code "139")
 			(name "PACK_B_IN")
-			(class "Default")
+			(class "Battery")
 			(node
 				(ref "F3")
 				(pin "1")
@@ -33000,7 +33140,7 @@
 			)
 		)
 		(net
-			(code "139")
+			(code "140")
 			(name "PACK_B_SENSE")
 			(class "Default")
 			(node
@@ -33020,7 +33160,7 @@
 			)
 		)
 		(net
-			(code "140")
+			(code "141")
 			(name "PANEL_CLEAR")
 			(class "Default")
 			(node
@@ -33041,7 +33181,7 @@
 			)
 		)
 		(net
-			(code "141")
+			(code "142")
 			(name "PARK")
 			(class "Default")
 			(node
@@ -33063,7 +33203,7 @@
 			)
 		)
 		(net
-			(code "142")
+			(code "143")
 			(name "PARK_N")
 			(class "Default")
 			(node
@@ -33094,7 +33234,7 @@
 			)
 		)
 		(net
-			(code "143")
+			(code "144")
 			(name "PARK_REV")
 			(class "Default")
 			(node
@@ -33110,7 +33250,7 @@
 			)
 		)
 		(net
-			(code "144")
+			(code "145")
 			(name "PARK_R_N")
 			(class "Default")
 			(node
@@ -33126,9 +33266,9 @@
 			)
 		)
 		(net
-			(code "145")
+			(code "146")
 			(name "PHASE_A_1")
-			(class "Default")
+			(class "Motor")
 			(node
 				(ref "J7")
 				(pin "1")
@@ -33149,9 +33289,9 @@
 			)
 		)
 		(net
-			(code "146")
+			(code "147")
 			(name "PHASE_A_2")
-			(class "Default")
+			(class "Motor")
 			(node
 				(ref "J7")
 				(pin "2")
@@ -33172,7 +33312,7 @@
 			)
 		)
 		(net
-			(code "147")
+			(code "148")
 			(name "PHASE_A_DIR")
 			(class "Default")
 			(node
@@ -33192,7 +33332,7 @@
 			)
 		)
 		(net
-			(code "148")
+			(code "149")
 			(name "PHASE_A_FB")
 			(class "Default")
 			(node
@@ -33213,7 +33353,7 @@
 			)
 		)
 		(net
-			(code "149")
+			(code "150")
 			(name "PHASE_A_HS1_G")
 			(class "Default")
 			(node
@@ -33229,7 +33369,7 @@
 			)
 		)
 		(net
-			(code "150")
+			(code "151")
 			(name "PHASE_A_HS2_G")
 			(class "Default")
 			(node
@@ -33245,7 +33385,7 @@
 			)
 		)
 		(net
-			(code "151")
+			(code "152")
 			(name "PHASE_A_LEG1_BASE")
 			(class "Default")
 			(node
@@ -33261,7 +33401,7 @@
 			)
 		)
 		(net
-			(code "152")
+			(code "153")
 			(name "PHASE_A_LEG1_GATE")
 			(class "Default")
 			(node
@@ -33287,7 +33427,7 @@
 			)
 		)
 		(net
-			(code "153")
+			(code "154")
 			(name "PHASE_A_LEG2_BASE")
 			(class "Default")
 			(node
@@ -33303,7 +33443,7 @@
 			)
 		)
 		(net
-			(code "154")
+			(code "155")
 			(name "PHASE_A_LEG2_GATE")
 			(class "Default")
 			(node
@@ -33329,7 +33469,7 @@
 			)
 		)
 		(net
-			(code "155")
+			(code "156")
 			(name "PHASE_A_LS1_G")
 			(class "Default")
 			(node
@@ -33345,7 +33485,7 @@
 			)
 		)
 		(net
-			(code "156")
+			(code "157")
 			(name "PHASE_A_LS2_G")
 			(class "Default")
 			(node
@@ -33361,7 +33501,7 @@
 			)
 		)
 		(net
-			(code "157")
+			(code "158")
 			(name "PHASE_A_OPOUT")
 			(class "Default")
 			(node
@@ -33381,7 +33521,7 @@
 			)
 		)
 		(net
-			(code "158")
+			(code "159")
 			(name "PHASE_A_PASS_G")
 			(class "Default")
 			(node
@@ -33397,9 +33537,9 @@
 			)
 		)
 		(net
-			(code "159")
+			(code "160")
 			(name "PHASE_A_RTN")
-			(class "Default")
+			(class "Motor")
 			(node
 				(ref "Q10")
 				(pin "3")
@@ -33420,9 +33560,9 @@
 			)
 		)
 		(net
-			(code "160")
+			(code "161")
 			(name "PHASE_A_SENSE")
-			(class "Default")
+			(class "Motor")
 			(node
 				(ref "Q12")
 				(pin "3")
@@ -33441,9 +33581,9 @@
 			)
 		)
 		(net
-			(code "161")
+			(code "162")
 			(name "PHASE_B_1")
-			(class "Default")
+			(class "Motor")
 			(node
 				(ref "J7")
 				(pin "3")
@@ -33464,9 +33604,9 @@
 			)
 		)
 		(net
-			(code "162")
+			(code "163")
 			(name "PHASE_B_2")
-			(class "Default")
+			(class "Motor")
 			(node
 				(ref "J7")
 				(pin "4")
@@ -33487,7 +33627,7 @@
 			)
 		)
 		(net
-			(code "163")
+			(code "164")
 			(name "PHASE_B_DIR")
 			(class "Default")
 			(node
@@ -33513,7 +33653,7 @@
 			)
 		)
 		(net
-			(code "164")
+			(code "165")
 			(name "PHASE_B_FB")
 			(class "Default")
 			(node
@@ -33534,7 +33674,7 @@
 			)
 		)
 		(net
-			(code "165")
+			(code "166")
 			(name "PHASE_B_HS1_G")
 			(class "Default")
 			(node
@@ -33550,7 +33690,7 @@
 			)
 		)
 		(net
-			(code "166")
+			(code "167")
 			(name "PHASE_B_HS2_G")
 			(class "Default")
 			(node
@@ -33566,7 +33706,7 @@
 			)
 		)
 		(net
-			(code "167")
+			(code "168")
 			(name "PHASE_B_LEG1_BASE")
 			(class "Default")
 			(node
@@ -33582,7 +33722,7 @@
 			)
 		)
 		(net
-			(code "168")
+			(code "169")
 			(name "PHASE_B_LEG1_GATE")
 			(class "Default")
 			(node
@@ -33608,7 +33748,7 @@
 			)
 		)
 		(net
-			(code "169")
+			(code "170")
 			(name "PHASE_B_LEG2_BASE")
 			(class "Default")
 			(node
@@ -33624,7 +33764,7 @@
 			)
 		)
 		(net
-			(code "170")
+			(code "171")
 			(name "PHASE_B_LEG2_GATE")
 			(class "Default")
 			(node
@@ -33650,7 +33790,7 @@
 			)
 		)
 		(net
-			(code "171")
+			(code "172")
 			(name "PHASE_B_LS1_G")
 			(class "Default")
 			(node
@@ -33666,7 +33806,7 @@
 			)
 		)
 		(net
-			(code "172")
+			(code "173")
 			(name "PHASE_B_LS2_G")
 			(class "Default")
 			(node
@@ -33682,7 +33822,7 @@
 			)
 		)
 		(net
-			(code "173")
+			(code "174")
 			(name "PHASE_B_OPOUT")
 			(class "Default")
 			(node
@@ -33702,7 +33842,7 @@
 			)
 		)
 		(net
-			(code "174")
+			(code "175")
 			(name "PHASE_B_PASS_G")
 			(class "Default")
 			(node
@@ -33718,9 +33858,9 @@
 			)
 		)
 		(net
-			(code "175")
+			(code "176")
 			(name "PHASE_B_RTN")
-			(class "Default")
+			(class "Motor")
 			(node
 				(ref "Q17")
 				(pin "3")
@@ -33741,9 +33881,9 @@
 			)
 		)
 		(net
-			(code "176")
+			(code "177")
 			(name "PHASE_B_SENSE")
-			(class "Default")
+			(class "Motor")
 			(node
 				(ref "Q19")
 				(pin "3")
@@ -33762,7 +33902,7 @@
 			)
 		)
 		(net
-			(code "177")
+			(code "178")
 			(name "POR")
 			(class "Default")
 			(node
@@ -33823,7 +33963,7 @@
 			)
 		)
 		(net
-			(code "178")
+			(code "179")
 			(name "POR_N")
 			(class "Default")
 			(node
@@ -33867,7 +34007,7 @@
 			)
 		)
 		(net
-			(code "179")
+			(code "180")
 			(name "POR_RC_RAW")
 			(class "Default")
 			(node
@@ -33887,7 +34027,7 @@
 			)
 		)
 		(net
-			(code "180")
+			(code "181")
 			(name "PRESET_CLK")
 			(class "Default")
 			(node
@@ -33914,7 +34054,7 @@
 			)
 		)
 		(net
-			(code "181")
+			(code "182")
 			(name "PRESET_CLK_MCU")
 			(class "Default")
 			(node
@@ -33935,7 +34075,7 @@
 			)
 		)
 		(net
-			(code "182")
+			(code "183")
 			(name "PRESET_CLK_MID")
 			(class "Default")
 			(node
@@ -33950,7 +34090,7 @@
 			)
 		)
 		(net
-			(code "183")
+			(code "184")
 			(name "PRESET_DATA")
 			(class "Default")
 			(node
@@ -33966,7 +34106,7 @@
 			)
 		)
 		(net
-			(code "184")
+			(code "185")
 			(name "PRESET_DATA_MCU")
 			(class "Default")
 			(node
@@ -33987,7 +34127,7 @@
 			)
 		)
 		(net
-			(code "185")
+			(code "186")
 			(name "PRESET_LOAD")
 			(class "Default")
 			(node
@@ -34014,7 +34154,7 @@
 			)
 		)
 		(net
-			(code "186")
+			(code "187")
 			(name "PRESET_LOAD_MCU")
 			(class "Default")
 			(node
@@ -34035,7 +34175,7 @@
 			)
 		)
 		(net
-			(code "187")
+			(code "188")
 			(name "PRESET_LOAD_N")
 			(class "Default")
 			(node
@@ -34076,7 +34216,7 @@
 			)
 		)
 		(net
-			(code "188")
+			(code "189")
 			(name "PRESET_LOAD_N_RC")
 			(class "Default")
 			(node
@@ -34092,7 +34232,7 @@
 			)
 		)
 		(net
-			(code "189")
+			(code "190")
 			(name "PRESET_LOAD_N_RCB")
 			(class "Default")
 			(node
@@ -34113,7 +34253,7 @@
 			)
 		)
 		(net
-			(code "190")
+			(code "191")
 			(name "PRIME_ACTIVE")
 			(class "Default")
 			(node
@@ -34138,7 +34278,7 @@
 			)
 		)
 		(net
-			(code "191")
+			(code "192")
 			(name "PRIME_BYPASS_STEP")
 			(class "Default")
 			(node
@@ -34153,7 +34293,7 @@
 			)
 		)
 		(net
-			(code "192")
+			(code "193")
 			(name "PRIME_OR_PURGE")
 			(class "Default")
 			(node
@@ -34168,7 +34308,7 @@
 			)
 		)
 		(net
-			(code "193")
+			(code "194")
 			(name "PRIME_OR_PURGE_OR_PARK")
 			(class "Default")
 			(node
@@ -34183,7 +34323,7 @@
 			)
 		)
 		(net
-			(code "194")
+			(code "195")
 			(name "PRIME_PNL")
 			(class "Default")
 			(node
@@ -34205,7 +34345,7 @@
 			)
 		)
 		(net
-			(code "195")
+			(code "196")
 			(name "PRIME_RAW")
 			(class "Default")
 			(node
@@ -34236,7 +34376,7 @@
 			)
 		)
 		(net
-			(code "196")
+			(code "197")
 			(name "PURGE_ACTIVE")
 			(class "Default")
 			(node
@@ -34261,7 +34401,7 @@
 			)
 		)
 		(net
-			(code "197")
+			(code "198")
 			(name "PURGE_PNL")
 			(class "Default")
 			(node
@@ -34283,7 +34423,7 @@
 			)
 		)
 		(net
-			(code "198")
+			(code "199")
 			(name "PURGE_RAW")
 			(class "Default")
 			(node
@@ -34320,7 +34460,7 @@
 			)
 		)
 		(net
-			(code "199")
+			(code "200")
 			(name "PWR_GATE")
 			(class "Default")
 			(node
@@ -34346,7 +34486,7 @@
 			)
 		)
 		(net
-			(code "200")
+			(code "201")
 			(name "PWR_SW")
 			(class "Default")
 			(node
@@ -34367,7 +34507,7 @@
 			)
 		)
 		(net
-			(code "201")
+			(code "202")
 			(name "Q3_GATE")
 			(class "Default")
 			(node
@@ -34383,7 +34523,7 @@
 			)
 		)
 		(net
-			(code "202")
+			(code "203")
 			(name "Q3_GATE_DRV")
 			(class "Default")
 			(node
@@ -34404,7 +34544,7 @@
 			)
 		)
 		(net
-			(code "203")
+			(code "204")
 			(name "Q3_SHIFT_BASE")
 			(class "Default")
 			(node
@@ -34420,7 +34560,7 @@
 			)
 		)
 		(net
-			(code "204")
+			(code "205")
 			(name "QUEUE_AND_AB")
 			(class "Default")
 			(node
@@ -34435,7 +34575,7 @@
 			)
 		)
 		(net
-			(code "205")
+			(code "206")
 			(name "QUEUE_AND_CD")
 			(class "Default")
 			(node
@@ -34450,7 +34590,7 @@
 			)
 		)
 		(net
-			(code "206")
+			(code "207")
 			(name "QUEUE_CLR")
 			(class "Default")
 			(node
@@ -34466,7 +34606,7 @@
 			)
 		)
 		(net
-			(code "207")
+			(code "208")
 			(name "QUEUE_NOT_EMPTY")
 			(class "Default")
 			(node
@@ -34481,7 +34621,7 @@
 			)
 		)
 		(net
-			(code "208")
+			(code "209")
 			(name "QUEUE_OR_AB")
 			(class "Default")
 			(node
@@ -34496,7 +34636,7 @@
 			)
 		)
 		(net
-			(code "209")
+			(code "210")
 			(name "QUEUE_OR_CD")
 			(class "Default")
 			(node
@@ -34511,7 +34651,7 @@
 			)
 		)
 		(net
-			(code "210")
+			(code "211")
 			(name "QUEUE_OVERFLOW")
 			(class "Default")
 			(node
@@ -34531,7 +34671,7 @@
 			)
 		)
 		(net
-			(code "211")
+			(code "212")
 			(name "QUEUE_OVERFLOW_BAR")
 			(class "Default")
 			(node
@@ -34546,7 +34686,7 @@
 			)
 		)
 		(net
-			(code "212")
+			(code "213")
 			(name "QUEUE_OVERFLOW_CLR_N")
 			(class "Default")
 			(node
@@ -34566,7 +34706,7 @@
 			)
 		)
 		(net
-			(code "213")
+			(code "214")
 			(name "QUEUE_OVERFLOW_CLR_N_MCU")
 			(class "Default")
 			(node
@@ -34587,7 +34727,7 @@
 			)
 		)
 		(net
-			(code "214")
+			(code "215")
 			(name "QUEUE_OVERFLOW_MCU")
 			(class "Default")
 			(node
@@ -34608,7 +34748,7 @@
 			)
 		)
 		(net
-			(code "215")
+			(code "216")
 			(name "QUEUE_QA")
 			(class "Default")
 			(node
@@ -34629,7 +34769,7 @@
 			)
 		)
 		(net
-			(code "216")
+			(code "217")
 			(name "QUEUE_QB")
 			(class "Default")
 			(node
@@ -34650,7 +34790,7 @@
 			)
 		)
 		(net
-			(code "217")
+			(code "218")
 			(name "QUEUE_QC")
 			(class "Default")
 			(node
@@ -34671,7 +34811,7 @@
 			)
 		)
 		(net
-			(code "218")
+			(code "219")
 			(name "QUEUE_QD")
 			(class "Default")
 			(node
@@ -34692,7 +34832,7 @@
 			)
 		)
 		(net
-			(code "219")
+			(code "220")
 			(name "QUEUE_ROOM")
 			(class "Default")
 			(node
@@ -34713,7 +34853,7 @@
 			)
 		)
 		(net
-			(code "220")
+			(code "221")
 			(name "QUIET")
 			(class "Default")
 			(node
@@ -34728,7 +34868,7 @@
 			)
 		)
 		(net
-			(code "221")
+			(code "222")
 			(name "QUIET_N")
 			(class "Default")
 			(node
@@ -34743,7 +34883,7 @@
 			)
 		)
 		(net
-			(code "222")
+			(code "223")
 			(name "QUIET_PARTIAL")
 			(class "Default")
 			(node
@@ -34758,7 +34898,7 @@
 			)
 		)
 		(net
-			(code "223")
+			(code "224")
 			(name "QUIET_SW")
 			(class "Default")
 			(node
@@ -34778,7 +34918,7 @@
 			)
 		)
 		(net
-			(code "224")
+			(code "225")
 			(name "QUIET_SW_MCU")
 			(class "Default")
 			(node
@@ -34799,7 +34939,7 @@
 			)
 		)
 		(net
-			(code "225")
+			(code "226")
 			(name "QUIET_SW_MID")
 			(class "Default")
 			(node
@@ -34814,7 +34954,7 @@
 			)
 		)
 		(net
-			(code "226")
+			(code "227")
 			(name "RATE_BORROW_0")
 			(class "Default")
 			(node
@@ -34831,7 +34971,7 @@
 			)
 		)
 		(net
-			(code "227")
+			(code "228")
 			(name "RATE_BO_N")
 			(class "Default")
 			(node
@@ -34847,7 +34987,7 @@
 			)
 		)
 		(net
-			(code "228")
+			(code "229")
 			(name "RATE_LIMIT_READY")
 			(class "Default")
 			(node
@@ -34867,7 +35007,7 @@
 			)
 		)
 		(net
-			(code "229")
+			(code "230")
 			(name "RATE_LIMIT_READY_BAR")
 			(class "Default")
 			(node
@@ -34882,7 +35022,7 @@
 			)
 		)
 		(net
-			(code "230")
+			(code "231")
 			(name "REQUEST_TAP")
 			(class "Default")
 			(node
@@ -34897,7 +35037,7 @@
 			)
 		)
 		(net
-			(code "231")
+			(code "232")
 			(name "REQUEST_TAP_MCU")
 			(class "Default")
 			(node
@@ -34913,7 +35053,7 @@
 			)
 		)
 		(net
-			(code "232")
+			(code "233")
 			(name "REQ_BUSY_N")
 			(class "Default")
 			(node
@@ -34930,7 +35070,7 @@
 			)
 		)
 		(net
-			(code "233")
+			(code "234")
 			(name "REQ_WAIT_N")
 			(class "Default")
 			(node
@@ -34952,7 +35092,7 @@
 			)
 		)
 		(net
-			(code "234")
+			(code "235")
 			(name "REQ_WAIT_RC")
 			(class "Default")
 			(node
@@ -34968,7 +35108,7 @@
 			)
 		)
 		(net
-			(code "235")
+			(code "236")
 			(name "REQ_WAIT_RCB")
 			(class "Default")
 			(node
@@ -34989,7 +35129,7 @@
 			)
 		)
 		(net
-			(code "236")
+			(code "237")
 			(name "REVERSED")
 			(class "Default")
 			(node
@@ -35004,7 +35144,7 @@
 			)
 		)
 		(net
-			(code "237")
+			(code "238")
 			(name "REV_A")
 			(class "Default")
 			(node
@@ -35019,7 +35159,7 @@
 			)
 		)
 		(net
-			(code "238")
+			(code "239")
 			(name "REV_ARM")
 			(class "Default")
 			(node
@@ -35053,7 +35193,7 @@
 			)
 		)
 		(net
-			(code "239")
+			(code "240")
 			(name "REV_ARM_EN")
 			(class "Default")
 			(node
@@ -35068,7 +35208,7 @@
 			)
 		)
 		(net
-			(code "240")
+			(code "241")
 			(name "REV_A_DN_N")
 			(class "Default")
 			(node
@@ -35084,7 +35224,7 @@
 			)
 		)
 		(net
-			(code "241")
+			(code "242")
 			(name "REV_A_UP_N")
 			(class "Default")
 			(node
@@ -35100,7 +35240,7 @@
 			)
 		)
 		(net
-			(code "242")
+			(code "243")
 			(name "REV_B")
 			(class "Default")
 			(node
@@ -35115,7 +35255,7 @@
 			)
 		)
 		(net
-			(code "243")
+			(code "244")
 			(name "REV_B_DN_N")
 			(class "Default")
 			(node
@@ -35131,7 +35271,7 @@
 			)
 		)
 		(net
-			(code "244")
+			(code "245")
 			(name "REV_B_UP_N")
 			(class "Default")
 			(node
@@ -35147,7 +35287,7 @@
 			)
 		)
 		(net
-			(code "245")
+			(code "246")
 			(name "REWARD_COUNT_P")
 			(class "Default")
 			(node
@@ -35168,7 +35308,7 @@
 			)
 		)
 		(net
-			(code "246")
+			(code "247")
 			(name "REWARD_EDGE_N_RC")
 			(class "Default")
 			(node
@@ -35184,7 +35324,7 @@
 			)
 		)
 		(net
-			(code "247")
+			(code "248")
 			(name "REWARD_EDGE_N_RCB")
 			(class "Default")
 			(node
@@ -35205,7 +35345,7 @@
 			)
 		)
 		(net
-			(code "248")
+			(code "249")
 			(name "REWARD_EDGE_P")
 			(class "Default")
 			(node
@@ -35221,7 +35361,7 @@
 			)
 		)
 		(net
-			(code "249")
+			(code "250")
 			(name "REWARD_IN")
 			(class "Default")
 			(node
@@ -35247,7 +35387,7 @@
 			)
 		)
 		(net
-			(code "250")
+			(code "251")
 			(name "REWARD_IN_FILT")
 			(class "Default")
 			(node
@@ -35267,7 +35407,7 @@
 			)
 		)
 		(net
-			(code "251")
+			(code "252")
 			(name "REWARD_IN_RAW")
 			(class "Default")
 			(node
@@ -35288,7 +35428,7 @@
 			)
 		)
 		(net
-			(code "252")
+			(code "253")
 			(name "RUN_PERMIT")
 			(class "Default")
 			(node
@@ -35315,7 +35455,7 @@
 			)
 		)
 		(net
-			(code "253")
+			(code "254")
 			(name "SET_BAR")
 			(class "Default")
 			(node
@@ -35330,7 +35470,7 @@
 			)
 		)
 		(net
-			(code "254")
+			(code "255")
 			(name "SHIFT_8_15")
 			(class "Default")
 			(node
@@ -35347,7 +35487,7 @@
 			)
 		)
 		(net
-			(code "255")
+			(code "256")
 			(name "STALL")
 			(class "Default")
 			(node
@@ -35363,7 +35503,7 @@
 			)
 		)
 		(net
-			(code "256")
+			(code "257")
 			(name "STALL_N")
 			(class "Default")
 			(node
@@ -35384,7 +35524,7 @@
 			)
 		)
 		(net
-			(code "257")
+			(code "258")
 			(name "STALL_S_ANY")
 			(class "Default")
 			(node
@@ -35404,7 +35544,7 @@
 			)
 		)
 		(net
-			(code "258")
+			(code "259")
 			(name "STALL_S_N")
 			(class "Default")
 			(node
@@ -35420,7 +35560,7 @@
 			)
 		)
 		(net
-			(code "259")
+			(code "260")
 			(name "STALL_S_X")
 			(class "Default")
 			(node
@@ -35435,7 +35575,7 @@
 			)
 		)
 		(net
-			(code "260")
+			(code "261")
 			(name "STATUS_TX_MCU")
 			(class "Default")
 			(node
@@ -35456,9 +35596,9 @@
 			)
 		)
 		(net
-			(code "261")
+			(code "262")
 			(name "STAT_LED_A")
-			(class "Default")
+			(class "FiberLED")
 			(node
 				(ref "R215")
 				(pin "2")
@@ -35484,9 +35624,9 @@
 			)
 		)
 		(net
-			(code "262")
+			(code "263")
 			(name "STAT_LED_K")
-			(class "Default")
+			(class "FiberLED")
 			(node
 				(ref "Q202")
 				(pin "3")
@@ -35501,7 +35641,7 @@
 			)
 		)
 		(net
-			(code "263")
+			(code "264")
 			(name "STAT_TX_ON")
 			(class "Default")
 			(node
@@ -35522,9 +35662,9 @@
 			)
 		)
 		(net
-			(code "264")
+			(code "265")
 			(name "STEP")
-			(class "Default")
+			(class "Clock")
 			(node
 				(ref "R59")
 				(pin "1")
@@ -35564,9 +35704,9 @@
 			)
 		)
 		(net
-			(code "265")
+			(code "266")
 			(name "STEP_CLK")
-			(class "Default")
+			(class "Clock")
 			(node
 				(ref "U10")
 				(pin "3")
@@ -35596,7 +35736,7 @@
 			)
 		)
 		(net
-			(code "266")
+			(code "267")
 			(name "STEP_CLK_AND_ARM")
 			(class "Default")
 			(node
@@ -35611,7 +35751,7 @@
 			)
 		)
 		(net
-			(code "267")
+			(code "268")
 			(name "STEP_N")
 			(class "Default")
 			(node
@@ -35626,7 +35766,7 @@
 			)
 		)
 		(net
-			(code "268")
+			(code "269")
 			(name "STEP_TAP")
 			(class "Default")
 			(node
@@ -35641,7 +35781,7 @@
 			)
 		)
 		(net
-			(code "269")
+			(code "270")
 			(name "STEP_TAP_MCU")
 			(class "Default")
 			(node
@@ -35657,7 +35797,7 @@
 			)
 		)
 		(net
-			(code "270")
+			(code "271")
 			(name "TP_BENCH")
 			(class "Default")
 			(node
@@ -35673,7 +35813,7 @@
 			)
 		)
 		(net
-			(code "271")
+			(code "272")
 			(name "TP_BENCH_MCU")
 			(class "Default")
 			(node
@@ -35689,7 +35829,7 @@
 			)
 		)
 		(net
-			(code "272")
+			(code "273")
 			(name "TUBE_RESET_N")
 			(class "Default")
 			(node
@@ -35705,7 +35845,7 @@
 			)
 		)
 		(net
-			(code "273")
+			(code "274")
 			(name "TUBE_RESET_SW")
 			(class "Default")
 			(node
@@ -35731,7 +35871,7 @@
 			)
 		)
 		(net
-			(code "274")
+			(code "275")
 			(name "U1_FB")
 			(class "Default")
 			(node
@@ -35757,7 +35897,7 @@
 			)
 		)
 		(net
-			(code "275")
+			(code "276")
 			(name "U2_FB")
 			(class "Default")
 			(node
@@ -35783,7 +35923,7 @@
 			)
 		)
 		(net
-			(code "276")
+			(code "277")
 			(name "U3_FB")
 			(class "Default")
 			(node
@@ -35809,9 +35949,9 @@
 			)
 		)
 		(net
-			(code "277")
+			(code "278")
 			(name "VBAT")
-			(class "Default")
+			(class "Battery")
 			(node
 				(ref "C1")
 				(pin "1")
@@ -35964,7 +36104,7 @@
 			)
 		)
 		(net
-			(code "278")
+			(code "279")
 			(name "VBAT_ADC")
 			(class "Default")
 			(node
@@ -35990,7 +36130,7 @@
 			)
 		)
 		(net
-			(code "279")
+			(code "280")
 			(name "VBAT_SENSE")
 			(class "Default")
 			(node
@@ -36010,9 +36150,9 @@
 			)
 		)
 		(net
-			(code "280")
+			(code "281")
 			(name "VCELL")
-			(class "Default")
+			(class "Battery")
 			(node
 				(ref "C24")
 				(pin "1")
@@ -36106,7 +36246,7 @@
 			)
 		)
 		(net
-			(code "281")
+			(code "282")
 			(name "VCELL_SW")
 			(class "Default")
 			(node
@@ -36122,12 +36262,18 @@
 			)
 		)
 		(net
-			(code "282")
+			(code "283")
 			(name "VREF")
 			(class "Default")
 			(node
 				(ref "C91")
 				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "Q203")
+				(pin "3")
+				(pinfunction "D_3")
 				(pintype "passive")
 			)
 			(node
@@ -36159,7 +36305,7 @@
 			)
 		)
 		(net
-			(code "283")
+			(code "284")
 			(name "VREF_HOLD")
 			(class "Default")
 			(node
@@ -36175,7 +36321,7 @@
 			)
 		)
 		(net
-			(code "284")
+			(code "285")
 			(name "V_GE_32")
 			(class "Default")
 			(node
@@ -36190,7 +36336,7 @@
 			)
 		)
 		(net
-			(code "285")
+			(code "286")
 			(name "V_GE_192_G")
 			(class "Default")
 			(node
@@ -36205,7 +36351,7 @@
 			)
 		)
 		(net
-			(code "286")
+			(code "287")
 			(name "V_LT_192")
 			(class "Default")
 			(node
@@ -36225,7 +36371,7 @@
 			)
 		)
 		(net
-			(code "287")
+			(code "288")
 			(name "V_LT_OR_L")
 			(class "Default")
 			(node
@@ -36240,7 +36386,7 @@
 			)
 		)
 		(net
-			(code "288")
+			(code "289")
 			(name "WD_CARRY_N")
 			(class "Default")
 			(node
@@ -36257,7 +36403,7 @@
 			)
 		)
 		(net
-			(code "289")
+			(code "290")
 			(name "WD_CLK")
 			(class "Default")
 			(node
@@ -36285,7 +36431,7 @@
 			)
 		)
 		(net
-			(code "290")
+			(code "291")
 			(name "WD_HI_Q1")
 			(class "Default")
 			(node
@@ -36301,7 +36447,7 @@
 			)
 		)
 		(net
-			(code "291")
+			(code "292")
 			(name "WD_HI_Q2")
 			(class "Default")
 			(node
@@ -36322,7 +36468,7 @@
 			)
 		)
 		(net
-			(code "292")
+			(code "293")
 			(name "WD_HI_Q3")
 			(class "Default")
 			(node
@@ -36348,7 +36494,7 @@
 			)
 		)
 		(net
-			(code "293")
+			(code "294")
 			(name "WD_MR")
 			(class "Default")
 			(node
@@ -36370,7 +36516,7 @@
 			)
 		)
 		(net
-			(code "294")
+			(code "295")
 			(name "WD_RUN_N")
 			(class "Default")
 			(node
@@ -36385,7 +36531,7 @@
 			)
 		)
 		(net
-			(code "295")
+			(code "296")
 			(name "WD_TRIP_N")
 			(class "Default")
 			(node
@@ -36401,7 +36547,7 @@
 			)
 		)
 		(net
-			(code "296")
+			(code "297")
 			(name "WITNESS_OUT")
 			(class "Default")
 			(node
@@ -36417,9 +36563,9 @@
 			)
 		)
 		(net
-			(code "297")
+			(code "298")
 			(name "WIT_LED_A")
-			(class "Default")
+			(class "FiberLED")
 			(node
 				(ref "R213")
 				(pin "2")
@@ -36445,9 +36591,9 @@
 			)
 		)
 		(net
-			(code "298")
+			(code "299")
 			(name "WIT_LED_K")
-			(class "Default")
+			(class "FiberLED")
 			(node
 				(ref "Q201")
 				(pin "3")
@@ -36462,7 +36608,7 @@
 			)
 		)
 		(net
-			(code "299")
+			(code "300")
 			(name "WIT_TX_ON")
 			(class "Default")
 			(node
@@ -36483,9 +36629,9 @@
 			)
 		)
 		(net
-			(code "300")
+			(code "301")
 			(name "XTAL_MID")
-			(class "Default")
+			(class "Clock")
 			(node
 				(ref "C34")
 				(pin "1")
@@ -36504,7 +36650,7 @@
 			)
 		)
 		(net
-			(code "301")
+			(code "302")
 			(name "unconnected-(D7-NC-Pad2)")
 			(class "Default")
 			(node
@@ -36515,7 +36661,7 @@
 			)
 		)
 		(net
-			(code "302")
+			(code "303")
 			(name "unconnected-(D8-NC-Pad2)")
 			(class "Default")
 			(node
@@ -36526,7 +36672,7 @@
 			)
 		)
 		(net
-			(code "303")
+			(code "304")
 			(name "unconnected-(D12-NC-Pad3)")
 			(class "Default")
 			(node
@@ -36537,7 +36683,7 @@
 			)
 		)
 		(net
-			(code "304")
+			(code "305")
 			(name "unconnected-(D12-NC-Pad6)")
 			(class "Default")
 			(node
@@ -36548,7 +36694,7 @@
 			)
 		)
 		(net
-			(code "305")
+			(code "306")
 			(name "unconnected-(D201-NC-Pad3)")
 			(class "Default")
 			(node
@@ -36559,7 +36705,7 @@
 			)
 		)
 		(net
-			(code "306")
+			(code "307")
 			(name "unconnected-(D201-NC-Pad6)")
 			(class "Default")
 			(node
@@ -36570,7 +36716,7 @@
 			)
 		)
 		(net
-			(code "307")
+			(code "308")
 			(name "unconnected-(D202-NC-Pad3)")
 			(class "Default")
 			(node
@@ -36581,7 +36727,7 @@
 			)
 		)
 		(net
-			(code "308")
+			(code "309")
 			(name "unconnected-(D202-NC-Pad6)")
 			(class "Default")
 			(node
@@ -36592,7 +36738,7 @@
 			)
 		)
 		(net
-			(code "309")
+			(code "310")
 			(name "unconnected-(HS1-Pad1)")
 			(class "Default")
 			(node
@@ -36602,7 +36748,7 @@
 			)
 		)
 		(net
-			(code "310")
+			(code "311")
 			(name "unconnected-(HS2-Pad1)")
 			(class "Default")
 			(node
@@ -36612,7 +36758,7 @@
 			)
 		)
 		(net
-			(code "311")
+			(code "312")
 			(name "unconnected-(U4-NC-Pad4)")
 			(class "Default")
 			(node
@@ -36623,7 +36769,7 @@
 			)
 		)
 		(net
-			(code "312")
+			(code "313")
 			(name "unconnected-(U4-NC-Pad5)")
 			(class "Default")
 			(node
@@ -36634,7 +36780,7 @@
 			)
 		)
 		(net
-			(code "313")
+			(code "314")
 			(name "unconnected-(U4-STAT-Pad1)")
 			(class "Default")
 			(node
@@ -36645,7 +36791,7 @@
 			)
 		)
 		(net
-			(code "314")
+			(code "315")
 			(name "unconnected-(U5-NC-Pad4)")
 			(class "Default")
 			(node
@@ -36656,7 +36802,7 @@
 			)
 		)
 		(net
-			(code "315")
+			(code "316")
 			(name "unconnected-(U5-NC-Pad5)")
 			(class "Default")
 			(node
@@ -36667,7 +36813,7 @@
 			)
 		)
 		(net
-			(code "316")
+			(code "317")
 			(name "unconnected-(U5-STAT-Pad1)")
 			(class "Default")
 			(node
@@ -36678,7 +36824,7 @@
 			)
 		)
 		(net
-			(code "317")
+			(code "318")
 			(name "unconnected-(U7-Pad2)")
 			(class "Default")
 			(node
@@ -36688,7 +36834,7 @@
 			)
 		)
 		(net
-			(code "318")
+			(code "319")
 			(name "unconnected-(U8-Zc-Pad9)")
 			(class "Default")
 			(node
@@ -36699,7 +36845,7 @@
 			)
 		)
 		(net
-			(code "319")
+			(code "320")
 			(name "unconnected-(U8-Zd-Pad12)")
 			(class "Default")
 			(node
@@ -36710,7 +36856,7 @@
 			)
 		)
 		(net
-			(code "320")
+			(code "321")
 			(name "unconnected-(U10-Q4-Pad7)")
 			(class "Default")
 			(node
@@ -36721,7 +36867,7 @@
 			)
 		)
 		(net
-			(code "321")
+			(code "322")
 			(name "unconnected-(U10-Q5-Pad5)")
 			(class "Default")
 			(node
@@ -36732,7 +36878,7 @@
 			)
 		)
 		(net
-			(code "322")
+			(code "323")
 			(name "unconnected-(U10-Q6-Pad4)")
 			(class "Default")
 			(node
@@ -36743,7 +36889,7 @@
 			)
 		)
 		(net
-			(code "323")
+			(code "324")
 			(name "unconnected-(U10-Q7-Pad6)")
 			(class "Default")
 			(node
@@ -36754,7 +36900,7 @@
 			)
 		)
 		(net
-			(code "324")
+			(code "325")
 			(name "unconnected-(U10-Q8-Pad14)")
 			(class "Default")
 			(node
@@ -36765,7 +36911,7 @@
 			)
 		)
 		(net
-			(code "325")
+			(code "326")
 			(name "unconnected-(U10-Q9-Pad13)")
 			(class "Default")
 			(node
@@ -36776,7 +36922,7 @@
 			)
 		)
 		(net
-			(code "326")
+			(code "327")
 			(name "unconnected-(U10-Q10-Pad15)")
 			(class "Default")
 			(node
@@ -36787,7 +36933,7 @@
 			)
 		)
 		(net
-			(code "327")
+			(code "328")
 			(name "unconnected-(U10-Q12-Pad1)")
 			(class "Default")
 			(node
@@ -36798,7 +36944,7 @@
 			)
 		)
 		(net
-			(code "328")
+			(code "329")
 			(name "unconnected-(U10-Q13-Pad2)")
 			(class "Default")
 			(node
@@ -36809,7 +36955,7 @@
 			)
 		)
 		(net
-			(code "329")
+			(code "330")
 			(name "unconnected-(U10-~{Φ0}-Pad9)")
 			(class "Default")
 			(node
@@ -36820,7 +36966,7 @@
 			)
 		)
 		(net
-			(code "330")
+			(code "331")
 			(name "unconnected-(U11-~{BO}-Pad13)")
 			(class "Default")
 			(node
@@ -36831,7 +36977,7 @@
 			)
 		)
 		(net
-			(code "331")
+			(code "332")
 			(name "unconnected-(U11-~{CO}-Pad12)")
 			(class "Default")
 			(node
@@ -36842,7 +36988,7 @@
 			)
 		)
 		(net
-			(code "332")
+			(code "333")
 			(name "unconnected-(U12-QA-Pad3)")
 			(class "Default")
 			(node
@@ -36853,7 +36999,7 @@
 			)
 		)
 		(net
-			(code "333")
+			(code "334")
 			(name "unconnected-(U12-QB-Pad2)")
 			(class "Default")
 			(node
@@ -36864,7 +37010,7 @@
 			)
 		)
 		(net
-			(code "334")
+			(code "335")
 			(name "unconnected-(U12-QC-Pad6)")
 			(class "Default")
 			(node
@@ -36875,7 +37021,7 @@
 			)
 		)
 		(net
-			(code "335")
+			(code "336")
 			(name "unconnected-(U12-QD-Pad7)")
 			(class "Default")
 			(node
@@ -36886,7 +37032,7 @@
 			)
 		)
 		(net
-			(code "336")
+			(code "337")
 			(name "unconnected-(U12-~{CO}-Pad12)")
 			(class "Default")
 			(node
@@ -36897,7 +37043,7 @@
 			)
 		)
 		(net
-			(code "337")
+			(code "338")
 			(name "unconnected-(U13-QA-Pad3)")
 			(class "Default")
 			(node
@@ -36908,7 +37054,7 @@
 			)
 		)
 		(net
-			(code "338")
+			(code "339")
 			(name "unconnected-(U13-QB-Pad2)")
 			(class "Default")
 			(node
@@ -36919,7 +37065,7 @@
 			)
 		)
 		(net
-			(code "339")
+			(code "340")
 			(name "unconnected-(U13-QC-Pad6)")
 			(class "Default")
 			(node
@@ -36930,7 +37076,7 @@
 			)
 		)
 		(net
-			(code "340")
+			(code "341")
 			(name "unconnected-(U13-QD-Pad7)")
 			(class "Default")
 			(node
@@ -36941,7 +37087,7 @@
 			)
 		)
 		(net
-			(code "341")
+			(code "342")
 			(name "unconnected-(U13-~{CO}-Pad12)")
 			(class "Default")
 			(node
@@ -36952,7 +37098,7 @@
 			)
 		)
 		(net
-			(code "342")
+			(code "343")
 			(name "unconnected-(U14-QA-Pad3)")
 			(class "Default")
 			(node
@@ -36963,7 +37109,7 @@
 			)
 		)
 		(net
-			(code "343")
+			(code "344")
 			(name "unconnected-(U14-QB-Pad2)")
 			(class "Default")
 			(node
@@ -36974,7 +37120,7 @@
 			)
 		)
 		(net
-			(code "344")
+			(code "345")
 			(name "unconnected-(U14-QC-Pad6)")
 			(class "Default")
 			(node
@@ -36985,7 +37131,7 @@
 			)
 		)
 		(net
-			(code "345")
+			(code "346")
 			(name "unconnected-(U14-QD-Pad7)")
 			(class "Default")
 			(node
@@ -36996,7 +37142,7 @@
 			)
 		)
 		(net
-			(code "346")
+			(code "347")
 			(name "unconnected-(U14-~{CO}-Pad12)")
 			(class "Default")
 			(node
@@ -37007,7 +37153,7 @@
 			)
 		)
 		(net
-			(code "347")
+			(code "348")
 			(name "unconnected-(U15-QA-Pad3)")
 			(class "Default")
 			(node
@@ -37018,7 +37164,7 @@
 			)
 		)
 		(net
-			(code "348")
+			(code "349")
 			(name "unconnected-(U15-QB-Pad2)")
 			(class "Default")
 			(node
@@ -37029,7 +37175,7 @@
 			)
 		)
 		(net
-			(code "349")
+			(code "350")
 			(name "unconnected-(U15-QC-Pad6)")
 			(class "Default")
 			(node
@@ -37040,7 +37186,7 @@
 			)
 		)
 		(net
-			(code "350")
+			(code "351")
 			(name "unconnected-(U15-QD-Pad7)")
 			(class "Default")
 			(node
@@ -37051,7 +37197,7 @@
 			)
 		)
 		(net
-			(code "351")
+			(code "352")
 			(name "unconnected-(U15-~{CO}-Pad12)")
 			(class "Default")
 			(node
@@ -37062,7 +37208,7 @@
 			)
 		)
 		(net
-			(code "352")
+			(code "353")
 			(name "unconnected-(U16B-Q-Pad5)")
 			(class "Default")
 			(node
@@ -37073,7 +37219,7 @@
 			)
 		)
 		(net
-			(code "353")
+			(code "354")
 			(name "unconnected-(U17A-Q-Pad13)")
 			(class "Default")
 			(node
@@ -37084,7 +37230,7 @@
 			)
 		)
 		(net
-			(code "354")
+			(code "355")
 			(name "unconnected-(U17B-~{Q}-Pad12)")
 			(class "Default")
 			(node
@@ -37095,7 +37241,7 @@
 			)
 		)
 		(net
-			(code "355")
+			(code "356")
 			(name "unconnected-(U20A-Q-Pad13)")
 			(class "Default")
 			(node
@@ -37106,7 +37252,7 @@
 			)
 		)
 		(net
-			(code "356")
+			(code "357")
 			(name "unconnected-(U20B-Q-Pad5)")
 			(class "Default")
 			(node
@@ -37117,7 +37263,7 @@
 			)
 		)
 		(net
-			(code "357")
+			(code "358")
 			(name "unconnected-(U21-QA-Pad3)")
 			(class "Default")
 			(node
@@ -37128,7 +37274,7 @@
 			)
 		)
 		(net
-			(code "358")
+			(code "359")
 			(name "unconnected-(U21-QB-Pad2)")
 			(class "Default")
 			(node
@@ -37139,7 +37285,7 @@
 			)
 		)
 		(net
-			(code "359")
+			(code "360")
 			(name "unconnected-(U21-QC-Pad6)")
 			(class "Default")
 			(node
@@ -37150,7 +37296,7 @@
 			)
 		)
 		(net
-			(code "360")
+			(code "361")
 			(name "unconnected-(U21-QD-Pad7)")
 			(class "Default")
 			(node
@@ -37161,7 +37307,7 @@
 			)
 		)
 		(net
-			(code "361")
+			(code "362")
 			(name "unconnected-(U21-~{CO}-Pad12)")
 			(class "Default")
 			(node
@@ -37172,7 +37318,7 @@
 			)
 		)
 		(net
-			(code "362")
+			(code "363")
 			(name "unconnected-(U22-QA-Pad3)")
 			(class "Default")
 			(node
@@ -37183,7 +37329,7 @@
 			)
 		)
 		(net
-			(code "363")
+			(code "364")
 			(name "unconnected-(U22-QB-Pad2)")
 			(class "Default")
 			(node
@@ -37194,7 +37340,7 @@
 			)
 		)
 		(net
-			(code "364")
+			(code "365")
 			(name "unconnected-(U22-QC-Pad6)")
 			(class "Default")
 			(node
@@ -37205,7 +37351,7 @@
 			)
 		)
 		(net
-			(code "365")
+			(code "366")
 			(name "unconnected-(U22-QD-Pad7)")
 			(class "Default")
 			(node
@@ -37216,7 +37362,7 @@
 			)
 		)
 		(net
-			(code "366")
+			(code "367")
 			(name "unconnected-(U22-~{CO}-Pad12)")
 			(class "Default")
 			(node
@@ -37227,7 +37373,7 @@
 			)
 		)
 		(net
-			(code "367")
+			(code "368")
 			(name "unconnected-(U23-~{Q7}-Pad7)")
 			(class "Default")
 			(node
@@ -37238,7 +37384,7 @@
 			)
 		)
 		(net
-			(code "368")
+			(code "369")
 			(name "unconnected-(U24-~{Q7}-Pad7)")
 			(class "Default")
 			(node
@@ -37249,7 +37395,7 @@
 			)
 		)
 		(net
-			(code "369")
+			(code "370")
 			(name "unconnected-(U32A-~{Q}-Pad6)")
 			(class "Default")
 			(node
@@ -37260,7 +37406,7 @@
 			)
 		)
 		(net
-			(code "370")
+			(code "371")
 			(name "unconnected-(U32B-Q-Pad9)")
 			(class "Default")
 			(node
@@ -37271,7 +37417,7 @@
 			)
 		)
 		(net
-			(code "371")
+			(code "372")
 			(name "unconnected-(U33B-~{Q}-Pad8)")
 			(class "Default")
 			(node
@@ -37282,7 +37428,7 @@
 			)
 		)
 		(net
-			(code "372")
+			(code "373")
 			(name "unconnected-(U34A-Q-Pad5)")
 			(class "Default")
 			(node
@@ -37293,7 +37439,7 @@
 			)
 		)
 		(net
-			(code "373")
+			(code "374")
 			(name "unconnected-(U35B-Q-Pad9)")
 			(class "Default")
 			(node
@@ -37304,7 +37450,7 @@
 			)
 		)
 		(net
-			(code "374")
+			(code "375")
 			(name "unconnected-(U38A-~{Q}-Pad6)")
 			(class "Default")
 			(node
@@ -37315,7 +37461,7 @@
 			)
 		)
 		(net
-			(code "375")
+			(code "376")
 			(name "unconnected-(U38B-~{Q}-Pad8)")
 			(class "Default")
 			(node
@@ -37326,7 +37472,7 @@
 			)
 		)
 		(net
-			(code "376")
+			(code "377")
 			(name "unconnected-(U43-QA-Pad3)")
 			(class "Default")
 			(node
@@ -37337,7 +37483,7 @@
 			)
 		)
 		(net
-			(code "377")
+			(code "378")
 			(name "unconnected-(U43-QB-Pad2)")
 			(class "Default")
 			(node
@@ -37348,7 +37494,7 @@
 			)
 		)
 		(net
-			(code "378")
+			(code "379")
 			(name "unconnected-(U43-QC-Pad6)")
 			(class "Default")
 			(node
@@ -37359,7 +37505,7 @@
 			)
 		)
 		(net
-			(code "379")
+			(code "380")
 			(name "unconnected-(U43-QD-Pad7)")
 			(class "Default")
 			(node
@@ -37370,7 +37516,7 @@
 			)
 		)
 		(net
-			(code "380")
+			(code "381")
 			(name "unconnected-(U43-~{BO}-Pad13)")
 			(class "Default")
 			(node
@@ -37381,7 +37527,7 @@
 			)
 		)
 		(net
-			(code "381")
+			(code "382")
 			(name "unconnected-(U44-QA-Pad3)")
 			(class "Default")
 			(node
@@ -37392,7 +37538,7 @@
 			)
 		)
 		(net
-			(code "382")
+			(code "383")
 			(name "unconnected-(U44-~{BO}-Pad13)")
 			(class "Default")
 			(node
@@ -37403,7 +37549,7 @@
 			)
 		)
 		(net
-			(code "383")
+			(code "384")
 			(name "unconnected-(U45A-Q-Pad5)")
 			(class "Default")
 			(node
@@ -37414,7 +37560,7 @@
 			)
 		)
 		(net
-			(code "384")
+			(code "385")
 			(name "unconnected-(U45B-~{Q}-Pad8)")
 			(class "Default")
 			(node
@@ -37425,7 +37571,7 @@
 			)
 		)
 		(net
-			(code "385")
+			(code "386")
 			(name "unconnected-(U46A-~{Q}-Pad6)")
 			(class "Default")
 			(node
@@ -37436,7 +37582,7 @@
 			)
 		)
 		(net
-			(code "386")
+			(code "387")
 			(name "unconnected-(U46B-Q-Pad9)")
 			(class "Default")
 			(node
@@ -37447,7 +37593,7 @@
 			)
 		)
 		(net
-			(code "387")
+			(code "388")
 			(name "unconnected-(U48A-~{Q}-Pad6)")
 			(class "Default")
 			(node
@@ -37458,7 +37604,7 @@
 			)
 		)
 		(net
-			(code "388")
+			(code "389")
 			(name "unconnected-(U48B-~{Q}-Pad8)")
 			(class "Default")
 			(node
@@ -37469,7 +37615,7 @@
 			)
 		)
 		(net
-			(code "389")
+			(code "390")
 			(name "unconnected-(U49B-~{Q}-Pad8)")
 			(class "Default")
 			(node
@@ -37480,7 +37626,7 @@
 			)
 		)
 		(net
-			(code "390")
+			(code "391")
 			(name "unconnected-(U51-Q2-Pad6)")
 			(class "Default")
 			(node
@@ -37491,7 +37637,7 @@
 			)
 		)
 		(net
-			(code "391")
+			(code "392")
 			(name "unconnected-(U51-Q3-Pad7)")
 			(class "Default")
 			(node
@@ -37502,7 +37648,7 @@
 			)
 		)
 		(net
-			(code "392")
+			(code "393")
 			(name "unconnected-(U51-Rc-Pad13)")
 			(class "Default")
 			(node
@@ -37513,7 +37659,7 @@
 			)
 		)
 		(net
-			(code "393")
+			(code "394")
 			(name "unconnected-(U51-Tc-Pad12)")
 			(class "Default")
 			(node
@@ -37524,7 +37670,7 @@
 			)
 		)
 		(net
-			(code "394")
+			(code "395")
 			(name "unconnected-(U52-Pad11)")
 			(class "Default")
 			(node
@@ -37534,7 +37680,7 @@
 			)
 		)
 		(net
-			(code "395")
+			(code "396")
 			(name "unconnected-(U56-NC{slash}PA9-Pad29)")
 			(class "Default")
 			(node
@@ -37545,7 +37691,7 @@
 			)
 		)
 		(net
-			(code "396")
+			(code "397")
 			(name "unconnected-(U56-NC{slash}PA10-Pad32)")
 			(class "Default")
 			(node
@@ -37556,7 +37702,7 @@
 			)
 		)
 		(net
-			(code "397")
+			(code "398")
 			(name "unconnected-(U56-PA15-Pad37)")
 			(class "Default")
 			(node
@@ -37567,7 +37713,7 @@
 			)
 		)
 		(net
-			(code "398")
+			(code "399")
 			(name "unconnected-(U56-PB3-Pad42)")
 			(class "Default")
 			(node
@@ -37578,24 +37724,13 @@
 			)
 		)
 		(net
-			(code "399")
+			(code "400")
 			(name "unconnected-(U56-PB4-Pad43)")
 			(class "Default")
 			(node
 				(ref "U56")
 				(pin "43")
 				(pinfunction "PB4_43")
-				(pintype "bidirectional+no_connect")
-			)
-		)
-		(net
-			(code "400")
-			(name "unconnected-(U56-PB5-Pad44)")
-			(class "Default")
-			(node
-				(ref "U56")
-				(pin "44")
-				(pinfunction "PB5_44")
 				(pintype "bidirectional+no_connect")
 			)
 		)

@@ -122,13 +122,14 @@ def test_the_uart_and_timer_pins_use_alternate_functions_the_pin_has():
 
 
 def test_the_modes_and_pulls_are_the_briefs():
-    """Outputs: the six safe.c drives and the bench toggle, no pull. Inputs: no pull but the gate
+    """Outputs: the six safe.c drives, the bench toggle and the motor cut-off
+    (Step 9u's to drive), no pull. Inputs: no pull but the gate
     tap's pull-down (an open trace reads closed). The ADC inputs and ABD_IN analog. No QUIET
     input (deferred with the ABD05). The SWD pair as at reset."""
     rows = pin_rows()
     outs = {n for n, r in rows.items() if r["mode"] == "OUT"}
     assert outs == {"ARM_SW_MCU", "QUIET_SW_MCU", "QUEUE_OVERFLOW_CLR_N_MCU", "CFG_PULSE_MCU",
-                    "PRESET_CLK_MCU", "PRESET_LOAD_MCU", "TP_BENCH_MCU"}
+                    "PRESET_CLK_MCU", "PRESET_LOAD_MCU", "TP_BENCH_MCU", "MOTOR_CUT_MCU"}
     pulls = {n: r["pull"] for n, r in rows.items() if r["pull"] != "NONE"}
     assert pulls == {"ARM_GATE_TAP_MCU": "DOWN", "REQUEST_TAP_MCU": "DOWN", "MCU_SWDIO": "UP", "MCU_SWCLK": "DOWN"}
     assert {n for n, r in rows.items() if r["mode"] == "ANALOG"} == {

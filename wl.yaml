@@ -231,8 +231,10 @@ status:
     the arithmetic in hardware/gen/fiber_links.py). The BNCs, the TLP291 couplers, the M8
     and the ISO7710 are retired; lit is a command, the witness is lit only while armed and
     idle, and the status line idles dark. The +5V divider is 0.1 % so the receiver stays in
-    its supply range. The peers' contract is DRAFT (docs/fiber-interface-draft.md), with a
-    welfare review for the owner to sign (docs/fiber-welfare-review.md); priced BOM EUR
+    its supply range. The peers' contract is docs/fiber-interface-draft.md (agreed on paper by
+    all three peers, each for its own parts, 2026-12-23, Step 9r), with a welfare review
+    (docs/fiber-welfare-review.md) the owner signed on 2026-12-19 and re-confirmed on
+    2026-12-23; priced BOM EUR
     696.61 plus the extra SN74HC74DR, for the owner to accept. The new parts are parked off
     the board: the panel, the ST cut-outs and the CHASSIS bond (design-review BL-39) are
     Part B's. ERC 0; DRC 0 rule errors and 0 parity. The owner accepted EUR 732.20 on
@@ -257,8 +259,10 @@ status:
     Step 9t (2026-12-23), on the owner's answer of that day: a stop throws the waiting rewards
     away, and any stop ends the dose in flight, with no part added; the frame's lit terminator is
     50 ms, was 100 (policy generation 2). Fix round 2 adds one gate (U209, 371 parts in all) so
-    that a request which meets a dose start is counted once (ruling R-L111). The peers' agreement and the owner's welfare
-    re-confirmation are asked again.
+    that a request which meets a dose start is counted once (ruling R-L111); fix round 3 adds two resistors
+    that bring each request to the MCU, for a firmware dose limit that is not built yet (373 parts, priced BOM
+    EUR 642.18, not accepted by the owner yet). Step 9r's agreement and re-confirmation above are for a queue
+    held at a stop, so the peers and the owner are asked again.
     Not routed, nothing ordered, nothing built.
   next: >-
     Step 9p is merged. The IWDG runs at RL 66 (ruling R-L104, the owner's decision of

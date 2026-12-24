@@ -240,7 +240,8 @@ P = {
     "SIRA01": ("Vishay Siliconix", "SIRA01DP-T1-GE3", DK, "SIRA01DP-T1-GE3CT-ND", "R-L67"),
     "AO3401A": ("Alpha & Omega Semiconductor", "AO3401A", DK, "785-1001-1-ND", ""),
     "AO3400A": ("Alpha & Omega Semiconductor", "AO3400A", DK, "785-1000-1-ND",
-                "Q201/Q202, the fiber LEDs' low-side switches (Step 9o): RDS(on) < 32 mOhm at 4.5 V. "
+                "Q201/Q202, the fiber LEDs' low-side switches (Step 9o): RDS(on) < 32 mOhm at 4.5 V; Q203, the motor "
+                "cut-off (Step 9t). "
                 "Alpha & Omega's part only: other makers sell parts under the same name"),
     "HFBR2412": ("Broadcom", "HFBR-2412TZ", DK, "516-2055-ND",
                  "U204, the reward receiver, threaded ST (Step 9o; AV02-0176EN). Farnell 1247650. "
@@ -559,7 +560,7 @@ NO_SUBSTITUTION = {
     "R12K4P1": "Step 9o: 0.1 % 25 ppm, one series with R4K02P1; +5V inside the receiver's 4.75-5.25 V",
     "R4K02P1": "Step 9o: 0.1 % 25 ppm, one series with R12K4P1",
     "R43_1W": "Step 9o: 1 % and 1 W set the LED current window 61-87 mA",
-    "AO3400A": "Step 9o fix round 1, I-6: Alpha & Omega's AO3400A only; Q201's short masks the witness",
+    "AO3400A": "Step 9o fix round 1, I-6: Alpha & Omega's AO3400A only; Q201's short masks the witness; Q203 stops the motor",
     "C10N_C0G": "Step 9o fix round 1, I-2: C0G sets the lit-width filter's tau",
     "R1M_HV": "BL-37: working voltage >= 250 V; a generic 1206 is 200 V",
     "LVC2G08": "Step 9p, BL-45: the stall hold's gates; 5 V operation and the timed model's tpd (SCES557E)",

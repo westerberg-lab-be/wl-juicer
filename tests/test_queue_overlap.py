@@ -8,6 +8,7 @@ gen_juicer_sequencer.py _place_request_hold_off(): WAIT, then the count, with do
 
 Every sweep is the placed netlist in tests/queue_sim.py. `before_the_hold_off` is the control.
 """
+import heapq
 import importlib.util
 import random
 import re
@@ -220,11 +221,18 @@ class Stuck(QueueSim):
     """A box with one net stuck from `stick()` on."""
     stuck = {}
 
+    def hold(self, net, value):
+        """Force `net` now. A net already at `value` stays there: writing its opposite first (as this did
+        until fix round 4) let the simulator drop the write and leave the net at the wrong level."""
+        self.stuck, self.last[net] = {net: value}, value
+        heapq.heappush(self.q, (self.t, next(self._n), net, value))
+        self._drain(self.t)
+        assert self.net[net] == value, net
+
     def stick(self, net, value):
-        self.stuck = {net: value}
-        self.net[net] = not value
-        self._put(0, net, value)
+        self.hold(net, value)
         self.run(200 * MS)
+        assert self.net[net] == value, net
 
     def _fire(self, net, value):
         super()._fire(net, self.stuck.get(net, value) if isinstance(net, str) else value)
