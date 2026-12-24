@@ -14,9 +14,10 @@ tables) is TI SCLS042's 14 ns typical and 24 ns maximum over -40 to +85 C at 4.5
 family and not decisive: `test_a_request_at_the_re_arm_...` sweeps the edges past every delay here.
 THE 74HC123: an edge on ~A with B HIGH, or on B with ~A LOW, starts or restarts a pulse (the '123
 truth table, TI CD74HC123 SCHS142; the placed Nexperia part's sheet could not be downloaded on
-2026-12-23, and the '123 function is the family's). Widths are K R C with K = 0.45: 10 us for the load
-and overflow pulses, 21 us for a request's WAIT and 45 us for its BUSY (Step 9t fix round 2). `widths`
-moves them. GUARD and HOLD do not reach a dose and are not modelled.
+2026-12-23, and the '123 function is the family's). Widths are K R C with K = 0.55 at 1 nF (Step 9t fix
+round 3; hardware/spice/request_hold_off.py): 12 us for the load and overflow pulses, 26 us for a
+request's WAIT and 55 us for its BUSY. `widths`
+moves them. `factor(ref, pin)` scales one output's delay: a '123's Q and ~Q are then independent. GUARD and HOLD do not reach a dose and are not modelled.
 THE DOSE START'S RC (R220, C218) into U30's Schmitt is solved as an exponential; `start_rc` picks its corner.
 THE 74HC193: CLR overrides both clocks. An UP or DOWN edge within T_REC of CLR's fall is a recovery
 violation: 33 ns, the largest figure in TI SN74HC193 (SCLS122) at 4.5 V over temperature. It is
@@ -34,8 +35,8 @@ US, MS = 1e3, 1e6
 STEP_NS = 1e9 / 675
 T_REC = 33.0
 HCT04 = {"typ": 14, "max": 24}
-MONO_WIDTH = {"REWARD_EDGE_N_RC": 45 * US, "REQ_WAIT_RC": 21.15 * US,
-              "PRESET_LOAD_N_RC": 10 * US, "OVERFLOW_EVENT_N_RC": 10 * US}   # by Cext net
+MONO_WIDTH = {"REWARD_EDGE_N_RC": 55.1 * US, "REQ_WAIT_RC": 25.9 * US,
+              "PRESET_LOAD_N_RC": 12.1 * US, "OVERFLOW_EVENT_N_RC": 12.1 * US}   # by Cext net
 MONO = {1: dict(A="1", B="2", R="3", Q="13", QN="4", CX="14"),
         2: dict(A="9", B="10", R="11", Q="5", QN="12", CX="6")}
 MONO_PD = {"typ": 25, "max": 75}             # trigger to Q: TI SCHS142, 5 V typical, 4.5 V and 85 C maximum
@@ -111,6 +112,7 @@ def moved(graph, pins, mono_width=None):
         old = g.pin_net.get((ref, pin))
         g.net_pins[old] = [rp for rp in g.net_pins.get(old, []) if rp != (ref, pin)]
         g.pin_net[(ref, pin)] = net
+        g.pin_type.setdefault((ref, pin), "output")          # an output the sheet leaves unconnected
         g.net_pins.setdefault(net, []).append((ref, pin))
     if mono_width:
         g.mono_width = mono_width
@@ -118,21 +120,22 @@ def moved(graph, pins, mono_width=None):
 
 
 def before_the_hold_off(graph):
-    """The queue as it was until Step 9t fix round 2: UP is the request's own 10 us pulse, at once, and
-    nothing keeps it off the dose start's 10 us load pulse, the DOWN clock."""
+    """The queue as it was until Step 9t fix round 2: UP is the request's own 12 us pulse, at once, and
+    nothing keeps it off the dose start's 12 us load pulse, the DOWN clock."""
     return moved(graph, {("U16", "2"): "REWARD_IN", ("U19", "13"): "REWARD_EDGE_P",
                          ("U20", "2"): "REWARD_EDGE_P", ("U25", "4"): "ARM",
-                         ("U30", "9"): "DOSE_START_POS"}, {"REWARD_EDGE_N_RC": 10 * US})
+                         ("U30", "9"): "DOSE_START_POS"}, {"REWARD_EDGE_N_RC": 12.1 * US})
 
 
 class QueueSim:
     def __init__(self, graph, steps=200, delays="typ", recovery="count", power_up=True,
-                 widths=None, start_rc="typ"):
+                 widths=None, start_rc="typ", factor=None):
         self.g, self.recovery, self.t = graph, recovery, 0.0
         self.D = {"typ": TYP, "max": MAX}[delays]
         self.hct04, self.hc157 = HCT04[delays], HC157[delays]
         self.widths = {**MONO_WIDTH, **getattr(graph, "mono_width", {}), **(widths or {})}
         self.mono_pd = MONO_PD[delays]
+        self.factor = factor or (lambda ref, pin: 1.0)     # each output's own share of its delay
         self.start_rc, self.rc = START_RC[start_rc], (0.0, 0.0, 0.0)   # (t, volts, the drive)
         self.overlaps = []                   # clock edges with the other clock LOW (data sheet note B)
         self.net = dict(DRIVEN)
@@ -200,7 +203,7 @@ class QueueSim:
     def _out(self, ref, p, dt, value):
         net = self.g.pin_net.get((ref, p))
         if net in self.net:
-            self._put(dt, net, value)
+            self._put(dt * self.factor(ref, p), net, value)
 
     def _eval(self, key, changed):
         (ref, ins), (kind, outs) = key, self.cells[key]

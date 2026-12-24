@@ -192,15 +192,15 @@ def test_a_stop_at_any_step_leaves_no_steps_for_the_re_arm(graph):
 
 # ------------------------------------------------------------------------- the races (3d)
 
-EDGE_NS = sorted({x for c in (0, 45 * US) for x in range(int(c) - 400, int(c) + 401, 8)}
-                 | {-40 * US, -20 * US, 3 * US, 10 * US, 21 * US, 30 * US, 60 * US, 80 * US})
+EDGE_NS = sorted({x for c in (0, 55.1 * US) for x in range(int(c) - 400, int(c) + 401, 8)}
+                 | {-40 * US, -20 * US, 3 * US, 12 * US, 26 * US, 40 * US, 70 * US, 90 * US})
 
 
 @pytest.mark.parametrize("delays", DELAYS)
 @pytest.mark.parametrize("recovery", ["count", "ignore"])
 def test_a_request_at_the_re_arm_gives_one_dose_or_none(graph, delays, recovery):
     """The request's edge swept past ARM's rise in 8 ns steps, at both places they can collide: the
-    edge itself and the count 45 us behind it. Whatever the counter does with an edge inside its
+    edge itself and the count 55 us behind it. Whatever the counter does with an edge inside its
     recovery time, the answer is one whole dose or none."""
     violated, seen = 0, {}
     for off in EDGE_NS:                          # ARM_SW rises `off` ns after the request's edge
@@ -214,7 +214,7 @@ def test_a_request_at_the_re_arm_gives_one_dose_or_none(graph, delays, recovery)
         assert seen[off] == [] or whole(seen[off], 20), (off, seen[off])
         assert s.queued == 0 and s.net["QUEUE_OVERFLOW"] is False
     assert violated, "the sweep never put an UP edge inside CLR's recovery time"
-    assert whole(seen[-40 * US], 20) and seen[80 * US] == []
+    assert whole(seen[-40 * US], 20) and seen[90 * US] == []
 
 
 @pytest.mark.parametrize("delays", DELAYS)
@@ -268,9 +268,9 @@ def test_arm_chatter_with_a_full_queue_gives_nothing_late(graph, delays, period_
 
 @pytest.mark.parametrize("requests", [1, 3])
 def test_a_stop_inside_the_decrement_pulse_cannot_wrap_the_count(graph, requests):
-    """The queue counts down on the trailing edge of the 10 us load pulse. A stop inside the pulse
+    """The queue counts down on the trailing edge of the 12 us load pulse. A stop inside the pulse
     clears the count first, and the edge then finds 0000: under CLR it is ignored. It would wrap to 15
-    only if ARM came back inside the same 10 us. The control shows that it then does, so the
+    only if ARM came back inside the same 12 us. The control shows that it then does, so the
     shortest real closure matters: a supervisor stop lasts a whole frame (over 4 s with its lead),
     and a stall, a button or a park at least one 1.48 ms step."""
     base = armed(graph, steps=20)
