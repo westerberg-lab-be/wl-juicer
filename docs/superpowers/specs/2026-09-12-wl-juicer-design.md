@@ -111,10 +111,10 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 > - **Ready, and queue empty (fix round 2; re-review 1, I-7; ruling R-L95).** The lit interval
 >   between queued doses is the inhibit (33.5–34.5 steps) plus the next dose's onset: up to a step
 >   to the first commanded edge and up to a step to the first quadrature transition. That is **at
->   most 54.1 ms** with a rotor in step. A rotor that does not start keeps the line lit until it is
->   forced dark at v = 96: **at most 194.9 ms** (`fiber_links.longest_lit_gap_*`; both include the 65 µs a start
+>   most 54.2 ms** with a rotor in step (54.16; published as 54.1 until Step 9t fix round 3). A rotor that does not start keeps the line lit until it is
+>   forced dark at v = 96: **at most 194.9 ms** (`fiber_links.longest_lit_gap_*`; both include the 82 µs a start
 >   can wait for a request it meets, §3.1).
->   - **Ready = lit > 60 ms** (4.9 ms margin after a reader's 1 ms timestamps). Since Step 9t it shows
+>   - **Ready = lit > 60 ms** (4.8 ms margin after a reader's 1 ms timestamps). Since Step 9t it shows
 >     only with `ARM` HIGH: the frame's lit terminator is 50 ms (100 until then), so `ARM` rises at most
 >     52.5 ms after the line goes lit, 6.5 ms before the earliest "ready" a 1 ms reader can call. **Residual:** a stalled MCU tick
 >     can keep the line lit up to 126 ms with `ARM` still LOW, and a request sent
@@ -358,7 +358,7 @@ on the first board.
 >   before. **Its cost, in the refuse direction only:**
 >   - A real dose with a recording glitch inside it is refused.
 >   - *(Until Step 9t; a stop now empties the queue, so no dose waits behind a gate closure. The only one
->     left is a request in the last ~60 µs before `ARM` returns: its count comes after `ARM`, §3.1.)* **So is a dose
+>     left is a request in the last ~76 µs before `ARM` returns: its count comes after `ARM`, §3.1.)* **So is a dose
 >     queued behind a gate closure** (fix round 4, re-review 1 NB-1, kept
 >     by ruling R-L37). A PRIME or PURGE tap, its park, or N-2's arming into a closed gate
 >     holds ARM LOW, and the multiplexer shows the supervisor's `CFG_PULSE` HIGH. A reward
@@ -922,36 +922,56 @@ discard as `armed=0` with its `why`, and the peers as a dark witness.**
 **The overflow latch sets only on a refused request (Step 9t fix round 1).** Until then it also set as the
 15th *waiting* request was accepted, so a reader that kept 15 outstanding set it with nothing lost. `U20`
 pin 2 now reads the start of a request (`REWARD_EDGE_P`, `U16` pin 13) instead of its end; no part was added.
-Fix round 2 removed the one case left, a request within 10 µs of a dose start that was both counted and flagged:
+Fix round 2 removed the one case left, a request within one pulse of a dose start that was both counted and flagged:
 the latch now sets exactly when a request is refused (`tests/test_queue_overlap.py`).
 
 **A request that meets a dose start is counted once (Step 9t fix round 2, ruling R-L111).** The queue counter
 (`U11`, a 74HC193) counts requests on one clock and doses on the other, and each count needs the other clock HIGH
-(TI SCLS122, note B). Both clocks were 10 µs LOW pulses started by unrelated events. So a request in the 10 µs before
-a dose start was lost, and one in the 10 µs after it added a dose nobody asked for. `ovf` showed neither. Now:
+(TI SCLS122, note B). Both clocks were 12 µs LOW pulses started by unrelated events. So a request in the 12 µs before
+a dose start was lost, and one in the 12 µs after it added a dose nobody asked for. `ovf` showed neither. Now:
 
 | Pulse | Made by | Starts at | Nominal | Range (ngspice, §12) |
 |---|---|---|---|---|
-| WAIT | `U20` unit 2, `R219` 47 kΩ, `C216` 1 nF | the request (`REWARD_IN` rising) | 21 µs | 16.5–27.0 µs |
-| BUSY | `U16` unit 1, its R now 100 kΩ (was 22 kΩ) | WAIT's start | 45 µs | 34.4–58.7 µs |
-| LOAD | `U16` unit 2, unchanged | the dose's start | 10 µs | 7.8–12.5 µs |
+| WAIT | `U20` unit 2, `R219` 47 kΩ, `C216` 1 nF | the request (`REWARD_IN` rising) | 26 µs | 19.3–34.6 µs |
+| BUSY | `U16` unit 1, its R now 100 kΩ (was 22 kΩ) | WAIT's start, on the same output (`REQ_WAIT_N`) that holds the count shut | 55 µs | 40.2–75.4 µs |
+| LOAD | `U16` unit 2, unchanged | the dose's start | 12 µs | 9.1–16.0 µs |
+
+*(Fix round 3: these widths were 21, 45 and 10 µs. They used K = 0.45, which holds only above 10 nF. The Philips sheet's
+Fig 10 (74HC123, Rev. 03, 2004) gives 1.17 to 1.28 times that at 1 nF, so K is about 0.55. These are typical curves from one maker's old
+sheet. The placed part is Nexperia's, so §12 measures the widths.)*
 
 - **The count.** `REWARD_COUNT_P = REWARD_EDGE_P · REQ_WAIT_N` (`U209`, an SN74LVC1G08) is HIGH from WAIT's end to BUSY's
   end, and it is the request clock. A dose that started before the request has finished its LOAD by then.
+- **The count cannot rise twice (fix round 3, ruling R-L112).** BUSY is triggered by `REQ_WAIT_N`, the output that holds
+  the count shut, so the gate is shut before BUSY begins. In fix round 2 it was triggered by the same monostable's other
+  output, and a board whose `REQ_WAIT_N` was the slower of the two, by 35 ns at typical delays, counted every request twice.
 - **No dose starts during BUSY.** `ARM_NO_REQ = ARM · REQ_BUSY_N` (a spare section of `U8`) replaces `ARM` in the start gate `U25`.
 - **A start is whole or absent.** BUSY can close the gate in the middle of a start. `R220` 10 kΩ and `C218` 1 nF now feed
   `U30`'s Schmitt input, so its set pulse is at least 1.9 µs long or does not happen. Without them a phase window of
   84 to 160 ns gave a dose without its count.
-- **What it costs in time.** A request reaches the count 34 to 59 µs after `REWARD_IN` (was about 10), inside the 0.1 ms
-  that the request figures always allowed. A start that meets a request waits up to 65 µs, so the stalled gap
-  is 194.9 ms (was 194.8); 54.1 ms and the 60 and 350 ms rules stay.
-- **Closer requests.** The input filter cannot give two requests less than 32 µs apart, which is longer than WAIT, so every
-  one is counted. The contract's commands are at least 1 ms.
+- **What it costs in time.** A request reaches the count 40 to 76 µs after `REWARD_IN` (was about 12), inside the 0.1 ms
+  that the request figures always allowed. A start that meets a request waits up to 82 µs, so the stalled gap
+  is 194.9 ms (was 194.8) and the in-step gap 54.2 ms (was 54.1). The 60 and 350 ms rules stay.
+- **Limit: two edges very close together.** Contract commands are at least 1 ms, so each is counted. Stray light is not
+  bound by that. The input filter can pass edges 32.2 µs apart, and WAIT is 26 µs but can reach 34.6. Two edges inside one WAIT
+  are **not counted at all**; they never give an extra dose.
+- **Limit: chatter holds dose starts off.** Edges closer together than BUSY (40 to 75 µs, by board; so about 13 to 31 kHz) keep BUSY
+  running, and no dose starts while they last. Three requests followed by 0.3 s of such chatter gave one dose start, where the old circuit gave four.
+  The queue fills and sets `ovf`, as before, and the waiting doses run when the chatter stops. **Meanwhile the
+  box reads armed and lit with doses owed, so a reader's "queue empty" at 350 ms would be wrong.** It needs an uncapped reward
+  port under fast-flickering light, or a noisy transmitter at the far end. The cap prevents the first.
 - **Evidence.** Simulated on the placed netlist (`tests/test_queue_overlap.py`): 1 to 14 waiting, an empty and a full queue,
   typical and maximum delays, every corner of the three pulses, at 0.5 µs steps and at 2 ns where they contend. The old
-  circuit is the failing control. Not measured: §12 has the row.
+  circuit is the failing control. Also 240 random boards with every output's delay independent, at 0.2 to 2 times its
+  data sheet's figure: none wrong, where fix round 2's wiring fails. Single faults: design-review BL-46. Not measured: §12 has the row.
 
-**Not reachable, stated:** if `ARM` fell and rose again inside the same 10 µs load pulse, the queue would count
+**A limit on doses, whatever the cause (ruling R-L113). The wiring is built; the firmware is not.** One stuck net can
+give doses without end (BL-46). The supervisor is to count requests and doses itself, and drop `ARM_SW` when more doses have started
+than were asked for. `REWARD_IN` now reaches it ahead of the queue: `U50`'s third buffer, 1 kΩ (`R221`), PA8 (`REQUEST_TAP_MCU`, `TIM1_CH1`).
+`R222`, 100 kΩ to GND at the buffer's input, makes an open trace read "no request". The buffer is one-way, so nothing
+the MCU does reaches `REWARD_IN`. **Until that firmware step is done, no code reads the pin and nothing limits the doses.**
+
+**Not reachable, stated:** if `ARM` fell and rose again inside the same 12 µs load pulse, the queue would count
 down from 0 to 15. Every real stop lasts at least one step, 1.48 ms, and a supervisor stop over 3.4 s.
 
 A burst arriving faster than the pump can run is absorbed by the queue and delivered at the
@@ -2998,7 +3018,7 @@ without touching the board.
 >   alone; `tests/test_supervisor_sheet.py` enforces it from the pin JSON.
 > - **Reserved for later tasks:** `STATUS_TX_MCU` on PA2 (pad 13, USART2_TX); `STEP_TAP_MCU`
 >   on PD2 (pad 40, TIM3_ETR, external clock mode 2); `ARM_GATE_TAP_MCU` on PB14 (pad 26);
->   `TUBE_RESET_N` on PB15 (pad 27). `QUIET_TAP_MCU` waits with item (a).
+>   `TUBE_RESET_N` on PB15 (pad 27). `QUIET_TAP_MCU` waits with item (a); since Step 9t its buffer section carries `REQUEST_TAP`, so it would need a buffer of its own.
 >   *(All four are placed: Tasks 9 and 10.)*
 > - **`TP_BENCH_MCU` is on PD0 (pad 38)** since Step 9j: a debug toggle for the IWDG timing rows (firmware plan Task 13),
 >   through 1 kΩ to test point `TP1` (`TP_BENCH`, a red Keystone 5000), with `TP2` (black 5001)
@@ -4153,7 +4173,7 @@ control.
 | **A `PURGE` moves fluid only backwards** | purge with the outlet over a scale, release the button anywhere in a revolution, and confirm nothing is delivered forward while the park finishes. Round 2 delivered up to 50 µL forward here |
 | **Lag growth within one revolution, at worst-case charge** | the number §6.1's 23-step budget is actually spent against, and the one Task 16 owes: scope `STEP` against the index and measure how far the crossing drifts from 200 commanded steps across a dose, at the bottom of the battery envelope. §5.1's torque margin is still unmeasured, and this is the measurement that closes it for the witness. **The budget is now two-sided**: fix round 3's 192-step floor means the crossing may also arrive up to 7 commanded steps EARLY relative to the previous one, and no earlier |
 | Consecutive doses at 2.88/s stay separable | confirm that the LOW gap survives in the sync record at the sustained maximum, at 46 ms or more |
-| **The longest lit gap with doses queued (Step 9o fix round 2; re-review 1, I-7):** queue 15 doses while armed and record every lit interval between them at the far receiver, over 100 doses; the longest must be ≤ 54.1 ms (the inhibit plus the onset), under the 60 ms "ready" rule. **A request that meets a dose start (Step 9t fix round 2):** armed, with 3 doses waiting, send one request at each of 200 delays from 100 µs before to 50 µs after a dose start (trigger on the previous dose's end plus the inhibit), 20 of them within ±2 µs of it: the doses given equal the requests sent, every time, and `ovf` stays silent. Scope `U11` pins 4 and 5: never LOW together. Record WAIT, BUSY and LOAD against §3.1's ranges. **Stalled start:** with the rotor held (the motor's coupling clamped) and doses queued, record the lit interval before the forced fall at v = 96: ≤ 194.9 ms, under the 350 ms resync rule (200 ms until fix round 5, I-9); then the dose shows a fault, and **the hold must hold** (Step 9p; review 1, I-2): after the stall, `armed=0 why=gate` within 149.5 ms, **no further `GATED_STEP` edge, and the queued doses do not start** while the rotor stays held; release it and press **one `PRIME`**: the box re-arms, **and none of the queued doses runs (Step 9t)**. Until Step 9p the next queued dose started here (C-1). **A stop discards (Step 9t), for each of `PRIME`, `PURGE` and a DIP change:** queue 5 doses, stop the box during the first, send 5 more while stopped, let it re-arm: no dose for 10 s, then one request gives exactly one. **"Ready" never comes before `ARM` (Step 9t):** log `ARM` and the witness over 20 re-arms: `ARM` rises ≤ 52.5 ms after the line goes lit. **A request into an idle box (fix round 3):** with the rotor held, send one request 150 ms into a lit, idle box: the line goes dark ≤ 144.0 ms after the request (≤ 3.3 ms with the rotor free) | with the queue empty, the line stays lit past 350 ms (the resync rule fires; shows the row sees the end of the queue). A reader set to the 60 ms "ready" rule shows "ready" during the stalled start (shows why "ready" never zeroes the count). **For the hold:** with `U208` pin 2 lifted and tied to +5 V on the bench board (the old gate), the next queued dose starts after the fault with `armed=1` (shows the row can see the queue not holding) |
+| **The longest lit gap with doses queued (Step 9o fix round 2; re-review 1, I-7):** queue 15 doses while armed and record every lit interval between them at the far receiver, over 100 doses; the longest must be ≤ 54.2 ms (the inhibit plus the onset), under the 60 ms "ready" rule. **A request that meets a dose start (Step 9t fix round 2):** armed, with 3 doses waiting, send one request at each of 200 delays from 100 µs before to 50 µs after a dose start (trigger on the previous dose's end plus the inhibit), 20 of them within ±2 µs of it: the doses given equal the requests sent, every time, and `ovf` stays silent. Scope `U11` pins 4 and 5: never LOW together. Record WAIT (`U20.12` LOW, 19.3–34.6 µs), BUSY (`U16.13` HIGH, 40.2–75.4 µs) and LOAD (`U16.12` LOW, 9.1–16.0 µs), each on this one board; WAIT must outlast LOAD, and BUSY outlast WAIT. **On every new board, the silent single faults (Step 9t fix round 3, BL-46), about five minutes of a person's time:** (1) armed and idle, send 3 requests 1 s apart: exactly one dose each, then lit with no dose for 10 s. (2) Scope one request: `U20.12` goes LOW for 19.3–34.6 µs, and `U25.4` goes LOW with it for 40.2–75.4 µs. No LOW at `U25.4`, or a `U20.12` pulse under 19 µs, is a fault that ordinary doses do not show. (3) The same request shows one pulse at U56 pad 28 (`REQUEST_TAP_MCU`). **Stalled start:** with the rotor held (the motor's coupling clamped) and doses queued, record the lit interval before the forced fall at v = 96: ≤ 194.9 ms, under the 350 ms resync rule (200 ms until fix round 5, I-9); then the dose shows a fault, and **the hold must hold** (Step 9p; review 1, I-2): after the stall, `armed=0 why=gate` within 149.5 ms, **no further `GATED_STEP` edge, and the queued doses do not start** while the rotor stays held; release it and press **one `PRIME`**: the box re-arms, **and none of the queued doses runs (Step 9t)**. Until Step 9p the next queued dose started here (C-1). **A stop discards (Step 9t), for each of `PRIME`, `PURGE` and a DIP change:** queue 5 doses, stop the box during the first, send 5 more while stopped, let it re-arm: no dose for 10 s, then one request gives exactly one. **"Ready" never comes before `ARM` (Step 9t):** log `ARM` and the witness over 20 re-arms: `ARM` rises ≤ 52.5 ms after the line goes lit. **A request into an idle box (fix round 3):** with the rotor held, send one request 150 ms into a lit, idle box: the line goes dark ≤ 144.0 ms after the request (≤ 3.3 ms with the rotor free) | with the queue empty, the line stays lit past 350 ms (the resync rule fires; shows the row sees the end of the queue). A reader set to the 60 ms "ready" rule shows "ready" during the stalled start (shows why "ready" never zeroes the count). **For the hold:** with `U208` pin 2 lifted and tied to +5 V on the bench board (the old gate), the next queued dose starts after the fault with `armed=1` (shows the row can see the queue not holding) |
 | Fluid-arrival latency (measured once; becomes the fixed offset) | drain the line; confirm latency changes, and, only when the ABD05 is fitted, that the air sensor fires |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* Air sensor on water **and** juice | inject a deliberate bubble in each |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **The ABD05 pigtail is trimmed to ≤ 0.5 m, at assembly (Task 5c build requirement, §6.4)** — measure the installed pigtail from the sensor body to the back of J8's mating housing. It must be ≤ 0.5 m, and the sensor must be mounted within reach without stretching it. The window at the sensor's pin was sized for exactly this: at AWG 32 and a 40 °C conductor the full 1 m misses the 4.80 V floor by 24 mV, fix round 2's 0.65 m holds by only 0.8 mV, and 0.5 m holds by 11.2 mV | measure an untrimmed 1 m pigtail, and one cut to 0.65 m, the same way and confirm both fail. A length check that passes the factory length, or the superseded 0.65 m trim, is not checking this trim. This row is what rejects 0.65 m: the offcut row below would pass it |
@@ -4283,8 +4303,8 @@ centre pin) and the 112487's did not (design-review BL-31). The 112487's land is
 >     (€0.18): +€1.03.
 >   - **Unpriced:** the seating fixture SF1 (made by PCBWay's CNC service from `fixture.step`, or by
 >     the lab; PCBWay quotes CNC by hand). No port shim is planned with it.
-> - **Step 9t fix round 2 (2026-12-23): about +€0.60, to about €642.10 priced, for the owner to accept**
->   (`hardware/procurement-check.md` §14): `U209` SN74LVC1G08DBVR and five 0603 parts (§3.1).
+> - **Step 9t (2026-12-24): +€0.68, to €642.18 priced, for the owner to accept** (computed, `tests/test_bom.py`)
+>   (`hardware/procurement-check.md` §14): `U209` SN74LVC1G08DBVR and seven 0603 parts (§3.1).
 
 The stated budget is "no more than a few hundred euros". Estimated by class, not quoted:
 

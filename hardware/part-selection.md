@@ -723,7 +723,8 @@ Pads 33 and 34 are printed "PA11 [PA9]" and "PA12 [PA10]" in Table 12, p.34.
 | `ARM_GATE_TAP_MCU` | 26 | PB14 | plain GPIO input; Task 14's internal pull-down allowed (+3V3 levels) | FT_f | Table 12 p.32 | **placed** (Task 9: +3V3 SN74LVC3G34 tap, 1 kΩ series) |
 | `TUBE_RESET_N` | 27 | PB15 | plain GPIO input (1 kΩ from the switch node, which has 10 kΩ to +3V3) | FT | Table 12 p.32 | **placed** (Task 10: 10 kΩ, 100 nF, B3F-1002-G on `TUBE_RESET_SW`, 1 kΩ to the pin; §11) |
 | `TP_BENCH_MCU` | 38 | PD0 | plain GPIO output, debug toggle only; AFs EVENTOUT/SPI2_NSS/TIM16_CH1 unused | FT | Table 12 p.33; Table 16 p.37; AN2606 Rev 71 Table 106 (absent) | **placed** (Step 9j: 1 kΩ to `TP_BENCH`, a Keystone 5000 test point; §14) |
-| `QUIET_TAP_MCU` | — | — | — | — | — | deferred with the ABD05 (2026-12-05) |
+| `REQUEST_TAP_MCU` | 28 | PA8 | TIM1_CH1, AF2: external clock mode 1; not read by any code yet | FT | Table 13 p.35 | **placed** (Step 9t fix round 3, R-L113: `REWARD_IN` through the SN74LVC3G34's third section, 1 kΩ series) |
+| `QUIET_TAP_MCU` | — | — | — | — | — | deferred with the ABD05 (2026-12-05); its buffer section now carries `REQUEST_TAP`, so it needs a buffer of its own |
 | `CFG_PULSE_MCU` | 24 | PB12 | plain GPIO output | FT_a | Table 12 p.32; AN2606 Rev 71 Table 106 (absent) | **placed** (was PB11, pad 23; ruling F-R18) |
 
 **The checks behind these choices.**

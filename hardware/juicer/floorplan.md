@@ -1064,6 +1064,9 @@ number. The cost is a longer HOLD trace to the motor corner.
     **Fix round 2** adds six parts and moves none: `U209` (86.75, 94, 270°) with `C217`, `R219` and `C216`, `R220` and `C218`
     (`STEP_9T_REGION` in `gen_juicer_pcb.py`). `U16.4` is used again (`REQ_BUSY_N`, to `U8.6`), and `U20.2` and `U19.13` read
     `U209`'s output `REWARD_COUNT_P`. Keep `DOSE_START_RC`, `REQ_WAIT_RC` and `REQ_WAIT_RCB` short and away from STEP_CLK and the phase tracks.
+    **Fix round 3** moves nothing. `U16.1` goes from GND to `REQ_WAIT_N` (with `U20.12` and `U209.2`), `U16.2` to +5V, and
+    `U20.5` is unconnected; `REQ_WAIT_P` is gone. The request tap adds `R221` (80.987, 78.25, 180°) beside `U56.28` and `R222`
+    (111.5, 70.83, 180°) near `U50.6`. `REWARD_IN` now also runs from `U205.2` to `U50.6`; `R222` joins it on `U50`'s side, last before the pin.
 13. **The notches** (§2). Keep copper and silkscreen ≥ 0.3 mm off the notch edges, and no pour into them.
 
 ---

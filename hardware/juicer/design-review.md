@@ -790,20 +790,60 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
 - **Not changed:** the stall hold (BL-45) still stops the box; `QUEUE_OVERFLOW` cannot be set by a stop or a
   re-arm. **An older fault, fixed in fix round 1:** it also set when the 15th waiting request was accepted, so
   `ovf` rose with nothing lost. `U20` pin 2 now reads `REWARD_EDGE_P`, and it sets only on a refused request
-  (its one 10 µs exception went in fix round 2, below).
+  (its one 12 µs exception went in fix round 2, below).
 - **Fix round 2 (ruling R-L111): a request that meets a dose start is counted once.** An older fault, found by the
   reviewer: the queue counter's two clocks could be LOW together, which its data sheet forbids. A request in the
-  10 µs before a dose start was lost; one in the 10 µs after it added a dose nobody asked for; `ovf` showed neither.
-  A request now waits 21 µs, counts at 45 µs, and holds dose starts off until then (spec §3.1).
+  12 µs before a dose start was lost; one in the 12 µs after it added a dose nobody asked for; `ovf` showed neither.
+  A request now waits 26 µs, counts at 55 µs, and holds dose starts off until then (spec §3.1).
   - **Parts:** one package, `U209` SN74LVC1G08DBVR (SOT-23-5), with `C217` 100 nF; `R219` 47 kΩ and `C216` 1 nF; `R220` 10 kΩ
-    and `C218` 1 nF; `R42` goes from 22 to 100 kΩ in place. 48 → 49 packages, 365 → 371 parts. Nothing moved. About +€0.60 a board,
+    and `C218` 1 nF; `R42` goes from 22 to 100 kΩ in place. 48 → 49 packages, 365 → 371 parts (373 with fix round 3's tap). Nothing moved. +€0.68, to €642.18 priced with the tap,
     **not yet accepted by the owner.** Two spare halves are used up: `U20`'s second monostable and `U8`'s second section.
-  - **Pins:** `U16.2` reads `REQ_WAIT_P`, `U16.4` gives `REQ_BUSY_N`, `U19.13` and `U20.2` read `REWARD_COUNT_P`, `U25.4` reads
+  - **Pins** (as of fix round 3)**:** `U16.1` reads `REQ_WAIT_N`, `U16.2` is on +5V, `U20.5` is unconnected, `U16.4` gives `REQ_BUSY_N`, `U19.13` and `U20.2` read `REWARD_COUNT_P`, `U25.4` reads
     `ARM_NO_REQ`, `U30.9` reads `DOSE_START_RC`. ERC 0.
   - **No substitution:** `U30` (its 0.4 V hysteresis sets the shortest start pulse) and `U209`.
   - **Evidence:** `tests/test_queue_overlap.py` (the old circuit fails it) and `hardware/spice/request_hold_off.py`.
   - **A defect of this step's own, fixed:** in rounds 0 and 1 two sheets (sequencer, sensors) carried the sheet path of a
     temporary copy. The netlist was right. They carry this project's path again.
+- **Fix round 3 (ruling R-L112): one race of fix round 2's own, removed.** BUSY was started by one output of the WAIT
+  monostable while the other held the count shut. On a board where the second is the slower, every request counted
+  twice: 16 of the reviewer's 120 random boards. BUSY is now started by the output that holds the count shut. No part, no price, nothing moved.
+  - **The same race elsewhere:** the other '123 and gate pairs on this path were run with every output's delay independent, at
+    0.2 to 2 times (240 random boards): none wrong. Fix round 2's wiring fails the same test.
+  - **Widths corrected:** the '123's constant at 1 nF is about 0.55, not 0.45 (spec §3.1). The in-step lit gap is 54.2 ms, published as 54.1.
+- **BL-46: single faults in the request path (fix round 3).** *Simulated*, each net forced on the netlist. **While stopped, none of them
+  gives a step.**
+
+  | Fault | What it does | What shows it today |
+  |---|---|---|
+  | `REQ_WAIT_N` stuck either way; `REWARD_EDGE_P` LOW; `REWARD_COUNT_P` stuck either way; `R219` open; `C41` open | **no dose at all**; nothing queues | the box reads armed and lit. A reader finds it on its first request: no dark follows, and rule 4 stops it. A person sees no juice |
+  | `REQ_BUSY_N`, `ARM_NO_REQ`, `DOSE_START_POS` or `DOSE_START_RC` LOW; `R42` open | **no dose at all**; requests queue, then `ovf` | the same, and `ovf` past 15 |
+  | `PRESET_LOAD_N` stuck either way | no dose at all, as before Step 9t | the same |
+  | **`REWARD_EDGE_P` HIGH** (`U16.13`, its ~Q still working) | nothing until a request. Then **dose after dose until the box is stopped**: the counter can no longer count down | a reader sees more darks than requests. A stop ends it, and the re-arm alone does not restart it; the next request does. **New in this place:** before fix round 2 the same fault gave no dose |
+  | `QUEUE_NOT_EMPTY` HIGH | dose after dose while armed, with no request needed | as above. Not new |
+  | `DOSE_START_POS` or `DOSE_START_RC` HIGH | steps without end while armed | as above. Not new: `DOSE_START_POS` HIGH always did it |
+  | **`REQ_BUSY_N` or `ARM_NO_REQ` HIGH; `C216` open** | doses are right until a request meets a dose start; then the old race (a dose lost or added) is back | **nothing.** Only spec §12's check on every new board |
+  | `C218` open | a start can be cut short in a window of 84 to 160 ns | **nothing** at bench steps; the start pulse's shape on a scope |
+  | `R220` open | `U30.9` floats on `C218` and can drift either way | reasoned, not simulated: no dose, or as `DOSE_START_RC` HIGH |
+
+  **New parts that alone can stop every dose:** `U20` unit 2, `U209`, `U8` section 2, and their R and C. They fail to no reward.
+- **A limit on doses, whatever the cause (ruling R-L113).** The controller did not accept doses without end as a documented fault. The MCU will count
+  requests against doses and stop the box. **The wiring is on this board** (`U50`'s spare section, `R221`, `R222`, PA8; spec §3.1). **The firmware is
+  its own step: until it is done, nothing below is caught.** The rule was tried on the netlist model as a prototype (doses of 20 steps):
+
+  | Cause | The planned limit |
+  |---|---|
+  | `REWARD_EDGE_P`, `QUEUE_NOT_EMPTY`, `DOSE_START_POS`, `DOSE_START_RC` or `DOSE_ACTIVE` stuck HIGH | **caught** in the first steps of the first extra dose, also with ticks up to 44 ms late |
+  | the same after refused requests or chatter | **caught late:** each refused request leaves a credit. 60 requests in 12 ms, then the fault: about 16 extra doses. The step must cap the credit |
+  | the count race back (`REQ_BUSY_N`, `ARM_NO_REQ` HIGH, `C216` open) | reasoned: an added dose is caught, a lost one is not |
+  | `REWARD_IN` or `REQUEST_TAP` noisy, or a far end sending requests nobody meant | **not caught:** each edge counts as a request |
+  | `STEP_TAP` open or stuck | **not caught:** the MCU sees no dose. Spec §12's STEP tap row finds it |
+  | `ARM` or `ARM_SW` stuck HIGH after the MCU | **not stopped:** the MCU sees it and cannot act |
+  | the MCU dead | its watchdog resets it and `ARM_SW` falls. An MCU that runs but no longer counts is **not caught** |
+
+  **Where it is not caught, only these limit the doses:** a person (`PRIME`, the DIP or the power switch; for `ARM` stuck HIGH, the power
+  switch), a reader that sees more darks than requests, and in the end an empty reservoir. The float switch acts through `ARM_SW` too.
+  - **The dose count must use the gap between doses.** A dose is 200 or 201 `STEP` edges (spec §2.2's runt first step). A plain division
+    stopped 12 of 150 healthy runs; counting by the gap stopped 0 of 400, and 0 of 130 requests placed round the arm edge.
 - **Evidence:** `tests/test_stop_discard.py` on the placed netlist, with Step 9p's wiring as the failing control. ERC 0.
   Simulated and calculated, not measured: spec §12's rows carry the bench checks.
 
