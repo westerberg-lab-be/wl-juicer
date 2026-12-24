@@ -44,7 +44,7 @@ All volumes are calculated from the maker's figure for the pump head. **None has
 | **Juice comes faster than the animal swallows** | **Spilling, or choking** | Not known until it is watched. Nothing in the pump can see it |
 | A request is seen twice | One extra dose, about 0.065 mL | One pulse is one dose; a doubled pulse is two |
 | The program repeats itself by mistake | **Up to 20 mL within a minute,** then nothing | The pump's limit acts, then it locks |
-| **The sync box fails twice at once:** both circuits that end a button sequence break (chair rig) | One press of the reward button keeps juice coming, about 13 mL a minute, **until a person stops it** | A known gap, accepted by the owner. It stays below 20 mL a minute, so the pump doesn't notice. **A person or the task software has to notice it.** The first of the two losses is silent today. How to stop it: next section. Simulated by the sync box's project, not yet reviewed there |
+| **The sync box fails twice at once:** the circuit that counts the commands sent, and the timer that says "pump ready", which sticks at ready (chair rig) | One press of the reward button keeps juice coming, about 13 mL a minute, **until a person stops it**. With another pair of failures about 6 to 9 mL a minute | A known gap, accepted by the owner. It stays below 20 mL a minute, so the pump doesn't notice. **A person or the task software has to notice it.** No software reports either failure today: the timer's reaches an alarm line that nothing reads yet, the counter's reaches none. How to stop it: next section. Simulated by the sync box's project, not yet reviewed there |
 | **One dose is missing** (the motor didn't arrive) | That dose is lost, or partly given. The reward ends there. No juice for about 5 s, then the pump is ready again. **The missing dose is not given later** | One automatic retry; the dose is recorded as "unknown" |
 | The kiosk counts too few on a healthy pump (it answered late) | The reward ends early, 1 or 2 doses more than it counted were given | The pump's own totals show the true amount. In simulation only with late answers, or with a pump setting that isn't allowed |
 | A second dose is missing within 100 doses | No juice until a person comes | The pump locks |
@@ -63,6 +63,8 @@ All volumes are calculated from the maker's figure for the pump head. **None has
 2. **Unplug the reward fiber before you switch it on again,** or it can start again.
 
 Unplugging that fiber alone also stops it, but the doses already accepted still come: up to 16, about 1 mL.
+
+*Not approved yet:* the task computer could stop it by holding its reward line on, until a person has looked. In the sync box project's own simulation (198 pairs of failures, not reviewed) at most 1 more dose came. It can't help if the sync box's output or power has failed.
 
 *Open:* a stop from the sync box, or a separate stop input at the pump, is being discussed. The sync box's project will ask the owner.
 

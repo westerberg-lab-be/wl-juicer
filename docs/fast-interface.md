@@ -339,11 +339,14 @@ Send "this reward is N doses" once, with a number. The bridge paces and reports 
 - **No pulses preloaded in the card.** After a stop, send nothing. Up to 2 doses (about 0.13 mL) may still come.
 - **A line left high gives exactly one dose**, then nothing until it has been low. After 1 s the pump goes dark with `armed=0 why=quiet`. **A staff button on the same fiber doesn't work either until the line is low.** PRIME and PURGE at the box are separate and still work.
 - After a stop the pump needs 1 s of quiet line before it arms again.
-- **The `quiet` rule may become your deliberate stop,** so it doesn't change without your yes. Calculated only: **not simulated, not built, not approved.**
+- **The `quiet` rule may become your deliberate stop,** so it doesn't change without your yes. **Simulated by wl-sync in its own quick run; not reviewed, not built, not approved.**
   - **Line held high for 1 s:** the pump goes dark with `armed=0 why=quiet` and stays so for as long as the line is high. Pulses that arrive meanwhile can't be told from the high line.
   - **The long pulse can itself count as one dose.** Doses accepted before it may still come during that first second. At 1 s the queue is emptied.
   - **Line low again:** the pump gets ready by itself. It is dark for at least 3.4 s in all, then needs the line low for 1 s, then tests itself: **about 5 s from the start of the dark if the line was released early, otherwise a little over 1 s after the release.** No CLEAR is needed, so hold the line until a person has looked.
   - It doesn't stop PRIME or PURGE, and it doesn't clear a lock.
+  - **The simulation:** 198 pairs of failures in the sync box that make the pump run on, with this pump's model, line held for 10 s. At most 1 dose came while it was held, and none in the 10 s after the release. The run itself also ends, because the light stays dark and the sync box's step timer runs out after 2 to 3 s.
+  - **How long:** for one pair, 0.9 s was enough and 0.5 s wasn't. wl-sync advises at least 5 s. Holding until a person has looked stays the rule.
+  - **It can't help** if the sync box's "or" gate, anything after it, or the box's power has failed.
 - Doses from a staff button on a shared fiber (chair rig only) can't be told apart by the pump: the sender counts them.
 
 ### 8.4 Status line
@@ -398,7 +401,7 @@ These four are real differences in what each project counts or records. The revi
 - **Light times, pacing and calibration of `q200` and `q250s50`.** Until they are agreed, both stay unused.
 - The 55 ms rule and late replies (7.2, wl-xarcade).
 - The limits after the weighing (wl-xcon).
-- The held line as a deliberate stop (8.3): to be simulated, and approved.
+- The held line as a deliberate stop (8.3): wl-sync's simulation is to be reviewed, and the use approved.
 - A separate stop-only input at the pump: its place is reserved, nothing is fitted. If it ever is, it brings a new `why` word, and wl-xcon and wl-sync hear of it first.
 - A maximum delay and a running count for the sync box's staff doses at the chair rig (between wl-xcon and wl-sync).
 - The early end of a lost result (Stop, then Hello) hasn't been simulated; only the 90 s wait has.
