@@ -43,8 +43,8 @@ CONFIG_FIELD_GAP_MS = 100.0
 # end, and a request made before ARM is now discarded (it used to be queued). A far end calls the
 # box "ready" once the line has been lit for 60 ms (fiber draft Sec.9), so 100 ms let it send 40 ms
 # too early. The window: above witness.CONFIG_PULSE_MAX_MS (35 ms) and the 46 ms minimum LOW between
-# doses even on the fastest HSI16 (50 x 0.98 = 49.0 ms), and, on the slowest and a 1 ms tick late
-# (52.0 ms), under the 60 ms. Nothing else is timed from it; the first-dose LOW only lengthens it.
+# doses even on the fastest HSI16 (50 / 1.0205 = 49.0 ms), and, on the slowest and a 1 ms tick late
+# (52.5 ms), under the 60 ms. Nothing else is timed from it; the first-dose LOW only lengthens it.
 CONFIG_TERMINATOR_MS = 50.0
 # The HIGH before the first preamble pulse must exceed T_fault so the disarmed span
 # decodes as a fault (spec 2.2: "HIGH for > T_fault: fault, inhibited ... powered off").

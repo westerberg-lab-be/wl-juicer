@@ -315,7 +315,7 @@ def ready_margin() -> float:
 
 def resync_margin() -> float:
     """RESYNC_LIT over the longest lit run with a dose owed (a stalled queued start, 194.8 ms),
-    less a reader's timestamp resolution: 29.3 ms."""
+    less a reader's timestamp resolution: 154.2 ms (29.3 ms before Step 9t)."""
     return RESYNC_LIT - longest_lit_with_a_dose_owed() - READER_RESOLUTION
 
 
@@ -546,7 +546,8 @@ def wlxcon_pace_margin(revolutions: int) -> float:
 # Sec.2.2.1, plan Task 13).
 CFG_TERMINATOR = 50e-3
 CFG_TERMINATOR_BEFORE_9T = 100e-3
-HSI16_SLOWEST = 0.98                     # DS12991 Rev 6 Table 38, -2 % over -40 to +85 C
+HSI16_SLOWEST = 0.9715                   # -2.85 % over -40 to +85 C: trim, temperature and supply
+                                         # (firmware/platform/g030/clock.c; -1.85 % over 0-85 C)
 IWDG_STALL_MAX = 76e-3
 
 
@@ -561,13 +562,16 @@ def disarmed_lit_max() -> float:
 
 def arm_after_lit() -> float:
     """The latest ARM rises after the line goes lit, with the supervisor's 1 ms tick running: the
-    terminator on the slowest HSI16 and one tick. 52.0 ms. A stalled tick (at most IWDG_STALL_MAX)
-    can add to it; then a request sent on "ready" is discarded, and the reader counts it unwitnessed."""
+    terminator on the slowest HSI16 and one tick. 52.5 ms. A STALLED TICK DOES NOT MAKE ARM LATE: it
+    abandons the frame. The line can stay lit past 60 ms (at most disarmed_lit_max()), then goes dark,
+    and the whole frame replays, so ARM rises about 3.5 s later. A request sent on that "ready" is
+    discarded; the dark explains it, so the reader logs it "unwitnessed" and goes on (rule 4;
+    tests/test_stop_discard.py)."""
     return CFG_TERMINATOR / HSI16_SLOWEST + 1e-3
 
 
 def ready_after_arm_margin() -> float:
-    """READY_LIT over arm_after_lit(), less a reader's timestamp resolution: 7.0 ms. Since Step 9t a
+    """READY_LIT over arm_after_lit(), less a reader's timestamp resolution: 6.5 ms. Since Step 9t a
     request before ARM is discarded, so "ready" must never show first."""
     return READY_LIT - arm_after_lit() - READER_RESOLUTION
 

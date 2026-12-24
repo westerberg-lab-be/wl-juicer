@@ -505,8 +505,9 @@ def _late_tick_board(at_ms: int, gap: int, frames_after: int = 2):
 
 
 # Stall lengths inside a segment: the shortest, the first late gap, a pulse's LOW reaching the
-# abandon's 100 ms either side, the last in bound (a gap of 103 ms) and the first past it.
-_STALLS_MS = (1, 2, 80, 81, 102, 103)
+# abandon's terminator either side (30 and 31 for the 50 ms of Step 9t; 80 and 81 for the 100 ms
+# before it, kept), the last in bound (a gap of 103 ms) and the first past it.
+_STALLS_MS = (1, 2, 30, 31, 80, 81, 102, 103)
 _INSIDE_MS = {"lead": 700, "last_pulse": 5, "field_gap": 10, "terminator": 10}
 
 
@@ -558,7 +559,7 @@ def _edge_cases() -> dict:
     # pulse is 20 ms; the gap ends past it). The mark is set before the abandon, so F-R15
     # restarts the lead with no LOW, and the attempt replays. Set after it, the result is the
     # same: the abandon's LOW is timed from the pulse's start, over 103 ms before, so it has
-    # already run CONFIG_TERMINATOR_MS (100) and the abandon goes straight to the lead too.
+    # already run CONFIG_TERMINATOR_MS (50) and the abandon goes straight to the lead too.
     # The order matters only while TICK_GAP_BOUND_MS < CONFIG_TERMINATOR_MS, which
     # test_the_long_gap_bound_is_at_least_the_terminator pins as never.
     for g in (104, 150):

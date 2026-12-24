@@ -34,6 +34,7 @@ And new for fiber: the Schmitt is a 74HC14, not an HCT14 (control), 33 ohm excee
 sheet's +5V is the window the receiver needs, and the witness light is the inverse of
 WITNESS_OUT, so off and faulted are both dark.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -527,9 +528,21 @@ def test_a_last_dark_timer_writes_off_a_healthy_request_at_348_ms():
 def test_ready_shows_only_after_arm():
     """A request before ARM is discarded since Step 9t, so the 60 ms rule must not pass inside the
     frame's lit terminator. The control is the 100 ms terminator it had: ready 40 ms early."""
-    assert F.arm_after_lit() == pytest.approx(52.0e-3, abs=0.1e-3)
-    assert F.ready_after_arm_margin() == pytest.approx(7.0e-3, abs=0.1e-3)
+    assert F.arm_after_lit() == pytest.approx(52.5e-3, abs=0.05e-3)
+    assert F.ready_after_arm_margin() == pytest.approx(6.5e-3, abs=0.05e-3)
     assert F.READY_LIT < F.CFG_TERMINATOR_BEFORE_9T
+
+
+def test_the_margin_is_the_firmwares_own_terminator():
+    """The figures above are only true of the terminator the firmware plays, so read it from the C and
+    the Python policy. The slowest clock is the one clock.c states."""
+    root = Path(__file__).resolve().parents[1]
+    core = (root / "firmware/core/wlj_core.h").read_text()
+    c_ms = int(re.search(r"#define\s+WLJ_CONFIG_TERMINATOR_MS\s+(\d+)u", core).group(1))
+    assert c_ms == supervisor.CONFIG_TERMINATOR_MS == pytest.approx(F.CFG_TERMINATOR * 1e3)
+    clock = (root / "firmware/platform/g030/clock.c").read_text()
+    slow = float(re.search(r"and -([\d.]+) / \+[\d.]+ % over -40-85 C", clock).group(1))
+    assert F.HSI16_SLOWEST == pytest.approx(1 - slow / 100)
 
 
 # ---------------------- the re-arm with doses held (fix round 5; the peer-fix review, I-9)
@@ -569,6 +582,7 @@ def test_200_ms_writes_off_a_held_stalled_rearm():
 # Rule 4 as rewritten: at a resync, a count above zero is a legitimate loss only if it is no higher
 # than the lowest the count has been since the end of the last dark interval that was not a dose
 # and is at least min_dose long. Otherwise the reader stops until the session is reset.
+from wl_juicer import supervisor  # noqa: E402
 from wl_juicer.supervisor import config_frame  # noqa: E402
 from wl_juicer.witness import (ConfigAnnouncement, Dose, JuicerConfig, Transition,  # noqa: E402
                                decode)
