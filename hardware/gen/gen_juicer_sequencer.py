@@ -851,9 +851,11 @@ def _place_queue_guard(sch, refs):
                              footprint=FOOTPRINT_SOIC16)
     for pnum, net in (("9", "GND"), ("10", "REWARD_IN"), ("11", "+5V"),              # A, B, Clr
                       ("6", "REQ_WAIT_RC"), ("7", "REQ_WAIT_RCB"),                   # Cext, RCext
-                      ("5", "REQ_WAIT_P"), ("12", "REQ_WAIT_N")):                    # Q, ~Q
+                      ("12", "REQ_WAIT_N")):                                         # ~Q
         px, py = pin_pos(X_MONO_OVERFLOW, Y_MONO_OVERFLOW + SAT_DY * 3, wait_pins[pnum])
         sch.label(net, px, py)
+    # Q is not used, on purpose: BUSY is triggered by the same ~Q that gates the count (fix round 3)
+    sch.no_connect(*pin_pos(X_MONO_OVERFLOW, Y_MONO_OVERFLOW + SAT_DY * 3, wait_pins["5"]))
     pwr_x = X_MONO_OVERFLOW + 2 * SAT_DX  # same +X-column convention as every other
     # monostable package's own power unit (_place_monostables()) -- clear of both
     # unit 1's own pins and its RC timing network at X_MONO_OVERFLOW-SAT_DX.
@@ -1087,7 +1089,7 @@ def _place_monostables(sch, refs):
     # `other_net` names the unit's OTHER output when both are genuinely used (fix
     # round 4, REWARD_EDGE_P); None leaves it no_connect, as every unit did before.
     specs = [
-        ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE, 1, "REQ_WAIT_P", "rising", "100k", "1nF", "REWARD_EDGE_N", True, "REWARD_EDGE_P"),   # ~Q: see `label_as`
+        ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE, 1, "REQ_WAIT_N", "falling", "100k", "1nF", "REWARD_EDGE_N", True, "REWARD_EDGE_P"),   # ~Q: see `label_as`
         ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE + SAT_DY * 3, 2, "DOSE_ACTIVE", "rising", "22k", "1nF", "PRESET_LOAD_N", True, None),
         ("GUARD", X_MONO_GUARD, Y_MONO_GUARD + SAT_DY * 3, 2, "DOSE_ACTIVE", "falling", "510k", "220nF", "GUARD_PULSE", False, None),
     ]
@@ -6321,8 +6323,8 @@ def _place_request_hold_off(sch, refs):
 
     THE CURE, three pulses in a fixed order, all with 1 nF:
 
-        WAIT   U20 unit 2   REWARD_IN rising     47k   21 us    REQ_WAIT_P / REQ_WAIT_N
-        BUSY   U16 unit 1   REQ_WAIT_P rising    100k  45 us    REWARD_EDGE_P / REQ_BUSY_N
+        WAIT   U20 unit 2   REWARD_IN rising     47k   21 us    REQ_WAIT_N
+        BUSY   U16 unit 1   REQ_WAIT_N falling   100k  45 us    REWARD_EDGE_P / REQ_BUSY_N
         LOAD   U16 unit 2   DOSE_ACTIVE rising   22k   10 us    PRESET_LOAD_N, the DOWN clock, unchanged
 
         REWARD_COUNT_P = REWARD_EDGE_P AND REQ_WAIT_N      the gate placed here: HIGH from 21 to 45 us
@@ -6332,8 +6334,10 @@ def _place_request_hold_off(sch, refs):
     A dose that started before the request has finished its LOAD before WAIT ends, and no dose starts
     while BUSY lasts, so UP is LOW only while DOWN is HIGH and still. The count falls on BUSY's end,
     as a request's count always did, and the dose it allows starts after it.
-    BUSY is triggered by WAIT, not by REWARD_IN, so REQ_WAIT_N is already LOW when REWARD_EDGE_P
-    rises and the AND gives no pulse at the start.
+    BUSY IS TRIGGERED BY REQ_WAIT_N ITSELF (fix round 3, ruling R-L112): U16's ~A, with B HIGH. So
+    REWARD_EDGE_P cannot rise until the net that holds the AND shut has fallen, whatever the delays
+    are. Fix round 2 triggered it from U20's Q. Then ~Q had to fall within one '123 delay of Q, which
+    no data sheet bounds; a board where it did not would have counted every request twice.
 
     WHY THE START NEEDS AN RC. BUSY can close ARM_NO_REQ at any instant of a dose start. Without
     the RC it can cut the set pulse short after DOSE_ACTIVE has risen: the load runs, the latch does

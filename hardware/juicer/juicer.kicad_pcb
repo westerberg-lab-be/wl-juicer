@@ -302,7 +302,7 @@
 	(net 246 "unconnected-(U15-QD-Pad7)")
 	(net 247 "unconnected-(U15-~{CO}-Pad12)")
 	(net 248 "DOSE_DONE_CLK")
-	(net 249 "REQ_WAIT_P")
+	(net 249 "REQ_WAIT_N")
 	(net 250 "unconnected-(U16B-Q-Pad5)")
 	(net 251 "DOSE_ACTIVE")
 	(net 252 "REWARD_EDGE_P")
@@ -320,8 +320,8 @@
 	(net 264 "OVERFLOW_EVENT_N")
 	(net 265 "QUEUE_OVERFLOW_BAR")
 	(net 266 "REWARD_COUNT_P")
-	(net 267 "REWARD_IN")
-	(net 268 "REQ_WAIT_N")
+	(net 267 "unconnected-(U20B-Q-Pad5)")
+	(net 268 "REWARD_IN")
 	(net 269 "unconnected-(U20A-Q-Pad13)")
 	(net 270 "unconnected-(U21-QB-Pad2)")
 	(net 271 "unconnected-(U21-QA-Pad3)")
@@ -52474,7 +52474,7 @@
 		(size 1.95 0.6)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
-		(net 2 "GND")
+		(net 249 "REQ_WAIT_N")
 		(uuid "f26e8865-b375-5a76-ad43-ad13ba497e69")
 	)
 (pad "2" smd roundrect
@@ -52482,7 +52482,7 @@
 		(size 1.95 0.6)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
-		(net 249 "REQ_WAIT_P")
+		(net 4 "+5V")
 		(uuid "2c3c7a81-6115-50f0-b60b-6a92d21aca70")
 	)
 (pad "3" smd roundrect
@@ -54078,7 +54078,7 @@
 		(size 1.95 0.6)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
-		(net 249 "REQ_WAIT_P")
+		(net 267 "unconnected-(U20B-Q-Pad5)")
 		(uuid "ad975623-d8ac-5560-a062-26787f2631f7")
 	)
 (pad "6" smd roundrect
@@ -54118,7 +54118,7 @@
 		(size 1.95 0.6)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
-		(net 267 "REWARD_IN")
+		(net 268 "REWARD_IN")
 		(uuid "30e7c71e-96b7-53cd-92f6-efb07d65fcdf")
 	)
 (pad "11" smd roundrect
@@ -54134,7 +54134,7 @@
 		(size 1.95 0.6)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
-		(net 268 "REQ_WAIT_N")
+		(net 249 "REQ_WAIT_N")
 		(uuid "b845d489-ac4f-5cba-9c36-f7cf6ab7a48c")
 	)
 (pad "13" smd roundrect
@@ -69959,7 +69959,7 @@
 		(size 1.95 0.6)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
-		(net 267 "REWARD_IN")
+		(net 268 "REWARD_IN")
 		(uuid "c6d217b8-dcec-54f9-ace6-0e34bd6ce5c7")
 	)
 (pad "3" smd roundrect
@@ -71016,7 +71016,7 @@
 		(size 1.325 0.6)
 		(layers "F.Cu" "F.Mask" "F.Paste")
 		(roundrect_rratio 0.25)
-		(net 268 "REQ_WAIT_N")
+		(net 249 "REQ_WAIT_N")
 		(uuid "b051625d-85a7-5ac3-8054-6c7df0665326")
 	)
 (pad "3" smd roundrect

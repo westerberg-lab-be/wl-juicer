@@ -15443,21 +15443,21 @@
 			)
 		)
 	)
-	(global_label "GND"
+	(global_label "REQ_WAIT_N"
 		(shape bidirectional)
 		(at 7.620000000000001 421.64000000000004 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "21ceda3e-9245-47cc-a31e-fc633fedf1ef")
+		(uuid "6449b7f1-3f40-4559-8313-67b9c3bad363")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 7.620000000000001 421.64000000000004 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "REQ_WAIT_P"
+	(global_label "+5V"
 		(shape bidirectional)
 		(at 7.620000000000001 424.18 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "77507508-af1a-468e-9e8f-d8198ad8b812")
+		(uuid "3e9a1ea3-8161-4448-92ef-ef9eb5d9b23d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 7.620000000000001 424.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -17498,16 +17498,6 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "REQ_WAIT_P"
-		(shape bidirectional)
-		(at 144.78 1173.48 0)
-		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "b4925e98-e094-4fbe-9d38-4d7811750e28")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 144.78 1173.48 0)
-			(effects (font (size 1.27 1.27)) (hide yes))
-		)
-	)
 	(global_label "REQ_WAIT_N"
 		(shape bidirectional)
 		(at 144.78 1183.6399999999999 0)
@@ -17517,6 +17507,10 @@
 			(at 144.78 1183.6399999999999 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
+	)
+	(no_connect
+		(at 144.78 1173.48)
+		(uuid "168bc214-2dc4-41c9-8a2d-f71dc9392936")
 	)
 	(symbol
 		(lib_id "74xx:74HC123")
