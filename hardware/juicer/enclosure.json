@@ -22,7 +22,7 @@
   "measures": {
     "inside": "M1, M2: inside length and width at the floor (draws the walls on Dwgs.User)",
     "height": "M3: inside height, floor to the lid's inner face (base 77.5 + lid 17.5)",
-    "wall": "M4: panel-wall thickness, +-0.3. wall + nut <= 5.1 (AV02-3593EN; ruling R-L96): the C&K 472706201 (2.29) fits a wall <= 2.81, and the drawing's thickest is 2.80. At <= 2.50 a 0.30 mm shim also fits under a port's face; above that the inner wall is faced at the ports that touch (floorplan.md Sec.2.5)",
+    "wall": "M4: panel-wall thickness, +-0.3. wall + nut <= 5.1 (AV02-3593EN; ruling R-L96): the C&K 472706201 (2.29) fits a wall <= 2.81, and the drawing's thickest is 2.80. At <= 2.50 a 0.30 mm shim also fits under a port's face; above that the build stops and the owner is asked (floorplan.md Sec.2.5; R-L96, no spot-face)",
     "post_h": "M5: the floor posts' top faces above the floor, +-0.3; it moves the ports' height, which M11 marks from the stack",
     "posts_long": "M6: the long-wall posts' hole centres (M3.5, 3.2 x 8 deep), 7 mm from the wall, +-0.3: the plate's 4.8 holes take it",
     "posts_short": "M6: the short-wall posts' hole centres, 10.9 mm from the wall, 38.1 apart; the right wall's three fix H2, H4, H6",

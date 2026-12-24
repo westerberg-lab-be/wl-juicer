@@ -837,7 +837,8 @@ def dose_limit_step(d: DoseLimit, request_count_hw: int, new_steps: int, last_st
     4. steps that go on while disarmed with the gate open, which ARM_SW cannot stop; the cut does.
     A dose starts at the first STEP after a gap (DOSE_GAP_MS without one).
 
-    IT NEVER STOPS A HEALTHY BOX, because `credit` is never less than the doses the queue still
+    IT IS BUILT NOT TO STOP A HEALTHY BOX, and in one rare case it does: a request made while a whole closure
+    of the gate hides between two ticks trips rule 3 (spec section 3.1, open item R1). Otherwise not, because `credit` is never less than the doses the queue still
     owes: each of those was a REWARD_IN edge, counted before its first STEP is (a request is 40-76 us
     old when it reaches the queue, and the platform reads the STEP count first). The cap is the queue's
     own depth. Disarmed, the queue is held empty, so nothing is owed but a request in the last ~76 us,

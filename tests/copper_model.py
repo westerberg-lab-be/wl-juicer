@@ -26,7 +26,7 @@ T_PLATE = 0.018                 # mm: a via's barrel, IPC-6012 class 2's thinnes
 HOT = 85.0                      # C: the copper
 RHO = 1.724e-5 * (1 + 0.00393 * (HOT - 20))        # ohm mm
 SHEET = RHO / T_CU              # ohm a square
-DRILL = {0.5: 0.2, 0.6: 0.3, 0.8: 0.4}
+DRILL = {0.5: 0.2, 0.55: 0.25, 0.6: 0.3, 0.8: 0.4, 1.2: 0.7}
 
 
 def r_via(drill: float) -> float:

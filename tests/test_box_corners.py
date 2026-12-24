@@ -60,17 +60,17 @@ def thread_faults(wall: float, back: float) -> list[str]:
     return [] if wall + back + NUT_T <= ST_STACK + 1e-9 else [f"{wall + back + NUT_T:.2f} > {ST_STACK}"]
 
 
-def test_m4_the_nut_fits_the_drawings_thickest_wall_and_facing_replaces_the_shim():
+def test_m4_the_nut_fits_the_drawings_thickest_wall_and_past_2_5_a_shim_does_not():
     thick, thin = E["wall"] + BOX_TOL, E["wall"] - BOX_TOL
     assert thread_faults(thick, 0.0) == [] and round(ST_STACK - thick - NUT_T, 3) == 0.01
     assert thread_faults(2.82, 0.0)                          # past the C&K nut's 2.81
-    # A port SPREAD_MAX back: shimmed at <= 2.50; past that a shim does not fit, so the inner wall is
-    # faced by the gap at the ports that touch, and all three then seat with no shim.
+    # A port SPREAD_MAX back: shimmed at <= 2.50; past that a shim does not fit and the owner is
+    # asked (R-L96: no spot-face). The option to put to them, facing the inner wall by the gap, would work at every wall.
     assert thread_faults(2.5, SPREAD_MAX) == [] and thread_faults(thick, SPREAD_MAX)
     for wall in (2.51, 2.6, 2.7, thick):
         faced = wall - SPREAD_MAX
         assert faced >= WALL_CORNER_MIN and thread_faults(faced, 0.0) == [] == thread_faults(wall, 0.0)
-    assert 2.4 - SPREAD_MAX < WALL_CORNER_MIN <= thin        # a thin wall is shimmed, never faced
+    assert 2.4 - SPREAD_MAX < WALL_CORNER_MIN <= thin        # a thin wall is shimmed
 
 
 # --- M7: the panel face, against the slots ----------------------------------------------------

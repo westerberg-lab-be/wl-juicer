@@ -233,7 +233,7 @@ static void limit_quiet(wlj_limit_t *d, const wlj_limit_in_t *in, uint32_t new_r
     }
 }
 
-/* dose_limit_step: the rule, and why it never stops a healthy box, are in supervisor.py's docstring. */
+/* dose_limit_step: the rule, and when it stops a healthy box (R1), are in supervisor.py's docstring. */
 void wlj_limit_step(wlj_limit_t *d, const wlj_limit_in_t *in, uint32_t now_ms)
 {
     uint32_t new_requests = ((uint32_t)in->request_count - d->req_last) & WLJ_STEP_COUNT_MASK;

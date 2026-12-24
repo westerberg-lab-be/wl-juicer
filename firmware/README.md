@@ -264,11 +264,13 @@ CRC-8.
 
 ## The limit on doses
 
+**Parked with this design (2026-12-24). Fix before it is ever built:** parent spec §3.1's open items R1 to R7 and the `Q203` short. R1: a healthy box can, rarely, be stopped for good.
+
 The one rule here that stops the box for good. The core counts requests (PA8, TIM1) and doses (from the STEP count), and
 drops `ARM_SW` when a dose starts that nobody asked for, when one runs longer than the preset, when a request gives no steps, or when steps appear with
 the box disarmed and no button pressed. Parent spec §3.1 has the rule, what still reaches the animal, and what it does not cover.
 
-- **To release it, switch the box off and on.** An MCU reset does not (`platform/g030/kept.c`: two words of SRAM that the start-up leaves alone). It is a hardware fault: find it first (design-review BL-46 lists the nets).
+- **To release it, switch the box off for at least 10 s, and on.** An MCU reset does not (`platform/g030/kept.c`: two words of SRAM that the start-up leaves alone). It is a hardware fault: find it first (design-review BL-46 lists the nets).
 - **`wlj_read_raw` must read STEP, then the requests, then the gate.** In any other order a healthy box can be stopped.
 - The action is one function, `stop_the_motor` in `core/wlj_tick.c`: `ARM_SW` LOW, and `MOTOR_CUT_MCU` (PB5) HIGH, which takes the motor's current away. `wlj_safe_outputs` keeps the cut if the kept words ask for it, so a fault handler or a refused start does not let the motor go.
 - **`why=prime`** (`press_limit_step`): a `PRIME` or `PURGE` of 81 000 steps (120 s, 20.25 mL; decided by the owner, 2026-12-24) is cut until it is let go, 100 ms with no STEP. `tests/test_prime_limit.py`.

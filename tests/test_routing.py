@@ -20,6 +20,8 @@ import subprocess
 
 import pytest
 
+from hardware.gen import fiber_links as FL
+from hardware.gen import juicer_routing as R
 from tests import copper_model as M
 from tests.test_placement import (
     MOTOR_CORNER, PCB, REPO_ROOT, Board, _bond_hole, _fp_span, _net_no, _real, _run, _scratch, bbox, bbox_gap, circle, inside, kid,
@@ -40,7 +42,7 @@ CLASS_WIDTH = {**dict.fromkeys(("PACK_A_IN", "PACK_B_IN", "PACK_A", "PACK_B", "V
 OSC_ROUTED_MAX = 20.0                    # mm, each oscillator net's whole track (this draft's: 18.3 is its longest)
 STEP_MAX = 100.0                         # spec Sec.7.5, CK-002
 LED_K_MAX = 10.0                         # each LED's cathode track, transmitter pin to driver drain
-MOAT_CROSSERS = ("PHASE_A_DIR", "NOT_PHASE_A_DIR", "PHASE_B_DIR", "NOT_PHASE_B_DIR", "HOLD", "+5V")
+MOAT_CROSSERS = ("PHASE_A_DIR", "NOT_PHASE_A_DIR", "PHASE_B_DIR", "NOT_PHASE_B_DIR", "HOLD", "MOTOR_CUT_MCU", "+5V")
 MOAT_W, MOAT_Y0, CROSS_Y_MAX = 1.5, 10.0, 11.5     # the opening is y 2-10; a crossing lane may cut the corner to 11.5
 
 
@@ -160,6 +162,77 @@ def _over_gnd(net, segs, gnd) -> list[str]:
     return out
 
 
+# The request hold-off's and the dose start's timing nodes (Step 9t: 10-47 kOhm, 1 nF), U16's own, and the gate output
+# that counts a reward: (longest, mm). A spike on one is a reward too many or too few.
+QUIET = {"DOSE_START_RC": 10, "REQ_WAIT_RC": 10, "REQ_WAIT_RCB": 12, "REWARD_EDGE_N_RC": 10, "REWARD_EDGE_N_RCB": 12,
+         "PRESET_LOAD_N_RC": 10, "PRESET_LOAD_N_RCB": 15, "REWARD_COUNT_P": 25, "REWARD_IN": 300}
+QUIET_GAP = 0.6                                     # mm, four times the least gap, from what switches fast or hard
+
+
+def check_request_nodes(b: Board) -> list[str]:
+    """Short, and off the step clock, the encoder's lines and the motor's phases."""
+    loud = [s for s in b.segments if re.match(r"(GATED_)?STEP(_CLK)?$|ENCODER_|PHASE_[AB]_[12]$", s[4])]
+    out = []
+    for net, most in QUIET.items():
+        segs = on(b, net)
+        if not segs or sum(map(seg_len, segs)) > most:
+            out.append(f"{net}: {sum(map(seg_len, segs)):.1f} mm, {most} at most")
+        near = {o[4] for s in segs for o in loud if s[3] == o[3]
+                and poly_dist(seg_poly(*s[:3]), seg_poly(*o[:3])) < QUIET_GAP}
+        out += [f"{net}: under {QUIET_GAP} mm from {n}" for n in sorted(near)]
+    return out
+
+
+def check_request_tap(b: Board) -> list[str]:
+    """R-L113: with any one track of REWARD_IN cut, U50's input still has R222 or the driver, U205; and no via stands
+    between U50.6 and R222."""
+    r, out = M.Rail(b, "REWARD_IN"), []
+    for i, s in enumerate(r.segs):
+        if not {"R222.1", "U205.2"} & r.joined_to("U50.6", {i}):
+            out.append(f"U50.6 floats with the track at {s[0]} cut")
+    r.vias, r.links = [], [q for q in r.links if not any(n[0] == "v" for n in q)]
+    if "R222.1" not in r.joined_to("U50.6"):
+        out.append("U50.6 reaches R222 through a via")
+    return out
+
+
+CUT_NEAR, CUT_COUPLED = 2.0, 110.0      # mm: within the first a track counts as coupling with its whole capacitance
+
+
+def cut_coupling(b: Board) -> dict[str, float]:
+    """mm of MOTOR_CUT_MCU within CUT_NEAR of the direction lines, and of the motor's phases, on its layer. Beside them its
+    whole capacitance is taken as coupled, as hardware/spice/motor_cut.py takes 110 mm (gate peak 0.32 V)."""
+    out = {"direction": 0.0, "lead": 0.0}
+    for what, name in (("direction", r"(NOT_)?PHASE_[AB]_DIR$"), ("lead", r"PHASE_[AB]_[12]$")):
+        loud = [s for s in b.segments if re.match(name, s[4])]
+        for a, c, w, lay, _n in on(b, "MOTOR_CUT_MCU"):
+            n = max(1, math.ceil(math.dist(a, c) / 0.25))
+            for i in range(n):
+                p = [a[k] + (c[k] - a[k]) * (i + 0.5) / n for k in (0, 1)]
+                if any(o[3] == lay and _to_line(p, o[0], o[1]) - (w + o[2]) / 2 < CUT_NEAR for o in loud):
+                    out[what] += math.dist(a, c) / n
+    return out
+
+
+def check_motor_cut(b: Board) -> list[str]:
+    """The motor cut-off's gate (Step 9t fix round 5): while the MCU is in reset only R223 holds it low. So R223 has its own
+    short way to the gate, with no via, and a break anywhere else leaves it there; and the long track couples to the
+    direction lines and the motor's leads no more than motor_cut.py allows."""
+    r, out = M.Rail(b, "MOTOR_CUT_MCU"), []
+    if "U56.44" not in r.joined_to("Q203.1"):
+        out.append("U56.44 does not reach Q203's gate")
+    link = [i for i in range(len(r.segs)) if "R223.1" not in r.joined_to("Q203.1", {i})]
+    if (mm := sum(seg_len(r.segs[i]) for i in link)) > 4.0:
+        out.append(f"{mm:.1f} mm of track whose break leaves the gate floating")
+    r.vias, r.links = [], [q for q in r.links if not any(n[0] == "v" for n in q)]
+    if "R223.1" not in r.joined_to("Q203.1"):
+        out.append("Q203's gate reaches R223 through a via")
+    out += [f"{mm:.0f} mm beside a {what}" for what, mm in cut_coupling(b).items() if mm > CUT_COUPLED]
+    near = {o[4] for s in on(b, "MOTOR_CUT_MCU") for o in b.segments if s[3] == o[3] and re.match(r"PHASE_[AB]_[12]$", o[4])
+            and poly_dist(seg_poly(*s[:3]), seg_poly(*o[:3])) < QUIET_GAP}
+    return out + [f"MOTOR_CUT_MCU: under {QUIET_GAP} mm from {n}" for n in sorted(near)]
+
+
 def check_step_clock(b: Board) -> list[str]:
     """Sec.7 rule 10 (CK-001 as amended, CK-002): on the outer layers, < 100 mm, over unbroken GND."""
     out = []
@@ -253,6 +326,36 @@ def check_widths(b: Board) -> list[str]:
     return out
 
 
+def _to_line(p, a, c) -> float:
+    n = math.dist(a, c) ** 2
+    u = max(0.0, min(1.0, ((p[0] - a[0]) * (c[0] - a[0]) + (p[1] - a[1]) * (c[1] - a[1])) / n)) if n else 0.0
+    return math.dist(p, (a[0] + u * (c[0] - a[0]), a[1] + u * (c[1] - a[1])))
+
+
+def check_joints(b: Board) -> list[str]:
+    """Where a track's end meets another track of its net, it lies on that track's middle line (or both end in one
+    pad or via). KiCad calls two tracks joined when their round ends touch at all: at 19 joints of Step 9q's board they
+    overlapped by 0.009-0.1 mm of 0.15, and PCBWay's etch may take 0.03 of that."""
+    segs, vias, pads = {}, {}, {}
+    for s in b.segments:
+        segs.setdefault((s[4], s[3]), []).append(s)
+    for at, d, net in b.vias:
+        vias.setdefault(net, []).append((at, d))
+    for p in b.pads():
+        pads.setdefault(p.net, []).append(p)
+    out = []
+    for (net, lay), run in segs.items():
+        for s in run:
+            for e in s[:2]:
+                if any(math.dist(e, at) < d / 2 for at, d in vias.get(net, [])) or any(
+                        lay in p.layers and inside(e, p.poly) for p in pads.get(net, [])):
+                    continue
+                gaps = [g for q in run if q is not s and (g := _to_line(e, q[0], q[1])) < (s[2] + q[2]) / 2]
+                if gaps and min(gaps) > 0.02:
+                    out.append(f"{net} on {lay} at ({e[0]:.2f}, {e[1]:.2f}): {min(gaps):.3f} mm apart, not joined")
+    return out
+
+
 # Ruling R-L109: a thin stretch of a rail is judged by what it carries, not by its length.
 RAIL_SOURCE = {"+5V": "U1.4", "+3V3": "U2.4"}
 THIN, DROP_MAX, RISE_MAX = 0.3, 0.025, 10.0         # mm; V along one stretch; C
@@ -264,7 +367,7 @@ SUPPLY_MA = {"HFBR-2412TZ": 10.0,                   # AV02-0176EN: ICCL 10 max
              "MCP6002": 1.0,                        # A: 2 x 0.17 max quiescent
              "74HC4060": 15.0}                      # A: it runs the 11.0592 MHz crystal
 LOGIC_MA = 5.0                                      # A: any other logic IC, static, switching and input-level current
-PART_MA = {"J6": 40.0,                              # A: the AMT112S encoder is 16 typ, outputs unloaded
+PART_MA = {"J6": 14.0,                              # Boxer D9032.003 p.7: the encoder, 14 max
            "J11": 5.0}                              # A: a debug probe's level sense
 
 
@@ -310,6 +413,55 @@ def rail_loads(b: Board, net: str) -> dict[str, float]:
         else:
             raise AssertionError(f"{f.ref} ({f.value}) on {net}: what does it draw?")
         out.update({f"{f.ref}.{n}": amps / len(pins) for n in pins})
+    return out
+
+
+# The least supply each part's own data sheet names, V, for every IC on a regulated rail (U4 and U5 stand at the pack).
+LEAST_SUPPLY = [(r"HFBR-2412TZ", 4.75),             # AV02-0176EN p.26: every characteristic is stated for 4.75-5.25
+                (r"(SN)?74HCT", 4.5), (r"(SN)?74HC\d", 2.0),    # Nexperia 74HC_HCT74 Table 5, and TI's the same
+                (r"SN74LVC", 1.65),                 # SCES557E; SCES217 and SCES366 the same
+                (r"STM32G030", 2.0),                # DS12991 rev 6
+                (r"MCP6002", 1.8)]                  # DS21733
+ENCODER_V = 3.0                                     # Boxer D9032.003 p.7: 3.0-5.5 V
+RAIL_LOW = {"+5V": FL.V5_MIN, "+3V3": 3.172}        # gen_juicer_power.py: each regulator's low corner
+LEAD_OHM = 2 * 0.3 * 0.213 * 1.2 + 4 * 0.02     # the encoder's 30 cm of 28 AWG out and back, hot, and four contacts
+
+
+def supplies(b: Board) -> dict[str, tuple[float, float]]:
+    """{part: (least volts at its supply pin, volts over its data sheet's least)}: each regulator's low corner less what
+    the board loses with every load at its worst at once; for J6 less its lead too; and the fiber LEDs' resistors,
+    against what gives the LED the 60 mA the optical budget starts from."""
+    out = {}
+    for net, low in RAIL_LOW.items():
+        loads = rail_loads(b, net)
+        drop, _flow = M.Rail(b, net).solve(RAIL_SOURCE[net], loads)
+        for f in b.fps.values():
+            pins = [p.num for p in f.pads if p.net == net]
+            if not pins or f"{f.ref}.{pins[0]}" == RAIL_SOURCE[net]:
+                continue
+            if f.ref[0] == "U":
+                pins = sorted(_supply_pins(f) & set(pins))
+                least = next(v for pat, v in LEAST_SUPPLY if re.match(pat, f.value))
+            elif f.ref == "J6":
+                least = ENCODER_V
+            elif f.ref in ("R213", "R215"):
+                least = FL.VF_MAX_60 + FL.IF_RATED * (FL.R_LED * (1 + FL.R_LED_TOL) + FL.RDS_ON_HOT)
+            else:
+                continue
+            v = low - max(drop["p", f"{f.ref}.{n}"] for n in pins) - (loads["J6.1"] * LEAD_OHM if f.ref == "J6" else 0.0)
+            out[f.ref] = (v, v - least)
+    return out
+
+
+def check_supplies(b: Board) -> list[str]:
+    """Every IC, the encoder and the fiber LEDs have the supply their data sheets ask for, the encoder 100 mV over it;
+    and the encoder's high (its supply less 0.5 V) is 100 mV over what the CD74HC14 may ask (SCHS129G: VT+ 3.15 V
+    at 4.5 V, 4.2 V at 6 V)."""
+    v = supplies(b)
+    out = [f"{ref}: {volts:.3f} V, {1e3 * over:.0f} mV over its least" for ref, (volts, over) in v.items()
+           if over < (0.1 if ref == "J6" else 0.0)]
+    if v["J6"][0] - 0.5 < 3.15 + (FL.V5_MIN - 4.5) * 0.7 + 0.1:                # the gate at its highest supply
+        out.append(f"J6: a high of {v['J6'][0] - 0.5:.2f} V into U202")
     return out
 
 
@@ -475,14 +627,17 @@ def pour_paths(b: Board) -> list[dict]:
     return out
 
 
+ETCH = 0.8              # PCBWay's normal width tolerance is 20 % (capabilities page, "width tolerance")
+
+
 def check_pour_widths(b: Board) -> list[str]:
-    """Every pour that carries the pack's or the motor's current is at its narrowest as wide as that current needs
-    at 10 C, and no via in it takes more than half of what its barrel may."""
+    """Every pour that carries the pack's or the motor's current is at its narrowest, etched 20 % under, as wide as
+    that current needs at 10 C, and no via in it takes more than half of what its barrel may."""
     out = []
     for p in pour_paths(b):
         what = f"{p['net']}, {p['from']} to {p['to']}"
-        if p["w"] < p["need"]:
-            out.append(f"{what}: {p['w']:.2f} mm at {p['at']}, {p['need']:.2f} needed")
+        if p["w"] * ETCH < p["need"]:
+            out.append(f"{what}: {p['w']:.2f} mm at {p['at']}, {p['need']:.2f} needed after etching")
         if p["via"][0] > VIA_SHARE:
             out.append(f"{what}: {p['via'][1]:.2f} A in the via at {p['via'][2]}")
     return out
@@ -550,10 +705,23 @@ def check_board_name(b: Board) -> list[str]:
     return out
 
 
-CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_planes_are_whole, check_moat,
-          check_led_loops, check_receiver_apart, check_widths, check_thermal_vias,
-          check_power_pours, check_power_pours_in_one_piece, check_board_name, check_rail_stretches,
-          check_pour_widths, check_ground_returns]
+def check_drawn(b: Board) -> list[str]:
+    """Every track and via drawn in juicer_routing.py is on the board, whole: the router's clean-up took HOLD's lane
+    through the moat's opening off once, and DRC was clean without it (Step 9q)."""
+    def track(net, lay, w, a, c):
+        return net, lay, round(w, 3), frozenset((round(x, 3), round(y, 3)) for x, y in (a, c))
+    have = {track(s[4], s[3], s[2], s[0], s[1]) for s in b.segments}
+    vias = {(net, round(x, 3), round(y, 3), round(d, 3)) for (x, y), d, net in b.vias}
+    out = [f"{net}: no drawn track ({x0:g}, {y0:g}) to ({x1:g}, {y1:g}) on {lay}" for net, lay, w, x0, y0, x1, y1 in R.drawn_tracks()
+           if track(net, lay, w, (x0, y0), (x1, y1)) not in have]
+    return out + [f"{net}: no drawn via at ({x:g}, {y:g})" for net, x, y, d, _hole in R.drawn_vias()
+                  if (net, round(x, 3), round(y, 3), round(d, 3)) not in vias]
+
+
+CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_request_nodes, check_request_tap, check_motor_cut, check_planes_are_whole, check_moat,
+          check_led_loops, check_receiver_apart, check_widths, check_joints, check_thermal_vias,
+          check_power_pours, check_power_pours_in_one_piece, check_board_name, check_rail_stretches, check_supplies,
+          check_pour_widths, check_ground_returns, check_drawn]
 
 
 @pytest.mark.parametrize("check", CHECKS, ids=lambda c: c.__name__)
@@ -567,6 +735,23 @@ def with_track(text, a, c, net, layer="F.Cu", w=0.2) -> str:
            f'\t\t(layer "{layer}")\n\t\t(net {_net_no(text, net)})\n\t)\n')
     i = text.rindex(")")
     return text[:i] + seg + text[i:]
+
+
+def _load_on(text, net) -> tuple[float, float]:
+    """A pad of `net` on some part that is neither a FET nor a controller."""
+    return next((p.x, p.y) for p in parse(text).on_net(net) if p.ref[0] in "CRJ" and "F.Cu" in p.layers)
+
+
+def cut_link(text) -> str:
+    """The board with R223's own way to Q203's gate gone (the gate then has none)."""
+    b = parse(text)
+    r = M.Rail(b, "MOTOR_CUT_MCU")
+    gate = b.pad("Q203", "1")[0]
+    ends = [s for s in r.segs if any(math.dist(e, (gate.x, gate.y)) < 1.0 for e in s[:2])]
+    for (x0, y0), (x1, y1), *_ in ends:
+        text, n = re.subn(rf"\t\(segment\n\t\t\(start {x0:g} {y0:g}\)\n\t\t\(end {x1:g} {y1:g}\)\n(?:\t\t[^\n]*\n)*?\t\)\n", "", text)
+        assert n == 1
+    return text
 
 
 def without_fill(text, name) -> str:
@@ -589,12 +774,28 @@ def _wider(text, net, w) -> str:
     return new
 
 
+def without_drawn(text, tag, ends) -> str:
+    """The board less the one track or via that starts with `ends`."""
+    new, n = re.subn(rf"\t\({tag}\n\t\t{re.escape(ends)}\n(?:\t\t[^\n]*\n)*?\t\)\n", "", text)
+    assert n == 1, (ends, n)
+    return new
+
+
 BREAKS = [
-    ("a load taken off U4's sense trace", check_kelvin, lambda t: with_track(t, (108.32, 20.0), (110.5, 17.0), "VCELL")),
+    ("HOLD's lane gone", check_drawn, lambda t: without_drawn(t, "segment", "(start 82.95 7.26)\n\t\t(end 86.85 11.16)")),
+    ("HOLD's lane cut short", check_drawn, lambda t: t.replace("(start 82.95 7.26)\n\t\t(end 86.85 11.16)", "(start 82.95 7.26)\n\t\t(end 86.8 11.11)")),
+    ("+5V's drawn via gone", check_drawn, lambda t: without_drawn(t, "via", "(at 83.3 29.6)")),
+    ("a load taken off U4's sense trace", check_kelvin, lambda t: with_track(t, (108.32, 20.0), _load_on(t, "VCELL"), "VCELL")),
     ("a via on U5's VIN trace", check_kelvin, lambda t: with_via(t, 139.68, 19.9, "PACK_B")),
     ("CHASSIS leaves by a via", check_chassis, lambda t: with_via(t, 170.0, 129.0, "CHASSIS")),
     ("the crystal on B.Cu", check_crystal, lambda t: with_track(t, (118.0, 63.2), (123.5, 62.41), "OSC_IN", "B.Cu")),
     ("no plane under the crystal", check_crystal, lambda t: without_fill(t, "GND plane")),
+    ("R223 not at the gate", check_motor_cut, lambda t: cut_link(t)),
+    ("the gate beside a motor lead", check_motor_cut, lambda t: with_track(t, (10, 33.0), (28, 33.0), "MOTOR_CUT_MCU")),
+    ("the gate beside a direction line for 120 mm", check_motor_cut, lambda t: with_track(with_track(
+        t, (20, 130), (140, 130), "PHASE_A_DIR"), (20, 131), (140, 131), "MOTOR_CUT_MCU")),
+    ("two tracks that only graze", check_joints, lambda t: with_track(with_track(
+        t, (40, 130), (42, 130), "STEP", "B.Cu", 0.15), (42.1, 130.1), (44, 130.1), "STEP", "B.Cu", 0.15)),
     ("STEP on an inner layer", check_step_clock, lambda t: with_track(t, (100, 80), (105, 80), "STEP", "In1.Cu")),
     ("STEP 100 mm longer", check_step_clock, lambda t: with_track(t, (60, 95), (160, 95), "STEP")),
     ("no plane under STEP", check_step_clock, lambda t: without_fill(t, "GND plane")),
@@ -607,6 +808,12 @@ BREAKS = [
     ("the receiver by the LED", check_receiver_apart, lambda t: with_track(
         t, (120.0, 124.0), (141.0, 124.0), "REWARD_IN_RAW")),
     ("a thin motor phase", check_widths, lambda t: _wider(t, "PHASE_A_1", 0.2)),
+    ("a counted reward's line the long way round", check_request_nodes, lambda t: with_track(
+        t, (57.1, 122.0), (87.0, 122.0), "REWARD_COUNT_P")),
+    ("R222 at the end of a branch, not past U50.6", check_request_tap, lambda t: t.replace(
+        "(start 117.325 70.2)", "(start 117.325 69.95)")),
+    ("+5V all at 0.5, its trunk too", check_supplies, lambda t: re.sub(
+        rf"\(width {R.TRUNK_W:g}\)(\n\t\t\(layer [^\n]*\n\t\t\(net {_net_no(t, '+5V')}\))", r"(width 0.5)\1", t)),
     ("+5V all at 0.15", check_rail_stretches, lambda t: _wider(t, "+5V", 0.15)),
     ("signals through an anode's copper", check_led_loops, lambda t: re.sub(
         r'(\(name "U206 anode copper[^\n]*(?:\n(?!\t\)).*)*?\(layer "F\.Cu"\)\n\t\t\t\(pts\n)[^\n]*',
@@ -689,6 +896,8 @@ def warning_faults(d: dict) -> list[str]:
     out = [f"dangling: {v['items'][0]['description']} at {v['items'][0]['pos']}" for v in d["violations"]
            if v["type"] in ("track_dangling", "via_dangling")]
     for v in d["violations"]:
+        if v["type"] == "copper_sliver":
+            out.append(v["description"])
         if v["type"] in ("silk_overlap", "silk_over_copper"):
             out += [f"{m[1]}'s label: {v['type']}" for i in v["items"]
                     if (m := HAND_LABEL.match(i["description"])) and m[1] != "J8"]
@@ -697,12 +906,15 @@ def warning_faults(d: dict) -> list[str]:
 
 @kicad
 def test_no_track_dangles_and_the_labels_people_use_are_clear(tmp_path):
-    """NEGATIVE CONTROLS: a loose track; F2's label on C23, where the usual rule puts it."""
+    """NEGATIVE CONTROLS: a net's longest track taken out, which leaves two loose ends; F2's label on C23, where the usual rule puts it."""
     def warned(text=None):
         return warning_faults(_drc(_copy(tmp_path, text) if text else _copy(tmp_path), "--severity-warning"))
     assert warned() == []
     text = PCB.read_text()
-    assert any("dangling" in w for w in warned(with_track(text, (30.0, 56.0), (40.0, 56.0), "HOLD")))
+    net = f"(net {_net_no(text, 'PURGE_RAW')})"
+    cut = max((m[0] for m in re.finditer(r"\t\(segment\n(?:\t\t[^\n]*\n)*?\t\)\n", text) if net in m[0]),
+              key=lambda s: math.dist(*[[float(v) for v in re.search(rf"\({e} (\S+) (\S+)\)", s).groups()] for e in ("start", "end")]))
+    assert any("dangling" in w for w in warned(text.replace(cut, "", 1)))
     i = text.index('(property "Reference" "F2"')
     bad = text[:i] + re.sub(r"\(at [^)]*\)", "(at 4.96 6.52 0)", text[i:], count=1)
     assert any("F2" in w for w in warned(bad))
@@ -713,7 +925,7 @@ def fill_faults(have: dict, want: dict) -> list[str]:
     for name in sorted(set(have) | set(want)):
         for lay in sorted(set(have.get(name, {})) | set(want.get(name, {}))):
             h, w = (sum(map(area, q.get(name, {}).get(lay, []))) for q in (have, want))
-            if abs(h - w) > max(0.2, 0.002 * w):
+            if abs(h - w) > max(0.2, 0.0002 * w):
                 out.append(f"{name} on {lay}: {h:.1f} mm^2, KiCad fills {w:.1f}")
     return out
 
@@ -747,8 +959,9 @@ def class_faults(pro: dict) -> list[str]:
     out += [f"{net}: not in Clock" for net in CLOCKS if of.get(net) != "Clock"]
     nets = {n[2] for n in kids(sexpr(PCB.read_text()), "net")}
     out += [f"{n}: a class for a net the board has not" for n in of if n not in nets]
-    for c in cls.values():       # PCBWay's standard process, no surcharge
-        if c["track_width"] < 0.15 or c["clearance"] < 0.15 or c["via_drill"] < 0.3 \
+    # PCBWay's capabilities page: ring 0.15 at least; it charges extra for a hole under 0.2, and names no charge for 0.2.
+    for c in cls.values():
+        if c["track_width"] < 0.15 or c["clearance"] < 0.15 or c["via_drill"] < 0.2 \
                 or (c["via_diameter"] - c["via_drill"]) / 2 < 0.15 - 1e-9:
             out.append(f"{c['name']}: under PCBWay's standard")
     return out

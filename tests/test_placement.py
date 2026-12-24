@@ -2554,10 +2554,14 @@ def test_every_check_has_a_negative_control():
 
 def _retired_subjects(b: Board) -> list[str]:
     """What the retired checks were about, wherever it is still on `b`: a retired reference, a BNC
-    footprint, a CHASSIS track, or a zone drawn for a retired part."""
+    footprint, a CHASSIS track other than H5's bond (Step 9q routed it; tests/test_routing.py's
+    check_chassis holds its shape), or a zone drawn for a retired part."""
+    h5 = b.fps["H5"].pads[0] if "H5" in b.fps and b.fps["H5"].pads else None
+    bond = [h5.x, h5.y] if h5 and h5.net == "CHASSIS" else None
     out = sorted(r for r in b.fps if r in RETIRED)
     out += sorted(f.ref for f in b.fps.values() if is_bnc(f) and f.ref not in RETIRED)
-    out += [f"CHASSIS track {a}->{c}" for a, c, _w, _l, net in b.segments if net == "CHASSIS"]
+    out += [f"CHASSIS track {a}->{c}" for a, c, _w, _l, net in b.segments
+            if net == "CHASSIS" and not (bond and max(math.dist(a, bond), math.dist(c, bond)) < 12.0)]
     out += sorted(z.name for z in b.zones if re.search(r"isolation gap|ISO-KO|GND_ISO|cable side", z.name))
     return out
 
@@ -2827,8 +2831,8 @@ def test_the_ports_seat_at_the_tolerance_corners(board, monkeypatch):
         room to shim (0.31) and a 2.8 wall does not (0.01);
       * the common offset is +-0.965 without a jig, past the slots' +-0.9 (Step 9q; +-0.6 before);
         with the jig it is +-0.65 at the drawing's +-0.3 on the wall, inside. No measurement is needed.
-    A port standing back on a wall over 2.5 has no room for a shim: the inner wall is faced at the ports
-    that touch (floorplan Sec.2.5; test_box_corners)."""
+    A port standing back on a wall over 2.5 has no room for a shim, and no approved remedy: the owner is
+    asked (floorplan Sec.2.5; R-L96)."""
     free = seat_budget(board, jig=False, wall_pos_tol=WALL_POS_TOL)
     assert free == {"common": 0.965, "residual": 1.23}, free
     assert len(seat_faults(free, 2.5)) == 2

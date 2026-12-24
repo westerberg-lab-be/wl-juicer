@@ -13,7 +13,7 @@ WHERE THE PARTS AND NETS COME FROM. The committed schematic's own export,
 hardware/juicer/juicer.net (`kicad-cli sch export netlist`), read with the parser Task 10 wrote
 (check_juicer_netlist.py): every on-board part, its footprint, its sheet path and every pad's
 net. Nothing is retyped. The netlist cannot see the off-board parts (BT1, BT2, FL1-FL4;
-docs/learnings.md), nor the panel switches SW1, SW8 and SW9: their connectors are placed (J1, J3,
+docs/learnings.md), nor the panel switches SW1, SW8, SW9 and SW10: their connectors are placed (J1, J3,
 J13, J14), and where the parts themselves go is
 drawn on User.Drawings and recorded in floorplan.md.
 
@@ -1271,7 +1271,8 @@ def read_copper(text: str) -> tuple[list, list, dict]:
         for m in re.finditer(r'\(filled_polygon', blk):
             sub = K._find_balanced(blk, m.start())
             lay = re.search(r'\(layer "([^"]+)"\)', sub)[1]
-            pts = [[round(float(x), 4), round(float(y), 4)] for x, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", sub)]
+            # to KiCad's own nm: at 4 decimals an outline's slit may cross itself, and a hole in the pour is copper
+            pts = [[round(float(x), 6), round(float(y), 6)] for x, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", sub)]
             fills.setdefault(name[1] if name else "", {}).setdefault(lay, []).append(pts)
     return tracks, vias, fills
 
@@ -1364,7 +1365,7 @@ def build(mode: str = "frozen", frozen: dict | None = None, routed: bool = True)
 
 # The references a person reads with the board in hand (fuses, gate selects, the DIP switch), where the usual
 # place just above the part falls on a neighbour's pad or outline. The others follow the usual rule.
-LABEL_AT = {"F2": (97.5, 10.5), "F3": (129.5, 10.5), "J201": (139.0, 110.5), "J202": (154.75, 92.0),
+LABEL_AT = {"F2": (97.5, 10.5), "F3": (129.5, 10.5), "J201": (139.0, 110.5), "J202": (162.4, 92.4),
             "SW2": (96.5, 93.75)}
 BOARD_NAME, BOARD_NAME_AT = "wl-xreward rev A 2026-12", (30.0, 58.5)
 

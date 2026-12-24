@@ -226,7 +226,7 @@ def test_each_power_cycle_into_the_same_fault_gives_the_first_steps_of_one_dose(
         assert (steps > 0) <= len(b.q.rises("GATED_STEP")) - given <= steps
 
 
-# ----------------------------------------------------------------------- never a healthy box
+# ----------------------------------------------------------------------- a healthy box (but for spec 3.1's R1)
 
 def contract_requests(rng, b, ms):
     """Requests as the contract allows them, HIGH and LOW each 1 ms or more, in bursts and gaps: up to a
