@@ -752,11 +752,35 @@ assembly, not a measurement the owner owes.
 - **M6: the plate's seven post holes are 4.8 mm, were 4.0.** The drawing's ± 0.3 applies to the posts' places (its
   ± 0.1 is for hole diameters only), so 4.0 did not pass an M3.5 at every corner.
 - **M4: the C&K nut fits the drawing's thickest wall** (5.09 of 5.1). A port standing back on a wall over 2.50 mm
-  takes no shim; the inner wall is faced by the gap at the ports that touch. R-L96's "no spot-face" stands as the
-  plan: this is the remedy if a feeler finds a gap.
+  takes no shim. If a finished box has one, the build stops and the owner is asked. R-L96's "no spot-face" stands: facing
+  the inner wall at the ports that touch is an option to put to the owner then, not an approved remedy.
 - **M11: the cut-outs are marked from the stack at assembly**, with SF1's returned wall plate as the template.
 - **M9 stays** a check on the finished box. M1, M2, M5, M8 and M10 pass at every corner; M3 passes for the board,
   and the pump's height (scaled [S]) is a dry fit.
+
+**Part B, the routing** (floorplan §7, §9; `tests/test_routing.py`; `hardware/gen/juicer_routing.py`):
+
+- **The board is routed** on four layers: signals and power on F.Cu and B.Cu, In1 and In2 whole GND planes, GND
+  poured on all four. DRC on the committed board, with schematic parity: 0 errors, 0 unconnected, 0 parity; no loose
+  end, no starved pad; 359 silkscreen warnings, none on a label a builder needs. 2145 vias, 13,379 tracks (19.0 m).
+- **No part of the frozen placement moved.** Two of Step 9t's new parts stand elsewhere than on its branch, by the nets they
+  serve: U209 at (57.113, 118.91, 270°), not (86.75, 94), and C217 at (60.563, 120.048), not (89.95, 95.138).
+- **+5V at the reward receiver was a fault, and is fixed.** U204 needs 4.75 V; on the first routed board 0.5 mm tracks left it
+  4.58 V and the fiber LEDs 57 mA. A drawn 1.5 mm trunk with 1.2 / 0.7 vias now gives it 4.770 V with every load at its
+  worst at once (20 mV over) and 4.776 V at the realistic peak of 0.49 A. `check_supplies` holds every IC with a published minimum to it; the
+  next smallest margins are U54 258 mV and U7 277 mV. The margin at U204 is measured on the bench (spec §12).
+- **Ruling R-L109 (the controller):** a +5V or +3V3 stretch under 0.3 mm is judged by calculation, not by length: at most 25 mV,
+  under 10 °C, and each IC past it with its own capacitor on its side. The worst is 24.1 mm of 0.15 at (85.9, 38.9), 6 mV.
+- **0.2 mm holes.** PCBWay allows them to 1.6 mm of board and a depth ratio of 8, which this board meets with nothing to spare. 1682 of 1794
+  such vias were enlarged; 112 had no room. `pcbway-assembly-remarks.txt` asks PCBWay about those with the quote.
+- **Two routers.** KiCadRoutingTools could not join the last nets; `push_route.py`, this repository's own, did, and about a fifth of the
+  signal copper is its. Every check runs on the finished board and does not ask which program laid a track.
+- **Drawn, not autorouted:** the pack, VCELL and VBAT copper, both Kelvin pairs, the FETs' gate leads, the motor's
+  phases and their return, the moat's crossings, the crystal, CHASSIS and the regulators' thermal vias.
+- **The moat's opening is y 2–10** (y 2–9 on the 138 mm board; R-L80 ruled 9 mm). It is still one opening, at the
+  battery entry, under the 10 mm limit.
+- **The routing is kept.** `routing.json` and `routing-fill.json` are replayed by the generator, keyed to the
+  netlist and the placement; a plain run writes the same routed board and refuses anything else.
 
 ### Changes since sign-off, Step 9t (2026-12-23): a stop throws the waiting rewards away
 

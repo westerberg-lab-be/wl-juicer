@@ -2831,8 +2831,8 @@ def test_the_ports_seat_at_the_tolerance_corners(board, monkeypatch):
         room to shim (0.31) and a 2.8 wall does not (0.01);
       * the common offset is +-0.965 without a jig, past the slots' +-0.9 (Step 9q; +-0.6 before);
         with the jig it is +-0.65 at the drawing's +-0.3 on the wall, inside. No measurement is needed.
-    A port standing back on a wall over 2.5 has no room for a shim: the inner wall is faced at the ports
-    that touch (floorplan Sec.2.5; test_box_corners)."""
+    A port standing back on a wall over 2.5 has no room for a shim, and no approved remedy: the owner is
+    asked (floorplan Sec.2.5; R-L96)."""
     free = seat_budget(board, jig=False, wall_pos_tol=WALL_POS_TOL)
     assert free == {"common": 0.965, "residual": 1.23}, free
     assert len(seat_faults(free, 2.5)) == 2

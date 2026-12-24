@@ -254,12 +254,14 @@ status:
     2026-12-19; unpriced until quoted; BL-43 closed);
     Broadcom's 8.0 mm keyed flats are kept and M12 is dropped (ruling R-L102; BL-44 closed).
     Priced BOM EUR 641.50 plus the extra SN74HC74DR.
+    Step 9q (2026-12-23): the box fit is closed from Gainta's drawing alone (the plate's post holes are 4.8 mm,
+    the board's slots float +-0.9 mm), and the board is routed, by KiCadRoutingTools around drawn power copper
+    (hardware/juicer/routing.json; floorplan.md Sec.7). No part moved. Nothing ordered, nothing built.
     Step 9t (2026-12-23), on the owner's answer of that day: a stop throws the waiting rewards
     away, and any stop ends the dose in flight, with no part added; the frame's lit terminator is
     50 ms, was 100 (policy generation 2). Fix round 2 adds one gate (U209, 371 parts in all) so
     that a request which meets a dose start is counted once (ruling R-L111). The peers' agreement and the owner's welfare
     re-confirmation are asked again.
-    Not routed, nothing ordered, nothing built.
   next: >-
     Step 9p is merged. The IWDG runs at RL 66 (ruling R-L104, the owner's decision of
     2026-12-19), which closes the PURGE residual in firmware. Planned: a status-line reason, stall, inferred from a STEP_TAP silent since the gate
@@ -271,9 +273,8 @@ status:
     waited for (ruling R-L107): the board's slots float +-0.9 mm, the plate's post holes are 4.8,
     and the cut-outs are marked from the assembled stack (floorplan.md Sec.1.1, Sec.2.5). The peers review
     docs/fiber-interface-draft.md.
-    The plate and bracket are quoted. The owner reviews and adjusts the frozen placement in KiCad and takes it in with
-    --freeze-from-board, before routing. Then routing (Task 12 Step 4, the owner's), the
-    routed-board checks (Steps 5-6), then the PCBWay quote and order,
+    The plate and bracket are quoted. The owner reviews the routed board; an edit in KiCad is taken in with
+    --freeze-routing (floorplan.md, 'Hand edits'). Then the PCBWay quote and order,
     with any substitute or unworkable lead time PCBWay proposes, R10's among them, going back
     to the owner;
     the owner may still take R15/R16's function out for the lower plate-short peak by fitting
@@ -374,6 +375,17 @@ third_party:
       regions, image filters) for the routing tests of Step 9q. Nothing the board or the
       firmware ships imports it. 1.16.3 is the one it was run with; no newer feature is
       needed, so no constraint.
+  - name: KiCadRoutingTools
+    constraint: "==0.24.5"
+    where: dws
+    why: >-
+      hardware/gen/route_juicer.py runs it to route the board (Step 9q; the owner's decision of
+      2026-12-21 to autoroute). It is github.com/drandyhaas/KiCadRoutingTools, a git checkout at
+      ~/GitHub/KiCadRoutingTools with its own .venv, not a PyPI package. Pinned because another
+      version lays other copper: 0.24.5 (commit 3235ba66e) is the one that laid the tracks in
+      hardware/juicer/routing.json, and its plan, options and exit report are what the script was
+      written against. Only re-routing needs it. The generators replay routing.json, and no test
+      or generated file calls it.
   - name: ngspice
     constraint: ">=47"
     where: dws
