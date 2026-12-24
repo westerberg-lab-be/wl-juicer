@@ -119,7 +119,7 @@ The maker's 0.29 mL a turn was measured with Bioprene tube; with Pumpsil it is 1
 - **Weigh** rewards of 1, 2, 3, 15 and 137 doses with water, once per juicer before the first animal; small ones many times over (1 dose × 100, 2 × 50, 3 × 33), each with the pump at rest in between. **At a tube change it is only looked at, not weighed** [K]: my reading of the owner's "Visual inspection only", not the owner's words. The one weighing stays, because raising the counts rests on it.
 - **Calibration** (agreed with wl-xcon): volume = **a + b × N**, a fixed part per reward plus a part per dose. It is weighed **through each rig's own reward path, with the sender's own pacing** (about 70.8 ms on the chair rig, one waiting ahead at the kiosk), and the pacing is stored with the figures.
 - **Straps after the weighing:** 20 mL divided by the larger of `b` and `a + b`, rounded down. So neither long runs nor many single doses can pass 20 mL. Largest reward: the largest N with a + b × N at most 10 mL. PRIME: 15.7 mL divided by `b`, rounded down.
-- **The limit counts doses when they are accepted.** With a full queue up to 15 more can still be under way from before, so up to 15 more than the count can *come* in one 60 s window: about 19 mL now, **about 21 mL after the weighing** [C]. Taking 15 off the strap then would keep the 20 mL exactly; the owner is told.
+- **The limit counts doses when they are accepted.** With a full queue up to 15 more can still be under way from before, so up to 15 more than the count can *come* in one 60 s window: about 19 mL now, **about 21 mL after the weighing** [C]. **Accepted by the owner** ("Accept 21 mL"), against the recommendation to take 15 off the strap: the count stays at the full limit.
 - **Direction in the build:** the motor turns clockwise seen from its front shaft end. The maker's step table is for anticlockwise, so it runs backwards.
 
 ## 2. Main parts
@@ -409,7 +409,7 @@ wl-sync advises (a) too. Its own simulation of 341 single faults in its box (one
 
 **It doesn't help against the double fault of section 11, point 10:** that one never locks the pump. If the pump is locked for another reason, an unlock lets that fault go on.
 
-**Open, for the owner:** what a person must have checked before unlocking from a distance.
+**Before it unlocks** [O: "Look on camera, confirm"]: Xcon shows why the juicer locked. The person looks at the animal and the spout on camera and confirms it; their name is recorded. **Without a camera, only the button at the box works.** The pump can't check any of this: it is Xcon's to keep.
 ### 4.4 Properties to be proven formally
 1. The light rises only (a) at the confirmation of an accepted dose: 50 steps issued since its start and the shaft at the threshold; or (b) on entering `READY` after at least 3.5 s of dark.
 2. Dose rises never exceed accepted requests, and each increment of `given` makes exactly one dose rise, followed by at least 22.5 ms of light unless the permission drops.
@@ -702,7 +702,7 @@ Extra juice beyond what was asked [C].
 | **Sender asks steadily for less than 20 mL a minute** | **Not seen** (accepted by the owner; section 11, point 10) | without end, until a person or the task software stops it |
 | PRIME wire shorted, **also by touching a speaker wire** | 216 quarter turns (240 after the weighing), then stop. Speaker and buttons have separate plugs, 80 mm apart on the board, and separate cables along different walls | about 14-16 mL, once |
 | Same, and the FPGA's count fails (two faults) | 25 s timer, at the latest after 26.25 s | up to about 30 mL, once: the timer sets this, not the count |
-| Wrong tube | Not seen | bore 3.2 mm instead of 2.4: 1.6 times the record; bore 1.6 mm: about half |
+| Wrong tube | Not seen by the pump. Only one type in stock, size checked at every change [O] | bore 3.2 mm instead of 2.4: 1.6 times the record; bore 1.6 mm: about half |
 | Tube burst or open | Not seen by the pump | bay fills; none at the spout, or a siphon if the bottle is higher |
 | **Damping part open** | Not seen; current rings at 11 kHz | none; more noise |
 | **FPGA's report freezes** | `up` stands still for 100 ms: locked, `count` | none; totals aren't shown as new |
@@ -792,11 +792,11 @@ FPGA: section 4.1. **Three pairs change together:** speed and rest count; start 
 Test points: sense, gate and drain of both phases; four coil ends; motor rail before and after the switch; 9, 5 and 3.3 V; each cut-off; encoder; clock; heartbeat; light; request. Current-probe loops in both phases and the pack lead. 6 spare FPGA pins and 1 microcontroller pin, after the reserved input and the number line (4.3); a bench input for steps, disabled when the lid link is out.
 
 ## 11. Welfare points for the owner
-1. **Limits as decided by the owner:** 20 mL a minute, 10 mL per reward, 15.7 mL per press of PRIME or PURGE. Until the weighing they are about 18, 9 and 14 mL; then the counts are raised to the limits. The new review must cover all three. After the weighing up to about 21 mL can come in one minute with a full queue (1.1). PRIME never with an animal at the spout.
+1. **Limits as decided by the owner:** 20 mL a minute, 10 mL per reward, 15.7 mL per press of PRIME or PURGE. Until the weighing they are about 18, 9 and 14 mL; then the counts are raised to the limits. The new review must cover all three. After the weighing up to about 21 mL can come in one minute with a full queue (1.1); accepted by the owner. PRIME never with an animal at the spout.
 2. The smallest reward is **about 0.065 mL** instead of today's 0.05 mL.
 3. **1 mL comes in about 0.92 s**, about six times faster than today (1.1 against 0.17 mL/s; about seven times against the slow pump's sustained 2.88 doses a second, 0.144 mL/s [C]): **full speed from the first session** [O], against the recommendation. A person watches at the spout in each animal's first session only [O]; any coughing or choking stops the session.
 4. A pulse seen twice gives one extra dose.
-5. A broken pump tongue, a wrong tube, a burst tube and an empty bottle are not seen by the pump. **The owner chose looking only,** against the recommendation; a weight sensor may come with a later revision. A tube of 3.2 mm bore makes every limit 1.6 times too high until someone notices it; the owner was told this only after answering, and hasn't replied to it.
+5. A broken pump tongue, a wrong tube, a burst tube and an empty bottle are not seen by the pump. **The owner chose looking only,** against the recommendation; a weight sensor may come with a later revision. A tube of 3.2 mm bore makes every limit 1.6 times too high until someone notices it: about 16 mL per reward, 32 mL a minute. Accepted by the owner, with a protection: the lab stocks only the right pump tube, and staff check the size printed on it at every change. **Not verified: that the size is printed on this tube.** None of our sources says so. It is looked at when the first tube arrives (plan, task P2).
 6. After every lock the animal gets nothing until a person holds CLEAR for 2 s [O], or uses the switch in Xcon the owner wants (4.3.1). Switching off doesn't help. **Nobody near:** Xcon alerts, and a named person looks at animal and juicer within 30 minutes [O].
 7. **Decided:** after one missing dose the pump is ready again by itself after about 5 s. A second one within 100 doses locks it. The missing dose is recorded as unknown and never given again. **It counts as given in the animal's daily juice** [O]; the animal may have had slightly less.
 8. After a power cut the pump is ready again in about 5 s [O], and the 20 mL a minute still hold. Only if the minute was nearly used up does it refuse, for at most about 65 s if the request line is quiet for 1 s (5.3).
@@ -849,13 +849,12 @@ Without VAT, from prices read on 2026-12-24. Single prices are left out of this 
 I advise none for the first juicer, and number 2 from the second on.
 
 ## 14. Open questions
-**Decided by the owner, 2026-12-24:** the Hammond box with the packs on a plate beside it, at about €1,310 (without packs, plates, charger and assembly); one retry after a missing dose, then the lock; a speaker with a volume knob for staff at the box; PRIME and PURGE at most as much as 5 m of 2 mm tube hold; the counts raised to the limits after the weighing; the status line begins with `XREWARD`; **no limit on a longer-term total** in the pump ("No, the minute limit is enough"). **Later the same day, on the welfare draft's questions:** no wait after a power cut; CLEAR for every lock, or a switch in Xcon; looking only, no weighing at a tube change; Xcon keeps the daily total; an alert and a person within 30 minutes after a lock; an unknown dose counts as given; full speed from the start; a watcher in the first session only; 30 mL in the double fault and the pump's sound accepted. Words and what was said with each: `docs/animal-welfare-review-fast.md`.
+**Decided by the owner, 2026-12-24:** the Hammond box with the packs on a plate beside it, at about €1,310 (without packs, plates, charger and assembly); one retry after a missing dose, then the lock; a speaker with a volume knob for staff at the box; PRIME and PURGE at most as much as 5 m of 2 mm tube hold; the counts raised to the limits after the weighing; the status line begins with `XREWARD`; **no limit on a longer-term total** in the pump ("No, the minute limit is enough"). **Later the same day, on the welfare draft's questions:** no wait after a power cut; CLEAR for every lock, or a switch in Xcon; looking only, no weighing at a tube change; Xcon keeps the daily total; an alert and a person within 30 minutes after a lock; an unknown dose counts as given; full speed from the start; a watcher in the first session only; 30 mL in the double fault and the pump's sound accepted; one tube type in stock and its size checked by eye; about 21 mL in a minute accepted; a look on camera and a confirmation before unlocking from Xcon. Words and what was said with each: `docs/animal-welfare-review-fast.md`.
 
 **Owner**
 0. The estimate is now about €1,350 with the speaker, €40 more than agreed.
 1. Machined parts: measure the slot in the first pump head, then order the test set with the block (it is used in both), and the adapter once the rod fits?
-2. What must a person have checked before unlocking from a distance (4.3.1)?
-3. The points still open in `docs/animal-welfare-review-fast.md`, and its signature.
+2. The points still open in `docs/animal-welfare-review-fast.md`, and its signature.
 
 **Peers**
 Agreed on 2026-12-24: wl-sync and wl-xcon accept the status fields and the 512-byte buffer. wl-sync logs unknown `why` words and passes them on. wl-xarcade's receiver samples every 0.1 ms and separates 18 and 30 ms with about 0.2 ms of error (its calculation), so 30/18 ms stands.

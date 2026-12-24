@@ -135,6 +135,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Needs first: the pump head, the tube and the test set.**
 - **In:** P1; the measuring guide.
 - **Out:** highest starting torque, also after a night with the tube clamped; highest slow turning torque.
+- [ ] **When the tube arrives: is its size printed on it, and can it be read?** The owner's protection against a wrong tube rests on that. If not, tell the owner and agree on another sure sign.
 - [ ] Measure as the guide says.
 - [ ] Read the settings from the two tables in 3.5.
 - **Closed when:** both values are in the tables. **0.38 to 0.48 N·m to start: stop and ask the owner;** it needs a pack with 12 A published, and none from a named maker was found. Above 0.48 N·m to start, or 0.28 N·m turning: **stop, no board is ordered,** and the motor or tube is looked at again.

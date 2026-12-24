@@ -61,12 +61,12 @@ The pump accepts a dose late, by its safety net, if the shaft stops slightly sho
 ## 3. Dose and limits
 
 - **One dose is about 0.065 mL** on paper with the chosen tube; the weighed figure decides.
-- **Minute limit:** at most **20 mL in any rolling 60 s: 275 doses until the weighing (about 18 mL), then about 306.** Then the pump refuses, goes dark, and a person must hold a button for 2 s. Clearing doesn't empty the count: within the same minute the next request may lock it again. **It counts doses when they are accepted:** with a full queue up to 15 more can come in one 60 s window, about 21 mL in all after the weighing.
+- **Minute limit:** at most **20 mL in any rolling 60 s: 275 doses until the weighing (about 18 mL), then about 306.** Then the pump refuses, goes dark, and a person must hold a button for 2 s. Clearing doesn't empty the count: within the same minute the next request may lock it again. **It counts doses when they are accepted:** with a full queue up to 15 more can come in one 60 s window, about 21 mL in all after the weighing. Rare; accepted by the owner.
 - **Largest single reward: 10 mL.** Until the weighing 137 doses (about 8.9 mL), then about 153. The sender keeps this limit; the pump doesn't check it.
 - **After a restart there is no wait any more** (the owner, 2026-12-24: "No, start again at once"). The pump is ready about 5 s after the power returns; the dark of at least 3.4 s stays. **The doses of the last minute count as if given at the restart,** so `limit` may be small: go by it. If a request doesn't fit, the pump refuses and goes dark with `why=history`, and is ready again by itself at most about 65 s after the restart, **if the request line is quiet for 1 s; otherwise it stays dark with `why=quiet`,** without a lock. So stop asking when the light stays dark.
 - The minute limit is not a daily or session limit, and the pump has none (the owner, 2026-12-24: "No, the minute limit is enough"). **Anything that asks steadily for less than 20 mL a minute isn't stopped by the pump.** The task software or a person must notice it. What the owner wants from wl-xcon: 8.5.
 - **PRIME or PURGE, per press:** at most 15.7 mL: 216 quarter turns until the weighing (about 14 mL, 13.0 s), then about 240 (14.4 s).
-- **The pump can't see** a broken drive tongue in its head, a wrong tube, a burst tube or an empty bottle. The owner chose "Visual inspection only": nothing is weighed at a tube change, so a record can be wrong until somebody looks.
+- **The pump can't see** a broken drive tongue in its head, a wrong tube, a burst tube or an empty bottle. The owner chose "Visual inspection only": nothing is weighed at a tube change, so a record can be wrong until somebody looks. The lab stocks only the right pump tube, and staff check its size at every change.
 
 ## 4. Status line
 
@@ -371,7 +371,9 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
   - **a sender that repeats the pattern must not clear lock after lock.** Proposal: a pattern that comes while nothing is locked, or a second lock within 10 minutes of an unlock from a distance, switches this way off until CLEAR is held at the box;
   - after a restart of the pump, dark must be seen before a pattern counts.
 
-  wl-xcon and wl-sync must agree first. **Open, for the owner:** what a person must have checked before unlocking from a distance.
+  wl-xcon and wl-sync must agree first.
+
+  **What the owner wants before it unlocks** ("Look on camera, confirm"): wl-xcon shows why the pump locked; the person looks at the animal and the spout on camera and confirms it; their name is recorded. **Without a camera it doesn't unlock,** and only the button at the box works. The pump can't check any of this.
 
 ## 9. For wl-sync only
 
