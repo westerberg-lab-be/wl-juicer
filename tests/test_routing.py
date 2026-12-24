@@ -20,8 +20,9 @@ import subprocess
 
 import pytest
 
+from tests import copper_model as M
 from tests.test_placement import (
-    MOTOR_CORNER, PCB, REPO_ROOT, Board, _bond_hole, _net_no, _real, _run, _scratch, bbox, bbox_gap, circle, inside, kid,
+    MOTOR_CORNER, PCB, REPO_ROOT, Board, _bond_hole, _fp_span, _net_no, _real, _run, _scratch, bbox, bbox_gap, circle, inside, kid,
     kids, moved, parse, poly_dist, seg_poly, sexpr, with_via, xy)
 
 PRO = PCB.with_suffix(".kicad_pro")
@@ -243,8 +244,7 @@ def check_widths(b: Board) -> list[str]:
     NECK mm at a pad too narrow for it."""
     out = [f"{s[4]}: {s[2]} mm" for s in b.segments if s[2] < 0.15]
     for net, w in CLASS_WIDTH.items():
-        if net in RAILS:
-            out += [f"{net}: a neck of {run:.1f} mm at {x:.1f}, {y:.1f}" for run, (x, y) in necks(on(b, net), w) if run > RAIL_NECK]
+        if net in RAIL_SOURCE:                      # check_rail_stretches
             continue
         thin = [s for s in on(b, net) if s[2] < w - 1e-6]
         run = sum(map(seg_len, thin))
@@ -253,19 +253,115 @@ def check_widths(b: Board) -> list[str]:
     return out
 
 
-def necks(segs, w) -> list[tuple[float, tuple[float, float]]]:
-    """The tracks narrower than `w`, joined end to end: each run's length and one of its ends."""
-    runs: list[list] = []
-    for s in (s for s in segs if s[2] < w - 1e-6):
-        hit = [g for g in runs if any(math.dist(p, q) < 0.01 for o in g for p in s[:2] for q in o[:2])]
-        runs = [g for g in runs if g not in hit] + [[s] + [o for g in hit for o in g]]
-    return [(sum(map(seg_len, g)), g[0][0]) for g in runs]
+# Ruling R-L109: a thin stretch of a rail is judged by what it carries, not by its length.
+RAIL_SOURCE = {"+5V": "U1.4", "+3V3": "U2.4"}
+THIN, DROP_MAX, RISE_MAX = 0.3, 0.025, 10.0         # mm; V along one stretch; C
+CAP_MAX = 8.0                                       # mm, an IC's supply pin to the capacitor that counts as its own
+V5 = 5.5                                            # the highest either rail can be (rounded up)
+# mA into a part's own supply pins, at worst. Allowances (A) stand above any figure the maker gives.
+SUPPLY_MA = {"HFBR-2412TZ": 10.0,                   # AV02-0176EN: ICCL 10 max
+             "STM32G030C8Tx": 100.0,                # DS12991 rev 6 Table 19: IVDD's absolute maximum
+             "MCP6002": 1.0,                        # A: 2 x 0.17 max quiescent
+             "74HC4060": 15.0}                      # A: it runs the 11.0592 MHz crystal
+LOGIC_MA = 5.0                                      # A: any other logic IC, static, switching and input-level current
+PART_MA = {"J6": 40.0,                              # A: the AMT112S encoder is 16 typ, outputs unloaded
+           "J11": 5.0}                              # A: a debug probe's level sense
 
 
-# A rail (at most 0.4 A) may neck down where it enters a pin or passes between two, for RAIL_NECK mm at a time:
-# 0.15 mm carries 0.5 A at 10 C. Left alone, the router made the motor corner's one +5V feed 24 mm of 0.15.
-RAILS = ("+5V", "+3V3", "+5V_ABD", "+5V_ABD_PRE", "LDO3_IN")
-RAIL_NECK = 3.0
+def _supply_pins(f) -> set[str]:
+    """An IC's VCC pins (its other pins on the rail are inputs held high)."""
+    known = {"U53": {"8"}, "U208": {"8"}, "U50": {"8"}, "U204": {"2"}, "U56": {"4", "5", "6"}}
+    return known.get(f.ref, {str(len(f.pads))})
+
+
+def _ohms(value: str) -> float:
+    m = re.match(r"([\d.]+)([RkM]?)", value)
+    return float(m[1]) * {"R": 1, "": 1, "k": 1e3, "M": 1e6}[m[2]]
+
+
+def rail_loads(b: Board, net: str) -> dict[str, float]:
+    """Amps out of `net` at each pad, all at their worst at once: a resistor as if its other end stood at GND (so
+    43 ohm to a fiber LED counts 128 mA against the 98.7 the interface document gives); an IC its own supply
+    current and every resistor on any of its signals; a switch whatever stands behind it; a capacitor nothing."""
+    parts = b.fps
+    on_net: dict[str, set[str]] = {}
+    for f in parts.values():
+        for p in f.pads:
+            on_net.setdefault(p.net, set()).add(f.ref)
+
+    def drawn(ref, skip=(net, "GND", "")):
+        nets = {p.net for p in parts[ref].pads} - set(skip)
+        return sum(V5 / _ohms(parts[r].value) for r in {r for n in nets for r in on_net[n]} if re.match(r"R\d", r))
+    out = {}
+    for f in parts.values():
+        mine = sorted({p.num for p in f.pads if p.net == net})
+        if not mine or f"{f.ref}.{mine[0]}" == RAIL_SOURCE[net] or f.ref[0] in "C":
+            continue
+        if f.ref[0] == "R":
+            amps, pins = V5 / _ohms(f.value), mine
+        elif f.ref in PART_MA:
+            amps, pins = PART_MA[f.ref] / 1e3, mine
+        elif f.ref[0] == "U":
+            pins = sorted(_supply_pins(f) & set(mine))
+            amps = SUPPLY_MA.get(f.value.split()[0], LOGIC_MA) / 1e3 + drawn(f.ref)
+            assert pins, f"{f.ref}: which pin is its supply?"
+        elif f.ref[0] in "SDT":
+            amps, pins = drawn(f.ref), mine
+        else:
+            raise AssertionError(f"{f.ref} ({f.value}) on {net}: what does it draw?")
+        out.update({f"{f.ref}.{n}": amps / len(pins) for n in pins})
+    return out
+
+
+def rail_stretches(b: Board, net: str) -> list[dict]:
+    """Each stretch of `net` under THIN, its tapers up to the class's width with it (or one taper would make two
+    short stretches of a long one): what hangs on it, and what that does to it."""
+    rail, loads = M.Rail(b, net), rail_loads(b, net)
+    drop, flow = rail.solve(RAIL_SOURCE[net], loads)
+    out = []
+    for g in rail.stretches(CLASS_WIDTH[net]):
+        if min(rail.segs[i][2] for i in g) >= THIN - 1e-6:
+            continue
+        v = [x for n, x in drop.items() if n[0] == "s" and n[1] in g]
+        past = {p.split(".")[0] + "." + p.split(".")[1] for p in (f"{q.ref}.{q.num}" for q in b.on_net(net))} - rail.joined_to(
+            RAIL_SOURCE[net], frozenset(g))
+        ics = {p.split(".")[0] for p in past if p[0] == "U" and p.split(".")[1] in _supply_pins(b.fps[p.split(".")[0]])}
+        caps = {p.split(".")[0] for p in past if p[0] == "C"}
+        alone = []
+        for ic in sorted(ics):                       # each its own: the nearest one no other IC has taken
+            pin = next(q for q in b.fps[ic].pads if q.num in _supply_pins(b.fps[ic]))
+            near = sorted((math.dist((pin.x, pin.y), (q.x, q.y)), q.ref) for c in caps for q in b.pad(c, "1") + b.pad(c, "2") if q.net == net)
+            if near and near[0][0] <= CAP_MAX:
+                caps.discard(near[0][1])
+            else:
+                alone.append(ic)
+        segs = [rail.segs[i] for i in g]
+        out.append({"net": net, "at": segs[0][0], "mm": sum(map(seg_len, segs)), "w": min(s[2] for s in segs),
+                    "a": max(flow[i] for i in g), "drop": max(v) - min(v),
+                    "rise": max(M.rise(flow[i], rail.segs[i][2] * M.T_CU) for i in g), "past": sorted(past), "alone": alone})
+    return out
+
+
+def check_rail_stretches(b: Board) -> list[str]:
+    """R-L109: every stretch of +5V or +3V3 under 0.3 mm, with every load past it at its worst case, on the thinnest
+    copper, hot: at most 25 mV along it, under 10 C of rise, and every IC past it with a capacitor of its own on its
+    side."""
+    out = []
+    for net, src in RAIL_SOURCE.items():
+        gone = {f"{p.ref}.{p.num}" for p in b.on_net(net)} - M.Rail(b, net).joined_to(src)
+        if gone:
+            out.append(f"{net}: {sorted(gone)} not joined to {src}")
+            continue
+        for s in rail_stretches(b, net):
+            what = f"{net}: {s['mm']:.1f} mm of {s['w']} at {s['at'][0]:.1f}, {s['at'][1]:.1f}"
+            if s["drop"] > DROP_MAX:
+                out.append(f"{what}: {1e3 * s['drop']:.0f} mV")
+            if s["rise"] >= RISE_MAX:
+                out.append(f"{what}: {s['rise']:.0f} C")
+            out += [f"{what}: {ic} has no capacitor past it" for ic in s["alone"]]
+    return out
+
+
 # PACK_x and VCELL: the Kelvin traces. CHASSIS: between C22 and R13. PHASE_x_SENSE: the tap to the current loop's
 # amplifier, which carries no motor current (that is the pour, check_power_pours).
 NECK: dict[str, float] = {"PACK_A": 2.3, "PACK_B": 2.3, "VCELL": 9.0, "CHASSIS": 4.0,
@@ -325,6 +421,111 @@ CUT_MAX = 2.0           # PACK_x's sense lead leaves R1's and R2's pads over the
 CUT = {"PACK_A_SENSE": 4.5}
 
 
+def _sheet(b: Board, net: str, box, **kw) -> M.Sheet:
+    got: dict[str, list] = {}
+    by = fills(b.text)
+    for z in b.zones:
+        if z.net == net and z.keepout == {}:
+            for lay, polys in by.get(z.name, {}).items():
+                got.setdefault(lay, []).extend(polys)
+    return M.Sheet(b, net, got, box, **kw)
+
+
+# (net, from, to, amps, grid mm, box or None for the pads' own). 1.36 A: the pack's peak. 1.0 A: a phase, rated.
+Q2S, Q5S, Q1S = ([(q, n) for n in "123"] for q in ("Q2", "Q5", "Q1"))
+POUR_PATHS = [
+    ("PACK_A_IN", [("J1", "1")], [("F2", "1")], 1.36, 0.1, (85, 2, 103, 12)),
+    ("PACK_B_IN", [("J3", "1")], [("F3", "1")], 1.36, 0.1, (117, 2, 135, 12)),
+    ("PACK_A", [("F2", "2")], [("Q2", "5")], 1.36, 0.1, (98, 2, 114, 22)),
+    ("PACK_B", [("F3", "2")], [("Q5", "5")], 1.36, 0.1, (130, 2, 146, 22)),
+    ("VCELL", Q2S, Q1S, 1.36, 0.1, (98, 10, 158, 30)),
+    ("VCELL", Q5S, Q1S, 1.36, 0.1, (98, 10, 158, 30)),
+    ("VBAT", [("Q1", "5")], [("Q8", "3"), ("Q9", "3")], 1.0, 0.2, (5, 2, 160, 36)),
+    ("VBAT", [("Q1", "5")], [("Q15", "3"), ("Q16", "3")], 1.0, 0.2, (5, 2, 160, 36)),
+    ("VBAT", [("Q1", "5")], [("Q8", "3"), ("Q9", "3"), ("Q15", "3"), ("Q16", "3")], 1.36, 0.2, (5, 2, 160, 36)),
+    ("VBAT", [("Q1", "5")], [("U1", "1")], 0.8, 0.2, (115, 8, 160, 36)),
+    ("VBAT", [("Q1", "5")], [("U2", "1")], 0.4, 0.2, (115, 8, 160, 36)),
+    ("PHASE_A_RTN", [("Q10", "3")], [("Q12", "2")], 1.0, 0.1, (20, 8, 46, 30)),
+    ("PHASE_A_RTN", [("Q11", "3")], [("Q12", "2")], 1.0, 0.1, (20, 8, 46, 30)),
+    ("PHASE_B_RTN", [("Q17", "3")], [("Q19", "2")], 1.0, 0.1, (57, 8, 83, 30)),
+    ("PHASE_B_RTN", [("Q18", "3")], [("Q19", "2")], 1.0, 0.1, (57, 8, 83, 30)),
+    ("PHASE_A_SENSE", [("Q12", "3")], [("R69", "1")], 1.0, 0.1, (25, 8, 46, 30)),
+    ("PHASE_B_SENSE", [("Q19", "3")], [("R80", "1")], 1.0, 0.1, (62, 8, 83, 30)),
+]
+VIA_SHARE = 0.5         # of what 10 C allows a via's barrel
+
+
+def _barrel(size: float) -> float:
+    """What a via's barrel carries at 10 C."""
+    return 0.048 * 10 ** 0.44 * (math.pi * M.DRILL[size] * M.T_PLATE / 0.0254 ** 2) ** 0.725
+
+
+def pour_paths(b: Board) -> list[dict]:
+    """Each path's narrowest width, taken as the current over its highest density: at or under the true one, since
+    current crowds at a corner of copper wider than that."""
+    out, sheets = [], {}
+    for net, src, snk, amps, h, box in POUR_PATHS:
+        if (net, box) not in sheets:
+            sheets[net, box] = _sheet(b, net, box, h=h)
+        got = sheets[net, box].solve(src, snk, amps)
+        size = {at: s for at, s, n in b.vias if n == net}
+        worst = max(((a / _barrel(size[at]), a, at) for at, a in got["vias"].items() if at in size), default=(0.0, 0.0, None))
+        out.append({"net": net, "from": src[0][0], "to": snk[0][0], "a": amps, "r": got["r"], "at": got["at"],
+                    "w": amps / got["peak"] if got["peak"] < math.inf else 0.0, "need": M.width_for(amps), "via": worst})
+    return out
+
+
+def check_pour_widths(b: Board) -> list[str]:
+    """Every pour that carries the pack's or the motor's current is at its narrowest as wide as that current needs
+    at 10 C, and no via in it takes more than half of what its barrel may."""
+    out = []
+    for p in pour_paths(b):
+        what = f"{p['net']}, {p['from']} to {p['to']}"
+        if p["w"] < p["need"]:
+            out.append(f"{what}: {p['w']:.2f} mm at {p['at']}, {p['need']:.2f} needed")
+        if p["via"][0] > VIA_SHARE:
+            out.append(f"{what}: {p['via'][1]:.2f} A in the via at {p['via'][2]}")
+    return out
+
+
+# Where real current enters or leaves GND, A: the packs' pins, the phases' sense resistors, the fiber LEDs' drivers and
+# the packs' surge clamps (at the pack's own peak: a surge is shorter than copper takes to warm).
+GND_LOADS = [("J1", "2", 1.36), ("J3", "2", 1.36), ("R69", "2", 1.0), ("R80", "2", 1.0), ("Q201", "2", 0.128),
+             ("Q202", "2", 0.128), ("D2", "2", 1.36), ("D3", "2", 1.36)]
+WAY_SHARE = 0.75        # of the part's current, in any one connection
+PLANES = ("In1.Cu", "In2.Cu")
+
+
+def ground_returns(b: Board) -> list[dict]:
+    """Each part's connections to the GND planes and the share of its current each carries, with the planes 8 mm away
+    as the far end. A pin's connections are the separate pieces of copper (a thermal relief's spokes) that leave it on
+    each layer; a surface pad's are the vias and pins its plate reaches the planes by. Under 1 % does not count."""
+    out = []
+    for ref, num, amps in GND_LOADS:
+        p, = b.pad(ref, num)
+        s = _sheet(b, "GND", (p.x - 8, max(b.edge[1], p.y - 8), p.x + 8, p.y + 8), layers=("F.Cu", *PLANES, "B.Cu"), h=0.1)
+        got = s.solve([(ref, num)], s.rim(PLANES), amps)
+        ways = [] if got["v"] is None else [a for _l, a in s.spokes(ref, num, got["v"])] if p.kind == "thru_hole" else list(
+            got["vias"].values())
+        size = {at: d for at, d, n in b.vias if n == "GND"}
+        out.append({"ref": ref, "a": amps, "ways": sorted((w / amps for w in ways if w > 0.01 * amps), reverse=True),
+                    "via": max((a / _barrel(size[at]) for at, a in got["vias"].items() if at in size), default=0.0)})
+    return out
+
+
+def check_ground_returns(b: Board) -> list[str]:
+    """A part that puts real current into GND, or takes it out, does so by two connections or more, none with over
+    three quarters of it, and by no via over half of what its barrel may carry."""
+    out = []
+    for g in ground_returns(b):
+        n, most = len(g["ways"]), max(g["ways"], default=0.0)
+        if n < 2 or most > WAY_SHARE:
+            out.append(f"{g['ref']}: {n} connections to GND, {100 * most:.0f} % in one")
+        if g["via"] > VIA_SHARE:
+            out.append(f"{g['ref']}: {100 * g['via']:.0f} % of a via's current")
+    return out
+
+
 BOARD_NAME = "wl-xreward rev A 2026-12"          # the owner's words, 2026-12-23
 SILK_MIN, STROKE_MIN = 0.8, 0.15                # mm, PCBWay's published legend minimums
 
@@ -351,7 +552,8 @@ def check_board_name(b: Board) -> list[str]:
 
 CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_planes_are_whole, check_moat,
           check_led_loops, check_receiver_apart, check_widths, check_thermal_vias,
-          check_power_pours, check_power_pours_in_one_piece, check_board_name]
+          check_power_pours, check_power_pours_in_one_piece, check_board_name, check_rail_stretches,
+          check_pour_widths, check_ground_returns]
 
 
 @pytest.mark.parametrize("check", CHECKS, ids=lambda c: c.__name__)
@@ -405,10 +607,12 @@ BREAKS = [
     ("the receiver by the LED", check_receiver_apart, lambda t: with_track(
         t, (120.0, 124.0), (141.0, 124.0), "REWARD_IN_RAW")),
     ("a thin motor phase", check_widths, lambda t: _wider(t, "PHASE_A_1", 0.2)),
-    ("+5V necked for 10 mm", check_widths, lambda t: with_track(t, (30.0, 56.0), (40.0, 56.0), "+5V", w=0.15)),
+    ("+5V all at 0.15", check_rail_stretches, lambda t: _wider(t, "+5V", 0.15)),
     ("signals through an anode's copper", check_led_loops, lambda t: re.sub(
         r'(\(name "U206 anode copper[^\n]*(?:\n(?!\t\)).*)*?\(layer "F\.Cu"\)\n\t\t\t\(pts\n)[^\n]*',
         r"\g<1>\t\t\t\t(xy 130 130) (xy 135 130) (xy 135 133) (xy 130 133)", t)),
+    ("the motor's return without its pour", check_pour_widths, lambda t: without_fill(t, "phase A return")),
+    ("no GND planes", check_ground_returns, lambda t: without_fill(t, "GND plane")),
     ("a 0.1 mm track", check_widths, lambda t: _wider(t, "HOLD", 0.1)),
     ("a signal across the motor's return", check_power_pours, lambda t: with_track(t, (24.0, 20.0), (30.0, 20.0), "HOLD")),
     ("a signal across VBAT's trunk", check_power_pours, lambda t: with_track(t, (30.0, 22.0), (30.0, 29.0), "HOLD", "B.Cu")),
@@ -423,6 +627,17 @@ BREAKS = [
     ("U1's tab without its vias", check_thermal_vias, lambda t: re.sub(
         r"\t\(via\n\t\t\(at 132\.7 [^\n]*\n(?:\t\t[^\n]*\n)*?\t\)\n", "", t)),
 ]
+
+
+def test_an_ic_past_a_thin_stretch_needs_its_own_capacitor():
+    """R-L109's last clause: with all of +5V thin, U53 passes on C90; not once C90 is off the rail."""
+    thin = _wider(PCB.read_text(), "+5V", 0.15)
+    bare = "U53 has no capacitor past it"
+    assert not any(bare in f for f in check_rail_stretches(parse(thin)))
+    i, j = _fp_span(thin, "C90")
+    broken = thin[:i] + thin[i:j].replace('"+5V")', '"GND")') + thin[j:]
+    assert broken != thin
+    assert any(bare in f for f in check_rail_stretches(parse(broken)))
 
 
 @pytest.mark.parametrize("what, check, broken", BREAKS, ids=[w for w, *_ in BREAKS])

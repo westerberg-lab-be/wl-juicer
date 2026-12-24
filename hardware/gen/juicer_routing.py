@@ -168,6 +168,8 @@ def drawn_vias() -> list[list]:
                                              (25.0, 25.3), (62.0, 25.3))]
     out += [["VBAT", 14.9, 81.6, d, h], ["VBAT", 75.3, 47.9, d, h]]
     out += [["+5V", 83.3, 29.6, *VIA]]
+    # The fiber LEDs' drivers, Q201 and Q202: a second way to the planes for each source.
+    out += [["GND", 132.88, 125.62, *VIA_SMALL], ["GND", 119.11, 124.72, *VIA_SMALL]]
     # Under each regulator's tab: in the paste mask's own gaps (KiCad's TO-263-5 prints four windows).
     for u, (cx, cy) in {"U1": (132.7, 34.15), "U2": (151.75, 34.15), "U3": (31.5, 82.0)}.items():
         out += [["GND", cx, round(cy + dy, 3), *VIA] for dy in (-4.6, -3.45, -2.3, -1.15, 0, 1.15, 2.3, 3.45, 4.6)]
@@ -238,6 +240,8 @@ def drawn_tracks() -> list[list]:
     line("GND", 0.3, (119.825, 30.85), (120.7, 31.2))
     for x in (25.0, 62.0):
         line("GND", 0.3, (x, 26.345), (x, 25.3))
+    line("GND", 0.3, (133.78, 125.62), (132.88, 125.62))
+    line("GND", 0.3, (119.11, 125.55), (119.11, 124.72))
     # C4's +5V pin, inside the edge of VBAT's pour at U1, to C7's.
     line("+5V", 0.5, (119.825, 33.05), (119.825, 35.0))
     # VBAT to the four gate pull-ups R62, R64, R73 and R75, under the phases' rows.
