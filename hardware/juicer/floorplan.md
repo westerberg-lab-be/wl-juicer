@@ -1059,6 +1059,8 @@ number. The cost is a longer HOLD trace to the motor corner.
     part to part. `ARM` gains `U54.13` and `U208.6`; `U208` (140.2, 51) stands beside `U26`, where `ARM` starts.
     `ARM_GATE_X` loses `U208.6`, `POR` loses `U11.14`, and GND loses `U54.13`. `QUEUE_CLR` is a slow level;
     keep it off STEP_CLK and the motor's phase tracks, since a glitch on it empties the queue.
+    **Fix round 1:** `U20.2` moves from `REWARD_EDGE_N` to `REWARD_EDGE_P` (`U16.13`, `U19`), and `U16.4` is left
+    unconnected, so the old track between `U16.4` and `U20.2` goes.
 13. **The notches** (§2). Keep copper and silkscreen ≥ 0.3 mm off the notch edges, and no pour into them.
 
 ---

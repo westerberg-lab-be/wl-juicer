@@ -421,9 +421,10 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
 - **A dose in flight when ARM is withdrawn: answered by the circuit since Step 9t (main-plan Task 9e
   item 4).** A configuration change while armed withdraws ARM so that the change can be announced,
   and so do the float, the battery and the air sensor. `DOSE_END_N = DOSE_DONE_CLK AND ARM` now
-  **aborts** the dose; it never resumes, and the queue is emptied (`QUEUE_CLR`). The box then needs
-  one PRIME (parent spec §6.1). Simulated on the netlist in `tests/test_stop_discard.py`; the bench
-  row in parent spec §12 confirms it. The board model (`tests/supervisor_board.py`) still
+  **aborts** the dose; it never resumes, and the queue is emptied (`QUEUE_CLR`). An MCU reset does the
+  same. The box then needs one PRIME, as it did before Step 9t, but it may re-arm and give one whole
+  uncertified dose before it asks (parent spec §6.1). Simulated on the netlist in
+  `tests/test_stop_discard.py` and `tests/test_stop_whole_box.py`; the bench row in parent spec §12 confirms it. The board model (`tests/supervisor_board.py`) still
   **refuses** a dose whose ARM falls mid-dose, because it has no encoder to follow.
 - **F-R25's 1.5× pass margin is provisional** until bring-up item 4 measures the APB bridge.
 - **ADDR_ECC's encoding**, which RM0454 states two ways, waits on bring-up item 5.3.
