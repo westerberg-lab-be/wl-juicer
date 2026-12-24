@@ -119,6 +119,7 @@ The maker's 0.29 mL a turn was measured with Bioprene tube; with Pumpsil it is 1
 - **Weigh** rewards of 1, 2, 3, 15 and 137 doses with water, once per juicer before the first animal; small ones many times over (1 dose × 100, 2 × 50, 3 × 33), each with the pump at rest in between. **At a tube change it is only looked at, not weighed** [K]: my reading of the owner's "Visual inspection only", not the owner's words. The one weighing stays, because raising the counts rests on it.
 - **Calibration** (agreed with wl-xcon): volume = **a + b × N**, a fixed part per reward plus a part per dose. It is weighed **through each rig's own reward path, with the sender's own pacing** (about 70.8 ms on the chair rig, one waiting ahead at the kiosk), and the pacing is stored with the figures.
 - **Straps after the weighing:** 20 mL divided by the larger of `b` and `a + b`, rounded down. So neither long runs nor many single doses can pass 20 mL. Largest reward: the largest N with a + b × N at most 10 mL. PRIME: 15.7 mL divided by `b`, rounded down.
+- **The limit counts doses when they are accepted.** With a full queue up to 15 more can still be under way from before, so up to 15 more than the count can *come* in one 60 s window: about 19 mL now, **about 21 mL after the weighing** [C]. Taking 15 off the strap then would keep the 20 mL exactly; the owner is told.
 - **Direction in the build:** the motor turns clockwise seen from its front shaft end. The maker's step table is for anticlockwise, so it runs backwards.
 
 ## 2. Main parts
@@ -338,7 +339,7 @@ Decided by the owner, 2026-12-24: it sounds while juice is pumped, and is for st
 |---|---|
 | `STOPPED` | Any fault, any stop, or **the permission drops, even for one clock** (caught by an asynchronous latch). Dark |
 | `MANUAL` | PRIME or PURGE, by the rules in "MANUAL" below. Dark. **It always leaves through `DARK` and `QUIET`**, however short the press |
-| `LIMIT` | The volume limit. Dark. **While doses from before a restart are part of the count,** it isn't a lock: it ends by itself (5.3) |
+| `LIMIT` | The volume limit. Dark. **While doses from before a restart are part of the count,** it isn't a lock: it ends by itself, if the request line is quiet for 1 s (5.3) |
 | `STOPPED` or `LIMIT` → `DARK` | Only when the microcontroller gives its permission again (5.2) |
 
 - **Request filter:** a count in the FPGA from its 25 MHz crystal: 75,000 clocks in a row high, then one request. **It falls back only after 75,000 clocks in a row low,** so a short break inside a pulse can't make two doses of it.
@@ -400,7 +401,7 @@ wl-sync advises (a) too. Its own simulation of 341 single faults in its box (one
 1. The unlock is a pattern of several light pulses of **different** lengths. One wrong length, of light or of dark, discards all of it; a new try needs a stretch of dark first.
 2. It counts only if it **begins** after the lock, like the button.
 3. The end of a stop never reads as an unlock. Neither does one long light, or its end.
-4. A broken, dark, stuck or flickering fiber, and a sender that restarts, unlock nothing.
+4. A broken, dark, stuck or flickering fiber, and a sender that restarts, unlock nothing. **After a restart of the pump, dark must be seen before a pattern counts:** a pattern already under way is ignored.
 5. An empty place reads "no stop, no unlock".
 6. **Only a person's act sends it, never a program by itself.** One act sends one pattern.
 7. **A sender that repeats the pattern must not clear lock after lock.** Proposal: a pattern that comes while nothing is locked switches this way off until CLEAR is held at the box; so does a second lock within 10 minutes of an unlock from a distance.
@@ -444,6 +445,7 @@ wl-sync advises (a) too. Its own simulation of 341 single faults in its box (one
 | Turns above accepted requests (one-sided; slack cleared at each idle) | 1 dose | Lock |
 | Accepted requests above raw edges, confirmed by the FPGA's own count | 1 | Lock |
 | Own volume count | limit + 5 doses in 60 s | Lock |
+| **Record in the FRAM read back from the chip after every write** (5.3) | Not the same, or not written and read within 20 ms | Lock (`memory`) |
 | Heartbeat missing or wrong rate, against the microcontroller's **own** crystal | 10 ms; 1 % | Lock |
 | **No new valid frame from the FPGA: `up` stands still** | 100 ms (ten frames) | Lock (`count`). Until then and after it the line shows the old totals **with their own old `up`**, never as new |
 | Own reading of a dose against the FPGA's light | 12 ms (10 ms net + 2) | Lock |
@@ -468,7 +470,7 @@ If the microcontroller itself stops, its hardware watchdog releases both permiss
 | **Extra dose, extra movement, volume limit, any failed check, any tripped cut-off** | **Locked until a person holds CLEAR for 2 s.** Switching off doesn't clear it |
 | **First missing dose** (the rotor didn't arrive) | That dose is `unknown`, the queue is emptied, dark for at least 3.4 s, `ALIGN` measures both currents, then ready again |
 | **Second missing dose within 100 doses** | Locked, as above |
-| **Limit reached while doses from before a restart are counted** | Refuses, dark, `why=history`; ends by itself at most about 65 s after the restart (5.3) |
+| **Limit reached while doses from before a restart are counted** | Refuses, dark, `why=history`; ends by itself at most about 65 s after the restart, if the request line is quiet for 1 s; otherwise it stays dark with `quiet`, without a lock (5.3) |
 | Low battery, air, empty bottle, hot bracket | Ends by itself when the cause is gone; dark for at least 3.4 s |
 
 - **Why a missing dose is milder:** it can't give too much, and a false alarm would otherwise leave an animal without juice until someone comes. A jam comes back at the next dose and then locks. **Decided by the owner, 2026-12-24: try once more, then lock.** On by default; a build setting can make it lock at once.
@@ -493,6 +495,10 @@ If the microcontroller itself stops, its hardware watchdog releases both permiss
 ### 5.3 What is remembered
 - Kept in the **FRAM**, written over the bus without erasing, so no write blocks the checks. **Never in flash:** a page takes 22-40 ms, a third of a dose. New firmware is only loaded with the box open.
 - Kept: the lock and its cause, the totals, the number of doses in the last minute, configuration number, restart counts. Two copies with sequence number and checksum, written in turn after each dose and *before* a permission returns.
+- **Every record, the lock and the minute's number included, is read back from the chip after writing.** If it doesn't match, or isn't written and read within 20 ms, the pump locks (`memory`). This also holds for `boot` at the start.
+  - **Why:** if writing hangs and a restart cures it, both copies are valid but old. Without the read-back up to 548 doses came in 60 s, twice the limit, in the reviewer's model [S].
+  - **20 ms fits:** the next dose starts at the earliest 60 ms after this one, so at most one dose turns that isn't in the memory, and the margin of 2 below covers it. Writing and reading a record takes well under 1 ms on the bus [C]; the design value for both is 10 ms.
+  - **What is left:** a lock whose own record can't be written holds only until the power is switched off. That takes two faults: the one that locks, and the memory's.
 - **`conf` starts at a random 32-bit number** from the microcontroller's own true random-number generator (STM32G081) [V].
   - **Drawn once in the box's life:** at the first power-up, when the memory holds no valid copy. It is stored in both copies and read back before the first line is sent. After that it only goes up by one.
   - **If the generator reports a fault,** the box stays locked (`memory`); it never uses a fixed number instead.
@@ -508,9 +514,9 @@ If the microcontroller itself stops, its hardware watchdog releases both permiss
   - Left over: both chips restart again between storing and the first `ready`. Then a few **refusals** may be missing, never a dose.
 - **After a restart: no wait, and the minute limit still holds** [O: "No, start again at once"; the way is mine, K]. The dark of at least 3.4 s, the quiet line and the self-test stay, so the pump is ready about 5 s after the power returns.
   - **The rule:** the doses of the last minute count as if they had been given at the restart. The rest of the limit is free at once. After 60 s that block is gone.
-  - **The number:** the microcontroller writes the count to the FRAM each time a dose is accepted (design value: within 10 ms) and each time the count falls. After a restart it adds 2: one dose that was turning and not yet written, and one if the newest copy is torn. It counts two sources, its own and the FPGA's, and stores the larger.
-  - **The FPGA starts with the minute used up.** Only a number with a good checksum frees the rest. It shows the number in its report, and the microcontroller gives `ready` only if it is the right one.
-  - **What a wrong number can do:** missing or damaged: nothing is free for 60 s (`history`). Too high: tighter. **Too low needs a second fault,** and even 0 can't give more than one full limit after the restart.
+  - **The number:** the microcontroller writes the count to the FRAM each time a dose is accepted and each time the count falls. After a restart it adds 2: one dose that was turning and not yet written, and one if the newest copy is torn. It counts two sources, its own and the FPGA's, and stores the larger. **The number handed over is stored and read back before `ready`.**
+  - **The FPGA starts with the minute used up.** Only a number with a good checksum frees the rest. It shows the number in its report, and the microcontroller gives `ready` only if that is the same number or a larger one.
+  - **What a wrong number can do:** missing or damaged: nothing is free for 60 s (`history`). Too high: tighter. **Too low needs a second fault,** now that every record is read back, and even 0 can't give more than one full limit too much per restart. **One exception: wrong arithmetic in the firmware.** Nothing in the pump finds that; only the tests do (plan, task M1; section 12).
 
   | What restarts | What happens |
   |---|---|
@@ -520,8 +526,10 @@ If the microcontroller itself stops, its hardware watchdog releases both permiss
   | Both memory copies unreadable | Locked (`memory`). The minute counts as used up for 60 s from the FPGA's start; by the time someone has held CLEAR, that is usually over |
   | Cut after cut | The limit holds. With less than 60 s between cuts the block never ends and grows by at least 2 each time, so in the end the pump gives nothing until it has had 60 s without a cut |
 
-  - **If the limit was nearly used up,** the pump gives what is left. Then it refuses, goes dark with `why=history`, and is ready again by itself **at most about 65 s after the restart. No lock** [K]: the block is dated later than its doses really were, so this isn't proof of too much juice. A sender that runs away meets the ordinary limit, and its lock, within about the next minute.
-  - **Simulated** (`hardware/fast/sim/minute_after_restart.py`): 1,500 random series of up to 12 cuts and restarts, with a sender that always wants more: never more than 275 (306) doses in any 60 s. Without the 2 doses of margin it was 281, so the check finds a wrong rule. **With every count starting afresh it was about 815, almost three times the limit;** that is why the plain way wasn't taken.
+  - **If the limit was nearly used up,** the pump gives what is left. Then it refuses, goes dark with `why=history`, and is ready again by itself **at most about 65 s after the restart, if the request line is quiet for 1 s. No lock** [K]: the block is dated later than its doses really were, so this isn't proof of too much juice.
+    - **A sender that never pauses for 1 s** keeps the pump dark with `why=quiet` for as long as it asks: no juice, no lock. That is safe against too much, but the animal gets nothing. So wl-xcon is asked for an alert (interface, 8.5).
+    - A sender that pauses and then runs away meets the ordinary limit, and its lock.
+  - **Simulated** (`hardware/fast/sim/minute_after_restart.py`): 1,500 random series of up to 12 cuts and restarts, with a sender that always wants more: never more than 275 (306) doses in any 60 s. Without the 2 doses of margin it was 281, so the check finds a wrong rule. **With every count starting afresh it was about 815, almost three times the limit;** that is why the plain way wasn't taken. With writing that hangs unseen it was 537; with the read-back it never passed the limit. The reviewer's own model of both chips gave the same.
 
 ### 5.4 Status line
 Fiber to the USB adapter and to wl-sync's box. 115200 baud, 8N1, ASCII, checksum as agreed at 02098ba.
@@ -573,9 +581,9 @@ XREWARD seq=1043 armed=1 why=none vbat=15.21 packs=15.21,15.34 revs=12873 ovf=0 
 | `clock` | New | The dose logic stopped or runs at the wrong speed | **A person: CLEAR for 2 s** |
 | `trip` | New | A hardware cut-off acted | **A person: power off for 10 s, then CLEAR for 2 s** |
 | `hot` | New | Heat bracket too hot | By itself, when cool |
-| `memory` | New | The stored lock and totals can't be read | **A person: CLEAR for 2 s** |
-| `history` | New | After a restart, the minute is used up by doses from before it | By itself, at most about 65 s after the restart |
-| `quiet` | New | The request line isn't low | By itself, 1 s after it goes low |
+| `memory` | New | The stored lock and totals can't be read, or a record can't be written | **A person: CLEAR for 2 s** |
+| `history` | New | After a restart, the minute is used up by doses from before it | By itself, at most about 65 s after the restart, if the request line is quiet for 1 s |
+| `quiet` | New | The request line isn't low, or never stays low for 1 s | By itself, 1 s after it goes low |
 | `wait` | New | The normal dark time and self-test before arming | By itself, about 5 s |
 | `announcing` | Old, **gone** | - | - |
 
@@ -679,7 +687,9 @@ Extra juice beyond what was asked [C].
 | Empty bottle, air in the line | Float switch and air sensor if fitted, otherwise not | none; too little juice |
 | CLEAR stuck | A press must begin after the lock, so it clears nothing | none |
 | Number line broken or stuck | Checksum; the FPGA's report. The minute counts as used up for 60 s after each start | none |
-| Wrong number **and** a restart (two faults) | - | at most one full limit too much, once |
+| **Writing to the memory hangs** | Read-back, within 20 ms: locked, `memory` | none; one dose may be unfinished |
+| Wrong number, at a power cut (two faults, or wrong arithmetic in the firmware) | Tests only | at most one full limit too much **per restart** |
+| **Sender never pauses for 1 s after a dark** | `why=quiet`, no lock | none; **no juice** until it pauses |
 | Unlock fiber (4.3.1, if fitted) broken, dark, stuck, flickering | Not a pattern: unlocks nothing. Steady light = stop | none |
 | FPGA restarts alone | Heartbeat: locked, `clock`; `fboot`. The doses of the last minute count as just given (5.3) | none; the running dose is unknown |
 | Power or FPGA fails between shaft and counter | Restart counts | at most 1 dose given, not counted |
@@ -782,14 +792,14 @@ FPGA: section 4.1. **Three pairs change together:** speed and rest count; start 
 Test points: sense, gate and drain of both phases; four coil ends; motor rail before and after the switch; 9, 5 and 3.3 V; each cut-off; encoder; clock; heartbeat; light; request. Current-probe loops in both phases and the pack lead. 6 spare FPGA pins and 1 microcontroller pin, after the reserved input and the number line (4.3); a bench input for steps, disabled when the lid link is out.
 
 ## 11. Welfare points for the owner
-1. **Limits as decided by the owner:** 20 mL a minute, 10 mL per reward, 15.7 mL per press of PRIME or PURGE. Until the weighing they are about 18, 9 and 14 mL; then the counts are raised to the limits. The new review must cover all three. PRIME never with an animal at the spout.
+1. **Limits as decided by the owner:** 20 mL a minute, 10 mL per reward, 15.7 mL per press of PRIME or PURGE. Until the weighing they are about 18, 9 and 14 mL; then the counts are raised to the limits. The new review must cover all three. After the weighing up to about 21 mL can come in one minute with a full queue (1.1). PRIME never with an animal at the spout.
 2. The smallest reward is **about 0.065 mL** instead of today's 0.05 mL.
 3. **1 mL comes in about 0.92 s**, about six times faster than today (1.1 against 0.17 mL/s; about seven times against the slow pump's sustained 2.88 doses a second, 0.144 mL/s [C]): **full speed from the first session** [O], against the recommendation. A person watches at the spout in each animal's first session only [O]; any coughing or choking stops the session.
 4. A pulse seen twice gives one extra dose.
-5. A broken pump tongue, a wrong tube, a burst tube and an empty bottle are not seen by the pump. **The owner chose looking only,** against the recommendation; a weight sensor may come with a later revision. A tube of 3.2 mm bore makes every limit 1.6 times too high until someone notices it.
+5. A broken pump tongue, a wrong tube, a burst tube and an empty bottle are not seen by the pump. **The owner chose looking only,** against the recommendation; a weight sensor may come with a later revision. A tube of 3.2 mm bore makes every limit 1.6 times too high until someone notices it; the owner was told this only after answering, and hasn't replied to it.
 6. After every lock the animal gets nothing until a person holds CLEAR for 2 s [O], or uses the switch in Xcon the owner wants (4.3.1). Switching off doesn't help. **Nobody near:** Xcon alerts, and a named person looks at animal and juicer within 30 minutes [O].
 7. **Decided:** after one missing dose the pump is ready again by itself after about 5 s. A second one within 100 doses locks it. The missing dose is recorded as unknown and never given again. **It counts as given in the animal's daily juice** [O]; the animal may have had slightly less.
-8. After a power cut the pump is ready again in about 5 s [O], and the 20 mL a minute still hold. Only if the minute was nearly used up does it refuse, for at most about 65 s (5.3).
+8. After a power cut the pump is ready again in about 5 s [O], and the 20 mL a minute still hold. Only if the minute was nearly used up does it refuse, for at most about 65 s if the request line is quiet for 1 s (5.3).
 9. With a PRIME button stuck *and* the counter broken, up to about 30 mL once: accepted by the owner. With the dose logic *and* the watching microcontroller broken, about 2.5 mL.
 10. **Anything that asks steadily for less than 20 mL a minute isn't stopped by the pump.** The owner wants Xcon to keep the total per animal and day, to warn and to stop; Xcon can't stop juice caused by a fault behind it. Example: a double fault in the sync box, about 203 doses or 13 mL a minute. The two failures: U125 there, which counts the commands sent, and the first "pump ready" timer, U123, stuck at ready; that also stops U121 from counting the doses seen. With U121 and U125 both dead it is about 95 to 133 doses, 6 to 9 mL a minute. The timer's failure reaches one of wl-sync's four alarm lines, but no software reads them yet; U125's reaches none (simulated by wl-sync, not reviewed there yet). **To stop it:** switch the pump off, and unplug the reward fiber before switching it on again. Unplugging alone also stops it, after at most the 16 doses already accepted. A person or the task software has to notice it.
 11. Each arming may move up to 0.003 mL.
@@ -804,7 +814,7 @@ Test points: sense, gate and drain of both phases; four coil ends; motor rail be
 | Board and motor | Both currents, 5-45 °C; no oscillation; torque with the disc and weights; 1,000 single doses and 100 runs at 12.0 V |
 | Faults provoked | Every row of section 8 that can be made. **A link across a pass transistor: found by the leg test after the first run.** PRIME pressed during a run and after a missing dose: totals unchanged by it. **PRIME for longer than 2.2 s must not end in `trip`.** FPGA's report stopped: `count` within 0.2 s |
 | Volume | Once per juicer: 1, 2, 3, 15 and 137 doses weighed, a + b × N fitted, straps set. Pass: every point within 5 % of the line |
-| Power cuts | Off during a dose, in the lock and during a memory write, 100 times: lock kept, totals at most 1 dose behind. **Again with a steady sender, each chip restarted alone, the number line cut and the memory spoiled: never more than the limit in any 60 s** |
+| Power cuts | Off during a dose, in the lock and during a memory write, 100 times: lock kept, totals at most 1 dose behind. **Again with a steady sender, each chip restarted alone, the number line cut, the memory spoiled and its writing blocked: never more than the limit in any 60 s** |
 | Rest | Tube clamped overnight, then start. Drift over 10 minutes |
 | Pack | Old, cold, 20 % charge: 100 starts |
 | Fiber | Kiosk receiver at 22.4 ms of light and 36 ms of dark |
@@ -881,7 +891,7 @@ KiCad 10, one top sheet and ten sheets below it; the phase drive is one drawing 
 | 3 Phase drive (A and B) | Driver with 47 Ω, 1 µF, 18 V zener and **10 kΩ at each input**; bridge with 12 V zeners; damping; terminals for 1 Ω and coil; pass transistor; limiter; sense resistors; start/run offset; hold transistor BSS138; 1 kΩ and BAT54 to the TLV9002 |
 | 4 Cut-offs | 6.0 A, 3.2 A long, 2.2 s and 25 s timers with the button mask, supply windows, thermal switch, permission, trip latch, injected test voltage, "permit" and the switch's gate |
 | 5 FPGA | Supply, 25 MHz clock, straps, programming plug, 6 spare pins, the number line, the reserved fourth input, bench input |
-| 6 Microcontroller | Supply, 8 MHz clock, FRAM, analog inputs, the "run" input, watchdog, programming plug |
+| 6 Microcontroller | Supply, 8 MHz clock, FRAM, analog inputs, the "run" input, the number line (out), the pin of the reserved fourth input, watchdog, programming plug |
 | 7 Fibers | Request in, light out with its AND gate, status out; the reserved, unfitted fourth input |
 | 8 Encoder and buttons | Encoder plug and buffer, PRIME, PURGE, latching PURGE, CLEAR; filters and clamps |
 | 9 Sensors | Air and float with their straps, thermal plug |

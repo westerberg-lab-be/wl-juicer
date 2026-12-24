@@ -154,7 +154,8 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Out:** the code; tests on the computer, with the FPGA's logic simulated beside it.
 - [ ] Write checks, lock and retry, memory, status line, tone.
 - [ ] Simulate both chips together: slow passes of the loop, single false edges, requests during a closure, power cuts during a memory write.
-- [ ] The minute limit across restarts (5.3): both chips, each alone, a torn or unreadable memory, a broken number line, cut after cut. Compare with `hardware/fast/sim/minute_after_restart.py`.
+- [ ] The minute limit across restarts (5.3): both chips, each alone, a torn or unreadable memory, **a silent write failure that the restart cures (for the number and for the lock)**, a broken number line, cut after cut, a sender that never pauses. Compare with `hardware/fast/sim/minute_after_restart.py`.
+- [ ] **The arithmetic of the minute's number, on its own:** compare it with a plain list of the times of all doses, over random series. Nothing in the pump would find a mistake there. **Planted faults:** one dose too few, and a dose dropped 1 s too early; the test must find both.
 - [ ] If the fourth fiber is fitted: every fault of 4.3.1 unlocks nothing.
 - [ ] Remove each check once.
 - **Closed when:** every row of 5.1 is found within its time; a test fails for each removed check; the longest line is at most 464 bytes and begins with `XREWARD`; no power cut loses the lock, repeats a `conf` or lets more than the limit through in any 60 s.
