@@ -259,8 +259,10 @@ status:
     Step 9t (2026-12-23), on the owner's answer of that day: a stop throws the waiting rewards
     away, and any stop ends the dose in flight, with no part added; the frame's lit terminator is
     50 ms, was 100 (policy generation 2). Fix round 2 adds one gate (U209, 371 parts in all) so
-    that a request which meets a dose start is counted once (ruling R-L111). The peers' agreement and the owner's welfare
-    re-confirmation are asked again.
+    that a request which meets a dose start is counted once (ruling R-L111); fix round 3 adds two resistors
+    that bring each request to the MCU, for a firmware dose limit that is not built yet (373 parts, priced BOM
+    EUR 642.18, not accepted by the owner yet). Step 9r's agreement and re-confirmation above are for a queue
+    held at a stop, so the peers and the owner are asked again.
     Not routed, nothing ordered, nothing built.
   next: >-
     Step 9p is merged. The IWDG runs at RL 66 (ruling R-L104, the owner's decision of
