@@ -14,7 +14,7 @@ from tests.limit_bench import BUILD, LONGEST_LATE_MS, SCALES, VREFINT_CAL, Limit
 from tests.queue_sim import MS, STEP_NS, US
 from tests.test_queue_overlap import CORNERS, B, Stuck, W, shortest_rise_to_rise
 from tests.test_witness_logic import build_graph
-from wl_juicer import supervisor as S
+from wl_xreward import supervisor as S
 
 # (net, level): BL-46's rows that give doses, or one dose, without end; the second group are review 4's.
 ENDLESS = [("REWARD_EDGE_P", 1), ("QUEUE_NOT_EMPTY", 1), ("DOSE_START_POS", 1), ("DOSE_START_RC", 1),

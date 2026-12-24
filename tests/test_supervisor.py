@@ -5,7 +5,7 @@ from itertools import product
 
 import pytest
 
-from wl_juicer.supervisor import (
+from wl_xreward.supervisor import (
     CFG_PULSE_INVERTED,
     CONFIG_FRAME_TAIL_MS,
     CONFIG_LEAD_MS,
@@ -26,7 +26,7 @@ from wl_juicer.supervisor import (
     read_preset_steps,
     should_arm,
 )
-from wl_juicer.witness import (
+from wl_xreward.witness import (
     CONFIG_PULSE_MAX_MS,
     AnnouncementUnreadable,
     BridgedHigh,
@@ -1166,7 +1166,7 @@ def test_a_gate_rising_after_the_minimum_but_within_t_fault_forges_no_dose(
 def test_the_frame_and_the_status_line_carry_the_same_generation(gen):
     """The tick passes BuildInfo.policy_generation to config_frame, and the status line's
     gen field reads the same BuildInfo (Task 6), so the two can never disagree."""
-    from wl_juicer.supervisor import BuildInfo
+    from wl_xreward.supervisor import BuildInfo
     from tests.supervisor_board import BATTERY_FIRST_OK_MS, BoardModel
     frame = sum(int(ms) for _, ms in config_frame(JuicerConfig(1, 0.0, 0.0, True, True), gen))
     board = BoardModel(None, build=BuildInfo(gen, "1.2.3-test")).run(

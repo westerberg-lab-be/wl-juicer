@@ -1,7 +1,7 @@
 # tests/test_interface_note.py
 """docs/wl-xcon-interface-note.md against the code it is written from (plan 2026-11-07 Task 17).
 
-The note is what wl-xcon reads the status link by, and wl_juicer/status_link.py is its binding
+The note is what wl-xcon reads the status link by, and wl_xreward/status_link.py is its binding
 source. Every figure the note states is read here from the code that makes it, or from the
 document the note cites for it; none is restated as a literal of its own, so a change to the code
 that the note does not follow fails here."""
@@ -22,8 +22,8 @@ from tests.test_supervisor_abandon import (
     STATUS_EDGE_LAG_MAX_MS,
     frame_ms_of,
 )
-from wl_juicer import status_link
-from wl_juicer.status_link import (
+from wl_xreward import status_link
+from wl_xreward.status_link import (
     FW_VERSION_MAX_LEN,
     LONGEST_LINE_LEN,
     REPORT_MAX_LEN,
@@ -36,7 +36,7 @@ from wl_juicer.status_link import (
     parse_status_line,
     vbat_text,
 )
-from wl_juicer.supervisor import (
+from wl_xreward.supervisor import (
     MAX_REVOLUTIONS,
     MIN_REVOLUTIONS,
     POLICY_GENERATION_MAX,
@@ -348,7 +348,7 @@ def test_every_path_the_note_cites_in_this_repository_exists():
     ours = text[:text.index(WLXCON_SUBSECTION)] + text[text.index("## 8."):]
     ours = re.sub(r"\*\*Where the witness is recorded, today\.\*\*.*?\n\n", "", ours,
                   flags=re.S)                          # wl-sync's paths, pinned above
-    paths = set(re.findall(r"`((?:docs|wl_juicer|firmware|tests|hardware)/[^`\s]+)`", ours))
+    paths = set(re.findall(r"`((?:docs|wl_xreward|firmware|tests|hardware)/[^`\s]+)`", ours))
     assert paths
     for p in sorted(paths):
         assert (ROOT / p).exists(), p

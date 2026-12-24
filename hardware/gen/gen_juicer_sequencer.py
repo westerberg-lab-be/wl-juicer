@@ -414,7 +414,7 @@ def _place_step_clock(sch, refs):
     stages, is EXACTLY 675.000 Hz. One dose revolution is 200 steps (spec Sec.5.2), so it lasts
     200/675 s = 296.296 ms: the "300 ms dose" the owner chose with the Boxer 9QX
     (2026-12-13), and never longer than the 300 ms the decoder's readers are told
-    (wl_juicer/witness.py holds every number a reader uses; tests/test_step_clock.py checks
+    (wl_xreward/witness.py holds every number a reader uses; tests/test_step_clock.py checks
     them against this netlist). The output is Q13 in Nexperia's numbering (the 14th stage, pin
     3); KiCad's symbol calls the same pin Q14.
 
@@ -2677,7 +2677,7 @@ def _place_witness(sch, refs):
         this latency touches a number somebody else decodes. The rate limiter re-triggers
         on dose COMPLETION and counts 50 ms (NOTE4), so the LOW a reader sees between two
         back-to-back doses at spec Sec.3.1's sustained maximum goes from ~50 ms to ~48 ms.
-        wl_juicer/witness.py's `CONFIG_PULSE_MAX_MS` is 35 ms -- the ceiling that keeps a
+        wl_xreward/witness.py's `CONFIG_PULSE_MAX_MS` is 35 ms -- the ceiling that keeps a
         dose burst from decoding as a configuration frame -- so the margin goes from 15 ms
         to 13 ms. Stated because it moved, not because it is close.
     `WD_CLK` IS THE RIGHT CLOCK because it is the clock `v` is measured in, and because
@@ -5812,7 +5812,7 @@ def _place_taps(sch, refs):
     April 2021, Sec.6.6; SN74HC08 SCLS081J, February 2025, Sec.5.5), against Ci up to 10 pF and
     II +-1 uA per HC input they already drive. 5 uA is ~0.1 % of 4 mA.
 
-    A BROKEN GATE TAP READS CLOSED. wl_juicer/supervisor.py gate_open_from_level() requires the
+    A BROKEN GATE TAP READS CLOSED. wl_xreward/supervisor.py gate_open_from_level() requires the
     tap to read LOW when its source is unpowered or the tap is broken. Unpowered: ARM_GATE_X is
     at 0 V, and the LVC's Ioff holds with +3V3 up or down. Broken between the 1k and PB14: Task
     14's internal pull-down. Broken between the AND gate and this buffer: a 100k from

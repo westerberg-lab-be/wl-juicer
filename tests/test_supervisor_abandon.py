@@ -20,8 +20,8 @@ from dataclasses import replace
 
 import pytest
 
-from wl_juicer.status_link import REPORT_MAX_LEN, parse_status_line
-from wl_juicer.supervisor import (
+from wl_xreward.status_link import REPORT_MAX_LEN, parse_status_line
+from wl_xreward.supervisor import (
     ABANDONED_GAP_TO_LEAD_MS,
     CONFIG_LEAD_MS,
     CONFIG_TERMINATOR_MS,
@@ -36,7 +36,7 @@ from wl_juicer.supervisor import (
     FramePlayer,
     supervisor_tick,
 )
-from wl_juicer.witness import (
+from wl_xreward.witness import (
     CONFIG_OLD_TAIL_MIN_MS,
     ConfigAnnouncement,
     Dose,
@@ -1132,7 +1132,7 @@ def test_a_kick_after_the_persist_breaks_rule_1():
 # Spec §2.2. A consumer attributes to an arm the last announcement decoded within one frame
 # (the longest frame_ms) before the arm's ARM edge, as the status line shows it; none in the
 # window means the arm is unannounced, never an older announcement. There is no consumer-side
-# code in wl_juicer (wl-xcon implements the rule, plan Task 17's note), so these pin the wire
+# code in wl_xreward (wl-xcon implements the rule, plan Task 17's note), so these pin the wire
 # fact the rule relies on: the window always holds exactly one announcement, the arming
 # attempt's own, and it is the configuration the status line reports at the arm.
 ATTRIBUTION_WINDOW_MS = max(frame_ms_of(s) for s in ALL_SHAPES)   # 3930 ms: (4, T, T, 7)

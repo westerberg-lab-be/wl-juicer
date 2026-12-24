@@ -25,7 +25,7 @@ import pytest
 
 from tests import toolchains
 from tests.ccore import FIRMWARE
-from wl_juicer.supervisor import POLICY_GENERATION
+from wl_xreward.supervisor import POLICY_GENERATION
 
 sys.path.insert(0, str(FIRMWARE / "tools"))
 import counter_log  # noqa: E402  (firmware/tools/counter_log.py)

@@ -1,6 +1,6 @@
 /* firmware/core/wlj_monitors.c -- the overflow monitor, the revolution counter, the battery
  * monitor (plan 2026-11-07 Task 12), the dose limit, the gate's closure and the
- * limit on PRIME and PURGE (Step 9u). Mirrors wl_juicer/supervisor.py's OverflowMonitor,
+ * limit on PRIME and PURGE (Step 9u). Mirrors wl_xreward/supervisor.py's OverflowMonitor,
  * RevolutionMonitor and BatteryMonitor and their *_step functions, which are the specification.
  * Neither counter reads anything the arming reads; the arming reads only the battery's `ok`,
  * the two limits and the closure's name.

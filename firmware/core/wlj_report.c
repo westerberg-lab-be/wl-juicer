@@ -1,4 +1,4 @@
-/* firmware/core/wlj_report.c -- the status line. Mirrors wl_juicer/status_link.py (its module
+/* firmware/core/wlj_report.c -- the status line. Mirrors wl_xreward/status_link.py (its module
  * docstring is the line's contract):
  *
  *   JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> packs=<A>,<B>

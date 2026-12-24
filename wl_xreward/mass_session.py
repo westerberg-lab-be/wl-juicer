@@ -102,8 +102,8 @@ LIMITS
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 
-from wl_juicer.mass import FaultCode, Status, decode
-from wl_juicer.mass_fit import DoseFit, fit_doses
+from wl_xreward.mass import FaultCode, Status, decode
+from wl_xreward.mass_fit import DoseFit, fit_doses
 
 _NEW_TARE = (FaultCode.REFILL_RETARE, FaultCode.TARING)
 _INF = float("inf")

@@ -2,7 +2,7 @@
  * Task 14).
  *
  * No meaning is given to any level here: wlj_read_raw passes levels and counts, field for field
- * as wl_juicer/supervisor.py's RawInputs, and wlj_write_out drives the three levels the core
+ * as wl_xreward/supervisor.py's RawInputs, and wlj_write_out drives the three levels the core
  * computed. The core decides (tests/test_firmware_platform.py holds the platform to calling
  * nothing of the core's but wlj_init, wlj_tick_policy and wlj_report_step).
  *

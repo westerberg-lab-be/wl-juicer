@@ -11,7 +11,7 @@
  *
  * Task 4 review 1, H-3: the counter starts from CNT = 0, counts up over the whole 16 bits (ARR
  * 0xFFFF, PSC 0), and is never re-zeroed or written again: the core reads its 16-bit count each
- * tick and takes differences (wlj_revolution_step), and wl_juicer/supervisor.py's RawInputs
+ * tick and takes differences (wlj_revolution_step), and wl_xreward/supervisor.py's RawInputs
  * says step_count is 0 at MCU reset. It is started here, before wlj_init, so none is lost
  * between the start and the first tick.
  *

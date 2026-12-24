@@ -59,7 +59,7 @@ import random
 from dataclasses import dataclass, field
 from typing import Callable
 
-from wl_juicer.supervisor import (
+from wl_xreward.supervisor import (
     ADC_FULL_SCALE,
     BuildInfo,
     RawInputs,
@@ -67,7 +67,7 @@ from wl_juicer.supervisor import (
     config_frame,
     supervisor_tick,
 )
-from wl_juicer.witness import JuicerConfig, Transition, decode
+from wl_xreward.witness import JuicerConfig, Transition, decode
 
 MS_CLOCK_MASK = 0xFFFF_FFFF
 

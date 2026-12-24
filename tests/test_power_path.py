@@ -33,7 +33,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tests.test_netlist import SHEETS, _symbol_blocks, build_graph  # noqa: E402
-from wl_juicer.supervisor import VBAT_OFF_MV  # noqa: E402
+from wl_xreward.supervisor import VBAT_OFF_MV  # noqa: E402
 
 FET_LIB = "Transistor_FET:Si7141DP"      # stock P-channel PowerPAK SO-8: S 1-3, G 4, D 5
 FET_VALUE = "SIRA01DP-T1-GE3"           # fix round 1 (ruling R-L67); was SIR167DP-T1-GE3
@@ -358,7 +358,7 @@ def test_the_packs_threshold_clears_an_empty_slot_hot_and_a_live_pack(graph, pro
     hot = empty_slot_reading_v(graph, props, pack, 66)
     assert 0.45 < cold < 0.55 and 1.50 < hot < 1.60, (cold, hot)
     note = (REPO_ROOT / "docs" / "wl-xcon-interface-note.md").read_text()
-    link = REPO_ROOT / "wl_juicer" / "status_link.py"
+    link = REPO_ROOT / "wl_xreward" / "status_link.py"
     published = {float(x) for x in _THRESHOLD_RE.findall(note + link.read_text())}
     assert len(published) == 1, published
     (threshold,) = published

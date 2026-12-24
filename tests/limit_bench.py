@@ -13,8 +13,8 @@ from functools import lru_cache
 
 from tests.queue_sim import MS, QueueSim
 from tests.supervisor_board import adc_reading, cascade_read, pack_samples
-from wl_juicer import supervisor as S
-from wl_juicer.status_link import parse_status_line, why_text
+from wl_xreward import supervisor as S
+from wl_xreward.status_link import parse_status_line, why_text
 
 READ_NS, READ_STEP_NS, WRITE_NS = 80e3, 1e3, 750e3
 BUILD = S.BuildInfo(3, "0.0.0-test")

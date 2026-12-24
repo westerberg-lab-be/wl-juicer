@@ -41,7 +41,7 @@ from tests.test_firmware_build import (
 )
 from tests.test_netlist import build_graph
 from tests.test_platform_host import HARNESS, build_id
-from wl_juicer.supervisor import preset_from_samples
+from wl_xreward.supervisor import preset_from_samples
 
 REPO = Path(__file__).resolve().parents[1]
 PLATFORM = FIRMWARE / "platform" / "g030"

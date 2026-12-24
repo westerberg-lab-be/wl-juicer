@@ -15,8 +15,8 @@ from tests.limit_bench import BUILD, VREFINT_CAL, about_to_arm, raw
 from tests.policy_vectors import scenario_vector
 from tests.supervisor_board import SCENARIOS
 from tests.test_witness_logic import ALIGNED_ON, COUNTS_PER_STEP, NSUB, Bench, build_graph
-from wl_juicer import supervisor as S
-from wl_juicer.status_link import parse_status_line, why_text
+from wl_xreward import supervisor as S
+from wl_xreward.status_link import parse_status_line, why_text
 
 STEP_MS = 1000 / 675
 UL_PER_STEP = 50 / 200

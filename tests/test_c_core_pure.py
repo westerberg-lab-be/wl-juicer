@@ -2,7 +2,7 @@
 """The C core's pure functions agree with the Python policy on every vector (plan 2026-11-07
 Task 11).
 
-wl_juicer/supervisor.py and status_link.py are the specification; firmware/core/ mirrors their
+wl_xreward/supervisor.py and status_link.py are the specification; firmware/core/ mirrors their
 pure functions, and these tests hold the two together. Every comparison names the first vector
 on which they differ, and counts its vectors, so a generator that collapses fails too.
 """
@@ -68,10 +68,10 @@ from tests.policy_vectors import (
     vbat_vectors,
 )
 from tests.supervisor_board import cascade_read, pack_samples
-from wl_juicer import supervisor
-from wl_juicer import status_link
-from wl_juicer.status_link import StatusReport, config_text, crc8, format_status_line
-from wl_juicer.supervisor import (
+from wl_xreward import supervisor
+from wl_xreward import status_link
+from wl_xreward.status_link import StatusReport, config_text, crc8, format_status_line
+from wl_xreward.supervisor import (
     ADC_FULL_SCALE,
     LoopState,
     announced_config,
@@ -580,7 +580,7 @@ def test_every_preset_word_reads_alike_without_a_divide(core):
         assert core.wlj_preset_from_samples(word) == preset_from_samples(word), word
         assert core.wlj_preset_is_legal(word) == preset_is_legal(word), word
         for bypassed in (False, True):
-            from wl_juicer.supervisor import ArmInputs
+            from wl_xreward.supervisor import ArmInputs
             i = ArmInputs(abd_out_high=False, air_sensor_bypassed=bypassed,
                           reservoir_above_float=True, dip_preset_steps=word, battery_ok=True,
                           gate_open=True, gate_silent=False, doses_within_limit=True,
@@ -600,8 +600,8 @@ def test_the_tick_s_configuration_text_is_valid_for_every_preset_word(core):
     text), against config_text at every preset word, legal or not, and both bypass levels; and
     every text it makes is one the line carries (StatusReport's cfg grammar), which is why the
     policy half does not test it again (wlj_tick.c, status_line)."""
-    from wl_juicer.status_link import _CFG_RE
-    from wl_juicer.supervisor import ArmInputs
+    from wl_xreward.status_link import _CFG_RE
+    from wl_xreward.supervisor import ArmInputs
     buf = ctypes.create_string_buffer(CFG_TEXT_CAP)
     for word in range(65536):
         for bypassed in (False, True):
@@ -618,7 +618,7 @@ def test_the_tick_s_configuration_text_is_valid_for_every_preset_word(core):
 
 
 def test_the_firmware_version_check_takes_every_byte_as_the_python_does(core):
-    from wl_juicer.status_link import fw_version_fits
+    from wl_xreward.status_link import fw_version_fits
     for b in range(1, 256):
         for fw in (bytes([b]), b"1.0" + bytes([b]), bytes([b]) * 32, bytes([b]) * 33):
             text = fw.decode("latin-1")

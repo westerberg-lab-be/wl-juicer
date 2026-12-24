@@ -5,7 +5,7 @@
  * active-LOW SH/~LD, so MCU 1 loads and MCU 0 (its idle, and wlj_safe_outputs' level) shifts;
  * PRESET_CLK_MCU (PA11) through TWO stages, non-inverting, a rising edge shifting; and
  * PRESET_DATA_MCU (PA6), the near stage's QH through a resistive down-shift, non-inverting
- * (gen_juicer_sensors.py _place_level_shifters(); wl_juicer/supervisor.py read_preset_steps,
+ * (gen_juicer_sensors.py _place_level_shifters(); wl_xreward/supervisor.py read_preset_steps,
  * which this follows step for step). Sample k, the k-th read of PRESET_DATA_MCU, is bit k of
  * the word returned; the core gives the samples their meaning (preset_from_samples), so no
  * bit order is decided here.

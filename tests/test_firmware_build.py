@@ -38,14 +38,14 @@ from tests import toolchains
 from tests.ccore import FIRMWARE
 from tests.test_c_core_pure import LIBGCC_INTEGER_HELPERS
 from tests import test_supervisor_abandon as abandon
-from wl_juicer.supervisor import (
+from wl_xreward.supervisor import (
     CONFIG_FIELD_GAP_MS,
     CONFIG_LEAD_MARGIN_MS,
     CONFIG_LEAD_MS,
     MAX_T_FAULT_MS,
     TICK_GAP_BOUND_MS,
 )
-from wl_juicer.witness import CONFIG_PULSE_TOLERANCE_MS
+from wl_xreward.witness import CONFIG_PULSE_TOLERANCE_MS
 
 ARM_GCC = toolchains.ARM_GCC
 NO_ARM_GCC = ("arm-none-eabi-gcc not found: it is wl.yaml's third_party arm-none-eabi-gcc "
@@ -579,8 +579,8 @@ def test_hsi16_error_is_as_clock_c_states_it():
 
 
 def test_the_103_ms_bounds_are_inside_this_boards_shortest_dose():
-    from wl_juicer.supervisor import TICK_GAP_BOUND_MS
-    from wl_juicer.witness import JuicerConfig
+    from wl_xreward.supervisor import TICK_GAP_BOUND_MS
+    from wl_xreward.witness import JuicerConfig
     board = JuicerConfig(1, 300.0, 50.0, True, True).min_dose_ms
     assert TICK_GAP_BOUND_MS == SHORTEST_CERTIFIED_DOSE_MS < board == pytest.approx(152.6, abs=.05)
 

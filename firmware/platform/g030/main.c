@@ -1,7 +1,7 @@
 /* firmware/platform/g030/main.c -- the STM32G030 image's start-up and pass (plan 2026-11-07
  * Task 13; Task 14 wires the pins and peripherals, Task 15 the counter log).
  *
- * No policy here. Every decision is the core's (firmware/core/, held to wl_juicer/supervisor.py);
+ * No policy here. Every decision is the core's (firmware/core/, held to wl_xreward/supervisor.py);
  * this file calls wlj_init once, and each millisecond the core's two halves (ruling F-R24): the
  * policy half, wlj_tick_policy, before the write, and the report step, wlj_report_step, after
  * the kick. It moves levels between the pins and the core.
@@ -55,7 +55,7 @@
  *     the tick, CFG_PULSE's edges would lag the millisecond by the read and the tick, whose
  *     length varies (a tick that snapshots a line is longer than one that does not), and that
  *     spread is J_edge, which clock.c's budget 2 holds to about 0.1 ms
- *     with an integer-millisecond recorder (wl_juicer/witness.py). At a fixed phase
+ *     with an integer-millisecond recorder (wl_xreward/witness.py). At a fixed phase
  *     J_edge is one poll of the timer, a few microseconds, while the read and the tick finish
  *     before the phase; a pass that reaches it late is counted (wlj_pass_stats.late_writes).
  *     The two pins stay in one store, so ARM and CFG never change apart: a CFG edge a moment

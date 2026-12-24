@@ -35,7 +35,7 @@ WHAT IT DOES, in order (firmware/README.md, "Flashing"):
      (`reset run`).
 
 The versions: a release is <M>.<m>.<p>+<hash7> from the one fw-v<M>.<m>.<p> tag at HEAD, at the
-release's policy generation (wl_juicer.supervisor.POLICY_GENERATION); a development build is
+release's policy generation (wl_xreward.supervisor.POLICY_GENERATION); a development build is
 0.0.0-dev+<hash7>, with .dirty when the tree has uncommitted changes, at generation 0; a bench
 (debug) image is a development build with .debug appended, also at generation 0, and never a
 release.
@@ -73,7 +73,7 @@ for _p in (str(REPO), str(TOOLS_DIR)):
 
 from counter_log import (PAGE_SIZE, PAGES, RECORD_BYTES, TYPE_HEADER,  # noqa: E402
                          TYPE_REVS, crc16, decode_counter_log)
-from wl_juicer.supervisor import POLICY_GENERATION  # noqa: E402
+from wl_xreward.supervisor import POLICY_GENERATION  # noqa: E402
 
 LDSCRIPT = FIRMWARE / "platform" / "g030" / "juicer.ld"
 DEFAULT_BUILD = FIRMWARE / "build"
@@ -342,7 +342,7 @@ def _run(argv: list[str]) -> subprocess.CompletedProcess:
 def _git_state(run: Callable[[list[str]], subprocess.CompletedProcess]) -> RepoState:
     head = run(["git", "-C", str(REPO), "rev-parse", "--short=7", "HEAD"])
     if head.returncode != 0:
-        raise Refusal("flash.py must run from a git checkout of wl-juicer, which names the "
+        raise Refusal("flash.py must run from a git checkout of wl-xreward, which names the "
                       "build. Clone the repository, then run it there.")
     tracked = run(["git", "-C", str(REPO), "diff", "--quiet", "HEAD", "--"]).returncode != 0
     # The Makefile compiles every .c under firmware/, so an untracked one is a change too.

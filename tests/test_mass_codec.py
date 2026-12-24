@@ -1,7 +1,7 @@
 import math
 
 import pytest
-from wl_juicer.mass import (
+from wl_xreward.mass import (
     Status, FaultCode, decode, encode_valid, encode_fault,
     FULL_SCALE_G, MIN_VALID_G, VOLTS_PER_GRAM, V_ZERO, V_MAX, V_VALID_MIN,
     V_ABSENT_TOL, V_FAULT_TOL, V_OVER_TOL,

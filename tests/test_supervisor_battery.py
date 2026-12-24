@@ -7,7 +7,7 @@ on the tick and none within VBAT_REST_MS: a reading taken while the motor steps 
 dose sag (parent spec section 5.4, 135 mV since Step 9e), and is never averaged in."""
 import pytest
 
-from wl_juicer.supervisor import (
+from wl_xreward.supervisor import (
     ADC_FULL_SCALE,
     VDDA_MAX_MV,
     VBAT_MAX_MV,
@@ -29,7 +29,7 @@ from wl_juicer.supervisor import (
     vbat_mv_from_adc,
     vbat_reading,
 )
-from wl_juicer.witness import ConfigAnnouncement, Dose, Transition, volume_ul
+from wl_xreward.witness import ConfigAnnouncement, Dose, Transition, volume_ul
 
 from tests.supervisor_board import (
     ARMED_MS,

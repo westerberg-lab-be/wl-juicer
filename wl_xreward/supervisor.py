@@ -15,14 +15,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from wl_juicer.status_link import (
+from wl_xreward.status_link import (
     WHY_NAMES,
     StatusReport,
     config_text,
     format_status_line,
     fw_version_fits,
 )
-from wl_juicer.witness import NOMINAL_REVOLUTION_PERIOD_MS, JuicerConfig, Transition
+from wl_xreward.witness import NOMINAL_REVOLUTION_PERIOD_MS, JuicerConfig, Transition
 
 # The STEPPER's full-step count: 1.8 deg/step x 200 = 360 deg of the MOTOR shaft.
 # It is NOT the encoder's counts-per-revolution, which is a separate, PC-programmable

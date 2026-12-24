@@ -1,5 +1,5 @@
 /* firmware/core/wlj_frame.c -- the announcement frame. Mirrors config_frame in
- * wl_juicer/supervisor.py: a HIGH lead (WLJ_CONFIG_LEAD_MS), four fields of LOW pulses on the
+ * wl_xreward/supervisor.py: a HIGH lead (WLJ_CONFIG_LEAD_MS), four fields of LOW pulses on the
  * HIGH baseline (the preamble, the revolutions, flags + 1, generation + 1), a HIGH tail as long
  * as the lead (option A), and a LOW terminator. Levels are NET levels; wlj_cfg_pulse_mcu_level
  * applies the inverter. */

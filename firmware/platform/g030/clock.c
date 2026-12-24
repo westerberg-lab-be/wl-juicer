@@ -29,14 +29,14 @@
  *    T_fault, with 20.9 ms left for the recorder's resolution (27.9 ms over 0-85 C).
  *
  * 2. The config-pulse tolerance (Task 7 review 1, I-3). The decoder accepts a field gap within
- *    CONFIG_PULSE_TOLERANCE_MS = 2.5 ms of 100 ms (wl_juicer/witness.py). A slow HSI16 (-1.85 %)
+ *    CONFIG_PULSE_TOLERANCE_MS = 2.5 ms of 100 ms (wl_xreward/witness.py). A slow HSI16 (-1.85 %)
  *    stretches a 100 ms gap to 100 / (1 - 0.0185) = 101.885 ms; a fast one (+1.55 %) shrinks it
  *    to 98.474 ms. The stretch binds:
  *        100 ms x 1.885 % + J_edge + r_rec <= 2.5 ms,  so  J_edge + r_rec <= 0.615 ms,
  *    where J_edge is the spread, within one frame, of CFG_PULSE's edge latency after the tick's
  *    millisecond begins, and r_rec is the recorder's timestamp error. An integer-millisecond
  *    recorder can read 101.9 ms only as 101 or 102, which leaves J_edge <= 0.1 ms
- *    (wl_juicer/witness.py). main.c holds J_edge far under that: it writes the outputs at a
+ *    (wl_xreward/witness.py). main.c holds J_edge far under that: it writes the outputs at a
  *    fixed phase of each millisecond (WLJ_WRITE_PHASE_US, 750 us), polled on time.c's 2 us
  *    counter, so J_edge is one poll and one count, a few microseconds, on every pass whose read
  *    and tick finish before the phase. A pass that does not is counted

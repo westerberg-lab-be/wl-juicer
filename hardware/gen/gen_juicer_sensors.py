@@ -1248,7 +1248,7 @@ def _place_preset_interface(sch, refs):
     floating PRESET_DATA could be mistaken for a real bit.
 
     VALIDATION AND ANNOUNCEMENT of the shifted-in preset word are Task 9b's own job
-    (`preset_is_legal()`, `config_frame()` in wl_juicer/supervisor.py -- not this sheet):
+    (`preset_is_legal()`, `config_frame()` in wl_xreward/supervisor.py -- not this sheet):
     this stage's only job is to make the three wires real and level-safe.
     """
     down_shift(sch, X_PRESET_DIV, Y_ROW_PRESET, "PRESET_DATA", "PRESET_DATA_MCU")

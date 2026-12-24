@@ -9,7 +9,7 @@ import itertools
 
 import pytest
 
-from wl_juicer.status_link import (
+from wl_xreward.status_link import (
     FW_VERSION_MAX_LEN,
     LONGEST_LINE_LEN,
     REPORT_MAX_LEN,
@@ -21,7 +21,7 @@ from wl_juicer.status_link import (
     format_status_line,
     parse_status_line,
 )
-from wl_juicer.witness import JuicerConfig
+from wl_xreward.witness import JuicerConfig
 
 U32_MAX = 2**32 - 1
 

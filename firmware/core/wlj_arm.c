@@ -1,5 +1,5 @@
 /* firmware/core/wlj_arm.c -- the preset, the reasons ARM is withheld, and the line's `why`.
- * Mirrors wl_juicer/supervisor.py. */
+ * Mirrors wl_xreward/supervisor.py. */
 #include "wlj_core.h"
 
 size_t wlj_sizeof_arm_inputs(void) { return sizeof(wlj_arm_inputs_t); }

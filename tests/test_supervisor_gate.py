@@ -13,7 +13,7 @@ from dataclasses import replace
 
 import pytest
 
-from wl_juicer.supervisor import (
+from wl_xreward.supervisor import (
     CONFIG_LEAD_MS,
     LoopState,
     arm_inputs_from_levels,
@@ -23,7 +23,7 @@ from wl_juicer.supervisor import (
     loop_step,
     should_arm,
 )
-from wl_juicer.witness import (
+from wl_xreward.witness import (
     ConfigAnnouncement,
     Dose,
     Fault,

@@ -1,6 +1,6 @@
 """The decoder's minimum dose width (Task 9e item 1), held against the placed witness stage.
 
-`wl_juicer/witness.py` refuses a completed HIGH shorter than `JuicerConfig.min_dose_ms` =
+`wl_xreward/witness.py` refuses a completed HIGH shorter than `JuicerConfig.min_dose_ms` =
 (200N - 97) step periods. That number is not a tolerance: it is derived from
 `hardware/gen/gen_juicer_sequencer.py` (the derivation is at `DOSE_SHORTFALL_STEPS`). The
 line has risen by a dose's 97th commanded step edge, because `IDX_FRESH` forces it at
@@ -35,7 +35,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from tests import test_witness_logic as W           # noqa: E402
 from tests.test_witness_logic import build_graph    # noqa: E402
-from wl_juicer.witness import JuicerConfig           # noqa: E402
+from wl_xreward.witness import JuicerConfig           # noqa: E402
 
 V_FORCED_RISE = 96          # IDX_FRESH, WD_HI's Q3: the line is HIGH by here regardless
 

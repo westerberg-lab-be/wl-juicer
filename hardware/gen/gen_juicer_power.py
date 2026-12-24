@@ -1,5 +1,5 @@
 """Generator for hardware/juicer/sheets/power.kicad_sch -- Task 5
-(.superpowers/sdd/2026-09-12-wl-juicer/task-5-brief.md): wl-juicer's power sheet, the first
+(.superpowers/sdd/2026-09-12-wl-juicer/task-5-brief.md): wl-xreward's power sheet, the first
 real (component-populated) sheet in this project's hierarchy. Every other sheet (Tasks 6-9)
 consumes the seven contract nets this file produces (CONTRACT_NETS below); Task 10 asserts
 the union across all five sheets is exactly 17.

@@ -1,6 +1,6 @@
 import math
 import pytest
-from wl_juicer.mass_fit import fit_doses, DoseFit
+from wl_xreward.mass_fit import fit_doses, DoseFit
 
 FS = 250.0
 

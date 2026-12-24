@@ -14,9 +14,9 @@ from dataclasses import replace
 
 import pytest
 
-from wl_juicer import status_link, supervisor
-from wl_juicer.status_link import StatusReport, parse_status_line
-from wl_juicer.supervisor import (
+from wl_xreward import status_link, supervisor
+from wl_xreward.status_link import StatusReport, parse_status_line
+from wl_xreward.supervisor import (
     OVERFLOW_CLR_MS,
     REASON_AIR,
     REASON_ANNOUNCING,
@@ -38,7 +38,7 @@ from wl_juicer.supervisor import (
     supervisor_tick,
     withheld_by,
 )
-from wl_juicer.witness import ConfigAnnouncement, Dose, Fault, volume_ul
+from wl_xreward.witness import ConfigAnnouncement, Dose, Fault, volume_ul
 
 from tests.supervisor_board import (
     ARMED_MS,

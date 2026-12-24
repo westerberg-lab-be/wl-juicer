@@ -11,7 +11,7 @@ from dataclasses import replace
 
 import pytest
 
-from wl_juicer.supervisor import (
+from wl_xreward.supervisor import (
     CONFIG_LEAD_MARGIN_MS,
     CONFIG_LEAD_MS,
     CONFIG_TERMINATOR_MS,
@@ -27,7 +27,7 @@ from wl_juicer.supervisor import (
     preset_from_serial,
     supervisor_tick,
 )
-from wl_juicer.witness import ConfigAnnouncement, Transition, volume_ul
+from wl_xreward.witness import ConfigAnnouncement, Transition, volume_ul
 
 from tests.supervisor_board import (
     ARMED_MS,

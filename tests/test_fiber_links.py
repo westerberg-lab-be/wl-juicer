@@ -422,8 +422,8 @@ def test_the_witness_link_adds_about_0_8_w():
 
 def test_the_gap_figures_are_the_decoders():
     """fiber_links derives the gap from the same clock and preset the decoder publishes
-    (wl_juicer/witness.py; tests/test_step_clock.py ties those to the sheet)."""
-    from wl_juicer import witness
+    (wl_xreward/witness.py; tests/test_step_clock.py ties those to the sheet)."""
+    from wl_xreward import witness
     assert 1 / F.STEP_PERIOD == pytest.approx(witness.STEP_CLOCK_HZ, rel=1e-9)
     assert F.INHIBIT_STEPS == (witness.DOSE_GAP_STEPS - 0.5, witness.DOSE_GAP_STEPS + 0.5)
 
@@ -583,9 +583,9 @@ def test_200_ms_writes_off_a_held_stalled_rearm():
 # Rule 4 as rewritten: at a resync, a count above zero is a legitimate loss only if it is no higher
 # than the lowest the count has been since the end of the last dark interval that was not a dose
 # and is at least min_dose long. Otherwise the reader stops until the session is reset.
-from wl_juicer import supervisor  # noqa: E402
-from wl_juicer.supervisor import config_frame  # noqa: E402
-from wl_juicer.witness import (ConfigAnnouncement, Dose, JuicerConfig, Transition,  # noqa: E402
+from wl_xreward import supervisor  # noqa: E402
+from wl_xreward.supervisor import config_frame  # noqa: E402
+from wl_xreward.witness import (ConfigAnnouncement, Dose, JuicerConfig, Transition,  # noqa: E402
                                decode)
 
 CFG = JuicerConfig(revolutions_per_dose=1, revolution_period_ms=300.0, ul_per_dose=50.0,
@@ -926,7 +926,7 @@ def _flat(path):
 
 def test_a_lit_fiber_reads_low_only_with_room_under_v_il():
     """VOL is given only at 8 mA (0.5 V). An LVC541 (V_IL 0.8 V) keeps the 0.15 V guard; an MCP2221A
-    (0.2 VDD) at 3.135 V does not: 0.127 V. At wl-touchtrain's 3.2505 V it has 0.1 mV over it."""
+    (0.2 VDD) at 3.135 V does not: 0.127 V. At wl-xarcade's 3.2505 V it has 0.1 mV over it."""
     assert 0.8 - F.VOL_MAX >= 0.15
     assert 0.2 * 3.135 - F.VOL_MAX == pytest.approx(0.127, abs=5e-4) and 0.127 < 0.15
     assert 0.15 < 0.2 * 3.2505 - F.VOL_MAX < 0.1502
@@ -934,7 +934,7 @@ def test_a_lit_fiber_reads_low_only_with_room_under_v_il():
 
 
 def test_the_gate_pull_down_is_sized_by_leakage():
-    """wl-touchtrain's 7.6 uA into 100k passes the AO3400A's 0.65 V minimum threshold; 47k does not."""
+    """wl-xarcade's 7.6 uA into 100k passes the AO3400A's 0.65 V minimum threshold; 47k does not."""
     assert 7.6e-6 * 100e3 > 0.65 > 0.40 > 7.6e-6 * 47e3
     text = _flat(DRAFT)
     assert "Size the gate pull-down by leakage" in text
@@ -1108,7 +1108,7 @@ def test_the_rigs_uncertain_doses_err_to_safety():
 
 
 def test_the_reader_rules_of_step_9r():
-    _has(_between(DRAFT, "A session reset clears", "wl-touchtrain's bridge does this"),
+    _has(_between(DRAFT, "A session reset clears", "wl-xarcade's bridge does this"),
          "A session reset clears the stop, not the count**")
     _has(_flat(DRAFT), "has no lit pulse of 35 ms or less inside it",
          "with no lit pulse of 35 ms or less inside it",
@@ -1119,7 +1119,7 @@ def test_the_peers_figures_in_the_draft_and_the_note():
     draft, sync = _flat(DRAFT), _flat(SYNC_NOTE)
     assert 7.6e-6 * 47e3 == pytest.approx(0.36, abs=0.005)
     _has(draft, "It fits **47 kΩ** (0.36 V; its R81)", "**3.83 kΩ** for wl-sync's witness (257 µA)",
-         "most 3.83 kΩ with its own leakage", "942 Ω for wl-touchtrain's (260 µA)",
+         "most 3.83 kΩ with its own leakage", "942 Ω for wl-xarcade's (260 µA)",
          "below its trip (4.584–4.717 V on `+5V_FIB`)",
          "below its trip** (4.584–4.717 V on `+5V_FIB`)", "only above 4.717 V")
     _has(sync, "(257 µA in all) the limit is **3.83 kΩ**", "**`RWD_WIT`'s pull-up is 2.2 kΩ 1 % to +3V3**")

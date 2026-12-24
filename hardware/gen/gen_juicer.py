@@ -1,4 +1,4 @@
-"""Generator for hardware/juicer/juicer.kicad_sch -- the root sheet of wl-juicer's own
+"""Generator for hardware/juicer/juicer.kicad_sch -- the root sheet of wl-xreward's own
 schematic hierarchy. Task 4 (.superpowers/sdd/2026-09-12-wl-juicer/task-4-brief.md).
 
 Places the five hierarchical sheet symbols the plan's own file structure names

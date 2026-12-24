@@ -5,7 +5,7 @@ WHY THIS FILE EXISTS. The generators assign reference designators in placement o
 every sheet is seeded past the sheets generated before it, so a part added on an earlier sheet
 renumbers every later one. That bit the BNC loops once (Step 9g moved D2/D3 to D4/D5). The
 parts at the box's external links are the ones other repositories cite by designator --
-wl-sync's and wl-touchtrain's notes, and now docs/fiber-interface-draft.md -- so their
+wl-sync's and wl-xarcade's notes, and now docs/fiber-interface-draft.md -- so their
 designators are a published fact, and a silent renumbering is a silent change to it.
 
 Until Step 9o this file was hardware/gen/bnc_designators.py and mapped the two BNC loops (J4,

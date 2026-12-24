@@ -33,8 +33,8 @@ from tests.queue_sim import MUX
 from tests.test_witness_logic import (ALIGNED_BEFORE, ALIGNED_ON, COUNTS_PER_STEP, NSUB,
                                       STEPS_PER_REV, Bench, _driver, build_graph,
                                       dff_unit)
-from wl_juicer import supervisor as S
-from wl_juicer.witness import JuicerConfig
+from wl_xreward import supervisor as S
+from wl_xreward.witness import JuicerConfig
 
 HOLD = "U208"
 STEP_MS = 1000.0 / 675          # the step clock's period (Step 9n: 675 Hz)
@@ -429,7 +429,7 @@ def test_negative_control_the_hold_alone_does_not_recover(graph, jam_at):
 # ---------------------------------------------------------- a button pressed mid-dose (R-L103)
 
 def config(revs):
-    """The witness reader's figures for a preset (wl_juicer.witness.JuicerConfig)."""
+    """The witness reader's figures for a preset (wl_xreward.witness.JuicerConfig)."""
     return JuicerConfig(revolutions_per_dose=revs, revolution_period_ms=STEPS_PER_REV * STEP_MS,
                         ul_per_dose=50.0 * revs, air_sensor_fitted=False,
                         float_switch_fitted=False)

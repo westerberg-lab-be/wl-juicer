@@ -557,7 +557,7 @@ def test_no_scenario_reads_ready_before_arm(monkeypatch):
     so those are left out. The control is the 100 ms terminator: "ready" shows 40 ms before ARM."""
     from tests import supervisor_board as SB
     from tests.test_supervisor_tick import scenario_board
-    from wl_juicer import supervisor
+    from wl_xreward import supervisor
     clean = [n for n in sorted(SB.SCENARIOS) if not _late_tick(scenario_board(n))]
     assert len(clean) > 20, len(clean)
     armed = 0

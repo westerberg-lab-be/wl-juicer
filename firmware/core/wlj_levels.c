@@ -1,5 +1,5 @@
 /* firmware/core/wlj_levels.c -- raw MCU levels to meaning, the MCU's output levels, the DIP
- * word, and the battery figure. Mirrors wl_juicer/supervisor.py; every polarity is cited
+ * word, and the battery figure. Mirrors wl_xreward/supervisor.py; every polarity is cited
  * there, per function, from the placed sheet. */
 #include "wlj_core.h"
 

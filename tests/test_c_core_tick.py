@@ -67,9 +67,9 @@ from tests.policy_vectors import (
     vector_record,
 )
 from tests.supervisor_board import SCENARIOS, McuReset
-from wl_juicer import supervisor
-from wl_juicer.status_link import parse_status_line
-from wl_juicer.supervisor import (
+from wl_xreward import supervisor
+from wl_xreward.status_link import parse_status_line
+from wl_xreward.supervisor import (
     POLICY_GENERATION,
     REVS_MAX,
     U32_MAX,
@@ -124,7 +124,7 @@ def test_the_policy_fingerprint_matches_the_recorded_generation(fingerprint_doc)
     recorded = json.loads(GENERATIONS.read_text())
     doc = json.dumps(fingerprint_doc, sort_keys=True, separators=(",", ":"))
     assert recorded[str(POLICY_GENERATION)] == hashlib.sha256(doc.encode("ascii")).hexdigest(), (
-        "arming policy changed: bump POLICY_GENERATION in wl_juicer/supervisor.py and "
+        "arming policy changed: bump POLICY_GENERATION in wl_xreward/supervisor.py and "
         "WLJ_POLICY_GENERATION_RELEASE in firmware/core/wlj_core.h, and record the new "
         "fingerprint")
 

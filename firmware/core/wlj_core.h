@@ -1,7 +1,7 @@
 /* firmware/core/wlj_core.h -- the supervisor's policy core, pure functions (plan 2026-11-07
  * Task 11).
  *
- * wl_juicer/supervisor.py and wl_juicer/status_link.py are the specification and the test
+ * wl_xreward/supervisor.py and wl_xreward/status_link.py are the specification and the test
  * oracle. Every function here mirrors one of theirs, under the same name prefixed wlj_, and
  * tests/test_c_core_pure.py holds each to it on every vector of tests/policy_vectors.py. Change
  * the Python first; then this, until those tests pass again.

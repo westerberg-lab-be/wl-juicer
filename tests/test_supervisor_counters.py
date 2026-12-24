@@ -15,8 +15,8 @@ from dataclasses import replace
 
 import pytest
 
-import wl_juicer.supervisor as supervisor
-from wl_juicer.supervisor import (
+import wl_xreward.supervisor as supervisor
+from wl_xreward.supervisor import (
     CONFIG_LEAD_MS,
     OVERFLOW_CLR_MS,
     REVS_PERSIST_EVERY,
@@ -32,7 +32,7 @@ from wl_juicer.supervisor import (
     supervisor_tick,
     tube_reset_pressed_from_level,
 )
-from wl_juicer.witness import ConfigAnnouncement, Dose, volume_ul
+from wl_xreward.witness import ConfigAnnouncement, Dose, volume_ul
 
 # bypass_board is the first build's board: the bypass link fitted, with air on ABD_OUT, which
 # the link makes the box ignore. Its announcement says no air sensor, so it arms at
@@ -385,7 +385,7 @@ def test_uneven_ticks_lose_no_steps_across_the_wrap():                  # Review
 def test_the_count_is_exact_at_the_boards_own_step_rate():
     """675 steps a second (Step 9n), read on ticks 1 to 103 ms apart, past two wraps. The rest of
     the suite steps the model at 1 kHz (tests/supervisor_board.py STEP_MS)."""
-    from wl_juicer.witness import STEP_CLOCK_HZ
+    from wl_xreward.witness import STEP_CLOCK_HZ
     rng = random.Random(20261213)
     mon = RevolutionMonitor.at_power_up()
     now = 0

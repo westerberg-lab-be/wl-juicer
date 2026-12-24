@@ -1,7 +1,7 @@
 import pytest
 from itertools import product
 
-from wl_juicer.witness import (
+from wl_xreward.witness import (
     BOARD_REVOLUTION_PERIOD_MS, CONFIG_OLD_TAIL_MIN_MS, CONFIG_PULSE_TOLERANCE_MS,
     DOSE_SHORTFALL_STEPS,
     STEPS_PER_REVOLUTION, AnnouncementUnreadable, BridgedHigh, ConfigAnnouncement, Dose, Fault, HighBeforeBaseline, JuicerConfig,
@@ -108,7 +108,7 @@ def test_config_pulse_ceiling_stays_clear_of_the_inter_dose_gap():
     Config pulses are 20 ms; the hardware's minimum LOW between dose pulses is 50 ms
     (Global Constraints). CONFIG_PULSE_MAX_MS must sit strictly between them.
     """
-    from wl_juicer.witness import CONFIG_PULSE_MAX_MS
+    from wl_xreward.witness import CONFIG_PULSE_MAX_MS
     assert 20.0 < CONFIG_PULSE_MAX_MS < 50.0
 
 

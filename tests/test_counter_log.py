@@ -27,7 +27,7 @@ from tests.ccore import FIRMWARE, load_core
 from tests.supervisor_board import BYPASS_FRAME_MS, bypass_board
 from tests.test_firmware_platform import compile_platform, run
 from tests.test_supervisor_counters import frames, playing_at
-from wl_juicer.supervisor import REVS_PERSIST_EVERY
+from wl_xreward.supervisor import REVS_PERSIST_EVERY
 
 sys.path.insert(0, str(FIRMWARE / "tools"))
 import counter_log as py  # noqa: E402  (firmware/tools/counter_log.py)

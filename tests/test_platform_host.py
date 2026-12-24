@@ -21,7 +21,7 @@ import pytest
 from tests import test_supervisor_abandon as abandon
 from tests import toolchains
 from tests.ccore import FIRMWARE
-from wl_juicer.supervisor import TICK_GAP_BOUND_MS
+from wl_xreward.supervisor import TICK_GAP_BOUND_MS
 
 HOST_CC = shutil.which("cc")
 needs_cc = toolchains.needs(HOST_CC is None, "a host C compiler (cc) is wl.yaml's "

@@ -1,6 +1,6 @@
 # firmware
 
-The supervisor firmware for wl-juicer's STM32G030C8Tx (the placed part,
+The supervisor firmware for wl-xreward's STM32G030C8Tx (the placed part,
 `hardware/gen/gen_juicer_sensors.py` `_place_mcu()`): C, on direct registers and the vendored
 CMSIS headers, with no HAL and no RTOS. The supervisor's whole authority over a dose is
 **withholding ARM**. It cannot make, time or certify a dose: the hardware sequencer makes every
@@ -14,7 +14,7 @@ spec) under `docs/superpowers/specs/2026-09-12-wl-juicer-design.md` (the parent 
 ## The boundary
 
 **No policy in the platform layer. Every decision lives in the C core mirrored from
-`wl_juicer/supervisor.py` (`firmware/core/`), which is host-tested against the Python on every
+`wl_xreward/supervisor.py` (`firmware/core/`), which is host-tested against the Python on every
 vector. If you find yourself writing an `if` in `firmware/platform/` that decides whether a
 reward may happen, it belongs in the core, and in `supervisor.py` first. It belongs there because
 the hardware sequencer, not this MCU, is what makes a dose. The platform cannot make one and must
@@ -186,7 +186,7 @@ Every failure prints one plain line starting `flash.py:` and exits with status 2
 | The image's own tests (tests/test_firmware_build.py) did not all pass on the image just built | Read pytest's last lines, printed above the error. A skip, or a failure that names `WLJ_REQUIRE_TOOLCHAINS`, means a tool is missing: install it. Any other failure is the image breaking one of its proofs: fix the code. Nothing was flashed. |
 | The policy-fingerprint tests did not pass | A release only. If only the C core's replay failed, the C core disagrees with the policy: fix it. Otherwise the arming policy changed without a new generation: follow "Bumping the policy generation" below, tag again and flash. Nothing was flashed. |
 | The tests that must pass before a flash could not run | `pytest` or `pytest-xdist` is missing: `python3 -m pip install -e '.[dev]'` in the repository. Nothing was flashed. |
-| flash.py must run from a git checkout of wl-juicer | Run it in a clone of the repository: the commit names the build. |
+| flash.py must run from a git checkout of wl-xreward | Run it in a clone of the repository: the commit names the build. |
 | A bench (debug) image is never a release | Use `--debug` alone; it implies `--dev`. |
 | --iwdg-control … needs a bench image | Add `--debug`, or drop `--iwdg-control`. |
 | OpenOCD could not reach the MCU or read the counter log | Check the wiring, and that the box is switched on and on its battery. Nothing was written. If the box is in a reset loop, see the recovery below. |
@@ -244,7 +244,7 @@ log format is unchanged for now; the bring-up review decides whether to change i
 
 ## The status line, briefly
 
-`wl_juicer/status_link.py` is the reference, and Task 17's wl-xcon interface note is written from
+`wl_xreward/status_link.py` is the reference, and Task 17's wl-xcon interface note is written from
 it. One line on PA2 (USART2), 115 200 8N1, through the isolated link: on a change, at most every
 50 ms and only once the last line has finished, and a heartbeat about every 1000 ms (on the box
 at most about 1096 ms apart: the note's §4 has the figures). The format is
@@ -296,11 +296,11 @@ The policy generation (1–7; 0 is a development build) is announced in every co
 frame, so that a record says which arming policy armed it. Bump it whenever the arming policy
 changes:
 
-1. Change the policy in `wl_juicer/supervisor.py`, then mirror it in `firmware/core/`.
+1. Change the policy in `wl_xreward/supervisor.py`, then mirror it in `firmware/core/`.
    `tests/test_c_core_tick.py`'s `test_the_policy_fingerprint_matches_the_recorded_generation`
    fails, because what the tick does with the frozen inputs
    (`tests/policy_fingerprint_inputs.jsonl.gz`) has changed.
-2. Raise `POLICY_GENERATION` in `wl_juicer/supervisor.py` and `WLJ_POLICY_GENERATION_RELEASE` in
+2. Raise `POLICY_GENERATION` in `wl_xreward/supervisor.py` and `WLJ_POLICY_GENERATION_RELEASE` in
    `firmware/core/wlj_core.h` to the same number
    (`test_release_generation_is_the_same_in_c_and_python`).
 3. Record the new fingerprint, `tests.policy_vectors.policy_fingerprint()`, under the new number

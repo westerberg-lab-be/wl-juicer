@@ -2,7 +2,7 @@
 """The step clock, the inter-dose gap and the numbers a reader of the witness line uses, from one
 source (Step 9n).
 
-`wl_juicer/witness.py` holds them. This file derives each one again from the committed sheets
+`wl_xreward/witness.py` holds them. This file derives each one again from the committed sheets
 (the crystal's value, the divider output that drives STEP_CLK, the gap counter's preset pins) and
 reads them back out of the documents that publish them, so the board, the decoder and the
 documents cannot drift apart. It also checks that the crystal can start."""
@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 
 from tests.test_netlist import SHEETS, _symbol_blocks, build_graph
-from wl_juicer import supervisor, witness
-from wl_juicer.witness import JuicerConfig
+from wl_xreward import supervisor, witness
+from wl_xreward.witness import JuicerConfig
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "docs/superpowers/specs/2026-09-12-wl-juicer-design.md"

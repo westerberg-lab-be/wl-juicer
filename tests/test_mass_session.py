@@ -2,7 +2,7 @@
 
 Every record here is built as VOLTS, because the seam under test starts at the
 wire. Every record carries noise: `fit_doses`' re-tare guard degenerates at
-exactly zero plateau scatter (see wl_juicer.mass_session), and the module refuses
+exactly zero plateau scatter (see wl_xreward.mass_session), and the module refuses
 such a plateau by design, so a noiseless record would test that refusal instead.
 
 Tolerances on recovered doses are MEASURED, not chosen: each scenario below is a
@@ -18,11 +18,11 @@ import random
 
 import pytest
 
-from wl_juicer.mass import (
+from wl_xreward.mass import (
     MIN_VALID_G, V_ZERO, VOLTS_PER_GRAM, FaultCode, Status, decode, encode_fault,
 )
-from wl_juicer.mass_fit import fit_doses
-from wl_juicer.mass_session import segment_session
+from wl_xreward.mass_fit import fit_doses
+from wl_xreward.mass_session import segment_session
 
 FS = 250.0
 STEP = 0.050

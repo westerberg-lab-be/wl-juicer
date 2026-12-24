@@ -332,7 +332,7 @@ def _resistor_value_ohms(ref):
 
 
 def test_a_broken_gate_tap_reads_closed(graph):
-    """Task 9 review 1, M-1 (ruling F-R19). wl_juicer/supervisor.py gate_open_from_level()
+    """Task 9 review 1, M-1 (ruling F-R19). wl_xreward/supervisor.py gate_open_from_level()
     claims an open trace into the buffer reads closed. That rests on one resistor from ARM_GATE_X
     to GND (gen_juicer_sequencer.py _place_taps()): the LVC input leaks at most 5 uA (TI
     SCES366L Sec.6.5, II), so the floating input sits at most 5 uA x R, and R <= 100k keeps

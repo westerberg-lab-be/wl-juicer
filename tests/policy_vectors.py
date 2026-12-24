@@ -2,7 +2,7 @@
 """Input vectors for holding the C core to the Python policy (plan 2026-11-07 Tasks 11, 12).
 
 Each generator yields inputs only; the expected outputs are always computed from
-wl_juicer.supervisor and wl_juicer.status_link at test time, never stored, so the Python stays
+wl_xreward.supervisor and wl_xreward.status_link at test time, never stored, so the Python stays
 the one specification. Where an input space is small enough the vectors are the whole of it
 (every uint16 DIP word, every uint8 level, every generation byte); where it is not, they are its
 boundaries, every value along each axis that matters, and a seeded random sample.
@@ -34,9 +34,9 @@ import random
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-from wl_juicer import status_link, supervisor
-from wl_juicer.status_link import StatusReport, U32_MAX
-from wl_juicer.supervisor import (
+from wl_xreward import status_link, supervisor
+from wl_xreward.status_link import StatusReport, U32_MAX
+from wl_xreward.supervisor import (
     ADC_FULL_SCALE,
     MAX_REVOLUTIONS,
     MIN_REVOLUTIONS,
@@ -61,7 +61,7 @@ from wl_juicer.supervisor import (
     vbat_reading,
     withheld_by,
 )
-from wl_juicer.witness import JuicerConfig
+from wl_xreward.witness import JuicerConfig
 
 U16_MAX = 0xFFFF
 

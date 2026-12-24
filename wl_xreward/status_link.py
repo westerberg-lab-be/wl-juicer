@@ -90,7 +90,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from wl_juicer.witness import JuicerConfig
+from wl_xreward.witness import JuicerConfig
 
 STATUS_PREFIX = "JUICER"
 # The longest line the box can send is LONGEST_LINE_LEN; REPORT_MAX_LEN is the cap a reader and

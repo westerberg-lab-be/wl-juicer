@@ -6,7 +6,7 @@ import pathlib
 
 import pytest
 
-from wl_juicer import witness
+from wl_xreward import witness
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 

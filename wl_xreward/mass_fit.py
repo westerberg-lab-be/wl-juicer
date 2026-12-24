@@ -97,7 +97,7 @@ def fit_doses(
     cancels out of a difference of two identically-shaped windows.
 
     PRECONDITION: `t_s`/`mass_g` must be ONE validity-clean, single-tare interval.
-    The caller decodes the channel first (`wl_juicer.mass.decode`), drops every
+    The caller decodes the channel first (`wl_xreward.mass.decode`), drops every
     non-VALID sample and splits the record at each re-tare; `fit_doses` works in
     grams, never sees volts, and so cannot see SS3.3's refill marker itself.
 

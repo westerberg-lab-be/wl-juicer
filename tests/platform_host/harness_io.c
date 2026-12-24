@@ -6,7 +6,7 @@
  *   harness_io write <arm_sw_mcu> <cfg_pulse_mcu> <overflow_clr_mcu> <motor_cut_mcu>
  *   harness_io init
  *
- * The 74HC165 pair is wl_juicer's DipBoard (tests/test_supervisor.py): PRESET_LOAD_MCU (PA12)
+ * The 74HC165 pair is wl_xreward's DipBoard (tests/test_supervisor.py): PRESET_LOAD_MCU (PA12)
  * through ONE inverter to ~PL, so MCU 1 loads the DIP word in parallel (near stage bits 0-7,
  * far stage 8-15); PRESET_CLK_MCU (PA11) non-inverting, a rising edge with ~PL HIGH shifting
  * the far stage's QH into the near stage; PRESET_DATA_MCU (PA6) is the near stage's QH (its

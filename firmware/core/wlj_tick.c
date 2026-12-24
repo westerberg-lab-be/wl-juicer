@@ -1,5 +1,5 @@
 /* firmware/core/wlj_tick.c -- the supervisor's 1 ms tick (plan 2026-11-07 Task 12). Mirrors
- * SupervisorState.at_power_up and supervisor_tick in wl_juicer/supervisor.py, function for
+ * SupervisorState.at_power_up and supervisor_tick in wl_xreward/supervisor.py, function for
  * function and in the same order; the Python is the specification, and its docstrings give the
  * rulings each step carries (F-R10 re-anchoring, F-R11a/c the abandon and the tail, F-R12a the
  * long gap, F-R14/F-R15 the first frame after a reset).
