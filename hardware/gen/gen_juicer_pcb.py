@@ -13,7 +13,7 @@ WHERE THE PARTS AND NETS COME FROM. The committed schematic's own export,
 hardware/juicer/juicer.net (`kicad-cli sch export netlist`), read with the parser Task 10 wrote
 (check_juicer_netlist.py): every on-board part, its footprint, its sheet path and every pad's
 net. Nothing is retyped. The netlist cannot see the off-board parts (BT1, BT2, FL1-FL4;
-docs/learnings.md), nor the panel switches SW1, SW8 and SW9: their connectors are placed (J1, J3,
+docs/learnings.md), nor the panel switches SW1, SW8, SW9 and SW10: their connectors are placed (J1, J3,
 J13, J14), and where the parts themselves go is
 drawn on User.Drawings and recorded in floorplan.md.
 

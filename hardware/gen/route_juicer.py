@@ -253,7 +253,14 @@ def trim(pcb: Path) -> int:
     """KiCad's dangling tracks and vias off `pcb`, until none is left (nothing is locked by now). It calls a via
     dangling that has copper on one layer only, even where two tracks meet in it: there a track to its middle from
     each takes its place. What opens a net is put back, and that net's others are then tried one by one, TRIES times at
-    most: a net still loose after that is named, to be laid afresh (--resume BOARD NET)."""
+    most: a net still loose after that is named, to be laid afresh (--resume BOARD NET). The drawn copper
+    (juicer_routing.py) is never taken or shortened: a drawn piece that hangs loose is named, for its net has gone round it."""
+    drawn_t, drawn_v = {G._track_key(q) for q in R.drawn_tracks()}, {G._via_key(q)[:4] for q in R.drawn_vias()}
+
+    def drawn(text):
+        return {u for u, n, lay, w, a, b in items(text)
+                if (G._track_key([n, lay, w, *a, *b]) in drawn_t if lay else G._via_key([n, *a, w]) in drawn_v)}
+
     def net_of(i):
         return re.search(r"\[([^\]]+)\]", ends[i])[1]
     tries = Counter()
@@ -262,6 +269,8 @@ def trim(pcb: Path) -> int:
         old = pcb.read_text()
         ends = {i["uuid"]: i["description"] for v in drc(pcb, "warning")["violations"]
                 if v["type"] in ("track_dangling", "via_dangling") for i in v["items"]}
+        held = drawn(old) & set(ends)
+        ends = {i: what for i, what in ends.items() if i not in held}
         old, cut = shorten(old, set(ends))
         ids, one = set(), set()
         for net in {net_of(i) for i in set(ends) - keep}:
@@ -290,6 +299,8 @@ def trim(pcb: Path) -> int:
                 pcb.write_text(without(old, ids))
                 keep |= alone
         n += len(ids) + len(cut)
+    if held:
+        print(f"  trim: drawn, and loose: {sorted(what for u, what, *_ in items(pcb.read_text()) if u in held)}", flush=True)
     if late := sorted(net for net, k in tries.items() if k > TRIES):
         print(f"  trim: still loose, lay afresh: {late}", flush=True)
     return n

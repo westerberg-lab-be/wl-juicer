@@ -258,13 +258,17 @@ status:
     Priced BOM EUR 641.50 plus the extra SN74HC74DR.
     Step 9q (2026-12-23): the box fit is closed from Gainta's drawing alone (the plate's post holes are 4.8 mm,
     the board's slots float +-0.9 mm), and the board is routed, by KiCadRoutingTools around drawn power copper
-    (hardware/juicer/routing.json; floorplan.md Sec.7). No part moved. Nothing ordered, nothing built.
+    (hardware/juicer/routing.json; floorplan.md Sec.7). No part moved. This board
+    is routed and its DRC with parity is clean; it is kept as the fallback, since the owner has chosen a faster design with a
+    different pump (2026-12-24). It is not ordered, not independently reviewed, and not for use with an animal.
     Step 9t (2026-12-23), on the owner's answer of that day: a stop throws the waiting rewards
     away, and any stop ends the dose in flight, with no part added; the frame's lit terminator is
     50 ms, was 100 (policy generation 2). Fix round 2 adds one gate (U209, 371 parts in all) so
     that a request which meets a dose start is counted once (ruling R-L111); fix round 3 adds two resistors
-    that bring each request to the MCU, for a firmware dose limit that is not built yet (373 parts, priced BOM
-    EUR 642.18, not accepted by the owner yet). Step 9r's agreement and re-confirmation above are for a queue
+    that bring each request to the MCU, for a firmware dose limit (Step 9u, not merged here); fix round 5 adds the
+    motor cut-off the owner approved on 2026-12-24 (Q203, R223: PB5 shorts VREF), with no firmware for it yet (375 parts).
+    Step 9v adds an off-board PURGE button that stays in (SW10; the owner, 2026-12-24); the PRIME and PURGE
+    limit is 120 s (priced BOM EUR 658.50). Step 9r's agreement and re-confirmation above are for a queue
     held at a stop, so the peers and the owner are asked again.
   next: >-
     Step 9p is merged. The IWDG runs at RL 66 (ruling R-L104, the owner's decision of
@@ -277,8 +281,9 @@ status:
     waited for (ruling R-L107): the board's slots float +-0.9 mm, the plate's post holes are 4.8,
     and the cut-outs are marked from the assembled stack (floorplan.md Sec.1.1, Sec.2.5). The peers review
     docs/fiber-interface-draft.md.
-    The plate and bracket are quoted. The owner reviews the routed board; an edit in KiCad is taken in with
-    --freeze-routing (floorplan.md, 'Hand edits'). Then the PCBWay quote and order,
+    The faster design comes first (2026-12-24): the routed board is the fallback and is not ordered for now. If it is ever
+    wanted: its independent review, the plate and bracket (quoted), the owner's review of the routed board (an edit in KiCad
+    is taken in with --freeze-routing; floorplan.md, 'Hand edits'), then the PCBWay quote and order,
     with any substitute or unworkable lead time PCBWay proposes, R10's among them, going back
     to the owner;
     the owner may still take R15/R16's function out for the lower plate-short peak by fitting

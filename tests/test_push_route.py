@@ -1,10 +1,12 @@
-"""hardware/gen/push_route.py on a small made-up board: a net that is walled in gets through by cutting a neighbour,
+"""hardware/gen/push_route.py on a small made-up board, and route_juicer.py's trim(): a net that is walled in gets through by cutting a neighbour,
 which is joined again; and nothing that is held is ever cut."""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hardware" / "gen"))
+import juicer_routing as R  # noqa: E402
 import push_route as P  # noqa: E402
+import route_juicer as J  # noqa: E402
 
 BOX = (0.0, 0.0, 20.0, 12.0)
 EDGE = [(0.0, 0.0), (20.0, 0.0), (20.0, 12.0), (0.0, 12.0)]
@@ -65,3 +67,35 @@ def test_a_small_via_grows_where_it_clears_everything_and_stays_where_it_cannot(
     assert [s.a for s in stubs] == [(5, 5)] and stubs[0].b == new.a
     walls = [beside, item("B", (5.48, 0), (5.48, 10))]
     assert P.enlarge([v, lead, *walls], [v], ((0.6, 0.3), (0.55, 0.25)), []) == []
+
+
+def test_trim_never_takes_or_shortens_a_drawn_track(tmp_path, monkeypatch):
+    """With KiCad calling every track and via loose and no net opening when one goes, trim() takes the router's and leaves
+    the drawn ones whole, whichever way round they run and also where a joint stands along one (Step 9q: HOLD's lane went so)."""
+    net, lay, w, x0, y0, x1, y1 = next(q for q in R.drawn_tracks() if q[0] == "HOLD")
+    via = R.drawn_vias()[0]
+    mid = ((x0 + x1) / 2, (y0 + y1) / 2)
+
+    def seg(uid, a, b):
+        return (f'\t(segment\n\t\t(start {a[0]} {a[1]})\n\t\t(end {b[0]} {b[1]})\n\t\t(width {w})\n\t\t(layer "{lay}")\n'
+                f'\t\t(net "{net}")\n\t\t(uuid "{uid}")\n\t)\n')
+
+    def hole(uid, x, y):
+        return (f'\t(via\n\t\t(at {x} {y})\n\t\t(size {via[3]})\n\t\t(drill {via[4]})\n\t\t(layers "F.Cu" "B.Cu")\n'
+                f'\t\t(net "{via[0]}")\n\t\t(uuid "{uid}")\n\t)\n')
+    # The drawn track end for end; the router's pieces on its middle and at one of its ends.
+    text = "(kicad_pcb\n" + seg("drawn", (x1, y1), (x0, y0)) + seg("spur", mid, (mid[0], mid[1] + 3)) + seg(
+        "tail", (x0, y0), (x0 - 3, y0)) + hole("drawn-via", *via[1:3]) + hole("loose-via", via[1] + 40, via[2]) + ")\n"
+    pcb = tmp_path / "b.kicad_pcb"
+    pcb.write_text(text)
+
+    def drc(p, _severity="error"):
+        return {"violations": [{"type": "track_dangling", "items": [
+            {"uuid": u, "description": f"{'Via' if n is None else 'Track'} [{k}]"}]} for u, k, n, *_ in J.items(p.read_text())]}
+    monkeypatch.setattr(J, "drc", drc)
+    monkeypatch.setattr(J, "still_open", lambda _p: {})
+    monkeypatch.setattr(J, "conflicts", lambda _p: set())
+    J.trim(pcb)
+    left = {u: q for u, *q in J.items(pcb.read_text())}
+    assert set(left) == {"drawn", "drawn-via"}
+    assert left["drawn"][3:] == [(x1, y1), (x0, y0)]

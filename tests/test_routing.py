@@ -705,10 +705,23 @@ def check_board_name(b: Board) -> list[str]:
     return out
 
 
+def check_drawn(b: Board) -> list[str]:
+    """Every track and via drawn in juicer_routing.py is on the board, whole: the router's clean-up took HOLD's lane
+    through the moat's opening off once, and DRC was clean without it (Step 9q)."""
+    def track(net, lay, w, a, c):
+        return net, lay, round(w, 3), frozenset((round(x, 3), round(y, 3)) for x, y in (a, c))
+    have = {track(s[4], s[3], s[2], s[0], s[1]) for s in b.segments}
+    vias = {(net, round(x, 3), round(y, 3), round(d, 3)) for (x, y), d, net in b.vias}
+    out = [f"{net}: no drawn track ({x0:g}, {y0:g}) to ({x1:g}, {y1:g}) on {lay}" for net, lay, w, x0, y0, x1, y1 in R.drawn_tracks()
+           if track(net, lay, w, (x0, y0), (x1, y1)) not in have]
+    return out + [f"{net}: no drawn via at ({x:g}, {y:g})" for net, x, y, d, _hole in R.drawn_vias()
+                  if (net, round(x, 3), round(y, 3), round(d, 3)) not in vias]
+
+
 CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_request_nodes, check_request_tap, check_motor_cut, check_planes_are_whole, check_moat,
           check_led_loops, check_receiver_apart, check_widths, check_joints, check_thermal_vias,
           check_power_pours, check_power_pours_in_one_piece, check_board_name, check_rail_stretches, check_supplies,
-          check_pour_widths, check_ground_returns]
+          check_pour_widths, check_ground_returns, check_drawn]
 
 
 @pytest.mark.parametrize("check", CHECKS, ids=lambda c: c.__name__)
@@ -761,7 +774,17 @@ def _wider(text, net, w) -> str:
     return new
 
 
+def without_drawn(text, tag, ends) -> str:
+    """The board less the one track or via that starts with `ends`."""
+    new, n = re.subn(rf"\t\({tag}\n\t\t{re.escape(ends)}\n(?:\t\t[^\n]*\n)*?\t\)\n", "", text)
+    assert n == 1, (ends, n)
+    return new
+
+
 BREAKS = [
+    ("HOLD's lane gone", check_drawn, lambda t: without_drawn(t, "segment", "(start 82.95 7.26)\n\t\t(end 86.85 11.16)")),
+    ("HOLD's lane cut short", check_drawn, lambda t: t.replace("(start 82.95 7.26)\n\t\t(end 86.85 11.16)", "(start 82.95 7.26)\n\t\t(end 86.8 11.11)")),
+    ("+5V's drawn via gone", check_drawn, lambda t: without_drawn(t, "via", "(at 83.3 29.6)")),
     ("a load taken off U4's sense trace", check_kelvin, lambda t: with_track(t, (108.32, 20.0), _load_on(t, "VCELL"), "VCELL")),
     ("a via on U5's VIN trace", check_kelvin, lambda t: with_via(t, 139.68, 19.9, "PACK_B")),
     ("CHASSIS leaves by a via", check_chassis, lambda t: with_via(t, 170.0, 129.0, "CHASSIS")),

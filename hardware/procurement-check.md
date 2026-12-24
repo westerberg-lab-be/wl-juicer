@@ -35,7 +35,7 @@ and nothing was uploaded.
 | PCBWay SMT | 74 | 304 | PCBWay turnkey, by MPN |
 | PCBWay THT | 20 | 37 | PCBWay turnkey, by MPN |
 | Hand-fit at build, on the board (Q12, Q19, HS1, HS2) | 2 | 4 | the lab, with the insulator stack (BL-26) |
-| Off-board (BT1, BT2, FL1–FL4; the panel switches SW1, SW8, SW9) | 4 | 9 | bought separately, fitted at build |
+| Off-board (BT1, BT2, FL1–FL4; the panel switches SW1, SW8, SW9; since Step 9v also SW10, §14) | 4 | 9 | bought separately, fitted at build |
 | Hand-fit at build, no symbol | 6 | 11 | fuse inserts, the bypass shunt, Sil-Pads, shoulder washers, screws, nuts |
 | Harness | 11 | 28 | cable-side connectors and cables |
 | Mechanical | 6 | 9 | motor, ferrites, gasket, plates, vent filter, barb unions |
@@ -611,7 +611,7 @@ Readings: `part-selection.md` §19.
 | U204 | Broadcom **HFBR-2412TZ** | DigiKey 516-2055-ND | Active, 2120, 18 wk, **€28.67** at 1 | Farnell 1247650, €24.52 at 1, €21.14 at 5 |
 | ~~ST nuts and washers~~ | ~~Broadcom HFBR-4411Z (100 of each)~~ (only for a wall > 2.81 mm; the drawing's thickest is 2.80) | DigiKey 516-2202-ND | Active, 105, 18 wk, €126.62 | Farnell 2401094, 6 in stock, €104.66 |
 | ST nuts × 3 (ruling R-L96) | C&K **472706201**, 3/8-32 UNEF-2B, 2.29 mm | DigiKey CKN1828-ND | 2195 in stock, **€0.75** (2026-12-16) | Farnell 3263157, €0.718, none in stock |
-| Q201, Q202 | AOS **AO3400A** | DigiKey 785-1000-1-ND | Active, 38 042, 16 wk, €0.48 | not asked |
+| Q201, Q202; Q203 since Step 9t (§14) | AOS **AO3400A** | DigiKey 785-1000-1-ND | Active, 38 042, 16 wk, €0.48 | not asked |
 | R213, R215 | YAGEO **RC2512FK-0743RL** | DigiKey 13-RC2512FK-0743RLCT-ND | Active, 4000, 24 wk, €0.32 | not asked |
 | R19 | Panasonic **ERJ-3EKF2201V** | DigiKey P2.20KHCT-ND | Active, 433 956, €0.09 | many |
 | R3 | Panasonic **ERA-3AEB1242V** | DigiKey P12.4KDBCT-ND | Active, 34 610, **55 wk**, €0.09 | not asked |
@@ -720,7 +720,7 @@ Read-only on 2026-12-19: DigiKey BE (API, EUR). € excluding VAT, at quantity 1
 
 ---
 
-## 14. Step 9t fix rounds 2 and 3: a request and a dose start kept apart, and the request tap (2026-12-24)
+## 14. Step 9t fix rounds 2, 3 and 5: a request and a dose start kept apart, the request tap, and the motor cut-off (2026-12-24)
 
 | Part | Qty | MPN | Price |
 |---|---|---|---|
@@ -729,8 +729,12 @@ Read-only on 2026-12-19: DigiKey BE (API, EUR). € excluding VAT, at quantity 1
 | `C216`, `C218`, 1 nF C0G | 2 | Murata GCM1885C1H102JA16D, the board's line | about €0.34 |
 | `R219` 47 kΩ; `R220` 10 kΩ; `R42` from 22 to 100 kΩ | 2 more | Panasonic ERJ-3EKF4702V, 1002V, 1003V, the board's lines | €0.09 + €0.026 + €0.036, less one 22 kΩ at €0.09: €0.062 |
 | `R221` 1 kΩ; `R222` 100 kΩ (fix round 3, the request tap) | 2 | Panasonic ERJ-3EKF1001V, 1003V, the board's lines | €0.035 + €0.036 |
+| `Q203` (fix round 5, the motor cut-off) | 1 | AOS **AO3400A**, DigiKey 785-1000-1-ND, `Q201`'s line (§11) | €0.48 |
+| `SW10` (Step 9v, the `PURGE` button that stays in; off-board) | 1 | APEM **IPR1SAD2**, DigiKey 679-1099-ND, 2,053 in stock on 2026-12-24, 14-week lead | €15.81 |
+| `R223` 100 kΩ (the same) | 1 | Panasonic ERJ-3EKF1003V, the board's line | €0.036 |
 
-- **+€0.68, to €642.18 priced**, plus the extra SN74HC74DR: computed from §2's unit prices by `tests/test_bom.py`. Only `U209`'s price was read today; the others are the
-  prices of §4 at that day's quantities. The owner has not accepted it yet.
-- **Counts:** 49 packages of logic (was 48), 373 parts on the board (was 365), 97 assembled lines with 369 parts.
+- **+€1.19, to €642.69 priced** (+€0.68 for fix rounds 2 and 3, +€0.52 for the cut-off), plus the extra SN74HC74DR: computed from §2's unit prices by `tests/test_bom.py`. Only `U209`'s price was read today; the others are the
+  prices of §4 at that day's quantities. The owner approved the cut-off on 2026-12-24, on a question that gave this total.
+- **Step 9v: +€15.81, to €658.50 priced,** computed the same way. Not PCBWay's: the lab buys and fits it, so the assembly upload does not change. One more off-board line: 5, with 10 parts.
+- **Counts:** 49 packages of logic (was 48), 375 parts on the board (was 365), 97 assembled lines with 371 parts.
 - **NO SUBSTITUTION** is added to `SN74HCT14DR` (its hysteresis sets the shortest start pulse) and `SN74LVC1G08DBVR`.

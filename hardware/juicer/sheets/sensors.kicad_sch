@@ -8345,6 +8345,65 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
+	(symbol
+		(lib_id "Switch:SW_Push")
+		(at 381.0 878.84 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board no)
+		(dnp no)
+		(uuid "d43db385-964e-4e8d-8254-da9529bf2090")
+		(property "Reference" "SW10"
+			(at 383.032 878.84 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "PURGE panel switch (stays in, reverse)"
+			(at 383.032 881.38 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" ""
+			(at 381.0 878.84 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 381.0 878.84 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Description" "On the panel, across SW9 at SW9's own terminals: press once to run, again to stop"
+			(at 381.0 878.84 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "1d3bc2d0-e6d3-43c6-b5fc-16992a2af5e5"))
+		(pin "2" (uuid "7fe38b13-5e78-4f50-9f47-9deef82c54b4"))
+		(instances
+			(project "juicer"
+				(path "/e4a69cdf-320f-4cd2-9095-e7fbe42a117c/359ed1d7-78f3-4566-8821-fc13c6e55412"
+					(reference "SW10") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "PURGE_PNL"
+		(shape bidirectional)
+		(at 375.92 878.84 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "7aa61d92-158e-461f-80d6-2e269bbdb7cc")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 375.92 878.84 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 386.08 878.84 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "e91b728c-cea8-4790-9115-1c198dc23729")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 386.08 878.84 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
 	(text "SENSORS AND SUPERVISOR SHEET (Task 9) -- the last schematic sheet. Rotor"
 		(at 20.32 977.9 0)
 		(effects (font (size 1.27 1.27)))
@@ -9540,25 +9599,30 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "9ee80ebe-253d-4a63-b703-bc7f7dc27a5a")
 	)
-	(text "PANEL LEADS (main plan Task 12 fix round 1): J13 carries PRIME (SW8) and PURGE (SW9), in parallel"
+	(text "PANEL LEADS (main plan Task 12 fix round 1): J13 carries PRIME (SW8) and PURGE (SW9, and SW10, which"
 		(at 20.32 2232.6600000000003 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "6e86000e-f3f7-4381-b584-c32e23d79b78")
+		(uuid "597a23c2-418b-4e62-b7e1-03f8d9165519")
 	)
-	(text "  with SW4/SW5; J14 carries the power toggle SW1. Contacts and leads are GND- and VCELL-referenced"
+	(text "  stays in and is wired across SW9 at the switch, Step 9v), in parallel"
 		(at 20.32 2237.7400000000002 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "8dab047c-cc90-4b38-b26c-46b429d809fa")
+		(uuid "7fa4eecf-5816-45bc-8786-14e106f45a0d")
 	)
-	(text "  and the panel is CHASSIS: INSULATE EVERY TERMINAL. 100k PWR_SW -> VCELL turns the box OFF if a"
+	(text "  with SW4/SW5; J14 carries the power toggle SW1. Contacts and leads are GND- and VCELL-referenced"
 		(at 20.32 2242.82 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "5014f711-2fa0-499e-bf0f-dd19431b0e1a")
+		(uuid "21822047-7c92-459b-9197-1986610b4743")
 	)
-	(text "  power lead is cut; 10k in the VCELL lead keeps a short to GND at 0.85 mA. Twist each pair."
+	(text "  and the panel is CHASSIS: INSULATE EVERY TERMINAL. 100k PWR_SW -> VCELL turns the box OFF if a"
 		(at 20.32 2247.9 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "811afa60-62ed-4131-ad6c-4feabad0da95")
+		(uuid "7851aab5-114a-4fa4-b71b-2a484b16d6ec")
+	)
+	(text "  power lead is cut; 10k in the VCELL lead keeps a short to GND at 0.85 mA. Twist each pair."
+		(at 20.32 2252.98 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "70fa85e4-aeb8-496e-adc1-927f30d3944b")
 	)
 	(embedded_fonts no)
 )

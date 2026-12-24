@@ -86,6 +86,15 @@ def test_the_panel_buttons_parallel_the_bench_buttons(graph, props):
         assert len(clamp) == 1 and props[clamp[0]]["Value"] == "TPD2E1B06DRLR"
 
 
+def test_the_stay_in_purge_button_is_across_sw9_and_touches_nothing_else(graph, props):
+    """Step 9v (the owner, 2026-12-24): SW10 parallels SW9 at the switch, off the board. It is on
+    PURGE only: on PRIME, a press left alone could pump the limit's 20 mL out of the spout."""
+    assert set(_nets(graph, "SW10").values()) == {"PURGE_PNL", "GND"} == set(_nets(graph, "SW9").values())
+    assert not props["SW10"]["on_board"] and "stays in" in props["SW10"]["Value"]
+    assert {x for x in _parts(graph, "PRIME_PNL") if x.startswith("SW")} == {"SW8"}
+    assert {x for x in _parts(graph, "PURGE_PNL") if x.startswith("SW")} == {"SW9", "SW10"}
+
+
 def test_sw1_is_the_panel_toggle_on_j14(graph, props):
     """Terminal 2 is the common on the 100SP1 (its closure table) and on Switch:SW_SPDT."""
     assert graph.lib_id["SW1"] == "Switch:SW_SPDT" and not props["SW1"]["on_board"]

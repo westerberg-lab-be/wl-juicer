@@ -14,7 +14,7 @@ share a line, and the line lists every value it covers (e.g. GCM188R71H104KA57D 
 Lines come in four placements:
 
     PCBWay SMT / PCBWay THT   on the board, bought and fitted by PCBWay turnkey (by MPN)
-    Off-board                 a schematic symbol marked off-board (BT1, BT2, FL1-FL4, SW1, SW8, SW9): bought
+    Off-board                 a schematic symbol marked off-board (BT1, BT2, FL1-FL4, SW1, SW8-SW10): bought
                               separately and fitted at build, never by PCBWay
     Hand-fit at build         the pass devices Q12/Q19 and their heatsinks HS1/HS2 (on the
                               board, but fitted by hand with their insulator stack; review
@@ -172,6 +172,7 @@ V = {
     ("Power switch (panel toggle, SPDT)", ""): "SW_PANEL",
     ("PRIME panel switch (momentary, forward)", ""): "PB_PANEL",
     ("PURGE panel switch (momentary, reverse)", ""): "PB_PANEL",
+    ("PURGE panel switch (stays in, reverse)", ""): "PB_PANEL_LATCH",
 }
 
 # part key -> (Manufacturer, MPN, Supplier, Supplier PN, Notes)
@@ -303,6 +304,9 @@ P = {
     "PB_PANEL": ("APEM", "ISR3SAD200", DK, "679-1094-ND",
                  "SW8 PRIME, SW9 PURGE, OFF-BOARD, on the panel: momentary NO, gold contacts, "
                  "plastic body, 13.60 mm cut-out with a flat (12.90 mm), IP67. Insulate the terminals"),
+    "PB_PANEL_LATCH": ("APEM", "IPR1SAD2", DK, "679-1099-ND",
+                       "SW10, OFF-BOARD, on the panel, across SW9: PURGE, press on, press off (Step 9v). Gold "
+                       "contacts, IP67, 13.60 mm cut-out with a flat (12.90 mm). Bezel is metal: insulate the lugs"),
     "DIP8": ("CTS", "206-8ST", DK, "CT2068ST-ND", "preset DIP switches"),
     "TACT": ("Omron (Aratas)", "B3F-1000", DK, "SW400-ND", "6 mm tact"),
     "B3F1002": ("Omron (Aratas)", "B3F-1002-G", DK, "SW787-ND", "tube-reset (part-selection §11.6)"),
@@ -528,7 +532,7 @@ NOT_ON_SCHEMATIC = [
 PLACEMENT_THT = {"VH2", "HFBR2412", "HFBR1414", "PH5", "XH4", "XH5", "HDR2", "HDR3", "HDR4", "2N3904",
                  "IRF9540N", "IRLZ44N", "MF4", "MF3", "DIP8", "TACT", "B3F1002", "TP_RED",
                  "TP_BLK", "XTAL", "FUSEHOLDER"}
-OFF_BOARD = {"NPF", "FEEDTHRU", "SW_PANEL", "PB_PANEL"}
+OFF_BOARD = {"NPF", "FEEDTHRU", "SW_PANEL", "PB_PANEL", "PB_PANEL_LATCH"}
 # On the board, but fitted by hand at build with their insulator stack, not by PCBWay (review
 # M-8): the IRL510's tab is its drain, and PCBWay fitting it bare to the heatsink would put
 # PHASE_x_RTN on HS1/HS2. Their holes are left empty in the PCBWay upload.

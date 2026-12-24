@@ -1,8 +1,10 @@
 # wl-juicer board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix rounds 1 and 2, 2026-12-12 and 2026-12-13; Step 9n Parts 1 and 2, 2026-12-13, Part 2 fix round 3; Step 9o Part B, 2026-12-16; Step 9p, 2026-12-19; Step 9q, 2026-12-23)
 
-**Status: placed (FROZEN) and ROUTED (Step 9q, 2026-12-23), every zone filled.** The owner decided on
+**Status (2026-12-24): placed (FROZEN) and ROUTED (Step 9q), every zone filled; DRC with schematic parity clean. This is
+the finished slow version of the juicer, kept as the FALLBACK: the owner has chosen a faster design with a different pump.
+It is not ordered, not independently reviewed, and NOT FOR USE WITH AN ANIMAL.** The owner decided on
 2026-12-21 that the board is autorouted, not routed by hand. §7 says how each routing rule was met, §9 what the
-checks found. Nothing is ordered.
+checks found.
 
 > **Step 9o Part B (2026-12-16): the panel row is the three threaded ST ports.**
 >
@@ -912,7 +914,7 @@ board.
   (x = 84) and bottom side (y = 60). It has **one opening, at the top edge (x 84–85.5, y 2–10
   since Step 9q; y 0–9 as ruled, y 2–9 on the 138 mm board), directly beside J1's GND**. The drive's return current therefore reaches the battery entry
   without crossing the logic ground.
-- **The trade-off.** Five slow logic signals cross the moat between the
+- **The trade-off.** Five slow logic signals (six since Step 9t: `MOTOR_CUT_MCU`, §7 item 15) cross the moat between the
   phase logic and the corner: PHASE_A_DIR, NOT_PHASE_A_DIR, PHASE_B_DIR, NOT_PHASE_B_DIR and
   HOLD. U51/U52 sit right of the moat at (143, 60.5) and (163, 47.5), and U17 at (153, 100). VBAT and +5V cross
   it too. A signal crossing a plane cut returns the long way round. Ruling R-L80 keeps the first
@@ -990,7 +992,13 @@ number. The cost is a longer HOLD trace to the motor corner.
   - The two go to their switches as two separate cables (spec §7.3).
   - Both headers stand between the GND_ISO island and the CHASSIS island, on the logic side of
     each. Dress their leads away from the motor leads and from the BNCs.
-  - The panel layout is the owner's (Task 14). All three switches go through the same wall as the
+  - **SW10** (the `PURGE` button that stays in, Step 9v) has no header: it is wired across SW9 at SW9's lugs. Same hole as SW8 and SW9: Ø13.60 mm with a flat, 12.90 across.
+    - **Proposed place** *(box frame; the owner's to settle, like SW8's and SW9's, which have no drawn place either)*: the panel wall, box X 110, 50 mm above the inside floor, with SW9 at X 130 and SW8 at X 150 on the same
+      line. The sheet asks for 20 mm between centres. SW1 goes anywhere that SW8 is not beside it, and never beside SW10.
+    - **Room** *(calculated)*: the 17.5 mm bezel spans 41.3 to 58.8 mm. The base's wall ends at 77.5, where the lid begins. The body reaches 19.1 mm inside, plus the leads, over the board, whose top is at 17.6: over
+      SW4 to SW6, U45 and U47 (box X 92 to 129), all low. J13 and its plug are at box X 172, the ports at 189 to 233 and J12 at 149, 27 mm lower.
+    - Fit the switches after the board is in: it tilts in along this wall (§2). The wall, 2.5 ± 0.3, is inside the sheet's 1.5 to 5.5 mm.
+  - The panel layout is the owner's (Task 14). All four switches go through the same wall as the
     BNCs or through the lid; the leads must let the lid open.
 - **SW4–SW6** (PRIME, PURGE, health check) stay on the board, bottom left, for the bench.
 - **SW2/SW3** (the DIP presets) are at (95.6–117.5, 94.5–117.7), under the counters they load.
@@ -1089,10 +1097,11 @@ quotation: the order's quote decides. **A 0.2 mm hole has no margin in depth:** 
     **The tap** (R-L113): `REWARD_IN` passes `U50.6` and ends at `R222` on a drawn piece nothing else joins, so one broken track
     never leaves `U50`'s input floating (`check_request_tap`).
 15. **The motor cut-off (Step 9t fix round 5).** `Q203` (81.25, 37.0, 0°) and `R223` (81.75, 33.35, 90°) stand inside the motor
-    corner, on `VREF`'s ground. `MOTOR_CUT_MCU` crosses at the opening, in the lane between `HOLD` and +5V, the farthest there
+    corner, on the GND that `VREF` refers to, clear of every courtyard by 0.29 mm or more. `Q203`'s drain joins `VREF` at `R85.1`. `MOTOR_CUT_MCU` crosses at the opening, in the lane between `HOLD` and +5V, the farthest there
     from `PHASE_A_DIR` (+5V moved out by one lane); beside `PHASE_A_DIR` J1's pour leaves no lane. With the MCU in reset only
     R223 holds the gate, so the long track ends in R223's pad and a drawn 3 mm piece with no via goes on to the gate: a break in the
     long track leaves the cut-off off. `check_motor_cut` holds that, and the coupling: the routed track is 108.3 mm with 2 vias, 22.4 mm of it within 2 mm of a direction line and none near a motor lead. Step 9t's margin assumes 110 mm beside each (10.2 pF each, a gate peak of 0.32 V), so the board is no worse. `HOLD` was routed again, for its old track ran through both parts.
+    `check_drawn` holds every drawn track and via on the board: the router's clean-up had taken `HOLD`'s lane off once, with DRC clean.
 16. **The queue's clear and the request nets, as Step 9t gave them (2026-12-23).** No part was added or moved; five nets changed at three parts'
     pins. `QUEUE_CLR` is new, one track from `U54.12` (93, 86.5) to `U11.14` (71, 95), about 24 mm apart
     part to part. `ARM` gains `U54.13` and `U208.6`; `U208` (140.2, 51) stands beside `U26`, where `ARM` starts.
@@ -1100,12 +1109,13 @@ quotation: the order's quote decides. **A 0.2 mm hole has no margin in depth:** 
     keep it off STEP_CLK and the motor's phase tracks, since a glitch on it empties the queue.
     **Fix round 1:** `U20.2` moves from `REWARD_EDGE_N` to `REWARD_EDGE_P` (`U16.13`, `U19`), and `U16.4` is left
     unconnected, so the old track between `U16.4` and `U20.2` goes.
-    **Fix round 2** adds six parts and moves none: `U209` (first at (86.75, 94, 270°); item 14 has its place now) with `C217`, `R219` and `C216`, `R220` and `C218`
+    **Fix round 2** adds six parts and moves none: `U209` (57.113, 118.91, 270°; at (86.75, 94) until Step 9q's routing) with `C217`, `R219` and `C216`, `R220` and `C218`
     (`STEP_9T_REGION` in `gen_juicer_pcb.py`). `U16.4` is used again (`REQ_BUSY_N`, to `U8.6`), and `U20.2` and `U19.13` read
     `U209`'s output `REWARD_COUNT_P`. Keep `DOSE_START_RC`, `REQ_WAIT_RC` and `REQ_WAIT_RCB` short and away from STEP_CLK and the phase tracks.
     **Fix round 3** moves nothing. `U16.1` goes from GND to `REQ_WAIT_N` (with `U20.12` and `U209.2`), `U16.2` to +5V, and
     `U20.5` is unconnected; `REQ_WAIT_P` is gone. The request tap adds `R221` (80.987, 78.25, 180°) beside `U56.28` and `R222`
     (111.5, 70.83, 180°) near `U50.6`. `REWARD_IN` now also runs from `U205.2` to `U50.6`; `R222` joins it on `U50`'s side, last before the pin.
+    **Fix round 5** adds two parts, item 15.
 
 ## 8. Off-board parts and where they go
 
@@ -1121,7 +1131,7 @@ quotation: the order's quote decides. **A 0.2 mm hole has no margin in depth:** 
 
 ## 9. Checks run on this board
 
-**Step 9q, the routed board with the motor cut-off (2026-12-24; work in progress: the owner has asked for a faster pump, which will probably change the motor circuit).** `tests/test_routing.py` holds what follows; each check has a negative control.
+**Step 9q, the routed board with the motor cut-off (2026-12-24; the fallback: see the status at the top).** `tests/test_routing.py` holds what follows; each check has a negative control.
 
 | Check | Result |
 |---|---|
