@@ -167,6 +167,7 @@ def drawn_vias() -> list[list]:
     out += [["GND", x, y, *VIA] for x, y in ((104.81, 10.72), (136.81, 10.72), (108.91, 11.95), (120.7, 31.2),
                                              (25.0, 25.3), (62.0, 25.3))]
     out += [["VBAT", 14.9, 81.6, d, h], ["VBAT", 75.3, 47.9, d, h]]
+    out += [["+5V", 83.3, 29.6, *VIA]]
     # Under each regulator's tab: in the paste mask's own gaps (KiCad's TO-263-5 prints four windows).
     for u, (cx, cy) in {"U1": (132.7, 34.15), "U2": (151.75, 34.15), "U3": (31.5, 82.0)}.items():
         out += [["GND", cx, round(cy + dy, 3), *VIA] for dy in (-4.6, -3.45, -2.3, -1.15, 0, 1.15, 2.3, 3.45, 4.6)]
@@ -204,6 +205,9 @@ def drawn_tracks() -> list[list]:
         line(net, w, (x0, round(x0 - u, 3)), (x1, round(x1 - u, 3)))
     # +5V on from the opening down the moat's outer side at its own width: left to the router it was 24 mm of 0.15.
     line("+5V", 0.5, (86.0, 11.1), (86.0, 39.5))
+    # and down its inner side, past VBAT's trunk, to VREF's corner (U53, C90, R83): it was 20 mm of 0.15 there.
+    line("+5V", 0.5, (83.5, 8.6), (83.3, 8.8), (83.3, 29.6))
+    line("+5V", 0.5, (83.3, 29.6), (83.3, 48.7), (81.6, 50.4), layer=B)
     # The motor's phases, through-hole pin to pin with no via: A1 and B1 on F.Cu, A2 and B2 on B.Cu. Their rows
     # stand 1.1 mm or more apart, edge to edge, so that a gate track can change layer between any two. A1 and
     # A2 pass outside J7 to its two lower pins, so nothing crosses on a layer.
