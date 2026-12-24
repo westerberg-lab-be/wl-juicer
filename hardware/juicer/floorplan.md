@@ -1,4 +1,4 @@
-# wl-juicer board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix rounds 1 and 2, 2026-12-12 and 2026-12-13; Step 9n Parts 1 and 2, 2026-12-13, Part 2 fix round 3; Step 9o Part B, 2026-12-16; Step 9p, 2026-12-19; Step 9q, 2026-12-23)
+# wl-xreward board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix rounds 1 and 2, 2026-12-12 and 2026-12-13; Step 9n Parts 1 and 2, 2026-12-13, Part 2 fix round 3; Step 9o Part B, 2026-12-16; Step 9p, 2026-12-19; Step 9q, 2026-12-23)
 
 **Status (2026-12-24): placed (FROZEN) and ROUTED (Step 9q), every zone filled; DRC with schematic parity clean. This is
 the finished slow version of the juicer, kept as the FALLBACK: the owner has chosen a faster design with a different pump.

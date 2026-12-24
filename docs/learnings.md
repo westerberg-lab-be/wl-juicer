@@ -1,4 +1,4 @@
-# What wl-juicer paid to learn
+# What wl-xreward paid to learn
 
 These are lessons that hold beyond this repository. The witness circuit's own record is a
 separate document, [`verifying-the-witness.md`](verifying-the-witness.md). That one is about

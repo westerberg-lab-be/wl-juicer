@@ -1,9 +1,9 @@
-# wl-juicer → wl-xcon interface note: the status link
+# wl-xreward → wl-xcon interface note: the status link
 
 > **CHANGED ON 2026-12-24 (Steps 9t and 9u), AND NOT AGREED WITH ANY OTHER PROJECT.** The changes belong to a parked
 > design: the owner has chosen a faster juicer with another pump, and this board and its firmware are kept as the
 > fallback, not built. **Do not build a reader to them.** The version that was agreed is this file at `02098ba`. If this design is ever built, the
-> changes go to wl-xcon, wl-sync and wl-touchtrain first, and the welfare review is confirmed again. They are:
+> changes go to wl-xcon, wl-sync and wl-xarcade first, and the welfare review is confirmed again. They are:
 > - three new reasons, `stall`, `limit` and `prime`, with policy generation 3 (§6). A parser that does not know them refuses the line;
 > - the longest line is 234 bytes, was 216 (§3);
 > - the frame's lit terminator is 50 ms, was 100 (generation 2), and so the attribution window and its margins (§7).
@@ -71,10 +71,10 @@ wl-sync accepted in rev B of its breakout; since Step 9o it is **a fiber receive
 today"). The spare Intan or NI input the ask named as a fallback was not taken. A host that counts rewards from this link,
 or treats a quiet link as "nothing was delivered", has misread it.
 
-**Written 2026-12-07.** `wl-juicer` is the lab's metered-dose peristaltic reward box. Its
+**Written 2026-12-07.** `wl-xreward` (then `wl-juicer`) is the lab's metered-dose peristaltic reward box. Its
 supervisor MCU sends one text line at a time on an optical (since Step 9o), one-way serial link. On the
 chair rig it ends on the sync box, which relays it to `wl-xcon`; at the kiosk it ends on
-wl-touchtrain's carrier, whose USB-serial bridge gives it to the kiosk's computer. (`wlo show wl-xcon`:
+wl-xarcade's carrier, whose USB-serial bridge gives it to the kiosk's computer. (`wlo show wl-xcon`:
 aliases `wl-expcontroller`, runs on `rig/task`.) This note is what `wl-xcon` needs to read it.
 
 **Where the witness is recorded, today.** At wl-sync commit `921608c` on its branch
@@ -99,7 +99,7 @@ connector and cable are chosen (`hardware/part-selection.md` §11; fiber since S
 the line yet. `wlo dependents wl-juicer` (2026-12-07) reports that nothing in the workspace
 declares a dependency on `wl-juicer`.
 
-**The binding source** is `wl_juicer/status_link.py`, the reference parser (last section). If
+**The binding source** is `wl_xreward/status_link.py`, the reference parser (last section). If
 anything below disagrees with it, the code is right and this note is stale. The design is the
 firmware spec, `docs/superpowers/specs/2026-11-07-wl-juicer-supervisor-firmware-design.md` §2
 goal 5, and the attribution rule is the parent spec,
@@ -210,7 +210,7 @@ write of the count to flash failed:
 JUICER seq=1042 armed=0 why=battery vbat=6.68 packs=6.71,0.21 revs=12873,unsaved ovf=0 gen=1 fw=1.0.0+abc1234 cfg=2rev,noair,float *D9
 ```
 
-**The fields in more detail** (from `wl_juicer/status_link.py`'s docstring, which is fuller):
+**The fields in more detail** (from `wl_xreward/status_link.py`'s docstring, which is fuller):
 
 - **`vbat` can be stale.** It is the mean of the rested readings in the last 1 s window that had
   enough of them, held unchanged through windows that did not: a sustained burst of doses leaves
@@ -401,14 +401,14 @@ record itself. Joining them is the consumer's job, by this rule (ruling F-R16b; 
   unreadable stays unannounced, which a consumer can detect, instead of inheriting an older one.
 - **Pinned** on every board scenario and on F-R15a's cases, under three decoders, with the edge
   moved ±250 ms (`test_f_r16b_*` in `tests/test_supervisor_abandon.py`). There is no
-  consumer-side code in `wl-juicer`; the rule is wl-xcon's to implement.
+  consumer-side code in `wl-xreward`; the rule is wl-xcon's to implement.
 
 ### The arm on the witness record (Step 9o fix round 4; wl-xcon's F5)
 
 The fiber kept the witness's sense: lit is LOW, armed and idle, as the copper line's LOW was. So
 the witness has **no edge at an arm**, before or after Step 9o. Every frame ends in a **50 ms lit
 terminator** (100 ms until generation 2), and the arm, on the first supervisor tick after it, continues that lit with no seam
-(`DOSE_PULSE` idles LOW; `config_frame` in `wl_juicer/supervisor.py`). The dark-to-lit edge nearest
+(`DOSE_PULSE` idles LOW; `config_frame` in `wl_xreward/supervisor.py`). The dark-to-lit edge nearest
 an arm is the terminator's start, 50 ms before the arm, and it is there whether or not the box
 arms:
 
@@ -484,8 +484,8 @@ none of it is built for the chair rig.
 - **Also filed there:** the pause on `armed=0` and the sync box's reports (XC-747), commanded against
   witnessed doses (XC-890), doses held at a session's end (XC-891), and the `cfg`, `ovf` and pacing-clock
   checks (XC-892).
-- **Open item 4, for wl-xcon:** if it imports `wl_juicer.status_link` rather than copying it,
-  that is a `requires` edge on `wl-juicer` in wl-xcon's `wl.yaml`; none exists today, and by its review
+- **Open item 4, for wl-xcon:** if it imports `wl_xreward.status_link` rather than copying it,
+  that is a `requires` edge on `wl-xreward` in wl-xcon's `wl.yaml`; none exists today, and by its review
   its backlog does not hold this item.
 
 ## 8. `gen` and `fw`
@@ -519,7 +519,7 @@ none of it is built for the chair rig.
 
 ## 10. The reference parser
 
-`wl_juicer/status_link.py` is the reference: `parse_status_line(line: bytes) -> StatusReport`
+`wl_xreward/status_link.py` is the reference: `parse_status_line(line: bytes) -> StatusReport`
 (raises `ValueError` on anything that is not exactly the line), `format_status_line`, `crc8`,
 and the constants `STATUS_PREFIX`, `REPORT_MAX_LEN`, `LONGEST_LINE_LEN`, `WHY_NAMES` and
 `FW_VERSION_MAX_LEN`. The C core (`firmware/core/wlj_report.c`) formats byte for byte what it

@@ -1,4 +1,4 @@
-# wl-juicer → wl-sync interface note
+# wl-xreward → wl-sync interface note
 
 > **AGREED ON PAPER by wl-sync at `02098ba`, 2026-12-23,** this note and the fiber draft, in the parts that bind it,
 > against its netlist `921608c`. Nothing is measured, its software is not written, and its button gate, dial and
@@ -54,7 +54,7 @@
 
 *(The text from here on was written for the copper links. The banner says what has replaced it.)*
 
-**Written 2026-09-12.** `wl-juicer` is a new metered-dose peristaltic reward device for the
+**Written 2026-09-12.** `wl-xreward` (then `wl-juicer`) is a new metered-dose peristaltic reward device for the
 primate rig. It is driven by a BNC from `wl-sync`'s `J6` ("Reward driver out") and reports back
 on a second BNC. This note states two asks against `wl-sync`'s board.
 
@@ -75,7 +75,7 @@ contains no `.kicad_pcb` of its own — the only `.kicad_pcb` anywhere in the `w
 `hardware/mule/mule.kicad_pcb`, a different board entirely. Both asks below are a one-line
 change today and a board respin once layout starts.
 
-Full derivation for everything here lives in `wl-juicer`'s own design spec —
+Full derivation for everything here lives in `wl-xreward`'s own design spec —
 `docs/superpowers/specs/2026-09-12-wl-juicer-design.md`, §2.1–§2.4 — which is the binding
 version if anything below looks abridged. This note restates only the parts that are
 `wl-sync`'s business.
@@ -84,7 +84,7 @@ version if anything below looks abridged. This note restates only the parts that
 
 ## 1. The contract we already depend on
 
-> **Superseded on 2026-12-14 (Step 9o).** `J6`'s BNC no longer reaches `wl-juicer`. The reward is
+> **Superseded on 2026-12-14 (Step 9o).** `J6`'s BNC no longer reaches `wl-xreward`. The reward is
 > a lit fiber, from an HFBR-1414TZ that `RWD_DLVR` switches (`docs/fiber-interface-draft.md` §2.1).
 > The table below is kept as the record of the copper contract.
 
@@ -104,7 +104,7 @@ Read from `wl-sync/hardware/gen/gen_breakout_taskpc_digital.py` (`_place_reward_
 transmission-line matching" — and justifies the value because "into a solenoid driver's own
 high-impedance logic input it costs nothing."
 
-**`wl-juicer` isn't the solenoid driver that comment was written against, but it presents the
+**`wl-xreward` isn't the solenoid driver that comment was written against, but it presents the
 same class of load, and honours that premise.** Our input stage draws ~1 mA of optocoupler LED
 current through that same 100 Ω — an equivalent DC load of ~4.9 kΩ — so the 100 Ω costs us
 103 mV, not a logic-level problem (full derivation in our own spec §4.1). We are also
@@ -133,7 +133,7 @@ as "1 front, 2 back" and names the front one: "The FRONT spare is J5B, the secon
 taskpc-digital's own reward-remote body." It exists as a connector today; nothing is wired
 behind it.
 
-`wl-juicer` reports every dose it actually delivers on a second BNC of its own — our witness
+`wl-xreward` reports every dose it actually delivers on a second BNC of its own — our witness
 line — and we'd like it to land on `J5B`. It's already physically on the reward connector body,
 which is the right place for a reward-delivery return signal to live.
 
@@ -153,7 +153,7 @@ connector and nothing electrically.
 
 | Line state | Meaning |
 |---|---|
-| **LOW** | armed, healthy, idle (`wl-juicer` actively sinks) |
+| **LOW** | armed, healthy, idle (`wl-xreward` actively sinks) |
 | **HIGH pulse, ~300 ms** | one dose (296.3 ms at the board's clock). Rising edge = encoder-confirmed rotor onset (within ±1 ms of its own mean; it can trail the first motion by up to one motor step, 1.5 ms). Falling edge = encoder-confirmed completion of the revolution. Pulse width is the true delivery interval |
 | **HIGH for > `T_fault`** | fault, inhibited, priming/purging, powered off, cable unplugged, or a dose that started and failed to complete. `T_fault` = nominal dose duration + 200 ms = 500 ms at the nominal one-revolution dose (800, 1100 and 1400 ms at two, three and four) |
 | **Short 20 ms LOW-going pulses**, line otherwise HIGH | a configuration announcement, emitted only while disarmed |
@@ -344,7 +344,7 @@ changes on either side.
 
 ## 4. A naming question we're raising, not answering
 
-Today, `RWD_DLVR` means reward *delivered* to everything reading it. Once `wl-juicer` exists,
+Today, `RWD_DLVR` means reward *delivered* to everything reading it. Once `wl-xreward` exists,
 that stops being quite true: `RWD_DLVR` — including bursts from the manual path — becomes
 reward *commanded*, and our witness line on `J5B` becomes the first signal anywhere in this
 system that means reward actually *delivered*.

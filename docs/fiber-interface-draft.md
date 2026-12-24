@@ -1,4 +1,4 @@
-# wl-juicer fiber interface: the contract both ends must fit
+# wl-xreward fiber interface: the contract both ends must fit
 
 > **AGREED ON PAPER, 2026-12-23, by each peer for the parts that bind it.** Nothing here has been measured, and
 > no board is built. **A later change to a peer's part goes back to that peer.** (The file keeps its name.)
@@ -27,7 +27,10 @@
 > (`docs/fiber-welfare-review.md`) **was signed by the PI on 2026-12-19** ("Sign as written", on the text at
 > `9e935a2`); **Step 9p's changes to it were re-confirmed by him the same day** ("Confirm"). **Step 9r's changes to it were re-confirmed by him on
 > 2026-12-23** ("Confirm", on the text at `02098ba`). This document
-> is the only place wl-juicer tells its peers about the fiber change (Step 9o Part A).
+> is the only place wl-xreward tells its peers about the fiber change (Step 9o Part A).
+>
+> **Names.** wl-juicer is now wl-xreward, and wl-touchtrain is now wl-xarcade. Dated records below (the
+> agreements, the reviews, the changelog and what is cited at a commit) keep the names they were written under.
 >
 > **Changelog**
 > - 2026-12-23, Step 9r (the three peer reviews of `d0b9144`; the owner's answers of 2026-12-23). No
@@ -266,7 +269,7 @@ checks it. The data sheet is Broadcom **AV02-0176EN** (June 23, 2025). `hardware
   for every driver). **All the leakage that can flow into the gate node, times R, must stay under the
   FET's minimum threshold with margin** (AO3400A: 0.65 V at 25 °C, and lower when hot). Count the
   driver's off-state leakage, any other input on the node and the FET's own gate.
-  - wl-touchtrain: 7.6 µA. Into 100 kΩ that is 0.76 V, over the threshold: the LED could light. It
+  - wl-xarcade: 7.6 µA. Into 100 kΩ that is 0.76 V, over the threshold: the LED could light. It
     fits **47 kΩ** (0.36 V; its R81).
   - wl-sync: 2.5 µA into 100 kΩ, 0.25 V.
   - The box: a CMOS output, ≤ 1 µA, 0.1 V on 100 kΩ.
@@ -293,7 +296,7 @@ checks it. The data sheet is Broadcom **AV02-0176EN** (June 23, 2025). `hardware
 - **The rule below holds only:**
   - with the receiver's VCC inside 4.75–5.25 V;
   - with the far end's own input and clamp leakage added to the 250 µA. wl-sync's witness node
-    totals 257 µA (an LVC541 input and a BAT54S), its status node 255 µA, and wl-touchtrain's witness
+    totals 257 µA (an LVC541 input and a BAT54S), its status node 255 µA, and wl-xarcade's witness
     node 260 µA (an LVC1G17's 10 µA).
 - **The pull-up rule.**
   - **R ≤ (V_pu,min − V_IH − 0.15 V) / 250 µA.** A dark fiber must still read HIGH with the full
@@ -304,7 +307,7 @@ checks it. The data sheet is Broadcom **AV02-0176EN** (June 23, 2025). `hardware
     a higher rail.
     - An LVC541 (V_IL 0.8 V) has 0.30 V.
     - An MCP2221A (V_IL 0.2 × VDD) at 3.135 V has 0.627 V, only **0.127 V over VOL: short of the
-      guard.** On wl-touchtrain's 3.2505 V rail minimum it has 0.150 V, 0.1 mV inside: a bench item
+      guard.** On wl-xarcade's 3.2505 V rail minimum it has 0.150 V, 0.1 mV inside: a bench item
       (its row 12c).
 
 | Pull-up rail, input | Allowed | A good value |
@@ -314,7 +317,7 @@ checks it. The data sheet is Broadcom **AV02-0176EN** (June 23, 2025). `hardware
 | 3.3 V ±5 %, an input whose V_IH is 2.74 V | 433 Ω – 980 Ω | 680 Ω 1 % |
 
 The table counts the receiver's 250 µA alone. With a peer's own leakage added, the same rows end at
-**3.83 kΩ** for wl-sync's witness (257 µA) and 942 Ω for wl-touchtrain's (260 µA). Both fitted values
+**3.83 kΩ** for wl-sync's witness (257 µA) and 942 Ω for wl-xarcade's (260 µA). Both fitted values
 sit inside.
 
 A 5 V HC input (V_IH 0.7 × VCC) needs its own figure from the same rule; it is not one of the peers' inputs.
@@ -322,7 +325,7 @@ A 5 V HC input (V_IH 0.7 × VCC) needs its own figure from the same rule; it is 
 **The bound depends on the reader's V_IH** (Step 9p), so each reader sizes its own pull-up from its
 own input's data sheet. Worked example, an MCP2221A's UART RX powered from the pull-up's own 3.3 V
 rail (V_IH 0.8 × VDD, 2.51 V at 3.135 V): R ≤ (3.135 − 2.508 − 0.15) / 250 µA = **1.91 kΩ**, which 1.8 kΩ 1 % fits
-(wl-touchtrain's status reader is that part, §11). The rig's status reader is now the sync box's CM5
+(wl-xarcade's status reader is that part, §11). The rig's status reader is now the sync box's CM5
 behind an SN74LVC541A on +3V3, with **R321 2.2 kΩ 1 % to +3V3: the table's LVC541 row** (§11;
 read in wl-sync's netlist at `921608c`). With `U7`'s 5 µA counted, dark is ≥ 2.568 V at this draft's 3.135 V
 corner and ≥ 2.668 V at wl-sync's 3.235 V board corner; its witness node reads ≥ 2.564 V and ≥ 2.664 V. All
@@ -334,7 +337,7 @@ unpowered figure, so each far end measures it (spec §12).
 
 **Cap the far end's witness receiver whenever its fiber is out** (Step 9p). An **opaque** cap,
 metal or black, **never clear**, goes on the witness receiver's port at the far end (wl-sync's,
-wl-touchtrain's) whenever no fiber is plugged into it, and the status receiver's the same way. The
+wl-xarcade's) whenever no fiber is plugged into it, and the status receiver's the same way. The
 receiver is guaranteed dark only below **0.1 µW (−40 dBm)**, and room light into an open port can
 exceed that (§4). On the witness, lit is **"armed, idle"**, so an uncapped port can read a box that is
 off, cut off or faulted as ready, and the reader sends requests that nothing receives. §9's rule 4
@@ -932,7 +935,7 @@ enough." That remark is the reason a fourth fiber was rejected (recorded in `har
 
   That weakens the welfare monitoring, not the delivery record. **Three, by the controller's ruling R-L95** (§12): two would lose `ovf` and the battery report.
 
-## 9. The "ready" indication (options for wl-touchtrain)
+## 9. The "ready" indication (options for wl-xarcade)
 
 | Option | Latency from ARM changing | Fail-safe sense | Cost | Contract change |
 |---|---|---|---|---|
@@ -980,7 +983,7 @@ firmware, and it is on the fiber the kiosk already reads. B adds why the box is 
      requests, so the count stays as it is, and a reader that sends on it stops again at the next
      resync. It comes down only when the doses are witnessed, when a later dark explains them (the
      box disarmed and re-armed, or power-cycled) and a resync writes them off, or when the reader
-     itself restarts (rule 6). wl-touchtrain's bridge does this, and also sends nothing until the
+     itself restarts (rule 6). wl-xarcade's bridge does this, and also sends nothing until the
      count is zero.
 
    A stuck-on `Q201` then stops the reader after at most **15** requests sent from the failure,
@@ -1059,7 +1062,7 @@ the record cannot explain stops the sender.
      5 µA). At that leakage the line sits at about 0.6–0.8 V, which reads "armed, idle" when the
      box is off.
    - If the kiosk's input needs 2.74 V, the window at 3.3 V is 433–980 Ω (680 Ω 1 % fits). At
-     V_IH 2.0 V it is up to 3.94 kΩ. (wl-touchtrain now fits 680 Ω 1 %, §12.)
+     V_IH 2.0 V it is up to 3.94 kΩ. (wl-xarcade now fits 680 Ω 1 %, §12.)
    - **A buffered adapter is allowed** (fix round 4, m-2). The rule binds the node the receiver's
      DATA drives. If the kiosk reads the witness through an adapter whose receiver meets §2.2's
      rule at its own DATA node, and whose output reads **HIGH (fault, not ready) when the adapter
@@ -1085,7 +1088,7 @@ the record cannot explain stops the sender.
    - 115200 baud, 8N1.
    - Mark (idle) is dark, and space is lit, so DATA reads as a normal UART with no inversion.
    - **The board that carries the receiver powers it** from a regulated 5 V (§11), not the PC:
-     wl-touchtrain's carrier makes its own `+5V_FIB` from 12 V, and wl-sync's board has its own. The box
+     wl-xarcade's carrier makes its own `+5V_FIB` from 12 V, and wl-sync's board has its own. The box
      powers only its transmitter.
 6. **Exact parts and connectors.**
    - Transmitter: **Broadcom HFBR-1414TZ**. Receiver: **HFBR-2412TZ**.
@@ -1109,7 +1112,7 @@ the record cannot explain stops the sender.
   (an assumption about its leakage, §2.2). The
   CM5 also relays the line to wl-xcon and makes layer B's three reports (§6). None of that software
   is written;
-- **the kiosk: on wl-touchtrain's carrier** (its owner's choice, 2026-12-19; R77 in §12): its second
+- **the kiosk: on wl-xarcade's carrier** (its owner's choice, 2026-12-19; R77 in §12): its second
   HFBR-2412TZ (the third fiber part) into an MCP2221A with its own USB-C to the kiosk PC, its pull-up sized from the
   MCP2221A's V_IH (§2.2's worked example: ≤ 1.91 kΩ at 3.3 V): it fits 1.8 kΩ 1 % to +3V3.
 
@@ -1128,7 +1131,7 @@ Either way the rules below hold at the receiver. A host that stamps each line on
 - **The reader.** Its maker's data sheet sets the RX input's V_IH, and the pull-up follows §2.2.
 - **Draw.** The receiver takes ≤ 10 mA.
 - **No inversion is set** (`docs/wl-xcon-interface-note.md` §1).
-- **Construction.** Settled: wl-sync's breakout rev B carries the rig's receiver, and wl-touchtrain's
+- **Construction.** Settled: wl-sync's breakout rev B carries the rig's receiver, and wl-xarcade's
   carrier the kiosk's.
 
 ## 12. Open questions and settled items
@@ -1398,7 +1401,7 @@ this draft at `02098ba`,** in the parts that bind it (the banner).
 9. **New, Step 9r:** check `cfg=<N>rev` against the session's calibration before the first reward and on
    every line (§6).
 
-**For wl-touchtrain**
+**For wl-xarcade**
 
 1. The pull-up rule: 10 kΩ fails (§10.1).
 2. Read "ready" from the witness (lit > 60 ms), and implement §9's rule: count requests sent
