@@ -27,13 +27,13 @@ tasks. "(3.2)" means a section of it. **Interface:** [`../../fast-interface.md`]
 
 | Group | Tasks | May run side by side | Waits for |
 |---|---|---|---|
-| A | 1, 2 | Yes | nothing |
+| A | 1, 2 | Yes, but the pin plan of 2 waits for the pin table of 1 | nothing |
 | B | 3, 4, 5, 6, 7 | Yes | 1 and 2 |
 | C | 8, then 9, then 10 | No | all of B |
 | D | F1, M1 | Yes, also beside B and C | 2 |
-| E | X1 | Yes, beside everything | nothing (the interface is agreed) |
+| E | X1, S1 | Yes, beside everything; S1 before task 7 | nothing |
 | P | P1, then P2 | Beside everything | **the first pump head in the lab** |
-| Later | J1 | - | F1 and M1 |
+| Later | J1 | - | F1, M1 **and an assembled board:** task 10, P2, the routing, the owner's yes to the price |
 
 **Which tasks need the pump head first?** Only P1 and P2, and everything that is *ordered*: the shaft parts after P1, the board after P2. **No schematic task needs it.**
 The lever test can change one resistor (start current), one setting (ramp) or, above 0.48 N·m, the motor (3.5).
@@ -41,7 +41,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 ## Group A
 
 ### Task 1: Symbols and footprints
-- **In:** spec sections 2 and 3; the makers' sheets; the placeholders in `hardware/fast/placement/place.py`.
+- **In:** spec sections 2 and 3; the makers' sheets, fetched from the makers into one folder outside the repository, whose list (part, edition, date) goes into the pin table; the placeholders in `hardware/fast/placement/place.py`.
 - **Out:** a symbol and a footprint for every part, with maker, order number and DigiKey number; a table of all pins of all chips and power transistors, each with the page of the sheet.
 - [ ] Make the pin table from the sheets.
 - [ ] Make symbols and footprints; replace the trial's placeholders.
@@ -49,7 +49,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Closed when:** both pin tables agree, line by line; no placeholder is left; the placement trial with the real footprints still shows no overlap.
 
 ### Task 2: Signal list and pin plan
-- **In:** spec sections 3, 4.3, 5, 7.
+- **In:** spec sections 3, 4.3, 5, 7; for the pin plans also the pin table of task 1 and the makers' sheets.
 - **Out:** one list: name, from, to, level, state when the chip is blank, state when a supply is missing. Pin plans of the FPGA and the microcontroller.
 - [ ] List every signal that crosses a sheet.
 - [ ] Give each a safe state for 9 V, 5 V, 3.3 V and the motor rail missing, one at a time.
@@ -78,7 +78,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Out:** one sheet; truth table; list of thresholds with tolerances.
 - [ ] Draw the cut-offs, the button mask at the timer's **input**, the trip latch, the injected test voltage, "permit".
 - [ ] Write the truth table of every cut-off and the latch, and of each single supply missing.
-- **Closed when:** every line of the table is safe; thresholds with tolerances are 6.0 A for 0.5 ms, 3.2 A for 60 ms, 2.09-2.31 s, 23.75-26.25 s; an 18.4 s PRIME doesn't trip; every latched trip stays until the power is switched off.
+- **Closed when:** every line of the table is safe; thresholds with tolerances are 6.0 A for 0.5 ms, 3.2 A for 60 ms, 2.09-2.31 s, 23.75-26.25 s; a PRIME of 14.4 s (18.0 s at 200 rpm) doesn't trip; every latched trip stays until the power is switched off.
 
 ### Task 6: FPGA and microcontroller (sheets 5 and 6)
 - **In:** tasks 1, 2; sections 2, 4.3, 5.
@@ -88,7 +88,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Closed when:** the two files match the plan of task 2; with blank chips the pass gates are low and the light is off; no wire lets the microcontroller program the FPGA.
 
 ### Task 7: Fibers, encoder, buttons, sensors, speaker (sheets 7 to 10)
-- **In:** tasks 1, 2; sections 3.7, 4.2 (request filter), 9.3; the interface.
+- **In:** tasks 1, 2 and S1 (for the sensor sheet); sections 3.7, 4.2 (request filter), 9.3; the interface.
 - **Out:** four sheets; a table of every outside wire shorted.
 - [ ] Draw the sheets.
 - [ ] For each wire that leaves the box: short to 0 V, 5 V, the box and its neighbour, on paper.
@@ -116,6 +116,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] Check the stock of every part; name a second source for motor, buffer capacitor, box and knob, which were low on 2026-12-24.
 - [ ] Repeat the placement with the real part count.
 - [ ] Get a firm price for board, assembly and machined parts and **put it to the owner.** The spec's estimate, about €1,350, is already about €40 above what the owner agreed to.
+- [ ] **Confirm the price again after P2:** the lever test can change the motor or the pack.
 - **Closed when:** the placement has no overlap, also in KiCad's check; the owner has answered on the price. **The board is still not ordered before P2.** Routing gets its own plan.
 
 ## Group P: needs the pump head
@@ -134,7 +135,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - **Out:** highest starting torque, also after a night with the tube clamped; highest slow turning torque.
 - [ ] Measure as the guide says.
 - [ ] Read the settings from the two tables in 3.5.
-- **Closed when:** both values are in the tables. Above 0.48 N·m to start, or 0.28 N·m turning: **stop, no board is ordered.** Then the motor or tube is looked at again.
+- **Closed when:** both values are in the tables. **0.38 to 0.48 N·m to start: stop and ask the owner;** it needs a pack with 12 A published, and none from a named maker was found. Above 0.48 N·m to start, or 0.28 N·m turning: **stop, no board is ordered,** and the motor or tube is looked at again.
 
 ## Later tasks
 
@@ -144,7 +145,7 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] Write the logic of 4.1 to 4.3.
 - [ ] Prove the 22 properties of 4.4.
 - [ ] Break the logic on purpose once per property.
-- **Closed when:** all 22 are proven, and each proof fails on its broken version; the simulated light times lie in the "Specified" column of section 6 for `q250`. **The light tables for `q200` and `q250s50` are made here,** and go to the peers: no page has them yet.
+- **Closed when:** all 22 are proven, and each proof fails on its broken version; the simulated light times lie in the "Specified" column of section 6 for `q250`. A reward of 17 is among the cases. **Only `q250` is supported with the kiosk and the chair rig.** Light times and pacing for `q200` and `q250s50` can be made here; each needs the peers' agreement and its own calibration before it may be used.
 
 ### Task M1: Microcontroller code
 - **In:** task 2; section 5; the interface, sections 4 and 5.
@@ -152,14 +153,22 @@ The lever test can change one resistor (start current), one setting (ramp) or, a
 - [ ] Write checks, lock and retry, memory, status line, tone.
 - [ ] Simulate both chips together: slow passes of the loop, single false edges, requests during a closure, power cuts during a memory write.
 - [ ] Remove each check once.
-- **Closed when:** every row of 5.1 is found within its time; a test fails for each removed check; the longest line is at most 463 bytes; no power cut loses the lock or repeats a `conf`.
+- **Closed when:** every row of 5.1 is found within its time; a test fails for each removed check; the longest line is at most 464 bytes and begins with `XREWARD`; no power cut loses the lock or repeats a `conf`.
 
 ### Task X1: Light decoder for wl-xarcade
-- **In:** the interface, sections 1 and 7.
-- **Out:** a decoder in Rust (it runs in real time) that turns the light's times into doses; test recordings: single doses, runs, a rest, a missing dose, dark after a stop, a ready light that isn't a dose, flicker.
+- **In:** the interface, sections 1 and 7, for `q250` only.
+- **Out:** a decoder in Rust (it runs in real time) that turns the light's times into doses; test recordings: single doses, runs, a rest, a reward of 17 (rest and last dose together), a missing dose, dark after a stop, a ready light that isn't a dose, flicker.
 - [ ] Make the recordings from `hardware/fast/sim/`, marked as simulated.
 - [ ] Write the decoder; agree its form with wl-xarcade before it is delivered.
 - **Closed when:** every recording gives the right count; with noise added it never counts more doses than were given. Delivered **with the firmware, before wl-xarcade's bench day.** Repeated with recordings from the first real board, before any animal.
+
+### Task S1: Can a sensor in the head see a broken tongue?
+A small question to answer **before the sensor sheet of task 7.** The owner's question is in the welfare draft. **Nothing is decided here.**
+- **In:** the makers' documents for the 114DV; the maker, if the owner agrees to a contact; spec section 8, "Tongue or rotor broken".
+- **Out:** half a page: which sensor the maker offers for the 114DV, with part number; whether it sees the rotor itself, and so a broken tongue; what it needs electrically (supply, output, pulses a turn, wires) and in space.
+- [ ] Find the documents; mark each figure as read or second-hand.
+- [ ] Say what the sensor sheet and the microcontroller would need.
+- **Closed when:** all three questions are answered or marked "the maker must say", and the owner has the half page.
 
 ### Task J1: Both chips on the first board
 - **In:** F1, M1, an ordered and assembled board.
