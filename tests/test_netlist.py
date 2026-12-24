@@ -756,6 +756,9 @@ CONTRACT = {
     # neither net and makes neither a contract net. The main plan's table gained them at
     # Task 10 fix round 1 (its "26th to 28th" note), recording what the generators had done.
     "HOLD", "PACK_A_SENSE", "PACK_B_SENSE",
+    # Step 9t fix round 2 (ruling R-L111): the request hold-off crosses to U8's spare section, which
+    # is on the interface sheet, and comes back
+    "REQ_BUSY_N", "ARM_NO_REQ",
 }
 
 # The brief's cut, as the brief writes it -- held equal to this file's RAILS | CUTS below, so the
@@ -888,12 +891,12 @@ def test_the_agreement_test_sees_a_reversed_diode(tmp_path, net, graph):
         assert_netlist_is_schematic(d2, graph)
 
 
-def test_contract_nets_are_exactly_twenty_eight(net):
+def test_contract_nets_are_exactly_thirty(net):
     """The main plan's table: 23 as written, the two supervisor taps (firmware plan Task 9),
-    and the three Step 9e generator declarations its fix-round-1 note records (see CONTRACT
+    the three Step 9e generator declarations its fix-round-1 note records, and Step 9t's two (see CONTRACT
     for each one's source). The count is the union verified against the generators, not a
     number to keep."""
-    assert len(CONTRACT) == 28
+    assert len(CONTRACT) == 30
     assert CONTRACT <= net.nets, sorted(CONTRACT - net.nets)
 
 

@@ -493,7 +493,7 @@ def test_persist_is_requested_every_100_revs_and_at_a_reset():
     # the battery has read OK), and the tick the 2 s hold completed (pressed from 48 541; 45 001
     # until Task 7 fix round 3, F-R14, moved the arm and the press one frame later)
     assert BATTERY_FIRST_OK_MS == 1000
-    assert [t for t, _ in board.persists] == [21_000, 41_000, 50_541]
+    assert [t for t, _ in board.persists] == [21_000, 41_000, 50_441]
 
 
 @pytest.mark.parametrize("name", ["tube_button_held_from_power_up",
@@ -521,8 +521,8 @@ def test_a_persist_due_during_a_frame_waits_for_its_end():
     # until then; 24 640 until plan 2026-11-07 Task 7 lengthened the frame)
     assert frames(board) == [(19_900 + k * BYPASS_FRAME_MS, 19_900 + (k + 1) * BYPASS_FRAME_MS)
                              for k in range(3)]
-    assert board.persists == [(30_520, 104)] == [(19_900 + 3 * BYPASS_FRAME_MS, 104)]
-    assert board.arm_writes == [(30_520, 1)]
+    assert board.persists == [(30_370, 104)] == [(19_900 + 3 * BYPASS_FRAME_MS, 104)]
+    assert board.arm_writes == [(30_370, 1)]
     # due on the very tick that starts a frame: the platform's write would follow that tick.
     # The PURGE starts at 1000 (Task 5), so the 20 000th step and the gate's opening are at 21 000.
     board = scenario_board("a_persist_due_on_the_tick_a_frame_starts")
@@ -618,8 +618,8 @@ def armed_bypass_board():
 
 @pytest.mark.parametrize("shape", ["while_disarmed", "during_a_dose", "inside_the_rate_gap"])
 def test_the_model_refuses_a_request_the_board_would_queue(shape):
-    """I-1 (b), M-3. The sequencer queues these (gen_juicer_sequencer.py:1217, :524); the model
-    has no queue, so it refuses them rather than dropping or starting them."""
+    """I-1 (b), M-3. The sequencer queues the last two and, since Step 9t, discards the first; the
+    model has no queue, so it refuses all three rather than dropping or starting them."""
     if shape == "while_disarmed":
         board = bypass_board()
         board.request_dose(1000, 1)                      # inside the first frame: ARM_SW LOW
@@ -630,7 +630,7 @@ def test_the_model_refuses_a_request_the_board_would_queue(shape):
         board.request_dose(a, 1)
         board.request_dose(a + 150 if shape == "during_a_dose" else a + 249, 1)
         end = a + 300
-    with pytest.raises(ValueError, match="queue"):
+    with pytest.raises(ValueError, match="discards" if shape == "while_disarmed" else "queue"):
         board.run(end)
 
 

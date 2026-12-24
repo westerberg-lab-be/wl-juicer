@@ -147,8 +147,10 @@ CONTRACT_NETS = {
     "DOSE_PULSE",                                                   # produced, Task 9c
     "HOLD",                                                         # produced, Step 9e
     "STEP_TAP", "ARM_GATE_TAP",                                     # produced, Task 9
+    "REQ_BUSY_N",                                                   # produced, Step 9t fix round 2
+    "ARM_NO_REQ",                                                   # consumed, the same (U8, interface)
 }
-assert len(CONTRACT_NETS) == 17
+assert len(CONTRACT_NETS) == 19
 
 # TASK 9c: nets this sheet must NEVER label. The supervisor MCU lives on
 # sensors.kicad_sch and every net it touches there is named `<something>_MCU`; the
@@ -538,11 +540,31 @@ def _place_queue_counter(sch, refs):
     _place_queue_guard() rather than here (this function only changes which net feeds
     this pin). ~LOAD (11) tied +5V (inactive -- this counter's data inputs are never
     used). CLR (14) is confirmed ACTIVE HIGH (async, forces 0000) -- tied to POR
-    (_place_panel_and_por()) rather than GND, so an undefined power-on queue count can
+    (_place_panel_and_por()) until Step 9t (below) rather than GND, so an undefined power-on queue count can
     never read as pending doses: a real welfare gap this closes at negligible cost (one
     RC + one spare Schmitt buffer), not merely a tidiness improvement -- an undefined
     QUEUE value at cold boot would, once armed, deliver that many REAL, uncommanded
     doses.
+
+    STEP 9t -- THE QUEUE IS EMPTY WHENEVER THE BOX IS STOPPED (the owner's answer of 2026-12-23,
+    "Throw them away when stopped"). CLR is QUEUE_CLR = NOT(ARM), not POR. ARM is the one net that
+    says "running": ARM = RUN_PERMIT AND PARK_N AND STALL_N AND ARM_SW, so a stall, PRIME, PURGE, the
+    park, every supervisor stop (DIP, float, battery, air), an MCU in reset or unpowered (ARM_SW_MCU's
+    100k pull-down) and POR (a term of RUN_PERMIT) all hold the counter at 0000. The clear is a LEVEL,
+    held for the whole stop, and MR overrides both clocks, so nothing is counted until ARM returns.
+    The inverter is U54 unit 6 on the supervisor's sheet (gen_juicer_sensors.py
+    _place_level_shifters()), the nearest spare to this counter: no part added.
+      * POR IS STILL COVERED, and for longer: RUN_PERMIT holds ARM LOW through POR, and ARM_SW stays
+        LOW until the supervisor's first frames have played, seconds later.
+      * THE DECREMENT CANNOT WRAP IT. DOWN counts on PRESET_LOAD_N's trailing edge, ~10 us after a
+        dispatch, so a stop inside those 10 us clears the count first and the edge then arrives at
+        0000. It lands under CLR and is ignored, because no closure of ARM is that short: a stall or
+        a button holds it for at least one STEP period (1.48 ms; the park), the supervisor for a frame.
+      * RELEASE AGAINST AN UP EDGE. The count is 0000 when CLR falls, and only stage A can toggle on
+        the next UP edge (B-D need the lower stages HIGH), so an edge inside the recovery time gives
+        0 or 1, never another number.
+    tests/test_stop_discard.py runs all of it on the placed netlist, with the old wiring (CLR on POR)
+    as the control.
 
     QA/QB/QC/QD (3/2/6/7) feed BOTH _place_control_logic()'s own QUEUE_NOT_EMPTY
     OR-tree AND (fix round 3) _place_queue_guard()'s own AT-MAX detector (labelled
@@ -574,7 +596,7 @@ def _place_queue_counter(sch, refs):
     used = {
         "15": "GND", "1": "GND", "10": "GND", "9": "GND",         # A,B,C,D: unused preset
         "11": "+5V",                                              # ~LOAD: inactive
-        "14": "POR",                                              # CLR: power-on-clear
+        "14": "QUEUE_CLR",                                        # CLR = NOT(ARM), Step 9t
         "5": "GATED_UP",                                          # UP -- fix round 3
         "4": "PRESET_LOAD_N",                                     # DOWN -- fix round 4
         "3": "QUEUE_QA", "2": "QUEUE_QB", "6": "QUEUE_QC", "7": "QUEUE_QD",
@@ -611,7 +633,11 @@ def _place_queue_guard(sch, refs):
         X           = AND(QUEUE_QA, QUEUE_QB)
         Y           = AND(QUEUE_QC, QUEUE_QD)
         QUEUE_ROOM  = NAND(X, Y)                    -- HIGH unless count==1111
-        GATED_UP    = NAND(QUEUE_ROOM, REWARD_EDGE_P)   -- fix round 4; was an AND
+        GATED_UP    = NAND(QUEUE_ROOM, REWARD_COUNT_P)  -- fix round 4; was an AND
+
+    STEP 9t FIX ROUND 2: where this docstring says REWARD_EDGE_P or REWARD_EDGE_N, read
+    REWARD_COUNT_P and its inverse, the count pulse _place_request_hold_off() makes: ~24us, starting
+    ~21us after the request, never while DOWN is LOW.
 
     THE SUPPRESSION POLARITY -- FIX ROUND 4, AND THE ROUND-3 VERSION WAS WRONG TWICE.
     Round 3 wrote `GATED_UP = AND(REWARD_EDGE_N, QUEUE_ROOM)` and defended forcing the
@@ -653,17 +679,20 @@ def _place_queue_guard(sch, refs):
       - Increment 14 -> 15 (QUEUE_ROOM 1 -> 0) happens only just AFTER GATED_UP's own
         rising edge has been taken; the gate then drives HIGH -> HIGH. No glitch.
 
-    THE OVERFLOW-EVENT MONOSTABLE catches the QUALIFIED edge -- REWARD_EDGE_N's own
-    rising edge, but ONLY the ones that arrive while QUEUE_ROOM is LOW -- using the
-    74123's own native trigger qualification rather than more gates: its B input
-    triggers on a rising edge ONLY while its A input is LOW (the same family truth
-    table this sheet already relies on throughout). Wiring A=QUEUE_ROOM, B=
-    REWARD_EDGE_N means this monostable fires if and only if REWARD_EDGE_N rises
-    while QUEUE_ROOM is LOW -- exactly a rejected 16th request, and structurally
-    unable to fire merely because the queue is sitting at a legitimate depth-15 full
-    state with no new request arriving (QUEUE_ROOM alone, without REWARD_EDGE_N's own
-    edge, triggers nothing). Its ~Q output (`OVERFLOW_EVENT_N`) is a clean ~10us
-    active-LOW pulse -- a genuine SET-bar event, not a state sample.
+    THE OVERFLOW-EVENT MONOSTABLE fires on a request that finds the queue full, using the
+    74123's own trigger qualification rather than more gates: its B input triggers on a
+    rising edge ONLY while its A input is LOW. A=QUEUE_ROOM, B=REWARD_EDGE_P (STEP 9t FIX
+    ROUND 1; it was REWARD_EDGE_N), so it fires at the START of a request's ~10us pulse if
+    count==1111 then. The part also triggers on ~A FALLING while B is HIGH, and that was the
+    fault: QUEUE_ROOM falls just after the 15th waiting request is counted, REWARD_EDGE_N was
+    HIGH again by then, and the latch set on a request that was ACCEPTED. REWARD_EDGE_P is LOW
+    by then, because its own fall is what clocks the counter (GATED_UP), so ~A's fall always
+    comes after it. A full queue with no new request triggers nothing. Fix round 1 left one
+    case, a request at a full queue less than 10us before the count dropped, flagged and then
+    counted; fix round 2 closes it, because no dose starts while a request is being counted
+    (tests/test_queue_overlap.py). Its ~Q output
+    (`OVERFLOW_EVENT_N`) is a clean ~10us active-LOW pulse -- a genuine SET-bar event, not a
+    state sample.
 
     THE LATCH: `QUEUE_OVERFLOW = NAND(OVERFLOW_EVENT_N, QUEUE_OVERFLOW_BAR)`,
     `QUEUE_OVERFLOW_BAR = NAND(OVERFLOW_RESET_N, QUEUE_OVERFLOW)` -- identical
@@ -783,22 +812,22 @@ def _place_queue_guard(sch, refs):
         (3, "OVERFLOW_RESET_N", "QUEUE_OVERFLOW", "QUEUE_OVERFLOW_BAR"),
         # FIX ROUND 4: the saturating UP gate, an AND no longer (see docstring) --
         # NAND(QUEUE_ROOM, REWARD_EDGE_P) forces GATED_UP to idle HIGH when full.
-        (4, "QUEUE_ROOM", "REWARD_EDGE_P", "GATED_UP"),
+        (4, "QUEUE_ROOM", "REWARD_COUNT_P", "GATED_UP"),       # REWARD_COUNT_P: Step 9t fix round 2
     ])
     two_pin(sch, "Device", "R", "R", "100k", X_QUEUE_LATCH + SAT_DX, Y_QUEUE_LATCH + 3 * GATE_DY,
             "+5V", "QUEUE_OVERFLOW_CLR_N", footprint=FOOTPRINT_R)
 
     # The overflow-event monostable: A=QUEUE_ROOM (must be LOW -- i.e. queue full --
-    # for B to trigger), B=REWARD_EDGE_N (the qualified edge). See this function's
+    # for B to trigger), B=REWARD_COUNT_P (the start of a request's own count). See this function's
     # own docstring for why this is the 74123's native trigger qualification, not an
     # extra gate.
     mono_ref = sch.next_ref("U")
     mono_pins = sch.place("74xx", "74HC123", mono_ref, MONO_VALUE,
                            X_MONO_OVERFLOW, Y_MONO_OVERFLOW, unit=1,
                            footprint=FOOTPRINT_SOIC16,
-                           extra_props={"Description": "Dual retriggerable monostable -- only "
-                                                        "unit A used (overflow-event shaper)"})
-    for pnum, net in (("1", "QUEUE_ROOM"), ("2", "REWARD_EDGE_N"), ("3", "+5V")):
+                           extra_props={"Description": "Dual retriggerable monostable -- unit A "
+                                                        "the overflow event, unit B the request wait"})
+    for pnum, net in (("1", "QUEUE_ROOM"), ("2", "REWARD_COUNT_P"), ("3", "+5V")):
         px, py = pin_pos(X_MONO_OVERFLOW, Y_MONO_OVERFLOW, mono_pins[pnum])
         sch.label(net, px, py)
     px, py = pin_pos(X_MONO_OVERFLOW, Y_MONO_OVERFLOW, mono_pins["4"])   # ~Q
@@ -815,16 +844,16 @@ def _place_queue_guard(sch, refs):
     two_pin(sch, "Device", "R", "R", "22k", X_MONO_OVERFLOW - SAT_DX, Y_MONO_OVERFLOW + GRID(10.16),
             rc_node + "B", "+5V", footprint=FOOTPRINT_R)
 
-    # Unit B of this same package is genuinely unused -- tied off.
-    unused_pins = sch.place("74xx", "74HC123", mono_ref, MONO_VALUE,
+    # Unit B: the request's WAIT (Step 9t fix round 2; tied off until then). Its R and C are in the
+    # late block, _place_request_hold_off().
+    wait_pins = sch.place("74xx", "74HC123", mono_ref, MONO_VALUE,
                              X_MONO_OVERFLOW, Y_MONO_OVERFLOW + SAT_DY * 3, unit=2,
                              footprint=FOOTPRINT_SOIC16)
-    for pnum in ("9", "10", "11", "6", "7"):        # A, B, Clr, Cext, RCext
-        px, py = pin_pos(X_MONO_OVERFLOW, Y_MONO_OVERFLOW + SAT_DY * 3, unused_pins[pnum])
-        sch.label("GND", px, py)
-    for pnum in ("12", "5"):                        # ~Q, Q
-        px, py = pin_pos(X_MONO_OVERFLOW, Y_MONO_OVERFLOW + SAT_DY * 3, unused_pins[pnum])
-        sch.no_connect(px, py)
+    for pnum, net in (("9", "GND"), ("10", "REWARD_IN"), ("11", "+5V"),              # A, B, Clr
+                      ("6", "REQ_WAIT_RC"), ("7", "REQ_WAIT_RCB"),                   # Cext, RCext
+                      ("5", "REQ_WAIT_P"), ("12", "REQ_WAIT_N")):                    # Q, ~Q
+        px, py = pin_pos(X_MONO_OVERFLOW, Y_MONO_OVERFLOW + SAT_DY * 3, wait_pins[pnum])
+        sch.label(net, px, py)
     pwr_x = X_MONO_OVERFLOW + 2 * SAT_DX  # same +X-column convention as every other
     # monostable package's own power unit (_place_monostables()) -- clear of both
     # unit 1's own pins and its RC timing network at X_MONO_OVERFLOW-SAT_DX.
@@ -971,7 +1000,8 @@ def _place_down_counter(sch, refs):
 
 def _place_monostables(sch, refs):
     """Step 4a: the monostable functions this sheet needs, two per 74HC123 package
-    (dual, retriggerable). Three units are never actually retriggered -- see each call
+    (dual, retriggerable). STEP 9t FIX ROUND 2: the edge/load package's unit A no longer shapes the
+    count itself; read _place_request_hold_off() first. Three units are never actually retriggered -- see each call
     site's own reasoning below for why no input there can occur twice inside one
     timeout, making retriggerable-vs-one-shot a distinction without a difference for
     them. The exception, on purpose, is the guard package's unit 1, the Step 9e HOLD
@@ -997,7 +1027,8 @@ def _place_monostables(sch, refs):
     SAME PACKAGE, unit A's OTHER OUTPUT -- FIX ROUND 4 labels the reward shaper's Q
     pin (previously no_connect) as `REWARD_EDGE_P`, the true complement of
     `REWARD_EDGE_N` straight off the part. _place_queue_guard()'s own saturating UP
-    gate needs the active-HIGH sense; taking it from this pin rather than adding an
+    gate and (Step 9t fix round 1) its overflow monostable need the active-HIGH sense, and
+    ~Q is now a no-connect; taking it from this pin rather than adding an
     inverter means no gate ever combines Q with ~Q, so the two outputs' few-ns
     switching skew can never open a decoding window between them.
 
@@ -1056,10 +1087,13 @@ def _place_monostables(sch, refs):
     # `other_net` names the unit's OTHER output when both are genuinely used (fix
     # round 4, REWARD_EDGE_P); None leaves it no_connect, as every unit did before.
     specs = [
-        ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE, 1, "REWARD_IN", "rising", "22k", "1nF", "REWARD_EDGE_N", True, "REWARD_EDGE_P"),
+        ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE, 1, "REQ_WAIT_P", "rising", "100k", "1nF", "REWARD_EDGE_N", True, "REWARD_EDGE_P"),   # ~Q: see `label_as`
         ("EDGE_LOAD", X_MONO_EDGE, Y_MONO_EDGE + SAT_DY * 3, 2, "DOSE_ACTIVE", "rising", "22k", "1nF", "PRESET_LOAD_N", True, None),
         ("GUARD", X_MONO_GUARD, Y_MONO_GUARD + SAT_DY * 3, 2, "DOSE_ACTIVE", "falling", "510k", "220nF", "GUARD_PULSE", False, None),
     ]
+    # Step 9t fix round 2: U16's ~Q is REQ_BUSY_N (_place_request_hold_off()). The old name stays in
+    # `specs` because it names the RC nets, which are on the routed board.
+    label_as = {"REWARD_EDGE_N": "REQ_BUSY_N"}
     # Keyed by PACKAGE (both units of one physical 74HC123 share one reference
     # designator), NOT by (x, y) -- the two units of one package are deliberately
     # placed at DIFFERENT (x, y) (SAT_DY*3 apart, comfortably clear of each unit's own
@@ -1092,7 +1126,7 @@ def _place_monostables(sch, refs):
         out_pin = pin_qn if use_qbar else pin_q
         other_pin = pin_q if use_qbar else pin_qn
         px, py = pin_pos(x, y, pins[out_pin])
-        sch.label(out_net, px, py)
+        sch.label(label_as.get(out_net, out_net), px, py)
         px, py = pin_pos(x, y, pins[other_pin])
         if other_net is None:
             sch.no_connect(px, py)
@@ -1232,7 +1266,8 @@ def _place_control_logic(sch, refs):
         POR_N                = NOT(POR)                               -- fix round 4
         RATE_LIMIT_READY_BAR = NAND(DOSE_ACTIVE_BAR, RATE_LIMIT_READY)-- rate latch, half 2
         RATE_LIMIT_READY     = NAND(RATE_BO_N, RATE_LIMIT_READY_BAR)  -- rate latch, half 1
-        DOSE_END_N           = AND(DOSE_DONE_CLK, ARM_GATE_X)         -- Step 9p, U208 (BL-45; R-L103)
+        DOSE_END_N           = AND(DOSE_DONE_CLK, ARM)                -- Step 9p, U208 (BL-45); ARM since Step 9t
+        QUEUE_CLR            = NOT(ARM)                               -- Step 9t, U54 unit 6 (sensors sheet)
         DOSE_ACTIVE_BAR      = NAND(DOSE_END_N, DOSE_ACTIVE)          -- dose latch, half 2
         DOSE_ACTIVE          = NAND(SET_BAR, DOSE_ACTIVE_BAR)         -- dose latch, half 1
         SET_BAR              = NOT(DOSE_START_POS)
@@ -1251,8 +1286,8 @@ def _place_control_logic(sch, refs):
     the supervisor's existing ARM_GATE_TAP reads the gate closed; and it ENDS THE DOSE IN FLIGHT
     (the dose latch's reset becomes DOSE_DONE_CLK AND ARM_GATE_X, ruling R-L103), so a stall inside
     a 2-4 revolution dose abandons its remainder instead of freezing it -- and so does any other
-    closure of the gate, a PRIME, a PURGE or their park; an ARM_SW disarm still freezes it, as
-    before. The second half is not
+    closure of the gate, a PRIME, a PURGE or their park; and, since Step 9t moved that input to ARM, an ARM_SW
+    disarm. The second half is not
     optional: with the first alone the frozen dose keeps DOSE_ACTIVE HIGH through the recovery
     PRIME, EARLY_N re-latches the stall at the park's crossing in most PRIMEs, and when it does
     not the remainder resumes with the witness stuck dark and the box armed
@@ -1361,7 +1396,7 @@ def _place_control_logic(sch, refs):
 
     u9 = gate_pkg(X_AND_DOSE_START, Y_AND_DOSE_START, ("74LS08", "SN74HC08N"), [
         (1, "QUEUE_NOT_EMPTY", "RATE_LIMIT_READY", "DOSE_START_X"),
-        (2, "ARM", "DOSE_ACTIVE_BAR", "DOSE_START_Y"),
+        (2, "ARM_NO_REQ", "DOSE_ACTIVE_BAR", "DOSE_START_Y"),     # ARM AND REQ_BUSY_N (U8), Step 9t
         (3, "DOSE_START_X", "DOSE_START_Y", "DOSE_START_POS"),
         (4, "STEP_CLK", "ARM", "STEP_CLK_AND_ARM"),
     ])
@@ -1429,9 +1464,10 @@ def _place_control_logic(sch, refs):
     u13_ref = sch.next_ref("U")
     _gate2(sch, "74xx", "74HC00", u13_ref, 1, "74HC00", X_LATCHES, Y_LATCHES,
            "SET_BAR", "DOSE_ACTIVE_BAR", "DOSE_ACTIVE", footprint=FOOTPRINT_SOIC14)
-    # STEP 9p: the reset input is DOSE_END_N = AND(DOSE_DONE_CLK, ARM_GATE_X) (U208 unit 2,
-    # _place_stall_hold(); ruling R-L103): the counter's borrow ends a dose as before, and any
-    # closure of the ARM gate -- a latched stall, PRIME, PURGE, the park -- ends it too, so no
+    # STEP 9p: the reset input is DOSE_END_N = AND(DOSE_DONE_CLK, ARM) (U208 unit 2,
+    # _place_stall_hold(); ruling R-L103; ARM_GATE_X until Step 9t): the counter's borrow ends a
+    # dose as before, and any fall of ARM -- a latched stall, PRIME, PURGE, the park, and since
+    # Step 9t the supervisor's ARM_SW -- ends it too, so no
     # closure leaves a frozen dose for the gate's reopening to resume.
     _gate2(sch, "74xx", "74HC00", u13_ref, 2, "74HC00", X_LATCHES, Y_LATCHES + GATE_DY,
            "DOSE_END_N", "DOSE_ACTIVE", "DOSE_ACTIVE_BAR", footprint=FOOTPRINT_SOIC14)
@@ -1485,7 +1521,7 @@ def _place_control_logic(sch, refs):
         (1, "1", "2", "PARK_REV", "DIR"),                    # contract net DIR
         (2, "3", "4", "PRIME_RAW", "PRIME_ACTIVE"),
         (3, "5", "6", "PURGE_RAW", "PURGE_ACTIVE"),
-        (4, "9", "8", "DOSE_START_POS", "SET_BAR"),
+        (4, "9", "8", "DOSE_START_RC", "SET_BAR"),      # through 10k / 1 nF, _place_request_hold_off()
         # FIX ROUND 4: unit 5, tied off since round 3, now produces the clean
         # active-LOW power-on reset the QUEUE_OVERFLOW latch needs
         # (_place_queue_guard()). Inverting the already-de-glitched POR rather than
@@ -1856,16 +1892,12 @@ def _place_prime_purge(sch, refs):
     witness line directly; the property falls out of a gate Task 6 already built,
     triggered by the one thing this sheet's own AND gate now produces (ARM).
 
-    A DOSE INTERRUPTED MID-FLIGHT BY PRIME/PURGE simply pauses, not corrupts: ARM
-    dropping cuts GATED_STEP (_place_control_logic()) immediately, freezing the
-    down-counter mid-count (its own DOWN clock stops changing) while DOSE_ACTIVE stays
-    latched HIGH (nothing resets it -- ~BO cannot fire on a frozen counter) and QUIET
-    stays asserted throughout (a beneficial side effect: priming/purging disturbs the
-    line, so gating the air sensor off for it is exactly the right behaviour, not
-    merely a tolerated one). Once PRIME/PURGE releases and ARM returns, stepping
-    resumes from exactly where it stopped and completes normally -- the queue was never
-    touched (it only decrements on the completion event, which has not yet happened),
-    so no dose is lost or double-counted.
+    A DOSE INTERRUPTED MID-FLIGHT BY PRIME/PURGE IS ABANDONED, AND THE QUEUE WITH IT. Until Step 9p
+    the dose froze and resumed after the release, and until Step 9t the queued requests waited for
+    the re-arm. Now ARM's fall cuts GATED_STEP, resets the dose latch (DOSE_END_N, U208) and clears
+    the queue counter (QUEUE_CLR = NOT(ARM), U54 unit 6): what the head delivered before the press
+    is delivered and unwitnessed, the rest of that dose and every waiting request are gone, and
+    nothing is given at the re-arm that was not requested after it.
     """
     for ref_prefix, x, y, raw_net in (
         ("SW", X_SWP, Y_SWP, "PRIME_RAW"),
@@ -2657,6 +2689,7 @@ def _place_witness(sch, refs):
     ABOVE COULD BE TRUSTED. `Bench.dose()` drove `DOSE_ACTIVE` for exactly 200N WALL-CLOCK
     commanded steps. The board counts `GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE` with
     `ARM = RUN_PERMIT AND PARK_N AND ARM_SW` (and STALL_N since Step 9p), so a button press FREEZES the dose counter
+    (as wired then; since R-L103 the press ENDS the dose)
     and `DOSE_ACTIVE` stays HIGH until the head has actually been given its 200N steps.
     Every mid-dose button case in the suite therefore ran on a timeline the board cannot
     produce. Re-run with the window counted the way the board counts it:
@@ -5088,8 +5121,8 @@ def _place_annotations(sch):
         "on becoming true in response to it. That is the whole of round 4's critical",
         "fix (NOTE4), and it is the property a future change is most likely to break.",
         "",
-        "STEP 9p (U208; R-L103): the reset is now DOSE_END_N = DOSE_DONE_CLK AND",
-        "ARM_GATE_X, so a closed ARM gate (stall, PRIME, PURGE, park) ends a dose",
+        "STEP 9p (U208), 9t: the reset is now DOSE_END_N = DOSE_DONE_CLK AND ARM,",
+        "so any stop (stall, PRIME, PURGE, park, the supervisor) ends a dose",
         "with steps still owed. Such a dose leaves the counter NON-ZERO, so",
         "DOSE_DONE_CLK stays HIGH and, once the gate reopens, this latch DOES latch",
         "between doses. Benign: the next DOSE_START_POS sets it as at any start, that",
@@ -5270,10 +5303,10 @@ def _place_annotations(sch):
         "      the round-3 queue could never come down: the guard gate manufactured",
         "      the very edge its own note said a constant level could not produce.",
         "",
-        "THE FIX, one gate: GATED_UP = NAND(QUEUE_ROOM, REWARD_EDGE_P), taking the",
+        "THE FIX, one gate: GATED_UP = NAND(QUEUE_ROOM, REWARD_COUNT_P) (Step 9t), taking the",
         "active-HIGH shaped edge from the reward monostable's OWN Q pin (previously",
         "no_connect) rather than inverting ~Q, so nothing ever combines Q with ~Q.",
-        "  room  (QUEUE_ROOM=1): GATED_UP = REWARD_EDGE_N -- bit-for-bit the waveform",
+        "  room  (QUEUE_ROOM=1): GATED_UP = NOT(REWARD_COUNT_P) -- idles HIGH, the waveform",
         "        the UP pin saw before any of this guarding existed.",
         "  full  (QUEUE_ROOM=0): GATED_UP = 1, the IDLE level. Edge suppressed AND",
         "        note B satisfied, which is the whole point.",
@@ -5288,7 +5321,7 @@ def _place_annotations(sch):
         "the dose-start pulse: idles HIGH, one pulse per dose, decrementing on its own",
         "trailing edge. See _place_queue_counter().",
         "",
-        "THE LATCH: an overflow-event monostable triggers on REWARD_EDGE_N's own rising",
+        "THE LATCH: an overflow-event monostable triggers on REWARD_COUNT_P's own rising",
         "edge, but ONLY while QUEUE_ROOM is LOW -- using the 74123 family's own native",
         "trigger qualification (B triggers on a rising edge only while A is LOW),",
         "needing no extra gate to tell \"a real rejected request\" apart from \"the queue",
@@ -5611,6 +5644,7 @@ def build() -> tuple[Sch, dict]:
     _place_encoder_inputs(sch, refs)          # Step 9n fix round 1 -- the same block
     _place_gl(sch, refs)                      # Step 9n Part 1b -- the same block
     _place_stall_hold(sch, refs)              # Step 9p (BL-45) -- the same block
+    _place_request_hold_off(sch, refs)        # Step 9t fix round 2 (R-L111) -- the same block
     _place_annotations(sch)
 
     lock_unit_footprints(sch)       # Task 11: every unit carries its footprint
@@ -6110,7 +6144,24 @@ X_HOLD, Y_HOLD = GRID(368.3), Y_ROW4 + GRID(63.5)
 
 
 def _place_stall_hold(sch, refs):
-    """STEP 9p: THE STALL HOLD (design-review BL-45; ruling R-L99; the owner's answer of
+    """STEP 9t READ THIS FIRST: unit 2's second input is now ARM, not ARM_GATE_X, so
+
+        unit 2   DOSE_END_N = AND(DOSE_DONE_CLK, ARM)
+
+    and the supervisor's own stops (ARM_SW: DIP, float, battery, air, an MCU reset) end the dose in
+    flight too, instead of freezing it to finish after the re-arm ("nothing is given late", the owner,
+    2026-12-23). ARM = ARM_GATE_X AND ARM_SW, so every closure argued below still ends the dose, one
+    HC08 (10 ns typ, 25 max) later; where the text below says ARM_GATE_X closes or reopens the reset,
+    read ARM. At a re-arm the reset is released one LVC gate after ARM and a set needs three HC gates
+    after it AND a request counted since (the queue is held at 0000 until ARM: QUEUE_CLR).
+    WHAT AN ARM_SW STOP LEAVES. It has no park, so the rotor rests off the index. Stopped 96 steps or
+    more past the last crossing, DOSE_PULSE stays HIGH, the watchdog runs on STEP_CLK and latches the
+    stall within 223 steps: the gate closes and the box asks for a PRIME. Stopped earlier than that,
+    the box re-arms lit, and the NEXT dose is given whole but not witnessed (HOMED refuses it) and
+    then latches the stall. Neither is certified. So PRIME after any stop that cut a dose
+    (tests/test_stop_discard.py measures both). The rest of this docstring is Step 9p's.
+
+    STEP 9p: THE STALL HOLD (design-review BL-45; ruling R-L99; the owner's answer of
     2026-12-19, "Design the hold"; ruling R-L103, review 1's I-1). Two AND gates in one
     SN74LVC2G08:
 
@@ -6119,14 +6170,13 @@ def _place_stall_hold(sch, refs):
 
     so DOSE_END_N = DOSE_DONE_CLK AND RUN_PERMIT AND PARK_N AND STALL_N. Unit 2 read STALL_N at
     3a3347d; R-L103 moved it to ARM_GATE_X (no part added): a stall, a PRIME, a PURGE or the
-    park they start abandons the dose in flight at once. A disarm through ARM_SW (the
-    supervisor: DIP, float, battery, air) is not a term of ARM_GATE_X, so those doses still
-    freeze and resume, as before.
+    park they start abandons the dose in flight at once. STEP 9t moved it on to ARM, so a disarm
+    through ARM_SW (the supervisor: DIP, float, battery, air) abandons it too.
 
     WHY. Until this step a latched stall only kept the witness dark: ARM had no stall term, so
     every queued and every new request still started, stepped into a jam or delivered unwitnessed,
     while the status line said armed=1 (Step 9o fix round 5, C-1). With unit 1, STALL_N is a term
-    of ARM_GATE_X, so ARM falls, DOSE_START_POS and GATED_STEP are held LOW, the queue holds, the
+    of ARM_GATE_X, so ARM falls, DOSE_START_POS and GATED_STEP are held LOW, the queue empties (9t), the
     witness mux shows the disarmed CFG_PULSE line (dark), and ARM_GATE_TAP -- which already taps
     ARM_GATE_X for the supervisor (_place_taps()) -- reads the gate closed: armed=0, why=gate, with
     no new MCU pin. PRIME or PURGE clears the latch (RUN_PERMIT on its ~RD), as before.
@@ -6230,7 +6280,7 @@ def _place_stall_hold(sch, refs):
     u, cd = HOLD_U_REF, HOLD_C_REF
     units = (
         (1, ("1", "2", "7"), ("ARM_PERMIT_PARK", "STALL_N", "ARM_GATE_X")),
-        (2, ("5", "6", "3"), ("DOSE_DONE_CLK", "ARM_GATE_X", "DOSE_END_N")),
+        (2, ("5", "6", "3"), ("DOSE_DONE_CLK", "ARM", "DOSE_END_N")),
     )
     for unit, pnums, nets in units:
         y = Y_HOLD + (unit - 1) * TAP_DY
@@ -6247,11 +6297,88 @@ def _place_stall_hold(sch, refs):
     note_block(sch, [
         f"STALL HOLD (Step 9p, BL-45). {u}: ARM_GATE_X = ARM_PERMIT_PARK AND STALL_N -- a latched stall",
         "closes the ARM gate (no dose starts; ARM_GATE_TAP reads closed, armed=0 why=gate).",
-        "DOSE_END_N = DOSE_DONE_CLK AND ARM_GATE_X (R-L103) -- any closure (stall, PRIME, PURGE,",
-        "park) ends the dose in flight; its remainder is abandoned, never resumed. An ARM_SW",
-        "disarm (supervisor) does not touch ARM_GATE_X: those doses freeze and resume.",
+        "DOSE_END_N = DOSE_DONE_CLK AND ARM (Step 9t; ARM_GATE_X at R-L103) -- any stop (stall, PRIME,",
+        "PURGE, park, or the supervisor's ARM_SW) ends the dose in flight; its remainder is",
+        "abandoned, never resumed. The same net, inverted (QUEUE_CLR), empties the queue.",
     ], X_HOLD + SAT_DX, Y_HOLD)
     refs["stall_hold"] = {"u": u, "decouple_c": cd}
+
+
+# STEP 9t FIX ROUND 2: the request hold-off's parts, the next of the late block.
+WAIT_U_REF, WAIT_C_DEC_REF = f"U{LATE_REF_BASE + 9}", f"C{LATE_REF_BASE + 17}"
+WAIT_VALUE = "SN74LVC1G08DBVR"
+FOOTPRINT_SOT23_5 = "Package_TO_SOT_SMD:SOT-23-5"
+X_WAIT, Y_WAIT = GRID(368.3), Y_ROW4 + GRID(139.7)
+
+
+def _place_request_hold_off(sch, refs):
+    """STEP 9t FIX ROUND 2 (ruling R-L111): a request and a dose start never clock the queue at once.
+
+    THE FAULT. U11 counts a request on UP and a dose on DOWN, and TI's note B (SCLS122) wants each
+    clock HIGH while the other counts. Both were ~10 us LOW pulses started by unrelated events. A
+    request inside the 10 us before a dose start was lost, and one inside the 10 us after it took
+    the dose's own count away, so the animal was owed one dose too many.
+
+    THE CURE, three pulses in a fixed order, all with 1 nF:
+
+        WAIT   U20 unit 2   REWARD_IN rising     47k   21 us    REQ_WAIT_P / REQ_WAIT_N
+        BUSY   U16 unit 1   REQ_WAIT_P rising    100k  45 us    REWARD_EDGE_P / REQ_BUSY_N
+        LOAD   U16 unit 2   DOSE_ACTIVE rising   22k   10 us    PRESET_LOAD_N, the DOWN clock, unchanged
+
+        REWARD_COUNT_P = REWARD_EDGE_P AND REQ_WAIT_N      the gate placed here: HIGH from 21 to 45 us
+        ARM_NO_REQ     = ARM AND REQ_BUSY_N                U8's spare section (interface sheet)
+        DOSE_START_Y   = ARM_NO_REQ AND DOSE_ACTIVE_BAR    U25 unit 2, which read ARM
+
+    A dose that started before the request has finished its LOAD before WAIT ends, and no dose starts
+    while BUSY lasts, so UP is LOW only while DOWN is HIGH and still. The count falls on BUSY's end,
+    as a request's count always did, and the dose it allows starts after it.
+    BUSY is triggered by WAIT, not by REWARD_IN, so REQ_WAIT_N is already LOW when REWARD_EDGE_P
+    rises and the AND gives no pulse at the start.
+
+    WHY THE START NEEDS AN RC. BUSY can close ARM_NO_REQ at any instant of a dose start. Without
+    the RC it can cut the set pulse short after DOSE_ACTIVE has risen: the load runs, the latch does
+    not take, and the dose is counted twice (84 ns of phases at typical delays, 160 ns at maximum;
+    the model finds both). DOSE_START_POS now reaches U30 unit 4 through 10k / 1 nF. U30 is an
+    SN74HCT14: having crossed VT+ the node must fall to VT-, at least 0.4 V, before SET_BAR can
+    rise, so a set pulse is absent or at least 1.9 us long, against the 0.22 us the latch needs.
+    It delays a dose start by 2.6 to 5.6 us.
+
+    THE ORDER HOLDS OVER TOLERANCE (hardware/spice/request_hold_off.py, ngspice): LOAD 7.8 to 12.5
+    us, WAIT 16.5 to 27.0, BUSY 34.4 to 58.7, each at its own worst corner. The three share one C
+    value and one part type, so a K that is off at 1 nF moves them together.
+    TWO REQUESTS: the lit-width filter cannot give two REWARD_IN edges closer than 32 us (its RC
+    and U205's 0.4 V of hysteresis), which is longer than WAIT, so every edge has its own count.
+    A FULL QUEUE: nothing can change the count between REWARD_COUNT_P's rise and its fall, so the
+    overflow latch and the counter always agree. The one exception of fix round 1 is gone.
+    A STOP during any of the three clears the count (QUEUE_CLR) and ends the dose (DOSE_END_N).
+    WHAT IT COSTS. A request reaches the count 34 to 59 us after REWARD_IN, not 10, inside
+    fiber_links.EDGE_PATH_ALLOWANCE. A dose start that meets a request waits up to 65 us for it.
+
+    THE PART: SN74LVC1G08DBVR, SOT-23-5 (TI SCES217): 1 = A, 2 = B, 3 = GND, 4 = Y, 5 = VCC, as the
+    installed 74xGxx:74LVC1G08 symbol has them. One package more (48 -> 49).
+    tests/test_queue_overlap.py sweeps it, with the board before this step as the control.
+    """
+    u, cd = WAIT_U_REF, WAIT_C_DEC_REF
+    r_wait, c_wait = f"R{LATE_REF_BASE + 19}", f"C{LATE_REF_BASE + 16}"
+    r_start, c_start = f"R{LATE_REF_BASE + 20}", f"C{LATE_REF_BASE + 18}"
+    pins = sch.place("74xGxx", "74LVC1G08", u, WAIT_VALUE, X_WAIT, Y_WAIT, footprint=FOOTPRINT_SOT23_5)
+    for pnum, net in (("1", "REWARD_EDGE_P"), ("2", "REQ_WAIT_N"), ("3", "GND"),
+                      ("4", "REWARD_COUNT_P"), ("5", "+5V")):
+        sch.label(net, *pin_pos(X_WAIT, Y_WAIT, pins[pnum]))
+    x, y = X_WAIT - SAT_DX, Y_WAIT
+    two_pin_at(sch, "C", cd, "100nF", x, y, "+5V", "GND", FOOTPRINT_C_SMALL)
+    two_pin_at(sch, "C", c_wait, "1nF", x, y + SAT_DY, "REQ_WAIT_RC", "REQ_WAIT_RCB", FOOTPRINT_C_SMALL)
+    two_pin_at(sch, "R", r_wait, "47k", x, y + 2 * SAT_DY, "REQ_WAIT_RCB", "+5V", FOOTPRINT_R)
+    two_pin_at(sch, "R", r_start, "10k", x - SAT_DX, y, "DOSE_START_POS", "DOSE_START_RC", FOOTPRINT_R)
+    two_pin_at(sch, "C", c_start, "1nF", x - SAT_DX, y + SAT_DY, "DOSE_START_RC", "GND", FOOTPRINT_C_SMALL)
+    note_block(sch, [
+        f"REQUEST HOLD-OFF (Step 9t fix round 2, R-L111). {u}: REWARD_COUNT_P = REWARD_EDGE_P AND REQ_WAIT_N.",
+        "A request waits 21 us (U20 unit 2) for any load pulse to end, then counts at 45 us (U16 unit 1).",
+        "REQ_BUSY_N holds dose starts off meanwhile (U8, ARM_NO_REQ). So U11's UP and DOWN never overlap.",
+        f"{r_start} / {c_start} into U30 (a Schmitt): a dose start is refused whole or taken whole.",
+    ], X_WAIT + SAT_DX, Y_WAIT)
+    refs["request_hold_off"] = {"u": u, "decouple_c": cd, "r_wait": r_wait, "c_wait": c_wait,
+                                "r_start": r_start, "c_start": c_start}
 
 
 INV_PINS = {1: ("1", "2"), 2: ("3", "4"), 3: ("5", "6"), 4: ("9", "8"), 5: ("11", "10"), 6: ("13", "12")}

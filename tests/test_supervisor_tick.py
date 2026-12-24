@@ -192,10 +192,10 @@ def test_a_frame_across_the_uint32_ms_wrap_plays_unchanged():          # Review 
 
 
 def test_a_reset_mid_terminator_leaves_the_line_at_disarmed_idle_and_reannounces():
-    # 50 ms into the 100 ms terminator: board.reset_mcu() floats the outputs (the board's pulls
+    # 40 ms into the 50 ms terminator (past the 35 ms pulse ceiling, so the frame is closed): board.reset_mcu() floats the outputs (the board's pulls
     # give ARM_SW 0 and CFG net 1), and the state becomes at_power_up
     board = good_board()
-    reset_ms = FIRST_FRAME_MS + FRAME_MS - 50
+    reset_ms = FIRST_FRAME_MS + FRAME_MS - 10
     board.run(reset_ms)
     assert witness_level_at(board, reset_ms) == 0          # on the terminator's LOW
     board.reset_mcu()
@@ -211,6 +211,24 @@ def test_a_reset_mid_terminator_leaves_the_line_at_disarmed_idle_and_reannounces
     # After the reset the box announced again before it armed. The reset restarts the battery's
     # window from the reset (Task 5): it reads OK, and announces, 1000 ms after it.
     assert board.arm_writes == [(reset_ms + BATTERY_FIRST_OK_MS + 2 * FRAME_MS, 1)]
+
+
+@pytest.mark.parametrize("into_ms", [5, 25, 34])
+def test_a_reset_in_the_terminators_first_35_ms_loses_one_announcement_and_forges_nothing(into_ms):
+    """The LOW is then a pulse's width, so the cut frame stays open and merges into the next: its
+    announcement is lost. The window is 35 ms at any terminator longer than that (100 ms until Step
+    9t, 50 since). The first frame after a reset never arms (F-R14), so the arm is still announced."""
+    board = good_board()
+    reset_ms = FIRST_FRAME_MS + FRAME_MS - 50 + into_ms
+    board.run(reset_ms)
+    board.reset_mcu()
+    board.run(reset_ms + BATTERY_FIRST_OK_MS + 2 * FRAME_MS + 500)
+    events = board.events(DEC_MAX)
+    anns = [e for e in events if isinstance(e, ConfigAnnouncement)]
+    assert volume_ul(events, DEC_MAX) == 0.0 and anns
+    assert len({(a.revolutions_per_dose, a.policy_generation) for a in anns}) == 1
+    arm, = [t for t, v in board.arm_writes if v == 1]
+    assert arm == reset_ms + BATTERY_FIRST_OK_MS + 2 * FRAME_MS and anns[-1].t_ms > arm - FRAME_MS
 
 
 # ------------------------------------------------- the helpers the tick is built on

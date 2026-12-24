@@ -275,7 +275,7 @@ CTR_D = ["15", "1", "10", "9"]  # D0..D3
 #   * (Step 9n Part 1b) GL: a tenth 74HC74, U203 (L, NEAR's two stages without the lock); its
 #     gates are spare units of U7 and U201, already counted, and its RC is an RC node (`Sim`).
 #   * (Step 9p) the stall hold, U208, an SN74LVC2G08: ARM_GATE_X = AND(ARM_PERMIT_PARK, STALL_N)
-#     and DOSE_END_N = AND(DOSE_DONE_CLK, ARM_GATE_X) (ruling R-L103; STALL_N at 3a3347d). The
+#     and DOSE_END_N = AND(DOSE_DONE_CLK, ARM) (Step 9t; ARM_GATE_X at R-L103, STALL_N at 3a3347d). The
 #     harness reads both (`Bench.dose`): ARM_GATE_X decides whether a sub-tick gives a dose step,
 #     and DOSE_END_N LOW ends the dose.
 EXPECTED_PARTS = {"74HC86": 1, "74HC74": 10, "74LS27": 1, "74LS20": 2,
@@ -917,8 +917,10 @@ class Bench:
         # harness counts the dose itself (`Bench.dose`), so it holds DOSE_DONE_CLK HIGH -- the level
         # it has throughout a dose -- and reads the board's DOSE_END_N, which is then the ARM gate
         # (Step 9p; ruling R-L103).
+        # ARM_SW is the supervisor's, asserted throughout here. Since Step 9t it is a term of
+        # DOSE_END_N (through ARM), so it has to be driven: LOW, it would end every dose.
         self.sim.tick(POR_RC_RAW=False, DOSE_ACTIVE=False, STEP=False, STEP_CLK=False,
-                      PRIME_RAW=True, PURGE_RAW=True, DOSE_DONE_CLK=True,
+                      PRIME_RAW=True, PURGE_RAW=True, DOSE_DONE_CLK=True, ARM_SW=True,
                       ENCODER_A=a, ENCODER_B=b, ENCODER_Z=z)
         assert self.sim.net["POR"] is True and self.sim.net["POR_N"] is False, (
             "the modelled inverter package did not produce POR/POR_N from POR_RC_RAW"
@@ -2721,7 +2723,7 @@ def test_a_dose_contaminated_by_a_mid_flight_prime_is_not_certified(graph):
     a test whose premise is not established is not testing anything.
 
     STEP 9p FIX ROUND 1 (ruling R-L103): ON THE PLACED BOARD THE PRESS ENDS THE DOSE. The PRIME
-    closes the ARM gate, which is a term of the dose latch's reset, so the dose is abandoned at the
+    closes the ARM gate, which is a term of the dose latch's reset (through ARM since Step 9t), so the dose is abandoned at the
     press and never resumes: the head turns only the PRIME's own way to the next index, one
     revolution in all, and the witness's dark from the onset is under a 2-revolution min_dose even
     with ARM_SW never withdrawn. The premise below -- the dose RESUMES after the PRIME, over-

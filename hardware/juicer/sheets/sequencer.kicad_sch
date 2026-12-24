@@ -12208,6 +12208,207 @@
 		)
 		(embedded_fonts no)
 	)
+(symbol "74xGxx:74LVC1G08"
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "U"
+			(at -5.08 7.62 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "74LVC1G08"
+			(at 7.62 -7.62 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/sn74lvc1g08.pdf"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Single AND Gate, Low-Voltage CMOS"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "Single Gate AND LVC CMOS"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "SOT?23* Texas?R-PDSO-G5?DCK* Texas?R-PDSO-N5?DRL* Texas?X2SON*0.8x0.8mm*P0.48mm*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "74LVC1G08_0_1"
+			(arc
+				(start 0 5.08)
+				(mid 5.0579 0)
+				(end 0 -5.08)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0 -5.08) (xy -7.62 -5.08) (xy -7.62 5.08) (xy 0 5.08)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+		)
+		(symbol "74LVC1G08_1_1"
+			(pin input line
+				(at -15.24 2.54 0)
+				(length 7.62)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin input line
+				(at -15.24 -2.54 0)
+				(length 7.62)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin power_in line
+				(at 0 -10.16 90)
+				(length 5.08)
+				(name "GND"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin output line
+				(at 12.7 0 180)
+				(length 7.62)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin power_in line
+				(at 0 10.16 270)
+				(length 5.08)
+				(name "VCC"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "5"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
 	)
 	(symbol
 		(lib_id "Device:Crystal")
@@ -12795,11 +12996,11 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "POR"
+	(global_label "QUEUE_CLR"
 		(shape bidirectional)
 		(at 7.620000000000001 152.39999999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "2dd5db39-da93-4141-86d5-ff62059dc685")
+		(uuid "a5c217ac-47f5-486d-b0d5-97c832a8b112")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 7.620000000000001 152.39999999999998 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -15252,11 +15453,11 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "REWARD_IN"
+	(global_label "REQ_WAIT_P"
 		(shape bidirectional)
 		(at 7.620000000000001 424.18 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "4c264724-579b-4d79-b371-86351fe805e2")
+		(uuid "77507508-af1a-468e-9e8f-d8198ad8b812")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 7.620000000000001 424.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -15272,11 +15473,11 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "REWARD_EDGE_N"
+	(global_label "REQ_BUSY_N"
 		(shape bidirectional)
 		(at 33.019999999999996 424.18 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "8b40a1af-3850-491e-ad55-411b7b7626c3")
+		(uuid "8f9b80eb-8a7c-4b9a-8f9f-2c7aef8e400b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 33.019999999999996 424.18 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -15380,7 +15581,7 @@
 			(at -15.748000000000001 429.26000000000005 0)
 			(effects (font (size 1.27 1.27)))
 		)
-		(property "Value" "22k"
+		(property "Value" "100k"
 			(at -15.748000000000001 431.80000000000007 0)
 			(effects (font (size 1.27 1.27)))
 		)
@@ -16804,11 +17005,11 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "REWARD_EDGE_P"
+	(global_label "REWARD_COUNT_P"
 		(shape bidirectional)
 		(at 68.58 1158.2399999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "b1ba5a31-fb34-4391-96f3-88f008364c33")
+		(uuid "fb944ed9-0b50-4ed7-81d6-fdb2936f516b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 68.58 1158.2399999999998 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -17014,7 +17215,7 @@
 			(at 132.08 1117.6 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-		(property "Description" "Dual retriggerable monostable -- only unit A used (overflow-event shaper)"
+		(property "Description" "Dual retriggerable monostable -- unit A the overflow event, unit B the request wait"
 			(at 132.08 1117.6 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
@@ -17043,11 +17244,11 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "REWARD_EDGE_N"
+	(global_label "REWARD_COUNT_P"
 		(shape bidirectional)
 		(at 119.38000000000001 1122.6799999999998 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "fc702130-3f53-44f2-8551-a3240cc385d5")
+		(uuid "dda62256-0e5c-46c5-8306-8a83c9dc9055")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 119.38000000000001 1122.6799999999998 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -17257,53 +17458,65 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "GND"
+	(global_label "REWARD_IN"
 		(shape bidirectional)
 		(at 119.38000000000001 1183.6399999999999 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "af737551-4952-4e79-8c03-567ed790750f")
+		(uuid "508c0c65-37ca-482e-a55d-929d64b94b7e")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 119.38000000000001 1183.6399999999999 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "GND"
+	(global_label "+5V"
 		(shape bidirectional)
 		(at 132.08 1191.26 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "0145ec99-0820-46cf-ab03-6d9847f7938c")
+		(uuid "cd95e310-44c9-4b22-9bd2-de86a8f9be44")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 132.08 1191.26 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "GND"
+	(global_label "REQ_WAIT_RC"
 		(shape bidirectional)
 		(at 119.38000000000001 1176.02 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "c0f29894-a114-4fb9-9a73-aa1cc0c6e1cd")
+		(uuid "3ee9ff76-4761-4bab-9bb5-22fc1928d61d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 119.38000000000001 1176.02 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "GND"
+	(global_label "REQ_WAIT_RCB"
 		(shape bidirectional)
 		(at 119.38000000000001 1173.48 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "f222c251-2386-49b7-a733-cc0377f05fa5")
+		(uuid "b136bc32-9d08-4669-8221-a4044cd88e3e")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 119.38000000000001 1173.48 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(no_connect
-		(at 144.78 1183.6399999999999)
-		(uuid "5e63f4af-1ff9-4112-9f7b-d19fa5143ae9")
+	(global_label "REQ_WAIT_P"
+		(shape bidirectional)
+		(at 144.78 1173.48 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "b4925e98-e094-4fbe-9d38-4d7811750e28")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 144.78 1173.48 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 	)
-	(no_connect
-		(at 144.78 1173.48)
-		(uuid "c03bd2c0-2fb2-40a5-8871-8cfd5a858f74")
+	(global_label "REQ_WAIT_N"
+		(shape bidirectional)
+		(at 144.78 1183.6399999999999 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "2ab521f6-a859-4298-9a85-0e82cac22a70")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 144.78 1183.6399999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 	)
 	(symbol
 		(lib_id "74xx:74HC123")
@@ -18627,11 +18840,11 @@
 			)
 		)
 	)
-	(global_label "ARM"
+	(global_label "ARM_NO_REQ"
 		(shape bidirectional)
 		(at 12.7 568.96 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "0ec042b0-322c-4856-8941-9f13d17b8854")
+		(uuid "6abdc8f9-ae54-4767-984a-df35d9fbe60f")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 12.7 568.96 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -20705,11 +20918,11 @@
 			)
 		)
 	)
-	(global_label "DOSE_START_POS"
+	(global_label "DOSE_START_RC"
 		(shape bidirectional)
 		(at 68.58 660.4 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "6325075d-5b2d-4767-b2dc-094f4ea799d7")
+		(uuid "5e22c171-f594-4d01-9da5-5fa5e03f483d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 68.58 660.4 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -30338,11 +30551,11 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 	)
-	(global_label "ARM_GATE_X"
+	(global_label "ARM"
 		(shape bidirectional)
 		(at 353.06 640.0799999999999 0)
 		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "6a710361-9372-4d4e-a170-243f22514caa")
+		(uuid "0e9c6f76-e815-4f3d-a21c-167b523f1115")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 353.06 640.0799999999999 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
@@ -30478,20 +30691,403 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "69f776cb-7a30-4c3f-b92c-a5005abd4ff5")
 	)
-	(text "DOSE_END_N = DOSE_DONE_CLK AND ARM_GATE_X (R-L103) -- any closure (stall, PRIME, PURGE,"
+	(text "DOSE_END_N = DOSE_DONE_CLK AND ARM (Step 9t; ARM_GATE_X at R-L103) -- any stop (stall, PRIME,"
 		(at 406.40000000000003 632.4599999999999 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "5a9f0c43-ac25-4ad3-96aa-e7c7173b73be")
+		(uuid "7284f9ce-01fd-42d0-9447-b953dd90cc45")
 	)
-	(text "park) ends the dose in flight; its remainder is abandoned, never resumed. An ARM_SW"
+	(text "PURGE, park, or the supervisor's ARM_SW) ends the dose in flight; its remainder is"
 		(at 406.40000000000003 637.54 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "7738090d-ad66-4037-9ba9-61636373fa8d")
+		(uuid "868ec608-50fd-4ccd-bef1-748084dba463")
 	)
-	(text "disarm (supervisor) does not touch ARM_GATE_X: those doses freeze and resume."
+	(text "abandoned, never resumed. The same net, inverted (QUEUE_CLR), empties the queue."
 		(at 406.40000000000003 642.62 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "13a1fa75-68c0-4ea6-812e-7cce65ff305f")
+		(uuid "cc906fd0-def6-40dd-8c49-0306c217141c")
+	)
+	(symbol
+		(lib_id "74xGxx:74LVC1G08")
+		(at 368.3 698.5 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "ae6d1574-ee2a-4ac8-a060-d716c4340052")
+		(property "Reference" "U209"
+			(at 370.332 698.5 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "SN74LVC1G08DBVR"
+			(at 370.332 701.04 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Package_TO_SOT_SMD:SOT-23-5"
+			(at 368.3 698.5 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 368.3 698.5 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "6dd6370a-6921-4afd-ba85-597b5d1e13cb"))
+		(pin "2" (uuid "8604face-5a72-4f20-947a-21d546fabed6"))
+		(pin "3" (uuid "086ba937-2577-433b-b149-7f376031294a"))
+		(pin "4" (uuid "7c16b71f-b9b7-4a6a-a8c3-2dbbeac2df86"))
+		(pin "5" (uuid "04cd9855-4fef-42f7-8d83-92378a1194e9"))
+		(instances
+			(project "juicer"
+				(path "/e4a69cdf-320f-4cd2-9095-e7fbe42a117c/b5dd60a7-a10a-4cea-8ee0-f27a9e74bf03"
+					(reference "U209") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "REWARD_EDGE_P"
+		(shape bidirectional)
+		(at 353.06 695.96 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "c70a5486-ae72-4023-a9f3-6e7e1d6063a0")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 353.06 695.96 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "REQ_WAIT_N"
+		(shape bidirectional)
+		(at 353.06 701.04 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "a1ff6e5c-4cf7-48be-89ff-397e5822b9e1")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 353.06 701.04 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 368.3 708.66 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "4be6dbe6-5c65-4f74-83f0-6d4e4d12bfbf")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 368.3 708.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "REWARD_COUNT_P"
+		(shape bidirectional)
+		(at 381.0 698.5 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "0cc42066-4f40-4811-b3a3-b79c9a15e46c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 381.0 698.5 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "+5V"
+		(shape bidirectional)
+		(at 368.3 688.34 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "bce5d509-a1d9-4329-b490-c1e5f478c8b3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 368.3 688.34 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 330.2 698.5 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "e100a5d3-0aa8-4fdc-aaf3-059ebff38fbe")
+		(property "Reference" "C217"
+			(at 332.23199999999997 698.5 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "100nF"
+			(at 332.23199999999997 701.04 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 330.2 698.5 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 330.2 698.5 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "23ecb94f-e47b-4d92-b0e6-4b05e4d11352"))
+		(pin "2" (uuid "4f774250-92bb-491d-acc7-0f55847ea74e"))
+		(instances
+			(project "juicer"
+				(path "/e4a69cdf-320f-4cd2-9095-e7fbe42a117c/b5dd60a7-a10a-4cea-8ee0-f27a9e74bf03"
+					(reference "C217") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+5V"
+		(shape bidirectional)
+		(at 330.2 694.69 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "de1836af-1e83-4e0a-9380-8e17770153de")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 330.2 694.69 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 330.2 702.31 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "0cfbce8f-4e5b-4739-b99b-d4800dbf2ac0")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 330.2 702.31 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 330.2 718.82 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "a74481ce-9a8d-46cb-b995-07055a6c274c")
+		(property "Reference" "C216"
+			(at 332.23199999999997 718.82 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "1nF"
+			(at 332.23199999999997 721.36 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 330.2 718.82 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 330.2 718.82 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "f75f8952-b5f3-4b29-9ee8-54b7160e615a"))
+		(pin "2" (uuid "7ad14c09-a935-4619-b614-b4025a87946f"))
+		(instances
+			(project "juicer"
+				(path "/e4a69cdf-320f-4cd2-9095-e7fbe42a117c/b5dd60a7-a10a-4cea-8ee0-f27a9e74bf03"
+					(reference "C216") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "REQ_WAIT_RC"
+		(shape bidirectional)
+		(at 330.2 715.0100000000001 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "e1be7495-b249-4cf4-96db-3995533b52e9")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 330.2 715.0100000000001 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "REQ_WAIT_RCB"
+		(shape bidirectional)
+		(at 330.2 722.63 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "5d8af111-7d03-4f41-aade-ba7d071441c8")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 330.2 722.63 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 330.2 739.14 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "04cec61f-015e-47f1-ba85-a0fca8acc654")
+		(property "Reference" "R219"
+			(at 332.23199999999997 739.14 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "47k"
+			(at 332.23199999999997 741.68 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 330.2 739.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 330.2 739.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "870ffb42-09b4-43ea-823e-de97bb3b13cd"))
+		(pin "2" (uuid "41085305-3dd0-4a12-b99e-d54db4530699"))
+		(instances
+			(project "juicer"
+				(path "/e4a69cdf-320f-4cd2-9095-e7fbe42a117c/b5dd60a7-a10a-4cea-8ee0-f27a9e74bf03"
+					(reference "R219") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "REQ_WAIT_RCB"
+		(shape bidirectional)
+		(at 330.2 735.33 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "a4f4f5f5-b97e-4a1f-b331-f9ce6358b7a2")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 330.2 735.33 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "+5V"
+		(shape bidirectional)
+		(at 330.2 742.9499999999999 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "47b4b7ff-b588-42fe-b030-1fda9dcb2c80")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 330.2 742.9499999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 292.09999999999997 698.5 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "13e67ac7-6b38-4bbe-a410-748f607fd449")
+		(property "Reference" "R220"
+			(at 294.13199999999995 698.5 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "10k"
+			(at 294.13199999999995 701.04 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 292.09999999999997 698.5 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 292.09999999999997 698.5 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "1c2cca6d-acba-4c35-a9db-96fceb4e44fc"))
+		(pin "2" (uuid "8f2937eb-62d0-49c3-b1ab-941c5c0bdb28"))
+		(instances
+			(project "juicer"
+				(path "/e4a69cdf-320f-4cd2-9095-e7fbe42a117c/b5dd60a7-a10a-4cea-8ee0-f27a9e74bf03"
+					(reference "R220") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "DOSE_START_POS"
+		(shape bidirectional)
+		(at 292.09999999999997 694.69 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "26f2f48c-26fa-45e0-83eb-73fb379bdc9e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 292.09999999999997 694.69 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "DOSE_START_RC"
+		(shape bidirectional)
+		(at 292.09999999999997 702.31 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "1c899b02-63dc-4b29-8e68-0fbd54a3dc8a")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 292.09999999999997 702.31 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 292.09999999999997 718.82 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "33a14f91-ab65-481b-84d1-15177f11ef19")
+		(property "Reference" "C218"
+			(at 294.13199999999995 718.82 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "1nF"
+			(at 294.13199999999995 721.36 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 292.09999999999997 718.82 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 292.09999999999997 718.82 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "5339ab54-b2d3-48e4-8d5d-d1cf5919a83c"))
+		(pin "2" (uuid "cdac015c-667a-4672-9f71-ce792dc24950"))
+		(instances
+			(project "juicer"
+				(path "/e4a69cdf-320f-4cd2-9095-e7fbe42a117c/b5dd60a7-a10a-4cea-8ee0-f27a9e74bf03"
+					(reference "C218") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "DOSE_START_RC"
+		(shape bidirectional)
+		(at 292.09999999999997 715.0100000000001 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "77186652-8eb8-456c-8284-d016d7c22106")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 292.09999999999997 715.0100000000001 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
+		(at 292.09999999999997 722.63 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "d892b272-dd68-49a6-9a83-6dbf4b037fce")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 292.09999999999997 722.63 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(text "REQUEST HOLD-OFF (Step 9t fix round 2, R-L111). U209: REWARD_COUNT_P = REWARD_EDGE_P AND REQ_WAIT_N."
+		(at 406.40000000000003 698.5 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "8ee0bf45-9d8b-482f-8db2-30ad4d63310d")
+	)
+	(text "A request waits 21 us (U20 unit 2) for any load pulse to end, then counts at 45 us (U16 unit 1)."
+		(at 406.40000000000003 703.58 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "c8709881-5e7b-4110-9af1-26f3fa9f11ab")
+	)
+	(text "REQ_BUSY_N holds dose starts off meanwhile (U8, ARM_NO_REQ). So U11's UP and DOWN never overlap."
+		(at 406.40000000000003 708.66 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "e81d96e4-c401-46dc-923d-5b799fde1637")
+	)
+	(text "R220 / C218 into U30 (a Schmitt): a dose start is refused whole or taken whole."
+		(at 406.40000000000003 713.74 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "ba690116-f094-445d-b31b-f7509e01bf6d")
 	)
 	(text "STEP 1 -- STEP CLOCK: 11.0592 MHz crystal / 74HC4060 (14th stage = /16384) ="
 		(at 20.32 1257.3 0)
@@ -31518,15 +32114,15 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "6b6dc7a3-30b1-4d63-a49b-89f99ac677f7")
 	)
-	(text "STEP 9p (U208; R-L103): the reset is now DOSE_END_N = DOSE_DONE_CLK AND"
+	(text "STEP 9p (U208), 9t: the reset is now DOSE_END_N = DOSE_DONE_CLK AND ARM,"
 		(at 20.32 2428.24 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "24c7ee98-c20d-4e42-b167-6e48fcb998b7")
+		(uuid "167633bd-c832-4f24-ad21-cb9b84e50e27")
 	)
-	(text "ARM_GATE_X, so a closed ARM gate (stall, PRIME, PURGE, park) ends a dose"
+	(text "so any stop (stall, PRIME, PURGE, park, the supervisor) ends a dose"
 		(at 20.32 2433.32 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "6c1a4649-ab9c-4eb9-aead-8e7e07a300eb")
+		(uuid "b9c94b12-32ed-4ce8-9e55-c26be92c0d71")
 	)
 	(text "with steps still owed. Such a dose leaves the counter NON-ZERO, so"
 		(at 20.32 2438.4 0)
@@ -32398,10 +32994,10 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "b9010b59-091a-4137-a6fd-f52cad014981")
 	)
-	(text "THE FIX, one gate: GATED_UP = NAND(QUEUE_ROOM, REWARD_EDGE_P), taking the"
+	(text "THE FIX, one gate: GATED_UP = NAND(QUEUE_ROOM, REWARD_COUNT_P) (Step 9t), taking the"
 		(at 20.32 3332.48 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "60037c83-c4f3-493b-b629-a562157a048e")
+		(uuid "09dd98c4-5c89-44ec-b6ea-2ba6dd782b5c")
 	)
 	(text "active-HIGH shaped edge from the reward monostable's OWN Q pin (previously"
 		(at 20.32 3337.56 0)
@@ -32413,10 +33009,10 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "c5a84a4c-47f2-4dfa-b185-a78440d887e2")
 	)
-	(text "  room  (QUEUE_ROOM=1): GATED_UP = REWARD_EDGE_N -- bit-for-bit the waveform"
+	(text "  room  (QUEUE_ROOM=1): GATED_UP = NOT(REWARD_COUNT_P) -- idles HIGH, the waveform"
 		(at 20.32 3347.72 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "2186bda3-3a96-4ed6-a134-6a381038c042")
+		(uuid "c964d5eb-41af-4909-a940-5ea5c9064e7a")
 	)
 	(text "        the UP pin saw before any of this guarding existed."
 		(at 20.32 3352.7999999999997 0)
@@ -32488,10 +33084,10 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "c0ee3d5f-acc5-491d-8a13-9f75f32c5cc6")
 	)
-	(text "THE LATCH: an overflow-event monostable triggers on REWARD_EDGE_N's own rising"
+	(text "THE LATCH: an overflow-event monostable triggers on REWARD_COUNT_P's own rising"
 		(at 20.32 3423.92 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "dc8b3a8b-bcdd-41ca-9c45-f37d40908592")
+		(uuid "1b8c2202-73a0-4efd-9f03-51675a9c357c")
 	)
 	(text "edge, but ONLY while QUEUE_ROOM is LOW -- using the 74123 family's own native"
 		(at 20.32 3429.0 0)

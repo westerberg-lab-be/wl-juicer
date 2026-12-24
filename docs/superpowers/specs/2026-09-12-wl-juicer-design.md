@@ -112,17 +112,24 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 >   between queued doses is the inhibit (33.5–34.5 steps) plus the next dose's onset: up to a step
 >   to the first commanded edge and up to a step to the first quadrature transition. That is **at
 >   most 54.1 ms** with a rotor in step. A rotor that does not start keeps the line lit until it is
->   forced dark at v = 96: **at most 194.8 ms** (`fiber_links.longest_lit_gap_*`).
->   - **Ready = lit > 60 ms** (4.9 ms margin after a reader's 1 ms timestamps). It can show during
+>   forced dark at v = 96: **at most 194.9 ms** (`fiber_links.longest_lit_gap_*`; both include the 65 µs a start
+>   can wait for a request it meets, §3.1).
+>   - **Ready = lit > 60 ms** (4.9 ms margin after a reader's 1 ms timestamps). Since Step 9t it shows
+>     only with `ARM` HIGH: the frame's lit terminator is 50 ms (100 until then), so `ARM` rises at most
+>     52.5 ms after the line goes lit, 6.5 ms before the earliest "ready" a 1 ms reader can call. **Residual:** a stalled MCU tick
+>     can keep the line lit up to 126 ms with `ARM` still LOW, and a request sent
+>     then is discarded and never witnessed. `ARM` is not late: the late tick abandons the frame, the line goes
+>     dark, and the whole frame replays, about 3.5 s. That dark explains the request, so the reader logs it
+>     "unwitnessed" and goes on (rule 4; simulated, `tests/test_stop_discard.py`). "Ready" can also show during
 >     a stalled start, with doses owed, so it **never zeroes a reader's outstanding count**.
 >   - **Queue empty (resync) = lit > 350 ms since the later of the end of the last dark and the
 >     last request sent** (fix round 3, re-review 2, I-8, for the timer's start; **350 ms since fix
 >     round 5, I-9, ruling R-L99; 200 ms until then**). A request into a lit, idle box goes dark
->     within 3.3 ms in step, or 144.0 ms stalled, counted from the request. But a re-arm with doses
->     held is lit from the configuration frame's terminator, **243.7–319.7 ms** before a stalled
->     first dose goes dark, so the longest lit interval with a dose owed, counted from the later
->     event, is **319.7 ms**, and 350 ms keeps 30.3 ms over it. 200 ms would have written off three
->     held doses there. Counted from the last dark alone, a request just before the mark could be
+>     within 3.3 ms in step, or 144.0 ms stalled, counted from the request. **Since Step 9t no dose is
+>     held at a re-arm** (a stop empties the queue), so the longest lit interval with a dose owed,
+>     counted from the later event, is a stalled start after another dose, **194.9 ms**, and 350 ms
+>     keeps 154.1 ms over it after a reader's 1 ms. (350 was sized on a re-arm with doses held, lit
+>     243.7–319.7 ms before a stalled first dose went dark; it stays, since the peers agreed it.) Counted from the last dark alone, a request just before the mark could be
 >     written off. `ARM_LIT` (200 ms: the witness record reads "armed" once the lit run from a
 >     frame's terminator passes it; wl-xcon's F5, `fiber_links.ARM_LIT`) is a different rule and is
 >     unchanged.
@@ -136,16 +143,22 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 >     count and logs the difference as **"unwitnessed: delivered or not"**, never as doses and never
 >     as "lost"; **otherwise the witness has lost doses silently, and it stops sending until the
 >     session is reset.** §12's "longest lit gap" row measures the bounds.
->   - **A dose fault holds the queue** (Step 9p, the stall hold; design-review BL-45; the owner's
+>   - **A dose fault stops the box** (it held the queue until Step 9t, which empties it; Step 9p, the stall hold; design-review BL-45; the owner's
 >     "Design the hold", 2026-12-19). Until this step it did not (fix round 5, C-1): `ARM` had no
 >     stall term, so after a stall the line read `armed=1` and every request still started. Now
 >     `ARM_GATE_X = RUN_PERMIT · PARK_N · STALL_N` (`U208`, §4.2), so a latched stall closes the ARM
->     gate: nothing queued or new starts until `PRIME` clears the latch, the status line reads
+>     gate: nothing new starts until `PRIME` clears the latch, the status line reads
 >     **`armed=0 why=gate`** within 149.5 ms (the same as `PRIME`, `PURGE` and the park: it cannot tell
 >     them apart), and the witness reads disarmed. The dose in flight at the stall **ends there**,
->     its remainder abandoned, never resumed (`DOSE_END_N`, §6.1). Disarm, `PRIME` and `PURGE` hold
->     the queue as before. The rig's time pacing with its pause on `armed=0` is now enough on its
+>     its remainder abandoned, never resumed (`DOSE_END_N`, §6.1). The rig's time pacing with its pause on `armed=0` is now enough on its
 >     own; the sync box's report of a dark witness is a cross-check (the owner's "Both A and B").
+>   - **A stop throws the waiting rewards away (Step 9t; the owner's "Throw them away when stopped",
+>     2026-12-23).** Every stop (a stall, `PRIME`, `PURGE`, their park, a supervisor disarm, an MCU
+>     reset, power-up) holds `ARM` LOW, and `QUEUE_CLR = NOT(ARM)` empties the queue at once and holds it
+>     empty until `ARM` returns (§3.1, §4.2). Requests made while stopped are never given. A reward
+>     earned but not yet given at a stop is lost, and staff make it up. The box does not count what it
+>     threw away; a peer knows it from the witness, as the requests it sent and never saw witnessed
+>     (rule 4's "unwitnessed").
 > - **Contract:** `docs/fiber-interface-draft.md` (DRAFT). **Parts:** `hardware/part-selection.md`
 >   §19.
 
@@ -344,7 +357,9 @@ on the first board.
 >   merge is unchanged for faults: a bridged run that reaches `T_fault` is a FAULT, as
 >   before. **Its cost, in the refuse direction only:**
 >   - A real dose with a recording glitch inside it is refused.
->   - **So is a dose queued behind a gate closure** (fix round 4, re-review 1 NB-1, kept
+>   - *(Until Step 9t; a stop now empties the queue, so no dose waits behind a gate closure. The only one
+>     left is a request in the last ~60 µs before `ARM` returns: its count comes after `ARM`, §3.1.)* **So is a dose
+>     queued behind a gate closure** (fix round 4, re-review 1 NB-1, kept
 >     by ruling R-L37). A PRIME or PURGE tap, its park, or N-2's arming into a closed gate
 >     holds ARM LOW, and the multiplexer shows the supervisor's `CFG_PULSE` HIGH. A reward
 >     request queued meanwhile starts its dose the moment ARM returns, and both simulators
@@ -406,7 +421,7 @@ on the first board.
 >   lengthens (fix round 2, ruling F-R11c: abandoned there, a record that started inside
 >   the frame read its last three fields, a 300–1400 ms tail and the LOW as an old frame, a
 >   wrong announcement; re-review 1, N-1). Elsewhere, after the lead, the line goes LOW
->   for 100 ms in all,
+>   for the terminator's length in all (50 ms; 100 until Step 9t),
 >   closing what was played as an attempt of its own, then a fresh 1450 ms lead and the
 >   whole frame, whose end alone arms. A field or intra-field gap that has already run
 >   250 ms goes straight to the lead instead, merging the partial with the attempt after
@@ -439,8 +454,9 @@ on the first board.
 >
 >   **Attribution (ruling F-R16b).**
 >   - **The rule.** A consumer attributes to an arm the last `ConfigAnnouncement` decoded
->     within one frame before that arm's ARM edge, that is, within **3980 ms**: the longest
->     frame_ms, 4 revolutions, air and float fitted, generation 7 (the shortest is 3460 ms).
+>     within one frame before that arm's ARM edge, that is, within **3930 ms**: the longest
+>     frame_ms, 4 revolutions, air and float fitted, generation 7 (the shortest is 3410 ms; 50 ms more
+>     each until Step 9t's shorter terminator).
 >     If no announcement falls in that window, the arm is **unannounced**. It is never
 >     attributed to an older announcement, which may be from another session or another
 >     DIP setting.
@@ -462,12 +478,13 @@ on the first board.
 >     or NI input's fallback was not taken, since Ask 1 was accepted, 2026-12-07).
 >   - **The two clocks must be aligned within ±250 ms.**
 >   - **The margins.** The arming attempt's own announcement starts frame_ms − 1450 ms
->     before ARM: 2010–2530 ms by shape, or 2604 ms at the slow HSI16 corner.
->     - With the line's 149.5 ms and the 250 ms alignment, it is at most 3004 ms before the
->       edge, 976 ms inside the window (2922 and 1058 with the wire's 68 ms alone).
+>     before ARM: 1960–2480 ms by shape, or 2553 ms at the slow HSI16 corner (Step 9t's 50 ms
+>       terminator; 50 ms more until then).
+>     - With the line's 149.5 ms and the 250 ms alignment, it is at most 2952 ms before the
+>       edge, 978 ms inside the window.
 >     - Any earlier announcement starts at least one whole frame before the arming attempt:
->       (3460 + 2010) × 0.980 = 5360 ms before ARM at the fast corner, or 5110 ms with the
->       alignment, 1130 ms outside the window.
+>       (3410 + 1960) × 0.980 = 5262 ms before ARM at the fast corner, or 5012 ms with the
+>       alignment, 1082 ms outside the window.
 >   - **So the window holds exactly one announcement, the arming attempt's own.** In F-R15a's
 >     residual the wrong one is several frames older, outside the window. An arm whose own
 >     attempt is unreadable (I-3's slow −40 °C corner, or a recorder past its budget) stays
@@ -549,7 +566,10 @@ switch fitted), then the firmware's policy generation. The line then settles LOW
 >    field cannot exist on the line, so the field carries generation + 1, as the flags do.
 >
 > Then the **tail**, a HIGH of **at least the largest legal `T_fault`: 1450 ms** (option A,
-> §2.2), and the 100 ms LOW terminator. **The longest frame is 3980 ms** (4 revolutions,
+> §2.2), and the **50 ms LOW terminator** (Step 9t; 100 ms until then). `ARM` rises at its end. It is
+> longer than the 35 ms pulse ceiling and than the 46 ms LOW between doses even on the fastest HSI16
+> (49.0 ms), and on the slowest, a tick late, it is 52.5 ms, under the 60 ms "ready" rule (§2.2).
+> **Policy generation 2** marks it. **The longest frame is 3930 ms** (4 revolutions,
 > both flags, generation 7); before Task 7 it was 2530 ms. The decoder has no frame-length
 > bound, so the longer frame breaks none of the terminator or minimum-width rules (the
 > record-start sweep at every generation is the evidence).
@@ -605,7 +625,7 @@ switch fitted), then the firmware's policy generation. The line then settles LOW
 > review 1, I-2, which proposed 200 ms, but one late tick within Task 13's 103 ms bound
 > makes a field gap 203 ms); and a four-field frame whose tail is under 1400 ms. A record
 > that starts inside a frame's lead is exempt from the first: it sees any part of the lead.
-> A LOW wider than 35 ms but narrower than the box's 100 ms terminator, with config traffic
+> A LOW wider than 35 ms but under 97.5 ms, with a gap (not a lead) and config traffic
 > after it, is read as a stretched pulse, so the frame stays in one piece and is unreadable
 > rather than two frames.
 >
@@ -830,7 +850,7 @@ total is a lower bound on fluid delivered"* — from a bound to a measurement.
 | Dose duration | **296.3 ms** (200 steps at 675 steps/s); published as 300 ms |
 | Inter-dose gap | **≥ 49.6 ms (34 steps of the crystal clock), measured from dose COMPLETION** — see below |
 | Dose period | dose duration + 34 steps → 346.7 ms and **2.88 doses/s at the nominal 1-revolution dose**; 1.56, 1.06 and 0.81 doses/s at two, three and four revolutions |
-| Dose queue depth | 15. **Saturates — never wraps.** Overflow latches `QUEUE_OVERFLOW` until the supervisor clears it — see below |
+| Dose queue depth | 15, **while armed**. **Saturates — never wraps.** Overflow latches `QUEUE_OVERFLOW` until the supervisor clears it. **Empty whenever `ARM` is LOW (Step 9t)** — see below |
 | Hardware re-trigger inhibit | **34 steps, 49.6 to 51.1 ms, counted from dose COMPLETION**, off the crystal step clock, independent of firmware — see below |
 | Minimum LOW between dose pulses | **46 ms** as a recorder sees it: 33.5 steps, less the fall's two-step synchroniser (§6.1). It is what keeps consecutive doses from merging into an apparent stuck-HIGH fault (§2.2) |
 | Minimum LOW between **commands** at `J4` | **≥ 5 ms** (added 2026-12-06, Step 9f review M-2) — `U6` turns off in ~2 ms into `R19`'s 100 kΩ (§4.1), so two commands closer than that reach the sequencer as one edge and one dose is lost. Owed to `wl-sync`'s burst (§11.1) and to the kiosk |
@@ -890,6 +910,50 @@ total is a lower bound on fluid delivered"* — from a bound to a measurement.
 > been 74 ms and cost 6 % of the rate for nothing. Thirty-four is the count nearest to the old
 > 50 ms, and it leaves the observed LOW 11 ms above the 35 ms ceiling.
 
+**Step 9t (the owner's "Throw them away when stopped", 2026-12-23): a stop empties the queue.**
+`QUEUE_CLR = NOT(ARM)`, from a spare inverter of `U54`, drives the queue counter's clear (`U11` pin 14,
+which only `POR` drove before). So the queue holds rewards only behind a running dose or the 50 ms
+inhibit, never through a stop, and nothing is given late. The clear is hardware: it works with the MCU
+dead or in reset. It needs no POR term, because `RUN_PERMIT` holds `ARM` LOW through POR.
+`QUEUE_OVERFLOW` cannot be set by a stop or a re-arm: the clear only makes room. It still means what it
+meant, that the queue filled while armed; a discard at a stop is not counted there. **The host sees a
+discard as `armed=0` with its `why`, and the peers as a dark witness.**
+
+**The overflow latch sets only on a refused request (Step 9t fix round 1).** Until then it also set as the
+15th *waiting* request was accepted, so a reader that kept 15 outstanding set it with nothing lost. `U20`
+pin 2 now reads the start of a request (`REWARD_EDGE_P`, `U16` pin 13) instead of its end; no part was added.
+Fix round 2 removed the one case left, a request within 10 µs of a dose start that was both counted and flagged:
+the latch now sets exactly when a request is refused (`tests/test_queue_overlap.py`).
+
+**A request that meets a dose start is counted once (Step 9t fix round 2, ruling R-L111).** The queue counter
+(`U11`, a 74HC193) counts requests on one clock and doses on the other, and each count needs the other clock HIGH
+(TI SCLS122, note B). Both clocks were 10 µs LOW pulses started by unrelated events. So a request in the 10 µs before
+a dose start was lost, and one in the 10 µs after it added a dose nobody asked for. `ovf` showed neither. Now:
+
+| Pulse | Made by | Starts at | Nominal | Range (ngspice, §12) |
+|---|---|---|---|---|
+| WAIT | `U20` unit 2, `R219` 47 kΩ, `C216` 1 nF | the request (`REWARD_IN` rising) | 21 µs | 16.5–27.0 µs |
+| BUSY | `U16` unit 1, its R now 100 kΩ (was 22 kΩ) | WAIT's start | 45 µs | 34.4–58.7 µs |
+| LOAD | `U16` unit 2, unchanged | the dose's start | 10 µs | 7.8–12.5 µs |
+
+- **The count.** `REWARD_COUNT_P = REWARD_EDGE_P · REQ_WAIT_N` (`U209`, an SN74LVC1G08) is HIGH from WAIT's end to BUSY's
+  end, and it is the request clock. A dose that started before the request has finished its LOAD by then.
+- **No dose starts during BUSY.** `ARM_NO_REQ = ARM · REQ_BUSY_N` (a spare section of `U8`) replaces `ARM` in the start gate `U25`.
+- **A start is whole or absent.** BUSY can close the gate in the middle of a start. `R220` 10 kΩ and `C218` 1 nF now feed
+  `U30`'s Schmitt input, so its set pulse is at least 1.9 µs long or does not happen. Without them a phase window of
+  84 to 160 ns gave a dose without its count.
+- **What it costs in time.** A request reaches the count 34 to 59 µs after `REWARD_IN` (was about 10), inside the 0.1 ms
+  that the request figures always allowed. A start that meets a request waits up to 65 µs, so the stalled gap
+  is 194.9 ms (was 194.8); 54.1 ms and the 60 and 350 ms rules stay.
+- **Closer requests.** The input filter cannot give two requests less than 32 µs apart, which is longer than WAIT, so every
+  one is counted. The contract's commands are at least 1 ms.
+- **Evidence.** Simulated on the placed netlist (`tests/test_queue_overlap.py`): 1 to 14 waiting, an empty and a full queue,
+  typical and maximum delays, every corner of the three pulses, at 0.5 µs steps and at 2 ns where they contend. The old
+  circuit is the failing control. Not measured: §12 has the row.
+
+**Not reachable, stated:** if `ARM` fell and rose again inside the same 10 µs load pulse, the queue would count
+down from 0 to 15. Every real stop lasts at least one step, 1.48 ms, and a supervisor stop over 3.4 s.
+
 A burst arriving faster than the pump can run is absorbed by the queue and delivered at the
 sustained rate; the witness reports each dose as it actually happens, so the record stays
 truthful about timing rather than about intent.
@@ -909,7 +973,7 @@ truthful about timing rather than about intent.
 >   `REWARD_IN`.
 > - **The lit-width filter (fix round 1, review I-2; ruling R-L94).** A lit interval shorter than
 >   **54.9 µs at every corner** (about 85 µs typically), when **isolated**, never reaches `U205`, and so never reaches
->   `U16`'s monostable, which counts any input over about 10 µs. A **1 ms command** passes at every
+>   the request's monostables (`U20` and `U16`, §3.1), which count any pulse that gets that far. A **1 ms command** passes at every
 >   corner **within 238 µs**; the input releases within 0.21 ms. The added delay (55–238 µs) is
 >   inside the witness's ±1 ms budget. It is not a POR hold: it filters at every moment, not only
 >   at power-up. Timed model: `fiber_links.lit_pulse_reaches_schmitt`. It does not reject a train
@@ -1058,12 +1122,12 @@ REWARD_IN ─→ edge detect ─→ [dose queue, up/down counter, depth 15]
 **The stall hold (Step 9p; design-review BL-45; the owner's "Design the hold", 2026-12-19).** `ARM`
 also needs the stall latch clear. `U208`, an SN74LVC2G08 at +5 V, adds two AND gates:
 `ARM_GATE_X = ARM_PERMIT_PARK · STALL_N` (with `ARM_PERMIT_PARK = RUN_PERMIT · PARK_N`), so
-`ARM = RUN_PERMIT · PARK_N · STALL_N · ARM_SW`; and `DOSE_END_N = DOSE_DONE_CLK · ARM_GATE_X` on the
-dose latch's reset (ruling R-L103, Step 9p fix round 1; `STALL_N` in its place at 3a3347d), so **any
-closure of the gate** -- a stall, `PRIME`, `PURGE` or the park they start -- ends the dose in flight
+`ARM = RUN_PERMIT · PARK_N · STALL_N · ARM_SW`; and **`DOSE_END_N = DOSE_DONE_CLK · ARM`** on the
+dose latch's reset (Step 9t; `ARM_GATE_X` in its place from ruling R-L103, `STALL_N` at 3a3347d), so **any
+stop** -- a stall, `PRIME`, `PURGE`, the park they start, or the supervisor's disarm -- ends the dose in flight
 (§6.1, "A stall in the middle of a dose" and "A dose still in flight when `PRIME`/`PURGE` is
-pressed"). A disarm through `ARM_SW` (the supervisor: DIP, float, battery, air) is not a term of
-`ARM_GATE_X`, so those doses still freeze and resume. The park cannot fall during a normal dose: its
+pressed"). Until Step 9t a disarm through `ARM_SW` (the supervisor: DIP, float, battery, air, or an MCU
+reset) froze the dose and left it to the watchdog to end (§6.1). The park cannot fall during a normal dose: its
 latch's only set is `PANEL_CLEAR`, a held button, and a dose cannot start while it is set. Both
 gates are logic-level, active-HIGH permits. Levels: the LVC's V_IH 0.7 × VCC (3.63 V at the rail's
 maximum) against an HC output's VCC − 0.1 V, and V_IL 0.3 × VCC against 0.1 V. Delay: 1–3.8 ns at 5 V
@@ -1072,7 +1136,13 @@ maximum) against an HC output's VCC − 0.1 V, and V_IL 0.3 × VCC against 0.1 V
 rate-limit ordering of fix round 4 starts downstream of it and is unchanged
 (`tests/test_timed_model.py`, at datasheet maxima); the gate's own edges are clean on the timed model
 (`tests/test_stall_hold.py`: one fall and one rise of `DOSE_END_N` per closure, the reset released
-before any set can arrive). `ARM_GATE_TAP` already reads `ARM_GATE_X`, so the
+before any set can arrive).
+
+**The queue's clear (Step 9t).** `QUEUE_CLR = NOT(ARM)` (`U54` unit 6, an SN74HCT04 inverter that was
+spare) drives `U11` pin 14: §3.1. No package was added; five nets changed. **Fix round 2** adds one package
+(`U209`), a spare half of `U20` and a spare section of `U8`, to keep a request and a dose start apart: §3.1.
+
+`ARM_GATE_TAP` already reads `ARM_GATE_X`, so the
 supervisor sees the closed gate with no new pin. **The supervisor still has no pin on `STALL`.**
 
 **The crystal (Step 9n). 11.0592 MHz, Abracon ABL-11.0592MHZ-B2, divided by 2¹⁴ (the 74HC4060's
@@ -1228,7 +1298,7 @@ enforced by the multiplexer, not by firmware discipline.
 > leaves gen-field pulses open, followed by a stall that holds the post-reset first preamble
 > pulse LOW for more than 35 ms, can announce generation k−1 once. The stall may itself end
 > in a second reset. The true announcement follows, the box arms only after it, and the
-> attribution rule (ruling F-R16b: the last announcement within 3980 ms before the ARM edge,
+> attribution rule (ruling F-R16b: the last announcement within 3930 ms before the ARM edge,
 > or none) gives the arm the true one. M-5, a gate closure inside one armed stall over 103 ms, forges a
 > Dose no supervisor rule can undo; plan Task 13's IWDG rules exclude the stall (ruling
 > F-R13b). A frame with any
@@ -2109,7 +2179,7 @@ crossing — is OR'd into their step bypass, so **the step train keeps running a
 button is released, to the next index crossing, and stops there.** A prime therefore ends
 with the rotor on the index from any release phase: at most one extra revolution — 296 ms
 and, by §5.2's own head geometry, **50 µL** into a line that is being primed anyway. `ARM` is held LOW for the whole park, so the
-witness line reads FAULT throughout exactly as §4.2 requires of a prime, and no queued dose
+witness line reads FAULT throughout exactly as §4.2 requires of a prime, and no dose
 can start on top of the park's own step train. If the encoder never answers, the 223-step
 stall trip clears the latch instead: at most 330 ms more priming, and a latched stall to say
 so, rather than a head running dry.
@@ -2666,13 +2736,14 @@ against real hardware — but it means the table is checked rather than asserted
 | Encoder unplugged, dead, or a broken conductor | all three channels are pulled to GND on the board, so no index edge ever arrives → line HIGH at 96 steps → fault. (128 steps, not 96, whenever the counters were last *cleared* rather than *loaded* — at power-on, and, as of fix round 3, after either panel button is pressed. Clearing gives 0000 instead of the preset an index crossing loads, which puts both thresholds 32 steps further off; that is deliberate, because 255 is exactly the allowance a park needs to reach an index at most 200 steps away whatever the previous fault left `v` at. Any crossing loads the preset and the thresholds are 96/223 from then on.) **Without that threshold this case, and a dead drive, would produce no rising edge at all and §2.2 reads a LOW line as "armed, healthy, idle"** — a commanded dose that delivered nothing, recorded as nothing having happened |
 | Back-to-back doses at §3.1's sustained maximum | the final crossing of each dose leaves the counter reloaded and there is no step train in the gap to advance it, so each dose starts with no carried-over debt, reads `HOMED`, and is judged on its own evidence |
 | **`PRIME` released anywhere on the circle** | the park runs the head on to the next index crossing, so the rotor rests on the index from any release phase and the next dose completes normally. Round 1 faulted forever above `p = 0.48` and, worse, mis-certified by up to 46.5% below it |
-| **A dose still in flight when `PRIME`/`PURGE` is pressed** | `HOMED` is cleared while a button is held and is not re-sampled until the next dose start, so the contaminated dose cannot be certified. **Since Step 9p fix round 1 (ruling R-L103) the press ends the dose at once:** `RUN_PERMIT`, and then `PARK_N`, close `ARM_GATE_X`, which is a term of the dose latch's reset (`DOSE_END_N = DOSE_DONE_CLK · ARM_GATE_X`), so `DOSE_ACTIVE` falls at the press and the remainder is abandoned, never resumed. The button then does what it always does (`PRIME` parks forward to the next index, `PURGE` backwards), and **one `PRIME` recovers**: a `PRIME` press is itself that `PRIME` (its park ends with the stall clear and the gate open, and the supervisor re-announces and arms); after a `PURGE`, the procedure's `PRIME` (consequence 3) clears the stall the `PURGE`'s own park latches at three rests in four. The witness: one dark from the dose's onset, through the closure (`armed=0 why=gate` within 149.5 ms) and the re-arm's frame lead, so a fault, never a dose; `DOSE_PULSE` is LOW when the gate reopens, so the re-armed line is lit. Swept in `tests/test_stall_hold.py`: a press at every step of every preset (`-m slow`; steps 1 to 200N−1, both buttons) ends the dose at the press, 3992 of 3992, and one `PRIME` recovers; the default suite runs the review's ten points, every 50 steps of each preset and six rests and alignments. Until fix round 1 (3a3347d, `DOSE_END_N = DOSE_DONE_CLK · STALL_N`) the press froze the dose, and where the park's crossing did not latch the stall (`PRIME` at 150 or 350 steps, `PURGE` at 50 or 250) the remainder resumed after the park, unrequested and unwitnessed; before Step 9p it always could. **One residual, M-5's mechanism inside the IWDG bound that excludes M-5 (§4.2; firmware plan F-R13b), so the first gate-closure forgery that bound does not exclude:** M-5 needs a gate unread for 103 ms and the IWDG caps that at 77.97 ms; this one forges at 76.3 ms. **Closed in firmware by the owner's "Shorten the watchdog" (2026-12-19; built by ruling R-L104):** `iwdg.c` programs RL 66 at PR = 3, so the gate is unread for at most 74.71 ms, under 76.3 (§12's watchdog rows). As it stood at RL 69: If no supervisor tick reads the gate closed across the closure, `ARM_SW` stays HIGH and the line goes lit at the reopening, ending one dark that began at the dose's onset. Only a `PURGE` pressed 51.5–52.6 steps into a dose's last revolution, with a 76.3–77.97 ms MCU stall laid over its closure (the IWDG resets a longer one: 77.97 ms at the slowest LSI), makes that dark long enough to count, as one dose of `N` with `N − 1` turned (`test_the_purge_residual_*`). A `PRIME`'s park runs forward, so its long-enough darks are doses the head turned whole |
+| **A dose still in flight when `PRIME`/`PURGE` is pressed** | `HOMED` is cleared while a button is held and is not re-sampled until the next dose start, so the contaminated dose cannot be certified. **Since Step 9p fix round 1 (ruling R-L103) the press ends the dose at once:** `RUN_PERMIT`, and then `PARK_N`, close `ARM_GATE_X` and so `ARM`, which is a term of the dose latch's reset (`DOSE_END_N = DOSE_DONE_CLK · ARM`), so `DOSE_ACTIVE` falls at the press and the remainder is abandoned, never resumed. The button then does what it always does (`PRIME` parks forward to the next index, `PURGE` backwards), and **one `PRIME` recovers**: a `PRIME` press is itself that `PRIME` (its park ends with the stall clear and the gate open, and the supervisor re-announces and arms); after a `PURGE`, the procedure's `PRIME` (consequence 3) clears the stall the `PURGE`'s own park latches at three rests in four. The witness: one dark from the dose's onset, through the closure (`armed=0 why=gate` within 149.5 ms) and the re-arm's frame lead, so a fault, never a dose; `DOSE_PULSE` is LOW when the gate reopens, so the re-armed line is lit. Swept in `tests/test_stall_hold.py`: a press at every step of every preset (`-m slow`; steps 1 to 200N−1, both buttons) ends the dose at the press, 3992 of 3992, and one `PRIME` recovers; the default suite runs the review's ten points, every 50 steps of each preset and six rests and alignments. Until fix round 1 (3a3347d, `DOSE_END_N = DOSE_DONE_CLK · STALL_N`) the press froze the dose, and where the park's crossing did not latch the stall (`PRIME` at 150 or 350 steps, `PURGE` at 50 or 250) the remainder resumed after the park, unrequested and unwitnessed; before Step 9p it always could. **One residual, M-5's mechanism inside the IWDG bound that excludes M-5 (§4.2; firmware plan F-R13b), so the first gate-closure forgery that bound does not exclude:** M-5 needs a gate unread for 103 ms and the IWDG caps that at 77.97 ms; this one forges at 76.3 ms. **Closed in firmware by the owner's "Shorten the watchdog" (2026-12-19; built by ruling R-L104):** `iwdg.c` programs RL 66 at PR = 3, so the gate is unread for at most 74.71 ms, under 76.3 (§12's watchdog rows). As it stood at RL 69: If no supervisor tick reads the gate closed across the closure, `ARM_SW` stays HIGH and the line goes lit at the reopening, ending one dark that began at the dose's onset. Only a `PURGE` pressed 51.5–52.6 steps into a dose's last revolution, with a 76.3–77.97 ms MCU stall laid over its closure (the IWDG resets a longer one: 77.97 ms at the slowest LSI), makes that dark long enough to count, as one dose of `N` with `N − 1` turned (`test_the_purge_residual_*`). A `PRIME`'s park runs forward, so its long-enough darks are doses the head turned whole |
+| **A supervisor disarm in the middle of a dose** (Step 9t: a DIP change, float, battery, air, or an MCU reset) | `ARM_SW` falls, `ARM` with it, and `DOSE_END_N` resets the dose latch: **the dose ends there, is never certified and never resumes.** The rotor is left off its index. Stopped 96 steps or more past its last crossing, the stall latches and the box asks for `PRIME` at once; stopped earlier, the box re-arms lit (`armed=1 why=none`), and **the next dose is given whole but not certified**, its watchdog latches the stall, and the box asks for `PRIME`. One `PRIME` recovers in both. **`PRIME` was needed before Step 9t too:** the dose froze with the witness dark, the watchdog latched the stall during the stop, and the box asked **at once**. But it leaned on the watchdog, which does not run before the witness goes dark or while the rotor rests on the index: stopped there, the whole dose, or the turns that were left, ran late at the re-arm. So `U208` pin 6 stays on `ARM` (ruling R-L108; both wirings simulated with queue and watchdog together, `tests/test_stop_whole_box.py`) |
 | **A stall in the middle of a dose** (Step 9p; design-review BL-45) | the stall latch sets (the 223 deadline, `EARLY_N` or a direction sampler); `ARM_GATE_X` closes, and `DOSE_END_N` resets the dose latch, so **the dose ends at the stall and its remainder is abandoned**: the head gave what it pumped before the trip (a jam: up to the jam; a dead encoder: at most 223 steps past the last believed crossing), never certified, and nothing later from that dose. The status line reads `armed=0 why=gate` until `PRIME`; one `PRIME` parks and re-arms, and the next dose is certified. Holding the dose instead (the gate alone) is unsafe: the `PRIME`'s park then crosses the index with `DOSE_ACTIVE` HIGH and re-latches the stall, or the remainder resumes unwitnessed; `tests/test_stall_hold.py` keeps that board as the negative control |
 | **First dose after a power-on, with no prime** | `HOMED` reads LOW, so it cannot be certified. Fail-safe, self-announcing, one `PRIME` to recover |
 | **A park whose index crossing never arrives** (cable out) | the 255-step stall trip clears the park and latches a stall: at most 255 steps (378 ms) more priming, and the fault is reported rather than the head running dry |
 | **`PURGE` released anywhere on the circle** | the park runs the head **backwards**, in the purge's own direction, and `DIR` returns forward only when the park ends. Round 2 ran it forward — up to 200 uncounted steps, 50 µL, into the line the operator had just emptied. **And it does not come to rest on the index** (Task 9d Step 8g): the translator finishes the park's last step backwards, so the rotor rests in the window at one rest offset in four and otherwise one to three counts behind it, and, since Task 9d Step 8g, **the stall latches at the park's own last step** there, so the next dose is refused unless a `PRIME` comes first — which, by procedure, it always does, and which clears the stall (operational consequence 3). A dose that creeps in late from there was certified one revolution short until Step 8g, and is refused. **Where it ends in the window, `PRIME` before the next dose is still the certify-direction rule at sub-count size** (NB placement review 1, I2): with `Z`'s lower edge inside the window's count the park can end in that gap, and a creep of a fraction of a count forward into `Z` was certified on every board before GL; GL refuses it, and the `PRIME` removes it too (§6.1's residual, the `PURGE` route; consequence 3). **And since NB (Task 9d Step 8g, ruling R-L43), a `PURGE` whose hold carried the rotor back through the index window usually does not park at all**: it ends with the stall latched and the head where the button was let go — holds 66 / 72 / 78 % and taps 0 / 25 / 75 % of runs at rotor lags of 0 / ¼ / ½ step (consequence 1; since Step 9n fix round 1's input filter, 66 / 69 / 75 % and 0 / 13 / 63 % before it). These are one phase's counts, at zero skew: a crossing on a clock edge goes either way on a board, and both ways are safe. The same `PRIME` recovers it |
 | **`PRIME` *tapped* after a dose that faulted** | recovers the box, at any tap length and any delay after the fault. Pressing either button zeroes the watchdog, so the stale HIGH line drops as the button goes down and the park that follows has its full 255-step allowance. Round 2 could strand the box here — a short tap tripped the stall a few steps into the park, aborted it off the index, and left a state in which no dose could complete, which made round 2's own stated mitigation ("the next completed dose clears it") impossible |
-| **A dose after a dose that faulted** | cannot be certified until a `PRIME` parks the head: a fault leaves the index-edge latch clear, so `HOMED` reads LOW. Deliberate, fail-safe, and the same one-`PRIME` recovery as every other fault state. **And since Step 9p it does not start** when the fault was a stall: the stall hold (§4.2) closes `ARM` until `PRIME`, so the queue holds and the status line reads `armed=0`. (Step 9o fix round 5, C-1, found that it started; ruling R-L99 proposed the hold; design-review BL-45.) A fault that latches no stall (GL refusing, a late fall) leaves `ARM` open, as before: the next dose starts, and is refused by `HOMED` |
+| **A dose after a dose that faulted** | cannot be certified until a `PRIME` parks the head: a fault leaves the index-edge latch clear, so `HOMED` reads LOW. Deliberate, fail-safe, and the same one-`PRIME` recovery as every other fault state. **And since Step 9p it does not start** when the fault was a stall: the stall hold (§4.2) closes `ARM` until `PRIME`, so nothing starts, the waiting requests are thrown away (Step 9t) and the status line reads `armed=0`. (Step 9o fix round 5, C-1, found that it started; ruling R-L99 proposed the hold; design-review BL-45.) A fault that latches no stall (GL refusing, a late fall) leaves `ARM` open, as before: the next dose starts, and is refused by `HOMED` |
 | Supervisor hung, wrong, or hostile | it has no pin on any net in this chain, and cannot produce, lengthen or shorten the pulse by any means |
 
 **What this still does not certify, stated rather than left to be discovered.** Not volume.
@@ -3871,10 +3942,11 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
   `PRIME` (as before), and **a box that reads `armed=0` before it is a box whose stall latch came up
   set: the `PRIME` clears it.** A `PURGE` alone does not, so after a `PURGE` the `PRIME` is still
   required (P-PRIME-AFTER-PURGE, §6.1). **A jam or a dead encoder disarms the box** (`armed=0`, the
-  witness dark): clear the cause, then `PRIME`. The doses queued meanwhile (up to 15) are then
-  delivered back to back; only a power cycle clears the queue, so a box whose held doses are not
-  wanted is switched off and on before the `PRIME`. **A `PRIME` or `PURGE` pressed
-  during a dose ends that dose at the press**, and the rest of it is never given (ruling R-L103,
+  witness dark): clear the cause, then `PRIME`. **The rewards that were waiting, and any earned while the box is
+  stopped, are thrown away and never given (Step 9t): staff make them up by hand.** So nothing is left
+  from one animal's session for the next, provided the box is stopped between them (a `PRIME` does it).
+  **A `PRIME` or `PURGE` pressed
+  during a dose ends that dose at the press** (and since Step 9t so does every other stop), and the rest of it is never given (ruling R-L103,
   §6.1): after a `PRIME` press the box re-arms by itself once the park ends; after a `PURGE`, the
   `PRIME` that always follows it re-arms it. The
   status line reads `why=gate` for all of these; what the operator did tells them apart.
@@ -4012,9 +4084,9 @@ contract, not a software artifact, and belongs in an interface note." Then `wl-c
 > |---|---|
 > | **Reward link:** from a bench HFBR-1414TZ at 60 mA through 2 m of 50/125 µm, a 1 ms lit pulse gives exactly one dose; 20 pulses 5 ms apart queue 15 (the guard), and `ovf` counts the rest | the same pulses with the fiber pulled: no dose, nothing queued |
 > | **Reward link, optical floor:** with an inline attenuator, reduce the received power until a 1 ms command fails; record the margin above it at the installed length | below −40 dBm (guaranteed dark) no command, 100 power cycles |
-> | **Receiver power-up (unpublished in AV02-0176EN):** cycle the box's power 100 times, reward port capped; no dose is queued or delivered at the next ARM. **Fix round 1 (review I-3):** measure POR's width on the same captures (calculated about 27–58 ms) | **positive control:** a 1 ms flash **≥ 200 ms after +5V reaches 4.75 V** gives exactly one dose at ARM (shows the row can see a queued dose). **And:** a 1 ms flash ~5 ms after +5V reaches 4.75 V, inside POR, gives none (shows POR clears the queue) |
+> | **Receiver power-up (unpublished in AV02-0176EN):** cycle the box's power 100 times, reward port capped; no dose is delivered at the next ARM. **Fix round 1 (review I-3):** measure POR's width on the same captures (calculated about 27–58 ms) | **positive control:** a 1 ms flash once armed gives exactly one dose (shows the row can see a dose). **And (Step 9t):** a 1 ms flash ≥ 200 ms after +5V reaches 4.75 V, before `ARM`, gives none (it gave one at `ARM` until Step 9t); log `REWARD_IN` to show the flash arrived |
 > | **Lit-width filter (fix round 1, review I-2):** a 50 µs lit pulse from the bench transmitter, 100 times while armed: nothing queued, no dose | a 1 ms lit pulse: exactly one dose each time. Record REWARD_IN's delay from the light (55–238 µs by the model) |
-> | **Ambient light (fix round 1, review I-1):** first, **the cap seats and stays on `U204`'s threaded port** through 10 fittings and a tug on its lanyard (L-com's drawing was not readable; the fallback is DSTCP-RSTADPTS, stainless). Then a torch held at the reward port **with its metal cap fitted**, and the lab's lighting, 10 s each, while disarmed and then armed: nothing queued | the same with the cap off, and at the open far end of a reward fiber still plugged into the box: **record** what queues (shows what the cap guards against). A result of nothing there does not show the cap is needed or not; the receiver's −40 to −24 dBm band is unspecified |
+> | **Ambient light (fix round 1, review I-1):** first, **the cap seats and stays on `U204`'s threaded port** through 10 fittings and a tug on its lanyard (L-com's drawing was not readable; the fallback is DSTCP-RSTADPTS, stainless). Then a torch held at the reward port **with its metal cap fitted**, and the lab's lighting, 10 s each, while disarmed and then armed: no dose, and since Step 9t none can come from light while disarmed | the same with the cap off, and at the open far end of a reward fiber still plugged into the box: **record** what queues (shows what the cap guards against). A result of nothing there does not show the cap is needed or not; the receiver's −40 to −24 dBm band is unspecified |
 > | **Witness link:** at the far receiver with its chosen pull-up, the states of §2.2 (idle, a dose, `T_fault`, a configuration frame) read as at the box, within 1 µs | the box off and the fiber pulled: the far input reads HIGH (fault), never LOW |
 > | **Status link:** 1000 lines at 115200 8N1 through the PC receiver with no framing error; resync after a power cycle within one line | the receiver's pull-up removed: the adapter reads a continuous break (shows that the pull-up is load-bearing) |
 > | **Insulated mount (fix round 1, review I-5):** **with the juice line dry, or the box's union disconnected, and no animal present**, enclosure to the booth's earth reads over range on a DMM's highest resistance range (≥ 40 MΩ), or > 100 MΩ on an insulation tester at 50–100 V (never ≥ 500 V: on a wet line it would run along the juice to the spout) | a deliberate bond wire: reads closed. And, still with no animal present, the line filled: the column's few MΩ (shows the meter sees the juice path) |
@@ -4042,7 +4114,7 @@ contract, not a software artifact, and belongs in an interface note." Then `wl-c
 >
 > | Check | Negative control |
 > |---|---|
-> | **Jam the head** (the owner's bench row): armed and idle, a dose preset of 4, hold the rotor by hand (or clamp the tube) and command one dose, then three more 0.5 s apart. Log `GATED_STEP`, `STALL_N`, `ARM`, `DOSE_ACTIVE`, the witness and the status line. Pass: the stall latches, **`DOSE_ACTIVE` falls with it, no further `GATED_STEP` edge**, `armed=0 why=gate` within 149.5 ms, and the three later requests do not start (the queue holds). Release the rotor, press **`PRIME`**: the park runs, the box re-arms (frame, then lit), the three held doses run back to back and each is witnessed; then one more commanded dose is witnessed | the same with `U208` pin 2 (`STALL_N` into the ARM gate) lifted and tied to +5 V on the bench board (the old gate): the later requests each start and step into the jam, with `armed=1` (shows the log can see a dose start behind a stall) |
+> | **Jam the head** (the owner's bench row): armed and idle, a dose preset of 4, hold the rotor by hand (or clamp the tube) and command one dose, then three more 0.5 s apart. Log `GATED_STEP`, `STALL_N`, `ARM`, `DOSE_ACTIVE`, the witness and the status line. Pass: the stall latches, **`DOSE_ACTIVE` falls with it, no further `GATED_STEP` edge**, `armed=0 why=gate` within 149.5 ms, and the three later requests do not start. Release the rotor, press **`PRIME`**: the park runs, the box re-arms (frame, then lit), **and none of the three is given (Step 9t; watch for 10 s)**; then one more commanded dose is witnessed | the same with `U208` pin 2 (`STALL_N` into the ARM gate) lifted and tied to +5 V on the bench board (the old gate): the later requests each start and step into the jam, with `armed=1` (shows the log can see a dose start behind a stall) |
 > | **Dead encoder mid-dose:** during a 4-revolution dose, unplug the encoder's 5-way connector; the dose ends at most 223 steps after the last crossing (log `GATED_STEP` count), `armed=0 why=gate`; replug, `PRIME`: re-armed, the next dose witnessed | the encoder unplugged between doses, then a dose: it starts, ends 128 steps in (a cleared watchdog), and disarms the same way |
 > | **Power-up:** 20 power cycles with the reward port capped; record `armed` before any button. Each `armed=0 why=gate` is cleared by one `PRIME`; each `armed=1` box refuses its first dose (`HOMED`) until the `PRIME`. Record the split | — (both outcomes are allowed; the row records which the board takes) |
 > | **A button during a dose** (ruling R-L103): log `GATED_STEP`, `DOSE_ACTIVE`, `ARM_GATE_X`, the witness and the status line. During a 4-revolution dose press `PRIME` at 150 steps, then on further runs at 350 steps, and `PURGE` at 50 and 250 steps (the presses that resumed at 3a3347d). Pass: **`DOSE_ACTIVE` falls at the press, and no `GATED_STEP` edge follows it** (the button's own park steps are `PRIME_BYPASS_STEP`, not `GATED_STEP`); `armed=0 why=gate` within 149.5 ms; the witness dark from the dose's onset until the re-arm's frame. After a `PRIME` press the box re-arms with no further button; after a `PURGE`, one `PRIME` re-arms it (§9). Then a dose is witnessed | on the bench board, `U208` pin 6 lifted and jumpered to pin 2 (`STALL_N`: 3a3347d's wiring): at least one of the four presses lets `GATED_STEP` run again after the park (shows the log can see a remainder resume) |
@@ -4081,7 +4153,7 @@ control.
 | **A `PURGE` moves fluid only backwards** | purge with the outlet over a scale, release the button anywhere in a revolution, and confirm nothing is delivered forward while the park finishes. Round 2 delivered up to 50 µL forward here |
 | **Lag growth within one revolution, at worst-case charge** | the number §6.1's 23-step budget is actually spent against, and the one Task 16 owes: scope `STEP` against the index and measure how far the crossing drifts from 200 commanded steps across a dose, at the bottom of the battery envelope. §5.1's torque margin is still unmeasured, and this is the measurement that closes it for the witness. **The budget is now two-sided**: fix round 3's 192-step floor means the crossing may also arrive up to 7 commanded steps EARLY relative to the previous one, and no earlier |
 | Consecutive doses at 2.88/s stay separable | confirm that the LOW gap survives in the sync record at the sustained maximum, at 46 ms or more |
-| **The longest lit gap with doses queued (Step 9o fix round 2; re-review 1, I-7):** queue 15 doses while armed and record every lit interval between them at the far receiver, over 100 doses; the longest must be ≤ 54.1 ms (the inhibit plus the onset), under the 60 ms "ready" rule. **Stalled start:** with the rotor held (the motor's coupling clamped) and doses queued, record the lit interval before the forced fall at v = 96: ≤ 194.8 ms, under the 350 ms resync rule (200 ms until fix round 5, I-9); then the dose shows a fault, and **the hold must hold** (Step 9p; review 1, I-2): after the stall, `armed=0 why=gate` within 149.5 ms, **no further `GATED_STEP` edge, and the queued doses do not start** while the rotor stays held; release it and press **one `PRIME`**: the box re-arms, and the held doses then run, each witnessed. Until Step 9p the next queued dose started here (C-1). **A re-arm with doses held (fix round 5, I-9):** with the rotor held and doses queued while disarmed, re-arm: the lit interval from the frame's terminator to the first dark is ≤ 319.7 ms, under 350. **A request into an idle box (fix round 3):** with the rotor held, send one request 150 ms into a lit, idle box: the line goes dark ≤ 144.0 ms after the request (≤ 3.3 ms with the rotor free) | with the queue empty, the line stays lit past 350 ms (the resync rule fires; shows the row sees the end of the queue). A reader set to the 60 ms "ready" rule shows "ready" during the stalled start (shows why "ready" never zeroes the count). **For the hold:** with `U208` pin 2 lifted and tied to +5 V on the bench board (the old gate), the next queued dose starts after the fault with `armed=1` (shows the row can see the queue not holding) |
+| **The longest lit gap with doses queued (Step 9o fix round 2; re-review 1, I-7):** queue 15 doses while armed and record every lit interval between them at the far receiver, over 100 doses; the longest must be ≤ 54.1 ms (the inhibit plus the onset), under the 60 ms "ready" rule. **A request that meets a dose start (Step 9t fix round 2):** armed, with 3 doses waiting, send one request at each of 200 delays from 100 µs before to 50 µs after a dose start (trigger on the previous dose's end plus the inhibit), 20 of them within ±2 µs of it: the doses given equal the requests sent, every time, and `ovf` stays silent. Scope `U11` pins 4 and 5: never LOW together. Record WAIT, BUSY and LOAD against §3.1's ranges. **Stalled start:** with the rotor held (the motor's coupling clamped) and doses queued, record the lit interval before the forced fall at v = 96: ≤ 194.9 ms, under the 350 ms resync rule (200 ms until fix round 5, I-9); then the dose shows a fault, and **the hold must hold** (Step 9p; review 1, I-2): after the stall, `armed=0 why=gate` within 149.5 ms, **no further `GATED_STEP` edge, and the queued doses do not start** while the rotor stays held; release it and press **one `PRIME`**: the box re-arms, **and none of the queued doses runs (Step 9t)**. Until Step 9p the next queued dose started here (C-1). **A stop discards (Step 9t), for each of `PRIME`, `PURGE` and a DIP change:** queue 5 doses, stop the box during the first, send 5 more while stopped, let it re-arm: no dose for 10 s, then one request gives exactly one. **"Ready" never comes before `ARM` (Step 9t):** log `ARM` and the witness over 20 re-arms: `ARM` rises ≤ 52.5 ms after the line goes lit. **A request into an idle box (fix round 3):** with the rotor held, send one request 150 ms into a lit, idle box: the line goes dark ≤ 144.0 ms after the request (≤ 3.3 ms with the rotor free) | with the queue empty, the line stays lit past 350 ms (the resync rule fires; shows the row sees the end of the queue). A reader set to the 60 ms "ready" rule shows "ready" during the stalled start (shows why "ready" never zeroes the count). **For the hold:** with `U208` pin 2 lifted and tied to +5 V on the bench board (the old gate), the next queued dose starts after the fault with `armed=1` (shows the row can see the queue not holding) |
 | Fluid-arrival latency (measured once; becomes the fixed offset) | drain the line; confirm latency changes, and, only when the ABD05 is fitted, that the air sensor fires |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* Air sensor on water **and** juice | inject a deliberate bubble in each |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **The ABD05 pigtail is trimmed to ≤ 0.5 m, at assembly (Task 5c build requirement, §6.4)** — measure the installed pigtail from the sensor body to the back of J8's mating housing. It must be ≤ 0.5 m, and the sensor must be mounted within reach without stretching it. The window at the sensor's pin was sized for exactly this: at AWG 32 and a 40 °C conductor the full 1 m misses the 4.80 V floor by 24 mV, fix round 2's 0.65 m holds by only 0.8 mV, and 0.5 m holds by 11.2 mV | measure an untrimmed 1 m pigtail, and one cut to 0.65 m, the same way and confirm both fail. A length check that passes the factory length, or the superseded 0.65 m trim, is not checking this trim. This row is what rejects 0.65 m: the offcut row below would pass it |
@@ -4120,7 +4192,7 @@ control.
 | **One counter-log rollover, timed (firmware plan Task 15; ruling F-R28 (2), M-6)** — fill a page, or start from a dump near its end, and time the persist that rolls over, PD0 to PD0. As a boot's first append it is a guard pad then the rollover: **one page erase and five double-word programs, at most 40.625 ms** against DS12991 Rev 6 Table 41's 40.0 ms erase and 125 µs program maxima (Task 15 re-review 1, N-1); later in a boot, one erase and four programs | time an ordinary persist that does not roll over: it must read well under 1 ms, which shows the measurement separates an erase |
 | **ECC errors in the counter log's mount (firmware plan Task 15; ruling F-R28 (3), I-1)** — inject a single-bit error and then a double-bit error into two slots of the current page (RM0454 Rev 5 §3.3.8 allows a second program of a written double word only with zero data; a program cut by a power loss is the other way). The box must mount and run, with the count from the last valid R record, and must not reset in a loop. This also settles ADDR_ECC's encoding (§3.7.6's 14-bit double-word offset, which `flash.c` uses, against §3.3.3's `[16:0]`) | put the double-bit error in the slot holding the last R record: the count must fall back to the R record before it, which shows the injection reached the mount |
 | **The counter log's recovery, and its symptom (firmware plan Task 15; ruling F-R28 (4), M-3)** — a log whose mount resets the MCU in a loop shows as no status line, and wl-xcon reports the box **dead**; a reflash with `firmware/tools/flash.py` does not clear it, because it writes only the program region and never erases pages 30–31. The recovery is the explicit SWD erase of 0x0800 F000–0x0800 FFFF in `firmware/README.md`, outside `flash.py`, which **resets the revolution count to 0**. **The fault:** F-R28's ECC fix is meant to make a looping mount unreachable, so this row runs the symptom only if the ECC row above, or any log, produces one; otherwise it runs on a healthy log. **The run:** with a count of at least 100 revolutions on the status line, reflash with `flash.py`; it must report "counter log unchanged" with that count (both dumps whole, so the row cannot pass on a failed dump), and the next status line must show the same `revs=`. Then run the README's erase line: the next status line must read `revs=0` | the count surviving the reflash and falling to 0 only at the erase is the control: a reflash that erased the log, or an erase that missed it, fails one half. A `flash.py` that stopped at a failed dump does not count as a run |
-| **What the witness shows for a dose in flight when ARM is withdrawn (firmware plan Task 4 re-review N-1; main-plan Task 9e item 4)** — during a 4-revolution dose, withdraw ARM mid-dose by each route (a DIP change while armed, the float, the battery on a bench supply) and record the witness line, `DOSE_ACTIVE` and `GATED_STEP`: whether the dose aborts or freezes, whether the remaining steps complete after the re-arm or the witness stall watchdog trips first, and whether a second, short dose appears at the re-arm. **Timing the battery route:** ARM falls on the battery only when a 1 s VBAT window closes (`VBAT_WINDOW_MS`) with at least 100 rested samples (`VBAT_MIN_SAMPLES`) averaging below 6.70 V, and a dose leaves no rested tick (none within 100 ms of a STEP edge, `VBAT_REST_MS`), so the samples are those taken before the dose. Drop the bench supply from 7.0 V to 6.50 V, command the longest dose the preset allows 0.5–0.9 s later, and repeat; an attempt counts only when `why=battery` arrives while the witness line is HIGH, and attempts where ARM fell before the dose are discarded. The board model refuses this shape until this row answers it; then model the pause, resume and queue in `tests/supervisor_board.py` and add the scenarios before Task 12's vectors are regenerated | the same DIP change while disarmed between doses: no witness pulse, and the frame re-announced |
+| **What the witness shows for a dose in flight when ARM is withdrawn (firmware plan Task 4 re-review N-1; main-plan Task 9e item 4)** — during a 4-revolution dose, withdraw ARM mid-dose by each route (a DIP change while armed, the float, the battery on a bench supply) and record the witness line, `DOSE_ACTIVE` and `GATED_STEP`: **answered by the circuit since Step 9t: the dose aborts.** Pass: `DOSE_ACTIVE` falls with `ARM`, no `GATED_STEP` edge follows until a new request, and no second or partial dose appears at the re-arm; then the box asks for one `PRIME`, at once or after one whole, uncertified dose (§6.1). **Timing the battery route:** ARM falls on the battery only when a 1 s VBAT window closes (`VBAT_WINDOW_MS`) with at least 100 rested samples (`VBAT_MIN_SAMPLES`) averaging below 6.70 V, and a dose leaves no rested tick (none within 100 ms of a STEP edge, `VBAT_REST_MS`), so the samples are those taken before the dose. Drop the bench supply from 7.0 V to 6.50 V, command the longest dose the preset allows 0.5–0.9 s later, and repeat; an attempt counts only when `why=battery` arrives while the witness line is HIGH, and attempts where ARM fell before the dose are discarded. `tests/test_stop_discard.py` simulates it on the netlist; the board model (`tests/supervisor_board.py`) refuses the shape, having no encoder | the same DIP change while disarmed between doses: no witness pulse, and the frame re-announced |
 | *(Only when the ABD05 is fitted; deferred 2026-12-05, §6.4.)* **Dummy block preserves calibration** | calibrate with the dummy block, fit the sensor, recalibrate; confirm the two agree inside the dose CV — this is the claim §6.4 rests on |
 | **Hold transition, measured (Step 9e; a MEASUREMENT row, owner)** — capture phase current at full and at hold, the monostable tail after the last step, the hold ramp, VBAT around both transitions, and the current on a dose's first step (hardware/spice/hold_ramp.cir predicts 0.680 / 0.349 A, the ramp 90 % done 30–82 ms after HOLD rises, and VREF back within 5 % of full 0.56–0.71 ms after a dose starts). **What the tail must do (ruling R-L58):** (i) keep HOLD LOW through any operation, so it must exceed the ≈ 12 ms retrigger time plus the longest STEP pause inside an operation; (ii) never exceed about 100 ms (`VBAT_REST_MS`, and heat). A shorter tail harms neither. **Pass criteria (review 1, I-1 and M-4; R-L58):** measured **cold (about 25 °C)**, the tail lies in **65–100 ms**: about 80–92 ms typ with the BAT54 (87.5–99.6 ms without it, note [3]'s retrigger time; the leakage shortens it, §14), and the window is wide for the tolerance stack (270 nF X7R at −10 %, the last step's phase against the retrigger time, the diode's 25 °C leakage), against requirements of only > ~13 ms and ≤ 100 ms (re-review 1, N-2; R-L59). **A cold tail under 65 ms:** check R_EXT/C_EXT against their tolerance and D7/D8's leakage first, before anything is changed. Measured again **at the thermal row's hot soak** (interior at its limit), the tail is **≥ 30 ms** (left at 30 ms: a healthy board with −10 % C and a maximum-leakage diode can read ≈ 27–33 ms, but a false fail costs only the fallback diode, and the requirement is still met twice over), and scoping HOLD (U17 pin 4) **at that temperature** through a 4-revolution dose and through a PRIME of at least 10 s, **HOLD stays LOW throughout** (cold as well); and **no missed first step** after a hold, at 6.4 V with the tightest tube occlusion (§5.1's torque row). A HOLD rising mid-run is an owner question (a divide-down retrigger or a counter-based tail); a hot tail under 30 ms takes the fallback, a lower-leakage damping diode (§14). **Also probe `Q12`'s and `Q19`'s gates at full current for ringing on each step edge (Step 9n fix round 1, review minor 3): `R_gate` is 470 Ω, short of the 650–700 Ω Microchip's Fig. 4-4 reads for this load; a gate that rings more than one cycle takes `R_gate` to 680 Ω and the reversal share back to the owner** | jumper HOLD_G to GND; the current must stay at 0.68 A between doses |
 | **Per-brand NP-F qualification, two samples per brand (Step 9e, row 2)** — usable Ah down to **6.70 V** (the cutoff since ruling F-R17; 6.55 V before) at 0.9 A, logged per pack brand. This prices F-R17's runtime cost, which is otherwise unpriced: no NP-F vendor publishes a discharge curve; ΔV across a 0.7 → 1.4 A step (settles §5.4's assumed 100 mΩ); off-charger voltage ≤ 8.45 V; the pack's own cut-off, recorded only; **and no USB or other port besides the NP-F terminals: a ported pack does not qualify (§7.3)** | a known 50 mΩ series resistor must read as +50 mΩ |
@@ -4211,6 +4283,8 @@ centre pin) and the 112487's did not (design-review BL-31). The 112487's land is
 >     (€0.18): +€1.03.
 >   - **Unpriced:** the seating fixture SF1 (made by PCBWay's CNC service from `fixture.step`, or by
 >     the lab; PCBWay quotes CNC by hand). No port shim is planned with it.
+> - **Step 9t fix round 2 (2026-12-23): about +€0.60, to about €642.10 priced, for the owner to accept**
+>   (`hardware/procurement-check.md` §14): `U209` SN74LVC1G08DBVR and five 0603 parts (§3.1).
 
 The stated budget is "no more than a few hundred euros". Estimated by class, not quoted:
 

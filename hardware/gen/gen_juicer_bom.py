@@ -155,6 +155,7 @@ V = {
     ("SN74HC20N", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC20",
     ("SN74LVC3G34DCTR", "SSOP-8_2.95x2.8mm_P0.65mm"): "LVC3G34",
     ("SN74LVC2G08IDCTRQ1", "SSOP-8_2.95x2.8mm_P0.65mm"): "LVC2G08",   # Step 9p, the stall hold
+    ("SN74LVC1G08DBVR", "SOT-23-5"): "LVC1G08",      # Step 9t fix round 2, the request hold-off
     ("74HC191", "SOIC-16_3.9x9.9mm_P1.27mm"): "HC191",
     ("MCP6002", "SOIC-8_3.9x4.9mm_P1.27mm"): "MCP6002",
     ("74HC11", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC11",
@@ -334,6 +335,9 @@ P = {
     "LVC2G08": ("Texas Instruments", "SN74LVC2G08IDCTRQ1", DK, "296-36980-1-ND",
                 "U208, the stall hold (Step 9p, BL-45): SCES557E, tpd 1-3.8 ns at 5 V; DigiKey BE 517 "
                 "on 2026-12-19, EUR 0.85; the commercial SN74LVC2G08DCTR was 0 (26-week lead)"),
+    "LVC1G08": ("Texas Instruments", "SN74LVC1G08DBVR", DK, "296-11601-1-ND",
+                "U209, the request hold-off (Step 9t fix round 2): SCES217; DigiKey BE 169 778 on "
+                "2026-12-23, EUR 0.13"),
     "HC191": ("Texas Instruments", "SN74HC191DR", DK, "296-14841-1-ND", ""),
     "MCP6002": ("Microchip Technology", "MCP6002T-I/SN", DK, "MCP6002T-I/SNCT-ND",
                 "phase current op-amp, rail-to-rail (Step 9n)"),
@@ -559,6 +563,8 @@ NO_SUBSTITUTION = {
     "C10N_C0G": "Step 9o fix round 1, I-2: C0G sets the lit-width filter's tau",
     "R1M_HV": "BL-37: working voltage >= 250 V; a generic 1206 is 200 V",
     "LVC2G08": "Step 9p, BL-45: the stall hold's gates; 5 V operation and the timed model's tpd (SCES557E)",
+    "HCT14": "Step 9t: U30's hysteresis sets the dose start's shortest pulse (SCLS225G)",
+    "LVC1G08": "Step 9t: the queue's count pulse; 5 V operation (SCES217)",
 }
 
 

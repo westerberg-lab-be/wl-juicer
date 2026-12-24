@@ -14,7 +14,7 @@ zone is filled.
 >     inner face, axes 22.71 mm above the floor, in keyed Ø9.80 cut-outs with flats 8.0 apart (§2.1).
 >   - **The panel edge is straight**: the notches are gone, with `j12_lead` and the J12-first logic.
 >   - **The 19 parked parts are on the board**, placed by the scoped `--place-new`, which also moved R13, C22
->     (to H5) and R19, and nothing else. `placement-frozen.json` is the netlist again: 363 parts.
+>     (to H5) and R19, and nothing else. `placement-frozen.json` is the netlist again: 363 parts (371 since Step 9t).
 >   - **H5 is the CHASSIS bond** (design-review BL-39; §1.2).
 >   - **The insertion is redone** for the ST noses and threads: 138 mm is no longer needed, and is kept (§2.4).
 > - **The seating** was left open here. SF1 (Step 9p) and the ± 0.9 slots (Step 9q) settle it without a box
@@ -63,7 +63,7 @@ nothing, if the box table has changed since the freeze: run `--apply-box` first 
 **What exists:**
 - **The board.** `hardware/juicer/juicer.kicad_pcb` is written by `hardware/gen/gen_juicer_pcb.py`
   from the committed netlist (`juicer.net`), the footprint libraries, the box table and the frozen
-  placement. It holds 363 parts, 6 slotted holes (H5 plated, the CHASSIS bond) and 3 fiducials, with no
+  placement. It holds 371 parts (363 until Step 9p), 6 slotted holes (H5 plated, the CHASSIS bond) and 3 fiducials, with no
   tracks (Step 9o Part B; the tie tracks of §6.1 went with the BNCs).
 - **The design rules.** `juicer.kicad_dru` carries PCBWay's 4-layer minimums (§9).
 - **The placement tests.** `tests/test_placement.py` checks every rule below that can be measured
@@ -1054,7 +1054,17 @@ number. The cost is a longer HOLD trace to the motor corner.
     channels' runs alike, and ENCODER_A/B/Z_RAW off the motor's phase tracks.
 11. **Silkscreen.** KiCad reports 330 overlaps: reference text over pads and other references.
     These are library default positions; tidy them now that the parts are frozen.
-12. **The notches** (§2). Keep copper and silkscreen ≥ 0.3 mm off the notch edges, and no pour into them.
+12. **The queue's clear (Step 9t, 2026-12-23).** No part was added or moved; five nets changed at three parts'
+    pins. `QUEUE_CLR` is new, one track from `U54.12` (93, 86.5) to `U11.14` (71, 95), about 24 mm apart
+    part to part. `ARM` gains `U54.13` and `U208.6`; `U208` (140.2, 51) stands beside `U26`, where `ARM` starts.
+    `ARM_GATE_X` loses `U208.6`, `POR` loses `U11.14`, and GND loses `U54.13`. `QUEUE_CLR` is a slow level;
+    keep it off STEP_CLK and the motor's phase tracks, since a glitch on it empties the queue.
+    **Fix round 1:** `U20.2` moves from `REWARD_EDGE_N` to `REWARD_EDGE_P` (`U16.13`, `U19`), and `U16.4` is left
+    unconnected, so the old track between `U16.4` and `U20.2` goes.
+    **Fix round 2** adds six parts and moves none: `U209` (86.75, 94, 270°) with `C217`, `R219` and `C216`, `R220` and `C218`
+    (`STEP_9T_REGION` in `gen_juicer_pcb.py`). `U16.4` is used again (`REQ_BUSY_N`, to `U8.6`), and `U20.2` and `U19.13` read
+    `U209`'s output `REWARD_COUNT_P`. Keep `DOSE_START_RC`, `REQ_WAIT_RC` and `REQ_WAIT_RCB` short and away from STEP_CLK and the phase tracks.
+13. **The notches** (§2). Keep copper and silkscreen ≥ 0.3 mm off the notch edges, and no pour into them.
 
 ---
 

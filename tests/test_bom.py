@@ -255,6 +255,7 @@ PACKAGE = {
     "IRL510PBF": "TO-220-3", "TPS7A4501KTTR": "TO-263-5", "LTC4414IMS8#TRPBF": "MSOP-8",
     "SN74LVC3G34DCTR": "SSOP-8 2.80mm (DCT)",
     "SN74LVC2G08IDCTRQ1": "SSOP-8 2.80mm (DCT)",   # Step 9p, U208: DCT0008A (SCES557E)
+    "SN74LVC1G08DBVR": "SOT-23-5",                 # Step 9t, U209: DBV0005A (SCES217)
     "MCP6002T-I/SN": "SOIC-8", "STM32G030C8T6": "LQFP-48 7x7",
     "AO3400A": "SOT-23",            # maker: AOS AO3400A, SOT23 (Step 9o)
     "GCM1885C1H103JA16D": "0603",   # maker: Murata GCM188 series, 0603 (Step 9o fix round 1)
@@ -273,7 +274,7 @@ PACKAGE_LAND = {
     "2512": r"^R_2512_6332Metric$",
     "1206": r"^(C|R)_1206_3216Metric$|^Fuse_1206_3216Metric", "1210": r"^C_1210_3225Metric$",
     "SOD-123W": r"^Nexperia_CFP3_SOD-123W$", "SOD-123": r"^D_SOD-123$", "SOD-323": r"^D_SOD-323$",
-    "SMC": r"^D_SMC$", "SOT-23": r"^SOT-23$", "SOT-563": r"^SOT-563$",
+    "SMC": r"^D_SMC$", "SOT-23": r"^SOT-23$", "SOT-23-5": r"^SOT-23-5$", "SOT-563": r"^SOT-563$",
     "PowerPAK SO-8": r"^PowerPAK_SO-8_Single$", "TO-92": r"^TO-92$",
     "TO-220-3": r"^TO-220-3_Vertical$", "TO-263-5": r"^TO-263-5_",
     "MSOP-8": r"^MSOP-8_3x3mm_P0.65mm", "SOIC-4 4.55mm": r"^SOIC-4_4.55x2.6mm_P1.27mm$",
@@ -357,6 +358,7 @@ NO_SUBSTITUTION = {
     "AO3400A": "Alpha & Omega", "GCM1885C1H103JA16D": "C0G",
     # Step 9p: the stall hold's gates, whose tpd the timed model uses (SCES557E)
     "SN74LVC2G08IDCTRQ1": "BL-45",
+    "SN74HCT14DR": "hysteresis", "SN74LVC1G08DBVR": "count pulse",      # Step 9t fix round 2
 }
 
 

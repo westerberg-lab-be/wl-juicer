@@ -292,6 +292,9 @@ changes:
 5. Commit, tag the next `fw-v<M>.<m>.<p>`, and flash a release. `flash.py` builds a release at
    `POLICY_GENERATION`.
 
+Generation 2 (Step 9t, 2026-12-23): the frame's lit terminator is 50 ms, was 100, so ARM rises
+before a far end can call the box ready (60 ms lit).
+
 ## Bring-up: what the host tests cannot show
 
 On-board verification of `flash.py` itself is a bring-up step (main-plan Task 16). These are
@@ -415,17 +418,14 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
 
 ## Open items
 
-- **What the witness shows for a dose in flight when ARM is withdrawn (unresolved; main-plan
-  Task 9e item 4).** A configuration change while armed withdraws ARM so that the change can be
-  announced, and so do the float, the battery and the air sensor. Withdrawing ARM freezes
-  `GATED_STEP` with `DOSE_ACTIVE` latched. It was not simulated whether the remaining steps
-  complete after the re-arm, or the witness stall watchdog trips first. The clean-resume model
-  of Task 9b re-review 1 also produced a possible second, short dose with its onset at the
-  re-arm instant, unconfirmed for the same reason. It needs a hardware answer: abort or freeze.
-  Until then the board model (`tests/supervisor_board.py`) **refuses** a dose whose ARM falls
-  mid-dose, and any request the sequencer would queue (Task 4 re-review N-1). Once the bench
-  answers it (parent spec §12's row), model the pause, the resume and the queue there, and add
-  the scenarios before Task 12's vectors are regenerated.
+- **A dose in flight when ARM is withdrawn: answered by the circuit since Step 9t (main-plan Task 9e
+  item 4).** A configuration change while armed withdraws ARM so that the change can be announced,
+  and so do the float, the battery and the air sensor. `DOSE_END_N = DOSE_DONE_CLK AND ARM` now
+  **aborts** the dose; it never resumes, and the queue is emptied (`QUEUE_CLR`). An MCU reset does the
+  same. The box then needs one PRIME, as it did before Step 9t, but it may re-arm and give one whole
+  uncertified dose before it asks (parent spec §6.1). Simulated on the netlist in
+  `tests/test_stop_discard.py` and `tests/test_stop_whole_box.py`; the bench row in parent spec §12 confirms it. The board model (`tests/supervisor_board.py`) still
+  **refuses** a dose whose ARM falls mid-dose, because it has no encoder to follow.
 - **F-R25's 1.5× pass margin is provisional** until bring-up item 4 measures the APB bridge.
 - **ADDR_ECC's encoding**, which RM0454 states two ways, waits on bring-up item 5.3.
 - **The STDC14-to-2.54 mm breakout for J11 is not chosen.** ST sells none for the V3 Mini, so

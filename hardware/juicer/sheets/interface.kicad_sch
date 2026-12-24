@@ -3332,6 +3332,36 @@
 	)
 	(global_label "GND"
 		(shape bidirectional)
+		(at 88.89999999999999 322.58 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "44aef03a-cab8-4631-bcac-722e753cc584")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 88.89999999999999 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "REQ_BUSY_N"
+		(shape bidirectional)
+		(at 88.89999999999999 325.12 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "084eaaff-5e24-4aa6-ad00-d3b80d0a4e34")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 88.89999999999999 325.12 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ARM_NO_REQ"
+		(shape bidirectional)
+		(at 114.3 322.58 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "7e4601e7-2173-48e1-b7b5-5b163d3a55f2")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 114.3 322.58 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "GND"
+		(shape bidirectional)
 		(at 101.6 355.59999999999997 0)
 		(effects (font (size 1.27 1.27)) (justify left))
 		(uuid "20d5d850-88fd-4ad7-801d-765b2d4ff94c")
@@ -3359,30 +3389,6 @@
 			(at 101.6 307.34 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
-	)
-	(global_label "GND"
-		(shape bidirectional)
-		(at 88.89999999999999 322.58 0)
-		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "44aef03a-cab8-4631-bcac-722e753cc584")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 88.89999999999999 322.58 0)
-			(effects (font (size 1.27 1.27)) (hide yes))
-		)
-	)
-	(global_label "GND"
-		(shape bidirectional)
-		(at 88.89999999999999 325.12 0)
-		(effects (font (size 1.27 1.27)) (justify left))
-		(uuid "dd75184d-d562-4aa2-b3d8-7ce5f8e2b0c3")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 88.89999999999999 325.12 0)
-			(effects (font (size 1.27 1.27)) (hide yes))
-		)
-	)
-	(no_connect
-		(at 114.3 322.58)
-		(uuid "78852511-2189-4c82-824d-6325ec80e649")
 	)
 	(global_label "GND"
 		(shape bidirectional)
@@ -4069,10 +4075,10 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "685128e2-cc4c-4eb4-8934-4854386a819a")
 	)
-	(text "queued and delivered when ARM rises. Broadcom gives no settling time: spec Sec.12 measures it."
+	(text "discarded until ARM rises (Step 9t). Broadcom gives no settling time: spec Sec.12 measures it."
 		(at 20.32 695.96 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "e056470c-cdc8-4621-b037-85862610f071")
+		(uuid "2dd4fb5f-6ce1-48c3-8a8d-2760426eec93")
 	)
 	(text "NOTE2 -- STEP 9o: NO COPPER CROSSES THE PANEL ON THESE LINKS. The two BNCs, their"
 		(at 20.32 711.2 0)

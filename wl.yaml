@@ -246,7 +246,7 @@ status:
     owner's); the insertion is redone, and 138 mm is no longer needed for it but kept. Priced
     BOM EUR 669.79 plus the extra SN74HC74DR, accepted by the owner on 2026-12-19.
     Step 9p (2026-12-19), on the owner's answers of that day: the stall hold is built (U208,
-    an SN74LVC2G08: a latched stall closes the ARM gate, so the queue holds until PRIME and the
+    an SN74LVC2G08: a latched stall closes the ARM gate, so nothing starts until PRIME and the
     status line reads armed=0, and any closure of the gate ends the dose in flight, ruling
     R-L103 in fix round 1; design-review BL-45 closed, its three behaviours confirmed by the
     owner on 2026-12-19); the ports are soldered by PCBWay on the
@@ -254,11 +254,16 @@ status:
     2026-12-19; unpriced until quoted; BL-43 closed);
     Broadcom's 8.0 mm keyed flats are kept and M12 is dropped (ruling R-L102; BL-44 closed).
     Priced BOM EUR 641.50 plus the extra SN74HC74DR.
+    Step 9t (2026-12-23), on the owner's answer of that day: a stop throws the waiting rewards
+    away, and any stop ends the dose in flight, with no part added; the frame's lit terminator is
+    50 ms, was 100 (policy generation 2). Fix round 2 adds one gate (U209, 371 parts in all) so
+    that a request which meets a dose start is counted once (ruling R-L111). The peers' agreement and the owner's welfare
+    re-confirmation are asked again.
     Not routed, nothing ordered, nothing built.
   next: >-
     Step 9p is merged. The IWDG runs at RL 66 (ruling R-L104, the owner's decision of
     2026-12-19), which closes the PURGE residual in firmware. Planned: a status-line reason, stall, inferred from a STEP_TAP silent since the gate
-    closed (policy generation 2; a contract change the peers' parsers take first). The
+    closed (policy generation 3; a contract change the peers' parsers take first). The
     insulated mount's holes through the box's floor are open. The owner signed the welfare review on 2026-12-19
     (on the text at 9e935a2) and re-confirmed Step 9p's changes to it the same day; the draft
     goes to the peers. The ST ports take three C&K 472706201 nuts without
@@ -362,6 +367,13 @@ third_party:
       it. Nothing the board or the firmware ships imports it. Any numpy with asarray, where
       and sign serves; 2.3.5 is the one it was run with, so no constraint (review of Step 9n
       Part 1, minor 11).
+  - name: scipy
+    where: dws
+    why: >-
+      tests/copper_model.py solves the routed board's copper (sparse matrices, connected
+      regions, image filters) for the routing tests of Step 9q. Nothing the board or the
+      firmware ships imports it. 1.16.3 is the one it was run with; no newer feature is
+      needed, so no constraint.
   - name: ngspice
     constraint: ">=47"
     where: dws
