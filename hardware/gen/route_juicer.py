@@ -121,6 +121,9 @@ def fill(src: Path, dst: Path) -> None:
 
 RAILS = ["+5V", "+3V3"]
 PASSES = 12
+# Step 9t's timing nodes (high impedance) and the gate's output that counts a reward: joined first, short, and dear to cut.
+QUIET = ["DOSE_START_RC", "REQ_WAIT_RC", "REQ_WAIT_RCB", "REWARD_EDGE_N_RC", "REWARD_EDGE_N_RCB", "PRESET_LOAD_N_RC",
+         "PRESET_LOAD_N_RCB", "REWARD_COUNT_P", "REQ_WAIT_N"]
 KEEP = [n for _stage, nets, _x in SENSITIVE[:7] for n in nets]      # locked for the rest: the LEDs to the step clock
 # The rest. (autoroute.py is not used: its plan pours +5V on In2, and R-L80 keeps both inner layers whole GND.)
 REST = [*LAYERS, "--max-iterations", "1000000"]
@@ -268,11 +271,28 @@ def trim(pcb: Path) -> int:
             mended = spokes(old, {i for i in alone if ends[i].startswith("Via")})
             new = without(mended, ids | {i for i in alone if ends[i].startswith("Via")})
             pcb.write_text(new)
-            if any(k > before.get(net, 0) for net, k in still_open(pcb).items()):
+            if any(k > before.get(net, 0) for net, k in still_open(pcb).items()) or conflicts(pcb):
                 pcb.write_text(without(old, ids))
                 keep |= alone
         n += len(ids) + len(cut)
     return n
+
+
+def conflicts(pcb: Path) -> set[str]:
+    """The items KiCad finds against another net's copper, a hole or a closed area."""
+    return {i["uuid"] for v in drc(pcb)["violations"] if v["type"] in (
+        "clearance", "shorting_items", "tracks_crossing", "hole_clearance", "hole_to_hole", "items_not_allowed")
+        for i in v["items"]}
+
+
+def clean(pcb: Path) -> None:
+    """Off `pcb`, every unlocked track and via in conflict."""
+    for _turn in range(10):
+        text = pcb.read_text()
+        new = without(text, conflicts(pcb))
+        if new == text:
+            break
+        pcb.write_text(new)
 
 
 def resume(work: Path, clear: list[tuple[float, ...]], board: Path | None = None) -> Path:
@@ -314,15 +334,7 @@ def resume(work: Path, clear: list[tuple[float, ...]], board: Path | None = None
     vias = [q for q in vias if not clash(q[0], None, q[3], q[1:3], q[1:3], q[4])]
     out = side(work, "9-rail")
     seed(out, tracks, vias)
-    for _turn in range(10):
-        text = out.read_text()
-        bad = {i["uuid"] for v in drc(out)["violations"] if v["type"] in (
-            "clearance", "shorting_items", "tracks_crossing", "hole_clearance", "hole_to_hole", "items_not_allowed")
-            for i in v["items"]}
-        new = without(text, bad)
-        if new == text:
-            break
-        out.write_text(new)
+    clean(out)
     kept = G.read_copper(out.read_text())
     print(f"resume: {len(old['tracks'])} tracks, {len(old['vias'])} vias kept as {len(kept[0])}, {len(kept[1])}", flush=True)
     out.write_text(lock(out.read_text(), KEEP))
@@ -344,6 +356,7 @@ def main(argv: list[str]) -> None:
         wide = [n for n in left if n != "GND" and R.class_of(n) not in ("Default", "Clock")]
         if wide:                                            # among the signals they are necked down: they go first
             cur = push(work, cur, "9-wide", wide)
+            clean(cur)
             cur.write_text(lock(cur.read_text(), RAILS))
             stitch(cur, side(work, "9-gnd"))
             left = still_open(work / "9-gnd.kicad_pcb")
@@ -448,8 +461,8 @@ def shove(work: Path, cur: Path, name: str, nets: list[str]) -> Path:
             shut.append((pts, re.findall(r'"([FB]\.Cu)"', re.search(r"\(layers? ([^)]*)\)", z)[1])))
     gaps = {n: R.NET_CLASSES[R.class_of(n)][1] for n in {c[0] for c in copper}}
     # Every other signal is looked at too: a joint where two tracks only graze is laid again.
-    nets = nets + sorted({c[0] for c in copper if R.class_of(c[0]) == "Default" and c[0] != "GND"} - set(nets))
-    tracks, vias, left = P.route(copper, json.loads(js.read_text()), nets, shut, G.outline(), gaps, (0.0, 2.0, G.W, G.H))
+    nets = sorted(nets, key=lambda n: (QUIET + [n]).index(n)) + sorted({c[0] for c in copper if R.class_of(c[0]) == "Default" and c[0] != "GND"} - set(nets))
+    tracks, vias, left = P.route(copper, json.loads(js.read_text()), nets, shut, G.outline(), gaps, (0.0, 2.0, G.W, G.H), QUIET)
     drawn_t, drawn_v = {G._track_key(q) for q in R.drawn_tracks()}, {G._via_key(q) for q in R.drawn_vias()}
     out = side(work, name)
     seed(out, [q for q in tracks if G._track_key(q) not in drawn_t], [q for q in vias if G._via_key(q) not in drawn_v])

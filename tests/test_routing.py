@@ -162,6 +162,27 @@ def _over_gnd(net, segs, gnd) -> list[str]:
     return out
 
 
+# The request hold-off's and the dose start's timing nodes (Step 9t: 10-47 kOhm, 1 nF), U16's own, and the gate output
+# that counts a reward: (longest, mm). A spike on one is a reward too many or too few.
+QUIET = {"DOSE_START_RC": 10, "REQ_WAIT_RC": 10, "REQ_WAIT_RCB": 12, "REWARD_EDGE_N_RC": 10, "REWARD_EDGE_N_RCB": 12,
+         "PRESET_LOAD_N_RC": 10, "PRESET_LOAD_N_RCB": 15, "REWARD_COUNT_P": 25}
+QUIET_GAP = 0.6                                     # mm, four times the least gap, from what switches fast or hard
+
+
+def check_request_nodes(b: Board) -> list[str]:
+    """Short, and off the step clock, the encoder's lines and the motor's phases."""
+    loud = [s for s in b.segments if re.match(r"(GATED_)?STEP(_CLK)?$|ENCODER_|PHASE_[AB]_[12]$", s[4])]
+    out = []
+    for net, most in QUIET.items():
+        segs = on(b, net)
+        if not segs or sum(map(seg_len, segs)) > most:
+            out.append(f"{net}: {sum(map(seg_len, segs)):.1f} mm, {most} at most")
+        near = {o[4] for s in segs for o in loud if s[3] == o[3]
+                and poly_dist(seg_poly(*s[:3]), seg_poly(*o[:3])) < QUIET_GAP}
+        out += [f"{net}: under {QUIET_GAP} mm from {n}" for n in sorted(near)]
+    return out
+
+
 def check_step_clock(b: Board) -> list[str]:
     """Sec.7 rule 10 (CK-001 as amended, CK-002): on the outer layers, < 100 mm, over unbroken GND."""
     out = []
@@ -585,7 +606,7 @@ def check_board_name(b: Board) -> list[str]:
     return out
 
 
-CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_planes_are_whole, check_moat,
+CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_request_nodes, check_planes_are_whole, check_moat,
           check_led_loops, check_receiver_apart, check_widths, check_thermal_vias,
           check_power_pours, check_power_pours_in_one_piece, check_board_name, check_rail_stretches, check_supplies,
           check_pour_widths, check_ground_returns]
@@ -647,6 +668,8 @@ BREAKS = [
     ("the receiver by the LED", check_receiver_apart, lambda t: with_track(
         t, (120.0, 124.0), (141.0, 124.0), "REWARD_IN_RAW")),
     ("a thin motor phase", check_widths, lambda t: _wider(t, "PHASE_A_1", 0.2)),
+    ("a counted reward's line the long way round", check_request_nodes, lambda t: with_track(
+        t, (57.1, 122.0), (87.0, 122.0), "REWARD_COUNT_P")),
     ("+5V all at 0.5, its trunk too", check_supplies, lambda t: re.sub(
         rf"\(width {R.TRUNK_W:g}\)(\n\t\t\(layer [^\n]*\n\t\t\(net {_net_no(t, '+5V')}\))", r"(width 0.5)\1", t)),
     ("+5V all at 0.15", check_rail_stretches, lambda t: _wider(t, "+5V", 0.15)),

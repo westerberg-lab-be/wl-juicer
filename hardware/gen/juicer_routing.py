@@ -109,7 +109,7 @@ PACK = [(107.6, 2.4), (111.3, 2.4), (111.3, 11.6), (109.22, 13.8), (109.22, 18.9
         (100.6, 19.3), (100.6, 13.4), (102.6, 11.4), (102.6, 6.8), (107.6, 6.8)]     # wide left of C25, which cuts it
 # D2's and D3's return to J1's and J3's GND pin: the shortest and widest copper there is room for.
 # (Square where it meets the GND plane: a slanted edge leaves a sliver of a gap there.)
-SURGE_GND = [(90.2, 5.2), (93.8, 5.2), (95.35, 10.05), (96.9, 10.05), (96.9, 19.2), (90.2, 19.2)]
+SURGE_GND = [(90.2, 5.2), (93.8, 5.2), (93.8, 10.05), (96.9, 10.05), (96.9, 19.2), (90.2, 19.2)]
 # The sources, from their pads' own edges: U4/U5 pin 6's Kelvin trace reaches pad 1 outside this copper.
 VCELL_A = [(110.03, 15.9), (116.5, 15.9), (116.5, 25.6), (112.4, 25.6), (112.4, 19.21), (110.03, 19.21)]
 VCELL_B = [(142.03, 15.9), (148.1, 15.9), (148.1, 18.1), (144.2, 18.1), (144.2, 25.45), (142.3, 25.45),
@@ -150,7 +150,7 @@ def _grid(xs, ys):
 # +5V's trunk, from U1 to the fiber corner. The receiver U204 is specified from 4.75 V (AV02-0176EN p.26) and U1's low
 # corner is 4.788 V, so the board may lose 38 mV on the way; the 0.5 mm net the router lays loses 205. Its way was found
 # once by push_route.py's search at this width, and is drawn from there; each change of layer is a via.
-TRUNK_W = 1.5
+TRUNK_W, TRUNK_VIA = 1.5, (1.2, 0.7)       # the via has 40 % less resistance than a 0.8 / 0.4, and stays inside the track
 TRUNK = [
     ("F.Cu", [(125.8, 36.1), (126, 36.1), (126.1, 36.2), (126.2, 36.2), (126.7, 36.7), (126.7, 36.8), (126.8, 36.9),
      (126.8, 37.6), (126.9, 37.7), (126.9, 38.2), (126.1, 39), (126, 39), (125.9, 39.1), (125.8, 39.1), (125.7,
@@ -185,7 +185,8 @@ TRUNK = [
     ("F.Cu", [(137, 97), (136.9, 97.1), (136.9, 97.2), (136.8, 97.3), (136.8, 98.3), (137.5, 99), (137.5, 100.2),
      (136.4, 101.3), (136.4, 101.8), (136.8, 102.2), (136.8, 102.3), (136.9, 102.4), (136.9, 105), (137.1, 105.2)]),
     ("B.Cu", [(137.1, 105.2), (137.3, 105.4), (137.3, 106.2), (136.4, 107.1)]),
-    ("F.Cu", [(136.4, 107.1), (136.4, 110.1)]),
+    ("F.Cu", [(136.4, 107.1), (136.4, 110.1), (136.2, 110.3), (136.2, 112.2), (135.8, 112.6), (135.8, 113.8)]),
+    ("B.Cu", [(135.8, 113.8), (131.5, 118.1), (131.5, 118.7), (132.4, 119.6), (133.5, 119.6), (134.2, 120.3), (138.0, 120.3)]),
 ]
 
 
@@ -210,7 +211,8 @@ def drawn_vias() -> list[list]:
     out += [["GND", x, y, *VIA] for x, y in ((104.81, 10.72), (136.81, 10.72), (108.91, 11.95), (120.7, 31.2),
                                              (25.0, 25.3), (62.0, 25.3))]
     out += [["VBAT", 14.9, 81.6, d, h], ["VBAT", 75.3, 47.9, d, h]]
-    out += [["+5V", 83.3, 29.6, *VIA]] + [["+5V", *pts[0], *VIA_BIG] for _lay, pts in TRUNK[1:]]
+    out += [["+5V", 83.3, 29.6, *VIA]] + [["+5V", *pts[0], *TRUNK_VIA] for _lay, pts in TRUNK[1:]]
+    out += [["+5V", *TRUNK[-1][1][-1], *VIA_BIG]]
     # The fiber LEDs' drivers, Q201 and Q202: a second way to the planes for each source.
     out += [["GND", 132.88, 125.62, *VIA_SMALL], ["GND", 119.11, 124.72, *VIA_SMALL]]
     # The surge clamps, D2 and D3: more ways to the planes, or one via takes two thirds of what it may carry.

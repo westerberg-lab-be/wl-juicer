@@ -30,6 +30,7 @@ VIA_COST = 1.5                          # mm of track
 AGAINST = 1.3                           # B.Cu runs across the board and F.Cu along it, as in route_juicer.LAYERS
 CUT = 0.6                               # mm of track for each 0.1 mm through another signal's room, at first
 RAISE = 1.1                             # times that, each time a net has been cut
+DEAR = 5.0
 CROWDED = 0.08                          # mm of track more for each 0.1 mm at a place, each time a net was cut there
 ROUNDS = 2000
 
@@ -405,9 +406,10 @@ class Router:
         return stuck + todo
 
 
-def route(copper, pads, nets, closed, edge, gaps, box):
+def route(copper, pads, nets, closed, edge, gaps, box, dear=()):
     """`copper` is [(net, layer or None for a via, width, one end, other end, drill, fixed)], `pads` pads_json's
-    rows, `closed` [(outline, layers)], `edge` the board's outline, `gaps` each net's class clearance."""
+    rows, `closed` [(outline, layers)], `edge` the board's outline, `gaps` each net's class clearance,
+    `dear` the nets that cost DEAR times as much to cut from the start."""
     its = []
     for net, lay, w, a, b, drill, fixed in copper:
         its.append(Item(net, lay, w, a, b, layers=(lay,) if lay else LAYERS, hole=drill, gap=gaps.get(net, GAP), hard=fixed))
@@ -422,6 +424,8 @@ def route(copper, pads, nets, closed, edge, gaps, box):
     for a, b in zip(edge, edge[1:] + edge[:1]):
         its.append(Item("edge", None, 0, a, b, layers=LAYERS, gap=EDGE_GAP, hard=True))
     r = Router(its, closed, box)
+    for n in dear:
+        r.price[n] = DEAR
     left = r.run(nets)
     new = [i for n in r.by_net.values() for i in n if not i.poly and i.net != "edge"]
     return ([[i.net, i.lay, i.w, *i.a, *i.b] for i in new if i.lay], [[i.net, *i.a, i.w, i.hole] for i in new if not i.lay], left)
