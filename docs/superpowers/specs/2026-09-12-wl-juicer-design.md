@@ -983,7 +983,7 @@ the MCU does reaches `REWARD_IN`. TIM1 counts its rising edges in hardware, as T
 | Case | Extra fluid before the stop |
 |---|---|
 | A stuck net, the tick on time | at most 3 steps of the first extra dose (of 200 to 800), and 4 more when the fault leaves no gap between doses |
-| The same with a flash write (a 45 ms tick) over it | at most 36 steps; 57 if one falls on the dose's start and another on its end (41 the most simulated). Writes are 100 revolutions apart, so not both |
+| The same with a flash write (a 45 ms tick) over it | at most 36 steps; 68 if one falls on the dose's start and another on its end (42 the most simulated). Writes are 100 revolutions apart, so not both |
 | A stuck net after an overflow | one whole dose, then as above: a refused request still counts as a request |
 | A stuck net within 100 ms of up to 16 edges that the queue did not count (closer than WAIT) | up to 16 whole doses, then the 17th is stopped. Contract commands are 1 ms or more and cannot do this |
 | Each reset into the same fault | at most 3 steps |
@@ -1003,7 +1003,8 @@ the MCU does reaches `REWARD_IN`. TIM1 counts its rising edges in hardware, as T
 - **Why it does not stop a healthy box.** The tick reads the step count before the request count, and a request reaches its count
   before its dose's first step, so no dose is seen before its request. The margins (10 ms against a gap of 49.6 ms or more, 4 steps against 200 or 201
   edges, 100 ms against a start) hold over the HSI16's 0–85 °C, a 45 ms late tick and both 16-bit counters' wrap.
-  Edges the queue merges, refuses or ignores only ever add credit.
+  Edges the queue merges, refuses or ignores only ever add credit. A tick 13 ms late or more never stops the box itself, since it can hide a button's
+  whole press; the next tick with a step does. (So an MCU whose every tick were that late would have no limit.)
 - **Not measured.** §12 has the rows. RM0454 does not say in one sentence that TIM1 counts through a flash write's CPU stall.
 
 **Not reachable, stated:** if `ARM` fell and rose again inside the same 12 µs load pulse, the queue would count

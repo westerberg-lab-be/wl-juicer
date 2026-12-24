@@ -28,8 +28,8 @@ NO_DOSE = [("REQ_WAIT_N", 0), ("REQ_WAIT_N", 1), ("REWARD_EDGE_P", 0), ("REWARD_
            ("DOSE_START_RC", 0), ("PRESET_LOAD_N", 0)]
 STEP_LAG = 3                  # steps from the first of a dose to ARM_SW LOW, the ticks on time
 # 45 ms of a slow MCU is 31 steps, all in one tick, and one more in the next. A stall over the dose's start
-# as well leaves up to 21 uncharged (2 * 45 >= 3 n + 26: the tick only marks the gap).
-STEP_LAG_LATE = 32 + 21
+# as well leaves them uncharged too, since no late tick latches.
+STEP_LAG_LATE = 32 + 32
 RUN_SLACK = S.DOSE_STEPS_SLACK
 
 
@@ -340,6 +340,28 @@ def test_button_and_park_steps_are_not_doses(graph, button):
             b.run(20)
             assert not b.tripped and not b.q.net["ARM_SW"]
             assert len(b.q.rises("STEP")) > 200
+
+
+@pytest.mark.parametrize("button", ["PRIME_RAW", "PURGE_RAW"])
+@pytest.mark.parametrize("scale", SCALES)
+def test_a_press_that_no_tick_sees_is_not_a_dose(graph, button, scale):
+    """A press and its release both inside one 45 ms stall: up to 30 steps, and the gate open at both reads.
+    At rest, and at 12 places in a dose, its last steps among them."""
+    unseen = 0
+    for hold in (5, 20, 32, 38, 42):
+        for at in (None, 5, 150, *range(262, 298, 4)):
+            b = armed(graph, scale=scale)
+            if at is not None:
+                b.request_at(0)
+                b.run(at)
+            start = b.next_tick - b.q.t + 0.8 * MS * scale
+            b.q.at(start, **{button: False})
+            b.q.at(start + hold * MS * scale, **{button: True})
+            b.tick(LONGEST_LATE_MS - 1)
+            b.run(300)
+            assert not b.tripped, (hold, at)
+            unseen += b.stopped_at is None
+    assert unseen > 40
 
 
 def test_a_reset_while_armed_and_dosing_is_not_a_fault(graph):

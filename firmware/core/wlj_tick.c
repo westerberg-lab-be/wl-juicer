@@ -522,7 +522,7 @@ static void limit_and_closure(wlj_state_t *s, const wlj_raw_t *raw, uint32_t new
     in.gate_open = gate_open;
     in.dose_steps =
         s->loop.has_announced ? (uint32_t)s->loop.announced.revs * WLJ_STEPS_PER_REVOLUTION : 0u;
-    in.gap_ms = s->has_last_tick ? wlj_elapsed_ms(now_ms, s->last_tick_ms) : 0u;
+    in.gap_ms = s->has_last_tick ? now_ms - s->last_tick_ms : 0u;
     if (in.gap_ms > WLJ_STEP_COUNT_MASK) {
         in.gap_ms = WLJ_STEP_COUNT_MASK; /* so that twice it cannot wrap */
     }

@@ -175,12 +175,15 @@ static void limit_disarmed(wlj_limit_t *d, const wlj_limit_in_t *in, bool any_ne
     d->due_ms = 0u;
 }
 
-/* This tick has new steps. A tick so late that it covered a gap only marks the gap. */
+/* This tick has new steps. A tick so late that it covered a gap only marks the gap; and no late tick
+ * latches: it may hide a button's whole press, so the next step does. */
 static void limit_steps(wlj_limit_t *d, const wlj_limit_in_t *in)
 {
     d->has_due = false; /* STEP and its tap are alive */
     d->due_ms = 0u;
-    if (2u * in->gap_ms >= 3u * in->new_steps + 2u * WLJ_DOSE_LATE_GAP_MS) {
+    bool late = in->gap_ms >= WLJ_DOSE_LATE_GAP_MS;
+    if (2u * in->gap_ms >= 3u * in->new_steps + 2u * WLJ_DOSE_LATE_GAP_MS
+        || (d->between && late && d->credit == 0u)) {
         d->between = true;
         return;
     }
@@ -194,23 +197,25 @@ static void limit_steps(wlj_limit_t *d, const wlj_limit_in_t *in)
         d->between = false;
     }
     if (in->new_steps > d->left) { /* longer than a dose, whatever the credit */
-        d->latched = true;
+        d->latched = d->latched || !late;
         d->left = 0u;
     } else {
         d->left = (uint16_t)(d->left - in->new_steps);
     }
 }
 
-/* No new step on this tick: a gap, a credit nobody will use, or a request with no dose. */
+/* The times here are differences of uint32_t, which is all wlj_elapsed_ms is: calls the pass's budget has
+ * no room for.
+ * No new step on this tick: a gap, a credit nobody will use, or a request with no dose. */
 static void limit_quiet(wlj_limit_t *d, const wlj_limit_in_t *in, uint32_t new_requests,
                         uint32_t now_ms)
 {
-    uint32_t quiet = in->has_last_step ? wlj_elapsed_ms(now_ms, in->last_step_ms) : WLJ_U32_MAX;
+    uint32_t quiet = in->has_last_step ? now_ms - in->last_step_ms : WLJ_U32_MAX;
     if (quiet >= WLJ_DOSE_GAP_MS) {
         d->between = true;
     }
     if (quiet >= WLJ_DOSE_IDLE_MS
-        && (!d->has_last_req || wlj_elapsed_ms(now_ms, d->last_req_ms) >= WLJ_DOSE_IDLE_MS)) {
+        && (!d->has_last_req || now_ms - d->last_req_ms >= WLJ_DOSE_IDLE_MS)) {
         d->credit = 0u;
     }
     if (!d->has_due) {
@@ -220,7 +225,7 @@ static void limit_quiet(wlj_limit_t *d, const wlj_limit_in_t *in, uint32_t new_r
         }
     } else if (new_requests > 1u) {
         d->due_ms = now_ms; /* edges this close can hold a start off (BUSY) */
-    } else if (wlj_elapsed_ms(now_ms, d->due_ms) >= WLJ_DOSE_IDLE_MS) {
+    } else if (now_ms - d->due_ms >= WLJ_DOSE_IDLE_MS) {
         d->latched = true;
     } else {
         /* still within the time a start takes */

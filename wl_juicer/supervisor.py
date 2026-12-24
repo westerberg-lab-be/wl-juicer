@@ -830,7 +830,9 @@ def dose_limit_step(d: DoseLimit, request_count_hw: int, new_steps: int, last_st
     which may still be on its way to the queue as ARM rises: one, if this tick saw any. PRIME, PURGE and
     the park close the gate before their first STEP, and the platform reads the gate last, so their
     steps are never read with it open. A late tick's steps may be the end of one dose, the start of the
-    next, or both; it only marks the gap, and the next tick's steps take the credit.
+    next, or both; it only marks the gap, and the next tick's steps take the credit. Nor does a late tick
+    (DOSE_LATE_GAP_MS or more) latch rule 1 or 2: a button pressed and let go inside it steps the motor with the
+    gate open at both reads. It leaves no credit or no steps, so the next tick with a step latches.
 
     IT MAY GIVE TOO MUCH CREDIT, never too little: a request refused by a full queue (one, by the cap),
     or edges too close for the queue to count (up to DOSE_CREDIT_MAX), until DOSE_IDLE_MS."""
@@ -849,14 +851,15 @@ def dose_limit_step(d: DoseLimit, request_count_hw: int, new_steps: int, last_st
     left, between, latched, due_ms = d.left, d.between, d.latched, d.due_ms
     if new_steps:
         due_ms = None                               # STEP and its tap are alive
-        if 2 * gap_ms >= 3 * new_steps + 2 * DOSE_LATE_GAP_MS:
+        late = gap_ms >= DOSE_LATE_GAP_MS
+        if 2 * gap_ms >= 3 * new_steps + 2 * DOSE_LATE_GAP_MS or (between and late and credit == 0):
             between = True
         else:
             if between:
                 latched = latched or credit == 0
                 credit = max(credit - 1, 0)
                 left, between = dose_steps + DOSE_STEPS_SLACK, False
-            latched = latched or new_steps > left
+            latched = latched or (new_steps > left and not late)
             left = max(left - new_steps, 0)
     else:
         quiet_ms = None if last_step_ms is None else elapsed_ms(now_ms, last_step_ms)
