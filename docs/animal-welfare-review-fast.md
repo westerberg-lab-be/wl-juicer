@@ -32,7 +32,7 @@ All volumes are calculated from the maker's figure for the pump head. **None has
 - **At a tube change nothing is weighed, it is only looked at.** This is our reading of the owner's "Visual inspection only", not the owner's own words.
 - The limit per minute is kept by the pump's own logic. **The limit per reward is kept by the program that sends the reward,** not by the pump.
 - **In one minute slightly more than 20 mL can come: up to about 21 mL after the weighing** [calculated]. The pump counts a dose when it accepts it, and up to 15 accepted doses, about 1 mL, can still be waiting. Until the weighing it is about 19 mL. Rare; accepted by the owner.
-- **There is no daily or session limit in the pump,** by the owner's decision. **Anything that asks steadily for less than 20 mL a minute isn't stopped by the pump.** In ten minutes that could be almost 200 mL. The owner wants Xcon, the program that runs the sessions, to keep the total per animal and day (see "What Xcon is to do").
+- **There is no daily or session limit in the pump,** by the owner's decision. **Anything that asks steadily for less than 20 mL a minute isn't stopped by the pump.** In ten minutes that could be almost 200 mL. The owner wants Xcon, the program that runs the sessions, to add up the juice per animal and day and to **warn only** (see "What Xcon is to do"). **So against a total that slowly gets too high there is one protection: the warning, and a person who reacts. Nothing stops by itself.**
 - **One press of PRIME fills 5 m of 2 mm tube exactly, with nothing in reserve.** Until the weighing it doesn't quite fill it. A longer or wider line needs a second press. The tube chosen for the pump has a 2.4 mm bore: 5 m of it hold 22.6 mL, so two presses.
 - PRIME and PURGE are for filling and emptying the tube. **Never with an animal at the spout.** What they pump isn't held by the minute limit. It is counted apart from the rewards (`staff`), so it never appears as juice the animal earned.
 
@@ -63,8 +63,13 @@ All volumes are calculated from the maker's figure for the pump head. **None has
 
 ## For staff: juice that nobody asked for
 
-1. **Switch the pump off** at its front.
-2. **Unplug the reward fiber before you switch it on again,** or it can start again. **It is ready about 5 s after switching on.**
+1. **Switch the pump off** at its front. That stops the doses.
+2. **Unplug the reward fiber before you switch it on again.** This also covers other faults, and it stops the task's rewards too.
+3. **Don't press the reward button on that sync box,** and take the box out of use until it is repaired.
+
+**Why step 3:** in simulation, switching off and on ended every one of 198 runaways, and no dose followed in 30 s. But the faults are still in the box: one new press of its reward button gave 4 to 72 doses in the time watched, so most likely another run without end (wl-sync, its own quick run of 2026-12-24, not reviewed; it modelled a stop and a new start of the pump, not a power cut, where the same is expected).
+
+**Why step 2 all the same:** with other faults, such as a broken output stage in the sync box, the juice could start again about 5 s after switching on. The simulation doesn't have those.
 
 Unplugging that fiber alone also stops it, but the doses already accepted still come: up to 16, about 1 mL.
 
@@ -74,7 +79,7 @@ Unplugging that fiber alone also stops it, but the doses already accepted still 
 
 **At every change of the pump tube:** take it only from the lab's stock, which holds this one type: Pumpsil 913.A024.016, bore 2.4 mm, wall 1.6 mm. Check the size printed on it. If it can't be read or is another, don't fit it. Then look for wear, leaks and air, and see that juice comes at the spout.
 
-**Unlocking from Xcon, once that exists:** read why the pump locked, look at the animal and the spout on camera, and confirm it. Your name is recorded. **Without a camera, only the button at the box works.**
+**Unlocking from Xcon, once that exists:** find out why the pump locked. Look at the animal and the juicer, in person or on camera, and confirm it with your name. On a rig without a camera, someone has to go and look. **After `trip`, the power must be off for 10 s at the box first.** After the minute limit or an extra dose, think of the animal first: it may have had too much.
 
 *Open:* a stop from the sync box, or a separate stop input at the pump, is being discussed. The sync box's project will ask the owner.
 
@@ -116,12 +121,14 @@ In these cases the record says "given", and **only looking shows the truth.**
 
 Xcon is the program that runs the sessions. **This is what the owner wants from it.** Nothing here says that it exists or is agreed; that is for Xcon's project to say. The pump alone does none of it.
 
-- **Daily juice:** it adds up the juice per animal and day, warns, and stops at the amount the owner sets for that animal. **It can't stop juice caused by a fault behind it:** then a person must switch the pump off.
-- **A dose with an unknown result counts as given** in that total.
+- **Daily juice:** it adds up the juice per animal and day and **warns** at the amount the owner sets for that animal. **It doesn't stop:** rewards go on past the amount until a person stops them. If nobody reacts, only the pump's limit of 20 mL a minute remains.
+- **A dose with an unknown result counts as given** in that total, also toward the daily minimum.
 - **Locked pump, nobody near:** it alerts a named person, who looks at the animal and the pump within 30 minutes. If the session can't go on, staff give fluid another way that day.
 - **Our addition, not the owner's word:** the same alert if the pump sends nothing, or isn't ready for more than about 70 s for any reason, except while someone holds it stopped on purpose.
 - **A switch that clears a lock,** besides the button at the box. How the signal reaches the pump isn't settled (4.3.1). It must be a person's deliberate act; no fault and no program may clear a lock.
-  - **Before it unlocks:** Xcon shows why the pump locked. The person looks at the animal and the spout on camera and confirms it, and their name is recorded. **Without a camera, only the button at the box works.**
+  - **Before it unlocks:** a person looks at the animal and the juicer, in person or on camera, and confirms it with their name. The name and the reason for the lock are recorded.
+  - **It may clear every lock,** also after the minute limit or an extra dose. Only after a hardware cut-off (`trip`) must the power be off at the box first.
+  - Xcon never unlocks by itself, nor after a restart. One confirmation clears one lock, once.
 
 ## Better than the slow pump
 
@@ -158,13 +165,14 @@ Xcon is the program that runs the sessions. **This is what the owner wants from 
 - [ ] **Only the right pump tube is in the lab's stock** (bore 2.4 mm, wall 1.6 mm); every other size that fits the pump head is gone.
 - [ ] The size is printed on the tube and can be read. If not, another sure sign is agreed and written down.
 - [ ] Staff know: check the tube's size at every change.
-- [ ] If the switch in Xcon is used: it asks for the look on camera and the confirmation, records the name, and doesn't unlock without a camera.
-- [ ] Xcon's daily total, its alert and its stop work, and the amount for this animal is entered.
+- [ ] If the switch in Xcon is used: it asks whether the person has looked at the animal and the juicer, records the name and the lock's reason, and never unlocks by itself.
+- [ ] Xcon's daily total, its warning and its alert work, and the amount for this animal is entered.
+- [ ] It is settled who gets the warning about the daily amount, and that they can stop the rewards.
 - [ ] The person who answers the alert is named, and somebody stands in for them.
 - [ ] Light times measured on the real board.
 - [ ] Listening test done; highest knob position marked.
 - [ ] A person watches the animal at the spout through its first session, looks for spilling, coughing and choking, and can stop the pump at once. **Any coughing or choking stops the session.**
-- [ ] Staff know: how to stop juice that nobody asked for (off at the front, then unplug the reward fiber), CLEAR for 2 s, what each lock means, and that a locked pump gives nothing.
+- [ ] Staff know: how to stop juice that nobody asked for (off at the front, unplug the reward fiber, don't press that sync box's reward button, box out of use), CLEAR for 2 s, what each lock means, and that a locked pump gives nothing.
 - [ ] This review finished and signed.
 
 ## What the owner has decided
@@ -190,15 +198,16 @@ All on 2026-12-24. "Typed" are the owner's own words; "chosen" is the answer pic
 | Clearing every lock with the button | Typed: "Or a switch in xcon" | The recommended answer was the button for every lock |
 | 60 s wait after a power cut | Chosen: "No, start again at once" | **Not the recommended answer.** Told: in the worst case up to about twice the limit around a power cut. The design found since then keeps the 20 mL (5.3) |
 | Faults the pump can't see | Typed: "Visual inspection only. Weigh sensor as a revision down the road" | **Not the recommended answer** (weighing at every tube change, and sensors). **Our reading, not the owner's words:** no weighing at a tube change, but the one weighing before the first animal stays. The owner has been told this reading. Not told with this question: the wide tube; asked again below |
-| Total per animal and day | Chosen: "Xcon warns and stops (Recommended)" | The owner sets the amount per animal. Xcon can't stop juice caused by a fault behind it; a person must switch off |
+| Total per animal and day | Chosen: "Warn only". **Final;** replaces "Xcon warns and stops (Recommended)" of the same day | **Not the recommended answer.** Rewards go on past the amount until a person stops them; if nobody reacts, only the 20 mL per minute limit remains |
 | Locked, with nobody near | Chosen: "Alert, check in 30 min (Recommended)" | A named person looks at animal and juicer within 30 minutes; if the session can't go on, staff give fluid another way that day |
-| A dose with an unknown result | Chosen: "Count it as given" | **Not the recommended answer.** The animal may have had slightly less than recorded |
+| A dose with an unknown result | Chosen: "Count it as given". Asked again the same day, chosen: "Count as given". **Final** | **Not the recommended answer** (toward every upper limit, never toward the daily minimum, shown apart). The animal may have had slightly less than recorded |
 | Who watches | Chosen: "First session only" | **Not the recommended answer** (the first 3). Any coughing or choking stops the session; a later problem could be missed |
 | Stuck PRIME and a failed counter | Chosen: "Accept 30 mL" | **Not the recommended answer.** The 25 s timer stays; never with an animal at the spout |
 | The pump is heard in the booth | Chosen: "Accept the sound" | **Not the recommended answer.** Noted as part of the setup. The listening test stays |
 | A wrong tube, checked only by eye | Chosen: "Eye check, one tube type (Recommended)" | A 3.2 mm tube instead of 2.4 mm gives up to 1.6 times the limits, about 16 mL per reward and 32 mL per minute, until someone notices. The lab stocks only the right pump tube, and staff check the size printed on it at every change. No weighing |
 | Slightly more than 20 mL in a minute | Chosen: "Accept 21 mL" | **Not the recommended answer** (15 doses lower, exactly 20 mL). The count stays at the full limit; about 1 mL more can come within a minute in rare cases |
-| Before unlocking from Xcon | Chosen: "Look on camera, confirm (Recommended)" | Xcon shows why the juicer locked; the person looks at the animal and the spout on camera and confirms it; their name is recorded. Without a camera, only the button on the box works |
+| Before unlocking from Xcon | Chosen: "In person or on camera (Recommended)". **Final;** replaces "Look on camera, confirm (Recommended)" of the same day | The person confirms with their name that they looked at the animal and the juicer, either there or on camera. This also works on a rig without a camera, if someone has gone to look |
+| Which locks Xcon may clear | Chosen: "All from Xcon" | **Not the recommended answer** (only at the box after the minute limit or an extra dose). Every lock, except after a hardware cut-off (`trip`), which always needs the power off at the box first |
 
 **Decided for the slow pump, and carried over by the design, not by the owner:** the PURGE button that stays in, "Add a button that stays in (Recommended)".
 
@@ -209,17 +218,19 @@ All on 2026-12-24; the owner's words are in the table above.
 1. Full speed from the first session: an animal could spill or choke.
 2. A watcher in the first session only: a problem that begins later could be missed.
 3. Looking only: a broken tongue, a wrong tube or an empty bottle can go unnoticed. With a wide tube every limit is up to 1.6 times too high: about 16 mL per reward and 32 mL a minute. The protection, as recommended: only one tube type in stock, and its size checked at every change.
-4. No limit on a longer-term total in the pump: a steady fault below 20 mL a minute runs on until a person or the task software stops it.
+4. No limit on a longer-term total in the pump: a steady fault below 20 mL a minute runs on until a person stops it.
 5. Up to about 30 mL once, if PRIME is stuck and the counter fails too.
 6. The pump's own sound in the booth: a possible cue.
 7. A dose with an unknown result counts as given: the animal may have had slightly less.
 8. Up to about 21 mL in one minute, in rare cases, instead of exactly 20.
+9. Xcon only warns at the daily amount: if nobody reacts, the animal gets more than its amount. Together with number 4, **the warning and a person who reacts are the whole protection against a slow total that is too high.**
+10. Every lock may be cleared from Xcon, also after the minute limit or an extra dose, when the animal may have had too much. `trip` still needs somebody at the box.
 
 The start without a wait after a power cut was also chosen against the recommendation. In the present design it doesn't raise the limit.
 
 ## Still open for the owner
 
-1. **The amount of juice per day** for each animal, at which Xcon warns and stops.
+1. **The amount of juice per day** for each animal at which Xcon warns.
 2. **Who answers the alert,** and who stands in for them.
 3. **A stop for juice nobody asked for:** the sync box's project will ask.
 

@@ -357,8 +357,8 @@ Send "this reward is N doses" once, with a number. The bridge paces and reports 
 ### 8.5 What the owner wants from wl-xcon
 Decided by the owner on 2026-12-24. **None of this is described here as existing; how and when is wl-xcon's to say.**
 
-- **Daily total:** wl-xcon adds up the juice per animal and day, warns, and stops at the amount the owner sets for each animal. The pump has no such limit. **wl-xcon can't stop juice caused by a fault behind it;** then a person must switch the pump off.
-- **A dose with an unknown result counts as given** in that total. So: `given` + `unknown`, and after a pump restart at most one dose more, if one of yours is in none of the totals. The record still says "unknown". *Not covered by the owner's answer:* an interval that can't be settled for other reasons and may hold many doses; the question named one dose, about 0.065 mL. "Possibly one dose more" (6.2) also stays as it is.
+- **Daily total:** wl-xcon adds up the juice per animal and day and **warns** at the amount the owner sets for each animal ("Warn only"; this replaces "warns and stops" of the same day). **It doesn't stop the rewards;** a person does. The pump has no such limit. So the warning, and a person who reacts, are the whole protection against a slow total that is too high.
+- **A dose with an unknown result counts as given** in that total, also toward the daily minimum (asked twice, "Count as given" is final). So: `given` + `unknown`, and after a pump restart at most one dose more, if one of yours is in none of the totals. The record still says "unknown". *Not covered by the owner's answer:* an interval that can't be settled for other reasons and may hold many doses; the question named one dose, about 0.065 mL. "Possibly one dose more" (6.2) also stays as it is.
 - **Alert:** when the pump locks, wl-xcon alerts a named person, who looks at animal and pump within 30 minutes. A lock is `armed=0` with one of the words of the staff rule in 4.3. **Silence of the line needs the same alert:** a pump without power sends nothing (our addition).
 - **The same alert if the pump isn't ready for more than about 70 s, whatever the reason** (our addition, not the owner's word). Example: a sender that never pauses for 1 s keeps the pump dark with `why=quiet`. The animal gets nothing, and no staff word appears.
   - **Not during a deliberate hold** of the reward line (8.3).
@@ -368,12 +368,17 @@ Decided by the owner on 2026-12-24. **None of this is described here as existing
   - it counts only if it begins after the lock; any wrong length discards it;
   - a stop, its end, a long light, a flicker, a broken fiber or a restarting sender unlock nothing;
   - `trip` still needs the power off for 10 s first; the count of the minute isn't emptied;
-  - **a sender that repeats the pattern must not clear lock after lock.** Proposal: a pattern that comes while nothing is locked, or a second lock within 10 minutes of an unlock from a distance, switches this way off until CLEAR is held at the box;
+  - one pattern per confirmation, never repeated; none after a restart of wl-xcon;
+  - it is accepted only while the pump is locked, and once per lock; a plain level never unlocks;
   - after a restart of the pump, dark must be seen before a pattern counts.
 
   wl-xcon and wl-sync must agree first.
 
-  **What the owner wants before it unlocks** ("Look on camera, confirm"): wl-xcon shows why the pump locked; the person looks at the animal and the spout on camera and confirms it; their name is recorded. **Without a camera it doesn't unlock,** and only the button at the box works. The pump can't check any of this.
+  **What the owner wants before it unlocks** ("In person or on camera"; this replaces "Look on camera, confirm" of the same day): a person confirms with their name that they looked at the animal and the juicer, there or on camera. This also works on a rig without a camera, if someone has gone to look. The name and the reason for the lock are recorded. The pump can't check any of this.
+
+  **Which locks:** all of them ("All from Xcon"), also `limit` and `extra`. Only `trip` needs the power off at the box first.
+
+  **Only a proposal of ours, not decided, and it would limit "All from Xcon":** a pattern that comes while nothing is locked, or a second lock within 10 minutes of an unlock from Xcon, switches this way off until CLEAR is held at the box. It is meant for a sender that repeats the pattern by a fault.
 
 ## 9. For wl-sync only
 
@@ -435,7 +440,7 @@ These four are real differences in what each project counts or records. The revi
 | The status line begins with `XREWARD`, not `JUICER`; the longest line is 464 bytes | wl-xcon, wl-sync |
 | Only `q250` is supported | all |
 | No 60 s wait after a restart; `history` has a new meaning; `limit` counts doses from before the restart | all |
-| Wanted by the owner: daily total, alert, a switch that clears a lock; an unknown dose counts as given (8.5) | wl-xcon |
+| Wanted by the owner: daily total with a warning only, alert, a switch that clears a lock; an unknown dose counts as given (8.5) | wl-xcon |
 | Nothing is weighed at a tube change | wl-xcon |
 | New row: the dose after the rest that is also the last, 105-109 ms. Longest healthy dark 120 ms, not 110 | all |
 | PRIME and PURGE: at most 15.7 mL a press, not about 20 | all |
