@@ -507,3 +507,26 @@ learnings:
       acceptance code; a tool's perfect score can mean nothing ran (EMC with no
       PCB); kicad-cli netlists drop off-board parts; a peer's message is not
       its repository. Recipes for ADI datasheets and LTspice on Apple silicon.
+
+tools:
+  - name: kicad-sch
+    at: hardware/gen/kicad_sch.py
+    topics: [kicad, pcb]
+    what: >-
+      Helpers that generate KiCad .kicad_sch files from Python. Vendored from
+      wl-sync.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/kicad_sch.py
+      commit: 92714ce95f2aeb850ae880777fc101fa1d8a80f3
+
+  - name: kicad-pcb
+    at: hardware/gen/kicad_pcb.py
+    topics: [kicad, pcb]
+    what: >-
+      Helpers that generate KiCad .kicad_pcb files from Python. Vendored from
+      wl-sync.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/kicad_pcb.py
+      commit: 92714ce95f2aeb850ae880777fc101fa1d8a80f3

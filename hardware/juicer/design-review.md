@@ -844,7 +844,7 @@ re-confirmation, and the fiber contract for the peers' new agreement.**
   nets of the park latch on the whole-box model. Rows marked *reasoned* are not simulated. **Corrected:** `PRESET_LOAD_N` HIGH gives a dose without end. Until
   fix round 4 this table said "no dose at all", because the test helper left the net at the wrong level.
   - **Check** is spec §12's check on every new board, with its item number. It finds a fault that is there on the day, not one that comes later.
-  - **Limit** is Step 9u's planned firmware, as its brief states it. **It is not built: until then the last column reads "nothing".**
+  - **Limit** is Step 9u's firmware, as its brief states it. **It is built and simulated since 2026-12-24 (merge `8a835de`), never run on hardware;** its open items are in spec §3.1, "Fix before this design is ever built".
 
   | Fault | What it does | What shows it | Check | Limit |
   |---|---|---|---|---|
