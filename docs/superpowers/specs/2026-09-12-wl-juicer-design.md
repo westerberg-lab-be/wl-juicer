@@ -150,8 +150,9 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 >     gate: nothing new starts until `PRIME` clears the latch, the status line reads
 >     **`armed=0 why=gate`** within 149.5 ms (the same as `PRIME`, `PURGE` and the park: it cannot tell
 >     them apart), and the witness reads disarmed. The dose in flight at the stall **ends there**,
->     its remainder abandoned, never resumed (`DOSE_END_N`, §6.1). The rig's time pacing with its pause on `armed=0` is now enough on its
->     own; the sync box's report of a dark witness is a cross-check (the owner's "Both A and B").
+>     its remainder abandoned, never resumed (`DOSE_END_N`, §6.1). The rig's time pacing with its pause on `armed=0` is **not** enough on its
+>     own (Step 9r): a silent status line, a lost sync-box report or a dose never witnessed also
+>     pauses it (`docs/fiber-interface-draft.md` §6; the owner's "Both A and B").
 >   - **A stop throws the waiting rewards away (Step 9t; the owner's "Throw them away when stopped",
 >     2026-12-23).** Every stop (a stall, `PRIME`, `PURGE`, their park, a supervisor disarm, an MCU
 >     reset, power-up) holds `ARM` LOW, and `QUEUE_CLR = NOT(ARM)` empties the queue at once and holds it
@@ -159,7 +160,8 @@ explicit: *"into a solenoid driver's own high-impedance logic input it costs not
 >     earned but not yet given at a stop is lost, and staff make it up. The box does not count what it
 >     threw away; a peer knows it from the witness, as the requests it sent and never saw witnessed
 >     (rule 4's "unwitnessed").
-> - **Contract:** `docs/fiber-interface-draft.md` (DRAFT). **Parts:** `hardware/part-selection.md`
+> - **Contract:** `docs/fiber-interface-draft.md` (agreed on paper by its peers, Step 9r; Step 9t's changes to it are
+>   not agreed yet). **Parts:** `hardware/part-selection.md`
 >   §19.
 
 `wl-sync` has exactly one spare front-panel BNC port. `hardware/gen/bnc_dual.py`'s
@@ -3971,6 +3973,14 @@ why §7.2 terminates the column at the shield boundary rather than relying on it
   `PRIME` that always follows it re-arms it. The
   status line reads `why=gate` for all of these; what the operator did tells them apart.
   *(For the owner to confirm: design-review, "Changes since sign-off, Step 9p".)*
+- **Doses held when a session ends: no longer possible on this board** (Step 9t). Step 9r's rule was: if a
+  session ends with the box disarmed, switch it off for at least 10 s before the next `PRIME`, or the held
+  doses are given in the next session (the owner, 2026-12-23, as wl-xcon relayed it: "Clear by off/on, with
+  a warning"). The owner's later answer the same day, "Throw them away when stopped", removes the cause: every stop
+  empties the queue (§3.1), so nothing is held and no off/on is needed. One fault brings it back unseen,
+  `QUEUE_CLR` stuck LOW (design-review BL-46), so §12's check on every new board sends a request to a
+  stopped box. `docs/fiber-interface-draft.md` §6 still gives Step 9r's rule and the host's three-part check,
+  until its next round.
 - **Port nuts' torque stripes, at each tube change** (Step 9o Part B; ruling R-L97). Each of the three ST
   port nuts carries a paint stripe across nut, thread and wall. Look at all three; a broken stripe means
   the nut has turned: re-torque to ≤ 0.8 N·m, re-mark, and log it with the date. No thread retainer and no
@@ -4138,6 +4148,15 @@ contract, not a software artifact, and belongs in an interface note." Then `wl-c
 > | **Dead encoder mid-dose:** during a 4-revolution dose, unplug the encoder's 5-way connector; the dose ends at most 223 steps after the last crossing (log `GATED_STEP` count), `armed=0 why=gate`; replug, `PRIME`: re-armed, the next dose witnessed | the encoder unplugged between doses, then a dose: it starts, ends 128 steps in (a cleared watchdog), and disarms the same way |
 > | **Power-up:** 20 power cycles with the reward port capped; record `armed` before any button. Each `armed=0 why=gate` is cleared by one `PRIME`; each `armed=1` box refuses its first dose (`HOMED`) until the `PRIME`. Record the split | — (both outcomes are allowed; the row records which the board takes) |
 > | **A button during a dose** (ruling R-L103): log `GATED_STEP`, `DOSE_ACTIVE`, `ARM_GATE_X`, the witness and the status line. During a 4-revolution dose press `PRIME` at 150 steps, then on further runs at 350 steps, and `PURGE` at 50 and 250 steps (the presses that resumed at 3a3347d). Pass: **`DOSE_ACTIVE` falls at the press, and no `GATED_STEP` edge follows it** (the button's own park steps are `PRIME_BYPASS_STEP`, not `GATED_STEP`); `armed=0 why=gate` within 149.5 ms; the witness dark from the dose's onset until the re-arm's frame. After a `PRIME` press the box re-arms with no further button; after a `PURGE`, one `PRIME` re-arms it (§9). Then a dose is witnessed | on the bench board, `U208` pin 6 lifted and jumpered to pin 2 (`STALL_N`: 3a3347d's wiring): at least one of the four presses lets `GATED_STEP` run again after the park (shows the log can see a remainder resume) |
+>
+> **Step 9r (2026-12-23), first row changed by Step 9t: a stop empties the queue, and the sync box's edges** (from the peers' reviews;
+> `docs/fiber-interface-draft.md` §2.2, §6).
+>
+> | Check | Negative control |
+> |---|---|
+> | **A stop empties the queue, at the bench** (replaces Step 9r's "off time that empties the queue": Step 9t clears the queue at every stop, so no off time is needed and none is measured): armed, dose preset 1, close the gate (hold `PURGE`), send three commands and release, then `PRIME`; five runs. Then five runs with the box switched off for 1 s before the `PRIME`. Log `seq`, `QUEUE_CLR` (`U54.12`) and the witness. **Pass: none of the three is delivered in any run,** and `QUEUE_CLR` is HIGH for as long as `ARM` is LOW | **positive control:** the same three commands sent while armed: exactly three doses |
+> | **A dip of the sync box's supply during a command** (with wl-sync's rev B board): the juicer armed, hold the command HIGH and drop the sync box's `+5V_FIB` below the reward enable's trip for 1, 10 and 100 ms; count the witness's doses. Before the lockout is built: at most one extra dose per dip, recorded. With it: none | the same command with no dip: exactly one dose |
+> | **An unpowered far receiver reads HIGH** (each far end's own board; its unpowered leakage is unpublished): the receiver's +5 V off, its pull-up's rail on, the witness and the status input each read HIGH, and the pull-up's drop gives a leakage ≤ 250 µA | the receiver powered with its fiber lit: the input reads LOW (shows that the reading follows the receiver) |
 
 `wl-shook`'s first lesson is that a check which cannot fail is the default rather than the
 exception — it accumulated nineteen. Every check below therefore has an explicit negative
