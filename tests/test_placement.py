@@ -2554,10 +2554,14 @@ def test_every_check_has_a_negative_control():
 
 def _retired_subjects(b: Board) -> list[str]:
     """What the retired checks were about, wherever it is still on `b`: a retired reference, a BNC
-    footprint, a CHASSIS track, or a zone drawn for a retired part."""
+    footprint, a CHASSIS track other than H5's bond (Step 9q routed it; tests/test_routing.py's
+    check_chassis holds its shape), or a zone drawn for a retired part."""
+    h5 = b.fps["H5"].pads[0] if "H5" in b.fps and b.fps["H5"].pads else None
+    bond = [h5.x, h5.y] if h5 and h5.net == "CHASSIS" else None
     out = sorted(r for r in b.fps if r in RETIRED)
     out += sorted(f.ref for f in b.fps.values() if is_bnc(f) and f.ref not in RETIRED)
-    out += [f"CHASSIS track {a}->{c}" for a, c, _w, _l, net in b.segments if net == "CHASSIS"]
+    out += [f"CHASSIS track {a}->{c}" for a, c, _w, _l, net in b.segments
+            if net == "CHASSIS" and not (bond and max(math.dist(a, bond), math.dist(c, bond)) < 12.0)]
     out += sorted(z.name for z in b.zones if re.search(r"isolation gap|ISO-KO|GND_ISO|cable side", z.name))
     return out
 

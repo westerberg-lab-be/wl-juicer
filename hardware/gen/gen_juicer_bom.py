@@ -614,6 +614,14 @@ fixture separately; we approve that quote before payment. Return the fixture wit
 9. Turn the fixture over and solder the ports' pins through the windows in the base.
 10. Remove the nuts and the board; keep the nuts with the board. Return the fixture with the boards.
 
+THE BOARD'S 0.2 mm VIAS: PLEASE ANSWER WITH THE QUOTE. The board has 112 vias with a 0.2 mm finished hole
+in a 0.5 mm pad; every other plated hole is 0.25 mm or larger. Your capabilities page allows a 0.2 mm hole
+in a board of at most 1.6 mm, and a thickness-to-hole ratio of at most 8 in the normal class.
+Q1. What is the finished thickness of this 4-layer, nominal 1.6 mm, 1 oz board, and its tolerance?
+Q2. At that thickness and its upper tolerance (1.6 mm + 10 % would be 1.76 mm, 8.8 : 1), do you accept the
+    0.2 mm holes in your normal process, with your normal plating in the barrel?
+Q3. Is there any surcharge for them, and how much? Please do not change a hole's size without asking us.
+
 Handling: keep the protective plugs in; no acetone, MEK or halogenated cleaners (Broadcom AV02-0176EN).
 """
 

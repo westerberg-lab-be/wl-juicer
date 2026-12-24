@@ -289,6 +289,36 @@ def check_widths(b: Board) -> list[str]:
     return out
 
 
+def _to_line(p, a, c) -> float:
+    n = math.dist(a, c) ** 2
+    u = max(0.0, min(1.0, ((p[0] - a[0]) * (c[0] - a[0]) + (p[1] - a[1]) * (c[1] - a[1])) / n)) if n else 0.0
+    return math.dist(p, (a[0] + u * (c[0] - a[0]), a[1] + u * (c[1] - a[1])))
+
+
+def check_joints(b: Board) -> list[str]:
+    """Where a track's end meets another track of its net, it lies on that track's middle line (or both end in one
+    pad or via). KiCad calls two tracks joined when their round ends touch at all: at 19 joints of Step 9q's board they
+    overlapped by 0.009-0.1 mm of 0.15, and PCBWay's etch may take 0.03 of that."""
+    segs, vias, pads = {}, {}, {}
+    for s in b.segments:
+        segs.setdefault((s[4], s[3]), []).append(s)
+    for at, d, net in b.vias:
+        vias.setdefault(net, []).append((at, d))
+    for p in b.pads():
+        pads.setdefault(p.net, []).append(p)
+    out = []
+    for (net, lay), run in segs.items():
+        for s in run:
+            for e in s[:2]:
+                if any(math.dist(e, at) < d / 2 for at, d in vias.get(net, [])) or any(
+                        lay in p.layers and inside(e, p.poly) for p in pads.get(net, [])):
+                    continue
+                gaps = [g for q in run if q is not s and (g := _to_line(e, q[0], q[1])) < (s[2] + q[2]) / 2]
+                if gaps and min(gaps) > 0.02:
+                    out.append(f"{net} on {lay} at ({e[0]:.2f}, {e[1]:.2f}): {min(gaps):.3f} mm apart, not joined")
+    return out
+
+
 # Ruling R-L109: a thin stretch of a rail is judged by what it carries, not by its length.
 RAIL_SOURCE = {"+5V": "U1.4", "+3V3": "U2.4"}
 THIN, DROP_MAX, RISE_MAX = 0.3, 0.025, 10.0         # mm; V along one stretch; C
@@ -639,7 +669,7 @@ def check_board_name(b: Board) -> list[str]:
 
 
 CHECKS = [check_kelvin, check_chassis, check_crystal, check_step_clock, check_request_nodes, check_request_tap, check_planes_are_whole, check_moat,
-          check_led_loops, check_receiver_apart, check_widths, check_thermal_vias,
+          check_led_loops, check_receiver_apart, check_widths, check_joints, check_thermal_vias,
           check_power_pours, check_power_pours_in_one_piece, check_board_name, check_rail_stretches, check_supplies,
           check_pour_widths, check_ground_returns]
 
@@ -688,6 +718,8 @@ BREAKS = [
     ("CHASSIS leaves by a via", check_chassis, lambda t: with_via(t, 170.0, 129.0, "CHASSIS")),
     ("the crystal on B.Cu", check_crystal, lambda t: with_track(t, (118.0, 63.2), (123.5, 62.41), "OSC_IN", "B.Cu")),
     ("no plane under the crystal", check_crystal, lambda t: without_fill(t, "GND plane")),
+    ("two tracks that only graze", check_joints, lambda t: with_track(with_track(
+        t, (40, 130), (42, 130), "STEP", "B.Cu", 0.15), (42.1, 130.1), (44, 130.1), "STEP", "B.Cu", 0.15)),
     ("STEP on an inner layer", check_step_clock, lambda t: with_track(t, (100, 80), (105, 80), "STEP", "In1.Cu")),
     ("STEP 100 mm longer", check_step_clock, lambda t: with_track(t, (60, 95), (160, 95), "STEP")),
     ("no plane under STEP", check_step_clock, lambda t: without_fill(t, "GND plane")),

@@ -50,3 +50,18 @@ def test_a_held_track_is_never_cut():
     tracks, _vias, left = P.route([wall], [pad("A", 4, 3), pad("A", 16, 3)], ["A"], closed, EDGE, {}, BOX)
     assert left == ["A"]
     assert [q for q in tracks if q[0] == "B"] == [["B", "F.Cu", 0.15, 10.0, 0.0, 10.0, 12.0]]
+
+
+def test_a_small_via_grows_where_it_clears_everything_and_stays_where_it_cannot():
+    """`enlarge` gives a via the largest size that keeps every other net's copper 0.15 mm and hole 0.25 mm away, moving
+    it with a stub if it must. NEGATIVE CONTROL: walled in on all sides, it keeps its size."""
+    def item(net, a, b, w=0.15, hole=0.0):
+        return P.Item(net, None if hole else "F.Cu", w, a, b, layers=P.LAYERS if hole else ("F.Cu",), hole=hole, gap=0.15)
+    v = item("A", (5, 5), (5, 5), 0.5, 0.2)
+    lead = item("A", (5, 5), (5, 8))
+    beside = item("B", (4.52, 0), (4.52, 10))                       # 0.155 mm from the 0.5 via: 0.6 does not fit there
+    (old, new, stubs), = P.enlarge([v, lead, beside], [v], ((0.6, 0.3), (0.55, 0.25)), [])
+    assert old is v and (new.w, new.hole) == (0.6, 0.3) and new.a[0] - 4.52 - 0.3 - 0.075 >= 0.15 - 1e-3
+    assert [s.a for s in stubs] == [(5, 5)] and stubs[0].b == new.a
+    walls = [beside, item("B", (5.48, 0), (5.48, 10))]
+    assert P.enlarge([v, lead, *walls], [v], ((0.6, 0.3), (0.55, 0.25)), []) == []

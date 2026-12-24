@@ -1267,7 +1267,8 @@ def read_copper(text: str) -> tuple[list, list, dict]:
         for m in re.finditer(r'\(filled_polygon', blk):
             sub = K._find_balanced(blk, m.start())
             lay = re.search(r'\(layer "([^"]+)"\)', sub)[1]
-            pts = [[round(float(x), 4), round(float(y), 4)] for x, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", sub)]
+            # to KiCad's own nm: at 4 decimals an outline's slit may cross itself, and a hole in the pour is copper
+            pts = [[round(float(x), 6), round(float(y), 6)] for x, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", sub)]
             fills.setdefault(name[1] if name else "", {}).setdefault(lay, []).append(pts)
     return tracks, vias, fills
 

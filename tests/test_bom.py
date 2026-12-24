@@ -395,6 +395,18 @@ def test_the_ports_assembly_and_seating_notes_reach_pcbway(rows):
         assert want in remarks, want
 
 
+def test_the_remarks_ask_about_the_small_holes_the_board_has():
+    """Step 9q: PCBWay's page allows a 0.2 mm hole up to 1.6 mm of board, this board's nominal thickness. The remarks ask,
+    and name as many such holes as the board file has."""
+    remarks = (REPO_ROOT / "hardware" / "juicer" / "pcbway-assembly-remarks.txt").read_text()
+    board = (REPO_ROOT / "hardware" / "juicer" / "juicer.kicad_pcb").read_text()
+    small = board.count("(drill 0.2)")
+    assert small and f"The board has {small} vias with a 0.2 mm finished hole" in remarks
+    assert not re.search(r"\(drill 0\.(?:1\d*|2[1-4]\d*)\)", board)
+    for want in ("finished thickness", "tolerance", "8.8 : 1", "surcharge"):
+        assert want in remarks, want
+
+
 def test_r_l102_drops_m12s_loose_port_and_lists_the_fixture(rows):
     """Ruling R-L102 (2026-12-19): M12 is dropped with its loose HFBR-1414TZ (the owner keeps
     Broadcom's 8.0; design-review BL-44). The seating fixture is listed as tooling, unpriced, and

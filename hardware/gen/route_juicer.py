@@ -2,7 +2,7 @@
 """Route the juicer board (Step 9q Part B). Run by hand; no generator or test runs it.
 
     python3 hardware/gen/route_juicer.py WORKDIR        routes a copy in WORKDIR
-    python3 hardware/gen/route_juicer.py WORKDIR --resume [BOARD] [x0,y0,x1,y1 ...]
+    python3 hardware/gen/route_juicer.py WORKDIR --resume [BOARD] [x0,y0,x1,y1 ...] [NET ...]
                                                         the same, from routing.json or BOARD: the copper that still fits
                                                         today's netlist is kept, less those rectangles', and only
                                                         what is open is routed
@@ -122,8 +122,10 @@ def fill(src: Path, dst: Path) -> None:
 
 RAILS = ["+5V", "+3V3"]
 PASSES = 12
-# Beside GND pins 11 and 12 of U34, where a signal wound round both left each one spoke to the pour.
-SPOKES = [(G.rect(143.4, 71.6, 144.75, 74.1), ("F.Cu",))]
+# Beside GND pins 11 and 12 of U34, 3 of U35, 2 of SW7 and 4 of J11, where a signal wound round them left each one spoke to the pour.
+SPOKES = [(G.rect(143.4, 71.6, 144.75, 74.1), ("F.Cu",)), (G.rect(149.0, 58.7, 149.6, 59.9), ("F.Cu",)),
+          (G.rect(151.4, 58.9, 152.4, 59.9), ("F.Cu",)), (G.rect(97.9, 69.4, 99.1, 70.4), ("B.Cu",)),
+          (G.rect(55.3, 72.4, 56.7, 73.1), G.COPPER)]
 # Step 9t's timing nodes (high impedance) and the gate's output that counts a reward: joined first, short, and dear to cut.
 QUIET = ["DOSE_START_RC", "REQ_WAIT_RC", "REQ_WAIT_RCB", "REWARD_EDGE_N_RC", "REWARD_EDGE_N_RCB", "PRESET_LOAD_N_RC",
          "PRESET_LOAD_N_RCB", "REWARD_COUNT_P", "REQ_WAIT_N", "REWARD_IN"]
@@ -183,9 +185,9 @@ def still_open(pcb: Path) -> dict[str, int]:
     return got
 
 
-def drc(pcb: Path, severity: str = "error", *more: str) -> dict:
+def drc(pcb: Path, severity: str = "error") -> dict:
     out = pcb.with_suffix(".drc.json")
-    subprocess.run(["kicad-cli", "pcb", "drc", f"--severity-{severity}", *more, "--format", "json", "-o", str(out), str(pcb)],
+    subprocess.run(["kicad-cli", "pcb", "drc", f"--severity-{severity}", "--format", "json", "-o", str(out), str(pcb)],
                    check=True, capture_output=True)
     return json.loads(out.read_text())
 
@@ -244,12 +246,17 @@ def spokes(text: str, ids: set[str]) -> str:
     return text[:at] + "".join(add) + text[at:]
 
 
+TRIES = 15
+
+
 def trim(pcb: Path) -> int:
     """KiCad's dangling tracks and vias off `pcb`, until none is left (nothing is locked by now). It calls a via
     dangling that has copper on one layer only, even where two tracks meet in it: there a track to its middle from
-    each takes its place. What opens a net is put back, and that net's others are then tried one by one."""
+    each takes its place. What opens a net is put back, and that net's others are then tried one by one, TRIES times at
+    most: a net still loose after that is named, to be laid afresh (--resume BOARD NET)."""
     def net_of(i):
         return re.search(r"\[([^\]]+)\]", ends[i])[1]
+    tries = Counter()
     n, keep, slow, before, was = 0, set(), set(), still_open(pcb), conflicts(pcb)
     for _turn in range(80):
         old = pcb.read_text()
@@ -257,13 +264,17 @@ def trim(pcb: Path) -> int:
                 if v["type"] in ("track_dangling", "via_dangling") for i in v["items"]}
         old, cut = shorten(old, set(ends))
         ids, one = set(), set()
+        for net in {net_of(i) for i in set(ends) - keep}:
+            tries[net] += 1
         for i in sorted(set(ends) - keep - cut):
             net = net_of(i)
+            if tries[net] > TRIES:
+                continue
             if net not in slow or net not in one:
                 ids.add(i)
                 one.add(net)
         new = without(old, ids)
-        if not ids and not cut:
+        if not ids and not {i for i in cut if tries[net_of(i)] <= TRIES}:
             break
         pcb.write_text(new)
         opened = {net for net, k in still_open(pcb).items() if k > before.get(net, 0)}
@@ -279,6 +290,8 @@ def trim(pcb: Path) -> int:
                 pcb.write_text(without(old, ids))
                 keep |= alone
         n += len(ids) + len(cut)
+    if late := sorted(net for net, k in tries.items() if k > TRIES):
+        print(f"  trim: still loose, lay afresh: {late}", flush=True)
     return n
 
 
@@ -299,48 +312,67 @@ def clean(pcb: Path) -> None:
         pcb.write_text(new)
 
 
-GROWN = ((0.6, 0.3), (0.55, 0.25))
+def mend(pcb: Path) -> int:
+    """A joint of two tracks is their ends at one point. Where trim() has taken a short piece out between two, their round
+    ends still touch and KiCad calls the net joined, by a neck etching may open: that piece again, as a track from each end that
+    lies on nothing of its net to the nearest middle line its own copper reaches."""
+    copper, pads, _shut, gaps = read(pcb, pcb.with_suffix(".pads.json"))
+    its = P.as_items(copper, pads, [], gaps)
+    of: dict[str, list] = {}
+    for i in its:
+        of.setdefault(i.net, []).append(i)
+    new = []
+    for t in (i for i in its if i.lay):
+        for e in (t.a, t.b):
+            on = [q for q in of[t.net] if q is not t and t.lay in q.layers]
+            if any(P._inside(e, q.poly) if q.poly else _gap(e, e, q.a, q.b) < (q.w / 2 if q.hole else 0.02) for q in on):
+                continue
+            near = [(_gap(e, e, q.a, q.b), q) for q in on if q.lay and _gap(e, e, q.a, q.b) < (t.w + q.w) / 2]
+            if near:
+                q = min(near, key=lambda n: n[0])[1]
+                n = math.dist(q.a, q.b) ** 2
+                u = max(0, min(1, ((e[0] - q.a[0]) * (q.b[0] - q.a[0]) + (e[1] - q.a[1]) * (q.b[1] - q.a[1])) / n)) if n else 0
+                to = (round(q.a[0] + u * (q.b[0] - q.a[0]), 4), round(q.a[1] + u * (q.b[1] - q.a[1]), 4))
+                net = t.net.removesuffix("'s end")
+                if (net, t.lay, *to, *e) not in {(m[0], m[1], *m[3:]) for m in new}:
+                    new.append((net, t.lay, min(t.w, q.w), *e, *to))
+    text = pcb.read_text()
+    at = text.index("\t(segment\n")
+    pcb.write_text(text[:at] + "".join(
+        f'\t(segment\n\t\t(start {x0} {y0})\n\t\t(end {x1} {y1})\n\t\t(width {w})\n\t\t(layer "{lay}")\n\t\t(net "{net}")\n'
+        f'\t\t(uuid "{uuid.uuid4()}")\n\t)\n' for net, lay, w, x0, y0, x1, y1 in new) + text[at:])
+    return len(new)
+
+
+GROWN = ((0.6, 0.3), (0.55, 0.25))                  # (via, hole), the best first
 
 
 def grow(pcb: Path) -> dict[float, int]:
-    """PCBWay's normal process takes a 0.2 mm hole through 1.6 mm at most, with no margin. So every 0.2 mm via with
-    room for it gets a 0.3 mm hole, else a 0.25 mm one, with the same 0.15 mm ring; KiCad's DRC on the refilled board is
-    the judge. Gives how many vias have each hole."""
+    """PCBWay's normal process takes a 0.2 mm hole through 1.6 mm at most, with no margin. So every 0.2 mm via of the
+    router's gets a 0.3 mm hole where there is room, else a 0.25 mm one, with the same 0.15 mm ring, if need be up to
+    0.5 mm to the side. Gives how many vias have each hole."""
+    copper, pads, shut, gaps = read(pcb, pcb.with_suffix(".pads.json"))
     drawn = {G._via_key(v)[1:3] for v in R.drawn_vias()}
-    via = re.compile(r'\t\(via\n(?:\t\t[^\n]*\n)*?\t\)\n')
+    its = P.as_items(copper, pads, G.outline(), gaps)
+    small = [i for i in its if i.hole == 0.2 and not i.poly and (round(i.a[0], 3), round(i.a[1], 3)) not in drawn]
+    new = {(v.net, round(v.a[0], 3), round(v.a[1], 3)): (n, stubs) for v, n, stubs in P.enlarge(its, small, GROWN, shut)}
+    text = pcb.read_text()
 
-    def sized(text, ids, size):
-        def one(m):
-            if re.search(r'\(uuid "([^"]*)"', m[0])[1] not in ids:
-                return m[0]
-            return re.sub(r"\(drill [^)]*\)", f"(drill {size[1]})", re.sub(r"\(size [^)]*\)", f"(size {size[0]})", m[0]))
-        return via.sub(one, text)
-    small = set()
-    for m in via.finditer(pcb.read_text()):
-        x, y = re.search(r"\(at ([-\d.]+) ([-\d.]+)\)", m[0]).groups()
-        if "(drill 0.2)" in m[0] and (round(float(x), 3), round(float(y), 3)) not in drawn:
-            small.add(re.search(r'\(uuid "([^"]*)"', m[0])[1])
-    for size in GROWN:
-        big = set(small)
-        pcb.write_text(sized(pcb.read_text(), big, size))
-        while True:
-            back = set()
-            for v in drc(pcb, "error", "--refill-zones")["violations"]:
-                two = [i["uuid"] for i in v["items"] if i["uuid"] in big]
-                if two and not back & set(two):                 # of two grown vias too near each other, one
-                    back.add(two[0])
-            if not back:
-                break
-            big -= back
-            pcb.write_text(sized(pcb.read_text(), back, (0.5, 0.2)))
-        small -= big
-        print(f"grow: {len(big)} vias to {size}, {len(small)} left at 0.2", flush=True)
-        if not small:
-            break
+    def one(m):
+        (net, x, y, _s, _d), = G.read_copper("\n" + m[0])[1]
+        if (net, round(x, 3), round(y, 3)) not in new:
+            return m[0]
+        n, stubs = new[net, round(x, 3), round(y, 3)]
+        out = re.sub(r"\(at [^)]*\)", f"(at {n.a[0]} {n.a[1]})", m[0], count=1)
+        out = re.sub(r"\(drill [^)]*\)", f"(drill {n.hole})", re.sub(r"\(size [^)]*\)", f"(size {n.w})", out))
+        return out + "".join(f'\t(segment\n\t\t(start {s.a[0]} {s.a[1]})\n\t\t(end {s.b[0]} {s.b[1]})\n\t\t(width {s.w})\n'
+                             f'\t\t(layer "{s.lay}")\n\t\t(net "{net}")\n\t\t(uuid "{uuid.uuid4()}")\n\t)\n' for s in stubs)
+    pcb.write_text(re.sub(r"\t\(via\n(?:\t\t[^\n]*\n)*?\t\)\n", one, text))
+    print(f"grow: {len(new)} of {len(small)}, {sum(bool(s) for _n, s in new.values())} of them moved", flush=True)
     return dict(Counter(v[4] for v in G.read_copper(pcb.read_text())[1]))
 
 
-def resume(work: Path, clear: list[tuple[float, ...]], board: Path | None = None) -> Path:
+def resume(work: Path, clear: list[tuple[float, ...]], board: Path | None = None, afresh: tuple[str, ...] = ()) -> Path:
     """The committed routing (routing.json), or `board`'s, laid on today's netlist and placement, less what no longer fits: the
     copper of nets that are gone, what touches a `clear` rectangle (x0, y0, x1, y1), and every track or via KiCad
     finds against a pad, hole or track of another net. The passes then join what that opens."""
@@ -377,7 +409,7 @@ def resume(work: Path, clear: list[tuple[float, ...]], board: Path | None = None
             or hole and _gap(a, b, (x, y), (x, y)) < (hole + d) / 2 + 0.25 - 1e-3 for n, x, y, s, d in R.drawn_vias())
     tracks = [q for q in tracks if not clash(q[0], q[1], q[2], q[3:5], q[5:7])]
     # A quiet net that runs too near a loud one is laid again from its pads.
-    near = {q[0] for q in tracks if q[0] in QUIET for o in tracks if q[1] == o[1] and any(
+    near = set(afresh) | {q[0] for q in tracks if q[0] in QUIET for o in tracks if q[1] == o[1] and any(
         fnmatch.fnmatchcase(o[0], p) for p in LOUD) and _gap(q[3:5], q[5:7], o[3:5], o[5:7]) < (q[2] + o[2]) / 2 + QUIET_GAP}
     tracks, vias = ([q for q in these if q[0] not in near] for these in (tracks, vias))
     vias = [q for q in vias if not clash(q[0], None, q[3], q[1:3], q[1:3], q[4])]
@@ -396,9 +428,10 @@ def main(argv: list[str]) -> None:
     if "--resume" in argv:
         rest_of = argv[argv.index("--resume") + 1:]
         board = Path(rest_of.pop(0)).resolve() if rest_of and rest_of[0].endswith(".kicad_pcb") else None
-        clear = [tuple(float(v) for v in a.split(",")) for a in rest_of]
+        clear = [tuple(float(v) for v in a.split(",")) for a in rest_of if "," in a]
+        afresh = tuple(a for a in rest_of if "," not in a)
         cur = side(work, "9-via")
-        stitch(resume(work, clear, board), cur, "--every-pad")
+        stitch(resume(work, clear, board, afresh), cur, "--every-pad")
         stitch(cur, side(work, "9-gnd"))
         left = still_open(work / "9-gnd.kicad_pcb")
         print(f"resume: open {left}", flush=True)
@@ -492,10 +525,10 @@ def push(work: Path, cur: Path, name: str, nets: list[str]) -> Path:
     return out
 
 
-def shove(work: Path, cur: Path, name: str, nets: list[str]) -> Path:
-    """`nets` joined by push_route.py, which cuts only what it must and joins that again."""
-    text, js = cur.read_text(), work / f"{name}-pads.json"
-    subprocess.run([KICAD_PY, "-B", str(HERE / "push_route.py"), "--pads", str(cur), str(js)], check=True, stderr=subprocess.DEVNULL)
+def read(pcb: Path, js: Path) -> tuple[list, list, list, dict]:
+    """`pcb` for push_route.py: its copper, pads (by way of the file `js`), closed areas and each net's gap."""
+    text = pcb.read_text()
+    subprocess.run([KICAD_PY, "-B", str(HERE / "push_route.py"), "--pads", str(pcb), str(js)], check=True, stderr=subprocess.DEVNULL)
     drill = {G._via_key(v)[:3]: v[4] for v in G.read_copper(text)[1]}
     held = set(re.findall(r'\(locked yes\)\n(?:\t\t[^\n]*\n)*?\t\t\(uuid "([^"]*)"', text))
 
@@ -515,6 +548,12 @@ def shove(work: Path, cur: Path, name: str, nets: list[str]) -> Path:
             pts = [(float(x), float(y)) for x, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", z)]
             shut.append((pts, re.findall(r'"([FB]\.Cu)"', re.search(r"\(layers? ([^)]*)\)", z)[1])))
     gaps = {n: R.NET_CLASSES[R.class_of(n)][1] for n in {c[0] for c in copper}}
+    return copper, pads, shut, gaps
+
+
+def shove(work: Path, cur: Path, name: str, nets: list[str]) -> Path:
+    """`nets` joined by push_route.py, which cuts only what it must and joins that again."""
+    copper, pads, shut, gaps = read(cur, work / f"{name}-pads.json")
     loud = [n for n in gaps if any(fnmatch.fnmatchcase(n, p) for p in LOUD)]
     # Every other signal is looked at too: a joint where two tracks only graze is laid again.
     nets = sorted(nets, key=lambda n: (QUIET + [n]).index(n)) + sorted({c[0] for c in copper if R.class_of(c[0]) == "Default" and c[0] != "GND"} - set(nets))
@@ -564,6 +603,8 @@ def finish(work: Path, cur: Path, nets: list[str]) -> None:
     trimmed = trim(work / "final.kicad_pcb")
     fill(work / "final.kicad_pcb", side(work, "final"))
     holes = grow(work / "final.kicad_pcb")
+    fill(work / "final.kicad_pcb", side(work, "final"))
+    print(f"mended: {mend(work / 'final.kicad_pcb')} joints", flush=True)
     fill(work / "final.kicad_pcb", side(work, "final"))
     print(f"holes: {holes}", flush=True)
     print(f"final: {trimmed} loose ends off, open {still_open(work / 'final.kicad_pcb')}", flush=True)

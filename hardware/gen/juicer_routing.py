@@ -109,7 +109,8 @@ PACK = [(107.6, 2.4), (111.3, 2.4), (111.3, 11.6), (109.22, 13.8), (109.22, 18.9
         (100.6, 19.3), (100.6, 13.4), (102.6, 11.4), (102.6, 6.8), (107.6, 6.8)]     # wide left of C25, which cuts it
 # D2's and D3's return to J1's and J3's GND pin: the shortest and widest copper there is room for.
 # (Square where it meets the GND plane: a slanted edge leaves a sliver of a gap there.)
-SURGE_GND = [(90.2, 5.2), (93.8, 5.2), (93.8, 10.05), (96.9, 10.05), (96.9, 19.2), (90.2, 19.2)]
+SURGE_GND = [(90.2, 5.2), (93.8, 5.2), (93.8, 10.05), (96.9, 10.05), (96.9, 19.2),
+             (91.5, 19.2), (91.5, 17.85), (90.2, 17.85)]      # the notch: NOT_PHASE_A_DIR cuts that corner off
 # The sources, from their pads' own edges: U4/U5 pin 6's Kelvin trace reaches pad 1 outside this copper.
 VCELL_A = [(110.03, 15.9), (116.5, 15.9), (116.5, 25.6), (112.4, 25.6), (112.4, 19.21), (110.03, 19.21)]
 VCELL_B = [(142.03, 15.9), (148.1, 15.9), (148.1, 18.1), (144.2, 18.1), (144.2, 25.45), (142.3, 25.45),

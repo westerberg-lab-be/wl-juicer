@@ -419,11 +419,8 @@ class Router:
         return stuck + todo
 
 
-def route(copper, pads, nets, closed, edge, gaps, box, dear=(), apart=((), (), 0.0)):
-    """`copper` is [(net, layer or None for a via, width, one end, other end, drill, fixed)], `pads` pads_json's
-    rows, `closed` [(outline, layers)], `edge` the board's outline, `gaps` each net's class clearance,
-    `dear` the nets that cost DEAR times as much to cut from the start, `apart`
-    (some nets, some others, the least gap between the two sorts' tracks)."""
+def as_items(copper, pads, edge, gaps) -> list[Item]:
+    """route()'s first arguments as one list."""
     its = []
     for net, lay, w, a, b, drill, fixed in copper:
         its.append(Item(net, lay, w, a, b, layers=(lay,) if lay else LAYERS, hole=drill, gap=gaps.get(net, GAP), hard=fixed))
@@ -437,6 +434,15 @@ def route(copper, pads, nets, closed, edge, gaps, box, dear=(), apart=((), (), 0
                             hole=p["hole"], gap=HOLE_GAP, hard=True))
     for a, b in zip(edge, edge[1:] + edge[:1]):
         its.append(Item("edge", None, 0, a, b, layers=LAYERS, gap=EDGE_GAP, hard=True))
+    return its
+
+
+def route(copper, pads, nets, closed, edge, gaps, box, dear=(), apart=((), (), 0.0)):
+    """`copper` is [(net, layer or None for a via, width, one end, other end, drill, fixed)], `pads` pads_json's
+    rows, `closed` [(outline, layers)], `edge` the board's outline, `gaps` each net's class clearance,
+    `dear` the nets that cost DEAR times as much to cut from the start, `apart`
+    (some nets, some others, the least gap between the two sorts' tracks)."""
+    its = as_items(copper, pads, edge, gaps)
     r = Router(its, closed, box)
     for n in dear:
         r.price[n] = DEAR
@@ -444,6 +450,81 @@ def route(copper, pads, nets, closed, edge, gaps, box, dear=(), apart=((), (), 0
     left = r.run(nets)
     new = [i for n in r.by_net.values() for i in n if not i.poly and i.net != "edge"]
     return ([[i.net, i.lay, i.w, *i.a, *i.b] for i in new if i.lay], [[i.net, *i.a, i.w, i.hole] for i in new if not i.lay], left)
+
+
+def _apart(p: Item, q: Item) -> float:
+    """Edge to edge, a pad by its outline; `p` is a track or via."""
+    if not q.poly:
+        return _seg_gap(p.a, p.b, q.a, q.b) - (p.w + q.w) / 2
+    if _inside(p.a, q.poly) or _inside(p.b, q.poly):
+        return 0.0
+    return min(_seg_gap(p.a, p.b, c, d) for c, d in zip(q.poly, q.poly[1:] + q.poly[:1])) - p.w / 2
+
+
+def enlarge(its: list[Item], small: list[Item], sizes, closed, reach=0.5):
+    """Each via of `small` (all in `its`) at the largest of `sizes` ((size, hole), ...) that clears every other item, where
+    it stands or up to `reach` mm away with a stub to it from each track it joined. Gives [(old via, new via, stubs)]."""
+    cell, near = 2.0, defaultdict(set)
+
+    def cells(i, more=0.0):
+        pts = i.poly or (i.a, i.b)
+        r = more + (0 if i.poly else i.w / 2)
+        return [(x, y) for x in range(int((min(p[0] for p in pts) - r) // cell), int((max(p[0] for p in pts) + r) // cell) + 1)
+                for y in range(int((min(p[1] for p in pts) - r) // cell), int((max(p[1] for p in pts) + r) // cell) + 1)]
+
+    def put(i, on=True):
+        for c in cells(i):
+            (near[c].add if on else near[c].discard)(i)
+    for i in its:
+        put(i)
+    steps = sorted((math.hypot(x, y), x * 0.05, y * 0.05) for x in range(-10, 11) for y in range(-10, 11)
+                   if math.hypot(x, y) * 0.05 <= reach + 1e-9)
+
+    def free(p, others, by):
+        for q in others:
+            if q.net != p.net:
+                if set(p.layers) & set(q.layers) and _apart(p, q) < max(GAP, p.gap, q.gap) - 1e-4:
+                    return False
+            elif p.hole and q.poly and _apart(p, q) < by:           # its own net's pad: no closer than it stood
+                return False
+            if p.hole and q.hole and _seg_gap(p.a, p.b, q.a, q.b) < (p.hole + q.hole) / 2 + HOLE_GAP - 1e-4 and not q.poly \
+                    or p.hole and q.hole and q.poly and _apart(p, q) + p.w / 2 - p.hole / 2 < HOLE_GAP - 1e-4:
+                return False
+        return True
+    out = []
+    for v in small:
+        put(v, False)
+        others = set().union(*(near[c] for c in cells(v, reach + 0.8)))
+        mine = [q for q in others if q.net == v.net and q.lay and _apart(v, q) < 0 and set(v.layers) & set(q.layers)]
+        own = min([_apart(v, q) for q in others if q.net == v.net and q.poly] + [0.1])
+        got = None
+        for size, hole in sizes:
+            for d, dx, dy in steps:
+                at = (round(v.a[0] + dx, 3), round(v.a[1] + dy, 3))
+                if d and any(_inside(at, poly) for poly, _l in closed):
+                    continue
+                n = Item(v.net, None, size, at, at, layers=v.layers, hole=hole, gap=v.gap)
+                if not free(n, others, min(own, 0.1) - (0.05 if not d else 0.0)):
+                    continue
+                stubs = []
+                for q in mine if d else ():
+                    e = min((q.a, q.b), key=lambda p: math.dist(p, v.a))
+                    if math.dist(e, v.a) >= v.w / 2:                    # it passes: its nearest point
+                        u = ((v.a[0] - q.a[0]) * (q.b[0] - q.a[0]) + (v.a[1] - q.a[1]) * (q.b[1] - q.a[1])) / math.dist(q.a, q.b) ** 2
+                        e = (round(q.a[0] + u * (q.b[0] - q.a[0]), 4), round(q.a[1] + u * (q.b[1] - q.a[1]), 4))
+                    if math.dist(e, at) > 1e-3:
+                        stubs.append(Item(v.net, q.lay, q.w, e, at, layers=(q.lay,), gap=v.gap))
+                if own <= 0 and d or not all(free(s, others, 0.0) for s in stubs):
+                    continue
+                got = (n, stubs)
+                break
+            if got:
+                break
+        if got:
+            out.append((v, *got))
+        for i in (got[0], *got[1]) if got else (v,):
+            put(i)
+    return out
 
 
 if __name__ == "__main__" and sys.argv[1:2] == ["--pads"]:
