@@ -1015,7 +1015,7 @@ the MCU does reaches `REWARD_IN`. TIM1 counts its rising edges in hardware, as T
   edges, 100 ms against a start) hold over the HSI16's 0–85 °C, a 45 ms late tick and both 16-bit counters' wrap.
   Edges the queue merges, refuses or ignores only ever add credit. A tick 13 ms late or more never stops the box itself, since it can hide a button's
   whole press; the next tick with a step does. (So an MCU whose every tick were that late would have no limit.)
-- **The cut is never driven in a healthy box** (the same tests, and the board model's): not by a reset, the boot loader, a flash write, a DIP change, a late tick or a press.
+- **The cut is never driven in a healthy box** (the same tests, and the board model's): not by a reset, a flash write, a DIP change, a late tick or a press. PB5 is not among the pins the boot loader drives, so `R223` holds it off there too.
 - **Not measured.** §12 has the rows. RM0454 does not say in one sentence that TIM1 counts through a flash write's CPU stall.
 
 **A limit on `PRIME` and `PURGE`** (the owner, 2026-12-24: "Yes, with a generous limit"; Step 9u). **The figure below is Step 9u's proposal, for the owner to see before it is final.**
