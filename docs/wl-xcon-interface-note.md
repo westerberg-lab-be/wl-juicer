@@ -1,5 +1,13 @@
 # wl-juicer → wl-xcon interface note: the status link
 
+> **CHANGED ON 2026-12-24 (Steps 9t and 9u), AND NOT AGREED WITH ANY OTHER PROJECT.** The changes belong to a parked
+> design: the owner has chosen a faster juicer with another pump, and this board and its firmware are kept as the
+> fallback, not built. **Do not build a reader to them.** The version that was agreed is this file at `02098ba`. If this design is ever built, the
+> changes go to wl-xcon, wl-sync and wl-touchtrain first, and the welfare review is confirmed again. They are:
+> - three new reasons, `stall`, `limit` and `prime`, with policy generation 3 (§6). A parser that does not know them refuses the line;
+> - the longest line is 234 bytes, was 216 (§3);
+> - the frame's lit terminator is 50 ms, was 100 (generation 2), and so the attribution window and its margins (§7).
+
 > **AGREED ON PAPER by wl-xcon at `02098ba`, 2026-12-23:** this note and the fiber draft's §6, §9 and §12 "For
 > wl-xcon", read as text; it did not re-check the draft's other sections or the figures. Nothing is measured. A
 > later change to these parts goes back to wl-xcon. (It first reviewed both at `d0b9144`; Step 9r applies its
@@ -11,6 +19,7 @@
 > both ends must fit is `docs/fiber-interface-draft.md`.
 >
 > **Changelog.**
+> - 2026-12-24, Steps 9t and 9u: the three changes in the box at the top. Not agreed.
 > - 2026-12-23, Step 9r (wl-xcon's review of `d0b9144`). No field, reason or framing changes:
 >   - 2500 ms without a valid line means **not armed: warn and pause rewards** (§4, §9);
 >   - check `cfg` against the session's calibration (§3, §9);
@@ -185,7 +194,7 @@ JUICER seq=<u32> armed=<0|1> why=<none|names> vbat=<V.VV|none> packs=<A>,<B> rev
 polynomial 0x07, initial value 0x00, no reflection, no final XOR. Its known answer:
 `crc8(b"123456789") == 0xF4`.
 
-**Length.** The longest line the box makes is 216 bytes; a reader's buffer should hold 256, the
+**Length.** The longest line the box makes is 234 bytes; a reader's buffer should hold 256, the
 cap the firmware's own buffers are sized to (`REPORT_MAX_LEN`, with room for fields to come).
 
 **An example**, which `tests/test_interface_note.py` parses with the reference parser:
@@ -298,12 +307,13 @@ The line is a summary of the time since the last line, not a sample of one insta
 (`RUN_PERMIT AND PARK_N AND STALL_N`; `STALL_N` since Step 9p) **and** the supervisor's `ARM_SW`
 asserted, as the box read and drove them on the tick that sent the line. It is read through a
 one-way tap of the gate's own output, so PRIME, PURGE, the index park and a latched stall, which
-close the gate in hardware, show as `armed=0`. In generation 1 all four give the same reason,
+close the gate in hardware, show as `armed=0`. In generations 1 and 2 all four give the same reason,
 `why=gate`: the line cannot tell a stall from a PRIME (fiber draft §6).
 
-**Planned, generation 2 (the owner's "Firmware inference (i)", 2026-12-19; not built).** The rule
-below is the planned implementation of his option (i), revised by ruling R-L106; its 10 ms and its
-details are the implementer's, not his words. A closure begins on the first tick that reads the gate
+**Since generation 3 (Step 9u): `stall`** (the owner's "Firmware inference (i)", 2026-12-19). The rule
+below implements that option, revised by ruling R-L106; its 10 ms and its
+details are the implementer's, not the owner's words. The step count is read just before the gate in the same tick, and a
+single edge on the closure's second tick is not counted as motion. A closure begins on the first tick that reads the gate
 closed and ends only when the gate reads open on three consecutive ticks. On a tick of a closure the box
 names `stall` in place of `gate` when the `STEP` tap has shown **no rising edge since the closure began**
 and the closure is at least 10 ms old; otherwise `gate`. `PRIME`, `PURGE` and the index park step the
@@ -326,17 +336,23 @@ table and its failure modes in full.
 | `float` | the reservoir's float switch reads open: the reservoir is low, or its wire is broken |
 | `battery` | the battery check is not passed: no figure yet since a reset, a window whose readings were mostly unread, or `vbat` below 6.70 V and not yet back to 6.90 V |
 | `preset` | the DIP word is no legal preset (not a whole number of 200-step revolutions from 1 to 4); `cfg` reads `bad:<steps>` |
-| `gate` | the hardware ARM gate is closed: PRIME or PURGE held, the index park running, or power-on, or a latched stall (Step 9p; from generation 2, a jam's stall only for its first 10 ms, and a stall inside a button's closure throughout) |
+| `gate` | the hardware ARM gate is closed: PRIME or PURGE held, the index park running, or power-on, or a latched stall (Step 9p; from generation 3, a jam's stall only for its first 10 ms, and a stall inside a button's closure throughout) |
 | `announcing` | a configuration frame is playing on the witness line, or an arm or announcement is due on the next tick |
+| `stall` | in place of `gate`: the gate is closed, and the `STEP` tap has been silent since the closure began and for at least 10 ms: a jam, or a dead encoder found in a dose. Held until `PRIME`. A stall a `PURGE`'s own park latches stays `gate`, as above |
+| `limit` | the box stopped itself, because its doses and the requests it received did not match: a dose nobody asked for, one that did not end, a request that gave no dose, or a pump turning while disarmed |
+| `prime` | `PRIME` or `PURGE` has run for 81 000 steps (120 s, 20.25 mL), and the box has stopped the pump until the button is let go |
 
 `announcing` is the arming sequence's, not an input's: the box announces on the witness line
 before every arm.
 
-**Planned for generation 2, not in the table above** (the table is what the built line names; it is
-held to `WHY_NAMES` by `tests/test_interface_note.py`): **`stall`**, after `gate` in the line's order:
-the gate is closed, and the `STEP` tap has been silent since the closure began and for at least 10 ms:
-a stall that stopped the head (a jam, or a dead encoder found in a dose), held until `PRIME`. A stall a
-`PURGE`'s own park latches stays `gate`, as the paragraph above says.
+**`limit` is a fault in the box: send no more requests,** and tell staff to take the spout away and switch the box off.
+`PRIME`, `PURGE` and the DIP do not clear it, and while it stands they pump nothing. Only switching off for at least 10 s does (an
+internal reset does not), and that repairs nothing. Up to one whole dose nobody asked for may have been given (up to
+16 after a burst of light flicker), so mark the animal's total as uncertain. **It can be a false alarm, rarely:** a request sent while a
+button's whole press falls inside one flash write reads as a request that gave no dose (parent spec §3.1, open item R1).
+
+**`prime` after a one-press purge is normal.** It clears when the button is let go or let out, and the box then reads `gate` or
+`stall` until the next `PRIME`. If nobody is pressing and no button is in, a button or its lead is stuck: a fault in the box.
 
 ## 7. Attributing an arm
 
@@ -345,7 +361,7 @@ the configuration announcement; this link carries the arm, and so, read as below
 record itself. Joining them is the consumer's job, by this rule (ruling F-R16b; parent spec §2.2):
 
 - **The rule.** Attribute an arm to the last `ConfigAnnouncement` decoded within one frame,
-  **3980 ms** (the longest frame_ms: 4 revolutions, air and float fitted, generation 7), before
+  **3930 ms** (the longest frame_ms: 4 revolutions, air and float fitted, generation 7), before
   the arm's ARM edge. If there is none in that window, the arm is **unannounced**. Never fall
   back to an older announcement, which may be from another session or another DIP setting.
 - **The ARM edge** is the first `JUICER` line reading `armed=1` after one reading `armed=0`, or
@@ -363,10 +379,10 @@ record itself. Joining them is the consumer's job, by this rule (ruling F-R16b; 
   and one flash write of the count can stall the pass (ruling F-R28; `STATUS_EDGE_LAG_MAX_MS`
   in `tests/test_supervisor_abandon.py`). Whatever wl-xcon adds between the last byte and its
   timestamp (on the rig the sync box's relay, unmeasured; the operating system) comes on top, and comes out of the
-  976 ms margin below.
+  978 ms margin below.
 - **A late or missing edge.** If the line that should carry the edge is lost (`seq` skips
   just before the first `armed=1`), the next `armed=1` line is the edge, up to a heartbeat
-  (about 1000 ms, §4) later, which exceeds the 976 ms margin below: that arm may read unannounced. It is
+  (about 1000 ms, §4) later, which exceeds the 978 ms margin below: that arm may read unannounced. It is
   never attributed wrongly, since older announcements only move further out of the window. A
   host that starts reading while the box is already armed sees no edge for that arm at all.
 - **The announcement's time** is `ConfigAnnouncement.t_ms`, the start of its first preamble
@@ -374,10 +390,10 @@ record itself. Joining them is the consumer's job, by this rule (ruling F-R16b; 
 - **Alignment.** A host that stamps the line itself must align its clock with the witness
   record's within **±250 ms** (or carry the edge into the record itself; open item 2). An edge
   stamped on the lab clock needs no alignment, and its window margin grows by the 250 ms.
-- **Why the window is one frame.** The arming attempt's own announcement starts 2010–2530 ms
+- **Why the window is one frame.** The arming attempt's own announcement starts 1960–2480 ms
   before the box arms. With the box's clock at its slow corner, the 149.5 ms above and the
-  250 ms alignment, it is at most 3004 ms before the edge, 976 ms inside the window. Any older
-  announcement starts at least one more frame before it: 5110 ms or more before the edge, with
+  250 ms alignment, it is at most 2952 ms before the edge, 978 ms inside the window. Any older
+  announcement starts at least one more frame before it: 5012 ms or more before the edge, with
   the clock at its fast corner and the alignment, outside the window. So the window holds
   exactly one announcement, the arming attempt's own. F-R15a's residual (a reset at the wrong
   instant that can announce the previous generation once) announces the wrong generation
@@ -390,10 +406,10 @@ record itself. Joining them is the consumer's job, by this rule (ruling F-R16b; 
 ### The arm on the witness record (Step 9o fix round 4; wl-xcon's F5)
 
 The fiber kept the witness's sense: lit is LOW, armed and idle, as the copper line's LOW was. So
-the witness has **no edge at an arm**, before or after Step 9o. Every frame ends in a **100 ms lit
-terminator**, and the arm, on the first supervisor tick after it, continues that lit with no seam
+the witness has **no edge at an arm**, before or after Step 9o. Every frame ends in a **50 ms lit
+terminator** (100 ms until generation 2), and the arm, on the first supervisor tick after it, continues that lit with no seam
 (`DOSE_PULSE` idles LOW; `config_frame` in `wl_juicer/supervisor.py`). The dark-to-lit edge nearest
-an arm is the terminator's start, 100 ms before the arm, and it is there whether or not the box
+an arm is the terminator's start, 50 ms before the arm, and it is there whether or not the box
 arms:
 
 - **Not armed:** the arming attempt is cancelled or, the first after a power-up or reset, played
@@ -412,10 +428,10 @@ terminator's end.
 **What the witness record does show, on the lab clock.** The box armed at the end of a frame if
 **the lit run that starts at its terminator lasts more than 200 ms (this route's own threshold, not
 the draft's 350 ms resync), or the next dark is a counted
-dose.** Nothing lit lasts more than about 176 ms while the box is disarmed: the 100 ms terminator,
-or an abandoned attempt's 100 ms LOW, stretched by a stalled tick of at most about 66–76 ms before
+dose.** Nothing lit lasts more than about 126 ms while the box is disarmed: the 50 ms terminator,
+or an abandoned attempt's 50 ms LOW, stretched by a stalled tick of at most about 66–76 ms before
 the watchdog resets the core and the line goes dark (parent spec §2.2.1). The arm is then the
-terminator's start + 100 ms, late by the supervisor's tick: normally about 1 ms, but up to
+terminator's start + 50 ms, late by the supervisor's tick: normally about 1 ms, but up to
 about 76 ms when a stalled tick stretches the terminator short of an IWDG reset. Read that way,
 the announcement and the arm are on one record and one clock, and **the arm is attributed to the
 frame whose terminator it follows**: no ±250 ms, no 149.5 ms, no window. An unreadable frame
