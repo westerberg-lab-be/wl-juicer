@@ -55,6 +55,9 @@ GOOD = ArmInputs(
     dip_preset_steps=200,        # 1 revolution
     battery_ok=True,
     gate_open=True,              # ARM_GATE_X (RUN_PERMIT AND PARK_N AND STALL_N) HIGH
+    gate_silent=False,
+    doses_within_limit=True,
+    press_within_limit=True,
 )
 
 
@@ -128,7 +131,9 @@ LEVELS_OK = dict(abd_out=0, bypass=1, float_sw=0)   # liquid, no shunt, float cl
 
 def levels(**kw):
     return arm_inputs_from_levels(
-        **{**LEVELS_OK, "preset_steps": 200, "battery_ok": True, "gate": 1, **kw})
+        **{**LEVELS_OK, "preset_steps": 200, "battery_ok": True, "gate": 1,
+           "gate_silent": False, "doses_within_limit": True,
+           "press_within_limit": True, **kw})
 
 
 def test_default_board_arms_only_with_liquid_and_float_closed():
@@ -327,11 +332,11 @@ def test_the_tail_is_at_least_the_largest_legal_t_fault():
         assert frame[-2] == (1, CONFIG_FRAME_TAIL_MS) and frame[-1][0] == 0
 
 
-def test_the_longest_frame_lasts_3980_ms():
-    assert sum(d for _, d in config_frame(cfg(4, True, True), 7)) == 3980.0
+def test_the_longest_frame_lasts_3930_ms():
+    assert sum(d for _, d in config_frame(cfg(4, True, True), 7)) == 3930.0
     assert max(sum(d for _, d in config_frame(cfg(rev, air, flt), gen))
                for rev, air, flt, gen in product((1, 2, 3, 4), (False, True), (False, True),
-                                                 range(8))) == 3980.0
+                                                 range(8))) == 3930.0
 
 
 # The decoder configurations the scenario checks use (DEC, DEC_MAX, OWN_1KHZ, defined below),

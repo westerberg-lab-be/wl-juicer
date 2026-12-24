@@ -77,7 +77,8 @@ def test_the_gate_tap_is_non_inverting_and_a_dead_tap_reads_closed():
     reads LOW, which must mean closed."""
     assert gate_open_from_level(1) is True
     assert gate_open_from_level(0) is False
-    ok = dict(abd_out=0, bypass=1, float_sw=0, preset_steps=200, battery_ok=True)
+    ok = dict(abd_out=0, bypass=1, float_sw=0, preset_steps=200, battery_ok=True, gate_silent=False,
+              doses_within_limit=True, press_within_limit=True)
     assert arm_inputs_from_levels(**ok, gate=1).gate_open is True
     assert arm_inputs_from_levels(**ok, gate=0).gate_open is False
     assert should_arm(arm_inputs_from_levels(**ok, gate=1)) is True

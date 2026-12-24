@@ -17,10 +17,10 @@ supervisor's own level functions:
   after its end. No MCU input reads QUIET while Task 3 is deferred with the ABD05;
   `board.quiet` is there for a script to drive ABD_OUT from. The model covers only the doses
   the sequencer starts at once and runs unbroken; it refuses, loudly, the three shapes it does
-  not model (request_dose says which and why): a request while ARM is LOW, during a dose or
-  inside the 50 ms rate gap, which the board queues; and ARM falling during a dose, which the
-  board pauses (GATED_STEP = STEP_CLK AND ARM AND DOSE_ACTIVE, gen_juicer_sequencer.py:1218,
-  :1807-1816);
+  not model (request_dose says which and why): a request while ARM is LOW, which the board
+  discards since Step 9t (QUEUE_CLR = NOT(ARM)); one during a dose or inside the 50 ms rate gap,
+  which it queues; and ARM falling during a dose, which ends the dose where it stands (DOSE_END_N
+  = DOSE_DONE_CLK AND ARM). tests/test_stop_discard.py covers those on the netlist;
 - STEP = OR(GATED_STEP, PRIME_BYPASS_STEP) on the one STEP_CLK (:1150-1154), which this model
   runs at 1 kHz, not the board's 675 Hz, on purpose (see STEP_MS): an edge at
   every whole ms while a dose, a PRIME or PURGE, or its index park is stepping. Overlapping runs
@@ -56,7 +56,7 @@ import heapq
 import itertools
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from wl_juicer.supervisor import (
@@ -146,12 +146,14 @@ def frame_ms(revolutions=1, air_sensor_fitted=True, float_switch_fitted=True) ->
 @dataclass(frozen=True)
 class McuReset:
     """A reset_mcu() in BoardModel.ticks: the MCU restarted from at_power_up(now_ms,
-    stored_revs, board.vrefint_cal) here, which is the C core's wlj_init with the count the
-    flash log held. (The chip's VREFINT_CAL is the board's, and a reset does not change it.) It is
+    stored_revs, board.vrefint_cal, kept) here, which is the C core's wlj_init with the count the
+    flash log held and the word the platform kept (Step 9u; not part of
+    its equality). (The chip's VREFINT_CAL is the board's, and a reset does not change it.) It is
     deliberately not a (now_ms, raw, out) tuple, so a consumer that unpacks every entry as a
     tick fails on it rather than replaying the run as if the reset had not happened."""
     now_ms: int
     stored_revs: int = 0
+    kept: int = field(default=0, compare=False)
 
 
 class BoardModel:
@@ -188,6 +190,8 @@ class BoardModel:
         self._step_runs: list[list] = []
         self._holds = 0                              # PRIME/PURGE buttons held now
         self._bypass_run: list | None = None         # the PRIME/PURGE/park run in progress
+        self.kept = 0                               # the word the platform keeps over an MCU reset
+        self._requests = 0                          # REWARD_IN's rises since the MCU's timer restarted
         self._step_base = 0                         # board steps when the MCU's timer restarted
         self.overflow_latch = 0                     # QUEUE_OVERFLOW; POR clears it
         self.overflow_clr_n = 1                     # pulled HIGH while the MCU does not drive it
@@ -224,17 +228,15 @@ class BoardModel:
         after its end.
 
         The model refuses (ValueError) every shape it does not model, rather than guess:
-        - **a request the board would queue** (gen_juicer_sequencer.py:1217, :524, :575-631):
-          one made while ARM (ARM_SW AND the gate) is LOW, while a dose runs, or less than
+        - **a request while ARM (ARM_SW AND the gate) is LOW**: the board discards it (Step 9t);
+        - **a request the board would queue**: one made while a dose runs, or less than
           RATE_GAP_MS after the last dose ended. A queued dose starts later, when
           DOSE_START_POS allows; the queue, its depth of 15 and its own overflow path are left
           to the first task that needs them;
         - **ARM falling during a dose** (checked as the board runs). On the board the dose
-          pauses: GATED_STEP stops, DOSE_ACTIVE and QUIET stay HIGH, and stepping resumes when
-          ARM returns (:1150, :1739-1748). What the witness line shows on that resume is an
-          open hardware question (firmware/README.md, "Open items", and parent spec Sec.12's row
-          "What the witness shows for a dose in flight when ARM is withdrawn"), so a model that
-          resumed would be inventing it."""
+          ends there and never resumes (Step 9t; it paused and resumed before). The head then
+          stands off its index, which this model has no encoder to follow, so it refuses; the
+          netlist-driven Bench does (test_stop_discard.py's cut_dose tests)."""
         self._check_schedulable(at_ms)
         self._schedule(at_ms, lambda: self._start_dose(at_ms, revolutions))
         return self
@@ -294,7 +296,7 @@ class BoardModel:
 
     def reset_mcu(self) -> None:
         """The MCU resets now: its outputs float, so the board's pulls take over (ARM_SW 0, the
-        CFG net HIGH, QUEUE_OVERFLOW_CLR_N HIGH), its STEP timer restarts at 0, and its state
+        CFG net HIGH, QUEUE_OVERFLOW_CLR_N HIGH), its STEP and request timers restart at 0, and its state
         is the power-up state with the count the flash log holds. The overflow latch is not
         cleared: only POR does that. The next tick runs from it. The reset is recorded in
         `ticks` as an McuReset, so a replay of `ticks` can re-initialise where it happened."""
@@ -304,9 +306,11 @@ class BoardModel:
         self._record()
         self._refuse_a_paused_dose()
         self._step_base = self._steps_total(self.t)
+        self._requests = 0
         now_ms = int(self.t) & MS_CLOCK_MASK
-        self.state = SupervisorState.at_power_up(now_ms, self.flash_revs, self.vrefint_cal)
-        self.ticks.append(McuReset(now_ms, self.flash_revs))
+        self.state = SupervisorState.at_power_up(now_ms, self.flash_revs, self.vrefint_cal,
+                                                 self.kept)
+        self.ticks.append(McuReset(now_ms, self.flash_revs, self.kept))
 
     def events(self, decode_config):
         return decode(self.tr, decode_config, record_end_ms=self.t + 2000.0)
@@ -327,8 +331,8 @@ class BoardModel:
     def _start_dose(self, at_ms: float, revolutions: int) -> None:
         queued = "the board queues it, and the model does not model the queue"
         if not (self.arm_net and self.env["gate"]):
-            raise ValueError(f"a dose requested at {at_ms} while ARM is LOW: {queued} "
-                             f"(gen_juicer_sequencer.py:1217, :524)")
+            raise ValueError(f"a dose requested at {at_ms} while ARM is LOW: the board discards it "
+                             f"(QUEUE_CLR), and the model does not model that")
         if self._dose_end is not None:
             raise ValueError(f"a dose requested at {at_ms} while the one ending at "
                              f"{self._dose_end} runs: {queued}")
@@ -337,6 +341,7 @@ class BoardModel:
                              f"after the dose that ended at {self._last_dose_end}: {queued} "
                              f"(gen_juicer_sequencer.py:1217, :1485-1598)")
         self.doses.append((at_ms, revolutions))
+        self._requests += 1
         end = at_ms + revolutions * STEPS_PER_REV * STEP_MS
         self._dose_end = end
         self.dose_pulse, self.quiet = 1, 1
@@ -394,6 +399,9 @@ class BoardModel:
     def _overflow_event(self, t_ms: float) -> None:
         sets = self.overflow_clr_n == 1
         self.overflow_events.append((t_ms, sets))
+        # Refused by the queue, counted by the MCU. Only while a dose runs: a full queue is never idle,
+        # and an overflow scheduled on an idle box is this model's shorthand for the latch alone.
+        self._requests += self._dose_end is not None
         if sets:
             self.overflow_latch = 1
 
@@ -463,6 +471,7 @@ class BoardModel:
             queue_overflow=self.overflow_latch,
             pack_a_raw=pack_raws[0],
             pack_b_raw=pack_raws[1],
+            request_count=self._requests & 0xFFFF,
         )
         now_ms = t_ms & MS_CLOCK_MASK
         self.state, out = supervisor_tick(self.state, raw, now_ms, self.build)
@@ -472,6 +481,7 @@ class BoardModel:
         self.overflow_clr_n = 1 - out.overflow_clr_mcu   # one inverter, to an active-LOW clear
         if self.overflow_clr_n == 0:
             self.overflow_latch = 0
+        self.kept = out.kept
         if out.persist_revs is not None:
             self.persists.append((t_ms, out.persist_revs))
             self.flash_revs = out.persist_revs

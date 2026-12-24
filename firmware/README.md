@@ -41,7 +41,7 @@ parent spec §4.3, "Operating range" (firmware plan Task 13 review 1), and §2.2
 |---|---|
 | `core/` | The C policy core: levels, preset, reasons, frame, battery, counters, status line and the 1 ms tick (`wlj_core.h`). Freestanding C11. `policy_generations.json` records each policy generation's fingerprint. |
 | `store/` | The wear-levelled counter log (`counter_log.h` documents the format), freestanding like the core. |
-| `platform/g030/` | The STM32G030 platform: startup and clock, time base, IWDG, pins (`pins.h`), DIP read, STEP timer, ADC, UART, flash, `main.c`'s pass, and the memory map `juicer.ld`. |
+| `platform/g030/` | The STM32G030 platform: startup and clock, time base, IWDG, pins (`pins.h`), DIP read, STEP timer (TIM3), request timer (TIM1), ADC, UART, flash, `main.c`'s pass, and the memory map `juicer.ld`. |
 | `vendor/` | ST's CMSIS core and G0 device headers, vendored unmodified (`vendor/README.md`, `MANIFEST.sha256`). |
 | `tools/flash.py` | The one flash command (below). |
 | `tools/counter_log.py` | Decodes a 4 KB dump of the counter log: `python3 firmware/tools/counter_log.py dump.bin`. |
@@ -258,6 +258,24 @@ CRC-8.
 - `,stuck` is a hardware fault, and `,unsaved` means the last write of the count failed. Both are
   reported, and neither withholds ARM.
 
+- **`why=stall`** stands in place of `gate` once the gate has been closed for 10 ms with no step since it closed: a jam or a dead
+  encoder. `gate` is then a button, its park, or a closure's first 10 ms. A fault that silences the STEP tap makes every closure read `stall`.
+- **`why=limit`** is the limit on doses, and **`why=prime`** the limit on `PRIME` and `PURGE`. The longest line is 234 bytes.
+
+## The limit on doses
+
+**Parked with this design (2026-12-24). Fix before it is ever built:** parent spec §3.1's open items R1 to R7 and the `Q203` short. R1: a healthy box can, rarely, be stopped for good.
+
+The one rule here that stops the box for good. The core counts requests (PA8, TIM1) and doses (from the STEP count), and
+drops `ARM_SW` when a dose starts that nobody asked for, when one runs longer than the preset, when a request gives no steps, or when steps appear with
+the box disarmed and no button pressed. Parent spec §3.1 has the rule, what still reaches the animal, and what it does not cover.
+
+- **To release it, switch the box off for at least 10 s, and on.** An MCU reset does not (`platform/g030/kept.c`: two words of SRAM that the start-up leaves alone). It is a hardware fault: find it first (design-review BL-46 lists the nets).
+- **`wlj_read_raw` must read STEP, then the requests, then the gate.** In any other order a healthy box can be stopped.
+- The action is one function, `stop_the_motor` in `core/wlj_tick.c`: `ARM_SW` LOW, and `MOTOR_CUT_MCU` (PB5) HIGH, which takes the motor's current away. `wlj_safe_outputs` keeps the cut if the kept words ask for it, so a fault handler or a refused start does not let the motor go.
+- **`why=prime`** (`press_limit_step`): a `PRIME` or `PURGE` of 81 000 steps (120 s, 20.25 mL; decided by the owner, 2026-12-24) is cut until it is let go, 100 ms with no STEP. `tests/test_prime_limit.py`.
+- Tests: `tests/test_dose_limit.py`, the placed netlist's queue closed through the real tick.
+
 ## The battery rule
 
 ARM is withheld when the **rested** pack voltage, averaged over a 1 s window, is **below
@@ -292,6 +310,12 @@ changes:
 5. Commit, tag the next `fw-v<M>.<m>.<p>`, and flash a release. `flash.py` builds a release at
    `POLICY_GENERATION`.
 
+Generation 2 (Step 9t, 2026-12-23): the frame's lit terminator is 50 ms, was 100, so ARM rises
+before a far end can call the box ready (60 ms lit).
+Generation 3 (Step 9u, 2026-12-24): the limits on doses (`limit`) and on `PRIME` and `PURGE` (`prime`), the motor's cut, and the name for a stall (`stall`), above.
+**Every reader of the status line must know the three words before a generation 3 image is fitted:** the reference parser refuses a
+reason it does not know, and a refused line counts as lost.
+
 ## Bring-up: what the host tests cannot show
 
 On-board verification of `flash.py` itself is a bring-up step (main-plan Task 16). These are
@@ -317,11 +341,13 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
    of the worst-case error. Repeat the meter check at every tube change (parent spec §9).
 3. **The peripherals on the board (Task 14).**
    - The DIP read's timing on PA11 (clock), PA12 (load) and PA6 (data), against the 74HC165's:
-     scope the 50 holds of at least 1 µs each (`platform/g030/dip.c`). Then sweep every switch
+     scope the 34 holds of at least 1 µs each (`platform/g030/dip.c`). Then sweep every switch
      and read each back in the status line's `cfg=`.
    - The ADC's readings: `vbat=`, both packs (`packs=`) and VREFINT against a meter, with item 2.
    - The status line on the wire: 115 200 8N1 on PA2, every line whole while the pass keeps its
      phase. `TP_BENCH_MCU` on PD0 (TP1) gives the pass's timing in a debug build.
+   - The request timer (Step 9u): one reward pulse adds one to `TIM1->CNT`, **also while a flash page is being erased**
+     (parent spec §12). RM0454 implies it and does not say it.
 4. **The pass's timing and the APB bridge (ruling F-R26).** F-R25's 1.5× guarantee is
    **provisional until this row passes**. Its static bound adds a per-access APB bridge cost,
    `APB_WAIT_CYCLES = 4` in `tests/test_firmware_build.py`, that is assumed, not sourced. With a
@@ -355,7 +381,7 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
    1. **A persist while armed (M-6).** With a `WLJ_DEBUG=1` image, force a persist **while
       armed and mid-dose**, by crossing a 100-revolution boundary during a dose. On the analyser
       (PD0), record the gate-sample-to-next-gate-sample interval across it. It passes under
-      103 ms (a bound set when the shortest dose the decoder takes was 103 ms; it is 152.6 ms since Step 9n, so this is the stricter limit, kept), and should be about 44 ms: kick-to-kick is bounded at **43.71 ms**
+      103 ms (a bound set when the shortest dose the decoder takes was 103 ms; it is 152.6 ms since Step 9n, so this is the stricter limit, kept), and should be about 44 ms: kick-to-kick is bounded at **43.65 ms**
       (`test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window`), plus a read. Wherever
       the measured interval is written down, record beside it that it was measured on the
       `WLJ_DEBUG=1` image, whose read is slightly longer and whose timing the release bound does
@@ -415,17 +441,14 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
 
 ## Open items
 
-- **What the witness shows for a dose in flight when ARM is withdrawn (unresolved; main-plan
-  Task 9e item 4).** A configuration change while armed withdraws ARM so that the change can be
-  announced, and so do the float, the battery and the air sensor. Withdrawing ARM freezes
-  `GATED_STEP` with `DOSE_ACTIVE` latched. It was not simulated whether the remaining steps
-  complete after the re-arm, or the witness stall watchdog trips first. The clean-resume model
-  of Task 9b re-review 1 also produced a possible second, short dose with its onset at the
-  re-arm instant, unconfirmed for the same reason. It needs a hardware answer: abort or freeze.
-  Until then the board model (`tests/supervisor_board.py`) **refuses** a dose whose ARM falls
-  mid-dose, and any request the sequencer would queue (Task 4 re-review N-1). Once the bench
-  answers it (parent spec §12's row), model the pause, the resume and the queue there, and add
-  the scenarios before Task 12's vectors are regenerated.
+- **A dose in flight when ARM is withdrawn: answered by the circuit since Step 9t (main-plan Task 9e
+  item 4).** A configuration change while armed withdraws ARM so that the change can be announced,
+  and so do the float, the battery and the air sensor. `DOSE_END_N = DOSE_DONE_CLK AND ARM` now
+  **aborts** the dose; it never resumes, and the queue is emptied (`QUEUE_CLR`). An MCU reset does the
+  same. The box then needs one PRIME, as it did before Step 9t, but it may re-arm and give one whole
+  uncertified dose before it asks (parent spec §6.1). Simulated on the netlist in
+  `tests/test_stop_discard.py` and `tests/test_stop_whole_box.py`; the bench row in parent spec §12 confirms it. The board model (`tests/supervisor_board.py`) still
+  **refuses** a dose whose ARM falls mid-dose, because it has no encoder to follow.
 - **F-R25's 1.5× pass margin is provisional** until bring-up item 4 measures the APB bridge.
 - **ADDR_ECC's encoding**, which RM0454 states two ways, waits on bring-up item 5.3.
 - **The STDC14-to-2.54 mm breakout for J11 is not chosen.** ST sells none for the V3 Mini, so

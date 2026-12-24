@@ -1,7 +1,9 @@
-/* firmware/core/wlj_monitors.c -- the overflow monitor, the revolution counter and the battery
- * monitor (plan 2026-11-07 Task 12). Mirrors wl_juicer/supervisor.py's OverflowMonitor,
+/* firmware/core/wlj_monitors.c -- the overflow monitor, the revolution counter, the battery
+ * monitor (plan 2026-11-07 Task 12), the dose limit, the gate's closure and the
+ * limit on PRIME and PURGE (Step 9u). Mirrors wl_juicer/supervisor.py's OverflowMonitor,
  * RevolutionMonitor and BatteryMonitor and their *_step functions, which are the specification.
- * Neither counter reads anything the arming reads; the arming reads only the battery's `ok`.
+ * Neither counter reads anything the arming reads; the arming reads only the battery's `ok`,
+ * the two limits and the closure's name.
  *
  * Every state is stepped in place, field by field: a struct copy is a memcpy call on the
  * Cortex-M0+, and the core calls nothing outside itself. */
@@ -118,6 +120,216 @@ bool wlj_persist_due(const wlj_revs_t *r)
 bool wlj_rested_at(const wlj_revs_t *r, uint32_t now_ms)
 {
     return !r->has_last_step || wlj_elapsed_ms(now_ms, r->last_step_ms) >= WLJ_VBAT_REST_MS;
+}
+
+/* ---- the limit on doses (Step 9u, ruling R-L113) ----------------------------------------- */
+
+size_t wlj_sizeof_limit(void) { return sizeof(wlj_limit_t); }
+
+size_t wlj_sizeof_closure(void) { return sizeof(wlj_closure_t); }
+
+size_t wlj_sizeof_limit_in(void) { return sizeof(wlj_limit_in_t); }
+
+void wlj_limit_at_power_up(wlj_limit_t *d, bool latched)
+{
+    d->req_last = 0u;
+    d->credit = 0u;
+    d->left = 0u;
+    d->between = true;
+    d->has_last_req = false;
+    d->last_req_ms = 0u;
+    d->single = false;
+    d->req_quiet = false;
+    d->has_due = false;
+    d->due_ms = 0u;
+    d->stray = 0u;
+    d->was_open = false;
+    d->latched = latched;
+}
+
+/* Disarmed or the gate closed: the hardware queue is held empty, so nothing is owed but a request in
+ * the last ~76 us, on its way as ARM rises. Steps with the gate open for two ticks and more are a fault. */
+static void limit_disarmed(wlj_limit_t *d, const wlj_limit_in_t *in, bool any_new, uint32_t now_ms)
+{
+    uint32_t stray = 0u;
+    if (in->gate_open && d->was_open) {
+        if (in->new_steps != 0u) {
+            stray = (uint32_t)d->stray + 1u;
+        } else if (d->stray != 0u && wlj_elapsed_ms(now_ms, in->last_step_ms) < WLJ_DOSE_GAP_MS) {
+            stray = d->stray;
+        } else {
+            stray = 0u;
+        }
+    }
+    if (stray >= WLJ_STRAY_STEP_TICKS) {
+        stray = WLJ_STRAY_STEP_TICKS;
+        d->latched = true;
+    }
+    d->stray = (uint8_t)stray;
+    d->was_open = in->gate_open;
+    d->credit = any_new ? 1u : 0u;
+    d->left = 0u;
+    d->between = true;
+    d->single = false;
+    d->req_quiet = false;
+    d->has_due = false;
+    d->due_ms = 0u;
+}
+
+/* This tick has new steps. A tick so late that it covered a gap only marks the gap; and no late tick
+ * latches: it may hide a button's whole press, so the next step does. */
+static void limit_steps(wlj_limit_t *d, const wlj_limit_in_t *in)
+{
+    d->has_due = false; /* STEP and its tap are alive */
+    d->due_ms = 0u;
+    bool late = in->gap_ms >= WLJ_DOSE_LATE_GAP_MS;
+    if (2u * in->gap_ms >= 3u * in->new_steps + 2u * WLJ_DOSE_LATE_GAP_MS
+        || (d->between && late && d->credit == 0u)) {
+        d->between = true;
+        return;
+    }
+    if (d->between) { /* a dose starts */
+        if (d->credit == 0u) {
+            d->latched = true;
+        } else {
+            d->credit--;
+        }
+        d->left = (uint16_t)(in->dose_steps + WLJ_DOSE_STEPS_SLACK);
+        d->between = false;
+    }
+    if (in->new_steps > d->left) { /* longer than a dose, whatever the credit */
+        d->latched = d->latched || !late;
+        d->left = 0u;
+    } else {
+        d->left = (uint16_t)(d->left - in->new_steps);
+    }
+}
+
+/* The times here are differences of uint32_t, which is all wlj_elapsed_ms is: calls the pass's budget has
+ * no room for.
+ * No new step on this tick: a gap, a credit nobody will use, or a request with no dose. */
+static void limit_quiet(wlj_limit_t *d, const wlj_limit_in_t *in, uint32_t new_requests,
+                        uint32_t now_ms)
+{
+    uint32_t quiet = in->has_last_step ? now_ms - in->last_step_ms : WLJ_U32_MAX;
+    if (quiet >= WLJ_DOSE_GAP_MS) {
+        d->between = true;
+    }
+    if (quiet >= WLJ_DOSE_IDLE_MS
+        && (!d->has_last_req || now_ms - d->last_req_ms >= WLJ_DOSE_IDLE_MS)) {
+        d->credit = 0u;
+    }
+    if (!d->has_due) {
+        if (d->single && new_requests == 0u) {
+            d->has_due = true;
+            d->due_ms = now_ms;
+        }
+    } else if (new_requests > 1u) {
+        d->due_ms = now_ms; /* edges this close can hold a start off (BUSY) */
+    } else if (now_ms - d->due_ms >= WLJ_DOSE_IDLE_MS) {
+        d->latched = true;
+    } else {
+        /* still within the time a start takes */
+    }
+}
+
+/* dose_limit_step: the rule, and when it stops a healthy box (R1), are in supervisor.py's docstring. */
+void wlj_limit_step(wlj_limit_t *d, const wlj_limit_in_t *in, uint32_t now_ms)
+{
+    uint32_t new_requests = ((uint32_t)in->request_count - d->req_last) & WLJ_STEP_COUNT_MASK;
+    d->req_last = in->request_count;
+    if (new_requests != 0u) {
+        d->has_last_req = true;
+        d->last_req_ms = now_ms;
+    }
+    if (!(in->arm_sw && in->gate_open)) {
+        limit_disarmed(d, in, new_requests != 0u, now_ms);
+        return;
+    }
+    uint32_t credit = d->credit + new_requests;
+    d->credit = (uint8_t)(credit > WLJ_DOSE_CREDIT_MAX ? WLJ_DOSE_CREDIT_MAX : credit);
+    if (in->new_steps != 0u) {
+        limit_steps(d, in);
+    } else {
+        limit_quiet(d, in, new_requests, now_ms);
+    }
+    d->single = d->req_quiet && new_requests == 1u;
+    d->req_quiet = new_requests == 0u;
+    d->stray = 0u;
+    d->was_open = false;
+}
+
+/* ---- the gate's closure: a stall, or a button (Step 9u, ruling R-L106) -------------------- */
+
+void wlj_closure_at_power_up(wlj_closure_t *g)
+{
+    g->closed = false;
+    g->since_ms = 0u;
+    g->second_next = false;
+    g->moved = false;
+    g->open_ticks = 0u;
+}
+
+/* gate_closure_step: a single edge on the closure's second tick is a jam's own last step, which landed
+ * between the STEP read and the gate read. */
+void wlj_closure_step(wlj_closure_t *g, bool gate_open, uint32_t new_steps, uint32_t now_ms)
+{
+    if (!g->closed) {
+        if (!gate_open) {
+            g->closed = true;
+            g->since_ms = now_ms;
+            g->second_next = true;
+            g->moved = false;
+            g->open_ticks = 0u;
+        }
+        return;
+    }
+    uint32_t open_ticks = gate_open ? (uint32_t)g->open_ticks + 1u : 0u;
+    if (open_ticks >= WLJ_GATE_OPEN_TICKS) {
+        wlj_closure_at_power_up(g);
+        return;
+    }
+    g->open_ticks = (uint8_t)open_ticks;
+    g->moved = g->moved || new_steps > (g->second_next ? 1u : 0u);
+    g->second_next = false;
+}
+
+bool wlj_gate_silent_at(const wlj_closure_t *g, uint32_t now_ms)
+{
+    return g->closed && !g->moved && wlj_elapsed_ms(now_ms, g->since_ms) >= WLJ_GATE_SILENT_MS;
+}
+
+/* ---- the limit on PRIME and PURGE (Step 9u) ---------------------------------------------- */
+
+size_t wlj_sizeof_press(void) { return sizeof(wlj_press_t); }
+
+void wlj_press_at_power_up(wlj_press_t *p, uint32_t now_ms, uint32_t steps, bool over)
+{
+    p->steps = steps;
+    p->last_ms = now_ms;
+    p->over = over;
+}
+
+/* press_limit_step: what it sees and how letting go is seen are in supervisor.py's docstring. */
+void wlj_press_step(wlj_press_t *p, bool gate_open, uint32_t new_steps, uint32_t now_ms)
+{
+    if (new_steps != 0u) {
+        uint32_t steps = p->steps;
+        if (!gate_open) {
+            steps += new_steps; /* under 2^17 + 2^16 */
+            if (steps > WLJ_PRESS_LIMIT_STEPS) {
+                steps = WLJ_PRESS_LIMIT_STEPS;
+            }
+            p->steps = steps;
+        }
+        p->last_ms = now_ms;
+        if (steps == WLJ_PRESS_LIMIT_STEPS) {
+            p->over = true;
+        }
+    } else if (now_ms - p->last_ms >= WLJ_PRESS_LET_GO_MS) {
+        p->steps = 0u;
+        p->over = false;
+    }
 }
 
 /* ---- the battery ------------------------------------------------------------------------ */

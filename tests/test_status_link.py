@@ -68,13 +68,15 @@ def test_a_line_has_the_spec_fields_in_order_and_a_crc():
 
 
 def test_why_names_are_the_plans_in_order():
-    assert WHY_NAMES == ("air", "float", "battery", "preset", "gate", "announcing")
+    assert WHY_NAMES == ("air", "float", "battery", "preset", "gate", "announcing", "stall", "limit",
+                         "prime")
     assert b" why=none " in format_status_line(r(why=0))
-    assert b" why=air,float,battery,preset,gate,announcing " in format_status_line(r(why=63))
+    assert b" why=air,float,battery,preset,gate,announcing,stall,limit,prime " in format_status_line(
+        r(why=511))
     assert b" why=float,gate " in format_status_line(r(why=2 | 16))
 
 
-@pytest.mark.parametrize("mask", range(64))
+@pytest.mark.parametrize("mask", range(512))
 def test_parse_round_trips_every_reason_combination(mask):
     assert parse_status_line(format_status_line(r(why=mask))) == r(why=mask)
 
@@ -99,12 +101,13 @@ def test_the_longest_possible_line_fits():
              for n in range(1, 5) for air in (True, False) for flt in (True, False)]
             + [config_text(None, steps) for steps in (0, 65535)])
     longest = max((format_status_line(StatusReport(
-        seq=U32_MAX, armed=False, why=63, vbat_mv=vbat, revs=U32_MAX, ovf=U32_MAX, gen=7,
+        seq=U32_MAX, armed=False, why=511, vbat_mv=vbat, revs=U32_MAX, ovf=U32_MAX, gen=7,
         fw="9" * FW_VERSION_MAX_LEN, cfg=cfg, ovf_stuck=True, pack_a_mv=pack, pack_b_mv=pack,
         revs_unsaved=True))
         for cfg in cfgs for vbat in (None, 9999) for pack in (None, 9999)), key=len)
-    # 192 before Step 9e's 16-byte `packs=`, 208 before Task 15's 8-byte `,unsaved`
-    assert len(longest) == LONGEST_LINE_LEN == 216
+    # 192 before Step 9e's 16-byte `packs=`, 208 before Task 15's 8-byte `,unsaved`, 216 before
+    # Step 9u's `,stall`, `,limit` and `,prime`
+    assert len(longest) == LONGEST_LINE_LEN == 234
     # Task 6 review 1, carried out by plan Task 15: the cap is 256, with room under it; the real
     # limit is what 115200 8N1 sends in the 50 ms between two lines, 576 bytes.
     assert REPORT_MAX_LEN == 256 and LONGEST_LINE_LEN < REPORT_MAX_LEN < 115_200 // 10 // 20
@@ -163,7 +166,7 @@ def test_a_failed_flash_write_is_marked_on_the_count():
 
 
 @pytest.mark.parametrize("kw", [
-    dict(seq=-1), dict(seq=U32_MAX + 1), dict(why=64), dict(why=-1), dict(vbat_mv=10_000),
+    dict(seq=-1), dict(seq=U32_MAX + 1), dict(why=512), dict(why=-1), dict(vbat_mv=10_000),
     dict(vbat_mv=-1), dict(revs=U32_MAX + 1), dict(ovf=-1), dict(gen=8), dict(gen=-1),
     dict(fw=""), dict(fw="x" * (FW_VERSION_MAX_LEN + 1)), dict(fw="1.0 beta"), dict(fw="1*0"),
     dict(cfg="2rev,air"), dict(cfg="bad:65536"), dict(cfg="5rev,air,float"), dict(cfg=""),

@@ -41,7 +41,7 @@ TOOLCHAIN_NOTE = ("a host C11 compiler (cc) and make are wl.yaml third_party (gc
 CFG_TEXT_CAP = 19            # "4rev,noair,nofloat" (18) and its terminator
 FRAME_MAX_SEGMENTS = 40      # 1 lead + 2 per pulse (19 pulses at most) + 1 terminator
 REPORT_MAX_LEN = 256         # 208 until plan Task 15
-LONGEST_LINE_LEN = 216       # the longest line the core makes (status_link's)
+LONGEST_LINE_LEN = 234       # the longest line the core makes (status_link's)
 
 
 class Config(Structure):
@@ -55,11 +55,12 @@ class Segment(Structure):
 class ArmInputsC(Structure):
     _fields_ = [("abd_out_high", c_bool), ("air_sensor_bypassed", c_bool),
                 ("reservoir_above_float", c_bool), ("dip_preset_steps", c_uint16),
-                ("battery_ok", c_bool), ("gate_open", c_bool)]
+                ("battery_ok", c_bool), ("gate_open", c_bool), ("gate_silent", c_bool),
+                ("doses_within_limit", c_bool), ("press_within_limit", c_bool)]
 
 
 class Report(Structure):
-    _fields_ = [("seq", c_uint32), ("armed", c_bool), ("why", c_uint8), ("vbat_mv", c_int32),
+    _fields_ = [("seq", c_uint32), ("armed", c_bool), ("why", c_uint16), ("vbat_mv", c_int32),
                 ("pack_a_mv", c_int32), ("pack_b_mv", c_int32), ("revs", c_uint32),
                 ("ovf", c_uint32), ("ovf_stuck", c_bool), ("gen", c_uint8),
                 ("cfg", c_char * CFG_TEXT_CAP), ("revs_unsaved", c_bool)]
@@ -71,7 +72,7 @@ class BuildC(Structure):
 
 RAW_FIELDS = ("abd_out", "float_sw", "bypass", "preset_samples", "vbat_raw", "vrefint_raw",
               "gate", "step_count", "tube_button", "queue_overflow", "pack_a_raw", "pack_b_raw",
-              "log_unsaved")
+              "log_unsaved", "request_count")
 
 
 class RawC(Structure):
@@ -79,12 +80,13 @@ class RawC(Structure):
                 ("preset_samples", c_uint16), ("vbat_raw", c_uint16), ("vrefint_raw", c_uint16),
                 ("gate", c_uint8), ("step_count", c_uint16), ("tube_button", c_uint8),
                 ("queue_overflow", c_uint8), ("pack_a_raw", c_uint16), ("pack_b_raw", c_uint16),
-                ("log_unsaved", c_uint8)]
+                ("log_unsaved", c_uint8), ("request_count", c_uint16)]
 
 
 class OutC(Structure):
     _fields_ = [("arm_sw_mcu", c_uint8), ("cfg_pulse_mcu", c_uint8),
-                ("overflow_clr_mcu", c_uint8), ("persist", c_bool), ("persist_revs", c_uint32),
+                ("overflow_clr_mcu", c_uint8), ("motor_cut_mcu", c_uint8),
+                ("kept", c_uint32), ("persist", c_bool), ("persist_revs", c_uint32),
                 ("report_len", c_uint16), ("report", c_char * REPORT_MAX_LEN)]
 
 
@@ -104,6 +106,30 @@ class BatteryC(Structure):
                 ("window_sum", c_uint32), ("window_n", c_uint32), ("window_bad", c_uint32)]
 
 
+class LimitC(Structure):
+    """wlj_limit_t. The has_ flags stand for DoseLimit's None."""
+    _fields_ = [("req_last", c_uint16), ("credit", c_uint8), ("left", c_uint16),
+                ("between", c_bool), ("has_last_req", c_bool), ("last_req_ms", c_uint32),
+                ("single", c_bool), ("req_quiet", c_bool), ("has_due", c_bool),
+                ("due_ms", c_uint32), ("stray", c_uint8), ("was_open", c_bool),
+                ("latched", c_bool)]
+
+
+class LimitInC(Structure):
+    _fields_ = [("request_count", c_uint16), ("new_steps", c_uint32), ("has_last_step", c_bool),
+                ("last_step_ms", c_uint32), ("arm_sw", c_bool), ("gate_open", c_bool),
+                ("dose_steps", c_uint32), ("gap_ms", c_uint32)]
+
+
+class ClosureC(Structure):
+    _fields_ = [("closed", c_bool), ("since_ms", c_uint32), ("second_next", c_bool),
+                ("moved", c_bool), ("open_ticks", c_uint8)]
+
+
+class PressC(Structure):
+    _fields_ = [("steps", c_uint32), ("last_ms", c_uint32), ("over", c_bool)]
+
+
 def _constants_struct(names) -> type:
     return type("Constants", (Structure,),
                 {"_fields_": [(n.lower(), c_uint32) for n in names]})
@@ -120,9 +146,9 @@ _SIGNATURES = {
     "wlj_frame_max_segments": ([], c_size_t),
     "wlj_preset_from_samples": ([c_uint16], c_uint16),
     "wlj_preset_is_legal": ([c_uint16], c_bool),
-    "wlj_withheld_by": ([POINTER(ArmInputsC)], c_uint8),
+    "wlj_withheld_by": ([POINTER(ArmInputsC)], c_uint16),
     "wlj_should_arm": ([POINTER(ArmInputsC)], c_bool),
-    "wlj_report_why": ([POINTER(ArmInputsC), c_bool, c_bool, c_bool], c_uint8),
+    "wlj_report_why": ([POINTER(ArmInputsC), c_bool, c_bool, c_bool], c_uint16),
     "wlj_announced_config": ([POINTER(ArmInputsC), c_bool, POINTER(Config)], c_bool),
     "wlj_abd_out_high_from_level": ([c_uint8], c_bool),
     "wlj_reservoir_above_float_from_level": ([c_uint8], c_bool),
@@ -133,8 +159,9 @@ _SIGNATURES = {
     "wlj_overflow_clr_mcu_level": ([c_bool], c_uint8),
     "wlj_cfg_pulse_mcu_level": ([c_uint8], c_uint8),
     "wlj_arm_sw_mcu_level": ([c_bool], c_uint8),
+    "wlj_motor_cut_mcu_level": ([c_bool], c_uint8),
     "wlj_arm_inputs_from_levels": ([c_uint8, c_uint8, c_uint8, c_uint16, c_bool, c_uint8,
-                                    POINTER(ArmInputsC)], None),
+                                    c_bool, c_bool, c_bool, POINTER(ArmInputsC)], None),
     "wlj_vbat_mv_from_adc": ([c_uint16, c_uint16, c_uint16], c_int32),
     "wlj_vbat_reading": ([c_uint16, c_uint16, c_uint16], c_int32),
     "wlj_elapsed_ms": ([c_uint32, c_uint32], c_uint32),
@@ -154,7 +181,7 @@ _SIGNATURES = {
     "wlj_sizeof_revs": ([], c_size_t),
     "wlj_sizeof_battery": ([], c_size_t),
     "wlj_policy_generation_release": ([], c_uint8),
-    "wlj_init": ([c_void_p, c_uint32, c_uint32, c_uint16], None),
+    "wlj_init": ([c_void_p, c_uint32, c_uint32, c_uint16, c_uint32], None),
     "wlj_tick": ([c_void_p, POINTER(RawC), c_uint32, POINTER(BuildC), POINTER(OutC)], None),
     "wlj_overflow_step": ([POINTER(OverflowC), c_bool, c_uint32], c_bool),
     "wlj_revs_at_power_up": ([POINTER(RevsC), c_uint32], None),
@@ -176,6 +203,18 @@ _SIGNATURES = {
     "wlj_report_valid": ([POINTER(Report), c_char_p], c_bool),
     "wlj_report_fields_ok": ([POINTER(Report)], c_bool),
     "wlj_config_text_whole": ([POINTER(Config), c_uint16, c_char_p], c_size_t),
+    # Step 9u
+    "wlj_sizeof_limit": ([], c_size_t),
+    "wlj_sizeof_limit_in": ([], c_size_t),
+    "wlj_sizeof_closure": ([], c_size_t),
+    "wlj_limit_at_power_up": ([POINTER(LimitC), c_bool], None),
+    "wlj_limit_step": ([POINTER(LimitC), POINTER(LimitInC), c_uint32], None),
+    "wlj_closure_at_power_up": ([POINTER(ClosureC)], None),
+    "wlj_closure_step": ([POINTER(ClosureC), c_bool, c_uint32, c_uint32], None),
+    "wlj_sizeof_press": ([], c_size_t),
+    "wlj_press_at_power_up": ([POINTER(PressC), c_uint32, c_uint32, c_bool], None),
+    "wlj_press_step": ([POINTER(PressC), c_bool, c_uint32, c_uint32], None),
+    "wlj_gate_silent_at": ([POINTER(ClosureC), c_uint32], c_bool),
     "wlj_mul_hi": ([c_uint32, c_uint32], c_uint32),
     "wlj_vbat_reciprocal": ([c_uint16], c_uint32),
 }
@@ -244,7 +283,8 @@ def to_c_config(config) -> Config:
 
 def to_c_inputs(i) -> ArmInputsC:
     return ArmInputsC(i.abd_out_high, i.air_sensor_bypassed, i.reservoir_above_float,
-                      i.dip_preset_steps, i.battery_ok, i.gate_open)
+                      i.dip_preset_steps, i.battery_ok, i.gate_open, i.gate_silent,
+                      i.doses_within_limit, i.press_within_limit)
 
 
 def _mv(value) -> int:
@@ -343,7 +383,8 @@ def first_difference(vectors, c_fn, py_fn, describe=repr):
 # The tick (Task 12)
 # ---------------------------------------------------------------------------
 
-OUT_FIELDS = ("arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "persist_revs", "report")
+OUT_FIELDS = ("arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "motor_cut_mcu", "kept",
+              "persist_revs", "report")
 
 
 def to_c_raw(raw) -> RawC:
@@ -359,6 +400,7 @@ def from_c_out(out: OutC) -> dict:
     report_len 0."""
     return {"arm_sw_mcu": out.arm_sw_mcu, "cfg_pulse_mcu": out.cfg_pulse_mcu,
             "overflow_clr_mcu": out.overflow_clr_mcu,
+            "motor_cut_mcu": out.motor_cut_mcu, "kept": out.kept,
             "persist_revs": out.persist_revs if out.persist else None,
             "report": ctypes.string_at(ctypes.addressof(out) + OutC.report.offset,
                                        out.report_len) if out.report_len else None}
@@ -372,8 +414,8 @@ class CTick:
         self.state = ctypes.create_string_buffer(core.wlj_sizeof_state())
         self.out = OutC()
 
-    def init(self, now_ms, stored_revs, vrefint_cal):
-        self.core.wlj_init(self.state, now_ms, stored_revs, vrefint_cal)
+    def init(self, now_ms, stored_revs, vrefint_cal, kept=0):
+        self.core.wlj_init(self.state, now_ms, stored_revs, vrefint_cal, kept)
 
     def tick(self, raw, now_ms, build_c) -> dict:
         self.core.wlj_tick(self.state, ctypes.byref(to_c_raw(raw)), now_ms,
@@ -429,10 +471,10 @@ class CSplit:
         self.out = OutC()
         self.line = CLine(core)
 
-    def init(self, now_ms, stored_revs, vrefint_cal):
+    def init(self, now_ms, stored_revs, vrefint_cal, kept=0):
         """Power-up or an MCU reset: wlj_init, and the line as the start-up code leaves it
         (main.c's is static, zeroed: idle)."""
-        self.core.wlj_init(self.state, now_ms, stored_revs, vrefint_cal)
+        self.core.wlj_init(self.state, now_ms, stored_revs, vrefint_cal, kept)
         ctypes.memset(self.line.buf, 0, len(self.line.buf))
 
     def policy(self, raw, now_ms, build_c) -> bool:
@@ -460,7 +502,7 @@ def first_divergence(core, v) -> str | None:
     k = 0
     for entry in v.ticks:
         if isinstance(entry, McuReset):
-            c.init(entry.now_ms, entry.stored_revs, v.vrefint_cal)
+            c.init(entry.now_ms, entry.stored_revs, v.vrefint_cal, entry.kept)
             continue
         now_ms, raw = entry
         got = c.tick(raw, now_ms, build_c)

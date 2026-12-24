@@ -96,7 +96,7 @@ SURGE_RETURN_MAX = 10.0                  # M-3: D2/D3 GND pad to J1/J3 GND pin
 ENCLOSURE_FILE = REPO_ROOT / "hardware" / "juicer" / "enclosure.json"
 ENC = json.loads(ENCLOSURE_FILE.read_text())["table"]
 SCREW_HEAD_R = 3.5                       # the M3 screw's ISO 7089 washer, 7.0 across (an M3.5 pan head too)
-SLOT_FLOAT_MIN = 0.6                     # review 1, I-3: each hole lets its screw move +-0.6 in y
+SLOT_FLOAT_MIN = 0.9                     # Step 9q (R-L107): each hole lets its M3 move +-0.9 in y (0.6 before)
 SCREW_D = 3.0                            # M3 into the Keystone 24431 standoffs (owner, 2026-12-13, option A)
 SLOT_X_LOOSE_MAX = 0.9                   # 3.9 mm across, PCBWay's routed fallback (fix round 2, N-3), still holds
 SCREW_KEEPOUT_MARGIN = 0.2               # fix round 2, N-4: no copper within the swept washer and 0.2 round it
@@ -160,7 +160,7 @@ NUT_T, ST_STACK = 2.29, 5.1              # [P] C&K 472706201; AV02-3593EN: wall 
 # view draws them at 3 and 9 o'clock, the same direction as the thread's 7.6 flats, 8.4 across their
 # tips; the top view puts them 4.9 MAX from the nose's tip. Their height across the axis is not printed.
 ST_LUG_SPAN, ST_LUG_FROM_TIP, ST_THREAD_FLATS = 8.4, 4.9, 7.6
-WALL_POS_TOL, WALL_POS_TOL_MEASURED = 0.3, 0.1   # the panel face's place: the drawing's +-0.3; M7 measured
+WALL_POS_TOL, WALL_POS_TOL_MEASURED = 0.3, 0.1   # the panel face's place: the drawing's +-0.3, the design's; if measured
 PLATE_TOL = 0.1                          # [A] the plate's holes (laser) and the standoffs on them
 HOLE_TO_LAND_TOL = 0.05                  # [A] PCBWay: the slots' drill to the lands' drill
 NOSE_TILT_MARGIN = 3.0                   # degrees: the insertion's tilt window must be at least this wide
@@ -913,7 +913,7 @@ def check_holes_on_the_posts(b: Board) -> list[str]:
 
 def check_holes_float_to_the_seat(b: Board) -> list[str]:
     """Review 1, I-3: every mounting hole is a slot along the BNCs' axes (y) that lets an M3.5 move
-    at least +-0.6 mm, so the board follows J4, J5 and J12 to their seats (8.42 +-0.4 for the BNC);
+    at least +-0.9 mm, so the board follows J4, J5 and J12 to their seats (8.42 +-0.4 for the BNC);
     and the screw's head, swept along the slot, lands on no part's courtyard."""
     out = []
     for f in b.fps.values():
@@ -940,7 +940,7 @@ def check_holes_float_to_the_seat(b: Board) -> list[str]:
 
 
 def check_no_copper_under_the_screws(b: Board) -> list[str]:
-    """Fix round 2, N-4: the washer under each board screw, swept +-0.6 along its slot, and the
+    """Fix round 2, N-4: the washer under each board screw, swept +-0.9 along its slot, and the
     standoff's face under the hole touch the board's copper nowhere. The holes have no net: the
     screws, standoffs and plate are at the box's potential, which GND may meet only at the single
     point (spec Sec.7.2). So each hole has a rule area on every copper layer forbidding tracks,
@@ -1703,11 +1703,13 @@ def _moat_openings(b: Board, lay: str) -> list[tuple[float, float]]:
 
 def check_moat(b: Board) -> list[str]:
     """One opening per layer, at the top edge, on every layer (F.Cu too: review 1, I-5). And no
-    F.Cu pour drawn across the moat: F.Cu's pours are local to one side (floorplan Sec.3), so
-    one that spans it is a mistake even where the rule areas would cut it."""
+    F.Cu pour drawn across the moat but the GND plane (Step 9q: the board is routed and GND is poured
+    on all four layers): the rule areas cut that plane at the moat, and tests/test_routing.py holds
+    its FILL to the one opening. Any other net's F.Cu pour is local to one side (floorplan Sec.3), so
+    one that spans the moat is a mistake even where the rule areas would cut it."""
     out = []
     for z in b.zones:
-        if z.net and "F.Cu" in z.layers:
+        if z.net and z.name != "GND plane" and "F.Cu" in z.layers:
             x0, y0, x1, y1 = MOTOR_CORNER
             probe = [(x, y) for x in range(2, 186, 4) for y in range(2, 140, 4) if inside((x, y), z.pts)]
             if len({x < x1 and y < y1 for x, y in probe}) == 2:
@@ -2360,7 +2362,7 @@ def _breakers():
         return with_zone(t, rect(130, 116, 185, 140), "GND", ("In1.Cu", "In2.Cu"))
 
     def fcu_pour_over_moat(t):
-        return with_zone(t, rect(1, 1, 120, 62), "GND")
+        return with_zone(t, rect(1, 1, 120, 62), "+5V")
 
     def moat_open_on_fcu(t):
         new, n = re.subn(r'\(layers "F.Cu" ("In1.Cu" "In2.Cu" "B.Cu"\)(?:\n\t\t[^\n]*){1,2}\n\t\t\(name "motor-corner moat)',
@@ -2552,10 +2554,14 @@ def test_every_check_has_a_negative_control():
 
 def _retired_subjects(b: Board) -> list[str]:
     """What the retired checks were about, wherever it is still on `b`: a retired reference, a BNC
-    footprint, a CHASSIS track, or a zone drawn for a retired part."""
+    footprint, a CHASSIS track other than H5's bond (Step 9q routed it; tests/test_routing.py's
+    check_chassis holds its shape), or a zone drawn for a retired part."""
+    h5 = b.fps["H5"].pads[0] if "H5" in b.fps and b.fps["H5"].pads else None
+    bond = [h5.x, h5.y] if h5 and h5.net == "CHASSIS" else None
     out = sorted(r for r in b.fps if r in RETIRED)
     out += sorted(f.ref for f in b.fps.values() if is_bnc(f) and f.ref not in RETIRED)
-    out += [f"CHASSIS track {a}->{c}" for a, c, _w, _l, net in b.segments if net == "CHASSIS"]
+    out += [f"CHASSIS track {a}->{c}" for a, c, _w, _l, net in b.segments
+            if net == "CHASSIS" and not (bond and max(math.dist(a, bond), math.dist(c, bond)) < 12.0)]
     out += sorted(z.name for z in b.zones if re.search(r"isolation gap|ISO-KO|GND_ISO|cable side", z.name))
     return out
 
@@ -2814,9 +2820,8 @@ def test_report(board, capsys):
 
 
 # --- Step 9o Part B: the ports seat, and the board goes in ------------------------------------
-def test_the_ports_seat_at_the_tolerance_corners(board):
-    """The brief, Part B item 1: 'seating at every tolerance corner'. NOT SHOWN, and this test holds
-    the finding (floorplan Sec.2.2; the report's open question). The three ports are soldered to one
+def test_the_ports_seat_at_the_tolerance_corners(board, monkeypatch):
+    """The brief, Part B item 1: 'seating at every tolerance corner' (floorplan Sec.2.2; design-review BL-43). The three ports are soldered to one
     board, so their faces' spread is the board's to take, and the board can take only its common
     offset (the slots) and a turn (yaw) -- not a middle port left off the wall:
       * soldered by hand without a jig, a port's face errs +-0.515 (body 0.25 [A], land 0.075, pin
@@ -2824,10 +2829,10 @@ def test_the_ports_seat_at_the_tolerance_corners(board):
         face 2.81 - wall of thread is left for a shim (0.31 at the 2.5 nominal wall): it does not seat;
       * soldered against a seating bar (JIG_TOL 0.05 [A]) the worst is 0.30, which a 2.5 wall leaves
         room to shim (0.31) and a 2.8 wall does not (0.01);
-      * the common offset is +-0.965 without a jig, past the slots' +-0.6; with the jig and the panel
-        face measured (M7) it is +-0.45, inside.
-    So the ports seat at every corner only if they are soldered on a jig, M7 is measured, and M4 finds
-    the wall at most 2.5 at the cut-outs -- three conditions the owner settles."""
+      * the common offset is +-0.965 without a jig, past the slots' +-0.9 (Step 9q; +-0.6 before);
+        with the jig it is +-0.65 at the drawing's +-0.3 on the wall, inside. No measurement is needed.
+    A port standing back on a wall over 2.5 has no room for a shim, and no approved remedy: the owner is
+    asked (floorplan Sec.2.5; R-L96)."""
     free = seat_budget(board, jig=False, wall_pos_tol=WALL_POS_TOL)
     assert free == {"common": 0.965, "residual": 1.23}, free
     assert len(seat_faults(free, 2.5)) == 2
@@ -2835,7 +2840,11 @@ def test_the_ports_seat_at_the_tolerance_corners(board):
     assert jig == {"common": 0.45, "residual": 0.3}, jig
     assert seat_faults(jig, 2.5) == []
     assert seat_faults(jig, WALL_T_MAX)                        # the 2.8 wall: no room to shim
-    assert seat_faults(seat_budget(board, jig=True, wall_pos_tol=WALL_POS_TOL), 2.5)   # M7 unmeasured
+    unmeasured = seat_budget(board, jig=True, wall_pos_tol=WALL_POS_TOL)               # the drawing's M7
+    assert unmeasured == {"common": 0.65, "residual": 0.3} and seat_faults(unmeasured, 2.5) == []
+    monkeypatch.setitem(globals(), "SLOT_FLOAT_MIN", 0.6)                              # before Step 9q
+    assert len(seat_faults(unmeasured, 2.5)) == 1
+    monkeypatch.undo()
     # Review 1, m-5b: the better form of remedy 1, a fixture that copies the wall (three keyed holes at
     # the 22 mm pitch and 22.71 height, on standoffs at H1-H6's pattern, nuts snug) references the
     # slots, not the outline, so PCBWay's 0.2 leaves the common term: +-0.45 with M7 unmeasured.
@@ -3007,10 +3016,18 @@ def test_committed_board_is_the_generators_output():
 
 
 # --- The generator on a scratch copy of hardware/: what it refuses, and what it moves ----------
-def _scratch(tmp_path: Path) -> Path:
+def _scratch(tmp_path: Path, routed: bool = False) -> Path:
+    """A copy of hardware/ to run the generator in. The tests here are of the PLACEMENT's modes and guards, so
+    the copy is unrouted: its record of the routing is dropped and the board written again without it.
+    tests/test_routing.py asks for it `routed`."""
     for d in ("gen", "juicer", "lib"):
         shutil.copytree(REPO_ROOT / "hardware" / d, tmp_path / "hardware" / d,
                         ignore=shutil.ignore_patterns("__pycache__"))
+    if not routed:
+        for f in ("routing.json", "routing-fill.json"):
+            (tmp_path / "hardware" / "juicer" / f).unlink(missing_ok=True)
+        r = _run(tmp_path, "--force")
+        assert r.returncode == 0, r.stderr
     return tmp_path
 
 

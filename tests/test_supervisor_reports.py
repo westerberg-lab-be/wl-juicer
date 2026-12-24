@@ -67,7 +67,7 @@ OWN_1KHZ_BYPASS = replace(OWN_1KHZ, air_sensor_fitted=False)
 BUILD = BuildInfo(0, "0.0.0-test")
 
 # The reason bits, written here from the plan rather than read from the module.
-AIR, FLOAT, BATTERY, PRESET, GATE, ANNOUNCING = 1, 2, 4, 8, 16, 32
+AIR, FLOAT, BATTERY, PRESET, GATE, ANNOUNCING, STALL = 1, 2, 4, 8, 16, 32, 64
 
 
 @functools.cache
@@ -94,7 +94,9 @@ def line_times(board):
 def test_the_reason_bits_and_names_are_the_plans():
     assert (REASON_AIR, REASON_FLOAT, REASON_BATTERY, REASON_PRESET, REASON_GATE,
             REASON_ANNOUNCING) == (AIR, FLOAT, BATTERY, PRESET, GATE, ANNOUNCING)
-    assert REASON_NAMES == ("air", "float", "battery", "preset", "gate", "announcing")
+    assert (supervisor.REASON_STALL, supervisor.REASON_LIMIT, supervisor.REASON_PRIME) == (64, 128, 256)
+    assert REASON_NAMES == ("air", "float", "battery", "preset", "gate", "announcing", "stall", "limit",
+                            "prime")
     assert (REPORT_HEARTBEAT_MS, REPORT_MIN_SPACING_MS) == (1000, 50)
 
 
@@ -102,10 +104,11 @@ PRESETS = (0, 1, 199, 200, 201, 400, 600, 800, 1000, 65535)
 
 
 def every_arm_input():
-    for abd, link, flt, steps, bat, gate in itertools.product(
-            (False, True), (False, True), (False, True), PRESETS, (False, True), (False, True)):
+    for abd, link, flt, steps, bat, gate, silent, within, press in itertools.product(
+            (False, True), (False, True), (False, True), PRESETS, *((False, True),) * 5):
         yield ArmInputs(abd_out_high=abd, air_sensor_bypassed=link, reservoir_above_float=flt,
-                        dip_preset_steps=steps, battery_ok=bat, gate_open=gate)
+                        dip_preset_steps=steps, battery_ok=bat, gate_open=gate, gate_silent=silent,
+                        doses_within_limit=within, press_within_limit=press)
 
 
 def legal(steps):
@@ -123,14 +126,17 @@ def test_withheld_by_names_each_refusal_and_never_announcing():
                 | (FLOAT if not i.reservoir_above_float else 0)
                 | (BATTERY if not i.battery_ok else 0)
                 | (PRESET if not legal(i.dip_preset_steps) else 0)
-                | (GATE if not i.gate_open else 0))
+                | (0 if i.gate_open else 64 if i.gate_silent else GATE)
+                | (128 if not i.doses_within_limit else 0)
+                | (256 if not i.press_within_limit else 0))
         assert withheld_by(i) == want, i
         assert not withheld_by(i) & ANNOUNCING
 
 
 def test_air_is_a_reason_only_without_the_bypass_link():
     good = ArmInputs(abd_out_high=False, air_sensor_bypassed=False, reservoir_above_float=True,
-                     dip_preset_steps=200, battery_ok=True, gate_open=True)
+                     dip_preset_steps=200, battery_ok=True, gate_open=True, gate_silent=False,
+                     doses_within_limit=True, press_within_limit=True)
     assert withheld_by(good) == 0
     assert withheld_by(replace(good, abd_out_high=True)) == AIR
     assert withheld_by(replace(good, abd_out_high=True, air_sensor_bypassed=True)) == 0
@@ -308,7 +314,10 @@ def test_armed_reads_the_gate_not_just_arm_sw():
     board = BoardModel(None)
     board.prime_or_purge(prime_ms, prime_ms + 1000)
     board.run(prime_ms + 1500)
-    assert parsed(board)[[t for t, _ in parsed(board)].index(ARMED_MS)][1].armed is True
+    # Since Step 9t's shorter terminator a heartbeat falls 10 ms before the arm, so the arm's own
+    # line waits out the 50 ms spacing.
+    armed_line_time, armed_line = first_line_at_or_after(board, ARMED_MS)
+    assert armed_line.armed is True and armed_line_time - ARMED_MS <= 50
     first_line_time, r = first_line_at_or_after(board, prime_ms)   # PRIME pressed while armed
     assert r.armed is False and r.why == REASON_GATE and first_line_time - prime_ms <= 50
 
@@ -331,7 +340,8 @@ def test_announcing_is_a_reason_while_a_frame_plays():
     for _, line_during_frame in during[1:]:
         assert line_during_frame.why == REASON_ANNOUNCING and not line_during_frame.armed
     t, armed_line = first_line_at_or_after(board, ARMED_MS)
-    assert t == ARMED_MS and armed_line.armed is True and armed_line.why == 0
+    # the last heartbeat came 10 ms before the arm (Step 9t), so this line waits out the spacing
+    assert t == heartbeats[-1] + 50 and armed_line.armed is True and armed_line.why == 0
 
 
 # -------------------------------- the every-tick invariant, over every registered scenario
@@ -342,15 +352,43 @@ def dip_words():
     return {pack_samples(cascade_read(w)): w for w in range(1 << 16)}
 
 
-def independent_reasons(raw, s):
+@functools.cache
+def silent_ticks(name):
+    """The ticks whose closed gate is a stall's (Step 9u), from the whole run at once: closed for 10 ms
+    or more, no STEP edge since but one on the second tick. A closure ends at the third open tick in a
+    row; an MCU reset starts afresh."""
+    out, start, opened, moved, hw = set(), None, 0, False, 0
+    for k, entry in enumerate(scenario_board(name).ticks):
+        if isinstance(entry, McuReset):
+            start, opened, moved, hw = None, 0, False, 0
+            continue
+        now, raw, _ = entry
+        new, hw = (raw.step_count - hw) & 0xFFFF, raw.step_count
+        if start is None:
+            if raw.gate == 0:
+                start, second, opened, moved = now, k + 1, 0, False
+            continue
+        opened = opened + 1 if raw.gate else 0
+        if opened == 3:
+            start = None
+            continue
+        moved |= new > (k == second)
+        if raw.gate == 0 and not moved and (now - start) & MASK32 >= 10:
+            out.add(k)
+    return out
+
+
+def independent_reasons(raw, s, stalled):
     """Every reason to withhold ARM on this tick, from the raw levels as the sheets define them
-    (written here, not taken from the module) and the battery monitor's `ok` after it."""
+    (written here, not taken from the module), the battery monitor's `ok` after it, and whether the
+    tick is one of silent_ticks'. No scenario trips the dose limit."""
+    assert not s.limit.latched
     steps = dip_words()[raw.preset_samples]
     return ((AIR if raw.abd_out == 1 and raw.bypass == 1 else 0)    # H = air; link absent = H
             | (FLOAT if raw.float_sw == 1 else 0)                  # open (low reservoir) = H
             | (BATTERY if not s.battery.ok else 0)
             | (PRESET if not legal(steps) else 0)
-            | (GATE if raw.gate == 0 else 0))
+            | ((STALL if stalled else GATE) if raw.gate == 0 else 0))
 
 
 def independent_cfg(raw):
@@ -369,7 +407,7 @@ def replay_states(board, perturb=None):
     for k, entry in enumerate(board.ticks):
         if isinstance(entry, McuReset):
             s = SupervisorState.at_power_up(entry.now_ms, stored_revs=entry.stored_revs,
-                                            vrefint_cal=board.vrefint_cal)
+                                            vrefint_cal=board.vrefint_cal, kept=entry.kept)
             continue
         now, raw, _ = entry
         if perturb is not None:
@@ -391,7 +429,8 @@ def every_tick(name):
 
 
 def outputs_but_the_line(out):
-    return (out.arm_sw_mcu, out.cfg_pulse_mcu, out.overflow_clr_mcu, out.persist_revs)
+    return (out.arm_sw_mcu, out.cfg_pulse_mcu, out.overflow_clr_mcu, out.motor_cut_mcu, out.kept,
+            out.persist_revs)
 
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
@@ -407,7 +446,7 @@ def test_every_tick_reports_every_reason_and_none_while_arm_is_on(name):
     for k, now, raw, s, out, rep in every_tick(name):
         assert outputs_but_the_line(out) == outputs_but_the_line(logged[k]), (name, now)
         armed = out.arm_sw_mcu == 1 and raw.gate == 1
-        reasons = independent_reasons(raw, s)
+        reasons = independent_reasons(raw, s, k in silent_ticks(name))
         announcing = not armed and (s.player is not None or s.loop.pending_arm or reasons == 0)
         want_why = 0 if armed else reasons | (ANNOUNCING if announcing else 0)
         if (rep.armed != armed or rep.why != want_why or (armed and reasons)
@@ -526,7 +565,7 @@ def test_every_reason_on_a_disarmed_tick_is_on_the_first_line_at_or_after_it(nam
         if k > 0 and isinstance(board.ticks[k - 1], McuReset):
             pending, before = [], 0                       # a reset: nothing pending survives it
         if not (out.arm_sw_mcu == 1 and raw.gate == 1):
-            pending.append((now, independent_reasons(raw, s), before))
+            pending.append((now, independent_reasons(raw, s, k in silent_ticks(name)), before))
         if k in sent:
             line = sent[k]
             for t, reasons, prev_why in pending:
@@ -565,12 +604,14 @@ def test_the_supervisor_has_no_receive_path():
     """Nothing the MCU reads comes from the link: RawInputs is the board's levels, and the line
     is only ever an output. (Step 9e added the two pack conversions, PA1 and PA7: board levels.
     Task 15 added log_unsaved: the platform's own record that its last flash append failed, not
-    a level and not from the link.)"""
+    a level and not from the link. Step 9u added request_count: PA8's timer, a board level.)"""
     assert set(RawInputs.__dataclass_fields__) == {
         "abd_out", "float_sw", "bypass", "preset_samples", "vbat_raw", "vrefint_raw", "gate",
-        "step_count", "tube_button", "queue_overflow", "pack_a_raw", "pack_b_raw", "log_unsaved"}
+        "step_count", "tube_button", "queue_overflow", "pack_a_raw", "pack_b_raw", "log_unsaved",
+        "request_count"}
     assert set(TickOutputs.__dataclass_fields__) == {
-        "arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "persist_revs", "report"}
+        "arm_sw_mcu", "cfg_pulse_mcu", "overflow_clr_mcu", "motor_cut_mcu", "kept", "persist_revs",
+        "report"}
 
 
 def test_every_policy_limit_fits_the_line():
@@ -586,7 +627,7 @@ def test_every_policy_limit_fits_the_line():
             StatusReport(seq=0, armed=True, why=0, vbat_mv=supervisor.VBAT_MAX_MV,
                          revs=supervisor.U32_MAX, ovf=supervisor.U32_MAX, gen=7,
                          fw="x" * status_link.FW_VERSION_MAX_LEN, cfg=cfg, ovf_stuck=True)
-    StatusReport(seq=0, armed=False, why=63, vbat_mv=None, revs=0, ovf=0, gen=0, fw="0",
+    StatusReport(seq=0, armed=False, why=511, vbat_mv=None, revs=0, ovf=0, gen=0, fw="0",
                  cfg=status_link.config_text(None, (1 << supervisor.DIP_WORD_BITS) - 1))
 
 
@@ -768,7 +809,7 @@ def test_the_status_line_under_the_link_and_with_it_removed():
     # The first line after the gate opens also names the gate, which held since the last line
     # (I-1); the next has only the frame.
     assert t - FIRST_BUILD_GATE_OPENS_MS <= REPORT_MIN_SPACING_MS
-    assert rep.why == GATE | ANNOUNCING
+    assert rep.why == STALL | ANNOUNCING      # no motor turned while it was closed (Step 9u)
     assert first_line_at_or_after(linked, t + 1)[1].why == ANNOUNCING
     assert [lvl for _, lvl in linked.arm_writes] == [1]
 
@@ -776,7 +817,7 @@ def test_the_status_line_under_the_link_and_with_it_removed():
     assert [raw.abd_out for now, raw, _ in removed.ticks] == [1] * len(removed.ticks)
     t, rep = first_line_at_or_after(removed, FIRST_BUILD_GATE_OPENS_MS)
     assert t - FIRST_BUILD_GATE_OPENS_MS <= REPORT_MIN_SPACING_MS
-    assert rep.why == AIR | GATE and rep.cfg == "1rev,air,float"
+    assert rep.why == AIR | STALL and rep.cfg == "1rev,air,float"
     assert first_line_at_or_after(removed, t + 1)[1].why == AIR
     assert removed.arm_writes == [] and all(not r.armed for _, r in parsed(removed))
     assert kinds_of(removed.events(DEC_MAX)) == ["Fault"]

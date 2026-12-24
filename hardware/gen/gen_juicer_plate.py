@@ -11,13 +11,13 @@ across the box, so it stands on a 2 mm aluminium L-bracket screwed to the plate.
 Every figure that comes from the box -- the post holes, the plate's outline against the walls,
 and the standoff holes under the board's H1-H6 -- is computed from hardware/juicer/enclosure.json
 through gen_juicer_pcb.walls(), the same table and function the board uses, so the plate and the
-board cannot disagree. They are PROVISIONAL until the owner measures his box (floorplan.md
-Sec.1.1); gen_juicer_pcb.py --apply-box rewrites the plate with the board.
+board cannot disagree. They are the manufacturer's drawing's, and the plate takes its
+full tolerances (floorplan.md Sec.1.1; Step 9q, ruling R-L107: the box is not measured first); gen_juicer_pcb.py --apply-box rewrites the plate with the board.
 
 THE DRAWING (plate.dxf, millimetres, the box frame: X along the box from the left short wall's inner
 face, Y across it from the feedthrough wall's, as the posts are dimensioned; viewed from above):
     PLATE            the plate's outline
-    PLATE_THRU       through holes: 4.0 mm for the M3.5 thread-forming screws into seven posts
+    PLATE_THRU       through holes: 4.8 mm for the M3.5 thread-forming screws into seven posts
     PLATE_CSK        3.4 mm holes countersunk 90 deg FROM BELOW for M3 countersunk screws (DIN 965):
                      to 5.7 mm under the standoffs (fix round 4, I-7), to 6.6 mm at the bracket's nuts
     BRACKET          the bracket's flat pattern, drawn below the plate (its own origin is noted)
@@ -47,7 +47,9 @@ STEP_OUT = ROOT / "hardware" / "juicer" / "plate.step"
 # --- The plate ---------------------------------------------------------------------------------
 WALL_CLEAR = 1.0          # [A] plate edge to the walls' inner faces at the floor (the walls draft outwards)
 PLATE_CORNER_R = 3.0      # inside the box's corner radius with WALL_CLEAR (test_plate checks it)
-POST_HOLE = 4.0           # ISO 273 medium for 3.5 mm; posts are 3.2 mm x 8 deep, "accept M3.5 x 6 grounding screw"
+# Step 9q (R-L107): 4.8, was 4.0 (ISO 273 medium). The drawing's +-0.3 on a post's place, in X and in Y, and
+# the plate's own +-0.1 come to 0.566 on the diagonal; 4.8 gives an M3.5 0.65. The 7.0 pan head still covers it.
+POST_HOLE = 4.8           # posts are 3.2 mm x 8 deep, "accept M3.5 x 6 grounding screw"
 POST_SCREW = "M3.5 x 8 pan head, thread-forming (for metal; DIN 7500 form)"   # N-9: 6.0 into the 8 mm hole
 CSK_HOLE, CSK_DIA = 3.4, 6.6   # ISO 273 medium for M3; 90 deg countersink: a DIN 965 M3 head (5.5) sits
                                # 0.55 inside the underside, an ISO 10642 head (6.72 max) about flush
@@ -224,8 +226,8 @@ def dxf_text(E: dict) -> str:
            f"BEND UP 90 deg, inner R{_f(BEND_R)}; flat {_f(bf['length'])} at K {K_FACTOR} [A]")
     notes = [
         "WL-JUICER CHASSIS PLATE AND PUMP BRACKET (gen_juicer_plate.py; floorplan.md Sec.1.2). mm. Box frame: X from the left wall, Y from the feedthrough wall (drawn downwards).",
-        "PROVISIONAL: every post, wall and standoff figure is from hardware/juicer/enclosure.json "
-        f"(sha256 {g['sha'][:16]}); regenerate after the box is measured (gen_juicer_pcb.py --apply-box).",
+        "Every post, wall and standoff figure is from hardware/juicer/enclosure.json (Gainta drawing HQ011, +-0.3) "
+        f"(sha256 {g['sha'][:16]}); the post holes take that tolerance.",
         f"PLATE: aluminium 5052-H32 or 6061-T6, {_f(E['plate'])} mm. BARE or chromate conversion coat "
         "(MIL-DTL-5541 Type II Class 3, conductive): NOT anodised, NOT painted -- it bonds the pump and the "
         "standoffs to the box through the posts.",

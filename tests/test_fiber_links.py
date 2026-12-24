@@ -34,6 +34,7 @@ And new for fiber: the Schmitt is a 74HC14, not an HCT14 (control), 33 ohm excee
 sheet's +5V is the window the receiver needs, and the witness light is the inverse of
 WITNESS_OUT, so off and faulted are both dark.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -303,8 +304,8 @@ def test_the_links_meet_every_worst_case_check():
 
 # ------------------------------------------- the lit-width filter (fix round 1, I-2; R-L94)
 # A timed model, not SPICE: one RC into a Schmitt, solved exactly at every corner
-# (fiber_links.lit_pulse_reaches_schmitt / command_detected). U16's monostable counts any input
-# pulse longer than ~10 us, so whatever reaches U205 is a queued dose.
+# (fiber_links.lit_pulse_reaches_schmitt / command_detected). U20's monostable counts any input
+# pulse, so whatever reaches U205 is a queued dose.
 
 def filter_faults(graph):
     """The filter as the sheet draws it: REWARD_IN_RAW -> one resistor -> REWARD_IN_FILT, one
@@ -355,7 +356,7 @@ def test_a_50_us_glitch_does_not_queue_a_dose():
 
 def test_without_the_filter_a_50_us_glitch_queues_a_dose():
     """NEGATIVE CONTROL: the Part A board (no R218/C214) -- the receiver answers in ~0.1 us and
-    U16 counts anything over ~10 us, so the same glitch is a dose."""
+    the monostable counts it, so the same glitch is a dose."""
     assert F.lit_pulse_reaches_schmitt(F.GLITCH_TEST, r=0)
 
 
@@ -428,13 +429,14 @@ def test_the_gap_figures_are_the_decoders():
 
 
 def test_the_longest_lit_gap_with_doses_queued():
-    """Rotor in step: 34.5 + 1 + 1 steps, 54.1 ms. Still rotor: 34.5 + 1 + 96 steps, 194.8 ms."""
-    assert F.longest_lit_gap_in_step() == pytest.approx(54.08e-3, abs=0.02e-3)
-    assert F.longest_lit_gap_stalled() == pytest.approx(194.8e-3, abs=0.1e-3)
+    """Rotor in step: 34.5 + 1 + 1 steps, 54.2 ms. Still rotor: 34.5 + 1 + 96 steps, 194.9 ms.
+    Both with the 82 us a start waits for a request it meets (Step 9t fix round 2)."""
+    assert F.longest_lit_gap_in_step() == pytest.approx(54.16e-3, abs=0.01e-3)
+    assert F.longest_lit_gap_stalled() == pytest.approx(194.91e-3, abs=0.01e-3)
 
 
 def test_ready_clears_the_in_step_gap_with_margin():
-    """Ready = lit > 60 ms: 4.9 ms over the in-step bound after a reader's 1 ms timestamps; and
+    """Ready = lit > 60 ms: 4.8 ms over the in-step bound after a reader's 1 ms timestamps; and
     far over the 20.4 ms configuration pulses."""
     assert F.ready_margin() > 4e-3
     assert F.READY_LIT > F.CFG_PULSE_MAX + F.READER_RESOLUTION
@@ -453,9 +455,10 @@ def test_ready_can_show_during_a_stalled_start():
 
 
 def test_the_resync_rule_clears_the_stalled_start():
-    """Queue empty = lit > 350 ms: 29.3 ms over the longest lit run with a dose owed (the re-arm
-    with doses held, 319.7 ms) after a reader's 1 ms."""
-    assert F.resync_margin() == pytest.approx(29.3e-3, abs=0.1e-3)
+    """Queue empty = lit > 350 ms: 154.1 ms over the longest lit run with a dose owed (a stalled
+    start, 194.9 ms) after a reader's 1 ms. It was 29.3 ms while a re-arm could hold doses (319.7
+    ms, until Step 9t); 350 ms stays, since the peers agreed it."""
+    assert F.resync_margin() == pytest.approx(154.09e-3, abs=0.01e-3)
     assert F.RESYNC_LIT - F.longest_lit_gap_stalled() - F.READER_RESOLUTION > 4e-3
 
 
@@ -477,10 +480,10 @@ def test_a_request_into_an_idle_box_goes_dark_inside_the_bound():
 
 def test_200_ms_still_holds_counted_from_the_later_event():
     """The longest lit interval with a dose owed, counted from the later of the last dark and the
-    last request, is the re-arm with doses held (319.7 ms) since fix round 5; the queued-dose stall
-    (194.8 ms) was the largest at fix round 3."""
-    assert F.longest_lit_with_a_dose_owed() == pytest.approx(F.longest_lit_after_rearm_held())
-    assert F.longest_lit_gap_stalled() < F.longest_lit_with_a_dose_owed()
+    last request, is the queued-dose stall (194.9 ms): at fix round 3, and again since Step 9t. In
+    between it was the re-arm with doses held (319.7 ms), which 200 ms did not clear."""
+    assert F.longest_lit_with_a_dose_owed() == pytest.approx(F.longest_lit_gap_stalled())
+    assert F.longest_lit_with_a_dose_owed() < 200e-3 < F.longest_lit_after_rearm_held()
     assert F.RESYNC_LIT - F.longest_lit_with_a_dose_owed() - F.READER_RESOLUTION > 29e-3
 
 
@@ -492,7 +495,7 @@ def test_the_rule_never_fires_while_a_request_is_owed(stalled):
     assert not fired, fired[:5]
 
 
-@pytest.mark.parametrize("stalled, bound", [(False, 54.1e-3), (True, 194.8e-3)])
+@pytest.mark.parametrize("stalled, bound", [(False, 54.2e-3), (True, 194.9e-3)])
 def test_a_request_inside_the_inhibit_waits_for_it(stalled, bound):
     """Re-review 3, r3-1: a request 10 ms after the last dark cannot start its dose until the
     re-trigger inhibit ends (<= 51.1 ms), so the line goes dark at the queued-dose bound from the
@@ -521,7 +524,31 @@ def test_a_last_dark_timer_writes_off_a_healthy_request_at_348_ms():
     assert not F.resync_fires_while_owed(348e-3, stalled=False, timer="later")
 
 
+# ------------------------------------------ "ready" never shows before ARM (Step 9t)
+
+def test_ready_shows_only_after_arm():
+    """A request before ARM is discarded since Step 9t, so the 60 ms rule must not pass inside the
+    frame's lit terminator. The control is the 100 ms terminator it had: ready 40 ms early."""
+    assert F.arm_after_lit() == pytest.approx(52.5e-3, abs=0.05e-3)
+    assert F.ready_after_arm_margin() == pytest.approx(6.5e-3, abs=0.05e-3)
+    assert F.READY_LIT < F.CFG_TERMINATOR_BEFORE_9T
+
+
+def test_the_margin_is_the_firmwares_own_terminator():
+    """The figures above are only true of the terminator the firmware plays, so read it from the C and
+    the Python policy. The slowest clock is the one clock.c states."""
+    root = Path(__file__).resolve().parents[1]
+    core = (root / "firmware/core/wlj_core.h").read_text()
+    c_ms = int(re.search(r"#define\s+WLJ_CONFIG_TERMINATOR_MS\s+(\d+)u", core).group(1))
+    assert c_ms == supervisor.CONFIG_TERMINATOR_MS == pytest.approx(F.CFG_TERMINATOR * 1e3)
+    clock = (root / "firmware/platform/g030/clock.c").read_text()
+    slow = float(re.search(r"and -([\d.]+) / \+[\d.]+ % over -40-85 C", clock).group(1))
+    assert F.HSI16_SLOWEST == pytest.approx(1 - slow / 100)
+
+
 # ---------------------- the re-arm with doses held (fix round 5; the peer-fix review, I-9)
+# HISTORY since Step 9t: a stop empties the queue, so no box holds doses at a re-arm. These keep the
+# bound RESYNC_LIT was sized on, and the reader's behaviour against it.
 
 def test_the_rearm_with_doses_held_is_lit_243_7_to_319_7_ms():
     """The lit run starts at the frame's terminator, not at ARM: 100 ms (176 ms stretched by a
@@ -556,6 +583,7 @@ def test_200_ms_writes_off_a_held_stalled_rearm():
 # Rule 4 as rewritten: at a resync, a count above zero is a legitimate loss only if it is no higher
 # than the lowest the count has been since the end of the last dark interval that was not a dose
 # and is at least min_dose long. Otherwise the reader stops until the session is reset.
+from wl_juicer import supervisor  # noqa: E402
 from wl_juicer.supervisor import config_frame  # noqa: E402
 from wl_juicer.witness import (ConfigAnnouncement, Dose, JuicerConfig, Transition,  # noqa: E402
                                decode)
@@ -810,7 +838,7 @@ def test_wl_xcons_pace_holds_at_every_preset(n):
 
 
 def test_the_stalled_start_does_not_lengthen_the_cycle():
-    """The stalled start's lit gap (194.8 ms) is the witness's delay inside DOSE_ACTIVE, not an
+    """The stalled start's lit gap (194.9 ms) is the witness's delay inside DOSE_ACTIVE, not an
     addition to it: the cycle counts commanded steps."""
     assert F.longest_lit_gap_stalled() < F.dose_cycle_max(1)
 
@@ -853,7 +881,7 @@ ARMED_INTO_A_QUEUE = [(0, 1.0 + ONSET * 1e3), (1, DOSE * 1e3), (0, 1000.0)]
 
 def test_the_arm_has_no_edge_on_the_witness():
     """The terminator is lit, and the arm continues it: no transition at the arm (terminator start
-    + 100 ms) when it arms idle, and all three are identical until the terminator ends."""
+    + 50 ms) when it arms idle, and all three are identical until the terminator ends."""
     recs = [_record(a) for a in (ARMED_IDLE, NOT_ARMED, ARMED_INTO_A_QUEUE)]
     term = recs[0][1]
     assert all(r[1] == term for r in recs)
@@ -941,19 +969,22 @@ def test_a_status_fiber_in_the_witness_receiver_is_never_ready_and_never_a_dose(
 
 
 def test_a_commanded_dose_with_no_dark_shows_350_ms_after_the_command():
-    """Layer B's third report. With a dose owed the line is lit at most 319.7 ms, so a command still
-    lit 350 ms later, with no dark between, was not taken or not witnessed. CONTROL: 200 ms would
-    fire on a healthy re-arm with doses held."""
+    """Layer B's third report. With a dose owed the line is lit at most 194.9 ms (319.7 ms until
+    Step 9t, a re-arm with doses held), so a command still lit 350 ms later, with no dark between, was
+    not taken or not witnessed. CONTROL: 190 ms would fire on a healthy stalled start."""
+    assert F.longest_lit_with_a_dose_owed() == pytest.approx(0.1949, abs=0.1e-3)
     assert F.longest_lit_with_a_dose_owed() < 0.350 - F.READER_RESOLUTION
-    assert F.longest_lit_with_a_dose_owed() > 0.200
+    assert F.longest_lit_with_a_dose_owed() > 0.190
     assert "still lit 350 ms later" in _flat(DRAFT)
 
 
 def test_the_buttons_lit_time_exceeds_the_longest_disarmed_light():
     """The sync box's button gate (decided 2026-12-23, not built): a shortest corner of at least
-    200 ms, over the 176 ms a disarmed box can be lit. CONTROL: the plain 100 ms terminator is not
-    the bound."""
-    assert F.disarmed_lit_max() == pytest.approx(0.176)
+    200 ms, over the 126 ms a disarmed box can be lit. The agreed draft still asks for more than 176 ms,
+    the bound until Step 9t shortened the terminator to 50 ms: stricter, so it still holds. CONTROL: the
+    plain terminator is not the bound."""
+    assert F.disarmed_lit_max() == pytest.approx(0.126)
+    assert F.CFG_TERMINATOR == pytest.approx(0.050) and F.disarmed_lit_max() < 0.176
     assert F.CFG_TERMINATOR < F.disarmed_lit_max() < 0.200
     text = _flat(DRAFT)
     assert "**shortest corner is at least 200 ms**" in text and "It must exceed 176 ms" in text
@@ -1096,7 +1127,7 @@ def test_the_peers_figures_in_the_draft_and_the_note():
 
 def test_the_button_and_the_lockout_are_decided_and_not_built():
     """N a press, the two timers' adopted limits, and what the gate does not stop. The dark limit lies
-    between the longest legal T_fault, 1400 ms, and the shortest whole frame, 3460 ms (spec Sec.2.2.1)."""
+    between the longest legal T_fault, 1400 ms, and the shortest whole frame, 3410 ms (spec Sec.2.2.1; 3460 until Step 9t)."""
     button = _between(DRAFT, "- **The button, decided 2026-12-23, not built**", "- **A power dip, today's")
     _has(button, "**1 to 8, shipped at 4**", "about 200 µL", "about 800 µL", "about 1.6 mL",
          "**shortest corner is over 1400 ms and its longest under 3 s**",
@@ -1105,7 +1136,7 @@ def test_the_button_and_the_lockout_are_decided_and_not_built():
          "**a press during a pause while the box is armed and lit.**", "319.7 ms",
          "ignored, not queued", "**These are agreed requirements, not designed values.**")
     assert 8 * 4 * 50 == 1600 and 4 * 50 == 200 and 4 * 4 * 50 == 800 and 8 <= F.MAX_OUTSTANDING
-    assert "the shortest is 3460 ms" in _flat(SPEC) and 1.4 < 3.0 < 3.46
+    assert "the shortest is 3410 ms" in _flat(SPEC) and 1.4 < 3.0 < 3.41
     assert F.dose_cycle_max(4) < 1.4
     _has(_flat(DRAFT), "- **The dip, decided 2026-12-23, not built**",
          "recorded as decided 2026-12-23, not built. Your final button design")

@@ -88,9 +88,10 @@ import re
 from pathlib import Path
 
 from kicad_sch import (
-    Sch, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos, write_project_stub,
+    Sch, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos,
 )
-from juicer_refs import RETIRED_REFS, find_max_refs  # noqa: E402
+from juicer_routing import write_project
+from juicer_refs import LATE_REF_BASE, RETIRED_REFS, find_max_refs  # noqa: E402
 from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "juicer" / "sheets"
@@ -113,8 +114,10 @@ assert len(CONTRACT_NETS) == 0
 
 # STEP 9e: HOLD (the sequencer's HOLD timer, ~Q of its guard 74HC123 unit 1) joins:
 # HIGH = drop VREF to 50 % between doses (_place_hold_switch()).
-CONSUMES = {"STEP", "DIR", "VBAT", "+5V", "GND", "HOLD"}
-assert len(CONSUMES) == 6
+# STEP 9t fix round 5 (approved by the owner 2026-12-24): MOTOR_CUT_MCU, from the supervisor's PB5,
+# joins: HIGH shorts VREF to GND (_place_motor_cut()).
+CONSUMES = {"STEP", "DIR", "VBAT", "+5V", "GND", "HOLD", "MOTOR_CUT_MCU"}
+assert len(CONSUMES) == 7
 
 # ---------------------------------------------------------------------------
 # Footprints. Every one checked directly against this machine's installed KiCad footprint
@@ -737,6 +740,49 @@ def _place_hold_switch(sch, refs):
     refs["heatsinks"] = hs
 
 
+MOTOR_CUT_Q, MOTOR_CUT_R = f"Q{LATE_REF_BASE + 3}", f"R{LATE_REF_BASE + 23}"
+
+
+def _place_motor_cut(sch, refs):
+    """STEP 9t fix round 5: the supervisor's motor cut-off (approved by the owner 2026-12-24).
+
+    Q203 (Alpha & Omega AO3400A, Rev 3.1; SOT-23 G=1, S=2, D=3) from VREF to GND, its gate on
+    MOTOR_CUT_MCU (U56's PB5, pad 44, 3.3 V, direct), R223 100k from the gate to GND.
+
+    WHY. PRIME and PURGE step the motor without ARM, so ARM_SW cannot stop them, and a node stuck in
+    their gates runs the pump with only the power switch to stop it (design-review BL-46, R4-5). VREF
+    sets both phases' current; at 0 V both pass devices close, the motor has no torque and STEP moves
+    nothing. It adds no way to make a step: the supervisor still reaches neither STEP nor DIR.
+
+    OFF UNLESS DRIVEN. PB5 is analog, no pull, at reset and in the boot loader (absent from AN2606
+    Rev 71 Table 106, ruling F-R18), and undriven in an MCU without power: R223 then holds the gate,
+    and PRIME, PURGE and doses work as without Q203. So it cannot help if the MCU itself has failed.
+
+    IN HEALTH (hardware/spice/motor_cut.py, tests/test_spice_motor_cut.py): the hot drain leakage, the
+    capacitance and what an undriven 110 mm gate track picks up each move VREF by less than its own
+    resistors' tolerance does. Dose size is counted in steps; VREF sets torque only.
+
+    PLACEMENT: both inside the motor corner, on the GND that VREF refers to; Q203's drain by R85.1;
+    R223 AT Q203's gate, so an open gate track leaves the cut-off off. Placed last, by name from the
+    late block, so no reference moves.
+    """
+    x, y = X_VREF + 3 * SAT_DX, Y_VREF + 2 * SAT_DY
+    pins = sch.place("Transistor_FET", "Q_NMOS_GSD", MOTOR_CUT_Q, "AO3400A", x, y,
+                     footprint=FOOTPRINT_SOT23)
+    for num, net in (("1", "MOTOR_CUT_MCU"), ("2", "GND"), ("3", "VREF")):       # G, S, D
+        sch.label(net, *pin_pos(x, y, pins[num]))
+    xr = x + SAT_DX
+    pins = sch.place("Device", "R", MOTOR_CUT_R, "100k", xr, y, footprint=FOOTPRINT_R)
+    for num, net in (("1", "MOTOR_CUT_MCU"), ("2", "GND")):
+        sch.label(net, *pin_pos(xr, y, pins[num]))
+    note_block(sch, [
+        "MOTOR CUT-OFF (Step 9t fix round 5). MOTOR_CUT_MCU HIGH shorts VREF to GND: no phase current.",
+        f"PLACEMENT RULE: {MOTOR_CUT_R} sits AT {MOTOR_CUT_Q}'s gate, so an open gate track leaves the cut-off off;",
+        f"both inside the motor corner; {MOTOR_CUT_Q}'s drain close to R85, no long VREF branch.",
+    ], xr + SAT_DX, y)
+    refs["motor_cut"] = {"q": MOTOR_CUT_Q, "r": MOTOR_CUT_R}
+
+
 def _place_annotations(sch):
     """Stage 5: on-sheet documentation -- the brief's own explicit demand ("Annotate the
     derivation on the sheet", repeated for the slew rate, the R_fb finding, the dissipation
@@ -754,7 +800,7 @@ def _place_annotations(sch):
         "",
         "CONTRACT_NETS produced: NONE -- this sheet is a pure consumer of Tasks 5/7's own",
         "nets (confirmed by self_check() against the rendered output below, not merely",
-        "asserted in this text). Consumed: STEP, DIR (Task 7); VBAT, +5V, GND (Task 5).",
+        "asserted in this text). Consumed: STEP, DIR, HOLD (Task 7); VBAT, +5V, GND (Task 5); MOTOR_CUT_MCU.",
         "",
         "House idiom, identical to every sibling sheet: a global label at every pin's own",
         "exact coordinate; two pins share a net iff their labels match; no wires drawn.",
@@ -952,6 +998,7 @@ def build() -> tuple[Sch, dict]:
 
     _place_vref_and_connector(sch, refs)
     _place_hold_switch(sch, refs)        # Step 9e -- last, so no earlier ref moves
+    _place_motor_cut(sch, refs)          # Step 9t fix round 5 -- late references, by name
     _place_annotations(sch)
 
     lock_unit_footprints(sch)       # Task 11: every unit carries its footprint
@@ -989,7 +1036,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     sch_path = OUT / "drive.kicad_sch"
     sch_path.write_text(rendered)
-    write_project_stub(OUT.parent / "juicer.kicad_pro")  # no-op if already written
+    write_project(OUT.parent / "juicer.kicad_pro")
     print(f"wrote {sch_path} ({sch_path.stat().st_size} bytes)")
     print(f"reference counters: {sch.ref_counters}")
     print(f"CONTRACT_NETS produced ({len(CONTRACT_NETS)}): {sorted(CONTRACT_NETS)}")

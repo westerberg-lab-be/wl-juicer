@@ -35,7 +35,7 @@ and nothing was uploaded.
 | PCBWay SMT | 74 | 304 | PCBWay turnkey, by MPN |
 | PCBWay THT | 20 | 37 | PCBWay turnkey, by MPN |
 | Hand-fit at build, on the board (Q12, Q19, HS1, HS2) | 2 | 4 | the lab, with the insulator stack (BL-26) |
-| Off-board (BT1, BT2, FL1–FL4; the panel switches SW1, SW8, SW9) | 4 | 9 | bought separately, fitted at build |
+| Off-board (BT1, BT2, FL1–FL4; the panel switches SW1, SW8, SW9; since Step 9v also SW10, §14) | 4 | 9 | bought separately, fitted at build |
 | Hand-fit at build, no symbol | 6 | 11 | fuse inserts, the bypass shunt, Sil-Pads, shoulder washers, screws, nuts |
 | Harness | 11 | 28 | cable-side connectors and cables |
 | Mechanical | 6 | 9 | motor, ferrites, gasket, plates, vent filter, barb unions |
@@ -609,9 +609,9 @@ Readings: `part-selection.md` §19.
 |---|---|---|---|---|
 | U206, U207 | Broadcom **HFBR-1414TZ** | DigiKey 516-2039-ND | Active, 3223, 18 wk, **€29.32** at 1, €23.00 at 15 | Farnell 1247627, €25.39 at 1, €22.59 at 5 |
 | U204 | Broadcom **HFBR-2412TZ** | DigiKey 516-2055-ND | Active, 2120, 18 wk, **€28.67** at 1 | Farnell 1247650, €24.52 at 1, €21.14 at 5 |
-| ~~ST nuts and washers~~ | ~~Broadcom HFBR-4411Z (100 of each)~~ (only if M4 > 2.81 mm) | DigiKey 516-2202-ND | Active, 105, 18 wk, €126.62 | Farnell 2401094, 6 in stock, €104.66 |
+| ~~ST nuts and washers~~ | ~~Broadcom HFBR-4411Z (100 of each)~~ (only for a wall > 2.81 mm; the drawing's thickest is 2.80) | DigiKey 516-2202-ND | Active, 105, 18 wk, €126.62 | Farnell 2401094, 6 in stock, €104.66 |
 | ST nuts × 3 (ruling R-L96) | C&K **472706201**, 3/8-32 UNEF-2B, 2.29 mm | DigiKey CKN1828-ND | 2195 in stock, **€0.75** (2026-12-16) | Farnell 3263157, €0.718, none in stock |
-| Q201, Q202 | AOS **AO3400A** | DigiKey 785-1000-1-ND | Active, 38 042, 16 wk, €0.48 | not asked |
+| Q201, Q202; Q203 since Step 9t (§14) | AOS **AO3400A** | DigiKey 785-1000-1-ND | Active, 38 042, 16 wk, €0.48 | not asked |
 | R213, R215 | YAGEO **RC2512FK-0743RL** | DigiKey 13-RC2512FK-0743RLCT-ND | Active, 4000, 24 wk, €0.32 | not asked |
 | R19 | Panasonic **ERJ-3EKF2201V** | DigiKey P2.20KHCT-ND | Active, 433 956, €0.09 | many |
 | R3 | Panasonic **ERA-3AEB1242V** | DigiKey P12.4KDBCT-ND | Active, 34 610, **55 wk**, €0.09 | not asked |
@@ -637,10 +637,10 @@ Readings: `part-selection.md` §19.
 - **The HFBR-4411Z is a pack of 100.** One build uses three nuts and washers. **Fix round 1
   (review M-4, ruling R-L94):** no single 3/8-32 UNEF-2B nut ≤ 1.65 mm thick was found in a
   published drawing; the reviewer's C&K 472706201 is 2.29 mm (part-selection §19.1). The kit stays,
-  bought from **Farnell 2401094 at €104.66** (the BOM's source now) **until M4 measures the wall**
-  (ruling R-L95). **Superseded by ruling R-L96 (2026-12-16):** Broadcom AV02-3593EN allows wall +
+  bought from **Farnell 2401094 at €104.66** (the BOM's source then; ruling R-L95). **Superseded by ruling R-L96 (2026-12-16):** Broadcom AV02-3593EN allows wall +
   nut + washer ≤ 5.1 mm, so three C&K 472706201 (no washer, ≤ 0.8 N·m, torque stripe) fit any
-  wall ≤ 2.81 mm. The kit is bought only if M4 measures above that; no spot-face.
+  wall ≤ 2.81 mm. The kit is bought only for a wall above that; the box drawing's
+  thickest is 2.80 (Step 9q), so none is planned.
 - **The HFBR parts' assembly notes** (AV02-0176EN p.6, review M-8): keep the protective plug on while
   soldering; no acetone, MEK or halogenated cleaners. *(Until Step 9o Part B's fix round 1, m-1, they were in
   the lab's BOM only, not on the PCBWay lines this said; they are now in the PCBWay upload's Description of
@@ -683,7 +683,8 @@ what one build buys (a pack where sold by the pack). Readings: `part-selection.m
   (its four Ø4.5 × 8 holes are in the internal M5 corner posts, Gainta HQ011), so four Ø4.5 holes are drilled through
   the floor where the booth's shelf wants them, clear of the plate's posts and the pump.
 - **No shims are bought.** A port that stands off the wall takes a ≤ 0.30 mm shim only at a wall ≤ 2.50 mm
-  (floorplan.md §2.2); whether shims are needed waits on the owner's seating choice (BL-43) and M4, M7 and M11.
+  (floorplan.md §2.5 step 3); on a thicker one the inner wall is faced instead. SF1 (BL-43) holds the faces
+  within 0.15 by its own stack, so none is planned (Step 9q: no box measurement is waited for).
 - ~~**M12's scrap test hole** (fix round 1, I-1; design-review BL-44) uses an offcut of 2.5 mm aluminium and
   its own loose HFBR-1414TZ~~ *(Step 9p, ruling R-L102: M12 and its port are dropped; the owner keeps
   Broadcom's 8.0, and a port whose lugs stop has its flats filed to 8.8 at the box, floorplan.md §2.4.)*
@@ -716,3 +717,24 @@ Read-only on 2026-12-19: DigiKey BE (API, EUR). € excluding VAT, at quantity 1
   bar the seating check holds; the open question of §12 closes with BL-43.
 - **Priced today: €641.50 plus the extra SN74HC74DR**: Step 9o Part B's €669.79 − M12's port €29.32 (ruling
   R-L102: **€640.47**) + U208 €0.85 + C215 €0.18 (**+€1.03**). The fixture is not in the figure.
+
+---
+
+## 14. Step 9t fix rounds 2, 3 and 5: a request and a dose start kept apart, the request tap, and the motor cut-off (2026-12-24)
+
+| Part | Qty | MPN | Price |
+|---|---|---|---|
+| `U209`, one 2-input AND gate, SOT-23-5 | 1 | TI **SN74LVC1G08DBVR**, DigiKey 296-11601-1-ND, 169,778 in stock on 2026-12-23 | €0.13 |
+| `C217`, its 100 nF | 1 | Murata GCM188R71H104KA57D, the board's line | about €0.07 |
+| `C216`, `C218`, 1 nF C0G | 2 | Murata GCM1885C1H102JA16D, the board's line | about €0.34 |
+| `R219` 47 kΩ; `R220` 10 kΩ; `R42` from 22 to 100 kΩ | 2 more | Panasonic ERJ-3EKF4702V, 1002V, 1003V, the board's lines | €0.09 + €0.026 + €0.036, less one 22 kΩ at €0.09: €0.062 |
+| `R221` 1 kΩ; `R222` 100 kΩ (fix round 3, the request tap) | 2 | Panasonic ERJ-3EKF1001V, 1003V, the board's lines | €0.035 + €0.036 |
+| `Q203` (fix round 5, the motor cut-off) | 1 | AOS **AO3400A**, DigiKey 785-1000-1-ND, `Q201`'s line (§11) | €0.48 |
+| `SW10` (Step 9v, the `PURGE` button that stays in; off-board) | 1 | APEM **IPR1SAD2**, DigiKey 679-1099-ND, 2,053 in stock on 2026-12-24, 14-week lead | €15.81 |
+| `R223` 100 kΩ (the same) | 1 | Panasonic ERJ-3EKF1003V, the board's line | €0.036 |
+
+- **+€1.19, to €642.69 priced** (+€0.68 for fix rounds 2 and 3, +€0.52 for the cut-off), plus the extra SN74HC74DR: computed from §2's unit prices by `tests/test_bom.py`. Only `U209`'s price was read today; the others are the
+  prices of §4 at that day's quantities. The owner approved the cut-off on 2026-12-24, on a question that gave this total.
+- **Step 9v: +€15.81, to €658.50 priced,** computed the same way. Not PCBWay's: the lab buys and fits it, so the assembly upload does not change. One more off-board line: 5, with 10 parts.
+- **Counts:** 49 packages of logic (was 48), 375 parts on the board (was 365), 97 assembled lines with 371 parts.
+- **NO SUBSTITUTION** is added to `SN74HCT14DR` (its hysteresis sets the shortest start pulse) and `SN74LVC1G08DBVR`.

@@ -3,7 +3,7 @@
  * (plan 2026-11-07 Task 14).
  *
  *   harness_io read <dip word> <GPIOA input bits> <GPIOB input bits>
- *   harness_io write <arm_sw_mcu> <cfg_pulse_mcu> <overflow_clr_mcu>
+ *   harness_io write <arm_sw_mcu> <cfg_pulse_mcu> <overflow_clr_mcu> <motor_cut_mcu>
  *   harness_io init
  *
  * The 74HC165 pair is wl_juicer's DipBoard (tests/test_supervisor.py): PRESET_LOAD_MCU (PA12)
@@ -100,7 +100,7 @@ static void flush(void)
 {
     GPIO_TypeDef *a = &port[0];
     if (a->BSRR) {
-        odr_a = (odr_a | (a->BSRR & 0xFFFFu)) & ~(a->BSRR >> 16);
+        odr_a = (odr_a & ~(a->BSRR >> 16)) | (a->BSRR & 0xFFFFu); /* BSx has priority */
         a->BSRR = 0u;
     }
     if (a->BRR) {
@@ -150,7 +150,9 @@ void wlj_adc_take(wlj_raw_t *r)
     r->pack_b_raw = 3333u;
     r->vrefint_raw = 1500u;
 }
-uint16_t wlj_step_count(void) { return 0xBEEFu; }
+static int reads; /* the order of the counters' reads: STEP, then the requests (Step 9u) */
+uint16_t wlj_step_count(void) { reads = reads == 0 ? 1 : -1; return 0xBEEFu; }
+uint16_t wlj_request_count(void) { reads = reads == 1 ? 2 : -1; return 0xCAFEu; }
 
 int main(int argc, char **argv)
 {
@@ -163,18 +165,19 @@ int main(int argc, char **argv)
         wlj_read_raw(&r);
         printf("abd_out %u\nfloat_sw %u\nbypass %u\npreset_samples %u\nvbat_raw %u\n"
                "vrefint_raw %u\ngate %u\nstep_count %u\ntube_button %u\nqueue_overflow %u\n"
-               "pack_a_raw %u\npack_b_raw %u\nHOLDS %lu VIOLATIONS %lu\n",
+               "pack_a_raw %u\npack_b_raw %u\nrequest_count %u\nsteps_then_requests %d\nHOLDS %lu VIOLATIONS %lu\n",
                r.abd_out, r.float_sw, r.bypass, r.preset_samples, r.vbat_raw, r.vrefint_raw,
                r.gate, r.step_count, r.tube_button, r.queue_overflow, r.pack_a_raw,
-               r.pack_b_raw, holds, violations);
+               r.pack_b_raw, r.request_count, reads == 2, holds, violations);
         return 0;
     }
-    if (argc == 5 && strcmp(argv[1], "write") == 0) {
+    if (argc == 6 && strcmp(argv[1], "write") == 0) {
         wlj_out_t o;
         memset(&o, 0, sizeof o);
         o.arm_sw_mcu = (uint8_t)atoi(argv[2]);
         o.cfg_pulse_mcu = (uint8_t)atoi(argv[3]);
         o.overflow_clr_mcu = (uint8_t)atoi(argv[4]);
+        o.motor_cut_mcu = (uint8_t)atoi(argv[5]);
         wlj_write_out(&o);
         flush();
         printf("STORES %lu\n", gpiob_stores);

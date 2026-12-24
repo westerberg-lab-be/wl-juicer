@@ -17,7 +17,8 @@ another with no hierarchical sheet pins -- so this root sheet needs none either.
 """
 from pathlib import Path
 
-from kicad_sch import Sch, write_project_stub
+from kicad_sch import Sch
+from juicer_routing import write_project
 
 OUT = Path(__file__).resolve().parent.parent / "juicer"
 
@@ -47,7 +48,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     sch_path = OUT / "juicer.kicad_sch"
     sch_path.write_text(sch.render(paper="A2"))
-    write_project_stub(OUT / "juicer.kicad_pro")
+    write_project(OUT / "juicer.kicad_pro")
     print(f"wrote {sch_path} ({sch_path.stat().st_size} bytes)")
     print(f"{len(SHEET_NAMES)} sheet symbols placed: {SHEET_NAMES}")
 

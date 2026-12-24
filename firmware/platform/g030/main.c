@@ -48,8 +48,10 @@
  *     before the status line and the persist, so the gate is never unread for longer than the
  *     read, the tick and the write plus the IWDG timeout (iwdg.c, rule 1). Do not move the
  *     kick after the persist (iwdg.c).
+ *   - wlj_keep puts out.kept in RAM a reset does not clear (kept.c, Step 9u), before the write: a
+ *     stop is kept from the moment it is made, so no reset lets the motor go.
  *   - The write waits for a fixed phase of the millisecond, WLJ_WRITE_PHASE_US after it begins,
- *     and then writes CFG_PULSE_MCU and ARM_SW_MCU in one BSRR store. Written straight after
+ *     and then writes CFG_PULSE_MCU, ARM_SW_MCU and MOTOR_CUT_MCU in one BSRR store. Written straight after
  *     the tick, CFG_PULSE's edges would lag the millisecond by the read and the tick, whose
  *     length varies (a tick that snapshots a line is longer than one that does not), and that
  *     spread is J_edge, which clock.c's budget 2 holds to about 0.1 ms
@@ -293,6 +295,7 @@ int main(void)
     wlj_safe_outputs();
     wlj_clock_init();
     wlj_time_init();
+    uint32_t kept = wlj_kept_at_reset(); /* what the last run stopped, unless this is a power-up */
     wlj_iwdg_start(); /* refuses to start, and never returns, unless its configuration took */
     /* The peripherals before their pins (wlj_pins_init): the transmitter idles HIGH before PA2
      * becomes its output, and STEP's counter is at CNT = 0 before PD2 can clock it (Task 4
@@ -300,6 +303,7 @@ int main(void)
      * 63.03 ms (adc.c; 65.85 ms at RL 69, before ruling R-L104). */
     wlj_uart_init();
     wlj_step_init();
+    wlj_request_init();
     uint16_t vrefint_cal = wlj_adc_init();
     wlj_pins_init();
 
@@ -315,7 +319,7 @@ int main(void)
 
     uint32_t last = wlj_now_ms();
     /* VREFINT_CAL is passed unfiltered: the core judges it (Task 5 review 1, H-1). */
-    wlj_init(&state, last, stored.revs, vrefint_cal);
+    wlj_init(&state, last, stored.revs, vrefint_cal, kept);
 
     for (;;) {
         uint32_t now;
@@ -332,6 +336,7 @@ int main(void)
         debug_stall();
 #endif
         wlj_tick_policy(&state, &raw, now, &build, &out, &line); /* tick: the policy half */
+        wlj_keep(out.kept);                    /* so that a reset does not release a stop */
 #if WLJ_DEBUG
         debug_tick_ms = now;
         (void)wlj_note_us_into(&wlj_pass_stats.max_ready_us, now);  /* ready for the phase */

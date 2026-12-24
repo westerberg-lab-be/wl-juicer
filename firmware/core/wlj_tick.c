@@ -44,26 +44,15 @@ static void copy_action(wlj_action_t *to, const wlj_action_t *from)
     copy_config(&to->config, &from->config);
 }
 
-static void copy_text(char *to, const char *from)
+/* The line's configuration as a number: equal exactly when wlj_config_text_whole's texts are, which
+ * name the word of an illegal preset, and the three fields of a legal one. */
+static uint32_t cfg_key(bool has_config, const wlj_config_t *config, uint16_t preset_steps)
 {
-    size_t k = 0u;
-    for (; k + 1u < WLJ_CFG_TEXT_CAP && from[k] != '\0'; k++) {
-        to[k] = from[k];
+    if (!has_config) {
+        return preset_steps;
     }
-    to[k] = '\0';
-}
-
-static bool same_text(const char *a, const char *b)
-{
-    for (size_t k = 0u; k < WLJ_CFG_TEXT_CAP; k++) {
-        if (a[k] != b[k]) {
-            return false;
-        }
-        if (a[k] == '\0') {
-            return true;
-        }
-    }
-    return true;
+    return 0x10000u | ((uint32_t)config->revs << 2) | (config->air_fitted ? 2u : 0u)
+           | (config->float_fitted ? 1u : 0u);
 }
 
 /* ---- the player: FramePlayer, frame_advance, abandon_frame, replay_after_a_long_gap ----- */
@@ -401,9 +390,9 @@ static void status_line(wlj_state_t *s, const wlj_arm_inputs_t *inputs, bool rev
                         uint32_t now_ms, const wlj_build_t *build, wlj_line_t *line)
 {
     bool armed = s->arm_sw && inputs->gate_open;
-    uint8_t now_why = wlj_report_why(inputs, s->player.playing, s->loop.pending_arm, armed);
-    uint8_t seen = (uint8_t)(s->report_seen | now_why);
-    uint8_t why = armed ? 0u : seen;
+    uint32_t now_why = wlj_report_why(inputs, s->player.playing, s->loop.pending_arm, armed);
+    uint16_t seen = (uint16_t)(s->report_seen | now_why);
+    uint16_t why = armed ? (uint16_t)0u : seen;
     if (line->phase != WLJ_LINE_IDLE) {
         s->report_seen = seen; /* the last line is still being formatted or sent */
         return;
@@ -411,15 +400,11 @@ static void status_line(wlj_state_t *s, const wlj_arm_inputs_t *inputs, bool rev
     wlj_report_t *r = &line->r; /* the idle line's snapshot is scratch until wlj_line_begin */
     wlj_config_t config;
     bool has_config = wlj_announced_config(inputs, true, &config);
-    size_t cfg_len = wlj_config_text_whole(has_config ? &config : NULL, inputs->dip_preset_steps,
-                                           r->cfg);
-    if (cfg_len == 0u) {
-        r->cfg[0] = '\0'; /* no line can carry it: refused below, a divergence */
-    }
+    uint32_t cfg = cfg_key(has_config, &config, inputs->dip_preset_steps);
     if (s->has_last_report) {
         uint32_t since = wlj_elapsed_ms(now_ms, s->last_report_ms);
         bool changed = armed != s->key_armed || now_why != s->key_why
-                       || !same_text(r->cfg, s->key_cfg)
+                       || cfg != s->key_cfg
                        || ((uint32_t)why & ~(uint32_t)s->key_why) != 0u;
         if (since < WLJ_REPORT_HEARTBEAT_MS
             && (!changed || since < WLJ_REPORT_MIN_SPACING_MS)) {
@@ -438,6 +423,9 @@ static void status_line(wlj_state_t *s, const wlj_arm_inputs_t *inputs, bool rev
     r->ovf_stuck = s->overflow.stuck;
     r->revs_unsaved = revs_unsaved;    /* RawInputs.log_unsaved: the platform's (Task 15) */
     r->gen = build->policy_generation;
+    /* 0: no line can carry it. Refused, a divergence. */
+    size_t cfg_len = wlj_config_text_whole(has_config ? &config : NULL, inputs->dip_preset_steps,
+                                           r->cfg);
     if (cfg_len == 0u || build->policy_generation > WLJ_POLICY_GENERATION_MAX
         || !wlj_fw_version_fits(build->fw_version) || !wlj_report_fields_ok(r)) {
         /* Refused: no line. seq does not advance and report_seen is kept, so nothing is lost
@@ -451,13 +439,14 @@ static void status_line(wlj_state_t *s, const wlj_arm_inputs_t *inputs, bool rev
     s->last_report_ms = now_ms;
     s->key_armed = armed;
     s->key_why = why;
-    copy_text(s->key_cfg, r->cfg);
+    s->key_cfg = cfg;
     s->report_seen = 0u;
 }
 
 /* ---- SupervisorState.at_power_up and supervisor_tick ------------------------------------ */
 
-void wlj_init(wlj_state_t *s, uint32_t now_ms, uint32_t stored_revs, uint16_t vrefint_cal)
+void wlj_init(wlj_state_t *s, uint32_t now_ms, uint32_t stored_revs, uint16_t vrefint_cal,
+              uint32_t kept)
 {
     s->loop.armed = false;
     s->loop.pending_arm = false;
@@ -488,18 +477,68 @@ void wlj_init(wlj_state_t *s, uint32_t now_ms, uint32_t stored_revs, uint16_t vr
     s->last_report_ms = 0u;
     s->key_armed = false;
     s->key_why = 0u;
-    s->key_cfg[0] = '\0';
+    s->key_cfg = 0u;
     s->report_seen = 0u;
     s->has_last_tick = false;
     s->last_tick_ms = 0u;
     s->framed_since_power_up = false;
     wlj_battery_at_power_up(&s->packs[0], now_ms);
     wlj_battery_at_power_up(&s->packs[1], now_ms);
+    wlj_limit_at_power_up(&s->limit, (kept & WLJ_KEPT_LIMIT) != 0u);
+    wlj_closure_at_power_up(&s->closure);
+    uint32_t steps = kept & WLJ_KEPT_STEPS_MASK;
+    wlj_press_at_power_up(&s->press, now_ms,
+                          steps > WLJ_PRESS_LIMIT_STEPS ? WLJ_PRESS_LIMIT_STEPS : steps,
+                          (kept & WLJ_KEPT_PRESS) != 0u);
+}
+
+/* stop_the_motor: what the box does about either limit, and the only place that does it. ARM_SW LOW
+ * ends a dose at once and empties the queue. The cut takes the motor's current away, and so stops the
+ * steps that do not pass through ARM: PRIME, PURGE, and a net of their logic stuck. True: cut it. */
+static bool stop_the_motor(wlj_state_t *s)
+{
+    s->arm_sw = false;
+    return true;
+}
+
+/* kept_word: what the platform keeps over an MCU reset. */
+static uint32_t kept_word(const wlj_state_t *s)
+{
+    return (s->limit.latched ? WLJ_KEPT_LIMIT : 0u) | (s->press.over ? WLJ_KEPT_PRESS : 0u)
+           | s->press.steps;
+}
+
+/* Step 9u: the dose limit, the gate's closure and the limit on PRIME and PURGE, on one tick's new steps. s->arm_sw is what the last
+ * tick drove. No frame plays while it is HIGH, so a latch drops it on this tick. Its own function:
+ * inlined, it makes wlj_tick_policy so long that GCC puts a literal pool inside it, which wcet.py
+ * refuses to bound. */
+__attribute__((noinline))
+static void limit_and_closure(wlj_state_t *s, const wlj_raw_t *raw, uint32_t new_steps,
+                              uint32_t now_ms)
+{
+    bool gate_open = wlj_gate_open_from_level(raw->gate);
+    wlj_limit_in_t in;
+    in.request_count = raw->request_count;
+    in.new_steps = new_steps;
+    in.has_last_step = s->revs.has_last_step;
+    in.last_step_ms = s->revs.last_step_ms;
+    in.arm_sw = s->arm_sw;
+    in.gate_open = gate_open;
+    in.dose_steps =
+        s->loop.has_announced ? (uint32_t)s->loop.announced.revs * WLJ_STEPS_PER_REVOLUTION : 0u;
+    in.gap_ms = s->has_last_tick ? now_ms - s->last_tick_ms : 0u;
+    if (in.gap_ms > WLJ_STEP_COUNT_MASK) {
+        in.gap_ms = WLJ_STEP_COUNT_MASK; /* so that twice it cannot wrap */
+    }
+    wlj_limit_step(&s->limit, &in, now_ms);
+    wlj_closure_step(&s->closure, gate_open, new_steps, now_ms);
+    wlj_press_step(&s->press, gate_open, new_steps, now_ms);
 }
 
 void wlj_tick_policy(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms,
                      const wlj_build_t *build, wlj_out_t *out, wlj_line_t *line)
 {
+    uint32_t new_steps = ((uint32_t)raw->step_count - s->revs.hw_last) & WLJ_STEP_COUNT_MASK;
     /* 0. The revolution counter, then the battery and the two packs on the same rested flag. */
     wlj_revolution_step(&s->revs, raw->step_count,
                         wlj_tube_reset_pressed_from_level(raw->tube_button), now_ms);
@@ -510,13 +549,19 @@ void wlj_tick_policy(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms,
                                                     s->vrefint_cal), rested, now_ms);
     wlj_battery_step(&s->packs[1], wlj_vbat_reading(raw->pack_b_raw, raw->vrefint_raw,
                                                     s->vrefint_cal), rested, now_ms);
+    limit_and_closure(s, raw, new_steps, now_ms);
     /* 1. The levels become ArmInputs. */
     wlj_arm_inputs_t inputs;
     wlj_arm_inputs_from_levels(raw->abd_out, raw->bypass, raw->float_sw,
                                wlj_preset_from_samples(raw->preset_samples), s->battery.ok,
-                               raw->gate, &inputs);
+                               raw->gate, wlj_gate_silent_at(&s->closure, now_ms), !s->limit.latched,
+                               !s->press.over, &inputs);
     /* 2-4. The frame, its end, and loop_step. */
     arm_policy(s, &inputs, now_ms, build->policy_generation);
+    bool cut = false;
+    if (s->limit.latched || s->press.over) {
+        cut = stop_the_motor(s); /* wlj_should_arm is already false: this says so in one place */
+    }
     /* 5. The overflow monitor. */
     bool clear = wlj_overflow_step(&s->overflow, wlj_queue_overflow_from_level(raw->queue_overflow),
                                    now_ms);
@@ -532,6 +577,8 @@ void wlj_tick_policy(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms,
     out->arm_sw_mcu = wlj_arm_sw_mcu_level(s->arm_sw);
     out->cfg_pulse_mcu = wlj_cfg_pulse_mcu_level(s->cfg_net);
     out->overflow_clr_mcu = wlj_overflow_clr_mcu_level(clear);
+    out->motor_cut_mcu = wlj_motor_cut_mcu_level(cut);
+    out->kept = kept_word(s);
     /* 7. The status line, from the state after 1-6: snapshotted if due; formatted later. */
     out->report_len = 0u;
     status_line(s, &inputs, raw->log_unsaved == 1u, now_ms, build, line);

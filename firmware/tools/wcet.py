@@ -77,11 +77,7 @@ LOOP_BOUNDS: dict[str, list[tuple[int, str]]] = {
     "wlj_battery_step": [(14, "floored_mean, inlined: 14 quotient bits")],
     # firmware/core/wlj_tick.c
     "execute_actions": [(3, "n <= WLJ_ACTIONS_MAX"), (2, "then_n <= WLJ_ACTIONS_MAX - 1")],
-    "copy_text": [(19, "WLJ_CFG_TEXT_CAP")],
-    "wlj_tick_policy": [(19, "same_text: WLJ_CFG_TEXT_CAP"),
-                        (19, "copy_text, inlined: WLJ_CFG_TEXT_CAP"),
-                        (2, "then_n <= WLJ_ACTIONS_MAX - 1")],
-    "wlj_tick": [(19, "same_text: WLJ_CFG_TEXT_CAP"), (2, "then_n <= WLJ_ACTIONS_MAX - 1")],
+    "wlj_tick_policy": [(2, "then_n <= WLJ_ACTIONS_MAX - 1")],
     # firmware/core/wlj_report.c
     "put_str": [(32, "the longest string put: fw, at most WLJ_FW_VERSION_MAX_LEN (32), as "
                      "wlj_fw_version_fits checks first; cfg 18, literals 13, why names 10")],
@@ -89,7 +85,7 @@ LOOP_BOUNDS: dict[str, list[tuple[int, str]]] = {
                                   "(at most 7), or the digits of a uint16 preset word (at most "
                                   "5); 7 for each loop, so their order cannot matter")] * 3,
     "put_u32": [(10, "one digit a turn, p from at most 9 down to 0")],
-    "emit_line": [(6, "WHY_NAMES: 6 bits")],
+    "emit_line": [(9, "WHY_NAMES: 9 bits")],
     "wlj_fw_version_fits": [(33, "WLJ_FW_VERSION_MAX_LEN + 1 characters looked at")],
     "same": [(18, "n < WLJ_CFG_TEXT_CAP")],
     "same<-wlj_report_valid": [(13, "cfg_valid compares 4 bytes, or the rest after `Nrev,`: "
@@ -98,17 +94,15 @@ LOOP_BOUNDS: dict[str, list[tuple[int, str]]] = {
                           (5, "cfg_valid's bad: digits, at most 5")],
     "wlj_report_valid": [(19, "cfg_valid's strlen: WLJ_CFG_TEXT_CAP"),
                          (5, "cfg_valid's bad: digits, at most 5")],
-    "format_byte": [(5, "lowest_why, inlined twice: k < 5")] * 2,
-    "wlj_report_step": [(5, "WLJ_REPORT_CHUNK bytes a pass (tests/test_firmware_build.py "
+    "wlj_report_step": [(4, "WLJ_REPORT_CHUNK bytes a pass, the test after each (tests/test_firmware_build.py "
                             "holds this to the header's value)")],
     # firmware/platform/g030/dip.c (plan Task 14): the two holds of the load, the 16 rounds, and
-    # each round's three holds. A hold is WLJ_DIP_HOLD_TURNS (6) turns of SUBS/BNE, 5 back edges;
+    # each round's two holds. A hold is WLJ_DIP_HOLD_TURNS (6) turns of SUBS/BNE, 5 back edges;
     # the rounds are WLJ_DIP_SAMPLES (16), 15 back edges. tests/test_firmware_platform.py holds
     # both to dip.c's values.
     "wlj_dip_shift_in": [(5, "hold_1us: WLJ_DIP_HOLD_TURNS - 1"),
                          (5, "hold_1us: WLJ_DIP_HOLD_TURNS - 1"),
                          (15, "WLJ_DIP_SAMPLES - 1"),
-                         (5, "hold_1us: WLJ_DIP_HOLD_TURNS - 1"),
                          (5, "hold_1us: WLJ_DIP_HOLD_TURNS - 1"),
                          (5, "hold_1us: WLJ_DIP_HOLD_TURNS - 1")],
 }

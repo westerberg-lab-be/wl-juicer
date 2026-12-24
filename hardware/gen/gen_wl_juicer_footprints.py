@@ -762,18 +762,20 @@ BNC_FOOTPRINT_FORBIDDEN = "Connector_Coaxial:BNC_PanelMountable_Vertical"
 # ---------------------------------------------------------------------------
 # 6. MountingHole_3.7x4.9mm_SlotY -- H1-H6 (Step 9n Part 2 fix round 1, review I-3)
 # ---------------------------------------------------------------------------
-# An unplated slot for an M3.5 screw, long in y: 3.7 x 4.9 mm, so the screw has +-0.6 mm of float
+# An unplated slot for an M3.5 screw, long in y: 3.7 x 4.9 mm, so the board's M3 screw floats +-0.9 mm
+# at PCBWay's shortest slot (4.9 - 0.1; +-0.6 was counted until Step 9q, the washer's keep-out; ruling R-L107)
 # along the BNCs' axes and the board can follow J4, J5 and J12 to their seats on the panel wall
 # (the BNC's seat is 8.42 +-0.4 from its pin, part to part). KiCad has no slotted mounting hole.
-# The courtyard is the M3.5 pan head (7.0 across, ISO 7045 / DIN 7985) swept +-0.6 in y, and
-# 0.25 round it; Cmts.User shows the head at both ends of its travel.
+# The courtyard is the M3.5 pan head (7.0 across, ISO 7045 / DIN 7985) swept +-0.9 in y, and
+# 0.25 beside it, 0.05 past its ends; Cmts.User shows the head at both ends of its travel.
 SLOT_W, SLOT_H = 3.7, 4.9
-SLOT_HEAD_R, SLOT_FLOAT = 3.5, 0.6
+SLOT_HEAD_R, SLOT_FLOAT = 3.5, 0.9
+SLOT_END_CLEAR = 0.05     # past the swept head: H1 and H3 stand 4.5 from the edges, and 4.45 stays on the board
 
 
 def build_mounting_slot() -> str:
     modname = "MountingHole_3.7x4.9mm_SlotY"
-    cx, cy = SLOT_HEAD_R + 0.25, SLOT_HEAD_R + SLOT_FLOAT + 0.25
+    cx, cy = SLOT_HEAD_R + 0.25, SLOT_HEAD_R + SLOT_FLOAT + SLOT_END_CLEAR
     els = [
         (f'\t(pad "" np_thru_hole oval\n\t\t(at 0 0)\n\t\t(size {_fmt(SLOT_W)} {_fmt(SLOT_H)})\n'
          f'\t\t(drill oval {_fmt(SLOT_W)} {_fmt(SLOT_H)})\n\t\t(layers "*.Cu" "*.Mask")\n\t)'),
@@ -784,8 +786,8 @@ def build_mounting_slot() -> str:
                    f"{_fmt(s * SLOT_FLOAT)})\n\t\t(stroke (width 0.1) (type solid))\n\t\t(fill no)\n"
                    f'\t\t(layer "Cmts.User")\n\t)')
     els += [fp_text_ref(0, -cy - 0.8), fp_text_val(0, cy + 0.8, modname)]
-    return assemble(modname, "Mounting slot 3.7 x 4.9 mm for M3.5, +-0.6 mm float in y, no annular ring "
-                    "(wl-juicer, Step 9n Part 2 fix round 1)", "mountinghole slot", els,
+    return assemble(modname, "Mounting slot 3.7 x 4.9 mm for M3, +-0.9 mm float in y, no annular ring "
+                    "(wl-juicer, Step 9n Part 2 fix round 1; Step 9q)", "mountinghole slot", els,
                     attr="exclude_from_pos_files exclude_from_bom")
 
 
@@ -795,18 +797,18 @@ def build_mounting_slot() -> str:
 # ---------------------------------------------------------------------------
 # The same 3.7 x 4.9 slot, PLATED, with one pad ("1", the CHASSIS net) whose bare copper -- no
 # solder mask on either side -- is an oval BOND_PAD_W x BOND_PAD_H: on F.Cu it covers the 7.0 mm
-# washer swept +-0.6 along the slot, with 0.05 round it; on B.Cu the same oval covers the
+# washer swept +-0.9 along the slot, with 0.05 round it; on B.Cu the same oval covers the
 # Keystone 24431 standoff's face (5 mm hex, 5.77 across its corners). So the conductor is the
 # plating and the two clamped faces: R13/C22 -> track -> pad -> washer and screw on top, standoff
 # face below -> standoff -> plate -> the plate's screws -> the box's posts. The courtyard is the pad
-# and 0.1: at H5 the board's R3 corner leaves no more (the plain slot's head courtyard is 3.75 x 4.35).
+# and 0.1 beside it, 0.02 past its ends: at H5 the board's R3 corner leaves no more (the plain slot's head courtyard is 3.75 x 4.45).
 BOND_PAD_W = 2 * SLOT_HEAD_R + 0.1                 # 7.1
-BOND_PAD_H = 2 * (SLOT_HEAD_R + SLOT_FLOAT) + 0.1  # 8.3
+BOND_PAD_H = 2 * (SLOT_HEAD_R + SLOT_FLOAT) + 0.1  # 8.9 (8.3 until Step 9q)
 
 
 def build_bond_slot() -> str:
     modname = "MountingHole_3.7x4.9mm_SlotY_PlatedBond"
-    cx, cy = BOND_PAD_W / 2 + 0.1, BOND_PAD_H / 2 + 0.1
+    cx, cy = BOND_PAD_W / 2 + 0.1, BOND_PAD_H / 2 + 0.02
     els = [
         (f'\t(pad "1" thru_hole oval\n\t\t(at 0 0)\n\t\t(size {_fmt(BOND_PAD_W)} {_fmt(BOND_PAD_H)})\n'
          f'\t\t(drill oval {_fmt(SLOT_W)} {_fmt(SLOT_H)})\n\t\t(layers "*.Cu" "*.Mask")\n'
@@ -818,7 +820,7 @@ def build_bond_slot() -> str:
                    f"{_fmt(s * SLOT_FLOAT)})\n\t\t(stroke (width 0.1) (type solid))\n\t\t(fill no)\n"
                    f'\t\t(layer "Cmts.User")\n\t)')
     els += [fp_text_ref(0, -cy - 0.8), fp_text_val(0, cy + 0.8, modname)]
-    return assemble(modname, "Plated mounting slot 3.7 x 4.9 mm for M3, +-0.6 mm float in y, bare oval "
+    return assemble(modname, "Plated mounting slot 3.7 x 4.9 mm for M3, +-0.9 mm float in y, bare oval "
                     f"pad {BOND_PAD_W} x {BOND_PAD_H} both sides: the CHASSIS bond through washer, "
                     "standoff and plate (wl-juicer, Step 9o Part B, BL-39)", "mountinghole slot plated bond",
                     els, attr="exclude_from_pos_files exclude_from_bom")

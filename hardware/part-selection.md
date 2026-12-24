@@ -723,7 +723,8 @@ Pads 33 and 34 are printed "PA11 [PA9]" and "PA12 [PA10]" in Table 12, p.34.
 | `ARM_GATE_TAP_MCU` | 26 | PB14 | plain GPIO input; Task 14's internal pull-down allowed (+3V3 levels) | FT_f | Table 12 p.32 | **placed** (Task 9: +3V3 SN74LVC3G34 tap, 1 kΩ series) |
 | `TUBE_RESET_N` | 27 | PB15 | plain GPIO input (1 kΩ from the switch node, which has 10 kΩ to +3V3) | FT | Table 12 p.32 | **placed** (Task 10: 10 kΩ, 100 nF, B3F-1002-G on `TUBE_RESET_SW`, 1 kΩ to the pin; §11) |
 | `TP_BENCH_MCU` | 38 | PD0 | plain GPIO output, debug toggle only; AFs EVENTOUT/SPI2_NSS/TIM16_CH1 unused | FT | Table 12 p.33; Table 16 p.37; AN2606 Rev 71 Table 106 (absent) | **placed** (Step 9j: 1 kΩ to `TP_BENCH`, a Keystone 5000 test point; §14) |
-| `QUIET_TAP_MCU` | — | — | — | — | — | deferred with the ABD05 (2026-12-05) |
+| `REQUEST_TAP_MCU` | 28 | PA8 | TIM1_CH1, AF2: external clock mode 1; not read by any code yet | FT | Table 13 p.35 | **placed** (Step 9t fix round 3, R-L113: `REWARD_IN` through the SN74LVC3G34's third section, 1 kΩ series) |
+| `QUIET_TAP_MCU` | — | — | — | — | — | deferred with the ABD05 (2026-12-05); its buffer section now carries `REQUEST_TAP`, so it needs a buffer of its own |
 | `CFG_PULSE_MCU` | 24 | PB12 | plain GPIO output | FT_a | Table 12 p.32; AN2606 Rev 71 Table 106 (absent) | **placed** (was PB11, pad 23; ruling F-R18) |
 
 **The checks behind these choices.**
@@ -1727,11 +1728,18 @@ contacts need more than that to stay clean, so every contact in these paths is g
 | Ref | Part | DigiKey | Figures read, and where |
 |---|---|---|---|
 | SW8 PRIME, SW9 PURGE | **APEM ISR3SAD200** | 679-1094-ND, Active, 8,167, US$11.19 | IS series sheet (SHA-256 `8db1258d…`): momentary, function 3 (NO); contacts silver, gold plated; case, bushing and actuator plastic; IP67 at the panel; panel cut-out **Ø13.60 mm with a flat, 12.90 mm across it**, panel 1.5–4 mm (p.2, "Mounting standard bezel"; the sheet calls the series "threaded bushing Ø 12 mm", which is not the hole); 1,000 Vrms; 1,000,000 cycles at low level; −40 to 85 °C |
+| SW10 PURGE, stays in (Step 9v, 2026-12-24) | **APEM IPR1SAD2** | 679-1099-ND, Active, 2,053, €15.81 at 1 (2026-12-24) | IP series latching sheet (SHA-256 `72156a19…`), function 1 (OFF–ON): contacts silver, gold plated; case thermoplastic, actuator polyamide, **bushing and bezel painted zinc**; IP67 at the panel; the same cut-out, Ø13.60 mm with a 12.90 mm flat, panel 1.5–5.5 mm, 19.1 mm behind it; 1,000 Vrms terminals to frame; 200,000 cycles at low level; −40 to 85 °C; travel 2.5 ± 0.3 mm, the actuator 2.0 mm proud when out |
 | SW1 power | **E-Switch 100SP1T1B1M1REH** | EG2351-ND, Active, 1,077, US$4.55 | 100 series sheet (SHA-256 `2e9a5cc9…`): SP1 is SPDT On-None-On; R, gold, 0.4 VA at 20 V maximum; solder lugs, epoxy seal, hardware included; 1,000 V RMS; −40 to 85 °C |
 | J13 | **Molex 0430450413**, Micro-Fit 3.0 2 × 2 | WM2649-ND, Active, 6,676, US$1.72 | gold, vertical |
 | J14 | **Molex 0436500316**, Micro-Fit 3.0 1 × 3 | WM1923-ND, Active, 5,590, US$1.47 | gold, vertical |
 | Plugs | Molex 0430250400 (J13), 0436450300 (J14), contacts 0430300008 × 7 (gold, 20–24 AWG) | WM1784-ND, WM1846-ND, WM2773-ND | US$0.42, US$0.42, US$0.29 each |
 
+- **SW10: why this one.** APEM's IS family (SW8, SW9) has no latching version: its sheet lists function 3, momentary, only. The IP family is the same size and hole and has one.
+  - **DigiKey's data-sheet link for IPR1SAD2 opens the momentary IP sheet,** which does not list function 1. The latching sheet is APEM's own: `pusbutton-switches-serie-IP latch.pdf` on apem.com. APEM's older catalogue says
+    of the same series "Actuator remains in the low position when ON".
+  - **All-plastic alternative:** APEM IZPP1F462 (IZ series, polyamide bushing, red, 16 mm): €61.36, 72 in stock. Not taken: four times the price, and a different hole.
+  - **A red one:** IPR1SAD6, the same switch, €28.89, 439 in stock. It is the choice if the owner wants the colour to tell the two `PURGE` buttons apart.
+  - E-Switch PVA6L: gold flash only, a metal housing, 100,000 cycles. Not taken.
 - **SW1's contact sequence is not stated** (design-review BL-38). Its throws go to GND and VCELL. The
   100 series closure table, shared by SP1 to SP5, reads 2–3, OPEN, 2–1, and SP1's middle position is
   "NONE". Break before make is therefore an inference. It does not matter: if the contacts bridge, the
@@ -1916,7 +1924,7 @@ calculation and [A] an assumption.
   - `fiber_links.py` assumes 1 µs end to end as the missing maximum [A].
 - **Mechanical.** Threaded ST: a 3/8-32 UNEF-2A thread through a wall of at most 2.8 mm, with the
   HFBR-4411Z hex nut (12.70 mm, 1.65 mm thick) and washer (14.27 mm outside, 0.46 mm thick); p.11 [V]. The
-  HQ011EMS's wall is 2.5 mm (`enclosure.json`, provisional), inside the 2.8 mm (p.4).
+  HQ011EMS's wall is 2.5 ± 0.3 mm (Gainta's drawing; `enclosure.json`), at most the 2.8 mm (p.4).
   - **An equivalent nut (review M-4; ruling R-L94).** The ruling asked for a single 3/8-32 UNEF-2B
     nut ≤ 1.65 mm thick in place of the kit. **None was found in a published drawing** [V, makers'
     drawings, 2026-12-14]:
@@ -1943,8 +1951,8 @@ calculation and [A] an assumption.
       (LOCTITE 425 is one), but **no adhesive is used near the optics**. The stripe is inspected at
       every tube change (spec §9, §12). *(Corrected: this line said "none was sourced as safe on the
       port's plastic", which was wrong.)*
-    - **M4's pass: wall ≤ 2.81 mm at the ports.** Only above that is the HFBR-4411Z kit bought
-      (Farnell 2401094, €104.66). The spot-face option is dropped.
+    - **M4's pass: wall ≤ 2.81 mm at the ports.** The drawing's thickest is 2.80 (Step 9q). Only above 2.81
+      would the HFBR-4411Z kit be bought (Farnell 2401094, €104.66). The spot-face option is dropped.
     - **Cut-out:** Broadcom's keyed hole, **Ø 9.80 mm with two flats 8.0 mm apart** (AV02-3593EN
       Fig. 2) on the thread's 7.6 mm flats, so the bayonet's twist goes into the wall, not the pins.
     - **No room for shims:** at a 2.8 mm wall the C&K nut leaves 0.01 mm of thread. Each housing
@@ -1966,6 +1974,8 @@ calculation and [A] an assumption.
   - **Alpha & Omega's AO3400A only, NO SUBSTITUTION** (fix round 1, review I-6). Other makers sell
     parts under the same name (DigiKey lists GOODWORK, UMW and EVVO), with their own limits. A
     shorted Q201 holds the witness lit, "armed, idle", and masks doses and faults.
+  - **Since Step 9t the same part is also `Q203`, the motor cut-off** (spec §4.2): VREF 0.22 V to GND, gate from 3.3 V. Its data sheet (Rev 3.1, July 2023) gives IDSS ≤ 5 µA at 55 °C and VDS 30 V,
+    Ciss 630 pF; `hardware/spice/motor_cut.py` works out what they do to `VREF`.
   - The current is **62.1–87.0 mA**: inside the 60–100 mA the launched-power rows span, and under the
     100 mA absolute maximum. The resistor dissipates at most 0.33 W.
   - The 1 % tolerance is load-bearing: at 5 % the floor falls to 59.7 mA.
@@ -1995,7 +2005,7 @@ calculation and [A] an assumption.
     85 µs typically. A 50 µs flash is rejected.
   - **Detects** a 1 ms command at every corner within **238 µs** (4.2× margin); **releases** within
     0.21 ms.
-  - Without the filter, the receiver's ~0.1 µs answer and U16's ~10 µs monostable make any flash
+  - Without the filter, the receiver's ~0.1 µs answer and the request's monostable make any flash
     over ~10 µs a dose (the negative control in `tests/test_fiber_links.py`).
   - **Why not 15 kΩ:** ERJ-3EKF1502V had none in stock, and no 15 nF C0G 0603 was found at DigiKey;
     10k/10n meets the 50 µs requirement with ~10 % margin at the worst corner.
@@ -2063,8 +2073,8 @@ Each figure is the typical-to-worst range, drawn from +5V.
 | Essentra EFA02-43-002 (× 2) | EFA02-43-002-ND, 284 in stock | — | — | €2.72 |
 
 - **The kit costs €126.62 (DigiKey) or €104.66 (Farnell), and a build uses three nuts.** Since
-  ruling R-L96 the BOM buys three C&K 472706201 (CKN1828-ND, €0.75) instead; the kit only if M4
-  measures the wall above 2.81 mm (§19.1).
+  ruling R-L96 the BOM buys three C&K 472706201 (CKN1828-ND, €0.75) instead; the kit only for
+  a wall above 2.81 mm, which the box drawing does not allow (§19.1).
 - **HFBR-4120Z is Broadcom's own ST port plug**, 500 a pack (AV02-0176EN, "Port Cap Hardware"). It
   would be the natural dust cap, but DigiKey lists it at an MOQ of 12 500 with none in stock
   (516-2595-ND, €0.29 each, 2026-12-14). It is not an option for five boards.

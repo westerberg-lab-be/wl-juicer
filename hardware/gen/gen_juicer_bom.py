@@ -14,7 +14,7 @@ share a line, and the line lists every value it covers (e.g. GCM188R71H104KA57D 
 Lines come in four placements:
 
     PCBWay SMT / PCBWay THT   on the board, bought and fitted by PCBWay turnkey (by MPN)
-    Off-board                 a schematic symbol marked off-board (BT1, BT2, FL1-FL4, SW1, SW8, SW9): bought
+    Off-board                 a schematic symbol marked off-board (BT1, BT2, FL1-FL4, SW1, SW8-SW10): bought
                               separately and fitted at build, never by PCBWay
     Hand-fit at build         the pass devices Q12/Q19 and their heatsinks HS1/HS2 (on the
                               board, but fitted by hand with their insulator stack; review
@@ -155,6 +155,7 @@ V = {
     ("SN74HC20N", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC20",
     ("SN74LVC3G34DCTR", "SSOP-8_2.95x2.8mm_P0.65mm"): "LVC3G34",
     ("SN74LVC2G08IDCTRQ1", "SSOP-8_2.95x2.8mm_P0.65mm"): "LVC2G08",   # Step 9p, the stall hold
+    ("SN74LVC1G08DBVR", "SOT-23-5"): "LVC1G08",      # Step 9t fix round 2, the request hold-off
     ("74HC191", "SOIC-16_3.9x9.9mm_P1.27mm"): "HC191",
     ("MCP6002", "SOIC-8_3.9x4.9mm_P1.27mm"): "MCP6002",
     ("74HC11", "SOIC-14_3.9x8.7mm_P1.27mm"): "HC11",
@@ -171,6 +172,7 @@ V = {
     ("Power switch (panel toggle, SPDT)", ""): "SW_PANEL",
     ("PRIME panel switch (momentary, forward)", ""): "PB_PANEL",
     ("PURGE panel switch (momentary, reverse)", ""): "PB_PANEL",
+    ("PURGE panel switch (stays in, reverse)", ""): "PB_PANEL_LATCH",
 }
 
 # part key -> (Manufacturer, MPN, Supplier, Supplier PN, Notes)
@@ -239,7 +241,8 @@ P = {
     "SIRA01": ("Vishay Siliconix", "SIRA01DP-T1-GE3", DK, "SIRA01DP-T1-GE3CT-ND", "R-L67"),
     "AO3401A": ("Alpha & Omega Semiconductor", "AO3401A", DK, "785-1001-1-ND", ""),
     "AO3400A": ("Alpha & Omega Semiconductor", "AO3400A", DK, "785-1000-1-ND",
-                "Q201/Q202, the fiber LEDs' low-side switches (Step 9o): RDS(on) < 32 mOhm at 4.5 V. "
+                "Q201/Q202, the fiber LEDs' low-side switches (Step 9o): RDS(on) < 32 mOhm at 4.5 V; Q203, the motor "
+                "cut-off (Step 9t). "
                 "Alpha & Omega's part only: other makers sell parts under the same name"),
     "HFBR2412": ("Broadcom", "HFBR-2412TZ", DK, "516-2055-ND",
                  "U204, the reward receiver, threaded ST (Step 9o; AV02-0176EN). Farnell 1247650. "
@@ -301,6 +304,9 @@ P = {
     "PB_PANEL": ("APEM", "ISR3SAD200", DK, "679-1094-ND",
                  "SW8 PRIME, SW9 PURGE, OFF-BOARD, on the panel: momentary NO, gold contacts, "
                  "plastic body, 13.60 mm cut-out with a flat (12.90 mm), IP67. Insulate the terminals"),
+    "PB_PANEL_LATCH": ("APEM", "IPR1SAD2", DK, "679-1099-ND",
+                       "SW10, OFF-BOARD, on the panel, across SW9: PURGE, press on, press off (Step 9v). Gold "
+                       "contacts, IP67, 13.60 mm cut-out with a flat (12.90 mm). Bezel is metal: insulate the lugs"),
     "DIP8": ("CTS", "206-8ST", DK, "CT2068ST-ND", "preset DIP switches"),
     "TACT": ("Omron (Aratas)", "B3F-1000", DK, "SW400-ND", "6 mm tact"),
     "B3F1002": ("Omron (Aratas)", "B3F-1002-G", DK, "SW787-ND", "tube-reset (part-selection §11.6)"),
@@ -334,6 +340,9 @@ P = {
     "LVC2G08": ("Texas Instruments", "SN74LVC2G08IDCTRQ1", DK, "296-36980-1-ND",
                 "U208, the stall hold (Step 9p, BL-45): SCES557E, tpd 1-3.8 ns at 5 V; DigiKey BE 517 "
                 "on 2026-12-19, EUR 0.85; the commercial SN74LVC2G08DCTR was 0 (26-week lead)"),
+    "LVC1G08": ("Texas Instruments", "SN74LVC1G08DBVR", DK, "296-11601-1-ND",
+                "U209, the request hold-off (Step 9t fix round 2): SCES217; DigiKey BE 169 778 on "
+                "2026-12-23, EUR 0.13"),
     "HC191": ("Texas Instruments", "SN74HC191DR", DK, "296-14841-1-ND", ""),
     "MCP6002": ("Microchip Technology", "MCP6002T-I/SN", DK, "MCP6002T-I/SNCT-ND",
                 "phase current op-amp, rail-to-rail (Step 9n)"),
@@ -404,10 +413,10 @@ NOT_ON_SCHEMATIC = [
     (3, "Hex nut, 3/8-32 UNEF-2B, 2.29 mm thick, for the threaded ST ports", "Mechanical", "C&K",
      "472706201", DK, "CKN1828-ND",
      "U204, U206, U207 through the wall, NO WASHER (ruling R-L96). Broadcom AV02-3593EN p.2: wall + "
-     "nut + washer <= 5.1 mm, so this 2.29 mm nut fits a wall <= 2.81 mm (M4's pass). Tighten to "
+     "nut + washer <= 5.1 mm, so this 2.29 mm nut fits a wall <= 2.81 mm (the box drawing: 2.80 at most). Tighten to "
      "<= 0.8 N.m and mark a torque stripe across nut and wall, inspected at every maintenance (spec §12). "
      "No thread retainer and no adhesive near the optics (ruling R-L97): LOCTITE 425 exists, and is not "
-     "used here. If M4 measures > 2.81 mm, buy Broadcom's HFBR-4411Z kit instead "
+     "used here. A wall > 2.81 mm would take Broadcom's HFBR-4411Z kit instead "
      "(Farnell 2401094, EUR 104.66). EUR 0.75 each, 2195 in stock (DigiKey BE, 2026-12-16). Fitted "
      "by the lab at final assembly"),
     (1, "Dust cap for the REWARD port (U204), opaque metal, with lanyard", "Mechanical", "L-com",
@@ -475,8 +484,8 @@ NOT_ON_SCHEMATIC = [
     # plate and bracket drawn by gen_juicer_plate.py (hardware/juicer/plate.dxf, plate.step).
     (1, "Chassis plate, aluminium 2 mm, bare or chromate Class 3 (conductive), cut to drawing",
      "Mechanical", "to drawing", "plate.dxf (PLATE)", "sheet-metal shop", "cut to drawing, unpriced [A]",
-     "hardware/juicer/plate.dxf, layers PLATE*; on the box's ten floor posts, screwed to seven. Provisional "
-     "with the box: gen_juicer_pcb.py --apply-box redraws it. Not anodised, not painted: it bonds the pump "
+     "hardware/juicer/plate.dxf, layers PLATE*; on the box's ten floor posts, screwed to seven through "
+     "4.8 mm holes, which take the box drawing's +-0.3. Not anodised, not painted: it bonds the pump "
      "and the standoffs to the box"),
     (1, "Pump bracket, aluminium 2 mm, same finish, cut and bent to drawing", "Mechanical", "to drawing",
      "plate.dxf (BRACKET)", "sheet-metal shop", "cut and bent to drawing, unpriced [A]",
@@ -523,7 +532,7 @@ NOT_ON_SCHEMATIC = [
 PLACEMENT_THT = {"VH2", "HFBR2412", "HFBR1414", "PH5", "XH4", "XH5", "HDR2", "HDR3", "HDR4", "2N3904",
                  "IRF9540N", "IRLZ44N", "MF4", "MF3", "DIP8", "TACT", "B3F1002", "TP_RED",
                  "TP_BLK", "XTAL", "FUSEHOLDER"}
-OFF_BOARD = {"NPF", "FEEDTHRU", "SW_PANEL", "PB_PANEL"}
+OFF_BOARD = {"NPF", "FEEDTHRU", "SW_PANEL", "PB_PANEL", "PB_PANEL_LATCH"}
 # On the board, but fitted by hand at build with their insulator stack, not by PCBWay (review
 # M-8): the IRL510's tab is its drain, and PCBWay fitting it bare to the heatsink would put
 # PHASE_x_RTN on HS1/HS2. Their holes are left empty in the PCBWay upload.
@@ -555,10 +564,12 @@ NO_SUBSTITUTION = {
     "R12K4P1": "Step 9o: 0.1 % 25 ppm, one series with R4K02P1; +5V inside the receiver's 4.75-5.25 V",
     "R4K02P1": "Step 9o: 0.1 % 25 ppm, one series with R12K4P1",
     "R43_1W": "Step 9o: 1 % and 1 W set the LED current window 61-87 mA",
-    "AO3400A": "Step 9o fix round 1, I-6: Alpha & Omega's AO3400A only; Q201's short masks the witness",
+    "AO3400A": "Step 9o fix round 1, I-6: Alpha & Omega's AO3400A only; Q201's short masks the witness; Q203 stops the motor",
     "C10N_C0G": "Step 9o fix round 1, I-2: C0G sets the lit-width filter's tau",
     "R1M_HV": "BL-37: working voltage >= 250 V; a generic 1206 is 200 V",
     "LVC2G08": "Step 9p, BL-45: the stall hold's gates; 5 V operation and the timed model's tpd (SCES557E)",
+    "HCT14": "Step 9t: U30's hysteresis sets the dose start's shortest pulse (SCLS225G)",
+    "LVC1G08": "Step 9t: the queue's count pulse; 5 V operation (SCES217)",
 }
 
 
@@ -607,6 +618,14 @@ fixture separately; we approve that quote before payment. Return the fixture wit
    contact us; do not solder.
 9. Turn the fixture over and solder the ports' pins through the windows in the base.
 10. Remove the nuts and the board; keep the nuts with the board. Return the fixture with the boards.
+
+THE BOARD'S 0.2 mm VIAS: PLEASE ANSWER WITH THE QUOTE. The board has 110 vias with a 0.2 mm finished hole
+in a 0.5 mm pad; every other plated hole is 0.25 mm or larger. Your capabilities page allows a 0.2 mm hole
+in a board of at most 1.6 mm, and a thickness-to-hole ratio of at most 8 in the normal class.
+Q1. What is the finished thickness of this 4-layer, nominal 1.6 mm, 1 oz board, and its tolerance?
+Q2. At that thickness and its upper tolerance (1.6 mm + 10 % would be 1.76 mm, 8.8 : 1), do you accept the
+    0.2 mm holes in your normal process, with your normal plating in the barrel?
+Q3. Is there any surcharge for them, and how much? Please do not change a hole's size without asking us.
 
 Handling: keep the protective plugs in; no acetone, MEK or halogenated cleaners (Broadcom AV02-0176EN).
 """

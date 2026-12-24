@@ -387,7 +387,8 @@ def test_the_vendored_tree_carries_its_licences_and_provenance():
 def test_start_up_puts_the_outputs_safe_first_then_clock_time_base_and_iwdg():
     body = function_body(PLATFORM / "main.c", "main")
     order = calls_in_order(body, ("wlj_safe_outputs", "wlj_clock_init", "wlj_time_init",
-                                  "wlj_iwdg_start", "wlj_init", "wlj_tick_policy"))
+                                  "wlj_kept_at_reset", "wlj_iwdg_start", "wlj_init", "wlj_tick_policy",
+                                  "wlj_keep"))
     assert order == sorted(order), order
     assert body.lstrip().startswith("wlj_safe_outputs();")
 
@@ -399,7 +400,7 @@ def test_the_pass_ticks_once_a_new_millisecond_and_kicks_after_the_write():
     kick straight after the write, and the report step after the kick."""
     body = function_body(PLATFORM / "main.c", "main")
     loop = body[body.index("for (;;)"):]
-    order = calls_in_order(loop, ("wlj_now_ms", "wlj_read_raw", "wlj_tick_policy",
+    order = calls_in_order(loop, ("wlj_now_ms", "wlj_read_raw", "wlj_tick_policy", "wlj_keep",
                                   "wlj_wait_for_phase", "after_the_write"))
     assert order == sorted(order), order
     assert re.search(r"do\s*\{\s*now\s*=\s*wlj_now_ms\(\);\s*\}\s*while\s*\(now\s*==\s*last\)",
@@ -450,24 +451,29 @@ def test_a_fault_puts_the_outputs_safe_then_resets(handler):
     assert order == sorted(order)
 
 
-def test_the_safe_outputs_drive_every_up_shifted_output_low():
-    """ARM_SW_MCU, CFG_PULSE_MCU (net HIGH), QUIET_SW_MCU, the overflow clear, PRESET_CLK and
+def test_the_safe_outputs_drive_every_up_shifted_output_low_but_a_kept_cut():
+    """MOTOR_CUT_MCU goes to what the kept word asks (Step 9u; tests/platform_host/harness_kept.c runs it).
+    ARM_SW_MCU, CFG_PULSE_MCU (net HIGH), QUIET_SW_MCU, the overflow clear, PRESET_CLK and
     PRESET_LOAD, all 0, on the pads hardware/gen/gen_juicer_sensors.py's _MCU_PIN_MAP gives."""
     header = (PLATFORM / "safe.h").read_text()
     expected = {"WLJ_PB_ARM_SW_MCU": 0, "WLJ_PB_QUIET_SW_MCU": 1,
                 "WLJ_PB_QUEUE_OVERFLOW_CLR_N_MCU": 2, "WLJ_PB_CFG_PULSE_MCU": 12,
+                "WLJ_PB_MOTOR_CUT_MCU": 5,
                 "WLJ_PA_PRESET_CLK_MCU": 11, "WLJ_PA_PRESET_LOAD_MCU": 12}
     for name, bit in expected.items():
         assert re.search(rf"#define {name} \(1u << {bit}\)", header), name
     body = function_body(PLATFORM / "safe.c", "wlj_safe_outputs")
     for name in expected:
         assert name in body, name
-    # data LOW before output mode, so no pin drives HIGH on the way
-    low = function_body(PLATFORM / "safe.c", "drive_low")
-    assert low.index("->BRR") < low.index("->MODER")
+    assert "drive(GPIOB, WLJ_PB_MOTOR_CUT_MCU, wlj_kept_cut())" in body and body.count(" drive(") == 1
+    # the data before output mode, so no pin drives the wrong level on the way
+    drive = function_body(PLATFORM / "safe.c", "drive")
+    assert drive.index("->BSRR") < drive.index("->MODER")
+    assert "drive(port, pins, false)" in function_body(PLATFORM / "safe.c", "drive_low")
     pin_map = (Path(FIRMWARE).parent / "hardware/gen/gen_juicer_sensors.py").read_text()
     for pad, net, port_pin in (("19", "ARM_SW_MCU", "PB0"), ("20", "QUIET_SW_MCU", "PB1"),
                                ("21", "QUEUE_OVERFLOW_CLR_N_MCU", "PB2"),
+                               ("44", "MOTOR_CUT_MCU", "PB5"),
                                ("24", "CFG_PULSE_MCU", "PB12"), ("33", "PRESET_CLK_MCU", "PA11"),
                                ("34", "PRESET_LOAD_MCU", "PA12")):
         assert re.search(rf'"{pad}": "{net}",\s*# {port_pin}\b', pin_map), (pad, net)
@@ -483,7 +489,7 @@ def test_iwdg_c_programs_the_reload_the_budget_holds():
     """iwdg.c's PR and RL are the ones tests/test_supervisor_abandon.py's F-R13b arithmetic
     holds (rule 1: 74.71 ms at RL 66, ruling R-L104, under the PURGE residual's 76.3 ms floor;
     77.97 ms at RL 69 before it; rule 2: the hand budget's 45.625 ms pass, which covers the
-    image's 43.71 ms, inside 63.03 ms)."""
+    image's 43.65 ms, inside 63.03 ms)."""
     assert (iwdg_define("WLJ_IWDG_PR"), iwdg_define("WLJ_IWDG_RL")) == (abandon.IWDG_PR,
                                                                         abandon.IWDG_RL)
     assert iwdg_define("WLJ_IWDG_UPDATE_BOUND_MS") == 50
@@ -690,6 +696,8 @@ def load_wcet():
     return module
 
 
+# What main.c calls in a pass before the write, in order: the read, the policy half, the kept word.
+BEFORE_THE_WRITE = ["wlj_read_raw", "wlj_tick_policy", "wlj_keep"]
 CYCLES_PER_US = 16                     # HSI16, 0 wait states (RM0454 Rev 5 Table 10)
 WRITE_PHASE_US = int(re.search(r"#define WLJ_WRITE_PHASE_US (\d+)u",
                                (PLATFORM / "main.c").read_text())[1])
@@ -699,8 +707,8 @@ WRITE_PHASE_US = int(re.search(r"#define WLJ_WRITE_PHASE_US (\d+)u",
 # guarantee is provisional until main-plan Task 16's bench row measures the bridge (and both
 # sides, wlj_pass_stats.max_ready_us and max_tail_end_us) and writes the figure here:
 #
-#   - The DIP read's 50 phases of >= 1 us are not a wait the tool misses: each is a counted
-#     SUBS/BNE loop (dip.c), in the static bound itself (900 of wlj_read_raw's cycles), so 0 here.
+#   - The DIP read's 34 phases of >= 1 us are not a wait the tool misses: each is a counted
+#     SUBS/BNE loop (dip.c), in the static bound itself (about 600 of wlj_read_raw's cycles), so 0 here.
 #   - The ADC's conversions are not waited on: they run by DMA between one read and the next
 #     (adc.c, ruling F-R25 lever (a)), and the read only loads the results. 0 here.
 #   - The APB bridge. The tool counts a load or store at 2 cycles, the Cortex-M0+'s zero-wait
@@ -744,12 +752,13 @@ def dma_transfer_cycles(apb: int = APB_WAIT_CYCLES) -> int:
 DMA_TRANSFER_CYCLES = dma_transfer_cycles()
 # The platform functions each side calls (the core's are pure: no peripheral access).
 PLATFORM_FUNCTIONS = {
-    "before the write": ("wlj_read_raw", "wlj_adc_take", "start_sequence", "wlj_step_count"),
+    "before the write": ("wlj_read_raw", "wlj_adc_take", "start_sequence", "wlj_step_count",
+                         "wlj_request_count"),
     "after the write": ("after_the_write", "wlj_write_out", "wlj_iwdg_kick", "wlj_uart_sent",
                         "wlj_uart_send"),
 }
-# The DIP read touches GPIOA alone (IOPORT): its loads and stores need no bridge cycles.
-IOPORT_ONLY = ("wlj_dip_shift_in",)
+# The DIP read touches GPIOA alone (IOPORT), and wlj_keep the SRAM: neither needs bridge cycles.
+NO_BRIDGE = ("wlj_dip_shift_in", "wlj_keep")
 
 
 def disassembly(elf: Path, function: str) -> list[str]:
@@ -789,7 +798,7 @@ def test_every_loop_the_pass_reaches_has_a_stated_bound(elf):
     tail after the write, and libgcc under them, bound to finite figures; the CRC-8 is a table
     (no bitwise loop left); and no 64-bit divide is reached (the battery's is a reciprocal)."""
     wcet = load_wcet()
-    roots = ["wlj_read_raw", "wlj_tick_policy", "after_the_write"]
+    roots = [*BEFORE_THE_WRITE, "after_the_write"]
     loops = wcet.survey(str(elf), roots)
     assert not [line for line in loops if line.split()[0].startswith("crc8")], loops
     assert not [line for line in loops if line.split()[0].startswith("__udivmoddi4")], loops
@@ -867,9 +876,10 @@ def test_a_switch_compiled_to_a_jump_table_stops_the_tool(jump_table_elf, monkey
 
 
 def test_the_report_step_s_loop_bound_is_the_header_s_chunk():
-    """LOOP_BOUNDS bounds wlj_report_step's loop by a number: it must be WLJ_REPORT_CHUNK."""
+    """LOOP_BOUNDS bounds wlj_report_step's loop by a number: it must be WLJ_REPORT_CHUNK,
+    less one: the test comes after each byte, so the first is not a back edge."""
     chunk = int(re.search(r"#define WLJ_REPORT_CHUNK (\d+)u", code(FIRMWARE / "core" / "wlj_core.h"))[1])
-    assert load_wcet().LOOP_BOUNDS["wlj_report_step"][0][0] == chunk
+    assert load_wcet().LOOP_BOUNDS["wlj_report_step"][0][0] == chunk - 1
 
 
 @needs_arm
@@ -878,7 +888,7 @@ def test_the_read_and_the_policy_half_leave_1_5x_margin_to_the_write_phase(elf):
     (wlj_tick_policy, which snapshots a due line but formats none of it), libgcc included, at
     16 MHz and 0 wait states, plus the peripheral waits, leaves at least 1.5x margin to the
     write phase (WLJ_WRITE_PHASE_US, read from main.c: Task 14's lever (c) moves it)."""
-    bounds = load_wcet().bound_cycles(str(elf), ["wlj_read_raw", "wlj_tick_policy"])
+    bounds = load_wcet().bound_cycles(str(elf), BEFORE_THE_WRITE)
     total = sum(bounds.values()) + sum(peripheral_wait_cycles(elf, "before the write").values())
     budget = WRITE_PHASE_US * CYCLES_PER_US
     assert total * MARGIN_NUM <= budget * MARGIN_DEN, (
@@ -920,14 +930,14 @@ def test_the_peripheral_wait_count_covers_every_platform_access_once(elf):
             assert b.loops[wcet.find(funcs, name).name] == [], name
     platform = {line.split()[2] for line in tool("nm", "-l", "--defined-only", elf).splitlines()
                 if "/platform/g030/" in line and line.split()[1] in "Tt"}
-    reached, todo = set(), ["wlj_read_raw", "after_the_write"]
+    reached, todo = set(), ["wlj_read_raw", "wlj_keep", "after_the_write"]
     while todo:
         name = todo.pop()
         if name not in reached:
             reached.add(name)
             todo += [m[1] for line in disassembly(elf, name)
                      if (m := re.search(r"\bbl?\s+[0-9a-f]+ <([^>+]+)>", line))]
-    covered = {f for fs in PLATFORM_FUNCTIONS.values() for f in fs} | set(IOPORT_ONLY)
+    covered = {f for fs in PLATFORM_FUNCTIONS.values() for f in fs} | set(NO_BRIDGE)
     assert reached & platform == covered, (sorted(reached & platform), sorted(covered))
     dip = code(PLATFORM / "dip.c")
     assert set(re.findall(r"\b(GPIO[A-F]|TIM\d+|ADC1?|USART\d|DMA1_\w+|RCC)\b", dip)) == {"GPIOA"}
@@ -937,20 +947,20 @@ def test_the_peripheral_wait_count_covers_every_platform_access_once(elf):
 @pytest.mark.parametrize("side", ["before the write",
                                   pytest.param("after the write", marks=release_image)])
 def test_1_5x_still_holds_at_twice_the_assumed_bridge_figure(elf, side):
-    """Ruling F-R26 (Task 14 review 1, I-1): the bridge figure is assumed until main-plan Task 16
+    """With 5 % of the limit free (Step 9u, fix round 1). Ruling F-R26 (Task 14 review 1, I-1): the bridge figure is assumed until main-plan Task 16
     measures it, so both sides must keep 1.5x at APB_WAIT_CYCLES_CHECK (8), the DMA's derived
     charge rising with it."""
     wcet = load_wcet()
     if side == "before the write":
-        bound = sum(wcet.bound_cycles(str(elf), ["wlj_read_raw", "wlj_tick_policy"]).values())
+        bound = sum(wcet.bound_cycles(str(elf), BEFORE_THE_WRITE).values())
         budget = WRITE_PHASE_US * CYCLES_PER_US
     else:
         bound = wcet.bound_cycles(str(elf), ["after_the_write"])["after_the_write"]
         budget = (1000 - WRITE_PHASE_US) * CYCLES_PER_US
     total = bound + sum(peripheral_wait_cycles(elf, side, APB_WAIT_CYCLES_CHECK).values())
-    assert total * MARGIN_NUM <= budget * MARGIN_DEN, (
+    assert 100 * total * MARGIN_NUM <= 95 * budget * MARGIN_DEN, (
         f"{side}: {total / CYCLES_PER_US:.0f} us, {budget / total:.2f}x at a bridge of "
-        f"{APB_WAIT_CYCLES_CHECK} cycles an access, under 1.5x (ruling F-R26)")
+        f"{APB_WAIT_CYCLES_CHECK} cycles an access, under 1.5x and 5 % (ruling F-R26)")
 
 
 # ------------------------------------------------------------- Task 15: the counter log's time
@@ -998,7 +1008,7 @@ def test_the_bounded_pass_never_reaches_the_log_or_the_flash(elf):
     """The read, the policy half and after_the_write call nothing of the log or of flash.c, and
     wcet.py refuses the log's append as it is (its flash calls are indirect): the persist is
     outside the bounded pass, as main.c says."""
-    reached, todo = set(), ["wlj_read_raw", "wlj_tick_policy", "after_the_write"]
+    reached, todo = set(), [*BEFORE_THE_WRITE, "after_the_write"]
     while todo:
         name = todo.pop()
         if name not in reached:
@@ -1049,7 +1059,7 @@ def test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window(elf, monkeypat
     ms at RL 66 (ruling R-L104; 65.85 ms at RL 69). The mount at boot is bounded too: kicks either side of it (main.c), so it must fit."""
     wcet = load_wcet()
     bounds = log_bounds(elf, monkeypatch, ["wlj_log_append", "wlj_flash_log_mount"])
-    before = (sum(wcet.bound_cycles(str(elf), ["wlj_read_raw", "wlj_tick_policy"]).values())
+    before = (sum(wcet.bound_cycles(str(elf), BEFORE_THE_WRITE).values())
               + sum(peripheral_wait_cycles(elf, "before the write", APB_WAIT_CYCLES_CHECK).values()))
     after = (wcet.bound_cycles(str(elf), ["after_the_write"])["after_the_write"]
              + sum(peripheral_wait_cycles(elf, "after the write", APB_WAIT_CYCLES_CHECK).values()))
@@ -1060,11 +1070,11 @@ def test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window(elf, monkeypat
     assert round(window_us) == 63_029
     # under 2 ms: tests/test_supervisor_abandon.py's APPEND_CPU_MAX_MS, in the status line's lag
     assert flash_us == 40_625 and bounds["wlj_log_append"] / CYCLES_PER_US < 2000, bounds
-    # RULING R-L104 (RL 66) AND THE 1.5x CUSHION. Rule 2 holds: 43.71 ms against 63.03 ms. The
+    # RULING R-L104 (RL 66) AND THE 1.5x CUSHION. Rule 2 holds: 43.65 ms against 63.03 ms. The
     # 1.5x this test held at RL 69 (1.507x to 65.85 ms) cannot hold at RL 66, nor at any PR and RL
     # that keeps rule 1 under the PURGE residual's 76.3 ms floor: the LSI's 29.5-34 kHz spread
-    # ties the fastest timeout to the slowest, and 1.5 x 43.71 ms needs a fastest window of
-    # 65.56 ms, which needs a slowest timeout the floor forbids (asserted below). So the cushion
+    # ties the fastest timeout to the slowest, and 1.5 x 43.65 ms needs a fastest window of
+    # 65.61 ms, which needs a slowest timeout the floor forbids (asserted below). So the cushion
     # here is pinned at what RL 66 leaves, 1.44x. RULING R-L105 ACCEPTS IT: breaking rule 2 only
     # resets the MCU (outputs safe, disarmed); no PR/RL reaches 1.5x with rule 1 under 76.3 ms
     # (asserted below); and 19.3 ms are spare. The mount at boot keeps its 1.5x.
@@ -1099,7 +1109,7 @@ def static_pass_us(elf: Path, monkeypatch) -> dict[str, float]:
     """The image's worst-case pass figures, in us."""
     wcet = load_wcet()
     bounds = log_bounds(elf, monkeypatch, ["wlj_log_append"])
-    before = (sum(wcet.bound_cycles(str(elf), ["wlj_read_raw", "wlj_tick_policy"]).values())
+    before = (sum(wcet.bound_cycles(str(elf), BEFORE_THE_WRITE).values())
               + sum(peripheral_wait_cycles(elf, "before the write", APB_WAIT_CYCLES_CHECK).values()))
     after = (wcet.bound_cycles(str(elf), ["after_the_write"])["after_the_write"]
              + sum(peripheral_wait_cycles(elf, "after the write", APB_WAIT_CYCLES_CHECK).values()))
@@ -1137,7 +1147,7 @@ def test_the_hand_pass_budget_covers_the_image(elf, monkeypatch):
                                        - abandon.iwdg_timeout_ms(slow) - 1 / slow), s
     kick_to_kick_us = s["after"] + s["append_cpu"] + s["append_flash"] + 1000 + s["before"] \
         + s["after"]
-    assert round(kick_to_kick_us / 1000, 2) == 43.71, kick_to_kick_us
+    assert round(kick_to_kick_us / 1000, 2) == 43.65, kick_to_kick_us
     assert kick_to_kick_us <= sum(budget_us.values()), (kick_to_kick_us, sum(budget_us.values()))
     # STATUS_EDGE_LAG_MAX_MS's two terms
     pass_end_us = WRITE_PHASE_US + s["after"]

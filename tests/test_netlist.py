@@ -276,12 +276,15 @@ def test_the_supervisor_still_reaches_what_it_is_supposed_to(graph, supervisor):
                      # series resistor and stops at the buffer's output pin, which is what
                      # keeps STEP and ARM_GATE_X out of `seen` in the test above.
                      "STEP_TAP_MCU", "ARM_GATE_TAP_MCU", "STEP_TAP", "ARM_GATE_TAP",
+                     "REQUEST_TAP_MCU", "REQUEST_TAP",
                      # Task 10: the status TX, and since Step 9o its fiber transmitter: the
                      # inverter (input pin to output pin), Q202 (gate to channel) and the LED
                      # (U207, passive) -- and the tube-reset input is read.
                      "STATUS_TX_MCU", "STAT_TX_ON", "STAT_LED_K", "STAT_LED_A", "TUBE_RESET_N",
                      # Step 9j: the bench timing pin, through its 1k to the test point.
-                     "TP_BENCH_MCU", "TP_BENCH"):
+                     "TP_BENCH_MCU", "TP_BENCH",
+                     # Step 9t fix round 5: the motor cut-off, Q203 from VREF to GND.
+                     "MOTOR_CUT_MCU", "VREF"):
         assert expected in seen, (
             f"the supervisor no longer reaches {expected!r}, which it is supposed to read "
             f"or drive -- this test guards against the reachability check passing "
@@ -385,7 +388,7 @@ def test_reachability_catches_a_spare_mcu_pin_on_any_net_the_witness_stage_gaine
 # the walk knows that only because the buffer's symbol pins are typed input and output. The
 # controls below put a resistor where the buffer is and watch the walk reach the step path.
 
-TAPS = {"STEP_TAP": "STEP", "ARM_GATE_TAP": "ARM_GATE_X"}
+TAPS = {"STEP_TAP": "STEP", "ARM_GATE_TAP": "ARM_GATE_X", "REQUEST_TAP": "REWARD_IN"}
 
 
 def passive_between(net_a, net_b, ref="R_TAP_STANDIN"):
@@ -396,7 +399,8 @@ def passive_between(net_a, net_b, ref="R_TAP_STANDIN"):
 
 
 @pytest.mark.parametrize("tap,source,target", [
-    ("STEP_TAP", "STEP", "STEP"), ("ARM_GATE_TAP", "ARM_GATE_X", "STEP")])
+    ("STEP_TAP", "STEP", "STEP"), ("ARM_GATE_TAP", "ARM_GATE_X", "STEP"),
+    ("REQUEST_TAP", "REWARD_IN", "REWARD_IN")])
 def test_a_resistor_in_place_of_a_tap_buffer_would_reach_the_step_path(
         graph, supervisor, tap, source, target):
     """NEGATIVE CONTROL for each tap. The supervisor walk does not reach STEP today
@@ -748,6 +752,10 @@ CONTRACT = {
     # the same table's "Supervisor taps" row: "24th and 25th added 2026-12-06 by the firmware
     # plan's Task 9"
     "STEP_TAP", "ARM_GATE_TAP",
+    # Step 9t fix round 3 (ruling R-L113): REWARD_IN's tap, for the MCU's count of requests
+    "REQUEST_TAP",
+    # Step 9t fix round 5: the motor cut-off, PB5 to the drive sheet's Q203 (owner, 2026-12-24)
+    "MOTOR_CUT_MCU",
     # Contract status from the GENERATORS, not from a ruling. Step 9e put HOLD in
     # gen_juicer_sequencer.CONTRACT_NETS and PACK_A/B_SENSE in gen_juicer_power.CONTRACT_NETS;
     # the only other document that counts them is the firmware plan's count note (plan
@@ -756,6 +764,9 @@ CONTRACT = {
     # neither net and makes neither a contract net. The main plan's table gained them at
     # Task 10 fix round 1 (its "26th to 28th" note), recording what the generators had done.
     "HOLD", "PACK_A_SENSE", "PACK_B_SENSE",
+    # Step 9t fix round 2 (ruling R-L111): the request hold-off crosses to U8's spare section, which
+    # is on the interface sheet, and comes back
+    "REQ_BUSY_N", "ARM_NO_REQ",
 }
 
 # The brief's cut, as the brief writes it -- held equal to this file's RAILS | CUTS below, so the
@@ -822,15 +833,15 @@ def test_the_off_board_parts_are_the_packs_feedthroughs_and_panel_switches():
     """`kicad-cli sch export netlist` leaves out every symbol marked `on_board no`, so the
     netlist cannot see them and the agreement test below has to set them aside. They are
     exactly the two NP-F packs and the four battery-entry feedthrough capacitors, one per
-    pack conductor, and since Task 12 fix round 1 the three panel switches SW1, SW8 and SW9,
-    whose leads land on J13 and J14 (spec Sec.7.3: "Two NP-F L-series 2S packs"; "Each pack conductor enters
-    through its own feedthrough capacitor ... CTS Tusonix 4400-093LF"). A tenth part marked
+    pack conductor, and since Task 12 fix round 1 the panel switches SW1, SW8 and SW9 (and SW10,
+    across SW9, since Step 9v), whose leads land on J13 and J14 (spec Sec.7.3: "Two NP-F L-series 2S packs"; "Each pack conductor enters
+    through its own feedthrough capacitor ... CTS Tusonix 4400-093LF"). An eleventh part marked
     off the board would vanish from the netlist checks; this names it. Only those spec facts
     are asserted -- the part-number prefixes and the counts -- not the sheets' full Value
     strings, which would be the artifact checking itself."""
     values = list(_off_board().values())
-    assert len(values) == 9, values
-    assert sum("panel" in v for v in values) == 3, values
+    assert len(values) == 10, values
+    assert sum("panel" in v for v in values) == 4, values
     assert sum(v.startswith("4400-093LF") for v in values) == 4, values
     assert sum(v.startswith("NP-F") for v in values) == 2, values
 
@@ -888,12 +899,12 @@ def test_the_agreement_test_sees_a_reversed_diode(tmp_path, net, graph):
         assert_netlist_is_schematic(d2, graph)
 
 
-def test_contract_nets_are_exactly_twenty_eight(net):
+def test_contract_nets_are_exactly_thirty_two(net):
     """The main plan's table: 23 as written, the two supervisor taps (firmware plan Task 9),
-    and the three Step 9e generator declarations its fix-round-1 note records (see CONTRACT
+    the three Step 9e generator declarations its fix-round-1 note records, and Step 9t's four (see CONTRACT
     for each one's source). The count is the union verified against the generators, not a
     number to keep."""
-    assert len(CONTRACT) == 28
+    assert len(CONTRACT) == 32
     assert CONTRACT <= net.nets, sorted(CONTRACT - net.nets)
 
 

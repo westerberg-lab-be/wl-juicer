@@ -166,7 +166,7 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-11 | J8's crimp range against the ABD05 pigtail (Task 5c fix round 3) | **Closed for this build** | J8 stays empty (BL-06). It reopens with the sensor, together with §12's three ABD05 build rows |
 | BL-12 | AMT encoder resolution: the AMT11 series sheet defaults to 2048 PPR; the spec uses 400 | **Closed** | The motor assembly's own drawing: Same Sky NEMA11-AMT112S rev 1.03 p.2, note 1, "Default resolution set to 400 PPR". §12's bench self-test turns the shaft and counts. **Step 9n:** this encoder is gone. The Boxer 9QX's is fixed at 200 PPR (D9032.003 p.7), and §6.1 is re-derived for it. Its `Z` width is not stated; spec §12 measures it |
 | BL-13 | Keystone catalogue M65 p.56 and ST RM0454 are cited but not in the repo (Step 9j review minor) | **Closed** | Vendor documents are not committed; the repo is public. Each citation names its revision and page (RM0454 Rev 5 at part-selection.md:668; Keystone at gen_juicer_sensors.py:1168). TP1/TP2 are Keystone 5000/5001, Active at DigiKey |
-| BL-14 | Conductive lid gasket: profile and length | **Closed on the choice; M9 verifies it** (Step 9n Part 2, 2026-12-13; fix round 1) | The owner chose the Multicomp Pro HQ011EMS (2026-12-12), and it is a BOM line now (Farnell 1857172, €54.57). It comes with its own silicone and shielded lid gaskets in two 2.8 × 3 mm grooves (Gainta's table: "with the silicon & shielded gasket"). That shielded gasket is the lid seal: the Parker Chomerics 77-12-3648-02400 the lock carried is 3.81 mm wide and fits no groove of the box, so its line is removed (sdd enclosure-shortlist.md §3.1). The gasket's material and performance are not published, so the bench measures it: resistance lid to base on arrival and after ten openings (floorplan.md §1.1, M9); if it does not bond, the fallback is a conductive-elastomer solid O-strip 2.62 mm across (0.103"), which fits the 2.8 mm groove: Parker Chomerics 10-04-1720-S6305 (Ni/C silicone, DigiKey 1944-10-04-1720-S6305-DS-ND, €6.11 a foot, about 3 ft for the 0.83 m seam [A]) or, better matched to bare aluminium, 10-04-1720-1298 (Ag/Al fluorosilicone, €35.28 a foot, 570 in stock), read-only 2026-12-13. Whether the lid compresses a 2.62 mm cord in the 3 mm-deep groove is unknown until the box is in hand [A]. The board is fitted to the box: 175 × 140 mm, every wall-derived figure provisional until the owner's measurements M1–M8 (floorplan.md §1). Height: the board top is 17.61 mm above the floor and HS1/HS2's tips 55.7, of 95 |
+| BL-14 | Conductive lid gasket: profile and length | **Closed on the choice; M9 verifies it on the finished box** (Step 9n Part 2, 2026-12-13; fix round 1; Step 9q) | The owner chose the Multicomp Pro HQ011EMS (2026-12-12), and it is a BOM line now (Farnell 1857172, €54.57). It comes with its own silicone and shielded lid gaskets in two 2.8 × 3 mm grooves (Gainta's table: "with the silicon & shielded gasket"). That shielded gasket is the lid seal: the Parker Chomerics 77-12-3648-02400 the lock carried is 3.81 mm wide and fits no groove of the box, so its line is removed (sdd enclosure-shortlist.md §3.1). The gasket's material and performance are not published, so the bench measures it: resistance lid to base on arrival and after ten openings (floorplan.md §1.1, M9); if it does not bond, the fallback is a conductive-elastomer solid O-strip 2.62 mm across (0.103"), which fits the 2.8 mm groove: Parker Chomerics 10-04-1720-S6305 (Ni/C silicone, DigiKey 1944-10-04-1720-S6305-DS-ND, €6.11 a foot, about 3 ft for the 0.83 m seam [A]) or, better matched to bare aluminium, 10-04-1720-1298 (Ag/Al fluorosilicone, €35.28 a foot, 570 in stock), read-only 2026-12-13. Whether the lid compresses a 2.62 mm cord in the 3 mm-deep groove is unknown until the box is in hand [A]. The board is fitted to the box: 175 × 140 mm, every wall-derived figure the drawing's, at its tolerances (floorplan.md §1.1; Step 9q, R-L107). Height: the board top is 17.61 mm above the floor and HS1/HS2's tips 55.7, of 95 |
 | BL-15 | Stainless barb unions and bonding tabs (spec §7.2) | **Carried** | On the BOM as 2 × "no MPN yet". No SKU, because McMaster's catalogue cannot be read by script (part-selection §5.5). The bonding tab is the union's ring-lug strap, sized by the enclosure drawing. **Step 9n:** in mounting case A the union at the booth wall is required, not optional (spec §8.1, corrected). It has its own BOM line as a mounting item; its size waits for the passthrough |
 | BL-16 | Reservoir float switch (spec §6.3; J9) | **Carried** | J9's header is on the BOM; the switch is not chosen (§13: ~€4). It must be a normally-closed or normally-open dry contact, matching the firmware's polarity |
 | BL-17 | Task 5b's two-faults-deep ADJ edge case (recorded, not handled) | **Carried** | Accept it or not; the owner decides. The ledger records it as a concern, with no ruling |
@@ -193,11 +193,11 @@ Rows BL-03 to BL-07 are plan Task 11 Step 3's five questions, in its order.
 | BL-38 | SW1's contact sequence (review M-14) | **Closed** (fix round 1) | Its throws go to GND and VCELL, so a make-before-break part would short the pack on every flip. Würth 450301014042 data sheet rev 001.003 (2025-10-28) marks it **"non-shorting"** (p.1) with switching function "On-On" (p.2): break before make. Recorded in `gen_juicer_power.py` at SW1 **2026-12-12:** E-Switch does not state the new SW1's contact sequence. Its 100 series closure table, shared by SP1 to SP5, reads 2–3, OPEN, 2–1, and SP1's middle position is "NONE", so break before make is an inference. Nothing rests on it: the 10 kΩ in the VCELL throw (R119) limits a bridged contact to 0.85 mA |
 | BL-39 | `CHASSIS` has no conductor to the enclosure (Step 9o Part A) | **Closed** (Step 9o Part B, 2026-12-16) | **The conductor is a clamped plated hole.** `H5` is now a plated 3.7 × 4.9 slot on `CHASSIS` (`MountingHole_3.7x4.9mm_SlotY_PlatedBond`), bare pad 7.1 × 8.3 mm on F.Cu and B.Cu: the washer and M3 pan head clamp it from above, the Keystone 24431 (aluminium, Iridite) from below, then the M3 countersunk screw, the plate (bare or Class 3 chromate) and its M3.5 thread-forming screws to the posts and the box. `R13`/`C22` moved beside it (their `CHASSIS` pads 2.0 and 4.0 mm from its pad). **Single point:** `CHASSIS` reaches `R13`, `C22` and `H5` only; `H1`–`H4`, `H6` stay unplated, no net; a rule area bars vias and pour round `H5` on every layer, and a DRU rule bars other nets' tracks there. **Against the insulated mount:** the bond joins `CHASSIS` to the box, the Keystone 25534 nylon standoffs keep the box off the booth; neither reaches `GND` but through 1 MΩ ∥ 10 nF. `check_chassis_bond` (three negative controls); spec §12's bond and single-point rows measure it. Spec §7.2, §8.1; floorplan §1.2 |
 | BL-40 | Ambient light into an open reward port (Step 9o Part A) | **Open**, on spec §12's test (the guard settled by the controller, R-L95: the cap and unplug-first) | **Fix round 1 (review I-1):** the receiver is guaranteed dark only below **0.1 µW (−40 dBm)**; from there to 4 µW (−24 dBm) its output is unspecified and may chatter. Part A's "4 µW" understated the hazard 40×. The reward port wears a metal cap on a lanyard (L-com DSTCP-RSTADPTN); no maker publishes an 820 nm opacity, so metal is chosen for its material. Broadcom's shipped plug is not a cap. The reward fiber is unplugged at the box first. A lit-width filter (`R218`/`C214`) rejects flashes under 55 µs, not slow light. Spec §4.1, §12's "Ambient light" row; whether to add a further guard is the owner's |
-| BL-41 | The HFBR-2412TZ's power-up behaviour (Step 9o Part A) | **Carried**, needs a board | AV02-0176EN publishes no start-up time or output state. A glitch longer than 55 µs after POR (about 27–58 ms, calculated) is queued and delivered at ARM; a shorter one is filtered (fix round 1). Spec §12's "Receiver power-up" row, with its positive control at ≥ 200 ms and POR measured |
+| BL-41 | The HFBR-2412TZ's power-up behaviour (Step 9o Part A) | **Carried**, needs a board | AV02-0176EN publishes no start-up time or output state. A glitch longer than 55 µs after POR (about 27–58 ms, calculated) was queued and delivered at ARM; since Step 9t it is discarded, unless it comes while armed; a shorter one is filtered (fix round 1). Spec §12's "Receiver power-up" row, with its positive control at ≥ 200 ms and POR measured |
 | BL-42 | The peers' pull-ups and transmitter currents (Step 9o Part A) | **Open**, peers | wl-sync's planned 15 kΩ and wl-touchtrain's 10 kΩ may both read a dark fiber as LOW at the guaranteed leakage. `docs/fiber-interface-draft.md` §2 and §12 |
-| BL-43 | The three ST ports' seat on the wall at every tolerance corner (Step 9o Part B) | **Closed** (Step 9p): the owner chose "PCBWay, with our fixture" (2026-12-19); the fixture SF1 is drawn (`fixture.dxf`, `fixture.step`) and the PCBWay note is final | Three ports soldered rigidly to one board: a middle port can stand **1.23 mm** off the wall soldered by hand (body ± 0.25 [A], land ± 0.075, pin float ± 0.19, wall face ± 0.1), **0.30** against a seating bar; the slots take only the common offset (± 0.965 / ± 0.45). It seats at every corner only with the bar, M7 measured and M4 ≤ 2.50 mm (a ≤ 0.30 shim under the face). Remedies: the bar (PCBWay or the lab), or its better form, a fixture that copies the wall and references the slots (± 0.45 with M7 unmeasured; fix round 1, m-5b); a spot-face (against R-L96); carrier boards; or who solders. Until he chooses, the BOM marks seating pending and PCBWay is told nothing about it; the choice then goes on the PCBWay upload's port lines and in the order's assembly remarks (fix round 1, m-1). `test_the_ports_seat_at_the_tolerance_corners`; floorplan §2.2; spec §12's seating row  **Step 9p:** SF1 copies the wall and references the slots through the H3 and H5 standoffs; its stack is ± 0.253 placed, **± 0.453 in the box with M7 measured** (inside ± 0.6) and ± 0.653 without, so M7 is required (m-5b's ± 0.45 "unmeasured" took the fixture's own reference as exact). Residual: whether each port reaches the plate inside its pins' ± 0.19 float at every corner is not shown; the 0.05 feeler check before soldering is the gate, and PCBWay stops if it fails. `tests/test_fixture.py`; floorplan §2.2; `pcbway-assembly-remarks.txt` |
+| BL-43 | The three ST ports' seat on the wall at every tolerance corner (Step 9o Part B) | **Closed** (Step 9p): the owner chose "PCBWay, with our fixture" (2026-12-19); the fixture SF1 is drawn (`fixture.dxf`, `fixture.step`) and the PCBWay note is final | Three ports soldered rigidly to one board: a middle port can stand **1.23 mm** off the wall soldered by hand (body ± 0.25 [A], land ± 0.075, pin float ± 0.19, wall face ± 0.1), **0.30** against a seating bar; the slots take only the common offset (± 0.965 / ± 0.45). It seats at every corner only with the bar, M7 measured and M4 ≤ 2.50 mm (a ≤ 0.30 shim under the face). Remedies: the bar (PCBWay or the lab), or its better form, a fixture that copies the wall and references the slots (± 0.45 with M7 unmeasured; fix round 1, m-5b); a spot-face (against R-L96); carrier boards; or who solders. Until he chooses, the BOM marks seating pending and PCBWay is told nothing about it; the choice then goes on the PCBWay upload's port lines and in the order's assembly remarks (fix round 1, m-1). `test_the_ports_seat_at_the_tolerance_corners`; floorplan §2.2; spec §12's seating row  **Step 9p:** SF1 copies the wall and references the slots through the H3 and H5 standoffs; its stack is ± 0.253 placed, **± 0.453 in the box with M7 measured** (inside ± 0.6) and ± 0.653 without, so M7 is required (m-5b's ± 0.45 "unmeasured" took the fixture's own reference as exact). Residual: whether each port reaches the plate inside its pins' ± 0.19 float at every corner is not shown; the 0.05 feeler check before soldering is the gate, and PCBWay stops if it fails. `tests/test_fixture.py`; floorplan §2.2; `pcbway-assembly-remarks.txt`. **Step 9q (R-L107):** M7 is no longer required: the slots' washer float is ± 0.9, so ± 0.653 at the box drawing's ± 0.3 is inside; a port standing back on a wall over 2.50 is fitted by facing the inner wall (floorplan §2.5 step 3) |
 | BL-44 | Whether the ports' bayonet lugs pass the keyed cut-out (Step 9o Part B, fix round 1, review I-1) | **Closed** (Step 9p): the owner's "Keep Broadcom's 8.0" (2026-12-19); ruling R-L102 drops M12 and its loose port (−€29.32) | AV02-3593EN's end view draws the nose's two lugs **8.4** across, at 3 and 9 o'clock, **in line with** the thread's 7.6 flats; the top view puts them 4.9 MAX from the tip, so they pass through the wall on the way in. The cut-out (Fig. 2) is Ø9.80 with flats **8.0** apart: read literally, each lug meets a flat by 0.2 mm. The drawing is not to scale and prints no lug tolerance or height, so it does not show whether the part does. **Two options, the owner's (the controller's question, re-review 1):** **(a)** M12 with Broadcom's 8.0 (R-L96, unchanged): a scrap hole and the BOM's loose HFBR-1414TZ (€29.32), calipers on the lugs first; a stop goes to him. **(b)** Flats **8.8** apart in the same Ø9.80. The window: above 8.4 for the lugs as drawn, plus each port's lateral error against its hole (unbudgeted; the thread has 0.2 a side at 8.0, and 8.8 gives the lugs the same); below 9.346, the thread's least major diameter [C, ASME B1.1 2A limits], above which the corners pass and nothing keys the port; and ≤ 9.80. At 8.8 the port turns **14.8–15.9°** before a corner of its 7.6 flats bears (8.0: 4.2–4.5°; 8.6: 11.7–12.5°, with only 0.1 a side for the lugs). The nut's bearing is unchanged: the hole never passes its Ø9.80 circle, so the C&K nut (12.37 across flats [P]) keeps 1.285 mm a side at its flats, and the port's face keeps its bearing inside. **Recommended, not decided:** (a), with a second hole at 8.8 in the same scrap, so that one M12 settles both: 8.0 passes, keep Broadcom's; 8.0 stops and 8.8 passes, (b) is his to adopt. **Noted for him:** at either width the soldered port cannot turn the few degrees it takes a corner to bear, so the flats are a backstop; the nut's clamp of the face on the wall carries a plug's twist. `test_the_bayonet_lugs_pass_through_the_cut_out_and_the_drawing_does_not_show_they_clear`, `test_a_wider_keyed_flat_clears_the_lugs_as_drawn_and_still_keys_the_port`; floorplan §1.1 (M12), §2.4; spec §12's M12 row  **Step 9p (R-L102):** the cut-outs are cut at 8.0; the fallback, if a port's lugs stop at the first fit, is to file that cut-out's flats to 8.8 (14.8–15.9° of play, the nut's bearing unchanged, no new part; floorplan §2.4, §2.5) |
-| BL-45 | **Proposed: a hardware stall hold** (Step 9o Part A fix round 5, C-1; ruling R-L99) | **Closed** (Step 9p; the owner's "Design the hold", 2026-12-19; built, and its three behaviours **confirmed** by the owner the same day: "Confirm", "Owner's answers since the sign-off (2026-12-19, second set)") | ~~**A dose fault does not hold the queue today.** `ARM = RUN_PERMIT · PARK_N · ARM_SW` has no stall term, so after a stall `armed=1` stays, `ovf` never rises, and every queued and new request still starts, one per about 347 ms, stepped into the jam or delivered unwitnessed, with the witness dark, until `PRIME`. The proposal: `STALL_N` joins the ARM gate (`ARM_GATE_X = RUN_PERMIT · PARK_N · STALL_N`), so a latched stall holds the queue until `PRIME`, the existing `ARM_GATE_TAP` reports `armed=0` with no new MCU pin, and the witness reads disarmed. The design must analyse the stall latched at power-on (the first `PRIME` clears it), ARM falling mid-dose, and the announcements. Recommended to the owner; not on this board, and nothing here is decided.~~ *(Until Step 9p; superseded.)* `docs/fiber-interface-draft.md` §6 ("For the chair rig") and §12; spec §2.2. **Step 9p:** built as `ARM_GATE_X = ARM_PERMIT_PARK · STALL_N` and, because the gate alone was found unsafe (the recovery `PRIME` re-latches the stall or resumes the dose unwitnessed), a second gate on the dose latch's reset, which ends the dose: `DOSE_END_N = DOSE_DONE_CLK · ARM_GATE_X` since fix round 1 (ruling R-L103; `· STALL_N` at 3a3347d), so any closure of the gate (a stall, `PRIME`, `PURGE`, the park) abandons the dose in flight. `tests/test_stall_hold.py`; spec §4.2, §6.1, §9, §12 |
+| BL-45 | **Proposed: a hardware stall hold** (Step 9o Part A fix round 5, C-1; ruling R-L99) | **Closed** (Step 9p; the owner's "Design the hold", 2026-12-19; built, and its three behaviours **confirmed** by the owner the same day: "Confirm", "Owner's answers since the sign-off (2026-12-19, second set)") | ~~**A dose fault does not hold the queue today.** `ARM = RUN_PERMIT · PARK_N · ARM_SW` has no stall term, so after a stall `armed=1` stays, `ovf` never rises, and every queued and new request still starts, one per about 347 ms, stepped into the jam or delivered unwitnessed, with the witness dark, until `PRIME`. The proposal: `STALL_N` joins the ARM gate (`ARM_GATE_X = RUN_PERMIT · PARK_N · STALL_N`), so a latched stall holds the queue until `PRIME`, the existing `ARM_GATE_TAP` reports `armed=0` with no new MCU pin, and the witness reads disarmed. The design must analyse the stall latched at power-on (the first `PRIME` clears it), ARM falling mid-dose, and the announcements. Recommended to the owner; not on this board, and nothing here is decided.~~ *(Until Step 9p; superseded.)* `docs/fiber-interface-draft.md` §6 ("For the chair rig") and §12; spec §2.2. **Step 9p:** built as `ARM_GATE_X = ARM_PERMIT_PARK · STALL_N` and, because the gate alone was found unsafe (the recovery `PRIME` re-latches the stall or resumes the dose unwitnessed), a second gate on the dose latch's reset, which ends the dose: `DOSE_END_N = DOSE_DONE_CLK · ARM` since Step 9t (`· ARM_GATE_X` from Step 9p fix round 1; ruling R-L103; `· STALL_N` at 3a3347d), so any closure of the gate (a stall, `PRIME`, `PURGE`, the park) abandons the dose in flight. `tests/test_stall_hold.py`; spec §4.2, §6.1, §9, §12 |
 
 **15 rows are carried to sign-off:** BL-01, -03, -04, -10, -14, -15, -16, -17, -20, -21, -22, -23, -24, -25 and -37.
 Twenty-three are closed. BL-25 is carried with Task 12 as its owner.
@@ -256,7 +256,7 @@ gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are cl
 - **The nut is decided by M4's wall measurement.** ≤ about 2.4 mm at the ports: three C&K
   472706201, no washer, no spot-face. Thicker: the owner chooses the kit or a spot-face (spec §13,
   part-selection §19.1, floorplan Part B item 1). *(Superseded by R-L96: the C&K nut fits any wall
-  ≤ 2.81 mm; no spot-face.)*
+  ≤ 2.81 mm; no spot-face. Nobody measures M4 since Step 9q: the drawing's 2.80 passes.)*
 - **The "ready" rule (re-review 1, I-7):** ready = lit > 60 ms; queue empty = lit > 200 ms *(350 ms
   since fix round 5, I-9, ruling R-L99: below, "Changes since sign-off, Step 9o Part A fix round 5")*; "ready"
   never zeroes a reader's count (`docs/fiber-interface-draft.md` §6, §9; spec §2.2, §12).
@@ -268,8 +268,8 @@ gasket is the lid seal, and the BNC is one whose seat is printed. 26 rows are cl
   held, lit up to 319.7 ms: the resync is 350 ms since fix round 5, I-9.)*
 - **Ruling R-L96 (the controller, 2026-12-16), the nut** (from `step-9o-nut-research.md`): Broadcom
   AV02-3593EN allows wall + nut + washer ≤ 5.1 mm. Three C&K 472706201 (DigiKey CKN1828-ND, €0.75),
-  no washer, ≤ 0.8 N·m, torque stripe, no thread retainer; the HFBR-4411Z kit only if M4 measures
-  the wall above 2.81 mm; the spot-face option dropped. Part B: Broadcom's keyed cut-out (Ø 9.80 mm,
+  no washer, ≤ 0.8 N·m, torque stripe, no thread retainer; the HFBR-4411Z kit only for
+  a wall above 2.81 mm (the drawing's thickest: 2.80, Step 9q); the spot-face option dropped. Part B: Broadcom's keyed cut-out (Ø 9.80 mm,
   flats 8.0 mm), every housing seated on the wall. **Priced €629.79**: the accepted €732.20 less the
   kit (€104.66) plus the nuts (€2.25), a reduction of €102.41 on the figure the owner accepted.
 - Nothing priced changes.
@@ -641,7 +641,7 @@ The sign-off below stands as given. These follow the owner's answers of 2026-12-
   - Levels: 5 V LVC, V_IH 0.7 × VCC, from HC outputs; active-HIGH permits, so `STALL_N` LOW closes both.
     Delay 1–3.8 ns (SCES557E): the timed model takes 4 ns, and `tests/test_timed_model.py` passes.
 - **What it does.** A latched stall closes the ARM gate: no dose starts until `PRIME` clears the latch;
-  requests queue (past 15, `ovf`); `ARM_GATE_TAP` gives the supervisor `armed=0` with no new MCU pin, so the
+  requests queue (past 15, `ovf`) *(until Step 9t, below: a stop now discards them)*; `ARM_GATE_TAP` gives the supervisor `armed=0` with no new MCU pin, so the
   status line reads `armed=0 why=gate`; the witness reads disarmed. The rig's pacing with its pause on
   `armed=0` is now enough on its own (the draft's §6).
 - **Why unit 2 (found by the analysis, and for the owner to confirm).** With unit 1 alone a stall inside a
@@ -681,7 +681,7 @@ The sign-off below stands as given. These follow the owner's answers of 2026-12-
     last revolution with a 76.3–77.97 ms MCU stall laid over its closure could be counted as one dose with
     one revolution less turned (spec §6.1; closed by the owner's "Shorten the watchdog", 2026-12-19, built in firmware by ruling R-L104: RL 66 keeps the gate unread under 74.71 ms);
   - **an `ARM_SW` disarm** (DIP, float, battery, air) is not a term of `ARM_GATE_X`: those doses freeze and
-    resume, as before.
+    resume, as before. *(Until Step 9t, below: every stop now ends the dose.)*
 - **Three behaviours for the owner to confirm:**
   1. **a stalled dose's remainder is abandoned**, never resumed (unit 2);
   2. *(changed in fix round 1, ruling R-L103)* **a `PRIME` or `PURGE` pressed during a dose ends that dose at
@@ -709,7 +709,8 @@ and `fixture.step` (the table's sha in both): a 6.0 mm 5052 base whose end face 
 24431 standoffs at the board's holes, and a 2.5 mm wall plate with the three keyed cut-outs (Ø9.80, flats 8.0) at the
 ports' x and 18.71 above the base. **The two locating features to the board are the H3 and H5 standoffs**, 0.96 behind
 the slots' centres, so the screws bear on the slots' back ends as the nuts pull the ports out. Stack: ± 0.253 placed;
-**± 0.453 with M7 measured** (inside the slots' ± 0.6), ± 0.653 without; residual 0.30. The BOM's two port lines and
+**± 0.453 with M7 measured** (inside the slots' ± 0.6), ± 0.653 without (inside their ± 0.9 since Step 9q,
+which drops the measurement); residual 0.30. The BOM's two port lines and
 `pcbway-assembly-remarks.txt` carry the procedure, with the 0.05 feeler gate before soldering. **How it reaches PCBWay
 is the owner's choice** (below); it is listed as unpriced tooling.
 
@@ -735,6 +736,208 @@ as relayed. The box's own 43 Ω is unchanged.
 | R-L102 | M12's loose HFBR-1414TZ, dropped | −€29.32 |
 | The fixture SF1 | made from `fixture.step` | unpriced |
 | **Total** | €669.79 − €29.32 = €640.47, + €1.03 | **€641.50** plus the extra SN74HC74DR |
+
+### Changes since sign-off, Step 9q (2026-12-23): the box fit at the drawing's tolerances, and the routing
+
+**The owner's decisions.** 2026-12-23: "I will not get box measurements." 2026-12-21: the board is autorouted
+(KiCadRoutingTools), sensitive nets first. **Ruling R-L107 (the controller):** the design works at Gainta drawing
+HQ011's full tolerances (± 0.3, hole diameters ± 0.1), and what the drawing cannot settle is a fit-up step at
+assembly, not a measurement the owner owes.
+
+**Part A, the box** (floorplan §1.1, §2.2, §2.5; `tests/test_box_corners.py`):
+
+- **M7: the board's float is ± 0.9 in y, was ± 0.6.** The slots are unchanged (3.7 × 4.9); the washer's courtyard,
+  the copper keep-outs and H5's bare pad (7.1 × 8.9, was 8.3) follow. The ports' common offset of ± 0.653 now fits
+  with 0.247 to spare. No part moved.
+- **M6: the plate's seven post holes are 4.8 mm, were 4.0.** The drawing's ± 0.3 applies to the posts' places (its
+  ± 0.1 is for hole diameters only), so 4.0 did not pass an M3.5 at every corner.
+- **M4: the C&K nut fits the drawing's thickest wall** (5.09 of 5.1). A port standing back on a wall over 2.50 mm
+  takes no shim. If a finished box has one, the build stops and the owner is asked. R-L96's "no spot-face" stands: facing
+  the inner wall at the ports that touch is an option to put to the owner then, not an approved remedy.
+- **M11: the cut-outs are marked from the stack at assembly**, with SF1's returned wall plate as the template.
+- **M9 stays** a check on the finished box. M1, M2, M5, M8 and M10 pass at every corner; M3 passes for the board,
+  and the pump's height (scaled [S]) is a dry fit.
+
+**Part B, the routing** (floorplan §7, §9; `tests/test_routing.py`; `hardware/gen/juicer_routing.py`):
+
+- **Status (2026-12-24): the fallback.** This board is routed and its DRC with schematic parity is clean. It is the finished slow
+  version, kept because the owner has chosen a faster design with a different pump. It is **not ordered, not independently
+  reviewed, and not for use with an animal**.
+
+- **The board is routed** on four layers: signals and power on F.Cu and B.Cu, In1 and In2 whole GND planes, GND
+  poured on all four. DRC on the committed board, with schematic parity: 0 errors, 0 unconnected, 0 parity; no loose
+  end, no starved pad; 360 silkscreen warnings, none on a label a builder needs. 2160 vias, 13,643 tracks (19.1 m).
+- **No part of the frozen placement moved.** Step 9t's 1f949d9 has the same places for U209, C217, Q203 and R223.
+- **The motor cut-off is routed.** `MOTOR_CUT_MCU`: 108.3 mm with 2 vias, 22.4 mm of it within 2 mm of a direction line and none near a motor lead. Step 9t's margin assumes 110 mm beside each (10.2 pF each, a gate peak of 0.32 V), so the board is no worse. R223 is joined
+  to Q203's gate by its own 3 mm track (`check_motor_cut`).
+- **+5V at the reward receiver was a fault, and is fixed.** U204 needs 4.75 V; on the first routed board 0.5 mm tracks left it
+  4.58 V and the fiber LEDs 57 mA. A drawn 1.5 mm trunk with 1.2 / 0.7 vias now gives it 4.770 V with every load at its
+  worst at once (20 mV over) and 4.776 V at the realistic peak of 0.49 A. `check_supplies` holds every IC with a published minimum to it; the
+  next smallest margins are U54 258 mV and U7 277 mV. The margin at U204 is measured on the bench (spec §12).
+- **Ruling R-L109 (the controller):** a +5V or +3V3 stretch under 0.3 mm is judged by calculation, not by length: at most 25 mV,
+  under 10 °C, and each IC past it with its own capacitor on its side. The worst is 2.2 mm of 0.15 at (89.5, 39.6), 0.4 mV.
+- **0.2 mm holes.** PCBWay allows them to 1.6 mm of board and a depth ratio of 8, which this board meets with nothing to spare. All but 110
+  such vias were enlarged; those had no room. `pcbway-assembly-remarks.txt` asks PCBWay about those with the quote.
+- **Two routers.** KiCadRoutingTools could not join the last nets; `push_route.py`, this repository's own, did, and about a fifth of the
+  signal copper is its. Every check runs on the finished board and does not ask which program laid a track.
+- **Drawn, not autorouted:** the pack, VCELL and VBAT copper, both Kelvin pairs, the FETs' gate leads, the motor's
+  phases and their return, the moat's crossings, the crystal, CHASSIS and the regulators' thermal vias.
+- **The moat's opening is y 2–10** (y 2–9 on the 138 mm board; R-L80 ruled 9 mm). It is still one opening, at the
+  battery entry, under the 10 mm limit.
+- **The routing is kept.** `routing.json` and `routing-fill.json` are replayed by the generator, keyed to the
+  netlist and the placement; a plain run writes the same routed board and refuses anything else.
+
+### Changes since sign-off, Step 9t (2026-12-23): a stop throws the waiting rewards away
+
+**The owner's decision (2026-12-23): "Throw them away when stopped (Recommended)."** Until now up to 15
+requests made while the box was stopped were kept and given at the re-arm. **The cost accepted:** rewards
+earned but not yet received at a stop are lost, and staff make them up. **The welfare review waits for his
+re-confirmation, and the fiber contract for the peers' new agreement.**
+
+- **The queue.** `QUEUE_CLR = NOT(ARM)` drives the queue counter's clear (`U11` pin 14, was `POR`). The gate is
+  `U54` unit 6, a spare SN74HCT04 inverter. `ARM` is LOW in every stop, in POR and with the MCU dead or in reset,
+  so the queue is emptied at a stop and held empty until the re-arm.
+- **The dose in flight.** `U208` pin 6 moves from `ARM_GATE_X` to `ARM`, so `DOSE_END_N = DOSE_DONE_CLK · ARM` and a
+  supervisor disarm (DIP, float, battery, air, or an MCU reset) ends the dose, as a stall, `PRIME` and `PURGE`
+  already did. The head is left off its index, so the box needs one `PRIME`. **It needed that `PRIME` before this
+  step too,** and asked for it at once, because the frozen dose let the watchdog latch the stall. **Now, if the stop came
+  under 96 steps past the last crossing, the box first re-arms and gives one whole dose that is not
+  certified** (spec §6.1).
+- **Why pin 6 stays on `ARM` (fix round 1, ruling R-L108).** Both wirings ran with the queue, the dose and the
+  watchdog in one model of the netlist (`tests/test_stop_whole_box.py`), cut at every step of 1 to 4 revolutions.
+  On `ARM`, nothing is ever given late. On `ARM_GATE_X`, a whole dose is given late when the stop comes before the dose's
+  first step (or while a slow rotor has not started), and the turns that were left are given late when it comes on an
+  index crossing: the watchdog does not run there. **With one failed part** (the stall not reaching the gate),
+  `ARM_GATE_X` gives the rest of every cut dose late; `ARM` still gives nothing.
+- **"Ready" before `ARM`.** The frame's lit terminator is 50 ms, was 100: `ARM` now rises at most 52.5 ms after the
+  light, before the peers' 60 ms "ready". A request in that window is now lost, not held. The arming policy's
+  **generation is 2** (firmware and Python). Residual: a stalled MCU tick can keep
+  the line lit to at most 126 ms with `ARM` LOW; the frame is then abandoned and replayed, and `ARM` rises about 3.5 s later.
+- **What it costs in hardware:** no part, no price, no moved part. **Five nets change, and two more in fix round 1:** `QUEUE_CLR` (new, `U54.12` to
+  `U11.14`), `ARM` (+ `U54.13`, `U208.6`), `ARM_GATE_X` (− `U208.6`), `POR` (− `U11.14`), GND (− `U54.13`, which was tied
+  off); then `REWARD_EDGE_P` (+ `U20.2`) and `REWARD_EDGE_N` (gone: `U16.4` is unused). The board needs those pins' tracks routed again.
+- **Not changed:** the stall hold (BL-45) still stops the box; `QUEUE_OVERFLOW` cannot be set by a stop or a
+  re-arm. **An older fault, fixed in fix round 1:** it also set when the 15th waiting request was accepted, so
+  `ovf` rose with nothing lost. `U20` pin 2 now reads `REWARD_EDGE_P`, and it sets only on a refused request
+  (its one 12 µs exception went in fix round 2, below).
+- **Fix round 2 (ruling R-L111): a request that meets a dose start is counted once.** An older fault, found by the
+  reviewer: the queue counter's two clocks could be LOW together, which its data sheet forbids. A request in the
+  12 µs before a dose start was lost; one in the 12 µs after it added a dose nobody asked for; `ovf` showed neither.
+  A request now waits 26 µs, counts at 55 µs, and holds dose starts off until then (spec §3.1).
+  - **Parts:** one package, `U209` SN74LVC1G08DBVR (SOT-23-5), with `C217` 100 nF; `R219` 47 kΩ and `C216` 1 nF; `R220` 10 kΩ
+    and `C218` 1 nF; `R42` goes from 22 to 100 kΩ in place. 48 → 49 packages, 365 → 371 parts (373 with fix round 3's tap). Nothing moved. +€0.68, to €642.18 priced with the tap
+    (€642.69 with fix round 5's cut-off, below). Two spare halves are used up: `U20`'s second monostable and `U8`'s second section.
+  - **Pins** (as of fix round 3)**:** `U16.1` reads `REQ_WAIT_N`, `U16.2` is on +5V, `U20.5` is unconnected, `U16.4` gives `REQ_BUSY_N`, `U19.13` and `U20.2` read `REWARD_COUNT_P`, `U25.4` reads
+    `ARM_NO_REQ`, `U30.9` reads `DOSE_START_RC`. ERC 0.
+  - **No substitution:** `U30` (its 0.4 V hysteresis sets the shortest start pulse) and `U209`.
+  - **Evidence:** `tests/test_queue_overlap.py` (the old circuit fails it) and `hardware/spice/request_hold_off.py`.
+  - **A defect of this step's own, fixed:** in rounds 0 and 1 two sheets (sequencer, sensors) carried the sheet path of a
+    temporary copy. The netlist was right. They carry this project's path again.
+- **Fix round 3 (ruling R-L112): one race of fix round 2's own, removed.** BUSY was started by one output of the WAIT
+  monostable while the other held the count shut. On a board where the second is the slower, every request counted
+  twice: 16 of the reviewer's 120 random boards. BUSY is now started by the output that holds the count shut. No part, no price, nothing moved.
+  - **The same race elsewhere:** the other '123 and gate pairs on this path were run with every output's delay independent, at
+    0.2 to 2 times (240 random boards): none wrong. Fix round 2's wiring fails the same test.
+  - **Widths corrected:** the '123's constant at 1 nF is about 0.55, not 0.45 (spec §3.1). The in-step lit gap is 54.2 ms, published as 54.1.
+- **BL-46: single faults in the queue, the dose and the prime logic (fix round 3; made complete in fix round 4, review 4).** *Simulated:* each of the
+  62 nets of the model, forced LOW and HIGH on the placed netlist (`tests/test_single_faults.py`, which fails if a net is missing here), and five
+  nets of the park latch on the whole-box model. Rows marked *reasoned* are not simulated. **Corrected:** `PRESET_LOAD_N` HIGH gives a dose without end. Until
+  fix round 4 this table said "no dose at all", because the test helper left the net at the wrong level.
+  - **Check** is spec §12's check on every new board, with its item number. It finds a fault that is there on the day, not one that comes later.
+  - **Limit** is Step 9u's planned firmware, as its brief states it. **It is not built: until then the last column reads "nothing".**
+
+  | Fault | What it does | What shows it | Check | Limit |
+  |---|---|---|---|---|
+  | **The pump runs, and dropping `ARM_SW` does not stop it. The motor cut-off can (fix round 5)** | | | | |
+  | **`PRIME_OR_PURGE_OR_PARK`, `PRIME_OR_PURGE` or `PARK` HIGH** (`U28.11`, `U27.6`, `U28.13`; R4-5) | **steps without end, armed or stopped. The box reads armed and lit.** Until Step 9u drives the cut-off, only the power switch stops it. Older than Step 9t | the sound of the pump, juice with no request. **No reader sees it** | 1 | sees it; **with the cut-off, can stop it** |
+  | `PRIME_RAW` or `PURGE_RAW` LOW; `PRIME_ACTIVE` or `PURGE_ACTIVE` HIGH; `PANEL_CLEAR` LOW | the same, with the gate closed: as if the button were held. The owner accepted this for a stuck or shorted lead (2026-12-13) | the pump; `why=gate`; the witness reads disarmed | 1 | cannot tell it from a held button; **the time limit stops it at 81 000 steps: 120 s, 20.25 mL** (the owner, 2026-12-24) |
+  | `SW10`, the `PURGE` button that stays in, left or stuck in (Step 9v) | the same, backwards only: about 20 mL, away from the animal. The box does not get ready, and purges again at each switch-on | the button is seen to be in; `why=gate`, then `why=prime` | 8 | the same limit |
+  | `PARK_R_N` HIGH or `IDX_TICK` LOW | healthy until a `PRIME`; then the park never ends | the pump runs on after the button is up; `why=gate` | 4 | as above |
+  | **Doses nobody asked for; a stop ends them** | | | | |
+  | `QUEUE_NOT_EMPTY`, `QUEUE_OR_AB`, `QUEUE_OR_CD`, `QUEUE_QA`, `QUEUE_QB`, `QUEUE_QC` or `QUEUE_QD` HIGH; `DOSE_START_X` HIGH | dose after dose while armed, with no request; for `DOSE_START_X` with no pause between them | a reader sees more darks than requests, or one long dark | 1 | stops it |
+  | `DOSE_START_POS`, `DOSE_START_RC` or `DOSE_ACTIVE` HIGH; `SET_BAR` or `DOSE_ACTIVE_BAR` LOW | steps without end while armed | one long dark, past `T_fault` | 1 | stops it |
+  | **`PRESET_LOAD_N`, `DOSE_DONE_CLK`, `DOWN_BORROW_1` or `DOWN_BORROW_2` HIGH; `DOWN_BORROW_0` either way** | nothing until a request; then **one dose without end**: 13,502 steps in 20 s, about 67 turns or 3.4 mL at 50 µL a turn. Older than fix round 2 | the same | 1 | stops it, **by its cap on one run only** (R4-2); counting doses misses it |
+  | **`DOSE_END_N` HIGH** | the same, **and it goes on by itself after a stop and re-arm** | the same | 1 | stops it, again at each re-arm |
+  | `REWARD_EDGE_P` HIGH (`U16.13`, its ~Q still working) | nothing until a request; then dose after dose: the counter can no longer count down. New with fix round 2 | more darks than requests | 1 | stops it |
+  | **Rewards given late or at the wrong time** | | | | |
+  | **`QUEUE_CLR` LOW** (R4-6) | **undoes this step unseen:** requests made while stopped are kept, and given at the re-arm | nothing, until doses come at a re-arm | **4** | stops it, if credit is cleared at every stop |
+  | `ARM` or `ARM_SW` HIGH | requests are given while the MCU says stopped, also inside the re-arm's frame | the witness's darks while `armed=0` | 4 | sees it; **with the cut-off, can stop it** |
+  | `ARM_GATE_X` HIGH | no button, park or stall closes the gate: a dose can run during a `PRIME` or after a jam | the status line stays `armed=1` while `PRIME` is held | 4 | nothing |
+  | `ARM_PERMIT_PARK` HIGH | the same for the buttons and the park; a stall still closes it | the same | 4 | nothing |
+  | **`STALL_N` HIGH** (`U34.8`; new in fix round 4) | nothing until the pump jams. **Then the jammed dose reads as a good one:** dark for 193 or 334 ms, then lit and armed (a reader takes 152.6 to 500 ms as one dose). The box goes on trying against the jam. Two faults at once, but the first is hidden. Older than Step 9t | **nothing on any line.** The animal gets no juice and the record says it did | **6** | nothing |
+  | `PARK_N` HIGH | the park runs past the index into a stall | the box does not re-arm after a `PRIME` | 4 | nothing |
+  | `RUN_PERMIT` HIGH, `PRIME_OR_PURGE` LOW | nothing: the park latch covers for them | nothing, and it is harmless alone | none | nothing |
+  | **`RATE_LIMIT_READY_BAR` HIGH** (new in fix round 4) | a start waits for the rate counter to come round, **up to 379 ms** | a reader's 350 ms rule can report a dose not taken that then comes | 1 | may stop it |
+  | `RATE_LIMIT_READY` HIGH; `RATE_BO_N` or `RATE_LIMIT_READY_BAR` LOW | waiting doses run with **no 50 ms pause**; the number is right | two doses read as one long dark | 5 | stops the box (the run is too long): safe, a false alarm in volume |
+  | **A dose lost or added now and then** | | | | |
+  | **`REQ_BUSY_N`, `ARM_NO_REQ` or `DOSE_START_Y` HIGH; `C216` open** | right until a request meets a dose start; then the old race is back | **nothing** | 2 | *reasoned:* an added dose, not a lost one |
+  | `C218` open | a start can be cut short in a window of 84 to 160 ns | **nothing** at bench steps; the start pulse's shape on a scope | none | nothing |
+  | `QUEUE_AND_AB` or `QUEUE_AND_CD` either way; `QUEUE_ROOM` HIGH; `QUEUE_OR_CD`, `QUEUE_QC` or `QUEUE_QD` LOW | right for a few requests; a long or full queue loses doses | fewer darks than requests | 5 | nothing |
+  | `QUEUE_QA`, `QUEUE_QB` or `QUEUE_OR_AB` LOW | a request waits for later ones, or is lost | the same | 1; `QUEUE_QB` 5 | stops it when a request has no steps; `QUEUE_QB`: nothing |
+  | `QUEUE_OVERFLOW`, `OVERFLOW_RESET_N`, `QUEUE_OVERFLOW_CLR_N` or `POR_N` LOW; `OVERFLOW_EVENT_N` or `QUEUE_OVERFLOW_BAR` HIGH | a refused request is not reported | nothing | 5 | nothing |
+  | `QUEUE_OVERFLOW` HIGH; `OVERFLOW_EVENT_N` or `QUEUE_OVERFLOW_BAR` LOW | `ovf` always shows; doses are right | the status line | 5 | nothing |
+  | **No reward, or almost none: safe for volume, and seen at the first request** | | | | |
+  | `REQ_WAIT_N`, `REWARD_COUNT_P` or `GATED_UP` either way; `REWARD_EDGE_P`, `QUEUE_ROOM`, `QUEUE_NOT_EMPTY`, `ARM_NO_REQ`, `REQ_BUSY_N`, `RATE_LIMIT_READY`, `PRESET_LOAD_N`, `DOSE_START_X`, `DOSE_START_Y`, `DOSE_START_POS`, `DOSE_START_RC`, `DOSE_ACTIVE`, `REWARD_IN`, `ARM` or `ARM_SW` LOW; `SET_BAR` or `QUEUE_CLR` HIGH; `R219`, `C41` or `R42` open | no dose at all | armed and lit, and no dark follows a request: rule 4 stops the reader. A person sees no juice | 1 | stops it (a request with no steps); `REWARD_IN` LOW: nothing, the MCU sees no request either |
+  | `ARM_GATE_X`, `ARM_PERMIT_PARK`, `RUN_PERMIT`, `STALL_N`, `PARK_N` or `POR_RC_RAW` LOW; `POR` HIGH | no dose at all: the gate never opens | `why=gate` | 1 | not needed |
+  | `STEP`, `GATED_STEP`, `STEP_CLK` or `STEP_CLK_AND_ARM` either way; `PRIME_BYPASS_STEP` HIGH | the pump does not turn | the dose shows as a fault | 1 | stops it |
+  | `RATE_BORROW_0` either way; `RATE_BO_N` or `REWARD_IN` HIGH | one dose (for `REWARD_IN` at the moment of the fault), then none | as "no dose at all" | 1 | stops it; `REWARD_IN`: nothing |
+  | `DOSE_ACTIVE_BAR` HIGH; `DOSE_END_N`, `DOSE_DONE_CLK`, `DOWN_BORROW_1` or `DOWN_BORROW_2` LOW | each dose is one step or none | the dose shows as a fault | 1 | nothing |
+  | `PRIME_ACTIVE`, `PURGE_ACTIVE`, `PRIME_BYPASS_STEP` or `PRIME_OR_PURGE_OR_PARK` LOW; `PRIME_RAW` or `PURGE_RAW` HIGH | that button does nothing, or the pump does not turn | the person pressing it | 4; `PURGE` by the daily checklist | not needed |
+  | `PARK` or `PARK_R_N` LOW; `PANEL_CLEAR` or `IDX_TICK` HIGH | no park: the head stops off the index | the next dose ends early as a fault, or the box does not re-arm | 4 | not needed |
+  | **The motor cut-off's own faults (fix round 5; *reasoned*, not in the 62 nets)** | | | | |
+  | **`MOTOR_CUT_MCU` LOW or its track open; `Q203` open; PB5 dead** | **nothing: the cut-off is gone,** and with it the time limit and the stop for R4-5 | **nothing** | **7** | is lost |
+  | `MOTOR_CUT_MCU` HIGH; `Q203` shorted drain to source | no torque: no doses, no `PRIME` | each dose shows as a fault; the pump does not turn | 1 | not needed |
+  | `R223` open | nothing while the MCU drives the pin. In a reset the gate floats: doses are stopped then anyway, and a `PRIME` may be weak | nothing | none | not needed |
+  | `Q203` leaking more than its data sheet allows | less torque, then stalls | jams with nothing in the line | 1, if large | nothing |
+  | `Q203` shorted drain to gate | PB5's LOW pulls `VREF` down: no torque, as the row above. **But asserting the cut then drives `VREF` to about 3 V: the coils limit the current, at 2 to 3 A a phase instead of 0.68, and a held `PRIME` runs.** A pump that does not turn under `PRIME` must be switched off, not held | each dose shows as a fault; the pump does not turn | 1 | **makes it worse:** see left |
+  | **The rest** | | | | |
+  | `PARK_REV` HIGH, `DIR` LOW | a dose turns backwards and the stall latch stops it within two steps | `why=gate` | 1 | not needed |
+  | **`PARK_REV` LOW, `DIR` HIGH** | **`PURGE` pumps towards the animal** | the person pressing it, if they watch the line | the daily checklist | nothing |
+  | `POR` LOW; `POR_N`, `POR_RC_RAW`, `OVERFLOW_RESET_N` or `QUEUE_OVERFLOW_CLR_N` HIGH | nothing once running. *Reasoned:* a latch may power up set; `ARM_SW` LOW still clears the queue and the dose | `why=gate` at some switch-ons, or an `ovf` that does not clear | none | nothing |
+  | A `DIP_BIT` line stuck | *reasoned:* a wrong preset, the same every time; the MCU reads the same line, so its cap follows the wrong value | the volume; `cfg` against the switches | none | nothing |
+  | `R220` open | *reasoned:* `U30.9` floats on `C218`: no dose, or as `DOSE_START_RC` HIGH | as those rows | 1 | as those rows |
+
+  **New parts that alone can stop every dose:** `U20` unit 2, `U209`, `U8` section 2, and their R and C. They fail to no reward.
+  **For the owner (R4-5):** the first row has the effect accepted on 2026-12-13 for a stuck `PRIME` lead, but that answer covered the lead, not these gates, and
+  here the box also reads healthy. `STALL_N` HIGH is also new to the owner: it is the one fault found here that makes a missed reward read as given. **The owner approved the cut-off for the first row on 2026-12-24 (fix round 5, below).** It does nothing for `STALL_N` HIGH.
+- **A limit on doses, whatever the cause (ruling R-L113).** The controller did not accept doses without end as a documented fault. The MCU will count
+  requests against doses and stop the box. **The wiring is on this board** (`U50`'s spare section, `R221`, `R222`, PA8; spec §3.1). **The firmware is
+  its own step: until it is done, nothing below is caught.** The rule was tried on the netlist model as a prototype (doses of 20 steps):
+
+  | Cause | The planned limit |
+  |---|---|
+  | `REWARD_EDGE_P`, `QUEUE_NOT_EMPTY`, `DOSE_START_POS`, `DOSE_START_RC` or `DOSE_ACTIVE` stuck HIGH | **caught** in the first steps of the first extra dose, also with ticks up to 44 ms late |
+  | the same after refused requests or chatter | **caught late:** each refused request leaves a credit. 60 requests in 12 ms, then the fault: about 16 extra doses. The step must cap the credit |
+  | the count race back (`REQ_BUSY_N`, `ARM_NO_REQ` HIGH, `C216` open) | reasoned: an added dose is caught, a lost one is not |
+  | `REWARD_IN` or `REQUEST_TAP` noisy, or a far end sending requests nobody meant | **not caught:** each edge counts as a request |
+  | `STEP_TAP` open or stuck | **not caught:** the MCU sees no dose. Spec §12's STEP tap row finds it |
+  | `ARM` or `ARM_SW` stuck HIGH after the MCU | `ARM_SW` cannot stop it; **the cut-off can** (fix round 5), if the step drives it when doses run while it withholds `ARM_SW` |
+  | `PRIME_OR_PURGE_OR_PARK`, `PRIME_OR_PURGE` or `PARK` stuck HIGH (R4-5) | `ARM_SW` is not in that path; **the cut-off can stop it** (fix round 5), if the step drives it |
+  | a dose without end (`PRESET_LOAD_N`, `DOSE_END_N`, `DOSE_DONE_CLK`, `DOWN_BORROW_*`; R4-2) | caught **only if** the step adds a cap on one unbroken run: the preset plus a small margin |
+  | `QUEUE_CLR` stuck LOW (R4-6) | caught **only if** credit is cleared at every stop and requests while stopped earn none |
+  | `U50` dead (R4-7) | **all three taps at once:** the limit is blind and nothing shows. The step must treat "armed, requests counted, no steps" as a fault; with the request tap dead too, only a dose with no request is left to see. Its own failure is found by the check's item 3 |
+  | the MCU dead | its watchdog resets it and `ARM_SW` falls. An MCU that runs but no longer counts is **not caught** |
+
+  **Where it is not caught, only these limit the doses:** a person (`PRIME`, the DIP or the power switch; for `ARM` stuck HIGH without the cut-off, the power
+  switch), a reader that sees more darks than requests, and in the end an empty reservoir. The float switch acts through `ARM_SW` too.
+  - **The dose count must use the gap between doses.** A dose is 200 or 201 `STEP` edges (spec §2.2's runt first step). A plain division
+    stopped 12 of 150 healthy runs; counting by the gap stopped 0 of 400, and 0 of 130 requests placed round the arm edge.
+- **Fix round 5 (2026-12-24): the motor cut-off, approved by the owner that day.** `Q203` (AO3400A) shorts `VREF` to GND when the MCU drives
+  `MOTOR_CUT_MCU` (`U56.44`, PB5) HIGH; `R223` 100 kΩ holds its gate LOW otherwise (spec §4.2). 373 → 375 parts, no new part number, +€0.52, to **€642.69** priced.
+  **The hardware is built (1f949d9). The firmware that uses it is Step 9u's and is not:** until then BL-46's first group stands as before.
+  - **Pins:** `Q203` 1 `MOTOR_CUT_MCU`, 2 GND, 3 `VREF`; `R223` 1 `MOTOR_CUT_MCU`, 2 GND. No reference and no other net changed. ERC 0.
+  - **Placed** inside the motor corner, on the GND `VREF` refers to (floorplan §7 item 15). `U209` and `C217` take the places Step 9q's routing gave them.
+  - **No harm in health** (`hardware/spice/motor_cut.py`, `tests/test_spice_motor_cut.py`; nothing measured): the hot leakage lowers `VREF`, so the current, by at most
+    1.0 % at 55 °C (the data sheet's row) and 2.1 % scaled to 66 °C; `Q203`'s capacitance is 0.11 % of `C91`'s. With the MCU in reset, all of a 110 mm gate track's 10 pF coupled to `PHASE_A_DIR`
+    and as much again to a motor lead: the gate peaks at 0.32 V and `VREF` moves by 0.09 %. Ten times that coupling, the control, turns `Q203` on. `R223` stays 100 kΩ, with no capacitor.
+  - **It works in simulation:** 0.68 A to at most 0.04 A a phase within 5 ms, over the coils, packs and op-amp offset; the peak on release is at most 1.18 A, as in an ordinary reversal.
+  - **What it does not do:** help with the MCU dead; show its own silent failure (spec §12's item 7 tests each new board); stop anything before Step 9u's firmware exists.
+  - **For Step 9u:** after a cut the rotor is free, so the box needs a `PRIME` before the next certified dose; and see `Q203`'s drain-to-gate row in BL-46.
+- **Step 9v (2026-12-24): `SW10`, a `PURGE` button that stays in,** APEM IPR1SAD2, off the board and across `SW9` at its terminals (spec §7.3, §8, §9; part-selection §17). +€15.81, to **€658.50** priced.
+  The exported netlist, the board file and the frozen placement are the same as at 1f949d9; ERC 0.
+  - **It departs from `SW8`/`SW9` in one point:** the case and actuator are plastic, but the bezel and bushing are painted zinc, as `SW1`'s are metal. The contacts stand 1,000 V RMS from them.
+- **Evidence:** `tests/test_stop_discard.py` on the placed netlist, with Step 9p's wiring as the failing control. ERC 0.
+  Simulated and calculated, not measured: spec §12's rows carry the bench checks.
 
 ### Owner's answers since the sign-off (Jake Westerberg, 2026-12-13)
 
@@ -868,7 +1071,7 @@ relayed to the implementer verbatim. Source: the controller's relay.
     edge since the gate's closure began and the closure is at least 10 ms old, so a `PURGE` whose own park
     latches the stall stays `gate`; the first form (silent for the last 10 ms only) would have named it
     `stall`. **A status-line contract change, planned** for the firmware with a policy-generation
-    bump (1 → 2); not built. The rule and its failure modes are the fiber draft's §12 item 8, and the
+    bump (1 → 2; 2 → 3 since Step 9t took 2); not built. The rule and its failure modes are the fiber draft's §12 item 8, and the
     contract is `docs/wl-xcon-interface-note.md` §6.
 
 **Dated, for the record: "Accept and push" (2026-12-19)** is answer 4 of the first set above: the €669.79 of
@@ -877,6 +1080,18 @@ Step 9o Part B accepted, and `9e935a2` pushed.
 **Also of 2026-12-19, recorded as other repositories' decisions, not his answers here:** wl-sync's owner ends
 the status fiber on the sync box's CM5 (a GPIO19 PIO UART behind an SN74LVC541A on +3V3, `R321` 2.2 kΩ 1 % to
 +3V3, `U99`, the MCP2221A, removed; final: wl-sync's review closed 2026-12-19, dark ≥ 2.58 V at the draft's corner and ≥ 2.67 V at their board's, both tested; their commit local); wl-touchtrain's owner's R77 and R78 (wl-touchtrain `feab07b`). The draft's §11 and §12.
+
+### Owner's answers since the sign-off (Jake Westerberg, 2026-12-24)
+
+Given through the controller's question dialog on 2026-12-24, and relayed to the Step 9t implementer.
+
+1. **The motor cut-off: "Add it (Recommended)".** The question gave its cost as about €0.52 and the total as about €642.69, up from €641.50, and said that it needs the
+   safety software, does not help if the processor itself fails, and is tested on each new board because its own failure shows nowhere. The computed total is the same.
+2. **A time limit on `PRIME` and `PURGE` in software: "Yes, with a generous limit (Recommended)".** This changes the answer of 2026-12-13 (a stuck or shorted lead runs the pump until the box
+   is switched off; no limit). The daily checklist stays.
+   **The time, asked separately the same day: "2 minutes is fine".** So 81 000 steps, 120 s, 20.25 mL. The figures are calculated, not measured on a pump. The firmware is Step 9u's, not merged here.
+3. **A one-press `PURGE`: "Add a button that stays in (Recommended)".** The owner had asked for "a button that runs for 2 min to do a 1 button purge in addition to the hold". The question said: `PURGE` only,
+   a second panel button wired alongside, running until the 2-minute limit or a second press, with no change to the board. It named no price. Built as `SW10` (Step 9v, below).
 
 ### Owner sign-off (Jake Westerberg, 2026-12-08)
 

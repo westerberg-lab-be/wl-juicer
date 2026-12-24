@@ -3,13 +3,13 @@
 A latched stall closes the ARM gate, and any closure of the gate ends the dose in flight:
 
     ARM_GATE_X = AND(ARM_PERMIT_PARK, STALL_N)       U208 unit 1, ARM_PERMIT_PARK = RUN_PERMIT AND PARK_N
-    DOSE_END_N = AND(DOSE_DONE_CLK, ARM_GATE_X)      U208 unit 2, the dose latch's reset (U29 pin 4)
+    DOSE_END_N = AND(DOSE_DONE_CLK, ARM)             U208 unit 2, the dose latch's reset (U29 pin 4)
 
 Unit 2's second input was STALL_N at 3a3347d; ruling R-L103 (Step 9p review 1, I-1) moved it to
 ARM_GATE_X, so DOSE_END_N = DOSE_DONE_CLK AND RUN_PERMIT AND PARK_N AND STALL_N. A stall, a PRIME,
-a PURGE and the park they start each abandon the dose in flight at once; a disarm through ARM_SW
-(the supervisor: DIP, float, battery, air) is not a term of ARM_GATE_X and still freezes the dose
-and resumes it, as before.
+a PURGE and the park they start each abandon the dose in flight at once. STEP 9t moved that input to
+ARM = ARM_GATE_X AND ARM_SW, so a disarm through ARM_SW (the supervisor: DIP, float, battery, air)
+ends the dose too, where it froze and resumed it before (tests/test_stop_discard.py).
 
 Each claim is checked on the placed netlist and then against a NEGATIVE CONTROL, the same
 netlist with the one U208 input that makes the claim moved. A claim that the control also
@@ -29,6 +29,7 @@ import copy
 
 import pytest
 
+from tests.queue_sim import MUX
 from tests.test_witness_logic import (ALIGNED_BEFORE, ALIGNED_ON, COUNTS_PER_STEP, NSUB,
                                       STEPS_PER_REV, Bench, _driver, build_graph,
                                       dff_unit)
@@ -85,18 +86,19 @@ def test_the_hold_is_one_lvc2g08_on_the_gate(graph):
     assert graph.lib_id[HOLD].split(":", 1)[1] == "74LVC2G08"
     assert _driver(graph, "ARM_GATE_X") == ("74LVC2G08", ["ARM_PERMIT_PARK", "STALL_N"])
     assert _driver(graph, "ARM_PERMIT_PARK") == ("74LS08", ["PARK_N", "RUN_PERMIT"])
-    # Ruling R-L103: the dose latch's reset reads the whole gate, not the stall alone.
-    assert _driver(graph, "DOSE_END_N") == ("74LVC2G08", ["ARM_GATE_X", "DOSE_DONE_CLK"])
+    # Ruling R-L103: the dose latch's reset reads the whole gate, not the stall alone; since Step 9t
+    # it reads ARM, the gate with the supervisor's ARM_SW in it.
+    assert _driver(graph, "DOSE_END_N") == ("74LVC2G08", ["ARM", "DOSE_DONE_CLK"])
     # The dose latch's reset is DOSE_END_N, not the counter's borrow directly.
     assert _driver(graph, "DOSE_ACTIVE_BAR") == ("74HC00", ["DOSE_ACTIVE", "DOSE_END_N"])
     # DOSE_DONE_CLK's one load is the hold: nothing else can end a dose behind its back.
     loads = [(r, p) for (r, p), n in graph.pin_net.items()
              if n == "DOSE_DONE_CLK" and graph.pin_type[(r, p)] == "input"]
     assert loads == [(HOLD, "5")], loads
-    # ARM_GATE_X's loads: ARM's AND, the supervisor's tap, and now unit 2 (and the 100k).
+    # ARM_GATE_X's loads: ARM's AND and the supervisor's tap (and the 100k). Unit 2 reads ARM.
     loads = sorted(r for (r, p), n in graph.pin_net.items()
                    if n == "ARM_GATE_X" and graph.pin_type[(r, p)] == "input")
-    assert HOLD in loads, loads
+    assert len(loads) == 2 and HOLD not in loads, loads
 
 
 def test_the_tap_reads_the_gate_with_the_hold_in_it(graph):
@@ -123,6 +125,10 @@ def evaluate(graph, net, inputs, depth=0):
     if net == "GND":
         return False
     assert depth < 20, f"{net}: no forced input reached"
+    ref, pin = next((r, p) for r, p in graph.net_pins[net] if graph.pin_type[(r, p)] == "output")
+    if graph.lib_id[ref].endswith(":74LS157"):                  # one symbol, four sections
+        s, i0, i1 = (graph.pin_net[(ref, p)] for p in MUX[pin])
+        return evaluate(graph, i1 if evaluate(graph, s, inputs, depth + 1) else i0, inputs, depth + 1)
     part, ins = _driver(graph, net)
     v = [evaluate(graph, n, inputs, depth + 1) for n in ins]
     if part in ("74LS08", "74LVC2G08", "74LS11"):
@@ -138,7 +144,8 @@ def evaluate(graph, net, inputs, depth=0):
 
 # Every term of DOSE_START_POS other than the gate, at the value that lets a dose start.
 READY = {"QUEUE_NOT_EMPTY": True, "RATE_LIMIT_READY": True, "DOSE_ACTIVE_BAR": True,
-         "ARM_SW": True, "RUN_PERMIT": True, "PARK_N": True}
+         "ARM_SW": True, "RUN_PERMIT": True, "PARK_N": True,
+         "REQ_BUSY_N": True}                                    # no request being counted (Step 9t)
 
 
 def test_dose_start_pos_is_the_gate_and_its_ready_terms(graph):
@@ -147,7 +154,10 @@ def test_dose_start_pos_is_the_gate_and_its_ready_terms(graph):
     terms = set()
     for n in ins:
         terms |= set(_driver(graph, n)[1])
-    assert terms == {"QUEUE_NOT_EMPTY", "RATE_LIMIT_READY", "ARM", "DOSE_ACTIVE_BAR"}, terms
+    assert terms == {"QUEUE_NOT_EMPTY", "RATE_LIMIT_READY", "ARM_NO_REQ", "DOSE_ACTIVE_BAR"}, terms
+    for arm in (True, False):                                  # ARM_NO_REQ = ARM AND REQ_BUSY_N, U8
+        for free in (True, False):
+            assert evaluate(graph, "ARM_NO_REQ", {"ARM": arm, "REQ_BUSY_N": free}) is (arm and free)
 
 
 @pytest.mark.parametrize("stall_n", [True, False])
@@ -166,29 +176,29 @@ def test_negative_control_the_old_gate_starts_a_dose_with_a_stall_latched(graph)
 
 
 # Every term of the gate at its open value.
-GATE_OPEN = {"RUN_PERMIT": True, "PARK_N": True, "STALL_N": True}
+GATE_OPEN = {"RUN_PERMIT": True, "PARK_N": True, "STALL_N": True, "ARM_SW": True}
 
 
-@pytest.mark.parametrize("term", [None, "STALL_N", "RUN_PERMIT", "PARK_N"])
+@pytest.mark.parametrize("term", [None, "STALL_N", "RUN_PERMIT", "PARK_N", "ARM_SW"])
 @pytest.mark.parametrize("done", [True, False])
 def test_the_dose_latch_reset(graph, term, done):
-    """DOSE_END_N = DOSE_DONE_CLK AND RUN_PERMIT AND PARK_N AND STALL_N (R-L103): the counter's
-    borrow ends a dose as before, and so does any one of the gate's terms going LOW -- a stall,
-    PRIME or PURGE (RUN_PERMIT), or the park they start (PARK_N)."""
+    """DOSE_END_N = DOSE_DONE_CLK AND RUN_PERMIT AND PARK_N AND STALL_N AND ARM_SW (R-L103; ARM_SW
+    since Step 9t): the counter's borrow ends a dose as before, and so does any one of ARM's terms
+    going LOW -- a stall, PRIME or PURGE (RUN_PERMIT), the park they start (PARK_N), or the
+    supervisor's own stop (ARM_SW)."""
     inputs = dict(GATE_OPEN, DOSE_DONE_CLK=done)
     if term:
         inputs[term] = False
     assert evaluate(graph, "DOSE_END_N", inputs) is (done and term is None)
 
 
-def test_arm_sw_is_not_a_term_of_the_dose_latch_reset(graph):
-    """A disarm through ARM_SW (the supervisor: DIP, float, battery, air) closes ARM but not
-    ARM_GATE_X, so it does not end the dose: GATED_STEP stops (ARM is LOW), DOSE_ACTIVE stays
-    HIGH, and the dose freezes and resumes when ARM returns, as before Step 9p."""
-    for arm_sw in (True, False):
-        inputs = dict(GATE_OPEN, DOSE_DONE_CLK=True, ARM_SW=arm_sw)
-        assert evaluate(graph, "DOSE_END_N", inputs) is True
-        assert evaluate(graph, "ARM", inputs) is arm_sw
+def test_negative_control_before_step_9t_arm_sw_froze_the_dose(graph):
+    """With U208 pin 6 on ARM_GATE_X (Step 9p) a disarm through ARM_SW stopped GATED_STEP and left the
+    dose latch set, so the remainder ran at the re-arm."""
+    g = rewire(graph, HOLD, "6", "ARM_GATE_X")
+    inputs = dict(GATE_OPEN, DOSE_DONE_CLK=True, ARM_SW=False)
+    assert evaluate(g, "ARM", inputs) is False and evaluate(g, "DOSE_END_N", inputs) is True
+    assert evaluate(graph, "DOSE_END_N", inputs) is False
 
 
 def test_negative_control_without_the_second_gate_a_stall_does_not_end_the_dose(graph):
@@ -223,7 +233,7 @@ def test_the_park_is_set_only_by_a_button(graph):
     for stall_n in (True, False):
         for done in (True, False):
             inputs = {"PRIME_ACTIVE": False, "PURGE_ACTIVE": False, "POR": False,
-                      "PARK_N": True, "STALL_N": stall_n, "DOSE_DONE_CLK": done}
+                      "PARK_N": True, "STALL_N": stall_n, "ARM_SW": True, "DOSE_DONE_CLK": done}
             assert evaluate(graph, "DOSE_END_N", inputs) is (stall_n and done)
 
 
@@ -269,7 +279,7 @@ def test_por_holds_the_dose_latch_reset_in_both_latch_states(graph, stall_clear)
     for stall_n in (True, False):
         for park_n in (True, False):
             inputs = {"POR": True, "PRIME_ACTIVE": False, "PURGE_ACTIVE": False,
-                      "PARK_N": park_n, "STALL_N": stall_n, "DOSE_DONE_CLK": True}
+                      "PARK_N": park_n, "STALL_N": stall_n, "ARM_SW": True, "DOSE_DONE_CLK": True}
             assert evaluate(graph, "DOSE_END_N", inputs) is False
     b = Bench(graph, ALIGNED_ON, park=False, stall_clear=stall_clear)
     assert b.sim.net["POR"] is False
@@ -478,7 +488,9 @@ def check_press(graph, revs, kind, at, iwdg_max_ms=IWDG_MAX_MS, **kw):
     assert out["closed"] is not None and (out["reopened"] or 10 ** 9) - out["closed"] >= NSUB
     reasons = S.withheld_by(S.ArmInputs(abd_out_high=False, air_sensor_bypassed=True,
                                         reservoir_above_float=True, dip_preset_steps=200 * revs,
-                                        battery_ok=True, gate_open=False))
+                                        battery_ok=True, gate_open=False,
+                                        gate_silent=False, doses_within_limit=True,
+                                        press_within_limit=True))
     assert reasons == S.REASON_GATE
     # The witness cannot certify an abandoned dose. Even with ARM_SW never withdrawn (the worst
     # case), a dark run a reader would count as a dose (min_dose to T_fault) occurs only where
@@ -622,7 +634,7 @@ def test_negative_control_under_3a3347d_these_presses_resumed(graph, kind, at):
     assert pout["turned"] < out["turned"] - 2.0, (pout, out)
 
 
-# ------------------------------------------------------- glitches at ARM_GATE_X's edges (timed)
+# ------------------------------------------------------- glitches at ARM's edges (timed) -
 
 def watched(model_name, nets):
     """A timed model (tests/timedsim.py) that logs every change of `nets`, with its time in ns."""
@@ -655,19 +667,18 @@ def edges(log, net):
 @pytest.mark.parametrize("kind, at", [("prime_at", 150), ("purge_at", 250)])
 def test_a_press_mid_dose_gives_dose_end_n_one_clean_fall_and_rise(graph, model, kind, at):
     """GLITCHES (R-L103's third question), on the timed model at four delay sets. A press
-    mid-dose: DOSE_END_N falls once, one LVC delay after ARM_GATE_X, and rises once, one LVC
-    delay after the gate reopens, with no runt on either edge. At the reopening ARM (an HC08
-    after ARM_GATE_X, and ARM_SW besides) is slower than DOSE_END_N (an LVC after it), and a new
-    dose's set comes through two more HC08s and an inverter after ARM, so the reset is always
-    released before a set can arrive: the latch never sees both at once."""
+    mid-dose: DOSE_END_N falls once, one LVC delay after ARM, and rises once, one LVC delay after
+    ARM returns, with no runt on either edge (ARM is an HC08 after ARM_GATE_X). A new dose's set comes
+    through two more HC08s and an inverter after ARM, so the reset is always released before a set
+    can arrive: the latch never sees both at once."""
     from tests import test_timed_model as TM
-    cls = watched(model, ["ARM_GATE_X", "DOSE_END_N"])
+    cls = watched(model, ["ARM", "DOSE_END_N"])
     with TM.using(cls):
         b = Bench(graph, ALIGNED_ON, release_phase=0.37)
         b.sim.log.clear()
         b.dose(2, idle_tail=400, **{kind: at})
     log = b.sim.log
-    gate, end = edges(log, "ARM_GATE_X"), edges(log, "DOSE_END_N")
+    gate, end = edges(log, "ARM"), edges(log, "DOSE_END_N")
     assert [v for _, v in gate] == [False, True], gate
     assert [v for _, v in end] == [False, True], end
     d = b.sim.D["74LVC2G08"]
@@ -678,26 +689,26 @@ def test_a_press_mid_dose_gives_dose_end_n_one_clean_fall_and_rise(graph, model,
 @pytest.mark.parametrize("model", TIMED_SETS)
 def test_a_jam_gives_dose_end_n_one_clean_fall(graph, model):
     from tests import test_timed_model as TM
-    cls = watched(model, ["ARM_GATE_X", "DOSE_END_N"])
+    cls = watched(model, ["ARM", "DOSE_END_N"])
     with TM.using(cls):
         b = Bench(graph, ALIGNED_ON)
         b.sim.log.clear()
         b.dose(4, stall_at=250, idle_tail=60)
     assert [v for _, v in edges(b.sim.log, "DOSE_END_N")] == [False]
-    assert [v for _, v in edges(b.sim.log, "ARM_GATE_X")] == [False]
+    assert [v for _, v in edges(b.sim.log, "ARM")] == [False]
 
 
 @pytest.mark.parametrize("model", TIMED_SETS)
 def test_a_press_as_a_dose_starts(graph, model):
-    """The one place ARM_GATE_X and DOSE_DONE_CLK can move in opposite directions together: a
+    """The one place ARM and DOSE_DONE_CLK can move in opposite directions together: a
     press (or a stall) as a dose starts, when the down-counter's load raises DOSE_DONE_CLK. Swept
     over 80 ns either way of the load. DOSE_END_N may rise for a moment, a runt as wide as the
-    two edges are apart, but it always ends LOW, and its last fall comes one LVC delay after the
-    gate's, while the set it must outlast is withdrawn only after ARM falls (an HC08), then two
+    two edges are apart, but it always ends LOW, and its last fall comes one LVC delay after
+    ARM's, while the set it must outlast is withdrawn only after ARM falls (an HC08), then two
     more HC08s and an inverter: so the latch resets and the dose ends at once, with no step -- the
     existing "a dose in flight when ARM falls" row, now ended rather than frozen."""
     from tests import test_timed_model as TM
-    cls = watched(model, ["ARM_GATE_X", "DOSE_END_N"])
+    cls = watched(model, ["ARM", "DOSE_END_N"])
     for off in range(-80, 81, 8):
         with TM.using(cls):
             b = Bench(graph, ALIGNED_ON)
@@ -705,7 +716,7 @@ def test_a_press_as_a_dose_starts(graph, model):
         b.sim.log.clear()
         b.sim.tick_timed((80, {"DOSE_DONE_CLK": True}), (80 + off, {"PRIME_RAW": False}))
         assert b.sim.net["DOSE_END_N"] is False and b.sim.net["ARM_GATE_X"] is False
-        gate = edges(b.sim.log, "ARM_GATE_X")
+        gate = edges(b.sim.log, "ARM")
         end = edges(b.sim.log, "DOSE_END_N")
         assert [v for _, v in gate] == [False], (off, gate)
         if end:                                   # empty: DOSE_END_N never left LOW

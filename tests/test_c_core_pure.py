@@ -141,7 +141,7 @@ def test_every_structure_mirror_is_the_size_the_c_says(core):
 def test_the_mirror_field_order_round_trips_through_the_c(core):
     """Sizes can agree with fields swapped; a value read back through a C function cannot."""
     for steps in (200, 201):
-        i = supervisor.ArmInputs(True, False, True, steps, False, True)
+        i = supervisor.ArmInputs(True, False, True, steps, False, True, False, True, False)
         assert c_withheld(core, i) == withheld_by(i)
     r = longest_report()
     assert c_format(core, r) == format_status_line(r)
@@ -206,7 +206,7 @@ def test_report_why_agrees_with_its_announcing_clause(core):
         i, playing, pending, armed = v
         return core.wlj_report_why(ctypes.byref(to_c_inputs(i)), playing, pending, armed)
 
-    assert_agree(first_difference(report_why_vectors(), c, py), expected_count=32 * 11 * 8)
+    assert_agree(first_difference(report_why_vectors(), c, py), expected_count=256 * 11 * 8)
 
 
 def test_announced_config_agrees_and_refuses_an_illegal_preset(core):
@@ -240,27 +240,33 @@ def test_the_mcu_output_levels_agree(core):
     for b in (False, True):
         assert core.wlj_overflow_clr_mcu_level(b) == overflow_clr_mcu_level(b)
         assert core.wlj_arm_sw_mcu_level(b) == arm_sw_mcu_level(b)
+        assert core.wlj_motor_cut_mcu_level(b) == supervisor.motor_cut_mcu_level(b) == int(b)
     for net in (0, 1):
         assert core.wlj_cfg_pulse_mcu_level(net) == cfg_pulse_mcu_level(net)
 
 
 def test_arm_inputs_from_levels_agrees_on_every_level_combination(core):
     def run(v):
-        abd, byp, flt, ok, gate, steps = v
+        abd, byp, flt, ok, gate, steps, silent, within, press = v
         out = ArmInputsC()
-        core.wlj_arm_inputs_from_levels(abd, byp, flt, steps, ok, gate, ctypes.byref(out))
+        core.wlj_arm_inputs_from_levels(abd, byp, flt, steps, ok, gate, silent, within, press,
+                                        ctypes.byref(out))
         return (out.abd_out_high, out.air_sensor_bypassed, out.reservoir_above_float,
-                out.dip_preset_steps, out.battery_ok, out.gate_open)
+                out.dip_preset_steps, out.battery_ok, out.gate_open, out.gate_silent,
+                out.doses_within_limit, out.press_within_limit)
 
     def py(v):
-        abd, byp, flt, ok, gate, steps = v
-        i = arm_inputs_from_levels(abd, byp, flt, steps, ok, gate)
+        abd, byp, flt, ok, gate, steps, silent, within, press = v
+        i = arm_inputs_from_levels(abd, byp, flt, steps, ok, gate, silent, within, press)
         return (i.abd_out_high, i.air_sensor_bypassed, i.reservoir_above_float,
-                i.dip_preset_steps, i.battery_ok, i.gate_open)
+                i.dip_preset_steps, i.battery_ok, i.gate_open, i.gate_silent,
+                i.doses_within_limit, i.press_within_limit)
 
-    vectors = [(a, b, f, ok, g, s) for a in (0, 1) for b in (0, 1) for f in (0, 1)
-               for ok in (False, True) for g in (0, 1) for s in (0, 200, 201, 0xFFFF)]
-    assert_agree(first_difference(vectors, run, py), expected_count=128)
+    vectors = [(a, b, f, ok, g, s, q, w, p) for a in (0, 1) for b in (0, 1) for f in (0, 1)
+               for ok in (False, True) for g in (0, 1) for s in (0, 200, 201, 0xFFFF)
+               for q in (False, True) for w in (False, True)
+               for p in (False, True)]
+    assert_agree(first_difference(vectors, run, py), expected_count=1024)
 
 
 def test_elapsed_ms_agrees_across_the_wrap(core):
@@ -577,7 +583,8 @@ def test_every_preset_word_reads_alike_without_a_divide(core):
             from wl_juicer.supervisor import ArmInputs
             i = ArmInputs(abd_out_high=False, air_sensor_bypassed=bypassed,
                           reservoir_above_float=True, dip_preset_steps=word, battery_ok=True,
-                          gate_open=True)
+                          gate_open=True, gate_silent=False, doses_within_limit=True,
+                          press_within_limit=True)
             out = Config()
             got = core.wlj_announced_config(ctypes.byref(to_c_inputs(i)), True, ctypes.byref(out))
             if not preset_is_legal(word):
@@ -600,7 +607,8 @@ def test_the_tick_s_configuration_text_is_valid_for_every_preset_word(core):
         for bypassed in (False, True):
             i = ArmInputs(abd_out_high=False, air_sensor_bypassed=bypassed,
                           reservoir_above_float=True, dip_preset_steps=word, battery_ok=True,
-                          gate_open=True)
+                          gate_open=True, gate_silent=False, doses_within_limit=True,
+                          press_within_limit=True)
             config = announced_config(i, 300.0, 0.0, True) if preset_is_legal(word) else None
             ptr = None if config is None else ctypes.byref(to_c_config(config))
             n = core.wlj_config_text_whole(ptr, word, buf)
@@ -681,11 +689,11 @@ def test_the_report_step_formats_a_chunk_a_pass_and_frees_the_line_once_sent(cor
 
 def test_the_cheap_half_of_report_valid_is_the_fields_the_line_relies_on(core):
     """wlj_report_fields_ok, which the policy half runs on every snapshot (re-review 1, RM-1):
-    why at most 63 and 0 while armed, each figure -1 or 0..9999 mV; on every invalid and valid
+    why 0 while armed and nothing past the nine reasons, each figure -1 or 0..9999 mV; on every invalid and valid
     report vector, read back from the C struct; and wlj_report_valid is it and the rest."""
     def want(r):
         ok = lambda mv: -1 <= mv <= 9999
-        return (r.why <= 63 and not (r.armed and r.why) and ok(r.vbat_mv) and ok(r.pack_a_mv)
+        return (r.why < 512 and not (r.armed and r.why) and ok(r.vbat_mv) and ok(r.pack_a_mv)
                 and ok(r.pack_b_mv))
     n = refused = 0
     for f in [*invalid_report_vectors(), *itertools.islice(

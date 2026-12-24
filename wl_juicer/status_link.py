@@ -29,13 +29,25 @@ One line, ASCII:
   Step 9p) open AND ARM_SW asserted, as
   the box read and drove them on the tick that sent the line (plan reading R1).
 - `why` lists every reason that withheld ARM on any tick since the previous line, in the order
-  air, float, battery, preset, gate, announcing: the reasons that hold now, and any that held
-  and cleared in between, so a reason that lasted a single millisecond still reaches the line.
+  air, float, battery, preset, gate, announcing, stall, limit, prime: the reasons that hold now, and any that
+  held and cleared in between, so a reason that lasted a single millisecond still reaches the line.
   A reason can therefore be reported up to 50 ms after it cleared (on the box up to about
   96 ms: the interface note, §4). `none` only while armed, and never a reason while armed: a
   reason that held only since the last line before an arm, and was not on that line, is on no
   line. `announcing` means a configuration frame was
   playing, or an arm or an announcement was due on the next tick.
+- `stall`, `limit` and `prime` are policy generation 3's (Step 9u); a reader that does not know them
+  refuses the line. `stall`, in place of `gate`: the gate has been closed for 10 ms or more
+  with no STEP in it, as a latched stall closes it; PRIME clears it. PRIME, PURGE and the park step from their start,
+  so they read `gate`. One line can carry both, from different ticks (`gate,stall`). It is a name, not a
+  measurement: supervisor.gate_closure_step has the rule and the fiber draft its misreadings.
+  `limit`: the doses do not match the requests, so the box stopped itself: a dose nobody asked
+  for, one that did not end, none for a request, or a pump that turns while disarmed. The
+  motor has no current, `PRIME` and `PURGE` included. It holds until the box is switched off and on; a reset of
+  its processor does not clear it. **It is a fault in the box: do not send requests, and do not go on using it.**
+  `prime`: `PRIME` or `PURGE` ran for 120 s (supervisor.PRESS_LIMIT_STEPS), so the box stopped the motor. It clears
+  about half a second after the button is let go, and the line then reads `gate` until the next `PRIME`. If it stays
+  with nobody at the buttons, a button's lead is shorted: switch the box off.
 - `vbat` is the battery figure the box decides on, truncated to 10 mV. **It can be stale.** It
   is the mean of the rested readings in the last 1 s window that had enough of them, and it is
   held, unchanged, through windows that did not: a sustained burst of doses (4/s leaves no
@@ -85,9 +97,10 @@ STATUS_PREFIX = "JUICER"
 # the firmware's buffers are sized to, with room for fields to come (Task 6 review 1: the real
 # limit is about 576 bytes, what 115200 8N1 sends in the 50 ms between two lines).
 REPORT_MAX_LEN = 256         # 208 until plan 2026-11-07 Task 15; 192 before Step 9e's `packs=`
-LONGEST_LINE_LEN = 216       # 208 + Task 15's `,unsaved` (8)
+LONGEST_LINE_LEN = 234       # 216 + Step 9u's `,stall`, `,limit` and `,prime`; 208 + Task 15's `,unsaved` (8)
 FW_VERSION_MAX_LEN = 32
-WHY_NAMES = ("air", "float", "battery", "preset", "gate", "announcing")
+WHY_NAMES = ("air", "float", "battery", "preset", "gate", "announcing", "stall", "limit",
+             "prime")
 U32_MAX = 0xFFFF_FFFF
 VBAT_LINE_MAX_MV = 9999      # V.VV: one digit of volts
 OVF_STUCK_MARK = "stuck"

@@ -13,7 +13,7 @@ WHERE THE PARTS AND NETS COME FROM. The committed schematic's own export,
 hardware/juicer/juicer.net (`kicad-cli sch export netlist`), read with the parser Task 10 wrote
 (check_juicer_netlist.py): every on-board part, its footprint, its sheet path and every pad's
 net. Nothing is retyped. The netlist cannot see the off-board parts (BT1, BT2, FL1-FL4;
-docs/learnings.md), nor the panel switches SW1, SW8 and SW9: their connectors are placed (J1, J3,
+docs/learnings.md), nor the panel switches SW1, SW8, SW9 and SW10: their connectors are placed (J1, J3,
 J13, J14), and where the parts themselves go is
 drawn on User.Drawings and recorded in floorplan.md.
 
@@ -31,11 +31,11 @@ in git 3edcce1): the placement is frozen (below), and parts new to the netlist g
 
 THE BOX AND THE OUTLINE (Step 9n Part 2; fix round 1). The board is 175 x 138 mm (fix round 5) in the owner's
 Multicomp Pro HQ011EMS, drawn from Gainta's drawing HQ011. That drawing leaves out the wall taper,
-so every figure taken from the box's walls and posts is PROVISIONAL until the owner measures his
-box. They live in ONE table, hardware/juicer/enclosure.json, which tests/test_placement.py reads
+so every figure taken from the box's walls and posts is the drawing's, and the design is held to the
+drawing's full tolerances (Step 9q, ruling R-L107: the owner will not measure the box). They live in ONE table, hardware/juicer/enclosure.json, which tests/test_placement.py reads
 too; walls() derives from it the panel row's places (the three ST ports' faces on the wall),
 H2/H4/H6 (on the right wall's posts), the rounded corner (the box's R3), and from "depth" the
-feedthrough edge with H1. floorplan.md Sec.1.1 lists the measurements and how each goes into the table. The chassis
+feedthrough edge with H1. floorplan.md Sec.1.1 takes M1-M11 one by one: the drawing's figure, the corner, and what is fitted at assembly. The chassis
 plate and pump bracket (gen_juicer_plate.py: plate.dxf, plate.step) are drawn from the same table
 and walls(), and --apply-box rewrites them with the board (fix round 2).
 
@@ -94,6 +94,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import juicer_routing as R  # noqa: E402
 import kicad_pcb as K  # noqa: E402
 from check_juicer_netlist import _atom, _child, _children, _sexpr  # noqa: E402
 
@@ -136,10 +137,11 @@ STACKUP = (
 COPPER = ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu")
 
 # ---------------------------------------------------------------------------------------------
-# THE ENCLOSURE: Multicomp Pro HQ011EMS (Gainta drawing HQ011, base HQ011B; +-0.3, holes +-0.1).
-# PROVISIONAL: the drawing gives no wall taper. The figures are in ONE table,
+# THE ENCLOSURE: Multicomp Pro HQ011EMS (Gainta drawing HQ011, base HQ011B; +-0.3, hole
+# diameters +-0.1). THE DRAWING DECIDES (Step 9q, ruling R-L107): no box measurement is owed, the board and
+# plate work at its full tolerances, and it draws no wall taper. The figures are in ONE table,
 # hardware/juicer/enclosure.json, which tests/test_placement.py reads too; floorplan.md Sec.1.1
-# numbers the measurements (M1-M10) that replace them. walls() derives every wall figure on the
+# numbers the box's figures (M1-M11) and checks each one's corner. walls() derives every wall figure on the
 # board from it: the panel row (J4, J5, J12) on the wall, the BNC notches behind their flanges
 # (from the BNCs' own places), H2/H4/H6 on the right wall's posts and the rounded corner.
 #
@@ -239,7 +241,9 @@ def box_to_board(X: float, Y: float) -> tuple[float, float]:
 # Motor-drive corner (Step 1): top-left, its own return, joined to the rest of GND at one point.
 MOTOR = (0.0, 0.0, 84.0, 60.0)          # x0, y0, x1, y1
 MOAT_W = 1.5                            # plane cut between the corner and the logic ground
-BRIDGE = (0.0, 9.0)                     # the one join: the moat's vertical leg starts at y = 9
+# The one join: the moat's vertical leg starts at y = 10, so the opening is y 2-10. (R-L80's was 9 mm long,
+# y 0-9; the 138 mm board left 7 of it. Step 9q gives back 1 for what crosses there: juicer_routing.CROSSINGS.)
+BRIDGE = (0.0, 10.0)
 
 # Panel-side regions. The PANEL WALL is the bottom edge (y = H): the three ST ports and the outlet
 # union are on it. The FEEDTHROUGH WALL is the top edge: the packs' four feedthrough capacitors land
@@ -661,11 +665,13 @@ TO220 = ("Q8", "Q9", "Q10", "Q11", "Q15", "Q16", "Q17", "Q18")
 # and the board held to them by an M3 pan-head screw over an ISO 7089 washer (7.0 mm across). The
 # plate is drawn by gen_juicer_plate.py from the same box table. Where a post lies under the board
 # -- the three on the right-hand short wall -- the hole is on the post's axis (walls()), so the
-# standoff stands straight over the post and its load goes into it: DERIVED FROM THE BOX, and
-# provisional with it. H1, H3 and H5 stand on the plate only; H5 is over the corner post at box
+# standoff stands straight over the post and its load goes into it: DERIVED FROM THE BOX
+# table. H1, H3 and H5 stand on the plate only; H5 is over the corner post at box
 # (247, 146), 2.06 mm off its axis, where the plate's countersunk screw lies flush on the post.
-# EVERY HOLE IS A SLOT IN Y, 3.7 x 4.9 mm: the M3 screw has +-0.95 mm in it, but the washer's keep-out
-# allows +-0.6, and +-0.6 is the float the floorplan counts on. The slot stays sized for M3.5 so that
+# EVERY HOLE IS A SLOT IN Y, 3.7 x 4.9 mm: the M3 screw has +-0.95 mm in it, +-0.9 at PCBWay's -0.1, and
+# since Step 9q (ruling R-L107) the washer's courtyard, its copper keep-out and H5's bare pad all allow
+# that +-0.9, where they allowed +-0.6: with no box measurement the ports' common offset is +-0.653
+# (floorplan.md Sec.2.2). The slot stays sized for M3.5 so that
 # PCBWay's routed fallback (3.9 x 5.1, +-0.2) still passes an M3 (fix round 2, N-3). The slots take up
 # the error J4, J5 and J12 share; each connector's own difference is taken at its nut (floorplan.md
 # Sec.2, the assembly order, fix round 2, I-5). No hole has a net or plating: the plate and the
@@ -674,12 +680,12 @@ TO220 = ("Q8", "Q9", "Q10", "Q11", "Q15", "Q16", "Q17", "Q18")
 MOUNT_HOLES = WALLS["holes"]
 MOUNT_HOLE_FP = ("wl-juicer", "MountingHole_3.7x4.9mm_SlotY")
 SCREW_HEAD_R = 3.5                      # the M3 screw's ISO 7089 washer, 7.0 mm across (an M3.5 pan head is the same)
-SLOT_FLOAT = 0.6                        # +-, in y
+SLOT_FLOAT = 0.9                        # +-, in y: (4.9 - 0.1 - 3.0) / 2 (Step 9q; 0.6 before)
 # The head's keep-clear box: 0.3 mm round it across the slot, 0.2 along it at the ends of its travel
 # (the placer adds its own 0.25 courtyard clearance to both). 0.2 keeps D7, frozen 0.48 mm from
 # H6's swept head, where the placer put it before the holes were slotted.
 MOUNT_HOLE_KEEP = (SCREW_HEAD_R + 0.3, SCREW_HEAD_R + SLOT_FLOAT + 0.2)
-# The copper keep-out round each hole (fix round 2, N-4): the washer swept +-0.6 along the slot, and
+# The copper keep-out round each hole (fix round 2, N-4): the washer swept +-0.9 along the slot, and
 # 0.2 round it, on every copper layer. The standoff's face (5 mm hex, 5.8 across corners) is inside it.
 SCREW_KEEPOUT_R = SCREW_HEAD_R + 0.2
 # --apply-box's limits on the panel-wall gap (Step 9o Part B; N-2 before it). The ports' faces seat on
@@ -699,7 +705,7 @@ PANEL_GAP_MIN, PANEL_GAP_MAX = 1.0, 2.3
 BOND_HOLE = "H5"
 BOND_HOLE_FP = ("wl-juicer", "MountingHole_3.7x4.9mm_SlotY_PlatedBond")
 BOND_AREA = "H5 bond: CHASSIS only (BL-39)"
-BOND_KEEPOUT_R = SCREW_HEAD_R + 0.6     # the bond pad's 7.1 x 8.3 oval and 0.55 round it, swept as the washer
+BOND_KEEPOUT_R = SCREW_HEAD_R + 0.6     # the bond pad's 7.1 x 8.9 oval and 0.55 round it, swept as the washer
 REFREEZE_REFUSED = ("--refreeze refused, for good (Step 9o Part B): it re-ran the placer, which re-anneals "
                     "every part and would undo the frozen placement. Move parts by hand in KiCad and run "
                     "--freeze-from-board; take parts new to the netlist in with --place-new")
@@ -912,6 +918,7 @@ PART_B_MOVES_FROM = {"R13": (119.5, 114.5, 270.0, "F"), "C22": (123.5, 114.5, 27
                      "R19": (158.365, 108.75, 0.0, "F")}
 PART_B_REGION = (100.0, 108.0, W - EDGE, 128.5)     # behind the port row: y < its rear courtyard
 STEP_9P_REGION = (95.0, 30.0, 165.0, 105.0)         # the sequencer's logic field round U25-U37
+STEP_9T_REGION = (20.0, 25.0, 165.0, 140.0)         # the whole logic field: each part goes nearest its pin
 PART_B_PLACES = [
     # (ref, explicit (x, y, rot) or (target ref, target pad, own pad, region or None, rotations))
     ("C208", (158.0, 127.75, 180.0)),                 # U204's 100 nF, pin 2 to pin 3, behind the body
@@ -934,6 +941,23 @@ PART_B_PLACES = [
     # it now drives, and its own 100 nF at its VCC pin. Placed in the logic field, nothing moved.
     ("U208", ("U26", "8", "7", STEP_9P_REGION, (0.0, 90.0, 180.0, 270.0))),
     ("C215", ("U208", "8", "1", STEP_9P_REGION, (0.0, 90.0, 180.0, 270.0))),
+    # STEP 9t fix round 2 (R-L111): the request hold-off. U209 (SN74LVC1G08, SOT-23-5) between U20 and U19,
+    # whose pins it joins (Step 9q: at its first place, (86.75, 94), its nets were three times as long);
+    # its 100 nF at pin 5; U20 unit 2's timing R and C at U20; the dose start's R and C at U30's input.
+    # Nothing moved.
+    ("U209", (57.113, 118.91, 270.0)),
+    ("C217", (60.563, 120.048, 0.0)),                  # its 100 nF, 1.7 mm from pin 5
+    ("C216", ("U20", "7", "2", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    ("R219", ("U20", "7", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    ("C218", ("U30", "9", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    ("R220", ("U30", "9", "2", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    # STEP 9t fix round 3 (R-L113): the request tap's 1k at U56's PA8, and REWARD_IN's 100k at U50.6
+    ("R221", ("U56", "28", "2", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    ("R222", ("U50", "6", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    # STEP 9t fix round 5: the motor cut-off, inside the motor corner (spec Sec.7 rule 5), checked against
+    # Step 9q's routed board 2d8f157; R223 at Q203's gate, so an open gate track leaves the cut-off off
+    ("Q203", (81.25, 37.0, 0.0)),
+    ("R223", (81.75, 33.35, 90.0)),
 ]
 BOND_PART_REGION = (160.0, 112.0, W - EDGE, H - EDGE)
 
@@ -1107,21 +1131,26 @@ def foreign_work(old_text: str, frozen: dict, comps: dict, new_zone_names: set[s
                         extra += 1
         if extra:
             lost.append(f"{extra} graphic items this generator did not draw (silkscreen, outline or other)")
+    # Step 9q: the copper recorded in routing.json is this generator's to write again; any other is not.
+    rec = R.read_routing()
+    tracks, vias, _ = read_copper(old_text)
+    known_t, known_v = {_track_key(q) for q in rec["tracks"]}, {_via_key(q) for q in rec["vias"]}
     own = {_seg_key(f"(segment (start {a[0]} {a[1]}) (end {b[0]} {b[1]}) (layer \"F.Cu\"))")
            for a, b in retired_tie_tracks(frozen["parts"]).values()}
-    for tag in ("segment", "arc"):
-        n = sum(1 for blk in _blocks(old_text, tag) if tag == "arc" or _seg_key(blk) not in own)
-        if n:
-            lost.append(f"{n} track {tag}s")
-    n = sum(1 for _ in _blocks(old_text, "via"))
+    n = sum(1 for blk, q in zip(_blocks(old_text, "segment"), tracks)
+            if _track_key(q) not in known_t and _seg_key(blk) not in own)
+    if n:
+        lost.append(f"{n} track segments")
+    n = sum(1 for _ in _blocks(old_text, "arc"))
+    if n:
+        lost.append(f"{n} track arcs")
+    n = sum(1 for q in vias if _via_key(q) not in known_v)
     if n:
         lost.append(f"{n} vias")
     for blk in _blocks(old_text, "zone"):
         name = re.search(r'\(name "([^"]*)"\)', blk)
         name = name[1] if name else ""
-        if "(filled_polygon" in blk:
-            lost.append(f"the fill of zone '{name or 'unnamed'}'")
-        elif name not in new_zone_names and name not in RETIRED_ZONES:
+        if name not in new_zone_names and name not in RETIRED_ZONES:
             lost.append(f"zone '{name or 'unnamed'}'")
     moved = []
     for r, x, y, rot, side, _ in _footprints(old_text):
@@ -1181,20 +1210,83 @@ def anode_area(x: float, y: float) -> list[tuple[float, float]]:
     return rect(round(x - 6.35, 3), round(y - 3.81, 3), round(x + 6.35, 3), round(H - EDGE, 3))
 
 
-def copper_zone(board: K.Board, name: str, net: str, pts, layers, priority: int = 1) -> str:
-    """An unfilled copper zone on `net`, pads connected solid (KiCad's 'yes'). The owner fills it."""
+def copper_zone(board: K.Board, name: str, net: str, pts, layers, priority: int = 1,
+                solid: bool = True, fills: dict | None = None) -> str:
+    """A copper zone on `net`: pads connected solid (KiCad's 'yes') or by thermal spokes, and with KiCad's
+    own fill replayed from routing-fill.json (Step 9q)."""
+    filled = "".join(
+        f'\n\t\t(filled_polygon\n\t\t\t(layer "{l}")\n\t\t\t(pts\n\t\t\t\t'
+        + " ".join(f"(xy {K._fmt(x)} {K._fmt(y)})" for x, y in poly) + "\n\t\t\t)\n\t\t)"
+        for l in layers for poly in (fills or {}).get(name, {}).get(l, []))
+    pads = "connect_pads yes" if solid else "connect_pads"
     body = " ".join(f"(xy {K._fmt(x)} {K._fmt(y)})" for x, y in pts)
     lay = " ".join(f'"{n}"' for n in layers)
     return (f'\t(zone\n\t\t(net {board.net_code(net)})\n\t\t(net_name "{net}")\n\t\t(layers {lay})\n'
             f'\t\t(uuid "{K.uid()}")\n\t\t(name "{K._escape(name)}")\n\t\t(hatch edge 0.5)\n'
-            f'\t\t(priority {priority})\n\t\t(connect_pads yes\n\t\t\t(clearance 0.2)\n\t\t)\n'
+            f'\t\t(priority {priority})\n\t\t({pads}\n\t\t\t(clearance 0.2)\n\t\t)\n'
             f'\t\t(min_thickness 0.25)\n\t\t(filled_areas_thickness no)\n'
-            f'\t\t(fill\n\t\t\t(thermal_gap 0.5)\n\t\t\t(thermal_bridge_width 0.5)\n\t\t)\n'
-            f'\t\t(polygon\n\t\t\t(pts\n\t\t\t\t{body}\n\t\t\t)\n\t\t)\n\t)')
+            f'\t\t(fill yes\n\t\t\t(thermal_gap 0.3)\n\t\t\t(thermal_bridge_width 0.4)\n\t\t)\n'
+            f'\t\t(polygon\n\t\t\t(pts\n\t\t\t\t{body}\n\t\t\t)\n\t\t){filled}\n\t)')
 
 
-def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Placer, dict]:
-    """Every part from placement-frozen.json (or `frozen`). There is no other mode: the placer was
+def via(board: K.Board, net: str, x: float, y: float, size: float, drill: float) -> str:
+    return (f'\t(via\n\t\t(at {K._fmt(x)} {K._fmt(y)})\n\t\t(size {K._fmt(size)})\n'
+            f'\t\t(drill {K._fmt(drill)})\n\t\t(layers "F.Cu" "B.Cu")\n'
+            f'\t\t(net {board.net_code(net)})\n\t\t(uuid "{K.uid()}")\n\t)')
+
+
+def routing_key(comps: dict, at: dict) -> str:
+    """The netlist and every part's and hole's place: what the routed copper was laid for (Step 9q)."""
+    pads = [(r, n, net) for r, c in comps.items() for n, net in dict(c.pads).items()]
+    return R.routing_key(pads, {**{r: at[r][:3] for r in comps}, **MOUNT_HOLES, **FIDUCIALS})
+
+
+def check_routing(routing: dict, comps: dict, at: dict) -> None:
+    """routing.json is replayed only onto the netlist and placement it was routed for."""
+    if (routing["tracks"] or routing["vias"]) and routing["key"] != routing_key(comps, at):
+        raise Refused("the netlist or a part's place has changed since the board was routed, so "
+                      "hardware/juicer/routing.json does not fit it: route it again (hardware/gen/route_juicer.py), "
+                      "or --force to write the board without its routed copper")
+
+
+def read_copper(text: str) -> tuple[list, list, dict]:
+    """The tracks, vias and zone fills on a board file, as routing.json and routing-fill.json hold them.
+    KiCad 10 names a net on each item; this generator writes its code: both are read."""
+    names = {m[1]: m[2] for m in re.finditer(r'\n\t\(net (\d+) "([^"]*)"\)', text)}
+
+    def net(blk):
+        m = re.search(r'\(net (?:(\d+)|"([^"]*)")\)', blk)
+        return names[m[1]] if m[1] else m[2]
+
+    def num(blk, tag):
+        return [round(float(v), 4) for v in re.search(rf"\({tag} ([-\d. ]+)\)", blk)[1].split()]
+    tracks, vias, fills = [], [], {}
+    for blk in _blocks(text, "segment"):
+        tracks.append([net(blk), re.search(r'\(layer "([^"]+)"\)', blk)[1], num(blk, "width")[0],
+                       *num(blk, "start"), *num(blk, "end")])
+    for blk in _blocks(text, "via"):
+        vias.append([net(blk), *num(blk, "at"), num(blk, "size")[0], num(blk, "drill")[0]])
+    for blk in _blocks(text, "zone"):
+        name = re.search(r'\(name "([^"]*)"\)', blk)
+        for m in re.finditer(r'\(filled_polygon', blk):
+            sub = K._find_balanced(blk, m.start())
+            lay = re.search(r'\(layer "([^"]+)"\)', sub)[1]
+            # to KiCad's own nm: at 4 decimals an outline's slit may cross itself, and a hole in the pour is copper
+            pts = [[round(float(x), 6), round(float(y), 6)] for x, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", sub)]
+            fills.setdefault(name[1] if name else "", {}).setdefault(lay, []).append(pts)
+    return tracks, vias, fills
+
+
+def _track_key(t) -> tuple:
+    return (t[0], t[1], round(t[2], 3), *sorted([(round(t[3], 3), round(t[4], 3)), (round(t[5], 3), round(t[6], 3))]))
+
+
+def _via_key(v) -> tuple:
+    return (v[0], *(round(q, 3) for q in v[1:]))
+
+
+def build(mode: str = "frozen", frozen: dict | None = None, routed: bool = True) -> tuple[K.Board, Placer, dict]:
+    """Every part from placement-frozen.json (or `frozen`), and the routed copper from routing.json. There is no other mode: the placer was
     removed in Step 9o Part B (--refreeze is refused for good)."""
     K.seed_uuids("juicer")
     comps = read_netlist()
@@ -1203,6 +1295,8 @@ def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Pl
     frozen = read_frozen() if frozen is None else frozen
     check_frozen(comps, frozen, ENCLOSURE)
     P, notes = place_frozen(comps, frozen["parts"])
+    routing, fills = (R.read_routing(), R.read_fills()) if routed else ({"tracks": [], "vias": []}, {})
+    check_routing(routing, comps, P.at)
     missing = set(comps) - set(P.at)
     assert not missing, f"unplaced: {sorted(missing)}"
 
@@ -1218,6 +1312,7 @@ def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Pl
             ref_at = ((b[0] + b[2]) / 2, b[3] + 1.2)
         elif ref in PANEL_ROW:      # a port: its reference behind its body, clear of the edge
             ref_at = ((b[0] + b[2]) / 2, b[1] - 0.9)
+        ref_at = LABEL_AT.get(ref, ref_at)
         board.place(lib, mod, ref, c.value, x, y, rot, pad_nets=dict(c.pads),
                     sch_path=c.path, sheetname=c.sheet, sheetfile=c.sheetfile,
                     ref_at=ref_at, dnp=c.dnp, sym_fields=c.fields)
@@ -1255,25 +1350,38 @@ def build(mode: str = "frozen", frozen: dict | None = None) -> tuple[K.Board, Pl
     for u, net in ANODE_NETS.items():
         if u in P.at:
             zones.append(copper_zone(board, f"{u} anode copper: heat (I-4)", net,
-                                     anode_area(*P.at[u][:2]), ANODE_LAYERS))
+                                     anode_area(*P.at[u][:2]), ANODE_LAYERS, fills=fills))
+    # Step 9q: the GND planes and the power copper, then the routed copper replayed from routing.json.
+    for name, net, layers, prio, solid, pts in R.zones(outline()):
+        zones.append(copper_zone(board, name, net, pts, layers, prio, solid, fills))
+    zones = [segment(board, (x0, y0), (x1, y1), w, layer, net)
+             for net, layer, w, x0, y0, x1, y1 in routing["tracks"]] + [
+             via(board, *v) for v in routing["vias"]] + zones
     board.zones_text.extend(zones)
     board.graphics_text.extend(extra)
     _documentation(board, P, notes)
     return board, P, notes
 
 
+# The references a person reads with the board in hand (fuses, gate selects, the DIP switch), where the usual
+# place just above the part falls on a neighbour's pad or outline. The others follow the usual rule.
+LABEL_AT = {"F2": (97.5, 10.5), "F3": (129.5, 10.5), "J201": (139.0, 110.5), "J202": (162.4, 92.4),
+            "SW2": (96.5, 93.75)}
+BOARD_NAME, BOARD_NAME_AT = "wl-xreward rev A 2026-12", (30.0, 58.5)
+
+
 def _documentation(board: K.Board, P: Placer, notes) -> None:
     """Off-board parts and walls on User.Drawings, labels on the silkscreen."""
     L = "Dwgs.User"
     E = ENCLOSURE
-    xl, yt = box_to_board(0.0, 0.0)                       # the walls' inner faces, PROVISIONAL
+    xl, yt = box_to_board(0.0, 0.0)                       # the walls' inner faces, from the drawing
     xr, yb = box_to_board(*E["inside"])
     board.drawing_rect(xl, yt, xr, yb, L, 0.2)
     board.drawing_line(0, WALL_Y, W, WALL_Y, L, 0.1)            # panel wall's inner face
     board.silk_text(f"PANEL WALL, inner face {WALL_GAP} mm off the edge: the three ST ports seat on it; "
-                    f"outlet union. HQ011EMS, provisional: floorplan.md Sec.1", W / 2 - 40, H + 4, 1.2, layer=L)
+                    f"outlet union. HQ011EMS, Gainta's drawing +-0.3: floorplan.md Sec.1", W / 2 - 40, H + 4, 1.2, layer=L)
     # Each port's cut-out (Step 9o Part B): Broadcom's keyed hole, its centre on the port's axis, height
-    # from the table (st_axis_z). Marked from the measured, assembled stack (floorplan.md Sec.1.1, M11).
+    # from the table (st_axis_z). Marked at assembly from the stack itself (floorplan.md Sec.2.5, M11).
     dia, flats = E["st_cutout"]
     z = st_axis_z(E)
     for i, (u, (_x, label)) in enumerate(ST_PORTS.items()):
@@ -1299,7 +1407,7 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
         board.drawing_rect(x - 5.0, y - 5.0, x + 5.0, y + 5.0, L, 0.1)
     # The fluid bay, off the left edge (box X 0-75): the Boxer 9QX on the plate, its axis across
     # the box, motor towards the feedthrough wall and head towards the panel; ABD05 slot and the
-    # outlet union between the head and the panel wall. All provisional with the box.
+    # outlet union between the head and the panel wall. All from the box table.
     px0, py0 = box_to_board(12.5, 15.0)
     board.drawing_rect(px0, py0, px0 + 50.0, py0 + 49.0, L)              # motor and encoder, 49
     board.drawing_rect(px0, py0 + 49.0, px0 + 50.0, py0 + 79.0, L)       # pump head, 30
@@ -1325,6 +1433,9 @@ def _documentation(board: K.Board, P: Placer, notes) -> None:
     for j in ("J201", "J202"):
         s = parking_site(P, j)
         board.drawing_rect(*s, "F.SilkS", 0.12)
+    # The board's name (the owner, 2026-12-23: the project becomes wl-xreward once this build is merged). Change
+    # the revision and the date with the board. Stroke 0.225: PCBWay's least is 0.8 high, 0.15 wide.
+    board.silk_text(BOARD_NAME, *BOARD_NAME_AT, 1.5)
     # Silkscreen labels the owner and the builder need.
     jx, jy, _ = P.at["J7"]
     board.silk_text("MOTOR J7", jx + 5.0, jy - 7.5, 1.2, justify="left")
@@ -1410,19 +1521,22 @@ def write_board(board: K.Board, frozen_before: dict, force: bool, discarded: tup
         lost = foreign_work(OUT.read_text(), frozen_before, read_netlist(), names, text) + list(discarded)
         if lost and not force:
             raise Refused(f"refusing to overwrite {OUT.name}: it carries work this generator did not "
-                          f"make, which a regeneration would delete -- {'; '.join(lost)}. Once routing "
-                          f"starts the board is edited in KiCad only (floorplan.md, 'Hand edits'). "
+                          f"make, which a regeneration would delete -- {'; '.join(lost)}. Take routed copper "
+                          f"in with --freeze-routing and moved parts with --freeze-from-board first "
+                          f"(floorplan.md, 'Hand edits'). "
                           f"--force overwrites it anyway")
         if lost:
             print(f"--force: overwriting {OUT.name}; LOST: {'; '.join(lost)}")
     OUT.write_text(text)
     OUT.with_suffix(".kicad_dru").write_text(DRU)
+    R.write_project(OUT.with_suffix(".kicad_pro"))
 
 
 def main(argv: list[str] | None = None) -> None:
     args = sys.argv[1:] if argv is None else argv
     force = "--force" in args
-    modes = [m for m in ("--freeze-from-board", "--apply-box", "--place-new", "--refreeze") if m in args]
+    modes = [m for m in ("--freeze-from-board", "--freeze-routing", "--apply-box", "--place-new",
+                         "--refreeze") if m in args]
     if len(modes) > 1:
         raise Refused(f"one of {modes} at a time")
     if modes == ["--refreeze"]:
@@ -1439,9 +1553,32 @@ def main(argv: list[str] | None = None) -> None:
         write_frozen({r: v for r, v in pos.items() if r in comps}, before["enclosure"], "--freeze-from-board")
         print(f"wrote {FROZEN}: {len(comps)} parts from {OUT.name} (the board was not touched)")
         return
+    if modes == ["--freeze-routing"]:
+        # The board's tracks, vias and fills into routing.json and routing-fill.json (Step 9q). The board
+        # is not rewritten. Its parts must stand where the frozen file says.
+        text = OUT.read_text()
+        lost = [w for w in foreign_work(text, before, comps, set(), None) if "hand moves" in w or "holes" in w or "arc" in w]
+        if lost:
+            raise Refused(f"--freeze-routing refused: {'; '.join(lost)}")
+        tracks, vias, fills = read_copper(text)
+        P, _ = place_frozen(comps, before["parts"])
+        R.write_routing(routing_key(comps, P.at), tracks, vias, "--freeze-routing")
+        R.write_fills(fills)
+        print(f"wrote {R.ROUTING.name} ({len(tracks)} tracks, {len(vias)} vias) and {R.FILLS.name} "
+              f"({len(fills)} zones) from {OUT.name} (the board was not touched)")
+        return
+    # --force on a changed netlist or placement writes the board without its routed copper, and says so.
+    def build_for(fr):
+        try:
+            return build("frozen", fr)
+        except Refused as e:
+            if not force or "routing.json" not in str(e):
+                raise
+            print("--force: writing the board WITHOUT its routed copper (routing.json no longer fits it)")
+            return build("frozen", fr, routed=False)
     if modes == ["--apply-box"]:
         frozen = apply_box(comps, before, ENCLOSURE)
-        board, P, notes = build("frozen", frozen)
+        board, P, notes = build_for(frozen)
         write_board(board, before, force)
         write_frozen(frozen["parts"], ENCLOSURE, "--apply-box")
         # The chassis plate is drawn from the same table (fix round 2): it follows the box too.
@@ -1450,7 +1587,7 @@ def main(argv: list[str] | None = None) -> None:
     elif modes == ["--place-new"]:
         parts, said = place_new(comps, before, ENCLOSURE)
         frozen = {"enclosure": ENCLOSURE, "parts": parts}
-        board, P, notes = build("frozen", frozen)
+        board, P, notes = build_for(frozen)
         write_board(board, before, force)
         write_frozen(parts, ENCLOSURE, "--place-new")
         import gen_juicer_plate
@@ -1458,7 +1595,7 @@ def main(argv: list[str] | None = None) -> None:
         for line in said:
             print(f"  --place-new: {line}")
     else:
-        board, P, notes = build("frozen", before)
+        board, P, notes = build_for(before)
         write_board(board, before, force)
     print(f"wrote {OUT}: {len(P.at)} parts + {len(MOUNT_HOLES)} holes + {len(FIDUCIALS)} fiducials, "
           f"{W} x {round(H - BACK, 3)} mm, 4 layers")

@@ -1,9 +1,10 @@
-# wl-juicer board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix rounds 1 and 2, 2026-12-12 and 2026-12-13; Step 9n Parts 1 and 2, 2026-12-13, Part 2 fix round 3; Step 9o Part B, 2026-12-16; Step 9p, 2026-12-19)
+# wl-juicer board floorplan (main-plan Task 12, Steps 1–3, 2026-12-08; fix rounds 1 and 2, 2026-12-12 and 2026-12-13; Step 9n Parts 1 and 2, 2026-12-13, Part 2 fix round 3; Step 9o Part B, 2026-12-16; Step 9p, 2026-12-19; Step 9q, 2026-12-23)
 
-**Status: a placement for the owner to review, adjust and route, now FROZEN.** It is not routed. No
-zone is filled.
-- Step 4 (routing) is the owner's.
-- Steps 5–6 come after routing.
+**Status (2026-12-24): placed (FROZEN) and ROUTED (Step 9q), every zone filled; DRC with schematic parity clean. This is
+the finished slow version of the juicer, kept as the FALLBACK: the owner has chosen a faster design with a different pump.
+It is not ordered, not independently reviewed, and NOT FOR USE WITH AN ANIMAL.** The owner decided on
+2026-12-21 that the board is autorouted, not routed by hand. §7 says how each routing rule was met, §9 what the
+checks found.
 
 > **Step 9o Part B (2026-12-16): the panel row is the three threaded ST ports.**
 >
@@ -14,11 +15,11 @@ zone is filled.
 >     inner face, axes 22.71 mm above the floor, in keyed Ø9.80 cut-outs with flats 8.0 apart (§2.1).
 >   - **The panel edge is straight**: the notches are gone, with `j12_lead` and the J12-first logic.
 >   - **The 19 parked parts are on the board**, placed by the scoped `--place-new`, which also moved R13, C22
->     (to H5) and R19, and nothing else. `placement-frozen.json` is the netlist again: 363 parts.
+>     (to H5) and R19, and nothing else. `placement-frozen.json` is the netlist again: 363 parts (371 since Step 9t).
 >   - **H5 is the CHASSIS bond** (design-review BL-39; §1.2).
 >   - **The insertion is redone** for the ST noses and threads: 138 mm is no longer needed, and is kept (§2.4).
-> - **Not shown, for the owner:** **the three ports seat at every tolerance corner only if they are soldered
->   against a seating bar, M7 is measured, and M4 finds the wall ≤ 2.50 mm** (§2.2). The remedies are his.
+> - **The seating** was left open here. SF1 (Step 9p) and the ± 0.9 slots (Step 9q) settle it without a box
+>   measurement (§2.2).
 > - **Superseded, kept as the record:** §2.7 (J4, J5, J12, the notches, the shims, their insertion and
 >   assembly order), §6.1, §6.2, and every figure below that names J4, J5 or J12.
 
@@ -34,23 +35,28 @@ zone is filled.
 
 ### Hand edits: the owner's workflow (fix round 1, review I-1)
 
-1. **Before routing, move parts in KiCad** as you like: move, turn, flip.
-2. **Run `python3 hardware/gen/gen_juicer_pcb.py --freeze-from-board`.** It reads the board and writes
-   **only** `placement-frozen.json`, side included. It never rewrites the `.kicad_pcb`.
-3. **Route in KiCad.** From the first track on, the board is edited in KiCad only: do not run the generator
-   on it again. If it is run, it refuses to overwrite a board that carries tracks, vias, zones or filled
-   pours it did not draw, or a part that stands elsewhere than the frozen file says, and it names them.
-   `--force` overwrites anyway and prints what was lost. It also refuses outright while any part is frozen
-   on the back, because it writes front-side parts only. Since fix round 2 (N-1) it also refuses a mounting
-   hole or fiducial moved by hand, and any graphic it did not draw (a silkscreen line, an Edge.Cuts cut-out);
-   `--place-new` refuses if any part it was not asked to place would move; `--refreeze` is refused for good.
-4. **A box measurement** (§1.1) goes into `hardware/juicer/enclosure.json`, then
+1. **The board is routed for one netlist and one placement.** `hardware/juicer/routing.json` holds every track
+   and via with a key over both, and `routing-fill.json` KiCad's fill of every zone. `python3
+   hardware/gen/gen_juicer_pcb.py` replays them, so a plain run writes the routed board again. If the netlist or
+   a part's place has changed since, it refuses; `--force` then writes the board without its routed copper and
+   says so.
+2. **To change a track in KiCad:** edit, refill all zones (`B`), save, then run `gen_juicer_pcb.py
+   --freeze-routing`. It takes the board's tracks, vias and fills into the two files and does not touch the
+   board. Until then a plain run refuses to overwrite the edit, and names it.
+3. **To move a part:** move it in KiCad, run `--freeze-from-board` (writes only `placement-frozen.json`, side
+   included), mend the tracks, refill, then `--freeze-routing`. Or route again from nothing: `python3
+   hardware/gen/route_juicer.py WORKDIR` (KiCadRoutingTools, wl.yaml), which works on a copy.
+   The generator also refuses a part, mounting hole or fiducial moved by hand and not frozen, any graphic or
+   zone it did not draw, and any part frozen on the back, because it writes front-side parts only. `--force`
+   overwrites and prints what was lost. `--place-new` refuses if any part it was not asked to place would move;
+   `--refreeze` is refused for good.
+4. **A changed box figure** (none is planned: §1.1) goes into `hardware/juicer/enclosure.json`, then
    `gen_juicer_pcb.py --apply-box`, which moves the three ST ports and the holes and nothing else,
    and redraws the plate (`plate.dxf`, `plate.step`). It refuses a panel-wall gap under 1.0 or over 2.3 mm
    (Step 9o Part B, review 1 m-5a: past 2.3 less than 1.0 mm of each port's front feet stands on the board;
    0.2–1.2 for the BNCs, N-2).
-   A plain run refuses until that has been done. Do this before routing: after routing, move the panel row
-   by hand in KiCad instead, and run `--freeze-from-board`.
+   A plain run refuses until that has been done. On the routed board the ports or holes then stand off their
+   tracks, so it needs `--force` and a new routing (3).
 
 `--refreeze` is refused for good (Step 9o Part B): the placer it ran is retired (git 3edcce1). Parts new to
 the netlist go in with **`--place-new`**, which places only them, by their rules, and refuses if any other part
@@ -63,39 +69,42 @@ nothing, if the box table has changed since the freeze: run `--apply-box` first 
 **What exists:**
 - **The board.** `hardware/juicer/juicer.kicad_pcb` is written by `hardware/gen/gen_juicer_pcb.py`
   from the committed netlist (`juicer.net`), the footprint libraries, the box table and the frozen
-  placement. It holds 363 parts, 6 slotted holes (H5 plated, the CHASSIS bond) and 3 fiducials, with no
-  tracks (Step 9o Part B; the tie tracks of §6.1 went with the BNCs).
-- **The design rules.** `juicer.kicad_dru` carries PCBWay's 4-layer minimums (§9).
+  placement. It holds 375 parts (363 until Step 9p), 6 slotted holes (H5 plated, the CHASSIS bond) and 3 fiducials, and since
+  Step 9q its routed copper, replayed from `routing.json` and `routing-fill.json`.
+- **The design rules.** `juicer.kicad_dru` carries PCBWay's 4-layer minimums (§9). `juicer.kicad_pro` carries the
+  net classes (`hardware/gen/juicer_routing.py`, `NET_CLASSES`), with the drawn power copper beside them there.
+- **The routing tests.** `tests/test_routing.py` checks §7 on the board file, each rule with a negative control,
+  and runs KiCad's DRC and zone refill on it.
 - **The placement tests.** `tests/test_placement.py` checks every rule below that can be measured
   before routing. It reads the board with its own parser and the box table, never a hard-coded wall,
   and every check has a negative control.
 
 **Regenerating.** `python3 hardware/gen/gen_juicer_pcb.py` is deterministic and places from the frozen
-file. `test_committed_board_is_the_generators_output` holds the board to the generator; it retires once the
-owner moves parts by hand in KiCad. (The placer, and the test that held it to the frozen file, are retired.)
+file. `test_committed_board_is_the_generators_output` holds the board, its routing included, to the generator. (The placer, and the test that held it to the frozen file, are retired.)
 The rule checks and the frozen-placement test do not retire: they read the board, whoever placed it.
 
 ---
 
-## 1. Board outline, in the HQ011EMS (every wall-derived figure provisional)
+## 1. Board outline, in the HQ011EMS (the manufacturer's drawing decides)
 
 **The enclosure is the owner's Multicomp Pro HQ011EMS** (2026-12-12): die-cast aluminium, natural finish,
 inside 252 × 151 × 95 mm, walls 2.5 ± 0.3 mm, ten M3.5 floor posts and four M5 corner posts, all 8 mm tall,
-inside vertical corners R3 (Gainta drawing HQ011, base HQ011B; ± 0.3, holes ± 0.1). **The drawing gives no
-wall taper.** So every figure below that comes from the box's walls or posts is the drawing's floor-level
-figure and is **provisional until the owner measures his box**. They are all in one table,
+inside vertical corners R3 (Gainta drawing HQ011, base HQ011B; ± 0.3, hole **diameters** ± 0.1). **The drawing decides** (Step 9q, ruling
+R-L107; the owner, 2026-12-23: "I will not get box measurements."): the board, the plate and SF1 work at its full
+tolerances, and what it cannot settle is a fit-up step at assembly (§2.5). It shows no wall taper. The box's
+figures are all in one table,
 **`hardware/juicer/enclosure.json`**, which the generator and the tests both read; the generator's `walls()`
 derives from it the panel row (the three ST ports), H2/H4/H6 and the rounded corner. Figures
-marked *(box)* are provisional in this way.
+marked *(box)* come from it.
 
 | | |
 |---|---|
-| Outline | **175 × 138 mm** (fix round 5, the owner's answer to I-6: `depth` in `enclosure.json`, cut from the feedthrough edge, §2). The frame is unchanged: x 0–175, **y 2.0–140**, y down, the panel edge at y = 140. **The panel edge is straight** (Step 9o Part B; the BNCs' two notches are gone, §2.1). **The lower-right corner is R3** (review I-4): there the board is 2.0 mm and 1.7 mm off the two walls (0.5 until fix round 3), inside the casting's R3 corner. The furthest board point in that corner's square is 0.53 mm from the radius' centre, 2.47 mm inside it; `board_clears_the_box_corners` holds it 0.5 mm inside. (At 1.7 mm a square corner would also clear; the rounding stays, since a measured wall may bring it back.) No other corner is within 1 mm of a box radius |
+| Outline | **175 × 138 mm** (fix round 5, the owner's answer to I-6: `depth` in `enclosure.json`, cut from the feedthrough edge, §2). The frame is unchanged: x 0–175, **y 2.0–140**, y down, the panel edge at y = 140. **The panel edge is straight** (Step 9o Part B; the BNCs' two notches are gone, §2.1). **The lower-right corner is R3** (review I-4): there the board is 2.0 mm and 1.7 mm off the two walls (0.5 until fix round 3), inside the casting's R3 corner. The furthest board point in that corner's square is 0.53 mm from the radius' centre, 2.47 mm inside it; `board_clears_the_box_corners` holds it 0.5 mm inside. (At 1.7 mm a square corner would also clear; the rounding stays, since the drawing's ± 0.3 may bring it back.) No other corner is within 1 mm of a box radius |
 | Layers | **4** (F.Cu, In1.Cu, In2.Cu, B.Cu), 1.61 mm |
 | In the box *(box)* | `board_origin` (75.0, 9.3): board x = box X − 75.0, board y = box Y − 9.3 (10.5 until fix round 3, which moved the board 1.2 mm towards the panel so that J12 seats first, §2). Right edge 2.0 mm from the right-hand short wall; panel edge **1.7 mm** from the panel wall (the three ST ports' faces on the wall, §2.1); feedthrough edge (y 2.0) **11.3 mm** from the feedthrough wall (9.3 until fix round 5); the fluid bay, box X 0–75, off the left edge |
-| Heights *(box)* | posts 8.0, chassis plate 2.0, standoffs 6.0 (the owner's option A, §1.2), board 1.61 (± 0.16, PCBWay's ± 10 %): board top **17.61 mm** above the inside floor. The ST ports' axes 5.1 above the board [P], **22.71 mm** above the floor (M11 measures the stack). *(Step 9n: BNC axis 22.0, M8 23.9.)* The plate's flatness and the standoffs' ± 0.1 [A] add to these |
-| Holes | 6 × **3.7 × 4.9 mm slots, long in y** (`wl-juicer:MountingHole_3.7x4.9mm_SlotY`), unplated, no net, but H5 plated on CHASSIS since Step 9o Part B (§1.2): with the owner's M3 screw and 7.0 mm washer the board floats **± 0.6 mm** (the washer's keep-out; the slot itself allows ± 0.95) along the ports' axes, so the board can follow the three ports to their seat on the wall (§2.2, review I-3). All six are slotted: a round hole anywhere would pin the board. **H2 (166.1, 28.1), H4 (166.1, 66.2), H6 (166.1, 104.3) are on the axes of the three floor posts on the right-hand short wall** *(box)*: each standoff stands on its post through the plate. H1 (4.5, 6.5; 4.5 from the feedthrough edge, (4.5, 4.5) until fix round 5) and H3 (4.5, 135.5) stand on the plate only: no post is under the left 140 mm (the pump bay is). **H5 (170.0, 135.0)** is 5 mm in from both edges (the R3 corner left no room at 4.5). **Since Step 9o Part B it is plated, on CHASSIS: the bond** (`MountingHole_3.7x4.9mm_SlotY_PlatedBond`, bare pad 7.1 × 8.3 both sides; §1.2, BL-39). (It was placed by J4 to take a BNC plug's push and twist, M-6; an ST plug's go into the wall.) It stands over the corner post at box (247, 146), 10 × 10, 2.6 mm off its axis (2.0 and 1.7), where the standoff's countersunk screw lies flush on the post's top (§1.2; review M-2). The panel-wall post at box (217.1, 144) falls at (142.1, 134.7), on the cable side, and the feedthrough-wall posts fall off the board (y −2.3). |
-| Head clearance | The washer under each M3 screw is **Ø7.0** (ISO 7089), as an M3.5 pan head would be (review M-4). Swept ± 0.6 along its slot, it clears every courtyard: by 1.67 mm (D7, at H6; 0.47 before fix round 3 moved H6 1.2 mm away), 1.0 (HS1's courtyard, at H1; 0.96 to HS1 itself by the review's measure), 4.87 (C73, at H4), 5.9 (U2, at H2), 8.0 (SW4, at H3). `holes_float_to_the_seat` checks the slot and the washer; a copper keep-out covers it on every layer (N-4) |
+| Heights *(box)* | posts 8.0, chassis plate 2.0, standoffs 6.0 (the owner's option A, §1.2), board 1.61 (± 0.16, PCBWay's ± 10 %): board top **17.61 mm** above the inside floor. The ST ports' axes 5.1 above the board [P], **22.71 mm** above the floor (the cut-outs are marked from the stack, M11). *(Step 9n: BNC axis 22.0, M8 23.9.)* The plate's flatness and the standoffs' ± 0.1 [A] add to these |
+| Holes | 6 × **3.7 × 4.9 mm slots, long in y** (`wl-juicer:MountingHole_3.7x4.9mm_SlotY`), unplated, no net, but H5 plated on CHASSIS since Step 9o Part B (§1.2): with the owner's M3 screw and 7.0 mm washer the board floats **± 0.9 mm** (Step 9q; ± 0.6 until then, the washer's keep-out: the courtyard, the copper keep-out and H5's pad now all allow what the slot does at PCBWay's − 0.1) along the ports' axes, so the board can follow the three ports to their seat on the wall (§2.2, review I-3). All six are slotted: a round hole anywhere would pin the board. **H2 (166.1, 28.1), H4 (166.1, 66.2), H6 (166.1, 104.3) are on the axes of the three floor posts on the right-hand short wall** *(box)*: each standoff stands on its post through the plate. H1 (4.5, 6.5; 4.5 from the feedthrough edge, (4.5, 4.5) until fix round 5) and H3 (4.5, 135.5) stand on the plate only: no post is under the left 140 mm (the pump bay is). **H5 (170.0, 135.0)** is 5 mm in from both edges (the R3 corner left no room at 4.5). **Since Step 9o Part B it is plated, on CHASSIS: the bond** (`MountingHole_3.7x4.9mm_SlotY_PlatedBond`, bare pad 7.1 × 8.9 both sides, 8.3 until Step 9q; §1.2, BL-39). (It was placed by J4 to take a BNC plug's push and twist, M-6; an ST plug's go into the wall.) It stands over the corner post at box (247, 146), 10 × 10, 2.6 mm off its axis (2.0 and 1.7), where the standoff's countersunk screw lies flush on the post's top (§1.2; review M-2). The panel-wall post at box (217.1, 144) falls at (142.1, 134.7), on the cable side, and the feedthrough-wall posts fall off the board (y −2.3). |
+| Head clearance | The washer under each M3 screw is **Ø7.0** (ISO 7089), as an M3.5 pan head would be (review M-4). Swept ± 0.9 along its slot (Step 9q), it clears every courtyard: by 0.32 mm (C22, at H5: its body, on the bond's own net), 1.0 (HS1, at H1), 1.37 (D7, at H6), 4.87 (C73, at H4), 5.9 (U2, at H2), 8.0 (SW4, at H3). `holes_float_to_the_seat` checks the slot and the washer; a copper keep-out covers it on every layer (N-4) |
 | Fiducials | 3 × 1 mm copper, 2 mm mask: FID1 (170.5, 12), FID2 (4.5, 128), FID3 (100, 136) (kicad-happy FD-001) |
 | Panel edge | **y = 140** (bottom), straight: U204, U206 and U207 (§2) |
 | Feedthrough edge | **y = 2.0** (top; y = 0 until fix round 5): J1 and J3, which receive FL1/FL2 and FL3/FL4 |
@@ -105,39 +114,36 @@ marked *(box)* are provisional in this way.
 −7 mm); 175 leaves +3 mm. The courtyards of the 367 parts (Step 9n; 363 since Step 9o), each grown by 0.25 mm a side, total about
 13,200 mm², **54 %** of the board. Every logic package still sits on the 10 × 13 mm grid.
 
-### 1.1 What the owner measures on his box, and how each goes in
+### 1.1 The box's figures M1–M11, at the drawing's tolerances (Step 9q, ruling R-L107)
 
-Measure with the lid off, from the inside, with calipers. Write each figure into
-`hardware/juicer/enclosure.json` ("table"), then run `python3 hardware/gen/gen_juicer_pcb.py --apply-box`.
-That moves the panel row to the measured wall (the three ST ports' faces onto it) and H2/H4/H6 onto the
-measured posts, and nothing else. It never runs a placer. It refuses, saying what to move by hand, if a
-moved port or hole would land on another part, or if the board would no longer fit (edge under 1.0 mm from
-the panel wall, or over 2.3; or under 0.5 mm from the short wall). `test_apply_box_moves_the_ports_and_holes_together`
-shows a +0.4 mm panel face moving the three ports 0.4 mm, and a +0.3 mm post measurement moving H2/H4/H6 alone,
-the plate following both. Do this **before routing and before the order**.
+**Nobody measures the box before fabrication.** Each figure is Gainta drawing HQ011's (its note 2: hole
+diameters ± 0.10, every other dimension ± 0.30, **the posts' places included**), taken to its corners.
+`tests/test_box_corners.py` holds each row that is arithmetic, with a negative control. The box frame: X from
+the left short wall's inner face, Y from the feedthrough wall's.
 
-The box frame: X from the left short wall's inner face, Y from the feedthrough wall's inner face, as the
-drawing dimensions the posts.
-
-| # | Measure | Field in `enclosure.json` (provisional figure) | What follows |
+| # | The drawing | At every corner? | Fix, or the fit-up step (§2.5) |
 |---|---|---|---|
-| M1 | Inside length (X) at the floor | `inside[0]` (252) | the walls drawn on Dwgs.User; the bay's width for the pump and its tube bends (75 mm) |
-| M2 | Inside width (Y) at the floor | `inside[1]` (151) | the walls drawn; the 11.3 mm feedthrough-side gap for FL1–FL4's leads (9.3 until fix round 5, 10.5 until fix round 3) |
-| M3 | Inside height, floor to the lid's inner face and to the ends of the lid's posts | `height` (95) | lid clearance over HS1/HS2 (board top 17.61 + 38.1) and over the pump (on the plate: 10 + 71 = 81; its flip-top opens to 85 only with the lid off). **With the lid on, also check** (re-review 2, N-10; the pump's "about 3 mm" is scaled [S]): the pump's top (about 84) under the lid's 8 mm posts (ending at 87) and its 12 mm screw bosses (ending at about 85.5), and that they fall outside the pump's plan; under the pump, the two post screws' pan heads (Ø7.0 × 2.6) at box (10.9, 37.4) and (10.9, 75.5), which overlap its plan at X 12.5–14.4 by about 0.4 mm to spare, and the bracket foot's two M3 nyloc nuts (4 mm tall) at (20.5, 52) and (54.5, 52) under the motor. Or dry-fit |
-| M4 | Panel-wall thickness **at the three ST ports' cut-outs** (box X 189, 211, 233; 22.71 above the floor). **It decides the nut** (ruling R-L96) | `wall` (2.5 ± 0.3) | **≤ 2.81 mm: the C&K 472706201** (2.29 mm, no washer: wall + nut ≤ AV02-3593EN's 5.1); **above 2.81: the HFBR-4411Z kit.** **≤ 2.50 also leaves room for a ≤ 0.30 mm shim** under a port's face (§2.2). *(Superseded: the BNCs' 2.4 mm of shims and J12's 2.0–4.0 range)* |
-| M5 | Height of the floor posts' top faces above the floor, all ten, and of the corner posts | `post_h` (8.0); beside it the owner's `plate` (2.0) and `standoff` (6.0, Keystone 24431), §1.2 | board top 17.61 [A], so the ports' axes at 22.71 above the floor; PCBWay's ± 10 % on 1.61 mm adds ± 0.16 (M11 measures the whole stack) |
-| M6 | Centres of the floor posts' holes, especially the right wall's three (box X 241.1, Y 37.4 / 75.5 / 113.6), from the left wall and the feedthrough wall | `posts_short`, `posts_long`, `posts_corner` | H2, H4, H6 (166.1, 28.1 / 66.2 / 104.3) |
-| M7 | Y of the panel wall's inner face **at 21–24 mm above the floor** (the ports' axes), from the feedthrough wall, as the posts are measured | `panel_face_y` (151.0) | the wall line: the three ports' faces on it (the wall's taper moves the face, not the posts). Measured, it narrows the ports' common offset from ± 0.653 to **± 0.453** with the seating fixture SF1 (§2.2): **required**, since the slots take ± 0.6 |
-| M8 | X of the right-hand short wall's inner face at 16–18 mm above the floor, from the left wall | `right_face_x` (252.0) | the board's right edge clear of the wall (2.0), and the corner below |
-| M9 | Resistance lid to base through the supplied shielded gasket, screws tight: on arrival, and after ten openings | — | design-review BL-14 |
-| M10 | The inside vertical corner radius at the lower right, 16–18 mm above the floor | `corner_r` (3.0) | the board's rounded corner |
-| M11 | **Before the cut-outs are marked** (Step 9o Part B): with the plate, standoffs and a bare board screwed in, the board top's height above the floor beside each port; and the wall's inner face at each cut-out (Y, ± 0.05) | — (marks the holes; `panel_face_y` if the three differ from M7) | each cut-out's centre = the board top + 5.1 (the thread has 0.14 mm a side in the 9.80 hole); the faces' spread is one of §2.2's terms |
-| ~~M12~~ | **Dropped** (Step 9p, ruling R-L102; the owner's "Keep Broadcom's 8.0", design-review BL-44 closed). There is no scrap test hole and no loose port. The cut-outs are cut at Broadcom's 8.0; if a port's lugs stop at its flats at the first fit, **both flats of that cut-out are filed to 8.8** (§2.4) | — | — |
+| M1 | inside length 252 ± 0.3 | **works**: the 250 ± 0.2 plate goes in | — |
+| M2 | inside width 151 ± 0.3 | **works**: the 149 ± 0.2 plate goes in; the board inserts with 4.7 mm behind it, at 16.8–29.8° (§2.4) | — |
+| M3 | inside height 95 ± 0.3 | **board: works** (HS1/HS2 end at 55.7, the lid's posts at 87). **Pump: not settled by any drawing**: its top at about 84 is scaled [S] | dry fit with the lid on, step 0. If it touches: the bracket's three pump holes 1–2 mm lower (the pump's base stands about 3 above the plate) |
+| M4 | wall 2.5 ± 0.3 | **the nut works**: 2.80 + 2.29 = 5.09 ≤ Broadcom's 5.1, 0.01 to spare (the C&K nut's limit is 2.81). **A port standing back on a wall over 2.50 does not**: a 0.30 shim there takes 5.39 of 5.1 | read the wall with calipers through a cut-out; shim at ≤ 2.50; above it, **stop and ask the owner** (step 3) |
+| M5 | posts 8 ± 0.3 high | **works**: it moves the board's height, and M11 marks from the board. Posts of unequal height rock the plate | shim washers on the low posts, step 1 |
+| M6 | posts' places ± 0.3 in X and in Y | **did not work**: 0.566 mm on the diagonal with the plate's own ± 0.1, against the 4.0 holes' 0.25 | **the plate's seven post holes are 4.8** (`POST_HOLE`): 0.60 at the least; the Ø7.0 head still covers them |
+| M7 | panel face 151 ± 0.3, against the posts | **did not work**: the ports' common offset is ± 0.653 (§2.2), the washer's float was ± 0.6 | **the float is ± 0.9**: courtyard, copper keep-out and H5's pad widened along the slot. The slots are the same 3.7 × 4.9, no part moved, SF1's datum (the slots' ends) is unchanged. 0.247 to spare |
+| M8 | right wall ± 0.3 | **works**: 2.0 mm nominal; clear with the wall, the plate's slide, the slots' play and the outline all against it | — |
+| M9 | — (not a dimension) | the lid's bond cannot come from a drawing | **stays a check on the finished box**: ≤ 10 mΩ lid to base, on arrival and after ten openings (spec §12; BL-14) |
+| M10 | inside corner R3 ± 0.3 | **works** at R3.3 with the walls in | — |
+| M11 | — (the assembled stack; axes 22.71 ± 0.64 above the floor, against 0.14 a side in the cut-out) | **cannot work from a nominal height** | **the cut-outs are marked from the stack at assembly**, step 0a |
+| ~~M12~~ | dropped (Step 9p, ruling R-L102: Broadcom's 8.0 is kept; §2.4) | — | — |
 
-`board_origin` (75.0, 9.3) is not a measurement: it is where the board sits, fixed when the placement was
-frozen, so a measurement moves the panel row to the wall rather than the board off its posts. Changing it
-moves the board on the posts (the holes and the panel row move together); `--apply-box` takes that in too.
-(`j12_lead`, the owner's J12-first lead of 2026-12-13, went with J12 in Step 9o Part B.)
+**What the drawing leaves out: a wall draft.** Its sections draw the walls straight and print no taper. A draft
+opens the box upwards, so at the ports' 22.71 mm the wall would stand further out than at the floor: 0.40 mm at
+1°. The slots' 0.247 to spare takes 0.6°; the plate's slide on its 4.8 holes takes the rest (§2.5 step 3).
+
+`gen_juicer_pcb.py --apply-box` stays, for a changed figure in `enclosure.json` (another box, say): it moves the
+three ST ports and the holes together and refuses if they would land on another part, or if the panel gap leaves
+1.0–2.3 mm. `test_apply_box_moves_the_ports_and_holes_together` holds it.
+`board_origin` (75.0, 9.3) is where the board sits in the box, fixed when the placement was frozen.
 
 ### 1.2 The mounting: option A, the owner's choice (2026-12-13; fix round 2)
 
@@ -147,7 +153,7 @@ standoffs (Keystone 24431), and the pump on the same plate. `hardware/gen/gen_ju
 `gen_juicer_pcb.py --apply-box` redraws it with the board:
 - **`hardware/juicer/plate.dxf`** (R12, mm, the box frame seen from above) and **`hardware/juicer/plate.step`**
   (the plate and the folded bracket in place; the box table's SHA-256 in its header).
-- **The plate**: 250 × 149 mm, 1.0 mm inside each wall at the floor [A], corners R3. **Seven 4.0 mm holes** on
+- **The plate**: 250 × 149 mm, 1.0 mm inside each wall at the floor [A], corners R3. **Seven 4.8 mm holes** (4.0 until Step 9q: M6, §1.1) on
   the long-wall posts and the left short wall's posts, for M3.5 × 8 pan-head thread-forming screws into the
   posts' 3.2 × 8 mm holes (Gainta: "accept M3.5 grounding screw"). **Six 3.4 mm holes countersunk from below**
   to 5.7 mm under H1–H6, for M3 × 4 countersunk screws up into the standoffs (fix round 4, I-7; M3 × 4 since fix round 6, N-11, below). H2, H4 and H6 stand over the right short
@@ -172,13 +178,13 @@ standoffs (Keystone 24431), and the pump on the same plate. `hardware/gen/gen_ju
   out of the washer's swept face and the standoff's, 0.2 mm round them (`no_copper_under_the_screws`).
   **With the BNCs gone, `CHASSIS` had no conductor to the box** (Part A's review, I-5). So:
   - **The conductor is a clamped plated hole.** H5 is a plated 3.7 × 4.9 slot on `CHASSIS` whose pad is bare
-    copper, **7.1 × 8.3 mm on F.Cu and B.Cu**, no mask: it covers the 7.0 mm washer swept ± 0.6 along the slot
+    copper, **7.1 × 8.9 mm on F.Cu and B.Cu** (8.3 until Step 9q), no mask: it covers the 7.0 mm washer swept ± 0.9 along the slot
     on top, and the Keystone 24431's 5 mm hex face below. The path: R13/C22 → their `CHASSIS` pad → (a track,
     at routing) → H5's pad and plating → **the washer and M3 × 4 pan head on top, the standoff's face below** →
     the aluminium standoff (Iridite: conductive) → the M3 × 4 countersunk screw → the plate (bare or Class 3
     chromate) → its M3.5 thread-forming screws into the posts → the box. Both sides clamp, so the bond does not
     rest on one face.
-  - **R13 and C22 stand at H5**: their `CHASSIS` pads 2.0 and 4.0 mm from H5's pad (`chassis_bond`, ≤ 10), so
+  - **R13 and C22 stand at H5**: their `CHASSIS` pads 1.7 and 3.7 mm from H5's pad (`chassis_bond`, ≤ 10), so
     the single point is one short track.
   - **The single point holds.** `CHASSIS` reaches R13.2, C22.2 and H5's pad only. H5's area on every copper
     layer forbids vias and pour, and the design rules forbid any other net's track in it ("H5 bond area:
@@ -216,7 +222,7 @@ standoffs (Keystone 24431), and the pump on the same plate. `hardware/gen/gen_ju
 - **The posts take M3.5 thread-forming screws** (re-review 2, N-9). Gainta's 3.2 × 8 mm holes "accept M3.5":
   a thread-forming M3.5 × 8 forms its thread in the casting, 6.0 mm of it below the 2 mm plate, where an ST3.5's
   1.3 mm pitch would engage about 0.17 mm a side. The better thread is also the plate's grounding path.
-- **Every figure is provisional with the box** (§1.1), and the ABD05's two M4 holes are drilled at fit (the
+- **Every box figure is the drawing's** (§1.1), and the ABD05's two M4 holes are drilled at fit (the
   sensor's orientation in its slot is not drawn yet).
 
 The other two options, kept for the record: **B**, standoffs straight onto the three right-wall posts (no post
@@ -256,7 +262,7 @@ holds each rule below; §2.6 lists what replaced each BNC-era check.
   that job**. The 3/8-32 UNEF-2A thread (Ø9.525 [P]) has **0.14 mm a side** in the hole.
 - **Heights** (`st_axis` 5.1 [P] above the board top): post 8.0 + plate 2.0 + standoff 6.0 + board 1.61 +
   5.1 = **22.71 mm above the inside floor**, nominal. The board's ± 0.16 and the stack's tolerances move it,
-  so **M11** (§1.1) measures the assembled stack before the holes are marked.
+  so the holes are marked from the assembled stack (**M11**, §2.5 step 0a).
 - **Spacing, 22 mm.** It leaves 7.7 mm between the nuts' corners (C&K 472706201: 14.29 across corners
   [P]), room for a 1/2-inch torque socket (about 17–18 across [A]) on one nut beside the next. The nuts'
   tops stand about 30 mm above the floor, 47 mm under the base's 77.5 mm rim: clear of the lid's flange.
@@ -281,7 +287,7 @@ holds each rule below; §2.6 lists what replaced each BNC-era check.
 ### 2.2 Seating at every tolerance corner: the seating fixture SF1 (Step 9p; BL-43 closed)
 
 The three ports are soldered to one board, so their faces' spread is the board's to take. The board can take
-the common offset (its slots, ± 0.6) but **not a middle port that stands back from the two ends**: no slide or
+the common offset (its slots, ± 0.9 since Step 9q) but **not a middle port that stands back from the two ends**: no slide or
 turn of the board brings it to the wall. Each port's face errs from its place on the board by:
 
 - the body, pin 1 to the face: **± 0.25** [A] (Broadcom prints no tolerance);
@@ -289,29 +295,14 @@ turn of the board brings it to the wall. Each port's face errs from its place on
 - the pins' float in their 1.02 mm holes: **± 0.19** [C] (the 0.51 × 0.38 pins);
 - and the wall's face at each cut-out, **± 0.1** [A] (a casting face).
 
-| Soldered | Worst port off the wall | Common offset | Room for a shim under the face (wall + 2.29 nut ≤ 5.1) | Seats at every corner? |
-|---|---|---|---|---|
-| by hand, no jig | **1.23 mm** | ± 0.965 (M7 unmeasured) / ± 0.765 | 0.31 at a 2.50 wall; 0.01 at 2.80 | **no** |
-| against a seating bar (faces on one line ± 0.05 [A]) | **0.30 mm** | ± 0.65 (M7 unmeasured) / **± 0.45** (M7 measured) | **0.31** at ≤ 2.50; 0.01 at 2.80 | **only if** M7 is measured **and** M4 finds the wall ≤ 2.50 at the cut-outs |
-| **on the fixture SF1, by PCBWay** (Step 9p: the owner's choice) | **0.30 mm** | ± 0.653 (M7 unmeasured) / **± 0.453** (M7 measured) | **0.31** at ≤ 2.50; 0.01 at 2.80 | **only if** M7 is measured (± 0.453 inside the slots' ± 0.6) **and** the faces are within the 0.30 at M4's wall; the 0.05 feeler check at assembly gates it |
+| Soldered | Worst port off the wall | Common offset, at the drawing's ± 0.3 | Seats at every corner? |
+|---|---|---|---|
+| by hand, no jig | **1.23 mm** | ± 0.965 | **no** |
+| **on the fixture SF1, by PCBWay** (Step 9p: the owner's choice) | **0.30 mm** at the bound; 0.15 by SF1's own terms | **± 0.653**, inside the slots' ± 0.9 | **yes**: with no fit-up where the faces touch; else by a ≤ 0.30 shim at a wall ≤ 2.50; above it the owner is asked (§2.5 step 3) |
 
 `test_the_ports_seat_at_the_tolerance_corners` holds these figures (`seat_budget`, `seat_faults`). A port left
-off the wall cannot be pulled onto it by its nut: the nut's force would go through the solder joints. Four
-remedies, **each the owner's decision** (open questions in the Part B report):
-
-1. **A seating bar at soldering**: the three faces held against one straight bar along the panel edge while
-   the pins are soldered; then measured walls (M4, M7, M11) and shims ≤ 0.30 mm, which fit only at a wall
-   ≤ 2.50. **Its better form** (review 1, m-5b): a fixture that copies the wall, three keyed holes at the
-   ports' 22 mm pitch and 22.71 mm above its base, on standoffs at H1–H6's pattern, with the board screwed
-   into it through its slots and the three nuts snug while the pins are soldered. It references the slots,
-   not the board's outline, so PCBWay's ± 0.2 leaves the common term: ± 0.45 with M7 unmeasured
-   (`test_the_ports_seat_at_the_tolerance_corners`). The BOM's HFBR lines say **seating is pending this
-   choice** (BL-43) and send PCBWay nothing about it until it is made; the choice then goes on the PCBWay
-   upload's two port lines (`PCBWAY_ASSEMBLY` in `gen_juicer_bom.py`) and in the order's assembly remarks.
-2. **A spot-face** at each cut-out to an exact plane. Ruling R-L96 says no spot-face; it would need the owner
-   to reopen it.
-3. **Each port on its own small carrier board**, wired to the main board, seating alone.
-4. **Who solders the ports**: PCBWay with the lab's bar, or the lab by hand (PCBWay then leaves the three out).
+off the wall cannot be pulled onto it by its nut: the nut's force would go through the solder joints. The
+remedies weighed at Step 9o were a seating bar or a fixture, a spot-face, a carrier board per port, and who solders.
 
 Soldering in place in the box is not possible: the pins are under the body, and the board's underside cannot
 be reached there.
@@ -341,10 +332,9 @@ be reached there.
 
 **The stack** (half-bands, mm): the faces on the plate 0.05 (the feeler gate); the end face to the datum holes
 0.05 (one milled part); a standoff on its countersink 0.05; a slot's back end 0.05 (half PCBWay's ± 0.1 on its length);
-the M3 shank's radius 0.053 (6g major 2.874–2.980). **Placed, ± 0.253.** In the box add the panel face (M7: 0.1
-measured, 0.3 not) and the plate and its standoffs (0.1): **± 0.453 with M7 measured, inside the slots' ± 0.6;
-± 0.653 unmeasured, outside.** So M7 is required. (Review 1's m-5b gave ± 0.45 "with M7 unmeasured"; it took
-the fixture's own reference as exact.) The residual, the faces' spread about one plane, is the fixture's 0.05
+the M3 shank's radius 0.053 (6g major 2.874–2.980). **Placed, ± 0.253.** In the box add the panel face (M7: the
+drawing's 0.3) and the plate and its standoffs (0.1): **± 0.653, inside the slots' ± 0.9.** (Until Step 9q the
+slots gave ± 0.6, and a measured M7 was required.) The residual, the faces' spread about one plane, is the fixture's 0.05
 twice and the plate's flatness, **0.15** in all; **0.30**, the seating check's bar (a gap ≤ 0.30 is shimmed, §2.5),
 is kept as the bound (review 1, M-11).
 
@@ -365,8 +355,10 @@ it (`PCBWAY_ASSEMBLY` in `gen_juicer_bom.py`).
 
 ### 2.3 The nut, the stripe, and no adhesive (rulings R-L96, R-L97)
 
-- **The nut decides on M4.** Wall + nut + washer ≤ 5.1 [P]: the C&K 472706201 (2.29) with no washer fits a
-  wall ≤ **2.81**. Above that, the HFBR-4411Z kit. No spot-face (R-L96).
+- **The nut.** Wall + nut + washer ≤ 5.1 [P]: the C&K 472706201 (2.29) with no washer fits a
+  wall ≤ **2.81**, and the drawing's thickest is **2.80** (M4). A wall out of the drawing's tolerance would take the
+  HFBR-4411Z kit. No spot-face (R-L96). A port that stands back on a wall over 2.50 has no approved
+  remedy: the owner is asked (§2.5 step 3).
 - **Torque ≤ 0.8 N·m** [P], with a 1/2-inch socket. Then a **torque stripe** (paint pen) across nut, thread and
   wall, inspected at every tube change and maintenance (spec §9, §12): a broken stripe means the nut has turned.
   The nut's clamp is what carries a plug's twist (§2.1), so the stripe is what keeps the twist off the pins.
@@ -423,20 +415,38 @@ the panel edge before the slide, so the edge rides onto it; a standoff 0.1 mm pr
 
 ### 2.5 Assembly order (Step 9o Part B; replaces §2.7's)
 
-0. **FL1–FL4 are not fitted yet** (step 8).
+**Who:** the person in the lab who builds the box. **With:** calipers, a 0.05 mm feeler set, a height gauge or a
+square and scriber, a drill and files, **one of the four spare bare boards**, and **SF1's wall plate**, which
+PCBWay returns with the boards (its three keyed Ø9.80 / 8.0 cut-outs are milled at the ports' 22 mm pitch).
+
+0. **Dry fit first.** Plate, bracket and pump in the box, the lid on: the pump's top clears the lid's posts and
+   bosses, and its base the two post screws' heads under it (M3). **FL1–FL4 are not fitted yet** (step 8).
+0a. **Mark the cut-outs from the stack (M11).** Six standoffs on the plate, the plate on its posts **centred on
+   its seven holes**, the bare board on the standoffs with each screw at the middle of its slot. On the panel
+   wall's inner face scribe, for each port, the vertical through its pins (board x 158, 136, 114) and the height
+   **board top + 5.1**. Take the board and plate out. Clamp SF1's wall plate to the wall with its three
+   cut-outs on the marks (it carries the pitch and the vertical flats), pilot, open and file each hole to the
+   template. Drill the lanyard's M3 tapping 14.0 above U204's axis. A thread that will not enter: file that
+   hole round by ≤ 0.3 (the nut keeps ≥ 0.9 mm of bearing a side).
 1. Screw the six standoffs to the plate (M3 × 4 countersunk from below) and the plate to its seven posts
-   (M3.5 × 8 thread-forming). Take Broadcom's protective plugs out of the three ports.
+   (M3.5 × 8 thread-forming), **centred, and only finger-tight until step 3**. If it rocks, a post is low: shim
+   washers on it (M5). Take Broadcom's protective plugs out of the three ports.
 2. **Insert the board** (§2.4): tilted, back edge up, the three noses into their cut-outs; lower it level onto
    the six standoff tops; slide it towards the panel wall until the faces touch. The slots take the common
    offset. **If a nose's lugs stop at its cut-out's flats:** take the board out and file both flats of that
    cut-out to 8.8 apart (§2.4; ruling R-L102), deburr, then insert again.
-3. **Check the seat.** First, with the faces on the wall, each of the six screws must stand within ± 0.6 mm of
-   its slot's centre (review 1, m-5c): one at a slot's end means the common offset has used the slot up, and
-   the board is not where its holes say. Then, with the board pushed to the wall, read each port's gap with a feeler gauge (0.05 mm
-   blade). All three at 0: go on. A gap ≤ 0.30 at a wall ≤ 2.50 mm: the board comes out (step 2 reversed) and
-   a stainless shim ring of that gap, rounded down, goes over that port's thread against its face; then step 2
-   again. A gap > 0.30, or any gap at a wall > 2.50: **stop and tell the owner** (§2.2). With the ports
-   soldered on SF1 (§2.2) the faces are within 0.30 of one plane, so no shim is planned.
+3. **Check the seat.** With the faces on the wall, each of the six screws must turn freely in its slot, not
+   bearing on an end; if one bears, **slide the plate** on its 4.8 holes until it does not. Tighten the plate's
+   seven screws. Then, with the board pushed to the wall, read each port's gap with a feeler gauge (0.05 mm blade):
+   - **All three at 0** (what SF1 is for): go on.
+   - **A gap ≤ 0.30, wall ≤ 2.50** (calipers, through a cut-out): the board comes out and a stainless shim
+     ring of that gap, rounded down, goes over that port's thread against its face; step 2 again.
+   - **A gap ≤ 0.30, wall > 2.50:** no shim (at a 2.80 wall the nut would have 2.00 mm of thread for its 2.29,
+     and Broadcom's 5.1 is exceeded by 0.29). **Stop and ask the owner.** No remedy is approved: R-L96 says no
+     spot-face. One option to put to the owner is to face the inner wall by the gap at the ports that touch, a flat pocket
+     ≥ 13.5 square round each of those cut-outs; the wall there would stay ≥ 2.20, the drawing's own thinnest.
+   - **A gap > 0.30:** SF1 was not held. **Stop.** Never pull a port to the wall with its nut: the force goes
+     through its solder joints.
 4. **The board's six screws** (M3 × 4 pan head with washer), lightly: about 0.3–0.4 N·m [A]. **H5's washer is
    the CHASSIS bond** (§1.2): bare pad, bare washer, no paint.
 5. **The three nuts** (C&K 472706201, no washer) from outside, ≤ 0.8 N·m with a 1/2-inch socket; a torque
@@ -710,7 +720,7 @@ would cut a plane. The step clock now runs on an outer layer over unbroken GND.
 | Domain | Where | Joined to GND |
 |---|---|---|
 | **GND**, logic | everywhere not listed below | — |
-| **GND**, motor corner | x 0–84, y 0–60: HS1/HS2, Q12/Q19, the eight TO-220 bridge transistors, the drivers, the bulk capacitors and J7 | at one point: the moat's single opening, x 84–85.5 at the top edge (y 2–9 since fix round 5), beside J1's GND |
+| **GND**, motor corner | x 0–84, y 0–60: HS1/HS2, Q12/Q19, the eight TO-220 bridge transistors, the drivers, the bulk capacitors and J7 | at one point: the moat's single opening, x 84–85.5 at the top edge (y 2–10 since Step 9q), beside J1's GND |
 | **CHASSIS** | the cable side, x 117.5–175, y ≥ 115.5 (below U6/U9's gap), the BNC shells and J12's shell. The island starts at x = 117.5 so that it takes in R13 and C22's CHASSIS pads | only through R13 ∥ C22, which straddle the gap line at (119.5–123.5, 114.5); and at RF through the four feedthroughs |
 | **RWD_RTN / WIT_RTN** | each BNC loop | to CHASSIS only through NT1/NT2, at its own shell |
 | **GND_ISO** | the status-link island around J12 and U57's side 2, x ≈ 68–85, y ≥ 120 | never (ISO7710) |
@@ -796,7 +806,7 @@ The grid is a starting point, not an optimisation. The owner will move parts for
 Every row with a test name is asserted on the written board by `tests/test_placement.py`. Each
 of those checks is also run against a copy of the board mutated to break that one rule, and must
 fail there (`test_negative_control[…]`; `test_every_check_has_a_negative_control`). Rows marked
-**recorded** cannot be measured before routing; §7 lists them for Steps 4–5.
+**routed** are measured on the routed copper, by `tests/test_routing.py` (§7, §9).
 
 | Rule (source) | Placed | Measured | Test |
 |---|---|---|---|
@@ -816,13 +826,13 @@ fail there (`test_negative_control[…]`; `test_every_check_has_a_negative_contr
 | **The GND–CHASSIS bond** stands across the line: R13 and C22's GND pads on the logic side, CHASSIS pads inside the island | R13 (119.5, 114.5), C22 (123.5, 114.5), both rot 270 | | `bond_straddles_the_line` |
 | **R-L60 test 2:** a gap band ≥ 1.0 mm under U6 and U9, between pins 1–2 and 3–4, with no copper of any net on any layer; a rule area forbidding tracks, vias and pour on all four layers | U6 (159, 114.5) rot 90, U9 (133, 114.5) rot 270, both with their cable side down | band 1.0 mm (tested); rule areas **2.0 mm** across the barrier, 12 mm long | `coupler_gap` |
 | **R-L60 test 3 / ES-001, ES-002:** every clamp and TVS ≤ 10 mm, found by net, and **measured from the clamp's pad to the same net's pad on the connector**, the worst of its nets. On J13 the clamp also comes before the 470 Ω | D4 → J4 **5.05**, TVS1 → J4 **4.63** (to the nearest shell leg; the VBM511's rear legs are 3.175 mm behind the pin); D5 → J5 the same; **D1 (PTVS5V0S1UR,115, CFP3) → J8 5.25**; D11 (TPD2E1B06) → J12 5.20; D10 → J12 7.38; D12 (TPD2E1B06) → J13 **4.45**; D201 → J6 3.79 (A) and 5.49 (B), D202 → J6 2.56 mm | as placed | `clamps_at_connectors` |
-| **R-L60 test 4 / BE-003:** no GND via within 10 mm of a BNC's origin | no vias yet | | `no_gnd_via_near_bnc` |
+| **R-L60 test 4 / BE-003:** no GND via within 10 mm of a BNC's origin | retired: no BNC remains (Step 9o) | | `no_gnd_via_near_bnc` |
 | **Nothing internal on the cable side:** every pad, track, via and zone on every layer, from the gap line to the panel, is CHASSIS or one of the loops' own nets. A rule area named "cable side" and a DRU rule make KiCad's DRC say the same while routing (fill the zones first; DRC does not see an unfilled pour) | x 117.5–175, y 114.5–140 | | `nothing_internal_on_cable_side` |
 | **ISO-KO:** no copper between the ISO7710's pin rows; rule area on all layers | U57 (75.75, 117.2) rot 270; area 10.8 × 7.25 mm | | `isolator_rows` |
 | **ISO-KO:** GND_ISO island copper ≥ 8 mm from all other copper but CHASSIS (SLLSER9E §5.6, CLR/CPG for DW) | island around J12, D10, D11, R113, C102, U57 side 2 | | `island_clearance` |
 | **ISO-KO:** In1/In2 cut back 8 mm round the island | rule area x 60–93.4, y 112.8–140, In1 and In2, no pour; and on F/B, no pour within 8 mm | | `inner_planes_cut_back` |
 | **Motor corner (Step 1):** every drive-sheet power part inside x 0–84, y 0–60; no other part in it | HS1, HS2, Q12, Q19, Q8–Q11, Q15–Q18, the drivers, C84, C87, R69, R80, J7 | | `motor_corner` |
-| **Motor corner's own return:** a no-pour moat on all four layers along the corner's right and bottom sides, leaving exactly one opening ≤ 10 mm, at the top edge | moat 1.5 mm wide; opening x 84–85.5, y 2–9, beside J1 | opening **7.0 mm** on each layer (9.0 until fix round 5) | `moat` |
+| **Motor corner's own return:** a no-pour moat on all four layers along the corner's right and bottom sides, leaving exactly one opening ≤ 10 mm, at the top edge | moat 1.5 mm wide; opening x 84–85.5, y 2–10, beside J1 | opening **8.0 mm** on each layer (7.0 until Step 9q, 9.0 until fix round 5) | `moat` |
 | **R-L59:** D7, D8 and the timing R/C (R58 820k, C80 270n, R44, C43 220n) ≥ 30 mm from HS1/HS2 and the pass devices Q12/Q19, and ≥ 20 mm from the linear regulators U1–U3 | beside U17 at (153, 100), lower right | **106.7 mm** nearest to a heatsink or pass device (D8 to HS2); **55.7 mm** nearest to a regulator (D7 to U2) | `timing_away_from_heat` |
 | **Bypass:** every IC on +5V or +3V3 has a 100 nF of its own (none counted twice) ≤ 3 mm from its supply pin, copper to copper | 53 ICs | **1.38 mm** worst (U50) | `every_ic_has_its_own_bypass` |
 | **D2/D3 at their pack nodes** (Step 9g, M-5): Schottky's pack pad ≤ 5 mm from the controller's VIN pin and ≤ 2 mm from its FET's drain | D2 at (98.8, 17), D3 at (130.8, 17) | D2 → U4.7 4.37, D2 → Q2 drain 1.24; D3 → U5.7 4.37, D3 → Q5 drain 1.25 mm | `pack_nodes` |
@@ -835,7 +845,7 @@ fail there (`test_negative_control[…]`; `test_every_check_has_a_negative_contr
 | **Long runs brought in:** LDO3_IN ≤ 20 mm, each preset line DIP_BITn ≤ 70 mm, REWARD_IN_RAW ≤ 30 mm (100 kΩ pull-up, no capacitor, and it requests doses) | Q3, Q4 at U3; SW2, SW3 under the counters; U7 (163, 86.5) above U6 | LDO3_IN 12.0 mm (was 121), presets ≤ 54.8 mm (were 120–137), REWARD_IN_RAW **28.7 mm** (was 140 in fix round 1) | `long_runs` |
 | **Regulator output capacitors** C7, C12, C17 ≤ 5 mm from U1's, U2's and U3's OUT pins (TI SLVS720F §11.1 item 4; design-review BL-35). TI gives no distance; 5 mm is this draft's | C7 (118.1, 35.9), C12 (142.6, 42.8), C17 (16.9, 84.2) | 1.12, 4.38 and 1.12 mm; U1's and U2's tabs keep C12 from coming closer. They are placed with U1 and U2, before the logic grid | `regulator_output_capacitors` |
 | **The board carries the netlist:** every part, value, footprint and pad net against `juicer.net`, without the generator | 367 parts | | `test_the_board_carries_the_netlist` |
-| Kelvin traces separate, carrying no load current | — | — | **recorded** (§7) |
+| Kelvin traces separate, carrying no load current | met | — | **routed** (`check_kelvin`) |
 | **TP1/TP2** (Step 9j): side by side; no tall part within 8 mm; ≥ 25 mm from the BNCs and from U6/U9's cable side; R116 ≤ 5 mm from the MCU's pad | TP1 (73.25, 66.34), TP2 (79.25, 66.34), above U56; R116 at (76.25, 72.84) | 6.0 mm apart; 87.5 mm to the nearest BNC; R116 → U56 pad 38 **1.04 mm** | `test_points` |
 | **BL-25:** J7 and J8 ≥ 20 mm apart, both labelled, each label clear of every part | J7 (5.15, 49.75), J8 (2.95, 81.0); silkscreen "MOTOR J7", "ABD05 J8 (not motor)" | **26.8 mm** courtyard to courtyard | `motor_and_sensor_headers_apart` |
 | **The encoder's input chain** (Step 9n Part 2 addendum): each lead's clamp ≤ 6.0 mm from J6's pin on its net; each series 1k and 27 pF ≤ 4.0 mm from the CD74HC14 input it feeds. D201 is one SOT-563 for A and B, and J6's pins are 2 mm apart, so B's clamp cannot stand at its pin | D201 (9.6, 68.0), D202 (3.9, 76.2), U202 (19, 70) rot 90 | clamps: A 3.79, B 5.49, Z 2.56; R209/C203 1.30/1.05, R210/C204 3.80/3.79, R211/C205 1.05/1.63 mm. Measured with KiCad's own pad shapes these come out a little larger (review M-12): C204 **3.86** (0.14 mm inside the 4.0 limit), C205 1.79, D201 B 5.52. The parser's figures stand for the test; the margin to watch is C204's | `encoder_chain` |
@@ -901,10 +911,10 @@ board.
   - KiCad's TO-220 outline puts the tab's back 3.15 mm from the leads, so on F.Fab it overlaps the
     web by about 0.25 mm. The part does not. The drivers and J7 sit at the corner's far side.
 - **The moat.** It is a 1.5 mm no-pour cut on all four layers (tracks may cross) along the corner's right side
-  (x = 84) and bottom side (y = 60). It has **one opening, at the top edge (x 84–85.5, y 0–9),
-  directly beside J1's GND**. The drive's return current therefore reaches the battery entry
+  (x = 84) and bottom side (y = 60). It has **one opening, at the top edge (x 84–85.5, y 2–10
+  since Step 9q; y 0–9 as ruled, y 2–9 on the 138 mm board), directly beside J1's GND**. The drive's return current therefore reaches the battery entry
   without crossing the logic ground.
-- **The trade-off.** Five slow logic signals cross the moat between the
+- **The trade-off.** Five slow logic signals (six since Step 9t: `MOTOR_CUT_MCU`, §7 item 15) cross the moat between the
   phase logic and the corner: PHASE_A_DIR, NOT_PHASE_A_DIR, PHASE_B_DIR, NOT_PHASE_B_DIR and
   HOLD. U51/U52 sit right of the moat at (143, 60.5) and (163, 47.5), and U17 at (153, 100). VBAT and +5V cross
   it too. A signal crossing a plane cut returns the long way round. Ruling R-L80 keeps the first
@@ -982,7 +992,13 @@ number. The cost is a longer HOLD trace to the motor corner.
   - The two go to their switches as two separate cables (spec §7.3).
   - Both headers stand between the GND_ISO island and the CHASSIS island, on the logic side of
     each. Dress their leads away from the motor leads and from the BNCs.
-  - The panel layout is the owner's (Task 14). All three switches go through the same wall as the
+  - **SW10** (the `PURGE` button that stays in, Step 9v) has no header: it is wired across SW9 at SW9's lugs. Same hole as SW8 and SW9: Ø13.60 mm with a flat, 12.90 across.
+    - **Proposed place** *(box frame; the owner's to settle, like SW8's and SW9's, which have no drawn place either)*: the panel wall, box X 110, 50 mm above the inside floor, with SW9 at X 130 and SW8 at X 150 on the same
+      line. The sheet asks for 20 mm between centres. SW1 goes anywhere that SW8 is not beside it, and never beside SW10.
+    - **Room** *(calculated)*: the 17.5 mm bezel spans 41.3 to 58.8 mm. The base's wall ends at 77.5, where the lid begins. The body reaches 19.1 mm inside, plus the leads, over the board, whose top is at 17.6: over
+      SW4 to SW6, U45 and U47 (box X 92 to 129), all low. J13 and its plug are at box X 172, the ports at 189 to 233 and J12 at 149, 27 mm lower.
+    - Fit the switches after the board is in: it tilts in along this wall (§2). The wall, 2.5 ± 0.3, is inside the sheet's 1.5 to 5.5 mm.
+  - The panel layout is the owner's (Task 14). All four switches go through the same wall as the
     BNCs or through the lid; the leads must let the lid open.
 - **SW4–SW6** (PRIME, PURGE, health check) stay on the board, bottom left, for the bench.
 - **SW2/SW3** (the DIP presets) are at (95.6–117.5, 94.5–117.7), under the counters they load.
@@ -1009,52 +1025,97 @@ number. The cost is a longer HOLD trace to the motor corner.
 
 ---
 
-## 7. Rules recorded for routing (Steps 4–5), not testable on an unrouted board
+## 7. The routing (Step 9q, 2026-12-23): each rule, and how it was met
 
-1. **Kelvin VIN/SENSE** (4414fc pp.7–8, M-6).
-   - U4/U5 pin 7 is its own trace from its own FET's drain pad, and pin 6 its own trace from
-     its own FET's source pad.
-   - Neither may be taken from a shared PACK_x or VCELL pour, and neither may carry load
-     current.
-2. **D2/D3's GND return.** Make it the shortest, widest path to J1/J3's GND, with no
-   inductance between (power_path.py's assumption).
-3. **Clamp and TVS anodes** to their loop's return: short and wide. No GND via at any of them
-   (ES-001/ES-002 as amended).
-4. **CHASSIS and the ports (Step 9o Part B; replaces the CHASSIS island of Step 9n).**
-   - One short, wide track joins R13.2 and C22.2 to H5's pad, and nothing else is on `CHASSIS`. No via and
-     no pour in H5's bond area; the design rules refuse any other net's track there.
-   - Each transmitter's anode zone (U206, U207; drawn) is filled at routing, and R213/R215's anode track
-     reaches it short and wide; the LED's cathode track to Q201/Q202's drain is short.
-   - U204's output (REWARD_IN_RAW) runs from pin 6 to R218 alone, away from U206/U207's LED current.
-   - *(Step 9n's CHASSIS island and BNC stitching are retired with the BNCs.)*
-5. **The moat.**
-   - The five crossing signals of §6.3, and VBAT and +5V into the corner, cross over the
-     opening (or the owner moves the opening; §6.3).
-   - The corner's own GND pour on In1/In2 joins the logic GND only at the opening.
-6. **GND_ISO island.**
-   - Island-only stitching vias for D11's and J12's ground. No side-1 copper within 8 mm.
-   - The In1/In2 cut-back stays when planes are poured.
-7. **Thermal vias** under Q1, Q2, Q5 (SiRA01DP PowerPAK) and under U1, U2, U3 (TPS7A4501 DDPAK
-   tabs). kicad-happy flagged all six (TV-001).
-8. **U2's output capacitor.** C12 is 4.4 mm from U2's OUT pin, the longest of the three regulators. Keep its traces short and wide.
-9. **Crystal Y1** (11.0592 MHz) and its 27 pF caps: a local GND pour under them (CK-004).
-10. **The step clock** (CK-001 as amended): STEP_CLK, GATED_STEP and STEP on an outer layer, over
-    unbroken GND, with no plane cut under them. STEP has 57 mm to spare against CK-002 as a minimum
-    tree. Route it as a chain through its pads, not as a star.
-    **The index gate** (U201, Step 9n) stands at the latches it feeds, with its select headers J201 and
-    J202 and their pull-ups R204 and R208 round it (fix round 1: they replaced the 0R links). ENCODER_Z
-    is a slow signal; keep it off STEP. A shunt must stay reachable with fingers or tweezers, because
-    moving one is a step in spec §12; keep the parking sites drawn beyond pin 1 of J201 and J202 clear
-    (§6.9), and route L_R_N and L_F_N short between U203 and U201.
-    **The encoder's inputs** (fix round 1, review I-2): D201 and D202 (TPD2E1B06) within 6 mm of J6,
-    each lead meeting its clamp before its 1k (tests/test_placement.py checks both); then R209–R211,
-    C203–C205 and the Schmitt U202 with its 100 nF C202, between J6 and the logic. Keep the three
-    channels' runs alike, and ENCODER_A/B/Z_RAW off the motor's phase tracks.
-11. **Silkscreen.** KiCad reports 330 overlaps: reference text over pads and other references.
-    These are library default positions; tidy them now that the parts are frozen.
-12. **The notches** (§2). Keep copper and silkscreen ≥ 0.3 mm off the notch edges, and no pour into them.
+**How it was routed.** The rules, the planes, the power copper and the nets that must not be left to a router are
+drawn in `hardware/gen/juicer_routing.py`. `hardware/gen/route_juicer.py` locks that copper, routes the other
+sensitive nets group by group with KiCadRoutingTools 0.24.5, then autoroutes the rest at the board's own net
+classes. `hardware/gen/push_route.py`, this repository's own, joins the last nets, which KiCadRoutingTools could not:
+it cuts what stands in the way and lays that again, at a price that rises where nets keep fighting. No part moved.
+"Drawn" below means laid by hand in `juicer_routing.py`; "router" means either program.
 
----
+**Stack.** F.Cu signals and power; In1 and In2 whole GND planes (R-L80), with no track on either; B.Cu signals and
+two power strips. GND is poured on all four layers.
+
+| Net class | Track / gap (mm) | Via / drill | Why |
+|---|---|---|---|
+| Default | 0.15 / 0.15 (the sensitive groups 0.2 / 0.2) | 0.5 / 0.2, then 0.6 / 0.3 where it fits | logic; at 0.2 / 0.2, and with 0.6 / 0.3 vias, the sequencer's nets do not all fit |
+| Battery (PACK_x, VCELL, VBAT) | 0.5 / 0.2 for taps; pours carry the current | 0.8 / 0.4 | 1.36 A peak, 3 A fuses |
+| Motor (phases, returns, senses) | 1.2 / 0.25 | 0.8 / 0.4 | 0.68 A a phase, 1.0 A rated; 2.3 A at 10 °C |
+| Rail (+5V, +3V3, ABD05, LDO3_IN) | 0.5 / 0.15 | 0.6 / 0.3 | ≤ 0.4 A |
+| FiberLED | 0.6 / 0.2 | 0.6 / 0.3 | inductance |
+| Chassis | 2.0 / 0.5 | none used | ESD |
+| Clock (oscillator, step clock) | 0.2 / 0.22 | 0.6 / 0.3 | 0.22 is what fits between two SOIC pins |
+
+**PCBWay's published limits** (pcbway.com/capabilities.html, standard process, read 2026-12-12) cover all of it:
+least track and gap 0.1 mm; least hole 0.15 mm; least annular ring 0.15 mm, which every via here meets exactly. The
+page charges extra for holes **under** 0.2 mm or over 6 mm. It names no charge for 0.15 mm tracks. It is not a
+quotation: the order's quote decides. **A 0.2 mm hole has no margin in depth:** the page allows a board of at most
+1.6 mm for it, and a depth-to-hole ratio of at most 8 in the normal class; this board is 1.561 mm (7.8 : 1), nominally
+1.6 (8.0 : 1), ± 10 %. So the routing's last pass gives each such via a 0.3 mm hole where there is room, else 0.25
+(`route_juicer.py`, `grow`), up to 0.5 mm to the side. 110 of 2160 vias keep the 0.2 mm hole for want of room;
+108 have 0.25, 1864 have 0.3 and 78 more. `pcbway-assembly-remarks.txt` asks PCBWay about the 110 with the quote.
+
+1. **Kelvin VIN/SENSE** (4414fc pp.7–8, M-6). Drawn. U4/U5 pin 7 has its own 0.25 mm trace from its own FET's drain
+   pad, pin 6 its own from its own FET's source pad; both pours stop at the pads' edges, so neither trace leaves a
+   pour or carries load current (`check_kelvin`).
+2. **D2/D3's GND return.** Drawn: a solid F.Cu pour from each anode pad to its own header's GND pin.
+3. **Clamp anodes.** The BNC loops and their ties are retired. D201, D202 and D12 go to GND by the plane.
+4. **CHASSIS and the ports.** Drawn: one F.Cu track, C22.2 and R13.2 to H5, 2.0 mm wide (1.1 mm for the 3 mm between
+   the two parts), no via and no pour (`check_chassis`). Each LED's cathode is one 0.6 mm F.Cu track; the anode zones
+   are filled on both outer layers; `REWARD_IN_RAW` stands over 5 mm from any LED track (`check_led_loops`,
+   `check_receiver_apart`).
+5. **The moat.** The opening is y 2–10 (y 2–9 before; R-L80 ruled 9 mm, y 0–9, before the 138 mm board). VBAT
+   crosses there as a B.Cu strip; the five slow signals of §6.3, `MOTOR_CUT_MCU` and +5V cross there as seven drawn F.Cu lanes beside
+   J1's pour. The router's copy of the board closes the rest of the moat to tracks, so nothing crosses elsewhere,
+   and GND's fill crosses only at the opening on all four layers (`check_moat`).
+6. **GND_ISO island:** retired with the ISO7710 (Step 9o).
+7. **Thermal vias.** Drawn: 15 under each tab of U1, U2 and U3, in the gaps of the paste mask. **Q1, Q2 and Q5 have
+   none under the pad, by decision:** each dissipates about 15 mW at 1.36 A, and their pads are not on GND.
+8. **The supply rails.** Drawn: +5V's 1.5 mm trunk from U1 to the fiber corner (148 mm, eleven 1.2 / 0.7 vias).
+   The reward receiver U204 is specified from 4.75 V and U1's low corner is 4.788 V; on 0.5 mm tracks it stood at
+   4.58 V, and the fiber LEDs at 57 mA of their 60. `check_supplies` holds every IC, the encoder and the LEDs to their data
+   sheets' least supply, with every load at its worst at once. Thin stretches are judged by what they carry
+   (`check_rail_stretches`, R-L109: ≤ 25 mV, < 10 °C, each IC past one with its own capacitor on its side).
+9. **Crystal Y1.** Drawn: OSC_IN 11.2, OSC_OUT 12.2, XTAL_MID 18.3 mm, all on F.Cu with no via, GND whole under them
+   on In1 (`check_crystal`, CK-004).
+10. **The step clock** (CK-001 as amended, CK-002): on outer layers over unbroken GND, each under 100 mm
+    (`check_step_clock`). **The encoder's inputs** were routed before the autorouter, from J6 past their clamps.
+11. **Pours are not cut** (Step 9q). A router calls a net joined when any copper joins it, and DRC agrees, so signal
+    tracks cut the motor's return, VBAT at Q1 and the LEDs' anode copper with DRC clean. Those pours are closed to the
+    router's tracks, and `check_power_pours`, `check_power_pours_in_one_piece` and `check_led_loops` measure them.
+    **GND's outer pours** are stitched to the planes by `hardware/gen/stitch_gnd.py`: a via for each surface GND pad
+    and for each piece of pour.
+12. **Silkscreen.** The board's name, `wl-xreward rev A 2026-12`, stands in the motor corner, 1.5 mm high
+    (`check_board_name`; the owner, 2026-12-23). Overlaps are warnings only and are not tidied (§9).
+    **Battery and motor pours** carry their current at 10 °C even etched 20 % under PCBWay's drawing
+    (`check_pour_widths`), and each surge and motor return has GND vias enough (`check_ground_returns`).
+13. **The motor's phases.** Drawn, through-hole pin to pin with no via: A1 and B1 on F.Cu, A2 and B2 on B.Cu.
+14. **The queue's nets (Step 9t).** `U209` stands at (57.113, 118.91), between `U20` and `U19`, with `C217` at its pin 5. The
+    timing nodes (`REQ_WAIT_RC`/`RCB`, `DOSE_START_RC`, `U16`'s) and `REWARD_COUNT_P` are routed first and are short; they and
+    `REWARD_IN` keep 0.6 mm from the step clock, the encoder's lines and the phases (`check_request_nodes`).
+    **The tap** (R-L113): `REWARD_IN` passes `U50.6` and ends at `R222` on a drawn piece nothing else joins, so one broken track
+    never leaves `U50`'s input floating (`check_request_tap`).
+15. **The motor cut-off (Step 9t fix round 5).** `Q203` (81.25, 37.0, 0°) and `R223` (81.75, 33.35, 90°) stand inside the motor
+    corner, on the GND that `VREF` refers to, clear of every courtyard by 0.29 mm or more. `Q203`'s drain joins `VREF` at `R85.1`. `MOTOR_CUT_MCU` crosses at the opening, in the lane between `HOLD` and +5V, the farthest there
+    from `PHASE_A_DIR` (+5V moved out by one lane); beside `PHASE_A_DIR` J1's pour leaves no lane. With the MCU in reset only
+    R223 holds the gate, so the long track ends in R223's pad and a drawn 3 mm piece with no via goes on to the gate: a break in the
+    long track leaves the cut-off off. `check_motor_cut` holds that, and the coupling: the routed track is 108.3 mm with 2 vias, 22.4 mm of it within 2 mm of a direction line and none near a motor lead. Step 9t's margin assumes 110 mm beside each (10.2 pF each, a gate peak of 0.32 V), so the board is no worse. `HOLD` was routed again, for its old track ran through both parts.
+    `check_drawn` holds every drawn track and via on the board: the router's clean-up had taken `HOLD`'s lane off once, with DRC clean.
+16. **The queue's clear and the request nets, as Step 9t gave them (2026-12-23).** No part was added or moved; five nets changed at three parts'
+    pins. `QUEUE_CLR` is new, one track from `U54.12` (93, 86.5) to `U11.14` (71, 95), about 24 mm apart
+    part to part. `ARM` gains `U54.13` and `U208.6`; `U208` (140.2, 51) stands beside `U26`, where `ARM` starts.
+    `ARM_GATE_X` loses `U208.6`, `POR` loses `U11.14`, and GND loses `U54.13`. `QUEUE_CLR` is a slow level;
+    keep it off STEP_CLK and the motor's phase tracks, since a glitch on it empties the queue.
+    **Fix round 1:** `U20.2` moves from `REWARD_EDGE_N` to `REWARD_EDGE_P` (`U16.13`, `U19`), and `U16.4` is left
+    unconnected, so the old track between `U16.4` and `U20.2` goes.
+    **Fix round 2** adds six parts and moves none: `U209` (57.113, 118.91, 270°; at (86.75, 94) until Step 9q's routing) with `C217`, `R219` and `C216`, `R220` and `C218`
+    (`STEP_9T_REGION` in `gen_juicer_pcb.py`). `U16.4` is used again (`REQ_BUSY_N`, to `U8.6`), and `U20.2` and `U19.13` read
+    `U209`'s output `REWARD_COUNT_P`. Keep `DOSE_START_RC`, `REQ_WAIT_RC` and `REQ_WAIT_RCB` short and away from STEP_CLK and the phase tracks.
+    **Fix round 3** moves nothing. `U16.1` goes from GND to `REQ_WAIT_N` (with `U20.12` and `U209.2`), `U16.2` to +5V, and
+    `U20.5` is unconnected; `REQ_WAIT_P` is gone. The request tap adds `R221` (80.987, 78.25, 180°) beside `U56.28` and `R222`
+    (111.5, 70.83, 180°) near `U50.6`. `REWARD_IN` now also runs from `U205.2` to `U50.6`; `R222` joins it on `U50`'s side, last before the pin.
+    **Fix round 5** adds two parts, item 15.
 
 ## 8. Off-board parts and where they go
 
@@ -1068,7 +1129,42 @@ number. The cost is a longer HOLD trace to the motor corner.
 
 ---
 
-## 9. Checks run on this placement (Step 9n Part 2, 2026-12-13)
+## 9. Checks run on this board
+
+**Step 9q, the routed board with the motor cut-off (2026-12-24; the fallback: see the status at the top).** `tests/test_routing.py` holds what follows; each check has a negative control.
+
+| Check | Result |
+|---|---|
+| DRC, all severities, zones refilled, `--schematic-parity` | 0 errors, 0 unconnected, 0 parity; 360 warnings, all silkscreen: 199 text over copper, 155 text over text or outline, 6 at the edge |
+| Labels a builder needs (fuses, connectors, switches) | clear of copper and of other text |
+| ERC | 0 |
+| KiCadRoutingTools' `check_connected.py` | every net connected |
+| KiCadRoutingTools' `check_drc.py` | 6 "soft joints", all false: it compares track ends only, and a third track runs through both. The 19 real ones of the same kind were mended, and `check_joints` holds that |
+| Tracks and vias | 13,643 tracks, 19.1 m, of which 351 (0.99 m) drawn; 2160 vias, of which 158 drawn and 433 GND |
+| Pack, VBAT and motor pours | the narrowest place is 1.1 mm (VBAT at Q1); 0.38 needed for 1.0 A and 0.57 for 1.36 A at 10 °C, both etched 20 % under |
+| +5V | U204 4.770 V at worst (4.75 needed); U54 258 mV over, U7 277 mV over; the encoder about 4.74 V (3.0 needed) |
+| GND planes | one piece each; holes run together to over 5 mm at 40 places (36 before the vias were enlarged; counted just before `HOLD` was moved back to its lane), the parts' own rows and mounting holes among them; the longest new one 9.3 mm at (113, 123), by J14, away from every fast net |
+| Request nodes | 2.3–12.1 mm; `REWARD_COUNT_P` 15.4, `REQ_WAIT_N` 38.9, `REWARD_IN` 189.7 mm; none within 0.6 mm of a loud net |
+
+**kicad-happy's analyzers** (schematic, PCB, cross, EMC, thermal; run on 2d8f157, before the motor cut-off, and not again since). No finding asks for a change:
+
+| Finding | Verdict |
+|---|---|
+| KO-001 ×8, a via or hole in a keep-out | false: it tests the keep-out's bounding box, and the holes are the keep-outs' own. DRC and `check_chassis` test the shape |
+| PM-001 ×2, PM-002 ×12, courtyards and the edge | by design: each heatsink stands on its own FET, the ports pass through the wall, the headers and heatsinks stand at the edge |
+| CC-002 ×20, 0.15 mm signals; TE-001, test points | by design: logic level current; test points are TP1, TP2 and the headers (§5) |
+| TV-001 ×5, Q2, Q5, U1–U3 | by decision: Q2 and Q5 dissipate milliwatts; U1–U3 have the vias their own calculation asks (`check_thermal_vias`), not the tool's 50 |
+| PS-002, RP-002, power "planes" split | false: +5V, +3V3 and VBAT are tracks and pours here. The reference is GND, whole on two layers |
+| XV-001, nine parts not on the board | by design: the batteries, FL1–FL4 and the panel switches are off the board |
+| GP-001 ×194, gaps under signals | the tool samples a few points a track and counts each via's own clearance hole as a gap. Measured instead: the GND planes row above, and `check_step_clock` and `check_crystal` on the fast nets |
+| CK-001/002/003, "clocks" on outer layers, long, near J11, J201, J202 | by design: no signal layer is inside; `WD_CLK` runs at the 675 Hz step rate and `DOSE_PULSE` once a dose, both over unbroken GND their whole length and 3.9 mm or more from the request nodes; J201 and J202 take jumpers and J11 a cable at the bench only |
+| RP-001 ×11, no GND via beside a layer change | accepted: slow logic, its edges returned by two GND planes 433 GND vias join. The step clock's own vias are held by its check |
+| DC-001 ×2, DC-003 ×2 | accepted: U2's and U204's capacitors stand 5.5 and 5.1 mm off (placement frozen); C14 is U3's feed-forward capacitor, output to feedback, and needs no GND via |
+| DC-002 ×2, U206 and U207 have no capacitor | false: they are LEDs. Their drivers' feeds have C210–C213 |
+| Schematic: PP-001, PU-001, RS-001, VM-001, DS-001, SS-001 | as triaged in earlier steps; the netlist is reviewed separately. The tool does not see the MPNs, which are in the BOM's own table |
+| Thermal | none |
+
+The figures below, from before the routing, are kept as the record (Step 9n Part 2, 2026-12-13, and Step 9o Part B).
 
 **Step 9o Part B (2026-12-16):** ERC 0 (`--severity-all`). DRC (`--schematic-parity --severity-all`): **0 rule
 errors, 0 parity issues**; 354 warnings, all silkscreen: 199 silk over copper, 149 silk overlap, and 6 silk past

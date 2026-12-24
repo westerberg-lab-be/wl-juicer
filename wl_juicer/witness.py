@@ -63,7 +63,7 @@ FAULT_MARGIN_MS = 200.0
 CONFIG_PULSE_MS = 20.0              # every config pulse, LOW
 CONFIG_INTRA_FIELD_GAP_MS = 20.0    # the HIGH between two pulses of one field
 CONFIG_FIELD_GAP_MS = 100.0         # the HIGH between two fields
-CONFIG_TERMINATOR_MS = 100.0        # the LOW the box ends every frame with
+CONFIG_TERMINATOR_MS = 50.0         # the LOW the box ends every frame with (100 until Step 9t)
 # A four-field frame's tail, from its last pulse to the terminator: at least the largest legal
 # T_fault (4 revolutions at the 300 ms period ceiling, + FAULT_MARGIN_MS), option (A). The box
 # emits 1450 ms, the lead's length; the 50 ms between is the lead's own margin, for the
@@ -106,11 +106,14 @@ CONFIG_PULSE_TOLERANCE_MS = 2.5
 CONFIG_GAP_MAX_MS = CONFIG_FIELD_GAP_MS + CONFIG_PULSE_TOLERANCE_MS
 # A LOW wider than CONFIG_PULSE_MAX_MS but narrower than this, with config traffic after it (a
 # HIGH no longer than CONFIG_GAP_MAX_MS, then another LOW narrower than this), is a stretched
-# config pulse, not a terminator: the box's own terminator is CONFIG_TERMINATOR_MS, and is
-# followed by the lead of the next frame or by the armed LOW, never by a gap. Such a pulse
+# config pulse, not a terminator: the box's own terminator, whatever its width, is followed by
+# the lead of the next frame or by the armed LOW and a dose, never by a gap. Such a pulse
 # keeps the frame in one piece, so the decoder can say the frame is unreadable instead of
 # reading its two halves as two frames, or the second half as noise.
-CONFIG_STRETCHED_PULSE_MAX_MS = CONFIG_TERMINATOR_MS - CONFIG_PULSE_TOLERANCE_MS
+# STEP 9t: a number of its own. It was CONFIG_TERMINATOR_MS less the tolerance, 97.5 ms, and stays
+# there now that the terminator is 50 ms: what tells the two apart is the HIGH that follows, and a
+# pulse a late tick stretched to 50-97 ms must still be kept in its frame.
+CONFIG_STRETCHED_PULSE_MAX_MS = 97.5
 
 # THE MINIMUM DOSE WIDTH (Task 9e item 1, Task 9b review 1 P-2). While the box is
 # disarmed the witness mux shows the supervisor's push-pull CFG_PULSE, so a wrong
@@ -376,7 +379,8 @@ class BridgedHigh:
 
     THE COST, in the refuse direction only. Three kinds of real dose are refused:
       * A real dose with a recording glitch inside it (a LOW of at most 35 ms).
-      * A DOSE QUEUED BEHIND A GATE CLOSURE (fix round 4, re-review 1 NB-1, kept by ruling
+      * A DOSE QUEUED BEHIND A GATE CLOSURE (records made before Step 9t, which empties the
+        queue at every closure; fix round 4, re-review 1 NB-1, kept by ruling
         R-L37). A PRIME/PURGE tap, its park, or N-2's arming into a closed gate holds ARM
         LOW, and the mux shows the supervisor's CFG_PULSE HIGH. A request queued
         meanwhile starts its dose the moment ARM returns, and both simulators put its rise

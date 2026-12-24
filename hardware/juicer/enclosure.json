@@ -1,5 +1,5 @@
 {
-  "about": "The one table of the box's figures for the juicer board (Step 9n Part 2, fix round 1; Step 9o Part B). The box is the owner's Multicomp Pro HQ011EMS, Gainta drawing HQ011 (base HQ011B; +-0.3, holes +-0.1). Every figure under \"table\" taken from the box is the drawing's floor-level figure and PROVISIONAL until the owner measures his box: the drawing gives no wall taper. Box frame: X along the box's length from the left short wall's inner face, Y across it from the feedthrough wall's inner face, mm. hardware/gen/gen_juicer_pcb.py derives every wall figure on the board from this table (the panel row -- the three threaded ST ports U204, U206, U207, each face on the panel wall's inner face --, the cut-outs' size and height, H2/H4/H6, the rounded corner, and from \"depth\" the feedthrough edge with H1), gen_juicer_plate.py draws the plate from it, and tests/test_placement.py reads the same table. To enter a measurement: change the figure here, then run `gen_juicer_pcb.py --apply-box` (floorplan.md Sec.1.1). \"measures\" says which measurement (M1-M11) fixes each figure.",
+  "about": "The one table of the box's figures for the juicer board (Step 9n Part 2, fix round 1; Step 9o Part B). The box is the owner's Multicomp Pro HQ011EMS, Gainta drawing HQ011 (base HQ011B; +-0.3, hole diameters +-0.1). Every figure under \"table\" taken from the box is the drawing's figure, and the drawing decides (Step 9q, ruling R-L107): the owner will not measure the box, so the board, the plate and SF1 work at the drawing's full tolerances, and what the drawing cannot settle is a fit-up step at assembly (floorplan.md Sec.1.1, Sec.2.5). The drawing shows no wall taper. Box frame: X along the box's length from the left short wall's inner face, Y across it from the feedthrough wall's inner face, mm. hardware/gen/gen_juicer_pcb.py derives every wall figure on the board from this table (the panel row -- the three threaded ST ports U204, U206, U207, each face on the panel wall's inner face --, the cut-outs' size and height, H2/H4/H6, the rounded corner, and from \"depth\" the feedthrough edge with H1), gen_juicer_plate.py draws the plate from it, and tests/test_placement.py reads the same table. If a figure here ever changes, run `gen_juicer_pcb.py --apply-box`. \"measures\" gives each figure's number in floorplan.md Sec.1.1 (M1-M11) and what takes its tolerance.",
   "table": {
     "inside": [252.0, 151.0],
     "height": 95.0,
@@ -22,20 +22,20 @@
   "measures": {
     "inside": "M1, M2: inside length and width at the floor (draws the walls on Dwgs.User)",
     "height": "M3: inside height, floor to the lid's inner face (base 77.5 + lid 17.5)",
-    "wall": "M4: panel-wall thickness at the three cut-outs (+-0.3). It DECIDES THE NUT (ruling R-L96): wall + nut <= 5.1 (AV02-3593EN), so the C&K 472706201 (2.29) fits a wall <= 2.81; above 2.81, the HFBR-4411Z kit. At <= 2.50 a 0.30 mm shim also fits under a port's face (floorplan.md Sec.2)",
-    "post_h": "M5: the floor posts' top faces above the floor",
-    "posts_long": "M6: the long-wall posts' hole centres (M3.5, 3.2 x 8 deep), 7 mm from the wall",
+    "wall": "M4: panel-wall thickness, +-0.3. wall + nut <= 5.1 (AV02-3593EN; ruling R-L96): the C&K 472706201 (2.29) fits a wall <= 2.81, and the drawing's thickest is 2.80. At <= 2.50 a 0.30 mm shim also fits under a port's face; above that the build stops and the owner is asked (floorplan.md Sec.2.5; R-L96, no spot-face)",
+    "post_h": "M5: the floor posts' top faces above the floor, +-0.3; it moves the ports' height, which M11 marks from the stack",
+    "posts_long": "M6: the long-wall posts' hole centres (M3.5, 3.2 x 8 deep), 7 mm from the wall, +-0.3: the plate's 4.8 holes take it",
     "posts_short": "M6: the short-wall posts' hole centres, 10.9 mm from the wall, 38.1 apart; the right wall's three fix H2, H4, H6",
     "posts_corner": "M5, M6: the four corner posts (M5, 10 x 10)",
-    "corner_r": "M10: the inside vertical corner radius at 16-18 mm above the floor (drawing: R3)",
-    "panel_face_y": "M7: Y of the panel wall's inner face at 21-24 mm above the floor (the ports' axes, 22.71), measured from the feedthrough wall as the posts are; and M11's three faces at the cut-outs",
-    "right_face_x": "M8: X of the right short wall's inner face at 16-18 mm above the floor",
+    "corner_r": "M10: the inside vertical corner radius (drawing: R3 +-0.3)",
+    "panel_face_y": "M7: Y of the panel wall's inner face, +-0.3 against the posts; the board's slots (+-0.9) take the ports' common offset of +-0.653",
+    "right_face_x": "M8: X of the right short wall's inner face, +-0.3",
     "plate": "DESIGN [A]: the chassis plate on the posts (Task 14, the owner's mounting choice)",
     "depth": "DESIGN: the board's depth across the box, panel edge to feedthrough edge (the owner, 2026-12-13, I-6: 138, cut from the feedthrough edge so that the board with its BNCs soldered could be slid in). Step 9o Part B: the ST ports need less room and 140 would also insert (floorplan.md Sec.2); 138 is kept until the owner changes it",
     "standoff": "DESIGN [A]: board standoffs above the plate",
-    "board_origin": "DESIGN: the board's top-left corner in the box frame; fixed when the placement was frozen, so a measurement moves the ST ports to the wall rather than the board off its posts. 9.3 since Step 9n fix round 3: the board edge stands 1.7 from the wall and each port's body overhangs it by 1.7",
+    "board_origin": "DESIGN: the board's top-left corner in the box frame; fixed when the placement was frozen. 9.3 since Step 9n fix round 3: the board edge stands 1.7 from the wall and each port's body overhangs it by 1.7",
     "st_cutout": "DESIGN (Broadcom AV02-3593EN Fig. 2; ruling R-L96): the ports' keyed cut-out, [diameter, across the flats], 9.80 with two flats 8.0 apart, the flats vertical (left and right) on the thread's 7.6 flats",
-    "st_axis": "PART (AV02-0176EN p.10): the ST port's axis above the board top (its seating plane), 5.1. The cut-outs' centres stand post_h + plate + standoff + 1.61 + st_axis = 22.71 above the floor, NOMINAL: M11 measures the assembled stack and the cut-outs are marked from it (the thread has 0.14 mm a side in the 9.80 hole)",
+    "st_axis": "PART (AV02-0176EN p.10): the ST port's axis above the board top (its seating plane), 5.1. The cut-outs' centres stand post_h + plate + standoff + 1.61 + st_axis = 22.71 above the floor, NOMINAL: at assembly the cut-outs are marked from the stack itself (M11) (the thread has 0.14 mm a side in the 9.80 hole)",
     "lanyard_above": "DESIGN (Step 9o Part B): the reward cap's lanyard screw, M3 tapped through the panel wall on U204's axis line, this far above it (L-com DSTCP-RSTADPTN: a 3.7 mm eyelet on a 101.9 mm lanyard)"
   }
 }

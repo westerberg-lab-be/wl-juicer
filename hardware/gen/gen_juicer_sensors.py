@@ -117,8 +117,9 @@ import re
 from pathlib import Path
 
 from kicad_sch import (
-    Sch, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos, write_project_stub,
+    Sch, find_root_uuid, find_sheet_instance_path, merge_max_refs, pin_pos,
 )
+from juicer_routing import write_project
 from juicer_refs import RETIRED_REFS, find_max_refs  # noqa: E402
 from link_designators import check_generated  # noqa: E402
 from juicer_footprint_lock import lock_unit_footprints  # noqa: E402
@@ -142,8 +143,10 @@ SENSORS_SHEETFILE = "sheets/sensors.kicad_sch"
 # sequencer.kicad_sch from the encoder's own A/B/Z channels (gen_juicer_sequencer.py's
 # _place_witness()), with no MCU pin anywhere in its path -- which is what design spec
 # Sec.4.3 has always required and what this sheet, as built at Task 9, quietly broke.
-CONTRACT_NETS = {"CFG_PULSE", "ARM_SW", "QUIET_SW", "QUEUE_OVERFLOW_CLR_N"}
-assert len(CONTRACT_NETS) == 4
+# STEP 9t FIX ROUND 5 adds MOTOR_CUT_MCU: PB5 straight to the drive sheet's Q203, which shorts VREF
+# to GND when HIGH (gen_juicer_drive.py _place_motor_cut()). It can stop the motor, never step it.
+CONTRACT_NETS = {"CFG_PULSE", "ARM_SW", "QUIET_SW", "QUEUE_OVERFLOW_CLR_N", "MOTOR_CUT_MCU"}
+assert len(CONTRACT_NETS) == 5
 
 # TASK 9c: DOSE_ACTIVE is no longer consumed here either. Its divider put an MCU pin
 # one 33k resistor away from a net that feeds GATED_STEP and therefore STEP -- a
@@ -164,7 +167,7 @@ assert len(CONTRACT_NETS) == 4
 #
 # PLAN 2026-11-07 TASK 9 adds STEP_TAP and ARM_GATE_TAP: the sequencer sheet's two +3V3
 # buffered taps of STEP and of the ARM gate's output ARM_GATE_X, each read here through a 1k
-# series resistor on the pin Task 8 reserved (_place_taps_in()). QUIET_TAP waits for the air
+# series resistor on the pin Task 8 reserved (_place_taps_in()). STEP 9t fix round 3 adds REQUEST_TAP, REWARD_IN's, the same way. QUIET_TAP waits for the air
 # sensor (deferred 2026-12-05).
 #
 # PLAN 2026-11-07 TASK 10 added CHASSIS for the status M8's shell; STEP 9o PART A removed it with
@@ -178,10 +181,11 @@ CONSUMES = {
     "+5V_ABD", "+3V3", "VBAT_SENSE", "QUEUE_OVERFLOW",
     "PRESET_CLK", "PRESET_DATA", "PRESET_LOAD", "+5V", "GND", "QUIET",
     "PACK_A_SENSE", "PACK_B_SENSE",
-    "STEP_TAP", "ARM_GATE_TAP",
+    "STEP_TAP", "ARM_GATE_TAP", "REQUEST_TAP",
     "PRIME_RAW", "PURGE_RAW", "PWR_SW", "VCELL",
+    "ARM",      # Step 9t: read by U54 unit 6 only, which returns QUEUE_CLR to the sequencer sheet
 }
-assert len(CONSUMES) == 18   # Step 9o: CHASSIS left with J12 (the status M8's shell)
+assert len(CONSUMES) == 20   # Step 9o: CHASSIS left with J12 (the status M8's shell)
 
 # Nets this sheet must NEVER label -- the welfare property, asserted mechanically in
 # self_check() rather than left as a comment someone has to remember to re-check.
@@ -931,6 +935,15 @@ def _place_taps_in(sch, refs):
     for k, tap in enumerate(("STEP_TAP", "ARM_GATE_TAP")):
         out[tap] = two_pin(sch, "Device", "R", "R", "1k", X_TAP_IN + k * SAT_DX,
                            Y_ROW_LEVEL_SHIFT, tap, f"{tap}_MCU", footprint=FOOTPRINT_R)
+    # STEP 9t fix round 3 (ruling R-L113): the request tap, REWARD_IN through the same buffer's third
+    # unit, by name in the late block so no reference moves. PA8 is TIM1_CH1 (AF2): external clock
+    # mode 1 counts its edges with the CPU stalled (RM0454 Rev 5 Sec.16.3.3).
+    ref = REQUEST_TAP_R
+    x = X_TAP_IN + 2 * SAT_DX
+    p = sch.place("Device", "R", ref, "1k", x, Y_ROW_LEVEL_SHIFT, footprint=FOOTPRINT_R)
+    sch.label("REQUEST_TAP", *pin_pos(x, Y_ROW_LEVEL_SHIFT, p["1"]))
+    sch.label("REQUEST_TAP_MCU", *pin_pos(x, Y_ROW_LEVEL_SHIFT, p["2"]))
+    out["REQUEST_TAP"] = ref
     refs["tap_series_r"] = out
 
 
@@ -945,6 +958,7 @@ FOOTPRINT_R2512 = "Resistor_SMD:R_2512_6332Metric"
 FOOTPRINT_C_0805 = "Capacitor_SMD:C_0805_2012Metric"
 STAT_TX_U, STAT_TX_R, STAT_TX_Q, STAT_TX_RG, STAT_PU_R = "U207", "R215", "Q202", "R216", "R217"
 STAT_TX_CB, STAT_TX_CS = "C212", "C213"
+REQUEST_TAP_R = "R221"               # Step 9t fix round 3 (_place_taps_in())
 STATUS_TX_VALUE = "HFBR-1414TZ"
 STATUS_TX_R_VALUE = "43R 1% 1W"      # the same drive as the witness (gen_juicer_interface.py)
 
@@ -1110,6 +1124,7 @@ FOOTPRINT_MICROFIT_2X2 = "Connector_Molex:Molex_Micro-Fit_3.0_43045-0412_2x02_P3
 FOOTPRINT_MICROFIT_1X3 = "Connector_Molex:Molex_Micro-Fit_3.0_43650-0315_1x03_P3.00mm_Vertical"
 PANEL_PB_VALUE = {"PRIME": "PRIME panel switch (momentary, forward)",
                   "PURGE": "PURGE panel switch (momentary, reverse)"}
+PANEL_PURGE_LATCH_VALUE = "PURGE panel switch (stays in, reverse)"
 PANEL_SERIES_R, PANEL_FILTER_C = "470", "1nF"
 PANEL_VCELL_R, PWR_SW_PULLUP = "10k", "100k"
 
@@ -1131,6 +1146,11 @@ def _place_panel_leads(sch, refs):
     The 1 nF makes PURGE_RAW release over ~10 us, slower than the 500 ns the SN74HC74 asks of its
     inputs. U38's /SD is level-sensitive and idempotent: extra assertions while it releases set a
     flip-flop that is already set, and its /R (PARK) stays HIGH until the rotor parks, long after.
+
+    ONE-PRESS PURGE (Step 9v; the owner, 2026-12-24). SW10 is a push-button that stays in, wired
+    across SW9 at SW9's own terminals, so J13 still takes one lead per way and nothing on the board
+    changes. The head runs in reverse until the MCU's 120 s limit stops it (Step 9u) or a second
+    press lets SW10 out. PURGE only: a PRIME left alone could pump 20 mL out of the spout.
 
     POWER. SW1 (power sheet) is a panel toggle on J14: pin 1 GND (the ON throw), pin 2 PWR_SW
     (the common), pin 3 VCELL_SW (the OFF throw). GND and VCELL are not neighbours.
@@ -1197,6 +1217,16 @@ def _place_panel_leads(sch, refs):
                              "VCELL_SW", footprint=FOOTPRINT_R)
     out["pullup_r"] = two_pin(sch, "Device", "R", "R", PWR_SW_PULLUP, x, y + 2 * SAT_DY, "VCELL",
                               "PWR_SW", footprint=FOOTPRINT_R)
+
+    # Step 9v: the last symbol placed, so no reference moves. Off-board: not in the netlist.
+    latch = sch.next_ref("SW")
+    x, row = X_STATUS + 2 * SAT_DX, y + 3 * SAT_DY
+    sp = _place_off_board(sch, "Switch", "SW_Push", latch, PANEL_PURGE_LATCH_VALUE, x, row,
+                          extra_props={"Description": "On the panel, across SW9 at SW9's own terminals: "
+                                                      "press once to run, again to stop"})
+    sch.label("PURGE_PNL", *pin_pos(x, row, sp["1"]))
+    sch.label("GND", *pin_pos(x, row, sp["2"]))
+    out["purge_latch"] = latch
     refs["panel_leads"] = out
 
 
@@ -1231,19 +1261,19 @@ def _place_level_shifters(sch, refs):
     section explains, gathered in one stage because every net here is a bare cross-sheet
     contract net with no connector of its own to hang the function off instead.
 
-    TWO SN74HCT04 PACKAGES, 11 OF 12 UNITS USED, ONE TIED OFF (same "spare units tied
+    TWO SN74HCT04 PACKAGES, ALL 12 UNITS USED SINCE STEP 9t (one was tied off until then; same "spare units tied
     off, unused input to GND, output no_connect" convention gen_juicer_drive.py's own
     _place_phase_sequencer() uses for its 74HC86 package's own 4th unit). THE COUNT WAS
-    11-OF-12 UNTIL TASK 9c, 9-OF-12 UNTIL TASK 5d, 10-OF-12 UNTIL STEP 9o; it is 11-of-12 now
-    (package 2's unit 6 is the status fiber's LED switch), and this paragraph is
+    11-OF-12 UNTIL TASK 9c, 9-OF-12 UNTIL TASK 5d, 10-OF-12 UNTIL STEP 9o, 11-OF-12 UNTIL STEP 9t; it is 12-of-12 now
+    (package 1's unit 6 is the dose queue's clear), and this paragraph is
     the accounting the brief asked to be kept honest against what is actually placed:
 
     Package 1 (u_lvl1): unit1=QUEUE_OVERFLOW_CLR_N (1 stage -- idle HIGH-when-undriven is
     what this signal's OWN name requires), unit2=PRESET_LOAD (1 stage -- Task 7's own
     sequencer sheet already pulls this to +5V, "idle=shift mode"), unit3=CFG_PULSE (1
     stage -- Task 6's own R6 already pulls this to +5V, "idle-HIGH baseline"),
-    units4+5=ARM_SW (2 stages, cascaded -- disarmed-by-default requires idle LOW), unit6
-    spare (tied off).
+    units4+5=ARM_SW (2 stages, cascaded -- disarmed-by-default requires idle LOW), unit6=ARM
+    -> QUEUE_CLR (STEP 9t: not an MCU shifter; the dose queue's clear, spare until then).
 
     Package 2 (u_lvl2): units1+2=QUIET_SW (2 stages -- not-forcing-quiet-by-default
     requires idle LOW), units3+4=PRESET_CLK (2 stages -- Task 7's own sequencer sheet
@@ -1287,12 +1317,12 @@ def _place_level_shifters(sch, refs):
                         "CFG_PULSE_MCU", "CFG_PULSE")
     up_shift_noninverting(sch, u_lvl1, X_LVL1, Y_ROW_LEVEL_SHIFT + 3 * GATE_DY, 4, 5,
                            "ARM_SW_MCU", "ARM_SW_MID", "ARM_SW")
-    pins6 = sch.place("74xx", "74HCT04", u_lvl1, "74HCT04", X_LVL1,
-                       Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, unit=6, footprint=FOOTPRINT_SOIC14)
-    ax, ay = pin_pos(X_LVL1, Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, pins6["13"])
-    sch.label("GND", ax, ay)
-    yx, yy = pin_pos(X_LVL1, Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, pins6["12"])
-    sch.no_connect(yx, yy)
+    # STEP 9t: unit 6, spare until now, makes QUEUE_CLR = NOT(ARM), the dose queue's clear
+    # (gen_juicer_sequencer.py _place_queue_counter()): the queue is held empty whenever the box is
+    # stopped. Not an MCU shifter: ARM is the sequencer's 74HC08 output, 5 V CMOS, and always driven,
+    # so there is no pull-down. ARM is only read here. The supervisor reaches the queue's clear
+    # through ARM_SW alone, i.e. it can empty the queue by disarming and can never fill it.
+    inv_unit(sch, u_lvl1, X_LVL1, Y_ROW_LEVEL_SHIFT + 5 * GATE_DY, 6, "ARM", "QUEUE_CLR")
     pwr1_y = Y_ROW_LEVEL_SHIFT + 6 * GATE_DY
     pwr1 = sch.place("74xx", "74HCT04", u_lvl1, "74HCT04", X_LVL1, pwr1_y, unit=7, footprint=FOOTPRINT_SOIC14)
     gx, gy = pin_pos(X_LVL1, pwr1_y, pwr1["7"])
@@ -1414,6 +1444,9 @@ _MCU_PIN_MAP = {
     # enforces it. (Task 9c left PB12 unassigned when it removed the DOSE_ACTIVE divider tap;
     # the tap, not the pad, was the hazard, and no divider returns with this label.)
     "24": "CFG_PULSE_MCU",              # PB12
+    # STEP 9t fix round 5: the motor cut-off, 3.3 V straight to Q203's gate, R223 100k to GND there.
+    # HIGH stops the motor; LOW or undriven leaves it alone. Not in Table 106, so F-R18 is met.
+    "44": "MOTOR_CUT_MCU",              # PB5
     # consumed, down-shifted
     "25": "QUEUE_OVERFLOW_MCU",  # PB13
     # PLAN 2026-11-07 TASK 9: the one-way taps, on the pins Task 8 reserved (hardware/
@@ -1422,6 +1455,7 @@ _MCU_PIN_MAP = {
     # Table 106, so the boot loader leaves both at reset (analog, no pull).
     "40": "STEP_TAP_MCU",        # PD2, TIM3_ETR on AF1 (Table 16): external clock mode 2
     "26": "ARM_GATE_TAP_MCU",    # PB14, plain GPIO input; FT_f
+    "28": "REQUEST_TAP_MCU",     # PA8, TIM1_CH1 on AF2 (Table 13); Step 9t fix round 3, R-L113
     # PLAN 2026-11-07 TASK 10, on the pins Task 8 reserved. PA2 is a pad the boot loader
     # configures (USART2_TX, push-pull with pull-up; AN2606 Rev 71 Table 106): ruling F-R18's rule
     # does not bind it, because no idle level of a report line arms, announces or clears
@@ -1461,7 +1495,7 @@ def _place_mcu(sch, refs):
     precision measurement, so no separate filtered reference is spent on it).
 
     EVERY PIN THIS SHEET NEEDS IS ASSIGNED IN _MCU_PIN_MAP ABOVE, TO A REAL, CONFIRMED-
-    PRESENT PHYSICAL PIN NUMBER -- 29 of 48 used since Step 9j (28 at firmware Task 10, 26 at Step 9e, 24
+    PRESENT PHYSICAL PIN NUMBER -- 31 of 48 used since Step 9t (29 at Step 9j, 28 at firmware Task 10, 26 at Step 9e, 24
     before; the SWD pair included), the rest no_connect()'d. PADS 33/34, CORRECTED AT PLAN 2026-11-07 TASK 8: they are "PA11 [PA9]"
     and "PA12 [PA10]" in DS12991 Rev 6 Table 12 (p.34) -- PA11 and PA12 at reset, and PA9/
     PA10 only once SYSCFG_CFGR1.PA11_RMP/PA12_RMP is set (note 4; RM0454 Rev 5 Sec.7.1.1,
@@ -1577,12 +1611,13 @@ def _place_annotations(sch):
         "does not read the encoder any more), and so did the DOSE_ACTIVE tap, whose own",
         "33k divider put an MCU pin one resistor from a net that feeds STEP.",
         "",
-        "CONTRACT_NETS produced (4): ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, CFG_PULSE.",
+        "CONTRACT_NETS produced (5): ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, CFG_PULSE, MOTOR_CUT_MCU.",
         "Consumed (15): +5V_ABD, +3V3, VBAT_SENSE, QUEUE_OVERFLOW, PRESET_CLK,",
         "PRESET_DATA, PRESET_LOAD, +5V, GND, QUIET (Task 5d: inverted here into QUIET_N",
         "for Q3's gate drive -- a cross-sheet label, not a contract net), PACK_A_SENSE,",
         "PACK_B_SENSE, STEP_TAP, ARM_GATE_TAP, CHASSIS (firmware Task 10: the status M8's",
-        "shell). `ARM` itself is Task 7's own AND-gate output and never appears on this sheet.",
+        "shell). `ARM` (Task 7's AND-gate output) is read here since Step 9t by U54 unit 6 only,",
+        "which returns QUEUE_CLR = NOT(ARM), the dose queue's clear, to the sequencer sheet.",
         "",
         "House idiom, identical to every sibling sheet: a global label at every pin's own",
         "exact coordinate; two pins share a net iff their labels match; no wires drawn.",
@@ -1820,7 +1855,8 @@ def _place_annotations(sch):
         "  gate-sample-to-kick, kick-to-kick and deliberate-hang rows on a logic analyser. 1k, not 100R:",
         "  a probe slip to GND must stay under DS12991 Table 19's 15 mA. BOTH LOOPS MUST BE REACHABLE",
         "  WITH A GRABBER ON THE ASSEMBLED BOARD (main plan Task 12). An earthed probe ground earths GND.",
-        "PANEL LEADS (main plan Task 12 fix round 1): J13 carries PRIME (SW8) and PURGE (SW9), in parallel",
+        "PANEL LEADS (main plan Task 12 fix round 1): J13 carries PRIME (SW8) and PURGE (SW9, and SW10, which",
+        "  stays in and is wired across SW9 at the switch, Step 9v), in parallel",
         "  with SW4/SW5; J14 carries the power toggle SW1. Contacts and leads are GND- and VCELL-referenced",
         "  and the panel is CHASSIS: INSULATE EVERY TERMINAL. 100k PWR_SW -> VCELL turns the box OFF if a",
         "  power lead is cut; 10k in the VCELL lead keeps a short to GND at 0.85 mA. Twist each pair.",
@@ -1903,7 +1939,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     sch_path = OUT / "sensors.kicad_sch"
     sch_path.write_text(rendered)
-    write_project_stub(OUT.parent / "juicer.kicad_pro")  # no-op if already written
+    write_project(OUT.parent / "juicer.kicad_pro")
     print(f"wrote {sch_path} ({sch_path.stat().st_size} bytes)")
     print(f"reference counters: {sch.ref_counters}")
     print(f"CONTRACT_NETS produced ({len(CONTRACT_NETS)}): {sorted(CONTRACT_NETS)}")

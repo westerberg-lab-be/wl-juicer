@@ -123,7 +123,7 @@ def replay(board, change):
     for i, entry in enumerate(board.ticks):
         if isinstance(entry, McuReset):
             s = SupervisorState.at_power_up(entry.now_ms, stored_revs=entry.stored_revs,
-                                            vrefint_cal=board.vrefint_cal)
+                                            vrefint_cal=board.vrefint_cal, kept=entry.kept)
             continue
         now, raw, _ = entry
         s, out = supervisor_tick(s, change(i, raw), now, board.build)
@@ -239,10 +239,11 @@ def test_the_overflow_input_never_changes_arm_the_frame_or_a_persist(name):
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
 def test_the_revolution_inputs_never_change_arm_or_the_frame(name, monkeypatch):
-    """The revolution counter reads nothing the arming policy reads, and the arming reads one
-    thing it writes: since plan Task 5 the battery's rest is "no STEP edge seen on this tick or
-    within VBAT_REST_MS", from the counter's last_step_ms (rested_at). That is the STEP count's
-    only path to ARM. With each tick's rest held at what the board's own run computed, a held
+    """The STEP count has three paths to ARM. Since plan Task 5 the battery's rest is "no STEP edge seen
+    on this tick or within VBAT_REST_MS", from the counter's last_step_ms (rested_at). Since Step 9u the
+    dose limit judges the steps against the requests, and that path is meant to stop the box on steps
+    like these (tests/test_dose_limit.py), as the limit on PRIME and PURGE does (tests/test_prime_limit.py):
+    here both are held off. With each tick's rest held at what the board's own run computed, a held
     tube button and a STEP count running at random change no ARM or CFG level. (Without the
     hold they can: a motor that never rests keeps the battery from reading OK, which
     test_a_motor_that_never_rests_keeps_the_battery_from_ever_reading_ok pins.)"""
@@ -256,6 +257,10 @@ def test_the_revolution_inputs_never_change_arm_or_the_frame(name, monkeypatch):
     monkeypatch.setattr(supervisor, "rested_at", recording)
     assert replay(board, lambda i, raw: raw) == logged_outputs(board)
     held = iter(rested)
+    limit = supervisor.dose_limit_step
+    monkeypatch.setattr(supervisor, "dose_limit_step", lambda *a: replace(limit(*a), latched=False))
+    press = supervisor.press_limit_step
+    monkeypatch.setattr(supervisor, "press_limit_step", lambda *a: replace(press(*a), steps=0, over=False))
     monkeypatch.setattr(supervisor, "rested_at", lambda r, now_ms: next(held))
     rng = random.Random(f"revs:{name}")
     steps = [0]
@@ -493,7 +498,7 @@ def test_persist_is_requested_every_100_revs_and_at_a_reset():
     # the battery has read OK), and the tick the 2 s hold completed (pressed from 48 541; 45 001
     # until Task 7 fix round 3, F-R14, moved the arm and the press one frame later)
     assert BATTERY_FIRST_OK_MS == 1000
-    assert [t for t, _ in board.persists] == [21_000, 41_000, 50_541]
+    assert [t for t, _ in board.persists] == [21_000, 41_000, 50_441]
 
 
 @pytest.mark.parametrize("name", ["tube_button_held_from_power_up",
@@ -521,8 +526,8 @@ def test_a_persist_due_during_a_frame_waits_for_its_end():
     # until then; 24 640 until plan 2026-11-07 Task 7 lengthened the frame)
     assert frames(board) == [(19_900 + k * BYPASS_FRAME_MS, 19_900 + (k + 1) * BYPASS_FRAME_MS)
                              for k in range(3)]
-    assert board.persists == [(30_520, 104)] == [(19_900 + 3 * BYPASS_FRAME_MS, 104)]
-    assert board.arm_writes == [(30_520, 1)]
+    assert board.persists == [(30_370, 104)] == [(19_900 + 3 * BYPASS_FRAME_MS, 104)]
+    assert board.arm_writes == [(30_370, 1)]
     # due on the very tick that starts a frame: the platform's write would follow that tick.
     # The PURGE starts at 1000 (Task 5), so the 20 000th step and the gate's opening are at 21 000.
     board = scenario_board("a_persist_due_on_the_tick_a_frame_starts")
@@ -618,8 +623,8 @@ def armed_bypass_board():
 
 @pytest.mark.parametrize("shape", ["while_disarmed", "during_a_dose", "inside_the_rate_gap"])
 def test_the_model_refuses_a_request_the_board_would_queue(shape):
-    """I-1 (b), M-3. The sequencer queues these (gen_juicer_sequencer.py:1217, :524); the model
-    has no queue, so it refuses them rather than dropping or starting them."""
+    """I-1 (b), M-3. The sequencer queues the last two and, since Step 9t, discards the first; the
+    model has no queue, so it refuses all three rather than dropping or starting them."""
     if shape == "while_disarmed":
         board = bypass_board()
         board.request_dose(1000, 1)                      # inside the first frame: ARM_SW LOW
@@ -630,7 +635,7 @@ def test_the_model_refuses_a_request_the_board_would_queue(shape):
         board.request_dose(a, 1)
         board.request_dose(a + 150 if shape == "during_a_dose" else a + 249, 1)
         end = a + 300
-    with pytest.raises(ValueError, match="queue"):
+    with pytest.raises(ValueError, match="discards" if shape == "while_disarmed" else "queue"):
         board.run(end)
 
 
