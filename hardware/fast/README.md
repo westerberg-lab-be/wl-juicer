@@ -1,0 +1,63 @@
+# Fast pump: scripts, drawings and parts behind the paper specification
+
+Everything here belongs to [the specification](../../docs/superpowers/specs/2026-12-24-wl-xreward-fast-design.md). **On paper only: nothing is built or measured.**
+
+Run each script from anywhere, one at a time. Times are from the lab's Mac under heavy load.
+
+## `sim/`: the figures
+Needs Python with numpy and numba.
+
+| Script | Shows | Section | Time |
+|---|---|---|---|
+| `heat.py` | Temperatures of pass transistors and bracket | 3.6 | 1 s |
+| `torque.py` | Largest torque the drive carries | 3.5 | 23 s |
+| `timing.py` | Light and dark times, longest motor-on time, chair-rig pacing | 6 | 54 s |
+| `longest_dark.py` | Longest dark with the safety net; time for 3 to 153 doses | 6 | 4 s |
+| `kiosk_rules.py` | Counting rules of the kiosk against five faults | interface 7.2 | 10 s |
+| `settle_chair.py` | Settling rule at the chair rig (rule C is the agreed one) | interface 6 | 7 s |
+| `settle_kiosk.py` | The same at the kiosk; `settle_kiosk_out.txt` is the full run | interface 6 | 2 s |
+| `prime_totals.py` | PRIME and PURGE never change the four totals; a planted wrong rule is found | 4.2 | 1 s |
+
+`drive.py` (motor, drive, load), `fsm.py` (dose logic) and `kiosk_model.py` are used by the others.
+
+The two settling scripts run short by default. A short run shows that they work; **the agreed result rests on the long runs:**
+`settle_chair.py 2500 4 '' 5000` and `settle_kiosk.py 500 4 2000`.
+
+### The limiter: needs ngspice and the makers' models
+`limiter.py` is the model; `limiter_corners.py` makes the table of 3.4 (add `all` for the variations), `limiter_chosen.py` the chosen damping, `limiter_loop_coil.py` and
+`limiter_loop.py` the phase margins, `leg_test.py` the leg test of 3.2.
+
+**The makers' models** are licensed and not in this repository. Get them from the makers, put them into one folder and name it in `WLX_SPICE_MODELS`:
+
+| File name | Model |
+|---|---|
+| `mmbt3904lt1g.lib` | onsemi, MMBT3904LT1G (2014) |
+| `irf4905.spi`, `irlz44n.spi` | Infineon, IRF4905 and IRLZ44N (1996) |
+
+Without them the scripts stop and say so. The IXTH75N10L2 model is our own fit to its data sheet and is in `limiter.py`.
+
+| Script | Time |
+|---|---|
+| `leg_test.py` | 30 s |
+| `limiter_chosen.py` | 40 s |
+| `limiter_corners.py` | 27 s |
+| `limiter_loop_coil.py` | 4 s |
+| `limiter_loop.py` | 3 s |
+
+## `mech/`: floor plan and shaft parts
+| File | What | Time |
+|---|---|---|
+| `floorplan.py` → `floorplan.png`, `.pdf` | Every part drawn to scale in the box, checked for clashes (9.3) | 1 s |
+| `shaft_parts.py` → `cad/*.step` | Adapter, motor block and the test set as solids, checked for clashes (9.1). Needs cadquery | 13 s |
+| `shaft_drawings.py` → `shaft-parts.pdf` | The drawings of these parts. Needs cadquery | 13 s |
+| **`lever-test.pdf`** | **The measuring guide:** slot and starting force. Printed from `lever-test.html` with a browser | - |
+
+**Don't order from these drawings before the slot of the first pump head is measured.**
+
+## `placement/`: does the board hold?
+| File | What | Time |
+|---|---|---|
+| `place.py` → `trial.json` | Places 551 real KiCad footprints and checks overlap (9.4). Runs with KiCad's own Python | 24 s |
+| `draw.py` → `placement.png` | Draws the result | 2 s |
+
+The numbers of small parts are an estimate. It is a trial, not a layout.

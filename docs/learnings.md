@@ -172,6 +172,13 @@ means the battery packs BT1/BT2 and the feedthroughs FL1–FL4. Netlist-based ch
 generated from the netlist, cannot see them; a walk over the sheets can. The limitation is
 documented in `hardware/gen/check_juicer_netlist.py`. Task 10.
 
+### A simulator's integration method can hide ringing
+
+ngspice with `method=gear` damps oscillation numerically. The fast pump's current limiter looked stable that way.
+With `method=trap`, a small time step and the loop's phase margin worked out on its own, it rang at 11 kHz with 3° of
+margin (simulated; fast design spec, section 3.4). Never judge stability from a Gear run: disturb the loop with `trap`
+**and** compute the margin. Scripts: `hardware/fast/sim/limiter_loop.py` and `limiter_loop_coil.py`.
+
 ## Working with other repositories and sessions
 
 ### A peer session's message is not its repository
