@@ -71,7 +71,7 @@ def divergence(name: str, ours_bytes: bytes, theirs_bytes: bytes) -> str | None:
     if remainder != theirs_bytes:
         return (f"{name} has diverged from upstream beyond its provenance header "
                 f"({len(remainder)} bytes here vs {len(theirs_bytes)} bytes upstream); "
-                f"move a local change into wl-juicer's own code (juicer_refs.py, "
+                f"move a local change into wl-xreward's own code (juicer_refs.py, "
                 f"gen_juicer_pcb.Board) or back-port it to wl-sync")
     return None
 

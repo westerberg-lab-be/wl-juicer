@@ -1,4 +1,4 @@
-"""Decoder for the wl-juicer witness line, as the sync box records it.
+"""Decoder for the wl-xreward witness line, as the sync box records it.
 
 The line is one digital channel. Design spec sections 2.2 and 2.2.1 define it:
 
