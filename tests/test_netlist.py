@@ -282,7 +282,9 @@ def test_the_supervisor_still_reaches_what_it_is_supposed_to(graph, supervisor):
                      # (U207, passive) -- and the tube-reset input is read.
                      "STATUS_TX_MCU", "STAT_TX_ON", "STAT_LED_K", "STAT_LED_A", "TUBE_RESET_N",
                      # Step 9j: the bench timing pin, through its 1k to the test point.
-                     "TP_BENCH_MCU", "TP_BENCH"):
+                     "TP_BENCH_MCU", "TP_BENCH",
+                     # Step 9t fix round 5: the motor cut-off, Q203 from VREF to GND.
+                     "MOTOR_CUT_MCU", "VREF"):
         assert expected in seen, (
             f"the supervisor no longer reaches {expected!r}, which it is supposed to read "
             f"or drive -- this test guards against the reachability check passing "
@@ -752,6 +754,8 @@ CONTRACT = {
     "STEP_TAP", "ARM_GATE_TAP",
     # Step 9t fix round 3 (ruling R-L113): REWARD_IN's tap, for the MCU's count of requests
     "REQUEST_TAP",
+    # Step 9t fix round 5: the motor cut-off, PB5 to the drive sheet's Q203 (owner, 2026-12-24)
+    "MOTOR_CUT_MCU",
     # Contract status from the GENERATORS, not from a ruling. Step 9e put HOLD in
     # gen_juicer_sequencer.CONTRACT_NETS and PACK_A/B_SENSE in gen_juicer_power.CONTRACT_NETS;
     # the only other document that counts them is the firmware plan's count note (plan
@@ -895,12 +899,12 @@ def test_the_agreement_test_sees_a_reversed_diode(tmp_path, net, graph):
         assert_netlist_is_schematic(d2, graph)
 
 
-def test_contract_nets_are_exactly_thirty_one(net):
+def test_contract_nets_are_exactly_thirty_two(net):
     """The main plan's table: 23 as written, the two supervisor taps (firmware plan Task 9),
-    the three Step 9e generator declarations its fix-round-1 note records, and Step 9t's three (see CONTRACT
+    the three Step 9e generator declarations its fix-round-1 note records, and Step 9t's four (see CONTRACT
     for each one's source). The count is the union verified against the generators, not a
     number to keep."""
-    assert len(CONTRACT) == 31
+    assert len(CONTRACT) == 32
     assert CONTRACT <= net.nets, sorted(CONTRACT - net.nets)
 
 

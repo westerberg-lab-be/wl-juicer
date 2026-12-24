@@ -6069,9 +6069,15 @@
 		(at 157.48 746.76)
 		(uuid "60580aaa-2b38-4bd2-a21b-1826035b4dd9")
 	)
-	(no_connect
-		(at 157.48 749.3000000000001)
-		(uuid "c5695807-b07e-425f-936b-27abf7ba91f7")
+	(global_label "MOTOR_CUT_MCU"
+		(shape bidirectional)
+		(at 157.48 749.3000000000001 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "648e70f2-996c-41dc-b0d3-16cf93ec0e85")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 157.48 749.3000000000001 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
 	)
 	(global_label "ABD_IN"
 		(shape bidirectional)
@@ -8459,10 +8465,10 @@
 		(effects (font (size 1.27 1.27)))
 		(uuid "05d8567c-5527-4a84-8e0b-91731f18182e")
 	)
-	(text "CONTRACT_NETS produced (4): ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, CFG_PULSE."
+	(text "CONTRACT_NETS produced (5): ARM_SW, QUIET_SW, QUEUE_OVERFLOW_CLR_N, CFG_PULSE, MOTOR_CUT_MCU."
 		(at 20.32 1099.82 0)
 		(effects (font (size 1.27 1.27)))
-		(uuid "eb70974d-357a-4e14-9906-893494a0050f")
+		(uuid "8d6649b7-1357-4fec-af71-1a94392ba22f")
 	)
 	(text "Consumed (15): +5V_ABD, +3V3, VBAT_SENSE, QUEUE_OVERFLOW, PRESET_CLK,"
 		(at 20.32 1104.9 0)

@@ -83,7 +83,7 @@ def test_every_sheet_declares_something():
     a declaration that grows or shrinks fails here, to be looked at. They are not spec
     values; the contract's sources are cited in tests/test_netlist.py's CONTRACT."""
     assert {name: len(_declared(name)) for name in GENERATORS} == {
-        "power": 9, "interface": 7, "sequencer": 20, "drive": 6, "sensors": 24}
+        "power": 9, "interface": 7, "sequencer": 20, "drive": 7, "sensors": 25}
 
 
 @pytest.mark.parametrize("name,net", CASES, ids=[f"{s}-{n}" for s, n in CASES])
