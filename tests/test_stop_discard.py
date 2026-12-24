@@ -11,7 +11,7 @@ same netlist with those two pins moved back -- is the control that must fail it.
 import pytest
 
 from hardware.gen import fiber_links as F
-from tests.queue_sim import MS, STEP_NS, US, QueueSim
+from tests.queue_sim import MS, STEP_NS, US, QueueSim, before_the_hold_off
 from tests.test_stall_hold import evaluate, rewire
 from tests.test_witness_logic import (ALIGNED_BEFORE, ALIGNED_ON, COUNTS_PER_STEP, CPR, NSUB,
                                       STEPS_PER_REV, Bench, _driver, build_graph)
@@ -192,15 +192,15 @@ def test_a_stop_at_any_step_leaves_no_steps_for_the_re_arm(graph):
 
 # ------------------------------------------------------------------------- the races (3d)
 
-EDGE_NS = sorted({x for c in (0, 10 * US) for x in range(int(c) - 400, int(c) + 401, 8)}
-                 | {-40 * US, -20 * US, 3 * US, 6 * US, 20 * US, 40 * US})
+EDGE_NS = sorted({x for c in (0, 45 * US) for x in range(int(c) - 400, int(c) + 401, 8)}
+                 | {-40 * US, -20 * US, 3 * US, 10 * US, 21 * US, 30 * US, 60 * US, 80 * US})
 
 
 @pytest.mark.parametrize("delays", DELAYS)
 @pytest.mark.parametrize("recovery", ["count", "ignore"])
 def test_a_request_at_the_re_arm_gives_one_dose_or_none(graph, delays, recovery):
     """The request's edge swept past ARM's rise in 8 ns steps, at both places they can collide: the
-    edge itself and the count 10 us behind it. Whatever the counter does with an edge inside its
+    edge itself and the count 45 us behind it. Whatever the counter does with an edge inside its
     recovery time, the answer is one whole dose or none."""
     violated, seen = 0, {}
     for off in EDGE_NS:                          # ARM_SW rises `off` ns after the request's edge
@@ -214,7 +214,7 @@ def test_a_request_at_the_re_arm_gives_one_dose_or_none(graph, delays, recovery)
         assert seen[off] == [] or whole(seen[off], 20), (off, seen[off])
         assert s.queued == 0 and s.net["QUEUE_OVERFLOW"] is False
     assert violated, "the sweep never put an UP edge inside CLR's recovery time"
-    assert whole(seen[-40 * US], 20) and seen[40 * US] == []
+    assert whole(seen[-40 * US], 20) and seen[80 * US] == []
 
 
 @pytest.mark.parametrize("delays", DELAYS)
@@ -273,13 +273,20 @@ def test_a_stop_inside_the_decrement_pulse_cannot_wrap_the_count(graph, requests
     only if ARM came back inside the same 10 us. The control shows that it then does, so the
     shortest real closure matters: a supervisor stop lasts a whole frame (over 4 s with its lead),
     and a stall, a button or a park at least one 1.48 ms step."""
+    base = armed(graph, steps=20)
+    if requests > 1:
+        base.request(requests - 1, width=1 * MS, gap=1 * MS)
+        base.run(400 * MS)                                     # idle again
+    base.run(100 * US)
+    base.drive(REWARD_IN=True)
+    ahead = base.fork()
+    ahead.run(1 * MS)
+    load = next(t for t, n, v in ahead.log if n == "PRESET_LOAD_N" and not v)
+
     def run(low_ns, off):
-        s = armed(graph, steps=20)
-        s.request(requests - 1, width=1 * MS, gap=1 * MS) if requests > 1 else None
-        s.run(400 * MS)                                        # idle again
-        s.at(100 * US, REWARD_IN=True)
-        s.at(110 * US + off, ARM_SW=False)
-        s.at(110 * US + off + low_ns, ARM_SW=True)
+        s = base.fork()
+        s.at(load + off - s.t, ARM_SW=False)
+        s.at(load + off + low_ns - s.t, ARM_SW=True)
         s.run(1 * MS)
         return s.queued
     for off in (1 * US, 3 * US, 6 * US, 9 * US):
@@ -350,18 +357,14 @@ def test_overflow_stays_silent_through_a_stop_and_requests_during_it(graph, dela
 
 
 def old_overflow(graph):
-    """The overflow monostable as it was until Step 9t fix round 1: B on the shaper's ~Q."""
-    g = rewire(graph, "U20", "2", "REWARD_EDGE_N")
-    g.pin_net[("U16", "4")] = "REWARD_EDGE_N"                 # a no-connect on the sheet now
-    g.pin_type[("U16", "4")] = "output"
-    g.net_pins["REWARD_EDGE_N"].append(("U16", "4"))
-    return g
+    """The overflow monostable as it was until Step 9t fix round 1: B on the request shaper's ~Q,
+    which is REQ_BUSY_N now, on the queue as it was then."""
+    return rewire(before_the_hold_off(graph), "U20", "2", "REQ_BUSY_N")
 
 
 def test_the_overflow_monostable_reads_the_start_of_a_request(graph):
     assert graph.pin_net[("U20", "1")] == "QUEUE_ROOM"
-    assert graph.pin_net[("U20", "2")] == graph.pin_net[("U16", "13")] == "REWARD_EDGE_P"
-    assert ("U16", "4") not in graph.pin_net                                    # ~Q, unread
+    assert graph.pin_net[("U20", "2")] == graph.pin_net[("U19", "13")] == "REWARD_COUNT_P"
 
 
 @pytest.mark.parametrize("delays", DELAYS)
@@ -402,27 +405,6 @@ def test_a_reader_that_keeps_fifteen_outstanding_never_sets_overflow(graph, dela
         assert s.net["QUEUE_OVERFLOW"] is flagged
         s.run(16 * 60 * STEP_NS)
         assert len(s.doses()) == 19 and s.queued == 0
-
-
-def test_the_one_accepted_request_that_still_sets_overflow(graph):
-    """THE LIMIT, stated: a request at a FULL queue (so a 16th waiting, 17 outstanding) that comes less
-    than 10 us before the next dose takes one off it. It is flagged at its start and counted at its end.
-    Any earlier it is refused, any later it is accepted unflagged. The old wiring flagged all three."""
-    def full():
-        s = armed(graph, steps=20)
-        s.request(16, width=0.2 * MS, gap=0.2 * MS)
-        assert s.queued == 15 and not s.net["QUEUE_OVERFLOW"]
-        return s
-    s = full()
-    while s.queued == 15:
-        s.run(0.5 * US)
-    falls = s.t
-    for off_us, count, flagged in ((-30, 14, True), (-12, 14, True), (-8, 15, True), (-2, 15, True),
-                                   (0.5, 15, False), (20, 15, False)):
-        q = full()
-        q.run(falls + off_us * US - q.t)
-        q.request(1, width=0.1 * MS, gap=0.1 * MS)
-        assert (q.queued, q.net["QUEUE_OVERFLOW"]) == (count, flagged), off_us
 
 
 # -------------------------------------------------- the witness after a mid-dose stop (3c)

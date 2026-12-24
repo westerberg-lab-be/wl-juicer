@@ -304,8 +304,8 @@ def test_the_links_meet_every_worst_case_check():
 
 # ------------------------------------------- the lit-width filter (fix round 1, I-2; R-L94)
 # A timed model, not SPICE: one RC into a Schmitt, solved exactly at every corner
-# (fiber_links.lit_pulse_reaches_schmitt / command_detected). U16's monostable counts any input
-# pulse longer than ~10 us, so whatever reaches U205 is a queued dose.
+# (fiber_links.lit_pulse_reaches_schmitt / command_detected). U20's monostable counts any input
+# pulse, so whatever reaches U205 is a queued dose.
 
 def filter_faults(graph):
     """The filter as the sheet draws it: REWARD_IN_RAW -> one resistor -> REWARD_IN_FILT, one
@@ -356,7 +356,7 @@ def test_a_50_us_glitch_does_not_queue_a_dose():
 
 def test_without_the_filter_a_50_us_glitch_queues_a_dose():
     """NEGATIVE CONTROL: the Part A board (no R218/C214) -- the receiver answers in ~0.1 us and
-    U16 counts anything over ~10 us, so the same glitch is a dose."""
+    the monostable counts it, so the same glitch is a dose."""
     assert F.lit_pulse_reaches_schmitt(F.GLITCH_TEST, r=0)
 
 
@@ -429,9 +429,10 @@ def test_the_gap_figures_are_the_decoders():
 
 
 def test_the_longest_lit_gap_with_doses_queued():
-    """Rotor in step: 34.5 + 1 + 1 steps, 54.1 ms. Still rotor: 34.5 + 1 + 96 steps, 194.8 ms."""
-    assert F.longest_lit_gap_in_step() == pytest.approx(54.08e-3, abs=0.02e-3)
-    assert F.longest_lit_gap_stalled() == pytest.approx(194.8e-3, abs=0.1e-3)
+    """Rotor in step: 34.5 + 1 + 1 steps, 54.1 ms. Still rotor: 34.5 + 1 + 96 steps, 194.9 ms.
+    Both with the 65 us a start waits for a request it meets (Step 9t fix round 2)."""
+    assert F.longest_lit_gap_in_step() == pytest.approx(54.14e-3, abs=0.02e-3)
+    assert F.longest_lit_gap_stalled() == pytest.approx(194.89e-3, abs=0.02e-3)
 
 
 def test_ready_clears_the_in_step_gap_with_margin():
@@ -454,10 +455,10 @@ def test_ready_can_show_during_a_stalled_start():
 
 
 def test_the_resync_rule_clears_the_stalled_start():
-    """Queue empty = lit > 350 ms: 154.2 ms over the longest lit run with a dose owed (a stalled
-    start, 194.8 ms) after a reader's 1 ms. It was 29.3 ms while a re-arm could hold doses (319.7
+    """Queue empty = lit > 350 ms: 154.1 ms over the longest lit run with a dose owed (a stalled
+    start, 194.9 ms) after a reader's 1 ms. It was 29.3 ms while a re-arm could hold doses (319.7
     ms, until Step 9t); 350 ms stays, since the peers agreed it."""
-    assert F.resync_margin() == pytest.approx(154.2e-3, abs=0.1e-3)
+    assert F.resync_margin() == pytest.approx(154.11e-3, abs=0.02e-3)
     assert F.RESYNC_LIT - F.longest_lit_gap_stalled() - F.READER_RESOLUTION > 4e-3
 
 
@@ -479,7 +480,7 @@ def test_a_request_into_an_idle_box_goes_dark_inside_the_bound():
 
 def test_200_ms_still_holds_counted_from_the_later_event():
     """The longest lit interval with a dose owed, counted from the later of the last dark and the
-    last request, is the queued-dose stall (194.8 ms): at fix round 3, and again since Step 9t. In
+    last request, is the queued-dose stall (194.9 ms): at fix round 3, and again since Step 9t. In
     between it was the re-arm with doses held (319.7 ms), which 200 ms did not clear."""
     assert F.longest_lit_with_a_dose_owed() == pytest.approx(F.longest_lit_gap_stalled())
     assert F.longest_lit_with_a_dose_owed() < 200e-3 < F.longest_lit_after_rearm_held()
@@ -494,7 +495,7 @@ def test_the_rule_never_fires_while_a_request_is_owed(stalled):
     assert not fired, fired[:5]
 
 
-@pytest.mark.parametrize("stalled, bound", [(False, 54.1e-3), (True, 194.8e-3)])
+@pytest.mark.parametrize("stalled, bound", [(False, 54.1e-3), (True, 194.9e-3)])
 def test_a_request_inside_the_inhibit_waits_for_it(stalled, bound):
     """Re-review 3, r3-1: a request 10 ms after the last dark cannot start its dose until the
     re-trigger inhibit ends (<= 51.1 ms), so the line goes dark at the queued-dose bound from the
@@ -837,7 +838,7 @@ def test_wl_xcons_pace_holds_at_every_preset(n):
 
 
 def test_the_stalled_start_does_not_lengthen_the_cycle():
-    """The stalled start's lit gap (194.8 ms) is the witness's delay inside DOSE_ACTIVE, not an
+    """The stalled start's lit gap (194.9 ms) is the witness's delay inside DOSE_ACTIVE, not an
     addition to it: the cycle counts commanded steps."""
     assert F.longest_lit_gap_stalled() < F.dose_cycle_max(1)
 

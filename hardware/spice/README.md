@@ -11,6 +11,7 @@ against its simulator backend (ngspice 47).
 | `phase_drive.py` | Can one phase's linear drive deliver the set current, is its loop stable, how much current does a step get, and how hot do the pass devices run? (spec §5, §5.1, §5.3; Step 9n). Replaces `current_source_loop.cir` and `loop_margin.py`, which checked the loop only. `tests/test_spice_phase_drive.py` judges it |
 | `motor_start.py` | Does the rotor keep step from rest at 675 Hz, and at 1000 Hz, against a constant load, with the coil's slew and back-EMF? (spec §5.1; Step 9n). Calculated from an **inferred** motor; `tests/test_motor_start.py` |
 | `step_clock_osc.py` | Does the 74HC4060 start the 11.0592 MHz crystal, and at what drive level? (spec §4.2; Step 9n). Calculated, not SPICE: `tests/test_step_clock.py` |
+| `request_hold_off.py` | Do the three pulses that keep a request and a dose start apart keep their order over R, C, supply, temperature and the 74HC123's thresholds? (spec §3.1; Step 9t fix round 2). `tests/test_queue_overlap.py` judges it |
 | `vbat_pdn.cir` | How far does `VBAT` sag under a dose, and does the `+5V` LDO survive it? (§5.4) |
 | `abd_rail_loop.cir` | Is U3 stable with its divider sensing `+5V_ABD` after the polyfuse F1? (Task 5c) |
 | `abd_rail_startup.cir` | Does `+5V_ABD` overshoot at start-up, or at every per-dose `QUIET` restart? (Task 5c) Does Q3's gate drive turn it off and on, and at what inrush? (Task 5d) |

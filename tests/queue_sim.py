@@ -14,15 +14,19 @@ tables) is TI SCLS042's 14 ns typical and 24 ns maximum over -40 to +85 C at 4.5
 family and not decisive: `test_a_request_at_the_re_arm_...` sweeps the edges past every delay here.
 THE 74HC123: an edge on ~A with B HIGH, or on B with ~A LOW, starts or restarts a pulse (the '123
 truth table, TI CD74HC123 SCHS142; the placed Nexperia part's sheet could not be downloaded on
-2026-12-23, and the '123 function is the family's). Widths are the design's: 10 us for the edge, load
-and overflow pulses. GUARD and HOLD do not reach a dose and are not modelled.
+2026-12-23, and the '123 function is the family's). Widths are K R C with K = 0.45: 10 us for the load
+and overflow pulses, 21 us for a request's WAIT and 45 us for its BUSY (Step 9t fix round 2). `widths`
+moves them. GUARD and HOLD do not reach a dose and are not modelled.
+THE DOSE START'S RC (R220, C218) into U30's Schmitt is solved as an exponential; `start_rc` picks its corner.
 THE 74HC193: CLR overrides both clocks. An UP or DOWN edge within T_REC of CLR's fall is a recovery
 violation: 33 ns, the largest figure in TI SN74HC193 (SCLS122) at 4.5 V over temperature. It is
 logged, and `recovery` says what the counter did with it: "count" or "ignore". From 0000 those are the
 only two outcomes, because only stage A may toggle on the next UP edge.
 """
+import copy
 import heapq
 import itertools
+import math
 
 from tests.timedsim import MAX, TYP
 
@@ -30,13 +34,21 @@ US, MS = 1e3, 1e6
 STEP_NS = 1e9 / 675
 T_REC = 33.0
 HCT04 = {"typ": 14, "max": 24}
-MONO_WIDTH = {"REWARD_EDGE_N_RC": 10 * US, "PRESET_LOAD_N_RC": 10 * US, "OVERFLOW_EVENT_N_RC": 10 * US}   # by Cext net
+MONO_WIDTH = {"REWARD_EDGE_N_RC": 45 * US, "REQ_WAIT_RC": 21.15 * US,
+              "PRESET_LOAD_N_RC": 10 * US, "OVERFLOW_EVENT_N_RC": 10 * US}   # by Cext net
 MONO = {1: dict(A="1", B="2", R="3", Q="13", QN="4", CX="14"),
         2: dict(A="9", B="10", R="11", Q="5", QN="12", CX="6")}
+MONO_PD = {"typ": 25, "max": 75}             # trigger to Q: TI SCHS142, 5 V typical, 4.5 V and 85 C maximum
+# DOSE_START_POS -> R -> DOSE_START_RC (C to ground) -> U30, a 74HCT14 (Step 9t fix round 2):
+# (tau in ns, VCC, VT+, VT-). TI SCLS225G at 4.5 V: VT+ 1.2 to 1.9 V, VT- 0.5 to 1.2 V, 0.4 V apart at least.
+START_RC = {"typ": (10e3, 5.0, 1.6, 0.9), "quick": (9.4e3, 5.184, 1.2, 0.8), "slow": (10.7e3, 4.788, 1.9, 0.5),
+            "narrow": (9.4e3, 4.788, 1.9, 1.5)}
 GATE4 = {"3": ("1", "2"), "6": ("4", "5"), "8": ("9", "10"), "11": ("12", "13")}
 INV6 = {"2": "1", "4": "3", "6": "5", "8": "9", "10": "11", "12": "13"}
 NOR3 = {"12": ("1", "2", "13"), "6": ("3", "4", "5"), "8": ("9", "10", "11")}
 GATE2G = {"7": ("1", "2"), "3": ("5", "6")}
+MUX = {"4": ("1", "2", "3"), "7": ("1", "5", "6")}        # (S, I0, I1); ~E is grounded
+HC157 = {"typ": 17, "max": 40}                              # TI SCLS113, S or data to Y, rounded up
 CTR_Q, CTR_D = ("3", "2", "6", "7"), ("15", "1", "10", "9")
 CTR_IN = ("4", "5", "11", "14") + CTR_D
 
@@ -57,6 +69,10 @@ def cell(graph, ref, pin):
         return part, GATE4[pin]
     if part == "74LVC2G08":
         return part, GATE2G[pin]
+    if part == "74LVC1G08":
+        return "74LVC2G08", ("1", "2")
+    if part == "74LS157":
+        return part, MUX[pin]
     if part in ("74HC14", "74HCT04"):
         return part, (INV6[pin],)
     if part == "74LS27":
@@ -77,6 +93,9 @@ def cone(graph):
         if net in seen or net in DRIVEN or net.startswith("DIP_BIT"):
             continue
         seen.add(net)
+        if net == "DOSE_START_RC":           # an RC, not a cell: QueueSim._start_node()
+            todo.append("DOSE_START_POS")
+            continue
         drivers = [(r, p) for r, p in graph.net_pins[net] if graph.pin_type[(r, p)] == "output"]
         assert len(drivers) == 1, f"{net} has drivers {drivers}"
         ref, pin = drivers[0]
@@ -85,11 +104,37 @@ def cone(graph):
     return out
 
 
+def moved(graph, pins, mono_width=None):
+    """A copy of `graph` with each (ref, pin) of `pins` on another net: a control."""
+    g = copy.deepcopy(graph)
+    for (ref, pin), net in pins.items():
+        old = g.pin_net.get((ref, pin))
+        g.net_pins[old] = [rp for rp in g.net_pins.get(old, []) if rp != (ref, pin)]
+        g.pin_net[(ref, pin)] = net
+        g.net_pins.setdefault(net, []).append((ref, pin))
+    if mono_width:
+        g.mono_width = mono_width
+    return g
+
+
+def before_the_hold_off(graph):
+    """The queue as it was until Step 9t fix round 2: UP is the request's own 10 us pulse, at once, and
+    nothing keeps it off the dose start's 10 us load pulse, the DOWN clock."""
+    return moved(graph, {("U16", "2"): "REWARD_IN", ("U19", "13"): "REWARD_EDGE_P",
+                         ("U20", "2"): "REWARD_EDGE_P", ("U25", "4"): "ARM",
+                         ("U30", "9"): "DOSE_START_POS"}, {"REWARD_EDGE_N_RC": 10 * US})
+
+
 class QueueSim:
-    def __init__(self, graph, steps=200, delays="typ", recovery="count", power_up=True):
+    def __init__(self, graph, steps=200, delays="typ", recovery="count", power_up=True,
+                 widths=None, start_rc="typ"):
         self.g, self.recovery, self.t = graph, recovery, 0.0
         self.D = {"typ": TYP, "max": MAX}[delays]
-        self.hct04 = HCT04[delays]
+        self.hct04, self.hc157 = HCT04[delays], HC157[delays]
+        self.widths = {**MONO_WIDTH, **getattr(graph, "mono_width", {}), **(widths or {})}
+        self.mono_pd = MONO_PD[delays]
+        self.start_rc, self.rc = START_RC[start_rc], (0.0, 0.0, 0.0)   # (t, volts, the drive)
+        self.overlaps = []                   # clock edges with the other clock LOW (data sheet note B)
         self.net = dict(DRIVEN)
         for i in range(16):
             self.net[f"DIP_BIT{i}"] = bool(steps >> i & 1)
@@ -112,6 +157,8 @@ class QueueSim:
         # The power-up: every cell evaluated until nothing moves, POR asserted.
         for net in {graph.pin_net[(r, p)] for (r, _), (_, ps) in self.cells.items() for p in ps}:
             self.net.setdefault(net, False)
+        if "DOSE_START_RC" in self.loads:
+            self.net["DOSE_START_RC"] = False
         for _ in range(60):
             for key in self.cells:
                 self._eval(key, None)
@@ -121,10 +168,19 @@ class QueueSim:
         assert not self.q
         self.log.clear()
         self.violations.clear()
+        self.overlaps.clear()
         if power_up:
             self.run(40 * MS)                # POR holds 27-58 ms
             self.drive(POR_RC_RAW=True)
             self.run(1 * MS)
+
+    def fork(self):
+        """An independent copy from this instant on, with empty records."""
+        q = copy.copy(self)
+        for n in ("net", "due", "last", "ctr", "mr_fell", "mono"):
+            setattr(q, n, dict(getattr(self, n)))
+        q.q, q.dead, q.log, q.violations, q.overlaps = list(self.q), set(self.dead), [], [], []
+        return q
 
     # -- events
     def _put(self, dt, net, value):
@@ -156,8 +212,24 @@ class QueueSim:
         else:
             y = {"74LS08": all, "74LVC2G08": all, "74HC00": lambda x: not all(x), "74LS32": any,
                  "74LS27": lambda x: not any(x), "74HC14": lambda x: not x[0],
-                 "74HCT04": lambda x: not x[0], "74HC86": lambda x: x[0] != x[1]}[kind](v)
-            self._out(ref, outs[0], self.hct04 if kind == "74HCT04" else self.D[kind], y)
+                 "74HCT04": lambda x: not x[0], "74LS157": lambda x: x[2] if x[0] else x[1],
+                 "74HC86": lambda x: x[0] != x[1]}[kind](v)
+            own = {"74HCT04": self.hct04, "74LS157": self.hc157}
+            self._out(ref, outs[0], own[kind] if kind in own else self.D[kind], y)
+
+    def _start_node(self, high):
+        """The dose start's RC: when U30 sees the node cross, if the drive does not turn back first."""
+        tau, vcc, up, down = self.start_rc
+        t, v, drive = self.rc
+        v = drive + (v - drive) * math.exp(-(self.t - t) / tau)
+        drive = vcc if high else 0.0
+        self.rc = (self.t, v, drive)
+        for _, k in self.due.pop("DOSE_START_RC", []):
+            self.dead.add(k)
+        self.last["DOSE_START_RC"] = self.net["DOSE_START_RC"]
+        vt = up if high else down
+        if self.net["DOSE_START_RC"] != high:
+            self._put(max(0.0, tau * math.log((v - drive) / (vt - drive))), "DOSE_START_RC", high)
 
     def _counter(self, ref, changed):
         up, down = self.pin(ref, "5"), self.pin(ref, "4")
@@ -171,6 +243,8 @@ class QueueSim:
             c, arc = sum(self.pin(ref, p) << i for i, p in enumerate(CTR_D)), "CTR_PL"
         elif rising:
             for p, other, step in (("5", down, 1), ("4", up, -1)):
+                if self.g.pin_net[(ref, p)] == changed and not other:
+                    self.overlaps.append((self.t, ref, p))
                 if self.g.pin_net[(ref, p)] == changed and other:
                     if self.t - self.mr_fell[ref] < T_REC:
                         self.violations.append((self.t, ref, p))
@@ -188,10 +262,10 @@ class QueueSim:
         a, b, r = (self.pin(ref, p) for p in ins)
         assert r, f"{ref}: a cleared 74HC123 is not modelled"
         net = {k: self.g.pin_net[(ref, m[k])] for k in ("A", "B")}
-        if (changed and ((changed == net["A"] and not a and b) or (changed == net["B"] and b and not a))):
-            until = self.mono[ref, m["A"]] = self.t + MONO_WIDTH[self.g.pin_net[(ref, m["CX"])]]
-            self._out(ref, m["Q"], 20, True)
-            self._out(ref, m["QN"], 20, False)
+        if changed and ((changed == net["A"] and not a and b) or (changed == net["B"] and b and not a)):
+            until = self.mono[ref, m["A"]] = self.t + self.widths[self.g.pin_net[(ref, m["CX"])]]
+            self._out(ref, m["Q"], self.mono_pd, True)
+            self._out(ref, m["QN"], self.mono_pd, False)
             heapq.heappush(self.q, (until, next(self._n), ("mono", ref, m["A"]), until))
         elif changed is None:
             self._out(ref, m["Q"], 0, False)
@@ -202,13 +276,15 @@ class QueueSim:
             _, ref, a = net
             if self.mono[ref, a] == value:               # not retriggered since
                 m = next(m for m in MONO.values() if m["A"] == a)
-                self._out(ref, m["Q"], 20, False)
-                self._out(ref, m["QN"], 20, True)
+                self._out(ref, m["Q"], self.mono_pd, False)
+                self._out(ref, m["QN"], self.mono_pd, True)
             return
         if self.net[net] == value:
             return
         self.net[net] = value
         self.log.append((self.t, net, value))
+        if net == "DOSE_START_POS" and "DOSE_START_RC" in self.net:
+            self._start_node(value)
         for key in self.loads.get(net, ()):
             self._eval(key, net)
 
@@ -240,7 +316,7 @@ class QueueSim:
         """Run for `ns` with the step clock free-running at 675 Hz."""
         end = self.t + ns
         while True:
-            edge = (int(self.t / (STEP_NS / 2) + 1e-6) + 1) * STEP_NS / 2
+            edge = (int(self.t / (STEP_NS / 2) + 1e-9) + 1) * STEP_NS / 2
             if edge > end:
                 break
             self._drain(edge)

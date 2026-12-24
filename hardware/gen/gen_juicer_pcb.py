@@ -918,6 +918,7 @@ PART_B_MOVES_FROM = {"R13": (119.5, 114.5, 270.0, "F"), "C22": (123.5, 114.5, 27
                      "R19": (158.365, 108.75, 0.0, "F")}
 PART_B_REGION = (100.0, 108.0, W - EDGE, 128.5)     # behind the port row: y < its rear courtyard
 STEP_9P_REGION = (95.0, 30.0, 165.0, 105.0)         # the sequencer's logic field round U25-U37
+STEP_9T_REGION = (20.0, 25.0, 165.0, 140.0)         # the whole logic field: each part goes nearest its pin
 PART_B_PLACES = [
     # (ref, explicit (x, y, rot) or (target ref, target pad, own pad, region or None, rotations))
     ("C208", (158.0, 127.75, 180.0)),                 # U204's 100 nF, pin 2 to pin 3, behind the body
@@ -940,6 +941,15 @@ PART_B_PLACES = [
     # it now drives, and its own 100 nF at its VCC pin. Placed in the logic field, nothing moved.
     ("U208", ("U26", "8", "7", STEP_9P_REGION, (0.0, 90.0, 180.0, 270.0))),
     ("C215", ("U208", "8", "1", STEP_9P_REGION, (0.0, 90.0, 180.0, 270.0))),
+    # STEP 9t fix round 2 (R-L111): the request hold-off. U209 (SN74LVC1G08, SOT-23-5) where the routing
+    # agent found room; its 100 nF at pin 5; U20 unit 2's timing R and C at U20; the dose start's R and
+    # C at U30's input. Nothing moved.
+    ("U209", (86.75, 94.0, 90.0)),
+    ("C217", ("U209", "5", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    ("C216", ("U20", "7", "2", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    ("R219", ("U20", "7", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    ("C218", ("U30", "9", "1", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
+    ("R220", ("U30", "9", "2", STEP_9T_REGION, (0.0, 90.0, 180.0, 270.0))),
 ]
 BOND_PART_REGION = (160.0, 112.0, W - EDGE, H - EDGE)
 

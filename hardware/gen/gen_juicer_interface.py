@@ -140,8 +140,9 @@ INTERFACE_SHEETFILE = "sheets/interface.kicad_sch"  # exactly as juicer.kicad_sc
 # cause, so self_check() below (same pattern gen_juicer_power.py established) catches it
 # right here, at this sheet's own point of generation.
 # ---------------------------------------------------------------------------
-CONTRACT_NETS = {"REWARD_IN", "WITNESS_OUT", "DOSE_PULSE", "CFG_PULSE", "ARM"}
-assert len(CONTRACT_NETS) == 5
+CONTRACT_NETS = {"REWARD_IN", "WITNESS_OUT", "DOSE_PULSE", "CFG_PULSE", "ARM",
+                 "REQ_BUSY_N", "ARM_NO_REQ"}         # Step 9t fix round 2: U8's second section
+assert len(CONTRACT_NETS) == 7
 
 # ---------------------------------------------------------------------------
 # Footprints. Every one checked directly against this machine's installed KiCad
@@ -616,7 +617,11 @@ def _place_witness_mux(sch, refs):
     15) -> GND: permanently enabled, same "active-low enable tied permanently enabled"
     convention wl-sync's own place_octal_buffer() uses for its analogous OE pins.
 
-    Channels b/c/d are genuinely unused on the same physical die: both data inputs of
+    STEP 9t FIX ROUND 2: channel 'b' makes ARM_NO_REQ = ARM AND REQ_BUSY_N (I0b = GND, I1b =
+    REQ_BUSY_N, same select), the sequencer's dose-start permit
+    (gen_juicer_sequencer.py _place_request_hold_off()). It was the nearest spare gate.
+
+    Channels c/d are genuinely unused on the same physical die: both data inputs of
     each tied to GND, each Z output no_connect -- same "never leave a CMOS input
     floating" discipline as U2's own unused gates.
 
@@ -650,11 +655,12 @@ def _place_witness_mux(sch, refs):
         extra_props={"Description": "Quad 2-to-1 line multiplexer"},
     )
     used_map = {"1": "ARM", "2": "CFG_PULSE", "3": "DOSE_PULSE", "4": "WITNESS_OUT",
+                "5": "GND", "6": "REQ_BUSY_N", "7": "ARM_NO_REQ",      # Step 9t fix round 2
                 "8": "GND", "15": "GND", "16": "+5V"}
     for num, net in used_map.items():
         px, py = pin_pos(X_U3, Y_U3, pins[num])
         sch.label(net, px, py)
-    for in_a, in_b, out_p in (("5", "6", "7"), ("11", "10", "9"), ("14", "13", "12")):
+    for in_a, in_b, out_p in (("11", "10", "9"), ("14", "13", "12")):
         for num in (in_a, in_b):
             px, py = pin_pos(X_U3, Y_U3, pins[num])
             sch.label("GND", px, py)

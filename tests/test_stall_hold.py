@@ -29,6 +29,7 @@ import copy
 
 import pytest
 
+from tests.queue_sim import MUX
 from tests.test_witness_logic import (ALIGNED_BEFORE, ALIGNED_ON, COUNTS_PER_STEP, NSUB,
                                       STEPS_PER_REV, Bench, _driver, build_graph,
                                       dff_unit)
@@ -124,6 +125,10 @@ def evaluate(graph, net, inputs, depth=0):
     if net == "GND":
         return False
     assert depth < 20, f"{net}: no forced input reached"
+    ref, pin = next((r, p) for r, p in graph.net_pins[net] if graph.pin_type[(r, p)] == "output")
+    if graph.lib_id[ref].endswith(":74LS157"):                  # one symbol, four sections
+        s, i0, i1 = (graph.pin_net[(ref, p)] for p in MUX[pin])
+        return evaluate(graph, i1 if evaluate(graph, s, inputs, depth + 1) else i0, inputs, depth + 1)
     part, ins = _driver(graph, net)
     v = [evaluate(graph, n, inputs, depth + 1) for n in ins]
     if part in ("74LS08", "74LVC2G08", "74LS11"):
@@ -139,7 +144,8 @@ def evaluate(graph, net, inputs, depth=0):
 
 # Every term of DOSE_START_POS other than the gate, at the value that lets a dose start.
 READY = {"QUEUE_NOT_EMPTY": True, "RATE_LIMIT_READY": True, "DOSE_ACTIVE_BAR": True,
-         "ARM_SW": True, "RUN_PERMIT": True, "PARK_N": True}
+         "ARM_SW": True, "RUN_PERMIT": True, "PARK_N": True,
+         "REQ_BUSY_N": True}                                    # no request being counted (Step 9t)
 
 
 def test_dose_start_pos_is_the_gate_and_its_ready_terms(graph):
@@ -148,7 +154,10 @@ def test_dose_start_pos_is_the_gate_and_its_ready_terms(graph):
     terms = set()
     for n in ins:
         terms |= set(_driver(graph, n)[1])
-    assert terms == {"QUEUE_NOT_EMPTY", "RATE_LIMIT_READY", "ARM", "DOSE_ACTIVE_BAR"}, terms
+    assert terms == {"QUEUE_NOT_EMPTY", "RATE_LIMIT_READY", "ARM_NO_REQ", "DOSE_ACTIVE_BAR"}, terms
+    for arm in (True, False):                                  # ARM_NO_REQ = ARM AND REQ_BUSY_N, U8
+        for free in (True, False):
+            assert evaluate(graph, "ARM_NO_REQ", {"ARM": arm, "REQ_BUSY_N": free}) is (arm and free)
 
 
 @pytest.mark.parametrize("stall_n", [True, False])
