@@ -693,7 +693,7 @@ def flickering_board(n: int):
 def test_a_persist_waits_through_every_back_to_back_frame(n):
     """Task 4 review 1, H-1 (d): the wait has no bound. The count crosses 20 000 steps at
     20 600, inside the first frame; with a gate closing once in each of n more frames, the
-    persist lands only when the (3 + n)th back-to-back frame ends, n frames (3540 ms each)
+    persist lands only when the (3 + n)th back-to-back frame ends, n frames (3490 ms each)
     later than without them. ARM_SW is low through every frame, so no dose steps meanwhile."""
     board = flickering_board(n)
     fs = frames(board)
@@ -701,6 +701,6 @@ def test_a_persist_waits_through_every_back_to_back_frame(n):
     assert all(b[0] == a[1] for a, b in zip(fs, fs[1:]))           # back to back
     end = 19_900 + (3 + n) * BYPASS_FRAME_MS
     assert board.persists == [(end, 104)]
-    assert end - 20_600 == 9_920 + n * BYPASS_FRAME_MS
+    assert end - 20_600 == 9_770 + n * BYPASS_FRAME_MS
     assert all(not playing_at(board, t) for t, v in board.arm_writes if v)
     assert board.arm_writes[0] == (end, 1)
