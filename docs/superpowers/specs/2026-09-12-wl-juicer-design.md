@@ -1,5 +1,7 @@
 # wl-juicer design spec
 
+> **Parked as the fallback, 2026-12-24:** the faster design is [`2026-12-24-wl-xreward-fast-design.md`](2026-12-24-wl-xreward-fast-design.md), on paper only.
+
 **Written 2026-09-12.** A metered-dose peristaltic reward device for the primate rig,
 replacing the Crist Instrument gravity-feed solenoid dispenser.
 

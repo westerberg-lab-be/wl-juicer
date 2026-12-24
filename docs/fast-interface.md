@@ -1,0 +1,387 @@
+# wl-xreward fast pump: interface
+
+> **ON PAPER ONLY, 2026-12-24.** Nothing here is built or measured, and nothing here may be used with an animal.
+> It describes the **fast** pump ([specification](superpowers/specs/2026-12-24-wl-xreward-fast-design.md)). The slow
+> design has its own contract, [`fiber-interface-draft.md`](fiber-interface-draft.md), which stays as it is; "02098ba" below is that
+> contract as agreed on 2026-12-23.
+>
+> This document joins the three pages worked out with wl-xarcade, wl-xcon and wl-sync on 2026-12-24. Agreed wording and
+> figures are taken over unchanged. **A later change goes back to the project it concerns.** Where the pages differ,
+> section 10 lists it.
+>
+> **Who reads what:** everyone sections 1 to 5; wl-xcon also 6 and 8; wl-xarcade 7; wl-sync 9. In sections 6 to 9 "you" is the project that reads it.
+
+All times are at the pump's light output. Add your receiver's own error.
+
+## 1. Light
+
+| | Dark | Light after it |
+|---|---|---|
+| Single dose, or first after more than 30 ms of light | **79-84 ms** | until the next dose |
+| First of a run | **69-72 ms** | 22.4-22.6 ms |
+| Middle | **36-39 ms** | 22.4-22.6 ms |
+| Last of a run | **46-51 ms** | until the next dose |
+| Second dose, command late | **46-84 ms** | |
+| First after the rest | **94-99 ms** | |
+| Longest dark of any healthy dose | **110 ms** (130 ms at the 200 rpm preset) | |
+| Fault, stop, disarm, re-arm, power-up, **PRIME or PURGE** | **at least 3.4 s**, tolerances included | **not a dose** |
+
+These figures hold for the preset `q250`: 250 rpm, doses run on. For the other presets only the longest dark is given so far (section 10).
+
+- **One rise = one dose:** a rise after a dose means the shaft has made its quarter turn. A stalled or unfinished dose never gives a rise.
+- **The light that returns after 3.4 s or more of dark is not a dose.**
+- **The rest:** 50 ms, after the 16th dose since the motor last stood still for at least 45 ms. The motor stands still at the rise of a run's last dose, within about 3 ms.
+- **Idle:** 200 ms of light and nothing outstanding.
+- **`T_fault` = 500 ms, one fixed figure for every preset.** Dark for 500 ms or more is never a dose.
+- Between 110 ms and 3.4 s a healthy pump is never dark. Such a dark points to the fiber or receiver.
+- **After the volume limit or a lock the light is simply dark.** Only the status line tells which.
+- **The light carries no configuration message.**
+
+## 2. Requests
+
+- **One pulse = one dose.**
+- **Pulse length at the pump's receiver:** the filter is a count of 3.00 ms in the FPGA, from its crystal. An unbroken pulse of
+  - **less than 2.9 ms never counts;**
+  - **3.1 ms or more always counts;**
+  - in between, either can happen.
+
+  Both limits are guaranteed design figures, not measured. They include the crystal, the receiver's distortion, and a clock error of up to 2 %, above which the pump locks.
+- **Queue:** 15 requests waiting.
+- **Every stop at the pump empties its queue.** Pulses that arrive while it isn't ready are refused and counted, never kept.
+- **A line held high gives exactly one dose.** After 1 s the pump goes dark with `armed=0 why=quiet` until the line has been low for 1 s. A staff button on the same fiber doesn't work until then either; PRIME and PURGE at the box are separate and do.
+- **After the dark** the request line must be quiet for 1 s before the pump arms.
+- **A pulse seen twice by the pump gives one extra dose.**
+
+## 3. Dose and limits
+
+- **One dose is about 0.065 mL** on paper with the chosen tube; the weighed figure decides.
+- **Minute limit:** at most **20 mL in any rolling 60 s: 275 doses until the weighing (about 18 mL), then about 306.** Then the pump refuses, goes dark, and a person must hold a button for 2 s.
+- **Largest single reward: 10 mL.** Until the weighing 137 doses (about 8.9 mL), then about 153. The sender keeps this limit; the pump doesn't check it.
+- After a restart within a minute of a dose the pump waits 60 s first (`why=history`).
+- The minute limit is not a daily or session limit.
+- **The pump can't see** a broken drive tongue in its head, a wrong tube or a burst tube. Weigh at every tube change.
+
+## 4. Status line
+
+Sent on two fibers: to the experiment computer (wl-xcon) and to wl-sync's box. Both get the same line.
+
+`JUICER seq= armed= why= vbat= packs= revs= ovf= gen= fw= cfg= conf= dose= given= refused= cancelled= unknown= queued= limit= staff= boot= fboot= up= *HH`
+
+115200 baud, 8N1, checksum as agreed at 02098ba. **Buffer: 512 bytes** (longest line 463, 40 ms; the old cap was 256).
+
+| Changed against 02098ba | Why |
+|---|---|
+| `why`: `gate` narrowed, `stall` now "locked", 12 new words, `announcing` gone | New checks. **Full list below** |
+| `ovf`: an exact count, kept through a restart, also part of `refused`; `,stuck` gone | It was a latch, now a counter |
+| `cfg`: starts with the preset's name (`q250`, `q250s50`, `q200`), not `<N>rev` | A dose is now a quarter turn |
+| `vbat`, `packs`: two digits before the point | 14.4 V packs |
+| `revs`: `,unsaved` gone | Nothing is written to flash any more |
+| `gen`: 3 | 2 is planned for the present box |
+| New after `cfg`: `conf` to `up` | Below |
+
+`seq`, `armed` and the order of the old fields are unchanged. **`armed` stays 1 from the moment the light returns after arming until the pump stops being ready.** Doses in a run, the 50 ms rests and a full queue don't change it. So the first `armed=0` ends a reward.
+
+### 4.1 Fields
+
+| Field | Meaning |
+|---|---|
+| `conf` | Configuration number. Starts at a random number in each pump; one higher after any change of setting or firmware and after any restart; never used twice. **If it differs from the last one you saw, check `cfg` and the calibration before the next reward** |
+| `dose` | The preset's **nominal** µL, marked `nom`. The weighed value belongs to wl-xcon: the pump has no safe way to receive it, and it would go stale at a tube change |
+| `given` | Confirmed at the shaft |
+| `refused` | Never accepted: not ready, queue full, or volume limit |
+| `cancelled` | Accepted, never started (a stop, PRIME or PURGE emptied the queue): not given |
+| `unknown` | Started, not confirmed: between nothing and one dose |
+| **`queued`** | Doses accepted and not finished, **the running one included**: 0 to 16. Read at the same instant as the four totals, so every dose is in exactly one of the five |
+| `limit` | Doses left in this minute |
+| `staff` | PRIME and PURGE volume in µL, nominal. **Only here, in none of the four totals** |
+| `boot`, `fboot` | Restart counts: microcontroller, FPGA |
+| **`up`** | Milliseconds since the FPGA started, taken together with the totals. Shows how old the totals are |
+
+- The four totals (`given`, `refused`, `cancelled`, `unknown`) are 32 bit and only rise, also through a power cut. **The last doses before a power cut may be missing.**
+- **`up`** counts from the **FPGA's** start, from its crystal. It restarts with `fboot`, not with `boot`, and wraps after 49.7 days. If it stands still for 100 ms, the pump locks with `count`.
+- **PRIME and PURGE are only in `staff`, in none of the four totals.** Waiting doses become `cancelled` when one is pressed.
+- A dose from a staff button on a shared fiber can't be told apart by the pump.
+
+### 4.2 When a line comes
+
+- Within 100 ms of a change (design value), once more 350 ms after the last change, at least every 250 ms during a run, otherwise every 1.0 s (at most 1.1 s). **Silence of more than 2.5 s is a fault.**
+- **Before each arming** at least two complete lines with the current `cfg`, `fw` and `conf` arrive while the light is still dark: the pump arms only after such a line has left, and the dark lasts at least 3.4 s.
+
+### 4.3 All `why` words
+
+| Word | Old or new | Meaning now | What ends it |
+|---|---|---|---|
+| `air` | Old, same | Air in the line, or no signal from the air sensor | Ends when the cause is fixed |
+| `float` | Old, same | Bottle low, or the float's wire broken | Ends when the cause is fixed |
+| `battery` | Old, same | Packs too low, or not yet measured | Ends when the cause is fixed |
+| `preset` | Old, same | A setting on the board isn't legal | Switch off, correct it, switch on |
+| **`gate`** | Old, **meaning narrowed** | **Only** PRIME or PURGE is being held | By itself, after release |
+| **`stall`** | Planned for the present box; **now "locked"** | Second missing dose within 100 doses | **A person: CLEAR for 2 s** |
+| **`retry`** | New | First missing dose. **Recovering by itself** | By itself, about 5 s |
+| `limit` | New | Volume limit of the minute reached | **A person: CLEAR for 2 s** |
+| `extra` | New | The pump turned without a request, or more than requested | **A person: CLEAR for 2 s** |
+| `count` | New | Two counts of the same thing disagree | **A person: CLEAR for 2 s** |
+| `current` | New | A motor current test failed | **A person: CLEAR for 2 s** |
+| `clock` | New | The dose logic stopped or runs at the wrong speed | **A person: CLEAR for 2 s** |
+| `trip` | New | A hardware cut-off acted | **A person: power off for 10 s, then CLEAR for 2 s** |
+| `hot` | New | Heat bracket too hot | By itself, when cool |
+| `memory` | New | The stored lock and totals can't be read | **A person: CLEAR for 2 s** |
+| `history` | New | Restarted within a minute of a dose | By itself, at most 60 s |
+| `quiet` | New | The request line isn't low | By itself, 1 s after it goes low |
+| `wait` | New | The normal dark time and self-test before arming | By itself, about 5 s |
+| `announcing` | Old, **gone** | - | - |
+
+- **`gate` no longer means a pump jam.** At 02098ba the present box reports a jam as `gate`, as it does PRIME, PURGE, the index park and power-on. Here a jam reads `retry` the first time and `stall` when it locks. Power-on reads `wait`. There is no index park.
+- **`stall` always means locked.** The present box clears it with PRIME; here only CLEAR does, and PRIME is blocked while locked.
+- **One rule for staff:** `armed=0` with `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` or `memory` needs a person at the pump. If such a word stands beside another, it wins.
+- As before, a line names every reason since the line before, in the order of this table. The lasting state is in the next line, at most 1.1 s later.
+- `armed=0` never comes with `why=none`.
+
+## 5. After a missing dose
+
+The pump tries once more by itself, then locks (decided by the owner, 2026-12-24).
+
+| Time | What happens | Light | Status line |
+|---|---|---|---|
+| 0 | The dose isn't confirmed: the motor stops, the dose counts as `unknown`, waiting doses as `cancelled` | dark | within 100 ms: `armed=0 why=retry` |
+| 0 to about 5 s | At least 3.4 s of dark, 1 s of quiet request line, motor self-test. Requests are refused and counted | dark | `armed=0 why=retry` |
+| about 5 s | Ready again. **This light is not a dose**, and the missing dose is never given later | on | `armed=1` |
+| A second missing dose within the next 100 doses | **Locked** | stays dark | `armed=0 why=stall` until CLEAR is held for 2 s |
+
+- If the self-test fails, the pump locks at once: `current`. If the request line isn't low, the recovery takes longer: `retry,quiet`.
+- The count of 100 doses survives a power cut. Holding CLEAR starts it afresh.
+- An extra dose never gets a retry: `extra`, locked at once.
+- **The reward ends at the missing dose, as "unknown".** Don't send the rest when the light returns.
+
+## 6. Settling a reward (wl-xcon, both rigs)
+
+*Taken over word for word. The simulations are `hardware/fast/sim/settle_chair.py` and `settle_kiosk.py`.*
+
+**The idea.** Every line carries `up`, the pump's own clock, taken together with the totals. A line is proved new if its `up` shows that it was made after your last pulse. How long it travelled doesn't matter.
+
+#### What you keep (both rigs)
+| Name | Meaning |
+|---|---|
+| `now` | `CLOCK_BOOTTIME`: it runs on during sleep and is never set |
+| `base` | The four totals added up, with `boot`, `fboot`, `conf` and `up`, of the last settled line |
+| `T` | The four totals added up in this line, minus the same sum in `base` |
+| `S` | Doses sent since `base`, staff doses included |
+| `P` | The latest moment at which a pulse of yours can have gone out, or a staff count reached you |
+| **pair** (`p`, `u`) | `p`: a moment **before** a dose of this interval was given. `u`: `up` of the **first** line that already showed all of the interval's doses. The last three pairs are kept, each for at most 30 minutes |
+
+#### For every line with a good checksum (both rigs)
+1. **Chain broken?** `boot`, `fboot` or `conf` changed, or `up` or a total went down: what is open is **unknown**. Forget the pairs. New chain.
+2. **Clock check.** `now` - `up` lies more than 100 ms (plus 0.1 % of the time passed) below its lowest value since the pairs began: your clock stood still or jumped. Forget the pairs.
+3. **T > S** (at the kiosk during a reward: T > S + N): the pump counted a dose you don't know of. Settle nothing. **If it is still so 3 s later, warn:** what is open is unknown, forget the pairs, new chain. The age of the line doesn't matter here.
+4. `queued` isn't 0, or a kiosk reward is running: stop here.
+5. **T = S: settled,** however old the line is. It becomes `base`. Keep the pair, if the interval has one.
+6. **T < S:** the line is **proved new** if there are three pairs and for all three
+   `up` ≥ `u` + 1.001 × (`P` - `p`) + 50 ms.
+   Two proved lines with `queued=0` and the same four totals: **settled, the difference is "not given".** The second becomes `base`.
+7. **Too long:** 30 s after `P` (3.5 s without three pairs) what is open is **unknown**. New chain. The pairs stay.
+
+When settling, **take the settled number off `S`; don't set `S` to 0.** Otherwise a dose counted in between is lost.
+
+#### New chain (both rigs)
+- It begins on a line with `queued=0` that is proved new. **Without three pairs: on the first such line at least 10 s after `P`.** The line becomes `base`, with S = 0. Never while a kiosk reward is running.
+- After a start of your program, a restart of the pump or a warning, nothing is "not given" until three intervals have settled with T = S.
+
+#### Staff doses (both rigs)
+A person can't announce a dose, so its count may come after the line that shows it.
+- **The count must arrive within 3 s of the press.** If yours can take longer, raise the 3 s here and in step 3.
+- When it arrives: S + 1, `P` = now, and judge the latest line again.
+- **If a line was settled, or a new chain begun, less than 3 s before:** take that back. The settled interval opens again, with its doses, and its pair is dropped. A new chain simply starts again.
+- **A staff dose never makes a pair.** You know when its count came, not when it was given.
+- If one of a reward's doses and a staff dose share an interval and one is missing, you know *that* one is missing, not which.
+
+#### What you record (both rigs)
+- **What the animal got is the difference in `given`** between two lines of the same chain. It stays right when the interval is "unknown" and when a warning came.
+- **Also across a lost result:** as long as `conf`, `boot` and `fboot` are the same, take the difference between the last `base` and the new one.
+- `why` named `extra`, `count`, `clock`, `current` or `trip`: "possibly one dose more", as before.
+- **An extra and a lost dose in the same interval cancel.** No rule that compares sums can see that. `given` is still right.
+
+#### Limits
+- **Delays above 10 s between pump and program are not tested.** A link that slow is a fault: show it.
+- If no line is proved new for 60 s although lines arrive, show a link fault.
+
+#### Version for the chair rig (you send each pulse)
+For every pulse, in this order:
+1. `p` = `now`. Then **S + 1**.
+2. **Send.**
+3. When the send has **returned**: `P` = `now`.
+
+- While a send is still running, nothing is booked "not given".
+- The interval's pair uses the `p` of its last pulse.
+- **Until you have shown on the real card that "returned" means "the pulse is out", a missing dose stays "unknown" here,** never "not given". Step 6 then ends in "unknown". In simulation, pulses that left up to 4 s after their stamp were the only single fault that beat this rule.
+- To show it: record the card's output and the moment of return for 1,000 pulses, also with the computer under full load. No pulse may start after its return.
+
+#### Version for the kiosk (the board sends the pulses)
+You know only bounds. They are enough.
+
+**When you order N doses**
+1. `p` = `now`, **before** the `Dose` frame goes out. Keep the reward's number.
+2. Until the result is there the reward is **running**. Lines are read, but only steps 1 to 3 apply, with **T > S + N** in step 3. Nothing is settled.
+
+**When the final `Reward` with this number arrives**
+1. `S` + `sent`. `P` = `now`.
+2. For the pair, `p` becomes `p` + 0.999 × (`last_confirmed_us` - `first_sent_us`), if `confirmed` isn't 0. This makes "not given" come after about 2 s instead of 4 to 10.
+3. **Judge the latest line again,** by steps 3 to 5 only. It may already show all doses. For `u` take the `up` of the **first** line with these totals, not of the latest.
+4. The normal steps apply from here on.
+
+**No new order while a reward is running.** After a lost result that can mean a wait of up to 90 s. The test assumes this; overlapping orders weren't run.
+
+`Reward` and status line come over two ports. The order in which you read them doesn't matter.
+
+**Other endings**
+| What happens | What to do |
+|---|---|
+| `Nack` for this order | No pulse was sent: drop N, S stays. Judge the latest line again |
+| The port was lost | The reward stays running. The board repeats the last `Reward` after `HelloAck` |
+| The repeated `Reward` has another number, or `boot` changed | The result is gone: **S is unknown.** What is open is unknown, `P` = `now`, new chain |
+| Neither `Reward` nor `Nack` after **90 s** | The same |
+| A `Reward` whose number isn't running | Ignore it: it has been counted |
+
+**An extra dose**
+| When | Noticed? |
+|---|---|
+| All N were sent | During the reward: T > S + N |
+| Fewer were sent (stop, stall) | At the latest on the first line after the `Reward`: T > S |
+| Between rewards | T > S |
+| **The `Reward` is lost as well** | **Only if more than N came. Otherwise it goes unnoticed as "extra".** Record: "N ordered, number sent unknown, pump gave G", with G from `given`. The amount is right; only the cause is missing. The pump's own `extra` lock is a second chance |
+
+**Tested in simulation only** (2,000 rewards per case): no given dose was booked "not given", except one, in the case where staff counts broke their 3 s.
+
+### 6.1 Added to the rule, 2026-12-24
+
+- **Chair rig, staff doses:** without a promised delay from the sync box, a T > S at the chair rig may be a staff dose: record it as "possibly one dose more", and don't call it a dose nobody sent. (You ask wl-sync for a maximum delay and a running count.)
+- **Kiosk:** there are no staff doses. A hand reward from the console is a normal order with its own number.
+- **PRIME and PURGE are in none of the four totals, only in `staff`. They never cause T > S.** Also when pressed at a bad moment:
+
+| PRIME or PURGE is pressed | What the totals do |
+|---|---|
+| While the pump is idle | Nothing |
+| While doses are running or waiting | The dose that is turning is finished first (`given`, or `unknown` if it fails). The waiting ones become `cancelled`. Only then does PRIME turn, with `queued=0` |
+| Right after a missing dose | That dose is already `unknown`, the waiting ones `cancelled`. PRIME adds nothing |
+| You send pulses meanwhile | `refused`, one each: they are in S too |
+| PRIME itself jams | Nothing in the totals; `why=retry`, or `stall` the second time |
+
+- **After a lost result** your program sends Stop, then Hello, and otherwise waits 90 s. Only one reward is ever open. (The simulation covered the 90 s, not the earlier end.)
+
+### 6.2 The pump's side of the rule
+
+**`up`**
+- Milliseconds since the **FPGA** started, from its crystal (±50 ppm), taken on the same clock edge as the four totals and `queued`, every 10 ms. It says when the totals were true, not when the line was sent. The line's first byte leaves at most 20 ms later (design value).
+- 32 bits, at most 10 digits. It wraps to 0 after **49.7 days**. Don't calculate across the wrap: `up` went down, so step 1 starts a new chain.
+- It restarts at 0 with **`fboot`**, not with `boot`. When only the microcontroller restarts, `up` runs on; `boot` and `conf` still break the chain.
+- Until the FPGA's first report after a start, `up=0` and the totals are the stored ones.
+- **If the totals freeze, `up` freezes too.** Then no line is proved new, and nothing is booked "not given". After 100 ms the pump locks: `armed=0 why=count`.
+
+**Possibly one dose more.** If `why` named `extra`, `count`, `clock`, `current` or `trip` on any line since the last settled one, the pump may have turned up to one dose more than all totals show. Record "possibly one dose more" with the reward, count it as given against the upper limits, never toward the animal's minimum, and warn.
+
+**A gap in `seq` doesn't stop settling:** the totals are absolute. Count gaps as a fault of the link.
+
+## 7. For wl-xarcade only (kiosk bridge)
+
+### 7.1 Sending "N doses" (1-255)
+1. Start only if: no fault, nothing outstanding, and 200 ms of light. **After a stalled or stopped reward, close it as "unknown" first. Its missing doses no longer count as outstanding.** If another reward is pouring, refuse with "busy".
+2. Refuse the whole reward beforehand if it doesn't fit into what is left of the last 60 s: "minute limit". The limit is 20 mL: 275 doses until the weighing, then about 306. Make it a setting. The status line gives the pump's figure.
+3. Pulse: 10 ms high, at least 50 ms low. Send pulse 1, then pulse 2 after 60 ms.
+4. Then one pulse per confirmation. **Never more than 2 unconfirmed.**
+5. Send within 30 ms of the light's return, your own filter included. Later only slows the pump; it never loses or adds a dose.
+6. **Stalled:** 300 ms without a confirmation, counted from the later of the last rise and the sending of the oldest unconfirmed pulse. Send nothing more. Don't retry.
+7. **Stop, lost heartbeat or closed port:** drop all unsent doses at once; keep counting by rule 6. Up to 2 doses (about 0.13 mL) may still come.
+8. Report with the reward's number: requested, sent, confirmed. Missing doses are "unknown", not zero.
+
+### 7.2 Counting a rise
+Count it only while one of your pulses is outstanding, and only if:
+- the dark before it lasted **at least 30 ms** and at most 300 ms;
+- **at least 60 ms** if the light before that dark lasted more than 30 ms; **at least 55 ms** if you sent the pulse after the last rise;
+- **at least 70 ms** for the first dose after the rest;
+- the light has lasted **18 ms**.
+
+**In simulation** (1,200 rewards of 40 doses per fault): no false stalls, and never more confirmed than given. A false flash or a dark flicker made the count too *low* in 50-70 % of the affected rewards. A pulse seen twice by the pump gives one extra dose. So the pump's totals must be compared after each reward; wl-xcon does that, and waits for a line with `queued=0`.
+
+### 7.3 Showing the reason to staff
+- **If you show the status line's reason to staff:** `retry` means "recovering by itself". `stall`, `limit`, `extra`, `count`, `current`, `clock`, `trip` and `memory` mean "locked: hold CLEAR for 2 s"; `trip` also needs the power off for 10 s first. `gate` means only that PRIME or PURGE is held, no longer a jam. The full list is in section 4.3.
+
+### 7.4 Replaced
+The 60 ms "ready" rule (now 200 ms, before a reward only), the old dose windows and fault times, and the 35 ms glitch limit.
+
+Your receiver samples every 0.1 ms and separates these times with about 0.2 ms of error (your calculation, 2026-12-24), so 30 and 18 ms stand.
+
+## 8. For wl-xcon only
+
+### 8.1 Volume
+- One dose is **about 0.065 mL** on paper with the chosen tube. **Calibration: volume = a + b × N,** a fixed part per reward plus a part per dose, stored with the preset's name. Weigh 1, 2, 3, 15 and 137 doses **through each rig's own reward path, with its own pacing**: about 70.8 ms apart on the chair rig, one waiting ahead at the kiosk. Store the pacing with the figures.
+- Largest single reward: **10 mL, as the largest N for which a + b × N is at most 10 mL: about 153. Until then use 137 (about 8.9 mL).** On the wire N is 1-255.
+- 3 doses take 0.20 s, 15 doses (1 mL) 0.92 s, 137 doses 8.8 s.
+- Two rewards of 137 use 274. **The sender must refuse a reward that doesn't fit, before it starts,** with the reason "minute limit". The pump's own limit should never trip in normal use.
+
+### 8.2 Kiosk
+Send "this reward is N doses" once, with a number. The bridge paces and reports requested, sent and confirmed. A reward during another one is refused as "busy".
+
+### 8.3 Chair rig (your engine paces by time)
+- One pulse per dose, **at least 70 ms apart** (70.8 ms = 17 frames at 240 Hz). In simulation over 255 doses at most 2 were unconfirmed and none refused. At 62.5 ms up to 10 pile up.
+- 15 doses then take about 1.1 s.
+- **No pulses preloaded in the card.** After a stop, send nothing. Up to 2 doses (about 0.13 mL) may still come.
+- **A line left high gives exactly one dose**, then nothing until it has been low. After 1 s the pump goes dark with `armed=0 why=quiet`. **A staff button on the same fiber doesn't work either until the line is low.** PRIME and PURGE at the box are separate and still work.
+- After a stop the pump needs 1 s of quiet line before it arms again.
+- Doses from a staff button on a shared fiber (chair rig only) can't be told apart by the pump: the sender counts them.
+
+### 8.4 Status line
+- **Comparing after each reward is required** (section 6). The light alone can miss a dose.
+- **`conf`:** if it differs from the last one you saw, check `cfg` and the calibration before the next reward.
+
+## 9. For wl-sync only
+
+### 9.1 Light and pulses, against the slow pump's table 7.2
+| | Before (table 7.2) | **Now** |
+|---|---|---|
+| Dark, single dose | 79-83 ms | **79-84 ms** |
+| Dark, first of a run | 69-73 ms | **69-72 ms** |
+| Dark, middle | 35-40 ms | **36-39 ms** |
+| Dark, last of a run | 45-50 ms | **46-51 ms** |
+| Dark, second dose after a late command | 45-63 ms | **46-84 ms** |
+| Dark, first after the rest | 145-155 ms | **94-99 ms** |
+| Light inside a run | 22.5 ms | **22.4-22.6 ms** |
+| Longest dark of any healthy dose | - | **110 ms** (130 ms at the 200 rpm preset) |
+| **Dark after every fault, stop, disarm, re-arm, power-up, and after PRIME or PURGE** | at least 3.0 s | **at least 3.4 s, tolerances included** |
+
+- **Changed most:** the rest is now 50 ms instead of 100 ms.
+- **Idle:** your button's 362-552 ms stays well above the 200 ms.
+- **Your button's 5.9-13.2 ms (after your change) and the task's 12.5 ms always count.** Its present 2.7-6.2 ms doesn't: a short press could be missed. A glitch must stay below 2.9 ms; 3.1 ms is the longest the filter may still ignore, so well under your 4 ms.
+- Your button's 124 doses a minute (about 8 mL) pass the limit.
+- **Time-paced trains from the task computer's card:** at least 70 ms apart. At 70.8 ms at most 2 doses are unconfirmed, also over 255 doses.
+- **PRIME and PURGE are dark for as long as they run (up to 18.5 s; 23 s at 200 rpm) and at least 3.4 s after.**
+- **Your rule "a return after more than 2.96 s of dark is not a dose" holds.** The longest healthy dark is 110 ms, 2.85 s below it (130 ms at 200 rpm). Our shortest fault dark is 3.4 s, 0.44 s above it.
+
+### 9.2 What you record
+- **What the animal got is the rise in `given`** between two lines with `queued=0` and the same `conf`, `boot` and `fboot`. Across a change of one of them the volume is unknown.
+- **Possibly one dose more.** If `why` named `extra`, `count`, `clock`, `current` or `trip` on any line since your last recorded volume, the pump may have turned up to one dose more than all totals show. Record that beside the volume.
+- **Without the status line you record the volume as unknown.**
+- The volume in `dose` is nominal, always marked `nom`. The weighed value belongs to wl-xcon.
+- You accepted the status fields and the 512-byte buffer (2026-12-24). You log unknown words and pass them on, so words can be added later.
+
+## 10. Where the three pages differ, and what is open
+
+Listed, not decided here.
+
+| Point | What the pages say |
+|---|---|
+| Rest at the 200 rpm preset | The specification rests after **14** doses there. The pages for wl-xarcade and wl-sync say after the 16th, without an exception |
+| Light at `q200` and `q250s50` | No page gives the table for these presets, only 130 ms as the longest dark at 200 rpm |
+| Low time between two pulses | wl-xarcade: at least 50 ms low. wl-xcon and wl-sync: only the spacing, at least 70 ms. No page says that the pump's filter itself needs 3 ms low before a new pulse can count |
+| Longest dark a reader still counts | wl-xarcade 300 ms; `T_fault` 500 ms; wl-sync 2.96 s. All lie between the longest healthy dark and 3.4 s |
+| "Possibly one dose more" | wl-xcon: since the last settled line. wl-sync: since the last recorded volume |
+| What the animal got | wl-xcon: the difference in `given` between two lines of one chain. wl-sync: between two lines with `queued=0` |
+| A missing dose | wl-xarcade reports "unknown". wl-xcon may book "not given" once it is proved |
+| Longest interval between lines | wl-xcon 1.0 s; wl-sync 1.0 s, at most 1.1 s |
+| Longest PRIME | wl-sync's page: up to 18.5 s. Specification: 18.4 s |
+| Largest reward | On wl-xcon's page only. wl-xarcade's page allows N up to 255 |
+
+**Open**
+- **The first word of the status line stays `JUICER`.** The package is now called wl-xreward; the owner will be asked whether the word changes.
+- The limits after the weighing (wl-xcon).
+- A maximum delay and a running count for the sync box's staff doses at the chair rig (between wl-xcon and wl-sync).
+- The early end of a lost result (Stop, then Hello) hasn't been simulated; only the 90 s wait has.
+- All light times are to be measured on the first real board, before any animal.
