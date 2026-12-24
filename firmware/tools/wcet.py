@@ -89,7 +89,7 @@ LOOP_BOUNDS: dict[str, list[tuple[int, str]]] = {
                                   "(at most 7), or the digits of a uint16 preset word (at most "
                                   "5); 7 for each loop, so their order cannot matter")] * 3,
     "put_u32": [(10, "one digit a turn, p from at most 9 down to 0")],
-    "emit_line": [(6, "WHY_NAMES: 6 bits")],
+    "emit_line": [(8, "WHY_NAMES: 8 bits")],
     "wlj_fw_version_fits": [(33, "WLJ_FW_VERSION_MAX_LEN + 1 characters looked at")],
     "same": [(18, "n < WLJ_CFG_TEXT_CAP")],
     "same<-wlj_report_valid": [(13, "cfg_valid compares 4 bytes, or the rest after `Nrev,`: "
@@ -98,7 +98,7 @@ LOOP_BOUNDS: dict[str, list[tuple[int, str]]] = {
                           (5, "cfg_valid's bad: digits, at most 5")],
     "wlj_report_valid": [(19, "cfg_valid's strlen: WLJ_CFG_TEXT_CAP"),
                          (5, "cfg_valid's bad: digits, at most 5")],
-    "format_byte": [(5, "lowest_why, inlined twice: k < 5")] * 2,
+    "format_byte": [(7, "lowest_why, inlined twice: k < 7")] * 2,
     "wlj_report_step": [(5, "WLJ_REPORT_CHUNK bytes a pass (tests/test_firmware_build.py "
                             "holds this to the header's value)")],
     # firmware/platform/g030/dip.c (plan Task 14): the two holds of the load, the 16 rounds, and

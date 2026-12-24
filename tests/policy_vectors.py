@@ -94,6 +94,9 @@ SHARED = (
     "POLICY_GENERATION", "REVS_MAX",
     # status_link.py, Task 15
     "LONGEST_LINE_LEN",
+    # supervisor.py, Step 9u
+    "REASON_STALL", "REASON_LIMIT", "DOSE_CREDIT_MAX", "DOSE_GAP_MS", "DOSE_LATE_GAP_MS",
+    "DOSE_STEPS_SLACK", "DOSE_IDLE_MS", "STRAY_STEP_TICKS", "GATE_SILENT_MS", "GATE_OPEN_TICKS",
 )
 NOT_SHARED = {
     "NOMINAL_REVOLUTION_PERIOD_MS": "fills JuicerConfig only; wlj_config_t has no period",
@@ -102,7 +105,7 @@ NOT_SHARED = {
     "STATUS_PREFIX": "text; held byte for byte by the report vectors",
     "OVF_STUCK_MARK": "text; held byte for byte by the report vectors",
     "REVS_UNSAVED_MARK": "text; held byte for byte by the report vectors",
-    "WHY_NAMES": "text; held byte for byte by the report vectors (every why 0..63)",
+    "WHY_NAMES": "text; held byte for byte by the report vectors (every why 0..255)",
     "REASON_NAMES": "the same tuple as WHY_NAMES",
 }
 
@@ -161,11 +164,11 @@ def _preset_axis() -> list[int]:
 
 
 ARM_BOOLS = ("abd_out_high", "air_sensor_bypassed", "reservoir_above_float", "battery_ok",
-             "gate_open")
+             "gate_open", "gate_silent", "doses_within_limit")
 
 
 def arm_input_vectors():
-    """Every combination of ArmInputs' five bools, at every preset on _preset_axis()."""
+    """Every combination of ArmInputs' seven bools, at every preset on _preset_axis()."""
     for bits in itertools.product((False, True), repeat=len(ARM_BOOLS)):
         flags = dict(zip(ARM_BOOLS, bits))
         for steps in _preset_axis():
@@ -176,7 +179,7 @@ REPORT_WHY_PRESETS = (0, 1, 199, 200, 201, 400, 600, 800, 1000, 65400, U16_MAX)
 
 
 def report_why_vectors():
-    """(ArmInputs, frame_playing, pending_arm, armed): every combination of the five bools and
+    """(ArmInputs, frame_playing, pending_arm, armed): every combination of the seven bools and
     the three flags, at presets either side of every legal one."""
     for bits in itertools.product((False, True), repeat=len(ARM_BOOLS)):
         flags = dict(zip(ARM_BOOLS, bits))
@@ -191,7 +194,7 @@ def announced_config_vectors():
     either way, and the float flag either way. The other inputs do not enter."""
     for steps in REPORT_WHY_PRESETS:
         for bypassed, float_fitted in itertools.product((False, True), repeat=2):
-            yield (ArmInputs(False, bypassed, True, steps, True, True), float_fitted)
+            yield (ArmInputs(False, bypassed, True, steps, True, True, False, True), float_fitted)
 
 
 LEVEL_FUNCTIONS = (
@@ -325,15 +328,15 @@ def _base(**kw) -> dict:
 
 def report_vectors():
     """Valid StatusReports, one field at a time from a base and then all at once:
-    - why: every value 0..63 disarmed, and 0 armed;
+    - why: every value 0..255 disarmed, and 0 armed;
     - vbat, pack A and pack B: None and every mV 0..9999, each in turn;
     - seq, revs and ovf: 0, 1, every 10**k and 10**k - 1, and the top of the range, with
       ovf_stuck either way for ovf and revs_unsaved either way for revs (Task 15);
     - gen: 0..7; fw: every character the line allows, in strings of 1 to 32;
     - cfg: the 16 configuration texts and `bad:` with every uint16;
-    - the longest line there is (LONGEST_LINE_LEN, 216 bytes), and 20 000 seeded random reports
+    - the longest line there is (LONGEST_LINE_LEN, 228 bytes), and 20 000 seeded random reports
       with every field drawn at once."""
-    for why in range(64):
+    for why in range(256):
         yield StatusReport(**_base(why=why))
     yield StatusReport(**_base(armed=True, why=0))
     for name in ("vbat_mv", "pack_a_mv", "pack_b_mv"):
@@ -362,7 +365,7 @@ def report_vectors():
         armed = rng.random() < 0.3
         yield StatusReport(
             seq=rng.choice((rng.randint(0, U32_MAX), rng.choice(_U32_AXIS))), armed=armed,
-            why=0 if armed else rng.randint(0, 63),
+            why=0 if armed else rng.randint(0, 255),
             vbat_mv=rng.choice(_MV_AXIS), revs=rng.randint(0, U32_MAX),
             ovf=rng.choice((rng.randint(0, 50), rng.randint(0, U32_MAX))),
             gen=rng.randint(0, 7),
@@ -373,9 +376,9 @@ def report_vectors():
 
 
 def longest_report() -> StatusReport:
-    """Every field at its longest: exactly LONGEST_LINE_LEN bytes on the line (216; the cap,
+    """Every field at its longest: exactly LONGEST_LINE_LEN bytes on the line (228; the cap,
     REPORT_MAX_LEN, is 256 since plan Task 15)."""
-    return StatusReport(seq=U32_MAX, armed=False, why=63, vbat_mv=9999, revs=U32_MAX,
+    return StatusReport(seq=U32_MAX, armed=False, why=255, vbat_mv=9999, revs=U32_MAX,
                         ovf=U32_MAX, gen=7, fw="x" * 32, cfg="4rev,noair,nofloat",
                         ovf_stuck=True, pack_a_mv=9999, pack_b_mv=9999, revs_unsaved=True)
 
@@ -384,13 +387,10 @@ REPORT_FIELDS = tuple(f.name for f in fields(StatusReport))
 
 
 def invalid_report_vectors():
-    """Field sets the C type can hold but StatusReport refuses, one field at a time: why 64..255;
-    a reason while armed; a figure under -1 (C's none) or over 9999; gen 8..255; fw empty, 33
+    """Field sets the C type can hold but StatusReport refuses, one field at a time: a reason while armed; a figure under -1 (C's none) or over 9999; gen 8..255; fw empty, 33
     long, or with any other byte; cfg off the grammar, including `bad:` past the uint16 range
     and with a leading zero. Each is a dict of StatusReport's fields."""
-    for why in range(64, 256):
-        yield _base(why=why)
-    for why in range(1, 64):
+    for why in range(1, 256):
         yield _base(armed=True, why=why)
     for name in ("vbat_mv", "pack_a_mv", "pack_b_mv"):
         for mv in (-2, -1000, -(1 << 31), 10_000, 10_001, 65_535, (1 << 31) - 1):
@@ -738,6 +738,10 @@ def _random_vector(rng, name, ms, start_ms, generation, k) -> Vector:
     if not calm and rng.random() < 0.15:
         until["gate"] = rng.randint(100, 3000)          # the gate closed from power-up
     reset_at = rng.randint(500, ms - 500) if not calm and rng.random() < 0.3 else None
+    # Step 9u: in three vectors of four the steps are doses asked for (while armed: the preset's own
+    # count, a gap of 50 ms or more before each) or a button's (the gate closed over them), so the
+    # box stays armed; in the fourth they come as they like, with 0 to 20 requests, and the limit acts.
+    wild, requests, dose_left, dose_end = k % 4 == 1, 0, 0, -50
     readings = {mv: (exact_reading(mv, exact_cal) if mv is not None else (ADC_FULL_SCALE, 1504))
                 for _, mv in profile}
 
@@ -755,7 +759,7 @@ def _random_vector(rng, name, ms, start_ms, generation, k) -> Vector:
             now = (start_ms + reset_at) & MS_MASK
             ticks.append(McuReset(now, last_persist))
             s = SupervisorState.at_power_up(now, last_persist, cal)
-            hw = 0
+            hw = requests = dose_left = 0
         t += gap
         if chance(1 / 4000):
             until["abd"] = t + rng.randint(1, 400)
@@ -765,8 +769,17 @@ def _random_vector(rng, name, ms, start_ms, generation, k) -> Vector:
             until["chatter"] = t + rng.randint(5, 60)
         if chance(1 / 5000):
             until["gate"] = t + rng.choice((1, 2, 50, 200, 500, 1500))
-        if rng.random() < 1 / 3000:
-            until["steps"] = t + rng.randint(50, 1500)
+        if rng.random() < 1 / (3000 if wild else 700):
+            can_dose = s.arm_sw and t >= until["gate"]
+            if wild:
+                until["steps"] = t + rng.randint(50, 1500)
+                requests += rng.choice((0, 1, 3, 20))
+            elif can_dose and preset_is_legal(dip) and not dose_left and t >= dose_end + 50:
+                dose_left = dip + rng.randint(0, 1)
+                requests += 1
+            elif not can_dose and not calm:
+                until["steps"] = t + rng.randint(50, 1500)
+                until["gate"] = max(until["gate"], until["steps"] + 1)
         if chance(1 / 6000):
             until["tube"] = t + rng.choice((500, 1999, 2000, 2001, 2600))
         if rng.random() < 1 / 2000:
@@ -777,6 +790,11 @@ def _random_vector(rng, name, ms, start_ms, generation, k) -> Vector:
             bypass = 1 - bypass
         if t < until["steps"]:
             hw = (hw + gap) & 0xFFFF
+        elif dose_left:
+            steps = min(gap, dose_left)
+            hw = (hw + steps) & 0xFFFF
+            dose_left -= steps
+            dose_end = t
         mv = [m for at, m in profile if at <= t][-1]
         vbat_raw, vrefint_raw = readings[mv]
         if rng.random() < 1 / 500:
@@ -792,9 +810,11 @@ def _random_vector(rng, name, ms, start_ms, generation, k) -> Vector:
             pack_a_raw=pack_a, pack_b_raw=pack_b,
             # Task 15: a failed flash write held for 1.5 s in every 7 s, from the clock alone,
             # so the random draws (and every vector recorded before it) are unchanged.
-            log_unsaved=int(t % 7000 >= 5500))
+            log_unsaved=int(t % 7000 >= 5500), request_count=requests & 0xFFFF)
         now = (start_ms + t) & MS_MASK
         s, out = supervisor_tick(s, raw, now, build)
+        if not s.arm_sw:
+            dose_left = 0                                # ARM falling ends the dose
         if out.persist_revs is not None:
             last_persist = out.persist_revs
         ticks.append((now, raw))
@@ -952,7 +972,8 @@ def fingerprint_document(path=FINGERPRINT_INPUTS) -> dict:
         runs.append({"name": name, "arm": change_list(arm), "cfg": change_list(cfg)})
     return {
         "withheld_by": [[i.abd_out_high, i.air_sensor_bypassed, i.reservoir_above_float,
-                         i.dip_preset_steps, i.battery_ok, i.gate_open, withheld_by(i)]
+                         i.dip_preset_steps, i.battery_ok, i.gate_open, i.gate_silent,
+                         i.doses_within_limit, withheld_by(i)]
                         for i in arm_input_vectors()],
         "legal_presets": [k for k in range(1 << 16) if preset_is_legal(k)],
         "frames": [[c.revolutions_per_dose, c.air_sensor_fitted, c.float_switch_fitted,

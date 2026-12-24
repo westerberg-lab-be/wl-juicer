@@ -118,7 +118,7 @@ def test_the_uart_and_timer_pins_use_alternate_functions_the_pin_has():
             used.append(r["fn"])
         else:
             assert (r["af"], r["fn"]) == (0, "NONE"), net
-    assert sorted(used) == ["SWCLK", "SWDIO", "TIM3_ETR", "USART2_TX"]
+    assert sorted(used) == ["SWCLK", "SWDIO", "TIM1_CH1", "TIM3_ETR", "USART2_TX"]
 
 
 def test_the_modes_and_pulls_are_the_briefs():
@@ -212,7 +212,7 @@ def test_start_up_brings_up_each_peripheral_before_its_pin_and_all_before_the_co
     "Start the timer before the log mount and the boot identity append"), its identity follows,
     and wlj_init takes the count it read."""
     body = function_body(PLATFORM / "main.c", "main")
-    order = ["wlj_iwdg_start", "wlj_uart_init", "wlj_step_init", "wlj_adc_init",
+    order = ["wlj_iwdg_start", "wlj_uart_init", "wlj_step_init", "wlj_request_init", "wlj_adc_init",
              "wlj_pins_init", "wlj_flash_log_mount", "record_identity", "wlj_init"]
     at = [body.index(f"{n}(") for n in order]
     assert at == sorted(at), dict(zip(order, at))
@@ -234,6 +234,19 @@ def test_the_step_counter_starts_at_zero_and_is_never_written_again():
         assert not re.search(r"TIM3->CNT\s*=[^=]", src), path.name
         if path.name != "step.c":
             assert not re.search(r"\bTIM3->", src), path.name
+
+
+def test_the_request_counter_is_never_written_again_and_no_other_file_touches_it():
+    """Step 9u: TIM1 in external clock mode 1 (its harness checks the fields), its count at 0 from UG
+    before CEN, and the read takes STEP, then the requests, then the gate."""
+    for path in sorted(PLATFORM.glob("*.c")):
+        src = code(path)
+        assert not re.search(r"TIM1->CNT\s*=[^=]", src), path.name
+        if path.name != "request.c":
+            assert not re.search(r"\bTIM1->", src), path.name
+    body = function_body(PLATFORM / "io.c", "wlj_read_raw")
+    at = [body.index(s) for s in ("wlj_step_count()", "wlj_request_count()", "GPIOB->IDR")]
+    assert at == sorted(at)
 
 
 def test_the_adc_keeps_the_cores_format():
@@ -276,6 +289,7 @@ def harnesses(tmp_path_factory):
     root = tmp_path_factory.mktemp("platform-t14")
     return {"io": compile_platform(root / "io", "harness_io", ["io.c", "dip.c"]),
             "step": compile_platform(root / "step", "harness_step", ["step.c"]),
+            "request": compile_platform(root / "request", "harness_request", ["request.c"]),
             "uart": compile_platform(root / "uart", "harness_uart", ["uart.c"]),
             "adc": compile_platform(root / "adc", "harness_adc", ["adc.c"])}
 
@@ -323,7 +337,8 @@ def test_the_read_passes_each_level_from_its_pin(harnesses):
         for field, (port, net) in level_pins.items():
             assert r[field] == int(bool((a if port == "A" else b) & bit(net))), (field, a, b)
         assert (r["vbat_raw"], r["pack_a_raw"], r["pack_b_raw"], r["vrefint_raw"],
-                r["step_count"]) == (1111, 2222, 3333, 1500, 0xBEEF)
+                r["step_count"], r["request_count"], r["steps_then_requests"]) == (
+                    1111, 2222, 3333, 1500, 0xBEEF, 0xCAFE, 1)
 
 
 @needs_cc
@@ -386,13 +401,13 @@ def test_the_uart_is_115200_8n1_tx_only_by_dma(harnesses):
 
 
 @needs_cc
-@pytest.mark.parametrize("rate, length", [(11, 216), (11, 126), (12, 216), (3, 216), (1, 216),
-                                          (11, 208)])
+@pytest.mark.parametrize("rate, length", [(11, 228), (11, 126), (12, 228), (3, 228), (1, 228),
+                                          (11, 216)])
 def test_the_uart_sends_every_line_whole_and_never_ahead_of_the_dma(harnesses, rate, length):
     """Ten seconds of passes, a line due every 50: every byte that leaves is its line's, in
     order (none overwritten before it left), `sent` never runs ahead of the bytes the DMA has
     moved, and no DMA register is written mid-block. At the UART's real pace (about 11 bytes a
-    millisecond) the longest line, 216 bytes since Task 15's `,unsaved` (208 before), is free 44
+    millisecond) the longest line, 228 bytes since Step 9u's `,stall,limit` (216 before), is free 47
     passes after its tick, inside the 50 ms spacing (Task 6 review 1); slower, lines wait,
     whole."""
     v = uart(harnesses, 10_000, rate, length, 50)
@@ -503,6 +518,17 @@ def test_connecting_pd2_counts_no_phantom_step(harnesses, level):
     out = run(harnesses["step"], level, 0)
     assert out == ["PD2_AF", "ECE", "UG", "CEN", "CNT 0 OTHER 0"], out
     assert run(harnesses["step"], level, 7)[-1] == "CNT 7 OTHER 0"
+
+
+@needs_cc
+@pytest.mark.parametrize("level", [0, 1])
+def test_tim1_counts_requests_with_no_phantom_and_wraps(harnesses, level):
+    """Step 9u: every field of external clock mode 1 in place before CEN, a tap held HIGH through
+    start-up is no request, each later edge is one, and 65 536 bring the count round."""
+    out = run(harnesses["request"], level, 0)
+    assert out == ["PULL", "AF", "MODE1", "UG", "CEN", "CNT 0 FAULTS 0"], out
+    assert run(harnesses["request"], level, 7)[-1] == "CNT 7 FAULTS 0"
+    assert run(harnesses["request"], level, 65_536 + 3)[-1] == "CNT 3 FAULTS 0"
 
 
 # ---------------------------------------------------------------------------

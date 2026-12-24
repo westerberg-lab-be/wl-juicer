@@ -20,7 +20,7 @@ bool wlj_preset_is_legal(uint16_t steps)
 }
 
 /* Every input that withholds ARM, as REASON_* bits; 0 means nothing does. Air is a reason only
- * without the bypass link. Never REASON_ANNOUNCING, which is the arming sequence's. */
+ * without the bypass link; a closed gate is GATE or STALL, never both. Never REASON_ANNOUNCING, which is the arming sequence's. */
 uint8_t wlj_withheld_by(const wlj_arm_inputs_t *i)
 {
     uint32_t why = 0u;
@@ -37,7 +37,10 @@ uint8_t wlj_withheld_by(const wlj_arm_inputs_t *i)
         why |= WLJ_REASON_PRESET;
     }
     if (!i->gate_open) {
-        why |= WLJ_REASON_GATE;
+        why |= i->gate_silent ? WLJ_REASON_STALL : WLJ_REASON_GATE;
+    }
+    if (!i->doses_within_limit) {
+        why |= WLJ_REASON_LIMIT;
     }
     return (uint8_t)why;
 }

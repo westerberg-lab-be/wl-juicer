@@ -188,6 +188,7 @@ class BoardModel:
         self._step_runs: list[list] = []
         self._holds = 0                              # PRIME/PURGE buttons held now
         self._bypass_run: list | None = None         # the PRIME/PURGE/park run in progress
+        self._requests = 0                          # REWARD_IN's rises since the MCU's timer restarted
         self._step_base = 0                         # board steps when the MCU's timer restarted
         self.overflow_latch = 0                     # QUEUE_OVERFLOW; POR clears it
         self.overflow_clr_n = 1                     # pulled HIGH while the MCU does not drive it
@@ -292,7 +293,7 @@ class BoardModel:
 
     def reset_mcu(self) -> None:
         """The MCU resets now: its outputs float, so the board's pulls take over (ARM_SW 0, the
-        CFG net HIGH, QUEUE_OVERFLOW_CLR_N HIGH), its STEP timer restarts at 0, and its state
+        CFG net HIGH, QUEUE_OVERFLOW_CLR_N HIGH), its STEP and request timers restart at 0, and its state
         is the power-up state with the count the flash log holds. The overflow latch is not
         cleared: only POR does that. The next tick runs from it. The reset is recorded in
         `ticks` as an McuReset, so a replay of `ticks` can re-initialise where it happened."""
@@ -302,6 +303,7 @@ class BoardModel:
         self._record()
         self._refuse_a_paused_dose()
         self._step_base = self._steps_total(self.t)
+        self._requests = 0
         now_ms = int(self.t) & MS_CLOCK_MASK
         self.state = SupervisorState.at_power_up(now_ms, self.flash_revs, self.vrefint_cal)
         self.ticks.append(McuReset(now_ms, self.flash_revs))
@@ -335,6 +337,7 @@ class BoardModel:
                              f"after the dose that ended at {self._last_dose_end}: {queued} "
                              f"(gen_juicer_sequencer.py:1217, :1485-1598)")
         self.doses.append((at_ms, revolutions))
+        self._requests += 1
         end = at_ms + revolutions * STEPS_PER_REV * STEP_MS
         self._dose_end = end
         self.dose_pulse, self.quiet = 1, 1
@@ -392,6 +395,9 @@ class BoardModel:
     def _overflow_event(self, t_ms: float) -> None:
         sets = self.overflow_clr_n == 1
         self.overflow_events.append((t_ms, sets))
+        # Refused by the queue, counted by the MCU. Only while a dose runs: a full queue is never idle,
+        # and an overflow scheduled on an idle box is this model's shorthand for the latch alone.
+        self._requests += self._dose_end is not None
         if sets:
             self.overflow_latch = 1
 
@@ -461,6 +467,7 @@ class BoardModel:
             queue_overflow=self.overflow_latch,
             pack_a_raw=pack_raws[0],
             pack_b_raw=pack_raws[1],
+            request_count=self._requests & 0xFFFF,
         )
         now_ms = t_ms & MS_CLOCK_MASK
         self.state, out = supervisor_tick(self.state, raw, now_ms, self.build)

@@ -239,10 +239,10 @@ def test_the_overflow_input_never_changes_arm_the_frame_or_a_persist(name):
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
 def test_the_revolution_inputs_never_change_arm_or_the_frame(name, monkeypatch):
-    """The revolution counter reads nothing the arming policy reads, and the arming reads one
-    thing it writes: since plan Task 5 the battery's rest is "no STEP edge seen on this tick or
-    within VBAT_REST_MS", from the counter's last_step_ms (rested_at). That is the STEP count's
-    only path to ARM. With each tick's rest held at what the board's own run computed, a held
+    """The STEP count has two paths to ARM. Since plan Task 5 the battery's rest is "no STEP edge seen
+    on this tick or within VBAT_REST_MS", from the counter's last_step_ms (rested_at). Since Step 9u the
+    dose limit judges the steps against the requests, and that path is meant to stop the box on steps
+    like these (tests/test_dose_limit.py): here it is held from latching. With each tick's rest held at what the board's own run computed, a held
     tube button and a STEP count running at random change no ARM or CFG level. (Without the
     hold they can: a motor that never rests keeps the battery from reading OK, which
     test_a_motor_that_never_rests_keeps_the_battery_from_ever_reading_ok pins.)"""
@@ -256,6 +256,8 @@ def test_the_revolution_inputs_never_change_arm_or_the_frame(name, monkeypatch):
     monkeypatch.setattr(supervisor, "rested_at", recording)
     assert replay(board, lambda i, raw: raw) == logged_outputs(board)
     held = iter(rested)
+    limit = supervisor.dose_limit_step
+    monkeypatch.setattr(supervisor, "dose_limit_step", lambda *a: replace(limit(*a), latched=False))
     monkeypatch.setattr(supervisor, "rested_at", lambda r, now_ms: next(held))
     rng = random.Random(f"revs:{name}")
     steps = [0]

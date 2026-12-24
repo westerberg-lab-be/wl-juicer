@@ -10,14 +10,18 @@
  *   1. the DIP's 16 samples (dip.c, about 70 us of 1 us phases);
  *   2. the ADC's four results from the previous pass's sequence, and the next sequence started
  *      (adc.c: no conversion is waited on here; the readings are one pass old);
- *   3. the STEP counter's 16 bits (step.c);
+ *   3. the STEP counter's 16 bits (step.c), and AFTER IT the request counter's (request.c). A
+ *      request is counted before the dose it starts takes its first step, so read in this order
+ *      a dose's steps never appear without its request, which the dose limit rests on (Step 9u;
+ *      wlj_core.h, wlj_raw_t). Do not swap them, and leave both before the gate: the limit judges
+ *      steps only while the gate read here, later, is open;
  *   4. GPIOA and GPIOB's input levels, one read each, last: the gate (ARM_GATE_TAP_MCU, PB14) is
  *      sampled here, as close to the tick as the read allows. In WLJ_DEBUG builds the bench pin
  *      (TP_BENCH_MCU, PD0) toggles at this sample and at the kick (main.c), so the analyser
  *      times gate-sample-to-kick (the parent spec's Sec.12 rows for firmware Task 13).
  * Its own function, kept by the linker (noinline), so firmware/tools/wcet.py bounds it with the
  * policy half (Task 13 review 1, I-2). The GPIO ports sit on the Cortex-M0+'s IOPORT, not
- * behind the APB bridge (RM0454 Rev 5 Sec.2.1, Figure 1); TIM3, the ADC and USART2 are on the
+ * behind the APB bridge (RM0454 Rev 5 Sec.2.1, Figure 1); TIM1, TIM3, the ADC and USART2 are on the
  * APB, the DMA on the AHB.
  *
  * THE WRITE (wlj_write_out): ARM_SW_MCU, CFG_PULSE_MCU and QUEUE_OVERFLOW_CLR_N_MCU in one BSRR
@@ -123,6 +127,7 @@ void wlj_read_raw(wlj_raw_t *r)
     r->preset_samples = wlj_dip_shift_in();
     wlj_adc_take(r);
     r->step_count = wlj_step_count();
+    r->request_count = wlj_request_count();   /* after STEP: see THE READ, 3 */
     uint32_t a = GPIOA->IDR;
     uint32_t b = GPIOB->IDR;                  /* the gate's sample */
 #if WLJ_DEBUG

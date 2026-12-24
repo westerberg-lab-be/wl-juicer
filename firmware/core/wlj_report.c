@@ -165,8 +165,8 @@ static void put_volts(line_t *l, int32_t mv)
 }
 
 /* why_text: the names of the set bits in WHY_NAMES order, or `none`. */
-static const char *const WHY_NAMES[6] = {"air", "float", "battery", "preset", "gate",
-                                         "announcing"};
+static const char *const WHY_NAMES[8] = {"air",  "float",      "battery", "preset",
+                                         "gate", "announcing", "stall",   "limit"};
 
 static void put_why(line_t *l, uint8_t why)
 {
@@ -175,7 +175,7 @@ static void put_why(line_t *l, uint8_t why)
         return;
     }
     bool first = true;
-    for (uint32_t k = 0u; k < 6u; k++) {
+    for (uint32_t k = 0u; k < 8u; k++) {
         if ((why >> k) & 1u) {
             if (!first) {
                 put_char(l, ',');
@@ -282,7 +282,8 @@ static bool figure_ok(int32_t mv) { return mv >= -1 && mv <= (int32_t)WLJ_VBAT_L
 
 bool wlj_report_fields_ok(const wlj_report_t *r)
 {
-    return r->why <= 63u && !(r->armed && r->why != 0u) && figure_ok(r->vbat_mv)
+    /* every value of why is reason bits since Step 9u: eight names, eight bits */
+    return !(r->armed && r->why != 0u) && figure_ok(r->vbat_mv)
            && figure_ok(r->pack_a_mv) && figure_ok(r->pack_b_mv);
 }
 
@@ -489,8 +490,8 @@ static const item_t ITEMS[] = {
 #define ITEM_COUNT (sizeof ITEMS / sizeof ITEMS[0])
 
 /* WHY_NAMES with the comma that goes before every name but the first. */
-static const char *const WHY_NAMES_AFTER[6] = {",air", ",float", ",battery", ",preset", ",gate",
-                                               ",announcing"};
+static const char *const WHY_NAMES_AFTER[8] = {",air",  ",float",      ",battery", ",preset",
+                                               ",gate", ",announcing", ",stall",   ",limit"};
 
 static const char *const NO_TEXT = "";
 
@@ -516,11 +517,11 @@ static int32_t figure_field(const wlj_report_t *r, uint8_t field)
     return r->pack_b_mv;
 }
 
-/* The lowest set bit of a why word (0..5); the word is not 0. */
+/* The lowest set bit of a why word (0..7); the word is not 0. */
 static uint8_t lowest_why(uint8_t why)
 {
     uint8_t k = 0u;
-    while (k < 5u && ((why >> k) & 1u) == 0u) {
+    while (k < 7u && ((why >> k) & 1u) == 0u) {
         k++;
     }
     return k;

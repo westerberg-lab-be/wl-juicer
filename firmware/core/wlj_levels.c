@@ -62,6 +62,16 @@ void wlj_constants(wlj_constants_t *out)
     out->policy_generation = WLJ_POLICY_GENERATION_RELEASE;
     out->revs_max = WLJ_REVS_MAX;
     out->longest_line_len = WLJ_LONGEST_LINE_LEN;
+    out->reason_stall = WLJ_REASON_STALL;
+    out->reason_limit = WLJ_REASON_LIMIT;
+    out->dose_credit_max = WLJ_DOSE_CREDIT_MAX;
+    out->dose_gap_ms = WLJ_DOSE_GAP_MS;
+    out->dose_late_gap_ms = WLJ_DOSE_LATE_GAP_MS;
+    out->dose_steps_slack = WLJ_DOSE_STEPS_SLACK;
+    out->dose_idle_ms = WLJ_DOSE_IDLE_MS;
+    out->stray_step_ticks = WLJ_STRAY_STEP_TICKS;
+    out->gate_silent_ms = WLJ_GATE_SILENT_MS;
+    out->gate_open_ticks = WLJ_GATE_OPEN_TICKS;
 }
 
 size_t wlj_constants_count(void) { return sizeof(wlj_constants_t) / sizeof(uint32_t); }
@@ -125,6 +135,7 @@ uint16_t wlj_preset_from_samples(uint16_t samples)
 
 void wlj_arm_inputs_from_levels(uint8_t abd_out, uint8_t bypass, uint8_t float_sw,
                                 uint16_t preset_steps, bool battery_ok, uint8_t gate,
+                                bool gate_silent, bool doses_within_limit,
                                 wlj_arm_inputs_t *out)
 {
     out->abd_out_high = wlj_abd_out_high_from_level(abd_out);
@@ -133,6 +144,8 @@ void wlj_arm_inputs_from_levels(uint8_t abd_out, uint8_t bypass, uint8_t float_s
     out->dip_preset_steps = preset_steps;
     out->battery_ok = battery_ok;
     out->gate_open = wlj_gate_open_from_level(gate);
+    out->gate_silent = gate_silent;
+    out->doses_within_limit = doses_within_limit;
 }
 
 /* (VBAT_ADC_DIVIDER * VREFINT_CAL_VDDA_MV * cal * vbat_raw) // (vrefint_raw * ADC_FULL_SCALE),

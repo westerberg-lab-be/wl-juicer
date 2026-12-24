@@ -41,7 +41,7 @@ TOOLCHAIN_NOTE = ("a host C11 compiler (cc) and make are wl.yaml third_party (gc
 CFG_TEXT_CAP = 19            # "4rev,noair,nofloat" (18) and its terminator
 FRAME_MAX_SEGMENTS = 40      # 1 lead + 2 per pulse (19 pulses at most) + 1 terminator
 REPORT_MAX_LEN = 256         # 208 until plan Task 15
-LONGEST_LINE_LEN = 216       # the longest line the core makes (status_link's)
+LONGEST_LINE_LEN = 228       # the longest line the core makes (status_link's)
 
 
 class Config(Structure):
@@ -55,7 +55,8 @@ class Segment(Structure):
 class ArmInputsC(Structure):
     _fields_ = [("abd_out_high", c_bool), ("air_sensor_bypassed", c_bool),
                 ("reservoir_above_float", c_bool), ("dip_preset_steps", c_uint16),
-                ("battery_ok", c_bool), ("gate_open", c_bool)]
+                ("battery_ok", c_bool), ("gate_open", c_bool), ("gate_silent", c_bool),
+                ("doses_within_limit", c_bool)]
 
 
 class Report(Structure):
@@ -71,7 +72,7 @@ class BuildC(Structure):
 
 RAW_FIELDS = ("abd_out", "float_sw", "bypass", "preset_samples", "vbat_raw", "vrefint_raw",
               "gate", "step_count", "tube_button", "queue_overflow", "pack_a_raw", "pack_b_raw",
-              "log_unsaved")
+              "log_unsaved", "request_count")
 
 
 class RawC(Structure):
@@ -79,7 +80,7 @@ class RawC(Structure):
                 ("preset_samples", c_uint16), ("vbat_raw", c_uint16), ("vrefint_raw", c_uint16),
                 ("gate", c_uint8), ("step_count", c_uint16), ("tube_button", c_uint8),
                 ("queue_overflow", c_uint8), ("pack_a_raw", c_uint16), ("pack_b_raw", c_uint16),
-                ("log_unsaved", c_uint8)]
+                ("log_unsaved", c_uint8), ("request_count", c_uint16)]
 
 
 class OutC(Structure):
@@ -102,6 +103,26 @@ class RevsC(Structure):
 class BatteryC(Structure):
     _fields_ = [("filtered_mv", c_int32), ("ok", c_bool), ("window_start_ms", c_uint32),
                 ("window_sum", c_uint32), ("window_n", c_uint32), ("window_bad", c_uint32)]
+
+
+class LimitC(Structure):
+    """wlj_limit_t. The has_ flags stand for DoseLimit's None."""
+    _fields_ = [("req_last", c_uint16), ("credit", c_uint8), ("left", c_uint16),
+                ("between", c_bool), ("has_last_req", c_bool), ("last_req_ms", c_uint32),
+                ("single", c_bool), ("req_quiet", c_bool), ("has_due", c_bool),
+                ("due_ms", c_uint32), ("stray", c_uint8), ("was_open", c_bool),
+                ("latched", c_bool)]
+
+
+class LimitInC(Structure):
+    _fields_ = [("request_count", c_uint16), ("new_steps", c_uint32), ("has_last_step", c_bool),
+                ("last_step_ms", c_uint32), ("arm_sw", c_bool), ("gate_open", c_bool),
+                ("dose_steps", c_uint32), ("gap_ms", c_uint32)]
+
+
+class ClosureC(Structure):
+    _fields_ = [("closed", c_bool), ("since_ms", c_uint32), ("second_next", c_bool),
+                ("moved", c_bool), ("open_ticks", c_uint8)]
 
 
 def _constants_struct(names) -> type:
@@ -134,7 +155,7 @@ _SIGNATURES = {
     "wlj_cfg_pulse_mcu_level": ([c_uint8], c_uint8),
     "wlj_arm_sw_mcu_level": ([c_bool], c_uint8),
     "wlj_arm_inputs_from_levels": ([c_uint8, c_uint8, c_uint8, c_uint16, c_bool, c_uint8,
-                                    POINTER(ArmInputsC)], None),
+                                    c_bool, c_bool, POINTER(ArmInputsC)], None),
     "wlj_vbat_mv_from_adc": ([c_uint16, c_uint16, c_uint16], c_int32),
     "wlj_vbat_reading": ([c_uint16, c_uint16, c_uint16], c_int32),
     "wlj_elapsed_ms": ([c_uint32, c_uint32], c_uint32),
@@ -176,6 +197,15 @@ _SIGNATURES = {
     "wlj_report_valid": ([POINTER(Report), c_char_p], c_bool),
     "wlj_report_fields_ok": ([POINTER(Report)], c_bool),
     "wlj_config_text_whole": ([POINTER(Config), c_uint16, c_char_p], c_size_t),
+    # Step 9u
+    "wlj_sizeof_limit": ([], c_size_t),
+    "wlj_sizeof_limit_in": ([], c_size_t),
+    "wlj_sizeof_closure": ([], c_size_t),
+    "wlj_limit_at_power_up": ([POINTER(LimitC)], None),
+    "wlj_limit_step": ([POINTER(LimitC), POINTER(LimitInC), c_uint32], None),
+    "wlj_closure_at_power_up": ([POINTER(ClosureC)], None),
+    "wlj_closure_step": ([POINTER(ClosureC), c_bool, c_uint32, c_uint32], None),
+    "wlj_gate_silent_at": ([POINTER(ClosureC), c_uint32], c_bool),
     "wlj_mul_hi": ([c_uint32, c_uint32], c_uint32),
     "wlj_vbat_reciprocal": ([c_uint16], c_uint32),
 }
@@ -244,7 +274,8 @@ def to_c_config(config) -> Config:
 
 def to_c_inputs(i) -> ArmInputsC:
     return ArmInputsC(i.abd_out_high, i.air_sensor_bypassed, i.reservoir_above_float,
-                      i.dip_preset_steps, i.battery_ok, i.gate_open)
+                      i.dip_preset_steps, i.battery_ok, i.gate_open, i.gate_silent,
+                      i.doses_within_limit)
 
 
 def _mv(value) -> int:

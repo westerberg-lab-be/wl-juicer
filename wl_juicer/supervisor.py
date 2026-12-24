@@ -85,7 +85,8 @@ POLICY_GENERATION_MAX = 7
 # fingerprint (tests/policy_vectors.policy_fingerprint), so a change to the arming policy fails
 # tests/test_c_core_tick.py until this is bumped and the new fingerprint recorded.
 # 2: Step 9t, CONFIG_TERMINATOR_MS 100 -> 50 (ARM rises 50 ms after the line goes lit).
-POLICY_GENERATION = 2
+# 3: Step 9u, the dose limit (`limit`, ruling R-L113), and `stall` for a silent closure (R-L106).
+POLICY_GENERATION = 3
 # VBAT -> VBAT_ADC (PA0, gen_juicer_sensors.py _MCU_PIN_MAP): 10k on the power sheet (VBAT -> VBAT_SENSE,
 # gen_juicer_power.py _place_vbat_sense_and_chassis_ref()), then 20k (VBAT_SENSE -> VBAT_ADC) over 10k (VBAT_ADC -> GND) here
 # (gen_juicer_sensors.py _place_float_bypass_vbat()). 10 / (10 + 20 + 10) = 1/4 (the derivation
@@ -175,12 +176,14 @@ class ArmInputs:
     dip_preset_steps: int
     battery_ok: bool
     gate_open: bool               # ARM_GATE_X = RUN_PERMIT AND PARK_N AND STALL_N is HIGH (R1; STALL_N since Step 9p)
+    gate_silent: bool             # the gate's closure has had no STEP in it (gate_silent_at)
+    doses_within_limit: bool      # False once the doses and the requests disagree (DoseLimit)
 
     def __post_init__(self) -> None:
         # An unknown input must never read as permission: None is falsy, and would arm
         # through `abd_out_high`. Refuse loudly instead.
         for name in ("abd_out_high", "air_sensor_bypassed", "reservoir_above_float",
-                     "battery_ok", "gate_open"):
+                     "battery_ok", "gate_open", "gate_silent", "doses_within_limit"):
             if type(getattr(self, name)) is not bool:
                 raise TypeError(f"ArmInputs.{name} must be a bool, got {getattr(self, name)!r}")
         if type(self.dip_preset_steps) is not int:
@@ -202,6 +205,8 @@ REASON_BATTERY = 4
 REASON_PRESET = 8
 REASON_GATE = 16
 REASON_ANNOUNCING = 32     # never from withheld_by: a frame playing, or an arm or announcement due
+REASON_STALL = 64          # in place of REASON_GATE: the gate closed with no STEP since (Step 9u, R-L106)
+REASON_LIMIT = 128         # the doses and the requests disagree (Step 9u, R-L113)
 REASON_NAMES = WHY_NAMES
 
 
@@ -211,12 +216,14 @@ def withheld_by(i: ArmInputs) -> int:
     Air is a reason only without the bypass link: with the link set (the first build, J8 empty)
     ABD_OUT is ignored whatever it reads (spec 6.4). A closed gate is a reason like the others:
     ARM_SW asserted into it can only ever be a HIGH on the witness line that ends when the gate
-    opens (N-2). Never REASON_ANNOUNCING, which is the arming sequence's, not an input's."""
+    opens (N-2). It is named REASON_STALL in place of REASON_GATE while its closure is silent
+    (gate_silent_at): one or the other, never both, and never less than one of them. Never REASON_ANNOUNCING, which is the arming sequence's, not an input's."""
     return ((REASON_AIR if i.abd_out_high and not i.air_sensor_bypassed else 0)
             | (REASON_FLOAT if not i.reservoir_above_float else 0)
             | (REASON_BATTERY if not i.battery_ok else 0)
             | (REASON_PRESET if not preset_is_legal(i.dip_preset_steps) else 0)
-            | (REASON_GATE if not i.gate_open else 0))
+            | ((REASON_STALL if i.gate_silent else REASON_GATE) if not i.gate_open else 0)
+            | (REASON_LIMIT if not i.doses_within_limit else 0))
 
 
 def should_arm(i: ArmInputs) -> bool:
@@ -362,9 +369,9 @@ def read_preset_steps(data_pin, load_pin, clk_pin) -> int:
 
 
 def arm_inputs_from_levels(abd_out, bypass, float_sw, preset_steps, battery_ok,
-                           gate) -> ArmInputs:
+                           gate, gate_silent, doses_within_limit) -> ArmInputs:
     """Raw pin levels to ArmInputs. `battery_ok` is already a meaning, not a level: the tick
-    passes its BatteryMonitor's `ok`. `abd_out` is the level the tick trusts, which Task 3 makes
+    passes its BatteryMonitor's `ok`; so are `gate_silent` and `doses_within_limit`. `abd_out` is the level the tick trusts, which Task 3 makes
     the level after its QUIET hold."""
     return ArmInputs(
         abd_out_high=abd_out_high_from_level(abd_out),
@@ -373,6 +380,8 @@ def arm_inputs_from_levels(abd_out, bypass, float_sw, preset_steps, battery_ok,
         dip_preset_steps=preset_steps,
         battery_ok=battery_ok,
         gate_open=gate_open_from_level(gate),
+        gate_silent=gate_silent,
+        doses_within_limit=doses_within_limit,
     )
 
 
@@ -568,6 +577,9 @@ class RawInputs:
     # last write to it failed and no later write of the count has succeeded. Reporting only:
     # the status line's `revs=<n>,unsaved`; nothing that decides ARM, CFG or a persist reads it.
     log_unsaved: int = 0
+    # Step 9u: the rises of REWARD_IN, in the MCU's 16-bit TIM1 (REQUEST_TAP_MCU, PA8); 0 at MCU
+    # reset. READ AFTER step_count AND BEFORE gate, which the dose limit rests on (dose_limit_step).
+    request_count: int = 0
 
     def __post_init__(self) -> None:
         # As in ArmInputs, an unknown level must never pass for a reading: None == 1 is
@@ -591,10 +603,12 @@ class RawInputs:
                 raise TypeError(f"RawInputs.{name} must be an int, got {v!r}")
             if not 0 <= v <= ADC_FULL_SCALE:
                 raise ValueError(f"RawInputs.{name} must be a 12-bit conversion, got {v!r}")
-        if type(self.step_count) is not int:
-            raise TypeError(f"RawInputs.step_count must be an int, got {self.step_count!r}")
-        if not 0 <= self.step_count <= STEP_COUNT_MASK:
-            raise ValueError(f"RawInputs.step_count must be a uint16, got {self.step_count!r}")
+        for name in ("step_count", "request_count"):
+            v = getattr(self, name)
+            if type(v) is not int:
+                raise TypeError(f"RawInputs.{name} must be an int, got {v!r}")
+            if not 0 <= v <= STEP_COUNT_MASK:
+                raise ValueError(f"RawInputs.{name} must be a uint16, got {v!r}")
 
 
 @dataclass(frozen=True)
@@ -742,6 +756,174 @@ def persist_due(r: RevolutionMonitor) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# The limit on doses, whatever the cause (ruling R-L113; Step 9u). Both counts are the hardware's
+# own (STEP on TIM3, REWARD_IN on TIM1), so a late tick loses none.
+# ---------------------------------------------------------------------------
+
+# The most requests that can be owed a dose at once: the queue's 15 (a 74HC193, QUEUE_ROOM), and one
+# taken from it whose first STEP this tick has not read yet. A refused request can add no more.
+DOSE_CREDIT_MAX = 16
+# This long with no STEP is the gap between two doses. A step is 1.4815 ms (675 Hz) and a gap at
+# least 49.6 ms, so 10 ms is far from both, at any HSI16 error and with the reads' own jitter.
+DOSE_GAP_MS = 10
+# A step is under 1.5 ms of the MCU's own at any HSI16 error, so a tick that comes G ms after the last
+# with n new steps had none for G - 1.5 n of them, but for one step and 1 ms of read jitter. At
+# DOSE_LATE_GAP_MS or more of that, the late tick covered a gap: a dose under way never shows it, and of a
+# 49.6 ms gap at most 10 + 13 + 13 ms can escape both this and DOSE_GAP_MS.
+DOSE_LATE_GAP_MS = 13
+# A dose is the preset's STEP edges, or one more (the first may be a runt, spec section 2.2); 3 to spare.
+DOSE_STEPS_SLACK = 4
+# This long with no STEP and no request, and nothing is owed: a waiting dose's first STEP comes within
+# 53 ms of the last dose's end or of its request (the 51.1 ms gap, the hold-offs' 0.1 ms, a step), 54 ms of a
+# fast MCU's. So a credit left then was a request the queue refused or never saw, and it is dropped;
+# and if a request the queue must have taken is among them, STEP or its tap is dead. A latched
+# stall closes the gate and never reaches this.
+DOSE_IDLE_MS = 100
+# Ticks with steps in them, the box disarmed and the gate open, that make a fault: about 12 ms. PRIME,
+# PURGE and the park close the gate before they step.
+STRAY_STEP_TICKS = 8
+
+
+@dataclass(frozen=True)
+class DoseLimit:
+    """Requests against doses, since the arm. `latched` is the stop: set once, and cleared only by a
+    reset or a power cycle."""
+    req_last: int               # the request timer's count at the last tick
+    credit: int                 # how many more doses may start, 0..DOSE_CREDIT_MAX
+    left: int                   # how many more STEP edges the dose under way may give
+    between: bool               # no dose is under way
+    last_req_ms: int | None     # now_ms of the last tick that saw a request
+    # A request the queue must have taken: the only one within a tick either side, ARM up throughout.
+    single: bool                # the last tick saw one, and may prove to be that
+    req_quiet: bool             # the last tick saw none, with ARM up
+    due_ms: int | None          # one was taken and no STEP has come; since when, or None
+    stray: int                  # ticks with steps while disarmed, the gate open, in a row
+    was_open: bool              # the gate read open on the last tick, with ARM_SW already LOW before it
+    latched: bool
+
+    @classmethod
+    def at_power_up(cls) -> DoseLimit:
+        """TIM1 restarts at 0 with the MCU."""
+        return cls(0, 0, 0, True, None, False, False, None, 0, False, False)
+
+
+def dose_limit_step(d: DoseLimit, request_count_hw: int, new_steps: int, last_step_ms: int | None,
+                    arm_sw: bool, gate_open: bool, dose_steps: int, gap_ms: int,
+                    now_ms: int) -> DoseLimit:
+    """One tick of the dose limit. Pure. `new_steps` is this tick's new STEP edges, `last_step_ms` the
+    last tick with any (this one's included), `arm_sw` what the last tick drove, `gate_open` what
+    this one read, `dose_steps` the announced preset (a DIP change drops ARM_SW on the tick that reads
+    it), and `gap_ms` the time since the last tick.
+
+    THE RULE. While armed, each request gives one credit and each dose takes one as it starts. It
+    latches the stop at
+    1. a dose that starts with no credit;
+    2. an unbroken run of steps longer than a dose, whatever the credit;
+    3. a request the queue must have taken, and no STEP for DOSE_IDLE_MS;
+    4. steps that go on while disarmed with the gate open, which ARM_SW cannot stop: reported.
+    A dose starts at the first STEP after a gap (DOSE_GAP_MS without one).
+
+    IT NEVER STOPS A HEALTHY BOX, because `credit` is never less than the doses the queue still
+    owes: each of those was a REWARD_IN edge, counted before its first STEP is (a request is 40-76 us
+    old when it reaches the queue, and the platform reads the STEP count first). The cap is the queue's
+    own depth. Disarmed, the queue is held empty, so nothing is owed but a request in the last ~76 us,
+    which may still be on its way to the queue as ARM rises: one, if this tick saw any. PRIME, PURGE and
+    the park close the gate before their first STEP, and the platform reads the gate last, so their
+    steps are never read with it open. A late tick's steps may be the end of one dose, the start of the
+    next, or both; it only marks the gap, and the next tick's steps take the credit.
+
+    IT MAY GIVE TOO MUCH CREDIT, never too little: a request refused by a full queue (one, by the cap),
+    or edges too close for the queue to count (up to DOSE_CREDIT_MAX), until DOSE_IDLE_MS."""
+    new = (request_count_hw - d.req_last) & STEP_COUNT_MASK
+    last_req_ms = now_ms if new else d.last_req_ms
+    if not (arm_sw and gate_open):
+        stray = 0
+        if gate_open and d.was_open and (new_steps or d.stray):
+            stray = d.stray + (1 if new_steps else 0)
+            if not new_steps and elapsed_ms(now_ms, last_step_ms) >= DOSE_GAP_MS:
+                stray = 0
+        return DoseLimit(request_count_hw, 1 if new else 0, 0, True, last_req_ms, False, False, None,
+                         min(stray, STRAY_STEP_TICKS), gate_open,
+                         d.latched or stray >= STRAY_STEP_TICKS)
+    credit = min(d.credit + new, DOSE_CREDIT_MAX)
+    left, between, latched, due_ms = d.left, d.between, d.latched, d.due_ms
+    if new_steps:
+        due_ms = None                               # STEP and its tap are alive
+        if 2 * gap_ms >= 3 * new_steps + 2 * DOSE_LATE_GAP_MS:
+            between = True
+        else:
+            if between:
+                latched = latched or credit == 0
+                credit = max(credit - 1, 0)
+                left, between = dose_steps + DOSE_STEPS_SLACK, False
+            latched = latched or new_steps > left
+            left = max(left - new_steps, 0)
+    else:
+        quiet_ms = None if last_step_ms is None else elapsed_ms(now_ms, last_step_ms)
+        between = between or quiet_ms is None or quiet_ms >= DOSE_GAP_MS
+        if ((quiet_ms is None or quiet_ms >= DOSE_IDLE_MS)
+                and (last_req_ms is None or elapsed_ms(now_ms, last_req_ms) >= DOSE_IDLE_MS)):
+            credit = 0
+        if due_ms is None:
+            if d.single and not new:
+                due_ms = now_ms
+        elif new > 1:
+            due_ms = now_ms                         # edges this close can hold a start off (BUSY)
+        elif elapsed_ms(now_ms, due_ms) >= DOSE_IDLE_MS:
+            latched = True
+    return DoseLimit(request_count_hw, credit, left, between, last_req_ms, d.req_quiet and new == 1,
+                     new == 0, due_ms, 0, False, latched)
+
+
+def stop_the_motor() -> bool:
+    """What the box does about a latched limit, and the only place that does it: ARM_SW LOW. That ends
+    a dose at once and empties the queue. It cannot stop steps that do not pass through ARM (a gate stuck
+    in the PRIME bypass, design-review BL-46); a hardware cut-off would be driven from here too."""
+    return False
+
+
+# ---------------------------------------------------------------------------
+# What closed the gate: a stall, or a button (the owner's option (i), ruling R-L106; Step 9u). It names
+# the reason only; the gate withholds ARM either way.
+# ---------------------------------------------------------------------------
+
+GATE_SILENT_MS = 10             # a closure this old with no STEP in it is a stall
+GATE_OPEN_TICKS = 3             # open ticks in a row that end a closure; the board makes a 0.37 ms one
+
+
+@dataclass(frozen=True)
+class GateClosure:
+    """The gate's closure under way. PRIME, PURGE and the park step from its start; a jam closes the
+    gate as its steps stop."""
+    closed: bool                # a closure is under way
+    since_ms: int               # now_ms of its first tick
+    second_next: bool           # the tick after this one is its second
+    moved: bool                 # a STEP since the first tick
+    open_ticks: int             # open ticks in a row so far, under GATE_OPEN_TICKS
+
+    @classmethod
+    def at_power_up(cls) -> GateClosure:
+        return cls(False, 0, False, False, 0)
+
+
+def gate_closure_step(g: GateClosure, gate_open: bool, new_steps: int, now_ms: int) -> GateClosure:
+    """One tick. Pure. The platform reads the STEP count just before the gate, so a jam's own last
+    step can land between the two and reach the count one tick later: a single edge on the closure's
+    second tick is not motion. A button's steps go on after it."""
+    if not g.closed:
+        return GateClosure(True, now_ms, True, False, 0) if not gate_open else g
+    open_ticks = g.open_ticks + 1 if gate_open else 0
+    if open_ticks >= GATE_OPEN_TICKS:
+        return GateClosure.at_power_up()
+    moved = g.moved or new_steps > (1 if g.second_next else 0)
+    return GateClosure(True, g.since_ms, False, moved, open_ticks)
+
+
+def gate_silent_at(g: GateClosure, now_ms: int) -> bool:
+    return g.closed and not g.moved and elapsed_ms(now_ms, g.since_ms) >= GATE_SILENT_MS
+
+
+# ---------------------------------------------------------------------------
 # The battery. It reads nothing the arming state writes; the arming reads only its `ok`.
 # ---------------------------------------------------------------------------
 
@@ -872,6 +1054,9 @@ class SupervisorState:
     # line's `packs=` only. Their `ok` is computed and read by nothing: ARM follows `battery`
     # (VBAT, the ORed rail). None until the first tick (a state built without them).
     packs: tuple[BatteryMonitor, BatteryMonitor] | None = None
+    # Step 9u: the dose limit, and what the gate's closure is.
+    limit: DoseLimit = DoseLimit.at_power_up()
+    closure: GateClosure = GateClosure.at_power_up()
 
     @classmethod
     def at_power_up(cls, now_ms: int, stored_revs: int = 0,
@@ -1089,7 +1274,10 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
        the tube button, and then the battery monitor on this tick's reading (vbat_reading:
        None if the calibration or the pair is implausible), rested if the counter has seen no
        STEP edge on this tick or within VBAT_REST_MS. The battery's `ok` after this tick is
-       the `battery_ok` that 1 reads.
+       the `battery_ok` that 1 reads. Then, on the same new STEP edges, the dose limit
+       (dose_limit_step) and the gate's closure (gate_closure_step), Step 9u: a dose nobody asked
+       for makes 1's inputs withhold ARM on this tick, so 4 drops ARM_SW on it. No frame plays
+       while ARM_SW is HIGH, so nothing defers that.
     1. The raw levels become ArmInputs through the level-meaning functions above.
     2. While a frame is playing, a tick FRAME_LATE_TICK_MS or more after the tick before it
        abandons the frame first, unless it is in the tail (abandon_frame, rulings F-R11a and
@@ -1106,7 +1294,7 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
     4. Otherwise loop_step runs on this tick's inputs and its actions execute.
     5. On every tick, frame or not, the overflow monitor steps on the latch. Neither it nor
        the revolution counter reads the arming state or ArmInputs; the arming reads only the
-       battery's `ok`.
+       battery's `ok`, the limit's latch and the closure's name.
     6. A persist is requested when one is due (persist_due) and no frame is playing after this
        tick, counting a frame this tick has just started. A persist due during a frame waits
        for the first tick that leaves none playing (Review Focus 5): the platform appends to the
@@ -1154,11 +1342,24 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
                                rested, now_ms)
                   for p, pack_raw in zip(s.packs or (BatteryMonitor.at_power_up(now_ms),) * 2,
                                          (raw.pack_a_raw, raw.pack_b_raw)))
+    # Step 9u. s.arm_sw is what the last tick drove, so what the queue has seen until now.
+    new_steps = (raw.step_count - s.revs.hw_last) & STEP_COUNT_MASK
+    gate_open = gate_open_from_level(raw.gate)
+    announced = s.loop.announced
+    limit = dose_limit_step(
+        s.limit, raw.request_count, new_steps, revs.last_step_ms, s.arm_sw, gate_open,
+        announced.revolutions_per_dose * STEPS_PER_REVOLUTION if announced is not None else 0,
+        min(elapsed_ms(now_ms, s.last_tick_ms), STEP_COUNT_MASK) if s.last_tick_ms is not None else 0,
+        now_ms)
+    closure = gate_closure_step(s.closure, gate_open, new_steps, now_ms)
     inputs = arm_inputs_from_levels(
         abd_out=raw.abd_out, bypass=raw.bypass, float_sw=raw.float_sw,
         preset_steps=preset_from_samples(raw.preset_samples),
-        battery_ok=battery.ok, gate=raw.gate)
+        battery_ok=battery.ok, gate=raw.gate, gate_silent=gate_silent_at(closure, now_ms),
+        doses_within_limit=not limit.latched)
     loop, player, arm_sw, cfg_net = _arm_policy(s, inputs, now_ms, build.policy_generation)
+    if limit.latched:
+        arm_sw = stop_the_motor()              # should_arm is already False: this says so in one place
     overflow, clear = overflow_step(s.overflow, queue_overflow_from_level(raw.queue_overflow),
                                     now_ms)
     persist_revs = None
@@ -1170,7 +1371,8 @@ def supervisor_tick(s: SupervisorState, raw: RawInputs, now_ms: int,
                                                         packs, raw.log_unsaved == 1)
     return (SupervisorState(loop, player, arm_sw, cfg_net, overflow, revs, battery,
                             s.vrefint_cal, seq, last_ms, last_key, seen, now_ms,
-                            s.framed_since_power_up or player is not None, packs),
+                            s.framed_since_power_up or player is not None, packs,
+                            limit, closure),
             TickOutputs(arm_sw_mcu=arm_sw_mcu_level(arm_sw),
                         cfg_pulse_mcu=cfg_pulse_mcu_level(cfg_net),
                         overflow_clr_mcu=overflow_clr_mcu_level(clear),

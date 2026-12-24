@@ -46,7 +46,7 @@
  * Not the generation a build announces: that is wlj_build_t.policy_generation, which Task 13's
  * `make target WLJ_BUILD_GENERATION=...` sets (0 for an untagged build). Named apart so that a
  * -D of the one can never redefine, or silently become, the other (Task 12 review 1, M-4). */
-#define WLJ_POLICY_GENERATION_RELEASE 2u
+#define WLJ_POLICY_GENERATION_RELEASE 3u /* Step 9u: the dose limit, and `stall` */
 #define WLJ_VBAT_ADC_DIVIDER 4u
 #define WLJ_VBAT_OFF_MV 6700u /* ruling F-R17 */
 #define WLJ_VBAT_ON_MV 6900u  /* ruling F-R17 */
@@ -73,6 +73,8 @@
 #define WLJ_REASON_PRESET 8u
 #define WLJ_REASON_GATE 16u
 #define WLJ_REASON_ANNOUNCING 32u
+#define WLJ_REASON_STALL 64u  /* in place of GATE: a closure with no STEP in it (R-L106) */
+#define WLJ_REASON_LIMIT 128u /* the doses and the requests disagree (R-L113) */
 #define WLJ_CFG_PULSE_INVERTED 1u /* CFG_PULSE_MCU -> ONE HCT04 stage -> CFG_PULSE */
 #define WLJ_ARM_SW_INVERTED 0u    /* ARM_SW_MCU -> two stages -> ARM_SW */
 #define WLJ_MS_CLOCK_MASK 0xFFFFFFFFu
@@ -83,6 +85,15 @@
 /* U32_MAX // STEPS_PER_REVOLUTION: the step count saturates at U32_MAX, and a stored count
  * above this is clamped to it (Task 4 review 1, H-2). */
 #define WLJ_REVS_MAX 21474836u
+/* Step 9u, the dose limit and the gate's closure: supervisor.py derives each. */
+#define WLJ_DOSE_CREDIT_MAX 16u
+#define WLJ_DOSE_GAP_MS 10u
+#define WLJ_DOSE_LATE_GAP_MS 13u
+#define WLJ_DOSE_STEPS_SLACK 4u
+#define WLJ_DOSE_IDLE_MS 100u
+#define WLJ_STRAY_STEP_TICKS 8u
+#define WLJ_GATE_SILENT_MS 10u
+#define WLJ_GATE_OPEN_TICKS 3u
 #define WLJ_TICK_MS 1u
 #define WLJ_FRAME_LATE_TICK_MS 2u /* int(TICK_MS + EDGE_JITTER_ALLOWANCE_MS 0.6) + 1 */
 #define WLJ_ABANDONED_GAP_TO_LEAD_MS 250u
@@ -95,7 +106,7 @@
 /* The cap the buffers are sized to; the longest line the core makes is WLJ_LONGEST_LINE_LEN
  * (status_link.LONGEST_LINE_LEN). Plan Task 15 raised the cap from 208 (Task 6 review 1). */
 #define WLJ_REPORT_MAX_LEN 256u
-#define WLJ_LONGEST_LINE_LEN 216u /* 208 + Task 15's ,unsaved */
+#define WLJ_LONGEST_LINE_LEN 228u /* 216 + Step 9u's ,stall and ,limit */
 #define WLJ_FW_VERSION_MAX_LEN 32u
 #define WLJ_VBAT_LINE_MAX_MV 9999u
 #define WLJ_DIP_WORD_MAX 0xFFFFu
@@ -128,6 +139,8 @@ typedef struct {
     uint16_t dip_preset_steps;
     bool battery_ok;
     bool gate_open;
+    bool gate_silent;
+    bool doses_within_limit;
 } wlj_arm_inputs_t;
 
 /* StatusReport, field for field, except `fw`, which wlj_format_report takes on its own (it is
@@ -167,6 +180,9 @@ typedef struct {
     uint32_t report_max_len, fw_version_max_len, vbat_line_max_mv, dip_word_max;
     uint32_t policy_generation, revs_max; /* Task 12 */
     uint32_t longest_line_len;            /* Task 15 */
+    uint32_t reason_stall, reason_limit;  /* Step 9u, to the end */
+    uint32_t dose_credit_max, dose_gap_ms, dose_late_gap_ms, dose_steps_slack, dose_idle_ms;
+    uint32_t stray_step_ticks, gate_silent_ms, gate_open_ticks;
 } wlj_constants_t;
 
 void wlj_constants(wlj_constants_t *out);
@@ -189,6 +205,7 @@ uint8_t wlj_arm_sw_mcu_level(bool arm);
 uint16_t wlj_preset_from_samples(uint16_t samples);
 void wlj_arm_inputs_from_levels(uint8_t abd_out, uint8_t bypass, uint8_t float_sw,
                                 uint16_t preset_steps, bool battery_ok, uint8_t gate,
+                                bool gate_silent, bool doses_within_limit,
                                 wlj_arm_inputs_t *out);
 /* vbat_mv_from_adc: -1 for None (vrefint_raw 0). vbat_raw is a 12-bit conversion; over
  * WLJ_ADC_FULL_SCALE, which RawInputs refuses and an int32 could not always hold, it is -1. */
@@ -249,7 +266,7 @@ size_t wlj_format_report(const wlj_report_t *report, const char *fw, char *buf, 
  * line is at most WLJ_REPORT_MAX_LEN bytes. */
 bool wlj_report_valid(const wlj_report_t *report, const char *fw);
 /* report_valid's cheap half, the fields the formatter's item table relies on (re-review 1, RM-1):
- * why is reason bits only (at most 63), 0 while armed, and each figure is -1 or 0..9999 mV. The
+ * why is reason bits only (all eight since Step 9u), 0 while armed, and each figure is -1 or 0..9999 mV. The
  * policy half tests this on every snapshot; the rest (gen, fw, cfg) it tests as it can fail. */
 bool wlj_report_fields_ok(const wlj_report_t *report);
 
@@ -265,7 +282,7 @@ enum { WLJ_LINE_IDLE = 0, WLJ_LINE_FORMATTING = 1, WLJ_LINE_FORMATTED = 2 };
 /* Bytes the report step formats a pass: firmware/tools/wcet.py bounds the step (about 280 cycles
  * a byte), and tests/test_firmware_build.py holds it, with the write, the kick and the rest of the
  * pass, to the margin ruling F-R25 sets in the 250 us left after the write; 6 would not fit. The
- * longest line, WLJ_LONGEST_LINE_LEN (216) bytes, takes 44 passes and a 45th to free the line: at
+ * longest line, WLJ_LONGEST_LINE_LEN (228) bytes, takes 46 passes and a 47th to free the line: at
  * one pass a millisecond, inside the 50 ms that WLJ_REPORT_MIN_SPACING_MS puts between two lines,
  * so no line waits on the one before it while the UART keeps up (at 115 200 baud it sends about
  * 11 bytes a millisecond). A line as long as the cap, 256, would need 53: the cap is not a
@@ -346,6 +363,9 @@ typedef struct {
     uint16_t pack_a_raw;
     uint16_t pack_b_raw;
     uint8_t log_unsaved; /* Task 15: 1 while the counter log's last write failed (main.c) */
+    /* Step 9u: REWARD_IN's rises (TIM1). READ AFTER step_count AND BEFORE gate: the dose limit
+     * rests on that order (wlj_limit_step). */
+    uint16_t request_count;
 } wlj_raw_t;
 
 /* TickOutputs: the three pins, the persist request (persist_revs is meaningful only with
@@ -392,6 +412,32 @@ typedef struct {
     uint32_t window_n;
     uint32_t window_bad;
 } wlj_battery_t;
+
+/* DoseLimit (Step 9u, ruling R-L113). */
+typedef struct {
+    uint16_t req_last;
+    uint8_t credit; /* 0..WLJ_DOSE_CREDIT_MAX */
+    uint16_t left;
+    bool between;
+    bool has_last_req;
+    uint32_t last_req_ms;
+    bool single;
+    bool req_quiet;
+    bool has_due;
+    uint32_t due_ms;
+    uint8_t stray; /* 0..WLJ_STRAY_STEP_TICKS */
+    bool was_open;
+    bool latched;
+} wlj_limit_t;
+
+/* GateClosure (Step 9u, ruling R-L106). */
+typedef struct {
+    bool closed;
+    uint32_t since_ms;
+    bool second_next;
+    bool moved;
+    uint8_t open_ticks; /* under WLJ_GATE_OPEN_TICKS */
+} wlj_closure_t;
 
 /* loop_step's actions: ARM (arm), CFG idle (cfg_idle), or a frame of `config` at `gen` (emit). */
 enum { WLJ_ACT_ARM = 1, WLJ_ACT_CFG_IDLE = 2, WLJ_ACT_EMIT = 3 };
@@ -450,6 +496,8 @@ typedef struct {
     uint32_t last_tick_ms;
     bool framed_since_power_up;
     wlj_battery_t packs[2];
+    wlj_limit_t limit;
+    wlj_closure_t closure;
 } wlj_state_t;
 
 /* ---- wlj_monitors.c: the two counters and the battery ---------------------------------- */
@@ -468,6 +516,23 @@ void wlj_battery_at_power_up(wlj_battery_t *b, uint32_t now_ms);
  * PRECONDITION: vbat_mv is -1 or 0..WLJ_VBAT_MAX_MV, as wlj_vbat_reading gives it (the window's
  * uint32 sum and the mean's 14-bit long division rest on it). */
 void wlj_battery_step(wlj_battery_t *b, int32_t vbat_mv, bool rested, uint32_t now_ms);
+
+/* What one tick tells the dose limit: dose_limit_step's arguments, by name. */
+typedef struct {
+    uint16_t request_count;
+    uint32_t new_steps;    /* this tick's STEP edges */
+    bool has_last_step;    /* the last tick with any, this one's included */
+    uint32_t last_step_ms;
+    bool arm_sw;           /* as the last tick drove it */
+    bool gate_open;        /* as this tick read it */
+    uint32_t dose_steps;   /* the announced preset */
+    uint32_t gap_ms;       /* since the last tick */
+} wlj_limit_in_t;
+void wlj_limit_at_power_up(wlj_limit_t *d);
+void wlj_limit_step(wlj_limit_t *d, const wlj_limit_in_t *in, uint32_t now_ms);
+void wlj_closure_at_power_up(wlj_closure_t *g);
+void wlj_closure_step(wlj_closure_t *g, bool gate_open, uint32_t new_steps, uint32_t now_ms);
+bool wlj_gate_silent_at(const wlj_closure_t *g, uint32_t now_ms);
 
 /* ---- wlj_tick.c: SupervisorState.at_power_up and supervisor_tick ----------------------- */
 void wlj_init(wlj_state_t *s, uint32_t now_ms, uint32_t stored_revs, uint16_t vrefint_cal);
@@ -507,5 +572,8 @@ size_t wlj_sizeof_build(void);
 size_t wlj_sizeof_overflow(void);
 size_t wlj_sizeof_revs(void);
 size_t wlj_sizeof_battery(void);
+size_t wlj_sizeof_limit(void);
+size_t wlj_sizeof_closure(void);
+size_t wlj_sizeof_limit_in(void);
 
 #endif /* WLJ_CORE_H */

@@ -300,6 +300,7 @@ int main(void)
      * 63.03 ms (adc.c; 65.85 ms at RL 69, before ruling R-L104). */
     wlj_uart_init();
     wlj_step_init();
+    wlj_request_init();
     uint16_t vrefint_cal = wlj_adc_init();
     wlj_pins_init();
 

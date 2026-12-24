@@ -37,8 +37,11 @@ from tests.ccore import (
     REPORT_MAX_LEN,
     BatteryC,
     BuildC,
+    ClosureC,
     CSplit,
     CTick,
+    LimitC,
+    LimitInC,
     OutC,
     OverflowC,
     RawC,
@@ -509,7 +512,7 @@ def test_the_policy_half_s_pins_and_persist_do_not_depend_on_the_report_half(cor
     only in part (wlj_tick.c, status_line).
 
     In the platform's flow, at WLJ_REPORT_CHUNK bytes a pass a line is formatted and freed in
-    ceil(216 / chunk) + 1 passes (the longest line, LONGEST_LINE_LEN; the cap, 256, would take
+    ceil(228 / chunk) + 1 passes (the longest line, LONGEST_LINE_LEN; the cap, 256, would take
     53), under WLJ_REPORT_MIN_SPACING_MS: so on every vector whose ticks
     are 1 ms apart, C snapshots a line on exactly the ticks the Python sends one, and the busy
     line never holds one back (with the UART keeping up: Task 14)."""
@@ -607,7 +610,9 @@ def test_a_none_reading_never_reads_as_a_full_battery(core):
 def test_every_tick_structure_mirror_is_the_size_the_c_says(core):
     for mirror, fn in ((RawC, core.wlj_sizeof_raw), (OutC, core.wlj_sizeof_out),
                        (BuildC, core.wlj_sizeof_build), (OverflowC, core.wlj_sizeof_overflow),
-                       (RevsC, core.wlj_sizeof_revs), (BatteryC, core.wlj_sizeof_battery)):
+                       (RevsC, core.wlj_sizeof_revs), (BatteryC, core.wlj_sizeof_battery),
+                       (LimitC, core.wlj_sizeof_limit), (LimitInC, core.wlj_sizeof_limit_in),
+                       (ClosureC, core.wlj_sizeof_closure)):
         assert ctypes.sizeof(mirror) == fn(), mirror.__name__
     assert OutC.report.size == REPORT_MAX_LEN
 

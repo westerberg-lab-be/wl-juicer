@@ -1059,7 +1059,7 @@ PASS_ORDER = ("read", "tick", "write", "kick", "report", "persist")   # Task 14
 # the toolchain. tests/test_firmware_build.py holds each to the image's static bound (final
 # whole-branch review, M-5): the budgets must cover the image, so an image that outgrows them
 # fails there instead of leaving the lag quietly optimistic. Until that review the persist step
-# held the flash time alone, and the whole pass, 43.625 ms, sat under the image's 43.71 ms.
+# held the flash time alone, and the whole pass, 43.625 ms, sat under the image's 43.71 ms (43.74 since Step 9u).
 APPEND_FLASH_MAX_MS = T_ERASE_MAX_MS + 5 * T_PROG64_MAX_MS
 APPEND_CPU_MAX_MS = 2.0
 PASS_STEP_MAX_MS = {"read": 1.0, "tick": 0.5, "write": 0.5, "kick": 0.0, "report": 1.0,
@@ -1141,7 +1141,7 @@ CLOCK_ALIGNMENT_TOLERANCE_MS = 250       # wl-xcon's clock against the witness r
 # M-2; ruling F-R28: the box, not only the wire). A line is due at once on a change, but never
 # less than 50 ms after the last (REPORT_MIN_SPACING_MS), and only once the last line is free.
 # The core formats WLJ_REPORT_CHUNK bytes a pass (ruling F-R24), so a line of REPORT_MAX_LEN
-# bytes (the cap; the longest the core makes is 216) is free ceil(256 / 5) + 1 = 53 passes after
+# bytes (the cap; the longest the core makes is 228) is free ceil(256 / 5) + 1 = 53 passes after
 # its tick, its last block on the wire 0.43 ms later: LINE_MS. The DMA keeps up with the
 # formatting (11.5 bytes a ms at 115 200 8N1 against 5). So the line showing the edge starts at
 # most max(spacing, LINE_MS) after it (the line before it, due up to then, still in progress)

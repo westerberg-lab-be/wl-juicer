@@ -49,10 +49,13 @@ uint32_t wlj_note_us_into(volatile uint32_t *max, uint32_t tick_ms);
 void wlj_iwdg_start(void);
 void wlj_iwdg_kick(void);
 
-/* Task 14: the pins and the peripherals (io.c, dip.c, step.c, adc.c, uart.c). */
+/* Task 14: the pins and the peripherals (io.c, dip.c, step.c, request.c, adc.c, uart.c). */
 void wlj_pins_init(void);
 void wlj_step_init(void);
 uint16_t wlj_step_count(void);
+/* Step 9u: REWARD_IN's rising edges, counted by TIM1. */
+void wlj_request_init(void);
+uint16_t wlj_request_count(void);
 /* Starts the ADC and its first sequence; returns VREFINT_CAL (DS12991 Rev 6 Table 6). */
 uint16_t wlj_adc_init(void);
 /* The previous pass's four conversions into r (0 each unless fresh); starts the next. */

@@ -41,7 +41,7 @@ parent spec §4.3, "Operating range" (firmware plan Task 13 review 1), and §2.2
 |---|---|
 | `core/` | The C policy core: levels, preset, reasons, frame, battery, counters, status line and the 1 ms tick (`wlj_core.h`). Freestanding C11. `policy_generations.json` records each policy generation's fingerprint. |
 | `store/` | The wear-levelled counter log (`counter_log.h` documents the format), freestanding like the core. |
-| `platform/g030/` | The STM32G030 platform: startup and clock, time base, IWDG, pins (`pins.h`), DIP read, STEP timer, ADC, UART, flash, `main.c`'s pass, and the memory map `juicer.ld`. |
+| `platform/g030/` | The STM32G030 platform: startup and clock, time base, IWDG, pins (`pins.h`), DIP read, STEP timer (TIM3), request timer (TIM1), ADC, UART, flash, `main.c`'s pass, and the memory map `juicer.ld`. |
 | `vendor/` | ST's CMSIS core and G0 device headers, vendored unmodified (`vendor/README.md`, `MANIFEST.sha256`). |
 | `tools/flash.py` | The one flash command (below). |
 | `tools/counter_log.py` | Decodes a 4 KB dump of the counter log: `python3 firmware/tools/counter_log.py dump.bin`. |
@@ -258,6 +258,21 @@ CRC-8.
 - `,stuck` is a hardware fault, and `,unsaved` means the last write of the count failed. Both are
   reported, and neither withholds ARM.
 
+- **`why=stall`** stands in place of `gate` once the gate has been closed for 10 ms with no step since it closed: a jam or a dead
+  encoder. `gate` is then a button, its park, or a closure's first 10 ms. A fault that silences the STEP tap makes every closure read `stall`.
+- **`why=limit`** is the limit on doses. The longest line is 228 bytes.
+
+## The limit on doses
+
+The one rule here that stops the box for good. The core counts requests (PA8, TIM1) and doses (from the STEP count), and
+drops `ARM_SW` when a dose starts that nobody asked for, when one runs longer than the preset, when a request gives no steps, or when steps appear with
+the box disarmed and no button pressed. Parent spec §3.1 has the rule, what still reaches the animal, and what it does not cover.
+
+- **To release it, switch the box off and on.** It is a hardware fault: find it first (design-review BL-46 lists the nets).
+- **`wlj_read_raw` must read STEP, then the requests, then the gate.** In any other order a healthy box can be stopped.
+- The action is one function, `stop_the_motor` in `core/wlj_tick.c`. A hardware cut-off for steps that do not pass through `ARM` would be driven from there.
+- Tests: `tests/test_dose_limit.py`, the placed netlist's queue closed through the real tick.
+
 ## The battery rule
 
 ARM is withheld when the **rested** pack voltage, averaged over a 1 s window, is **below
@@ -294,6 +309,9 @@ changes:
 
 Generation 2 (Step 9t, 2026-12-23): the frame's lit terminator is 50 ms, was 100, so ARM rises
 before a far end can call the box ready (60 ms lit).
+Generation 3 (Step 9u, 2026-12-24): the limit on doses (`limit`) and the name for a stall (`stall`), below.
+**Every reader of the status line must know both words before a generation 3 image is fitted:** the reference parser refuses a
+reason it does not know, and a refused line counts as lost.
 
 ## Bring-up: what the host tests cannot show
 
@@ -325,6 +343,8 @@ the firmware's checks on the first board, in addition to parent spec §12's rows
    - The ADC's readings: `vbat=`, both packs (`packs=`) and VREFINT against a meter, with item 2.
    - The status line on the wire: 115 200 8N1 on PA2, every line whole while the pass keeps its
      phase. `TP_BENCH_MCU` on PD0 (TP1) gives the pass's timing in a debug build.
+   - The request timer (Step 9u): one reward pulse adds one to `TIM1->CNT`, **also while a flash page is being erased**
+     (parent spec §12). RM0454 implies it and does not say it.
 4. **The pass's timing and the APB bridge (ruling F-R26).** F-R25's 1.5× guarantee is
    **provisional until this row passes**. Its static bound adds a per-access APB bridge cost,
    `APB_WAIT_CYCLES = 4` in `tests/test_firmware_build.py`, that is assumed, not sourced. With a

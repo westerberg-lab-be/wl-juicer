@@ -84,6 +84,8 @@ placed MCU cannot run MicroPython (Task 9b review P-1). So:
    - **Format (Jake): text lines with a sequence number and a checksum.** For example:
      `JUICER seq=1042 armed=0 why=air vbat=7.41 revs=12873 fw=1.0.0+abc1234 cfg=2rev,air,float *5A`.
      115200 baud.
+     *(Step 9u, 2026-12-24: two more reasons, `stall` and `limit`, and the limit on doses behind the second, ruling
+     R-L113: parent spec §3.1. Policy generation 3.)*
    - **When (Jake):** immediately on any change of arm state, reason or configuration, plus a
      heartbeat every 1 s, so the host can tell "quiet" from "unplugged or dead".
 6. **Revolutions since tube change, with a source on the board:**

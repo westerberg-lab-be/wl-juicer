@@ -41,7 +41,7 @@
  *     window): the persist runs in main() after after_the_write, so from the kick: the rest of
  *     after_the_write, the append's CPU (wcet.py, its flash calls named) and its flash time at
  *     Table 41's maxima, a millisecond to the next phase, the next read, policy half and
- *     after_the_write, each with the bridge charge at 8 cycles: 43.71 ms, 1.442x under 63.03 ms
+ *     after_the_write, each with the bridge charge at 8 cycles: 43.74 ms, 1.441x under 63.03 ms
  *     [1.507x under 65.85 ms at RL 69] (re-review 1, N-1). Ruling R-L105 accepts the 1.44x:
  *     breaking rule 2 only resets the MCU (outputs safe, disarmed), no PR and RL reach 1.5x with
  *     rule 1 under 76.3 ms, and 19.3 ms are spare.
@@ -50,10 +50,10 @@
  *     counts the append's CPU, 2.0 ms, as well as its flash time: final review M-5), against the
  *     residual's 76.3 ms (48-92 against 103 ms before R-L104, with 69 in its middle), the budget
  *     test_the_iwdg_keeps_the_gate_read_within_the_m5_bound holds and
- *     tests/test_firmware_build.py holds to the image's 43.71 ms. 66 leaves rule 1 1.6 ms; 67
+ *     tests/test_firmware_build.py holds to the image's 43.74 ms. 66 leaves rule 1 1.6 ms; 67
  *     would leave 0.5 ms.
  *   Do not move the kick after the persist: that puts the persist between the sample and the
- *     kick, 43.71 + 72.71 = 116.42 ms with RL 66 on the image's figures (118.3 ms on the hand
+ *     kick, 43.74 + 72.71 = 116.45 ms with RL 66 on the image's figures (118.3 ms on the hand
  *     budget's; one erase and five programs) [119.68 and 121.6 ms at RL 69].
  *
  * The reset values (RM0454 Rev 5 Sec.21.4.2-21.4.3, pp.639-640): IWDG_PR 0 (/4), IWDG_RLR

@@ -55,6 +55,8 @@ GOOD = ArmInputs(
     dip_preset_steps=200,        # 1 revolution
     battery_ok=True,
     gate_open=True,              # ARM_GATE_X (RUN_PERMIT AND PARK_N AND STALL_N) HIGH
+    gate_silent=False,
+    doses_within_limit=True,
 )
 
 
@@ -128,7 +130,8 @@ LEVELS_OK = dict(abd_out=0, bypass=1, float_sw=0)   # liquid, no shunt, float cl
 
 def levels(**kw):
     return arm_inputs_from_levels(
-        **{**LEVELS_OK, "preset_steps": 200, "battery_ok": True, "gate": 1, **kw})
+        **{**LEVELS_OK, "preset_steps": 200, "battery_ok": True, "gate": 1,
+           "gate_silent": False, "doses_within_limit": True, **kw})
 
 
 def test_default_board_arms_only_with_liquid_and_float_closed():

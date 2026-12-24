@@ -483,7 +483,7 @@ def test_iwdg_c_programs_the_reload_the_budget_holds():
     """iwdg.c's PR and RL are the ones tests/test_supervisor_abandon.py's F-R13b arithmetic
     holds (rule 1: 74.71 ms at RL 66, ruling R-L104, under the PURGE residual's 76.3 ms floor;
     77.97 ms at RL 69 before it; rule 2: the hand budget's 45.625 ms pass, which covers the
-    image's 43.71 ms, inside 63.03 ms)."""
+    image's 43.74 ms, inside 63.03 ms)."""
     assert (iwdg_define("WLJ_IWDG_PR"), iwdg_define("WLJ_IWDG_RL")) == (abandon.IWDG_PR,
                                                                         abandon.IWDG_RL)
     assert iwdg_define("WLJ_IWDG_UPDATE_BOUND_MS") == 50
@@ -744,7 +744,8 @@ def dma_transfer_cycles(apb: int = APB_WAIT_CYCLES) -> int:
 DMA_TRANSFER_CYCLES = dma_transfer_cycles()
 # The platform functions each side calls (the core's are pure: no peripheral access).
 PLATFORM_FUNCTIONS = {
-    "before the write": ("wlj_read_raw", "wlj_adc_take", "start_sequence", "wlj_step_count"),
+    "before the write": ("wlj_read_raw", "wlj_adc_take", "start_sequence", "wlj_step_count",
+                         "wlj_request_count"),
     "after the write": ("after_the_write", "wlj_write_out", "wlj_iwdg_kick", "wlj_uart_sent",
                         "wlj_uart_send"),
 }
@@ -1060,11 +1061,11 @@ def test_a_persist_pass_keeps_kick_to_kick_inside_the_iwdg_window(elf, monkeypat
     assert round(window_us) == 63_029
     # under 2 ms: tests/test_supervisor_abandon.py's APPEND_CPU_MAX_MS, in the status line's lag
     assert flash_us == 40_625 and bounds["wlj_log_append"] / CYCLES_PER_US < 2000, bounds
-    # RULING R-L104 (RL 66) AND THE 1.5x CUSHION. Rule 2 holds: 43.71 ms against 63.03 ms. The
+    # RULING R-L104 (RL 66) AND THE 1.5x CUSHION. Rule 2 holds: 43.74 ms against 63.03 ms. The
     # 1.5x this test held at RL 69 (1.507x to 65.85 ms) cannot hold at RL 66, nor at any PR and RL
     # that keeps rule 1 under the PURGE residual's 76.3 ms floor: the LSI's 29.5-34 kHz spread
-    # ties the fastest timeout to the slowest, and 1.5 x 43.71 ms needs a fastest window of
-    # 65.56 ms, which needs a slowest timeout the floor forbids (asserted below). So the cushion
+    # ties the fastest timeout to the slowest, and 1.5 x 43.74 ms needs a fastest window of
+    # 65.61 ms, which needs a slowest timeout the floor forbids (asserted below). So the cushion
     # here is pinned at what RL 66 leaves, 1.44x. RULING R-L105 ACCEPTS IT: breaking rule 2 only
     # resets the MCU (outputs safe, disarmed); no PR/RL reaches 1.5x with rule 1 under 76.3 ms
     # (asserted below); and 19.3 ms are spare. The mount at boot keeps its 1.5x.
@@ -1137,7 +1138,7 @@ def test_the_hand_pass_budget_covers_the_image(elf, monkeypatch):
                                        - abandon.iwdg_timeout_ms(slow) - 1 / slow), s
     kick_to_kick_us = s["after"] + s["append_cpu"] + s["append_flash"] + 1000 + s["before"] \
         + s["after"]
-    assert round(kick_to_kick_us / 1000, 2) == 43.71, kick_to_kick_us
+    assert round(kick_to_kick_us / 1000, 2) == 43.74, kick_to_kick_us
     assert kick_to_kick_us <= sum(budget_us.values()), (kick_to_kick_us, sum(budget_us.values()))
     # STATUS_EDGE_LAG_MAX_MS's two terms
     pass_end_us = WRITE_PHASE_US + s["after"]

@@ -85,7 +85,7 @@
     /* the inputs the tick reads */ \
     X(QUEUE_OVERFLOW_MCU,       B, 13, IN,     0, NONE,      NONE) /* pad 25, down-shifted */ \
     X(ARM_GATE_TAP_MCU,         B, 14, IN,     0, NONE,      DOWN) /* pad 26, +3V3 tap */ \
-    X(REQUEST_TAP_MCU,          A,  8, IN,     0, NONE,      DOWN) /* pad 28, +3V3 tap, not read yet */ \
+    X(REQUEST_TAP_MCU,          A,  8, AF,     2, TIM1_CH1,  DOWN) /* pad 28, +3V3 tap (request.c) */ \
     X(TUBE_RESET_N,             B, 15, IN,     0, NONE,      NONE) /* pad 27, 1 k from 10 k up */ \
     X(STEP_TAP_MCU,             D,  2, AF,     1, TIM3_ETR,  NONE) /* pad 40, +3V3 tap */ \
     /* the bench toggle (main-plan Step 9j): 1 k to TP_BENCH on TP1; WLJ_DEBUG builds only */ \
@@ -95,11 +95,12 @@
     X(MCU_SWCLK,                A, 14, AF,     0, SWCLK,     DOWN) /* pad 36, also BOOT0 */
 /* clang-format on */
 
-/* WLJ_PIN_<net> is the pin number, WLJ_PORT_<net> the port, WLJ_MODEOF_<net> its mode,
+/* WLJ_PIN_<net> is the pin number, WLJ_PORT_<net> the port, WLJ_MODEOF_<net> its mode, WLJ_PULLOF_<net> its pull,
  * WLJ_AF_<net> its alternate function number, WLJ_BIT(net) the pin's bit. */
 #define WLJ_PIN_ENUM(net, port, pin, mode, af, fn, pull) \
     WLJ_PIN_##net = (pin), WLJ_PORT_##net = (int)WLJ_PORT_##port, \
-    WLJ_MODEOF_##net = (int)WLJ_MODE_##mode, WLJ_AF_##net = (af),
+    WLJ_MODEOF_##net = (int)WLJ_MODE_##mode, WLJ_AF_##net = (af), \
+    WLJ_PULLOF_##net = (int)WLJ_PULL_##pull,
 enum { WLJ_PINS(WLJ_PIN_ENUM) };
 #undef WLJ_PIN_ENUM
 #define WLJ_BIT(net) (1u << (unsigned)WLJ_PIN_##net)

@@ -495,11 +495,45 @@ void wlj_init(wlj_state_t *s, uint32_t now_ms, uint32_t stored_revs, uint16_t vr
     s->framed_since_power_up = false;
     wlj_battery_at_power_up(&s->packs[0], now_ms);
     wlj_battery_at_power_up(&s->packs[1], now_ms);
+    wlj_limit_at_power_up(&s->limit);
+    wlj_closure_at_power_up(&s->closure);
+}
+
+/* stop_the_motor: what the box does about a latched limit, and the only place that does it. ARM_SW
+ * LOW ends a dose at once and empties the queue. It cannot stop steps that do not pass through ARM
+ * (design-review BL-46); a hardware cut-off would be driven from here too. */
+static void stop_the_motor(wlj_state_t *s) { s->arm_sw = false; }
+
+/* Step 9u: the dose limit and the gate's closure, on one tick's new steps. s->arm_sw is what the last
+ * tick drove. No frame plays while it is HIGH, so a latch drops it on this tick. Its own function:
+ * inlined, it makes wlj_tick_policy so long that GCC puts a literal pool inside it, which wcet.py
+ * refuses to bound. */
+__attribute__((noinline))
+static void limit_and_closure(wlj_state_t *s, const wlj_raw_t *raw, uint32_t new_steps,
+                              uint32_t now_ms)
+{
+    bool gate_open = wlj_gate_open_from_level(raw->gate);
+    wlj_limit_in_t in;
+    in.request_count = raw->request_count;
+    in.new_steps = new_steps;
+    in.has_last_step = s->revs.has_last_step;
+    in.last_step_ms = s->revs.last_step_ms;
+    in.arm_sw = s->arm_sw;
+    in.gate_open = gate_open;
+    in.dose_steps =
+        s->loop.has_announced ? (uint32_t)s->loop.announced.revs * WLJ_STEPS_PER_REVOLUTION : 0u;
+    in.gap_ms = s->has_last_tick ? wlj_elapsed_ms(now_ms, s->last_tick_ms) : 0u;
+    if (in.gap_ms > WLJ_STEP_COUNT_MASK) {
+        in.gap_ms = WLJ_STEP_COUNT_MASK; /* so that twice it cannot wrap */
+    }
+    wlj_limit_step(&s->limit, &in, now_ms);
+    wlj_closure_step(&s->closure, gate_open, new_steps, now_ms);
 }
 
 void wlj_tick_policy(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms,
                      const wlj_build_t *build, wlj_out_t *out, wlj_line_t *line)
 {
+    uint32_t new_steps = ((uint32_t)raw->step_count - s->revs.hw_last) & WLJ_STEP_COUNT_MASK;
     /* 0. The revolution counter, then the battery and the two packs on the same rested flag. */
     wlj_revolution_step(&s->revs, raw->step_count,
                         wlj_tube_reset_pressed_from_level(raw->tube_button), now_ms);
@@ -510,13 +544,18 @@ void wlj_tick_policy(wlj_state_t *s, const wlj_raw_t *raw, uint32_t now_ms,
                                                     s->vrefint_cal), rested, now_ms);
     wlj_battery_step(&s->packs[1], wlj_vbat_reading(raw->pack_b_raw, raw->vrefint_raw,
                                                     s->vrefint_cal), rested, now_ms);
+    limit_and_closure(s, raw, new_steps, now_ms);
     /* 1. The levels become ArmInputs. */
     wlj_arm_inputs_t inputs;
     wlj_arm_inputs_from_levels(raw->abd_out, raw->bypass, raw->float_sw,
                                wlj_preset_from_samples(raw->preset_samples), s->battery.ok,
-                               raw->gate, &inputs);
+                               raw->gate, wlj_gate_silent_at(&s->closure, now_ms), !s->limit.latched,
+                               &inputs);
     /* 2-4. The frame, its end, and loop_step. */
     arm_policy(s, &inputs, now_ms, build->policy_generation);
+    if (s->limit.latched) {
+        stop_the_motor(s); /* wlj_should_arm is already false: this says so in one place */
+    }
     /* 5. The overflow monitor. */
     bool clear = wlj_overflow_step(&s->overflow, wlj_queue_overflow_from_level(raw->queue_overflow),
                                    now_ms);
